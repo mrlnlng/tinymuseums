@@ -107,8 +107,7 @@ export function shopPropIds(items: readonly string[]): string[] {
 export function paintingOrder(placements: readonly Placement[]): string[] {
   return placements
     .filter((placement) => placement.kind === 'painting')
-    .slice()
-    .sort((a, b) => a.x - b.x || a.id.localeCompare(b.id))
+    .toSorted((a, b) => a.x - b.x || a.id.localeCompare(b.id))
     .map((placement) => placement.ref)
 }
 

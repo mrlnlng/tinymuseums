@@ -388,7 +388,7 @@ export function createPondRoom({
         return { button, landmark }
       })
 
-      const byDepth = [...landmarks].sort((a, b) => a.landmark.depth - b.landmark.depth)
+      const byDepth = landmarks.toSorted((a, b) => a.landmark.depth - b.landmark.depth)
       const shop = landmarks.find(({ landmark }) => landmark.kind === 'fishmonger')!
       const shopkeeper = createShopkeeper(shop.button)
 

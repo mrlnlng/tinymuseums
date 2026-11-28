@@ -22,7 +22,7 @@ interface LetterMailboxProps {
 }
 
 function latestLetter(progress: LetterProgress): Letter | null {
-  const latest = [...progress.delivered].sort((a, b) => b - a)[0]
+  const latest = progress.delivered.toSorted((a, b) => b - a)[0]
   return latest === undefined ? null : letterById(latest)
 }
 

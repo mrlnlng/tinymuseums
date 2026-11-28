@@ -229,7 +229,7 @@ function chooseStop(w: Wanderer, ctx: WanderCtx): Place | null {
   const matching = ctx.info.places.filter((place) => isVisited(w.job, place.kind))
   if (matching.length === 0) return null
 
-  const sorted = [...matching].sort((a, b) => a.x - b.x)
+  const sorted = matching.toSorted((a, b) => a.x - b.x)
   const free = sorted.filter((place) => !blockedAt(standX(place, w.job, ctx.info), w, ctx))
   if (free.length === 0) return null
 

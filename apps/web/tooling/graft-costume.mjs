@@ -150,7 +150,7 @@ export function graftCostume(targetGlb, sourceGlb, { skip = [], paws = [], relab
     return textureMap.get(index)
   }
   function copyMaterial(index) {
-    const material = JSON.parse(JSON.stringify(s.materials[index]))
+    const material = structuredClone(s.materials[index])
     const remap = (node) => {
       if (!node || typeof node !== 'object') return
       for (const [key, value] of Object.entries(node)) {
@@ -193,7 +193,7 @@ export function graftCostume(targetGlb, sourceGlb, { skip = [], paws = [], relab
     return t.accessors.length - 1
   }
   function copyMesh(index, moved, warp) {
-    const mesh = JSON.parse(JSON.stringify(s.meshes[index]))
+    const mesh = structuredClone(s.meshes[index])
     for (const primitive of mesh.primitives) {
       for (const key of Object.keys(primitive.attributes)) {
         primitive.attributes[key] = key === 'POSITION' && moved ? movedPositions(primitive.attributes[key], moved, warp) : copyAccessor(primitive.attributes[key])

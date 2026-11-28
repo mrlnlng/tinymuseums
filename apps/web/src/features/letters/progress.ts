@@ -149,7 +149,7 @@ export function unopenedLetters(progress: LetterProgress): Letter[] {
 
 /** The newest delivered letter, which is the one whose quest is current. */
 export function currentLetter(progress: LetterProgress): Letter | null {
-  const latest = [...progress.delivered].sort((a, b) => b - a)[0]
+  const latest = progress.delivered.toSorted((a, b) => b - a)[0]
   return latest === undefined ? null : letterById(latest)
 }
 

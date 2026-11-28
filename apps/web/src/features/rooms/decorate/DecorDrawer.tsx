@@ -140,7 +140,7 @@ const DecorDrawer = forwardRef<HTMLElement, DecorDrawerProps>(function DecorDraw
   const things = tab === 'all' || tab === 'shop' || tab === 'room' || tab === 'walls' ? owned : owned.filter((ref) => categoryOf(ref) === tab)
   const finishesOwned = ownedFinishIds(wallet.items)
   const finishShop = shopFinishIds(wallet.items)
-  const placed = placements.filter((placement) => placement.kind === 'prop').slice().sort((a, b) => a.x - b.x)
+  const placed = placements.filter((placement) => placement.kind === 'prop').toSorted((a, b) => a.x - b.x)
   const isFull = thingsIn(placements) >= maxPlacements
   const shop = shopPropIds(wallet.items)
   const level = cozyLevel(placements)

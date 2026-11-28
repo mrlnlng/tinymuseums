@@ -343,7 +343,7 @@ export default function DoorEditor({ initial, published, startRoom, paintings }:
                     defaultValue={door.label}
                     maxLength={40}
                     onBlur={(event) => { if (event.target.value.trim() !== door.label) apply(editDoor(doors, door.id, { label: event.target.value })) }}
-                    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+                    onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) event.currentTarget.blur() }}
                     placeholder="No sign"
                   />
                   <span className="st-small st-muted">Leave it empty for a door with no sign.</span>

@@ -342,8 +342,7 @@ function standingX(place: Place, job: Job, info: NpcRoomInfo): number {
 function stopPath(id: string, job: Job, info: NpcRoomInfo, roomIds: readonly string[]): Place[] {
   const places = info.places
     .filter((place) => job.visits.includes(place.kind))
-    .slice()
-    .sort((a, b) => a.x - b.x)
+    .toSorted((a, b) => a.x - b.x)
   const rank = roomIds.indexOf(id)
   const count = roomIds.length
   // Two places each keeps a tour moving; below that, share the places and let stand offsets separate them.

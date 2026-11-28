@@ -13,7 +13,7 @@ export function loadArtistPieces(slug: string): Promise<PieceDto[]> {
       if (!response.ok) throw new Error(`artist pieces ${response.status}`)
       return response.json() as Promise<{ pieces: PieceDto[] }>
     })
-    .then((data) => [...data.pieces].sort((a, b) => a.orderIndex - b.orderIndex))
+    .then((data) => data.pieces.toSorted((a, b) => a.orderIndex - b.orderIndex))
   const entry = { at: performance.now(), pieces }
   cache.set(slug, entry)
   pieces.catch(() => {

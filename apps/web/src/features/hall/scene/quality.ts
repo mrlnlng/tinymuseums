@@ -73,7 +73,7 @@ export function createPixelRatioGovernor(renderer: Renderer, devicePixelRatio: n
       overload.push(frameMs)
       if (overload.length >= OVERLOAD_FRAMES) {
         const slow = overload.filter((ms) => ms > OVERLOAD_MS)
-        const typical = [...overload].sort((a, b) => a - b)[Math.floor(overload.length / 2)]
+        const typical = overload.toSorted((a, b) => a - b)[Math.floor(overload.length / 2)]
         overload = []
         if (slow.length >= OVERLOAD_FRAMES * OVERLOAD_SHARE) {
           const fits = steps[step] * Math.sqrt(TARGET_MS / typical)
@@ -86,7 +86,7 @@ export function createPixelRatioGovernor(renderer: Renderer, devicePixelRatio: n
       if (frameMs > IGNORE_FRAME_MS) return
       window.push(frameMs)
       if (window.length < WINDOW_FRAMES) return
-      const sorted = [...window].sort((a, b) => a - b)
+      const sorted = window.toSorted((a, b) => a - b)
       displayFrameMs = Math.min(displayFrameMs, sorted[Math.floor(sorted.length * 0.1)])
       const mean = window.reduce((sum, ms) => sum + ms, 0) / window.length
       window = []

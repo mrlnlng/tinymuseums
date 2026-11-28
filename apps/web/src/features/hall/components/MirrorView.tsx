@@ -52,7 +52,7 @@ export default function MirrorView({ kind, costume, top, bow, kept, onBecome, on
   useEffect(() => {
     let alive = true
     // The visitor's own reflection first, then the rest in swipe order.
-    const order = [...MIRROR_KINDS].sort((a, b) => Number(b === kind) - Number(a === kind))
+    const order = MIRROR_KINDS.toSorted((a, b) => Number(b === kind) - Number(a === kind))
     for (const k of order) {
       void snapshotLook({ kind: k, costume, bow, top }).then((canvas) => {
         if (alive) setImages((all) => ({ ...all, [k]: canvas.toDataURL() }))

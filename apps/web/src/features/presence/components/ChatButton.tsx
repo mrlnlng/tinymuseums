@@ -84,8 +84,8 @@ export default function ChatButton() {
   const [, setMutes] = useState(0)
   const control = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  // A sideways phone's keyboard covers all but a thin strip at the top of the screen, so there the
-  // panel opens as a sheet along the top edge, outside the shrunk game screen, with the text box first.
+  // On a touch screen the keyboard covers the bottom of the screen (all but a thin strip, sideways),
+  // so there the panel opens as a sheet along the top edge, outside the game screen, text box first.
   const [sheet, setSheet] = useState(false)
   const strip = useVisibleStrip(open && sheet)
   const input = useRef<HTMLInputElement>(null)
@@ -101,7 +101,7 @@ export default function ChatButton() {
   const openPanel = useCallback(() => {
     if (openRef.current) return
     openRef.current = true
-    setSheet(document.documentElement.classList.contains('is-scaled'))
+    setSheet(window.matchMedia('(pointer: coarse)').matches)
     setHistory(refreshChatHistory())
     setOpen(true)
     playChatSound('open')

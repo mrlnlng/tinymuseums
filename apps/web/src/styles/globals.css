@@ -935,7 +935,7 @@ code.token {
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  width: calc(var(--u) * 16.24);
+  width: calc(var(--u) * 17.2);
   height: calc(var(--u) * 4.64);
   margin-top: calc(var(--u) * 1.6);
   padding: 0;
@@ -943,10 +943,11 @@ code.token {
   border-radius: 999px;
   background: var(--fill);
   font-family: var(--font-button);
-  font-size: calc(var(--u) * 1.53);
+  /* Sized so the longest label, Create your account, keeps a margin inside its pill. */
+  font-size: calc(var(--u) * 1.38);
   font-weight: 400;
   line-height: 1;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   text-decoration: none;
   white-space: nowrap;
@@ -1156,11 +1157,11 @@ code.token {
   }
 
   .landing-button {
-    width: calc(var(--u) * 40.5);
+    width: calc(var(--u) * 43);
     height: calc(var(--u) * 11.5);
     margin-top: calc(var(--u) * 5.9);
     border-width: calc(var(--u) * 1.05);
-    font-size: calc(var(--u) * 3.8);
+    font-size: calc(var(--u) * 3.42);
   }
 
   .landing-button.is-create { margin-top: calc(var(--u) * 2.8); }
@@ -2943,10 +2944,14 @@ html.is-scaled .screen:has(> :is(.museum, .hall-skeleton, .landing)) {
 html.is-scaled .chrome-button { position: relative; }
 html.is-scaled .chrome-button::after { position: absolute; inset: -12px; content: ''; }
 
-/* Held upright, a phone or tablet is asked to turn: the whole game plays sideways. */
+/*
+ * The turn card. Without .is-upright (phones play sideways): an upright phone or tablet is asked to
+ * turn. With it (phones play upright, in the phone browser): a phone held sideways, a short touch
+ * screen, is asked to turn back; tablets play either way.
+ */
 .screen-turn { display: none; }
 @media (pointer: coarse) and (orientation: portrait) {
-  .screen-turn {
+  .screen-turn:not(.is-upright) {
     position: absolute;
     inset: 0;
     z-index: 1000;
@@ -2969,6 +2974,30 @@ html.is-scaled .chrome-button::after { position: absolute; inset: -12px; content
   100% { transform: rotate(0deg); }
 }
 @media (prefers-reduced-motion: reduce) { .screen-turn-phone { animation: none; transform: rotate(-90deg); } }
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .screen-turn.is-upright {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: #2b1f17;
+    color: #fff3d9;
+    touch-action: none;
+  }
+  .screen-turn.is-upright p { margin: 0; font: 18px var(--font-button); letter-spacing: 0.02em; }
+  .screen-turn.is-upright .screen-turn-phone { width: 96px; height: 96px; fill: none; stroke: currentColor; stroke-width: 3; animation: screen-turn-upright 2.4s ease-in-out infinite; }
+  .screen-turn.is-upright .screen-turn-phone circle { fill: currentColor; stroke: none; }
+}
+@keyframes screen-turn-upright {
+  0%, 25% { transform: rotate(-90deg); }
+  55%, 85% { transform: rotate(0deg); }
+  100% { transform: rotate(-90deg); }
+}
+@media (prefers-reduced-motion: reduce) { .screen-turn.is-upright .screen-turn-phone { animation: none; transform: none; } }
 
 /*
  * iPhone: the page is a touch taller than the window so a finger swipe can scroll it, the only

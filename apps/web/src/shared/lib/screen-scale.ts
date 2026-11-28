@@ -9,12 +9,19 @@
  * Code that measures elements on screen (getBoundingClientRect) gets shrunk sizes; divide a
  * measured distance by `screenScale()` before using it to place something inside the screen.
  */
+/**
+ * Whether phones play sideways. Off in the phone browser, where Safari's bars and keyboard leave a
+ * sideways game too little room: phones play upright there, and a phone turned sideways is asked to
+ * turn back. The sideways layout below is kept for the app, which switches this on.
+ */
+export const PLAY_SIDEWAYS = false
+
 export const VIRTUAL_HEIGHT = 600
 /** Below this (a phone with its browser bars showing), the layout would grow taller than VIRTUAL_HEIGHT. */
 const MIN_SCALE = 0.45
 
 /** Runs inline in <head>, before the first paint, and again whenever the screen changes size. */
-export const SCREEN_SCALE_SCRIPT = `(function(){var d=document.documentElement;function f(){var w=innerWidth,h=innerHeight,s=1;if(matchMedia('(pointer: coarse)').matches&&w>h&&h<${VIRTUAL_HEIGHT}){s=Math.max(${MIN_SCALE},h/${VIRTUAL_HEIGHT})}if(s<1){d.classList.add('is-scaled');d.style.setProperty('--screen-scale',s.toFixed(4))}else{d.classList.remove('is-scaled');d.style.removeProperty('--screen-scale')}}f();addEventListener('resize',f);addEventListener('orientationchange',f);if(window.visualViewport)visualViewport.addEventListener('resize',f)})()`
+export const SCREEN_SCALE_SCRIPT = `(function(){var d=document.documentElement;function f(){var w=innerWidth,h=innerHeight,s=1;if(${PLAY_SIDEWAYS}&&matchMedia('(pointer: coarse)').matches&&w>h&&h<${VIRTUAL_HEIGHT}){s=Math.max(${MIN_SCALE},h/${VIRTUAL_HEIGHT})}if(s<1){d.classList.add('is-scaled');d.style.setProperty('--screen-scale',s.toFixed(4))}else{d.classList.remove('is-scaled');d.style.removeProperty('--screen-scale')}}f();addEventListener('resize',f);addEventListener('orientationchange',f);if(window.visualViewport)visualViewport.addEventListener('resize',f)})()`
 
 /** How much the game screen is shrunk on this device: 1 everywhere but a sideways phone. */
 export function screenScale(): number {

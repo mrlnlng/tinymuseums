@@ -40,6 +40,21 @@
 }
 
 /*
+ * An upright touch screen is narrow, so the frame drops the left-hand bushes and crops to the
+ * action: from just left of the angler (4% into the painting) to the bucket's far side (98%).
+ * Above it, the treetops carry on as a mirrored copy, so the tall screen has no empty band.
+ */
+.pond-scene.pond-scene-top { display: none; }
+@media (pointer: coarse) and (orientation: portrait) {
+  .pond-world {
+    --pond-frame-w: calc(100cqw / 0.94 * 1.2);
+    --pond-centre-shift: calc(var(--pond-frame-w) / 1.2 * -0.02);
+  }
+  /* Only the treetops are mirrored (the painting's top 55%), never the grass or the pond below them. */
+  .pond-scene.pond-scene-top { display: block; inset: auto 0 100% 0; transform: scaleY(-1); clip-path: inset(0 0 45% 0); }
+}
+
+/*
  * iPhone, fishing: the page is a touch taller than the screen so a finger swipe can scroll it,
  * which is the only thing that folds Safari's top bar. The fishing layer is pinned to the
  * screen meanwhile, so it grows into the space the bar gives back.

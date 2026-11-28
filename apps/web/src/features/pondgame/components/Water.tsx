@@ -455,6 +455,7 @@ export default function Water({
       <img className="pond-scene pond-scene-left" src={sceneLeft} alt="" style={LEFT_STYLE} draggable={false} />
       <img className="pond-scene" src={scene} alt="" draggable={false} />
       <img className="pond-scene pond-scene-right" src={scene} alt="" draggable={false} />
+      <img className="pond-scene pond-scene-top" src={scene} alt="" draggable={false} />
       <img className="pond-bridge" src={assetUrl('pond/bridge', { density: maxDensity() })} alt="" style={box(layout.bridge)} draggable={false} />
       <img className="pond-sign" src={assetUrl('pond/pond-sign', { density: 3 })} alt="" style={SIGN_STYLE} draggable={false} />
       <div className="pond-score" style={SCORE_STYLE}>

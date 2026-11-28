@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { PLAY_SIDEWAYS } from './screen-scale'
 
 /** How far the page is scrolled to fold Safari's bar; enough to count as scrolled, too little to see. */
 const FOLD_SCROLL = 4
@@ -8,9 +9,10 @@ const FOLD_SCROLL = 4
 /**
  * Getting the browser out of the way on a phone, without installing anything.
  *
- * - Where a page may go full screen (Android, iPad), the first tap anywhere does. The screen is
- *   held sideways only inside the museum; the entrance stays free to turn upright. A visitor who
- *   leaves full screen is not pulled back into it.
+ * - Where a page may go full screen (Android, iPad), the first tap anywhere does, and holds the
+ *   screen upright (see PLAY_SIDEWAYS). When phones play sideways, it is held sideways only inside
+ *   the museum, and the entrance stays free to turn. A visitor who leaves full screen is not pulled
+ *   back into it.
  * - An iPhone never lets a page go full screen (it may still claim it can, then refuse), but
  *   Safari folds its top bar away when the page is scrolled by a finger. The game never
  *   scrolls, so the page is made a touch taller than the screen (`fold-bar` on <html>) and a
@@ -51,7 +53,8 @@ export function useBrowserOutOfTheWay(pathname: string): { swipe: boolean } {
       if (asked || document.fullscreenElement) return
       asked = true
       root.requestFullscreen({ navigationUI: 'hide' }).then(() => {
-        if (inMuseum.current) lockOrientation('landscape')
+        if (!PLAY_SIDEWAYS) lockOrientation('portrait')
+        else if (inMuseum.current) lockOrientation('landscape')
       }).catch(fold)
     }
     if (canFullscreen) window.addEventListener('pointerup', ask, true)
@@ -68,7 +71,7 @@ export function useBrowserOutOfTheWay(pathname: string): { swipe: boolean } {
 
   // Walking into the museum holds the screen sideways; going back out to the entrance lets it go.
   useEffect(() => {
-    if (!document.fullscreenElement) return
+    if (!PLAY_SIDEWAYS || !document.fullscreenElement) return
     if (pathname.startsWith('/museum')) lockOrientation('landscape')
     else unlockOrientation()
   }, [pathname])

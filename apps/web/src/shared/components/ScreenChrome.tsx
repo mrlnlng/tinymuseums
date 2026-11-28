@@ -8,6 +8,7 @@ import AssetImage from '@/shared/components/AssetImage'
 import ChatButton from '@/features/presence/components/ChatButton'
 import { useInOwnRoom } from '@/shared/lib/own-room'
 import { useBrowserOutOfTheWay } from '@/shared/lib/fullscreen'
+import { PLAY_SIDEWAYS } from '@/shared/lib/screen-scale'
 
 export default function ScreenChrome() {
   const pathname = usePathname()
@@ -73,15 +74,23 @@ export default function ScreenChrome() {
           <ChatButton />
         </div>
       ) : null}
-      {/* The museum plays sideways on phones; held upright, a phone is asked to turn. The entrance
-          (the landing page) and the pages around it stay upright-friendly. */}
-      {pathname.startsWith('/museum') ? <div className="screen-turn" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+      {/* With PLAY_SIDEWAYS the museum plays sideways on phones, and an upright phone is asked to
+          turn there; otherwise every page plays upright, and a sideways phone is asked to turn back. */}
+      {PLAY_SIDEWAYS ? (pathname.startsWith('/museum') ? <div className="screen-turn" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
         <svg className="screen-turn-phone" viewBox="0 0 64 64" aria-hidden="true">
           <rect x="20" y="8" width="24" height="48" rx="5" />
           <circle cx="32" cy="50" r="2.2" />
         </svg>
         <p>Turn sideways to play</p>
-      </div> : null}
+      </div> : null) : (
+        <div className="screen-turn is-upright" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+          <svg className="screen-turn-phone" viewBox="0 0 64 64" aria-hidden="true">
+            <rect x="20" y="8" width="24" height="48" rx="5" />
+            <circle cx="32" cy="50" r="2.2" />
+          </svg>
+          <p>Turn your phone upright to play</p>
+        </div>
+      )}
       {swipe ? createPortal(
         // On an iPhone a swipe here scrolls the page, which folds Safari's top bar away.
         <div className="screen-fold-swipe" aria-hidden="true">

@@ -866,9 +866,9 @@
     "semantic_hash": "f1eae512cc73927ef3c62aed081d8acc"
   },
   "apps/web/src/shared/components/ScreenChrome.tsx": {
-    "mtime": 1795892494.6396382,
-    "seen": 1795892648.8284855,
-    "ast_hash": "0be2811759061328c65f521062880f04",
+    "mtime": 1795893705.1801255,
+    "seen": 1795894296.7263284,
+    "ast_hash": "2db6d88961cbdbaf66f71d3eaaa75d88",
     "semantic_hash": ""
   },
   "apps/web/src/shared/components/ServiceWorker.tsx": {
@@ -2612,9 +2612,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/presence/components/ChatButton.tsx": {
-    "mtime": 1795891594.2795756,
-    "seen": 1795891765.8752081,
-    "ast_hash": "97e3e2479873b3afd18311b7e246464e",
+    "mtime": 1795893705.1802585,
+    "seen": 1795894296.7262459,
+    "ast_hash": "5ba1855a37094c41853557c849761b6c",
     "semantic_hash": ""
   },
   "apps/web/src/features/presence/lib/room-events.ts": {
@@ -3824,9 +3824,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/pondgame/components/Water.tsx": {
-    "mtime": 1795891939.128535,
-    "seen": 1795892462.5109432,
-    "ast_hash": "442fd377fb2861f5ddea1a7294bda4e4",
+    "mtime": 1795893835.7428904,
+    "seen": 1795894296.7262053,
+    "ast_hash": "f691c2c09beab158ee9e3803307ba08c",
     "semantic_hash": ""
   },
   "apps/web/src/features/pondroom/PondHud.tsx": {
@@ -7628,15 +7628,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/shared/lib/fullscreen.ts": {
-    "mtime": 1795892494.6397424,
-    "seen": 1795892648.8284972,
-    "ast_hash": "0d4d097e8bc2118040f12c330ca5be0e",
+    "mtime": 1795893705.1800523,
+    "seen": 1795894296.7263393,
+    "ast_hash": "a0a054846ea2e0cd6aaebd12518e51b7",
     "semantic_hash": ""
   },
   "apps/web/src/shared/lib/screen-scale.ts": {
-    "mtime": 1795855234.594212,
-    "seen": 1795856555.8410318,
-    "ast_hash": "b0c867c62ceb11f5a695addefd058386",
+    "mtime": 1795893705.1799312,
+    "seen": 1795894296.726346,
+    "ast_hash": "ce831ec6c52dbc77d2a78bec3d10d937",
     "semantic_hash": ""
   },
   "apps/web/src/app/icon.png": {

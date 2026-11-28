@@ -362,10 +362,10 @@
     "semantic_hash": "81dcd19fccad5c02be6a9c4ffa303bf2"
   },
   "apps/web/src/features/artwork/lib/pieces.ts": {
-    "mtime": 1790402217.044763,
-    "seen": 1793430503.3313508,
-    "ast_hash": "6fc3463f948e9c502ba490a17ad89031",
-    "semantic_hash": "6fc3463f948e9c502ba490a17ad89031"
+    "mtime": 1795892877.062032,
+    "seen": 1795893012.3915913,
+    "ast_hash": "d3994a7c095134ae01ebb8118ad1a56b",
+    "semantic_hash": ""
   },
   "apps/web/src/features/audience/components/FollowForm.tsx": {
     "mtime": 1795765070.3593051,
@@ -662,9 +662,9 @@
     "semantic_hash": "7f816d09dfb3159ccab9278c2b6a3d70"
   },
   "apps/web/src/features/hall/scene/quality.ts": {
-    "mtime": 1795487045.134336,
-    "seen": 1795487190.4088063,
-    "ast_hash": "ecfeb99bcda2470a644e33bce9f1b7b4",
+    "mtime": 1795892877.0621853,
+    "seen": 1795893012.3916788,
+    "ast_hash": "89c1bbef2b8afc74bf406ba192c49abc",
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/scene/rig-motion.ts": {
@@ -1028,9 +1028,9 @@
     "semantic_hash": ""
   },
   "apps/web/tooling/graft-costume.mjs": {
-    "mtime": 1794428505.8971696,
-    "seen": 1794429411.0052435,
-    "ast_hash": "f26304d4b63dec6ae6259a3bdcb82cec",
+    "mtime": 1795892877.0633314,
+    "seen": 1795893012.3918874,
+    "ast_hash": "0c97c4368204436016afeafed7e81be4",
     "semantic_hash": ""
   },
   "apps/web/tooling/prepare-models.mjs": {
@@ -3248,9 +3248,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/decorate/logic.ts": {
-    "mtime": 1795767273.5943165,
-    "seen": 1795767625.8840685,
-    "ast_hash": "2f12a55ca977eb547ba8fe893f2c29a4",
+    "mtime": 1795892877.062724,
+    "seen": 1795893012.3917832,
+    "ast_hash": "23b4d217386bdf32dab6332336250a98",
     "semantic_hash": ""
   },
   "packages/core/src/rooms/index.ts": {
@@ -3260,9 +3260,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/decorate/DecorDrawer.tsx": {
-    "mtime": 1795844324.4352705,
-    "seen": 1795844676.40241,
-    "ast_hash": "e65d4facf42c0a772c2ee985d17a471d",
+    "mtime": 1795892877.062645,
+    "seen": 1795893012.39178,
+    "ast_hash": "7c87c174b109876879402d14558bb53e",
     "semantic_hash": ""
   },
   "docs/personal-room-issues.md": {
@@ -3686,9 +3686,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/pond/room.ts": {
-    "mtime": 1795415590.2697568,
-    "seen": 1795415779.061663,
-    "ast_hash": "781e77b7b3fdecdcaf2c10bb037847c2",
+    "mtime": 1795892877.0628636,
+    "seen": 1795893012.3918157,
+    "ast_hash": "f51d4aaca58cd641835f47bc863319ef",
     "semantic_hash": ""
   },
   "packages/core/db-tests/pond.test.ts": {
@@ -4898,9 +4898,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/npcs/schedule.ts": {
-    "mtime": 1795314345.361596,
-    "seen": 1795314685.6015015,
-    "ast_hash": "8e6f3c0509c25848b3cb130f68550321",
+    "mtime": 1795892877.0624173,
+    "seen": 1795893012.3917077,
+    "ast_hash": "cd776545a59bd147701cb2be99491b7d",
     "semantic_hash": ""
   },
   "apps/web/src/features/npcs/wander.test.ts": {
@@ -4910,9 +4910,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/npcs/wander.ts": {
-    "mtime": 1795766023.9031289,
-    "seen": 1795766087.1821012,
-    "ast_hash": "884ae85691270222b854453894cccc93",
+    "mtime": 1795892877.0625505,
+    "seen": 1795893012.391709,
+    "ast_hash": "fbbcfa3cc176fc56688ff9e21d501f74",
     "semantic_hash": ""
   },
   "apps/web/src/features/npcs/npc-layer.ts": {
@@ -5042,9 +5042,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/components/MirrorView.tsx": {
-    "mtime": 1795828955.1574566,
-    "seen": 1795829514.312097,
-    "ast_hash": "dc51db2b0a8bea0adc25f1fb15318218",
+    "mtime": 1795892877.0621188,
+    "seen": 1795893012.3916304,
+    "ast_hash": "cec266bbaf9cb4998ef608835ae4c09d",
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/scene/keep-stamps.test.ts": {
@@ -5270,9 +5270,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/studio/components/DoorEditor.tsx": {
-    "mtime": 1795421061.1242788,
-    "seen": 1795421252.1160574,
-    "ast_hash": "ac8aacd64b68db4fb99517747b738d9e",
+    "mtime": 1795892877.0630424,
+    "seen": 1795893012.3918426,
+    "ast_hash": "0a145f96148f2531a823aa6756414d56",
     "semantic_hash": ""
   },
   "apps/web/src/features/studio/components/Frame.tsx": {
@@ -7544,9 +7544,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/letters/components/LetterMailbox.tsx": {
-    "mtime": 1795767268.8507812,
-    "seen": 1795767625.883982,
-    "ast_hash": "c99954f217a97e82bba46a79acf440f2",
+    "mtime": 1795892877.062249,
+    "seen": 1795893012.3916938,
+    "ast_hash": "7545e1e9dd05f89caf9c315e10622f07",
     "semantic_hash": ""
   },
   "apps/web/src/features/letters/events.ts": {
@@ -7562,9 +7562,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/letters/progress.ts": {
-    "mtime": 1795767796.3092136,
-    "seen": 1795767922.2142365,
-    "ast_hash": "cce2e77e294d2dc364ac5316cecfcbd1",
+    "mtime": 1795892877.0623226,
+    "seen": 1795893012.3916962,
+    "ast_hash": "f721cb2679cf60884e6c860cbc621a91",
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/personal/letters.test.ts": {
@@ -7643,6 +7643,12 @@
     "mtime": 1795892042.7183335,
     "seen": 1795892462.5118318,
     "ast_hash": "e51d2c34816828d7ce622f5835e62078",
+    "semantic_hash": ""
+  },
+  "skills-lock.json": {
+    "mtime": 1795892737.7964756,
+    "seen": 1795893012.3919961,
+    "ast_hash": "407f71e31c1d8a2dd72b3e42371fe9e5",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

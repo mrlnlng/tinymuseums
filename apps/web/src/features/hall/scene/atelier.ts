@@ -14,6 +14,7 @@ import { ATELIER_ROOMS, ROOM_TEMPLATE, SWAG_START, SWAG_STEP, type ArtistCredit,
 import { CARDIGANS, COSTUMES, HIBISCUS } from './wardrobe'
 import { MIRROR_KINDS } from './mirror'
 import { pieceUrl } from './piece-art'
+import { layoutRect } from '@/shared/lib/screen-scale'
 
 // Reused each frame for placing the room's buttons, instead of a new vector per button per frame.
 const projected = new THREE.Vector3()
@@ -833,7 +834,7 @@ export function createAtelierRoom(
       if (reducedMotion || !lastCamera || !lastViewport || things.length === 0) return 0
       const camera = lastCamera
       const viewport = lastViewport
-      const origin = host.getBoundingClientRect()
+      const origin = layoutRect(host)
       // A piece with a stand of its own goes back to it; everything else lives in the closet.
       const home = (part: string, id: string): THREE.Vector3 | null => {
         const room = built.get('entrance')

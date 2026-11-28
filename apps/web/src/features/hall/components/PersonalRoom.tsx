@@ -68,6 +68,7 @@ import {
 } from '@/features/rooms/decorate/logic'
 import { readLocal, writeLocal } from '@/shared/lib/browser-storage'
 import { defaultStore } from '@/shared/lib/slots'
+import { screenScale } from '@/shared/lib/screen-scale'
 
 interface PersonalRoomProps {
   slug: string
@@ -1245,8 +1246,10 @@ export default function PersonalRoom({ slug, placements, ownerName, open, canEdi
 
   /** The mess under the finger, the smallest first. */
   function messAt(clientX: number, clientY: number, origin: DOMRect): Placement | null {
-    const x = clientX - origin.left
-    const y = clientY - origin.top
+    // Screen boxes are in layout pixels; a pointer is in shrunk ones on a sideways phone.
+    const scale = screenScale()
+    const x = (clientX - origin.left) / scale
+    const y = (clientY - origin.top) / scale
     let best: Placement | null = null
     let bestArea = Infinity
     for (const mess of draftRef.current) {

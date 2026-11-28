@@ -27,6 +27,7 @@ import { movementSteps, shouldTick } from './frame-clock'
 import { FLICK, flickDirection, isUpwardFlick } from './flick'
 import type { Arrival, DoorRef, Frame, JoinedContents, RoomContents, RoomContext, RoomDef, RoomId, RoomSound } from './types'
 import { grabLayers, type Grab } from './snapshot'
+import { screenScale } from '@/shared/lib/screen-scale'
 
 const TAP_SLOP_PX = { touch: 12, mouse: 6 }
 const TAP_TIMEOUT_MS = 600
@@ -338,16 +339,17 @@ export function createStage({ hosts, sound }: StageOptions): Stage {
   }
 
   async function initialize(): Promise<Runtime> {
-    const pixelRatio = createPixelRatioGovernor(renderer, window.devicePixelRatio)
+    // A sideways phone's screen is shrunk on the way out; its device pixels are fewer per layout pixel.
+    const pixelRatio = createPixelRatioGovernor(renderer, window.devicePixelRatio * screenScale())
     renderer.domElement.className = 'hall-canvas'
     hosts.canvas.appendChild(renderer.domElement)
 
     const viewport: Viewport = { width: 1, height: 1, left: 0, top: 0 }
     const rig = new CameraRig(1, 1)
     function applyViewport(): void {
-      const rect = hosts.canvas.getBoundingClientRect()
-      const width = Math.max(1, Math.round(rect.width))
-      const height = Math.max(1, Math.round(rect.height))
+      // Layout size, not the measured one, which a sideways phone's shrunk screen makes smaller.
+      const width = Math.max(1, hosts.canvas.clientWidth)
+      const height = Math.max(1, hosts.canvas.clientHeight)
       if (width === viewport.width && height === viewport.height) return
       viewport.width = width
       viewport.height = height
@@ -424,7 +426,7 @@ export function createStage({ hosts, sound }: StageOptions): Stage {
       pressY = event.clientY
       pressedAt = performance.now()
       const rect = renderer.domElement.getBoundingClientRect()
-      pressOnCharacter = character.isUnder(event.clientX - rect.left, event.clientY - rect.top, FLICK.reach)
+      pressOnCharacter = character.isUnder((event.clientX - rect.left) / screenScale(), (event.clientY - rect.top) / screenScale(), FLICK.reach)
       aim(event)
       for (const part of partsOf(current)) part.pointerDown?.(raycaster)
     }
@@ -450,7 +452,7 @@ export function createStage({ hosts, sound }: StageOptions): Stage {
       if (parts.length === 0) return
       // A tap on the character itself jumps, ahead of whatever stands behind it.
       const rect = renderer.domElement.getBoundingClientRect()
-      if (character.isUnder(event.clientX - rect.left, event.clientY - rect.top) && traversal.jump()) return
+      if (character.isUnder((event.clientX - rect.left) / screenScale(), (event.clientY - rect.top) / screenScale()) && traversal.jump()) return
       for (const part of parts) {
         const interaction = part.hitTest(raycaster, 'tap')
         if (!interaction) continue

@@ -27,8 +27,22 @@
   --font-button: var(--font-inspiratiq), var(--font-sniglet), ui-rounded, system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  --screen-width: min(430px, calc(100dvw - 24px), calc((100dvh - 24px) * 9 / 16));
-  --screen-height: min(calc(100dvh - 24px), calc(var(--screen-width) * 16 / 9));
+  /*
+   * Screen units for everything inside the game screen. They equal the browser's own units,
+   * except on a sideways phone, where the screen is laid out taller and shrunk to fit
+   * (shared/lib/screen-scale.ts) and they measure that taller layout instead.
+   */
+  --vh: 1vh;
+  --dvh: 1dvh;
+  --svh: 1svh;
+  --lvh: 1lvh;
+  --vw: 1vw;
+  --dvw: 1dvw;
+  --svw: 1svw;
+  --lvw: 1lvw;
+
+  --screen-width: min(430px, calc(100 * var(--dvw) - 24px), calc((100 * var(--dvh) - 24px) * 9 / 16));
+  --screen-height: min(calc(100 * var(--dvh) - 24px), calc(var(--screen-width) * 16 / 9));
 }
 
 * { box-sizing: border-box; }
@@ -62,11 +76,12 @@ body { display: flow-root; }
   overscroll-behavior: contain;
 }
 
-@media (min-width: 901px), (min-width: 461px) and (pointer: fine) {
+/* Computer layouts, and sideways phones, which are laid out as a small computer screen (is-scaled). */
+@media (min-width: 901px), (min-width: 461px) and (pointer: fine), (pointer: coarse) and (orientation: landscape) and (max-height: 599.98px) {
   .screen:has(> :is(.museum, .hall-skeleton, .landing)) {
-    --stage-col: min(100%, calc((100dvh - 24px) * 0.6));
-    width: max(var(--screen-width), min(calc(100dvw - 24px), calc((100dvh - 24px) * 16 / 9)));
-    height: calc(100dvh - 24px);
+    --stage-col: min(100%, calc((calc(100 * var(--dvh)) - 24px) * 0.6));
+    width: max(var(--screen-width), min(calc(calc(100 * var(--dvw)) - 24px), calc((calc(100 * var(--dvh)) - 24px) * 16 / 9)));
+    height: calc(calc(100 * var(--dvh)) - 24px);
   }
 
   /* Portrait overlays keep their phone layout in a centred column; 108.7cqi is that column. */
@@ -83,20 +98,21 @@ body { display: flow-root; }
   /* :has() matches the wide-screen rule's weight, so a big phone held sideways is not framed like a desktop. */
   .screen,
   .screen:has(> :is(.museum, .hall-skeleton, .landing)) {
-    width: 100dvw;
-    height: 100dvh;
+    width: calc(100 * var(--dvw));
+    height: calc(100 * var(--dvh));
     margin: 0;
     border-radius: 0;
     box-shadow: none;
   }
 
-  .screen-chrome {
+  /* A sideways phone (is-scaled) keeps the computer's sizes: its whole screen is shrunk instead. */
+  html:not(.is-scaled) .screen-chrome {
     top: calc(12px + env(safe-area-inset-top));
     right: calc(12px + env(safe-area-inset-right));
   }
-  .page { padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
-  .wt-icon,
-  .chrome-button { width: 40px; height: 40px; }
+  html:not(.is-scaled) .page { padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
+  html:not(.is-scaled) .wt-icon,
+  html:not(.is-scaled) .chrome-button { width: 40px; height: 40px; }
 }
 
 a { color: var(--script); }
@@ -1606,7 +1622,7 @@ form > .account-switch {
  */
 
 .hall-skeleton-drape {
-  --drape-hem: clamp(26px, 4.6vw, 60px);
+  --drape-hem: clamp(26px, calc(4.6 * var(--vw)), 60px);
   --drape-folds: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 1000' preserveAspectRatio='none'%3E%3Cpath fill='%239c1a22' d='M0 0h320v1000H0z'/%3E%3Cpath fill='%237f1420' d='M36 -30C27 341 37 712 46 1030C58 712 53 288 36 -30ZM84 -30C74 176 68 383 78 560C81 383 90 147 84 -30ZM168 -30C148 341 160 712 180 1030C184 712 178 288 168 -30ZM214 -30C209 131 203 292 208 430C214 292 223 108 214 -30ZM290 -30C279 225 273 481 284 700C286 481 295 189 290 -30Z'/%3E%3Cpath fill='%237f1420' fill-opacity='.55' d='M120 -30C117 268 125 565 128 820C135 565 129 225 120 -30ZM246 380C240 608 248 835 254 1030C262 835 258 575 246 380Z'/%3E%3C/svg%3E");
   --drape-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 1000' preserveAspectRatio='none'%3E%3Cpath fill='%235e0c18' d='M-2 -10L38 20C39 40 45 105 44 140C43 175 29 201 32 230C35 259 56 292 60 315C64 338 63 351 58 370C53 389 34 403 30 430C26 457 30 498 36 530C42 562 60 593 63 620C66 647 60 665 54 690C48 715 29 738 26 770C23 802 33 848 38 880C43 912 56 933 58 960C60 987 50 1027 48 1040L-2 1040Z'/%3E%3Cpath fill='%239c1a22' d='M-2 -10L30 -10C31 10 37 75 36 110C35 145 21 171 24 200C27 229 48 262 52 285C56 308 55 321 50 340C45 359 26 373 22 400C18 427 22 468 28 500C34 532 53 563 56 590C59 617 52 635 46 660C40 685 21 708 18 740C15 772 25 818 30 850C35 882 48 903 50 930C52 957 42 997 40 1010L-2 1010Z'/%3E%3C/svg%3E");
   position: absolute;
@@ -1763,9 +1779,9 @@ form > .account-switch {
 }
 
 @keyframes pond-bobber-fly {
-  0% { opacity: 0; transform: translate(calc(-50% - 24vw), calc(-50% + 20vh)) scale(0.6); }
+  0% { opacity: 0; transform: translate(calc(-50% - calc(24 * var(--vw))), calc(-50% + calc(20 * var(--vh)))) scale(0.6); }
   18% { opacity: 1; }
-  70% { transform: translate(calc(-50% + 2vw), calc(-50% - 4vh)) scale(1.03); }
+  70% { transform: translate(calc(-50% + calc(2 * var(--vw))), calc(-50% - calc(4 * var(--vh)))) scale(1.03); }
   100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
 
@@ -1830,8 +1846,8 @@ form > .account-switch {
 
 @keyframes pond-chest-fly {
   0% { opacity: 1; transform: translate(-50%, -50%) scale(0.5); }
-  60% { opacity: 1; transform: translate(16vw, -22vh) scale(0.8) rotate(12deg); }
-  100% { opacity: 0; transform: translate(30vw, -40vh) scale(0.3) rotate(24deg); }
+  60% { opacity: 1; transform: translate(calc(16 * var(--vw)), -22vh) scale(0.8) rotate(12deg); }
+  100% { opacity: 0; transform: translate(calc(30 * var(--vw)), -40vh) scale(0.3) rotate(24deg); }
 }
 
 @keyframes pond-toast-in {
@@ -1966,7 +1982,7 @@ form > .account-switch {
 @keyframes pond-confetti-fall {
   0% { opacity: 0; transform: translateY(-10px) rotate(0); }
   10% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(90vh) rotate(var(--spin)); }
+  100% { opacity: 0; transform: translateY(calc(90 * var(--vh))) rotate(var(--spin)); }
 }
 
 @media (max-width: 520px) {
@@ -2166,7 +2182,7 @@ body.walkthrough-open .chat-dock {
   bottom: calc(100% + 12px);
   right: 0;
   width: min(300px, calc(var(--screen-width) - 32px));
-  max-height: min(70vh, 540px);
+  max-height: min(calc(70 * var(--vh)), 540px);
   overflow-y: auto;
   padding: 10px;
   background: var(--wall);
@@ -2666,7 +2682,7 @@ body.walkthrough-open .chat-dock {
 
 .pond-room-spot-post {
   width: 7px;
-  height: clamp(16px, 2.2vw, 26px);
+  height: clamp(16px, calc(2.2 * var(--vw)), 26px);
   border-radius: 2px 2px 1px 1px;
   background: linear-gradient(90deg, #4b301d, #7a5130 45%, #4b301d);
   box-shadow: 0 2px 0 rgb(0 0 0 / 35%);
@@ -2866,3 +2882,173 @@ body.walkthrough-open .chat-dock {
   15%, 75% { opacity: 1; translate: 0 0; }
   100% { opacity: 0; }
 }
+
+/*
+ * Sideways phones (shared/lib/screen-scale.ts): the game screen is laid out VIRTUAL_HEIGHT tall,
+ * like a small laptop window, and shrunk as one picture to fill the phone between its notches.
+ * It is fixed to the window, so it never scrolls and follows Safari's bar as it folds.
+ */
+html.is-scaled {
+  --vh: calc(1vh / var(--screen-scale));
+  --dvh: calc(1dvh / var(--screen-scale));
+  --svh: calc(1svh / var(--screen-scale));
+  --lvh: calc(1lvh / var(--screen-scale));
+  --vw: calc(1vw / var(--screen-scale));
+  --dvw: calc(1dvw / var(--screen-scale));
+  --svw: calc(1svw / var(--screen-scale));
+  --lvw: calc(1lvw / var(--screen-scale));
+}
+html.is-scaled body { background: #17110d; }
+html.is-scaled .screen,
+html.is-scaled .screen:has(> :is(.museum, .hall-skeleton, .landing)) {
+  position: fixed;
+  top: 0;
+  left: env(safe-area-inset-left);
+  width: calc((100dvw - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--screen-scale));
+  height: calc(100dvh / var(--screen-scale));
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: scale(var(--screen-scale));
+  transform-origin: 0 0;
+}
+/* Small buttons keep their computer look but take a fingertip-sized press. */
+html.is-scaled .chrome-button { position: relative; }
+html.is-scaled .chrome-button::after { position: absolute; inset: -12px; content: ''; }
+
+/* Held upright, a phone or tablet is asked to turn: the whole game plays sideways. */
+.screen-turn { display: none; }
+@media (pointer: coarse) and (orientation: portrait) {
+  .screen-turn {
+    position: absolute;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: #2b1f17;
+    color: #fff3d9;
+    touch-action: none;
+  }
+  .screen-turn p { margin: 0; font: 18px var(--font-button); letter-spacing: 0.02em; }
+  .screen-turn-phone { width: 96px; height: 96px; fill: none; stroke: currentColor; stroke-width: 3; animation: screen-turn 2.4s ease-in-out infinite; }
+  .screen-turn-phone circle { fill: currentColor; stroke: none; }
+}
+@keyframes screen-turn {
+  0%, 25% { transform: rotate(0deg); }
+  55%, 85% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) { .screen-turn-phone { animation: none; transform: rotate(-90deg); } }
+
+/*
+ * iPhone: the page is a touch taller than the window so a finger swipe can scroll it, the only
+ * thing that folds Safari's top bar. The game screen is fixed to the window meanwhile.
+ */
+html.fold-bar body { min-height: calc(100lvh + 4px); }
+/* The swipe strip sits over the top middle of the screen, outside the game, until the bar folds. */
+.screen-fold-swipe {
+  position: fixed;
+  top: 0;
+  right: 35%;
+  left: 35%;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 55%;
+  touch-action: pan-y;
+}
+.screen-fold-swipe svg {
+  width: 40px;
+  height: 60px;
+  fill: none;
+  stroke: #fff3d9;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 3px rgb(40 30 20 / 45%));
+  animation: screen-fold-swipe 1.6s ease-in-out infinite;
+}
+@keyframes screen-fold-swipe {
+  0% { opacity: 0; transform: translateY(24px); }
+  30% { opacity: 1; }
+  80% { opacity: 1; transform: translateY(-18px); }
+  100% { opacity: 0; transform: translateY(-24px); }
+}
+@media (prefers-reduced-motion: reduce) { .screen-fold-swipe svg { animation: none; } }
+@media (orientation: portrait) { .screen-fold-swipe { display: none; } }
+
+/*
+ * The shrunk screen would leave corner controls too small for a finger, so on a sideways phone
+ * they are drawn larger than the scene around them, anchored to their own corners.
+ */
+html.is-scaled { --tap-boost: max(1, calc(0.85 / var(--screen-scale))); }
+html.is-scaled :is(.screen-chrome, .chat-dock, .room-actions, .letter-mailbox) { scale: var(--tap-boost); }
+html.is-scaled .screen-chrome { transform-origin: 100% 0; }
+html.is-scaled :is(.chat-dock, .room-actions) { transform-origin: 100% 100%; }
+html.is-scaled .letter-mailbox { transform-origin: 0 0; }
+/* The room's buttons sit left of the chat button, which has grown by the same boost. */
+html.is-scaled .room-actions { right: calc(16px + (56px + 14px) * var(--tap-boost) + env(safe-area-inset-right)); }
+/* The pond's pearl counter sits left of the grown home and settings buttons. */
+html.is-scaled .pond-room-pearls { right: calc(12px + 84px * var(--tap-boost)); transform-origin: 100% 0; scale: var(--tap-boost); }
+/* The fishing HUD spans the top edge; it grows from its left corner and narrows to keep that span. */
+html.is-scaled .pond-hud { right: auto; width: calc((100% - 24px) / var(--tap-boost)); scale: var(--tap-boost); transform-origin: 0 0; }
+/* The cast controls grow from the bottom middle; the scene keeps clear of their new height. */
+html.is-scaled { --panel-boost: max(1, calc(0.7 / var(--screen-scale))); }
+html.is-scaled .pond-bottom { transform: none; translate: -50% 0; scale: var(--panel-boost); transform-origin: 50% 100%; }
+html.is-scaled .pond-fishing .pond-world { --pond-controls: calc(124px * var(--panel-boost)); }
+/* The settings menu hangs from the grown corner buttons; it scrolls rather than run off the bottom. */
+html.is-scaled .settings-panel { max-height: calc(100 * var(--dvh) / var(--tap-boost) - 64px); overflow-y: auto; overscroll-behavior: contain; }
+/* The decorating drawer spans the bottom edge; it grows from its left corner and narrows to keep that span. */
+html.is-scaled .decor-drawer { right: auto; width: calc(100% / var(--panel-boost)); scale: var(--panel-boost); transform-origin: 0 100%; }
+/* The pond's shop, journal and rules cards grow from their centre and stay within the screen's height. */
+html.is-scaled .pond-room-panel-card { max-height: calc((100 * var(--dvh) - 24px) / var(--panel-boost)); scale: var(--panel-boost); }
+
+/*
+ * The painting close-up on a sideways phone: the painting as large as the screen's height allows,
+ * flanked by its arrows, with the pillar to its left and the title, plaque and buttons to its right.
+ */
+html.is-scaled .screen .wt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto minmax(32%, 1fr);
+  grid-template-rows: 1fr auto auto auto 1fr;
+  column-gap: 1.2cqi;
+  row-gap: 14px;
+  align-items: center;
+  padding: 6cqh 3cqi 4cqh 0;
+}
+html.is-scaled .screen .wt-stage {
+  grid-column: 3;
+  grid-row: 1 / -1;
+  align-self: stretch;
+  width: min(48cqi, 90cqh * var(--frame-aspect, 1));
+  height: auto;
+  place-items: center;
+}
+html.is-scaled .screen .wt-nav {
+  position: relative;
+  top: auto;
+  right: auto;
+  left: auto;
+  grid-row: 1 / -1;
+  width: 56px;
+  height: 82px;
+  transform: none;
+}
+html.is-scaled .screen .wt-nav.prev { grid-column: 2; }
+html.is-scaled .screen .wt-nav.next { grid-column: 4; }
+html.is-scaled .screen .wt-nav:active { transform: scale(0.94); }
+html.is-scaled .screen :is(.wt-title, .wt-plaque, .wt-actions) { grid-column: 5; justify-self: center; }
+html.is-scaled .screen .wt-title { grid-row: 2; margin: 0; padding: 0; font-size: 34px; }
+html.is-scaled .screen .wt-plaque { grid-row: 3; width: min(100%, 460px); }
+html.is-scaled .screen .wt-plaque p { font-size: 16px; }
+html.is-scaled .screen .wt-actions { grid-row: 4; }
+html.is-scaled .screen .wt-actions .button { padding: 13px 24px; font-size: 19px; }
+html.is-scaled .screen .wt-loading { grid-column: 3; grid-row: 1 / -1; }
+html.is-scaled .screen .wt-rope { display: none; }
+html.is-scaled .screen .wt-column { right: auto; left: 3cqi; bottom: 0; width: 11cqi; opacity: 1; }
+/* The spotlight falls on the painting, which sits a little left of the middle. */
+html.is-scaled .screen .wt-beam { left: var(--wt-beam-x, 42%); }

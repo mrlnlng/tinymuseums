@@ -2,10 +2,12 @@
 
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
+import { createPortal } from 'react-dom'
 import SettingsMenu from './SettingsMenu'
 import AssetImage from '@/shared/components/AssetImage'
 import ChatButton from '@/features/presence/components/ChatButton'
 import { useInOwnRoom } from '@/shared/lib/own-room'
+import { useBrowserOutOfTheWay } from '@/shared/lib/fullscreen'
 
 export default function ScreenChrome() {
   const pathname = usePathname()
@@ -14,6 +16,7 @@ export default function ScreenChrome() {
   const [leaving, setLeaving] = useState(false)
   const [isPending, startTransition] = useTransition()
   const wasPending = useRef(false)
+  const { swipe } = useBrowserOutOfTheWay(pathname)
 
   // One trip at a time: repeat taps while the next page loads are ignored, not queued.
   useEffect(() => {
@@ -69,6 +72,23 @@ export default function ScreenChrome() {
         <div className="chat-dock">
           <ChatButton />
         </div>
+      ) : null}
+      {/* The game plays sideways on phones; held upright, a phone is asked to turn. */}
+      <div className="screen-turn" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+        <svg className="screen-turn-phone" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="20" y="8" width="24" height="48" rx="5" />
+          <circle cx="32" cy="50" r="2.2" />
+        </svg>
+        <p>Turn sideways to play</p>
+      </div>
+      {swipe ? createPortal(
+        // On an iPhone a swipe here scrolls the page, which folds Safari's top bar away.
+        <div className="screen-fold-swipe" aria-hidden="true">
+          <svg viewBox="0 0 48 72">
+            <path d="M24 60V14M10 28l14-14 14 14" />
+          </svg>
+        </div>,
+        document.body,
       ) : null}
     </>
   )

@@ -20,6 +20,7 @@ import type { CharacterKind } from '@/features/hall/scene/rig'
 import type { JoinedRoom, RoomDef } from '../types'
 import { doorName } from '@tiny/core/rooms'
 import { doorDefs, doorsOf } from '../doors'
+import { layoutRect } from '@/shared/lib/screen-scale'
 
 /** How the page reaches into the room: it hears when the mirror is tapped, and asks the room to change character. */
 export interface AtelierHooks {
@@ -42,8 +43,8 @@ const SPARKLE_TINTS = ['#fbd99a', '#f7a8c4', '#fff4dc']
 function sparkle(host: HTMLElement): void {
   const figure = host.querySelector<HTMLElement>('.hall-bunny-rig:not([hidden]), .hall-bunny:not([hidden])')
   if (!figure || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const at = figure.getBoundingClientRect()
-  const origin = host.getBoundingClientRect()
+  const at = layoutRect(figure)
+  const origin = layoutRect(host)
   const burst = document.createElement('div')
   burst.className = 'atelier-sparkle'
   burst.style.left = `${at.left + at.width / 2 - origin.left}px`
@@ -118,7 +119,7 @@ export function createAtelierRoomDef(spots: Readonly<Record<string, SpotPainting
         const snapshot = getWalletSnapshot()
         const look = lookOf(outfitSlot.snapshot())
         const figure = ctx.characterHost.querySelector<HTMLElement>('.hall-bunny-rig:not([hidden]), .hall-bunny:not([hidden])')
-        const flight = figure ? room.flyHome(keepStamps(look, snapshot), figure.getBoundingClientRect()) : 0
+        const flight = figure ? room.flyHome(keepStamps(look, snapshot), layoutRect(figure)) : 0
         if (flight > 0) {
           const kept = ownedLook(look, snapshot)
           outfitSlot.update((o) => ({

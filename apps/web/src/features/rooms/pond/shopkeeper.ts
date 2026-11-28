@@ -2,6 +2,7 @@ import { loadRig, type Rig, type RigPiece } from '@/features/hall/scene/rig'
 import { createRigState, stepRigState } from '@/features/hall/scene/rig-motion'
 import manifest from '@/generated/asset-manifest.json'
 import { assetUrl, builtUrl } from '@/shared/lib/assets'
+import { screenScale } from '@/shared/lib/screen-scale'
 
 export const SHOPKEEPER_NAME = 'Marlow'
 
@@ -114,7 +115,8 @@ export function createShopkeeper(host: HTMLElement) {
         const next = Math.max(10 - left, Math.min(0, window.innerWidth - 10 - right))
         if (Math.abs(next - bubbleShift) > 0.5) {
           bubbleShift = next
-          bubble.style.setProperty('--shift', `${next.toFixed(1)}px`)
+          // Measured in shrunk pixels on a sideways phone; the bubble moves in the screen's own.
+          bubble.style.setProperty('--shift', `${(next / screenScale()).toFixed(1)}px`)
         }
       }
       if (visitor !== null && Math.abs(visitor) > 0.2) facing = visitor < 0 ? 'left' : 'right'

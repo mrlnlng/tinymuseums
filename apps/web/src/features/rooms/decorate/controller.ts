@@ -96,7 +96,8 @@ export function createDecorController(): DecorController {
   }
 
   function toScreen(x: number, y: number): { left: number; top: number } | null {
-    const rect = canvasRect()
+    // Layout pixels, not measured ones: these place elements inside the (possibly shrunk) screen.
+    const rect = live ? { width: live.canvas.clientWidth, height: live.canvas.clientHeight } : null
     if (!live || !rect || rect.width <= 0 || rect.height <= 0) return null
     const camera = live.camera
     const halfWidth = (camera.right - camera.left) / 2

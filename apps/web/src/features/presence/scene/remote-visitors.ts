@@ -8,6 +8,7 @@ import { createRigState, rigFacing, stepRigState, type RigState } from '@/featur
 import { isChatMuted, isMuted } from '../lib/room-events'
 import type { RemoteVisitor } from '../lib/peers'
 import { createPlayerCard } from './player-card'
+import { layoutRect } from '@/shared/lib/screen-scale'
 
 export const MAX_SHOWN = 8
 /** Long enough to read: 3 s, plus a little per character, up to 8 s. */
@@ -167,8 +168,8 @@ export function createRemoteVisitors(host: HTMLElement): RemoteVisitors {
     }
     const figure = host.querySelector<HTMLElement>('.hall-bunny-rig:not([hidden]), .hall-bunny:not([hidden])')
     if (!figure) return
-    const at = figure.getBoundingClientRect()
-    const origin = host.getBoundingClientRect()
+    const at = layoutRect(figure)
+    const origin = layoutRect(host)
     const center = at.left + at.width / 2 - origin.left
     const x = insideScreen(center, own.width, origin.width)
     own.bubble.style.setProperty('--tail', `${Math.max(14 - own.width / 2, Math.min(own.width / 2 - 14, center - x)).toFixed(1)}px`)

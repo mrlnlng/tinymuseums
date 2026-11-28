@@ -39,83 +39,14 @@
  * which is the only thing that folds Safari's top bar. The fishing layer is pinned to the
  * screen meanwhile, so it grows into the space the bar gives back.
  */
-/* A short screen (a phone with its browser bars showing) keeps the cast controls compact: the hint line goes. */
-@media (max-height: 360px) {
-  .pond-fishing .pond-world { --pond-controls: 92px; }
-  .pond-fishing .pond-panel-bar.is-hint { display: none; }
-}
-
-html.pond-fold-bar body { min-height: calc(100lvh + 4px); }
-html.pond-fold-bar .screen { overflow: visible; overscroll-behavior: auto; }
-html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
-
-/* The swipe strip sits outside the game (a swipe here never casts) over the top middle of the scene. */
-.pond-fold-swipe {
-  position: fixed;
-  top: 0;
-  right: 30%;
-  left: 30%;
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 55%;
-  touch-action: pan-y;
-}
-.pond-fold-swipe svg {
-  width: 40px;
-  height: 60px;
-  fill: none;
-  stroke: #fff3d9;
-  stroke-width: 5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  filter: drop-shadow(0 2px 3px rgb(40 30 20 / 45%));
-  animation: pond-fold-swipe 1.6s ease-in-out infinite;
-}
-@keyframes pond-fold-swipe {
-  0% { opacity: 0; transform: translateY(24px); }
-  30% { opacity: 1; }
-  80% { opacity: 1; transform: translateY(-18px); }
-  100% { opacity: 0; transform: translateY(-24px); }
-}
-@media (prefers-reduced-motion: reduce) { .pond-fold-swipe svg { animation: none; } }
-@media (max-aspect-ratio: 1 / 1) { .pond-fold-swipe { display: none; } }
-
-/* Upright screens are asked to turn: the card covers the scene and controls, under the top buttons. */
-.pond-turn { display: none; }
-@media (max-aspect-ratio: 1 / 1) {
-  .pond-turn {
-    position: absolute;
-    inset: 0;
-    z-index: 25;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    background: rgb(40 66 30 / 92%);
-    color: #fff3d9;
-    touch-action: none;
-  }
-  .pond-turn p { margin: 0; font: 18px var(--font-button); letter-spacing: 0.02em; }
-  .pond-turn-phone { width: 96px; height: 96px; fill: none; stroke: currentColor; stroke-width: 3; animation: pond-turn 2.4s ease-in-out infinite; }
-  .pond-turn-phone circle { fill: currentColor; stroke: none; }
-}
-@keyframes pond-turn {
-  0%, 25% { transform: rotate(0deg); }
-  55%, 85% { transform: rotate(-90deg); }
-  100% { transform: rotate(0deg); }
-}
-@media (prefers-reduced-motion: reduce) { .pond-turn-phone { animation: none; transform: rotate(-90deg); } }
 
 .pond-world::after {
   position: absolute;
-  top: calc(100% - 5vh);
+  top: calc(100% - calc(5 * var(--vh)));
   right: 0;
   left: -185%;
-  height: 65vh;
-  background: linear-gradient(180deg, transparent, #6c972f 5vh);
+  height: calc(65 * var(--vh));
+  background: linear-gradient(180deg, transparent, #6c972f calc(5 * var(--vh)));
   content: '';
 }
 
@@ -262,7 +193,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   z-index: 8;
   color: #fff3ba;
   font-family: var(--font-title);
-  font-size: clamp(30px, 7vw, 52px);
+  font-size: clamp(30px, calc(7 * var(--vw)), 52px);
   font-weight: 800;
   line-height: 1;
   text-shadow: 0 0 18px rgb(255 208 86 / 85%), 0 3px 0 rgb(74 44 28 / 55%);
@@ -381,7 +312,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   left: 50%;
   z-index: 35;
   width: min(100%, 440px);
-  max-height: min(64dvh, 430px);
+  max-height: min(calc(64 * var(--dvh)), 430px);
   overflow-y: auto;
   padding: 10px 12px 12px;
   border: 2px solid #5b3a25;
@@ -504,7 +435,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 
 .pond-action-label {
   font-family: var(--font-button);
-  font-size: clamp(17px, 4.4vw, 22px);
+  font-size: clamp(17px, calc(4.4 * var(--vw)), 22px);
   font-weight: 400;
   letter-spacing: 0.02em;
   line-height: 1;
@@ -548,7 +479,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   top: -8%;
   z-index: 1;
   left: 50%;
-  width: min(70vw, 420px);
+  width: min(calc(70 * var(--vw)), 420px);
   height: 120%;
   background: linear-gradient(to bottom, transparent, rgb(255 232 145 / 42%) 30%, rgb(255 210 78 / 20%) 70%, transparent);
   filter: blur(14px);
@@ -562,8 +493,8 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   left: 50%;
   top: 42%;
   z-index: 1;
-  width: min(58vw, 320px);
-  max-height: 48vh;
+  width: min(calc(58 * var(--vw)), 320px);
+  max-height: calc(48 * var(--vh));
   object-fit: contain;
   filter: drop-shadow(0 0 26px rgb(255 219 120 / 75%));
   animation: pond-leap 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -585,7 +516,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   position: relative;
   z-index: 4;
   width: min(100%, 372px);
-  max-height: min(88dvh, 620px);
+  max-height: min(calc(88 * var(--dvh)), 620px);
   overflow-y: auto;
   /* The spinning golden and prismatic auras, and the stamp as it lands, must not scroll the card sideways. */
   overflow-x: hidden;
@@ -711,7 +642,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   margin: 0;
   color: var(--ink);
   font-family: var(--font-title);
-  font-size: clamp(22px, 6vw, 28px);
+  font-size: clamp(22px, calc(6 * var(--vw)), 28px);
   line-height: 1.15;
 }
 
@@ -904,7 +835,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   line-height: 1.3;
 }
 
-@media (max-height: 560px) {
+@media (max-height: 560px) and (pointer: fine) {
   
   
   
@@ -964,7 +895,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 
 .pond-room-loading-flower {
   color: #f3e6bd;
-  font-size: clamp(44px, 12vw, 72px);
+  font-size: clamp(44px, calc(12 * var(--vw)), 72px);
   line-height: 1;
   text-shadow: 0 0 28px rgb(243 230 189 / 45%);
   animation: pond-room-glow 3.4s ease-in-out infinite;
@@ -1358,7 +1289,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   .pond-action-label { font-size: 18px; }
 }
 
-@media (max-height: 560px) and (min-width: 561px) {
+@media (max-height: 560px) and (min-width: 561px) and (pointer: fine) {
   .pond-bait-tile { height: 58px; }
   .pond-bait-row { grid-template-columns: repeat(4, 60px); }
   .pond-action { min-height: 58px; }
@@ -1395,7 +1326,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   display: flex;
   flex-direction: column;
   width: min(100%, 480px);
-  max-height: min(780px, calc(100dvh - 24px));
+  max-height: min(780px, calc(calc(100 * var(--dvh)) - 24px));
   padding: 14px 18px calc(16px + env(safe-area-inset-bottom));
   border: 2px solid #5b3a25;
   border-top: 9px solid var(--script);
@@ -1431,7 +1362,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   margin: 0;
   color: var(--script);
   font-family: var(--font-title);
-  font-size: clamp(24px, 5vw, 30px);
+  font-size: clamp(24px, calc(5 * var(--vw)), 30px);
   line-height: 1;
 }
 
@@ -2398,7 +2329,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 
   .pond-room-panel-card {
     width: 100%;
-    max-height: calc(100dvh - 16px);
+    max-height: calc(calc(100 * var(--dvh)) - 16px);
     padding: 12px 12px calc(14px + env(safe-area-inset-bottom));
     border-radius: 14px;
     border-top-width: 8px;
@@ -2692,7 +2623,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   display: grid;
   gap: 2px;
   width: max-content;
-  max-width: min(220px, 60vw);
+  max-width: min(220px, calc(60 * var(--vw)));
   padding: 8px 12px 9px;
   border: 2.5px solid #50291d;
   border-radius: 16px;
@@ -2752,7 +2683,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 
 .pond-room-panel .pond-room-panel-card {
   width: min(100%, 470px);
-  height: min(700px, calc(100dvh - 24px));
+  height: min(700px, calc(calc(100 * var(--dvh)) - 24px));
   max-height: none;
   padding: 0;
   overflow: hidden;
@@ -2784,7 +2715,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 .pond-room-panel .pond-room-panel-title {
   color: var(--pond-carved);
   font-family: var(--font-title);
-  font-size: clamp(26px, 6vw, 32px);
+  font-size: clamp(26px, calc(6 * var(--vw)), 32px);
   font-weight: 400;
   line-height: 1.1;
   text-shadow: 0 2px 0 rgb(255 214 150 / 85%), 0 -1px 0 rgb(63 32 14 / 45%);
@@ -2995,7 +2926,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 
 .pond-bait-pouch > summary:focus-visible { outline: 3px solid var(--script); outline-offset: 2px; }
 
-.pond-bait-options { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 35; width: min(360px, calc(100vw - 48px)); max-height: calc(100dvh - 180px); overflow-y: auto; padding: 10px; border: 2px solid #855b40; border-radius: 12px; background: #fff8ea; box-shadow: 0 6px 22px #40220d44; }
+.pond-bait-options { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 35; width: min(360px, calc(calc(100 * var(--vw)) - 48px)); max-height: calc(calc(100 * var(--dvh)) - 180px); overflow-y: auto; padding: 10px; border: 2px solid #855b40; border-radius: 12px; background: #fff8ea; box-shadow: 0 6px 22px #40220d44; }
 
 .pond-bait-options .pond-bait-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 
@@ -3003,7 +2934,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 
 .pond-bait-options .pond-shot { flex-direction: row; width: 100%; min-height: 40px; margin-top: 10px; }
 
-@media (max-height: 500px) {
+@media (max-height: 500px) and (pointer: fine) {
   .pond-panel-compact .pond-panel-body { padding: 6px 8px 8px; }
   .pond-panel-compact .pond-action { min-height: 48px; }
   .pond-panel-compact .pond-panel-bar { min-height: 26px; padding: 4px 10px; }
@@ -3021,7 +2952,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   bottom: calc(100% + 12px);
   left: 50%;
   z-index: 6;
-  width: min(92vw, 360px);
+  width: min(calc(92 * var(--vw)), 360px);
   margin: 0;
   padding: 10px 14px;
   border: 2.5px solid var(--pond-wood-dark);
@@ -3350,7 +3281,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 .pond-reveal-guest,
 .pond-reveal-actions { position: relative; z-index: 1; }
 
-.pond-reveal-title h2 { font-size: clamp(27px, 7.5vw, 34px); }
+.pond-reveal-title h2 { font-size: clamp(27px, calc(7.5 * var(--vw)), 34px); }
 
 .pond-reveal-size { font-size: 15px; }
 
@@ -3389,7 +3320,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 .pond-journal-grid {
   display: grid;
   grid-template-columns: minmax(60px, 1.15fr) repeat(5, minmax(0, 1fr));
-  gap: clamp(4px, 1.4vw, 12px);
+  gap: clamp(4px, calc(1.4 * var(--vw)), 12px);
   align-items: center;
 }
 
@@ -3400,7 +3331,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   border-radius: 999px;
   background: #fff8ea;
   color: #4a2e22;
-  font: clamp(7px, 1.3vw, 11px) var(--font-ui);
+  font: clamp(7px, calc(1.3 * var(--vw)), 11px) var(--font-ui);
   letter-spacing: 0.04em;
   line-height: 1.1;
   text-align: center;
@@ -3408,7 +3339,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   overflow-wrap: anywhere;
 }
 
-.pond-journal-pill.is-small { justify-self: start; width: min(100%, 120px); padding: 2px 4px; font-size: clamp(6.5px, 1vw, 9px); }
+.pond-journal-pill.is-small { justify-self: start; width: min(100%, 120px); padding: 2px 4px; font-size: clamp(6.5px, calc(1 * var(--vw)), 9px); }
 
 .pond-journal-pill.is-shiny, .pond-journal-pill.is-rare { background: #d6ecf4; }
 
@@ -3422,7 +3353,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 
 .pond-journal-family { display: grid; gap: 6px; min-width: 0; }
 
-.pond-journal-family-name { color: var(--pond-line); font: clamp(10px, 1.8vw, 18px) var(--font-ui); letter-spacing: 0.04em; line-height: 1.05; text-transform: uppercase; }
+.pond-journal-family-name { color: var(--pond-line); font: clamp(10px, calc(1.8 * var(--vw)), 18px) var(--font-ui); letter-spacing: 0.04em; line-height: 1.05; text-transform: uppercase; }
 
 .pond-journal-cell {
   display: grid;
@@ -3434,12 +3365,12 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   border-radius: 12px;
   background: #f5ecdb;
   color: #5a3a2a;
-  font: clamp(7px, 1.2vw, 13px) var(--font-body);
+  font: clamp(7px, calc(1.2 * var(--vw)), 13px) var(--font-body);
 }
 
 .pond-journal-cell.is-found { border-color: #deb446; background: #fff9ec; color: #4a2e22; }
 
-.pond-journal-art { position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; font-size: clamp(16px, 4vw, 40px); line-height: 1; }
+.pond-journal-art { position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; font-size: clamp(16px, calc(4 * var(--vw)), 40px); line-height: 1; }
 
 .pond-journal-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 
@@ -3459,7 +3390,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(100%, 1100px);
-  max-height: calc(100dvh - 24px);
+  max-height: calc(calc(100 * var(--dvh)) - 24px);
   border: 4px solid #542d1c;
   border-radius: 26px;
   background: #8c5a37;
@@ -3485,63 +3416,63 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: start;
-  gap: clamp(12px, 3vw, 48px);
+  gap: clamp(12px, calc(3 * var(--vw)), 48px);
   margin: 3px 3px 0;
-  padding: clamp(12px, 2vw, 20px) clamp(16px, 3vw, 32px) 0;
+  padding: clamp(12px, calc(2 * var(--vw)), 20px) clamp(16px, calc(3 * var(--vw)), 32px) 0;
 }
 
-.pond-journal-place { margin: 0; color: #8a2048; font: clamp(13px, 1.6vw, 18px) var(--font-title); }
+.pond-journal-place { margin: 0; color: #8a2048; font: clamp(13px, calc(1.6 * var(--vw)), 18px) var(--font-title); }
 
-.pond-journal-title { margin: 4px 0 2px; color: #4a2e22; font: clamp(24px, 3.4vw, 36px) var(--font-ui); letter-spacing: 0.04em; line-height: 1; text-transform: uppercase; }
+.pond-journal-title { margin: 4px 0 2px; color: #4a2e22; font: clamp(24px, calc(3.4 * var(--vw)), 36px) var(--font-ui); letter-spacing: 0.04em; line-height: 1; text-transform: uppercase; }
 
-.pond-journal-intro { margin: 0; color: #4a2e22; font-size: clamp(13px, 1.5vw, 17px); }
+.pond-journal-intro { margin: 0; color: #4a2e22; font-size: clamp(13px, calc(1.5 * var(--vw)), 17px); }
 
-.pond-journal-progress { display: grid; justify-items: end; gap: 6px; padding-top: 10px; color: #4a2e22; font-size: clamp(14px, 1.8vw, 20px); }
+.pond-journal-progress { display: grid; justify-items: end; gap: 6px; padding-top: 10px; color: #4a2e22; font-size: clamp(14px, calc(1.8 * var(--vw)), 20px); }
 
 .pond-journal-close {
   display: grid;
   place-items: center;
-  width: clamp(40px, 5vw, 56px);
+  width: clamp(40px, calc(5 * var(--vw)), 56px);
   aspect-ratio: 1;
   padding: 0;
   border: 3px solid #432d20;
   border-radius: 50%;
   background: #fff6e5;
   color: #432d20;
-  font: clamp(20px, 2.4vw, 26px) / 1 var(--font-body);
+  font: clamp(20px, calc(2.4 * var(--vw)), 26px) / 1 var(--font-body);
   cursor: pointer;
 }
 
 .pond-journal-body {
   min-height: 0;
-  margin: clamp(10px, 1.6vw, 18px) 3px 0;
-  padding: clamp(10px, 1.4vw, 14px) clamp(16px, 3vw, 32px);
+  margin: clamp(10px, calc(1.6 * var(--vw)), 18px) 3px 0;
+  padding: clamp(10px, calc(1.4 * var(--vw)), 14px) clamp(16px, calc(3 * var(--vw)), 32px);
   overflow-y: auto;
   overscroll-behavior: contain;
   border-top: 8px solid #d8b892;
   scrollbar-width: thin;
   scrollbar-color: #d8b892 transparent;
   background-clip: padding-box;
-  margin-inline: clamp(16px, 3vw, 32px);
+  margin-inline: clamp(16px, calc(3 * var(--vw)), 32px);
   padding-inline: 0;
 }
 
 .pond-journal-foot {
   display: flex;
   justify-content: flex-end;
-  margin: 0 clamp(16px, 3vw, 32px) 3px;
-  padding: clamp(10px, 1.4vw, 14px) 0 clamp(10px, 1.4vw, 14px);
+  margin: 0 clamp(16px, calc(3 * var(--vw)), 32px) 3px;
+  padding: clamp(10px, calc(1.4 * var(--vw)), 14px) 0 clamp(10px, calc(1.4 * var(--vw)), 14px);
   border-top: 8px solid #d8b892;
 }
 
 .pond-journal-back {
   min-height: 48px;
-  padding: 10px clamp(18px, 2.4vw, 28px);
+  padding: 10px clamp(18px, calc(2.4 * var(--vw)), 28px);
   border: 4px solid #512429;
   border-radius: 999px;
   background: #f4b9d0;
   color: #512429;
-  font: clamp(13px, 1.5vw, 16px) var(--font-ui);
+  font: clamp(13px, calc(1.5 * var(--vw)), 16px) var(--font-ui);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   cursor: pointer;
@@ -3563,7 +3494,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
    It stands on the grass near the bottom of the screen; sizes are in cqw of the sign. */
 .pond-room-panel.is-rules .pond-room-panel-scrim { background: rgb(24 34 22 / 22%); backdrop-filter: blur(3px); }
 
-.pond-rules-host { position: relative; display: grid; place-items: end center; width: 100%; height: 100%; padding-bottom: 4dvh; pointer-events: none; }
+.pond-rules-host { position: relative; display: grid; place-items: end center; width: 100%; height: 100%; padding-bottom: calc(4 * var(--dvh)); pointer-events: none; }
 
 .pond-rules-host > * { pointer-events: auto; }
 
@@ -3582,12 +3513,12 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
   border-radius: 14px;
   background: #fbf2e1;
   color: #402e20;
-  font: clamp(15px, 1.6vw, 20px) var(--font-title);
+  font: clamp(15px, calc(1.6 * var(--vw)), 20px) var(--font-title);
 }
 
 .pond-rules-sign {
   position: relative;
-  width: min(calc(100vw - 24px), 640px, calc(74dvh * 1304 / 1266));
+  width: min(calc(calc(100 * var(--vw)) - 24px), 640px, calc(calc(74 * var(--dvh)) * 1304 / 1266));
   aspect-ratio: 1304 / 1266;
   container-type: inline-size;
   filter: drop-shadow(0 14px 18px rgb(30 40 20 / 28%));
@@ -3729,7 +3660,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 
 .pond-journal-cell.is-special { border-color: #c22252; box-shadow: 0 0 0 3px #f7b7cf; }
 
-.pond-journal-special { position: absolute; top: -10px; left: 50%; z-index: 1; padding: 1px 8px; border: 2px solid #72202c; border-radius: 999px; background: #f7b7cf; color: #72202c; font: clamp(7px, 1vw, 10px) var(--font-ui); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; transform: translateX(-50%); }
+.pond-journal-special { position: absolute; top: -10px; left: 50%; z-index: 1; padding: 1px 8px; border: 2px solid #72202c; border-radius: 999px; background: #f7b7cf; color: #72202c; font: clamp(7px, calc(1 * var(--vw)), 10px) var(--font-ui); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; transform: translateX(-50%); }
 
 
 .pond-journal-cell.is-special:not(.is-found) .pond-journal-art img { filter: none; opacity: 0.75; }
@@ -3739,7 +3670,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 .pond-room-panel-card.is-fishmonger {
   position: relative;
   width: min(100%, 560px);
-  height: min(720px, calc(100dvh - 24px));
+  height: min(720px, calc(calc(100 * var(--dvh)) - 24px));
   max-height: none;
   padding: 10px;
   overflow: hidden;
@@ -3783,7 +3714,7 @@ html.pond-fold-bar .pond-room-fishing { position: fixed; inset: 0; }
 .pond-room-panel-card.is-fishmonger .pond-room-panel-title {
   color: #4a2e22;
   font-family: var(--font-ui);
-  font-size: clamp(24px, 5vw, 32px);
+  font-size: clamp(24px, calc(5 * var(--vw)), 32px);
   font-weight: 400;
   letter-spacing: 0.04em;
   line-height: 1;

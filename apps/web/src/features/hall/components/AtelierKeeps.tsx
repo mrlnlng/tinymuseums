@@ -13,6 +13,7 @@ import { CHARACTER_NAMES, keepName } from '../scene/atelier'
 import { keepStamps, type KeepStamp } from '../scene/keep-stamps'
 import { pieceUrl } from '../scene/piece-art'
 import { lookOf } from '../scene/wardrobe'
+import { layoutRect } from '@/shared/lib/screen-scale'
 
 const HOLD_MS = 900
 const HINT_KEY = 'tm:atelier:keep-hint'
@@ -63,8 +64,8 @@ export default function AtelierKeeps() {
     const measure = () => {
       const parent = node.offsetParent as HTMLElement | null
       if (!parent) return
-      const from = parent.getBoundingClientRect()
-      const to = host.getBoundingClientRect()
+      const from = layoutRect(parent)
+      const to = layoutRect(host)
       origin = { x: to.left - from.left, y: to.top - from.top, width: from.width }
       nodeWidth = node.offsetWidth
     }

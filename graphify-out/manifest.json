@@ -7670,9 +7670,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/fixture.lua": {
-    "mtime": 1795896289.2312331,
-    "seen": 1795896723.992847,
-    "ast_hash": "959405950c8dde1c9bb4fc6d03cddc93",
+    "mtime": 1795901924.9666965,
+    "seen": 1795902040.9482636,
+    "ast_hash": "edb4f907394afc38be9bc3cdd294237a",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/hit.lua": {
@@ -7718,74 +7718,74 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-fixture.mjs": {
-    "mtime": 1795896289.231385,
-    "seen": 1795896723.9928613,
-    "ast_hash": "8bd5cdfe9cd66700618c8f9d176e23f0",
+    "mtime": 1795901924.9666092,
+    "seen": 1795902040.9482782,
+    "ast_hash": "32f7848346941006048df60197c7a3e7",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/parity.mjs": {
-    "mtime": 1795896289.2313182,
-    "seen": 1795896723.9928622,
-    "ast_hash": "fdd184ef981dc114e960dfc3fcc5f15a",
+    "mtime": 1795901315.4250267,
+    "seen": 1795901441.6488,
+    "ast_hash": "a7e715e8f276cfb4963446837438b0bb",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/SOURCES.md": {
-    "mtime": 1795896289.447965,
-    "seen": 1795896723.9933763,
-    "ast_hash": "505408ba10872f534869873915fa2ab7",
+    "mtime": 1795901925.4983938,
+    "seen": 1795902040.9487514,
+    "ast_hash": "e194b6514295c69551f275cc8a6113e1",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/bunny-left.png": {
-    "mtime": 1795896289.4076097,
-    "seen": 1795896723.9933984,
+    "mtime": 1795901925.1253836,
+    "seen": 1795902040.948774,
     "ast_hash": "29c7de26b588839c5e61a08ef9a36314",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/bunny-right.png": {
-    "mtime": 1795896289.413964,
-    "seen": 1795896723.9933996,
+    "mtime": 1795901925.131384,
+    "seen": 1795902040.948775,
     "ast_hash": "29469f8538ee42c2178d1de5228ccc12",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/door.png": {
-    "mtime": 1795896289.3259616,
-    "seen": 1795896723.9934003,
+    "mtime": 1795901925.062382,
+    "seen": 1795902040.9487762,
     "ast_hash": "4bff4fb8aaa8364cfa4eef48b967e4e2",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/floor.png": {
-    "mtime": 1795896289.2969606,
-    "seen": 1795896723.9934013,
+    "mtime": 1795901925.030381,
+    "seen": 1795902040.9487772,
     "ast_hash": "775679932cb87cb8ce91e008c6c2ea2b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/hall-baseboard.png": {
-    "mtime": 1795896289.2879605,
-    "seen": 1795896723.993402,
+    "mtime": 1795901925.0223808,
+    "seen": 1795902040.948778,
     "ast_hash": "5fae5a1f5b0d8a08c51098b51fa18242",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/hall-christmas-tree.png": {
-    "mtime": 1795896289.3579624,
-    "seen": 1795896723.993403,
+    "mtime": 1795901925.0863826,
+    "seen": 1795902040.9487789,
     "ast_hash": "7c019e1dd9bbf7c7c3fdb4b380492f49",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/hall-wallpaper.png": {
-    "mtime": 1795896289.2849603,
-    "seen": 1795896723.9934037,
+    "mtime": 1795901925.0193808,
+    "seen": 1795902040.9487796,
     "ast_hash": "6627210d0e092be76cb95912744c66e7",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/help-cat-1.png": {
-    "mtime": 1795896289.3989635,
-    "seen": 1795896723.9934046,
+    "mtime": 1795901925.1193833,
+    "seen": 1795902040.9487803,
     "ast_hash": "a7f758ae3c9e4e3d30476defceae9a8f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/help-center.png": {
-    "mtime": 1795896289.3829632,
-    "seen": 1795896723.9934053,
+    "mtime": 1795901925.106383,
+    "seen": 1795902040.948781,
     "ast_hash": "7f76e10e2ff07d640e6c3446cce676ec",
     "semantic_hash": ""
   },
@@ -7832,9 +7832,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/smoke-html5.mjs": {
-    "mtime": 1795896979.1793907,
-    "seen": 1795897157.5027668,
-    "ast_hash": "69fc05cbd988a04cd8d6ade76bafba78",
+    "mtime": 1795902189.1844046,
+    "seen": 1795902460.3357034,
+    "ast_hash": "b09c7cd3f2e5c4c9bd2e0e573bdaeba8",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/test.sh": {
@@ -7844,9 +7844,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/README.md": {
-    "mtime": 1795897051.4099007,
-    "seen": 1795897157.503315,
-    "ast_hash": "e2f3d8f0d1e078ca6db4914702d73a32",
+    "mtime": 1795902354.0857494,
+    "seen": 1795902460.3361974,
+    "ast_hash": "336f5cb84efe3923c76ebb8afbf14143",
     "semantic_hash": ""
   },
   ".github/workflows/defold-ios.yml": {
@@ -7856,9 +7856,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/bench/defold/compare.mjs": {
-    "mtime": 1795897849.4824069,
-    "seen": 1795900007.7526987,
-    "ast_hash": "90797fbf250b867db24d3124c4d3e4be",
+    "mtime": 1795902226.679564,
+    "seen": 1795902460.3356767,
+    "ast_hash": "2460c3995b771ef0e71407d424c216b8",
     "semantic_hash": ""
   },
   "apps/visitor-defold/bench/defold/results/raw.json": {
@@ -7886,15 +7886,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/REPORT.md": {
-    "mtime": 1795899165.1682975,
-    "seen": 1795900007.7532306,
-    "ast_hash": "45c3550db543a20e0c95d4ceb7b6d1db",
+    "mtime": 1795900692.6352355,
+    "seen": 1795901118.5688043,
+    "ast_hash": "b28c1cd8ac05c69050407705efe0dbcd",
     "semantic_hash": ""
   },
   "apps/visitor-defold/bench/COMPARISON.md": {
-    "mtime": 1795898692.4115043,
-    "seen": 1795900007.7532325,
-    "ast_hash": "831bd1bf7b1e96a6141e71ba8283ad5b",
+    "mtime": 1795903805.9339323,
+    "seen": 1795904512.1771019,
+    "ast_hash": "2e7c0c4b637ed55489c44a12feb3c77b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/bench/legacy/BASELINE.md": {
@@ -7907,6 +7907,126 @@
     "mtime": 1795898656.8544831,
     "seen": 1795900007.7532618,
     "ast_hash": "59876128e3fd9458173795a884d8765e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/bench/defold/analyze-trace.mjs": {
+    "mtime": 1795900150.7050774,
+    "seen": 1795901118.5682647,
+    "ast_hash": "61f9fbd96efa2d3546a39c6d8b0b117a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/bench/defold/latency.mjs": {
+    "mtime": 1795902224.1791213,
+    "seen": 1795902460.335678,
+    "ast_hash": "45ecc73e3e66e35ad667c5ad999c31f0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/bench/defold/trace.mjs": {
+    "mtime": 1795902224.1791782,
+    "seen": 1795902460.3356824,
+    "ast_hash": "368dd7a5d2956b9d2df7fa9575fcd265",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/quality.lua": {
+    "mtime": 1795900372.988324,
+    "seen": 1795901118.5682805,
+    "ast_hash": "8816f330668cbfea206cfa0772c69e41",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/quality_test.lua": {
+    "mtime": 1795900372.990324,
+    "seen": 1795901118.5682936,
+    "ast_hash": "dc6c7f55e0e9b46edde8d4b34a81ba8b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/bench/defold/TRACE.md": {
+    "mtime": 1795903799.6852999,
+    "seen": 1795904512.1771028,
+    "ast_hash": "5fad3c054eb052898e639a9cbcc56f02",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/bench/defold/traces/after-throttled-start.png": {
+    "mtime": 1795900603.9406898,
+    "seen": 1795901118.568844,
+    "ast_hash": "aab77166891307ad375daabec648e0dc",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/hall/pedestal-1.png": {
+    "mtime": 1795901925.1653848,
+    "seen": 1795902040.948782,
+    "ast_hash": "68730e2baea7e676ed44aca7391884c8",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/hall/plaque.png": {
+    "mtime": 1795901925.1493843,
+    "seen": 1795902040.948783,
+    "ast_hash": "b98511de5931506bebe6db057bbcc1f5",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/piece-0df110f9.png": {
+    "mtime": 1795901925.393391,
+    "seen": 1795902040.9487839,
+    "ast_hash": "c0c6b93dc9a5f0649116e3e40ee7b114",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/piece-3a6206aa.png": {
+    "mtime": 1795901925.321389,
+    "seen": 1795902040.9487848,
+    "ast_hash": "a9164999924647015c65dc821bda5020",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/piece-af5e9007.png": {
+    "mtime": 1795901925.246387,
+    "seen": 1795902040.9487858,
+    "ast_hash": "ac5641f5f1e0c1ab5b05203573592206",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/piece-d4e24f47.png": {
+    "mtime": 1795901925.464393,
+    "seen": 1795902040.9487863,
+    "ast_hash": "dce586b62e691f2b105f292a045a2fc5",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/art.lua": {
+    "mtime": 1795902169.566997,
+    "seen": 1795902460.3356898,
+    "ast_hash": "b47088b0dceaaca092aba26036871688",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/art_test.lua": {
+    "mtime": 1795901992.1282299,
+    "seen": 1795902460.335706,
+    "ast_hash": "64070e0b14390a39334224bf60336ce0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/bench/defold/analyze2.py": {
+    "mtime": 1795902864.2209022,
+    "seen": 1795904512.1765773,
+    "ast_hash": "54771e5419ce7fc158968df8c53cc581",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/bench/defold/compare2.mjs": {
+    "mtime": 1795902663.54073,
+    "seen": 1795904512.1765804,
+    "ast_hash": "20208b402488897e811566d45ba3ae93",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/bench/defold/results-2/analysis.json": {
+    "mtime": 1795903782.1615024,
+    "seen": 1795904512.1765826,
+    "ast_hash": "f789cc0f23308fe128eabd1126d1f9e6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/bench/defold/results-2/raw.json": {
+    "mtime": 1795903723.2412918,
+    "seen": 1795904512.1765835,
+    "ast_hash": "3a34fc7ac44b8288fb0c4207f5740e5c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/bench/defold/analysis2.md": {
+    "mtime": 1795903736.9776611,
+    "seen": 1795904512.1771035,
+    "ast_hash": "c3a45df34863ed18e3506c4d154f335d",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

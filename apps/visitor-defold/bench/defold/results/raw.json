@@ -1,0 +1,1821 @@
+{
+ "env": {
+  "legacyBase": "http://localhost:3457",
+  "defoldUrl": "http://127.0.0.1:42101/",
+  "throttle": 20,
+  "viewport": {
+   "width": 390,
+   "height": 844
+  },
+  "dpr": 3,
+  "chromium": "153.0.8010.12",
+  "defoldCache": "ETag + no-cache (revalidate)"
+ },
+ "legacy": {
+  "cold": [
+   {
+    "label": "legacy-cold-1",
+    "navToReadyMs": 5245.8,
+    "stageOpenMs": 2457.8,
+    "navToCurtainGoneMs": 7399,
+    "domContentLoadedMs": 1522.8,
+    "loadMs": 1630,
+    "bytesAtReady": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 1150875,
+     "other": 3156562,
+     "total": 4800249
+    },
+    "bytesAtCurtainGone": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 1614226,
+     "other": 3156862,
+     "total": 5263900
+    },
+    "firstPieceImageResponseEndMs": 12882,
+    "navToBay1InViewMs": 18112,
+    "navToFirstImagePaintedMs": 18112,
+    "firstImagePaintedAfterFirstPointerDownMs": 7998.7,
+    "firstImagePaintedAfterInViewMs": 0,
+    "bytesAtBay1Painted": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2414303,
+     "other": 3307094,
+     "total": 6214209
+    },
+    "bytesAtBay1End": {
+     "js": 512452,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2555778,
+     "other": 3307094,
+     "total": 6375324
+    },
+    "bytesEndOfRun": {
+     "js": 512452,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2556078,
+     "other": 3329077,
+     "total": 6397607
+    },
+    "pieceImagesLoaded": 4,
+    "swipesToBay1": 3,
+    "swipeLatencyCameraStateMs": 375.2,
+    "walkFrames": 76,
+    "walkIntervalP50Ms": 50,
+    "walkIntervalP95Ms": 66.6,
+    "walkIntervalMaxMs": 66.7,
+    "walkMoveEventsSent": 34,
+    "cdpTransferTotalBytes": 5971589,
+    "canvasAtReady": [
+     1170,
+     2532
+    ],
+    "canvasAtEnd": [
+     390,
+     844
+    ],
+    "cssSize": [
+     390,
+     844
+    ],
+    "dpr": 3,
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "pageErrors": [],
+    "bay1Screenshot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-cold-1-bay1.png"
+   },
+   {
+    "label": "legacy-cold-2",
+    "navToReadyMs": 5329,
+    "stageOpenMs": 2324.6,
+    "navToCurtainGoneMs": 7284.3,
+    "domContentLoadedMs": 1428.7,
+    "loadMs": 1696.6,
+    "bytesAtReady": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 1136467,
+     "other": 3156562,
+     "total": 4785841
+    },
+    "bytesAtCurtainGone": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 1710750,
+     "other": 3156862,
+     "total": 5360424
+    },
+    "firstPieceImageResponseEndMs": 12980.4,
+    "navToBay1InViewMs": 18445.1,
+    "navToFirstImagePaintedMs": 18445.1,
+    "firstImagePaintedAfterFirstPointerDownMs": 8330.3,
+    "firstImagePaintedAfterInViewMs": 0,
+    "bytesAtBay1Painted": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2413037,
+     "other": 3307094,
+     "total": 6212943
+    },
+    "bytesAtBay1End": {
+     "js": 512452,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2554512,
+     "other": 3307094,
+     "total": 6374058
+    },
+    "bytesEndOfRun": {
+     "js": 512452,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2554812,
+     "other": 3329077,
+     "total": 6396341
+    },
+    "pieceImagesLoaded": 4,
+    "swipesToBay1": 3,
+    "swipeLatencyCameraStateMs": 419.3,
+    "walkFrames": 79,
+    "walkIntervalP50Ms": 50,
+    "walkIntervalP95Ms": 50.1,
+    "walkIntervalMaxMs": 66.7,
+    "walkMoveEventsSent": 38,
+    "cdpTransferTotalBytes": 5970323,
+    "canvasAtReady": [
+     1170,
+     2532
+    ],
+    "canvasAtEnd": [
+     390,
+     844
+    ],
+    "cssSize": [
+     390,
+     844
+    ],
+    "dpr": 3,
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "pageErrors": [],
+    "bay1Screenshot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-cold-2-bay1.png"
+   },
+   {
+    "label": "legacy-cold-3",
+    "navToReadyMs": 5184.7,
+    "stageOpenMs": 2372.4,
+    "navToCurtainGoneMs": 7423.1,
+    "domContentLoadedMs": 559.3,
+    "loadMs": 1662.2,
+    "bytesAtReady": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 1342611,
+     "other": 3156562,
+     "total": 4991985
+    },
+    "bytesAtCurtainGone": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 1805962,
+     "other": 3156862,
+     "total": 5455636
+    },
+    "firstPieceImageResponseEndMs": 12972.5,
+    "navToBay1InViewMs": 18400.8,
+    "navToFirstImagePaintedMs": 18400.8,
+    "firstImagePaintedAfterFirstPointerDownMs": 8173.7,
+    "firstImagePaintedAfterInViewMs": 0,
+    "bytesAtBay1Painted": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2414303,
+     "other": 3307094,
+     "total": 6214209
+    },
+    "bytesAtBay1End": {
+     "js": 512452,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2555778,
+     "other": 3307094,
+     "total": 6375324
+    },
+    "bytesEndOfRun": {
+     "js": 512452,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2556078,
+     "other": 3329077,
+     "total": 6397607
+    },
+    "pieceImagesLoaded": 4,
+    "swipesToBay1": 3,
+    "swipeLatencyCameraStateMs": 379.1,
+    "walkFrames": 76,
+    "walkIntervalP50Ms": 50,
+    "walkIntervalP95Ms": 50.1,
+    "walkIntervalMaxMs": 66.7,
+    "walkMoveEventsSent": 34,
+    "cdpTransferTotalBytes": 5971589,
+    "canvasAtReady": [
+     1170,
+     2532
+    ],
+    "canvasAtEnd": [
+     390,
+     844
+    ],
+    "cssSize": [
+     390,
+     844
+    ],
+    "dpr": 3,
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "pageErrors": [],
+    "bay1Screenshot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-cold-3-bay1.png"
+   },
+   {
+    "label": "legacy-cold-4",
+    "navToReadyMs": 5421,
+    "stageOpenMs": 2393.6,
+    "navToCurtainGoneMs": 7329.5,
+    "domContentLoadedMs": 549.2,
+    "loadMs": 1828.1,
+    "bytesAtReady": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 1342611,
+     "other": 3156562,
+     "total": 4991985
+    },
+    "bytesAtCurtainGone": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 1805962,
+     "other": 3156862,
+     "total": 5455636
+    },
+    "firstPieceImageResponseEndMs": 12905.3,
+    "navToBay1InViewMs": 18770.5,
+    "navToFirstImagePaintedMs": 18770.5,
+    "firstImagePaintedAfterFirstPointerDownMs": 8586.3,
+    "firstImagePaintedAfterInViewMs": 0,
+    "bytesAtBay1Painted": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2414303,
+     "other": 3307094,
+     "total": 6214209
+    },
+    "bytesAtBay1End": {
+     "js": 512452,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2555778,
+     "other": 3307094,
+     "total": 6375324
+    },
+    "bytesEndOfRun": {
+     "js": 512452,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2556078,
+     "other": 3329077,
+     "total": 6397607
+    },
+    "pieceImagesLoaded": 4,
+    "swipesToBay1": 3,
+    "swipeLatencyCameraStateMs": 384.1,
+    "walkFrames": 75,
+    "walkIntervalP50Ms": 50,
+    "walkIntervalP95Ms": 66.7,
+    "walkIntervalMaxMs": 66.7,
+    "walkMoveEventsSent": 33,
+    "cdpTransferTotalBytes": 5971589,
+    "canvasAtReady": [
+     1170,
+     2532
+    ],
+    "canvasAtEnd": [
+     390,
+     844
+    ],
+    "cssSize": [
+     390,
+     844
+    ],
+    "dpr": 3,
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "pageErrors": [],
+    "bay1Screenshot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-cold-4-bay1.png"
+   },
+   {
+    "label": "legacy-cold-5",
+    "navToReadyMs": 5104.2,
+    "stageOpenMs": 2290,
+    "navToCurtainGoneMs": 7082.1,
+    "domContentLoadedMs": 1573.3,
+    "loadMs": 1682,
+    "bytesAtReady": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 1150875,
+     "other": 3156562,
+     "total": 4800249
+    },
+    "bytesAtCurtainGone": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 1614226,
+     "other": 3156862,
+     "total": 5263900
+    },
+    "firstPieceImageResponseEndMs": 12820.4,
+    "navToBay1InViewMs": 18170.3,
+    "navToFirstImagePaintedMs": 18170.3,
+    "firstImagePaintedAfterFirstPointerDownMs": 8322.8,
+    "firstImagePaintedAfterInViewMs": 0,
+    "bytesAtBay1Painted": {
+     "js": 492812,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2414303,
+     "other": 3307094,
+     "total": 6214209
+    },
+    "bytesAtBay1End": {
+     "js": 512452,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2555778,
+     "other": 3307094,
+     "total": 6375324
+    },
+    "bytesEndOfRun": {
+     "js": 512452,
+     "wasm": 0,
+     "archive": 0,
+     "images": 2556078,
+     "other": 3329077,
+     "total": 6397607
+    },
+    "pieceImagesLoaded": 4,
+    "swipesToBay1": 3,
+    "swipeLatencyCameraStateMs": 401.5,
+    "walkFrames": 78,
+    "walkIntervalP50Ms": 50,
+    "walkIntervalP95Ms": 66.6,
+    "walkIntervalMaxMs": 100,
+    "walkMoveEventsSent": 35,
+    "cdpTransferTotalBytes": 5971589,
+    "canvasAtReady": [
+     1170,
+     2532
+    ],
+    "canvasAtEnd": [
+     390,
+     844
+    ],
+    "cssSize": [
+     390,
+     844
+    ],
+    "dpr": 3,
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "pageErrors": [],
+    "bay1Screenshot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-cold-5-bay1.png"
+   }
+  ],
+  "warm": [
+   {
+    "label": "legacy-warm-1",
+    "navToReadyMs": 5119.2,
+    "stageOpenMs": 2377.7,
+    "navToCurtainGoneMs": 8736.8,
+    "domContentLoadedMs": 1407.3,
+    "loadMs": 1665.5,
+    "bytesAtReady": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 296336,
+     "other": 469718,
+     "total": 766054
+    },
+    "bytesAtCurtainGone": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 299036,
+     "other": 470018,
+     "total": 769054
+    },
+    "firstPieceImageResponseEndMs": 13328.6,
+    "navToBay1InViewMs": 19118.6,
+    "navToFirstImagePaintedMs": 19118.6,
+    "firstImagePaintedAfterFirstPointerDownMs": 7679.1,
+    "firstImagePaintedAfterInViewMs": 0,
+    "bytesAtBay1Painted": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 299036,
+     "other": 511346,
+     "total": 810382
+    },
+    "bytesAtBay1End": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 299636,
+     "other": 511346,
+     "total": 810982
+    },
+    "bytesEndOfRun": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 299936,
+     "other": 511346,
+     "total": 811282
+    },
+    "pieceImagesLoaded": 4,
+    "swipesToBay1": 3,
+    "swipeLatencyCameraStateMs": 160.6,
+    "walkFrames": 65,
+    "walkIntervalP50Ms": 50,
+    "walkIntervalP95Ms": 66.8,
+    "walkIntervalMaxMs": 83.4,
+    "walkMoveEventsSent": 29,
+    "cdpTransferTotalBytes": 328304,
+    "canvasAtReady": [
+     1170,
+     2532
+    ],
+    "canvasAtEnd": [
+     487,
+     1055
+    ],
+    "cssSize": [
+     390,
+     844
+    ],
+    "dpr": 3,
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "pageErrors": [],
+    "bay1Screenshot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-warm-1-bay1.png"
+   },
+   {
+    "label": "legacy-warm-2",
+    "navToReadyMs": 5271.2,
+    "stageOpenMs": 2469.5,
+    "navToCurtainGoneMs": 8813.6,
+    "domContentLoadedMs": 1598.6,
+    "loadMs": 1711.9,
+    "bytesAtReady": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 7800,
+     "other": 469718,
+     "total": 477518
+    },
+    "bytesAtCurtainGone": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 10500,
+     "other": 470018,
+     "total": 480518
+    },
+    "firstPieceImageResponseEndMs": 13428.8,
+    "navToBay1InViewMs": 18720.7,
+    "navToFirstImagePaintedMs": 18720.7,
+    "firstImagePaintedAfterFirstPointerDownMs": 7233.7,
+    "firstImagePaintedAfterInViewMs": 0,
+    "bytesAtBay1Painted": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 10500,
+     "other": 511346,
+     "total": 521846
+    },
+    "bytesAtBay1End": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 11100,
+     "other": 511346,
+     "total": 522446
+    },
+    "bytesEndOfRun": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 11400,
+     "other": 511346,
+     "total": 522746
+    },
+    "pieceImagesLoaded": 4,
+    "swipesToBay1": 3,
+    "swipeLatencyCameraStateMs": 214.9,
+    "walkFrames": 78,
+    "walkIntervalP50Ms": 50,
+    "walkIntervalP95Ms": 50.1,
+    "walkIntervalMaxMs": 66.7,
+    "walkMoveEventsSent": 37,
+    "cdpTransferTotalBytes": 39184,
+    "canvasAtReady": [
+     1170,
+     2532
+    ],
+    "canvasAtEnd": [
+     390,
+     844
+    ],
+    "cssSize": [
+     390,
+     844
+    ],
+    "dpr": 3,
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "pageErrors": [],
+    "bay1Screenshot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-warm-2-bay1.png"
+   },
+   {
+    "label": "legacy-warm-3",
+    "navToReadyMs": 5036.7,
+    "stageOpenMs": 2376.8,
+    "navToCurtainGoneMs": 8558.6,
+    "domContentLoadedMs": 529.5,
+    "loadMs": 1656,
+    "bytesAtReady": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 6600,
+     "other": 469718,
+     "total": 476318
+    },
+    "bytesAtCurtainGone": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 9300,
+     "other": 470018,
+     "total": 479318
+    },
+    "firstPieceImageResponseEndMs": 13168,
+    "navToBay1InViewMs": 18419.5,
+    "navToFirstImagePaintedMs": 18419.5,
+    "firstImagePaintedAfterFirstPointerDownMs": 7145,
+    "firstImagePaintedAfterInViewMs": 0,
+    "bytesAtBay1Painted": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 9900,
+     "other": 511346,
+     "total": 521246
+    },
+    "bytesAtBay1End": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 10500,
+     "other": 511346,
+     "total": 521846
+    },
+    "bytesEndOfRun": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 10800,
+     "other": 511346,
+     "total": 522146
+    },
+    "pieceImagesLoaded": 4,
+    "swipesToBay1": 3,
+    "swipeLatencyCameraStateMs": 212.6,
+    "walkFrames": 78,
+    "walkIntervalP50Ms": 50,
+    "walkIntervalP95Ms": 66.6,
+    "walkIntervalMaxMs": 66.7,
+    "walkMoveEventsSent": 35,
+    "cdpTransferTotalBytes": 38234,
+    "canvasAtReady": [
+     1170,
+     2532
+    ],
+    "canvasAtEnd": [
+     390,
+     844
+    ],
+    "cssSize": [
+     390,
+     844
+    ],
+    "dpr": 3,
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "pageErrors": [],
+    "bay1Screenshot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-warm-3-bay1.png"
+   },
+   {
+    "label": "legacy-warm-4",
+    "navToReadyMs": 5115.6,
+    "stageOpenMs": 2345.7,
+    "navToCurtainGoneMs": 8380,
+    "domContentLoadedMs": 1441.1,
+    "loadMs": 1726.2,
+    "bytesAtReady": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 7200,
+     "other": 469718,
+     "total": 476918
+    },
+    "bytesAtCurtainGone": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 9900,
+     "other": 470018,
+     "total": 479918
+    },
+    "firstPieceImageResponseEndMs": 12986.5,
+    "navToBay1InViewMs": 18298.5,
+    "navToFirstImagePaintedMs": 18298.5,
+    "firstImagePaintedAfterFirstPointerDownMs": 7097.9,
+    "firstImagePaintedAfterInViewMs": 0,
+    "bytesAtBay1Painted": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 11100,
+     "other": 511346,
+     "total": 522446
+    },
+    "bytesAtBay1End": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 11700,
+     "other": 511346,
+     "total": 523046
+    },
+    "bytesEndOfRun": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 12000,
+     "other": 511346,
+     "total": 523346
+    },
+    "pieceImagesLoaded": 4,
+    "swipesToBay1": 3,
+    "swipeLatencyCameraStateMs": 133.6,
+    "walkFrames": 77,
+    "walkIntervalP50Ms": 50,
+    "walkIntervalP95Ms": 50.1,
+    "walkIntervalMaxMs": 66.7,
+    "walkMoveEventsSent": 35,
+    "cdpTransferTotalBytes": 40134,
+    "canvasAtReady": [
+     1170,
+     2532
+    ],
+    "canvasAtEnd": [
+     390,
+     844
+    ],
+    "cssSize": [
+     390,
+     844
+    ],
+    "dpr": 3,
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "pageErrors": [],
+    "bay1Screenshot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-warm-4-bay1.png"
+   },
+   {
+    "label": "legacy-warm-5",
+    "navToReadyMs": 5172.7,
+    "stageOpenMs": 2386.6,
+    "navToCurtainGoneMs": 8761.2,
+    "domContentLoadedMs": 549,
+    "loadMs": 1709.7,
+    "bytesAtReady": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 7800,
+     "other": 469718,
+     "total": 477518
+    },
+    "bytesAtCurtainGone": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 10500,
+     "other": 470018,
+     "total": 480518
+    },
+    "firstPieceImageResponseEndMs": 13340.6,
+    "navToBay1InViewMs": 18572.1,
+    "navToFirstImagePaintedMs": 18572.1,
+    "firstImagePaintedAfterFirstPointerDownMs": 7014.6,
+    "firstImagePaintedAfterInViewMs": 0,
+    "bytesAtBay1Painted": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 11100,
+     "other": 511346,
+     "total": 522446
+    },
+    "bytesAtBay1End": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 11700,
+     "other": 511346,
+     "total": 523046
+    },
+    "bytesEndOfRun": {
+     "js": 0,
+     "wasm": 0,
+     "archive": 0,
+     "images": 12000,
+     "other": 511346,
+     "total": 523346
+    },
+    "pieceImagesLoaded": 4,
+    "swipesToBay1": 3,
+    "swipeLatencyCameraStateMs": 130,
+    "walkFrames": 73,
+    "walkIntervalP50Ms": 50,
+    "walkIntervalP95Ms": 66.6,
+    "walkIntervalMaxMs": 116.6,
+    "walkMoveEventsSent": 36,
+    "cdpTransferTotalBytes": 40134,
+    "canvasAtReady": [
+     1170,
+     2532
+    ],
+    "canvasAtEnd": [
+     390,
+     844
+    ],
+    "cssSize": [
+     390,
+     844
+    ],
+    "dpr": 3,
+    "glRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "pageErrors": [],
+    "bay1Screenshot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-warm-5-bay1.png"
+   }
+  ],
+  "latency": [
+   {
+    "label": "legacy-lat-1",
+    "mode": "swipe-latency(preserveDrawingBuffer patched)",
+    "firstPointerDownToFirstMoveMs": 1142.6,
+    "navToCurtainGoneMs": 8554,
+    "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-lat-1-start.png",
+    "pixelLatencyFromFirstMoveMs": 939.3,
+    "cameraStateLatencyFromFirstMoveMs": 939.3,
+    "threshold": 0.3,
+    "idleNoiseMax": 0,
+    "idleFrames": 6,
+    "framesAfterMoveBeforeChange": 2
+   },
+   {
+    "label": "legacy-lat-2",
+    "mode": "swipe-latency(preserveDrawingBuffer patched)",
+    "firstPointerDownToFirstMoveMs": 1243.6,
+    "navToCurtainGoneMs": 8482.5,
+    "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-lat-2-start.png",
+    "pixelLatencyFromFirstMoveMs": 931.2,
+    "cameraStateLatencyFromFirstMoveMs": 931.2,
+    "threshold": 0.3,
+    "idleNoiseMax": 0,
+    "idleFrames": 6,
+    "framesAfterMoveBeforeChange": 2
+   },
+   {
+    "label": "legacy-lat-3",
+    "mode": "swipe-latency(preserveDrawingBuffer patched)",
+    "firstPointerDownToFirstMoveMs": 1479.7,
+    "navToCurtainGoneMs": 8416.4,
+    "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-lat-3-start.png",
+    "pixelLatencyFromFirstMoveMs": 965.2,
+    "cameraStateLatencyFromFirstMoveMs": 965.2,
+    "threshold": 0.3,
+    "idleNoiseMax": 0,
+    "idleFrames": 6,
+    "framesAfterMoveBeforeChange": 2
+   },
+   {
+    "label": "legacy-lat-4",
+    "mode": "swipe-latency(preserveDrawingBuffer patched)",
+    "firstPointerDownToFirstMoveMs": 1183.8,
+    "navToCurtainGoneMs": 8400.8,
+    "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-lat-4-start.png",
+    "pixelLatencyFromFirstMoveMs": 956.3,
+    "cameraStateLatencyFromFirstMoveMs": 956.3,
+    "threshold": 0.3,
+    "idleNoiseMax": 0,
+    "idleFrames": 6,
+    "framesAfterMoveBeforeChange": 2
+   },
+   {
+    "label": "legacy-lat-5",
+    "mode": "swipe-latency(preserveDrawingBuffer patched)",
+    "firstPointerDownToFirstMoveMs": 1489.7,
+    "navToCurtainGoneMs": 8584.2,
+    "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/legacy-lat-5-start.png",
+    "pixelLatencyFromFirstMoveMs": 989.4,
+    "cameraStateLatencyFromFirstMoveMs": 989.4,
+    "threshold": 0.3,
+    "idleNoiseMax": 0,
+    "idleFrames": 6,
+    "framesAfterMoveBeforeChange": 2
+   }
+  ]
+ },
+ "defold": {
+  "cold": {
+   "A": [
+    {
+     "label": "defold-cold-1-A",
+     "mode": "walk+bytes(unpatched)",
+     "bytesEndOfRun": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "walkFrames": 63,
+     "walkIntervalP50Ms": 66.6,
+     "walkIntervalP95Ms": 66.8,
+     "walkIntervalMaxMs": 83.4,
+     "walkMoveEventsSent": 22,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 4827009,
+     "pageErrors": []
+    },
+    {
+     "label": "defold-cold-2-A",
+     "mode": "walk+bytes(unpatched)",
+     "bytesEndOfRun": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "walkFrames": 62,
+     "walkIntervalP50Ms": 66.6,
+     "walkIntervalP95Ms": 83.3,
+     "walkIntervalMaxMs": 83.4,
+     "walkMoveEventsSent": 26,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 4827009,
+     "pageErrors": []
+    },
+    {
+     "label": "defold-cold-3-A",
+     "mode": "walk+bytes(unpatched)",
+     "bytesEndOfRun": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "walkFrames": 63,
+     "walkIntervalP50Ms": 66.6,
+     "walkIntervalP95Ms": 66.7,
+     "walkIntervalMaxMs": 83.3,
+     "walkMoveEventsSent": 27,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 4827009,
+     "pageErrors": []
+    },
+    {
+     "label": "defold-cold-4-A",
+     "mode": "walk+bytes(unpatched)",
+     "bytesEndOfRun": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "walkFrames": 61,
+     "walkIntervalP50Ms": 66.6,
+     "walkIntervalP95Ms": 66.7,
+     "walkIntervalMaxMs": 83.4,
+     "walkMoveEventsSent": 22,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 4827009,
+     "pageErrors": []
+    },
+    {
+     "label": "defold-cold-5-A",
+     "mode": "walk+bytes(unpatched)",
+     "bytesEndOfRun": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "walkFrames": 63,
+     "walkIntervalP50Ms": 66.6,
+     "walkIntervalP95Ms": 66.7,
+     "walkIntervalMaxMs": 83.3,
+     "walkMoveEventsSent": 22,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 4827009,
+     "pageErrors": []
+    }
+   ],
+   "B": [
+    {
+     "label": "defold-cold-1-B",
+     "mode": "ready+swipe(patched)",
+     "firstNonBlankFrameMs": 1024.2,
+     "firstSettledLookMs": 2407.5,
+     "engineConsole": [
+      [
+       946,
+       "log",
+       "Running..."
+      ],
+      [
+       1018,
+       "log",
+       ""
+      ],
+      [
+       1110,
+       "log",
+       "%c    %c    Made with Defold    %c    %c    https://www.defold.com background: #fd6623; padding:5px 0; border: 5px; background: #272c31; color: #fafafa; padding"
+      ]
+     ],
+     "domContentLoadedMs": 411.5,
+     "loadMs": 946.6,
+     "bytesAtNonBlank": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "bytesAtSettled": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "bytesEndOfRun": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "wasmFiles": [
+      "/TinyMuseums.wasm",
+      "/TinyMuseums_wasm.js",
+      "/TinyMuseums_wasm.js"
+     ],
+     "firstPointerDownToFirstMoveMs": 839,
+     "pixelLatencyFromFirstMoveMs": 628.9,
+     "framesAfterMoveBeforeChange": 2,
+     "threshold": 0.3,
+     "idleNoiseMax": 0,
+     "idleFrames": 14,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 4827009,
+     "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/defold-cold-1-B-start.png",
+     "pageErrors": []
+    },
+    {
+     "label": "defold-cold-2-B",
+     "mode": "ready+swipe(patched)",
+     "firstNonBlankFrameMs": 1031.5,
+     "firstSettledLookMs": 2381.4,
+     "engineConsole": [
+      [
+       950,
+       "log",
+       "Running..."
+      ],
+      [
+       1021,
+       "log",
+       ""
+      ],
+      [
+       1106,
+       "log",
+       "%c    %c    Made with Defold    %c    %c    https://www.defold.com background: #fd6623; padding:5px 0; border: 5px; background: #272c31; color: #fafafa; padding"
+      ]
+     ],
+     "domContentLoadedMs": 419.3,
+     "loadMs": 904.4,
+     "bytesAtNonBlank": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "bytesAtSettled": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "bytesEndOfRun": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "wasmFiles": [
+      "/TinyMuseums_wasm.js",
+      "/TinyMuseums.wasm",
+      "/TinyMuseums_wasm.js"
+     ],
+     "firstPointerDownToFirstMoveMs": 1054.6,
+     "pixelLatencyFromFirstMoveMs": 849.5,
+     "framesAfterMoveBeforeChange": 3,
+     "threshold": 0.3,
+     "idleNoiseMax": 0,
+     "idleFrames": 14,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 4827009,
+     "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/defold-cold-2-B-start.png",
+     "pageErrors": []
+    },
+    {
+     "label": "defold-cold-3-B",
+     "mode": "ready+swipe(patched)",
+     "firstNonBlankFrameMs": 995.7,
+     "firstSettledLookMs": 2328.9,
+     "engineConsole": [
+      [
+       927,
+       "log",
+       "Running..."
+      ],
+      [
+       990,
+       "log",
+       ""
+      ],
+      [
+       1075,
+       "log",
+       "%c    %c    Made with Defold    %c    %c    https://www.defold.com background: #fd6623; padding:5px 0; border: 5px; background: #272c31; color: #fafafa; padding"
+      ]
+     ],
+     "domContentLoadedMs": 403.9,
+     "loadMs": 926.4,
+     "bytesAtNonBlank": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "bytesAtSettled": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "bytesEndOfRun": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "wasmFiles": [
+      "/TinyMuseums.wasm",
+      "/TinyMuseums_wasm.js",
+      "/TinyMuseums_wasm.js"
+     ],
+     "firstPointerDownToFirstMoveMs": 1076.1,
+     "pixelLatencyFromFirstMoveMs": 605.9,
+     "framesAfterMoveBeforeChange": 2,
+     "threshold": 0.3,
+     "idleNoiseMax": 0,
+     "idleFrames": 14,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 4827009,
+     "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/defold-cold-3-B-start.png",
+     "pageErrors": []
+    },
+    {
+     "label": "defold-cold-4-B",
+     "mode": "ready+swipe(patched)",
+     "firstNonBlankFrameMs": 1041,
+     "firstSettledLookMs": 2391,
+     "engineConsole": [
+      [
+       970,
+       "log",
+       "Running..."
+      ],
+      [
+       1036,
+       "log",
+       ""
+      ],
+      [
+       1128,
+       "log",
+       "%c    %c    Made with Defold    %c    %c    https://www.defold.com background: #fd6623; padding:5px 0; border: 5px; background: #272c31; color: #fafafa; padding"
+      ]
+     ],
+     "domContentLoadedMs": 426,
+     "loadMs": 969.2,
+     "bytesAtNonBlank": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "bytesAtSettled": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "bytesEndOfRun": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "wasmFiles": [
+      "/TinyMuseums.wasm",
+      "/TinyMuseums_wasm.js",
+      "/TinyMuseums_wasm.js"
+     ],
+     "firstPointerDownToFirstMoveMs": 1053,
+     "pixelLatencyFromFirstMoveMs": 859.2,
+     "framesAfterMoveBeforeChange": 3,
+     "threshold": 0.3,
+     "idleNoiseMax": 0,
+     "idleFrames": 14,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 4827009,
+     "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/defold-cold-4-B-start.png",
+     "pageErrors": []
+    },
+    {
+     "label": "defold-cold-5-B",
+     "mode": "ready+swipe(patched)",
+     "firstNonBlankFrameMs": 983.6,
+     "firstSettledLookMs": 2333.5,
+     "engineConsole": [
+      [
+       906,
+       "log",
+       "Running..."
+      ],
+      [
+       972,
+       "log",
+       ""
+      ],
+      [
+       1062,
+       "log",
+       "%c    %c    Made with Defold    %c    %c    https://www.defold.com background: #fd6623; padding:5px 0; border: 5px; background: #272c31; color: #fafafa; padding"
+      ]
+     ],
+     "domContentLoadedMs": 383.7,
+     "loadMs": 906,
+     "bytesAtNonBlank": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "bytesAtSettled": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "bytesEndOfRun": {
+      "js": 319082,
+      "wasm": 3027120,
+      "archive": 1471198,
+      "images": 0,
+      "other": 10021,
+      "total": 4827421
+     },
+     "wasmFiles": [
+      "/TinyMuseums.wasm",
+      "/TinyMuseums_wasm.js",
+      "/TinyMuseums_wasm.js"
+     ],
+     "firstPointerDownToFirstMoveMs": 878.6,
+     "pixelLatencyFromFirstMoveMs": 862.4,
+     "framesAfterMoveBeforeChange": 3,
+     "threshold": 0.3,
+     "idleNoiseMax": 0,
+     "idleFrames": 14,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 4827009,
+     "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/defold-cold-5-B-start.png",
+     "pageErrors": []
+    }
+   ]
+  },
+  "warm": {
+   "A": [
+    {
+     "label": "defold-warm-1-A",
+     "mode": "walk+bytes(unpatched)",
+     "bytesEndOfRun": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "walkFrames": 62,
+     "walkIntervalP50Ms": 66.6,
+     "walkIntervalP95Ms": 66.7,
+     "walkIntervalMaxMs": 83.3,
+     "walkMoveEventsSent": 23,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 2472,
+     "pageErrors": []
+    },
+    {
+     "label": "defold-warm-2-A",
+     "mode": "walk+bytes(unpatched)",
+     "bytesEndOfRun": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "walkFrames": 61,
+     "walkIntervalP50Ms": 66.6,
+     "walkIntervalP95Ms": 66.7,
+     "walkIntervalMaxMs": 66.8,
+     "walkMoveEventsSent": 22,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 2472,
+     "pageErrors": []
+    },
+    {
+     "label": "defold-warm-3-A",
+     "mode": "walk+bytes(unpatched)",
+     "bytesEndOfRun": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "walkFrames": 61,
+     "walkIntervalP50Ms": 66.6,
+     "walkIntervalP95Ms": 66.7,
+     "walkIntervalMaxMs": 83.3,
+     "walkMoveEventsSent": 22,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 2472,
+     "pageErrors": []
+    },
+    {
+     "label": "defold-warm-4-A",
+     "mode": "walk+bytes(unpatched)",
+     "bytesEndOfRun": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "walkFrames": 64,
+     "walkIntervalP50Ms": 66.6,
+     "walkIntervalP95Ms": 66.7,
+     "walkIntervalMaxMs": 66.8,
+     "walkMoveEventsSent": 23,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 2472,
+     "pageErrors": []
+    },
+    {
+     "label": "defold-warm-5-A",
+     "mode": "walk+bytes(unpatched)",
+     "bytesEndOfRun": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "walkFrames": 63,
+     "walkIntervalP50Ms": 66.6,
+     "walkIntervalP95Ms": 83.3,
+     "walkIntervalMaxMs": 99.9,
+     "walkMoveEventsSent": 23,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 2472,
+     "pageErrors": []
+    }
+   ],
+   "B": [
+    {
+     "label": "defold-warm-1-B",
+     "mode": "ready+swipe(patched)",
+     "firstNonBlankFrameMs": 1014.1,
+     "firstSettledLookMs": 2364.1,
+     "engineConsole": [
+      [
+       924,
+       "log",
+       "Running..."
+      ],
+      [
+       986,
+       "log",
+       ""
+      ],
+      [
+       1083,
+       "log",
+       "%c    %c    Made with Defold    %c    %c    https://www.defold.com background: #fd6623; padding:5px 0; border: 5px; background: #272c31; color: #fafafa; padding"
+      ]
+     ],
+     "domContentLoadedMs": 389.3,
+     "loadMs": 923.1,
+     "bytesAtNonBlank": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "bytesAtSettled": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "bytesEndOfRun": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "wasmFiles": [
+      "/TinyMuseums.wasm",
+      "/TinyMuseums_wasm.js",
+      "/TinyMuseums_wasm.js"
+     ],
+     "firstPointerDownToFirstMoveMs": 1066.2,
+     "pixelLatencyFromFirstMoveMs": 885.2,
+     "framesAfterMoveBeforeChange": 3,
+     "threshold": 0.3,
+     "idleNoiseMax": 0,
+     "idleFrames": 14,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 2472,
+     "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/defold-warm-1-B-start.png",
+     "pageErrors": []
+    },
+    {
+     "label": "defold-warm-2-B",
+     "mode": "ready+swipe(patched)",
+     "firstNonBlankFrameMs": 996.8,
+     "firstSettledLookMs": 2346.7,
+     "engineConsole": [
+      [
+       912,
+       "log",
+       "Running..."
+      ],
+      [
+       977,
+       "log",
+       ""
+      ],
+      [
+       1076,
+       "log",
+       "%c    %c    Made with Defold    %c    %c    https://www.defold.com background: #fd6623; padding:5px 0; border: 5px; background: #272c31; color: #fafafa; padding"
+      ]
+     ],
+     "domContentLoadedMs": 481.9,
+     "loadMs": 911.9,
+     "bytesAtNonBlank": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "bytesAtSettled": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "bytesEndOfRun": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "wasmFiles": [
+      "/TinyMuseums.wasm",
+      "/TinyMuseums_wasm.js",
+      "/TinyMuseums_wasm.js"
+     ],
+     "firstPointerDownToFirstMoveMs": 1063.6,
+     "pixelLatencyFromFirstMoveMs": 862,
+     "framesAfterMoveBeforeChange": 3,
+     "threshold": 0.3,
+     "idleNoiseMax": 0,
+     "idleFrames": 15,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 2472,
+     "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/defold-warm-2-B-start.png",
+     "pageErrors": []
+    },
+    {
+     "label": "defold-warm-3-B",
+     "mode": "ready+swipe(patched)",
+     "firstNonBlankFrameMs": 1029.1,
+     "firstSettledLookMs": 2379,
+     "engineConsole": [
+      [
+       928,
+       "log",
+       "Running..."
+      ],
+      [
+       1000,
+       "log",
+       ""
+      ],
+      [
+       1103,
+       "log",
+       "%c    %c    Made with Defold    %c    %c    https://www.defold.com background: #fd6623; padding:5px 0; border: 5px; background: #272c31; color: #fafafa; padding"
+      ]
+     ],
+     "domContentLoadedMs": 486.5,
+     "loadMs": 927,
+     "bytesAtNonBlank": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "bytesAtSettled": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "bytesEndOfRun": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "wasmFiles": [
+      "/TinyMuseums.wasm",
+      "/TinyMuseums_wasm.js",
+      "/TinyMuseums_wasm.js"
+     ],
+     "firstPointerDownToFirstMoveMs": 835.6,
+     "pixelLatencyFromFirstMoveMs": 616.8,
+     "framesAfterMoveBeforeChange": 2,
+     "threshold": 0.3,
+     "idleNoiseMax": 0,
+     "idleFrames": 14,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 2472,
+     "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/defold-warm-3-B-start.png",
+     "pageErrors": []
+    },
+    {
+     "label": "defold-warm-4-B",
+     "mode": "ready+swipe(patched)",
+     "firstNonBlankFrameMs": 1003.2,
+     "firstSettledLookMs": 2319.9,
+     "engineConsole": [
+      [
+       910,
+       "log",
+       "Running..."
+      ],
+      [
+       973,
+       "log",
+       ""
+      ],
+      [
+       1068,
+       "log",
+       "%c    %c    Made with Defold    %c    %c    https://www.defold.com background: #fd6623; padding:5px 0; border: 5px; background: #272c31; color: #fafafa; padding"
+      ]
+     ],
+     "domContentLoadedMs": 487.8,
+     "loadMs": 912.1,
+     "bytesAtNonBlank": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "bytesAtSettled": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "bytesEndOfRun": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "wasmFiles": [
+      "/TinyMuseums.wasm",
+      "/TinyMuseums_wasm.js",
+      "/TinyMuseums_wasm.js"
+     ],
+     "firstPointerDownToFirstMoveMs": 1078.9,
+     "pixelLatencyFromFirstMoveMs": 599.7,
+     "framesAfterMoveBeforeChange": 2,
+     "threshold": 0.3,
+     "idleNoiseMax": 0,
+     "idleFrames": 14,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 2472,
+     "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/defold-warm-4-B-start.png",
+     "pageErrors": []
+    },
+    {
+     "label": "defold-warm-5-B",
+     "mode": "ready+swipe(patched)",
+     "firstNonBlankFrameMs": 981.9,
+     "firstSettledLookMs": 2315.2,
+     "engineConsole": [
+      [
+       908,
+       "log",
+       "Running..."
+      ],
+      [
+       967,
+       "log",
+       ""
+      ],
+      [
+       1064,
+       "log",
+       "%c    %c    Made with Defold    %c    %c    https://www.defold.com background: #fd6623; padding:5px 0; border: 5px; background: #272c31; color: #fafafa; padding"
+      ]
+     ],
+     "domContentLoadedMs": 485.5,
+     "loadMs": 907.2,
+     "bytesAtNonBlank": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "bytesAtSettled": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "bytesEndOfRun": {
+      "js": 900,
+      "wasm": 300,
+      "archive": 1500,
+      "images": 0,
+      "other": 300,
+      "total": 3000
+     },
+     "wasmFiles": [
+      "/TinyMuseums.wasm",
+      "/TinyMuseums_wasm.js",
+      "/TinyMuseums_wasm.js"
+     ],
+     "firstPointerDownToFirstMoveMs": 1068.6,
+     "pixelLatencyFromFirstMoveMs": 851.7,
+     "framesAfterMoveBeforeChange": 3,
+     "threshold": 0.3,
+     "idleNoiseMax": 0,
+     "idleFrames": 14,
+     "canvas": [
+      1170,
+      2532,
+      390,
+      844
+     ],
+     "cdpTransferTotalBytes": 2472,
+     "startShot": "/home/shan/tiny-museum/apps/visitor-defold/bench/defold/results/defold-warm-5-B-start.png",
+     "pageErrors": []
+    }
+   ]
+  }
+ }
+}

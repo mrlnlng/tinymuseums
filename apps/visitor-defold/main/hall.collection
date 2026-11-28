@@ -1,0 +1,15 @@
+name: "hall"
+instances {
+  id: "hall"
+  prototype: "/main/hall.go"
+}
+instances {
+  id: "camera"
+  prototype: "/main/camera.go"
+  position { z: 24.0 }
+}
+instances {
+  id: "bunny"
+  prototype: "/main/bunny.go"
+}
+scale_along_z: 0

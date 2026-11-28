@@ -1,0 +1,38 @@
+[project]
+title = Tiny Museums
+version = 0.1.0
+custom_resources = /assets/masks
+
+[bootstrap]
+main_collection = /main/hall.collectionc
+render = /builtins/render/default.renderc
+
+[input]
+game_binding = /input/game.input_bindingc
+
+[display]
+width = 390
+height = 844
+high_dpi = 1
+
+[render]
+clear_color_red = 0.4549
+clear_color_green = 0.0863
+clear_color_blue = 0.2
+
+[html5]
+scale_mode = stretch
+show_fullscreen_button = 0
+show_made_with_defold = 0
+
+[ios]
+bundle_identifier = com.inspiratiq.tinymuseums
+
+[osx]
+bundle_identifier = com.inspiratiq.tinymuseums
+
+[script]
+shared_state = 1
+
+[sprite]
+max_count = 512

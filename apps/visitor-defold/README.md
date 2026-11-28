@@ -1,0 +1,114 @@
+# visitor-defold
+
+The hall visitor in Defold + Lua, for HTML5, Windows and iOS. Milestone A: one bay of the hall
+(the entrance), the bunny walking and jumping on it, and the camera framing it as the web
+visitor does on a phone held upright.
+
+## Toolchain (all pinned, downloaded into `toolchain/`, gitignored)
+
+| Tool | Version | Pinned by |
+|---|---|---|
+| Defold / bob.jar | 1.14.1 stable, engine sha1 `ee283d4dad9fa451dd6399d83602e1dc25133681` | `toolchain/bob.sha256` (sha256 `f47e0d21…b710b45`) |
+| Java runtime | Temurin JRE 25.0.4.1+1 | `toolchain/jre.sha256` |
+| LuaJIT (tests only) | 2.1 branch, commit `ea9eb7ed` (2026-10-30) | `toolchain/luajit.sha256` |
+
+Bob 1.14.1 is compiled for Java 25 (class file 69); the system Java 21 fails with
+`UnsupportedClassVersionError … class file version 69.0 … only recognizes … up to 65.0`, so
+`fetch-bob.sh` also fetches a Java 25 runtime. Versions and URLs live in `toolchain/versions.sh`.
+
+```sh
+toolchain/fetch-bob.sh      # bob.jar + JRE, sha256-checked
+toolchain/build-luajit.sh   # LuaJIT from source (needs gcc, make)
+```
+
+Nothing is installed system-wide. These tools were already on the machine and are used as they
+are:
+
+| Tool | Version | Used for |
+|---|---|---|
+| gcc, make | system | building LuaJIT |
+| Node | 22.23.2 | `scripts/smoke-html5.mjs` |
+| Playwright | 1.63.0 (repo `node_modules`), Chromium build 1243 in `~/.cache/ms-playwright` | headless HTML5 launch; run `npx playwright install chromium` if the browser is missing |
+| Wine | 10.0 (Ubuntu package) | launching the Windows bundle in a throwaway `WINEPREFIX` |
+
+Bob platform identifiers accepted by 1.14.1 (each tried with `--platform <id> build`):
+`x86_64-win32`, `x86_64-linux`, `arm64-linux`, `x86_64-macos`, `arm64-macos`, `arm64-ios`,
+`arm64_sim-ios` (simulator), `armv7-android`, `arm64-android`, `wasm-web`, `wasm_pthread-web`.
+Rejected as "not supported": `js-web`, `x86-win32`, `x86_64-ios`, `x86_64-osx`. `wasm-web`
+bundles both a plain and a pthread wasm; the loader picks the pthread one only on a
+cross-origin-isolated page.
+
+## Build
+
+```sh
+scripts/build.sh html5|windows|ios [out-dir]   # release bundle into dist/<platform>/
+VARIANT=debug scripts/build.sh html5 dist/html5-debug
+node scripts/smoke-html5.mjs [bundle-dir] [out-dir]   # headless Chromium, 390x844 at DPR 3: taps + screenshots
+```
+
+A release build prints nothing, not even Lua errors; smoke-test the debug bundle to see them. The
+one exception is the tap probe: `hall.script` logs `TM_PICK <item>|none` for every tap, straight to
+the browser console on the web (via `html5.run`), so the smoke test can check picks on release
+builds. The smoke test taps the door, the cat through the booth's window and a painted part of the
+booth over the cat, at points it finds by running `main/hit.lua` on the fixture under LuaJIT.
+Bundles go to `dist/` because bob reserves `build/` for itself. `.defignore` keeps the toolchain,
+tests and tooling out of bob's project scan.
+
+## Tests
+
+```sh
+scripts/test.sh   # every test/*_test.lua under the pinned LuaJIT; nonzero exit on failure
+```
+
+The `lua/` modules make no Defold calls, so they run off-engine. Defold runs LuaJIT on Windows and
+iOS but plain Lua 5.1 on HTML5: keep `lua/` to the Lua 5.1 language (no `goto`, no bit ops).
+
+## Layout
+
+- `main/hall.collection` — bootstrap collection: `hall` (controller script + `items` factory),
+  `camera` (orthographic), `floor`, `bunny`.
+- `main/hall.script` — Defold input to `lua/traversal.lua`, camera from `lua/camera.lua`; draws
+  `main/fixture.lua` items through the factory and picks taps with `main/hit.lua`.
+- `lua/config.lua` — the slice of the web `config.ts` that movement and the camera use.
+- `lua/camera.lua`, `lua/traversal.lua` — ports of the web hall's camera and traversal.
+- `input/game.input_binding` — `left`, `right`, `jump` (arrows, A/D, Space/W/Up) and `press`
+  (left mouse, which touch screens also report for their first finger).
+
+Sprites come from `/assets/hall/hall.atlas` and are `SIZE_MODE_MANUAL`: their `size` is set in
+world units straight from the fixture, so the @2x art's pixel size never enters. The wallpaper,
+baseboard and floor strips are tiled as one sprite per `tile_w` x `tile_h`, anchored at
+`backdrop.pattern_origin_x` (an atlas cannot repeat-wrap); about 130 sprites, so
+`sprite.max_count` is 512.
+
+High-DPI: `window.get_size()` and `action.screen_x/y` are both device pixels, so taps and drags
+need no scaling. A fixed orthographic camera, though, measures the window in display-scaled pixels
+(CSS pixels on the web), so its zoom is divided by `window.get_display_scale()`. Without that, a
+devicePixelRatio-3 phone showed the hall zoomed in 3x.
+
+## World units
+
+Everything is in the web hall's world units, used directly as Defold units: y up, the floor line
+at y = 0, an item's x/y its centre, z the web z (bigger = nearer, so it is also the draw order).
+The camera sits at z 24 looking down -z, near 0.1, far 200, as in `cameras.ts`.
+
+`lua/camera.lua`
+- `frustum_height(w, h)` — visible world height: `max(6.4, 3.6 / aspect)`.
+- `view_width(w, h)` — visible world width, never below 3.6.
+- `center_y(frustum_height)` — camera y that keeps the floor line 77.66% down the view.
+- `zoom(h, frustum_height)` — pixels per world unit, for `orthographic_zoom`.
+- `bounded_x(x, view_width, left, right)` — keeps the view inside the bay; centres a short bay.
+- `world_point(sx, sy, w, h, cam_x, cam_y)` — screen pixels (origin bottom-left) to world.
+
+`lua/traversal.lua`
+- `Traversal.new()`, `:reset(x)`, `:set_view(world_per_pixel, view_width)`, `:set_suspended(b)`.
+- Input: `:key("left"|"right", down)`, `:release_keys()`, `:press(sx)`, `:drag(sx)`, `:release()`,
+  `:jump()`, `:hop(direction)`.
+- `:update(dt, min_x, max_x[, external_velocity])` — one step; run it `Traversal.steps(frame_dt)`
+  times (`count, dt`: equal steps of at most 0.05 s; a pause longer than 0.25 s is not replayed).
+- State: `.x` (bunny), `.camera_x`, `.height` (off the floor), `:jump_pose()` (squash, lift, flip
+  degrees), `:take_jump()`, `:is_airborne()`.
+- `Traversal.FIRST_FACING` (1, right) and `Traversal.face(facing, velocity)`.
+
+Not ported yet (unused by one bay): the intro walk, `hold`/following (sitting, doors), the
+unleashed camera for decorating, the mouse wheel, and `layout.ts` (the hall's rooms, doors, cafe
+and gift shop; the fixture places this bay's items instead).

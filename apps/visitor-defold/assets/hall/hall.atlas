@@ -1,0 +1,30 @@
+images {
+  image: "/assets/hall/hall-wallpaper.png"
+}
+images {
+  image: "/assets/hall/hall-baseboard.png"
+}
+images {
+  image: "/assets/hall/floor.png"
+}
+images {
+  image: "/assets/hall/door.png"
+}
+images {
+  image: "/assets/hall/hall-christmas-tree.png"
+}
+images {
+  image: "/assets/hall/help-center.png"
+}
+images {
+  image: "/assets/hall/help-cat-1.png"
+}
+images {
+  image: "/assets/hall/bunny-left.png"
+}
+images {
+  image: "/assets/hall/bunny-right.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

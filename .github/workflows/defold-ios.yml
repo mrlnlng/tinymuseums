@@ -1,0 +1,62 @@
+# Signed iOS build of apps/visitor-defold on a macOS runner (Bob signs with Apple's codesign, which needs macOS).
+# Manual only. Needs repo secrets: IOS_P12_BASE64, IOS_P12_PASSWORD, IOS_PROVISION_BASE64, IOS_IDENTITY
+# (IOS_IDENTITY is the certificate's common name, e.g. "Apple Development: Name (TEAMID)").
+name: defold-ios
+on: workflow_dispatch
+
+jobs:
+  ios:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: apps/visitor-defold
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25' # Bob 1.14.1 is class-file 69
+
+      - name: Fetch pinned bob.jar
+        run: |
+          . toolchain/versions.sh
+          curl -fL --retry 3 -o toolchain/bob.jar "$BOB_URL"
+          (cd toolchain && shasum -a 256 -c bob.sha256)
+
+      - name: Import signing identity into a throwaway keychain
+        env:
+          P12: ${{ secrets.IOS_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          PROVISION: ${{ secrets.IOS_PROVISION_BASE64 }}
+        run: |
+          kc="$RUNNER_TEMP/sign.keychain-db"; kcpw="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          echo "$PROVISION" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$kc"
+          security set-key-partition-list -S apple-tool:,apple: -k "$kcpw" "$kc"
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Build and sign (release, arm64-ios)
+        env:
+          IDENTITY: ${{ secrets.IOS_IDENTITY }}
+        run: |
+          java -jar toolchain/bob.jar --platform arm64-ios --variant release --archive \
+            --identity "$IDENTITY" --mobileprovisioning "$RUNNER_TEMP/app.mobileprovision" \
+            --bundle-output dist/ios resolve build bundle
+          codesign -dv --verbose=2 "dist/ios/Tiny Museums.app" 2>&1 | head -20
+          shasum -a 256 dist/ios/*.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinymuseums-ios-${{ github.sha }}
+          path: apps/visitor-defold/dist/ios/*.ipa
+          retention-days: 7
+
+      - name: Remove keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/sign.keychain-db" || true

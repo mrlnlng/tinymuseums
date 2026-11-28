@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { assetUrl, maxDensity } from '@/shared/lib/assets'
 import { avifKnown } from '@/shared/lib/avif'
 import Angler from './Angler'
+import { catchArt, journalCatch } from '@/features/pondroom/lib/journal'
 import layout from '../../../../public/assets/pond/layout.json'
 import {
   FLIGHT_SECONDS,
@@ -14,7 +15,7 @@ import {
   type FishPoint,
   type ReelState,
 } from '../lib/machine.ts'
-import { SPECIES_BY_ID, type FishId, type ShadowSize } from '../lib/tables.ts'
+import { type FishId, type ShadowSize } from '../lib/tables.ts'
 import { NET_DIP_MS, NET_SHADOWS, SCOOP_SPOT, netShadowPoint, scoopHit } from '../lib/net.ts'
 
 /** Stable rod drawing units, with the new painting's aspect ratio. */
@@ -103,6 +104,12 @@ const FAR_LEFT_STYLES: readonly CSSProperties[] = [1, 2].map((n) => ({
   width: `${layout.left.w * 100}%`,
   transform: n % 2 === 1 ? 'scaleX(-1)' : undefined,
 }))
+
+/** A fish dropped in the bucket: its grade picks the same picture the catch card showed. */
+export interface KeptFish {
+  species: FishId
+  variant: string
+}
 
 /** Where the catch bucket stands on the bank: its foot, and its height, as fractions of the world. */
 const BUCKET = { x: 0.9, bottom: 0.865, height: 0.2 }
@@ -240,7 +247,7 @@ export interface WaterProps {
   reduced: boolean
   pop: { id: number; text: string } | null
   /** Fish kept this visit, oldest first: they pile up in the bucket, which hops as each lands. */
-  kept: readonly FishId[]
+  kept: readonly KeptFish[]
   /** The net is out: no line or float, and the shadows can be scooped. */
   netMode: boolean
   /** A new value asks Water to judge the scoop against the shadows it is drawing. */
@@ -447,6 +454,7 @@ export default function Water({
       ))}
       <img className="pond-scene pond-scene-left" src={sceneLeft} alt="" style={LEFT_STYLE} draggable={false} />
       <img className="pond-scene" src={scene} alt="" draggable={false} />
+      <img className="pond-scene pond-scene-right" src={scene} alt="" draggable={false} />
       <img className="pond-bridge" src={assetUrl('pond/bridge', { density: maxDensity() })} alt="" style={box(layout.bridge)} draggable={false} />
       <img className="pond-sign" src={assetUrl('pond/pond-sign', { density: 3 })} alt="" style={SIGN_STYLE} draggable={false} />
       <div className="pond-score" style={SCORE_STYLE}>
@@ -604,7 +612,7 @@ export default function Water({
               <img
                 key={kept.length - shown.length + i}
                 className={i === shown.length - 1 && catches > 0 ? 'is-new' : undefined}
-                src={assetUrl(SPECIES_BY_ID[fish].art, { density: 2 })}
+                src={catchArt(journalCatch(fish.species, fish.variant))}
                 alt=""
                 draggable={false}
                 style={{ left: `${spot.x * 100}%`, '--tilt': `${spot.tilt}deg` } as CSSProperties}

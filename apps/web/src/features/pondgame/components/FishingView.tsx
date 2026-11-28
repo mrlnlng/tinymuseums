@@ -61,7 +61,7 @@ import Hud from './Hud'
 import ReelMeter, { CastMeter } from './ReelMeter'
 import RevealCard from './RevealCard'
 import WagerPicker from './WagerPicker'
-import Water from './Water'
+import Water, { type KeptFish } from './Water'
 import KeepsakeFound from '@/features/pondroom/keepsakes/KeepsakeFound'
 import SpecialFound from '@/features/pondroom/keepsakes/SpecialFound'
 import type { KeepsakeId } from '@/features/pondroom/lib/journal'
@@ -167,7 +167,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
   const [tapCast, setTapCast] = useState(false)
   const [pop, setPop] = useState<{ id: number; text: string } | null>(null)
   /** The fish kept this visit, oldest first: the bucket on the bank fills with them. */
-  const [kept, setKept] = useState<readonly FishId[]>([])
+  const [kept, setKept] = useState<readonly KeptFish[]>([])
   const [castStage, setCastStage] = useState<CastStage>('first')
   const [hookTip, setHookTip] = useState(false)
   /** Rod or net, once the member owns the net; guests never see this switch. */
@@ -915,8 +915,8 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
 
   const dismissReveal = useCallback(() => {
     if (reveal) {
-      const species = reveal.species
-      setKept((fish) => [...fish, species])
+      const fish: KeptFish = { species: reveal.species, variant: reveal.variant }
+      setKept((list) => [...list, fish])
     }
     setReveal(null)
     setFound(pendingFoundRef.current)
@@ -1125,7 +1125,8 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
         />
         {showReel ? (
           <div className="pond-reel-stack">
-            {hookTip && phase === 'reeling' ? (
+            {/* Held back while a "Perfect hook!" pop is up, so the two never print over each other. */}
+            {hookTip && phase === 'reeling' && !pop ? (
               <p className="pond-hook-tip" role="status">
                 <strong>{HOOK_TUTORIAL_COPY}</strong> The fish comes in while it’s green.
                 <span className="pond-hook-tip-arrow" aria-hidden="true" />

@@ -73,14 +73,15 @@ export default function ScreenChrome() {
           <ChatButton />
         </div>
       ) : null}
-      {/* The game plays sideways on phones; held upright, a phone is asked to turn. */}
-      <div className="screen-turn" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+      {/* The museum plays sideways on phones; held upright, a phone is asked to turn. The entrance
+          (the landing page) and the pages around it stay upright-friendly. */}
+      {pathname.startsWith('/museum') ? <div className="screen-turn" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
         <svg className="screen-turn-phone" viewBox="0 0 64 64" aria-hidden="true">
           <rect x="20" y="8" width="24" height="48" rx="5" />
           <circle cx="32" cy="50" r="2.2" />
         </svg>
         <p>Turn sideways to play</p>
-      </div>
+      </div> : null}
       {swipe ? createPortal(
         // On an iPhone a swipe here scrolls the page, which folds Safari's top bar away.
         <div className="screen-fold-swipe" aria-hidden="true">

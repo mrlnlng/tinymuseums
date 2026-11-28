@@ -8,8 +8,9 @@ const FOLD_SCROLL = 4
 /**
  * Getting the browser out of the way on a phone, without installing anything.
  *
- * - Where a page may go full screen (Android, iPad), the first tap anywhere does, and turns the
- *   screen sideways. A visitor who leaves full screen is not pulled back into it.
+ * - Where a page may go full screen (Android, iPad), the first tap anywhere does. The screen is
+ *   held sideways only inside the museum; the entrance stays free to turn upright. A visitor who
+ *   leaves full screen is not pulled back into it.
  * - An iPhone never lets a page go full screen (it may still claim it can, then refuse), but
  *   Safari folds its top bar away when the page is scrolled by a finger. The game never
  *   scrolls, so the page is made a touch taller than the screen (`fold-bar` on <html>) and a
@@ -21,6 +22,8 @@ export function useBrowserOutOfTheWay(pathname: string): { swipe: boolean } {
   const [swipe, setSwipe] = useState(false)
   const foldOn = useRef(false)
   const folded = useRef(false)
+  const inMuseum = useRef(false)
+  inMuseum.current = pathname.startsWith('/museum')
 
   useEffect(() => {
     const root = document.documentElement
@@ -48,8 +51,7 @@ export function useBrowserOutOfTheWay(pathname: string): { swipe: boolean } {
       if (asked || document.fullscreenElement) return
       asked = true
       root.requestFullscreen({ navigationUI: 'hide' }).then(() => {
-        const orientation = screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> }
-        orientation.lock?.('landscape').catch(() => {})
+        if (inMuseum.current) lockOrientation('landscape')
       }).catch(fold)
     }
     if (canFullscreen) window.addEventListener('pointerup', ask, true)
@@ -64,6 +66,13 @@ export function useBrowserOutOfTheWay(pathname: string): { swipe: boolean } {
     }
   }, [])
 
+  // Walking into the museum holds the screen sideways; going back out to the entrance lets it go.
+  useEffect(() => {
+    if (!document.fullscreenElement) return
+    if (pathname.startsWith('/museum')) lockOrientation('landscape')
+    else unlockOrientation()
+  }, [pathname])
+
   // A page change scrolls back to the top, which would unfold the bar; keep it folded.
   useEffect(() => {
     if (!foldOn.current || !folded.current) return
@@ -74,4 +83,18 @@ export function useBrowserOutOfTheWay(pathname: string): { swipe: boolean } {
   }, [pathname])
 
   return { swipe }
+}
+
+type LockableOrientation = ScreenOrientation & { lock?: (to: string) => Promise<void>; unlock?: () => void }
+
+function lockOrientation(to: string): void {
+  ;(screen.orientation as LockableOrientation | undefined)?.lock?.(to).catch(() => {})
+}
+
+function unlockOrientation(): void {
+  try {
+    ;(screen.orientation as LockableOrientation | undefined)?.unlock?.()
+  } catch {
+    // Nothing was locked.
+  }
 }

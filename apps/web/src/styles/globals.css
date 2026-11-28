@@ -2191,6 +2191,33 @@ body.walkthrough-open .chat-dock {
   box-shadow: 0 4px 14px rgb(109 64 46 / 0.18);
 }
 
+/*
+ * A sideways phone: the keyboard leaves only a thin strip at the top, so chat opens as a sheet
+ * pinned to the top of whatever is still showing, text box first. Drawn outside the shrunk game
+ * screen, at the phone's own size.
+ */
+.chat-panel.is-sheet {
+  position: fixed;
+  top: calc(var(--strip-top, 0px) + 6px);
+  bottom: auto;
+  left: calc(10px + env(safe-area-inset-left));
+  right: calc(10px + env(safe-area-inset-right));
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  max-width: 560px;
+  margin: 0 auto;
+  max-height: calc(var(--strip-height, 100dvh) - 12px);
+  padding: 8px;
+}
+.chat-panel.is-sheet .chat-form { order: -2; }
+.chat-panel.is-sheet .chat-note { order: -1; margin: 4px 6px 6px; }
+.chat-panel.is-sheet .chat-head { margin-top: 8px; }
+/* While the keyboard is up, only the text box and Send fit above it. */
+.chat-panel.is-sheet.is-typing > :not(.chat-form, .chat-note) { display: none; }
+.chat-panel.is-sheet.is-typing { padding: 5px; }
+
 .chat-head {
   display: flex;
   align-items: center;

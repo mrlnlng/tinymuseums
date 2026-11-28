@@ -17,6 +17,10 @@
  * and the painting's height shifted down 7% into the grass. That frame is fitted inside the
  * screen and kept to its right edge; spare width shows more of the left-hand painting. Upright
  * screens never see it: they get the turn-sideways card instead.
+ *
+ * The angler, pond and bucket would then sit right of centre, so the scene moves left by 11% of the
+ * painting, trading left-hand bushes for a mirrored copy of the painting's right edge, where only
+ * lilac and grass meet the seam (the pond stops short of its last 18%).
  */
 .pond-world {
   --pond-a: var(--pond-aspect, 1.480475);
@@ -25,8 +29,9 @@
   --pond-frame-w: min(100cqw, 100cqh * 1.2 * var(--pond-a), (100cqh - var(--pond-controls)) / 0.8 * 1.2 * var(--pond-a));
   --pond-frame-h: calc(var(--pond-frame-w) / (1.2 * var(--pond-a)));
   --pond-frame-top: min((100cqh - var(--pond-frame-h)) * 0.5, 100cqh - var(--pond-controls) - var(--pond-frame-h) * 0.8);
+  --pond-centre-shift: calc(var(--pond-frame-w) / 1.2 * 0.11);
   position: absolute;
-  left: calc(100cqw - var(--pond-frame-w) / 1.2);
+  left: calc(100cqw - var(--pond-frame-w) / 1.2 - var(--pond-centre-shift));
   top: calc(var(--pond-frame-top) - var(--pond-frame-h) * 0.07);
   width: calc(var(--pond-frame-w) / 1.2);
   height: auto;
@@ -43,7 +48,7 @@
 .pond-world::after {
   position: absolute;
   top: calc(100% - calc(5 * var(--vh)));
-  right: 0;
+  right: -100%;
   left: -185%;
   height: calc(65 * var(--vh));
   background: linear-gradient(180deg, transparent, #6c972f calc(5 * var(--vh)));
@@ -2579,12 +2584,6 @@
 
 .pond-room-pearls:focus-visible { outline: 3px solid #fff3c4; outline-offset: 3px; }
 
-.pond-bank-return { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 7px 12px; border: 2px solid #8b5641; border-radius: 999px; background: #fff3d9; box-shadow: 0 2px 0 #67453640; color: var(--ink); font: 13px var(--font-button); cursor: pointer; }
-
-.pond-bank-return:hover { background: #ffe4ba; }
-
-.pond-bank-return:focus-visible { outline: 3px solid #fff3c4; outline-offset: 3px; }
-
 .pond-fishing .pond-bait-name { font-size: 12px; }
 
 .pond-fishing .pond-panel-title { font-size: 13px; }
@@ -3071,6 +3070,9 @@
 .pond-fishing { -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 
 .pond-scene-left { inset: 0 auto 0 auto; }
+
+/* The painting's right edge, mirrored so the seam meets itself, behind a scene moved off the right edge. */
+.pond-scene-right { inset: 0 auto 0 100%; transform: scaleX(-1); }
 
 .pond-bridge { position: absolute; z-index: 1; display: block; pointer-events: none; user-select: none; }
 

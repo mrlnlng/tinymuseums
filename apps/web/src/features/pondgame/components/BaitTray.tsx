@@ -50,7 +50,7 @@ export default function BaitTray({
   return (
     <section className="pond-panel pond-panel-compact" aria-label="Bait and casting">
       <div className={['pond-panel-bar', warning ? 'is-warn' : '', notice ? '' : 'is-hint'].filter(Boolean).join(' ')} role="status" aria-live="polite">
-        <span className="pond-panel-instruction">{notice ? <>{notice.message}{notice.note ? ` ${notice.note}` : ''}</> : hint}</span>
+        <span className="pond-panel-instruction">{notice ? <>{notice.message}{notice.note ? `${/[.!?…]$/.test(notice.message) ? '' : '.'} ${notice.note}` : ''}</> : hint}</span>
       </div>
       <div className="pond-panel-body">
         {isMember ? <details className="pond-bait-pouch" ref={pouchRef}>

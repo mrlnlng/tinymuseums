@@ -88,9 +88,6 @@ function Hud({
         </div>
       </div>
       <div className="pond-hud-right">
-        <button type="button" className="pond-bank-return" aria-label="Back to the pond bank" title="Back to the bank" onClick={onClose}>
-          <span aria-hidden="true">←</span> Back to pond
-        </button>
         <div className="pond-settings-wrap">
           <button
             type="button"
@@ -115,7 +112,10 @@ function Hud({
             </div>
           ) : null}
         </div>
-
+        {/* The corner X, like the shop and journal: it puts the rod down and walks back onto the bank. */}
+        <button type="button" className="pond-icon-button" aria-label="Back to the pond bank" title="Back to the bank" onClick={onClose}>
+          <PondIcon name="close" />
+        </button>
       </div>
     </header>
   )

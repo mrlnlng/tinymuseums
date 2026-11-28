@@ -16,6 +16,22 @@ Inputs: `apps/web/src/generated/asset-manifest.json` (sha256 `88584e3eecd34d256f
 | help-cat-1 | `apps/web/public/immutable/atlas-entrance-webp-lossless@2x.f5552dc4fb.webp` rect 18,18,419,460 | 1336x976 | `f5552dc4fb950b8bdb707a19a26e55e5f36aeabfc94541b36794821eacfbb123` | `apps/visitor-defold/assets/hall/help-cat-1.png` 419x460 | `9ce928e52ce862c6696996a3854953d578b125ce62c07aef73b4b24b77c3ffda` |
 | bunny-left | `apps/web/public/immutable/bunny-left.74b05b492d.webp` | 380x552 | `74b05b492d8201775debb1f6202224d2dd557d0943c4d6ff5901450ba46c645d` | `apps/visitor-defold/assets/hall/bunny-left.png` 380x552 | `70b5ea5435fce00504eec0f6f8ace9d41181ebab7291118be0d79e7ca686bfd8` |
 | bunny-right | `apps/web/public/immutable/bunny-right.77b79c158c.webp` | 380x552 | `77b79c158cf4c2b1320cb289445e89d8b140c3b085d39ee6d7c58ece11d68ab5` | `apps/visitor-defold/assets/hall/bunny-right.png` 380x552 | `6f4901a620242bfc14e95365c659096ab4a8163846546eb757a7919006ec6801` |
+| plaque | `apps/web/public/immutable/atlas-entrance-avif-q62@2x.a9cd393b17.webp` rect 671,18,811,400 | 1500x1376 | `a9cd393b17c6908fb15081aa25b334153f7c3804b76b2bf348806a05e182c14e` | `apps/visitor-defold/assets/hall/plaque.png` 811x400 | `81030d18ad672b384d03039d7337d3d4d7e555619d11470a321410f4150ca484` |
+| pedestal-1 | `apps/web/public/immutable/atlas-entrance-avif-q62@2x.a9cd393b17.webp` rect 329,896,338,460 | 1500x1376 | `a9cd393b17c6908fb15081aa25b334153f7c3804b76b2bf348806a05e182c14e` | `apps/visitor-defold/assets/hall/pedestal-1.png` 338x460 | `cdfd329192104330b7b7cd98dcb1958f6595588b55a2486cb1bcafecd69cbe1e` |
+
+## First gallery bay paintings (epoch 33, slots 0-3): the additive PNG derivative, served at runtime
+
+Not in hall.atlas: the game loads each `assets/pieces/<id>.png` at runtime (fixture.lua `remote`).
+The PNG is an additive derivative of the frame image under `.data/media` (STORAGE_DIR), chosen from the
+local tiny-museum-db. Each frame already has its painted frame baked in; titles and artist names are
+drawn at runtime (DOM overlay) and are not exported.
+
+| Slot | Id | DB piece id | Title | Source | Source sha256 | Output | Output sha256 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | piece-af5e9007 | `af5e9007-78f3-401e-bc52-78dc3e339f50` | Jiji Learns to Fish | `.data/media/pieces/af5e9007-78f3-401e-bc52-78dc3e339f50/frame/v6.avif` 821x1160 | `2d4c014a4e095f890d3d77201f1e48aaf0e7c82a066f604ba355a33be6515d4e` | `apps/visitor-defold/assets/pieces/piece-af5e9007.png` 821x1160, 4 channels | `9424c572d2bff261d3a7574d4a529fc38f83ca2ebf91810896cd06d831d33665` |
+| 1 | piece-3a6206aa | `3a6206aa-a476-442b-a4f4-815d2796bab9` | Totoro's Starry Night | `.data/media/pieces/3a6206aa-a476-442b-a4f4-815d2796bab9/frame/v6.avif` 821x1160 | `82fd7b2a1f1482f8442f22eac425e5a1e9d91f23e26a700cb70527e2d325e6f4` | `apps/visitor-defold/assets/pieces/piece-3a6206aa.png` 821x1160, 4 channels | `a9110c75925affb5708777f41a4ef1303afa1ff4574bfc9d765b8515e452e93d` |
+| 2 | piece-0df110f9 | `0df110f9-dd63-4d8c-80e3-c3c23e84df84` | Mononoke's Meadow | `.data/media/pieces/0df110f9-dd63-4d8c-80e3-c3c23e84df84/frame/v6.avif` 1160x821 | `99a09a5afa6a420b262a97164fd5c693e018e40b8b27457e5f08dc5493c73188` | `apps/visitor-defold/assets/pieces/piece-0df110f9.png` 1160x821, 4 channels | `ac8848df972d3ac0a5d683e368d21e63be2c15f626134a6869f73c9f7d06da8b` |
+| 3 | piece-d4e24f47 | `d4e24f47-9655-4390-a0aa-70cb1b8c6505` | Kiki on an Art Retreat | `.data/media/pieces/d4e24f47-9655-4390-a0aa-70cb1b8c6505/frame/v6.avif` 821x1160 | `26e6dbb7719837bedf154a90e18de48b8ea4bca5a991d3086ad2d9fcb26f693f` | `apps/visitor-defold/assets/pieces/piece-d4e24f47.png` 821x1160, 4 channels | `f87469d0b477df9b5723ffbcfd0006318cc50915b45615b07cb4f32fd7d754db` |
 
 ## Hit masks
 

@@ -2,7 +2,13 @@
 // devicePixelRatio 3), and checks it end to end:
 //   - taps the door, then (after walking right) the cat through the booth's window and a painted
 //     part of the booth over the cat, expecting the TM_PICK lines hall.script logs for each tap;
-//   - screenshots the start and the walked view.
+//   - walks on to the first painting, taps it (TM_PICK piece-<id>) and screenshots it;
+//   - screenshots the start, the walked and the gallery view;
+//   - expects a TM_ART line for every streamed painting, and the painting tap only after its TM_ART;
+//   - then reloads with one painting's URL answering 404, expecting TM_ART_FAIL for it, the other
+//     paintings still arriving and the door tap still working.
+// Paintings are served from assets/pieces at /pieces/, as the web host would. ART_DELAY_MS=<ms> holds
+// each painting response back that long, to check slow-network behaviour.
 // Tap points come from main/hit.lua + main/fixture.lua themselves (run under the pinned LuaJIT), and
 // are placed on screen with the same camera rules as lua/camera.lua.
 // Usage: node scripts/smoke-html5.mjs [bundle-dir] [out-dir]
@@ -47,8 +53,15 @@ local function find(item_name, want)
   assert(best, "no steady point on " .. item_name .. " for " .. want)
   return string.format('{"x":%.4f,"y":%.4f}', best.x, best.y)
 end
-io.write('{"door":', find("door", "door"), ',"cat":', find("help-cat-1", "help-cat-1"),
-  ',"booth":', find("help-cat-1", "none"), ',"maxX":', fixture.world.maxX, ',"startX":', fixture.world.start_x, '}')
+-- The first painting along the hall (the lowest x among the piece-* items).
+local piece
+for _, i in ipairs(fixture.items) do
+  if i.name:match("^piece%-") and (not piece or i.x < piece.x) then piece = i end
+end
+local remotes = {}
+for _, i in ipairs(fixture.items) do if i.remote then remotes[#remotes + 1] = '"' .. i.name .. '"' end end
+io.write('{"piece":', find(piece.name, piece.name), ',"pieceName":"', piece.name, '","remotes":[', table.concat(remotes, ","), '],"door":', find("door", "door"), ',"cat":', find("help-cat-1", "help-cat-1"),
+  ',"booth":', find("help-cat-1", "none"), ',"startX":', fixture.world.start_x, '}')
 `], { encoding: 'utf8' }))
 
 // lua/camera.lua, in CSS pixels: the view is 3.6 units wide on this portrait screen.
@@ -57,62 +70,147 @@ const viewWidth = fh * W / H
 const cameraY = fh * (0.7766 - 0.5)
 const toScreen = (p, cameraX) => ({ x: W / 2 + (p.x - cameraX) * H / fh, y: H / 2 - (p.y - cameraY) * H / fh })
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' }
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
+const pieces = join(app, 'assets/pieces')
+const artDelay = Number(process.env.ART_DELAY_MS ?? 0)
+// URL path -> file for /pieces/; the 404 run renames one entry here, never the file on disk.
+let pieceMap = {}
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
+  const isPiece = path.startsWith('/pieces/')
+  if (isPiece && artDelay) await new Promise((r) => setTimeout(r, artDelay))
   try {
-    const body = await readFile(join(root, path))
+    const file = isPiece ? pieceMap[path] : join(root, path)
+    if (!file) throw new Error('not mapped')
+    const body = await readFile(file)
     res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body)
   } catch {
     res.writeHead(404).end()
   }
 }).listen(0)
+const mapAll = () => Object.fromEntries(points.remotes.map((n) => [`/pieces/${n}.png`, join(pieces, `${n}.png`)]))
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
-const errors = []
-const picks = []
-page.on('pageerror', (e) => errors.push(String(e)))
-page.on('console', (m) => {
-  const text = m.text()
-  if (text.startsWith('TM_PICK')) picks.push(text.trim())
-  else if (m.type() === 'error' || /ERROR/.test(text)) errors.push(text)
-})
+let page, errors, picks, taps, art, artFail
+let expect404 = false
+
+async function open() {
+  page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+  errors = []; picks = []; taps = []; art = {}; artFail = {}
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => {
+    const text = m.text().trim()
+    const [tag, a, b] = text.split(' ')
+    if (tag === 'TM_PICK') picks.push(text)
+    else if (tag === 'TM_TAP') taps.push([Number(a), Number(b)])
+    else if (tag === 'TM_ART') art[a] = Number(b)
+    else if (tag === 'TM_ART_FAIL') artFail[a] = text
+    else if (/Failed to load resource: the server responded with a status of 404/.test(text) && expect404) return
+    // Defold 1.14.1 logs this once per resource.create_atlas call although the atlas is created and
+    // draws (checked by the TM_ART markers, the gallery screenshot and the painting tap).
+    else if (text === 'ERROR:RESOURCE: Empty resource path') return
+    else if (m.type() === 'error' || /ERROR/.test(text)) errors.push(text)
+  })
+  await page.goto(`http://127.0.0.1:${server.address().port}/`)
+}
+
+async function waitFor(cond, ms) {
+  const end = Date.now() + ms
+  while (!cond() && Date.now() < end) await page.waitForTimeout(100)
+  return cond()
+}
+
+function check(ok, line) {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`)
+  return ok
+}
 
 // The engine samples the mouse once a frame, so a press must outlast a frame to be seen.
-async function tap(name, point, cameraX, want) {
-  const { x, y } = toScreen(point, cameraX)
-  const before = picks.length
+async function press(x, y) {
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.waitForTimeout(100)
   await page.mouse.up()
   await page.waitForTimeout(300)
-  const got = picks.slice(before).join(' | ') || '(no TM_PICK)'
-  const ok = got === `TM_PICK ${want}`
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} at css (${x.toFixed(1)}, ${y.toFixed(1)}): ${got}`)
-  return ok
 }
 
+// Where the camera is: a tap at the screen's centre logs (TM_TAP) the camera's own x.
+async function cameraX() {
+  const before = taps.length
+  await press(W / 2, 60)
+  if (taps.length === before) throw new Error('no TM_TAP for the calibration tap')
+  return taps[taps.length - 1][0]
+}
+
+// Walks with the arrow keys until the camera is within `slack` of `x`.
+async function walkTo(x, slack) {
+  for (let i = 0; i < 40; i++) {
+    const at = await cameraX()
+    if (process.env.SMOKE_DEBUG) console.log(`camera ${at}`)
+    if (Math.abs(at - x) <= slack) return at
+    const key = at < x ? 'ArrowRight' : 'ArrowLeft'
+    await page.keyboard.down(key)
+    // The camera holds still until the bunny nears the view's edge (traversal lookAhead), so a
+    // short press only shuffles the bunny; each press must carry it past that window.
+    await page.waitForTimeout(Math.min(800, 250 + Math.abs(at - x) * 150))
+    await page.keyboard.up(key)
+    await page.waitForTimeout(700)
+  }
+  throw new Error(`camera never reached ${x}`)
+}
+
+async function tap(name, point, cameraX, want) {
+  const { x, y } = toScreen(point, cameraX)
+  const before = picks.length
+  await press(x, y)
+  const got = picks.slice(before).join(' | ') || '(no TM_PICK)'
+  return check(got === `TM_PICK ${want}`, `${name} at css (${x.toFixed(1)}, ${y.toFixed(1)}): ${got}`)
+}
+
+const artWait = 15000 + artDelay
 let passed = true
-await page.goto(`http://127.0.0.1:${server.address().port}/`)
+
+// Run 1: everything served.
+pieceMap = mapAll()
+await open()
 await page.waitForTimeout(4000)
 await page.screenshot({ path: `${out}/html5-portrait.png` })
 passed = (await tap('door', points.door, points.startX, 'door')) && passed
 
-// Walk to the bay's right end; the camera stops with its right edge on the wall.
-await page.keyboard.down('ArrowRight')
-await page.waitForTimeout(3500)
-await page.keyboard.up('ArrowRight')
-await page.waitForTimeout(1500)
+// Walk right until the cat and booth points are in view, then tap them from the camera's real x.
+const target = (points.cat.x + points.booth.x) / 2
+const at = await walkTo(target, viewWidth / 2 - 0.8)
 await page.screenshot({ path: `${out}/html5-portrait-walked.png` })
-const rightEnd = points.maxX - viewWidth / 2
-passed = (await tap('cat through the booth window', points.cat, rightEnd, 'help-cat-1')) && passed
-passed = (await tap('booth painted over the cat', points.booth, rightEnd, 'none')) && passed
+passed = (await tap('cat through the booth window', points.cat, at, 'help-cat-1')) && passed
+passed = (await tap('booth painted over the cat', points.booth, at, 'none')) && passed
+
+// On into the first gallery bay: once its painting has arrived, frame it, screenshot it and tap it.
+passed = check(await waitFor(() => points.pieceName in art, artWait), `TM_ART ${points.pieceName} ${art[points.pieceName] ?? '(none)'} ms`) && passed
+const atPiece = await walkTo(points.piece.x, 0.5)
+await page.screenshot({ path: `${out}/html5-gallery.png` })
+passed = (await tap(`painting ${points.pieceName}`, points.piece, atPiece, points.pieceName)) && passed
+const all = await waitFor(() => points.remotes.every((n) => n in art), artWait)
+passed = check(all && Object.keys(artFail).length === 0, `all ${points.remotes.length} paintings arrived: ${points.remotes.map((n) => `${n} ${art[n] ?? 'missing'}ms`).join(', ')}`) && passed
+await page.close()
+
+// Run 2: one painting's URL answers 404 (the mapping is renamed, the file is untouched).
+const missing = points.remotes[1]
+pieceMap = mapAll()
+pieceMap[`/pieces/${missing}.renamed.png`] = pieceMap[`/pieces/${missing}.png`]
+delete pieceMap[`/pieces/${missing}.png`]
+expect404 = true
+if (errors.length) console.error('run 1 errors:\n' + errors.join('\n'))
+const run1Errors = errors.length
+await open()
+const others = points.remotes.filter((n) => n !== missing)
+const settled = await waitFor(() => missing in artFail && others.every((n) => n in art), artWait + 4000)
+passed = check(settled && !(missing in art), `404 for ${missing}: ${artFail[missing] ?? '(no TM_ART_FAIL)'}; others arrived: ${others.every((n) => n in art)}`) && passed
+passed = (await tap('door after the failed painting', points.door, points.startX, 'door')) && passed
+await page.close()
 
 await browser.close()
 server.close()
-if (errors.length) console.error(errors.join('\n'))
-if (!passed || errors.length) process.exit(1)
-console.log(`ok: ${out}/html5-portrait.png, ${out}/html5-portrait-walked.png`)
+if (errors.length) console.error('run 2 errors:\n' + errors.join('\n'))
+if (!passed || errors.length || run1Errors) process.exit(1)
+console.log(`ok: ${out}/html5-portrait.png, ${out}/html5-portrait-walked.png, ${out}/html5-gallery.png`)

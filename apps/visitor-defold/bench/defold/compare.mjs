@@ -11,6 +11,7 @@ const BASE = process.env.BASE || 'http://localhost:3457'
 const DEFOLD_DIR = '/home/shan/tiny-museum/apps/visitor-defold/dist/html5/TinyMuseums'
 const RUNS = Number(process.argv[2] || 5)
 const THROTTLE = Number(process.env.THROTTLE || 20)
+const ART_DELAY_MS = Number(process.env.ART_DELAY_MS || 0)
 const VIEW = { width: 390, height: 844 }, DPR = 3
 const BAY1_X = 7.5 // cameraX at which the first painting is fully in view (calibrated from screenshots)
 const OUT = `${HERE}/results`
@@ -153,12 +154,14 @@ async function visit(ctx, label, patch = false) {
 
 
 // ---------------- Defold HTML5 ----------------
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' }
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
 const server = createServer(async (req, res) => {
   let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (p.endsWith('/')) p += 'index.html'
   try {
-    const f = join(DEFOLD_DIR, p), st = await stat(f), etag = `"${st.size}-${Math.floor(st.mtimeMs)}"`
+    // Streamed paintings live outside the bundle, as on the web host (hall.script fetches /pieces/).
+    if (p.startsWith('/pieces/') && ART_DELAY_MS) await new Promise((r) => setTimeout(r, ART_DELAY_MS))
+    const f = p.startsWith('/pieces/') ? join(HERE, '../../assets', p) : join(DEFOLD_DIR, p), st = await stat(f), etag = `"${st.size}-${Math.floor(st.mtimeMs)}"`
     // Revalidate-every-time static host: ETag + no-cache, so warm visits cost 304 headers, not bodies.
     const h = { 'content-type': MIME[extname(p)] ?? 'application/octet-stream', etag, 'cache-control': 'no-cache', 'last-modified': st.mtime.toUTCString() }
     if (req.headers['if-none-match'] === etag) return res.writeHead(304, h).end()

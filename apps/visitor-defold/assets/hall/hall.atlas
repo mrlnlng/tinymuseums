@@ -25,6 +25,12 @@ images {
 images {
   image: "/assets/hall/bunny-right.png"
 }
+images {
+  image: "/assets/hall/plaque.png"
+}
+images {
+  image: "/assets/hall/pedestal-1.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

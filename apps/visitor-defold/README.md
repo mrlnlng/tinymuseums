@@ -70,7 +70,9 @@ iOS but plain Lua 5.1 on HTML5: keep `lua/` to the Lua 5.1 language (no `goto`, 
 - `main/hall.script` — Defold input to `lua/traversal.lua`, camera from `lua/camera.lua`; draws
   `main/fixture.lua` items through the factory and picks taps with `main/hit.lua`.
 - `lua/config.lua` — the slice of the web `config.ts` that movement and the camera use.
-- `lua/camera.lua`, `lua/traversal.lua` — ports of the web hall's camera and traversal.
+- `lua/art.lua` — streamed-painting URL and one-frame atlas data.
+- `lua/camera.lua`, `lua/traversal.lua`, `lua/quality.lua` — ports of the web hall's camera, traversal and
+  pixel-ratio governor.
 - `input/game.input_binding` — `left`, `right`, `jump` (arrows, A/D, Space/W/Up) and `press`
   (left mouse, which touch screens also report for their first finger).
 
@@ -79,6 +81,23 @@ world units straight from the fixture, so the @2x art's pixel size never enters.
 baseboard and floor strips are tiled as one sprite per `tile_w` x `tile_h`, anchored at
 `backdrop.pattern_origin_x` (an atlas cannot repeat-wrap); about 130 sprites, so
 `sprite.max_count` is 512.
+
+Frame rate on the web: `lua/quality.lua` ports the web hall's pixel-ratio governor
+(`quality.ts`); `hall.script` feeds it frame times and applies its ratio through
+`Module.getPixelRatio` + a `resize` event, so slow devices draw a smaller canvas. `game.project` sets
+`engine.max_time_step = 0.25`: Defold's default (1/30 s) hands `update()` half the real time on a
+15 fps device, so the bunny walked at half speed. See `bench/defold/TRACE.md`.
+
+Paintings stream at runtime, as in the web hall. Fixture items with `remote` start hidden. From the
+second frame, `hall.script` fetches each one: `http.request` of `lua/art.lua`'s URL, then
+`image.load_buffer(..., { flip_vertically = true })`, `resource.create_texture` and
+`resource.create_atlas` (one frame), then `go.set(sprite, "image", ...)`, `sprite.play_flipbook` and
+`enable`. The base URL is the page's directory on the web and `tiny.art_base` (default
+`http://localhost:8080/`) on native. It logs `TM_ART <name> <ms>` on the frame the painting first
+draws, and `TM_ART_FAIL <name> <why>` otherwise, leaving the slot empty. Taps on a slot work before
+its art arrives. `assets/pieces/` is kept out of the bundle by `.defignore`; serve it at `/pieces/`
+beside the page. Defold 1.14.1 logs `ERROR:RESOURCE: Empty resource path` once per
+`resource.create_atlas` call, even though the atlas is created and draws.
 
 High-DPI: `window.get_size()` and `action.screen_x/y` are both device pixels, so taps and drags
 need no scaling. A fixed orthographic camera, though, measures the window in display-scaled pixels

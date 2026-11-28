@@ -1,0 +1,1612 @@
+{
+ "defold-cold-1-A": {
+  "label": "defold-cold-1-A",
+  "target": "defold",
+  "cond": "cold",
+  "run": 1,
+  "walkP50": 33.29999999999927,
+  "walkP95": 33.400000000001455,
+  "walkFrames": 117,
+  "walkMax": 50.10000000000218,
+  "heap": {
+   "perfMemory": {
+    "used": 14562475,
+    "total": 16339931
+   },
+   "wasmHeap": 268435456
+  },
+  "cdpJSHeapUsed": 2686096,
+  "canvas": [
+   780,
+   1688
+  ],
+  "errors": []
+ },
+ "legacy-cold-1-A": {
+  "label": "legacy-cold-1-A",
+  "target": "legacy",
+  "cond": "cold",
+  "run": 1,
+  "walkP50": 50,
+  "walkP95": 66.70000000000073,
+  "walkFrames": 61,
+  "walkMax": 83.40000000000146,
+  "heap": {
+   "perfMemory": {
+    "used": 13855025,
+    "total": 17025017
+   },
+   "wasmHeap": null
+  },
+  "cdpJSHeapUsed": 10792388,
+  "canvas": [
+   487,
+   1055
+  ],
+  "errors": []
+ },
+ "defold-cold-1-B": {
+  "label": "defold-cold-1-B",
+  "target": "defold",
+  "cond": "cold",
+  "run": 1,
+  "readyMs": 2181.345947265625,
+  "settledMs": 2181.345947265625,
+  "bytesReady": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 0,
+   "other": 10021,
+   "total": 5005299
+  },
+  "bytesIdle": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "swipeLatencyMs": 32.578857421875,
+  "swipeThr": 0.5,
+  "swipeNoise": 0,
+  "pdToMoveMs": 198,
+  "paintingShownMs": 15074.2900390625,
+  "paintingAfterWalkStartMs": 5399.18994140625,
+  "paintingAfterArrivalMs": 855.18994140625,
+  "bytesShown": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "bytesEnd": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "distinctFrames": 283,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 2213.10009765625,
+  "tmArtMs": [
+   3419,
+   3419,
+   4179,
+   4179
+  ],
+  "errors": []
+ },
+ "legacy-cold-1-B": {
+  "label": "legacy-cold-1-B",
+  "target": "legacy",
+  "cond": "cold",
+  "run": 1,
+  "readyMs": 6746.33203125,
+  "settledMs": 10262.93408203125,
+  "bytesReady": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 1599818,
+   "other": 3156862,
+   "total": 5249492
+  },
+  "bytesIdle": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 1710750,
+   "other": 3156862,
+   "total": 5360424
+  },
+  "swipeLatencyMs": 77.5400390625,
+  "swipeThr": 7.029967189208896,
+  "swipeNoise": 3.514983594604448,
+  "pdToMoveMs": 282,
+  "paintingShownMs": 19766.26611328125,
+  "paintingAfterWalkStartMs": 7875.466064453125,
+  "paintingAfterArrivalMs": 546.466064453125,
+  "bytesShown": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 2413037,
+   "other": 3307094,
+   "total": 6212943
+  },
+  "bytesEnd": {
+   "js": 512452,
+   "wasm": 0,
+   "archive": 0,
+   "images": 2554512,
+   "other": 3307094,
+   "total": 6374058
+  },
+  "distinctFrames": 1356,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 13388.10009765625,
+  "tmArtMs": null,
+  "errors": []
+ },
+ "defold-warm-1-A": {
+  "label": "defold-warm-1-A",
+  "target": "defold",
+  "cond": "warm",
+  "run": 1,
+  "walkP50": 33.29999999999927,
+  "walkP95": 33.400000000001455,
+  "walkFrames": 115,
+  "walkMax": 50.099999999998545,
+  "heap": {
+   "perfMemory": {
+    "used": 14551803,
+    "total": 16339747
+   },
+   "wasmHeap": 268435456
+  },
+  "cdpJSHeapUsed": 2675608,
+  "canvas": [
+   780,
+   1688
+  ],
+  "errors": []
+ },
+ "legacy-warm-1-A": {
+  "label": "legacy-warm-1-A",
+  "target": "legacy",
+  "cond": "warm",
+  "run": 1,
+  "walkP50": 50,
+  "walkP95": 50.10000000000218,
+  "walkFrames": 77,
+  "walkMax": 66.70000000000073,
+  "heap": {
+   "perfMemory": {
+    "used": 15471920,
+    "total": 24114420
+   },
+   "wasmHeap": null
+  },
+  "cdpJSHeapUsed": 12397768,
+  "canvas": [
+   390,
+   844
+  ],
+  "errors": []
+ },
+ "defold-warm-1-B": {
+  "label": "defold-warm-1-B",
+  "target": "defold",
+  "cond": "warm",
+  "run": 1,
+  "readyMs": 2154.9609375,
+  "settledMs": 2154.9609375,
+  "bytesReady": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 0,
+   "other": 300,
+   "total": 3000
+  },
+  "bytesIdle": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "swipeLatencyMs": null,
+  "swipeThr": 57.98427512455949,
+  "swipeNoise": 28.992137562279744,
+  "pdToMoveMs": 156,
+  "paintingShownMs": 14229.1220703125,
+  "paintingAfterWalkStartMs": 4505.72216796875,
+  "paintingAfterArrivalMs": 891.72216796875,
+  "bytesShown": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "bytesEnd": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "distinctFrames": 365,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 2172.800048828125,
+  "tmArtMs": [
+   3390,
+   3390,
+   4158,
+   4158
+  ],
+  "errors": []
+ },
+ "legacy-warm-1-B": {
+  "label": "legacy-warm-1-B",
+  "target": "legacy",
+  "cond": "warm",
+  "run": 1,
+  "readyMs": 7231.78173828125,
+  "settledMs": 11897.72607421875,
+  "bytesReady": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 9900,
+   "other": 470018,
+   "total": 479918
+  },
+  "bytesIdle": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 10500,
+   "other": 470018,
+   "total": 480518
+  },
+  "swipeLatencyMs": 68.402099609375,
+  "swipeThr": 4.9337465062583545,
+  "swipeNoise": 2.4668732531291773,
+  "pdToMoveMs": 210,
+  "paintingShownMs": 19734.116943359375,
+  "paintingAfterWalkStartMs": 6965.217041015625,
+  "paintingAfterArrivalMs": 531.217041015625,
+  "bytesShown": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 11100,
+   "other": 511346,
+   "total": 522446
+  },
+  "bytesEnd": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 11700,
+   "other": 511346,
+   "total": 523046
+  },
+  "distinctFrames": 1371,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 14138.199951171875,
+  "tmArtMs": null,
+  "errors": []
+ },
+ "defold-cold-2-A": {
+  "label": "defold-cold-2-A",
+  "target": "defold",
+  "cond": "cold",
+  "run": 2,
+  "walkP50": 33.29999999999927,
+  "walkP95": 33.400000000001455,
+  "walkFrames": 120,
+  "walkMax": 66.60000000000218,
+  "heap": {
+   "perfMemory": {
+    "used": 14443399,
+    "total": 16077787
+   },
+   "wasmHeap": 268435456
+  },
+  "cdpJSHeapUsed": 2567076,
+  "canvas": [
+   780,
+   1688
+  ],
+  "errors": []
+ },
+ "legacy-cold-2-A": {
+  "label": "legacy-cold-2-A",
+  "target": "legacy",
+  "cond": "cold",
+  "run": 2,
+  "walkP50": 50,
+  "walkP95": 50.10000000000218,
+  "walkFrames": 76,
+  "walkMax": 66.60000000000218,
+  "heap": {
+   "perfMemory": {
+    "used": 22306873,
+    "total": 30240445
+   },
+   "wasmHeap": null
+  },
+  "cdpJSHeapUsed": 13368840,
+  "canvas": [
+   390,
+   844
+  ],
+  "errors": []
+ },
+ "defold-cold-2-B": {
+  "label": "defold-cold-2-B",
+  "target": "defold",
+  "cond": "cold",
+  "run": 2,
+  "readyMs": 2199.650146484375,
+  "settledMs": 2199.650146484375,
+  "bytesReady": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 0,
+   "other": 10021,
+   "total": 5005299
+  },
+  "bytesIdle": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "swipeLatencyMs": 29.05810546875,
+  "swipeThr": 0.5,
+  "swipeNoise": 0,
+  "pdToMoveMs": 183,
+  "paintingShownMs": 15046.330078125,
+  "paintingAfterWalkStartMs": 5380.530029296875,
+  "paintingAfterArrivalMs": 846.530029296875,
+  "bytesShown": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "bytesEnd": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "distinctFrames": 282,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 2229.199951171875,
+  "tmArtMs": [
+   3473,
+   3477,
+   4235,
+   4235
+  ],
+  "errors": []
+ },
+ "legacy-cold-2-B": {
+  "label": "legacy-cold-2-B",
+  "target": "legacy",
+  "cond": "cold",
+  "run": 2,
+  "readyMs": 6910.31103515625,
+  "settledMs": 10309.06103515625,
+  "bytesReady": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 1614226,
+   "other": 3156862,
+   "total": 5263900
+  },
+  "bytesIdle": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 1701002,
+   "other": 3156862,
+   "total": 5350676
+  },
+  "swipeLatencyMs": 77.968994140625,
+  "swipeThr": 4.775963057479645,
+  "swipeNoise": 2.3879815287398225,
+  "pdToMoveMs": 239,
+  "paintingShownMs": 19924.7861328125,
+  "paintingAfterWalkStartMs": 7578.7861328125,
+  "paintingAfterArrivalMs": 560.7861328125,
+  "bytesShown": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 2309343,
+   "other": 3307094,
+   "total": 6109249
+  },
+  "bytesEnd": {
+   "js": 512452,
+   "wasm": 0,
+   "archive": 0,
+   "images": 2450818,
+   "other": 3307094,
+   "total": 6270364
+  },
+  "distinctFrames": 1369,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 13765.39990234375,
+  "tmArtMs": null,
+  "errors": []
+ },
+ "defold-warm-2-A": {
+  "label": "defold-warm-2-A",
+  "target": "defold",
+  "cond": "warm",
+  "run": 2,
+  "walkP50": 33.29999999999927,
+  "walkP95": 33.400000000001455,
+  "walkFrames": 120,
+  "walkMax": 49.89999999999782,
+  "heap": {
+   "perfMemory": {
+    "used": 14553623,
+    "total": 16339747
+   },
+   "wasmHeap": 268435456
+  },
+  "cdpJSHeapUsed": 2677428,
+  "canvas": [
+   780,
+   1688
+  ],
+  "errors": []
+ },
+ "legacy-warm-2-A": {
+  "label": "legacy-warm-2-A",
+  "target": "legacy",
+  "cond": "warm",
+  "run": 2,
+  "walkP50": 50,
+  "walkP95": 50.099999999998545,
+  "walkFrames": 76,
+  "walkMax": 66.60000000000218,
+  "heap": {
+   "perfMemory": {
+    "used": 17854572,
+    "total": 24115220
+   },
+   "wasmHeap": null
+  },
+  "cdpJSHeapUsed": 14779788,
+  "canvas": [
+   390,
+   844
+  ],
+  "errors": []
+ },
+ "defold-warm-2-B": {
+  "label": "defold-warm-2-B",
+  "target": "defold",
+  "cond": "warm",
+  "run": 2,
+  "readyMs": 2181.256103515625,
+  "settledMs": 2181.256103515625,
+  "bytesReady": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 0,
+   "other": 300,
+   "total": 3000
+  },
+  "bytesIdle": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "swipeLatencyMs": 33.362060546875,
+  "swipeThr": 0.5,
+  "swipeNoise": 0,
+  "pdToMoveMs": 161,
+  "paintingShownMs": 14885.8740234375,
+  "paintingAfterWalkStartMs": 5199.8740234375,
+  "paintingAfterArrivalMs": 841.8740234375,
+  "bytesShown": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "bytesEnd": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "distinctFrames": 274,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 2196.10009765625,
+  "tmArtMs": [
+   3430,
+   3432,
+   4207,
+   4210
+  ],
+  "errors": []
+ },
+ "legacy-warm-2-B": {
+  "label": "legacy-warm-2-B",
+  "target": "legacy",
+  "cond": "warm",
+  "run": 2,
+  "readyMs": 7016.279052734375,
+  "settledMs": 12069.95703125,
+  "bytesReady": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 11100,
+   "other": 470018,
+   "total": 481118
+  },
+  "bytesIdle": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 11100,
+   "other": 470018,
+   "total": 481118
+  },
+  "swipeLatencyMs": 54.5791015625,
+  "swipeThr": 4.909466520840929,
+  "swipeNoise": 2.4547332604204644,
+  "pdToMoveMs": 208,
+  "paintingShownMs": 19654.949951171875,
+  "paintingAfterWalkStartMs": 6999.550048828125,
+  "paintingAfterArrivalMs": 549.550048828125,
+  "bytesShown": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 11700,
+   "other": 511346,
+   "total": 523046
+  },
+  "bytesEnd": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 12300,
+   "other": 511346,
+   "total": 523646
+  },
+  "distinctFrames": 1361,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 13966.89990234375,
+  "tmArtMs": null,
+  "errors": []
+ },
+ "defold-cold-3-A": {
+  "label": "defold-cold-3-A",
+  "target": "defold",
+  "cond": "cold",
+  "run": 3,
+  "walkP50": 33.29999999999927,
+  "walkP95": 33.400000000001455,
+  "walkFrames": 116,
+  "walkMax": 50,
+  "heap": {
+   "perfMemory": {
+    "used": 14808909,
+    "total": 17385573
+   },
+   "wasmHeap": 268435456
+  },
+  "cdpJSHeapUsed": 2936208,
+  "canvas": [
+   780,
+   1688
+  ],
+  "errors": []
+ },
+ "legacy-cold-3-A": {
+  "label": "legacy-cold-3-A",
+  "target": "legacy",
+  "cond": "cold",
+  "run": 3,
+  "walkP50": 50,
+  "walkP95": 50.10000000000218,
+  "walkFrames": 75,
+  "walkMax": 66.60000000000218,
+  "heap": {
+   "perfMemory": {
+    "used": 21644616,
+    "total": 30240504
+   },
+   "wasmHeap": null
+  },
+  "cdpJSHeapUsed": 12706524,
+  "canvas": [
+   390,
+   844
+  ],
+  "errors": []
+ },
+ "defold-cold-3-B": {
+  "label": "defold-cold-3-B",
+  "target": "defold",
+  "cond": "cold",
+  "run": 3,
+  "readyMs": 2119.52392578125,
+  "settledMs": 2119.52392578125,
+  "bytesReady": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 0,
+   "other": 10021,
+   "total": 5005299
+  },
+  "bytesIdle": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "swipeLatencyMs": null,
+  "swipeThr": 57.98427512455949,
+  "swipeNoise": 28.992137562279744,
+  "pdToMoveMs": 156,
+  "paintingShownMs": 14344.140869140625,
+  "paintingAfterWalkStartMs": 4643.640869140625,
+  "paintingAfterArrivalMs": 929.640869140625,
+  "bytesShown": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "bytesEnd": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "distinctFrames": 364,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 2141.300048828125,
+  "tmArtMs": [
+   3388,
+   3388,
+   4174,
+   4176
+  ],
+  "errors": []
+ },
+ "legacy-cold-3-B": {
+  "label": "legacy-cold-3-B",
+  "target": "legacy",
+  "cond": "cold",
+  "run": 3,
+  "readyMs": 6812.337158203125,
+  "settledMs": 10091.281005859375,
+  "bytesReady": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 1514960,
+   "other": 3156862,
+   "total": 5164634
+  },
+  "bytesIdle": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 1514960,
+   "other": 3156862,
+   "total": 5164634
+  },
+  "swipeLatencyMs": 85.9609375,
+  "swipeThr": 7.891116782112043,
+  "swipeNoise": 3.9455583910560215,
+  "pdToMoveMs": 224,
+  "paintingShownMs": 19579.021240234375,
+  "paintingAfterWalkStartMs": 7589.72119140625,
+  "paintingAfterArrivalMs": 537.72119140625,
+  "bytesShown": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 2413037,
+   "other": 3307094,
+   "total": 6212943
+  },
+  "bytesEnd": {
+   "js": 512452,
+   "wasm": 0,
+   "archive": 0,
+   "images": 2554512,
+   "other": 3307094,
+   "total": 6374058
+  },
+  "distinctFrames": 1342,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 13408.10009765625,
+  "tmArtMs": null,
+  "errors": []
+ },
+ "defold-warm-3-A": {
+  "label": "defold-warm-3-A",
+  "target": "defold",
+  "cond": "warm",
+  "run": 3,
+  "walkP50": 33.29999999999927,
+  "walkP95": 50,
+  "walkFrames": 111,
+  "walkMax": 66.69999999999709,
+  "heap": {
+   "perfMemory": {
+    "used": 14371503,
+    "total": 16077603
+   },
+   "wasmHeap": 268435456
+  },
+  "cdpJSHeapUsed": 2495764,
+  "canvas": [
+   780,
+   1688
+  ],
+  "errors": []
+ },
+ "legacy-warm-3-A": {
+  "label": "legacy-warm-3-A",
+  "target": "legacy",
+  "cond": "warm",
+  "run": 3,
+  "walkP50": 50,
+  "walkP95": 66.70000000000073,
+  "walkFrames": 72,
+  "walkMax": 66.70000000000073,
+  "heap": {
+   "perfMemory": {
+    "used": 15437766,
+    "total": 23328002
+   },
+   "wasmHeap": null
+  },
+  "cdpJSHeapUsed": 12363600,
+  "canvas": [
+   390,
+   844
+  ],
+  "errors": []
+ },
+ "defold-warm-3-B": {
+  "label": "defold-warm-3-B",
+  "target": "defold",
+  "cond": "warm",
+  "run": 3,
+  "readyMs": 2059.135009765625,
+  "settledMs": 2059.135009765625,
+  "bytesReady": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 0,
+   "other": 300,
+   "total": 3000
+  },
+  "bytesIdle": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "swipeLatencyMs": 32.626953125,
+  "swipeThr": 0.5,
+  "swipeNoise": 0,
+  "pdToMoveMs": 176,
+  "paintingShownMs": 14968.56103515625,
+  "paintingAfterWalkStartMs": 5232.6611328125,
+  "paintingAfterArrivalMs": 837.6611328125,
+  "bytesShown": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "bytesEnd": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "distinctFrames": 272,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 2075.800048828125,
+  "tmArtMs": [
+   3301,
+   3304,
+   4064,
+   4067
+  ],
+  "errors": []
+ },
+ "legacy-warm-3-B": {
+  "label": "legacy-warm-3-B",
+  "target": "legacy",
+  "cond": "warm",
+  "run": 3,
+  "readyMs": 7199.710205078125,
+  "settledMs": 10583.806884765625,
+  "bytesReady": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 9300,
+   "other": 470018,
+   "total": 479318
+  },
+  "bytesIdle": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 10500,
+   "other": 470018,
+   "total": 480518
+  },
+  "swipeLatencyMs": 53.721923828125,
+  "swipeThr": 4.246299671892089,
+  "swipeNoise": 2.1231498359460446,
+  "pdToMoveMs": 185,
+  "paintingShownMs": 19715.56494140625,
+  "paintingAfterWalkStartMs": 6892.56494140625,
+  "paintingAfterArrivalMs": 487.56494140625,
+  "bytesShown": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 11100,
+   "other": 511346,
+   "total": 522446
+  },
+  "bytesEnd": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 11700,
+   "other": 511346,
+   "total": 523046
+  },
+  "distinctFrames": 1372,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 14149.10009765625,
+  "tmArtMs": null,
+  "errors": []
+ },
+ "defold-cold-4-A": {
+  "label": "defold-cold-4-A",
+  "target": "defold",
+  "cond": "cold",
+  "run": 4,
+  "walkP50": 33.29999999999927,
+  "walkP95": 33.400000000001455,
+  "walkFrames": 115,
+  "walkMax": 33.400000000001455,
+  "heap": {
+   "perfMemory": {
+    "used": 14534023,
+    "total": 16339931
+   },
+   "wasmHeap": 268435456
+  },
+  "cdpJSHeapUsed": 2657644,
+  "canvas": [
+   780,
+   1688
+  ],
+  "errors": []
+ },
+ "legacy-cold-4-A": {
+  "label": "legacy-cold-4-A",
+  "target": "legacy",
+  "cond": "cold",
+  "run": 4,
+  "walkP50": 50,
+  "walkP95": 50.099999999998545,
+  "walkFrames": 76,
+  "walkMax": 66.79999999999927,
+  "heap": {
+   "perfMemory": {
+    "used": 16246536,
+    "total": 23438592
+   },
+   "wasmHeap": null
+  },
+  "cdpJSHeapUsed": 13172372,
+  "canvas": [
+   390,
+   844
+  ],
+  "errors": []
+ },
+ "defold-cold-4-B": {
+  "label": "defold-cold-4-B",
+  "target": "defold",
+  "cond": "cold",
+  "run": 4,
+  "readyMs": 2212.527099609375,
+  "settledMs": 2212.527099609375,
+  "bytesReady": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 0,
+   "other": 10021,
+   "total": 5005299
+  },
+  "bytesIdle": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "swipeLatencyMs": 31.16796875,
+  "swipeThr": 0.5,
+  "swipeNoise": 0,
+  "pdToMoveMs": 185,
+  "paintingShownMs": 15059.2509765625,
+  "paintingAfterWalkStartMs": 5346.7509765625,
+  "paintingAfterArrivalMs": 847.7509765625,
+  "bytesShown": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "bytesEnd": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "distinctFrames": 276,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 2247.5,
+  "tmArtMs": [
+   3502,
+   3502,
+   4282,
+   4284
+  ],
+  "errors": []
+ },
+ "legacy-cold-4-B": {
+  "label": "legacy-cold-4-B",
+  "target": "legacy",
+  "cond": "cold",
+  "run": 4,
+  "readyMs": 7208.09716796875,
+  "settledMs": 10407.837158203125,
+  "bytesReady": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 1804696,
+   "other": 3156862,
+   "total": 5454370
+  },
+  "bytesIdle": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 1804696,
+   "other": 3156862,
+   "total": 5454370
+  },
+  "swipeLatencyMs": 68.52197265625,
+  "swipeThr": 6.832081662413416,
+  "swipeNoise": 3.416040831206708,
+  "pdToMoveMs": 228,
+  "paintingShownMs": 19383.25,
+  "paintingAfterWalkStartMs": 7367.64990234375,
+  "paintingAfterArrivalMs": 522.64990234375,
+  "bytesShown": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 2413037,
+   "other": 3307094,
+   "total": 6212943
+  },
+  "bytesEnd": {
+   "js": 512452,
+   "wasm": 0,
+   "archive": 0,
+   "images": 2554512,
+   "other": 3307094,
+   "total": 6374058
+  },
+  "distinctFrames": 1329,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 13419.5,
+  "tmArtMs": null,
+  "errors": []
+ },
+ "defold-warm-4-A": {
+  "label": "defold-warm-4-A",
+  "target": "defold",
+  "cond": "warm",
+  "run": 4,
+  "walkP50": 33.29999999999927,
+  "walkP95": 33.400000000001455,
+  "walkFrames": 118,
+  "walkMax": 33.400000000001455,
+  "heap": {
+   "perfMemory": {
+    "used": 14545763,
+    "total": 16339747
+   },
+   "wasmHeap": 268435456
+  },
+  "cdpJSHeapUsed": 2669568,
+  "canvas": [
+   780,
+   1688
+  ],
+  "errors": []
+ },
+ "legacy-warm-4-A": {
+  "label": "legacy-warm-4-A",
+  "target": "legacy",
+  "cond": "warm",
+  "run": 4,
+  "walkP50": 50,
+  "walkP95": 66.70000000000073,
+  "walkFrames": 70,
+  "walkMax": 83.40000000000146,
+  "heap": {
+   "perfMemory": {
+    "used": 15144760,
+    "total": 23590128
+   },
+   "wasmHeap": null
+  },
+  "cdpJSHeapUsed": 12070936,
+  "canvas": [
+   390,
+   844
+  ],
+  "errors": []
+ },
+ "defold-warm-4-B": {
+  "label": "defold-warm-4-B",
+  "target": "defold",
+  "cond": "warm",
+  "run": 4,
+  "readyMs": 2214.569091796875,
+  "settledMs": 2214.569091796875,
+  "bytesReady": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 0,
+   "other": 300,
+   "total": 3000
+  },
+  "bytesIdle": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "swipeLatencyMs": 52.5380859375,
+  "swipeThr": 0.5,
+  "swipeNoise": 0,
+  "pdToMoveMs": 199,
+  "paintingShownMs": 14807.802001953125,
+  "paintingAfterWalkStartMs": 5161.501953125,
+  "paintingAfterArrivalMs": 893.501953125,
+  "bytesShown": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "bytesEnd": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "distinctFrames": 331,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 2233.800048828125,
+  "tmArtMs": [
+   3502,
+   3503,
+   4331,
+   4334
+  ],
+  "errors": []
+ },
+ "legacy-warm-4-B": {
+  "label": "legacy-warm-4-B",
+  "target": "legacy",
+  "cond": "warm",
+  "run": 4,
+  "readyMs": 7753.817138671875,
+  "settledMs": 11885.56494140625,
+  "bytesReady": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 9900,
+   "other": 470018,
+   "total": 479918
+  },
+  "bytesIdle": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 9900,
+   "other": 470018,
+   "total": 479918
+  },
+  "swipeLatencyMs": 62.158935546875,
+  "swipeThr": 7.274079475027342,
+  "swipeNoise": 3.637039737513671,
+  "pdToMoveMs": 205,
+  "paintingShownMs": 20667.263916015625,
+  "paintingAfterWalkStartMs": 7584.263916015625,
+  "paintingAfterArrivalMs": 548.263916015625,
+  "bytesShown": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 10500,
+   "other": 511346,
+   "total": 521846
+  },
+  "bytesEnd": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 11100,
+   "other": 511346,
+   "total": 522446
+  },
+  "distinctFrames": 1428,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 14426.39990234375,
+  "tmArtMs": null,
+  "errors": []
+ },
+ "defold-cold-5-A": {
+  "label": "defold-cold-5-A",
+  "target": "defold",
+  "cond": "cold",
+  "run": 5,
+  "walkP50": 16.700000000000728,
+  "walkP95": 50,
+  "walkFrames": 147,
+  "walkMax": 99.90000000000146,
+  "heap": {
+   "perfMemory": {
+    "used": 14514850,
+    "total": 16340014
+   },
+   "wasmHeap": 268435456
+  },
+  "cdpJSHeapUsed": 2638388,
+  "canvas": [
+   585,
+   1266
+  ],
+  "errors": []
+ },
+ "legacy-cold-5-A": {
+  "label": "legacy-cold-5-A",
+  "target": "legacy",
+  "cond": "cold",
+  "run": 5,
+  "walkP50": 50,
+  "walkP95": 66.70000000000073,
+  "walkFrames": 71,
+  "walkMax": 83.29999999999927,
+  "heap": {
+   "perfMemory": {
+    "used": 16310072,
+    "total": 23852984
+   },
+   "wasmHeap": null
+  },
+  "cdpJSHeapUsed": 13235212,
+  "canvas": [
+   390,
+   844
+  ],
+  "errors": []
+ },
+ "defold-cold-5-B": {
+  "label": "defold-cold-5-B",
+  "target": "defold",
+  "cond": "cold",
+  "run": 5,
+  "readyMs": 2207.22216796875,
+  "settledMs": 2207.22216796875,
+  "bytesReady": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 0,
+   "other": 10021,
+   "total": 5005299
+  },
+  "bytesIdle": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "swipeLatencyMs": 31.2119140625,
+  "swipeThr": 0.5,
+  "swipeNoise": 0,
+  "pdToMoveMs": 190,
+  "paintingShownMs": 15215.090087890625,
+  "paintingAfterWalkStartMs": 5480.2900390625,
+  "paintingAfterArrivalMs": 871.2900390625,
+  "bytesShown": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "bytesEnd": {
+   "js": 319082,
+   "wasm": 3027120,
+   "archive": 1649076,
+   "images": 6627681,
+   "other": 10021,
+   "total": 11632980
+  },
+  "distinctFrames": 296,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 2226.89990234375,
+  "tmArtMs": [
+   3472,
+   3472,
+   4247,
+   4247
+  ],
+  "errors": []
+ },
+ "legacy-cold-5-B": {
+  "label": "legacy-cold-5-B",
+  "target": "legacy",
+  "cond": "cold",
+  "run": 5,
+  "readyMs": 7190.45703125,
+  "settledMs": 10401.799072265625,
+  "bytesReady": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 1599818,
+   "other": 3156862,
+   "total": 5249492
+  },
+  "bytesIdle": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 1599818,
+   "other": 3156862,
+   "total": 5249492
+  },
+  "swipeLatencyMs": 121.275146484375,
+  "swipeThr": 10.285818446955888,
+  "swipeNoise": 5.142909223477944,
+  "pdToMoveMs": 351,
+  "paintingShownMs": 19942.865966796875,
+  "paintingAfterWalkStartMs": 7691.56591796875,
+  "paintingAfterArrivalMs": 547.56591796875,
+  "bytesShown": {
+   "js": 492812,
+   "wasm": 0,
+   "archive": 0,
+   "images": 2319091,
+   "other": 3307094,
+   "total": 6118997
+  },
+  "bytesEnd": {
+   "js": 512452,
+   "wasm": 0,
+   "archive": 0,
+   "images": 2554512,
+   "other": 3307094,
+   "total": 6374058
+  },
+  "distinctFrames": 1362,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 14031.10009765625,
+  "tmArtMs": null,
+  "errors": []
+ },
+ "defold-warm-5-A": {
+  "label": "defold-warm-5-A",
+  "target": "defold",
+  "cond": "warm",
+  "run": 5,
+  "walkP50": 33.29999999999927,
+  "walkP95": 50,
+  "walkFrames": 110,
+  "walkMax": 50.10000000000218,
+  "heap": {
+   "perfMemory": {
+    "used": 14784682,
+    "total": 17385526
+   },
+   "wasmHeap": 268435456
+  },
+  "cdpJSHeapUsed": 2912028,
+  "canvas": [
+   780,
+   1688
+  ],
+  "errors": []
+ },
+ "legacy-warm-5-A": {
+  "label": "legacy-warm-5-A",
+  "target": "legacy",
+  "cond": "warm",
+  "run": 5,
+  "walkP50": 50,
+  "walkP95": 66.70000000000073,
+  "walkFrames": 66,
+  "walkMax": 83.29999999999927,
+  "heap": {
+   "perfMemory": {
+    "used": 13881726,
+    "total": 16250238
+   },
+   "wasmHeap": null
+  },
+  "cdpJSHeapUsed": 10807436,
+  "canvas": [
+   390,
+   844
+  ],
+  "errors": []
+ },
+ "defold-warm-5-B": {
+  "label": "defold-warm-5-B",
+  "target": "defold",
+  "cond": "warm",
+  "run": 5,
+  "readyMs": 2290.06884765625,
+  "settledMs": 2290.06884765625,
+  "bytesReady": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 0,
+   "other": 300,
+   "total": 3000
+  },
+  "bytesIdle": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "swipeLatencyMs": 32.43115234375,
+  "swipeThr": 0.5,
+  "swipeNoise": 0,
+  "pdToMoveMs": 198,
+  "paintingShownMs": 15144.140869140625,
+  "paintingAfterWalkStartMs": 5388.94091796875,
+  "paintingAfterArrivalMs": 830.94091796875,
+  "bytesShown": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "bytesEnd": {
+   "js": 900,
+   "wasm": 300,
+   "archive": 1500,
+   "images": 1200,
+   "other": 300,
+   "total": 4200
+  },
+  "distinctFrames": 265,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 2308.39990234375,
+  "tmArtMs": [
+   3562,
+   3565,
+   4360,
+   4361
+  ],
+  "errors": []
+ },
+ "legacy-warm-5-B": {
+  "label": "legacy-warm-5-B",
+  "target": "legacy",
+  "cond": "warm",
+  "run": 5,
+  "readyMs": 8015.636962890625,
+  "settledMs": 11765.787841796875,
+  "bytesReady": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 9900,
+   "other": 470018,
+   "total": 479918
+  },
+  "bytesIdle": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 9900,
+   "other": 470018,
+   "total": 479918
+  },
+  "swipeLatencyMs": 57.39697265625,
+  "swipeThr": 6.599149349860251,
+  "swipeNoise": 3.2995746749301254,
+  "pdToMoveMs": 214,
+  "paintingShownMs": 20598.489990234375,
+  "paintingAfterWalkStartMs": 7371.090087890625,
+  "paintingAfterArrivalMs": 524.090087890625,
+  "bytesShown": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 11100,
+   "other": 511346,
+   "total": 522446
+  },
+  "bytesEnd": {
+   "js": 0,
+   "wasm": 0,
+   "archive": 0,
+   "images": 11700,
+   "other": 511346,
+   "total": 523046
+  },
+  "distinctFrames": 1447,
+  "frameBox": [
+   195,
+   422
+  ],
+  "pieceResponseEndMs": 14588.300048828125,
+  "tmArtMs": null,
+  "errors": []
+ }
+}

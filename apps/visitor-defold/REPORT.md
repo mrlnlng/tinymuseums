@@ -1,93 +1,244 @@
-# Milestone A experiment: one-bay Defold hall · report
+# Tiny Museums · Defold migration: Milestone A experiment results
 
-28 Nov 2026 · source `gamma` @ 7fc97f1 (the handoff reviewed 2ecacc8; gamma has moved since, so baselines were re-measured) · nothing committed yet.
+**Branch / commits:** `gamma`. The prototype is `c2a7ec5`, and the graph update is `58a0e6f`.
+- The handoff was reviewed at `2ecacc8`. Gamma had moved to `7fc97f1`, so every baseline was re-measured at `7fc97f1`, not taken from the historical report.
 
-## What was built
-`apps/visitor-defold/` is a Defold 1.14.1 project with the entrance lobby bay drawn from committed museum art:
-- **Scene:** wallpaper, baseboard and floor tiles, the door, the Christmas tree, the help-center booth with the help cat behind it, and the bunny.
-- **Controls:** portrait camera, keyboard plus touch/mouse press-drag-release.
-- **Rules ported to Lua:** camera and movement, from `cameras.ts`/`traversal.ts`.
-- **Hit masks:** built offline using the convention in `hit.ts`.
+**Scope:** one hall bay only, per the assignment.
 
-| Path | What |
+**Product context:** `.agents/PROJECT.md` exists in this checkout, and the workers read §1.
+
+## 1. What was built (`apps/visitor-defold/`)
+
+| Path | Contents |
 |---|---|
-| `game.project`, `input/`, `main/` | Project, input bindings, hall collection, controller (`main/hall.script`) |
-| `lua/` | Pure camera/traversal/config modules (no engine calls) |
-| `main/hit.lua`, `main/fixture.lua` | Mask hit test + bay fixture in legacy world units |
-| `assets/hall/`, `assets/masks/`, `assets/SOURCES.md` | 9 PNGs + atlas, 30 masks, source/output sha256 table |
-| `tools/export-fixture.mjs`, `tools/parity.mjs` | Fixture export and hit parity against `hit.ts` |
-| `test/`, `scripts/test.sh`, `scripts/build.sh`, `scripts/smoke-html5.mjs` | Lua tests, release builds, HTML5 launch + tap test |
-| `toolchain/` | Pinned bob.jar, Temurin JRE 25, LuaJIT (downloaded, checksummed, gitignored) |
-| `bench/legacy/`, `bench/defold/`, `bench/COMPARISON.md` | Baseline and side-by-side measurement harness, raw runs |
-| `/.github/workflows/defold-ios.yml` | Manual macOS job that builds and signs iOS (not run yet; needs Apple secrets) |
+| `game.project`, `input/game.input_binding` | Portrait project. Semantic input actions: touch/mouse press, drag and release; keyboard left, right and jump. `custom_resources = /assets/masks`; sprite `max_count = 512` |
+| `main/hall.collection`, `hall.script`, `bunny.go`, `item.go`, `camera.go` | One collection with an orthographic camera, the bunny, and items spawned from the fixture. The backdrop strips (wallpaper, baseboard, floor) are tiled |
+| `lua/camera.lua`, `lua/traversal.lua`, `lua/config.lua` | Plain Lua modules, no engine API, ported from `cameras.ts`, `traversal.ts` and part of `config.ts` |
+| `main/hit.lua`, `main/fixture.lua` | Alpha-mask hit testing and bay layout data in legacy world units |
+| `assets/hall/*.png`, `hall.atlas`, `assets/masks/*.mask`, `assets/SOURCES.md` | 9 sprites and 30 pre-built masks (128 KB), with source and output sha256 for each |
+| `tools/export-fixture.mjs`, `tools/parity.mjs` | Fixture export from committed webp, and the parity check against `hit.ts` |
+| `test/`, `scripts/test.sh`, `scripts/build.sh`, `scripts/smoke-html5.mjs` | Lua tests, release builds, and an HTML5 launch-and-tap smoke test |
+| `toolchain/` | Pinned and checksummed downloads (bob.jar, Java 25 runtime, LuaJIT), gitignored |
+| `bench/legacy/`, `bench/defold/`, `bench/COMPARISON.md` | Measurement harness, raw runs, side-by-side screenshot |
+| `/.github/workflows/defold-ios.yml` | Manual macOS job that signs the iOS build. Written, not yet run |
 
-## Versions
-- **Defold:** 1.14.1, engine sha1 `ee283d4dad9fa451dd6399d83602e1dc25133681`.
-- **bob.jar:** sha256 `f47e0d21fee84c3c1f56adfe5feb1c328f83df9e4fe26f2616a5392b9b710b45`.
-- **Java:** Bob 1.14.1 needs **Java 25** (class file version 69). The system Java 21 can't run it.
-- **Other tools:** Node 22.23.2, Playwright 1.63.0, Chromium 153, wine 10.0.
+**Chosen bay: the entrance lobby**
+- **Backdrop:** wallpaper, baseboard and floor.
+- **Wall pieces:** the door and the Christmas tree.
+- **The overlap case:** the help-center booth (z 0.4) sits in front of the help cat (z 0.35).
+  - A tap through the booth's transparent window must select the cat.
+  - A tap on the booth's painted pixels must select nothing.
+  - The booth is a blocker (`blocks = true`), not interactive. The door is selected by its whole rectangle (`mask = false`).
+- **Bunny:** the flat idle sprites `bunny-left` and `bunny-right`.
 
-## Commands (from `apps/visitor-defold`)
+**Left out on purpose:**
+- **Paintings:** hall paintings are user uploads stored in the database, and there were to be no writes to live services. The committed `public/assets/artwork-*.jpg` look like Ghibli fan art with unclear rights.
+- **Plaque and signpost:** drawn procedurally (a stretching routine and an inline SVG), and not needed for the hit or camera work.
+
+## 2. Toolchain and versions
+- **Defold:** 1.14.1 stable, engine sha1 `ee283d4dad9fa451dd6399d83602e1dc25133681`.
+- **bob.jar:** sha256 `f47e0d21fee84c3c1f56adfe5feb1c328f83df9e4fe26f2616a5392b9b710b45`. The copies on d.defold.com and the GitHub release are identical.
+- **Java 25 is required:** Bob 1.14.1 is class-file version 69. The system Java 21 fails with `UnsupportedClassVersionError`. A pinned Temurin JRE 25.0.4.1+1 is downloaded, sha256 `1731a34baadec5479258ea0202e4d5d865d2efeee60cb0c7d7eb056fe96ca219`.
+- **LuaJIT 2.1 (tests):** built from source at commit `ea9eb7edb5eac4a9d175d74523db34fac0fa5180` (tarball sha256 `338a5640be00b89fd0a2a027a7433fcbbb4d006be840d216d84151386b5bcdf7`). The parity tool builds its own copy at `63c8f1a9b479ba5518cf6a170ff7729178bc3cfd`.
+- **Other tools:** Node 22.23.2, Playwright 1.63.0 with Chromium 153.0.8010.12, wine 10.0, Next 15.5.24 (legacy).
+- **Bob platform IDs:**
+  - Working: `x86_64-win32`, `x86_64-linux`, `arm64-linux`, `x86_64-macos`, `arm64-macos`, `arm64-ios`, `arm64_sim-ios`, `armv7-android`, `arm64-android`, `wasm-web`, `wasm_pthread-web`.
+  - Rejected: `js-web`, `x86-win32`, `x86_64-ios`, `x86_64-osx`.
+
+**Build command** (from `apps/visitor-defold`):
 ```
-toolchain/fetch-bob.sh                 # pinned bob + JRE
-scripts/test.sh                        # 17 passed, 0 failed
-node tools/export-fixture.mjs && node tools/parity.mjs   # 7,070,630 decisions, 0 differences
-scripts/build.sh html5|windows|ios     # = java -jar bob.jar --platform <wasm-web|x86_64-win32|arm64-ios> --variant release --archive --bundle-output dist/<p> resolve build bundle
-node scripts/smoke-html5.mjs           # 390x844 @ DPR3; walk + 3 taps
+toolchain/jre/bin/java -jar toolchain/bob.jar --platform <wasm-web|x86_64-win32|arm64-ios> \
+  --variant release --archive --bundle-output dist/<p> resolve build bundle
+```
+For iOS signing, add `--identity "<cert CN>" --mobileprovisioning <file>`. That's done in the CI workflow, since codesign only exists on macOS.
+
+**Other commands:**
+```
+toolchain/fetch-bob.sh
+scripts/test.sh                                   # 17 passed, 0 failed
+node tools/export-fixture.mjs && node tools/parity.mjs
+scripts/build.sh html5|windows|ios
+node scripts/smoke-html5.mjs
 node bench/defold/compare.mjs && node bench/defold/summarize.mjs
 ```
 
-## Platform status
-| Platform | Built | Launched | Tested |
+## 3. Platform status
+
+| Platform | Built | Launched | Tested end to end |
 |---|---|---|---|
-| HTML5 (wasm-web) | release | headless Chromium | walk; taps door / cat through the booth window / booth blocks → all correct |
-| Windows x64 | release, 8.1 MB exe | wine 10.0 only (scene draws) | no input tested; no real low-end PC |
-| iOS arm64 | unsigned .ipa 2.9 MB | no (needs a Mac and a device) | CI signing workflow written, not run |
+| HTML5 (`wasm-web`) | Release bundle | Headless Chromium, 390x844 @ DPR 3 | Walking and camera follow. Three taps: door → `door`, cat through the booth window → `help-cat-1`, booth over the cat → `none`. All pass, re-run independently by the orchestrator |
+| Windows x64 | Release bundle, `TinyMuseums.exe` 8,126,792 B | wine 10.0 only (throwaway prefix). The full scene draws at 390x844 | No input tested. No real low-end Windows PC |
+| iOS arm64 | Unsigned `.app` (Mach-O arm64, 3,260,520 B) and `.ipa` (2,919,898 B) | No, there's no Mac or device | No. The CI signing workflow is ready and waits on Apple Developer secrets |
 
-## Hit parity
-`hit.lua` was checked against `hit.ts` over 30 sprites:
-- **Masks, exact and expanded:** 6,645,870 decisions.
-- **Taps over the bay:** 424,760, including 7,966 through the booth's transparent window to the cat.
-- **Result:** 0 differences.
-- **The check catches errors:** three deliberately broken versions each failed it.
+## 4. Hit-test parity (requirement: zero differences)
+```
+masks: 30 sprites, 6645870 decisions (exact + expanded), 0 differences
+picks: 424760 taps over the entrance bay, 7966 on the cat through the booth's transparent area, 0 differences
+total: 7070630 decisions, 0 differences
+```
+- **Reference:** `hit.ts` is imported directly through Node 22 type stripping (`registerSpriteMask`, `isPaintedAt`, `pickPainted`). Masks load as in `assets.ts loadMasks()`.
+- **Rules:** alpha threshold 32, expanded radius 3 mask pixels (square), the vertical flip and bounds as in `hit.ts`.
+- **Grid:** three samples per mask pixel plus both edges.
+- **Mutation check:** three deliberately broken versions each failed the check:
+  - removing the vertical flip: 1.2M differences;
+  - letting the booth return itself: 71,455;
+  - reversing z order: 3,834.
+- **Masks are built offline,** not on the first interaction. In the running engine, `hit.load("help-cat-1")` gives 117x128.
+- The parity check was re-run independently by the orchestrator.
 
-## Measurements
-Chromium headless, SwiftShader (no GPU), 20× CPU, 390x844 @ DPR 3, loopback, n=5 per cell, alternating A/B.
+## 5. Engineering findings during the build
+1. **A guarded `require` breaks bundling.** Bob only bundles modules named in a plain `require "x"`, so a `pcall(require, …)` guard silently drops the file from the build. A plain require of a missing file fails the build instead.
+2. **High-DPI camera bug.** At DPR 3, `window.get_size()` and `action.screen_x/y` are both in device pixels and agree, so input needs no scaling. The fixed orthographic camera, though, measures the window in CSS pixels, which made the hall 3× zoomed in. The fix is to divide the orthographic zoom by `window.get_display_scale()`. This was only verified in the browser; the wine run had a display scale of 1.
+3. **Presses must last more than one frame.** The engine reads the mouse once per frame, so instant synthetic clicks were missed. Tests hold each press for 100 ms.
+4. **Release builds drop `print()`.** The test marker `TM_PICK <name>` goes through `html5.run("console.log(...)")` on the web, and falls back to `print` elsewhere.
+5. **Atlas images can't repeat.** The backdrop is about 130 tiled sprites, which overflowed the default limit of 128.
+6. **Camera limits differ slightly.** Legacy stops its camera at the door and gift-shop edges (`cameraBounds`). The prototype stops at the room's ends. That's fine for one bay.
+7. **The repo-root `.gitignore` ignores every `scripts/` folder.** An exception `!/scripts/` was added inside `apps/visitor-defold`.
 
-| Metric (median) | Defold cold | Legacy cold | Defold warm | Legacy warm |
+## 6. Measurements
+
+**Setup**
+
+| Setting | Value |
+|---|---|
+| Browser | Chromium 153, headless, SwiftShader software GL (no GPU) |
+| CPU | 20× slowdown via CDP |
+| Screen | 390x844 CSS px at DPR 3 (canvas 1170x2532) |
+| Input | Touch via CDP |
+| Network | Unthrottled loopback |
+| Runs | 5 cold + 5 warm per version, alternating Defold / legacy run by run |
+| Cold / warm | Cold: a fresh browser context. Warm: the same context after a priming visit |
+
+**Legacy setup:**
+- A production build (`next start`) of `7fc97f1`, built in a scratchpad copy.
+- Local Docker Postgres 16 (epoch 33, 103 slots) and local media files.
+- Presence turned off. `/api/visit` returns 500 under prod locally.
+
+**Defold setup:**
+- The release `dist/html5` build.
+- Static server with `application/wasm`, `ETag` and `Cache-Control: no-cache`.
+
+### 6a. Side by side (median, n=5)
+
+| Metric | Defold cold | Legacy cold | Defold warm | Legacy warm |
 |---|---|---|---|---|
-| Visible ready (Defold settled / legacy curtain gone) | **2.38 s** | 7.33 s | 2.35 s | 8.74 s |
-| Bytes to ready | 4.83 MB | 5.36 MB at curtain gone | 3 KB (304s) | 0.48 MB |
-| Swipe → first changed frame | 850 ms | 956 ms | 852 ms | — |
-| Walking frame p50 / p95 | 66.6 / 66.7 ms | 50 / 66.6 ms | 66.6 / 66.7 | 50 / 66.6 |
+| First non-blank canvas frame | 1024 ms | n/a (behind the curtain) | 1003 ms | n/a |
+| Visible ready (Defold settled frame / legacy curtain gone) | **2381 ms** | 7330 ms | 2347 ms | 8737 ms |
+| Legacy stage-ready (curtain still up) | — | 5246 ms | — | 5119 ms |
+| Bytes to ready | 4.83 MB | 4.80 MB at stage-ready / 5.36 MB at curtain gone | 3.0 KB (304s) | 0.478 MB |
+| Swipe → first changed frame (from first pointermove) | 850 ms | 956 ms | 852 ms | not measured |
+| Walking frame interval p50 / p95 | 66.6 / 66.7 ms | 50 / 66.6 ms | 66.6 / 66.7 ms | 50 / 66.6 ms |
+| Frames in the 3 s drag | 63 | 76 | 62 | 77 |
 
-Raw runs: `bench/defold/results/raw.json`. The legacy-only baseline is in `bench/legacy/BASELINE.md`. Visual comparison: `bench/defold/side-by-side-1170x2532.png`.
+**Byte breakdown:**
+- **Defold cold:** wasm 3.03 MB, js 0.32 MB, archive 1.47 MB, images 0. The total was identical in all runs: 4,827,421 B.
+- **Legacy cold:** js 0.49 MB, images 1.15 MB, other 3.16 MB. The 3D bunny model `bunny-rig-v2-dressed.glb` is about 2.56 MB, and `hall.mp3` 0.45 MB.
 
-**This is not a like-for-like comparison:**
-- **Legacy loads more:** the 3D bunny model (2.56 MB), hall music, API calls, the overlay (minimap and buttons), the garland, sign, pillar, the bunny's shadow and wall lighting. None of these are in Defold.
-- **Defold draws more pixels:** it renders at full 1170x2532. Legacy's resolution governor drops to 390x844 under this throttle.
+**Other details:**
+- **Defold init timing:** the release engine only logs "Running..." at about 0.95 s; nothing finer is visible.
+- **Defold warm bytes:** these are only revalidation headers. A long max-age host would give 0.
 
-**Visual:**
-- **Matches:** door, tree, gift, wall pattern and floor line line up, and bunny height is within 2% (486 vs 475 px).
-- **Differs:** the Defold wall is slightly darker (119,23,53 vs 126,33,58) because the lighting gradient is missing. The bunny is a flat idle sprite, not the 3D rig. Alpha edges were checked by eye only.
+Raw runs: `bench/defold/results/raw.json`, `bench/legacy/results/raw.json`. Method details: `bench/COMPARISON.md`, `bench/legacy/BASELINE.md`.
 
-## Findings
-1. **Toolchain and art work.** Defold builds for all three targets from Linux. It reproduces the bay's geometry and the hit decisions of `hit.ts` exactly.
-2. **Startup looks faster but isn't proven.** 2.4 s vs 7.3 s, but Defold loads much less, so this doesn't show a gain on the full journey.
-3. **Responsiveness is no better.** Swipe-to-movement is about 850 ms vs 956 ms, and walking frames are slower (15 vs 20 fps). In a near-empty scene that is a red flag.
-   - **Frame rate:** most likely fill cost from rendering 9× the pixels in software, plus about 130 tiled backdrop sprites.
-   - **Swipe delay:** not yet explained. Candidates are the one-frame press requirement, the traversal ramp-up, or rendering cost.
-4. **Engine size is a fixed cost.** The engine is about 3.35 MB (wasm + js) before any art. The art (1.46 MB) is uncompressed RGBA.
+### 6b. Legacy-only baseline (`bench/legacy/BASELINE.md`, the earlier separate run)
 
-## Recommendation for the next milestone
-Don't expand the scene yet. The handoff says: if the smallest scene still stutters, trace it, fix the measured cause and rerun before going further.
-1. **Trace the Defold swipe path and frames** at 20×. Separate Lua update, render submission, fill and input polling.
-2. **Rerun at matched settings:** cap the Defold render resolution to legacy's effective resolution, draw the wallpaper and floor as one repeating quad each instead of about 130 sprites, enable texture compression, and add a legacy run with the governor pinned.
-3. **Measure on real hardware:** run the CI-signed iOS build on the target older iPhone, the HTML5 build in iPhone Safari, and the Windows build on a real low-end PC.
-4. **Go or stop:** continue to Milestone B (the QR → hall → pond journey) only if p95 input-to-movement ≤ 100 ms and p95 frame ≤ 33.3 ms on the phone. Otherwise, report back to the owner before porting more.
+| Metric (median, n=5) | Cold | Warm |
+|---|---|---|
+| Nav → hall ready | 5261 ms | 5213 ms |
+| Nav → curtain gone | 7385 ms | 8754 ms |
+| Bytes at ready | 4.89 MB | 0.476 MB |
+| Bytes at first bay painted | 6.21 MB | 0.52 MB |
+| Nav → first painting painted (proxy; includes a scripted 3-swipe walk) | 18.4 s | 18.5 s |
+| Swipe latency, from cameraX change (instrumented build) | 521 ms | 194 ms |
+| Swipe latency, pixel diff, 5 separate visits | 1085 ms (range 1066–1351) | — |
+| Walking p50 / p95 | 50 / 66.6 ms | 50 / 66.6 ms |
 
-## Owner decisions needed
-- **Paintings:** art for the bay, either seeded test artwork in a local DB or committed art cleared for use. The `artwork-*.jpg` files look like fan art, so they were skipped.
-- **iOS:** an Apple Developer account and signing secrets. Also the oldest iPhone and iOS version to support.
-- **Bundle ID:** confirm `com.inspiratiq.tinymuseums`.
-- **Windows hardware:** which low-end Windows PC to use as the reference.
+- **Verification:** an extra cold run fell inside the spread.
+- **No Start button:** `/museum` loads straight in behind a curtain, so "Start" was taken to be navigation start.
+- **Pixel-ratio governor:** legacy lowers its canvas from 1170x2532 to 390x844 under throttle.
+
+### 6c. HTML5 release bundle
+
+| File | Bytes |
+|---|---|
+| TinyMuseums.wasm | 3,026,820 |
+| TinyMuseums_wasm.js | 255,699 |
+| TinyMuseums_pthread.wasm | 3,041,503 |
+| TinyMuseums_pthread_wasm.js | 278,097 |
+| dmloader.js | 62,483 |
+| index.html | 9,721 |
+| archive (5 files; the atlas is uncompressed RGBA) | 1,469,698 |
+| **Total on disk** | **8,144,029** |
+
+A page load fetches one wasm/js pair, about 4.83 MB. The pthread pair is only used on cross-origin-isolated pages.
+
+## 7. Visual comparison
+Source: `bench/defold/side-by-side-1170x2532.png`, both versions at the start view.
+
+**Matches:**
+- The door, arch, tree, gift and wall pattern sit at the same positions.
+- The floor line is at the same height.
+- The bunny is 486 px tall in Defold against 475 px in legacy (within 2%).
+
+**Differs:**
+- **Bunny:** legacy is a 3D rig in a different pose; Defold uses a flat idle sprite with arms up.
+- **Wall colour:** the Defold wall is darker (RGB 119,23,53 vs 126,33,58), because the lighting gradient isn't ported.
+- **Missing from Defold:**
+  - the bunny's floor shadow;
+  - the garland;
+  - the "Visitor Center" sign;
+  - the left pillar and wave button;
+  - the HUD (minimap, home, settings and chat buttons).
+- **Alpha edges:** inspected by eye only.
+
+## 8. Interpretation
+1. **The toolchain and art are proven.** Builds work for all three targets from Linux, the bay geometry is reproduced, and the hit decisions exactly match `hit.ts`.
+2. **The startup gain isn't proven for the product.** Defold loads far less (no paintings, audio, 3D model, HUD or network).
+3. **Responsiveness has not improved.** Swipe-to-movement is about 850 vs 956 ms. Defold walking is slower (15 vs 20 fps), and the p95 is equal. For a near-empty scene that's a red flag. Neither version meets the handoff's targets (p95 frame ≤ 33.3 ms, p95 input ≤ 100 ms) under this lab setup.
+   - **Suspected causes, not yet confirmed:** fill cost from rendering 9× more pixels in software GL than legacy's governed canvas, the 130 tiled sprites, input polling, and the traversal ramp-up.
+4. **The engine is a fixed cost** of about 3.35 MB (wasm + js) before any art. The art can shrink with texture compression.
+
+## 9. What was ported to Lua
+- **Ported:** camera (`cameras.ts`), traversal (`traversal.ts`), part of the config, and hit testing (`hit.ts`), plus one new scene controller.
+- **Tests ported:**
+  - all of `traversal.test.ts`;
+  - the movement-step and frame-rate cases from `frame-clock.test.ts`;
+  - `camera-bounds.test.ts`;
+  - extra checks for frustum, portrait size, floor anchoring and world_point.
+- **Not ported:**
+  - `layout.ts` (the rest of the hall, doors, café, gift shop), the intro walk, holding/sitting, the free decorating camera, the mouse wheel;
+  - paintings and gallery loading, the atelier, pond and fishing, the three minigames;
+  - personal rooms, letters, economy, outfits;
+  - chat and presence, sound, photo capture, HUD, auth, saves, and every network call.
+
+## 10. Status and open items
+
+**In progress:** a trace of one swipe and a walk on the Defold build (CDP trace, debug-build markers). It separates Lua update, rendering and fill, input polling and the traversal ramp-up, then fixes only what the trace points at. Candidates:
+- one repeating quad per backdrop strip instead of about 130 sprites;
+- a resolution cap that follows legacy's `quality.ts` rule;
+- texture compression.
+
+It must keep the tests, the smoke test and parity green, and report the screenshot difference. After that, the side-by-side comparison will be rerun under identical conditions.
+
+**Recommended next milestone:**
+- **Don't expand the scene yet.** Fix the measured cause and rerun the comparison at matched settings.
+- **Measure on real hardware:** the target older iPhone (native and Safari) and a real low-end Windows PC.
+- **Gate for Milestone B:** proceed only if p95 input ≤ 100 ms and p95 frame ≤ 33.3 ms on the phone.
+
+**Strategic note (orchestrator's view, for the owner):** ship iOS first as a native shell (Capacitor/WKWebView) around the existing web visitor:
+- Same origin, so the `tm_member` cookie and write protection keep working.
+- Bundle the museum art, and add haptics, saving photos to the camera roll, and lifecycle handling to address App Review 4.2.
+- Keep Defold as a parallel experiment, and port only if it clearly beats the web version on a real device.
+
+**Conflict to resolve:** commit `6daad0a` says the app will play **sideways** (`PLAY_SIDEWAYS` on for the app). The handoff and the Defold prototype are **portrait**. This needs an owner decision before more Defold scene work.
+
+**Owner decisions needed:**
+1. Art for paintings: seeded test artwork in a local database, or committed art cleared for use.
+2. Apple Developer account and signing secrets for the CI workflow: `IOS_P12_BASE64`, `IOS_P12_PASSWORD`, `IOS_PROVISION_BASE64`, `IOS_IDENTITY`.
+3. Oldest supported iPhone and iOS version.
+4. Confirm the bundle ID `com.inspiratiq.tinymuseums`.
+5. The reference low-end Windows PC.
+6. App orientation: portrait or sideways.
+7. Go/no-go on the native shell versus the full Defold port.
+
+**Not verified anywhere yet:** real GPU, real phone, real network, touch on a device, native high-DPI on Windows/macOS/iOS, and whether the iOS build stays upright. The iOS Info.plist template also lists landscape.

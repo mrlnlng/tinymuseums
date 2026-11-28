@@ -19,7 +19,26 @@ const rel = (p) => relative(repo, p)
 
 // The entrance bay at @2x, the density phones load (shared/lib/assets.ts PHONE_MEDIA).
 // Atlas sprites are cut from the sheet the hall draws them from; the rest are standalone images.
-const BAY = ['hall/wallpaper', 'hall/baseboard', 'floor', 'door', 'hall/christmas-tree', 'help-center', 'help/cat-1', 'bunny-left', 'bunny-right']
+// plaque and pedestal-1 are drawn by the first gallery bay (scene.ts mount, pedestal.ts).
+const BAY = ['hall/wallpaper', 'hall/baseboard', 'floor', 'door', 'hall/christmas-tree', 'help-center', 'help/cat-1', 'bunny-left', 'bunny-right', 'plaque', 'pedestal-1']
+
+// The first gallery bay's paintings (gallery-1 in layout.ts cutRooms): hall slots 0-3 of epoch 33, as
+// GET /api/hall returns them (core domain/epoch.ts getHallSlice). Read once with this SELECT-only
+// query against the local tiny-museum-db; shortcut: frozen here, re-run it if the local epoch changes.
+//   with visible as (select (row_number() over (order by s.index) - 1)::int as index, p.id, p.title,
+//     p.flattened_key, p.flattened_width, p.flattened_height, p.flattened_version
+//     from epoch_slots s join pieces p on p.id = s.piece_id join artists a on a.id = p.artist_id
+//     where s.epoch_id = 33 and a.status = 'live' and p.flattened_key is not null and not exists (...suppressions))
+//   select * from visible where index >= 0 order by index limit 4
+// The hall draws image.avifUrl when the browser decodes AVIF (scene.ts beginLoad, prefersAvif) and
+// uploads it at full size (assets.ts bitmapTexture); version 6 >= FRAME_AVIF_SINCE, so the .avif key.
+const PIECES = [
+  { slot: 0, id: 'af5e9007-78f3-401e-bc52-78dc3e339f50', title: 'Jiji Learns to Fish', w: 821, h: 1160 },
+  { slot: 1, id: '3a6206aa-a476-442b-a4f4-815d2796bab9', title: "Totoro's Starry Night", w: 821, h: 1160 },
+  { slot: 2, id: '0df110f9-dd63-4d8c-80e3-c3c23e84df84', title: "Mononoke's Meadow", w: 1160, h: 821 },
+  { slot: 3, id: 'd4e24f47-9655-4390-a0aa-70cb1b8c6505', title: 'Kiki on an Art Retreat', w: 821, h: 1160 },
+]
+const media = join(repo, '.data/media') // STORAGE_DIR in the repo-root .env
 
 function atlasRect(name) {
   for (const group of Object.values(manifest.atlases)) {
@@ -28,29 +47,49 @@ function atlasRect(name) {
   return null
 }
 
-const rows = []
-mkdirSync(join(app, 'assets/hall'), { recursive: true })
-for (const name of BAY) {
-  const packed = atlasRect(name)
-  const file = join(immutable, packed ? packed.file : manifest.images[name].x2.src)
+async function exportPng(file, rect, id, dir = 'hall') {
   const source = readFileSync(file)
   let image = sharp(source)
-  if (packed) {
-    const [left, top, width, height] = packed.rect
+  if (rect) {
+    const [left, top, width, height] = rect
     image = image.extract({ left, top, width, height })
   }
   const png = await image.png().toBuffer({ resolveWithObject: true })
-  const out = join(app, `assets/hall/${flat(name)}.png`)
+  const out = join(app, `assets/${dir}/${id}.png`)
   writeFileSync(out, png.data)
   const meta = await sharp(source).metadata()
+  return { source, png, out, meta }
+}
+
+const rows = []
+const ids = []
+mkdirSync(join(app, 'assets/hall'), { recursive: true })
+mkdirSync(join(app, 'assets/pieces'), { recursive: true })
+for (const name of BAY) {
+  const packed = atlasRect(name)
+  const file = join(immutable, packed ? packed.file : manifest.images[name].x2.src)
+  const { source, png, out, meta } = await exportPng(file, packed?.rect, flat(name))
+  ids.push(flat(name))
   rows.push(
     `| ${flat(name)} | \`${rel(file)}\`${packed ? ` rect ${packed.rect.join(',')}` : ''} | ${meta.width}x${meta.height} | \`${sha(source)}\` | \`${rel(out)}\` ${png.info.width}x${png.info.height} | \`${sha(png.data)}\` |`,
   )
 }
 
+const pieceRows = []
+for (const piece of PIECES) {
+  const id = `piece-${piece.id.slice(0, 8)}`
+  const file = join(media, `pieces/${piece.id}/frame/v6.avif`)
+  // Not in the atlas: the game streams these at runtime from pieces/<id>.png, as the web hall streams its frames.
+  const { source, png, out, meta } = await exportPng(file, null, id, 'pieces')
+  if (png.info.width !== piece.w || png.info.height !== piece.h) throw new Error(`${file} is not ${piece.w}x${piece.h}`)
+  pieceRows.push(
+    `| ${piece.slot} | ${id} | \`${piece.id}\` | ${piece.title} | \`.data/media/pieces/${piece.id}/frame/v6.avif\` ${meta.width}x${meta.height} | \`${sha(source)}\` | \`${rel(out)}\` ${png.info.width}x${png.info.height}, ${png.info.channels} channels | \`${sha(png.data)}\` |`,
+  )
+}
+
 writeFileSync(
   join(app, 'assets/hall/hall.atlas'),
-  BAY.map((name) => `images {\n  image: "/assets/hall/${flat(name)}.png"\n}\n`).join('') +
+  ids.map((id) => `images {\n  image: "/assets/hall/${id}.png"\n}\n`).join('') +
     'margin: 0\nextrude_borders: 2\ninner_padding: 0\n',
 )
 
@@ -105,6 +144,17 @@ Inputs: \`${rel(manifestPath)}\` (sha256 \`${sha(readFileSync(manifestPath))}\`)
 | --- | --- | --- | --- | --- | --- |
 ${rows.join('\n')}
 
+## First gallery bay paintings (epoch 33, slots 0-3): the additive PNG derivative, served at runtime
+
+Not in hall.atlas: the game loads each \`assets/pieces/<id>.png\` at runtime (fixture.lua \`remote\`).
+The PNG is an additive derivative of the frame image under \`.data/media\` (STORAGE_DIR), chosen from the
+local tiny-museum-db. Each frame already has its painted frame baked in; titles and artist names are
+drawn at runtime (DOM overlay) and are not exported.
+
+| Slot | Id | DB piece id | Title | Source | Source sha256 | Output | Output sha256 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+${pieceRows.join('\n')}
+
 ## Hit masks
 
 All from \`${rel(maskFile)}\` (${sheet.info.width}x${sheet.info.height}, sha256 \`${sha(maskSource)}\`), the mask sheet the
@@ -121,4 +171,4 @@ ${maskRows.join('\n')}
   \`tools/parity.mjs\` into \`apps/visitor-defold/tools/.luajit/\` (gitignored) on first run.
 `,
 )
-console.log(`wrote ${rows.length} sprites, ${maskRows.length} masks`)
+console.log(`wrote ${rows.length} sprites, ${pieceRows.length} paintings, ${maskRows.length} masks`)

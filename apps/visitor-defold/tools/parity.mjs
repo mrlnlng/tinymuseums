@@ -61,11 +61,13 @@ for (const name of names) {
       for (let i = 0; i <= S * w; i++) ts += isPaintedAt(at(m, i / (S * w), j / (S * h)), exact) ? '1' : '0'
 }
 
-// Picks over the fixture bay, tapped like rooms/hall/room.ts entranceRoom(): the door's whole plane
-// first (lobby.ts hitTestDoor), then pickPainted([booth, cat]) must land on the cat (hitTestCat).
+// Picks over the fixture (lobby + first gallery), tapped like rooms/hall/room.ts: the entrance's door
+// plane (lobby.ts hitTestDoor), then pickPainted([booth, cat]) landing on the cat (hitTestCat); the
+// gallery's paintings by plane, nearest first (scene.ts hitTest), then pickPainted(pedestal sprites)
+// (scene.ts hitTestPedestal). The hidden coin is random per visit and is not part of the fixture.
 const STEP = 0.01
 const Y0 = -0.5
-const Y1 = 3.6
+const Y1 = 4.3
 const lua = `
 package.path = ${JSON.stringify(app + '/?.lua')} .. ";" .. package.path
 local hit = require "main.hit"
@@ -74,7 +76,7 @@ hit.loader = function(path)
   local s = f:read("*a"); f:close(); return s
 end
 local fixture = require "main.fixture"
-local out = {}
+local out = { string.format("world %.17g %.17g %.17g\\n", fixture.world.minX, fixture.world.maxX, fixture.world.bay_width) }
 for _, it in ipairs(fixture.items) do
   out[#out + 1] = string.format("%s %.17g %.17g %.17g %.17g %.17g\\n", it.name, it.x, it.y, it.w, it.h, it.z)
 end
@@ -105,40 +107,68 @@ io.write(table.concat(out))
 const [itemText, luaMasks, luaPicks] = execFileSync(luajit, ['-e', lua], { maxBuffer: 1 << 28 }).toString().split('\n--\n')
 
 const code = {}
-const items = Object.fromEntries(itemText.split('\n').map((line, k) => {
+const lines = itemText.split('\n')
+const [, minX, maxX, bayWidth] = lines.shift().split(' ').map(Number)
+const list = lines.map((line, k) => {
   const [name, ...n] = line.split(' ')
   const [x, y, w, h, z] = n.map(Number)
   code[name] = String(k + 1)
-  return [name, { ...mesh(name), x, y, w, h, z }]
-}))
+  return { ...mesh(name), x, y, w, h, z }
+})
+const items = Object.fromEntries(list.map((it) => [it.name, it]))
 const { door, 'help-center': booth, 'help-cat-1': cat } = items
+const paintings = list.filter((it) => it.name.startsWith('piece-'))
+const pedestals = list.filter((it) => it.name.startsWith('pedestal-'))
 const uvOf = (it, wx, wy) => [(wx - (it.x - it.w / 2)) / it.w, (wy - (it.y - it.h / 2)) / it.h]
 const inside = ([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1
 // Stand-in for three's Raycaster from an orthographic camera at z = 24: planes under the point, by distance.
-const raycaster = (wx, wy) => ({
-  intersectObjects: (meshes) =>
-    meshes
-      .map((m) => ({ m, uv: uvOf(m, wx, wy) }))
-      .filter(({ uv }) => inside(uv))
-      .map(({ m, uv }) => ({ ...at(m, uv[0], uv[1]), distance: 24 - m.z }))
-      .sort((a, b) => a.distance - b.distance),
-})
+const intersect = (wx, wy, meshes) =>
+  meshes
+    .map((m) => ({ m, uv: uvOf(m, wx, wy) }))
+    .filter(({ uv }) => inside(uv))
+    .map(({ m, uv }) => ({ ...at(m, uv[0], uv[1]), distance: 24 - m.z }))
+    .sort((a, b) => a.distance - b.distance)
+const raycaster = (wx, wy) => ({ intersectObjects: (meshes) => intersect(wx, wy, meshes) })
 
-const bayMin = -3.6
-const bayWidth = 6.75 - -3.6
+// The fixture's gallery numbers must be layout.ts's own: run computeLayout on the epoch-33 slice the hall
+// loads first (CONFIG.loading.sliceSize 6: slots 0-5, px sizes from the DB) and the local published hall doors.
+const { computeLayout, hallDoorSpan } = await import('../../web/src/features/hall/scene/layout.ts')
+const { CONFIG } = await import('../../web/src/features/hall/scene/config.ts')
+const slicePx = [[821, 1160], [821, 1160], [1160, 821], [821, 1160], [821, 1160], [1160, 821]]
+const hallDoors = [{ x: -3.6, style: 'gallery', scale: 1, under: false }, { x: 17.3, style: 'forest', scale: 0.3, under: true }]
+const layout = computeLayout(slicePx.map(([w]) => (w / 400) * CONFIG.piece.scale), false, hallDoors.map(hallDoorSpan))
+const layoutErrors = []
+const expect = (what, got, want) => got !== want && layoutErrors.push(`${what}: fixture ${got}, layout.ts ${want}`)
+paintings.forEach((it, i) => {
+  const height = (slicePx[i][1] / 400) * CONFIG.piece.scale
+  expect(`slot ${i} x`, it.x, layout.centerX[i])
+  expect(`slot ${i} y`, it.y, layout.lift[i] + (CONFIG.displayBottomY + height / 2))
+  expect(`slot ${i} w`, it.w, (slicePx[i][0] / 400) * CONFIG.piece.scale)
+})
+expect('pedestal x', pedestals[0].x, layout.pedestalX[0])
+expect('gallery-1 end (maxX)', maxX, layout.rooms.find((room) => room.key === 'gallery-1').endX)
+expect('pedestals in gallery-1', pedestals.length, layout.pedestalX.filter((x) => x < maxX).length)
+
 let tsPicks = ''
 let throughBooth = 0
+const tally = {}
 for (let j = 0; j <= Math.floor((Y1 - Y0) / STEP); j++)
   for (let i = 0; i <= Math.floor(bayWidth / STEP); i++) {
-    const wx = bayMin + i * STEP
+    const wx = minX + i * STEP
     const wy = Y0 + j * STEP
     let picked = '.'
     if (inside(uvOf(door, wx, wy))) picked = code.door
     else if (pickPainted(raycaster(wx, wy), [booth, cat])?.object === cat) {
       picked = code['help-cat-1']
       if (inside(uvOf(booth, wx, wy))) throughBooth++
+    } else {
+      const wall = intersect(wx, wy, paintings)[0]
+      const stand = wall ? null : pickPainted(raycaster(wx, wy), pedestals)
+      if (wall) picked = code[wall.object.name]
+      else if (stand) picked = code[stand.object.name]
     }
     tsPicks += picked
+    if (picked !== '.') tally[list[picked - 1].name] = (tally[list[picked - 1].name] ?? 0) + 1
   }
 
 const count = (a, b) => {
@@ -149,6 +179,9 @@ const count = (a, b) => {
 const maskDiff = count(ts, luaMasks)
 const pickDiff = count(tsPicks, luaPicks)
 console.log(`masks: ${names.length} sprites, ${ts.length} decisions (exact + expanded), ${maskDiff} differences`)
-console.log(`picks: ${tsPicks.length} taps over the entrance bay, ${throughBooth} on the cat through the booth's transparent area, ${pickDiff} differences`)
-console.log(`total: ${ts.length + tsPicks.length} decisions, ${maskDiff + pickDiff} differences`)
-if (maskDiff + pickDiff > 0) process.exit(1)
+console.log(`picks: ${tsPicks.length} taps over lobby + first gallery (x ${minX}..${maxX}), ${throughBooth} on the cat through the booth's transparent area, ${pickDiff} differences`)
+console.log(`  hits: ${Object.entries(tally).map(([name, n]) => `${name} ${n}`).join(', ')}`)
+console.log(`layout: ${paintings.length} paintings, ${pedestals.length} pedestal, gallery end checked against layout.ts computeLayout, ${layoutErrors.length} differences`)
+for (const error of layoutErrors) console.log(`  ${error}`)
+console.log(`total: ${ts.length + tsPicks.length} decisions, ${maskDiff + pickDiff + layoutErrors.length} differences`)
+if (maskDiff + pickDiff + layoutErrors.length > 0) process.exit(1)

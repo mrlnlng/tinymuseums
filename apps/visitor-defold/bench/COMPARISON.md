@@ -57,3 +57,30 @@ Per-run tables: `node defold/summarize.mjs`. Defold's byte total, cold, is ident
 - Script: `defold/compare.mjs` (both versions), `defold/summarize.mjs`
 - Raw: `defold/results/raw.json`, `defold/run.log`, per-visit start screenshots in `defold/results/`
 - Side by side: `defold/side-by-side-1170x2532.png`
+
+## Rerun after the trace fixes (`defold/compare2.mjs`, n=5 each, all 40 visits completed)
+Same machine, throttle, viewport and touch as above. Defold = the fixed build (pixel-ratio governor, `max_time_step = 0.25`), now with the four bay-1 pieces. Method changes, applied to both sides: frames come from `Page.startScreencast` (compositor frames with timestamps) instead of `preserveDrawingBuffer` plus an in-page readback, so the capture no longer slows the page down. Each visit walks three swipes to bay 1. `python3 defold/analyze2.py` decodes the frames; per-run tables are in `defold/analysis2.md`.
+
+| median | Defold cold | Legacy cold | Defold warm | Legacy warm |
+|---|---|---|---|---|
+| Visible ready (frame within 12 grey levels of the idle scene) | 2200 ms | 6910 ms | 2181 ms | 7232 ms |
+| Settled (within 3 grey levels) | 2200 ms | 10309 ms | 2181 ms | 11886 ms |
+| Bytes at ready | 5.01 MB | 5.25 MB | 3.0 KB | 0.48 MB |
+| Bytes by the time the bay-1 painting is shown | **11.63 MB** (6.63 MB images) | 6.21 MB (2.41 MB images) | 4.2 KB | 0.52 MB |
+| Swipe to first changed frame | **31 ms** (n=4) | 78 ms | 33 ms (n=4) | 57 ms |
+| Painting shown, ms after the first pointerdown | 5381 | 7590 | 5200 | 7000 |
+| Painting shown, ms after the 3rd swipe ends | 855 | **546** | 842 | 531 |
+| Walking interval p50 / p95 | **33 / 33 ms** | 50 / 50 ms | 33 / 33 ms | 50 / 67 ms |
+| Walking frames in 3 s | 117 | 75 | 115 | 72 |
+| JS heap used (CDP) | 3 MB (+256 MB wasm heap reserved) | 13 MB | 3 MB | 12 MB |
+| Canvas during the walk | 780x1688 | 390x844 to 487x1055 | 780x1688 | 390x844 |
+
+What changed since the first comparison:
+- **Swipe and walking now favour Defold.** The 850 ms swipe was the capture method plus full-resolution rendering (see `defold/TRACE.md`). With the governor and screencast capture, Defold reacts in about 2 frames and walks at 30 fps, while legacy walks at 20 fps at a lower canvas resolution.
+- **Defold's piece images are 11x heavier.** It fetches four full PNGs of about 1.65 MB each (6.6 MB), all at load (done by 2.2 s). Legacy fetches 140-160 KB AVIF frame images for the same four pieces, and only while walking toward them (done by about 13.4 s). Cold, that makes Defold's total to bay 1 11.6 MB against 6.2 MB. This is the biggest gap left, and the fix is in the asset pipeline (`tools/export-fixture.mjs` / `assets/pieces`), not the engine.
+- **Defold's camera glide lasts about 300 ms longer.** The pieces are already loaded, so "painting shown after the 3rd swipe" measures camera settle. Frame diffs show Defold's whole view still moving 600 ms after release and only the bunny moving by 1000 ms. Legacy has settled by about 550 ms. The cause (fling decay in `traversal.lua` versus `frame-clock.ts` stepping) is not verified.
+
+Measurement notes:
+- Two Defold swipe samples (cold r3, warm r1) are missing, not slow. The idle scene was still changing before the swipe (noise 29 grey levels), so the threshold (58) was never crossed.
+- Legacy screencast frames drop to 195x146, with the right half blank, from about 14.5 s (mid-walk) until the end of every legacy visit. That is the shape of a page laid out about twice the viewport width, so the legacy page probably overflows horizontally while walking. Playwright's viewport screenshot (`*-bay1.png`) looks normal. Legacy's painting-shown times are measured on those smaller frames. The overflow itself is not investigated.
+- Still not like-for-like: legacy loads the whole hall, a 3D bunny, audio, HUD and APIs; Defold has one bay plus four pieces and no HUD. Software GL only, no real device or network throttling.

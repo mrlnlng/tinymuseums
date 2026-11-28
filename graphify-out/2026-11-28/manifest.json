@@ -242,9 +242,9 @@
     "semantic_hash": "a48d14b1e9b717c14db2da2819d17ff8"
   },
   "apps/web/src/app/layout.tsx": {
-    "mtime": 1794101075.4651241,
-    "seen": 1794102326.5115983,
-    "ast_hash": "ad1d89b53d43bb9502dd1904213785b8",
+    "mtime": 1795855141.5791087,
+    "seen": 1795856555.840735,
+    "ast_hash": "8237bbcc81b9e1b242b4686e5d923cba",
     "semantic_hash": ""
   },
   "apps/web/src/app/museum/atelier/loading.tsx": {
@@ -482,8 +482,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/components/Museum.tsx": {
-    "mtime": 1795765070.3605976,
-    "seen": 1795765168.5358572,
+    "mtime": 1795890024.226835,
+    "seen": 1795891765.8750825,
     "ast_hash": "85c1ce4a6fdcf9ffd7bc7bd6e03c725a",
     "semantic_hash": ""
   },
@@ -524,9 +524,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/scene/atelier.ts": {
-    "mtime": 1795842226.6995654,
-    "seen": 1795844676.4022517,
-    "ast_hash": "8f9c1992799ad01f3f0c65038fee5749",
+    "mtime": 1795855241.6218162,
+    "seen": 1795856555.8408184,
+    "ast_hash": "bd5f814994776d0188c8f08556de85e5",
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/scene/backdrop.ts": {
@@ -866,9 +866,9 @@
     "semantic_hash": "f1eae512cc73927ef3c62aed081d8acc"
   },
   "apps/web/src/shared/components/ScreenChrome.tsx": {
-    "mtime": 1795843868.2924762,
-    "seen": 1795844676.4024823,
-    "ast_hash": "52b4831288d91ad5396f0b3668d709fa",
+    "mtime": 1795855176.6980746,
+    "seen": 1795856555.8410134,
+    "ast_hash": "cdb9e802cbc22488e8ad2f88d236e7ae",
     "semantic_hash": ""
   },
   "apps/web/src/shared/components/ServiceWorker.tsx": {
@@ -2582,9 +2582,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/presence/scene/remote-visitors.ts": {
-    "mtime": 1795829052.9203224,
-    "seen": 1795829514.312233,
-    "ast_hash": "829d3b67fb0e895b5a9561a3951655f2",
+    "mtime": 1795855241.6216729,
+    "seen": 1795856555.8409438,
+    "ast_hash": "71d28da5d29f0a4e95ac0488251e4f16",
     "semantic_hash": ""
   },
   "apps/web/src/features/presence/components/WalkAlone.tsx": {
@@ -2612,9 +2612,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/presence/components/ChatButton.tsx": {
-    "mtime": 1795826396.9737644,
-    "seen": 1795826530.4674258,
-    "ast_hash": "6b032fd14f81fabd4466fac1b32e3bce",
+    "mtime": 1795891594.2795756,
+    "seen": 1795891765.8752081,
+    "ast_hash": "97e3e2479873b3afd18311b7e246464e",
     "semantic_hash": ""
   },
   "apps/web/src/features/presence/lib/room-events.ts": {
@@ -3050,9 +3050,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/components/AtelierKeeps.tsx": {
-    "mtime": 1795766771.7528408,
-    "seen": 1795766852.3994207,
-    "ast_hash": "f507e307fba38f4a98868bbedc7ea420",
+    "mtime": 1795855241.621893,
+    "seen": 1795856555.8407958,
+    "ast_hash": "f13f5eb8c4c0fc6d7cda2f28bf41bf42",
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/scene/ownership.test.ts": {
@@ -3062,9 +3062,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/atelier/room.ts": {
-    "mtime": 1795839502.3454888,
-    "seen": 1795844676.4024067,
-    "ast_hash": "b8a72aec0bb797c74d041ccec84c86d5",
+    "mtime": 1795855241.621504,
+    "seen": 1795856555.840949,
+    "ast_hash": "2db20beaae814f614eb54e8824f7b196",
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/links.ts": {
@@ -3074,9 +3074,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/stage.ts": {
-    "mtime": 1795760548.4620116,
-    "seen": 1795760997.5948856,
-    "ast_hash": "87b0af2329659cbec4528309ffeff472",
+    "mtime": 1795855489.0038443,
+    "seen": 1795856555.8409839,
+    "ast_hash": "d81cef7c3235f1a747cf99a0916b08ec",
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/types.ts": {
@@ -3206,9 +3206,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/components/PersonalRoom.tsx": {
-    "mtime": 1795848598.619058,
-    "seen": 1795848999.0145264,
-    "ast_hash": "5e24b84e41e46b898515ce7f5f923f85",
+    "mtime": 1795855241.6222997,
+    "seen": 1795856555.8408084,
+    "ast_hash": "00920b4a91c0ddc594ccab26db222d78",
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/personal/HomeSignIn.tsx": {
@@ -3236,9 +3236,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/decorate/controller.ts": {
-    "mtime": 1795844816.9079351,
-    "seen": 1795845499.6351242,
-    "ast_hash": "03626f667934774d413178fab2f67c44",
+    "mtime": 1795855234.594314,
+    "seen": 1795856555.8409536,
+    "ast_hash": "ffb908f17b98289a8deff039ec3b3629",
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/decorate/logic.test.ts": {
@@ -3314,9 +3314,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/apple-icon.png": {
-    "mtime": 1793983272.8406143,
-    "seen": 1793983680.3556015,
-    "ast_hash": "e4c3a98e32c591c6456a298a962d46c8",
+    "mtime": 1795892042.6233308,
+    "seen": 1795892462.5118303,
+    "ast_hash": "440bc0f3d16800827d7a342aaa9c7392",
     "semantic_hash": ""
   },
   "apps/web/public/assets/atelier/curtain-drape.png": {
@@ -3674,8 +3674,8 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/pondroom/PondRoom.tsx": {
-    "mtime": 1795854596.129366,
-    "seen": 1795854799.6681488,
+    "mtime": 1795856343.272125,
+    "seen": 1795856555.8409092,
     "ast_hash": "6ed84fed9e0e0e2decb7a80c169498ed",
     "semantic_hash": ""
   },
@@ -3794,21 +3794,21 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/pondgame/components/BaitTray.tsx": {
-    "mtime": 1795854446.1575837,
-    "seen": 1795854799.6681187,
-    "ast_hash": "a5fc3aae6e8878a084521d02d80a4430",
+    "mtime": 1795891344.1240964,
+    "seen": 1795891765.8751614,
+    "ast_hash": "a86e529cbeaf3c8eb9e68fc222549cb8",
     "semantic_hash": ""
   },
   "apps/web/src/features/pondgame/components/FishingView.tsx": {
-    "mtime": 1795853209.2272856,
-    "seen": 1795853545.0664976,
-    "ast_hash": "f1591bb78bc72e7bc1c299a43f1eba1b",
+    "mtime": 1795891360.26454,
+    "seen": 1795891765.8751626,
+    "ast_hash": "dc68770efd550cee8c890197fe063844",
     "semantic_hash": ""
   },
   "apps/web/src/features/pondgame/components/Hud.tsx": {
-    "mtime": 1795766041.9058528,
-    "seen": 1795766087.1821055,
-    "ast_hash": "2cc79c22ae96d66e4e8056c615fb9755",
+    "mtime": 1795891338.252935,
+    "seen": 1795891765.8751633,
+    "ast_hash": "ab06ef80f0d5ae6202bf471dcef6a426",
     "semantic_hash": ""
   },
   "apps/web/src/features/pondgame/components/ReelMeter.tsx": {
@@ -3824,9 +3824,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/pondgame/components/Water.tsx": {
-    "mtime": 1795854546.5925646,
-    "seen": 1795854799.6681266,
-    "ast_hash": "c606b0a6fa11ce31674801cf73b1c60e",
+    "mtime": 1795891939.128535,
+    "seen": 1795892462.5109432,
+    "ast_hash": "442fd377fb2861f5ddea1a7294bda4e4",
     "semantic_hash": ""
   },
   "apps/web/src/features/pondroom/PondHud.tsx": {
@@ -3980,9 +3980,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/pond/shopkeeper.ts": {
-    "mtime": 1795758664.8418615,
-    "seen": 1795758899.4754205,
-    "ast_hash": "ff98d3155a16e52267718ae77a397d1c",
+    "mtime": 1795855241.6219547,
+    "seen": 1795856555.8409793,
+    "ast_hash": "aaa1e6d477728e1ff52995724204430a",
     "semantic_hash": ""
   },
   "apps/web/public/assets/pond/fishing-apron.png": {
@@ -7627,16 +7627,22 @@
     "ast_hash": "25a338f873b72a820bc8d59c5283cf7d",
     "semantic_hash": ""
   },
-  "apps/web/src/features/pondgame/lib/fullscreen.ts": {
-    "mtime": 1795854090.2757018,
-    "seen": 1795854799.668131,
-    "ast_hash": "ffca5e1b9271f2d8f4855f1a33d0e7cb",
+  "apps/web/src/shared/lib/fullscreen.ts": {
+    "mtime": 1795855165.8441482,
+    "seen": 1795856555.841025,
+    "ast_hash": "b0f9e7f80517659647b606536b3cf277",
     "semantic_hash": ""
   },
-  "apps/web/.wk.mjs": {
-    "mtime": 1795854462.7994018,
-    "seen": 1795854799.6678796,
-    "ast_hash": "91096e7ba838b978d67cc71ab2339a87",
+  "apps/web/src/shared/lib/screen-scale.ts": {
+    "mtime": 1795855234.594212,
+    "seen": 1795856555.8410318,
+    "ast_hash": "b0c867c62ceb11f5a695addefd058386",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/icon.png": {
+    "mtime": 1795892042.7183335,
+    "seen": 1795892462.5118318,
+    "ast_hash": "e51d2c34816828d7ce622f5835e62078",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

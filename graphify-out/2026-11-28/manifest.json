@@ -866,9 +866,9 @@
     "semantic_hash": "f1eae512cc73927ef3c62aed081d8acc"
   },
   "apps/web/src/shared/components/ScreenChrome.tsx": {
-    "mtime": 1795855176.6980746,
-    "seen": 1795856555.8410134,
-    "ast_hash": "cdb9e802cbc22488e8ad2f88d236e7ae",
+    "mtime": 1795892494.6396382,
+    "seen": 1795892648.8284855,
+    "ast_hash": "0be2811759061328c65f521062880f04",
     "semantic_hash": ""
   },
   "apps/web/src/shared/components/ServiceWorker.tsx": {
@@ -7628,9 +7628,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/shared/lib/fullscreen.ts": {
-    "mtime": 1795855165.8441482,
-    "seen": 1795856555.841025,
-    "ast_hash": "b0f9e7f80517659647b606536b3cf277",
+    "mtime": 1795892494.6397424,
+    "seen": 1795892648.8284972,
+    "ast_hash": "0d4d097e8bc2118040f12c330ca5be0e",
     "semantic_hash": ""
   },
   "apps/web/src/shared/lib/screen-scale.ts": {

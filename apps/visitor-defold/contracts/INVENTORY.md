@@ -183,6 +183,15 @@ review by someone other than the author before this ships.
 - Socket: `<url with http(s) changed to ws(s)>/room/<base>-s<instance>`; protocol v1 in
   `packages/core/src/presence`.
 
+### The atelier from the game (atelier stream)
+- `GET /api/wallet?tz=<minutes east of UTC>` (member cookie): kept items and balance.
+- `POST /api/wallet/buy {"itemId":"<slot>:<id>"}` (member, same origin, JSON): answers with the new
+  wallet. `402 insufficient` shows as short of stamps; a repeat for an owned item is uncharged.
+- `PUT /api/me/slots/outfit {"version":3,"doc":{...}}` after every change, only the changed places
+  restamped; the merged doc in the answer is merged back into the visit's copy.
+- Guests write nothing to the server: `localStorage['tm_slot:anon:outfit']` holds `{version, doc, dirty}`,
+  as the web stores it.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

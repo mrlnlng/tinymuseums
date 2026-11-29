@@ -458,6 +458,28 @@ shader failed to load.
     keyboard field on native), player cards, leaving after a hidden tab, one tab at a time, Enter opening
     chat, refusal messages, seat/helmet/cup poses, and a native build check of extension-websocket. The
     body font sets slightly tighter than the web's, so the Visit alone hint wraps one word earlier.
+- **The atelier** (merged `818671e`), the costume shop and wardrobe: `main/atelier/` is a room
+  (collection proxy in `main/rooms.go`), entered by the hall's gallery door (`to: "atelier"`) and left by
+  its own door; the hall then starts at that door.
+  - **Close-ups:** the closet (two wheels, surprise me, wear this) and the mirror (turn or swipe, tap to
+    become) are `atelier.gui_script`; the podium, mirror frame and live figure are drawn in the world.
+    Layouts are in `lua/atelier.lua`, held to the web's DOM boxes at 390x844 (`test/atelier_test.lua`);
+    the rules are in `lua/wardrobe.lua`.
+  - **Ownership:** `lua/owned.lua` (catalog prices, ownedLook). A seal on kept pieces, a price tag under an
+    unkept middle piece, gems on kept characters in the mirror. Leaving takes off whatever is not kept.
+  - **Keep stamps and purse:** `lua/keeps.lua` and `keeps.gui_script`; holding a stamp 0.9 s calls
+    `POST /api/wallet/buy`.
+  - **Saving:** each change writes `PUT /api/me/slots/outfit`, restamping only the changed places. A
+    guest's outfit stays on the device under the web's own key (`main/outfit_store.lua`).
+    `Session.outfit` and `Session.wallet` carry state between rooms.
+  - **Shared fixes:** room changes are messages to `main/rooms.script` (`Session.enter` posts `enter`).
+    Called from inside a room's script, the proxy replies went to that room, so no door could leave the
+    hall. A close-up covers the HUD (the HUD's new `cover` message).
+  - **Checks:** `scripts/lab-atelier.mjs` (debug build): 30 ok, 0 FAIL.
+  - **Not done:** the collection rooms past the entrance; the neighbouring characters in the mirror; the
+    entrance mirror's live reflection; the blur behind close-ups (dimmed only); keep-stamp animations;
+    merging a guest's device outfit into the member's slot on sign-in. The native app's member writes
+    (PUT slots, wallet buy) are refused until it has a native member write path (see INVENTORY).
 - The remaining features are being ported in parallel streams: the pond, presence, the atelier and
   outfit saving, personal rooms and letters, the mini-games, the economy and guest board, and the
   account, help, bug reports, NPCs and sign text.

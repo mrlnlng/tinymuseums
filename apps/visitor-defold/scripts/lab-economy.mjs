@@ -43,6 +43,8 @@ const server = createServer(async (req, res) => {
   if (path === '/api/me') return json(200, { member: member ? { id: member, email: 'm@example.test' } : null })
   if (path === '/api/me/slots') return member ? json(200, { slots: {} }) : res.writeHead(409).end()
   if (path === '/api/events') return res.writeHead(204).end()
+  // Presence off, as smoke-html5.mjs answers it (scripts/lab-presence.mjs tests it on).
+  if (path === '/api/presence/ticket') return json(404, { error: 'off' })
   if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
   if (path === '/api/wallet') return member ? json(200, { balance: 40, items: [], bait: {}, today: { coin: 0, games: 0, note: 0 } }) : res.writeHead(401).end()
   if (path === '/api/wallet/claim') {
@@ -66,7 +68,8 @@ const server = createServer(async (req, res) => {
   try {
     const file = path.startsWith('/pieces/') ? pieceMap[path] : join(root, path)
     if (!file) throw new Error('not mapped')
-    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(await readFile(file))
+    const data = await readFile(file)
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(data)
   } catch { res.writeHead(404).end() }
 })
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))

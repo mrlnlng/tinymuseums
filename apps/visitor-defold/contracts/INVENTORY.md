@@ -28,8 +28,8 @@ action again; *unverified* means the core function was not read for this.
 
 | Route | Who | Fields | Answers | Errors | Duplicates, retry |
 | --- | --- | --- | --- | --- | --- |
-| `GET /api/hall` | anyone | `epoch`, `after` (0..1e6), `limit` (1..1000, capped at 12), `stable=1` (added in Phase 3: see below) | `{ epochId, slots[{ index, display{ pieceId, artistId, slug, artistName, title, statement, description, canvas{w,h}, image{ url, avifUrl, thumbhash, width, height } } }], nextIndex, totalSlots }`; cache 30 s | `400 Invalid page`, `400 Invalid epoch`; no epoch: empty page | read; retry freely |
-| `GET /api/media/[...key]` | anyone | path | the file | 404 | read |
+| `GET /api/hall` | anyone | `epoch`, `after` (0..1e6), `limit` (1..1000, capped at 12), `stable=1` (added in Phase 3: see below) | `{ epochId, revision, slots[{ index, display{ pieceId, artistId, slug, artistName, title, statement, description, canvas{w,h}, image{ url, avifUrl, thumbhash, width, height } } }], nextIndex, totalSlots, maxAgeSeconds }`; cache 30 s | `400 Invalid page`, `400 Invalid epoch`; no epoch: empty page | read; retry freely |
+| `GET /api/media/[...key]` | anyone; owner-only keys need the owner | path | the file; public immutable, or `private, no-store` for owner-only keys | 404, also for someone else's owner-only file | read |
 | `GET /api/sketch` | anyone | `round` (0..10000), `epoch` | a round; cache 300 s | `400`, `404 The hall is empty` / `Not enough sketches yet` | read |
 
 **Stable indices** (added in Phase 3, plan 4.5): without `stable=1` the route numbers the visible slots
@@ -38,6 +38,18 @@ pages skips a piece (the database test `packages/core/db-tests/hall.test.ts` sho
 each slot keeps its epoch index, and a slot no longer on view comes back as
 `{ index, display: null, withdrawn: true, canvas: { w, h } | null }`, keeping its place on the wall. The
 Defold hall asks for `stable=1` and shows a withdrawn slot as its empty frame, with nothing to tap.
+
+**Revision and cache age** (added in Phase 3, plan 4.5): every hall answer carries `revision`, one value
+for the whole epoch (frame keys and versions, text, artist status, takedowns; `hallRevision` in
+`domain/epoch.ts`). It is equal while nothing shown changes. It also carries `maxAgeSeconds` (604800): show
+cached pages for at most that long, and on launch, on resume or past that age refetch the first page and
+keep the cache only while `revision` matches.
+
+**Owner-only media** (plan 4.5, `media/audience.ts`): `members/<id>/…` and `artists/<id>/originals/…` are
+served only to their owner (member cookie or bearer, or the artist session). A not-yet-live artist's
+`derivatives`/`pieces` files go only to that artist. These answers are `private, no-store`, are never
+redirected to the CDN, and are 404 for anyone else. Pond photo URLs point at the app's `/api/media`, not the
+CDN. Live art is unchanged. Production still needs the CDN to refuse `members/*` and `artists/*/originals/*`.
 
 `GET /api/bootstrap` (added in Phase 3, plan 4.1): what the web player gets from its pages, versioned so
 fields are only added. v1: `{ v: 1, doors: [{ id, to, x, style, scale, under, width, height }] }`, the

@@ -308,6 +308,15 @@ outfits from the server slot.
   the Defold hall uses it and shows the empty frame. Database test and 2 Lua tests. Still not done for
   4.5: revisioned manifests, a rendition set switching in one step, the cache-age limit, owner-only media,
   and the web player still uses the renumbering route.
+- Plan 4.5, continued: `GET /api/hall` adds `revision` (one md5 over the epoch's slots, the
+  cache-invalidation signal) and `maxAgeSeconds` (7 days; revalidate on launch and resume). A rendition set
+  already switches in one step: every file is stored before one `update pieces` row switch, and
+  version-named keys are never rewritten. `/api/media` serves members' photos, originals and a
+  not-yet-live artist's art only to the owner, with `private, no-store`; pond photo URLs go through the app.
+  The web player now pages `stable=1` and leaves a withdrawn slot as empty wall. Three database tests and a
+  production screenshot. Still open: content-hashed (rather than versioned) frame keys, and CDN rules
+  refusing owner-only paths in production. Behaviour change: a suspended or draft artist's art is no
+  longer public.
 - `scripts/test.sh` now fails on `goto` or labels in the game's Lua: HTML5 runs Lua 5.1, which has neither,
   and LuaJIT, which runs the tests, accepts both (one slipped into `lua/hall.lua` and was rewritten).
 - These changes add to the schema (`member_sessions.kind`, `member_native_codes`,

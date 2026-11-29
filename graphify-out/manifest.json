@@ -1244,9 +1244,9 @@
     "semantic_hash": ""
   },
   "packages/core/src/index.ts": {
-    "mtime": 1795925607.6268175,
-    "seen": 1795926498.3586144,
-    "ast_hash": "81ede0610600bd09bc5cc4cde66cd3e2",
+    "mtime": 1795927650.5695872,
+    "seen": 1795928933.4417272,
+    "ast_hash": "b952b5fbdbb4085c878131d10af7ba1f",
     "semantic_hash": ""
   },
   "packages/core/src/infra/db.ts": {
@@ -7826,9 +7826,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/build.sh": {
-    "mtime": 1795921896.8762426,
-    "seen": 1795922126.5350966,
-    "ast_hash": "da085923b91116bec693338b9edc69e0",
+    "mtime": 1795928553.6685553,
+    "seen": 1795928933.441185,
+    "ast_hash": "486581b0251a6aa3d6566953b6b442b9",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/smoke-html5.mjs": {
@@ -8594,15 +8594,15 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/native/sign-in/NativeSignIn.tsx": {
-    "mtime": 1795920103.2133863,
-    "seen": 1795920451.838654,
-    "ast_hash": "a4550b33da9387f034c7dfcbd1a08208",
+    "mtime": 1795927650.5697298,
+    "seen": 1795928933.4413116,
+    "ast_hash": "94e74145de4038e1b541fb1e6577df29",
     "semantic_hash": ""
   },
   "apps/web/src/app/native/sign-in/page.tsx": {
-    "mtime": 1795920103.2113862,
-    "seen": 1795920451.8386548,
-    "ast_hash": "2cf0ca1a8881cca895503865c9053844",
+    "mtime": 1795927650.5696652,
+    "seen": 1795928933.4413128,
+    "ast_hash": "4df902f341c10b669d17159e21bd2be0",
     "semantic_hash": ""
   },
   "apps/web/src/shared/lib/bearer.ts": {
@@ -8678,9 +8678,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/signin.lua": {
-    "mtime": 1795925428.6038508,
-    "seen": 1795926498.3581398,
-    "ast_hash": "30fdc1d4ebd1535a5d635058886551db",
+    "mtime": 1795927677.1828032,
+    "seen": 1795928933.4411597,
+    "ast_hash": "2f4c306b4c0669bde5c74074b2f63400",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/a11y/a11y.go": {
@@ -8738,9 +8738,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/signin_test.lua": {
-    "mtime": 1795925428.6128511,
-    "seen": 1795926498.3581724,
-    "ast_hash": "a4a9bcbff0fc20e2a1756e673f6a3460",
+    "mtime": 1795927677.1828845,
+    "seen": 1795928933.4412043,
+    "ast_hash": "8a2ba10df163db413844a7ea151aa5bf",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-audio.mjs": {
@@ -9611,6 +9611,84 @@
     "mtime": 1795926870.7178211,
     "seen": 1795927201.9100485,
     "ast_hash": "74140ead766649f236224945edc46358",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/account.lua": {
+    "mtime": 1795927894.257236,
+    "seen": 1795928933.4411635,
+    "ast_hash": "317937bfa13e87dc7d984afc2cf6d3b4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/account/account.go": {
+    "mtime": 1795927894.2602363,
+    "seen": 1795928933.4411647,
+    "ast_hash": "0c7511f30695c9a56ac18b88eca3b5c2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/site.lua": {
+    "mtime": 1795927894.256236,
+    "seen": 1795928933.4411838,
+    "ast_hash": "4d8bf947e2228cb861421fbb99b1a185",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tmsecure/src/java/com/inspiratiq/tmsecure/SecureStore.java": {
+    "mtime": 1795927750.7932506,
+    "seen": 1795928933.441206,
+    "ast_hash": "aa85b15589c3e8a067be81ba619ea724",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tmsecure/src/tmsecure.cpp": {
+    "mtime": 1795927723.4464908,
+    "seen": 1795928933.441207,
+    "ast_hash": "1330d75be503705e9107f283750698ae",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tmsecure/src/tmsecure_android.cpp": {
+    "mtime": 1795927750.7952507,
+    "seen": 1795928933.441208,
+    "ast_hash": "a656cb15d612c1e1a34ac5800f455bc7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tmsecure/src/tmsecure_apple.mm": {
+    "mtime": 1795927723.447491,
+    "seen": 1795928933.4412086,
+    "ast_hash": "64f9be633e73f8751ad835f5fe7a51ac",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tmsecure/src/tmsecure_null.cpp": {
+    "mtime": 1795927904.7644885,
+    "seen": 1795928933.4412093,
+    "ast_hash": "4b8cfcfa7e0b5b23e46308c5e91eb196",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tmsecure/src/tmsecure_private.h": {
+    "mtime": 1795927723.4444907,
+    "seen": 1795928933.44121,
+    "ast_hash": "13ab9ea23adce0aeef1373bc8cd09533",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tmsecure/src/tmsecure_win32.cpp": {
+    "mtime": 1795927723.4494908,
+    "seen": 1795928933.4412112,
+    "ast_hash": "78e50603e700c5fd24ea5e87783a8205",
+    "semantic_hash": ""
+  },
+  "packages/core/src/domain/native-return.test.ts": {
+    "mtime": 1795927641.9022255,
+    "seen": 1795928933.441703,
+    "ast_hash": "2180ae5ffb96bc6fc0aeaee84c0ddc27",
+    "semantic_hash": ""
+  },
+  "packages/core/src/domain/native-return.ts": {
+    "mtime": 1795927641.9002254,
+    "seen": 1795928933.4417043,
+    "ast_hash": "bda38e88044f59fe32dd5355d322aa39",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/debug.keystore.pass.txt": {
+    "mtime": 1795928156.3262324,
+    "seen": 1795928933.4417965,
+    "ast_hash": "c31b32364ce19ca8fcd150a417ecce58",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

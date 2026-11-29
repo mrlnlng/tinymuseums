@@ -169,3 +169,9 @@ test("economy: an answer for a member who has since signed out is dropped", func
   pending(200, { granted = 1, balance = 999 })
   eq(e:snapshot().balance, nil); eq(e:snapshot().is_member, false)
 end)
+
+test("economy: the catalog prices what the shop sells", function()
+  local C = require "lua.catalog"
+  eq(C.price_of("character:otter"), 250); eq(C.price_of("nope"), nil)
+  ok(C.is_buyable("bow:kiki")); ok(not C.is_buyable("prop:fish-koi"))
+end)

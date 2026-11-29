@@ -143,7 +143,8 @@ async function walkToEnd() {
 let at = await walkToEnd()
 check(at.coin && at.c6 && at.c7 && at.b1 && at.g6, `the hall's tap targets: ${Object.keys(at).join(' ')}`)
 
-await goTo(at.coin.x)
+await goTo(at.coin.x + (at.coin.y < 1.4 ? 1.5 : 0)) // a coin on the floor: stand clear, a tap on the character jumps
+at = await where()
 await tapWorld(at.coin)
 check(/TM_PICK coin/.test(lastPick() ?? ''), `the coin is tapped: ${lastPick()}`)
 check(await waitFor(() => has(/^TM_COIN found/)), 'CoinFound opens')
@@ -177,16 +178,17 @@ await shot('guest-board')
 // The first pin: lua/guestboard.lua pins[1] at 390x844.
 await press(54.58 + 21, 357.1 + 20)
 check(await waitFor(() => has(/^TM_GB read 1$/)), 'a pinned note opens up close')
+await page.waitForTimeout(400) // the screens fade (GuestBoard.tsx AnimatePresence)
 await shot('guest-board-read')
 await press(330.41 + 20, 443.27 + 11)
 check(await waitFor(() => has(/^TM_GB read 2$/)), 'the next note')
 await page.waitForTimeout(500)
 await shot('guest-board-read-2')
 await press(128.53 + 77, 674.77 + 27) // Back
-await page.waitForTimeout(300)
+await page.waitForTimeout(500)
 await press(112.66 + 77, 635.05 + 27) // Add a note
 check(await waitFor(() => has(/^TM_GB compose/)), 'the note to write')
-await page.waitForTimeout(300)
+await page.waitForTimeout(400)
 await shot('guest-board-compose-empty')
 await page.fill('#tm-gb-message', 'Thank you for the tiny museum!')
 await page.fill('#tm-gb-name', 'Lab')
@@ -226,7 +228,8 @@ claims.length = 0
 await open()
 check(await waitFor(() => has(/^TM_WALLET balance 40/)), 'the member\'s wallet arrives')
 at = await walkToEnd()
-await goTo(at.coin.x)
+await goTo(at.coin.x + (at.coin.y < 1.4 ? 1.5 : 0)) // a coin on the floor: stand clear, a tap on the character jumps
+at = await where()
 await tapWorld(at.coin)
 check(await waitFor(() => claims.some((c) => c?.source === 'coin')), `the coin's claim: ${JSON.stringify(claims.find((c) => c?.source === 'coin'))}`)
 check(await waitFor(() => has(/^TM_TOAST earned \+10 stamps/)), 'the stamps toast')

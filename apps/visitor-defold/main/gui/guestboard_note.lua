@@ -12,7 +12,7 @@ function M.box(parent, texture, anim)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
   gui.set_pivot(n, gui.PIVOT_NW)
   if texture then gui.set_texture(n, texture); if anim then gui.play_flipbook(n, anim) end end
-  if parent then gui.set_parent(n, parent) end
+  if parent then gui.set_parent(n, parent); gui.set_inherit_alpha(n, true) end
   return n
 end
 
@@ -22,7 +22,7 @@ function M.text(parent, font, color, pivot)
   gui.set_color(n, rgb(color))
   gui.set_pivot(n, pivot or gui.PIVOT_N)
   gui.set_line_break(n, true)
-  if parent then gui.set_parent(n, parent) end
+  if parent then gui.set_parent(n, parent); gui.set_inherit_alpha(n, true) end
   return n
 end
 

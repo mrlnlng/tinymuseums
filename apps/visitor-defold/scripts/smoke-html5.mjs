@@ -102,6 +102,12 @@ const server = createServer(async (req, res) => {
   if (path === '/api/events') return res.writeHead(204).end()
   // Presence off, as a site without a room server answers (scripts/lab-presence.mjs tests it on).
   if (path === '/api/presence/ticket') return res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"off"}')
+  // The wallet (main/gui/economy.gui_script): an empty one for the member, and claims answered as granted.
+  if (path === '/api/wallet') {
+    if (!member) return res.writeHead(401).end()
+    return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ balance: 0, items: [], bait: {}, today: { coin: 0, games: 0, note: 0 } }))
+  }
+  if (path === '/api/wallet/claim') return res.writeHead(member ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify({ granted: 5, balance: 5, capped: false, already: false }))
   const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
   if (artist) {
     const body = artistPieces(decodeURIComponent(artist[1]))

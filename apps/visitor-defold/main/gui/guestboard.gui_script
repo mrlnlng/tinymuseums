@@ -1,0 +1,534 @@
+-- The guest board (features/guestboard/components/GuestBoard.tsx): the board with its pinned notes, a
+-- note read up close in a carousel, and a note written and pinned up (POST /api/guestboard). In the
+-- bootstrap collection; the hall posts "open" to "bootstrap:/guestboard#guestboard". Layout from
+-- lua/guestboard.lua (CSS px, y down). Moderation is the server's (postGuestNote rejects, rate limits):
+-- its reason is shown as the web shows it. On the web build the note is typed into the page's own
+-- textarea and input laid over the note (a phone keyboard, paste, IME); installed apps take text input.
+local G = require "lua.guestboard"
+local Net = require "lua.net"
+local Site = require "main.site"
+local Account = require "main.account"
+
+local AUDIO, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/economy#economy"
+local PRESS, BACK, LEFT, RIGHT = hash("press"), hash("back"), hash("left"), hash("right")
+local TEXT, BACKSPACE, ENTER = hash("text"), hash("backspace"), hash("enter")
+local FONT = 32 -- every .font here is 32 px
+local INK = 0x662f14
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local function rgb(hex, a) return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1) end
+
+local function tz()
+  if html5 then return tonumber(html5.run("-new Date().getTimezoneOffset()")) or 0 end
+  local now = os.time()
+  return math.floor(os.difftime(now, os.time(os.date("!*t", now))) / 60 + 0.5) + (os.date("*t", now).isdst and 60 or 0)
+end
+
+-- Nodes ---------------------------------------------------------------------------------------------
+
+local function box(parent, texture, anim)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  if texture then gui.set_texture(n, texture); if anim then gui.play_flipbook(n, anim) end end
+  if parent then gui.set_parent(n, parent) end
+  return n
+end
+
+local function text(parent, font, color, pivot)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font)
+  gui.set_color(n, rgb(color))
+  gui.set_pivot(n, pivot or gui.PIVOT_N)
+  gui.set_line_break(n, true)
+  if parent then gui.set_parent(n, parent) end
+  return n
+end
+
+local function width_of(n, s, px)
+  return resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), s).width * px / FONT
+end
+
+-- A rect in CSS px (y down, absolute) on a NW node; under a parent, (ox, oy) is the parent's GUI position.
+local function put(self, n, r, ox, oy)
+  if ox then gui.set_position(n, vmath.vector3(r.x - ox, self.H - r.y - oy, 0))
+  else gui.set_position(n, vmath.vector3(r.x, self.H - r.y, 0)) end
+  gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+end
+
+-- Text at px wrapping in w (CSS px), its anchor at (x, y) relative to its parent (GUI y up).
+local function put_text(n, x, y, w, px, s, leading)
+  local k = px / FONT
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_size(n, vmath.vector3(w / k, 4000, 0))
+  gui.set_position(n, vmath.vector3(x, y, 0))
+  if leading then gui.set_leading(n, leading) end
+  if s then gui.set_text(n, s) end
+end
+
+-- StickyNote.tsx: border, paper, the curled foot, the message (clipped) and the name.
+local function new_note(parent)
+  local n = { root = box(parent) }
+  n.edge = box(n.root)
+  n.curl = box(n.root, "economy", "curl")
+  n.paper = box(n.root)
+  n.clip = box(n.paper)
+  gui.set_clipping_mode(n.clip, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(n.clip, false)
+  n.message = text(n.clip, "note", 0x000000, gui.PIVOT_NW)
+  n.name = text(n.paper, "note-bold", 0x6e5a70, gui.PIVOT_NW)
+  gui.set_line_break(n.name, false)
+  return n
+end
+
+-- A note in rect r (CSS px, absolute). note: { message, name, color }; placeholder: the compose screen's
+-- empty fields (opacity 0.4). hide_text: the page's own fields draw the text instead.
+local function show_note(self, n, r, note, opts)
+  opts = opts or {}
+  local length = G.message_length(note.message or "")
+  local L = G.note(r, self.L.stage.w, length)
+  gui.set_enabled(n.root, true)
+  put(self, n.root, { x = r.x, y = r.y, w = 0, h = 0 })
+  local ox, oy = r.x, self.H - r.y
+  put(self, n.edge, r, ox, oy)
+  gui.set_color(n.edge, rgb(G.EDGE[note.color] or G.EDGE.pink))
+  put(self, n.curl, L.curl, ox, oy)
+  put(self, n.paper, L.paper, ox, oy)
+  gui.set_color(n.paper, rgb(G.PAPER[note.color] or G.PAPER.pink))
+  local px, py = L.paper.x, self.H - L.paper.y
+  local m = L.message
+  put(self, n.clip, m, px, py)
+  local msg_px, name_px = L.message_font, L.name_font
+  if opts.fields then msg_px, name_px = math.max(16, msg_px), math.max(16, name_px) end -- .sticky-note-field: max(16px, 1em)
+  local message, name = note.message or "", note.name or ""
+  local faded = {}
+  if opts.fields and message == "" then message, faded.message = "Write your note…", true end
+  if opts.fields and name == "" then name, faded.name = "Your name", true end
+  if opts.caret == "message" then message = (faded.message and "" or message) .. "|" faded.message = false end
+  if opts.caret == "name" then name = (faded.name and "" or name) .. "|" faded.name = false end
+  put_text(n.message, 0, 0, m.w, msg_px, message, 1.355 / 1.362) -- line-height 1.355; Noto's own line is 1.362 em
+  gui.set_color(n.message, rgb(0x000000, faded.message and 0.4 or 1))
+  local nm = L.name
+  gui.set_text(n.name, G.ellipsis(name, nm.w, function(s) return width_of(n.name, s, name_px) end))
+  -- Its line box (1.2) sits on the bottom edge; Noto's own line is 1.362 em, so the glyphs start above it.
+  local top = nm.y + nm.h - 1.2 * name_px - 0.081 * name_px
+  put_text(n.name, nm.x - L.paper.x, -(top - L.paper.y), nm.w, name_px)
+  gui.set_color(n.name, rgb(0x6e5a70, faded.name and 0.4 or 1))
+  gui.set_enabled(n.message, not opts.hide_text)
+  gui.set_enabled(n.name, not opts.hide_text)
+end
+
+local function hide_note(n) gui.set_enabled(n.root, false) end
+
+-- A pink pill button with its label (.guestboard-button); disabled is the web's filter, baked.
+local function new_button(parent, label)
+  local b = { node = box(parent, "economy", "pill") }
+  gui.set_slice9(b.node, vmath.vector4(60, 60, 60, 60))
+  b.label = text(b.node, "ui", 0xffffff, gui.PIVOT_CENTER)
+  gui.set_line_break(b.label, false)
+  gui.set_text(b.label, label:upper())
+  return b
+end
+
+local function show_button(self, b, r, enabled)
+  gui.set_enabled(b.node, true)
+  put(self, b.node, r)
+  -- 120 px art at 3x round ends: the slice keeps them round at any height.
+  gui.set_slice9(b.node, vmath.vector4(60, 60, 60, 60))
+  gui.set_size(b.node, vmath.vector3(r.w * 3, r.h * 3, 0))
+  gui.set_scale(b.node, vmath.vector3(1 / 3, 1 / 3, 1))
+  gui.set_color(b.node, rgb(enabled == false and 0xb56586 or 0xd64f87))
+  local k = self.L.button_font / FONT * 3
+  gui.set_scale(b.label, vmath.vector3(k, k, 1))
+  gui.set_position(b.label, vmath.vector3(r.w * 3 / 2, -r.h * 3 / 2, 0))
+  b.enabled = enabled ~= false
+end
+
+-- HTML5 text fields -----------------------------------------------------------------------------------
+
+local FIELDS_JS = [[
+(function(){var c=document.getElementById('canvas').getBoundingClientRect();
+function f(id,tag){var e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;
+e.style.cssText='position:fixed;margin:0;padding:0;border:0;background:transparent;outline:none;resize:none;z-index:10;'+
+'font-family:"Noto Sans",system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;';
+e.addEventListener('keydown',function(ev){ev.stopPropagation();if(ev.key==='Escape'){window.__tmGbKey='escape'}
+else if(ev.key==='Enter'&&e.tagName==='INPUT'){ev.preventDefault();window.__tmGbKey='submit'}});
+e.addEventListener('keyup',function(ev){ev.stopPropagation()});e.addEventListener('keypress',function(ev){ev.stopPropagation()});
+document.body.appendChild(e)}return e}
+var m=f('tm-gb-message','textarea'),n=f('tm-gb-name','input');
+m.maxLength=%d;n.maxLength=%d;m.placeholder='Write your note…';n.placeholder='Your name';
+m.setAttribute('aria-label','Your note');n.setAttribute('aria-label','Your name');n.autocomplete='name';
+if(!document.getElementById('tm-gb-style')){var s=document.createElement('style');s.id='tm-gb-style';
+s.textContent='#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:inherit;opacity:.4}';document.head.appendChild(s)}
+function at(e,x,y,w,h,px,lh,color,weight){e.style.left=(c.left+x)+'px';e.style.top=(c.top+y)+'px';e.style.width=w+'px';
+e.style.height=h+'px';e.style.fontSize=px+'px';e.style.lineHeight=lh;e.style.color=color;e.style.fontWeight=weight;e.style.display='block'}
+at(m,%.2f,%.2f,%.2f,%.2f,%.2f,'1.355','#000','400');at(n,%.2f,%.2f,%.2f,%.2f,%.2f,'1.2','#6e5a70','600');
+if(%s){m.value='';n.value=''}if(%s){m.focus()}})()
+]]
+
+local function place_fields(self, r, reset, focus)
+  local L = G.note(r, self.L.stage.w, G.message_length(self.draft.message))
+  local m, n = L.message, L.name
+  html5.run(FIELDS_JS:format(G.MAX_MESSAGE, G.MAX_NAME, m.x, m.y, m.w, m.h, math.max(16, L.message_font),
+    n.x, n.y - (math.max(16, L.name_font) - L.name_font) * 1.2, n.w, math.max(16, L.name_font) * 1.2, math.max(16, L.name_font),
+    reset and "true" or "false", focus and "true" or "false"))
+end
+
+local function hide_fields()
+  -- The keys go back to the game (its canvas) once the fields are put away.
+  html5.run("['tm-gb-message','tm-gb-name'].forEach(function(id){var e=document.getElementById(id);if(e&&e.style.display!=='none'){e.blur();e.style.display='none';var c=document.getElementById('canvas');if(c)c.focus()}})")
+end
+
+-- On the web build Escape is read from the page itself, wherever the keys are (a field, the canvas or
+-- the page), and the engine's "back" is left alone so it never counts twice.
+local KEYS_JS = [[if(!window.__tmGbKeys){window.__tmGbKeys=1;document.addEventListener('keydown',function(ev){
+if(window.__tmGbOpen&&ev.key==='Escape'&&!window.__tmGbKey){window.__tmGbKey='escape'}},true)}
+window.__tmGbOpen=%s]]
+
+local function read_fields(self)
+  local ok, v = pcall(json.decode, html5.run("JSON.stringify([(document.getElementById('tm-gb-message')||{}).value||'',(document.getElementById('tm-gb-name')||{}).value||'',window.__tmGbKey||''])") or "")
+  html5.run("window.__tmGbKey=''")
+  if not ok or type(v) ~= "table" then return end
+  return v[1], v[2], v[3]
+end
+
+-- Screens ---------------------------------------------------------------------------------------------
+
+local function notes(self) return G.notes_of(self.pages) end
+
+local function blank_draft() return { name = "", message = "", color = G.COLORS[math.random(#G.COLORS)] } end
+
+local function render(self)
+  local L, s = self.L, self.screen
+  local list = notes(self)
+  local board = s == "board" and L.board_whole or L.board_close
+  put(self, self.board, board)
+  gui.set_enabled(self.board, self.board_ready == true)
+  gui.set_enabled(self.heading, s == "board")
+  gui.set_enabled(self.intro, s == "board")
+  gui.set_enabled(self.reminder, s == "compose")
+  put_text(self.heading, L.heading.x + L.heading.w / 2, self.H - L.heading.y, L.heading.w * 2, L.heading_font, G.HEADING:upper())
+  put_text(self.intro, L.intro.x + L.intro.w / 2, self.H - L.intro.y, L.intro.w, L.intro_font, G.INTRO, 1.395 / 1.3)
+  put_text(self.reminder, L.reminder.x + L.reminder.w / 2, self.H - L.reminder.y, L.reminder.w, L.reminder_font, G.REMINDER, 1.38 / 1.3)
+  for i, n in ipairs(self.pins) do
+    if s == "board" and list[i] then show_note(self, n, L.pins[i], list[i]) else hide_note(n) end
+  end
+  for _, n in ipairs(self.slides) do hide_note(n) end
+  gui.set_enabled(self.add.node, false)
+  gui.set_enabled(self.foot.node, false)
+  gui.set_enabled(self.prev, false)
+  gui.set_enabled(self.next, false)
+  gui.set_enabled(self.error_pill, false)
+  hide_note(self.held)
+  if s == "board" then
+    show_button(self, self.add, L.add)
+  elseif s == "compose" then
+    local fields = html5 ~= nil
+    show_note(self, self.held, L.held_compose, self.draft, { fields = true, hide_text = fields, caret = not fields and self.focus or nil })
+    show_button(self, self.foot, L.foot, G.can_publish(self.draft))
+    gui.set_text(self.foot.label, "PUBLISH")
+    if self.error then
+      local px = L.error_font
+      local tw = math.min(width_of(self.error_text, self.error, px), L.error_max - 2 * 0.024 * L.stage.w)
+      put_text(self.error_text, 0, 0, tw + 1, px, self.error, 1)
+      local lines = math.max(1, math.ceil(width_of(self.error_text, self.error, px) / (tw + 1)))
+      local w, h = tw + 2 * 0.024 * L.stage.w, lines * 1.2 * px + 2 * 0.006 * L.stage.w
+      local r = { x = L.stage.x + L.stage.w / 2 - w / 2, y = L.error_y, w = w, h = h }
+      gui.set_enabled(self.error_pill, true)
+      put(self, self.error_pill, r)
+      gui.set_size(self.error_pill, vmath.vector3(w * 3, h * 3, 0))
+      gui.set_scale(self.error_pill, vmath.vector3(1 / 3, 1 / 3, 1))
+      gui.set_slice9(self.error_pill, vmath.vector4(60, 60, 60, 60))
+      local k = px / FONT * 3
+      gui.set_scale(self.error_text, vmath.vector3(k, k, 1))
+      gui.set_size(self.error_text, vmath.vector3((tw + 1) / (px / FONT), 4000, 0))
+      gui.set_position(self.error_text, vmath.vector3(w * 3 / 2, -0.006 * L.stage.w * 3, 0))
+    end
+    if fields then place_fields(self, L.held_compose, false, false) end
+  else
+    -- The carousel: the selected note centred, its neighbours a slide to each side (dragged by drag_dx).
+    local count = #list
+    local pos = self.pos or self.index
+    for k, n in ipairs(self.slides) do
+      local i = math.floor(pos + 0.5) + k - 2
+      if list[i] then
+        local r = L.held_read
+        local dx = (i - pos) * L.slide + (self.drag_dx or 0)
+        show_note(self, n, { x = r.x + dx, y = r.y, w = r.w, h = r.h }, list[i])
+      end
+    end
+    show_button(self, self.foot, L.foot)
+    gui.set_text(self.foot.label, "BACK")
+    gui.set_enabled(self.prev, true)
+    gui.set_enabled(self.next, true)
+    put(self, self.prev, L.prev)
+    put(self, self.next, { x = L.next.x + L.next.w, y = L.next.y, w = L.next.w, h = L.next.h })
+    gui.set_alpha(self.prev, self.index > 1 and 1 or 0.3)
+    gui.set_alpha(self.next, self.index < count and 1 or 0.3)
+  end
+  if s ~= "compose" and html5 then hide_fields() end
+end
+
+-- Notes over the network ------------------------------------------------------------------------------
+
+local function load_page(self, cursor, replace_first)
+  if not self.net then return end
+  if self.loading then return end
+  self.loading = true
+  self.net:request({ path = G.page_path(cursor), done = function(r)
+    self.loading = false
+    local ok, body = pcall(json.decode, r.body or "")
+    if r.outcome ~= "ok" or not ok then probe("TM_GB load failed " .. tostring(r.status)) return end
+    local page = G.page(body)
+    if replace_first then self.pages[1] = page
+    else self.pages[#self.pages + 1] = page end
+    probe("TM_GB notes " .. #notes(self))
+    if self.open then render(self) end
+  end })
+end
+
+local function load_more(self)
+  if G.has_more(self.pages) and not self.loading then load_page(self, self.pages[#self.pages].next) end
+end
+
+local function publish(self)
+  local draft = self.draft
+  self.error = nil
+  local pending = { id = "pending-" .. math.floor(socket.gettime() * 1000), name = G.trim(draft.name), message = G.trim(draft.message), color = draft.color }
+  self.pages = G.pinned(self.pages, pending)
+  self.screen = "board"
+  render(self)
+  probe("TM_GB posting")
+  self.net:request({ method = "POST", path = "api/guestboard", body = json.encode(G.post_body(draft, tz())), done = function(r)
+    local ok, body = pcall(json.decode, r.body or "")
+    body = ok and body or nil
+    self.pages = G.without(self.pages, pending.id)
+    if r.outcome == "ok" and type(body) == "table" and type(body.note) == "table" then
+      self.pages = G.pinned(self.pages, body.note)
+      play("confirm")
+      msg.post(ECONOMY, "earn", { source = "secret", feature = "guest_note_posted" })
+      self.draft, self.reset_fields = blank_draft(), true
+      probe("TM_GB posted " .. tostring(body.note.id))
+    else
+      play("error")
+      self.error = G.post_error(r.outcome == "ok" and 500 or r.status, body)
+      self.screen = "compose"
+      probe("TM_GB rejected " .. tostring(r.status) .. " " .. self.error)
+    end
+    if self.open then render(self) end
+  end })
+end
+
+-- Open, close, screens --------------------------------------------------------------------------------
+
+local function layout(self)
+  self.W, self.H = gui.get_width(), gui.get_height()
+  self.L = G.layout(self.W, self.H)
+  put(self, self.bg, { x = 0, y = 0, w = self.W, h = self.H })
+end
+
+local function load_board(self)
+  if self.board_ready ~= nil then return end
+  local data = sys.load_resource("/assets/guestboard/board.png")
+  local img = data and image.load(data, { premultiply_alpha = true })
+  self.board_ready = false
+  if img and gui.new_texture("gboard", img.width, img.height, img.type, img.buffer, false) then
+    gui.set_texture(self.board, "gboard")
+    self.board_ready = true
+  end
+end
+
+local function open(self)
+  if self.open then return end
+  self.open, self.screen, self.error = true, "board", nil
+  layout(self)
+  load_board(self)
+  gui.set_enabled(self.root, true)
+  msg.post(".", "acquire_input_focus")
+  if html5 then html5.run(KEYS_JS:format("true")) end
+  self.refresh_left = G.REFRESH
+  load_page(self, nil, #self.pages > 0)
+  render(self)
+  probe("TM_GB open")
+end
+
+local function close(self)
+  play("close")
+  self.open = false
+  gui.set_enabled(self.root, false)
+  if html5 then hide_fields() html5.run(KEYS_JS:format("false")) end
+  msg.post(".", "release_input_focus")
+  -- The board's art is only kept while it is open.
+  if self.board_ready then gui.delete_texture("gboard") end
+  self.board_ready = nil
+  probe("TM_GB closed")
+end
+
+local function to_board(self)
+  play("close")
+  self.screen = "board"
+  render(self)
+end
+
+local function to_compose(self)
+  play("open")
+  self.screen, self.focus = "compose", "message"
+  render(self)
+  if html5 then place_fields(self, self.L.held_compose, self.reset_fields, true) self.reset_fields = false end
+  probe("TM_GB compose")
+end
+
+local function to_read(self, i)
+  play("select")
+  self.screen, self.index, self.pos = "read", i, i
+  render(self)
+  probe("TM_GB read " .. i)
+end
+
+local function step(self, d)
+  local count = #notes(self)
+  local i = math.max(1, math.min(count, self.index + d))
+  if i == self.index then return end
+  play("select")
+  self.index = i
+  self.slide_from, self.slide_t = self.pos, 0
+  if G.has_more(self.pages) and i >= count - G.LOAD_AHEAD then load_more(self) end
+  probe("TM_GB read " .. i)
+end
+
+function init(self)
+  self.base = Site.base("tiny.api_base")
+  if self.base then
+    self.net = Net.new(function(method, url, headers, body, done)
+      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+    end, self.base)
+  end
+  self.pages, self.draft, self.reset_fields = {}, blank_draft(), false
+  self.root = box(nil)
+  self.bg = box(self.root)
+  gui.set_color(self.bg, rgb(0xffeac7))
+  self.board = box(self.root)
+  self.heading = text(self.root, "ui", INK)
+  gui.set_line_break(self.heading, false)
+  self.intro = text(self.root, "body", INK)
+  self.reminder = text(self.root, "body", INK)
+  self.pins = {}
+  for i = 1, #G.PLACES do self.pins[i] = new_note(self.root) end
+  self.slides = { new_note(self.root), new_note(self.root), new_note(self.root) }
+  self.held = new_note(self.root)
+  self.add = new_button(self.root, "Add a note")
+  self.foot = new_button(self.root, "Publish")
+  self.prev = box(self.root, "economy", "board-arrow")
+  self.next = box(self.root, "economy", "board-arrow")
+  gui.set_scale(self.next, vmath.vector3(-1, 1, 1))
+  self.error_pill = box(self.root, "economy", "pill")
+  gui.set_color(self.error_pill, rgb(0xfff2f2))
+  self.error_text = text(self.error_pill, "body", 0xa3243f, gui.PIVOT_N)
+  gui.set_enabled(self.root, false)
+  gui.set_render_order(3) -- over the HUD (order 2), under the wallet's toast (z-index 40 and 55 on the web)
+end
+
+function update(self, dt)
+  if self.net then
+    self.net:update(dt)
+    if self.account ~= Account.version then self.account = Account.version; self.net:set_member(nil, Account.token) end
+  end
+  if not self.open then return end
+  if gui.get_width() ~= self.W or gui.get_height() ~= self.H then layout(self) render(self) end
+  -- refreshInterval: the first page again every 30 s while the board is open.
+  self.refresh_left = self.refresh_left - dt
+  if self.refresh_left <= 0 then self.refresh_left = G.REFRESH; load_page(self, nil, #self.pages > 0) end
+  if html5 then
+    local message, name, key = read_fields(self)
+    if self.screen == "compose" and message and (message ~= self.draft.message or name ~= self.draft.name) then
+      local before = G.message_length(self.draft.message)
+      self.draft.message, self.draft.name = message, name
+      if G.message_length(message) ~= before then render(self) else show_button(self, self.foot, self.L.foot, G.can_publish(self.draft)) end
+    end
+    if key == "escape" then
+      if self.screen == "board" then close(self) else to_board(self) end
+    elseif key == "submit" and self.screen == "compose" and G.can_publish(self.draft) then publish(self) end
+  end
+  if self.screen == "read" and self.slide_t then
+    -- embla's duration 22: about a third of a second, eased out.
+    self.slide_t = math.min(1, self.slide_t + dt / 0.32)
+    local e = 1 - (1 - self.slide_t) ^ 3
+    self.pos = self.slide_from + (self.index - self.slide_from) * e
+    if self.slide_t >= 1 then self.slide_t, self.pos = nil, self.index end
+    render(self)
+  end
+end
+
+function on_message(self, message_id)
+  if message_id == hash("open") then open(self) end
+end
+
+local function hit(self, n, action) return gui.is_enabled(n) and gui.pick_node(n, action.x, action.y) end
+
+local function in_rect(self, r, action)
+  local y = self.H - action.y
+  return action.x >= r.x and action.x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+end
+
+function on_input(self, action_id, action)
+  if not self.open then return false end
+  local s = self.screen
+  if action_id == BACK and action.pressed and not html5 then
+    if s == "board" then close(self) else to_board(self) end
+  elseif s == "read" and action_id == LEFT and action.pressed then step(self, -1)
+  elseif s == "read" and action_id == RIGHT and action.pressed then step(self, 1)
+  elseif s == "compose" and not html5 and self.focus and action_id == TEXT then
+    local key = self.focus
+    local max = key == "message" and G.MAX_MESSAGE or G.MAX_NAME
+    self.draft[key] = G.cut(self.draft[key] .. action.text, max)
+    render(self)
+  elseif s == "compose" and not html5 and self.focus and action_id == BACKSPACE and (action.pressed or action.repeated) then
+    local v = self.draft[self.focus]
+    self.draft[self.focus] = G.cut(v, math.max(0, G.length(v) - 1))
+    render(self)
+  elseif s == "compose" and not html5 and self.focus and action_id == ENTER and action.pressed then
+    if self.focus == "message" then self.draft.message = G.cut(self.draft.message .. "\n", G.MAX_MESSAGE) render(self)
+    elseif G.can_publish(self.draft) then publish(self) end
+  elseif action_id == PRESS then
+    if action.pressed then self.press_x, self.press_y = action.x, action.y end
+    if s == "read" and self.press_x and not action.pressed and not action.released and in_rect(self, { x = 0, y = self.L.stage.y + 0.3875 * self.L.stage.h, w = self.W, h = 0.386 * self.L.stage.h }, { x = self.press_x, y = self.press_y }) then
+      self.drag_dx = action.x - self.press_x
+      render(self)
+    end
+    if not action.released then return true end
+    local dragged = self.press_x and math.abs(action.x - self.press_x) > 8
+    if s == "read" and self.drag_dx then
+      local count = #notes(self)
+      local to = G.snap(self.index, self.drag_dx, self.L.slide, count)
+      self.pos = self.index - self.drag_dx / self.L.slide
+      self.drag_dx = nil
+      if to ~= self.index then step(self, to - self.index) else self.slide_from, self.slide_t = self.pos, 0 end
+      if dragged then return true end
+    end
+    if s == "board" then
+      for i, n in ipairs(self.pins) do
+        if hit(self, n.edge, action) then to_read(self, i) return true end
+      end
+      if hit(self, self.add.node, action) then to_compose(self)
+      elseif not in_rect(self, self.L.board_whole, action) then close(self) end
+    elseif s == "compose" then
+      local note = G.note(self.L.held_compose, self.L.stage.w, "short")
+      if hit(self, self.foot.node, action) then
+        if self.foot.enabled then publish(self) end
+      elseif not html5 and in_rect(self, note.name, action) then
+        self.focus = "name"; gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false); render(self)
+      elseif not html5 and in_rect(self, self.L.held_compose, action) then
+        self.focus = "message"; gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false); render(self)
+      elseif not in_rect(self, self.L.board_close, action) and not in_rect(self, self.L.held_compose, action) then
+        to_board(self)
+      end
+    else
+      if hit(self, self.foot.node, action) then to_board(self)
+      elseif in_rect(self, self.L.prev, action) then step(self, -1)
+      elseif in_rect(self, self.L.next, action) then step(self, 1) end
+    end
+  end
+  return true
+end

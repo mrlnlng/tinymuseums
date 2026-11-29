@@ -36,6 +36,19 @@ end
 local DOOR_ART = { forest = { "pond-forest-door", 1169 / 1740 }, front = { nil, 633 / 858 } }
 local GALLERY_DOOR_ART = { "gallery-door", 1112 / 1590 }
 
+-- coin.ts createHiddenCoin + config.ts coin: peeking out from behind one painting's frame, or from behind
+-- the pedestal after it. margin: the frame's unpainted edge (left, right) as a share of the wall's width.
+M.COIN = { width = 0.3, aspect = 256 / 255, peek = 0.55, height_ratio = 0.35, margin = { 0.063, 0.093 }, frame_z = -0.05,
+  pedestal = { dx = 0.2, y = 0.02, z = 0.25 } }
+M.GIFT_SHOP_URL = "https://www.inspiratiq.art/" -- rooms/hall/room.ts GIFT_SHOP_URL
+-- overlay.ts GiftShopSigns / FunZoneSign: HTML over the canvas on the web, sprites here
+-- (tools/export-hall-labels.mjs): mark offsets from config.ts, sizes as the web lays them out at 390x844.
+local LABEL_Z = 0.45
+local function label(items, key, name, x, y, w, h)
+  items[#items + 1] = { key = key, name = name, x = x, y = y, w = w, h = h, z = LABEL_Z, interactive = false }
+  return items[#items]
+end
+
 -- Fetch the next page once the camera is this close to the end of what is known (scene.ts loads ahead).
 M.PREFETCH = 16 -- config.ts loading.prefetchAheadUnits
 
@@ -49,8 +62,20 @@ end
 
 -- doors: doors.json or GET /api/bootstrap entries { x, width, height, under }.
 function M.new(doors)
-  return setmetatable({ doors = spans_of(doors), door_defs = doors or {}, slots = {}, next_index = 0, epoch = nil, loading = false }, { __index = M })
+  return setmetatable({ doors = spans_of(doors), door_defs = doors or {}, slots = {}, next_index = 0, epoch = nil, loading = false,
+    random = math.random }, { __index = M })
 end
+
+-- scene.ts load: coin.choose(totalSlots), once a visit. index is a slot index (0-based).
+function M:choose_coin(total)
+  if self.coin or type(total) ~= "number" or total <= 0 then return end
+  local r = self.random
+  local side = r() < 0.5 and -1 or 1
+  self.coin = { index = math.floor(r() * total), spot = r() < 0.5 and "frame" or "pedestal", side = side, found = false }
+end
+
+-- The coin was tapped: it leaves the wall (CoinFound shows over the hall).
+function M:find_coin() if self.coin then self.coin.found = true end end
 
 -- The live doors (GET /api/bootstrap) replacing the bundled ones; build() lays the hall out again.
 function M:set_doors(doors)
@@ -66,6 +91,7 @@ function M:add_page(page)
     return "reset"
   end
   self.epoch = page.epochId
+  self:choose_coin(page.totalSlots)
   for _, s in ipairs(page.slots or {}) do
     -- By index: a page fetched twice adds nothing; a slot fetched again (now withdrawn) replaces itself.
     if s.display or s.withdrawn then self.slots[s.index + 1] = s end
@@ -111,30 +137,48 @@ function M:build()
         interactive = true, mask = false, piece_id = d.pieceId, title = d.title, artist = d.artistName, slot = s.index,
         slug = d.slug, artist_id = d.artistId, description = d.description,
         remote = "pieces/" .. name, urls = d.image and d.image.pngUrls, placeholder = w > h and "frame-landscape" or "frame" }
+      if self.coin and not self.coin.found and self.coin.index == s.index then
+        self:coin_items(items, layout, x, lift, w, h)
+      end
       items[#items + 1] = { key = "q" .. i, name = "plaque", x = x, y = lift + plaque_y, w = PLAQUE.w, h = plaque_h, z = PLAQUE.z, interactive = false }
     end
   end
   if layout.cafeX then -- cafe.ts createCafe; config.ts cafe
     local x = layout.cafeX
     streamed(items, "c1", "cafe-front", "cafe-front", x, 0.77, 2.3, 1070 / 496, 0.4)
+    local counter = items[#items]
+    counter.blocks = true -- cafe.ts hitTestCat: the counter in front of the cat
+    -- config.ts matcha.cup: the cup on the counter, by the counter's uv (cafe.ts hitTestMatcha).
+    local u0, u1, v0, v1 = 0.594, 0.668, 0.452, 0.633
+    items[#items + 1] = { key = "c7", name = "matcha", pick_only = true, interactive = true, mask = false, z = 0.41,
+      x = counter.x - counter.w / 2 + (u0 + u1) / 2 * counter.w, y = counter.y - counter.h / 2 + (v0 + v1) / 2 * counter.h,
+      w = (u1 - u0) * counter.w, h = (v1 - v0) * counter.h }
     streamed(items, "c2", "cafe-sign", "cafe-sign-removebg", x, 2.75, nil, 779 / 159, 0.3, 2.6)
     streamed(items, "c3", "cafe-menu", "cafe-menu", x + 0.95, 1.95, 1.0, 380 / 263, 0.3)
     streamed(items, "c4", "cafe-poster", "cafe-buy-matcha", x - 0.75, 1.9, 1.1, 640 / 422, 0.3)
     streamed(items, "c5", "cafe-thanks", "cafe-thanks-board", x + 2.45, 2.4, 1.1, 350 / 420, 0.3)
     -- shortcut: the cat holds its first frame; cycle cat-1..4 every 200 ms (catFrameMs) when it matters.
     streamed(items, "c6", "cafe-cat", "cafe-cat-1", x + 0.55, 0.4 + 1.7 / 2, 1.7, 418 / 500, 0.3)
+    items[#items].interactive, items[#items].mask_name = true, "cafe-cat-1"
   end
   if layout.guestBoardX then -- guestboard.ts createGuestBoard; config.ts guestBoard
     local x = layout.guestBoardX
     streamed(items, "b1", "guest-board", "guestboard-board-hall", x, 1.93, nil, 720 / 555, 0.3, 3.0)
+    items[#items].interactive, items[#items].mask_name = true, "guestboard-board-hall" -- guestboard.ts hitTest opens the board
     sign(items, "b2", x, 3.45, 1.993, 0.43, 0.2)
+    label(items, "b4", "fun-zone-sign", x - 0.027, 3.47, 1.5147, 0.2233)
     streamed(items, "b3", "guest-sit", "guestboard-sit-area", x + 0.072, 0.893, 2.47, 1349 / 760, 0.35)
+    items[#items].blocks, items[#items].mask_name = true, "guestboard-sit-area"
   end
   if layout.giftShopX then -- giftshop.ts createGiftShop; config.ts giftShop
     local x = layout.giftShopX
     streamed(items, "g1", "gift-shop", "gift-shop", x, 1.16, 2.8, 1104 / 836, 0.4)
     items[#items + 1] = { key = "g2", name = "plaque", x = x + 0.042, y = 3.654, w = 2.617, h = 1.28, z = 0.2, interactive = false }
     sign(items, "g3", x - 0.048, 2.664, 1.993, 0.43, 0.2)
+    label(items, "g4", "gift-shop-note", x - 0.002, 3.662, 2.0002, 0.9101)
+    label(items, "g5", "gift-shop-sign", x - 0.075, 2.684, 1.5147, 0.2132)
+    local button = label(items, "g6", "gift-shop-button", x - 0.05, 2.152, 1.3274, 0.3101)
+    button.interactive, button.mask, button.url = true, false, M.GIFT_SHOP_URL
   end
   for i, d in ipairs(self.door_defs) do -- lobby-gallery-door.ts createHallDoors; gallery-door.ts
     local art = DOOR_ART[d.style] or GALLERY_DOOR_ART
@@ -153,6 +197,30 @@ function M:build()
     items[#items + 1] = { key = "s" .. i, name = p.name, x = x, y = PEDESTAL.y, h = PEDESTAL.h, w = PEDESTAL.h * p.aspect, z = PEDESTAL.z, interactive = true, voice = p.voice }
   end
   return layout, items
+end
+
+-- coin.ts attach: the coin's sprite behind the frame (or the pedestal) and, for the frame, a tap target over
+-- only the part that peeks out, since the painting's sprite has no hit mask to let the tap through.
+function M:coin_items(items, layout, x, lift, w, h)
+  local c, spec = self.coin, M.COIN
+  local cw = spec.width
+  local ch = cw / spec.aspect
+  local pedestal
+  for _, px in ipairs(layout.pedestalX) do
+    if math.abs(px - (x + w / 2 + C.piece.gap / 2)) < 1e-3 then pedestal = px end
+  end
+  if c.spot == "pedestal" and pedestal then
+    items[#items + 1] = { key = "k", name = "coin", coin = true, interactive = true, x = pedestal + c.side * spec.pedestal.dx,
+      y = lift + spec.pedestal.y, w = cw, h = ch, z = spec.pedestal.z }
+    return
+  end
+  local margin = spec.margin[c.side < 0 and 1 or 2] * w
+  local cx = x + c.side * (w / 2 - margin - (1 - spec.peek) * cw + cw / 2)
+  local cy = lift + C.displayBottomY + h * spec.height_ratio
+  items[#items + 1] = { key = "k", name = "coin", x = cx, y = cy, w = cw, h = ch, z = spec.frame_z, interactive = false }
+  local edge, outer = x + c.side * (w / 2 - margin), x + c.side * (w / 2 - margin + spec.peek * cw)
+  items[#items + 1] = { key = "kh", name = "coin", coin = true, pick_only = true, interactive = true, mask = false,
+    x = (edge + outer) / 2, y = cy, w = spec.peek * cw, h = ch * 0.8, z = 0.01 }
 end
 
 -- True when the next page should be requested now.

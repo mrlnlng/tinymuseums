@@ -1,0 +1,24 @@
+script: "/main/gui/guestboard.gui_script"
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+fonts {
+  name: "note"
+  font: "/main/gui/note.font"
+}
+fonts {
+  name: "note-bold"
+  font: "/main/gui/note-bold.font"
+}
+textures {
+  name: "economy"
+  texture: "/main/gui/economy.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 256

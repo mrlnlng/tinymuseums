@@ -9,6 +9,7 @@ local Art = require "lua.art"
 local Hall = require "lua.hall"
 local Pointer = require "lua.pointer"
 local Clock = require "lua.clock"
+local Taps = require "lua.hall_taps"
 local Session = require "main.session"
 local Site = require "main.site"
 local Account = require "main.account"
@@ -44,10 +45,8 @@ local PAGE_SIZE = 6
 local BUNDLED = "/assets/hall-pages/epoch-33/"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
-local AUDIO, A11Y_URL = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y"
+local AUDIO, A11Y_URL, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y", "bootstrap:/economy#economy"
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
--- rooms/hall/room.ts tap(): what each tap sounds like; the pedestal's own voice when it has one.
-local TAP_SOUND = { door = "click", ["help-cat-1"] = "open" }
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -191,7 +190,7 @@ local function sync_window(self, cx)
   local ww, wh = window.get_size()
   local px_per_unit = wh / Camera.frustum_height(ww, wh)
   for key, it in pairs(want) do
-    if not self.spawned[key] then
+    if not self.spawned[key] and not it.pick_only then
       local slot = { it = it }
       if it.placeholder then slot.placeholder_id, slot.placeholder_url = spawn(it.placeholder, it.x, it.y, it.z - 0.001, it.w, it.h) end
       slot.id, slot.url = spawn(not it.remote and it.name or nil, it.x, it.y, it.z, it.w, it.h)
@@ -208,6 +207,7 @@ local function sync_window(self, cx)
   local items = {}
   for _, it in ipairs(fixture.items) do items[#items + 1] = it end
   for _, slot in pairs(self.spawned) do items[#items + 1] = slot.it end
+  for _, it in pairs(want) do if it.pick_only then items[#items + 1] = it end end
   table.sort(items, function(a, b) if a.z ~= b.z then return a.z < b.z end return a.x < b.x end)
   self.items = items
 end
@@ -590,6 +590,22 @@ function update(self, dt)
       for _, job in ipairs(self.art:cancel_all(now)) do probe("TM_ART_CANCEL " .. job.name) end
     elseif hook == "enter" then
       for key in pairs(self.spawned) do despawn(self, key) end
+    elseif hook == "where" then
+      -- Where the economy's tap targets stand (scripts/lab-economy.mjs walks to them).
+      for _, it in ipairs(self.gallery) do
+        if it.coin or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "g6" then
+          local x, y = it.x, it.y
+          if it.coin then -- a point where the coin itself takes the tap (not the pedestal or frame over it)
+            for i = 1, 9 do for j = 1, 9 do
+              local px, py = it.x + (i - 5) / 10 * it.w, it.y + (j - 5) / 10 * it.h
+              if hit.pick(self.items or {}, px, py) == it then x, y = px, py end
+            end end
+          end
+          probe(("TM_WHERE %s %.4f %.4f %.4f %.4f"):format(it.coin and "coin" or it.key, x, y, it.w, it.h))
+        end
+      end
+    elseif hook:sub(1, 5) == "goto:" then
+      t:reset(tonumber(hook:sub(6)) or t.x)
     end
   end
 end
@@ -616,9 +632,17 @@ function on_input(self, action_id, action)
         local item = hit.pick(self.items or fixture.items, wx, wy)
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
-        if item then
-          local sound = item.piece_id and "painting-open" or item.voice or TAP_SOUND[item.name]
-          if sound then play(sound) end
+        local react = Taps.react(item)
+        if react.sound then play(react.sound) end
+        if react.earn then msg.post(ECONOMY, "earn", react.earn) end
+        if react.open == "guestboard" then msg.post("bootstrap:/guestboard#guestboard", "open") end
+        if react.open == "coin" then
+          self.hall:find_coin()
+          rebuild(self)
+          msg.post(ECONOMY, "coin_found")
+        end
+        if react.open == "url" then
+          if html5 then html5.run(("window.open(%q, '_blank', 'noopener')"):format(react.url)) else sys.open_url(react.url, { target = "_blank" }) end
         end
         -- A door to another room (GET /api/bootstrap doors[].to): through it, when this build has that room.
         -- The guest board's computer opens the game desktop (Museum.tsx onOpenComputer).

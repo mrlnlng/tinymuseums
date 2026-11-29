@@ -58,6 +58,21 @@ images {
 images {
   image: "/assets/hall/plaque-r.png"
 }
+images {
+  image: "/assets/hall/coin.png"
+}
+images {
+  image: "/assets/hall/gift-shop-note.png"
+}
+images {
+  image: "/assets/hall/gift-shop-sign.png"
+}
+images {
+  image: "/assets/hall/gift-shop-button.png"
+}
+images {
+  image: "/assets/hall/fun-zone-sign.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

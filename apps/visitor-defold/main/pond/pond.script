@@ -11,6 +11,8 @@ local PondNet = require "main.pond.pondnet"
 local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
+-- E is its own action: as "enter" it would also reach the guest board's native text field.
+local USE = hash("use")
 local AUDIO = "bootstrap:/audio#audio"
 local FISHING, PANELS, CAMERA = "gui#fishing", "gui#panels", "gui#camera"
 local TAP_PX = 12
@@ -308,7 +310,7 @@ function on_input(self, action_id, action)
   if action_id == LEFT or action_id == RIGHT or action_id == UP or action_id == DOWN then
     local name = action_id == LEFT and "left" or action_id == RIGHT and "right" or action_id == UP and "up" or "down"
     if action.pressed then self.held[name] = true elseif action.released then self.held[name] = nil end
-  elseif action_id == ENTER and action.pressed then
+  elseif (action_id == ENTER or action_id == USE) and action.pressed then
     local w = self.walker
     local lm = W.nearby_landmark(w:x(), w:depth())
     if lm then

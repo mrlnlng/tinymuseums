@@ -31,4 +31,12 @@ instances {
   id: "home"
   prototype: "/main/gui/home.go"
 }
+instances {
+  id: "economy"
+  prototype: "/main/gui/economy.go"
+}
+instances {
+  id: "guestboard"
+  prototype: "/main/gui/guestboard.go"
+}
 scale_along_z: 0

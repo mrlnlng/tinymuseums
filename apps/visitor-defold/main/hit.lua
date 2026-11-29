@@ -37,7 +37,7 @@ function M.test(mask, u, v, expanded)
   return floor(byte / 2 ^ (p % 8)) % 2 == 1
 end
 
--- items: { name, x, y, w, h, z, interactive, blocks?, mask? } in world units, x/y the centre.
+-- items: { name, x, y, w, h, z, interactive, blocks?, mask?, mask_name? } in world units, x/y the centre.
 -- Like hit.ts pickPainted: of the items under the point, nearest first (higher z; ties keep list
 -- order, as three's stable distance sort does), the first whose expanded mask is painted wins.
 -- Unpainted (transparent) parts let the point through to what is behind. A painted `blocks` item
@@ -60,7 +60,7 @@ function M.pick(items, wx, wy)
   end)
   for _, hit in ipairs(under) do
     local it = hit.it
-    local mask = it.mask ~= false and M.load(it.name) or nil
+    local mask = it.mask ~= false and M.load(it.mask_name or it.name) or nil
     if M.test(mask, hit.u, hit.v, true) then
       if it.interactive then return it end
       return nil

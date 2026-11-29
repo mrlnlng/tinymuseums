@@ -41,3 +41,7 @@ instances {
   id: "hall_placards"
   prototype: "/main/hall_placards.go"
 }
+instances {
+  id: "guidetalk"
+  prototype: "/main/gui/guidetalk.go"
+}

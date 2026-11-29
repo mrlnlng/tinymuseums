@@ -2,6 +2,8 @@
 -- puts on the wall out, plus which of them stand near the camera. No Defold calls.
 local Layout = require "lua.layout"
 local C = require "lua.config"
+local GuideTalk = require "lua.guide_talk"
+
 local M = {}
 
 local PLAQUE = { w = 0.86, aspect = 811 / 400, gap = 0.05, clearance = 0.03, z = 0.4 } -- config.ts:64; @2x plaque
@@ -104,6 +106,13 @@ function M:add_page(page)
 end
 
 function M:complete() return self.next_index == nil end
+
+-- room.ts cameraBounds.maxX: the camera may go past the floor's end (the gift shop counter's middle) far
+-- enough to show the whole counter, its note and its sign.
+function M.camera_max_x(layout)
+  if not layout.giftShopX then return layout.totalLength end
+  return layout.giftShopX + math.max(2.8 * 1104 / 836 / 2, 0.042 + 2.617 / 2, -0.048 + 1.993 / 2) + 0.15
+end
 
 -- Museum.tsx stretchedForTesting (?paintings=N, test builds only): the first page's slots repeated to N,
 -- with nothing more to fetch. Returns the page unchanged for anything else.
@@ -213,11 +222,19 @@ function M:build()
     local h = (d.height or 2.8 * (d.scale or 1))
     local w = d.width or h * art[2]
     local y, z = Layout.HALL_DOOR_FOOT + h / 2, d.under and -0.42 or 0.2 -- INSET_DOOR_Z sits behind the floor
+    -- A door kept by a guide does not open: its guide is the way through (lobby-gallery-door.ts locked).
+    local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"
     if art[1] then
       items[#items + 1] = { key = "d" .. i, name = "door-" .. (d.id or i), x = d.x, y = y, w = w, h = h, z = z,
-        interactive = true, mask = false, to = d.to, remote = "pieces/scenery-" .. art[1] }
+        interactive = not guided, mask = false, to = d.to, remote = "pieces/scenery-" .. art[1] }
     else
-      items[#items + 1] = { key = "d" .. i, name = "door", x = d.x, y = y, w = w, h = h, z = z, interactive = true, mask = false, to = d.to }
+      items[#items + 1] = { key = "d" .. i, name = "door", x = d.x, y = y, w = w, h = h, z = z, interactive = not guided, mask = false, to = d.to }
+    end
+    if guided then
+      local spot = GuideTalk.spot(d, w)
+      local b = GuideTalk.box(spot)
+      items[#items + 1] = { key = "gd" .. i, name = "door-guide", x = b.x, y = b.y, w = b.w, h = b.h, z = 0.6, interactive = true,
+        guide = d.guide, to = d.to, spot = spot, pick_only = true }
     end
   end
   for i, x in ipairs(layout.pedestalX) do

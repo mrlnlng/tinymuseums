@@ -105,8 +105,9 @@ local function draw(self, d, cam_x, vw, ppu)
   if v.facing ~= d.facing then v.facing = d.facing; sprite.set_hflip(v.body.url, d.facing < 0) end
   go.set(v.body.url, "size", vmath.vector3(CEL_W, CEL_H, 0))
   -- The sheet's anchor (feet) stands at x; mirroring about the cel's centre moves it, so move back.
-  go.set_position(vmath.vector3(d.x + d.facing * anchor_dx, FLOOR_Y + (Cast.FRAME.height / 2 - (Cast.FRAME.height - Cast.FRAME.anchorY)) * WPP, Z.body), v.body.id)
-  go.set_position(vmath.vector3(d.x, FLOOR_Y, Z.shadow), v.shadow.id)
+  local floor = d.floor_y or FLOOR_Y
+  go.set_position(vmath.vector3(d.x + d.facing * anchor_dx, floor + (Cast.FRAME.height / 2 - (Cast.FRAME.height - Cast.FRAME.anchorY)) * WPP, Z.body), v.body.id)
+  go.set_position(vmath.vector3(d.x, floor, Z.shadow), v.shadow.id)
   if not v.body.on then probe(("TM_NPC shown %s %.2f"):format(d.id, d.x)) end
   show(v.body, true); show(v.shadow, true)
 
@@ -140,6 +141,8 @@ function init(self)
   self.views = {}
   self.layer = Layer.new("hall")
   self.age = 0
+  self.age_start = socket.gettime() * 1000
+  self.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true"
 end
 
 function final(self)
@@ -158,6 +161,9 @@ function on_message(self, message_id, message)
     end
     self.info = Places.hall_info(message.layout, atelier_x)
     self.guides = guides
+  elseif message_id == hash("guides") then
+    -- door-guide.ts: each door's guide standing by it, idling, turned to the visitor (lua/guide_talk.lua spot).
+    self.guide_spots = message.spots
   end
 end
 
@@ -175,5 +181,10 @@ function update(self, dt)
   local out = self.layer:update({ dt = dt, now = now, clock = now, info = self.info, player_x = go.get_position("/bunny").x, guides = self.guides })
   for _, v in pairs(self.views) do v.drawn = false end
   for _, d in ipairs(out) do draw(self, d, cam_x, vw, ppu) end
+  local player_x = go.get_position("/bunny").x
+  for _, s in ipairs(self.guide_spots or {}) do
+    draw(self, { id = s.npc, x = s.x, floor_y = s.floor_y, sheet = "idle", cel = self.still and 0 or Cast.idle_cel(now - self.age_start),
+      facing = player_x < s.x and -1 or 1 }, cam_x, vw, ppu)
+  end
   for _, v in pairs(self.views) do if not v.drawn then hide(v) end end
 end

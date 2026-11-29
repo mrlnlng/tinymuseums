@@ -131,7 +131,7 @@ test("hall input: an upward flick from the character hops; a tap on its middle j
   eq(I.flick_direction(5), 0); eq(I.flick_direction(20), 1); eq(I.flick_direction(-20), -1)
   local f = { x = 2, y = 0.8, height = 1.36 }
   eq(I.under(f, 2.3, 0.8), true); eq(I.under(f, 2.4, 0.8), false); eq(I.under(f, 2.55, 0.8, 1.6), true)
-  eq(I.pointer_over({ url = "x" }), true); eq(I.pointer_over({ name = "pedestal-1" }), false); eq(I.pointer_over(nil), false)
+  eq(I.pointer_over({ url = "x" }), true); eq(I.pointer_over({ name = "pedestal-1", interactive = true }), true); eq(I.pointer_over({ interactive = false }), false); eq(I.pointer_over(nil), false)
 end)
 
 test("traversal: a wheel notch nudges the camera and adds to its glide (traversal.ts wheel)", function()
@@ -144,4 +144,10 @@ test("traversal: a wheel notch nudges the camera and adds to its glide (traversa
   near(t.velocity, 100 * 0.01 * 0.4 * 8)
   t:wheel(30000)
   eq(t.velocity, 7)
+end)
+
+test("the camera goes on past the floor's end to show the whole gift shop counter (room.ts cameraBounds)", function()
+  local Hall = require "lua.hall"
+  near(Hall.camera_max_x({ giftShopX = 100, totalLength = 100 }), 100 + 2.8 * 1104 / 836 / 2 + 0.15)
+  eq(Hall.camera_max_x({ totalLength = 40 }), 40)
 end)

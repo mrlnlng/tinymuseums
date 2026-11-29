@@ -1,0 +1,15 @@
+images {
+  image: "/assets/hall-fx/talk-card.png"
+}
+images {
+  image: "/assets/hall-fx/talk-pill.png"
+}
+images {
+  image: "/assets/hall-fx/talk-quiet.png"
+}
+images {
+  image: "/assets/hall-fx/talk-hint.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

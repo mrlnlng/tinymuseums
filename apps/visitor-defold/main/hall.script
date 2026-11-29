@@ -28,6 +28,7 @@ local Carried = require "lua.hall_carried"
 local Sockets = require "lua.hall_sockets"
 local Input = require "lua.hall_input"
 local Visit = require "lua.visit"
+local GuideTalk = require "lua.guide_talk"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -149,6 +150,7 @@ end
 local function rebuild(self)
   self.layout, self.gallery = Hall.build(self.hall)
   self.max_x = self.layout.totalLength
+  self.camera_max_x = Hall.camera_max_x(self.layout)
   -- The NPCs walk to the same paintings, plinths and counters (main/npcs/npcs.script).
   local L, doors, signed = self.layout, {}, {}
   for _, d in ipairs(self.hall.door_defs) do
@@ -156,6 +158,10 @@ local function rebuild(self)
     signed[#signed + 1] = { x = d.x, scale = d.scale, label = type(d.label) == "string" and d.label or nil }
   end
   msg.post("signs#signs", "doors", { doors = signed }) -- main/signs/signs.script: the doors' plaques and names
+  local spots = {}
+  for _, it in ipairs(self.gallery) do if it.spot then spots[#spots + 1] = it.spot end end
+  msg.post("guidetalk#guidetalk", "guides", { spots = spots })
+  msg.post("npcs#npcs", "guides", { spots = spots })
   msg.post("npcs#npcs", "layout", { layout = { centerX = L.centerX, pedestalX = L.pedestalX, totalLength = L.totalLength,
     cafeX = L.cafeX, giftShopX = L.giftShopX, guestBoardX = L.guestBoardX }, doors = doors })
 end
@@ -375,8 +381,10 @@ local function load_member(self)
       Session.outfit = kept and { doc = kept } or nil
       if kept then wear_doc(self, kept)
       elseif self.outfit then self.outfit = nil; load_rig(self, "bunny"); apply_outfit(self) end
+      self.member_id = nil
       return probe("TM_MEMBER none")
     end
+    self.member_id = id
     self.net:set_member(id, token)
     probe("TM_MEMBER " .. id)
     self.net:request({ path = "api/me/slots", done = function(r)
@@ -435,10 +443,24 @@ local function pose_rig(self, dt, t, b)
   end
 end
 
+-- room.ts enterDoor: through a door to another room (GET /api/bootstrap doors[].to), when this build has it.
+local function enter_door(to)
+  play("click")
+  Visit.track("stairs")
+  if Session.rooms and Session.rooms[to] then Session.enter(to) end
+  probe("TM_DOOR " .. to .. (Session.rooms and Session.rooms[to] and " enter" or " shut"))
+end
+
 -- The hall's light and air (main/hall_fx.script draws them from lua/hall_view.lua), the cafe cat's loop
 -- and the found coin spinning away once CoinFound has closed (coin.ts release).
 local function hall_atmosphere(self, dt, t, cx, vw, fh)
   View.camera = { x = cx, y = self.camera_y, w = vw, h = fh }
+  View.player_x = t.x
+  -- GuideTalk go: the room ignores doors while the card is up, so step through a frame after it closes.
+  if self.guide_go then
+    self.guide_go.frames = self.guide_go.frames - 1
+    if self.guide_go.frames < 0 then local to = self.guide_go.to; self.guide_go = nil; enter_door(to) end
+  end
   View.items = self.items
   local airborne = t:is_airborne()
   if self.was_airborne and not airborne then
@@ -647,7 +669,7 @@ function update(self, dt)
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
   if t:take_jump() then play("jump") end -- stage.ts: once per jump that leaves the floor
-  local cx = Camera.bounded_x(t.camera_x, vw, self.min_x, self.max_x)
+  local cx = Camera.bounded_x(t.camera_x, vw, self.min_x, self.camera_max_x or self.max_x)
   if cx ~= t.camera_x then t.velocity = 0 end
   t.camera_x = cx
   self.camera_y = Camera.center_y(fh)
@@ -732,7 +754,7 @@ function update(self, dt)
               if hit.pick(self.items or {}, px, py) == it then x, y = px, py end
             end end
           end
-          local name = it.coin and "coin" or first_voice and "statue" or first_piece and "piece" or it.to and ("door-" .. it.to) or it.key
+          local name = it.coin and "coin" or first_voice and "statue" or first_piece and "piece" or it.guide and ("guide-" .. it.to) or it.to and ("door-" .. it.to) or it.key
           probe(("TM_WHERE %s %.4f %.4f %.4f %.4f"):format(name, x, y, it.w, it.h))
         end
       end
@@ -804,9 +826,10 @@ function on_input(self, action_id, action)
       if what == "tap" then
         local ww, wh = window.get_size()
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
-        -- stage.ts handleClick: a tap on the character itself jumps, ahead of whatever stands behind it.
-        if Input.under(figure_now(self), wx, wy) and t:jump() then return probe("TM_PICK character") end
         local item = hit.pick(self.items or fixture.items, wx, wy)
+        -- stage.ts handleClick: a tap on the character itself jumps, ahead of whatever stands behind it
+        -- (but not a door's guide: on the web that is a button over the canvas).
+        if not (item and item.guide) and Input.under(figure_now(self), wx, wy) and t:jump() then return probe("TM_PICK character") end
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
         local react = Taps.react(item)
@@ -833,11 +856,12 @@ function on_input(self, action_id, action)
           Visit.track("sketch_open")
           probe("TM_PICK computer")
         end
-        if item and item.to then
-          play("click")
-          Visit.track("stairs")
-          if Session.rooms and Session.rooms[item.to] then Session.enter(item.to) end
-          probe("TM_DOOR " .. item.to .. (Session.rooms and Session.rooms[item.to] and " enter" or " shut"))
+        if item and item.guide then
+          play("chat")
+          msg.post("guidetalk#guidetalk", "open", { npc = item.guide.npc, lines = GuideTalk.lines(item.guide, self.member_id ~= nil), to = item.to })
+          probe("TM_GUIDE talk " .. item.guide.npc .. " " .. item.to)
+        elseif item and item.to then
+          enter_door(item.to)
         end
         -- The help-center cat opens the help guide (main/sheets/).
         if item and item.name == "help-cat-1" then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "help" }) end
@@ -860,4 +884,8 @@ function on_input(self, action_id, action)
       t:drag(action.screen_x)
     end
   end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 } end
 end

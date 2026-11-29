@@ -1,6 +1,6 @@
 -- The hall's pointer rules beyond walking (rooms/flick.ts, stage.ts handlePointerUp/handleClick/
 -- handlePointerMove, traversal.ts wheel): an upward flick from the character hops, a tap on it jumps,
--- the mouse wheel walks, and the pointer cursor shows over what a tap opens. No Defold calls.
+-- the mouse wheel walks, and the pointer cursor shows over what takes a tap. No Defold calls.
 local M = {}
 
 M.FLICK = { minUpPx = 30, maxMs = 350, steepness = 1.5, reach = 1.6, sidewaysPx = 12 }
@@ -25,10 +25,9 @@ function M.under(figure, wx, wy, reach)
   return math.abs(wx - figure.x) <= figure.height * 0.28 * reach and math.abs(wy - figure.y) <= figure.height * 0.45 * reach
 end
 
--- What the cursor turns into over an item: on the web only the page's own links and buttons over the
--- canvas (the gift shop button, the cafe poster, a door's guide) show a pointer; the canvas never does.
+-- stage.ts handlePointerMove: the pointer over anything a tap does something with.
 function M.pointer_over(item)
-  return item ~= nil and (item.url ~= nil or item.guide ~= nil)
+  return item ~= nil and item.interactive ~= false
 end
 
 return M

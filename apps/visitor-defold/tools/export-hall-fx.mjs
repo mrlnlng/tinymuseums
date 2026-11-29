@@ -118,6 +118,23 @@ for (const n of [2, 3, 4]) {
   }
 }
 
+// museum.css .guide-talk-card, .guide-talk-button, .door-guide-hint, at 3x for 9-slicing in the GUI. The card
+// carries its shadow in a 60 px margin (0 14px 40px), so its slices are 80 px.
+await svg('talk-card', `<svg xmlns="http://www.w3.org/2000/svg" width="504" height="504" viewBox="0 0 168 168">
+  <defs><linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf7"/><stop offset="1" stop-color="#fff7ea"/></linearGradient>
+  <filter id="s" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="20"/></filter></defs>
+  <rect x="60" y="74" width="48" height="48" rx="18" fill="rgb(20,8,14)" fill-opacity="0.45" filter="url(#s)"/>
+  <rect x="61" y="61" width="46" height="46" rx="17" fill="url(#c)" stroke="#5b3a25" stroke-width="2"/></svg>`, 504, 504, 'museum.css .guide-talk-card')
+await svg('talk-pill', `<svg xmlns="http://www.w3.org/2000/svg" width="132" height="132" viewBox="0 0 44 44">
+  <rect x="0" y="0" width="44" height="44" rx="22" fill="#ffa1bd"/></svg>`, 132, 132, 'museum.css .guide-talk-button')
+await svg('talk-quiet', `<svg xmlns="http://www.w3.org/2000/svg" width="132" height="132" viewBox="0 0 44 44">
+  <rect x="1" y="1" width="42" height="42" rx="21" fill="none" stroke="#e5ccb4" stroke-width="2"/></svg>`, 132, 132, 'museum.css .guide-talk-button.is-quiet')
+await svg('talk-hint', `<svg xmlns="http://www.w3.org/2000/svg" width="126" height="126" viewBox="0 0 42 42">
+  <defs><filter id="s" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="3"/></filter></defs>
+  <rect x="10" y="12" width="22" height="22" rx="11" fill="rgb(109,64,46)" fill-opacity="0.16" filter="url(#s)"/>
+  <rect x="10.75" y="10.75" width="20.5" height="20.5" rx="10.25" fill="rgb(255,250,240)" fill-opacity="0.94" stroke="rgb(109,64,46)" stroke-opacity="0.42" stroke-width="1.5"/></svg>`, 126, 126, 'museum.css .door-guide-hint')
+writeFileSync(join(out, 'talk.atlas'), ['talk-card', 'talk-pill', 'talk-quiet', 'talk-hint'].map((id) => `images {\n  image: "/assets/hall-fx/${id}.png"\n}\n`).join('') + 'margin: 2\nextrude_borders: 2\ninner_padding: 0\n')
+
 const ids = ['glow', 'tree-glow', 'beam', 'vignette', 'ground-shadow', 'petal', 'music-notes', 'matcha']
 writeFileSync(join(out, 'fx.atlas'), ids.map((id) => `images {\n  image: "/assets/hall-fx/${id}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
 writeFileSync(join(out, 'SOURCES.md'), `# Hall light, air and props

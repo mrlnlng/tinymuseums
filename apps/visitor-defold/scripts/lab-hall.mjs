@@ -129,6 +129,10 @@ check(await waitFor(() => has(/^TM_FX puff/, from), 3000), 'a dust puff where th
 // The far end, as each page arrives: the statue, the cafe and the gift shop are known.
 for (let i = 0; i < 8 && !(at.g6 && at.c7 && at.statue); i++) { await goTo(400); await page.waitForTimeout(800); at = await where() }
 check(at.statue && at.c6 && at.c7 && at.g6, `the hall's tap targets: ${Object.keys(at).join(' ')}`)
+await goTo(at.g6.x + 40)
+await page.waitForTimeout(600)
+check(camera >= at.g6.x, `the walk ends at the gift shop counter, centred: camera ${camera} button ${at.g6.x}`)
+await shot('gift-shop')
 
 await goTo(at.statue.x - 0.6)
 from = lines.length
@@ -153,6 +157,38 @@ from = lines.length
 await goTo(at.c6.x)
 await tapWorld(at.c7)
 check(await waitFor(() => has(/^TM_CUP back/, from), 2000) && await waitFor(() => has(/^TM_CUP away/, from), 3000), 'a second tap sends the cup home')
+
+let guideSpot
+// The pond door: kept by Percy, so it does not open; the "…" when near, then the talk, line by line, ending
+// with the invite a guest hears and the offer to go through. Its name plaque over it; petals in front.
+{
+  const pond = at['door-pond']
+  await goTo(pond.x + 0.4)
+  await page.waitForTimeout(1500)
+  check(await waitFor(() => has(/^TM_NPC shown percy/), 6000), `the guide stands by the door: ${has(/^TM_NPC shown percy/) ?? 'none'}`)
+  check(await waitFor(() => has(/^TM_GUIDE hint percy/), 3000), 'the "…" shows as the visitor comes near')
+  check(await waitFor(() => has(/^TM_FX lights=\d+ shadows=\d+ petals=[1-9]/), 3000), 'petals drift in front of the pond door')
+  await shot('guide-door')
+  from = lines.length
+  await tapWorld({ x: pond.x - pond.w / 4, y: pond.y + pond.h / 4 })
+  await page.waitForTimeout(400)
+  check(!has(/^TM_DOOR pond/, from) && !has(/^TM_GUIDE talk/, from), `the guided door does not open: ${lastPick()}`)
+  const spot = at['guide-pond']
+  from = lines.length
+  await tapWorld(spot)
+  check(await waitFor(() => has(/^TM_GUIDE talk percy pond/, from), 2000), `a tap on the guide starts the talk: ${lastPick()}`)
+  check(await waitFor(() => has(/^TM_GUIDE line 1\/3 The pond is just through here\./, from), 2000), 'the first line')
+  await shot('guide-talk-1')
+  const next = async () => { await press(W - 60, H - 50) }
+  await next()
+  check(await waitFor(() => has(/^TM_GUIDE line 2\/3 Mind the frogs!/, from), 2000), 'Next: the second line')
+  await next()
+  check(await waitFor(() => has(/^TM_GUIDE line 3\/3 Psst, you can have your very own room here!/, from), 2000), 'a guest hears the account invite last')
+  await shot('guide-talk-last')
+  await key('Escape')
+  check(await waitFor(() => has(/^TM_GUIDE closed/, from), 1500), 'Escape stops talking')
+  guideSpot = spot
+}
 
 // The pointer over the gift shop's link (html5 only; the web's <a> over the canvas).
 await goTo(at.g6.x)
@@ -202,6 +238,18 @@ if (check(at.coin, `the coin is somewhere on the wall: ${JSON.stringify(at.coin 
   check(!has(/^TM_COIN gone/, from), 'the coin waits for its card to close')
   await key('Escape')
   check(await waitFor(() => has(/^TM_COIN gone/, from), 3000), 'and then spins away')
+}
+
+// Last in the hall: the guide's offer takes the visitor through the door.
+if (guideSpot) {
+  await goTo(at['door-pond'].x + 0.4)
+  await page.waitForTimeout(800)
+  from = lines.length
+  await tapWorld(guideSpot)
+  await press(W - 60, H - 50); await press(W - 60, H - 50)
+  await page.waitForTimeout(300)
+  await press(W - 80, H - 50)
+  check(await waitFor(() => has(/^TM_GUIDE go pond/, from), 2000) && await waitFor(() => has(/^TM_DOOR pond/, from), 2000), `the offer takes the visitor through: ${has(/^TM_DOOR pond/, from) ?? 'none'}`)
 }
 
 // The beacons: each painting looked at counts once; the visit report, then its last word as the page hides.

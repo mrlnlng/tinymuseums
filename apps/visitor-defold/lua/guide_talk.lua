@@ -1,0 +1,90 @@
+-- A door kept by a guide (hall/scene/door-guide.ts, components/GuideTalk.tsx, rooms/hall/room.ts): where the
+-- guide stands, when the "…" shows, what they say (a guest also hears the account invite), the offer to go
+-- through, and the speech card's boxes (museum.css .guide-talk-*), in CSS pixels, y down. No Defold calls.
+local Cast = require "lua.npc_cast"
+local Layout = require "lua.layout"
+
+local M = {}
+
+M.NEAR = 1.6
+M.GUIDE_AT_WALL = -0.08
+M.ACCOUNT_INVITE = "Psst, you can have your very own room here! Make an account to open it."
+M.ROOMS = { hall = "the hall", atelier = "the fashion area", pond = "the pond" } -- core rooms/doors.ts ROOM_LABEL
+M.INK, M.ROLE, M.BORDER, M.PINK = 0x6d402e, 0x8b6351, 0x5b3a25, 0xffa1bd
+M.SCRIM = { 30 / 255, 10 / 255, 18 / 255, 0.28 }
+
+local WPP = Cast.WORLD_PER_PX
+local F = Cast.FRAME
+
+-- door: { x, under, guide = { npc, lines } }, width: the door's width. Feet just past the right-hand post.
+function M.spot(door, width)
+  return { npc = door.guide.npc, x = door.x + width / 2 + 0.22, floor_y = door.under and M.GUIDE_AT_WALL or Layout.HALL_DOOR_FOOT }
+end
+
+-- The guide's button: the whole cel, its anchor (feet) at the spot.
+function M.box(spot)
+  local member = Cast.member(spot.npc) or { anchorX = F.width / 2 }
+  local left, top = spot.x - member.anchorX * WPP, spot.floor_y + F.anchorY * WPP
+  return { x = left + F.width * WPP / 2, y = top - F.height * WPP / 2, w = F.width * WPP, h = F.height * WPP,
+    hint_x = left + F.width * WPP / 2, hint_y = top - 0.08 * F.height * WPP }
+end
+
+function M.near(spot, player_x) return math.abs(player_x - spot.x) < M.NEAR end
+function M.facing(spot, player_x) return player_x < spot.x and -1 or 1 end
+
+function M.lines(guide, signed_in)
+  local out = {}
+  for i, l in ipairs(guide.lines or {}) do out[i] = l end
+  if signed_in then return out end
+  for _, l in ipairs(out) do if l == M.ACCOUNT_INVITE then return out end end
+  out[#out + 1] = M.ACCOUNT_INVITE
+  return out
+end
+
+function M.offer(to) return "Take me to " .. (M.ROOMS[to] or to) end
+
+-- The card. measure(font, px, text, width?) -> width, height of the text (wrapped to width when given).
+-- buttons: their labels, quiet first, as the row lays them out left to right.
+function M.layout(W, H, line, buttons, measure)
+  local narrow = W <= 420
+  local cw = math.min(W - 32, 520)
+  local card = { x = (W - cw) / 2, w = cw }
+  local cx, cwi = card.x + 2 + 18, cw - 4 - 36 -- the content box
+  local fw = narrow and 64 or 128
+  local words_x = cx + fw - 24 + 14
+  local words_w = cwi - (fw - 24) - 14
+  local line_px = narrow and 15 or 16
+  local _, lh = measure("body", line_px, line, words_w)
+  lh = math.max(lh, line_px * 2.9)
+  local who_h = 18 * 1.25
+  local bs, row_w = {}, 0
+  for i, label in ipairs(buttons) do
+    local tw = measure("ui", 14, label:upper()) + 0.04 * 14 * #label
+    bs[i] = { label = label, w = tw + 32, h = 44 }
+    row_w = row_w + bs[i].w + (i > 1 and 8 or 0)
+  end
+  local wrapped = row_w > words_w
+  local actions_h = wrapped and (44 * #bs + 8 * (#bs - 1)) or 44
+  local content_h = who_h + 6 + lh + 12 + actions_h
+  card.h = content_h + 32 + 4
+  card.y = H - 20 - card.h
+  local cy = card.y + 2 + 16
+  local ay = cy + who_h + 6 + lh + 12
+  local right = words_x + words_w
+  if wrapped then
+    for i, b in ipairs(bs) do b.x, b.y = right - b.w, ay + (i - 1) * 52 end
+  else
+    local x = right
+    for i = #bs, 1, -1 do bs[i].x, bs[i].y = x - bs[i].w, ay; x = x - bs[i].w - 8 end
+  end
+  local face_h = fw * F.height / F.width
+  return {
+    card = card,
+    face = { x = cx - 14, y = cy + content_h + 16 - face_h, w = fw, h = face_h },
+    who = { x = words_x, y = cy, h = who_h },
+    line = { x = words_x, y = cy + who_h + 6, w = words_w, h = lh, px = line_px },
+    buttons = bs,
+  }
+end
+
+return M

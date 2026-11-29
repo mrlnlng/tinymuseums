@@ -80,4 +80,16 @@ function M.shown(history, chat_muted, muted)
   return out
 end
 
+-- remote-visitors.ts arrivals: the screen reader hears when others arrive in an empty view, at most
+-- every 30 s. a = { last = 0, at = -math.huge }; count is how many are drawn; now in seconds.
+function M.arrivals(a, count, now)
+  local text
+  if count > 0 and a.last == 0 and now - a.at > 30 then
+    text = count == 1 and "Another visitor is here." or ("%d other visitors are here."):format(count)
+    a.at = now
+  end
+  a.last = count
+  return text
+end
+
 return M

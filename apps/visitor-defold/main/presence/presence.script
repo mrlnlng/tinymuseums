@@ -12,6 +12,7 @@ local Site = require "main.site"
 local Account = require "main.account"
 local History = require "main.presence.history"
 local Page = require "main.presence.page"
+local PresenceChat = require "lua.presence_chat"
 
 local MAX_SHOWN = 8
 local HOP = 0.36 -- seconds a speaker hops for (HOP_MS)
@@ -73,6 +74,7 @@ end
 function init(self)
   self.rigs, self.shown, self.clock, self.t0 = {}, {}, 0, socket.gettime()
   self.dressed = {}
+  self.arrivals = { last = 0, at = -math.huge }
   Here.visitors, Here.here, Here.status = {}, 1, "idle"
   Page.install()
 end
@@ -158,6 +160,8 @@ function update(self, dt)
   end)
   local nearest, keep = {}, {}
   for i = 1, math.min(#all, MAX_SHOWN) do nearest[i] = all[i]; keep[all[i].pid] = true end
+  local heard = PresenceChat.arrivals(self.arrivals, #nearest, self.clock)
+  if heard then Page.announce(heard); probe("TM_PRESENCE announce " .. heard) end
   for pid in pairs(self.shown) do if not keep[pid] then forget(self, pid) end end
   table.sort(nearest, function(a, c) return a.pid < c.pid end)
 

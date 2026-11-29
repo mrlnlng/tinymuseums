@@ -55,3 +55,14 @@ test("presence chat: muted chat or a muted visitor stays out of the list, our ow
   local m = Chat.shown(h, true, {})
   eq(#m, 1); eq(m[1].pid, "self")
 end)
+
+test("presence chat: arrivals are announced when the view was empty, at most every 30 s", function()
+  local a = { last = 0, at = -math.huge }
+  eq(Chat.arrivals(a, 0, 0), nil)
+  eq(Chat.arrivals(a, 1, 1), "Another visitor is here.")
+  eq(Chat.arrivals(a, 2, 2), nil, "more arriving into company is quiet")
+  eq(Chat.arrivals(a, 0, 3), nil)
+  eq(Chat.arrivals(a, 3, 20), nil, "too soon after the last")
+  eq(Chat.arrivals(a, 0, 25), nil)
+  eq(Chat.arrivals(a, 3, 32), "3 other visitors are here.")
+end)

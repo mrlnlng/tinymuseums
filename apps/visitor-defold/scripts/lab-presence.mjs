@@ -123,6 +123,10 @@ try {
   await b.page.keyboard.down('ArrowRight'); await b.page.waitForTimeout(420); await b.page.keyboard.up('ArrowRight')
   await waitFor(a, /^TM_PRESENCE visitor /)
   await waitFor(b, /^TM_PRESENCE visitor /)
+  // remote-visitors.ts: a polite live region tells a screen reader someone arrived.
+  await waitFor(a, /^TM_PRESENCE announce Another visitor is here\.$/)
+  const live = await a.page.evaluate(() => [...document.querySelectorAll('[aria-live=polite]')].map((n) => n.textContent))
+  if (!live.includes('Another visitor is here.')) failures.push(`no live region says "Another visitor is here.": ${JSON.stringify(live)}`)
   await a.page.waitForTimeout(1500)
   await a.page.screenshot({ path: join(out, 'a-sees-b.png') })
   await b.page.screenshot({ path: join(out, 'b-sees-a.png') })

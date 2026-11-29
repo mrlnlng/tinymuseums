@@ -1,0 +1,50 @@
+-- The web's boxes at 390x844 (getBoundingClientRect of .closet-* and .mirror-view-*), measured from the
+-- dev server; lua/atelier.lua must lay out the same.
+local A = require "lua.atelier"
+
+local function box(r, x, y, w, h, what)
+  near(r.x, x, 0.6, what .. " x"); near(r.y, y, 0.6, what .. " y"); near(r.w, w, 0.6, what .. " w"); near(r.h, h, 0.6, what .. " h")
+end
+
+test("atelier: the closet lays out as the web's at 390x844", function()
+  local L = A.closet(390, 844)
+  box(L.stage, 12, 14, 366, 455.8, "stage")
+  box(L.spotlight, -41.1, 14, 472.2, 455.8, "spotlight")
+  box(L.podium, 74.1, 390.8, 241.8, 60.7, "podium")
+  box(L.tabs[1], 125, 483.3, 64, 42, "outfits tab")
+  box(L.tabs[2], 201, 483.3, 64, 42, "headpieces tab")
+  box(L.wheel, 12, 538.8, 366, 128, "wheel")
+  box(L.shuffle, 12, 723.8, 48, 48, "surprise me")
+  box(L.done, 318, 717.8, 60, 60, "wear this")
+  box(L.close, 334, 12, 44, 44, "close")
+  box(A.bubble(L.wheel, 0), 153, 548.8, 84, 84, "middle bubble")
+  box(A.bubble(L.wheel, 1), 251.3, 567.4, 63.8, 63.8, "next bubble")
+  box(A.bubble(L.wheel, -2), 18.4, 601.1, 43.7, 43.7, "second bubble back")
+  box(A.bubble(L.wheel, 3), 359.6, 636.8, 37.8, 37.8, "third bubble on")
+end)
+
+test("atelier: the mirror lays out as the web's at 390x844", function()
+  local L = A.mirror(390, 844)
+  box(L.frame, 58.7, 82, 272.6, 680, "frame")
+  box(L.glass, 97.4, 208.5, 199.5, 483.5, "glass")
+  box(L.prev, 6.9, 400, 44, 44, "previous")
+  box(L.next, 339.1, 400, 44, 44, "next")
+  box(L.reflection, 127.3, 247.1, 139.7, 420.7, "reflection")
+  near(L.gems[1].x, 126.9, 0.6, "first gem")
+  near(L.gems[4].x + L.gems[4].w, 126.9 + 136.3, 0.6, "last gem")
+  near(L.step, 131.7, 0.6, "reflection step")
+end)
+
+test("atelier: the door, the mirror's glass and the wardrobe answer taps", function()
+  local items = A.entrance(1.8)
+  -- The web's view at 390x844: camera x -2.26, 108.35 CSS px per unit, the floor 0.7766 of the way down.
+  local function at(px, py) return -2.26 + (px - 195) / 108.35, (844 * 0.7766 - py) / 108.35 end
+  eq(A.tap(items, at(104, 500)), "door") -- inside the web's "To the hall" button
+  eq(A.tap(items, at(300, 200)), nil)
+  eq(A.tap(items, 1.914, 1.2), "mirror")
+  eq(A.tap(items, 1.914, 2.55), nil) -- the frame's crown, above the glass
+  eq(A.tap(items, 4.056, 1.4), "wardrobe")
+  local lo, hi = A.camera_bounds()
+  ok(lo < A.FLOOR.min and hi > A.FLOOR.max)
+  ok(#A.backdrop(-6, 8, 6) > 10)
+end)

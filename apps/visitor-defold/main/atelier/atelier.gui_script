@@ -1,0 +1,356 @@
+-- The atelier's close-ups: the closet (ClosetView.tsx: two wheels, surprise me, wear this) and the mirror
+-- (MirrorView.tsx: swipe or turn through the characters, tap the one in the glass to become them).
+-- The room posts "open" { mode, kind, costume, bow, top }; this posts back "stage" with what to show
+-- the visitor in (mode nil when closed), then "dress" or "become". Layout: lua/atelier.lua, CSS px.
+local Atelier = require "lua.atelier"
+local Wardrobe = require "lua.wardrobe"
+local Owned = require "lua.owned"
+local Session = require "main.session"
+
+local ROOM, AUDIO = "atelier#atelier", "bootstrap:/audio#audio"
+local BACK, LEFT, RIGHT, PRESS = hash("back"), hash("left"), hash("right"), hash("press")
+local SLOP = 6 -- px before a press is a swipe (ClosetView, MirrorView)
+local OFFSETS = { -3, 3, -2, 2, -1, 1, 0 } -- drawn far first, the middle on top
+-- The pictures' width / height (tools/export-atelier.mjs output).
+local PICTURES = {
+  costume = { kiki = { "hanger-kiki", 168 / 182 }, ["cardigan-red"] = { "hanger-cardigan-red", 182 / 104 },
+    ["blue-floral"] = { "hanger-blue-floral", 141 / 182 }, ["gold-sequin"] = { "hanger-gold-sequin", 119 / 182 },
+    ["gold-cape"] = { "hanger-gold-cape", 154 / 182 }, tutu = { "hanger-tutu", 182 / 174 } },
+  bow = { kiki = { "head-kiki", 182 / 164 }, ["flower-crown"] = { "head-flower-crown", 182 / 96 },
+    ["hibiscus-blue"] = { "head-hibiscus-blue", 175 / 182 }, ["hibiscus-yellow"] = { "head-hibiscus-yellow", 175 / 182 },
+    ["hibiscus-pink"] = { "head-hibiscus-pink", 175 / 182 }, ["blue-cap"] = { "head-blue-cap", 182 / 134 },
+    ["daisy-clip"] = { "head-daisy-clip", 182 / 128 } },
+}
+local LISTS = { costume = Wardrobe.OUTFITS, bow = Wardrobe.HEADPIECES }
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function node(self, anim)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_texture(n, "atelier")
+  gui.play_flipbook(n, anim)
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+-- A rect in CSS px (y down) onto a NW-pivoted node (GUI y up).
+local function place(self, n, r, alpha)
+  gui.set_position(n, vmath.vector3(r.x, self.H - r.y, 0))
+  gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+  gui.set_color(n, vmath.vector4(1, 1, 1, alpha or 1))
+  gui.set_enabled(n, true)
+end
+
+local function text(self, size, color)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, "body")
+  gui.set_pivot(n, gui.PIVOT_W)
+  gui.set_scale(n, vmath.vector3(size / 32, size / 32, 1))
+  gui.set_color(n, color)
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+-- The wallet as the room last had it (Session.wallet), nil while a member's is on its way.
+local function wallet() return Session.wallet end
+
+local function inside(r, x, y) return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h end
+
+local function clear(self)
+  for _, n in ipairs(self.nodes or {}) do gui.delete_node(n) end
+  self.nodes = {}
+end
+
+-- The closet ------------------------------------------------------------------------------------------
+
+local function worn(self) return Wardrobe.settle_clash(self.wish, self.wish.last) end
+
+local function draft(self)
+  local w = worn(self)
+  return { costume = w.costume, top = w.top, bow = Wardrobe.choice_at(Wardrobe.HEADPIECES, self.position.bow) }
+end
+
+local function show_closet(self)
+  local L, d = self.L, draft(self)
+  msg.post(ROOM, "stage", { mode = "closet", kind = self.kind, costume = d.costume, bow = d.bow, top = d.top })
+  for i, s in ipairs({ "costume", "bow" }) do
+    local on = self.slot == s
+    gui.play_flipbook(self.tabs[i], on and "tab-on" or "tab-off")
+    gui.play_flipbook(self.tab_icons[i], (s == "costume" and "icon-outfits-" or "icon-headpieces-") .. (on and "on" or "off"))
+  end
+  local list, shift = LISTS[self.slot], self.drag / Atelier.SPACING
+  local w = worn(self)
+  for _, b in ipairs(self.bubbles) do
+    local id = Wardrobe.choice_at(list, self.position[self.slot] + b.offset)
+    local r, scale, alpha = Atelier.bubble(L.wheel, b.offset + shift)
+    local here = b.offset == 0
+    local wearing = self.slot == "costume" and Wardrobe.is_worn(w, id) or (self.slot == "bow" and id ~= nil and id == d.bow)
+    b.rect, b.id = r, id
+    local ring = 98 * scale
+    place(self, b.ring, { x = r.x + r.w / 2 - ring / 2, y = r.y + r.h / 2 - ring / 2, w = ring, h = ring }, alpha)
+    gui.set_enabled(b.ring, here)
+    place(self, b.bubble, r, alpha)
+    local pic = id and PICTURES[self.slot][id]
+    if pic then
+      gui.play_flipbook(b.pic, pic[1])
+      local box = 0.72 * r.w
+      local pw, ph = pic[2] >= 1 and box or box * pic[2], pic[2] >= 1 and box / pic[2] or box
+      place(self, b.pic, { x = r.x + (r.w - pw) / 2, y = r.y + (r.h - ph) / 2, w = pw, h = ph }, alpha)
+    else
+      gui.play_flipbook(b.pic, "none")
+      local s = 40 * scale
+      place(self, b.pic, { x = r.x + (r.w - s) / 2, y = r.y + (r.h - s) / 2, w = s, h = s }, alpha)
+    end
+    -- The tick: 26 px (31 with its ring) at the bubble's top right, 2 px out.
+    local tk = 31 * scale
+    place(self, b.tick, { x = r.x + (84 - 26 + 2 - 2.5) * scale, y = r.y + (-2 - 2.5) * scale, w = tk, h = tk }, alpha)
+    gui.set_enabled(b.tick, wearing)
+    -- .closet-seal: 20 px (23 with its ring) at the bubble's bottom right, 2 px in.
+    local sl = 23 * scale
+    place(self, b.seal, { x = r.x + (84 - 2 - 20 - 1.5) * scale, y = r.y + (84 - 2 - 20 - 1.5) * scale, w = sl, h = sl }, alpha)
+    gui.set_enabled(b.seal, id ~= nil and Owned.owns(wallet(), Owned.item_id(self.slot, id)))
+  end
+  -- The price under the middle piece while it is not kept (ClosetView chosen / priceOf).
+  local chosen = self.slot == "costume" and Wardrobe.choice_at(Wardrobe.OUTFITS, self.position.costume) or d.bow
+  local price = Owned.price_tag(wallet(), self.slot, chosen)
+  for _, n in ipairs({ self.price_pill, self.price_stamp, self.price_text }) do gui.set_enabled(n, price ~= nil) end
+  if price then
+    local digits = price >= 100 and 3 or 2
+    local w = digits == 3 and 49 or 46
+    local x, y = L.price.x - w / 2, L.price.y
+    gui.play_flipbook(self.price_pill, "price-" .. digits)
+    place(self, self.price_pill, { x = x, y = y, w = w, h = 24 })
+    place(self, self.price_stamp, { x = x + 5, y = y + 5, w = 14, h = 14 })
+    gui.set_text(self.price_text, tostring(price))
+    gui.set_position(self.price_text, vmath.vector3(x + 22, self.H - y - 12, 0))
+  end
+end
+
+local function open_closet(self, look)
+  local L = Atelier.closet(self.W, self.H)
+  self.L = L
+  self.slot = "costume"
+  self.position = { costume = Wardrobe.position_of(Wardrobe.OUTFITS, look.costume or look.top),
+    bow = Wardrobe.position_of(Wardrobe.HEADPIECES, look.bow) }
+  self.wish = { costume = look.costume, top = look.top, last = "top" }
+  self.drag = 0
+  self.close = node(self, "close"); place(self, self.close, L.close)
+  self.tabs, self.tab_icons = {}, {}
+  for i = 1, 2 do
+    self.tabs[i] = node(self, "tab-off"); place(self, self.tabs[i], L.tabs[i])
+    local t = L.tabs[i]
+    self.tab_icons[i] = node(self, "icon-outfits-off")
+    place(self, self.tab_icons[i], { x = t.x + 19, y = t.y + 8, w = 26, h = 26 })
+  end
+  self.bubbles = {}
+  for _, offset in ipairs(OFFSETS) do
+    self.bubbles[#self.bubbles + 1] = { offset = offset, ring = node(self, "ring"), bubble = node(self, "bubble"),
+      pic = node(self, "none"), tick = node(self, "worn"), seal = node(self, "seal") }
+  end
+  self.price_pill = node(self, "price-3")
+  self.price_stamp = node(self, "stamp")
+  self.price_text = text(self, 12, vmath.vector4(0xfb / 255, 0xd9 / 255, 0x9a / 255, 1))
+  self.shuffle = node(self, "shuffle"); place(self, self.shuffle, L.shuffle)
+  self.done = node(self, "done"); place(self, self.done, L.done)
+  show_closet(self)
+end
+
+-- Landing on a dress (or nothing) sets the dress layer; a top goes on only when tapped.
+local function wear_at(self, at, tapped)
+  local id = Wardrobe.choice_at(Wardrobe.OUTFITS, at)
+  if id and Wardrobe.layer_of(id) == "top" then
+    if tapped then self.wish = { costume = self.wish.costume, top = id, last = "top" } end
+    return
+  end
+  self.wish = { costume = id, top = self.wish.top, last = "costume" }
+end
+
+local function turn(self, by, tapped)
+  play("select")
+  if self.slot == "costume" then wear_at(self, self.position.costume + by, tapped) end
+  self.position[self.slot] = self.position[self.slot] + by
+end
+
+-- The middle piece tapped: a worn one comes off, an unworn top goes on, nothing clears all.
+local function tap_middle(self)
+  if self.slot ~= "costume" then return end
+  local id = Wardrobe.choice_at(Wardrobe.OUTFITS, self.position.costume)
+  play("select")
+  if id == nil then self.wish = { last = "costume" } return end
+  local place_ = Wardrobe.layer_of(id)
+  local w = self.wish
+  local nxt = { costume = w.costume, top = w.top, last = w.last }
+  if Wardrobe.is_worn(worn(self), id) then nxt[place_] = nil else nxt[place_] = id; nxt.last = place_ end
+  self.wish = nxt
+end
+
+local function shuffle(self)
+  local dresses, tops = {}, {}
+  for _, id in ipairs(Wardrobe.OUTFITS) do
+    if id then if Wardrobe.layer_of(id) == "top" then tops[#tops + 1] = id else dresses[#dresses + 1] = id end end
+  end
+  play("select")
+  local dress = dresses[math.random(#dresses)]
+  local l = Wardrobe.put_on({}, dress)
+  if math.random() < 0.5 and #tops > 0 then l = Wardrobe.put_on(l, tops[math.random(#tops)]) end
+  self.wish = { costume = l.costume, top = l.top, last = l.top == nil and "costume" or "top" }
+  local n = #Wardrobe.OUTFITS
+  local p = self.position.costume
+  self.position.costume = p - (p % n) + Wardrobe.position_of(Wardrobe.OUTFITS, l.costume) + n
+  self.position.bow = self.position.bow + math.random(#Wardrobe.HEADPIECES - 1)
+end
+
+-- The mirror ------------------------------------------------------------------------------------------
+
+local function show_mirror(self)
+  local kind = Wardrobe.kind_at(self.position)
+  msg.post(ROOM, "stage", { mode = "mirror", kind = kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top, drag = self.drag })
+  for i, g in ipairs(self.gems) do
+    local lit = Wardrobe.MIRROR_KINDS[i] == kind
+    local r = self.L.gems[i]
+    gui.play_flipbook(g, lit and "gem-lit" or "gem")
+    -- Lit: scale 1.2, its glow drawn in the image's margin (36 px for a 24 px gem).
+    local s = lit and r.w * 1.2 * 36 / 24 or r.w
+    place(self, g, { x = r.x + r.w / 2 - s / 2, y = r.y + r.h / 2 - s / 2, w = s, h = s })
+    -- .is-kept::after: a gold dot 46% of the gem wide, 14% out past its bottom right (with the gem's scale).
+    local k = lit and 1.2 or 1
+    local d, dot = r.w * k, self.kept_dots[i]
+    local cx, cy = r.x + r.w / 2 + d / 2, r.y + r.h / 2 + d / 2
+    local ds = 0.46 * d + 3
+    place(self, dot, { x = cx + 0.14 * d - 0.46 * d - 1.5, y = cy + 0.14 * d - 0.46 * d - 1.5, w = ds, h = ds })
+    gui.set_enabled(dot, Owned.allowed_character(wallet(), Wardrobe.MIRROR_KINDS[i]))
+  end
+end
+
+local function open_mirror(self, look)
+  local L = Atelier.mirror(self.W, self.H)
+  self.L = L
+  self.look = look
+  self.position = Wardrobe.position_of(Wardrobe.MIRROR_KINDS, look.kind)
+  self.drag = 0
+  self.close = node(self, "close"); place(self, self.close, L.close)
+  self.prev = node(self, "turn-back"); place(self, self.prev, L.prev)
+  self.next = node(self, "turn-next"); place(self, self.next, L.next)
+  self.gems = {}
+  self.kept_dots = {}
+  for i = 1, 4 do self.gems[i] = node(self, "gem") end
+  for i = 1, 4 do self.kept_dots[i] = node(self, "gem-kept") end
+  show_mirror(self)
+end
+
+-- Both ------------------------------------------------------------------------------------------------
+
+local function shut(self)
+  clear(self)
+  self.mode = nil
+  msg.post(ROOM, "stage", {})
+end
+
+local function show(self)
+  if self.mode == "closet" then show_closet(self) elseif self.mode == "mirror" then show_mirror(self) end
+end
+
+local function move(self, by)
+  if self.mode == "closet" then turn(self, by) else play("select"); self.position = self.position + by; self.drag = 0 end
+  show(self)
+end
+
+function init(self)
+  self.nodes = {}
+  self.W, self.H = gui.get_width(), gui.get_height()
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("focus") then
+    msg.post(".", "acquire_input_focus")
+  elseif message_id == hash("open") then
+    clear(self)
+    self.W, self.H = gui.get_width(), gui.get_height()
+    self.mode = message.mode
+    local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top }
+    self.kind = look.kind
+    if self.mode == "closet" then open_closet(self, look) else open_mirror(self, look) end
+    probe("TM_ATELIER open " .. self.mode)
+  end
+end
+
+local function tap(self, x, y)
+  local L = self.L
+  if inside(L.close, x, y) then play("close"); return shut(self) end
+  if self.mode == "mirror" then
+    if inside(L.prev, x, y) then return move(self, -1) end
+    if inside(L.next, x, y) then return move(self, 1) end
+    if inside(L.reflection, x, y) then
+      local kind = Wardrobe.kind_at(self.position)
+      shut(self)
+      msg.post(ROOM, "become", { kind = kind })
+      return
+    end
+    if not inside(L.frame, x, y) then play("close"); return shut(self) end
+    return
+  end
+  for i, s in ipairs({ "costume", "bow" }) do
+    if inside(L.tabs[i], x, y) then
+      if self.slot ~= s then play("select") end
+      self.slot = s
+      return show(self)
+    end
+  end
+  -- The middle bubble is on top, so it is checked first.
+  for i = #self.bubbles, 1, -1 do
+    local b = self.bubbles[i]
+    local r = b.rect
+    local cx, cy = r.x + r.w / 2, r.y + r.h / 2
+    if (x - cx) ^ 2 + (y - cy) ^ 2 <= (r.w / 2) ^ 2 then
+      if b.offset == 0 then tap_middle(self) else turn(self, b.offset, true) end
+      return show(self)
+    end
+  end
+  if inside(L.shuffle, x, y) then shuffle(self); return show(self) end
+  if inside(L.done, x, y) then
+    play("close")
+    local d = draft(self)
+    shut(self)
+    msg.post(ROOM, "dress", d)
+    return
+  end
+  if not (inside(L.stage, x, y) or inside(L.wheel, x, y)) then play("close"); shut(self) end
+end
+
+function on_input(self, action_id, action)
+  if not (self.mode and self.L) then return false end
+  if action_id == BACK and action.pressed then play("close"); shut(self); return true end
+  if (action_id == LEFT or action_id == RIGHT) and action.pressed then move(self, action_id == LEFT and -1 or 1); return true end
+  local x, y = action.x, self.H - action.y -- CSS px, y down
+  if action_id == PRESS and action.pressed then
+    local area = self.mode == "closet" and self.L.wheel or self.L.glass
+    self.press = { x = x, y = y, t = socket.gettime(), moved = false, swipe = inside(area, x, y) and x > 20 and x < self.W - 20 }
+  elseif action_id == nil and self.press then
+    local dx = x - self.press.x
+    if self.press.swipe and not self.press.moved and math.abs(dx) > SLOP then self.press.moved = true end
+    if self.press.moved then self.drag = dx; show(self) end
+  elseif action_id == PRESS and action.released and self.press then
+    local p = self.press
+    self.press = nil
+    if not p.moved then tap(self, x, y); return true end
+    local dx = x - p.x
+    local velocity = dx / math.max(1, (socket.gettime() - p.t) * 1000)
+    self.drag = 0
+    if self.mode == "closet" then
+      -- A long drag turns as many places as it crossed; a short one or a flick turns one.
+      local steps = dx > 0 and -math.floor(dx / Atelier.SPACING + 0.5) or math.floor(-dx / Atelier.SPACING + 0.5)
+      local by = steps ~= 0 and steps or Wardrobe.settle(0, dx, Atelier.SPACING, velocity)
+      if by ~= 0 then turn(self, by) end
+    else
+      local nxt = Wardrobe.settle(self.position, dx, self.L.step, velocity)
+      if nxt ~= self.position then play("select") end
+      self.position = nxt
+    end
+    show(self)
+  end
+  return true
+end

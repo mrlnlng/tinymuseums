@@ -1,0 +1,25 @@
+name: "atelier"
+instances {
+  id: "atelier"
+  prototype: "/main/atelier/atelier.go"
+}
+instances {
+  id: "ui"
+  prototype: "/main/atelier/ui.go"
+}
+instances {
+  id: "camera"
+  prototype: "/main/camera.go"
+  position {
+    z: 24.0
+  }
+}
+instances {
+  id: "title"
+  prototype: "/main/atelier/title.go"
+}
+instances {
+  id: "plaque"
+  prototype: "/main/atelier/plaque.go"
+}
+scale_along_z: 0

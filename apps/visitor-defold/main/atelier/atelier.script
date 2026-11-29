@@ -1,0 +1,324 @@
+-- The atelier (rooms/atelier/room.ts): its entrance (lua/atelier.lua), walked as the hall is with
+-- lua/traversal.lua, with the door back to the hall, the mirror (change character) and the wardrobe
+-- (change clothes). The close-ups' controls are main/atelier/atelier.gui_script; what they show the
+-- visitor in (the dim, the spotlight and podium, the mirror's frame and the figure) is drawn here in
+-- the world, in front of the room, so the figure is a live rig. A change is worn at once, kept in
+-- Session.outfit for the hall, and written to the member's outfit slot (PUT /api/me/slots/outfit).
+local Camera = require "lua.camera"
+local Traversal = require "lua.traversal"
+local Pointer = require "lua.pointer"
+local Atelier = require "lua.atelier"
+local Wardrobe = require "lua.wardrobe"
+local Outfit = require "lua.outfit"
+local Owned = require "lua.owned"
+local Net = require "lua.net"
+local C = require "lua.config"
+local Session = require "main.session"
+local Site = require "main.site"
+local Account = require "main.account"
+local Figure = require "main.figure"
+local OutfitStore = require "main.outfit_store"
+local fixture = require "main.fixture"
+
+local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
+local AUDIO, UI, HUD = "bootstrap:/audio#audio", "ui#gui", "bootstrap:/hud#hud"
+local TAP_PX = 12
+local STAGE_Z = 2
+-- The sound each change makes (Atelier.tsx CHANGE_SOUND).
+local CHANGE_SOUND = { costume_on = "confirm", costume_off = "select", character = "transition" }
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function spawn(it)
+  local id = factory.create("#items", vmath.vector3(it.x or 0, it.y or 0, it.z or 0))
+  local url = msg.url(nil, id, "sprite")
+  go.set(url, "size", vmath.vector3(it.w or 1, it.h or 1, 0))
+  sprite.play_flipbook(url, it.name or "white")
+  if it.color then go.set(url, "tint", vmath.vector4(it.color[1], it.color[2], it.color[3], it.color[4] or 1)) end
+  if it.flip then sprite.set_hflip(url, true) end
+  return { id = id, url = url }
+end
+
+local function look_line(l)
+  return ("%s %s %s %s"):format(l.kind, l.costume or "-", l.bow or "-", l.top or "-")
+end
+
+-- The outfit: the server's merged with what this session already chose (Session.outfit), so a change
+-- whose write has not landed yet still shows.
+local function adopt(self, member, doc)
+  local mine = Session.outfit
+  if mine and mine.member == member then doc = Outfit.merge(doc, mine.doc) end
+  Session.outfit = { member = member, doc = doc }
+  self.look = Wardrobe.look_of(doc)
+  self.visitor:wear(self.look)
+  probe("TM_ATELIER wear " .. look_line(self.look))
+end
+
+local function decode(body)
+  local ok, value = pcall(json.decode, body or "", { decode_null_as_userdata = true })
+  if not ok then return nil end
+  local function denull(v)
+    if v == json.null then return Outfit.NULL end
+    if type(v) == "table" then for k, x in pairs(v) do v[k] = denull(x) end end
+    return v
+  end
+  return denull(value)
+end
+
+local function load_member(self)
+  local api = Site.base("tiny.api_base")
+  Session.wallet = nil
+  if not api then Session.wallet = Owned.GUEST; return probe("TM_MEMBER none") end -- no network in this build
+  local room_gen = Session.gen
+  self.net = Net.new(function(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r)
+      if room_gen == Session.gen then done(r.status, r.response, r.headers) end
+    end, headers, body)
+  end, api)
+  self.net:set_member(nil, Account.token)
+  self.net:request({ path = "api/me", done = function(me)
+    local body = me.outcome == "ok" and decode(me.body) or nil
+    local id = type(body) == "table" and type(body.member) == "table" and body.member.id or nil
+    if type(id) ~= "string" then Session.wallet = Owned.GUEST; return probe("TM_MEMBER none") end
+    self.member = id
+    self.net:set_member(id, Account.token)
+    -- What the member keeps (store.ts refreshWallet); until it arrives nothing is taken off on leaving.
+    local tz = html5 and tonumber(html5.run("-new Date().getTimezoneOffset()")) or 0
+    self.net:request({ path = "api/wallet?tz=" .. tz, done = function(r)
+      local snapshot = r.outcome == "ok" and Owned.from_wallet(decode(r.body)) or nil
+      if snapshot then Session.wallet = snapshot end
+      probe("TM_ATELIER wallet " .. (snapshot and #snapshot.items or "none"))
+    end })
+    self.net:request({ path = "api/me/slots", done = function(r)
+      local slots = r.outcome == "ok" and decode(r.body) or nil
+      local stored = type(slots) == "table" and type(slots.slots) == "table" and slots.slots.outfit or nil
+      local doc = type(stored) == "table" and type(stored.version) == "number" and Outfit.upgrade(stored.version, stored.doc) or nil
+      adopt(self, id, doc or Outfit.empty())
+    end })
+  end })
+end
+
+-- The member's slot after a change; a guest's is kept on the device (main/outfit_store.lua).
+local function save(self, doc)
+  Session.outfit = { member = self.member, doc = doc }
+  if not (self.member and self.net) then OutfitStore.save(doc); return probe("TM_ATELIER kept guest") end
+  self.net:request({ method = "PUT", path = "api/me/slots/outfit", body = Wardrobe.body(doc), done = function(r)
+    local answer = r.outcome == "ok" and decode(r.body) or nil
+    local merged = type(answer) == "table" and Outfit.parse(answer.doc) or nil
+    if merged and Session.outfit and Session.outfit.member == self.member then
+      Session.outfit.doc = Outfit.merge(Session.outfit.doc, merged)
+    end
+    probe(("TM_ATELIER saved %d %s"):format(r.status, r.outcome))
+  end })
+end
+
+-- What the visitor wears now; `change` names the sound.
+local function wear(self, look, change)
+  local doc = Wardrobe.dress(Session.outfit and Session.outfit.doc or Outfit.empty(), look, socket.gettime() * 1000)
+  self.look = Wardrobe.look_of(doc)
+  self.visitor:wear(self.look)
+  if change then play(CHANGE_SOUND[change]) end
+  probe("TM_ATELIER wear " .. look_line(self.look))
+  save(self, doc)
+end
+
+-- The close-up's world part, placed in front of the camera from CSS-pixel rects.
+local function stage_rect(self, r, z, name, color, flip)
+  local k, W, H = self.view.k, self.view.W, self.view.H
+  return { name = name, color = color, flip = flip, z = STAGE_Z + z,
+    x = self.view.cx + (r.x + r.w / 2 - W / 2) * k, y = self.view.cy + (H / 2 - r.y - r.h / 2) * k, w = r.w * k, h = r.h * k }
+end
+
+local function clear_stage(self)
+  for _, s in ipairs(self.stage_sprites or {}) do go.delete(s.id) end
+  self.stage_sprites = {}
+  if self.stage_figure then self.stage_figure:delete(); self.stage_figure = nil end
+end
+
+local function build_stage(self)
+  for _, s in ipairs(self.stage_sprites or {}) do go.delete(s.id) end
+  self.stage_sprites = {}
+  local st, W, H = self.stage, self.view.W, self.view.H
+  local function add(it) self.stage_sprites[#self.stage_sprites + 1] = spawn(it) end
+  local dim = st.mode == "closet" and 0.8 or 0.74 -- rgb(30 4 4 / 0.8), / 0.74
+  add(stage_rect(self, { x = -2, y = -2, w = W + 4, h = H + 4 }, 0, "white", { 30 / 255, 4 / 255, 4 / 255, dim }))
+  local L
+  if st.mode == "closet" then
+    L = Atelier.closet(W, H)
+    add(stage_rect(self, L.spotlight, 0.01, "spotlight", { 1, 1, 1, 0.6 }))
+    add(stage_rect(self, L.podium, 0.02, "platform-blue"))
+  else
+    L = Atelier.mirror(W, H)
+    add(stage_rect(self, L.frame, 0.01, "mirror"))
+  end
+  self.stage_layout = L
+end
+
+function init(self)
+  msg.post(".", "acquire_input_focus")
+  msg.post(UI, "focus") -- the close-ups' controls take input before the room
+  self.t = Traversal.new()
+  self.t:reset(Atelier.START_X)
+  self.t.camera_x = Atelier.START_X
+  self.facing = Traversal.FIRST_FACING
+  self.last_x = self.t.x
+  self.pointer = Pointer.new()
+  self.lo, self.hi = Atelier.camera_bounds()
+  local mine = Session.outfit
+  self.look = mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }
+  self.visitor = Figure.new(self.look, function() probe("TM_RIG ready atelier") end)
+
+  local ww, wh = window.get_size()
+  local half = Camera.view_width(ww, wh) / 2
+  self.items = Atelier.entrance(half)
+  self.sprites = {}
+  for _, it in ipairs(Atelier.backdrop(self.lo - 1, self.hi + half + 1, 8)) do spawn(it) end
+  for _, it in ipairs(self.items) do
+    if it.name then
+      local s = spawn(it)
+      if it.name == "wardrobe-closed" then self.wardrobe = s end
+    end
+  end
+  -- The title and plaque: label text in its font's units, scaled to the web's font size in world units.
+  for _, words in ipairs({ { "title", Atelier.TITLE, 48, false }, { "plaque", Atelier.PLAQUE, 32, true } }) do
+    local id, spec, px, upper = words[1], words[2], words[3], words[4]
+    local s = spec.font / px
+    go.set_position(vmath.vector3(spec.x, spec.y, 0.3), id)
+    go.set_scale(vmath.vector3(s, s, 1), id)
+    label.set_text(id .. "#label", upper and spec.text:upper() or spec.text)
+    go.set(id .. "#label", "size", vmath.vector3(spec.w / s, 400, 0))
+  end
+  self.stage_sprites = {}
+  load_member(self)
+  probe("TM_ATELIER enter " .. look_line(self.look))
+end
+
+function final(self)
+  clear_stage(self)
+  msg.post(HUD, "cover", { on = false })
+  if self.visitor then self.visitor:delete() end
+end
+
+function update(self, dt)
+  if self.net then self.net:update(dt) end
+  local ww, wh = window.get_size()
+  local fh = Camera.frustum_height(ww, wh)
+  local vw = fh * ww / wh
+  local t = self.t
+  t:set_view(vw / ww, vw)
+  if not self.stage then
+    local count, step = Traversal.steps(dt)
+    for _ = 1, count do t:update(step, Atelier.FLOOR.min, Atelier.FLOOR.max) end
+    if t:take_jump() then play("jump") end
+  end
+  local cx = Camera.bounded_x(t.camera_x, vw, self.lo, self.hi)
+  local cy = Camera.center_y(fh)
+  go.set_position(vmath.vector3(cx, cy, fixture.world.camera_z), "camera")
+  local scale = window.get_display_scale()
+  local css_w, css_h = ww / scale, wh / scale
+  go.set("camera#camera", "orthographic_zoom", Camera.zoom(css_h, fh))
+  self.view = { cx = cx, cy = cy, k = fh / css_h, W = css_w, H = css_h }
+
+  local velocity = dt > 0 and (t.x - self.last_x) / dt or 0
+  self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
+  self.last_x = t.x
+  local b = fixture.bunny
+  local jump = t:jump_pose()
+  self.visitor:pose({ dt = dt, x = t.x, base = b.centerY - b.height / 2, rise = t.height, height = b.height, z = b.z,
+    moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
+    speed = math.abs(velocity) / C.move.maxSpeed, jump = jump })
+
+  local st = self.stage
+  if st and self.stage_figure then
+    local L = self.stage_layout
+    local x = st.mode == "closet" and css_w / 2 or (L.reflection.x + L.reflection.w / 2 + (st.drag or 0))
+    self.stage_figure:pose({ dt = dt, x = cx + (x - css_w / 2) * self.view.k, base = cy + (css_h / 2 - L.feet_y) * self.view.k,
+      height = L.figure_h * self.view.k, z = STAGE_Z + 0.1, moving = false, facing = st.mode == "mirror" and "left" or "right" })
+  end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("stage") then
+    -- The close-up is showing `look` (or has closed: no mode).
+    if not message.mode then
+      self.stage = nil
+      clear_stage(self)
+      msg.post(HUD, "cover", { on = false })
+      self.visitor:show(true)
+      msg.post("title", "enable"); msg.post("plaque", "enable")
+      sprite.play_flipbook(self.wardrobe.url, "wardrobe-closed")
+      return
+    end
+    local opening = not self.stage or self.stage.mode ~= message.mode
+    self.stage = { mode = message.mode, drag = message.drag or 0 }
+    if opening then
+      clear_stage(self)
+      build_stage(self)
+      -- The visitor is the one on the podium or in the glass now (the web's room figure is under its blur).
+      msg.post(HUD, "cover", { on = true })
+      self.visitor:show(false)
+      msg.post("title", "disable"); msg.post("plaque", "disable")
+      if message.mode == "closet" then sprite.play_flipbook(self.wardrobe.url, "wardrobe-open") end
+    end
+    local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top }
+    if self.stage_figure then self.stage_figure:wear(look) else self.stage_figure = Figure.new(look) end
+  elseif message_id == hash("become") then
+    if message.kind ~= self.look.kind then
+      wear(self, { kind = message.kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top }, "character")
+    end
+  elseif message_id == hash("dress") then
+    local l = self.look
+    if message.costume == l.costume and message.bow == l.bow and message.top == l.top then return end
+    local bare = message.costume == nil and message.bow == nil and message.top == nil
+    wear(self, { kind = l.kind, costume = message.costume, bow = message.bow, top = message.top }, bare and "costume_off" or "costume_on")
+  end
+end
+
+local function open(self, mode)
+  play("open")
+  local l = self.look
+  msg.post(UI, "open", { mode = mode, kind = l.kind, costume = l.costume, bow = l.bow, top = l.top })
+end
+
+function on_input(self, action_id, action)
+  if self.stage then return false end
+  local t = self.t
+  if action_id == LEFT or action_id == RIGHT then
+    local name = action_id == LEFT and "left" or "right"
+    if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end
+  elseif action_id == JUMP then
+    if action.pressed then t:jump() end
+  elseif action_id == PRESS then
+    local slop = TAP_PX * window.get_display_scale()
+    if action.pressed then
+      Pointer.press(self.pointer, action.screen_x, action.screen_y)
+      t:press(action.screen_x)
+    elseif action.released then
+      local what = Pointer.release(self.pointer, action.screen_x, action.screen_y, slop)
+      if what then t:release() end
+      if what == "tap" and self.view then
+        local ww, wh = window.get_size()
+        local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.view.cx, self.view.cy)
+        local tap = Atelier.tap(self.items, wx, wy)
+        probe(("TM_TAP %.4f %.4f %s"):format(wx, wy, tap or "none"))
+        if tap == "door" then
+          play("click")
+          -- Out through the door, whatever is not kept comes off (Atelier.tsx leave, ownedLook).
+          local kept = Owned.owned_look(self.look, Session.wallet)
+          if Owned.changed(kept, self.look) then wear(self, kept) end
+          Session.from = "atelier"
+          Session.enter("hall")
+        elseif tap == "mirror" or tap == "wardrobe" then
+          open(self, tap == "mirror" and "mirror" or "closet")
+        end
+      end
+    end
+  elseif action_id == nil then
+    if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then
+      t:drag(action.screen_x)
+    end
+  end
+end

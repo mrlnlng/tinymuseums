@@ -1,0 +1,153 @@
+images {
+  image: "/assets/atelier/wallpaper.png"
+}
+images {
+  image: "/assets/atelier/carpet.png"
+}
+images {
+  image: "/assets/atelier/curtains.png"
+}
+images {
+  image: "/assets/atelier/curtain-swag.png"
+}
+images {
+  image: "/assets/atelier/curtain-drape.png"
+}
+images {
+  image: "/assets/atelier/shelf.png"
+}
+images {
+  image: "/assets/atelier/cabinet.png"
+}
+images {
+  image: "/assets/atelier/jewelry-box.png"
+}
+images {
+  image: "/assets/atelier/perfume.png"
+}
+images {
+  image: "/assets/atelier/mirror.png"
+}
+images {
+  image: "/assets/atelier/wardrobe-closed.png"
+}
+images {
+  image: "/assets/atelier/wardrobe-open.png"
+}
+images {
+  image: "/assets/atelier/spotlight.png"
+}
+images {
+  image: "/assets/atelier/platform-blue.png"
+}
+images {
+  image: "/assets/atelier/door.png"
+}
+images {
+  image: "/assets/atelier/hanger-kiki.png"
+}
+images {
+  image: "/assets/atelier/hanger-cardigan-red.png"
+}
+images {
+  image: "/assets/atelier/hanger-blue-floral.png"
+}
+images {
+  image: "/assets/atelier/hanger-gold-sequin.png"
+}
+images {
+  image: "/assets/atelier/hanger-gold-cape.png"
+}
+images {
+  image: "/assets/atelier/hanger-tutu.png"
+}
+images {
+  image: "/assets/atelier/head-kiki.png"
+}
+images {
+  image: "/assets/atelier/head-flower-crown.png"
+}
+images {
+  image: "/assets/atelier/head-hibiscus-blue.png"
+}
+images {
+  image: "/assets/atelier/head-hibiscus-yellow.png"
+}
+images {
+  image: "/assets/atelier/head-hibiscus-pink.png"
+}
+images {
+  image: "/assets/atelier/head-blue-cap.png"
+}
+images {
+  image: "/assets/atelier/head-daisy-clip.png"
+}
+images {
+  image: "/assets/atelier/close.png"
+}
+images {
+  image: "/assets/atelier/turn-back.png"
+}
+images {
+  image: "/assets/atelier/turn-next.png"
+}
+images {
+  image: "/assets/atelier/done.png"
+}
+images {
+  image: "/assets/atelier/shuffle.png"
+}
+images {
+  image: "/assets/atelier/tab-off.png"
+}
+images {
+  image: "/assets/atelier/tab-on.png"
+}
+images {
+  image: "/assets/atelier/bubble.png"
+}
+images {
+  image: "/assets/atelier/ring.png"
+}
+images {
+  image: "/assets/atelier/none.png"
+}
+images {
+  image: "/assets/atelier/worn.png"
+}
+images {
+  image: "/assets/atelier/gem.png"
+}
+images {
+  image: "/assets/atelier/gem-lit.png"
+}
+images {
+  image: "/assets/atelier/seal.png"
+}
+images {
+  image: "/assets/atelier/gem-kept.png"
+}
+images {
+  image: "/assets/atelier/price-2.png"
+}
+images {
+  image: "/assets/atelier/price-3.png"
+}
+images {
+  image: "/assets/atelier/white.png"
+}
+images {
+  image: "/assets/atelier/icon-outfits-off.png"
+}
+images {
+  image: "/assets/atelier/icon-outfits-on.png"
+}
+images {
+  image: "/assets/atelier/icon-headpieces-off.png"
+}
+images {
+  image: "/assets/atelier/icon-headpieces-on.png"
+}
+images {
+  image: "/assets/atelier/stamp.png"
+}

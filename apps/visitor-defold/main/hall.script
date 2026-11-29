@@ -15,6 +15,7 @@ local Account = require "main.account"
 local Rig = require "lua.rig"
 local Net = require "lua.net"
 local Outfit = require "lua.outfit"
+local OutfitStore = require "main.outfit_store"
 local C = require "lua.config"
 local A11y = require "lua.a11y"
 
@@ -302,6 +303,13 @@ local function load_rig(self, kind)
   end)
 end
 
+local function wear_doc(self, doc)
+  local kind, dress, bow, top = Outfit.worn(doc)
+  self.outfit = { dress = dress, bow = bow, top = top }
+  load_rig(self, RIGS[kind] and kind or "bunny")
+  apply_outfit(self)
+end
+
 -- JSON null as lua/outfit.lua's NULL (a Lua table cannot hold nil).
 local function denull(v)
   if v == json.null then return Outfit.NULL end
@@ -343,7 +351,11 @@ local function load_member(self)
     if type(id) ~= "string" then
       -- A token the server no longer knows (expired, or signed out elsewhere): the app is signed out.
       if token and me.outcome == "ok" then msg.post("bootstrap:/account#account", "expired") end -- answered { member: null }
-      if self.outfit then self.outfit = nil; load_rig(self, "bunny"); apply_outfit(self) end
+      -- A guest wears what this device kept (main/outfit_store.lua, the atelier writes it).
+      local kept = OutfitStore.load(decode)
+      Session.outfit = kept and { doc = kept } or nil
+      if kept then wear_doc(self, kept)
+      elseif self.outfit then self.outfit = nil; load_rig(self, "bunny"); apply_outfit(self) end
       return probe("TM_MEMBER none")
     end
     self.net:set_member(id, token)
@@ -352,11 +364,12 @@ local function load_member(self)
       local slots = r.outcome == "ok" and decode(r.body) or nil
       local stored = type(slots) == "table" and type(slots.slots) == "table" and slots.slots.outfit or nil
       local doc = type(stored) == "table" and type(stored.version) == "number" and Outfit.upgrade(stored.version, stored.doc) or nil
+      -- A change made in the atelier whose write has not landed yet still shows.
+      local mine = Session.outfit
+      if mine and mine.member == id then doc = doc and Outfit.merge(doc, mine.doc) or mine.doc end
       if not doc then return probe("TM_RIG outfit none") end
-      local kind, dress, bow, top = Outfit.worn(doc)
-      self.outfit = { dress = dress, bow = bow, top = top }
-      load_rig(self, RIGS[kind] and kind or "bunny")
-      apply_outfit(self)
+      Session.outfit = { member = id, doc = doc }
+      wear_doc(self, doc)
     end })
   end })
 end
@@ -433,6 +446,12 @@ function init(self)
     if it.interactive and it.mask ~= false then hit.load(it.name) end
   end
   self.hall = Hall.new(load_json(BUNDLED .. "doors.json"))
+  -- Back from a room: at the door to it, clear of it, in what was chosen there.
+  for _, d in ipairs(Session.from and self.hall.door_defs or {}) do
+    if d.to == Session.from then self.t:reset(d.x + 0.85); self.t.camera_x = d.x + 0.85; self.last_x = self.t.x end
+  end
+  Session.from = nil
+  if Session.outfit then wear_doc(self, Session.outfit.doc) end
   self.hall:add_page(load_json(BUNDLED .. "after-0.json"))
   rebuild(self)
   self.spawned, self.tiles, self.shown = {}, {}, {}

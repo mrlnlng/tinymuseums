@@ -73,7 +73,12 @@ function update(self)
 end
 
 function on_message(self, message_id, message)
-  if message_id == hash("sound_state") then gui.set_text(self.state, message.enabled and "On" or "Off")
+  -- A room's full-screen close-up (the atelier's closet and mirror) covers the interface, as on the web.
+  if message_id == hash("cover") then
+    self.covered = message.on
+    gui.set_enabled(self.button, not message.on)
+    if message.on then gui.set_enabled(self.panel, false) end
+  elseif message_id == hash("sound_state") then gui.set_text(self.state, message.enabled and "On" or "Off")
   elseif message_id == hash("account_state") and self.account_state then
     self.signed_in = message.signed_in
     gui.set_text(self.account_state, not message.available and "Offline" or message.signed_in and "Sign out" or "Sign in")
@@ -81,7 +86,7 @@ function on_message(self, message_id, message)
 end
 
 function on_input(self, action_id, action)
-  if action_id ~= hash("press") then return false end
+  if action_id ~= hash("press") or self.covered then return false end
   local open = gui.is_enabled(self.panel)
   local on_button = gui.pick_node(self.button, action.x, action.y)
   local on_panel = open and gui.pick_node(self.panel, action.x, action.y)

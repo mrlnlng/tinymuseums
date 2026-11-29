@@ -1,0 +1,20 @@
+script: "/main/room/arranger.gui_script"
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+fonts {
+  name: "title"
+  font: "/main/gui/title.font"
+}
+textures {
+  name: "arranger"
+  texture: "/main/room/arranger.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 1024

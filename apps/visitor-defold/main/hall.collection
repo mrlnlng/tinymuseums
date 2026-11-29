@@ -25,3 +25,11 @@ instances {
   id: "presence"
   prototype: "/main/presence/presence.go"
 }
+embedded_instances {
+  id: "arranger"
+  data: "components {\n"
+  "  id: \"arranger\"\n"
+  "  component: \"/main/room/arranger.gui\"\n"
+  "}\n"
+  ""
+}

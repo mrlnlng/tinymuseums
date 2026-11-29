@@ -1,0 +1,9 @@
+images {
+  image: "/assets/minigames/round.png"
+}
+images {
+  image: "/assets/minigames/cross.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

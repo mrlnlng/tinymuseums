@@ -187,6 +187,12 @@ function M.gloom(placements)
   return dirt == 0 and 0 or math.min(0.86, 0.4 + dirt * 0.07)
 end
 
+-- PersonalRoom.tsx: no mess left (wear included), the letters' room-clean.
+function M.is_clean(placements)
+  for _, p in ipairs(placements) do if p.kind == "mess" then return false end end
+  return true
+end
+
 -- personal/room.ts lightOf: the attic windows' sun and the bare bulbs.
 function M.light(placements)
   local pane = SPEC.props["attic-window"]

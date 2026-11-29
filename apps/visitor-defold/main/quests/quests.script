@@ -1,0 +1,73 @@
+-- The letters' quest recorder over every room (lua/quests.lua), in the bootstrap collection. Messages to
+-- "bootstrap:/quests#quests":
+--   quest { kind, detail? }   -- features/letters events.ts reportQuestEvent, from any room or panel
+--   start                     -- the owner is in their room: letter 0 arrives the first time
+--   open { id }               -- a letter was read
+--   subscribe / unsubscribe   -> letters, now and on every change; the progress is Session.letters
+local Quests = require "lua.quests"
+local Net = require "lua.net"
+local Site = require "main.site"
+local Account = require "main.account"
+local Session = require "main.session"
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function load_member(self)
+  self.account_version = Account.version
+  self.net:set_member(nil, Account.token)
+  self.net:request({ path = "api/me", done = function(r)
+    local ok, me = pcall(json.decode, r.body or "")
+    local id = r.outcome == "ok" and ok and type(me) == "table" and type(me.member) == "table" and me.member.id or nil
+    if type(id) ~= "string" then id = nil end
+    self.net:set_member(id, Account.token)
+    self.quests:set_member(id)
+  end })
+end
+
+function init(self)
+  self.watchers = {}
+  self.base = Site.base("tiny.api_base")
+  self.net = Net.new(function(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+  end, self.base or "")
+  self.quests = Quests.new({
+    probe = probe,
+    request = function(method, path, body, done)
+      self.net:request({ method = method, path = path, body = body,
+        headers = body and { ["Content-Type"] = "application/json" } or nil, done = function(r)
+        local ok, decoded = pcall(json.decode, r.body or "")
+        done(r.status, ok and decoded or nil)
+      end })
+    end,
+    on_change = function(progress)
+      Session.letters = progress
+      for i = #self.watchers, 1, -1 do
+        if not pcall(msg.post, self.watchers[i], "letters") then table.remove(self.watchers, i) end
+      end
+    end,
+  })
+  if self.base then load_member(self) end
+end
+
+function update(self, dt)
+  self.net:update(dt)
+  if self.base and self.account_version ~= Account.version then load_member(self) end
+end
+
+function on_message(self, message_id, message, sender)
+  if message_id == hash("quest") then
+    self.quests:report(message.kind, message.detail)
+  elseif message_id == hash("start") then
+    self.quests:start()
+  elseif message_id == hash("open") then
+    self.quests:open(message.id)
+  elseif message_id == hash("subscribe") or message_id == hash("unsubscribe") then
+    for i = #self.watchers, 1, -1 do if self.watchers[i] == sender then table.remove(self.watchers, i) end end
+    if message_id == hash("subscribe") then
+      self.watchers[#self.watchers + 1] = sender
+      msg.post(sender, "letters")
+    end
+  end
+end

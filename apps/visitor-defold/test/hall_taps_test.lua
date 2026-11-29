@@ -84,6 +84,8 @@ test("hall taps: what each item earns, sounds and opens (room.ts tap)", function
   r = Taps.react({ name = "gift-shop-button", url = Hall.GIFT_SHOP_URL })
   eq(r.open, "url"); eq(r.url, "https://www.inspiratiq.art/"); eq(r.earn, nil)
   eq(Taps.react({ name = "door" }).sound, "click")
+  r = Taps.react({ name = "help-cat-1" })
+  eq(r.sound, "open"); eq(r.earn.source, "secret"); eq(r.earn.feature, "help")
   eq(Taps.react(nil).sound, nil)
 end)
 

@@ -23,7 +23,7 @@ local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
 local AUDIO, UI, HUD, KEEPS = "bootstrap:/audio#audio", "ui#gui", "bootstrap:/hud#hud", "ui#keeps"
-local ECONOMY = "bootstrap:/economy#economy"
+local ECONOMY, QUESTS = "bootstrap:/economy#economy", "bootstrap:/quests#quests"
 local TAP_PX = 12
 local STAGE_Z = 2
 -- The sound each change makes (Atelier.tsx CHANGE_SOUND).
@@ -191,6 +191,7 @@ function init(self)
   end
   self.stage_sprites = {}
   load_member(self)
+  msg.post(ECONOMY, "earn", { source = "secret", feature = "atelier" }) -- room.ts onShown
   probe("TM_ATELIER enter " .. look_line(self.look))
 end
 
@@ -281,10 +282,12 @@ function on_message(self, message_id, message)
     msg.post(KEEPS, "wallet")
     probe("TM_ATELIER wallet " .. (message.balance and #message.items or "none"))
   elseif message_id == hash("become") then
+    msg.post(QUESTS, "quest", { kind = "change-outfit" }) -- MirrorView: any tap on the reflection
     if message.kind ~= self.look.kind then
       wear(self, { kind = message.kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top }, "character")
     end
   elseif message_id == hash("dress") then
+    msg.post(QUESTS, "quest", { kind = "change-outfit" }) -- ClosetView: every Wear this
     local l = self.look
     if message.costume == l.costume and message.bow == l.bow and message.top == l.top then return end
     local bare = message.costume == nil and message.bow == nil and message.top == nil

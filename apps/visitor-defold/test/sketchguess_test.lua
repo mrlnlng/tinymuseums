@@ -1,5 +1,4 @@
 local SG = require "lua.sketchguess"
-local Reward = require "lua.reward"
 
 local function seq(...)
   local v, i = { ... }, 0
@@ -66,10 +65,3 @@ test("sketchguess: the share text is the web's", function()
     "Guess the Painting at Tiny\nSketch · easy\n⭐⭐⭐ " .. ("▫️"):rep(3) .. "\n3/6 stars +1 streak bonus\nhttps://x/museum")
 end)
 
-test("reward: a game claim carries a run id the server accepts", function()
-  local id = Reward.run_id(1764400000000, function() return 0.5 end)
-  ok(#id >= 8 and #id <= 40 and id:match("^[A-Za-z0-9_-]+$"), id)
-  local c = Reward.claim("colorrecall", 4, -420, id)
-  eq(c.source, "game"); eq(c.score, 4); eq(c.tzOffset, -420); eq(c.runId, id)
-  eq(Reward.claim("sketch", 0, 0, id), nil)
-end)

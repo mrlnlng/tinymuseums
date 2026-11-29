@@ -138,7 +138,8 @@ local function show(self, p)
   if p.url then
     http.request(p.url, "GET", function(_, _, r) show_image(self, gen, r.status == 200 and r.response or nil) end)
   end
-  -- Views count for an artist's own pieces (Walkthrough's piece_view).
+  -- Views count for an artist's own pieces (Walkthrough's piece_view and its view-artwork quest).
+  if p.artist_id and p.id then msg.post("bootstrap:/quests#quests", "quest", { kind = "view-artwork", detail = p.id }) end
   if self.base and p.artist_id then
     http.request(self.base .. "api/events", "POST", function() end, { ["content-type"] = "application/json" },
       json.encode({ kind = "piece_view", artistId = p.artist_id, pieceId = p.id }))

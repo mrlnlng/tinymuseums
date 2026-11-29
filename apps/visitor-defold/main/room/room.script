@@ -189,7 +189,13 @@ local function build(self, view)
   show_arrangement(self)
   self.max_x = self.width - Room.WALK_GAP
   self.ready = true
-  if self.can_edit then msg.post("#decor", "show", { mode = "idle", name = view.ownerName }) end
+  if self.can_edit then
+    msg.post("#decor", "show", { mode = "idle", name = view.ownerName })
+    -- PersonalRoom.tsx: a room cleaned before the letters existed still counts as clean
+    if Room.is_clean(type(view.placements) == "table" and view.placements or {}) then
+      msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" })
+    end
+  end
   probe(("TM_PERSONAL %s things=%d width=%d edit=%s open=%s"):format(view.slug, #self.items, self.width, tostring(self.can_edit), tostring(self.open)))
 end
 

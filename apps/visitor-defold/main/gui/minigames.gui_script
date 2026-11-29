@@ -6,13 +6,12 @@
 local Book = require "lua.sketchbook"
 local Color = require "lua.colorgame"
 local SG = require "lua.sketchguess"
-local Reward = require "lua.reward"
-local Net = require "lua.net"
 local Site = require "main.site"
-local Account = require "main.account"
 local Session = require "main.session"
 
 local AUDIO = "bootstrap:/audio#audio"
+local ECONOMY, QUESTS = "bootstrap:/economy#economy", "bootstrap:/quests#quests"
+local BEST_KEY = "tm:colorrecall:best" -- ColorRecall.tsx BEST_KEY
 local BACK, PRESS = hash("back"), hash("press")
 local SIZE = { ui = 32, body = 32, title = 48 }
 -- Letter spacing in Defold's units: the web's em spacing reads about 1.5 times as wide, and the engine
@@ -45,12 +44,6 @@ local SAVE = sys.get_save_file("TinyMuseums", "minigames")
 local saved = sys.load(SAVE) or {}
 local function remember(key, value) saved[key] = value; sys.save(SAVE, saved) end
 local function recall(key) return saved[key] end
-
-local function tz_offset()
-  if html5 then return tonumber(html5.run("-new Date().getTimezoneOffset()")) or 0 end
-  local now = os.time()
-  return math.floor(os.difftime(now, os.time(os.date("!*t", now))) / 60 + 0.5)
-end
 
 ---------------------------------------------------------------- drawing
 
@@ -205,36 +198,21 @@ end
 
 ---------------------------------------------------------------- rewards
 
--- earn('game', ...): a member's claim goes to the server; a guest's is not kept (the web's carry and
--- invite live in its economy store, not yet in this game).
-local function claim(self, e)
-  local body = self.base and Reward.claim(e.game, e.score, tz_offset(), Reward.run_id(socket.gettime() * 1000))
-  if not body then return end
-  local function transport(method, url, headers, payload, done)
-    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, payload)
-  end
-  local net = Net.new(transport, self.base)
-  self.net = net
-  local token = Account.token
-  net:set_member(nil, token)
-  net:request({ path = "api/me", done = function(me)
-    local ok, data = pcall(json.decode, me.body or "")
-    local id = ok and type(data) == "table" and type(data.member) == "table" and data.member.id or nil
-    if type(id) ~= "string" then return probe("TM_CLAIM guest " .. e.game .. " " .. e.score) end
-    net:set_member(id, token)
-    net:request({ method = "POST", path = "api/wallet/claim?tz=" .. body.tzOffset, body = json.encode(body), done = function(r)
-      probe(("TM_CLAIM %s %d %s"):format(e.game, e.score, tostring(r.status)))
-    end })
-  end })
+-- earn('game', ...) through the economy service: the toast, the outbox and a guest's carry and invite.
+local function claim(e)
+  local score = math.floor(tonumber(e.score) or 0)
+  if score <= 0 then return end
+  msg.post(ECONOMY, "earn", { source = "game", game = e.game, score = math.min(score, 100) })
+  probe(("TM_CLAIM %s %d"):format(e.game, score))
 end
 
 local function events(self, list)
   for _, e in ipairs(list or {}) do
     if e.sound then play(e.sound) end
     if e.save then remember(e.save, e.value) end
-    if e.best then remember("tiny-museum:colorrecall-best", e.best) end
-    if e.earn then claim(self, e.earn) end
-    if e.quest then probe("TM_QUEST " .. e.quest) end
+    if e.best then remember(BEST_KEY, e.best) end
+    if e.earn then claim(e.earn) end
+    if e.quest then msg.post(QUESTS, "quest", { kind = e.quest }) end
   end
 end
 
@@ -791,7 +769,7 @@ open_view = function(self, view)
   local was = self.view
   self.view = view
   if view == "color" then
-    self.color = Color.new(tonumber(recall("tiny-museum:colorrecall-best")) or 0)
+    self.color = Color.new(tonumber(recall(BEST_KEY) or recall("tiny-museum:colorrecall-best")) or 0)
     play("open")
   elseif view == "sketch" then
     release_textures(self)
@@ -834,7 +812,6 @@ end
 function update(self, dt)
   if not self.view then return end
   self.W, self.H = gui.get_width(), gui.get_height()
-  if self.net then self.net:update(dt) end
   if self.view == "color" and self.color then
     local before = self.color.phase .. tostring(self.color.round)
     self.color:tick(dt)

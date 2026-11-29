@@ -5,6 +5,6 @@ embedded_instances {
 }
 embedded_instances {
   id: "shadow"
-  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"shadow\\\"\\nmaterial: \\\"/builtins/materials/sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/cat.atlas\\\"\\n}\\n\"\n}\n"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"shadow\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/cat.atlas\\\"\\n}\\n\"\n}\n"
 }
 scale_along_z: 0

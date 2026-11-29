@@ -115,6 +115,7 @@ local function adopt(self, member, doc)
   Session.outfit = { member = member, doc = doc }
   self.look = Wardrobe.look_of(doc)
   self.visitor:wear(self.look)
+  self.reflection:wear(self.look)
   for _, p in ipairs(self.pieces) do p.shown = worn_on_stand(self, p.id) and 0 or 1 end
   msg.post(KEEPS, "look", self.look)
   probe("TM_ATELIER wear " .. look_line(self.look))
@@ -152,7 +153,7 @@ local function load_member(self)
       local slots = r.outcome == "ok" and decode(r.body) or nil
       local stored = type(slots) == "table" and type(slots.slots) == "table" and slots.slots.outfit or nil
       local doc = type(stored) == "table" and type(stored.version) == "number" and Outfit.upgrade(stored.version, stored.doc) or nil
-      adopt(self, id, doc or Outfit.empty())
+      adopt(self, id, OutfitStore.claim(self.net, doc, decode) or Outfit.empty())
     end })
   end })
 end
@@ -176,6 +177,7 @@ local function wear(self, look, change)
   local doc = Wardrobe.dress(Session.outfit and Session.outfit.doc or Outfit.empty(), look, socket.gettime() * 1000)
   self.look = Wardrobe.look_of(doc)
   self.visitor:wear(self.look)
+  self.reflection:wear(self.look)
   msg.post(KEEPS, "look", self.look)
   if change then play(CHANGE_SOUND[change]) end
   probe("TM_ATELIER wear " .. look_line(self.look))
@@ -190,9 +192,57 @@ local function stage_rect(self, r, z, name, color, flip)
 end
 
 local function clear_stage(self)
+  self.pop, self.pop_t = nil, nil
   for _, s in ipairs(self.stage_sprites or {}) do go.delete(s.id) end
   self.stage_sprites = {}
   if self.stage_figure then self.stage_figure:delete(); self.stage_figure = nil end
+  for _, s in pairs(self.slides or {}) do s.figure:delete() end
+  self.slides = {}
+end
+
+-- MirrorView: the reflections at position -2..2, the one here lit, its neighbours at 0.42 peeking in
+-- at the glass's edges; a turn slides them along (340 ms), a drag carries them with the finger.
+local SLIDE_S = 0.34
+local POP_EASE = Keeps.bezier(0, 0, 0.58, 1)
+local function sync_slides(self, m)
+  local wanted = {}
+  for offset = -2, 2 do wanted[m.position + offset] = true end
+  for at, s in pairs(self.slides) do
+    if not wanted[at] then s.figure:delete(); self.slides[at] = nil end
+  end
+  for at in pairs(wanted) do
+    local look = { kind = Wardrobe.kind_at(at), costume = m.costume, bow = m.bow, top = m.top }
+    local offset = at - m.position
+    local x, alpha = offset * self.stage_layout.step, offset == 0 and 1 or 0.42
+    local s = self.slides[at]
+    if s then
+      s.figure:wear(look)
+      if s.to ~= x then s.from, s.to, s.from_a, s.to_a, s.t = s.x, x, s.alpha, alpha, 0 end
+    else
+      self.slides[at] = { figure = Figure.new(look), x = x, to = x, from = x, alpha = alpha, to_a = alpha, from_a = alpha, t = SLIDE_S }
+    end
+  end
+  local kinds = {}
+  for offset = -2, 2 do kinds[#kinds + 1] = Wardrobe.kind_at(m.position + offset) end
+  probe("TM_MIRROR " .. table.concat(kinds, " "))
+end
+
+-- cubic-bezier(0.22, 1, 0.36, 1) is the ease-out quint; a drag moves them with no transition.
+local function pose_slides(self, dt, css_w, css_h)
+  local L, k, st, v = self.stage_layout, self.view.k, self.stage, self.view
+  local scale = window.get_display_scale()
+  local g = L.glass
+  local clip = { g.x * scale, (css_h - g.y - g.h) * scale, (g.x + g.w) * scale, (css_h - g.y) * scale }
+  local centre = L.reflection.x + L.reflection.w / 2
+  for _, s in pairs(self.slides) do
+    s.t = st.drag ~= 0 and SLIDE_S or math.min(SLIDE_S, s.t + dt)
+    local p = s.t / SLIDE_S
+    local e = 1 - (1 - p) ^ 5
+    s.x, s.alpha = s.from + (s.to - s.from) * e, s.from_a + (s.to_a - s.from_a) * p
+    s.figure:pose({ dt = dt, x = v.cx + (centre + s.x + st.drag - css_w / 2) * k, base = v.cy + (css_h / 2 - L.feet_y) * k,
+      height = L.figure_h * k, z = STAGE_Z + (s.to == 0 and 0.2 or 0.1), moving = false, facing = "left",
+      clip = clip, alpha = s.alpha })
+  end
 end
 
 local function build_stage(self)
@@ -207,11 +257,34 @@ local function build_stage(self)
     L = Atelier.closet(W, H)
     add(stage_rect(self, L.spotlight, 0.01, "spotlight", { 1, 1, 1, 0.6 }))
     add(stage_rect(self, L.podium, 0.02, "platform-blue"))
+    local g = L.stage
+    self.pop = spawn(stage_rect(self, { x = g.x + 0.16 * g.w, y = g.y + 0.22 * g.h, w = 0.68 * g.w, h = 0.8 * g.h }, 0.15, "pop"))
+    go.set(self.pop.url, "tint.w", 0)
+    self.stage_sprites[#self.stage_sprites + 1] = self.pop
+    self.pop_key, self.pop_t = nil, nil
   else
     L = Atelier.mirror(W, H)
     add(stage_rect(self, L.frame, 0.01, "mirror"))
   end
   self.stage_layout = L
+end
+
+-- mirror-reflection.ts: a second rig copies the visitor's every step into the entrance mirror's glass,
+-- standing as far behind the wall's foot (y = 0) as the visitor stands before it, a little smaller.
+local DEPTH_SCALE = 0.92
+local function pose_reflection(self, dt, t, velocity, jump)
+  local b, g, v = fixture.bunny, self.glass, self.view
+  local h = b.height * DEPTH_SCALE
+  local on = not self.stage and t.x + h > g.x - g.w / 2 and t.x - h < g.x + g.w / 2
+  if on ~= self.reflection.visible then self.reflection:show(on); probe("TM_REFLECTION " .. (on and "on" or "off")) end
+  if not on then return end
+  local scale = window.get_display_scale()
+  local function fx(x) return (v.W / 2 + (x - v.cx) / v.k) * scale end
+  local function fy(y) return (v.H / 2 + (y - v.cy) / v.k) * scale end
+  self.reflection:pose({ dt = dt, x = t.x, base = math.max(0, -(b.centerY - b.height / 2)), rise = t.height * DEPTH_SCALE,
+    height = h, z = 0.32, moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
+    speed = math.abs(velocity) / C.move.maxSpeed, jump = jump, shadow = false,
+    clip = { fx(g.x - g.w / 2), fy(g.y - g.h / 2), fx(g.x + g.w / 2), fy(g.y + g.h / 2) } })
 end
 
 function init(self)
@@ -227,6 +300,7 @@ function init(self)
   local mine = Session.outfit
   self.look = mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }
   self.visitor = Figure.new(self.look, function() probe("TM_RIG ready atelier") end)
+  self.reflection = Figure.new(self.look)
   msg.post(KEEPS, "look", self.look)
 
   local ww, wh = window.get_size()
@@ -236,6 +310,7 @@ function init(self)
   for _, it in ipairs(Atelier.backdrop(self.lo - 1, self.hi + half + 1, 8)) do spawn(it) end
   self.pieces = {}
   for _, it in ipairs(self.items) do
+    if it.tap == "mirror" then self.glass = it end
     if it.name then
       local s = spawn(it)
       if it.name == "wardrobe-closed" then self.wardrobe = s end
@@ -255,7 +330,7 @@ function init(self)
     label.set_text(id .. "#label", upper and spec.text:upper() or spec.text)
     go.set(id .. "#label", "size", vmath.vector3(spec.w / s, 400, 0))
   end
-  self.stage_sprites = {}
+  self.stage_sprites, self.slides = {}, {}
   load_member(self)
   msg.post(ECONOMY, "earn", { source = "secret", feature = "atelier" }) -- room.ts onShown
   probe("TM_ATELIER enter " .. look_line(self.look))
@@ -266,6 +341,7 @@ function final(self)
   clear_stage(self)
   msg.post(HUD, "cover", { on = false })
   if self.visitor then self.visitor:delete() end
+  if self.reflection then self.reflection:delete() end
 end
 
 function update(self, dt)
@@ -298,6 +374,8 @@ function update(self, dt)
     moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
     speed = math.abs(velocity) / C.move.maxSpeed, jump = jump })
 
+  pose_reflection(self, dt, t, velocity, jump)
+
   -- The keep stamps follow the visitor's drawn box, in CSS px.
   local k = self.view.k
   local feet = b.centerY - b.height / 2 + t.height
@@ -306,11 +384,19 @@ function update(self, dt)
   if key ~= self.box_key then self.box_key = key; msg.post(KEEPS, "visitor", vbox) end
 
   local st = self.stage
-  if st and self.stage_figure then
+  if self.pop_t and self.pop then
+    -- closet-pop, 420 ms ease-out: 0 -> 1 at 30% -> 0.
+    self.pop_t = self.pop_t + dt
+    local p = math.min(1, self.pop_t / 0.42)
+    local a = p < 0.3 and POP_EASE(p / 0.3) or 1 - POP_EASE((p - 0.3) / 0.7)
+    go.set(self.pop.url, "tint.w", a)
+    if p >= 1 then self.pop_t = nil end
+  end
+  if st and st.mode == "mirror" then pose_slides(self, dt, css_w, css_h)
+  elseif st and self.stage_figure then
     local L = self.stage_layout
-    local x = st.mode == "closet" and css_w / 2 or (L.reflection.x + L.reflection.w / 2 + (st.drag or 0))
-    self.stage_figure:pose({ dt = dt, x = cx + (x - css_w / 2) * self.view.k, base = cy + (css_h / 2 - L.feet_y) * self.view.k,
-      height = L.figure_h * self.view.k, z = STAGE_Z + 0.1, moving = false, facing = st.mode == "mirror" and "left" or "right" })
+    self.stage_figure:pose({ dt = dt, x = cx, base = cy + (css_h / 2 - L.feet_y) * self.view.k,
+      height = L.figure_h * self.view.k, z = STAGE_Z + 0.1, moving = false, facing = "right" })
   end
 end
 
@@ -339,6 +425,10 @@ function on_message(self, message_id, message)
       msg.post("title", "disable"); msg.post("plaque", "disable")
       if message.mode == "closet" then sprite.play_flipbook(self.wardrobe.url, "wardrobe-open") end
     end
+    if message.mode == "mirror" then return sync_slides(self, message) end
+    -- .closet-pop: each new choice lands with a soft flash on the podium (keyed by what is worn).
+    local key = ("%s|%s|%s"):format(message.costume or "-", message.top or "-", message.bow or "-")
+    if key ~= self.pop_key then self.pop_key, self.pop_t = key, 0 end
     local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top }
     if self.stage_figure then self.stage_figure:wear(look) else self.stage_figure = Figure.new(look) end
   elseif message_id == hash("keep") then
@@ -362,6 +452,28 @@ function on_message(self, message_id, message)
   end
 end
 
+-- Each unkept thing's home on screen (CSS px): a character the mirror, a piece its stand, the rest the
+-- wardrobe. Returns how long the flight lasts (s).
+local function fly_home(self)
+  local things = Keeps.stamps(self.look, Session.wallet)
+  if #things == 0 or not self.view then return 0 end
+  local v = self.view
+  local function css(it) return { x = v.W / 2 + (it.x - v.cx) / v.k, y = v.H / 2 - (it.y - v.cy) / v.k } end
+  local homes = {}
+  for _, it in ipairs(self.items) do
+    if it.name == "mirror" then homes.mirror = css(it)
+    elseif it.name == "wardrobe-closed" then homes.wardrobe = css(it)
+    elseif it.piece then homes[it.piece] = css(it) end
+  end
+  local out = {}
+  for _, st in ipairs(things) do
+    local to = st.part == "character" and homes.mirror or homes[st.id] or homes.wardrobe
+    if to then out[#out + 1] = { item_id = st.item_id, part = st.part, id = st.id, x = to.x, y = to.y } end
+  end
+  msg.post(KEEPS, "fly", { things = out })
+  return #out > 0 and 0.65 + (#out - 1) * 0.09 or 0
+end
+
 local function open(self, mode)
   play("open")
   local l = self.look
@@ -369,7 +481,7 @@ local function open(self, mode)
 end
 
 function on_input(self, action_id, action)
-  if self.stage then return false end
+  if self.stage or self.leaving then return false end
   local t = self.t
   if action_id == LEFT or action_id == RIGHT then
     local name = action_id == LEFT and "left" or "right"
@@ -390,12 +502,16 @@ function on_input(self, action_id, action)
         local tap = Atelier.tap(self.items, wx, wy)
         probe(("TM_TAP %.4f %.4f %s"):format(wx, wy, tap or "none"))
         if tap == "door" then
+          if self.leaving then return end
+          self.leaving = true
           play("click")
-          -- Out through the door, whatever is not kept comes off (Atelier.tsx leave, ownedLook).
+          -- Out through the door, whatever is not kept comes off (Atelier.tsx leave, ownedLook) and flies
+          -- home (atelier.ts flyHome) before the room goes.
+          local flight = fly_home(self)
           local kept = Owned.owned_look(self.look, Session.wallet)
           if Owned.changed(kept, self.look) then wear(self, kept) end
           Session.from = "atelier"
-          Session.enter("hall")
+          timer.delay(flight, false, function() Session.enter("hall") end)
         elseif tap == "mirror" or tap == "wardrobe" then
           if tap == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
           else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end

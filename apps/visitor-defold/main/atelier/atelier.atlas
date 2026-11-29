@@ -200,6 +200,9 @@ images {
   image: "/assets/atelier/beacon.png"
 }
 images {
+  image: "/assets/atelier/pop.png"
+}
+images {
   image: "/assets/atelier/white.png"
 }
 images {

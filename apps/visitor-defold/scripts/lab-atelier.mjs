@@ -44,6 +44,7 @@ let member = null
 let stored = null // the member's outfit slot row on the fixture server
 const puts = []
 const buys = []
+const claims = []
 let wallet = { balance: 300, items: ['costume:kiki'] }
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
@@ -77,6 +78,12 @@ const server = createServer(async (req, res) => {
     if (wallet.balance < price) return json(402, { error: 'insufficient' })
     wallet = { balance: wallet.balance - price, items: [...wallet.items, itemId] }
     return json(200, { ...wallet, bait: {} })
+  }
+  if (path === '/api/wallet/claim' && req.method === 'POST') {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    claims.push(body)
+    return json(200, { ...wallet, bait: {}, results: [] })
   }
   if (path === '/api/events') return res.writeHead(204).end()
   if (path === '/api/hall') {
@@ -196,13 +203,21 @@ async function visit(who, keeps) {
   check(await waitFor(() => seen(/^TM_ATELIER wear bunny kiki/), 5000), `"wear this" dresses the visitor: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).join(' | ')}`)
   await page.waitForTimeout(800)
   await shot(`${who}-dressed`)
+  // The entrance mirror shows the visitor walking before it (mirror-reflection.ts).
+  await walkTo(L.mirror.x, 0.6)
+  check(await waitFor(() => seen(/^TM_REFLECTION on/), 3000), 'the visitor is reflected in the entrance mirror')
+  await page.waitForTimeout(500)
+  await shot(`${who}-reflection`)
   // The mirror: one along, then become them.
   await tapWorld(L.mirror)
   check(await waitFor(() => seen(/^TM_ATELIER open mirror/), 5000), 'the glass opens the mirror')
+  check(seen(/^TM_ATELIER hand/), 'the first mirror of the session shows the swipe hint')
   await page.waitForTimeout(800)
   await press(L.next.x, L.next.y)
   await page.waitForTimeout(800)
   await shot(`${who}-mirror`)
+  check(lines.filter((l) => /^TM_MIRROR /.test(l)).at(-1) === 'TM_MIRROR bruce bunny cat otter bruce',
+    `the cat stands in the glass between its neighbours: ${lines.filter((l) => /^TM_MIRROR /.test(l)).at(-1)}`)
   await press(L.reflection.x, L.reflection.y)
   check(await waitFor(() => seen(/^TM_ATELIER wear cat kiki/), 5000), `the reflection becomes the cat: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).at(-1)}`)
   await page.waitForTimeout(1500)
@@ -210,6 +225,12 @@ async function visit(who, keeps) {
   // Back out: the hall wears it.
   const back = lines.length
   await tapWorld(L.door)
+  if (who === 'guest') {
+    // What a guest cannot keep comes off and flies home (the Kiki dress to the wardrobe) before the room goes.
+    check(await waitFor(() => lines.slice(back).some((l) => /^TM_KEEPS fly [1-9]/.test(l)), 3000), `what is not kept flies home: ${lines.slice(back).filter((l) => /TM_KEEPS fly/.test(l)).join(' | ')}`)
+    await page.waitForTimeout(250)
+    await shot(`${who}-fly-home`)
+  }
   check(await waitFor(() => seen(/^TM_ROOM enter hall [2-9]/), 10000), 'the door goes back to the hall')
   const after = () => lines.slice(back)
   check(await waitFor(() => after().includes(`TM_RIG outfit ${keeps}`) && after().includes('TM_RIG ready cat'), 10000), `the hall wears what was kept (${keeps}): ${after().filter((l) => /TM_RIG/.test(l)).join(' | ')}`)
@@ -252,11 +273,23 @@ await open()
 check(await waitFor(() => seen(/^TM_RIG ready cat/), 20000), `after a reload the guest is still the cat: ${lines.filter((l) => /TM_RIG/.test(l)).join(' | ')}`)
 await page.close()
 
-// A member: written to the slot.
+// Signing in, the guest's device outfit (the cat) joins the member's slot (store.ts claim) and is synced.
 member = 'member-1'
-stored = { version: 3, doc: { character: { v: 'bunny', at: 1 }, costume: { v: null, at: 0 }, bow: { v: null, at: 0 }, top: { v: null, at: 0 } } }
+const fresh = () => ({ version: 3, doc: { character: { v: 'bunny', at: 1 }, costume: { v: null, at: 0 }, bow: { v: null, at: 0 }, top: { v: null, at: 0 } } })
+stored = fresh()
+await open()
+check(await waitFor(() => seen(/^TM_OUTFIT claimed 200 ok/), 15000) && puts.length === 1 && JSON.parse(puts[0]).doc.character.v === 'cat',
+  `the guest's outfit is merged into the member's slot: ${puts[0]}`)
+check(await waitFor(() => seen(/^TM_RIG ready cat/), 10000), 'the member wears the claimed cat')
+check(await page.evaluate(() => localStorage.getItem('tm_slot:anon:outfit')) === null, 'the device copy is cleared once claimed')
+await page.close()
+puts.length = 0
+
+// A member: written to the slot.
+stored = fresh()
 await open()
 await visit('member', 'kiki - -')
+check(claims.some((c) => /"secret"/.test(c) && /"atelier"/.test(c)), `entering earns the atelier secret: ${claims.filter((c) => /atelier/.test(c)).join(' | ')}`)
 const last = puts.length ? JSON.parse(puts.at(-1)) : null
 check(puts.length >= 2 && last.version === 3 && last.doc.character.v === 'cat' && last.doc.costume.v === 'kiki' && last.doc.character.at > 1,
   `each change PUTs the slot: ${puts.length} PUTs, last ${puts.at(-1)}`)

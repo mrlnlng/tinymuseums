@@ -6,9 +6,12 @@ local Atelier = require "lua.atelier"
 local Wardrobe = require "lua.wardrobe"
 local Owned = require "lua.owned"
 local Session = require "main.session"
+local OutfitStore = require "main.outfit_store"
+local Keeps = require "lua.keeps"
 
 local ROOM, AUDIO = "atelier#atelier", "bootstrap:/audio#audio"
 local BACK, LEFT, RIGHT, PRESS = hash("back"), hash("left"), hash("right"), hash("press")
+local HAND_KEY = "tm:atelier:mirror-hint"
 local SLOP = 6 -- px before a press is a swipe (ClosetView, MirrorView)
 local OFFSETS = { -3, 3, -2, 2, -1, 1, 0 } -- drawn far first, the middle on top
 -- The pictures' width / height (tools/export-atelier.mjs output).
@@ -63,6 +66,7 @@ local function inside(r, x, y) return x >= r.x and x <= r.x + r.w and y >= r.y a
 local function clear(self)
   for _, n in ipairs(self.nodes or {}) do gui.delete_node(n) end
   self.nodes = {}
+  self.hand = nil
 end
 
 -- The closet ------------------------------------------------------------------------------------------
@@ -208,7 +212,7 @@ end
 
 local function show_mirror(self)
   local kind = Wardrobe.kind_at(self.position)
-  msg.post(ROOM, "stage", { mode = "mirror", kind = kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top, drag = self.drag })
+  msg.post(ROOM, "stage", { mode = "mirror", kind = kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top, drag = self.drag, position = self.position })
   for i, g in ipairs(self.gems) do
     local lit = Wardrobe.MIRROR_KINDS[i] == kind
     local r = self.L.gems[i]
@@ -239,7 +243,37 @@ local function open_mirror(self, look)
   self.kept_dots = {}
   for i = 1, 4 do self.gems[i] = node(self, "gem") end
   for i = 1, 4 do self.kept_dots[i] = node(self, "gem-kept") end
+  -- .mirror-view-hand, once a session: a ring tapping the glass (34% of it wide, a 3 px white border).
+  self.hand = nil
+  if not OutfitStore.flag(HAND_KEY, true) then
+    OutfitStore.set_flag(HAND_KEY, true)
+    local g, d = L.glass, 0.34 * L.glass.w
+    self.hand = gui.new_pie_node(vmath.vector3(g.x + g.w / 2, self.H - (g.y + 0.52 * g.h), 0), vmath.vector3(d, d, 0))
+    gui.set_inner_radius(self.hand, d / 2 - 3)
+    gui.set_perimeter_vertices(self.hand, 64)
+    gui.set_color(self.hand, vmath.vector4(1, 1, 1, 0))
+    self.nodes[#self.nodes + 1] = self.hand
+    self.hand_t = 0
+    probe("TM_ATELIER hand")
+  end
   show_mirror(self)
+end
+
+-- mirror-view-tap: 1.1 s, ease-out, after 0.6 s, twice; 0.3 -> 0.45 (shown) -> 1.1 (gone).
+local HAND_EASE = Keeps.bezier(0, 0, 0.58, 1)
+function update(self, dt)
+  if not self.hand then return end
+  self.hand_t = self.hand_t + dt
+  local u = self.hand_t - 0.6
+  if u >= 2.2 then gui.set_color(self.hand, vmath.vector4(1, 1, 1, 0)); self.hand = nil; return end
+  local k, a = 0.3, 0
+  if u >= 0 then
+    local p = (u % 1.1) / 1.1
+    if p < 0.2 then local e = HAND_EASE(p / 0.2); k, a = 0.3 + 0.15 * e, e
+    else local e = HAND_EASE((p - 0.2) / 0.8); k, a = 0.45 + 0.65 * e, 1 - e end
+  end
+  gui.set_scale(self.hand, vmath.vector3(k, k, 1))
+  gui.set_color(self.hand, vmath.vector4(1, 1, 1, 0.9 * a))
 end
 
 -- Both ------------------------------------------------------------------------------------------------

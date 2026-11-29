@@ -122,6 +122,9 @@ const CONTROLS = {
   beacon: svg(64, 64, `<defs><radialGradient id="b" cx="0.5" cy="0.52" r="0.5"><stop offset="0" stop-color="rgb(255,240,190)" stop-opacity="0.42"/>` +
     `<stop offset="0.52" stop-color="rgb(255,228,160)" stop-opacity="0.12"/><stop offset="0.76" stop-color="rgb(255,228,160)" stop-opacity="0"/></radialGradient></defs>` +
     `<ellipse cx="32" cy="33.3" rx="34.6" ry="29.4" fill="url(#b)"/>`),
+  // .closet-pop: rgb(255 236 170 / 0.4) fading out by 70% of an ellipse (drawn round, stretched to it).
+  pop: svg(64, 64, `<defs><radialGradient id="p" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="rgb(255,236,170)" stop-opacity="0.4"/>` +
+    `<stop offset="0.7" stop-color="rgb(255,236,170)" stop-opacity="0"/></radialGradient></defs><rect width="64" height="64" fill="url(#p)"/>`),
   white: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#fff"/></svg>',
 }
 const HANGER = 'M12 5.5a1.8 1.8 0 1 1 1.8 1.8c-.9 0-1.8.6-1.8 1.5v.7M12 9.5 3 16.5h18z'

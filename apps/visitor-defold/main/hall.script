@@ -377,6 +377,7 @@ local function load_member(self)
       -- A change made in the atelier whose write has not landed yet still shows.
       local mine = Session.outfit
       if mine and mine.member == id then doc = doc and Outfit.merge(doc, mine.doc) or mine.doc end
+      doc = OutfitStore.claim(self.net, doc, decode)
       if not doc then return probe("TM_RIG outfit none") end
       Session.outfit = { member = id, doc = doc }
       wear_doc(self, doc)

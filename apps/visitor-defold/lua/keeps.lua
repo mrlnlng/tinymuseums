@@ -82,4 +82,75 @@ function M.purse(text_w, safe_top)
   return { x = 14, y = 152 + (safe_top or 0), w = w, h = 1 + 6 + 20 + 6 + 1 }
 end
 
+-- The stamps' CSS animations (globals.css keep-*), as values at t seconds since each began.
+-- A CSS cubic-bezier(x1, y1, x2, y2) timing function: progress p (0..1) to eased progress.
+local function bezier(x1, y1, x2, y2)
+  local function at(a, b, u) return 3 * a * u * (1 - u) ^ 2 + 3 * b * u * u * (1 - u) + u ^ 3 end
+  return function(p)
+    local lo, hi = 0, 1
+    for _ = 1, 30 do
+      local mid = (lo + hi) / 2
+      if at(x1, x2, mid) < p then lo = mid else hi = mid end
+    end
+    return at(y1, y2, (lo + hi) / 2)
+  end
+end
+M.bezier = bezier
+local EASE_IN_OUT, EASE_OUT = bezier(0.42, 0, 0.58, 1), bezier(0, 0, 0.58, 1)
+local BACK_OUT = bezier(0.34, 1.56, 0.64, 1)
+
+-- Keyframes { {at, value}, ... } (at 0..1), each segment eased by `ease`.
+local function frames(list, p, ease)
+  for i = 2, #list do
+    local a, b = list[i - 1], list[i]
+    if p <= b[1] then return a[2] + (b[2] - a[2]) * ease((p - a[1]) / (b[1] - a[1])) end
+  end
+  return list[#list][2]
+end
+
+-- keep-drop, 380 ms: a new stamp falls 14 px into place from 0.6 size; dy (px down), scale, alpha.
+M.DROP = 0.38
+function M.drop(t)
+  if t >= M.DROP then return 0, 1, 1 end
+  local e = BACK_OUT(t / M.DROP)
+  return -14 * (1 - e), 0.6 + 0.4 * e, e
+end
+
+-- keep-breathe, 1.8 s, forever: a ready stamp's ring swells to 1.08 and fades to 0.75.
+function M.breathe(t)
+  local p = (t % 1.8) / 1.8
+  return frames({ { 0, 1 }, { 0.5, 1.08 }, { 1, 1 } }, p, EASE_IN_OUT), frames({ { 0, 1 }, { 0.5, 0.75 }, { 1, 1 } }, p, EASE_IN_OUT)
+end
+
+-- keep-nudge, 420 ms: let go early, the ring flicks a quarter round clockwise and back (degrees).
+M.CUE = 0.42
+function M.nudge(t)
+  if t >= M.CUE then return 0 end
+  return frames({ { 0, 0 }, { 0.4, 90 }, { 1, 0 } }, t / M.CUE, EASE_OUT)
+end
+
+-- keep-shake, 420 ms (the stamp's face, and the purse): px across.
+function M.shake(t)
+  if t >= M.CUE then return 0 end
+  return frames({ { 0, 0 }, { 0.2, -4 }, { 0.4, 4 }, { 0.6, -4 }, { 0.8, 4 }, { 1, 0 } }, t / M.CUE, EASE_IN_OUT)
+end
+
+-- keep-thunk, 650 ms, kept: the face presses down, springs up, then shrinks away; scale, alpha, glow (0..1).
+M.THUNK = 0.65
+function M.thunk(t)
+  local p = math.min(1, t / M.THUNK)
+  local scale = frames({ { 0, 1 }, { 0.25, 0.8 }, { 0.55, 1.12 }, { 1, 0.4 } }, p, EASE_OUT)
+  return scale, 1 - EASE_OUT(p), frames({ { 0, 0 }, { 0.25, 0 }, { 0.55, 1 }, { 1, 0 } }, p, EASE_OUT)
+end
+
+-- keep-hint, 1.4 s after 0.4 s, three times: a ring closing in on the first stamp; scale, alpha (nil when over).
+function M.hint(t)
+  local u = t - 0.4
+  if u < 0 then return 1.3, 0 end
+  if u >= 3 * 1.4 then return nil end
+  local p = (u % 1.4) / 1.4
+  return frames({ { 0, 1.3 }, { 0.25, 1 }, { 0.8, 0.85 }, { 1, 0.85 } }, p, EASE_IN_OUT),
+    frames({ { 0, 0 }, { 0.25, 1 }, { 0.8, 1 }, { 1, 0 } }, p, EASE_IN_OUT)
+end
+
 return M

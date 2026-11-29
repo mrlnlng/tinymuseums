@@ -32,6 +32,25 @@ function M.save(doc)
   end
 end
 
+-- On sign-in the guest's device outfit joins the member's slot (shared/lib/slots/store.ts claim: merge the
+-- anon doc into the member's, drop the anon copy, then sync). doc: the member's slot doc (or nil); net: a
+-- lua/net.lua client signed in as the member. Returns the doc to wear.
+function M.claim(net, doc, decode)
+  local device = M.load(decode)
+  if not device then return doc end
+  local merged = Outfit.merge(doc or Outfit.empty(), device)
+  if html5 then
+    html5.run("(function(){try{localStorage.removeItem('" .. KEY .. "')}catch(e){}})()")
+  else
+    os.remove(save_path())
+  end
+  net:request({ method = "PUT", path = "api/me/slots/outfit", body = Wardrobe.body(merged), done = function(r)
+    local line = ("TM_OUTFIT claimed %d %s"):format(r.status or 0, r.outcome)
+    if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+  end })
+  return merged
+end
+
 -- The atelier's "seen" flags under the web's keys: localStorage ('1'), or sessionStorage when `session`.
 -- Off the web, kept in the save file, or for the session only.
 local session_flags = {}

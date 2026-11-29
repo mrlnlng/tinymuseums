@@ -13,6 +13,8 @@ local RIGS = {
 
 local M = {}
 M.__index = M
+local LOADING = {}
+local NO_CLIP = vmath.vector4(-1e5, -1e5, 1e5, 1e5)
 
 -- look: { kind, costume, bow, top }; ready(figure) once the rig stands.
 function M.new(look, ready)
@@ -68,11 +70,21 @@ function M:wear(look)
   if kind == self.kind then return dress(self) end
   self.kind = kind
   self.spec = Rig.SPECS[kind]
-  collectionfactory.load("#" .. kind .. "_rig", function(_, url, ok)
+  local factory_url = msg.url("#" .. kind .. "_rig")
+  local key = tostring(factory_url)
+  local function done(ok)
     if self.kind ~= kind or self.deleted then return end
     if not ok then return print("TM_RIG load failed " .. kind) end
     unload(self)
-    loaded(self, kind, collectionfactory.create(url))
+    loaded(self, kind, collectionfactory.create(factory_url))
+  end
+  -- One load per factory at a time: several figures of one body (the mirror's) wait on the same load.
+  if LOADING[key] then LOADING[key][#LOADING[key] + 1] = done; return end
+  LOADING[key] = { done }
+  collectionfactory.load(factory_url, function(_, _, ok)
+    local waiting = LOADING[key]
+    LOADING[key] = nil
+    for _, f in ipairs(waiting) do f(ok) end
   end)
 end
 
@@ -101,6 +113,12 @@ function M:pose(o)
     else play_idle(self, 0.1) end
   end
   if anim == "walk" then go.set(m, "cursor", r.phase > 0.5 and 1 - (1 - r.phase) * w or r.phase * w) end
+  -- o.clip: a window in framebuffer px { x0, y0, x1, y1 } (a mirror's glass); o.alpha: its opacity.
+  local clip = o.clip and vmath.vector4(o.clip[1], o.clip[2], o.clip[3], o.clip[4]) or NO_CLIP
+  local a = o.alpha or 1
+  go.set(m, "clip", clip)
+  go.set(m, "tint", vmath.vector4(a, a, a, a))
+  for _, p in ipairs(self.pins) do go.set(p.url, "clip", clip); go.set(p.url, "tint.w", a) end
   local sx, sy, lift = Rig.pose(r, spec)
   local k, feet, center = Rig.place(spec, o.height)
   local rise = o.rise or 0
@@ -111,7 +129,8 @@ function M:pose(o)
   local sdx, sdy, sw, shh, sa = Rig.shadow(r, spec, k)
   go.set_position(vmath.vector3(o.x + sdx, o.base + sdy, o.z - 0.02), self.shadow_go)
   go.set(self.shadow_url, "size", vmath.vector3(sw, shh, 0))
-  go.set(self.shadow_url, "tint.w", o.shadow == false and 0 or sa)
+  go.set(self.shadow_url, "clip", clip)
+  go.set(self.shadow_url, "tint.w", o.shadow == false and 0 or sa * a)
   for _, p in ipairs(self.pins) do
     local chain = {}
     for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end

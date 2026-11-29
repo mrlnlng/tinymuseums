@@ -18,7 +18,7 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
 
 | Phase | State |
 | --- | --- |
-| 0 · portable foundation | Done on this host. CI workflow (`.github/workflows/defold.yml`) runs on GitHub; its first 4 runs failed in the smoke test, fixed in `6dc3774` (below), a passing run not yet seen |
+| 0 · portable foundation | Done on this host. CI workflow (`.github/workflows/defold.yml`) runs on GitHub; its first 4 runs failed in the smoke test, fixed in `6dc3774` (below), which passes on GitHub |
 | 1 · engine core | Mostly done. Open: the decode stall (below), separate world and interface scaling (no interface exists yet), on-device numbers |
 | 2 · characters, look, interface | All four bodies (bunny, cat, otter, Bruce) with costumes by mesh, the chest bow's spring, idle breathing, twitches and blinks; the hall's scenery; the hall's sounds and music; a settings panel; the screen-reader list follows the camera. Open: blinks while walking, the jump pose, shadows, `layers.ts` conflicts, the cafe cat's loop, the sign and gift-shop text, tapping doors and props, streaming the other bodies' textures |
 | 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client, server sign-in for installed apps and native presence tickets (awaiting review), installed-app sign-in in the game (phones by app scheme, desktop by loopback, token in the platform's secure store; not yet run on a device), members' letters synced, photo uploads idempotent, replaced media retired after 30 days, hall pages carry a revision and a cache age. The hall reads the member's outfit. Open: device runs, writing the outfit back, content-hashed frame keys, CDN rules for owner-only media |
@@ -50,7 +50,7 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
   - Checked in a fresh clone, which has no `out/fixture-media` either. The old script failed 2 of 7 runs,
     and 3 of 3 with Chrome's CPU throttled 4x. The new one passed 3 of 3 throttled and 6 of 6 not. With a
     request for an absent painting injected into its first run, the old script failed as on GitHub, and
-    the new one passed and named the painting it skipped. A passing run on GitHub is not yet confirmed. CI covers the web build only; Android, Windows and iOS go through Defold's build server.
+    the new one passed and named the painting it skipped. The run for `6dc3774` passed on GitHub. CI covers the web build only; Android, Windows and iOS go through Defold's build server.
 - Built here: HTML5 (release, debug, hooks), Windows x64 and iOS (unsigned). Launched and tested end to end:
   HTML5 only. Windows was not launched under Wine this session; iOS needs a signed build on macOS.
 

@@ -195,6 +195,7 @@ local function hit_visitor(self, x, y)
 end
 
 function on_input(self, action_id, action)
+  if Here.covered then return false end
   if Chat.input(self.chat, action_id, action) then return true end
   if action_id ~= PRESS then return false end
   -- A press the card or a visitor took keeps its release too, so the room never sees half a tap.

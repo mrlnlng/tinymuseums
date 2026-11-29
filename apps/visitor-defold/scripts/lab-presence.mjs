@@ -33,9 +33,10 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const randomPid = () => Math.random().toString(36).slice(2, 14).padEnd(12, 'x')
 // Every page's visitor has a closed room, the native one an open room (the player card's two looks).
 const OPEN_HOME = 'r-labroom1', SHUT_HOME = 'r-shutroom'
-const ticketFor = async (seed, native = false, home = SHUT_HOME) => {
+const ROOMS = new Set([ROOM, 'atelier', OPEN_HOME])
+const ticketFor = async (seed, native = false, home = SHUT_HOME, room = ROOM) => {
   const exp = Date.now() + (native ? 60_000 : 600_000)
-  const ticket = await signTicket({ pid: randomPid(), name: nameFromSeed(seed), room: ROOM, exp, home, ...(native ? { kind: 'native' } : {}) }, SECRET)
+  const ticket = await signTicket({ pid: randomPid(), name: nameFromSeed(seed), room, exp, home, ...(native ? { kind: 'native' } : {}) }, SECRET)
   return { ticket, exp, url: `http://127.0.0.1:${ROOM_PORT}` }
 }
 
@@ -45,13 +46,17 @@ const server = createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
     const { room, seed } = JSON.parse(body || '{}')
-    if (room !== ROOM || !Number.isInteger(seed)) return res.writeHead(400).end('{"error":"invalid"}')
+    if (!ROOMS.has(room) || !Number.isInteger(seed)) return res.writeHead(400).end('{"error":"invalid"}')
     res.writeHead(200, { 'content-type': 'application/json' })
-    return res.end(JSON.stringify(await ticketFor(seed)))
+    return res.end(JSON.stringify(await ticketFor(seed, false, SHUT_HOME, room)))
   }
   const json = (body) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
   if (path === `/api/rooms/${OPEN_HOME}`) return json({ open: true, published: [{ id: 'wall1', kind: 'finish', ref: 'wallpaper-pink-stripes', zone: 'wallpaper', x: 0 }, { id: 'base1', kind: 'finish', ref: 'baseboard-short', zone: 'baseboard', x: 0 }] })
   if (path === `/api/rooms/${SHUT_HOME}`) return json({ open: false })
+  if (path === '/api/bootstrap' && new URL(req.url, 'http://x').searchParams.get('room') === OPEN_HOME) {
+    return json({ v: 1, doors: [], room: { slug: OPEN_HOME, ownerName: 'Lab Owner', width: 20, open: true, canEdit: false,
+      placements: [{ id: 'wall1', kind: 'finish', ref: 'wallpaper-pink-stripes', zone: 'wallpaper', x: 0 }] } })
+  }
   if (path.startsWith('/api/')) return res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"not_found"}')
   const file = normalize(join(root, path === '/' ? 'index.html' : path))
   if (!file.startsWith(root) || !existsSync(file)) return res.writeHead(404).end()
@@ -290,6 +295,29 @@ try {
   from = b.lines.length
   await setHidden(false)
   await waitFor(b, /^TM_PRESENCE open /, 15_000, from)
+
+  // Presence in the other rooms (join-room.ts keys): A went into the open room through the card's door;
+  // B follows by its address (?room=). Then both go to the atelier (test-hooks builds: window.__tmRoom).
+  const meet = async (key, shotName) => {
+    await waitFor(a, new RegExp(`^TM_PRESENCE join ${key}$`), 20_000, aFrom)
+    await waitFor(b, new RegExp(`^TM_PRESENCE join ${key}$`), 20_000, bFrom)
+    await waitFor(a, /^TM_PRESENCE visitor .+ bunny$/, 20_000, aFrom)
+    await waitFor(b, /^TM_PRESENCE visitor /, 20_000, bFrom)
+    await b.page.waitForTimeout(3000) // the atelier's curtain holds the visitor until it lifts
+    await b.page.keyboard.down('ArrowRight'); await b.page.waitForTimeout(600); await b.page.keyboard.up('ArrowRight')
+    await a.page.waitForTimeout(2500)
+    await a.page.screenshot({ path: join(out, `a-${shotName}.png`) })
+    await b.page.screenshot({ path: join(out, `b-${shotName}.png`) })
+  }
+  let aFrom = 0, bFrom = b.lines.length
+  await b.page.goto(`${origin}/index.html?room=${OPEN_HOME}`)
+  await meet(OPEN_HOME, 'personal')
+  aFrom = a.lines.length; bFrom = b.lines.length
+  const hooks = await a.page.evaluate(() => { window.__tmRoom = 'atelier'; return new Promise((r) => setTimeout(() => r(window.__tmRoom === ''), 1500)) })
+  if (hooks) {
+    await b.page.evaluate(() => { window.__tmRoom = 'atelier' })
+    await meet('atelier', 'atelier')
+  } else console.log('atelier presence not checked: this bundle has no test hooks (build with bench/defold/test-hooks.settings)')
   console.log(`room server: ${welcome.peers.length} peers before the bot joined`)
 } catch (e) {
   failures.push(String(e?.stack ?? e))

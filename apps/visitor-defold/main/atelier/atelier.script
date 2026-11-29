@@ -15,6 +15,7 @@ local Keeps = require "lua.keeps"
 local Net = require "lua.net"
 local C = require "lua.config"
 local Session = require "main.session"
+local Here = require "main.presence.here"
 local Site = require "main.site"
 local Account = require "main.account"
 local Figure = require "main.figure"
@@ -298,6 +299,7 @@ function init(self)
   self.last_x = self.t.x
   self.pointer = Pointer.new()
   self.lo, self.hi = Atelier.camera_bounds()
+  msg.post("presence#presence", "join", { room = "atelier" }) -- atelier/room.ts presence.key
   local mine = Session.outfit
   self.look = mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }
   self.visitor = Figure.new(self.look, function() msg.post(LOADING, "ready"); probe("TM_RIG ready atelier") end,
@@ -377,6 +379,10 @@ function update(self, dt)
     speed = math.abs(velocity) / C.move.maxSpeed, jump = jump })
 
   pose_reflection(self, dt, t, velocity, jump)
+  local l = self.look or {}
+  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = l.top,
+    look = { kind = l.kind or "bunny", costume = l.costume, bow = l.bow } }
+  Here.camera, Here.figure, Here.covered = { x = cx, y = cy, height = fh }, b, self.stage ~= nil
 
   -- The keep stamps follow the visitor's drawn box, in CSS px.
   local k = self.view.k

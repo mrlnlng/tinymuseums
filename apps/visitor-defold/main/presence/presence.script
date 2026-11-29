@@ -81,7 +81,7 @@ function final(self)
   if self.presence then self.presence:dispose() end
   for pid in pairs(self.shown) do forget(self, pid) end
   for kind, state in pairs(self.rigs) do if state == "ready" then collectionfactory.unload(factory(kind)) end end
-  Here.visitors, Here.people, Here.say, Here.status, Here.self, Here.camera, Here.joined = {}, {}, nil, "idle", nil, nil, false
+  Here.visitors, Here.people, Here.say, Here.status, Here.self, Here.camera, Here.joined, Here.covered = {}, {}, nil, "idle", nil, nil, false, nil
 end
 
 local function join(self, room)
@@ -130,6 +130,11 @@ function update(self, dt)
   -- Wall time, not summed dt: the engine clamps dt, and a hidden tab ticks only once a second (main/presence/page.lua).
   self.clock = socket.gettime() - self.t0
   Socket.poll()
+  -- A room's full-screen close-up (the atelier's closet and mirror) covers the interface, as on the web.
+  if (Here.covered == true) ~= (self.covered == true) then
+    self.covered = Here.covered == true
+    msg.post("#interface", self.covered and "disable" or "enable")
+  end
   local p = self.presence
   if not p then return end
   Page.poll()

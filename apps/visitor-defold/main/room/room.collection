@@ -1,5 +1,9 @@
 name: "personal"
 instances {
+  id: "presence"
+  prototype: "/main/presence/presence.go"
+}
+instances {
   id: "room"
   prototype: "/main/room/room.go"
 }

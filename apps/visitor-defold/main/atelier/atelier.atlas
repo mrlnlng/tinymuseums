@@ -218,5 +218,14 @@ images {
   image: "/assets/atelier/icon-headpieces-on.png"
 }
 images {
+  image: "/assets/atelier/sparkle-0.png"
+}
+images {
+  image: "/assets/atelier/sparkle-1.png"
+}
+images {
+  image: "/assets/atelier/sparkle-2.png"
+}
+images {
   image: "/assets/atelier/stamp.png"
 }

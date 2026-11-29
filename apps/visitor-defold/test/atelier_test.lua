@@ -72,3 +72,13 @@ test("atelier: glint stars and beacons follow the web's keyframes", function()
   near(A.star_delay(1100, 0.16), (1100 * 0.013 % 2.6 + 16 * 0.031) % 2.6, 1e-9, "delay")
   near(A.beacon(1.7), 0.62, 1e-9, "beacon at its brightest")
 end)
+
+test("atelier: the loading curtain lays out as the web's at 390x844, the needle follows the seam", function()
+  local L = A.loading(390, 844)
+  near(L.art.x, 93.59, 0.01); near(L.art.y, 247.44, 0.05); near(L.art.w, 202.8, 0.01); near(L.art.h, 253.48, 0.05)
+  near(L.title.y, 513.16, 0.05); near(L.note.y, 584.55, 0.05)
+  local x, y, heading = A.seam_at(0)
+  near(x, 96, 1e-9); near(y, 74, 1e-9); ok(heading > math.pi / 2) -- down and to the left
+  local x2, y2 = A.seam_at(1); near(x2, 96, 1e-6); near(y2, 74, 1e-6)
+  local bx, by = A.seam_at(0.5); ok(by > 230 and bx > 120) -- halfway round, along the hem
+end)

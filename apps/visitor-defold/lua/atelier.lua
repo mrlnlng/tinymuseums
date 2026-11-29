@@ -281,4 +281,67 @@ function M.mirror(W, H, safe)
   return L
 end
 
+-- AtelierLoading.tsx -------------------------------------------------------------------------------
+
+-- The dress form's seam (viewBox units): the needle's path, as lines, cubics (C) and quadratics (Q).
+local SEAM = {
+  { "C", 96, 74, 84, 96, 82, 122, 96, 150 }, { "C", 96, 150, 101, 160, 101, 168, 94, 178 }, { "L", 94, 178, 70, 238 },
+  { "Q", 70, 238, 120, 252, 170, 238 }, { "L", 170, 238, 146, 178 }, { "C", 146, 178, 139, 168, 139, 160, 144, 150 },
+  { "C", 144, 150, 158, 122, 156, 96, 144, 74 }, { "Q", 144, 74, 120, 66, 96, 74 },
+}
+local function seg_at(g, t)
+  local u = 1 - t
+  if g[1] == "L" then return g[2] + (g[4] - g[2]) * t, g[3] + (g[5] - g[3]) * t end
+  if g[1] == "Q" then
+    return u * u * g[2] + 2 * u * t * g[4] + t * t * g[6], u * u * g[3] + 2 * u * t * g[5] + t * t * g[7]
+  end
+  return u * u * u * g[2] + 3 * u * u * t * g[4] + 3 * u * t * t * g[6] + t * t * t * g[8],
+    u * u * u * g[3] + 3 * u * u * t * g[5] + 3 * u * t * t * g[7] + t * t * t * g[9]
+end
+local table_ -- { {length so far, segment, t, x, y}, ... }, built once
+local function arc_table()
+  if table_ then return table_ end
+  table_ = {}
+  local total, px, py = 0, 96, 74
+  for _, g in ipairs(SEAM) do
+    for k = 1, 64 do
+      local x, y = seg_at(g, k / 64)
+      total = total + math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
+      table_[#table_ + 1] = { total, x, y }
+      px, py = x, y
+    end
+  end
+  return table_
+end
+
+-- The needle at offset-distance u (0..1) along the seam: x, y (viewBox units) and its heading
+-- (offset-rotate: auto, radians, y down), and the seam's length.
+function M.seam_at(u)
+  local list = arc_table()
+  local total = list[#list][1]
+  local want = (u % 1) * total
+  local lo, hi = 1, #list
+  while lo < hi do
+    local mid = math.floor((lo + hi) / 2)
+    if list[mid][1] < want then lo = mid + 1 else hi = mid end
+  end
+  local b = list[lo]
+  local a = list[lo - 1] or { 0, 96, 74 }
+  local f = b[1] > a[1] and (want - a[1]) / (b[1] - a[1]) or 0
+  return a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f, math.atan2(b[3] - a[3], b[2] - a[2]), total
+end
+
+-- The curtain's boxes in CSS px at W x H, measured from the web's DOM at 390 x 844 (flex column, centred,
+-- gap 0.4em): the art (52% wide up to 220 px, 240 x 300), the title (Beth Ellen 29.28 px, a 65 px line)
+-- and the note (13.18 px capitals, a 12 px line).
+function M.loading(W, H)
+  local aw = math.min(0.52 * W, 220)
+  local ah = aw * 300 / 240
+  local block = ah + 6.4 + 5.856 + 65 + 6.4 + 12 -- art, gap, title's top margin, title, gap, note
+  local top = (H - block) / 2
+  local art = { x = (W - aw) / 2, y = top, w = aw, h = ah }
+  local title = { x = 0, y = top + ah + 6.4 + 5.856, w = W, h = 65 }
+  return { art = art, title = title, note = { x = 0, y = title.y + 65 + 6.4, w = W, h = 12 }, unit = aw / 240 }
+end
+
 return M

@@ -174,9 +174,14 @@ async function enter() {
     console.error(errors.join('\n'))
     process.exit(1)
   }
+  // AtelierLoading: the curtain stands until the visitor does, then fades.
+  check(await waitFor(() => seen(/^TM_ATELIER loading/), 5000), 'the loading curtain covers the atelier')
+  if (!curtainShot) { curtainShot = true; await shot('loading') }
   await waitFor(() => seen(/^TM_RIG ready atelier/), 10000)
+  check(await waitFor(() => seen(/^TM_ATELIER loaded/), 5000), 'the curtain lifts once the visitor stands')
   await page.waitForTimeout(1500)
 }
+let curtainShot = false
 
 async function tapWorld(p) {
   const at = await walkTo(p.x, 0.6)
@@ -201,6 +206,9 @@ async function visit(who, keeps) {
   await shot(`${who}-closet-turned`)
   await press(L.done.x, L.done.y)
   check(await waitFor(() => seen(/^TM_ATELIER wear bunny kiki/), 5000), `"wear this" dresses the visitor: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).join(' | ')}`)
+  check(await waitFor(() => seen(/^TM_KEEPS sparkle/), 3000), 'the change sparkles about the visitor')
+  await page.waitForTimeout(250)
+  await shot(`${who}-sparkle`)
   await page.waitForTimeout(800)
   await shot(`${who}-dressed`)
   // The entrance mirror shows the visitor walking before it (mirror-reflection.ts).
@@ -208,6 +216,19 @@ async function visit(who, keeps) {
   check(await waitFor(() => seen(/^TM_REFLECTION on/), 3000), 'the visitor is reflected in the entrance mirror')
   await page.waitForTimeout(500)
   await shot(`${who}-reflection`)
+  if (who === 'guest') {
+    // A jump stands the rig in its jump pose; walking, it blinks every few strides.
+    await page.keyboard.down('Space'); await frames(3); await page.keyboard.up('Space')
+    check(await waitFor(() => seen(/^TM_RIG clip jump/), 3000), 'a jump poses the limbs')
+    await page.waitForTimeout(150)
+    await shot('guest-jump')
+    await page.waitForTimeout(1000)
+    for (let i = 0; i < 6 && !seen(/^TM_RIG clip walk_blink/); i++) {
+      await page.keyboard.down(i % 2 ? 'ArrowRight' : 'ArrowLeft'); await page.waitForTimeout(1500); await page.keyboard.up(i % 2 ? 'ArrowRight' : 'ArrowLeft')
+    }
+    check(seen(/^TM_RIG clip walk_blink/), 'walking, the visitor blinks')
+    await walkTo(L.mirror.x, 0.6)
+  }
   // The mirror: one along, then become them.
   await tapWorld(L.mirror)
   check(await waitFor(() => seen(/^TM_ATELIER open mirror/), 5000), 'the glass opens the mirror')
@@ -307,6 +328,7 @@ await press(L.next.x, L.next.y)
 await press(L.reflection.x, L.reflection.y)
 check(await waitFor(() => seen(/^TM_ATELIER wear otter/), 5000), 'the member becomes the otter')
 check(await waitFor(() => seen(/^TM_KEEPS character:otter\/ready/), 5000), `a keep stamp offers the otter: ${lines.filter((l) => l.startsWith('TM_KEEPS')).join(' | ')}`)
+check(seen(/^TM_KEEPS hint/), 'the first stamps of the session show how to keep')
 await page.waitForTimeout(1500)
 const at = lines.filter((l) => l.startsWith('TM_KEEPS at')).at(-1)?.split(' ').slice(2).map(Number)
 await shot('member-keep')

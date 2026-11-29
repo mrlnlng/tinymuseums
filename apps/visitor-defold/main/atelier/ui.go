@@ -6,3 +6,7 @@ components {
   id: "keeps"
   component: "/main/atelier/keeps.gui"
 }
+components {
+  id: "loading"
+  component: "/main/atelier/loading.gui"
+}

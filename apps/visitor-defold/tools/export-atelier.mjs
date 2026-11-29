@@ -133,6 +133,11 @@ for (const [name, d] of [['icon-outfits', HANGER], ['icon-headpieces', BOW]]) {
   CONTROLS[`${name}-off`] = svg(26, 26, `<path ${stroke('#fbd99a', 1.8)} d="${d}"/>`, '0 0 24 24')
   CONTROLS[`${name}-on`] = svg(26, 26, `<path ${stroke(CREAM, 1.8)} d="${d}"/>`, '0 0 24 24')
 }
+// .atelier-sparkle span: an eight-point star in each SPARKLE_TINTS colour (its drop-shadow is clipped
+// away by its own clip-path, so none is drawn), 24 px, scaled down for the smaller ones.
+;['#fbd99a', '#f7a8c4', '#fff4dc'].forEach((tint, i) => {
+  CONTROLS[`sparkle-${i}`] = svg(24, 24, `<polygon points="12,0 14.88,9.12 24,12 14.88,14.88 12,24 9.12,14.88 0,12 9.12,9.12" fill="${tint}"/>`, '0 0 24 24')
+})
 CONTROLS.stamp = STAMP_SVG.replace('<svg ', '<svg width="42" height="48" ')
 for (const [name, body] of Object.entries(CONTROLS)) {
   await sharp(Buffer.from(body)).png({ compressionLevel: 9 }).toFile(join(out, `${name}.png`))
@@ -142,3 +147,35 @@ for (const [name, body] of Object.entries(CONTROLS)) {
 mkdirSync(join(app, 'main/atelier'), { recursive: true })
 writeFileSync(join(app, 'main/atelier/atelier.atlas'), names.map((n) => `images {\n  image: "/assets/atelier/${n}.png"\n}\n`).join(''))
 console.log(`wrote ${names.length} images to assets/atelier and main/atelier/atelier.atlas`)
+
+// AtelierLoading.tsx's curtain, for main/atelier/loading.gui (its own atlas): the maroon ground with its
+// glow, the dress form (viewBox 240 x 300, drawn 202.8 css px wide at 390 x 844), the bow, the needle and
+// the stitches' marching dashes (stroke-dasharray 7 6, -26 every 1.4 s) as a flipbook of 13 frames.
+const SEAM = 'M 96 74 C 84 96 82 122 96 150 C 101 160 101 168 94 178 L 70 238 Q 120 252 170 238 L 146 178 C 139 168 139 160 144 150 C 158 122 156 96 144 74 Q 120 66 96 74 Z'
+const loading = join(out, 'loading')
+mkdirSync(loading, { recursive: true })
+const loadingNames = []
+const art = (name, w, h, view, body) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${view}">${body}</svg>`))
+  .png({ compressionLevel: 9 }).toFile(join(loading, `${name}.png`)).then(() => loadingNames.push(name))
+// radial-gradient(ellipse 55% 45% at 50% 18%, rgb(255 236 226 / 16%), transparent 70%), #3a0707
+await art('ground', 195, 422, '0 0 390 844', `<defs><radialGradient id="g" gradientUnits="userSpaceOnUse" cx="195" cy="151.92" r="214.5" gradientTransform="translate(195 151.92) scale(1 ${379.8 / 214.5}) translate(-195 -151.92)">` +
+  `<stop offset="0" stop-color="rgb(255,236,226)" stop-opacity="0.16"/><stop offset="0.7" stop-color="rgb(255,236,226)" stop-opacity="0"/></radialGradient></defs>` +
+  `<rect width="390" height="844" fill="#3a0707"/><rect width="390" height="844" fill="url(#g)"/>`)
+const PX = 3 * 202.8 / 240 // px per viewBox unit at 3x
+await art('form', Math.round(240 * PX), Math.round(300 * PX), '0 0 240 300', `<g fill="#fbe3d3" stroke="#e8c4ad" stroke-width="1.5">` +
+  `<circle cx="120" cy="42" r="8"/><rect x="114" y="48" width="12" height="20" rx="4"/><path d="${SEAM}"/><rect x="117" y="244" width="6" height="34" rx="2"/>` +
+  `<path d="M 120 274 L 94 292 M 120 274 L 146 292 M 120 274 L 120 294" fill="none" stroke="#c9905f" stroke-width="5" stroke-linecap="round"/></g>`)
+// The bow about its knot (120, 62): drawn in a 60 x 30 box from (90, 47).
+await art('bow', Math.round(60 * PX), Math.round(30 * PX), '90 47 60 30', `<g fill="#d7322f"><path d="M 120 62 L 100 52 Q 94 62 100 72 Z M 120 62 L 140 52 Q 146 62 140 72 Z"/><circle cx="120" cy="62" r="4.5"/></g>`)
+// The needle points along +x from its eye; drawn in a 32 x 8 box from (-16, -4).
+await art('needle', Math.round(32 * PX), Math.round(8 * PX), '-16 -4 32 8', `<path d="M -14 0 L 12 -1.6 L 15 0 L 12 1.6 Z" fill="#e7e7ef"/><ellipse cx="-9" cy="0" rx="2.6" ry="0.9" fill="#3a0707"/>`)
+// The stitches over the seam's box (66..174 x 62..256), at 2x.
+const SPX = 2 * 202.8 / 240
+for (let i = 0; i < 13; i++) {
+  await art(`stitch-${i}`, Math.round(108 * SPX), Math.round(194 * SPX), '66 62 108 194',
+    `<path d="${SEAM}" fill="none" stroke="#f7a8c4" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="7 6" stroke-dashoffset="${-2 * i}"/>`)
+}
+writeFileSync(join(app, 'main/atelier/loading.atlas'),
+  loadingNames.filter((n) => !n.startsWith('stitch-')).map((n) => `images {\n  image: "/assets/atelier/loading/${n}.png"\n}\n`).join('') +
+  `animations {\n  id: "stitches"\n${Array.from({ length: 13 }, (_, i) => `  images {\n    image: "/assets/atelier/loading/stitch-${i}.png"\n  }\n`).join('')}  playback: PLAYBACK_LOOP_FORWARD\n  fps: 9\n}\n`)
+console.log(`wrote the loading curtain's ${loadingNames.length} images and main/atelier/loading.atlas`)

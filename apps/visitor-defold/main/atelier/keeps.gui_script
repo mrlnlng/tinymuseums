@@ -258,6 +258,44 @@ local function step_flights(self, dt)
   end
 end
 
+-- room.ts sparkle: nine stars burst from 45% down the visitor's figure, 0.8 s ease-out after up to
+-- 0.12 s, each to its own reach (0.45-0.65 of the figure's height), turning 40 degrees as they fade.
+local SPARKLE_EASE = Keeps.bezier(0, 0, 0.58, 1)
+local function sparkle(self)
+  local b = self.box
+  if not b then return end
+  self.sparkles = self.sparkles or {}
+  local x, y = b.x + b.w / 2, b.y + b.h * 0.45
+  for i = 0, 8 do
+    local angle = (i / 9) * math.pi * 2 + math.random() * 0.5
+    local reach = b.h * (0.45 + math.random() * 0.2)
+    local size = 14 + math.random() * 10
+    local n = gui.new_box_node(vmath.vector3(x, self.H - y, 0), vmath.vector3(size, size, 0))
+    gui.set_texture(n, "atelier")
+    gui.play_flipbook(n, "sparkle-" .. (i % 3))
+    gui.set_color(n, vmath.vector4(1, 1, 1, 0))
+    self.sparkles[#self.sparkles + 1] = { node = n, x = x, y = y, dx = math.cos(angle) * reach, dy = math.sin(angle) * reach,
+      t = -math.random() * 0.12 }
+  end
+  probe("TM_KEEPS sparkle")
+end
+
+local function step_sparkles(self, dt)
+  for i = #(self.sparkles or {}), 1, -1 do
+    local s = self.sparkles[i]
+    s.t = s.t + dt
+    local p = math.max(0, math.min(1, s.t / 0.8))
+    local e = SPARKLE_EASE(p)
+    local a = p < 0.25 and SPARKLE_EASE(p / 0.25) or 1 - SPARKLE_EASE((p - 0.25) / 0.75)
+    local k = 0.2 + 0.8 * e
+    gui.set_position(s.node, vmath.vector3(s.x + s.dx * e, self.H - (s.y + s.dy * e), 0))
+    gui.set_scale(s.node, vmath.vector3(k, k, 1))
+    gui.set_rotation(s.node, vmath.vector3(0, 0, -40 * e))
+    gui.set_color(s.node, vmath.vector4(1, 1, 1, s.t < 0 and 0 or a))
+    if p >= 1 then gui.delete_node(s.node); table.remove(self.sparkles, i) end
+  end
+end
+
 local function cue(self, item_id, kind) self.cue = { item_id = item_id, kind = kind, t0 = self.clock } end
 
 local function refresh(self)
@@ -273,6 +311,7 @@ local function refresh(self)
   if #self.stamps > 0 and not self.hint_t0 and not OutfitStore.flag(HINT_KEY, true) then
     OutfitStore.set_flag(HINT_KEY, true)
     self.hint_t0 = self.clock
+    probe("TM_KEEPS hint")
   end
   if key_of(self.stamps) ~= self.built or (self.purse == nil) ~= not (Session.wallet and Session.wallet.is_member and Session.wallet.balance) then
     build(self)
@@ -291,6 +330,7 @@ end
 function update(self, dt)
   self.clock = self.clock + dt
   step_flights(self, dt)
+  step_sparkles(self, dt)
   if self.prompt_t then
     self.prompt_t = self.prompt_t - dt
     if self.prompt_t <= 0 then gui.delete_node(self.prompt); gui.delete_node(self.prompt_pill); self.prompt, self.prompt_t = nil, nil end
@@ -331,6 +371,8 @@ function on_message(self, message_id, message)
     refresh(self)
   elseif message_id == hash("wallet") then
     refresh(self)
+  elseif message_id == hash("sparkle") then
+    sparkle(self)
   elseif message_id == hash("fly") then
     fly(self, message.things)
   elseif message_id == hash("cover") then

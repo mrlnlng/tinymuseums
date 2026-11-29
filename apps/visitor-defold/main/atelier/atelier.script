@@ -23,6 +23,7 @@ local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
 local AUDIO, UI, HUD, KEEPS = "bootstrap:/audio#audio", "ui#gui", "bootstrap:/hud#hud", "ui#keeps"
+local LOADING = "ui#loading"
 local ECONOMY, QUESTS = "bootstrap:/economy#economy", "bootstrap:/quests#quests"
 local TAP_PX = 12
 local STAGE_Z = 2
@@ -179,7 +180,7 @@ local function wear(self, look, change)
   self.visitor:wear(self.look)
   self.reflection:wear(self.look)
   msg.post(KEEPS, "look", self.look)
-  if change then play(CHANGE_SOUND[change]) end
+  if change then play(CHANGE_SOUND[change]); msg.post(KEEPS, "sparkle") end -- room.ts onChange
   probe("TM_ATELIER wear " .. look_line(self.look))
   save(self, doc)
 end
@@ -299,7 +300,8 @@ function init(self)
   self.lo, self.hi = Atelier.camera_bounds()
   local mine = Session.outfit
   self.look = mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }
-  self.visitor = Figure.new(self.look, function() probe("TM_RIG ready atelier") end)
+  self.visitor = Figure.new(self.look, function() msg.post(LOADING, "ready"); probe("TM_RIG ready atelier") end,
+    function() msg.post(LOADING, "failed") end)
   self.reflection = Figure.new(self.look)
   msg.post(KEEPS, "look", self.look)
 

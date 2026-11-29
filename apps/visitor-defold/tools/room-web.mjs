@@ -17,6 +17,9 @@ import { createRoot } from 'react-dom/client'
 import DecorDrawer from '@/features/rooms/decorate/DecorDrawer'
 import LetterMailbox from '@/features/letters/components/LetterMailbox'
 import { ROOM_SIZES, nextRoomSize } from '@tiny/core/rooms'
+import { cozyFinishImageUrl, cozyPropImageUrl } from '@/features/rooms/themes/cozy'
+window.__finishImage = cozyFinishImageUrl
+window.__propImage = cozyPropImageUrl
 window.__mount = (what, props) => {
   const root = document.getElementById('tm-ref')
   root.innerHTML = ''

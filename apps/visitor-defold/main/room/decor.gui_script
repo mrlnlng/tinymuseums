@@ -14,11 +14,13 @@ local Decorate = require "lua.decorate"
 local Draft = require "lua.decor_draft"
 local Letters = require "lua.letters"
 local Spec = require "lua.cozy_spec"
+local Catalog = require "lua.catalog"
 local Session = require "main.session"
 local Shared = require "main.room.shared"
+local Room = require "lua.room"
 
 local ROOM = "/room#room"
-local AUDIO, QUESTS = "bootstrap:/audio#audio", "bootstrap:/quests#quests"
+local AUDIO, QUESTS, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/quests#quests", "bootstrap:/economy#economy"
 local PRESS = hash("press")
 local DRAG_PX = 6
 local PX = { ui = 32, body = 32, title = 48 }
@@ -31,11 +33,11 @@ local DOTS = { saved = rgb("8fbf7a"), saving = rgb("e6b64a"), unsaved = rgb("e6b
 -- Corner radius of each picture's element, CSS px: the 9-slice keeps that much (and the shadow) whole.
 local RADIUS = { drawer = 21, chip = 15, ["chip-on"] = 15, count = 5.5, ["count-full"] = 5.5, card = 18,
   enter = 19, done = 15.4, ["icon-btn"] = 17, ["bar-track"] = 4, ["bar-fill"] = 4, mailbox = 20, badge = 10,
-  sheet = 10, ["sheet-close"] = 17, quest = 14, ["quest-done"] = 14, next = 17, toolbar = 20, toast = 17, edge = 14 }
+  sheet = 10, ["sheet-close"] = 17, quest = 14, ["quest-done"] = 14, next = 17, toolbar = 20, toast = 17, edge = 14, plaque = 6 }
 local TABS = {
   { id = "all", label = "All" }, { id = "furniture", label = "Furniture" }, { id = "wall", label = "Wall" },
   { id = "small", label = "Small things" }, { id = "fish", label = "Trophies" }, { id = "walls", label = "Room" },
-  { id = "room", label = "In room" },
+  { id = "room", label = "In room" }, { id = "shop", label = "Shop" },
 }
 local SLOT_LABELS = { wallpaper = "Wallpaper", baseboard = "Baseboard" }
 
@@ -114,6 +116,57 @@ local function set_text(self, n, s, px, x, y, pivot, origin, wrap)
   gui.set_line_break(n, wrap ~= nil)
   if wrap then gui.set_size(n, vmath.vector3(wrap / k, 0, 0)) end
   gui.set_position(n, at(self, x, y, origin))
+end
+
+-- Inspiratiq has no / · …; the web's --font-button falls back to Sniglet for them, so these do too.
+local FALLBACK = { ["/"] = true, ["·"] = true, ["…"] = true }
+
+local function runs_of(s)
+  local out = {}
+  for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    local font = FALLBACK[ch] and "body" or "ui"
+    local last = out[#out]
+    if last and last.font == font then last.text = last.text .. ch else out[#out + 1] = { font = font, text = ch } end
+  end
+  return out
+end
+
+-- A run's width, its spaces counted (the metrics drop them at the ends).
+local function run_width(font, s, px)
+  local core = s:match("^%s*(.-)%s*$")
+  local spaces = #s - #core
+  local sp = width_of(hash(font), "a a", px) - width_of(hash(font), "aa", px)
+  return (core ~= "" and width_of(hash(font), core, px) or 0) + spaces * sp
+end
+
+local function mixed_width(s, px)
+  local w = 0
+  for _, r in ipairs(runs_of(s)) do w = w + run_width(r.font, r.text, px) end
+  return w
+end
+
+-- One line of button text in its fonts, centred (or from the left with left = true) on x, middle at y.
+local function mixed_text(self, group, parent, s, px, x, y, color, origin, left)
+  local w = mixed_width(s, px)
+  local cx = left and x or x - w / 2
+  for _, r in ipairs(runs_of(s)) do
+    local n = text(self, r.font, color, group, parent)
+    -- Sniglet sits a little lower in its box than Inspiratiq at the same size.
+    set_text(self, n, r.text, px, cx, y, gui.PIVOT_W, origin)
+    cx = cx + run_width(r.font, r.text, px)
+  end
+  return w
+end
+
+-- Words wrapped at w CSS px, as the browser breaks them.
+local function mixed_lines(s, px, w)
+  local lines, line = {}, nil
+  for word in s:gmatch("%S+") do
+    local try = line and line .. " " .. word or word
+    if line and mixed_width(try, px) > w then lines[#lines + 1] = line; line = word else line = try end
+  end
+  lines[#lines + 1] = line
+  return lines
 end
 
 -- Lines a wrapped text takes at `px` in `w` CSS px.
@@ -259,6 +312,7 @@ local function open_letter(self, letter)
     local nt = text(self, "ui", rgb("6b4500"), "sheet", pivot)
     set_text(self, nt, label, UI.FONT.next, r.x + r.w / 2, r.y + 17, gui.PIVOT_CENTER, origin)
     self.next_btn = nb
+    probe(("TM_LETTER next %.0f,%.0f %s"):format(r.x + r.w / 2, r.y + 17, label))
   end
 end
 
@@ -274,6 +328,7 @@ local function layout_idle(self)
   local label = "DECORATE"
   local tw = 13.6 + 6 + width_of(hash("ui"), label, UI.FONT.enter)
   local L = UI.idle(self.W, self.H, self.safe, tw)
+  self.enter_x = L.enter.x
   place_picture(self, self.enter, "enter", L.enter)
   place_picture(self, self.sparkle, "sparkle", { x = L.enter.x + 20, y = L.enter.y + 19 - 6.5, w = 13.62, h = 13.01 })
   set_text(self, self.enter_text, label, UI.FONT.enter, L.enter.x + 20 + 13.6 + 6, L.enter.y + 19, gui.PIVOT_W)
@@ -288,87 +343,232 @@ end
 
 -- Edit: the drawer -------------------------------------------------------------------------------
 
+local function stamp_label(n) return n .. (n == 1 and " stamp" or " stamps") end
+
+local function buy_label(self, item, price, short)
+  if self.buying == item then return "…" end
+  return short and stamp_label(price) or "Buy · " .. stamp_label(price)
+end
+
+-- DecorDrawer's cards for the open tab, each with what it shows; walls and shop mirror the web's lists.
 local function cards_for(self)
   local v = self.view
   local tab = self.tab
   local out = {}
+  local balance = v.balance or 0
   if tab == "room" then
     local placed = {}
     for _, p in ipairs(v.placements) do if p.kind == "prop" then placed[#placed + 1] = p end end
     table.sort(placed, function(a, b) return a.x < b.x end)
     for _, p in ipairs(placed) do out[#out + 1] = { kind = "placed", id = p.id, ref = p.ref, label = Decorate.propLabel(p.ref) } end
   elseif tab == "walls" then
+    local size = Decorate.sizeOfWidth(v.width or 20)
+    out[#out + 1] = { kind = "label", text = "Size" }
+    out[#out + 1] = { kind = "size", size = size, label = size.label, current = true }
+    local next_size = Decorate.nextRoomSize(size)
+    if next_size then
+      local item = "room:" .. next_size.id
+      local price = Catalog.price_of(item) or 0
+      out[#out + 1] = { kind = "next", size = next_size, prev = size, item = item, price = price, short = balance < price, label = next_size.label,
+        buy = self.buying == item and "…" or "Knock through · " .. stamp_label(price) }
+    end
     local owned = Decorate.ownedFinishIds(v.items)
     for _, zone in ipairs(Decorate.FINISH_SLOTS) do
+      out[#out + 1] = { kind = "label", text = SLOT_LABELS[zone] }
       local current = Decorate.finishOf(v.placements, zone)
       for _, f in ipairs(Spec.finishes[zone].ids) do
         if owned[f] or f == current then
-          out[#out + 1] = { kind = "finish", zone = zone, ref = f, label = Decorate.finishLabel(f), current = f == current, group = SLOT_LABELS[zone] }
+          out[#out + 1] = { kind = "finish", zone = zone, ref = f, label = Decorate.finishLabel(f), current = f == current }
         end
       end
+    end
+  elseif tab == "shop" then
+    if not v.is_member then return out, "Sign in to shop for your room." end
+    local finishes, props = Decorate.shopFinishIds(v.items), Decorate.shopPropIds(v.items)
+    if #finishes == 0 and #props == 0 then return out, "You have everything in the shop. What a collection!" end
+    for _, f in ipairs(finishes) do
+      local item = "finish:" .. f
+      local price = Catalog.price_of(item) or 0
+      local short = price > balance
+      out[#out + 1] = { kind = "shop-finish", zone = Decorate.slotOf(f), ref = f, item = item, label = Decorate.finishLabel(f), short = short,
+        trying = self.trying and self.trying.ref == f, buy = buy_label(self, item, price, short) }
+    end
+    for _, ref in ipairs(props) do
+      local item = "prop:" .. ref
+      local price = Catalog.price_of(item) or 0
+      local short = price > balance
+      out[#out + 1] = { kind = "shop-prop", ref = ref, item = item, label = Decorate.propLabel(ref), short = short, buy = buy_label(self, item, price, short) }
     end
   else
     for _, ref in ipairs(Decorate.trayPropIds(v.items, v.placements)) do
       if tab == "all" or Decorate.categoryOf(ref) == tab then
-        out[#out + 1] = { kind = "new", ref = ref, label = Decorate.propLabel(ref) }
+        out[#out + 1] = { kind = "new", ref = ref, label = Decorate.propLabel(ref), new = v.new_refs and v.new_refs[ref] }
       end
     end
   end
-  return out
+  local empty
+  if #out == 0 then
+    empty = tab == "room" and "Nothing is out yet. Place something from All."
+      or #Decorate.trayPropIds(v.items, v.placements) == 0 and "Everything you own is out in the room. Find more in the Shop, or catch fish in the Pond."
+      or "Nothing of that kind left to place."
+  end
+  return out, empty
 end
 
 local function has_picture(ref) return Spec.aspect[ref] ~= nil end
 
+-- Each card's name lines and buy button (text lines and height), and the tallest card in the row.
+local function measure_cards(self, list)
+  local tallest = 0
+  for _, c in ipairs(list) do
+    if c.kind ~= "label" then
+      c.name_lines = lines_of(hash("ui"), c.label, UI.FONT.card, 68)
+      if c.kind == "next" then
+        -- 64 - 18 in the web; the game's measure runs a pixel short of the browser's.
+        c.buy_lines = mixed_lines(c.buy, 11, 64 - 18 - 1)
+        c.buy_h = #c.buy_lines * 13.2 + 6
+      elseif c.buy then
+        c.buy_h = c.short and 16 or 20
+        c.buy_w = mixed_width(c.buy, 11) + 18
+      end
+      tallest = math.max(tallest, UI.card_height(c.name_lines, c.buy_h, c.kind == "size" or c.kind == "next"))
+    end
+  end
+  return math.max(94.1, tallest)
+end
+
+local function image_node(self, name, x, y, w, h, origin, texture)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_texture(n, texture or "room")
+  gui.play_flipbook(n, name)
+  gui.set_parent(n, self.cards_clip)
+  track(self, n, "cards")
+  gui.set_position(n, at(self, x, y, origin))
+  gui.set_size(n, vmath.vector3(w, h, 0))
+  return n
+end
+
+local function prop_art(self, ref, r, origin)
+  if not has_picture(ref) then return end
+  local a = Spec.aspect[ref]
+  local w, h = 56, 56 / a
+  if h > 44 then h, w = 44, 44 * a end
+  image_node(self, "prop-" .. ref, r.art.x + 28, r.art.y + 24, w, h, origin)
+end
+
 local function build_cards(self)
   clear_group(self, "cards")
-  self.cards = {}
+  self.cards, self.bobs = {}, {}
   local row = self.L.cards
   local origin = { x = row.x, y = row.y }
-  local list = cards_for(self)
+  local list, empty = self.card_list, self.card_empty
   local full = Decorate.thingsIn(self.view.placements) >= Decorate.THING_LIMIT
+  local kinds = {}
+  for i, c in ipairs(list) do kinds[i] = c.kind == "label" and "label" or "card" end
+  local xs, total = UI.row(row.x, kinds)
+  local card_h = self.card_h
   for i, c in ipairs(list) do
-    local r = UI.card({ x = row.x, y = row.y }, i)
-    local card = picture(self, "card", "cards", self.cards_clip)
-    place_picture(self, card, "card", r, origin)
-    if full and c.kind == "new" then gui.set_color(card, vmath.vector4(1, 1, 1, 0.55)) end
-    if c.kind == "finish" then
-      local sw = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-      gui.set_pivot(sw, gui.PIVOT_NW)
-      gui.set_texture(sw, "room")
-      gui.play_flipbook(sw, c.ref)
-      gui.set_parent(sw, self.cards_clip)
-      track(self, sw, "cards")
-      place_box(self, sw, { x = r.x + 4, y = r.art.y + 2, w = 72, h = 44 }, origin)
+    local x = xs[i]
+    if c.kind == "label" then
+      local t = text(self, "ui", INK_SOFT, "cards", self.cards_clip)
+      set_text(self, t, c.text:upper(), 10, x + 8.5, row.y + 9 + card_h / 2, gui.PIVOT_CENTER, origin)
+      gui.set_tracking(t, 0.02)
+      gui.set_rotation(t, vmath.quat_rotation_z(math.rad(90)))
     else
-      local cat = Decorate.categoryOf(c.ref)
-      local disc = picture(self, cat == "wall" and "card-art-wall" or cat == "fish" and "card-art-fish" or "card-art", "cards", self.cards_clip)
-      place_picture(self, disc, "card-art", r.art, origin)
-      if has_picture(c.ref) then
-        local img = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-        gui.set_pivot(img, gui.PIVOT_CENTER)
-        gui.set_texture(img, "room")
-        gui.play_flipbook(img, "prop-" .. c.ref)
-        gui.set_parent(img, self.cards_clip)
-        track(self, img, "cards")
-        local a = Spec.aspect[c.ref]
-        local w, h = 56, 56 / a
-        if h > 44 then h, w = 44, 44 * a end
-        gui.set_position(img, at(self, r.art.x + 28, r.art.y + 24, origin))
-        gui.set_size(img, vmath.vector3(w, h, 0))
+      local r = { x = x, y = row.y + 9, w = 80, h = card_h }
+      r.art = { x = x + 12, y = r.y + 10, w = 56, h = 48 }
+      local frame = (c.current or c.kind == "size") and "card-current" or c.trying and "card-trying" or "card"
+      local card = picture(self, frame, "cards", self.cards_clip)
+      place_picture(self, card, "card", r, origin)
+      if full and c.kind == "new" then gui.set_color(card, vmath.vector4(1, 1, 1, 0.55)) end
+      local art_h = 48
+      if c.kind == "finish" or c.kind == "shop-finish" then
+        local sw = picture(self, "swatch-" .. c.ref, "cards", self.cards_clip)
+        place_picture(self, sw, "swatch-" .. c.ref, r.art, origin)
+        if c.kind == "shop-finish" then
+          local label = c.trying and "Trying" or "Try"
+          local lw = c.trying and 45 or 30
+          local tr = { x = r.art.x + 56 - 4 - lw, y = r.art.y + 48 - 4 - 13.5, w = lw, h = 13.5 }
+          local pill = picture(self, c.trying and "try-on" or "try", "cards", self.cards_clip)
+          place_picture(self, pill, "try", tr, origin)
+          local tt = text(self, "ui", c.trying and vmath.vector4(1, 1, 1, 1) or INK, "cards", self.cards_clip)
+          set_text(self, tt, label, 10, tr.x + lw / 2, tr.y + 13.5 / 2, gui.PIVOT_CENTER, origin)
+          c.try_box = tr
+        end
+      elseif c.kind == "size" or c.kind == "next" then
+        r.art.y = r.art.y + 13
+        art_h = 48 + 26
+        local pic = c.kind == "size" and "size-" .. c.size.id or "size-next-" .. c.prev.id
+        local n = picture(self, pic, "cards", self.cards_clip)
+        place_picture(self, n, pic, r.art, origin)
+      else
+        local cat = Decorate.categoryOf(c.ref)
+        local plain_disc = c.kind == "shop-prop" -- shop cards carry no is-<category> class
+        local disc = picture(self, not plain_disc and cat == "wall" and "card-art-wall" or not plain_disc and cat == "fish" and "card-art-fish" or "card-art", "cards", self.cards_clip)
+        place_picture(self, disc, "card-art", r.art, origin)
+        if c.short then gui.set_color(disc, vmath.vector4(1, 1, 1, 0.7)) end
+        prop_art(self, c.ref, r, origin)
       end
+      local name_y = r.y + 10 + art_h + 4
+      local name = text(self, "ui", INK, "cards", self.cards_clip)
+      set_text(self, name, c.label, UI.FONT.card, x + 40, name_y, gui.PIVOT_N, origin, 68)
+      gui.set_leading(name, 1.0)
+      if c.current then
+        local lw = math.min(68, width_of(hash("ui"), c.label, UI.FONT.card))
+        local ck = picture(self, "tick", "cards", self.cards_clip)
+        place_picture(self, ck, "tick", { x = x + 40 + lw / 2 + 2 - 5.5, y = name_y + 1, w = ART.tick.w, h = ART.tick.h }, origin)
+        gui.set_position(name, at(self, x + 40 - 5.5, name_y, origin))
+      end
+      if c.buy then
+        local by = name_y + c.name_lines * 12.075 + 4
+        local bw = c.kind == "next" and 64 or c.buy_w
+        local b = { x = x + 40 - bw / 2, y = by, w = bw, h = c.buy_h }
+        local btn = picture(self, c.short and "buy-short" or "buy", "cards", self.cards_clip)
+        place_picture(self, btn, "buy", b, origin)
+        local ink = c.short and INK_SOFT or rgb("6b4500")
+        if c.kind == "next" then
+          for i, line in ipairs(c.buy_lines) do mixed_text(self, "cards", self.cards_clip, line, 11, x + 40, by + 3 + (i - 0.5) * 13.2, ink, origin) end
+        else
+          mixed_text(self, "cards", self.cards_clip, c.buy, 11, x + 40, by + c.buy_h / 2, ink, origin)
+        end
+        c.buy_box = b
+      end
+      if c.new then
+        local nb = picture(self, "new-badge", "cards", self.cards_clip)
+        local box = { x = x + 80 + 4 - 32, y = r.y - 6, w = 32, h = 13.5 }
+        place_picture(self, nb, "new-badge", box, origin)
+        gui.set_rotation(nb, vmath.quat_rotation_z(math.rad(-8)))
+        local nt = text(self, "ui", vmath.vector4(1, 1, 1, 1), "cards", self.cards_clip)
+        set_text(self, nt, "New!", 10, box.x + 16, box.y + 6.75, gui.PIVOT_CENTER, origin)
+        gui.set_rotation(nt, vmath.quat_rotation_z(math.rad(-8)))
+        self.bobs[#self.bobs + 1] = { nb, nt, base = { gui.get_position(nb), gui.get_position(nt) } }
+      end
+      self.cards[#self.cards + 1] = { node = card, card = c, r = r }
     end
-    local name = text(self, "ui", INK, "cards", self.cards_clip)
-    set_text(self, name, c.label .. (c.current and " +" or ""), UI.FONT.card, r.x + 40, r.name_y, gui.PIVOT_N, origin, 68)
-    gui.set_leading(name, 1.0)
-    self.cards[i] = { node = card, card = c, r = r }
   end
-  self.cards_w = #list * 88 - 8
-  if #list == 0 then
-    local empty = text(self, "ui", INK_SOFT, "cards", self.cards_clip)
-    local msg_ = self.tab == "room" and "Nothing is out yet. Place something from All."
-      or #Decorate.trayPropIds(self.view.items, self.view.placements) == 0 and "Everything you own is out in the room. Find more in the Shop, or catch fish in the Pond."
-      or "Nothing of that kind left to place."
-    set_text(self, empty, msg_, 12, row.x + 6, row.y + 30, gui.PIVOT_NW, origin, row.w - 12)
+  self.cards_w = total
+  -- For the lab: each card's kind and thing, at its buy button (or its picture), in unscrolled CSS px.
+  local seen = {}
+  for _, e in ipairs(self.cards) do
+    local c, b = e.card, e.card.buy_box or e.r.art
+    seen[#seen + 1] = ("%s:%s@%.0f,%.0f"):format(c.kind, c.ref or c.item or (c.size and c.size.id) or "", b.x + b.w / 2, b.y + b.h / 2)
+  end
+  probe("TM_CARDS " .. self.tab .. " " .. table.concat(seen, " "))
+  if empty then
+    local e = text(self, "ui", INK_SOFT, "cards", self.cards_clip)
+    set_text(self, e, empty, 12, row.x + 6, row.y + 30, gui.PIVOT_NW, origin, row.w - 12)
+  end
+  local note = self.just_bought and ("%s is yours! Find it under %s."):format(self.just_bought.name, self.just_bought.where)
+    or self.tab == "shop" and self.shop_note
+  if note then
+    -- .decor-bought: centred at the foot of the cards row, over the cards.
+    local tw = width_of(hash("ui"), note, 12)
+    local b = { x = row.x + row.w / 2 - (tw + 24) / 2, y = row.y + row.h - 4 - 19, w = tw + 24, h = 19 }
+    local pill = picture(self, "bought", "drawer")
+    place_picture(self, pill, "bought", b)
+    local t = text(self, "ui", rgb("6b4500"), "drawer")
+    set_text(self, t, note, 12, b.x + b.w / 2, b.y + b.h / 2, gui.PIVOT_CENTER)
   end
   self.cards_scroll = math.max(0, math.min(self.cards_scroll or 0, self.cards_w - row.w))
 end
@@ -381,7 +581,8 @@ local function build_chips(self)
   local count = Decorate.thingsIn(self.view.placements) .. "/" .. Decorate.THING_LIMIT
   for i, t in ipairs(TABS) do
     widths[i] = width_of(hash("ui"), t.label, UI.FONT.chip)
-    extra[i] = t.id == "room" and width_of(hash("ui"), count, 10.5) + 12 or 0
+    extra[i] = t.id == "room" and mixed_width(count, 10.5) + 12
+      or t.id == "shop" and self.view.is_member and 7 + 12 + 3 + width_of(hash("ui"), tostring(self.view.balance or 0), 11) + 7 or 0
   end
   local boxes, total = UI.chips({ x = row.x, y = row.y }, widths, extra)
   self.chips = {}
@@ -391,17 +592,27 @@ local function build_chips(self)
     place_picture(self, chip, "chip", boxes[i], origin)
     local label = text(self, "ui", INK, "chips", self.chips_clip)
     set_text(self, label, t.label, UI.FONT.chip, boxes[i].x + 14, row.y + 15, gui.PIVOT_W, origin)
-    if extra[i] > 0 then
+    local bx = boxes[i].x + 14 + widths[i] + 6
+    if t.id == "room" then
       local full = Decorate.thingsIn(self.view.placements) >= Decorate.THING_LIMIT
-      local bx = boxes[i].x + 14 + widths[i] + 6
       local bubble = picture(self, full and "count-full" or "count", "chips", self.chips_clip)
       place_picture(self, bubble, "count", { x = bx, y = row.y + 15 - 7, w = extra[i], h = 14 }, origin)
-      local c = text(self, "ui", full and rgb("9a3328") or INK, "chips", self.chips_clip)
-      set_text(self, c, count, 10.5, bx + extra[i] / 2, row.y + 15, gui.PIVOT_CENTER, origin)
+      mixed_text(self, "chips", self.chips_clip, count, 10.5, bx + extra[i] / 2, row.y + 15, full and rgb("9a3328") or INK, origin)
+    elseif t.id == "shop" and extra[i] > 0 then
+      local bubble = picture(self, "coins", "chips", self.chips_clip)
+      place_picture(self, bubble, "coins", { x = bx, y = row.y + 15 - 8, w = extra[i], h = 16 }, origin)
+      local stamp = picture(self, "stamp", "chips", self.chips_clip)
+      gui.set_scale(stamp, vmath.vector3(1, 1, 1))
+      place_box(self, stamp, { x = bx + 7, y = row.y + 15 - 7, w = 12, h = 14 }, origin)
+      local c = text(self, "ui", rgb("8f3556"), "chips", self.chips_clip)
+      set_text(self, c, tostring(self.view.balance or 0), 11, bx + 7 + 12 + 3, row.y + 15, gui.PIVOT_W, origin)
     end
     self.chips[i] = { node = chip, id = t.id }
   end
   self.chips_w = total
+  local at = {}
+  for i, t in ipairs(TABS) do at[#at + 1] = ("%s:%.0f"):format(t.id, boxes[i].x + boxes[i].w / 2) end
+  probe("TM_CHIPS " .. table.concat(at, " "))
   self.chips_scroll = math.max(0, math.min(self.chips_scroll or 0, total - row.w))
 end
 
@@ -411,12 +622,15 @@ local function layout_drawer(self)
   local stars = Decorate.roomStars(level)
   local dirt = 0
   for _, p in ipairs(v.placements) do if p.kind == "mess" then dirt = dirt + 1 end end
-  local done_label = v.saving and "SAVING..." or "DONE"
-  local done_w = width_of(hash("ui"), done_label, UI.FONT.done) + (v.saving and 0 or 4 + 12.57)
+  local done_label = v.saving and "SAVING…" or "DONE"
+  local done_w = mixed_width(done_label, UI.FONT.done) + (v.saving and 0 or 4 + 12.57)
   local meter_w = UI.drawer(self.W, self.H, { caption_lines = 1, done_text_w = done_w }).meter_w
   local cl = lines_of(hash("ui"), stars.caption, UI.FONT.caption, meter_w)
   local nl = v.notice and lines_of(hash("ui"), v.notice, UI.FONT.notice, self.W - 16 - 20) or 0
-  local L = UI.drawer(self.W, self.H, { caption_lines = cl, done_text_w = done_w, notice_lines = nl, hint = dirt > 0, safe_bottom = self.safe.bottom })
+  self.card_list, self.card_empty = cards_for(self)
+  self.card_h = measure_cards(self, self.card_list)
+  local L = UI.drawer(self.W, self.H, { caption_lines = cl, done_text_w = done_w, notice_lines = nl, hint = dirt > 0,
+    safe_bottom = self.safe.bottom, cards_h = self.card_h })
   self.L = L
   clear_group(self, "drawer")
   local panel = picture(self, "drawer", "drawer")
@@ -454,12 +668,10 @@ local function layout_drawer(self)
   local done = picture(self, "done", "drawer")
   place_picture(self, done, "done", L.done)
   if v.saving then gui.set_color(done, vmath.vector4(1, 1, 1, 0.7)) end
-  local dt_ = text(self, "ui", INK, "drawer")
-  set_text(self, dt_, done_label, UI.FONT.done, L.done.x + 16, L.done.y + L.done.h / 2, gui.PIVOT_W)
-  gui.set_tracking(dt_, 0.04)
+  mixed_text(self, "drawer", nil, done_label, UI.FONT.done, L.done.x + 16, L.done.y + L.done.h / 2, INK, nil, true)
   if not v.saving then
     local ck = picture(self, "check", "drawer")
-    local tx = L.done.x + 16 + width_of(hash("ui"), done_label, UI.FONT.done) + 4
+    local tx = L.done.x + 16 + mixed_width(done_label, UI.FONT.done) + 4
     place_picture(self, ck, "check", { x = tx, y = L.done.y + L.done.h / 2 - 6, w = 12.57, h = 12.01 })
   end
   self.done_btn = done
@@ -495,6 +707,7 @@ local function layout_drawer(self)
   -- Held relative to their clipping box, whose own position is fixed.
   gui.set_position(self.chips_clip, vmath.vector3(-self.chips_scroll, 0, 0))
   gui.set_position(self.cards_clip, vmath.vector3(-self.cards_scroll, 0, 0))
+  probe(("TM_DRAWER tab=%s chips=%.1f cards=%.1f card_h=%.1f chips_w=%.1f cards=%d"):format(self.tab, L.chips.y, L.cards.y, self.card_h, self.chips_w, #self.cards))
   if self.drawer_top ~= L.drawer.y then
     self.drawer_top = L.drawer.y
     msg.post(ROOM, "drawer", { top = L.drawer.y, height = self.H })
@@ -507,6 +720,160 @@ local function scroll_row(self, key, dx)
   local s = math.max(0, math.min((self[key .. "_scroll"] or 0) - dx, math.max(0, total - row.w)))
   self[key .. "_scroll"] = s
   gui.set_position(self[key .. "_clip"], vmath.vector3(-s, 0, 0))
+end
+
+-- DecorDrawer purchase: `bought` is the "is yours" note, nil when the room celebrates it itself.
+local function purchase(self, item, bought, after)
+  self.buying, self.shop_note = item, nil
+  self.pending = { item = item, bought = bought, after = after }
+  msg.post(ECONOMY, "buy", { item_id = item })
+  layout_drawer(self)
+end
+
+local function bought(self, item, outcome)
+  local p = self.pending
+  if not p or p.item ~= item then return end
+  self.pending, self.buying = nil, nil
+  if outcome == "ok" then
+    play("purchase")
+    if p.after then p.after() end
+    if p.bought then self.just_bought, self.just_left = p.bought, 1.8 end
+  else
+    play("error")
+    self.shop_note = outcome == "insufficient" and "Not enough stamps for that yet." or "That could not be bought just now."
+  end
+  if self.mode == "edit" then layout_drawer(self) end
+end
+
+-- A try-on lasts only while the shop is open; nil puts the room back.
+local function try_on(self, ref)
+  local zone = Decorate.slotOf(ref)
+  if not zone then return end
+  if self.trying and self.trying.ref == ref then
+    self.trying = nil
+    msg.post(ROOM, "preview", { zone = zone })
+  else
+    self.trying = { zone = zone, ref = ref }
+    msg.post(ROOM, "preview", { zone = zone, ref = ref })
+  end
+  play("select")
+  layout_drawer(self)
+end
+
+local function stop_trying(self)
+  if not self.trying then return end
+  msg.post(ROOM, "preview", { zone = self.trying.zone })
+  self.trying = nil
+end
+
+-- The broom (PersonalRoom.tsx room-broom): beside Decorate while there is mess, with a spark until the
+-- first tidy-up; lit while tidying, where tapping it again puts it away.
+local function show_broom(self, kind)
+  clear_group(self, "broom")
+  self.broom_kind, self.broom_btn, self.spark = kind, nil, nil
+  if not kind then return end
+  local x = kind == "tidy" and self.W - 86 - self.safe.right - 56 or self.enter_x - 14 - 56
+  local y = self.H - 18 - self.safe.bottom - 56
+  local r = { x = x, y = y, w = 56, h = 56 }
+  local pivot = gui.new_box_node(at(self, x + 28, y + 28 + (kind == "tidy" and 2 or 0)), vmath.vector3(0, 0, 0))
+  gui.set_color(pivot, vmath.vector4(1, 1, 1, 0))
+  track(self, pivot, "broom")
+  local origin = { x = x + 28, y = y + 28 }
+  local btn = picture(self, kind == "tidy" and "broom-on" or "broom", "broom", pivot)
+  place_picture(self, btn, kind == "tidy" and "broom-on" or "broom", r, origin)
+  local img = gui.new_box_node(at(self, x + 28, y + 28, origin), vmath.vector3(36, 48, 0))
+  gui.set_texture(img, "decor"); gui.play_flipbook(img, "prop-broom")
+  gui.set_parent(img, pivot)
+  gui.set_rotation(img, vmath.quat_rotation_z(math.rad(kind == "tidy" and 24 or 6)))
+  track(self, img, "broom")
+  if kind == "tidy" and self.view and self.view.saving then gui.set_color(btn, vmath.vector4(0.7, 0.7, 0.7, 0.7)) end
+  self.broom_btn, self.broom_pivot = btn, pivot
+  if kind == "idle" and not self.first_clean then
+    local sp = picture(self, "spark", "broom")
+    place_picture(self, sp, "spark", { x = x + 59 - 14, y = y - 8 + 3 + 3, w = 14, h = 14 })
+    self.spark = sp
+  end
+end
+
+-- The overlays the room asks for each frame (Shared.fx), redrawn every frame: edge markers, work
+-- rings, sparkles over the messes, repair badges.
+local WORK = { build = rgb("f4a7bf"), clean = rgb("f2c75c") }
+local function draw_fx(self)
+  clear_group(self, "fx")
+  local fx = Shared.fx
+  if not fx then return end
+  self.edge_btns = {}
+  local breathe = 0.5 - 0.5 * math.cos((self.clock or 0) / 2.1 * 2 * math.pi)
+  if self.mode == "idle" then
+    for _, sp in ipairs(fx.sparkles) do
+      local n = picture(self, "mess-sparkle", "fx")
+      place_picture(self, n, "mess-sparkle", { x = sp.x - 7, y = sp.y - 7, w = 14, h = 14 })
+      local a = 0.2 + 0.75 * breathe
+      gui.set_color(n, vmath.vector4(1, 1, 1, a))
+    end
+  end
+  for _, b in ipairs(fx.badges) do
+    local n = picture(self, "repair", "fx")
+    place_picture(self, n, "repair", { x = b.x - 20, y = b.y - 20, w = 40, h = 40 })
+  end
+  for _, ring in ipairs(fx.rings) do
+    -- .decor-work: a 38 px disc, the time gone filling clockwise from the top in the work's colour.
+    local c = at(self, ring.x, ring.y - 19)
+    local bg = gui.new_pie_node(c, vmath.vector3(38, 38, 0))
+    gui.set_color(bg, vmath.vector4(1, 0.965, 0.902, 0.55))
+    gui.set_perimeter_vertices(bg, 64)
+    track(self, bg, "fx")
+    local fill = gui.new_pie_node(c, vmath.vector3(38, 38, 0))
+    gui.set_color(fill, WORK[ring.kind] or WORK.build)
+    gui.set_perimeter_vertices(fill, 64)
+    gui.set_rotation(fill, vmath.quat_rotation_z(math.rad(90)))
+    gui.set_fill_angle(fill, -360 * ring.p)
+    track(self, fill, "fx")
+    local inner = gui.new_pie_node(c, vmath.vector3(31.2, 31.2, 0))
+    gui.set_color(inner, rgb("fff6e6"))
+    gui.set_perimeter_vertices(inner, 64)
+    track(self, inner, "fx")
+    local t = text(self, "ui", INK, "fx")
+    set_text(self, t, ring.left .. "s", 11, ring.x, ring.y - 19, gui.PIVOT_CENTER)
+  end
+  if self.mode == "edit" and fx.edges then
+    for _, side in ipairs({ "left", "right" }) do
+      local n = fx.edges[side]
+      if n > 0 then
+        local num = (side == "left" and " " or "") .. n .. (side == "right" and " " or "")
+        local tw = 5.5 + width_of(hash("body"), num:gsub(" ", ""), 12) + 3.5
+        local w, h = 24 + tw, 28.5
+        local r = { x = side == "left" and 10 or self.W - 10 - w, y = self.H * 0.38, w = w, h = h }
+        local pill = picture(self, "edge", "fx")
+        place_picture(self, pill, "edge", r)
+        local gx = side == "left" and r.x + 12 or r.x + w - 12 - 5.5
+        local g = picture(self, "edge-" .. side, "fx")
+        place_picture(self, g, "edge-" .. side, { x = gx, y = r.y + h / 2 - 5, w = ART["edge-" .. side].w, h = 10 })
+        local t = text(self, "body", INK, "fx")
+        local digits = tostring(n)
+        if side == "left" then set_text(self, t, digits, 12, r.x + 12 + 5.5 + 3.5, r.y + h / 2, gui.PIVOT_W)
+        else set_text(self, t, digits, 12, r.x + w - 12 - 5.5 - 3.5, r.y + h / 2, gui.PIVOT_E) end
+        self.edge_btns[side] = pill
+      end
+    end
+  end
+end
+
+-- Dust puffs (.decor-puff): six dots fly out 46 px and fade in 0.7 s; a big one, ten dots 90 px in 0.9 s.
+local function puff(self, p)
+  local n = p.big and 10 or 6
+  local reach, size, dur = p.big and 90 or 46, p.big and 11 or 8, p.big and 0.9 or 0.7
+  for i = 0, n - 1 do
+    local a = math.rad(360 / n * i)
+    local d = gui.new_box_node(at(self, p.x, p.y), vmath.vector3(size, size, 0))
+    gui.set_texture(d, "decor"); gui.play_flipbook(d, "dot")
+    gui.set_color(d, i % 2 == 1 and rgb("fff1b8") or rgb("ffd7e3"))
+    gui.set_scale(d, vmath.vector3(p.big and 1.2 or 1, p.big and 1.2 or 1, 1))
+    local to = at(self, p.x + math.cos(a) * reach, p.y + math.sin(a) * reach)
+    gui.animate(d, "position", to, gui.EASING_OUTQUINT, dur)
+    gui.animate(d, "scale", vmath.vector3(0.2, 0.2, 1), gui.EASING_OUTQUINT, dur)
+    gui.animate(d, "color.w", 0, gui.EASING_OUTQUINT, dur, 0, function() gui.delete_node(d) end)
+  end
 end
 
 local function show_toolbar(self, x, y)
@@ -540,17 +907,116 @@ local function set_mode(self, mode)
   show_group(self, "idle", mode == "idle")
   if mode == "idle" then layout_idle(self); letters_changed(self) end
   if mode ~= "edit" then
+    self.trying, self.pending, self.buying, self.just_bought, self.shop_note, self.bobs = nil, nil, nil, nil, nil, nil
     clear_group(self, "drawer"); clear_group(self, "chips"); clear_group(self, "cards")
     show_toolbar(self, nil)
     self.drawer_top = nil
   end
   if mode ~= "idle" then hide_sheet(self) end
+  local fx = Shared.fx
+  show_broom(self, mode == "tidy" and "tidy" or mode == "idle" and fx and fx.dirty > 0 and "idle" or nil)
+  if mode ~= "tidy" then clear_group(self, "notice") end
+end
+
+-- .room-tidy-notice: what went wrong while tidying, at the foot of the screen.
+local function show_tidy_notice(self, s)
+  clear_group(self, "notice")
+  if not s then return end
+  local tw = width_of(hash("ui"), s, UI.FONT.toast)
+  local r = UI.toast(self.W, tw)
+  r.y = self.H - 16 - self.safe.bottom - r.h
+  local pill = picture(self, "toast", "notice")
+  place_picture(self, pill, "toast", r)
+  local t = text(self, "ui", rgb("a33a3a"), "notice")
+  set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER)
 end
 
 -- Lifecycle --------------------------------------------------------------------------------------
 
+-- A visitor's arrival (PersonalRoom.tsx room-arrival): the dark opens from a ring round the way in
+-- (room-arrival-iris, 2.6 s) under the plaque "<owner>'s room" (room-arrival-plaque).
+local ARRIVAL, IRIS_TEX, IRIS_R = 2.6, 256, 120
+local IRIS = { { 0, 0 }, { 0.3, 110 }, { 0.65, 150 }, { 1, nil } } -- nil: 150vmax
+local function keyframes(frames, t, ease)
+  for i = 2, #frames do
+    local a, b = frames[i - 1], frames[i]
+    if t <= b[1] then return a, b, Room.bezier(ease[1], ease[2], ease[3], ease[4], (t - a[1]) / (b[1] - a[1])) end
+  end
+  return frames[#frames - 1], frames[#frames], 1
+end
+
+local function iris_texture(self)
+  if self.iris_tex then return end
+  local px, c = {}, IRIS_TEX / 2
+  for y = 0, IRIS_TEX - 1 do
+    for x = 0, IRIS_TEX - 1 do
+      local d = math.sqrt((x + 0.5 - c) ^ 2 + (y + 0.5 - c) ^ 2)
+      local a = math.floor(math.max(0, math.min(1, d - IRIS_R)) * 255 + 0.5)
+      px[#px + 1] = string.char(a, a, a, a) -- premultiplied, as the GUI material blends
+    end
+  end
+  gui.new_texture("iris", IRIS_TEX, IRIS_TEX, "rgba", table.concat(px))
+  self.iris_tex = true
+end
+
+local function arrive(self, name)
+  clear_group(self, "arrival")
+  iris_texture(self)
+  local dark = rgb("2a1410", 0.92)
+  self.arrival = { t = 0, hole = plain(self, dark, "arrival"), bands = {} }
+  gui.set_texture(self.arrival.hole, "iris")
+  for i = 1, 4 do self.arrival.bands[i] = plain(self, dark, "arrival") end
+  local label = name .. "'s room"
+  local w = width_of(hash("title"), label, 22) + 52
+  local top = 56 + self.safe.top
+  local plaque = picture(self, "plaque", "arrival")
+  local words = text(self, "title", rgb("4a2b1f"), "arrival")
+  self.arrival.plaque, self.arrival.words = plaque, words
+  self.arrival.box = { x = self.W / 2 - w / 2, y = top, w = w, h = 71 }
+  self.arrival.label = label
+  probe("TM_ARRIVAL " .. label)
+end
+
+local function step_arrival(self, dt)
+  local a = self.arrival
+  if not a then return end
+  a.t = a.t + dt
+  local t = math.min(1, a.t / ARRIVAL)
+  local from, to, k = keyframes(IRIS, t, { 0.5, 0, 0.3, 1 })
+  local r = (from[2] or 0) + ((to[2] or 1.5 * math.max(self.W, self.H)) - (from[2] or 0)) * k
+  local op = t <= 0.65 and 1 or 1 - Room.bezier(0.5, 0, 0.3, 1, (t - 0.65) / 0.35)
+  local cx, cy, half = self.W / 2, self.H * 0.68, r * IRIS_TEX / 2 / IRIS_R
+  local dark = rgb("2a1410", 0.92 * op)
+  place_box(self, a.hole, { x = cx - half, y = cy - half, w = half * 2, h = half * 2 })
+  local far = 4 * math.max(self.W, self.H)
+  local rects = { { x = -far, y = -far, w = 2 * far + self.W, h = far + cy - half }, { x = -far, y = cy + half, w = 2 * far + self.W, h = far + self.H },
+    { x = -far, y = cy - half, w = far + cx - half, h = half * 2 }, { x = cx + half, y = cy - half, w = far + self.W, h = half * 2 } }
+  gui.set_color(a.hole, dark)
+  for i, n in ipairs(a.bands) do place_box(self, n, rects[i]); gui.set_color(n, dark) end
+  -- room-arrival-plaque: in from 10 px up by 15%, held to 75%, gone by the end, each step eased.
+  local pf, pt, pk = keyframes({ { 0, 0, -10 }, { 0.15, 1, 0 }, { 0.75, 1, 0 }, { 1, 0, 0 } }, t, { 0.25, 0.1, 0.25, 1 })
+  local alpha, dy = pf[2] + (pt[2] - pf[2]) * pk, pf[3] + (pt[3] - pf[3]) * pk
+  local b = a.box
+  place_picture(self, a.plaque, "plaque", { x = b.x, y = b.y + dy, w = b.w, h = b.h })
+  gui.set_color(a.plaque, vmath.vector4(1, 1, 1, alpha))
+  set_text(self, a.words, a.label, 22, self.W / 2, b.y + dy + 10 + 49 / 2, gui.PIVOT_CENTER)
+  local c = rgb("4a2b1f", alpha)
+  gui.set_color(a.words, c)
+  if t >= 1 then clear_group(self, "arrival"); self.arrival = nil end
+end
+
+-- A room that could not open (PersonalRoom.tsx error): one line at the foot, its link back to the museum.
+local function show_failed(self)
+  clear_group(self, "failed")
+  -- No room behind it: the page's own colour (globals.css --surround).
+  place_box(self, plain(self, rgb("e3d2b6"), "failed"), { x = 0, y = 0, w = self.W, h = self.H })
+  local line = text(self, "ui", SCRIPT, "failed")
+  set_text(self, line, "This room could not open. Back to the museum", 16, self.W / 2, self.H - 24 - self.safe.bottom - 7.5, gui.PIVOT_CENTER)
+  self.failed = line
+end
+
 function init(self)
-  self.groups = { idle = {}, drawer = {}, chips = {}, cards = {}, toolbar = {}, toast = {}, sheet = {} }
+  self.groups = { idle = {}, drawer = {}, chips = {}, cards = {}, toolbar = {}, toast = {}, sheet = {}, broom = {}, fx = {}, notice = {}, arrival = {}, failed = {} }
   self.W, self.H = gui.get_width(), gui.get_height()
   self.safe = { top = 0, right = 0, bottom = 0, left = 0 }
   self.tab = "all"
@@ -579,6 +1045,47 @@ function update(self, dt)
     -- After room.script's, so the controls hear a press before the room does.
     msg.post(".", "acquire_input_focus")
   end
+  if self.just_left then
+    self.just_left = self.just_left - dt
+    if self.just_left <= 0 then
+      self.just_left, self.just_bought = nil, nil
+      if self.mode == "edit" then layout_drawer(self) end
+    end
+  end
+  -- .decor-new bobs (decor-bob 1.4 s): up 4 px and back, turned 8deg.
+  self.clock = (self.clock or 0) + dt
+  for _, b in ipairs(self.bobs or {}) do
+    local dy = -4 * (0.5 - 0.5 * math.cos(self.clock / 1.4 * 2 * math.pi))
+    for i, n in ipairs(b) do
+      local base = b.base[i]
+      gui.set_position(n, vmath.vector3(base.x, base.y - dy, 0))
+    end
+  end
+  -- The room's overlays, the broom as the mess comes and goes, and the puffs it asked for.
+  draw_fx(self)
+  step_arrival(self, dt)
+  local fx = Shared.fx
+  if fx and self.mode == "idle" then
+    local want = fx.dirty > 0 and "idle" or nil
+    if want ~= self.broom_kind or (want and (fx.first_clean == true) ~= (self.first_clean == true)) then
+      self.first_clean = fx.first_clean
+      show_broom(self, want)
+    end
+  end
+  if self.broom_kind == "idle" and self.broom_pivot then
+    -- room-broom-pulse 2.4 s; room-spark 1.9 s.
+    local k = 1 + 0.03 * (1 - math.cos(self.clock / 2.4 * 2 * math.pi))
+    gui.set_scale(self.broom_pivot, vmath.vector3(k, k, 1))
+    if self.spark then
+      local w = 0.5 - 0.5 * math.cos(self.clock / 1.9 * 2 * math.pi)
+      gui.set_color(self.spark, vmath.vector4(1, 1, 1, 0.35 + 0.65 * w))
+      gui.set_scale(self.spark, vmath.vector3((0.8 + 0.35 * w) / 3, (0.8 + 0.35 * w) / 3, 1))
+    end
+  end
+  if Shared.puffs then
+    for _, p in ipairs(Shared.puffs) do puff(self, p) end
+    Shared.puffs = {}
+  end
   if self.toast_left then
     self.toast_left = self.toast_left - dt
     if self.toast_left <= 0 then self.toast_left = nil; show_toast(self, nil) end
@@ -586,6 +1093,8 @@ function update(self, dt)
 end
 
 function on_message(self, message_id, message)
+  if message_id == hash("arrive") then return arrive(self, message.name) end
+  if message_id == hash("failed") then return show_failed(self) end
   if message_id == hash("show") then
     self.name = message.name or self.name
     if message.mode == "idle" and not self.letters_started then
@@ -598,10 +1107,16 @@ function on_message(self, message_id, message)
   elseif message_id == hash("draft") then
     self.view = Shared.view
     if self.mode == "edit" then layout_drawer(self) end
+    if self.mode == "tidy" then
+      show_tidy_notice(self, self.view.notice)
+      if self.broom_btn then gui.set_color(self.broom_btn, self.view.saving and vmath.vector4(0.7, 0.7, 0.7, 0.7) or vmath.vector4(1, 1, 1, 1)) end
+    end
   elseif message_id == hash("toolbar") then
     if message.hide then show_toolbar(self, nil) else show_toolbar(self, message.x, message.y) end
   elseif message_id == hash("toast") then
     show_toast(self, message.text, message.error)
+  elseif message_id == hash("buy_result") then
+    bought(self, message.item_id, message.outcome)
   elseif message_id == hash("letters") then
     self.progress = Session.letters
     letters_changed(self)
@@ -614,6 +1129,10 @@ local function card_at(self, action)
 end
 
 function on_input(self, action_id, action)
+  if self.failed then
+    if action_id == PRESS and action.released then play("click"); msg.post(ROOM, "back") end
+    return action_id == PRESS
+  end
   -- A card being carried into the room: the room has the pointer until it is let go.
   if self.carrying then
     if action_id == PRESS and action.released then self.carrying = false end
@@ -629,6 +1148,24 @@ function on_input(self, action_id, action)
     end
     return true
   end
+  -- Keys are the room's (decor.lua on_key); the controls only take the pointer.
+  if action_id ~= nil and action_id ~= PRESS then return false end
+  if self.broom_btn and action_id == PRESS and hit(self.broom_btn, action) then
+    if action.released then
+      if self.broom_kind == "idle" then play("click"); msg.post(ROOM, "tidy")
+      elseif not (self.view and self.view.saving) then msg.post(ROOM, "done") end
+    end
+    return true
+  end
+  if self.mode == "edit" and action_id == PRESS then
+    for side, n in pairs(self.edge_btns or {}) do
+      if hit(n, action) then
+        if action.released then msg.post(ROOM, "edge", { side = side }) end
+        return true
+      end
+    end
+  end
+  if self.mode == "tidy" then return false end
   if self.mode == "idle" then
     if action_id ~= PRESS then return false end
     if hit(self.enter, action) then
@@ -648,8 +1185,13 @@ function on_input(self, action_id, action)
   end
   local y = self.H - action.y
   local in_drawer = y >= self.L.drawer.y
+  -- A press that began in the room stays the room's, even let go over the drawer (put away).
+  if self.room_press then
+    if action_id == PRESS and action.released then self.room_press = nil end
+    return false
+  end
   if action_id == PRESS and action.pressed then
-    if not in_drawer then return false end
+    if not in_drawer then self.room_press = true; return false end
     self.press = { x = action.x, y = action.y, lx = action.x, moved = false }
     if hit(self.cards_frame, action) then self.press.card = card_at(self, action); self.press.row = "cards"
     elseif hit(self.chips_frame, action) then self.press.row = "chips" end
@@ -682,6 +1224,7 @@ function on_input(self, action_id, action)
     elseif p.row == "chips" then
       for _, c in ipairs(self.chips) do
         if hit(c.node, action) and c.id ~= self.tab then
+          if c.id ~= "shop" then stop_trying(self) end
           self.tab = c.id
           self.cards_scroll = 0
           play("select")
@@ -691,9 +1234,24 @@ function on_input(self, action_id, action)
       end
     elseif p.card then
       local c = p.card.card
+      local px, py = action.x + (self.cards_scroll or 0), self.H - action.y
+      local function inside(b) return b and px >= b.x and px <= b.x + b.w and py >= b.y and py <= b.y + b.h end
       if c.kind == "new" then msg.post(ROOM, "place", { ref = c.ref })
       elseif c.kind == "placed" then msg.post(ROOM, "focus", { id = c.id })
-      elseif c.kind == "finish" and not c.current then msg.post(ROOM, "finish", { zone = c.zone, ref = c.ref }) end
+      elseif c.kind == "finish" and not c.current then msg.post(ROOM, "finish", { zone = c.zone, ref = c.ref })
+      elseif c.kind == "shop-finish" and inside(p.card.r.art) then try_on(self, c.ref)
+      elseif inside(c.buy_box) and not self.buying and not c.short then
+        if c.kind == "shop-prop" then
+          purchase(self, c.item, { name = c.label, where = "All" }, function() msg.post(ROOM, "bought", { ref = c.ref }) end)
+        elseif c.kind == "shop-finish" then
+          purchase(self, c.item, { name = c.label, where = "Walls" }, function()
+            self.trying = nil
+            msg.post(ROOM, "finish", { zone = c.zone, ref = c.ref })
+          end)
+        elseif c.kind == "next" then
+          purchase(self, c.item, nil)
+        end
+      end
     end
     return true
   end

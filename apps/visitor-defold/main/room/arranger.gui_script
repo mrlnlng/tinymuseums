@@ -1,0 +1,443 @@
+-- The hall arranger (rooms/decorate/HallArranger.tsx in MinigameFrame, opened by Museum.tsx's
+-- "Arrange hall"): over the hall only. GET /api/rooms/hall says whether this visitor may edit the hall
+-- (the hall-owner artist's studio session, which only the web build's same-origin requests carry);
+-- then the button shows, and the card lists the hall's paintings in order (Up, Down, Remove) and the
+-- artist's others (Add, from GET /api/rooms/paintings). Save draft PUTs the order; Publish saves, then
+-- publishes and reloads the hall (the web reloads the page). Layout and rules: lua/arranger.lua.
+local A = require "lua.arranger"
+local Decorate = require "lua.decorate"
+local Net = require "lua.net"
+local Site = require "main.site"
+local Session = require "main.session"
+
+local AUDIO, HUD = "bootstrap:/audio#audio", "bootstrap:/hud#hud"
+local PRESS, BACK = hash("press"), hash("back")
+local SIZE = { ui = 32, body = 32, title = 48 }
+local TRACK = { ui = 0.026, body = 0.055, title = 0 } -- as minigames.gui_script measured them
+local function track(font, em) return TRACK[font] + 1.5 * (em or 0) end
+local function hex(s, a)
+  return vmath.vector4(tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, a or 1)
+end
+local INK, SOFT, SCRIPT, PINK, BAD = hex("6d402e"), hex("9a7361"), hex("c22252"), hex("ffa1bd"), hex("c0533a")
+local EDGE = function(a) return vmath.vector4(139 / 255, 86 / 255, 65 / 255, a) end
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+local function decode(body)
+  local ok, v = pcall(json.decode, body or "")
+  return ok and v or nil
+end
+
+---------------------------------------------------------------- drawing (CSS px, y down)
+
+local function place(self, n, r, parent)
+  gui.set_pivot(n, gui.PIVOT_NW)
+  if parent then
+    gui.set_parent(n, parent.node)
+    gui.set_position(n, vmath.vector3(r.x - parent.x, parent.y - r.y, 0))
+  else
+    gui.set_position(n, vmath.vector3(r.x, self.H - r.y, 0))
+  end
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+-- A rounded box: the 144 px disc sliced at 71 px and scaled so its corners have this radius.
+local function rect(self, r, color, radius, parent)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+  if radius and radius >= 0.5 then
+    gui.set_texture(n, "arranger"); gui.play_flipbook(n, "round")
+    gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+    gui.set_slice9(n, vmath.vector4(71, 71, 71, 71))
+    local s = math.min(radius, r.w / 2, r.h / 2) / 71
+    gui.set_size(n, vmath.vector3(r.w / s, r.h / s, 0))
+    gui.set_scale(n, vmath.vector3(s, s, 1))
+  else
+    gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+  end
+  gui.set_color(n, color)
+  return place(self, n, r, parent)
+end
+
+local function framed(self, r, fill, edge, width, radius, parent)
+  rect(self, r, edge, radius, parent)
+  return rect(self, { x = r.x + width, y = r.y + width, w = r.w - 2 * width, h = r.h - 2 * width }, fill, math.max(0, radius - width), parent)
+end
+
+-- A clipping box: what is parented to it shows only inside r.
+local function clip(self, r, parent)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(r.w, r.h, 0))
+  gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+  gui.set_clipping_mode(n, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(n, false)
+  place(self, n, r, parent)
+  return { node = n, x = r.x, y = r.y }
+end
+
+local function width_of(self, font, px, s, tracking)
+  local m = resource.get_text_metrics(gui.get_font_resource(font), s, { tracking = track(font, tracking) })
+  return m.width * px / SIZE[font]
+end
+
+-- One line of text in the middle of r: { font, px, color, align, tracking, upper }.
+local function text(self, s, r, o, parent)
+  if o.upper then s = s:upper() end
+  local font = o.font or "ui"
+  local k = o.px / SIZE[font]
+  local n = gui.new_text_node(vmath.vector3(), s)
+  gui.set_font(n, font)
+  gui.set_color(n, o.color or INK)
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
+  gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
+  gui.set_tracking(n, track(font, o.tracking))
+  local align = o.align or "left"
+  local x = align == "left" and r.x or (align == "right" and r.x + r.w or r.x + r.w / 2)
+  place(self, n, { x = x, y = r.y + r.h / 2 }, parent)
+  gui.set_pivot(n, ({ left = gui.PIVOT_W, center = gui.PIVOT_CENTER, right = gui.PIVOT_E })[align])
+  return n
+end
+
+-- .arranger-name: one line, cut with an ellipsis (Inspiratiq has no …, so three dots).
+local function fit(self, s, px, w)
+  if width_of(self, "ui", px, s) <= w then return s end
+  local cut = s
+  while #cut > 0 and width_of(self, "ui", px, cut .. "...") > w do cut = cut:sub(1, -2) end
+  return cut .. "..."
+end
+
+local function hit(self, r, fn, label)
+  self.hits[#self.hits + 1] = { r = r, fn = fn, label = label }
+end
+
+local function clear(self)
+  for i = #self.nodes, 1, -1 do gui.delete_node(self.nodes[i]) end
+  self.nodes, self.hits = {}, {}
+end
+
+---------------------------------------------------------------- thumbnails
+
+local function load_thumb(self, painting)
+  if self.thumbs[painting.id] ~= nil or type(painting.imageUrl) ~= "string" then return end
+  self.thumbs[painting.id] = false
+  local url = painting.imageUrl:match("^https?://") and painting.imageUrl or (self.base .. painting.imageUrl:gsub("^/", ""))
+  http.request(url, "GET", function(_, _, r)
+    if not self.thumbs or r.status ~= 200 then return end
+    local ok, im = pcall(image.load, r.response or "")
+    if not ok or not im then return end
+    local name = "thumb-" .. painting.id
+    local kind = #im.buffer == im.width * im.height * 4 and "rgba" or "rgb"
+    if gui.new_texture(name, im.width, im.height, kind, im.buffer, false) then
+      self.thumbs[painting.id] = { name = name, w = im.width, h = im.height }
+      if self.open then self.dirty = true end
+    end
+  end)
+end
+
+-- .arranger-thumb: 40 x 32 on #f3ddba, the picture covering it.
+local function thumb(self, r, id, parent)
+  rect(self, r, hex("f3ddba"), 6, parent)
+  local t = id and self.thumbs[id]
+  if not t then return end
+  local c = clip(self, r, parent)
+  local s = math.max(r.w / t.w, r.h / t.h)
+  local w, h = t.w * s, t.h * s
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(w, h, 0))
+  gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+  gui.set_texture(n, t.name)
+  place(self, n, { x = r.x + (r.w - w) / 2, y = r.y + (r.h - h) / 2 }, c)
+end
+
+---------------------------------------------------------------- the card
+
+local function set_order(self, order)
+  if not order then return end
+  self.order, self.status = order, nil
+  self.dirty = true
+end
+
+local function btn(self, r, label, enabled, fn, name, parent, tappable)
+  local a = enabled and 1 or 0.4
+  rect(self, r, hex("fbe8c8", a), 7, parent)
+  text(self, label, r, { font = "body", px = 10.5, align = "center", color = vmath.vector4(INK.x, INK.y, INK.z, a) }, parent)
+  if enabled and tappable then hit(self, r, fn, name) end
+end
+
+local save_draft, publish
+
+-- For the lab: where each named control is.
+local function report(self)
+  local seen = {}
+  for _, h in ipairs(self.hits) do
+    if h.label then seen[#seen + 1] = ("%s@%.0f,%.0f"):format(h.label, h.r.x + h.r.w / 2, h.r.y + h.r.h / 2) end
+  end
+  probe("TM_ARRANGER view order=" .. table.concat(self.order, ",") .. " " .. table.concat(seen, " "))
+end
+
+local function draw_list(self, box, rows, offset, list)
+  if box.empty then return end
+  local c = clip(self, { x = box.x - 2, y = box.y, w = box.w + 4, h = box.h })
+  for i, row in ipairs(rows) do
+    local y = box.y + (i - 1) * (A.ROW_H + A.ROW_GAP) - offset
+    if y + A.ROW_H >= box.y - 1 and y <= box.y + box.h + 1 then
+      local widths = {}
+      for j, b in ipairs(row.buttons) do widths[j] = width_of(self, "body", 10.5, b.label) + 14 end
+      local R = A.row({ x = box.x, y = y, w = box.w }, row.index ~= nil, widths)
+      framed(self, R.box, hex("fffdf6"), EDGE(0.15), 1.5, 10, c)
+      if row.index then text(self, tostring(row.index), R.index, { px = 10.5, color = SOFT, align = "center" }, c) end
+      thumb(self, R.thumb, row.id, c)
+      text(self, fit(self, row.title, 12, R.name.w), R.name, { px = 12 }, c)
+      for j, b in ipairs(row.buttons) do
+        local br = R.buttons[j]
+        -- A tap on a row that is cut off by the list's edge does nothing.
+        local seen = br.y >= box.y and br.y + br.h <= box.y + box.h
+        btn(self, br, b.label, b.enabled, b.fn, b.name, c, seen)
+      end
+    end
+  end
+  self.lists[list] = { box = box, full = box.full }
+end
+
+local function draw(self)
+  clear(self)
+  self.dirty = false
+  if not self.room then return end
+  if not self.open then
+    local label = "ARRANGE HALL"
+    local b = A.open_button(self.W, self.H, width_of(self, "ui", 12, label, 0.04), self.safe_bottom)
+    framed(self, b, hex("fff3dc"), EDGE(0.25), 2, b.h / 2)
+    text(self, label, b, { px = 12, align = "center", tracking = 0.04 })
+    hit(self, b, function() play("open"); self.open = true; msg.post(HUD, "cover", { on = true }); self.dirty = true; probe("TM_ARRANGER open") end, "open")
+    return report(self)
+  end
+  local by = {}
+  for _, p in ipairs(self.paintings or {}) do by[p.id] = p end
+  local unplaced = self.paintings and A.unplaced(self.paintings, self.order) or nil
+  local err_lines = 0
+  if self.notice then
+    local m = resource.get_text_metrics(gui.get_font_resource("ui"), self.notice, { width = (self.W - 32 - 28 - 20) / (12 / SIZE.ui), line_break = true, leading = 1 })
+    local one = resource.get_text_metrics(gui.get_font_resource("ui"), "Ag", { leading = 1 }).height
+    err_lines = math.max(1, math.floor(m.height / one + 0.5))
+  end
+  local L = A.layout(self.W, self.H, { placed = #self.order, unplaced = unplaced and #unplaced or nil, error_lines = err_lines })
+  self.layout = L
+  -- MinigameFrame: the scrim, a tap on it closes; the card with its 10 px script-red top.
+  rect(self, { x = 0, y = 0, w = self.W, h = self.H }, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.28))
+  hit(self, { x = 0, y = 0, w = self.W, h = self.H }, function() self.close() end, "scrim")
+  local c = L.card
+  rect(self, { x = c.x, y = c.y + 10, w = c.w, h = c.h }, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.12), 18)
+  rect(self, c, SCRIPT, 16)
+  rect(self, { x = c.x, y = c.y + 10, w = c.w, h = c.h - 10 }, hex("fffaf0"), 12)
+  hit(self, c, function() end)
+  text(self, "Arrange the hall", L.title, { px = 14, tracking = 0.03, upper = true })
+  local cross = gui.new_box_node(vmath.vector3(), vmath.vector3(16, 16, 0))
+  gui.set_texture(cross, "arranger"); gui.play_flipbook(cross, "cross"); gui.set_size_mode(cross, gui.SIZE_MODE_MANUAL)
+  gui.set_color(cross, SOFT)
+  place(self, cross, { x = L.close.x + 3, y = L.close.y + 5 })
+  hit(self, { x = L.close.x - 10, y = L.close.y - 10, w = L.close.w + 20, h = L.close.h + 20 }, function() self.close() end, "close")
+  if L.error then
+    rect(self, L.error, hex("f7e0d9"), 8)
+    local n = text(self, self.notice, { x = L.error.x + 10, y = L.error.y + 7, w = L.error.w - 20, h = 15.6 }, { px = 12, color = BAD })
+    gui.set_line_break(n, true); gui.set_pivot(n, gui.PIVOT_NW)
+    gui.set_size(n, vmath.vector3((L.error.w - 20) / (12 / SIZE.ui), 0, 0))
+    gui.set_position(n, vmath.vector3(L.error.x + 10, self.H - L.error.y - 7, 0))
+  end
+  text(self, "In the hall", L.heading1, { font = "title", px = 15, color = SCRIPT })
+  text(self, "Add", L.heading2, { font = "title", px = 15, color = SCRIPT })
+  if L.list1.empty then text(self, A.EMPTY_HALL, L.list1, { px = 12, color = SOFT }) end
+  if not unplaced then text(self, A.LOADING, L.list2, { px = 12, color = SOFT })
+  elseif L.list2.empty then text(self, A.ALL_PLACED, L.list2, { px = 12, color = SOFT }) end
+  local rows1 = {}
+  for i, id in ipairs(self.order) do
+    local p = by[id]
+    local title = p and p.title or "Painting"
+    rows1[i] = { index = i, id = p and id or nil, title = title, buttons = {
+      { label = "Up", enabled = i > 1, name = "up-" .. i, fn = function() set_order(self, A.move(self.order, i, -1)) end },
+      { label = "Down", enabled = i < #self.order, name = "down-" .. i, fn = function() set_order(self, A.move(self.order, i, 1)) end },
+      { label = "Remove", enabled = true, name = "remove-" .. i, fn = function() set_order(self, A.remove(self.order, id)) end },
+    } }
+  end
+  local rows2 = {}
+  for i, p in ipairs(unplaced or {}) do
+    rows2[i] = { id = p.id, title = p.title or "Painting", buttons = {
+      { label = "Add", enabled = true, name = "add-" .. i, fn = function() set_order(self, A.add(self.order, p.id)) end },
+    } }
+  end
+  self.lists = {}
+  self.scroll[1] = math.max(0, math.min(self.scroll[1], L.list1.full - L.list1.h))
+  self.scroll[2] = math.max(0, math.min(self.scroll[2], L.list2.full - L.list2.h))
+  draw_list(self, L.list1, rows1, self.scroll[1], 1)
+  draw_list(self, L.list2, rows2, self.scroll[2], 2)
+  -- The footer: the status on the left, Save draft and Publish on the right (.arranger-actions .button).
+  local f = L.footer
+  local busy = self.saving or self.publishing
+  local pub_label = self.publishing and "Publishing…" or "Publish"
+  local save_label = self.saving and "Saving…" or "Save draft"
+  local function label_w(s) return width_of(self, "ui", 12, s:upper(), 0.04) end
+  local pw, sw = label_w(pub_label) + 30, label_w(save_label) + 30
+  local pr = { x = f.x + f.w - pw, y = f.y, w = pw, h = 28.6 }
+  local sr = { x = pr.x - 8 - sw, y = f.y + 0.6, w = sw, h = 27.4 }
+  local a = busy and 0.4 or 1
+  rect(self, sr, hex("fbe8c8", a), 7) -- .arranger-btn's cream wins over .button's pink
+  text(self, save_label, sr, { px = 12, align = "center", upper = true, tracking = 0.04, color = vmath.vector4(INK.x, INK.y, INK.z, a) })
+  rect(self, pr, vmath.vector4(PINK.x, PINK.y, PINK.z, a), pr.h / 2)
+  text(self, pub_label, pr, { px = 12, align = "center", upper = true, tracking = 0.04, color = vmath.vector4(INK.x, INK.y, INK.z, a) })
+  if not busy then
+    hit(self, sr, function() save_draft(self, function(ok) play(ok and "confirm" or "error") end) end, "save")
+    hit(self, pr, function() publish(self) end, "publish")
+  end
+  if self.status then text(self, self.status, { x = f.x, y = f.y + 9, w = 120, h = 11 }, { px = 12, color = SOFT }) end
+  report(self)
+end
+
+save_draft = function(self, done)
+  self.saving, self.notice, self.dirty = true, nil, true
+  self.net:request({ method = "PUT", path = "api/rooms/" .. self.room.slug .. "/draft", headers = { ["Content-Type"] = "application/json" },
+    body = A.encode(self.order), done = function(r)
+      self.saving, self.dirty = false, true
+      probe("TM_ARRANGER draft " .. tostring(r.status))
+      if r.status == 0 or r.status == nil then self.notice = A.SAVE_FAILED; return done(false) end
+      if r.status < 200 or r.status >= 300 then
+        local body = decode(r.body)
+        local reason = type(body) == "table" and (body.reason or body.error) or nil
+        self.notice = Decorate.reasonLabel(type(reason) == "string" and reason or nil)
+        return done(false)
+      end
+      self.status = "Draft saved"
+      done(true)
+    end })
+end
+
+publish = function(self)
+  self.notice, self.publishing, self.dirty = nil, true, true
+  save_draft(self, function(ok)
+    if not ok then play("error"); self.publishing = false; return end
+    self.net:request({ method = "POST", path = "api/rooms/" .. self.room.slug .. "/publish", done = function(r)
+      probe("TM_ARRANGER publish " .. tostring(r.status))
+      self.dirty = true
+      if r.status == 0 or r.status == nil then
+        play("error"); self.publishing = false; self.notice = A.PUBLISH_FAILED; return
+      end
+      if r.status < 200 or r.status >= 300 then
+        local body = decode(r.body)
+        local reason = type(body) == "table" and (body.reason or body.error) or nil
+        play("error"); self.publishing = false
+        self.notice = Decorate.reasonLabel(type(reason) == "string" and reason or nil)
+        return
+      end
+      play("confirm")
+      self.publishing = false
+      self.close(true)
+      -- The web reloads the page; the hall is loaded again with its new paintings.
+      Session.leave()
+      Session.enter("hall")
+    end })
+  end)
+end
+
+local function load_paintings(self)
+  self.net:request({ path = "api/rooms/paintings", done = function(r)
+    local body = r.outcome == "ok" and decode(r.body) or nil
+    if type(body) ~= "table" then self.notice = A.PAINTINGS_FAILED; self.paintings = nil; self.dirty = true; return end
+    self.paintings = {}
+    for _, p in ipairs(type(body.paintings) == "table" and body.paintings or {}) do
+      if type(p) == "table" and type(p.id) == "string" then
+        self.paintings[#self.paintings + 1] = p
+        load_thumb(self, p)
+      end
+    end
+    self.dirty = true
+  end })
+end
+
+function init(self)
+  self.nodes, self.hits, self.thumbs, self.scroll, self.lists = {}, {}, {}, { 0, 0 }, {}
+  self.W, self.H = gui.get_width(), gui.get_height()
+  self.safe_bottom = 0
+  self.order = {}
+  self.base = Site.base("tiny.api_base")
+  self.net = self.base and Net.new(function(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+  end, self.base)
+  self.close = function(quiet)
+    if not quiet then play("close") end
+    self.open, self.press = false, nil
+    msg.post(HUD, "cover", { on = false })
+    self.dirty = true
+    probe("TM_ARRANGER close")
+  end
+  gui.set_render_order(3)
+  if not self.net then return end
+  -- Museum.tsx: the hall room says whether this visitor may arrange it.
+  self.net:request({ path = "api/rooms/hall", done = function(r)
+    local body = r.outcome == "ok" and decode(r.body) or nil
+    probe("TM_ARRANGER hall " .. tostring(r.status) .. " canEdit=" .. tostring(type(body) == "table" and body.canEdit == true))
+    if type(body) ~= "table" or body.canEdit ~= true or type(body.slug) ~= "string" then return end
+    self.room = body
+    self.order = A.current_order(type(body.draft) == "table" and body.draft or {}, type(body.published) == "table" and body.published or {})
+    msg.post(".", "acquire_input_focus")
+    load_paintings(self)
+    self.dirty = true
+  end })
+end
+
+function final(self)
+  if self.open then msg.post(HUD, "cover", { on = false }) end
+  clear(self)
+  for id, t in pairs(self.thumbs or {}) do if t then gui.delete_texture(t.name) end end
+  self.thumbs = nil
+end
+
+function update(self, dt)
+  if self.net then self.net:update(dt) end
+  if self.dirty then draw(self) end
+end
+
+local function hit_at(self, x, y)
+  for i = #self.hits, 1, -1 do
+    local h = self.hits[i]
+    local r = h.r
+    if x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then return h end
+  end
+end
+
+function on_input(self, action_id, action)
+  if not self.room then return false end
+  local x, y = action.x, self.H - action.y
+  if not self.open then
+    if action_id ~= PRESS then return false end
+    local h = hit_at(self, x, y)
+    if not h then return false end
+    if action.released then h.fn() end
+    return true
+  end
+  if action_id == BACK and action.pressed then self.close(); return true end
+  -- The lists scroll by dragging; a press that moved is not a tap.
+  if action_id == PRESS and action.pressed then
+    local list
+    for i, l in pairs(self.lists) do
+      local b = l.box
+      if x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h and l.full > b.h then list = i end
+    end
+    self.press = { x = x, y = y, ly = y, list = list, moved = false }
+  elseif action_id == nil and self.press then
+    local p = self.press
+    if not p.moved and math.abs(y - p.y) > 6 then p.moved = true end
+    if p.moved and p.list then
+      self.scroll[p.list] = self.scroll[p.list] - (y - p.ly)
+      self.dirty = true
+    end
+    p.ly = y
+  elseif action_id == PRESS and action.released then
+    local p = self.press
+    self.press = nil
+    if p and not p.moved then
+      local h = hit_at(self, p.x, p.y)
+      if h then h.fn() end
+    end
+  end
+  return true
+end

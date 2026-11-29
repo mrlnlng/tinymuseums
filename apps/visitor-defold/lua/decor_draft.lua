@@ -32,12 +32,37 @@ function M.apply(s, next)
   end
 end
 
+-- A change that is not undone (another tab's draft, a mess cleaned away); saved like any other.
+function M.replace(s, next)
+  s.draft = next
+  s.changed = true
+  if M.dirty(s) then
+    if s.state ~= "offline" then s.state = "unsaved" end
+    s.attempt = 0
+    schedule(s, AUTOSAVE)
+  end
+end
+
+-- A paid-for clean: undo never brings the thing back.
+function M.forget(s, id)
+  for i, entry in ipairs(s.history) do
+    local kept = {}
+    for _, p in ipairs(entry) do if p.id ~= id then kept[#kept + 1] = p end end
+    s.history[i] = kept
+  end
+end
+
 function M.undo(s)
   if #s.history == 0 then return false end
   s.draft = table.remove(s.history)
   s.changed = true
   if M.dirty(s) then schedule(s, AUTOSAVE) end
   return true
+end
+
+-- Back online (the page's `online` event): save at once instead of waiting out the backoff.
+function M.online(s)
+  if M.dirty(s) and not s.inflight then schedule(s, 0) end
 end
 
 -- The server's answer to a draft save of `sent`. Returns saved | conflict | rejected | failed | offline.
@@ -100,14 +125,21 @@ local function save(s, send)
   end)
 end
 
--- Done: save what is left, then publish (PersonalRoom.tsx done). s.finished = { ok, why } when over.
-function M.finish(s)
-  if s.publishing then return end
-  s.publishing, s.finished, s.notice = true, nil, nil
+-- Done: save what is left, then publish (PersonalRoom.tsx done). s.finished = { ok, why, stay } when
+-- over. `stay` publishes quietly and keeps decorating (each clean, kept as it finishes); one asked for
+-- while another publish runs follows it.
+function M.finish(s, stay)
+  if s.publishing then
+    if stay then s.again = true end
+    return
+  end
+  s.publishing, s.finished, s.stay = true, nil, stay
+  if not stay then s.notice = nil end
   if M.dirty(s) and not s.inflight then schedule(s, 0) end
 end
 
 function M.update(s, dt, send, publish)
+  if s.again and not s.publishing then s.again = nil; M.finish(s, true) end
   if s.timer then
     s.timer = s.timer - dt
     if s.timer <= 0 and not s.inflight then
@@ -121,7 +153,7 @@ function M.update(s, dt, send, publish)
       s.publish_sent, s.publishing = false, false
       body = type(body) == "table" and body or {}
       if status >= 200 and status < 300 then
-        s.finished = { ok = true }
+        s.finished = { ok = true, stay = s.stay }
       elseif status == 0 then
         s.notice = "Your room could not be saved: you seem to be offline. Press Done again once you are back."
         s.finished = { ok = false, why = "offline" }

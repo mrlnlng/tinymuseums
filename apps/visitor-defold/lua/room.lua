@@ -231,6 +231,35 @@ function M.darkness(light, right, x, y)
   return clamp(dark * unlit, 0, 1)
 end
 
+-- room.ts signFilter: brightness(1 - 0.7 dark) sepia(0.45 dark), as a tint. A tint can only multiply,
+-- so the sepia is its warm cast on the signs' light paint (blue down most, green a little).
+function M.sign_tint(dark)
+  if dark <= 0.02 then return 1, 1, 1 end
+  local b, s = 1 - dark * 0.7, dark * 0.45
+  return b, b * (1 - 0.07 * s), b * (1 - 0.22 * s)
+end
+
+-- A CSS cubic-bezier(x1, y1, x2, y2) timing function: progress at time t (0..1).
+function M.bezier(x1, y1, x2, y2, t)
+  if t <= 0 then return 0 elseif t >= 1 then return 1 end
+  local function at(a, b, u) return 3 * a * u * (1 - u) ^ 2 + 3 * b * u * u * (1 - u) + u ^ 3 end
+  local lo, hi = 0, 1
+  for _ = 1, 30 do
+    local mid = (lo + hi) / 2
+    if at(x1, x2, mid) < t then lo = mid else hi = mid end
+  end
+  return at(y1, y2, (lo + hi) / 2)
+end
+
+-- museum.css .room-open-sign-card: the sign turns about its upright, 0.55 s,
+-- cubic-bezier(0.34, 1.4, 0.5, 1). Returns its width scale (the turned face is mirrored back to read)
+-- and whether the new face shows yet.
+M.FLIP_SECONDS = 0.55
+function M.flip_at(t)
+  local turn = M.bezier(0.34, 1.4, 0.5, 1, t / M.FLIP_SECONDS) * math.pi
+  return math.abs(math.cos(turn)), turn >= math.pi / 2
+end
+
 -- cozy.ts paintShade: the dark as a grid of alphas (row 0 at the top), and where it lies.
 M.SHADE = { columns = 320, rows = 112, margin = 12, bottom = -3, top = 7, z = 3 }
 function M.shade(light, right)

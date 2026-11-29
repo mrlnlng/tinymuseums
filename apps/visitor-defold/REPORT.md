@@ -213,17 +213,64 @@ Source: `bench/defold/side-by-side-1170x2532.png`, both versions at the start vi
 
 ## 10. Status and open items
 
-**In progress:** a trace of one swipe and a walk on the Defold build (CDP trace, debug-build markers). It separates Lua update, rendering and fill, input polling and the traversal ramp-up, then fixes only what the trace points at. Candidates:
-- one repeating quad per backdrop strip instead of about 130 sprites;
-- a resolution cap that follows legacy's `quality.ts` rule;
-- texture compression.
+> **Sections 6–8 are superseded by this section.** Their numbers came from the starter build and a swipe method that inflated every frame. Use the rerun below.
 
-It must keep the tests, the smoke test and parity green, and report the screenshot difference. After that, the side-by-side comparison will be rerun under identical conditions.
+### 10.1 Trace and fix (`bench/defold/TRACE.md`)
+- **Cause 1, compositing:** 53.7 ms of each 64 ms frame went to copying the full 1170x2532 canvas into the page (ReadPixels 27.8 ms). Lua update was 0.8–1.7 ms. Input reached the next engine frame in 2.7 ms, and traversal has no ramp-up.
+- **Cause 2, half-speed game time:** `engine.max_time_step` defaults to 1/30 s, so below 30 fps the bunny walked at half speed in real time.
+- **Fixes:**
+  - `lua/quality.lua`, a direct port of `quality.ts` with 7 ported tests, sets the canvas pixel ratio;
+  - `[engine] max_time_step = 0.25`, the web visitor's pause limit;
+  - a drag that returns to its start no longer counts as a tap.
+- **Skipped:** backdrop quads and texture compression. The trace showed neither was a bottleneck.
+- **Pixel change:** the unthrottled start view is pixel-identical to `c2a7ec5`. Under throttle (ratio 1.5), 0.08% of pixels differ by more than 40 levels.
 
-**Recommended next milestone:**
-- **Don't expand the scene yet.** Fix the measured cause and rerun the comparison at matched settings.
-- **Measure on real hardware:** the target older iPhone (native and Safari) and a real low-end Windows PC.
-- **Gate for Milestone B:** proceed only if p95 input ≤ 100 ms and p95 frame ≤ 33.3 ms on the phone.
+### 10.2 First gallery bay with local paintings
+- **Pieces:** the 4 pieces the local web hall shows in gallery-1 (epoch 33, slots 0–3; `frame/v6.avif` from `.data/media`):
+  - "Jiji Learns to Fish"
+  - "Totoro's Starry Night"
+  - "Mononoke's Meadow"
+  - "Kiki on an Art Retreat"
+- **Delivery:** they stream at runtime as PNGs (the handoff's additive PNG derivative), because Defold's `image.load` can't decode AVIF.
+- **Load path:** `http.request` → `image.load_buffer` → `resource.create_texture` → `resource.create_atlas` → sprite.
+- **Download:** the starting archive stays at 1.65 MB. Baking the paintings into the atlas had made it 9.31 MB.
+- **Taps:** paintings are rectangles, nearest first, with no alpha test, as in `scene.ts hitTest`. Parity now covers 7,903,685 decisions with 0 differences, including gallery taps and the gallery layout against `computeLayout`.
+- **Smoke test:** 8 checks pass on release. A 3 s delay on every painting and a forced 404 pass too.
+- **Windows debug build under wine:** it loads all 4 from a local server, and with no server it fails cleanly.
+
+### 10.3 Fair rerun (`2c44438`; `bench/defold/analysis2.md`, raw in `bench/defold/results-2/`)
+Same lab: Chromium 153, SwiftShader, 20× CPU, 390x844 @ DPR 3. n=5 cold, alternating with legacy, compositor screencast capture on both sides.
+
+| Metric (median, cold) | Defold | Legacy |
+|---|---|---|
+| Visible ready | **2.2 s** | 6.9 s |
+| Swipe → first changed frame | **31 ms** | 78 ms |
+| Walking frame p50 / p95 | **33 / 33 ms** (about 30 fps) | about 50 ms (about 20 fps) |
+| Bytes at ready | 5.01 MB | 5.25 MB |
+| Bytes by the first painting shown | 11.63 MB | 6.2 MB |
+| First painting shown, after arriving at the bay | 855 ms | — |
+| JS heap | 15 MB | — |
+
+**Interpretation:**
+- **Lab targets met:** Defold now meets the handoff's lab targets (p95 frame ≤ 33.3 ms, swipe ≤ 100 ms). Legacy misses the frame target.
+- **Bytes are the clear loss:** 1.65 MB PNG per painting against about 150 KB AVIF.
+- **Lab only:** these are still lab numbers, not device numbers.
+
+### 10.4 Later work (another session; see `MIGRATION.md`, uncommitted at the time of writing)
+The owner's separate session continued with a Phase 0/1 production plan:
+- **Smaller paintings:** 640 and 1024 px PNG tiers. Painting bytes to the first gallery fell from 6.63 MB to 4.03 MB.
+- **Paintings load in turn:** a queue that loads the nearest painting first, with cancellation and placeholders.
+- **Halo bug fixed:** a premultiplied-alpha halo on frame edges.
+- **Rooms:** load and unload through collection proxies. Over 10 room cycles, painting textures return to 0 bytes on each leave.
+- **Full hall:** `layout.ts` is ported to Lua (400 random halls, 0 differences), with paginated loading via `/api/hall` across all 26 slots.
+- **Open:** one PNG decode stalls 260–450 ms at 20× slowdown, against a 100 ms target. The proposed next step is a trace on a real device before decoding off the main thread or using compressed textures. `MIGRATION.md` is the source of truth for that work.
+
+### 10.5 Recommended next steps
+- **Measure on real hardware first:** the target older iPhone, both native (via the CI signing workflow) and Safari, and a real low-end Windows PC. Every number so far comes from SwiftShader under 20× throttle.
+- **Painting bytes:**
+  - Compare the WebP extension, compressed textures and JPEG for opaque pieces against the 150 KB AVIF baseline.
+  - A PNG derivative needs a worker pipeline change, backfill and a decision on its size budget.
+- **Go/no-go:** gate Milestone B on the device numbers. That means p95 input ≤ 100 ms and p95 frame ≤ 33.3 ms on the phone, plus an acceptable stall when a painting decodes.
 
 **Strategic note (orchestrator's view, for the owner):** ship iOS first as a native shell (Capacitor/WKWebView) around the existing web visitor:
 - Same origin, so the `tm_member` cookie and write protection keep working.

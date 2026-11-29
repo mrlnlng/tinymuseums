@@ -43,7 +43,20 @@ Defold hall asks for `stable=1` and shows a withdrawn slot as its empty frame, w
 fields are only added. v1: `{ v: 1, doors: [{ id, to, x, style, scale, under, width, height }] }`, the
 hall's published doors with sizes resolved by `rooms/doors.ts`; public, cached 60 s. The Defold hall
 starts from its bundled copy (`assets/hall-pages/epoch-33/doors.json`) and lays out again with the live
-doors. Not in it yet: atelier placement and personal-room owner, viewer, width and layout.
+doors.
+
+Also on `GET /api/bootstrap` (still `v: 1`, fields only added):
+- `?atelier=1` adds `atelier: { spots: { [zone]: { pieceId, title, description, imageUrl, width, height } } }`,
+  the same `spotPaintings('atelier')` the atelier page shows; empty on a database error, as the page.
+- `?room=<slug>` adds `room: { slug, theme, placements, ownerName, open, canEdit, width }`, the room page's
+  own view (`roomPageView`): published placements only, `ownerName` a display name or null, `width` the
+  bought closet size for a cozy room. 404 `{ error: "not_found" }` when the room is unknown or the caller may
+  not enter it (a closed personal room is for its owner only; shared and open rooms for anyone). Identity is
+  the member cookie or a native bearer token, plus the hall-owner artist session for `canEdit` on shared
+  rooms; no emails or member ids. Cache: public 60 s without `room`, `private, no-store` with it. Drafts stay
+  on `GET /api/rooms/[slug]`; the caller's own room slug comes from `POST /api/rooms/home`. Checked against a
+  production build (owner, other member, guest, opened and closed again, malformed slugs, a bad bearer with
+  a valid cookie).
 
 ## Member
 
@@ -158,6 +171,5 @@ The web player syncs a member's letters through it; a guest's stay on the device
 
 ## Still missing for the native client
 
-1. The atelier and personal-room parts of `GET /api/bootstrap`.
-2. A switch from member A to member B while a request is in flight is handled in the client
+1. A switch from member A to member B while a request is in flight is handled in the client
    (`lua/net.lua` account generations), not on the server.

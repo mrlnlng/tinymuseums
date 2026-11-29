@@ -140,10 +140,12 @@ local function rebuild(self)
   self.layout, self.gallery = Hall.build(self.hall)
   self.max_x = self.layout.totalLength
   -- The NPCs walk to the same paintings, plinths and counters (main/npcs/npcs.script).
-  local L, doors = self.layout, {}
+  local L, doors, signed = self.layout, {}, {}
   for _, d in ipairs(self.hall.door_defs) do
     doors[#doors + 1] = { x = d.x, to = d.to, guide = type(d.guide) == "table" and type(d.guide.npc) == "string" and d.guide.npc or nil }
+    signed[#signed + 1] = { x = d.x, scale = d.scale, label = type(d.label) == "string" and d.label or nil }
   end
+  msg.post("signs#signs", "doors", { doors = signed }) -- main/signs/signs.script: the doors' plaques and names
   msg.post("npcs#npcs", "layout", { layout = { centerX = L.centerX, pedestalX = L.pedestalX, totalLength = L.totalLength,
     cafeX = L.cafeX, giftShopX = L.giftShopX, guestBoardX = L.guestBoardX }, doors = doors })
 end

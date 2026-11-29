@@ -249,6 +249,7 @@ await page.waitForTimeout(600)
 await page.screenshot({ path: `${out}/html5-help.png` })
 await page.keyboard.down('Escape'); await frames(2); await page.keyboard.up('Escape'); await frames(2)
 passed = check(await waitFor(() => sheets.includes('TM_SHEET close'), 3000), 'Escape closes the help guide') && passed
+await frames(4); await page.waitForTimeout(300) // the input focus goes back to the hall a frame later
 passed = (await tap('booth painted over the cat', points.booth, at, 'none')) && passed
 const shown = npcs.find((l) => l.startsWith('TM_NPC shown'))
 if (shown) {

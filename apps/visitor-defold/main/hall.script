@@ -158,7 +158,8 @@ local function rebuild(self)
     signed[#signed + 1] = { x = d.x, scale = d.scale, label = type(d.label) == "string" and d.label or nil }
   end
   msg.post("signs#signs", "doors", { doors = signed })
-  View.map = { rooms = L.rooms, doors = self.hall.door_defs } -- main/gui/minimap.gui_script -- main/signs/signs.script: the doors' plaques and names
+  View.map = { rooms = L.rooms, doors = self.hall.door_defs } -- main/gui/minimap.gui_script
+  View.board_x = L.guestBoardX -- main/gui/guestboard_pins.gui_script -- main/signs/signs.script: the doors' plaques and names
   local spots = {}
   for _, it in ipairs(self.gallery) do if it.spot then spots[#spots + 1] = it.spot end end
   msg.post("guidetalk#guidetalk", "guides", { spots = spots })

@@ -82,3 +82,12 @@ test("guestboard: what a failed post says, the carousel's snap and the name's el
   eq(G.ellipsis("a much longer name", 100, w), "a much lo…")
   ok(G.can_publish({ message = " hi ", name = "x" })); ok(not G.can_publish({ message = "  ", name = "x" }))
 end)
+
+test("guest board: the hall's board carries its notes over the board, none behind the sit area", function()
+  local b = G.hall_box(100, { x = 100, y = 2, w = 3.6, h = 7.8 }, 390, 844)
+  local ppu = 844 / 7.8
+  near(b.w, 3 * ppu); near(b.x + b.w / 2, 195); near(b.y + b.h / 2, 422 + 0.07 * ppu)
+  local pins = G.pins(b, true)
+  eq(pins[10], false); eq(pins[12], false); eq(pins[13], false); ok(pins[11] and pins[1])
+  ok(G.pins(b)[10])
+end)

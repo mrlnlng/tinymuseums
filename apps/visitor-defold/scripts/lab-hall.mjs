@@ -9,7 +9,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { bootstrap, hallPage, artistPieces } from './fixture-hall.mjs'
+import { bootstrap, hallPage, artistPieces, guestNotes } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
@@ -38,6 +38,7 @@ const server = createServer(async (req, res) => {
   const read = async () => { let b = ''; for await (const c of req) b += c; try { return JSON.parse(b) } catch { return null } }
   if (path === '/api/bootstrap') return json(200, { v: 1, doors })
   if (path === '/api/me') return json(200, { member: null })
+  if (path === '/api/guestboard') return json(200, guestNotes())
   if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
   if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
   if (path === '/api/presence/ticket') return json(404, { error: 'off' })
@@ -160,6 +161,7 @@ await shot('statue-notes')
 await goTo(at.c6.x)
 from = lines.length
 check(await waitFor(() => ['2', '3', '4'].every((n) => has(new RegExp(`^TM_CAT ${n}$`), from)), 6000), 'the cafe cat loops through its four frames')
+
 from = lines.length
 await tapWorld(at.c7)
 check(/TM_PICK matcha/.test(lastPick() ?? ''), `the matcha: ${lastPick()}`)
@@ -173,6 +175,12 @@ from = lines.length
 await goTo(at.c6.x)
 await tapWorld(at.c7)
 check(await waitFor(() => has(/^TM_CUP back/, from), 2000) && await waitFor(() => has(/^TM_CUP away/, from), 3000), 'a second tap sends the cup home')
+
+// The hall's guest board carries its notes, none behind the sit area.
+check(has(/^TM_GB pins 11/), `the board's notes are fetched once it hangs: ${has(/^TM_GB pins/) ?? 'none'}`)
+await goTo(at.b1.x)
+await page.waitForTimeout(800)
+await shot('board-pins')
 
 let guideSpot
 // The pond door: kept by Percy, so it does not open; the "…" when near, then the talk, line by line, ending

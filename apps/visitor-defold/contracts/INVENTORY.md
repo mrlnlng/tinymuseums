@@ -216,6 +216,15 @@ review by someone other than the author before this ships.
   to retry: the claim key `game:<day>:<runId>` refuses a repeat.
 - `GET /api/media/...` (sketch PNGs and derivative JPEGs) fetched directly.
 
+### Economy and the guest board from the game (economy stream)
+- `GET /api/wallet?tz=` (member; 401 guest). `POST /api/wallet/claim {source,...,tzOffset}` or
+  `{batch,tzOffset}` (member): safe to retry, claim_key dedupes. `POST /api/wallet/buy {itemId}`
+  (member): safe to retry, an owned item is not charged, `402 insufficient`.
+- `GET /api/guestboard?limit=50&cursor=` (public, cached 10 s).
+- `POST /api/guestboard {name,message,color,tzOffset}` (anyone): never retried, because a repeat posts
+  twice; `400 {error}` rejected by moderation, `429 {error}` rate limited; a member also gets the daily
+  note stamps.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

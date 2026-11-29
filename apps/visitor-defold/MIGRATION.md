@@ -540,6 +540,31 @@ shader failed to load.
   - **Not done:** a guest's reward (dropped; the web keeps it and shows the join prompt), the
     finish-minigame quest event (logged only), the pulsing buttons, bunny poses, star burst, zoom/blur
     easing, the dice hop, Surprise me's dashed border, the `·` in the best-score line.
+- **Economy and the guest board** (merged `122f687`):
+  - **Wallet:** `lua/economy.lua` (store.ts: claims, carry, outbox, buy) runs in
+    `main/gui/economy.gui_script` in the bootstrap collection. It finds the member (`GET /api/me`), writes
+    `Session.wallet = { is_member, balance, items, bait, today }` on every change, and shows CoinToast and
+    CoinFound. Rooms post `earn`, `buy` (answered by `buy_result {item_id, outcome}`), `subscribe`,
+    `refresh` and `coin_found` to `bootstrap:/economy#economy`. A guest's earnings are carried and
+    claimed on joining.
+  - **Hall:** taps go through `lua/hall_taps.lua`: paintings, statues, the café cat, the matcha, the gift
+    shop button (opens the shop site), the fun zone sign. The hidden coin (`lua/hall.lua` coin_items) sits
+    on one random wall per visit, as coin.ts does. The hall's HTML labels are sprites from
+    `tools/export-hall-labels.mjs` (needs the web dev server).
+  - **Guest board:** `main/gui/guestboard.gui_script` (layout `lua/guestboard.lua`): the board, reading up
+    close, composing and publishing (`POST /api/guestboard`, never retried). Moderation stays on the
+    server, as on the web (no report button there); the game shows the server's reason.
+  - **Text entry:** on the web build the note is typed into page fields over the canvas (phone keyboard,
+    IME, paste); installed apps use Defold text input and `gui.show_keyboard`. Presence's chat box can
+    reuse this. At the merge, the pond's E key became its own `use` action, because as `enter` it reached
+    the native text field.
+  - **Checks:** `scripts/lab-economy.mjs` on a `SETTINGS=bench/defold/test-hooks.settings` build.
+  - **To join:** the atelier still fetches `/api/wallet` and posts `/api/wallet/buy` itself; it should read
+    `Session.wallet` and buy through economy. `lua/catalog.lua` and `lua/economy_items.lua` are both
+    generated from catalog.ts; keep one.
+  - **Not done:** the matcha cup carried in the paw, the coin's spin away, the hall board's in-world
+    pinned notes, the beanbag, keyboard lift, fades between board screens. The visitor stops short of the
+    gift shop's counter (traversal max_x), unlike the web.
 - The remaining features are being ported in parallel streams: the pond, presence, the atelier and
   outfit saving, personal rooms and letters, the mini-games, the economy and guest board, and the
   account, help, bug reports, NPCs and sign text.

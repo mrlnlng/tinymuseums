@@ -98,3 +98,7 @@ components {
   id: "transition"
   component: "/main/audio/transition.sound"
 }
+components {
+  id: "music-hall"
+  component: "/main/audio/music-hall.sound"
+}

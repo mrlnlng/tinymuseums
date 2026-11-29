@@ -399,6 +399,7 @@ end
 -- Room lifecycle ---------------------------------------------------------------------------------------
 
 function init(self)
+  msg.post(AUDIO, "music", { track = "hall" }) -- SoundProvider.tsx HALL_TRACK
   -- Input reaches this room through its proxy (main/rooms.script holds the focus there) and then this.
   msg.post(".", "acquire_input_focus")
   self.clock = Clock.new(socket.gettime)

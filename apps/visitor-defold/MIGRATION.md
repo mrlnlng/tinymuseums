@@ -232,10 +232,22 @@ tests. `tools/export-audio.mjs` turns the web player's 24 effects into WAV (Defo
 Vorbis, not MP3) by decoding each MP3 in the repo's Playwright Chromium, applying its trim and baking its
 volume (none needed holding below clipping): 939 KB, in the first download. Rooms post `play { name }`,
 `toggle`, `set_volume { volume }` to `bootstrap:/audio#audio`. Checked in a browser: silent before the
-first press, then the gesture is seen. Not done: music (the tracks are 1-3 MB MP3; WAV would be too
-large, and Ogg Vorbis needs an encoder: pinning a static FFmpeg in `toolchain/` was refused by this
-session's permission settings, so that is the owner's call), the hall sending effects (jump, taps), a
-sound toggle in the interface.
+first press, then the gesture is seen. (The hall's effects and the sound switch came later; see below.)
+
+Music: `tools/export-audio.mjs` also encodes the hall track (`apps/web/public/audio/hall.mp3`, 150 s) to
+`assets/audio/music/hall.ogg` (Ogg Vorbis q2, 44.1 kHz stereo, 1.37 MB, in the first download) with the
+system ffmpeg's libvorbis (7.1.1 here; installed by the owner, not pinned in `toolchain/`). The encode is
+bit-exact without metadata, so a re-run with the same ffmpeg writes the same bytes (checked). The other
+rooms' tracks (atelier, pond, room, pond-song: about 8 MB) are left until those rooms exist, and then
+belong on the network, not in the archive. `lua/audio.lua` holds useBackgroundMusic's rules (3 tests):
+music only after the first press, with sound on, the page visible and the window focused; 0.38 of the
+volume under the effects; a 0.6 s fade in and out, pausing at the end of a fade out; a hidden page pauses
+at once; a new track stops the old and starts from the beginning. Rooms post `music { track }`; the hall
+asks for `hall`. `TM_AUDIO music play|pause|resume <track>`. Checked in a browser with a temporary
+loudness probe (`sound.get_rms` on the music group): the track plays after the first press, its level
+rises over the fade to the expected gain (0.32 x 0.38 = 0.122), and hiding the page, muting from the
+settings panel, showing it again and unmuting pause and resume it. Native focus comes from
+`window.set_listener`; not checked on a device.
 
 Interface (plan 3.5): `main/gui/hud.gui` in the bootstrap collection draws the web player's settings
 button (cream ring, pink face, cream gear, top right, inside the safe area where the engine reports one)

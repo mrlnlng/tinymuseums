@@ -1,12 +1,13 @@
 -- Sound for the whole session (plan 3.5): it lives in the bootstrap collection, so a room change never
--- cuts it. Rooms post to "bootstrap:/audio#audio": play { name }, toggle, set_volume { volume }, get_state
--- (answered, like toggle, with sound_state { enabled } to the sender).
+-- cuts it. Rooms post to "bootstrap:/audio#audio": play { name }, music { track } (nil for none), toggle,
+-- set_volume { volume }, get_state (answered, like toggle, with sound_state { enabled } to the sender).
 -- The rules (first gesture, muted, hidden page, levels) are lua/audio.lua's.
 local Audio = require "lua.audio"
 local effects = require "main.audio.effects"
+local music = require "main.audio.music"
 
 local SAVE = sys.get_save_file("tinymuseums", "sound")
-local EFFECTS = hash("effects")
+local EFFECTS, MUSIC = hash("effects"), hash("music")
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -33,6 +34,16 @@ function init(self)
   apply(self)
   -- Input only to notice the first press or key; it is never consumed.
   msg.post(".", "acquire_input_focus")
+  self.tracks = {}
+  for _, track in ipairs(music) do self.tracks[track] = true end
+  sound.set_group_gain(MUSIC, 0)
+  -- Native windows report focus; the web is polled below (document.hasFocus).
+  if not html5 then
+    window.set_listener(function(_, event)
+      if event == window.WINDOW_EVENT_FOCUS_LOST then Audio.set_blurred(self.audio, true)
+      elseif event == window.WINDOW_EVENT_FOCUS_GAINED then Audio.set_blurred(self.audio, false) end
+    end)
+  end
   self.poll = 0
 end
 
@@ -45,13 +56,26 @@ function on_input(self, action_id, action)
   return false
 end
 
+local function step_music(self, dt)
+  local out = Audio.music_step(self.audio, dt)
+  local url = function(track) return "#music-" .. track end
+  if out.stop then sound.stop(url(out.stop)) end
+  sound.set_group_gain(MUSIC, out.gain)
+  local track = self.audio.music.track
+  if out.play then sound.play(url(out.play)); probe("TM_AUDIO music play " .. out.play)
+  elseif out.resume then sound.pause(url(track), false); probe("TM_AUDIO music resume " .. track)
+  elseif out.pause then sound.pause(url(track), true); probe("TM_AUDIO music pause " .. track) end
+end
+
 function update(self, dt)
+  step_music(self, dt)
   if not html5 then return end
   -- A hidden tab or a phone in the background goes quiet, as the web player's visibility handling does.
   self.poll = self.poll + dt
   if self.poll < 0.5 then return end
   self.poll = 0
   local hidden = html5.run("document.hidden?'1':''") == "1"
+  Audio.set_blurred(self.audio, html5.run("document.hasFocus()?'':'1'") == "1")
   if hidden ~= self.audio.hidden then
     Audio.set_hidden(self.audio, hidden)
     apply(self)
@@ -65,6 +89,9 @@ function on_message(self, message_id, message, sender)
       sound.play("#" .. name)
       probe("TM_AUDIO play " .. name)
     end
+  elseif message_id == hash("music") then
+    local track = message.track
+    Audio.set_track(self.audio, self.tracks[track] and track or nil)
   elseif message_id == hash("get_state") then
     msg.post(sender, "sound_state", { enabled = self.audio.enabled })
   elseif message_id == hash("toggle") then

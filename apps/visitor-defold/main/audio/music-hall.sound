@@ -1,0 +1,3 @@
+sound: "/assets/audio/music/hall.ogg"
+looping: 1
+group: "music"

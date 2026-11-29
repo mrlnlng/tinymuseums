@@ -200,6 +200,14 @@ review by someone other than the author before this ships.
   lists (400 otherwise).
 - Writes carry the X-TM-Member header. Installed apps do not handle `/museum/r/<slug>` deep links yet.
 
+### The pond from the game (pond stream)
+- `GET /api/wallet` (keepsakes, for the camera), `GET /api/pond/state`.
+- `POST /api/pond/cast {bait}`: never retried.
+- `POST /api/pond/reel`: sent at least 1.9 s after the cast reply; a landed fish is retried up to twice on
+  `too_soon`, network or 5xx; `used_ticket` on a retry means it was kept.
+- `POST /api/pond/photos` (image/jpeg) with a random 32-character Idempotency-Key, retried with the same
+  key. `GET /api/pond/photos`: thumbnails from `photo.url`.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

@@ -505,6 +505,25 @@ shader failed to load.
     and offline in the room, the 40-thing notice. Not built: the shop, knock-through room sizes, tidy and
     repair jobs (so letter 0's quest cannot finish yet), letter rewards, puffs and badges, quest events
     from other streams (they should post `quest {kind, detail}`), deep links in the installed apps.
+- **The pond** (merged `46a4c9b`): `main/pond/`, entered through the hall's forest door and left by the
+  gate, with the bank walk in depth (`lua/pondwalk.lua`, `lua/floor.lua`).
+  - **Fishing:** `fishing.gui_script` on `lua/pondgame.lua` and `lua/pondview.lua` (a test holds it to
+    boxes measured from the web's DOM at 390x844): cast meter, nibbles, bite, reel (easy reel on touch)
+    and the reveal card. Members use `/api/pond/cast` and `/reel` (the report waits out the 1.9 s window
+    and retries a landed fish); guests roll locally (`lua/pondtables.lua`, written by a DSH worker before
+    the no-DSH rule reached the stream and only spot-checked against tables.ts since).
+  - **Camera and album:** for members who own `keepsake:camera` (`camera.gui_script`, `lua/pondphoto.lua`).
+    HTML5 only: the camera view and HUD skip one frame and the page grabs the canvas in a microtask after
+    the draw (JPEG up to 1600 px, under the 1.5 MB cap). Keeping posts with an Idempotency-Key; the album
+    lists `GET /api/pond/photos`. Native shows "works in the web player for now".
+  - **Shared:** `rooms.script` waits one frame after `enable` before it may `disable` (entering a room
+    right after another loaded was refused). New input actions `up`, `down`, `enter` (arrows, W/S, Enter/E).
+  - **Checks:** `scripts/pond-lab.mjs` (door, walk, guest and member catches, a dropped photo save
+    retried with the same key and stored once).
+  - **Not done:** bounties, dex and journal, leaderboard, fishmonger and shop (their props only log),
+    wagers, live-bait chains, the net, the ticker, pond music and ambience, the first-time hook tip, reel
+    bar icons, fish in the bucket, studio-placed doors, deleting photos, the Ipod gadget, the camera on
+    native. The fonts have ASCII glyphs only ("..." for the ellipsis, "-" for the dash).
 - The remaining features are being ported in parallel streams: the pond, presence, the atelier and
   outfit saving, personal rooms and letters, the mini-games, the economy and guest board, and the
   account, help, bug reports, NPCs and sign text.

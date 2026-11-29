@@ -137,4 +137,25 @@ function M.update(s, dt, send, publish)
   end
 end
 
+-- The draft as JSON for PUT /api/rooms/<slug>/draft (Defold's json.encode writes an empty list as {}).
+local FIELDS = { "id", "kind", "ref", "zone", "x", "y", "on", "flip" }
+local function value(v)
+  if type(v) == "number" then return (string.format("%.10g", v)) end
+  if type(v) == "boolean" then return tostring(v) end
+  return '"' .. tostring(v):gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"'
+end
+function M.encode(placements, version)
+  local items = {}
+  for i, p in ipairs(placements) do
+    local parts = {}
+    for _, k in ipairs(FIELDS) do
+      if p[k] ~= nil then parts[#parts + 1] = '"' .. k .. '":' .. value(p[k]) end
+    end
+    items[i] = "{" .. table.concat(parts, ",") .. "}"
+  end
+  local body = '{"placements":[' .. table.concat(items, ",") .. "]"
+  if version ~= nil then body = body .. ',"version":' .. value(version) end
+  return body .. "}"
+end
+
 return M

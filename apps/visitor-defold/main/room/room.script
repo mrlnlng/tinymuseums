@@ -17,6 +17,7 @@ local Site = require "main.site"
 local Account = require "main.account"
 local fixture = require "main.fixture"
 local Walker = require "main.room.walker"
+local Decor = require "main.room.decor"
 
 local TAP_PX = 12
 local RADIUS = 9 -- backdrop tiles exist this far either side of the camera
@@ -100,17 +101,21 @@ local function show_arrangement(self)
     else
       ids[#ids + 1] = spawn(it.image, it.x, it.y, it.z, it.w, it.h, it.flip)
       it.go = ids[#ids]
+      it.extras = { it.go }
       if it.silhouette then
         local s = it.silhouette
         ids[#ids + 1] = spawn(it.image, it.x + s.dx, it.y + s.dy, it.z - 0.002, it.w, it.h, it.flip, vmath.vector4(SHADOW.x * s.alpha, SHADOW.y * s.alpha, SHADOW.z * s.alpha, s.alpha))
+        it.extras[#it.extras + 1] = ids[#ids]
       end
       if it.contact then
         local c = it.contact
         ids[#ids + 1] = spawn("soft", c.x, c.y, it.z - 0.004, c.w, c.h, false, vmath.vector4(SHADOW.x * 0.55, SHADOW.y * 0.55, SHADOW.z * 0.55, 0.55))
+        it.extras[#it.extras + 1] = ids[#ids]
       end
       if it.cord then
         local c = it.cord
         ids[#ids + 1] = spawn("white", c.x, c.y, it.z, c.w, c.h, false, vmath.vector4(0x3a / 255, 0x2a / 255, 0x24 / 255, 1))
+        it.extras[#it.extras + 1] = ids[#ids]
       end
     end
   end
@@ -184,6 +189,7 @@ local function build(self, view)
   show_arrangement(self)
   self.max_x = self.width - Room.WALK_GAP
   self.ready = true
+  if self.can_edit then msg.post("#decor", "show", { mode = "idle", name = view.ownerName }) end
   probe(("TM_PERSONAL %s things=%d width=%d edit=%s open=%s"):format(view.slug, #self.items, self.width, tostring(self.can_edit), tostring(self.open)))
 end
 
@@ -256,6 +262,8 @@ function init(self)
   self.min_x, self.max_x = Room.MIN_X, 20
   self.shade_n = 0
   self.tiles, self.covers, self.strips = {}, {}, {}
+  self.spawn = spawn
+  self.redraw = function() show_arrangement(self) end
   self.api_base = Site.base("tiny.api_base")
   if self.api_base then load_room(self) else probe("TM_PERSONAL fail no api") end
 end
@@ -272,13 +280,15 @@ function update(self, dt)
   local vw = fh * ww / wh
   local t = self.t
   t:set_view(vw / ww, vw)
+  local held = self.decor and t.camera_x
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
+  if held then t.camera_x = held end
   if t:take_jump() then play("jump") end
   local cx = Camera.bounded_x(t.camera_x, vw, 0, self.width or 20)
   if cx ~= t.camera_x then t.velocity = 0 end
   t.camera_x = cx
-  self.camera_y = Camera.center_y(fh)
+  self.camera_y = Camera.center_y(fh) + Decor.update(self, dt, fh, Camera.center_y(fh))
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
   if self.ready then sync_tiles(self, cx) end
@@ -304,8 +314,13 @@ end
 
 local function inside(box, x, y) return math.abs(x - box.x) <= box.w / 2 and math.abs(y - box.y) <= box.h / 2 end
 
+function on_message(self, message_id, message)
+  if Decor.on_message(self, message_id, message) and message_id == hash("decorate") then self.t:release() end
+end
+
 function on_input(self, action_id, action)
   local t = self.t
+  if Decor.on_input(self, action_id, action) then return true end
   if action_id == LEFT or action_id == RIGHT then
     local name = action_id == LEFT and "left" or "right"
     if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end

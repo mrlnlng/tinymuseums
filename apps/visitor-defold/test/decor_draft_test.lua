@@ -82,3 +82,10 @@ test("decor_draft: Done saves what is left, then publishes with the new version"
   h2.publishes[1].reply(409, { error = "conflict" })
   eq(s2.finished.ok, false); ok(s2.notice:find("another tab") ~= nil)
 end)
+
+test("decor_draft: the draft is sent as JSON with an empty list as []", function()
+  eq(Draft.encode({}, nil), '{"placements":[]}')
+  eq(Draft.encode({ { id = "a", kind = "prop", ref = "mug", zone = "top", x = 3.125, y = 0.62, on = "t", flip = true } }, 4),
+    '{"placements":[{"id":"a","kind":"prop","ref":"mug","zone":"top","x":3.125,"y":0.62,"on":"t","flip":true}],"version":4}')
+  eq(Draft.encode({ { id = 'q"', kind = "prop", ref = "x", zone = "floor", x = 1 } }), '{"placements":[{"id":"q\\u0022","kind":"prop","ref":"x","zone":"floor","x":1}]}')
+end)

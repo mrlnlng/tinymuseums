@@ -2,6 +2,10 @@ components {
   id: "room"
   component: "/main/room/room.script"
 }
+components {
+  id: "decor"
+  component: "/main/room/decor.gui"
+}
 embedded_components {
   id: "things"
   type: "factory"

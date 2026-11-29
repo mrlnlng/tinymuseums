@@ -1,7 +1,9 @@
 // The personal room lab: serves an HTML5 bundle with a fake rooms API (scripts/fixture-rooms.json, two
 // rooms read from a local database) and drives it at 390x844, DPR 3:
 //   - a guest visits r-cozy by its address (?room=), sees it (TM_PERSONAL) and leaves by the door;
-//   - the owner of r-closet taps the house, lands in their own room, and turns the Open sign (and back).
+//   - the owner of r-closet taps the house, lands in their own room, and turns the Open sign (and back);
+//   - the owner reads Wally's first letter from the mailbox (the letters slot is started and saved);
+//   - the owner decorates: places a thing from the drawer, carries another up out of it, and publishes.
 // Screenshots go to the out dir. The fake API keeps the server's rules that the game leans on: a draft
 // version check (409 with the server's draft), the member header on writes, 401 for the house signed out.
 // Usage: node scripts/room-lab.mjs [bundle-dir] [out-dir]
@@ -21,7 +23,7 @@ const OWNER = '11111111-1111-4111-8111-111111111111'
 const fixture = JSON.parse(readFileSync(join(app, 'scripts/fixture-rooms.json'), 'utf8'))
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
 
-export const state = { member: null, rooms: {}, writes: [] }
+export const state = { member: null, rooms: {}, writes: [], letters: null, items: ['prop:mug', 'prop:plant', 'prop:chair', 'prop:round-table', 'finish:wallpaper-cream'] }
 function reset() {
   state.rooms = {}
   for (const [key, view] of Object.entries(fixture)) {
@@ -47,7 +49,22 @@ const server = createServer(async (req, res) => {
     return json(res, 200, { v: 1, doors: [], room: { ...room.view, placements: room.view.placements, open: room.open, canEdit: room.owner !== null && room.owner === me } })
   }
   if (path === '/api/me') return json(res, 200, { member: me ? { id: me, email: 'owner@example.test' } : null })
-  if (path === '/api/me/slots') return me && req.headers['x-tm-member'] === me ? json(res, 200, { slots: {} }) : res.writeHead(409).end()
+  if (path === '/api/me/slots') return me && req.headers['x-tm-member'] === me ? json(res, 200, { slots: state.letters ? { letters: state.letters } : {} }) : res.writeHead(409).end()
+  if (path === '/api/me/slots/letters' && req.method === 'PUT') {
+    if (!me || req.headers['x-tm-member'] !== me) return res.writeHead(409).end()
+    const body = JSON.parse((await readBody(req)) || '{}')
+    const doc = body.doc
+    if (body.version !== 1 || !doc || !Array.isArray(doc.delivered) || !Array.isArray(doc.opened) || !Array.isArray(doc.completed)
+      || typeof doc.counters !== 'object' || Array.isArray(doc.counters) || typeof doc.seen !== 'object' || Array.isArray(doc.seen)) return json(res, 400, { error: 'invalid' })
+    const old = state.letters?.doc ?? { delivered: [], opened: [], completed: [], counters: {}, seen: {} }
+    const ids = (a, b) => [...new Set([...a, ...b])].sort((x, y) => x - y)
+    const counters = { ...old.counters }
+    for (const [k, v] of Object.entries(doc.counters)) counters[k] = Math.max(counters[k] ?? 0, v)
+    state.letters = { version: 1, doc: { delivered: ids(old.delivered, doc.delivered), opened: ids(old.opened, doc.opened), completed: ids(old.completed, doc.completed), counters, seen: { ...old.seen, ...doc.seen } } }
+    state.writes.push({ action: 'letters', body })
+    return json(res, 200, state.letters)
+  }
+  if (path === '/api/wallet') return me ? json(res, 200, { balance: 100, items: state.items }) : json(res, 401, { error: 'signed_out' })
   if (path === '/api/rooms/home' && req.method === 'POST') {
     if (!me) return json(res, 401, { error: 'unauthorized' })
     return json(res, 200, { slug: Object.keys(state.rooms).find((s) => state.rooms[s].owner === me) })
@@ -63,6 +80,7 @@ const server = createServer(async (req, res) => {
         ...(canEdit ? { draft: room.draft, draftVersion: room.version } : {}) })
     }
     if (!editor(room)) return json(res, room ? 403 : 404, { error: room ? 'forbidden' : 'not_found' })
+    if (req.method !== (action === 'draft' ? 'PUT' : 'POST')) return res.writeHead(405).end()
     const body = JSON.parse((await readBody(req)) || '{}')
     state.writes.push({ action, body })
     if (action === 'open') { room.open = body.open === true; return json(res, 200, { open: room.open }) }
@@ -157,6 +175,48 @@ await page.screenshot({ path: join(out, 'home-closet-closed.png') })
 await press(sign.x, sign.y)
 await page.waitForTimeout(800)
 check(state.rooms['r-closet'].open === true, 'and back to Open')
+
+// 3. The mailbox: Wally's first letter is waiting, and opening it is saved to the letters slot.
+check(Boolean(await waitFor(/^TM_LETTERS waiting=1/)), 'the first letter waits in the mailbox')
+check(state.letters?.doc.delivered.includes(0) === true, 'the letters slot is started (letter 0 delivered)')
+await page.waitForTimeout(1200)
+await page.screenshot({ path: join(out, 'idle.png') })
+await press(12 + 62.7 / 2, 12 + 55 / 2)
+check(Boolean(await waitFor(/^TM_LETTER open 0 Clean up your room/)), 'the mailbox opens the letter')
+await page.waitForTimeout(800)
+await page.screenshot({ path: join(out, 'letter.png') })
+check(Boolean(await waitFor(/^TM_LETTERS saved delivered=1 opened=1/)), 'opening it is saved')
+check(state.letters?.doc.opened.includes(0) === true, 'the slot has letter 0 opened')
+await press(195, 12)
+await page.waitForTimeout(500)
+
+// 4. Decorating: place from the drawer, carry a card up into the room, then Done publishes.
+lines.length = 0
+await press(178.8 + 125.4 / 2, 778.9 + 38.1 / 2)
+check(Boolean(await waitFor(/^TM_DECOR edit things=\d+ items=5 version=1/)), 'Decorate opens the drawer on the draft')
+await page.waitForTimeout(1500)
+await page.screenshot({ path: join(out, 'drawer.png') })
+await press(8 + 40, 735.9 + 47)
+const placed = await waitFor(/^TM_DECOR place /)
+check(Boolean(placed), `a card tap places the thing (${placed})`)
+await page.waitForTimeout(600)
+await page.screenshot({ path: join(out, 'placed.png') })
+await page.mouse.move(96 + 40, 735.9 + 47); await page.mouse.down(); await frames(2)
+for (let i = 1; i <= 12; i++) { await page.mouse.move(96 + 40 + i * 4, 735.9 + 47 - i * 30); await frames(1) }
+await page.waitForTimeout(150)
+await page.screenshot({ path: join(out, 'carry.png') })
+await page.mouse.up(); await frames(2)
+const dropped = await waitFor(/^TM_DECOR drop /)
+check(Boolean(dropped), `a card carried up lands in the room (${dropped})`)
+const saved = await waitFor(/^TM_DECOR draft 200/, 5000)
+check(Boolean(saved) && state.writes.some((w) => w.action === 'draft'), 'the draft saves itself (PUT draft)')
+await page.waitForTimeout(600)
+await press(300.6 + 81.4 / 2, 606.4 + 30.8 / 2)
+check(Boolean(await waitFor(/^TM_DECOR publish 200/, 8000)), 'Done publishes')
+const refs = state.rooms['r-closet'].view.placements.map((p) => p.ref)
+check(refs.length === fixture.closet.placements.length + 2, `the published room has the two new things (${refs.slice(-2).join(', ')})`)
+await page.waitForTimeout(900)
+await page.screenshot({ path: join(out, 'published.png') })
 
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`)
 await browser.close()

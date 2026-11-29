@@ -1,0 +1,755 @@
+-- The personal room's controls for its owner (PersonalRoom.tsx, DecorDrawer.tsx, LetterMailbox.tsx):
+-- the Decorate button, the mailbox and its letter sheet, and while decorating the drawer, the toolbar
+-- over the selected thing and the toast. Laid out by lua/decor_ui.lua in CSS px; the art is the web's
+-- own (tools/export-decor.mjs, 3x, drawn at a third of its size so its 9-slices keep their corners).
+-- main/room/room.script owns the room and its draft and posts:
+--   show { mode = "idle" | "edit" | "none", name }, draft (its view in main/room/shared.lua: placements,
+--   items, state, can_undo, saving, notice), toolbar { x, y } (CSS px of the selected thing's top middle) or { hide = true },
+--   toast { text }, quest { kind, detail }
+-- and hears decorate, place { ref }, carry { ref, x, y }, undo, done, flip, away, focus { id },
+-- finish { zone, ref }, drawer { top, height }. The letters live here (the letters slot).
+local UI = require "lua.decor_ui"
+local ART = require "lua.decor_art"
+local Decorate = require "lua.decorate"
+local Draft = require "lua.decor_draft"
+local Letters = require "lua.letters"
+local Spec = require "lua.cozy_spec"
+local Net = require "lua.net"
+local Site = require "main.site"
+local Account = require "main.account"
+local Shared = require "main.room.shared"
+
+local ROOM = "/room#room"
+local AUDIO = "bootstrap:/audio#audio"
+local PRESS = hash("press")
+local DRAG_PX = 6
+local PX = { ui = 32, body = 32, title = 48 }
+local function rgb(hex, a)
+  return vmath.vector4(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, a or 1)
+end
+local INK, INK_SOFT, SCRIPT = rgb("6d402e"), rgb("9a7361"), rgb("c22252")
+local LETTER_INK, KICKER = rgb("4a2e22"), rgb("a52b50")
+local DOTS = { saved = rgb("8fbf7a"), saving = rgb("e6b64a"), unsaved = rgb("e6b64a"), offline = rgb("d9534a") }
+-- Corner radius of each picture's element, CSS px: the 9-slice keeps that much (and the shadow) whole.
+local RADIUS = { drawer = 21, chip = 15, ["chip-on"] = 15, count = 5.5, ["count-full"] = 5.5, card = 18,
+  enter = 19, done = 15.4, ["icon-btn"] = 17, ["bar-track"] = 4, ["bar-fill"] = 4, mailbox = 20, badge = 10,
+  sheet = 10, ["sheet-close"] = 17, quest = 14, ["quest-done"] = 14, next = 17, toolbar = 20, toast = 17, edge = 14 }
+local TABS = {
+  { id = "all", label = "All" }, { id = "furniture", label = "Furniture" }, { id = "wall", label = "Wall" },
+  { id = "small", label = "Small things" }, { id = "fish", label = "Trophies" }, { id = "walls", label = "Room" },
+  { id = "room", label = "In room" },
+}
+local SLOT_LABELS = { wallpaper = "Wallpaper", baseboard = "Baseboard" }
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+-- Nodes ------------------------------------------------------------------------------------------
+
+local function track(self, n, group) self.groups[group][#self.groups[group] + 1] = n; return n end
+
+local function picture(self, name, group, parent)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_texture(n, "decor")
+  gui.play_flipbook(n, name)
+  local a, r = ART[name], (RADIUS[name] or 0)
+  if r > 0 then
+    local t, rt, b, l = a.pad[1], a.pad[2], a.pad[3], a.pad[4]
+    gui.set_slice9(n, vmath.vector4((l + r) * 3, (t + r) * 3, (rt + r) * 3, (b + r) * 3))
+  end
+  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
+  if parent then gui.set_parent(n, parent) end
+  return track(self, n, group)
+end
+
+local function text(self, font, color, group, parent)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font)
+  gui.set_color(n, color)
+  gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
+  gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
+  if parent then gui.set_parent(n, parent) end
+  return track(self, n, group)
+end
+
+local function plain(self, color, group, parent)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_color(n, color)
+  if parent then gui.set_parent(n, parent) end
+  return track(self, n, group)
+end
+
+-- y down CSS px onto the GUI (y up); `origin` is the parent's top left for a child node.
+local function at(self, x, y, origin)
+  if origin then return vmath.vector3(x - origin.x, origin.y - y, 0) end
+  return vmath.vector3(x, self.H - y, 0)
+end
+
+local function place_picture(self, n, name, r, origin)
+  local a = ART[name]
+  local t, rt, b, l = a.pad[1], a.pad[2], a.pad[3], a.pad[4]
+  gui.set_position(n, at(self, r.x - l, r.y - t, origin))
+  gui.set_size(n, vmath.vector3((r.w + l + rt) * 3, (r.h + t + b) * 3, 0))
+end
+
+local function place_box(self, n, r, origin)
+  gui.set_position(n, at(self, r.x, r.y, origin))
+  gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+end
+
+local function width_of(font, s, px)
+  local m = resource.get_text_metrics(gui.get_font_resource(font), s)
+  return m.width * px / PX[font == hash("title") and "title" or font == hash("body") and "body" or "ui"]
+end
+
+-- A text node at a point, pivot and CSS size; wraps at `wrap` px when given.
+local function set_text(self, n, s, px, x, y, pivot, origin, wrap)
+  local fp = PX[gui.get_font(n) == hash("title") and "title" or gui.get_font(n) == hash("body") and "body" or "ui"]
+  local k = px / fp
+  gui.set_text(n, s)
+  gui.set_pivot(n, pivot or gui.PIVOT_W)
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_line_break(n, wrap ~= nil)
+  if wrap then gui.set_size(n, vmath.vector3(wrap / k, 0, 0)) end
+  gui.set_position(n, at(self, x, y, origin))
+end
+
+-- Lines a wrapped text takes at `px` in `w` CSS px.
+local function lines_of(font, s, px, w)
+  local fp = PX[font == hash("title") and "title" or font == hash("body") and "body" or "ui"]
+  local k = px / fp
+  local res = gui.get_font_resource(font)
+  local one = resource.get_text_metrics(res, "Ag")
+  local m = resource.get_text_metrics(res, s, { width = w / k, line_break = true })
+  return math.max(1, math.floor(m.height / math.max(1, one.height) + 0.5))
+end
+
+local function show_group(self, group, on)
+  for _, n in ipairs(self.groups[group]) do gui.set_enabled(n, on) end
+end
+
+local function clear_group(self, group)
+  for _, n in ipairs(self.groups[group]) do gui.delete_node(n) end
+  self.groups[group] = {}
+end
+
+local function hit(n, action) return n and gui.is_enabled(n) and gui.pick_node(n, action.x, action.y) end
+
+-- Letters ----------------------------------------------------------------------------------------
+
+local function letters_net(self)
+  self.net:set_member(Account.member and Account.member.id or self.member, Account.token)
+end
+
+local function letters_changed(self)
+  local waiting = self.progress and Letters.unopened_letters(self.progress) or {}
+  self.waiting = waiting
+  if self.mode == "idle" then
+    gui.set_enabled(self.badge, #waiting > 0)
+    gui.set_enabled(self.badge_text, #waiting > 0)
+    gui.set_text(self.badge_text, tostring(#waiting))
+  end
+end
+
+-- Merges progress into the slot and sends it (PUT /api/me/slots/letters); the server's merge comes back.
+local function save_letters(self)
+  if not self.member then return end
+  local doc = Letters.merge_slot(self.letter_doc or Letters.empty_slot(), Letters.to_slot(self.progress))
+  self.letter_doc = doc
+  letters_net(self)
+  self.net:request({ method = "PUT", path = "api/me/slots/letters", headers = { ["Content-Type"] = "application/json" },
+    body = '{"version":1,"doc":' .. Letters.encode_slot(doc) .. "}", done = function(r)
+      if r.outcome ~= "ok" then return probe("TM_LETTERS save " .. tostring(r.status)) end
+      local ok, body = pcall(json.decode, r.body or "")
+      local merged = ok and type(body) == "table" and Letters.parse_slot(body.doc) or nil
+      if merged then
+        self.letter_doc = merged
+        self.progress = Letters.from_slot(merged)
+        letters_changed(self)
+      end
+      probe("TM_LETTERS saved delivered=" .. #self.progress.delivered .. " opened=" .. #self.progress.opened)
+    end })
+end
+
+local function load_letters(self)
+  letters_net(self)
+  self.net:request({ path = "api/me", done = function(me)
+    local ok, m = pcall(json.decode, me.body or "")
+    local id = ok and type(m) == "table" and type(m.member) == "table" and m.member.id or nil
+    if type(id) ~= "string" then return end
+    self.member = id
+    letters_net(self)
+    self.net:request({ path = "api/me/slots", done = function(r)
+      local ok2, body = pcall(json.decode, r.body or "")
+      local stored = ok2 and type(body) == "table" and type(body.slots) == "table" and body.slots.letters or nil
+      self.letter_doc = type(stored) == "table" and Letters.parse_slot(stored.doc) or Letters.empty_slot()
+      local before = Letters.from_slot(self.letter_doc)
+      self.progress = Letters.ensure_started(before)
+      for _, q in ipairs(self.quests) do self.progress = Letters.record_event(self.progress, q.kind, q.detail) end
+      self.quests = {}
+      letters_changed(self)
+      probe("TM_LETTERS waiting=" .. #self.waiting)
+      local merged = Letters.merge_slot(self.letter_doc, Letters.to_slot(self.progress))
+      if Letters.encode_slot(merged) ~= Letters.encode_slot(self.letter_doc) then save_letters(self) end
+    end })
+  end })
+end
+
+local function hide_sheet(self)
+  clear_group(self, "sheet")
+  self.sheet_open = nil
+end
+
+local function open_letter(self, letter)
+  if not letter then return end
+  hide_sheet(self)
+  self.sheet_open = letter.id
+  self.progress = Letters.open_letter_progress(self.progress, letter.id)
+  letters_changed(self)
+  save_letters(self)
+  play("open")
+  probe("TM_LETTER open " .. letter.id .. " " .. letter.title)
+  local W, H = self.W, self.H
+  local name = self.name or "friend"
+  local body = Letters.fill_name(letter.body, name)
+  local paras, sig = {}, false
+  for line in (body .. "\n"):gmatch("([^\n]*)\n") do
+    if line == "Wally" then sig = true elseif line ~= "" then paras[#paras + 1] = line end
+  end
+  local text_w = UI.sheet(W, H, { title_lines = 1, paragraphs = {}, quest = true }).text_w
+  local tl = lines_of(hash("title"), letter.title, UI.FONT.title, text_w)
+  local counts = {}
+  for i, p in ipairs(paras) do counts[i] = lines_of(hash("body"), p, UI.FONT.body, text_w) end
+  local waiting = Letters.unopened_letters(self.progress)
+  local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = true, next = #waiting > 0 })
+  self.sheet_layout = L
+  local scrim = plain(self, vmath.vector4(40 / 255, 20 / 255, 12 / 255, 0.48), "sheet")
+  place_box(self, scrim, { x = 0, y = 0, w = W, h = H })
+  self.scrim = scrim
+  -- Everything on the sheet turns with it (-0.6deg) about the sheet's middle.
+  local s = L.sheet
+  local pivot = gui.new_box_node(at(self, s.x + s.w / 2, s.y + s.h / 2), vmath.vector3(0, 0, 0))
+  gui.set_color(pivot, vmath.vector4(1, 1, 1, 0))
+  gui.set_rotation(pivot, vmath.quat_rotation_z(math.rad(0.6)))
+  track(self, pivot, "sheet")
+  local origin = { x = s.x + s.w / 2, y = s.y + s.h / 2 }
+  local paper = picture(self, "sheet", "sheet", pivot)
+  place_picture(self, paper, "sheet", s, origin)
+  self.paper = paper
+  -- The ruled lines (27 px paper, 1 px line) and the margin's pink rule 30 px in.
+  local y = s.y + 2 + 27
+  while y < s.y + s.h - 3 do
+    local line = plain(self, rgb("efe2ce"), "sheet", pivot)
+    place_box(self, line, { x = s.x + 3, y = y, w = s.w - 6, h = 1 }, origin)
+    y = y + 28
+  end
+  local rule = plain(self, vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 0.16), "sheet", pivot)
+  place_box(self, rule, { x = s.x + 2 + 30, y = s.y + 2, w = 1, h = s.h - 4 }, origin)
+  local tape = picture(self, "tape", "sheet", pivot)
+  place_picture(self, tape, "tape", { x = s.x + s.w / 2 - 46, y = s.y - 10, w = 92, h = 22 }, origin)
+  gui.set_rotation(tape, vmath.quat_rotation_z(math.rad(2)))
+  local close = picture(self, "sheet-close", "sheet", pivot)
+  place_picture(self, close, "sheet-close", L.close, origin)
+  local x = picture(self, "close", "sheet", pivot)
+  place_picture(self, x, "close", { x = L.close.x + 17 - 4.5, y = L.close.y + 17 - 11, w = 9, h = 22 }, origin)
+  self.close_btn = close
+  local kicker = text(self, "ui", KICKER, "sheet", pivot)
+  set_text(self, kicker, "A LETTER FROM WALLY", UI.FONT.kicker, L.kicker.x, L.kicker.y + L.kicker.h / 2, gui.PIVOT_W, origin)
+  gui.set_tracking(kicker, 0.08)
+  local title = text(self, "title", SCRIPT, "sheet", pivot)
+  -- The script face's box is taller than its glyphs, so a single line is centred on its CSS line box.
+  if L.title.h <= UI.LINE.title + 0.5 then
+    set_text(self, title, letter.title, UI.FONT.title, L.title.x, L.title.y + L.title.h / 2, gui.PIVOT_W, origin)
+  else
+    set_text(self, title, letter.title, UI.FONT.title, L.title.x, L.title.y, gui.PIVOT_NW, origin, L.title.w)
+  end
+  gui.set_leading(title, 0.8)
+  for i, p in ipairs(paras) do
+    local n = text(self, "body", LETTER_INK, "sheet", pivot)
+    local b = L.paragraphs[i]
+    set_text(self, n, p, UI.FONT.body, b.x, b.y, gui.PIVOT_NW, origin, b.w)
+    -- line-height 1.4, whatever the font's own spacing.
+    local one = resource.get_text_metrics(gui.get_font_resource(hash("body")), "Ag", { leading = 1 }).height
+    gui.set_leading(n, UI.LINE.body / (one * UI.FONT.body / PX.body))
+  end
+  if sig then
+    local n = text(self, "ui", SCRIPT, "sheet", pivot)
+    set_text(self, n, "WALLY", UI.FONT.signature, L.signature.x, L.signature.y + 12, gui.PIVOT_W, origin)
+  end
+  local quest = Letters.quest_view(self.progress, letter)
+  local qbox = picture(self, quest.completed and "quest-done" or "quest", "sheet", pivot)
+  place_picture(self, qbox, "quest", L.quest, origin)
+  local ql = text(self, "ui", KICKER, "sheet", pivot)
+  set_text(self, ql, "QUEST", UI.FONT.quest_label, L.quest.x + 12, L.quest.y + L.quest.h / 2 + 1, gui.PIVOT_W, origin)
+  gui.set_tracking(ql, 0.08)
+  local qt = text(self, "body", LETTER_INK, "sheet", pivot)
+  local qx = L.quest.x + 12 + width_of(hash("ui"), "QUEST", UI.FONT.quest_label) + 6
+  set_text(self, qt, Letters.QUEST_LABEL[letter.condition.kind] or "", UI.FONT.quest, qx, L.quest.y + L.quest.h / 2, gui.PIVOT_W, origin)
+  local right = L.quest.x + L.quest.w - 12
+  if quest.completed then
+    local d = text(self, "ui", rgb("4c7b37"), "sheet", pivot)
+    set_text(self, d, "Done!", UI.FONT.quest, right, L.quest.y + L.quest.h / 2, gui.PIVOT_E, origin)
+    right = right - width_of(hash("ui"), "Done!", UI.FONT.quest) - 6
+  end
+  if quest.count then
+    local c = text(self, "body", INK_SOFT, "sheet", pivot)
+    set_text(self, c, quest.done .. "/" .. quest.count, UI.FONT.quest, right, L.quest.y + L.quest.h / 2, gui.PIVOT_E, origin)
+  end
+  self.next_btn = nil
+  if L.next then
+    local label = ("Next letter (%d waiting)"):format(#waiting)
+    local w = width_of(hash("ui"), label, UI.FONT.next) + 36
+    local nb = picture(self, "next", "sheet", pivot)
+    local r = { x = s.x + s.w / 2 - w / 2, y = L.next.y, w = w, h = 34 }
+    place_picture(self, nb, "next", r, origin)
+    local nt = text(self, "ui", rgb("6b4500"), "sheet", pivot)
+    set_text(self, nt, label, UI.FONT.next, r.x + r.w / 2, r.y + 17, gui.PIVOT_CENTER, origin)
+    self.next_btn = nb
+  end
+end
+
+local function latest_letter(self)
+  local best
+  for _, id in ipairs(self.progress.delivered) do if not best or id > best then best = id end end
+  return best and Letters.letter_by_id(best)
+end
+
+-- Idle: Decorate and the mailbox -----------------------------------------------------------------
+
+local function layout_idle(self)
+  local label = "DECORATE"
+  local tw = 13.6 + 6 + width_of(hash("ui"), label, UI.FONT.enter)
+  local L = UI.idle(self.W, self.H, self.safe, tw)
+  place_picture(self, self.enter, "enter", L.enter)
+  place_picture(self, self.sparkle, "sparkle", { x = L.enter.x + 20, y = L.enter.y + 19 - 6.5, w = 13.62, h = 13.01 })
+  set_text(self, self.enter_text, label, UI.FONT.enter, L.enter.x + 20 + 13.6 + 6, L.enter.y + 19, gui.PIVOT_W)
+  gui.set_tracking(self.enter_text, 0.04)
+  place_picture(self, self.mailbox, "mailbox", L.mailbox)
+  place_picture(self, self.envelope, "envelope", L.envelope)
+  set_text(self, self.mail_label, "LETTERS", UI.FONT.mailbox_label, L.mailbox.x + L.mailbox.w / 2, L.label_y, gui.PIVOT_CENTER)
+  gui.set_tracking(self.mail_label, 0.04)
+  place_picture(self, self.badge, "badge", L.badge)
+  set_text(self, self.badge_text, self.badge_text and gui.get_text(self.badge_text) or "", UI.FONT.badge, L.badge.x + 10, L.badge.y + 10, gui.PIVOT_CENTER)
+end
+
+-- Edit: the drawer -------------------------------------------------------------------------------
+
+local function cards_for(self)
+  local v = self.view
+  local tab = self.tab
+  local out = {}
+  if tab == "room" then
+    local placed = {}
+    for _, p in ipairs(v.placements) do if p.kind == "prop" then placed[#placed + 1] = p end end
+    table.sort(placed, function(a, b) return a.x < b.x end)
+    for _, p in ipairs(placed) do out[#out + 1] = { kind = "placed", id = p.id, ref = p.ref, label = Decorate.propLabel(p.ref) } end
+  elseif tab == "walls" then
+    local owned = Decorate.ownedFinishIds(v.items)
+    for _, zone in ipairs(Decorate.FINISH_SLOTS) do
+      local current = Decorate.finishOf(v.placements, zone)
+      for _, f in ipairs(Spec.finishes[zone].ids) do
+        if owned[f] or f == current then
+          out[#out + 1] = { kind = "finish", zone = zone, ref = f, label = Decorate.finishLabel(f), current = f == current, group = SLOT_LABELS[zone] }
+        end
+      end
+    end
+  else
+    for _, ref in ipairs(Decorate.trayPropIds(v.items, v.placements)) do
+      if tab == "all" or Decorate.categoryOf(ref) == tab then
+        out[#out + 1] = { kind = "new", ref = ref, label = Decorate.propLabel(ref) }
+      end
+    end
+  end
+  return out
+end
+
+local function has_picture(ref) return Spec.aspect[ref] ~= nil end
+
+local function build_cards(self)
+  clear_group(self, "cards")
+  self.cards = {}
+  local row = self.L.cards
+  local origin = { x = row.x, y = row.y }
+  local list = cards_for(self)
+  local full = Decorate.thingsIn(self.view.placements) >= Decorate.THING_LIMIT
+  for i, c in ipairs(list) do
+    local r = UI.card({ x = row.x, y = row.y }, i)
+    local card = picture(self, "card", "cards", self.cards_clip)
+    place_picture(self, card, "card", r, origin)
+    if full and c.kind == "new" then gui.set_color(card, vmath.vector4(1, 1, 1, 0.55)) end
+    if c.kind == "finish" then
+      local sw = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+      gui.set_pivot(sw, gui.PIVOT_NW)
+      gui.set_texture(sw, "room")
+      gui.play_flipbook(sw, c.ref)
+      gui.set_parent(sw, self.cards_clip)
+      track(self, sw, "cards")
+      place_box(self, sw, { x = r.x + 4, y = r.art.y + 2, w = 72, h = 44 }, origin)
+    else
+      local cat = Decorate.categoryOf(c.ref)
+      local disc = picture(self, cat == "wall" and "card-art-wall" or cat == "fish" and "card-art-fish" or "card-art", "cards", self.cards_clip)
+      place_picture(self, disc, "card-art", r.art, origin)
+      if has_picture(c.ref) then
+        local img = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+        gui.set_pivot(img, gui.PIVOT_CENTER)
+        gui.set_texture(img, "room")
+        gui.play_flipbook(img, "prop-" .. c.ref)
+        gui.set_parent(img, self.cards_clip)
+        track(self, img, "cards")
+        local a = Spec.aspect[c.ref]
+        local w, h = 56, 56 / a
+        if h > 44 then h, w = 44, 44 * a end
+        gui.set_position(img, at(self, r.art.x + 28, r.art.y + 24, origin))
+        gui.set_size(img, vmath.vector3(w, h, 0))
+      end
+    end
+    local name = text(self, "ui", INK, "cards", self.cards_clip)
+    set_text(self, name, c.label .. (c.current and " +" or ""), UI.FONT.card, r.x + 40, r.name_y, gui.PIVOT_N, origin, 68)
+    gui.set_leading(name, 1.0)
+    self.cards[i] = { node = card, card = c, r = r }
+  end
+  self.cards_w = #list * 88 - 8
+  if #list == 0 then
+    local empty = text(self, "ui", INK_SOFT, "cards", self.cards_clip)
+    local msg_ = self.tab == "room" and "Nothing is out yet. Place something from All."
+      or #Decorate.trayPropIds(self.view.items, self.view.placements) == 0 and "Everything you own is out in the room. Find more in the Shop, or catch fish in the Pond."
+      or "Nothing of that kind left to place."
+    set_text(self, empty, msg_, 12, row.x + 6, row.y + 30, gui.PIVOT_NW, origin, row.w - 12)
+  end
+  self.cards_scroll = math.max(0, math.min(self.cards_scroll or 0, self.cards_w - row.w))
+end
+
+local function build_chips(self)
+  clear_group(self, "chips")
+  local row = self.L.chips
+  local origin = { x = row.x, y = row.y }
+  local widths, extra = {}, {}
+  local count = Decorate.thingsIn(self.view.placements) .. "/" .. Decorate.THING_LIMIT
+  for i, t in ipairs(TABS) do
+    widths[i] = width_of(hash("ui"), t.label, UI.FONT.chip)
+    extra[i] = t.id == "room" and width_of(hash("ui"), count, 10.5) + 12 or 0
+  end
+  local boxes, total = UI.chips({ x = row.x, y = row.y }, widths, extra)
+  self.chips = {}
+  for i, t in ipairs(TABS) do
+    local on = t.id == self.tab
+    local chip = picture(self, on and "chip-on" or "chip", "chips", self.chips_clip)
+    place_picture(self, chip, "chip", boxes[i], origin)
+    local label = text(self, "ui", INK, "chips", self.chips_clip)
+    set_text(self, label, t.label, UI.FONT.chip, boxes[i].x + 14, row.y + 15, gui.PIVOT_W, origin)
+    if extra[i] > 0 then
+      local full = Decorate.thingsIn(self.view.placements) >= Decorate.THING_LIMIT
+      local bx = boxes[i].x + 14 + widths[i] + 6
+      local bubble = picture(self, full and "count-full" or "count", "chips", self.chips_clip)
+      place_picture(self, bubble, "count", { x = bx, y = row.y + 15 - 7, w = extra[i], h = 14 }, origin)
+      local c = text(self, "ui", full and rgb("9a3328") or INK, "chips", self.chips_clip)
+      set_text(self, c, count, 10.5, bx + extra[i] / 2, row.y + 15, gui.PIVOT_CENTER, origin)
+    end
+    self.chips[i] = { node = chip, id = t.id }
+  end
+  self.chips_w = total
+  self.chips_scroll = math.max(0, math.min(self.chips_scroll or 0, total - row.w))
+end
+
+local function layout_drawer(self)
+  local v = self.view
+  local level = Decorate.cozyLevel(v.placements)
+  local stars = Decorate.roomStars(level)
+  local dirt = 0
+  for _, p in ipairs(v.placements) do if p.kind == "mess" then dirt = dirt + 1 end end
+  local done_label = v.saving and "SAVING..." or "DONE"
+  local done_w = width_of(hash("ui"), done_label, UI.FONT.done) + (v.saving and 0 or 4 + 12.57)
+  local meter_w = UI.drawer(self.W, self.H, { caption_lines = 1, done_text_w = done_w }).meter_w
+  local cl = lines_of(hash("ui"), stars.caption, UI.FONT.caption, meter_w)
+  local nl = v.notice and lines_of(hash("ui"), v.notice, UI.FONT.notice, self.W - 16 - 20) or 0
+  local L = UI.drawer(self.W, self.H, { caption_lines = cl, done_text_w = done_w, notice_lines = nl, hint = dirt > 0, safe_bottom = self.safe.bottom })
+  self.L = L
+  clear_group(self, "drawer")
+  local panel = picture(self, "drawer", "drawer")
+  place_picture(self, panel, "drawer", L.drawer)
+  self.panel = panel
+  for i = 1, stars.maxStars do
+    local s = picture(self, i <= stars.stars and "star-full" or "star-empty", "drawer")
+    place_picture(self, s, "star-full", { x = L.stars.x + (i - 1) * 19.1, y = L.stars.y, w = 19, h = 20 })
+    if i > stars.stars then gui.set_color(s, vmath.vector4(1, 1, 1, 0.35)) end
+  end
+  local name = text(self, "title", SCRIPT, "drawer")
+  set_text(self, name, "Room stars", UI.FONT.meter_name, L.meter_name.x, L.meter_name.y + 16.5, gui.PIVOT_W)
+  local cap = text(self, "ui", INK_SOFT, "drawer")
+  set_text(self, cap, stars.caption, UI.FONT.caption, L.caption.x, L.caption.y, gui.PIVOT_NW, nil, L.caption.w)
+  local track_ = picture(self, "bar-track", "drawer")
+  place_picture(self, track_, "bar-track", L.bar)
+  if stars.progress > 0 then
+    local fill = picture(self, "bar-fill", "drawer")
+    place_picture(self, fill, "bar-fill", { x = L.bar.x, y = L.bar.y, w = math.max(8, L.bar.w * stars.progress), h = 8 })
+  end
+  local dot = plain(self, DOTS[v.state] or DOTS.saved, "drawer")
+  gui.set_texture(dot, "decor"); gui.play_flipbook(dot, "dot")
+  place_box(self, dot, L.dot)
+  if v.state == "offline" then
+    local st = text(self, "ui", rgb("b2453a"), "drawer")
+    set_text(self, st, Draft.LABELS.offline, 11, L.dot.x - 5, L.dot.y + 4, gui.PIVOT_E)
+  end
+  local undo = picture(self, "icon-btn", "drawer")
+  place_picture(self, undo, "icon-btn", L.undo)
+  local ug = picture(self, "undo", "drawer")
+  place_picture(self, ug, "undo", { x = L.undo.x + 9, y = L.undo.y + 5, w = 16, h = 24 })
+  local dim = v.can_undo and 1 or 0.4
+  gui.set_color(undo, vmath.vector4(1, 1, 1, dim)); gui.set_color(ug, vmath.vector4(1, 1, 1, dim))
+  self.undo_btn = undo
+  local done = picture(self, "done", "drawer")
+  place_picture(self, done, "done", L.done)
+  if v.saving then gui.set_color(done, vmath.vector4(1, 1, 1, 0.7)) end
+  local dt_ = text(self, "ui", INK, "drawer")
+  set_text(self, dt_, done_label, UI.FONT.done, L.done.x + 16, L.done.y + L.done.h / 2, gui.PIVOT_W)
+  gui.set_tracking(dt_, 0.04)
+  if not v.saving then
+    local ck = picture(self, "check", "drawer")
+    local tx = L.done.x + 16 + width_of(hash("ui"), done_label, UI.FONT.done) + 4
+    place_picture(self, ck, "check", { x = tx, y = L.done.y + L.done.h / 2 - 6, w = 12.57, h = 12.01 })
+  end
+  self.done_btn = done
+  if L.notice then
+    local nb = plain(self, rgb("ffe6e6"), "drawer")
+    place_box(self, nb, L.notice)
+    local nt = text(self, "ui", rgb("a33a3a"), "drawer")
+    set_text(self, nt, v.notice, UI.FONT.notice, L.notice.x + 10, L.notice.y + 6, gui.PIVOT_NW, nil, L.notice.w - 20)
+  end
+  if L.hint then
+    local h = text(self, "ui", INK_SOFT, "drawer")
+    set_text(self, h, "Messes are for the broom: press Done, then tap the broom to tidy them up.", UI.FONT.hint, L.hint.x, L.hint.y, gui.PIVOT_NW, nil, L.hint.w)
+    gui.set_leading(h, 0.85)
+  end
+  -- The rows scroll sideways inside clipping boxes (overflow-x: auto).
+  for _, key in ipairs({ "chips", "cards" }) do
+    local clip = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+    gui.set_pivot(clip, gui.PIVOT_NW)
+    gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+    gui.set_clipping_visible(clip, false)
+    place_box(self, clip, L[key])
+    track(self, clip, "drawer")
+    local holder = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+    gui.set_pivot(holder, gui.PIVOT_NW)
+    gui.set_color(holder, vmath.vector4(1, 1, 1, 0))
+    gui.set_parent(holder, clip)
+    track(self, holder, "drawer")
+    self[key .. "_frame"] = clip
+    self[key .. "_clip"] = holder
+  end
+  build_chips(self)
+  build_cards(self)
+  -- Held relative to their clipping box, whose own position is fixed.
+  gui.set_position(self.chips_clip, vmath.vector3(-self.chips_scroll, 0, 0))
+  gui.set_position(self.cards_clip, vmath.vector3(-self.cards_scroll, 0, 0))
+  if self.drawer_top ~= L.drawer.y then
+    self.drawer_top = L.drawer.y
+    msg.post(ROOM, "drawer", { top = L.drawer.y, height = self.H })
+  end
+end
+
+local function scroll_row(self, key, dx)
+  local row = self.L[key]
+  local total = key == "chips" and self.chips_w or self.cards_w
+  local s = math.max(0, math.min((self[key .. "_scroll"] or 0) - dx, math.max(0, total - row.w)))
+  self[key .. "_scroll"] = s
+  gui.set_position(self[key .. "_clip"], vmath.vector3(-s, 0, 0))
+end
+
+local function show_toolbar(self, x, y)
+  if not x then
+    show_group(self, "toolbar", false)
+    self.tool = nil
+    return
+  end
+  local t = UI.toolbar(x, y)
+  self.tool = t
+  place_picture(self, self.toolbar, "toolbar", t)
+  place_picture(self, self.flip_g, "flip", { x = t.flip.x + 9, y = t.flip.y + 3.5, w = 14, h = 25 })
+  place_picture(self, self.away_g, "away", { x = t.away.x + 10.5, y = t.away.y + 3.5, w = 11, h = 25 })
+  show_group(self, "toolbar", true)
+end
+
+local function show_toast(self, s, error_)
+  clear_group(self, "toast")
+  if not s then return end
+  local tw = width_of(hash("ui"), s, UI.FONT.toast)
+  local r = UI.toast(self.W, tw)
+  local pill = picture(self, "toast", "toast")
+  place_picture(self, pill, "toast", r)
+  local t = text(self, "ui", error_ and rgb("a33a3a") or SCRIPT, "toast")
+  set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER)
+  self.toast_left = error_ and nil or 2.6
+end
+
+local function set_mode(self, mode)
+  self.mode = mode
+  show_group(self, "idle", mode == "idle")
+  if mode == "idle" then layout_idle(self); letters_changed(self) end
+  if mode ~= "edit" then
+    clear_group(self, "drawer"); clear_group(self, "chips"); clear_group(self, "cards")
+    show_toolbar(self, nil)
+    self.drawer_top = nil
+  end
+  if mode ~= "idle" then hide_sheet(self) end
+end
+
+-- Lifecycle --------------------------------------------------------------------------------------
+
+function init(self)
+  self.groups = { idle = {}, drawer = {}, chips = {}, cards = {}, toolbar = {}, toast = {}, sheet = {} }
+  self.W, self.H = gui.get_width(), gui.get_height()
+  self.safe = { top = 0, right = 0, bottom = 0, left = 0 }
+  self.quests = {}
+  self.tab = "all"
+  self.enter = picture(self, "enter", "idle")
+  self.sparkle = picture(self, "sparkle", "idle")
+  self.enter_text = text(self, "ui", INK, "idle")
+  self.mailbox = picture(self, "mailbox", "idle")
+  self.envelope = picture(self, "envelope", "idle")
+  self.mail_label = text(self, "ui", INK_SOFT, "idle")
+  self.badge = picture(self, "badge", "idle")
+  self.badge_text = text(self, "ui", vmath.vector4(1, 1, 1, 1), "idle")
+  self.toolbar = picture(self, "toolbar", "toolbar")
+  self.flip_g = picture(self, "flip", "toolbar")
+  self.away_g = picture(self, "away", "toolbar")
+  set_mode(self, "none")
+  local base = Site.base("tiny.api_base")
+  self.net = Net.new(function(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+  end, base or "")
+  gui.set_render_order(1)
+end
+
+function update(self, dt)
+  if not self.focused then
+    self.focused = true
+    -- After room.script's, so the controls hear a press before the room does.
+    msg.post(".", "acquire_input_focus")
+  end
+  self.net:update(dt)
+  if self.toast_left then
+    self.toast_left = self.toast_left - dt
+    if self.toast_left <= 0 then self.toast_left = nil; show_toast(self, nil) end
+  end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("show") then
+    self.name = message.name or self.name
+    if message.mode == "idle" and not self.progress and not self.loading_letters then
+      self.loading_letters = true
+      load_letters(self)
+    end
+    set_mode(self, message.mode)
+  elseif message_id == hash("draft") then
+    self.view = Shared.view
+    if self.mode == "edit" then layout_drawer(self) end
+  elseif message_id == hash("toolbar") then
+    if message.hide then show_toolbar(self, nil) else show_toolbar(self, message.x, message.y) end
+  elseif message_id == hash("toast") then
+    show_toast(self, message.text, message.error)
+  elseif message_id == hash("quest") then
+    if self.progress then
+      local before = self.progress
+      self.progress = Letters.record_event(self.progress, message.kind, message.detail)
+      if self.progress ~= before then letters_changed(self); save_letters(self) end
+    else
+      self.quests[#self.quests + 1] = { kind = message.kind, detail = message.detail }
+    end
+  end
+end
+
+local function card_at(self, action)
+  for _, c in ipairs(self.cards or {}) do if hit(c.node, action) then return c end end
+end
+
+function on_input(self, action_id, action)
+  -- A card being carried into the room: the room has the pointer until it is let go.
+  if self.carrying then
+    if action_id == PRESS and action.released then self.carrying = false end
+    return false
+  end
+  if self.sheet_open then
+    if action_id == PRESS and action.released then
+      if hit(self.close_btn, action) or not gui.pick_node(self.paper, action.x, action.y) then
+        hide_sheet(self); play("close")
+      elseif self.next_btn and hit(self.next_btn, action) then
+        open_letter(self, self.waiting[1] or latest_letter(self))
+      end
+    end
+    return true
+  end
+  if self.mode == "idle" then
+    if action_id ~= PRESS then return false end
+    if hit(self.enter, action) then
+      if action.released then play("click"); msg.post(ROOM, "decorate") end
+      return true
+    end
+    if hit(self.mailbox, action) then
+      if action.released and self.progress then open_letter(self, self.waiting[1] or latest_letter(self)) end
+      return true
+    end
+    return false
+  end
+  if self.mode ~= "edit" or not self.L then return false end
+  if self.tool and action_id == PRESS and (hit(self.flip_g, action) or hit(self.away_g, action) or hit(self.toolbar, action)) then
+    if action.released then msg.post(ROOM, action.x < self.tool.x + self.tool.w / 2 and "flip" or "away") end
+    return true
+  end
+  local y = self.H - action.y
+  local in_drawer = y >= self.L.drawer.y
+  if action_id == PRESS and action.pressed then
+    if not in_drawer then return false end
+    self.press = { x = action.x, y = action.y, lx = action.x, moved = false }
+    if hit(self.cards_frame, action) then self.press.card = card_at(self, action); self.press.row = "cards"
+    elseif hit(self.chips_frame, action) then self.press.row = "chips" end
+    return true
+  end
+  local p = self.press
+  if action_id == nil and p then
+    local dx, dy = action.x - p.x, action.y - p.y
+    if not p.moved and math.abs(dx) + math.abs(dy) > DRAG_PX then
+      p.moved = true
+      -- An upward drag picks a card up; a sideways one scrolls the row.
+      if p.card and p.card.card.kind == "new" and dy > math.abs(dx) then
+        self.press = nil
+        self.carrying = true
+        msg.post(ROOM, "carry", { ref = p.card.card.ref, x = action.screen_x, y = action.screen_y })
+        return false
+      end
+    end
+    if p.moved and p.row then scroll_row(self, p.row, action.x - p.lx) end
+    p.lx = action.x
+    return true
+  end
+  if action_id == PRESS and action.released and p then
+    self.press = nil
+    if p.moved then return true end
+    if hit(self.done_btn, action) then
+      if not self.view.saving then play("click"); msg.post(ROOM, "done") end
+    elseif hit(self.undo_btn, action) then
+      if self.view.can_undo then msg.post(ROOM, "undo") end
+    elseif p.row == "chips" then
+      for _, c in ipairs(self.chips) do
+        if hit(c.node, action) and c.id ~= self.tab then
+          self.tab = c.id
+          self.cards_scroll = 0
+          play("select")
+          layout_drawer(self)
+          break
+        end
+      end
+    elseif p.card then
+      local c = p.card.card
+      if c.kind == "new" then msg.post(ROOM, "place", { ref = c.ref })
+      elseif c.kind == "placed" then msg.post(ROOM, "focus", { id = c.id })
+      elseif c.kind == "finish" and not c.current then msg.post(ROOM, "finish", { zone = c.zone, ref = c.ref }) end
+    end
+    return true
+  end
+  return in_drawer
+end

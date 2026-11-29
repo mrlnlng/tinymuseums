@@ -1,0 +1,24 @@
+script: "/main/room/decor.gui_script"
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+fonts {
+  name: "title"
+  font: "/main/gui/title.font"
+}
+textures {
+  name: "decor"
+  texture: "/main/room/decor.atlas"
+}
+textures {
+  name: "room"
+  texture: "/main/room/room.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 1024

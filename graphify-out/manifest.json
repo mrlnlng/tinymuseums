@@ -7832,9 +7832,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/smoke-html5.mjs": {
-    "mtime": 1795921804.2537298,
-    "seen": 1795922126.535099,
-    "ast_hash": "5efd7bcdc7e2b20ba598224a8034d7a6",
+    "mtime": 1795922175.492714,
+    "seen": 1795922372.581869,
+    "ast_hash": "e361f68d06dea408c35c69ab95f3af16",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/test.sh": {
@@ -8234,9 +8234,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall.lua": {
-    "mtime": 1795913295.7212195,
-    "seen": 1795913545.8094459,
-    "ast_hash": "771c12f14da4abeb4e5d25184abf08c7",
+    "mtime": 1795922165.7783544,
+    "seen": 1795922372.581845,
+    "ast_hash": "50c47774b900d49d6d5bd9fac7f79cc3",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/layout.lua": {
@@ -8264,15 +8264,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/fixture-hall.mjs": {
-    "mtime": 1795911155.261226,
-    "seen": 1795913545.8094597,
-    "ast_hash": "0b48aedd2206128de1ead9fc899841bf",
+    "mtime": 1795922175.4926112,
+    "seen": 1795922372.5818677,
+    "ast_hash": "9c2234d00188c44d1b168c32cd7eeeb9",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/hall_test.lua": {
-    "mtime": 1795910864.2392006,
-    "seen": 1795913545.809464,
-    "ast_hash": "0327a88cb44074b74b0d9a506acb9791",
+    "mtime": 1795922165.7784414,
+    "seen": 1795922372.5818744,
+    "ast_hash": "9a9c3ebc386833f376e38d7d7ff60b3e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/input_test.lua": {
@@ -8294,9 +8294,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795922012.0002947,
-    "seen": 1795922126.535654,
-    "ast_hash": "e88997851b862e408fecb386adf2741f",
+    "mtime": 1795922243.5062158,
+    "seen": 1795922372.5823827,
+    "ast_hash": "caebe8f770cb118aee0aae7926dbeb94",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {
@@ -8582,9 +8582,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/contracts/INVENTORY.md": {
-    "mtime": 1795921384.9830315,
-    "seen": 1795921533.052476,
-    "ast_hash": "4cf32a362a8d06a51b5ad4d916ac386d",
+    "mtime": 1795922243.50607,
+    "seen": 1795922372.5823894,
+    "ast_hash": "96b4340da2aadae8378a10c569029292",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/net.lua": {
@@ -8669,6 +8669,12 @@
     "mtime": 1795921571.3106182,
     "seen": 1795921756.188999,
     "ast_hash": "1fe67a0efd6036f4503cd86d5b60efc6",
+    "semantic_hash": ""
+  },
+  "apps/web/src/app/api/bootstrap/route.ts": {
+    "mtime": 1795922156.6778939,
+    "seen": 1795922372.5819006,
+    "ast_hash": "731b972b0d4cfa83ee1eebae2d12a964",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

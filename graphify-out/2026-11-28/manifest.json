@@ -7826,15 +7826,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/build.sh": {
-    "mtime": 1795908907.419534,
-    "seen": 1795910377.051601,
-    "ast_hash": "a35500c5670ef91d28af66972342269d",
+    "mtime": 1795921896.8762426,
+    "seen": 1795922126.5350966,
+    "ast_hash": "da085923b91116bec693338b9edc69e0",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/smoke-html5.mjs": {
-    "mtime": 1795911228.8699446,
-    "seen": 1795913545.8094604,
-    "ast_hash": "a650909c7f06f203dbe1fb71d04f6a81",
+    "mtime": 1795921804.2537298,
+    "seen": 1795922126.535099,
+    "ast_hash": "5efd7bcdc7e2b20ba598224a8034d7a6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/test.sh": {
@@ -8294,9 +8294,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795921644.155862,
-    "seen": 1795921756.1890504,
-    "ast_hash": "9e8e6e73260d32615987f267a9907576",
+    "mtime": 1795922012.0002947,
+    "seen": 1795922126.535654,
+    "ast_hash": "e88997851b862e408fecb386adf2741f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {

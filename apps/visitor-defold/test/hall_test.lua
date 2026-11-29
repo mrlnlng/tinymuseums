@@ -128,3 +128,16 @@ test("hall: a live page's PNG tier addresses travel with the painting", function
     if it.piece_id then eq(it.urls["1024"], "https://m/a@1024.png") end
   end
 end)
+
+test("hall: the guest board's computer answers taps over its screen only", function()
+  local h = Hall.new({})
+  h:add_page(page(33, 0, 12, 12)); h:add_page(page(33, 12, 2, nil))
+  local _, items = h:build()
+  local b3
+  for _, it in ipairs(items) do if it.key == "b3" then b3 = it end end
+  local function at(u, v) return b3.x - b3.w / 2 + u * b3.w, b3.y - b3.h / 2 + v * b3.h end
+  ok(Hall.computer_at(items, at(0.7, 0.5)))
+  ok(not Hall.computer_at(items, at(0.3, 0.5))) -- the beanbag
+  ok(not Hall.computer_at(items, at(0.7, 0.8)))
+  ok(not Hall.computer_at({}, 0, 0))
+end)

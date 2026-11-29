@@ -161,6 +161,18 @@ function M:wants_page(camera_x, layout)
 end
 
 -- Items overlapping [x - half, x + half].
+-- The guest board's computer: the sit-area art's u 0.6-0.8, v 0.355-0.68 (config.ts guestBoard.sitArea.desktop,
+-- guestboard.ts hitTestDesktop), a padded box round the drawn screen.
+function M.computer_at(items, wx, wy)
+  for _, it in ipairs(items or {}) do
+    if it.key == "b3" then
+      local u, v = (wx - (it.x - it.w / 2)) / it.w, (wy - (it.y - it.h / 2)) / it.h
+      return u >= 0.6 and u <= 0.8 and v >= 0.355 and v <= 0.68
+    end
+  end
+  return false
+end
+
 function M.near(items, x, half)
   local out = {}
   for _, it in ipairs(items) do

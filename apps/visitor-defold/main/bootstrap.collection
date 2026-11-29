@@ -20,6 +20,10 @@ instances {
   prototype: "/main/gui/viewer.go"
 }
 instances {
+  id: "minigames"
+  prototype: "/main/gui/minigames.go"
+}
+instances {
   id: "hud"
   prototype: "/main/gui/hud.go"
 }

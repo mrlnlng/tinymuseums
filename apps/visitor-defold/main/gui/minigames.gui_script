@@ -1,0 +1,900 @@
+-- The mini-games over every room (minigames/components/GameDesktop.tsx, MinigameFrame.tsx,
+-- colorgame/components/ColorRecall.tsx, sketchguess/components/SketchGuess.tsx). The hall posts
+-- "open" { epoch } when the guest board's computer is tapped. Layout is lua/sketchbook.lua in CSS px;
+-- the rules are lua/colorgame.lua and lua/sketchguess.lua. The card is rebuilt whenever what it shows
+-- changes; only the sketch's texture changes between rebuilds.
+local Book = require "lua.sketchbook"
+local Color = require "lua.colorgame"
+local SG = require "lua.sketchguess"
+local Reward = require "lua.reward"
+local Net = require "lua.net"
+local Site = require "main.site"
+local Account = require "main.account"
+local Session = require "main.session"
+
+local AUDIO = "bootstrap:/audio#audio"
+local BACK, PRESS = hash("back"), hash("press")
+local SIZE = { ui = 32, body = 32, title = 48 }
+-- Letter spacing in Defold's units: the web's em spacing reads about 1.5 times as wide, and the engine
+-- sets these fonts a little tighter than Chrome does (Sniglet by 3.7%, Inspiratiq by 1.7%), measured at 390 px.
+local TRACK = { ui = 0.026, body = 0.055, title = 0 }
+local function track(font, em) return TRACK[font] + 1.5 * (em or 0) end
+local BRAND = "Inspiratiq’s Tiny Museum"
+
+local function hex(s, a)
+  s = s:gsub("#", "")
+  return vmath.vector4(tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, a or 1)
+end
+local INK, SOFT, SCRIPT, PINK, ORANGE = hex("6d402e"), hex("9a7361"), hex("c22252"), hex("ffa1bd"), hex("ffc483")
+local WHITE, GOLD, OK, BAD = hex("ffffff"), hex("f2b233"), hex("4f8a63"), hex("c0533a")
+local EDGE = function(a) return vmath.vector4(139 / 255, 86 / 255, 65 / 255, a) end
+
+local MINIGAMES = { -- minigames/registry.ts
+  { id = "sketch", title = "Sketch Guess", blurb = "Draw, guess, and earn stars." },
+  { id = "color", title = "Color Recall", blurb = "Hold a color in your mind and pick its match." },
+  { id = "pond", title = "Monets Lily Pond", blurb = "Follow the garden path to the lily pond." },
+}
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+
+-- Saved bests and choices, under the web's localStorage names.
+local SAVE = sys.get_save_file("TinyMuseums", "minigames")
+local saved = sys.load(SAVE) or {}
+local function remember(key, value) saved[key] = value; sys.save(SAVE, saved) end
+local function recall(key) return saved[key] end
+
+local function tz_offset()
+  if html5 then return tonumber(html5.run("-new Date().getTimezoneOffset()")) or 0 end
+  local now = os.time()
+  return math.floor(os.difftime(now, os.time(os.date("!*t", now))) / 60 + 0.5)
+end
+
+---------------------------------------------------------------- drawing
+
+local function node_at(self, n, r)
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_position(n, vmath.vector3(r.x, self.H - r.y, 0))
+  if self.parent then gui.set_parent(n, self.parent, true) end
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+-- A rounded box: the 144 px disc sliced at 71 px and scaled so its corners have this radius.
+local function rect(self, r, color, radius)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+  if radius and radius >= 0.5 then
+    gui.set_texture(n, "mg"); gui.play_flipbook(n, "round")
+    gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+    gui.set_slice9(n, vmath.vector4(71, 71, 71, 71))
+    local s = math.min(radius, r.w / 2, r.h / 2) / 71
+    gui.set_size(n, vmath.vector3(r.w / s, r.h / s, 0))
+    gui.set_scale(n, vmath.vector3(s, s, 1))
+  else
+    gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+  end
+  gui.set_color(n, color)
+  return node_at(self, n, r)
+end
+
+-- A box with a border: the border's colour, the fill inset by its width.
+local function framed(self, r, fill, edge, width, radius)
+  rect(self, r, edge, radius)
+  return rect(self, { x = r.x + width, y = r.y + width, w = r.w - 2 * width, h = r.h - 2 * width }, fill, math.max(0, radius - width))
+end
+
+local function img(self, anim, r, color)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_texture(n, "mg"); gui.play_flipbook(n, anim)
+  gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+  gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+  if color then gui.set_color(n, color) end
+  return node_at(self, n, r)
+end
+
+-- Text metrics in CSS px: the lines a string takes at a width (nil: one line) and its widest line.
+local function measure(self, font, px, s, width, tracking)
+  local k = px / SIZE[font]
+  local m = resource.get_text_metrics(gui.get_font_resource(font), s,
+    { width = width and width / k or 0, line_break = width ~= nil, leading = 1, tracking = track(font, tracking) })
+  local f = self.fonts[font]
+  return math.max(1, math.floor((m.height - f.one) / f.adv + 1.5)), m.width * k
+end
+
+-- o: { font, px, color, lh (CSS line height), align = left | center | right, wrap, tracking, upper }.
+-- One line sits in the middle of r; wrapped text starts at r's top, a line height per line.
+local function text(self, s, r, o)
+  if o.upper then s = s:upper() end
+  local font = o.font or "ui"
+  local k = o.px / SIZE[font]
+  local n = gui.new_text_node(vmath.vector3(), s)
+  gui.set_font(n, font)
+  gui.set_color(n, o.color or INK)
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
+  gui.set_tracking(n, track(font, o.tracking))
+  local align = o.align or "left"
+  local f = self.fonts[font]
+  local pivots = o.wrap and { left = gui.PIVOT_NW, center = gui.PIVOT_N, right = gui.PIVOT_NE }
+    or { left = gui.PIVOT_W, center = gui.PIVOT_CENTER, right = gui.PIVOT_E }
+  local x = align == "left" and r.x or (align == "right" and r.x + r.w or r.x + r.w / 2)
+  local y = r.y + r.h / 2
+  if o.wrap then
+    gui.set_line_break(n, true)
+    gui.set_size(n, vmath.vector3(r.w / k, 0, 0))
+    local lh = o.lh or o.px * 1.2
+    gui.set_leading(n, (lh / k) / f.adv)
+    y = r.y + (lh - f.one * k) / 2
+  end
+  gui.set_position(n, vmath.vector3(x, self.H - y, 0))
+  gui.set_pivot(n, pivots[align])
+  if self.parent then gui.set_parent(n, self.parent, true) end
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+local function hit(self, r, fn, label) self.hits[#self.hits + 1] = { r = r, fn = fn, label = label } end
+
+local function clear(self)
+  for _, n in ipairs(self.nodes) do gui.delete_node(n) end
+  self.nodes, self.hits, self.parent = {}, {}, nil
+end
+
+-- A pill button (.button): pink, or orange when secondary; 12 / 24 px padding round 17 px Inspiratiq.
+local function button_w(self, label) local _, w = measure(self, "ui", 17, label:upper(), nil, 0.04); return w + 48 end
+local function button(self, r, label, secondary, fn, name)
+  rect(self, r, secondary and ORANGE or PINK, r.h / 2)
+  text(self, label, r, { px = 17, align = "center", upper = true, tracking = 0.04 })
+  hit(self, r, fn, name)
+end
+
+local function close_box(self, r, fn)
+  img(self, "cross", { x = r.x + 3, y = r.y + 5, w = 16, h = 16 }, SOFT)
+  hit(self, { x = r.x - 10, y = r.y - 10, w = r.w + 20, h = r.h + 20 }, fn, "close")
+end
+
+-- The scrim and the card (MinigameFrame: .sketch-guess-scrim, .sketchbook with its 10 px top border).
+local function frame(self, L, top, paper, on_close)
+  rect(self, { x = 0, y = 0, w = self.W, h = self.H }, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.28))
+  hit(self, { x = 0, y = 0, w = self.W, h = self.H }, on_close)
+  local c = L.card
+  rect(self, { x = c.x, y = c.y + 10, w = c.w, h = c.h }, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.12), 18)
+  rect(self, c, top, 16)
+  rect(self, { x = c.x, y = c.y + 10, w = c.w, h = c.h - 10 }, paper, 12)
+  hit(self, c, function() end) -- taps on the card stay on it
+  close_box(self, L.close, on_close)
+end
+
+local function stars(self, x, y, count, of, size, pitch)
+  for i = 1, of do
+    img(self, "star", { x = x + (i - 1) * pitch, y = y, w = size, h = size }, i <= count and GOLD or EDGE(0.3))
+  end
+end
+
+---------------------------------------------------------------- the desktop
+
+local open_view
+
+local function draw_desktop(self)
+  local lines = {}
+  for i, g in ipairs(MINIGAMES) do lines[i] = measure(self, "ui", 12.5, g.blurb, 234) end
+  local L = Book.desktop(self.W, self.H, lines)
+  frame(self, L, ORANGE, hex("f7ead2"), function() play("close"); open_view(self, nil) end)
+  text(self, "Tiny museum computer", L.title, { px = 14, tracking = 0.03 })
+  text(self, "Pick something to play.", L.greeting, { font = "body", px = 14, color = SOFT })
+  for i, g in ipairs(MINIGAMES) do
+    local a = L.apps_list[i]
+    framed(self, a.box, hex("fffdf7"), EDGE(0.18), 2, 14)
+    img(self, "icon-" .. g.id, a.icon)
+    text(self, g.title, a.name, { px = 15, upper = true, tracking = 0.03 })
+    text(self, g.blurb, a.blurb, { px = 12.5, color = SOFT, wrap = true, lh = 16.25 })
+    hit(self, a.box, function()
+      if g.id == "pond" then
+        if Session.rooms and Session.rooms.pond then open_view(self, nil); Session.enter("pond") end
+        probe("TM_MINIGAME pond " .. ((Session.rooms and Session.rooms.pond) and "enter" or "shut"))
+        return
+      end
+      open_view(self, g.id)
+    end, g.id)
+  end
+  text(self, "More apps coming soon.", L.hint, { px = 11.5, color = SOFT, align = "center" })
+end
+
+---------------------------------------------------------------- rewards
+
+-- earn('game', ...): a member's claim goes to the server; a guest's is not kept (the web's carry and
+-- invite live in its economy store, not yet in this game).
+local function claim(self, e)
+  local body = self.base and Reward.claim(e.game, e.score, tz_offset(), Reward.run_id(socket.gettime() * 1000))
+  if not body then return end
+  local function transport(method, url, headers, payload, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, payload)
+  end
+  local net = Net.new(transport, self.base)
+  self.net = net
+  local token = Account.token
+  net:set_member(nil, token)
+  net:request({ path = "api/me", done = function(me)
+    local ok, data = pcall(json.decode, me.body or "")
+    local id = ok and type(data) == "table" and type(data.member) == "table" and data.member.id or nil
+    if type(id) ~= "string" then return probe("TM_CLAIM guest " .. e.game .. " " .. e.score) end
+    net:set_member(id, token)
+    net:request({ method = "POST", path = "api/wallet/claim?tz=" .. body.tzOffset, body = json.encode(body), done = function(r)
+      probe(("TM_CLAIM %s %d %s"):format(e.game, e.score, tostring(r.status)))
+    end })
+  end })
+end
+
+local function events(self, list)
+  for _, e in ipairs(list or {}) do
+    if e.sound then play(e.sound) end
+    if e.save then remember(e.save, e.value) end
+    if e.best then remember("tiny-museum:colorrecall-best", e.best) end
+    if e.earn then claim(self, e.earn) end
+    if e.quest then probe("TM_QUEST " .. e.quest) end
+  end
+end
+
+---------------------------------------------------------------- Color Recall
+
+local function draw_color(self)
+  local g = self.color
+  local phase = g.phase
+  local t = { note_lines = measure(self, "ui", 16, "A color flashes. Pick it out of four close matches.", 314) }
+  local streak = phase == "over" and ("Final streak " .. g.streak) or ("Streak " .. g.streak)
+  local _, sw = measure(self, "ui", 12, streak)
+  t.streak_w = sw + 20
+  if phase == "intro" then t.buttons = { button_w(self, "Start") }
+  elseif phase == "over" then t.buttons = { button_w(self, "Play again"), button_w(self, "Back") } end
+  local L = Book.color(self.W, self.H, phase, t)
+  local back = function() open_view(self, "desktop") end
+  frame(self, L, SCRIPT, hex("fffaf0"), back)
+  text(self, "Color Recall", L.title_text, { font = "title", px = 18, color = SCRIPT })
+  if L.streak then
+    rect(self, L.streak, hex("ffef83"), L.streak.h / 2)
+    text(self, streak, L.streak, { px = 12, align = "center" })
+  end
+  local function swatches(clickable)
+    local r = g.round
+    for i, s in ipairs(L.swatches) do
+      local state
+      if phase == "over" then state = i == r.answer and "correct" or (i == g.picked and "wrong" or "faded")
+      elseif g.correct then state = i == g.picked and "correct" or "faded" end
+      local a = state == "faded" and 0.42 or 1
+      if state == "correct" or state == "wrong" then
+        rect(self, { x = s.x - 8, y = s.y - 8, w = s.w + 16, h = s.h + 16 }, state == "correct" and OK or BAD, 22)
+        rect(self, { x = s.x - 4, y = s.y - 4, w = s.w + 8, h = s.h + 8 }, WHITE, 18)
+      else
+        rect(self, { x = s.x, y = s.y + 2, w = s.w, h = s.h }, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.12 * a), 14)
+      end
+      local face = framed(self, s, hex(r.options[i], a), vmath.vector4(1, 1, 1, a), 3, 14)
+      local mark = state == "correct" and "tick" or (state == "wrong" and "cross" or nil)
+      if mark then img(self, mark, { x = s.x + s.w / 2 - 15, y = s.y + s.h / 2 - 15, w = 30, h = 30 }, WHITE) end
+      if clickable then hit(self, s, function() events(self, g:choose(i)); self.dirty = true end, "swatch" .. i) end
+    end
+  end
+  if phase == "intro" then
+    local lg = L.logo
+    framed(self, lg, WHITE, EDGE(0.14), 2, 18)
+    local cols = { "f4845f", "d95d81", "5aa9b5", "f7b267" }
+    for i = 1, 4 do
+      local q = (lg.w - 12) / 2
+      rect(self, { x = lg.x + 4 + ((i - 1) % 2) * (q + 4), y = lg.y + 4 + math.floor((i - 1) / 2) * (q + 4), w = q, h = q }, hex(cols[i]), 8)
+    end
+    text(self, "Color Recall", L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
+    text(self, "A color flashes. Pick it out of four close matches.", L.note, { px = 16, color = SOFT, align = "center", wrap = true, lh = 15 })
+    text(self, "Best streak: " .. g.best, L.best, { px = 13, color = SOFT, align = "center" })
+    button(self, L.start, "Start", false, function() events(self, g:start()); self.dirty = true end, "start")
+  elseif phase == "show" or phase == "mask" then
+    rect(self, L.panel, hex(g:panel()), 12)
+    text(self, phase == "show" and "Remember this color…" or "Hold it in your mind…", L.prompt, { px = 15, align = "center" })
+  elseif phase == "pick" then
+    text(self, g.correct and "Nice! Next one…" or "Which one was it?", L.prompt, { px = 15, align = "center" })
+    swatches(not g.correct)
+  else
+    swatches(false)
+    text(self, ("The correct match was option %d."):format(g.round.answer), L.verdict, { px = 13, color = SOFT, align = "center" })
+    text(self, "Streak " .. g.streak, L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
+    text(self, "Best streak: " .. g.best, L.note, { px = 16, color = SOFT, align = "center" })
+    button(self, L.buttons[1], "Play again", false, function() events(self, g:start()); self.dirty = true end, "again")
+    button(self, L.buttons[2], "Back", true, function() play("click"); back() end, "back")
+  end
+end
+
+---------------------------------------------------------------- Sketch Guess: loading rounds
+
+local function get(url, fn)
+  http.request(url, "GET", function(_, _, r) fn(r.status == 200 and r.response or nil) end)
+end
+
+-- Players without WebP take the JPEG the round names beside it (a PNG or JPEG URL is used as it is).
+local function decodable(image)
+  if type(image) ~= "table" then return nil end
+  if type(image.jpgUrl) == "string" then return image.jpgUrl end
+  if type(image.url) == "string" and (image.url:match("%.jpe?g$") or image.url:match("%.png$")) then return image.url end
+  return nil
+end
+
+local function load_image(body)
+  local ok, im = pcall(image.load, body or "")
+  if not ok or not im then return nil end
+  im.channels = math.floor(#im.buffer / (im.width * im.height))
+  return im
+end
+
+-- The sketch's ink (api.ts loadInk: the red channel), one byte per pixel.
+local function ink_of(im)
+  local ink, buf, c, n = {}, im.buffer, im.channels, im.width * im.height
+  local byte = string.byte
+  for i = 1, n do ink[i] = byte(buf, (i - 1) * c + 1) end
+  return { w = im.width, h = im.height, ink = ink }
+end
+
+local function clue_image(mode, dto)
+  if mode == "zoom" then return decodable(dto.answer.detail) or decodable(dto.answer.image) end
+  if mode == "colour" then return decodable(dto.answer.image) end
+end
+
+local draw_sketch
+
+-- A round is playable once its answer, its ink and (zoom, colour) its clue picture are in.
+local function want_round(self, round, playable)
+  local game = self.sketch
+  local entry = self.rounds[round]
+  local function settle()
+    if self.sketch ~= game then return end
+    local e = self.rounds[round]
+    if game.phase == "loading" and game:round() == round then
+      if e.failed then events(self, game:failed(round)); self.dirty = true
+      elseif e.ink and (not clue_image(game.mode, e.dto) or e.clue) then
+        events(self, game:loaded(round, e.dto)); self.dirty = true
+        probe(("TM_SKETCH round %d %s"):format(round, game.mode))
+        for _, r in ipairs(game.plan) do if r ~= round then want_round(self, r, true) end end
+      end
+    end
+  end
+  if entry and not entry.failed then
+    entry.playable = entry.playable or playable
+    if playable and entry.dto and not entry.clue and not entry.clue_pending then
+      local url = clue_image(game.mode, entry.dto)
+      if url then
+        entry.clue_pending = true
+        get(url, function(body)
+          entry.clue_pending = false
+          entry.clue = load_image(body)
+          if not entry.clue then entry.failed = true end
+          settle()
+        end)
+      end
+    end
+    settle()
+    return
+  end
+  entry = { playable = playable }
+  self.rounds[round] = entry
+  get(("%sapi/sketch?epoch=%s&round=%d"):format(self.base or "", tostring(self.epoch), round), function(body)
+    local ok, dto = pcall(json.decode, body or "")
+    if not ok or type(dto) ~= "table" or type(dto.answer) ~= "table" or type(dto.choices) ~= "table" then
+      entry.failed = true; return settle()
+    end
+    entry.dto = dto
+    get(dto.answer.sketch and dto.answer.sketch.url or "", function(png)
+      local im = load_image(png)
+      if not im then entry.failed = true; return settle() end
+      entry.ink = ink_of(im)
+      local colour = decodable(dto.answer.image)
+      if colour then get(colour, function(b) entry.colour = load_image(b); if self.sketch == game then self.dirty = true end end) end
+      if entry.playable then want_round(self, round, true) else settle() end
+    end)
+  end)
+end
+
+local function sketch_events(self, list)
+  local game = self.sketch
+  for _, e in ipairs(list or {}) do
+    if e.load then
+      local stale = self.rounds[e.load]
+      if stale and stale.failed then self.rounds[e.load] = nil end
+      want_round(self, e.load, true)
+      for i = 1, #game.plan do if game.plan[i] ~= e.load then want_round(self, game.plan[i], true) end end
+    end
+  end
+  events(self, list)
+  self.dirty = true
+end
+
+---------------------------------------------------------------- Sketch Guess: the clue
+
+local function release_textures(self)
+  for name in pairs(self.textures) do gui.delete_texture(name) end
+  self.textures = {}
+end
+
+local function texture(self, name, w, h, kind, data)
+  if self.textures[name] then gui.set_texture_data(name, w, h, kind, data, false)
+  else gui.new_texture(name, w, h, kind, data, false); self.textures[name] = true end
+  return name
+end
+
+-- The pencil colour at each alpha, premultiplied as the GUI material blends.
+local PENCIL = {}
+for a = 0, 255 do
+  local k = a / 255
+  PENCIL[a] = string.char(math.floor(74 * k + 0.5), math.floor(52 * k + 0.5), math.floor(40 * k + 0.5), a)
+end
+
+-- reveal.ts: random short strokes, 11 px long and 7 wide, over every third inked pixel, uncover the
+-- sketch; 16 stroke stamps stand in for random angles.
+local STAMPS = {}
+for s = 0, 15 do
+  local angle, set, list = s / 16 * math.pi, {}, {}
+  for t = -5.5, 5.5, 0.5 do
+    local cx, cy = math.cos(angle) * t, math.sin(angle) * t
+    for dy = -4, 4 do for dx = -4, 4 do
+      if (dx - cx) ^ 2 + (dy - cy) ^ 2 <= 12.25 then
+        local x, y = math.floor(cx + dx + 0.5), math.floor(cy + dy + 0.5)
+        local k = x .. "," .. y
+        if not set[k] then set[k] = true; list[#list + 1] = { x, y } end
+      end
+    end end
+  end
+  STAMPS[s + 1] = list
+end
+
+local function new_reveal(ink)
+  local seeds, alpha = {}, {}
+  for i = 1, #ink.ink do
+    alpha[i] = 0
+    if ink.ink[i] > 127 and (i - 1) % 3 == 0 then seeds[#seeds + 1] = i - 1 end
+  end
+  for i = #seeds, 2, -1 do local j = math.random(i); seeds[i], seeds[j] = seeds[j], seeds[i] end
+  return { ink = ink, seeds = seeds, alpha = alpha, drawn = 0, progress = 0 }
+end
+
+local function reveal_to(rv, progress)
+  local target = math.floor(math.min(1, math.max(0, progress)) * #rv.seeds)
+  local w, h, ink, alpha = rv.ink.w, rv.ink.h, rv.ink.ink, rv.alpha
+  local floor = math.floor
+  while rv.drawn < target do
+    rv.drawn = rv.drawn + 1
+    local seed = rv.seeds[rv.drawn]
+    local x0, y0 = seed % w, floor(seed / w)
+    for _, o in ipairs(STAMPS[math.random(16)]) do
+      local x, y = x0 + o[1], y0 + o[2]
+      if x >= 0 and x < w and y >= 0 and y < h then
+        local p = y * w + x + 1
+        alpha[p] = floor(ink[p] * 0.92 + 0.5)
+      end
+    end
+  end
+end
+
+local function reveal_finish(rv)
+  for p = 1, #rv.alpha do rv.alpha[p] = math.floor(rv.ink.ink[p] * 0.92 + 0.5) end
+  rv.drawn = #rv.seeds
+end
+
+local function reveal_data(rv)
+  local t, alpha = {}, rv.alpha
+  for p = 1, #alpha do t[p] = PENCIL[alpha[p]] end
+  return table.concat(t)
+end
+
+-- The colour clue (filter: blur(value * 100cqw)): the picture averaged down to a few texels and
+-- smoothed twice, which the GPU's linear filter then stretches over the box.
+local function blurred(im, sigma, box_w)
+  local n = math.max(2, math.floor(box_w / (sigma * 1.2)))
+  local m = math.max(2, math.floor(n * im.height / im.width + 0.5))
+  local buf, c, W, H = im.buffer, im.channels, im.width, im.height
+  local byte, floor = string.byte, math.floor
+  local px = {}
+  for j = 0, m - 1 do
+    for i = 0, n - 1 do
+      local r, g, b, k = 0, 0, 0, 0
+      for sy = 0, 3 do for sx = 0, 3 do
+        local x = floor((i + (sx + 0.5) / 4) * W / n)
+        local y = floor((j + (sy + 0.5) / 4) * H / m)
+        local o = (y * W + x) * c + 1
+        local R, G, B = byte(buf, o, o + 2)
+        r, g, b, k = r + R, g + (G or R), b + (B or R), k + 1
+      end end
+      px[j * n + i + 1] = { r / k, g / k, b / k }
+    end
+  end
+  for _ = 1, 2 do
+    for _, horizontal in ipairs({ true, false }) do
+      local out = {}
+      for j = 0, m - 1 do for i = 0, n - 1 do
+        local function at(a, b2)
+          a = math.max(0, math.min(n - 1, a)); b2 = math.max(0, math.min(m - 1, b2))
+          return px[b2 * n + a + 1]
+        end
+        local p0 = horizontal and at(i - 1, j) or at(i, j - 1)
+        local p1 = at(i, j)
+        local p2 = horizontal and at(i + 1, j) or at(i, j + 1)
+        out[j * n + i + 1] = { (p0[1] + 2 * p1[1] + p2[1]) / 4, (p0[2] + 2 * p1[2] + p2[2]) / 4, (p0[3] + 2 * p1[3] + p2[3]) / 4 }
+      end end
+      px = out
+    end
+  end
+  local t = {}
+  for i, p in ipairs(px) do t[i] = string.char(floor(p[1] + 0.5), floor(p[2] + 0.5), floor(p[3] + 0.5)) end
+  return n, m, table.concat(t)
+end
+
+local function rgb_kind(im) return im.channels == 4 and "rgba" or (im.channels == 1 and "l" or "rgb") end
+
+-- The picture's own texture, made once per round.
+local function picture_texture(self, name, im)
+  if not self.textures[name] then texture(self, name, im.width, im.height, rgb_kind(im), im.buffer) end
+  return name
+end
+
+local function contain(box, aspect)
+  local w = math.min(box.w, box.h * aspect)
+  local h = w / aspect
+  return { x = box.x + (box.w - w) / 2, y = box.y + (box.h - h) / 2, w = w, h = h }
+end
+
+local function draw_clue(self, L, e)
+  local game = self.sketch
+  local ink = e.ink
+  local aspect = ink.w / ink.h
+  if game.mode == "sketch" then
+    local r = contain(L.canvas, aspect)
+    if not self.reveal or self.reveal.ink ~= ink then
+      self.reveal = new_reveal(ink)
+      self.reveal_from, self.reveal_t = 0, 0
+    end
+    local rv = self.reveal
+    if game.phase == "answered" then reveal_finish(rv) end
+    self.ink_node = img(self, "round", r)
+    gui.set_texture(self.ink_node, texture(self, "sg-ink", ink.w, ink.h, "rgba", reveal_data(rv)))
+    gui.set_color(self.ink_node, WHITE)
+    self.ink_dirty = false
+  else
+    -- .sketchbook-fit: the ink's shape, as large as the page allows, clipping the clue.
+    local fit = contain(L.canvas, aspect)
+    local clip = rect(self, fit, WHITE, 0)
+    gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+    gui.set_clipping_visible(clip, false)
+    local value = game:clue()
+    local saved_parent = self.parent
+    self.parent = clip
+    local im = e.clue
+    local name = "sg-clue-" .. game:round() .. game.mode
+    if game.mode == "zoom" then
+      self.focus = self.focus or SG.pick_focus(function(x, y) return ink.ink[y * ink.w + x + 1] end, ink.w, ink.h, math.random, 2)
+      local f = self.focus
+      local w, h = fit.w * value, fit.h * value
+      local n = img(self, "round", { x = fit.x + f.x * fit.w * (1 - value), y = fit.y + f.y * fit.h * (1 - value), w = w, h = h })
+      gui.set_texture(n, picture_texture(self, name, im)); gui.set_color(n, WHITE)
+    else
+      local s = 1.12
+      local r = { x = fit.x - fit.w * (s - 1) / 2, y = fit.y - fit.h * (s - 1) / 2, w = fit.w * s, h = fit.h * s }
+      local n = img(self, "round", r)
+      if value > 0 then
+        local bw, bh, data = blurred(im, value * L.page.w, fit.w)
+        gui.set_texture(n, texture(self, "sg-blur", bw, bh, "rgb", data))
+      else
+        gui.set_texture(n, picture_texture(self, name, im))
+      end
+      gui.set_color(n, WHITE)
+    end
+    self.parent = saved_parent
+  end
+  -- The painting itself fades in over the clue once answered (.sketchbook-color.is-shown).
+  if game.phase == "answered" and e.colour then
+    local n = img(self, "round", contain(L.canvas, e.colour.width / e.colour.height))
+    gui.set_texture(n, picture_texture(self, "sg-colour-" .. game:round(), e.colour))
+    gui.set_color(n, vmath.vector4(1, 1, 1, 0))
+    gui.animate(n, "color.w", 1, gui.EASING_OUTQUAD, 0.6)
+  end
+end
+
+---------------------------------------------------------------- Sketch Guess: the card
+
+local function bunny(self, L, mood)
+  local b = L.bunny
+  img(self, mood == "cheering" and "bunny-cheer" or "bunny", b)
+  if mood ~= "cheering" then
+    local p = img(self, "pencil", { x = b.x + b.w - 16, y = b.y + b.h / 2 - 5, w = 30, h = 9 })
+    if mood == "drawing" then
+      gui.animate(p, "position.x", gui.get_position(p).x + 4, gui.EASING_INOUTSINE, 0.45, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+    end
+  end
+end
+
+draw_sketch = function(self)
+  local game = self.sketch
+  local phase = game.phase
+  local back = function() release_textures(self); open_view(self, "desktop") end
+  local spec = SG.MODES[game.mode]
+  local t = { note_lines = measure(self, "ui", 16, "The less you need to see, the more stars you earn.", 314) }
+  local e = self.rounds[game:round()]
+  local dto = (phase == "guessing" or phase == "answered") and game.loaded or nil
+  if dto then
+    t.choice_lines = {}
+    for i, c in ipairs(dto.choices) do t.choice_lines[i] = measure(self, "body", 13, c.title, (math.min(self.W - 32, 380) - 36) / 2 - 24) end
+  end
+  local share_label = self.share_notice == "copied" and "Copied!" or (self.share_notice == "failed" and "Could not share" or "Share my stars")
+  if phase == "done" then
+    t.notes = game.bonus > 0 and 2 or 1
+    t.buttons = { button_w(self, share_label), button_w(self, "Play again"), button_w(self, "Back to the hall") }
+  end
+  t.next_w = button_w(self, game.round_index >= SG.ROUNDS and "See my stars" or "Next sketch")
+  local _, more_w = measure(self, "ui", 13, spec.more:upper(), nil, 0.04)
+  t.more_w = more_w + 32
+  local L = Book.sketch(self.W, self.H, phase, t)
+  frame(self, L, SCRIPT, hex("fffaf0"), back)
+  local mood = game:mood(self.drawing)
+  text(self, game:heading(), { x = L.round.x, y = L.round.y, w = 200, h = L.round.h }, { px = 14, tracking = 0.03 })
+  if phase ~= "choosing" then
+    local sx = L.stars.x
+    if game.bonus > 0 then
+      local label = "+" .. game.bonus
+      local _, bw = measure(self, "ui", 13, label)
+      sx = sx - bw - 10
+      text(self, label, { x = L.stars.x + 126 - bw, y = L.stars.y, w = bw, h = 16 }, { px = 13, color = hex("e39a12") })
+    end
+    stars(self, sx, L.stars.y + 1, game:earned(), SG.MAX_STARS, 13, 14)
+  end
+
+  if phase == "choosing" then
+    img(self, "computer", L.computer)
+    text(self, "How will you play?", L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
+    rect(self, L.modes, EDGE(0.08), L.modes.h / 2)
+    for i, m in ipairs(SG.MODE_ORDER) do
+      local r = L.modes_list[i]
+      if m == game.mode then
+        rect(self, { x = r.x, y = r.y + 1, w = r.w, h = r.h }, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.1), r.h / 2)
+        rect(self, r, WHITE, r.h / 2)
+      end
+      text(self, SG.MODES[m].label, r, { px = 12, upper = true, tracking = 0.04, align = "center", color = m == game.mode and INK or SOFT })
+      hit(self, r, function() sketch_events(self, game:set_mode(m)) end, "mode-" .. m)
+    end
+    text(self, "The less you need to see, the more stars you earn.", L.note, { px = 16, color = SOFT, align = "center", wrap = true, lh = 15 })
+    for i, level in ipairs(SG.DIFFICULTIES) do
+      local r = L.levels_list[i]
+      local current = level == game.difficulty
+      framed(self, r, current and hex("fff6f8") or WHITE, current and PINK or EDGE(0.22), 2, 14)
+      text(self, level, { x = r.x + 18, y = r.y, w = 150, h = r.h }, { px = 15, upper = true, tracking = 0.04 })
+      text(self, SG.LEVEL_HINTS[level], { x = r.x, y = r.y, w = r.w - 18, h = r.h }, { font = "body", px = 12.5, color = SOFT, align = "right" })
+      hit(self, r, function() play("select"); sketch_events(self, game:start(level)) end, "level-" .. level)
+    end
+    framed(self, L.surprise, hex("fffaf0"), EDGE(0.3), 2, L.surprise.h / 2)
+    local dice = img(self, "dice", L.dice)
+    text(self, self.rolling and "Rolling…" or "Surprise me", L.surprise_label, { px = 14, upper = true, tracking = 0.04 })
+    if self.rolling then
+      gui.animate(dice, "euler.z", -360, gui.EASING_OUTQUAD, SG.ROLL_S)
+    end
+    hit(self, L.surprise, function()
+      if self.rolling then return end
+      self.rolling = SG.ROLL_S
+      play("click")
+      self.dirty = true
+    end, "surprise")
+  elseif phase == "done" then
+    local earned, total = game:earned(), game:total()
+    text(self, ("%d of %d stars"):format(earned, SG.MAX_STARS), L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
+    local notes = {}
+    if game.bonus > 0 then notes[#notes + 1] = ("+%d streak %s, %d in total"):format(game.bonus, game.bonus == 1 and "bonus" or "bonuses", total) end
+    notes[#notes + 1] = ("Best on %s, %s: %d · Best streak: %d"):format(spec.label:lower(), game.difficulty, game.best, game.best_streak)
+    for i, s in ipairs(notes) do text(self, s, L["note" .. i], { px = 16, color = SOFT, align = "center" }) end
+    button(self, L.buttons[1], share_label, false, function()
+      local s = SG.share_text(BRAND, game.mode, game.difficulty, game.scores, game.bonus, (self.base or "") .. "museum")
+      local outcome = "failed"
+      if html5 then
+        local js = ("(function(t){try{if(navigator.clipboard){navigator.clipboard.writeText(t);return 'copied'}}catch(e){}return 'failed'})(%q)"):format(s)
+        outcome = html5.run(js)
+      elseif clipboard then
+        clipboard.copy(s); outcome = "copied"
+      end
+      self.share_notice, self.share_t = outcome, 2.2
+      play(outcome == "copied" and "confirm" or "error")
+      probe("TM_SHARE " .. outcome)
+      self.dirty = true
+    end, "share")
+    button(self, L.buttons[2], "Play again", true, function()
+      sketch_events(self, game:play_again())
+      self.reveal, self.focus = nil, nil
+      want_round(self, game:round(), false)
+    end, "again")
+    button(self, L.buttons[3], "Back to the hall", true, function() play("close"); release_textures(self); open_view(self, nil) end, "back")
+  else
+    -- The page: lined paper (repeating 24 px rules) under the clue.
+    local pg = L.page
+    framed(self, pg, hex("fffdf7"), EDGE(0.14), 1, 8)
+    for y = pg.y + 23, pg.y + pg.h - 2, 24 do rect(self, { x = pg.x + 1, y = y, w = pg.w - 2, h = 1 }, EDGE(0.08)) end
+    if dto and e and e.ink then draw_clue(self, L, e) end
+    if phase == "loading" then
+      text(self, "Sharpening pencils…", pg, { px = 14, color = SOFT, align = "center" })
+    elseif phase == "error" then
+      text(self, "This sketch smudged.", { x = pg.x, y = pg.y + pg.h / 2 - 34, w = pg.w, h = 14 }, { px = 14, color = SOFT, align = "center" })
+      local bw = button_w(self, "Try again")
+      button(self, { x = pg.x + (pg.w - bw) / 2, y = pg.y + pg.h / 2 - 10, w = bw, h = Book.BUTTON_H }, "Try again", true, function()
+        sketch_events(self, game:retry())
+      end, "retry")
+    end
+    if game.streak >= 2 and dto then
+      local label = game.streak .. " in a row"
+      local _, w = measure(self, "ui", 12, label)
+      local r = { x = L.streak.x - w - 20, y = L.streak.y, w = w + 20, h = L.streak.h }
+      local pill = rect(self, r, game.streak % SG.STREAK_FOR_BONUS == 0 and GOLD or PINK, r.h / 2)
+      text(self, label, r, { px = 12, align = "center" })
+    end
+    text(self, dto and game:message() or spec.question, L.prompt, { px = 15, align = "center" })
+    if phase == "guessing" then
+      text(self, "Worth", L.worth, { px = 13, color = SOFT })
+      local _, ww = measure(self, "ui", 13, "Worth")
+      stars(self, L.worth.x + ww + 6, L.worth.y + 1, SG.STARS_BY_STEP[game.step], 3, 13, 14)
+      if game.step < SG.LAST_STEP then
+        framed(self, L.more, WHITE, hex("f3ddba"), 2, L.more.h / 2)
+        text(self, spec.more, L.more, { px = 13, upper = true, tracking = 0.04, align = "center" })
+        hit(self, L.more, function() sketch_events(self, game:reveal_more()) end, "more")
+      else
+        text(self, "Nothing left to show", { x = L.reveal.x, y = L.reveal.y, w = L.reveal.w, h = L.reveal.h }, { px = 13, color = SOFT, align = "right" })
+      end
+    end
+    if dto then
+      for i, c in ipairs(dto.choices) do
+        local r = L.choices_list[i]
+        local state = game:choice_state(c.pieceId)
+        local a = state == "faded" and 0.45 or 1
+        local edge = state == "wrong" and BAD or (state == "right" and OK or EDGE(0.22))
+        local fill = state == "wrong" and hex("f7e0d9") or (state == "right" and hex("e3efe6") or WHITE)
+        local box = framed(self, r, vmath.vector4(fill.x, fill.y, fill.z, a), vmath.vector4(edge.x, edge.y, edge.z, edge.w * a), 2, 12)
+        local lines = t.choice_lines[i]
+        local inner = { x = r.x + 12, y = r.y + (r.h - lines * 15.6) / 2, w = r.w - 24, h = lines * 15.6 }
+        text(self, c.title, inner, { font = "body", px = 13, align = "center", wrap = lines > 1, lh = 15.6, color = vmath.vector4(INK.x, INK.y, INK.z, a) })
+        if phase == "guessing" then
+          hit(self, r, function()
+            if self.reveal then reveal_finish(self.reveal) end
+            sketch_events(self, game:choose(c.pieceId))
+          end, "choice" .. i .. (c.pieceId == dto.answer.pieceId and "-right" or ""))
+        end
+      end
+    end
+    if phase == "answered" then
+      button(self, L.next, game.round_index >= SG.ROUNDS and "See my stars" or "Next sketch", false, function()
+        self.reveal, self.focus = nil, nil
+        sketch_events(self, game:next())
+      end, "next")
+    end
+  end
+  bunny(self, L, mood)
+end
+
+---------------------------------------------------------------- views
+
+local function rebuild(self)
+  clear(self)
+  self.ink_node = nil
+  if self.view == "desktop" then draw_desktop(self)
+  elseif self.view == "color" then draw_color(self)
+  elseif self.view == "sketch" then draw_sketch(self) end
+  self.dirty = false
+  self.drawn_w, self.drawn_h = self.W, self.H
+  -- What can be tapped, for tools/lab-minigames.mjs: label:x,y,w,h in CSS px.
+  local parts = {}
+  for _, h in ipairs(self.hits) do
+    if h.label then parts[#parts + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(h.label, h.r.x, h.r.y, h.r.w, h.r.h) end
+  end
+  local game = self.view == "color" and self.color or (self.view == "sketch" and self.sketch or nil)
+  probe(("TM_MG %s %s %s"):format(tostring(self.view), game and game.phase or "-", table.concat(parts, " ")))
+end
+
+open_view = function(self, view)
+  local was = self.view
+  self.view = view
+  if view == "color" then
+    self.color = Color.new(tonumber(recall("tiny-museum:colorrecall-best")) or 0)
+    play("open")
+  elseif view == "sketch" then
+    release_textures(self)
+    self.rounds, self.reveal, self.focus, self.rolling, self.share_notice = {}, nil, nil, nil, nil
+    self.sketch = SG.new({
+      mode = recall("tiny-museum:sketch-mode"), difficulty = recall("tiny-museum:sketch-difficulty"),
+      best_streak = tonumber(recall("tiny-museum:sketch-streak")) or 0,
+      best = function(key) return tonumber(recall(key)) or 0 end,
+    })
+    want_round(self, self.sketch:round(), false) -- the web prepares the first round before play
+    play("open")
+  elseif view == "desktop" then
+    play("open")
+  end
+  if view and not was then msg.post(".", "acquire_input_focus")
+  elseif not view and was then msg.post(".", "release_input_focus"); release_textures(self) end
+  probe("TM_MINIGAME " .. tostring(view))
+  rebuild(self)
+end
+
+function init(self)
+  self.base = Site.base("tiny.api_base")
+  self.nodes, self.hits, self.textures, self.rounds = {}, {}, {}, {}
+  self.W, self.H = gui.get_width(), gui.get_height()
+  -- Each font's one-line height and line advance, as the engine lays it out at leading 1.
+  self.fonts = {}
+  for font in pairs(SIZE) do
+    local res = gui.get_font_resource(font)
+    local one = resource.get_text_metrics(res, "Ag", { line_break = true, leading = 1 }).height
+    local two = resource.get_text_metrics(res, "Ag\nAg", { line_break = true, leading = 1 }).height
+    self.fonts[font] = { one = one, adv = math.max(1, two - one) }
+  end
+  gui.set_render_order(1)
+end
+
+function final(self)
+  release_textures(self)
+end
+
+function update(self, dt)
+  if not self.view then return end
+  self.W, self.H = gui.get_width(), gui.get_height()
+  if self.net then self.net:update(dt) end
+  if self.view == "color" and self.color then
+    local before = self.color.phase .. tostring(self.color.round)
+    self.color:tick(dt)
+    if self.color.phase .. tostring(self.color.round) ~= before then self.dirty = true end
+  elseif self.view == "sketch" and self.sketch then
+    local game = self.sketch
+    if self.rolling then
+      self.rolling = self.rolling - dt
+      if self.rolling <= 0 then
+        self.rolling = nil
+        sketch_events(self, game:start(SG.DIFFICULTIES[math.random(3)], SG.MODE_ORDER[math.random(3)]))
+      end
+    end
+    if self.share_t then
+      self.share_t = self.share_t - dt
+      if self.share_t <= 0 then self.share_t, self.share_notice, self.dirty = nil, nil, true end
+    end
+    -- The sketch draws in over 1.1 s per step, easing out (SketchGuess.tsx tick).
+    local rv = self.reveal
+    if rv and game.phase == "guessing" and game.mode == "sketch" then
+      local target = game:clue()
+      if rv.goal ~= target then rv.goal, rv.from, rv.t = target, rv.progress, 0 end
+      if rv.progress < target then
+        rv.t = rv.t + dt
+        local k = math.min(1, rv.t / SG.STEP_DRAW_S)
+        rv.progress = rv.from + (target - rv.from) * (1 - (1 - k) ^ 2)
+        if rv.progress >= 1 then reveal_finish(rv) else reveal_to(rv, rv.progress) end
+        self.ink_dirty = true
+        if not self.drawing then self.drawing = true; self.dirty = true end
+      elseif self.drawing then self.drawing = false; self.dirty = true end
+    end
+    if self.ink_dirty and self.ink_node and rv then
+      texture(self, "sg-ink", rv.ink.w, rv.ink.h, "rgba", reveal_data(rv))
+      self.ink_dirty = false
+    end
+  end
+  if self.dirty or self.W ~= self.drawn_w or self.H ~= self.drawn_h then rebuild(self) end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("open") then
+    if message.epoch then self.epoch = message.epoch end
+    if not self.view then open_view(self, "desktop") end
+  end
+end
+
+function on_input(self, action_id, action)
+  if not self.view then return false end
+  if action_id == BACK and action.pressed then
+    if self.view == "desktop" then play("close"); open_view(self, nil)
+    else release_textures(self); open_view(self, "desktop") end
+  elseif action_id == PRESS and action.pressed then
+    -- The settings button stays usable above the games (the web keeps its corner buttons).
+    if action.x > self.W - 64 and action.y > self.H - 64 then return false end
+    local x, y = action.x, self.H - action.y
+    for i = #self.hits, 1, -1 do
+      local h = self.hits[i]
+      local r = h.r
+      if x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then h.fn(); break end
+    end
+  end
+  return true
+end

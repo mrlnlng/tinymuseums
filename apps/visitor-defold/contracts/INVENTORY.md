@@ -18,7 +18,7 @@ The routes the Defold player will call, read from the route handlers at `apps/we
 - Rate limits answer `429` with `retry-after` (`limited()`); the per-member and per-IP windows are in each
   row. A `429` is always safe to retry after the stated time.
 - The artist session (`tm_session`) appears only in `rooms/[slug]` (read), the room-editing routes (where
-  the hall-owner artist may edit hall rooms) and the studio. The game never sends it.
+  the hall-owner artist may edit hall rooms) and the studio. The game sends it only from the hall arranger on same-origin html5 (see "Hall arranger from the game"); the installed apps never do.
 
 Legend for **duplicates**: *refused* means the server recognises a repeat and changes nothing; *repeat
 changes nothing* means a repeat is harmless by construction; *not protected* means a repeat performs the
@@ -270,6 +270,19 @@ insufficient, 400 unknown_bait); POST /api/pond/cast `{bait, wager?:{tier,stake}
 `{ticket, shadow, nibbles, fight, treasure, wager, state}`; POST /api/pond/reel `{ticket, landed}`; POST
 /api/pond/bait-chain `{catchId}` -> `{state}`; POST /api/pond/scoop -> `{catch, treasure, wagerWon,
 chainPaid, trophyCollected, state}`. Guests make no pond calls (local rolls only).
+
+### Hall arranger from the game (rooms part 2)
+
+- GET /api/rooms/hall: on entering the hall; `canEdit` decides whether "Arrange hall" shows; draft and
+  published give the order.
+- GET /api/rooms/paintings: the hall-owner artist's flattened pieces; 401/403 for anyone else.
+- PUT /api/rooms/hall/draft `{placements}`: hallPlacements order, no version (as the web sends it); a 400
+  reason goes through reasonLabel.
+- POST /api/rooms/hall/publish: after a successful save; then the hall reloads.
+
+These depend on the artist session (`tm_session`), which only same-origin html5 requests carry, so the game
+now does send it there; the installed apps never see the button. Room page: a failed GET /api/rooms/[slug]
+(404, including private rooms) shows the failure line.
 
 ## Letters (added in Phase 3, plan 4.4)
 

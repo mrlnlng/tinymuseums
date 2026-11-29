@@ -639,6 +639,21 @@ shader failed to load.
   not outlined; the overlay is flat, not the web's radial gradient; the streak chip updates a beat earlier
   than the web's. For P2b: post `spot_lost` (no payload) to `gui#fishing` when another visitor takes the
   spot.
+- **Rooms, part 2** (merge `e5a8d51`): the room-lab now plays the drawer's Shop (things and finishes bought
+  through the economy), wallpaper try-on, knock-through to the next size, New! badges, build timers with
+  rings, tidying (broom, paid cleans, repairing wear by tapping bare wall, the quick free first clean, All
+  clean -> room-clean), puffs, edge markers, the visitor at 30% while decorating, the keys (Ctrl/Cmd+Z,
+  Delete/Backspace, F, arrows, Esc), move/flip/put away/undo, a 409 from another tab, offline backoff with an
+  immediate retry when back online, and the pagehide keepalive save (html5 only; native needs a shared pause
+  hook). Visitors arrive under the owner's plaque with the iris; the signs dim with the room's dark; the Open
+  sign turns. A room that cannot load shows "This room could not open. Back to the museum" (private rooms
+  too: the API answers 404). The hall arranger (`main/room/arranger.gui_script`, an instance in
+  `hall.collection`, `lua/arranger.lua`) is for the hall-owner artist and works only on same-origin html5,
+  where the studio session cookie is sent. Labs: `scripts/room-lab.mjs` (70 ok), `scripts/arranger-lab.mjs`
+  (16 ok); web references: `scripts/room-notice-ref.mjs`, `scripts/arranger-web-ref.mjs`; pairs in
+  `out/compare-rooms/`. Not done: the private-room card (needs a server signal: owner's decision), the
+  signed-out house card (`home.gui_script`), letters pushed live from another tab, sparkles over mess, room
+  presence, studio doors. Labs whose fake servers lack `/api/rooms/hall` log a 404 in the hall.
 
 ## Commands
 

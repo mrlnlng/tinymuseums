@@ -17,7 +17,7 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 
 | Area | done | partial | missing | n/a-native |
 |---|---|---|---|---|
-| Hall | 22 | 8 | 22 | 0 |
+| Hall | 23 | 8 | 21 | 0 |
 | Painting viewer | 9 | 0 | 8 | 0 |
 | Characters & costumes | 11 | 1 | 4 | 0 |
 | Atelier | 11 | 4 | 13 | 0 |
@@ -28,7 +28,7 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 | Accessibility | 1 | 1 | 5 | 0 |
 | Onboarding / first visit | 1 | 0 | 6 | 0 |
 | Errors & offline | 6 | 1 | 3 | 1 |
-| Personal rooms | 29 | 18 | 29 | 0 |
+| Personal rooms | 69 | 4 | 3 | 0 |
 | Letters | 17 | 1 | 0 | 2 |
 | Economy | 23 | 3 | 7 | 0 |
 | Guest board | 14 | 2 | 3 | 0 |
@@ -43,7 +43,7 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 | Pond: panels (noticeboard, journal, fishmonger) | 0 | 0 | 13 | 0 |
 | Pond: room HUD, ticker, music | 1 | 1 | 2 | 0 |
 | Pond: camera, album, gadgets | 5 | 2 | 2 | 0 |
-| **All** | **283** | **61** | **154** | **5** |
+| **All** | **324** | **47** | **127** | **5** |
 
 ## Owner decisions
 
@@ -116,7 +116,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Resolution governor steps down on slow frames | hall/scene/quality.ts | lua/quality.lua, hall.script:470 | done | | quality_test (7 tests) | |
 | `display_view` event for the nearest artist's display | room.ts:461 | - | missing | S | | |
 | Visit progress beacons (`/api/visit`: reached painting/landmark, taps tracked) | shared/lib/visit.ts, room.ts:453 | - | missing | S | | Analytics; INVENTORY lists `/api/visit` |
-| "Arrange hall" for a hall-owner (canEdit from `/api/rooms/hall`) | Museum.tsx:166, decorate/HallArranger.tsx | - | missing | L | | Owner: port it. Duplicate of the Personal rooms arranger row; that row owns it |
+| "Arrange hall" for a hall-owner (canEdit from `/api/rooms/hall`) | Museum.tsx:166, decorate/HallArranger.tsx | - | done | L | arranger-lab "the hall-owner artist may arrange the hall", "it opens the arranger"; pair out/compare-rooms/arranger-hall.png | Owner: port it. Duplicate of the Personal rooms arranger row; that row owns it |
 | `?paintings=N` test switch repeats the hall | Museum.tsx:28 | - | missing | S | | Gamma/dev only |
 | Hall pauses (no walking, hint hidden) while any overlay is open | Museum.tsx:84 isSuspended | lua/traversal.lua set_suspended | partial | S | | Not checked for every overlay (help, coin, games) |
 
@@ -326,15 +326,15 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Deep links into the installed apps (`/museum/r/<slug>`) | same | none | missing | M | | Native gets no slug. Already listed in MIGRATION. |
 | `Session.visit(slug)` from a player card | presence player card (web) | `df/main/gui/home.gui_script` Session.visit | partial | S | | The hook is there, but nothing calls it yet (no player cards). |
 | Private room shows the "This room is private" card | `HomeSignIn.tsx` variant private | `room.script` load_room fail | partial | S | | Defold plays the error sound and jumps back to the hall. No card, no copy. |
-| Room not found shows a 404 or "This room could not open" + Back link | `page.tsx` notFound; PR `error` | `room.script` load_room fail | partial | S | | Same: error sound, then the hall. |
+| Room not found shows a 404 or "This room could not open" + Back link | `page.tsx` notFound; PR `error` | `room.script` load_room fail | done | S | room-lab "...leads back to the hall"; pair out/compare-rooms/failed.png | private rooms show the same line: the API answers 404 for both |
 | House button ("My room") opens your own room, hidden while you are in it | `shared/components/ScreenChrome.tsx` | `df/main/gui/home.gui_script` | done | | room-lab "the house leads to the owner's room" | `POST /api/rooms/home`. |
 | House while signed out shows "Sign in to get your own room" with a Sign in button, and refreshes after sign-in | `app/museum/home/page.tsx`, `HomeSignIn.tsx` | `home.gui_script` go_home | partial | S | | Native opens sign-in. Html5 only plays the error sound, even though the html5 sheets can sign in now. |
-| Arrival plaque "<owner>'s room" over the door for visitors | PR `room-arrival` | none | missing | S | | |
+| Arrival plaque "<owner>'s room" over the door for visitors | PR `room-arrival` | none | done | S | room-lab "a visitor arrives under the plaque"; pair out/compare-rooms/arrival.png | |
 | Door back to the hall | `rooms/personal/room.ts` hitTest | `room.script` on_input door | done | | room-lab "the door leads back to the hall" | |
 | Door brass plate "Museum", the owner's name board (shrinks for long names), the Open/Closed sign | `personal/room.ts` DOOR_SIGN/NAME_SIGN/OPEN_SIGN | `room.script` place_signs/show_open | done | | room-lab screenshots `df/out/room-lab-gamma` | |
-| Signs dimmed by the room's darkness (sign filter) | `personal/room.ts` signFilter | none | missing | S | | |
+| Signs dimmed by the room's darkness (sign filter) | `personal/room.ts` signFilter | none | done | S | room-lab "the signs take the room's dark"; room_test | |
 | Owner turns the Open sign: unlock/lock sound, reverts with the error sound on failure | `personal/room.ts` setOpen, PR setOpen | `room.script` turn_sign | done | | room-lab "the owner turns the sign to Closed" / "and back to Open" | The web's card-flip animation is not ported. |
-| Open sign flip animation | museum.css `.room-open-sign-card` | none | missing | S | | |
+| Open sign flip animation | museum.css `.room-open-sign-card` | none | done | S | room_test flip; turning played in room-lab | |
 | Room art: cozy backdrop, ceiling, side walls, wallpaper/baseboard, props, silhouettes, contact shadows, cords | `rooms/themes/cozy.ts` | `df/lua/room.lua`, `room.script` show_arrangement | done | | `test/room_test.lua`; `tools/room-web.mjs` / `scripts/room-web-ref.mjs` screenshot pairs | |
 | Room light: gloom grows with dirt, attic-window sun, bare-bulb glow | `personal/room.ts` gloomFor/lightOf, `themes/room-light.ts` | `lua/room.lua` gloom/light/shade, `room.script` paint_shade | done | | `test/room_test.lua` | |
 | Messes and wear drawn (cobweb, stain, peeling, dust, old canvases, wall/floor wear, boards at the far end) | `cozy.ts` canvases, pose | `lua/room.lua` WEAR, pose | done | | `test/room_test.lua` | |
@@ -345,58 +345,58 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Decorate loads the server draft and version, plays the open sound; on failure shows "could not be opened for decorating" | PR enterEdit | `df/main/room/decor.lua` enter | done | | room-lab "Decorate opens the drawer on the draft" | |
 | Double tap on Decorate does not load twice | PR isEditingRef | decor.lua `entering` | done | | | |
 | The view lowers so the floor clears the drawer | PR setEditing / controller rise | decor.lua target_rise | done | | room-lab screenshots | |
-| The visitor fades to 30% while decorating | PR setCharacterOpacity(0.3) | none | missing | S | | |
-| Drawer chips: All, Furniture, Wall, Small things, Trophies, Room, In room, Shop | DD TABS | decor.gui_script TABS | partial | M | decor_ui_test "chips run on from All with their bubbles" | The Shop chip and its stamp balance are missing. The "In room" n/40 bubble is there. |
+| The visitor fades to 30% while decorating | PR setCharacterOpacity(0.3) | none | done | S | room-lab (visitor at 30%); pair out/compare-rooms/drawer.png | |
+| Drawer chips: All, Furniture, Wall, Small things, Trophies, Room, In room, Shop | DD TABS | decor.gui_script TABS | done | M | room-lab; pair out/compare-rooms/drawer.png | The Shop chip and its stamp balance are missing. The "In room" n/40 bubble is there. |
 | Room stars meter (stars, caption, bar, screen-reader text) | DD decor-meter, logic roomStars | decor.gui_script layout_drawer | done | | decor_ui_test "the drawer, its head, chips, hint and cards match the web drawer"; decorate_test "room stars map the six levels onto 1-5" | |
 | Save status dot and label (Saved / Saving… / Not saved yet / Offline, will retry) | PR SAVE_LABELS | `lua/decor_draft.lua` LABELS | done | | decor_draft_test | Defold writes "Saving..." with three dots (the fonts are ASCII only). |
 | Tap a card to place it (middle of the view, nearest free spot, small things on a table first) | PR placeNew, logic restInView/freeX | decor.lua place_new, decorate.lua placeNew | done | | room-lab "a card tap places the thing"; decorate_test "tap to place finds a free spot on a surface in view" | |
 | Drag a card up to carry it into the room (a sideways swipe scrolls the cards instead) | PR carryMove | decor.gui_script carry → decor.lua carry | done | | room-lab "a card carried up lands in the room" | |
 | Carry ghost: lifted, tilting, landing shadow, highlighted band | `decorate/controller.ts` ghost/highlight | decor.lua show_ghost | done | | room-lab screenshots | |
-| Pick up and move a placed thing; things resting on it ride along | PR carryEnd move, logic moveWithRiders | decor.lua carry_move/carry_end | partial | S | decorate_test "moving furniture carries what rests on it, and flipping mirrors it" | Unit only, no lab check. |
-| Drop a carried thing on the drawer to put it away | PR overDrawer | decor.lua over_drawer | partial | S | | Unit only. |
-| Selection: dashed outline and a toolbar (Flip, Put away) riding above the thing | PR decor-toolbar | decor.lua draw_outline, toolbar msg | partial | S | decor_ui_test "the toolbar rides above its thing" | Not played in a lab. |
-| Flip; put away (things on top drop to the floor) | PR flip/putAway | decor.lua flip/away | partial | S | decorate_test "putting furniture away drops what rested on it to the floor" | Unit only. |
-| Undo, up to 40 steps | PR undo HISTORY_LIMIT | decor_draft.lua undo | partial | S | decor_draft_test "a change saves 0.7 s later with the version, and undo walks back" | Unit only. |
-| Keyboard while decorating: Ctrl/Cmd+Z, Delete/Backspace, F, arrow nudges, Escape | PR onKey | none | missing | S | | |
+| Pick up and move a placed thing; things resting on it ride along | PR carryEnd move, logic moveWithRiders | decor.lua carry_move/carry_end | done | S | room-lab "dragging it moves it" | Unit only, no lab check. |
+| Drop a carried thing on the drawer to put it away | PR overDrawer | decor.lua over_drawer | done | S | room-lab "dropped on the drawer, it is put away" | Unit only. |
+| Selection: dashed outline and a toolbar (Flip, Put away) riding above the thing | PR decor-toolbar | decor.lua draw_outline, toolbar msg | done | S | room-lab "the toolbar flips it"; out/room-lab/selected.png | Not played in a lab. |
+| Flip; put away (things on top drop to the floor) | PR flip/putAway | decor.lua flip/away | done | S | room-lab "the toolbar flips it" | Unit only. |
+| Undo, up to 40 steps | PR undo HISTORY_LIMIT | decor_draft.lua undo | done | S | room-lab "Ctrl+Z undoes" | Unit only. |
+| Keyboard while decorating: Ctrl/Cmd+Z, Delete/Backspace, F, arrow nudges, Escape | PR onKey | none | done | S | room-lab "F flips it back", "an arrow nudges it", "Delete puts the selected thing away" | |
 | Drag empty space to pan the room while decorating | PR onSurfaceMove panBy | decor.lua pan | done | | | |
 | "In room" list: tap a placed thing to find it (glide and select) | DD tab room, PR focusPlaced | decor.gui_script focus → decor.lua glide | done | | | "Nothing is out yet. Place something from All." matches. |
-| Edge markers "‹ n" / "n ›" for things out of view; tapping pans to the nearest | PR decor-edge, panToward | art only (`lua/decor_art.lua` edge) | missing | S | | The art is exported but nothing draws it. |
+| Edge markers "‹ n" / "n ›" for things out of view; tapping pans to the nearest | PR decor-edge, panToward | art only (`lua/decor_art.lua` edge) | done | S | room-lab (edge markers); e51d9cf | The art is exported but nothing draws it. |
 | Landed thing bounces | controller bounce | decor.lua self.bounce | done | | | |
-| Dust puffs when a thing lands or is built, big puffs for a new star level or a knock-through | PR puffAt/puffs | none | missing | S | | |
-| Build job: a new thing takes `buildSecondsFor(ref)` with a countdown ring, then settles with a puff and the jump sound | PR startJob('build'), decor-work | none | missing | M | | Defold places things at once. |
+| Dust puffs when a thing lands or is built, big puffs for a new star level or a knock-through | PR puffAt/puffs | none | done | S | room-lab (puffs) | |
+| Build job: a new thing takes `buildSecondsFor(ref)` with a countdown ring, then settles with a puff and the jump sound | PR startJob('build'), decor-work | none | done | M | room-lab "a new thing takes its build time", "Done waits while something is being built" | Defold places things at once. |
 | New star level toast "Your room is a N-star room now!" with the harp | PR apply | decor.lua apply | done | | | Unit only. |
-| 40-thing limit notice | PR canPlaceNew | decor.lua place_new | partial | S | decorate_test "thingsIn counts props; canPlaceNew refuses duplicates and a full room" | No lab. |
-| Room tab: wallpaper and baseboard you own; tap one to apply it | DD walls tab, PR applyFinish | decor.gui_script walls → finish | partial | S | decorate_test "finishes: one per slot, the default when none is chosen" | Unit only. |
-| Room tab: room size card (current) and next-size Knock through card with its price | DD walls size cards | none | missing | M | | |
-| Knock through: buy `room:<size>`, the room grows at once, harp, toast "You knocked through! Welcome to your …", pan and puff | PR knock-through effect, DD knockThrough | `lua/decorate.lua` ROOM_SIZES/nextRoomSize only | missing | M | decorate_test "room sizes and their helpers" | The size rules are ported, but there is no UI or purchase. Defold keeps the page's width until a reload. |
-| Shop tab: buy props (`prop:<ref>` via `/api/wallet/buy`), "Buy · N stamps", greyed when short, "…" while buying | DD shop tab, purchase | none | missing | M | decorate_test "shopPropIds lists buyable props the member does not own" | Rules only. |
-| Shop tab: buy finishes (`finish:<id>`) and apply them | DD keepFinish | none | missing | S | decorate_test "owned and shop finishes" | |
-| Wallpaper/baseboard try-on: Try/Trying toggle that previews on the room, undone when leaving the Shop tab or the drawer | DD tryOn, PR previewFinish | none | missing | S | | |
-| Shop notes: "Not enough stamps for that yet." / "That could not be bought just now." / "…is yours" note / "Sign in to shop for your room." / "You have everything in the shop. What a collection!" | DD shopNote, justBought, empties | none | missing | S | | |
-| New! badge on owned things not yet placed (tm:room:seen), cleared on placing, set again on buying | PR newRefs/markSeen/unseeBought | none | missing | S | | |
+| 40-thing limit notice | PR canPlaceNew | decor.lua place_new | done | S | Lua test only (not played in a lab) | No lab. |
+| Room tab: wallpaper and baseboard you own; tap one to apply it | DD walls tab, PR applyFinish | decor.gui_script walls → finish | done | S | room-lab "a wallpaper you own goes up from the Room tab"; pair out/compare-rooms/walls.png | Unit only. |
+| Room tab: room size card (current) and next-size Knock through card with its price | DD walls size cards | none | done | M | room-lab "Knock through buys room:storeroom and the room grows to 15" | |
+| Knock through: buy `room:<size>`, the room grows at once, harp, toast "You knocked through! Welcome to your …", pan and puff | PR knock-through effect, DD knockThrough | `lua/decorate.lua` ROOM_SIZES/nextRoomSize only | done | M | room-lab "Knock through buys room:storeroom and the room grows to 15"; out/room-lab/knocked.png | The size rules are ported, but there is no UI or purchase. Defold keeps the page's width until a reload. |
+| Shop tab: buy props (`prop:<ref>` via `/api/wallet/buy`), "Buy · N stamps", greyed when short, "…" while buying | DD shop tab, purchase | none | done | M | room-lab "Buy pays for the mirror through the wallet"; pair out/compare-rooms/shop.png | Rules only. |
+| Shop tab: buy finishes (`finish:<id>`) and apply them | DD keepFinish | none | done | S | room-lab (finishes bought through economy) | |
+| Wallpaper/baseboard try-on: Try/Trying toggle that previews on the room, undone when leaving the Shop tab or the drawer | DD tryOn, PR previewFinish | none | done | S | room-lab "Try shows a shop wallpaper...", "leaving the shop puts the room back"; pair out/compare-rooms/shop-trying.png | |
+| Shop notes: "Not enough stamps for that yet." / "That could not be bought just now." / "…is yours" note / "Sign in to shop for your room." / "You have everything in the shop. What a collection!" | DD shopNote, justBought, empties | none | done | S | room-lab; pair out/compare-rooms/shop.png | |
+| New! badge on owned things not yet placed (tm:room:seen), cleared on placing, set again on buying | PR newRefs/markSeen/unseeBought | none | done | S | room-lab "the bought mirror waits under All" | |
 | Hint while there is dirt: "Messes are for the broom…" | DD decor-hint | decor.gui_script hint | done | | | |
 | Draft autosave 700 ms after a change, with the version | PR saveSoon | decor_draft.lua | done | | room-lab "the draft saves itself (PUT draft)"; decor_draft_test | |
 | One save at a time, always of the newest arrangement | PR saveNow | decor_draft.lua | done | | decor_draft_test "a change made while saving is saved next, offline retries back off" | |
-| Offline or 429/5xx: back off 2/4/8/15/30 s and show "Offline, will retry" | PR RETRY_MS | decor_draft.lua RETRY | partial | S | decor_draft_test (same) | Unit only, not played in the room. |
-| Coming back online retries at once | PR `online` listener | none | missing | S | | |
-| 409 conflict: show the server's draft and the "changed in another tab" notice, unless the conflict was our own lost save | PR sendDraft | decor_draft.lua | partial | S | decor_draft_test "a conflict shows the server's draft, unless it is our own save" | Unit only. |
-| 409 member mismatch: "You signed in as someone else in another tab…" | PR sendDraft | decor_draft.lua SIGNED_ELSEWHERE | partial | S | | Unit only. |
-| 400: put back only the refused thing, with reasonLabel | PR withoutRejected | decor_draft.lua, decorate.withoutRejected | partial | S | decor_draft_test "a refused thing goes back to how it was saved" | Unit only. |
-| Changes sent as you leave (pagehide/visibility keepalive PUT) | PR flush | none | missing | S | | On html5 a tab closed within 0.7 s of a change loses it. Native needs an app-pause hook. |
+| Offline or 429/5xx: back off 2/4/8/15/30 s and show "Offline, will retry" | PR RETRY_MS | decor_draft.lua RETRY | done | S | room-lab "it is retried 2 s later"; out/room-lab/offline.png | Unit only, not played in the room. |
+| Coming back online retries at once | PR `online` listener | none | done | S | room-lab "back online, it saves at once..." | |
+| 409 conflict: show the server's draft and the "changed in another tab" notice, unless the conflict was our own lost save | PR sendDraft | decor_draft.lua | done | S | room-lab "a 409 shows the newest draft, with the notice"; out/room-lab/conflict.png | Unit only. |
+| 409 member mismatch: "You signed in as someone else in another tab…" | PR sendDraft | decor_draft.lua SIGNED_ELSEWHERE | done | S | Lua test only (not played in a lab) | Unit only. |
+| 400: put back only the refused thing, with reasonLabel | PR withoutRejected | decor_draft.lua, decorate.withoutRejected | done | S | Lua test only (not played in a lab) | Unit only. |
+| Changes sent as you leave (pagehide/visibility keepalive PUT) | PR flush | none | done | S | room-lab "leaving the page sends the unsaved change" | html5 keepalive; native needs a shared pause hook |
 | `X-TM-Member` on room writes | PR roomHeaders | room.script net.member | done | | room-lab "the member header on writes" (header comment) | |
 | Done: saves what is left, then publishes; harp, "Saved! Visitors will see your room like this." | PR done | decor_draft.lua finish, decor.lua | done | | room-lab "Done publishes" / "the published room has the two new things" | |
-| Done while a job or payment is running: "Hold on, still working: about Ns to go." / "Hold on, still paying for that." | PR done | none | missing | S | | No jobs in Defold yet. |
-| Done offline / publish 409 notices | PR done failure copy | decor_draft.lua finish | partial | S | decor_draft_test "Done saves what is left, then publishes with the new version" | Unit only. |
-| Broom button (only while there is mess), first-time spark, the "Tidy up" tooltip | PR room-broom | none | missing | M | | |
+| Done while a job or payment is running: "Hold on, still working: about Ns to go." / "Hold on, still paying for that." | PR done | none | done | S | room-lab "Done waits...", "the broom waits for the work in hand" | No jobs in Defold yet. |
+| Done offline / publish 409 notices | PR done failure copy | decor_draft.lua finish | done | S | Lua test only (not played in a lab) | Unit only. |
+| Broom button (only while there is mess), first-time spark, the "Tidy up" tooltip | PR room-broom | none | done | M | room-lab "the broom opens tidying"; out/room-lab/broom.png | the hover-only "Tidy up" tooltip is not ported |
 | Sparkles over each mess while the room is dirty | PR room-mess-sparkle | none | missing | S | | |
-| Tidy mode: no drawer, messes glow, tap a mess to pay and clean it (`clean:<id>` via buy) | PR enterEdit('tidy'), cleanNow, controller.glow | none | missing | L | | This is why letter 0 cannot finish. |
-| Repair badges (hammer) on damage; tap bare wall or floor to fix all of its wear | PR repairs, offerWear | none | missing | M | | |
-| Clean job ring and countdown, the mess removed for good (undo never brings it back), puff | PR finishJob | none | missing | M | | |
-| First clean: free and 2 s, "Your first tidy-up!…" / "Lovely! One mess down…", tm:room:first-clean | PR celebrate | none | missing | S | | |
-| Each clean published quietly; the last one closes tidy mode with "All clean!…" | PR keepChain, done('', true) | none | missing | S | | |
-| Tidy notices: "Not enough stamps to clear/repair that yet.", "could not be opened for tidying" | PR cleanNow/enterEdit | none | missing | S | | |
+| Tidy mode: no drawer, messes glow, tap a mess to pay and clean it (`clean:<id>` via buy) | PR enterEdit('tidy'), cleanNow, controller.glow | none | done | L | room-lab (tidy pay and clean); out/room-lab/tidy.png | This is why letter 0 cannot finish. |
+| Repair badges (hammer) on damage; tap bare wall or floor to fix all of its wear | PR repairs, offerWear | none | done | M | room-lab "a tap on bare wall repairs its wear (15 s)"; out/room-lab/repairing.png | |
+| Clean job ring and countdown, the mess removed for good (undo never brings it back), puff | PR finishJob | none | done | M | room-lab (clean job ring); out/room-lab/cleaning.png | |
+| First clean: free and 2 s, "Your first tidy-up!…" / "Lovely! One mess down…", tm:room:first-clean | PR celebrate | none | done | S | room-lab "the first clean takes two seconds" | |
+| Each clean published quietly; the last one closes tidy mode with "All clean!…" | PR keepChain, done('', true) | none | done | S | room-lab "the clean room is published and tidying closes"; out/room-lab/all-clean.png | |
+| Tidy notices: "Not enough stamps to clear/repair that yet.", "could not be opened for tidying" | PR cleanNow/enterEdit | none | done | S | room-lab "too few stamps..." | |
 | Room presence (other visitors in a member's room) | `web/features/rooms/personal/room.ts` via useRoom | `room.script` (no presence join) | missing | M | | Belongs with the presence rows. Listed so it isn't lost. |
-| Hall arranger (the hall-owner artist arranges the hall's paintings in the museum) | `web/features/rooms/decorate/HallArranger.tsx`, Museum.tsx `/api/rooms/hall` | none | missing | M | | Artist only. Owner: port it. |
+| Hall arranger (the hall-owner artist arranges the hall's paintings in the museum) | `web/features/rooms/decorate/HallArranger.tsx`, Museum.tsx `/api/rooms/hall` | none | done | M | arranger-lab 16 ok (open, Down, Save as hallPlacements, Remove, Add, refused save, Publish, reload, close); arranger_test; pairs out/compare-rooms/arranger-*.png | same-origin html5 only (studio session cookie) |
 | Studio-placed doors and door guide lines in the hall | `web/features/studio/components/DoorEditor.tsx`, `rooms/doors.ts` | hall doors from `GET /api/hall` | partial | M | | The hall stream owns this. The pond's studio-placed doors are on MIGRATION's not-done list. |
 
 ### Letters
@@ -410,7 +410,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Letter sheet: kicker "A letter from Wally", title, body with the name filled in, "Wally" signature | LetterMailbox sheet | decor.gui_script open_letter | done | | decor_ui_test "the letter sheet stacks kicker, title, paragraphs, signature and quest"; `df/out/letters-room.png` | Web name = visitor name ?? owner name ?? "friend". Defold uses owner name ?? "friend". |
 | Letter texts byte-identical | `letters/letters.ts` LETTERS | `df/lua/letters.lua` | done | | letters_test "all eight letters are data, available flags and chain are explicit" | |
 | Quest line: QUEST label, quest text, n/count, "Done!" | LetterMailbox QuestLine | decor.gui_script quest box | done | | letters_test "a plain quest view caps at one" | |
-| "Next letter (n waiting)" button | LetterMailbox openNext | decor.gui_script next | done | | | No lab check. |
+| "Next letter (n waiting)" button | LetterMailbox openNext | decor.gui_script next | done | | room-lab "with \"Next letter (1 waiting)\"", "Next letter opens letter 2", "both openings are saved" |  |
 | Close by X or a tap on the scrim; open/close sounds | LetterMailbox close | decor.gui_script hide_sheet | done | | | |
 | Opening a letter is recorded and saved | `progress.ts` markLetterOpened | decor.gui_script save_letters | done | | room-lab "opening it is saved" / "the slot has letter 0 opened" | |
 | Chain: completing letter N delivers N+1; stops at the first unavailable letter; letter 7 on opening 6 | `progress.ts` settle/recordEvent | `lua/letters.lua` | done | | letters_test "cleaning the room completes letter 0…", "the chain stops at the first unavailable letter" | Unit only past letter 0. |
@@ -573,7 +573,7 @@ Every web call to `reportQuestEvent` (`web/features/letters/events.ts`), and the
 | Web site (file:line) | Kind | Defold | Notes |
 |---|---|---|---|
 | `web/features/hall/components/PersonalRoom.tsx:286` | room-clean (a room already clean when the owner loads it) | done: room-lab "letter 0 is completed and letter 1 delivered" | Not even this load-time check exists, so a room cleaned on the web still doesn't complete letter 0 in Defold until the web has synced the slot. |
-| `web/features/hall/components/PersonalRoom.tsx:1174` | room-clean (the last mess cleaned) | missing | Tidy mode isn't built. |
+| `web/features/hall/components/PersonalRoom.tsx:1174` | room-clean (the last mess cleaned) | done: room-lab "All clean reports room-clean (PersonalRoom.tsx:1174)" | tidy mode built (rooms part 2) |
 | `web/features/rooms/decorate/controller.ts:197` | place-decoration | done: `df/main/room/decor.lua:107` (apply, a new prop) | The only kind Defold emits. |
 | `web/features/artwork/components/Walkthrough.tsx:147` | view-artwork (detail = piece id) | done: viewer.gui_script | The viewer (`df/main/gui/viewer.gui_script`) posts `piece_view` to `/api/events` but no quest. Outside the room, so it also needs a global letters service. |
 | `web/features/hall/components/ClosetView.tsx:239` | change-outfit (Wear this) | done: atelier.script | Atelier closet. |

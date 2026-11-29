@@ -139,13 +139,36 @@ function update(self, dt)
   -- sitting.ts: the visitor on the beanbag (lua/hall_sitting.lua perch, shared by main/hall.script).
   local perch = View.perch
   if perch then
-    self.sitter = self.sitter or make(self, "fx", "bunny-sit", 0.7)
+    local image = View.sit_helm and "bunny-sit-helm" or "bunny-sit"
+    if self.sitter and self.sitter.image ~= image then go.delete(self.sitter.id); self.sitter = nil end
+    if not self.sitter then self.sitter = make(self, "fx", image, 0.7); self.sitter.image = image end
     go.set_position(vmath.vector3(perch.x, perch.y, 0.7), self.sitter.id)
     go.set(self.sitter.url, "size", vmath.vector3(perch.height * 515 / 632, perch.height, 0))
   elseif self.sitter then
     go.delete(self.sitter.id)
     self.sitter = nil
   end
+  local helm = View.helm
+  if helm then
+    self.helm = self.helm or make(self, "fx", "helm", helm.z)
+    go.set_position(vmath.vector3(helm.x, helm.y, helm.z), self.helm.id)
+    go.set(self.helm.url, "size", vmath.vector3(helm.width, helm.width * 330 / 322, 0))
+    go.set_rotation(vmath.quat_rotation_z(math.rad(helm.flip * helm.rotation)), self.helm.id)
+    sprite.set_hflip(self.helm.url, helm.flip < 0)
+  elseif self.helm then
+    go.delete(self.helm.id)
+    self.helm = nil
+  end
+  self.bare = self.bare or {}
+  local bare = {}
+  for _, it in ipairs(View.bare_stands or {}) do
+    bare[it.key] = true
+    if not self.bare[it.key] then
+      self.bare[it.key] = make(self, "fx", "pedestal-4-bare", it.z)
+      put(self.bare[it.key], { x = it.x, y = it.y, z = it.z, w = it.w, h = it.h })
+    end
+  end
+  for key, sp in pairs(self.bare) do if not bare[key] then go.delete(sp.id); self.bare[key] = nil end end
   local cup = View.cup
   if cup then
     self.cup = self.cup or make(self, "fx", "matcha", cup.z)

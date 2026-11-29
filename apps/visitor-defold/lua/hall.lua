@@ -239,7 +239,8 @@ function M:build()
   end
   for i, x in ipairs(layout.pedestalX) do
     local p = PEDESTALS[(i - 1) % #PEDESTALS + 1]
-    items[#items + 1] = { key = "s" .. i, name = p.name, x = x, y = PEDESTAL.y, h = PEDESTAL.h, w = PEDESTAL.h * p.aspect, z = PEDESTAL.z, interactive = true, voice = p.voice }
+    items[#items + 1] = { key = "s" .. i, name = p.name, x = x, y = PEDESTAL.y, h = PEDESTAL.h, w = PEDESTAL.h * p.aspect, z = PEDESTAL.z, interactive = true, voice = p.voice,
+      holds_helm = p.name == "pedestal-4", stand = i - 1 } -- helm.ts: pedestal-4 carries the helmet; stand = scene.ts index
   end
   return layout, items
 end

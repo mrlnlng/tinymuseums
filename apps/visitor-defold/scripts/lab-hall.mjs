@@ -197,6 +197,25 @@ await shot('board-pins')
   check(await waitFor(() => has(/^TM_PICK beanbag leaving/, from), 1500) && await waitFor(() => has(/^TM_SIT standing/, from), 3000), `another tap gets up: ${lastPick()}`)
 }
 
+// A helmet on its pedestal: onto the head (secret helm), its stand bare; a tap on the stand takes it home.
+{
+  for (let i = 0; i < 6 && !at['helm-stand']; i++) { await goTo(8 + i * 12); at = { ...at, ...(await where()) } }
+  const stand = at['helm-stand']
+  if (check(stand, `a pedestal holds the helmet: ${JSON.stringify(stand ?? null)}`)) {
+    await goTo(stand.x + 1.6)
+    const s = (await where())['helm-stand'] ?? stand
+    let from = lines.length
+    await tapWorld(s, s.h * 0.3)
+    check(await waitFor(() => has(/^TM_PICK helm to-bunny/, from), 1500), `a tap on the helmet: ${lastPick()}`)
+    check(await waitFor(() => has(/^TM_HELM held/, from), 3000), 'it flies onto the head')
+    await page.waitForTimeout(400)
+    await shot('helm-worn')
+    from = lines.length
+    await tapWorld(s, s.h * 0.3)
+    check(await waitFor(() => has(/^TM_HELM back/, from), 1500) && await waitFor(() => has(/^TM_HELM away/, from), 3000), 'a tap on its stand takes it home')
+  }
+}
+
 let guideSpot
 // The pond door: kept by Percy, so it does not open; the "…" when near, then the talk, line by line, ending
 // with the invite a guest hears and the offer to go through. Its name plaque over it; petals in front.

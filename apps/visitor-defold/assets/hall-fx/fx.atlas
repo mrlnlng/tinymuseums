@@ -25,6 +25,15 @@ images {
 images {
   image: "/assets/hall-fx/bunny-sit.png"
 }
+images {
+  image: "/assets/hall-fx/bunny-sit-helm.png"
+}
+images {
+  image: "/assets/hall-fx/helm.png"
+}
+images {
+  image: "/assets/hall-fx/pedestal-4-bare.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

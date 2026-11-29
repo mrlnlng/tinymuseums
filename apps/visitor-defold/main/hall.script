@@ -30,6 +30,7 @@ local Input = require "lua.hall_input"
 local Visit = require "lua.visit"
 local GuideTalk = require "lua.guide_talk"
 local Sitting = require "lua.hall_sitting"
+local Helm = require "lua.hall_helm"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -569,6 +570,44 @@ local function show_perch(self, perch)
   if self.seated_probe ~= perch.seated then self.seated_probe = perch.seated; if perch.seated then probe("TM_SIT seated") end end
 end
 
+-- helm.ts: the helmet on the head's socket (or on the sitting art, where it is painted in), flying
+-- between head and stand; the stand it left drawn bare (main/hall_fx.script draws both from View).
+local function wear_helm(self, dt, fh)
+  local h = self.helm
+  local paw
+  local socket = self.rig_model and Sockets[self.rig_kind] and Sockets[self.rig_kind].helm
+  if self.sit and self.sit:seated() then
+    paw = Helm.on_seat(self.sit.perch, Sitting.ART)
+  elseif socket and self.mirror_ox then
+    local w = go.get_world_transform(model.get_go(self.rig_model, socket.bone))
+    local a = w * vmath.vector4(socket.at[1], socket.at[2], socket.at[3], 1)
+    local r = w * vmath.vector4(socket.right[1], socket.right[2], socket.right[3], 1)
+    local facing = self.mirror_sx < 0 and -1 or 1
+    if facing < 0 then a.x, r.x = 2 * self.mirror_ox - a.x, 2 * self.mirror_ox - r.x end
+    paw = Carried.on_paw(a, r, facing, socket.rotation, Helm.SPEC)
+  end
+  local pose = Helm.update(h, dt, paw, fh)
+  local worn = Helm.worn(h)
+  -- Seated, the helmet is in the sitting art (sitting.ts conceal).
+  if pose and worn and self.sit and self.sit:seated() then pose = nil end
+  if pose then pose.z = self.bunny.z + 0.03 end
+  View.helm = pose
+  View.sit_helm = worn
+  local mine = Helm.bare(h)
+  local bare = {}
+  for _, slot in pairs(self.spawned) do
+    local it = slot.it
+    if it.holds_helm then
+      local on = (mine ~= nil and mine.stand == it.stand) or h.share.taken(it.stand)
+      if on ~= (slot.bare or false) then slot.bare = on; msg.post(slot.url, on and "disable" or "enable") end
+      if on then bare[#bare + 1] = it end
+    end
+  end
+  View.bare_stands = bare
+  if self.hooks and h.carried.state ~= self.helm_state then self.helm_state = h.carried.state; probe("TM_HELM " .. h.carried.state) end
+  if Here.self then Here.self.helm = worn end
+end
+
 local function figure_now(self)
   local b = self.bunny
   return { x = self.t.x, y = b.centerY + self.t.height, height = b.height }
@@ -616,6 +655,9 @@ function init(self)
   -- so the hall shows as early as with the flat sprite, which stands in until then.
   self.rig = Rig.state("right")
   self.cup = Carried.new()
+  self.helm = Helm.new({
+    taken = function(stand) return Here.blocked ~= nil and Here.blocked("helm-" .. stand) == true end,
+    claim = function(stand, on) if Here.want then Here.want("helm-" .. stand, on) end end })
   math.randomseed(math.floor(socket.gettime() * 1000) % 2147483647)
   load_rig(self, "bunny")
   msg.post("presence#presence", "join", { room = "hall-e0" }) -- hall/room.ts presence.key
@@ -770,6 +812,7 @@ function update(self, dt)
   hall_atmosphere(self, dt, t, cx, vw, fh)
   record_progress(self, dt, cx)
   carry_cup(self, dt, fh)
+  wear_helm(self, dt, fh)
 
   if self.hooks then
     if now - (self.stats_at or 0) >= 1 then
@@ -790,13 +833,15 @@ function update(self, dt)
       for key in pairs(self.spawned) do despawn(self, key) end
     elseif hook == "where" then
       -- Where the economy's tap targets stand (scripts/lab-economy.mjs walks to them).
-      local seen_voice, seen_piece = false, false
+      local seen_voice, seen_piece, seen_helm = false, false, false
       for _, it in ipairs(self.gallery) do
         local first_voice = it.voice and not seen_voice
         if first_voice then seen_voice = true end
         local first_piece = it.piece_id and not seen_piece
         if first_piece then seen_piece = true end
-        if it.coin or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "b3" or it.key == "g6" or first_voice or first_piece or it.to then
+        local first_helm = it.holds_helm and not seen_helm
+        if first_helm then seen_helm = true end
+        if it.coin or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "b3" or it.key == "g6" or first_voice or first_piece or first_helm or it.to then
           local x, y = it.x, it.y
           if it.coin then -- a point where the coin itself takes the tap (not the pedestal or frame over it)
             for i = 1, 9 do for j = 1, 9 do
@@ -804,7 +849,7 @@ function update(self, dt)
               if hit.pick(self.items or {}, px, py) == it then x, y = px, py end
             end end
           end
-          local name = it.coin and "coin" or first_voice and "statue" or first_piece and "piece" or it.guide and ("guide-" .. it.to) or it.to and ("door-" .. it.to) or it.key
+          local name = it.coin and "coin" or first_voice and "statue" or first_piece and "piece" or first_helm and "helm-stand" or it.guide and ("guide-" .. it.to) or it.to and ("door-" .. it.to) or it.key
           probe(("TM_WHERE %s %.4f %.4f %.4f %.4f"):format(name, x, y, it.w, it.h))
         end
       end
@@ -882,6 +927,12 @@ function on_input(self, action_id, action)
         if not (item and item.guide) and Input.under(figure_now(self), wx, wy) and t:jump() then return probe("TM_PICK character") end
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
+        -- room.ts tap: a pedestal's helmet onto the head (secret helm), or back onto its stand.
+        if item and Helm.tap(self.helm, item) then
+          Visit.track("helm")
+          msg.post(ECONOMY, "earn", { source = "secret", feature = "helm" })
+          return probe("TM_PICK helm " .. self.helm.carried.state)
+        end
         -- room.ts tap: the beanbag, ahead of the guest board behind it.
         local u, v = Hall.sit_area_uv(self.gallery, wx, wy)
         if u and self.sit and self.sit:on_beanbag(u, v) and self.sit:tap(t, can_sit(self)) then

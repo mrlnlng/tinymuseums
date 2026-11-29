@@ -30,6 +30,8 @@ function init(self)
   msg.post(".", "acquire_input_focus")
   self.pending, self.room = {}, nil
   self.cycles = 0
+  -- The rooms this build has (a collection proxy each in main/rooms.go); a door to any other stays shut.
+  Session.rooms = { hall = true }
   Session.enter = function(room) self.pending[#self.pending + 1] = room; step(self) end
   Session.leave = function() self.pending[#self.pending + 1] = false; step(self) end
   Session.enter("hall")

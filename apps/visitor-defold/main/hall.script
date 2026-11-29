@@ -594,6 +594,11 @@ function on_input(self, action_id, action)
           local sound = item.piece_id and "painting-open" or item.voice or TAP_SOUND[item.name]
           if sound then play(sound) end
         end
+        -- A door to another room (GET /api/bootstrap doors[].to): through it, when this build has that room.
+        if item and item.to then
+          if Session.rooms and Session.rooms[item.to] then play("click"); Session.enter(item.to) end
+          probe("TM_DOOR " .. item.to .. (Session.rooms and Session.rooms[item.to] and " enter" or " shut"))
+        end
         if item and item.piece_id then
           -- Walkthrough: the tapped piece at once, from the PNG the hall already streams it from.
           local url = item.urls and (item.urls["1024"] or item.urls["640"])

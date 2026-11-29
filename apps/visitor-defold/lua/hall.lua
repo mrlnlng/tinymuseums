@@ -143,9 +143,9 @@ function M:build()
     local y, z = Layout.HALL_DOOR_FOOT + h / 2, d.under and -0.42 or 0.2 -- INSET_DOOR_Z sits behind the floor
     if art[1] then
       items[#items + 1] = { key = "d" .. i, name = "door-" .. (d.id or i), x = d.x, y = y, w = w, h = h, z = z,
-        interactive = false, remote = "pieces/scenery-" .. art[1] }
+        interactive = true, mask = false, to = d.to, remote = "pieces/scenery-" .. art[1] }
     else
-      items[#items + 1] = { key = "d" .. i, name = "door", x = d.x, y = y, w = w, h = h, z = z, interactive = false }
+      items[#items + 1] = { key = "d" .. i, name = "door", x = d.x, y = y, w = w, h = h, z = z, interactive = true, mask = false, to = d.to }
     end
   end
   for i, x in ipairs(layout.pedestalX) do

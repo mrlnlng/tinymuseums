@@ -31,7 +31,7 @@ test("hall: pages add slots by index, and the layout grows to a complete hall", 
 end)
 
 test("hall: the cafe, guest board, gift shop and doors stand where the layout puts them", function()
-  local h = Hall.new({ { id = "atelier", x = -3.6, style = "gallery", scale = 1, width = 1.958, height = 2.8, under = false },
+  local h = Hall.new({ { id = "atelier", to = "atelier", x = -3.6, style = "gallery", scale = 1, width = 1.958, height = 2.8, under = false },
     { id = "hall-pond-1", x = 17.3, style = "forest", scale = 0.3, width = 0.564, height = 0.84, under = true } })
   h:add_page(page(33, 0, 12, 12))
   local _, partial = h:build()
@@ -49,7 +49,8 @@ test("hall: the cafe, guest board, gift shop and doors stand where the layout pu
   ok(math.abs((L.x - L.w / 2) + 1.993 - (R.x + R.w / 2)) < 1e-9 and math.abs(L.x + L.w / 2 - (M.x - M.w / 2)) < 1e-9)
   eq(L.w, R.w)
   eq(by.d1.remote, "pieces/scenery-gallery-door"); eq(by.d1.z, 0.2); eq(by.d1.name, "door-atelier")
-  eq(by.d2.remote, "pieces/scenery-pond-forest-door"); eq(by.d2.z, -0.42) -- set into the wall, its foot behind the floor
+  ok(by.d1.interactive); eq(by.d1.mask, false)
+  eq(by.d1.to, "atelier"); eq(by.d2.remote, "pieces/scenery-pond-forest-door"); eq(by.d2.z, -0.42) -- set into the wall, its foot behind the floor
   ok(math.abs(by.d2.y - (Layout.HALL_DOOR_FOOT + 0.42)) < 1e-9)
 end)
 

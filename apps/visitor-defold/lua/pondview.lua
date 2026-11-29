@@ -152,23 +152,134 @@ function M.controls(W, H, meter)
   return out
 end
 
--- The action button's words (FishingView.tsx action/hint), for a touch screen.
-local IDLE = { first = { "Cast", "Tap to start", "Tap anywhere to cast" }, again = { "Cast again", "Tap to cast again", "Tap anywhere to cast again" },
-  caught = { "Cast again", "Tap to cast again", "Nice! Tap to cast again" } }
-function M.words(s, stage)
+-- A member's controls (BaitTray.tsx in .pond-panel-compact), measured at 390x844: the bar, then a body holding
+-- the bait pouch, the rod/net switch when the net is owned and the action button, which grows when its words
+-- wrap. o: owns_net, summary_w, action_h (the button's natural height).
+function M.tray(W, H, meter, o)
+  local px, pw, bottom = 12, W - 24, H - 8
+  local content_h = math.max(73, o.action_h or 73)
+  local body_h = content_h + 23
+  local out = {}
+  if meter then
+    out.panel = { x = px, y = bottom - body_h - 2, w = pw, h = body_h + 2 }
+    out.body = out.panel
+  else
+    out.bar = { x = px, y = bottom - body_h - 34.2, w = pw, h = 34.2 }
+    out.body = { x = px, y = out.bar.y + 34.2, w = pw, h = body_h }
+    out.panel = { x = px, y = out.bar.y, w = pw, h = body_h + 34.2 }
+  end
+  local top = bottom - body_h + 9
+  out.summary = { x = px + 12, y = top, w = o.summary_w or 119.1, h = content_h }
+  local x = out.summary.x + out.summary.w + 10
+  if o.owns_net then
+    out.toggle = { x = x, y = top, w = 139, h = 38 }
+    out.tools = { { x = x + 4, y = top + 4, w = 64, h = 30 }, { x = x + 71, y = top + 4, w = 64, h = 30 } }
+    x = x + 139 + 10
+  end
+  out.action = { x = x, y = top, w = W - 24 - x, h = content_h }
+  -- The pouch's options open above it: four tiles and the call-your-shot button.
+  local ow = math.min(360, W - 48)
+  out.options = { x = out.summary.x - 10, y = top - 15 - 136, w = ow, h = 136 }
+  local o2 = out.options
+  local tw = (ow - 24 - 18) / 4
+  out.tiles = {}
+  for i = 1, 4 do out.tiles[i] = { x = o2.x + 12 + (i - 1) * (tw + 6), y = o2.y + 12, w = tw, h = 62 } end
+  out.shot = { x = o2.x + 12, y = o2.y + 84, w = ow - 24, h = 40 }
+  local m_top = out.panel.y - 8
+  if meter == "cast" then out.meter = { x = px, y = m_top - 70.8, w = pw, h = 70.8 }
+  elseif meter == "reel" then out.meter = { x = px, y = m_top - 99.8, w = pw, h = 99.8 } end
+  if out.meter then
+    local m = out.meter
+    out.head_y = m.y + 10
+    out.track = { x = m.x + 14, y = m.y + 33.8, w = m.w - 28, h = 26 }
+    out.haul = { x = m.x + 20, y = m.y + 75.8, w = m.w - 64, h = 6 }
+  end
+  -- The wager picker sits above the panel (WagerPicker.tsx).
+  out.picker = { x = px, y = out.panel.y - 8 - 275, w = pw, h = 275 }
+  return out
+end
+
+-- The top HUD (Hud.tsx at 390 wide): the chips wrap within the left column, the pearls sit centred over it.
+-- chips: widths in order. Returns the pearl pill, each chip's box and the gear and close buttons.
+function M.hud(W, member, pearl_w, chips)
+  local left, max_w = 10, W - 20 - 96 - 8
+  local out = { chips = {}, gear = { x = W - 106, y = 10, w = 44, h = 44 }, close = { x = W - 54, y = 10, w = 44, h = 44 } }
+  local x, y, row_w = left, member and 50 or 10, 0
+  for i, w in ipairs(chips) do
+    -- A wrapped row stretches the column to its full width, as a wrapping flex box does.
+    if x > left and x + w > left + max_w then x, y, row_w = left, y + 30, max_w end
+    out.chips[i] = { x = x, y = y, w = w, h = 24 }
+    row_w = math.max(row_w, x + w - left)
+    x = x + w + 6
+  end
+  if member then
+    local col = math.max(row_w, pearl_w)
+    out.pearls = { x = left + col / 2 - pearl_w / 2, y = 10, w = pearl_w, h = 32 }
+  end
+  out.settings = { x = W - 62 - 232, y = 62, w = 232, h = 112.7 }
+  return out
+end
+
+-- The action button's words and the hint bar (FishingView.tsx action/hint, pondgame/lib/copy.ts). o: touch (a
+-- phone; default true), tap_cast, must_buy (the selected bait's row when a member is out of it), net (the net
+-- is out: { cooling }), unavailable (another visitor took the spot).
+local function idle(touch, stage)
+  if stage == "first" then return "Cast", touch and "Tap to start" or "Hold to charge", touch and "Tap anywhere to cast" or "Hold the button, then let go in the gold zone" end
+  local hint = touch and "Tap anywhere to cast again" or "Hold to cast again when you’re ready"
+  if stage == "caught" then return "Keep fishing", touch and "Tap to cast again" or "Hold to cast again", hint end
+  return "Cast again", touch and "Tap to cast again" or "Hold to cast again", hint
+end
+function M.words(s, stage, o)
+  o = o or {}
+  local touch = o.touch ~= false
   local p = s.phase
-  if p == "idle" then local w = IDLE[stage or "first"] or IDLE.first return w[1], w[2], w[3] end
-  if p == "charging" then return "Tap!", "In the gold zone", "A Perfect cast hooks bigger fish" end
+  if o.unavailable then return "Back to bank", "Choose another ripple", "Another visitor is fishing here now." end
+  if o.net then
+    if p == "reveal" then return "Caught!", "Tap the card", "Tap to keep your catch" end
+    local hint = o.net.cooling and "The water is settling — scoop again in a moment" or "Tap Scoop when a fish shadow crosses the ring"
+    if p ~= "idle" then return "Scoop", "Wait for the shadows", hint end
+    if o.net.cooling then return "Scoop", "Let the water settle", hint end
+    return "Scoop", "When a shadow passes", hint
+  end
+  if p == "idle" then
+    local b = o.must_buy
+    if b then return "Buy " .. b.pack, b.cost .. " pearls", ("Out of %s — tap it to buy %d for %d pearls"):format(b.name:lower(), b.pack, b.cost) end
+    return idle(touch, stage or "first")
+  end
+  if p == "charging" then return (o.tap_cast ~= false and touch) and "Tap!" or "Let go!", "In the gold zone", "A Perfect cast hooks bigger fish" end
   if p == "flying" then return "Casting…", "Wait for it", "Here it goes…" end
   if p == "waiting" then
     return s.nibble_active and "Wait…" or "Wait", "For the bite", s.nibble_active and "Just a nibble — wait for it…" or "Watch the bobber…"
   end
-  if p == "bite" then return "Hook!", "Tap now", "It’s biting — tap anywhere!" end
-  if p == "reeling" then return "Reel", "Hold anywhere", "Hold anywhere to pull it in · let go when it pulls" end
+  if p == "bite" then return "Hook!", "Tap now", touch and "It’s biting — tap anywhere!" or "It’s biting — tap now!" end
+  if p == "reeling" then
+    return "Reel", touch and "Hold anywhere" or "Hold · let go to rest",
+      touch and "Hold anywhere to pull it in · let go when it pulls" or "Hold to pull it in · let go when it pulls"
+  end
   if p == "landing" then return "Landing…", "The line is coming in", "Almost in…" end
   if p == "reveal" then return "Caught!", "Tap the card", "Tap to keep your catch" end
-  local w = IDLE.again
-  return w[1], w[2], w[3]
+  return idle(touch, "again")
+end
+
+-- The hint bar shows a notice instead of the hint (BaitTray.tsx): the message, a full stop when it has none,
+-- and the note.
+function M.notice_text(message, note)
+  if not note then return message end
+  local last = message:sub(-1)
+  local ends = last == "." or last == "!" or last == "?" or message:sub(-3) == "…"
+  return message .. (ends and "" or ".") .. " " .. note
+end
+
+-- A lost fish's notice once the server has answered (FishingView finishReel): live bait, a wager or a grabbed
+-- chest change the words.
+function M.lost_notice(reason, chain_at_cast, wager_stake, treasure_grabbed)
+  local lost = M.LOST[reason or "escaped"] or M.LOST.escaped
+  if chain_at_cast and chain_at_cast > 0 then
+    return "The big one got away — and your bait with it.", treasure_grabbed and "The chest sank with it." or "Your live bait is gone."
+  end
+  if wager_stake then return ("Missed the call (−%d)"):format(wager_stake), treasure_grabbed and "The chest sank with it." or lost[1] end
+  if treasure_grabbed then return "The chest sank with it", lost[1] end
+  return lost[1], lost[2]
 end
 
 -- The action button's colour and its darker bottom edge, per phase (pond-only.css .pond-action.is-*).
@@ -243,14 +354,68 @@ function M.landed_retry_delay(err, status, attempt, reply_at, now)
   return nil
 end
 
--- The reel meter's status line (ReelMeter.tsx).
+-- The reel meter's status line (ReelMeter.tsx) and the cast meter's (CastMeter).
 function M.reel_status(reel, easy)
   local band = G.safe_band(easy)
-  if reel.treasure and reel.treasure_revealed and not reel.treasure_grabbed then return "Hold the gold for the chest" end
-  if reel.run_active then return "It’s pulling — let go!" end
-  if reel.tension >= G.DANGER_TENSION then return "Too tight — let go!" end
-  if reel.tension < band.low then return "Hold to reel in" end
+  if reel.run_active then return "It’s running — let go!" end
+  if reel.treasure_grabbed then return "Chest grabbed!" end
+  if reel.treasure_revealed then return "Hold the gold for the chest" end
+  if reel.tension >= G.DANGER_TENSION then return "Too tight — ease off" end
+  if reel.tension < band.low then return "Slack — hold to pull" end
   return "Keep it in the green"
+end
+function M.cast_status(power, touch)
+  if G.is_perfect_power(power) then return "Now!" end
+  return touch and "Tap in the gold" or "Let go in the gold"
+end
+
+-- The tier's reveal: how long before the card settles, and its sound (RevealCard.tsx TIER_MS, sfx.ts catchSfx).
+M.TIER_SETTLE = { common = 1.0, uncommon = 1.7, rare = 2.7, legendary = 4.4 }
+M.TIER_SFX = { common = "pond-plink", uncommon = "pond-chime2", rare = "pond-chime3", legendary = "pond-fanfare" }
+
+-- The live-bait offer shows once the card settles, for a member's rod catch of a common or uncommon fish
+-- while the chain has room (RevealCard canChain).
+function M.can_chain(view, chain_level, settled)
+  return not view.guest and not view.net and settled and (view.tier == "common" or view.tier == "uncommon") and (chain_level or 0) < 2
+end
+
+-- Keepsakes a treasure can carry (pondroom/lib/journal.ts KEEPSAKES) and what the found card says.
+M.KEEPSAKE = {
+  camera = { art = "camera", name = "Digi-Cam", hint = "Open your gadgets — the tool button in the bottom-left corner — to take pictures anywhere in the museum." },
+  ["mp3-player"] = { art = "mp3-player", name = "Ipod", hint = "Open your gadgets — the tool button in the bottom-left corner — to listen anywhere in the museum." },
+}
+
+-- The fish shadow (museum.css .pond-shadow.is-*): its width as a fraction of the world, 30:18.
+M.SHADOW_W = { tiny = 0.036, small = 0.062, big = 0.094, huge = 0.13 }
+-- Water.tsx: the target shadow swims in from by the bank to just behind the float.
+M.SHADOW_FROM = { x = 0.27, y = 0.83 }
+function M.shadow_to(landing) return { x = landing.x - 0.03, y = landing.y + 0.016 } end
+-- The splash art's box (layout.json splash) and each kind's scale and length (Water.tsx SPLASH_*).
+M.SPLASH = { w = 0.09282136894824708, h = 0.10776075135936727 }
+M.SPLASH_KIND = { land = { 0.9, 0.75 }, nibble = { 0.45, 0.45 }, bite = { 1.25, 0.95 } }
+-- The day's catch standing in the bucket (Water.tsx BUCKET_SPOTS): the last six, in landing order.
+M.BUCKET_SHOWN = 6
+M.BUCKET_SPOTS = { { x = 0.5, tilt = -8 }, { x = 0.32, tilt = -22 }, { x = 0.68, tilt = 18 }, { x = 0.42, tilt = 8 }, { x = 0.6, tilt = -14 }, { x = 0.25, tilt = 24 } }
+function M.bucket_pile(kept)
+  local out, n = {}, #kept
+  for i = math.max(1, n - M.BUCKET_SHOWN + 1), n do
+    local spot = M.BUCKET_SPOTS[(i - 1) % #M.BUCKET_SPOTS + 1]
+    out[#out + 1] = { fish = kept[i], x = spot.x, tilt = spot.tilt, new = i == n }
+  end
+  return out
+end
+
+-- The net (Water.tsx): the art's handle sits at the paw and its bag dips at the scoop spot. Returns the net's
+-- width as a fraction of the world and its clockwise turn in degrees.
+local NET_ANCHOR, NET_BAG = { x = 5 / 849, y = 512 / 866 }, { x = 520 / 849, y = 687 / 866 }
+M.NET_ANCHOR = NET_ANCHOR
+local NET_DRAWN = math.deg(math.atan2((NET_BAG.y - NET_ANCHOR.y) * 866, (NET_BAG.x - NET_ANCHOR.x) * 849))
+local NET_REACH = math.sqrt(((NET_BAG.x - NET_ANCHOR.x) * 849) ^ 2 + ((NET_BAG.y - NET_ANCHOR.y) * 866) ^ 2) / 849
+function M.net(spot, dip)
+  local px, py = M.paw()
+  local dx, dy = spot.x * M.STAGE.w - px, spot.y * M.STAGE.h - py
+  local width = math.max(0.1, math.min(0.3, math.sqrt(dx * dx + dy * dy) / (M.STAGE.w * NET_REACH)))
+  return { x = px / M.STAGE.w, y = py / M.STAGE.h, w = width, turn = math.deg(math.atan2(dy, dx)) - NET_DRAWN + (dip and 12 or 0) }
 end
 
 return M

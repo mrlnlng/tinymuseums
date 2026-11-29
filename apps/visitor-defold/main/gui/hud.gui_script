@@ -84,6 +84,7 @@ function on_message(self, message_id, message)
   if message_id == hash("cover") then
     self.covered = message.on
     gui.set_enabled(self.button, not message.on)
+    msg.post("bootstrap:/home#home", "cover", { on = message.on }) -- the house beside it hides too
     if message.on then gui.set_enabled(self.panel, false) end
   elseif message_id == hash("sound_state") then gui.set_text(self.state, message.enabled and "On" or "Off")
   elseif message_id == hash("account_state") and self.account_state then

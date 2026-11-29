@@ -46,3 +46,6 @@ max_count = 512
 
 [engine]
 max_time_step = 0.25
+
+[sound]
+max_component_count = 64

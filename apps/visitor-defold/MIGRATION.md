@@ -621,6 +621,25 @@ shader failed to load.
   cat earns `help`, the atelier `atelier`. Not done: tidy's room-clean; seasonal-items (nothing emits on the
   web).
 
+### P2 wave 1 (2026-11-29)
+
+- **Pond P2a, the fishing view** (merge `80303a7`): bait pouch with counts and inline pack buying (POST
+  /api/pond/bait; pearls come from pond state, as on the web, no wallet call); the Call your shot picker
+  (tier, stake 5-100 step 5, daily cap, odds and payout from state) and the wager chip with its win burst or
+  miss line; live-bait chains (cast `{chain:true}`, POST /api/pond/bait-chain, offer line, chain chip and
+  bonus burst); rod/net toggle and scoop (`lua/pondrisk.lua` ports risk.ts and net.ts; POST
+  /api/pond/scoop, 2.5 s cooldown); streak (fresh/lost animation), lucky, pearl and sign-in chips; Easy reel
+  and the first-hook tip, saved on the device (`sys.save 'pond'`); fish shadow, splash, chest, reel-bar
+  icons, bucket pile; the LEGENDARY stamp; Today's special and keepsake cards; 15 pond-* effects rendered
+  from sfx.ts, the catch sound by tier (`game.project` `[sound] max_component_count = 64`); `spot_lost`
+  handling. Bait and chip emoji are atlas art. The house button hides under a full-screen cover. Lab:
+  `scripts/pond-lab-fishing.mjs` on the test-hooks build (all passed, 3 runs); web reference shots from
+  `tools/pond-web-shots.mjs`; pairs in `out/p2a/{web,defold}/`. Not done: `ui.font` lacks "-" ("DIGICAM");
+  no bold display-number font; the reveal card does not clip its rays; the picker's close button is filled,
+  not outlined; the overlay is flat, not the web's radial gradient; the streak chip updates a beat earlier
+  than the web's. For P2b: post `spot_lost` (no payload) to `gui#fishing` when another visitor takes the
+  spot.
+
 ## Commands
 
 From `apps/visitor-defold`:

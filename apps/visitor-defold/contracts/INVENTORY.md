@@ -263,6 +263,14 @@ GET /api/me, GET /api/me/slots and PUT /api/me/slots/letters now come from `main
 member header, any room). POST /api/wallet/claim for games goes only through economy's outbox
 (`lua/economy.lua`). The atelier no longer calls GET /api/wallet or POST /api/wallet/buy itself; economy does.
 
+### Pond fishing view from the game (P2a)
+
+Member routes, X-TM-Member header: GET /api/pond/state; POST /api/pond/bait `{bait}` -> `{state}` (402
+insufficient, 400 unknown_bait); POST /api/pond/cast `{bait, wager?:{tier,stake}, chain?:true}` ->
+`{ticket, shadow, nibbles, fight, treasure, wager, state}`; POST /api/pond/reel `{ticket, landed}`; POST
+/api/pond/bait-chain `{catchId}` -> `{state}`; POST /api/pond/scoop -> `{catch, treasure, wagerWon,
+chainPaid, trophyCollected, state}`. Guests make no pond calls (local rolls only).
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

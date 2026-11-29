@@ -36,14 +36,14 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 | Help guide | 5 | 0 | 2 | 0 |
 | Bug reports | 6 | 0 | 0 | 0 |
 | Mini-games | 20 | 4 | 4 | 0 |
-| Pond: getting there, room, walking | 11 | 1 | 11 | 0 |
-| Pond: casting, bite, hook, reel | 14 | 2 | 7 | 0 |
-| Pond: catches, rarity, reveal, guest vs member | 11 | 1 | 7 | 0 |
-| Pond: bait, wagers, live-bait chains, net, scoop | 0 | 1 | 8 | 0 |
+| Pond: getting there, room, walking | 11 | 2 | 10 | 0 |
+| Pond: casting, bite, hook, reel | 23 | 0 | 0 | 0 |
+| Pond: catches, rarity, reveal, guest vs member | 18 | 1 | 0 | 0 |
+| Pond: bait, wagers, live-bait chains, net, scoop | 9 | 0 | 0 | 0 |
 | Pond: panels (noticeboard, journal, fishmonger) | 0 | 0 | 13 | 0 |
 | Pond: room HUD, ticker, music | 1 | 1 | 2 | 0 |
 | Pond: camera, album, gadgets | 5 | 2 | 2 | 0 |
-| **All** | **258** | **63** | **177** | **5** |
+| **All** | **283** | **61** | **154** | **5** |
 
 ## Owner decisions
 
@@ -615,7 +615,7 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 | Arrive through a placed door (`from`) | `pr/PondRoom.tsx` arrival | none (always ARRIVE_X) | missing | S | | with the row above |
 | Presence: other visitors in the pond, names, bubbles | `rp/room.ts` presence | none (`lua/presence_wire.lua` already allows base `pond`) | missing | M | | |
 | Fishing spots claimed through presence (first come); taken ripple disabled | `rp/room.ts` L438-763 | none | missing | M | | |
-| Spot lost while fishing: view says unavailable, next press closes | `pg/components/FishingView.tsx` spotUnavailable | none | missing | S | | needs the row above |
+| Spot lost while fishing: view says unavailable, next press closes | `pg/components/FishingView.tsx` spotUnavailable | main/pond/fishing.gui_script handles `spot_lost` | partial | S | pond-lab-fishing "a lost spot is taken in", "the next press goes back to the bank" (window.__tmFishLost) | fishing side done; P2b must post `spot_lost` to gui#fishing when a spot claim is lost |
 | Prop taps open their panel (noticeboard, bait shop, journal) | `rp/room.ts` onPanel | pond.script open_panel (GUIS.panels=nil: only logs `TM_POND panel <kind>`) | partial | S | | walking/approach done, no panel GUI |
 
 ### Pond: casting, bite, hook, reel
@@ -629,22 +629,22 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 | Overcharge lands short | machine.ts landingForPower | pondgame.lua landing_for_power | done | | pondgame_test | |
 | Nibbles, spooked if tapped on a nibble | machine.ts | pondgame.lua tick/tap | done | | pondgame_test | |
 | Bite "!" and 1.25 s hook window; perfect hook 0.25 s | machine.ts | pondgame.lua, layout_tackle | done | | lab "a fish bites", "tapping the bite hooks it" | |
-| Fish shadow under the float while waiting (tiny/small/big/huge) | `pg/components/Water.tsx` shadow | none (shadow kept in state, not drawn) | missing | S | | |
-| Splash on landing | Water.tsx | none (asset `fish-splash.png` exists) | missing | S | | |
+| Fish shadow under the float while waiting (tiny/small/big/huge) | `pg/components/Water.tsx` shadow | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/reel-waiting.png | |
+| Splash on landing | Water.tsx | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | code + test/pondview_test.lua layout (no shot) | |
 | Reel: tension, progress, runs, puffs, late tell | machine.ts stepReel | pondgame.lua step_reel | done | | pondgame_test | |
 | Reel meter status line copy | `pg/components/ReelMeter.tsx` | pondview.lua reel_status | done | | pondview_test | |
-| Reel bar icons (fish / chest markers on the bar) | ReelMeter.tsx | none | missing | S | | HANDOFF lists it |
+| Reel bar icons (fish / chest markers on the bar) | ReelMeter.tsx | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/reel-hooktip.png | HANDOFF lists it |
 | Treasure on the line: gold band, hold 1.5 s grabs chest | machine.ts | pondgame.lua | done | | pondgame_test | |
-| Chest animation in the water | Water.tsx `chest` | none | missing | S | | |
+| Chest animation in the water | Water.tsx `chest` | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | code + test/pondview_test.lua layout (no shot) | |
 | Lost toasts (spooked/missed/snap/escaped) | FishingView LOST | pondview.lua LOST | done | | | |
-| Lost with treasure / live bait: "The chest sank with it", "Your live bait is gone" | FishingView L533-538 | none | missing | S | | |
+| Lost with treasure / live bait: "The chest sank with it", "Your live bait is gone" | FishingView L533-538 | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | code + test/pondview_test.lua | |
 | Easy reel default on touch | FishingView initialEasyReel | fishing.gui_script `self.easy = self.touch` | done | | | |
-| Settings gear with an Easy reel toggle (saved) | `pg/components/Hud.tsx` | none | missing | S | | |
-| First-time hook tip "Keep holding to stay in the green zone!" once per device | FishingView L659, `pg/lib/copy.ts` HOOK_TUTORIAL_KEY | none | missing | S | | |
+| Settings gear with an Easy reel toggle (saved) | `pg/components/Hud.tsx` | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pond-lab-fishing "the settings row turns easy reel off"; pair out/p2a/{web,defold}/member-settings.png | |
+| First-time hook tip "Keep holding to stay in the green zone!" once per device | FishingView L659, `pg/lib/copy.ts` HOOK_TUTORIAL_KEY | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/reel-hooktip.png | |
 | Action button words and colour per phase | FishingView action/hint | pondview.lua words/action_colour | done | | pondview_test | |
 | Close button back to the bank; room refreshes state | Hud.tsx, PondRoom closeFishing | fishing.gui_script close(), pond.script | done | | lab "the close button leaves the view", "the room takes the walk back" | |
-| Escape closes picker/settings/view | FishingView keydown | `back` action handled (hash BACK) | partial | S | | no picker/settings to close yet |
-| Pond sound effects (cast, splash, nibble, bite, hook, reelTick, plink/chime2/chime3/fanfare by tier, snap, treasure, streak, coin) | `pg/lib/sfx.ts` | generic UI sounds (blip, tick, warning, confirm, success, failure, coin) | partial | M | | no tier-scaled catch sound |
+| Escape closes picker/settings/view | FishingView keydown | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | code: fishing.gui_script on_input BACK (found card, settings, picker, reveal, view); no lab check | no picker/settings to close yet |
+| Pond sound effects (cast, splash, nibble, bite, hook, reelTick, plink/chime2/chime3/fanfare by tier, snap, treasure, streak, coin) | `pg/lib/sfx.ts` | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | M | 15 pond-* effects (tools/export-audio.mjs from sfx.ts), catch sound by tier; code only | no tier-scaled catch sound |
 
 ### Pond: catches, rarity, reveal, guest vs member
 
@@ -661,28 +661,28 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 | Pearl count-up and "How it adds up" breakdown | RevealCard | layout_card | done | | | |
 | Treasure line on the card | RevealCard | layout_card | done | | | |
 | Guest note "Guest catch — pearls and trophies are kept for members." | RevealCard | layout_card | done | | | fonts ASCII-only per MIGRATION: em dash/ellipsis may render as fallbacks |
-| Trophy collected line | RevealCard L328 | catch_view reads trophy_collected, not drawn | missing | S | | |
+| Trophy collected line | RevealCard L328 | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/reel-reveal.png | |
 | Tap to keep, coin sound, kept count on the score sign | FishingView dismissReveal | dismiss_reveal | done | | lab "a tap keeps the catch" | |
-| Kept fish pile up in the bucket (last N, bucket hops) | Water.tsx kept/BUCKET | none (static bucket) | missing | S | | |
-| Fishing HUD pearl chip (members) / "Sign in" chip (guests) | Hud.tsx | none | missing | S | | |
-| Hot-streak chip, fresh/lost animations, streak sfx | Hud.tsx, `pg/lib/risk.ts` streakChip | none | missing | S | | server applies streak; only the UI is missing |
-| Lucky charm casts chip | Hud.tsx `lucky` | none | missing | S | | |
-| Today's special: "SpecialFound" card after the catch (+pearls) | `pr/keepsakes/SpecialFound.tsx`, `api/special` | none | missing | S | | |
-| Keepsake found card (camera / Ipod from a treasure) | `pr/keepsakes/KeepsakeFound.tsx` | none | missing | S | | |
+| Kept fish pile up in the bucket (last N, bucket hops) | Water.tsx kept/BUCKET | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/reel-bucket.png | |
+| Fishing HUD pearl chip (members) / "Sign in" chip (guests) | Hud.tsx | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/member-idle.png, pair out/p2a/{web,defold}/guest-idle.png | |
+| Hot-streak chip, fresh/lost animations, streak sfx | Hud.tsx, `pg/lib/risk.ts` streakChip | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/reel-reveal.png; fresh/lost animation code only | server applies streak; only the UI is missing |
+| Lucky charm casts chip | Hud.tsx `lucky` | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/member-idle.png | |
+| Today's special: "SpecialFound" card after the catch (+pearls) | `pr/keepsakes/SpecialFound.tsx`, `api/special` | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pond-lab-fishing "today's special card follows", pond-lab-fishing "Hooray! closes it"; pair out/p2a/{web,defold}/reel-special.png | |
+| Keepsake found card (camera / Ipod from a treasure) | `pr/keepsakes/KeepsakeFound.tsx` | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pond-lab-fishing "Lovely! closes the keepsake card"; pair out/p2a/{web,defold}/reel-keepsake.png | |
 
 ### Pond: bait, wagers, live-bait chains, net, scoop
 
 | Feature / rule | Web source | Defold source | Status | Size | Evidence | Notes |
 |---|---|---|---|---|---|---|
-| Bait tray: choose worm/shrimp/berry/cupcake with counts | `pg/components/BaitTray.tsx` | none (always worm) | missing | M | | GET state `?bait=` already in pondnet.lua |
-| Buy a bait pack from the tray (POST /api/pond/bait) | BaitTray onBuy | none | missing | S | | |
-| Guests see "Worm · Always free" only | BaitTray | implicit (worm only) | partial | S | | no visible label |
-| Call your shot: wager picker (tier, stake 5-100 step 5, daily cap 200, odds/payout) | `pg/components/WagerPicker.tsx`, `pg/lib/risk.ts` | none | missing | M | | |
-| Wager chip in HUD; win burst / miss line on reveal | Hud.tsx, RevealCard | none | missing | S | | |
-| Use as live bait (POST /api/pond/bait-chain), chain offer line | RevealCard, risk.ts chainOffer | none | missing | M | | |
-| Chain chip, chain bonus burst | Hud.tsx, RevealCard | none | missing | S | | |
-| Rod/Net tool toggle (net owners) | FishingView toolToggle | none | missing | S | | |
-| Net mode: shadows swim, scoop hit test, 2.5 s cooldown, POST /api/pond/scoop | `pg/lib/net.ts`, Water.tsx | none (asset `fish-net.png` exists) | missing | M | | |
+| Bait tray: choose worm/shrimp/berry/cupcake with counts | `pg/components/BaitTray.tsx` | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | M | pair out/p2a/{web,defold}/member-pouch.png | GET state `?bait=` already in pondnet.lua |
+| Buy a bait pack from the tray (POST /api/pond/bait) | BaitTray onBuy | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pond-lab-fishing "POST /api/pond/bait sent the berry"; pair out/p2a/{web,defold}/buy-bought.png | |
+| Guests see "Worm · Always free" only | BaitTray | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/guest-idle.png (web shows guests only Cast; game matches) | no visible label |
+| Call your shot: wager picker (tier, stake 5-100 step 5, daily cap 200, odds/payout) | `pg/components/WagerPicker.tsx`, `pg/lib/risk.ts` | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | M | pond-lab-fishing "locking in calls common for 20", pond-lab-fishing "legendary is called for 20"; pair out/p2a/{web,defold}/member-wager.png | |
+| Wager chip in HUD; win burst / miss line on reveal | Hud.tsx, RevealCard | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pond-lab-fishing "the cast carries the wager and the chain"; pair out/p2a/{web,defold}/member-locked.png, pair out/p2a/{web,defold}/reel-reveal.png | |
+| Use as live bait (POST /api/pond/bait-chain), chain offer line | RevealCard, risk.ts chainOffer | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | M | pond-lab-fishing "use as live bait chains it", pond-lab-fishing "POST /api/pond/bait-chain sent the catch"; pair out/p2a/{web,defold}/chain-reveal.png | |
+| Chain chip, chain bonus burst | Hud.tsx, RevealCard | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/chain-chained.png | |
+| Rod/Net tool toggle (net owners) | FishingView toolToggle | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pond-lab-fishing "the net tool comes out"; pair out/p2a/{web,defold}/member-net.png | |
+| Net mode: shadows swim, scoop hit test, 2.5 s cooldown, POST /api/pond/scoop | `pg/lib/net.ts`, Water.tsx | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | M | pond-lab-fishing "the scoop reached POST /api/pond/scoop" (lua/pondrisk.lua, test/pondrisk_test.lua) | |
 
 ### Pond: panels (noticeboard, journal, fishmonger)
 

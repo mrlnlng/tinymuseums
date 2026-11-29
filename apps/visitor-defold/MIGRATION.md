@@ -598,6 +598,17 @@ shader failed to load.
   wallet joined to economy's, one shop catalogue, quest events into the letters, guests' rewards, and the
   "not done" lists above.
 
+### P1 foundations (2026-11-29)
+
+- **P1.4 Native write coverage:** every route the game writes to accepts an installed app's bearer session
+  without an Origin, or is open, or is browser only by design (sign-in, sign-up); table in INVENTORY.md. A
+  route-guard test in `mutation-guard.test.ts` keeps it so. No server change was needed. Open: a native
+  guest's presence ticket is refused (403).
+- **P1.9 Pond tables:** the data tables in `lua/pondtables.lua` are generated from
+  `apps/web/src/features/pondgame/lib/tables.ts` by `tools/export-pondtables.mjs`; the functions below its
+  marker stay hand-written (`RARE_ROLL_ORDER` and `SHADOWS` too, until `tables.ts` exports them).
+  `scripts/test.sh` fails while the file is stale (`--check`). Pond lab 44 ok.
+
 ## Commands
 
 From `apps/visitor-defold`:

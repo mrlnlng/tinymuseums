@@ -236,6 +236,27 @@ review by someone other than the author before this ships.
 - `GET /native/sign-in` takes an optional `mode=create` (`nativeSignInMode`; only the exact value counts):
   the page signs up through `/api/me/sign-up` in the browser before the unchanged code handover.
 
+### Native write coverage (P1.4)
+
+Every route the game writes to, checked by `apps/web/src/shared/lib/mutation-guard.test.ts` (a static test
+of each route's guard). "Bearer ok" means an installed app's session writes with no Origin; X-TM-Member and
+the JSON content type still apply where the route asks for them.
+
+| Route | Guard | Bearer ok? |
+| --- | --- | --- |
+| POST /api/wallet/claim, /api/wallet/buy | memberMutation (JSON) | yes |
+| PUT /api/me/name; POST /api/me/password, /api/me/delete | memberMutation (JSON) | yes |
+| POST /api/me/sign-out | memberMutation | yes |
+| PUT /api/me/slots/[name] (outfit, letters) | memberMutation (JSON) | yes |
+| POST /api/pond/cast, /net, /photos; DELETE /api/pond/photos/[id] | memberMutation | yes |
+| POST /api/pond/reel | memberMutation (JSON) | yes |
+| PUT /api/rooms/[slug]/draft; POST .../open, .../publish | roomEditor -> checkMemberMutation | yes |
+| POST /api/presence/ticket | checkMemberMutation (JSON) | yes with a token; a native guest gets 403 (open question) |
+| POST /api/rooms/home | currentMember | yes |
+| POST /api/guestboard, /api/bugs, /api/events | none (open) | yes |
+| POST /api/native/token | none (PKCE code) | n/a |
+| POST /api/me/sign-in, /api/me/sign-up | checkMutation (same origin) | no: browser only by design |
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

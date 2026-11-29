@@ -7,4 +7,5 @@ toolchain/build-luajit.sh
 if grep -nE '(^|[^.[:alnum:]_])goto[[:space:]]|::[A-Za-z_]+::' lua/*.lua main/*.lua main/*.script; then
   echo "goto and labels are not Lua 5.1 (HTML5)" >&2; exit 1
 fi
+node --no-warnings tools/export-pondtables.mjs --check
 exec toolchain/luajit/bin/luajit test/run.lua test/*_test.lua

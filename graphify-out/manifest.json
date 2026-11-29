@@ -7670,9 +7670,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/hit.lua": {
-    "mtime": 1795896123.0424712,
-    "seen": 1795966258.2331035,
-    "ast_hash": "838225a256233c8e26ffd1e22af08402",
+    "mtime": 1795966396.3144326,
+    "seen": 1795966586.6740785,
+    "ast_hash": "31da97e7f7e258eaac96a700f1f1543c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/camera_test.lua": {
@@ -7712,9 +7712,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-fixture.mjs": {
-    "mtime": 1795925820.879724,
-    "seen": 1795966258.2331722,
-    "ast_hash": "55e449933465df9e23e08c4c482af60a",
+    "mtime": 1795966396.3149974,
+    "seen": 1795966586.6741633,
+    "ast_hash": "9b44b794f9a824c3f00e030890c955cb",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/parity.mjs": {
@@ -7826,9 +7826,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/smoke-html5.mjs": {
-    "mtime": 1795940274.0204375,
-    "seen": 1795966258.2331285,
-    "ast_hash": "a35845e368a976ef784af1b8215ede4e",
+    "mtime": 1795966408.8324492,
+    "seen": 1795966586.6741087,
+    "ast_hash": "9d4dab37bd91a4dfee1617c4a937206d",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/test.sh": {
@@ -8156,9 +8156,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall.lua": {
-    "mtime": 1795966110.29408,
-    "seen": 1795966258.2330573,
-    "ast_hash": "25418ebca8dee0b837e8a8ea32f55010",
+    "mtime": 1795966396.3132927,
+    "seen": 1795966586.6740208,
+    "ast_hash": "86f720fe69a9720a9aa33139cbf072f6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/layout.lua": {
@@ -8216,9 +8216,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795964773.7487435,
-    "seen": 1795966258.2336354,
-    "ast_hash": "5776a887e58d676f5f3ae9379b4a0c6d",
+    "mtime": 1795966395.7693121,
+    "seen": 1795966586.6747177,
+    "ast_hash": "7e237db2fe3938f5f1d1d0ac7185ea7f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {
@@ -8474,9 +8474,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/contracts/INVENTORY.md": {
-    "mtime": 1795964773.7489235,
-    "seen": 1795966258.2336442,
-    "ast_hash": "aade028aecd90a1de81ead6840920501",
+    "mtime": 1795966395.7694738,
+    "seen": 1795966586.674729,
+    "ast_hash": "1d0991156a8716bdb40226e4716e9527",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/net.lua": {
@@ -11807,6 +11807,174 @@
     "mtime": 1795913428.614135,
     "seen": 1795966258.2341642,
     "ast_hash": "9134facf9dd8fb2b9e89167102f3709b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/catalog.lua": {
+    "mtime": 1795966396.3132927,
+    "seen": 1795966586.674005,
+    "ast_hash": "e2fc1016eaf0496a2422096cf0e6644e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/coin_found.lua": {
+    "mtime": 1795966396.3132927,
+    "seen": 1795966586.674008,
+    "ast_hash": "42bef841c0e9a7b09fcdf165dc6b46d4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/economy.lua": {
+    "mtime": 1795966396.3132927,
+    "seen": 1795966586.6740167,
+    "ast_hash": "c12c60aeeccfb5bb2b8a988a4f18208b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/guestboard.lua": {
+    "mtime": 1795966396.3132927,
+    "seen": 1795966586.6740198,
+    "ast_hash": "5422158eeb7ba045802fb99cc07482bf",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/hall_taps.lua": {
+    "mtime": 1795966396.3132927,
+    "seen": 1795966586.674022,
+    "ast_hash": "7c73cdd351074430005d60140a083784",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/gui/economy.go": {
+    "mtime": 1795966396.3132927,
+    "seen": 1795966586.6740706,
+    "ast_hash": "09826fa982b11193584b60ed077b225d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/gui/guestboard.go": {
+    "mtime": 1795966396.3138843,
+    "seen": 1795966586.6740716,
+    "ast_hash": "7deaa1874a9b6b82f1ba3b09d1a58177",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/lab-economy.mjs": {
+    "mtime": 1795966396.314511,
+    "seen": 1795966586.674104,
+    "ast_hash": "3363da245ebe45bec0314aa06a95dae5",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/economy_test.lua": {
+    "mtime": 1795966396.3146777,
+    "seen": 1795966586.674122,
+    "ast_hash": "ba500849abc6823b877556fafc349352",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/guestboard_test.lua": {
+    "mtime": 1795966396.3147342,
+    "seen": 1795966586.6741228,
+    "ast_hash": "10d23aa61f86f60b193f4ff8664bb7e4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/hall_taps_test.lua": {
+    "mtime": 1795966396.314788,
+    "seen": 1795966586.6741235,
+    "ast_hash": "723627af82d6e5389b71278d0e763ca5",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/export-catalog.mjs": {
+    "mtime": 1795966396.314788,
+    "seen": 1795966586.6741602,
+    "ast_hash": "5166b933e7141d050b47918df25aff2f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/export-economy-ui.mjs": {
+    "mtime": 1795966396.3148913,
+    "seen": 1795966586.6741624,
+    "ast_hash": "6545b68a542f9ff59e08758fd928eb79",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/export-hall-labels.mjs": {
+    "mtime": 1795966396.3150566,
+    "seen": 1795966586.674164,
+    "ast_hash": "630e630f745d67aea3311af1fa5da55f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/fonts/NotoSans-OFL.txt": {
+    "mtime": 1795966396.3103673,
+    "seen": 1795966586.6747236,
+    "ast_hash": "35c8217bc931a1c510ad30567ac9615d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/economy/board-arrow.png": {
+    "mtime": 1795966396.3052619,
+    "seen": 1795966586.674945,
+    "ast_hash": "4dd03f3fd8c997c6a434962e9bdf2038",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/economy/coin-large.png": {
+    "mtime": 1795966396.3059387,
+    "seen": 1795966586.6749458,
+    "ast_hash": "b8259a2b241bdf3a95baf483be7961f1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/economy/coin-urn.png": {
+    "mtime": 1795966396.3064907,
+    "seen": 1795966586.6749463,
+    "ast_hash": "b203520b3b217f5549cf95e03f137b20",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/economy/curl.png": {
+    "mtime": 1795966396.3071887,
+    "seen": 1795966586.674947,
+    "ast_hash": "af2b28c92db88cb8700487a2f3e1e774",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/economy/pill.png": {
+    "mtime": 1795966396.3071887,
+    "seen": 1795966586.6749477,
+    "ast_hash": "ce166467b2807fca724659b2dab42520",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/economy/stamp.png": {
+    "mtime": 1795966396.3071887,
+    "seen": 1795966586.6749485,
+    "ast_hash": "bd503000bace8cac81531dfb7eb86e8f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/economy/toast.png": {
+    "mtime": 1795966396.3074734,
+    "seen": 1795966586.6749492,
+    "ast_hash": "ee3e745cbd242384ada6d4bedf484d2d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/guestboard/board.png": {
+    "mtime": 1795966396.3112621,
+    "seen": 1795966586.6749496,
+    "ast_hash": "94ae55c83f214251e21ea7af6f6dfe14",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/hall/coin.png": {
+    "mtime": 1795966396.3126404,
+    "seen": 1795966586.6749523,
+    "ast_hash": "3e71a03ed14ea9150b477b43b59c6b87",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/hall/fun-zone-sign.png": {
+    "mtime": 1795966396.3127108,
+    "seen": 1795966586.6749563,
+    "ast_hash": "472808f8763e23daf38df512433ccdbd",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/hall/gift-shop-button.png": {
+    "mtime": 1795966396.312779,
+    "seen": 1795966586.674957,
+    "ast_hash": "7f5af5309b07aa90c01c544c0ce567be",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/hall/gift-shop-note.png": {
+    "mtime": 1795966396.3129156,
+    "seen": 1795966586.6749575,
+    "ast_hash": "47491e8a2781d40c19582da312b8e52a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/hall/gift-shop-sign.png": {
+    "mtime": 1795966396.3130062,
+    "seen": 1795966586.6749582,
+    "ast_hash": "2209e2b0701a910a25c64eee91fe2b6e",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

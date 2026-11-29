@@ -10,11 +10,14 @@ local Hall = require "lua.hall"
 local Pointer = require "lua.pointer"
 local Clock = require "lua.clock"
 local Session = require "main.session"
+local Rig = require "lua.rig"
+local C = require "lua.config"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
 local fixture = require "main.fixture"
 local hit = require "main.hit"
+local bunny_rig = require "main.characters.bunny_rig"
 
 -- A press that moves less than this (in display-scaled pixels) before release is a tap.
 local TAP_PX = 12
@@ -219,6 +222,73 @@ local function sync_backdrop(self, cx)
   end
 end
 
+-- The rig: walk clip driven by cursor (rig.ts sets the clip time itself), every costume part off
+-- until the outfit says otherwise.
+local function rig_loaded(self, ids)
+  local rig = ids[hash("/rig")]
+  self.rig_go = rig
+  self.rig_model = msg.url(nil, rig, "model")
+  self.shadow_go, self.shadow_url = ids[hash("/shadow")], msg.url(nil, ids[hash("/shadow")], "sprite")
+  go.set_parent(rig, "bunny", false)
+  model.play_anim(self.rig_model, "idle", go.PLAYBACK_LOOP_FORWARD)
+  self.rig_anim = "idle"
+  local enabled = Rig.costumes(bunny_rig.parts, nil, nil, nil)
+  for node, on in pairs(enabled) do
+    if not pcall(model.set_mesh_enabled, self.rig_model, node, on) and node ~= "bowtie" then probe("TM_RIG no mesh " .. node) end
+  end
+  -- Painted pieces pinned to a bone (rig.ts wear / chestBow), placed by the exporter in bone space.
+  self.pins = {}
+  for _, pin in ipairs(bunny_rig.pins) do
+    local id = ids[hash("/" .. pin.name)]
+    local url = msg.url(nil, id, "sprite")
+    go.set(url, "size", vmath.vector3(pin.w, pin.h, 0))
+    if enabled[pin.name] == false then msg.post(url, "disable") end
+    self.pins[#self.pins + 1] = { id = id, url = url, bone = model.get_go(self.rig_model, pin.bone),
+      q = vmath.quat(pin.q[1], pin.q[2], pin.q[3], pin.q[4]), at = vmath.vector4(pin.x, pin.y, pin.z, 1) }
+  end
+  msg.post("bunny#sprite", "disable")
+  probe("TM_RIG ready")
+end
+
+-- rig.ts render(): walk at phase, eased back to the clip's first frame (its rest pose) as the walk
+-- weight falls; the model squeezed through turns and squashed in jumps, its body kept at the middle.
+local function pose_rig(self, t, b)
+  local r, spec, m = self.rig, self.rig_spec, self.rig_model
+  local w = Rig.walk_weight(r)
+  -- At rest the baked idle clip breathes and sways (tools/export-characters.mjs addIdleClip).
+  local anim = w > 0 and "walk" or "idle"
+  if anim ~= self.rig_anim then
+    self.rig_anim = anim
+    if anim == "walk" then model.play_anim(m, "walk", go.PLAYBACK_LOOP_FORWARD, { playback_rate = 0 })
+    else model.play_anim(m, "idle", go.PLAYBACK_LOOP_FORWARD, { blend_duration = 0.1 }) end
+  end
+  if anim == "walk" then go.set(m, "cursor", r.phase > 0.5 and 1 - (1 - r.phase) * w or r.phase * w) end
+  local sx, sy, lift = Rig.pose(r, spec)
+  local k, feet, center = Rig.place(spec, b.height)
+  go.set_position(vmath.vector3(-k * sx * center, -b.height / 2 - k * feet + k * lift, 0), self.rig_go)
+  -- Defold refuses a negative scale; rig.ts's mirroring (scale.x < 0) is done in the painted shader.
+  go.set_scale(vmath.vector3(k * math.abs(sx), k * sy, k), self.rig_go)
+  local ox = t.x - k * sx * center
+  go.set(m, "mirror", vmath.vector4(sx < 0 and -1 or 1, ox, 0, 0))
+  -- The floor shadow stays on the floor through a jump and fades out in the air.
+  local sdx, sdy, sw, shh, sa = Rig.shadow(r, spec, k)
+  go.set_position(vmath.vector3(t.x + sdx, b.centerY - b.height / 2 + sdy, b.z - 0.02), self.shadow_go)
+  go.set(self.shadow_url, "size", vmath.vector3(sw, shh, 0))
+  go.set(self.shadow_url, "tint.w", sa)
+  -- Pinned pieces follow their bone in world space, mirrored about the same x as the model. Bone
+  -- transforms read here are last frame's: the pieces trail the body by one frame.
+  for _, p in ipairs(self.pins) do
+    local at = go.get_world_transform(p.bone) * p.at
+    local q = go.get_world_rotation(p.bone) * p.q
+    local s = go.get_world_scale(p.bone)
+    if sx < 0 then at.x = 2 * ox - at.x; q = vmath.quat(q.x, -q.y, -q.z, q.w) end
+    go.set_position(vmath.vector3(at.x, at.y, b.z + 0.01), p.id)
+    go.set_rotation(q, p.id)
+    go.set_scale(vmath.vector3(math.abs(s.x), math.abs(s.y), 1), p.id)
+    sprite.set_hflip(p.url, sx < 0)
+  end
+end
+
 -- Room lifecycle ---------------------------------------------------------------------------------------
 
 function init(self)
@@ -227,6 +297,13 @@ function init(self)
   self.clock = Clock.new(socket.gettime)
   self.min_x = fixture.world.minX
   self.bunny = fixture.bunny
+  -- The rig loads after the first frame (a dynamic collection factory: 27 materials and every costume),
+  -- so the hall shows as early as with the flat sprite, which stands in until then.
+  self.rig = Rig.state("right")
+  self.rig_spec = Rig.SPECS.bunny
+  collectionfactory.load("#bunny_rig", function(self, url, ok)
+    if ok then rig_loaded(self, collectionfactory.create(url)) else probe("TM_RIG load failed") end
+  end)
   self.t = Traversal.new()
   self.t:reset(fixture.world.start_x)
   self.facing = Traversal.FIRST_FACING
@@ -251,6 +328,8 @@ function init(self)
   self.age = 0
   if html5 then
     self.quality = Quality.governor(function(ratio)
+      -- shortcut: the engine takes up the new canvas size a frame late, so each step draws one frame
+      -- at the old size (bench/defold flash check); a world render target would avoid canvas resizes.
       html5.run(("Module.getPixelRatio=function(h){return h?%s:1};dispatchEvent(new Event('resize'))"):format(ratio))
     end, tonumber(html5.run("window.devicePixelRatio")) or 1)
   end
@@ -258,6 +337,7 @@ function init(self)
   -- A lost window or a suspend keeps no keys held and ends a drag where it is. A resize (the quality
   -- governor's included) keeps both, with the drag carried into the new pixel coordinates.
   self.size = { window.get_size() }
+  self.css_h = self.size[2] / window.get_display_scale()
   window.set_listener(function(_, event, data)
     if event == window.WINDOW_EVENT_FOCUS_LOST or event == window.WINDOW_EVENT_ICONFIED then
       self.t:release_keys()
@@ -267,6 +347,8 @@ function init(self)
       Pointer.rescale(self.pointer, fx, fy)
       self.t:rescale_pointer(fx)
       self.size = { data.width, data.height }
+      -- A real resize changes the CSS height; the governor's ratio change does not (both cancel here).
+      self.css_h = data.height / window.get_display_scale()
     end
   end)
 end
@@ -307,7 +389,9 @@ function update(self, dt)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   -- window.get_size() and action.screen_x are device pixels, but a fixed orthographic camera measures
   -- the window in display-scaled pixels (CSS pixels on the web): at devicePixelRatio 3, divide by 3.
-  go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
+  -- In CSS pixels, which the governor's ratio changes leave alone: get_display_scale() follows a new
+  -- ratio a frame before get_size() does, and dividing the two flashed one zoomed-in frame.
+  go.set("camera#camera", "orthographic_zoom", Camera.zoom(self.css_h, fh))
 
   if self.frames >= 2 then
     if self.hall:wants_page(cx, self.layout) and cx >= (self.page_retry_x or -math.huge) then request_page(self) end
@@ -320,16 +404,23 @@ function update(self, dt)
   end
   self.pressed = false
 
-  local facing = dt > 0 and Traversal.face(self.facing, (t.x - self.last_x) / dt) or self.facing
-  if facing ~= self.facing then
-    self.facing = facing
-    sprite.play_flipbook("bunny#sprite", facing < 0 and self.bunny.left or self.bunny.anim)
-  end
+  local velocity = dt > 0 and (t.x - self.last_x) / dt or 0
+  self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
   self.last_x = t.x
   local pose = t:jump_pose()
   local b = self.bunny
+  Rig.step(self.rig, dt, math.abs(velocity) > 0.05, self.facing < 0 and "left" or "right", math.abs(velocity) / C.move.maxSpeed, 1, pose)
   go.set_position(vmath.vector3(t.x, b.centerY + t.height, b.z), "bunny")
-  go.set("bunny#sprite", "size", vmath.vector3(b.width * (1 - pose.squash), b.height * (1 + pose.squash), 0))
+  if self.rig_go then
+    pose_rig(self, t, b)
+  else
+    -- The flat idle sprite until the rig has loaded.
+    if self.facing ~= self.sprite_facing then
+      self.sprite_facing = self.facing
+      sprite.play_flipbook("bunny#sprite", self.facing < 0 and b.left or b.anim)
+    end
+    go.set("bunny#sprite", "size", vmath.vector3(b.width * (1 - pose.squash), b.height * (1 + pose.squash), 0))
+  end
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
 
   if self.hooks then

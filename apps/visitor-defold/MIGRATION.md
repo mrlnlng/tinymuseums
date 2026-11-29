@@ -20,7 +20,7 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
 | --- | --- |
 | 0 · portable foundation | Done on this host. CI workflow written (`.github/workflows/defold.yml`), not yet run on GitHub |
 | 1 · engine core | Mostly done. Open: the decode stall (below), separate world and interface scaling (no interface exists yet), on-device numbers |
-| 2 · characters, look, interface | Rig spike started (`spikes/rig`); see below |
+| 2 · characters, look, interface | The bunny rig walks the hall with its chest bow; costumes switch by mesh. Other bodies, shadows, idle motion, interface, audio, accessibility open |
 | 3 · contracts, identity, saves | Not started |
 | 4-7 | Not started |
 
@@ -52,7 +52,7 @@ tier is visibly softer; the 1024 tier is close to the original.
 | --- | --- | --- |
 | Hall tier on the test view (drawn ~1206 px tall) | original 821x1160 PNG, ~1.65 MB | 1024 tier 725x1024, ~1.0 MB |
 | Painting bytes to the first gallery, cold, median n=5 | 6.63 MB | 4.03 MB |
-| Total bytes to the first painting, cold | 11.63 MB | 10.02 MB (the build then carried 0.96 MB of placeholder art, since halved) |
+| Total bytes to the first painting, cold | 11.63 MB | 10.02 MB; 9.57 MB with half-size placeholders (`out/compare/p1`, a run disturbed by builds alongside it, so only its bytes are used) |
 | Decoded bytes per painting | 3.81 MB | 2.97 MB |
 
 The old player sends about 150 KB per painting as AVIF, which Defold cannot decode. Closing that gap
@@ -164,12 +164,70 @@ Answers so far, on Defold 1.14.1 headless (SwiftShader):
    to it follows it frame for frame. Its position is the glTF chain exactly: root (y -0.956) + hips + chest
    + head = (-0.064, -0.226), read back as (-0.066, -0.219) mid-walk. The head bone is the neck pivot and
    the rig stands below its origin, so props are placed relative to that pivot. Cost not measured.
-4. **Wardrobe layering, draw calls, memory.** Not measured. The web player switches whole prebuilt GLBs
-   per costume (with `layers.ts` deciding conflicts), which Defold can do the same way (one model per
-   variant); separate meshes sharing a skeleton were not tried.
+4. **Wardrobe layering.** The hall's live rigs are the "dressed" GLBs in `public/immutable` (bunny:
+   `bunny-rig-v2-dressed.45bf46e00c.glb`), each with every costume inside as meshes the hall shows or hides
+   (`costume-visibility.ts`). Defold 1.14.1 has `model.set_mesh_enabled`, so one model per body holds them
+   all, as on the web. Draw calls and memory with a room of visitors are not measured.
 5. **Ordering against sprites** (masking behind foreground art, shadows). The `tile` pass draws both;
    the test with overlapping sprites was inconclusive (the test images were mostly transparent canvas).
    Not answered.
+
+## Phase 2: the bunny in the hall
+
+- `tools/export-characters.mjs [bunny cat otter bruce]` writes `assets/characters/<kind>/rig.glb`, one
+  half-size PNG per material (the painted texture; 1.17 MB for the bunny), `main/characters/<kind>.model`
+  and `<kind>_rig.lua` (costume parts and pinned pieces). The web export shares buffer views between
+  attributes with no `byteStride`, which Bob's validator refuses; the exporter gives each accessor its own
+  view over the same bytes. Pieces pinned to a bone (the bunny's chest bow) are placed through the bone's
+  full rest matrix, as `rig.ts` does with its inverse; a self-check tests the matrix inverse.
+- `lua/rig.lua`: `rig-motion.ts` ported as is (walk blend, step rate, turn, jump state), and the part of
+  `rig.ts render()` that squeezes the model edge-on through a turn with a hop and squashes it in a jump.
+  5 tests. The walk clip is driven by cursor and eased back to its first frame (the rest pose) as the walk
+  weight falls; three.js blends the two poses by weight, which Defold models cannot.
+- Painted materials (`main/materials/`): unlit, the painted texture as it is, tag `tile` (blended, no depth
+  test). Defold refuses a negative scale, and a 180-degree turn reverses the parts' depth order (the face
+  went behind the head), so a left-facing rig is mirrored in the vertex shader about the rig's x
+  (`mirror` constant). The bow follows the chest bone in world space with the same mirror, one frame
+  behind the body.
+- Checked by screenshot (`out/p2-smoke`): the bunny at the start and walking, both facings, the bow at the
+  chest. Not yet compared pixel for pixel with the web player.
+- Archive: 1.65 MB (starter) to 3.81 MB. Defold stores textures raw (LZ4), and every costume's textures
+  ship though a first visit wears none. Budget regression; candidates are Live Update packs for costumes
+  and a texture profile, each to be measured.
+
+- Idle: Defold cannot drive bones from script, so the exporter bakes `rig.ts`'s breathing (hips scale)
+  and head sway (1.2 degrees, premultiplied about z as `rotateInPlane` does) into an `idle` clip over the
+  walk's first frame, 2.8 s. The hall plays it whenever the walk weight is 0.
+- Floor shadow: `rig.ts`'s gradient (128 x 32, rgba(60, 30, 20) 0.45 / 0.28 / 0) rendered by the exporter,
+  placed by `Rig.shadow` (narrows edge-on in a turn, fades in the air, stays on the floor in a jump).
+- The rig, its shadow and its bow load after the first frame through a dynamic collection factory; the
+  flat idle sprite stands in until `TM_RIG ready`.
+
+Measured (`out/compare/p2`, n=5, the rig loaded with the hall; `out/compare/p2-dyn`, n=2, loaded after):
+
+| Defold, cold, median | Phase 1 build | Rig with the hall (n=5) | Rig after the first frame (n=2) |
+| --- | --- | --- | --- |
+| Visible ready | 2.2 s (starter) | 3.79 s | 2.84 s |
+| Bytes at ready | 5.0 MB | 7.16 MB | 7.17 MB |
+| Walking frames in 3 s / p95 interval | 117 / 33 ms | 79 / 50 ms | 80-101 / 42-50 ms |
+| Swipe to first changed frame | 31 ms | no sample (see the flash below) | 34-38 ms |
+
+The rig costs frame rate on software GL at 20x (27 meshes, 6 skinned), and its textures stay in the one
+archive the page downloads first, though they are used later. Both need device traces; the download
+candidates are Live Update packs and a texture profile.
+
+Bug found by these runs: when the quality governor lowers the pixel ratio, the page resizes the canvas
+and the engine takes up the new size a frame late, so one frame draws the hall at the wrong size (seen in
+the screencast at the step, 28.8 grey levels of change; it also blanked the n=5 swipe samples, whose
+noise window it fell in). The camera zoom now uses the CSS height, which removed the zoomed-in form of
+it. Deferring the resize to between frames, and a render script refreshing its size every frame, did not
+help and were removed. Rendering the world to a render target at the governor's resolution, with the
+canvas left alone, would avoid the resizes; it may give back the compositor saving `TRACE.md` measured,
+so it waits for a device trace.
+
+Not ported yet: cat, otter and Bruce in the hall (they export and build), ear twitches, blinks (eyes are
+not bones), the bow's spring, the jump pose, the shadow shrinking as a foot lifts, `layers.ts` conflicts,
+outfits from the server slot.
 
 ## Commands
 

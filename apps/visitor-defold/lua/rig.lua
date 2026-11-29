@@ -1,0 +1,102 @@
+-- The web hall's character rigs without three.js: rig-motion.ts (walk, turn, jump state) ported as is,
+-- the parts of rig.ts render() that size, turn and squash the model, where the model stands in the
+-- world, and costume-visibility.ts. Not ported yet: breathing, head sway, ear twitches, blinks, the
+-- bow's spring, the jump pose and the floor shadow. No Defold calls.
+local M = {}
+
+-- rig.ts SPECS: the fixed frame in the 1668 x 2388 layer canvas. The standing character spans
+-- spriteTop to feet; centerX is the body's middle.
+M.SPECS = {
+  bunny = { frame = { spriteTop = 248, feet = 2162, centerX = 872 }, squashY = 2143, shadow = { x = 900, y = 2128, width = 820, height = 110 } },
+  cat = { frame = { spriteTop = 225, feet = 2145, centerX = 840 }, squashY = 2125, shadow = { x = 935, y = 2128, width = 860, height = 110 } },
+  otter = { frame = { spriteTop = 266, feet = 2170, centerX = 800 }, squashY = 2150, shadow = { x = 900, y = 2150, width = 880, height = 110 } },
+  bruce = { frame = { spriteTop = 250, feet = 2162, centerX = 834 }, squashY = 2143, shadow = { x = 910, y = 2140, width = 880, height = 110 } },
+}
+
+-- rig.ts canvasToModel: model units are canvas px / 1000 from (834, 1194), y up.
+function M.canvas_x(x) return (x - 834) / 1000 end
+function M.canvas_y(y) return (1194 - y) / 1000 end
+
+-- rig-motion.ts -----------------------------------------------------------------------------------
+local WALK_BLEND_SECONDS, TURN_SECONDS, MIN_STEP_RATE, AIR_BLEND_SECONDS, MAX_STEP_RATE = 0.18, 0.18, 0.6, 0.08, 1.5
+
+function M.state(facing)
+  return { phase = 0, walk = 0, turn = facing == "left" and -1 or 1, speed = 0, squash = 0, rise = 0, air = 0, lift = 0 }
+end
+
+local function approach(value, target, step)
+  if value < target then return math.min(target, value + step) end
+  return math.max(target, value - step)
+end
+
+-- jump: { squash, rise, lift, airborne } or nil for grounded.
+function M.step(s, dt, moving, facing, speed, cycle_seconds, jump)
+  jump = jump or { squash = 0, rise = 0, lift = 0, airborne = false }
+  if moving and s.walk == 0 then s.phase = 0 end
+  s.walk = approach(s.walk, moving and 1 or 0, dt / WALK_BLEND_SECONDS)
+  s.speed = moving and speed or 0
+  local rate = math.min(MAX_STEP_RATE, math.max(MIN_STEP_RATE, speed))
+  if s.walk > 0 then s.phase = (s.phase + (dt / cycle_seconds) * rate) % 1 end
+  s.turn = approach(s.turn, facing == "right" and 1 or -1, (dt * 2) / TURN_SECONDS)
+  s.squash, s.rise, s.lift = jump.squash, jump.rise, jump.lift
+  s.air = approach(s.air, jump.airborne and 1 or 0, dt / AIR_BLEND_SECONDS)
+end
+
+-- rig.ts render() ---------------------------------------------------------------------------------
+
+-- The walk weight eased as render() eases it (smoothstep).
+function M.walk_weight(s) return s.walk * s.walk * (3 - 2 * s.walk) end
+
+-- The model's own scale and lift, in model units: turning squeezes it edge-on with a small hop, a jump
+-- squashes it against the floor (around squashY) and stretches it in the air.
+function M.pose(s, spec)
+  local across = math.sin(s.turn * math.pi / 2)
+  local sign = across >= 0 and 1 or -1
+  local hop = 1 - across * across
+  local sx = sign * math.max(0.04, math.abs(across)) * (1 - 0.6 * s.squash)
+  local sy = (1 + 0.05 * hop) * (1 + s.squash)
+  local y = M.canvas_y(spec.squashY) * (1 - sy) + 0.03 * hop
+  return sx, sy, y
+end
+
+-- World units per model unit for a character `height` tall (spriteTop to feet, as the old sprite),
+-- and the model origin's offset from the character's feet and body middle, in model units.
+function M.place(spec, height)
+  local f = spec.frame
+  local k = height / ((f.feet - f.spriteTop) / 1000)
+  return k, M.canvas_y(f.feet), M.canvas_x(f.centerX)
+end
+
+-- The floor shadow (rig.ts render): centre and size in world units relative to the character's feet
+-- and body middle, and its opacity. It narrows edge-on through a turn and fades out in the air. The web
+-- rig also shrinks it as a foot lifts; that needs bone positions and is not ported.
+function M.shadow(s, spec, k)
+  local sh, f = spec.shadow, spec.frame
+  local across = math.abs(math.sin(s.turn * math.pi / 2))
+  local sign = math.sin(s.turn * math.pi / 2) >= 0 and 1 or -1
+  local hop = 1 - across * across
+  local width = k * sh.width / 1000 * math.max(0.6, across)
+  return k * sign * (sh.x - f.centerX) / 1000, k * (f.feet - sh.y) / 1000, width, k * sh.height / 1000,
+    math.max(0, 1 - 6 * 0.03 * hop) * (1 - s.air)
+end
+
+-- costume-visibility.ts: parts = { { node, costume, part, hides } }. Returns enabled[node] = true/false
+-- for every costume part and every body part some visible costume hides.
+function M.costumes(parts, dress, bow, top)
+  local enabled = {}
+  for _, p in ipairs(parts) do
+    local visible
+    if p.part == "bow" then visible = bow == p.costume else visible = dress == p.costume or top == p.costume end
+    enabled[p.node] = visible
+  end
+  for _, p in ipairs(parts) do
+    if enabled[p.node] then
+      for name in (p.hides or ""):gmatch("[^,%s]+") do
+        if enabled[name] ~= true then enabled[name] = false end
+      end
+    end
+  end
+  return enabled
+end
+
+return M

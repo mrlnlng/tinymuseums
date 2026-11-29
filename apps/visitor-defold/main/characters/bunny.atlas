@@ -1,0 +1,6 @@
+images {
+  image: "/assets/characters/bunny/shadow.png"
+}
+images {
+  image: "/assets/characters/bunny/bowtie.png"
+}

@@ -8,3 +8,10 @@ embedded_components {
   data: "prototype: \"/main/item.go\"\n"
   ""
 }
+embedded_components {
+  id: "bunny_rig"
+  type: "collectionfactory"
+  data: "prototype: \"/main/characters/bunny_rig.collection\"\n"
+  "load_dynamically: true\n"
+  ""
+}

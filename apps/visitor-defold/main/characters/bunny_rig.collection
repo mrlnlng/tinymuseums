@@ -1,0 +1,14 @@
+name: "bunny_rig"
+instances {
+  id: "rig"
+  prototype: "/main/rig.go"
+}
+instances {
+  id: "shadow"
+  prototype: "/main/shadow.go"
+}
+instances {
+  id: "bowtie"
+  prototype: "/main/pin.go"
+}
+scale_along_z: 0

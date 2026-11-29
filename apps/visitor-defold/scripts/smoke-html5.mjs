@@ -116,6 +116,16 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const fixtureMedia = join(app, 'out/fixture-media/pieces')
 const mapAll = () => Object.fromEntries([fixtureMedia, pieces].flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
+// out/fixture-media (the rest of the hall's art, exported from a local database by
+// tools/export-hall-pages.mjs) is gitignored, so CI has only the first bay's art in assets/pieces. A
+// painting further along that the hall reaches for answers 404 there, and that is not a failure: only
+// paintings this checkout has a file for are judged.
+const onDisk = new Set(Object.keys(mapAll()).map((k) => k.replace(/^\/pieces\/|(@\d+)?\.png$/g, '')))
+const judged = (name) => onDisk.has(name)
+const notOnDisk = (url) => {
+  const m = /\/pieces\/([^/@.]+)/.exec(url ?? '')
+  return m !== null && !judged(m[1])
+}
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 let page, errors, picks, taps, art, artFail, outfits, rigs
@@ -136,7 +146,7 @@ async function open() {
     else if (tag === 'TM_RIG' && a === 'outfit') outfits.push(text)
     else if (tag === 'TM_RIG' && a === 'ready') rigs.push(b)
     else if (tag === 'TM_BOOT') boots.push(text)
-    else if (/Failed to load resource: the server responded with a status of 404/.test(text) && expect404) return
+    else if (/Failed to load resource: the server responded with a status of 404/.test(text) && (expect404 || notOnDisk(m.location().url))) return
     // Defold 1.14.1 logs this once per resource.create_atlas call although the atlas is created and
     // draws (checked by the TM_ART markers, the gallery screenshot and the painting tap).
     else if (text === 'ERROR:RESOURCE: Empty resource path') return
@@ -156,12 +166,20 @@ function check(ok, line) {
   return ok
 }
 
-// The engine samples the mouse once a frame, so a press must outlast a frame to be seen.
+// The engine runs one frame per animation frame and samples the mouse once a frame, so a press and its
+// release must each span a whole frame to be seen. A fixed wait is not enough: on CI's software
+// renderer one frame can outlast it (a painting decoding), and press and release then share a frame.
+const frames = (n) => page.evaluate((n) => new Promise((done) => {
+  const step = () => (n-- > 0 ? requestAnimationFrame(step) : done())
+  step()
+}), n)
 async function press(x, y) {
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.waitForTimeout(100)
+  await frames(2)
   await page.mouse.up()
+  await frames(2)
   await page.waitForTimeout(300)
 }
 
@@ -221,7 +239,10 @@ const atPiece = await walkTo(points.piece.x, 0.5)
 await page.screenshot({ path: `${out}/html5-gallery.png` })
 passed = (await tap(`painting ${points.pieceName}`, points.piece, atPiece, points.pieceName)) && passed
 const all = await waitFor(() => points.remotes.every((n) => n in art), artWait)
-passed = check(all && Object.keys(artFail).length === 0, `all ${points.remotes.length} paintings arrived: ${points.remotes.map((n) => `${n} ${art[n] ?? 'missing'}ms`).join(', ')}`) && passed
+const failed = Object.keys(artFail).filter(judged)
+const absent = Object.keys(artFail).filter((n) => !judged(n))
+passed = check(all && failed.length === 0, `all ${points.remotes.length} paintings arrived: ${points.remotes.map((n) => `${n} ${art[n] ?? 'missing'}ms`).join(', ')}${failed.length ? `; failed: ${failed.join(', ')}` : ''}`) && passed
+if (absent.length) console.log(`     not in this checkout (404 expected): ${absent.join(', ')}`)
 await page.close()
 
 // Run 2: one painting's URL answers 404 (the mapping is renamed, the file is untouched).

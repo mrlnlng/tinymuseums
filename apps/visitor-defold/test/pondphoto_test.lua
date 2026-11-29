@@ -1,0 +1,74 @@
+-- lua/pondphoto.lua: the camera's owner rule, the upload key, base64, and the album and camera layouts.
+local P = require "lua.pondphoto"
+
+test("pondphoto: the camera is a wallet keepsake", function()
+  eq(P.owns_camera({ items = { "hat:blue", "keepsake:camera" } }), true)
+  eq(P.owns_camera({ items = { "keepsake:mp3-player" } }), false)
+  eq(P.owns_camera(nil), false)
+end)
+
+test("pondphoto: upload keys fit the route's rule", function()
+  local seen = {}
+  for i = 1, 50 do
+    local k = P.new_key()
+    ok(P.valid_key(k), "valid " .. k)
+    ok(not seen[k], "fresh"); seen[k] = true
+  end
+  eq(P.valid_key("short"), false)
+  eq(P.valid_key("has space has space has"), false)
+end)
+
+test("pondphoto: base64 decodes every padding and a data URL", function()
+  eq(P.base64_decode("aGVsbG8="), "hello")
+  eq(P.base64_decode("aGVsbG8hIQ=="), "hello!!")
+  eq(P.base64_decode("aGVsbG8hIT8/"), "hello!!??")
+  eq(P.base64_decode("data:image/jpeg;base64,/9j/4A=="), "\255\216\255\224")
+  ok(P.is_jpeg(P.base64_decode("data:image/jpeg;base64,/9j/4A==")))
+  eq(P.base64_decode("abc"), nil)
+  eq(P.base64_decode("a*cd"), nil)
+  local all = {}
+  for i = 0, 255 do all[#all + 1] = string.char(i) end
+  local raw = table.concat(all)
+  -- Encode with a reference loop, then decode.
+  local B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  local enc = {}
+  for i = 1, #raw, 3 do
+    local a, b, c = raw:byte(i, i + 2)
+    local v = a * 65536 + (b or 0) * 256 + (c or 0)
+    local q = { math.floor(v / 262144) % 64, math.floor(v / 4096) % 64, math.floor(v / 64) % 64, v % 64 }
+    enc[#enc + 1] = B:sub(q[1] + 1, q[1] + 1) .. B:sub(q[2] + 1, q[2] + 1) .. (b and B:sub(q[3] + 1, q[3] + 1) or "=") .. (c and B:sub(q[4] + 1, q[4] + 1) or "=")
+  end
+  eq(P.base64_decode(table.concat(enc)), raw)
+end)
+
+test("pondphoto: errors and dates", function()
+  eq(P.error_text("album_full", 409), P.ERRORS.album_full)
+  eq(P.error_text("anything", 429), P.ERRORS.rate_limited)
+  eq(P.error_text("weird", 500), "The photo could not be saved just now.")
+  eq(P.date_label("2026-11-29T08:00:00.000Z"), "29 Nov")
+  eq(P.date_label("nope"), "")
+end)
+
+test("pondphoto: the album on a phone is one column of 4:3 polaroids", function()
+  local a = P.album(390, 844, 2, 0)
+  eq(a.card.w, 358); eq(a.body.w, 326)
+  eq(#a.cells, 3)
+  eq(a.cells[1].x, a.cells[2].x)
+  near(a.cells[1].pic.h, 310 * 3 / 4, 1e-9)
+  ok(a.cells[2].y > a.cells[1].y + a.cells[1].h)
+  local wide = P.album(1200, 800, 5, 0)
+  ok(wide.cells[2].y == wide.cells[1].y, "a wide screen puts photos side by side")
+  ok(P.album(390, 844, 10, 0).max_scroll > 0)
+  local few = P.album(390, 844, 0, 0)
+  ok(few.card.h < 844 - 32 and math.abs(few.card.y + few.card.h / 2 - 422) < 1e-9, "a short album is a centred card")
+  eq(P.album(390, 844, 10, 0).card.h, 844 - 32)
+end)
+
+test("pondphoto: the viewfinder and polaroid fit the screen", function()
+  local v = P.viewfinder(390, 844)
+  eq(v.inset, 14)
+  eq(v.shutter.y, 844 - 14 - 18 - 72)
+  local p = P.polaroid(390, 844)
+  near(p.pic.w, 304.2, 1e-9); near(p.pic.h, 304.2 * 0.75, 1e-9)
+  ok(p.paper.y > 0 and p.buttons_y + 44 < 844)
+end)

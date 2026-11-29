@@ -5,6 +5,12 @@ key_trigger { input: KEY_D action: "right" }
 key_trigger { input: KEY_SPACE action: "jump" }
 key_trigger { input: KEY_UP action: "jump" }
 key_trigger { input: KEY_W action: "jump" }
+key_trigger { input: KEY_UP action: "up" }
+key_trigger { input: KEY_W action: "up" }
+key_trigger { input: KEY_DOWN action: "down" }
+key_trigger { input: KEY_S action: "down" }
+key_trigger { input: KEY_ENTER action: "enter" }
+key_trigger { input: KEY_E action: "enter" }
 key_trigger { input: KEY_ESC action: "back" }
 key_trigger { input: KEY_BACK action: "back" }
 # Touch screens report their first finger as the left mouse button, so this one binding is press,

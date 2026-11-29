@@ -33,6 +33,7 @@ function init(self)
   -- The rooms this build has (a collection proxy each in main/rooms.go); a door to any other stays shut.
   Session.rooms = { hall = true, atelier = true }
   Session.rooms.personal = true -- a member's room, named by Session.room_slug (main/room/room.script)
+  Session.rooms.pond = true
   -- Rooms call these from their own scripts. Posted, so the proxies' replies (proxy_loaded, proxy_unloaded)
   -- come back here and not to the room that asked.
   local me = msg.url("#")
@@ -48,9 +49,9 @@ function on_message(self, message_id, message, sender)
   end
   if message_id == hash("proxy_loaded") then
     msg.post(sender, "enable")
-    self.room, self.loading, self.busy = self.loading, nil, false
+    -- Still busy until the next frame: a "disable" sent before the "enable" lands is refused.
+    self.room, self.loading, self.settling = self.loading, nil, true
     probe("TM_ROOM enter " .. self.room .. " " .. Session.gen)
-    step(self)
   elseif message_id == hash("proxy_unloaded") then
     probe("TM_ROOM left " .. self.room .. " " .. Session.gen)
     self.room = nil
@@ -67,9 +68,11 @@ function on_message(self, message_id, message, sender)
   end
 end
 
--- Test builds (tiny.test_hooks = 1): window.__tmRoom = "leave" | "enter" drives the controller.
+-- Test builds (tiny.test_hooks = 1): window.__tmRoom = "leave" | "enter" | <room> drives the controller.
 function update(self)
+  if self.settling then self.settling, self.busy = false, false; step(self) end
   if not (html5 and Session.hooks) then return end
   local cmd = html5.run("var r=window.__tmRoom||'';window.__tmRoom='';r")
-  if cmd == "leave" then Session.leave() elseif cmd == "enter" then Session.enter("hall") end
+  if cmd == "leave" then Session.leave() elseif cmd == "enter" then Session.enter("hall")
+  elseif cmd ~= "" and Session.rooms[cmd] then Session.enter(cmd) end
 end

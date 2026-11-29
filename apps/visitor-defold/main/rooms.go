@@ -20,3 +20,9 @@ embedded_components {
   data: "collection: \"/main/room/room.collection\"\n"
   ""
 }
+embedded_components {
+  id: "pond"
+  type: "collectionproxy"
+  data: "collection: \"/main/pond/pond.collection\"\n"
+  ""
+}

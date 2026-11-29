@@ -1,0 +1,601 @@
+-- The member's gadgets in the pond (pondroom/keepsakes/Gadgets.tsx, PondCamera.tsx, AlbumPanel.tsx): a
+-- gadget button for a member who has found the camera, its menu, the viewfinder, the polaroid of a shot and
+-- the photo album. A shot is the room as drawn, without this view or the HUD; it is kept with POST
+-- /api/pond/photos (image/jpeg) under an Idempotency-Key, and the album lists GET /api/pond/photos.
+-- The web player grabs and encodes the shot in the page (a canvas has no other way out of the engine);
+-- other platforms show the gadget but say the camera is not ready there. Layout: lua/pondphoto.lua.
+local P = require "lua.pondphoto"
+local PondNet = require "main.pond.pondnet"
+local Session = require "main.session"
+
+local PRESS, BACK = hash("press"), hash("back")
+local AUDIO = "bootstrap:/audio#audio"
+local HUD = "bootstrap:/hud#hud"
+local probe = PondNet.probe
+local FONT_PX = { [hash("title")] = 48, [hash("body")] = 32, [hash("ui")] = 32 }
+
+local function rgb(hex, a)
+  return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
+end
+local BROWN, PINK, CREAM, PAPER = rgb(0x50291d), rgb(0xf6b8d0), rgb(0xfffaf0), rgb(0xfffdf7)
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+
+-- The page half: grabs the canvas right after the engine draws (a microtask still sees the drawing buffer),
+-- encodes the upload (at most 1600 px wide, under the route's cap) and a 4:3 preview; fetches album thumbnails.
+local JS = [[
+window.__tmCam = window.__tmCam || { shot: '', thumbs: {},
+  jpeg: function (src, sx, sy, sw, sh, w, h, cap) {
+    var c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h)
+    var g = c.getContext('2d'); g.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height)
+    for (var q = 0.88; q > 0.3; q -= 0.12) { var u = c.toDataURL('image/jpeg', q); if (u.length * 0.75 < cap) return u }
+    return ''
+  },
+  cover: function (src, W, H, w) {
+    var sw = W, sh = W * 3 / 4; if (sh > H) { sh = H; sw = H * 4 / 3 }
+    return this.jpeg(src, (W - sw) / 2, (H - sh) / 2, sw, sh, w, w * 3 / 4, 4e6)
+  },
+  capture: function (previewW) {
+    var self = this; self.shot = ''
+    Promise.resolve().then(function () {
+      try {
+        var cv = document.getElementById('canvas'); var k = Math.min(1, 1600 / cv.width)
+        var photo = self.jpeg(cv, 0, 0, cv.width, cv.height, cv.width * k, cv.height * k, 1450000)
+        var preview = self.cover(cv, cv.width, cv.height, previewW)
+        self.shot = photo && preview ? photo + '|' + preview : 'error'
+      } catch (e) { self.shot = 'error' }
+    })
+  },
+  thumb: function (id, url, w) {
+    var self = this; self.thumbs[id] = 'loading'
+    fetch(url, { credentials: 'include' }).then(function (r) { if (!r.ok) throw 0; return r.blob() })
+      .then(function (b) { return createImageBitmap(b) })
+      .then(function (bm) { self.thumbs[id] = self.cover(bm, bm.width, bm.height, w) || 'error' })
+      .catch(function () { self.thumbs[id] = 'error' })
+  },
+  take: function (id) { var t = this.thumbs[id] || ''; if (t !== 'loading' && t !== '') delete this.thumbs[id]; return t }
+}
+]]
+
+-- Nodes ------------------------------------------------------------------------------------------------
+
+local function node(self, texture, anim, parent)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_texture(n, texture or "fish"); gui.play_flipbook(n, anim or "white")
+  if parent then gui.set_parent(n, parent) end
+  gui.set_enabled(n, false)
+  return n
+end
+local function rounded(self, color, parent)
+  local n = node(self, "fish", "round", parent)
+  gui.set_slice9(n, vmath.vector4(48, 48, 48, 48))
+  gui.set_color(n, color)
+  return n
+end
+local function text(self, font, color, pivot, parent)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font); gui.set_color(n, color); gui.set_pivot(n, pivot or gui.PIVOT_CENTER)
+  if parent then gui.set_parent(n, parent) end
+  gui.set_enabled(n, false)
+  return n
+end
+
+-- Rects are CSS px, y down; origin: the parent's centre in CSS px, y down (nil for the screen).
+local function place(self, n, r, origin)
+  local ox, oy = origin and origin[1] or 0, origin and origin[2] or self.H
+  local cx, cy = r.x + r.w / 2, r.y + r.h / 2
+  gui.set_position(n, origin and vmath.vector3(cx - ox, oy - cy, 0) or vmath.vector3(cx, self.H - cy, 0))
+  gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+  gui.set_enabled(n, true)
+end
+local function place_round(self, n, r, radius, origin)
+  place(self, n, r, origin)
+  local k = radius / 48
+  gui.set_size(n, vmath.vector3(math.max(96, r.w / k), math.max(96, r.h / k), 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+end
+local function put(self, n, s, x, y, px, origin, wrap)
+  gui.set_text(n, s)
+  local k = px / FONT_PX[gui.get_font(n)]
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_line_break(n, wrap ~= nil)
+  if wrap then gui.set_size(n, vmath.vector3(wrap / k, 300, 0)) end
+  gui.set_position(n, origin and vmath.vector3(x - origin[1], origin[2] - y, 0) or vmath.vector3(x, self.H - y, 0))
+  gui.set_enabled(n, s ~= "")
+end
+local function width_of(n)
+  return resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), gui.get_text(n)).width * gui.get_scale(n).x
+end
+local function inside(r, x, y) return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h end
+
+-- A round button: a brown ring, its face and an icon.
+local function round_button(self, face, icon)
+  return { ring = node(self, "fish", "disc"), face = node(self, "fish", "disc"), icon = node(self, "fish", icon), colour = face }
+end
+local function place_button(self, b, r, icon_px)
+  gui.set_color(b.ring, BROWN); gui.set_color(b.face, b.colour)
+  place(self, b.ring, r)
+  place(self, b.face, { x = r.x + 2, y = r.y + 2, w = r.w - 4, h = r.h - 4 })
+  place(self, b.icon, { x = r.x + r.w / 2 - icon_px / 2, y = r.y + r.h / 2 - icon_px / 2, w = icon_px, h = icon_px })
+end
+-- A pill button with its words.
+local function pill(self, face)
+  return { ring = rounded(self, BROWN), face = rounded(self, face), label = text(self, "ui", BROWN) }
+end
+local function place_pill(self, b, label, x, y, h)
+  put(self, b.label, label:upper(), 0, 0, 13)
+  local w = width_of(b.label) + 40
+  place_round(self, b.ring, { x = x, y = y, w = w, h = h }, h / 2)
+  place_round(self, b.face, { x = x + 2, y = y + 2, w = w - 4, h = h - 4 }, h / 2 - 2)
+  put(self, b.label, label:upper(), x + w / 2, y + h / 2, 13)
+  return { x = x, y = y, w = w, h = h }
+end
+
+local function build(self)
+  self.toggle = round_button(self, rgb(0xfbf2e1), "icon-tool")
+  self.toggle_shadow = node(self, "fish", "disc"); gui.set_color(self.toggle_shadow, rgb(0x50291d, 0.25))
+  self.menu_ring = rounded(self, BROWN)
+  self.menu = rounded(self, rgb(0xfff6e5))
+  self.menu_heading = text(self, "ui", rgb(0x4a2e22), gui.PIVOT_W)
+  self.rows = {}
+  for i, def in ipairs({ { "catch-camera", "Digi-Cam", "Take photos" }, { "icon-album", "Photo album", "Your pictures" } }) do
+    self.rows[i] = { edge = rounded(self, rgb(0xe4d4ba)), face = rounded(self, CREAM), icon = node(self, "fish", def[1]),
+      name = text(self, "ui", rgb(0x4a2e22), gui.PIVOT_W), sub = text(self, "body", rgb(0x8a6249), gui.PIVOT_W), def = def }
+  end
+
+  -- The viewfinder.
+  self.frame = {}
+  for i = 1, 4 do self.frame[i] = node(self); gui.set_color(self.frame[i], rgb(0x9bd6de, 0.92)) end
+  self.corners = {}
+  for i = 1, 8 do self.corners[i] = node(self) end
+  self.rec = text(self, "ui", rgb(0xffffff), gui.PIVOT_W)
+  self.rec_dot = node(self, "fish", "disc"); gui.set_color(self.rec_dot, rgb(0xe0564f))
+  self.shutter_shadow = node(self, "fish", "disc"); gui.set_color(self.shutter_shadow, rgb(0, 0.35))
+  self.shutter_ring = node(self, "fish", "disc"); gui.set_color(self.shutter_ring, BROWN)
+  self.shutter_white = node(self, "fish", "disc")
+  self.shutter = node(self, "fish", "disc"); gui.set_color(self.shutter, PINK)
+  self.cam_close = round_button(self, CREAM, "icon-close")
+  self.cam_album = round_button(self, CREAM, "icon-album")
+  self.note = rounded(self, rgb(0xfffaf0, 0.92))
+  self.note_text = text(self, "body", BROWN)
+  self.flash = node(self)
+
+  -- The polaroid.
+  self.dim = node(self); gui.set_color(self.dim, rgb(0x0d121e, 0.62))
+  self.paper = node(self); gui.set_color(self.paper, PAPER)
+  self.photo = node(self, "fish", "white", self.paper)
+  self.caption = text(self, "title", BROWN, nil, self.paper)
+  self.retake = pill(self, CREAM)
+  self.keep = pill(self, PINK)
+  self.photo_error = text(self, "body", rgb(0xfff3df))
+
+  -- The album.
+  self.album_dim = node(self); gui.set_color(self.album_dim, rgb(0x0d121e, 0.62))
+  self.album_ring = rounded(self, BROWN)
+  self.album_card = rounded(self, CREAM)
+  self.album_title = text(self, "ui", BROWN, gui.PIVOT_W)
+  self.album_rule = node(self); gui.set_color(self.album_rule, rgb(0x8b5641, 0.28))
+  self.album_close = round_button(self, CREAM, "icon-close")
+  self.album_clip = node(self)
+  gui.set_clipping_mode(self.album_clip, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(self.album_clip, false)
+  self.album_count = text(self, "body", rgb(0x5a3524), gui.PIVOT_E, self.album_clip)
+  self.album_note = text(self, "body", rgb(0x5a3524), nil, self.album_clip)
+  self.cells = {}
+  self.new_edge = rounded(self, rgb(0xd8b98d), self.album_clip)
+  self.new_face = rounded(self, CREAM, self.album_clip)
+  self.new_icon = node(self, "fish", "icon-camera", self.album_clip)
+  self.new_label = text(self, "ui", rgb(0x8a6249), nil, self.album_clip)
+end
+
+local function cell(self, i)
+  if self.cells[i] then return self.cells[i] end
+  local c = { shadow = node(self, "fish", "white", self.album_clip), paper = node(self, "fish", "white", self.album_clip),
+    pic = node(self, "fish", "white", self.album_clip), caption = text(self, "title", BROWN, nil, self.album_clip) }
+  gui.set_color(c.shadow, rgb(0x50291d, 0.14)); gui.set_color(c.paper, PAPER); gui.set_color(c.pic, rgb(0xe9e1d2))
+  self.cells[i] = c
+  return c
+end
+
+-- State ------------------------------------------------------------------------------------------------
+
+local function hide_all(self)
+  for _, n in ipairs(self.every) do gui.set_enabled(n, false) end
+end
+
+local function busy(self) return self.view ~= nil or self.menu_open end
+
+local function tell_room(self)
+  local b = busy(self) or self.grabbing
+  if b ~= self.told then self.told = b; msg.post(self.room, "camera_busy", { busy = b }) end
+end
+
+local function set_view(self, view)
+  self.view, self.menu_open = view, false
+  msg.post(HUD, "cover", { on = view ~= nil })
+  tell_room(self)
+end
+
+local function release_photo(self)
+  if self.preview then gui.delete_texture(self.preview); self.preview = nil end
+  self.shot, self.photo_error_text, self.saving = nil, nil, false
+end
+
+local function release_album(self)
+  for id in pairs(self.thumbs) do gui.delete_texture("thumb-" .. id) end
+  self.thumbs, self.photos = {}, nil
+end
+
+local function note(self, s) self.note_msg, self.note_until = s, self.clock + 2.6 end
+
+local function texture_from(self, name, bytes)
+  local img = bytes and image.load(bytes)
+  if not img then return nil end
+  if not gui.new_texture(name, img.width, img.height, img.type, img.buffer, false) then return nil end
+  return name, img.width, img.height
+end
+
+-- A retry is sent from the room script's net update, and its answer arrives in that script, where gui.*
+-- cannot be called: answers wait here for this script's next update.
+local function later(self, fn)
+  return function(r) self.inbox[#self.inbox + 1] = function() fn(r) end end
+end
+
+local function snap(self)
+  if self.capturing then return end
+  if not html5 then note(self, "The camera works in the web player for now."); play("error") return end
+  self.capturing, self.capture_step = true, 0
+  play("click")
+  probe("TM_CAM snap")
+end
+
+local function keep(self)
+  if not self.shot or self.saving then return end
+  self.saving, self.photo_error_text = true, nil
+  local gen = self.gen
+  probe(("TM_CAM upload %d"):format(#self.shot.bytes))
+  PondNet.request({ method = "POST", path = "api/pond/photos", body = self.shot.bytes, content_type = "image/jpeg", key = self.shot.key,
+    done = later(self, function(r)
+      if gen ~= self.gen or not self.shot then return end
+      self.saving = false
+      local body = PondNet.decode(r.body)
+      if r.outcome == "ok" and type(body) == "table" and type(body.photo) == "table" then
+        play("confirm")
+        probe("TM_CAM kept " .. tostring(body.photo.id) .. " " .. r.status)
+        release_photo(self)
+        self.photos = nil
+        note(self, "Kept in your album")
+      else
+        play("error")
+        local err = type(body) == "table" and body.error or nil
+        self.photo_error_text = P.error_text(err, r.status)
+        probe("TM_CAM upload_failed " .. tostring(err or r.status))
+      end
+    end) })
+end
+
+local function open_album(self)
+  set_view(self, "album")
+  self.scroll = 0
+  play("open")
+  if self.photos then return end
+  self.album_state = "loading"
+  local gen = self.gen
+  PondNet.request({ path = "api/pond/photos", done = later(self, function(r)
+    if gen ~= self.gen then return end
+    local body = PondNet.decode(r.body)
+    if r.outcome == "ok" and type(body) == "table" and type(body.photos) == "table" then
+      self.photos, self.album_state = body.photos, "ready"
+      probe("TM_CAM album " .. #body.photos)
+      local w = math.floor(P.album(self.W, self.H, 0, 0).cells[1].pic.w * 2.5)
+      for _, p in ipairs(body.photos) do
+        if html5 and type(p.url) == "string" and type(p.id) == "string" then
+          html5.run(("window.__tmCam.thumb(%q,%q,%d)"):format(p.id, p.url, w))
+        end
+      end
+    else
+      self.album_state = r.status == 401 and "guest" or "error"
+    end
+  end) })
+end
+
+-- Layout -----------------------------------------------------------------------------------------------
+
+local function layout(self)
+  hide_all(self)
+  local W, H = self.W, self.H
+  local available = PondNet.member ~= nil and P.owns_camera(PondNet.wallet) and not self.room_busy
+  if not available and not self.view then return end
+  if available and not self.announced then self.announced = true; probe("TM_CAM gadget") end
+  local g = P.gadgets(W, H, #self.rows)
+  self.hits = {}
+  if not self.view and not self.capturing then
+    local t = g.toggle
+    place(self, self.toggle_shadow, { x = t.x, y = t.y + 4, w = t.w, h = t.h })
+    self.toggle.colour = self.menu_open and PINK or rgb(0xfbf2e1)
+    place(self, self.toggle.ring, t)
+    gui.set_color(self.toggle.ring, BROWN)
+    place(self, self.toggle.face, { x = t.x + 3, y = t.y + 3, w = t.w - 6, h = t.h - 6 })
+    gui.set_color(self.toggle.face, self.toggle.colour)
+    place(self, self.toggle.icon, { x = t.x + 13, y = t.y + 13, w = 26, h = 26 })
+    self.hits.toggle = t
+    if self.menu_open then
+      local m = g.menu
+      place_round(self, self.menu_ring, m, 18)
+      place_round(self, self.menu, { x = m.x + 3, y = m.y + 3, w = m.w - 6, h = m.h - 6 }, 15)
+      put(self, self.menu_heading, "GADGETS", m.x + 16, m.y + 22, 15)
+      for i, row in ipairs(self.rows) do
+        local r = g.rows[i]
+        place_round(self, row.edge, r, 12)
+        place_round(self, row.face, { x = r.x + 2, y = r.y + 2, w = r.w - 4, h = r.h - 4 }, 10)
+        place(self, row.icon, { x = r.x + 6 + 4, y = r.y + 6, w = 44, h = 44 })
+        put(self, row.name, row.def[2], r.x + 70, r.y + 20, 15)
+        put(self, row.sub, row.def[3], r.x + 70, r.y + 38, 12)
+        self.hits["row" .. i] = r
+      end
+      self.hits.menu = m
+    end
+  end
+
+  if self.view == "camera" and not (self.capturing and self.capture_step < 3) then
+    local v = P.viewfinder(W, H)
+    local i = v.inset
+    place(self, self.frame[1], { x = 0, y = 0, w = W, h = i })
+    place(self, self.frame[2], { x = 0, y = H - i, w = W, h = i })
+    place(self, self.frame[3], { x = 0, y = i, w = i, h = H - 2 * i })
+    place(self, self.frame[4], { x = W - i, y = i, w = i, h = H - 2 * i })
+    local c = v.corners
+    local marks = { { c.x, c.y, 36, 4 }, { c.x, c.y, 4, 36 }, { c.x + c.w - 36, c.y, 36, 4 }, { c.x + c.w - 4, c.y, 4, 36 },
+      { c.x, c.y + c.h - 4, 36, 4 }, { c.x, c.y + c.h - 36, 4, 36 }, { c.x + c.w - 36, c.y + c.h - 4, 36, 4 }, { c.x + c.w - 4, c.y + c.h - 36, 4, 36 } }
+    for k, m in ipairs(marks) do place(self, self.corners[k], { x = m[1], y = m[2], w = m[3], h = m[4] }) end
+    put(self, self.rec, "TINY", v.rec.x, v.rec.y + 10, 16)
+    local rw = width_of(self.rec)
+    if math.floor(self.clock * 1.4) % 2 == 0 then place(self, self.rec_dot, { x = v.rec.x + rw + 8, y = v.rec.y + 4, w = 11, h = 11 }) end
+    local s = v.shutter
+    local press = self.shutter_down and 0.94 or 1
+    local function scaled(r, k) return { x = r.x + r.w * (1 - k) / 2, y = r.y + r.h * (1 - k) / 2, w = r.w * k, h = r.h * k } end
+    place(self, self.shutter_shadow, scaled({ x = s.x - 3, y = s.y + 3, w = s.w + 6, h = s.h + 6 }, press))
+    place(self, self.shutter_ring, scaled({ x = s.x - 3, y = s.y - 3, w = s.w + 6, h = s.h + 6 }, press))
+    place(self, self.shutter_white, scaled(s, press))
+    place(self, self.shutter, scaled({ x = s.x + 5, y = s.y + 5, w = s.w - 10, h = s.h - 10 }, press))
+    place_button(self, self.cam_close, v.close, 22)
+    place_button(self, self.cam_album, v.album, 26)
+    self.hits.shutter, self.hits.cam_close, self.hits.cam_album = s, v.close, v.album
+  end
+  if self.note_msg and self.clock < (self.note_until or 0) and self.view ~= "album" then
+    local v = P.viewfinder(W, H)
+    put(self, self.note_text, self.note_msg, W / 2, v.note_y + 15, 13)
+    local w = width_of(self.note_text) + 28
+    place_round(self, self.note, { x = W / 2 - w / 2, y = v.note_y, w = w, h = 30 }, 15)
+    put(self, self.note_text, self.note_msg, W / 2, v.note_y + 15, 13)
+  end
+  if self.flash_at and self.clock - self.flash_at < 0.18 then
+    place(self, self.flash, { x = 0, y = 0, w = W, h = H })
+    gui.set_color(self.flash, vmath.vector4(1, 1, 1, 1 - (self.clock - self.flash_at) / 0.18))
+  end
+
+  if self.view == "camera" and self.shot then
+    local p = P.polaroid(W, H)
+    place(self, self.dim, { x = 0, y = 0, w = W, h = H })
+    local pp = p.paper
+    place(self, self.paper, pp)
+    gui.set_rotation(self.paper, vmath.vector3(0, 0, 2))
+    local function child(n, r)
+      gui.set_position(n, vmath.vector3(r.x + r.w / 2 - (pp.x + pp.w / 2), (pp.y + pp.h / 2) - (r.y + r.h / 2), 0))
+      gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+      gui.set_enabled(n, true)
+    end
+    if self.preview then gui.set_texture(self.photo, self.preview) end
+    child(self.photo, p.pic)
+    gui.set_text(self.caption, ("The pond - %s"):format(self.shot.date))
+    gui.set_scale(self.caption, vmath.vector3(18 / 48, 18 / 48, 1))
+    gui.set_position(self.caption, vmath.vector3(0, (pp.y + pp.h / 2) - p.caption_y, 0))
+    gui.set_enabled(self.caption, true)
+    local by = p.buttons_y
+    put(self, self.retake.label, "RETAKE", 0, 0, 13); local w1 = width_of(self.retake.label) + 40
+    put(self, self.keep.label, self.saving and "SAVING..." or "KEEP IN ALBUM", 0, 0, 13); local w2 = width_of(self.keep.label) + 40
+    local x = W / 2 - (w1 + 10 + w2) / 2
+    self.hits.retake = place_pill(self, self.retake, "Retake", x, by, 44)
+    self.hits.keep = place_pill(self, self.keep, self.saving and "Saving..." or "Keep in album", x + w1 + 10, by, 44)
+    if self.photo_error_text then put(self, self.photo_error, self.photo_error_text, W / 2, pp.y - 30, 13, nil, W - 48) end
+  end
+
+  if self.view == "album" then
+    local count = self.photos and #self.photos or 0
+    local a = P.album(W, H, count, self.scroll or 0)
+    self.album_layout = a
+    place(self, self.album_dim, { x = 0, y = 0, w = W, h = H })
+    place_round(self, self.album_ring, a.card, 22)
+    place_round(self, self.album_card, { x = a.card.x + 3, y = a.card.y + 3, w = a.card.w - 6, h = a.card.h - 6 }, 19)
+    put(self, self.album_title, "PHOTO ALBUM", a.head.x + 20, a.head.y + 34, 24)
+    place(self, self.album_rule, { x = a.card.x + 3, y = a.head.y + a.head.h, w = a.card.w - 6, h = 2 })
+    place_button(self, self.album_close, a.close, 22)
+    self.hits.album_close = a.close
+    local b = a.body
+    place(self, self.album_clip, { x = b.x - 10, y = b.y, w = b.w + 20, h = b.h })
+    gui.set_color(self.album_clip, vmath.vector4(1, 1, 1, 0))
+    local o = { b.x - 10 + (b.w + 20) / 2, b.y + b.h / 2 }
+    local function at(n, r) place(self, n, r, o) end
+    if self.album_state ~= "ready" then
+      put(self, self.album_note, self.album_state == "guest" and "Sign in to keep a photo album."
+        or self.album_state == "error" and "The album could not be fetched just now." or "Opening the album...", b.x + b.w / 2, b.y + 30, 15, o)
+      return
+    end
+    put(self, self.album_count, ("%d / %d photos"):format(count, P.ALBUM_SIZE), a.count.x + a.count.w, a.count.y - (self.scroll or 0) + 10, 15, o)
+    for i, photo in ipairs(self.photos) do
+      local c, r = cell(self, i), a.cells[i]
+      at(c.shadow, { x = r.x + 1, y = r.y + 4, w = r.w - 2, h = r.h })
+      at(c.paper, r)
+      local tex = self.thumbs[photo.id]
+      if tex then gui.set_texture(c.pic, "thumb-" .. photo.id); gui.set_color(c.pic, rgb(0xffffff))
+      else gui.set_texture(c.pic, "fish"); gui.play_flipbook(c.pic, "white"); gui.set_color(c.pic, rgb(0xe9e1d2)) end
+      at(c.pic, r.pic)
+      put(self, c.caption, P.date_label(photo.at), r.x + r.w / 2, r.pic.y + r.pic.h + 14, 15, o)
+    end
+    local r = a.cells[count + 1]
+    local tile = { x = r.x, y = r.y, w = r.w, h = 150 }
+    -- A full-paper border stands in for the web's dashed one.
+    place_round(self, self.new_edge, tile, 4, o)
+    place_round(self, self.new_face, { x = tile.x + 3, y = tile.y + 3, w = tile.w - 6, h = tile.h - 6 }, 2, o)
+    at(self.new_icon, { x = tile.x + tile.w / 2 - 18, y = tile.y + tile.h / 2 - 30, w = 36, h = 36 })
+    put(self, self.new_label, "TAKE A PHOTO", tile.x + tile.w / 2, tile.y + tile.h / 2 + 18, 13, o)
+    self.hits.new_photo = { x = tile.x, y = tile.y, w = tile.w, h = tile.h }
+  end
+end
+
+-- The capture: one frame with nothing of this view or the HUD drawn, then the page grabs the canvas after
+-- the next draw and hands the JPEGs back as base64.
+local function step_capture(self)
+  self.capture_step = self.capture_step + 1
+  if self.capture_step == 2 then
+    html5.run(("window.__tmCam.capture(%d)"):format(math.floor(P.polaroid(self.W, self.H).pic.w * 3)))
+  elseif self.capture_step >= 3 then
+    local got = html5.run("window.__tmCam.shot")
+    if got == "" then return end
+    self.capturing = false
+    msg.post(HUD, "cover", { on = true })
+    self.flash_at = self.clock
+    local photo64, preview64 = got:match("^([^|]+)|(.+)$")
+    local bytes = P.base64_decode(photo64)
+    local name = texture_from(self, "cam-preview-" .. self.gen, P.base64_decode(preview64))
+    if not (bytes and P.is_jpeg(bytes) and name) then
+      if name then gui.delete_texture(name) end
+      note(self, "The camera could not focus. Try again.")
+      play("error")
+      return probe("TM_CAM snap_failed")
+    end
+    self.preview = name
+    local t = os.date("!*t")
+    self.shot = { bytes = bytes, key = P.new_key(), date = P.date_label(("%04d-%02d-%02d"):format(t.year, t.month, t.day)) }
+    play("open")
+    probe(("TM_CAM shot %d"):format(#bytes))
+  end
+end
+
+function init(self)
+  msg.post(".", "acquire_input_focus")
+  self.room = msg.url(nil, "/pond", "pond")
+  self.clock, self.gen = 0, 1
+  self.thumbs, self.inbox = {}, {}
+  self.W, self.H = gui.get_width(), gui.get_height()
+  math.randomseed(os.time() + math.floor(os.clock() * 1e6))
+  if html5 then html5.run(JS) end
+  build(self)
+  -- Every node this view made, to hide in one pass.
+  self.every = {}
+  local function collect(t)
+    for k, v in pairs(t) do
+      if k ~= "colour" then
+        if type(v) == "userdata" then self.every[#self.every + 1] = v elseif type(v) == "table" then collect(v) end
+      end
+    end
+  end
+  collect({ self.toggle, self.toggle_shadow, self.menu_ring, self.menu, self.menu_heading, self.rows, self.frame, self.corners, self.rec,
+    self.rec_dot, self.shutter_shadow, self.shutter_ring, self.shutter_white, self.shutter, self.cam_close, self.cam_album, self.note,
+    self.note_text, self.flash, self.dim, self.paper, self.photo, self.caption, self.retake, self.keep, self.photo_error, self.album_dim,
+    self.album_ring, self.album_card, self.album_title, self.album_rule, self.album_close, self.album_clip, self.album_count,
+    self.album_note, self.new_edge, self.new_face, self.new_icon, self.new_label })
+  self.cells_known = 0
+end
+
+function final(self)
+  if self.view then msg.post(HUD, "cover", { on = false }) end
+  release_photo(self)
+  release_album(self)
+end
+
+function update(self, dt)
+  self.clock = self.clock + dt
+  self.W, self.H = gui.get_width(), gui.get_height()
+  local inbox = self.inbox
+  self.inbox = {}
+  for _, fn in ipairs(inbox) do fn() end
+  if self.capturing then step_capture(self) end
+  if html5 and self.photos then
+    for _, p in ipairs(self.photos) do
+      if not self.thumbs[p.id] and type(p.id) == "string" then
+        local got = html5.run(("window.__tmCam.take(%q)"):format(p.id))
+        if got ~= "" and got ~= "loading" and got ~= "error" then
+          if texture_from(self, "thumb-" .. p.id, P.base64_decode(got)) then self.thumbs[p.id] = true end
+        elseif got == "error" then self.thumbs[p.id] = false end
+      end
+    end
+  end
+  -- New cells join the hide-all list as the album grows.
+  for i = self.cells_known + 1, #self.cells do
+    local c = self.cells[i]
+    for _, n in pairs(c) do self.every[#self.every + 1] = n end
+    self.cells_known = i
+  end
+  layout(self)
+  if self.grabbing and not self.pressing then self.grabbing = false end
+  tell_room(self)
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("room_busy") then self.room_busy = message.busy end
+end
+
+local function act(self, x, y)
+  local h = self.hits or {}
+  if self.view == "camera" and self.shot then
+    if inside(h.retake, x, y) then play("close"); release_photo(self)
+    elseif inside(h.keep, x, y) then keep(self) end
+    return true
+  end
+  if self.view == "camera" then
+    if inside(h.shutter, x, y) then snap(self)
+    elseif inside(h.cam_close, x, y) then play("close"); set_view(self, nil)
+    elseif inside(h.cam_album, x, y) then open_album(self) end
+    return true
+  end
+  if self.view == "album" then
+    if inside(h.album_close, x, y) then play("close"); set_view(self, nil)
+    elseif inside(h.new_photo, x, y) then set_view(self, "camera"); play("open") end
+    return true
+  end
+  if inside(h.toggle, x, y) then
+    self.menu_open = not self.menu_open
+    play(self.menu_open and "open" or "close")
+    return true
+  end
+  if self.menu_open then
+    if inside(h.row1, x, y) then set_view(self, "camera"); play("open"); probe("TM_CAM open")
+    elseif inside(h.row2, x, y) then open_album(self)
+    elseif not inside(h.menu, x, y) then self.menu_open = false end
+    return true
+  end
+  return false
+end
+
+function on_input(self, action_id, action)
+  if action_id == BACK and action.pressed and (self.view or self.menu_open) then
+    if self.shot then release_photo(self) else set_view(self, nil) end
+    play("close")
+    return true
+  end
+  if action_id == nil and self.view == "album" and self.pressing and self.album_layout then
+    self.scroll = math.max(0, math.min(self.album_layout.max_scroll, (self.scroll or 0) + action.dy))
+    return true
+  end
+  if action_id ~= PRESS then return self.view ~= nil end
+  local x, y = action.x, self.H - action.y
+  local h = self.hits or {}
+  local mine = (self.view ~= nil or self.menu_open or inside(h.toggle, x, y)) and true or false
+  if action.pressed then
+    self.pressing = mine
+    if mine then
+      self.grabbing = true
+      tell_room(self)
+      self.shutter_down = self.view == "camera" and inside(h.shutter, x, y)
+    end
+    return mine
+  end
+  if action.released then
+    self.shutter_down = false
+    local was = self.pressing and true or false
+    self.pressing = false
+    if was then act(self, x, y) end
+    return was
+  end
+  return mine
+end

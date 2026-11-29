@@ -1,0 +1,135 @@
+images {
+  image: "/assets/pond/fish-pond-sign.png"
+}
+images {
+  image: "/assets/pond/fish-score-sign.png"
+}
+images {
+  image: "/assets/pond/fish-bucket.png"
+}
+images {
+  image: "/assets/pond/fish-float.png"
+}
+images {
+  image: "/assets/pond/fish-float-hook.png"
+}
+images {
+  image: "/assets/pond/fish-rod.png"
+}
+images {
+  image: "/assets/pond/fish-fishing-hat.png"
+}
+images {
+  image: "/assets/pond/fish-splash.png"
+}
+images {
+  image: "/assets/pond/fish-net.png"
+}
+images {
+  image: "/assets/pond/species-star-snapper.png"
+}
+images {
+  image: "/assets/pond/species-crab.png"
+}
+images {
+  image: "/assets/pond/species-puffer.png"
+}
+images {
+  image: "/assets/pond/species-blobfish.png"
+}
+images {
+  image: "/assets/pond/catch-anglerfish.png"
+}
+images {
+  image: "/assets/pond/catch-blobfish.png"
+}
+images {
+  image: "/assets/pond/catch-camera.png"
+}
+images {
+  image: "/assets/pond/catch-crab.png"
+}
+images {
+  image: "/assets/pond/catch-deep-fine.png"
+}
+images {
+  image: "/assets/pond/catch-deep-masterpiece.png"
+}
+images {
+  image: "/assets/pond/catch-deep-sashimi.png"
+}
+images {
+  image: "/assets/pond/catch-hermit-crab.png"
+}
+images {
+  image: "/assets/pond/catch-mp3-player.png"
+}
+images {
+  image: "/assets/pond/catch-painter-shrimp.png"
+}
+images {
+  image: "/assets/pond/catch-party-clownfish.png"
+}
+images {
+  image: "/assets/pond/catch-puffer.png"
+}
+images {
+  image: "/assets/pond/catch-salmon-nigiri.png"
+}
+images {
+  image: "/assets/pond/catch-star-snapper.png"
+}
+images {
+  image: "/assets/pond/catch-starry-goldfish.png"
+}
+images {
+  image: "/assets/pond/catch-sunken-crown.png"
+}
+images {
+  image: "/assets/pond/catch-tempura-shrimp.png"
+}
+images {
+  image: "/assets/pond/catch-treasure-chest.png"
+}
+images {
+  image: "/assets/pond/catch-treasure-sashimi.png"
+}
+images {
+  image: "/assets/pond/catch-venus-cat.png"
+}
+images {
+  image: "/assets/pond/white.png"
+}
+images {
+  image: "/assets/pond/round.png"
+}
+images {
+  image: "/assets/pond/disc.png"
+}
+images {
+  image: "/assets/pond/icon-rod.png"
+}
+images {
+  image: "/assets/pond/pearl.png"
+}
+images {
+  image: "/assets/pond/rays.png"
+}
+images {
+  image: "/assets/pond/icon-tool.png"
+}
+images {
+  image: "/assets/pond/icon-album.png"
+}
+images {
+  image: "/assets/pond/icon-camera.png"
+}
+images {
+  image: "/assets/pond/icon-close.png"
+}
+images {
+  image: "/assets/pond/ring.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

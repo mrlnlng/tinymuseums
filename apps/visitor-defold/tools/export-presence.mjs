@@ -62,7 +62,74 @@ const art = {
     <circle cy="1" r="7" fill="${INK}" fill-opacity="0.3" filter="url(#s)"/><circle r="7" fill="#fff8e8"/></svg>`,
 }
 
+// The player card (museum.css .player-card*): its body and tail, the door button (lit, unlit), the glow
+// its door pulses with, a heart, and the window onto each wallpaper (closed: filtered dark).
+const CARD = '#fbf4e6', SHADOW = 'rgb(58,29,18)'
+// .player-card: radius 18, shadow 0 3px 8px rgb(58 29 18 / 30%). 60 px of card in 12 px of shadow room.
+art.card = `<svg xmlns="http://www.w3.org/2000/svg" width="252" height="252">
+  <defs><filter id="s" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter></defs>
+  <rect x="36" y="45" width="180" height="180" rx="54" fill="${SHADOW}" fill-opacity="0.3" filter="url(#s)"/>
+  <rect x="36" y="36" width="180" height="180" rx="54" fill="${CARD}"/></svg>`
+// ::after: a 20 x 10 triangle under the card.
+art['card-tail'] = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30"><path d="M0 0H60L30 30z" fill="${CARD}"/></svg>`
+// .player-card-door: 42 px, 3.5 px #fbeee0 border, shadow 0 2px 5px; the icon fills its 35 px inside.
+const door = (bg, frame, leaf, knob) => `<svg xmlns="http://www.w3.org/2000/svg" width="162" height="162" viewBox="-27 -27 54 54">
+  <defs><filter id="s" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.5"/></filter></defs>
+  <circle cy="2" r="21" fill="${SHADOW}" fill-opacity="0.3" filter="url(#s)"/>
+  <circle r="19.25" fill="${bg}" stroke="#fbeee0" stroke-width="3.5"/>
+  <svg x="-17.5" y="-17.5" width="35" height="35" viewBox="-12 -14 24 26"><path d="M-7 10v-17a7 7 0 0 1 14 0v17z" fill="${frame}"/>
+  <path d="M-7 10v-17a7 7 0 0 1 7-7v26z" fill="${leaf}"/><circle cx="3.5" cy="2" r="1.3" fill="${knob}"/></svg></svg>`
+art['door-open'] = door(SCRIPT, '#fbeee0', '#ffd27a', SCRIPT)
+art['door-shut'] = door('#b8a497', '#8a6a58', '#8a6a58', '#fbeee0')
+// player-card-glow: a 5 px rgb(255 217 138 / 55%) ring about the 42 px door at the pulse's height.
+art['door-glow'] = `<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156" viewBox="-26 -26 52 52">
+  <circle r="26" fill="rgb(255,217,138)" fill-opacity="0.55"/></svg>`
+// The heart the hearts line shows at 13 px: drawn white, tinted full or empty.
+art.heart = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="21" viewBox="0 0 24 21">
+  <path d="M12 21C5 15 0 11 0 6A6 6 0 0 1 12 3A6 6 0 0 1 24 6C24 11 19 15 12 21z" fill="#fff"/></svg>`
+
 for (const [name, svg] of Object.entries(art)) {
   await sharp(Buffer.from(svg)).png().toFile(join(out, `${name}.png`))
   console.log(`assets/presence/${name}.png`)
+}
+
+// .player-card-window: 50 x 58, a 3 px #b5552f border, radius 25 25 4 4, the wallpaper at 140% of its width,
+// centred and repeated, over #f3e3c7. Closed: no wallpaper, #6b4225, brightness(0.55) sepia(0.4).
+const WIN_W = 150, WIN_H = 174
+const shape = (inset) => {
+  const r = 75 - inset, b = 12 - inset, w = WIN_W - 2 * inset, h = WIN_H - 2 * inset
+  return `M${inset} ${inset + r}A${r} ${r} 0 0 1 ${inset + r} ${inset}H${inset + w - r}A${r} ${r} 0 0 1 ${inset + w} ${inset + r}V${inset + h - b}`
+    + `A${b} ${b} 0 0 1 ${inset + w - b} ${inset + h}H${inset + b}A${b} ${b} 0 0 1 ${inset} ${inset + h - b}z`
+}
+function filtered(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) * 0.55)
+  const a = 0.4
+  const R = (0.393 + 0.607 * (1 - a)) * r + (0.769 - 0.769 * (1 - a)) * g + (0.189 - 0.189 * (1 - a)) * b
+  const G = (0.349 - 0.349 * (1 - a)) * r + (0.686 + 0.314 * (1 - a)) * g + (0.168 - 0.168 * (1 - a)) * b
+  const B = (0.272 - 0.272 * (1 - a)) * r + (0.534 - 0.534 * (1 - a)) * g + (0.131 + 0.869 * (1 - a)) * b
+  return '#' + [R, G, B].map((v) => Math.round(Math.min(255, v)).toString(16).padStart(2, '0')).join('')
+}
+const outline = (border) => `<path d="${shape(4.5)}" fill="none" stroke="${border}" stroke-width="9"/>`
+const frame = (fill, border) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${WIN_W}" height="${WIN_H}">
+  <path d="${shape(0)}" fill="${fill}"/>${outline(border)}</svg>`)
+const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${WIN_W}" height="${WIN_H}"><path d="${shape(0)}" fill="#fff"/></svg>`)
+await sharp(frame('#f3e3c7', '#b5552f')).png().toFile(join(out, 'window.png'))
+await sharp(frame(filtered('#6b4225'), filtered('#b5552f'))).png().toFile(join(out, 'window-closed.png'))
+console.log('assets/presence/window.png, window-closed.png')
+for (const paper of ['cream', 'plaster', 'peach-stripes', 'pink-stripes', 'blue-floral', 'ornate']) {
+  const source = join(app, `assets/room/wallpaper-${paper}.png`)
+  const meta = await sharp(source).metadata()
+  const tw = Math.round(WIN_W * 1.4), th = Math.max(1, Math.round((tw * meta.height) / meta.width))
+  const tile = await sharp(source).resize(tw, th).png().toBuffer()
+  // Centred, then repeated up and down to fill the pane.
+  const first = Math.round((WIN_H - th) / 2)
+  const layers = []
+  for (let y = first - Math.ceil(first / th) * th; y < WIN_H; y += th) layers.push({ input: tile, left: Math.round((WIN_W - tw) / 2) + tw, top: y + th })
+  const bed = await sharp({ create: { width: tw * 2 + WIN_W, height: WIN_H + 2 * th, channels: 4, background: '#f3e3c7' } })
+    .composite(layers).png().toBuffer()
+  const pane = await sharp(bed).extract({ left: tw, top: th, width: WIN_W, height: WIN_H })
+    .composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer()
+  const border = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${WIN_W}" height="${WIN_H}">${outline('#b5552f')}</svg>`)
+  await sharp(pane).composite([{ input: border }]).png().toFile(join(out, `window-${paper}.png`))
+  console.log(`assets/presence/window-${paper}.png`)
 }

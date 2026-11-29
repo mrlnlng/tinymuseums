@@ -11,7 +11,7 @@ local SAMPLES = 4
 local QUIET_GAP = 0.6
 local RESUME = 0.2
 
-function M.new() return setmetatable({ entries = {}, size = 0 }, { __index = M }) end
+function M.new() return setmetatable({ entries = {}, size = 0, arrivals = 0 }, { __index = M }) end
 
 function M:clear() self.entries = {}; self.size = 0 end
 
@@ -21,7 +21,8 @@ function M:heard(peer, now)
   if e and peer.seq <= e.seq then return end
   local sample = { at = now, x = peer.x, vx = peer.vx, d = peer.d or 0 }
   if not e then
-    e = { pid = peer.pid, samples = { sample } }
+    self.arrivals = self.arrivals + 1
+    e = { pid = peer.pid, samples = { sample }, n = self.arrivals }
     self.entries[peer.pid] = e
     self.size = self.size + 1
   else
@@ -71,15 +72,15 @@ local function position_at(samples, at)
   return last.x + last.vx * math.min(at - last.at, MAX_EXTRAPOLATION), last.vx, last.d
 end
 
--- Everyone, placed where they stood INTERPOLATION_DELAY ago, in pid order (a stable draw order).
+-- Everyone, placed where they stood INTERPOLATION_DELAY ago, in the order they arrived (the web's Map order).
 function M:visitors(now)
   local list = {}
   for _, e in pairs(self.entries) do
     local x, vx, d = position_at(e.samples, now - M.INTERPOLATION_DELAY)
     list[#list + 1] = { pid = e.pid, name = e.name, home = e.home, look = e.look, top = e.top, facing = e.facing,
-      sit = e.sit, helm = e.helm, cup = e.cup, x = x, vx = vx, d = d, said = e.said }
+      sit = e.sit, helm = e.helm, cup = e.cup, x = x, vx = vx, d = d, said = e.said, n = e.n }
   end
-  table.sort(list, function(a, b) return a.pid < b.pid end)
+  table.sort(list, function(a, b) return a.n < b.n end)
   return list
 end
 

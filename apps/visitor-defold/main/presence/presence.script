@@ -138,7 +138,6 @@ function update(self, dt)
   Here.here = #all + 1
   local people = {}
   for i, v in ipairs(all) do people[i] = { pid = v.pid, name = v.name } end
-  table.sort(people, function(a, c) return a.pid < c.pid end)
   Here.people = people
   local self_x = me and me.x or 0
   table.sort(all, function(a, c)
@@ -179,7 +178,7 @@ function update(self, dt)
       local repeat_n = (names[v.name] or 0) + 1
       names[v.name] = repeat_n
       visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, x = v.x,
-        head = b.centerY + b.height / 2 + hop, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home,
+        head = b.centerY + b.height / 2 + hop, center = b.centerY + hop, height = b.height, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home,
         behind = me ~= nil and math.abs(v.x - me.x) < 0.3 }
     end
   end

@@ -37,4 +37,46 @@ images {
 images {
   image: "/assets/presence/knob.png"
 }
+images {
+  image: "/assets/presence/card.png"
+}
+images {
+  image: "/assets/presence/card-tail.png"
+}
+images {
+  image: "/assets/presence/door-open.png"
+}
+images {
+  image: "/assets/presence/door-shut.png"
+}
+images {
+  image: "/assets/presence/door-glow.png"
+}
+images {
+  image: "/assets/presence/heart.png"
+}
+images {
+  image: "/assets/presence/window.png"
+}
+images {
+  image: "/assets/presence/window-closed.png"
+}
+images {
+  image: "/assets/presence/window-cream.png"
+}
+images {
+  image: "/assets/presence/window-plaster.png"
+}
+images {
+  image: "/assets/presence/window-peach-stripes.png"
+}
+images {
+  image: "/assets/presence/window-pink-stripes.png"
+}
+images {
+  image: "/assets/presence/window-blue-floral.png"
+}
+images {
+  image: "/assets/presence/window-ornate.png"
+}
 extrude_borders: 2

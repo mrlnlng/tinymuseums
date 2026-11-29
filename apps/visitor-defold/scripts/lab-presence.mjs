@@ -31,9 +31,11 @@ mkdirSync(out, { recursive: true })
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
 const randomPid = () => Math.random().toString(36).slice(2, 14).padEnd(12, 'x')
-const ticketFor = async (seed, native = false) => {
+// Every page's visitor has a closed room, the native one an open room (the player card's two looks).
+const OPEN_HOME = 'r-labroom1', SHUT_HOME = 'r-shutroom'
+const ticketFor = async (seed, native = false, home = SHUT_HOME) => {
   const exp = Date.now() + (native ? 60_000 : 600_000)
-  const ticket = await signTicket({ pid: randomPid(), name: nameFromSeed(seed), room: ROOM, exp, ...(native ? { kind: 'native' } : {}) }, SECRET)
+  const ticket = await signTicket({ pid: randomPid(), name: nameFromSeed(seed), room: ROOM, exp, home, ...(native ? { kind: 'native' } : {}) }, SECRET)
   return { ticket, exp, url: `http://127.0.0.1:${ROOM_PORT}` }
 }
 
@@ -47,6 +49,9 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' })
     return res.end(JSON.stringify(await ticketFor(seed)))
   }
+  const json = (body) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
+  if (path === `/api/rooms/${OPEN_HOME}`) return json({ open: true, published: [{ id: 'wall1', kind: 'finish', ref: 'wallpaper-pink-stripes', zone: 'wallpaper', x: 0 }, { id: 'base1', kind: 'finish', ref: 'baseboard-short', zone: 'baseboard', x: 0 }] })
+  if (path === `/api/rooms/${SHUT_HOME}`) return json({ open: false })
   if (path.startsWith('/api/')) return res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"not_found"}')
   const file = normalize(join(root, path === '/' ? 'index.html' : path))
   if (!file.startsWith(root) || !existsSync(file)) return res.writeHead(404).end()
@@ -80,7 +85,7 @@ async function press(page, x, y) {
 
 const failures = []
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-let bot
+let bot, botBeat, botState
 try {
   const visitor = async (label) => {
     const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
@@ -88,7 +93,7 @@ try {
     const lines = []
     page.on('console', (m) => {
       const t = m.text()
-      if (t.startsWith('TM_PRESENCE') || t.startsWith('TM_CHAT') || /error/i.test(t)) { lines.push(t); console.log(`${label}: ${t}`) }
+      if (/^TM_(PRESENCE|CHAT|CARD|DBG)/.test(t) || /error/i.test(t)) { lines.push(t); console.log(`${label}: ${t}`) }
     })
     page.on('pageerror', (e) => { lines.push(`pageerror ${e.message}`); console.log(`${label}: pageerror ${e.message}`) })
     await page.goto(`${origin}/index.html`)
@@ -118,7 +123,7 @@ try {
   await b.page.screenshot({ path: join(out, 'b-sees-a.png') })
 
   // The third visitor, as the installed app connects: no Origin, a native ticket. Node's WebSocket sends no Origin.
-  const grant = await ticketFor(424242, true)
+  const grant = await ticketFor(424242, true, OPEN_HOME)
   bot = new WebSocket(`ws://127.0.0.1:${ROOM_PORT}/room/${ROOM}-s0`)
   const botName = nameFromSeed(424242)
   const welcome = await new Promise((resolve, reject) => {
@@ -129,7 +134,11 @@ try {
   })
   const xs = welcome.peers.map((p) => p.x).sort((p, q) => p - q)
   const botX = (xs[0] ?? 0) - 0.9
-  bot.send(JSON.stringify({ t: 'state', x: botX, vx: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false, seq: Date.now() }))
+  botState = { t: 'state', x: botX, vx: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false }
+  const beat = () => bot.send(JSON.stringify({ ...botState, seq: Date.now() }))
+  beat()
+  // A heartbeat, as presence.ts keeps one (the room forgets a visitor silent for 12 s).
+  botBeat = setInterval(beat, 3000)
   await waitFor(a, new RegExp(`^TM_PRESENCE visitor ${botName} cat`))
   await a.page.waitForTimeout(800)
   bot.send(JSON.stringify({ t: 'say', text: 'Hello from the bench!', seq: Date.now() + 1 }))
@@ -207,10 +216,46 @@ try {
   await a.page.waitForTimeout(400)
   await a.page.screenshot({ path: join(out, 'a-history-after-reload.png') })
   await a.page.keyboard.press('Escape')
+
+  // Player cards (player-card.ts): tap the native visitor (an open room), then B (a closed one), then the
+  // lit door, which enters the room (Session.visit).
+  const hitOf = async (name) => {
+    const re = new RegExp(`^TM_PRESENCE hit ${name} at `)
+    await waitFor(a, re)
+    const line = a.lines.findLast((l) => re.test(l))
+    const [, x, y] = line?.match(/ at (-?\d+) (-?\d+)$/) ?? []
+    return [Number(x), Number(y)]
+  }
+  await a.page.waitForTimeout(1200)
+  const [bx, by] = await hitOf(botName)
+  from = a.lines.length
+  await press(a.page, bx, by)
+  await waitFor(a, new RegExp(`^TM_CARD open ${botName} ${OPEN_HOME}$`), 10_000, from)
+  await waitFor(a, new RegExp(`^TM_CARD door Visit ${botName}'s room wallpaper-pink-stripes 1/5$`), 10_000, from)
+  await a.page.waitForTimeout(600)
+  await a.page.screenshot({ path: join(out, 'a-card-open.png') })
+  const bName = (a.lines.find((l) => /^TM_PRESENCE visitor .+ bunny$/.test(l)) ?? '').replace(/^TM_PRESENCE visitor (.+) bunny$/, '$1')
+  const [qx, qy] = await hitOf(bName)
+  from = a.lines.length
+  await press(a.page, qx, qy)
+  await waitFor(a, new RegExp(`^TM_CARD door ${bName}'s room is closed`), 10_000, from)
+  await a.page.waitForTimeout(600)
+  await a.page.screenshot({ path: join(out, 'a-card-closed.png') })
+  // Back to the open card, then its door.
+  from = a.lines.length
+  await press(a.page, bx, by)
+  await waitFor(a, /^TM_CARD door Visit /, 10_000, from)
+  const doorAt = await waitFor(a, /^TM_CARD lit door at /, 10_000, from)
+  const [, dx, dy] = doorAt?.match(/ at (-?[\d.]+) (-?[\d.]+)$/) ?? []
+  await a.page.waitForTimeout(400)
+  from = a.lines.length
+  await press(a.page, Number(dx), Number(dy))
+  await waitFor(a, new RegExp(`^TM_CARD visit ${OPEN_HOME}$`), 5_000, from)
   console.log(`room server: ${welcome.peers.length} peers before the bot joined`)
 } catch (e) {
   failures.push(String(e?.stack ?? e))
 } finally {
+  clearInterval(botBeat)
   bot?.close()
   await browser.close()
   server.close()

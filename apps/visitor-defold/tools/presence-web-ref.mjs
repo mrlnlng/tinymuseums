@@ -40,10 +40,10 @@ const bundle = await build({
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 })
-// The card's room: open, cozy wallpaper "stripes" if the catalogue has it, else the default.
+// The card's room: open, pink-stripes wallpaper and the short baseboard (6 points: one heart of five).
 await page.route('**/api/rooms/lab-room1', (route) => route.fulfill({
   status: 200, contentType: 'application/json',
-  body: JSON.stringify({ open: true, published: { v: 1, placements: [] } }),
+  body: JSON.stringify({ open: true, published: [{ id: 'wall1', kind: 'finish', ref: 'wallpaper-pink-stripes', zone: 'wallpaper', x: 0 }, { id: 'base1', kind: 'finish', ref: 'baseboard-short', zone: 'baseboard', x: 0 }] }),
 }))
 await page.route('**/api/rooms/lab-shut1', (route) => route.fulfill({
   status: 200, contentType: 'application/json', body: JSON.stringify({ open: false }),
@@ -77,7 +77,7 @@ async function measure(name) {
     for (const sel of ['.chat-toggle', '.chat-count', '.chat-panel', '.chat-head', '.chat-here', '.chat-mute-all', '.chat-history',
       '.chat-line', '.chat-form', '.chat-input', '.chat-send', '.chat-note', '.chat-people', '.chat-people li', '.chat-mute',
       '.walk-alone', '.walk-alone-switch', '.walk-alone-hint', '.player-card', '.player-card-window', '.player-card-name',
-      '.player-card-hearts', '.player-card-door']) {
+      '.player-card-hearts', '.player-card-hearts span', '.player-card-door']) {
       const all = [...document.querySelectorAll(`#tm-ref ${sel}`)].filter((n) => !n.hidden && n.getClientRects().length)
       if (all.length) r[sel] = all.map((n) => { const b = n.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 10) / 10) })
     }
@@ -115,12 +115,12 @@ await page.keyboard.press('Escape')
 await page.waitForTimeout(300)
 
 await page.evaluate(() => { window.__card.toggle('p-a', 'Plum Otter', 'lab-room1'); window.__card.place('p-a', 195, 420, 390) })
-await page.waitForTimeout(800)
+await page.waitForTimeout(1500)
 await page.evaluate(() => window.__card.place('p-a', 195, 420, 390))
 await measure('card')
 await page.screenshot({ path: join(out, 'web-card-open.png') })
 await page.evaluate(() => { window.__card.hide(); window.__card.toggle('p-b', 'Mossy Wren', 'lab-shut1'); window.__card.place('p-b', 60, 420, 390) })
-await page.waitForTimeout(800)
+await page.waitForTimeout(1500)
 await page.evaluate(() => window.__card.place('p-b', 60, 420, 390))
 await measure('card-closed')
 await page.screenshot({ path: join(out, 'web-card-closed.png') })

@@ -32,13 +32,18 @@ function init(self)
   self.cycles = 0
   -- The rooms this build has (a collection proxy each in main/rooms.go); a door to any other stays shut.
   Session.rooms = { hall = true }
-  Session.enter = function(room) self.pending[#self.pending + 1] = room; step(self) end
-  Session.leave = function() self.pending[#self.pending + 1] = false; step(self) end
+  Session.rooms.personal = true -- a member's room, named by Session.room_slug (main/room/room.script)
+  -- Through a message: a proxy answers whoever posted to it, and a room or the HUD may be the caller.
+  Session.enter = function(room) msg.post("bootstrap:/rooms#rooms", "enter", { room = room }) end
+  Session.leave = function() msg.post("bootstrap:/rooms#rooms", "enter", { room = "" }) end
   Session.enter("hall")
 end
 
 function on_message(self, message_id, message, sender)
-  if message_id == hash("proxy_loaded") then
+  if message_id == hash("enter") then
+    self.pending[#self.pending + 1] = message.room ~= "" and message.room or false
+    step(self)
+  elseif message_id == hash("proxy_loaded") then
     msg.post(sender, "enable")
     self.room, self.loading, self.busy = self.loading, nil, false
     probe("TM_ROOM enter " .. self.room .. " " .. Session.gen)

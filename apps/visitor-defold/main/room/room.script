@@ -1,0 +1,337 @@
+-- A member's personal room (apps/web/src/features/rooms/personal/room.ts, PersonalRoom.tsx): the room
+-- named by Session.room_slug, as GET /api/bootstrap?room=<slug> describes it, drawn from lua/room.lua.
+-- The visitor walks it as in the hall; the door at its left end leads back, and its owner turns the
+-- Open sign.
+local Camera = require "lua.camera"
+local Traversal = require "lua.traversal"
+local Pointer = require "lua.pointer"
+local Rig = require "lua.rig"
+local Net = require "lua.net"
+local Outfit = require "lua.outfit"
+local C = require "lua.config"
+local Art = require "lua.art"
+local Room = require "lua.room"
+local Spec = require "lua.cozy_spec"
+local Session = require "main.session"
+local Site = require "main.site"
+local Account = require "main.account"
+local fixture = require "main.fixture"
+local Walker = require "main.room.walker"
+
+local TAP_PX = 12
+local RADIUS = 9 -- backdrop tiles exist this far either side of the camera
+local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
+local AUDIO = "bootstrap:/audio#audio"
+local SHADOW = vmath.vector4(0x2a / 255, 0x14 / 255, 0x0c / 255, 1)
+local SHADE = vmath.vector4(0x22 / 255, 0x10 / 255, 0x0a / 255, 1)
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+-- Tints are premultiplied, as the sprite material blends.
+local function spawn(image, x, y, z, w, h, flip, tint)
+  local id = factory.create("#things", vmath.vector3(x, y, z))
+  local url = msg.url(nil, id, "sprite")
+  go.set(url, "size", vmath.vector3(w, h, 0))
+  sprite.play_flipbook(url, image)
+  if flip then sprite.set_hflip(url, true) end
+  if tint then go.set(url, "tint", tint) end
+  return id, url
+end
+
+local function decode(body)
+  local ok, value = pcall(json.decode, body or "", { decode_null_as_userdata = true })
+  return ok and value or nil
+end
+
+-- The pictures' sizes (tools/export-room.mjs), for the wallpaper's tile height and the door's width.
+local function image_size(name)
+  local size = Spec.sizes[name]
+  if not size then return 1, 1 end
+  return size[1], size[2]
+end
+
+-- The dark of a dirty room, as one runtime texture (cozy.ts paintShade).
+local function paint_shade(self)
+  local alpha, at = Room.shade(Room.light(self.arrangement), self.width)
+  local S = Room.SHADE
+  local buf = buffer.create(S.columns * S.rows, { { name = hash("rgba"), type = buffer.VALUE_TYPE_UINT8, count = 4 } })
+  local stream = buffer.get_stream(buf, hash("rgba"))
+  -- Rows bottom-up for the texture, colour premultiplied as the sprite material blends.
+  for row = 0, S.rows - 1 do
+    for col = 0, S.columns - 1 do
+      local a = alpha[(S.rows - 1 - row) * S.columns + col + 1]
+      local i = (row * S.columns + col) * 4
+      stream[i + 1] = math.floor(SHADE.x * a + 0.5)
+      stream[i + 2] = math.floor(SHADE.y * a + 0.5)
+      stream[i + 3] = math.floor(SHADE.z * a + 0.5)
+      stream[i + 4] = a
+    end
+  end
+  local path = "/room/shade" .. self.shade_n .. ".texturec"
+  self.shade_n = self.shade_n + 1
+  resource.create_texture(path, { width = S.columns, height = S.rows, type = graphics.TEXTURE_TYPE_2D, format = graphics.TEXTURE_FORMAT_RGBA }, buf)
+  local atlas_path = path:gsub("texturec$", "texturesetc")
+  local atlas = resource.create_atlas(atlas_path, Art.atlas("shade", path, S.columns, S.rows))
+  if not self.shade_id then
+    self.shade_id = factory.create("#things", vmath.vector3(at.x, at.y, S.z))
+    self.shade_url = msg.url(nil, self.shade_id, "sprite")
+  end
+  go.set_position(vmath.vector3(at.x, at.y, S.z), self.shade_id)
+  go.set(self.shade_url, "size", vmath.vector3(at.w, at.h, 0))
+  go.set(self.shade_url, "image", atlas)
+  sprite.play_flipbook(self.shade_url, "shade")
+  if self.shade_res then resource.release(self.shade_res.atlas); resource.release(self.shade_res.path) end
+  self.shade_res = { path = path, atlas = atlas_path }
+end
+
+-- Every placement and its extras; called again whenever the arrangement changes.
+local function show_arrangement(self)
+  for _, id in ipairs(self.thing_ids or {}) do go.delete(id) end
+  for _, cover in ipairs(self.covers or {}) do for _, id in pairs(cover.tiles) do go.delete(id) end end
+  self.thing_ids, self.covers = {}, {}
+  self.items = Room.items(self.arrangement, self.width)
+  local ids = self.thing_ids
+  for _, it in ipairs(self.items) do
+    if it.cover then
+      self.covers[#self.covers + 1] = { strip = { image = it.image, x0 = it.x0, x1 = it.x1, bottom = it.bottom, top = it.top, tile_w = it.tile_w, z = it.z }, tiles = {} }
+    else
+      ids[#ids + 1] = spawn(it.image, it.x, it.y, it.z, it.w, it.h, it.flip)
+      it.go = ids[#ids]
+      if it.silhouette then
+        local s = it.silhouette
+        ids[#ids + 1] = spawn(it.image, it.x + s.dx, it.y + s.dy, it.z - 0.002, it.w, it.h, it.flip, vmath.vector4(SHADOW.x * s.alpha, SHADOW.y * s.alpha, SHADOW.z * s.alpha, s.alpha))
+      end
+      if it.contact then
+        local c = it.contact
+        ids[#ids + 1] = spawn("soft", c.x, c.y, it.z - 0.004, c.w, c.h, false, vmath.vector4(SHADOW.x * 0.55, SHADOW.y * 0.55, SHADOW.z * 0.55, 0.55))
+      end
+      if it.cord then
+        local c = it.cord
+        ids[#ids + 1] = spawn("white", c.x, c.y, it.z, c.w, c.h, false, vmath.vector4(0x3a / 255, 0x2a / 255, 0x24 / 255, 1))
+      end
+    end
+  end
+  self.strips = Room.backdrop(self.arrangement, self.width, image_size)
+  for _, tiles in pairs(self.tiles or {}) do for _, id in pairs(tiles) do go.delete(id) end end
+  self.tiles = {}
+  paint_shade(self)
+end
+
+-- Backdrop and wear tiles near the camera.
+local function sync_tiles(self, cx)
+  local function sync(key, strip, have)
+    local keep = {}
+    for _, t in ipairs(Room.tiles(strip, cx - RADIUS, cx + RADIUS)) do
+      local k = t.col .. ":" .. t.row
+      keep[k] = true
+      if not have[k] then have[k] = spawn(strip.image, t.x, t.y, strip.z, t.w, t.h) end
+    end
+    for k, id in pairs(have) do if not keep[k] then go.delete(id); have[k] = nil end end
+  end
+  for i, strip in ipairs(self.strips) do
+    self.tiles[i] = self.tiles[i] or {}
+    sync(i, strip, self.tiles[i])
+  end
+  for _, cover in ipairs(self.covers) do sync(nil, cover.strip, cover.tiles) end
+end
+
+local function place_signs(self)
+  local S = Room.SIGNS
+  -- placeLabel: a sign's font is its width times a ratio, in world units; the fonts are 32 (ui) and 48 (title) px.
+  go.set_position(vmath.vector3(S.plate.x, S.plate.y, 0.25), "plate")
+  go.set_scale(S.plate.width * 0.2 / 32, "plate")
+  local named = self.view.ownerName ~= nil and type(self.view.ownerName) == "string"
+  msg.post("name#sprite", named and "enable" or "disable")
+  msg.post("name_text#label", named and "enable" or "disable")
+  if named then
+    local em = S.name.width * 0.17
+    go.set_position(vmath.vector3(S.name.x, S.name.y, 0.25), "name")
+    go.set("name#sprite", "size", vmath.vector3(S.name.width, S.name.height, 0))
+    -- The board's text box starts 1.5 em down (the ropes) and ends 0.2 em from the bottom.
+    go.set_position(vmath.vector3(S.name.x, S.name.y - (1.5 - 0.2) / 2 * em, 0.26), "name_text")
+    go.set_scale(em * Room.name_scale(self.view.ownerName) / 48, "name_text")
+    label.set_text("name_text#label", self.view.ownerName)
+  end
+  local em = S.open.width * 0.16
+  go.set_position(vmath.vector3(S.open.x, S.open.y, 0.25), "open")
+  go.set("open#sprite", "size", vmath.vector3(S.open.width, S.open.height, 0))
+  go.set_position(vmath.vector3(S.open.x, S.open.y - 1.55 / 2 * em, 0.26), "open_text")
+  go.set_scale(em / 48, "open_text")
+end
+
+local function show_open(self)
+  sprite.play_flipbook("open#sprite", self.open and "door-sign-open" or "door-sign-closed")
+  label.set_text("open_text#label", self.open and "Open" or "Closed")
+  go.set("open_text#label", "color", self.open and vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 1) or vmath.vector4(0xf6 / 255, 0xe2 / 255, 0xb8 / 255, 1))
+end
+
+local function build(self, view)
+  self.view = view
+  self.width = tonumber(view.width) or 20
+  self.can_edit = view.canEdit == true
+  self.open = view.open == true
+  Session.in_own_room = self.can_edit -- the house hides in your own room
+  self.arrangement = Room.kept(type(view.placements) == "table" and view.placements or {})
+  local door_h = Room.DOOR_HEIGHT
+  local dw, dh = image_size("door")
+  self.door = { x = Room.DOOR_X, y = Room.DOOR_BASE + door_h / 2, w = door_h * dw / dh, h = door_h }
+  spawn("door", self.door.x, self.door.y, 0.2, self.door.w, self.door.h)
+  place_signs(self)
+  show_open(self)
+  show_arrangement(self)
+  self.max_x = self.width - Room.WALK_GAP
+  self.ready = true
+  probe(("TM_PERSONAL %s things=%d width=%d edit=%s open=%s"):format(view.slug, #self.items, self.width, tostring(self.can_edit), tostring(self.open)))
+end
+
+local function load_room(self)
+  local room_gen = Session.gen
+  local function transport(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r)
+      if room_gen == Session.gen then done(r.status, r.response, r.headers) end
+    end, headers, body)
+  end
+  self.net = Net.new(transport, self.api_base)
+  self.net:set_member(nil, Account.token)
+  local slug = Session.room_slug or ""
+  self.net:request({ path = "api/bootstrap?room=" .. slug, done = function(r)
+    local boot = r.outcome == "ok" and decode(r.body) or nil
+    if type(boot) ~= "table" or type(boot.room) ~= "table" then
+      probe("TM_PERSONAL fail " .. slug .. " " .. tostring(r.status))
+      play("error")
+      return Session.enter("hall")
+    end
+    if boot.room.ownerName == json.null then boot.room.ownerName = nil end
+    build(self, boot.room)
+  end })
+  -- Who is visiting (X-TM-Member on the owner's writes) and what they wear, as the hall reads them.
+  self.net:request({ path = "api/me", done = function(me)
+    local m = me.outcome == "ok" and decode(me.body) or nil
+    local id = type(m) == "table" and type(m.member) == "table" and m.member.id or nil
+    if type(id) ~= "string" then return end
+    self.net.member = id
+    self.net:request({ path = "api/me/slots", done = function(r)
+      local slots = r.outcome == "ok" and decode(r.body) or nil
+      local stored = type(slots) == "table" and type(slots.slots) == "table" and slots.slots.outfit or nil
+      local ok, doc = pcall(function() return type(stored) == "table" and Outfit.upgrade(stored.version, stored.doc) or nil end)
+      if not ok or not doc then return end
+      local kind, dress, bow, top = Outfit.worn(doc)
+      self.outfit = { dress = dress, bow = bow, top = top }
+      Walker.load(self, Walker.RIGS[kind] and kind or "bunny")
+      Walker.apply_outfit(self)
+    end })
+  end })
+end
+
+-- The owner turns the sign; it turns back with an error if it could not be saved (room.ts setOpen).
+local function turn_sign(self)
+  if self.turning then return end
+  self.turning = true
+  self.open = not self.open
+  show_open(self)
+  self.net:request({ method = "POST", path = "api/rooms/" .. self.view.slug .. "/open", body = json.encode({ open = self.open }), done = function(r)
+    self.turning = false
+    if r.outcome == "ok" then return play(self.open and "unlock" or "lock") end
+    self.open = not self.open
+    show_open(self)
+    play("error")
+  end })
+end
+
+function init(self)
+  msg.post(AUDIO, "music", { track = "room" }) -- SoundProvider.tsx ROOM_TRACK; silent until it ships
+  msg.post(".", "acquire_input_focus")
+  self.bunny = fixture.bunny
+  self.rig = Rig.state("right")
+  Walker.load(self, "bunny")
+  self.t = Traversal.new()
+  -- room.ts onShown: a visitor comes in just clear of the door.
+  self.t:reset(Room.DOOR_X + Room.DOOR_CLEAR)
+  self.facing = Traversal.FIRST_FACING
+  self.last_x = self.t.x
+  self.pointer = Pointer.new()
+  self.min_x, self.max_x = Room.MIN_X, 20
+  self.shade_n = 0
+  self.tiles, self.covers, self.strips = {}, {}, {}
+  self.api_base = Site.base("tiny.api_base")
+  if self.api_base then load_room(self) else probe("TM_PERSONAL fail no api") end
+end
+
+function final(self)
+  Session.in_own_room = false
+  if self.shade_res then resource.release(self.shade_res.atlas); resource.release(self.shade_res.path) end
+end
+
+function update(self, dt)
+  if self.net then self.net:update(dt) end
+  local ww, wh = window.get_size()
+  local fh = Camera.frustum_height(ww, wh)
+  local vw = fh * ww / wh
+  local t = self.t
+  t:set_view(vw / ww, vw)
+  local count, step = Traversal.steps(dt)
+  for _ = 1, count do t:update(step, self.min_x, self.max_x) end
+  if t:take_jump() then play("jump") end
+  local cx = Camera.bounded_x(t.camera_x, vw, 0, self.width or 20)
+  if cx ~= t.camera_x then t.velocity = 0 end
+  t.camera_x = cx
+  self.camera_y = Camera.center_y(fh)
+  go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
+  go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
+  if self.ready then sync_tiles(self, cx) end
+
+  local velocity = dt > 0 and (t.x - self.last_x) / dt or 0
+  self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
+  self.last_x = t.x
+  local pose = t:jump_pose()
+  local b = self.bunny
+  Rig.step(self.rig, dt, math.abs(velocity) > 0.05, self.facing < 0 and "left" or "right", math.abs(velocity) / C.move.maxSpeed, 1, pose)
+  go.set_position(vmath.vector3(t.x, b.centerY + t.height, b.z), "bunny")
+  if self.rig_go then
+    Walker.pose(self, dt, t, b)
+  else
+    if self.facing ~= self.sprite_facing then
+      self.sprite_facing = self.facing
+      sprite.play_flipbook("bunny#sprite", self.facing < 0 and b.left or b.anim)
+    end
+    go.set("bunny#sprite", "size", vmath.vector3(b.width * (1 - pose.squash), b.height * (1 + pose.squash), 0))
+  end
+  go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
+end
+
+local function inside(box, x, y) return math.abs(x - box.x) <= box.w / 2 and math.abs(y - box.y) <= box.h / 2 end
+
+function on_input(self, action_id, action)
+  local t = self.t
+  if action_id == LEFT or action_id == RIGHT then
+    local name = action_id == LEFT and "left" or "right"
+    if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end
+  elseif action_id == JUMP then
+    if action.pressed then t:jump() end
+  elseif action_id == PRESS then
+    if action.pressed then
+      Pointer.press(self.pointer, action.screen_x, action.screen_y)
+      t:press(action.screen_x)
+    elseif action.released then
+      local what = Pointer.release(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale())
+      if what then t:release() end
+      if what == "tap" and self.ready then
+        local ww, wh = window.get_size()
+        local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
+        local S = Room.SIGNS.open
+        if self.can_edit and inside({ x = S.x, y = S.y, w = S.width, h = S.height }, wx, wy) then
+          turn_sign(self)
+        elseif inside(self.door, wx, wy) then
+          play("click")
+          probe("TM_DOOR hall enter")
+          Session.enter("hall")
+        end
+      end
+    end
+  elseif action_id == nil then
+    if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then t:drag(action.screen_x) end
+  end
+end

@@ -8,3 +8,9 @@ embedded_components {
   data: "collection: \"/main/hall.collection\"\n"
   ""
 }
+embedded_components {
+  id: "personal"
+  type: "collectionproxy"
+  data: "collection: \"/main/room/room.collection\"\n"
+  ""
+}

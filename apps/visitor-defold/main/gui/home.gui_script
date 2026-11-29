@@ -1,0 +1,75 @@
+-- The house beside the settings button (ScreenChrome.tsx "My room"): the visitor's own room, from
+-- anywhere but that room. POST /api/rooms/home names it (making it the first time). Also
+-- Session.visit(slug), which enters any member's room, and on the web a ?room=<slug> address.
+local Session = require "main.session"
+local Site = require "main.site"
+local Account = require "main.account"
+local Net = require "lua.net"
+
+local SIZE, MARGIN, GAP = 47, 8.5, 2 -- the settings button's size and corner (hud.gui_script), the web's 8 px gap less its ring
+local AUDIO = "bootstrap:/audio#audio"
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function layout(self)
+  local w, h = gui.get_width(), gui.get_height()
+  local top = 0
+  local ok, safe = pcall(window.get_safe_area)
+  if ok and type(safe) == "table" and safe.top then top = safe.top / window.get_display_scale() end
+  gui.set_position(self.button, vmath.vector3(w - MARGIN - SIZE * 1.5 - GAP, h - top - MARGIN - SIZE / 2, 0))
+end
+
+local function go_home(self)
+  if self.asking then return end
+  self.asking = true
+  self.net:set_member(Account.member and Account.member.id or nil, Account.token)
+  self.net:request({ method = "POST", path = "api/rooms/home", done = function(r)
+    self.asking = false
+    local ok, body = pcall(json.decode, r.body or "")
+    if r.outcome == "ok" and ok and type(body) == "table" and type(body.slug) == "string" then
+      msg.post(AUDIO, "play", { name = "click" })
+      return Session.visit(body.slug)
+    end
+    probe("TM_HOME " .. tostring(r.status))
+    -- Signed out: an installed app signs in (the web page is signed in by the site itself).
+    if r.status == 401 and not html5 then msg.post("bootstrap:/account#account", "sign_in") else msg.post(AUDIO, "play", { name = "error" }) end
+  end })
+end
+
+function init(self)
+  self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(SIZE, SIZE, 0))
+  gui.set_texture(self.button, "home")
+  gui.play_flipbook(self.button, "icon-home")
+  gui.set_render_order(2)
+  local base = Site.base("tiny.api_base")
+  self.net = base and Net.new(function(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+  end, base)
+  if not self.net then gui.set_enabled(self.button, false) end
+  Session.visit = function(slug)
+    Session.room_slug = slug
+    Session.enter("personal")
+  end
+  layout(self)
+end
+
+function update(self, dt)
+  if not self.focused then
+    self.focused = true
+    msg.post(".", "acquire_input_focus")
+    -- /museum/r/<slug> on the web is ?room=<slug> here.
+    local slug = html5 and html5.run("(new URLSearchParams(location.search).get('room')||'').replace(/[^a-z0-9-]/g,'')") or ""
+    if slug ~= "" and Session.enter then Session.visit(slug) end
+  end
+  if self.net then self.net:update(dt) end
+  gui.set_enabled(self.button, self.net ~= nil and not Session.in_own_room)
+  layout(self)
+end
+
+function on_input(self, action_id, action)
+  if action_id ~= hash("press") or not gui.is_enabled(self.button) or not gui.pick_node(self.button, action.x, action.y) then return false end
+  if action.released then go_home(self) end
+  return true
+end

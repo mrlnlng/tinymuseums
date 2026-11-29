@@ -1,0 +1,164 @@
+// The personal room lab: serves an HTML5 bundle with a fake rooms API (scripts/fixture-rooms.json, two
+// rooms read from a local database) and drives it at 390x844, DPR 3:
+//   - a guest visits r-cozy by its address (?room=), sees it (TM_PERSONAL) and leaves by the door;
+//   - the owner of r-closet taps the house, lands in their own room, and turns the Open sign (and back).
+// Screenshots go to the out dir. The fake API keeps the server's rules that the game leans on: a draft
+// version check (409 with the server's draft), the member header on writes, 401 for the house signed out.
+// Usage: node scripts/room-lab.mjs [bundle-dir] [out-dir]
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { readFileSync, mkdirSync } from 'node:fs'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+
+const app = fileURLToPath(new URL('..', import.meta.url))
+const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
+const out = process.argv[3] ?? join(app, 'out/room-lab')
+mkdirSync(out, { recursive: true })
+const W = 390, H = 844
+const OWNER = '11111111-1111-4111-8111-111111111111'
+const fixture = JSON.parse(readFileSync(join(app, 'scripts/fixture-rooms.json'), 'utf8'))
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
+
+export const state = { member: null, rooms: {}, writes: [] }
+function reset() {
+  state.rooms = {}
+  for (const [key, view] of Object.entries(fixture)) {
+    state.rooms[view.slug] = { view: structuredClone(view), owner: key === 'closet' ? OWNER : null, draft: structuredClone(view.placements), version: 1, open: view.open }
+  }
+}
+reset()
+
+const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+const readBody = (req) => new Promise((ok) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => ok(s)) })
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x')
+  let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '')
+  if (path.endsWith('/')) path += 'index.html'
+  const me = state.member
+  const editor = (room) => room && room.owner && room.owner === me && req.headers['x-tm-member'] === me
+  if (path === '/api/bootstrap') {
+    const slug = url.searchParams.get('room')
+    if (!slug) return json(res, 200, { v: 1, doors: [] })
+    const room = state.rooms[slug]
+    if (!room || (!room.open && room.owner !== me)) return json(res, 404, { error: 'not_found' })
+    return json(res, 200, { v: 1, doors: [], room: { ...room.view, placements: room.view.placements, open: room.open, canEdit: room.owner !== null && room.owner === me } })
+  }
+  if (path === '/api/me') return json(res, 200, { member: me ? { id: me, email: 'owner@example.test' } : null })
+  if (path === '/api/me/slots') return me && req.headers['x-tm-member'] === me ? json(res, 200, { slots: {} }) : res.writeHead(409).end()
+  if (path === '/api/rooms/home' && req.method === 'POST') {
+    if (!me) return json(res, 401, { error: 'unauthorized' })
+    return json(res, 200, { slug: Object.keys(state.rooms).find((s) => state.rooms[s].owner === me) })
+  }
+  const m = path.match(/^\/api\/rooms\/([^/]+)(?:\/(draft|publish|open))?$/)
+  if (m) {
+    const room = state.rooms[m[1]]
+    const action = m[2]
+    if (!action && req.method === 'GET') {
+      if (!room || (!room.open && room.owner !== me)) return json(res, 404, { error: 'not_found' })
+      const canEdit = room.owner === me
+      return json(res, 200, { slug: m[1], theme: 'cozy', kind: 'personal', published: room.view.placements, canEdit, open: room.open,
+        ...(canEdit ? { draft: room.draft, draftVersion: room.version } : {}) })
+    }
+    if (!editor(room)) return json(res, room ? 403 : 404, { error: room ? 'forbidden' : 'not_found' })
+    const body = JSON.parse((await readBody(req)) || '{}')
+    state.writes.push({ action, body })
+    if (action === 'open') { room.open = body.open === true; return json(res, 200, { open: room.open }) }
+    if (action === 'draft') {
+      if (body.version !== room.version) return json(res, 409, { error: 'conflict', version: room.version, draft: room.draft })
+      room.draft = body.placements; room.version += 1
+      return json(res, 200, { ok: true, version: room.version })
+    }
+    if (action === 'publish') {
+      if (body.version !== undefined && body.version !== room.version) return json(res, 409, { error: 'conflict' })
+      room.view.placements = structuredClone(room.draft)
+      return json(res, 200, { ok: true, publishedAt: new Date().toISOString() })
+    }
+  }
+  if (path.startsWith('/api/')) return res.writeHead(404).end()
+  try {
+    const body = await readFile(join(root, path))
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body)
+  } catch {
+    res.writeHead(404).end()
+  }
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+const base = `http://127.0.0.1:${server.address().port}/`
+
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+let page, lines, errors
+let failed = 0
+function check(ok, line) {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`)
+  if (!ok) { failed++; console.log('     seen: ' + lines.slice(-8).join(' | ')) }
+  return ok
+}
+async function open(query = '') {
+  if (page) await page.close()
+  page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+  lines = []; errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (msg) => {
+    const text = msg.text().trim()
+    if (text.startsWith('TM_')) lines.push(text)
+    else if (text === 'ERROR:RESOURCE: Empty resource path' || /status of 404/.test(text)) return
+    else if (msg.type() === 'error' || /ERROR/.test(text)) errors.push(text)
+  })
+  await page.goto(base + query)
+}
+async function waitFor(re, ms = 20000) {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    const hit = lines.find((l) => re.test(l))
+    if (hit) return hit
+    await page.waitForTimeout(100)
+  }
+  return null
+}
+const frames = (n) => page.evaluate((n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step() }), n)
+export async function press(x, y) {
+  await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(100); await frames(2)
+  await page.mouse.up(); await frames(2); await page.waitForTimeout(300)
+}
+// lua/camera.lua on this screen: 3.6 units across; the camera is bounded to the room's [0, width].
+const fh = Math.max(6.4, 3.6 / (W / H))
+const camY = fh * (0.7766 - 0.5)
+const toScreen = (x, y, camX) => ({ x: W / 2 + (x - camX) * H / fh, y: H / 2 - (y - camY) * H / fh })
+const camAtStart = 1.8 // the walk starts at DOOR_X + DOOR_CLEAR = 1.85, inside the left bound 1.8
+
+// 1. A guest visits by address, and leaves by the door.
+await open('?room=r-cozy')
+check(Boolean(await waitFor(/^TM_PERSONAL r-cozy things=\d+ width=20 edit=false open=true/)), 'a guest sees r-cozy')
+await page.waitForTimeout(2500)
+await page.screenshot({ path: join(out, 'visit-cozy.png') })
+const door = toScreen(1.0, 1.0, camAtStart)
+lines.length = 0
+await press(door.x, door.y)
+check(Boolean(await waitFor(/^TM_ROOM enter hall/)), 'the door leads back to the hall')
+
+// 2. The owner goes home by the house, and turns the sign.
+state.member = OWNER
+await open('')
+await waitFor(/^TM_ROOM enter hall/)
+await page.waitForTimeout(1500)
+lines.length = 0
+await press(W - 8.5 - 47 * 1.5 - 2, 8.5 + 47 / 2)
+check(Boolean(await waitFor(/^TM_PERSONAL r-closet things=\d+ width=12 edit=true open=true/)), 'the house leads to the owner\'s room')
+await page.waitForTimeout(2500)
+await page.screenshot({ path: join(out, 'home-closet.png') })
+const sign = toScreen(0.994, 0.86, camAtStart) // lua/room.lua SIGNS.open
+await press(sign.x, sign.y)
+await page.waitForTimeout(800)
+check(state.rooms['r-closet'].open === false, 'the owner turns the sign to Closed')
+await page.screenshot({ path: join(out, 'home-closet-closed.png') })
+await press(sign.x, sign.y)
+await page.waitForTimeout(800)
+check(state.rooms['r-closet'].open === true, 'and back to Open')
+
+check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`)
+await browser.close()
+server.close()
+process.exit(failed ? 1 : 0)

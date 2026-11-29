@@ -20,8 +20,8 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
 | --- | --- |
 | 0 · portable foundation | Done on this host. CI workflow written (`.github/workflows/defold.yml`), not yet run on GitHub |
 | 1 · engine core | Mostly done. Open: the decode stall (below), separate world and interface scaling (no interface exists yet), on-device numbers |
-| 2 · characters, look, interface | The bunny rig walks the hall with its chest bow; costumes switch by mesh. Other bodies, shadows, idle motion, interface, audio, accessibility open |
-| 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client, server sign-in for installed apps and native presence tickets (awaiting review), members' letters synced, photo uploads idempotent, replaced media retired after 30 days. The hall reads the member's outfit on the web. Manifests not started |
+| 2 · characters, look, interface | All four bodies (bunny, cat, otter, Bruce) with costumes by mesh, the chest bow's spring, idle breathing, twitches and blinks; the hall's scenery; the hall's sounds and music; a settings panel; the screen-reader list follows the camera. Open: blinks while walking, the jump pose, shadows, `layers.ts` conflicts, the cafe cat's loop, the sign and gift-shop text, tapping doors and props, streaming the other bodies' textures |
+| 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client, server sign-in for installed apps and native presence tickets (awaiting review), installed-app sign-in in the game (phones by app scheme, desktop by loopback, token in the platform's secure store; not yet run on a device), members' letters synced, photo uploads idempotent, replaced media retired after 30 days, hall pages carry a revision and a cache age. The hall reads the member's outfit. Open: device runs, writing the outfit back, content-hashed frame keys, CDN rules for owner-only media |
 | 4-7 | Not started |
 
 ## Phase 0
@@ -305,12 +305,40 @@ outfits from the server slot.
   presence service part was unit-tested only. `npm run db:schema` adds the column and table (idempotent).
 - The app's side of installed-app sign-in: `lua/signin.lua` makes the PKCE pair and state (SHA-256 and the
   random source are passed in: `crypt.hash_sha256` in the engine), builds the `/native/sign-in` address,
-  accepts only a `tinymuseums://auth` link carrying its state, and builds the token exchange; `lua/net.lua`
+  accepts only a return link carrying its state, and builds the token exchange; `lua/net.lua`
   sends `Authorization: Bearer` with `X-TM-Member` for a native session. 4 tests, and base64url checked
-  against Node on 500 random inputs (0 differences). Not wired: opening the system browser, receiving the
-  link (iOS needs a URL scheme and a native extension to hand the link to Lua; Windows a protocol handler
-  and single-instance forwarding) and keeping the token in the Keychain or Windows' protected storage
-  (native extensions, built on Defold's cloud build server or a self-hosted one: the owner's call).
+  against Node on 500 random inputs (0 differences).
+- Installed-app sign-in, wired into the game (built on Defold's cloud build server, the owner's call):
+  - **Where:** an Account row in the settings panel (`main/gui/hud.gui_script`; not on the web, which the
+    site's cookie signs in). It sends `sign_in` or `sign_out` to `main/account/account.script` in the
+    bootstrap collection, which opens the system browser (`sys.open_url`) at `/native/sign-in`.
+  - **Coming back, phones:** the return address is the app id as a scheme,
+    `com.inspiratiq.tinymuseums://auth` (RFC 8252 7.1; `[ios] url_schemes` and `[android] package` in
+    `game.project`). `extension-iac` 1.6.0 hands the link to Lua, which replaces the iOS native extension
+    and Android intent handling the plan expected to write.
+  - **Coming back, desktop:** a loopback port (RFC 8252 7.3) instead of a Windows protocol handler and
+    single-instance forwarding. The app listens on `127.0.0.1` at a port the system picks until the
+    sign-in ends, and passes it as `return=http://127.0.0.1:<port>/auth`. `nativeReturn` in
+    `packages/core/src/domain/native-return.ts` lets the page hand the code only to the app's scheme or to
+    such a port (1024 or above), nowhere else. The code is PKCE-bound either way.
+  - **The token:** exchanged at `POST /api/native/token`, then kept by `tmsecure` (`tmsecure/`, a native
+    extension): the Keychain on iOS and macOS (this device only, after first unlock), an AES-GCM key in
+    the Android Keystore, Windows' Credential Manager. It also gives the PKCE pair its secure random bytes.
+  - **Sharing it:** `main/account.lua` holds the session for every room (`[script] shared_state = 1`). The
+    hall reloads the member when its version moves, and a token `GET /api/me` no longer knows signs the
+    app out. Signing out forgets the token and tells `POST /api/me/sign-out`.
+  - **The web build** leaves both extensions out (`settings/web.settings`, `--exclude-build-folder
+    tmsecure`). `main/site.lua` also accepts an `http://` loopback API base for a development server.
+  - **Built:** Windows (`dist/cloud-x86_64-win32`) and an Android APK. `scripts/build.sh android` gives
+    14 MB: the engine stripped of debug info, arm64 only, and bob's copy of the compiled `/assets` folder
+    kept out of the APK (it was 87 MB). The APK declares the scheme's `BROWSABLE` intent and is signed with
+    bob's debug key.
+  - **Not done:**
+    - No sign-in has run end to end on a device or a Windows PC.
+    - The iOS bundle in `dist/ios` predates this work and has not been rebuilt with it.
+    - There is no automated test past the Lua and TS units. `tiny.test_hooks` prints `TM_SIGNIN_URL`
+      instead of opening the browser, for a test to drive.
+    - The release signing keys (Play, App Store) are not set up.
 - Members' letters sync (plan 4.4): a `letters` slot in `packages/core/src/slots/letters.ts` (unions and
   maxima; 5 unit tests plus the registry's merge laws). The web player keeps a member's letters in the
   synced slot, merges their old `tm:letters:<id>` record in on first read and keeps that record current
@@ -351,8 +379,9 @@ outfits from the server slot.
 In the game: on the web the hall asks `GET /api/me` (the page's own cookie) and, for a member,
 `GET /api/me/slots` through `lua/net.lua`, upgrades the outfit with `lua/outfit.lua` and dresses the rig
 (`TM_RIG outfit <dress> <bow> <top>`). The smoke test's third run serves a member wearing Kiki and checks
-it (`out/smoke/html5-outfit.png`). Not yet: signing in from inside the game, the native token flow on
-iOS and Windows, writing the outfit back, characters other than the bunny.
+it (`out/smoke/html5-outfit.png`). An installed app signs in from the settings panel (above) and the hall
+reads its member the same way. Not yet: that flow on a real device, writing the outfit back, the outfit on
+characters other than the bunny.
 
 The hall also fetches `GET /api/bootstrap` (new, v1: the hall's published doors) and lays out again
 when they differ from its bundled copy (`TM_BOOT doors=<n>`, checked by the smoke test; the route on the

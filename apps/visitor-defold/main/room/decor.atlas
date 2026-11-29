@@ -80,6 +80,12 @@ images {
   image: "/assets/decor/edge.png"
 }
 images {
+  image: "/assets/decor/edge-left.png"
+}
+images {
+  image: "/assets/decor/edge-right.png"
+}
+images {
   image: "/assets/decor/enter.png"
 }
 images {

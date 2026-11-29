@@ -1,0 +1,27 @@
+name: "pond"
+instances {
+  id: "pond"
+  prototype: "/main/pond/pond.go"
+}
+instances {
+  id: "scene"
+  prototype: "/main/pond/scene.go"
+}
+instances {
+  id: "left"
+  prototype: "/main/pond/left.go"
+}
+instances {
+  id: "camera"
+  prototype: "/main/camera.go"
+  position { z: 24.0 }
+}
+instances {
+  id: "bunny"
+  prototype: "/main/bunny.go"
+}
+instances {
+  id: "gui"
+  prototype: "/main/pond/gui.go"
+}
+scale_along_z: 0

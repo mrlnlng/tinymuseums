@@ -1,0 +1,338 @@
+-- The pond room (rooms/pond/room.ts): the painted garden, its props and fishing ripples, and the visitor
+-- walking the grass in depth (lua/pondwalk.lua). A tap walks to the ground, to a ripple (then the
+-- fishing view opens, main/pond/fishing.gui_script), to a prop up its path (then its panel opens,
+-- main/pond/panels.gui_script), or to the forest gate and back to the hall.
+local W = require "lua.pondwalk"
+local Camera = require "lua.camera"
+local Pointer = require "lua.pointer"
+local C = require "lua.config"
+local Session = require "main.session"
+local PondNet = require "main.pond.pondnet"
+local fixture = require "main.fixture"
+
+local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
+local AUDIO = "bootstrap:/audio#audio"
+local FISHING, PANELS = "gui#fishing", "gui#panels"
+local TAP_PX = 12
+local CAMERA_Z = 24
+local probe = PondNet.probe
+-- The fishing view and the prop panels are not built yet: their taps only log.
+local GUIS = {}
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+
+-- Sprites are SIZE_MODE_MANUAL: sized in world units. bottom: the y of the sprite's foot.
+local function prop(image, x, y, z, w, h)
+  local id = factory.create("#props", vmath.vector3(x, y, z))
+  local url = msg.url(nil, id, "sprite")
+  go.set(url, "size", vmath.vector3(w, h, 0))
+  sprite.play_flipbook(url, image)
+  return id, url
+end
+
+local function place_sprite(go_id, x, y, z, w, h)
+  go.set_position(vmath.vector3(x, y, z), go_id)
+  go.set(msg.url(nil, go_id, "sprite"), "size", vmath.vector3(w, h, 0))
+end
+
+local function build(self)
+  local SW, SH, L = W.SCENE_WIDTH, W.SCENE_HEIGHT, W.LAYOUT
+  local yc = W.IMAGE_CENTER_Y
+  place_sprite("scene", SW / 2, yc, -0.6, SW, SH)
+  place_sprite("left", W.LEFT_X + W.LEFT_WIDTH / 2, yc, -0.61, W.LEFT_WIDTH, SH)
+  -- The grass below the painting, for screens taller than its crop.
+  local grass = vmath.vector4(self.edge.grass_r, self.edge.grass_g, self.edge.grass_b, 1)
+  local _, g = prop("white", SW / 2, W.IMAGE_BOTTOM_Y - 6, -0.95, SW * 4, 12)
+  go.set(g, "tint", grass)
+  local ex = SW - W.EDGE_REACH
+  prop("edge-right", ex + self.edge.units / 2, yc, -0.55, self.edge.units, SH)
+  local function overlay(name, box, z)
+    return prop(name, (box.x + box.w / 2) * SW, W.y_at(box.y + box.h / 2), z, box.w * SW, box.h * SH)
+  end
+  overlay("bridge", L.bridge, -0.5)
+  overlay("lily", L.lily, -0.35)
+  local _, sparkles = overlay("sparkles", L.sparkles, -0.34)
+  self.sparkles = sparkles
+  -- One stepping-stone path from each bank foot to its prop, flipped to lead the right way.
+  local stones = L.path_centre
+  local run = stones[#stones] - stones[1]
+  for _, lm in ipairs(W.LANDMARKS) do
+    if lm.path then
+      local width = math.abs(lm.path.end_x - lm.path.foot) / run
+      local height = W.lift_at(W.PROP_DEPTH) + W.PATH_NEAR
+      local flip = lm.path.end_x < lm.path.foot and -1 or 1
+      local _, url = prop("stone-path-baked", lm.path.foot + flip * (0.5 - stones[1]) * width, W.GROUND_Y - W.PATH_NEAR + height / 2, -0.3, width, height)
+      sprite.set_hflip(url, flip < 0)
+    end
+  end
+  self.landmarks = {}
+  for _, lm in ipairs(W.LANDMARKS) do
+    local p = W.placement(lm)
+    local _, url = prop(lm.image, lm.x, p.bottom + p.height / 2, -0.2, p.width, p.height)
+    self.landmarks[#self.landmarks + 1] = { lm = lm, url = url }
+  end
+  -- The gate's "Museum" sign hangs from its arch and swings a little (ambience.ts signSwing).
+  for _, lm in ipairs(W.LANDMARKS) do
+    if lm.kind == "exit" then
+      local px = lm.width / 920
+      local height = lm.width / lm.aspect
+      local w, h = 400 * px, 296 * px
+      local id = prop("forest-door-sign", lm.x, 0, -0.19, w, h)
+      self.sign = { id = id, x = lm.x, y = W.GROUND_Y + (1 - 222 / 1369) * height, h = h }
+    end
+  end
+  -- The ripples: three arcs swelling out of the water and a bobbing float (pond-only.css), 1.15 units wide.
+  self.ripples = {}
+  local rw = 1.15 * 128 / 120
+  local rh = rw * 58 / 128
+  for i, s in ipairs(W.SPOTS) do
+    local cy = s.water_y + 3 * 1.15 / 120
+    local r = { spot = s, index = i, arcs = {} }
+    for k, name in ipairs({ "ripple-a", "ripple-b", "ripple-c" }) do
+      local id, url = prop(name, s.water_x, cy, 0.8, rw, rh)
+      r.arcs[k] = { id = id, url = url, delay = -(i - 1) * 0.85 - ({ 0, 0.9, 1.7 })[k] }
+    end
+    r.bobber_id, r.bobber_url = prop("ripple-bobber", s.water_x, cy, 0.81, rw, rh)
+    r.y = cy
+    self.ripples[i] = r
+  end
+end
+
+local function animate_ripples(self, now)
+  for _, r in ipairs(self.ripples) do
+    local shown = self.active_spot ~= r.index
+    for _, a in ipairs(r.arcs) do
+      local t = ((now - a.delay) % 2.6) / 2.6
+      local eased = 1 - (1 - t) * (1 - t) -- ease-out
+      local s = 0.55 + 0.6 * eased
+      local alpha = t < 0.25 and 0.95 * (t / 0.25) or 0.95 * (1 - (t - 0.25) / 0.75)
+      go.set_scale(vmath.vector3(s, s, 1), a.id)
+      go.set(a.url, "tint.w", shown and alpha or 0)
+    end
+    local b = math.sin((now + (r.index - 1) * 0.85) / 2.2 * 2 * math.pi)
+    go.set_position(vmath.vector3(r.spot.water_x, r.y - 0.0287 * (1 - b) / 2 * 1.15 * 0.3, 0.81), r.bobber_id)
+    go.set_rotation(vmath.quat_rotation_z(math.rad(4 * b)), r.bobber_id)
+    go.set(r.bobber_url, "tint.w", shown and 1 or 0)
+  end
+end
+
+-- Walking ----------------------------------------------------------------------------------------
+
+local function busy(self) return self.active_spot ~= nil or self.panel_open end
+
+local function walk_to(self, x, depth, then_fn, heading, via)
+  if busy(self) then return end
+  self.walker:walk_to(x, depth, via)
+  self.arrival, self.heading, self.following = then_fn, heading, true
+  if not self.walker:walking() then
+    self.arrival, self.heading = nil, nil
+    if then_fn then then_fn() end
+  end
+end
+
+local function open_panel(self, lm)
+  if busy(self) then return end
+  self.panel_open = true
+  play("open")
+  probe("TM_POND panel " .. lm.kind)
+  if GUIS.panels then msg.post(PANELS, "open", { kind = lm.kind }) else self.panel_open = false end
+end
+
+local function approach(self, lm)
+  walk_to(self, lm.stand_x, W.STAND_DEPTH, function() open_panel(self, lm) end, lm, W.approach_via(lm, self.walker:depth()))
+end
+
+local function leave(self)
+  local function go_out()
+    if busy(self) then return end
+    probe("TM_POND leave hall")
+    play("click")
+    Session.enter("hall")
+  end
+  if self.walker:depth() > W.BANK_DEPTH or math.abs(self.walker:x() - W.EXIT_X) > 2.5 then walk_to(self, W.ARRIVE_X, 0, go_out)
+  else go_out() end
+end
+
+local function fish(self, index)
+  if busy(self) then return end
+  -- Step onto the spot before opening the fishing view, so the visitor is visibly there.
+  walk_to(self, W.SPOTS[index].x, 0, function()
+    if busy(self) then return end
+    probe("TM_POND fish " .. index)
+    if not GUIS.fishing then return end
+    self.active_spot = index
+    msg.post(FISHING, "open", { spot = index })
+  end)
+end
+
+local function activate(self, picked)
+  if not picked or busy(self) then return end
+  if picked.kind == "landmark" then
+    if picked.landmark.kind == "exit" then leave(self) else play("click"); approach(self, picked.landmark) end
+  elseif picked.kind == "spot" then
+    play("click")
+    fish(self, picked.index)
+  else
+    walk_to(self, picked.x, picked.depth)
+  end
+end
+
+-- Room lifecycle ---------------------------------------------------------------------------------------
+
+function init(self)
+  msg.post(".", "acquire_input_focus")
+  msg.post(AUDIO, "music", { track = "pond" })
+  local edge = json.decode(sys.load_resource("/assets/pond/edge-right.json"))
+  self.edge = { units = edge.units, grass_r = tonumber(edge.grass:sub(2, 3), 16) / 255,
+    grass_g = tonumber(edge.grass:sub(4, 5), 16) / 255, grass_b = tonumber(edge.grass:sub(6, 7), 16) / 255 }
+  build(self)
+  self.walker = W.walker(W.FLOOR, W.ARRIVE_X, 0)
+  self.camera_x = W.ARRIVE_X
+  self.framing = 0
+  self.pointer = Pointer.new()
+  self.held = {}
+  self.following = true
+  self.clock = 0
+  self.facing = 1
+  self.hooks = html5 and Session.hooks
+  PondNet.start()
+  probe("TM_POND ready")
+end
+
+local function move(self, dt)
+  if busy(self) then self.walker.stride = 0 return end
+  local across = (self.held.right and 1 or 0) - (self.held.left and 1 or 0)
+  local into = (self.held.up and 1 or 0) - (self.held.down and 1 or 0)
+  if across ~= 0 or into ~= 0 then
+    self.arrival, self.heading, self.following = nil, nil, true
+    self.walker:steer(dt, across, into, W.KEY_SPEED)
+  elseif self.walker:walking() then
+    self.walker:step(dt, C.move.walkSpeed)
+    if not self.walker:walking() then
+      local then_fn = self.arrival
+      self.arrival, self.heading = nil, nil
+      if then_fn then then_fn() end
+    end
+  else
+    self.walker.stride = 0
+  end
+end
+
+function update(self, dt)
+  self.clock = self.clock + dt
+  PondNet.update(dt)
+  move(self, dt)
+
+  local ww, wh = window.get_size()
+  local fh = Camera.frustum_height(ww, wh)
+  local vw = fh * ww / wh
+  local w = self.walker
+  if self.following then self.camera_x = w:x() end
+  local cx = Camera.bounded_x(self.camera_x, vw, W.VIEW_LEFT, W.VIEW_RIGHT)
+  -- On a narrow screen, keep the prop the visitor walks to, or stands at, in the picture with them.
+  local target = 0
+  local focus = self.heading or (w:depth() > W.PROP_DEPTH * 0.5 and W.nearby_landmark(w:x(), w:depth()) or nil)
+  if vw <= 7.5 and focus and focus.path then
+    local left, right = W.extent(focus)
+    local keep_left = math.min(left, w:x() - 0.4) - 0.1 - (cx - vw / 2)
+    local keep_right = math.max(right, w:x() + 0.4) + 0.1 - (cx + vw / 2)
+    target = keep_right > 0 and keep_right or math.min(0, keep_left)
+  end
+  self.framing = self.framing + (target - self.framing) * (1 - math.exp(-dt * 8))
+  cx = cx + self.framing
+  self.view_x, self.view_y = cx, Camera.center_y(fh)
+  go.set_position(vmath.vector3(cx, self.view_y, CAMERA_Z), "camera")
+  go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
+
+  -- The visitor, shrunk and raised with depth (room.ts stance()).
+  local b = fixture.bunny
+  local s = W.scale_at(w:depth())
+  if math.abs(w.stride) > 0.05 then self.facing = w.stride > 0 and 1 or -1 end
+  if self.facing ~= self.sprite_facing then
+    self.sprite_facing = self.facing
+    sprite.play_flipbook("bunny#sprite", self.facing < 0 and b.left or b.anim)
+  end
+  local bob = math.abs(w.stride) > 0.05 and math.abs(math.sin(self.clock * 9)) * 0.04 * s or 0
+  go.set_position(vmath.vector3(w:x(), W.GROUND_Y + W.lift_at(w:depth()) + b.height * s / 2 + bob, b.z), "bunny")
+  go.set("bunny#sprite", "size", vmath.vector3(b.width * s, b.height * s, 0))
+
+  -- Whatever the visitor walks up to warms in the lamplight; there is no UI to read.
+  local near = not busy(self) and not w:walking() and W.nearby_landmark(w:x(), w:depth()) or nil
+  local warmth = 0.45 + 0.35 * math.sin(self.clock * 2.2)
+  for _, l in ipairs(self.landmarks) do
+    if l.lm == near then
+      go.set(l.url, "tint", vmath.vector4(1, 1 - 0.114 * warmth, 1 - 0.31 * warmth, 1))
+    else
+      go.set(l.url, "tint", vmath.vector4(1, 1, 1, 1))
+    end
+  end
+  go.set(self.sparkles, "tint.w", 0.7 + 0.2 * math.sin(self.clock / 1.7))
+  local sg = self.sign
+  local swing = math.sin(self.clock * 1.25) * 0.045 + math.sin(self.clock * 0.47 + 1) * 0.02
+  go.set_position(vmath.vector3(sg.x + math.sin(swing) * sg.h / 2, sg.y - math.cos(swing) * sg.h / 2, -0.19), sg.id)
+  go.set_rotation(vmath.quat_rotation_z(swing), sg.id)
+  animate_ripples(self, self.clock)
+
+  if self.hooks then
+    if self.clock - (self.stats_at or 0) >= 1 then
+      self.stats_at = self.clock
+      probe(("TM_POND at %.2f %.3f camera=%.2f"):format(w:x(), w:depth(), cx))
+    end
+    -- window.__tmPond = "<x> <depth>": walk there (test builds), or "spot <n>" / "panel <kind>" / "leave".
+    local cmd = html5.run("var r=window.__tmPond||'';window.__tmPond='';r")
+    if cmd ~= "" then
+      local a, b2 = cmd:match("^(%S+)%s+(%S+)$")
+      if cmd == "leave" then leave(self)
+      elseif a == "spot" then fish(self, tonumber(b2))
+      elseif a == "panel" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then approach(self, lm) end end
+      elseif a == "place" then local x, d = b2:match("([^,]+),([^,]+)"); w:place(tonumber(x), tonumber(d))
+      elseif tonumber(a) then walk_to(self, tonumber(a), tonumber(b2)) end
+    end
+  end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("fishing_closed") then
+    self.active_spot = nil
+    PondNet.refresh()
+    probe("TM_POND fishing closed")
+  elseif message_id == hash("panel_closed") then
+    self.panel_open = false
+  end
+end
+
+function on_input(self, action_id, action)
+  if action_id == LEFT or action_id == RIGHT or action_id == UP or action_id == DOWN then
+    local name = action_id == LEFT and "left" or action_id == RIGHT and "right" or action_id == UP and "up" or "down"
+    if action.pressed then self.held[name] = true elseif action.released then self.held[name] = nil end
+  elseif action_id == ENTER and action.pressed then
+    local w = self.walker
+    local lm = W.nearby_landmark(w:x(), w:depth())
+    if lm then
+      if lm.kind == "exit" then leave(self) else approach(self, lm) end
+    else
+      local n = W.nearest(w:x(), w:depth())
+      if n and n.kind == "spot" then fish(self, n.index) elseif n then leave(self) end
+    end
+  elseif action_id == PRESS then
+    local slop = TAP_PX * window.get_display_scale()
+    if action.pressed then
+      Pointer.press(self.pointer, action.screen_x, action.screen_y)
+    elseif action.released then
+      local what = Pointer.release(self.pointer, action.screen_x, action.screen_y, slop)
+      if what == "tap" and self.view_x then
+        local ww, wh = window.get_size()
+        local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.view_x, self.view_y)
+        local picked = W.pick(wx, wy)
+        probe(("TM_POND tap %.3f %.3f %s"):format(wx, wy, picked and (picked.kind .. (picked.landmark and (" " .. picked.landmark.kind) or picked.index and (" " .. picked.index) or "")) or "none"))
+        activate(self, picked)
+      end
+    end
+  elseif action_id == nil and self.pointer.down then
+    -- A drag pans the view; the visitor stays where they stand.
+    if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) and self.view_x then
+      local ww, wh = window.get_size()
+      self.following = false
+      self.camera_x = self.camera_x - action.screen_dx * Camera.frustum_height(ww, wh) / wh
+    end
+  end
+end

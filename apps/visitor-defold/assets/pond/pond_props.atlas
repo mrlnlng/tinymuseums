@@ -1,0 +1,48 @@
+images {
+  image: "/assets/pond/edge-right.png"
+}
+images {
+  image: "/assets/pond/forest-door.png"
+}
+images {
+  image: "/assets/pond/forest-door-sign.png"
+}
+images {
+  image: "/assets/pond/notice-sign.png"
+}
+images {
+  image: "/assets/pond/bait-shop.png"
+}
+images {
+  image: "/assets/pond/forest-journal-signed.png"
+}
+images {
+  image: "/assets/pond/bridge.png"
+}
+images {
+  image: "/assets/pond/lily.png"
+}
+images {
+  image: "/assets/pond/sparkles.png"
+}
+images {
+  image: "/assets/pond/stone-path-baked.png"
+}
+images {
+  image: "/assets/pond/ripple-a.png"
+}
+images {
+  image: "/assets/pond/ripple-b.png"
+}
+images {
+  image: "/assets/pond/ripple-c.png"
+}
+images {
+  image: "/assets/pond/ripple-bobber.png"
+}
+images {
+  image: "/assets/pond/white.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

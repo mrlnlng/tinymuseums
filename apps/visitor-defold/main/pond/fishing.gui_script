@@ -1,0 +1,814 @@
+-- The fishing view (pondgame FishingView.tsx, Water.tsx, ReelMeter.tsx, RevealCard.tsx) over the pond room.
+-- pond.script posts "open" { spot }; closing posts "fishing_closed" back. The cast, nibbles, bite and reel
+-- run on lua/pondgame.lua. A member casts and reels against POST /api/pond/cast and /api/pond/reel; a guest
+-- rolls locally (pondgame/lib/guest.ts, lua/pondtables.lua) and keeps nothing. Layout: lua/pondview.lua,
+-- in CSS pixels with y down.
+local G = require "lua.pondgame"
+local V = require "lua.pondview"
+local T = require "lua.pondtables"
+local PondNet = require "main.pond.pondnet"
+local Session = require "main.session"
+
+local PRESS, BACK = hash("press"), hash("back")
+local AUDIO = "bootstrap:/audio#audio"
+local HUD = "bootstrap:/hud#hud"
+local FONT_PX = { title = 48, body = 32, ui = 32 }
+local probe = PondNet.probe
+
+local function rgb(hex, a)
+  return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
+end
+local BACKDROP, GRASS = rgb(0x38592c), rgb(0x6c972f)
+local CREAM, WOOD, WOOD_DARK = rgb(0xfff8ea), rgb(0x7a4b35), rgb(0x5b3a25)
+local INK, INK_SOFT, BAR_TEXT = rgb(0x4a2c1c), rgb(0x8a6a50), rgb(0xfff3df)
+local TIER_BORDER = { common = rgb(0xd9c9a6), uncommon = rgb(0x9dcf9c), rare = rgb(0x8fbfe8), legendary = rgb(0xf3cf63) }
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+
+-- Nodes ------------------------------------------------------------------------------------------------
+
+local function node(self, texture, anim, parent)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  if texture then gui.set_texture(n, texture); if anim then gui.play_flipbook(n, anim) end
+  else gui.set_texture(n, "fish"); gui.play_flipbook(n, "white") end
+  if parent then gui.set_parent(n, parent) end
+  self.all[#self.all + 1] = n
+  return n
+end
+
+-- A rounded box: the 3x "round" image (corner radius 48 px) slice-9'd and scaled to the wanted radius.
+local function rounded(self, color)
+  local n = node(self, "fish", "round")
+  gui.set_slice9(n, vmath.vector4(48, 48, 48, 48))
+  gui.set_color(n, color)
+  return n
+end
+
+local function text(self, font, color, pivot, parent)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font)
+  gui.set_color(n, color)
+  gui.set_pivot(n, pivot or gui.PIVOT_CENTER)
+  if parent then gui.set_parent(n, parent) end
+  self.all[#self.all + 1] = n
+  return n
+end
+
+-- A CSS rect (y down) onto a centre-pivoted node.
+local function place(self, n, r)
+  gui.set_position(n, vmath.vector3(r.x + r.w / 2, self.H - r.y - r.h / 2, 0))
+  gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+end
+
+local function place_round(self, n, r, radius)
+  local k = radius / 48
+  gui.set_position(n, vmath.vector3(r.x + r.w / 2, self.H - r.y - r.h / 2, 0))
+  gui.set_size(n, vmath.vector3(math.max(96, r.w / k), math.max(96, r.h / k), 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+end
+
+local function width_of(n)
+  local m = resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), gui.get_text(n))
+  return m.width * gui.get_scale(n).x
+end
+
+-- The fonts carry ASCII only (distance-field, default glyph set), so the copy's typography is folded to it.
+local FOLD = { ["…"] = "...", ["—"] = "-", ["’"] = "'", ["×"] = "x", ["·"] = "-", [" ♛"] = "" }
+local function ascii(s)
+  for from, to in pairs(FOLD) do s = s:gsub(from, to) end
+  return s
+end
+
+-- Text at a CSS position: x, y is the pivot point; px the font size.
+local function put_text(self, n, s, x, y, px, wrap_w)
+  s = ascii(s)
+  gui.set_text(n, s)
+  local k = px / FONT_PX[gui.get_font(n) == hash("title") and "title" or "body"]
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  if wrap_w then
+    gui.set_line_break(n, true)
+    gui.set_size(n, vmath.vector3(wrap_w / k, 400, 0))
+  else
+    gui.set_line_break(n, false)
+  end
+  gui.set_position(n, vmath.vector3(x, self.H - y, 0))
+  gui.set_enabled(n, s ~= "")
+end
+
+local function show(n, on) gui.set_enabled(n, on and true or false) end
+
+-- Building ---------------------------------------------------------------------------------------------
+
+local function build(self)
+  self.all = {}
+  self.backdrop = node(self); gui.set_color(self.backdrop, BACKDROP)
+  -- Upright screens carry the treetops on above the painting as a mirrored copy (pond-scene-top).
+  self.top_clip = node(self)
+  gui.set_clipping_mode(self.top_clip, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(self.top_clip, false)
+  self.top = node(self, "scene", "scene", self.top_clip)
+  self.lefts = {}
+  for i = 1, 3 do self.lefts[i] = node(self, "left", "scene-left") end
+  self.right = node(self, "scene", "scene")
+  self.scene = node(self, "scene", "scene")
+  self.grass_fade = {}
+  for i = 1, 4 do self.grass_fade[i] = node(self); gui.set_color(self.grass_fade[i], vmath.vector4(GRASS.x, GRASS.y, GRASS.z, i / 4)) end
+  self.grass = node(self); gui.set_color(self.grass, GRASS)
+  self.bridge = node(self, "props", "bridge")
+  self.sign = node(self, "fish", "fish-pond-sign")
+  gui.set_pivot(self.sign, gui.PIVOT_N)
+  self.score = node(self, "fish", "fish-score-sign")
+  self.score_count = text(self, "ui", rgb(0x6b3a22))
+  self.sparkles = node(self, "props", "sparkles")
+  self.lily = node(self, "props", "lily")
+  self.bucket = node(self, "fish", "fish-bucket")
+  self.line = {}
+  for i = 1, 20 do self.line[i] = node(self) end
+  self.bobber = node(self, "fish", "fish-float")
+  self.bang = node(self, "fish", "disc"); gui.set_color(self.bang, rgb(0xf2c23a))
+  self.bang_mark = text(self, "title", rgb(0x4a2c1c))
+  self.rod_pivot = node(self); gui.set_color(self.rod_pivot, vmath.vector4(0, 0, 0, 0))
+  self.rod = node(self, "fish", "fish-rod", self.rod_pivot)
+  self.angler = node(self, "hall", "bunny-right")
+  self.hat = node(self, "fish", "fish-fishing-hat")
+  self.pop = text(self, "title", rgb(0xfff3ba))
+
+  self.close = node(self, "ui", "close")
+
+  -- The cast or reel meter.
+  self.meter_edge = rounded(self, WOOD_DARK)
+  self.meter = rounded(self, CREAM)
+  self.meter_status = text(self, "body", INK, gui.PIVOT_W)
+  self.meter_count = text(self, "body", INK_SOFT, gui.PIVOT_E)
+  self.track_edge = rounded(self, rgb(0x6d402e))
+  self.track = rounded(self, rgb(0xffffff))
+  self.fill = rounded(self, rgb(0xf6a9c1))
+  self.safe = node(self); gui.set_color(self.safe, rgb(0x8fc75a))
+  self.danger = node(self); gui.set_color(self.danger, rgb(0xf29a8e))
+  self.gold = node(self); gui.set_color(self.gold, rgb(0xf6c544))
+  self.snap = node(self); gui.set_color(self.snap, rgb(0xe0564f))
+  self.marker_ring = node(self, "fish", "disc"); gui.set_color(self.marker_ring, rgb(0x5b3a25))
+  self.marker = node(self, "fish", "disc"); gui.set_color(self.marker, rgb(0xffffff))
+  self.haul_track = rounded(self, rgb(0xe3e7e8))
+  self.haul = rounded(self, rgb(0x4a9ad8))
+
+  -- The bottom panel: the hint bar and the action button.
+  self.panel_shadow = rounded(self, rgb(0x2b1a0f, 0.3))
+  self.panel_edge = rounded(self, WOOD_DARK)
+  self.panel = rounded(self, CREAM)
+  self.bar = rounded(self, rgb(0x87553c))
+  self.bar_square = node(self); gui.set_color(self.bar_square, rgb(0x87553c))
+  self.hint = text(self, "body", BAR_TEXT, gui.PIVOT_W)
+  self.action_ring = rounded(self, rgb(0x2b1a0f))
+  self.action_low = rounded(self, rgb(0x8e1438))
+  self.action = rounded(self, rgb(0xc22252))
+  self.action_icon = node(self, "fish", "icon-rod")
+  self.action_label = text(self, "ui", rgb(0xffffff), gui.PIVOT_W)
+  self.action_sub = text(self, "body", rgb(0xffffff), gui.PIVOT_W)
+
+  -- A lost fish or a failed cast.
+  self.toast = rounded(self, rgb(0x4a2c1c, 0.92))
+  self.toast_text = text(self, "body", rgb(0xfff3df))
+  self.toast_note = text(self, "body", rgb(0xf1d9b8))
+
+  -- The reveal card.
+  self.dim = node(self); gui.set_color(self.dim, vmath.vector4(0.08, 0.06, 0.04, 0.62))
+  self.card_edge = rounded(self, TIER_BORDER.common)
+  self.card = rounded(self, rgb(0xfffaf0))
+  self.tier_pill = rounded(self, rgb(0xefe6d2))
+  self.tier = text(self, "ui", rgb(0x6d5a3f))
+  self.card_hint = text(self, "ui", rgb(0x9a8a70), gui.PIVOT_E)
+  self.rays = node(self, "fish", "rays")
+  self.catch_art = node(self, "fish", "catch-star-snapper")
+  self.catch_name = text(self, "title", rgb(0x4a2a1a))
+  self.catch_size = text(self, "body", rgb(0x6d5a3f))
+  self.badges = {}
+  for i = 1, 3 do
+    self.badges[i] = { pill = rounded(self, rgb(0xefe6d2)), label = text(self, "ui", rgb(0x6d5a3f)) }
+  end
+  self.pearl_pill_edge = rounded(self, rgb(0xe2d3b4))
+  self.pearl_pill = rounded(self, rgb(0xfff8ea))
+  self.pearl = node(self, "fish", "pearl")
+  self.pearl_plus = text(self, "body", rgb(0x4a2c1c), gui.PIVOT_W)
+  self.pearl_count = text(self, "ui", rgb(0x4a2c1c), gui.PIVOT_W)
+  self.pearl_word = text(self, "body", rgb(0x4a2c1c), gui.PIVOT_W)
+  self.breakdown = text(self, "body", rgb(0x8a6a50))
+  self.breakdown_line = node(self); gui.set_color(self.breakdown_line, rgb(0x8a6a50))
+  self.treasure_line = text(self, "body", rgb(0x7a5a20))
+  self.guest_note = text(self, "body", rgb(0x8a6a50))
+  for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
+end
+
+-- Layout -----------------------------------------------------------------------------------------------
+
+local function layout_world(self)
+  local W, H = self.W, self.H
+  local portrait = H > W
+  local w = V.world(W, H, portrait)
+  self.world = w
+  place(self, self.backdrop, { x = 0, y = 0, w = W, h = H })
+  place(self, self.scene, w)
+  local lw = w.h * 251.7 / 280.2
+  for i, n in ipairs(self.lefts) do place(self, n, { x = w.x - lw * i, y = w.y, w = lw, h = w.h }) end
+  place(self, self.right, { x = w.x + w.w, y = w.y, w = w.w, h = w.h })
+  gui.set_scale(self.right, vmath.vector3(-1, 1, 1))
+  show(self.top_clip, portrait)
+  place(self, self.top_clip, { x = w.x, y = w.y - w.h * 0.55, w = w.w, h = w.h * 0.55 })
+  gui.set_position(self.top, vmath.vector3(0, w.h / 2 - w.h * 0.55 / 2, 0))
+  gui.set_size(self.top, vmath.vector3(w.w, w.h, 0))
+  gui.set_scale(self.top, vmath.vector3(1, -1, 1))
+  -- The grass below the painting (pond-world::after), fading in over 5vh.
+  local vh = H / 100
+  local bottom = w.y + w.h
+  for i, n in ipairs(self.grass_fade) do place(self, n, { x = 0, y = bottom - 5 * vh + (i - 1) * 5 * vh / 4, w = W, h = 5 * vh / 4 }) end
+  place(self, self.grass, { x = 0, y = bottom, w = W, h = H - bottom })
+  place(self, self.bridge, V.box(w, V.BRIDGE))
+  local sign = V.box(w, V.SIGN)
+  gui.set_position(self.sign, vmath.vector3(sign.x + sign.w / 2, H - sign.y, 0))
+  gui.set_size(self.sign, vmath.vector3(sign.w, sign.h, 0))
+  local score = V.box(w, V.SCORE)
+  place(self, self.score, score)
+  put_text(self, self.score_count, tostring(self.kept), score.x + score.w * 0.52, score.y + score.h * 0.31, score.w * 0.34)
+  gui.set_rotation(self.score_count, vmath.vector3(0, 0, -5.9))
+  place(self, self.sparkles, V.box(w, V.SPARKLES))
+  place(self, self.lily, V.box(w, V.LILY))
+  place(self, self.bucket, V.box(w, V.bucket_box()))
+  local b = V.box(w, V.bunny_box())
+  place(self, self.angler, b)
+  local hw = b.w * 0.95
+  place(self, self.hat, { x = b.x + b.w * 0.45 - hw / 2, y = b.y - hw / (1063 / 697) * 0.18, w = hw, h = hw / (1063 / 697) })
+  place(self, self.close, { x = W - 54, y = 10, w = 44, h = 44 })
+end
+
+local function meter_kind(s)
+  if s.phase == "charging" then return "cast" end
+  if (s.phase == "reeling" or s.phase == "landing") and s.reel then return "reel" end
+  return nil
+end
+
+local function layout_controls(self)
+  local s = self.s
+  local kind = meter_kind(s)
+  local c = V.controls(self.W, self.H, kind)
+  local p = c.panel
+  place_round(self, self.panel_shadow, { x = p.x - 2.5, y = p.y + 1.5, w = p.w + 5, h = p.h + 5 }, 18)
+  place_round(self, self.panel_edge, { x = p.x - 2.5, y = p.y - 2.5, w = p.w + 5, h = p.h + 5 }, 18)
+  place_round(self, self.panel, p, 16)
+  show(self.bar, c.bar); show(self.bar_square, c.bar); show(self.hint, c.bar)
+  local label, sub, hint = V.words(s, self.stage)
+  if c.bar then
+    place_round(self, self.bar, c.bar, 16)
+    place(self, self.bar_square, { x = c.bar.x, y = c.bar.y + c.bar.h - 12, w = c.bar.w, h = 12 })
+    put_text(self, self.hint, hint, c.bar.x + 14, c.bar.y + c.bar.h / 2, 13.5)
+  end
+  local a = c.action
+  local face, edge = V.action_colour(s)
+  gui.set_color(self.action, rgb(face)); gui.set_color(self.action_low, rgb(edge))
+  local pressed = self.holding and s.phase ~= "idle"
+  local dy = pressed and 2 or 0
+  place_round(self, self.action_ring, { x = a.x - 1.5, y = a.y + dy - 1.5, w = a.w + 3, h = a.h - dy + 3 }, 15.5)
+  place_round(self, self.action_low, { x = a.x, y = a.y + dy, w = a.w, h = a.h - dy }, 14)
+  place_round(self, self.action, { x = a.x, y = a.y + dy, w = a.w, h = a.h - 5 - (pressed and -3 or 0) - dy }, 14)
+  put_text(self, self.action_label, label, 0, 0, 20)
+  put_text(self, self.action_sub, sub, 0, 0, 12)
+  local tw = math.max(width_of(self.action_label), width_of(self.action_sub))
+  local x = a.x + a.w / 2 - (30 + 10 + tw) / 2
+  local cy = a.y + dy + (a.h - 5) / 2
+  place(self, self.action_icon, { x = x, y = cy - 15, w = 30, h = 30 })
+  put_text(self, self.action_label, label, x + 40, cy - 8.5, 20)
+  put_text(self, self.action_sub, sub, x + 40, cy + 11.5, 12)
+
+  -- The meter above.
+  local m = c.meter
+  for _, n in ipairs({ self.meter_edge, self.meter, self.meter_status, self.meter_count, self.track_edge, self.track, self.marker, self.marker_ring }) do show(n, m) end
+  show(self.fill, kind == "cast"); show(self.gold, kind == "cast")
+  for _, n in ipairs({ self.safe, self.danger, self.snap, self.haul_track, self.haul }) do show(n, kind == "reel") end
+  if not m then return end
+  local sweet = kind == "cast" and G.is_perfect_power(s.power)
+  gui.set_color(self.meter_edge, sweet and rgb(0xe8b53a) or WOOD_DARK)
+  place_round(self, self.meter_edge, { x = m.x - 2.5, y = m.y - 2.5, w = m.w + 5, h = m.h + 5 }, 18)
+  place_round(self, self.meter, m, 16)
+  local tr = c.track
+  place_round(self, self.track_edge, tr, 13)
+  place_round(self, self.track, { x = tr.x + 2, y = tr.y + 2, w = tr.w - 4, h = tr.h - 4 }, 11)
+  local ix, iw = tr.x + 2, tr.w - 4
+  local value
+  if kind == "cast" then
+    gui.set_color(self.meter_status, sweet and rgb(0x9a6a10) or INK)
+    put_text(self, self.meter_status, sweet and "Now!" or "Charge…", m.x + 14, c.head_y + 8.4, 13)
+    put_text(self, self.meter_count, "Power", m.x + m.w - 14, c.head_y + 8.4, 13)
+    show(self.fill, s.power > 0.03)
+    place_round(self, self.fill, { x = ix, y = tr.y + 2, w = math.max(22, s.power * iw), h = tr.h - 4 }, 11)
+    place(self, self.gold, { x = ix + G.SWEET_LOW * iw, y = tr.y + 2, w = (G.SWEET_HIGH - G.SWEET_LOW) * iw, h = tr.h - 4 })
+    value = s.power
+  else
+    local reel = s.reel
+    gui.set_color(self.meter_status, INK)
+    put_text(self, self.meter_status, V.reel_status(reel, self.easy), m.x + 14, c.head_y + 8.4, 13)
+    put_text(self, self.meter_count, ("%d%%"):format(math.floor(reel.progress * 100 + 0.5)), m.x + m.w - 14, c.head_y + 8.4, 13)
+    local band = G.safe_band(self.easy)
+    place(self, self.safe, { x = ix + band.low * iw, y = tr.y + 2, w = (band.high - band.low) * iw, h = tr.h - 4 })
+    gui.set_color(self.safe, reel.run_active and rgb(0xe9b04a) or rgb(0x8fc75a))
+    place(self, self.danger, { x = ix + G.DANGER_TENSION * iw, y = tr.y + 2, w = (1 - G.DANGER_TENSION) * iw, h = tr.h - 4 })
+    place(self, self.snap, { x = ix + G.DANGER_TENSION * iw - 1, y = tr.y + 2, w = 2, h = tr.h - 4 })
+    local h = c.haul
+    place_round(self, self.haul_track, h, 3)
+    show(self.haul, reel.progress > 0.02)
+    place_round(self, self.haul, { x = h.x, y = h.y, w = math.max(6, reel.progress * h.w), h = h.h }, 3)
+    value = reel.tension
+  end
+  local mx = ix + math.max(0, math.min(1, value)) * iw
+  place(self, self.marker_ring, { x = mx - 10, y = tr.y + 3, w = 20, h = 20 })
+  place(self, self.marker, { x = mx - 8, y = tr.y + 5, w = 16, h = 16 })
+end
+
+-- The rod, line, float and the bite's "!" (Water.tsx), every frame.
+local function layout_tackle(self)
+  local s, w = self.s, self.world
+  local tension = s.reel and s.reel.tension or 0
+  local lean = V.rod_angle(s.phase, s.power, s.phase == "flying" and math.min(1, s.elapsed / G.FLIGHT_SECONDS) or 0, tension)
+  local rod = V.rod(lean)
+  local px, py = V.point(w, { x = rod.x + rod.pivot.x * rod.w, y = rod.y + rod.pivot.y * rod.h })
+  local rw, rh = rod.w * w.w, rod.h * w.h
+  gui.set_position(self.rod_pivot, vmath.vector3(px, self.H - py, 0))
+  gui.set_size(self.rod_pivot, vmath.vector3(1, 1, 0))
+  gui.set_rotation(self.rod_pivot, vmath.vector3(0, 0, -rod.turn))
+  gui.set_position(self.rod, vmath.vector3((0.5 - rod.pivot.x) * rw, -(0.5 - rod.pivot.y) * rh, 0))
+  gui.set_size(self.rod, vmath.vector3(rw, rh, 0))
+
+  local cast = s.phase == "flying" or s.phase == "waiting" or s.phase == "bite" or s.phase == "reeling" or s.phase == "landing"
+  show(self.bobber, cast)
+  for _, n in ipairs(self.line) do show(n, cast) end
+  show(self.bang, s.phase == "bite"); show(self.bang_mark, s.phase == "bite")
+  if not cast then return end
+  local bob, rest = V.bobber(s, rod.tip, self.clock)
+  if s.phase == "landing" then bob = { x = rod.tip.x - 0.01, y = rod.tip.y + 0.04 } end
+  local bx, by = V.point(w, bob)
+  local fw = 14
+  local fh = fw * (s.phase == "flying" and 165 or 107) / 60
+  gui.play_flipbook(self.bobber, s.phase == "flying" and "fish-float-hook" or "fish-float")
+  place(self, self.bobber, { x = bx - fw / 2, y = by - fh * 0.42, w = fw, h = fh })
+  local p0, p1, p2 = V.line(s.phase, tension, rod.tip, bob)
+  local r, g, b = V.line_colour(tension)
+  local n = #self.line
+  local function at(t)
+    local u = 1 - t
+    return V.point(w, { x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x, y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y })
+  end
+  local ax, ay = at(0)
+  for i = 1, n do
+    local zx, zy = at(i / n)
+    local seg = self.line[i]
+    local len = math.sqrt((zx - ax) ^ 2 + (zy - ay) ^ 2)
+    gui.set_position(seg, vmath.vector3((ax + zx) / 2, self.H - (ay + zy) / 2, 0))
+    gui.set_size(seg, vmath.vector3(len + 0.6, 1.8, 0))
+    gui.set_rotation(seg, vmath.vector3(0, 0, math.deg(math.atan2(-(zy - ay), zx - ax))))
+    gui.set_color(seg, vmath.vector4(r, g, b, 0.92))
+    ax, ay = zx, zy
+  end
+  if s.phase == "bite" then
+    local rx, ry = V.point(w, { x = rest.x, y = rest.y - 0.09 })
+    local pulse = 1 + 0.08 * math.sin(self.clock * 14)
+    place(self, self.bang, { x = rx - 17 * pulse, y = ry - 17 * pulse, w = 34 * pulse, h = 34 * pulse })
+    put_text(self, self.bang_mark, "!", rx, ry + 3, 30)
+  end
+end
+
+local function layout_toast(self)
+  local on = self.toast_until and self.clock < self.toast_until
+  show(self.toast, on); show(self.toast_text, on); show(self.toast_note, on and self.toast_msg[2] ~= nil)
+  if not on then return end
+  local c = V.controls(self.W, self.H, meter_kind(self.s))
+  local top = (c.meter or c.panel).y
+  local h = self.toast_msg[2] and 54 or 36
+  local r = { x = 24, y = top - 12 - h, w = self.W - 48, h = h }
+  place_round(self, self.toast, r, 14)
+  put_text(self, self.toast_text, self.toast_msg[1], self.W / 2, r.y + (self.toast_msg[2] and 18 or h / 2), 14)
+  if self.toast_msg[2] then put_text(self, self.toast_note, self.toast_msg[2], self.W / 2, r.y + 37, 12) end
+end
+
+-- The reveal card (RevealCard.tsx), measured at 390x844: 12 px in from each side, its parts stacked from the
+-- top in the web's order; the card is centred in the screen.
+local function layout_card(self)
+  local v = self.reveal
+  for _, n in ipairs({ self.dim, self.card_edge, self.card, self.tier_pill, self.tier, self.card_hint, self.catch_art, self.catch_name,
+    self.catch_size, self.pearl_pill_edge, self.pearl_pill, self.pearl, self.pearl_plus, self.pearl_count, self.pearl_word, self.breakdown,
+    self.rays }) do show(n, v) end
+  show(self.breakdown_line, v and not self.breakdown_open)
+  for _, b in ipairs(self.badges) do show(b.pill, false); show(b.label, false) end
+  show(self.treasure_line, v and v.treasure); show(self.guest_note, v and v.guest)
+  if not v then return end
+  local W = self.W
+  local cw = math.min(W - 24, 372)
+  local cx = (W - cw) / 2
+  local ix, iw = cx + 21, cw - 42
+  local y = 17
+  local items = {}
+  local function at(dy) local top = y; y = y + dy; return top end
+  local top_row = at(34)
+  local art_y = at(142.1)
+  local name_y = at(47)
+  local size_y = at(26.7)
+  local badges = V.badges(v)
+  local badge_y = #badges > 0 and at(34) or nil
+  local pearl_y = at(54)
+  local breakdown_y = at(27.6)
+  local treasure_y = v.treasure and at(28) or nil
+  local guest_y = v.guest and at(40.4) or nil
+  local ch = y + 16
+  local cy = math.max(12, (self.H - ch) / 2)
+  local function Y(dy) return cy + dy end
+  place(self, self.dim, { x = 0, y = 0, w = W, h = self.H })
+  local card = { x = cx, y = cy, w = cw, h = ch }
+  gui.set_color(self.card_edge, TIER_BORDER[v.tier] or TIER_BORDER.common)
+  place_round(self, self.card_edge, card, 22)
+  place_round(self, self.card, { x = cx + 3, y = cy + 3, w = cw - 6, h = ch - 6 }, 19)
+  local label = (T.TIER_LABEL[v.tier] or "Common"):upper()
+  put_text(self, self.tier, label, 0, 0, 12.5)
+  local pw = width_of(self.tier) + 20
+  place_round(self, self.tier_pill, { x = ix, y = Y(top_row), w = pw, h = 22 }, 11)
+  put_text(self, self.tier, label, ix + pw / 2, Y(top_row) + 11, 12.5)
+  put_text(self, self.card_hint, "TAP TO CONTINUE", ix + iw, Y(top_row) + 11, 12)
+  local rays = 457 * (0.9 + 0.1 * math.sin(self.clock * 1.3))
+  place(self, self.rays, { x = W / 2 - rays / 2, y = Y(art_y) + 68 - rays / 2, w = rays, h = rays })
+  gui.set_rotation(self.rays, vmath.vector3(0, 0, self.clock * 8))
+  local ray = TIER_BORDER[v.tier] or TIER_BORDER.common
+  gui.set_color(self.rays, vmath.vector4(ray.x, ray.y, ray.z, 0.55))
+  -- The art, contained in the fish box.
+  local art = V.catch_of(v.species, v.variant)
+  gui.set_size_mode(self.catch_art, gui.SIZE_MODE_AUTO)
+  gui.play_flipbook(self.catch_art, "catch-" .. art.id)
+  local nat = gui.get_size(self.catch_art)
+  gui.set_size_mode(self.catch_art, gui.SIZE_MODE_MANUAL)
+  local bw, bh = 276, 142.9
+  local k = math.min(bw / math.max(1, nat.x), bh / math.max(1, nat.y))
+  local settle = math.min(1, (self.clock - self.reveal_at) / 0.35)
+  local grow = 0.86 + 0.14 * (1 - (1 - settle) ^ 3)
+  place(self, self.catch_art, { x = W / 2 - nat.x * k * grow / 2, y = Y(art_y) + bh / 2 - nat.y * k * grow / 2, w = nat.x * k * grow, h = nat.y * k * grow })
+  put_text(self, self.catch_name, art.name, W / 2, Y(name_y) + 19, 32)
+  put_text(self, self.catch_size, ("%.1f cm%s"):format(v.size_cm, v.trophy and " ♛" or ""), W / 2, Y(size_y) + 9.4, 15)
+  if badge_y then
+    local widths, total = {}, 0
+    for i, b in ipairs(badges) do
+      put_text(self, self.badges[i].label, b:upper(), 0, 0, 12)
+      widths[i] = width_of(self.badges[i].label) + 20
+      total = total + widths[i] + (i > 1 and 6 or 0)
+    end
+    local x = W / 2 - total / 2
+    for i, b in ipairs(badges) do
+      local pill, lbl = self.badges[i].pill, self.badges[i].label
+      gui.set_color(pill, b == "NEW!" and rgb(0xc22252) or rgb(0xefe6d2))
+      gui.set_color(lbl, b == "NEW!" and rgb(0xffffff) or rgb(0x6d5a3f))
+      place_round(self, pill, { x = x, y = Y(badge_y), w = widths[i], h = 22 }, 11)
+      put_text(self, lbl, b:upper(), x + widths[i] / 2, Y(badge_y) + 11, 12)
+      show(pill, true)
+      x = x + widths[i] + 6
+    end
+  end
+  local count = math.floor(v.pearls * math.min(1, (self.clock - self.reveal_at) / 1.1) + 0.5)
+  -- Inspiratiq has no "+": the web falls back to Sniglet for it.
+  put_text(self, self.pearl_plus, "+", 0, 0, 26)
+  put_text(self, self.pearl_count, tostring(count), 0, 0, 24)
+  put_text(self, self.pearl_word, "pearls", 0, 0, 16)
+  local plus = width_of(self.pearl_plus)
+  local cwid = plus + width_of(self.pearl_count)
+  local pw2 = 14 + 18.4 + 6 + cwid + 6 + width_of(self.pearl_word) + 14
+  local pr = { x = W / 2 - pw2 / 2, y = Y(pearl_y), w = pw2, h = 48 }
+  place_round(self, self.pearl_pill_edge, pr, 24)
+  place_round(self, self.pearl_pill, { x = pr.x + 2, y = pr.y + 2, w = pr.w - 4, h = pr.h - 4 }, 22)
+  place(self, self.pearl, { x = pr.x + 14, y = pr.y + 14.8, w = 18.4, h = 18.4 })
+  put_text(self, self.pearl_plus, "+", pr.x + 14 + 18.4 + 6, pr.y + 23, 26)
+  put_text(self, self.pearl_count, tostring(count), pr.x + 14 + 18.4 + 6 + plus, pr.y + 24, 24)
+  put_text(self, self.pearl_word, "pearls", pr.x + 14 + 18.4 + 6 + cwid + 6, pr.y + 25, 16)
+  local bd = v.breakdown or {}
+  -- "How it adds up" opens to the sum on a tap (a <details> on the web).
+  if self.breakdown_open then
+    put_text(self, self.breakdown, ("base %s × size %.2f × variant %s × streak %s"):format(tostring(bd.base or 0), bd.size or 1,
+      tostring(bd.variant or 1), tostring(bd.streak or 1)), W / 2, Y(breakdown_y) + 9.8, 12)
+  else
+    put_text(self, self.breakdown, "How it adds up", W / 2, Y(breakdown_y) + 9.8, 12)
+    local bw2 = width_of(self.breakdown)
+    place(self, self.breakdown_line, { x = W / 2 - bw2 / 2, y = Y(breakdown_y) + 17, w = bw2, h = 1 })
+  end
+  self.breakdown_box = { x = W / 2 - 80, y = Y(breakdown_y) - 4, w = 160, h = 28 }
+  if treasure_y then put_text(self, self.treasure_line, "Treasure: " .. T.treasure_label(v.treasure), W / 2, Y(treasure_y) + 10, 13) end
+  if guest_y then
+    put_text(self, self.guest_note, "Guest catch — pearls and trophies are kept for members.", W / 2, Y(guest_y) + 16.2, 12, iw)
+    gui.set_pivot(self.guest_note, gui.PIVOT_CENTER)
+  end
+end
+
+-- The game ---------------------------------------------------------------------------------------------
+
+local function toast(self, message, note, seconds)
+  self.toast_msg = { message, note }
+  self.toast_until = self.clock + (seconds or 2.4)
+end
+
+local function reset_idle(self)
+  self.s = G.new(self.s.bait)
+  self.serial = self.serial + 1
+  self.ticket, self.guest_roll, self.member_cast = nil, nil, false
+end
+
+local function reveal(self, view)
+  self.s = { phase = "reveal", bait = self.s.bait, power = 0, elapsed = 0, landing = self.s.landing }
+  self.reveal, self.reveal_at, self.breakdown_open = view, self.clock, false
+  play("success")
+  probe(("TM_FISH reveal %s %s %.1f %d%s"):format(view.species, view.variant, view.size_cm, view.pearls, view.guest and " guest" or ""))
+end
+
+local function decode(body) return PondNet.decode(body) end
+
+local function error_of(r)
+  local body = decode(r.body)
+  return type(body) == "table" and type(body.error) == "string" and body.error or (r.status == 0 and "offline" or "failed")
+end
+
+-- A member's reel report, after the server's window (reel-report.ts), retried while a landed fish is at stake.
+local function report(self, landed, final, attempt)
+  local serial = self.serial
+  local body = json.encode({ ticket = self.ticket, landed = landed, perfectCast = final.perfect_cast == true,
+    perfectHook = final.perfect_hook == true, treasureGrabbed = final.reel and final.reel.treasure_grabbed == true or false })
+  if not landed then self.loss_pending = true end
+  probe("TM_FISH reel " .. (landed and "landed" or "lost"))
+  PondNet.request({ method = "POST", path = "api/pond/reel", body = body, done = function(r)
+    if not landed then self.loss_pending = false end
+    if serial ~= self.serial then return end
+    if r.outcome ~= "ok" then
+      local err = error_of(r)
+      local retry = landed and V.landed_retry_delay(err, r.status, attempt, self.reply_at, self.clock) or nil
+      if retry then
+        self.timers[#self.timers + 1] = { at = self.clock + retry, fn = function() if serial == self.serial then report(self, landed, final, attempt + 1) end end }
+        return
+      end
+      probe("TM_FISH reel_failed " .. err)
+      if landed then
+        toast(self, attempt > 0 and err == "used_ticket" and "Your fish is safe in your journal!"
+          or err == "too_soon" and "Give the fish another moment." or "The catch could not be landed.")
+        reset_idle(self)
+      end
+      PondNet.refresh()
+      return
+    end
+    local reply = decode(r.body)
+    if type(reply) ~= "table" then return end
+    PondNet.set_state(reply.state)
+    if reply.lost or type(reply.catch) ~= "table" then
+      if landed then reset_idle(self) end
+      return
+    end
+    reveal(self, V.catch_view(reply))
+  end })
+end
+
+local function finish_reel(self, final, landed)
+  if self.member_cast then
+    if not self.ticket then
+      if landed then toast(self, "The pond went quiet — try that cast again."); reset_idle(self) end
+      return
+    end
+    local wait = V.report_delay(self.reply_at or self.clock, self.clock)
+    if wait > 0 then
+      self.timers[#self.timers + 1] = { at = self.clock + wait, fn = function() report(self, landed, final, 0) end }
+    else
+      report(self, landed, final, 0)
+    end
+    return
+  end
+  if not landed or not self.guest_roll then return end
+  local roll = self.guest_roll
+  local key = roll.species .. ":" .. roll.variant
+  local best = self.guest_best[roll.species] or 0
+  local view = { id = "guest-" .. self.serial, species = roll.species, tier = roll.tier, variant = roll.variant, size_cm = roll.size_cm,
+    trophy = roll.trophy, pearls = roll.pearls, breakdown = roll.breakdown, is_new_species = not self.guest_species[roll.species],
+    is_new_variant = not self.guest_variants[key], personal_best = roll.size_cm > best,
+    treasure = final.reel and final.reel.treasure_grabbed and roll.treasure and T.guest_treasure() or nil, guest = true }
+  self.guest_species[roll.species], self.guest_variants[key] = true, true
+  if roll.size_cm > best then self.guest_best[roll.species] = roll.size_cm end
+  reveal(self, view)
+end
+
+local function phase_changed(self, before, s)
+  if s.phase == "waiting" and before.phase == "flying" then play("blip") end
+  if s.phase == "waiting" and s.nibble_active and not before.nibble_active then play("tick") end
+  if s.phase == "bite" then play("warning"); probe("TM_FISH bite") end
+  if s.phase == "reeling" and before.phase == "bite" then
+    play("confirm")
+    probe("TM_FISH hooked" .. (s.perfect_hook and " perfect" or ""))
+    if s.perfect_hook then self.pop_msg, self.pop_at = "Perfect hook!", self.clock end
+  end
+  if s.phase == "landing" and before.phase == "reeling" then finish_reel(self, s, true) end
+  if s.phase == "lost" and before.phase ~= "lost" then
+    self.stage = "again"
+    self.lost_at = self.clock
+    finish_reel(self, s, false)
+    local lost = V.LOST[s.lost_reason or "escaped"] or V.LOST.escaped
+    toast(self, lost[1], lost[2])
+    play("failure")
+    probe("TM_FISH lost " .. tostring(s.lost_reason))
+    self.timers[#self.timers + 1] = { at = self.clock + 1.9, fn = function() if self.s.phase == "lost" then reset_idle(self) end end }
+  end
+end
+
+local function apply(self, s)
+  local before = self.s
+  self.s = s
+  if s.phase ~= before.phase or s.nibble_active ~= before.nibble_active then phase_changed(self, before, s) end
+end
+
+local function cast_error(self, err)
+  toast(self, V.CAST_ERRORS[err] or "The cast did not go out.")
+  probe("TM_FISH cast_failed " .. err)
+  reset_idle(self)
+  PondNet.refresh()
+end
+
+local function release_charge(self)
+  local s = G.release_cast(self.s)
+  if s == self.s then return end
+  self.tap_cast = false
+  apply(self, s)
+  play("click")
+  probe(("TM_FISH cast %.2f%s"):format(s.power, s.perfect_cast and " perfect" or ""))
+  if s.perfect_cast then self.pop_msg, self.pop_at = "Perfect cast!", self.clock end
+  self.serial = self.serial + 1
+  local serial = self.serial
+  self.ticket, self.guest_roll = nil, nil
+  self.member_cast = PondNet.member ~= nil
+  if self.member_cast then
+    PondNet.request({ method = "POST", path = "api/pond/cast", body = json.encode({ bait = s.bait }), done = function(r)
+      if serial ~= self.serial then return end
+      if r.outcome ~= "ok" then return cast_error(self, error_of(r)) end
+      local reply = decode(r.body)
+      if type(reply) ~= "table" or type(reply.ticket) ~= "string" then return cast_error(self, "failed") end
+      self.reply_at = self.clock
+      self.ticket = reply.ticket
+      PondNet.set_state(reply.state)
+      probe("TM_FISH armed member")
+      self.s = G.arm(self.s, { shadow = reply.shadow, nibbles = reply.nibbles or 0, fight = reply.fight or 0, treasure = reply.treasure })
+    end })
+    return
+  end
+  local roll = T.roll_guest({ bait = s.bait, perfect_cast = s.perfect_cast, streak = 0 })
+  self.guest_roll = roll
+  probe("TM_FISH armed guest " .. roll.species)
+  self.s = G.arm(self.s, { shadow = roll.shadow, nibbles = roll.nibbles, fight = roll.fight, treasure = roll.treasure })
+end
+
+local function begin_charge(self)
+  if self.s.phase ~= "idle" or self.loss_pending then return end
+  self.press_at = self.clock
+  self.tap_cast = self.touch
+  apply(self, G.start_charge(self.s))
+end
+
+local function press(self)
+  local s = self.s
+  if s.phase == "reveal" or s.phase == "landing" then return end
+  if s.phase == "idle" then return begin_charge(self) end
+  if s.phase == "charging" then if self.tap_cast then release_charge(self) end return end
+  if s.phase == "lost" then
+    if self.loss_pending or self.clock - (self.lost_at or 0) < 0.45 then return end
+    self.toast_until = nil
+    reset_idle(self)
+    return begin_charge(self)
+  end
+  if s.phase == "waiting" or s.phase == "bite" then
+    local n = G.tap(s)
+    if n.phase == "reeling" then self.holding = true end
+    if n ~= s then apply(self, n) end
+    return
+  end
+  if s.phase == "reeling" then self.holding = true end
+end
+
+local function release_press(self)
+  self.holding = false
+  if self.s.phase ~= "charging" or self.tap_cast then return end
+  if self.clock - (self.press_at or 0) < G.TAP_CAST_SECONDS then self.tap_cast = true return end
+  release_charge(self)
+end
+
+local function dismiss_reveal(self)
+  if not self.reveal or self.clock - self.reveal_at < 0.35 then return end
+  self.reveal = nil
+  self.kept = self.kept + 1
+  self.stage = "caught"
+  play("coin")
+  probe("TM_FISH kept " .. self.kept)
+  reset_idle(self)
+  layout_world(self)
+end
+
+local function set_open(self, on)
+  for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
+  self.open = on
+  msg.post(HUD, "cover", { on = on })
+  if not on then return end
+  for _, n in ipairs({ self.backdrop, self.scene, self.right, self.grass, self.bridge, self.sign, self.score, self.score_count,
+    self.sparkles, self.lily, self.bucket, self.rod_pivot, self.rod, self.angler, self.hat, self.close, self.panel_shadow, self.panel_edge,
+    self.panel, self.action_ring, self.action_low, self.action, self.action_icon, self.action_label, self.action_sub }) do gui.set_enabled(n, true) end
+  for _, n in ipairs(self.lefts) do gui.set_enabled(n, true) end
+  for _, n in ipairs(self.grass_fade) do gui.set_enabled(n, true) end
+  gui.set_enabled(self.top, true)
+end
+
+local function close(self)
+  if not self.open then return end
+  set_open(self, false)
+  self.serial = self.serial + 1
+  self.reveal = nil
+  play("close")
+  msg.post(self.room, "fishing_closed")
+  probe("TM_FISH closed")
+end
+
+function final(self)
+  if self.open then msg.post(HUD, "cover", { on = false }) end
+end
+
+function init(self)
+  msg.post(".", "acquire_input_focus")
+  self.room = msg.url(nil, "/pond", "pond")
+  self.clock, self.serial, self.kept = 0, 0, 0
+  self.timers = {}
+  self.guest_species, self.guest_variants, self.guest_best = {}, {}, {}
+  self.s = G.new("worm")
+  build(self)
+  self.W, self.H = gui.get_width(), gui.get_height()
+end
+
+function update(self, dt)
+  self.clock = self.clock + dt
+  local due = {}
+  for i = #self.timers, 1, -1 do
+    if self.clock >= self.timers[i].at then due[#due + 1] = table.remove(self.timers, i) end
+  end
+  for i = #due, 1, -1 do due[i].fn() end
+  if not self.open then return end
+  if gui.get_width() ~= self.W or gui.get_height() ~= self.H then self.W, self.H = gui.get_width(), gui.get_height(); layout_world(self) end
+  local s = self.s
+  -- Test builds: window.__tmFishAuto = 1 holds the reel as a careful player would (pondgame_test play_reel).
+  if Session.hooks and html5 and s.phase == "reeling" and html5.run("window.__tmFishAuto?1:0") == "1" then
+    self.holding = s.reel.tension < (s.reel.run_active and 0.58 or G.safe_band(self.easy).high - 0.05)
+  end
+  if s.phase == "charging" then self.s = G.tick_charge(s, dt)
+  elseif s.phase == "reeling" then apply(self, G.step_reeling(s, self.holding, self.easy, dt))
+  elseif s.phase ~= "reveal" then apply(self, G.tick(s, dt)) end
+  -- Gentle life: the sign sways from its top, the lily bobs, the sparkles breathe.
+  gui.set_rotation(self.sign, vmath.vector3(0, 0, 1.2 * math.sin(self.clock / 7 * 2 * math.pi)))
+  local lily = V.box(self.world, V.LILY)
+  gui.set_position(self.lily, vmath.vector3(lily.x + lily.w / 2, self.H - lily.y - lily.h / 2 + 1.2 * math.sin(self.clock * 1.4), 0))
+  gui.set_color(self.sparkles, vmath.vector4(1, 1, 1, 0.7 + 0.25 * math.sin(self.clock / 1.7)))
+  layout_tackle(self)
+  layout_controls(self)
+  layout_toast(self)
+  layout_card(self)
+  local pop = self.pop_msg and self.clock - self.pop_at < 1.1
+  show(self.pop, pop)
+  if pop then
+    local t = (self.clock - self.pop_at) / 1.1
+    put_text(self, self.pop, self.pop_msg, self.W / 2, self.world.y + self.world.h * 0.45 - 20 * t, 30)
+    gui.set_color(self.pop, vmath.vector4(1, 0.95, 0.73, 1 - t * t))
+  end
+  if Session.hooks and html5 then
+    if self.clock - (self.stats_at or 0) >= 0.5 then
+      self.stats_at = self.clock
+      probe(("TM_FISH phase %s %.2f %.2f"):format(self.s.phase, self.s.reel and self.s.reel.tension or self.s.power or 0, self.s.reel and self.s.reel.progress or 0))
+    end
+  end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("open") then
+    self.W, self.H = gui.get_width(), gui.get_height()
+    self.touch = self.H > self.W
+    -- Touch screens reel easy unless chosen otherwise (FishingView.tsx initialEasyReel).
+    self.easy = self.touch
+    self.stage = "first"
+    self.toast_until, self.pop_msg = nil, nil
+    self.s = G.new("worm")
+    set_open(self, true)
+    layout_world(self)
+    play("open")
+    probe("TM_FISH open " .. tostring(message.spot))
+  end
+end
+
+function on_input(self, action_id, action)
+  if not self.open then return false end
+  if action_id == BACK and action.pressed then close(self) return true end
+  if action_id ~= PRESS then return true end
+  if action.pressed and gui.pick_node(self.close, action.x, action.y) then close(self) return true end
+  if self.reveal then
+    if action.released then
+      local b, x, y = self.breakdown_box, action.x, self.H - action.y
+      if b and not self.breakdown_open and x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then self.breakdown_open = true
+      else dismiss_reveal(self) end
+    end
+    return true
+  end
+  if action.pressed then press(self) elseif action.released then release_press(self) end
+  return true
+end

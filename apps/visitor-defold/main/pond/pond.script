@@ -16,8 +16,8 @@ local FISHING, PANELS = "gui#fishing", "gui#panels"
 local TAP_PX = 12
 local CAMERA_Z = 24
 local probe = PondNet.probe
--- The fishing view and the prop panels are not built yet: their taps only log.
-local GUIS = {}
+-- The prop panels (bounties, the shop, the journal) are not built yet: their taps only log.
+local GUIS = { fishing = true }
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
 -- Sprites are SIZE_MODE_MANUAL: sized in world units. bottom: the y of the sprite's foot.

@@ -51,7 +51,7 @@ for (const name of ['star-snapper', 'crab', 'puffer', 'blobfish']) await save(`s
 const catches = ['anglerfish', 'blobfish', 'camera', 'crab', 'deep-fine', 'deep-masterpiece', 'deep-sashimi', 'hermit-crab',
   'mp3-player', 'painter-shrimp', 'party-clownfish', 'puffer', 'salmon-nigiri', 'star-snapper', 'starry-goldfish',
   'sunken-crown', 'tempura-shrimp', 'treasure-chest', 'treasure-sashimi', 'venus-cat']
-for (const name of catches) await save(`catch-${name}`, sharp(join(pond, `catch/${name}.png`)), 300)
+for (const name of catches) await save(`catch-${name}`, sharp(join(pond, `catch/${name}.png`)), 450)
 
 // The ripple marker (room.ts RIPPLE_SVG, pond-only.css): each arc and the bobber apart, so they animate.
 const svg = (body) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -10 128 58" width="${128 * 3}" height="${58 * 3}">${body}</svg>`)
@@ -63,6 +63,25 @@ await save('ripple-bobber', sharp(svg(`<path d="M60 -6 L60 4" stroke="#50291d" s
   <path d="M50 14 C 50 6, 70 6, 70 14 Z" fill="#fff8ea" /><path d="M50 14 C 50 24, 70 24, 70 14 Z" fill="#e0564f" />
   <ellipse cx="60" cy="14" rx="10" ry="9.5" fill="none" stroke="#50291d" stroke-width="2.6" />
   <path d="M50.5 14 L69.5 14" stroke="#50291d" stroke-width="1.8" />`)))
+// GUI shapes at 3x, tinted in the view: a rounded box (radius 16 CSS px, slice-9), a disc, the rod icon
+// (pondroom/lib/icons.tsx rod) and the pearl.
+const shape = (w, h, body) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`)
+await save('round', sharp(shape(144, 144, '<rect width="144" height="144" rx="48" fill="#fff"/>')))
+await save('disc', sharp(shape(120, 120, '<circle cx="60" cy="60" r="60" fill="#fff"/>')))
+await save('icon-rod', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96" fill="#fff">
+  <path d="M6 18.5 17.5 5" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" />
+  <path d="M17.5 5c.6 4.4.4 7.6-.6 10.2" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round" />
+  <circle cx="8.6" cy="15.6" r="1.7" /><path d="M15.6 16.4a1.4 1.4 0 0 1 2.6 0v1.4a1.3 1.3 0 0 1-2.6 0Z" /></svg>`)))
+await save('pearl', sharp(shape(60, 60, `<defs><radialGradient id="g" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#ffffff"/>
+  <stop offset="0.6" stop-color="#f1ecf7"/><stop offset="1" stop-color="#c9bfd8"/></radialGradient></defs><circle cx="30" cy="30" r="27" fill="url(#g)" stroke="#8e7aa5" stroke-width="3"/>`)))
+// The reveal card's rays (RevealCard.tsx pond-reveal-rays): white wedges fading out from the middle, tinted per tier.
+const wedges = Array.from({ length: 18 }, (_, i) => {
+  const a = (i / 18) * Math.PI * 2, b = a + Math.PI / 18
+  return `<path d="M150 150 L${150 + 150 * Math.cos(a)} ${150 + 150 * Math.sin(a)} L${150 + 150 * Math.cos(b)} ${150 + 150 * Math.sin(b)} Z"/>`
+}).join('')
+await save('rays', sharp(shape(300, 300, `<defs><radialGradient id="f"><stop offset="0.15" stop-color="#fff" stop-opacity="1"/>
+  <stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="m"><rect width="300" height="300" fill="url(#f)"/></mask></defs>
+  <g mask="url(#m)" fill="#fff">${wedges}</g>`)))
 // A plain white square, tinted for fills (the grass below the painting, meters, panels).
 await save('white', sharp({ create: { width: 8, height: 8, channels: 4, background: '#ffffff' } }))
 
@@ -109,4 +128,4 @@ atlas('pond_props.atlas', ['edge-right', 'forest-door', 'forest-door-sign', 'not
   'sparkles', 'stone-path-baked', 'ripple-a', 'ripple-b', 'ripple-c', 'ripple-bobber', 'white'])
 atlas('pond_fish.atlas', ['fish-pond-sign', 'fish-score-sign', 'fish-bucket', 'fish-float', 'fish-float-hook', 'fish-rod',
   'fish-fishing-hat', 'fish-splash', 'fish-net', 'species-star-snapper', 'species-crab', 'species-puffer', 'species-blobfish',
-  ...catches.map((c) => `catch-${c}`), 'white'])
+  ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays'])

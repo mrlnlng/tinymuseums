@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "sync": "cap sync ios",
-    "build:sim": "bash scripts/build-sim.sh"
+    "build:sim": "bash build-sim.sh"
   },
   "dependencies": {
     "@capacitor/core": "^8.6.3",

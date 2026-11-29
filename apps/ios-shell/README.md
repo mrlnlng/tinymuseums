@@ -16,7 +16,7 @@ game code of its own: `capacitor.config.ts` points it at a deployed site.
 
 Building needs macOS with Xcode. Nobody here works on a Mac, so the Codemagic
 workflow `ios-shell-appetize` in `mharis337/tiny-museum-ios-sessions` runs
-`npm run build:sim` (`scripts/build-sim.sh`) and uploads the Simulator build to
+`npm run build:sim` (`build-sim.sh`) and uploads the Simulator build to
 Appetize. Simulator builds are unsigned and need no Apple Developer account.
 
 `npm run sync` (`cap sync ios`) works on Linux too, after a change to the config

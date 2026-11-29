@@ -64,6 +64,10 @@ test("hall coin: behind the next pedestal when there is one, and gone once found
   ok(k.interactive and k.coin and not by_key(items).kh)
   h:find_coin()
   local _, after = h:build()
+  -- Found: still drawn while CoinFound shows, but no longer a coin to tap; gone once it has spun away.
+  ok(by_key(after).k and not by_key(after).k.coin and not by_key(after).k.interactive and not by_key(after).kh)
+  h:coin_gone()
+  _, after = h:build()
   ok(not by_key(after).k and not by_key(after).kh)
   eq(#layout.pedestalX > 0, true)
 end)

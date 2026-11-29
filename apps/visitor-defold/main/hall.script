@@ -21,6 +21,9 @@ local Figure = require "main.figure"
 local C = require "lua.config"
 local A11y = require "lua.a11y"
 local Here = require "main.presence.here"
+local Fx = require "lua.hall_fx"
+local View = require "lua.hall_view"
+local Overlays = require "lua.overlays"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -123,7 +126,7 @@ local function art_step(self, job)
       self.stats.texture_bytes = self.stats.texture_bytes + slot.texture.bytes
       go.set(slot.url, "image", atlas)
       sprite.play_flipbook(slot.url, it.name)
-      msg.post(slot.url, "enable")
+      if not (it.cat_frame and it.cat_frame > 1) then msg.post(slot.url, "enable") end
       -- Its soft frame edge would show the placeholder's edge through it.
       if slot.placeholder_url then msg.post(slot.placeholder_url, "disable") end
     end)
@@ -426,6 +429,44 @@ local function pose_rig(self, dt, t, b)
   end
 end
 
+-- The hall's light and air (main/hall_fx.script draws them from lua/hall_view.lua), the cafe cat's loop
+-- and the found coin spinning away once CoinFound has closed (coin.ts release).
+local function hall_atmosphere(self, dt, t, cx, vw, fh)
+  View.camera = { x = cx, y = self.camera_y, w = vw, h = fh }
+  View.items = self.items
+  local airborne = t:is_airborne()
+  if self.was_airborne and not airborne then
+    msg.post("hall_fx", "puff", { x = t.x, y = self.bunny.centerY - self.bunny.height / 2 + 0.06 })
+  end
+  self.was_airborne = airborne
+  self.cat_age = (self.cat_age or 0) + dt
+  local frame = Fx.frame(self.cat_age, Fx.CAFE_CAT.ms, Fx.CAFE_CAT.frames)
+  local cats, shown = {}, nil
+  for _, slot in pairs(self.spawned or {}) do
+    local n = slot.it.cat_frame
+    if n then cats[n] = slot; if n == frame and slot.texture then shown = n end end
+  end
+  shown = shown or 1
+  for n, slot in pairs(cats) do
+    local on = n == shown and (slot.texture ~= nil)
+    if slot.cat_on ~= on then slot.cat_on = on; msg.post(slot.url, on and "enable" or "disable") end
+  end
+  local coin = self.hall.coin
+  local slot = self.spawned and self.spawned.k
+  if coin and slot then
+    self.coin_age = (self.coin_age or 0) + dt
+    if coin.found and not coin.gone and not Overlays.any() then coin.vanish = (coin.vanish or 0) + dt end
+    if coin.vanish then
+      local scale, turn = Fx.coin_vanish(coin.vanish)
+      go.set_scale(vmath.vector3(math.max(scale, 1e-3), math.max(scale, 1e-3), 1), slot.id)
+      go.set_rotation(vmath.quat_rotation_z(turn), slot.id)
+      if scale == 0 then self.hall:coin_gone(); rebuild(self); probe("TM_COIN gone") end
+    elseif not coin.found then
+      go.set_rotation(vmath.quat_rotation_z(Fx.coin_wiggle(self.coin_age)), slot.id)
+    end
+  end
+end
+
 -- Room lifecycle ---------------------------------------------------------------------------------------
 
 function init(self)
@@ -465,6 +506,7 @@ function init(self)
   self.spawned, self.tiles, self.shown = {}, {}, {}
   self.art = Art.queue(Art.CONFIG)
   self.hooks = html5 and Session.hooks
+  View.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true" or false
 
   -- On the web, lower the canvas resolution when frames run slow, as the web hall does. The loader
   -- sizes the canvas (and the engine its display scale) from Module.getPixelRatio, re-read on resize.
@@ -527,6 +569,9 @@ function update(self, dt)
   local vw = fh * ww / wh
   local t = self.t
   t:set_view(vw / ww, vw)
+  -- Museum.tsx isSuspended: no walking under the viewer, CoinFound, the board, a sheet or the games.
+  local quiet = Overlays.any()
+  if quiet ~= t.suspended then t:set_suspended(quiet) end
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
   if t:take_jump() then play("jump") end -- stage.ts: once per jump that leaves the floor
@@ -578,6 +623,7 @@ function update(self, dt)
     look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow } }
   Here.camera = { x = cx, y = self.camera_y, height = fh }
   Here.figure = b
+  hall_atmosphere(self, dt, t, cx, vw, fh)
 
   if self.hooks then
     if now - (self.stats_at or 0) >= 1 then
@@ -640,6 +686,7 @@ function on_input(self, action_id, action)
         probe("TM_PICK " .. (item and item.name or "none"))
         local react = Taps.react(item)
         if react.sound then play(react.sound) end
+        if item and item.voice then msg.post("hall_fx", "chime", { key = item.key, x = item.x, y = item.y, z = item.z }) end
         if react.earn then msg.post(ECONOMY, "earn", react.earn) end
         if react.open == "guestboard" then msg.post("bootstrap:/guestboard#guestboard", "open") end
         if react.open == "coin" then

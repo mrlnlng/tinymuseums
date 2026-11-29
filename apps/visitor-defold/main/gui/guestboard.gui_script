@@ -9,6 +9,7 @@ local TextInput = require "lua.text_input"
 local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
+local Overlays = require "lua.overlays"
 
 local AUDIO, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/economy#economy"
 local PRESS, BACK, LEFT, RIGHT = hash("press"), hash("back"), hash("left"), hash("right")
@@ -322,6 +323,7 @@ end
 local function open(self)
   if self.open then return end
   self.open, self.screen, self.error = true, "board", nil
+  Overlays.set("guestboard", true)
   layout(self)
   load_board(self)
   gui.set_enabled(self.root, true)
@@ -336,6 +338,7 @@ end
 local function close(self)
   play("close")
   self.open = false
+  Overlays.set("guestboard", false)
   gui.set_enabled(self.root, false)
   if html5 then hide_fields() html5.run(TextInput.escape_js("tm-gb", false)) end
   msg.post(".", "release_input_focus")

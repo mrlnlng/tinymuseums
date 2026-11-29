@@ -1,0 +1,137 @@
+// Exports the hall's painted light and air (spotlight.ts, ambience.ts, shadow.ts, petals.ts, lobby.ts tree
+// glow), the statue's music notes, the matcha cup and the cafe cat's other frames.
+// Run from anywhere: node apps/visitor-defold/tools/export-hall-fx.mjs
+// The web paints most of these on a canvas at runtime; here the same pixel rules write PNGs once.
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import sharp from 'sharp'
+
+const app = join(dirname(fileURLToPath(import.meta.url)), '..')
+const repo = join(app, '../..')
+const immutable = join(repo, 'apps/web/public/immutable')
+const manifest = JSON.parse(readFileSync(join(repo, 'apps/web/src/generated/asset-manifest.json'), 'utf8'))
+const out = join(app, 'assets/hall-fx')
+mkdirSync(out, { recursive: true })
+const sha = (buf) => createHash('sha256').update(buf).digest('hex')
+const rows = []
+
+async function raw(id, w, h, pixel, note) {
+  const data = Buffer.alloc(w * h * 4)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [r, g, b, a] = pixel(x, y)
+    const at = (y * w + x) * 4
+    data[at] = r; data[at + 1] = g; data[at + 2] = b; data[at + 3] = Math.max(0, Math.min(255, Math.round(a * 255)))
+  }
+  const png = await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer()
+  writeFileSync(join(out, `${id}.png`), png)
+  rows.push(`| ${id} | ${note} | ${w}x${h} | \`${sha(png)}\` |`)
+}
+
+// Canvas radial gradient stops, linear between them.
+function stops(list, t) {
+  if (t >= 1) return list[list.length - 1][1]
+  for (let i = 1; i < list.length; i++) {
+    if (t <= list[i][0]) {
+      const [t0, a0] = list[i - 1], [t1, a1] = list[i]
+      return a0 + (a1 - a0) * (t - t0) / (t1 - t0)
+    }
+  }
+  return list[list.length - 1][1]
+}
+
+// spotlight.ts / ambience.ts glowTexture: white, alpha 1 -> 0.55 at 0.25 -> 0 at the rim.
+await raw('glow', 64, 64, (x, y) => [255, 255, 255, stops([[0, 1], [0.25, 0.55], [1, 0]], Math.hypot(x + 0.5 - 32, y + 0.5 - 32) / 32)], 'ambience.ts glowTexture')
+// lobby.ts treeGlowTexture: the same with its middle stop at 0.3 / 0.5.
+await raw('tree-glow', 64, 64, (x, y) => [255, 255, 255, stops([[0, 1], [0.3, 0.5], [1, 0]], Math.hypot(x + 0.5 - 32, y + 0.5 - 32) / 32)], 'lobby.ts treeGlowTexture')
+
+// spotlight.ts getBeamMap (CONFIG.spotlight topWidth 0.55, spread 1.15; NOMINAL_WIDTH 2.6).
+const BEAM = 256
+const topFraction = 0.55 / (2.6 * 1.15)
+await raw('beam', BEAM, BEAM, (x, y) => {
+  const down = 1 - y / (BEAM - 1)
+  const half = (topFraction + (1 - topFraction) * (y / (BEAM - 1))) / 2
+  const left = (0.5 - half) * BEAM, width = 2 * half * BEAM
+  const u = (x + 0.5 - left) / width
+  const edge = Math.max(0, Math.min(1, u / 0.25, (1 - u) / 0.25))
+  return [255, 244, 214, down * down * edge * edge * (3 - 2 * edge)]
+}, 'spotlight.ts getBeamMap')
+
+// ambience.ts vignetteTexture: shade gathered in the corners, then a warm bloom at the top centre.
+await raw('vignette', 256, 256, (x, y) => {
+  const dx = Math.abs(x - 127.5) / 127.5, dy = Math.abs(y - 127.5) / 127.5
+  const edge = Math.hypot(dx, dy) / Math.SQRT2
+  let a = 0
+  if (edge > 0.6) { const t = (edge - 0.6) / 0.4; a = 0.08 * t * t * (3 - 2 * t) }
+  let rgb = [22, 2, 10]
+  const ba = 0.06 * Math.max(0, 1 - Math.hypot(x + 0.5 - 128, y + 0.5) / 150)
+  // source-over of the bloom on the shade
+  const oa = ba + a * (1 - ba)
+  if (oa > 0) rgb = [0, 1, 2].map((i) => ([255, 214, 160][i] * ba + rgb[i] * a * (1 - ba)) / oa)
+  return [...rgb, oa]
+}, 'ambience.ts vignetteTexture')
+
+// shadow.ts shadowTexture: a radial gradient squashed to half height, rgba(34, 9, 6).
+await raw('ground-shadow', 128, 64, (x, y) => {
+  const d = Math.hypot(x + 0.5 - 64, (y + 0.5 - 32) * 2) / 64
+  return [34, 9, 6, stops([[0, 0.18], [0.55, 0.08], [1, 0]], d)]
+}, 'shadow.ts shadowTexture')
+
+// petals.ts petalTexture, as SVG (the same path, gradient and vein, turned -0.45 rad about the middle).
+async function svg(id, text, w, h, note) {
+  const png = await sharp(Buffer.from(text), { density: 72 }).resize(w, h).png().toBuffer()
+  writeFileSync(join(out, `${id}.png`), png)
+  rows.push(`| ${id} | ${note} | ${w}x${h} | \`${sha(png)}\` |`)
+}
+const deg = (-0.45 * 180) / Math.PI
+await svg('petal', `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs><linearGradient id="w" gradientUnits="userSpaceOnUse" x1="0" y1="-24" x2="0" y2="26">
+    <stop offset="0" stop-color="#ffd9e7"/><stop offset="0.55" stop-color="#f7a8c4"/><stop offset="1" stop-color="#e77aa2"/></linearGradient></defs>
+  <g transform="translate(32 32) rotate(${deg})">
+    <path d="M0 -24 C20 -19 24 4 0 25 C-24 4 -20 -19 0 -24 Z" fill="url(#w)"/>
+    <path d="M0 -18 Q3 2 0 20" fill="none" stroke="rgba(190,80,120,0.28)" stroke-width="1.5"/>
+  </g></svg>`, 64, 64, 'petals.ts petalTexture')
+
+// pedestal.ts createNotes: public/assets/music-notes.svg at twice its size.
+await svg('music-notes', readFileSync(join(repo, 'apps/web/public/assets/music-notes.svg'), 'utf8'), 576, 428, 'public/assets/music-notes.svg')
+
+// matcha.ts: the cup carried in the paw, the @3x art (the web draws the cup over the canvas at device pixels).
+{
+  const src = join(immutable, manifest.images.matcha.x3.src)
+  const png = await sharp(readFileSync(src)).png().toBuffer({ resolveWithObject: true })
+  writeFileSync(join(out, 'matcha.png'), png.data)
+  rows.push(`| matcha | \`${relative(repo, src)}\` | ${png.info.width}x${png.info.height} | \`${sha(png.data)}\` |`)
+}
+
+// cafe.ts: the cat's other three frames, streamed like cafe-cat-1 (tools/export-fixture.mjs SCENERY).
+const pieceRows = []
+for (const n of [2, 3, 4]) {
+  let rect, file
+  for (const group of Object.values(manifest.atlases)) for (const sheet of group.x2) if (sheet.sprites[`cafe/cat-${n}`]) { rect = sheet.sprites[`cafe/cat-${n}`]; file = join(immutable, sheet.src) }
+  const full = await sharp(readFileSync(file)).extract({ left: rect[0], top: rect[1], width: rect[2], height: rect[3] }).png().toBuffer()
+  for (const tier of [640, 1024]) {
+    const dest = join(app, `assets/pieces/scenery-cafe-cat-${n}@${tier}.png`)
+    const t = await sharp(full).resize({ width: tier, height: tier, fit: 'inside', withoutEnlargement: true }).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer({ resolveWithObject: true })
+    writeFileSync(dest, t.data)
+    pieceRows.push(`| scenery-cafe-cat-${n} | \`${relative(repo, file)}\` rect ${rect.join(',')} | ${tier} | ${t.info.width}x${t.info.height} | \`${sha(t.data)}\` |`)
+  }
+}
+
+const ids = ['glow', 'tree-glow', 'beam', 'vignette', 'ground-shadow', 'petal', 'music-notes', 'matcha']
+writeFileSync(join(out, 'fx.atlas'), ids.map((id) => `images {\n  image: "/assets/hall-fx/${id}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
+writeFileSync(join(out, 'SOURCES.md'), `# Hall light, air and props
+
+Generated by \`node apps/visitor-defold/tools/export-hall-fx.mjs\`.
+
+| Id | Source | Size | sha256 |
+| --- | --- | --- | --- |
+${rows.join('\n')}
+
+## Streamed (assets/pieces)
+
+| Id | Source | Tier | Size | sha256 |
+| --- | --- | --- | --- | --- |
+${pieceRows.join('\n')}
+`)
+console.log(`wrote ${ids.length} fx images and ${pieceRows.length} cat tiers`)

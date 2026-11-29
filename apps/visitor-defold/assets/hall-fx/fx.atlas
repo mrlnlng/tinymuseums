@@ -1,0 +1,27 @@
+images {
+  image: "/assets/hall-fx/glow.png"
+}
+images {
+  image: "/assets/hall-fx/tree-glow.png"
+}
+images {
+  image: "/assets/hall-fx/beam.png"
+}
+images {
+  image: "/assets/hall-fx/vignette.png"
+}
+images {
+  image: "/assets/hall-fx/ground-shadow.png"
+}
+images {
+  image: "/assets/hall-fx/petal.png"
+}
+images {
+  image: "/assets/hall-fx/music-notes.png"
+}
+images {
+  image: "/assets/hall-fx/matcha.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

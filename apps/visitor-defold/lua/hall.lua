@@ -74,8 +74,10 @@ function M:choose_coin(total)
   self.coin = { index = math.floor(r() * total), spot = r() < 0.5 and "frame" or "pedestal", side = side, found = false }
 end
 
--- The coin was tapped: it leaves the wall (CoinFound shows over the hall).
+-- The coin was tapped: no longer tappable, it stays drawn until CoinFound closes, then spins away
+-- (coin.ts release, update) and coin_gone() takes it off the wall.
 function M:find_coin() if self.coin then self.coin.found = true end end
+function M:coin_gone() if self.coin then self.coin.found, self.coin.gone = true, true end end
 
 -- The live doors (GET /api/bootstrap) replacing the bundled ones; build() lays the hall out again.
 function M:set_doors(doors)
@@ -137,7 +139,7 @@ function M:build()
         interactive = true, mask = false, piece_id = d.pieceId, title = d.title, artist = d.artistName, slot = s.index,
         slug = d.slug, artist_id = d.artistId, description = d.description,
         remote = "pieces/" .. name, urls = d.image and d.image.pngUrls, placeholder = w > h and "frame-landscape" or "frame" }
-      if self.coin and not self.coin.found and self.coin.index == s.index then
+      if self.coin and not self.coin.gone and self.coin.index == s.index then
         self:coin_items(items, layout, x, lift, w, h)
       end
       items[#items + 1] = { key = "q" .. i, name = "plaque", x = x, y = lift + plaque_y, w = PLAQUE.w, h = plaque_h, z = PLAQUE.z, interactive = false }
@@ -157,9 +159,14 @@ function M:build()
     streamed(items, "c3", "cafe-menu", "cafe-menu", x + 0.95, 1.95, 1.0, 380 / 263, 0.3)
     streamed(items, "c4", "cafe-poster", "cafe-buy-matcha", x - 0.75, 1.9, 1.1, 640 / 422, 0.3)
     streamed(items, "c5", "cafe-thanks", "cafe-thanks-board", x + 2.45, 2.4, 1.1, 350 / 420, 0.3)
-    -- shortcut: the cat holds its first frame; cycle cat-1..4 every 200 ms (catFrameMs) when it matters.
+    -- The cat loops four frames (cafe.ts catFrameMs); frames 2-4 stream beside the first and only take
+    -- over once loaded. Taps go to the first frame's mask.
     streamed(items, "c6", "cafe-cat", "cafe-cat-1", x + 0.55, 0.4 + 1.7 / 2, 1.7, 418 / 500, 0.3)
-    items[#items].interactive, items[#items].mask_name = true, "cafe-cat-1"
+    items[#items].interactive, items[#items].mask_name, items[#items].cat_frame = true, "cafe-cat-1", 1
+    for n = 2, 4 do
+      streamed(items, "c6" .. n, "cafe-cat-" .. n, "cafe-cat-" .. n, x + 0.55, 0.4 + 1.7 / 2, 1.7, 418 / 500, 0.3)
+      items[#items].cat_frame = n
+    end
   end
   if layout.guestBoardX then -- guestboard.ts createGuestBoard; config.ts guestBoard
     local x = layout.guestBoardX
@@ -210,7 +217,7 @@ function M:coin_items(items, layout, x, lift, w, h)
     if math.abs(px - (x + w / 2 + C.piece.gap / 2)) < 1e-3 then pedestal = px end
   end
   if c.spot == "pedestal" and pedestal then
-    items[#items + 1] = { key = "k", name = "coin", coin = true, interactive = true, x = pedestal + c.side * spec.pedestal.dx,
+    items[#items + 1] = { key = "k", name = "coin", coin = not c.found, interactive = not c.found, x = pedestal + c.side * spec.pedestal.dx,
       y = lift + spec.pedestal.y, w = cw, h = ch, z = spec.pedestal.z }
     return
   end
@@ -218,6 +225,7 @@ function M:coin_items(items, layout, x, lift, w, h)
   local cx = x + c.side * (w / 2 - margin - (1 - spec.peek) * cw + cw / 2)
   local cy = lift + C.displayBottomY + h * spec.height_ratio
   items[#items + 1] = { key = "k", name = "coin", x = cx, y = cy, w = cw, h = ch, z = spec.frame_z, interactive = false }
+  if c.found then return end
   local edge, outer = x + c.side * (w / 2 - margin), x + c.side * (w / 2 - margin + spec.peek * cw)
   items[#items + 1] = { key = "kh", name = "coin", coin = true, pick_only = true, interactive = true, mask = false,
     x = (edge + outer) / 2, y = cy, w = spec.peek * cw, h = ch * 0.8, z = 0.01 }

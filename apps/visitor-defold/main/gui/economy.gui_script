@@ -13,6 +13,7 @@ local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
 local Session = require "main.session"
+local Overlays = require "lua.overlays"
 
 local AUDIO, ACCOUNT = "bootstrap:/audio#audio", "bootstrap:/account#account"
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)    -- --ink
@@ -129,6 +130,7 @@ local function open_coin(self)
   gui.animate(c.root, "color.w", 1, gui.EASING_LINEAR, CoinFound.FADE)
   self.coin_t = 0
   self.coin_open = true
+  Overlays.set("coin", true)
   msg.post(".", "acquire_input_focus")
   self.focused = true
   probe("TM_COIN found")
@@ -136,6 +138,7 @@ end
 
 local function close_coin(self)
   self.coin_open = false
+  Overlays.set("coin", false)
   msg.post(AUDIO, "play", { name = "close" })
   gui.animate(self.found.root, "color.w", 0, gui.EASING_LINEAR, CoinFound.FADE, 0, function() gui.set_enabled(self.found.root, false) end)
   if self.toast_kind ~= "invite" then msg.post(".", "release_input_focus") self.focused = false end

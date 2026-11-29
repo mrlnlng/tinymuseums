@@ -33,3 +33,7 @@ embedded_instances {
   "}\n"
   ""
 }
+instances {
+  id: "hall_fx"
+  prototype: "/main/hall_fx.go"
+}

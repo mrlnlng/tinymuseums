@@ -1,0 +1,36 @@
+images {
+  image: "/assets/minigames/round.png"
+}
+images {
+  image: "/assets/minigames/bunny.png"
+}
+images {
+  image: "/assets/minigames/bunny-cheer.png"
+}
+images {
+  image: "/assets/minigames/pencil.png"
+}
+images {
+  image: "/assets/minigames/computer.png"
+}
+images {
+  image: "/assets/minigames/dice.png"
+}
+images {
+  image: "/assets/minigames/star.png"
+}
+images {
+  image: "/assets/minigames/tick.png"
+}
+images {
+  image: "/assets/minigames/cross.png"
+}
+images {
+  image: "/assets/minigames/icon-sketch.png"
+}
+images {
+  image: "/assets/minigames/icon-color.png"
+}
+images {
+  image: "/assets/minigames/icon-pond.png"
+}

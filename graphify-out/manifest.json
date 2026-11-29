@@ -8174,9 +8174,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/rooms.go": {
-    "mtime": 1795947407.212315,
-    "seen": 1795947540.8605754,
-    "ast_hash": "92203d2d05613fe6e2dcc8119e8ae878",
+    "mtime": 1795947723.1140268,
+    "seen": 1795947903.9172819,
+    "ast_hash": "3d0b697a205aa579ef9148876b565f40",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/session.lua": {
@@ -8216,9 +8216,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795940498.7829344,
-    "seen": 1795947540.8611012,
-    "ast_hash": "d2f02de0c0d21bf75c2340fcfb38ffa2",
+    "mtime": 1795947699.7123046,
+    "seen": 1795947903.9182208,
+    "ast_hash": "a9774e9cee9fa1880150825f1c069543",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {
@@ -8474,9 +8474,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/contracts/INVENTORY.md": {
-    "mtime": 1795940498.7830822,
-    "seen": 1795947540.86111,
-    "ast_hash": "df4f06349d5dc1e6d8cdd5ac54fa0728",
+    "mtime": 1795947699.7124147,
+    "seen": 1795947903.9182367,
+    "ast_hash": "b9626201e467c050c70b4529400f49d3",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/net.lua": {
@@ -10373,6 +10373,822 @@
     "mtime": 1795913428.614135,
     "seen": 1795947540.8614852,
     "ast_hash": "9134facf9dd8fb2b9e89167102f3709b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/cozy_spec.lua": {
+    "mtime": 1795947718.4881577,
+    "seen": 1795947903.9171898,
+    "ast_hash": "915e68b3d7e7637db59f697120ee1960",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/decor_art.lua": {
+    "mtime": 1795947718.4881577,
+    "seen": 1795947903.9171922,
+    "ast_hash": "cc1bb755b23690e1a6568bdcdd25945b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/decor_draft.lua": {
+    "mtime": 1795947718.4881577,
+    "seen": 1795947903.9171934,
+    "ast_hash": "a5abb50d419df445730f2c4e8b958f89",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/decor_ui.lua": {
+    "mtime": 1795947718.4881577,
+    "seen": 1795947903.9171953,
+    "ast_hash": "c206266b6e0dff641f324cbefedb407f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/decorate.lua": {
+    "mtime": 1795947718.4889483,
+    "seen": 1795947903.9171968,
+    "ast_hash": "2437697e02fb92cab8074393a7e96cd1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/economy_items.lua": {
+    "mtime": 1795947718.489003,
+    "seen": 1795947903.9171982,
+    "ast_hash": "d8f89116b5a2cdb357060fceb98e28e1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/letters.lua": {
+    "mtime": 1795947718.4891007,
+    "seen": 1795947903.9172046,
+    "ast_hash": "7f941da696b62aa0b28c177f4f929c87",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/room.lua": {
+    "mtime": 1795947718.4891717,
+    "seen": 1795947903.9172208,
+    "ast_hash": "50291e1f5cc00240f50ed7acbb8dcbd9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/gui/home.go": {
+    "mtime": 1795947718.4891717,
+    "seen": 1795947903.9172566,
+    "ast_hash": "858043f7306c95cf074cdb13bea409e6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/room/decor.lua": {
+    "mtime": 1795947718.489448,
+    "seen": 1795947903.9172752,
+    "ast_hash": "74d34dc1ddfa700f36f67ae1d7838082",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/room/room.go": {
+    "mtime": 1795947718.489448,
+    "seen": 1795947903.9172764,
+    "ast_hash": "e0b9de721fe0ab96a150848eefed2a09",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/room/shared.lua": {
+    "mtime": 1795947718.4898489,
+    "seen": 1795947903.9172778,
+    "ast_hash": "da376439e81ba9c53b7e624c21bc613d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/room/thing.go": {
+    "mtime": 1795947718.4898489,
+    "seen": 1795947903.9172785,
+    "ast_hash": "df9791b787739e44d5e52a385d8ad195",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/room/walker.lua": {
+    "mtime": 1795947718.489987,
+    "seen": 1795947903.91728,
+    "ast_hash": "87ff5e6f27a0fa491f9b0c7d2da8cb81",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/fixture-rooms.json": {
+    "mtime": 1795947718.4901855,
+    "seen": 1795947903.9172902,
+    "ast_hash": "a062f39ecb90c159c8e46ea2a70d2851",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/room-lab.mjs": {
+    "mtime": 1795947718.4902573,
+    "seen": 1795947903.9172945,
+    "ast_hash": "59753205f2cbf9645b0e3aa3721a8e18",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/room-web-ref.mjs": {
+    "mtime": 1795947718.4903328,
+    "seen": 1795947903.9172957,
+    "ast_hash": "ffd391ac038d27c1a2ca74e0a508f185",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/decor_draft_test.lua": {
+    "mtime": 1795947718.490379,
+    "seen": 1795947903.9173136,
+    "ast_hash": "d064ccbfcb6bdff1622a750fbf66e6ca",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/decor_ui_test.lua": {
+    "mtime": 1795947718.4904177,
+    "seen": 1795947903.9173145,
+    "ast_hash": "0b2f8dc887d45f09a9bae9cd0a92d60d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/decorate_test.lua": {
+    "mtime": 1795947718.4904876,
+    "seen": 1795947903.9173157,
+    "ast_hash": "6ad8157fd1f35c2cfbd9cc46c7c030fe",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/letters_test.lua": {
+    "mtime": 1795947718.4905765,
+    "seen": 1795947903.9173238,
+    "ast_hash": "97e8d3e220d700d13c4ad9e0587646c2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/room_test.lua": {
+    "mtime": 1795947718.4906223,
+    "seen": 1795947903.9173343,
+    "ast_hash": "72f2210a49013334f56cddb58a0db009",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/export-decor.mjs": {
+    "mtime": 1795947718.4906223,
+    "seen": 1795947903.91736,
+    "ast_hash": "ca46e2924e7719c1f9cb0b93fb091f6e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/export-room.mjs": {
+    "mtime": 1795947718.4906223,
+    "seen": 1795947903.9173646,
+    "ast_hash": "d8a3b9d4a04b20d6ae542a3129bf209c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/room-web.mjs": {
+    "mtime": 1795947718.4906223,
+    "seen": 1795947903.9173694,
+    "ast_hash": "dce2357e02bc7b2e92ae2bc32d5ad0ae",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/away.png": {
+    "mtime": 1795947718.4788976,
+    "seen": 1795947903.9185197,
+    "ast_hash": "f585c0b99b0605e747219bdfcad98007",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/badge.png": {
+    "mtime": 1795947718.4798746,
+    "seen": 1795947903.9185214,
+    "ast_hash": "31bb373a30b56f4408fcb40c1adee723",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/bar-fill.png": {
+    "mtime": 1795947718.4798906,
+    "seen": 1795947903.9185226,
+    "ast_hash": "944b4ef558414b5f6a3987262d268b0e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/bar-track.png": {
+    "mtime": 1795947718.4798906,
+    "seen": 1795947903.9185238,
+    "ast_hash": "ce71bcc000171484ced1335b94d0899e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/card-art-fish.png": {
+    "mtime": 1795947718.4798906,
+    "seen": 1795947903.9185255,
+    "ast_hash": "8a95a4c47f7e1d8bd5bc5ced5bb05e07",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/card-art-wall.png": {
+    "mtime": 1795947718.4798906,
+    "seen": 1795947903.918527,
+    "ast_hash": "cfa15ce308917772cf164f8aae830a94",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/card-art.png": {
+    "mtime": 1795947718.4798906,
+    "seen": 1795947903.918528,
+    "ast_hash": "7569aae43a16b12c194da43138453695",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/card.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185293,
+    "ast_hash": "847566d25d4ffe3d6a36d1cd0d251920",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/check.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185305,
+    "ast_hash": "edd957aff70061c2c01d6fc2f69a1ac9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/chip-on.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185314,
+    "ast_hash": "91d5e0f31915cb670a604a17f4d34233",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/chip.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185324,
+    "ast_hash": "cbd24fc83bec7e2ccb437eec7c93e0f8",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/close.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185336,
+    "ast_hash": "fbeac06df0c109ac1f5d53f629c9f4fc",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/count-full.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185348,
+    "ast_hash": "61a2b4745486ec456ff389a3c2724b0b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/count.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.918536,
+    "ast_hash": "c4f55d62e0c37e4d546117fe212fb59c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/done.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.918537,
+    "ast_hash": "db48e552816216c54b4c72362b9133d0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/dot.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.918538,
+    "ast_hash": "3ccf89351f75f18abdc0ec8719d7b91b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.918539,
+    "ast_hash": "fcca125e0be2ac9d77381053cff1a39e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/edge.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.91854,
+    "ast_hash": "7893f64f45698f55517f2caabdad9204",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/enter.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.918541,
+    "ast_hash": "98fdb53c0bd70fa84960de9452970fce",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/envelope.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185424,
+    "ast_hash": "24b75fc56a108f6d31f744035003129c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/flip.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185433,
+    "ast_hash": "9f4eafa565406634de1ce44f470fbcb0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/icon-btn.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185443,
+    "ast_hash": "e1ec86fe1703d804581ad7302a248530",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/mailbox.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185457,
+    "ast_hash": "84edd16b8c6830c97f5369d92edafdaf",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/next.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185467,
+    "ast_hash": "f18063f876859ac862403bc2aae94090",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/quest-done.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.9185476,
+    "ast_hash": "6f45d2addf9789e5638db8be2c899a3e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/quest.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.918549,
+    "ast_hash": "d3bd5a83233c63737fe035707c8553ed",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/sheet-close.png": {
+    "mtime": 1795947718.480006,
+    "seen": 1795947903.91855,
+    "ast_hash": "f0590b287c1b9fce47a9aaef21b0c564",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/sheet.png": {
+    "mtime": 1795947718.4808874,
+    "seen": 1795947903.918551,
+    "ast_hash": "510716a8117464e52b6cd8962143604b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/sparkle.png": {
+    "mtime": 1795947718.4808874,
+    "seen": 1795947903.9185524,
+    "ast_hash": "cfa0ab994fc0f2d07bb138d07b57abb0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/star-empty.png": {
+    "mtime": 1795947718.4808874,
+    "seen": 1795947903.9185536,
+    "ast_hash": "b90fc465b5128bdd142ccbcdea549c29",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/star-full.png": {
+    "mtime": 1795947718.4808874,
+    "seen": 1795947903.9185545,
+    "ast_hash": "9df9c70e0e3dd3841178f2f4f241ea0a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/tape.png": {
+    "mtime": 1795947718.4808874,
+    "seen": 1795947903.9185557,
+    "ast_hash": "5f4c1c0cb3e832e929537c3e422199f0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/toast.png": {
+    "mtime": 1795947718.4808874,
+    "seen": 1795947903.918557,
+    "ast_hash": "0b1b2ec20d8f2fb3b88d5d536b933762",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/toolbar.png": {
+    "mtime": 1795947718.4811835,
+    "seen": 1795947903.9185581,
+    "ast_hash": "70fa69ff862f471495592e49cb644440",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/undo.png": {
+    "mtime": 1795947718.4811835,
+    "seen": 1795947903.9185593,
+    "ast_hash": "e0c64958129ba2024dab916c3018acb5",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/baseboard-short.png": {
+    "mtime": 1795947718.4811835,
+    "seen": 1795947903.9186502,
+    "ast_hash": "83738bc21240be5233032e1d328a552e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/baseboard-tall.png": {
+    "mtime": 1795947718.4812982,
+    "seen": 1795947903.918651,
+    "ast_hash": "3c793e344470c8ace215e932e1104c63",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/ceiling.png": {
+    "mtime": 1795947718.4813561,
+    "seen": 1795947903.9186525,
+    "ast_hash": "5ebc482b12f9389523fe8ec199a5f25b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/door-sign-closed.png": {
+    "mtime": 1795947718.4813561,
+    "seen": 1795947903.9186537,
+    "ast_hash": "585450dd42dddef7286ad2b5969be5aa",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/door-sign-open.png": {
+    "mtime": 1795947718.4813561,
+    "seen": 1795947903.9186547,
+    "ast_hash": "566b1c32a24fa196cd2616efabecddd1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/door.png": {
+    "mtime": 1795947718.4816911,
+    "seen": 1795947903.918656,
+    "ast_hash": "589126a72018f9509a6070f07fea16f6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/floor-wear.png": {
+    "mtime": 1795947718.4820826,
+    "seen": 1795947903.918657,
+    "ast_hash": "c7a49fb4f7959752b201f8d44fb7cbf9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/floor.png": {
+    "mtime": 1795947718.4820826,
+    "seen": 1795947903.9186583,
+    "ast_hash": "1ab9f467ec4d3f94fce219c0700e03d1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/name-sign.png": {
+    "mtime": 1795947718.4823108,
+    "seen": 1795947903.9186597,
+    "ast_hash": "56644171082d5609f5e90849fc96a2a7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-ammonite-display.png": {
+    "mtime": 1795947718.4823108,
+    "seen": 1795947903.9186606,
+    "ast_hash": "8ba7aaf8521dbf41388e52b9b3d7c329",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-armchair.png": {
+    "mtime": 1795947718.4824748,
+    "seen": 1795947903.9186616,
+    "ast_hash": "776085be17430b081763352c379a4c7c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-attic-window.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.918663,
+    "ast_hash": "3cabc20ad53e3b5e191dca3df9ac5305",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-bare-bulb.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186642,
+    "ast_hash": "1d366e3915ffc0077e5b9596e668ad3c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-boards.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186652,
+    "ast_hash": "b65f86d863375749cd79bde21a9bcf7b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-broom.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186661,
+    "ast_hash": "c430f8e5b26036b88ae387a8c8ca8a40",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-cabinet.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186676,
+    "ast_hash": "92d9ff7a9f336f12eedab6585d8bc870",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-carpet.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186683,
+    "ast_hash": "cca95dc7c1b8a3d257eef879e11166f6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-cat.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186695,
+    "ast_hash": "7af232882f2d34084c22d7fc8741db94",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-chair.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186707,
+    "ast_hash": "be38ebdff3d0f05d9b14ff616ec5a357",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-cobweb.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186716,
+    "ast_hash": "b08d9eae6a327a356f063d3e927b0e2a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-column.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186726,
+    "ast_hash": "d943580d4b18c81b09f99f09128fe0f7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-cubby.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186738,
+    "ast_hash": "128b6a3517b1628f8bb637795ca74dbe",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-dust.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186747,
+    "ast_hash": "11853002dab623c56557723a0fc7abee",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-faded-floral-carpet.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186754,
+    "ast_hash": "a86ad0fc7af9f3f2e858f47166863c50",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-fish-blobfish.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186769,
+    "ast_hash": "9885639b41fe9e3e46671aa7cd7e984d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-fish-crab.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.9186778,
+    "ast_hash": "f989d6b8ecb42c22385085c717123657",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-fish-puffer.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.918679,
+    "ast_hash": "e2370c165462d73cf562267ab014efbe",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-fish-star-snapper.png": {
+    "mtime": 1795947718.482698,
+    "seen": 1795947903.91868,
+    "ast_hash": "960144d49ec80337394e6edbcff8ba84",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-gallery-runner.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.9186811,
+    "ast_hash": "a8e35b0010ce968e3dc878583ed17660",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-gold-frame.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.918682,
+    "ast_hash": "12a734b53b9a6e76fecf8b25b3393e49",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-hanger.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.918683,
+    "ast_hash": "d34d2d490e315474bdcba141d465c77c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-jewelry-box.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.9186845,
+    "ast_hash": "1632cc5a3c549ac341000e0f5a70df11",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-lily-stitch-rug.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.9186854,
+    "ast_hash": "6ed356bce04b7cf5b399bfc7f36c0a3a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-midnight-study.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.9186864,
+    "ast_hash": "5d28fb7209e0939075d5dae9a5f5b230",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-mirror.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.9186876,
+    "ast_hash": "319e9b6e1e82b0b8c3e84f4407ff9fa1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-moonwake-rug.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.9186885,
+    "ast_hash": "d2026dad572d775ef278c639a3c063cb",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-mug.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.9186897,
+    "ast_hash": "6b82e46fc6dc006b073f4ab685bc8857",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-old-canvases.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.918691,
+    "ast_hash": "2008932d8e3f9bf589aae97929318f1b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-old-paint.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.9186919,
+    "ast_hash": "88c745c851d6dfd91af86261f49b2fae",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-opening-night-invite.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.9186928,
+    "ast_hash": "b3ec62301825e9261abe776b4841dda4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-paint-stained-palette.png": {
+    "mtime": 1795947718.4828978,
+    "seen": 1795947903.9186938,
+    "ast_hash": "367b262f716bf4721c6a43f69b74ab79",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-painting.png": {
+    "mtime": 1795947718.4849105,
+    "seen": 1795947903.918695,
+    "ast_hash": "8cb2f53441363b56a34ee8a67d62e024",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-patchwork-mat.png": {
+    "mtime": 1795947718.4849105,
+    "seen": 1795947903.918696,
+    "ast_hash": "182a6a35e7a18da13e36021526283d3d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-peeling-paper.png": {
+    "mtime": 1795947718.4849105,
+    "seen": 1795947903.9186969,
+    "ast_hash": "7eebe9121908afa9e606f52fc5967198",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-perfume.png": {
+    "mtime": 1795947718.4849105,
+    "seen": 1795947903.9186983,
+    "ast_hash": "874de9315539c4c5b6833952be51a9f3",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-pillow-blue.png": {
+    "mtime": 1795947718.4849105,
+    "seen": 1795947903.9186993,
+    "ast_hash": "c1cbb7b72a9bef7f1b07eca9eeb12002",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-pillow-red.png": {
+    "mtime": 1795947718.4849105,
+    "seen": 1795947903.9187,
+    "ast_hash": "e4dc1c7b8fb801b1be72fd1da597a035",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-plant.png": {
+    "mtime": 1795947718.4853244,
+    "seen": 1795947903.9187014,
+    "ast_hash": "e9bde3ac9ae8993d17c6f19072beb038",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-portrait-bunny.png": {
+    "mtime": 1795947718.4853244,
+    "seen": 1795947903.9187026,
+    "ast_hash": "7d49eaea11cc669181a1d0b8699cabb7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-portrait-jiji.png": {
+    "mtime": 1795947718.4853244,
+    "seen": 1795947903.9187036,
+    "ast_hash": "e1865bf2c23580ba548635bb2a3de56b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-portrait-otter.png": {
+    "mtime": 1795947718.4853244,
+    "seen": 1795947903.9187047,
+    "ast_hash": "179513532a7275ca3eccd0f8b3f2526d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-portrait-wink.png": {
+    "mtime": 1795947718.4853244,
+    "seen": 1795947903.9187055,
+    "ast_hash": "fe3ac20151c8f4dd5a12e5dd7eb7c0f9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-pressed-fern.png": {
+    "mtime": 1795947718.4853244,
+    "seen": 1795947903.9187064,
+    "ast_hash": "a03aee67f131eed5ed6deefedbb68c75",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-reading-lamp.png": {
+    "mtime": 1795947718.4853244,
+    "seen": 1795947903.9187074,
+    "ast_hash": "c7436738499eceec78ca554690cee6cd",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-round-table.png": {
+    "mtime": 1795947718.4853244,
+    "seen": 1795947903.9187086,
+    "ast_hash": "f1659e0ce7ce02e9cbc81d5f396d02ae",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-rug.png": {
+    "mtime": 1795947718.4859138,
+    "seen": 1795947903.9187098,
+    "ast_hash": "a97f7c0b5d1e3101fc62c18affe977a5",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-shelf.png": {
+    "mtime": 1795947718.4860263,
+    "seen": 1795947903.9187107,
+    "ast_hash": "e23505e3180c1cf4a9e5bb256f33695e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-side-table.png": {
+    "mtime": 1795947718.4860263,
+    "seen": 1795947903.918712,
+    "ast_hash": "854c7053d2f7e6ba5bf0ea43c790bc07",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-sketchbooks.png": {
+    "mtime": 1795947718.4860263,
+    "seen": 1795947903.9187129,
+    "ast_hash": "9a3ec045206eb8a2cae49847e1472745",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-stain.png": {
+    "mtime": 1795947718.4860263,
+    "seen": 1795947903.9187138,
+    "ast_hash": "1b5aa2ddd09eca99635f61f1136418ef",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-storeroom-letter.png": {
+    "mtime": 1795947718.4860263,
+    "seen": 1795947903.9187148,
+    "ast_hash": "94b559f863404874cd6ee9f8c448757d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-studio-stripe-carpet.png": {
+    "mtime": 1795947718.4863493,
+    "seen": 1795947903.9187157,
+    "ast_hash": "0b8860b4e368a28a014f4843037bc7f1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-tulip-vase.png": {
+    "mtime": 1795947718.4863493,
+    "seen": 1795947903.9187167,
+    "ast_hash": "a699ee8554471d88ad55b28b7ebcb01d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-wall-hooks.png": {
+    "mtime": 1795947718.4863493,
+    "seen": 1795947903.9187179,
+    "ast_hash": "82cb7a520b3d8559208e573fec2c786d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-wall-shelf.png": {
+    "mtime": 1795947718.4863493,
+    "seen": 1795947903.918719,
+    "ast_hash": "1ce42b229963176144f2c72b84a61b54",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/prop-window.png": {
+    "mtime": 1795947718.48665,
+    "seen": 1795947903.9187202,
+    "ast_hash": "8262938b71f7932843fd4a6629f392a2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/soft.png": {
+    "mtime": 1795947718.48665,
+    "seen": 1795947903.9187212,
+    "ast_hash": "17ec83fbedcd410d66ebba7b0e45249c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/wall-wear.png": {
+    "mtime": 1795947718.48665,
+    "seen": 1795947903.9187224,
+    "ast_hash": "62a48303cbc0aad6be6819d84f933f01",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/wallpaper-blue-floral.png": {
+    "mtime": 1795947718.48665,
+    "seen": 1795947903.9187233,
+    "ast_hash": "b3dbd542820633bcae94a050f4501bed",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/wallpaper-cream.png": {
+    "mtime": 1795947718.48665,
+    "seen": 1795947903.9187245,
+    "ast_hash": "c11946243b385c7d1381f5b8f16bf7dd",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/wallpaper-ornate.png": {
+    "mtime": 1795947718.4879267,
+    "seen": 1795947903.918726,
+    "ast_hash": "7920a893ae62dcd2cf70665f098828a7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/wallpaper-peach-stripes.png": {
+    "mtime": 1795947718.4879267,
+    "seen": 1795947903.9187272,
+    "ast_hash": "a5a6e3fb3564be6e9b3c876a8273b19e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/wallpaper-pink-stripes.png": {
+    "mtime": 1795947718.4880178,
+    "seen": 1795947903.918728,
+    "ast_hash": "7015e9940bbbeda1f9365bdedf36ac0b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/wallpaper-plaster.png": {
+    "mtime": 1795947718.4881577,
+    "seen": 1795947903.9187295,
+    "ast_hash": "2232e2068107fe0c92688cfadc6c2c77",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/room/white.png": {
+    "mtime": 1795947718.4881577,
+    "seen": 1795947903.9187305,
+    "ast_hash": "f6becf3b1b59d147bb790d3f89121267",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/ui/icon-home.png": {
+    "mtime": 1795947718.4881577,
+    "seen": 1795947903.918736,
+    "ast_hash": "2ed807242187bfc6a9ad086bde71b6f7",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

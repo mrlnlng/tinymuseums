@@ -11,6 +11,7 @@ local Atelier = require "lua.atelier"
 local Wardrobe = require "lua.wardrobe"
 local Outfit = require "lua.outfit"
 local Owned = require "lua.owned"
+local Keeps = require "lua.keeps"
 local Net = require "lua.net"
 local C = require "lua.config"
 local Session = require "main.session"
@@ -21,12 +22,13 @@ local OutfitStore = require "main.outfit_store"
 local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
-local AUDIO, UI, HUD = "bootstrap:/audio#audio", "ui#gui", "bootstrap:/hud#hud"
+local AUDIO, UI, HUD, KEEPS = "bootstrap:/audio#audio", "ui#gui", "bootstrap:/hud#hud", "ui#keeps"
 local TAP_PX = 12
 local STAGE_Z = 2
 -- The sound each change makes (Atelier.tsx CHANGE_SOUND).
 local CHANGE_SOUND = { costume_on = "confirm", costume_off = "select", character = "transition" }
 
+local keep
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -54,6 +56,7 @@ local function adopt(self, member, doc)
   Session.outfit = { member = member, doc = doc }
   self.look = Wardrobe.look_of(doc)
   self.visitor:wear(self.look)
+  msg.post(KEEPS, "look", self.look)
   probe("TM_ATELIER wear " .. look_line(self.look))
 end
 
@@ -71,7 +74,7 @@ end
 local function load_member(self)
   local api = Site.base("tiny.api_base")
   Session.wallet = nil
-  if not api then Session.wallet = Owned.GUEST; return probe("TM_MEMBER none") end -- no network in this build
+  if not api then Session.wallet = Owned.GUEST; msg.post(KEEPS, "wallet"); return probe("TM_MEMBER none") end -- no network in this build
   local room_gen = Session.gen
   self.net = Net.new(function(method, url, headers, body, done)
     http.request(url, method, function(_, _, r)
@@ -82,14 +85,14 @@ local function load_member(self)
   self.net:request({ path = "api/me", done = function(me)
     local body = me.outcome == "ok" and decode(me.body) or nil
     local id = type(body) == "table" and type(body.member) == "table" and body.member.id or nil
-    if type(id) ~= "string" then Session.wallet = Owned.GUEST; return probe("TM_MEMBER none") end
+    if type(id) ~= "string" then Session.wallet = Owned.GUEST; msg.post(KEEPS, "wallet"); return probe("TM_MEMBER none") end
     self.member = id
     self.net:set_member(id, Account.token)
     -- What the member keeps (store.ts refreshWallet); until it arrives nothing is taken off on leaving.
     local tz = html5 and tonumber(html5.run("-new Date().getTimezoneOffset()")) or 0
     self.net:request({ path = "api/wallet?tz=" .. tz, done = function(r)
       local snapshot = r.outcome == "ok" and Owned.from_wallet(decode(r.body)) or nil
-      if snapshot then Session.wallet = snapshot end
+      if snapshot then Session.wallet = snapshot; msg.post(KEEPS, "wallet") end
       probe("TM_ATELIER wallet " .. (snapshot and #snapshot.items or "none"))
     end })
     self.net:request({ path = "api/me/slots", done = function(r)
@@ -115,11 +118,26 @@ local function save(self, doc)
   end })
 end
 
+-- A keep stamp held to the end: POST /api/wallet/buy (store.ts buy); the answer is the new wallet.
+keep = function(self, item_id)
+  local function answer(outcome) msg.post(KEEPS, "kept", { item_id = item_id, outcome = outcome }) end
+  if not (self.member and self.net) then return answer("error") end
+  self.net:request({ method = "POST", path = "api/wallet/buy", body = ('{"itemId":"%s"}'):format(item_id), done = function(r)
+    if r.status == 402 then return answer("insufficient") end
+    local snapshot = r.outcome == "ok" and Owned.from_wallet(decode(r.body)) or nil
+    if not snapshot then return answer("error") end
+    Session.wallet = snapshot
+    msg.post(KEEPS, "wallet")
+    answer("ok")
+  end })
+end
+
 -- What the visitor wears now; `change` names the sound.
 local function wear(self, look, change)
   local doc = Wardrobe.dress(Session.outfit and Session.outfit.doc or Outfit.empty(), look, socket.gettime() * 1000)
   self.look = Wardrobe.look_of(doc)
   self.visitor:wear(self.look)
+  msg.post(KEEPS, "look", self.look)
   if change then play(CHANGE_SOUND[change]) end
   probe("TM_ATELIER wear " .. look_line(self.look))
   save(self, doc)
@@ -170,6 +188,7 @@ function init(self)
   local mine = Session.outfit
   self.look = mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }
   self.visitor = Figure.new(self.look, function() probe("TM_RIG ready atelier") end)
+  msg.post(KEEPS, "look", self.look)
 
   local ww, wh = window.get_size()
   local half = Camera.view_width(ww, wh) / 2
@@ -231,6 +250,13 @@ function update(self, dt)
     moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
     speed = math.abs(velocity) / C.move.maxSpeed, jump = jump })
 
+  -- The keep stamps follow the visitor's drawn box, in CSS px.
+  local k = self.view.k
+  local feet = b.centerY - b.height / 2 + t.height
+  local vbox = Keeps.drawn_box(self.look.kind, css_w / 2 + (t.x - cx) / k, css_h / 2 - (feet - cy) / k, b.height / k)
+  local key = ("%.0f %.0f %.0f"):format(vbox.x, vbox.y, vbox.h)
+  if key ~= self.box_key then self.box_key = key; msg.post(KEEPS, "visitor", vbox) end
+
   local st = self.stage
   if st and self.stage_figure then
     local L = self.stage_layout
@@ -247,6 +273,7 @@ function on_message(self, message_id, message)
       self.stage = nil
       clear_stage(self)
       msg.post(HUD, "cover", { on = false })
+      msg.post(KEEPS, "cover", { on = false })
       self.visitor:show(true)
       msg.post("title", "enable"); msg.post("plaque", "enable")
       sprite.play_flipbook(self.wardrobe.url, "wardrobe-closed")
@@ -259,12 +286,15 @@ function on_message(self, message_id, message)
       build_stage(self)
       -- The visitor is the one on the podium or in the glass now (the web's room figure is under its blur).
       msg.post(HUD, "cover", { on = true })
+      msg.post(KEEPS, "cover", { on = true })
       self.visitor:show(false)
       msg.post("title", "disable"); msg.post("plaque", "disable")
       if message.mode == "closet" then sprite.play_flipbook(self.wardrobe.url, "wardrobe-open") end
     end
     local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top }
     if self.stage_figure then self.stage_figure:wear(look) else self.stage_figure = Figure.new(look) end
+  elseif message_id == hash("keep") then
+    keep(self, message.item_id)
   elseif message_id == hash("become") then
     if message.kind ~= self.look.kind then
       wear(self, { kind = message.kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top }, "character")

@@ -44,6 +44,15 @@ images {
   image: "/assets/atelier/door.png"
 }
 images {
+  image: "/assets/atelier/portrait-otter.png"
+}
+images {
+  image: "/assets/atelier/portrait-bruce.png"
+}
+images {
+  image: "/assets/atelier/portrait-jiji.png"
+}
+images {
   image: "/assets/atelier/hanger-kiki.png"
 }
 images {
@@ -132,6 +141,24 @@ images {
 }
 images {
   image: "/assets/atelier/price-3.png"
+}
+images {
+  image: "/assets/atelier/keep-face.png"
+}
+images {
+  image: "/assets/atelier/keep-face-short.png"
+}
+images {
+  image: "/assets/atelier/keep-lock.png"
+}
+images {
+  image: "/assets/atelier/purse-pill.png"
+}
+images {
+  image: "/assets/atelier/signin-pill.png"
+}
+images {
+  image: "/assets/atelier/prompt-pill.png"
 }
 images {
   image: "/assets/atelier/white.png"

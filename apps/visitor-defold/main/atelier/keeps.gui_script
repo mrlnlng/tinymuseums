@@ -1,0 +1,270 @@
+-- The atelier's keep stamps and purse (AtelierKeeps.tsx), laid out by lua/keeps.lua in CSS px. The room
+-- posts "visitor" { x, y, w, h } (the visitor's drawn box), "look" (what is worn), "wallet" (Session.wallet
+-- changed), "cover" { on } (a close-up is up) and "kept" { item_id, outcome }. A stamp held to the end posts
+-- "keep" { item_id } to the room, which buys it.
+local Keeps = require "lua.keeps"
+local Session = require "main.session"
+
+local ROOM, AUDIO, ACCOUNT = "atelier#atelier", "bootstrap:/audio#audio", "bootstrap:/account#account"
+local PRESS = hash("press")
+local CREAM = vmath.vector4(0xfb / 255, 0xe8 / 255, 0xc8 / 255, 1)
+local GOLD_TEXT = vmath.vector4(0xfb / 255, 0xd9 / 255, 0x9a / 255, 1)
+local PINK, TRACK = vmath.vector4(0xc4 / 255, 0x3a / 255, 0x6b / 255, 1), vmath.vector4(0xc4 / 255, 0x3a / 255, 0x6b / 255, 0.35)
+local SHORT_FILL, KEPT_FILL = vmath.vector4(0x9a / 255, 0x6a / 255, 0x72 / 255, 1), vmath.vector4(0xf2 / 255, 0xc1 / 255, 0x4e / 255, 1)
+-- What each stamp shows (scene/piece-art.ts pieceUrl): the closet's pictures, and portraits for characters.
+local PICTURE = { ["character:otter"] = "portrait-otter", ["character:bruce"] = "portrait-bruce", ["character:cat"] = "portrait-jiji" }
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function picture(st)
+  if PICTURE[st.item_id] then return PICTURE[st.item_id] end
+  return (st.part == "bow" and "head-" or "hanger-") .. st.id
+end
+
+local function box(self, anim)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_texture(n, "atelier")
+  gui.play_flipbook(n, anim)
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+-- A pill drawn at 3x, as a slice-9 node scaled to a third (as main/gui/hud.gui_script draws its panel).
+local function pill(self, anim, ends)
+  local n = box(self, anim)
+  gui.set_slice9(n, vmath.vector4(ends * 3, ends * 3, ends * 3, ends * 3))
+  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
+  return n
+end
+
+local function text(self, font, px, color, pivot)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font)
+  gui.set_pivot(n, pivot or gui.PIVOT_W)
+  gui.set_scale(n, vmath.vector3(px / 32, px / 32, 1))
+  gui.set_color(n, color)
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+local function width_of(n, px)
+  local m = resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), gui.get_text(n))
+  return m.width * px / 32
+end
+
+local function place(self, n, r, scaled)
+  local k = scaled and 3 or 1
+  gui.set_position(n, vmath.vector3(r.x, self.H - r.y, 0))
+  gui.set_size(n, vmath.vector3(r.w * k, r.h * k, 0))
+end
+
+local function clear(self)
+  for _, n in ipairs(self.nodes) do gui.delete_node(n) end
+  self.nodes, self.faces = {}, {}
+  self.purse = nil
+end
+
+local function key_of(stamps)
+  local parts = {}
+  for _, st in ipairs(stamps) do parts[#parts + 1] = st.item_id .. "/" .. st.state end
+  return table.concat(parts, " ")
+end
+
+-- The stamps and the purse, made again whenever what to keep changes.
+local function build(self)
+  clear(self)
+  local s = Session.wallet
+  if s and s.is_member and s.balance then
+    self.purse = { pill = pill(self, "purse-pill", 17), stamp = box(self, "stamp"), text = text(self, "body", 13, GOLD_TEXT) }
+  end
+  for _, st in ipairs(self.stamps) do
+    local f = { st = st }
+    f.face = box(self, st.state == "short" and "keep-face-short" or "keep-face")
+    f.track = gui.new_pie_node(vmath.vector3(), vmath.vector3(57.5, 57.5, 0))
+    f.fill = gui.new_pie_node(vmath.vector3(), vmath.vector3(57.5, 57.5, 0))
+    for _, p in ipairs({ f.track, f.fill }) do
+      gui.set_inner_radius(p, 23.75) -- the 48-unit ring svg drawn 60 px wide: a 5 px stroke at radius 26.25
+      gui.set_perimeter_vertices(p, 64)
+      self.nodes[#self.nodes + 1] = p
+    end
+    gui.set_color(f.track, TRACK)
+    gui.set_color(f.fill, st.state == "short" and SHORT_FILL or PINK)
+    f.pic = box(self, picture(st))
+    gui.set_color(f.pic, vmath.vector4(1, 1, 1, st.state == "short" and 0.55 or st.state == "locked" and 0.45 or 1))
+    if st.state == "locked" then
+      f.signin_pill = pill(self, "signin-pill", 2)
+      f.signin = text(self, "ui", 9, CREAM, gui.PIVOT_CENTER)
+      gui.set_text(f.signin, "Sign in")
+      f.lock = box(self, "keep-lock")
+    end
+    f.price = box(self, "price-" .. (st.price >= 100 and 3 or 2))
+    f.glyph = box(self, "stamp")
+    f.amount = text(self, "body", 12, GOLD_TEXT)
+    gui.set_text(f.amount, tostring(st.price))
+    local alpha = st.state == "locked" and 0.6 or 1
+    for _, n in ipairs({ f.price, f.glyph, f.amount }) do
+      local c = gui.get_color(n); c.w = alpha; gui.set_color(n, c)
+    end
+    self.faces[#self.faces + 1] = f
+  end
+  self.built = key_of(self.stamps)
+  probe("TM_KEEPS " .. (self.built == "" and "none" or self.built))
+end
+
+local function layout(self)
+  local covered = self.covered or not self.box
+  for _, n in ipairs(self.nodes) do gui.set_enabled(n, not covered) end
+  if covered then return end
+  local s = Session.wallet
+  if self.purse then
+    local shown = Keeps.shown(s.balance, self.hold and self.hold.st, self.hold and self.hold.fill or 0)
+    gui.set_text(self.purse.text, tostring(shown))
+    local r = Keeps.purse(width_of(self.purse.text, 13))
+    place(self, self.purse.pill, r, true)
+    place(self, self.purse.stamp, { x = r.x + 13, y = r.y + 7, w = 20, h = 20 })
+    gui.set_position(self.purse.text, vmath.vector3(r.x + 13 + 20 + 5, self.H - r.y - r.h / 2, 0))
+  end
+  if #self.faces == 0 then return end
+  local x, y, width = Keeps.column(self.box, self.stamps, self.W)
+  for i, f in ipairs(self.faces) do
+    local face, price = Keeps.stamp_rects(x, y, width, i, f.st.price)
+    f.rect = face
+    local holding = self.hold and self.hold.st.item_id == f.st.item_id
+    local s92 = holding and 0.92 or 1
+    local cx, cy = face.x + face.w / 2, face.y + face.h / 2
+    local fw = 72 * s92
+    place(self, f.face, { x = cx - fw / 2, y = cy - fw / 2 + 0, w = fw, h = fw })
+    for _, p in ipairs({ f.track, f.fill }) do
+      gui.set_position(p, vmath.vector3(cx, self.H - cy, 0))
+      gui.set_scale(p, vmath.vector3(s92, s92, 1))
+    end
+    local ring = Keeps.ring(f.st, holding and self.hold.fill or 0)
+    if self.kept_flash == f.st.item_id then ring = 1; gui.set_color(f.fill, KEPT_FILL) end
+    -- From the top, clockwise (.keep-stamp-ring is turned -90deg).
+    gui.set_rotation(f.fill, vmath.vector3(0, 0, 90))
+    gui.set_fill_angle(f.fill, -360 * ring)
+    local pw = face.w * 0.64 * s92
+    place(self, f.pic, { x = cx - pw / 2, y = cy - pw / 2, w = pw, h = pw })
+    if f.signin then
+      local tw = width_of(f.signin, 9) + 10
+      place(self, f.signin_pill, { x = cx - tw / 2, y = face.y + face.h - 4 - 12, w = tw, h = 12 }, true)
+      gui.set_position(f.signin, vmath.vector3(cx, self.H - (face.y + face.h - 4 - 6), 0))
+      place(self, f.lock, { x = face.x + face.w + 4 - 22, y = face.y + face.h + 4 - 22, w = 22, h = 22 })
+    end
+    if i == 1 and not holding then
+      local at = ("TM_KEEPS at %.0f %.0f"):format(cx, cy)
+      if at ~= self.said then self.said = at; probe(at) end
+    end
+    place(self, f.price, price)
+    place(self, f.glyph, { x = price.x + 5, y = price.y + 3, w = 14, h = 14 })
+    gui.set_position(f.amount, vmath.vector3(price.x + 22, self.H - price.y - price.h / 2, 0))
+  end
+end
+
+local function refresh(self)
+  self.stamps = Keeps.stamps(self.look or { kind = "bunny" }, Session.wallet)
+  if key_of(self.stamps) ~= self.built or (self.purse == nil) ~= not (Session.wallet and Session.wallet.is_member and Session.wallet.balance) then
+    build(self)
+  end
+  layout(self)
+end
+
+function init(self)
+  self.nodes, self.faces, self.stamps = {}, {}, {}
+  self.W, self.H = gui.get_width(), gui.get_height()
+  gui.set_render_order(1)
+  msg.post(".", "acquire_input_focus")
+end
+
+function update(self, dt)
+  if self.prompt_t then
+    self.prompt_t = self.prompt_t - dt
+    if self.prompt_t <= 0 then gui.delete_node(self.prompt); gui.delete_node(self.prompt_pill); self.prompt, self.prompt_t = nil, nil end
+  end
+  if not self.hold or self.busy then return end
+  self.hold.fill = math.min(1, self.hold.fill + dt / Keeps.HOLD)
+  if self.hold.fill >= 1 then
+    self.busy = self.hold.st.item_id
+    msg.post(ROOM, "keep", { item_id = self.busy })
+  end
+  layout(self)
+end
+
+-- "Sign in to keep what you're wearing." for a moment over the bottom of the screen (.atelier-signin-prompt).
+local function prompt(self)
+  if self.prompt then return end
+  self.prompt_pill = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_texture(self.prompt_pill, "atelier"); gui.play_flipbook(self.prompt_pill, "prompt-pill")
+  gui.set_slice9(self.prompt_pill, vmath.vector4(54, 54, 54, 54)); gui.set_scale(self.prompt_pill, vmath.vector3(1 / 3, 1 / 3, 1))
+  self.prompt = gui.new_text_node(vmath.vector3(), "Sign in to keep what you're wearing.")
+  gui.set_font(self.prompt, "ui"); gui.set_scale(self.prompt, vmath.vector3(15 / 32, 15 / 32, 1))
+  gui.set_color(self.prompt, vmath.vector4(0x4b / 255, 0x23 / 255, 0x11 / 255, 1))
+  local w = width_of(self.prompt, 15) + 36
+  local h = 18 + 18
+  gui.set_position(self.prompt_pill, vmath.vector3(self.W / 2, 32 + h / 2, 0))
+  gui.set_size(self.prompt_pill, vmath.vector3(w * 3, h * 3, 0))
+  gui.set_position(self.prompt, vmath.vector3(self.W / 2, 32 + h / 2, 0))
+  self.prompt_t = 2.8
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("visitor") then
+    self.box = { x = message.x, y = message.y, w = message.w, h = message.h }
+    layout(self)
+  elseif message_id == hash("look") then
+    self.look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top }
+    refresh(self)
+  elseif message_id == hash("wallet") then
+    refresh(self)
+  elseif message_id == hash("cover") then
+    self.covered = message.on
+    self.hold = nil
+    layout(self)
+  elseif message_id == hash("kept") then
+    local id = message.item_id
+    self.busy, self.hold = nil, nil
+    if message.outcome == "ok" then
+      play("purchase")
+      self.kept_flash = id
+      timer.delay(0.7, false, function() self.kept_flash = nil; refresh(self) end)
+      layout(self)
+    else
+      play("error")
+      refresh(self)
+    end
+    probe("TM_KEEPS kept " .. id .. " " .. message.outcome)
+  end
+end
+
+function on_input(self, action_id, action)
+  if action_id ~= PRESS or self.covered or #self.faces == 0 then return false end
+  local x, y = action.x, self.H - action.y
+  if action.pressed then
+    for _, f in ipairs(self.faces) do
+      local r = f.rect
+      if r and (x - r.x - r.w / 2) ^ 2 + (y - r.y - r.h / 2) ^ 2 <= (r.w / 2) ^ 2 then
+        if self.busy then return true end
+        if f.st.state == "locked" then
+          prompt(self)
+          if not html5 then msg.post(ACCOUNT, "sign_in") end
+        elseif f.st.state == "short" then
+          play("error")
+        else
+          self.hold = { st = f.st, fill = 0 }
+        end
+        layout(self)
+        return true
+      end
+    end
+    return false
+  elseif action.released and self.hold and not self.busy then
+    self.hold = nil -- let go early: nothing kept
+    layout(self)
+    return true
+  end
+  return self.hold ~= nil
+end

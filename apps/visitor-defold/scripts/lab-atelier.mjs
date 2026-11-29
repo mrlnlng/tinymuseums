@@ -43,6 +43,8 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 let member = null
 let stored = null // the member's outfit slot row on the fixture server
 const puts = []
+const buys = []
+let wallet = { balance: 300, items: ['costume:kiki'] }
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
@@ -64,7 +66,17 @@ const server = createServer(async (req, res) => {
   }
   if (path === '/api/wallet') {
     if (!member) return json(401, { error: 'signed_out' })
-    return json(200, { balance: 100, items: ['costume:kiki'], bait: {}, today: { coin: 0, games: 0, note: 0 } })
+    return json(200, { ...wallet, bait: {}, today: { coin: 0, games: 0, note: 0 } })
+  }
+  if (path === '/api/wallet/buy' && req.method === 'POST') {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    buys.push(body)
+    const { itemId } = JSON.parse(body)
+    const price = { 'character:otter': 250, 'character:bruce': 250, 'bow:kiki': 60 }[itemId] ?? 120
+    if (wallet.balance < price) return json(402, { error: 'insufficient' })
+    wallet = { balance: wallet.balance - price, items: [...wallet.items, itemId] }
+    return json(200, { ...wallet, bait: {} })
   }
   if (path === '/api/events') return res.writeHead(204).end()
   if (path === '/api/hall') {
@@ -224,6 +236,41 @@ const last = puts.length ? JSON.parse(puts.at(-1)) : null
 check(puts.length >= 2 && last.version === 3 && last.doc.character.v === 'cat' && last.doc.costume.v === 'kiki' && last.doc.character.at > 1,
   `each change PUTs the slot: ${puts.length} PUTs, last ${puts.at(-1)}`)
 check(stored.doc.character.v === 'cat', `the server keeps the cat: ${JSON.stringify(stored.doc.character)}`)
+check(errors.length === 0, `no errors: ${errors.join(' | ')}`)
+await page.close()
+
+// The member keeps the otter: in again, two along in the mirror, then hold the keep stamp.
+await open()
+await enter()
+await tapWorld(L.mirror)
+await waitFor(() => seen(/^TM_ATELIER open mirror/), 5000)
+await page.waitForTimeout(600)
+await press(L.next.x, L.next.y)
+await press(L.reflection.x, L.reflection.y)
+check(await waitFor(() => seen(/^TM_ATELIER wear otter/), 5000), 'the member becomes the otter')
+check(await waitFor(() => seen(/^TM_KEEPS character:otter\/ready/), 5000), `a keep stamp offers the otter: ${lines.filter((l) => l.startsWith('TM_KEEPS')).join(' | ')}`)
+await page.waitForTimeout(1500)
+const at = lines.filter((l) => l.startsWith('TM_KEEPS at')).at(-1)?.split(' ').slice(2).map(Number)
+await shot('member-keep')
+if (at) {
+  await page.mouse.move(at[0], at[1])
+  await page.mouse.down()
+  await page.waitForTimeout(400)
+  await page.mouse.up() // let go early: nothing kept
+  await page.waitForTimeout(600)
+  check(buys.length === 0, 'letting go early keeps nothing')
+  await page.mouse.down()
+  await page.waitForTimeout(500)
+  await shot('member-keep-holding')
+  await page.waitForTimeout(1200)
+  await page.mouse.up()
+}
+check(await waitFor(() => seen(/^TM_KEEPS kept character:otter ok/), 5000) && buys.length === 1, `holding it keeps the otter: ${buys.join(' | ')}; ${lines.filter((l) => l.startsWith('TM_KEEPS kept')).join(' | ')}`)
+await page.waitForTimeout(1000)
+await shot('member-kept')
+const back = lines.length
+await tapWorld(L.door)
+check(await waitFor(() => lines.slice(back).includes('TM_RIG ready otter'), 10000), 'the hall keeps the otter')
 check(errors.length === 0, `no errors: ${errors.join(' | ')}`)
 await page.close()
 

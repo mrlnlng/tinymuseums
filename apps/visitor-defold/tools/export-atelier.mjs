@@ -46,6 +46,11 @@ const PIECES = {
   'head-hibiscus-yellow': 'hibiscus-yellow-trimmed', 'head-hibiscus-pink': 'hibiscus-pink-trimmed',
   'head-blue-cap': 'blue-cap-trimmed', 'head-daisy-clip': 'daisy-clip-trimmed',
 }
+// The keep stamps' character portraits: 64% of a 52 px face at 3x.
+for (const name of ['portrait-otter', 'portrait-bruce', 'portrait-jiji']) {
+  await sharp(src(name)).resize({ width: 100, height: 100, fit: 'inside' }).png({ compressionLevel: 9 }).toFile(join(out, `${name}.png`))
+  names.push(name)
+}
 for (const [name, file] of Object.entries(PIECES)) {
   await sharp(src(file)).resize({ width: 182, height: 182, fit: 'inside' }).png({ compressionLevel: 9 }).toFile(join(out, `${name}.png`))
   names.push(name)
@@ -88,6 +93,16 @@ const CONTROLS = {
     const w = PILL_W[digits]
     return [`price-${digits}`, svg(w, 24, `<rect x="0.5" y="0.5" width="${w - 1}" height="23" rx="11.5" fill="${DARK}" fill-opacity="0.88" stroke="#c8954f" stroke-width="1"/>`)]
   })),
+  // The keep stamps: the face with its shadow (0 3px 8px) in a 72 px square, short of stamps paler.
+  ...Object.fromEntries([['keep-face', '#fbe8c8'], ['keep-face-short', '#e9d6bb']].map(([name, fill]) => [name, svg(72, 72,
+    `<defs><filter id="d" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs>` +
+    `<circle cx="36" cy="39" r="26" fill="rgb(30,4,4)" fill-opacity="0.45" filter="url(#d)"/><circle cx="36" cy="36" r="26" fill="${fill}"/>`)])),
+  'keep-lock': svg(22, 22, `<circle cx="11" cy="11" r="11" fill="#4b2311"/><svg x="3" y="3" width="16" height="16" viewBox="0 0 24 24">` +
+    `<rect x="5" y="10.5" width="14" height="10" rx="2.5" ${stroke(CREAM, 2.4)}/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" ${stroke(CREAM, 2.4)}/></svg>`),
+  // Pills drawn at 3x for a slice-9 node (the purse, the stamp's 'Sign in'): ends of half the height.
+  'purse-pill': svg(34, 34, `<rect x="0.5" y="0.5" width="33" height="33" rx="16.5" fill="${DARK}" fill-opacity="0.82" stroke="#c8954f" stroke-width="1"/>`),
+  'signin-pill': svg(12, 12, `<rect width="12" height="12" rx="6" fill="rgb(75,35,17)" fill-opacity="0.86"/>`),
+  'prompt-pill': svg(38, 38, `<rect x="1" y="1" width="36" height="36" rx="18" fill="#fff3c9" stroke="#e5ccb4" stroke-width="2"/>`),
   white: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#fff"/></svg>',
 }
 const HANGER = 'M12 5.5a1.8 1.8 0 1 1 1.8 1.8c-.9 0-1.8.6-1.8 1.5v.7M12 9.5 3 16.5h18z'

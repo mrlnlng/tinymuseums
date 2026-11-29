@@ -87,8 +87,8 @@ const failures = []
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 let bot, botBeat, botState
 try {
-  const visitor = async (label) => {
-    const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+  const visitor = async (label, context) => {
+    context ??= await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
     const page = await context.newPage()
     const lines = []
     page.on('console', (m) => {
@@ -97,7 +97,7 @@ try {
     })
     page.on('pageerror', (e) => { lines.push(`pageerror ${e.message}`); console.log(`${label}: pageerror ${e.message}`) })
     await page.goto(`${origin}/index.html`)
-    return { page, lines, label }
+    return { page, lines, label, context }
   }
   // from: only lines logged after this many (a check that follows an action).
   const waitFor = async (v, pattern, ms = 30_000, from = 0) => {
@@ -251,6 +251,45 @@ try {
   from = a.lines.length
   await press(a.page, Number(dx), Number(dy))
   await waitFor(a, new RegExp(`^TM_CARD visit ${OPEN_HOME}$`), 5_000, from)
+
+  // One tab at a time (tab-turn.ts): a second tab of B's takes the turn and B leaves; focus gives it back.
+  const left = []
+  bot.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.t === 'leave') left.push(m.pid) })
+  const pidOf = (v) => (v.lines.findLast((l) => /^TM_PRESENCE open /.test(l)) ?? '').split(' ')[2]
+  const firstB = pidOf(b)
+  from = b.lines.length
+  const b2 = await visitor('B2', b.context)
+  await waitFor(b2, /^TM_PRESENCE open /)
+  await waitFor(b, /^TM_PRESENCE idle$/, 15_000, from)
+  await a.page.waitForTimeout(500)
+  if (!left.includes(firstB)) failures.push(`the room did not hear B (${firstB}) leave for its second tab`)
+  from = b.lines.length
+  const fromB2 = b2.lines.length
+  await b.page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await waitFor(b2, /^TM_PRESENCE idle$/, 15_000, fromB2)
+  await waitFor(b, /^TM_PRESENCE open /, 15_000, from)
+  await b2.page.close({ runBeforeUnload: true })
+
+  // A hidden tab keeps its place for 60 s (ticking about once a second), then leaves (presence.ts HIDDEN_LIMIT_MS).
+  const hiddenB = pidOf(b)
+  from = b.lines.length
+  const setHidden = (on) => b.page.evaluate((on) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => on })
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'hidden' : 'visible') })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, on)
+  await setHidden(true)
+  const hiddenAt = Date.now(), leftBefore = left.length
+  await b.page.waitForTimeout(50_000)
+  if (left.slice(leftBefore).includes(hiddenB) || b.lines.slice(from).some((l) => /^TM_PRESENCE idle$/.test(l))) failures.push('B left before 60 s hidden')
+  await waitFor(b, /^TM_PRESENCE idle$/, 25_000, from)
+  const after = (Date.now() - hiddenAt) / 1000
+  await b.page.waitForTimeout(1500)
+  if (!left.slice(leftBefore).includes(hiddenB)) failures.push('the room did not hear the hidden B leave')
+  console.log(`B left after ${after.toFixed(1)} s hidden`)
+  from = b.lines.length
+  await setHidden(false)
+  await waitFor(b, /^TM_PRESENCE open /, 15_000, from)
   console.log(`room server: ${welcome.peers.length} peers before the bot joined`)
 } catch (e) {
   failures.push(String(e?.stack ?? e))

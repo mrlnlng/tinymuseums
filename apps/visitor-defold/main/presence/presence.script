@@ -11,6 +11,7 @@ local Session = require "main.session"
 local Site = require "main.site"
 local Account = require "main.account"
 local History = require "main.presence.history"
+local Page = require "main.presence.page"
 
 local MAX_SHOWN = 8
 local HOP = 0.36 -- seconds a speaker hops for (HOP_MS)
@@ -70,9 +71,10 @@ local function forget(self, pid)
 end
 
 function init(self)
-  self.rigs, self.shown, self.clock = {}, {}, 0
+  self.rigs, self.shown, self.clock, self.t0 = {}, {}, 0, socket.gettime()
   self.dressed = {}
   Here.visitors, Here.here, Here.status = {}, 1, "idle"
+  Page.install()
 end
 
 function final(self)
@@ -92,6 +94,8 @@ local function join(self, room)
     wall = function() return socket.gettime() * 1000 end,
     self = function() return Here.self end,
     away = function() return Here.alone == true end,
+    visible = Page.visible,
+    active = Page.active,
     on_said = function(pid, name, text)
       History.append(room, { pid = pid, name = name, text = text, at = History.now() }, History.now())
       if Here.heard then Here.heard(pid, name, text) end
@@ -123,10 +127,12 @@ function on_message(self, message_id, message)
 end
 
 function update(self, dt)
-  self.clock = self.clock + dt
+  -- Wall time, not summed dt: the engine clamps dt, and a hidden tab ticks only once a second (main/presence/page.lua).
+  self.clock = socket.gettime() - self.t0
   Socket.poll()
   local p = self.presence
   if not p then return end
+  Page.poll()
   p:tick()
   if p.status ~= self.status then
     self.status = p.status

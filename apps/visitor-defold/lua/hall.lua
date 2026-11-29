@@ -41,6 +41,7 @@ local GALLERY_DOOR_ART = { "gallery-door", 1112 / 1590 }
 M.COIN = { width = 0.3, aspect = 256 / 255, peek = 0.55, height_ratio = 0.35, margin = { 0.063, 0.093 }, frame_z = -0.05,
   pedestal = { dx = 0.2, y = 0.02, z = 0.25 } }
 M.GIFT_SHOP_URL = "https://www.inspiratiq.art/" -- rooms/hall/room.ts GIFT_SHOP_URL
+M.CAFE_URL = "https://buymeacoffee.com/inspiratiq" -- rooms/hall/room.ts CAFE_URL (overlay.ts CafeLink on the poster)
 -- overlay.ts GiftShopSigns / FunZoneSign: HTML over the canvas on the web, sprites here
 -- (tools/export-hall-labels.mjs): mark offsets from config.ts, sizes as the web lays them out at 390x844.
 local LABEL_Z = 0.45
@@ -104,6 +105,25 @@ end
 
 function M:complete() return self.next_index == nil end
 
+-- Museum.tsx stretchedForTesting (?paintings=N, test builds only): the first page's slots repeated to N,
+-- with nothing more to fetch. Returns the page unchanged for anything else.
+function M.stretched(page, asked)
+  local count = tonumber(asked)
+  local slots = page and page.slots or {}
+  if not count or count ~= math.floor(count) or count <= #slots or count > 1000 or #slots == 0 then return page end
+  local out = {}
+  for i = 0, count - 1 do
+    local s = {}
+    for k, v in pairs(slots[i % #slots + 1]) do s[k] = v end
+    s.index = i
+    out[#out + 1] = s
+  end
+  local copy = {}
+  for k, v in pairs(page) do copy[k] = v end
+  copy.slots, copy.nextIndex, copy.totalSlots = out, nil, count
+  return copy
+end
+
 -- Slots known so far, in order, stopping at the first gap.
 function M:known()
   local out = {}
@@ -158,6 +178,7 @@ function M:build()
     streamed(items, "c2", "cafe-sign", "cafe-sign-removebg", x, 2.75, nil, 779 / 159, 0.3, 2.6)
     streamed(items, "c3", "cafe-menu", "cafe-menu", x + 0.95, 1.95, 1.0, 380 / 263, 0.3)
     streamed(items, "c4", "cafe-poster", "cafe-buy-matcha", x - 0.75, 1.9, 1.1, 640 / 422, 0.3)
+    items[#items].interactive, items[#items].mask, items[#items].url, items[#items].track = true, false, M.CAFE_URL, "cafe_poster"
     streamed(items, "c5", "cafe-thanks", "cafe-thanks-board", x + 2.45, 2.4, 1.1, 350 / 420, 0.3)
     -- The cat loops four frames (cafe.ts catFrameMs); frames 2-4 stream beside the first and only take
     -- over once loaded. Taps go to the first frame's mask.
@@ -185,7 +206,7 @@ function M:build()
     label(items, "g4", "gift-shop-note", x - 0.002, 3.662, 2.0002, 0.9101)
     label(items, "g5", "gift-shop-sign", x - 0.075, 2.684, 1.5147, 0.2132)
     local button = label(items, "g6", "gift-shop-button", x - 0.05, 2.152, 1.3274, 0.3101)
-    button.interactive, button.mask, button.url = true, false, M.GIFT_SHOP_URL
+    button.interactive, button.mask, button.url, button.track = true, false, M.GIFT_SHOP_URL, "gift_shop"
   end
   for i, d in ipairs(self.door_defs) do -- lobby-gallery-door.ts createHallDoors; gallery-door.ts
     local art = DOOR_ART[d.style] or GALLERY_DOOR_ART

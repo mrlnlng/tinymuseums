@@ -1,8 +1,8 @@
 -- Ports apps/web/src/features/hall/scene/traversal.ts (and rooms/frame-clock.ts movementSteps):
 -- how the bunny walks, jumps and drags the camera along a bounded floor strip, in world units.
 -- The DOM listeners become plain calls (key/press/drag/release/jump) the controller makes from
--- Defold input. Not ported yet: playIntro, hold/following (sitting, doors), setLeashed (decorating)
--- and the mouse wheel; none is used by the one-bay hall.
+-- Defold input. Not ported yet: playIntro, hold/following (sitting, doors) and setLeashed (decorating);
+-- none is used by the one-bay hall.
 local C = require "lua.config"
 
 local M = {}
@@ -94,6 +94,16 @@ end
 -- from the same finger position in the new pixels, so the camera does not jump.
 function M:rescale_pointer(f)
   if self.dragging and self.last_pointer_x then self.last_pointer_x = self.last_pointer_x * f end
+end
+
+-- The mouse wheel or a trackpad: `amount` screen pixels (deltaY, or deltaX when larger) nudge the camera
+-- and add to its glide (traversal.ts wheel).
+function M:wheel(amount)
+  self.idle_seconds = 0
+  self.steering = false
+  local step = amount * self.world_per_pixel * C.move.wheelFactor
+  self.camera_x = self.camera_x + step
+  self.velocity = clamp(self.velocity + step * 8, -C.move.maxScrollSpeed, C.move.maxScrollSpeed)
 end
 
 -- A drag cut off by focus loss or suspend: it stops where it is, with no fling.

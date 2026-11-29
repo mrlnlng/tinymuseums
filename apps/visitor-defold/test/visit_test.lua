@@ -1,0 +1,30 @@
+local Visit = require "lua.visit"
+
+test("visit: a report 3 s in, the features, paintings and furthest landmark it carries (visit.ts)", function()
+  Visit.stop()
+  local i = 0
+  local id = Visit.uuid(function() i = i + 1; return (i * 0.37) % 1 end)
+  ok(id:match("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-4%x%x%x%-[89ab]%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$"), id)
+  Visit.start(id, "/museum", "mobile", 100)
+  eq(Visit.due(101), false)
+  Visit.track("coin"); Visit.track("coin"); Visit.track("not-a-feature")
+  Visit.reach_painting(3); Visit.reach_painting(2)
+  Visit.reach_landmark("guest_board"); Visit.reach_landmark("cafe")
+  Visit.interaction(); Visit.interaction()
+  eq(Visit.due(103.1), true)
+  local b = Visit.body(103.5)
+  eq(b.id, id); eq(b.page, "/museum"); eq(b.device, "mobile")
+  eq(b.durationMs, 3500); eq(b.interactions, 2); eq(b.paintings, 3); eq(b.furthest, "guest_board")
+  eq(b.features.coin, 2); eq(b.features["not-a-feature"], nil)
+  Visit.sent()
+  eq(Visit.due(110), false)
+  eq(Visit.due(164), true) -- the minute's heartbeat
+  Visit.sent()
+  -- Hidden: the time on screen stops counting, and no heartbeat.
+  Visit.visible(false, 170)
+  eq(Visit.body(500).durationMs, 70000)
+  eq(Visit.due(300), false)
+  Visit.visible(true, 400)
+  eq(Visit.body(401).durationMs, 71000)
+  Visit.stop()
+end)

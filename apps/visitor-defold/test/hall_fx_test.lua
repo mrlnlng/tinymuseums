@@ -111,3 +111,37 @@ test("overlays: the room stands still while any overlay is open", function()
   O.set("coin", false)
   eq(O.any(), false)
 end)
+
+test("?paintings=N repeats the first page's slots to N with nothing more to fetch (Museum.tsx)", function()
+  local Hall = require "lua.hall"
+  local page = { epochId = 1, slots = { { index = 0, display = { pieceId = "a" } }, { index = 1, display = { pieceId = "b" } } }, nextIndex = 2, totalSlots = 9 }
+  local s = Hall.stretched(page, "5")
+  eq(#s.slots, 5); eq(s.slots[5].index, 4); eq(s.slots[5].display.pieceId, "a"); eq(s.nextIndex, nil); eq(s.totalSlots, 5)
+  eq(page.slots[1].index, 0) -- the page itself is left alone
+  eq(Hall.stretched(page, "2"), page); eq(Hall.stretched(page, "x"), page); eq(Hall.stretched(page, "2.5"), page)
+  eq(Hall.stretched(page, "1001"), page); eq(Hall.stretched(page, nil), page)
+end)
+
+test("hall input: an upward flick from the character hops; a tap on its middle jumps (flick.ts, character.ts)", function()
+  local I = require "lua.hall_input"
+  eq(I.is_upward_flick(5, -40, 200), true)
+  eq(I.is_upward_flick(30, -40, 200), false) -- too sideways
+  eq(I.is_upward_flick(0, -40, 400), false) -- too slow
+  eq(I.is_upward_flick(0, -20, 100), false) -- too short
+  eq(I.flick_direction(5), 0); eq(I.flick_direction(20), 1); eq(I.flick_direction(-20), -1)
+  local f = { x = 2, y = 0.8, height = 1.36 }
+  eq(I.under(f, 2.3, 0.8), true); eq(I.under(f, 2.4, 0.8), false); eq(I.under(f, 2.55, 0.8, 1.6), true)
+  eq(I.pointer_over({ url = "x" }), true); eq(I.pointer_over({ name = "pedestal-1" }), false); eq(I.pointer_over(nil), false)
+end)
+
+test("traversal: a wheel notch nudges the camera and adds to its glide (traversal.ts wheel)", function()
+  local T = require "lua.traversal"
+  local t = T.new()
+  t:reset(0)
+  t:set_view(0.01, 3.6)
+  t:wheel(100)
+  near(t.camera_x, 100 * 0.01 * 0.4)
+  near(t.velocity, 100 * 0.01 * 0.4 * 8)
+  t:wheel(30000)
+  eq(t.velocity, 7)
+end)

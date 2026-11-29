@@ -154,7 +154,76 @@ await goTo(at.c6.x)
 await tapWorld(at.c7)
 check(await waitFor(() => has(/^TM_CUP back/, from), 2000) && await waitFor(() => has(/^TM_CUP away/, from), 3000), 'a second tap sends the cup home')
 
+// The pointer over the gift shop's link (html5 only; the web's <a> over the canvas).
+await goTo(at.g6.x)
+from = lines.length
+const g = toScreen(at.g6, camera)
+await page.mouse.move(g.x - 40, g.y - 300); await frames(2); await page.mouse.move(g.x, g.y, { steps: 3 }); await frames(3)
+check(await waitFor(() => has(/^TM_CURSOR pointer/, from), 2000) && (await page.evaluate(() => document.getElementById('canvas').style.cursor)) === 'pointer', 'the pointer cursor over the gift shop link')
+await page.mouse.move(g.x, 40); await frames(3)
+check(await waitFor(() => has(/^TM_CURSOR default/, from), 2000), 'and the arrow again off it')
+
+// The character: a tap on its middle jumps; an upward flick from it hops (sideways when leaned).
+await goTo(at.c6.x - 2)
+await page.waitForTimeout(800)
+let me = (await where()).character
+let c = toScreen(me, camera)
+from = lines.length
+await press(c.x, c.y)
+check(await waitFor(() => has(/^TM_PICK character/, from), 1500), `a tap on the character jumps: ${lastPick()}`)
+await page.waitForTimeout(900)
+me = (await where()).character
+c = toScreen(me, camera)
+from = lines.length
+await page.mouse.move(c.x, c.y); await page.mouse.down(); await frames(1)
+await page.mouse.move(c.x + 30, c.y - 90, { steps: 2 }); await page.mouse.up(); await frames(2)
+check(await waitFor(() => has(/^TM_FLICK 1$/, from), 1500), `an upward flick leaning right hops right: ${has(/^TM_FLICK/, from) ?? 'none'}`)
+await page.waitForTimeout(900)
+
+// The mouse wheel walks.
+const before = camera
+await page.mouse.move(W / 2, H / 3)
+for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 100); await frames(2) }
+await page.waitForTimeout(1300)
+check(camera > before + 0.5, `the wheel walks: camera ${before.toFixed(2)} -> ${camera.toFixed(2)}`)
+
+// The coin: found, then gone once its card closes, the hall standing still while the card is up.
+at = await where()
+if (check(at.coin, `the coin is somewhere on the wall: ${JSON.stringify(at.coin ?? null)}`)) {
+  await goTo(at.coin.x)
+  from = lines.length
+  await tapWorld(at.coin)
+  check(/TM_PICK coin/.test(lastPick() ?? ''), `the coin: ${lastPick()}`)
+  await page.waitForTimeout(1300)
+  const still = camera
+  await key('ArrowRight', 600)
+  await page.waitForTimeout(1300)
+  check(Math.abs(camera - still) < 0.05, `the hall stands still under the coin's card: ${still.toFixed(2)} -> ${camera.toFixed(2)}`)
+  check(!has(/^TM_COIN gone/, from), 'the coin waits for its card to close')
+  await key('Escape')
+  check(await waitFor(() => has(/^TM_COIN gone/, from), 3000), 'and then spins away')
+}
+
+// The beacons: each painting looked at counts once; the visit report, then its last word as the page hides.
+check(events.some((e) => e?.kind === 'display_view' && typeof e.artistId === 'string'), `display_view events: ${events.length}`)
+const slots = lines.filter((l) => l.startsWith('TM_EVENT display_view')).map((l) => l.split('slot=')[1])
+check(slots.length > 0 && new Set(slots).size === slots.length, `once per painting: ${slots.join(',')}`)
+check(visits.length >= 1 && /^[0-9a-f-]{36}$/.test(visits[0]?.id ?? ''), `a visit report 3 s in: ${JSON.stringify(visits[0] ?? null).slice(0, 160)}`)
+const n = visits.length
+await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')) })
+await page.waitForTimeout(1000)
+const last = visits.at(-1)
+check(visits.length > n && last.features?.matcha >= 2 && last.features?.statue >= 1 && last.features?.coin >= 1 && last.paintings >= 1 && last.interactions > 5 && last.furthest === 'gift_shop',
+  `the last report as the page hides: ${JSON.stringify(last).slice(0, 300)}`)
+await writeFile(join(out, 'beacons.json'), JSON.stringify({ visits, events }, null, 1))
+
 await writeFile(join(out, 'console.txt'), lines.join('\n'))
+check(errors.length === 0, `errors: ${errors.join(' | ') || 'none'}`)
+await page.close()
+
+// ?paintings=N stretches the hall in test builds.
+await open('?paintings=60')
+check(await waitFor(() => has(/^TM_PAINTINGS 60$/), 4000), '?paintings=60 repeats the first page to 60 paintings')
 check(errors.length === 0, `errors: ${errors.join(' | ') || 'none'}`)
 await page.close()
 await browser.close()

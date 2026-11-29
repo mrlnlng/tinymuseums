@@ -26,6 +26,8 @@ local View = require "lua.hall_view"
 local Overlays = require "lua.overlays"
 local Carried = require "lua.hall_carried"
 local Sockets = require "lua.hall_sockets"
+local Input = require "lua.hall_input"
+local Visit = require "lua.visit"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -51,6 +53,7 @@ local PAGE_SIZE = 6
 local BUNDLED = "/assets/hall-pages/epoch-33/"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
+local WHEEL_UP, WHEEL_DOWN = hash("wheel_up"), hash("wheel_down")
 local AUDIO, A11Y_URL, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y", "bootstrap:/economy#economy"
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
@@ -496,6 +499,40 @@ local function carry_cup(self, dt, fh)
   if Here.self then Here.self.cup = Carried.held(cup) end
 end
 
+local function figure_now(self)
+  local b = self.bunny
+  return { x = self.t.x, y = b.centerY + self.t.height, height = b.height }
+end
+
+-- room.ts recordDisplayView / recordProgress, every 250 ms: the nearest painting within 3 units counts
+-- once (POST /api/events display_view, and the visit's painting count); the cafe, board and shop once reached.
+local VIEWED_WITHIN, MOUNT_RADIUS = 3.0, 9
+local function record_progress(self, dt, cx)
+  self.view_check = (self.view_check or 0) - dt
+  if self.view_check > 0 then return end
+  self.view_check = 0.25
+  self.viewed = self.viewed or {}
+  local nearest, distance
+  for _, it in ipairs(self.gallery or {}) do
+    local d = it.piece_id and math.abs(it.x - cx)
+    if d and d <= MOUNT_RADIUS and (not distance or d < distance) then nearest, distance = it, d end
+  end
+  if nearest and distance < VIEWED_WITHIN and not self.viewed[nearest.slot] then
+    self.viewed[nearest.slot] = true
+    Visit.reach_painting(nearest.slot + 1)
+    if self.api_base and type(nearest.artist_id) == "string" then
+      http.request(self.api_base .. "api/events", "POST", function() end, { ["Content-Type"] = "application/json" },
+        json.encode({ kind = "display_view", artistId = nearest.artist_id }))
+      probe("TM_EVENT display_view " .. nearest.artist_id .. " slot=" .. nearest.slot)
+    end
+  end
+  local L = self.layout
+  local function reached(x) return x and cx >= x - VIEWED_WITHIN end
+  if reached(L.cafeX) then Visit.reach_landmark("cafe") end
+  if reached(L.guestBoardX) then Visit.reach_landmark("guest_board") end
+  if reached(L.giftShopX) then Visit.reach_landmark("gift_shop") end
+end
+
 -- Room lifecycle ---------------------------------------------------------------------------------------
 
 function init(self)
@@ -531,7 +568,11 @@ function init(self)
   end
   Session.from = nil
   if Session.outfit then wear_doc(self, Session.outfit.doc) end
-  self.hall:add_page(load_json(BUNDLED .. "after-0.json"))
+  -- ?paintings=N repeats the first page in test and debug builds (Museum.tsx stretchedForTesting).
+  local asked = html5 and (Session.hooks or sys.get_engine_info().is_debug) and html5.run("new URLSearchParams(location.search).get('paintings')||''") or nil
+  local first = Hall.stretched(load_json(BUNDLED .. "after-0.json"), asked)
+  self.hall:add_page(first)
+  if asked and first.totalSlots == tonumber(asked) then probe("TM_PAINTINGS " .. asked) end
   rebuild(self)
   self.spawned, self.tiles, self.shown = {}, {}, {}
   self.art = Art.queue(Art.CONFIG)
@@ -655,6 +696,7 @@ function update(self, dt)
   Here.camera = { x = cx, y = self.camera_y, height = fh }
   Here.figure = b
   hall_atmosphere(self, dt, t, cx, vw, fh)
+  record_progress(self, dt, cx)
   carry_cup(self, dt, fh)
 
   if self.hooks then
@@ -694,9 +736,50 @@ function update(self, dt)
           probe(("TM_WHERE %s %.4f %.4f %.4f %.4f"):format(name, x, y, it.w, it.h))
         end
       end
+      local f = figure_now(self)
+      probe(("TM_WHERE character %.4f %.4f %.4f %.4f"):format(f.x, f.y, f.height * 0.5, f.height))
     elseif hook:sub(1, 5) == "goto:" then
       t:reset(tonumber(hook:sub(6)) or t.x)
     end
+  end
+end
+
+-- Input beyond walking (lua/hall_input.lua) ------------------------------------------------------------
+
+local function world_of(self, action)
+  local ww, wh = window.get_size()
+  return Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.t.camera_x, self.camera_y)
+end
+
+local function press_started(self, action)
+  local wx, wy = world_of(self, action)
+  self.press_from = { x = action.screen_x, y = action.screen_y, at = socket.gettime(),
+    on_character = Input.under(figure_now(self), wx, wy, Input.FLICK.reach) }
+end
+
+-- stage.ts handlePointerUp: flicking up from the character hops; leaning the flick sideways hops that way.
+local function flicked(self, action)
+  local p = self.press_from
+  if not (p and p.on_character) or Overlays.any() then return false end
+  local scale = window.get_display_scale()
+  local dx, dy = (action.screen_x - p.x) / scale, -(action.screen_y - p.y) / scale
+  if not Input.is_upward_flick(dx, dy, (socket.gettime() - p.at) * 1000) then return false end
+  Pointer.interrupt(self.pointer)
+  self.t:cancel_drag()
+  self.t:hop(Input.flick_direction(dx))
+  probe("TM_FLICK " .. Input.flick_direction(dx))
+  return true
+end
+
+-- stage.ts handlePointerMove (mouse only): the pointer cursor over a link or button.
+local function hover(self, action)
+  if not html5 or action.screen_x == nil then return end
+  local wx, wy = world_of(self, action)
+  local live = not Overlays.any() and Input.pointer_over(hit.pick(self.items or fixture.items, wx, wy))
+  if live ~= self.cursor_live then
+    self.cursor_live = live
+    html5.run(("document.getElementById('canvas').style.cursor=%q"):format(live and "pointer" or ""))
+    if self.hooks then probe("TM_CURSOR " .. (live and "pointer" or "default")) end
   end
 end
 
@@ -713,17 +796,24 @@ function on_input(self, action_id, action)
       self.pressed = true
       Pointer.press(self.pointer, action.screen_x, action.screen_y)
       t:press(action.screen_x)
+      press_started(self, action)
     elseif action.released then
+      if flicked(self, action) then return end
       local what = Pointer.release(self.pointer, action.screen_x, action.screen_y, slop)
       if what then t:release() end
       if what == "tap" then
         local ww, wh = window.get_size()
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
+        -- stage.ts handleClick: a tap on the character itself jumps, ahead of whatever stands behind it.
+        if Input.under(figure_now(self), wx, wy) and t:jump() then return probe("TM_PICK character") end
         local item = hit.pick(self.items or fixture.items, wx, wy)
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
         local react = Taps.react(item)
         if react.sound then play(react.sound) end
+        if react.track then Visit.track(react.track) end
+        -- shortcut: the landing page is not in the game yet (a later stream); the door clicks and is counted.
+        if react.open == "leave" then probe("TM_DOOR leave") end
         if item and item.name == "matcha" then Carried.toggle(self.cup) end
         if item and item.voice then msg.post("hall_fx", "chime", { key = item.key, x = item.x, y = item.y, z = item.z }) end
         if react.earn then msg.post(ECONOMY, "earn", react.earn) end
@@ -740,10 +830,13 @@ function on_input(self, action_id, action)
         -- The guest board's computer opens the game desktop (Museum.tsx onOpenComputer).
         if not item and Hall.computer_at(self.gallery, wx, wy) then
           msg.post("bootstrap:/minigames#minigames", "open", { epoch = self.hall.epoch })
+          Visit.track("sketch_open")
           probe("TM_PICK computer")
         end
         if item and item.to then
-          if Session.rooms and Session.rooms[item.to] then play("click"); Session.enter(item.to) end
+          play("click")
+          Visit.track("stairs")
+          if Session.rooms and Session.rooms[item.to] then Session.enter(item.to) end
           probe("TM_DOOR " .. item.to .. (Session.rooms and Session.rooms[item.to] and " enter" or " shut"))
         end
         -- The help-center cat opens the help guide (main/sheets/).
@@ -757,7 +850,10 @@ function on_input(self, action_id, action)
         end
       end
     end
+  elseif action_id == WHEEL_UP or action_id == WHEEL_DOWN then
+    if action.pressed then t:wheel((action_id == WHEEL_DOWN and 1 or -1) * Input.WHEEL_PX * window.get_display_scale()) end
   elseif action_id == nil then
+    if not self.pointer.down then hover(self, action) end
     if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then
       -- %.0f: an epoch in ms overflows %d, which is 32-bit in HTML5 Lua.
       if self.hooks then probe(("TM_IN %.0f"):format(socket.gettime() * 1000)) end

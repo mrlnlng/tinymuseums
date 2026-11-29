@@ -33,8 +33,10 @@ local function go_home(self)
       return Session.visit(body.slug)
     end
     probe("TM_HOME " .. tostring(r.status))
-    -- Signed out: an installed app signs in (the web page is signed in by the site itself).
-    if r.status == 401 and not html5 then msg.post("bootstrap:/account#account", "sign_in") else msg.post(AUDIO, "play", { name = "error" }) end
+    -- Signed out: the account card on the web build, the browser's sign-in in an installed app.
+    if r.status ~= 401 then msg.post(AUDIO, "play", { name = "error" })
+    elseif html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+    else msg.post("bootstrap:/account#account", "sign_in") end
   end })
 end
 

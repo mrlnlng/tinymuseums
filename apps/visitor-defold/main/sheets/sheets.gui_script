@@ -425,8 +425,9 @@ function init(self)
   end
   self.touch = html5 and html5.run("matchMedia('(pointer: coarse)').matches") == "true"
     or sys.get_sys_info().system_name == "iPhone OS" or sys.get_sys_info().system_name == "Android"
-  -- Over the viewer (order 1) and the settings panel (2).
-  gui.set_render_order(3)
+  -- Over the viewer (1), the settings panel (2) and the wallet's toast and CoinFound (4): the web's
+  -- .bug-report is z-index 60, over the toast's 55, so the join invite opens the card on top.
+  gui.set_render_order(5)
   msg.post(ACCOUNT, "get_state")
   -- Script errors go along with a bug report, as the web's watchErrors sends window errors.
   sys.set_error_handler(function(_, message)

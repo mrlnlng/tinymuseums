@@ -5,6 +5,7 @@
 -- its reason is shown as the web shows it. On the web build the note is typed into the page's own
 -- textarea and input laid over the note (a phone keyboard, paste, IME); installed apps take text input.
 local G = require "lua.guestboard"
+local TextInput = require "lua.text_input"
 local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
@@ -148,50 +149,28 @@ end
 
 -- HTML5 text fields -----------------------------------------------------------------------------------
 
-local FIELDS_JS = [[
-(function(){var c=document.getElementById('canvas').getBoundingClientRect();
-function f(id,tag){var e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;
-e.style.cssText='position:fixed;margin:0;padding:0;border:0;background:transparent;outline:none;resize:none;z-index:10;'+
-'font-family:"Noto Sans",system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;';
-e.addEventListener('keydown',function(ev){ev.stopPropagation();if(ev.key==='Escape'){window.__tmGbKey='escape'}
-else if(ev.key==='Enter'&&e.tagName==='INPUT'){ev.preventDefault();window.__tmGbKey='submit'}});
-e.addEventListener('keyup',function(ev){ev.stopPropagation()});e.addEventListener('keypress',function(ev){ev.stopPropagation()});
-document.body.appendChild(e)}return e}
-var m=f('tm-gb-message','textarea'),n=f('tm-gb-name','input');
-m.maxLength=%d;n.maxLength=%d;m.placeholder='Write your note…';n.placeholder='Your name';
-m.setAttribute('aria-label','Your note');n.setAttribute('aria-label','Your name');n.autocomplete='name';
-if(!document.getElementById('tm-gb-style')){var s=document.createElement('style');s.id='tm-gb-style';
-s.textContent='#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:inherit;opacity:.4}';document.head.appendChild(s)}
-function at(e,x,y,w,h,px,lh,color,weight){e.style.left=(c.left+x)+'px';e.style.top=(c.top+y)+'px';e.style.width=w+'px';
-e.style.height=h+'px';e.style.fontSize=px+'px';e.style.lineHeight=lh;e.style.color=color;e.style.fontWeight=weight;e.style.display='block'}
-at(m,%.2f,%.2f,%.2f,%.2f,%.2f,'1.355','#000','400');at(n,%.2f,%.2f,%.2f,%.2f,%.2f,'1.2','#6e5a70','600');
-if(%s){m.value='';n.value=''}if(%s){m.focus()}})()
-]]
+local FIELDS = {
+  { id = "message", tag = "textarea", max = G.MAX_MESSAGE, placeholder = "Write your note…", label = "Your note" },
+  { id = "name", tag = "input", max = G.MAX_NAME, placeholder = "Your name", label = "Your name", autocomplete = "name" },
+}
 
 local function place_fields(self, r, reset, focus)
   local L = G.note(r, self.L.stage.w, G.message_length(self.draft.message))
   local m, n = L.message, L.name
-  html5.run(FIELDS_JS:format(G.MAX_MESSAGE, G.MAX_NAME, m.x, m.y, m.w, m.h, math.max(16, L.message_font),
-    n.x, n.y - (math.max(16, L.name_font) - L.name_font) * 1.2, n.w, math.max(16, L.name_font) * 1.2, math.max(16, L.name_font),
-    reset and "true" or "false", focus and "true" or "false"))
+  local name_px = math.max(16, L.name_font)
+  html5.run(TextInput.place_js("tm-gb", FIELDS, {
+    message = { x = m.x, y = m.y, w = m.w, h = m.h, px = math.max(16, L.message_font), line_height = "1.355", color = "#000", weight = "400" },
+    name = { x = n.x, y = n.y - (name_px - L.name_font) * 1.2, w = n.w, h = name_px * 1.2, px = name_px, line_height = "1.2", color = "#6e5a70", weight = "600" },
+  }, reset, focus and "message" or nil))
 end
 
-local function hide_fields()
-  -- The keys go back to the game (its canvas) once the fields are put away.
-  html5.run("['tm-gb-message','tm-gb-name'].forEach(function(id){var e=document.getElementById(id);if(e&&e.style.display!=='none'){e.blur();e.style.display='none';var c=document.getElementById('canvas');if(c)c.focus()}})")
-end
-
--- On the web build Escape is read from the page itself, wherever the keys are (a field, the canvas or
--- the page), and the engine's "back" is left alone so it never counts twice.
-local KEYS_JS = [[if(!window.__tmGbKeys){window.__tmGbKeys=1;document.addEventListener('keydown',function(ev){
-if(window.__tmGbOpen&&ev.key==='Escape'&&!window.__tmGbKey){window.__tmGbKey='escape'}},true)}
-window.__tmGbOpen=%s]]
+local function hide_fields() html5.run(TextInput.hide_js("tm-gb", FIELDS)) end
 
 local function read_fields(self)
-  local ok, v = pcall(json.decode, html5.run("JSON.stringify([(document.getElementById('tm-gb-message')||{}).value||'',(document.getElementById('tm-gb-name')||{}).value||'',window.__tmGbKey||''])") or "")
-  html5.run("window.__tmGbKey=''")
-  if not ok or type(v) ~= "table" then return end
-  return v[1], v[2], v[3]
+  local ok, v = pcall(json.decode, html5.run(TextInput.read_js("tm-gb", FIELDS)) or "")
+  local values, key = TextInput.parse_read(FIELDS, ok and v or nil)
+  if not values then return end
+  return values.message, values.name, key
 end
 
 -- Screens ---------------------------------------------------------------------------------------------
@@ -347,7 +326,7 @@ local function open(self)
   load_board(self)
   gui.set_enabled(self.root, true)
   msg.post(".", "acquire_input_focus")
-  if html5 then html5.run(KEYS_JS:format("true")) end
+  if html5 then html5.run(TextInput.escape_js("tm-gb", true)) end
   self.refresh_left = G.REFRESH
   load_page(self, nil, #self.pages > 0)
   render(self)
@@ -358,7 +337,7 @@ local function close(self)
   play("close")
   self.open = false
   gui.set_enabled(self.root, false)
-  if html5 then hide_fields() html5.run(KEYS_JS:format("false")) end
+  if html5 then hide_fields() html5.run(TextInput.escape_js("tm-gb", false)) end
   msg.post(".", "release_input_focus")
   -- The board's art is only kept while it is open.
   if self.board_ready then gui.delete_texture("gboard") end
@@ -472,6 +451,13 @@ local function in_rect(self, r, action)
   return action.x >= r.x and action.x <= r.x + r.w and y >= r.y and y <= r.y + r.h
 end
 
+-- An installed app's typing, as lua/text_input.lua edit() names it.
+local function typing(action_id, action)
+  if action_id == TEXT then return "text" end
+  if action_id == BACKSPACE and (action.pressed or action.repeated) then return "backspace" end
+  if action_id == ENTER and action.pressed then return "enter" end
+end
+
 function on_input(self, action_id, action)
   if not self.open then return false end
   local s = self.screen
@@ -479,18 +465,14 @@ function on_input(self, action_id, action)
     if s == "board" then close(self) else to_board(self) end
   elseif s == "read" and action_id == LEFT and action.pressed then step(self, -1)
   elseif s == "read" and action_id == RIGHT and action.pressed then step(self, 1)
-  elseif s == "compose" and not html5 and self.focus and action_id == TEXT then
+  elseif s == "compose" and not html5 and self.focus and typing(action_id, action) then
     local key = self.focus
-    local max = key == "message" and G.MAX_MESSAGE or G.MAX_NAME
-    self.draft[key] = G.cut(self.draft[key] .. action.text, max)
-    render(self)
-  elseif s == "compose" and not html5 and self.focus and action_id == BACKSPACE and (action.pressed or action.repeated) then
-    local v = self.draft[self.focus]
-    self.draft[self.focus] = G.cut(v, math.max(0, G.length(v) - 1))
-    render(self)
-  elseif s == "compose" and not html5 and self.focus and action_id == ENTER and action.pressed then
-    if self.focus == "message" then self.draft.message = G.cut(self.draft.message .. "\n", G.MAX_MESSAGE) render(self)
-    elseif G.can_publish(self.draft) then publish(self) end
+    local submit
+    self.draft[key], submit = TextInput.edit(self.draft[key], typing(action_id, action), action.text,
+      key == "message" and G.MAX_MESSAGE or G.MAX_NAME, key == "message")
+    if submit then
+      if G.can_publish(self.draft) then publish(self) end
+    else render(self) end
   elseif action_id == PRESS then
     if action.pressed then self.press_x, self.press_y = action.x, action.y end
     if s == "read" and self.press_x and not action.pressed and not action.released and in_rect(self, { x = 0, y = self.L.stage.y + 0.3875 * self.L.stage.h, w = self.W, h = 0.386 * self.L.stage.h }, { x = self.press_x, y = self.press_y }) then

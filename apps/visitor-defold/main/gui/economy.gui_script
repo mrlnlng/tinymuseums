@@ -283,7 +283,8 @@ function on_input(self, action_id, action)
   end
   if action_id ~= hash("press") or self.toast_kind ~= "invite" or not action.pressed then return false end
   if not gui.pick_node(self.pill, action.x, action.y) then return false end
-  -- openAccount: the installed app signs in; the web page's account sheet is the site's own.
-  if not html5 then msg.post(ACCOUNT, "sign_in") end
+  -- openAccount: the installed app signs in in the browser; the web build opens the account card.
+  if html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" }) else msg.post(ACCOUNT, "sign_in") end
+  probe("TM_ACCOUNT open invite")
   return true
 end

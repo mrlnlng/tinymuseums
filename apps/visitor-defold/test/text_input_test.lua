@@ -1,0 +1,40 @@
+local T = require "lua.text_input"
+
+local FIELDS = {
+  { id = "message", tag = "textarea", max = 280, placeholder = "Write your note…", label = "Your note" },
+  { id = "name", tag = "input", max = 40, placeholder = "Your name", autocomplete = "name" },
+}
+local BOX = { x = 1, y = 2, w = 3, h = 4, px = 16, line_height = "1.2", color = "#000", weight = "400" }
+
+local function has(s, part) ok(s:find(part, 1, true), part .. " in " .. s) end
+
+test("text input: the page's fields are made once per group and id, laid over the canvas", function()
+  local js = T.place_js("tm-gb", FIELDS, { message = BOX, name = BOX }, true, "message")
+  has(js, 'f("tm-gb-message","textarea")'); has(js, 'f("tm-gb-name","input")')
+  has(js, "e.maxLength=280;"); has(js, 'e.placeholder="Write your note…"'); has(js, 'e.autocomplete="name"')
+  has(js, "at(e,[1.00,2.00,3.00,4.00,16.00,\"1.2\",\"#000\",\"400\"])")
+  has(js, "e.value='';"); has(js, "e.focus();")
+  has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:inherit;opacity:.4}')
+  local again = T.place_js("tm-gb", FIELDS, { message = BOX, name = BOX }, false, nil)
+  ok(not again:find("e.value=''", 1, true) and not again:find("e.focus()", 1, true))
+end)
+
+test("text input: reading takes the values and the last key; a bad answer is nothing", function()
+  has(T.read_js("tm-chat", { { id = "line" } }), '(document.getElementById("tm-chat-line")||{}).value')
+  local v, key = T.parse_read(FIELDS, { "hello", "Lab", "submit" })
+  eq(v.message, "hello"); eq(v.name, "Lab"); eq(key, "submit")
+  eq(T.parse_read(FIELDS, nil), nil)
+  has(T.escape_js("tm-gb", true), 'window.__tmOpen["tm-gb"]=true')
+  has(T.hide_js("tm-gb", FIELDS), '["tm-gb-message","tm-gb-name"]')
+end)
+
+test("text input: an installed app types up to the limit, backspaces a whole character, Enter submits one line", function()
+  local v, submit = T.edit("ab", "text", "cé\1", 3)
+  eq(v, "abc"); eq(submit, false)
+  eq((T.edit("né", "backspace")), "n")
+  v, submit = T.edit("hi", "enter", nil, 40, false)
+  eq(v, "hi"); eq(submit, true)
+  v, submit = T.edit("hi", "enter", nil, 40, true)
+  eq(v, "hi\n"); eq(submit, false)
+  eq((T.edit("abc", "enter", nil, 3, true)), "abc")
+end)

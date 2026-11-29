@@ -250,7 +250,7 @@ function on_input(self, action_id, action)
         if self.busy then return true end
         if f.st.state == "locked" then
           prompt(self)
-          if not html5 then msg.post(ACCOUNT, "sign_in") end
+          if html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" }) else msg.post(ACCOUNT, "sign_in") end
         elseif f.st.state == "short" then
           play("error")
         else

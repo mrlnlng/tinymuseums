@@ -24,4 +24,9 @@ return {
   pins = {
 
   },
+  feet = {
+    { bone = "leg_L", x = -6.839333890895638e-9, y = 0.39012818319652975, z = -1.7856860100236248e-16, rest_y = -0.956 },
+    { bone = "leg_R", x = 3.9521123518238e-7, y = 0.3557259501711907, z = 1.3158887768706149e-14, rest_y = -0.922 },
+  },
+  clips = { jump_levels = 9, jump_step = 1.01, jump_duration = 9.08, blink_phase = 0.5 },
 }

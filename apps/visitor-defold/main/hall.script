@@ -17,6 +17,7 @@ local Rig = require "lua.rig"
 local Net = require "lua.net"
 local Outfit = require "lua.outfit"
 local OutfitStore = require "main.outfit_store"
+local Figure = require "main.figure"
 local C = require "lua.config"
 local A11y = require "lua.a11y"
 local Here = require "main.presence.here"
@@ -391,13 +392,8 @@ local function pose_rig(self, dt, t, b)
   local r, spec, m = self.rig, self.rig_spec, self.rig_model
   local w = Rig.walk_weight(r)
   -- At rest the baked idle clip breathes, sways, twitches and blinks (tools/export-characters.mjs).
-  local anim = w > 0 and "walk" or "idle"
-  if anim ~= self.rig_anim then
-    self.rig_anim = anim
-    if anim == "walk" then model.play_anim(m, "walk", go.PLAYBACK_LOOP_FORWARD, { playback_rate = 0 })
-    else play_idle(self, 0.1) end
-  end
-  if anim == "walk" then go.set(m, "cursor", r.phase > 0.5 and 1 - (1 - r.phase) * w or r.phase * w) end
+  -- Walking it blinks and jumping it poses, in clips of their own (Figure.play, Rig.clip).
+  self.rig_anim = Figure.play(self.rig_anim, m, r, dt, RIGS[self.rig_kind].clips)
   local sx, sy, lift = Rig.pose(r, spec)
   local k, feet, center = Rig.place(spec, b.height)
   go.set_position(vmath.vector3(-k * sx * center, -b.height / 2 - k * feet + k * lift, 0), self.rig_go)
@@ -406,7 +402,7 @@ local function pose_rig(self, dt, t, b)
   local ox = t.x - k * sx * center
   go.set(m, "mirror", vmath.vector4(sx < 0 and -1 or 1, ox, 0, 0))
   -- The floor shadow stays on the floor through a jump and fades out in the air.
-  local sdx, sdy, sw, shh, sa = Rig.shadow(r, spec, k)
+  local sdx, sdy, sw, shh, sa = Rig.shadow(r, spec, k, Figure.foot_lift(m, self.rig_go, RIGS[self.rig_kind].feet))
   go.set_position(vmath.vector3(t.x + sdx, b.centerY - b.height / 2 + sdy, b.z - 0.02), self.shadow_go)
   go.set(self.shadow_url, "size", vmath.vector3(sw, shh, 0))
   go.set(self.shadow_url, "tint.w", sa)

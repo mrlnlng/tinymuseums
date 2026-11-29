@@ -17,6 +17,13 @@ const kinds = process.argv.slice(2).length ? process.argv.slice(2) : ['bunny']
 const SCALE = 0.5
 // rig.ts SPECS chestBow: a painted piece pinned to a bone, placed in the 1668 x 2388 layer canvas.
 // knotX/knotY: where it hangs from, the pivot of its spring.
+// rig.ts SPECS feet.
+const FEET = {
+  bunny: [{ bone: 'leg_L', x: 660, y: 2110 }, { bone: 'leg_R', x: 1180, y: 2120 }],
+  cat: [{ bone: 'leg_L', x: 720, y: 2120 }, { bone: 'leg_R', x: 1150, y: 2110 }],
+  otter: [{ bone: 'leg_L', x: 705, y: 2150 }, { bone: 'leg_R', x: 1200, y: 2116 }],
+  bruce: [{ bone: 'leg_L', x: 685, y: 2140 }, { bone: 'leg_R', x: 1133, y: 2080 }],
+}
 const PINS = { bunny: [{ name: 'bowtie', image: 'bowtie', bone: 'chest', x: 809, y: 1146, width: 469, height: 581, knotX: 1005, knotY: 1262 }] }
 // rig.ts SPECS blink groups: each group closes about the centre of its meshes' box.
 const BLINK = {
@@ -204,6 +211,74 @@ function addIdleClip(json, bin, add, blinkJoints) {
   json.animations.push(idle)
 }
 
+// The walk clip's value of channel c at time t (its samplers are STEP or LINEAR; rotations nlerp).
+function walkAt(json, bin, walk, c, t) {
+  const s = walk.samplers[c.sampler], times = floatsOf(json, bin, s.input), out = floatsOf(json, bin, s.output)
+  const n = { translation: 3, rotation: 4, scale: 3 }[c.target.path]
+  const value = (k) => Array.from(out.subarray(k * n, k * n + n))
+  let k = 0
+  while (k < times.length - 1 && times[k + 1] <= t) k++
+  if (s.interpolation === 'STEP' || k === times.length - 1) return value(k)
+  const u = (t - times[k]) / (times[k + 1] - times[k]), a = value(k), b = value(k + 1)
+  if (n !== 4) return a.map((x, i) => x + (b[i] - x) * u)
+  const dot = a.reduce((sum, x, i) => sum + x * b[i], 0), sign = dot < 0 ? -1 : 1
+  const q = a.map((x, i) => x + (sign * b[i] - x) * u), len = Math.hypot(...q)
+  return q.map((x) => x / len)
+}
+
+// Blinks while walking (rig.ts closes the lids on its own clock, walking or not). Defold plays one clip
+// at a time, so "walk_blink" is the walk with the lids closing over phase BLINK_PHASE .. + 0.14 (the walk
+// is 1 s, so its phase is clip seconds); lua/rig.lua switches to it for one stride when a blink is due.
+const BLINK_PHASE = 0.5
+// rig.ts poseJump at full air, for a character facing right, in degrees premultiplied about z: rise 1
+// (leaving the floor) to -1 (coming down). A crouch's ear dip (squash < 0, on the floor) is not baked.
+const jumpTurns = (rise) => ({
+  ear_L: -(24 * rise + 6), ear_R: -(24 * rise - 4), tail: 18 * rise, head: -7 * rise,
+  arm_R: -(32 + 14 * Math.max(0, -rise)), arm_L: 32 + 14 * Math.max(0, -rise),
+  leg_R: -(18 + 8 * rise), leg_L: 22 + 10 * rise,
+})
+// "jump": the walk under poseJump at JUMP_LEVELS rises, each level a 1 s walk cycle, JUMP_STEP s apart, so
+// lua/rig.lua can stand at (level, walk phase): cursor = (level * JUMP_STEP + phase) / duration.
+const JUMP_LEVELS = 9, JUMP_STEP = 1.01
+function addWalkClips(json, bin, add, blinkJoints) {
+  const walk = json.animations.find((a) => a.name === 'walk')
+  const D = Math.max(...walk.samplers.map((s) => json.accessors[s.input].max[0]))
+  if (Math.abs(D - 1) > 1e-6) throw new Error(`the walk is ${D} s, not 1 s`)
+  const keyTimes = new Set(Array.from({ length: 25 }, (_, k) => k / 24))
+  for (let k = 0; k <= Math.ceil(BLINK_SECONDS * 60); k++) keyTimes.add(Math.min(1, BLINK_PHASE + k / 60))
+  const dense = [...new Set([...keyTimes].map((t) => Math.round(t * 1000) / 1000))].sort((a, b) => a - b)
+  // walk_blink: the walk as it is, plus the blink joints' scale.
+  const blink = { name: 'walk_blink', samplers: [...walk.samplers], channels: [...walk.channels] }
+  const input = add.floats(dense, 'SCALAR', dense.length, { min: [0], max: [1] })
+  for (const j of blinkJoints) {
+    blink.samplers.push({ input, output: add.floats(dense.flatMap((t) => [1, lid(t - BLINK_PHASE), 1]), 'VEC3', dense.length), interpolation: 'LINEAR' })
+    blink.channels.push({ sampler: blink.samplers.length - 1, target: { node: j, path: 'scale' } })
+  }
+  json.animations.push(blink)
+  // jump: every walk channel resampled per level, with the turns premultiplied on their bones.
+  const node = (name) => json.nodes.findIndex((n) => n.name === name)
+  const turned = new Map(Object.keys(jumpTurns(0)).map((name) => [node(name), name]))
+  const cycle = Array.from({ length: 25 }, (_, k) => k / 24)
+  const times = [], end = (JUMP_LEVELS - 1) * JUMP_STEP + 1
+  for (let l = 0; l < JUMP_LEVELS; l++) for (const t of cycle) times.push(Math.round((l * JUMP_STEP + t) * 1000) / 1000)
+  const jumpInput = add.floats(times, 'SCALAR', times.length, { min: [0], max: [end] })
+  const rises = Array.from({ length: JUMP_LEVELS }, (_, l) => 1 - (2 * l) / (JUMP_LEVELS - 1))
+  const jump = { name: 'jump', samplers: [], channels: [] }
+  const channels = [...walk.channels]
+  for (const [i] of turned) if (!channels.some((c) => c.target.node === i && c.target.path === 'rotation')) channels.push({ rest: true, target: { node: i, path: 'rotation' } })
+  for (const c of channels) {
+    const { node: i, path } = c.target
+    const values = rises.flatMap((rise) => cycle.flatMap((t) => {
+      const v = c.rest ? (json.nodes[i].rotation ?? [0, 0, 0, 1]) : walkAt(json, bin, walk, c, t)
+      return path === 'rotation' && turned.has(i) ? qmul(qz(DEG * jumpTurns(rise)[turned.get(i)]), v) : v
+    }))
+    jump.samplers.push({ input: jumpInput, output: add.floats(values, path === 'rotation' ? 'VEC4' : 'VEC3', times.length), interpolation: 'LINEAR' })
+    jump.channels.push({ sampler: jump.samplers.length - 1, target: { node: i, path } })
+  }
+  json.animations.push(jump)
+  return { levels: JUMP_LEVELS, step: JUMP_STEP, duration: end, blink: BLINK_PHASE }
+}
+
 function serialize(json, bin) {
   let text = Buffer.from(JSON.stringify(json))
   text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)])
@@ -232,7 +307,9 @@ for (const kind of kinds) {
   // any order, a dress behind the torso in one run and over it in the next. z changes nothing else here.
   for (const n of out.nodes) if (n.skin !== undefined && n.extras?.draw_order !== undefined && !n.translation && !n.matrix) n.translation = [0, 0, 0.002 * n.extras.draw_order]
   const add = appender(out, Buffer.from(bin))
-  addIdleClip(out, bin, add, addBlinkJoints(out, bin, add, BLINK[kind] ?? []))
+  const blinkJoints = addBlinkJoints(out, bin, add, BLINK[kind] ?? [])
+  addIdleClip(out, bin, add, blinkJoints)
+  const clips = addWalkClips(out, bin, add, blinkJoints)
   writeFileSync(join(dir, 'rig.glb'), serialize(out, add.done()))
   // Bob refuses a skinned material on a mesh without joints; rigid parts ride their bones.
   const skinned = new Set(j.meshes.flatMap((m) => m.primitives.filter((p) => p.attributes.JOINTS_0 !== undefined).map((p) => p.material)))
@@ -269,6 +346,11 @@ for (const kind of kinds) {
     for (let n = bone; n !== undefined && joints.has(n); n = parent.get(n)) chain.push(j.nodes[n].name)
     pins.push({ ...pin, lx: x, ly: y, lz: z, knot, chain, q: [-q[0], -q[1], -q[2], q[3]], w: pin.width / 1000 / sx, h: pin.height / 1000 / sy })
   }
+  // rig.ts feet: each foot's canvas point in its bone's rest frame, so the shadow can shrink as it lifts.
+  const feet = FEET[kind].map((foot) => {
+    const bone = j.nodes.findIndex((n) => n.name === foot.bone)
+    return { bone: foot.bone, at: apply(invert(worldOf(j, bone, parent)), [(foot.x - 834) / 1000, (1194 - foot.y) / 1000, 0]), restY: (1194 - foot.y) / 1000 }
+  })
   // The chest bow is a separate image on the web (models.bunnyRigBow), pinned to the chest bone.
   const atlas = ['shadow']
   const bowKey = `${kind}RigBow`
@@ -291,7 +373,7 @@ for (const kind of kinds) {
   writeFileSync(join(app, `main/characters/${kind}.atlas`), atlas.map((n) => `images {\n  image: "/assets/characters/${kind}/${n}.png"\n}\n`).join(''))
   // Costume parts, for lua/rig.lua: node name, costume id, part (bow or body) and what it hides.
   const parts = j.nodes.filter((n) => n.mesh !== undefined && n.extras?.costume).map((n) => ({ node: n.name, costume: n.extras.costume, part: n.extras.part ?? 'body', hides: n.extras.hides ?? '' }))
-  writeFileSync(join(app, `main/characters/${kind}_rig.lua`), `-- Generated by tools/export-characters.mjs from ${manifest.models[`${kind}Rig`].src}.\nreturn {\n  parts = {\n${parts.map((p) => `    { node = ${JSON.stringify(p.node)}, costume = ${JSON.stringify(p.costume)}, part = ${JSON.stringify(p.part)}, hides = ${JSON.stringify(p.hides)} },`).join('\n')}\n  },\n  pins = {\n${pins.map((p) => `    { name = ${JSON.stringify(p.name)}, image = ${JSON.stringify(p.image)}, bone = ${JSON.stringify(p.bone)}, x = ${p.lx}, y = ${p.ly}, z = ${p.lz}, knot = { ${p.knot.join(', ')} }, chain = { ${p.chain.map((n) => JSON.stringify(n)).join(', ')} }, q = { ${p.q.join(', ')} }, w = ${p.w}, h = ${p.h} },`).join('\n')}\n  },\n}\n`)
+  writeFileSync(join(app, `main/characters/${kind}_rig.lua`), `-- Generated by tools/export-characters.mjs from ${manifest.models[`${kind}Rig`].src}.\nreturn {\n  parts = {\n${parts.map((p) => `    { node = ${JSON.stringify(p.node)}, costume = ${JSON.stringify(p.costume)}, part = ${JSON.stringify(p.part)}, hides = ${JSON.stringify(p.hides)} },`).join('\n')}\n  },\n  pins = {\n${pins.map((p) => `    { name = ${JSON.stringify(p.name)}, image = ${JSON.stringify(p.image)}, bone = ${JSON.stringify(p.bone)}, x = ${p.lx}, y = ${p.ly}, z = ${p.lz}, knot = { ${p.knot.join(', ')} }, chain = { ${p.chain.map((n) => JSON.stringify(n)).join(', ')} }, q = { ${p.q.join(', ')} }, w = ${p.w}, h = ${p.h} },`).join('\n')}\n  },\n  feet = {\n${feet.map((f) => `    { bone = ${JSON.stringify(f.bone)}, x = ${f.at[0]}, y = ${f.at[1]}, z = ${f.at[2]}, rest_y = ${f.restY} },`).join('\n')}\n  },\n  clips = { jump_levels = ${clips.levels}, jump_step = ${clips.step}, jump_duration = ${clips.duration}, blink_phase = ${clips.blink} },\n}\n`)
   // What the hall's collection factory spawns: the model, its floor shadow and its pinned pieces.
   const q = JSON.stringify
   const sprite = (image) => `embedded_components {\n  id: "sprite"\n  type: "sprite"\n  data: ${q(`default_animation: "${image}"\nmaterial: "/main/materials/clip_sprite.material"\nsize_mode: SIZE_MODE_MANUAL\ntextures {\n  sampler: "texture_sampler"\n  texture: "/main/characters/${kind}.atlas"\n}\n`)}\n}\n`

@@ -3,7 +3,8 @@ import { test } from 'node:test'
 
 // Set before env.ts loads, so a local .env cannot change the site origin under test.
 process.env.PUBLIC_BASE_URL = 'https://museum.example'
-const { isSameOriginMutation } = await import('./mutation-guard.ts')
+const { isMemberMutation, isSameOriginMutation } = await import('./mutation-guard.ts')
+const { bearerToken } = await import('./bearer.ts')
 
 function post(headers: Record<string, string>): Request {
   return new Request('https://museum.example/api/wallet/buy', { method: 'POST', headers })
@@ -36,4 +37,21 @@ test('a bodyless same-origin post passes when JSON is not required', () => {
 test('loopback is accepted only for the host the request was sent to', () => {
   assert.equal(isSameOriginMutation(post({ origin: 'http://localhost:3000', host: 'localhost:3000' }), false), true)
   assert.equal(isSameOriginMutation(post({ origin: 'http://localhost:3000', host: 'localhost:4000' }), false), false)
+})
+
+test('a browser member write still needs our Origin; an app write with a bearer session does not', () => {
+  assert.equal(isMemberMutation(post({ 'content-type': JSON_TYPE }), true, false), false)
+  assert.equal(isMemberMutation(post({ origin: 'https://evil.example', 'content-type': JSON_TYPE }), true, false), false)
+  assert.equal(isMemberMutation(post({ origin: 'https://museum.example', 'content-type': JSON_TYPE }), true, false), true)
+  assert.equal(isMemberMutation(post({ 'content-type': JSON_TYPE }), true, true), true)
+  assert.equal(isMemberMutation(post({}), false, true), true)
+  assert.equal(isMemberMutation(post({ 'content-type': 'text/plain' }), true, true), false)
+})
+
+test('only a well-formed bearer header carries a token', () => {
+  assert.equal(bearerToken('Bearer abcdefghijklmnopqrstuvwxyz012345'), 'abcdefghijklmnopqrstuvwxyz012345')
+  assert.equal(bearerToken(null), null)
+  assert.equal(bearerToken('Basic abcdefghijklmnopqrstuvwxyz012345'), null)
+  assert.equal(bearerToken('Bearer short'), null)
+  assert.equal(bearerToken('Bearer abc def ghi jkl mno pqr'), null)
 })

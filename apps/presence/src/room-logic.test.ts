@@ -210,3 +210,13 @@ test('a visitor’s depth reaches the others with their state', () => {
   const message = outcome.send && 'message' in outcome.send ? outcome.send.message : null
   assert.equal(message && 'd' in message ? message.d : undefined, 0.5)
 })
+
+test('a socket with no browser Origin is admitted only with a native ticket, and a native ticket once', () => {
+  const native: Ticket = { ...ticket, kind: 'native' }
+  assert.equal(admitted(newAttachment('hall-e3-s1', 0, '', true), ticket), null, 'a browser ticket on a native socket')
+  assert.ok(admitted(newAttachment('hall-e3-s1', 0, '', true), native))
+  assert.equal(admitted(newAttachment('hall-e3-s1', 0, '', true), native, true), null, 'a spent native ticket')
+  // A browser socket (it sent our Origin) may still carry either kind; a native ticket is still once only.
+  assert.ok(admitted(newAttachment('hall-e3-s1', 0), ticket))
+  assert.equal(admitted(newAttachment('hall-e3-s1', 0), native, true), null)
+})

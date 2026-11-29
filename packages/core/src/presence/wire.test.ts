@@ -146,3 +146,10 @@ test('a collector with many owned items still fits in a hello', async () => {
   assert.deepEqual(parseClientMessage(hello), { t: 'hello', v: PROTOCOL_VERSION, ticket: token })
   assert.deepEqual((await verifyTicket(token, SECRET))?.own, own)
 })
+
+test('a ticket may say it is native, and nothing else in that field', async () => {
+  const native: Ticket = { ...ticket, kind: 'native' }
+  assert.deepEqual(await verifyTicket(await signTicket(native, SECRET), SECRET), { ...native, own: [] })
+  const forged = await signTicket({ ...ticket, kind: 'web' } as unknown as Ticket, SECRET)
+  assert.equal(await verifyTicket(forged, SECRET), null)
+})

@@ -15,9 +15,16 @@ export interface Ticket {
   own?: string[]
   /** The member's own room slug, shown to others so they can visit. */
   home?: string
+  /**
+   * An installed app's ticket (plan 4.2): it connects with no browser Origin, so the room admits it only
+   * with this, once, and it lives NATIVE_TICKET_TTL_MS.
+   */
+  kind?: 'native'
 }
 
 export const TICKET_TTL_MS = 10 * 60 * 1000
+// Short, because the room cannot ask whether the account or its session still exists.
+export const NATIVE_TICKET_TTL_MS = 60 * 1000
 // Fixed, not the catalog size, so a ticket from a newer site still fits an older room server.
 const MAX_OWN = 256
 
@@ -71,9 +78,10 @@ function isOwn(value: unknown): value is string[] {
 function isTicket(value: unknown): value is Ticket {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const t = value as Record<string, unknown>
-  const optional = ('own' in t ? 1 : 0) + ('home' in t ? 1 : 0)
+  const optional = ('own' in t ? 1 : 0) + ('home' in t ? 1 : 0) + ('kind' in t ? 1 : 0)
   return (
     Object.keys(t).length === 4 + optional &&
+    (!('kind' in t) || t.kind === 'native') &&
     (!('own' in t) || isOwn(t.own)) &&
     (!('home' in t) || isHome(t.home)) &&
     typeof t.pid === 'string' && /^[A-Za-z0-9_-]{8,32}$/.test(t.pid) &&

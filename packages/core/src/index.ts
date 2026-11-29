@@ -77,7 +77,9 @@ export {
   canonicalEmail,
   changePassword,
   chooseName,
+  createNativeCode,
   deleteMember,
+  exchangeNativeCode,
   exportMember,
   hashToken,
   memberForSession,
@@ -92,6 +94,7 @@ export {
   type Member,
   type MemberName,
   type MergeResult,
+  type SessionKind,
   type Started,
 } from './domain/members.ts'
 export {

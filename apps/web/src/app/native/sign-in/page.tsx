@@ -1,0 +1,20 @@
+import { currentMember } from '@/shared/lib/member-session'
+import { NativeSignIn } from './NativeSignIn'
+
+export const dynamic = 'force-dynamic'
+
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
+const STATE = /^[A-Za-z0-9_-]{16,128}$/
+
+/**
+ * Opened by the installed app in the system browser (plan 4.2): sign in here, then hand the app a
+ * one-use code at its own fixed address. Nothing about where to return comes from the URL.
+ */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const { challenge, state } = await searchParams
+  if (!challenge || !state || !CHALLENGE.test(challenge) || !STATE.test(state)) {
+    return <main style={{ padding: 24 }}><p>This sign-in link is not complete. Open it again from the Tiny Museums app.</p></main>
+  }
+  const session = await currentMember()
+  return <NativeSignIn challenge={challenge} state={state} memberId={session?.member.id ?? null} />
+}

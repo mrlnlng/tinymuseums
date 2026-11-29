@@ -100,10 +100,49 @@ fixture bundles the doors (`assets/hall-pages/epoch-33/doors.json`).
 | `POST /api/visit` | none; 240/h per visitor | visit report (4 KB) | 204 | 400, 413 | analytics; fire and forget |
 | `POST /api/follow` | none; 10/h per IP | `slug`, `email` | `{ ok, message }` | 400, 429 | core `follow`; unverified |
 
-## What the native client needs that does not exist yet (plan 4.2)
+## Installed apps (added in Phase 3, plan 4.2)
 
-1. A way to make member writes without a browser origin: the native token and its check, additive, beside
-   `memberMutation`; the cookie path unchanged.
-2. `presence/ticket` and `apps/presence` accepting a native ticket (the service refuses a missing origin).
-3. An idempotency key on `POST /api/pond/photos` (and on any write the game will retry automatically).
-4. The bootstrap contract for hall doors, atelier placement and personal-room details.
+The cookie path above is unchanged. An installed app signs in through the system browser and then sends
+`Authorization: Bearer <token>` with `X-TM-Member: <its member id>`.
+
+1. The app makes a PKCE pair (`verifier`, `challenge = base64url(sha256(verifier))`) and a random `state`,
+   and opens `GET /native/sign-in?challenge=..&state=..` in the system browser.
+2. There the visitor signs in (or already is), and the page calls `POST /api/me/native/code`: a web
+   session only (`memberMutation`: cookie, `X-TM-Member`, our Origin, JSON; a bearer session gets 403),
+   10/min per member, body `challenge` (43 base64url chars). Answers `{ code, expiresAt }`: one use, 120 s.
+   `400 invalid` for a malformed challenge.
+3. The page sends the browser to the fixed `tinymuseums://auth?code=..&state=..`; nothing in the URL can
+   change where the code goes. The app checks `state`.
+4. The app calls `POST /api/native/token` with `{ code, verifier }`: no Origin needed, 20 per 15 min per
+   IP. Answers `{ token, expiresAt, member: { id, email } }` (`no-store`), or `400 invalid_code` for an
+   unknown, expired or spent code or a verifier that does not match. The first attempt spends the code,
+   right or wrong.
+
+Rules (`member-session.ts`, `member-route.ts`, `mutation-guard.ts`):
+- A native token is a `member_sessions` row with `kind = 'native'` (180 days, sliding, like a web
+  session). With an `Authorization` header only a native session counts and the cookie is not read; a
+  web session counts only as the cookie. A native session never sets a cookie.
+- Member writes with a native session skip the Origin check (CSRF does not apply to a header a browser
+  never sends by itself) but keep `X-TM-Member` and the JSON content type. Sign-in and sign-up stay
+  browser only.
+- `POST /api/me/sign-out` with the token deletes that session. A password change ends every other
+  session, native ones included. Deleting the account deletes its sessions and codes.
+- `POST /api/presence/ticket` with a native session needs no Origin and signs `kind: 'native'` with a
+  60 s expiry (the room cannot ask whether the account still exists). The presence service
+  (`apps/presence`) lets a socket with no Origin upgrade but marks it native; the room admits a native
+  socket only with a native ticket, and a native ticket only once (its pid is kept in Durable Object
+  storage until it expires). A wrong Origin is still refused.
+
+Checked: 4 database tests (`packages/core/db-tests/members.test.ts`), unit tests for the guard, the bearer
+header, the ticket field and admission, and an end-to-end run of 29 checks against a production build
+with a throwaway database (replayed and intercepted codes, a forged Origin, a caller-supplied member id, a
+cookie as a bearer and a token as a cookie, a bearer with someone else's cookie, sign-out, account
+deletion). The presence service was not run end to end (no local Workers runtime here). Plan 4.2 asks for a
+review by someone other than the author before this ships.
+
+## Still missing for the native client
+
+1. An idempotency key on `POST /api/pond/photos` (and on any write the game will retry automatically).
+2. The bootstrap contract for hall doors, atelier placement and personal-room details.
+3. A switch from member A to member B while a request is in flight is handled in the client
+   (`lua/net.lua` account generations), not on the server.

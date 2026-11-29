@@ -33,7 +33,7 @@ export class Room extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: client })
     }
     this.ctx.acceptWebSocket(server)
-    server.serializeAttachment(newAttachment(room, Date.now(), ip))
+    server.serializeAttachment(newAttachment(room, Date.now(), ip, request.headers.get('X-Native') === '1'))
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + SWEEP_MS)
     return new Response(null, { status: 101, webSocket: client })
   }
@@ -45,7 +45,11 @@ export class Room extends DurableObject<Env> {
 
     if (!attachment.pid) {
       const ticket = message?.t === 'hello' && message.v === PROTOCOL_VERSION ? await verifyTicket(message.ticket, this.env.PRESENCE_SECRET) : null
-      const admittedAs = admitted(attachment, ticket)
+      // A native ticket admits once: its pid is kept (in storage, which outlives hibernation) until it expires.
+      const spentKey = ticket?.kind === 'native' ? `native:${ticket.pid}` : null
+      const spent = spentKey !== null && (await this.ctx.storage.get(spentKey)) !== undefined
+      const admittedAs = admitted(attachment, ticket, spent)
+      if (admittedAs && spentKey && ticket) await this.ctx.storage.put(spentKey, ticket.exp)
       if (!admittedAs) {
         // Only the reason and size, never the ticket: Workers Logs then say why a visitor was turned away.
         const why = !message ? 'unreadable' : message.t !== 'hello' ? 'not-hello' : message.v !== PROTOCOL_VERSION ? 'version' : !ticket ? 'bad-ticket' : 'wrong-room'
@@ -109,7 +113,11 @@ export class Room extends DurableObject<Env> {
       const attachment = attachmentOf(socket)
       if (!attachment.gone && stale(attachment, now)) this.close(socket, attachment, 1001, 'gone quiet')
     }
-    if (this.ctx.getWebSockets().some((socket) => !attachmentOf(socket).gone)) await this.ctx.storage.setAlarm(now + SWEEP_MS)
+    // Spent native tickets are kept only until they would have expired anyway.
+    const spent = await this.ctx.storage.list<number>({ prefix: 'native:' })
+    const expired = [...spent].filter(([, exp]) => exp <= now).map(([key]) => key)
+    if (expired.length > 0) await this.ctx.storage.delete(expired)
+    if (this.ctx.getWebSockets().some((socket) => !attachmentOf(socket).gone) || spent.size > expired.length) await this.ctx.storage.setAlarm(now + SWEEP_MS)
   }
 
   private inRoom(): WebSocket[] {

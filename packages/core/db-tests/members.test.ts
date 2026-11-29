@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { after, test } from 'node:test'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
 import {
   changePassword,
   chooseName,
+  createNativeCode,
   deleteMember,
+  exchangeNativeCode,
   exportMember,
   hashToken,
   memberForSession,
@@ -14,6 +16,7 @@ import {
   readSlots,
   rerollName,
   signIn,
+  signOut,
   signUp,
   type Started,
 } from '../src/domain/members.ts'
@@ -222,4 +225,77 @@ test('delete refuses a wrong password, then removes the member with its sessions
     const rows = await query(`select 1 from ${table} where ${column} = $1`, [member.id])
     assert.equal(rows.length, 0, `${table} still has rows`)
   }
+})
+
+// Installed apps (plan 4.2): a one-use code bound to a PKCE challenge, exchanged for a native session.
+function pkce(): { verifier: string; challenge: string } {
+  const verifier = randomBytes(32).toString('base64url')
+  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') }
+}
+
+test('a native code exchanges once, with its verifier, for a native session only', async () => {
+  const web = await started()
+  const { verifier, challenge } = pkce()
+  const minted = await createNativeCode(web.member.id, challenge)
+  assert.ok(minted)
+  const app = await exchangeNativeCode(minted.code, verifier)
+  assert.ok(app)
+  assert.equal(app.member.id, web.member.id)
+  assert.notEqual(app.token, web.token)
+  // Each token works only in its own place: the app's as a bearer, the browser's as a cookie.
+  assert.equal((await memberForSession(app.token, 'native'))?.member.id, web.member.id)
+  assert.equal(await memberForSession(app.token, 'web'), null)
+  assert.equal(await memberForSession(web.token, 'native'), null)
+  assert.equal(await exchangeNativeCode(minted.code, verifier), null, 'a replayed code')
+})
+
+test('a wrong verifier spends the code, and malformed challenges and verifiers are refused', async () => {
+  const web = await started()
+  const { verifier, challenge } = pkce()
+  const minted = await createNativeCode(web.member.id, challenge)
+  assert.ok(minted)
+  assert.equal(await exchangeNativeCode(minted.code, pkce().verifier), null)
+  assert.equal(await exchangeNativeCode(minted.code, verifier), null, 'spent by the wrong attempt')
+  assert.equal(await createNativeCode(web.member.id, 'short'), null)
+  const other = await createNativeCode(web.member.id, challenge)
+  assert.ok(other)
+  assert.equal(await exchangeNativeCode(other.code, 'bad verifier!'), null)
+  assert.ok(await exchangeNativeCode(other.code, verifier), 'a malformed verifier does not spend the code')
+})
+
+test('an expired native code is refused', async () => {
+  const web = await started()
+  const { verifier, challenge } = pkce()
+  const minted = await createNativeCode(web.member.id, challenge)
+  assert.ok(minted)
+  await query(`update member_native_codes set expires_at = now() - interval '1 second' where code_hash = $1`, [hashToken(minted.code)])
+  assert.equal(await exchangeNativeCode(minted.code, verifier), null)
+})
+
+test('signing the app out, a password change and account deletion each end a native session', async () => {
+  const web = await started()
+  const native = async () => {
+    const { verifier, challenge } = pkce()
+    const minted = await createNativeCode(web.member.id, challenge)
+    assert.ok(minted)
+    const app = await exchangeNativeCode(minted.code, verifier)
+    assert.ok(app)
+    return app.token
+  }
+  const signedOut = await native()
+  await signOut(signedOut)
+  assert.equal(await memberForSession(signedOut, 'native'), null)
+
+  const beforeChange = await native()
+  assert.ok(await changePassword(web.member.id, web.token, PASSWORD, 'another good password'))
+  assert.equal(await memberForSession(beforeChange, 'native'), null)
+
+  const beforeDelete = await native()
+  const { challenge } = pkce()
+  const pending = await createNativeCode(web.member.id, challenge)
+  assert.ok(pending)
+  assert.ok(await deleteMember(web.member.id, 'another good password'))
+  assert.equal(await memberForSession(beforeDelete, 'native'), null)
+  const left = await queryOne<{ n: number }>(`select count(*)::int as n from member_native_codes where member_id = $1`, [web.member.id])
+  assert.equal(left?.n, 0)
 })

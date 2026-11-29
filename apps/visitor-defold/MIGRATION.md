@@ -21,7 +21,7 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
 | 0 · portable foundation | Done on this host. CI workflow written (`.github/workflows/defold.yml`), not yet run on GitHub |
 | 1 · engine core | Mostly done. Open: the decode stall (below), separate world and interface scaling (no interface exists yet), on-device numbers |
 | 2 · characters, look, interface | The bunny rig walks the hall with its chest bow; costumes switch by mesh. Other bodies, shadows, idle motion, interface, audio, accessibility open |
-| 3 · contracts, identity, saves | Started: contract inventory, outfit slot in Lua, network client. Server changes (native identity, presence ticket, letters slot, manifests) not started |
+| 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client; server sign-in for installed apps and native presence tickets (awaiting review). Letters slot and manifests not started |
 | 4-7 | Not started |
 
 ## Phase 0
@@ -246,6 +246,14 @@ outfits from the server slot.
   writes the inventory marks as refused on repeat retry a network failure, 429 or 5xx up to 4 attempts
   (0.5, 2, 6 s, or `retry-after` when longer); every other write is sent once, and a lost answer comes back
   as outcome `unknown` so the caller reloads the state it touched. 6 tests.
+
+- Installed-app sign-in on the server (plan 4.2): a native session kind, a one-use PKCE-bound code minted
+  by the signed-in browser and exchanged by the app for a bearer token, bearer-aware member guards, native
+  presence tickets and their admission in `apps/presence`. Described, with what was checked, in
+  `contracts/INVENTORY.md` ("Installed apps"). Needs a second person's review before it ships; the
+  presence service part was unit-tested only. `npm run db:schema` adds the column and table (idempotent).
+- Unrelated and already failing before these changes: the database test "starting over puts a full-size
+  room back to a new closet" (expects 6, gets 12).
 
 Not wired into the game yet: the hall does not sign in, read the outfit slot or use `lua/net.lua`; on the
 web that needs the same-origin page bridge (plan 4.2), which has no server change.

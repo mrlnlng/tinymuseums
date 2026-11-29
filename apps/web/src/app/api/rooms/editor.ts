@@ -1,6 +1,6 @@
 import { canEdit, getRoom, type RoomRow } from '@tiny/core'
 import { currentMember } from '@/shared/lib/member-session'
-import { checkMutation, json } from '@/shared/lib/member-route'
+import { checkMemberMutation, json } from '@/shared/lib/member-route'
 import { currentArtist, isHallOwner } from '@/shared/lib/session'
 
 export type RoomEditor =
@@ -26,7 +26,7 @@ export async function roomEditor(request: Request, slug: string, requireJson: bo
     return { ok: false, response: json({ error: 'member_mismatch' }, 409) }
   }
 
-  const denied = checkMutation(request, requireJson)
+  const denied = checkMemberMutation(request, requireJson, session?.native ?? false)
   if (denied) return { ok: false, response: denied }
   return { ok: true, room, actor, editorId: actor.memberId ?? artist?.id ?? null }
 }

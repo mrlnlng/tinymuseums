@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { env, hit, type Member } from '@tiny/core'
 import { currentMember, setMemberCookie } from './member-session'
-import { isSameOriginMutation } from './mutation-guard'
+import { isMemberMutation, isSameOriginMutation } from './mutation-guard'
 import { readJsonBody } from './read-json-body'
 
 const NO_STORE = 'private, no-store'
@@ -38,7 +38,7 @@ export function checkMutation(request: Request, requireJson: boolean): Response 
   return isSameOriginMutation(request, requireJson) ? null : json({ error: 'forbidden' }, 403)
 }
 
-export type MemberRequest = { ok: true; member: Member; token: string } | { ok: false; response: Response }
+export type MemberRequest = { ok: true; member: Member; token: string; native: boolean } | { ok: false; response: Response }
 
 // The cookie is the only source of member identity. The X-TM-Member check runs
 // before anything else is read or mutated, so a stale tab holding another id
@@ -50,12 +50,17 @@ export async function memberFromRequest(request: Request): Promise<MemberRequest
     return { ok: false, response: json({ error: 'member_mismatch' }, 409) }
   }
   if (session.renewed) await setMemberCookie(session.token, session.expiresAt)
-  return { ok: true, member: session.member, token: session.token }
+  return { ok: true, member: session.member, token: session.token, native: session.native }
+}
+
+/** The write guard for a member request: our Origin from a browser, none needed with a bearer session. */
+export function checkMemberMutation(request: Request, requireJson: boolean, native: boolean): Response | null {
+  return isMemberMutation(request, requireJson, native) ? null : json({ error: 'forbidden' }, 403)
 }
 
 export async function memberMutation(request: Request, requireJson = true): Promise<MemberRequest> {
   const guard = await memberFromRequest(request)
   if (!guard.ok) return guard
-  const denied = checkMutation(request, requireJson)
+  const denied = checkMemberMutation(request, requireJson, guard.native)
   return denied ? { ok: false, response: denied } : guard
 }

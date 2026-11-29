@@ -25,3 +25,15 @@ export function isSameOriginMutation(request: Request, requireJson: boolean): bo
   const type = request.headers.get('content-type') ?? ''
   return type.split(';')[0].trim().toLowerCase() === 'application/json'
 }
+
+/**
+ * The write rule for a member request. A browser write must come from our own origin (CSRF); an
+ * installed app's bearer token is never sent by a browser on its own, so its writes need no Origin, but
+ * still the JSON content type where the route asks for it.
+ */
+export function isMemberMutation(request: Request, requireJson: boolean, native: boolean): boolean {
+  if (!native) return isSameOriginMutation(request, requireJson)
+  if (!requireJson) return true
+  const type = request.headers.get('content-type') ?? ''
+  return type.split(';')[0].trim().toLowerCase() === 'application/json'
+}

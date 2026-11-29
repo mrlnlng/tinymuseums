@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import { canView, env, exportWallet, getRoom, hitForVisitor, homeSlugOf, memberName } from '@tiny/core'
 import { ITEMS, isCatalogItem } from '@tiny/core/economy'
-import { TICKET_TTL_MS, nameFromSeed, signTicket, validRoomBase, validSeed } from '@tiny/core/presence'
+import { NATIVE_TICKET_TTL_MS, TICKET_TTL_MS, nameFromSeed, signTicket, validRoomBase, validSeed } from '@tiny/core/presence'
 import { clientIp } from '@/shared/lib/client-ip'
-import { checkMutation, json, limited, readMemberBody } from '@/shared/lib/member-route'
+import { checkMemberMutation, json, limited, readMemberBody } from '@/shared/lib/member-route'
 import { currentMember } from '@/shared/lib/member-session'
 
 const MAX_BODY_BYTES = 1024
@@ -22,7 +22,9 @@ function presenceUrl(request: Request): string {
 export async function POST(request: Request) {
   if (!env.presenceUrl || !env.presenceSecret) return json({ error: 'off' }, 404)
 
-  const denied = checkMutation(request, true)
+  // A browser must send our Origin; an installed app instead signs in, and its ticket says so.
+  const session = await currentMember()
+  const denied = checkMemberMutation(request, true, session?.native ?? false)
   if (denied) return denied
 
   const perIp = await hitForVisitor('presence-ticket', clientIp(request.headers), PER_IP)
@@ -33,7 +35,6 @@ export async function POST(request: Request) {
   const { room, seed } = (body.body ?? {}) as { room?: unknown; seed?: unknown }
   if (!validRoomBase(room) || !validSeed(seed)) return json({ error: 'invalid' }, 400)
 
-  const session = await currentMember()
   if (room.startsWith('r-')) {
     const found = await getRoom(room)
     if (!found || !canView(found, { memberId: session?.member.id ?? null })) {
@@ -50,10 +51,10 @@ export async function POST(request: Request) {
         // Only what others can see worn: clothes and characters, never rooms, props or wallpaper.
         .filter((id) => isCatalogItem(id) && (ITEMS[id].kind === 'piece' || ITEMS[id].kind === 'character'))
     : []
-  const exp = Date.now() + TICKET_TTL_MS
+  const exp = Date.now() + (session?.native ? NATIVE_TICKET_TTL_MS : TICKET_TTL_MS)
   // A ticket without `own` still passes a room server deployed before ownership existed.
   const ticket = await signTicket(
-    { pid: randomBytes(12).toString('base64url'), name, room, exp, ...(own.length > 0 ? { own } : {}), ...(home ? { home } : {}) },
+    { pid: randomBytes(12).toString('base64url'), name, room, exp, ...(own.length > 0 ? { own } : {}), ...(home ? { home } : {}), ...(session?.native ? { kind: 'native' as const } : {}) },
     env.presenceSecret,
   )
   return json({ ticket, exp, url: presenceUrl(request) })

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { hashPassword, hashToken, newToken, verifyPassword } from './auth.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
 import { checkDisplayName, nameFromSeed, type NameCheck } from '../presence/names.ts'
@@ -15,6 +16,9 @@ export interface Member {
 }
 
 export type Started = { member: Member; token: string; expiresAt: Date }
+
+/** Where a session's token travels: the tm_member cookie (web) or a bearer header (an installed app). */
+export type SessionKind = 'web' | 'native'
 
 export function canonicalEmail(raw: string): string {
   return raw.trim().toLowerCase()
@@ -39,15 +43,57 @@ async function purgeExpiredSessions(): Promise<void> {
   await query(`delete from member_sessions where expires_at <= now()`)
 }
 
-async function startSession(member: Member): Promise<Started> {
+async function startSession(member: Member, kind: SessionKind = 'web'): Promise<Started> {
   const token = newToken()
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
-  await query(`insert into member_sessions (token_hash, member_id, expires_at) values ($1, $2, $3)`, [
+  await query(`insert into member_sessions (token_hash, member_id, expires_at, kind) values ($1, $2, $3, $4)`, [
     hashToken(token),
     member.id,
     expiresAt,
+    kind,
   ])
   return { member, token, expiresAt }
+}
+
+const NATIVE_CODE_SECONDS = 120
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/ // base64url of a sha256 digest, unpadded
+const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/ // RFC 7636 code_verifier
+
+/**
+ * A one-use code for the signed-in member to hand to the installed app (plan 4.2), bound to the app's
+ * PKCE challenge. Null when the challenge is malformed.
+ */
+export async function createNativeCode(memberId: string, challenge: string): Promise<{ code: string; expiresAt: Date } | null> {
+  if (!CHALLENGE.test(challenge)) return null
+  await query(`delete from member_native_codes where expires_at <= now() - interval '1 day'`)
+  const code = newToken()
+  const expiresAt = new Date(Date.now() + NATIVE_CODE_SECONDS * 1000)
+  await query(
+    `insert into member_native_codes (code_hash, member_id, challenge, expires_at) values ($1, $2, $3, $4)`,
+    [hashToken(code), memberId, challenge, expiresAt],
+  )
+  return { code, expiresAt }
+}
+
+/**
+ * Exchanges a code for a native session. The code is spent by the first attempt, right or wrong, so it
+ * can be tried once; an expired, spent or unknown code, or a verifier that does not match its
+ * challenge, gives null.
+ */
+export async function exchangeNativeCode(code: string, verifier: string): Promise<Started | null> {
+  if (typeof code !== 'string' || typeof verifier !== 'string' || !VERIFIER.test(verifier)) return null
+  const spent = await queryOne<{ member_id: string; challenge: string }>(
+    `update member_native_codes set used_at = now()
+      where code_hash = $1 and used_at is null and expires_at > now()
+      returning member_id, challenge`,
+    [hashToken(code)],
+  )
+  if (!spent) return null
+  const expected = Buffer.from(spent.challenge)
+  const actual = Buffer.from(createHash('sha256').update(verifier).digest('base64url'))
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null
+  const member = await queryOne<Member>(`select id, email from members where id = $1`, [spent.member_id])
+  return member ? startSession(member, 'native') : null
 }
 
 export async function signUp(
@@ -83,6 +129,7 @@ export async function signIn(email: string, password: string): Promise<Started |
 
 export async function memberForSession(
   token: string | undefined,
+  kind: SessionKind = 'web',
 ): Promise<{ member: Member; expiresAt: Date; renewed: boolean } | null> {
   if (!token) return null
   // One statement: slide expires_at and last_seen_at together when fewer than 90 days
@@ -92,7 +139,7 @@ export async function memberForSession(
     `with sess as (
        select member_id, expires_at, (expires_at < now() + interval '90 days') as renew
          from member_sessions
-        where token_hash = $1 and expires_at > now()
+        where token_hash = $1 and expires_at > now() and kind = $2
      ), slid as (
        update member_sessions s
           set expires_at = now() + interval '180 days'
@@ -110,7 +157,7 @@ export async function memberForSession(
             sess.renew as renewed
        from sess
        join members m on m.id = sess.member_id`,
-    [hashToken(token)],
+    [hashToken(token), kind],
   )
   if (!row) return null
   return { member: { id: row.id, email: row.email }, expiresAt: row.expiresAt, renewed: row.renewed }

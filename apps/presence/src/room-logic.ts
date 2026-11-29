@@ -30,6 +30,8 @@ export interface Attachment {
   own: string[]
   /** The visitor's own room, from the ticket. */
   home?: string
+  /** Connected with no browser Origin (an installed app): admitted only with a native ticket. */
+  native?: true
   tokens: number
   refilledAt: number
   saidAt: number
@@ -38,10 +40,10 @@ export interface Attachment {
   gone: boolean
 }
 
-export function newAttachment(room: string, now: number, ip = ''): Attachment {
+export function newAttachment(room: string, now: number, ip = '', native = false): Attachment {
   return {
     room, ip, joinedAt: now, heardAt: now, pid: null, name: null, last: null, holds: [], own: [],
-    tokens: STATE_BURST, refilledAt: now, saidAt: 0, strikes: 0, gone: false,
+    tokens: STATE_BURST, refilledAt: now, saidAt: 0, strikes: 0, gone: false, ...(native ? { native: true as const } : {}),
   }
 }
 
@@ -60,8 +62,11 @@ export function tooManyWaiting(attachments: Attachment[], ip: string): boolean {
 /** Those still in the room: admitted, and not closing. */
 export const present = (attachment: Attachment): boolean => attachment.pid !== null && !attachment.gone
 
-export function admitted(attachment: Attachment, ticket: Ticket | null): Attachment | null {
+/** spent: this native ticket was already used to join; a native ticket admits once. */
+export function admitted(attachment: Attachment, ticket: Ticket | null, spent = false): Attachment | null {
   if (!ticket || ticket.room !== attachment.room.replace(/-s\d+$/, '')) return null
+  if (attachment.native && ticket.kind !== 'native') return null
+  if (ticket.kind === 'native' && spent) return null
   return { ...attachment, pid: ticket.pid, name: ticket.name, own: ticket.own ?? [], ...(ticket.home ? { home: ticket.home } : {}) }
 }
 

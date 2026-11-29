@@ -23,6 +23,22 @@ create table if not exists member_sessions (
 );
 create index if not exists member_sessions_member on member_sessions (member_id);
 
+-- Installed apps (plan 4.2). A native session is a member session the app presents as a bearer token;
+-- a web session only ever travels in the tm_member cookie. Existing rows are web sessions.
+alter table member_sessions add column if not exists kind text not null default 'web';
+alter table member_sessions drop constraint if exists member_sessions_kind;
+alter table member_sessions add constraint member_sessions_kind check (kind in ('web', 'native'));
+
+-- A one-use code the signed-in web hands to the app through the system browser, exchanged for a native
+-- session. Bound to the app's PKCE challenge, so an app that intercepts the code cannot use it.
+create table if not exists member_native_codes (
+  code_hash   text primary key,                    -- sha256(code); raw never stored
+  member_id   uuid not null references members(id) on delete cascade,
+  challenge   text not null,                       -- base64url(sha256(verifier))
+  expires_at  timestamptz not null,
+  used_at     timestamptz
+);
+
 create table if not exists member_slots (
   member_id   uuid not null references members(id) on delete cascade,
   slot        text not null,

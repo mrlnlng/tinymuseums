@@ -280,6 +280,14 @@ outfits from the server slot.
   presence tickets and their admission in `apps/presence`. Described, with what was checked, in
   `contracts/INVENTORY.md` ("Installed apps"). Needs a second person's review before it ships; the
   presence service part was unit-tested only. `npm run db:schema` adds the column and table (idempotent).
+- The app's side of installed-app sign-in: `lua/signin.lua` makes the PKCE pair and state (SHA-256 and the
+  random source are passed in: `crypt.hash_sha256` in the engine), builds the `/native/sign-in` address,
+  accepts only a `tinymuseums://auth` link carrying its state, and builds the token exchange; `lua/net.lua`
+  sends `Authorization: Bearer` with `X-TM-Member` for a native session. 4 tests, and base64url checked
+  against Node on 500 random inputs (0 differences). Not wired: opening the system browser, receiving the
+  link (iOS needs a URL scheme and a native extension to hand the link to Lua; Windows a protocol handler
+  and single-instance forwarding) and keeping the token in the Keychain or Windows' protected storage
+  (native extensions, built on Defold's cloud build server or a self-hosted one: the owner's call).
 - Members' letters sync (plan 4.4): a `letters` slot in `packages/core/src/slots/letters.ts` (unions and
   maxima; 5 unit tests plus the registry's merge laws). The web player keeps a member's letters in the
   synced slot, merges their old `tm:letters:<id>` record in on first read and keeps that record current

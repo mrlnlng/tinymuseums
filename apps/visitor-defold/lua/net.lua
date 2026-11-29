@@ -38,9 +38,11 @@ function M.new(transport, base)
   return setmetatable({ transport = transport, base = base, gen = 1, member = nil, pending = {}, dropped = 0 }, { __index = M })
 end
 
--- Sign-in, sign-out and account switch: answers to requests made before are dropped.
-function M:set_member(id)
+-- Sign-in, sign-out and account switch: answers to requests made before are dropped. token: an installed
+-- app's native session (POST /api/native/token), sent as a bearer; the web page's cookie needs none.
+function M:set_member(id, token)
   self.member = id
+  self.token = token
   self.gen = self.gen + 1
   self.pending = {}
 end
@@ -51,7 +53,7 @@ end
 -- have happened: reload the state it touches before offering the action again.
 function M:request(opts)
   local job = { method = opts.method or "GET", path = opts.path, body = opts.body, done = opts.done, gen = self.gen,
-    rule = opts.key and "safe" or M.rule(opts.method or "GET", opts.path), attempts = 0, member = self.member, key = opts.key,
+    rule = opts.key and "safe" or M.rule(opts.method or "GET", opts.path), attempts = 0, member = self.member, token = self.token, key = opts.key,
     content_type = opts.content_type }
   self:send(job)
   return job
@@ -63,6 +65,7 @@ function M:send(job)
   if job.body then headers["content-type"] = job.content_type or "application/json" end
   if job.key then headers["Idempotency-Key"] = job.key end
   if job.member then headers["X-TM-Member"] = job.member end
+  if job.token then headers["Authorization"] = "Bearer " .. job.token end
   self.transport(job.method, self.base .. job.path, headers, job.body, function(status, body, response_headers)
     self:answer(job, status, body, response_headers or {})
   end)

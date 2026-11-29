@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 . ./versions.sh
-sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+# macOS ships a BSD sha256sum that can't check a list piped on stdin, so use shasum there.
+sha256() { if [ "$(uname -s)" != Darwin ] && command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
 if ! sha256 --status -c bob.sha256 2>/dev/null; then
   curl -fL --retry 3 -o bob.jar "$BOB_URL"

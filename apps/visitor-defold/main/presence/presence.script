@@ -10,6 +10,7 @@ local Here = require "main.presence.here"
 local Session = require "main.session"
 local Site = require "main.site"
 local Account = require "main.account"
+local History = require "main.presence.history"
 
 local MAX_SHOWN = 8
 local HOP = 0.36 -- seconds a speaker hops for (HOP_MS)
@@ -81,13 +82,6 @@ function final(self)
   Here.visitors, Here.people, Here.say, Here.status, Here.self, Here.camera, Here.joined = {}, {}, nil, "idle", nil, nil, false
 end
 
--- The room's recent lines (chat-history.ts: the last 20, per room, for this session).
-local function remember(pid, name, text)
-  local h = Here.history
-  h[#h + 1] = { pid = pid, name = name, text = text, wall = socket.gettime() }
-  if #h > 20 then table.remove(h, 1) end
-end
-
 local function join(self, room)
   if self.presence or not Wire.valid_base(room) then return end
   self.presence = Presence.new({
@@ -99,18 +93,25 @@ local function join(self, room)
     self = function() return Here.self end,
     away = function() return Here.alone == true end,
     on_said = function(pid, name, text)
-      remember(pid, name, text)
+      History.append(room, { pid = pid, name = name, text = text, at = History.now() }, History.now())
+      if Here.heard then Here.heard(pid, name, text) end
       probe("TM_PRESENCE said " .. name .. ": " .. text)
     end,
-    on_refused = function(reason) if Here.refused then Here.refused(reason) end end,
+    on_refused = function(reason)
+      probe("TM_PRESENCE refused " .. reason)
+      if Here.refused then Here.refused(reason) end
+    end,
   })
-  Here.joined = true
-  if Here.room ~= room then Here.history, Here.room = {}, room end
+  Here.joined, Here.room = true, room
   Here.say = function(text)
     local said, why = self.presence:say(text)
     if said then
       Here.own = { text = said, at = self.clock }
-      remember("self", "You", said)
+      Here.bounced = self.clock
+      History.append(room, { pid = "self", name = "You", text = said, at = History.now() }, History.now())
+      probe("TM_PRESENCE sent " .. said)
+    else
+      probe("TM_PRESENCE refused " .. why)
     end
     return said, why
   end

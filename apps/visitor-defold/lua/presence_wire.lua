@@ -170,15 +170,37 @@ function M.socket_url(url, base, instance)
   return url:gsub("^http", "ws"):gsub("/$", "") .. "/room/" .. M.room_name(base, instance)
 end
 
--- The chat check the browser makes before sending (messages.ts checkMessage), without the profanity and
--- contact rules, which the room applies and answers with `refused`. Returns the tidied text, or nil and
--- the reason.
+-- The chat check the browser makes before sending (messages.ts checkMessage), all but the profanity rule,
+-- which the room applies and answers with `refused`. Returns the tidied text, or nil and the reason.
 M.MESSAGE_MAX = 100
+local TLDS = {}
+for tld in ("com net org io app gg co me ly xyz tv link dev art info biz uk us ca de ru cn site online shop"):gmatch("%a+") do TLDS[tld] = true end
+
+-- messages.ts LINK (web addresses with or without a scheme, emails) and PHONE (seven or more digits
+-- written with spaces, dots, dashes or brackets between them).
+local function contact(text)
+  local s = text:lower()
+  if s:find("https?://") or s:find("www%.", 1) or s:find("@", 1, true) then return true end
+  for before, tld, after in s:gmatch("([%w%-])%.(%a+)()") do
+    local next_char = s:sub(after, after)
+    if TLDS[tld] and not next_char:match("[%w_]") then return true end
+  end
+  for run in s:gmatch("[%d%s%.%(%)%-]+") do
+    local _, digits = run:gsub("%d", "")
+    if digits >= 7 then return true end
+  end
+  return false
+end
+M.contact = contact
+
 function M.tidy(raw)
-  local text = tostring(raw or ""):gsub("%c", " "):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+  -- INVISIBLE: control characters, C1 controls, zero-width marks and direction overrides.
+  local text = tostring(raw or ""):gsub("\194[\128-\159]", " "):gsub("\226\128[\139-\143\168-\174]", " ")
+    :gsub("\226\129[\166-\169]", " "):gsub("%c", " "):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
   if #text == 0 then return nil, "empty" end
   local _, chars = text:gsub("[^\128-\191]", "")
   if chars > M.MESSAGE_MAX then return nil, "long" end
+  if contact(text) then return nil, "contact" end
   return text
 end
 

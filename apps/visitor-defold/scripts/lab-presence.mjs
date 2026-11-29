@@ -25,7 +25,7 @@ const out = process.argv[3] ?? join(app, 'out/lab-presence')
 const W = 390
 const H = 844
 const SECRET = 'lab-presence-secret'
-const ROOM_PORT = 8797
+const ROOM_PORT = Number(process.env.ROOM_PORT ?? 8797)
 const ROOM = 'hall-e0'
 mkdirSync(out, { recursive: true })
 
@@ -56,7 +56,7 @@ const server = createServer(async (req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
 
-const wrangler = spawn(join(repo, 'node_modules/.bin/wrangler'), ['dev', '--port', String(ROOM_PORT), '--ip', '127.0.0.1',
+const wrangler = spawn(join(repo, 'node_modules/.bin/wrangler'), ['dev', '--port', String(ROOM_PORT), '--ip', '127.0.0.1', '--inspector-port', String(ROOM_PORT + 1),
   '--var', `PRESENCE_SECRET:${SECRET}`, '--var', `ALLOWED_ORIGINS:${origin}`], { cwd: join(repo, 'apps/presence'), stdio: ['ignore', 'pipe', 'pipe'] })
 let wranglerLog = ''
 wrangler.stdout.on('data', (d) => { wranglerLog += d })
@@ -88,16 +88,17 @@ try {
     const lines = []
     page.on('console', (m) => {
       const t = m.text()
-      if (t.startsWith('TM_PRESENCE') || /error/i.test(t)) { lines.push(t); console.log(`${label}: ${t}`) }
+      if (t.startsWith('TM_PRESENCE') || t.startsWith('TM_CHAT') || /error/i.test(t)) { lines.push(t); console.log(`${label}: ${t}`) }
     })
     page.on('pageerror', (e) => { lines.push(`pageerror ${e.message}`); console.log(`${label}: pageerror ${e.message}`) })
     await page.goto(`${origin}/index.html`)
     return { page, lines, label }
   }
-  const waitFor = async (v, pattern, ms = 30_000) => {
+  // from: only lines logged after this many (a check that follows an action).
+  const waitFor = async (v, pattern, ms = 30_000, from = 0) => {
     const end = Date.now() + ms
     while (Date.now() < end) {
-      const hit = v.lines.find((l) => pattern.test(l))
+      const hit = v.lines.slice(from).find((l) => pattern.test(l))
       if (hit) return hit
       await new Promise((r) => setTimeout(r, 100))
     }
@@ -141,6 +142,71 @@ try {
   await press(a.page, W - 16 - 20, H - 18 - 20)
   await a.page.waitForTimeout(500)
   await a.page.screenshot({ path: join(out, 'a-panel.png') })
+
+  // Sending (ChatButton.tsx): the panel opened with its text box focused; Enter sends and closes it.
+  const botHeard = []
+  bot.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'said') botHeard.push(m.text) }
+  await a.page.keyboard.type('Hello everyone')
+  await a.page.waitForTimeout(300)
+  await a.page.screenshot({ path: join(out, 'a-typed.png') })
+  let from = a.lines.length
+  await a.page.keyboard.press('Enter')
+  await waitFor(a, /^TM_PRESENCE sent Hello everyone$/, 10_000, from)
+  await waitFor(a, /^TM_CHAT closed /, 10_000, from)
+  await waitFor(b, /^TM_PRESENCE said .+: Hello everyone$/)
+  await a.page.waitForTimeout(500)
+  if (!botHeard.includes('Hello everyone')) failures.push('the native visitor did not hear A')
+  await a.page.screenshot({ path: join(out, 'a-own-bubble.png') })
+
+  // Enter in the room opens the panel again (no field has focus now), with the history kept.
+  from = a.lines.length
+  await a.page.keyboard.down('Enter'); await a.page.waitForTimeout(100); await a.page.keyboard.up('Enter')
+  await waitFor(a, /^TM_CHAT open 2 lines$/, 10_000, from)
+  // Too soon (SAY_GAP 1.5 s), then empty, then a link: each leaves the panel open with the web's note.
+  from = a.lines.length
+  await a.page.keyboard.type('again')
+  await a.page.keyboard.press('Enter')
+  await waitFor(a, /^TM_CHAT note One moment — that was quick\.$/, 10_000, from)
+  await a.page.waitForTimeout(300)
+  await a.page.screenshot({ path: join(out, 'a-note-too-soon.png') })
+  await a.page.waitForTimeout(1600)
+  await a.page.keyboard.press('Control+A'); await a.page.keyboard.press('Backspace')
+  from = a.lines.length
+  await a.page.keyboard.press('Enter')
+  await waitFor(a, /^TM_CHAT note Type something first\.$/, 10_000, from)
+  await a.page.waitForTimeout(300)
+  await a.page.screenshot({ path: join(out, 'a-note-empty.png') })
+  from = a.lines.length
+  await a.page.keyboard.type('see example.com')
+  await a.page.keyboard.press('Enter')
+  await waitFor(a, /^TM_CHAT note Messages can't include links, emails or phone numbers\.$/, 10_000, from)
+  await a.page.screenshot({ path: join(out, 'a-note-contact.png') })
+  // Escape closes the panel; the text stays in the box, as the web's input keeps it.
+  from = a.lines.length
+  await a.page.keyboard.press('Escape')
+  await waitFor(a, /^TM_CHAT closed /, 10_000, from)
+  // The room's own refusal (profanity is checked there): sent and closed, then the note arrives.
+  await a.page.waitForTimeout(1600)
+  await a.page.keyboard.down('Enter'); await a.page.waitForTimeout(100); await a.page.keyboard.up('Enter')
+  await a.page.waitForTimeout(400)
+  await a.page.keyboard.press('Control+A'); await a.page.keyboard.press('Backspace')
+  from = a.lines.length
+  await a.page.keyboard.type('what the fuck')
+  await a.page.keyboard.press('Enter')
+  await waitFor(a, /^TM_PRESENCE refused blocked$/, 10_000, from)
+  await waitFor(a, /^TM_CHAT note That message isn't allowed\.$/, 10_000, from)
+
+  // The history survives a reload in the same tab (sessionStorage, as chat-history.ts keeps it).
+  from = a.lines.length
+  await a.page.reload()
+  await waitFor(a, /^TM_PRESENCE open /, 30_000, from)
+  await a.page.waitForTimeout(1500)
+  from = a.lines.length
+  await press(a.page, W - 16 - 20, H - 18 - 20)
+  await waitFor(a, /^TM_CHAT open 3 lines$/, 10_000, from)
+  await a.page.waitForTimeout(400)
+  await a.page.screenshot({ path: join(out, 'a-history-after-reload.png') })
+  await a.page.keyboard.press('Escape')
   console.log(`room server: ${welcome.peers.length} peers before the bot joined`)
 } catch (e) {
   failures.push(String(e?.stack ?? e))

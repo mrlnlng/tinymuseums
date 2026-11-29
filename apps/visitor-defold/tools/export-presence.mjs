@@ -53,6 +53,9 @@ const art = {
     <rect x="3" y="3" width="108" height="60" rx="30" fill="#e3d2b6" stroke="${PLAQUE}" stroke-width="6"/></svg>`,
   'track-on': `<svg xmlns="http://www.w3.org/2000/svg" width="114" height="66">
     <rect x="3" y="3" width="108" height="60" rx="30" fill="${PINK_DEEP}" stroke="${PINK_DEEP}" stroke-width="6"/></svg>`,
+  // .chat-input:focus-visible: a 2 px --script outline 1 px outside the box; 50 px tall at 3x, sliced 75.
+  ring: `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150">
+    <rect x="3" y="3" width="144" height="144" rx="72" fill="none" stroke="${SCRIPT}" stroke-width="6"/></svg>`,
   // .walk-alone-knob: 14 px, #fff8e8, shadow 0 1px 2px rgb(109 64 46 / 0.3); on a 24 px canvas.
   knob: `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="-12 -12 24 24">
     <defs><filter id="s" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter></defs>

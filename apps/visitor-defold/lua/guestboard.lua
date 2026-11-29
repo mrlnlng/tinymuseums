@@ -143,4 +143,64 @@ function M.can_publish(draft) return M.trim(draft.message) ~= "" and M.trim(draf
 -- POST /api/guestboard's body (the web sends the draft untrimmed; the server trims).
 function M.post_body(draft, tz) return { name = draft.name, message = draft.message, color = draft.color, tzOffset = tz } end
 
+-- useGuestNotes post(): pages with a note pinned at the very front, and with one taken out again.
+function M.pinned(pages, note)
+  if #pages == 0 then return { { notes = { note }, next = false } } end
+  local out = {}
+  for i, p in ipairs(pages) do out[i] = p end
+  local first = { note }
+  for _, n in ipairs(pages[1].notes) do first[#first + 1] = n end
+  out[1] = { notes = first, next = pages[1].next }
+  return out
+end
+
+function M.without(pages, id)
+  local out = {}
+  for i, p in ipairs(pages) do
+    local notes = {}
+    for _, n in ipairs(p.notes) do if n.id ~= id then notes[#notes + 1] = n end end
+    out[i] = { notes = notes, next = p.next }
+  end
+  return out
+end
+
+-- A GET page as kept: { notes, next = the next cursor or false }.
+function M.page(body)
+  local cursor = type(body) == "table" and body.nextCursor
+  return { notes = M.page_notes(body), next = type(cursor) == "string" and cursor ~= "" and cursor or false }
+end
+
+function M.notes_of(pages)
+  local list = {}
+  for i, p in ipairs(pages) do list[i] = p.notes end
+  return M.flatten(list)
+end
+
+function M.has_more(pages) return #pages > 0 and pages[#pages].next ~= false end
+
+-- What a failed POST shows: the server's own reason when it gave one (PostRejected), else the network line.
+function M.post_error(status, body)
+  if status == 0 then return M.POST_FAILED end
+  return type(body) == "table" and type(body.error) == "string" and body.error or M.REJECTED
+end
+
+-- The read screen's carousel: which note is selected after a drag of dx px on slides `slide` px wide.
+function M.snap(index, dx, slide, count)
+  local moved = -dx / slide
+  local step = moved > 0.15 and math.ceil(moved - 0.15) or moved < -0.15 and math.floor(moved + 0.15) or 0
+  return math.max(1, math.min(count, index + step))
+end
+
+-- The name line ends in an ellipsis when it overflows (text-overflow: ellipsis). width(s) measures.
+function M.ellipsis(s, max_w, width)
+  if width(s) <= max_w then return s end
+  local n = M.length(s)
+  while n > 0 do
+    local t = M.cut(s, n) .. "…"
+    if width(t) <= max_w then return t end
+    n = n - 1
+  end
+  return "…"
+end
+
 return M

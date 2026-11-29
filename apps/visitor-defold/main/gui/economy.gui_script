@@ -5,7 +5,9 @@
 --   buy { item_id }          -> buy_result { item_id, outcome = "ok" | "insufficient" | "error" }
 --   subscribe                -> wallet { is_member, balance, items, bait, today } now and on every change
 --   refresh                  -- GET /api/wallet again (after a pond purchase, say)
+--   coin_found               -- the hall's hidden coin was tapped: CoinFound's card until a tap or Escape
 local Economy = require "lua.economy"
+local CoinFound = require "lua.coin_found"
 local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
@@ -75,6 +77,68 @@ local function show_toast(self, t)
   gui.set_alpha(self.toast, 0)
   gui.animate(self.toast, "color.w", 1, gui.EASING_OUTQUAD, 0.18)
   probe("TM_TOAST " .. t.kind .. " " .. gui.get_text(self.label) .. gui.get_text(self.join))
+end
+
+local function rgb(hex, a) return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1) end
+
+-- CoinFound.tsx: built on first use, laid out for the screen it opens on.
+local function coin_box(parent, anim)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  if anim then gui.set_texture(n, "economy"); gui.play_flipbook(n, anim) end
+  gui.set_parent(n, parent)
+  return n
+end
+
+local function coin_text(parent, font, color, size, s)
+  local n = gui.new_text_node(vmath.vector3(), s)
+  gui.set_font(n, font)
+  gui.set_color(n, rgb(color))
+  gui.set_scale(n, vmath.vector3(size / 32, size / 32, 1)) -- body.font and ui.font are 32 px
+  gui.set_parent(n, parent)
+  return n
+end
+
+local function open_coin(self)
+  local W, H = gui.get_width(), gui.get_height()
+  local L = CoinFound.layout(W, H)
+  if not self.found then
+    local root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+    local c = { root = root, bg = coin_box(root), urn = coin_box(root, "coin-urn") }
+    gui.set_color(c.bg, rgb(CoinFound.BACKGROUND))
+    gui.set_alpha(c.urn, CoinFound.URN_ALPHA)
+    c.title = coin_text(root, "ui", CoinFound.TITLE_COLOR, L.title_font, CoinFound.TITLE)
+    c.code1 = coin_text(root, "body", CoinFound.CODE_COLOR, L.code_font, CoinFound.CODE[1])
+    c.code2 = coin_text(root, "body", CoinFound.CODE_COLOR, L.code_font, CoinFound.CODE[2])
+    c.coin = coin_box(root, "coin-large")
+    gui.move_below(root, self.toast)
+    self.found = c
+  end
+  local c = self.found
+  -- CSS boxes (y down) as centred GUI nodes (y up).
+  local function put(n, r) gui.set_position(n, vmath.vector3(r.x + r.w / 2, H - r.y - r.h / 2, 0)) gui.set_size(n, vmath.vector3(r.w, r.h, 0)) end
+  put(c.bg, { x = 0, y = 0, w = W, h = H })
+  put(c.urn, L.urn)
+  gui.set_position(c.title, vmath.vector3(W / 2, H - L.title.y - L.title.h / 2, 0))
+  gui.set_position(c.code1, vmath.vector3(W / 2, H - L.code.y - L.code_line / 2, 0))
+  gui.set_position(c.code2, vmath.vector3(W / 2, H - L.code.y - 1.5 * L.code_line, 0))
+  put(c.coin, L.coin)
+  c.size = vmath.vector3(L.coin.w, L.coin.h, 0)
+  gui.set_enabled(c.root, true)
+  gui.set_alpha(c.root, 0)
+  gui.animate(c.root, "color.w", 1, gui.EASING_LINEAR, CoinFound.FADE)
+  self.coin_t = 0
+  self.coin_open = true
+  msg.post(".", "acquire_input_focus")
+  self.focused = true
+  probe("TM_COIN found")
+end
+
+local function close_coin(self)
+  self.coin_open = false
+  msg.post(AUDIO, "play", { name = "close" })
+  gui.animate(self.found.root, "color.w", 0, gui.EASING_LINEAR, CoinFound.FADE, 0, function() gui.set_enabled(self.found.root, false) end)
+  if self.toast_kind ~= "invite" then msg.post(".", "release_input_focus") self.focused = false end
+  probe("TM_COIN closed")
 end
 
 local function text(font, color, parent, pivot)
@@ -147,7 +211,7 @@ function init(self)
   self.label = text("body", INK, self.toast)
   self.join = text("body", SCRIPT, self.toast)
   gui.set_enabled(self.toast, false)
-  gui.set_render_order(3) -- over the settings panel, as the web's z-index 55 is
+  gui.set_render_order(4) -- over the settings panel and the guest board, as the web's z-index 55 is
   if self.base then load_member(self) end
 end
 
@@ -155,6 +219,16 @@ function update(self, dt)
   self.net:update(dt)
   self.economy:update()
   if self.base and self.account_version ~= Account.version then load_member(self) end
+  if self.coin_open and self.coin_t then
+    -- The coin springs in: scale 0.4 -> 1, a turn of -200 degrees -> 0, faded in.
+    self.coin_t = self.coin_t + dt
+    local k = CoinFound.spring(self.coin_t)
+    local n = self.found.coin
+    gui.set_scale(n, vmath.vector3(0.4 + 0.6 * k, 0.4 + 0.6 * k, 1))
+    gui.set_rotation(n, vmath.vector3(0, 0, 200 * (1 - k)))
+    gui.set_alpha(n, math.min(1, self.coin_t / (CoinFound.SPIN * 0.5)))
+    if self.coin_t >= CoinFound.SPIN then self.coin_t = nil end
+  end
   if self.toast_left then
     self.toast_left = self.toast_left - dt
     if self.toast_left <= 0 then
@@ -164,7 +238,7 @@ function update(self, dt)
   end
   -- The invite is the only toast that takes a tap (pointer-events: auto on its button).
   if self.toast_kind == "invite" and not self.focused then self.focused = true msg.post(".", "acquire_input_focus") end
-  if self.toast_kind ~= "invite" and self.focused then self.focused = false msg.post(".", "release_input_focus") end
+  if self.toast_kind ~= "invite" and self.focused and not self.coin_open then self.focused = false msg.post(".", "release_input_focus") end
 end
 
 function on_message(self, message_id, message, sender)
@@ -182,12 +256,22 @@ function on_message(self, message_id, message, sender)
     for _, w in ipairs(self.watchers) do if w == sender then known = true end end
     if not known then self.watchers[#self.watchers + 1] = sender end
     msg.post(sender, "wallet", snapshot_message(self.economy:snapshot()))
+  elseif message_id == hash("coin_found") then
+    open_coin(self)
   elseif message_id == hash("refresh") then
     self.economy:refresh()
   end
 end
 
 function on_input(self, action_id, action)
+  if self.coin_open then
+    -- A tap anywhere (or Escape) closes the card; the toast above it still takes its own tap.
+    local on_toast = self.toast_kind == "invite" and action_id == hash("press") and gui.pick_node(self.pill, action.x, action.y)
+    if not on_toast then
+      if (action_id == hash("press") and action.released) or (action_id == hash("back") and action.pressed) then close_coin(self) end
+      return true
+    end
+  end
   if action_id ~= hash("press") or self.toast_kind ~= "invite" or not action.pressed then return false end
   if not gui.pick_node(self.pill, action.x, action.y) then return false end
   -- openAccount: the installed app signs in; the web page's account sheet is the site's own.

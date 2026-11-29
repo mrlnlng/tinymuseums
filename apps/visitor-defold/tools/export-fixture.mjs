@@ -146,9 +146,12 @@ for (const [i, part] of ['l', 'm', 'r'].entries()) {
   rows.push(`| plaque-${part} | \`${rel(join(app, 'assets/hall/plaque.png'))}\` x ${left}-${right} | ${plaqueW} wide | \`${sha(plaquePng)}\` | \`${rel(out)}\` ${png.info.width}x${png.info.height} | \`${sha(png.data)}\` |`)
 }
 
+// Drawn by tools/export-economy-ui.mjs (the hidden coin) and tools/export-hall-labels.mjs (the gift shop's
+// and the fun zone's HTML labels); kept in the atlas here.
+const OTHERS = ['coin', 'gift-shop-note', 'gift-shop-sign', 'gift-shop-button', 'fun-zone-sign']
 writeFileSync(
   join(app, 'assets/hall/hall.atlas'),
-  ids.map((id) => `images {\n  image: "/assets/hall/${id}.png"\n}\n`).join('') +
+  [...ids, ...OTHERS].map((id) => `images {\n  image: "/assets/hall/${id}.png"\n}\n`).join('') +
     'margin: 0\nextrude_borders: 2\ninner_padding: 0\n',
 )
 

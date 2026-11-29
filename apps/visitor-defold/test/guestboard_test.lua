@@ -56,3 +56,29 @@ test("guestboard: pages flatten once each, invalid notes dropped", function()
   eq(G.page_path(nil), "api/guestboard?limit=50")
   eq(G.page_path("2026-11-28T10:00:00.000Z|n1"), "api/guestboard?limit=50&cursor=2026-11-28T10%3A00%3A00.000Z%7Cn1")
 end)
+
+test("guestboard: a posted note is pinned first, and taken out again when the post fails", function()
+  local pages = { G.page({ notes = { { id = "a", name = "A", message = "m", color = "pink" }, { id = "bad" } }, nextCursor = "c1" }),
+    G.page({ notes = { { id = "b", name = "B", message = "m", color = "green" } }, nextCursor = nil }) }
+  eq(#pages[1].notes, 1); eq(pages[1].next, "c1"); eq(pages[2].next, false)
+  ok(not G.has_more(pages))
+  local pending = { id = "pending-1", name = "P", message = "hi", color = "pink" }
+  local with = G.pinned(pages, pending)
+  local list = G.notes_of(with)
+  eq(list[1].id, "pending-1"); eq(list[2].id, "a"); eq(list[3].id, "b")
+  eq(#G.notes_of(pages), 2) -- the old pages are left alone
+  eq(G.notes_of(G.without(with, "pending-1"))[1].id, "a")
+  eq(G.notes_of(G.pinned({}, pending))[1].id, "pending-1")
+  eq(G.page_path("a b"), "api/guestboard?limit=50&cursor=a%20b")
+end)
+
+test("guestboard: what a failed post says, the carousel's snap and the name's ellipsis", function()
+  eq(G.post_error(0, nil), G.POST_FAILED)
+  eq(G.post_error(422, { error = "Please keep it kind." }), "Please keep it kind.")
+  eq(G.post_error(500, nil), G.REJECTED)
+  eq(G.snap(2, -100, 390, 5), 3); eq(G.snap(2, 30, 390, 5), 2); eq(G.snap(1, 200, 390, 5), 1); eq(G.snap(5, -900, 390, 5), 5)
+  local w = function(s) return G.length(s) * 10 end
+  eq(G.ellipsis("short", 100, w), "short")
+  eq(G.ellipsis("a much longer name", 100, w), "a much lo…")
+  ok(G.can_publish({ message = " hi ", name = "x" })); ok(not G.can_publish({ message = "  ", name = "x" }))
+end)

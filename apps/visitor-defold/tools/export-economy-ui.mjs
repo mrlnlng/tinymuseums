@@ -4,7 +4,7 @@
 // (.sticky-note::after clip-path), the guest board's arrow, and the board itself as a bundled resource
 // (assets/guestboard, loaded only while the board is open). Noto Sans (the notes' font) comes from the
 // system's fonts-noto-core (OFL). Run from anywhere: node apps/visitor-defold/tools/export-economy-ui.mjs
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -39,6 +39,13 @@ for (const [from, to] of [['NotoSans-Regular.ttf', 'NotoSans-Regular.ttf'], ['No
   copyFileSync(join('/usr/share/fonts/truetype/noto', from), join(app, 'assets/fonts', to))
   copyFileSync('/usr/share/doc/fonts-noto-core/copyright', join(app, 'assets/fonts/NotoSans-OFL.txt'))
 }
-const images = ['stamp', 'toast', 'pill', 'curl', 'board-arrow']
+// The hidden coin (hall/scene/coin.ts, the hall atlas's coin) and CoinFound's coin and faded urn, from the
+// phone (@2x) pictures the page loads; the urn is drawn at 45% opacity, so 600 px wide is plenty.
+const manifest = JSON.parse(readFileSync(join(app, '../web/src/generated/asset-manifest.json'), 'utf8'))
+const immutable = join(app, '../web/public/immutable')
+copyFileSync(join(app, '../web/public/assets/coin.png'), join(app, 'assets/hall/coin.png'))
+await sharp(join(immutable, manifest.images['coin-large'].x2.src)).png().toFile(join(out, 'coin-large.png'))
+await sharp(join(immutable, manifest.images['pedestal-5-large'].x2.src)).resize({ width: 600 }).png().toFile(join(out, 'coin-urn.png'))
+const images = ['stamp', 'toast', 'pill', 'curl', 'board-arrow', 'coin-large', 'coin-urn']
 writeFileSync(join(app, 'main/gui/economy.atlas'), images.map((n) => `images {\n  image: "/assets/economy/${n}.png"\n}\n`).join(''))
-console.log(`wrote assets/economy/{${images.join(',')}}.png, assets/guestboard/board.png, main/gui/economy.atlas`)
+console.log(`wrote assets/economy/{${images.join(',')}}.png, assets/guestboard/board.png, assets/hall/coin.png, main/gui/economy.atlas`)

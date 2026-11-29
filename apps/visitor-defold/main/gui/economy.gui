@@ -3,10 +3,14 @@ fonts {
   name: "body"
   font: "/main/gui/body.font"
 }
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
 textures {
   name: "economy"
   texture: "/main/gui/economy.atlas"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
-max_nodes: 16
+max_nodes: 64

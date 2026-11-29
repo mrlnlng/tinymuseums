@@ -13,3 +13,9 @@ images {
 images {
   image: "/assets/economy/board-arrow.png"
 }
+images {
+  image: "/assets/economy/coin-large.png"
+}
+images {
+  image: "/assets/economy/coin-urn.png"
+}

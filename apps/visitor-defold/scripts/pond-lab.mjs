@@ -148,13 +148,13 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
-const lines = []
+const lines = [], everLines = []
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
 page.on('console', (m) => {
   const text = m.text().trim()
   if (process.env.ALL) console.log('  >', text)
-  if (text.startsWith('TM_')) lines.push(text)
+  if (text.startsWith('TM_')) { lines.push(text); everLines.push(text) }
   else if (/Failed to load resource/.test(text) || text === 'ERROR:RESOURCE: Empty resource path') return
   else if (m.type() === 'error' || /ERROR/.test(text)) errors.push(text)
 })
@@ -217,6 +217,19 @@ const walked = await waitLine((l) => /^TM_POND at 2\.4\d /.test(l), 15000)
 check(walked, `walks along the bank (${walked})`)
 await page.waitForTimeout(600)
 await shot('pond-walked')
+check(everLines.some((l) => l.startsWith('TM_RIG ready pond')), 'the visitor stands in the pond as their own character')
+lines.length = 0
+await page.keyboard.down('Space')
+await frames(3)
+await page.keyboard.up('Space')
+check(await waitLine('TM_RIG clip jump', 5000), 'Space jumps')
+await page.waitForTimeout(1200)
+lines.length = 0
+await page.keyboard.down('ArrowUp')
+await frames(3)
+await page.keyboard.up('ArrowUp')
+await page.waitForTimeout(800)
+check(!lines.includes('TM_RIG clip jump'), 'the up arrow walks into the scene and does not jump')
 lines.length = 0
 await hook('__tmPond', 'leave')
 check(await waitLine('TM_POND leave hall', 20000), 'walks back to the forest gate and leaves')

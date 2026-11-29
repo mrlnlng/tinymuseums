@@ -10,10 +10,15 @@ local Session = require "main.session"
 local PondNet = require "main.pond.pondnet"
 local fixture = require "main.fixture"
 local Panels = require "lua.pondpanels"
+local Figure = require "main.figure"
+local Wardrobe = require "lua.wardrobe"
+local Traversal = require "lua.traversal"
 
 local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
 -- E is its own action: as "enter" it would also reach the guest board's native text field.
 local USE = hash("use")
+-- Up and W are also "jump" in the bindings; here they walk into the scene, so only Space jumps (room.ts moveKeys).
+local JUMP = hash("jump")
 local AUDIO = "bootstrap:/audio#audio"
 local FISHING, PANELS, CAMERA, HUD = "gui#fishing", "gui#panels", "gui#camera", "gui#hud"
 local TAP_PX = 12
@@ -201,6 +206,13 @@ function init(self)
   self.clock = 0
   self.facing = 1
   self.hooks = html5 and Session.hooks
+  self.t = Traversal.new()
+  -- The visitor is their own character in their outfit (Session.outfit), the bunny sprite until it stands.
+  local mine = Session.outfit
+  self.figure = Figure.new(mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }, function(f)
+    msg.post("bunny#sprite", "disable")
+    probe("TM_RIG ready pond " .. f.kind)
+  end)
   PondNet.start()
   probe("TM_POND ready")
 end
@@ -211,9 +223,9 @@ local function move(self, dt)
   local into = (self.held.up and 1 or 0) - (self.held.down and 1 or 0)
   if across ~= 0 or into ~= 0 then
     self.arrival, self.heading, self.following = nil, nil, true
-    self.walker:steer(dt, across, into, W.KEY_SPEED)
+    self.walker:steer(dt, across, into, W.KEY_SPEED * self.t:jump_speed_multiplier())
   elseif self.walker:walking() then
-    self.walker:step(dt, C.move.walkSpeed)
+    self.walker:step(dt, C.move.walkSpeed * self.t:jump_speed_multiplier())
     if not self.walker:walking() then
       local then_fn = self.arrival
       self.arrival, self.heading = nil, nil
@@ -227,7 +239,14 @@ end
 function update(self, dt)
   self.clock = self.clock + dt
   PondNet.update(dt)
+  local t = self.t
+  t:set_suspended(busy(self))
+  if self.jump_press and not self.up_press then t:jump() end
+  self.jump_press, self.up_press = false, false
   move(self, dt)
+  local count, step = Traversal.steps(dt)
+  for _ = 1, count do t:update_jump(step, self.walker.stride) end
+  if t:take_jump() then play("jump") end
 
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)
@@ -259,8 +278,13 @@ function update(self, dt)
     sprite.play_flipbook("bunny#sprite", self.facing < 0 and b.left or b.anim)
   end
   local bob = math.abs(w.stride) > 0.05 and math.abs(math.sin(self.clock * 9)) * 0.04 * s or 0
-  go.set_position(vmath.vector3(w:x(), W.GROUND_Y + W.lift_at(w:depth()) + b.height * s / 2 + bob, b.z), "bunny")
+  local foot, rise = W.GROUND_Y + W.lift_at(w:depth()), t.height * s
+  self.body = { x = w:x(), foot = foot + rise, w = b.width * s, h = b.height * s }
+  go.set_position(vmath.vector3(w:x(), foot + rise + b.height * s / 2 + bob, b.z), "bunny")
   go.set("bunny#sprite", "size", vmath.vector3(b.width * s, b.height * s, 0))
+  self.figure:pose({ dt = dt, x = w:x(), base = foot, rise = rise, height = b.height * s, z = b.z,
+    moving = math.abs(w.stride) > 0.05, facing = self.facing < 0 and "left" or "right",
+    speed = math.abs(w.stride) / C.move.maxSpeed, jump = t:jump_pose() })
 
   -- Whatever the visitor walks up to warms in the lamplight; there is no UI to read.
   local near = not busy(self) and not w:walking() and W.nearby_landmark(w:x(), w:depth()) or nil
@@ -333,7 +357,16 @@ function on_message(self, message_id, message)
   end
 end
 
+function final(self)
+  self.figure:delete()
+end
+
 function on_input(self, action_id, action)
+  if action_id == JUMP then
+    if action.pressed then self.jump_press = true end
+    return
+  end
+  if action_id == UP and action.pressed then self.up_press = true end
   if action_id == LEFT or action_id == RIGHT or action_id == UP or action_id == DOWN then
     local name = action_id == LEFT and "left" or action_id == RIGHT and "right" or action_id == UP and "up" or "down"
     if action.pressed then self.held[name] = true elseif action.released then self.held[name] = nil end
@@ -355,6 +388,12 @@ function on_input(self, action_id, action)
       if what == "tap" and self.view_x then
         local ww, wh = window.get_size()
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.view_x, self.view_y)
+        -- A tap on the visitor jumps, ahead of whatever stands behind them (stage.ts handleClick).
+        local bd = self.body
+        if bd and math.abs(wx - bd.x) < bd.w / 2 and wy > bd.foot and wy < bd.foot + bd.h and self.t:jump() then
+          probe("TM_POND jump")
+          return
+        end
         local picked = W.pick(wx, wy)
         probe(("TM_POND tap %.3f %.3f %s"):format(wx, wy, picked and (picked.kind .. (picked.landmark and (" " .. picked.landmark.kind) or picked.index and (" " .. picked.index) or "")) or "none"))
         activate(self, picked)

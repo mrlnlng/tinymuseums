@@ -100,6 +100,8 @@ const server = createServer(async (req, res) => {
     return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ slots: { outfit: { version: 3, doc: outfit } } }))
   }
   if (path === '/api/events') return res.writeHead(204).end()
+  // The hall arranger asks whether this visitor may arrange the hall (main/room/arranger.gui_script).
+  if (path === '/api/rooms/hall') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"slug":"hall","kind":"hall","published":[],"canEdit":false,"open":true}')
   // Presence off, as a site without a room server answers (scripts/lab-presence.mjs tests it on).
   if (path === '/api/presence/ticket') return res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"off"}')
   // The wallet (main/gui/economy.gui_script): an empty one for the member, and claims answered as granted.

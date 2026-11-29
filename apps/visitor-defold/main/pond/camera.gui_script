@@ -211,7 +211,7 @@ end
 
 local function set_view(self, view)
   self.view, self.menu_open = view, false
-  msg.post(HUD, "hidden", { hidden = view ~= nil })
+  msg.post(HUD, "cover", { on = view ~= nil })
   tell_room(self)
 end
 
@@ -452,7 +452,7 @@ local function step_capture(self)
     local got = html5.run("window.__tmCam.shot")
     if got == "" then return end
     self.capturing = false
-    msg.post(HUD, "hidden", { hidden = true })
+    msg.post(HUD, "cover", { on = true })
     self.flash_at = self.clock
     local photo64, preview64 = got:match("^([^|]+)|(.+)$")
     local bytes = P.base64_decode(photo64)
@@ -498,7 +498,7 @@ function init(self)
 end
 
 function final(self)
-  if self.view then msg.post(HUD, "hidden", { hidden = false }) end
+  if self.view then msg.post(HUD, "cover", { on = false }) end
   release_photo(self)
   release_album(self)
 end

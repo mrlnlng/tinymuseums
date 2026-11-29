@@ -669,6 +669,24 @@ shader failed to load.
   blur behind the closet (needs a render script: owner's call), atelier paintings in the viewer and the hung
   spot paintings (webp), the leaving curtain (hall), crouch ear dip, atelier presence and NPCs.
 
+### P2 wave 2 (2026-11-29)
+
+- **Pond P2b, the room, panels and gadgets** (merge `8e42464`): the rules sign, the noticeboard (bounties,
+  claim, records), the fish journal and Marlow's shop (bait, net, pearl exchange that refreshes the wallet,
+  odds), laid out by `lua/pondpanels.lua` and drawn by `main/pond/ops.lua`; characters a font lacks come from
+  the body font, and "→" is drawn. Room HUD (`main/pond/hud.gui_script`): loading curtain, error page, pearl
+  purse, the noticeboard's bounty "!", big-catch ticker (GET /api/pond/feed every 15 s). The visitor walks as
+  their own rig and outfit and jumps with Space or a tap on them. Presence joins as "pond"; a ripple's spot
+  (`pond-spot-N`) is claimed before fishing, taken ripples hide, a lost spot posts `spot_lost` to the fishing
+  view (`presence.script` gained `Here.want/blocked/owns/place`). Studio-placed pond doors come from GET
+  /api/bootstrap?pond=1, with arrival beside the door that leads back; leaving sets `Session.from = "pond"`.
+  The album deletes photos (Delete / Keep); the Ipod dock shows "Song coming soon". Labs:
+  `scripts/pond-lab.mjs` (97 ok; `ONLY=p2b` skips P2a's passes) and `scripts/pond-lab-presence.mjs` (12 ok,
+  needs wrangler); pairs in `out/p2b/{web,defold}/`, composites in `out/p2b/pairs/`. Not done: Marlow as a
+  character (needs his own rig export), ambience, pond music (needs streamed tracks), gadgets outside the
+  pond, the blur behind panels, the museum HUD hidden while a panel is open (the web keeps it), a drawn ">"
+  for the Ipod's play glyph.
+
 ## Commands
 
 From `apps/visitor-defold`:

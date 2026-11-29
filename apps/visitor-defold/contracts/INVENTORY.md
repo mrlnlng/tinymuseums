@@ -290,6 +290,16 @@ now does send it there; the installed apps never see the button. Room page: a fa
   claim); the device copy (localStorage `tm_slot:anon:outfit`) is removed.
 - Entering still posts the atelier secret through economy's earn (POST /api/wallet/claim). No new routes.
 
+### The pond room from the game (P2b)
+
+- GET /api/bootstrap?pond=1: public. Adds `pond.doors` (that room's published doors, sizes in world units).
+- GET /api/pond/special, GET /api/pond/feed, GET /api/pond/leaderboard?board=&period=: public.
+- GET /api/pond/bounties, POST /api/pond/bounties/claim {id}, GET /api/pond/dex, GET /api/pond/state?bait=,
+  POST /api/pond/bait {bait}, POST /api/pond/net, POST /api/pond/exchange?tz= {pearls, tzOffset} (then GET
+  /api/wallet): member only (401 signed_out).
+- DELETE /api/pond/photos/[id]: member mutation, 404 not_found.
+- POST /api/presence/ticket {room:"pond"}, then over the socket: claim/release of items pond-spot-1..3.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

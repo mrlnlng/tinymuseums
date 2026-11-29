@@ -20,7 +20,7 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
 | --- | --- |
 | 0 · portable foundation | Done on this host. CI workflow (`.github/workflows/defold.yml`) runs on GitHub; its first 4 runs failed in the smoke test, fixed in `6dc3774` (below), which passes on GitHub |
 | 1 · engine core | Mostly done. Open: the decode stall (below), separate world and interface scaling (no interface exists yet), on-device numbers |
-| 2 · characters, look, interface | All four bodies (bunny, cat, otter, Bruce) with costumes by mesh, the chest bow's spring, idle breathing, twitches and blinks; the hall's scenery; the hall's sounds and music; a settings panel; the screen-reader list follows the camera. Open: blinks while walking, the jump pose, shadows, `layers.ts` conflicts, the cafe cat's loop, the sign and gift-shop text, tapping doors and props, streaming the other bodies' textures |
+| 2 · characters, look, interface | All four bodies (bunny, cat, otter, Bruce) with costumes by mesh, the chest bow's spring, idle breathing, twitches and blinks; the hall's scenery; the hall's sounds and music; a settings panel; the screen-reader list follows the camera. Open: blinks while walking, the jump pose, shadows, the cafe cat's loop, the sign and gift-shop text, tapping doors and props, streaming the other bodies' textures |
 | 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client, server sign-in for installed apps and native presence tickets (awaiting review), installed-app sign-in in the game (phones by app scheme, desktop by loopback, token in the platform's secure store; not yet run on a device), members' letters synced, photo uploads idempotent, replaced media retired after 30 days, hall pages carry a revision and a cache age. The hall reads the member's outfit. Open: device runs, writing the outfit back, content-hashed frame keys, CDN rules for owner-only media |
 | 4 · one journey on devices | Started: the painting viewer (artist work) and real paintings through PNG frame tiers; the pond and presence are in progress in parallel streams. No device runs yet |
 | 5 · all features | In progress in parallel streams (see "Phase 4 and 5" below) |
@@ -282,7 +282,7 @@ holding markup stays text. Not done: the hall sending it what is near (`items` m
 order, the iPhone and Windows bridges (native extensions), reduced motion, text scaling.
 
 Not ported yet: cat, otter and Bruce in the hall (they export and build), ear twitches, blinks (eyes are
-not bones), the bow's spring, the jump pose, the shadow shrinking as a foot lifts, `layers.ts` conflicts,
+not bones), the bow's spring, the jump pose, the shadow shrinking as a foot lifts,
 outfits from the server slot.
 
 ### Characters, idle detail and the hall's scenery (stream B and after)
@@ -292,7 +292,7 @@ outfits from the server slot.
 - Idle detail: eyes get a blink joint each (meshes moved under it unchanged). The idle clip is a 16.8 s loop with `rig.ts`'s breathing, head sway, ear twitches (8 degrees, 0.36 s) and blinks (0.14 s) at fixed times within `rig.ts`'s gaps, started at a random point on each stop. Blinks only while idle; Bruce's ears are not on the ear bones, so his twitch does not show (as on the web).
 - The chest bow's spring is ported (`Rig.bow`, `Rig.plane_angle`; 4 tests) and turns the bow about its knot.
 - Archive: 3.82 MB (bunny only) to 6.29 MB with all four bodies; every body's textures are in the first download. Live Update excludes only collection proxies, so the candidate is shipping non-default bodies with 1x1 textures and streaming their PNGs like paintings (`resource.set_texture`).
-- Not yet: blinks while walking, the jump pose, shadow shrink with foot lift, `layers.ts` conflicts.
+- Not yet: blinks while walking, the jump pose, shadow shrink with foot lift.
 - The cafe (counter, sign, poster, menu, thanks board, cat), the guest board (board, sign, beanbag and computer), the gift shop (counter, note, sign) and the hall's doors (gallery and forest art by `style`, an `under` door behind the floor) are drawn from `lua/hall.lua` at `cafe.ts`, `guestboard.ts`, `giftshop.ts` and `lobby-gallery-door.ts` positions (1 Lua test). Their art is streamed through the painting queue from `assets/pieces/scenery-*@<tier>.png` (3.2 MB on the server, none in the archive), so the hall atlas stays one 4096x2048 page; signs are the plaque in three slices so only its middle stretches. Checked by screenshot walking the whole hall. Not yet: the cafe cat's four-frame loop (it holds frame 1), the text the web overlays on the gift shop and signs, and tapping doors, the cat, the matcha or the computer.
 - Sound in the hall: a jump that leaves the floor plays `jump`; a tap plays `painting-open` on a painting, the pedestal's voice, `click` on the door and `open` on the help cat (`rooms/hall/room.ts`). `audio.script` logs `TM_AUDIO play <name>`. The screen-reader list follows the camera (`lua/a11y.lua` over half the view either side), posted only when it changes; checked in a browser (the two paintings in view listed, by artist).
 

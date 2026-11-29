@@ -89,6 +89,9 @@ limit faster; it was hit twice with 3-4 running). One writer per area. Merge one
 Write PARITY.md as section 3 describes. It is judgment-heavy: do it yourself, or as one read-only agent
 whose output you check against both running players. Size each `partial`/`missing` row (S/M/L). Then cut the
 rows into the streams below; adjust them if the inventory shows areas nobody listed. Commit it.
+**Done 2026-11-29:** PARITY.md, 503 rows (245 done, 72 partial, 181 missing, 5 n/a-native), read from the code
+by three read-only passes. Nothing has been played side by side yet; P3 does that. Additions it found are
+folded into P1 (items 7-9) and the P2 streams below.
 
 ### P1. Cross-cutting foundations (one stream, or yourself; before the feature waves)
 These touch shared files, so they go first and alone:
@@ -110,10 +113,28 @@ These touch shared files, so they go first and alone:
    build; Defold text input + `gui.show_keyboard` on native) becomes a reusable module, so chat (P2) and any
    other field use it. Keep the guest board lab green.
 6. **Guests' rewards:** keep a guest's earnings on the device and show the join prompt, as the web does
-   (economy already carries guest claims; the mini-games drop them).
+   (economy already carries guest claims; the mini-games drop them). Mini-game rewards post
+   `/api/wallet/claim` directly; route them through the economy service (stamps toast, retry, guest carry).
+7. **Quest emits the inventory found missing** (PARITY.md "Quest emit sites"): room-clean, including the
+   web's check when an already-clean room loads (`PersonalRoom.tsx:286`; without it letter 0 can't finish),
+   view-artwork, change-outfit, the pond.
+8. **Small correctness fixes:** Color Recall's best uses the web's key `tm:colorrecall:best`
+   (`main/gui/minigames.gui_script:235,794`); the help-center cat earns secret `help` (`lua/hall_taps.lua`,
+   web `rooms/hall/room.ts:206`) and entering the atelier earns `atelier`; on html5, the join invite, the
+   signed-out house button and the room sign-in cards open the account card instead of only beeping.
+9. **Generate `lua/pondtables.lua`** from `apps/web/src/features/pondgame/lib/tables.ts` with an export tool
+   (as `tools/export-catalog.mjs` does), output identical in behaviour; the pond lab stays at 44 ok.
 
 ### P2. Feature parity waves (the PARITY.md rows; 3 streams at a time)
-Suggested streams, by area, with the known gaps (the inventory will add more):
+Streams by area. Each owns its PARITY.md sections (named in brackets). Besides the lists below, PARITY.md
+added: the minimap, painting plaque text, guided doors (`door-guide.ts`, `GuideTalk.tsx`), flick-to-hop
+(tested in `Traversal:hop`, never wired), hall atmosphere (spotlights, dust, puffs, petals, prop shadows),
+presence and NPCs in every room (hall only today), gadgets in every room, the pond's ambience and Marlow
+the shopkeeper, the pond walker using the visitor's character and outfit, the first-visit flow, the
+landing page, the hall arranger and the follow form. The pond splits in two (PARITY.md "Suggested split"):
+P2a the fishing view, P2b the pond room, panels and gadgets. A **First visit and artist tools** stream
+(landing page in the game, curtain, walk-in, swipe hint, ready gate, upright prompt on html5, Arrange
+hall, follow an artist, the export button) is new.
 - **Pond, part 2** (`main/pond/`, `lua/pond*`): bounties, Fishdex and journal, leaderboard, fishmonger
   (bait, exchange, odds), shop, wagers, live-bait chains, the net, the ticker, pearl purse, fish in the
   bucket and reel-bar icons, first-time hook tip, deleting photos, the Ipod gadget, studio-placed doors,
@@ -225,15 +246,17 @@ extensions (`settings/web.settings` drops them).
 
 ## 6. Decisions waiting on the owner (ask; don't guess)
 
-- **Chat:** reuse economy's text entry for presence's chat box (recommended), or another approach.
-- **Export:** an export-your-data button on the account card? The web has none (the store's `exportData` is
-  unused there).
-- **`lua/pondtables.lua`:** full review against `tables.ts`, rewrite, or keep as is.
+Decided 2026-11-29 (also in PARITY.md): chat reuses economy's text entry; the account card gets an
+export-my-data button; `lua/pondtables.lua` is generated from `tables.ts`; `debug.keystore.pass.txt` is
+gitignored; n/a-native: admin tools, service worker, guest letter progress, the old local letters record,
+installed-app sign-in in the system browser (the upright prompt is ported for html5); the first-visit flow
+including the landing page, the hall arranger and the follow form are ported.
+
+Still open:
 - **Review by a second person** of the server sign-in (`96c0734`, `native-return.ts`, and now
   `nativeSignInMode` + the Create account form on `/native/sign-in`).
 - **CDN rules** must refuse `members/*` and `artists/*/originals/*`.
-- `debug.keystore.pass.txt`: gitignore it.
-- Any `n/a-native` row in PARITY.md (a web feature that cannot exist in an installed app).
+- Any new `n/a-native` row a stream proposes.
 
 ## 7. Testing locally against the dev server
 
@@ -265,6 +288,8 @@ dev server's data; sign-ins are separate (cookies are per address). Reload after
 - Keep this file current: replace section 2 when waves land, and log each wave in section 10.
 
 ## 10. Stream log
+
+- 2026-11-29 (second session): P0 PARITY.md written and committed; owner decisions taken (section 6).
 
 - 2026-11-29: the seven feature streams ran in three launches (the first two stopped with no commits when
   their session ended), then were resumed in their worktrees after a usage limit and merged one at a time

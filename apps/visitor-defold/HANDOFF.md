@@ -1,0 +1,104 @@
+# Handoff: the Defold migration (for the next orchestrating session)
+
+Read this first, then `MIGRATION.md` (progress, evidence, phase table) and `contracts/INVENTORY.md`
+(every route the game uses). The original plan is the "Tiny Museums · full production migration to
+Defold + Lua" handoff (phases 0-7). Branch: `gamma`. Nothing is pushed unless the owner asks.
+
+## Owner's standing rules
+- Commits carry no Co-Authored-By or Claude trailers. Never push unless asked in that message.
+- Never stop the owner's dev server (`npm run dev`: web on :3000, worker, presence). Restart it if down.
+- Check every UI change yourself in screenshots at 390x844 DPR 3 beside the web player's.
+- No DSH workers: implement directly, or with Claude agents in worktrees when the owner asks for parallel work
+  (they asked for it: "run in parallel").
+- Run `graphify query` before exploring code. After code changes run `graphify update .`, then commit the
+  graph separately ("Update the code graph", excluding `graphify-out/cache/last_query_stamp` and
+  `hook_sessions`).
+- Don't commit other sessions' files: `apps/visitor-defold/REPORT.md` (another session),
+  `apps/web/public/assets/npcs/*.png`, `output/`, `skills-lock.json`, and
+  `apps/visitor-defold/debug.keystore.pass.txt`. The last holds a signing password and should be gitignored.
+- Never use `.env.gamma`, AWS credentials or any live service. Test DB names must contain "test".
+
+## Where things stand (Phases 0-3 done; 4 and 5 started)
+- **The hall in Defold:** paged paintings, scenery, four characters with outfits, sounds and music,
+  settings, the screen-reader list, and installed-app sign-in (iac on phones, loopback on desktop, token in
+  `tmsecure`).
+- **Builds:** web (no extensions, builds locally), Android (14 MB APK), Windows and iOS (unsigned).
+  Every platform except the web uses Defold's cloud build server.
+- **This round:**
+  - `ad6566d`: the server renders lossless PNG tiers (640, 1024) beside every frame, because Defold cannot
+    decode WebP or AVIF. `GET /api/hall` gives `image.pngUrls`, and artist pieces give `framePngUrls`.
+    **Deploying it bumps FRAME_VERSION 6 to 7**, so the worker re-renders every frame once, and the hall
+    revision and frame keys change (old files are kept 30 days).
+  - `0889829`: the painting viewer (the web's Walkthrough), measured against the web's DOM; the smoke test
+    covers it.
+  - `e8960fc`: hall doors enter their room once `Session.rooms` (main/rooms.script) lists it.
+- **Checks to rerun after any merge:**
+  - `bash apps/visitor-defold/scripts/test.sh` (Lua);
+  - `bash apps/visitor-defold/scripts/build.sh html5`;
+  - `node apps/visitor-defold/scripts/smoke-html5.mjs dist/html5/TinyMuseums out/smoke`;
+  - `node apps/visitor-defold/tools/parity.mjs`;
+  - `npm test`;
+  - `npm run typecheck`;
+  - `npm run test:db`, with `TEST_DATABASE_URL` pointing at local `tiny_museum_test` and your own
+    `STORAGE_DIR`. One known failure: "starting over puts a full-size room back to a new closet".
+
+## Remaining work: port the website's visitor features (Phase 5) and the journey (Phase 4)
+About 26,000 lines of web code, by feature:
+
+| Feature | Web lines |
+|---|---|
+| pond (room, fishing game, panels, album) | ~10,400 |
+| shared room code | ~3,200 |
+| NPCs | ~2,500 |
+| presence | ~2,100 |
+| personal rooms, decorating | ~1,600 |
+| mini-games | ~1,750 |
+| atelier | ~1,100 |
+| economy | ~940 |
+| letters | ~740 |
+| guest board | ~600 |
+| account | ~570 |
+| bug reports | ~220 |
+
+The pond and presence finish the Phase 4 journey, so do those first.
+
+Run them as parallel Claude agent streams in worktrees (`isolation: "worktree"`), each briefed with
+`apps/visitor-defold/STREAM-BRIEF.md` plus a feature section, as in the stream log below. Review each
+diff, merge it into `gamma` with a plain merge commit, rerun the checks, and copy its report text into
+MIGRATION.md and INVENTORY.md. Merge one stream at a time. Streams collide on `main/hall.script`,
+`lua/hall.lua`, `main/rooms.go`, `main/rooms.script`, `main/bootstrap.collection` and
+`main/gui/hud.gui_script`.
+
+Gotchas the streams have hit:
+- **Worktree base:** a new worktree starts from `main`; reset it to `gamma` first.
+- **node_modules in a worktree:** a plain symlink resolves `@tiny/*` to the main checkout's packages.
+  Make `node_modules` a real folder of links with local `@tiny` links.
+- **Creating worktrees:** launching many at once can fail ("failed to read ... commondir"). Retry that one.
+- **Agents stopping:** agents die with the session that launched them. Check their worktrees for commits
+  before relaunching.
+- **Defold 1.14:**
+  - `gui.get_text_metrics_from_node` is gone; use `resource.get_text_metrics` (see viewer.gui_script).
+  - Release builds print no script errors; build with `VARIANT=debug` to see them.
+  - `json.encode({})` gives `{}`, not `[]`.
+  - Comment lines (#) are not allowed in `game.project`.
+- **Input:** a key or mouse press must last more than a frame to be seen (smoke-html5.mjs `press`, `frames`).
+
+## Other open items
+- **Phase 4 on devices:** the journey on a real iPhone and a Windows PC, with measurements. It needs the
+  hardware. Sign-in has never run on a device.
+- **Phase 6:** signing (Play key, Apple account on a Mac, Windows certificate), TestFlight, a Steam branch,
+  then the store releases. Owner's accounts.
+- **Owner or reviewer:**
+  - a second person reviews the server sign-in (`96c0734` plus `native-return.ts`);
+  - CDN rules must refuse `members/*` and `artists/*/originals/*`.
+- **Engine:**
+  - the painting decode stall (260-450 ms) and the one-frame resize flash;
+  - streaming the other three bodies' textures (2.5 MB of the download);
+  - a passing CI run on GitHub, not seen yet.
+- **Music:** only the hall track is shipped. The other rooms' tracks should stream when those rooms exist.
+  The system ffmpeg is used, not pinned.
+
+## Stream log (update as streams land)
+- 2026-11-29: seven streams launched (pond, presence, atelier, personal rooms, mini-games,
+  economy + guest board, account + support). All stopped with the session, with no commits; relaunched
+  below.

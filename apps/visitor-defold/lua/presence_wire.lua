@@ -20,6 +20,9 @@ local function str(s)
   return '"' .. s:gsub('[%c"\\]', function(c) return ESCAPES[c] or ("\\u%04x"):format(c:byte()) end) .. '"'
 end
 
+-- A JSON (and so JavaScript) string literal.
+M.quote = str
+
 local function num(n)
   -- %.0f for integers: %d is 32-bit in HTML5 Lua, and seq is milliseconds since 1970.
   if n == math.floor(n) and math.abs(n) < 2 ^ 53 then return ("%.0f"):format(n) end

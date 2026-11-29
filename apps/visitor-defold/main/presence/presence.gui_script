@@ -1,0 +1,157 @@
+-- Names over other visitors' heads and their speech bubbles (remote-visitors.ts, museum.css .visitor-tag,
+-- .visitor-bubble), in CSS pixels on the room's camera, and the chat button (ChatButton.tsx). Reads what
+-- presence.script and the room keep in main/presence/here.lua.
+local Here = require "main.presence.here"
+local Chat = require "main.presence.chat"
+
+local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
+local FONT_PX = 32 -- ui.font and body.font sizes; text nodes scale down from them
+local TAG_PX, BUBBLE_PX = 11, 13
+local BUBBLE_MAX = 200
+
+local function bubble_seconds(text)
+  local _, chars = text:gsub("[^\128-\191]", "")
+  return math.min(8, math.max(3, 1.5 + 0.06 * chars))
+end
+
+-- visitor-bubble-pop: fade and swell in over the first 6 %, settle by 10 %, fade out over the last 12 %.
+local function pop(t)
+  if t < 0.06 then return t / 0.06, 0.7 + 0.35 * t / 0.06 end
+  if t < 0.1 then return 1, 1.05 - 0.05 * (t - 0.06) / 0.04 end
+  if t < 0.88 then return 1, 1 end
+  return math.max(0, (1 - t) / 0.12), 1
+end
+
+-- A node drawn from 3x art and scaled to a third, so its sliced corners keep their size.
+local function art(anim, slice)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_texture(n, "presence")
+  gui.play_flipbook(n, anim)
+  if slice then gui.set_slice9(n, vmath.vector4(slice, slice, slice, slice)) end
+  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
+  return n
+end
+
+local function label(font, px, parent, pivot)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font)
+  gui.set_color(n, INK)
+  gui.set_scale(n, vmath.vector3(3 * px / FONT_PX, 3 * px / FONT_PX, 1))
+  gui.set_pivot(n, pivot or gui.PIVOT_CENTER)
+  gui.set_parent(n, parent)
+  return n
+end
+
+local function text_width(font, text)
+  return resource.get_text_metrics(gui.get_font_resource(font), text).width
+end
+
+local function new_entry(self)
+  local e = { tag = art("tag", 30), bubble = art("bubble", 45), tail = art("tail") }
+  e.name = label("ui", TAG_PX, e.tag)
+  e.text = label("body", BUBBLE_PX, e.bubble)
+  gui.set_size(e.tail, vmath.vector3(54, 54, 0))
+  gui.set_parent(e.tail, e.bubble)
+  gui.set_line_break(e.text, true)
+  gui.set_enabled(e.bubble, false)
+  return e
+end
+
+local function delete_entry(e)
+  gui.delete_node(e.tag)
+  gui.delete_node(e.bubble)
+end
+
+-- The bubble's centre x, kept so the whole bubble stays on screen near an edge (insideScreen).
+local function inside(x, width, view)
+  local margin = 8 + width / 2
+  if view < 2 * margin then return view / 2 end
+  return math.min(view - margin, math.max(margin, x))
+end
+
+-- Lays out a bubble saying `text`, its bottom `bottom` px (CSS, down) from the top, pointing at x.
+local function show_bubble(self, e, text, at, x, bottom)
+  local age = (Here.clock or 0) - at
+  local life = bubble_seconds(text)
+  if age >= life then gui.set_enabled(e.bubble, false) return end
+  gui.set_enabled(e.bubble, true)
+  if e.said ~= text or e.said_at ~= at then
+    e.said, e.said_at = text, at
+    gui.set_text(e.text, text)
+    local k = BUBBLE_PX / FONT_PX
+    -- Wrapped at the bubble's 200 px less its padding (10 + 10) and border (2 + 2), in the font's units.
+    local inner = (BUBBLE_MAX - 24) / k
+    gui.set_size(e.text, vmath.vector3(inner, 0, 0))
+    local font = gui.get_font_resource(gui.get_font(e.text))
+    local one = resource.get_text_metrics(font, "Ag", { leading = 1 }).height
+    local m = resource.get_text_metrics(font, text, { width = inner, line_break = true, leading = 1 })
+    local lines = math.max(1, math.floor(m.height / one + 0.5))
+    -- Lines 1.3 x the CSS size apart, as line-height: 1.3 sets them, whatever the font's own spacing.
+    gui.set_leading(e.text, BUBBLE_PX * 1.3 / (one * k))
+    e.w = math.max(34, math.min(BUBBLE_MAX, m.width * k + 24))
+    e.h = lines * BUBBLE_PX * 1.3 + 9 + 4
+  end
+  local alpha, scale = pop(age / life)
+  local cx = inside(x, e.w, self.W)
+  gui.set_size(e.bubble, vmath.vector3(e.w * 3, e.h * 3, 0))
+  gui.set_scale(e.bubble, vmath.vector3(scale / 3, scale / 3, 1))
+  gui.set_position(e.bubble, vmath.vector3(cx, self.H - bottom + e.h * scale / 2, 0))
+  gui.set_alpha(e.bubble, alpha)
+  gui.set_position(e.text, vmath.vector3(0, -0.5 * 3, 0))
+  -- The tail's centre sits on the bubble's bottom edge, pointing at the speaker.
+  local tail = math.max(14 - e.w / 2, math.min(e.w / 2 - 14, x - cx))
+  gui.set_position(e.tail, vmath.vector3(tail * 3, -e.h * 3 / 2, 0))
+end
+
+function init(self)
+  self.entries = {}
+  gui.set_render_order(1)
+  self.own = new_entry(self)
+  gui.set_enabled(self.own.tag, false)
+  self.chat = Chat.new()
+end
+
+function final(self)
+  Chat.dispose(self.chat)
+end
+
+function update(self, dt)
+  self.W, self.H = gui.get_width(), gui.get_height()
+  local cam = Here.camera
+  local keep = {}
+  if cam then
+    local per = self.H / cam.height
+    local function sx(x) return self.W / 2 + (x - cam.x) * per end
+    local function sy_css(y) return self.H / 2 - (y - cam.y) * per end
+    for _, v in ipairs(Here.visitors or {}) do
+      keep[v.pid] = true
+      local e = self.entries[v.pid]
+      if not e then e = new_entry(self); self.entries[v.pid] = e end
+      local x, head = sx(v.x), sy_css(v.head)
+      if e.label ~= v.label then
+        e.label = v.label
+        gui.set_text(e.name, v.label)
+        e.tag_w = text_width(gui.get_font(e.name), v.label) * TAG_PX / FONT_PX + 16 + 3
+      end
+      local tag_h = TAG_PX * 1.3 + 3 + 3
+      local on_screen = x + 40 > 0 and x - 40 < self.W
+      gui.set_enabled(e.tag, on_screen and not v.behind)
+      gui.set_size(e.tag, vmath.vector3(e.tag_w * 3, tag_h * 3, 0))
+      gui.set_position(e.tag, vmath.vector3(x, self.H - (head - 6) + tag_h / 2, 0))
+      gui.set_position(e.name, vmath.vector3(0, -0.5 * 3, 0))
+      if v.said and on_screen and not Chat.muted(self.chat, v.pid) then show_bubble(self, e, v.said, v.said_at, x, head - 34)
+      else gui.set_enabled(e.bubble, false) end
+    end
+    local me, b = Here.self, Here.figure
+    if Here.own and me and b then show_bubble(self, self.own, Here.own.text, Here.own.at, sx(me.x), sy_css(b.centerY + b.height / 2) - 34)
+    else gui.set_enabled(self.own.bubble, false) end
+  end
+  for pid, e in pairs(self.entries) do
+    if not keep[pid] then delete_entry(e); self.entries[pid] = nil end
+  end
+  Chat.update(self.chat, self.W, self.H)
+end
+
+function on_input(self, action_id, action)
+  return Chat.input(self.chat, action_id, action)
+end

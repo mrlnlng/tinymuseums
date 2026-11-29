@@ -1,0 +1,173 @@
+-- Other visitors in this room (features/presence: join-room.ts, remote-visitors.ts): runs lua/presence.lua
+-- over main/presence/socket.lua, draws up to 8 of them nearest the local visitor as their own character in
+-- their outfit, behind ours, and hands their names and messages to presence.gui_script. A room adds
+-- /main/presence/presence.go and keeps main/presence/here.lua current (see there).
+local Presence = require "lua.presence"
+local Wire = require "lua.presence_wire"
+local Socket = require "main.presence.socket"
+local Figure = require "main.presence.figure"
+local Here = require "main.presence.here"
+local Session = require "main.session"
+local Site = require "main.site"
+local Account = require "main.account"
+
+local MAX_SHOWN = 8
+local HOP = 0.36 -- seconds a speaker hops for (HOP_MS)
+local Z_FRONT, Z_STEP = 0.68, 0.028 -- behind the local visitor (z 0.7), in front of the hall's art (z <= 0.4)
+local SAVE = sys.get_save_file("TinyMuseums", "presence")
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+-- The visitor's name seed (the web's presence slot): random once, then kept.
+local function seed()
+  local saved = sys.load(SAVE)
+  if type(saved.seed) == "number" then return saved.seed end
+  saved.seed = math.random(0, 2147483646)
+  sys.save(SAVE, saved)
+  return saved.seed
+end
+
+local function fetch_ticket(room, s, done)
+  local base, gen = Site.base("tiny.api_base"), Session.gen
+  if not base then return done(nil) end
+  local headers = { ["content-type"] = "application/json", accept = "application/json" }
+  if Account.token then headers["Authorization"] = "Bearer " .. Account.token end
+  http.request(base .. "api/presence/ticket", "POST", function(_, _, r)
+    if gen ~= Session.gen then return end
+    if r.status == 404 then return done(nil) end
+    local ok, grant = pcall(json.decode, r.response or "")
+    if r.status ~= 200 or not ok or type(grant) ~= "table" or type(grant.ticket) ~= "string" or type(grant.url) ~= "string"
+      or type(grant.exp) ~= "number" then
+      probe("TM_PRESENCE ticket failed " .. tostring(r.status))
+      return done(nil, true)
+    end
+    done(grant)
+  end, headers, ('{"room":%s,"seed":%d}'):format(Wire.quote(room), s))
+end
+
+local function factory(kind) return "#" .. kind .. "_rig" end
+
+-- The body's rig, loaded once for every visitor wearing it; ready(kind) once it has loaded.
+local function want_rig(self, kind)
+  local state = self.rigs[kind]
+  if state then return state == "ready" end
+  self.rigs[kind] = "loading"
+  collectionfactory.load(factory(kind), function(self, _, ok)
+    self.rigs[kind] = ok and "ready" or "failed"
+    if not ok then probe("TM_PRESENCE rig failed " .. kind) end
+  end)
+  return false
+end
+
+local function forget(self, pid)
+  local shown = self.shown[pid]
+  if shown and shown.figure then Figure.delete(shown.figure) end
+  self.shown[pid] = nil
+end
+
+function init(self)
+  self.rigs, self.shown, self.clock = {}, {}, 0
+  self.dressed = {}
+  Here.visitors, Here.here, Here.status = {}, 1, "idle"
+end
+
+function final(self)
+  if self.presence then self.presence:dispose() end
+  for pid in pairs(self.shown) do forget(self, pid) end
+  for kind, state in pairs(self.rigs) do if state == "ready" then collectionfactory.unload(factory(kind)) end end
+  Here.visitors, Here.say, Here.status, Here.self, Here.camera = {}, nil, "idle", nil, nil
+end
+
+local function join(self, room)
+  if self.presence or not Wire.valid_base(room) then return end
+  self.presence = Presence.new({
+    room = room, seed = seed(),
+    fetch_ticket = fetch_ticket,
+    connect = Socket.connect,
+    now = function() return self.clock end,
+    wall = function() return socket.gettime() * 1000 end,
+    self = function() return Here.self end,
+    away = function() return Here.alone == true end,
+    on_said = function(pid, name, text)
+      Here.history[#Here.history + 1] = { pid = pid, name = name, text = text }
+      probe("TM_PRESENCE said " .. name .. ": " .. text)
+    end,
+    on_refused = function(reason) if Here.refused then Here.refused(reason) end end,
+  })
+  Here.history = Here.history or {}
+  Here.say = function(text)
+    local said, why = self.presence:say(text)
+    if said then
+      Here.own = { text = said, at = self.clock }
+      Here.history[#Here.history + 1] = { pid = "self", name = "You", text = said }
+    end
+    return said, why
+  end
+  probe("TM_PRESENCE join " .. room)
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("join") then join(self, message.room) end
+end
+
+function update(self, dt)
+  self.clock = self.clock + dt
+  Socket.poll()
+  local p = self.presence
+  if not p then return end
+  p:tick()
+  if p.status ~= self.status then
+    self.status = p.status
+    probe("TM_PRESENCE " .. p.status .. (p.pid and (" " .. p.pid) or ""))
+  end
+  Here.status = p.status
+  local me, b = Here.self, Here.figure
+  local all = p:visitors()
+  Here.here = #all + 1
+  local self_x = me and me.x or 0
+  table.sort(all, function(a, c)
+    local da, dc = math.abs(a.x - self_x), math.abs(c.x - self_x)
+    if da ~= dc then return da < dc end
+    return a.pid < c.pid
+  end)
+  local nearest, keep = {}, {}
+  for i = 1, math.min(#all, MAX_SHOWN) do nearest[i] = all[i]; keep[all[i].pid] = true end
+  for pid in pairs(self.shown) do if not keep[pid] then forget(self, pid) end end
+  table.sort(nearest, function(a, c) return a.pid < c.pid end)
+
+  local names, visitors = {}, {}
+  for i, v in ipairs(nearest) do
+    local shown = self.shown[v.pid]
+    if not shown then
+      shown = {}
+      self.shown[v.pid] = shown
+      probe("TM_PRESENCE visitor " .. v.name .. " " .. v.look.kind)
+    end
+    -- Another body: the old figure goes, the new one comes once its rig has loaded.
+    if shown.figure and shown.figure.kind ~= v.look.kind then Figure.delete(shown.figure); shown.figure = nil end
+    if not shown.figure and b and want_rig(self, v.look.kind) then
+      shown.figure = Figure.new(v.look.kind, collectionfactory.create(factory(v.look.kind)), v.facing)
+      shown.worn = nil
+    end
+    local f = shown.figure
+    if f then
+      local worn = (v.look.costume or "-") .. "/" .. (v.look.bow or "-") .. "/" .. (v.top or "-")
+      if worn ~= shown.worn then
+        shown.worn = worn
+        Figure.dress(f, v.look.costume, v.look.bow, v.top)
+        probe(("TM_PRESENCE dressed %s %s %s"):format(v.name, v.look.kind, worn))
+      end
+      local age = v.said and self.clock - v.said.at or math.huge
+      local hop = age < HOP and math.sin(math.pi * age / HOP) * b.height * 0.08 or 0
+      Figure.pose(f, dt, v, b, Z_FRONT - Z_STEP * (i - 1), hop)
+      local repeat_n = (names[v.name] or 0) + 1
+      names[v.name] = repeat_n
+      visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, x = v.x,
+        head = b.centerY + b.height / 2 + hop, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home,
+        behind = me ~= nil and math.abs(v.x - me.x) < 0.3 }
+    end
+  end
+  Here.visitors, Here.clock = visitors, self.clock
+end

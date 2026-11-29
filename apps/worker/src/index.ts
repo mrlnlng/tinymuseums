@@ -1,5 +1,5 @@
 import { claim, complete, closePool, fail, purgeRateLimits, requeueStale } from '@tiny/core'
-import { repairUnframed, runJob } from '@tiny/core/worker'
+import { purgeRetiredMedia, repairUnframed, runJob } from '@tiny/core/worker'
 
 const IDLE_DELAY_MS = 750
 const STALE_SWEEP_MS = 60_000
@@ -67,5 +67,6 @@ await repairUnframed().then((n) => {
   if (n > 0) console.log(`[worker] requeued frame rendering for ${n} artist(s)`)
 })
 setInterval(() => void repairUnframed(), FRAME_REPAIR_MS)
+setInterval(() => void purgeRetiredMedia().catch((error) => console.error('[worker] retired media purge failed', error)), FRAME_REPAIR_MS)
 
 await loop()

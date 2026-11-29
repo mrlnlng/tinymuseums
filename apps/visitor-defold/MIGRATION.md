@@ -21,7 +21,7 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
 | 0 · portable foundation | Done on this host. CI workflow written (`.github/workflows/defold.yml`), not yet run on GitHub |
 | 1 · engine core | Mostly done. Open: the decode stall (below), separate world and interface scaling (no interface exists yet), on-device numbers |
 | 2 · characters, look, interface | The bunny rig walks the hall with its chest bow; costumes switch by mesh. Other bodies, shadows, idle motion, interface, audio, accessibility open |
-| 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client, server sign-in for installed apps and native presence tickets (awaiting review), members' letters synced, photo uploads idempotent. Manifests and wiring into the game not started |
+| 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client, server sign-in for installed apps and native presence tickets (awaiting review), members' letters synced, photo uploads idempotent, replaced media retired after 30 days. Manifests and wiring into the game not started |
 | 4-7 | Not started |
 
 ## Phase 0
@@ -260,8 +260,14 @@ outfits from the server slot.
   server); the personal room's mailbox showed the synced progress.
 - Photo uploads take an optional `Idempotency-Key`: a retry returns the photo already saved, also for
   two retries racing (database test). `lua/net.lua` sends a request's key on every attempt and retries it.
-- Both changes add to the schema (`member_sessions.kind`, `member_native_codes`,
-  `pond_photos.request_key`); `npm run db:schema` was applied to the local development database, which
+- Replaced media is kept for older clients (plan 4.5): re-rendering a frame or sketch used to delete the
+  old files at once, so a client holding an older hall page got a 404. They are now retired
+  (`media_retired`) and deleted after 30 days (`MEDIA_RETENTION_DAYS`) by the worker's existing schedule
+  (`purgeRetiredMedia`), never while a piece names the key again. 2 database tests. Not done for 4.5:
+  revisioned manifests, a whole rendition set switching in one step, tombstones for withdrawn work, the
+  cache-age limit, owner-only media.
+- These changes add to the schema (`member_sessions.kind`, `member_native_codes`,
+  `pond_photos.request_key`, `media_retired`); `npm run db:schema` was applied to the local development database, which
   the dev server's member sign-in needed after the sign-in change.
 - Unrelated and already failing before these changes: the database test "starting over puts a full-size
   room back to a new closet" (expects 6, gets 12).

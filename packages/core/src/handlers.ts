@@ -1,4 +1,5 @@
 import { query, queryOne } from './infra/db.ts'
+import { retireMedia } from './media/retired.ts'
 import { FRAME_FORMAT, FRAME_VERSION, renderSinglePieceFrame } from './media/collage.ts'
 import { sealEpoch } from './domain/epoch.ts'
 import { ImageRejected, generateDerivatives } from './media/images.ts'
@@ -96,10 +97,8 @@ async function renderPieceFrame(row: DisplayPieceRow, storage: Storage): Promise
       where id = $1`,
     [row.piece_id, key, output.width, output.height, FRAME_VERSION, output.thumbhash],
   )
-  if (stale && stale !== key) {
-    await storage.remove(stale).catch(() => {})
-    await storage.remove(frameAvifKey(stale)).catch(() => {})
-  }
+  // Kept for the retention period: a client holding an older hall page still names the old file.
+  if (stale && stale !== key) await retireMedia([stale, frameAvifKey(stale)])
   return true
 }
 
@@ -120,7 +119,7 @@ async function renderPieceSketch(row: DisplayPieceRow, storage: Storage): Promis
       where id = $1`,
     [row.piece_id, key, output.width, output.height, SKETCH_VERSION],
   )
-  if (row.sketch_key && row.sketch_key !== key) await storage.remove(row.sketch_key).catch(() => {})
+  if (row.sketch_key && row.sketch_key !== key) await retireMedia([row.sketch_key])
 }
 
 export async function handleSealEpoch(): Promise<void> {

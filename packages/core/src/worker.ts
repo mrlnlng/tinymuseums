@@ -11,6 +11,7 @@ export {
   type SinglePieceInput,
   type SinglePieceOutput,
 } from './media/collage.ts'
+export { MEDIA_RETENTION_DAYS, purgeRetiredMedia, retireMedia } from './media/retired.ts'
 export {
   handleDerivatives,
   handleNotifyFollowers,

@@ -113,6 +113,39 @@ for (const piece of PIECES) {
   )
 }
 
+// Scenery past the entrance (cafe.ts, giftshop.ts, guestboard.ts, the hall's doors): streamed through the
+// art queue like the paintings, as the web loads it behind the hall, so the atlas stays one 4096x2048 page.
+const SCENERY = ['gift-shop', 'cafe/front', 'cafe/sign-removebg', 'cafe/menu', 'cafe/buy-matcha', 'cafe/thanks-board', 'cafe/cat-1', 'guestboard/board-hall', 'guestboard/sit-area', 'pond/forest-door', 'gallery-door']
+const sceneryRows = []
+for (const name of SCENERY) {
+  const packed = atlasRect(name)
+  const src = name === 'gallery-door' ? manifest.galleryDoor.src : packed ? packed.file : manifest.images[name].x2.src
+  const file = join(immutable, src)
+  let image = sharp(readFileSync(file))
+  if (packed) image = image.extract({ left: packed.rect[0], top: packed.rect[1], width: packed.rect[2], height: packed.rect[3] })
+  const full = await image.png().toBuffer({ resolveWithObject: true })
+  const id = `scenery-${flat(name)}`
+  for (const tier of TIERS) {
+    const out = join(app, `assets/pieces/${id}@${tier}.png`)
+    const t = await sharp(full.data).resize({ width: tier, height: tier, fit: 'inside', withoutEnlargement: true }).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer({ resolveWithObject: true })
+    writeFileSync(out, t.data)
+    sceneryRows.push(`| ${id} | \`${rel(file)}\`${packed ? ` rect ${packed.rect.join(',')}` : ''} | ${tier} | ${t.info.width}x${t.info.height} | ${t.data.length} | \`${rel(out)}\` | \`${sha(t.data)}\` |`)
+  }
+}
+
+// The plaque cut where board.ts stretchedBoard cuts it (CUTS), so a sign stretches only its middle.
+const plaquePng = readFileSync(join(app, 'assets/hall/plaque.png'))
+const plaqueW = (await sharp(plaquePng).metadata()).width
+const CUTS = [0, 0.28, 0.72, 1]
+for (const [i, part] of ['l', 'm', 'r'].entries()) {
+  const left = Math.round(CUTS[i] * plaqueW), right = Math.round(CUTS[i + 1] * plaqueW)
+  const out = join(app, `assets/hall/plaque-${part}.png`)
+  const png = await sharp(plaquePng).extract({ left, top: 0, width: right - left, height: (await sharp(plaquePng).metadata()).height }).png().toBuffer({ resolveWithObject: true })
+  writeFileSync(out, png.data)
+  ids.push(`plaque-${part}`)
+  rows.push(`| plaque-${part} | \`${rel(join(app, 'assets/hall/plaque.png'))}\` x ${left}-${right} | ${plaqueW} wide | \`${sha(plaquePng)}\` | \`${rel(out)}\` ${png.info.width}x${png.info.height} | \`${sha(png.data)}\` |`)
+}
+
 writeFileSync(
   join(app, 'assets/hall/hall.atlas'),
   ids.map((id) => `images {\n  image: "/assets/hall/${id}.png"\n}\n`).join('') +
@@ -190,6 +223,14 @@ original then each tier scaled back up (left to right: original, ${TIERS.join(',
 | Id | Tier (long edge) | Size | Bytes | Decoded bytes | Output | Output sha256 |
 | --- | --- | --- | --- | --- | --- | --- |
 ${tierRows.join('\n')}
+
+## Scenery past the entrance: streamed like the paintings
+
+The cafe, gift shop, guest board and door art, cut from the scenery sheets at @2x and never enlarged.
+
+| Id | Source | Tier | Size | Bytes | Output | Output sha256 |
+| --- | --- | --- | --- | --- | --- | --- |
+${sceneryRows.join('\n')}
 
 ## Hit masks
 

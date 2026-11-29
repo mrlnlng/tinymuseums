@@ -24,6 +24,9 @@ Inputs: `apps/web/src/generated/asset-manifest.json` (sha256 `88584e3eecd34d256f
 | pedestal-5 | `apps/web/public/immutable/atlas-entrance-avif-q62@2x.a9cd393b17.webp` rect 1163,438,291,460 | 1500x1376 | `a9cd393b17c6908fb15081aa25b334153f7c3804b76b2bf348806a05e182c14e` | `apps/visitor-defold/assets/hall/pedestal-5.png` 291x460 | `109e7afdfc9505ebe68e88e207143ddd095dc7585440bc28a3e737c1e09b975a` |
 | frame | `apps/web/public/immutable/frame@2x.614c7157bc.webp` | 694x980 | `614c7157bce0f3379ee151c1cd1441d4babb36631ba01e58040b5d8aa078cfa8` | `apps/visitor-defold/assets/hall/frame.png` 347x490 | `e4d8c33436c06900c5c3771aa959c4c5f0df59ffc33aace9c95c8e36570be9e8` |
 | frame-landscape | `apps/web/public/immutable/frame-landscape@2x.d8bfec309b.webp` | 829x587 | `d8bfec309b7c8d665a380adf331d188e0b80b8eae9b1666ee751aa6f967711ee` | `apps/visitor-defold/assets/hall/frame-landscape.png` 415x294 | `a2ec160738904fe27df569640e3da251f72acb83c76dfd8e6838c5284dcd3f09` |
+| plaque-l | `apps/visitor-defold/assets/hall/plaque.png` x 0-227 | 811 wide | `81030d18ad672b384d03039d7337d3d4d7e555619d11470a321410f4150ca484` | `apps/visitor-defold/assets/hall/plaque-l.png` 227x400 | `81d19be7e647245f8856ecc103652795b2a5766dc33a5aea658951673a7c4ded` |
+| plaque-m | `apps/visitor-defold/assets/hall/plaque.png` x 227-584 | 811 wide | `81030d18ad672b384d03039d7337d3d4d7e555619d11470a321410f4150ca484` | `apps/visitor-defold/assets/hall/plaque-m.png` 357x400 | `22d7865beec321701715ab089e03e27d37f10d7dfe386219a1b149bb88126d92` |
+| plaque-r | `apps/visitor-defold/assets/hall/plaque.png` x 584-811 | 811 wide | `81030d18ad672b384d03039d7337d3d4d7e555619d11470a321410f4150ca484` | `apps/visitor-defold/assets/hall/plaque-r.png` 227x400 | `760ad6b8e8fbada024ba571a7a8a7b76e84b5c9f9108a6c3e040746e0026ac35` |
 
 ## First gallery bay paintings (epoch 33, slots 0-3): the additive PNG derivative, served at runtime
 
@@ -59,6 +62,35 @@ original then each tier scaled back up (left to right: original, 640, 1024): `ap
 | piece-d4e24f47 | 640 | 453x640 | 440541 | 1159680 | `apps/visitor-defold/assets/pieces/piece-d4e24f47@640.png` | `7d910a2ec2bc07399d8ff485500f0ed6c769f0e92a3618758afda912e0709cb4` |
 | piece-d4e24f47 | 1024 | 725x1024 | 983855 | 2969600 | `apps/visitor-defold/assets/pieces/piece-d4e24f47@1024.png` | `19256727a44250ee1bb964b56482a63e182e1ecc9497c29e4b228807a39890a7` |
 | piece-d4e24f47 | original (close-up only) | 821x1160 | 1630883 | 3809440 | `apps/visitor-defold/assets/pieces/piece-d4e24f47.png` | `f87469d0b477df9b5723ffbcfd0006318cc50915b45615b07cb4f32fd7d754db` |
+
+## Scenery past the entrance: streamed like the paintings
+
+The cafe, gift shop, guest board and door art, cut from the scenery sheets at @2x and never enlarged.
+
+| Id | Source | Tier | Size | Bytes | Output | Output sha256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| scenery-gift-shop | `apps/web/public/immutable/atlas-scenery-webp-near@2x.ca01c2a277.webp` rect 18,18,1104,836 | 640 | 640x485 | 280921 | `apps/visitor-defold/assets/pieces/scenery-gift-shop@640.png` | `b99e2997ec87e30c0ce6fa37807769cb4774f4ca1dbdd608d2e6b2decab4ef1e` |
+| scenery-gift-shop | `apps/web/public/immutable/atlas-scenery-webp-near@2x.ca01c2a277.webp` rect 18,18,1104,836 | 1024 | 1024x775 | 560948 | `apps/visitor-defold/assets/pieces/scenery-gift-shop@1024.png` | `dd7ace7c13976d0ddc4d923931dcedfdf289b076f23315d628e860451bdaa3cc` |
+| scenery-cafe-front | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 18,798,1070,496 | 640 | 640x297 | 153557 | `apps/visitor-defold/assets/pieces/scenery-cafe-front@640.png` | `6185d89a37c5b49ec5529016145c7fb9bbce746a3cc98cb734f17da18d054319` |
+| scenery-cafe-front | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 18,798,1070,496 | 1024 | 1024x475 | 298278 | `apps/visitor-defold/assets/pieces/scenery-cafe-front@1024.png` | `a091dcae4770914bd23c4785cac78f989c3718e9749b1c7b6f9216493829294f` |
+| scenery-cafe-sign-removebg | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 1387,18,779,159 | 640 | 640x131 | 31711 | `apps/visitor-defold/assets/pieces/scenery-cafe-sign-removebg@640.png` | `31eb5f14c4c40c076056b0d330dc25e50ff6b2a92df55b316a4646c296fed16a` |
+| scenery-cafe-sign-removebg | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 1387,18,779,159 | 1024 | 779x159 | 30173 | `apps/visitor-defold/assets/pieces/scenery-cafe-sign-removebg@1024.png` | `b0d5996d50d1698c76f3d1f4a376166f7afc499aac1b8997b0fc903750358d65` |
+| scenery-cafe-menu | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 1582,1237,380,263 | 640 | 380x263 | 42772 | `apps/visitor-defold/assets/pieces/scenery-cafe-menu@640.png` | `43b9e3f72f61652c8cd7e648897df1c5e21083f57a74c7538b5f1605cf67ab75` |
+| scenery-cafe-menu | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 1582,1237,380,263 | 1024 | 380x263 | 42772 | `apps/visitor-defold/assets/pieces/scenery-cafe-menu@1024.png` | `43b9e3f72f61652c8cd7e648897df1c5e21083f57a74c7538b5f1605cf67ab75` |
+| scenery-cafe-buy-matcha | `apps/web/public/immutable/atlas-scenery-webp-near@2x.ca01c2a277.webp` rect 18,874,640,422 | 640 | 640x422 | 68401 | `apps/visitor-defold/assets/pieces/scenery-cafe-buy-matcha@640.png` | `ece9c72e510aa645feb819ebc928813260e410e2249f5769e87ece5290ad9f11` |
+| scenery-cafe-buy-matcha | `apps/web/public/immutable/atlas-scenery-webp-near@2x.ca01c2a277.webp` rect 18,874,640,422 | 1024 | 640x422 | 68401 | `apps/visitor-defold/assets/pieces/scenery-cafe-buy-matcha@1024.png` | `ece9c72e510aa645feb819ebc928813260e410e2249f5769e87ece5290ad9f11` |
+| scenery-cafe-thanks-board | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 1212,1237,350,420 | 640 | 350x420 | 73749 | `apps/visitor-defold/assets/pieces/scenery-cafe-thanks-board@640.png` | `5b17a18ab2610cbf30059b6b04e68acbbd6cb1dab53de437cdf1442fc1fa4ac5` |
+| scenery-cafe-thanks-board | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 1212,1237,350,420 | 1024 | 350x420 | 73749 | `apps/visitor-defold/assets/pieces/scenery-cafe-thanks-board@1024.png` | `5b17a18ab2610cbf30059b6b04e68acbbd6cb1dab53de437cdf1442fc1fa4ac5` |
+| scenery-cafe-cat-1 | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 1387,197,418,500 | 640 | 418x500 | 65496 | `apps/visitor-defold/assets/pieces/scenery-cafe-cat-1@640.png` | `686e70273e53f9c0e6a208dad10309d4e743455a30535c473f1184cf4e2da93c` |
+| scenery-cafe-cat-1 | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 1387,197,418,500 | 1024 | 418x500 | 65496 | `apps/visitor-defold/assets/pieces/scenery-cafe-cat-1@1024.png` | `686e70273e53f9c0e6a208dad10309d4e743455a30535c473f1184cf4e2da93c` |
+| scenery-guestboard-board-hall | `apps/web/public/immutable/atlas-scenery-webp-lossless@2x.df612078dd.webp` rect 18,18,720,555 | 640 | 640x493 | 81322 | `apps/visitor-defold/assets/pieces/scenery-guestboard-board-hall@640.png` | `597c6c4daa849ca652bcb822c2ea506fbf091781890602b7f0e654f06d3cb22f` |
+| scenery-guestboard-board-hall | `apps/web/public/immutable/atlas-scenery-webp-lossless@2x.df612078dd.webp` rect 18,18,720,555 | 1024 | 720x555 | 44163 | `apps/visitor-defold/assets/pieces/scenery-guestboard-board-hall@1024.png` | `1de2fc256c9ca7f59c7f40d1aedb7327502567d410a161899afb76110241fe6e` |
+| scenery-guestboard-sit-area | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 18,18,1349,760 | 640 | 640x361 | 135490 | `apps/visitor-defold/assets/pieces/scenery-guestboard-sit-area@640.png` | `689db97aa32447dc9bcf3a8fbc3520b54742ed92830c1aeda9ce2df9f95d93cd` |
+| scenery-guestboard-sit-area | `apps/web/public/immutable/atlas-scenery-avif-q62@2x.6d95eabd18.webp` rect 18,18,1349,760 | 1024 | 1024x577 | 253503 | `apps/visitor-defold/assets/pieces/scenery-guestboard-sit-area@1024.png` | `d87870f1562e1a88ced133a387d08a9abde5d4c72d18e4bbd193f43cdbc3d679` |
+| scenery-pond-forest-door | `apps/web/public/immutable/pond-forest-door@2x.404d21d202.webp` | 640 | 430x640 | 157636 | `apps/visitor-defold/assets/pieces/scenery-pond-forest-door@640.png` | `5ea8c505e36317f40715b11bed37f26c439b7020e6fe82411e89c25b09f7dbdf` |
+| scenery-pond-forest-door | `apps/web/public/immutable/pond-forest-door@2x.404d21d202.webp` | 1024 | 688x1024 | 308217 | `apps/visitor-defold/assets/pieces/scenery-pond-forest-door@1024.png` | `1f8b63585130132a059f77695654842247c4575063d30acfac0391e30c01c60f` |
+| scenery-gallery-door | `apps/web/public/immutable/atelier-door.dbe7c2dc1d.webp` | 640 | 448x640 | 137406 | `apps/visitor-defold/assets/pieces/scenery-gallery-door@640.png` | `2d970ab6ce6dfede350504e286584c8024752008ed747bf60408d2ea8224ea8f` |
+| scenery-gallery-door | `apps/web/public/immutable/atelier-door.dbe7c2dc1d.webp` | 1024 | 716x1024 | 241687 | `apps/visitor-defold/assets/pieces/scenery-gallery-door@1024.png` | `a2462a8a3b90958616440a9acb46d54e91e003483991d0cfaab03268b8ca10e4` |
 
 ## Hit masks
 

@@ -49,6 +49,15 @@ images {
 images {
   image: "/assets/hall/frame-landscape.png"
 }
+images {
+  image: "/assets/hall/plaque-l.png"
+}
+images {
+  image: "/assets/hall/plaque-m.png"
+}
+images {
+  image: "/assets/hall/plaque-r.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

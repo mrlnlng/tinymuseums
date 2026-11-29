@@ -17,6 +17,25 @@ local PEDESTALS = {
 local PEDESTAL = { h = 1.55, y = 0.6, z = 0.3 } -- config.ts:68-71
 -- A withdrawn slot whose work was never framed (GET /api/hall?stable=1 canvas null): the usual portrait size.
 local WITHDRAWN_CANVAS = { w = 2.0525, h = 2.9 }
+-- Scenery streamed like the paintings (assets/pieces/scenery-*); aspects are the @2x art's.
+local function streamed(items, key, name, art, x, y, h, aspect, z, w)
+  items[#items + 1] = { key = key, name = name, x = x, y = y, w = w or h * aspect, h = w and w / aspect or h, z = z,
+    interactive = false, remote = "pieces/scenery-" .. art }
+end
+-- A plaque stretched across its middle third only (board.ts stretchedBoard, CUTS 0.28 / 0.72).
+local function sign(items, key, x, y, w, h, z)
+  local natural = h * PLAQUE.aspect
+  local ends = 0.28 * natural
+  local mid = math.max(0.44 * natural, w - 2 * ends)
+  local left = x - (2 * ends + mid) / 2
+  items[#items + 1] = { key = key .. "l", name = "plaque-l", x = left + ends / 2, y = y, w = ends, h = h, z = z, interactive = false }
+  items[#items + 1] = { key = key .. "m", name = "plaque-m", x = left + ends + mid / 2, y = y, w = mid, h = h, z = z, interactive = false }
+  items[#items + 1] = { key = key .. "r", name = "plaque-r", x = left + ends + mid + ends / 2, y = y, w = ends, h = h, z = z, interactive = false }
+end
+-- door-art.ts doorArtUrl: forest -> pond/forest-door, front -> the entrance door, else the gallery door.
+local DOOR_ART = { forest = { "pond-forest-door", 1169 / 1740 }, front = { nil, 633 / 858 } }
+local GALLERY_DOOR_ART = { "gallery-door", 1112 / 1590 }
+
 -- Fetch the next page once the camera is this close to the end of what is known (scene.ts loads ahead).
 M.PREFETCH = 16 -- config.ts loading.prefetchAheadUnits
 
@@ -30,12 +49,12 @@ end
 
 -- doors: doors.json or GET /api/bootstrap entries { x, width, height, under }.
 function M.new(doors)
-  return setmetatable({ doors = spans_of(doors), slots = {}, next_index = 0, epoch = nil, loading = false }, { __index = M })
+  return setmetatable({ doors = spans_of(doors), door_defs = doors or {}, slots = {}, next_index = 0, epoch = nil, loading = false }, { __index = M })
 end
 
 -- The live doors (GET /api/bootstrap) replacing the bundled ones; build() lays the hall out again.
 function M:set_doors(doors)
-  self.doors = spans_of(doors)
+  self.doors, self.door_defs = spans_of(doors), doors
 end
 
 -- A page as the route returns it. A page from another epoch means the hall changed under the visitor:
@@ -92,6 +111,40 @@ function M:build()
         interactive = true, mask = false, piece_id = d.pieceId, title = d.title, artist = d.artistName, slot = s.index,
         remote = "pieces/" .. name, placeholder = w > h and "frame-landscape" or "frame" }
       items[#items + 1] = { key = "q" .. i, name = "plaque", x = x, y = lift + plaque_y, w = PLAQUE.w, h = plaque_h, z = PLAQUE.z, interactive = false }
+    end
+  end
+  if layout.cafeX then -- cafe.ts createCafe; config.ts cafe
+    local x = layout.cafeX
+    streamed(items, "c1", "cafe-front", "cafe-front", x, 0.77, 2.3, 1070 / 496, 0.4)
+    streamed(items, "c2", "cafe-sign", "cafe-sign-removebg", x, 2.75, nil, 779 / 159, 0.3, 2.6)
+    streamed(items, "c3", "cafe-menu", "cafe-menu", x + 0.95, 1.95, 1.0, 380 / 263, 0.3)
+    streamed(items, "c4", "cafe-poster", "cafe-buy-matcha", x - 0.75, 1.9, 1.1, 640 / 422, 0.3)
+    streamed(items, "c5", "cafe-thanks", "cafe-thanks-board", x + 2.45, 2.4, 1.1, 350 / 420, 0.3)
+    -- shortcut: the cat holds its first frame; cycle cat-1..4 every 200 ms (catFrameMs) when it matters.
+    streamed(items, "c6", "cafe-cat", "cafe-cat-1", x + 0.55, 0.4 + 1.7 / 2, 1.7, 418 / 500, 0.3)
+  end
+  if layout.guestBoardX then -- guestboard.ts createGuestBoard; config.ts guestBoard
+    local x = layout.guestBoardX
+    streamed(items, "b1", "guest-board", "guestboard-board-hall", x, 1.93, nil, 720 / 555, 0.3, 3.0)
+    sign(items, "b2", x, 3.45, 1.993, 0.43, 0.2)
+    streamed(items, "b3", "guest-sit", "guestboard-sit-area", x + 0.072, 0.893, 2.47, 1349 / 760, 0.35)
+  end
+  if layout.giftShopX then -- giftshop.ts createGiftShop; config.ts giftShop
+    local x = layout.giftShopX
+    streamed(items, "g1", "gift-shop", "gift-shop", x, 1.16, 2.8, 1104 / 836, 0.4)
+    items[#items + 1] = { key = "g2", name = "plaque", x = x + 0.042, y = 3.654, w = 2.617, h = 1.28, z = 0.2, interactive = false }
+    sign(items, "g3", x - 0.048, 2.664, 1.993, 0.43, 0.2)
+  end
+  for i, d in ipairs(self.door_defs) do -- lobby-gallery-door.ts createHallDoors; gallery-door.ts
+    local art = DOOR_ART[d.style] or GALLERY_DOOR_ART
+    local h = (d.height or 2.8 * (d.scale or 1))
+    local w = d.width or h * art[2]
+    local y, z = Layout.HALL_DOOR_FOOT + h / 2, d.under and -0.42 or 0.2 -- INSET_DOOR_Z sits behind the floor
+    if art[1] then
+      items[#items + 1] = { key = "d" .. i, name = "door-" .. (d.id or i), x = d.x, y = y, w = w, h = h, z = z,
+        interactive = false, remote = "pieces/scenery-" .. art[1] }
+    else
+      items[#items + 1] = { key = "d" .. i, name = "door", x = d.x, y = y, w = w, h = h, z = z, interactive = false }
     end
   end
   for i, x in ipairs(layout.pedestalX) do

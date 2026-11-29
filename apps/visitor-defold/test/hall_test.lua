@@ -26,8 +26,31 @@ test("hall: pages add slots by index, and the layout grows to a complete hall", 
   eq(#l.centerX, 26); ok(l.giftShopX ~= nil)
   for i = 1, 12 do eq(l.centerX[i], l1.centerX[i]) end -- earlier paintings never move
   local paintings = 0
-  for _, it in ipairs(items) do if it.remote then paintings = paintings + 1 end end
+  for _, it in ipairs(items) do if it.piece_id then paintings = paintings + 1 end end
   eq(paintings, 26)
+end)
+
+test("hall: the cafe, guest board, gift shop and doors stand where the layout puts them", function()
+  local h = Hall.new({ { id = "atelier", x = -3.6, style = "gallery", scale = 1, width = 1.958, height = 2.8, under = false },
+    { id = "hall-pond-1", x = 17.3, style = "forest", scale = 0.3, width = 0.564, height = 0.84, under = true } })
+  h:add_page(page(33, 0, 12, 12))
+  local _, partial = h:build()
+  local by = {}
+  for _, it in ipairs(partial) do by[it.key] = it end
+  ok(not by.g1) -- no gift shop until the hall is complete
+  h:add_page(page(33, 12, 2, nil))
+  local l, items = h:build()
+  by = {}
+  for _, it in ipairs(items) do by[it.key] = it end
+  eq(by.c1.x, l.cafeX); eq(by.c1.remote, "pieces/scenery-cafe-front")
+  eq(by.b1.x, l.guestBoardX); eq(by.g1.x, l.giftShopX)
+  -- The sign stretches its middle only: three slices meeting edge to edge, 1.993 wide in all.
+  local L, M, R = by.b2l, by.b2m, by.b2r
+  ok(math.abs((L.x - L.w / 2) + 1.993 - (R.x + R.w / 2)) < 1e-9 and math.abs(L.x + L.w / 2 - (M.x - M.w / 2)) < 1e-9)
+  eq(L.w, R.w)
+  eq(by.d1.remote, "pieces/scenery-gallery-door"); eq(by.d1.z, 0.2); eq(by.d1.name, "door-atelier")
+  eq(by.d2.remote, "pieces/scenery-pond-forest-door"); eq(by.d2.z, -0.42) -- set into the wall, its foot behind the floor
+  ok(math.abs(by.d2.y - (Layout.HALL_DOOR_FOOT + 0.42)) < 1e-9)
 end)
 
 test("hall: a page from another epoch resets the walk", function()

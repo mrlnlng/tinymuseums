@@ -1,0 +1,99 @@
+images {
+  image: "/assets/decor/away.png"
+}
+images {
+  image: "/assets/decor/badge.png"
+}
+images {
+  image: "/assets/decor/bar-fill.png"
+}
+images {
+  image: "/assets/decor/bar-track.png"
+}
+images {
+  image: "/assets/decor/card.png"
+}
+images {
+  image: "/assets/decor/card-art.png"
+}
+images {
+  image: "/assets/decor/card-art-fish.png"
+}
+images {
+  image: "/assets/decor/card-art-wall.png"
+}
+images {
+  image: "/assets/decor/chip.png"
+}
+images {
+  image: "/assets/decor/chip-on.png"
+}
+images {
+  image: "/assets/decor/close.png"
+}
+images {
+  image: "/assets/decor/count.png"
+}
+images {
+  image: "/assets/decor/count-full.png"
+}
+images {
+  image: "/assets/decor/done.png"
+}
+images {
+  image: "/assets/decor/drawer.png"
+}
+images {
+  image: "/assets/decor/edge.png"
+}
+images {
+  image: "/assets/decor/enter.png"
+}
+images {
+  image: "/assets/decor/envelope.png"
+}
+images {
+  image: "/assets/decor/flip.png"
+}
+images {
+  image: "/assets/decor/icon-btn.png"
+}
+images {
+  image: "/assets/decor/mailbox.png"
+}
+images {
+  image: "/assets/decor/next.png"
+}
+images {
+  image: "/assets/decor/quest.png"
+}
+images {
+  image: "/assets/decor/quest-done.png"
+}
+images {
+  image: "/assets/decor/sheet.png"
+}
+images {
+  image: "/assets/decor/sheet-close.png"
+}
+images {
+  image: "/assets/decor/star-empty.png"
+}
+images {
+  image: "/assets/decor/star-full.png"
+}
+images {
+  image: "/assets/decor/tape.png"
+}
+images {
+  image: "/assets/decor/toast.png"
+}
+images {
+  image: "/assets/decor/toolbar.png"
+}
+images {
+  image: "/assets/decor/undo.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

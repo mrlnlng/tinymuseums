@@ -59,6 +59,8 @@ const SPECIMENS = {
   catch: ['<section class="decor-drawer" style="position:absolute;left:0;width:300px;bottom:auto;top:0;height:200px;animation:none;background:none;border:0;box-shadow:none"><div class="decor-catch" style="HIDE"></div></section>', '.decor-catch', 0],
   broom: ['<div class="room-actions" style="position:static"><button class="room-broom" style="animation:none"></button></div>', '.room-broom', 22],
   'broom-on': ['<div class="room-actions" style="position:static"><button class="room-broom is-active"></button></div>', '.room-broom', 26],
+  // The arrival plaque over a visitor's way in.
+  plaque: ['<span class="room-arrival-plaque" style="HIDE;position:static;display:inline-block">A</span>', '.room-arrival-plaque', 12],
   repair: [`<span class="room-repair-badge" style="visibility:visible;position:static"><svg viewBox="0 0 24 24"><g transform="rotate(-40 12 12)"><rect x="4.5" y="2.5" width="15" height="6.5" rx="1.8" /><rect x="10.4" y="8" width="3.2" height="13.5" rx="1.6" /></g></svg></span>`, '.room-repair-badge', 16],
 }
 for (const [id, w] of [['closet', 12], ['storeroom', 15], ['backroom', 17.5], ['studio', 20]]) {

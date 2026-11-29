@@ -587,6 +587,21 @@ local function keep_flush(self)
   html5.run(("window.__tmRoomFlush={url:%q,headers:{%s},body:%q}"):format(self.api_base .. "api/rooms/" .. self.view.slug .. "/draft", table.concat(headers, ","), body))
 end
 
+-- PersonalRoom.tsx onOnline: html5 counts the page's `online` events; while offline the room looks
+-- twice a second and saves at once when the count moves.
+local function watch_online(self, dt)
+  if not html5 or self.decor.state ~= "offline" then return end
+  self.online_wait = (self.online_wait or 0) - dt
+  if self.online_wait > 0 then return end
+  self.online_wait = 0.5
+  local n = html5.run("if(!window.__tmOnlineOn){window.__tmOnlineOn=1;window.__tmOnline=0;addEventListener('online',function(){window.__tmOnline++})}window.__tmOnline")
+  if self.online_seen and n ~= self.online_seen then
+    probe("TM_DECOR online")
+    Draft.online(self.decor)
+  end
+  self.online_seen = n
+end
+
 -- Messages -------------------------------------------------------------------------------------
 
 local function enter(self, mode)
@@ -798,6 +813,7 @@ function M.update(self, dt, fh, center_y)
     redraw(self)
   end
   keep_flush(self)
+  watch_online(self, dt)
   if s.finished then
     local f = s.finished
     s.finished = nil

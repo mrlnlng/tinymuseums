@@ -140,7 +140,7 @@ async function open(query = '') {
     const text = msg.text().trim()
     if (text.startsWith('TM_')) { lines.push(text); all.push(text) }
     else if (text === 'ERROR:RESOURCE: Empty resource path' || /status of 404/.test(text)) return
-    else if (msg.type() === 'error' || /ERROR/.test(text)) errors.push(text)
+    else if (msg.type() === 'error' || /ERROR/.test(text)) { errors.push(text); if (process.env.LAB_DEBUG) console.log('ERR ' + text) }
   })
   await page.goto(base + query)
 }
@@ -173,12 +173,26 @@ const camAtStart = 1.8 // the walk starts at DOOR_X + DOOR_CLEAR = 1.85, inside 
 // 1. A guest visits by address, and leaves by the door.
 await open('?room=r-cozy')
 check(Boolean(await waitFor(/^TM_PERSONAL r-cozy things=\d+ width=20 edit=false open=true/)), 'a guest sees r-cozy')
-await page.waitForTimeout(2500)
+const arrival = await waitFor(/^TM_ARRIVAL /, 3000)
+check(Boolean(arrival) && arrival.endsWith("'s room") && arrival.length > "TM_ARRIVAL 's room".length, `a visitor arrives under the plaque (${arrival})`)
+await page.waitForTimeout(1250)
+await page.screenshot({ path: join(out, 'arrival.png') })
+check(Boolean(await waitFor(/^TM_SIGNS dark plate=[\d.]+ name=[\d.]+ open=[\d.]+/, 1000)), `the signs take the room's dark (${lines.find((l) => l.startsWith('TM_SIGNS'))})`)
+await page.waitForTimeout(1300)
 await page.screenshot({ path: join(out, 'visit-cozy.png') })
 const door = toScreen(1.0, 1.0, camAtStart)
 lines.length = 0
 await press(door.x, door.y)
 check(Boolean(await waitFor(/^TM_ROOM enter hall/)), 'the door leads back to the hall')
+
+// 1b. A room that cannot be opened says so, and its line leads back to the museum.
+await open('?room=r-nowhere')
+check(Boolean(await waitFor(/^TM_PERSONAL fail r-nowhere 404/)), 'a room that is not there fails to load')
+await page.waitForTimeout(1500)
+await page.screenshot({ path: join(out, 'failed.png') })
+lines.length = 0
+await press(195, H - 32)
+check(Boolean(await waitFor(/^TM_ROOM enter hall/, 4000)), '"This room could not open. Back to the museum" leads back to the hall')
 
 // 2. The owner goes home by the house, and turns the sign.
 state.member = OWNER
@@ -266,6 +280,21 @@ check(Boolean(await waitFor(/^TM_LETTERS saved delivered=[2-9]/, 8000)) && state
 check(Boolean(await waitFor(/^TM_LETTERS waiting=2/)), 'the mailbox shows letters 1 and 2 (the earlier decoration completed letter 1 at once)')
 await page.waitForTimeout(800)
 await page.screenshot({ path: join(out, 'letter-1-waiting.png') })
+lines.length = 0
+await press(12 + 62.7 / 2, 12 + 55 / 2)
+check(Boolean(await waitFor(/^TM_LETTER open 1 /)), 'the mailbox opens the first waiting letter (1)')
+const nextAt = await waitFor(/^TM_LETTER next \d+,\d+ Next letter \(1 waiting\)/, 2000)
+check(Boolean(nextAt), 'with "Next letter (1 waiting)"')
+await page.waitForTimeout(600)
+await page.screenshot({ path: join(out, 'letter-next.png') })
+if (nextAt) {
+  const [nx, ny] = nextAt.split(' ')[2].split(',').map(Number)
+  await press(nx, ny)
+  check(Boolean(await waitFor(/^TM_LETTER open 2 /, 3000)), 'Next letter opens letter 2')
+  check(Boolean(await waitFor(/^TM_LETTERS saved .*opened=3/, 8000)) && state.letters?.doc.opened.includes(2), 'both openings are saved')
+}
+await press(195, 12)
+await page.waitForTimeout(500)
 errors.push(...pageErrors)
 
 // 6. The shop: try a wallpaper on, buy a thing (New! under All), and knock through to the storeroom.
@@ -392,8 +421,14 @@ await key('ArrowLeft')
 check(Boolean(await waitFor(/^TM_DECOR draft 0/, 5000)), 'offline, the save fails')
 await page.waitForTimeout(300)
 await page.screenshot({ path: join(out, 'offline.png') })
+lines.length = 0
+check(Boolean(await waitFor(/^TM_DECOR draft 0/, 3500)), 'it is retried 2 s later (still offline)')
+lines.length = 0
 state.offline = false
-check(Boolean(await waitFor(/^TM_DECOR draft 200/, 6000)), 'and is retried (2 s later) once the server answers')
+const backOnline = Date.now()
+await page.evaluate(() => window.dispatchEvent(new Event('online')))
+check(Boolean(await waitFor(/^TM_DECOR online/, 2000)) && Boolean(await waitFor(/^TM_DECOR draft 200/, 2000)) && Date.now() - backOnline < 3000,
+  `back online, it saves at once instead of waiting out the 4 s backoff (${Date.now() - backOnline} ms)`)
 // Closing the tab sends what is left with keepalive.
 await key('ArrowLeft')
 const sent = state.writes.length

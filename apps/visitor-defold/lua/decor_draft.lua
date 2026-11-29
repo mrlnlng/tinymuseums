@@ -60,6 +60,11 @@ function M.undo(s)
   return true
 end
 
+-- Back online (the page's `online` event): save at once instead of waiting out the backoff.
+function M.online(s)
+  if M.dirty(s) and not s.inflight then schedule(s, 0) end
+end
+
 -- The server's answer to a draft save of `sent`. Returns saved | conflict | rejected | failed | offline.
 function M.saved(s, sent, status, body)
   body = type(body) == "table" and body or {}

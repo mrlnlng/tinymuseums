@@ -109,3 +109,18 @@ test("decor_draft: a cleaned mess is gone from undo, and quiet publishes queue o
   s.finished = nil
   Draft.update(s, 0, h.send, h.publish); eq(#h.publishes, 2)
 end)
+
+test("decor_draft: coming back online saves at once instead of waiting out the backoff", function()
+  local s, h = Draft.new(A, 3), harness()
+  Draft.apply(s, B)
+  Draft.update(s, 0.8, h.send, h.publish); eq(#h.sends, 1)
+  h.sends[1].reply(0, nil)
+  eq(s.state, "offline")
+  Draft.update(s, 0.1, h.send, h.publish); eq(#h.sends, 1)
+  Draft.online(s)
+  Draft.update(s, 0.01, h.send, h.publish); eq(#h.sends, 2)
+  h.sends[2].reply(200, { version = 4 })
+  eq(s.state, "saved")
+  Draft.online(s)
+  Draft.update(s, 0.01, h.send, h.publish); eq(#h.sends, 2)
+end)

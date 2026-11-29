@@ -54,6 +54,8 @@ local function image_size(name)
   return size[1], size[2]
 end
 
+local shade_signs
+
 -- The dark of a dirty room, as one runtime texture (cozy.ts paintShade).
 local function paint_shade(self)
   local alpha, at = Room.shade(Room.light(self.arrangement), self.width)
@@ -123,6 +125,7 @@ local function show_arrangement(self)
   for _, tiles in pairs(self.tiles or {}) do for _, id in pairs(tiles) do go.delete(id) end end
   self.tiles = {}
   paint_shade(self)
+  if self.open_text_scale then shade_signs(self) end
 end
 
 -- Backdrop and wear tiles near the camera.
@@ -164,13 +167,54 @@ local function place_signs(self)
   go.set_position(vmath.vector3(S.open.x, S.open.y, 0.25), "open")
   go.set("open#sprite", "size", vmath.vector3(S.open.width, S.open.height, 0))
   go.set_position(vmath.vector3(S.open.x, S.open.y - 1.55 / 2 * em, 0.26), "open_text")
+  self.open_text_scale = em / 48
   go.set_scale(em / 48, "open_text")
 end
 
-local function show_open(self)
-  sprite.play_flipbook("open#sprite", self.open and "door-sign-open" or "door-sign-closed")
-  label.set_text("open_text#label", self.open and "Open" or "Closed")
-  go.set("open_text#label", "color", self.open and vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 1) or vmath.vector4(0xf6 / 255, 0xe2 / 255, 0xb8 / 255, 1))
+local function tint(self, sign, c)
+  local r, g, b = Room.sign_tint(self.sign_dark and self.sign_dark[sign] or 0)
+  return vmath.vector4(c.x * r, c.y * g, c.z * b, c.w)
+end
+
+local OPEN_INK, CLOSED_INK = vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 1), vmath.vector4(0xf6 / 255, 0xe2 / 255, 0xb8 / 255, 1)
+local function show_face(self, open)
+  sprite.play_flipbook("open#sprite", open and "door-sign-open" or "door-sign-closed")
+  label.set_text("open_text#label", open and "Open" or "Closed")
+  go.set("open_text#label", "color", tint(self, "open", open and OPEN_INK or CLOSED_INK))
+end
+
+-- The signs take the room's light where they hang (room.ts shade signFilter).
+shade_signs = function(self)
+  local light, S = Room.light(self.arrangement), Room.SIGNS
+  self.sign_dark = {}
+  for name, at in pairs(S) do self.sign_dark[name] = Room.darkness(light, self.width, at.x, at.y) end
+  local white = vmath.vector4(1, 1, 1, 1)
+  go.set("plate#label", "color", tint(self, "plate", self.plate_ink or go.get("plate#label", "color")))
+  go.set("name#sprite", "tint", tint(self, "name", white))
+  go.set("open#sprite", "tint", tint(self, "open", white))
+  go.set("name_text#label", "color", tint(self, "name", self.name_ink or go.get("name_text#label", "color")))
+  show_face(self, self.flip and self.flip.face or self.open)
+  probe(("TM_SIGNS dark plate=%.2f name=%.2f open=%.2f"):format(self.sign_dark.plate, self.sign_dark.name, self.sign_dark.open))
+end
+
+local function show_open(self, turning)
+  if turning then
+    self.flip = { t = 0, face = not self.open }
+  else
+    self.flip = nil
+    show_face(self, self.open)
+  end
+end
+
+local function step_flip(self, dt)
+  local f = self.flip
+  if not f then return end
+  f.t = f.t + dt
+  local w, turned = Room.flip_at(math.min(f.t, Room.FLIP_SECONDS))
+  if turned and f.face ~= self.open then f.face = self.open; show_face(self, self.open) end
+  go.set_scale(vmath.vector3(w, 1, 1), "open")
+  go.set_scale(vmath.vector3(self.open_text_scale * w, self.open_text_scale, 1), "open_text")
+  if f.t >= Room.FLIP_SECONDS then self.flip = nil end
 end
 
 local function build(self, view)
@@ -185,10 +229,14 @@ local function build(self, view)
   self.door = { x = Room.DOOR_X, y = Room.DOOR_BASE + door_h / 2, w = door_h * dw / dh, h = door_h }
   spawn("door", self.door.x, self.door.y, 0.2, self.door.w, self.door.h)
   place_signs(self)
+  self.plate_ink, self.name_ink = go.get("plate#label", "color"), go.get("name_text#label", "color")
   show_open(self)
   show_arrangement(self)
   self.max_x = self.width - Room.WALK_GAP
   self.ready = true
+  if not self.can_edit and type(view.ownerName) == "string" then
+    msg.post("controls#decor", "arrive", { name = view.ownerName })
+  end
   if self.can_edit then
     msg.post(ECONOMY, "subscribe") -- the owner's wallet: the shop, and the room's size (decor.lua)
     msg.post("controls#decor", "show", { mode = "idle", name = view.ownerName })
@@ -215,7 +263,8 @@ local function load_room(self)
     if type(boot) ~= "table" or type(boot.room) ~= "table" then
       probe("TM_PERSONAL fail " .. slug .. " " .. tostring(r.status))
       play("error")
-      return Session.enter("hall")
+      -- The API answers 404 for a private room too, so both show the page's own failure line.
+      return msg.post("controls#decor", "failed")
     end
     if boot.room.ownerName == json.null then boot.room.ownerName = nil end
     build(self, boot.room)
@@ -244,12 +293,12 @@ local function turn_sign(self)
   if self.turning then return end
   self.turning = true
   self.open = not self.open
-  show_open(self)
+  show_open(self, true)
   self.net:request({ method = "POST", path = "api/rooms/" .. self.view.slug .. "/open", body = json.encode({ open = self.open }), done = function(r)
     self.turning = false
     if r.outcome == "ok" then return play(self.open and "unlock" or "lock") end
     self.open = not self.open
-    show_open(self)
+    show_open(self, true)
     play("error")
   end })
 end
@@ -300,6 +349,7 @@ function update(self, dt)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
   if self.ready then sync_tiles(self, cx) end
+  step_flip(self, dt)
 
   local velocity = dt > 0 and (t.x - self.last_x) / dt or 0
   self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
@@ -323,6 +373,7 @@ end
 local function inside(box, x, y) return math.abs(x - box.x) <= box.w / 2 and math.abs(y - box.y) <= box.h / 2 end
 
 function on_message(self, message_id, message)
+  if message_id == hash("back") then return Session.enter("hall") end
   if Decor.on_message(self, message_id, message) and message_id == hash("decorate") then self.t:release() end
 end
 

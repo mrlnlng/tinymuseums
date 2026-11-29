@@ -17,6 +17,7 @@ local Spec = require "lua.cozy_spec"
 local Catalog = require "lua.catalog"
 local Session = require "main.session"
 local Shared = require "main.room.shared"
+local Room = require "lua.room"
 
 local ROOM = "/room#room"
 local AUDIO, QUESTS, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/quests#quests", "bootstrap:/economy#economy"
@@ -32,7 +33,7 @@ local DOTS = { saved = rgb("8fbf7a"), saving = rgb("e6b64a"), unsaved = rgb("e6b
 -- Corner radius of each picture's element, CSS px: the 9-slice keeps that much (and the shadow) whole.
 local RADIUS = { drawer = 21, chip = 15, ["chip-on"] = 15, count = 5.5, ["count-full"] = 5.5, card = 18,
   enter = 19, done = 15.4, ["icon-btn"] = 17, ["bar-track"] = 4, ["bar-fill"] = 4, mailbox = 20, badge = 10,
-  sheet = 10, ["sheet-close"] = 17, quest = 14, ["quest-done"] = 14, next = 17, toolbar = 20, toast = 17, edge = 14 }
+  sheet = 10, ["sheet-close"] = 17, quest = 14, ["quest-done"] = 14, next = 17, toolbar = 20, toast = 17, edge = 14, plaque = 6 }
 local TABS = {
   { id = "all", label = "All" }, { id = "furniture", label = "Furniture" }, { id = "wall", label = "Wall" },
   { id = "small", label = "Small things" }, { id = "fish", label = "Trophies" }, { id = "walls", label = "Room" },
@@ -311,6 +312,7 @@ local function open_letter(self, letter)
     local nt = text(self, "ui", rgb("6b4500"), "sheet", pivot)
     set_text(self, nt, label, UI.FONT.next, r.x + r.w / 2, r.y + 17, gui.PIVOT_CENTER, origin)
     self.next_btn = nb
+    probe(("TM_LETTER next %.0f,%.0f %s"):format(r.x + r.w / 2, r.y + 17, label))
   end
 end
 
@@ -931,8 +933,89 @@ end
 
 -- Lifecycle --------------------------------------------------------------------------------------
 
+-- A visitor's arrival (PersonalRoom.tsx room-arrival): the dark opens from a ring round the way in
+-- (room-arrival-iris, 2.6 s) under the plaque "<owner>'s room" (room-arrival-plaque).
+local ARRIVAL, IRIS_TEX, IRIS_R = 2.6, 256, 120
+local IRIS = { { 0, 0 }, { 0.3, 110 }, { 0.65, 150 }, { 1, nil } } -- nil: 150vmax
+local function keyframes(frames, t, ease)
+  for i = 2, #frames do
+    local a, b = frames[i - 1], frames[i]
+    if t <= b[1] then return a, b, Room.bezier(ease[1], ease[2], ease[3], ease[4], (t - a[1]) / (b[1] - a[1])) end
+  end
+  return frames[#frames - 1], frames[#frames], 1
+end
+
+local function iris_texture(self)
+  if self.iris_tex then return end
+  local px, c = {}, IRIS_TEX / 2
+  for y = 0, IRIS_TEX - 1 do
+    for x = 0, IRIS_TEX - 1 do
+      local d = math.sqrt((x + 0.5 - c) ^ 2 + (y + 0.5 - c) ^ 2)
+      px[#px + 1] = string.char(255, 255, 255, math.floor(math.max(0, math.min(1, d - IRIS_R)) * 255 + 0.5))
+    end
+  end
+  gui.new_texture("iris", IRIS_TEX, IRIS_TEX, "rgba", table.concat(px))
+  self.iris_tex = true
+end
+
+local function arrive(self, name)
+  clear_group(self, "arrival")
+  iris_texture(self)
+  local dark = rgb("2a1410", 0.92)
+  self.arrival = { t = 0, hole = plain(self, dark, "arrival"), bands = {} }
+  gui.set_texture(self.arrival.hole, "iris")
+  for i = 1, 4 do self.arrival.bands[i] = plain(self, dark, "arrival") end
+  local label = name .. "'s room"
+  local w = width_of(hash("title"), label, 22) + 52
+  local top = 56 + self.safe.top
+  local plaque = picture(self, "plaque", "arrival")
+  local words = text(self, "title", rgb("4a2b1f"), "arrival")
+  self.arrival.plaque, self.arrival.words = plaque, words
+  self.arrival.box = { x = self.W / 2 - w / 2, y = top, w = w, h = 71 }
+  self.arrival.label = label
+  probe("TM_ARRIVAL " .. label)
+end
+
+local function step_arrival(self, dt)
+  local a = self.arrival
+  if not a then return end
+  a.t = a.t + dt
+  local t = math.min(1, a.t / ARRIVAL)
+  local from, to, k = keyframes(IRIS, t, { 0.5, 0, 0.3, 1 })
+  local r = (from[2] or 0) + ((to[2] or 1.5 * math.max(self.W, self.H)) - (from[2] or 0)) * k
+  local op = t <= 0.65 and 1 or 1 - Room.bezier(0.5, 0, 0.3, 1, (t - 0.65) / 0.35)
+  local cx, cy, half = self.W / 2, self.H * 0.68, r * IRIS_TEX / 2 / IRIS_R
+  local dark = rgb("2a1410", 0.92 * op)
+  place_box(self, a.hole, { x = cx - half, y = cy - half, w = half * 2, h = half * 2 })
+  local far = 4 * math.max(self.W, self.H)
+  local rects = { { x = -far, y = -far, w = 2 * far + self.W, h = far + cy - half }, { x = -far, y = cy + half, w = 2 * far + self.W, h = far + self.H },
+    { x = -far, y = cy - half, w = far + cx - half, h = half * 2 }, { x = cx + half, y = cy - half, w = far + self.W, h = half * 2 } }
+  gui.set_color(a.hole, dark)
+  for i, n in ipairs(a.bands) do place_box(self, n, rects[i]); gui.set_color(n, dark) end
+  -- room-arrival-plaque: in from 10 px up by 15%, held to 75%, gone by the end, each step eased.
+  local pf, pt, pk = keyframes({ { 0, 0, -10 }, { 0.15, 1, 0 }, { 0.75, 1, 0 }, { 1, 0, 0 } }, t, { 0.25, 0.1, 0.25, 1 })
+  local alpha, dy = pf[2] + (pt[2] - pf[2]) * pk, pf[3] + (pt[3] - pf[3]) * pk
+  local b = a.box
+  place_picture(self, a.plaque, "plaque", { x = b.x, y = b.y + dy, w = b.w, h = b.h })
+  gui.set_color(a.plaque, vmath.vector4(1, 1, 1, alpha))
+  set_text(self, a.words, a.label, 22, self.W / 2, b.y + dy + 10 + 49 / 2, gui.PIVOT_CENTER)
+  local c = rgb("4a2b1f", alpha)
+  gui.set_color(a.words, c)
+  if t >= 1 then clear_group(self, "arrival"); self.arrival = nil end
+end
+
+-- A room that could not open (PersonalRoom.tsx error): one line at the foot, its link back to the museum.
+local function show_failed(self)
+  clear_group(self, "failed")
+  -- No room behind it: the page's own colour (globals.css --surround).
+  place_box(self, plain(self, rgb("e3d2b6"), "failed"), { x = 0, y = 0, w = self.W, h = self.H })
+  local line = text(self, "ui", SCRIPT, "failed")
+  set_text(self, line, "This room could not open. Back to the museum", 16, self.W / 2, self.H - 24 - self.safe.bottom - 7.5, gui.PIVOT_CENTER)
+  self.failed = line
+end
+
 function init(self)
-  self.groups = { idle = {}, drawer = {}, chips = {}, cards = {}, toolbar = {}, toast = {}, sheet = {}, broom = {}, fx = {}, notice = {} }
+  self.groups = { idle = {}, drawer = {}, chips = {}, cards = {}, toolbar = {}, toast = {}, sheet = {}, broom = {}, fx = {}, notice = {}, arrival = {}, failed = {} }
   self.W, self.H = gui.get_width(), gui.get_height()
   self.safe = { top = 0, right = 0, bottom = 0, left = 0 }
   self.tab = "all"
@@ -979,6 +1062,7 @@ function update(self, dt)
   end
   -- The room's overlays, the broom as the mess comes and goes, and the puffs it asked for.
   draw_fx(self)
+  step_arrival(self, dt)
   local fx = Shared.fx
   if fx and self.mode == "idle" then
     local want = fx.dirty > 0 and "idle" or nil
@@ -1008,6 +1092,8 @@ function update(self, dt)
 end
 
 function on_message(self, message_id, message)
+  if message_id == hash("arrive") then return arrive(self, message.name) end
+  if message_id == hash("failed") then return show_failed(self) end
   if message_id == hash("show") then
     self.name = message.name or self.name
     if message.mode == "idle" and not self.letters_started then
@@ -1042,6 +1128,10 @@ local function card_at(self, action)
 end
 
 function on_input(self, action_id, action)
+  if self.failed then
+    if action_id == PRESS and action.released then play("click"); msg.post(ROOM, "back") end
+    return action_id == PRESS
+  end
   -- A card being carried into the room: the room has the pointer until it is let go.
   if self.carrying then
     if action_id == PRESS and action.released then self.carrying = false end

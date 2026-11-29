@@ -110,6 +110,9 @@ images {
   image: "/assets/decor/next.png"
 }
 images {
+  image: "/assets/decor/plaque.png"
+}
+images {
   image: "/assets/decor/quest.png"
 }
 images {

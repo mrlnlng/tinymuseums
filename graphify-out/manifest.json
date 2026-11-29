@@ -116,9 +116,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/api/hall/route.ts": {
-    "mtime": 1795924261.7496269,
-    "seen": 1795924557.3209023,
-    "ast_hash": "3a869133090cde23f2bbd9fc6cb7e4a2",
+    "mtime": 1795925607.6219893,
+    "seen": 1795926498.3581965,
+    "ast_hash": "646e9fa8857c220628abe1fdfd695a20",
     "semantic_hash": ""
   },
   "apps/web/src/app/api/me/delete/route.ts": {
@@ -176,10 +176,10 @@
     "semantic_hash": "cd025a62c64bbe2045dc9ee8322a4099"
   },
   "apps/web/src/app/api/media/[...key]/route.ts": {
-    "mtime": 1789968011.0426538,
-    "seen": 1793430503.3301651,
-    "ast_hash": "cf80efe8b0205f8082003cc07125dc4f",
-    "semantic_hash": "cf80efe8b0205f8082003cc07125dc4f"
+    "mtime": 1795925607.6224086,
+    "seen": 1795926498.358206,
+    "ast_hash": "4c91bc80bbc6bfd98c719b54ada068ee",
+    "semantic_hash": ""
   },
   "apps/web/src/app/api/pieces/[id]/inquire/route.ts": {
     "mtime": 1789275903.6069572,
@@ -260,9 +260,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/page.tsx": {
-    "mtime": 1795765756.3759654,
-    "seen": 1795765940.8174312,
-    "ast_hash": "dbf32ad277287032e58b5238e55bd293",
+    "mtime": 1795925607.623097,
+    "seen": 1795926498.3582597,
+    "ast_hash": "8b325c8bf42f0cc5cd95f66e2adb6258",
     "semantic_hash": ""
   },
   "apps/web/src/app/q/[token]/route.ts": {
@@ -482,9 +482,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/components/Museum.tsx": {
-    "mtime": 1795890024.226835,
-    "seen": 1795891765.8750825,
-    "ast_hash": "85c1ce4a6fdcf9ffd7bc7bd6e03c725a",
+    "mtime": 1795925607.623704,
+    "seen": 1795926498.358314,
+    "ast_hash": "3e4d67ee4cf57fbdfa17a9d1b0469e34",
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/components/RigPreview.tsx": {
@@ -512,10 +512,10 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/lib/slice.ts": {
-    "mtime": 1792464534.4631732,
-    "seen": 1793430503.3322918,
-    "ast_hash": "84e4c28df85b6c37000a8a6416f310cf",
-    "semantic_hash": "84e4c28df85b6c37000a8a6416f310cf"
+    "mtime": 1795925607.623704,
+    "seen": 1795926498.3583193,
+    "ast_hash": "9309fad26c419641e4a515b49a28cea2",
+    "semantic_hash": ""
   },
   "apps/web/src/features/hall/scene/assets.ts": {
     "mtime": 1795765904.0319598,
@@ -692,9 +692,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/scene/scene.ts": {
-    "mtime": 1795487045.1351304,
-    "seen": 1795487190.408816,
-    "ast_hash": "4fc5a76a610cfba439e527a3a27d8d44",
+    "mtime": 1795925607.623704,
+    "seen": 1795926498.358363,
+    "ast_hash": "c5733e9f9c792fe85309d61680f8b0cd",
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/scene/sitting.ts": {
@@ -1154,9 +1154,9 @@
     "semantic_hash": "221f1ac70c6c7ff7ec17a17eb51789da"
   },
   "packages/core/src/domain/epoch.ts": {
-    "mtime": 1795924256.4358494,
-    "seen": 1795924557.3213549,
-    "ast_hash": "7bb41ae0bd2f91f9aa1b6a0f03eace43",
+    "mtime": 1795925607.6266923,
+    "seen": 1795926498.358592,
+    "ast_hash": "09f5d5c814fdcdbc17576707fb238a32",
     "semantic_hash": ""
   },
   "packages/core/src/domain/gallery.ts": {
@@ -1244,9 +1244,9 @@
     "semantic_hash": ""
   },
   "packages/core/src/index.ts": {
-    "mtime": 1795924261.7403092,
-    "seen": 1795924557.3213792,
-    "ast_hash": "983a09ff4ee41154c4075ba5794ac069",
+    "mtime": 1795925607.6268175,
+    "seen": 1795926498.3586144,
+    "ast_hash": "81ede0610600bd09bc5cc4cde66cd3e2",
     "semantic_hash": ""
   },
   "packages/core/src/infra/db.ts": {
@@ -1400,9 +1400,9 @@
     "semantic_hash": "1b34438bbb0891b02a8a1662f1322a8e"
   },
   "packages/core/src/types.ts": {
-    "mtime": 1795924246.4421995,
-    "seen": 1795924557.321423,
-    "ast_hash": "11820cc174986b5ddc527b20bfb8f613",
+    "mtime": 1795925607.6281652,
+    "seen": 1795926498.3586564,
+    "ast_hash": "ebdae4c55cc710431cb3100443dbb09e",
     "semantic_hash": ""
   },
   "packages/core/src/visit-features.ts": {
@@ -3092,9 +3092,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/hall/room.ts": {
-    "mtime": 1795765926.3961968,
-    "seen": 1795765940.8176243,
-    "ast_hash": "54ebfbd3005beb00db3c467265994d9c",
+    "mtime": 1795925607.6238174,
+    "seen": 1795926498.3584664,
+    "ast_hash": "2569c59952954cb9ee7bb5b87e0810bb",
     "semantic_hash": ""
   },
   "apps/web/src/features/rooms/MuseumStage.tsx": {
@@ -3296,9 +3296,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/museum/(hall)/page.tsx": {
-    "mtime": 1795394257.7179418,
-    "seen": 1795394940.127284,
-    "ast_hash": "d267cdb733a0ad1d9114ed2bae007029",
+    "mtime": 1795925607.623097,
+    "seen": 1795926498.3582501,
+    "ast_hash": "1effcf9b59b93dfbd578aedc23ab5d0c",
     "semantic_hash": ""
   },
   "packages/core/src/economy/pond.test.ts": {
@@ -7310,9 +7310,9 @@
     "semantic_hash": ""
   },
   "packages/core/src/domain/pond-photos.ts": {
-    "mtime": 1795921288.3552222,
-    "seen": 1795921533.0524008,
-    "ast_hash": "59f04e25f493225397c6a605e016ed42",
+    "mtime": 1795925607.6268175,
+    "seen": 1795926498.358597,
+    "ast_hash": "ed717bd9b713bf016ba9877d9dd7eed8",
     "semantic_hash": ""
   },
   "apps/web/public/assets/pond/catch/camera.png": {
@@ -7712,15 +7712,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/toolchain/versions.sh": {
-    "mtime": 1795908541.109036,
-    "seen": 1795910377.051615,
+    "mtime": 1795924920.0166917,
+    "seen": 1795926498.358176,
     "ast_hash": "b687dbbbc6ba099a8ec8db001bedbc23",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-fixture.mjs": {
-    "mtime": 1795911331.8413146,
-    "seen": 1795913545.8094718,
-    "ast_hash": "b0b053e77eeb6df5ba0ddda9cad426fb",
+    "mtime": 1795925820.879724,
+    "seen": 1795926498.3581784,
+    "ast_hash": "55e449933465df9e23e08c4c482af60a",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/parity.mjs": {
@@ -7730,62 +7730,62 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/SOURCES.md": {
-    "mtime": 1795911334.2731724,
-    "seen": 1795913545.809969,
-    "ast_hash": "c3a00e866877e248237dbde9df92461b",
+    "mtime": 1795925825.5658538,
+    "seen": 1795926498.358668,
+    "ast_hash": "98212377b30703c4a93116cdd28c86f6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/bunny-left.png": {
-    "mtime": 1795911331.9961095,
-    "seen": 1795913545.809993,
+    "mtime": 1795925821.247734,
+    "seen": 1795926498.3587663,
     "ast_hash": "29c7de26b588839c5e61a08ef9a36314",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/bunny-right.png": {
-    "mtime": 1795911332.0031097,
-    "seen": 1795913545.809994,
+    "mtime": 1795925821.2547343,
+    "seen": 1795926498.358767,
     "ast_hash": "29469f8538ee42c2178d1de5228ccc12",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/door.png": {
-    "mtime": 1795911331.9311075,
-    "seen": 1795913545.8099945,
+    "mtime": 1795925821.1717322,
+    "seen": 1795926498.358768,
     "ast_hash": "4bff4fb8aaa8364cfa4eef48b967e4e2",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/floor.png": {
-    "mtime": 1795911331.903107,
-    "seen": 1795913545.8099952,
+    "mtime": 1795925821.135731,
+    "seen": 1795926498.3587685,
     "ast_hash": "775679932cb87cb8ce91e008c6c2ea2b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/hall-baseboard.png": {
-    "mtime": 1795911331.8951066,
-    "seen": 1795913545.8099976,
+    "mtime": 1795925821.1277308,
+    "seen": 1795926498.3587706,
     "ast_hash": "5fae5a1f5b0d8a08c51098b51fa18242",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/hall-christmas-tree.png": {
-    "mtime": 1795911331.9561083,
-    "seen": 1795913545.8099983,
+    "mtime": 1795925821.200733,
+    "seen": 1795926498.3587716,
     "ast_hash": "7c019e1dd9bbf7c7c3fdb4b380492f49",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/hall-wallpaper.png": {
-    "mtime": 1795911331.8911066,
-    "seen": 1795913545.809999,
+    "mtime": 1795925821.1227307,
+    "seen": 1795926498.358772,
     "ast_hash": "6627210d0e092be76cb95912744c66e7",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/help-cat-1.png": {
-    "mtime": 1795911331.9901092,
-    "seen": 1795913545.8099997,
+    "mtime": 1795925821.240734,
+    "seen": 1795926498.3587728,
     "ast_hash": "a7f758ae3c9e4e3d30476defceae9a8f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/help-center.png": {
-    "mtime": 1795911331.9761088,
-    "seen": 1795913545.8100004,
+    "mtime": 1795925821.2257335,
+    "seen": 1795926498.3587732,
     "ast_hash": "7f76e10e2ff07d640e6c3446cce676ec",
     "semantic_hash": ""
   },
@@ -7814,9 +7814,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/hall.go": {
-    "mtime": 1795916837.034874,
-    "seen": 1795917574.9022124,
-    "ast_hash": "22cfd9c21132e74a15f3b11a1582b31d",
+    "mtime": 1795926100.959399,
+    "seen": 1795926498.3581507,
+    "ast_hash": "64b438ceb1c2fd7bef1a12e7f93705a0",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/item.go": {
@@ -7832,9 +7832,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/smoke-html5.mjs": {
-    "mtime": 1795922175.492714,
-    "seen": 1795922372.581869,
-    "ast_hash": "e361f68d06dea408c35c69ab95f3af16",
+    "mtime": 1795926100.9594815,
+    "seen": 1795926498.3581574,
+    "ast_hash": "ee649d8b7f0134de49a7dbb4bd4127e8",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/test.sh": {
@@ -7952,38 +7952,38 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-1.png": {
-    "mtime": 1795911332.0381105,
-    "seen": 1795913545.8100011,
+    "mtime": 1795925821.3027358,
+    "seen": 1795926498.358774,
     "ast_hash": "68730e2baea7e676ed44aca7391884c8",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/plaque.png": {
-    "mtime": 1795911332.0221102,
-    "seen": 1795913545.8100052,
+    "mtime": 1795925821.2837353,
+    "seen": 1795926498.35878,
     "ast_hash": "b98511de5931506bebe6db057bbcc1f5",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-0df110f9.png": {
-    "mtime": 1795911333.2581444,
-    "seen": 1795913545.810006,
+    "mtime": 1795925822.7037745,
+    "seen": 1795926498.3587806,
     "ast_hash": "c0c6b93dc9a5f0649116e3e40ee7b114",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-3a6206aa.png": {
-    "mtime": 1795911332.73713,
-    "seen": 1795913545.8100088,
+    "mtime": 1795925822.0857575,
+    "seen": 1795926498.3587832,
     "ast_hash": "a9164999924647015c65dc821bda5020",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-af5e9007.png": {
-    "mtime": 1795911332.2031152,
-    "seen": 1795913545.8100111,
+    "mtime": 1795925821.4977412,
+    "seen": 1795926498.3587856,
     "ast_hash": "ac5641f5f1e0c1ab5b05203573592206",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-d4e24f47.png": {
-    "mtime": 1795911333.7811587,
-    "seen": 1795913545.8100133,
+    "mtime": 1795925823.3187916,
+    "seen": 1795926498.3587875,
     "ast_hash": "dce586b62e691f2b105f292a045a2fc5",
     "semantic_hash": ""
   },
@@ -8120,86 +8120,86 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/frame-landscape.png": {
-    "mtime": 1795911332.1211128,
-    "seen": 1795913545.8099961,
+    "mtime": 1795925821.3907382,
+    "seen": 1795926498.3587694,
     "ast_hash": "d5fd0c050b22d51f6fcd611ce5b2b8d4",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/frame.png": {
-    "mtime": 1795911332.1121125,
-    "seen": 1795913545.8099968,
+    "mtime": 1795925821.3807378,
+    "seen": 1795926498.35877,
     "ast_hash": "b5a4a81ac7fc6af1925a0c677e197055",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-0df110f9@1024.png": {
-    "mtime": 1795911333.565153,
-    "seen": 1795913545.810007,
+    "mtime": 1795925823.0547843,
+    "seen": 1795926498.3587813,
     "ast_hash": "723b6ebf12ecb75825388227bfdaa4dd",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-0df110f9@640.png": {
-    "mtime": 1795911333.3451467,
-    "seen": 1795913545.8100078,
+    "mtime": 1795925822.8047774,
+    "seen": 1795926498.3587825,
     "ast_hash": "99125c5051b3d093b7e370bbb7dc102e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-3a6206aa@1024.png": {
-    "mtime": 1795911333.0501385,
-    "seen": 1795913545.8100097,
+    "mtime": 1795925822.4507675,
+    "seen": 1795926498.3587842,
     "ast_hash": "1f9b8371a8a699d894fc7ea4ef511119",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-3a6206aa@640.png": {
-    "mtime": 1795911332.8251324,
-    "seen": 1795913545.8100104,
+    "mtime": 1795925822.1897602,
+    "seen": 1795926498.3587847,
     "ast_hash": "1d87c55fc213d4eaa92c505f03fdd328",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-af5e9007@1024.png": {
-    "mtime": 1795911332.5271242,
-    "seen": 1795913545.8100119,
+    "mtime": 1795925821.8357506,
+    "seen": 1795926498.3587863,
     "ast_hash": "c4bd27d93baba998280db68018927707",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-af5e9007@640.png": {
-    "mtime": 1795911332.2961178,
-    "seen": 1795913545.8100126,
+    "mtime": 1795925821.5997438,
+    "seen": 1795926498.3587868,
     "ast_hash": "bcdd812866315c754d47ab0e915773ce",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-d4e24f47@1024.png": {
-    "mtime": 1795911334.0991676,
-    "seen": 1795913545.810014,
+    "mtime": 1795925823.6868017,
+    "seen": 1795926498.3587883,
     "ast_hash": "e363a6cb016400208c9841d9c761a0ad",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pieces/piece-d4e24f47@640.png": {
-    "mtime": 1795911333.8711612,
-    "seen": 1795913545.8100145,
+    "mtime": 1795925823.4247944,
+    "seen": 1795926498.358789,
     "ast_hash": "ecaf7605e6b0193759b14525ae1e21f1",
     "semantic_hash": ""
   },
   "apps/visitor-defold/bench/art-tiers/piece-0df110f9.png": {
-    "mtime": 1795911333.7071567,
-    "seen": 1795913545.8100152,
+    "mtime": 1795925823.229789,
+    "seen": 1795926498.3588102,
     "ast_hash": "a77e3a39f1721ef18df0691913494302",
     "semantic_hash": ""
   },
   "apps/visitor-defold/bench/art-tiers/piece-3a6206aa.png": {
-    "mtime": 1795911333.1881423,
-    "seen": 1795913545.8100162,
+    "mtime": 1795925822.6167722,
+    "seen": 1795926498.3588111,
     "ast_hash": "e346489233723358433e0d9971ae573a",
     "semantic_hash": ""
   },
   "apps/visitor-defold/bench/art-tiers/piece-af5e9007.png": {
-    "mtime": 1795911332.663128,
-    "seen": 1795913545.810017,
+    "mtime": 1795925822.000755,
+    "seen": 1795926498.3588119,
     "ast_hash": "5d896e9696a8114ba022ec4bcb498f22",
     "semantic_hash": ""
   },
   "apps/visitor-defold/bench/art-tiers/piece-d4e24f47.png": {
-    "mtime": 1795911334.2361712,
-    "seen": 1795913545.8100178,
+    "mtime": 1795925823.8548064,
+    "seen": 1795926498.3588126,
     "ast_hash": "4542a72c3226e9e5068ef03f46138734",
     "semantic_hash": ""
   },
@@ -8234,9 +8234,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall.lua": {
-    "mtime": 1795924348.4363325,
-    "seen": 1795924557.3208358,
-    "ast_hash": "caf3bea7cbeea097fc7262b520a8f8e7",
+    "mtime": 1795925857.1872275,
+    "seen": 1795926498.358132,
+    "ast_hash": "7c140d7dbc28acf71f49c25512b651d6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/layout.lua": {
@@ -8270,9 +8270,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/hall_test.lua": {
-    "mtime": 1795924342.234122,
-    "seen": 1795924557.3208697,
-    "ast_hash": "d7cb580960edc751c5fd92fe03662cca",
+    "mtime": 1795925878.545534,
+    "seen": 1795926498.3581648,
+    "ast_hash": "6c6e3e6251f64000e8e4b23e4ad5ddf5",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/input_test.lua": {
@@ -8294,32 +8294,32 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795924427.7279363,
-    "seen": 1795924557.3214326,
-    "ast_hash": "41798db89463a163c2bf7d391fc270a7",
+    "mtime": 1795926372.8313956,
+    "seen": 1795926498.3586655,
+    "ast_hash": "29f7605959877347e15f907f11dcd41c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {
-    "mtime": 1795911332.051111,
-    "seen": 1795913545.810002,
+    "mtime": 1795925821.3177361,
+    "seen": 1795926498.3587751,
     "ast_hash": "25cd61132cc450fd735d644b97df688c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-3.png": {
-    "mtime": 1795911332.0621111,
-    "seen": 1795913545.810003,
+    "mtime": 1795925821.3317366,
+    "seen": 1795926498.3587759,
     "ast_hash": "c6cffaba171d13724d6dc7badc8c9c68",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-4.png": {
-    "mtime": 1795911332.0731115,
-    "seen": 1795913545.8100038,
+    "mtime": 1795925821.3427367,
+    "seen": 1795926498.3587768,
     "ast_hash": "4f593e5e6d8fa4f1db5dca41aa35cd15",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-5.png": {
-    "mtime": 1795911332.0991123,
-    "seen": 1795913545.8100045,
+    "mtime": 1795925821.3657374,
+    "seen": 1795926498.3587773,
     "ast_hash": "48e2dc0b3c84d0e6fcc95ebf9bee2b92",
     "semantic_hash": ""
   },
@@ -8348,45 +8348,27 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/rig.lua": {
-    "mtime": 1795914760.418343,
-    "seen": 1795917574.9022048,
-    "ast_hash": "d10c21cd0d65bb859ed0e69987cabb03",
+    "mtime": 1795926100.9574814,
+    "seen": 1795926498.3581388,
+    "ast_hash": "2a25f22ebe063282072df5024fbbab13",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/bunny_rig.lua": {
-    "mtime": 1795914833.415212,
-    "seen": 1795917574.90221,
-    "ast_hash": "57e2d9991d8fb0a25734cb3e19f13fd0",
-    "semantic_hash": ""
-  },
-  "apps/visitor-defold/main/pin.go": {
-    "mtime": 1795914486.5794353,
-    "seen": 1795917574.902215,
-    "ast_hash": "24c43c7f8a825b509fed9c22bd2ab39f",
-    "semantic_hash": ""
-  },
-  "apps/visitor-defold/main/rig.go": {
-    "mtime": 1795914181.28383,
-    "seen": 1795917574.9022157,
-    "ast_hash": "1c09ba28e307874e1ad4770bc271a065",
-    "semantic_hash": ""
-  },
-  "apps/visitor-defold/main/shadow.go": {
-    "mtime": 1795914769.1524005,
-    "seen": 1795917574.9022186,
-    "ast_hash": "0b5c22ad2e39aca2909a5197ed5c0b53",
+    "mtime": 1795926100.958641,
+    "seen": 1795926498.3581467,
+    "ast_hash": "99f28794cb9d33bc0b1f0fc902b74082",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/rig_test.lua": {
-    "mtime": 1795914760.4184241,
-    "seen": 1795917574.902231,
-    "ast_hash": "130402aaa2c5a1443e53017a03faa356",
+    "mtime": 1795926100.9605334,
+    "seen": 1795926498.3581705,
+    "ast_hash": "16302972c364e80a212bd5f2d136aba0",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-characters.mjs": {
-    "mtime": 1795914832.8253736,
-    "seen": 1795917574.902237,
-    "ast_hash": "567083fa2732a2ba3df7208cbbf53f73",
+    "mtime": 1795926100.9605334,
+    "seen": 1795926498.3581774,
+    "ast_hash": "f17378d4259a44d0b1dc409154f0c8ea",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/blue-cap_bow.png": {
@@ -8582,15 +8564,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/contracts/INVENTORY.md": {
-    "mtime": 1795924427.7277994,
-    "seen": 1795924557.3214393,
-    "ast_hash": "3bf547721a3cce7ff215c83dfa193afb",
+    "mtime": 1795925664.4340105,
+    "seen": 1795926498.3586724,
+    "ast_hash": "b45c5221b42bf3ace8586af29800560d",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/net.lua": {
-    "mtime": 1795921384.982845,
-    "seen": 1795921533.0519228,
-    "ast_hash": "f40ec7ffcfed130a852114bc8173ebd2",
+    "mtime": 1795925428.611403,
+    "seen": 1795926498.3581343,
+    "ast_hash": "94baae068d0aa931dfb247ff953fa8dd",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/net_test.lua": {
@@ -8654,9 +8636,9 @@
     "semantic_hash": ""
   },
   "packages/core/db-tests/media.test.ts": {
-    "mtime": 1795921610.663292,
-    "seen": 1795921756.1889262,
-    "ast_hash": "f177536a6dbc0eb243b8d259b8008ec8",
+    "mtime": 1795925607.6266923,
+    "seen": 1795926498.3585675,
+    "ast_hash": "ea0c888aa2d58081f6e4b181fa23dd8f",
     "semantic_hash": ""
   },
   "packages/core/schema/media_retired.sql": {
@@ -8672,15 +8654,951 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/api/bootstrap/route.ts": {
-    "mtime": 1795922156.6778939,
-    "seen": 1795922372.5819006,
-    "ast_hash": "731b972b0d4cfa83ee1eebae2d12a964",
+    "mtime": 1795925104.57383,
+    "seen": 1795926498.358193,
+    "ast_hash": "74b070f821430f6f6541580719b7b252",
     "semantic_hash": ""
   },
   "packages/core/db-tests/hall.test.ts": {
-    "mtime": 1795924308.031613,
-    "seen": 1795924557.321326,
-    "ast_hash": "a950c8e7cb26c05016d92775d463bdc0",
+    "mtime": 1795925607.6248174,
+    "seen": 1795926498.3585668,
+    "ast_hash": "c2d1c6a6c5cf578c0aabbe88ff73b39e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/a11y.lua": {
+    "mtime": 1795925063.2106783,
+    "seen": 1795926498.3581245,
+    "ast_hash": "48177e3a1742361ff1d44cb752aa20f7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/audio.lua": {
+    "mtime": 1795925013.3720963,
+    "seen": 1795926498.3581274,
+    "ast_hash": "54c5cee3ccb0a8d2ffdecb67b45c9c50",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/signin.lua": {
+    "mtime": 1795925428.6038508,
+    "seen": 1795926498.3581398,
+    "ast_hash": "30fdc1d4ebd1535a5d635058886551db",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/a11y/a11y.go": {
+    "mtime": 1795925063.230846,
+    "seen": 1795926498.3581412,
+    "ast_hash": "a1061c8828b79401f4d0f4fcd1afcc5a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/audio/audio.go": {
+    "mtime": 1795924983.244452,
+    "seen": 1795926498.3581421,
+    "ast_hash": "c4ffa676016b0e85556b44a3bcdf0da2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/audio/effects.lua": {
+    "mtime": 1795924983.244452,
+    "seen": 1795926498.3581426,
+    "ast_hash": "f813a10b6d6be37aeded0d1949f3069e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/characters/bruce_rig.lua": {
+    "mtime": 1795926100.958641,
+    "seen": 1795926498.3581457,
+    "ast_hash": "56535b85943d53eace6c2c4876f020da",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/characters/cat_rig.lua": {
+    "mtime": 1795926100.9592006,
+    "seen": 1795926498.3581471,
+    "ast_hash": "c52b24a59682c85721c8be473ac6c1f8",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/characters/otter_rig.lua": {
+    "mtime": 1795926100.9593444,
+    "seen": 1795926498.3581479,
+    "ast_hash": "c869ba104a76d416c166a26512e69d89",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/gui/hud.go": {
+    "mtime": 1795925331.5251458,
+    "seen": 1795926498.3581495,
+    "ast_hash": "f9a047c18e6c31a76ec2cbb53c5ab147",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/a11y_test.lua": {
+    "mtime": 1795925063.2126784,
+    "seen": 1795926498.3581614,
+    "ast_hash": "a0c3899eb5b1bfa4485fabb7f8e45241",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/audio_test.lua": {
+    "mtime": 1795925013.3721752,
+    "seen": 1795926498.3581629,
+    "ast_hash": "e2a3642c79a9b0142ace603319a41b84",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/signin_test.lua": {
+    "mtime": 1795925428.6128511,
+    "seen": 1795926498.3581724,
+    "ast_hash": "a4a9bcbff0fc20e2a1756e673f6a3460",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/export-audio.mjs": {
+    "mtime": 1795924981.472493,
+    "seen": 1795926498.3581767,
+    "ast_hash": "a0a67e2fdbf97694c474782154e4aa78",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/export-ui.mjs": {
+    "mtime": 1795925331.4731467,
+    "seen": 1795926498.3581798,
+    "ast_hash": "95a90f8ac79a7c025d1cce8992526f3a",
+    "semantic_hash": ""
+  },
+  "packages/core/src/media/audience.ts": {
+    "mtime": 1795925607.628099,
+    "seen": 1795926498.358621,
+    "ast_hash": "d6d720e922039b324aad248124681ff8",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/blue-cap_bow.png": {
+    "mtime": 1795926100.9164803,
+    "seen": 1795926498.3586922,
+    "ast_hash": "02e2f6bc9a9db1df8bf983d3512d7b88",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/blue-floral_body.png": {
+    "mtime": 1795926100.9173915,
+    "seen": 1795926498.358693,
+    "ast_hash": "5b3154379a2dec3871288b9b46151a28",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/costume_cardigan__body_m.001.png": {
+    "mtime": 1795926100.9173915,
+    "seen": 1795926498.3586936,
+    "ast_hash": "78b90c8801ffe489f85905633c248ba7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/costume_cardigan__sleeve_L_m.001.png": {
+    "mtime": 1795926100.9173915,
+    "seen": 1795926498.358694,
+    "ast_hash": "5d16af47a6dcea79a6bac918ea60aa38",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/costume_cardigan__sleeve_R_m.001.png": {
+    "mtime": 1795926100.9173915,
+    "seen": 1795926498.3586946,
+    "ast_hash": "29a6a313e6085254e109fab8176e181e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/costume_kiki__bow.png": {
+    "mtime": 1795926100.9176717,
+    "seen": 1795926498.3586953,
+    "ast_hash": "1d3347aa1e55a1fe2d6bd762b7dd8a96",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/costume_tutu__skirt_m.png": {
+    "mtime": 1795926100.9178634,
+    "seen": 1795926498.3586957,
+    "ast_hash": "8fc70a387c85f3468e36e91376f0c5d0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/costume_tutu__top_m.png": {
+    "mtime": 1795926100.9179523,
+    "seen": 1795926498.3586962,
+    "ast_hash": "bd816fe768c9a0b803f7e173c0a5f410",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/daisy-clip_bow.png": {
+    "mtime": 1795926100.9180372,
+    "seen": 1795926498.358697,
+    "ast_hash": "5392727b734971582f4024b5198d26f9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/flower-crown_bow.png": {
+    "mtime": 1795926100.9181504,
+    "seen": 1795926498.3586974,
+    "ast_hash": "6aaec5b2317d06686bb8b35e7ce22c85",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/gold-cape_body.png": {
+    "mtime": 1795926100.9182506,
+    "seen": 1795926498.3586981,
+    "ast_hash": "0c16b05f64b3681633b6ba39e472fb77",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/gold-cape_cape.png": {
+    "mtime": 1795926100.9182506,
+    "seen": 1795926498.3586988,
+    "ast_hash": "f66df13dd54b907d0764de61ba374482",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/gold-sequin_body.png": {
+    "mtime": 1795926100.9182506,
+    "seen": 1795926498.3586996,
+    "ast_hash": "0c16b05f64b3681633b6ba39e472fb77",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/hibiscus-blue_bow.png": {
+    "mtime": 1795926100.9182506,
+    "seen": 1795926498.3587,
+    "ast_hash": "3fd95011e43c64440e6f035d1553de82",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/hibiscus-pink_bow.png": {
+    "mtime": 1795926100.9184804,
+    "seen": 1795926498.3587005,
+    "ast_hash": "20b3afd7a3df7aea5e35c33f5267b77b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/hibiscus-yellow_bow.png": {
+    "mtime": 1795926100.9184804,
+    "seen": 1795926498.358701,
+    "ast_hash": "9f9480532174da8da7761a974508793a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/kiki_body.png": {
+    "mtime": 1795926100.9184804,
+    "seen": 1795926498.3587015,
+    "ast_hash": "3b0026cab144f97362318fcfcd572b91",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_arm_L.png": {
+    "mtime": 1795926100.9184804,
+    "seen": 1795926498.3587022,
+    "ast_hash": "d8909aa6e906e054f9092bbdc6c6cba6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_arm_R.png": {
+    "mtime": 1795926100.9191883,
+    "seen": 1795926498.3587027,
+    "ast_hash": "fa9de556a33360fdcc3408f3b4f7e5c8",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_body.001.png": {
+    "mtime": 1795926100.919306,
+    "seen": 1795926498.3587034,
+    "ast_hash": "df9804c27d561f2972755e7fb95be0ab",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_ear_L.png": {
+    "mtime": 1795926100.9193788,
+    "seen": 1795926498.3587039,
+    "ast_hash": "86923c57edbc987219aef60ce5a900d7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_ear_R.png": {
+    "mtime": 1795926100.9194481,
+    "seen": 1795926498.3587043,
+    "ast_hash": "de8add463f056ff8468c7a2a41803e4a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_eye_L.png": {
+    "mtime": 1795926100.9195037,
+    "seen": 1795926498.3587048,
+    "ast_hash": "55348db81a194179e6b989f15faac4e2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_eye_R.png": {
+    "mtime": 1795926100.9195442,
+    "seen": 1795926498.3587058,
+    "ast_hash": "d418710c6598bd58b48970ca092339bd",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_head.png": {
+    "mtime": 1795926100.9196403,
+    "seen": 1795926498.3587062,
+    "ast_hash": "6142d93a14075ed94cb6da289478727a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_leg_L.001.png": {
+    "mtime": 1795926100.9198375,
+    "seen": 1795926498.3587067,
+    "ast_hash": "c63b0589e047517041957ea6d7476b6a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_leg_R.001.png": {
+    "mtime": 1795926100.9199142,
+    "seen": 1795926498.3587074,
+    "ast_hash": "f31cb1a5e2b451a88699560a21159ff7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_nose.png": {
+    "mtime": 1795926100.9200013,
+    "seen": 1795926498.358708,
+    "ast_hash": "a4b352bb7cdc32f09abd1019911b1a5d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/mat_tail.001.png": {
+    "mtime": 1795926100.9200516,
+    "seen": 1795926498.3587084,
+    "ast_hash": "78bd12444b17ceeca2e094c4fdd0e644",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bruce/shadow.png": {
+    "mtime": 1795926100.9310071,
+    "seen": 1795926498.3587093,
+    "ast_hash": "7312699992c89e9537927066dd20ff81",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/blue-cap_bow.png": {
+    "mtime": 1795926100.937481,
+    "seen": 1795926498.3587327,
+    "ast_hash": "12dc89b4882d79674b92007047d50a9b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/blue-floral_body.png": {
+    "mtime": 1795926100.9379427,
+    "seen": 1795926498.3587337,
+    "ast_hash": "5b3154379a2dec3871288b9b46151a28",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_arm_L.png": {
+    "mtime": 1795926100.9379427,
+    "seen": 1795926498.3587341,
+    "ast_hash": "1ee25c4f336500fb2f41178244e13dc6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_arm_R.png": {
+    "mtime": 1795926100.9379427,
+    "seen": 1795926498.3587346,
+    "ast_hash": "5f3e34c0138885be4f2ad9ad1cf84efb",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_ear_L.png": {
+    "mtime": 1795926100.9379427,
+    "seen": 1795926498.358735,
+    "ast_hash": "bcbd2e971b0c865ab0c41c2a658f783f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_ear_R.png": {
+    "mtime": 1795926100.9379427,
+    "seen": 1795926498.3587356,
+    "ast_hash": "200ea0df91cf197d21caed1d527e7123",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_eye_L.png": {
+    "mtime": 1795926100.9379427,
+    "seen": 1795926498.358736,
+    "ast_hash": "f6cb213b494cdc5c09f9ef817be21aa8",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_eye_R.png": {
+    "mtime": 1795926100.938306,
+    "seen": 1795926498.3587368,
+    "ast_hash": "f6cb213b494cdc5c09f9ef817be21aa8",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_head.png": {
+    "mtime": 1795926100.938396,
+    "seen": 1795926498.3587372,
+    "ast_hash": "4c39593579c38db09ea288bd84ce15cb",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_nose.png": {
+    "mtime": 1795926100.938396,
+    "seen": 1795926498.358738,
+    "ast_hash": "76ec1ddd90137379b29925d4e93eaa35",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_pupil_L.png": {
+    "mtime": 1795926100.938396,
+    "seen": 1795926498.3587384,
+    "ast_hash": "f3feb9e541c646a98ff9be3d2849ef79",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_pupil_R.png": {
+    "mtime": 1795926100.9385512,
+    "seen": 1795926498.358739,
+    "ast_hash": "2845713cb60438fdb3a0aacfa7a8f90e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_ribbon.png": {
+    "mtime": 1795926100.9386542,
+    "seen": 1795926498.3587394,
+    "ast_hash": "1e32832d3e53ffa7323ae906361cebe9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/cat_torso.png": {
+    "mtime": 1795926100.9387505,
+    "seen": 1795926498.3587403,
+    "ast_hash": "13285a17606e9b2208fe3d685a704330",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/costume_cardigan__body_m.png": {
+    "mtime": 1795926100.9388595,
+    "seen": 1795926498.3587408,
+    "ast_hash": "78b90c8801ffe489f85905633c248ba7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/costume_cardigan__sleeve_L_m.png": {
+    "mtime": 1795926100.9389405,
+    "seen": 1795926498.3587413,
+    "ast_hash": "5d16af47a6dcea79a6bac918ea60aa38",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/costume_cardigan__sleeve_R_m.png": {
+    "mtime": 1795926100.9390023,
+    "seen": 1795926498.3587418,
+    "ast_hash": "29a6a313e6085254e109fab8176e181e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/costume_kiki__bow.png": {
+    "mtime": 1795926100.9391046,
+    "seen": 1795926498.3587425,
+    "ast_hash": "1d3347aa1e55a1fe2d6bd762b7dd8a96",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/costume_kiki__broom.png": {
+    "mtime": 1795926100.9391046,
+    "seen": 1795926498.358743,
+    "ast_hash": "c1a396ffbf4d5353a81c2d3733dcdffb",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/costume_tutu__skirt_m.png": {
+    "mtime": 1795926100.9391046,
+    "seen": 1795926498.358744,
+    "ast_hash": "8fc70a387c85f3468e36e91376f0c5d0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/costume_tutu__top_m.png": {
+    "mtime": 1795926100.9391046,
+    "seen": 1795926498.3587444,
+    "ast_hash": "bd816fe768c9a0b803f7e173c0a5f410",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/daisy-clip_bow.png": {
+    "mtime": 1795926100.9391046,
+    "seen": 1795926498.358745,
+    "ast_hash": "394edd8ddda7d913a86d4aa850bf7373",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/flower-crown_bow.png": {
+    "mtime": 1795926100.9391046,
+    "seen": 1795926498.3587456,
+    "ast_hash": "6aaec5b2317d06686bb8b35e7ce22c85",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/gold-cape_body.png": {
+    "mtime": 1795926100.9399028,
+    "seen": 1795926498.358746,
+    "ast_hash": "0c16b05f64b3681633b6ba39e472fb77",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/gold-cape_cape.png": {
+    "mtime": 1795926100.940127,
+    "seen": 1795926498.3587465,
+    "ast_hash": "f66df13dd54b907d0764de61ba374482",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/gold-sequin_body.png": {
+    "mtime": 1795926100.940363,
+    "seen": 1795926498.3587472,
+    "ast_hash": "0c16b05f64b3681633b6ba39e472fb77",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/hibiscus-blue_bow.png": {
+    "mtime": 1795926100.940363,
+    "seen": 1795926498.3587477,
+    "ast_hash": "c4260f4a5a205441ae961ec4359ab1d6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/hibiscus-pink_bow.png": {
+    "mtime": 1795926100.940363,
+    "seen": 1795926498.3587482,
+    "ast_hash": "674d473aed7850f473b30fd26df8634a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/hibiscus-yellow_bow.png": {
+    "mtime": 1795926100.940363,
+    "seen": 1795926498.3587487,
+    "ast_hash": "11ffe467606be0940a28a0d1d3aedb1d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/kiki_body.png": {
+    "mtime": 1795926100.940481,
+    "seen": 1795926498.3587492,
+    "ast_hash": "615902acf98079cac07436e2f0670dd3",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/cat/shadow.png": {
+    "mtime": 1795926100.9475992,
+    "seen": 1795926498.3587496,
+    "ast_hash": "7312699992c89e9537927066dd20ff81",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/blue-cap_bow.png": {
+    "mtime": 1795926100.9475992,
+    "seen": 1795926498.35875,
+    "ast_hash": "3611a866d5d4b7263b2e28228ba4c35a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/blue-floral_body.png": {
+    "mtime": 1795926100.9477522,
+    "seen": 1795926498.358751,
+    "ast_hash": "5b3154379a2dec3871288b9b46151a28",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/costume_cardigan__body_m.png": {
+    "mtime": 1795926100.9480107,
+    "seen": 1795926498.3587515,
+    "ast_hash": "78b90c8801ffe489f85905633c248ba7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/costume_cardigan__sleeve_L_m.png": {
+    "mtime": 1795926100.9480913,
+    "seen": 1795926498.358752,
+    "ast_hash": "5d16af47a6dcea79a6bac918ea60aa38",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/costume_cardigan__sleeve_R_m.png": {
+    "mtime": 1795926100.948152,
+    "seen": 1795926498.3587527,
+    "ast_hash": "29a6a313e6085254e109fab8176e181e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/costume_kiki__bow.png": {
+    "mtime": 1795926100.948245,
+    "seen": 1795926498.3587532,
+    "ast_hash": "1d3347aa1e55a1fe2d6bd762b7dd8a96",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/costume_tutu__skirt_m.png": {
+    "mtime": 1795926100.9483883,
+    "seen": 1795926498.3587537,
+    "ast_hash": "8fc70a387c85f3468e36e91376f0c5d0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/costume_tutu__top_m.png": {
+    "mtime": 1795926100.9485369,
+    "seen": 1795926498.3587544,
+    "ast_hash": "bd816fe768c9a0b803f7e173c0a5f410",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/daisy-clip_bow.png": {
+    "mtime": 1795926100.948604,
+    "seen": 1795926498.3587549,
+    "ast_hash": "56650b61357addcaa1cc3f16424e1152",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/flower-crown_bow.png": {
+    "mtime": 1795926100.9486644,
+    "seen": 1795926498.3587554,
+    "ast_hash": "6aaec5b2317d06686bb8b35e7ce22c85",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/gold-cape_body.png": {
+    "mtime": 1795926100.9486644,
+    "seen": 1795926498.3587558,
+    "ast_hash": "0c16b05f64b3681633b6ba39e472fb77",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/gold-cape_cape.png": {
+    "mtime": 1795926100.9491098,
+    "seen": 1795926498.3587563,
+    "ast_hash": "f66df13dd54b907d0764de61ba374482",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/gold-sequin_body.png": {
+    "mtime": 1795926100.9492416,
+    "seen": 1795926498.3587568,
+    "ast_hash": "0c16b05f64b3681633b6ba39e472fb77",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/hibiscus-blue_bow.png": {
+    "mtime": 1795926100.949419,
+    "seen": 1795926498.3587577,
+    "ast_hash": "04432ea13e20e700298ba9fcfb05381c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/hibiscus-pink_bow.png": {
+    "mtime": 1795926100.9494808,
+    "seen": 1795926498.3587582,
+    "ast_hash": "469df86681cfdfb6262b29f8573671f4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/hibiscus-yellow_bow.png": {
+    "mtime": 1795926100.9495397,
+    "seen": 1795926498.3587587,
+    "ast_hash": "d4ba6e91ed0970c2f41a7dcc63c27aa9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/kiki_body.png": {
+    "mtime": 1795926100.9497228,
+    "seen": 1795926498.3587592,
+    "ast_hash": "3b0026cab144f97362318fcfcd572b91",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/otter_arm_L.png": {
+    "mtime": 1795926100.9497824,
+    "seen": 1795926498.3587599,
+    "ast_hash": "34edcf9cc0cb2c95349b090a9c7812f3",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/otter_arm_R.png": {
+    "mtime": 1795926100.9498346,
+    "seen": 1795926498.3587604,
+    "ast_hash": "36fd60a8db47e592c8b79e6b3a493f1a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/otter_ear_L.png": {
+    "mtime": 1795926100.949882,
+    "seen": 1795926498.358761,
+    "ast_hash": "39e26c022e2baf048a4d8f3d96c90bba",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/otter_ear_R.png": {
+    "mtime": 1795926100.9499567,
+    "seen": 1795926498.3587615,
+    "ast_hash": "73fe08983e7d29efb5064e651d4a2ef0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/otter_eye_L.png": {
+    "mtime": 1795926100.9500022,
+    "seen": 1795926498.358762,
+    "ast_hash": "47f5fb1facd8fb0acc798a33265795e9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/otter_eye_R.png": {
+    "mtime": 1795926100.9500475,
+    "seen": 1795926498.3587627,
+    "ast_hash": "ec99d76bf12ccaff99597d1c8a7a26ec",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/otter_head.png": {
+    "mtime": 1795926100.950133,
+    "seen": 1795926498.3587632,
+    "ast_hash": "0e7e7a71ed36e49e784a5d2b056f2c34",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/otter_mouth.png": {
+    "mtime": 1795926100.9502957,
+    "seen": 1795926498.3587637,
+    "ast_hash": "8854a688ac1690f3572489465c4c83de",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/otter_star.png": {
+    "mtime": 1795926100.9503455,
+    "seen": 1795926498.3587642,
+    "ast_hash": "5b97d8462e025fdfd056efed1048887f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/otter_torso.png": {
+    "mtime": 1795926100.9504435,
+    "seen": 1795926498.358765,
+    "ast_hash": "c884b5b4c8d834afd4234e0633c9e0a9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/otter/shadow.png": {
+    "mtime": 1795926100.9574814,
+    "seen": 1795926498.3587654,
+    "ast_hash": "7312699992c89e9537927066dd20ff81",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/hall/plaque-l.png": {
+    "mtime": 1795925825.5228527,
+    "seen": 1795926498.358778,
+    "ast_hash": "a42efa97a90d77cea624dede3d132bb9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/hall/plaque-m.png": {
+    "mtime": 1795925825.5248528,
+    "seen": 1795926498.3587787,
+    "ast_hash": "de1dda8185607fb1bfc44f652faf7be5",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/hall/plaque-r.png": {
+    "mtime": 1795925825.5268526,
+    "seen": 1795926498.3587792,
+    "ast_hash": "18d0d72efcc3f236fd7a7263a8b39401",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-buy-matcha@1024.png": {
+    "mtime": 1795925824.5848267,
+    "seen": 1795926498.3587894,
+    "ast_hash": "703dc288c1096160e3bb12c8ff1c4ae3",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-buy-matcha@640.png": {
+    "mtime": 1795925824.5408254,
+    "seen": 1795926498.3587902,
+    "ast_hash": "703dc288c1096160e3bb12c8ff1c4ae3",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-cat-1@1024.png": {
+    "mtime": 1795925824.8028326,
+    "seen": 1795926498.3587909,
+    "ast_hash": "e44a7d37473ed2e7d632fd0df2752f48",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-cat-1@640.png": {
+    "mtime": 1795925824.7698317,
+    "seen": 1795926498.3587916,
+    "ast_hash": "e44a7d37473ed2e7d632fd0df2752f48",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-front@1024.png": {
+    "mtime": 1795925824.3238194,
+    "seen": 1795926498.3587923,
+    "ast_hash": "c602ae4acfb33f3f6dac5d489ebf716a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-front@640.png": {
+    "mtime": 1795925824.2258167,
+    "seen": 1795926498.358793,
+    "ast_hash": "0fede2bd34578d812ca081ddf90e8e8d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-menu@1024.png": {
+    "mtime": 1795925824.4828238,
+    "seen": 1795926498.3587935,
+    "ast_hash": "38d188e93b67ecc489ccb5af19b0859a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-menu@640.png": {
+    "mtime": 1795925824.4658234,
+    "seen": 1795926498.358794,
+    "ast_hash": "38d188e93b67ecc489ccb5af19b0859a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-sign-removebg@1024.png": {
+    "mtime": 1795925824.4098217,
+    "seen": 1795926498.3587945,
+    "ast_hash": "cab5725f1d90e524758a366c6b64fa74",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-sign-removebg@640.png": {
+    "mtime": 1795925824.3948214,
+    "seen": 1795926498.358795,
+    "ast_hash": "2592ab4fab2124ae2e5740daa1441305",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-thanks-board@1024.png": {
+    "mtime": 1795925824.6788292,
+    "seen": 1795926498.358796,
+    "ast_hash": "810389a210e356737192b7e07df8a569",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-cafe-thanks-board@640.png": {
+    "mtime": 1795925824.6548285,
+    "seen": 1795926498.3587964,
+    "ast_hash": "810389a210e356737192b7e07df8a569",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-gallery-door@1024.png": {
+    "mtime": 1795925825.5218525,
+    "seen": 1795926498.358797,
+    "ast_hash": "0cedede0506acfc3bfa8953278206a79",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-gallery-door@640.png": {
+    "mtime": 1795925825.4178498,
+    "seen": 1795926498.3587976,
+    "ast_hash": "c80797bc461d864b0df91480a70d9486",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-gift-shop@1024.png": {
+    "mtime": 1795925824.0918128,
+    "seen": 1795926498.358798,
+    "ast_hash": "3f4b9f4d90ca7050c4158d871c5fe975",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-gift-shop@640.png": {
+    "mtime": 1795925823.952809,
+    "seen": 1795926498.3587985,
+    "ast_hash": "d68ed1ca717e84d837e9c6bbfdbd5a8b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-guestboard-board-hall@1024.png": {
+    "mtime": 1795925824.8818347,
+    "seen": 1795926498.3587992,
+    "ast_hash": "78912041d040154c5e79fd95c8587c03",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-guestboard-board-hall@640.png": {
+    "mtime": 1795925824.8428338,
+    "seen": 1795926498.3587997,
+    "ast_hash": "926347686bca5ccf8d5fa7d059a7eff7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-guestboard-sit-area@1024.png": {
+    "mtime": 1795925825.101841,
+    "seen": 1795926498.3588002,
+    "ast_hash": "41c11043c4c92c6e0d0229e95a0a5618",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-guestboard-sit-area@640.png": {
+    "mtime": 1795925824.9908378,
+    "seen": 1795926498.3588054,
+    "ast_hash": "94704a5577105037e0120dba8b9480b4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-pond-forest-door@1024.png": {
+    "mtime": 1795925825.3338473,
+    "seen": 1795926498.3588066,
+    "ast_hash": "361415a8da03466b276b3401224f6cb1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pieces/scenery-pond-forest-door@640.png": {
+    "mtime": 1795925825.216844,
+    "seen": 1795926498.3588078,
+    "ast_hash": "0d9452257d08e388b7071346405c96ba",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/ui/panel.png": {
+    "mtime": 1795925331.517148,
+    "seen": 1795926498.3588085,
+    "ast_hash": "4e9fe58d76565e84b57f683d4fa84ec0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/ui/settings.png": {
+    "mtime": 1795925331.515148,
+    "seen": 1795926498.3588092,
+    "ast_hash": "5816a22327df57ab5cbe1a154632a10c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/blip.wav": {
+    "mtime": 1795924983.203451,
+    "seen": 1795926498.3593018,
+    "ast_hash": "7fdf7d3a5d7fcc118435d193a4e839c3",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/cafe-hello.wav": {
+    "mtime": 1795924982.524432,
+    "seen": 1795926498.3593023,
+    "ast_hash": "dd55a9aa78b19237b4839eb4f29a8369",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/chat.wav": {
+    "mtime": 1795924983.1974506,
+    "seen": 1795926498.3593032,
+    "ast_hash": "8979427e049b00686ee00454949d0d9d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/click.wav": {
+    "mtime": 1795924981.9794168,
+    "seen": 1795926498.3593037,
+    "ast_hash": "1ba871c3005717da299c85dd6bfdbd71",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/close.wav": {
+    "mtime": 1795924982.7564385,
+    "seen": 1795926498.3593042,
+    "ast_hash": "d7a11a828d51ab6dec41e31d14223c04",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/coin.wav": {
+    "mtime": 1795924982.6514356,
+    "seen": 1795926498.3593047,
+    "ast_hash": "b71dd183cadb244575ab053c39cda2ad",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/confirm.wav": {
+    "mtime": 1795924982.773439,
+    "seen": 1795926498.3593051,
+    "ast_hash": "625522b47b9995706fe2c4fa2b0982b4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/error.wav": {
+    "mtime": 1795924982.8564413,
+    "seen": 1795926498.3593056,
+    "ast_hash": "2dde171559d45c3d87488292a6ebbdec",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/failure.wav": {
+    "mtime": 1795924983.16945,
+    "seen": 1795926498.3593063,
+    "ast_hash": "1cc90ce4f24121d54f156a8053f9f91f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/harp.wav": {
+    "mtime": 1795924982.2944255,
+    "seen": 1795926498.3593068,
+    "ast_hash": "32d346a8232c9128c05d9a63f1bb5df7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/jump.wav": {
+    "mtime": 1795924982.7324378,
+    "seen": 1795926498.3593075,
+    "ast_hash": "d8081c0db376fd721764964aa3fc1dcd",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/level-up.wav": {
+    "mtime": 1795924982.9764445,
+    "seen": 1795926498.3593082,
+    "ast_hash": "7521622eee96c30ad8fa8fca208c2b6f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/lock.wav": {
+    "mtime": 1795924982.9044425,
+    "seen": 1795926498.3593087,
+    "ast_hash": "8f2a01fd250e54d3ec2f31388eb84794",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/open.wav": {
+    "mtime": 1795924982.7444382,
+    "seen": 1795926498.3593092,
+    "ast_hash": "7533771fbc2f1e80fe70ed10a4e6d9dd",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/owl.wav": {
+    "mtime": 1795924982.4604301,
+    "seen": 1795926498.35931,
+    "ast_hash": "51e2142d39b144e2c9aadfc9132dd3f7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/painting-open.wav": {
+    "mtime": 1795924982.0794196,
+    "seen": 1795926498.3593106,
+    "ast_hash": "8720d90e0cf2901b19bfe8c1a26a206c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/purchase.wav": {
+    "mtime": 1795924982.81244,
+    "seen": 1795926498.359311,
+    "ast_hash": "5a29afb5c7f9e516058fcb803a09f447",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/select.wav": {
+    "mtime": 1795924982.7644386,
+    "seen": 1795926498.3593116,
+    "ast_hash": "ee83f5da23af6bf2f28f053f936747f2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/sell.wav": {
+    "mtime": 1795924982.8404408,
+    "seen": 1795926498.359312,
+    "ast_hash": "ca372eea59253c709d2428ff367bd3a2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/success.wav": {
+    "mtime": 1795924983.0494466,
+    "seen": 1795926498.3593125,
+    "ast_hash": "e7977a514d4af2eaeeae41e1f52545b2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/tick.wav": {
+    "mtime": 1795924983.17645,
+    "seen": 1795926498.3593132,
+    "ast_hash": "8f860d5625ab0068d41d94e1d600a808",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/transition.wav": {
+    "mtime": 1795924983.2264516,
+    "seen": 1795926498.359314,
+    "ast_hash": "a6c8915a7794f1e6b9985da652cfe943",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/unlock.wav": {
+    "mtime": 1795924982.8904421,
+    "seen": 1795926498.3593144,
+    "ast_hash": "5995552ff73c681eede781fe5ddd0cbb",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/warning.wav": {
+    "mtime": 1795924982.8784418,
+    "seen": 1795926498.359315,
+    "ast_hash": "37fb934d0a994a0cca55cbbe369a2177",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

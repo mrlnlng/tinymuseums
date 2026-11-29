@@ -37,3 +37,7 @@ instances {
   id: "hall_fx"
   prototype: "/main/hall_fx.go"
 }
+instances {
+  id: "hall_placards"
+  prototype: "/main/hall_placards.go"
+}

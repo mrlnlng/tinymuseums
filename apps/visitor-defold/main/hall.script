@@ -506,6 +506,7 @@ function init(self)
   self.spawned, self.tiles, self.shown = {}, {}, {}
   self.art = Art.queue(Art.CONFIG)
   self.hooks = html5 and Session.hooks
+  View.hooks = self.hooks
   View.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true" or false
 
   -- On the web, lower the canvas resolution when frames run slow, as the web hall does. The loader

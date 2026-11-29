@@ -63,7 +63,7 @@ end)
 
 test("sketchguess: the share text is the web's", function()
   eq(SG.share_text("Tiny", "sketch", "easy", { 3, 0 }, 1, "https://x/museum"),
-    "Guess the Painting at Tiny\nSketch \u{00B7} easy\n\u{2B50}\u{2B50}\u{2B50} " .. ("\u{25AB}\u{FE0F}"):rep(3) .. "\n3/6 stars +1 streak bonus\nhttps://x/museum")
+    "Guess the Painting at Tiny\nSketch · easy\n⭐⭐⭐ " .. ("▫️"):rep(3) .. "\n3/6 stars +1 streak bonus\nhttps://x/museum")
 end)
 
 test("reward: a game claim carries a run id the server accepts", function()

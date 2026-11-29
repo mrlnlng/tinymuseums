@@ -98,12 +98,12 @@ function M.share_text(brand, mode, difficulty, scores, bonus, url)
   local earned, parts = 0, {}
   for i, s in ipairs(scores) do
     earned = earned + s
-    parts[i] = ("\u{2B50}"):rep(s) .. ("\u{25AB}\u{FE0F}"):rep(max(0, M.STARS_BY_STEP[1] - s))
+    parts[i] = ("⭐"):rep(s) .. ("▫️"):rep(max(0, M.STARS_BY_STEP[1] - s))
   end
   local streak = bonus > 0 and (" +%d streak %s"):format(bonus, bonus == 1 and "bonus" or "bonuses") or ""
   return table.concat({
     "Guess the Painting at " .. brand,
-    M.MODES[mode].label .. " \u{00B7} " .. difficulty,
+    M.MODES[mode].label .. " · " .. difficulty,
     table.concat(parts, " "),
     ("%d/%d stars%s"):format(earned, #scores * M.STARS_BY_STEP[1], streak),
     url,

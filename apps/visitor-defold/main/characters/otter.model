@@ -1,0 +1,221 @@
+mesh: "/assets/characters/otter/rig.glb"
+skeleton: "/assets/characters/otter/rig.glb"
+animations: "/assets/characters/otter/rig.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "otter_torso"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_torso.png"
+  }
+}
+materials {
+  name: "otter_arm_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_arm_L.png"
+  }
+}
+materials {
+  name: "otter_arm_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_arm_R.png"
+  }
+}
+materials {
+  name: "otter_ear_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_ear_L.png"
+  }
+}
+materials {
+  name: "otter_ear_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_ear_R.png"
+  }
+}
+materials {
+  name: "otter_eye_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_eye_L.png"
+  }
+}
+materials {
+  name: "otter_eye_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_eye_R.png"
+  }
+}
+materials {
+  name: "otter_head"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_head.png"
+  }
+}
+materials {
+  name: "otter_mouth"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_mouth.png"
+  }
+}
+materials {
+  name: "otter_star"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_star.png"
+  }
+}
+materials {
+  name: "costume_kiki__bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_kiki__bow.png"
+  }
+}
+materials {
+  name: "kiki_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/kiki_body.png"
+  }
+}
+materials {
+  name: "costume_cardigan__sleeve_L_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_cardigan__sleeve_L_m.png"
+  }
+}
+materials {
+  name: "costume_cardigan__sleeve_R_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_cardigan__sleeve_R_m.png"
+  }
+}
+materials {
+  name: "costume_cardigan__body_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_cardigan__body_m.png"
+  }
+}
+materials {
+  name: "blue-floral_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/blue-floral_body.png"
+  }
+}
+materials {
+  name: "flower-crown_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/flower-crown_bow.png"
+  }
+}
+materials {
+  name: "gold-sequin_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/gold-sequin_body.png"
+  }
+}
+materials {
+  name: "gold-cape_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/gold-cape_body.png"
+  }
+}
+materials {
+  name: "gold-cape_cape"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/gold-cape_cape.png"
+  }
+}
+materials {
+  name: "hibiscus-blue_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/hibiscus-blue_bow.png"
+  }
+}
+materials {
+  name: "hibiscus-yellow_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/hibiscus-yellow_bow.png"
+  }
+}
+materials {
+  name: "hibiscus-pink_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/hibiscus-pink_bow.png"
+  }
+}
+materials {
+  name: "blue-cap_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/blue-cap_bow.png"
+  }
+}
+materials {
+  name: "daisy-clip_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/daisy-clip_bow.png"
+  }
+}
+materials {
+  name: "costume_tutu__skirt_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_tutu__skirt_m.png"
+  }
+}
+materials {
+  name: "costume_tutu__top_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_tutu__top_m.png"
+  }
+}

@@ -1,0 +1,245 @@
+mesh: "/assets/characters/cat/rig.glb"
+skeleton: "/assets/characters/cat/rig.glb"
+animations: "/assets/characters/cat/rig.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "cat_torso"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_torso.png"
+  }
+}
+materials {
+  name: "cat_arm_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_arm_L.png"
+  }
+}
+materials {
+  name: "cat_arm_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_arm_R.png"
+  }
+}
+materials {
+  name: "cat_ear_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_ear_L.png"
+  }
+}
+materials {
+  name: "cat_ear_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_ear_R.png"
+  }
+}
+materials {
+  name: "cat_eye_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_eye_L.png"
+  }
+}
+materials {
+  name: "cat_eye_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_eye_R.png"
+  }
+}
+materials {
+  name: "cat_head"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_head.png"
+  }
+}
+materials {
+  name: "cat_nose"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_nose.png"
+  }
+}
+materials {
+  name: "cat_pupil_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_pupil_L.png"
+  }
+}
+materials {
+  name: "cat_pupil_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_pupil_R.png"
+  }
+}
+materials {
+  name: "costume_kiki__bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/costume_kiki__bow.png"
+  }
+}
+materials {
+  name: "cat_ribbon"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/cat_ribbon.png"
+  }
+}
+materials {
+  name: "costume_kiki__broom"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/costume_kiki__broom.png"
+  }
+}
+materials {
+  name: "kiki_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/kiki_body.png"
+  }
+}
+materials {
+  name: "costume_cardigan__sleeve_L_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/costume_cardigan__sleeve_L_m.png"
+  }
+}
+materials {
+  name: "costume_cardigan__sleeve_R_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/costume_cardigan__sleeve_R_m.png"
+  }
+}
+materials {
+  name: "costume_cardigan__body_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/costume_cardigan__body_m.png"
+  }
+}
+materials {
+  name: "blue-floral_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/blue-floral_body.png"
+  }
+}
+materials {
+  name: "flower-crown_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/flower-crown_bow.png"
+  }
+}
+materials {
+  name: "gold-sequin_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/gold-sequin_body.png"
+  }
+}
+materials {
+  name: "gold-cape_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/gold-cape_body.png"
+  }
+}
+materials {
+  name: "gold-cape_cape"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/gold-cape_cape.png"
+  }
+}
+materials {
+  name: "hibiscus-blue_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/hibiscus-blue_bow.png"
+  }
+}
+materials {
+  name: "hibiscus-yellow_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/hibiscus-yellow_bow.png"
+  }
+}
+materials {
+  name: "hibiscus-pink_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/hibiscus-pink_bow.png"
+  }
+}
+materials {
+  name: "blue-cap_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/blue-cap_bow.png"
+  }
+}
+materials {
+  name: "daisy-clip_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/daisy-clip_bow.png"
+  }
+}
+materials {
+  name: "costume_tutu__skirt_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/costume_tutu__skirt_m.png"
+  }
+}
+materials {
+  name: "costume_tutu__top_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/costume_tutu__top_m.png"
+  }
+}

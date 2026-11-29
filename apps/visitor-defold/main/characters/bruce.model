@@ -1,0 +1,237 @@
+mesh: "/assets/characters/bruce/rig.glb"
+skeleton: "/assets/characters/bruce/rig.glb"
+animations: "/assets/characters/bruce/rig.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "mat_ear_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_ear_L.png"
+  }
+}
+materials {
+  name: "mat_ear_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_ear_R.png"
+  }
+}
+materials {
+  name: "mat_eye_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_eye_L.png"
+  }
+}
+materials {
+  name: "mat_eye_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_eye_R.png"
+  }
+}
+materials {
+  name: "mat_head"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_head.png"
+  }
+}
+materials {
+  name: "mat_nose"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_nose.png"
+  }
+}
+materials {
+  name: "mat_arm_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_arm_L.png"
+  }
+}
+materials {
+  name: "mat_arm_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_arm_R.png"
+  }
+}
+materials {
+  name: "mat_leg_L.001"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_leg_L.001.png"
+  }
+}
+materials {
+  name: "mat_leg_R.001"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_leg_R.001.png"
+  }
+}
+materials {
+  name: "mat_tail.001"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_tail.001.png"
+  }
+}
+materials {
+  name: "mat_body.001"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/mat_body.001.png"
+  }
+}
+materials {
+  name: "costume_tutu__skirt_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/costume_tutu__skirt_m.png"
+  }
+}
+materials {
+  name: "costume_tutu__top_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/costume_tutu__top_m.png"
+  }
+}
+materials {
+  name: "costume_kiki__bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/costume_kiki__bow.png"
+  }
+}
+materials {
+  name: "kiki_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/kiki_body.png"
+  }
+}
+materials {
+  name: "costume_cardigan__sleeve_L_m.001"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/costume_cardigan__sleeve_L_m.001.png"
+  }
+}
+materials {
+  name: "costume_cardigan__sleeve_R_m.001"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/costume_cardigan__sleeve_R_m.001.png"
+  }
+}
+materials {
+  name: "costume_cardigan__body_m.001"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/costume_cardigan__body_m.001.png"
+  }
+}
+materials {
+  name: "blue-floral_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/blue-floral_body.png"
+  }
+}
+materials {
+  name: "flower-crown_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/flower-crown_bow.png"
+  }
+}
+materials {
+  name: "gold-sequin_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/gold-sequin_body.png"
+  }
+}
+materials {
+  name: "gold-cape_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/gold-cape_body.png"
+  }
+}
+materials {
+  name: "gold-cape_cape"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/gold-cape_cape.png"
+  }
+}
+materials {
+  name: "hibiscus-blue_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/hibiscus-blue_bow.png"
+  }
+}
+materials {
+  name: "hibiscus-yellow_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/hibiscus-yellow_bow.png"
+  }
+}
+materials {
+  name: "hibiscus-pink_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/hibiscus-pink_bow.png"
+  }
+}
+materials {
+  name: "blue-cap_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/blue-cap_bow.png"
+  }
+}
+materials {
+  name: "daisy-clip_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/daisy-clip_bow.png"
+  }
+}

@@ -1,6 +1,7 @@
 // Exports the web hall's character rigs (the "dressed" GLBs in the asset manifest, every costume inside)
 // to Defold: assets/characters/<kind>/rig.glb, one half-size PNG per material (its painted, emissive
-// texture, as rig.ts paintedMaterial draws it), and main/characters/<kind>.model.
+// texture, as rig.ts paintedMaterial draws it), main/characters/<kind>.model, <kind>.atlas,
+// <kind>_rig.collection (what the hall's collection factory spawns) and <kind>_rig.lua.
 // Run from anywhere: node apps/visitor-defold/tools/export-characters.mjs [bunny cat otter bruce]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -15,7 +16,15 @@ const kinds = process.argv.slice(2).length ? process.argv.slice(2) : ['bunny']
 // still holds about twice that.
 const SCALE = 0.5
 // rig.ts SPECS chestBow: a painted piece pinned to a bone, placed in the 1668 x 2388 layer canvas.
-const PINS = { bunny: [{ name: 'bowtie', image: 'bowtie', bone: 'chest', x: 809, y: 1146, width: 469, height: 581 }] }
+// knotX/knotY: where it hangs from, the pivot of its spring.
+const PINS = { bunny: [{ name: 'bowtie', image: 'bowtie', bone: 'chest', x: 809, y: 1146, width: 469, height: 581, knotX: 1005, knotY: 1262 }] }
+// rig.ts SPECS blink groups: each group closes about the centre of its meshes' box.
+const BLINK = {
+  bunny: [['bunny_eye_L'], ['bunny_eye_R']],
+  cat: [['cat_eye_L', 'cat_pupil_L'], ['cat_eye_R', 'cat_pupil_R']],
+  otter: [['otter_eye_L'], ['otter_eye_R']],
+  bruce: [['bruce_eye_L'], ['bruce_eye_R']],
+}
 
 // Column-major 4x4 matrices, as glTF stores them.
 function trs([tx, ty, tz], [x, y, z, w], [sx, sy, sz]) {
@@ -66,55 +75,133 @@ function splitSharedViews(json) {
   }
 }
 
-// rig.ts render() at rest: the walk clip's first frame, the hips breathing (y x (1 + 0.018 b), x x
-// (1 - 0.008 b), b = sin(2 pi t / 2.8)) and the head swaying 1.2 degrees in the picture's plane
-// (sin(2 pi t / 2.8 - 0.6), premultiplied about z as rotateInPlane does). Defold cannot drive bones from
-// script, so this is baked into an "idle" clip. Returns the new binary chunk; adds to json in place.
-const IDLE_SECONDS = 2.8, IDLE_STEPS = 28
-function addIdleClip(json, bin) {
+const parents = (json) => {
+  const p = new Map()
+  json.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => p.set(c, i)))
+  return p
+}
+const localOf = (n) => n.matrix ?? trs(n.translation ?? [0, 0, 0], n.rotation ?? [0, 0, 0, 1], n.scale ?? [1, 1, 1])
+// World rest transform of a node (column-major 4x4).
+const worldOf = (json, i, parent = parents(json)) => (parent.has(i) ? mul(worldOf(json, parent.get(i), parent), localOf(json.nodes[i])) : localOf(json.nodes[i]))
+const floatsOf = (json, bin, acc) => { const a = json.accessors[acc], v = json.bufferViews[a.bufferView]; return new Float32Array(bin.buffer, bin.byteOffset + (v.byteOffset ?? 0) + (a.byteOffset ?? 0), a.count * WIDTH[a.type]) }
+// New float accessors go after the binary chunk; done() returns the grown chunk.
+function appender(json, bin) {
+  const chunks = []
+  let offset = bin.length
+  return {
+    floats(values, type, count, extra = {}) {
+      const b = Buffer.from(new Float32Array(values).buffer)
+      chunks.push(b)
+      json.bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: b.length })
+      offset += b.length
+      json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: 5126, count, type, ...extra })
+      return json.accessors.length - 1
+    },
+    done() {
+      const out = Buffer.concat([bin, ...chunks])
+      json.buffers[0].byteLength = out.length
+      return out
+    },
+  }
+}
+
+// Eyes are rigid meshes, not bones, and Defold cannot scale a mesh from script. Each blink group gets
+// a joint of its own at the centre of its meshes' box (rig.ts's blink pivot), the meshes moved under
+// it unchanged in the world, so a clip can close them. Returns the new joints' node indices.
+function addBlinkJoints(json, bin, add, groups) {
+  const skin = json.skins[0], joints = []
+  for (const names of groups) {
+    const meshes = names.map((name) => json.nodes.findIndex((n) => n.name === name)).filter((i) => i >= 0)
+    if (meshes.length === 0) continue
+    const parent = parents(json), up = parent.get(meshes[0])
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]
+    for (const i of meshes) {
+      const w = worldOf(json, i, parent)
+      for (const p of json.meshes[json.nodes[i].mesh].primitives) {
+        const { min, max } = json.accessors[p.attributes.POSITION]
+        for (let c = 0; c < 8; c++) {
+          const v = apply(w, [c & 1 ? max[0] : min[0], c & 2 ? max[1] : min[1], c & 4 ? max[2] : min[2]])
+          v.forEach((x, k) => { lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x) })
+        }
+      }
+    }
+    const at = apply(invert(worldOf(json, up, parent)), lo.map((x, k) => (x + hi[k]) / 2))
+    json.nodes.push({ name: `${names[0]}_blink`, translation: at, children: meshes })
+    const joint = json.nodes.length - 1
+    const siblings = json.nodes[up].children
+    json.nodes[up].children = [...siblings.filter((c) => !meshes.includes(c)), joint]
+    for (const i of meshes) {
+      const n = json.nodes[i]
+      if (n.matrix) n.matrix = mul(trs(at.map((x) => -x), [0, 0, 0, 1], [1, 1, 1]), n.matrix)
+      else n.translation = (n.translation ?? [0, 0, 0]).map((x, k) => x - at[k])
+    }
+    joints.push(joint)
+  }
+  if (joints.length) {
+    const old = Array.from(floatsOf(json, bin, skin.inverseBindMatrices))
+    const extra = joints.flatMap((i) => invert(worldOf(json, i)))
+    skin.joints = [...skin.joints, ...joints]
+    skin.inverseBindMatrices = add.floats([...old, ...extra], 'MAT4', skin.joints.length)
+  }
+  return joints
+}
+
+// rig.ts render() at rest, baked into an "idle" clip because Defold cannot drive bones from script:
+// the walk clip's first frame, the hips breathing (y x (1 + 0.018 b), x x (1 - 0.008 b),
+// b = sin(2 pi t / 2.8)), the head swaying 1.2 degrees in the picture's plane (sin(2 pi t / 2.8 - 0.6),
+// premultiplied about z as rotateInPlane does), ear twitches (an 8 degree flick over 0.36 s) and blinks
+// (the lids to 0.12 over 0.14 s). rig.ts draws the twitches and blinks at random times; here they sit at
+// fixed times in a loop of six breaths, which the hall starts at a random point whenever the character
+// stops.
+const IDLE_SECONDS = 16.8
+const TWITCHES = [[2.3, 0], [7.4, 1], [12.1, 0]] // start s, ear (0: ear_L)
+const BLINKS = [1.0, 4.1, 7.9, 10.6, 14.6]
+const TWITCH_SECONDS = 0.36, BLINK_SECONDS = 0.14
+// rig.ts's gaps: a twitch every 3-8 s, a blink every 2.2-5.7 s, across the loop's seam too.
+for (const [times, lo, hi] of [[TWITCHES.map(([t]) => t), 3, 8], [BLINKS, 2.2, 5.7]]) {
+  const gaps = times.map((t, k) => (k ? t - times[k - 1] : t + IDLE_SECONDS - times[times.length - 1]))
+  if (gaps.some((g) => g < lo || g > hi)) throw new Error(`idle schedule outside ${lo}-${hi} s: ${gaps}`)
+}
+const flick = (s) => (s < 0 || s >= TWITCH_SECONDS ? 0 : s < 0.2 ? Math.sin((Math.PI * s) / 0.2) : -0.5 * Math.sin((Math.PI * (s - 0.2)) / 0.16))
+const lid = (s) => (s < 0 || s >= BLINK_SECONDS ? 1 : 1 - 0.88 * Math.sin((Math.PI * s) / BLINK_SECONDS))
+const qz = (a) => [0, 0, Math.sin(a / 2), Math.cos(a / 2)]
+const DEG = Math.PI / 180
+
+function addIdleClip(json, bin, add, blinkJoints) {
   const walk = json.animations.find((a) => a.name === 'walk')
-  const floats = (acc) => { const a = json.accessors[acc], v = json.bufferViews[a.bufferView]; return new Float32Array(bin.buffer, bin.byteOffset + (v.byteOffset ?? 0) + (a.byteOffset ?? 0), a.count * WIDTH[a.type]) }
   const first = new Map() // "node/path" -> first keyframe value
   for (const c of walk.channels) {
-    const out = floats(walk.samplers[c.sampler].output), n = { translation: 3, rotation: 4, scale: 3 }[c.target.path]
+    const out = floatsOf(json, bin, walk.samplers[c.sampler].output), n = { translation: 3, rotation: 4, scale: 3 }[c.target.path]
     first.set(`${c.target.node}/${c.target.path}`, Array.from(out.subarray(0, n)))
   }
   const node = (name) => json.nodes.findIndex((n) => n.name === name)
-  const hips = node('hips'), head = node('head')
   const restOf = (i, path) => first.get(`${i}/${path}`) ?? json.nodes[i][path] ?? (path === 'rotation' ? [0, 0, 0, 1] : path === 'scale' ? [1, 1, 1] : [0, 0, 0])
-  const chunks = [], add = (arr) => { const b = Buffer.from(new Float32Array(arr).buffer); chunks.push(b); return b }
-  let offset = bin.length
-  const accessor = (values, type, count, extra = {}) => {
-    const b = add(values)
-    json.bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: b.length })
-    offset += b.length
-    json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: 5126, count, type, ...extra })
-    return json.accessors.length - 1
-  }
-  const times = Array.from({ length: IDLE_STEPS + 1 }, (_, k) => (k * IDLE_SECONDS) / IDLE_STEPS)
-  const input = accessor(times, 'SCALAR', times.length, { min: [0], max: [IDLE_SECONDS] })
+  const breath = (t) => Math.sin((t * Math.PI * 2) / 2.8)
+  const moving = new Map() // "node/path" -> value at t, given the rest value
+  moving.set(`${node('hips')}/scale`, (t, r) => [r[0] * (1 - 0.008 * breath(t)), r[1] * (1 + 0.018 * breath(t)), r[2]])
+  moving.set(`${node('head')}/rotation`, (t, r) => qmul(qz(DEG * 1.2 * Math.sin((t * Math.PI * 2) / 2.8 - 0.6)), r))
+  ;['ear_L', 'ear_R'].forEach((name, ear) => moving.set(`${node(name)}/rotation`, (t, r) => {
+    const a = TWITCHES.reduce((sum, [at, e]) => sum + (e === ear ? flick(t - at) : 0), 0)
+    return qmul(qz(DEG * 8 * a * (ear === 0 ? 1 : -1)), r)
+  }))
+  for (const j of blinkJoints) moving.set(`${j}/scale`, (t) => [1, BLINKS.reduce((v, at) => Math.min(v, lid(t - at)), 1), 1])
+  // Every 0.1 s, and every 1/60 s through a twitch or a blink.
+  const times = new Set(Array.from({ length: Math.round(IDLE_SECONDS * 10) + 1 }, (_, k) => k / 10))
+  for (const [at, span] of [...TWITCHES.map(([t]) => [t, TWITCH_SECONDS]), ...BLINKS.map((t) => [t, BLINK_SECONDS])])
+    for (let k = 0; k <= Math.ceil(span * 60); k++) times.add(Math.min(IDLE_SECONDS, at + k / 60))
+  // Whole milliseconds, so no two keys meet as float32.
+  const dense = [...new Set([...times].map((t) => Math.round(t * 1000) / 1000))].sort((a, b) => a - b)
+  const input = add.floats(dense, 'SCALAR', dense.length, { min: [0], max: [IDLE_SECONDS] })
+  const still = add.floats([0, IDLE_SECONDS], 'SCALAR', 2, { min: [0], max: [IDLE_SECONDS] })
   const idle = { name: 'idle', samplers: [], channels: [] }
-  const track = (i, path, valueAt) => {
-    const values = times.flatMap((t) => valueAt(t))
-    idle.samplers.push({ input, output: accessor(values, path === 'rotation' ? 'VEC4' : 'VEC3', times.length), interpolation: 'LINEAR' })
-    idle.channels.push({ sampler: idle.samplers.length - 1, target: { node: i, path } })
+  for (const key of new Set([...first.keys(), ...moving.keys()])) {
+    const [i, path] = key.split('/'), n = Number(i), rest = restOf(n, path), at = moving.get(key)
+    const keys = at ? dense : [0, IDLE_SECONDS]
+    const values = keys.flatMap((t) => (at ? at(t, rest) : rest))
+    idle.samplers.push({ input: at ? input : still, output: add.floats(values, path === 'rotation' ? 'VEC4' : 'VEC3', keys.length), interpolation: 'LINEAR' })
+    idle.channels.push({ sampler: idle.samplers.length - 1, target: { node: n, path } })
   }
-  for (const key of first.keys()) {
-    const [i, path] = key.split('/'), n = Number(i)
-    const rest = restOf(n, path)
-    if (n === hips && path === 'scale') {
-      track(n, path, (t) => { const b = Math.sin((t * Math.PI * 2) / IDLE_SECONDS); return [rest[0] * (1 - 0.008 * b), rest[1] * (1 + 0.018 * b), rest[2]] })
-    } else if (n === head && path === 'rotation') {
-      track(n, path, (t) => { const a = (Math.PI / 180) * 1.2 * Math.sin((t * Math.PI * 2) / IDLE_SECONDS - 0.6); return qmul([0, 0, Math.sin(a / 2), Math.cos(a / 2)], rest) })
-    } else {
-      track(n, path, () => rest)
-    }
-  }
-  if (hips >= 0 && !first.has(`${hips}/scale`)) track(hips, 'scale', (t) => { const r = restOf(hips, 'scale'), b = Math.sin((t * Math.PI * 2) / IDLE_SECONDS); return [r[0] * (1 - 0.008 * b), r[1] * (1 + 0.018 * b), r[2]] })
   json.animations.push(idle)
-  const out = Buffer.concat([bin, ...chunks])
-  json.buffers[0].byteLength = out.length
-  return out
 }
 
 function serialize(json, bin) {
@@ -140,8 +227,13 @@ for (const kind of kinds) {
   mkdirSync(join(app, 'main/characters'), { recursive: true })
   const out = structuredClone(j)
   splitSharedViews(out)
-  const outBin = addIdleClip(out, Buffer.from(bin))
-  writeFileSync(join(dir, 'rig.glb'), serialize(out, outBin))
+  // The tile pass sorts by z with no depth test. Rigid parts already stand at about 0.002 x their
+  // draw_order (rig.ts renderOrder) nearer; skinned ones (torso, costume bodies) all sat at 0 and drew in
+  // any order, a dress behind the torso in one run and over it in the next. z changes nothing else here.
+  for (const n of out.nodes) if (n.skin !== undefined && n.extras?.draw_order !== undefined && !n.translation && !n.matrix) n.translation = [0, 0, 0.002 * n.extras.draw_order]
+  const add = appender(out, Buffer.from(bin))
+  addIdleClip(out, bin, add, addBlinkJoints(out, bin, add, BLINK[kind] ?? []))
+  writeFileSync(join(dir, 'rig.glb'), serialize(out, add.done()))
   // Bob refuses a skinned material on a mesh without joints; rigid parts ride their bones.
   const skinned = new Set(j.meshes.flatMap((m) => m.primitives.filter((p) => p.attributes.JOINTS_0 !== undefined).map((p) => p.material)))
   let model = `mesh: "/assets/characters/${kind}/rig.glb"\nskeleton: "/assets/characters/${kind}/rig.glb"\nanimations: "/assets/characters/${kind}/rig.glb"\ndefault_animation: "walk"\nname: "{{NAME}}"\n`
@@ -157,15 +249,8 @@ for (const kind of kinds) {
     model += `materials {\n  name: "${m.name}"\n  material: "/main/materials/painted_${skinned.has(i) ? 'model_skinned' : 'model'}.material"\n  textures {\n    sampler: "tex0"\n    texture: "/assets/characters/${kind}/${m.name}.png"\n  }\n}\n`
   }
   writeFileSync(join(app, `main/characters/${kind}.model`), model)
-  // World rest transform of every node (column-major 4x4), to pin pieces to bones as rig.ts does with
-  // its inverse rest matrix.
-  const parent = new Map()
-  j.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => parent.set(c, i)))
-  const world = (i) => {
-    const n = j.nodes[i]
-    const m = n.matrix ?? trs(n.translation ?? [0, 0, 0], n.rotation ?? [0, 0, 0, 1], n.scale ?? [1, 1, 1])
-    return parent.has(i) ? mul(world(parent.get(i)), m) : m
-  }
+  // Pieces pinned to bones are placed through the bone's rest matrix, as rig.ts does with its inverse.
+  const parent = parents(j), joints = new Set(j.skins[0].joints)
   const quat = (i) => {
     let q = [0, 0, 0, 1]
     for (let n = i; n !== undefined; n = parent.get(n)) q = qmul(j.nodes[n].rotation ?? [0, 0, 0, 1], q)
@@ -174,11 +259,15 @@ for (const kind of kinds) {
   const pins = []
   for (const pin of PINS[kind] ?? []) {
     const bone = j.nodes.findIndex((n) => n.name === pin.bone)
-    const w = world(bone)
-    const [x, y, z] = apply(invert(w), [(pin.x + pin.width / 2 - 834) / 1000, (1194 - (pin.y + pin.height / 2)) / 1000, 0])
+    const w = worldOf(j, bone, parent), back = invert(w)
+    const [x, y, z] = apply(back, [(pin.x + pin.width / 2 - 834) / 1000, (1194 - (pin.y + pin.height / 2)) / 1000, 0])
+    const knot = apply(back, [(pin.knotX - 834) / 1000, (1194 - pin.knotY) / 1000, 0])
     const sx = Math.hypot(w[0], w[1], w[2]), sy = Math.hypot(w[4], w[5], w[6])
     const q = quat(bone)
-    pins.push({ ...pin, lx: x, ly: y, lz: z, q: [-q[0], -q[1], -q[2], q[3]], w: pin.width / 1000 / sx, h: pin.height / 1000 / sy })
+    // rig.ts planeAngle sums the bone's and its parents' turns in the picture's plane.
+    const chain = []
+    for (let n = bone; n !== undefined && joints.has(n); n = parent.get(n)) chain.push(j.nodes[n].name)
+    pins.push({ ...pin, lx: x, ly: y, lz: z, knot, chain, q: [-q[0], -q[1], -q[2], q[3]], w: pin.width / 1000 / sx, h: pin.height / 1000 / sy })
   }
   // The chest bow is a separate image on the web (models.bunnyRigBow), pinned to the chest bone.
   const atlas = ['shadow']
@@ -202,6 +291,13 @@ for (const kind of kinds) {
   writeFileSync(join(app, `main/characters/${kind}.atlas`), atlas.map((n) => `images {\n  image: "/assets/characters/${kind}/${n}.png"\n}\n`).join(''))
   // Costume parts, for lua/rig.lua: node name, costume id, part (bow or body) and what it hides.
   const parts = j.nodes.filter((n) => n.mesh !== undefined && n.extras?.costume).map((n) => ({ node: n.name, costume: n.extras.costume, part: n.extras.part ?? 'body', hides: n.extras.hides ?? '' }))
-  writeFileSync(join(app, `main/characters/${kind}_rig.lua`), `-- Generated by tools/export-characters.mjs from ${manifest.models[`${kind}Rig`].src}.\nreturn {\n  parts = {\n${parts.map((p) => `    { node = ${JSON.stringify(p.node)}, costume = ${JSON.stringify(p.costume)}, part = ${JSON.stringify(p.part)}, hides = ${JSON.stringify(p.hides)} },`).join('\n')}\n  },\n  pins = {\n${pins.map((p) => `    { name = ${JSON.stringify(p.name)}, image = ${JSON.stringify(p.image)}, bone = ${JSON.stringify(p.bone)}, x = ${p.lx}, y = ${p.ly}, z = ${p.lz}, q = { ${p.q.join(', ')} }, w = ${p.w}, h = ${p.h} },`).join('\n')}\n  },\n}\n`)
+  writeFileSync(join(app, `main/characters/${kind}_rig.lua`), `-- Generated by tools/export-characters.mjs from ${manifest.models[`${kind}Rig`].src}.\nreturn {\n  parts = {\n${parts.map((p) => `    { node = ${JSON.stringify(p.node)}, costume = ${JSON.stringify(p.costume)}, part = ${JSON.stringify(p.part)}, hides = ${JSON.stringify(p.hides)} },`).join('\n')}\n  },\n  pins = {\n${pins.map((p) => `    { name = ${JSON.stringify(p.name)}, image = ${JSON.stringify(p.image)}, bone = ${JSON.stringify(p.bone)}, x = ${p.lx}, y = ${p.ly}, z = ${p.lz}, knot = { ${p.knot.join(', ')} }, chain = { ${p.chain.map((n) => JSON.stringify(n)).join(', ')} }, q = { ${p.q.join(', ')} }, w = ${p.w}, h = ${p.h} },`).join('\n')}\n  },\n}\n`)
+  // What the hall's collection factory spawns: the model, its floor shadow and its pinned pieces.
+  const q = JSON.stringify
+  const sprite = (image) => `embedded_components {\n  id: "sprite"\n  type: "sprite"\n  data: ${q(`default_animation: "${image}"\nmaterial: "/builtins/materials/sprite.material"\nsize_mode: SIZE_MODE_MANUAL\ntextures {\n  sampler: "texture_sampler"\n  texture: "/main/characters/${kind}.atlas"\n}\n`)}\n}\n`
+  const instance = (id, data) => `embedded_instances {\n  id: "${id}"\n  data: ${q(data)}\n}\n`
+  writeFileSync(join(app, `main/characters/${kind}_rig.collection`), `name: "${kind}_rig"\n` +
+    instance('rig', `components {\n  id: "model"\n  component: "/main/characters/${kind}.model"\n}\n`) +
+    instance('shadow', sprite('shadow')) + pins.map((p) => instance(p.name, sprite(p.image))).join('') + 'scale_along_z: 0\n')
   console.log(`${kind}: ${j.materials.length} materials (${skinned.size} skinned), ${(bytes / 1e6).toFixed(2)} MB of textures, ${parts.length} costume parts`)
 }

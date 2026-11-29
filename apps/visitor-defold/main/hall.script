@@ -19,7 +19,12 @@ local C = require "lua.config"
 -- and fails to build when the file is missing), so these are required outright.
 local fixture = require "main.fixture"
 local hit = require "main.hit"
-local bunny_rig = require "main.characters.bunny_rig"
+local RIGS = {
+  bunny = require "main.characters.bunny_rig",
+  cat = require "main.characters.cat_rig",
+  otter = require "main.characters.otter_rig",
+  bruce = require "main.characters.bruce_rig",
+}
 
 -- A press that moves less than this (in display-scaled pixels) before release is a tap.
 local TAP_PX = 12
@@ -229,12 +234,67 @@ end
 local function apply_outfit(self)
   if not self.rig_model then return end
   local o = self.outfit or {}
-  local enabled = Rig.costumes(bunny_rig.parts, o.dress, o.bow, o.top)
+  local enabled = Rig.costumes(RIGS[self.rig_kind].parts, o.dress, o.bow, o.top)
   for node, on in pairs(enabled) do
     if not pcall(model.set_mesh_enabled, self.rig_model, node, on) and node ~= "bowtie" then probe("TM_RIG no mesh " .. node) end
   end
-  for _, p in ipairs(self.pins or {}) do msg.post(p.url, enabled[p.name] == false and "disable" or "enable") end
+  for _, p in ipairs(self.pins or {}) do
+    p.hidden = enabled[p.name] == false
+    msg.post(p.url, p.hidden and "disable" or "enable")
+  end
   probe(("TM_RIG outfit %s %s %s"):format(o.dress or "-", o.bow or "-", o.top or "-"))
+end
+
+-- The idle clip loops twitches and blinks at fixed times; starting it anywhere makes them random.
+local function play_idle(self, blend)
+  model.play_anim(self.rig_model, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = math.random(), blend_duration = blend })
+end
+
+-- The rig: walk clip driven by cursor (rig.ts sets the clip time itself), dressed by apply_outfit.
+local function rig_loaded(self, kind, ids)
+  local rig = ids[hash("/rig")]
+  self.rig_ids = ids
+  self.rig_go = rig
+  self.rig_model = msg.url(nil, rig, "model")
+  self.shadow_go, self.shadow_url = ids[hash("/shadow")], msg.url(nil, ids[hash("/shadow")], "sprite")
+  go.set_parent(rig, "bunny", false)
+  play_idle(self, 0)
+  self.rig_anim = "idle"
+  -- Painted pieces pinned to a bone (rig.ts wear / chestBow), placed by the exporter in bone space.
+  self.pins = {}
+  self.bow = Rig.bow_state()
+  for _, pin in ipairs(RIGS[kind].pins) do
+    local id = ids[hash("/" .. pin.name)]
+    local url = msg.url(nil, id, "sprite")
+    go.set(url, "size", vmath.vector3(pin.w, pin.h, 0))
+    local chain = {}
+    for i, name in ipairs(pin.chain) do chain[i] = model.get_go(self.rig_model, name) end
+    self.pins[#self.pins + 1] = { name = pin.name, id = id, url = url, bone = model.get_go(self.rig_model, pin.bone), chain = chain,
+      q = vmath.quat(pin.q[1], pin.q[2], pin.q[3], pin.q[4]), at = vmath.vector3(pin.x, pin.y, pin.z),
+      knot = vmath.vector3(pin.knot[1], pin.knot[2], pin.knot[3]) }
+  end
+  msg.post("bunny#sprite", "disable")
+  apply_outfit(self)
+  probe("TM_RIG ready " .. kind)
+end
+
+-- One dynamic collection factory per body; only the one worn is loaded. The flat sprite stands in
+-- until it is ready, and a rig still loading for a body no longer worn is unloaded when it arrives.
+local function load_rig(self, kind)
+  if self.rig_kind == kind then return end
+  if self.rig_ids then
+    go.delete(self.rig_ids)
+    collectionfactory.unload("#" .. self.rig_kind .. "_rig")
+    self.rig_ids, self.rig_go, self.rig_model, self.pins = nil, nil, nil, nil
+    self.sprite_facing = nil
+    msg.post("bunny#sprite", "enable")
+  end
+  self.rig_kind = kind
+  self.rig_spec = Rig.SPECS[kind]
+  collectionfactory.load("#" .. kind .. "_rig", function(self, url, ok)
+    if self.rig_kind ~= kind then return collectionfactory.unload(url) end
+    if ok then rig_loaded(self, kind, collectionfactory.create(url)) else probe("TM_RIG load failed " .. kind) end
+  end)
 end
 
 -- JSON null as lua/outfit.lua's NULL (a Lua table cannot hold nil).
@@ -278,47 +338,25 @@ local function load_member(self)
       local stored = type(slots) == "table" and type(slots.slots) == "table" and slots.slots.outfit or nil
       local doc = type(stored) == "table" and type(stored.version) == "number" and Outfit.upgrade(stored.version, stored.doc) or nil
       if not doc then return probe("TM_RIG outfit none") end
-      local _, dress, bow, top = Outfit.worn(doc)
+      local kind, dress, bow, top = Outfit.worn(doc)
       self.outfit = { dress = dress, bow = bow, top = top }
+      load_rig(self, RIGS[kind] and kind or "bunny")
       apply_outfit(self)
     end })
   end })
 end
 
--- The rig: walk clip driven by cursor (rig.ts sets the clip time itself), dressed by apply_outfit.
-local function rig_loaded(self, ids)
-  local rig = ids[hash("/rig")]
-  self.rig_go = rig
-  self.rig_model = msg.url(nil, rig, "model")
-  self.shadow_go, self.shadow_url = ids[hash("/shadow")], msg.url(nil, ids[hash("/shadow")], "sprite")
-  go.set_parent(rig, "bunny", false)
-  model.play_anim(self.rig_model, "idle", go.PLAYBACK_LOOP_FORWARD)
-  self.rig_anim = "idle"
-  -- Painted pieces pinned to a bone (rig.ts wear / chestBow), placed by the exporter in bone space.
-  self.pins = {}
-  for _, pin in ipairs(bunny_rig.pins) do
-    local id = ids[hash("/" .. pin.name)]
-    local url = msg.url(nil, id, "sprite")
-    go.set(url, "size", vmath.vector3(pin.w, pin.h, 0))
-    self.pins[#self.pins + 1] = { name = pin.name, id = id, url = url, bone = model.get_go(self.rig_model, pin.bone),
-      q = vmath.quat(pin.q[1], pin.q[2], pin.q[3], pin.q[4]), at = vmath.vector4(pin.x, pin.y, pin.z, 1) }
-  end
-  msg.post("bunny#sprite", "disable")
-  apply_outfit(self)
-  probe("TM_RIG ready")
-end
-
 -- rig.ts render(): walk at phase, eased back to the clip's first frame (its rest pose) as the walk
 -- weight falls; the model squeezed through turns and squashed in jumps, its body kept at the middle.
-local function pose_rig(self, t, b)
+local function pose_rig(self, dt, t, b)
   local r, spec, m = self.rig, self.rig_spec, self.rig_model
   local w = Rig.walk_weight(r)
-  -- At rest the baked idle clip breathes and sways (tools/export-characters.mjs addIdleClip).
+  -- At rest the baked idle clip breathes, sways, twitches and blinks (tools/export-characters.mjs).
   local anim = w > 0 and "walk" or "idle"
   if anim ~= self.rig_anim then
     self.rig_anim = anim
     if anim == "walk" then model.play_anim(m, "walk", go.PLAYBACK_LOOP_FORWARD, { playback_rate = 0 })
-    else model.play_anim(m, "idle", go.PLAYBACK_LOOP_FORWARD, { blend_duration = 0.1 }) end
+    else play_idle(self, 0.1) end
   end
   if anim == "walk" then go.set(m, "cursor", r.phase > 0.5 and 1 - (1 - r.phase) * w or r.phase * w) end
   local sx, sy, lift = Rig.pose(r, spec)
@@ -333,11 +371,17 @@ local function pose_rig(self, t, b)
   go.set_position(vmath.vector3(t.x + sdx, b.centerY - b.height / 2 + sdy, b.z - 0.02), self.shadow_go)
   go.set(self.shadow_url, "size", vmath.vector3(sw, shh, 0))
   go.set(self.shadow_url, "tint.w", sa)
-  -- Pinned pieces follow their bone in world space, mirrored about the same x as the model. Bone
-  -- transforms read here are last frame's: the pieces trail the body by one frame.
+  -- Pinned pieces follow their bone in world space, mirrored about the same x as the model, turned
+  -- about their knot by the bow's spring. Bone transforms read here are last frame's: the pieces trail
+  -- the body by one frame.
   for _, p in ipairs(self.pins) do
-    local at = go.get_world_transform(p.bone) * p.at
-    local q = go.get_world_rotation(p.bone) * p.q
+    local chain = {}
+    for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end
+    local turn = Rig.bow(self.bow, dt, Rig.plane_angle(chain), r.speed, sx < 0 and -1 or 1, 1 - w, not p.hidden)
+    local c, s = math.cos(turn), math.sin(turn)
+    local dx, dy = p.at.x - p.knot.x, p.at.y - p.knot.y
+    local at = go.get_world_transform(p.bone) * vmath.vector4(p.knot.x + c * dx - s * dy, p.knot.y + s * dx + c * dy, p.at.z, 1)
+    local q = go.get_world_rotation(p.bone) * vmath.quat_rotation_z(turn) * p.q
     local s = go.get_world_scale(p.bone)
     if sx < 0 then at.x = 2 * ox - at.x; q = vmath.quat(q.x, -q.y, -q.z, q.w) end
     go.set_position(vmath.vector3(at.x, at.y, b.z + 0.01), p.id)
@@ -358,10 +402,8 @@ function init(self)
   -- The rig loads after the first frame (a dynamic collection factory: 27 materials and every costume),
   -- so the hall shows as early as with the flat sprite, which stands in until then.
   self.rig = Rig.state("right")
-  self.rig_spec = Rig.SPECS.bunny
-  collectionfactory.load("#bunny_rig", function(self, url, ok)
-    if ok then rig_loaded(self, collectionfactory.create(url)) else probe("TM_RIG load failed") end
-  end)
+  math.randomseed(math.floor(socket.gettime() * 1000) % 2147483647)
+  load_rig(self, "bunny")
   self.t = Traversal.new()
   self.t:reset(fixture.world.start_x)
   self.facing = Traversal.FIRST_FACING
@@ -472,7 +514,7 @@ function update(self, dt)
   Rig.step(self.rig, dt, math.abs(velocity) > 0.05, self.facing < 0 and "left" or "right", math.abs(velocity) / C.move.maxSpeed, 1, pose)
   go.set_position(vmath.vector3(t.x, b.centerY + t.height, b.z), "bunny")
   if self.rig_go then
-    pose_rig(self, t, b)
+    pose_rig(self, dt, t, b)
   else
     -- The flat idle sprite until the rig has loaded.
     if self.facing ~= self.sprite_facing then

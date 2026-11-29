@@ -63,3 +63,39 @@ test("rig: the floor shadow narrows through a turn and fades in the air", functi
   dx, dy, w, h, a = Rig.shadow(s, Rig.SPECS.bunny, k)
   ok(dx < 0); eq(a, 0)
 end)
+
+test("rig: plane angle sums the chain's turns about z and wraps", function()
+  local function qz(a) return { x = 0, y = 0, z = math.sin(a / 2), w = math.cos(a / 2) } end
+  near(Rig.plane_angle({ qz(0.1), qz(0.2) }), 0.3, 1e-12)
+  near(Rig.plane_angle({ qz(3), qz(1) }), 4 - 2 * math.pi, 1e-12)
+  near(Rig.plane_angle({ { x = 0, y = 1, z = 0, w = 0 }, qz(0.1) }), 0.1, 1e-12)
+end)
+
+test("rig: the bow trails a chest turn by at most 0.2 rad and settles back on it", function()
+  local b = Rig.bow_state()
+  local turn = Rig.bow(b, 1 / 60, 1, 0, 1, 1, true)
+  near(b.angle, 1 - 0.2, 1e-12)
+  near(turn, -0.2 + math.rad(1.5) * math.sin(b.clock * 1.9), 1e-12)
+  for _ = 1, 600 do Rig.bow(b, 1 / 60, 1, 0, 1, 1, true) end
+  near(b.angle, 1, 1e-3); near(b.spin, 0, 1e-2)
+end)
+
+test("rig: the bow is kicked by a turn and a start, and holds still while hidden", function()
+  local b = Rig.bow_state()
+  Rig.bow(b, 1 / 60, 0, 0, 1, 1, true)
+  Rig.bow(b, 1 / 60, 0, 0, -1, 1, true)
+  ok(b.angle < 0, "a facing change swings it")
+  local c = Rig.bow_state()
+  Rig.bow(c, 0.1, 0, 1, 1, 0, true)
+  ok(c.angle < 0, "a start leaves it behind")
+  local before = c.angle
+  Rig.bow(c, 0.1, 0.5, 0, -1, 0, false)
+  eq(c.angle, before); eq(c.last_sign, -1); eq(c.last_speed, 0)
+end)
+
+test("rig: a long frame steps the bow's spring at most 1/30 s", function()
+  local b = Rig.bow_state()
+  Rig.bow(b, 5, 0.1, 0, 1, 1, true)
+  near(b.spin, -70 * -0.1 / 30, 1e-12)
+  ok(math.abs(b.angle - 0.1) <= 0.2)
+end)

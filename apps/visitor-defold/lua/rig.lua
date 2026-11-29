@@ -1,7 +1,8 @@
 -- The web hall's character rigs without three.js: rig-motion.ts (walk, turn, jump state) ported as is,
 -- the parts of rig.ts render() that size, turn and squash the model, where the model stands in the
--- world, and costume-visibility.ts. Not ported yet: breathing, head sway, ear twitches, blinks, the
--- bow's spring, the jump pose and the floor shadow. No Defold calls.
+-- world, the floor shadow, the chest bow's spring and costume-visibility.ts. Breathing, head sway, ear
+-- twitches and blinks are baked into the model's idle clip (tools/export-characters.mjs). Not ported
+-- yet: the jump pose. No Defold calls.
 local M = {}
 
 -- rig.ts SPECS: the fixed frame in the 1668 x 2388 layer canvas. The standing character spans
@@ -78,6 +79,36 @@ function M.shadow(s, spec, k)
   local width = k * sh.width / 1000 * math.max(0.6, across)
   return k * sign * (sh.x - f.centerX) / 1000, k * (f.feet - sh.y) / 1000, width, k * sh.height / 1000,
     math.max(0, 1 - 6 * 0.03 * hop) * (1 - s.air)
+end
+
+-- rig.ts planeAngle: the sum of each bone's turn in the picture's plane, wrapped to [-pi, pi].
+-- quats: { x, y, z, w } local rotations, the bone first.
+function M.plane_angle(quats)
+  local angle = 0
+  for _, q in ipairs(quats) do angle = angle + 2 * math.atan2(q.z, q.w) end
+  return math.atan2(math.sin(angle), math.cos(angle))
+end
+
+-- The chest bow hangs from its knot and trails the chest's sway (`body`, its plane angle), starts,
+-- stops and turns: rig.ts render()'s 70/5 spring, the trail held to +-0.2 rad, a 1.5 degree sway.
+-- Returns the bow's turn about its knot, in the bone's plane. `sign` is the facing (1 or -1), `idle`
+-- 1 - the walk weight. A hidden bow keeps its angle but still tracks speed and facing.
+function M.bow_state() return { angle = 0, spin = 0, turn = 0, clock = 0, last_speed = 0, last_sign = 0 } end
+
+function M.bow(b, dt, body, speed, sign, idle, visible)
+  b.clock = b.clock + dt
+  if dt > 0 and visible then
+    local step = math.min(dt, 1 / 30)
+    local accel = (speed - b.last_speed) / dt
+    if b.last_sign ~= 0 and sign ~= b.last_sign then b.spin = b.spin - 1.5 end
+    b.spin = b.spin + (-70 * (b.angle - body) - 5 * b.spin) * step - accel * dt
+    b.angle = b.angle + b.spin * step
+    local trail = math.max(-0.2, math.min(0.2, b.angle - body))
+    b.angle = body + trail
+    b.turn = trail + math.rad(1.5) * math.sin(b.clock * 1.9) * (0.4 + 0.6 * idle)
+  end
+  b.last_speed, b.last_sign = speed, sign
+  return b.turn
 end
 
 -- costume-visibility.ts: parts = { { node, costume, part, hides } }. Returns enabled[node] = true/false

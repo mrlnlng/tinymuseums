@@ -226,6 +226,13 @@ const dropped = await waitFor(/^TM_DECOR drop /)
 check(Boolean(dropped), `a card carried up lands in the room (${dropped})`)
 const saved = await waitFor(/^TM_DECOR draft 200/, 5000)
 check(Boolean(saved) && state.writes.some((w) => w.action === 'draft'), 'the draft saves itself (PUT draft)')
+check(Boolean(await waitFor(/^TM_DECOR job build \S+ [2-8]s/, 1000)), 'a new thing takes its build time (buildSecondsFor)')
+await page.screenshot({ path: join(out, 'building.png') })
+await press(300.6 + 81.4 / 2, 606.4 + 30.8 / 2)
+check(Boolean(await waitFor(/^TM_DECOR hold Hold on, still working: about \d+s to go\./, 2000)), 'Done waits while something is being built')
+const builtAll = async () => { const end = Date.now() + 12000; while (Date.now() < end && lines.filter((l) => l.startsWith('TM_DECOR built')).length < 2) await page.waitForTimeout(100); return lines.filter((l) => l.startsWith('TM_DECOR built')).length >= 2 }
+check(await builtAll(), 'both things settle when built (bounce, puff, jump)')
+await press(195, 200) // a tap on the room clears the notice, and the drawer goes back to its height
 await page.waitForTimeout(600)
 await press(300.6 + 81.4 / 2, 606.4 + 30.8 / 2)
 check(Boolean(await waitFor(/^TM_DECOR publish 200/, 8000)), 'Done publishes')

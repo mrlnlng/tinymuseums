@@ -97,7 +97,7 @@ local function show_arrangement(self)
   local ids = self.thing_ids
   for _, it in ipairs(self.items) do
     if it.cover then
-      self.covers[#self.covers + 1] = { strip = { image = it.image, x0 = it.x0, x1 = it.x1, bottom = it.bottom, top = it.top, tile_w = it.tile_w, z = it.z }, tiles = {} }
+      self.covers[#self.covers + 1] = { id = it.id, strip = { image = it.image, x0 = it.x0, x1 = it.x1, bottom = it.bottom, top = it.top, tile_w = it.tile_w, z = it.z }, tiles = {} }
     else
       ids[#ids + 1] = spawn(it.image, it.x, it.y, it.z, it.w, it.h, it.flip)
       it.go = ids[#ids]

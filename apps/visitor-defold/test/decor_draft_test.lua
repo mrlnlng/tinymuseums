@@ -89,3 +89,23 @@ test("decor_draft: the draft is sent as JSON with an empty list as []", function
     '{"placements":[{"id":"a","kind":"prop","ref":"mug","zone":"top","x":3.125,"y":0.62,"on":"t","flip":true}],"version":4}')
   eq(Draft.encode({ { id = 'q"', kind = "prop", ref = "x", zone = "floor", x = 1 } }), '{"placements":[{"id":"q\\u0022","kind":"prop","ref":"x","zone":"floor","x":1}]}')
 end)
+
+test("decor_draft: a cleaned mess is gone from undo, and quiet publishes queue one after another", function()
+  local M1 = { id = "m", kind = "mess", ref = "cobweb", zone = "wall", x = 1 }
+  local s, h = Draft.new({ M1 }, 1), harness()
+  Draft.apply(s, { M1, A[1] })
+  Draft.replace(s, { A[1] })
+  Draft.forget(s, "m")
+  eq(#s.history, 1); eq(#s.history[1], 0)
+  ok(Draft.undo(s)); eq(#s.draft, 0)
+  Draft.replace(s, { A[1] })
+  Draft.finish(s, true)
+  Draft.finish(s, true)
+  Draft.update(s, 0, h.send, h.publish); eq(#h.sends, 1)
+  h.sends[1].reply(200, { version = 2 })
+  Draft.update(s, 0, h.send, h.publish); eq(#h.publishes, 1)
+  h.publishes[1].reply(200, { ok = true })
+  ok(s.finished.ok and s.finished.stay)
+  s.finished = nil
+  Draft.update(s, 0, h.send, h.publish); eq(#h.publishes, 2)
+end)

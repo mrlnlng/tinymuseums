@@ -22,3 +22,11 @@ key_trigger { input: KEY_BACK action: "back" }
 mouse_trigger { input: MOUSE_BUTTON_LEFT action: "press" }
 key_trigger { input: KEY_BACKSPACE action: "backspace" }
 text_trigger { input: TEXT action: "text" }
+# Decorating a room (main/room/decor.lua): Ctrl/Cmd+Z undoes, Delete puts away, F flips.
+key_trigger { input: KEY_LCTRL action: "ctrl" }
+key_trigger { input: KEY_RCTRL action: "ctrl" }
+key_trigger { input: KEY_LSUPER action: "ctrl" }
+key_trigger { input: KEY_RSUPER action: "ctrl" }
+key_trigger { input: KEY_Z action: "undo_key" }
+key_trigger { input: KEY_DEL action: "delete" }
+key_trigger { input: KEY_F action: "flip" }

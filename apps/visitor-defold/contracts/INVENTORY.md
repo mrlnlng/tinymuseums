@@ -1,0 +1,109 @@
+# Server contract inventory, v1
+
+The routes the Defold player will call, read from the route handlers at `apps/web/src/app/api/` (repo at
+`7965d7d`). Plan section 4. Nothing here changes the server.
+
+## Identity and the write guard, everywhere
+
+- **Member identity is the `tm_member` cookie only** (`shared/lib/member-route.ts`). `memberFromRequest`
+  also requires the `X-TM-Member` header to equal the cookie's member id, else `409 member_mismatch`
+  (a stale tab cannot act for whoever signed in last). No cookie: `401 unauthorized`.
+- **Writes are same-origin** (`shared/lib/mutation-guard.ts`): the `Origin` header must be the public base
+  URL (outside production, a loopback origin equal to the `Host`), and most writes must be
+  `application/json`. Otherwise `403 forbidden`. An installed app sends no browser origin: **every member
+  write below refuses a native client today.** Phase 3's native identity has to add a path, additively.
+- Reads that use `currentMember()` directly (wallet, pond state, dex, bounties, photos list) need only the
+  cookie, not `X-TM-Member`.
+- Bodies are capped per route; over the cap is `413` with no body. Unparseable JSON is `400 invalid`.
+- Rate limits answer `429` with `retry-after` (`limited()`); the per-member and per-IP windows are in each
+  row. A `429` is always safe to retry after the stated time.
+- The artist session (`tm_session`) appears only in `rooms/[slug]` (read), the room-editing routes (where
+  the hall-owner artist may edit hall rooms) and the studio. The game never sends it.
+
+Legend for **duplicates**: *refused* means the server recognises a repeat and changes nothing; *repeat
+changes nothing* means a repeat is harmless by construction; *not protected* means a repeat performs the
+action again; *unverified* means the core function was not read for this.
+
+## Hall and art
+
+| Route | Who | Fields | Answers | Errors | Duplicates, retry |
+| --- | --- | --- | --- | --- | --- |
+| `GET /api/hall` | anyone | `epoch`, `after` (0..1e6), `limit` (1..1000, capped at 12) | `{ epochId, slots[{ index, display{ pieceId, artistId, slug, artistName, title, statement, description, canvas{w,h}, image{ url, avifUrl, thumbhash, width, height } } }], nextIndex, totalSlots }`; cache 30 s | `400 Invalid page`, `400 Invalid epoch`; no epoch: empty page | read; retry freely |
+| `GET /api/media/[...key]` | anyone | path | the file | 404 | read |
+| `GET /api/sketch` | anyone | `round` (0..10000), `epoch` | a round; cache 300 s | `400`, `404 The hall is empty` / `Not enough sketches yet` | read |
+
+Hall doors, atelier placement and personal-room owner, viewer, width and layout reach the web player
+through Next.js pages, not routes (plan 4.1). They need the small versioned bootstrap contract; the Defold
+fixture bundles the doors (`assets/hall-pages/epoch-33/doors.json`).
+
+## Member
+
+| Route | Guard | Fields | Answers | Errors | Duplicates, retry |
+| --- | --- | --- | --- | --- | --- |
+| `GET /api/me` | cookie | - | `{ member: { id, email } \| null }` | - | read |
+| `POST /api/me/sign-in` | origin + JSON; 10/15 min per IP, 500/h all; password limiter per email | `email`, `password` (56 KB) | `{ id, email }` + cookie | `400 bad_credentials`, 403, 429 | a repeat signs in again (new session); safe |
+| `POST /api/me/sign-up` | origin + JSON; 10/h per IP, 300/h all | `email`, `password` | `{ id, email }` + cookie; welcome grant | `400 <error>` | refused by email (`on conflict (email) do nothing` in core); safe |
+| `POST /api/me/sign-out` | member + origin | - | 204 | 401, 409 | repeat after success is 401; harmless |
+| `POST /api/me/delete` | member + origin + JSON; password limiter | `password` | 204 | `400 bad_credentials` | after success the member is gone (401); do not retry blindly |
+| `GET /api/me/export` | member (cookie + header) | - | member export + `wallet` | 401, 409 | read |
+| `GET /api/me/slots` | member | - | `{ slots }` | 401, 409 | read |
+| `PUT /api/me/slots/[name]` | member + origin + JSON; 60/min | `version` (int ≥ 1), `doc` (object) | `{ version, doc }` merged | `404 unknown_slot`, `413`, `409 version_ahead`, `400 invalid` | merge per register with timestamps (`slots/outfit.ts`): a repeat merges to the same doc; safe |
+
+## Wallet
+
+| Route | Guard | Fields | Answers | Errors | Duplicates, retry |
+| --- | --- | --- | --- | --- | --- |
+| `GET /api/wallet` | cookie | `tz` | wallet for the local day | `401 signed_out` | read |
+| `POST /api/wallet/claim` | member + origin + JSON; 60/min | single or batch claims (`parseWalletClaim`), `tz` | `{ granted, balance, ... }` | `400 invalid` | **refused** by `claim_key` (`coin_claims`): a repeat grants 0 with `already: true`; retry safe |
+| `POST /api/wallet/buy` | member + origin + JSON; 20/min | `itemId` | wallet | `400 unknown_item`, `402 insufficient` | **repeat changes nothing**: an owned item returns the wallet uncharged; retry safe |
+
+## Pond
+
+| Route | Guard | Fields | Answers | Errors | Duplicates, retry |
+| --- | --- | --- | --- | --- | --- |
+| `GET /api/pond/state` | cookie; 120/min | `bait` (default worm), `chain=1` | pond state | `401 signed_out`, `400 unknown_bait` | read |
+| `POST /api/pond/cast` | member + origin (JSON not required); 40/min | optional body (bait, wager, chain) | a signed cast ticket | `402 no_bait` / `insufficient`, `400 wager_cap` / `no_chain` / `invalid_bait` / `invalid_wager` | not protected: a repeat casts again (and may spend bait); after an unknown outcome reload `pond/state` |
+| `POST /api/pond/reel` | member + origin + JSON; 120/min | the cast ticket | the catch | `400 expired`, `400 used_ticket`, ... | **refused**: a reused ticket is `used_ticket`; retry safe, then read the journal |
+| `POST /api/pond/net` | member + origin; 20/min | - | wallet / pond | `402 insufficient`, `409 owned` | repeat is `409 owned`; safe |
+| `POST /api/pond/scoop` | member + origin; 60/min | - | the catch | `409 no_net`, `429 too_soon` (2,500 ms apart) | not protected (no operation id); a fast repeat is `too_soon`. After an unknown outcome reload |
+| `GET /api/pond/dex` | cookie; 120/min | - | the journal | 401 | read |
+| `GET /api/pond/photos` | cookie; 120/min | - | `{ photos }` | 401 | read |
+| `POST /api/pond/photos` | member + origin, `image/jpeg`; 30/h | JPEG ≤ `POND_PHOTO_MAX_BYTES` (1,500,000) | `201 { photo }` | `403 no_camera`, `400 invalid`, `413`, `409 album_full`, `415` | **not protected**: a repeat stores a second photo. Plan 4.3: add an idempotency key on the server before the game retries this |
+| `DELETE /api/pond/photos/[id]` | member + origin; 60/min | uuid | `{ ok: true }` | `404 not_found` | repeat is 404; safe |
+| `POST /api/pond/bait` | member + origin + JSON; 20/min | bait id | wallet / bait counts | `400 unknown_bait`, `402 insufficient` | unverified (core `buyPondBait` adds to a count, so likely not protected) |
+| `POST /api/pond/bait-chain` | member + origin + JSON; 30/min | `catchId` | chain bait | `400 not_chainable`, ... | unverified |
+| `POST /api/pond/exchange` | member + origin + JSON; 20/min | pearls, `tz` | wallet | `400 invalid`, `402 insufficient` | unverified (daily stamp limit server-side) |
+| `GET /api/pond/bounties` | cookie; 120/min | - | bounties | 401 | read |
+| `POST /api/pond/bounties/claim` | member + origin + JSON; 30/min | `id` | claim result | `400 invalid`, ... | unverified |
+| `GET /api/pond/feed` | anyone; 120/min per IP | - | 20 recent catches; cache 15 s | 429 | read |
+| `GET /api/pond/leaderboard` | anyone (cookie optional); 120/min per IP | `board` (biggest, haul, rarest), `period` (week, all) | board; private when signed in | `400 invalid_board` / `invalid_period` | read |
+| `GET /api/pond/special` | anyone | - | `{ day, ..., pearls }`; cache to midnight UTC (max 300 s) | - | read |
+
+## Rooms
+
+| Route | Guard | Fields | Answers | Errors | Duplicates, retry |
+| --- | --- | --- | --- | --- | --- |
+| `GET /api/rooms/[slug]` | cookie optional, artist session optional | - | `{ slug, theme, kind, published, canEdit, draft?, draftVersion?, open, owner? }` | `404 not_found` (also when not allowed to view) | read |
+| `PUT /api/rooms/[slug]/draft` | editor (`rooms/editor.ts`): can edit, personal room needs `X-TM-Member`, origin + JSON; 120/min | `placements`, `version` | `{ ok, version }` | `409 conflict` with the server's `{ version, draft }`, `404`, `400 invalid` with `reason`, `413 too_large` | optimistic version check: a stale write is refused with the current draft; the client merges or reloads |
+| `POST /api/rooms/[slug]/publish` | editor; 20/min | optional `version` | `{ ok, publishedAt }` | `409 conflict`, `400 invalid` | repeat publishes the same draft again; safe |
+| `POST /api/rooms/[slug]/open` | editor of a personal room; 30/min | `open` (boolean) | `{ open }` | `404`, `400 invalid`, `413` | sets a value; safe |
+| `POST /api/rooms/home` | cookie (no origin check, no body); 30/min | - | `{ slug }` (creates the room once) | `401 unauthorized` | repeat returns the same room; safe |
+| `POST /api/rooms/closet` | admin mode only | - | `{ slug }` | 404 outside admin mode | not for the game |
+
+## Social
+
+| Route | Guard | Fields | Answers | Errors | Duplicates, retry |
+| --- | --- | --- | --- | --- | --- |
+| `POST /api/presence/ticket` | origin + JSON (no member required); 120/h per IP | `room`, `seed` | `{ ticket, exp, url }`; ticket carries `pid`, `name`, `room`, `exp`, owned piece and character items, `home` | `404 off`, `403 forbidden` (room not viewable), `400 invalid` | a new ticket each time; safe |
+| `GET /api/guestboard` | anyone | `limit`, `cursor` | a page; cache 10 s | `400 Invalid limit` | read |
+| `POST /api/guestboard` | none (IP rate limit in core) | `name`, `message`, `color`, `tzOffset` | `201 { note }`; grants a note reward to a signed-in member | rejected / rate-limited responses from core | **not protected**: a repeat posts twice |
+| `POST /api/visit` | none; 240/h per visitor | visit report (4 KB) | 204 | 400, 413 | analytics; fire and forget |
+| `POST /api/follow` | none; 10/h per IP | `slug`, `email` | `{ ok, message }` | 400, 429 | core `follow`; unverified |
+
+## What the native client needs that does not exist yet (plan 4.2)
+
+1. A way to make member writes without a browser origin: the native token and its check, additive, beside
+   `memberMutation`; the cookie path unchanged.
+2. `presence/ticket` and `apps/presence` accepting a native ticket (the service refuses a missing origin).
+3. An idempotency key on `POST /api/pond/photos` (and on any write the game will retry automatically).
+4. The bootstrap contract for hall doors, atelier placement and personal-room details.

@@ -1,0 +1,95 @@
+-- The game's HTTP client (plan 4.3): account generations, the member header, and a retry rule per route
+-- from contracts/INVENTORY.md. transport(method, url, headers, body, done) does the request and calls
+-- done(status, body, headers) with status 0 for a network failure; hall.script passes http.request. No
+-- Defold calls.
+local M = {}
+
+-- How a route may be retried. "safe": reads, and writes the server refuses to repeat (claim_key, an owned
+-- item, a used cast ticket, a slot merge). "never": a repeat would act again, so an unknown outcome is
+-- handed back and the caller reloads server state instead (plan 4.3).
+M.RULES = {
+  ["POST /api/wallet/claim"] = "safe",
+  ["POST /api/wallet/buy"] = "safe",
+  ["POST /api/pond/reel"] = "safe",
+  ["POST /api/pond/net"] = "safe",
+  ["PUT /api/me/slots/outfit"] = "safe",
+  ["POST /api/rooms/home"] = "safe",
+  ["POST /api/rooms/[slug]/open"] = "safe",
+  ["DELETE /api/pond/photos/[id]"] = "safe",
+}
+M.ATTEMPTS = 4          -- including the first
+M.BACKOFF = { 0.5, 2, 6 } -- seconds before attempts 2, 3, 4 (a retry-after header wins when longer)
+
+-- The rule for a method and path; [slug] and [id] stand for one path segment.
+function M.rule(method, path)
+  if method == "GET" then return "safe" end
+  local key = method .. " " .. path:gsub("%?.*$", "")
+  if M.RULES[key] then return M.RULES[key] end
+  for pattern, rule in pairs(M.RULES) do
+    local lua = "^" .. pattern:gsub("([%^%$%(%)%%%.%+%-%*%?])", "%%%1"):gsub("%[%a+%]", "[^/]+") .. "$"
+    if key:match(lua) then return rule end
+  end
+  return "never"
+end
+
+local function retryable(status) return status == 0 or status == 429 or status >= 500 end
+
+function M.new(transport, base)
+  return setmetatable({ transport = transport, base = base, gen = 1, member = nil, pending = {}, dropped = 0 }, { __index = M })
+end
+
+-- Sign-in, sign-out and account switch: answers to requests made before are dropped.
+function M:set_member(id)
+  self.member = id
+  self.gen = self.gen + 1
+  self.pending = {}
+end
+
+-- opts: { method, path, body (string, JSON), now (seconds), done(result) }. result: { status, body,
+-- headers, outcome = "ok" | "failed" | "unknown", attempts }. "unknown" means a write may or may not
+-- have happened: reload the state it touches before offering the action again.
+function M:request(opts)
+  local job = { method = opts.method or "GET", path = opts.path, body = opts.body, done = opts.done, gen = self.gen,
+    rule = M.rule(opts.method or "GET", opts.path), attempts = 0, member = self.member }
+  self:send(job)
+  return job
+end
+
+function M:send(job)
+  job.attempts = job.attempts + 1
+  local headers = { accept = "application/json" }
+  if job.body then headers["content-type"] = "application/json" end
+  if job.member then headers["X-TM-Member"] = job.member end
+  self.transport(job.method, self.base .. job.path, headers, job.body, function(status, body, response_headers)
+    self:answer(job, status, body, response_headers or {})
+  end)
+end
+
+function M:answer(job, status, body, headers)
+  if job.gen ~= self.gen then self.dropped = self.dropped + 1 return end
+  if retryable(status) and job.rule == "safe" and job.attempts < M.ATTEMPTS then
+    local wait = M.BACKOFF[job.attempts] or M.BACKOFF[#M.BACKOFF]
+    local after = tonumber(headers["retry-after"] or headers["Retry-After"])
+    if after and after > wait then wait = after end
+    job.retry_in = wait
+    self.pending[#self.pending + 1] = job
+    return
+  end
+  local outcome = (status >= 200 and status < 300) and "ok"
+    or ((retryable(status) and job.method ~= "GET") and "unknown" or "failed")
+  job.done({ status = status, body = body, headers = headers, outcome = outcome, attempts = job.attempts })
+end
+
+-- Call every frame with the seconds since the last call; sends retries that are due.
+function M:update(dt)
+  for i = #self.pending, 1, -1 do
+    local job = self.pending[i]
+    job.retry_in = job.retry_in - dt
+    if job.retry_in <= 0 then
+      table.remove(self.pending, i)
+      if job.gen == self.gen then self:send(job) end
+    end
+  end
+end
+
+return M

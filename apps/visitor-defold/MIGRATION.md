@@ -21,7 +21,7 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
 | 0 · portable foundation | Done on this host. CI workflow written (`.github/workflows/defold.yml`), not yet run on GitHub |
 | 1 · engine core | Mostly done. Open: the decode stall (below), separate world and interface scaling (no interface exists yet), on-device numbers |
 | 2 · characters, look, interface | The bunny rig walks the hall with its chest bow; costumes switch by mesh. Other bodies, shadows, idle motion, interface, audio, accessibility open |
-| 3 · contracts, identity, saves | Not started |
+| 3 · contracts, identity, saves | Started: contract inventory, outfit slot in Lua, network client. Server changes (native identity, presence ticket, letters slot, manifests) not started |
 | 4-7 | Not started |
 
 ## Phase 0
@@ -228,6 +228,27 @@ so it waits for a device trace.
 Not ported yet: cat, otter and Bruce in the hall (they export and build), ear twitches, blinks (eyes are
 not bones), the bow's spring, the jump pose, the shadow shrinking as a foot lifts, `layers.ts` conflicts,
 outfits from the server slot.
+
+## Phase 3: contracts and the client side
+
+- `contracts/INVENTORY.md`: every route the game calls, read from the handlers: guard, fields, answers,
+  errors, and whether a repeat is refused, harmless or acted on again. Findings that shape the rest of the
+  phase: every member write requires a same-origin `Origin` (an installed app sends none) and the
+  `X-TM-Member` header; wallet claims are refused by `claim_key` and buying an owned item charges nothing;
+  `pond/reel` refuses a used ticket; `pond/cast`, `pond/scoop`, `pond/photos` (POST) and the guestboard
+  POST act again on a repeat; the bait, bait-chain, exchange and bounty-claim rules were not verified.
+- `lua/outfit.lua`: the outfit slot (`slots/outfit.ts`): parse, v1 -> v2 -> v3 migrations, per-register
+  merge with the encoded tie-break, restamp. JSON null is `Outfit.NULL`. 7 tests port every vector of
+  `outfit.test.ts`; `tools/outfit-parity.mjs` runs the real TS `upgrade` and `merge` beside it on 600 seeded
+  random docs (valid and broken registers, stored versions 1-3): 0 differences.
+- `lua/net.lua`: the client. Every request carries the account generation; sign-in, sign-out or a switch
+  moves it and drops older answers and queued retries. Sends `X-TM-Member` while signed in. Reads and the
+  writes the inventory marks as refused on repeat retry a network failure, 429 or 5xx up to 4 attempts
+  (0.5, 2, 6 s, or `retry-after` when longer); every other write is sent once, and a lost answer comes back
+  as outcome `unknown` so the caller reloads the state it touched. 6 tests.
+
+Not wired into the game yet: the hall does not sign in, read the outfit slot or use `lua/net.lua`; on the
+web that needs the same-origin page bridge (plan 4.2), which has no server change.
 
 ## Commands
 

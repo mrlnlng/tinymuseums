@@ -184,6 +184,14 @@ await press(330.41 + 20, 443.27 + 11)
 check(await waitFor(() => has(/^TM_GB read 2$/)), 'the next note')
 await page.waitForTimeout(500)
 await shot('guest-board-read-2')
+{
+  const from = lines.length
+  await page.keyboard.down('ArrowLeft'); await frames(2); await page.keyboard.up('ArrowLeft'); await frames(2)
+  check(await waitFor(() => lines.slice(from).some((l) => /^TM_GB read 1$/.test(l))), 'the left arrow steps back a note')
+  await page.keyboard.down('ArrowRight'); await frames(2); await page.keyboard.up('ArrowRight'); await frames(2)
+  check(await waitFor(() => lines.slice(from).filter((l) => /^TM_GB read 2$/.test(l)).length > 0), 'the right arrow steps on')
+  await page.waitForTimeout(500)
+}
 await press(128.53 + 77, 674.77 + 27) // Back
 await page.waitForTimeout(500)
 await press(112.66 + 77, 635.05 + 27) // Add a note

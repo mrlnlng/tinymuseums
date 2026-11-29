@@ -181,7 +181,17 @@ for (let r = 2; r <= 3; r++) {
 await wait(600); await shot('sketch-answered-3')
 await tapHit('next')
 await until(() => last?.phase === 'done', 'done'); await wait(900); await shot('sketch-done')
-console.log(lines.filter((l) => /TM_(CLAIM|QUEST|SKETCH|MINIGAME)/.test(l)).join('\n'))
+console.log(lines.filter((l) => /TM_(CLAIM|QUEST|SKETCH|MINIGAME|TOAST)/.test(l)).join('\n'))
+// Each finished game is a quest step for the letters; a guest's stamps go to the economy (carried, and
+// the join invite shown once).
+const finished = lines.filter((l) => l === 'TM_QUEST finish-minigame').length
+const checks = [
+  [finished === 2, `both games report finish-minigame (${finished})`],
+  [lines.some((l) => /^TM_CLAIM sketch \d+/.test(l)), 'Sketch Guess earns through the economy'],
+  [lines.some((l) => l.startsWith('TM_TOAST invite')), 'the guest is invited to join'],
+]
+for (const [ok, line] of checks) console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`)
 console.log(`wrote screenshots to ${out}`)
 await browser.close()
 server.close()
+if (checks.some(([ok]) => !ok)) process.exit(1)

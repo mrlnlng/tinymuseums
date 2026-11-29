@@ -259,6 +259,7 @@ await page.keyboard.down('Escape'); await frames(2); await page.keyboard.up('Esc
 passed = check(await waitFor(() => sheets.includes('TM_SHEET close'), 3000), 'Escape closes the help guide') && passed
 await frames(4); await page.waitForTimeout(300) // the input focus goes back to the hall a frame later
 passed = (await tap('booth painted over the cat', points.booth, at, 'none')) && passed
+await page.waitForTimeout(1800) // the cat's secret `help` invites a guest to join; the toast takes taps up top until it fades
 const shown = npcs.find((l) => l.startsWith('TM_NPC shown'))
 if (shown) {
   await walkTo(Number(shown.split(' ')[3]), 0.6)

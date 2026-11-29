@@ -515,6 +515,7 @@ local function reveal(self, view)
   self.s = { phase = "reveal", bait = self.s.bait, power = 0, elapsed = 0, landing = self.s.landing }
   self.reveal, self.reveal_at, self.breakdown_open = view, self.clock, false
   play("success")
+  msg.post("bootstrap:/quests#quests", "quest", { kind = "finish-minigame" }) -- FishingView: a fish revealed
   probe(("TM_FISH reveal %s %s %.1f %d%s"):format(view.species, view.variant, view.size_cm, view.pearls, view.guest and " guest" or ""))
 end
 

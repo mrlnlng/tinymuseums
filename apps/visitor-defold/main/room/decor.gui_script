@@ -5,22 +5,20 @@
 -- main/room/room.script owns the room and its draft and posts:
 --   show { mode = "idle" | "edit" | "none", name }, draft (its view in main/room/shared.lua: placements,
 --   items, state, can_undo, saving, notice), toolbar { x, y } (CSS px of the selected thing's top middle) or { hide = true },
---   toast { text }, quest { kind, detail }
+--   toast { text }
 -- and hears decorate, place { ref }, carry { ref, x, y }, undo, done, flip, away, focus { id },
--- finish { zone, ref }, drawer { top, height }. The letters live here (the letters slot).
+-- finish { zone, ref }, drawer { top, height }. The letters are main/quests/quests.script's (Session.letters).
 local UI = require "lua.decor_ui"
 local ART = require "lua.decor_art"
 local Decorate = require "lua.decorate"
 local Draft = require "lua.decor_draft"
 local Letters = require "lua.letters"
 local Spec = require "lua.cozy_spec"
-local Net = require "lua.net"
-local Site = require "main.site"
-local Account = require "main.account"
+local Session = require "main.session"
 local Shared = require "main.room.shared"
 
 local ROOM = "/room#room"
-local AUDIO = "bootstrap:/audio#audio"
+local AUDIO, QUESTS = "bootstrap:/audio#audio", "bootstrap:/quests#quests"
 local PRESS = hash("press")
 local DRAG_PX = 6
 local PX = { ui = 32, body = 32, title = 48 }
@@ -141,10 +139,6 @@ local function hit(n, action) return n and gui.is_enabled(n) and gui.pick_node(n
 
 -- Letters ----------------------------------------------------------------------------------------
 
-local function letters_net(self)
-  self.net:set_member(Account.member and Account.member.id or self.member, Account.token)
-end
-
 local function letters_changed(self)
   local waiting = self.progress and Letters.unopened_letters(self.progress) or {}
   self.waiting = waiting
@@ -153,50 +147,6 @@ local function letters_changed(self)
     gui.set_enabled(self.badge_text, #waiting > 0)
     gui.set_text(self.badge_text, tostring(#waiting))
   end
-end
-
--- Merges progress into the slot and sends it (PUT /api/me/slots/letters); the server's merge comes back.
-local function save_letters(self)
-  if not self.member then return end
-  local doc = Letters.merge_slot(self.letter_doc or Letters.empty_slot(), Letters.to_slot(self.progress))
-  self.letter_doc = doc
-  letters_net(self)
-  self.net:request({ method = "PUT", path = "api/me/slots/letters", headers = { ["Content-Type"] = "application/json" },
-    body = '{"version":1,"doc":' .. Letters.encode_slot(doc) .. "}", done = function(r)
-      if r.outcome ~= "ok" then return probe("TM_LETTERS save " .. tostring(r.status)) end
-      local ok, body = pcall(json.decode, r.body or "")
-      local merged = ok and type(body) == "table" and Letters.parse_slot(body.doc) or nil
-      if merged then
-        self.letter_doc = merged
-        self.progress = Letters.settle(Letters.from_slot(merged))
-        letters_changed(self)
-      end
-      probe("TM_LETTERS saved delivered=" .. #self.progress.delivered .. " opened=" .. #self.progress.opened)
-    end })
-end
-
-local function load_letters(self)
-  letters_net(self)
-  self.net:request({ path = "api/me", done = function(me)
-    local ok, m = pcall(json.decode, me.body or "")
-    local id = ok and type(m) == "table" and type(m.member) == "table" and m.member.id or nil
-    if type(id) ~= "string" then return end
-    self.member = id
-    letters_net(self)
-    self.net:request({ path = "api/me/slots", done = function(r)
-      local ok2, body = pcall(json.decode, r.body or "")
-      local stored = ok2 and type(body) == "table" and type(body.slots) == "table" and body.slots.letters or nil
-      self.letter_doc = type(stored) == "table" and Letters.parse_slot(stored.doc) or Letters.empty_slot()
-      local before = Letters.from_slot(self.letter_doc)
-      self.progress = Letters.ensure_started(before)
-      for _, q in ipairs(self.quests) do self.progress = Letters.record_event(self.progress, q.kind, q.detail) end
-      self.quests = {}
-      letters_changed(self)
-      probe("TM_LETTERS waiting=" .. #self.waiting)
-      local merged = Letters.merge_slot(self.letter_doc, Letters.to_slot(self.progress))
-      if Letters.encode_slot(merged) ~= Letters.encode_slot(self.letter_doc) then save_letters(self) end
-    end })
-  end })
 end
 
 local function hide_sheet(self)
@@ -210,7 +160,7 @@ local function open_letter(self, letter)
   self.sheet_open = letter.id
   self.progress = Letters.open_letter_progress(self.progress, letter.id)
   letters_changed(self)
-  save_letters(self)
+  msg.post(QUESTS, "open", { id = letter.id })
   play("open")
   probe("TM_LETTER open " .. letter.id .. " " .. letter.title)
   local W, H = self.W, self.H
@@ -603,7 +553,6 @@ function init(self)
   self.groups = { idle = {}, drawer = {}, chips = {}, cards = {}, toolbar = {}, toast = {}, sheet = {} }
   self.W, self.H = gui.get_width(), gui.get_height()
   self.safe = { top = 0, right = 0, bottom = 0, left = 0 }
-  self.quests = {}
   self.tab = "all"
   self.enter = picture(self, "enter", "idle")
   self.sparkle = picture(self, "sparkle", "idle")
@@ -617,11 +566,11 @@ function init(self)
   self.flip_g = picture(self, "flip", "toolbar")
   self.away_g = picture(self, "away", "toolbar")
   set_mode(self, "none")
-  local base = Site.base("tiny.api_base")
-  self.net = Net.new(function(method, url, headers, body, done)
-    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-  end, base or "")
   gui.set_render_order(1)
+end
+
+function final(self)
+  if self.letters_started then msg.post(QUESTS, "unsubscribe") end
 end
 
 function update(self, dt)
@@ -630,7 +579,6 @@ function update(self, dt)
     -- After room.script's, so the controls hear a press before the room does.
     msg.post(".", "acquire_input_focus")
   end
-  self.net:update(dt)
   if self.toast_left then
     self.toast_left = self.toast_left - dt
     if self.toast_left <= 0 then self.toast_left = nil; show_toast(self, nil) end
@@ -640,9 +588,11 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("show") then
     self.name = message.name or self.name
-    if message.mode == "idle" and not self.progress and not self.loading_letters then
-      self.loading_letters = true
-      load_letters(self)
+    if message.mode == "idle" and not self.letters_started then
+      -- the owner's room: the letters start (letter 0 on the first visit) and follow the recorder
+      self.letters_started = true
+      msg.post(QUESTS, "subscribe")
+      msg.post(QUESTS, "start")
     end
     set_mode(self, message.mode)
   elseif message_id == hash("draft") then
@@ -652,14 +602,10 @@ function on_message(self, message_id, message)
     if message.hide then show_toolbar(self, nil) else show_toolbar(self, message.x, message.y) end
   elseif message_id == hash("toast") then
     show_toast(self, message.text, message.error)
-  elseif message_id == hash("quest") then
-    if self.progress then
-      local before = self.progress
-      self.progress = Letters.record_event(self.progress, message.kind, message.detail)
-      if self.progress ~= before then letters_changed(self); save_letters(self) end
-    else
-      self.quests[#self.quests + 1] = { kind = message.kind, detail = message.detail }
-    end
+  elseif message_id == hash("letters") then
+    self.progress = Session.letters
+    letters_changed(self)
+    if self.progress then probe("TM_LETTERS waiting=" .. #self.waiting) end
   end
 end
 

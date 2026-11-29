@@ -1,5 +1,5 @@
-// lua/catalog.lua from core economy/catalog.ts: every item's price and kind, so a shop can show a price
-// before the server (which alone charges) is asked. Run from anywhere: node apps/visitor-defold/tools/export-catalog.mjs
+// lua/catalog.lua from core economy/catalog.ts: every item's price and kind in catalogue order, so a shop
+// (the atelier, the decorate drawer, economy) can show a price before the server (which alone charges) is asked. Run from anywhere: node apps/visitor-defold/tools/export-catalog.mjs
 import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +18,11 @@ local M = {}
 
 M.ITEMS = {
 ${rows.join('\n')}
+}
+
+-- Catalogue order (the decorate drawer lists in it).
+M.ORDER = {
+${Object.keys(ITEMS).map((id) => `  ${JSON.stringify(id)},`).join('\n')}
 }
 
 M.STARTER_PROPS = { ${STARTER_PROPS.map((id) => JSON.stringify(id)).join(', ')} }

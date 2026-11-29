@@ -21,6 +21,11 @@ test("gloom counts dirt but not wear, and light finds windows and bulbs", functi
   eq(#l.suns, 1); eq(l.suns[1].y, 2.25); eq(l.lamps[1].y, 2.5)
 end)
 
+test("a room is clean once no mess is left, wear included", function()
+  ok(Room.is_clean({ { kind = "prop", ref = "mug" } })); ok(Room.is_clean({}))
+  ok(not Room.is_clean({ { kind = "mess", ref = "wall-wear" } }))
+end)
+
 test("placements stand where cozy.ts puts them", function()
   local feet = 0.12 - 1.36 / 2
   eq(Room.base_y({ zone = "wall", ref = "mirror", y = 1.2 }, 2), 1.2)

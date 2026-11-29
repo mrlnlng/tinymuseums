@@ -1,5 +1,5 @@
 -- Decorating the owner's room, for main/room/room.script (PersonalRoom.tsx and decorate/controller.ts):
--- Decorate loads the draft (GET /api/rooms/<slug>) and the wallet, the view lowers so the floor clears
+-- Decorate loads the draft (GET /api/rooms/<slug>; the wallet is Session.wallet), the view lowers so the floor clears
 -- the drawer, things are placed from the drawer, picked up and carried (a ghost shows where they land,
 -- the drawer takes them back), flipped and put away; the draft saves itself (lua/decor_draft.lua) and
 -- Done publishes it. The drawer and its buttons are main/room/decor.gui_script ("#decor").
@@ -8,6 +8,7 @@ local Draft = require "lua.decor_draft"
 local Room = require "lua.room"
 local Camera = require "lua.camera"
 local Shared = require "main.room.shared"
+local Session = require "main.session"
 
 local M = {}
 local GUI = "#decor"
@@ -51,9 +52,12 @@ local function view_range(self)
   return { left = self.t.camera_x - half, right = self.t.camera_x + half }
 end
 
+-- What the economy service last said the member owns (Session.wallet), read fresh each time.
+local function owned_items() return Session.wallet and Session.wallet.items or {} end
+
 local function send_view(self)
   local s = self.decor
-  Shared.view = { placements = s.draft, items = self.wallet or {}, state = s.state,
+  Shared.view = { placements = s.draft, items = owned_items(), state = s.state,
     can_undo = #s.history > 0, saving = s.publishing == true, notice = s.notice }
   msg.post(GUI, "draft")
 end
@@ -104,7 +108,7 @@ local function apply(self, next, landed)
   local hearts = Decorate.cozyLevel(next).hearts
   Draft.apply(s, next)
   for _, p in ipairs(next) do
-    if p.kind == "prop" and not before[p.id] then msg.post(GUI, "quest", { kind = "place-decoration" }); break end
+    if p.kind == "prop" and not before[p.id] then msg.post("bootstrap:/quests#quests", "quest", { kind = "place-decoration" }); break end
   end
   if hearts > self.best_hearts then
     self.best_hearts = hearts
@@ -227,19 +231,15 @@ local function enter(self)
     local draft = type(body.draft) == "table" and body.draft or self.arrangement
     local kept = {}
     for _, p in ipairs(draft) do if not Decorate.isRemovedProceduralFish(p.ref) then kept[#kept + 1] = p end end
-    self.net:request({ path = "api/wallet", done = function(w)
-      local wallet = w.outcome == "ok" and decode(w.body) or nil
-      self.wallet = type(wallet) == "table" and type(wallet.items) == "table" and wallet.items or {}
-      self.entering = false
-      self.decor = Draft.new(kept, type(body.draftVersion) == "number" and body.draftVersion or nil)
-      self.best_hearts = Decorate.cozyLevel(kept).hearts
-      self.peek, self.edit_x = 0, self.t.camera_x
-      redraw(self)
-      msg.post(GUI, "show", { mode = "edit" })
-      send_view(self)
-      play("open")
-      probe(("TM_DECOR edit things=%d items=%d version=%s"):format(Decorate.thingsIn(kept), #self.wallet, tostring(self.decor.version)))
-    end })
+    self.entering = false
+    self.decor = Draft.new(kept, type(body.draftVersion) == "number" and body.draftVersion or nil)
+    self.best_hearts = Decorate.cozyLevel(kept).hearts
+    self.peek, self.edit_x = 0, self.t.camera_x
+    redraw(self)
+    msg.post(GUI, "show", { mode = "edit" })
+    send_view(self)
+    play("open")
+    probe(("TM_DECOR edit things=%d items=%d version=%s"):format(Decorate.thingsIn(kept), #owned_items(), tostring(self.decor.version)))
   end })
 end
 

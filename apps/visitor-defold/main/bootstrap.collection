@@ -43,4 +43,8 @@ instances {
   id: "guestboard"
   prototype: "/main/gui/guestboard.go"
 }
+instances {
+  id: "quests"
+  prototype: "/main/quests/quests.go"
+}
 scale_along_z: 0

@@ -4,6 +4,7 @@
 --   earn { source, feature?, piece_id?, game?, score?, run_id? }  -- store.ts earn()
 --   buy { item_id }          -> buy_result { item_id, outcome = "ok" | "insufficient" | "error" }
 --   subscribe                -> wallet { is_member, balance, items, bait, today } now and on every change
+--   unsubscribe              -- a room leaving
 --   refresh                  -- GET /api/wallet again (after a pond purchase, say)
 --   coin_found               -- the hall's hidden coin was tapped: CoinFound's card until a tap or Escape
 local Economy = require "lua.economy"
@@ -151,6 +152,16 @@ local function text(font, color, parent, pivot)
   return n
 end
 
+-- Session.wallet is what every room reads; nil until it is known who is signed in.
+local function announce(self, s)
+  Session.wallet = snapshot_message(s)
+  probe("TM_WALLET balance " .. tostring(s.balance))
+  for i = #self.watchers, 1, -1 do
+    -- a room's proxy can unload before its unsubscribe arrives
+    if not pcall(msg.post, self.watchers[i], "wallet", snapshot_message(s)) then table.remove(self.watchers, i) end
+  end
+end
+
 -- Who is signed in: the installed app's token or the page's cookie; nil for no one.
 local function load_member(self)
   self.account_version = Account.version
@@ -161,6 +172,7 @@ local function load_member(self)
     if type(id) ~= "string" then id = nil end
     self.net:set_member(id, Account.token)
     self.economy:set_member(id)
+    if not Session.wallet then announce(self, self.economy:snapshot()) end -- a guest from the start publishes nothing
     probe("TM_WALLET member " .. tostring(id))
   end })
 end
@@ -183,11 +195,7 @@ function init(self)
         done(r.status, ok and decoded or nil)
       end })
     end,
-    on_wallet = function(s)
-      Session.wallet = snapshot_message(s) -- what the atelier reads (lua/owned.lua's snapshot)
-      probe("TM_WALLET balance " .. tostring(s.balance))
-      for _, to in ipairs(self.watchers) do msg.post(to, "wallet", snapshot_message(s)) end
-    end,
+    on_wallet = function(s) announce(self, s) end,
     on_event = function(event)
       local t = Economy.toast_for(event, self.capped)
       if t and t.kind == "earned" then msg.post(AUDIO, "play", { name = "coin" }) end
@@ -212,7 +220,7 @@ function init(self)
   self.join = text("body", SCRIPT, self.toast)
   gui.set_enabled(self.toast, false)
   gui.set_render_order(4) -- over the settings panel and the guest board, as the web's z-index 55 is
-  if self.base then load_member(self) end
+  if self.base then load_member(self) else announce(self, self.economy:snapshot()) end
 end
 
 function update(self, dt)
@@ -249,13 +257,14 @@ function on_message(self, message_id, message, sender)
     local item = message.item_id
     self.economy:buy(item, function(outcome)
       probe("TM_WALLET buy " .. tostring(item) .. " " .. outcome)
-      msg.post(sender, "buy_result", { item_id = item, outcome = outcome })
+      pcall(msg.post, sender, "buy_result", { item_id = item, outcome = outcome })
     end)
-  elseif message_id == hash("subscribe") then
-    local known = false
-    for _, w in ipairs(self.watchers) do if w == sender then known = true end end
-    if not known then self.watchers[#self.watchers + 1] = sender end
-    msg.post(sender, "wallet", snapshot_message(self.economy:snapshot()))
+  elseif message_id == hash("subscribe") or message_id == hash("unsubscribe") then
+    for i = #self.watchers, 1, -1 do if self.watchers[i] == sender then table.remove(self.watchers, i) end end
+    if message_id == hash("subscribe") then
+      self.watchers[#self.watchers + 1] = sender
+      msg.post(sender, "wallet", snapshot_message(self.economy:snapshot()))
+    end
   elseif message_id == hash("coin_found") then
     open_coin(self)
   elseif message_id == hash("refresh") then
@@ -274,7 +283,8 @@ function on_input(self, action_id, action)
   end
   if action_id ~= hash("press") or self.toast_kind ~= "invite" or not action.pressed then return false end
   if not gui.pick_node(self.pill, action.x, action.y) then return false end
-  -- openAccount: the installed app signs in; the web page's account sheet is the site's own.
-  if not html5 then msg.post(ACCOUNT, "sign_in") end
+  -- openAccount: the installed app signs in in the browser; the web build opens the account card.
+  if html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" }) else msg.post(ACCOUNT, "sign_in") end
+  probe("TM_ACCOUNT open invite")
   return true
 end

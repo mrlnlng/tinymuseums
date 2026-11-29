@@ -3,7 +3,8 @@
 //   - a guest visits r-cozy by its address (?room=), sees it (TM_PERSONAL) and leaves by the door;
 //   - the owner of r-closet taps the house, lands in their own room, and turns the Open sign (and back);
 //   - the owner reads Wally's first letter from the mailbox (the letters slot is started and saved);
-//   - the owner decorates: places a thing from the drawer, carries another up out of it, and publishes.
+//   - the owner decorates: places a thing from the drawer, carries another up out of it, and publishes;
+//   - the room, cleaned elsewhere, completes letter 0 when it loads (the quest recorder), and letter 1 arrives.
 // Screenshots go to the out dir. The fake API keeps the server's rules that the game leans on: a draft
 // version check (409 with the server's draft), the member header on writes, 401 for the house signed out.
 // Usage: node scripts/room-lab.mjs [bundle-dir] [out-dir]
@@ -64,7 +65,7 @@ const server = createServer(async (req, res) => {
     state.writes.push({ action: 'letters', body })
     return json(res, 200, state.letters)
   }
-  if (path === '/api/wallet') return me ? json(res, 200, { balance: 100, items: state.items }) : json(res, 401, { error: 'signed_out' })
+  if (path === '/api/wallet') return me ? json(res, 200, { balance: 100, items: state.items, bait: {}, today: { coin: 0, games: 0, note: 0 } }) : json(res, 401, { error: 'signed_out' })
   if (path === '/api/rooms/home' && req.method === 'POST') {
     if (!me) return json(res, 401, { error: 'unauthorized' })
     return json(res, 200, { slug: Object.keys(state.rooms).find((s) => state.rooms[s].owner === me) })
@@ -217,6 +218,25 @@ const refs = state.rooms['r-closet'].view.placements.map((p) => p.ref)
 check(refs.length === fixture.closet.placements.length + 2, `the published room has the two new things (${refs.slice(-2).join(', ')})`)
 await page.waitForTimeout(900)
 await page.screenshot({ path: join(out, 'published.png') })
+check(state.letters?.doc.counters['place-decoration'] === 1, `placing a thing is a quest step kept in the slot (${JSON.stringify(state.letters?.doc.counters)})`)
+const pageErrors = [...errors]
+
+// 5. A room cleaned elsewhere (the web) counts when it loads: letter 0 is done, letter 1 arrives and the
+// decoration placed earlier completes it at once, so letter 2 arrives too.
+const closet = state.rooms['r-closet']
+closet.view.placements = closet.view.placements.filter((p) => p.kind !== 'mess')
+closet.draft = structuredClone(closet.view.placements)
+await open('')
+await waitFor(/^TM_ROOM enter hall/)
+await page.waitForTimeout(1500)
+await press(W - 8.5 - 47 * 1.5 - 2, 8.5 + 47 / 2)
+check(Boolean(await waitFor(/^TM_QUEST room-clean/)), 'a clean room reports room-clean when the owner loads it')
+check(Boolean(await waitFor(/^TM_LETTERS saved delivered=[2-9]/, 8000)) && state.letters?.doc.completed.includes(0) && state.letters?.doc.delivered.includes(1),
+  `letter 0 is completed and letter 1 delivered (${JSON.stringify(state.letters?.doc)})`)
+check(Boolean(await waitFor(/^TM_LETTERS waiting=2/)), 'the mailbox shows letters 1 and 2 (the earlier decoration completed letter 1 at once)')
+await page.waitForTimeout(800)
+await page.screenshot({ path: join(out, 'letter-1-waiting.png') })
+errors.push(...pageErrors)
 
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`)
 await browser.close()

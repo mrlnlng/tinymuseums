@@ -175,3 +175,27 @@ test("economy: the catalog prices what the shop sells", function()
   eq(C.price_of("character:otter"), 250); eq(C.price_of("nope"), nil)
   ok(C.is_buyable("bow:kiki")); ok(not C.is_buyable("prop:fish-koi"))
 end)
+
+test("economy: a game's earn carries a run id the server accepts, and a guest's is carried with the invite", function()
+  local c = E.build_claim("game", { game = "colorrecall", score = 4 }, NOW, -420)
+  ok(#c.request.runId >= 8 and #c.request.runId <= 40 and c.request.runId:match("^[A-Za-z0-9_-]+$"), c.request.runId)
+  eq(c.request.source, "game"); eq(c.request.score, 4); eq(c.request.tzOffset, -420)
+  local events = {}
+  local e = E.new({ now = function() return NOW end, tz = function() return 0 end, request = function() error("no request for a guest") end,
+    on_event = function(ev) events[#events + 1] = ev end })
+  e:earn("game", { game = "sketch", score = 6 })
+  e:earn("game", { game = "colorrecall", score = 2 })
+  eq(#e.carry, 2); eq(#events, 1); eq(events[1].type, "invite")
+end)
+
+test("economy: one catalogue, in catalogue order, prices the atelier and the drawer", function()
+  local C, O = require "lua.catalog", require "lua.owned"
+  local n = 0
+  for _ in pairs(C.ITEMS) do n = n + 1 end
+  eq(#C.ORDER, n)
+  for _, id in ipairs(C.ORDER) do ok(C.ITEMS[id], id) end
+  eq(O.price_of, C.price_of)
+  local first
+  for _, id in ipairs(C.ORDER) do if not first and id:sub(1, 5) == "prop:" then first = id end end
+  eq(first, "prop:mirror") -- the drawer's first, as catalog.ts lists them
+end)

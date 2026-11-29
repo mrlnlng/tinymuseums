@@ -82,7 +82,4 @@ function M.purse(text_w, safe_top)
   return { x = 14, y = 152 + (safe_top or 0), w = w, h = 1 + 6 + 20 + 6 + 1 }
 end
 
--- POST /api/wallet/buy's answer (store.ts isBuyReply) as the member's new snapshot, or nil.
-function M.bought(body) return Owned.from_wallet(body) end
-
 return M

@@ -1,23 +1,17 @@
--- What the visitor keeps, for the atelier: packages/core economy/catalog.ts (the prices of what the
--- atelier shows), features/economy/lib/ownership.ts (owns, allowedCharacter, walletReady) and
--- hall/scene/wardrobe.ts ownedLook / keep-stamps.ts keepStamps. A snapshot is
--- { is_member, balance (nil until the wallet arrives), items = { itemId, ... } }. No Defold calls.
+-- What the visitor keeps, for the atelier: the prices from lua/catalog.lua, features/economy/lib/ownership.ts
+-- (owns, allowedCharacter, walletReady) and hall/scene/wardrobe.ts ownedLook / keep-stamps.ts keepStamps.
+-- A snapshot is { is_member, balance (nil until the wallet arrives), items = { itemId, ... } }. No Defold calls.
+local Catalog = require "lua.catalog"
+
 local M = {}
 
-M.PRICES = {
-  ["bow:kiki"] = 60, ["bow:flower-crown"] = 60, ["bow:hibiscus-blue"] = 60, ["bow:hibiscus-yellow"] = 60,
-  ["bow:hibiscus-pink"] = 60, ["bow:blue-cap"] = 60, ["bow:daisy-clip"] = 60,
-  ["costume:cardigan-red"] = 80, ["costume:kiki"] = 120, ["costume:blue-floral"] = 120,
-  ["costume:gold-sequin"] = 120, ["costume:gold-cape"] = 180, ["costume:tutu"] = 120,
-  ["character:otter"] = 250, ["character:bruce"] = 250,
-}
 M.FREE_CHARACTERS = { bunny = true, cat = true }
 
 -- A guest has nothing to wait for; a member's wallet is ready once its balance has arrived.
 M.GUEST = { is_member = false, items = {} }
 
 function M.item_id(slot, id) return slot .. ":" .. id end
-function M.price_of(item_id) return M.PRICES[item_id] end
+M.price_of = Catalog.price_of
 
 function M.owns(s, item_id)
   if not s then return false end
@@ -44,17 +38,6 @@ function M.price_tag(s, slot, id)
   local item = M.item_id(slot, id)
   if M.owns(s, item) then return nil end
   return M.price_of(item)
-end
-
--- GET /api/wallet's answer (store.ts isWalletView) as a member's snapshot, or nil.
-function M.from_wallet(body)
-  if type(body) ~= "table" or type(body.balance) ~= "number" or type(body.items) ~= "table" then return nil end
-  local items = {}
-  for _, v in ipairs(body.items) do
-    if type(v) ~= "string" then return nil end
-    items[#items + 1] = v
-  end
-  return { is_member = true, balance = body.balance, items = items }
 end
 
 return M

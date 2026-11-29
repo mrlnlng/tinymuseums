@@ -21,7 +21,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { fixtureLua, hallPage } from './fixture-hall.mjs'
+import { bootstrap, fixtureLua, hallPage } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
@@ -87,6 +87,7 @@ let member = null
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
+  if (path === '/api/bootstrap') return res.writeHead(200, { 'content-type': 'application/json' }).end(bootstrap())
   if (path === '/api/me') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ member: member ? { id: member, email: 'm@example.test' } : null }))
   if (path === '/api/me/slots') {
     if (!member || req.headers['x-tm-member'] !== member) return res.writeHead(409).end()
@@ -114,6 +115,7 @@ const mapAll = () => Object.fromEntries([fixtureMedia, pieces].flatMap((d) => (e
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 let page, errors, picks, taps, art, artFail, outfits
+const boots = []
 let expect404 = false
 
 async function open() {
@@ -128,6 +130,7 @@ async function open() {
     else if (tag === 'TM_ART') art[a] = Number(b)
     else if (tag === 'TM_ART_FAIL') artFail[a] = text
     else if (tag === 'TM_RIG' && a === 'outfit') outfits.push(text)
+    else if (tag === 'TM_BOOT') boots.push(text)
     else if (/Failed to load resource: the server responded with a status of 404/.test(text) && expect404) return
     // Defold 1.14.1 logs this once per resource.create_atlas call although the atlas is created and
     // draws (checked by the TM_ART markers, the gallery screenshot and the painting tap).
@@ -242,6 +245,7 @@ pieceMap = mapAll()
 const run2Errors = errors.length
 await open()
 const dressed = await waitFor(() => outfits.some((line) => line === 'TM_RIG outfit kiki kiki -'), artWait)
+passed = check(boots.includes('TM_BOOT doors=2'), `the live hall doors arrive: ${boots.join(' | ') || '(no TM_BOOT)'}`) && passed
 passed = check(dressed, `the member's outfit is worn: ${outfits.join(' | ') || '(no TM_RIG outfit)'}`) && passed
 await page.waitForTimeout(1000)
 await page.screenshot({ path: `${out}/html5-outfit.png` })

@@ -10,6 +10,11 @@ const pages = readdirSync(dir).filter((f) => f.startsWith('after-')).map((f) => 
 const slots = pages.flatMap((p) => p.slots).sort((a, b) => a.index - b.index)
 const epochId = pages[0].epochId
 
+// Body for GET /api/bootstrap (v1: the hall's doors), from the fixture's published doors.
+export function bootstrap() {
+  return JSON.stringify({ v: 1, doors: JSON.parse(readFileSync(join(dir, 'doors.json'), 'utf8')) })
+}
+
 // Body for a /api/hall request URL (as the route answers it: limit capped at 12), or null for 400.
 export function hallPage(url) {
   const q = new URL(url, 'http://x').searchParams

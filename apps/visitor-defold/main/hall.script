@@ -258,6 +258,14 @@ local function load_member(self)
     end, headers, body)
   end
   self.net = Net.new(transport, self.api_base)
+  -- The live hall doors; the bundled ones stand until they arrive, and stay if they do not.
+  self.net:request({ path = "api/bootstrap", done = function(r)
+    local boot = r.outcome == "ok" and decode(r.body) or nil
+    if type(boot) ~= "table" or boot.v ~= 1 or type(boot.doors) ~= "table" then return probe("TM_BOOT none") end
+    self.hall:set_doors(boot.doors)
+    rebuild(self)
+    probe(("TM_BOOT doors=%d"):format(#boot.doors))
+  end })
   self.net:request({ path = "api/me", done = function(me)
     local member = me.outcome == "ok" and decode(me.body) or nil
     local id = type(member) == "table" and type(member.member) == "table" and member.member.id or nil

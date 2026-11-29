@@ -32,9 +32,11 @@ action again; *unverified* means the core function was not read for this.
 | `GET /api/media/[...key]` | anyone | path | the file | 404 | read |
 | `GET /api/sketch` | anyone | `round` (0..10000), `epoch` | a round; cache 300 s | `400`, `404 The hall is empty` / `Not enough sketches yet` | read |
 
-Hall doors, atelier placement and personal-room owner, viewer, width and layout reach the web player
-through Next.js pages, not routes (plan 4.1). They need the small versioned bootstrap contract; the Defold
-fixture bundles the doors (`assets/hall-pages/epoch-33/doors.json`).
+`GET /api/bootstrap` (added in Phase 3, plan 4.1): what the web player gets from its pages, versioned so
+fields are only added. v1: `{ v: 1, doors: [{ id, to, x, style, scale, under, width, height }] }`, the
+hall's published doors with sizes resolved by `rooms/doors.ts`; public, cached 60 s. The Defold hall
+starts from its bundled copy (`assets/hall-pages/epoch-33/doors.json`) and lays out again with the live
+doors. Not in it yet: atelier placement and personal-room owner, viewer, width and layout.
 
 ## Member
 
@@ -149,6 +151,6 @@ The web player syncs a member's letters through it; a guest's stay on the device
 
 ## Still missing for the native client
 
-1. The bootstrap contract for hall doors, atelier placement and personal-room details.
+1. The atelier and personal-room parts of `GET /api/bootstrap`.
 2. A switch from member A to member B while a request is in flight is handled in the client
    (`lua/net.lua` account generations), not on the server.

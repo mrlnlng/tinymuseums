@@ -278,6 +278,10 @@ In the game: on the web the hall asks `GET /api/me` (the page's own cookie) and,
 it (`out/smoke/html5-outfit.png`). Not yet: signing in from inside the game, the native token flow on
 iOS and Windows, writing the outfit back, characters other than the bunny.
 
+The hall also fetches `GET /api/bootstrap` (new, v1: the hall's published doors) and lays out again
+when they differ from its bundled copy (`TM_BOOT doors=<n>`, checked by the smoke test; the route on the
+development server returns exactly the fixture's doors).
+
 Build note: `scripts/build.sh` keeps one bob build directory per platform (`build/<platform>`). With one
 shared `build/default`, an iOS Simulator build left shaders an HTML5 build then bundled, and the sprite
 shader failed to load.

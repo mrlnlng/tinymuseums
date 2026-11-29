@@ -18,13 +18,22 @@ local PEDESTAL = { h = 1.55, y = 0.6, z = 0.3 } -- config.ts:68-71
 -- Fetch the next page once the camera is this close to the end of what is known (scene.ts loads ahead).
 M.PREFETCH = 16 -- config.ts loading.prefetchAheadUnits
 
--- doors: doors.json entries { x, width, height, under }.
-function M.new(doors)
+local function spans_of(doors)
   local spans = {}
   for _, d in ipairs(doors or {}) do
     spans[#spans + 1] = { x = d.x, width = d.width, top = d.under and (Layout.HALL_DOOR_FOOT + d.height) or nil }
   end
-  return setmetatable({ doors = spans, slots = {}, next_index = 0, epoch = nil, loading = false }, { __index = M })
+  return spans
+end
+
+-- doors: doors.json or GET /api/bootstrap entries { x, width, height, under }.
+function M.new(doors)
+  return setmetatable({ doors = spans_of(doors), slots = {}, next_index = 0, epoch = nil, loading = false }, { __index = M })
+end
+
+-- The live doors (GET /api/bootstrap) replacing the bundled ones; build() lays the hall out again.
+function M:set_doors(doors)
+  self.doors = spans_of(doors)
 end
 
 -- A page as the route returns it. A page from another epoch means the hall changed under the visitor:

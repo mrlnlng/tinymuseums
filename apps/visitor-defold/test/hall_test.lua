@@ -59,6 +59,14 @@ test("hall: next page wanted near the known end, once at a time", function()
   ok(not h:wants_page(l.totalLength - 5, l))
 end)
 
+test("hall: live doors replace the bundled ones and move the paintings round them", function()
+  local h = Hall.new({})
+  h:add_page(page(33, 0, 6, nil))
+  local before = h:build().centerX[2]
+  h:set_doors({ { x = before, width = 1.5, height = 2.8, under = false } })
+  ok(h:build().centerX[2] > before)
+end)
+
 test("hall: near() keeps items overlapping the window", function()
   local items = { { x = 0, w = 2 }, { x = 10, w = 2 }, { x = 5, w = 8 } }
   eq(#Hall.near(items, 0, 1), 2)

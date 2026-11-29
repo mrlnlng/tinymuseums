@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import type { HallSliceDto } from '@tiny/core'
+import type { StableHallSliceDto } from '@tiny/core'
 import type { Item } from '@tiny/core/presence/wire'
 import { outfit } from '@tiny/core/slots'
 import { loadArtistPieces } from '@/features/artwork/lib/pieces'
@@ -75,7 +75,7 @@ export interface HallCallbacks {
 }
 
 export interface HallRoomOptions {
-  initialSlice: HallSliceDto
+  initialSlice: StableHallSliceDto
   guestBoardNotes: () => HTMLElement | null
   callbacks: () => HallCallbacks
 }
@@ -165,10 +165,10 @@ export function createHallRoom(options: HallRoomOptions): RoomDef<HallArt> {
         isFetching = true
         try {
           const response = await fetch(
-            `/api/hall?epoch=${hall.epochId}&after=${hall.nextIndex}&limit=${CONFIG.loading.sliceSize}`,
+            `/api/hall?epoch=${hall.epochId}&after=${hall.nextIndex}&limit=${CONFIG.loading.sliceSize}&stable=1`,
           )
           if (!response.ok) throw new Error(`hall slice ${response.status}`)
-          hall.ingestSlice((await response.json()) as HallSliceDto)
+          hall.ingestSlice((await response.json()) as StableHallSliceDto)
           sliceFailures = 0
         } catch {
           sliceFailures += 1

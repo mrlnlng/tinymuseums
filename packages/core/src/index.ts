@@ -4,6 +4,7 @@ export { env, repoRoot } from './infra/env.ts'
 export { closePool, query, queryOne, transaction } from './infra/db.ts'
 export { hit, hitForVisitor, purgeRateLimits, type RateLimit } from './infra/rate-limit.ts'
 export { getStorage, verifyUploadSignature } from './media/storage.ts'
+export { mediaAudience, type MediaAudience } from './media/audience.ts'
 export { claim, complete, fail, requeueStale } from './infra/jobs.ts'
 export {
   artistForSession,
@@ -24,7 +25,7 @@ export {
   type BugContext,
   type BugReportDto,
 } from './domain/bug-reports.ts'
-export { ensureEpoch, epochById, getHallSlice, getStableHallSlice } from './domain/epoch.ts'
+export { ensureEpoch, epochById, getHallSlice, getStableHallSlice, hallRevision } from './domain/epoch.ts'
 export { getSketchPool, getSketchRound, type SketchCandidate } from './domain/sketch.ts'
 export { parseVitalsReport, recordVitals, summarizeVitals, type VitalSummary } from './domain/vitals.ts'
 export {

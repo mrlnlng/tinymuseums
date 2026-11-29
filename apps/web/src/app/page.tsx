@@ -105,7 +105,7 @@ export default function LandingPage() {
 
 async function CurrentlyShowing() {
   const slice = await firstSlice(8)
-  const showing = [...new Map(slice.slots.map((slot) => [slot.display.artistId, slot.display])).values()]
+  const showing = [...new Map(slice.slots.flatMap((slot) => (slot.display ? [[slot.display.artistId, slot.display] as const] : []))).values()]
 
   return (
     <nav className="offscreen" aria-label="Artists currently showing">

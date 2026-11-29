@@ -30,6 +30,8 @@ export interface HallSlotDto {
 
 export interface HallSliceDto {
   epochId: number
+  /** Equal while nothing shown for the epoch changes (hallRevision). */
+  revision: string
   slots: HallSlotDto[]
   nextIndex: number | null
   totalSlots: number
@@ -47,6 +49,7 @@ export interface HallWithdrawnSlotDto {
 /** GET /api/hall?stable=1: slot indices are the epoch's own, so a takedown never renumbers a page. */
 export interface StableHallSliceDto {
   epochId: number
+  revision: string
   slots: (HallSlotDto | HallWithdrawnSlotDto)[]
   nextIndex: number | null
   totalSlots: number

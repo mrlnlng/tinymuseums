@@ -34,13 +34,15 @@ async function Hall({ arrival }: { arrival: string | null }) {
       <nav className="hall-index" aria-label="Artists in the museum">
         <h1>{BRAND}</h1>
         <ul>
-          {slice.slots.map((slot) => (
-            <li key={slot.index}>
-              <Link href={`/a/${slot.display.slug}`}>{slot.display.artistName}</Link>
-              {' — '}
-              {slot.display.statement}
-            </li>
-          ))}
+          {slice.slots.map(({ index, display }) =>
+            display ? (
+              <li key={index}>
+                <Link href={`/a/${display.slug}`}>{display.artistName}</Link>
+                {' — '}
+                {display.statement}
+              </li>
+            ) : null,
+          )}
         </ul>
         <p>
           <Link href="/studio">Studio</Link>

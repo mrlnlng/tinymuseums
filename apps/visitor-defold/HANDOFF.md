@@ -133,3 +133,21 @@ Gotchas the streams have hit:
     `apps/visitor-defold` (its dist path is relative to there).
   - running: pond, atelier, personal rooms. Queued: mini-games, economy and guest board, account and
     support.
+  - later the same day: all seven streams merged into gamma, one at a time, each followed by the checks
+    and its notes in MIGRATION.md and INVENTORY.md: presence `c99c4f6`, atelier `818671e`, personal rooms
+    `4e866d5`, pond `46a4c9b`, mini-games `16f3230`, economy and guest board `122f687`, account and support
+    `66d2982`. Fixed while merging: the pond's E key reaching the guest board's native text field (now its
+    own `use` action), the economy lab's file serving, and the coin losing taps to the pedestal in front
+    of it (`hit.pick` tests the coin first).
+  - Checks on gamma with everything merged: Lua 341/0, `npm test` 592/0, typecheck, the three html5 builds,
+    smoke 19 ok, and the labs: sheets 15, room 17, pond 44, atelier 30, economy 23 (three runs), mini-games
+    through. Each lab needs its own build: pond and economy a test-hooks build in `dist/html5-hooks`
+    (`SETTINGS=bench/defold/test-hooks.settings VARIANT=debug scripts/build.sh html5 dist/html5-hooks`),
+    the atelier a debug build, the others release.
+  - DSH workers wrote, before the no-DSH rule reached the streams: `lua/decorate.lua`, `lua/letters.lua`
+    and their tests (rooms; reviewed line by line since), and `lua/pondtables.lua` (pond; spot-checked only).
+  - Open for the owner: sending chat (economy's text entry can serve it), an export button (the web has
+    none), the sign-in review now also covering `nativeSignInMode` and the Create account form, and
+    whether `lua/pondtables.lua` gets a full review. Follow-up work: the atelier buying through economy's
+    wallet (`bootstrap:/economy#economy` `buy`), one shop catalogue (`lua/catalog.lua` or
+    `lua/economy_items.lua`), quest events into the letters, guests' mini-game rewards.

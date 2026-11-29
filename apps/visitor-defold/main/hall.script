@@ -568,7 +568,14 @@ function update(self, dt)
       -- Where the economy's tap targets stand (scripts/lab-economy.mjs walks to them).
       for _, it in ipairs(self.gallery) do
         if it.coin or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "g6" then
-          probe(("TM_WHERE %s %.4f %.4f %.4f %.4f"):format(it.coin and "coin" or it.key, it.x, it.y, it.w, it.h))
+          local x, y = it.x, it.y
+          if it.coin then -- a point where the coin itself takes the tap (not the pedestal or frame over it)
+            for i = 1, 9 do for j = 1, 9 do
+              local px, py = it.x + (i - 5) / 10 * it.w, it.y + (j - 5) / 10 * it.h
+              if hit.pick(self.items or {}, px, py) == it then x, y = px, py end
+            end end
+          end
+          probe(("TM_WHERE %s %.4f %.4f %.4f %.4f"):format(it.coin and "coin" or it.key, x, y, it.w, it.h))
         end
       end
     elseif hook:sub(1, 5) == "goto:" then

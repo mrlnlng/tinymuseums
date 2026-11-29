@@ -137,7 +137,8 @@ function update(self, dt)
     self.fade = self.fade + dt
     if self.fade >= 0.45 then
       self.gone = true
-      msg.post(HUD, "cover", { on = false })
+      -- The fishing view or a panel may have opened under the curtain; it keeps the museum HUD covered.
+      if not self.covered then msg.post(HUD, "cover", { on = false }) end
       probe("TM_POND loaded")
     end
   end

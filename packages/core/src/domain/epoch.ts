@@ -4,7 +4,7 @@ import { FRAME_AVIF_SINCE, framePxPerUnit } from '../media/collage.ts'
 import { frameAvifKey, getStorage } from '../media/storage.ts'
 import { orderedPaintings, parsePlacements } from '../rooms/placements.ts'
 import { MAX_STANDS } from './gallery.ts'
-import type { HallPieceDto, HallSliceDto } from '../types.ts'
+import type { HallPieceDto, HallSliceDto, HallSlotDto, HallWithdrawnSlotDto, StableHallSliceDto } from '../types.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -119,6 +119,34 @@ interface SliceRow {
   flattened_thumbhash: string | null
 }
 
+/** One visible slot as GET /api/hall returns it. */
+function slotOf(row: SliceRow, storage: ReturnType<typeof getStorage>): HallSlotDto {
+  const display: HallPieceDto = {
+    pieceId: row.piece_id,
+    artistId: row.artist_id,
+    slug: row.slug,
+    artistName: row.display_name,
+    title: row.title,
+    statement: row.statement,
+    description: row.description,
+    canvas: {
+      w: row.flattened_width / framePxPerUnit(row.flattened_version),
+      h: row.flattened_height / framePxPerUnit(row.flattened_version),
+    },
+    image: {
+      url: storage.urlFor(row.flattened_key),
+      avifUrl:
+        row.flattened_version >= FRAME_AVIF_SINCE
+          ? storage.urlFor(frameAvifKey(row.flattened_key))
+          : undefined,
+      thumbhash: row.flattened_thumbhash ?? undefined,
+      width: row.flattened_width,
+      height: row.flattened_height,
+    },
+  }
+  return { index: row.index, display }
+}
+
 export async function getHallSlice(
   epoch: EpochRow,
   fromIndex: number,
@@ -164,35 +192,66 @@ export async function getHallSlice(
 
   const totalSlots = rows[0]?.total ?? fromIndex
 
-  const slots = rows.map((row) => {
-    const display: HallPieceDto = {
-      pieceId: row.piece_id,
-      artistId: row.artist_id,
-      slug: row.slug,
-      artistName: row.display_name,
-      title: row.title,
-      statement: row.statement,
-      description: row.description,
-      canvas: {
-        w: row.flattened_width / framePxPerUnit(row.flattened_version),
-        h: row.flattened_height / framePxPerUnit(row.flattened_version),
-      },
-      image: {
-        url: storage.urlFor(row.flattened_key),
-        avifUrl:
-          row.flattened_version >= FRAME_AVIF_SINCE
-            ? storage.urlFor(frameAvifKey(row.flattened_key))
-            : undefined,
-        thumbhash: row.flattened_thumbhash ?? undefined,
-        width: row.flattened_width,
-        height: row.flattened_height,
-      },
-    }
-    return { index: row.index, display }
-  })
+  const slots = rows.map((row) => slotOf(row, storage))
 
   const lastIndex = slots.length > 0 ? slots[slots.length - 1].index : fromIndex - 1
   const nextIndex = lastIndex + 1 < totalSlots ? lastIndex + 1 : null
 
+  return { epochId: epoch.id, slots, nextIndex, totalSlots }
+}
+
+/**
+ * The hall with stable slot indices (plan 4.5): every slot of the epoch keeps its own index, and a slot
+ * whose work is no longer on view comes back as withdrawn, keeping its size, so a client paging through
+ * the hall never skips or repeats a piece when one is taken down mid-visit. getHallSlice renumbers the
+ * visible slots instead, as older clients expect.
+ */
+export async function getStableHallSlice(epoch: EpochRow, fromIndex: number, limit: number): Promise<StableHallSliceDto> {
+  const rows = await query<SliceRow & { visible: boolean }>(
+    `with slots as (
+       select s.index,
+              count(*) over ()::int as total,
+              a.id            as artist_id,
+              a.slug,
+              a.display_name,
+              a.statement,
+              p.id            as piece_id,
+              p.title,
+              p.description,
+              p.flattened_key,
+              p.flattened_width,
+              p.flattened_height,
+              p.flattened_version,
+              p.flattened_thumbhash,
+              (a.status = 'live' and p.flattened_key is not null and not exists (
+                 select 1 from suppressions sup
+                  where (sup.subject_type = 'artist' and sup.subject_id = a.id)
+                     or (sup.subject_type = 'piece'  and sup.subject_id = p.id)
+              )) as visible
+         from epoch_slots s
+         join pieces   p on p.id = s.piece_id
+         join artists  a on a.id = p.artist_id
+        where s.epoch_id = $1
+     )
+     select * from slots where index >= $2 order by index limit $3`,
+    [epoch.id, fromIndex, limit],
+  )
+  const totalSlots = rows[0]?.total ?? fromIndex
+  const shown = new Set(rows.filter((row) => row.visible).map((row) => row.index))
+  const storage = getStorage()
+  const slots = rows.map((row): HallSlotDto | HallWithdrawnSlotDto => {
+    if (shown.has(row.index)) return slotOf(row, storage)
+    const framed = row.flattened_width && row.flattened_height && row.flattened_version
+    return {
+      index: row.index,
+      display: null,
+      withdrawn: true,
+      canvas: framed
+        ? { w: row.flattened_width / framePxPerUnit(row.flattened_version), h: row.flattened_height / framePxPerUnit(row.flattened_version) }
+        : null,
+    }
+  })
+  const lastIndex = slots.length > 0 ? slots[slots.length - 1].index : fromIndex - 1
+  const nextIndex = lastIndex + 1 < totalSlots ? lastIndex + 1 : null
   return { epochId: epoch.id, slots, nextIndex, totalSlots }
 }

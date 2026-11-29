@@ -1,4 +1,4 @@
-import { ensureEpoch, epochById, getHallSlice } from '@tiny/core'
+import { ensureEpoch, epochById, getHallSlice, getStableHallSlice } from '@tiny/core'
 
 const MAX_LIMIT = 12
 const MAX_AFTER = 1_000_000
@@ -36,7 +36,9 @@ export async function GET(request: Request) {
     )
   }
 
-  const slice = await getHallSlice(epoch, after, limit)
+  // stable=1: the epoch's own slot indices, with withdrawn slots in place (older clients get renumbered ones).
+  const stable = url.searchParams.get('stable') === '1'
+  const slice = stable ? await getStableHallSlice(epoch, after, limit) : await getHallSlice(epoch, after, limit)
 
   return Response.json(slice, {
     headers: { 'cache-control': 'public, max-age=30, stale-while-revalidate=300' },

@@ -136,7 +136,8 @@ local function request_page(self)
   local h = self.hall
   h.loading = true
   local after, room_gen = h.next_index, Session.gen
-  local url = ("%sapi/hall?after=%d&limit=%d%s"):format(self.api_base, after, PAGE_SIZE, h.epoch and ("&epoch=" .. h.epoch) or "")
+  -- stable=1: the epoch's own slot indices, so a takedown mid-visit never skips or repeats a piece.
+  local url = ("%sapi/hall?stable=1&after=%d&limit=%d%s"):format(self.api_base, after, PAGE_SIZE, h.epoch and ("&epoch=" .. h.epoch) or "")
   http.request(url, "GET", function(_, _, response)
     if room_gen ~= Session.gen then return end
     local ok, page = pcall(json.decode, response.response or "")

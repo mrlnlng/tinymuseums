@@ -35,6 +35,23 @@ export interface HallSliceDto {
   totalSlots: number
 }
 
+/** A slot whose work is no longer on view (taken down, artist not live): its place and size, no art. */
+export interface HallWithdrawnSlotDto {
+  index: number
+  display: null
+  withdrawn: true
+  /** World units, so the wall keeps its spacing; null when the work was never framed. */
+  canvas: { w: number; h: number } | null
+}
+
+/** GET /api/hall?stable=1: slot indices are the epoch's own, so a takedown never renumbers a page. */
+export interface StableHallSliceDto {
+  epochId: number
+  slots: (HallSlotDto | HallWithdrawnSlotDto)[]
+  nextIndex: number | null
+  totalSlots: number
+}
+
 export interface PieceDto {
   id: string
   title: string

@@ -15,6 +15,8 @@ local PEDESTALS = {
   { name = "pedestal-5", aspect = 821 / 1299 },
 }
 local PEDESTAL = { h = 1.55, y = 0.6, z = 0.3 } -- config.ts:68-71
+-- A withdrawn slot whose work was never framed (GET /api/hall?stable=1 canvas null): the usual portrait size.
+local WITHDRAWN_CANVAS = { w = 2.0525, h = 2.9 }
 -- Fetch the next page once the camera is this close to the end of what is known (scene.ts loads ahead).
 M.PREFETCH = 16 -- config.ts loading.prefetchAheadUnits
 
@@ -46,7 +48,8 @@ function M:add_page(page)
   end
   self.epoch = page.epochId
   for _, s in ipairs(page.slots or {}) do
-    if s.display then self.slots[s.index + 1] = s end -- by index: a page fetched twice adds nothing
+    -- By index: a page fetched twice adds nothing; a slot fetched again (now withdrawn) replaces itself.
+    if s.display or s.withdrawn then self.slots[s.index + 1] = s end
   end
   self.next_index = page.nextIndex
   return "ok"
@@ -69,8 +72,9 @@ function M:build()
   local known = self:known()
   local widths, heights = {}, {}
   for i, s in ipairs(known) do
-    widths[i] = s.display.canvas.w * C.piece.scale -- scene.ts wallSize: canvas (px / 400) * piece.scale
-    heights[i] = s.display.canvas.h * C.piece.scale
+    local canvas = s.display and s.display.canvas or s.canvas or WITHDRAWN_CANVAS
+    widths[i] = canvas.w * C.piece.scale -- scene.ts wallSize: canvas (px / 400) * piece.scale
+    heights[i] = canvas.h * C.piece.scale
   end
   local layout = Layout.compute(widths, self:complete(), self.doors)
   local items = {}
@@ -78,11 +82,17 @@ function M:build()
   local plaque_y = math.max(C.displayBottomY - PLAQUE.gap - plaque_h / 2, BASEBOARD_H + PLAQUE.clearance + plaque_h / 2) -- scene.ts:323-327
   for i, s in ipairs(known) do
     local d, w, h, x, lift = s.display, widths[i], heights[i], layout.centerX[i], layout.lift[i]
-    local name = "piece-" .. d.pieceId:sub(1, 8)
-    items[#items + 1] = { key = "p" .. i, name = name, x = x, y = lift + C.displayBottomY + h / 2, w = w, h = h, z = 0,
-      interactive = true, mask = false, piece_id = d.pieceId, title = d.title, slot = s.index,
-      remote = "pieces/" .. name, placeholder = w > h and "frame-landscape" or "frame" }
-    items[#items + 1] = { key = "q" .. i, name = "plaque", x = x, y = lift + plaque_y, w = PLAQUE.w, h = plaque_h, z = PLAQUE.z, interactive = false }
+    if not d then
+      -- No longer on view: its place on the wall stays, holding the empty frame, so nothing moves.
+      items[#items + 1] = { key = "p" .. i, name = w > h and "frame-landscape" or "frame", x = x, y = lift + C.displayBottomY + h / 2,
+        w = w, h = h, z = 0, interactive = false, withdrawn = true, slot = s.index }
+    else
+      local name = "piece-" .. d.pieceId:sub(1, 8)
+      items[#items + 1] = { key = "p" .. i, name = name, x = x, y = lift + C.displayBottomY + h / 2, w = w, h = h, z = 0,
+        interactive = true, mask = false, piece_id = d.pieceId, title = d.title, slot = s.index,
+        remote = "pieces/" .. name, placeholder = w > h and "frame-landscape" or "frame" }
+      items[#items + 1] = { key = "q" .. i, name = "plaque", x = x, y = lift + plaque_y, w = PLAQUE.w, h = plaque_h, z = PLAQUE.z, interactive = false }
+    end
   end
   for i, x in ipairs(layout.pedestalX) do
     local p = PEDESTALS[(i - 1) % #PEDESTALS + 1]

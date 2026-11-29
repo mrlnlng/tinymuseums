@@ -28,9 +28,16 @@ action again; *unverified* means the core function was not read for this.
 
 | Route | Who | Fields | Answers | Errors | Duplicates, retry |
 | --- | --- | --- | --- | --- | --- |
-| `GET /api/hall` | anyone | `epoch`, `after` (0..1e6), `limit` (1..1000, capped at 12) | `{ epochId, slots[{ index, display{ pieceId, artistId, slug, artistName, title, statement, description, canvas{w,h}, image{ url, avifUrl, thumbhash, width, height } } }], nextIndex, totalSlots }`; cache 30 s | `400 Invalid page`, `400 Invalid epoch`; no epoch: empty page | read; retry freely |
+| `GET /api/hall` | anyone | `epoch`, `after` (0..1e6), `limit` (1..1000, capped at 12), `stable=1` (added in Phase 3: see below) | `{ epochId, slots[{ index, display{ pieceId, artistId, slug, artistName, title, statement, description, canvas{w,h}, image{ url, avifUrl, thumbhash, width, height } } }], nextIndex, totalSlots }`; cache 30 s | `400 Invalid page`, `400 Invalid epoch`; no epoch: empty page | read; retry freely |
 | `GET /api/media/[...key]` | anyone | path | the file | 404 | read |
 | `GET /api/sketch` | anyone | `round` (0..10000), `epoch` | a round; cache 300 s | `400`, `404 The hall is empty` / `Not enough sketches yet` | read |
+
+**Stable indices** (added in Phase 3, plan 4.5): without `stable=1` the route numbers the visible slots
+at read time, so a takedown mid-visit renumbers every later slot and a client that already holds some
+pages skips a piece (the database test `packages/core/db-tests/hall.test.ts` shows it). With `stable=1`
+each slot keeps its epoch index, and a slot no longer on view comes back as
+`{ index, display: null, withdrawn: true, canvas: { w, h } | null }`, keeping its place on the wall. The
+Defold hall asks for `stable=1` and shows a withdrawn slot as its empty frame, with nothing to tap.
 
 `GET /api/bootstrap` (added in Phase 3, plan 4.1): what the web player gets from its pages, versioned so
 fields are only added. v1: `{ v: 1, doors: [{ id, to, x, style, scale, under, width, height }] }`, the

@@ -266,6 +266,14 @@ outfits from the server slot.
   (`purgeRetiredMedia`), never while a piece names the key again. 2 database tests. Not done for 4.5:
   revisioned manifests, a whole rendition set switching in one step, tombstones for withdrawn work, the
   cache-age limit, owner-only media.
+- Takedowns mid-visit (plan 4.5): `GET /api/hall` numbers visible slots at read time, so taking a piece
+  down renumbers the rest and a visitor partway through skips one (the web player pages the same way).
+  `stable=1` (additive) keeps the epoch's own indices and returns a withdrawn slot in place with its size;
+  the Defold hall uses it and shows the empty frame. Database test and 2 Lua tests. Still not done for
+  4.5: revisioned manifests, a rendition set switching in one step, the cache-age limit, owner-only media,
+  and the web player still uses the renumbering route.
+- `scripts/test.sh` now fails on `goto` or labels in the game's Lua: HTML5 runs Lua 5.1, which has neither,
+  and LuaJIT, which runs the tests, accepts both (one slipped into `lua/hall.lua` and was rewritten).
 - These changes add to the schema (`member_sessions.kind`, `member_native_codes`,
   `pond_photos.request_key`, `media_retired`); `npm run db:schema` was applied to the local development database, which
   the dev server's member sign-in needed after the sign-in change.

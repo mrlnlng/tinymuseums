@@ -67,6 +67,27 @@ test("hall: live doors replace the bundled ones and move the paintings round the
   ok(h:build().centerX[2] > before)
 end)
 
+test("hall: a withdrawn slot keeps its place and shows only an empty frame", function()
+  local h = Hall.new(DOORS)
+  h:add_page(page(33, 0, 4, nil))
+  local before = h:build().centerX
+  local p = page(33, 1, 1, nil)
+  p.slots[1] = { index = 1, display = nil, withdrawn = true, canvas = { w = 2.0525, h = 2.9 } }
+  h:add_page(p)
+  local l, items = h:build()
+  for i = 1, 4 do eq(l.centerX[i], before[i]) end -- nothing on the wall moves
+  local slot1 = {}
+  for _, it in ipairs(items) do if it.key == "p2" or it.key == "q2" then slot1[it.key] = it end end
+  ok(slot1.p2.withdrawn); eq(slot1.p2.remote, nil); eq(slot1.p2.interactive, false); eq(slot1.q2, nil)
+end)
+
+test("hall: a withdrawn slot never framed takes the usual portrait size", function()
+  local h = Hall.new({})
+  h:add_page({ epochId = 33, nextIndex = nil, slots = { { index = 0, withdrawn = true, canvas = nil } } })
+  local l, items = h:build()
+  eq(#l.centerX, 1); ok(items[1].h > items[1].w)
+end)
+
 test("hall: near() keeps items overlapping the window", function()
   local items = { { x = 0, w = 2 }, { x = 10, w = 2 }, { x = 5, w = 8 } }
   eq(#Hall.near(items, 0, 1), 2)

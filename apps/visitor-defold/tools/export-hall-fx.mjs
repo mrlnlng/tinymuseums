@@ -135,6 +135,53 @@ await svg('talk-hint', `<svg xmlns="http://www.w3.org/2000/svg" width="126" heig
   <rect x="10.75" y="10.75" width="20.5" height="20.5" rx="10.25" fill="rgb(255,250,240)" fill-opacity="0.94" stroke="rgb(109,64,46)" stroke-opacity="0.42" stroke-width="1.5"/></svg>`, 126, 126, 'museum.css .door-guide-hint')
 writeFileSync(join(out, 'talk.atlas'), ['talk-card', 'talk-pill', 'talk-quiet', 'talk-hint'].map((id) => `images {\n  image: "/assets/hall-fx/${id}.png"\n}\n`).join('') + 'margin: 2\nextrude_borders: 2\ninner_padding: 0\n')
 
+// The minimap (museum.css .minimap.is-hall, .minimap-window, .map-icon, .minimap-you, .minimap-fold) at 3x.
+// The board is drawn at its open size at 390 wide (171.59x137.83 CSS px) and 9-sliced for the folded one,
+// its shadow in a 40 px margin; the icons are white, tinted in the GUI.
+{
+  const M = 40
+  const board = async (id, w, h) => {
+    const a = (160 * Math.PI) / 180, dx = Math.sin(a), dy = -Math.cos(a), len = Math.abs(w * dx) + Math.abs(h * dy)
+    const cx = M + w / 2, cy = M + h / 2
+    const W = Math.round((w + 2 * M) * 3), H = Math.round((h + 2 * M) * 3)
+    await svg(id, `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W / 3} ${H / 3}">
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="${cx - dx * len / 2}" y1="${cy - dy * len / 2}" x2="${cx + dx * len / 2}" y2="${cy + dy * len / 2}">
+    <stop offset="0" stop-color="rgb(98,22,44)" stop-opacity="0.9"/><stop offset="1" stop-color="rgb(58,10,26)" stop-opacity="0.92"/></linearGradient>
+  <filter id="s" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="14"/></filter>
+  <clipPath id="in"><rect x="${M + 1.5}" y="${M + 1.5}" width="${w - 3}" height="${h - 3}" rx="10.5"/></clipPath></defs>
+  <rect x="${M}" y="${M + 10}" width="${w}" height="${h}" rx="12" fill="black" fill-opacity="0.38" filter="url(#s)"/>
+  <rect x="${M}" y="${M}" width="${w}" height="${h}" rx="12" fill="url(#g)"/>
+  <rect x="${M}" y="${M + 1.5}" width="${w}" height="1" fill="rgb(255,236,197)" fill-opacity="0.16" clip-path="url(#in)"/>
+  <rect x="${M + 0.75}" y="${M + 0.75}" width="${w - 1.5}" height="${h - 1.5}" rx="11.25" fill="none" stroke="rgb(217,164,65)" stroke-opacity="0.7" stroke-width="1.5"/></svg>`, W, H, 'museum.css .minimap.is-hall')
+  }
+  await board('map-board', 171.59, 137.83)
+  await svg('map-well', `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 32 32">
+  <defs><clipPath id="c"><rect width="32" height="32" rx="7"/></clipPath><filter id="b"><feGaussianBlur stdDeviation="1.5"/></filter></defs>
+  <rect width="32" height="32" rx="7" fill="black" fill-opacity="0.24"/>
+  <g clip-path="url(#c)"><path d="M-10 -10H42V42H-10Z M0 1H32V33H0Z" fill-rule="evenodd" fill="black" fill-opacity="0.18" filter="url(#b)"/></g></svg>`, 96, 96, 'museum.css .minimap-window')
+  const icons = {
+    entrance: [['M1 5 5 1.2 9 5V9H6V6.5H4V9H1Z']],
+    gallery: [['M1.5 2.5H8.5V7.5H1.5Z', true], ['M2.5 7 4.3 4.6 5.6 6 6.6 5 7.6 7Z']],
+    cafe: [['M1.5 3.5H7V6A2.75 2.75 0 0 1 1.5 6Z'], ['M7 4.3H8A1.1 1.1 0 0 1 8 6.5H7', true]],
+    giftShop: [['M1.8 4H8.2L7.6 9H2.4Z'], ['M3.5 4.5V3.2A1.5 1.5 0 0 1 6.5 3.2V4.5', true]],
+    atelierEntrance: [['M2 9V5A3 3 0 0 1 8 5V9Z']],
+    collection: [['M4 2.6A1 1 0 1 1 5 3.6V4.4L8.8 7.6H1.2L5 4.4', true]],
+  }
+  for (const [tint, parts] of Object.entries(icons)) {
+    await svg(`map-${tint}`, `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="-1 -1 12 12">${parts.map(([d, line]) => line
+      ? `<path d="${d}" fill="none" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>`
+      : `<path d="${d}" fill="white"/>`).join('')}</svg>`, 36, 36, 'minimap.ts ICONS')
+  }
+  await svg('map-pin', `<svg xmlns="http://www.w3.org/2000/svg" width="54" height="54" viewBox="0 0 18 18">
+  <defs><filter id="s" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1"/></filter></defs>
+  <g transform="translate(9 9) rotate(-45)"><path d="M-6.5 6.5V0A6.5 6.5 0 0 1 6.5 0A6.5 6.5 0 0 1 0 6.5Z" transform="translate(0 1.4)" fill="rgb(60,24,12)" fill-opacity="0.45" filter="url(#s)"/>
+  <path d="M-5.75 5.75V0A5.75 5.75 0 0 1 5.75 0A5.75 5.75 0 0 1 0 5.75Z" fill="#f98aab" stroke="#fff" stroke-width="1.5"/></g></svg>`, 54, 54, 'museum.css .minimap-you::before')
+  await svg('map-fold', `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 12 12">
+  <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="#f3d9a4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`, 36, 36, 'museum.css .minimap-fold')
+  const mapIds = ['map-board', 'map-well', ...Object.keys(icons).map((t) => `map-${t}`), 'map-pin', 'map-fold']
+  writeFileSync(join(out, 'map.atlas'), mapIds.map((id) => `images {\n  image: "/assets/hall-fx/${id}.png"\n}\n`).join('') + 'margin: 2\nextrude_borders: 2\ninner_padding: 0\n')
+}
+
 const ids = ['glow', 'tree-glow', 'beam', 'vignette', 'ground-shadow', 'petal', 'music-notes', 'matcha']
 writeFileSync(join(out, 'fx.atlas'), ids.map((id) => `images {\n  image: "/assets/hall-fx/${id}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
 writeFileSync(join(out, 'SOURCES.md'), `# Hall light, air and props

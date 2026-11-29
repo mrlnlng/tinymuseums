@@ -113,6 +113,21 @@ await page.waitForTimeout(800)
 check(await waitFor(() => has(/^TM_FX lights=\d+ shadows=[1-9]/)), `contact shadows under the lobby's props: ${has(/^TM_FX/) ?? 'none'}`)
 await shot('entrance')
 
+// The map in the corner: the hall and the fashion area behind it, the room the visitor is in; a tap on
+// its heading folds it away (and does not walk), another brings it back.
+check(await waitFor(() => has(/^TM_MAP drawn rooms=\d+ passages=1/)), `the minimap draws the plan: ${has(/^TM_MAP drawn/) ?? 'none'}`)
+check(await waitFor(() => has(/^TM_MAP here The entrance/)), 'the map names the entrance')
+{
+  const from = lines.length
+  await press(80, 30)
+  check(await waitFor(() => has(/^TM_MAP folded/, from), 1500) && !has(/^TM_TAP/, from), 'a tap on the heading folds the map, and does not walk')
+  await page.waitForTimeout(400)
+  await shot('minimap-folded')
+  await press(80, 30)
+  check(await waitFor(() => has(/^TM_MAP open/, from), 1500), 'another tap brings it back')
+  await page.waitForTimeout(400)
+}
+
 // The first painting: its spotlight, then its title written in once it is well inside the view.
 let at = await where()
 await goTo(at.piece.x)
@@ -133,6 +148,7 @@ await goTo(at.g6.x + 40)
 await page.waitForTimeout(600)
 check(camera >= at.g6.x, `the walk ends at the gift shop counter, centred: camera ${camera} button ${at.g6.x}`)
 await shot('gift-shop')
+check(has(/^TM_MAP here Gallery \d+/) && has(/^TM_MAP here The gift shop/), `the map follows the visitor from room to room: ${[...new Set(lines.filter((l) => l.startsWith('TM_MAP here')))].join(', ')}`)
 
 await goTo(at.statue.x - 0.6)
 from = lines.length
@@ -226,7 +242,8 @@ check(camera > before + 0.5, `the wheel walks: camera ${before.toFixed(2)} -> ${
 // The coin: found, then gone once its card closes, the hall standing still while the card is up.
 at = await where()
 if (check(at.coin, `the coin is somewhere on the wall: ${JSON.stringify(at.coin ?? null)}`)) {
-  await goTo(at.coin.x)
+  await goTo(at.coin.x + (at.coin.y < 1.4 ? 1.5 : 0)) // a coin on the floor: stand clear, a tap on the character jumps
+  at = await where()
   from = lines.length
   await tapWorld(at.coin)
   check(/TM_PICK coin/.test(lastPick() ?? ''), `the coin: ${lastPick()}`)

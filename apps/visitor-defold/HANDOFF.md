@@ -293,6 +293,24 @@ dev server's data; sign-ins are separate (cookies are per address). Reload after
 
 ## 10. Stream log
 
+- 2026-11-29 (third session) **WAVE 1 IN FLIGHT, NOT MERGED. Resume here.** Three P2 streams, each in
+  its own worktree under `.claude/worktrees/` (branch `worktree-agent-<id>`, forked from `b6c1c82`):
+  | Stream | Worktree id | State when this session ended |
+  |---|---|---|
+  | Rooms, part 2 (+ letters, hall arranger) | `a6744fdb5a9b25676` | 4 commits ahead of gamma, some uncommitted |
+  | Atelier, part 2 (+ characters) | `a9aad9671f609ec4e` | 1 commit ahead, ~23 uncommitted files (mirror reflection / clip material, mid-edit) |
+  | Pond P2a, the fishing view | `ad0ada8661f697be6` | 4 commits ahead, some uncommitted |
+  Each stream's original brief is the first message of its transcript in
+  `~/.claude/projects/-home-shan-tiny-museum/972b2061-b4fe-4a7c-9c32-00c9521768eb/subagents/agent-<id>.jsonl`
+  (the rooms/atelier/pond briefs; reuse them). The first agents stopped at the 5-hour limit; resumed agents
+  (account-3 session) were told to commit passing work and continue, and may also have stopped.
+  To resume: for each worktree, start a fresh Claude agent (no `isolation`, cwd given as the worktree path)
+  with its original brief minus the `git reset --hard gamma` setup, plus: "do NOT reset or merge gamma;
+  take stock with `git log gamma..HEAD` and `git status`; finish or repair the uncommitted work, commit what
+  passes, then continue the order in the brief". Then merge each one by section 5 and recount PARITY.md.
+  Next (wave 2): Pond P2b (room, panels, gadgets), Presence part 2 (installed-app guests get presence),
+  Hall and economy part 2.
+
 - 2026-11-29 (second session): P0 PARITY.md written and committed; owner decisions taken (section 6). P1
   ran as two streams and both merged (`52c7030` write coverage and generated pond tables; `92dfb57` the
   rest). PARITY.md after P1: 258 done, 63 partial, 177 missing, 5 n/a-native. Recount the summary after

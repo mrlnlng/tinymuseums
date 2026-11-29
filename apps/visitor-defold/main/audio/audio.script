@@ -1,0 +1,69 @@
+-- Sound for the whole session (plan 3.5): it lives in the bootstrap collection, so a room change never
+-- cuts it. Rooms post to "bootstrap:/audio#audio": play { name }, toggle, set_volume { volume }.
+-- The rules (first gesture, muted, hidden page, levels) are lua/audio.lua's.
+local Audio = require "lua.audio"
+local effects = require "main.audio.effects"
+
+local SAVE = sys.get_save_file("tinymuseums", "sound")
+local EFFECTS = hash("effects")
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function apply(self)
+  sound.set_group_gain(EFFECTS, Audio.effects_gain(self.audio))
+end
+
+local function save(self)
+  sys.save(SAVE, Audio.saved(self.audio))
+end
+
+function init(self)
+  local saved = sys.load(SAVE)
+  if next(saved) == nil then
+    saved = nil
+    -- First run on the web: take the web player's own settings from this origin.
+    if html5 then saved = Audio.from_web(html5.run("localStorage.getItem('tm_sound')||''"), html5.run("localStorage.getItem('tm_volume')||''")) end
+  end
+  self.audio = Audio.new(saved)
+  self.known = {}
+  for _, name in ipairs(effects) do self.known[hash(name)] = name end
+  apply(self)
+  -- Input only to notice the first press or key; it is never consumed.
+  msg.post(".", "acquire_input_focus")
+  self.poll = 0
+end
+
+function on_input(self, action_id, action)
+  if not self.audio.gestured and (action.pressed or action_id ~= nil) then
+    Audio.gesture(self.audio)
+    apply(self)
+    probe("TM_AUDIO gesture")
+  end
+  return false
+end
+
+function update(self, dt)
+  if not html5 then return end
+  -- A hidden tab or a phone in the background goes quiet, as the web player's visibility handling does.
+  self.poll = self.poll + dt
+  if self.poll < 0.5 then return end
+  self.poll = 0
+  local hidden = html5.run("document.hidden?'1':''") == "1"
+  if hidden ~= self.audio.hidden then
+    Audio.set_hidden(self.audio, hidden)
+    apply(self)
+  end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("play") then
+    local name = self.known[hash(message.name or "")]
+    if name and Audio.effects_gain(self.audio) > 0 then sound.play("#" .. name) end
+  elseif message_id == hash("toggle") then
+    Audio.toggle(self.audio); apply(self); save(self)
+  elseif message_id == hash("set_volume") then
+    Audio.set_volume(self.audio, message.volume); apply(self); save(self)
+  end
+end

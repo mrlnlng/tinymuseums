@@ -3,4 +3,8 @@ instances {
   id: "rooms"
   prototype: "/main/rooms.go"
 }
+instances {
+  id: "audio"
+  prototype: "/main/audio/audio.go"
+}
 scale_along_z: 0

@@ -225,6 +225,18 @@ help and were removed. Rendering the world to a render target at the governor's 
 canvas left alone, would avoid the resizes; it may give back the compositor saving `TRACE.md` measured,
 so it waits for a device trace.
 
+Sound (plan 3.5): `main/audio/` lives in the bootstrap collection, so a room change never cuts it.
+`lua/audio.lua` holds the web player's rules (nothing before the first press or key, mute and volume saved
+per device, quiet while the page is hidden; first run on the web imports `tm_sound` / `tm_volume`), with 3
+tests. `tools/export-audio.mjs` turns the web player's 24 effects into WAV (Defold plays WAV and Ogg
+Vorbis, not MP3) by decoding each MP3 in the repo's Playwright Chromium, applying its trim and baking its
+volume (none needed holding below clipping): 939 KB, in the first download. Rooms post `play { name }`,
+`toggle`, `set_volume { volume }` to `bootstrap:/audio#audio`. Checked in a browser: silent before the
+first press, then the gesture is seen. Not done: music (the tracks are 1-3 MB MP3; WAV would be too
+large, and Ogg Vorbis needs an encoder: pinning a static FFmpeg in `toolchain/` was refused by this
+session's permission settings, so that is the owner's call), the hall sending effects (jump, taps), a
+sound toggle in the interface.
+
 Not ported yet: cat, otter and Bruce in the hall (they export and build), ear twitches, blinks (eyes are
 not bones), the bow's spring, the jump pose, the shadow shrinking as a foot lifts, `layers.ts` conflicts,
 outfits from the server slot.

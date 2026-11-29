@@ -1,0 +1,26 @@
+local Audio = require "lua.audio"
+
+test("audio: silent until the first gesture, then at the saved volume", function()
+  local a = Audio.new(nil)
+  eq(a.volume, 0.32); eq(Audio.effects_gain(a), 0)
+  Audio.gesture(a)
+  eq(Audio.effects_gain(a), 0.32)
+end)
+
+test("audio: muted, or with the page hidden, nothing sounds; settings survive", function()
+  local a = Audio.new({ enabled = true, volume = 0.5 })
+  Audio.gesture(a)
+  Audio.set_hidden(a, true); eq(Audio.effects_gain(a), 0)
+  Audio.set_hidden(a, false); Audio.toggle(a); eq(Audio.effects_gain(a), 0)
+  local again = Audio.new(Audio.saved(a))
+  eq(again.enabled, false); eq(again.volume, 0.5)
+end)
+
+test("audio: volumes are clamped, and the web player's settings import", function()
+  local a = Audio.new({ volume = 7 }); eq(a.volume, 1)
+  Audio.set_volume(a, -1); eq(a.volume, 0)
+  Audio.set_volume(a, 0 / 0); eq(a.volume, 0.32)
+  local w = Audio.from_web("off", "0.8"); eq(w.enabled, false); eq(w.volume, 0.8)
+  w = Audio.from_web(nil, nil); eq(w.enabled, true); eq(w.volume, nil)
+  eq(Audio.new(Audio.from_web("on", "abc")).volume, 0.32)
+end)

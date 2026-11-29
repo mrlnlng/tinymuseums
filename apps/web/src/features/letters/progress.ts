@@ -3,13 +3,17 @@
  * plus the counters that answer each quest. Pure functions do the work; a small
  * localStorage-backed store keeps one record per visitor and lets React subscribe.
  *
- * Nothing here touches the server. A letter that needs a server-side reward shows
+ * A guest's progress stays on this device. A member's goes through the synced `letters` slot, so it
+ * follows them to other devices and the installed apps (plan 4.4); their old per-member record is merged
+ * in once and kept up to date for tabs running older code. A letter that needs a server-side reward shows
  * without it rather than pretending the reward was granted.
  */
 
 import { LETTERS, letterById, isLetterId, type Letter, type LetterId, type QuestKind } from './letters.ts'
 import { readLocal, writeLocal } from '../../shared/lib/browser-storage.ts'
 import { defaultStore } from '../../shared/lib/slots/index.ts'
+import { letters as lettersSlot, type LetterSlot } from '@tiny/core/slots'
+import { fromSlot, toSlot } from './sync.ts'
 
 export interface LetterProgress {
   version: 1
@@ -215,8 +219,47 @@ function parsed(raw: string | null): LetterProgress {
 
 const cache = new Map<string, LetterProgress>()
 const listeners = new Set<() => void>()
+const notify = () => {
+  for (const listener of listeners) listener()
+}
+
+// Members: the synced slot. One progress object per slot snapshot, so React sees a stable value.
+const fromSnapshot = new WeakMap<LetterSlot, LetterProgress>()
+const imported = new Set<string>()
+let watching = false
+
+function memberSlot(id: string) {
+  const slot = defaultStore().getSlot(lettersSlot)
+  if (!watching) {
+    watching = true
+    // A merge from the server or another tab: show it and keep the old per-member record current.
+    slot.subscribe(() => {
+      const member = visitorId()
+      if (member !== 'guest') writeLocal(storageKey(member), JSON.stringify(memberProgress(slot.snapshot())))
+      notify()
+    })
+  }
+  if (!imported.has(id)) {
+    imported.add(id)
+    // The member's progress from before the slot existed. Merging is idempotent, so a repeat (another
+    // tab, a reload before it synced) changes nothing.
+    const legacy = readLocal(storageKey(id))
+    if (legacy !== null) slot.update((current) => lettersSlot.merge(current, toSlot(parsed(legacy))))
+  }
+  return slot
+}
+
+function memberProgress(doc: LetterSlot): LetterProgress {
+  let progress = fromSnapshot.get(doc)
+  if (!progress) {
+    progress = settle(fromSlot(doc))
+    fromSnapshot.set(doc, progress)
+  }
+  return progress
+}
 
 function read(id: string): LetterProgress {
+  if (id !== 'guest') return memberProgress(memberSlot(id).snapshot())
   const known = cache.get(id)
   if (known) return known
   const progress = parsed(readLocal(storageKey(id)))
@@ -225,10 +268,15 @@ function read(id: string): LetterProgress {
 }
 
 function write(id: string, progress: LetterProgress): void {
+  if (id !== 'guest') {
+    // The slot's subscription shows the change and writes the old record.
+    memberSlot(id).update((current) => lettersSlot.merge(current, toSlot(progress)))
+    return
+  }
   const before = read(id)
   cache.set(id, progress)
   writeLocal(storageKey(id), JSON.stringify(progress))
-  if (before !== progress) for (const listener of listeners) listener()
+  if (before !== progress) notify()
 }
 
 /** The current visitor's progress. Never writes; safe to call while rendering. */
@@ -278,4 +326,5 @@ export function markLetterOpened(letter: LetterId): LetterProgress {
 /** Test seam: forget cached progress (localStorage is left alone). */
 export function resetProgressCache(): void {
   cache.clear()
+  imported.clear()
 }

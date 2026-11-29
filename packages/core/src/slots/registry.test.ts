@@ -55,8 +55,8 @@ test('the test fixture obeys the merge laws in an injected registry', () => {
   checkRegistry('injected', FIXTURE_REGISTRY)
 })
 
-test('the production SLOTS registry holds the outfit and no test fixture', () => {
-  assert.deepEqual(Object.keys(SLOTS), ['outfit'])
+test('the production SLOTS registry holds the outfit and letters, and no test fixture', () => {
+  assert.deepEqual(Object.keys(SLOTS), ['outfit', 'letters'])
   assert.equal(slotDef('test-fixture'), null)
   assert.equal(slotDef('constructor'), null)
 })

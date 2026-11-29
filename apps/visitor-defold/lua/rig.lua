@@ -1,8 +1,8 @@
 -- The web hall's character rigs without three.js: rig-motion.ts (walk, turn, jump state) ported as is,
 -- the parts of rig.ts render() that size, turn and squash the model, where the model stands in the
 -- world, the floor shadow, the chest bow's spring and costume-visibility.ts. Breathing, head sway, ear
--- twitches and blinks are baked into the model's idle clip (tools/export-characters.mjs). Not ported
--- yet: the jump pose. No Defold calls.
+-- twitches and blinks are baked into the model's idle clip, blinks while walking and the jump pose into
+-- clips of their own (tools/export-characters.mjs); M.clip picks one. No Defold calls.
 local M = {}
 
 -- rig.ts SPECS: the fixed frame in the 1668 x 2388 layer canvas. The standing character spans
@@ -69,16 +69,60 @@ function M.place(spec, height)
 end
 
 -- The floor shadow (rig.ts render): centre and size in world units relative to the character's feet
--- and body middle, and its opacity. It narrows edge-on through a turn and fades out in the air. The web
--- rig also shrinks it as a foot lifts; that needs bone positions and is not ported.
-function M.shadow(s, spec, k)
+-- and body middle, and its opacity. It narrows edge-on through a turn, shrinks and fades as a foot
+-- lifts (foot_lift: model units, M.foot_lift) or the turn hops, and fades out in the air.
+function M.shadow(s, spec, k, foot_lift)
   local sh, f = spec.shadow, spec.frame
   local across = math.abs(math.sin(s.turn * math.pi / 2))
   local sign = math.sin(s.turn * math.pi / 2) >= 0 and 1 or -1
   local hop = 1 - across * across
-  local width = k * sh.width / 1000 * math.max(0.6, across)
-  return k * sign * (sh.x - f.centerX) / 1000, k * (f.feet - sh.y) / 1000, width, k * sh.height / 1000,
-    math.max(0, 1 - 6 * 0.03 * hop) * (1 - s.air)
+  local lift = (foot_lift or 0) + 0.03 * hop
+  local shrink = math.max(0, 1 - 2.5 * lift)
+  local width = k * sh.width / 1000 * math.max(0.6, across) * shrink
+  return k * sign * (sh.x - f.centerX) / 1000, k * (f.feet - sh.y) / 1000, width, k * sh.height / 1000 * shrink,
+    math.max(0, 1 - 6 * lift) * (1 - s.air)
+end
+
+-- rig.ts render's lift: how far the higher foot stands above its rest, in model units. ys: each foot's
+-- model-space y now; feet: the generated rig's feet ({ rest_y }).
+function M.foot_lift(ys, feet)
+  local lift = 0
+  for i, foot in ipairs(feet) do lift = math.max(lift, ys[i] - foot.rest_y) end
+  return lift
+end
+
+-- Which baked clip stands the rig, and where (normalised cursor), with the blend into it (s): "idle" at
+-- rest (it plays on its own); "walk" by phase; "walk_blink" for one stride when rig.ts's blink clock
+-- (every 2.2-5.7 s) comes due; "jump" whenever the jump pose shows (air > 0), at the nearest baked rise.
+-- clips: the generated rig's clips; random: math.random or a test's.
+local function pick(s, dt, clips, random)
+  random = random or math.random
+  s.clock = (s.clock or 0) + dt
+  s.next_blink = s.next_blink or 2 + random() * 3
+  local w = M.walk_weight(s)
+  local phase = w > 0 and (s.phase > 0.5 and 1 - (1 - s.phase) * w or s.phase * w) or 0
+  if s.air > 0 then
+    local level = math.floor((1 - s.rise) / 2 * (clips.jump_levels - 1) + 0.5)
+    return "jump", (level * clips.jump_step + phase) / clips.jump_duration
+  end
+  if w == 0 then s.blinking = false; return "idle" end
+  local at, span = clips.blink_phase, 0.14
+  if s.blinking then
+    if s.phase < at or s.phase > at + span then
+      s.blinking = false
+      s.next_blink = s.clock + 2.2 + random() * 3.5
+    end
+  elseif w == 1 and s.clock >= s.next_blink and s.phase >= at and s.phase < at + 0.05 then
+    s.blinking = true
+  end
+  return s.blinking and "walk_blink" or "walk", phase
+end
+
+function M.clip(s, dt, clips, random)
+  local name, cursor = pick(s, dt, clips, random)
+  local blend = (name == "jump" or s.last_clip == "jump") and AIR_BLEND_SECONDS or name == "idle" and 0.1 or 0
+  s.last_clip = name
+  return name, cursor, blend
 end
 
 -- rig.ts planeAngle: the sum of each bone's turn in the picture's plane, wrapped to [-pi, pi].

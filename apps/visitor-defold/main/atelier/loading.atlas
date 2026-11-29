@@ -1,0 +1,56 @@
+images {
+  image: "/assets/atelier/loading/ground.png"
+}
+images {
+  image: "/assets/atelier/loading/form.png"
+}
+images {
+  image: "/assets/atelier/loading/bow.png"
+}
+images {
+  image: "/assets/atelier/loading/needle.png"
+}
+animations {
+  id: "stitches"
+  images {
+    image: "/assets/atelier/loading/stitch-0.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-1.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-2.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-3.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-4.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-5.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-6.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-7.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-8.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-9.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-10.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-11.png"
+  }
+  images {
+    image: "/assets/atelier/loading/stitch-12.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 9
+}

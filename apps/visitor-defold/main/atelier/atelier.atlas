@@ -44,6 +44,39 @@ images {
   image: "/assets/atelier/door.png"
 }
 images {
+  image: "/assets/atelier/bruce-tag.png"
+}
+images {
+  image: "/assets/atelier/bruce-frame-blue.png"
+}
+images {
+  image: "/assets/atelier/bruce-frame-cream.png"
+}
+images {
+  image: "/assets/atelier/bruce-painting-garden.png"
+}
+images {
+  image: "/assets/atelier/bruce-painting-pond.png"
+}
+images {
+  image: "/assets/atelier/mannequin-bare.png"
+}
+images {
+  image: "/assets/atelier/mannequin-tutu.png"
+}
+images {
+  image: "/assets/atelier/flower-bush.png"
+}
+images {
+  image: "/assets/atelier/column.png"
+}
+images {
+  image: "/assets/atelier/pillow-red.png"
+}
+images {
+  image: "/assets/atelier/ribbon-blue.png"
+}
+images {
   image: "/assets/atelier/portrait-otter.png"
 }
 images {
@@ -161,6 +194,15 @@ images {
   image: "/assets/atelier/prompt-pill.png"
 }
 images {
+  image: "/assets/atelier/star.png"
+}
+images {
+  image: "/assets/atelier/beacon.png"
+}
+images {
+  image: "/assets/atelier/pop.png"
+}
+images {
   image: "/assets/atelier/white.png"
 }
 images {
@@ -174,6 +216,15 @@ images {
 }
 images {
   image: "/assets/atelier/icon-headpieces-on.png"
+}
+images {
+  image: "/assets/atelier/sparkle-0.png"
+}
+images {
+  image: "/assets/atelier/sparkle-1.png"
+}
+images {
+  image: "/assets/atelier/sparkle-2.png"
 }
 images {
   image: "/assets/atelier/stamp.png"

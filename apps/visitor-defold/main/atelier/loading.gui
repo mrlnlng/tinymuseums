@@ -1,0 +1,16 @@
+script: "/main/atelier/loading.gui_script"
+fonts {
+  name: "title"
+  font: "/main/gui/title.font"
+}
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+textures {
+  name: "loading"
+  texture: "/main/atelier/loading.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 16

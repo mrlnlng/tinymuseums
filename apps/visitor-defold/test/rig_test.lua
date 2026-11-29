@@ -56,9 +56,12 @@ test("rig: the floor shadow narrows through a turn and fades in the air", functi
   local dx, dy, w, h, a = Rig.shadow(s, Rig.SPECS.bunny, k)
   near(dx, k * (900 - 872) / 1000, 1e-12); near(dy, k * (2162 - 2128) / 1000, 1e-12)
   near(w, k * 0.82, 1e-12); near(h, k * 0.11, 1e-12); eq(a, 1)
-  s.turn = 0
+  s.turn = 0 -- edge-on, the turn's hop lifts it 0.03
   dx, dy, w, h, a = Rig.shadow(s, Rig.SPECS.bunny, k)
-  near(w, k * 0.82 * 0.6, 1e-12); near(a, 1 - 0.18, 1e-12)
+  near(w, k * 0.82 * 0.6 * (1 - 0.075), 1e-12); near(h, k * 0.11 * (1 - 0.075), 1e-12); near(a, 1 - 0.18, 1e-12)
+  s.turn = 1 -- a foot 0.1 up shrinks it by a quarter and fades it to 0.4
+  dx, dy, w, h, a = Rig.shadow(s, Rig.SPECS.bunny, k, 0.1)
+  near(w, k * 0.82 * 0.75, 1e-12); near(h, k * 0.11 * 0.75, 1e-12); near(a, 0.4, 1e-12)
   s.turn, s.air = -1, 1
   dx, dy, w, h, a = Rig.shadow(s, Rig.SPECS.bunny, k)
   ok(dx < 0); eq(a, 0)
@@ -98,4 +101,41 @@ test("rig: a long frame steps the bow's spring at most 1/30 s", function()
   Rig.bow(b, 5, 0.1, 0, 1, 1, true)
   near(b.spin, -70 * -0.1 / 30, 1e-12)
   ok(math.abs(b.angle - 0.1) <= 0.2)
+end)
+
+test("rig: the higher foot's lift above its rest, never below 0", function()
+  local feet = { { rest_y = -0.916 }, { rest_y = -0.926 } }
+  eq(Rig.foot_lift({ -0.92, -0.93 }, feet), 0)
+  near(Rig.foot_lift({ -0.916, -0.826 }, feet), 0.1, 1e-12)
+end)
+
+test("rig: the clip: idle at rest, walk by phase, one blinking stride when due, the jump by rise", function()
+  local clips = { jump_levels = 9, jump_step = 1.01, jump_duration = 9.08, blink_phase = 0.5 }
+  local half = function() return 0.5 end
+  local s = Rig.state("right")
+  local name, cursor, blend = Rig.clip(s, 0.016, clips, half)
+  eq(name, "idle"); eq(cursor, nil); eq(blend, 0.1)
+  s.walk, s.phase = 1, 0.3
+  name, cursor, blend = Rig.clip(s, 0.016, clips, half)
+  eq(name, "walk"); near(cursor, 0.3, 1e-12); eq(blend, 0)
+  -- The first blink is due at 2 + 0.5 x 3 = 3.5 s; it waits for the stride's blink phase.
+  s.clock = 3.6
+  eq(Rig.clip(s, 0, clips, half), "walk")
+  s.phase = 0.51
+  eq(Rig.clip(s, 0, clips, half), "walk_blink")
+  s.phase = 0.6
+  eq(Rig.clip(s, 0, clips, half), "walk_blink")
+  s.phase = 0.7
+  eq(Rig.clip(s, 0, clips, half), "walk")
+  near(s.next_blink, 3.6 + 2.2 + 0.5 * 3.5, 1e-12)
+  -- In the air: level 0 leaving the floor (rise 1) .. 8 coming down (rise -1), at the walk's phase.
+  s.air, s.rise, s.phase = 0.5, 1, 0.25
+  name, cursor, blend = Rig.clip(s, 0, clips, half)
+  eq(name, "jump"); near(cursor, 0.25 / 9.08, 1e-12); eq(blend, 0.08)
+  s.rise = -1
+  near(select(2, Rig.clip(s, 0, clips, half)), (8 * 1.01 + 0.25) / 9.08, 1e-12)
+  s.rise = 0
+  near(select(2, Rig.clip(s, 0, clips, half)), (4 * 1.01 + 0.25) / 9.08, 1e-12)
+  s.air = 0 -- landing blends back out as fast
+  eq(select(3, Rig.clip(s, 0, clips, half)), 0.08)
 end)

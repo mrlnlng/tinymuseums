@@ -13,10 +13,12 @@ local RIGS = {
 
 local M = {}
 M.__index = M
+local LOADING = {}
+local NO_CLIP = vmath.vector4(-1e5, -1e5, 1e5, 1e5)
 
--- look: { kind, costume, bow, top }; ready(figure) once the rig stands.
-function M.new(look, ready)
-  local f = setmetatable({ rig = Rig.state("right"), bow = Rig.bow_state(), pins = {}, ready = ready, visible = true }, M)
+-- look: { kind, costume, bow, top }; ready(figure) once the rig stands, failed() if it cannot load.
+function M.new(look, ready, failed)
+  local f = setmetatable({ rig = Rig.state("right"), bow = Rig.bow_state(), pins = {}, ready = ready, failed = failed, visible = true }, M)
   f:wear(look)
   return f
 end
@@ -32,6 +34,33 @@ end
 local function play_idle(f, blend)
   model.play_anim(f.model, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = math.random(), blend_duration = blend })
   f.anim = "idle"
+end
+
+-- Rig.clip's choice played on model m, given the clip playing (current); "idle" starts at random.
+-- Returns the clip now playing.
+function M.play(current, m, r, dt, clips)
+  local anim, cursor, blend = Rig.clip(r, dt, clips)
+  if anim ~= current then
+    if anim == "jump" or anim == "walk_blink" then
+      local line = "TM_RIG clip " .. anim
+      if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+    end
+    if anim == "idle" then model.play_anim(m, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = math.random(), blend_duration = blend })
+    else model.play_anim(m, anim, go.PLAYBACK_LOOP_FORWARD, { playback_rate = 0, blend_duration = blend }) end
+  end
+  if cursor then go.set(m, "cursor", cursor) end
+  return anim
+end
+
+-- Rig.foot_lift from the feet's bones (last frame's pose), in the model's own units.
+function M.foot_lift(m, rig_go, feet)
+  local base, scale = go.get_world_position(rig_go), go.get_world_scale(rig_go)
+  local ys = {}
+  for i, foot in ipairs(feet) do
+    local at = go.get_world_transform(model.get_go(m, foot.bone)) * vmath.vector4(foot.x, foot.y, foot.z, 1)
+    ys[i] = (at.y - base.y) / scale.y
+  end
+  return Rig.foot_lift(ys, feet)
 end
 
 local function loaded(f, kind, ids)
@@ -68,11 +97,24 @@ function M:wear(look)
   if kind == self.kind then return dress(self) end
   self.kind = kind
   self.spec = Rig.SPECS[kind]
-  collectionfactory.load("#" .. kind .. "_rig", function(_, url, ok)
+  local factory_url = msg.url("#" .. kind .. "_rig")
+  local key = tostring(factory_url)
+  local function done(ok)
     if self.kind ~= kind or self.deleted then return end
-    if not ok then return print("TM_RIG load failed " .. kind) end
+    if not ok then
+      if self.failed then self.failed() end
+      return print("TM_RIG load failed " .. kind)
+    end
     unload(self)
-    loaded(self, kind, collectionfactory.create(url))
+    loaded(self, kind, collectionfactory.create(factory_url))
+  end
+  -- One load per factory at a time: several figures of one body (the mirror's) wait on the same load.
+  if LOADING[key] then LOADING[key][#LOADING[key] + 1] = done; return end
+  LOADING[key] = { done }
+  collectionfactory.load(factory_url, function(_, _, ok)
+    local waiting = LOADING[key]
+    LOADING[key] = nil
+    for _, f in ipairs(waiting) do f(ok) end
   end)
 end
 
@@ -95,12 +137,13 @@ function M:pose(o)
   if not self.model then return end
   local r, spec, m = self.rig, self.spec, self.model
   local w = Rig.walk_weight(r)
-  local anim = w > 0 and "walk" or "idle"
-  if anim ~= self.anim then
-    if anim == "walk" then self.anim = "walk"; model.play_anim(m, "walk", go.PLAYBACK_LOOP_FORWARD, { playback_rate = 0 })
-    else play_idle(self, 0.1) end
-  end
-  if anim == "walk" then go.set(m, "cursor", r.phase > 0.5 and 1 - (1 - r.phase) * w or r.phase * w) end
+  self.anim = M.play(self.anim, m, r, o.dt, RIGS[self.kind].clips)
+  -- o.clip: a window in framebuffer px { x0, y0, x1, y1 } (a mirror's glass); o.alpha: its opacity.
+  local clip = o.clip and vmath.vector4(o.clip[1], o.clip[2], o.clip[3], o.clip[4]) or NO_CLIP
+  local a = o.alpha or 1
+  go.set(m, "clip", clip)
+  go.set(m, "tint", vmath.vector4(a, a, a, a))
+  for _, p in ipairs(self.pins) do go.set(p.url, "clip", clip); go.set(p.url, "tint.w", a) end
   local sx, sy, lift = Rig.pose(r, spec)
   local k, feet, center = Rig.place(spec, o.height)
   local rise = o.rise or 0
@@ -108,10 +151,11 @@ function M:pose(o)
   go.set_position(vmath.vector3(ox, o.base + rise - k * feet + k * lift, o.z), self.go)
   go.set_scale(vmath.vector3(k * math.abs(sx), k * sy, k), self.go)
   go.set(m, "mirror", vmath.vector4(sx < 0 and -1 or 1, ox, 0, 0))
-  local sdx, sdy, sw, shh, sa = Rig.shadow(r, spec, k)
+  local sdx, sdy, sw, shh, sa = Rig.shadow(r, spec, k, M.foot_lift(m, self.go, RIGS[self.kind].feet))
   go.set_position(vmath.vector3(o.x + sdx, o.base + sdy, o.z - 0.02), self.shadow_go)
   go.set(self.shadow_url, "size", vmath.vector3(sw, shh, 0))
-  go.set(self.shadow_url, "tint.w", o.shadow == false and 0 or sa)
+  go.set(self.shadow_url, "clip", clip)
+  go.set(self.shadow_url, "tint.w", o.shadow == false and 0 or sa * a)
   for _, p in ipairs(self.pins) do
     local chain = {}
     for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end

@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { planSketchRound, SKETCH_CHOICES, type SketchCandidate } from './sketch.ts'
+import { pickSketchImages, planSketchRound, SKETCH_CHOICES, type SketchCandidate } from './sketch.ts'
+
+test('each round image names the JPEG of the same width for players without WebP', () => {
+  const d = (width: number, format: string) => ({ variant: `w${width}`, key: `${width}.${format}`, width, height: width, format, bytes: 1 })
+  const images = pickSketchImages([d(640, 'webp'), d(640, 'jpg'), d(1280, 'webp'), d(1280, 'jpg')])
+  assert.deepEqual(images && [images.color.key, images.color.jpg?.key, images.detail.key, images.detail.jpg?.key], [
+    '640.webp',
+    '640.jpg',
+    '1280.webp',
+    '1280.jpg',
+  ])
+  assert.equal(pickSketchImages([d(640, 'png')]), null)
+})
 
 const pool: SketchCandidate[] = Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, title: `Piece ${i}` }))
 

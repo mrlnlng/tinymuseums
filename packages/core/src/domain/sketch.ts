@@ -68,6 +68,23 @@ export async function getSketchPool(epoch: EpochRow): Promise<SketchCandidate[]>
   )
 }
 
+interface SketchImage {
+  key: string
+  // Players that cannot decode WebP (the Defold game) use the JPEG of the same width.
+  jpg: Derivative | null
+}
+
+export function pickSketchImages(derivatives: Derivative[]): { color: SketchImage; detail: SketchImage } | null {
+  const pick = (width: number): SketchImage | null => {
+    const jpg = pickDerivative(derivatives, width, 'jpg')
+    const main = pickDerivative(derivatives, width, 'webp') ?? jpg
+    return main && { key: main.key, jpg }
+  }
+  const color = pick(SKETCH_COLOR_WIDTH)
+  if (!color) return null
+  return { color, detail: pick(SKETCH_DETAIL_WIDTH) ?? color }
+}
+
 interface SketchPieceRow {
   id: string
   title: string
@@ -99,12 +116,9 @@ export async function getSketchRound(
   if (!piece) return null
 
   const storage = getStorage()
-  const derivatives = piece.derivatives ?? []
-  const pick = (width: number) =>
-    pickDerivative(derivatives, width, 'webp') ?? pickDerivative(derivatives, width, 'jpg')
-  const color = pick(SKETCH_COLOR_WIDTH)
-  if (!color) return null
-  const detail = pick(SKETCH_DETAIL_WIDTH) ?? color
+  const images = pickSketchImages(piece.derivatives ?? [])
+  if (!images) return null
+  const { color, detail } = images
 
   const titles = new Map(pool.map((candidate) => [candidate.id, candidate.title]))
 
@@ -122,8 +136,8 @@ export async function getSketchRound(
         width: piece.sketch_width,
         height: piece.sketch_height,
       },
-      image: { url: storage.urlFor(color.key) },
-      detail: { url: storage.urlFor(detail.key) },
+      image: { url: storage.urlFor(color.key), ...(color.jpg && { jpgUrl: storage.urlFor(color.jpg.key) }) },
+      detail: { url: storage.urlFor(detail.key), ...(detail.jpg && { jpgUrl: storage.urlFor(detail.jpg.key) }) },
     },
     choices: plan.choiceIds.map((id) => ({ pieceId: id, title: titles.get(id) ?? '' })),
   }

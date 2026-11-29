@@ -117,8 +117,8 @@ export interface SketchRoundDto {
     artistName: string
     slug: string
     sketch: { url: string; width: number; height: number }
-    image: { url: string }
-    detail: { url: string }
+    image: { url: string; jpgUrl?: string }
+    detail: { url: string; jpgUrl?: string }
   }
   choices: { pieceId: string; title: string }[]
 }

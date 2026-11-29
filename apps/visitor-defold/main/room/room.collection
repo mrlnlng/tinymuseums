@@ -3,6 +3,14 @@ instances {
   id: "room"
   prototype: "/main/room/room.go"
 }
+embedded_instances {
+  id: "controls"
+  data: "components {\n"
+  "  id: \"decor\"\n"
+  "  component: \"/main/room/decor.gui\"\n"
+  "}\n"
+  ""
+}
 instances {
   id: "camera"
   prototype: "/main/camera.go"

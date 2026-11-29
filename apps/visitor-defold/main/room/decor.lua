@@ -2,7 +2,8 @@
 -- Decorate loads the draft (GET /api/rooms/<slug>; the wallet is Session.wallet), the view lowers so the floor clears
 -- the drawer, things are placed from the drawer, picked up and carried (a ghost shows where they land,
 -- the drawer takes them back), flipped and put away; the draft saves itself (lua/decor_draft.lua) and
--- Done publishes it. The drawer and its buttons are main/room/decor.gui_script ("#decor").
+-- Done publishes it. The drawer and its buttons are main/room/decor.gui_script ("controls#decor", its own
+-- game object, so a press it takes never reaches the room).
 local Decorate = require "lua.decorate"
 local Draft = require "lua.decor_draft"
 local Room = require "lua.room"
@@ -11,7 +12,7 @@ local Shared = require "main.room.shared"
 local Session = require "main.session"
 
 local M = {}
-local GUI = "#decor"
+local GUI = "controls#decor"
 local AUDIO = "bootstrap:/audio#audio"
 local FLOOR_FRONT_Y, GAP_ABOVE_DRAWER = -0.95, 0.05
 local DRAG_PX, MAX_TILT, LIFT = 6, 0.2, 0.16
@@ -77,6 +78,10 @@ end
 
 local function send_view(self)
   local s = self.decor
+  if s.notice ~= self.notice_probe then
+    self.notice_probe = s.notice
+    if s.notice then probe("TM_NOTICE " .. s.notice) end
+  end
   local w = Session.wallet or {}
   Shared.view = { placements = s.draft, items = owned_items(), state = s.state,
     can_undo = #s.history > 0, saving = s.publishing == true, notice = s.notice,
@@ -484,6 +489,16 @@ local function update_fx(self)
     if self.mode == "decorate" then
       local l, r = Decorate.offscreen(self.decor.draft, view.left, view.right)
       fx.edges = { left = l, right = r }
+      -- For the lab: where each thing in view is drawn.
+      local seen = {}
+      for _, p in ipairs(self.decor.draft) do
+        local b = p.kind == "prop" and box_of(self, p.id)
+        if b and b.left > 0 and b.left < 390 and b.top < (self.drawer_top or 844) then
+          seen[#seen + 1] = ("%s:%s@%.0f,%.0f"):format(p.id, p.ref, b.left, (b.top + b.bottom) / 2)
+        end
+      end
+      local line = "TM_PROPS " .. table.concat(seen, " ")
+      if line ~= self.props_probe then self.props_probe = line; probe(line) end
     else
       for _, p in ipairs(self.decor.draft) do
         if p.kind == "mess" and Decorate.isRepair(p.ref) and not job_of(self, p.id) then
@@ -512,6 +527,18 @@ local function update_fx(self)
     end
   end
   Shared.fx = fx
+  if self.mode == "tidy" then
+    -- For the lab: where each mess is drawn, once the view has settled.
+    local seen = {}
+    for _, p in ipairs(self.decor.draft) do
+      local b = p.kind == "mess" and box_of(self, p.id)
+      if b then seen[#seen + 1] = ("%s@%.0f,%.0f"):format(p.id, b.left, (b.top + b.bottom) / 2) end
+    end
+    local wx, wy = world_to_css(self, (view_range(self).left + view_range(self).right) / 2, 2.0)
+    seen[#seen + 1] = ("wall@%.0f,%.0f"):format(wx, wy)
+    local line = "TM_TIDY " .. table.concat(seen, " ")
+    if line ~= self.tidy_probe then self.tidy_probe = line; probe(line) end
+  end
   for i = #self.puff_wait, 1, -1 do
     local w = self.puff_wait[i]
     table.remove(self.puff_wait, i)
@@ -537,6 +564,28 @@ local function dim(self, a)
   self.dimmed = a < 1 and a or nil
 end
 M.dim = dim
+
+-- Changes sent on the way out (PersonalRoom.tsx flush on pagehide or a hidden tab): on html5 the page
+-- keeps the request to send, kept current here, and sends it with keepalive.
+-- shortcut: html5 only; the installed apps send nothing on pause (window.set_listener has one owner, the
+-- audio service), add it when a shared pause hook exists.
+local FLUSH_JS = [[if(!window.__tmRoomFlushOn){window.__tmRoomFlushOn=1;var f=function(){var r=window.__tmRoomFlush;if(!r)return;try{fetch(r.url,{method:'PUT',headers:r.headers,body:r.body,keepalive:true,credentials:'include'}).catch(function(){})}catch(e){}};addEventListener('pagehide',f);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')f()})}]]
+local function keep_flush(self)
+  local s = self.decor
+  local dirty = s and Draft.dirty(s)
+  local key = dirty and tostring(s.draft) .. tostring(s.version) .. tostring(s.inflight) or nil
+  if key == self.flush_key then return end
+  self.flush_key = key
+  if not html5 then return end
+  if not dirty then return html5.run("window.__tmRoomFlush=null") end
+  html5.run(FLUSH_JS)
+  local headers = { '"Content-Type":"application/json"' }
+  if self.net.member then headers[#headers + 1] = '"X-TM-Member":' .. string.format("%q", self.net.member) end
+  if self.net.token then headers[#headers + 1] = '"Authorization":' .. string.format("%q", "Bearer " .. self.net.token) end
+  -- An earlier save may still be on its way; then our version is stale, so send none.
+  local body = Draft.encode(s.draft, not s.inflight and s.version or nil)
+  html5.run(("window.__tmRoomFlush={url:%q,headers:{%s},body:%q}"):format(self.api_base .. "api/rooms/" .. self.view.slug .. "/draft", table.concat(headers, ","), body))
+end
 
 -- Messages -------------------------------------------------------------------------------------
 
@@ -572,6 +621,8 @@ local function enter(self, mode)
 end
 
 local function leave(self)
+  self.flush_key = nil
+  if html5 then html5.run("window.__tmRoomFlush=null") end
   self.preview, self.jobs, self.mode, self.close_after, self.paying = nil, {}, nil, nil, nil
   dim(self, 1)
   drop_ghost(self)
@@ -647,11 +698,12 @@ function M.on_message(self, message_id, message)
       play("click")
     end
   elseif message_id == hash("undo") then
-    if Draft.undo(s) then select(self, nil); play("click") end
+    if Draft.undo(s) then select(self, nil); play("click"); probe("TM_DECOR undo") end
   elseif message_id == hash("flip") and self.selected then
     local p = find(s.draft, self.selected)
-    if p then apply(self, Decorate.moveWithRiders(s.draft, copy(p, { flip = not p.flip })), p.id); play("click") end
+    if p then apply(self, Decorate.moveWithRiders(s.draft, copy(p, { flip = not p.flip })), p.id); play("click"); probe("TM_DECOR flip " .. p.id) end
   elseif message_id == hash("away") and self.selected then
+    probe("TM_DECOR away " .. self.selected)
     apply(self, Decorate.putAwayWithRiders(s.draft, self.selected))
     select(self, nil)
     play("click")
@@ -662,6 +714,7 @@ function M.on_message(self, message_id, message)
     self.preview = nil
     apply(self, Decorate.withFinish(s.draft, message.zone, message.ref))
     play("select")
+    probe("TM_DECOR finish " .. message.zone .. " " .. message.ref)
   elseif message_id == hash("preview") then
     self.preview = message.ref and { zone = message.zone, ref = message.ref } or nil
     redraw(self)
@@ -726,7 +779,6 @@ function M.update(self, dt, fh, center_y)
     if math.abs(gap) < 0.02 then self.t.camera_x, self.glide = self.glide, nil
     else self.t.camera_x = self.t.camera_x + gap * math.min(1, dt * 6) end
   end
-  local before = s.state .. tostring(s.notice) .. tostring(s.publishing) .. #s.history .. #self.jobs
   local slug = self.view.slug
   Draft.update(s, dt, function(placements, version, reply)
     self.net:request({ method = "PUT", path = "api/rooms/" .. slug .. "/draft", headers = { ["Content-Type"] = "application/json" },
@@ -745,6 +797,7 @@ function M.update(self, dt, fh, center_y)
     s.changed = false
     redraw(self)
   end
+  keep_flush(self)
   if s.finished then
     local f = s.finished
     s.finished = nil
@@ -761,14 +814,22 @@ function M.update(self, dt, fh, center_y)
       return self.rise
     end
   end
-  if self.decor and before ~= s.state .. tostring(s.notice) .. tostring(s.publishing) .. #s.history .. #self.jobs then send_view(self) end
+  -- Replies land between frames, so compare with what the drawer was last told.
+  if self.decor then
+    local sig = s.state .. tostring(s.notice) .. tostring(s.publishing) .. #s.history .. #self.jobs
+    if sig ~= self.view_sig then self.view_sig = sig; send_view(self) end
+  end
   -- The toolbar rides above the selected thing.
   if self.selected and not self.carry then
     local it = item_of(self, self.selected)
     if it then
       local x, y = world_to_css(self, it.x, it.y + it.h / 2)
       local key = math.floor(x) .. ":" .. math.floor(y)
-      if key ~= self.toolbar_at then self.toolbar_at = key; msg.post(GUI, "toolbar", { x = x, y = y }) end
+      if key ~= self.toolbar_at then
+        self.toolbar_at = key
+        msg.post(GUI, "toolbar", { x = x, y = y })
+        probe(("TM_TOOLBAR %s %.0f,%.0f"):format(self.selected, x, y))
+      end
     end
   end
   return self.rise
@@ -816,6 +877,7 @@ local function carry_end(self, c, sy)
   end
   if over_drawer(self, sy) then
     if c.kind == "move" then
+      probe("TM_DECOR away " .. placement.id .. " drawer")
       apply(self, Decorate.putAwayWithRiders(s.draft, placement.id))
       select(self, nil)
       play("click")
@@ -859,7 +921,11 @@ local function on_key(self, action_id, action)
   local k = KEYS[action_id]
   local p = k and find(self.decor.draft, self.selected)
   local next = p and Decorate.nudged(theme(self), self.decor.draft, p, k[1], k[2])
-  if next then apply(self, Decorate.moveWithRiders(self.decor.draft, next)); send_view(self) end
+  if next then
+    apply(self, Decorate.moveWithRiders(self.decor.draft, next))
+    send_view(self)
+    probe(("TM_DECOR nudge %s %s=%.3f"):format(next.id, k[1], next[k[1]] or 0))
+  end
 end
 
 -- Returns true when decorating takes the input.

@@ -1057,6 +1057,8 @@ function on_input(self, action_id, action)
     end
     return true
   end
+  -- Keys are the room's (decor.lua on_key); the controls only take the pointer.
+  if action_id ~= nil and action_id ~= PRESS then return false end
   if self.broom_btn and action_id == PRESS and hit(self.broom_btn, action) then
     if action.released then
       if self.broom_kind == "idle" then play("click"); msg.post(ROOM, "tidy")
@@ -1092,8 +1094,13 @@ function on_input(self, action_id, action)
   end
   local y = self.H - action.y
   local in_drawer = y >= self.L.drawer.y
+  -- A press that began in the room stays the room's, even let go over the drawer (put away).
+  if self.room_press then
+    if action_id == PRESS and action.released then self.room_press = nil end
+    return false
+  end
   if action_id == PRESS and action.pressed then
-    if not in_drawer then return false end
+    if not in_drawer then self.room_press = true; return false end
     self.press = { x = action.x, y = action.y, lx = action.x, moved = false }
     if hit(self.cards_frame, action) then self.press.card = card_at(self, action); self.press.row = "cards"
     elseif hit(self.chips_frame, action) then self.press.row = "chips" end

@@ -24,7 +24,7 @@ const OWNER = '11111111-1111-4111-8111-111111111111'
 const fixture = JSON.parse(readFileSync(join(app, 'scripts/fixture-rooms.json'), 'utf8'))
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
 
-export const state = { member: null, rooms: {}, writes: [], letters: null, balance: 100, items: ['prop:mug', 'prop:plant', 'prop:chair', 'prop:round-table', 'finish:wallpaper-cream', 'room:closet'] }
+export const state = { offline: false, member: null, rooms: {}, writes: [], letters: null, balance: 100, items: ['prop:mug', 'prop:plant', 'prop:chair', 'prop:round-table', 'finish:wallpaper-cream', 'room:closet'] }
 // The catalogue's prices, as the server charges them (lua/catalog.lua is generated from core's).
 const prices = Object.fromEntries([...readFileSync(join(app, 'lua/catalog.lua'), 'utf8').matchAll(/\["([^"]+)"\] = \{ price = (\d+)/g)].map((m) => [m[1], +m[2]]))
 function reset() {
@@ -96,6 +96,7 @@ const server = createServer(async (req, res) => {
         ...(canEdit ? { draft: room.draft, draftVersion: room.version } : {}) })
     }
     if (!editor(room)) return json(res, room ? 403 : 404, { error: room ? 'forbidden' : 'not_found' })
+    if (state.offline && action === 'draft') return req.socket.destroy()
     if (req.method !== (action === 'draft' ? 'PUT' : 'POST')) return res.writeHead(405).end()
     const body = JSON.parse((await readBody(req)) || '{}')
     state.writes.push({ action, body })
@@ -123,7 +124,7 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const base = `http://127.0.0.1:${server.address().port}/`
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-let page, lines, errors
+let page, lines, errors, all = []
 let failed = 0
 function check(ok, line) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`)
@@ -133,11 +134,11 @@ function check(ok, line) {
 async function open(query = '') {
   if (page) await page.close()
   page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
-  lines = []; errors = []
+  lines = []; errors = []; all = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (msg) => {
     const text = msg.text().trim()
-    if (text.startsWith('TM_')) lines.push(text)
+    if (text.startsWith('TM_')) { lines.push(text); all.push(text) }
     else if (text === 'ERROR:RESOURCE: Empty resource path' || /status of 404/.test(text)) return
     else if (msg.type() === 'error' || /ERROR/.test(text)) errors.push(text)
   })
@@ -153,6 +154,12 @@ async function waitFor(re, ms = 20000) {
   return null
 }
 const frames = (n) => page.evaluate((n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step() }), n)
+// A key held for a few frames (a one-frame press never reaches Defold); Control held around it for Ctrl+<key>.
+async function key(k, ctrl = false) {
+  if (ctrl) { await page.keyboard.down('Control'); await frames(2) }
+  await page.keyboard.down(k); await frames(3); await page.keyboard.up(k); await frames(2)
+  if (ctrl) { await page.keyboard.up('Control'); await frames(2) }
+}
 export async function press(x, y) {
   await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(100); await frames(2)
   await page.mouse.up(); await frames(2); await page.waitForTimeout(300)
@@ -224,12 +231,12 @@ await page.screenshot({ path: join(out, 'carry.png') })
 await page.mouse.up(); await frames(2)
 const dropped = await waitFor(/^TM_DECOR drop /)
 check(Boolean(dropped), `a card carried up lands in the room (${dropped})`)
-const saved = await waitFor(/^TM_DECOR draft 200/, 5000)
-check(Boolean(saved) && state.writes.some((w) => w.action === 'draft'), 'the draft saves itself (PUT draft)')
 check(Boolean(await waitFor(/^TM_DECOR job build \S+ [2-8]s/, 1000)), 'a new thing takes its build time (buildSecondsFor)')
 await page.screenshot({ path: join(out, 'building.png') })
 await press(300.6 + 81.4 / 2, 606.4 + 30.8 / 2)
 check(Boolean(await waitFor(/^TM_DECOR hold Hold on, still working: about \d+s to go\./, 2000)), 'Done waits while something is being built')
+const saved = await waitFor(/^TM_DECOR draft 200/, 5000)
+check(Boolean(saved) && state.writes.some((w) => w.action === 'draft'), 'the draft saves itself (PUT draft)')
 const builtAll = async () => { const end = Date.now() + 12000; while (Date.now() < end && lines.filter((l) => l.startsWith('TM_DECOR built')).length < 2) await page.waitForTimeout(100); return lines.filter((l) => l.startsWith('TM_DECOR built')).length >= 2 }
 check(await builtAll(), 'both things settle when built (bounce, puff, jump)')
 await press(195, 200) // a tap on the room clears the notice, and the drawer goes back to its height
@@ -262,7 +269,7 @@ await page.screenshot({ path: join(out, 'letter-1-waiting.png') })
 errors.push(...pageErrors)
 
 // 6. The shop: try a wallpaper on, buy a thing (New! under All), and knock through to the storeroom.
-const last = (re) => [...lines].reverse().find((l) => re.test(l))
+const last = (re) => [...all].reverse().find((l) => re.test(l))
 async function drag(x0, y0, x1, y1, steps = 10) {
   await page.mouse.move(x0, y0); await page.mouse.down(); await frames(2)
   for (let i = 1; i <= steps; i++) { await page.mouse.move(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); await frames(1) }
@@ -316,6 +323,151 @@ await press(knock.x, knock.y)
 check(Boolean(await waitFor(/^TM_DECOR knock storeroom width=15/, 5000)) && state.items.includes('room:storeroom'), 'Knock through buys room:storeroom and the room grows to 15')
 await page.waitForTimeout(1200)
 await page.screenshot({ path: join(out, 'knocked.png') })
+
+// 7. Decorating by hand: a wallpaper you own, select, flip (toolbar and F), nudge, undo (Ctrl+Z), move by
+// dragging, put away (Delete, and dropped on the drawer), then a 409 from another tab, offline and back.
+// The view pans to what it selects: wait until a probe line holds still.
+async function steady(re) {
+  let prev = null
+  for (let i = 0; i < 30; i++) { const now = last(re); if (now && now === prev) return; prev = now; await page.waitForTimeout(250) }
+}
+const props = () => last(/^TM_PROPS /).split(' ').slice(1).map((c) => { const [id, rest] = c.split(/:(.*)/); const [ref, at] = rest.split('@'); const [x, y] = at.split(',').map(Number); return { id, ref, x, y } })
+const finishCard = cards('walls').find((c) => c.kind === 'finish' && c.ref.startsWith('wallpaper-') && c.ref !== 'wallpaper-plaster')
+await press(finishCard.x, finishCard.y)
+check(Boolean(await waitFor(new RegExp(`^TM_DECOR finish wallpaper ${finishCard.ref}`), 3000)), `a wallpaper you own goes up from the Room tab (${finishCard.ref})`)
+check(Boolean(await chip('room')), 'the In room tab lists what is out')
+await page.waitForTimeout(300)
+const cubbyCard = cards('room').find((c) => c.ref === 'cubby')
+lines.length = 0
+await press(cubbyCard.x, cubbyCard.y)
+const tb = await waitFor(/^TM_TOOLBAR starter-cubby /, 3000)
+check(Boolean(tb), 'tapping it there finds the cubby in the room and selects it')
+await page.waitForTimeout(900)
+const target = props().find((p) => p.id === 'starter-cubby')
+const dTop = drawer().chips - 60
+const [tx, ty] = last(/^TM_TOOLBAR starter-cubby /).split(' ')[2].split(',').map(Number)
+await page.screenshot({ path: join(out, 'selected.png') })
+await press(tx - 18, ty - 30)
+check(Boolean(await waitFor(new RegExp(`^TM_DECOR flip ${target.id}`), 2000)), 'the toolbar flips it')
+lines.length = 0
+await page.evaluate(() => document.querySelector('canvas').focus())
+await key('f')
+check(Boolean(await waitFor(new RegExp(`^TM_DECOR flip ${target.id}`), 2000)), 'F flips it back')
+await key('ArrowRight')
+check(Boolean(await waitFor(new RegExp(`^TM_DECOR nudge ${target.id} x=`), 2000)), 'an arrow nudges it')
+lines.length = 0
+await key('z', true)
+check(Boolean(await waitFor(/^TM_DECOR undo/, 2000)), 'Ctrl+Z undoes')
+await steady(/^TM_PROPS /)
+const again = props().find((p) => p.id === target.id)
+lines.length = 0
+await drag(again.x, again.y, again.x + 70, again.y + 4, 14)
+check(Boolean(await waitFor(new RegExp(`^TM_DECOR move ${target.ref} `), 3000)), 'dragging it moves it')
+lines.length = 0
+await key('Delete')
+check(Boolean(await waitFor(new RegExp(`^TM_DECOR away ${target.id}`), 2000)), 'Delete puts the selected thing away')
+await key('z', true)
+check(Boolean(await waitFor(/^TM_DECOR undo/, 2000)), 'and Ctrl+Z brings it back')
+await steady(/^TM_PROPS /)
+const back = props().find((p) => p.id === target.id)
+lines.length = 0
+await drag(back.x, back.y, back.x, drawer().cards + 40, 16)
+check(Boolean(await waitFor(new RegExp(`^TM_DECOR away ${target.id} drawer`), 3000)), 'dropped on the drawer, it is put away')
+lines.length = 0
+check(Boolean(await waitFor(/^TM_DECOR draft 200/, 5000)) && !state.rooms['r-closet'].draft.some((p) => p.id === target.id), 'the changes save')
+// Another tab saves first: the server's draft wins, with the notice.
+const room7 = state.rooms['r-closet']
+room7.draft = room7.draft.filter((p) => p.kind !== 'prop' || p.ref !== 'mirror'); room7.version += 1
+await key('z', true)
+check(Boolean(await waitFor(/^TM_DECOR draft 409/, 5000)) && Boolean(await waitFor(/^TM_NOTICE Your room was changed in another tab, so this shows the newest version\./, 3000)), 'a 409 shows the newest draft, with the notice')
+await page.waitForTimeout(300)
+await page.screenshot({ path: join(out, 'conflict.png') })
+// Offline: the save fails, says so, and retries by itself once the server answers again.
+state.offline = true
+await steady(/^TM_PROPS /)
+const some = props().find((p) => p.y < dTop - 30)
+lines.length = 0
+await press(some.x, some.y)
+await key('ArrowLeft')
+check(Boolean(await waitFor(/^TM_DECOR draft 0/, 5000)), 'offline, the save fails')
+await page.waitForTimeout(300)
+await page.screenshot({ path: join(out, 'offline.png') })
+state.offline = false
+check(Boolean(await waitFor(/^TM_DECOR draft 200/, 6000)), 'and is retried (2 s later) once the server answers')
+// Closing the tab sends what is left with keepalive.
+await key('ArrowLeft')
+const sent = state.writes.length
+await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+await page.waitForTimeout(500)
+check(state.writes.slice(sent).some((w) => w.action === 'draft'), 'leaving the page sends the unsaved change (pagehide keepalive)')
+
+// 8. Tidying: the broom, a first clean (quick, cheered), a repair by tapping bare wall, too few stamps,
+// and the last clean closing tidy mode with room-clean.
+const closet8 = state.rooms['r-closet']
+closet8.view.placements = structuredClone(fixture.closet.placements)
+closet8.draft = structuredClone(closet8.view.placements)
+state.balance = 1000
+await open('')
+await waitFor(/^TM_ROOM enter hall/)
+await page.waitForTimeout(1500)
+await press(W - 8.5 - 47 * 1.5 - 2, 8.5 + 47 / 2)
+await waitFor(/^TM_PERSONAL r-closet/)
+await page.waitForTimeout(2500)
+await page.screenshot({ path: join(out, 'broom.png') })
+lines.length = 0
+await press(178.8 - 14 - 28, H - 18 - 28)
+check(Boolean(await waitFor(/^TM_DECOR edit /, 4000)), 'the broom opens tidying')
+await page.waitForTimeout(1500)
+const messes = () => Object.fromEntries(last(/^TM_TIDY /).split(' ').slice(1).map((c) => { const [id, at] = c.split('@'); return [id, at.split(',').map(Number)] }))
+await page.screenshot({ path: join(out, 'tidy.png') })
+// The view pans while tidying opens; wait until the messes hold still, then take one in view.
+const settled = async () => { await steady(/^TM_TIDY /); return messes() }
+const inView = (m) => Object.entries(m).filter(([id, [x, y]]) => id.startsWith('mess-') && x > 30 && x < W - 30 && y > 120 && y < H - 120)
+const [firstId, first] = inView(await settled())[0]
+await press(first[0], first[1])
+check(Boolean(await waitFor(new RegExp(`^TM_WALLET buy clean:${firstId} ok`), 5000)), `a tap on a mess pays for its clean (${firstId})`)
+check(Boolean(await waitFor(new RegExp(`^TM_DECOR job clean ${firstId} 2s`), 2000)), 'the first clean takes two seconds')
+await page.waitForTimeout(800)
+await page.screenshot({ path: join(out, 'cleaning.png') })
+check(Boolean(await waitFor(new RegExp(`^TM_DECOR cleaned ${firstId} last=false`), 4000)), 'it is cleaned away')
+check(Boolean(await waitFor(/^TM_DECOR publish 200/, 5000)), 'and kept at once (a quiet publish)')
+lines.length = 0
+const wall = (await settled()).wall
+await press(wall[0], wall[1])
+check(Boolean(await waitFor(/^TM_WALLET buy clean:mess-wall-wear ok/, 5000)) && Boolean(await waitFor(/^TM_DECOR job clean mess-wall-wear 15s/, 2000)), 'a tap on bare wall repairs its wear (15 s)')
+await page.waitForTimeout(600)
+await page.screenshot({ path: join(out, 'repairing.png') })
+await press(W - 86 - 28, H - 18 - 28)
+check(Boolean(await waitFor(/^TM_NOTICE Hold on, still working/, 2000)), 'the broom waits for the work in hand')
+state.balance = 0
+const [, stain] = inView(await settled()).find(([id]) => id !== firstId && id !== 'mess-wall-wear' && /stain|peeling|cobweb|boards|dust|paint|canvases/.test(id))
+await press(stain[0], stain[1])
+check(Boolean(await waitFor(/^TM_NOTICE Not enough stamps to (repair|clear) that yet\./, 5000)), 'too few stamps: "Not enough stamps to repair/clear that yet."')
+await page.waitForTimeout(300)
+await page.screenshot({ path: join(out, 'tidy-short.png') })
+
+// The last mess: letter 0's quest.
+const closet9 = state.rooms['r-closet']
+closet9.view.placements = fixture.closet.placements.filter((p) => p.kind !== 'mess' || p.id === firstId)
+closet9.draft = structuredClone(closet9.view.placements)
+state.balance = 100
+await open('')
+await waitFor(/^TM_ROOM enter hall/)
+await page.waitForTimeout(1500)
+await press(W - 8.5 - 47 * 1.5 - 2, 8.5 + 47 / 2)
+await waitFor(/^TM_PERSONAL r-closet/)
+await page.waitForTimeout(2000)
+lines.length = 0
+await press(178.8 - 14 - 28, H - 18 - 28)
+await waitFor(/^TM_DECOR edit /, 4000)
+await page.waitForTimeout(1500)
+const only = (await settled())[firstId]
+await press(only[0], only[1])
+check(Boolean(await waitFor(new RegExp(`^TM_DECOR cleaned ${firstId} last=true`), 8000)), 'the last mess is cleaned')
+check(Boolean(await waitFor(/^TM_QUEST room-clean/, 2000)), 'All clean reports room-clean (PersonalRoom.tsx:1174)')
+await page.waitForTimeout(300)
+await page.screenshot({ path: join(out, 'all-clean.png') })
+check(Boolean(await waitFor(/^TM_DECOR publish 200/, 5000)) && !closet9.view.placements.some((p) => p.kind === 'mess'), 'the clean room is published and tidying closes')
 
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`)
 await browser.close()

@@ -191,7 +191,7 @@ local function build(self, view)
   self.ready = true
   if self.can_edit then
     msg.post(ECONOMY, "subscribe") -- the owner's wallet: the shop, and the room's size (decor.lua)
-    msg.post("#decor", "show", { mode = "idle", name = view.ownerName })
+    msg.post("controls#decor", "show", { mode = "idle", name = view.ownerName })
     -- PersonalRoom.tsx: a room cleaned before the letters existed still counts as clean
     if Room.is_clean(type(view.placements) == "table" and view.placements or {}) then
       msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" })

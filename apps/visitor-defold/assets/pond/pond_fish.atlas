@@ -130,6 +130,66 @@ images {
 images {
   image: "/assets/pond/ring.png"
 }
+images {
+  image: "/assets/pond/emoji-worm.png"
+}
+images {
+  image: "/assets/pond/emoji-shrimp.png"
+}
+images {
+  image: "/assets/pond/emoji-berry.png"
+}
+images {
+  image: "/assets/pond/emoji-cupcake.png"
+}
+images {
+  image: "/assets/pond/emoji-fire.png"
+}
+images {
+  image: "/assets/pond/emoji-hook.png"
+}
+images {
+  image: "/assets/pond/emoji-target.png"
+}
+images {
+  image: "/assets/pond/emoji-clover.png"
+}
+images {
+  image: "/assets/pond/emoji-toolbox.png"
+}
+images {
+  image: "/assets/pond/icon-gear.png"
+}
+images {
+  image: "/assets/pond/icon-target.png"
+}
+images {
+  image: "/assets/pond/icon-rod-disc.png"
+}
+images {
+  image: "/assets/pond/pearl-ui.png"
+}
+images {
+  image: "/assets/pond/fish-shadow.png"
+}
+images {
+  image: "/assets/pond/reel-fish.png"
+}
+images {
+  image: "/assets/pond/reel-goal.png"
+}
+images {
+  image: "/assets/pond/check.png"
+}
+images {
+  image: "/assets/pond/bubble.png"
+}
+images {
+  image: "/assets/pond/scoop-spot.png"
+}
+images {
+  image: "/assets/pond/chest.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

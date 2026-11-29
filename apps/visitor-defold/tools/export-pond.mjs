@@ -92,6 +92,46 @@ await save('ring', sharp(shape(120, 120, '<circle cx="60" cy="60" r="56" fill="n
 // A plain white square, tinted for fills (the grass below the painting, meters, panels).
 await save('white', sharp({ create: { width: 8, height: 8, channels: 4, background: '#ffffff' } }))
 
+// The fishing view's HUD, bait tray and reel bar (pondgame Hud.tsx, BaitTray.tsx, ReelMeter.tsx, Water.tsx).
+// The web shows emoji for the baits and chips; the game's fonts are ASCII, so they are drawn here as pictures
+// by the repo's Chromium (Noto Color Emoji on Linux, as the web shows them there).
+const EMOJI = { worm: '🪱', shrimp: '🦐', berry: '🫐', cupcake: '🧁', fire: '🔥', hook: '🪝', target: '🎯', clover: '🍀', toolbox: '🧰' }
+{
+  const { chromium } = await import('playwright')
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 120, height: 120 } })
+  for (const [id, glyph] of Object.entries(EMOJI)) {
+    await page.setContent(`<html><body style="margin:0;background:transparent"><span id="e" style="display:inline-block;font:96px/1 sans-serif">${glyph}</span></body></html>`)
+    const png = await page.locator('#e').screenshot({ omitBackground: true })
+    await save(`emoji-${id}`, sharp(png).trim({ threshold: 0 }), 96)
+  }
+  await browser.close()
+}
+const disc24 = (body) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96"><circle cx="12" cy="12" r="12" fill="#c22252"/><g fill="#fff">${body}</g></svg>`)
+await save('icon-gear', sharp(disc24('<path fill-rule="evenodd" d="M10.6 4h2.8l.4 2.1 1.5.8 2-.8 1.4 2.4-1.6 1.4v1.8l1.6 1.4-1.4 2.4-2-.8-1.5.8-.4 2.1h-2.8l-.4-2.1-1.5-.8-2 .8-1.4-2.4 1.6-1.4v-1.8L5.3 8.5l1.4-2.4 2 .8 1.5-.8ZM12 9.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Z"/>')))
+await save('icon-target', sharp(disc24('<circle cx="12" cy="12" r="6.6" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.4" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="1.2"/>')))
+await save('icon-rod-disc', sharp(disc24('<path d="M6 18.5 17.5 5" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/><path d="M17.5 5c.6 4.4.4 7.6-.6 10.2" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/><circle cx="8.6" cy="15.6" r="1.7"/><path d="M15.6 16.4a1.4 1.4 0 0 1 2.6 0v1.4a1.3 1.3 0 0 1-2.6 0Z"/>')))
+// PearlIcon (pondroom/lib/icons.tsx): the cream pearl on counters and prices.
+await save('pearl-ui', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="60" height="60"><defs><radialGradient id="p" cx="38%" cy="34%" r="70%">
+  <stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#f3ead8"/><stop offset="1" stop-color="#cdbb9c"/></radialGradient></defs>
+  <circle cx="10" cy="10" r="8.4" fill="url(#p)" stroke="#8f6a4c" stroke-width="1.2"/><ellipse cx="7.4" cy="6.8" rx="2.2" ry="1.4" fill="#fff" opacity="0.9"/></svg>`)))
+// The fish silhouette (museum.css pond-shadow mask), blurred as the web blurs it, tinted in the view.
+const FISH = 'M29 9c-3.4-5-8.2-7.5-13-7.5S8.6 4 6.8 6.8L1 2.5v13l5.8-4.3c1.8 2.8 4.4 5.3 9.2 5.3s9.6-2.5 13-7.5Z'
+await save('fish-shadow', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -3 36 24" width="216" height="144"><defs><filter id="b"><feGaussianBlur stdDeviation="0.9"/></filter></defs><path d="${FISH}" fill="#fff" filter="url(#b)"/></svg>`)))
+await save('reel-fish', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 32 20" width="96" height="60"><path d="${FISH}" fill="#5fb4ea" stroke="#6d402e" stroke-width="1.8" stroke-linejoin="round"/><circle cx="22.5" cy="7.4" r="1.5" fill="#6d402e"/></svg>`)))
+await save('reel-goal', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 24 22" width="72" height="66"><g fill="#dfeaf2" stroke="#6d402e" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5.5h16l-2 13H5Z"/><path d="M2 5.5c0-5 18-5 18 0" fill="none"/></g></svg>`)))
+await save('check', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="60" height="60"><path d="M4.5 10.5l3.6 3.6 7.4-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`)))
+// The treasure bubble and the net's scoop ring (pond-only.css .pond-treasure-bubble, .pond-scoop-spot).
+await save('bubble', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 48 48" width="144" height="144"><defs><radialGradient id="g" cx="35%" cy="30%" r="50%">
+  <stop offset="0" stop-color="#fffae0" stop-opacity="0.95"/><stop offset="0.55" stop-color="#ffd25c" stop-opacity="0.4"/><stop offset="0.7" stop-color="#ffd25c" stop-opacity="0"/></radialGradient>
+  <filter id="o"><feGaussianBlur stdDeviation="3.5"/></filter></defs><circle cx="12" cy="12" r="11" fill="#ffd24e" opacity="0.7" filter="url(#o)"/>
+  <circle cx="12" cy="12" r="11" fill="url(#g)" stroke="#ffe280" stroke-opacity="0.92" stroke-width="2"/></svg>`)))
+await save('scoop-spot', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 66 34.5" width="198" height="104"><ellipse cx="27" cy="11.25" rx="26" ry="10.25" fill="none" stroke="#e9f8f6" stroke-opacity="0.82" stroke-width="2" stroke-dasharray="6 4"/>
+  <circle cx="27" cy="11.25" r="4.9" fill="#fffcee" fill-opacity="0.7"/></svg>`)))
+await save('chest', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 50 44" width="150" height="132"><defs><filter id="o"><feGaussianBlur stdDeviation="4"/></filter>
+  <linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0.42" stop-color="#efc35f"/><stop offset="0.42" stop-color="#b97e36"/></linearGradient></defs>
+  <rect x="1" y="1" width="28" height="22" rx="5" fill="#ffd24e" opacity="0.8" filter="url(#o)"/><rect x="1" y="1" width="28" height="22" rx="4" fill="url(#c)" stroke="#5a3524" stroke-width="2"/></svg>`)))
+
 // The woodland right of the painting (art.ts edgeTexture 'right'), only the part the camera can reach.
 const scene = sharp(x2('scene'))
 const meta = await scene.metadata()
@@ -135,4 +175,6 @@ atlas('pond_props.atlas', ['edge-right', 'forest-door', 'forest-door-sign', 'not
   'sparkles', 'stone-path-baked', 'ripple-a', 'ripple-b', 'ripple-c', 'ripple-bobber', 'white'])
 atlas('pond_fish.atlas', ['fish-pond-sign', 'fish-score-sign', 'fish-bucket', 'fish-float', 'fish-float-hook', 'fish-rod',
   'fish-fishing-hat', 'fish-splash', 'fish-net', 'species-star-snapper', 'species-crab', 'species-puffer', 'species-blobfish',
-  ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays', 'icon-tool', 'icon-album', 'icon-camera', 'icon-close', 'ring'])
+  ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays', 'icon-tool', 'icon-album', 'icon-camera', 'icon-close', 'ring',
+  ...Object.keys(EMOJI).map((e) => `emoji-${e}`), 'icon-gear', 'icon-target', 'icon-rod-disc', 'pearl-ui', 'fish-shadow', 'reel-fish', 'reel-goal',
+  'check', 'bubble', 'scoop-spot', 'chest'])

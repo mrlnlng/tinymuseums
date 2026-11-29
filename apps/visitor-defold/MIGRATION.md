@@ -654,6 +654,20 @@ shader failed to load.
   `out/compare-rooms/`. Not done: the private-room card (needs a server signal: owner's decision), the
   signed-out house card (`home.gui_script`), letters pushed live from another tab, sparkles over mess, room
   presence, studio doors. Labs whose fake servers lack `/api/rooms/hall` log a 404 in the hall.
+- **Atelier, part 2** (merge `1effdbb`): Bruce's booth past the entrance (its form tries the tutu on, glints
+  and beacons until opened, the kept seal); mirror neighbours (five reflections clipped to the glass by a
+  `clip` constant in `painted.fp` and `clip_sprite.material`, which the rigs' sprites now use); the entrance
+  mirror's live reflection (a second Figure as far behind the wall as the visitor stands before it, x0.92);
+  the closet pop; keep-stamp drop, breathe, nudge, shake, thunk and the hint ring; unkept things flying home
+  before the room goes; the guest's device outfit claimed into the member's slot on sign-in
+  (`OutfitStore.claim`); the loading curtain and its error (`main/atelier/loading.gui`); the sparkle on each
+  change. Characters: `tools/export-characters.mjs` bakes `walk_blink` (lids closing at walk phase 0.5) and
+  `jump` (9 rises x the walk cycle, cursor = (level x 1.01 + phase) / 9.08). `Rig.clip` picks the clip (a
+  blink stride every 2.2-5.7 s, the jump pose while airborne, 0.08 s blends) and `Figure.play` plays it in
+  the hall and the atelier. The floor shadow shrinks and fades as a foot lifts (`Rig.foot_lift` from the feet
+  points the export writes into `<kind>_rig.lua`). Lab: `scripts/lab-atelier.mjs` 58 ok (was 30). Not yet:
+  blur behind the closet (needs a render script: owner's call), atelier paintings in the viewer and the hung
+  spot paintings (webp), the leaving curtain (hall), crouch ear dip, atelier presence and NPCs.
 
 ## Commands
 

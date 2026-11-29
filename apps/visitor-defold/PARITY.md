@@ -19,8 +19,8 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 |---|---|---|---|---|
 | Hall | 23 | 8 | 21 | 0 |
 | Painting viewer | 9 | 0 | 8 | 0 |
-| Characters & costumes | 11 | 1 | 4 | 0 |
-| Atelier | 11 | 4 | 13 | 0 |
+| Characters & costumes | 15 | 0 | 1 | 0 |
+| Atelier | 22 | 3 | 3 | 0 |
 | Presence | 12 | 5 | 8 | 0 |
 | NPCs | 6 | 1 | 4 | 0 |
 | Audio | 6 | 2 | 3 | 0 |
@@ -43,7 +43,7 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 | Pond: panels (noticeboard, journal, fishmonger) | 0 | 0 | 13 | 0 |
 | Pond: room HUD, ticker, music | 1 | 1 | 2 | 0 |
 | Pond: camera, album, gadgets | 5 | 2 | 2 | 0 |
-| **All** | **324** | **47** | **127** | **5** |
+| **All** | **339** | **45** | **114** | **5** |
 
 ## Owner decisions
 
@@ -151,16 +151,16 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Walk cycle blends in over 0.18 s at hall speed | rig-motion.ts | lua/rig.lua | done | | rig_test "walking blends in over 0.18 s..." | |
 | Turn passes edge-on with a hop | rig-motion.ts | lua/rig.lua | done | | rig_test "a turn runs from 1 to -1 in 0.18 s..." | |
 | Jump squash and stretch keep the feet line | rig-motion.ts JumpPose | lua/rig.lua | done | | rig_test "a jump squash keeps the feet line..." | |
-| Jump pose (limbs) | rig.ts | - | missing | S | | MIGRATION not-done |
+| Jump pose (limbs) | rig.ts | - | done | S | lab-atelier "a jump poses the limbs"; rig_test "the clip: ..."; out/lab-atelier/guest-jump.png | the crouch ear dip is not baked; the rise moves in 9 baked steps |
 | Idle: breathing, head sway, ear twitches, blinks | rig.ts | baked idle clip (tools/export-characters.mjs) | done | | | Screenshot/visual only |
-| Blinks while walking | rig.ts blink | - | missing | S | | |
-| Floor shadow narrows in a turn, fades in the air | hall/scene/shadow.ts | lua/rig.lua Rig.shadow | partial | S | rig_test "the floor shadow narrows through a turn..." | Shrink with foot lift missing |
+| Blinks while walking | rig.ts blink | - | done | S | lab-atelier "walking, the visitor blinks"; rig_test "the clip: ..." | |
+| Floor shadow narrows in a turn, fades in the air | hall/scene/shadow.ts | lua/rig.lua Rig.shadow | done | S | rig_test "the floor shadow narrows...", "the higher foot's lift..." | Shrink with foot lift missing |
 | Chest bow spring | rig.ts | lua/rig.lua Rig.bow | done | | rig_test "the bow trails a chest turn..." | |
 | Costumes show by dress/bow/top and hide what they replace | costume-visibility.ts | lua/rig.lua, lua/outfit.lua | done | | rig_test "costumes show by dress, bow or top..." | |
 | Layer conflicts (cape vs cardigan swap) | hall/scene/layers.ts | lua/wardrobe.lua | done | | wardrobe_test "the cardigan goes over a dress, the cape and cardigan swap..." | MIGRATION still lists `layers.ts` as not yet: stale |
 | Outfit read from `GET /api/me/slots` (v1-v3 upgrade, device merge) | shared/lib/slots | lua/outfit.lua, hall.script:375 | done | | outfit_test (7 tests) | |
 | Guest's outfit kept on device under the web's key | features/economy, slots | main/outfit_store.lua | done | | lab-atelier "after a reload the guest is still the cat" | |
-| Sparkle around the visitor on an outfit change | rooms/atelier/room.ts:93 sparkle | - | missing | S | | |
+| Sparkle around the visitor on an outfit change | rooms/atelier/room.ts:93 sparkle | - | done | S | lab-atelier "the change sparkles about the visitor"; out/lab-atelier/guest-sparkle.png | |
 | Carrying (cup), seated and helmeted poses for self | carried.ts, sitting.ts, helm.ts | - | missing | M | | See hall rows |
 
 ### Atelier
@@ -168,33 +168,33 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Feature / rule | Web source | Defold source | Status | Size | Evidence | Notes |
 |---|---|---|---|---|---|---|
 | Enter by the hall's gallery door, leave by its own door | rooms/atelier/room.ts | main/atelier/atelier.script | done | | lab-atelier "the door goes back to the hall" | |
-| Loading curtain (AtelierLoading) entering/leaving | AtelierLoading.tsx, Museum.tsx:285 | - | missing | S | | |
-| "The atelier could not open. Back to the museum" error | Atelier.tsx:74 | - | missing | S | | |
+| Loading curtain (AtelierLoading) entering/leaving | AtelierLoading.tsx, Museum.tsx:285 | - | partial | S | lab-atelier "the loading curtain covers the atelier", "the curtain lifts"; atelier_test "the loading curtain lays out as the web's at 390x844"; out/lab-atelier/loading.png | entering done; leaving is drawn by the hall's opening curtain on the web (Hall row "Opening curtain") |
+| "The atelier could not open. Back to the museum" error | Atelier.tsx:74 | - | done | S | code only: main/atelier/loading.gui_script (the rig failing to load is the only failure; a tap goes back to the hall) | |
 | Entrance plaque text and title | hall/scene/atelier.ts:496 | main/atelier/plaque.go, title.go | done | | | Screenshot |
-| Collection rooms past the entrance (try-on pieces, buttons, price tags) | hall/scene/atelier.ts:503 | - | missing | L | | MIGRATION not-done |
-| Collection paintings open in the viewer among their room's works | Atelier.tsx:24 onPainting | - | missing | M | | |
+| Collection rooms past the entrance (try-on pieces, buttons, price tags) | hall/scene/atelier.ts:503 | - | done | L | lab-atelier "the camera walks on into Bruce's booth", "a tap on the form tries the tutu on" | MIGRATION not-done |
+| Collection paintings open in the viewer among their room's works | Atelier.tsx:24 onPainting | - | missing | M | | webp rooms paintings: needs PNGs via custom_resources, a viewer change and spots from GET /api/bootstrap?atelier=1; the booth frames do not show hung paintings yet |
 | Wardrobe tap opens the closet; glass opens the mirror | atelier/room.ts:180 | atelier.script, lua/atelier.lua | done | | lab-atelier "the wardrobe opens the closet", "the glass opens the mirror" | |
-| Glints on wardrobe and mirror until first opened (localStorage seen) | hall/scene/atelier.ts:427,477 | - | missing | S | | |
+| Glints on wardrobe and mirror until first opened (localStorage seen) | hall/scene/atelier.ts:427,477 | - | done | S | aaa6ded (glints and beacons until opened); code only | |
 | Closet: tabs, two wheels, surprise me, wear this | ClosetView.tsx | atelier.gui_script, lua/wardrobe.lua | done | | atelier_test "the closet lays out as the web's at 390x844"; wardrobe_test "the wheels turn..." | |
-| Closet pop animation on each change; podium spotlight | ClosetView.tsx:183 | atelier.gui_script | partial | S | | Spotlight drawn; pop missing |
-| Wear this: close sound and `change-outfit` quest event | ClosetView.tsx:239 | atelier.gui_script:315 | done | | lab-atelier 30 ok; atelier.script dress posts quest | Quest event missing |
+| Closet pop animation on each change; podium spotlight | ClosetView.tsx:183 | atelier.gui_script | partial | S | atelier.script closet pop; visual only, no lab check | podium spotlight not confirmed |
+| Wear this: close sound and `change-outfit` quest event | ClosetView.tsx:239 | atelier.gui_script:315 | done | | lab-atelier 30 ok; atelier.script dress posts quest |  |
 | Mirror: turn or swipe through four characters, tap to become | MirrorView.tsx | atelier.gui_script | done | | atelier_test "the mirror lays out..."; lab-atelier "the reflection becomes the cat" | |
-| Mirror shows neighbouring characters | MirrorView.tsx, hall/scene/reflection.ts | - | missing | M | | MIGRATION not-done |
-| Mirror swipe hand hint (once per session) | MirrorView.tsx:17 | - | missing | S | | |
-| Entrance mirror's live reflection | hall/scene/mirror-reflection.ts | - | missing | M | | MIGRATION not-done |
-| Blur behind close-ups | globals.css | atelier.gui_script (dim only) | partial | S | | |
+| Mirror shows neighbouring characters | MirrorView.tsx, hall/scene/reflection.ts | - | done | M | lab-atelier "the cat stands in the glass between its neighbours"; out/lab-atelier/guest-mirror.png | MIGRATION not-done |
+| Mirror swipe hand hint (once per session) | MirrorView.tsx:17 | - | done | S | lab-atelier "the first mirror of the session shows the swipe hint" | |
+| Entrance mirror's live reflection | hall/scene/mirror-reflection.ts | - | done | M | lab-atelier "the visitor is reflected in the entrance mirror"; out/lab-atelier/guest-reflection.png | MIGRATION not-done |
+| Blur behind close-ups | globals.css | atelier.gui_script (dim only) | partial | S | | the web blurs only the closet (blur 6px under its 0.8 dim); needs a render script with a blur pass and `render =` in game.project |
 | Gems on kept characters; seal on kept pieces; price tag under an unkept piece | MirrorView.tsx:137, ClosetView.tsx:340 | lua/owned.lua | done | | owned_test "the price tag shows under an unkept piece only" | |
 | Keep stamps: one per unkept thing, hold 0.9 s to buy (`POST /api/wallet/buy`) | AtelierKeeps.tsx | lua/keeps.lua, keeps.gui_script | done | | lab-atelier "holding it keeps the otter", "letting go early keeps nothing" | |
-| Keep stamp ring fill, purse shake on insufficient, kept flash | AtelierKeeps.tsx:145 | keeps.gui_script:227 | partial | S | | Error sound yes; shake and ring animations missing |
+| Keep stamp ring fill, purse shake on insufficient, kept flash | AtelierKeeps.tsx:145 | keeps.gui_script:227 | done | S | keeps_test "the stamps' animations follow globals.css keep-*"; lab-atelier "holding it keeps the otter"; out/lab-atelier/member-keep.png | Error sound yes; shake and ring animations missing |
 | Guests see a lock and "Sign in to keep what you're wearing." | AtelierKeeps.tsx:235 | keeps.gui_script:98,197 | done | | keeps_test "...guests see a lock" | |
-| First keep-stamp hint (once per session) | AtelierKeeps.tsx:19 | - | missing | S | | |
-| Leaving takes off what is not kept, and it flies home | atelier/room.ts:113 flyHome | lua/owned.lua | partial | S | owned_test "a guest keeps the free characters only, so leaving takes the rest off" | Fly-home animation missing |
+| First keep-stamp hint (once per session) | AtelierKeeps.tsx:19 | - | done | S | lab-atelier "the first stamps of the session show how to keep" | |
+| Leaving takes off what is not kept, and it flies home | atelier/room.ts:113 flyHome | lua/owned.lua | done | S | lab-atelier "what is not kept flies home"; out/lab-atelier/guest-fly-home.png | Fly-home animation missing |
 | Each change writes `PUT /api/me/slots/outfit`, restamping only changed places | atelier/room.ts, wardrobe.ts | lua/wardrobe.lua | done | | wardrobe_test "a change restamps only the places that changed"; lab-atelier "the server keeps the cat" | |
-| Entering earns secret `atelier` | atelier/room.ts:183 | - | missing | S | | |
+| Entering earns secret `atelier` | atelier/room.ts:183 | - | done | S | lab-atelier "entering earns the atelier secret" | |
 | Atelier shares a presence room (`atelier`) | atelier/room.ts:177 | - | missing | S | | Only the hall joins presence |
 | NPCs in the atelier | atelier/room.ts:169 npc info | - | missing | M | | |
 | Atelier wallet via economy (`Session.wallet`) | economy/store.ts | atelier.script:96,125 (own fetch/buy) | done | | lab-atelier 30 ok | MIGRATION "to join" |
-| Guest's device outfit merged into the member slot on sign-in | economy/slots | - | missing | S | | MIGRATION not-done |
+| Guest's device outfit merged into the member slot on sign-in | economy/slots | - | done | S | lab-atelier "the guest's outfit is merged into the member's slot", "the device copy is cleared once claimed" | MIGRATION not-done |
 
 ### Presence
 

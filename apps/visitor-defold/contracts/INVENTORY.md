@@ -284,6 +284,12 @@ These depend on the artist session (`tm_session`), which only same-origin html5 
 now does send it there; the installed apps never see the button. Room page: a failed GET /api/rooms/[slug]
 (404, including private rooms) shows the failure line.
 
+### The atelier from the game (part 2)
+
+- On sign-in, PUT /api/me/slots/outfit carries the merged guest-and-member outfit once (slots store.ts
+  claim); the device copy (localStorage `tm_slot:anon:outfit`) is removed.
+- Entering still posts the atelier secret through economy's earn (POST /api/wallet/claim). No new routes.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

@@ -1,7 +1,7 @@
 # Graph Report - tiny-museum  (2026-11-28)
 
 ## Corpus Check
-- 706 files · ~478,148 words
+- 706 files · ~478,479 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 180 file(s) not represented in the graph (top: .avif 60, .glb 47, .mask 30)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b26a2b4b`
+- Built from commit: `06f9a97e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

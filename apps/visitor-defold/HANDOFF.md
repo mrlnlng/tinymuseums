@@ -293,7 +293,27 @@ dev server's data; sign-ins are separate (cookies are per address). Reload after
 
 ## 10. Stream log
 
-- 2026-11-29 (third session) **WAVE 1 IN FLIGHT, NOT MERGED. Resume here.** Three P2 streams, each in
+- 2026-11-29 (fourth session) **WAVE 2 IN FLIGHT, NOT MERGED. Resume here.** Wave 1 merged into `gamma`:
+  pond P2a `80303a7`, rooms part 2 `e5a8d51`, atelier part 2 `1effdbb` (docs `4898182`, `3c0f13a`, `6e65247`).
+  Checks after all three: Lua 381/0, smoke 19 ok, room-lab 70 ok, atelier lab 59 ok, `npm test` and
+  typecheck green. PARITY.md: 339 done, 45 partial, 114 missing, 5 n/a-native (recount script: the
+  summary table is recomputed from the section tables; rewrite one if the scratchpad copy is gone).
+  Merge notes: rooms and atelier both added `tint` to `main/materials/painted.fp`; atelier's version (tint +
+  clip) is the one kept. Never run two `build.sh html5` builds in one checkout at once: they share
+  `build/html5`. Wave 2 streams (launched with `isolation: "worktree"`, forked from `dcd97b2`), briefs in
+  this session's transcript:
+  | Stream | Worktree id | Owns |
+  |---|---|---|
+  | Pond P2b (room, panels, gadgets, pond presence + `spot_lost`) | `a588f3e6d10b46e95` | `main/pond/` except fishing, `lua/pondwalk/pondphoto/pondpanels`, pond-lab |
+  | Presence part 2 (chat, cards, tab rules, native guest tickets, claims and poses, helmet + beanbag rows, atelier/room presence) | `a2616f0c7b8ecfcb7` | `main/presence/`, `lua/presence*`, ticket route; tiny hooks in hall/atelier/room scripts |
+  | Hall and economy part 2 (+ guest board, self poses) | `a0d28955def80740e` | `main/hall.*`, `lua/hall*`, `main/gui/economy*`, `guestboard*` |
+  Expect hall.script hunks from both presence and hall: "both sides added", keep both. Wave 3 after this:
+  account/mini-games/support/NPCs/help; first visit and artist tools (+ painting viewer, studio doors,
+  opening curtain); audio, fonts, settings, accessibility, errors; leftovers (gadgets in every room, room
+  sparkles, signed-out house card). Then P3. Owner decisions open: the closet blur (a render script) and
+  the private-room card (a server signal); both are kept out of the streams until answered.
+
+- 2026-11-29 (third session) wave 1 in flight (since merged; see the entry above). Three P2 streams, each in
   its own worktree under `.claude/worktrees/` (branch `worktree-agent-<id>`, forked from `b6c1c82`):
   | Stream | Worktree id | State when this session ended |
   |---|---|---|

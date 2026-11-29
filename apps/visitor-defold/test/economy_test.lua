@@ -175,3 +175,15 @@ test("economy: the catalog prices what the shop sells", function()
   eq(C.price_of("character:otter"), 250); eq(C.price_of("nope"), nil)
   ok(C.is_buyable("bow:kiki")); ok(not C.is_buyable("prop:fish-koi"))
 end)
+
+test("economy: one catalogue, in catalogue order, prices the atelier and the drawer", function()
+  local C, O = require "lua.catalog", require "lua.owned"
+  local n = 0
+  for _ in pairs(C.ITEMS) do n = n + 1 end
+  eq(#C.ORDER, n)
+  for _, id in ipairs(C.ORDER) do ok(C.ITEMS[id], id) end
+  eq(O.price_of, C.price_of)
+  local first
+  for _, id in ipairs(C.ORDER) do if not first and id:sub(1, 5) == "prop:" then first = id end end
+  eq(first, "prop:mirror") -- the drawer's first, as catalog.ts lists them
+end)

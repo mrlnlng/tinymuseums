@@ -3,7 +3,7 @@
 -- placement helpers in apps/web/src/features/hall/components/PersonalRoom.tsx.
 -- Placements are plain tables with the web's field names: id, kind, ref, zone, x, y, flip, on.
 local COZY = require "lua.cozy_spec"
-local ECON = require "lua.economy_items"
+local Catalog = require "lua.catalog"
 local M = { COZY = COZY }
 
 local ID_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
@@ -138,17 +138,12 @@ function M.trayPropIds(items, placements)
   return out
 end
 
-local function isBuyable(itemId)
-  local item = ECON.items[itemId]
-  return item ~= nil and item.earnedBy == nil
-end
-
 function M.shopPropIds(items)
   local owned = {}
   for _, item in ipairs(items) do owned[item] = true end
   local out = {}
-  for _, itemId in ipairs(ECON.order) do
-    if startsWith(itemId, "prop:") and isBuyable(itemId) and not owned[itemId] then
+  for _, itemId in ipairs(Catalog.ORDER) do
+    if startsWith(itemId, "prop:") and Catalog.is_buyable(itemId) and not owned[itemId] then
       out[#out + 1] = itemId:sub(6)
     end
   end
@@ -619,9 +614,9 @@ function M.shopFinishIds(items)
   local owned = {}
   for _, item in ipairs(items) do owned[item] = true end
   local out = {}
-  for _, itemId in ipairs(ECON.order) do
-    local item = ECON.items[itemId]
-    if startsWith(itemId, "finish:") and isBuyable(itemId) and item.price > 0 and not owned[itemId] then
+  for _, itemId in ipairs(Catalog.ORDER) do
+    local item = Catalog.ITEMS[itemId]
+    if startsWith(itemId, "finish:") and Catalog.is_buyable(itemId) and item.price > 0 and not owned[itemId] then
       out[#out + 1] = itemId:sub(8)
     end
   end

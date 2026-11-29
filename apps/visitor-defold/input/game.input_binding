@@ -1,3 +1,7 @@
+# The account and bug-report cards (main/sheets/): Enter has its own action, as E is also "enter".
+key_trigger { input: KEY_ENTER action: "submit" }
+key_trigger { input: KEY_TAB action: "tab" }
+text_trigger { input: MARKED_TEXT action: "marked_text" }
 key_trigger { input: KEY_LEFT action: "left" }
 key_trigger { input: KEY_A action: "left" }
 key_trigger { input: KEY_RIGHT action: "right" }
@@ -5,14 +9,16 @@ key_trigger { input: KEY_D action: "right" }
 key_trigger { input: KEY_SPACE action: "jump" }
 key_trigger { input: KEY_UP action: "jump" }
 key_trigger { input: KEY_W action: "jump" }
+key_trigger { input: KEY_UP action: "up" }
+key_trigger { input: KEY_W action: "up" }
+key_trigger { input: KEY_DOWN action: "down" }
+key_trigger { input: KEY_S action: "down" }
+key_trigger { input: KEY_ENTER action: "enter" }
+key_trigger { input: KEY_E action: "use" }
 key_trigger { input: KEY_ESC action: "back" }
 key_trigger { input: KEY_BACK action: "back" }
 # Touch screens report their first finger as the left mouse button, so this one binding is press,
 # release and (with the pointer moves that carry no action) drag, for both touch and mouse.
 mouse_trigger { input: MOUSE_BUTTON_LEFT action: "press" }
-# Typing into the account and bug-report cards (main/sheets/); Enter also has its own action, as E is "enter".
 key_trigger { input: KEY_BACKSPACE action: "backspace" }
-key_trigger { input: KEY_ENTER action: "submit" }
-key_trigger { input: KEY_TAB action: "tab" }
 text_trigger { input: TEXT action: "text" }
-text_trigger { input: MARKED_TEXT action: "marked_text" }

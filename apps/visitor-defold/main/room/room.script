@@ -22,7 +22,7 @@ local Decor = require "main.room.decor"
 local TAP_PX = 12
 local RADIUS = 9 -- backdrop tiles exist this far either side of the camera
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
-local AUDIO = "bootstrap:/audio#audio"
+local AUDIO, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/economy#economy"
 local SHADOW = vmath.vector4(0x2a / 255, 0x14 / 255, 0x0c / 255, 1)
 local SHADE = vmath.vector4(0x22 / 255, 0x10 / 255, 0x0a / 255, 1)
 
@@ -190,6 +190,7 @@ local function build(self, view)
   self.max_x = self.width - Room.WALK_GAP
   self.ready = true
   if self.can_edit then
+    msg.post(ECONOMY, "subscribe") -- the owner's wallet: the shop, and the room's size (decor.lua)
     msg.post("#decor", "show", { mode = "idle", name = view.ownerName })
     -- PersonalRoom.tsx: a room cleaned before the letters existed still counts as clean
     if Room.is_clean(type(view.placements) == "table" and view.placements or {}) then
@@ -275,6 +276,7 @@ function init(self)
 end
 
 function final(self)
+  if self.can_edit then msg.post(ECONOMY, "unsubscribe") end
   Session.in_own_room = false
   if self.shade_res then resource.release(self.shade_res.atlas); resource.release(self.shade_res.path) end
 end

@@ -24,7 +24,9 @@ const OWNER = '11111111-1111-4111-8111-111111111111'
 const fixture = JSON.parse(readFileSync(join(app, 'scripts/fixture-rooms.json'), 'utf8'))
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
 
-export const state = { member: null, rooms: {}, writes: [], letters: null, items: ['prop:mug', 'prop:plant', 'prop:chair', 'prop:round-table', 'finish:wallpaper-cream'] }
+export const state = { member: null, rooms: {}, writes: [], letters: null, balance: 100, items: ['prop:mug', 'prop:plant', 'prop:chair', 'prop:round-table', 'finish:wallpaper-cream', 'room:closet'] }
+// The catalogue's prices, as the server charges them (lua/catalog.lua is generated from core's).
+const prices = Object.fromEntries([...readFileSync(join(app, 'lua/catalog.lua'), 'utf8').matchAll(/\["([^"]+)"\] = \{ price = (\d+)/g)].map((m) => [m[1], +m[2]]))
 function reset() {
   state.rooms = {}
   for (const [key, view] of Object.entries(fixture)) {
@@ -65,7 +67,20 @@ const server = createServer(async (req, res) => {
     state.writes.push({ action: 'letters', body })
     return json(res, 200, state.letters)
   }
-  if (path === '/api/wallet') return me ? json(res, 200, { balance: 100, items: state.items, bait: {}, today: { coin: 0, games: 0, note: 0 } }) : json(res, 401, { error: 'signed_out' })
+  if (path === '/api/wallet') return me ? json(res, 200, { balance: state.balance, items: state.items, bait: {}, today: { coin: 0, games: 0, note: 0 } }) : json(res, 401, { error: 'signed_out' })
+  if (path === '/api/wallet/buy' && req.method === 'POST') {
+    if (!me) return json(res, 401, { error: 'signed_out' })
+    const { itemId } = JSON.parse((await readBody(req)) || '{}')
+    const price = prices[itemId]
+    if (price === undefined) return json(res, 400, { error: 'unknown_item' })
+    state.writes.push({ action: 'buy', body: { itemId } })
+    if (!state.items.includes(itemId)) {
+      if (state.balance < price) return json(res, 402, { error: 'insufficient' })
+      state.balance -= price
+      state.items = [...state.items, itemId]
+    }
+    return json(res, 200, { balance: state.balance, items: state.items, bait: {} })
+  }
   if (path === '/api/rooms/home' && req.method === 'POST') {
     if (!me) return json(res, 401, { error: 'unauthorized' })
     return json(res, 200, { slug: Object.keys(state.rooms).find((s) => state.rooms[s].owner === me) })
@@ -194,7 +209,7 @@ await page.waitForTimeout(500)
 // 4. Decorating: place from the drawer, carry a card up into the room, then Done publishes.
 lines.length = 0
 await press(178.8 + 125.4 / 2, 778.9 + 38.1 / 2)
-check(Boolean(await waitFor(/^TM_DECOR edit things=\d+ items=5 version=1/)), 'Decorate opens the drawer on the draft')
+check(Boolean(await waitFor(/^TM_DECOR edit things=\d+ items=6 version=1/)), 'Decorate opens the drawer on the draft')
 await page.waitForTimeout(1500)
 await page.screenshot({ path: join(out, 'drawer.png') })
 await press(8 + 40, 735.9 + 47)
@@ -221,6 +236,7 @@ await page.screenshot({ path: join(out, 'published.png') })
 check(state.letters?.doc.counters['place-decoration'] === 1, `placing a thing is a quest step kept in the slot (${JSON.stringify(state.letters?.doc.counters)})`)
 const pageErrors = [...errors]
 
+state.balance = 300 // enough for the shop and a knock-through in part 6
 // 5. A room cleaned elsewhere (the web) counts when it loads: letter 0 is done, letter 1 arrives and the
 // decoration placed earlier completes it at once, so letter 2 arrives too.
 const closet = state.rooms['r-closet']
@@ -237,6 +253,62 @@ check(Boolean(await waitFor(/^TM_LETTERS waiting=2/)), 'the mailbox shows letter
 await page.waitForTimeout(800)
 await page.screenshot({ path: join(out, 'letter-1-waiting.png') })
 errors.push(...pageErrors)
+
+// 6. The shop: try a wallpaper on, buy a thing (New! under All), and knock through to the storeroom.
+const last = (re) => [...lines].reverse().find((l) => re.test(l))
+async function drag(x0, y0, x1, y1, steps = 10) {
+  await page.mouse.move(x0, y0); await page.mouse.down(); await frames(2)
+  for (let i = 1; i <= steps; i++) { await page.mouse.move(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); await frames(1) }
+  await page.mouse.up(); await frames(2); await page.waitForTimeout(200)
+}
+const drawer = () => { const m = last(/^TM_DRAWER /)?.match(/tab=(\S+) chips=([\d.]+) cards=([\d.]+) card_h=([\d.]+) chips_w=([\d.]+)/); return m && { tab: m[1], chips: +m[2], cards: +m[3], cardH: +m[4], chipsW: +m[5] } }
+const chipX = (id) => +last(/^TM_CHIPS /).match(new RegExp(`\\b${id}:(\\d+)`))[1]
+const cards = (tab) => last(new RegExp(`^TM_CARDS ${tab} `)).split(' ').slice(2).map((c) => { const [k, rest] = c.split(/:(.*)/); const [ref, at] = rest.split('@'); const [x, y] = at.split(',').map(Number); return { kind: k, ref, x, y } })
+async function chip(id) {
+  const d = drawer()
+  const far = chipX(id) > 374
+  const scroll = far ? Math.max(0, d.chipsW - 374) : 0
+  if (far) await drag(370, d.chips + 15, 370 - scroll - 40, d.chips + 15)
+  else await drag(20, d.chips + 15, 20 + d.chipsW, d.chips + 15)
+  await press(chipX(id) - scroll, d.chips + 15)
+  return waitFor(new RegExp(`^TM_DRAWER tab=${id} `), 3000)
+}
+lines.length = 0
+await press(178.8 + 125.4 / 2, 778.9 + 38.1 / 2)
+await waitFor(/^TM_DECOR edit/)
+await page.waitForTimeout(800)
+check(Boolean(await chip('shop')), 'the Shop chip opens the shop')
+await page.waitForTimeout(400)
+await page.screenshot({ path: join(out, 'shop.png') })
+let shop = cards('shop')
+const swatch = shop.find((c) => c.kind === 'shop-finish')
+const d6 = drawer()
+await press(swatch.x - 0, d6.cards + 9 + 10 + 24)
+const tried = await waitFor(/^TM_DECOR preview wallpaper-/, 3000)
+check(Boolean(tried), `Try shows a shop wallpaper on the room (${tried})`)
+await page.waitForTimeout(500)
+await page.screenshot({ path: join(out, 'shop-trying.png') })
+check(!state.rooms['r-closet'].draft.some((p) => p.kind === 'finish' && p.ref === swatch.ref), 'trying it on changes no draft')
+const prop = shop.find((c) => c.kind === 'shop-prop')
+const before = state.balance
+await press(prop.x, prop.y)
+check(Boolean(await waitFor(new RegExp(`^TM_WALLET buy prop:${prop.ref} ok`), 5000)) && state.items.includes(`prop:${prop.ref}`), `Buy pays for the ${prop.ref} through the wallet (${before} -> ${state.balance})`)
+await page.waitForTimeout(300)
+await page.screenshot({ path: join(out, 'shop-bought.png') })
+check(Boolean(await chip('all')), 'leaving the shop')
+check(Boolean(await waitFor(/^TM_DECOR preview nil/, 2000)), 'leaving the shop puts the room back from the try-on')
+await page.waitForTimeout(300)
+check(cards('all').some((c) => c.ref === prop.ref), `the bought ${prop.ref} waits under All`)
+await page.screenshot({ path: join(out, 'all-new.png') })
+check(Boolean(await chip('walls')), 'the Room chip')
+await page.waitForTimeout(300)
+await page.screenshot({ path: join(out, 'walls.png') })
+const knock = cards('walls').find((c) => c.kind === 'next')
+check(knock?.ref === 'room:storeroom', `the next size is the storeroom (${knock?.ref})`)
+await press(knock.x, knock.y)
+check(Boolean(await waitFor(/^TM_DECOR knock storeroom width=15/, 5000)) && state.items.includes('room:storeroom'), 'Knock through buys room:storeroom and the room grows to 15')
+await page.waitForTimeout(1200)
+await page.screenshot({ path: join(out, 'knocked.png') })
 
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`)
 await browser.close()

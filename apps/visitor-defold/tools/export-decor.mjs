@@ -78,6 +78,7 @@ const GLYPHS = {
   check: '<button class="button decor-done" style="background:none;box-shadow:none"><span class="g">✓</span></button>',
   spark: '<button class="room-broom" style="animation:none"><span class="room-broom-spark" style="animation:none"><span class="g">✦</span></span></button>',
   'mess-sparkle': '<span class="room-mess-sparkle" style="visibility:visible;animation:none;position:static"><span class="g">✦</span></span>',
+  tick: '<div class="decor-card is-current" style="border:0;box-shadow:none;background:none"><span class="decor-card-name"><span class="g" style="color:var(--script)">✓</span></span></div>',
   'edge-left': '<button class="decor-edge" style="position:static;background:none;border:0;box-shadow:none"><span class="g">‹</span></button>',
   'edge-right': '<button class="decor-edge" style="position:static;background:none;border:0;box-shadow:none"><span class="g">›</span></button>',
   close: '<article class="letter-sheet" style="background:none;border:0;box-shadow:none;transform:none"><style>.letter-sheet::before{display:none}</style><button class="letter-sheet-close" style="background:none"><span class="g">×</span></button></article>',

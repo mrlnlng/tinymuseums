@@ -55,10 +55,32 @@ end
 -- What the economy service last said the member owns (Session.wallet), read fresh each time.
 local function owned_items() return Session.wallet and Session.wallet.items or {} end
 
+-- PersonalRoom.tsx newRefs: things owned that the drawer has not shown placed yet (tm:room:seen).
+local function seen_path() return sys.get_save_file("TinyMuseums", "room-seen") end
+local function load_seen(self)
+  if self.seen then return end
+  local ok, t = pcall(sys.load, seen_path())
+  self.seen = ok and type(t) == "table" and t or {}
+end
+local function set_seen(self, ref, on)
+  load_seen(self)
+  if (self.seen[ref] == true) == on then return end
+  self.seen[ref] = on or nil
+  pcall(sys.save, seen_path(), self.seen)
+end
+local function new_refs(self)
+  load_seen(self)
+  local out = {}
+  for _, ref in ipairs(Decorate.trayPropIds(owned_items(), {})) do if not self.seen[ref] then out[ref] = true end end
+  return out
+end
+
 local function send_view(self)
   local s = self.decor
+  local w = Session.wallet or {}
   Shared.view = { placements = s.draft, items = owned_items(), state = s.state,
-    can_undo = #s.history > 0, saving = s.publishing == true, notice = s.notice }
+    can_undo = #s.history > 0, saving = s.publishing == true, notice = s.notice,
+    balance = w.balance or 0, is_member = w.is_member == true, width = self.width, new_refs = new_refs(self) }
   msg.post(GUI, "draft")
 end
 
@@ -202,7 +224,8 @@ local function set_hidden(self, ids)
 end
 
 local function redraw(self)
-  self.arrangement = self.decor.draft
+  local p = self.preview
+  self.arrangement = p and Decorate.withFinish(self.decor.draft, p.zone, p.ref) or self.decor.draft
   self.redraw()
   if self.hidden then set_hidden(self, self.hidden) end
   draw_outline(self)
@@ -244,6 +267,7 @@ local function enter(self)
 end
 
 local function leave(self)
+  self.preview = nil
   drop_ghost(self)
   set_hidden(self, nil)
   self.carry, self.pan = nil, nil
@@ -268,13 +292,39 @@ local function place_new(self, ref)
   for i, p in ipairs(s.draft) do list[i] = p end
   list[#list + 1] = next
   apply(self, list, next.id)
+  set_seen(self, ref, true)
   select(self, nil)
   play("click")
   probe("TM_DECOR place " .. ref .. " " .. next.zone .. " " .. next.x)
 end
 
+-- The owner's room follows their wallet: a knock-through grows it at once (PersonalRoom.tsx roomSize).
+local function wallet_changed(self)
+  local items = owned_items()
+  local owns = false
+  for _, item in ipairs(items) do if item:sub(1, 5) == "room:" then owns = true end end
+  if not owns or not self.width then return end
+  local size = Decorate.roomSizeFor(items)
+  local before = self.width
+  if size.width == before then return end
+  self.width = size.width
+  self.max_x = self.width - Room.WALK_GAP
+  self.redraw()
+  if size.width < before then return end
+  play("harp")
+  msg.post(GUI, "toast", { text = ("You knocked through! Welcome to your %s."):format(size.label:lower()) })
+  self.glide = before + 1
+  probe(("TM_DECOR knock %s width=%s"):format(size.id, tostring(size.width)))
+  if M.puff_world then M.puff_world(self, before, 1.5, true) end
+end
+
 function M.on_message(self, message_id, message)
   if message_id == hash("decorate") then enter(self); return true end
+  if message_id == hash("wallet") then
+    if self.can_edit then wallet_changed(self) end
+    if self.decor then send_view(self) end
+    return true
+  end
   if message_id == hash("drawer") then self.drawer_top, self.drawer_h = message.top, message.height - message.top; return true end
   local s = self.decor
   if not s then return false end
@@ -299,8 +349,15 @@ function M.on_message(self, message_id, message)
     local p = find(s.draft, message.id)
     if p then self.glide = p.x; select(self, p.id); play("click") end
   elseif message_id == hash("finish") then
+    self.preview = nil
     apply(self, Decorate.withFinish(s.draft, message.zone, message.ref))
     play("select")
+  elseif message_id == hash("preview") then
+    self.preview = message.ref and { zone = message.zone, ref = message.ref } or nil
+    redraw(self)
+    probe("TM_DECOR preview " .. tostring(message.ref))
+  elseif message_id == hash("bought") then
+    set_seen(self, message.ref, false)
   elseif message_id == hash("done") then
     s.notice = nil
     Draft.finish(s)
@@ -435,6 +492,7 @@ local function carry_end(self, c, sy)
     for i, p in ipairs(s.draft) do list[i] = p end
     list[#list + 1] = placement
     apply(self, list, placement.id)
+    set_seen(self, placement.ref, true)
     select(self, nil)
     play("click")
     probe("TM_DECOR drop " .. placement.ref .. " " .. placement.zone .. " " .. placement.x)

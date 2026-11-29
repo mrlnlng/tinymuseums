@@ -185,6 +185,9 @@ images {
   image: "/assets/decor/tape.png"
 }
 images {
+  image: "/assets/decor/tick.png"
+}
+images {
   image: "/assets/decor/toast.png"
 }
 images {

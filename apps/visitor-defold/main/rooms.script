@@ -31,13 +31,20 @@ function init(self)
   self.pending, self.room = {}, nil
   self.cycles = 0
   -- The rooms this build has (a collection proxy each in main/rooms.go); a door to any other stays shut.
-  Session.rooms = { hall = true }
-  Session.enter = function(room) self.pending[#self.pending + 1] = room; step(self) end
-  Session.leave = function() self.pending[#self.pending + 1] = false; step(self) end
+  Session.rooms = { hall = true, atelier = true }
+  -- Rooms call these from their own scripts. Posted, so the proxies' replies (proxy_loaded, proxy_unloaded)
+  -- come back here and not to the room that asked.
+  local me = msg.url("#")
+  Session.enter = function(room) msg.post(me, "enter", { room = room }) end
+  Session.leave = function() msg.post(me, "enter", {}) end
   Session.enter("hall")
 end
 
 function on_message(self, message_id, message, sender)
+  if message_id == hash("enter") then
+    self.pending[#self.pending + 1] = message.room or false
+    return step(self)
+  end
   if message_id == hash("proxy_loaded") then
     msg.post(sender, "enable")
     self.room, self.loading, self.busy = self.loading, nil, false

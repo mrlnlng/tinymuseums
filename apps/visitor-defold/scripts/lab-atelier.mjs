@@ -1,0 +1,280 @@
+// The atelier, end to end in headless Chromium as a 390x844 phone at DPR 3: walks the hall to the
+// gallery door and goes in (TM_ROOM enter atelier), opens the wardrobe and wears a piece, opens the
+// mirror and becomes another character, then goes back out and checks the hall wears the new outfit.
+// Run as a guest (the outfit kept on the device, worn again after a reload) and as a member (each
+// change PUT to /api/me/slots/outfit, its body checked). Screenshots go to out-dir.
+// Tap points come from lua/atelier.lua itself (run under the pinned LuaJIT).
+// Usage: node scripts/lab-atelier.mjs [bundle-dir] [out-dir]
+import { execFileSync } from 'node:child_process'
+import { createServer } from 'node:http'
+import { readFile, mkdir } from 'node:fs/promises'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+import { bootstrap, hallPage } from './fixture-hall.mjs'
+
+const app = fileURLToPath(new URL('..', import.meta.url))
+const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
+const out = process.argv[3] ?? join(app, 'out/lab-atelier')
+await mkdir(out, { recursive: true })
+const W = 390
+const H = 844
+
+const L = JSON.parse(execFileSync(join(app, 'toolchain/luajit/bin/luajit'), ['-e', `
+package.path = "${app}?.lua;" .. package.path
+local A = require "lua.atelier"
+local items = A.entrance(3.6)
+local function c(r) return string.format('{"x":%.3f,"y":%.3f}', r.x + r.w / 2, r.y + r.h / 2) end
+local function w(name)
+  for _, it in ipairs(items) do if it.tap == name then return string.format('{"x":%.3f,"y":%.3f}', it.x, it.y) end end
+end
+local cl, mi = A.closet(${W}, ${H}), A.mirror(${W}, ${H})
+local b1 = A.bubble(cl.wheel, 1)
+io.write('{"door":', w("door"), ',"mirror":', w("mirror"), ',"wardrobe":', w("wardrobe"),
+  ',"lo":', (A.camera_bounds()), ',"bubble1":', c(b1), ',"done":', c(cl.done), ',"tab2":', c(cl.tabs[2]),
+  ',"close":', c(cl.close), ',"next":', c(mi.next), ',"reflection":', c(mi.reflection), '}')
+`], { encoding: 'utf8' }))
+
+const fh = Math.max(6.4, 3.6 / (W / H))
+const cameraY = fh * (0.7766 - 0.5)
+const toScreen = (p, cameraX) => ({ x: W / 2 + (p.x - cameraX) * H / fh, y: H / 2 - (p.y - cameraY) * H / fh })
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
+let member = null
+let stored = null // the member's outfit slot row on the fixture server
+const puts = []
+const buys = []
+let wallet = { balance: 300, items: ['costume:kiki'] }
+const server = createServer(async (req, res) => {
+  let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
+  if (path.endsWith('/')) path += 'index.html'
+  const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  if (path === '/api/bootstrap') return res.writeHead(200, { 'content-type': 'application/json' }).end(bootstrap())
+  if (path === '/api/me') return json(200, { member: member ? { id: member, email: 'm@example.test' } : null })
+  if (path === '/api/me/slots') {
+    if (!member || req.headers['x-tm-member'] !== member) return res.writeHead(409).end()
+    return json(200, { slots: stored ? { outfit: stored } : {} })
+  }
+  if (path === '/api/me/slots/outfit' && req.method === 'PUT') {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    puts.push(body)
+    if (!member || req.headers['x-tm-member'] !== member) return res.writeHead(409).end()
+    const input = JSON.parse(body)
+    stored = { version: input.version, doc: input.doc }
+    return json(200, stored)
+  }
+  if (path === '/api/wallet') {
+    if (!member) return json(401, { error: 'signed_out' })
+    return json(200, { ...wallet, bait: {}, today: { coin: 0, games: 0, note: 0 } })
+  }
+  if (path === '/api/wallet/buy' && req.method === 'POST') {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    buys.push(body)
+    const { itemId } = JSON.parse(body)
+    const price = { 'character:otter': 250, 'character:bruce': 250, 'bow:kiki': 60 }[itemId] ?? 120
+    if (wallet.balance < price) return json(402, { error: 'insufficient' })
+    wallet = { balance: wallet.balance - price, items: [...wallet.items, itemId] }
+    return json(200, { ...wallet, bait: {} })
+  }
+  if (path === '/api/events') return res.writeHead(204).end()
+  if (path === '/api/hall') {
+    const body = hallPage(req.url)
+    return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end()
+  }
+  if (path.startsWith('/api/')) return res.writeHead(404).end()
+  try {
+    const body = await readFile(join(root, path))
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body)
+  } catch {
+    res.writeHead(404).end()
+  }
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+let page, lines, errors, taps
+async function open() {
+  page = await context.newPage()
+  lines = []; errors = []; taps = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => {
+    const text = m.text().trim()
+    if (process.env.LAB_DEBUG && !text.startsWith('TM_TAP')) console.log(`  | ${text}`)
+    if (/^TM_/.test(text)) lines.push(text)
+    if (text.startsWith('TM_TAP ')) taps.push(Number(text.split(' ')[1]))
+    else if (/Failed to load resource/.test(text) || text === 'ERROR:RESOURCE: Empty resource path') return
+    else if (m.type() === 'error' || /ERROR/.test(text)) errors.push(text)
+  })
+  await page.goto(`http://127.0.0.1:${server.address().port}/`)
+}
+async function waitFor(cond, ms) {
+  const end = Date.now() + ms
+  while (!cond() && Date.now() < end) await page.waitForTimeout(100)
+  return cond()
+}
+const seen = (re) => lines.some((l) => re.test(l))
+let passed = true
+function check(ok, line) {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`)
+  passed = ok && passed
+  return ok
+}
+const frames = (n) => page.evaluate((n) => new Promise((done) => {
+  const step = () => (n-- > 0 ? requestAnimationFrame(step) : done())
+  step()
+}), n)
+async function press(x, y) {
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.waitForTimeout(100)
+  await frames(2)
+  await page.mouse.up()
+  await frames(2)
+  await page.waitForTimeout(300)
+}
+async function cameraX() {
+  const before = taps.length
+  for (let i = 0; i < 3 && taps.length === before; i++) await press(W / 2, 30) // the first tap may only unlock audio
+  if (taps.length === before) throw new Error('no TM_TAP for the calibration tap')
+  return taps[taps.length - 1]
+}
+async function walkTo(x, slack) {
+  for (let i = 0; i < 40; i++) {
+    const at = await cameraX()
+    if (process.env.LAB_DEBUG) console.log(`camera ${at} -> ${x}`)
+    if (Math.abs(at - x) <= slack) return at
+    const key = at < x ? 'ArrowRight' : 'ArrowLeft'
+    await page.keyboard.down(key)
+    await page.waitForTimeout(Math.min(800, 250 + Math.abs(at - x) * 150))
+    await page.keyboard.up(key)
+    await page.waitForTimeout(700)
+  }
+  return cameraX()
+}
+const shot = (name) => page.screenshot({ path: `${out}/${name}.png` })
+
+// In through the hall's gallery door (doors.json: x -3.6), as far left as the camera goes.
+async function enter() {
+  await waitFor(() => seen(/^TM_RIG ready/), 20000)
+  await page.waitForTimeout(1500)
+  const at = await walkTo(-3.6, 0.2)
+  const door = toScreen({ x: -3.6, y: 1.2 }, at)
+  await press(door.x, door.y)
+  if (!check(await waitFor(() => seen(/^TM_ROOM enter atelier/), 10000), `the gallery door opens the atelier: ${lines.filter((l) => /TM_DOOR|TM_ROOM/.test(l)).join(' | ')}`)) {
+    console.error(errors.join('\n'))
+    process.exit(1)
+  }
+  await waitFor(() => seen(/^TM_RIG ready atelier/), 10000)
+  await page.waitForTimeout(1500)
+}
+
+async function tapWorld(p) {
+  const at = await walkTo(p.x, 0.6)
+  const s = toScreen(p, at)
+  await press(s.x, s.y)
+}
+
+// keeps: what the hall should wear after leaving (a guest keeps only the free characters; the
+// member's wallet lists the Kiki dress).
+async function visit(who, keeps) {
+  await enter()
+  await shot(`${who}-entrance`)
+  const at0 = await cameraX()
+  check(Math.abs(at0 - (L.lo + fh * W / H / 2)) < 0.3, `the camera starts at the door end: ${at0.toFixed(2)}`)
+  // The wardrobe: the next outfit along, then wear it.
+  await tapWorld(L.wardrobe)
+  check(await waitFor(() => seen(/^TM_ATELIER open closet/), 5000), 'the wardrobe opens the closet')
+  await page.waitForTimeout(800)
+  await shot(`${who}-closet`)
+  await press(L.bubble1.x, L.bubble1.y)
+  await page.waitForTimeout(800)
+  await shot(`${who}-closet-turned`)
+  await press(L.done.x, L.done.y)
+  check(await waitFor(() => seen(/^TM_ATELIER wear bunny kiki/), 5000), `"wear this" dresses the visitor: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).join(' | ')}`)
+  await page.waitForTimeout(800)
+  await shot(`${who}-dressed`)
+  // The mirror: one along, then become them.
+  await tapWorld(L.mirror)
+  check(await waitFor(() => seen(/^TM_ATELIER open mirror/), 5000), 'the glass opens the mirror')
+  await page.waitForTimeout(800)
+  await press(L.next.x, L.next.y)
+  await page.waitForTimeout(800)
+  await shot(`${who}-mirror`)
+  await press(L.reflection.x, L.reflection.y)
+  check(await waitFor(() => seen(/^TM_ATELIER wear cat kiki/), 5000), `the reflection becomes the cat: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).at(-1)}`)
+  await page.waitForTimeout(1500)
+  await shot(`${who}-cat`)
+  // Back out: the hall wears it.
+  const back = lines.length
+  await tapWorld(L.door)
+  check(await waitFor(() => seen(/^TM_ROOM enter hall [2-9]/), 10000), 'the door goes back to the hall')
+  const after = () => lines.slice(back)
+  check(await waitFor(() => after().includes(`TM_RIG outfit ${keeps}`) && after().includes('TM_RIG ready cat'), 10000), `the hall wears what was kept (${keeps}): ${after().filter((l) => /TM_RIG/.test(l)).join(' | ')}`)
+  await page.waitForTimeout(1500)
+  await shot(`${who}-hall`)
+}
+
+// A guest: kept on the device.
+await open()
+await visit('guest', '- - -')
+check(puts.length === 0, `a guest writes nothing to the server (${puts.length} PUTs)`)
+check(errors.length === 0, `no errors: ${errors.join(' | ')}`)
+await page.close()
+await open()
+check(await waitFor(() => seen(/^TM_RIG ready cat/), 20000), `after a reload the guest is still the cat: ${lines.filter((l) => /TM_RIG/.test(l)).join(' | ')}`)
+await page.close()
+
+// A member: written to the slot.
+member = 'member-1'
+stored = { version: 3, doc: { character: { v: 'bunny', at: 1 }, costume: { v: null, at: 0 }, bow: { v: null, at: 0 }, top: { v: null, at: 0 } } }
+await open()
+await visit('member', 'kiki - -')
+const last = puts.length ? JSON.parse(puts.at(-1)) : null
+check(puts.length >= 2 && last.version === 3 && last.doc.character.v === 'cat' && last.doc.costume.v === 'kiki' && last.doc.character.at > 1,
+  `each change PUTs the slot: ${puts.length} PUTs, last ${puts.at(-1)}`)
+check(stored.doc.character.v === 'cat', `the server keeps the cat: ${JSON.stringify(stored.doc.character)}`)
+check(errors.length === 0, `no errors: ${errors.join(' | ')}`)
+await page.close()
+
+// The member keeps the otter: in again, two along in the mirror, then hold the keep stamp.
+await open()
+await enter()
+await tapWorld(L.mirror)
+await waitFor(() => seen(/^TM_ATELIER open mirror/), 5000)
+await page.waitForTimeout(600)
+await press(L.next.x, L.next.y)
+await press(L.reflection.x, L.reflection.y)
+check(await waitFor(() => seen(/^TM_ATELIER wear otter/), 5000), 'the member becomes the otter')
+check(await waitFor(() => seen(/^TM_KEEPS character:otter\/ready/), 5000), `a keep stamp offers the otter: ${lines.filter((l) => l.startsWith('TM_KEEPS')).join(' | ')}`)
+await page.waitForTimeout(1500)
+const at = lines.filter((l) => l.startsWith('TM_KEEPS at')).at(-1)?.split(' ').slice(2).map(Number)
+await shot('member-keep')
+if (at) {
+  await page.mouse.move(at[0], at[1])
+  await page.mouse.down()
+  await page.waitForTimeout(400)
+  await page.mouse.up() // let go early: nothing kept
+  await page.waitForTimeout(600)
+  check(buys.length === 0, 'letting go early keeps nothing')
+  await page.mouse.down()
+  await page.waitForTimeout(500)
+  await shot('member-keep-holding')
+  await page.waitForTimeout(1200)
+  await page.mouse.up()
+}
+check(await waitFor(() => seen(/^TM_KEEPS kept character:otter ok/), 5000) && buys.length === 1, `holding it keeps the otter: ${buys.join(' | ')}; ${lines.filter((l) => l.startsWith('TM_KEEPS kept')).join(' | ')}`)
+await page.waitForTimeout(1000)
+await shot('member-kept')
+const back = lines.length
+await tapWorld(L.door)
+check(await waitFor(() => lines.slice(back).includes('TM_RIG ready otter'), 10000), 'the hall keeps the otter')
+check(errors.length === 0, `no errors: ${errors.join(' | ')}`)
+await page.close()
+
+await browser.close()
+server.close()
+console.log(passed ? `ok: screenshots in ${out}` : 'FAILED')
+if (!passed) process.exit(1)

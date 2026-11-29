@@ -1,0 +1,16 @@
+embedded_components {
+  id: "label"
+  type: "label"
+  data: "size {\n  x: 400.0\n  y: 200.0\n}\n"
+  "color {\n  x: 0.965\n  y: 0.776\n  z: 0.494\n}\n"
+  "outline {\n  w: 0.0\n}\n"
+  "shadow {\n  w: 0.0\n}\n"
+  "leading: 1.45\n"
+  "tracking: 0.04\n"
+  "pivot: PIVOT_CENTER\n"
+  "line_break: true\n"
+  "text: \"\"\n"
+  "font: \"/main/gui/ui.font\"\n"
+  "material: \"/builtins/fonts/label-df.material\"\n"
+  ""
+}

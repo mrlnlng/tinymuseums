@@ -1,0 +1,132 @@
+-- A dressed character rig in a room that is not the hall: main/hall.script's load_rig, apply_outfit and
+-- pose_rig as an object, so a room can stand more than one (the atelier's visitor and its closet's
+-- figure). The calling script needs a dynamic collection factory per body, "#<kind>_rig", and calls
+-- every method from its own callbacks (go.* act in the caller's collection).
+local Rig = require "lua.rig"
+
+local RIGS = {
+  bunny = require "main.characters.bunny_rig",
+  cat = require "main.characters.cat_rig",
+  otter = require "main.characters.otter_rig",
+  bruce = require "main.characters.bruce_rig",
+}
+
+local M = {}
+M.__index = M
+
+-- look: { kind, costume, bow, top }; ready(figure) once the rig stands.
+function M.new(look, ready)
+  local f = setmetatable({ rig = Rig.state("right"), bow = Rig.bow_state(), pins = {}, ready = ready, visible = true }, M)
+  f:wear(look)
+  return f
+end
+
+local function dress(f)
+  if not f.model then return end
+  local enabled = Rig.costumes(RIGS[f.kind].parts, f.look.costume, f.look.bow, f.look.top)
+  for node, on in pairs(enabled) do pcall(model.set_mesh_enabled, f.model, node, on) end
+  for _, p in ipairs(f.pins) do p.hidden = enabled[p.name] == false end
+  f:show(f.visible)
+end
+
+local function play_idle(f, blend)
+  model.play_anim(f.model, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = math.random(), blend_duration = blend })
+  f.anim = "idle"
+end
+
+local function loaded(f, kind, ids)
+  f.ids = ids
+  f.go = ids[hash("/rig")]
+  f.model = msg.url(nil, f.go, "model")
+  f.shadow_go = ids[hash("/shadow")]
+  f.shadow_url = msg.url(nil, f.shadow_go, "sprite")
+  f.pins = {}
+  for _, pin in ipairs(RIGS[kind].pins) do
+    local id = ids[hash("/" .. pin.name)]
+    local url = msg.url(nil, id, "sprite")
+    go.set(url, "size", vmath.vector3(pin.w, pin.h, 0))
+    local chain = {}
+    for i, name in ipairs(pin.chain) do chain[i] = model.get_go(f.model, name) end
+    f.pins[#f.pins + 1] = { name = pin.name, id = id, url = url, bone = model.get_go(f.model, pin.bone), chain = chain,
+      q = vmath.quat(pin.q[1], pin.q[2], pin.q[3], pin.q[4]), at = vmath.vector3(pin.x, pin.y, pin.z),
+      knot = vmath.vector3(pin.knot[1], pin.knot[2], pin.knot[3]) }
+  end
+  play_idle(f, 0)
+  dress(f)
+  if f.ready then f.ready(f) end
+end
+
+local function unload(f)
+  if f.ids then go.delete(f.ids) end
+  f.ids, f.go, f.model, f.pins = nil, nil, nil, {}
+end
+
+-- A new body loads its rig (the old one stands until then); the same body only changes clothes.
+function M:wear(look)
+  self.look = look
+  local kind = RIGS[look.kind] and look.kind or "bunny"
+  if kind == self.kind then return dress(self) end
+  self.kind = kind
+  self.spec = Rig.SPECS[kind]
+  collectionfactory.load("#" .. kind .. "_rig", function(_, url, ok)
+    if self.kind ~= kind or self.deleted then return end
+    if not ok then return print("TM_RIG load failed " .. kind) end
+    unload(self)
+    loaded(self, kind, collectionfactory.create(url))
+  end)
+end
+
+function M:show(on)
+  self.visible = on
+  if not self.ids then return end
+  for _, id in pairs(self.ids) do msg.post(id, on and "enable" or "disable") end
+  for _, p in ipairs(self.pins) do if p.hidden then msg.post(p.url, "disable") end end
+end
+
+function M:delete()
+  self.deleted = true
+  unload(self)
+end
+
+-- o: { x, base (the foot line: hall centerY - height / 2), height, z, dt, moving, facing ("left"|"right"),
+-- speed (0..1), jump (traversal jump_pose) }. pose_rig in main/hall.script.
+function M:pose(o)
+  Rig.step(self.rig, o.dt, o.moving, o.facing, o.speed or 0, 1, o.jump)
+  if not self.model then return end
+  local r, spec, m = self.rig, self.spec, self.model
+  local w = Rig.walk_weight(r)
+  local anim = w > 0 and "walk" or "idle"
+  if anim ~= self.anim then
+    if anim == "walk" then self.anim = "walk"; model.play_anim(m, "walk", go.PLAYBACK_LOOP_FORWARD, { playback_rate = 0 })
+    else play_idle(self, 0.1) end
+  end
+  if anim == "walk" then go.set(m, "cursor", r.phase > 0.5 and 1 - (1 - r.phase) * w or r.phase * w) end
+  local sx, sy, lift = Rig.pose(r, spec)
+  local k, feet, center = Rig.place(spec, o.height)
+  local rise = o.rise or 0
+  local ox = o.x - k * sx * center
+  go.set_position(vmath.vector3(ox, o.base + rise - k * feet + k * lift, o.z), self.go)
+  go.set_scale(vmath.vector3(k * math.abs(sx), k * sy, k), self.go)
+  go.set(m, "mirror", vmath.vector4(sx < 0 and -1 or 1, ox, 0, 0))
+  local sdx, sdy, sw, shh, sa = Rig.shadow(r, spec, k)
+  go.set_position(vmath.vector3(o.x + sdx, o.base + sdy, o.z - 0.02), self.shadow_go)
+  go.set(self.shadow_url, "size", vmath.vector3(sw, shh, 0))
+  go.set(self.shadow_url, "tint.w", o.shadow == false and 0 or sa)
+  for _, p in ipairs(self.pins) do
+    local chain = {}
+    for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end
+    local turn = Rig.bow(self.bow, o.dt, Rig.plane_angle(chain), r.speed, sx < 0 and -1 or 1, 1 - w, not p.hidden)
+    local c, s = math.cos(turn), math.sin(turn)
+    local dx, dy = p.at.x - p.knot.x, p.at.y - p.knot.y
+    local at = go.get_world_transform(p.bone) * vmath.vector4(p.knot.x + c * dx - s * dy, p.knot.y + s * dx + c * dy, p.at.z, 1)
+    local q = go.get_world_rotation(p.bone) * vmath.quat_rotation_z(turn) * p.q
+    local ws = go.get_world_scale(p.bone)
+    if sx < 0 then at.x = 2 * ox - at.x; q = vmath.quat(q.x, -q.y, -q.z, q.w) end
+    go.set_position(vmath.vector3(at.x, at.y, o.z + 0.01), p.id)
+    go.set_rotation(q, p.id)
+    go.set_scale(vmath.vector3(math.abs(ws.x), math.abs(ws.y), 1), p.id)
+    sprite.set_hflip(p.url, sx < 0)
+  end
+end
+
+return M

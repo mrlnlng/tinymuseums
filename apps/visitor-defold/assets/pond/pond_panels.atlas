@@ -1,0 +1,30 @@
+images {
+  image: "/assets/pond/rules-board.png"
+}
+images {
+  image: "/assets/pond/icon-trophy.png"
+}
+images {
+  image: "/assets/pond/icon-scroll.png"
+}
+images {
+  image: "/assets/pond/icon-scroll-lines.png"
+}
+images {
+  image: "/assets/pond/flower.png"
+}
+images {
+  image: "/assets/pond/glow.png"
+}
+images {
+  image: "/assets/pond/card-notice.png"
+}
+images {
+  image: "/assets/pond/card-shop.png"
+}
+images {
+  image: "/assets/pond/card-journal.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

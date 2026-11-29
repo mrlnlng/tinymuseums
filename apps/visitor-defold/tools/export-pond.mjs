@@ -28,6 +28,12 @@ async function save(id, image, width) {
   return info
 }
 
+// `--panels` exports only the room's panel art (pond_panels.atlas, below), which needs the dev server.
+if (process.argv.includes('--panels')) {
+  await exportPanels()
+  process.exit(0)
+}
+
 // The garden and its left continuation.
 await save('scene', sharp(x2('scene')))
 await save('scene-left', sharp(x2('scene-left')))
@@ -178,3 +184,73 @@ atlas('pond_fish.atlas', ['fish-pond-sign', 'fish-score-sign', 'fish-bucket', 'f
   ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays', 'icon-tool', 'icon-album', 'icon-camera', 'icon-close', 'ring',
   ...Object.keys(EMOJI).map((e) => `emoji-${e}`), 'icon-gear', 'icon-target', 'icon-rod-disc', 'pearl-ui', 'fish-shadow', 'reel-fish', 'reel-goal',
   'check', 'bubble', 'scoop-spot', 'chest'])
+
+// The room's panels (pondroom PondPanels.tsx and its panels): the rules board, the three cards' painted chrome
+// as the web's CSS draws it (frame, wood header, rules and bands, with every word and control hidden), baked
+// from the dev server at 2x and slice-9'd in the view, and a few glyphs. Needs http://localhost:3000.
+async function exportPanels() {
+  const { FIX } = await import('../scripts/pond-fixture.mjs')
+  const { chromium } = await import('playwright')
+  await save('rules-board', sharp(join(pond, 'rules-board.png')), 900)
+  const glyph = (body) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96" fill="#fff">${body}</svg>`)
+  await save('icon-trophy', sharp(glyph('<path d="M8 5h8v4.5a4 4 0 0 1-8 0Z"/><path d="M8 6.5H5.6a2.4 2.4 0 0 0 2.6 3.9M16 6.5h2.4a2.4 2.4 0 0 1-2.6 3.9" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M11 13.2h2v2.6h-2zM8.6 16.2h6.8a.8.8 0 0 1 .8.8v1.4H7.8V17a.8.8 0 0 1 .8-.8Z"/>')))
+  await save('icon-scroll', sharp(glyph('<path d="M7.5 5.5h9a2 2 0 0 1 2 2v.5h-2.2v9a2.5 2.5 0 0 1-2.5 2.5H7.8A2.3 2.3 0 0 1 5.5 17v-.5h2V7.5a2 2 0 0 1 0-2Z"/>')))
+  await save('icon-scroll-lines', sharp(glyph('<path d="M9.6 9.6h4.6M9.6 12.2h4.6M9.6 14.8h3" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>')))
+  // PondLoading's flower (a five-petal bloom with an open middle) and its glow.
+  const petals = Array.from({ length: 5 }, (_, i) => {
+    const a = (i / 5) * Math.PI * 2 - Math.PI / 2
+    return `<circle cx="${50 + 24 * Math.cos(a)}" cy="${50 + 24 * Math.sin(a)}" r="19"/>`
+  }).join('')
+  await save('flower', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="150" height="150"><mask id="m"><rect width="100" height="100" fill="#fff"/><circle cx="50" cy="50" r="13" fill="#000"/></mask><g fill="#fff" mask="url(#m)">${petals}</g></svg>`)))
+  await save('glow', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><defs><radialGradient id="g"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="128" height="128" fill="url(#g)"/></svg>`)))
+
+  const browser = await chromium.launch()
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
+  const page = await ctx.newPage()
+  await page.route('**/api/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path === '/api/pond/feed') return r.fulfill({ json: [] })
+    if (path === '/api/pond/special') return r.fulfill({ json: FIX.special })
+    if (path === '/api/me') return r.fulfill({ json: { member: { id: 'm-1' } } })
+    if (path === '/api/pond/state') return r.fulfill({ json: FIX.state() })
+    if (path === '/api/pond/bounties') return r.fulfill({ json: FIX.bounties() })
+    if (path === '/api/pond/dex') return r.fulfill({ json: FIX.dex })
+    if (r.request().method() !== 'GET') return r.fulfill({ status: 403, json: { error: 'read_only' } })
+    if (/^\/api\/(me|wallet|pond)/.test(path)) return r.fulfill({ status: 401, json: { error: 'signed_out' } })
+    return r.fallback()
+  })
+  await page.addInitScript(() => localStorage.setItem('tm_member', 'm-1'))
+  const fresh = async () => { await page.goto('http://localhost:3000/museum/pond', { waitUntil: 'networkidle' }); await page.waitForTimeout(2500) }
+  const bake = async (id, kind, card, after) => {
+    await fresh()
+    await page.$eval(`.pond-landmark.is-${kind}`, (e) => e.click())
+    await page.waitForSelector('.pond-room-panel', { timeout: 20000 })
+    if (after) await after()
+    await page.waitForSelector(card, { timeout: 20000 })
+    await page.waitForTimeout(900)
+    await page.addStyleTag({ content: `html, body { background: transparent !important } body * { visibility: hidden !important; animation: none !important }
+      ${card}, ${card} > * { visibility: visible !important }` })
+    await page.waitForTimeout(200)
+    const r = await page.$eval(card, (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height } })
+    const pad = 6
+    let png = await page.screenshot({ omitBackground: true, clip: { x: r.x - pad, y: r.y - pad, width: r.w + 2 * pad, height: r.h + 2 * pad } })
+    if (id === 'card-journal') {
+      // The journal's bands move with its content: painted out here (each band row takes the paper row above it), drawn in the view.
+      const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+      const mid = (y) => (y * info.width + Math.floor(info.width / 2)) * 4
+      for (let y = 1; y < info.height; y++) {
+        const o = mid(y)
+        if (data[o] === 216 && data[o + 1] === 184 && data[o + 2] === 146) data.copy(data, y * info.width * 4, (y - 1) * info.width * 4, y * info.width * 4)
+      }
+      png = await sharp(data, { raw: info }).png().toBuffer()
+    }
+    await save(id, sharp(png))
+    console.log(`${id} card ${JSON.stringify(r)} pad ${pad}`)
+  }
+  await bake('card-notice', 'bounties', '.pond-room-panel-card', () => page.$eval('.pond-rules-notice', (e) => e.click()))
+  await bake('card-shop', 'fishmonger', '.pond-room-panel-card')
+  await bake('card-journal', 'fishdex', '.pond-journal-card')
+  await browser.close()
+  const ids = ['rules-board', 'icon-trophy', 'icon-scroll', 'icon-scroll-lines', 'flower', 'glow', 'card-notice', 'card-shop', 'card-journal']
+  writeFileSync(join(out, 'pond_panels.atlas'), ids.map((id) => `images {\n  image: "/assets/pond/${id}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
+}

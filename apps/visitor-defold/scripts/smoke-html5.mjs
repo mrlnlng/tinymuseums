@@ -100,6 +100,12 @@ const server = createServer(async (req, res) => {
     return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ slots: { outfit: { version: 3, doc: outfit } } }))
   }
   if (path === '/api/events') return res.writeHead(204).end()
+  // The wallet (main/gui/economy.gui_script): an empty one for the member, and claims answered as granted.
+  if (path === '/api/wallet') {
+    if (!member) return res.writeHead(401).end()
+    return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ balance: 0, items: [], bait: {}, today: { coin: 0, games: 0, note: 0 } }))
+  }
+  if (path === '/api/wallet/claim') return res.writeHead(member ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify({ granted: 5, balance: 5, capped: false, already: false }))
   const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
   if (artist) {
     const body = artistPieces(decodeURIComponent(artist[1]))

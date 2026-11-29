@@ -1,0 +1,15 @@
+images {
+  image: "/assets/economy/stamp.png"
+}
+images {
+  image: "/assets/economy/toast.png"
+}
+images {
+  image: "/assets/economy/pill.png"
+}
+images {
+  image: "/assets/economy/curl.png"
+}
+images {
+  image: "/assets/economy/board-arrow.png"
+}

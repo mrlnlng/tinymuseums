@@ -127,6 +127,7 @@ function M:build()
   if layout.guestBoardX then -- guestboard.ts createGuestBoard; config.ts guestBoard
     local x = layout.guestBoardX
     streamed(items, "b1", "guest-board", "guestboard-board-hall", x, 1.93, nil, 720 / 555, 0.3, 3.0)
+    items[#items].interactive = true -- guestboard.ts hitTest: tapping the board opens it
     sign(items, "b2", x, 3.45, 1.993, 0.43, 0.2)
     streamed(items, "b3", "guest-sit", "guestboard-sit-area", x + 0.072, 0.893, 2.47, 1349 / 760, 0.35)
   end

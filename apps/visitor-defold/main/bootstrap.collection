@@ -23,4 +23,8 @@ instances {
   id: "hud"
   prototype: "/main/gui/hud.go"
 }
+instances {
+  id: "economy"
+  prototype: "/main/gui/economy.go"
+}
 scale_along_z: 0

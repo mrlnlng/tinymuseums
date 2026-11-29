@@ -1,0 +1,196 @@
+-- The wallet over every room (features/economy: store.ts, CoinToast.tsx), in the bootstrap collection.
+-- It finds who is signed in itself (GET /api/me) and runs lua/economy.lua for them. Messages to
+-- "bootstrap:/economy#economy":
+--   earn { source, feature?, piece_id?, game?, score?, run_id? }  -- store.ts earn()
+--   buy { item_id }          -> buy_result { item_id, outcome = "ok" | "insufficient" | "error" }
+--   subscribe                -> wallet { is_member, balance, items, bait, today } now and on every change
+--   refresh                  -- GET /api/wallet again (after a pond purchase, say)
+local Economy = require "lua.economy"
+local Net = require "lua.net"
+local Site = require "main.site"
+local Account = require "main.account"
+local Session = require "main.session"
+
+local AUDIO, ACCOUNT = "bootstrap:/audio#audio", "bootstrap:/account#account"
+local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)    -- --ink
+local SCRIPT = vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 1) -- --script
+local BODY_PX, PX = 32, 13 -- body.font size; the toast's 13px
+local SHOW = 1.6           -- SHOW_MS
+local PAD = 30             -- the toast image's shadow margin, css px at 1x (tools/export-economy-ui.mjs)
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function save_path() return sys.get_save_file("TinyMuseums", "economy") end
+
+local function tz()
+  if html5 then return tonumber(html5.run("-new Date().getTimezoneOffset()")) or 0 end
+  local now = os.time()
+  return math.floor(os.difftime(now, os.time(os.date("!*t", now))) / 60 + 0.5) + (os.date("*t", now).isdst and 60 or 0)
+end
+
+local function text_width(n, s)
+  return resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), s).width * PX / BODY_PX
+end
+
+local function snapshot_message(s)
+  return { is_member = s.is_member, balance = s.balance, items = s.items, bait = s.bait, today = s.today }
+end
+
+local function show_toast(self, t)
+  local invite = t.kind == "invite"
+  gui.set_enabled(self.coin, t.kind == "earned")
+  gui.set_text(self.label, invite and Economy.INVITE_TEXT .. " " or t.text)
+  gui.set_text(self.join, invite and Economy.INVITE_JOIN or "")
+  local W = gui.get_width()
+  local safe_top = 0
+  local ok, safe = pcall(window.get_safe_area)
+  if ok and type(safe) == "table" and safe.top then safe_top = safe.top / window.get_display_scale() end
+  local lw, jw = text_width(self.label, gui.get_text(self.label)), invite and text_width(self.join, Economy.INVITE_JOIN) or 0
+  local max_w = math.min(0.86 * W, 340)
+  local coin = t.kind == "earned" and 26 + 8 or 0
+  local left = t.kind == "earned" and 9 or 14
+  -- One line when it fits; otherwise the invite's two parts on two lines, as the web wraps it at 390.
+  local two = left + lw + jw + 14 > max_w
+  local inner = two and math.max(lw, jw) or (coin + lw + jw)
+  local w = left + inner + 14
+  local h = two and 8 + 2 * PX * 1.25 + 8 or 8 + math.max(t.kind == "earned" and 26 or 0, PX * 1.25) + 8
+  self.box = { w = w, h = h }
+  local top = 14 + safe_top
+  gui.set_size(self.pill, vmath.vector3((w + 2 * PAD) * 3, (h + 2 * PAD) * 3, 0))
+  gui.set_position(self.toast, vmath.vector3(W / 2, gui.get_height() - top - h / 2, 0))
+  local x0 = -w / 2 + left
+  gui.set_position(self.coin, vmath.vector3(x0 + 13, 0, 0))
+  if two then
+    gui.set_position(self.label, vmath.vector3(-lw / 2, PX * 1.25 / 2, 0))
+    gui.set_position(self.join, vmath.vector3(-jw / 2, -PX * 1.25 / 2, 0))
+  else
+    gui.set_position(self.label, vmath.vector3(x0 + coin, 0, 0))
+    gui.set_position(self.join, vmath.vector3(x0 + coin + lw, 0, 0))
+  end
+  self.toast_kind, self.toast_left = t.kind, SHOW
+  gui.set_enabled(self.toast, true)
+  gui.cancel_animations(self.toast, "color.w")
+  gui.set_alpha(self.toast, 0)
+  gui.animate(self.toast, "color.w", 1, gui.EASING_OUTQUAD, 0.18)
+  probe("TM_TOAST " .. t.kind .. " " .. gui.get_text(self.label) .. gui.get_text(self.join))
+end
+
+local function text(font, color, parent, pivot)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font)
+  gui.set_color(n, color)
+  gui.set_pivot(n, pivot or gui.PIVOT_W)
+  gui.set_scale(n, vmath.vector3(PX / BODY_PX, PX / BODY_PX, 1))
+  gui.set_parent(n, parent)
+  return n
+end
+
+-- Who is signed in: the installed app's token or the page's cookie; nil for no one.
+local function load_member(self)
+  self.account_version = Account.version
+  self.net:set_member(nil, Account.token)
+  self.net:request({ path = "api/me", done = function(r)
+    local ok, me = pcall(json.decode, r.body or "")
+    local id = r.outcome == "ok" and ok and type(me) == "table" and type(me.member) == "table" and me.member.id or nil
+    if type(id) ~= "string" then id = nil end
+    self.net:set_member(id, Account.token)
+    self.economy:set_member(id)
+    probe("TM_WALLET member " .. tostring(id))
+  end })
+end
+
+function init(self)
+  self.watchers = {}
+  self.base = Site.base("tiny.api_base")
+  local function transport(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+  end
+  self.net = Net.new(transport, self.base or "")
+  self.economy = Economy.new({
+    now = function() return socket.gettime() * 1000 end,
+    tz = tz,
+    load = function() return sys.load(save_path()) end,
+    save = function(state) sys.save(save_path(), state) end,
+    request = function(method, path, body, done)
+      self.net:request({ method = method, path = path, body = body and json.encode(body), done = function(r)
+        local ok, decoded = pcall(json.decode, r.body or "")
+        done(r.status, ok and decoded or nil)
+      end })
+    end,
+    on_wallet = function(s)
+      Session.wallet = snapshot_message(s) -- what the atelier reads (lua/owned.lua's snapshot)
+      probe("TM_WALLET balance " .. tostring(s.balance))
+      for _, to in ipairs(self.watchers) do msg.post(to, "wallet", snapshot_message(s)) end
+    end,
+    on_event = function(event)
+      local t = Economy.toast_for(event, self.capped)
+      if t and t.kind == "earned" then msg.post(AUDIO, "play", { name = "coin" }) end
+      if t then show_toast(self, t) end
+    end,
+  })
+  self.capped = {}
+  -- An empty parent that only carries the fade; the pill is drawn at 3x and scaled to a third so its
+  -- 9-slice ends stay round.
+  self.toast = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  self.pill = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_texture(self.pill, "economy")
+  gui.play_flipbook(self.pill, "toast")
+  gui.set_slice9(self.pill, vmath.vector4((PAD + 21) * 3, (PAD + 21) * 3, (PAD + 21) * 3, (PAD + 21) * 3))
+  gui.set_scale(self.pill, vmath.vector3(1 / 3, 1 / 3, 1))
+  gui.set_parent(self.pill, self.toast)
+  self.coin = gui.new_box_node(vmath.vector3(), vmath.vector3(26 * 54 / 62, 26, 0))
+  gui.set_texture(self.coin, "economy")
+  gui.play_flipbook(self.coin, "stamp")
+  gui.set_parent(self.coin, self.toast)
+  self.label = text("body", INK, self.toast)
+  self.join = text("body", SCRIPT, self.toast)
+  gui.set_enabled(self.toast, false)
+  gui.set_render_order(3) -- over the settings panel, as the web's z-index 55 is
+  if self.base then load_member(self) end
+end
+
+function update(self, dt)
+  self.net:update(dt)
+  self.economy:update()
+  if self.base and self.account_version ~= Account.version then load_member(self) end
+  if self.toast_left then
+    self.toast_left = self.toast_left - dt
+    if self.toast_left <= 0 then
+      self.toast_left, self.toast_kind = nil, nil
+      gui.set_enabled(self.toast, false)
+    end
+  end
+  -- The invite is the only toast that takes a tap (pointer-events: auto on its button).
+  if self.toast_kind == "invite" and not self.focused then self.focused = true msg.post(".", "acquire_input_focus") end
+  if self.toast_kind ~= "invite" and self.focused then self.focused = false msg.post(".", "release_input_focus") end
+end
+
+function on_message(self, message_id, message, sender)
+  if message_id == hash("earn") then
+    self.economy:earn(message.source, { feature = message.feature, pieceId = message.piece_id, game = message.game,
+      score = message.score, runId = message.run_id })
+  elseif message_id == hash("buy") then
+    local item = message.item_id
+    self.economy:buy(item, function(outcome)
+      probe("TM_WALLET buy " .. tostring(item) .. " " .. outcome)
+      msg.post(sender, "buy_result", { item_id = item, outcome = outcome })
+    end)
+  elseif message_id == hash("subscribe") then
+    local known = false
+    for _, w in ipairs(self.watchers) do if w == sender then known = true end end
+    if not known then self.watchers[#self.watchers + 1] = sender end
+    msg.post(sender, "wallet", snapshot_message(self.economy:snapshot()))
+  elseif message_id == hash("refresh") then
+    self.economy:refresh()
+  end
+end
+
+function on_input(self, action_id, action)
+  if action_id ~= hash("press") or self.toast_kind ~= "invite" or not action.pressed then return false end
+  if not gui.pick_node(self.pill, action.x, action.y) then return false end
+  -- openAccount: the installed app signs in; the web page's account sheet is the site's own.
+  if not html5 then msg.post(ACCOUNT, "sign_in") end
+  return true
+end

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { env } from '../infra/env.ts'
 import { query, transaction } from '../infra/db.ts'
 import { getStorage } from '../media/storage.ts'
 import { pondKeepsakeItem } from '../economy/pond.ts'
@@ -20,8 +21,9 @@ function isJpeg(body: Buffer): boolean {
   return body.length > 3 && body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff
 }
 
+// Through the app's media route, which checks the owner, rather than the public media CDN.
 function view(row: { id: string; key: string; at: Date }): PondPhoto {
-  return { id: row.id, url: getStorage().urlFor(row.key), at: row.at.toISOString() }
+  return { id: row.id, url: `${env.publicBaseUrl}/api/media/${row.key}`, at: row.at.toISOString() }
 }
 
 export async function listPondPhotos(memberId: string): Promise<PondPhoto[]> {

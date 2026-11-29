@@ -4,6 +4,7 @@ import { after, test } from 'node:test'
 import { closePool, query } from '../src/infra/db.ts'
 import { MEDIA_RETENTION_DAYS, purgeRetiredMedia, retireMedia } from '../src/media/retired.ts'
 import { getStorage } from '../src/media/storage.ts'
+import { mediaAudience } from '../src/media/audience.ts'
 
 after(() => closePool())
 
@@ -38,4 +39,28 @@ test('a retired key that a piece names again is kept and forgotten', async () =>
   await purgeRetiredMedia()
   assert.ok(await exists(key), 'the file a piece names is kept')
   assert.equal((await query(`select 1 from media_retired where key = $1`, [key])).length, 0)
+})
+
+test("members' photos and unpublished art are their owner's; a live artist's art is public", async () => {
+  const tag = randomBytes(6).toString('hex')
+  const artist = async (status: string) => {
+    const [row] = await query<{ id: string }>(
+      `insert into artists (slug, display_name, email, password_hash, status) values ($1, 'Test', $2, 'x', $3) returning id`,
+      [`aud-${status}-${tag}`, `aud-${status}-${tag}@example.test`, status],
+    )
+    const [piece] = await query<{ id: string }>(`insert into pieces (artist_id, title) values ($1, 'P') returning id`, [row.id])
+    return { id: row.id, piece: piece.id }
+  }
+  const live = await artist('live')
+  const draft = await artist('draft')
+  const member = '0b0e6c1e-8a4e-4c1f-9a51-3f3b7d2a9c10'
+
+  assert.deepEqual(await mediaAudience(`members/${member}/photos/x.jpg`), { member })
+  assert.deepEqual(await mediaAudience(`artists/${live.id}/originals/abc.png`), { artist: live.id })
+  assert.equal(await mediaAudience(`artists/${live.id}/derivatives/a/w640.webp`), 'public')
+  assert.equal(await mediaAudience(`pieces/${live.piece}/frame/v6.webp`), 'public')
+  assert.deepEqual(await mediaAudience(`artists/${draft.id}/derivatives/a/w640.webp`), { artist: draft.id })
+  assert.deepEqual(await mediaAudience(`pieces/${draft.piece}/sketch/v1.png`), { artist: draft.id })
+  assert.equal(await mediaAudience('pieces/not-a-uuid/frame/v1.webp'), 'public')
+  assert.equal(await mediaAudience('static/hall/door.webp'), 'public')
 })

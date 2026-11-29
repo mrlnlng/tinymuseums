@@ -91,3 +91,9 @@ test("guest board: the hall's board carries its notes over the board, none behin
   eq(pins[10], false); eq(pins[12], false); eq(pins[13], false); ok(pins[11] and pins[1])
   ok(G.pins(b)[10])
 end)
+
+test("guest board: the compose stage rises over a phone keyboard, not over a browser bar (useKeyboardLift.ts)", function()
+  eq(G.keyboard_lift(844, 760, 0, 330, 700), 0)
+  eq(G.keyboard_lift(844, 500, 0, 330, 700), 265)
+  eq(G.keyboard_lift(844, 500, 0, 100, 200), 0)
+end)

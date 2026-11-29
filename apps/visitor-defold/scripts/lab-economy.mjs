@@ -194,6 +194,13 @@ await page.fill('#tm-gb-message', 'Thank you for the tiny museum!')
 await page.fill('#tm-gb-name', 'Lab')
 await page.waitForTimeout(300)
 await shot('guest-board-compose')
+// A phone keyboard (iOS shrinks only the visual viewport): the note and its button rise into what is left.
+await page.evaluate(() => Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => ({ height: 480, offsetTop: 0, width: 390 }) }))
+check(await waitFor(() => has(/^TM_GB lift [1-9]\d*/)), `the card rises over the keyboard: ${[...lines].reverse().find((l) => l.startsWith('TM_GB lift')) ?? 'none'}`)
+await shot('guest-board-compose-keyboard')
+await page.evaluate(() => { delete window.visualViewport })
+check(await waitFor(() => has(/^TM_GB lift 0/)), 'and settles back when it closes')
+await page.waitForTimeout(300)
 await press(128.53 + 77, 674.77 + 27) // Publish
 check(await waitFor(() => has(/^TM_GB posted p1/)), 'the note is pinned up')
 check(posts[0]?.message === 'Thank you for the tiny museum!' && posts[0]?.name === 'Lab' && typeof posts[0]?.tzOffset === 'number', `POST /api/guestboard ${JSON.stringify(posts[0])}`)

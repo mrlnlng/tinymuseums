@@ -72,8 +72,8 @@ local function place_fields(self, r, reset, focus)
   local m, n = L.message, L.name
   local name_px = math.max(16, L.name_font)
   html5.run(TextInput.place_js("tm-gb", FIELDS, {
-    message = { x = m.x, y = m.y, w = m.w, h = m.h, px = math.max(16, L.message_font), line_height = "1.355", color = "#000", weight = "400" },
-    name = { x = n.x, y = n.y - (name_px - L.name_font) * 1.2, w = n.w, h = name_px * 1.2, px = name_px, line_height = "1.2", color = "#6e5a70", weight = "600" },
+    message = { x = m.x, y = m.y - (self.lift or 0), w = m.w, h = m.h, px = math.max(16, L.message_font), line_height = "1.355", color = "#000", weight = "400" },
+    name = { x = n.x, y = n.y - (name_px - L.name_font) * 1.2 - (self.lift or 0), w = n.w, h = name_px * 1.2, px = name_px, line_height = "1.2", color = "#6e5a70", weight = "600" },
   }, reset, focus and "message" or nil))
 end
 
@@ -218,7 +218,7 @@ end
 local function layout(self)
   self.W, self.H = gui.get_width(), gui.get_height()
   self.L = G.layout(self.W, self.H)
-  put(self, self.bg, { x = 0, y = 0, w = self.W, h = self.H })
+  put(self, self.bg, { x = 0, y = 0, w = self.W, h = 2 * self.H }) -- reaches below the screen for the keyboard lift
   put(self, self.cover, { x = 0, y = 0, w = self.W, h = self.H })
 end
 
@@ -372,6 +372,20 @@ function update(self, dt)
     if key == "escape" then
       if self.screen == "board" then close(self) else to_board(self) end
     elseif key == "submit" and self.screen == "compose" and G.can_publish(self.draft) then publish(self) end
+  end
+  -- useKeyboardLift.ts on the compose screen: the stage rises over a phone keyboard.
+  local lift = 0
+  if html5 and self.screen == "compose" then
+    local v = html5.run("(function(){var v=window.visualViewport;return innerHeight+','+(v?v.height:innerHeight)+','+(v?v.offsetTop:0)})()")
+    local ih, vh, vt = v:match("([%d.]+),([%d.]+),([%d.]+)")
+    local foot = self.L.foot
+    if ih then lift = G.keyboard_lift(tonumber(ih), tonumber(vh), tonumber(vt), self.L.held_compose.y, foot.y + foot.h) end
+  end
+  if lift ~= (self.lift or 0) then
+    self.lift = lift
+    gui.set_position(self.root, vmath.vector3(0, lift, 0))
+    if self.screen == "compose" and html5 then place_fields(self, self.L.held_compose, false, false) end
+    probe("TM_GB lift " .. lift)
   end
   if self.screen == "read" and self.slide_t then
     -- embla's duration 22: about a third of a second, eased out.

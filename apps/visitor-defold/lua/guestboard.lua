@@ -110,6 +110,14 @@ function M.pins(board, avoid_sit)
   return out
 end
 
+-- useKeyboardLift.ts: how far the compose stage rises so the note and its button sit mid-way in what the
+-- phone's keyboard leaves visible (iOS shrinks only the visual viewport). note_top, foot_bottom: unlifted.
+M.KEYBOARD_MIN_PX = 120
+function M.keyboard_lift(inner_h, view_h, view_top, note_top, foot_bottom)
+  if inner_h - view_h < M.KEYBOARD_MIN_PX then return 0 end
+  return math.max(0, math.floor((note_top + foot_bottom) / 2 - (view_top + view_h / 2) + 0.5))
+end
+
 -- hall/scene/guestboard.ts mark, overlay.ts GuestBoardNotes, museum.css .hall-guestboard-notes: the notes'
 -- box over the hall's board, centred on it, as wide as it (aspect 2010 / 1550), in CSS px from the camera
 -- { x, y, w, h } (world units) on a W x H screen.

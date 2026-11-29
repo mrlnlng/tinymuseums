@@ -9,17 +9,17 @@ local C = require "lua.config"
 local Session = require "main.session"
 local PondNet = require "main.pond.pondnet"
 local fixture = require "main.fixture"
+local Panels = require "lua.pondpanels"
 
 local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
 -- E is its own action: as "enter" it would also reach the guest board's native text field.
 local USE = hash("use")
 local AUDIO = "bootstrap:/audio#audio"
-local FISHING, PANELS, CAMERA = "gui#fishing", "gui#panels", "gui#camera"
+local FISHING, PANELS, CAMERA, HUD = "gui#fishing", "gui#panels", "gui#camera", "gui#hud"
 local TAP_PX = 12
 local CAMERA_Z = 24
 local probe = PondNet.probe
--- The prop panels (bounties, the shop, the journal) are not built yet: their taps only log.
-local GUIS = { fishing = true }
+local GUIS = { fishing = true, panels = true }
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
 -- Sprites are SIZE_MODE_MANUAL: sized in world units. bottom: the y of the sprite's foot.
@@ -121,6 +121,9 @@ end
 
 local function busy(self) return self.active_spot ~= nil or self.panel_open or self.camera_busy end
 
+-- A ripple another visitor is fishing at cannot be taken (rooms/pond/room.ts spotFree).
+local function spot_free(self, i) return not (self.taken and self.taken[i]) end
+
 local function walk_to(self, x, depth, then_fn, heading, via)
   if busy(self) then return end
   self.walker:walk_to(x, depth, via)
@@ -134,9 +137,9 @@ end
 local function open_panel(self, lm)
   if busy(self) then return end
   self.panel_open = true
-  play("open")
   probe("TM_POND panel " .. lm.kind)
-  if GUIS.panels then msg.post(PANELS, "open", { kind = lm.kind }) else self.panel_open = false end
+  msg.post(PANELS, "open", { kind = lm.kind })
+  msg.post(CAMERA, "room_busy", { busy = true })
 end
 
 local function approach(self, lm)
@@ -162,6 +165,7 @@ local function fish(self, index)
     probe("TM_POND fish " .. index)
     if not GUIS.fishing then return end
     self.active_spot = index
+    msg.post(HUD, "covered", { on = true })
     msg.post(FISHING, "open", { spot = index })
     msg.post(CAMERA, "room_busy", { busy = true })
   end)
@@ -275,6 +279,19 @@ function update(self, dt)
   go.set_rotation(vmath.quat_rotation_z(swing), sg.id)
   animate_ripples(self, self.clock)
 
+  -- Where the noticeboard stands on screen (fractions, y down), for the HUD's bounty mark.
+  local left, top = cx - vw / 2, self.view_y + fh / 2
+  for _, l in ipairs(self.landmarks) do
+    if l.lm.kind == "bounties" then
+      local p = W.placement(l.lm)
+      PondNet.marks = { bounties = { x = (l.lm.x - p.width / 2 - left) / vw, y = (top - (p.bottom + p.height)) / fh, w = p.width / vw, h = p.height / fh } }
+    end
+  end
+  if not self.shown then
+    self.shown = true
+    msg.post(HUD, "ready")
+  end
+
   if self.hooks then
     if self.clock - (self.stats_at or 0) >= 1 then
       self.stats_at = self.clock
@@ -287,6 +304,7 @@ function update(self, dt)
       if cmd == "leave" then leave(self)
       elseif a == "spot" then fish(self, tonumber(b2))
       elseif a == "panel" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then approach(self, lm) end end
+      elseif cmd == "fail" then msg.post(HUD, "failed")
       elseif a == "place" then local x, d = b2:match("([^,]+),([^,]+)"); w:place(tonumber(x), tonumber(d))
       elseif tonumber(a) then walk_to(self, tonumber(a), tonumber(b2)) end
     end
@@ -296,13 +314,22 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("fishing_closed") then
     self.active_spot = nil
+    msg.post(HUD, "covered", { on = false })
     msg.post(CAMERA, "room_busy", { busy = false })
     PondNet.refresh()
     probe("TM_POND fishing closed")
   elseif message_id == hash("camera_busy") then
     self.camera_busy = message.busy
+    msg.post(HUD, "covered", { on = message.busy })
   elseif message_id == hash("panel_closed") then
     self.panel_open = false
+    msg.post(CAMERA, "room_busy", { busy = false })
+    msg.post(HUD, "covered", { on = false })
+  elseif message_id == hash("start_fishing") then
+    -- PondPanels startFishing: the free ripple nearest the visitor, as tapping it would.
+    local i = Panels.nearest_free(W.SPOTS, self.walker:x(), function(n) return spot_free(self, n) end)
+    probe("TM_POND start_fishing " .. tostring(i))
+    if i then play("click"); fish(self, i) end
   end
 end
 

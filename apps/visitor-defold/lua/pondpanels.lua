@@ -23,7 +23,7 @@ M.RULES = {
   { "Keep the fish inside the green box to reel it in." },
   { "Every fish has 5 varieties, from Basic to Sashimi.", "Can you catch them all?" },
 }
-M.RULE_TOPS = { 0.2635, 0.4094, 0.5553, 0.7059 }
+M.RULE_TOPS = { 95.9, 128.6, 161.2, 193.9 } -- the step numbers' tops on the 366 px sign
 M.BOARDS = { { id = "biggest", label = "Biggest catch" }, { id = "haul", label = "Pearl haul" }, { id = "rarest", label = "Rarest catch" } }
 M.PERIODS = { { id = "week", label = "This week" }, { id = "all", label = "All time" } }
 M.SHOP_TABS = { { id = "bait", label = "Bait" }, { id = "exchange", label = "Pearl exchange" }, { id = "odds", label = "Fishing odds" } }
@@ -130,12 +130,40 @@ function M.day_label(day)
   return ("%s %d %s"):format(DOW[days_from_civil(y, m, d) % 7 + 1], d, MON[m])
 end
 
--- The fonts carry ASCII only, so the copy's typography is folded to it (as fishing.gui_script does).
-local FOLD = { { "…", "..." }, { "—", "-" }, { "–", "-" }, { "’", "'" }, { "‘", "'" }, { "“", '"' }, { "”", '"' }, { "×", "x" }, { "·", "-" },
-  { "−", "-" }, { "→", "->" }, { "★ ", "" }, { "★", "" }, { "\194\173", "" } }
-function M.ascii(s)
-  for _, f in ipairs(FOLD) do s = s:gsub(f[1], f[2]) end
-  return s
+-- What each font can draw (its cmap); the rest falls back, as the browser does, to the body font, else folds.
+local function ranges(t) return function(c) for i = 1, #t, 2 do if c >= t[i] and c <= t[i + 1] then return true end end return false end end
+local HAS = {
+  ui = ranges({ 0x20, 0x22, 0x27, 0x27, 0x2c, 0x2c, 0x2e, 0x2e, 0x30, 0x3b, 0x3f, 0x3f, 0x41, 0x5a, 0x61, 0x7a, 0xa0, 0xa0, 0x2018, 0x201a, 0x201c, 0x201e }),
+  body = ranges({ 0x20, 0x7e, 0xa0, 0xff, 0x2013, 0x2014, 0x2018, 0x201a, 0x201c, 0x201e, 0x2026, 0x2026, 0x2212, 0x2212 }),
+}
+HAS.title = HAS.body
+M.HAS = HAS
+local FOLD = { ["…"] = "...", ["—"] = "-", ["–"] = "-", ["’"] = "'", ["‘"] = "'", ["“"] = '"', ["”"] = '"', ["×"] = "x", ["·"] = "-",
+  ["−"] = "-", ["→"] = "->", ["★"] = "", ["\194\173"] = "" }
+local function chars(s) return s:gmatch("[%z\1-\127\194-\244][\128-\191]*") end
+local function code(ch)
+  local b = { ch:byte(1, -1) }
+  if #b == 1 then return b[1] end
+  local c = b[1] % (2 ^ (7 - #b))
+  for i = 2, #b do c = c * 64 + b[i] % 64 end
+  return c
+end
+-- s with every character font cannot draw folded to ASCII.
+function M.ascii(s, font)
+  local has = HAS[font or "body"]
+  return (s:gsub("[\194-\244][\128-\191]+", function(ch) return has(code(ch)) and ch or (FOLD[ch] or "") end):gsub("★ ", ""))
+end
+-- s split into { font, text } runs: a character the font lacks comes from the body font, "→" is drawn ("arrow").
+function M.runs(s, font)
+  local out, has = {}, HAS[font]
+  for ch in chars(s) do
+    local c = code(ch)
+    local f = (ch == "→" and "arrow") or (has(c) and font) or (HAS.body(c) and "body") or nil
+    if not f then ch, f = FOLD[ch] or "", "body" end
+    local last = out[#out]
+    if last and last[1] == f and f ~= "arrow" then last[2] = last[2] .. ch elseif ch ~= "" then out[#out + 1] = { f, ch } end
+  end
+  return out
 end
 
 -- Journal ----------------------------------------------------------------------------------------------
@@ -200,7 +228,7 @@ function M.bounty_ready(data)
 end
 
 function M.claim_notice(ok, err, reward)
-  if ok then return { tone = "ok", text = "Bounty claimed" .. (reward and (" - " .. M.int(reward) .. " pearls") or "") .. "." } end
+  if ok then return { tone = "ok", text = "Bounty claimed" .. (reward and (" — " .. M.int(reward) .. " pearls") or "") .. "." } end
   if err == "already_claimed" then return { tone = "warn", text = "That bounty was already claimed today." } end
   if err == "not_done" then return { tone = "warn", text = "That bounty is not finished yet." } end
   return { tone = "warn", text = "The bounty could not be claimed just now." }
@@ -212,7 +240,7 @@ function M.bait_notice(ok, err, status, bait, pearls)
   if ok then return { tone = "ok", text = ("Bought %d %s%s for %s pearls."):format(bait.pack, bait.id, bait.pack == 1 and "" or "s", M.int(bait.price)) } end
   if status == 401 or err == "signed_out" then return { tone = "warn", text = "Sign in to buy bait. Guests fish with the free worm." } end
   if err == "insufficient" then
-    return { tone = "warn", text = ("Not enough pearls - that pack costs %s and you have %s."):format(M.int(bait.price), M.int(pearls)) }
+    return { tone = "warn", text = ("Not enough pearls — that pack costs %s and you have %s."):format(M.int(bait.price), M.int(pearls)) }
   end
   return { tone = "warn", text = "The fishmonger could not wrap that up just now." }
 end
@@ -221,7 +249,7 @@ function M.net_notice(ok, err, status, pearls)
   if ok then return { tone = "ok", text = ("Bought the fishing net for %s pearls."):format(M.int(M.NET_COST)) } end
   if status == 401 or err == "signed_out" then return { tone = "warn", text = "Sign in to buy the fishing net." } end
   if status == 402 or err == "insufficient" then
-    return { tone = "warn", text = ("Not enough pearls - the net costs %s and you have %s."):format(M.int(M.NET_COST), M.int(pearls)) }
+    return { tone = "warn", text = ("Not enough pearls — the net costs %s and you have %s."):format(M.int(M.NET_COST), M.int(pearls)) }
   end
   if status == 409 or err == "owned" then return { tone = "ok", text = "You already own the fishing net.", owned = true } end
   return { tone = "warn", text = "The fishmonger could not find the net just now." }
@@ -248,7 +276,7 @@ function M.exchange_notice(ok, err, status, granted, capped)
 end
 
 function M.moon_line(moon, lucky)
-  local s = moon == "full" and "The moon is full - Masterpieces are four times likelier today." or "The moon is not full today."
+  local s = moon == "full" and "The moon is full — Masterpieces are four times likelier today." or "The moon is not full today."
   if (lucky or 0) > 0 then s = s .. (" A lucky charm triples every grade chance for %d more cast%s."):format(lucky, lucky == 1 and "" or "s") end
   return s
 end
@@ -285,7 +313,7 @@ function M.ticker_feed(t, feed, now)
   t.known = ids
 end
 function M.ticker_text(it)
-  return ("%s landed a %s - %s%s"):format(it.name or "Someone", M.catch(it.species, it.variant).name, M.size_cm(it.sizeCm), it.trophy and " (trophy)" or "")
+  return ("%s landed a %s · %s%s"):format(it.name or "Someone", M.catch(it.species, it.variant).name, M.size_cm(it.sizeCm), it.trophy and " (trophy)" or "")
 end
 
 -- Layout ----------------------------------------------------------------------------------------------
@@ -295,7 +323,7 @@ M.hex = hex
 local C = {
   line = hex(0x50291d), ink = hex(0x5a3524), ink2 = hex(0x4a2e22), soft = hex(0x8a6249), soft2 = hex(0x9a7361), cream = hex(0xfff8ea),
   teal = hex(0x4f8f8c), teal_in = hex(0x3b7270), tab_off = hex(0xf6e6c8), tab_off_edge = hex(0xc9a27b), pink = hex(0xf4b9d0), crimson = hex(0x8a2048),
-  white = hex(0xffffff), scrim = hex(0x0d121e, 0.3),
+  white = hex(0xffffff), scrim = hex(0x0d121e, 0.62),
 }
 M.C = C
 
@@ -324,22 +352,51 @@ end
 function Painter:text(s, x, y, px, o)
   o = o or {}
   local font = o.font or "body"
-  s = M.ascii(s)
   if font == "ui" then s = s:upper() end
+  local color, pivot = o.color or C.ink, o.pivot or "w"
+  if not o.wrap then
+    local runs = M.runs(s, font)
+    if #runs > 1 or (runs[1] and runs[1][1] ~= font) then
+      -- Mixed fonts: laid out left to right from where the pivot puts the whole line.
+      local total, h = 0, 0
+      for _, r in ipairs(runs) do
+        r.w = r[1] == "arrow" and px * 0.95 or self.measure(r[1], r[2], px)
+        total = total + r.w
+      end
+      local ax = (pivot == "c" or pivot == "n") and x - total / 2 or (pivot == "e" or pivot == "ne") and x - total or x
+      local ty = (pivot == "nw" or pivot == "ne" or pivot == "n") and y + px * 0.6 or y
+      for _, r in ipairs(runs) do
+        if r[1] == "arrow" then
+          local k = px / 12
+          self:image("fish", "white", { x = ax + 1 * k, y = ty - 0.75 * k, w = 9.5 * k, h = 1.5 * k }, { color = color })
+          self:image("fish", "white", { x = ax + 6.6 * k, y = ty - 2.85 * k, w = 4.8 * k, h = 1.5 * k }, { color = color, rotation = -40 })
+          self:image("fish", "white", { x = ax + 6.6 * k, y = ty + 1.35 * k, w = 4.8 * k, h = 1.5 * k }, { color = color, rotation = 40 })
+        else
+          self.ops[#self.ops + 1] = { k = "text", layer = self.layer, s = r[2], x = ax, y = ty, px = px, font = r[1], color = color, pivot = "w" }
+        end
+        ax = ax + r.w
+      end
+      if o.underline then self:box({ x = ax - total, y = ty + px * 0.62, w = total, h = 1.5 }, color, 0) end
+      return total, px * 1.2
+    end
+  end
+  s = M.ascii(s, font)
   local w, h = self.measure(font, s, px, o.wrap)
-  self.ops[#self.ops + 1] = { k = "text", layer = self.layer, s = s, x = x, y = y, px = px, font = font, color = o.color or C.ink, pivot = o.pivot or "w",
+  self.ops[#self.ops + 1] = { k = "text", layer = self.layer, s = s, x = x, y = y, px = px, font = font, color = color, pivot = pivot,
     wrap = o.wrap, leading = o.leading, underline = o.underline }
   return w, h
 end
 function Painter:width(s, px, font)
-  s = M.ascii(s)
+  font = font or "body"
   if font == "ui" then s = s:upper() end
-  return (self.measure(font or "body", s, px))
+  local total = 0
+  for _, r in ipairs(M.runs(s, font)) do total = total + (r[1] == "arrow" and px * 0.95 or self.measure(r[1], r[2], px)) end
+  return total
 end
 function Painter:height(s, px, font, wrap)
-  s = M.ascii(s)
+  font = font or "body"
   if font == "ui" then s = s:upper() end
-  local _, h = self.measure(font or "body", s, px, wrap)
+  local _, h = self.measure(font, M.ascii(s, font), px, wrap)
   return h
 end
 function Painter:hit(id, r, data) self.hits[#self.hits + 1] = { id = id, r = r, data = data, layer = self.layer } end
@@ -394,6 +451,13 @@ local function chrome(p, c, which)
   p:image("panels", M.CHROME[which].anim, { x = c.x - 6, y = c.y - 6, w = c.w + 12, h = c.h + 12 }, { slice = M.CHROME[which].slice })
 end
 
+-- An "x" of two bars centred on cx, cy.
+local function cross(p, cx, cy, size, color)
+  for _, a in ipairs({ 45, -45 }) do
+    p:image("fish", "white", { x = cx - size / 2, y = cy - 1.5, w = size, h = 3 }, { color = color, rotation = a })
+  end
+end
+
 -- Header and footer of the notice board and bait shop; returns the body's clip rect and content origin.
 local function frame(p, m, c)
   local kind = m.kind
@@ -402,21 +466,21 @@ local function frame(p, m, c)
   chrome(p, c, shop and "shop" or "notice")
   local close
   if shop then
-    p:text(M.POND_NAME, c.x + 20, c.y + 20 + 8.4, 14 * 1.35, { font = "title", color = hex(0x8a2048) })
+    p:text(M.POND_NAME, c.x + 20, c.y + 20 + 8.4, 14, { font = "title", color = hex(0x8a2048) })
     p:text(title, c.x + 20, c.y + 39.8 + 12, 24, { font = "ui", color = C.ink2 })
     p:text(M.SUBTITLES[kind], c.x + 20, c.y + 66.8 + 9.1, 13, { color = C.ink2 })
     close = { x = c.x + c.w - 20 - 44, y = c.y + 30.5, w = 44, h = 44 }
     p:box({ x = close.x - 4, y = close.y - 4, w = 52, h = 52 }, hex(0xfff6e5), 26, { border = 3, edge = hex(0x432d20) })
     p:box(close, hex(0x5a3524), 22, { border = 3, edge = hex(0x432d20) })
-    p:image("fish", "icon-close", { x = close.x + 12, y = close.y + 12, w = 20, h = 20 }, { color = C.cream })
+    cross(p, close.x + 22, close.y + 22, 18, C.cream)
   else
     p:text(M.POND_NAME, c.x + 25, c.y + 19 + 6, 10, { font = "ui", color = hex(0x7a4520) })
-    p:text(title, c.x + 25, c.y + 34 + 16, 26 * 1.35, { font = "title", color = hex(0x6e3b1c) })
+    p:text(title, c.x + 25, c.y + 34 + 16, 26, { font = "title", color = hex(0x6e3b1c) })
     p:text(M.SUBTITLES[kind], c.x + 25, c.y + 65.6 + 9.1, 13, { color = hex(0x6a3d1f) })
     close = { x = c.x + c.w - 21 - 42, y = c.y + 30.4, w = 42, h = 42 }
     p:box(close, hex(0xfff7e6), 21, { border = 2, edge = C.line, shadow = hex(0x50291d, 0.4), dy = 3 })
     p:box({ x = close.x + 7, y = close.y + 7, w = 28, h = 28 }, hex(0x5a3524), 14)
-    p:image("fish", "icon-close", { x = close.x + 12, y = close.y + 12, w = 18, h = 18 }, { color = C.cream })
+    cross(p, close.x + 21, close.y + 21, 15, C.cream)
   end
   p:hit("close", close)
   local top = c.y + (shop and 101 or 95.8)
@@ -442,8 +506,11 @@ local function frame(p, m, c)
   local bx, by = c.x + (shop and 26 or 24), foot + (shop and 18 or 12)
   local lw = p:width("Keep exploring", 12, "ui")
   local br = { x = bx, y = by, w = lw + 24 + 18, h = 44 }
-  p:box(br, nil, 22, { border = 2, edge = hex(0xb98a5e) })
-  p:image("ui", "arrow-left", { x = bx + 12, y = by + 17, w = 12, h = 10 }, { color = C.ink })
+  p:box(br, shop and hex(0xfff6e5) or hex(0xfcedd4), 22, { border = 2, edge = hex(0xb98a5e) })
+  -- The web's left-arrow glyph: a shaft and the two strokes of its head.
+  p:image("fish", "white", { x = bx + 13, y = by + 21.3, w = 11, h = 1.5 }, { color = C.ink })
+  p:image("fish", "white", { x = bx + 12, y = by + 19.2, w = 5.5, h = 1.5 }, { color = C.ink, rotation = 40 })
+  p:image("fish", "white", { x = bx + 12, y = by + 23.4, w = 5.5, h = 1.5 }, { color = C.ink, rotation = -40 })
   p:text("Keep exploring", bx + 30, by + 22, 12, { font = "ui", color = C.ink })
   p:hit("close", br)
   if m.ready and not m.member then
@@ -460,7 +527,7 @@ local PIN = { hex(0xe0564f), hex(0x4f8f8c), hex(0xf2c75b) }
 function M.bounties(p, m, x, y, w)
   local b = m.bounties or {}
   local data = b.data
-  local left = M.ascii((data and M.day_label(data.day) or "Today") .. " - three small goals"):upper()
+  local left = ((data and M.day_label(data.day) or "Today") .. " · three small goals"):upper()
   p:text(left, x, y + 8, 11, { color = hex(0x8a6249) })
   p:text(("New bounties in " .. M.countdown(M.next_utc_midnight(m.now) - m.now, true)):upper(), x + w, y + 8, 11, { color = hex(0x3b7270), pivot = "e" })
   y = y + 30
@@ -536,7 +603,7 @@ function M.leaderboard(p, m, x, y, w)
     px = px + pw + 6
   end
   y = y + 42
-  local reset = L.period == "all" and "Every catch since the pond opened" or ("Resets Monday - " .. M.countdown(M.next_monday(m.now) - m.now))
+  local reset = L.period == "all" and "Every catch since the pond opened" or ("Resets Monday · " .. M.countdown(M.next_monday(m.now) - m.now))
   p:text(reset, x, y + 6.5, 10.5 * 1.15, { color = C.soft2 })
   y = y + 21
   if L.status == "loading" then p:text("Hanging the board...", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2 }); return y + 40 end
@@ -560,7 +627,7 @@ function M.leaderboard(p, m, x, y, w)
     p:text(row.name or "", r.x + 39, r.y + 15.4, 14, { color = hex(0x6d402e) })
     if L.board ~= "haul" and row.species then
       p:image("fish", M.catch_art(row.species, row.variant), { x = r.x + 39, y = r.y + 25.8, w = 22, h = 19 }, { fit = true })
-      p:text(M.catch(row.species, row.variant).name .. " - " .. M.size_cm(row.sizeCm), r.x + 67, r.y + 35.3, 9.5 * 1.15, { color = C.soft2 })
+      p:text(M.catch(row.species, row.variant).name .. " · " .. M.size_cm(row.sizeCm), r.x + 67, r.y + 35.3, 9.5 * 1.15, { color = C.soft2 })
     end
     p:text(M.primary_value(L.board, row), r.x + r.w - 7, r.y + 25.9, 11, { pivot = "e", color = hex(0x6d402e) })
     y = y + 55.8
@@ -617,14 +684,14 @@ function M.shop_bait(p, m, x, y, w)
   local pearls = st and st.pearls or 0
   if not m.member then y = note(p, "Sign in to buy bait and the fishing net, and keep your pearls between visits.", x, y, w) end
   y = notice_box(p, s.notice, x, y, w)
-  local r = shop_item(p, x, y, w, { name = "Worm", favours = "Any fish might bite", meta = "Always free - never runs out", icon = "emoji-worm", free = true, right_w = 55 })
+  local r = shop_item(p, x, y, w, { name = "Worm", favours = "Any fish might bite", meta = "Always free · never runs out", icon = "emoji-worm", free = true, right_w = 55 })
   p:box({ x = r.x + r.w - 11 - 55, y = r.y + r.h / 2 - 16, w = 55, h = 32 }, nil, 16, { border = 2, edge = hex(0x6fa77e) })
   p:text("Free", r.x + r.w - 11 - 27.5, r.y + r.h / 2, 13, { pivot = "c", color = hex(0x3f7a52) })
   y = y + r.h + 10
   local owned_net = st and st.ownsNet
   local net_short = m.member and st ~= nil and pearls < M.NET_COST
   r = shop_item(p, x, y, w, { name = "Fishing net", favours = "Scoop the small fish that swim along the bank",
-    meta = ("One-time buy - %s pearls - %s"):format(M.int(M.NET_COST), owned_net and "Owned" or "A gentler way to fish"), icon = "fish-net", right_w = 74 })
+    meta = ("One-time buy · %s pearls · %s"):format(M.int(M.NET_COST), owned_net and "Owned" or "A gentler way to fish"), icon = "fish-net", right_w = 74 })
   local function buy_button(id, label, rr, disabled, data)
     button(p, id, label, rr, disabled and hex(0xf3e0e6) or C.pink, disabled and hex(0x4a2e22, 0.45) or C.ink2, disabled and hex(0x4a2e22, 0.55) or C.ink2,
       { shadow = not disabled and hex(0x4a2e22, 0.2) or nil, disabled = disabled, data = data })
@@ -640,7 +707,7 @@ function M.shop_bait(p, m, x, y, w)
   for _, b in ipairs(M.BAIT) do
     local owned = st and st.bait and tonumber(st.bait[b.id]) or 0
     local short = m.member and st ~= nil and pearls < b.price
-    r = shop_item(p, x, y, w, { name = b.name, favours = b.favours, meta = ("Pack of %d - %s pearls - %d owned"):format(b.pack, M.int(b.price), owned),
+    r = shop_item(p, x, y, w, { name = b.name, favours = b.favours, meta = ("Pack of %d · %s pearls · %d owned"):format(b.pack, M.int(b.price), owned),
       icon = "emoji-" .. b.id, right_w = 74 })
     local label = s.busy == b.id and "Buying..." or short and ("Need " .. M.int(b.price - pearls) .. " more") or "Buy"
     local bw = math.max(74, p:width(label, 12, "ui") + 26)
@@ -661,9 +728,9 @@ function M.shop_exchange(p, m, x, y, w)
   local head = { x = x, y = y, w = w, h = 40 }
   p:box(head, hex(0xfff9ef), 12, { border = 2, edge = hex(0xd9b99c), dashed = true })
   p:image("fish", "pearl-ui", { x = x + 12, y = y + 11, w = 18, h = 18 })
-  p:text("10 pearls -> 1 stamp", x + 38, y + 20, 14, { font = "ui", color = hex(0x6e3b1c) })
+  p:text("10 pearls → 1 stamp", x + 38, y + 20, 14, { font = "ui", color = hex(0x6e3b1c) })
   y = y + 50
-  p:text(("Pond pearls %s - Museum wallet %s stamps"):format(M.int(pearls), M.int(m.wallet_balance or 0)), x, y + 7.7, 11, { color = hex(0x8a5a42) })
+  p:text(("Pond pearls %s · Museum wallet %s stamps"):format(M.int(pearls), M.int(m.wallet_balance or 0)), x, y + 7.7, 11, { color = hex(0x8a5a42) })
   y = y + 25.4
   if not m.member then y = note(p, "Sign in to turn pond pearls into museum stamps.", x, y, w) end
   y = notice_box(p, e.notice, x, y, w)
@@ -677,7 +744,7 @@ function M.shop_exchange(p, m, x, y, w)
     p:text(b[2], r.x + 17, r.y + 16, 20, { pivot = "c", color = b[4] and hex(0x6d402e, 0.45) or hex(0x6d402e) })
     if not b[4] then p:hit(b[1], r) end
   end
-  p:text(("%s pearls -> %d stamp%s"):format(M.int(amount), stamps, stamps == 1 and "" or "s"):upper(), x + w / 2, y + 27, 10 * 1.3, { pivot = "c", color = hex(0x8a5a42) })
+  p:text(("%s pearls → %d stamp%s"):format(M.int(amount), stamps, stamps == 1 and "" or "s"):upper(), x + w / 2, y + 27, 10 * 1.3, { pivot = "c", color = hex(0x8a5a42) })
   y = y + 64
   local can = m.member and not e.busy and amount >= M.EXCHANGE_PEARLS and amount <= max
   local label = e.busy and "Exchanging..." or ("Exchange for %d stamp%s"):format(stamps, stamps == 1 and "" or "s")
@@ -700,7 +767,7 @@ function M.shop_odds(p, m, x, y, w)
   local o = (m.shop or {}).odds or {}
   local st = m.pond or {}
   local view = o.view or {}
-  p:text("Tier odds", x, y + 20, 18 * 1.35, { font = "title", color = hex(0x6e3b1c) })
+  p:text("Tier odds", x, y + 20, 18, { font = "title", color = hex(0x6e3b1c) })
   y = y + 46
   local bx = x
   for _, b in ipairs(M.ODDS_BAIT) do
@@ -741,7 +808,7 @@ function M.shop_odds(p, m, x, y, w)
     build(x + 11, y + 14, w - 22, false)
     y = top + h + 10
   end
-  local function heading(s, hx, hy) p:text(s, hx, hy + 9, 17 * 1.35, { font = "title", color = hex(0x6e3b1c) }) end
+  local function heading(s, hx, hy) p:text(s, hx, hy + 9, 17, { font = "title", color = hex(0x6e3b1c) }) end
   local function grades(gx, gy, gw, dry)
     local yy = gy + 26.7
     if not dry then heading("Grades", gx, gy) end
@@ -805,7 +872,7 @@ function M.fishmonger(p, m, x, y, w)
   local qh = p:height(quote, 13, "body", w - 28)
   local wr = { x = x, y = y, w = w, h = 12 + 26 + qh + 12 }
   p:box(wr, hex(0xfffaf0), 4, { border = 2, edge = hex(0xd8b892), shadow = hex(0x4a2e22, 0.12), dy = 3 })
-  p:text(M.SHOPKEEPER, x + 16, y + 12 + 12, 20 * 1.35, { font = "title", color = hex(0x8a2048) })
+  p:text(M.SHOPKEEPER, x + 16, y + 12 + 12, 20, { font = "title", color = hex(0x8a2048) })
   p:text(quote, x + 16, y + 38, 13, { pivot = "nw", wrap = w - 28, color = C.ink })
   y = y + wr.h + 12
   local tw = (w - 12) / 3
@@ -834,7 +901,7 @@ function M.journal(p, m, c)
   local entries = d.data and d.data.entries or {}
   local found = M.journal_found(entries)
   local x = c.x + 33 * k
-  p:text(M.SIGN_NAME, x, c.y + 29 + 14.5 * 0, 13 * 1.6, { font = "title", color = hex(0x8a2048) })
+  p:text(M.SIGN_NAME, x, c.y + 29 + 9, 13, { font = "title", color = hex(0x8a2048) })
   p:text("Fish journal", x, c.y + 62 + 12, 24, { font = "ui", color = C.ink2 })
   p:text("Every fish you've collected so far", x, c.y + 88 + 8, 13, { color = C.ink2 })
   p:text((d.status == "loading" and "..." or tostring(found)) .. " / " .. M.JOURNAL_SIZE .. " found", x, c.y + 116 + 8, 14, { color = C.ink2 })
@@ -843,7 +910,7 @@ function M.journal(p, m, c)
   if found > 0 then p:box({ x = bar.x + 3, y = bar.y + 3, w = math.max(10, (bar.w - 6) * found / M.JOURNAL_SIZE), h = 10 }, hex(0x7bb64a), 5) end
   local close = { x = c.x + c.w - 33 * k - 40, y = c.y + 29, w = 40, h = 40 }
   p:box(close, hex(0xfff6e5), 20, { border = 3, edge = hex(0x432d20) })
-  p:image("fish", "icon-close", { x = close.x + 12, y = close.y + 12, w = 16, h = 16 })
+  cross(p, close.x + 20, close.y + 20, 13, hex(0x432d20))
   p:hit("close", close)
   -- The body between its two bands; the grid inside.
   local bx, bw = c.x + 30 * k, c.w - 60 * k
@@ -884,7 +951,9 @@ function M.journal(p, m, c)
       if is_special then p:box({ x = r.x - 3, y = r.y - 3, w = r.w + 6, h = r.h + 6 }, hex(0xf7b7cf), 10) end
       p:box(r, is_found and hex(0xfff9ec) or hex(0xf3ebdd), 7, { border = 2, edge = is_special and hex(0xc22252) or is_found and hex(0xdeb446) or hex(0xe6dccb) })
       local art = { x = r.x + 5, y = r.y + 6, w = r.w - 10, h = r.h - 22 }
-      p:image("fish", "catch-" .. item[1], art, { fit = true, color = (is_found or is_special) and (is_special and not is_found and hex(0xffffff, 0.75) or nil) or hex(0x000000, 0.22) })
+      local tint = hex(0x000000, 0.22)
+      if is_found then tint = nil elseif is_special then tint = hex(0xffffff, 0.75) end
+      p:image("fish", "catch-" .. item[1], art, { fit = true, color = tint })
       p:text(is_found and item[2] or "???", r.x + r.w / 2, r.y + r.h - 9, 7 * k, { pivot = "c", wrap = r.w - 4, color = C.ink2 })
       if is_special then
         local sr = { x = r.x + r.w / 2 - 25, y = r.y - 7, w = 50, h = 14 }
@@ -913,16 +982,16 @@ function M.rules(p, m)
   local ah = aw * 1266 / 1304
   local ax = (W - aw) / 2
   local ay = H - 41.8 - 44 - ah
-  local pw = p:width(M.SIGN_NAME, 15 * 1.6, "title") + 96
-  local pr = { x = (W - pw) / 2 - 20, y = 28, w = pw, h = 51 }
+  local pw = p:width(M.SIGN_NAME, 15, "title") + 96
+  local pr = { x = 32, y = 28, w = pw, h = 51 }
   p:box(pr, hex(0xfbf2e1), 14, { border = 3, edge = hex(0x402e20) })
-  p:text(M.SIGN_NAME, pr.x + pr.w / 2, pr.y + 25.5, 15 * 1.6, { font = "title", pivot = "c", color = hex(0x402e20) })
+  p:text(M.SIGN_NAME, pr.x + pr.w / 2, pr.y + 25.5, 15, { font = "title", pivot = "c", color = hex(0x402e20) })
   p:image("panels", "rules-board", { x = ax, y = ay, w = aw, h = ah })
   p:hit("sign", { x = ax, y = ay, w = aw, h = ah })
   local bx, bw = ax + 28.9 * s, 304.5 * s
   p:text("Pond rules", bx + bw / 2, ay + 59.8 * s + 11 * s, 22.1 * s, { font = "ui", pivot = "c", color = hex(0x6b4530) })
   for i, rule in ipairs(M.RULES) do
-    local ty = ay + M.RULE_TOPS[i] * ah
+    local ty = ay + M.RULE_TOPS[i] * s
     local nr = { x = ax + 39.9 * s, y = ty, w = 20 * s, h = 20 * s }
     p:box(nr, hex(0xf3bec8), 10 * s, { border = 1, edge = hex(0x4b271b) })
     p:text(tostring(i), nr.x + nr.w / 2, nr.y + nr.h / 2, 9.5 * s, { font = "ui", pivot = "c", color = hex(0x4b271b) })
@@ -934,7 +1003,7 @@ function M.rules(p, m)
   p:text("Catch today's special fish to win a prize!", bx + bw / 2 + 7 * s, sy, 10 * s, { font = "ui", pivot = "c", color = hex(0x72202c) })
   if m.special then
     local c = M.catch(m.special.species, m.special.variant)
-    local tail = (" - %s %s"):format(M.grade_label(m.special.variant), M.family(m.special.species).label:lower())
+    local tail = (" · %s %s"):format(M.grade_label(m.special.variant), M.family(m.special.species).label:lower())
     local px = 7.28 * s
     local w1 = p:width("Today: ", px)
     local w2 = p:width(c.name, px * 1.05, "ui")

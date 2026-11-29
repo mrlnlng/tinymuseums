@@ -1,0 +1,20 @@
+script: "/main/gui/minigames.gui_script"
+fonts {
+  name: "title"
+  font: "/main/gui/title.font"
+}
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+textures {
+  name: "mg"
+  texture: "/main/gui/minigames.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 1024

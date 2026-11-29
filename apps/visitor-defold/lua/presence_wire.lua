@@ -1,0 +1,185 @@
+-- The presence room's wire format (packages/core/src/presence/protocol.ts): client messages encoded as
+-- JSON text, and the room's messages checked after json.decode, as parseServerMessage checks them, so a
+-- bad deploy cannot break the scene. Decoded JSON null is M.NULL (the caller maps json.null to it). No
+-- Defold calls.
+local M = {}
+
+M.PROTOCOL_VERSION = 1
+M.MAX_INSTANCE = 99
+M.NULL = setmetatable({}, { __tostring = function() return "null" end })
+M.CHARACTERS = { bunny = true, cat = true, otter = true, bruce = true }
+
+local MAX_X, MAX_VX, MAX_RAW_TEXT = 1e5, 100, 400
+local REFUSALS = { empty = true, long = true, contact = true, blocked = true, ["too-soon"] = true }
+
+-- JSON text --------------------------------------------------------------------------------------
+
+local ESCAPES = { ['"'] = '\\"', ["\\"] = "\\\\", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+
+local function str(s)
+  return '"' .. s:gsub('[%c"\\]', function(c) return ESCAPES[c] or ("\\u%04x"):format(c:byte()) end) .. '"'
+end
+
+-- A JSON (and so JavaScript) string literal.
+M.quote = str
+
+local function num(n)
+  -- %.0f for integers: %d is 32-bit in HTML5 Lua, and seq is milliseconds since 1970.
+  if n == math.floor(n) and math.abs(n) < 2 ^ 53 then return ("%.0f"):format(n) end
+  return (("%.6f"):format(n):gsub("0+$", ""):gsub("%.$", ""))
+end
+
+local function value(v)
+  if v == nil or v == M.NULL then return "null" end
+  local t = type(v)
+  if t == "string" then return str(v) end
+  if t == "number" then return num(v) end
+  if t == "boolean" then return tostring(v) end
+  error("unsupported " .. t)
+end
+
+-- Keys in the given order; a nil value is written as null only when listed in `nulls`.
+local function object(nulls, ...)
+  local out, list = {}, { ... }
+  for i = 1, select("#", ...), 2 do
+    local k, v = list[i], list[i + 1]
+    if type(v) == "table" and v ~= M.NULL then out[#out + 1] = str(k) .. ":" .. v.json
+    elseif v ~= nil or (nulls and nulls[k]) then out[#out + 1] = str(k) .. ":" .. value(v) end
+  end
+  return "{" .. table.concat(out, ",") .. "}"
+end
+
+function M.hello(ticket) return object(nil, "t", "hello", "v", M.PROTOCOL_VERSION, "ticket", ticket) end
+function M.leave() return '{"t":"leave"}' end
+function M.say(text, seq) return object(nil, "t", "say", "text", text, "seq", seq) end
+function M.claim(item) return object(nil, "t", "claim", "item", item) end
+function M.release(item) return object(nil, "t", "release", "item", item) end
+
+-- self: { x, vx, facing, look = { kind, costume, bow }, top, sit, helm, cup, d }. The look goes out with
+-- exactly its three fields, nulls included: the room turns any other shape away.
+function M.state(self, seq)
+  local look = { json = object({ costume = true, bow = true }, "kind", self.look.kind, "costume", self.look.costume, "bow", self.look.bow) }
+  local d = self.d and self.d ~= 0 and math.floor(math.min(1, math.max(0, self.d)) * 1000 + 0.5) / 1000 or nil
+  return object({ top = true }, "t", "state", "x", self.x, "vx", self.vx, "facing", self.facing, "look", look, "top", self.top,
+    "sit", self.sit or false, "helm", self.helm or false, "cup", self.cup or false, "d", d, "seq", seq)
+end
+
+-- Checking the room's messages ---------------------------------------------------------------------
+
+local function finite(n) return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge end
+local function is_seq(n) return finite(n) and n >= 0 and n == math.floor(n) and n < 2 ^ 53 end
+local function is_pid(s) return type(s) == "string" and #s >= 8 and #s <= 32 and not s:find("[^%w_%-]") end
+local function is_name(s) return type(s) == "string" and #s > 0 and #s <= 160 end -- 40 UTF-16 units, at most 4 bytes each
+local function is_item(s)
+  return type(s) == "string" and (s == "seat" or s:match("^helm%-%d%d?%d?%d?$") ~= nil or s:match("^pond%-spot%-[1-3]$") ~= nil)
+end
+local function clothing(v)
+  return v == M.NULL or (type(v) == "string" and #v <= 32 and v:match("^[a-z][a-z0-9%-]*$") ~= nil)
+end
+local function opt(v) if v == M.NULL then return nil end return v end
+
+local function parse_look(l)
+  if type(l) ~= "table" or l == M.NULL then return nil end
+  local n = 0
+  for _ in pairs(l) do n = n + 1 end
+  -- The decoder drops a null-valued key unless nulls decode to M.NULL, so count only what came.
+  if n > 3 or not M.CHARACTERS[l.kind] then return nil end
+  local costume, bow = l.costume == nil and M.NULL or l.costume, l.bow == nil and M.NULL or l.bow
+  if not clothing(costume) or not clothing(bow) then return nil end
+  return { kind = l.kind, costume = opt(costume), bow = opt(bow) }
+end
+
+local function flag(v)
+  if v == nil then return false end
+  if v == true or v == false then return v end
+  return nil
+end
+
+local function parse_motion(m)
+  if not finite(m.x) or math.abs(m.x) > MAX_X or not finite(m.vx) or math.abs(m.vx) > MAX_VX then return nil end
+  if m.facing ~= 1 and m.facing ~= -1 then return nil end
+  local look = parse_look(m.look)
+  if not look or not is_seq(m.seq) then return nil end
+  local sit, helm, cup = flag(m.sit), flag(m.helm), flag(m.cup)
+  if sit == nil or helm == nil or cup == nil then return nil end
+  if m.top ~= nil and not clothing(m.top) then return nil end
+  if m.d ~= nil and not (finite(m.d) and m.d >= 0 and m.d <= 1) then return nil end
+  return { x = m.x, vx = m.vx, facing = m.facing, look = look, top = opt(m.top), sit = sit, helm = helm, cup = cup, d = m.d, seq = m.seq }
+end
+
+local function parse_peer(m)
+  if type(m) ~= "table" or not is_pid(m.pid) or not is_name(m.name) then return nil end
+  local peer = parse_motion(m)
+  if not peer then return nil end
+  peer.pid, peer.name = m.pid, m.name
+  if type(m.home) == "string" and m.home:match("^r%-[a-z0-9]+$") and #m.home == 10 then peer.home = m.home end
+  return peer
+end
+
+-- m: the decoded message. Returns the checked message, or nil.
+function M.parse(m)
+  if type(m) ~= "table" or m == M.NULL then return nil end
+  local t = m.t
+  if t == "welcome" then
+    if not is_pid(m.pid) or type(m.peers) ~= "table" then return nil end
+    local peers = {}
+    for i, p in ipairs(m.peers) do
+      peers[i] = parse_peer(p)
+      if not peers[i] then return nil end
+    end
+    local holds = {}
+    if m.holds ~= nil and m.holds ~= M.NULL then
+      if type(m.holds) ~= "table" then return nil end
+      for item, pid in pairs(m.holds) do
+        if not is_item(item) or not is_pid(pid) then return nil end
+        holds[item] = pid
+      end
+    end
+    return { t = t, pid = m.pid, peers = peers, holds = holds }
+  elseif t == "held" then
+    if not is_item(m.item) or not (m.pid == M.NULL or m.pid == nil or is_pid(m.pid)) then return nil end
+    return { t = t, item = m.item, pid = opt(m.pid) }
+  elseif t == "state" then
+    local peer = parse_peer(m)
+    if peer then peer.t = t end
+    return peer
+  elseif t == "said" then
+    if not is_pid(m.pid) or type(m.text) ~= "string" or #m.text == 0 or #m.text > MAX_RAW_TEXT * 4 then return nil end
+    return { t = t, pid = m.pid, text = m.text }
+  elseif t == "refused" then
+    return REFUSALS[m.reason] and { t = t, reason = m.reason } or nil
+  elseif t == "leave" then
+    return is_pid(m.pid) and { t = t, pid = m.pid } or nil
+  elseif t == "full" or t == "denied" then
+    return { t = t }
+  end
+  return nil
+end
+
+-- Room names ---------------------------------------------------------------------------------------
+
+function M.valid_base(base)
+  return type(base) == "string" and (base == "atelier" or base == "pond" or base:match("^hall%-e%d+$") ~= nil
+    or (base:match("^r%-[a-z0-9]+$") ~= nil and #base == 10))
+end
+
+function M.room_name(base, instance) return base .. "-s" .. instance end
+
+-- The ticket's url (ws://, wss://, or an http(s) one) and the room: the socket's address.
+function M.socket_url(url, base, instance)
+  return url:gsub("^http", "ws"):gsub("/$", "") .. "/room/" .. M.room_name(base, instance)
+end
+
+-- The chat check the browser makes before sending (messages.ts checkMessage), without the profanity and
+-- contact rules, which the room applies and answers with `refused`. Returns the tidied text, or nil and
+-- the reason.
+M.MESSAGE_MAX = 100
+function M.tidy(raw)
+  local text = tostring(raw or ""):gsub("%c", " "):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+  if #text == 0 then return nil, "empty" end
+  local _, chars = text:gsub("[^\128-\191]", "")
+  if chars > M.MESSAGE_MAX then return nil, "long" end
+  return text
+end
+
+return M

@@ -100,6 +100,8 @@ const server = createServer(async (req, res) => {
     return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ slots: { outfit: { version: 3, doc: outfit } } }))
   }
   if (path === '/api/events') return res.writeHead(204).end()
+  // Presence off, as a site without a room server answers (scripts/lab-presence.mjs tests it on).
+  if (path === '/api/presence/ticket') return res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"off"}')
   const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
   if (artist) {
     const body = artistPieces(decodeURIComponent(artist[1]))
@@ -154,7 +156,7 @@ async function open() {
     else if (tag === 'TM_RIG' && a === 'ready') rigs.push(b)
     else if (tag === 'TM_BOOT') boots.push(text)
     else if (tag === 'TM_VIEWER') viewer.push(text)
-    else if (/Failed to load resource: the server responded with a status of 404/.test(text) && (expect404 || notOnDisk(m.location().url))) return
+    else if (/Failed to load resource: the server responded with a status of 404/.test(text) && (expect404 || notOnDisk(m.location().url) || m.location().url.endsWith('/api/presence/ticket'))) return
     // Defold 1.14.1 logs this once per resource.create_atlas call although the atlas is created and
     // draws (checked by the TM_ART markers, the gallery screenshot and the painting tap).
     else if (text === 'ERROR:RESOURCE: Empty resource path') return

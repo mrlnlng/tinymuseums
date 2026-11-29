@@ -1,0 +1,37 @@
+images {
+  image: "/assets/presence/tag.png"
+}
+images {
+  image: "/assets/presence/bubble.png"
+}
+images {
+  image: "/assets/presence/tail.png"
+}
+images {
+  image: "/assets/presence/chat.png"
+}
+images {
+  image: "/assets/presence/count.png"
+}
+images {
+  image: "/assets/presence/panel.png"
+}
+images {
+  image: "/assets/presence/field.png"
+}
+images {
+  image: "/assets/presence/send.png"
+}
+images {
+  image: "/assets/presence/outline.png"
+}
+images {
+  image: "/assets/presence/track.png"
+}
+images {
+  image: "/assets/presence/track-on.png"
+}
+images {
+  image: "/assets/presence/knob.png"
+}
+extrude_borders: 2

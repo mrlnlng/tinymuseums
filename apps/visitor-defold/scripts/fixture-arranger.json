@@ -1,0 +1,89 @@
+{
+ "hall": {
+  "slug": "hall",
+  "canEdit": true,
+  "draft": [
+   {
+    "id": "p-a1b2c3d40001",
+    "kind": "painting",
+    "ref": "a1b2c3d4-0001-4000-8000-000000000001",
+    "zone": "wall",
+    "x": 0
+   },
+   {
+    "id": "p-a1b2c3d40002",
+    "kind": "painting",
+    "ref": "a1b2c3d4-0002-4000-8000-000000000002",
+    "zone": "wall",
+    "x": 10
+   },
+   {
+    "id": "p-a1b2c3d40003",
+    "kind": "painting",
+    "ref": "a1b2c3d4-0003-4000-8000-000000000003",
+    "zone": "wall",
+    "x": 20
+   }
+  ],
+  "published": [
+   {
+    "id": "p-a1b2c3d40001",
+    "kind": "painting",
+    "ref": "a1b2c3d4-0001-4000-8000-000000000001",
+    "zone": "wall",
+    "x": 0
+   },
+   {
+    "id": "p-a1b2c3d40002",
+    "kind": "painting",
+    "ref": "a1b2c3d4-0002-4000-8000-000000000002",
+    "zone": "wall",
+    "x": 10
+   },
+   {
+    "id": "p-a1b2c3d40003",
+    "kind": "painting",
+    "ref": "a1b2c3d4-0003-4000-8000-000000000003",
+    "zone": "wall",
+    "x": 20
+   }
+  ]
+ },
+ "paintings": [
+  {
+   "id": "a1b2c3d4-0001-4000-8000-000000000001",
+   "title": "The Garden",
+   "imageUrl": "/assets/atelier/bruce-painting-garden.png",
+   "width": 508,
+   "height": 728
+  },
+  {
+   "id": "a1b2c3d4-0002-4000-8000-000000000002",
+   "title": "The Pond",
+   "imageUrl": "/assets/atelier/bruce-painting-pond.png",
+   "width": 281,
+   "height": 401
+  },
+  {
+   "id": "a1b2c3d4-0003-4000-8000-000000000003",
+   "title": "Sunday Still Life",
+   "imageUrl": "/assets/atelier/painting.png",
+   "width": 372,
+   "height": 516
+  },
+  {
+   "id": "a1b2c3d4-0004-4000-8000-000000000004",
+   "title": "Sketch for a Window",
+   "imageUrl": "/assets/atelier/placeholder-painting.png",
+   "width": 344,
+   "height": 484
+  },
+  {
+   "id": "a1b2c3d4-0005-4000-8000-000000000005",
+   "title": "Coming Soon",
+   "imageUrl": "/assets/coming-soon.png",
+   "width": 1480,
+   "height": 2091
+  }
+ ]
+}

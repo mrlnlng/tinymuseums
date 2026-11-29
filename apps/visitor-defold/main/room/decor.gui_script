@@ -951,7 +951,8 @@ local function iris_texture(self)
   for y = 0, IRIS_TEX - 1 do
     for x = 0, IRIS_TEX - 1 do
       local d = math.sqrt((x + 0.5 - c) ^ 2 + (y + 0.5 - c) ^ 2)
-      px[#px + 1] = string.char(255, 255, 255, math.floor(math.max(0, math.min(1, d - IRIS_R)) * 255 + 0.5))
+      local a = math.floor(math.max(0, math.min(1, d - IRIS_R)) * 255 + 0.5)
+      px[#px + 1] = string.char(a, a, a, a) -- premultiplied, as the GUI material blends
     end
   end
   gui.new_texture("iris", IRIS_TEX, IRIS_TEX, "rgba", table.concat(px))

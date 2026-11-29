@@ -8683,6 +8683,18 @@
     "ast_hash": "958532b95c3e7d4997327dc977b80600",
     "semantic_hash": ""
   },
+  "apps/visitor-defold/lua/net.lua": {
+    "mtime": 1795918859.7933905,
+    "seen": 1795919025.117377,
+    "ast_hash": "75785764e6ba2f1f5568d6e0302369dd",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/net_test.lua": {
+    "mtime": 1795918859.7934675,
+    "seen": 1795919025.1174066,
+    "ast_hash": "15777e7b9cd193c07689cf0794ebc377",
+    "semantic_hash": ""
+  },
   "amplify/layers/sharp/nodejs/package-lock.json": {
     "mtime": 1788074524.3847902,
     "seen": 1793477254.5391433,

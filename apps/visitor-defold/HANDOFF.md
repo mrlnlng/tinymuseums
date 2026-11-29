@@ -115,3 +115,13 @@ Gotchas the streams have hit:
   If this session ends before they report, check each branch with `git log gamma..<branch>`. Review and
   merge whatever was committed, or relaunch with STREAM-BRIEF.md and the feature section from this
   log's first entry.
+- 2026-11-29 (third launch): the previous seven again stopped with no commits (their worktrees are empty
+  and can be removed). Relaunched as fresh worktrees from gamma `51d3cb7`, told to commit after every
+  passing sub-part:
+  - `worktree-agent-a13471d356914f5cd`: pond
+  - `worktree-agent-ad0c9e865dedc8c8d`: presence
+  - `worktree-agent-ab02f32824640d92f`: atelier and outfit saving
+  - `worktree-agent-aad006067ccffdde5`: personal rooms and letters
+  - `worktree-agent-a756dd1c2c5f69967`: mini-games
+  - `worktree-agent-a3f431c73c76c804a`: economy and guest board
+  - `worktree-agent-af25568e0a21f8e2d`: account, help, bug reports, NPCs, sign text

@@ -480,6 +480,31 @@ shader failed to load.
     entrance mirror's live reflection; the blur behind close-ups (dimmed only); keep-stamp animations;
     merging a guest's device outfit into the member's slot on sign-in. The native app's member writes
     (PUT slots, wallet buy) are refused until it has a native member write path (see INVENTORY).
+- **Personal rooms and letters** (merged `4e866d5`): a member's room is the `personal` proxy
+  (`main/room/room.collection`), loaded from `GET /api/bootstrap?room=<slug>` and drawn by `lua/room.lua`
+  from the web's cozy art (`tools/export-room.mjs`).
+  - **Reaching a room:** `?room=<slug>` on html5 (for the web's `/museum/r/<slug>`), the house button
+    beside settings (`POST /api/rooms/home`; `main/gui/home.go` in bootstrap.collection), or
+    `Session.visit(slug)` (for presence's player card later). The door returns to the hall; a room not
+    found or closed to a guest plays the error sound and goes back.
+  - **Owner:** turns the Open sign (`POST /api/rooms/<slug>/open`) and decorates from the drawer
+    (`main/room/decor.lua`, `decor.gui_script`, `lua/decor_ui.lua` against the web's measured boxes): tap
+    a card to place, drag a card up to carry, move, flip, put away, undo, wallpaper and baseboard. The
+    draft autosaves 700 ms after a change by `PUT /api/rooms/<slug>/draft` with version checks
+    (`lua/decor_draft.lua`); Done publishes. The draft view reaches the GUI through
+    `main/room/shared.lua`, because it is larger than msg.post allows.
+  - **Rules:** `lua/decorate.lua` and `lua/letters.lua` port logic.ts and progress.ts. They were first
+    written by DSH workers, before the no-DSH rule reached the stream; the stream then checked them line
+    by line against the TS (letter texts byte-identical) and fixed the settling after a save. The shop
+    catalogue `lua/economy_items.lua` is generated from catalog.ts.
+  - **Letters:** Wally's letters open from the mailbox; progress lives in the letters slot
+    (`PUT /api/me/slots/letters {version:1, doc}`, merged by unions and maxima; empty maps sent as `{}`).
+    Letter 0 arrives on the first visit to your room.
+  - **Checks:** `scripts/room-lab.mjs`: 17/17 ok on gamma after the merge.
+  - **Not done:** tried only in unit tests: moving a placed thing, flip, put away, undo, wallpaper, 409
+    and offline in the room, the 40-thing notice. Not built: the shop, knock-through room sizes, tidy and
+    repair jobs (so letter 0's quest cannot finish yet), letter rewards, puffs and badges, quest events
+    from other streams (they should post `quest {kind, detail}`), deep links in the installed apps.
 - The remaining features are being ported in parallel streams: the pond, presence, the atelier and
   outfit saving, personal rooms and letters, the mini-games, the economy and guest board, and the
   account, help, bug reports, NPCs and sign text.

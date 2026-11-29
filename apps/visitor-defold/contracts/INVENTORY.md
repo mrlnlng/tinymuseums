@@ -192,6 +192,14 @@ review by someone other than the author before this ships.
 - Guests write nothing to the server: `localStorage['tm_slot:anon:outfit']` holds `{version, doc, dirty}`,
   as the web stores it.
 
+### Personal rooms from the game (rooms stream)
+- `PUT /api/rooms/<slug>/draft {placements, version}`: `409 {error:'conflict', version, draft}` on a
+  stale version. `POST /api/rooms/<slug>/publish {version}`. `POST /api/rooms/<slug>/open {open}`.
+- `POST /api/rooms/home` gives `{slug}`, `401` signed out (the house button then does nothing).
+- `GET /api/me/slots` / `PUT /api/me/slots/letters {version:1, doc}`: counters and seen are objects, not
+  lists (400 otherwise).
+- Writes carry the X-TM-Member header. Installed apps do not handle `/museum/r/<slug>` deep links yet.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

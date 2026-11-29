@@ -1,0 +1,10 @@
+font: "/assets/fonts/BethEllen-Regular.ttf"
+material: "/builtins/fonts/font-df.material"
+size: 48
+antialias: 1
+alpha: 1.0
+shadow_alpha: 0.55
+shadow_blur: 2
+shadow_x: 0.0
+shadow_y: -2.0
+output_format: TYPE_DISTANCE_FIELD

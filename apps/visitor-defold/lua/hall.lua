@@ -109,7 +109,8 @@ function M:build()
       local name = "piece-" .. d.pieceId:sub(1, 8)
       items[#items + 1] = { key = "p" .. i, name = name, x = x, y = lift + C.displayBottomY + h / 2, w = w, h = h, z = 0,
         interactive = true, mask = false, piece_id = d.pieceId, title = d.title, artist = d.artistName, slot = s.index,
-        remote = "pieces/" .. name, placeholder = w > h and "frame-landscape" or "frame" }
+        slug = d.slug, artist_id = d.artistId, description = d.description,
+        remote = "pieces/" .. name, urls = d.image and d.image.pngUrls, placeholder = w > h and "frame-landscape" or "frame" }
       items[#items + 1] = { key = "q" .. i, name = "plaque", x = x, y = lift + plaque_y, w = PLAQUE.w, h = plaque_h, z = PLAQUE.z, interactive = false }
     end
   end

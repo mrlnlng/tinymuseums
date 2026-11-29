@@ -2,7 +2,8 @@
 // devicePixelRatio 3), and checks it end to end:
 //   - taps the door, then (after walking right) the cat through the booth's window and a painted
 //     part of the booth over the cat, expecting the TM_PICK lines hall.script logs for each tap;
-//   - walks on to the first painting, taps it (TM_PICK piece-<id>) and screenshots it;
+//   - walks on to the first painting, taps it (TM_PICK piece-<id>) and screenshots it, then checks the
+//     painting viewer opens on it (TM_VIEWER: its picture and the artist's wall) and closes on Escape;
 //   - screenshots the start, the walked and the gallery view;
 //   - expects a TM_ART line for every streamed painting, and the painting tap only after its TM_ART;
 //   - then reloads with one painting's URL answering 404, expecting TM_ART_FAIL for it, the other
@@ -23,7 +24,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { bootstrap, fixtureLua, hallPage } from './fixture-hall.mjs'
+import { artistPieces, bootstrap, fixtureLua, hallPage } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
@@ -98,6 +99,12 @@ const server = createServer(async (req, res) => {
     const outfit = { character: { v: wearing.character, at: 1 }, costume: { v: wearing.costume, at: 2 }, bow: { v: wearing.bow, at: 2 }, top: { v: wearing.top, at: wearing.top ? 2 : 0 } }
     return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ slots: { outfit: { version: 3, doc: outfit } } }))
   }
+  if (path === '/api/events') return res.writeHead(204).end()
+  const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
+  if (artist) {
+    const body = artistPieces(decodeURIComponent(artist[1]))
+    return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(404).end()
+  }
   if (path === '/api/hall') {
     const body = hallPage(req.url)
     return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end()
@@ -128,13 +135,13 @@ const notOnDisk = (url) => {
 }
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-let page, errors, picks, taps, art, artFail, outfits, rigs
+let page, errors, picks, taps, art, artFail, outfits, rigs, viewer
 const boots = []
 let expect404 = false
 
 async function open() {
   page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
-  errors = []; picks = []; taps = []; art = {}; artFail = {}; outfits = []; rigs = []
+  errors = []; picks = []; taps = []; art = {}; artFail = {}; outfits = []; rigs = []; viewer = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => {
     const text = m.text().trim()
@@ -146,6 +153,7 @@ async function open() {
     else if (tag === 'TM_RIG' && a === 'outfit') outfits.push(text)
     else if (tag === 'TM_RIG' && a === 'ready') rigs.push(b)
     else if (tag === 'TM_BOOT') boots.push(text)
+    else if (tag === 'TM_VIEWER') viewer.push(text)
     else if (/Failed to load resource: the server responded with a status of 404/.test(text) && (expect404 || notOnDisk(m.location().url))) return
     // Defold 1.14.1 logs this once per resource.create_atlas call although the atlas is created and
     // draws (checked by the TM_ART markers, the gallery screenshot and the painting tap).
@@ -238,6 +246,12 @@ passed = check(await waitFor(() => points.pieceName in art, artWait), `TM_ART ${
 const atPiece = await walkTo(points.piece.x, 0.5)
 await page.screenshot({ path: `${out}/html5-gallery.png` })
 passed = (await tap(`painting ${points.pieceName}`, points.piece, atPiece, points.pieceName)) && passed
+// The tap opens the painting viewer on that piece, then the artist's wall fills its arrows.
+const opened = await waitFor(() => viewer.some((l) => l.startsWith('TM_VIEWER image')) && viewer.some((l) => l.startsWith('TM_VIEWER wall')), 10000)
+await page.screenshot({ path: `${out}/html5-viewer.png` })
+passed = check(opened && viewer[0]?.startsWith('TM_VIEWER show '), `the painting viewer opens: ${viewer.join(' | ') || '(no TM_VIEWER)'}`) && passed
+await page.keyboard.down('Escape'); await frames(2); await page.keyboard.up('Escape'); await frames(2)
+passed = check(await waitFor(() => viewer.includes('TM_VIEWER close'), 5000), 'Escape closes the viewer') && passed
 const all = await waitFor(() => points.remotes.every((n) => n in art), artWait)
 const failed = Object.keys(artFail).filter(judged)
 const absent = Object.keys(artFail).filter((n) => !judged(n))

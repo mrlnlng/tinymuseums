@@ -1,0 +1,24 @@
+script: "/main/gui/viewer.gui_script"
+fonts {
+  name: "title"
+  font: "/main/gui/title.font"
+}
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+textures {
+  name: "ui"
+  texture: "/main/gui/ui.atlas"
+}
+textures {
+  name: "backdrop"
+  texture: "/main/gui/viewer.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 64

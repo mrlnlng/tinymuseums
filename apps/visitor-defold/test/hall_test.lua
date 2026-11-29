@@ -116,3 +116,14 @@ test("hall: near() keeps items overlapping the window", function()
   eq(#Hall.near(items, 0, 1), 2)
   eq(#Hall.near(items, 20, 1), 0)
 end)
+
+test("hall: a live page's PNG tier addresses travel with the painting", function()
+  local h = Hall.new({})
+  local p = page(33, 0, 1, nil)
+  p.slots[1].display.image = { pngUrls = { ["640"] = "https://m/a@640.png", ["1024"] = "https://m/a@1024.png" } }
+  h:add_page(p)
+  local _, items = h:build()
+  for _, it in ipairs(items) do
+    if it.piece_id then eq(it.urls["1024"], "https://m/a@1024.png") end
+  end
+end)

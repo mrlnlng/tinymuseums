@@ -5,6 +5,8 @@ key_trigger { input: KEY_D action: "right" }
 key_trigger { input: KEY_SPACE action: "jump" }
 key_trigger { input: KEY_UP action: "jump" }
 key_trigger { input: KEY_W action: "jump" }
+key_trigger { input: KEY_ESC action: "back" }
+key_trigger { input: KEY_BACK action: "back" }
 # Touch screens report their first finger as the left mouse button, so this one binding is press,
 # release and (with the pointer moves that carry no action) drag, for both touch and mouse.
 mouse_trigger { input: MOUSE_BUTTON_LEFT action: "press" }

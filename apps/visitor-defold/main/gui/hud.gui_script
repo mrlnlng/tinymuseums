@@ -58,6 +58,7 @@ function init(self)
     msg.post(ACCOUNT, "get_state")
   end
   gui.set_enabled(self.panel, false)
+  gui.set_render_order(2) -- over the painting viewer (main/gui/viewer.gui_script, order 1)
   layout(self)
   msg.post(AUDIO, "get_state")
 end

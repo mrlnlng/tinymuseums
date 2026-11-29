@@ -25,6 +25,19 @@ export function hallPage(url) {
   return JSON.stringify({ epochId, slots: page, nextIndex: last && last.index + 1 < slots.length ? last.index + 1 : null, totalSlots: slots.length })
 }
 
+// Body for GET /api/artists/<slug>/pieces: the fixture artist's pieces in wall order, each framed piece
+// named by its PNG tiers as the route names them (framePngUrls), or null for an unknown artist.
+export function artistPieces(slug) {
+  const mine = slots.filter((s) => s.display?.slug === slug)
+  if (mine.length === 0) return null
+  const pieces = mine.map((s, i) => {
+    const d = s.display, stem = `/pieces/piece-${d.pieceId.slice(0, 8)}`
+    return { id: d.pieceId, title: d.title, description: d.description, orderIndex: i + 1, frameWidth: d.image.width,
+      frameHeight: d.image.height, shopUrl: null, wallpaperUrl: null, framePngUrls: { 640: `${stem}@640.png`, 1024: `${stem}@1024.png` } }
+  })
+  return JSON.stringify({ artistId: mine[0].display.artistId, artistName: mine[0].display.artistName, pieces })
+}
+
 const pieceDirs = [join(app, 'assets/pieces'), join(app, 'out/fixture-media/pieces')]
 // File for a /pieces/<file> path, or null.
 export function pieceFile(path) {

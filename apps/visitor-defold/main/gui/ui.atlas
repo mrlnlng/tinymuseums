@@ -4,3 +4,24 @@ images {
 images {
   image: "/assets/ui/panel.png"
 }
+images {
+  image: "/assets/ui/close.png"
+}
+images {
+  image: "/assets/ui/arrow.png"
+}
+images {
+  image: "/assets/ui/arrow-left.png"
+}
+images {
+  image: "/assets/ui/more.png"
+}
+images {
+  image: "/assets/ui/pedestal.png"
+}
+images {
+  image: "/assets/ui/no-photos.png"
+}
+images {
+  image: "/assets/hall/plaque.png"
+}

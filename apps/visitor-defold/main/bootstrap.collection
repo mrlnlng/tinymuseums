@@ -16,6 +16,10 @@ instances {
   prototype: "/main/account/account.go"
 }
 instances {
+  id: "viewer"
+  prototype: "/main/gui/viewer.go"
+}
+instances {
   id: "hud"
   prototype: "/main/gui/hud.go"
 }

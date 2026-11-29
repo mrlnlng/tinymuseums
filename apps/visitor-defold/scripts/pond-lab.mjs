@@ -376,6 +376,7 @@ check(await waitLine('TM_POND loading', 15000), 'p2b: the loading curtain is up 
 await pshot('loading-curtain')
 check(await waitLine('TM_POND loaded', 15000), 'p2b: the curtain fades once the room stands')
 check(await waitLine('TM_POND member m-1', 10000), 'p2b: the pond knows the member')
+check(everLines.includes('TM_PRESENCE join pond'), 'p2b: the room joins presence as "pond"')
 const shown = await waitLine('TM_TICKER show', 8000)
 check(shown === 'TM_TICKER show f-1', `p2b: a legendary caught a minute ago is toasted on arrival (${shown})`)
 await page.waitForTimeout(400)
@@ -430,9 +431,23 @@ await page.waitForTimeout(500)
 await hook('__tmPanel', 'start')
 const started = await waitLine('TM_POND start_fishing', 5000)
 check(started === 'TM_POND start_fishing 1', `p2b: Start fishing picks the nearest free ripple (${started})`)
+check(await waitLine('TM_POND claim 1', 20000), 'p2b: standing on the ripple claims its spot (pond-spot-1)')
 check(await waitLine('TM_FISH open', 20000), 'p2b: and walks there to fish')
-await press(W - 32, 32)
-check(await waitLine('TM_POND fishing closed'), 'p2b: back from fishing')
+await page.waitForTimeout(800)
+lines.length = 0
+// Another visitor takes the spot (test builds stand in for presence): the view is told, the next press closes it.
+await hook('__tmPond', 'steal 1')
+check(await waitLine('TM_POND spot_lost 1', 5000), 'p2b: a spot lost while fishing is let go')
+check(await waitLine('TM_FISH spot_lost', 5000), 'p2b: and the fishing view is told (spot_lost)')
+await page.waitForTimeout(600)
+await pshot('spot-lost')
+await press(W / 2, H * 0.45)
+check(await waitLine('TM_POND fishing closed', 8000), 'p2b: back from fishing')
+lines.length = 0
+await hook('__tmPond', 'spot 1')
+await page.waitForTimeout(2500)
+check(!lines.some((l) => l.startsWith('TM_POND claim 1') || l.startsWith('TM_FISH open')), 'p2b: a taken spot cannot be fished')
+await hook('__tmPond', 'steal 0')
 // As a guest.
 member = null
 fix = newFix()

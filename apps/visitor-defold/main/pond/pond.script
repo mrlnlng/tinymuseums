@@ -13,6 +13,7 @@ local Panels = require "lua.pondpanels"
 local Figure = require "main.figure"
 local Wardrobe = require "lua.wardrobe"
 local Traversal = require "lua.traversal"
+local Here = require "main.presence.here"
 
 local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
 -- E is its own action: as "enter" it would also reach the guest board's native text field.
@@ -26,6 +27,12 @@ local CAMERA_Z = 24
 local probe = PondNet.probe
 local GUIS = { fishing = true, panels = true }
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
+
+-- Each ripple is a presence item; one another visitor holds cannot be taken (rooms/pond/room.ts spotFree).
+-- self.stolen: a spot test builds pretend another visitor took.
+local function item(i) return "pond-spot-" .. i end
+local function spot_free(self, i) return self.stolen ~= i and not (Here.blocked and Here.blocked(item(i))) end
+local function want(i, on) if Here.want then Here.want(item(i), on) end end
 
 -- Sprites are SIZE_MODE_MANUAL: sized in world units. bottom: the y of the sprite's foot.
 local function prop(image, x, y, z, w, h)
@@ -106,7 +113,7 @@ end
 
 local function animate_ripples(self, now)
   for _, r in ipairs(self.ripples) do
-    local shown = self.active_spot ~= r.index
+    local shown = self.active_spot ~= r.index and spot_free(self, r.index)
     for _, a in ipairs(r.arcs) do
       local t = ((now - a.delay) % 2.6) / 2.6
       local eased = 1 - (1 - t) * (1 - t) -- ease-out
@@ -126,11 +133,16 @@ end
 
 local function busy(self) return self.active_spot ~= nil or self.panel_open or self.camera_busy end
 
--- A ripple another visitor is fishing at cannot be taken (rooms/pond/room.ts spotFree).
-local function spot_free(self, i) return not (self.taken and self.taken[i]) end
+
+local function release_spot(self)
+  if self.active_spot then want(self.active_spot, false) end
+  if self.claiming then want(self.claiming, false) end
+  self.active_spot, self.claiming = nil, nil
+end
 
 local function walk_to(self, x, depth, then_fn, heading, via)
   if busy(self) then return end
+  if self.claiming then want(self.claiming, false); self.claiming = nil end
   self.walker:walk_to(x, depth, via)
   self.arrival, self.heading, self.following = then_fn, heading, true
   if not self.walker:walking() then
@@ -162,18 +174,44 @@ local function leave(self)
   else go_out() end
 end
 
+local function open_fishing(self, index)
+  probe("TM_POND fish " .. index)
+  self.active_spot = index
+  msg.post(HUD, "covered", { on = true })
+  msg.post(FISHING, "open", { spot = index })
+  msg.post(CAMERA, "room_busy", { busy = true })
+end
+
 local function fish(self, index)
-  if busy(self) then return end
-  -- Step onto the spot before opening the fishing view, so the visitor is visibly there.
+  if busy(self) or not spot_free(self, index) then return end
+  -- Step onto the spot, then claim it; the view opens once the room grants it (update).
   walk_to(self, W.SPOTS[index].x, 0, function()
-    if busy(self) then return end
-    probe("TM_POND fish " .. index)
-    if not GUIS.fishing then return end
-    self.active_spot = index
-    msg.post(HUD, "covered", { on = true })
-    msg.post(FISHING, "open", { spot = index })
-    msg.post(CAMERA, "room_busy", { busy = true })
+    if busy(self) or not spot_free(self, index) then return end
+    want(index, true)
+    self.claiming = index
+    probe("TM_POND claim " .. index)
   end)
+end
+
+-- room.ts update(): a claim the room granted opens the view, one another visitor won is let go, and a spot
+-- lost while fishing tells the view (fishing.gui_script "spot_lost").
+local function settle_claims(self)
+  local i = self.claiming
+  if i then
+    if not spot_free(self, i) then
+      want(i, false)
+      self.claiming = nil
+      probe("TM_POND claim_lost " .. i)
+    elseif not Here.owns or Here.owns(item(i)) then
+      self.claiming = nil
+      open_fishing(self, i)
+    end
+  end
+  if self.active_spot and not spot_free(self, self.active_spot) then
+    probe("TM_POND spot_lost " .. self.active_spot)
+    release_spot(self)
+    msg.post(FISHING, "spot_lost")
+  end
 end
 
 local function activate(self, picked)
@@ -207,6 +245,8 @@ function init(self)
   self.facing = 1
   self.hooks = html5 and Session.hooks
   self.t = Traversal.new()
+  msg.post("presence#presence", "join", { room = "pond" }) -- rooms/pond/room.ts presence.key
+  Here.place = function(d) return W.lift_at(d), W.scale_at(d) end
   -- The visitor is their own character in their outfit (Session.outfit), the bunny sprite until it stands.
   local mine = Session.outfit
   self.figure = Figure.new(mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }, function(f)
@@ -244,6 +284,7 @@ function update(self, dt)
   if self.jump_press and not self.up_press then t:jump() end
   self.jump_press, self.up_press = false, false
   move(self, dt)
+  settle_claims(self)
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update_jump(step, self.walker.stride) end
   if t:take_jump() then play("jump") end
@@ -266,6 +307,7 @@ function update(self, dt)
   self.framing = self.framing + (target - self.framing) * (1 - math.exp(-dt * 8))
   cx = cx + self.framing
   self.view_x, self.view_y = cx, Camera.center_y(fh)
+  Here.camera = { x = cx, y = self.view_y, height = fh }
   go.set_position(vmath.vector3(cx, self.view_y, CAMERA_Z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
 
@@ -285,6 +327,11 @@ function update(self, dt)
   self.figure:pose({ dt = dt, x = w:x(), base = foot, rise = rise, height = b.height * s, z = b.z,
     moving = math.abs(w.stride) > 0.05, facing = self.facing < 0 and "left" or "right",
     speed = math.abs(w.stride) / C.move.maxSpeed, jump = t:jump_pose() })
+  -- What others see (room.ts presence.pose): where the visitor stands, at their depth, walking as they do.
+  local look = self.figure.look or {}
+  Here.self = { x = w:x(), vx = w.stride, facing = self.facing, d = w:depth(), top = look.top,
+    look = { kind = self.figure.kind or "bunny", costume = look.costume, bow = look.bow } }
+  Here.figure = b
 
   -- Whatever the visitor walks up to warms in the lamplight; there is no UI to read.
   local near = not busy(self) and not w:walking() and W.nearby_landmark(w:x(), w:depth()) or nil
@@ -329,6 +376,7 @@ function update(self, dt)
       elseif a == "spot" then fish(self, tonumber(b2))
       elseif a == "panel" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then approach(self, lm) end end
       elseif cmd == "fail" then msg.post(HUD, "failed")
+      elseif a == "steal" then self.stolen = tonumber(b2)
       elseif a == "place" then local x, d = b2:match("([^,]+),([^,]+)"); w:place(tonumber(x), tonumber(d))
       elseif tonumber(a) then walk_to(self, tonumber(a), tonumber(b2)) end
     end
@@ -337,7 +385,7 @@ end
 
 function on_message(self, message_id, message)
   if message_id == hash("fishing_closed") then
-    self.active_spot = nil
+    release_spot(self)
     msg.post(HUD, "covered", { on = false })
     msg.post(CAMERA, "room_busy", { busy = false })
     PondNet.refresh()
@@ -358,6 +406,8 @@ function on_message(self, message_id, message)
 end
 
 function final(self)
+  release_spot(self)
+  Here.place = nil
   self.figure:delete()
 end
 

@@ -79,6 +79,7 @@ function final(self)
   for pid in pairs(self.shown) do forget(self, pid) end
   for kind, state in pairs(self.rigs) do if state == "ready" then collectionfactory.unload(factory(kind)) end end
   Here.visitors, Here.people, Here.say, Here.status, Here.self, Here.camera, Here.joined = {}, {}, nil, "idle", nil, nil, false
+  Here.want, Here.blocked, Here.owns, Here.place = nil, nil, nil, nil
 end
 
 -- The room's recent lines (chat-history.ts: the last 20, per room, for this session).
@@ -105,6 +106,11 @@ local function join(self, room)
     on_refused = function(reason) if Here.refused then Here.refused(reason) end end,
   })
   Here.joined = true
+  -- Claimable things (the pond's spots): ask for one or let it go, and whether another visitor holds it.
+  local p = self.presence
+  Here.want = function(item, on) p:want(item, on) end
+  Here.blocked = function(item) return p:blocked(item) end
+  Here.owns = function(item) return p:owns(item) end
   if Here.room ~= room then Here.history, Here.room = {}, room end
   Here.say = function(text)
     local said, why = self.presence:say(text)
@@ -174,11 +180,18 @@ function update(self, dt)
       end
       local age = v.said and self.clock - v.said.at or math.huge
       local hop = age < HOP and math.sin(math.pi * age / HOP) * b.height * 0.08 or 0
-      Figure.pose(f, dt, v, b, Z_FRONT - Z_STEP * (i - 1), hop)
+      -- A room with depth (the pond) stands each visitor at theirs: raised and shrunk (Here.place).
+      local vb, z = b, Z_FRONT - Z_STEP * (i - 1)
+      if Here.place then
+        local lift, scale = Here.place(v.d or 0)
+        vb = { height = b.height * scale, centerY = b.centerY - b.height / 2 + lift + b.height * scale / 2 }
+        z = z - (v.d or 0) * 0.1
+      end
+      Figure.pose(f, dt, v, vb, z, hop)
       local repeat_n = (names[v.name] or 0) + 1
       names[v.name] = repeat_n
       visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, x = v.x,
-        head = b.centerY + b.height / 2 + hop, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home,
+        head = vb.centerY + vb.height / 2 + hop, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home,
         behind = me ~= nil and math.abs(v.x - me.x) < 0.3 }
     end
   end

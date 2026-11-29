@@ -23,6 +23,9 @@ images {
   image: "/assets/decor/card-art-wall.png"
 }
 images {
+  image: "/assets/decor/check.png"
+}
+images {
   image: "/assets/decor/chip.png"
 }
 images {
@@ -39,6 +42,9 @@ images {
 }
 images {
   image: "/assets/decor/done.png"
+}
+images {
+  image: "/assets/decor/dot.png"
 }
 images {
   image: "/assets/decor/drawer.png"
@@ -75,6 +81,9 @@ images {
 }
 images {
   image: "/assets/decor/sheet-close.png"
+}
+images {
+  image: "/assets/decor/sparkle.png"
 }
 images {
   image: "/assets/decor/star-empty.png"

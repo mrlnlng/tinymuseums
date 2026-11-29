@@ -8,7 +8,7 @@ local Decorate = require "lua.decorate"
 
 local M = {}
 local HISTORY_LIMIT, AUTOSAVE, RETRY = 40, 0.7, { 2, 4, 8, 15, 30 }
-M.LABELS = { saved = "Saved", saving = "Saving…", unsaved = "Not saved yet", offline = "Offline, will retry" }
+M.LABELS = { saved = "Saved", saving = "Saving...", unsaved = "Not saved yet", offline = "Offline, will retry" }
 M.SIGNED_ELSEWHERE = "You signed in as someone else in another tab. Reload this page to keep decorating."
 M.CHANGED_ELSEWHERE = "Your room was changed in another tab, so this shows the newest version."
 

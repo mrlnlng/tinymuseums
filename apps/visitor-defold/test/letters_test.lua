@@ -342,3 +342,11 @@ test("letters: encode_slot writes empty maps as objects and escapes JSON strings
   ok(encoded:find('"counters":{"room-clean":1}', 1, true))
   ok(encoded:find('"seen":{"view-artwork":["a\\"b\\\\c\\nd\\te\\u0001"]}', 1, true))
 end)
+
+test("letters: the first visit delivers letter 0 once", function()
+  local Letters = require "lua.letters"
+  local p = Letters.ensure_started(Letters.empty_progress())
+  eq(p.delivered[1], 0)
+  local again = Letters.ensure_started(p)
+  eq(#again.delivered, #p.delivered)
+end)

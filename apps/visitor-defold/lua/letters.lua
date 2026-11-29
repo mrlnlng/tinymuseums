@@ -268,6 +268,13 @@ function M.start_progress()
   return settle(progress)
 end
 
+-- progress.ts ensureLettersStarted: letter 0 arrives on the first visit to the personal room. The
+-- caller merges the result into the slot, so counters kept there survive a fresh start.
+function M.ensure_started(progress)
+  if contains(progress.delivered, 0) then return settle(progress) end
+  return M.start_progress()
+end
+
 function M.record_event(progress, kind, detail)
   local counted = COUNTED[kind] == true
   local already

@@ -27,6 +27,7 @@ const SPECIMENS = {
   'card-art-fish': ['<div class="decor-card is-fish"><span class="decor-card-art"></span></div>', '.decor-card-art', 0],
   enter: ['<button class="button decor-enter" style="HIDE">✦ Decorate</button>', '.decor-enter', 28],
   done: ['<button class="button decor-done" style="HIDE">Done ✓</button>', '.decor-done', 16],
+  dot: ['<span class="decor-status-dot" style="display:block;background:#fff"></span>', '.decor-status-dot', 0],
   'icon-btn': ['<button class="decor-icon-btn" style="HIDE">↶</button>', '.decor-icon-btn', 0],
   'bar-track': ['<span class="decor-meter-bar" style="display:block;width:200px"><span style="width:0"></span></span>', '.decor-meter-bar', 0],
   'bar-fill': ['<span class="decor-meter-bar" style="display:block;width:200px"><span style="width:100%"></span></span>', '.decor-meter-bar > span', 0],
@@ -54,6 +55,8 @@ const GLYPHS = {
   undo: '<button class="decor-icon-btn" style="border:0;background:none"><span class="g">↶</span></button>',
   flip: '<div class="decor-toolbar" style="position:static;opacity:1;box-shadow:none;background:none"><button><span class="g">⇄</span></button></div>',
   away: '<div class="decor-toolbar" style="position:static;opacity:1;box-shadow:none;background:none"><button><span class="g">⤵</span></button></div>',
+  sparkle: '<button class="button decor-enter" style="background:none;box-shadow:none"><span class="g">✦</span></button>',
+  check: '<button class="button decor-done" style="background:none;box-shadow:none"><span class="g">✓</span></button>',
   close: '<article class="letter-sheet" style="background:none;border:0;box-shadow:none;transform:none"><style>.letter-sheet::before{display:none}</style><button class="letter-sheet-close" style="background:none"><span class="g">×</span></button></article>',
 }
 

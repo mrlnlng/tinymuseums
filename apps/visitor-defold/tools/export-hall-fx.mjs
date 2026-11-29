@@ -1,5 +1,5 @@
 // Exports the hall's painted light and air (spotlight.ts, ambience.ts, shadow.ts, petals.ts, lobby.ts tree
-// glow), the statue's music notes, the matcha cup and the cafe cat's other frames.
+// glow), the statue's music notes, the matcha cup, the bunny on the beanbag and the cafe cat's other frames.
 // Run from anywhere: node apps/visitor-defold/tools/export-hall-fx.mjs
 // The web paints most of these on a canvas at runtime; here the same pixel rules write PNGs once.
 import { createHash } from 'node:crypto'
@@ -104,6 +104,14 @@ await svg('music-notes', readFileSync(join(repo, 'apps/web/public/assets/music-n
   rows.push(`| matcha | \`${relative(repo, src)}\` | ${png.info.width}x${png.info.height} | \`${sha(png.data)}\` |`)
 }
 
+// sitting.ts: the plain bunny on the beanbag (scenery.bunnySit.plain, its @2x art).
+{
+  const src = join(immutable, manifest.images['bunny-sit'].x2.src)
+  const png = await sharp(readFileSync(src)).png().toBuffer({ resolveWithObject: true })
+  writeFileSync(join(out, 'bunny-sit.png'), png.data)
+  rows.push(`| bunny-sit | \`${relative(repo, src)}\` | ${png.info.width}x${png.info.height} | \`${sha(png.data)}\` |`)
+}
+
 // cafe.ts: the cat's other three frames, streamed like cafe-cat-1 (tools/export-fixture.mjs SCENERY).
 const pieceRows = []
 for (const n of [2, 3, 4]) {
@@ -182,7 +190,7 @@ writeFileSync(join(out, 'talk.atlas'), ['talk-card', 'talk-pill', 'talk-quiet', 
   writeFileSync(join(out, 'map.atlas'), mapIds.map((id) => `images {\n  image: "/assets/hall-fx/${id}.png"\n}\n`).join('') + 'margin: 2\nextrude_borders: 2\ninner_padding: 0\n')
 }
 
-const ids = ['glow', 'tree-glow', 'beam', 'vignette', 'ground-shadow', 'petal', 'music-notes', 'matcha']
+const ids = ['glow', 'tree-glow', 'beam', 'vignette', 'ground-shadow', 'petal', 'music-notes', 'matcha', 'bunny-sit']
 writeFileSync(join(out, 'fx.atlas'), ids.map((id) => `images {\n  image: "/assets/hall-fx/${id}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
 writeFileSync(join(out, 'SOURCES.md'), `# Hall light, air and props
 

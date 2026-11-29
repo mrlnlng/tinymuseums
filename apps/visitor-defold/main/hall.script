@@ -29,6 +29,7 @@ local Sockets = require "lua.hall_sockets"
 local Input = require "lua.hall_input"
 local Visit = require "lua.visit"
 local GuideTalk = require "lua.guide_talk"
+local Sitting = require "lua.hall_sitting"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -159,7 +160,13 @@ local function rebuild(self)
   end
   msg.post("signs#signs", "doors", { doors = signed })
   View.map = { rooms = L.rooms, doors = self.hall.door_defs } -- main/gui/minimap.gui_script
-  View.board_x = L.guestBoardX -- main/gui/guestboard_pins.gui_script -- main/signs/signs.script: the doors' plaques and names
+  View.board_x = L.guestBoardX -- main/gui/guestboard_pins.gui_script
+  if L.guestBoardX and not (self.sit and self.sit.board_x == L.guestBoardX) then
+    -- The room's one seat, through presence when it offers it (Here.want / Here.blocked).
+    self.sit = Sitting.new(L.guestBoardX, {
+      taken = function() return Here.blocked ~= nil and Here.blocked("seat") == true end,
+      claim = function(on) if Here.want then Here.want("seat", on) end end })
+  end -- main/signs/signs.script: the doors' plaques and names
   local spots = {}
   for _, it in ipairs(self.gallery) do if it.spot then spots[#spots + 1] = it.spot end end
   msg.post("guidetalk#guidetalk", "guides", { spots = spots })
@@ -513,6 +520,7 @@ local function carry_cup(self, dt, fh)
     paw = Carried.on_paw(a, r, facing, socket.rotation)
     paw.z = self.bunny.z + 0.02
   end
+  if self.sit and self.sit:seated() then paw = Sitting.cup_on(self.sit.perch); paw.z = self.bunny.z + 0.02 end
   local counter
   for _, it in ipairs(self.gallery or {}) do if it.key == "c1" then counter = it end end
   local home = counter and Carried.home(Carried.MATCHA, counter)
@@ -521,6 +529,44 @@ local function carry_cup(self, dt, fh)
   if View.cup then View.cup.z = self.bunny.z + 0.02 end
   if self.hooks and cup.state ~= self.cup_state then self.cup_state = cup.state; probe("TM_CUP " .. cup.state) end
   if Here.self then Here.self.cup = Carried.held(cup) end
+end
+
+-- character.ts canSit: the sitting art is of the plain bunny.
+local function can_sit(self)
+  local o = self.outfit or {}
+  return (self.rig_kind or "bunny") == "bunny" and not o.dress and not o.bow and not o.top
+end
+
+-- sitting.ts perch: the rig steps aside for the idle frame on the way up, then the sitting art
+-- (main/hall_fx.script draws it from View.perch).
+local function show_perch(self, perch)
+  local on = perch ~= nil
+  if on ~= (self.perched or false) then
+    self.perched = on
+    if self.rig_model then
+      msg.post(self.rig_model, on and "disable" or "enable")
+      msg.post(self.shadow_url, on and "disable" or "enable")
+      for _, p in ipairs(self.pins or {}) do msg.post(p.url, on and "disable" or "enable") end
+    end
+    if not self.rig_model or on then msg.post("bunny#sprite", "enable") end
+    if self.rig_model and not on then msg.post("bunny#sprite", "disable") end
+    self.sprite_facing = nil
+    probe("TM_SIT " .. (on and "perched" or "standing"))
+  end
+  View.perch = perch and perch.seated and perch or nil
+  if not perch then return end
+  local b = self.bunny
+  go.set_position(vmath.vector3(perch.x, perch.y, b.z), "bunny")
+  go.set_rotation(vmath.quat(), "bunny")
+  if perch.seated then
+    msg.post("bunny#sprite", "disable")
+    self.sprite_facing = nil
+  else
+    msg.post("bunny#sprite", "enable")
+    if self.facing ~= self.sprite_facing then self.sprite_facing = self.facing; sprite.play_flipbook("bunny#sprite", self.facing < 0 and b.left or b.anim) end
+    go.set("bunny#sprite", "size", vmath.vector3(b.width * perch.height / b.height, perch.height, 0))
+  end
+  if self.seated_probe ~= perch.seated then self.seated_probe = perch.seated; if perch.seated then probe("TM_SIT seated") end end
 end
 
 local function figure_now(self)
@@ -671,6 +717,7 @@ function update(self, dt)
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
   if t:take_jump() then play("jump") end -- stage.ts: once per jump that leaves the floor
+  if self.sit and self.sit:update(dt, t, t.camera_x, vw / 2, can_sit(self)) == "hop" then play("jump") end
   local cx = Camera.bounded_x(t.camera_x, vw, self.min_x, self.camera_max_x or self.max_x)
   if cx ~= t.camera_x then t.velocity = 0 end
   t.camera_x = cx
@@ -714,9 +761,10 @@ function update(self, dt)
     go.set("bunny#sprite", "size", vmath.vector3(b.width * (1 - pose.squash), b.height * (1 + pose.squash), 0))
   end
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
+  show_perch(self, self.sit and self.sit.perch)
   local o = self.outfit or {}
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top,
-    look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow } }
+    look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow }, sit = self.sit ~= nil and self.sit:seated() }
   Here.camera = { x = cx, y = self.camera_y, height = fh }
   Here.figure = b
   hall_atmosphere(self, dt, t, cx, vw, fh)
@@ -748,7 +796,7 @@ function update(self, dt)
         if first_voice then seen_voice = true end
         local first_piece = it.piece_id and not seen_piece
         if first_piece then seen_piece = true end
-        if it.coin or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "g6" or first_voice or first_piece or it.to then
+        if it.coin or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "b3" or it.key == "g6" or first_voice or first_piece or it.to then
           local x, y = it.x, it.y
           if it.coin then -- a point where the coin itself takes the tap (not the pedestal or frame over it)
             for i = 1, 9 do for j = 1, 9 do
@@ -834,6 +882,14 @@ function on_input(self, action_id, action)
         if not (item and item.guide) and Input.under(figure_now(self), wx, wy) and t:jump() then return probe("TM_PICK character") end
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
+        -- room.ts tap: the beanbag, ahead of the guest board behind it.
+        local u, v = Hall.sit_area_uv(self.gallery, wx, wy)
+        if u and self.sit and self.sit:on_beanbag(u, v) and self.sit:tap(t, can_sit(self)) then
+          Visit.track("beanbag")
+          msg.post(ECONOMY, "earn", { source = "secret", feature = "beanbag" })
+          play("click")
+          return probe("TM_PICK beanbag " .. self.sit.state)
+        end
         local react = Taps.react(item)
         if react.sound then play(react.sound) end
         if react.track then Visit.track(react.track) end

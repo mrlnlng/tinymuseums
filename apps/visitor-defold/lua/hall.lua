@@ -287,6 +287,17 @@ function M.computer_at(items, wx, wy)
   return false
 end
 
+-- Where (wx, wy) falls on the sit area's art (u across, v up from its foot), or nil off it.
+function M.sit_area_uv(items, wx, wy)
+  for _, it in ipairs(items or {}) do
+    if it.key == "b3" then
+      local u, v = (wx - (it.x - it.w / 2)) / it.w, (wy - (it.y - it.h / 2)) / it.h
+      if u >= 0 and u <= 1 and v >= 0 and v <= 1 then return u, v end
+      return nil
+    end
+  end
+end
+
 function M.near(items, x, half)
   local out = {}
   for _, it in ipairs(items) do

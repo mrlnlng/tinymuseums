@@ -136,6 +136,16 @@ function update(self, dt)
     self.tree_glow = self.tree_glow or make(self, "glow", "tree-glow", tree.z + 0.01)
     put(self.tree_glow, Fx.tree_glow(tree, self.tree_t, self.still), Fx.tree_glow(tree, self.tree_t, self.still).alpha, Fx.TREE.color)
   end
+  -- sitting.ts: the visitor on the beanbag (lua/hall_sitting.lua perch, shared by main/hall.script).
+  local perch = View.perch
+  if perch then
+    self.sitter = self.sitter or make(self, "fx", "bunny-sit", 0.7)
+    go.set_position(vmath.vector3(perch.x, perch.y, 0.7), self.sitter.id)
+    go.set(self.sitter.url, "size", vmath.vector3(perch.height * 515 / 632, perch.height, 0))
+  elseif self.sitter then
+    go.delete(self.sitter.id)
+    self.sitter = nil
+  end
   local cup = View.cup
   if cup then
     self.cup = self.cup or make(self, "fx", "matcha", cup.z)

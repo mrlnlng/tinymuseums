@@ -182,6 +182,21 @@ await goTo(at.b1.x)
 await page.waitForTimeout(800)
 await shot('board-pins')
 
+// The beanbag: a tap walks over and hops on (secret beanbag), another gets up.
+{
+  const b3 = (await where()).b3
+  const bag = { x: b3.x - b3.w / 2 + 0.22 * b3.w, y: b3.y - b3.h / 2 + 0.3 * b3.h }
+  let from = lines.length
+  await tapWorld(bag)
+  check(await waitFor(() => has(/^TM_PICK beanbag approaching/, from), 1500), `a tap on the beanbag: ${lastPick()}`)
+  check(await waitFor(() => has(/^TM_SIT seated/, from), 4000), 'the visitor hops on and sits')
+  await page.waitForTimeout(500)
+  await shot('beanbag-seated')
+  from = lines.length
+  await tapWorld(bag, 0.2)
+  check(await waitFor(() => has(/^TM_PICK beanbag leaving/, from), 1500) && await waitFor(() => has(/^TM_SIT standing/, from), 3000), `another tap gets up: ${lastPick()}`)
+}
+
 let guideSpot
 // The pond door: kept by Percy, so it does not open; the "…" when near, then the talk, line by line, ending
 // with the invite a guest hears and the offer to go through. Its name plaque over it; petals in front.

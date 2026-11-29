@@ -1,7 +1,7 @@
 -- Ports apps/web/src/features/hall/scene/traversal.ts (and rooms/frame-clock.ts movementSteps):
 -- how the bunny walks, jumps and drags the camera along a bounded floor strip, in world units.
 -- The DOM listeners become plain calls (key/press/drag/release/jump) the controller makes from
--- Defold input. Not ported yet: playIntro, hold/following (sitting, doors) and setLeashed (decorating);
+-- Defold input. Not ported yet: playIntro and setLeashed (decorating);
 -- none is used by the one-bay hall.
 local C = require "lua.config"
 
@@ -44,6 +44,7 @@ function M.new()
     keys = { left = false, right = false },
     dragging = false, last_pointer_x = 0, drag_velocity = 0,
     suspended = false, last_foot_x = 0, walking = false,
+    held_at = nil, following = false, -- hold: walked to a spot and kept there (sitting), the camera on it when following
     world_per_pixel = 0.0084, view_width = 9,
     steering = false, -- while the keys drive the bunny, the camera stops pulling it back to the middle
     stride = 0, rise = 0, jump_queued = false, jumped = false,
@@ -69,6 +70,7 @@ end
 function M:press(screen_x)
   self.idle_seconds = 0
   if self.suspended then return end
+  self.following = false
   self.steering = false
   self.dragging = true
   self.last_pointer_x = screen_x
@@ -100,6 +102,7 @@ end
 -- and add to its glide (traversal.ts wheel).
 function M:wheel(amount)
   self.idle_seconds = 0
+  self.following = false
   self.steering = false
   local step = amount * self.world_per_pixel * C.move.wheelFactor
   self.camera_x = self.camera_x + step
@@ -138,18 +141,30 @@ function M:reset(x)
   self.crouched_for, self.landed_for = -1, -1
   self.jump_queued, self.jumped, self.flip_jump = false, false, false
   self.flip_direction, self.hop_direction, self.grounded_for = 0, 0, 0
+  self.held_at, self.following = nil, false
   self:clear_jump_chain()
 end
+
+-- traversal.ts hold: walk to x and stay there (nil lets go); follow keeps the camera on the bunny.
+function M:hold(x, follow)
+  if x then self:clear_jump_chain() end
+  self.held_at = x
+  self.following = x ~= nil and follow == true
+  if x then self.steering, self.walking = false, true end
+end
+
+function M:is_held() return self.held_at ~= nil and self.x == self.held_at and not self.walking end
+function M:is_steered() return self:key_input() ~= 0 end
 
 -- One movement step of `dt` seconds on the floor strip [min, max]. Call it M.steps(frame_dt) times.
 function M:update(dt, min, max, external_velocity)
   if self.hop_direction ~= 0 then
     if self.height == 0 and self.crouched_for < 0 then self.hop_grounded = self.hop_grounded + dt
     else self.hop_grounded = 0 end
-    if self.hop_grounded > C.jump.combo.windowSeconds or self.suspended then self.hop_direction = 0 end
+    if self.hop_grounded > C.jump.combo.windowSeconds or self.suspended or self.held_at then self.hop_direction = 0 end
   end
   local input = self:key_input()
-  if not self.suspended and (input ~= 0 or (self.steering and self.stride ~= 0)) then
+  if not self.suspended and not self.held_at and (input ~= 0 or (self.steering and self.stride ~= 0)) then
     self:steer(dt, input, min, max)
   elseif not self.suspended then
     self:move_camera(dt, min, max)
@@ -158,6 +173,7 @@ function M:update(dt, min, max, external_velocity)
   self:enforce_leash()
   local velocity = external_velocity or (dt > 0 and (self.x - self.last_foot_x) / dt or 0)
   self:update_jump(dt, velocity)
+  if self.following then self.camera_x, self.velocity = self.x, 0 end
 
   self.walk_velocity = (self.walking or self.steering) and dt > 0 and (self.x - self.last_foot_x) / dt or 0
   self.last_foot_x = self.x
@@ -180,7 +196,7 @@ end
 
 -- Queues a jump; false when the bunny cannot jump now (suspended or in the air).
 function M:jump()
-  if self.suspended or self.height > 0 then return false end
+  if self.suspended or self.held_at or self.height > 0 then return false end
   self.jump_queued = true
   self.idle_seconds = 0
   return true
@@ -234,7 +250,7 @@ end
 
 function M:update_jump(dt, velocity)
   local J = C.jump
-  local can_jump = not self.suspended
+  local can_jump = not self.suspended and not self.held_at
   local direction = math.abs(velocity) > 0.12 and sign(velocity) or 0
   if self.height == 0 then
     self.grounded_for = self.grounded_for + dt
@@ -336,7 +352,7 @@ function M:walk_toward(dt)
     return
   end
   local ch = C.character
-  local target = self.camera_x
+  local target = self.held_at or self.camera_x
   local gap = target - self.x
   local distance = math.abs(gap)
 
@@ -354,7 +370,7 @@ function M:walk_toward(dt)
 end
 
 function M:enforce_leash()
-  if self.steering then return end
+  if self.steering or self.held_at then return end
   local max = C.character.maxTrailDistance
   local gap = self.camera_x - self.x
   if math.abs(gap) <= max then return end

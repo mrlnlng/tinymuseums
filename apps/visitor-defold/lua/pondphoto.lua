@@ -7,10 +7,35 @@ M.ALBUM_SIZE = 24
 M.MAX_BYTES = 1500000 -- POND_PHOTO_MAX_BYTES
 
 -- Gadgets.tsx ownedKeepsakes: the camera is the Fine sunken treasure, kept as a wallet item.
-function M.owns_camera(wallet)
+function M.owns(wallet, id)
   if type(wallet) ~= "table" or type(wallet.items) ~= "table" then return false end
-  for _, item in ipairs(wallet.items) do if item == "keepsake:camera" then return true end end
+  for _, item in ipairs(wallet.items) do if item == "keepsake:" .. id then return true end end
   return false
+end
+function M.owns_camera(wallet) return M.owns(wallet, "camera") end
+
+-- The gadget menu's rows for what the member found (journal.ts KEEPSAKES order, then the album with the camera).
+M.GADGET_ROWS = {
+  { id = "mp3-player", icon = "catch-mp3-player", name = "Ipod", sub = "Listen" },
+  { id = "camera", icon = "catch-camera", name = "Digi-Cam", sub = "Take photos" },
+  { id = "album", needs = "camera", icon = "icon-album", name = "Photo album", sub = "Your pictures" },
+}
+function M.gadget_rows(wallet)
+  local out = {}
+  for _, r in ipairs(M.GADGET_ROWS) do if M.owns(wallet, r.needs or r.id) then out[#out + 1] = r end end
+  return out
+end
+
+-- PondMusic's dock (museum.css .pond-keepsake-dock, phone width: 64 px above the safe bottom).
+function M.dock(W, H)
+  local w = math.min(W - 32, 420)
+  local h = 3 + 10 + 64 + 10 + 3
+  local r = { x = (W - w) / 2, y = H - (W <= 520 and 16 + 64 or 16) - h, w = w, h = h }
+  local close = { x = r.x + w - 3 - 14 - 44, y = r.y + h / 2 - 22, w = 44, h = 44 }
+  local play = { x = close.x - 12 - 44, y = close.y, w = 44, h = 44 }
+  local art = { x = r.x + 3 + 10, y = r.y + 3 + 10, w = 64, h = 64 }
+  local info = { x = art.x + 64 + 12, w = play.x - 12 - (art.x + 64 + 12) }
+  return { card = r, art = art, info = info, play = play, close = close }
 end
 
 -- 32 of [A-Za-z0-9_-]: the route takes 16-64 of them, and the same key returns the photo already saved.

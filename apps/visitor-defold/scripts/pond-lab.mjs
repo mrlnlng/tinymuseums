@@ -39,7 +39,7 @@ const pondState = () => ({ pearls: 40 + kept * 3, bait: { worm: 0 }, streak: 0, 
 let kept = 0, ticket = null, castAt = 0
 const pondCalls = []
 const photos = [], photoPosts = []
-let hasCamera = false
+let hasCamera = false, hasIpod = false
 // The P2b pass answers from the web shots' fixture.
 let fix = null, walletCalls = 0, walletAfterExchange = 0
 const newFix = () => ({ state: FIX.state(), bounties: FIX.bounties(), wallet: 5, remaining: 20, recent: true })
@@ -141,7 +141,7 @@ const server = createServer(async (req, res) => {
   if (path === '/api/me') return json(res, 200, { member: member ? { id: member } : null })
   if (path === '/api/events') return res.writeHead(204).end()
   if (path === '/api/wallet') { walletCalls++; if (fix?.wallet > 5) walletAfterExchange++ }
-  if (path === '/api/wallet') return member ? json(res, 200, { balance: fix ? fix.wallet : 5, items: hasCamera ? ['keepsake:camera'] : [], bait: {}, today: {} }) : json(res, 401, { error: 'signed_out' })
+  if (path === '/api/wallet') return member ? json(res, 200, { balance: fix ? fix.wallet : 5, items: [...(hasCamera ? ['keepsake:camera'] : []), ...(hasIpod ? ['keepsake:mp3-player'] : [])], bait: {}, today: {} }) : json(res, 401, { error: 'signed_out' })
   const media = path.match(/^\/api\/media\/(p-\d+)$/)
   if (media) {
     const p = photos.find((x) => x.id === media[1])
@@ -453,6 +453,25 @@ await hook('__tmPond', 'spot 1')
 await page.waitForTimeout(2500)
 check(!lines.some((l) => l.startsWith('TM_POND claim 1') || l.startsWith('TM_FISH open')), 'p2b: a taken spot cannot be fished')
 await hook('__tmPond', 'steal 0')
+// The Ipod: a member who found it gets the gadget button; the dock says the song is not here yet (PondMusic.tsx).
+hasIpod = true
+lines.length = 0
+await page.reload()
+check(await waitLine('TM_ROOM enter hall'), 'p2b ipod: the hall loads')
+await hook('__tmRoom', 'pond')
+check(await waitLine('TM_POND loaded', 20000), 'p2b ipod: the room opens')
+check(await waitLine('TM_CAM gadget', 10000), 'p2b ipod: the Ipod alone brings the gadget button')
+await page.waitForTimeout(800)
+await press(16 + 26, H - 16 - 26)
+await page.waitForTimeout(500)
+await pshot('ipod-menu')
+await press(131, 726)
+check(await waitLine('TM_CAM ipod', 5000), 'p2b ipod: its row takes the player out')
+await page.waitForTimeout(500)
+await pshot('ipod-dock')
+await press(335, 719)
+check(await waitLine('TM_CAM ipod closed', 5000), 'p2b ipod: and puts it away')
+hasIpod = false
 // As a guest.
 member = null
 fix = newFix()

@@ -137,10 +137,17 @@ local function build(self)
   self.menu = rounded(self, rgb(0xfff6e5))
   self.menu_heading = text(self, "ui", rgb(0x4a2e22), gui.PIVOT_W)
   self.rows = {}
-  for i, def in ipairs({ { "catch-camera", "Digi-Cam", "Take photos" }, { "icon-album", "Photo album", "Your pictures" } }) do
-    self.rows[i] = { edge = rounded(self, rgb(0xe4d4ba)), face = rounded(self, CREAM), icon = node(self, "fish", def[1]),
-      name = text(self, "ui", rgb(0x4a2e22), gui.PIVOT_W), sub = text(self, "body", rgb(0x8a6249), gui.PIVOT_W), def = def }
+  for i = 1, #P.GADGET_ROWS do
+    self.rows[i] = { edge = rounded(self, rgb(0xe4d4ba)), face = rounded(self, CREAM), icon = node(self, "fish", "white"),
+      name = text(self, "ui", rgb(0x4a2e22), gui.PIVOT_W), sub = text(self, "body", rgb(0x8a6249), gui.PIVOT_W) }
   end
+
+  -- The Ipod's dock (PondMusic.tsx): the song is not in the museum yet, on the web either, so it says so.
+  self.dock = { ring = rounded(self, BROWN), face = rounded(self, rgb(0xfff3c9)), art = node(self, "fish", "catch-mp3-player"),
+    title = text(self, "ui", BROWN, gui.PIVOT_W), status = text(self, "body", BROWN, gui.PIVOT_W),
+    bar_ring = rounded(self, rgb(0x3d2f14)), bar = rounded(self, rgb(0xfffdf7)),
+    play = round_button(self, PINK, "white"), close = round_button(self, CREAM, "icon-close"),
+    tri_a = node(self, "fish", "white"), tri_b = node(self, "fish", "white") }
 
   -- The viewfinder.
   self.frame = {}
@@ -329,11 +336,33 @@ end
 local function layout(self)
   hide_all(self)
   local W, H = self.W, self.H
-  local available = PondNet.member ~= nil and P.owns_camera(PondNet.wallet) and not self.room_busy
+  local rows = PondNet.member ~= nil and P.gadget_rows(PondNet.wallet) or {}
+  local available = #rows > 0 and not self.room_busy
+  self.hits = {}
+  if self.music and PondNet.member then
+    local d = P.dock(W, H)
+    local k = self.dock
+    place_round(self, k.ring, d.card, 20)
+    place_round(self, k.face, { x = d.card.x + 3, y = d.card.y + 3, w = d.card.w - 6, h = d.card.h - 6 }, 17)
+    place(self, k.art, d.art)
+    local mid = d.card.y + d.card.h / 2
+    put(self, k.title, "POND RADIO", d.info.x, mid - 19, 15)
+    put(self, k.status, "Song coming soon", d.info.x, mid + 1, 12)
+    place_round(self, k.bar_ring, { x = d.info.x, y = mid + 12, w = d.info.w, h = 10 }, 5)
+    place_round(self, k.bar, { x = d.info.x + 3, y = mid + 15, w = d.info.w - 6, h = 4 }, 2)
+    -- The play button is disabled while the song is missing (opacity 0.5); its triangle drawn as two bars.
+    place_button(self, k.play, d.play, 0)
+    gui.set_color(k.play.ring, rgb(0x50291d, 0.5)); gui.set_color(k.play.face, rgb(0xf6b8d0, 0.5))
+    local cx, cy = d.play.x + 23, d.play.y + 22
+    place(self, k.tri_a, { x = cx - 6, y = cy - 3.6, w = 12, h = 2 }); gui.set_rotation(k.tri_a, vmath.vector3(0, 0, -30))
+    place(self, k.tri_b, { x = cx - 6, y = cy + 1.6, w = 12, h = 2 }); gui.set_rotation(k.tri_b, vmath.vector3(0, 0, 30))
+    gui.set_color(k.tri_a, rgb(0x50291d, 0.5)); gui.set_color(k.tri_b, rgb(0x50291d, 0.5))
+    place_button(self, k.close, d.close, 18)
+    self.hits.dock_close, self.hits.dock = d.close, d.card
+  end
   if not available and not self.view then return end
   if available and not self.announced then self.announced = true; probe("TM_CAM gadget") end
-  local g = P.gadgets(W, H, #self.rows)
-  self.hits = {}
+  local g = P.gadgets(W, H, #rows)
   if not self.view and not self.capturing then
     local t = g.toggle
     place(self, self.toggle_shadow, { x = t.x, y = t.y + 4, w = t.w, h = t.h })
@@ -349,14 +378,16 @@ local function layout(self)
       place_round(self, self.menu_ring, m, 18)
       place_round(self, self.menu, { x = m.x + 3, y = m.y + 3, w = m.w - 6, h = m.h - 6 }, 15)
       put(self, self.menu_heading, "GADGETS", m.x + 16, m.y + 22, 15)
-      for i, row in ipairs(self.rows) do
-        local r = g.rows[i]
+      self.hits.rows = {}
+      for i, def in ipairs(rows) do
+        local row, r = self.rows[i], g.rows[i]
         place_round(self, row.edge, r, 12)
         place_round(self, row.face, { x = r.x + 2, y = r.y + 2, w = r.w - 4, h = r.h - 4 }, 10)
+        gui.play_flipbook(row.icon, def.icon)
         place(self, row.icon, { x = r.x + 6 + 4, y = r.y + 6, w = 44, h = 44 })
-        put(self, row.name, row.def[2], r.x + 70, r.y + 20, 15)
-        put(self, row.sub, row.def[3], r.x + 70, r.y + 38, 12)
-        self.hits["row" .. i] = r
+        put(self, row.name, def.name, r.x + 70, r.y + 20, 15)
+        put(self, row.sub, def.sub, r.x + 70, r.y + 38, 12)
+        self.hits.rows[i] = { r = r, id = def.id }
       end
       self.hits.menu = m
     end
@@ -548,7 +579,7 @@ function init(self)
     self.rec_dot, self.shutter_shadow, self.shutter_ring, self.shutter_white, self.shutter, self.cam_close, self.cam_album, self.note,
     self.note_text, self.flash, self.dim, self.paper, self.photo, self.caption, self.retake, self.keep, self.photo_error, self.album_dim,
     self.album_ring, self.album_card, self.album_title, self.album_rule, self.album_close, self.album_clip, self.album_count,
-    self.album_note, self.new_edge, self.new_face, self.new_icon, self.new_label })
+    self.album_note, self.new_edge, self.new_face, self.new_icon, self.new_label, self.dock })
   self.cells_known = 0
 end
 
@@ -628,9 +659,16 @@ function act(self, x, y)
     return true
   end
   if self.menu_open then
-    if inside(h.row1, x, y) then set_view(self, "camera"); play("open"); probe("TM_CAM open")
-    elseif inside(h.row2, x, y) then open_album(self)
+    local picked
+    for _, row in ipairs(h.rows or {}) do if inside(row.r, x, y) then picked = row.id end end
+    if picked == "camera" then set_view(self, "camera"); play("open"); probe("TM_CAM open")
+    elseif picked == "album" then open_album(self)
+    elseif picked == "mp3-player" then self.menu_open, self.music = false, true; probe("TM_CAM ipod")
     elseif not inside(h.menu, x, y) then self.menu_open = false end
+    return true
+  end
+  if self.music and inside(h.dock, x, y) then
+    if inside(h.dock_close, x, y) then self.music = false; play("close"); probe("TM_CAM ipod closed") end
     return true
   end
   return false
@@ -649,7 +687,7 @@ function on_input(self, action_id, action)
   if action_id ~= PRESS then return self.view ~= nil end
   local x, y = action.x, self.H - action.y
   local h = self.hits or {}
-  local mine = (self.view ~= nil or self.menu_open or inside(h.toggle, x, y)) and true or false
+  local mine = (self.view ~= nil or self.menu_open or inside(h.toggle, x, y) or (self.music and inside(h.dock, x, y))) and true or false
   if action.pressed then
     self.pressing = mine
     if mine then

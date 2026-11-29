@@ -14,6 +14,7 @@ local Rig = require "lua.rig"
 local Net = require "lua.net"
 local Outfit = require "lua.outfit"
 local C = require "lua.config"
+local A11y = require "lua.a11y"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -39,6 +40,10 @@ local PAGE_SIZE = 6
 local BUNDLED = "/assets/hall-pages/epoch-33/"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
+local AUDIO, A11Y_URL = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y"
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+-- rooms/hall/room.ts tap(): what each tap sounds like; the pedestal's own voice when it has one.
+local TAP_SOUND = { door = "click", ["help-cat-1"] = "open" }
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -484,6 +489,7 @@ function update(self, dt)
   t:set_view(vw / ww, vw)
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
+  if t:take_jump() then play("jump") end -- stage.ts: once per jump that leaves the floor
   local cx = Camera.bounded_x(t.camera_x, vw, self.min_x, self.max_x)
   if cx ~= t.camera_x then t.velocity = 0 end
   t.camera_x = cx
@@ -498,6 +504,9 @@ function update(self, dt)
   if self.frames >= 2 then
     if self.hall:wants_page(cx, self.layout) and cx >= (self.page_retry_x or -math.huge) then request_page(self) end
     sync_window(self, cx)
+    local entries = A11y.entries(self.gallery or {}, cx, vw / 2)
+    local sig = A11y.signature(entries)
+    if sig ~= self.a11y_sig then self.a11y_sig = sig; msg.post(A11Y_URL, "items", { entries = entries }) end
     sync_backdrop(self, cx)
     local work = self.art:frame(now, cx, self.pressed)
     for _, job in ipairs(work.timed_out) do probe("TM_ART_FAIL " .. job.name .. " timeout") end
@@ -568,6 +577,10 @@ function on_input(self, action_id, action)
         local item = hit.pick(self.items or fixture.items, wx, wy)
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
+        if item then
+          local sound = item.piece_id and "painting-open" or item.voice or TAP_SOUND[item.name]
+          if sound then play(sound) end
+        end
       end
     end
   elseif action_id == nil then

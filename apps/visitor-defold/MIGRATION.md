@@ -257,6 +257,17 @@ Not ported yet: cat, otter and Bruce in the hall (they export and build), ear tw
 not bones), the bow's spring, the jump pose, the shadow shrinking as a foot lifts, `layers.ts` conflicts,
 outfits from the server slot.
 
+### Characters, idle detail and the hall's scenery (stream B and after)
+
+- All four bodies: `tools/export-characters.mjs bunny cat otter bruce` also writes `main/characters/<kind>_rig.collection`. The hall has one dynamic collection factory per body and loads only the one the outfit slot names (`TM_RIG ready <kind>`). The bunny loads at start; another body replaces it when the outfit arrives, with the flat sprite in between. The smoke test runs a member per body.
+- Draw order: skinned meshes (torso, costume bodies) all stood at z 0 and the tile pass drew them in any order (the otter's dress was over the torso in one run, behind it in the next). The exporter sets their z to 0.002 x `draw_order`, the scale the rigid parts already use.
+- Idle detail: eyes get a blink joint each (meshes moved under it unchanged). The idle clip is a 16.8 s loop with `rig.ts`'s breathing, head sway, ear twitches (8 degrees, 0.36 s) and blinks (0.14 s) at fixed times within `rig.ts`'s gaps, started at a random point on each stop. Blinks only while idle; Bruce's ears are not on the ear bones, so his twitch does not show (as on the web).
+- The chest bow's spring is ported (`Rig.bow`, `Rig.plane_angle`; 4 tests) and turns the bow about its knot.
+- Archive: 3.82 MB (bunny only) to 6.29 MB with all four bodies; every body's textures are in the first download. Live Update excludes only collection proxies, so the candidate is shipping non-default bodies with 1x1 textures and streaming their PNGs like paintings (`resource.set_texture`).
+- Not yet: blinks while walking, the jump pose, shadow shrink with foot lift, `layers.ts` conflicts.
+- The cafe (counter, sign, poster, menu, thanks board, cat), the guest board (board, sign, beanbag and computer), the gift shop (counter, note, sign) and the hall's doors (gallery and forest art by `style`, an `under` door behind the floor) are drawn from `lua/hall.lua` at `cafe.ts`, `guestboard.ts`, `giftshop.ts` and `lobby-gallery-door.ts` positions (1 Lua test). Their art is streamed through the painting queue from `assets/pieces/scenery-*@<tier>.png` (3.2 MB on the server, none in the archive), so the hall atlas stays one 4096x2048 page; signs are the plaque in three slices so only its middle stretches. Checked by screenshot walking the whole hall. Not yet: the cafe cat's four-frame loop (it holds frame 1), the text the web overlays on the gift shop and signs, and tapping doors, the cat, the matcha or the computer.
+- Sound in the hall: a jump that leaves the floor plays `jump`; a tap plays `painting-open` on a painting, the pedestal's voice, `click` on the door and `open` on the help cat (`rooms/hall/room.ts`). `audio.script` logs `TM_AUDIO play <name>`. The screen-reader list follows the camera (`lua/a11y.lua` over half the view either side), posted only when it changes; checked in a browser (the two paintings in view listed, by artist).
+
 ## Phase 3: contracts and the client side
 
 - `contracts/INVENTORY.md`: every route the game calls, read from the handlers: guard, fields, answers,

@@ -61,7 +61,10 @@ end
 function on_message(self, message_id, message, sender)
   if message_id == hash("play") then
     local name = self.known[hash(message.name or "")]
-    if name and Audio.effects_gain(self.audio) > 0 then sound.play("#" .. name) end
+    if name and Audio.effects_gain(self.audio) > 0 then
+      sound.play("#" .. name)
+      probe("TM_AUDIO play " .. name)
+    end
   elseif message_id == hash("get_state") then
     msg.post(sender, "sound_state", { enabled = self.audio.enabled })
   elseif message_id == hash("toggle") then

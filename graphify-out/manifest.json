@@ -8294,9 +8294,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795917457.3799026,
-    "seen": 1795917574.902741,
-    "ast_hash": "e0d60f5f383f3435db182c524b98ba1c",
+    "mtime": 1795918875.7205503,
+    "seen": 1795918915.631684,
+    "ast_hash": "543c1c204f499d3a6deb5b6ec74cb74c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {
@@ -8563,6 +8563,138 @@
     "ast_hash": "7312699992c89e9537927066dd20ff81",
     "semantic_hash": ""
   },
+  "apps/ios-shell/capacitor.config.ts": {
+    "mtime": 1795918721.2985296,
+    "seen": 1795918915.6311355,
+    "ast_hash": "ef85e3304c5c181ddeb2cf4fe758f180",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/App/AppDelegate.swift": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.6311371,
+    "ast_hash": "66cf80b6a9ef034e815c7d0135b97e36",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/App/Assets.xcassets/AppIcon.appiconset/Contents.json": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.6311378,
+    "ast_hash": "7453c3002126811a57c38b2740f990cf",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/App/Assets.xcassets/Contents.json": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.6311386,
+    "ast_hash": "31cc68f34934a99c0b0c1bebde56309c",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/App/Assets.xcassets/Splash.imageset/Contents.json": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.6311393,
+    "ast_hash": "1162e1cddd7ea769bcacdd1aa7b4ac72",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/App/SceneDelegate.swift": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.6311398,
+    "ast_hash": "109aded755e8064cd0c2de99e039aeb5",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/CapApp-SPM/Package.swift": {
+    "mtime": 1795918747.2422585,
+    "seen": 1795918915.6311407,
+    "ast_hash": "d9068525846f6da44fcbb3d77ead9706",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/CapApp-SPM/Sources/CapApp-SPM/CapApp-SPM.swift": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.631142,
+    "ast_hash": "0d92cb44a62bc3f2d73464a2e4f9a890",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/package.json": {
+    "mtime": 1795918783.987291,
+    "seen": 1795918915.6311424,
+    "ast_hash": "af5dbc53a5775c0b198b66a5ac4a1ea3",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/outfit.lua": {
+    "mtime": 1795918812.1824994,
+    "seen": 1795918915.631179,
+    "ast_hash": "5d859b92e32a6322ecff5aee80db7eb7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/outfit_test.lua": {
+    "mtime": 1795918785.8153424,
+    "seen": 1795918915.6312065,
+    "ast_hash": "3219f9ff82e94a8cc7442fd1bc2017f7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/outfit-parity.mjs": {
+    "mtime": 1795918812.1825795,
+    "seen": 1795918915.631216,
+    "ast_hash": "8bb680441fa7076148917e42fb3d9a3b",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/README.md": {
+    "mtime": 1795918746.8762484,
+    "seen": 1795918915.6316822,
+    "ast_hash": "26b6b0e3991c9457aee62c14344c453f",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/CapApp-SPM/README.md": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.6316829,
+    "ast_hash": "d256f6b5922d4249607779141357d565",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/www/index.html": {
+    "mtime": 1795918721.3005297,
+    "seen": 1795918915.6316833,
+    "ast_hash": "c34f8575bdef57a866c5433f947fddae",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/contracts/INVENTORY.md": {
+    "mtime": 1795918735.3587081,
+    "seen": 1795918915.6316907,
+    "ast_hash": "451c9f66bd053e44789ec9418e8b0f97",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.6317105,
+    "ast_hash": "0ac741c9e1701ee14dd05ea131f7cfd8",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/App/Assets.xcassets/Splash.imageset/splash-2732x2732-1.png": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.631711,
+    "ast_hash": "958532b95c3e7d4997327dc977b80600",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/App/Assets.xcassets/Splash.imageset/splash-2732x2732-2.png": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.6317117,
+    "ast_hash": "958532b95c3e7d4997327dc977b80600",
+    "semantic_hash": ""
+  },
+  "apps/ios-shell/ios/App/App/Assets.xcassets/Splash.imageset/splash-2732x2732.png": {
+    "mtime": 1795633691.0,
+    "seen": 1795918915.6317122,
+    "ast_hash": "958532b95c3e7d4997327dc977b80600",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/net.lua": {
+    "mtime": 1795918859.7933905,
+    "seen": 1795919025.117377,
+    "ast_hash": "75785764e6ba2f1f5568d6e0302369dd",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/net_test.lua": {
+    "mtime": 1795918859.7934675,
+    "seen": 1795919025.1174066,
+    "ast_hash": "15777e7b9cd193c07689cf0794ebc377",
+    "semantic_hash": ""
+  },
   "amplify/layers/sharp/nodejs/package-lock.json": {
     "mtime": 1788074524.3847902,
     "seen": 1793477254.5391433,
@@ -8576,9 +8708,9 @@
     "semantic_hash": ""
   },
   "package-lock.json": {
-    "mtime": 1793477511.932803,
-    "seen": 1793479334.2459424,
-    "ast_hash": "b2a004765ae05047eac4c2733b741e6d",
+    "mtime": 1795918784.341347,
+    "seen": 1795918915.632269,
+    "ast_hash": "58b411a33f42836d2c27f3d7a8c63033",
     "semantic_hash": ""
   }
 }

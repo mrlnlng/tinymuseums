@@ -125,3 +125,11 @@ Gotchas the streams have hit:
   - `worktree-agent-a756dd1c2c5f69967`: mini-games
   - `worktree-agent-a3f431c73c76c804a`: economy and guest board
   - `worktree-agent-af25568e0a21f8e2d`: account, help, bug reports, NPCs, sign text
+- 2026-11-29 (fourth round, another orchestrating session): the third-launch agents had each committed a
+  first slice before a rate limit stopped them. They were resumed in their own worktrees (not reset), with
+  a resume brief telling them to commit the stopped agent's uncommitted work first, three at a time.
+  - presence: merged into gamma (`c99c4f6`), notes in MIGRATION.md and INVENTORY.md. Checks on gamma
+    after the merge: Lua 112/0, html5 build, smoke, `npm test`, typecheck all pass. Run the smoke test from
+    `apps/visitor-defold` (its dist path is relative to there).
+  - running: pond, atelier, personal rooms. Queued: mini-games, economy and guest board, account and
+    support.

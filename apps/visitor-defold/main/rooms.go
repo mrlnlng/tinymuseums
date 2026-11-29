@@ -14,3 +14,9 @@ embedded_components {
   data: "collection: \"/main/atelier/atelier.collection\"\n"
   ""
 }
+embedded_components {
+  id: "personal"
+  type: "collectionproxy"
+  data: "collection: \"/main/room/room.collection\"\n"
+  ""
+}

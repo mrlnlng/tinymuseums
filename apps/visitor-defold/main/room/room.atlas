@@ -1,0 +1,228 @@
+images {
+  image: "/assets/room/baseboard-short.png"
+}
+images {
+  image: "/assets/room/baseboard-tall.png"
+}
+images {
+  image: "/assets/room/ceiling.png"
+}
+images {
+  image: "/assets/room/door.png"
+}
+images {
+  image: "/assets/room/door-sign-closed.png"
+}
+images {
+  image: "/assets/room/door-sign-open.png"
+}
+images {
+  image: "/assets/room/floor.png"
+}
+images {
+  image: "/assets/room/floor-wear.png"
+}
+images {
+  image: "/assets/room/name-sign.png"
+}
+images {
+  image: "/assets/room/prop-ammonite-display.png"
+}
+images {
+  image: "/assets/room/prop-armchair.png"
+}
+images {
+  image: "/assets/room/prop-attic-window.png"
+}
+images {
+  image: "/assets/room/prop-bare-bulb.png"
+}
+images {
+  image: "/assets/room/prop-boards.png"
+}
+images {
+  image: "/assets/room/prop-broom.png"
+}
+images {
+  image: "/assets/room/prop-cabinet.png"
+}
+images {
+  image: "/assets/room/prop-carpet.png"
+}
+images {
+  image: "/assets/room/prop-cat.png"
+}
+images {
+  image: "/assets/room/prop-chair.png"
+}
+images {
+  image: "/assets/room/prop-cobweb.png"
+}
+images {
+  image: "/assets/room/prop-column.png"
+}
+images {
+  image: "/assets/room/prop-cubby.png"
+}
+images {
+  image: "/assets/room/prop-dust.png"
+}
+images {
+  image: "/assets/room/prop-faded-floral-carpet.png"
+}
+images {
+  image: "/assets/room/prop-fish-blobfish.png"
+}
+images {
+  image: "/assets/room/prop-fish-crab.png"
+}
+images {
+  image: "/assets/room/prop-fish-puffer.png"
+}
+images {
+  image: "/assets/room/prop-fish-star-snapper.png"
+}
+images {
+  image: "/assets/room/prop-gallery-runner.png"
+}
+images {
+  image: "/assets/room/prop-gold-frame.png"
+}
+images {
+  image: "/assets/room/prop-hanger.png"
+}
+images {
+  image: "/assets/room/prop-jewelry-box.png"
+}
+images {
+  image: "/assets/room/prop-lily-stitch-rug.png"
+}
+images {
+  image: "/assets/room/prop-midnight-study.png"
+}
+images {
+  image: "/assets/room/prop-mirror.png"
+}
+images {
+  image: "/assets/room/prop-moonwake-rug.png"
+}
+images {
+  image: "/assets/room/prop-mug.png"
+}
+images {
+  image: "/assets/room/prop-old-canvases.png"
+}
+images {
+  image: "/assets/room/prop-old-paint.png"
+}
+images {
+  image: "/assets/room/prop-opening-night-invite.png"
+}
+images {
+  image: "/assets/room/prop-paint-stained-palette.png"
+}
+images {
+  image: "/assets/room/prop-painting.png"
+}
+images {
+  image: "/assets/room/prop-patchwork-mat.png"
+}
+images {
+  image: "/assets/room/prop-peeling-paper.png"
+}
+images {
+  image: "/assets/room/prop-perfume.png"
+}
+images {
+  image: "/assets/room/prop-pillow-blue.png"
+}
+images {
+  image: "/assets/room/prop-pillow-red.png"
+}
+images {
+  image: "/assets/room/prop-plant.png"
+}
+images {
+  image: "/assets/room/prop-portrait-bunny.png"
+}
+images {
+  image: "/assets/room/prop-portrait-jiji.png"
+}
+images {
+  image: "/assets/room/prop-portrait-otter.png"
+}
+images {
+  image: "/assets/room/prop-portrait-wink.png"
+}
+images {
+  image: "/assets/room/prop-pressed-fern.png"
+}
+images {
+  image: "/assets/room/prop-reading-lamp.png"
+}
+images {
+  image: "/assets/room/prop-round-table.png"
+}
+images {
+  image: "/assets/room/prop-rug.png"
+}
+images {
+  image: "/assets/room/prop-shelf.png"
+}
+images {
+  image: "/assets/room/prop-side-table.png"
+}
+images {
+  image: "/assets/room/prop-sketchbooks.png"
+}
+images {
+  image: "/assets/room/prop-stain.png"
+}
+images {
+  image: "/assets/room/prop-storeroom-letter.png"
+}
+images {
+  image: "/assets/room/prop-studio-stripe-carpet.png"
+}
+images {
+  image: "/assets/room/prop-tulip-vase.png"
+}
+images {
+  image: "/assets/room/prop-wall-hooks.png"
+}
+images {
+  image: "/assets/room/prop-wall-shelf.png"
+}
+images {
+  image: "/assets/room/prop-window.png"
+}
+images {
+  image: "/assets/room/soft.png"
+}
+images {
+  image: "/assets/room/wall-wear.png"
+}
+images {
+  image: "/assets/room/wallpaper-blue-floral.png"
+}
+images {
+  image: "/assets/room/wallpaper-cream.png"
+}
+images {
+  image: "/assets/room/wallpaper-ornate.png"
+}
+images {
+  image: "/assets/room/wallpaper-peach-stripes.png"
+}
+images {
+  image: "/assets/room/wallpaper-pink-stripes.png"
+}
+images {
+  image: "/assets/room/wallpaper-plaster.png"
+}
+images {
+  image: "/assets/room/white.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

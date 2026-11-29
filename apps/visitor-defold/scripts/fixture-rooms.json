@@ -1,0 +1,248 @@
+{
+ "closet": {
+  "slug": "r-closet",
+  "theme": "cozy",
+  "placements": [
+   {
+    "id": "finish-wallpaper",
+    "kind": "finish",
+    "ref": "wallpaper-plaster",
+    "zone": "wallpaper",
+    "x": 0
+   },
+   {
+    "id": "finish-baseboard",
+    "kind": "finish",
+    "ref": "baseboard-short",
+    "zone": "baseboard",
+    "x": 0
+   },
+   {
+    "id": "starter-hooks",
+    "kind": "prop",
+    "ref": "wall-hooks",
+    "zone": "wall",
+    "x": 3.6,
+    "y": 1.55
+   },
+   {
+    "id": "starter-cubby",
+    "kind": "prop",
+    "ref": "cubby",
+    "zone": "floor",
+    "x": 4.6
+   },
+   {
+    "id": "starter-bulb",
+    "kind": "prop",
+    "ref": "bare-bulb",
+    "zone": "wall",
+    "x": 6.2,
+    "y": 2.3
+   },
+   {
+    "id": "starter-window",
+    "kind": "prop",
+    "ref": "attic-window",
+    "zone": "wall",
+    "x": 8,
+    "y": 2.25
+   },
+   {
+    "id": "mess-cobweb-door",
+    "kind": "mess",
+    "ref": "cobweb",
+    "zone": "wall",
+    "x": 0.6,
+    "y": 2.85
+   },
+   {
+    "id": "mess-cobweb-corner",
+    "kind": "mess",
+    "ref": "cobweb",
+    "zone": "wall",
+    "x": 11.4,
+    "y": 2.85,
+    "flip": true
+   },
+   {
+    "id": "mess-peeling",
+    "kind": "mess",
+    "ref": "peeling-paper",
+    "zone": "wall",
+    "x": 6.6,
+    "y": 1.3
+   },
+   {
+    "id": "mess-stain",
+    "kind": "mess",
+    "ref": "stain",
+    "zone": "wall",
+    "x": 4.4,
+    "y": 2.25
+   },
+   {
+    "id": "mess-canvases",
+    "kind": "mess",
+    "ref": "old-canvases",
+    "zone": "floor",
+    "x": 9.6
+   },
+   {
+    "id": "mess-paint",
+    "kind": "mess",
+    "ref": "old-paint",
+    "zone": "floor",
+    "x": 7.8
+   },
+   {
+    "id": "mess-dust",
+    "kind": "mess",
+    "ref": "dust",
+    "zone": "floor",
+    "x": 6.4
+   },
+   {
+    "id": "mess-boards",
+    "kind": "mess",
+    "ref": "boards",
+    "zone": "wall",
+    "x": 11,
+    "y": 0.1
+   },
+   {
+    "id": "mess-wall-wear",
+    "kind": "mess",
+    "ref": "wall-wear",
+    "zone": "wall",
+    "x": 6,
+    "y": 1
+   },
+   {
+    "id": "mess-floor-wear",
+    "kind": "mess",
+    "ref": "floor-wear",
+    "zone": "floor",
+    "x": 6
+   }
+  ],
+  "ownerName": "Rosy Crayon",
+  "open": true,
+  "canEdit": false,
+  "width": 12
+ },
+ "cozy": {
+  "slug": "r-cozy",
+  "theme": "cozy",
+  "placements": [
+   {
+    "id": "fin-wall",
+    "kind": "finish",
+    "ref": "wallpaper-blue-floral",
+    "zone": "wallpaper",
+    "x": 0
+   },
+   {
+    "id": "fin-base",
+    "kind": "finish",
+    "ref": "baseboard-tall",
+    "zone": "baseboard",
+    "x": 0
+   },
+   {
+    "id": "p-gold",
+    "kind": "prop",
+    "ref": "gold-frame",
+    "zone": "wall",
+    "x": 3,
+    "y": 1.5
+   },
+   {
+    "id": "p-otter",
+    "kind": "prop",
+    "ref": "portrait-otter",
+    "zone": "wall",
+    "x": 4.4,
+    "y": 1.8
+   },
+   {
+    "id": "p-fern",
+    "kind": "prop",
+    "ref": "pressed-fern",
+    "zone": "wall",
+    "x": 5.4,
+    "y": 1.6
+   },
+   {
+    "id": "p-bulb",
+    "kind": "prop",
+    "ref": "bare-bulb",
+    "zone": "wall",
+    "x": 3.7,
+    "y": 2.3
+   },
+   {
+    "id": "p-koi",
+    "kind": "prop",
+    "ref": "fish-golden-koi",
+    "zone": "wall",
+    "x": 7.2,
+    "y": 1.6
+   },
+   {
+    "id": "p-window",
+    "kind": "prop",
+    "ref": "window",
+    "zone": "wall",
+    "x": 9,
+    "y": 1
+   },
+   {
+    "id": "p-rug",
+    "kind": "prop",
+    "ref": "faded-floral-carpet",
+    "zone": "floor",
+    "x": 3.6
+   },
+   {
+    "id": "p-side",
+    "kind": "prop",
+    "ref": "side-table",
+    "zone": "floor",
+    "x": 5.6
+   },
+   {
+    "id": "p-plant",
+    "kind": "prop",
+    "ref": "plant",
+    "zone": "floor",
+    "x": 6.6
+   },
+   {
+    "id": "p-arm",
+    "kind": "prop",
+    "ref": "armchair",
+    "zone": "floor",
+    "x": 8.2
+   },
+   {
+    "id": "p-cat",
+    "kind": "prop",
+    "ref": "cat",
+    "zone": "floor",
+    "x": 10.2
+   },
+   {
+    "id": "p-round",
+    "kind": "prop",
+    "ref": "round-table",
+    "zone": "floor",
+    "x": 12
+   }
+  ],
+  "ownerName": "Humble Locket",
+  "open": true,
+  "canEdit": false,
+  "width": 20
+ }
+}

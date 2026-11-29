@@ -32,6 +32,7 @@ function init(self)
   self.cycles = 0
   -- The rooms this build has (a collection proxy each in main/rooms.go); a door to any other stays shut.
   Session.rooms = { hall = true, atelier = true }
+  Session.rooms.personal = true -- a member's room, named by Session.room_slug (main/room/room.script)
   -- Rooms call these from their own scripts. Posted, so the proxies' replies (proxy_loaded, proxy_unloaded)
   -- come back here and not to the room that asked.
   local me = msg.url("#")

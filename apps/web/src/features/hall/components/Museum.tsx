@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'motion/react'
-import type { HallSliceDto } from '@tiny/core'
+import type { StableHallSliceDto } from '@tiny/core'
 import PinnedNotes from '@/features/guestboard/components/PinnedNotes'
 import { useGuestNotes } from '@/features/guestboard/hooks/useGuestNotes'
 import AtelierLoading from '@/features/hall/components/AtelierLoading'
@@ -43,13 +43,13 @@ const ColorRecall = dynamic(loadColorRecall, { ssr: false })
 const HallArranger = dynamic(loadHallArranger, { ssr: false })
 
 interface MuseumProps {
-  initialSlice: HallSliceDto
+  initialSlice: StableHallSliceDto
   /** The hall door the visitor came through, or null for the front door. */
   arrival: string | null
 }
 
 /** Repeats the hall's paintings with `?paintings=N` on gamma and in development, never in production. */
-function stretchedForTesting(slice: HallSliceDto): HallSliceDto {
+function stretchedForTesting(slice: StableHallSliceDto): StableHallSliceDto {
   const gamma = process.env.NEXT_PUBLIC_TEST_SWITCHES === 'on'
   const switchesOn = process.env.NODE_ENV !== 'production' || gamma
   if (!switchesOn || typeof window === 'undefined' || slice.slots.length === 0) return slice

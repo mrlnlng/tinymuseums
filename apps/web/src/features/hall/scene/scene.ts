@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { ViewArt } from '@/features/rooms/hall/opening'
-import type { HallPieceDto, HallSliceDto } from '@tiny/core'
+import type { HallPieceDto, StableHallSliceDto } from '@tiny/core'
 import { disposeDisplayTexture, loadDisplayTexture, prefersAvif, type Assets } from './assets'
 import { FIRST_PAINTING_MARK } from '@/shared/lib/vitals-marks'
 import { CONFIG } from './config'
@@ -74,6 +74,8 @@ export class HallScene {
   totalSlots = 0
 
   private slots = new Map<number, SlotRuntime>()
+  /** Withdrawn slots' wall widths: they keep their place, with nothing drawn or tappable. */
+  private withdrawn = new Map<number, number>()
   private mounted = new Map<number, MountedDisplay>()
   private inFlight = 0
   private disposed = false
@@ -97,15 +99,16 @@ export class HallScene {
     this.coin = createHiddenCoin(assets)
   }
 
-  ingestSlice(slice: HallSliceDto): void {
+  ingestSlice(slice: StableHallSliceDto): void {
     this.epochId = slice.epochId
     this.nextIndex = slice.nextIndex
     this.totalSlots = slice.totalSlots
     this.coin.choose(slice.totalSlots)
 
     for (const slot of slice.slots) {
-      if (this.slots.has(slot.index)) continue
-      this.slots.set(slot.index, { index: slot.index, piece: slot.display, status: 'idle' })
+      if (this.slots.has(slot.index) || this.withdrawn.has(slot.index)) continue
+      if (slot.display) this.slots.set(slot.index, { index: slot.index, piece: slot.display, status: 'idle' })
+      else this.withdrawn.set(slot.index, slot.canvas ? slot.canvas.w * CONFIG.piece.scale : 0)
     }
 
     this.rebuildLayout()
@@ -113,8 +116,9 @@ export class HallScene {
 
   private rebuildLayout(): void {
     const widths: number[] = []
-    for (let i = 0; this.slots.has(i); i++) {
-      widths.push(wallSize(this.slots.get(i)!.piece).width)
+    for (let i = 0; this.slots.has(i) || this.withdrawn.has(i); i++) {
+      const slot = this.slots.get(i)
+      widths.push(slot ? wallSize(slot.piece).width : this.withdrawn.get(i)!)
     }
     const isComplete = this.nextIndex === null && widths.length === this.totalSlots
     this.layout = computeLayout(widths, isComplete, hallDoorSpans())

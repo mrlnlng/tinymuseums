@@ -16,6 +16,9 @@ esac
 out="${2:-dist/$1}"
 mkdir -p "$out"
 set -x
+# One build directory per platform: bob compiles shaders per target, and a shared build/default let an
+# iOS build's shaders end up in an HTML5 bundle (the sprite shader failed to load).
 toolchain/java -jar toolchain/bob.jar --platform "$platform" --variant "${VARIANT:-release}" --archive \
+  --output "build/$platform" \
   ${SETTINGS:+--settings "$SETTINGS"} \
   --bundle-output "$out" resolve build bundle

@@ -11,6 +11,8 @@ local Pointer = require "lua.pointer"
 local Clock = require "lua.clock"
 local Session = require "main.session"
 local Rig = require "lua.rig"
+local Net = require "lua.net"
+local Outfit = require "lua.outfit"
 local C = require "lua.config"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
@@ -222,8 +224,59 @@ local function sync_backdrop(self, cx)
   end
 end
 
--- The rig: walk clip driven by cursor (rig.ts sets the clip time itself), every costume part off
--- until the outfit says otherwise.
+-- What the rig wears: the member's outfit slot when one has arrived, else nothing.
+local function apply_outfit(self)
+  if not self.rig_model then return end
+  local o = self.outfit or {}
+  local enabled = Rig.costumes(bunny_rig.parts, o.dress, o.bow, o.top)
+  for node, on in pairs(enabled) do
+    if not pcall(model.set_mesh_enabled, self.rig_model, node, on) and node ~= "bowtie" then probe("TM_RIG no mesh " .. node) end
+  end
+  for _, p in ipairs(self.pins or {}) do msg.post(p.url, enabled[p.name] == false and "disable" or "enable") end
+  probe(("TM_RIG outfit %s %s %s"):format(o.dress or "-", o.bow or "-", o.top or "-"))
+end
+
+-- JSON null as lua/outfit.lua's NULL (a Lua table cannot hold nil).
+local function denull(v)
+  if v == json.null then return Outfit.NULL end
+  if type(v) == "table" then for k, x in pairs(v) do v[k] = denull(x) end end
+  return v
+end
+
+local function decode(body)
+  local ok, value = pcall(json.decode, body or "", { decode_null_as_userdata = true })
+  return ok and denull(value) or nil
+end
+
+-- Who is signed in, and what they wear (plan 4.2-4.4). On the web the page's own cookie identifies the
+-- member; lua/net.lua adds X-TM-Member, drops answers from before an account change and retries reads.
+local function load_member(self)
+  local room_gen = Session.gen
+  local function transport(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r)
+      if room_gen == Session.gen then done(r.status, r.response, r.headers) end
+    end, headers, body)
+  end
+  self.net = Net.new(transport, self.api_base)
+  self.net:request({ path = "api/me", done = function(me)
+    local member = me.outcome == "ok" and decode(me.body) or nil
+    local id = type(member) == "table" and type(member.member) == "table" and member.member.id or nil
+    if type(id) ~= "string" then return probe("TM_MEMBER none") end
+    self.net:set_member(id)
+    probe("TM_MEMBER " .. id)
+    self.net:request({ path = "api/me/slots", done = function(r)
+      local slots = r.outcome == "ok" and decode(r.body) or nil
+      local stored = type(slots) == "table" and type(slots.slots) == "table" and slots.slots.outfit or nil
+      local doc = type(stored) == "table" and type(stored.version) == "number" and Outfit.upgrade(stored.version, stored.doc) or nil
+      if not doc then return probe("TM_RIG outfit none") end
+      local _, dress, bow, top = Outfit.worn(doc)
+      self.outfit = { dress = dress, bow = bow, top = top }
+      apply_outfit(self)
+    end })
+  end })
+end
+
+-- The rig: walk clip driven by cursor (rig.ts sets the clip time itself), dressed by apply_outfit.
 local function rig_loaded(self, ids)
   local rig = ids[hash("/rig")]
   self.rig_go = rig
@@ -232,21 +285,17 @@ local function rig_loaded(self, ids)
   go.set_parent(rig, "bunny", false)
   model.play_anim(self.rig_model, "idle", go.PLAYBACK_LOOP_FORWARD)
   self.rig_anim = "idle"
-  local enabled = Rig.costumes(bunny_rig.parts, nil, nil, nil)
-  for node, on in pairs(enabled) do
-    if not pcall(model.set_mesh_enabled, self.rig_model, node, on) and node ~= "bowtie" then probe("TM_RIG no mesh " .. node) end
-  end
   -- Painted pieces pinned to a bone (rig.ts wear / chestBow), placed by the exporter in bone space.
   self.pins = {}
   for _, pin in ipairs(bunny_rig.pins) do
     local id = ids[hash("/" .. pin.name)]
     local url = msg.url(nil, id, "sprite")
     go.set(url, "size", vmath.vector3(pin.w, pin.h, 0))
-    if enabled[pin.name] == false then msg.post(url, "disable") end
-    self.pins[#self.pins + 1] = { id = id, url = url, bone = model.get_go(self.rig_model, pin.bone),
+    self.pins[#self.pins + 1] = { name = pin.name, id = id, url = url, bone = model.get_go(self.rig_model, pin.bone),
       q = vmath.quat(pin.q[1], pin.q[2], pin.q[3], pin.q[4]), at = vmath.vector4(pin.x, pin.y, pin.z, 1) }
   end
   msg.post("bunny#sprite", "disable")
+  apply_outfit(self)
   probe("TM_RIG ready")
 end
 
@@ -367,6 +416,7 @@ function update(self, dt)
     self.art_base = base("tiny.art_base")
     self.api_base = base("tiny.api_base")
     if not self.art_base then probe("TM_ART_FAIL all no art base") end
+    if self.api_base then load_member(self) end
   end
   for i = #self.shown, 1, -1 do
     local j = table.remove(self.shown, i)
@@ -374,6 +424,7 @@ function update(self, dt)
       ms(j.requested, j.responded), j.decode_ms, j.upload_ms, ms(j.ended, now), Art.CONFIG.tiers[j.tier], j.size, ms(j.added, j.requested)))
   end
   if self.quality then self.quality.sample(dt * 1000, self.age > SETTLE_SECONDS) end
+  if self.net then self.net:update(dt) end
 
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)

@@ -6,7 +6,9 @@
 //   - screenshots the start, the walked and the gallery view;
 //   - expects a TM_ART line for every streamed painting, and the painting tap only after its TM_ART;
 //   - then reloads with one painting's URL answering 404, expecting TM_ART_FAIL for it, the other
-//     paintings still arriving, its bundled placeholder frame on screen and the door tap still working.
+//     paintings still arriving, its bundled placeholder frame on screen and the door tap still working;
+//   - then reloads as a signed-in member whose outfit slot says Kiki (dress and bow), expecting the rig to
+//     wear it (TM_RIG outfit kiki kiki -) and screenshotting it.
 // Paintings are served from assets/pieces at /pieces/ (every size tier), as the web host would. ART_DELAY_MS=<ms> holds
 // each painting response back that long, to check slow-network behaviour.
 // Tap points come from main/hit.lua + main/fixture.lua themselves (run under the pinned LuaJIT), and
@@ -80,9 +82,17 @@ const pieces = join(app, 'assets/pieces')
 const artDelay = Number(process.env.ART_DELAY_MS ?? 0)
 // URL path -> file for /pieces/; the 404 run renames one entry here, never the file on disk.
 let pieceMap = {}
+// The signed-in member the fixture server reports (run 3), or nobody.
+let member = null
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
+  if (path === '/api/me') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ member: member ? { id: member, email: 'm@example.test' } : null }))
+  if (path === '/api/me/slots') {
+    if (!member || req.headers['x-tm-member'] !== member) return res.writeHead(409).end()
+    const outfit = { character: { v: 'bunny', at: 1 }, costume: { v: 'kiki', at: 2 }, bow: { v: 'kiki', at: 2 }, top: { v: null, at: 0 } }
+    return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ slots: { outfit: { version: 3, doc: outfit } } }))
+  }
   if (path === '/api/hall') {
     const body = hallPage(req.url)
     return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end()
@@ -103,12 +113,12 @@ const fixtureMedia = join(app, 'out/fixture-media/pieces')
 const mapAll = () => Object.fromEntries([fixtureMedia, pieces].flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-let page, errors, picks, taps, art, artFail
+let page, errors, picks, taps, art, artFail, outfits
 let expect404 = false
 
 async function open() {
   page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
-  errors = []; picks = []; taps = []; art = {}; artFail = {}
+  errors = []; picks = []; taps = []; art = {}; artFail = {}; outfits = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => {
     const text = m.text().trim()
@@ -117,6 +127,7 @@ async function open() {
     else if (tag === 'TM_TAP') taps.push([Number(a), Number(b)])
     else if (tag === 'TM_ART') art[a] = Number(b)
     else if (tag === 'TM_ART_FAIL') artFail[a] = text
+    else if (tag === 'TM_RIG' && a === 'outfit') outfits.push(text)
     else if (/Failed to load resource: the server responded with a status of 404/.test(text) && expect404) return
     // Defold 1.14.1 logs this once per resource.create_atlas call although the atlas is created and
     // draws (checked by the TM_ART markers, the gallery screenshot and the painting tap).
@@ -224,8 +235,20 @@ await walkTo(points.startX, 0.3)
 passed = (await tap('door after the failed painting', points.door, points.startX, 'door')) && passed
 await page.close()
 
+// Run 3: a signed-in member whose outfit slot says Kiki.
+member = 'member-1'
+expect404 = false
+pieceMap = mapAll()
+const run2Errors = errors.length
+await open()
+const dressed = await waitFor(() => outfits.some((line) => line === 'TM_RIG outfit kiki kiki -'), artWait)
+passed = check(dressed, `the member's outfit is worn: ${outfits.join(' | ') || '(no TM_RIG outfit)'}`) && passed
+await page.waitForTimeout(1000)
+await page.screenshot({ path: `${out}/html5-outfit.png` })
+await page.close()
+
 await browser.close()
 server.close()
 if (errors.length) console.error('run 2 errors:\n' + errors.join('\n'))
-if (!passed || errors.length || run1Errors) process.exit(1)
+if (!passed || errors.length || run1Errors || run2Errors) process.exit(1)
 console.log(`ok: ${out}/html5-portrait.png, ${out}/html5-portrait-walked.png, ${out}/html5-gallery.png, ${out}/html5-placeholder.png`)

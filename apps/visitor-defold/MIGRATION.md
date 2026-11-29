@@ -21,7 +21,7 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
 | 0 · portable foundation | Done on this host. CI workflow written (`.github/workflows/defold.yml`), not yet run on GitHub |
 | 1 · engine core | Mostly done. Open: the decode stall (below), separate world and interface scaling (no interface exists yet), on-device numbers |
 | 2 · characters, look, interface | The bunny rig walks the hall with its chest bow; costumes switch by mesh. Other bodies, shadows, idle motion, interface, audio, accessibility open |
-| 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client, server sign-in for installed apps and native presence tickets (awaiting review), members' letters synced, photo uploads idempotent, replaced media retired after 30 days. Manifests and wiring into the game not started |
+| 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client, server sign-in for installed apps and native presence tickets (awaiting review), members' letters synced, photo uploads idempotent, replaced media retired after 30 days. The hall reads the member's outfit on the web. Manifests not started |
 | 4-7 | Not started |
 
 ## Phase 0
@@ -272,8 +272,15 @@ outfits from the server slot.
 - Unrelated and already failing before these changes: the database test "starting over puts a full-size
   room back to a new closet" (expects 6, gets 12).
 
-Not wired into the game yet: the hall does not sign in, read the outfit slot or use `lua/net.lua`; on the
-web that needs the same-origin page bridge (plan 4.2), which has no server change.
+In the game: on the web the hall asks `GET /api/me` (the page's own cookie) and, for a member,
+`GET /api/me/slots` through `lua/net.lua`, upgrades the outfit with `lua/outfit.lua` and dresses the rig
+(`TM_RIG outfit <dress> <bow> <top>`). The smoke test's third run serves a member wearing Kiki and checks
+it (`out/smoke/html5-outfit.png`). Not yet: signing in from inside the game, the native token flow on
+iOS and Windows, writing the outfit back, characters other than the bunny.
+
+Build note: `scripts/build.sh` keeps one bob build directory per platform (`build/<platform>`). With one
+shared `build/default`, an iOS Simulator build left shaders an HTML5 build then bundled, and the sprite
+shader failed to load.
 
 ## Commands
 

@@ -405,6 +405,42 @@ Build note: `scripts/build.sh` keeps one bob build directory per platform (`buil
 shared `build/default`, an iOS Simulator build left shaders an HTML5 build then bundled, and the sprite
 shader failed to load.
 
+## Phase 4 and 5: the journey and the features
+
+- **Real paintings in production** (`ad6566d`): Defold decodes PNG and JPEG only, and the server rendered
+  frames as WebP and AVIF, so the hall drew only the fixture's bundled paintings. The worker now also
+  stores each frame as lossless PNG at 640 and 1024 px long edge (`<frame>@<tier>.png`, beside the .webp).
+  It retires them with the frame and keeps them while a piece names it. `GET /api/hall` slots carry
+  `image.pngUrls` and artist pieces `framePngUrls` (`{ "640": url, "1024": url }`), and the hall fetches
+  them when a page names them. `FRAME_VERSION` 6 to 7: the worker re-renders every frame once, so every
+  frame key and the hall revision change (old files kept 30 days). 1 database test renders a real frame
+  and checks both tiers.
+- **The painting viewer** (`0889829`), the web's Walkthrough: tapping a painting opens it over the hall.
+  - **Look:** the curtain and beam backdrop (`tools/export-ui.mjs` renders it from the wallpaper and
+    valance with museum.css's gradients), the title in Beth Ellen, the framed piece (its 1024 PNG), and
+    the plaque in Sniglet. The fonts come from google/fonts at pinned commits, with their OFL texts in
+    `assets/fonts/`. The plaque text scrolls by drag, with the "more" arrow, and the owl's column and the
+    no-photos mark are there too.
+  - **Behaviour:**
+    - arrows and the keys step through the artist's wall (`GET /api/artists/<slug>/pieces`, in
+      orderIndex order, only pieces with PNG tiers);
+    - Shop print and Get wallpaper open the system browser;
+    - close with the X, Escape or Android's Back;
+    - the `piece_view` event is posted;
+    - the settings button stays above it (render order).
+  - **Checks:** `lua/viewer.lua` is the layout, and 3 tests hold it within 0.6 px of the boxes the web
+    viewer measured at 390x844. Screenshots match side by side. The smoke test opens it on the tapped
+    piece, waits for its picture and the wall, and closes it with Escape.
+  - **Not done:** the slide between pieces, drop shadows, swipe to step, and the screen-reader text for
+    the open piece.
+- Fixed: the screen-reader bridge threw when no artwork was in view (`json.encode` writes an empty list
+  as `{}`).
+- Hall doors are tappable (`e8960fc`). A door enters its room through `Session.enter(door.to)` once
+  `Session.rooms` (main/rooms.script) lists it; until then `TM_DOOR <room> shut`.
+- The remaining features are being ported in parallel streams: the pond, presence, the atelier and
+  outfit saving, personal rooms and letters, the mini-games, the economy and guest board, and the
+  account, help, bug reports, NPCs and sign text.
+
 ## Commands
 
 From `apps/visitor-defold`:

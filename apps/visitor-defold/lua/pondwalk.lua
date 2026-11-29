@@ -57,6 +57,7 @@ M.LEFT_X = -(L.left.w - L.left.overlap) * M.SCENE_WIDTH
 -- landmarks.ts
 M.FOREST_GATE = { x = -5.6, arrival_x = -4.85, reach = 0.6 }
 M.MIN_X, M.MAX_X = M.FOREST_GATE.x, 13
+M.ROOM_MAX_X = 12.6 -- packages/core rooms/doors.ts DOOR_ROOMS pond maxX
 M.EXIT_X, M.ARRIVE_X = M.FOREST_GATE.x, M.FOREST_GATE.arrival_x
 M.SPOT_REACH, M.PATH_REACH, M.PATH_NEAR = 0.65, 0.6, 0.35
 M.STAND_DEPTH = M.PROP_DEPTH * 0.86
@@ -76,6 +77,34 @@ M.LANDMARKS = {
     path = { foot = 11.4, end_x = 12.6, sway = -0.28, width = 0.95 }, stand_x = 11.3,
     title = "Fish journal", description = "Your catches & discoveries" },
 }
+
+-- Doors placed from the studio (GET /api/bootstrap?pond=1 pond.doors) stand on the bank like the gate
+-- (room.ts placedDoors): replaced in M.LANDMARKS on each room load. door-art.ts: forest is the gate's picture.
+local DOOR_ART = { forest = { "forest-door", 920 / 1369 }, front = { "front-door", 633 / 858 } }
+local GALLERY_ART = { "gallery-door", 448 / 640 }
+M.DOOR_CLEAR = 0.85
+function M.set_doors(doors)
+  for i = #M.LANDMARKS, 1, -1 do if M.LANDMARKS[i].door then table.remove(M.LANDMARKS, i) end end
+  local placed = {}
+  for _, d in ipairs(doors or {}) do
+    if type(d) == "table" and d.id ~= "hall" and type(d.x) == "number" and type(d.to) == "string" then
+      local art = DOOR_ART[d.style] or GALLERY_ART
+      -- doors.ts doorDefs: arriving, the visitor steps away from the nearer wall.
+      local clear = d.x + M.DOOR_CLEAR <= M.ROOM_MAX_X + M.DOOR_CLEAR / 2 and d.x + M.DOOR_CLEAR or d.x - M.DOOR_CLEAR
+      local lm = { kind = "exit", x = d.x, depth = 0, width = 1.6 * (tonumber(d.scale) or 1), aspect = art[2], image = art[1],
+        door = { id = d.id, to = d.to, clear_x = clear }, title = d.label or "A door", description = "A door" }
+      M.LANDMARKS[#M.LANDMARKS + 1] = lm
+      placed[#placed + 1] = lm
+    end
+  end
+  return placed
+end
+-- The placed door a visitor coming from room `from` walks in through.
+function M.arrival_door(from)
+  if not from or from == "hall" then return nil end
+  for _, lm in ipairs(M.LANDMARKS) do if lm.door and lm.door.to == from then return lm end end
+  return nil
+end
 
 -- Where a landmark's sprite sits once depth has shrunk and raised it.
 function M.placement(lm)
@@ -210,6 +239,9 @@ end
 function M.nearest(x, depth, free)
   if depth > M.BANK_DEPTH then return nil end
   if math.abs(x - M.EXIT_X) < M.FOREST_GATE.reach then return { kind = "exit" } end
+  for _, lm in ipairs(M.LANDMARKS) do
+    if lm.door and math.abs(x - lm.x) < M.FOREST_GATE.reach then return { kind = "exit", door = lm.door } end
+  end
   local best, gap = nil, M.SPOT_REACH
   for i, s in ipairs(M.SPOTS) do
     local g = math.abs(s.x - x)

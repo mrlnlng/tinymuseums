@@ -43,6 +43,12 @@ images {
 images {
   image: "/assets/pond/white.png"
 }
+images {
+  image: "/assets/pond/gallery-door.png"
+}
+images {
+  image: "/assets/pond/front-door.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

@@ -131,6 +131,11 @@ async function pond(req, res, path) {
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
+  // The pond's own doors (?pond=1): one placed from the studio, through to the atelier.
+  if (path === '/api/bootstrap' && req.url.includes('pond=1')) {
+    return json(res, 200, { ...JSON.parse(bootstrap()), pond: { doors: [{ id: 'hall', x: -5.6, to: 'hall', style: 'forest', scale: 1 },
+      { id: 'pond-atelier', x: -3.4, to: 'atelier', style: 'gallery', scale: 1, width: 1.12, height: 1.6, under: false }] } })
+  }
   if (path === '/api/bootstrap') return res.writeHead(200, { 'content-type': 'application/json' }).end(bootstrap())
   if (path === '/api/hall') return res.writeHead(200, { 'content-type': 'application/json' }).end(hallPage(req.url))
   if (path === '/api/me') return json(res, 200, { member: member ? { id: member } : null })
@@ -475,6 +480,12 @@ await pshot('guest-shop')
 await panel('shop_tab odds', null, 'guest-odds')
 await hook('__tmPanel', 'close')
 await waitLine('TM_PANEL closed')
+lines.length = 0
+await hook('__tmPond', 'from atelier')
+check(await waitLine('TM_POND arrive pond-atelier -2.55', 5000), 'p2b: coming from the atelier, the visitor arrives beside its placed door')
+await page.waitForTimeout(1500)
+await pshot('placed-door')
+check(everLines.includes('TM_POND door pond-atelier atelier'), 'p2b: the studio-placed door stands on the bank (GET /api/bootstrap?pond=1)')
 await hook('__tmPond', 'fail')
 check(await waitLine('TM_POND error'), 'p2b: the error page')
 await page.waitForTimeout(500)
@@ -482,6 +493,12 @@ await pshot('room-error')
 lines.length = 0
 await press(W / 2, H - 34)
 check(await waitLine('TM_ROOM enter hall', 15000), 'p2b: a tap on the error goes back to the museum')
+lines.length = 0
+await hook('__tmRoom', 'pond')
+check(await waitLine('TM_POND loaded', 20000), 'p2b: the pond again')
+await hook('__tmPond', 'door pond-atelier')
+check(await waitLine('TM_POND leave atelier', 20000), 'p2b: walks to the placed door and through it')
+check(await waitLine('TM_ROOM enter atelier', 20000), 'p2b: into the atelier')
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`)
 
 if (failed) console.log(lines.filter((l) => !l.startsWith('TM_STATS')).slice(-16).join('\n'))

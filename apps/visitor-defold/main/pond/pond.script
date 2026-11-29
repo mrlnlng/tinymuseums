@@ -163,15 +163,40 @@ local function approach(self, lm)
   walk_to(self, lm.stand_x, W.STAND_DEPTH, function() open_panel(self, lm) end, lm, W.approach_via(lm, self.walker:depth()))
 end
 
-local function leave(self)
+-- Out by the forest gate, or through a door placed on the bank (door: its landmark's door) (room.ts leave()).
+local function leave(self, door)
+  local to = door and door.to or "hall"
+  local at = door and door.lm.x or W.EXIT_X
   local function go_out()
     if busy(self) then return end
-    probe("TM_POND leave hall")
-    play("click")
-    Session.enter("hall")
+    probe("TM_POND leave " .. to)
+    if Session.rooms and Session.rooms[to] then
+      play("click")
+      Session.from = "pond"
+      Session.enter(to)
+    end
   end
-  if self.walker:depth() > W.BANK_DEPTH or math.abs(self.walker:x() - W.EXIT_X) > 2.5 then walk_to(self, W.ARRIVE_X, 0, go_out)
+  if self.walker:depth() > W.BANK_DEPTH or math.abs(self.walker:x() - at) > 2.5 then walk_to(self, door and at or W.ARRIVE_X, 0, go_out)
   else go_out() end
+end
+
+-- The doors placed on the bank (GET /api/bootstrap?pond=1); one leading back where the visitor came from is
+-- where they arrive (PondRoom.tsx arrival). The room is ready once they stand, or without them.
+local function place_doors(self, doors)
+  for _, lm in ipairs(W.set_doors(doors)) do
+    lm.door.lm = lm
+    local p = W.placement(lm)
+    local _, url = prop(lm.image, lm.x, p.bottom + p.height / 2, -0.2, p.width, p.height)
+    self.landmarks[#self.landmarks + 1] = { lm = lm, url = url }
+    probe("TM_POND door " .. lm.door.id .. " " .. lm.door.to)
+  end
+  local through = W.arrival_door(self.from)
+  if through then
+    self.walker:place(through.door.clear_x, 0)
+    self.camera_x = through.door.clear_x
+    probe(("TM_POND arrive %s %.2f"):format(through.door.id, through.door.clear_x))
+  end
+  self.doors_ready = true
 end
 
 local function open_fishing(self, index)
@@ -217,7 +242,7 @@ end
 local function activate(self, picked)
   if not picked or busy(self) then return end
   if picked.kind == "landmark" then
-    if picked.landmark.kind == "exit" then leave(self) else play("click"); approach(self, picked.landmark) end
+    if picked.landmark.kind == "exit" then leave(self, picked.landmark.door) else play("click"); approach(self, picked.landmark) end
   elseif picked.kind == "spot" then
     play("click")
     fish(self, picked.index)
@@ -253,7 +278,15 @@ function init(self)
     msg.post("bunny#sprite", "disable")
     probe("TM_RIG ready pond " .. f.kind)
   end)
+  self.from = Session.from
+  Session.from = nil
   PondNet.start()
+  W.set_doors({})
+  PondNet.request({ path = "api/bootstrap?pond=1", done = function(r)
+    local body = r.outcome == "ok" and PondNet.decode(r.body) or nil
+    local doors = type(body) == "table" and type(body.pond) == "table" and body.pond.doors or nil
+    place_doors(self, type(doors) == "table" and doors or {})
+  end })
   probe("TM_POND ready")
 end
 
@@ -358,7 +391,7 @@ function update(self, dt)
       PondNet.marks = { bounties = { x = (l.lm.x - p.width / 2 - left) / vw, y = (top - (p.bottom + p.height)) / fh, w = p.width / vw, h = p.height / fh } }
     end
   end
-  if not self.shown then
+  if not self.shown and (self.doors_ready or self.clock > 4) then
     self.shown = true
     msg.post(HUD, "ready")
   end
@@ -373,6 +406,11 @@ function update(self, dt)
     if cmd ~= "" then
       local a, b2 = cmd:match("^(%S+)%s+(%S+)$")
       if cmd == "leave" then leave(self)
+      elseif a == "from" then
+        self.from = b2
+        local through = W.arrival_door(b2)
+        if through then w:place(through.door.clear_x, 0); self.camera_x = through.door.clear_x; probe(("TM_POND arrive %s %.2f"):format(through.door.id, through.door.clear_x)) end
+      elseif a == "door" then for _, lm in ipairs(W.LANDMARKS) do if lm.door and lm.door.id == b2 then leave(self, lm.door) end end
       elseif a == "spot" then fish(self, tonumber(b2))
       elseif a == "panel" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then approach(self, lm) end end
       elseif cmd == "fail" then msg.post(HUD, "failed")
@@ -424,10 +462,10 @@ function on_input(self, action_id, action)
     local w = self.walker
     local lm = W.nearby_landmark(w:x(), w:depth())
     if lm then
-      if lm.kind == "exit" then leave(self) else approach(self, lm) end
+      if lm.kind == "exit" then leave(self, lm.door) else approach(self, lm) end
     else
       local n = W.nearest(w:x(), w:depth())
-      if n and n.kind == "spot" then fish(self, n.index) elseif n then leave(self) end
+      if n and n.kind == "spot" then fish(self, n.index) elseif n then leave(self, n.door) end
     end
   elseif action_id == PRESS then
     local slop = TAP_PX * window.get_display_scale()

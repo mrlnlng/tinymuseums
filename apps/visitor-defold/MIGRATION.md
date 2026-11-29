@@ -237,6 +237,12 @@ large, and Ogg Vorbis needs an encoder: pinning a static FFmpeg in `toolchain/` 
 session's permission settings, so that is the owner's call), the hall sending effects (jump, taps), a
 sound toggle in the interface.
 
+Screen reader on the web (plan 3.5): `main/a11y/` (bootstrap collection) keeps a visually hidden, polite
+live list of the artworks near the camera, labelled "Title, by Artist" (`lua/a11y.lua`, 2 tests); labels
+are set as text, never markup. Checked in a browser: the region is in the accessibility tree and a title
+holding markup stays text. Not done: the hall sending it what is near (`items` message), keyboard focus
+order, the iPhone and Windows bridges (native extensions), reduced motion, text scaling.
+
 Not ported yet: cat, otter and Bruce in the hall (they export and build), ear twitches, blinks (eyes are
 not bones), the bow's spring, the jump pose, the shadow shrinking as a foot lifts, `layers.ts` conflicts,
 outfits from the server slot.

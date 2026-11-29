@@ -1,0 +1,30 @@
+-- The screen-reader bridge on the web (plan 3.5), in the bootstrap collection. A room posts
+-- items { entries = { { id, label } } } (lua/a11y.lua) to "bootstrap:/a11y#a11y" as what is near the
+-- camera changes; the page keeps them in a visually hidden, polite live list. Labels go in as JSON and
+-- become textContent, so a title can never inject markup.
+local SETUP = [[
+(function(){
+  if (window.__tmA11y) return;
+  var box = document.createElement('div');
+  box.setAttribute('role', 'region');
+  box.setAttribute('aria-label', 'Artworks near you');
+  box.setAttribute('aria-live', 'polite');
+  box.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap';
+  var list = document.createElement('ul');
+  box.appendChild(list);
+  document.body.appendChild(box);
+  window.__tmA11y = function(entries){
+    list.textContent = '';
+    entries.forEach(function(e){ var li = document.createElement('li'); li.textContent = e.label; list.appendChild(li); });
+  };
+})()
+]]
+
+function init(self)
+  if html5 then html5.run(SETUP) end
+end
+
+function on_message(self, message_id, message)
+  if message_id ~= hash("items") or not html5 then return end
+  html5.run("window.__tmA11y(" .. json.encode(message.entries or {}) .. ")")
+end

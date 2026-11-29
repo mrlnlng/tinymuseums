@@ -52,6 +52,7 @@ local function new_entry(self)
   e.text = label("body", BUBBLE_PX, e.bubble)
   gui.set_size(e.tail, vmath.vector3(54, 54, 0))
   gui.set_parent(e.tail, e.bubble)
+  gui.set_scale(e.tail, vmath.vector3(1, 1, 1)) -- already in the bubble's 3x space
   gui.set_line_break(e.text, true)
   gui.set_enabled(e.bubble, false)
   return e
@@ -105,7 +106,6 @@ end
 
 function init(self)
   self.entries = {}
-  gui.set_render_order(1)
   self.own = new_entry(self)
   gui.set_enabled(self.own.tag, false)
   self.chat = Chat.new()
@@ -116,6 +116,8 @@ function final(self)
 end
 
 function update(self, dt)
+  -- Input focus after the room's own, so a press reaches the chat first.
+  if not self.focused then self.focused = true; msg.post(".", "acquire_input_focus") end
   self.W, self.H = gui.get_width(), gui.get_height()
   local cam = Here.camera
   local keep = {}
@@ -126,14 +128,20 @@ function update(self, dt)
     for _, v in ipairs(Here.visitors or {}) do
       keep[v.pid] = true
       local e = self.entries[v.pid]
-      if not e then e = new_entry(self); self.entries[v.pid] = e end
+      if not e then
+        e = new_entry(self)
+        self.entries[v.pid] = e
+        -- Under the chat button and panel, which draw over the room as the web's chrome does.
+        gui.move_below(e.tag, self.chat.button)
+        gui.move_below(e.bubble, self.chat.button)
+      end
       local x, head = sx(v.x), sy_css(v.head)
       if e.label ~= v.label then
         e.label = v.label
         gui.set_text(e.name, v.label)
         e.tag_w = text_width(gui.get_font(e.name), v.label) * TAG_PX / FONT_PX + 16 + 3
       end
-      local tag_h = TAG_PX * 1.3 + 3 + 3
+      local tag_h = 19.3 -- .visitor-tag as measured at 390x844
       local on_screen = x + 40 > 0 and x - 40 < self.W
       gui.set_enabled(e.tag, on_screen and not v.behind)
       gui.set_size(e.tag, vmath.vector3(e.tag_w * 3, tag_h * 3, 0))

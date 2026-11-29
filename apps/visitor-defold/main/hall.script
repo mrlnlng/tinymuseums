@@ -17,6 +17,7 @@ local Net = require "lua.net"
 local Outfit = require "lua.outfit"
 local C = require "lua.config"
 local A11y = require "lua.a11y"
+local Here = require "main.presence.here"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -420,6 +421,7 @@ function init(self)
   self.rig = Rig.state("right")
   math.randomseed(math.floor(socket.gettime() * 1000) % 2147483647)
   load_rig(self, "bunny")
+  msg.post("presence#presence", "join", { room = "hall-e0" }) -- hall/room.ts presence.key
   self.t = Traversal.new()
   self.t:reset(fixture.world.start_x)
   self.facing = Traversal.FIRST_FACING
@@ -546,6 +548,11 @@ function update(self, dt)
     go.set("bunny#sprite", "size", vmath.vector3(b.width * (1 - pose.squash), b.height * (1 + pose.squash), 0))
   end
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
+  local o = self.outfit or {}
+  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top,
+    look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow } }
+  Here.camera = { x = cx, y = self.camera_y, height = fh }
+  Here.figure = b
 
   if self.hooks then
     if now - (self.stats_at or 0) >= 1 then

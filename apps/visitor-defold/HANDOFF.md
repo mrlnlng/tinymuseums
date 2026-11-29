@@ -258,6 +258,10 @@ Still open:
 - **CDN rules** must refuse `members/*` and `artists/*/originals/*`.
 - Any new `n/a-native` row a stream proposes.
 
+Decided later on 2026-11-29: installed-app guests get presence like web guests. Today `POST
+/api/presence/ticket` refuses them (403: no session, no Origin); the presence stream adds an additive
+server path (for example a guest token the app holds) with tests.
+
 ## 7. Testing locally against the dev server
 
 The game calls the API at its own page's directory, so it must be served same-origin with the API. The
@@ -289,7 +293,10 @@ dev server's data; sign-ins are separate (cookies are per address). Reload after
 
 ## 10. Stream log
 
-- 2026-11-29 (second session): P0 PARITY.md written and committed; owner decisions taken (section 6).
+- 2026-11-29 (second session): P0 PARITY.md written and committed; owner decisions taken (section 6). P1
+  ran as two streams and both merged (`52c7030` write coverage and generated pond tables; `92dfb57` the
+  rest). PARITY.md after P1: 258 done, 63 partial, 177 missing, 5 n/a-native. Recount the summary after
+  each merge (a small script that reads the tables; the previous one lived in the session's scratchpad).
 
 - 2026-11-29: the seven feature streams ran in three launches (the first two stopped with no commits when
   their session ended), then were resumed in their worktrees after a usage limit and merged one at a time

@@ -609,6 +609,18 @@ shader failed to load.
   marker stay hand-written (`RARE_ROLL_ORDER` and `SHADOWS` too, until `tables.ts` exports them).
   `scripts/test.sh` fails while the file is stale (`--check`). Pond lab 44 ok.
 
+- **P1.1-3, 5-8:** the atelier and the decorate drawer read `Session.wallet` and buy through economy, which
+  takes `subscribe`/`unsubscribe` and publishes for guests too. `lua/catalog.lua` is the one catalogue, in
+  catalogue order (`lua/economy_items.lua` is gone). `bootstrap:/quests#quests` (`lua/quests.lua`) records
+  `quest {kind, detail}` from any room into the member's letters slot; the mailbox follows `Session.letters`.
+  Emits: place-decoration, room-clean (when an owner's clean room loads), view-artwork, change-outfit,
+  finish-minigame (both games and the pond). Letter 0 can now be completed. Games earn through economy
+  (toast, outbox, guest carry, invite); `lua/reward.lua` is gone. `lua/text_input.lua` is the shared text
+  entry (page fields on html5, `edit()` on native); chat uses it. On html5 the invite, house button and keep
+  stamp open the account card (sheets render order 5). Color Recall's best is `tm:colorrecall:best`; the help
+  cat earns `help`, the atelier `atelier`. Not done: tidy's room-clean; seasonal-items (nothing emits on the
+  web).
+
 ## Commands
 
 From `apps/visitor-defold`:

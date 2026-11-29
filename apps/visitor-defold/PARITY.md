@@ -20,7 +20,7 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 | Hall | 22 | 8 | 22 | 0 |
 | Painting viewer | 9 | 0 | 8 | 0 |
 | Characters & costumes | 11 | 1 | 4 | 0 |
-| Atelier | 9 | 6 | 13 | 0 |
+| Atelier | 11 | 4 | 13 | 0 |
 | Presence | 12 | 5 | 8 | 0 |
 | NPCs | 6 | 1 | 4 | 0 |
 | Audio | 6 | 2 | 3 | 0 |
@@ -29,13 +29,13 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 | Onboarding / first visit | 1 | 0 | 6 | 0 |
 | Errors & offline | 6 | 1 | 3 | 1 |
 | Personal rooms | 29 | 18 | 29 | 0 |
-| Letters | 16 | 1 | 1 | 2 |
-| Economy | 18 | 6 | 9 | 0 |
+| Letters | 17 | 1 | 0 | 2 |
+| Economy | 23 | 3 | 7 | 0 |
 | Guest board | 14 | 2 | 3 | 0 |
-| Account | 12 | 3 | 3 | 1 |
+| Account | 13 | 2 | 3 | 1 |
 | Help guide | 5 | 0 | 2 | 0 |
 | Bug reports | 6 | 0 | 0 | 0 |
-| Mini-games | 16 | 7 | 5 | 0 |
+| Mini-games | 20 | 4 | 4 | 0 |
 | Pond: getting there, room, walking | 11 | 1 | 11 | 0 |
 | Pond: casting, bite, hook, reel | 14 | 2 | 7 | 0 |
 | Pond: catches, rarity, reveal, guest vs member | 11 | 1 | 7 | 0 |
@@ -43,7 +43,7 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 | Pond: panels (noticeboard, journal, fishmonger) | 0 | 0 | 13 | 0 |
 | Pond: room HUD, ticker, music | 1 | 1 | 2 | 0 |
 | Pond: camera, album, gadgets | 5 | 2 | 2 | 0 |
-| **All** | **245** | **72** | **181** | **5** |
+| **All** | **258** | **63** | **177** | **5** |
 
 ## Owner decisions
 
@@ -177,7 +177,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Glints on wardrobe and mirror until first opened (localStorage seen) | hall/scene/atelier.ts:427,477 | - | missing | S | | |
 | Closet: tabs, two wheels, surprise me, wear this | ClosetView.tsx | atelier.gui_script, lua/wardrobe.lua | done | | atelier_test "the closet lays out as the web's at 390x844"; wardrobe_test "the wheels turn..." | |
 | Closet pop animation on each change; podium spotlight | ClosetView.tsx:183 | atelier.gui_script | partial | S | | Spotlight drawn; pop missing |
-| Wear this: close sound and `change-outfit` quest event | ClosetView.tsx:239 | atelier.gui_script:315 | partial | S | lab-atelier `"wear this" dresses the visitor` | Quest event missing |
+| Wear this: close sound and `change-outfit` quest event | ClosetView.tsx:239 | atelier.gui_script:315 | done | | lab-atelier 30 ok; atelier.script dress posts quest | Quest event missing |
 | Mirror: turn or swipe through four characters, tap to become | MirrorView.tsx | atelier.gui_script | done | | atelier_test "the mirror lays out..."; lab-atelier "the reflection becomes the cat" | |
 | Mirror shows neighbouring characters | MirrorView.tsx, hall/scene/reflection.ts | - | missing | M | | MIGRATION not-done |
 | Mirror swipe hand hint (once per session) | MirrorView.tsx:17 | - | missing | S | | |
@@ -193,7 +193,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Entering earns secret `atelier` | atelier/room.ts:183 | - | missing | S | | |
 | Atelier shares a presence room (`atelier`) | atelier/room.ts:177 | - | missing | S | | Only the hall joins presence |
 | NPCs in the atelier | atelier/room.ts:169 npc info | - | missing | M | | |
-| Atelier wallet via economy (`Session.wallet`) | economy/store.ts | atelier.script:96,125 (own fetch/buy) | partial | S | | MIGRATION "to join" |
+| Atelier wallet via economy (`Session.wallet`) | economy/store.ts | atelier.script:96,125 (own fetch/buy) | done | | lab-atelier 30 ok | MIGRATION "to join" |
 | Guest's device outfit merged into the member slot on sign-in | economy/slots | - | missing | S | | MIGRATION not-done |
 
 ### Presence
@@ -418,7 +418,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Early events kept and credited when their letter arrives | progress.ts recordEvent | letters.lua | done | | letters_test "an early event is kept and completes as soon as its letter arrives" | Only works if Defold records the events, and it mostly doesn't (see the emit sites below). |
 | Member progress in the `letters` slot, merged by unions and maxima | `letters/sync.ts`, progress.ts memberSlot | decor.gui_script save_letters, letters.lua merge_slot | done | | letters_test "a member's local letters become a slot doc…", "repeating an upload changes nothing" | |
 | Server merge pushed live from another tab or device | progress.ts slot.subscribe | none (read once when the room opens) | partial | S | | Defold re-reads only on the next visit. |
-| Quest events recorded anywhere in the museum, not only in the room | `letters/events.ts` reportQuestEvent (global store) | decor.gui_script `quest` message (personal room only) | missing | M | | Needs a bootstrap-level letters service that every room can post `quest` to. |
+| Quest events recorded anywhere in the museum, not only in the room | `letters/events.ts` reportQuestEvent (global store) | decor.gui_script `quest` message (personal room only) | done | | quests_test; room-lab "placing a thing is a quest step kept in the slot" | Needs a bootstrap-level letters service that every room can post `quest` to. |
 | Guest progress kept on the device (tm:letters:guest) | progress.ts write guest | none | n/a-native | | | Proposal: not needed. Only owners see the mailbox, and the web never merges a guest record into a member's, so nobody can see this state. |
 | Legacy per-member localStorage record merged into the slot once | progress.ts imported | none | n/a-native | | | Proposal: no legacy Defold record exists. |
 | Letter rewards (letter 1: "starter-decoration" potted plant) | letters.ts reward | letters.lua data | done | | | The web grants no reward either ("shows without it rather than pretending", progress.ts:8). MIGRATION's "letter rewards not built" is the same on both. |
@@ -443,15 +443,15 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Earn: statue voice (secret statue) | hall/room.ts:514 | hall_taps.lua | done | | | |
 | Earn: café cat (secret cafe_cat), "cafe-hello" sound | hall/room.ts:271 | hall_taps.lua | done | | lab-economy "the café cat" | |
 | Earn: matcha (secret matcha) | hall/room.ts:522 | hall_taps.lua | done | | lab-economy "the matcha" | |
-| Earn: help-center cat (secret help) | hall/room.ts:206 | hall_taps.lua SOUND only | missing | S | | Defold opens the guide and earns nothing. One line in hall_taps.react. |
+| Earn: help-center cat (secret help) | hall/room.ts:206 | hall_taps.lua SOUND only | done | | hall_taps_test | Defold opens the guide and earns nothing. One line in hall_taps.react. |
 | Earn: helm on a pedestal (secret helm) | hall/room.ts:509 | none | missing | S | | Needs the helm prop (hall area). |
 | Earn: beanbag sit (secret beanbag) | hall/room.ts:283 | none | missing | S | | The beanbag isn't built (MIGRATION). |
-| Earn: entering the atelier (secret atelier) | `rooms/atelier/room.ts:183` | none | missing | S | | |
+| Earn: entering the atelier (secret atelier) | `rooms/atelier/room.ts:183` | none | done | | atelier.script init earn | |
 | Earn: guest note posted (secret guest_note_posted) | `guestboard/components/GuestBoard.tsx:73` | `guestboard.gui_script:311` | done | | lab-economy "the note is pinned up" | |
-| Earn: games (colorrecall, sketch) go through `earn()`: toast, outbox, guest carry and invite | ColorRecall.tsx:67, SketchGuess.tsx:323 | `minigames.gui_script` claim, `lua/reward.lua` | partial | S | sketchguess_test "reward: a game claim carries a run id the server accepts" | Defold posts `/api/wallet/claim` itself. Members get no toast, no retry and no outbox. Guests' rewards are dropped. It should post `earn` to economy. |
+| Earn: games (colorrecall, sketch) go through `earn()`: toast, outbox, guest carry and invite | ColorRecall.tsx:67, SketchGuess.tsx:323 | `minigames.gui_script` claim, `lua/reward.lua` | done | | lab-minigames "Sketch Guess earns through the economy" | Defold posts `/api/wallet/claim` itself. Members get no toast, no retry and no outbox. Guests' rewards are dropped. It should post `earn` to economy. |
 | Buy: ok / insufficient (402) / error; the wallet updates | store.ts buy | economy.lua buy, `buy`/`buy_result` msgs | done | | economy_test "buying updates the wallet; 402 is insufficient; signed out is an error" | |
-| One wallet for every room (atelier, decorate) | store.ts singleton | atelier and `decor.lua` enter fetch `/api/wallet` themselves | partial | S | | MIGRATION's "To join" item. Decorate reads items once and never sees later purchases. |
-| One shop catalogue | `packages/core/src/economy/catalog.ts` | `lua/catalog.lua` and `lua/economy_items.lua` | partial | S | economy_test "the catalog prices what the shop sells" | Two generated copies. |
+| One wallet for every room (atelier, decorate) | store.ts singleton | atelier and `decor.lua` enter fetch `/api/wallet` themselves | done | | lab-atelier 30 ok; room-lab "Decorate opens the drawer" | MIGRATION's "To join" item. Decorate reads items once and never sees later purchases. |
+| One shop catalogue | `packages/core/src/economy/catalog.ts` | `lua/catalog.lua` and `lua/economy_items.lua` | done | | economy_test "one catalogue, in catalogue order, prices the atelier and the drawer" | Two generated copies. |
 | Hidden coin on one random wall per visit | `hall/scene/coin.ts` | `lua/hall.lua` coin_items | done | | lab-economy "the coin is tapped" | |
 | CoinFound card: urn, "You found a coin!", code text, the coin spinning in; a tap or Escape closes | `hall/components/CoinFound.tsx` | economy.gui_script, `lua/coin_found.lua` | partial | S | lab-economy "CoinFound opens", "a tap closes the card", "the coin has left the wall" | The spring spin-in and the spin-away are missing. |
 | Matcha cup carried in the paw after the tap | `hall/scene/carried.ts`, matcha.ts | none | missing | S | | |
@@ -492,7 +492,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 |---|---|---|---|---|---|---|
 | Opens from the settings panel's Account row | `shared/components/SettingsMenu.tsx` | `df/main/sheets/sheets.gui_script` | done | | lab-sheets "the account row opens the sign-in card" | |
 | Export my data (GET /api/me/export), Defold only by owner decision 2026-11-29 | none on web (`exportData` unused) | `main/sheets/` | missing | S | | Owner chose to add it: not a web parity row. |
-| Opens from the join invite and the room sign-in card | CoinToast, HomeSignIn openAccount | economy.gui_script / home.gui_script | partial | S | | Html5 does nothing (see economy and rooms). |
+| Opens from the join invite and the room sign-in card | CoinToast, HomeSignIn openAccount | economy.gui_script / home.gui_script | done | | lab-economy "tapping the invite opens the account card" | Html5 does nothing (see economy and rooms). |
 | Sign in (email, password) against the cookie routes on html5, with the web's errors | `account/components/AccountSheet.tsx` | `lua/account_flow.lua` | done | | lab-sheets "sign-in posts the typed email with the page", "signed in, the menu shows"; sheet_test "account: a web guest signs in and up against the cookie routes, with the web's errors" | |
 | Create account toggle ("New here? Create account" / "Have an account? Sign in"), with its error copy | AccountSheet mode create | account_flow.lua | done | | sheet_test (same) | Html5 only. |
 | Installed apps: sign in and sign up in the system browser | n/a on web | account_flow.lua IN_BROWSER, `/native/sign-in?mode=create` | n/a-native | | sheet_test "account: an installed app's guest goes to the browser for both…" | Proposal: keep the browser flow (in-app sign-up can't get a token). |
@@ -545,8 +545,8 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Color Recall show → mask → pick; "Remember this color…" / "Hold it in your mind…" | ColorRecall phases | colorgame.lua | done | | sketchbook_test "Color Recall's show and pick phases match the web's boxes"; lab-minigames `color-show`, `color-pick` | |
 | Color maths, separation and show time tighten with the streak | `colorgame/lib/color.ts`, round.ts | colorgame.lua | done | | colorgame_test "the colour maths matches lib/color.ts", "separation and show time tighten with the streak" | |
 | Success/failure sounds; the run ends on the first miss; "Final streak N" | ColorRecall | colorgame.lua | done | | colorgame_test "a run shows, masks, takes picks and ends on the first miss"; lab-minigames `color-over` | |
-| Color Recall best streak saved under `tm:colorrecall:best` | ColorRecall BEST_KEY | minigames.gui_script:235 `tiny-museum:colorrecall-best` | partial | S | | Wrong key, so html5 doesn't share the web's best (sketch keys are right). |
-| Color Recall reward: streak > 0 earns `game colorrecall` | ColorRecall:67 | colorgame.lua earn, reward.lua | partial | S | colorgame_test "a miss on the first colour earns nothing; a new best is reported" | Members only, no toast. See economy. |
+| Color Recall best streak saved under `tm:colorrecall:best` | ColorRecall BEST_KEY | minigames.gui_script:235 `tiny-museum:colorrecall-best` | done | | minigames.gui_script (old key read as fallback) | Wrong key, so html5 doesn't share the web's best (sketch keys are right). |
+| Color Recall reward: streak > 0 earns `game colorrecall` | ColorRecall:67 | colorgame.lua earn, reward.lua | done | | lab-minigames | Members only, no toast. See economy. |
 | Sketch Guess chooser: three modes (Sketch, Zoom in, Colour only), difficulties with hints, "Surprise me" with the dice roll | SketchGuess, `sketchguess/lib/modes.ts` | `lua/sketchguess.lua`, minigames.gui_script | done | | sketchbook_test "Sketch Guess's chooser matches the web's boxes"; lab-minigames `sketch-choose` | The dice spins but doesn't hop. Surprise me's dashed border is missing (MIGRATION). |
 | Rounds fetched from `GET /api/sketch` (planned, distinct paintings, JPEG `jpgUrl`) | `sketchguess/lib/api.ts`, plan.ts | sketchguess.lua plan | done | | sketchguess_test "a plan keeps the first round and gives distinct paintings" | |
 | Sketch mode: strokes drawn in, "Reveal more" | `sketchguess/lib/reveal.ts` | minigames.gui_script stroke texture | done | | lab-minigames `sketch-guess`, `sketch-more` | |
@@ -561,26 +561,26 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Last page: total, "Best on <mode>, <level>: N · Best streak: N", Share my stars / Play again / Back to the hall | SketchGuess done | minigames.gui_script | done | | sketchbook_test "Sketch Guess's last page matches the web's boxes"; lab-minigames `sketch-done` | The `·` is missing from the best line (ASCII font, MIGRATION). |
 | Best per mode and difficulty, and best streak, under the web's keys | SketchGuess bestKeyFor/BEST_STREAK_KEY | sketchguess.lua | done | | sketchguess_test "best keys match the web's localStorage names" | |
 | Share: system share sheet, else the clipboard; "Copied!" / "Could not share" | `sketchguess/lib/share.ts` shareResult | minigames.gui_script share | partial | S | sketchguess_test "the share text is the web's" | Clipboard only. No `navigator.share` on html5 and no native share sheet. |
-| Sketch Guess reward: total earns `game sketch` | SketchGuess:323 | sketchguess.lua earn, reward.lua | partial | S | sketchguess_test "reward: a game claim carries a run id the server accepts" | Members only, no toast. Guests' rewards are dropped. |
-| Guest finishing a game sees the join invite | earn() → maybeInvite | none | missing | S | | Comes free once games post `earn` to economy. |
+| Sketch Guess reward: total earns `game sketch` | SketchGuess:323 | sketchguess.lua earn, reward.lua | done | | lab-minigames | Members only, no toast. Guests' rewards are dropped. |
+| Guest finishing a game sees the join invite | earn() → maybeInvite | none | done | | lab-minigames "the guest is invited to join" | Comes free once games post `earn` to economy. |
 | Analytics: sketch_start, sketch_finish, sketch_share, sketch_open | SketchGuess track, hall/room.ts | none | missing | S | | Cross-cutting. |
 | Follow an artist by email (FollowForm, confirm/unsubscribe notices) | `audience/components/FollowForm.tsx`, FollowNotice | none | missing | S | | Owner: port it (lives on `/a/<slug>` and `/follow/*` on the web). |
 
 ### Quest emit sites
 
-Every web call to `reportQuestEvent` (`web/features/letters/events.ts`), and the Defold counterpart. Defold records a quest only when a `quest {kind, detail}` message reaches `main/room/decor.gui_script` (`on_message`, line ~655), which exists only in a personal room.
+Every web call to `reportQuestEvent` (`web/features/letters/events.ts`), and the Defold counterpart. Defold records quests in `bootstrap:/quests#quests` (`lua/quests.lua`), which any room posts `quest {kind, detail}` to.
 
 | Web site (file:line) | Kind | Defold | Notes |
 |---|---|---|---|
-| `web/features/hall/components/PersonalRoom.tsx:286` | room-clean (a room already clean when the owner loads it) | missing | Not even this load-time check exists, so a room cleaned on the web still doesn't complete letter 0 in Defold until the web has synced the slot. |
+| `web/features/hall/components/PersonalRoom.tsx:286` | room-clean (a room already clean when the owner loads it) | done: room-lab "letter 0 is completed and letter 1 delivered" | Not even this load-time check exists, so a room cleaned on the web still doesn't complete letter 0 in Defold until the web has synced the slot. |
 | `web/features/hall/components/PersonalRoom.tsx:1174` | room-clean (the last mess cleaned) | missing | Tidy mode isn't built. |
 | `web/features/rooms/decorate/controller.ts:197` | place-decoration | done: `df/main/room/decor.lua:107` (apply, a new prop) | The only kind Defold emits. |
-| `web/features/artwork/components/Walkthrough.tsx:147` | view-artwork (detail = piece id) | missing | The viewer (`df/main/gui/viewer.gui_script`) posts `piece_view` to `/api/events` but no quest. Outside the room, so it also needs a global letters service. |
-| `web/features/hall/components/ClosetView.tsx:239` | change-outfit (Wear this) | missing | Atelier closet. |
-| `web/features/hall/components/MirrorView.tsx:177` | change-outfit (become a character) | missing | Atelier mirror. |
-| `web/features/sketchguess/components/SketchGuess.tsx:321` | finish-minigame | logged only: `df/lua/sketchguess.lua:215` → `minigames.gui_script:237` `TM_QUEST` probe | Never reaches the letters. |
-| `web/features/colorgame/components/ColorRecall.tsx:65` | finish-minigame | logged only: `df/lua/colorgame.lua:198` → `minigames.gui_script:237` | Same. |
-| `web/features/pondgame/components/FishingView.tsx:151` | finish-minigame (a fish revealed) | missing | No quest in `df/main/pond/`. |
+| `web/features/artwork/components/Walkthrough.tsx:147` | view-artwork (detail = piece id) | done: viewer.gui_script | The viewer (`df/main/gui/viewer.gui_script`) posts `piece_view` to `/api/events` but no quest. Outside the room, so it also needs a global letters service. |
+| `web/features/hall/components/ClosetView.tsx:239` | change-outfit (Wear this) | done: atelier.script | Atelier closet. |
+| `web/features/hall/components/MirrorView.tsx:177` | change-outfit (become a character) | done: atelier.script | Atelier mirror. |
+| `web/features/sketchguess/components/SketchGuess.tsx:321` | finish-minigame | done: minigames.gui_script | Never reaches the letters. |
+| `web/features/colorgame/components/ColorRecall.tsx:65` | finish-minigame | done: minigames.gui_script | Same. |
+| `web/features/pondgame/components/FishingView.tsx:151` | finish-minigame (a fish revealed) | done: fishing.gui_script | No quest in `df/main/pond/`. |
 
 Kinds no web code emits yet: `seasonal-items`, `calendar-claim`, `email-signup` (letters 5-7). Nothing emits them on either side.
 

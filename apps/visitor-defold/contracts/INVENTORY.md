@@ -257,6 +257,12 @@ the JSON content type still apply where the route asks for them.
 | POST /api/native/token | none (PKCE code) | n/a |
 | POST /api/me/sign-in, /api/me/sign-up | checkMutation (same origin) | no: browser only by design |
 
+### P1 foundations from the game
+
+GET /api/me, GET /api/me/slots and PUT /api/me/slots/letters now come from `main/quests/quests.script` (the
+member header, any room). POST /api/wallet/claim for games goes only through economy's outbox
+(`lua/economy.lua`). The atelier no longer calls GET /api/wallet or POST /api/wallet/buy itself; economy does.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

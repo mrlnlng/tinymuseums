@@ -102,3 +102,16 @@ Gotchas the streams have hit:
 - 2026-11-29: seven streams launched (pond, presence, atelier, personal rooms, mini-games,
   economy + guest board, account + support). All stopped with the session, with no commits; relaunched
   below.
+- 2026-11-29 (later): the same seven agents resumed in their worktrees, reset to gamma `7b2369e`.
+  Branches (worktrees under `.claude/worktrees/<name without the worktree- prefix>`):
+  - `worktree-agent-a5970f4935cb15818`: pond
+  - `worktree-agent-a77a6b7c761bfebd6`: presence
+  - `worktree-agent-ab9b33b9dd072ca20`: atelier and outfit saving
+  - `worktree-agent-a79fde768bdf9c554`: personal rooms and letters
+  - `worktree-agent-a945dbfb9fb622147`: mini-games
+  - `worktree-agent-aad029abe16ee794b`: economy and guest board
+  - `worktree-agent-a4729e3c5ee496431`: account, help, bug reports, NPCs, sign text
+
+  If this session ends before they report, check each branch with `git log gamma..<branch>`. Review and
+  merge whatever was committed, or relaunch with STREAM-BRIEF.md and the feature section from this
+  log's first entry.

@@ -293,6 +293,9 @@ dev server's data; sign-ins are separate (cookies are per address). Reload after
 
 ## 10. Stream log
 
+- 2026-11-29 (fifth session) all three wave-2 agents stopped on the usage limit with uncommitted work; the
+  original briefs were never saved to disk. Resumed with fresh agents in the same worktrees (no reset),
+  briefs rebuilt from sections 4-5 and PARITY.md. Still not merged.
 - 2026-11-29 (fourth session) **WAVE 2 IN FLIGHT, NOT MERGED. Resume here.** Wave 1 merged into `gamma`:
   pond P2a `80303a7`, rooms part 2 `e5a8d51`, atelier part 2 `1effdbb` (docs `4898182`, `3c0f13a`, `6e65247`).
   Checks after all three: Lua 381/0, smoke 19 ok, room-lab 70 ok, atelier lab 59 ok, `npm test` and

@@ -190,8 +190,15 @@ end
 local function cell(self, i)
   if self.cells[i] then return self.cells[i] end
   local c = { shadow = node(self, "fish", "white", self.album_clip), paper = node(self, "fish", "white", self.album_clip),
-    pic = node(self, "fish", "white", self.album_clip), caption = text(self, "title", BROWN, nil, self.album_clip) }
+    pic = node(self, "fish", "white", self.album_clip), caption = text(self, "title", BROWN, nil, self.album_clip),
+    -- The corner's delete button, and the Delete / Keep pair it asks with.
+    del_ring = node(self, "fish", "disc", self.album_clip), del_face = node(self, "fish", "disc", self.album_clip),
+    del_a = node(self, "fish", "white", self.album_clip), del_b = node(self, "fish", "white", self.album_clip),
+    yes_ring = rounded(self, BROWN, self.album_clip), yes_face = rounded(self, PINK, self.album_clip), yes_label = text(self, "ui", BROWN, nil, self.album_clip),
+    no_ring = rounded(self, BROWN, self.album_clip), no_face = rounded(self, CREAM, self.album_clip), no_label = text(self, "ui", BROWN, nil, self.album_clip) }
   gui.set_color(c.shadow, rgb(0x50291d, 0.14)); gui.set_color(c.paper, PAPER); gui.set_color(c.pic, rgb(0xe9e1d2))
+  gui.set_color(c.del_ring, BROWN); gui.set_color(c.del_face, CREAM); gui.set_color(c.del_a, BROWN); gui.set_color(c.del_b, BROWN)
+  gui.set_rotation(c.del_a, vmath.vector3(0, 0, 45)); gui.set_rotation(c.del_b, vmath.vector3(0, 0, -45))
   self.cells[i] = c
   return c
 end
@@ -271,6 +278,25 @@ local function keep(self)
         probe("TM_CAM upload_failed " .. tostring(err or r.status))
       end
     end) })
+end
+
+-- AlbumPanel remove: DELETE /api/pond/photos/<id>; the photo leaves the album when the server agrees.
+local function remove_photo(self, id)
+  self.confirming = nil
+  local gen = self.gen
+  probe("TM_CAM delete " .. id)
+  PondNet.request({ method = "DELETE", path = "api/pond/photos/" .. id, done = later(self, function(r)
+    if gen ~= self.gen then return end
+    if r.outcome == "ok" then
+      play("confirm")
+      for i, p in ipairs(self.photos or {}) do if p.id == id then table.remove(self.photos, i); break end end
+      if self.thumbs[id] then gui.delete_texture("thumb-" .. id); self.thumbs[id] = nil end
+      probe("TM_CAM deleted " .. id .. " " .. #(self.photos or {}))
+    else
+      play("error")
+      probe("TM_CAM delete_failed " .. tostring(r.status))
+    end
+  end) })
 end
 
 local function open_album(self)
@@ -430,6 +456,35 @@ local function layout(self)
       else gui.set_texture(c.pic, "fish"); gui.play_flipbook(c.pic, "white"); gui.set_color(c.pic, rgb(0xe9e1d2)) end
       at(c.pic, r.pic)
       put(self, c.caption, P.date_label(photo.at), r.x + r.w / 2, r.pic.y + r.pic.h + 14, 15, o)
+      local hit = { id = photo.id }
+      if self.confirming == photo.id then
+        -- .pond-album-confirm: two pills, centred 34 px above the card's foot.
+        local function pill_at(ring, face, label, word, x)
+          put(self, label, word, 0, 0, 12, o)
+          local w = width_of(label) + 24
+          local pr = { x = x, y = r.y + r.h - 34 - 32, w = w, h = 32 }
+          place_round(self, ring, pr, 16, o)
+          place_round(self, face, { x = pr.x + 2, y = pr.y + 2, w = pr.w - 4, h = pr.h - 4 }, 14, o)
+          put(self, label, word, pr.x + w / 2, pr.y + 16, 12, o)
+          return pr
+        end
+        put(self, c.yes_label, "DELETE", 0, 0, 12, o)
+        local yw = width_of(c.yes_label) + 24
+        put(self, c.no_label, "KEEP", 0, 0, 12, o)
+        local nw = width_of(c.no_label) + 24
+        local x0 = r.x + r.w / 2 - (yw + 6 + nw) / 2
+        hit.yes = pill_at(c.yes_ring, c.yes_face, c.yes_label, "DELETE", x0)
+        hit.no = pill_at(c.no_ring, c.no_face, c.no_label, "KEEP", x0 + yw + 6)
+      else
+        local d = { x = r.x + r.w - 20, y = r.y - 8, w = 28, h = 28 }
+        at(c.del_ring, d)
+        at(c.del_face, { x = d.x + 2, y = d.y + 2, w = 24, h = 24 })
+        at(c.del_a, { x = d.x + 9, y = d.y + 13.25, w = 10, h = 1.5 })
+        at(c.del_b, { x = d.x + 9, y = d.y + 13.25, w = 10, h = 1.5 })
+        hit.del = d
+      end
+      self.hits.cells = self.hits.cells or {}
+      self.hits.cells[i] = hit
     end
     local r = a.cells[count + 1]
     local tile = { x = r.x, y = r.y, w = r.w, h = 150 }
@@ -503,6 +558,8 @@ function final(self)
   release_album(self)
 end
 
+local act -- below, with the input
+
 function update(self, dt)
   self.clock = self.clock + dt
   self.W, self.H = gui.get_width(), gui.get_height()
@@ -510,6 +567,13 @@ function update(self, dt)
   self.inbox = {}
   for _, fn in ipairs(inbox) do fn() end
   if self.capturing then step_capture(self) end
+  if Session.hooks and html5 and self.hits and self.hits.cells then
+    -- window.__tmCamHit = "del|yes|no <n>": a press on the n-th photo's button (test builds).
+    local what, n = html5.run("var r=window.__tmCamHit||'';window.__tmCamHit='';r"):match("^(%a+) (%d+)$")
+    local c = n and self.hits.cells[tonumber(n)]
+    local r = c and c[what]
+    if r then act(self, r.x + r.w / 2, r.y + r.h / 2) end
+  end
   if html5 and self.photos then
     for _, p in ipairs(self.photos) do
       if not self.thumbs[p.id] and type(p.id) == "string" then
@@ -535,7 +599,7 @@ function on_message(self, message_id, message)
   if message_id == hash("room_busy") then self.room_busy = message.busy end
 end
 
-local function act(self, x, y)
+function act(self, x, y)
   local h = self.hits or {}
   if self.view == "camera" and self.shot then
     if inside(h.retake, x, y) then play("close"); release_photo(self)
@@ -549,6 +613,11 @@ local function act(self, x, y)
     return true
   end
   if self.view == "album" then
+    for _, c in ipairs(h.cells or {}) do
+      if inside(c.yes, x, y) then remove_photo(self, c.id); return true
+      elseif inside(c.no, x, y) then self.confirming = nil; play("select"); return true
+      elseif inside(c.del, x, y) then self.confirming = c.id; play("warning"); return true end
+    end
     if inside(h.album_close, x, y) then play("close"); set_view(self, nil)
     elseif inside(h.new_photo, x, y) then set_view(self, "camera"); play("open") end
     return true

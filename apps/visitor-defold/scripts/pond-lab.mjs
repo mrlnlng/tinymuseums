@@ -92,6 +92,13 @@ async function pond(req, res, path) {
   if (!member || req.headers['x-tm-member'] !== member) return json(res, 401, { error: 'signed_out' })
   if (path === '/api/pond/state') return json(res, 200, pondState())
   if (path === '/api/pond/photos' && req.method === 'GET') return json(res, 200, { photos: photos.map(({ id, url, at }) => ({ id, url, at })) })
+  const del = req.method === 'DELETE' && path.match(/^\/api\/pond\/photos\/([^/]+)$/)
+  if (del) {
+    const i = photos.findIndex((p) => p.id === del[1])
+    if (i < 0) return json(res, 404, { error: 'not_found' })
+    photos.splice(i, 1)
+    return json(res, 200, { ok: true })
+  }
   if (path === '/api/pond/photos' && req.method === 'POST') {
     const key = req.headers['idempotency-key']
     const jpeg = Buffer.concat(chunks)
@@ -330,6 +337,19 @@ const album = await waitLine('TM_CAM album', 8000)
 check(album === 'TM_CAM album 1', `camera: the album lists the photo (${album})`)
 await page.waitForTimeout(2500)
 await shot('camera-album')
+await hook('__tmCamHit', 'del 1')
+await page.waitForTimeout(600)
+await shot('camera-delete-confirm')
+await hook('__tmCamHit', 'no 1')
+await page.waitForTimeout(400)
+check(photos.length === 1, 'camera: Keep leaves the photo in the album')
+await hook('__tmCamHit', 'del 1')
+await page.waitForTimeout(400)
+await hook('__tmCamHit', 'yes 1')
+check(await waitLine('TM_CAM deleted p-1 0', 8000), 'camera: Delete takes the photo out (DELETE /api/pond/photos/p-1)')
+check(photos.length === 0 && pondCalls.includes('DELETE /api/pond/photos/p-1'), 'camera: the server deleted it')
+await page.waitForTimeout(500)
+await shot('camera-deleted')
 await page.keyboard.press('Escape')
 await page.waitForTimeout(300)
 }

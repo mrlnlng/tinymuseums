@@ -350,3 +350,10 @@ test("letters: the first visit delivers letter 0 once", function()
   local again = Letters.ensure_started(p)
   eq(#again.delivered, #p.delivered)
 end)
+
+test("letters: a slot read back is settled, as memberProgress does", function()
+  local doc = { delivered = { 0 }, opened = {}, completed = {}, counters = { ["room-clean"] = 1 }, seen = {} }
+  local p = L.settle(L.from_slot(doc))
+  eq(#p.completed, 1)
+  eq(p.delivered[2], 1)
+end)

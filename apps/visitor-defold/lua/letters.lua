@@ -257,6 +257,8 @@ local function settle(progress)
   return progress
 end
 
+M.settle = settle
+
 function M.empty_progress()
   return { version = 1, delivered = {}, opened = {}, completed = {}, counters = {}, seen = {} }
 end

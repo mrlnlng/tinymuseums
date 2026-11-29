@@ -168,7 +168,7 @@ local function save_letters(self)
       local merged = ok and type(body) == "table" and Letters.parse_slot(body.doc) or nil
       if merged then
         self.letter_doc = merged
-        self.progress = Letters.from_slot(merged)
+        self.progress = Letters.settle(Letters.from_slot(merged))
         letters_changed(self)
       end
       probe("TM_LETTERS saved delivered=" .. #self.progress.delivered .. " opened=" .. #self.progress.opened)

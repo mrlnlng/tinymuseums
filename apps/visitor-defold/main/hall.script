@@ -140,6 +140,15 @@ end
 local function rebuild(self)
   self.layout, self.gallery = Hall.build(self.hall)
   self.max_x = self.layout.totalLength
+  -- The NPCs walk to the same paintings, plinths and counters (main/npcs/npcs.script).
+  local L, doors, signed = self.layout, {}, {}
+  for _, d in ipairs(self.hall.door_defs) do
+    doors[#doors + 1] = { x = d.x, to = d.to, guide = type(d.guide) == "table" and type(d.guide.npc) == "string" and d.guide.npc or nil }
+    signed[#signed + 1] = { x = d.x, scale = d.scale, label = type(d.label) == "string" and d.label or nil }
+  end
+  msg.post("signs#signs", "doors", { doors = signed }) -- main/signs/signs.script: the doors' plaques and names
+  msg.post("npcs#npcs", "layout", { layout = { centerX = L.centerX, pedestalX = L.pedestalX, totalLength = L.totalLength,
+    cafeX = L.cafeX, giftShopX = L.giftShopX, guestBoardX = L.guestBoardX }, doors = doors })
 end
 
 local function request_page(self)
@@ -654,6 +663,8 @@ function on_input(self, action_id, action)
           if Session.rooms and Session.rooms[item.to] then play("click"); Session.enter(item.to) end
           probe("TM_DOOR " .. item.to .. (Session.rooms and Session.rooms[item.to] and " enter" or " shut"))
         end
+        -- The help-center cat opens the help guide (main/sheets/).
+        if item and item.name == "help-cat-1" then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "help" }) end
         if item and item.piece_id then
           -- Walkthrough: the tapped piece at once, from the PNG the hall already streams it from.
           local url = item.urls and (item.urls["1024"] or item.urls["640"])

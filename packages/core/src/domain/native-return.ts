@@ -15,3 +15,8 @@ export function nativeReturn(raw: string | null | undefined): string | null {
   const port = Number(loopback[1])
   return port >= 1024 && port <= 65535 ? raw : null
 }
+
+/** The form /native/sign-in opens on: the app's Create account sends `mode=create`; anything else signs in. */
+export function nativeSignInMode(raw: string | null | undefined): 'sign-in' | 'create' {
+  return raw === 'create' ? 'create' : 'sign-in'
+}

@@ -1,0 +1,49 @@
+-- The hall's sign text (lua/signs.lua) as world labels over their plaques, with the lobby's plaque and its
+-- signpost. The hall sends its doors ("doors") on every rebuild.
+local Signs = require "lua.signs"
+
+local FONT_EM = 32 -- main/signs/sign.font size
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function place(self, set, out)
+  for _, p in ipairs(set.plaques) do
+    local id = factory.create("#plaques", vmath.vector3(p.x, p.y, p.z))
+    local url = msg.url(nil, id, "sprite")
+    sprite.play_flipbook(url, p.image)
+    go.set(url, "size", vmath.vector3(p.w, p.h, 0))
+    out[#out + 1] = id
+  end
+  for _, m in ipairs(set.marks) do
+    local id = factory.create("#marks", vmath.vector3(m.x, m.y, m.z))
+    local url = msg.url(nil, id, "sprite")
+    sprite.play_flipbook(url, m.image)
+    go.set(url, "size", vmath.vector3(m.w, m.h, 0))
+    out[#out + 1] = id
+  end
+  for _, l in ipairs(set.labels) do
+    local id = factory.create(l.tracking and "#labels" or "#plain_labels", vmath.vector3(l.x, l.y, Signs.LABEL_Z), nil, nil, l.em / FONT_EM)
+    local url = msg.url(nil, id, "label")
+    label.set_text(url, l.text)
+    go.set(url, "color", vmath.vector4(l.color[1], l.color[2], l.color[3], 1))
+    out[#out + 1] = id
+  end
+end
+
+function init(self)
+  self.lobby, self.doors = {}, {}
+  place(self, Signs.lobby(), self.lobby)
+  probe("TM_SIGNS lobby")
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("doors") then
+    for _, id in ipairs(self.doors) do go.delete(id) end
+    self.doors = {}
+    local set = Signs.doors(message.doors)
+    place(self, set, self.doors)
+    probe(("TM_SIGNS doors=%d"):format(#set.labels))
+  end
+end

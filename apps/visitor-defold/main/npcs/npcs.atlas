@@ -1,0 +1,75 @@
+images {
+  image: "/assets/npcs/npc-shadow.png"
+}
+images {
+  image: "/assets/npcs/emote-1.png"
+}
+images {
+  image: "/assets/npcs/emote-2.png"
+}
+images {
+  image: "/assets/npcs/emote-3.png"
+}
+images {
+  image: "/assets/npcs/emote-4.png"
+}
+images {
+  image: "/assets/npcs/emote-5.png"
+}
+images {
+  image: "/assets/npcs/emote-6.png"
+}
+images {
+  image: "/assets/npcs/emote-7.png"
+}
+images {
+  image: "/assets/npcs/emote-8.png"
+}
+images {
+  image: "/assets/npcs/emote-9.png"
+}
+images {
+  image: "/assets/npcs/emote-10.png"
+}
+images {
+  image: "/assets/npcs/emote-11.png"
+}
+images {
+  image: "/assets/npcs/emote-12.png"
+}
+images {
+  image: "/assets/npcs/emote-13.png"
+}
+images {
+  image: "/assets/npcs/emote-14.png"
+}
+images {
+  image: "/assets/npcs/emote-15.png"
+}
+images {
+  image: "/assets/npcs/emote-16.png"
+}
+images {
+  image: "/assets/npcs/emote-17.png"
+}
+images {
+  image: "/assets/npcs/emote-18.png"
+}
+images {
+  image: "/assets/npcs/emote-19.png"
+}
+images {
+  image: "/assets/npcs/emote-20.png"
+}
+images {
+  image: "/assets/npcs/emote-21.png"
+}
+images {
+  image: "/assets/npcs/emote-22.png"
+}
+images {
+  image: "/assets/npcs/emote-23.png"
+}
+images {
+  image: "/assets/npcs/emote-24.png"
+}

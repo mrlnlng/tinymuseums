@@ -98,7 +98,7 @@ export {
   type SessionKind,
   type Started,
 } from './domain/members.ts'
-export { APP_RETURN, nativeReturn } from './domain/native-return.ts'
+export { APP_RETURN, nativeReturn, nativeSignInMode } from './domain/native-return.ts'
 export {
   buy,
   buyBait,

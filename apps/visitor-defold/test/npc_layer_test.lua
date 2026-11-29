@@ -1,0 +1,41 @@
+-- lua/npc_layer.lua: the hall's cast stays small and stable, walk cels follow distance.
+local Layer = require "lua.npc_layer"
+local Places = require "lua.npc_places"
+
+local function hall_info()
+  return Places.hall_info({ centerX = { 8, 11, 14, 17, 20, 23 }, pedestalX = { 9.5, 15.5 }, totalLength = 26, cafeX = 25 }, -3.6)
+end
+
+test("npc layer: the hall draws at most four NPCs, the residents nearest the entrance first", function()
+  local seq = 0
+  local layer = Layer.new("hall", function() seq = (seq * 9301 + 49297) % 233280; return seq / 233280 end)
+  local info = hall_info()
+  local clock = 1795000000000
+  local saw_wanderer, ids_seen = false, {}
+  for i = 0, 3600 do
+    local out = layer:update({ dt = 1 / 4, now = i * 250, clock = clock + i * 250, info = info, player_x = 2 })
+    ok(#out <= 4, "drew " .. #out)
+    for _, d in ipairs(out) do
+      ok(d.x >= info.minX and d.x <= info.maxX)
+      ok(d.facing == 1 or d.facing == -1)
+      ok((d.sheet == "walk" and d.cel >= 0 and d.cel < 6) or (d.sheet == "idle" and d.cel >= 0 and d.cel < 4))
+      ids_seen[d.id] = true
+      if d.id == "pip" or d.id == "bram" then saw_wanderer = true end
+    end
+  end
+  ok(saw_wanderer, "the hall's one local wanderer was drawn")
+  -- A door's guide is never drawn walking about.
+  local out = layer:update({ dt = 0.1, now = 1e7, clock = clock, info = info, player_x = 2, guides = { clove = true, pip = true } })
+  for _, d in ipairs(out) do ok(d.id ~= "clove" and d.id ~= "pip") end
+end)
+
+test("npc layer: a walk lands on cel 0 at each loop; standing runs the idle timeline from the stop", function()
+  local v = { id = "pip" } -- stride 0.355
+  local sheet, cel = Layer.cel(v, { length = 0.71, done = 0 }, 0)
+  eq(sheet, "walk"); eq(cel, 0)
+  _, cel = Layer.cel(v, { length = 0.71, done = 0.355 }, 0); eq(cel, 0)
+  _, cel = Layer.cel(v, { length = 0.71, done = 0.2 }, 0); eq(cel, 3)
+  sheet, cel = Layer.cel(v, nil, 1000); eq(sheet, "idle"); eq(cel, 0)
+  _, cel = Layer.cel(v, nil, 1700); eq(cel, 1)
+  _, cel = Layer.cel(v, nil, 1700, true); eq(cel, 0)
+end)

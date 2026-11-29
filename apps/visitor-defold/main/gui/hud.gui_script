@@ -2,9 +2,7 @@
 -- right corner, as the web player's ScreenChrome draws it, and its panel with the sound switch. Drawn in
 -- display units at native density, so it stays sharp whatever the world's resolution. Taps on it are
 -- consumed, so the room under it never sees them.
-local AUDIO, ACCOUNT = "bootstrap:/audio#audio", "bootstrap:/account#account"
--- The installed app signs in here; the web page is signed in by the site itself (its cookie).
-local HAS_ACCOUNT = html5 == nil
+local AUDIO, SHEETS = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets"
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local SIZE, MARGIN, PANEL_W = 47, 8.5, 250 -- the web button (141 px at DPR 3) and its corner offset
 local TEXT = 32 -- ui.font size; text nodes scale down from it
@@ -35,7 +33,7 @@ function init(self)
   gui.play_flipbook(self.button, "settings")
 
   -- The panel image is drawn at 3x; a 3x node scaled to a third keeps its 18 px corners.
-  self.panel_h = 12 + 24 + 48 + (HAS_ACCOUNT and 48 or 0) + 12
+  self.panel_h = 12 + 24 + 48 * 3 + 12
   self.panel = gui.new_box_node(vmath.vector3(), vmath.vector3(PANEL_W * 3, self.panel_h * 3, 0))
   gui.set_texture(self.panel, "ui")
   gui.play_flipbook(self.panel, "panel")
@@ -44,19 +42,28 @@ function init(self)
   -- Children are placed in the panel's 3x space.
   local left, top3 = -PANEL_W * 3 / 2, self.panel_h * 3 / 2
   text("Settings", left + 22 * 3, top3 - (12 + 10) * 3, 18 * 3, gui.PIVOT_W, self.panel)
-  self.row = gui.new_box_node(vmath.vector3(0, top3 - (12 + 24 + 24) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, 48 * 3, 0))
-  gui.set_color(self.row, vmath.vector4(1, 1, 1, 0))
-  gui.set_parent(self.row, self.panel)
+  local function row(i)
+    local node = gui.new_box_node(vmath.vector3(0, top3 - (12 + 24 + 48 * (i - 1) + 24) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, 48 * 3, 0))
+    gui.set_color(node, vmath.vector4(1, 1, 1, 0))
+    gui.set_parent(node, self.panel)
+    return node
+  end
+  -- SettingsMenu.tsx: Account and Bug Report rows, a 28 px icon then the label 50 px in.
+  local function icon_row(i, icon, label)
+    local node = row(i)
+    local x0 = -(PANEL_W - 24) * 3 / 2
+    local img = gui.new_box_node(vmath.vector3(x0 + (10 + 14) * 3, 0, 0), vmath.vector3(28 * 3, 28 * 3, 0))
+    gui.set_texture(img, "sheets")
+    gui.play_flipbook(img, icon)
+    gui.set_parent(img, node)
+    text(label, x0 + 50 * 3, 0, 16 * 3, gui.PIVOT_W, node)
+    return node
+  end
+  self.account_row = icon_row(1, "icon-account", "Account")
+  self.bug_row = icon_row(2, "icon-bug", "Bug Report")
+  self.row = row(3)
   text("Sound", -(PANEL_W - 24) * 3 / 2 + 10 * 3, 0, 16 * 3, gui.PIVOT_W, self.row)
   self.state = text("", (PANEL_W - 24) * 3 / 2 - 10 * 3, 0, 16 * 3, gui.PIVOT_E, self.row)
-  if HAS_ACCOUNT then
-    self.account_row = gui.new_box_node(vmath.vector3(0, top3 - (12 + 24 + 48 + 24) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, 48 * 3, 0))
-    gui.set_color(self.account_row, vmath.vector4(1, 1, 1, 0))
-    gui.set_parent(self.account_row, self.panel)
-    text("Account", -(PANEL_W - 24) * 3 / 2 + 10 * 3, 0, 16 * 3, gui.PIVOT_W, self.account_row)
-    self.account_state = text("", (PANEL_W - 24) * 3 / 2 - 10 * 3, 0, 16 * 3, gui.PIVOT_E, self.account_row)
-    msg.post(ACCOUNT, "get_state")
-  end
   gui.set_enabled(self.panel, false)
   gui.set_render_order(2) -- over the painting viewer (main/gui/viewer.gui_script, order 1)
   layout(self)
@@ -96,8 +103,11 @@ function on_input(self, action_id, action)
       gui.set_enabled(self.panel, not open)
     elseif on_panel and gui.pick_node(self.row, action.x, action.y) then
       msg.post(AUDIO, "toggle")
-    elseif on_panel and self.account_row and gui.pick_node(self.account_row, action.x, action.y) then
-      msg.post(ACCOUNT, self.signed_in and "sign_out" or "sign_in")
+    elseif on_panel and gui.pick_node(self.account_row, action.x, action.y) then
+      msg.post(SHEETS, "open", { sheet = "account" }) -- main/sheets/sheets.gui_script
+      gui.set_enabled(self.panel, false)
+    elseif on_panel and gui.pick_node(self.bug_row, action.x, action.y) then
+      msg.post(SHEETS, "open", { sheet = "bug" })
       gui.set_enabled(self.panel, false)
     elseif not on_panel then
       gui.set_enabled(self.panel, false) -- a press outside closes the panel

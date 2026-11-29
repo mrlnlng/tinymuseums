@@ -12,6 +12,14 @@ instances {
   id: "bunny"
   prototype: "/main/bunny.go"
 }
+instances {
+  id: "npcs"
+  prototype: "/main/npcs/npcs.go"
+}
+instances {
+  id: "signs"
+  prototype: "/main/signs/signs.go"
+}
 scale_along_z: 0
 instances {
   id: "presence"

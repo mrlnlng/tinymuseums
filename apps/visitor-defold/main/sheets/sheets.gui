@@ -1,0 +1,16 @@
+script: "/main/sheets/sheets.gui_script"
+fonts {
+  name: "body"
+  font: "/main/sheets/body.font"
+}
+fonts {
+  name: "ui"
+  font: "/main/sheets/ui.font"
+}
+textures {
+  name: "sheets"
+  texture: "/main/sheets/sheets.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 256

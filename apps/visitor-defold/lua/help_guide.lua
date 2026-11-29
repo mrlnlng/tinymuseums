@@ -1,0 +1,72 @@
+-- The help guide (features/hall/components/HelpGuide.tsx, museum.css .help-*): the help-center booth with
+-- the three tips on its panel, scaled down until it fits the screen. Layout in CSS px, y down. No Defold
+-- calls.
+local M = {}
+
+M.AWNING, M.COUNTER, M.ASPECT = 0.462, 0.725, 811 / 1039
+M.BOOTH_WIDTH, M.COVER_WIDTH, M.COUNTER_CROP, M.MIN_SCALE, M.SCALE_STEP = 140, 136, 0.75, 0.75, 0.01
+
+M.TOUCH_STEPS = {
+  "Swipe left and right to take a guilt-free scroll through the museum.",
+  "Interact: tap any painting that catches your eye to view more details.",
+  "Explore: hidden easter eggs are tucked all around the museum!",
+}
+M.POINTER_STEPS = {
+  "Drag or use the arrow keys to take a guilt-free scroll through the museum.",
+  "Interact: click any painting that catches your eye to view more details.",
+  M.TOUCH_STEPS[3],
+}
+M.REPORT = "Something not working? Tell us"
+
+local function clamp(lo, v, hi) return math.max(lo, math.min(hi, v)) end
+
+function M.fit_width(scale) return math.max(M.BOOTH_WIDTH, M.COVER_WIDTH / scale) end
+
+-- The booth at one scale, unscaled (its own px). lines(text, font_px, width_px) -> wrapped line count.
+function M.booth(screen_w, scale, steps, lines)
+  local bw = screen_w * M.fit_width(scale) / 100
+  local booth_h = bw / M.ASPECT
+  local font = clamp(12, 0.034 * bw, 19)  -- .help-steps: clamp(12px, 3.4cqw, 19px), line-height 1.4
+  local report_font = clamp(11, 0.03 * bw, 16)
+  local left, right = 0.26 * bw, 0.20 * bw
+  local text_w = bw - left - right
+  local li_pad = 0.2 * font
+  local awning_h = booth_h * M.AWNING
+  local y = awning_h + 0.07 * bw
+  local items = {}
+  for i, step in ipairs(steps) do
+    local n = lines(step, font, text_w - li_pad)
+    items[i] = { x = left + li_pad, y = y, w = text_w - li_pad, h = n * 1.4 * font, lines = n, marker_x = left }
+    y = y + n * 1.4 * font + (i < #steps and 0.85 * font or 0)
+  end
+  y = y + 0.09 * bw
+  -- .help-report: margin -4% auto 0, padding 0 20% 7% 26%; one line of normal height (1.25em in Sniglet).
+  local report_y = y - 0.04 * bw
+  local report = { x = left, y = report_y, w = text_w, h = 1.25 * report_font }
+  local middle_h = report_y + report.h + 0.07 * bw - awning_h
+  local counter_h = booth_h * (1 - M.COUNTER)
+  return {
+    w = bw, h = awning_h + middle_h + counter_h, font = font, report_font = report_font,
+    awning = { y = 0, h = awning_h }, middle = { y = awning_h, h = middle_h }, counter = { y = awning_h + middle_h, h = counter_h },
+    steps = items, report = report,
+  }
+end
+
+-- The largest scale (1 down to 0.75 in 0.01 steps) at which the booth, its counter cropped by a quarter,
+-- fits the screen's height; then the booth placed in screen px: { scale, x, y, booth }.
+function M.layout(screen_w, screen_h, steps, lines)
+  local chosen, booth = M.MIN_SCALE, nil
+  local candidate = 1
+  while candidate > M.MIN_SCALE + 1e-9 do
+    local b = M.booth(screen_w, candidate, steps, lines)
+    if (b.h - b.counter.h * M.COUNTER_CROP) * candidate <= screen_h then chosen, booth = candidate, b break end
+    candidate = candidate - M.SCALE_STEP
+  end
+  booth = booth or M.booth(screen_w, chosen, steps, lines)
+  -- .help-guide centres the unscaled box (safe center: from the top when it overflows); the scale is
+  -- about its top centre.
+  local top = math.max(0, (screen_h - booth.h) / 2)
+  return { scale = chosen, x = screen_w / 2 - booth.w * chosen / 2, y = top, booth = booth }
+end
+
+return M

@@ -1,3 +1,7 @@
+# The account and bug-report cards (main/sheets/): Enter has its own action, as E is also "enter".
+key_trigger { input: KEY_ENTER action: "submit" }
+key_trigger { input: KEY_TAB action: "tab" }
+text_trigger { input: MARKED_TEXT action: "marked_text" }
 key_trigger { input: KEY_LEFT action: "left" }
 key_trigger { input: KEY_A action: "left" }
 key_trigger { input: KEY_RIGHT action: "right" }

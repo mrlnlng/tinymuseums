@@ -1,0 +1,58 @@
+local G = require "lua.guestboard"
+
+-- Boxes measured from the web guest board (getBoundingClientRect) at 390x844.
+local function box(r, x, y, w, h, msg)
+  near(r.x, x, 0.1, msg .. " x"); near(r.y, y, 0.1, msg .. " y")
+  if w then near(r.w, w, 0.1, msg .. " w") end
+  if h then near(r.h, h, 0.1, msg .. " h") end
+end
+
+test("guestboard: the board screen matches the web at 390x844", function()
+  local L = G.layout(390, 844)
+  box(L.stage, 0, 75.34, 390, 693.33, "stage")
+  box(L.heading, 0, 173.43, 381, nil, "heading"); near(L.heading_font, 26.208, 0.01)
+  box(L.board_whole, 8.81, 200.68, 372.2, 287.02, "board")
+  box(L.intro, 34.47, 498.4, 312.02, nil, "intro"); near(L.intro_font, 20.28, 0.01); near(L.intro_line, 28.29, 0.01)
+  box(L.add, 112.66, 635.05, 155.25, 54.16, "add"); near(L.button_font, 27.105, 0.01)
+  box(L.pins[1], 54.58, 357.1, 42.42, 41.06, "pin 1")
+  box(L.pins[13], 300.98, 401.59, 43.91, 42.48, "pin 13")
+  local n = G.note(L.pins[1], L.stage.w, "short")
+  box(n.message, 58.03, 360.96, 35.52, 29.34, "pin 1 message"); near(n.message_font, 3.23375, 0.01)
+  box(n.name, 58, 391.54, 35.58, nil, "pin 1 name"); near(n.name_font, 2.36872, 0.01)
+end)
+
+test("guestboard: the read and compose screens match the web at 390x844", function()
+  local L = G.layout(390, 844)
+  box(L.board_close, -173.73, 137.73, 736.7, 568.09, "close board")
+  box(L.held_read, 65.36, 343.99, 259.27, 250.95, "read note")
+  box(L.held_compose, 65.36, 383.73, 259.27, 250.95, "compose note")
+  box(L.foot, 128.53, 674.77, 155.25, 54.16, "foot button")
+  box(L.prev, 7.56, 443.27, 41.17, 23.47, "prev"); box(L.next, 330.41, 443.27, 41.17, 23.47, "next")
+  box(L.reminder, 42.27, 320.01, 296.42, nil, "reminder"); near(L.reminder_font, 11.505, 0.01)
+  local n = G.note(L.held_read, L.stage.w, "short")
+  box(n.message, 82.05, 363.26, 225.89, 186.95, "read message"); near(n.message_font, 20.5812, 0.02)
+  box(n.name, 81.78, 558.1, 226.42, 18.09, "read name"); near(n.name_font, 15.0758, 0.02)
+  near(G.note(L.held_read, L.stage.w, "medium").message_font, 16.465, 0.02)
+end)
+
+test("guestboard: a wide screen keeps the stage 9:16 in the middle", function()
+  local L = G.layout(1280, 720)
+  near(L.stage.w, 405); near(L.stage.h, 720); near(L.stage.x, (1280 - 405) / 2)
+end)
+
+test("guestboard: message length classes, characters and trimming", function()
+  eq(G.message_length("hi"), "short")
+  eq(G.message_length(("a"):rep(131)), "medium")
+  eq(G.message_length(("a"):rep(200) .. "\n"), "long")
+  eq(G.length("héllo"), 5); eq(G.cut("héllo", 2), "hé"); eq(G.cut("ab", 5), "ab")
+  ok(not G.can_publish({ name = " ", message = "x" })); ok(G.can_publish({ name = "Jo", message = " x " }))
+end)
+
+test("guestboard: pages flatten once each, invalid notes dropped", function()
+  local a = { id = "a", name = "A", message = "m", color = "pink" }
+  local p1 = G.page_notes({ notes = { a, { id = "b", name = "B", message = "m", color = "blue" } }, nextCursor = "c" })
+  eq(#p1, 1)
+  eq(#G.flatten({ p1, { a, { id = "c", name = "C", message = "m", color = "green" } } }), 2)
+  eq(G.page_path(nil), "api/guestboard?limit=50")
+  eq(G.page_path("2026-11-28T10:00:00.000Z|n1"), "api/guestboard?limit=50&cursor=2026-11-28T10%3A00%3A00.000Z%7Cn1")
+end)

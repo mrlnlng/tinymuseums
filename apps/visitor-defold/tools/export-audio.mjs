@@ -67,6 +67,71 @@ for (const [name, [file, volume, start = 0, end]] of Object.entries(EFFECTS)) {
   writeFileSync(join(app, `main/audio/${name}.sound`), `sound: "/assets/audio/${name}.wav"\ngroup: "effects"\n`)
   rows.push({ name, seconds: samples.length / RATE, held: gain < volume ? `${volume} -> ${gain.toFixed(2)}` : null })
 }
+// The pond's fishing sounds have no files on the web: pondgame/lib/sfx.ts synthesizes them with Web Audio. The
+// same recipes (oscillators, filtered noise, envelopes, master gain 0.32 * 0.7) render here offline, with a
+// seeded noise so a re-run writes the same bytes. Played as pond-<name>.
+const POND = ['cast', 'splash', 'nibble', 'bite', 'hook', 'reelTick', 'streak', 'snap', 'lost', 'plink', 'chime2', 'chime3', 'fanfare', 'treasure', 'coin']
+for (const sfx of POND) {
+  const samples = await page.evaluate(async ({ sfx, RATE }) => {
+    const ctx = new OfflineAudioContext(1, Math.ceil(1.3 * RATE), RATE)
+    const master = ctx.createGain()
+    master.gain.value = 0.32 * 0.7
+    master.connect(ctx.destination)
+    let seed = 7
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const tone = (f, at, d, type, gain, slideTo) => {
+      const o = ctx.createOscillator(), e = ctx.createGain()
+      o.type = type
+      o.frequency.setValueAtTime(f, at)
+      if (slideTo !== undefined) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), at + d)
+      e.gain.setValueAtTime(0, at)
+      e.gain.linearRampToValueAtTime(gain, at + Math.min(0.02, d / 4))
+      e.gain.exponentialRampToValueAtTime(0.0001, at + d)
+      o.connect(e); e.connect(master); o.start(at); o.stop(at + d + 0.02)
+    }
+    const noise = (at, d, gain, type, cutoff) => {
+      const frames = Math.max(1, Math.floor(RATE * d))
+      const buffer = ctx.createBuffer(1, frames, RATE)
+      const data = buffer.getChannelData(0)
+      for (let i = 0; i < frames; i++) data[i] = (random() * 2 - 1) * (1 - i / frames)
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), e = ctx.createGain()
+      s.buffer = buffer; f.type = type; f.frequency.value = cutoff
+      e.gain.setValueAtTime(gain, at); e.gain.exponentialRampToValueAtTime(0.0001, at + d)
+      s.connect(f); f.connect(e); e.connect(master); s.start(at); s.stop(at + d)
+    }
+    const at = 0.01
+    const R = {
+      cast: () => { noise(at, 0.24, 0.16, 'lowpass', 1200); tone(260, at, 0.18, 'sine', 0.1, 90) },
+      splash: () => { noise(at, 0.3, 0.22, 'lowpass', 900); tone(180, at, 0.18, 'sine', 0.14, 70) },
+      nibble: () => tone(520, at, 0.06, 'sine', 0.07, 420),
+      bite: () => { noise(at, 0.18, 0.3, 'lowpass', 700); tone(120, at, 0.22, 'triangle', 0.3, 60) },
+      hook: () => { tone(740, at, 0.1, 'square', 0.09); tone(1100, at + 0.06, 0.12, 'sine', 0.1) },
+      reelTick: () => tone(320, at, 0.035, 'square', 0.035, 260),
+      streak: () => { tone(660, at, 0.09, 'triangle', 0.09, 880); tone(990, at + 0.07, 0.16, 'triangle', 0.1, 1320) },
+      snap: () => { noise(at, 0.16, 0.4, 'highpass', 900); tone(220, at, 0.28, 'sawtooth', 0.14, 50) },
+      lost: () => { tone(330, at, 0.2, 'sine', 0.12, 220); tone(220, at + 0.16, 0.35, 'sine', 0.12, 140) },
+      plink: () => { tone(880, at, 0.16, 'sine', 0.15); tone(1320, at + 0.02, 0.12, 'sine', 0.06) },
+      chime2: () => { tone(660, at, 0.22, 'triangle', 0.13); tone(990, at + 0.13, 0.3, 'triangle', 0.13) },
+      chime3: () => { tone(523, at, 0.24, 'triangle', 0.12); tone(659, at + 0.1, 0.26, 'triangle', 0.13); tone(784, at + 0.2, 0.5, 'triangle', 0.15) },
+      fanfare: () => {
+        tone(523, at, 0.2, 'square', 0.12); tone(659, at + 0.12, 0.2, 'square', 0.12); tone(784, at + 0.24, 0.2, 'square', 0.12)
+        tone(1046, at + 0.36, 0.7, 'triangle', 0.18); tone(523, at + 0.36, 0.7, 'sine', 0.08); tone(784, at + 0.36, 0.7, 'sine', 0.07)
+      },
+      treasure: () => { tone(1046, at, 0.12, 'sine', 0.13); tone(1318, at + 0.08, 0.12, 'sine', 0.12); tone(1568, at + 0.16, 0.26, 'sine', 0.12) },
+      coin: () => { tone(988, at, 0.08, 'square', 0.08); tone(1319, at + 0.06, 0.16, 'square', 0.08) },
+    }
+    R[sfx]()
+    const data = (await ctx.startRendering()).getChannelData(0)
+    let end = data.length
+    while (end > 1 && Math.abs(data[end - 1]) < 1e-4) end--
+    return Array.from(data.subarray(0, Math.min(data.length, end + 64)))
+  }, { sfx, RATE })
+  const name = `pond-${sfx}`
+  writeFileSync(join(app, `assets/audio/${name}.wav`), wav(samples))
+  writeFileSync(join(app, `main/audio/${name}.sound`), `sound: "/assets/audio/${name}.wav"\ngroup: "effects"\n`)
+  EFFECTS[name] = null
+  rows.push({ name, seconds: samples.length / RATE, held: null })
+}
 await browser.close()
 mkdirSync(join(app, 'assets/audio/music'), { recursive: true })
 const ffmpeg = execFileSync('ffmpeg', ['-version'], { encoding: 'utf8' }).split('\n')[0]

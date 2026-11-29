@@ -99,6 +99,66 @@ components {
   component: "/main/audio/transition.sound"
 }
 components {
+  id: "pond-cast"
+  component: "/main/audio/pond-cast.sound"
+}
+components {
+  id: "pond-splash"
+  component: "/main/audio/pond-splash.sound"
+}
+components {
+  id: "pond-nibble"
+  component: "/main/audio/pond-nibble.sound"
+}
+components {
+  id: "pond-bite"
+  component: "/main/audio/pond-bite.sound"
+}
+components {
+  id: "pond-hook"
+  component: "/main/audio/pond-hook.sound"
+}
+components {
+  id: "pond-reelTick"
+  component: "/main/audio/pond-reelTick.sound"
+}
+components {
+  id: "pond-streak"
+  component: "/main/audio/pond-streak.sound"
+}
+components {
+  id: "pond-snap"
+  component: "/main/audio/pond-snap.sound"
+}
+components {
+  id: "pond-lost"
+  component: "/main/audio/pond-lost.sound"
+}
+components {
+  id: "pond-plink"
+  component: "/main/audio/pond-plink.sound"
+}
+components {
+  id: "pond-chime2"
+  component: "/main/audio/pond-chime2.sound"
+}
+components {
+  id: "pond-chime3"
+  component: "/main/audio/pond-chime3.sound"
+}
+components {
+  id: "pond-fanfare"
+  component: "/main/audio/pond-fanfare.sound"
+}
+components {
+  id: "pond-treasure"
+  component: "/main/audio/pond-treasure.sound"
+}
+components {
+  id: "pond-coin"
+  component: "/main/audio/pond-coin.sound"
+}
+components {
   id: "music-hall"
   component: "/main/audio/music-hall.sound"
 }

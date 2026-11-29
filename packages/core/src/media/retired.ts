@@ -1,5 +1,6 @@
 import { query } from '../infra/db.ts'
-import { frameAvifKey, getStorage } from './storage.ts'
+import { FRAME_PNG_TIERS } from './collage.ts'
+import { frameAvifKey, framePngKey, getStorage } from './storage.ts'
 
 /**
  * How long a replaced frame or sketch stays in storage. It covers a client holding an older hall page:
@@ -30,10 +31,13 @@ export async function purgeRetiredMedia(now = new Date()): Promise<number> {
   const rows = await query<{ flattened_key: string | null; sketch_key: string | null }>(
     `select flattened_key, sketch_key from pieces where flattened_key = any($1) or sketch_key = any($1)
         or flattened_key = any($2)`,
-    [due.map((d) => d.key), due.map((d) => d.key.replace(/\.avif$/, '.webp'))],
+    [due.map((d) => d.key), due.map((d) => d.key.replace(/(\.avif|@\d+\.png)$/, '.webp'))],
   )
   for (const row of rows) {
-    if (row.flattened_key) live.add(row.flattened_key).add(frameAvifKey(row.flattened_key))
+    if (row.flattened_key) {
+      live.add(row.flattened_key).add(frameAvifKey(row.flattened_key))
+      for (const tier of FRAME_PNG_TIERS) live.add(framePngKey(row.flattened_key, tier))
+    }
     if (row.sketch_key) live.add(row.sketch_key)
   }
   const storage = getStorage()

@@ -1,12 +1,13 @@
 import { query, queryOne } from './infra/db.ts'
 import { retireMedia } from './media/retired.ts'
-import { FRAME_FORMAT, FRAME_VERSION, renderSinglePieceFrame } from './media/collage.ts'
+import sharp from 'sharp'
+import { FRAME_FORMAT, FRAME_PNG_TIERS, FRAME_VERSION, renderSinglePieceFrame } from './media/collage.ts'
 import { sealEpoch } from './domain/epoch.ts'
 import { ImageRejected, generateDerivatives } from './media/images.ts'
 import { enqueue, type Job } from './infra/jobs.ts'
 import { getMailer, newWorkNotice } from './infra/mail.ts'
 import { SKETCH_VERSION, renderSketch } from './media/sketch.ts'
-import { frameAvifKey, pieceFrameKey, pieceSketchKey, getStorage, type Storage } from './media/storage.ts'
+import { frameAvifKey, framePngKey, pieceFrameKey, pieceSketchKey, getStorage, type Storage } from './media/storage.ts'
 import { confirmedFollowers } from './domain/audience.ts'
 import type { Derivative } from './types.ts'
 
@@ -85,6 +86,13 @@ async function renderPieceFrame(row: DisplayPieceRow, storage: Storage): Promise
   const key = pieceFrameKey(row.piece_id, FRAME_VERSION, FRAME_FORMAT.extension)
   await storage.put(key, output.buffer, FRAME_FORMAT.contentType)
   await storage.put(frameAvifKey(key), output.avif, 'image/avif')
+  for (const tier of FRAME_PNG_TIERS) {
+    const png = await sharp(output.buffer)
+      .resize({ width: tier, height: tier, fit: 'inside', withoutEnlargement: true })
+      .png({ compressionLevel: 9, adaptiveFiltering: true })
+      .toBuffer()
+    await storage.put(framePngKey(key, tier), png, 'image/png')
+  }
   // Point the row at the new object before removing the old one: an orphaned file is harmless, a dangling key is not.
   const stale = row.flattened_key
   await query(
@@ -98,7 +106,9 @@ async function renderPieceFrame(row: DisplayPieceRow, storage: Storage): Promise
     [row.piece_id, key, output.width, output.height, FRAME_VERSION, output.thumbhash],
   )
   // Kept for the retention period: a client holding an older hall page still names the old file.
-  if (stale && stale !== key) await retireMedia([stale, frameAvifKey(stale)])
+  if (stale && stale !== key) {
+    await retireMedia([stale, frameAvifKey(stale), ...FRAME_PNG_TIERS.map((tier) => framePngKey(stale, tier))])
+  }
   return true
 }
 

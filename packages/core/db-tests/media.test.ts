@@ -64,3 +64,42 @@ test("members' photos and unpublished art are their owner's; a live artist's art
   assert.equal(await mediaAudience('pieces/not-a-uuid/frame/v1.webp'), 'public')
   assert.equal(await mediaAudience('static/hall/door.webp'), 'public')
 })
+
+test('a rendered frame also gets lossless PNG tiers, named by the hall and the artist page', async () => {
+  const { default: sharp } = await import('sharp')
+  const { handleDerivatives, handleRenderDisplay } = await import('../src/handlers.ts')
+  const { getArtistPage } = await import('../src/domain/artists.ts')
+  const tag = randomBytes(6).toString('hex')
+  const [artist] = await query<{ id: string }>(
+    `insert into artists (slug, display_name, email, password_hash, status) values ($1, 'Test', $2, 'x', 'live') returning id`,
+    [`png-${tag}`, `png-${tag}@example.test`],
+  )
+  const original = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#3a7bd5' } }).png().toBuffer()
+  const key = `artists/${artist.id}/originals/${tag}.png`
+  await getStorage().put(key, original, 'image/png')
+  const [asset] = await query<{ id: string }>(
+    `insert into assets (artist_id, storage_key, mime, bytes) values ($1, $2, 'image/png', $3) returning id`,
+    [artist.id, key, original.length],
+  )
+  const [piece] = await query<{ id: string }>(
+    `insert into pieces (artist_id, title, asset_id, order_index) values ($1, 'Blue', $2, 1) returning id`,
+    [artist.id, asset.id],
+  )
+  await handleDerivatives(asset.id)
+  await handleRenderDisplay(artist.id)
+
+  const page = await getArtistPage(`png-${tag}`)
+  const urls = page?.pieces.find((p) => p.id === piece.id)?.framePngUrls
+  assert.ok(urls, 'the artist page names the PNG tiers')
+  const [row] = await query<{ flattened_key: string; flattened_width: number; flattened_height: number }>(
+    `select flattened_key, flattened_width, flattened_height from pieces where id = $1`,
+    [piece.id],
+  )
+  for (const tier of [640, 1024]) {
+    const png = await getStorage().get(row.flattened_key.replace(/\.webp$/, `@${tier}.png`))
+    const meta = await sharp(png).metadata()
+    assert.equal(meta.format, 'png')
+    assert.equal(Math.max(meta.width!, meta.height!), Math.min(tier, Math.max(row.flattened_width, row.flattened_height)))
+    assert.ok(urls[String(tier)].endsWith(`@${tier}.png`))
+  }
+})

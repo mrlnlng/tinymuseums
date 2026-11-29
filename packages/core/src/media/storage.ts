@@ -162,6 +162,10 @@ export function frameAvifKey(frameKey: string): string {
   return frameKey.replace(/\.webp$/, '.avif')
 }
 
+export function framePngKey(frameKey: string, tier: number): string {
+  return frameKey.replace(/\.webp$/, `@${tier}.png`)
+}
+
 export function pieceFrameKey(pieceId: string, version: number, extension: string): string {
   return `pieces/${pieceId}/frame/v${version}.${extension}`
 }

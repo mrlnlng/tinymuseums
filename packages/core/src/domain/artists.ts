@@ -1,5 +1,6 @@
 import { query, queryOne } from '../infra/db.ts'
 import { pickDerivative } from '../media/derivatives.ts'
+import { framePngUrls } from '../media/collage.ts'
 import { getStorage } from '../media/storage.ts'
 import type { ArtistPageDto, Derivative, PieceDto } from '../types.ts'
 
@@ -14,6 +15,7 @@ interface PieceRow {
   shop_url: string | null
   wallpaper_url: string | null
   flattened_key: string | null
+  flattened_version: number | null
   flattened_width: number | null
   flattened_height: number | null
   availability: PieceDto['availability']
@@ -43,6 +45,7 @@ function toPieceDto(row: PieceRow): PieceDto {
     shopUrl: row.shop_url,
     wallpaperUrl: row.wallpaper_url,
     frameUrl: row.flattened_key ? getStorage().urlFor(row.flattened_key) : null,
+    framePngUrls: framePngUrls(row.flattened_key, row.flattened_version, getStorage()),
     frameWidth: row.flattened_width,
     frameHeight: row.flattened_height,
     availability: row.availability,
@@ -55,7 +58,7 @@ async function listPieces(artistId: string): Promise<PieceDto[]> {
   const rows = await query<PieceRow>(
     `select p.id, p.title, p.description, p.medium, p.year, p.dimensions,
             p.order_index, p.shop_url, p.wallpaper_url, p.availability, p.price_cents, p.currency,
-            p.flattened_key, p.flattened_width, p.flattened_height,
+            p.flattened_key, p.flattened_version, p.flattened_width, p.flattened_height,
             a.status as asset_status, a.derivatives
        from pieces p
        left join assets a on a.id = p.asset_id

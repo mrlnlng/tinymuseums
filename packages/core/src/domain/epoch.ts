@@ -1,6 +1,6 @@
 import { env } from '../infra/env.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
-import { FRAME_AVIF_SINCE, framePxPerUnit } from '../media/collage.ts'
+import { FRAME_AVIF_SINCE, framePngUrls, framePxPerUnit } from '../media/collage.ts'
 import { frameAvifKey, getStorage } from '../media/storage.ts'
 import { orderedPaintings, parsePlacements } from '../rooms/placements.ts'
 import { MAX_STANDS } from './gallery.ts'
@@ -139,6 +139,7 @@ function slotOf(row: SliceRow, storage: ReturnType<typeof getStorage>): HallSlot
         row.flattened_version >= FRAME_AVIF_SINCE
           ? storage.urlFor(frameAvifKey(row.flattened_key))
           : undefined,
+      pngUrls: framePngUrls(row.flattened_key, row.flattened_version, storage) ?? undefined,
       thumbhash: row.flattened_thumbhash ?? undefined,
       width: row.flattened_width,
       height: row.flattened_height,

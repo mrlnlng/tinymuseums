@@ -4,7 +4,7 @@ import sharp from 'sharp'
 import { rgbaToThumbHash } from 'thumbhash'
 import { repoRoot } from '../infra/env.ts'
 import { pickDerivative } from './derivatives.ts'
-import type { Storage } from './storage.ts'
+import { framePngKey, type Storage } from './storage.ts'
 import type { Derivative } from '../types.ts'
 
 // Not import.meta.url: bundling the worker moves this module away from packages/core.
@@ -14,10 +14,25 @@ const ASSETS_DIR =
 export const PX_PER_UNIT = 400
 
 // Bump whenever the rendered frame changes; frames from older versions are re-rendered by the worker.
-export const FRAME_VERSION = 6
+export const FRAME_VERSION = 7
 
 // Frames from this version on have an .avif sibling next to the .webp.
 export const FRAME_AVIF_SINCE = 4
+
+// Frames from this version on also have lossless PNGs at these long edges (<key>@<tier>.png), for the
+// Defold player, which decodes PNG and JPEG but not WebP or AVIF (apps/visitor-defold lua/art.lua tiers).
+export const FRAME_PNG_SINCE = 7
+export const FRAME_PNG_TIERS = [640, 1024] as const
+
+/** The PNG tiers' addresses for a frame, or null for a frame rendered before they existed. */
+export function framePngUrls(
+  frameKey: string | null,
+  version: number | null,
+  storage: { urlFor(key: string): string },
+): Record<string, string> | null {
+  if (!frameKey || version === null || version < FRAME_PNG_SINCE) return null
+  return Object.fromEntries(FRAME_PNG_TIERS.map((tier) => [String(tier), storage.urlFor(framePngKey(frameKey, tier))]))
+}
 
 // Frames rendered before this version are still stored at 300px per world unit.
 const FRAME_HIRES_SINCE = 5

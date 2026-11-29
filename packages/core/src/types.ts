@@ -20,7 +20,15 @@ export interface HallPieceDto {
   statement: string
   description: string
   canvas: { w: number; h: number }
-  image: { url: string; avifUrl?: string; thumbhash?: string; width: number; height: number }
+  image: {
+    url: string
+    avifUrl?: string
+    /** Lossless PNGs by long edge ("640", "1024"), for clients without WebP or AVIF (the Defold player). */
+    pngUrls?: Record<string, string>
+    thumbhash?: string
+    width: number
+    height: number
+  }
 }
 
 export interface HallSlotDto {
@@ -67,6 +75,8 @@ export interface PieceDto {
   shopUrl: string | null
   wallpaperUrl: string | null
   frameUrl: string | null
+  /** The framed piece as lossless PNGs by long edge ("640", "1024"), when its frame has them. */
+  framePngUrls: Record<string, string> | null
   frameWidth: number | null
   frameHeight: number | null
   availability: Availability

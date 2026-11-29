@@ -208,7 +208,9 @@ async function fishRun(who) {
   check(reveal && reveal.startsWith('TM_FISH reveal') && (who === 'guest') === reveal.endsWith(' guest'), `${who}: the catch is revealed (${reveal})`)
   await page.waitForTimeout(1600)
   await shot(`fish-${who}-reveal`)
+  // The first tap settles a card still revealing (RevealCard advance); the next keeps it.
   await tapScreen()
+  if (!(await waitLine('TM_FISH kept 1', 600))) await tapScreen()
   check(await waitLine('TM_FISH kept 1'), `${who}: a tap keeps the catch`)
   await page.waitForTimeout(400)
   await shot(`fish-${who}-kept`)

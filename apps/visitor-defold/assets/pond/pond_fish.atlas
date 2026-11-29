@@ -158,6 +158,12 @@ images {
   image: "/assets/pond/emoji-toolbox.png"
 }
 images {
+  image: "/assets/pond/emoji-star.png"
+}
+images {
+  image: "/assets/pond/emoji-infinity.png"
+}
+images {
   image: "/assets/pond/icon-gear.png"
 }
 images {

@@ -94,14 +94,14 @@ await save('white', sharp({ create: { width: 8, height: 8, channels: 4, backgrou
 
 // The fishing view's HUD, bait tray and reel bar (pondgame Hud.tsx, BaitTray.tsx, ReelMeter.tsx, Water.tsx).
 // The web shows emoji for the baits and chips; the game's fonts are ASCII, so they are drawn here as pictures
-// by the repo's Chromium (Noto Color Emoji on Linux, as the web shows them there).
-const EMOJI = { worm: '🪱', shrimp: '🦐', berry: '🫐', cupcake: '🧁', fire: '🔥', hook: '🪝', target: '🎯', clover: '🍀', toolbox: '🧰' }
+// by the repo's Chromium (Noto Color Emoji on Linux, as the web shows them there), with ★ and ∞ in white to tint.
+const EMOJI = { worm: '🪱', shrimp: '🦐', berry: '🫐', cupcake: '🧁', fire: '🔥', hook: '🪝', target: '🎯', clover: '🍀', toolbox: '🧰', star: '★', infinity: '∞' }
 {
   const { chromium } = await import('playwright')
   const browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 120, height: 120 } })
   for (const [id, glyph] of Object.entries(EMOJI)) {
-    await page.setContent(`<html><body style="margin:0;background:transparent"><span id="e" style="display:inline-block;font:96px/1 sans-serif">${glyph}</span></body></html>`)
+    await page.setContent(`<html><body style="margin:0;background:transparent"><span id="e" style="display:inline-block;font:96px/1 sans-serif;color:#fff">${glyph}</span></body></html>`)
     const png = await page.locator('#e').screenshot({ omitBackground: true })
     await save(`emoji-${id}`, sharp(png).trim({ threshold: 0 }), 96)
   }

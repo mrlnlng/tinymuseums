@@ -1,0 +1,274 @@
+-- The account sheet (features/account/components/AccountSheet.tsx): which card shows, its rows, the request
+-- each button makes and what each answer does. main/sheets/sheets.gui_script draws the rows and runs the
+-- requests. native: an installed app, whose guests sign in and sign up in the system browser (the server
+-- keeps sign-in and sign-up browser only: contracts/INVENTORY.md "Installed apps"). No Defold calls.
+local Sheet = require "lua.sheet"
+local M = {}
+
+M.FAILED = "Couldn't do that \226\128\148 try again in a moment."
+M.PASSWORD_FAILED = "That didn't work \226\128\148 check the current password, and make the new one 8\226\128\14772 characters."
+M.DELETE_FAILED = "That password doesn't match."
+M.SIGN_IN_FAILED = "That email and password don't match."
+M.EMAIL_TAKEN = "That email already has an account \226\128\148 sign in instead."
+M.SIGN_UP_INVALID = "Use a real email and a password of 8\226\128\14772 characters."
+M.NAME_ERRORS = {
+  length = "Use 2\226\128\14720 characters.",
+  characters = "Use letters, numbers, spaces and ' - . _ only.",
+  contact = "Names can't hold web addresses or phone numbers.",
+  reserved = "That name is kept for the museum \226\128\148 try another.",
+  blocked = "That name isn't allowed \226\128\148 try another.",
+  failed = M.FAILED,
+}
+M.NO_RESET = "There's no password reset yet \226\128\148 if you forget it, this account can't be recovered."
+M.PRIVACY = "Your email and the things you save here. Other visitors see your character and name while you're here; where you walk isn't kept."
+M.IN_BROWSER = "You'll finish in your browser, then come back here."
+
+-- core presence/names.ts: a device's generated name.
+M.ADJECTIVES = {
+  "Velvet", "Gilded", "Tiny", "Sleepy", "Dappled", "Lacquered", "Mossy", "Rosy",
+  "Quiet", "Painted", "Dusty", "Golden", "Silver", "Amber", "Ivory", "Cobalt",
+  "Crimson", "Sage", "Peachy", "Minty", "Lilac", "Honey", "Plum", "Cozy",
+  "Gentle", "Curious", "Dreamy", "Wandering", "Twinkly", "Glossy", "Speckled", "Marbled",
+  "Inky", "Chalky", "Dewy", "Misty", "Sunny", "Breezy", "Fuzzy", "Fluffy",
+  "Little", "Merry", "Jolly", "Bashful", "Humble", "Patient", "Clever", "Brave",
+  "Bright", "Shy", "Sparkly", "Starry", "Moonlit", "Woven", "Pressed", "Tinted",
+  "Pearly", "Rustic", "Snowy", "Toasty", "Sugared", "Polished", "Buttery", "Petite",
+}
+M.NOUNS = {
+  "Easel", "Teacup", "Pigment", "Plinth", "Gouache", "Sketchbook", "Frame", "Palette",
+  "Muse", "Canvas", "Crayon", "Pastel", "Charcoal", "Inkwell", "Quill", "Chisel",
+  "Mosaic", "Fresco", "Tapestry", "Etching", "Doodle", "Portrait", "Vase", "Teapot",
+  "Locket", "Ribbon", "Button", "Thimble", "Spool", "Bonnet", "Brooch", "Cameo",
+  "Pedestal", "Lantern", "Postcard", "Marble", "Atelier", "Sketch", "Swatch", "Bauble",
+  "Trinket", "Teaspoon", "Biscuit", "Macaron", "Croissant", "Muffin", "Bunny", "Kitten",
+  "Otter", "Sparrow", "Moth", "Snail", "Hedgehog", "Duckling", "Fawn", "Mouse",
+  "Owl", "Robin", "Magpie", "Squirrel", "Pinecone", "Acorn", "Clover", "Daisy",
+}
+
+function M.name_from_seed(seed)
+  return M.ADJECTIVES[seed % 64 + 1] .. " " .. M.NOUNS[math.floor(seed / 64) % 64 + 1]
+end
+
+local function field(placeholder, opts)
+  local f = { text = "", placeholder = placeholder }
+  for k, v in pairs(opts or {}) do f[k] = v end
+  return f
+end
+
+-- seed: this device's name seed (nil until presence makes one).
+function M.new(native, mode, seed)
+  return {
+    native = native, mode = mode or "sign-in", view = "menu", member = nil, loading = true, seed = seed,
+    name = nil, busy = false, error = nil, notice = nil,
+    fields = {
+      email = field("Email", { keyboard = "email", max = 320 }),
+      password = field("Password", { secret = true, max = 128 }),
+      name = field("Your name in the museum", { max = 40 }),
+      current = field("Current password", { secret = true, max = 128 }),
+      next = field("New password", { secret = true, max = 128 }),
+      delete = field("Your password", { secret = true, max = 128 }),
+    },
+  }
+end
+
+local function note(text) return { kind = "note", text = text } end
+local function btn(label, action, style, disabled) return { label = label, action = action, style = style or "pink", disabled = disabled } end
+
+local function name_note(s, guest)
+  local name = guest and s.seed and M.name_from_seed(s.seed) or s.name
+  if not name then return nil end
+  return note(guest and ("In the museum you're " .. name .. ". With an account you can choose your own name.")
+    or ("In the museum you're " .. name .. "."))
+end
+
+local function push(list, item) if item then list[#list + 1] = item end end
+
+-- The card's rows for sheet.layout, top to bottom. Buttons carry the action they send to M.act.
+function M.items(s)
+  local F, items = s.fields, {}
+  if s.loading then
+    push(items, { kind = "title", text = "Your account" })
+    return items
+  end
+  if not s.member then
+    local create = s.mode == "create"
+    push(items, { kind = "title", text = create and "Create account" or "Sign in" })
+    push(items, name_note(s, true))
+    if s.native then
+      push(items, note(M.IN_BROWSER))
+    else
+      push(items, { kind = "input", field = F.email, name = "email" })
+      push(items, { kind = "input", field = F.password, name = "password" })
+    end
+    if create then push(items, note(M.NO_RESET)); push(items, note(M.PRIVACY)) end
+    if s.error then push(items, { kind = "error", text = s.error }) end
+    push(items, { kind = "actions", buttons = { btn("Close", "close", "quiet"), btn(create and "Create account" or "Sign in", "submit", "pink", s.busy) } })
+    -- The card is the web's <form> here, so the switch keeps form > .account-switch's 4 px below.
+    push(items, { kind = "switch", text = create and "Have an account? Sign in" or "New here? Create account", action = "switch_mode", in_form = true })
+    return items
+  end
+  push(items, { kind = "title", text = "Your account" })
+  if s.member.email ~= "" then push(items, { kind = "email", text = s.member.email }) end
+  push(items, name_note(s, false))
+  if s.notice then push(items, note(s.notice)) end
+  if s.error then push(items, { kind = "error", text = s.error }) end
+  local busy = s.busy
+  if s.view == "menu" then
+    push(items, { kind = "stack", items = {
+      { kind = "button", button = btn("Change name", "view_name", "quiet", busy or s.name == nil) },
+      { kind = "button", button = btn("Change password", "view_password", "quiet", busy) },
+      { kind = "button", button = btn("Sign out", "sign_out", "quiet", busy) },
+      { kind = "button", button = btn("Delete account", "view_delete", "danger", busy) },
+      { kind = "switch", text = "Close", action = "close" },
+    } })
+  elseif s.view == "name" then
+    push(items, { kind = "form", items = {
+      { kind = "input", field = F.name, name = "name" },
+      note("The name other visitors will see."),
+      { kind = "switch", text = "Pick a name for me", action = "reroll", disabled = busy },
+      { kind = "actions", buttons = { btn("Cancel", "menu", "quiet", busy), btn("Save", "submit", "pink", busy) } },
+    } })
+  elseif s.view == "password" then
+    push(items, { kind = "form", items = {
+      { kind = "input", field = F.current, name = "current" },
+      { kind = "input", field = F.next, name = "next" },
+      { kind = "actions", buttons = { btn("Cancel", "menu", "quiet", busy), btn("Save", "submit", "pink", busy) } },
+    } })
+  else
+    push(items, { kind = "form", items = {
+      note("This deletes your account and everything saved to it, for good."),
+      { kind = "input", field = F.delete, name = "delete" },
+      { kind = "actions", buttons = { btn("Cancel", "menu", "quiet", busy), btn("Delete account", "submit", "danger", busy) } },
+    } })
+  end
+  return items
+end
+
+-- The fields of the card showing, in tab order.
+function M.fields(s)
+  local out = {}
+  local function walk(list)
+    for _, it in ipairs(list) do
+      if it.kind == "input" then out[#out + 1] = it.field end
+      if it.items then walk(it.items) end
+    end
+  end
+  walk(M.items(s))
+  return out
+end
+
+local function json_string(s)
+  return '"' .. s:gsub('[%c"\\]', function(c)
+    local named = { ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+    return named[c] or ("\\u%04x"):format(c:byte())
+  end) .. '"'
+end
+M.json_string = json_string
+
+local function clear_message(s) s.error = nil end
+
+-- A button's action. Returns what the sheet must do: nil (redrawn), { close = true }, { browser = "sign-in" |
+-- "create" } for a native guest, { sign_out = true } for a native member (main/account/account.script), or
+-- { request = { method, path, body }, kind } to send and hand back to M.answer.
+function M.act(s, action, random_seed)
+  local F = s.fields
+  if action == "close" then return { close = true } end
+  if s.busy then return nil end
+  if action == "switch_mode" then
+    s.mode = s.mode == "create" and "sign-in" or "create"; clear_message(s)
+  elseif action == "menu" then
+    s.view = "menu"; clear_message(s)
+  elseif action == "view_name" then
+    s.view = "name"; F.name.text = s.name or ""; clear_message(s); s.notice = nil
+  elseif action == "view_password" then
+    s.view = "password"; clear_message(s)
+  elseif action == "view_delete" then
+    s.view = "delete"; clear_message(s)
+  elseif action == "sign_out" then
+    clear_message(s)
+    if s.native then return { sign_out = true } end
+    s.busy = true
+    return { kind = "sign_out", request = { method = "POST", path = "api/me/sign-out", body = "{}" } }
+  elseif action == "reroll" then
+    s.busy = true; clear_message(s)
+    return { kind = "name", request = { method = "PUT", path = "api/me/name", body = ('{"seed":%d}'):format(random_seed) } }
+  elseif action == "submit" then
+    clear_message(s)
+    if not s.member then
+      if s.native then return { browser = s.mode } end
+      s.busy = true
+      local body = ('{"email":%s,"password":%s}'):format(json_string(F.email.text), json_string(F.password.text))
+      if s.mode == "create" then return { kind = "sign_up", request = { method = "POST", path = "api/me/sign-up", body = body } } end
+      return { kind = "sign_in", request = { method = "POST", path = "api/me/sign-in", body = body } }
+    end
+    s.busy = true
+    if s.view == "name" then
+      return { kind = "name", request = { method = "PUT", path = "api/me/name", body = ('{"name":%s}'):format(json_string(F.name.text)) } }
+    elseif s.view == "password" then
+      return { kind = "password", request = { method = "POST", path = "api/me/password",
+        body = ('{"current":%s,"next":%s}'):format(json_string(F.current.text), json_string(F.next.text)) } }
+    elseif s.view == "delete" then
+      return { kind = "delete", request = { method = "POST", path = "api/me/delete", body = ('{"password":%s}'):format(json_string(F.delete.text)) } }
+    end
+    s.busy = false
+  end
+  return nil
+end
+
+-- The member as GET /api/me answers it ({ member: { id, email } | null }); body already decoded.
+function M.set_member(s, me)
+  s.loading = false
+  local m = type(me) == "table" and type(me.member) == "table" and me.member or nil
+  local was = s.member
+  s.member = (m and type(m.id) == "string") and { id = m.id, email = type(m.email) == "string" and m.email or "" } or nil
+  if was and not s.member then
+    -- Signed out (here or elsewhere): back to the sign-in card, as the web's sheet does.
+    s.mode, s.view, s.error, s.notice, s.name, s.busy = "sign-in", "menu", nil, nil, nil, false
+  end
+end
+
+-- The body for reading the member's name (PUT /api/me/name { device }).
+function M.name_read_body(s)
+  return s.seed and ('{"device":%d}'):format(s.seed) or '{"device":null}'
+end
+
+-- An answer to a request M.act asked for. status 0: no answer. body: decoded JSON or nil. Returns
+-- "member_changed" when the session changed (the sheet reloads who this is and tells the rooms), or
+-- "confirm" / "error" for the sound the web plays.
+function M.answer(s, kind, status, body)
+  s.busy = false
+  local F = s.fields
+  local err = type(body) == "table" and body.error or nil
+  if kind == "name_read" then
+    if status == 200 and type(body) == "table" and type(body.name) == "string" then s.name = body.name end
+    return nil
+  end
+  if status == 0 or status >= 500 then s.error = M.FAILED; return "error" end
+  if kind == "sign_in" then
+    if status == 200 then F.password.text = ""; return "member_changed" end
+    s.error = M.SIGN_IN_FAILED; return "error"
+  elseif kind == "sign_up" then
+    if status == 200 then F.password.text = ""; return "member_changed" end
+    s.error = err == "email_taken" and M.EMAIL_TAKEN or M.SIGN_UP_INVALID; return "error"
+  elseif kind == "name" then
+    if status == 200 and type(body) == "table" and type(body.name) == "string" then
+      s.name = body.name; s.view = "menu"; s.notice = "Name saved."; return "confirm"
+    end
+    s.error = M.NAME_ERRORS[err] or M.FAILED; return "error"
+  elseif kind == "password" then
+    if status == 204 or status == 200 then
+      s.view = "menu"; F.current.text = ""; F.next.text = ""; s.notice = "Password changed."; return "confirm"
+    end
+    s.error = M.PASSWORD_FAILED; return "error"
+  elseif kind == "delete" then
+    if status == 204 or status == 200 then F.delete.text = ""; return "member_changed" end
+    if status == 401 then return "member_changed" end
+    s.error = M.DELETE_FAILED; return "error"
+  elseif kind == "sign_out" then
+    return "member_changed"
+  end
+  return nil
+end
+
+M.trim = Sheet.trim
+return M

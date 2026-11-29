@@ -1,0 +1,39 @@
+images {
+  image: "/assets/sheets/card.png"
+}
+images {
+  image: "/assets/sheets/card-shadow.png"
+}
+images {
+  image: "/assets/sheets/input.png"
+}
+images {
+  image: "/assets/sheets/input-focus.png"
+}
+images {
+  image: "/assets/sheets/pill-pink.png"
+}
+images {
+  image: "/assets/sheets/pill-quiet.png"
+}
+images {
+  image: "/assets/sheets/pill-danger.png"
+}
+images {
+  image: "/assets/sheets/dot.png"
+}
+images {
+  image: "/assets/sheets/icon-account.png"
+}
+images {
+  image: "/assets/sheets/icon-bug.png"
+}
+images {
+  image: "/assets/sheets/help-awning.png"
+}
+images {
+  image: "/assets/sheets/help-middle.png"
+}
+images {
+  image: "/assets/sheets/help-counter.png"
+}

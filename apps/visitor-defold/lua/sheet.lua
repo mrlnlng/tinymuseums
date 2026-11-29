@@ -1,0 +1,110 @@
+-- The web's card sheets (globals.css .bug-report*, .account-*): the account and bug-report cards laid out in
+-- CSS px, and the text a field holds. Measured from the web's DOM at 390x844 (test/sheet_test.lua). No
+-- Defold calls.
+local M = {}
+
+M.CARD = { top = 56, side = 16, max_w = 360, pad_top = 22, pad_x = 20, pad_bottom = 18, gap = 12, radius = 18 }
+-- Heights in CSS px; note, error and email are their wrapped line count times their line height.
+M.H = { title = 23.1, input = 44, textarea = 104, actions = 42, button = 42, switch = 20, walk = 60 }
+M.LINE = { note = 16.875, error = 16.875, email = 18 }
+M.FONT = { title = 22, note = 12.5, error = 12.5, email = 15, input = 16, button = 15, switch = 13 }
+M.BUTTON_PAD, M.BUTTON_GAP, M.STACK_GAP = 22, 10, 8
+
+local function height(item)
+  if item.kind == "note" or item.kind == "error" or item.kind == "email" then
+    return (item.lines or 1) * M.LINE[item.kind]
+  elseif item.kind == "form" or item.kind == "stack" then
+    local h, gap = 0, item.kind == "stack" and M.STACK_GAP or 0
+    for i, child in ipairs(item.items) do
+      if child.kind == "switch" then child.in_form = item.kind == "form" end
+      h = h + height(child) + (i > 1 and gap or 0)
+    end
+    return h
+  elseif item.kind == "switch" then
+    -- form > .account-switch: margin 0 auto 4px.
+    return M.H.switch + (item.in_form and 4 or 0)
+  end
+  return M.H[item.kind] or 0
+end
+M.height = height
+
+-- Places each item (and each child of a form or stack) as { x, y, w, h } in CSS px, y down. Card children
+-- are grid rows 12 px apart; a form's children touch (the web's <form> is a block); a stack (.account-actions)
+-- is a grid 8 px apart. actions rows centre their buttons: item.widths are the labels' widths in px.
+local function place(item, x, y, w)
+  local h = height(item)
+  item.box = { x = x, y = y, w = w, h = h }
+  if item.kind == "form" or item.kind == "stack" then
+    local cy, gap = y, item.kind == "stack" and M.STACK_GAP or 0
+    for _, child in ipairs(item.items) do
+      place(child, x, cy, w)
+      cy = cy + height(child) + gap
+    end
+  elseif item.kind == "actions" then
+    local total = 0
+    for i, lw in ipairs(item.widths) do total = total + lw + 2 * M.BUTTON_PAD + (i > 1 and M.BUTTON_GAP or 0) end
+    local bx = x + (w - total) / 2
+    item.button_boxes = {}
+    for i, lw in ipairs(item.widths) do
+      local bw = lw + 2 * M.BUTTON_PAD
+      item.button_boxes[i] = { x = bx, y = y, w = bw, h = M.H.button }
+      bx = bx + bw + M.BUTTON_GAP
+    end
+  elseif item.kind == "switch" then
+    local sw = (item.width or 0) + 16
+    item.box = { x = x + (w - sw) / 2, y = y, w = sw, h = M.H.switch }
+  end
+  return h
+end
+
+-- items: the card's rows. Returns the card { x, y, w, h } and sets each item's box.
+function M.layout(items, screen_w, safe_top)
+  local C = M.CARD
+  local w = math.min(screen_w - 2 * C.side, C.max_w)
+  local x = (screen_w - w) / 2
+  local y = C.top + (safe_top or 0)
+  local cy = y + C.pad_top
+  for i, item in ipairs(items) do
+    cy = cy + place(item, x + C.pad_x, cy, w - 2 * C.pad_x) + (i < #items and C.gap or 0)
+  end
+  return { x = x, y = y, w = w, h = cy + C.pad_bottom - y }
+end
+
+-- A field's text, as UTF-8. max: characters (the web's maxLength counts UTF-16 units, the same for the
+-- characters a phone keyboard types here).
+local function chars(s)
+  local n = 0
+  for _ in s:gmatch("[^\128-\191][\128-\191]*") do n = n + 1 end
+  return n
+end
+M.chars = chars
+
+function M.type(text, typed, max)
+  typed = typed:gsub("[%z\1-\31\127]", "")
+  if max then
+    local room = max - chars(text)
+    if room <= 0 then return text end
+    local taken, n = {}, 0
+    for ch in typed:gmatch("[^\128-\191][\128-\191]*") do
+      if n >= room then break end
+      taken[#taken + 1] = ch; n = n + 1
+    end
+    typed = table.concat(taken)
+  end
+  return text .. typed
+end
+
+function M.backspace(text)
+  return (text:gsub("[^\128-\191][\128-\191]*$", ""))
+end
+
+-- What a field draws: dots for a password, the placeholder while empty.
+function M.shown(field)
+  if field.text == "" then return field.placeholder or "", true end
+  if field.secret then return ("\226\128\162"):rep(chars(field.text)), false end
+  return field.text, false
+end
+
+function M.trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+
+return M

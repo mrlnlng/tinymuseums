@@ -606,6 +606,8 @@ function on_input(self, action_id, action)
           if Session.rooms and Session.rooms[item.to] then play("click"); Session.enter(item.to) end
           probe("TM_DOOR " .. item.to .. (Session.rooms and Session.rooms[item.to] and " enter" or " shut"))
         end
+        -- The help-center cat opens the help guide (main/sheets/).
+        if item and item.name == "help-cat-1" then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "help" }) end
         if item and item.piece_id then
           -- Walkthrough: the tapped piece at once, from the PNG the hall already streams it from.
           local url = item.urls and (item.urls["1024"] or item.urls["640"])

@@ -1,0 +1,509 @@
+-- The full-screen cards over every room, in the bootstrap collection: the account sheet (lua/account_flow.lua),
+-- the bug report (lua/bug_report.lua) and the help guide (lua/help_guide.lua), drawn as the web draws them
+-- in CSS px. Messages to "bootstrap:/sheets#sheets": open { sheet = "account" | "bug" | "help", mode }.
+-- While one is open the settings button is covered (hud `cover`) and every key and tap stops here.
+local Sheet = require "lua.sheet"
+local Flow = require "lua.account_flow"
+local Bug = require "lua.bug_report"
+local Help = require "lua.help_guide"
+local Net = require "lua.net"
+local Site = require "main.site"
+local Account = require "main.account"
+
+local AUDIO, ACCOUNT, HUD = "bootstrap:/audio#audio", "bootstrap:/account#account", "bootstrap:/hud#hud"
+local FONT_PX = 32 -- body.font and ui.font size
+local INK = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1)
+local INK_SOFT = vmath.vector4(154 / 255, 115 / 255, 97 / 255, 1)
+local SCRIPT = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
+local BAD = vmath.vector4(192 / 255, 83 / 255, 58 / 255, 1)
+local WALL = vmath.vector4(1, 241 / 255, 210 / 255, 1)
+local PLACEHOLDER = vmath.vector4(117 / 255, 117 / 255, 117 / 255, 1)
+local SCRIM = vmath.vector4(70 / 255, 45 / 255, 25 / 255, 0.35)
+local HELP_SCRIM = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.24)
+local SAVE = sys.get_save_file("TinyMuseums", "presence") -- main/presence/presence.script keeps the name seed
+local H = {
+  PRESS = hash("press"), TEXT = hash("text"), MARKED = hash("marked_text"), BACKSPACE = hash("backspace"),
+  SUBMIT = hash("submit"), TAB = hash("tab"), BACK = hash("back"),
+}
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+
+local function decode(body)
+  local ok, v = pcall(json.decode, body or "")
+  return ok and v or nil
+end
+
+-- Text metrics in a font's own units (gui.get_text_metrics_from_node is gone in 1.14).
+local function metrics(self, font, text, width)
+  return resource.get_text_metrics(self.font_res[font], text, width and { width = width, line_break = true } or {})
+end
+
+local function line_count(self, font, text, px, width)
+  local k = px / FONT_PX
+  local one = self.one[font]
+  local h = metrics(self, font, text, width / k).height
+  return math.max(1, math.floor((h - one.h) / one.adv + 1.5))
+end
+
+local function text_width(self, font, text, px, tracking)
+  local m = metrics(self, font, text)
+  return m.width * px / FONT_PX + (tracking or 0) * px * math.max(0, #text - 1)
+end
+
+-- Nodes are rebuilt on every change; a card has a few dozen.
+local function clear(self)
+  for _, n in ipairs(self.nodes) do gui.delete_node(n) end
+  self.nodes, self.hits, self.field_nodes, self.caret = {}, {}, {}, nil
+end
+
+local function track(self, n) self.nodes[#self.nodes + 1] = n; return n end
+
+-- A box in CSS px (y down) onto a NW-pivoted node.
+local function rect(self, r, anim, color)
+  local n = track(self, gui.new_box_node(vmath.vector3(r.x, self.H - r.y, 0), vmath.vector3(r.w, r.h, 0)))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_texture(n, "sheets")
+  gui.play_flipbook(n, anim or "dot")
+  if color then gui.set_color(n, color) end
+  return n
+end
+
+-- A 3x image sliced 9 ways with corners of `border` CSS px: drawn at 3x and scaled to a third.
+local function sliced(self, r, anim, border, color)
+  local n = track(self, gui.new_box_node(vmath.vector3(r.x, self.H - r.y, 0), vmath.vector3(r.w * 3, r.h * 3, 0)))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_texture(n, "sheets")
+  gui.play_flipbook(n, anim)
+  gui.set_slice9(n, vmath.vector4(border * 3, border * 3, border * 3, border * 3))
+  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
+  if color then gui.set_color(n, color) end
+  return n
+end
+
+local function label(self, text, font, px, color, x, y, pivot, width, line_px)
+  local n = track(self, gui.new_text_node(vmath.vector3(x, self.H - y, 0), text))
+  gui.set_font(n, font)
+  gui.set_color(n, color)
+  gui.set_pivot(n, pivot or gui.PIVOT_CENTER)
+  local k = px / FONT_PX
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  if width then
+    gui.set_line_break(n, true)
+    gui.set_size(n, vmath.vector3(width / k, 0, 0))
+    -- The CSS line height, whatever the font's own is.
+    if line_px then gui.set_leading(n, (line_px / k) / self.one[font].adv) end
+  end
+  return n
+end
+
+local function hit(self, r, action, extra)
+  local h = { x = r.x, y = r.y, w = r.w, h = r.h, action = action }
+  for k, v in pairs(extra or {}) do h[k] = v end
+  self.hits[#self.hits + 1] = h
+  return h
+end
+
+local function safe_top()
+  local ok, safe = pcall(window.get_safe_area)
+  if ok and type(safe) == "table" and safe.top then return safe.top / window.get_display_scale() end
+  return 0
+end
+
+-- Measures what sheet.layout needs: wrapped line counts and button and link label widths.
+local function measure(self, items, w)
+  for _, it in ipairs(items) do
+    if it.kind == "note" or it.kind == "error" then it.lines = line_count(self, "body", it.text, Sheet.FONT.note, w)
+    elseif it.kind == "email" then it.lines = line_count(self, "body", it.text, Sheet.FONT.email, w)
+    elseif it.kind == "actions" then
+      it.widths = {}
+      for i, b in ipairs(it.buttons) do it.widths[i] = text_width(self, "ui", b.label:upper(), Sheet.FONT.button, 0.04) end
+    elseif it.kind == "switch" then it.width = text_width(self, "body", it.text, Sheet.FONT.switch)
+    end
+    if it.items then measure(self, it.items, w) end
+  end
+end
+
+local function draw_button(self, r, b)
+  local style = b.style or "pink"
+  local n = sliced(self, r, "pill-" .. style, 21)
+  local color = style == "danger" and BAD or INK
+  local t = label(self, b.label:upper(), "ui", Sheet.FONT.button, color, r.x + r.w / 2, r.y + r.h / 2)
+  gui.set_tracking(t, 0.04)
+  if b.disabled then
+    gui.set_color(n, vmath.vector4(1, 1, 1, 0.5))
+    gui.set_color(t, vmath.vector4(color.x, color.y, color.z, 0.5))
+  else
+    hit(self, r, b.action)
+  end
+end
+
+local function draw_field(self, it)
+  local r, f = it.box, it.field
+  local focused = self.focus == f
+  local box = sliced(self, r, focused and "input-focus" or "input", 11)
+  -- Long text scrolls inside its box rather than spilling over the card.
+  gui.set_clipping_mode(box, gui.CLIPPING_MODE_STENCIL)
+  local text, placeholder = Sheet.shown(f)
+  local color = placeholder and PLACEHOLDER or INK
+  local inner = r.w - 28
+  local t, at
+  if it.kind == "textarea" then
+    t = label(self, text, "body", Sheet.FONT.input, color, 0, 0, gui.PIVOT_NW, inner, 19.5)
+    at = vmath.vector3(14 * 3, -12 * 3, 0)
+  else
+    local tw = placeholder and 0 or text_width(self, "body", text, Sheet.FONT.input)
+    local shift = math.min(0, inner - 2 - tw)
+    t = label(self, text, "body", Sheet.FONT.input, color, 0, 0, gui.PIVOT_W)
+    at = vmath.vector3((14 + shift) * 3, -r.h / 2 * 3, 0)
+    it.caret_x = r.x + 14 + shift + tw
+  end
+  -- Children sit in the box's 3x space, from its top-left corner (its pivot).
+  gui.set_parent(t, box)
+  gui.set_position(t, at)
+  gui.set_scale(t, vmath.vector3(Sheet.FONT.input / FONT_PX * 3, Sheet.FONT.input / FONT_PX * 3, 1))
+  if focused and it.kind ~= "textarea" then
+    self.caret = rect(self, { x = it.caret_x, y = r.y + 12, w = 1.5, h = r.h - 24 }, "dot", INK)
+  end
+  hit(self, r, "focus", { field = f })
+end
+
+local function draw_item(self, it)
+  local r = it.box
+  if it.kind == "title" then
+    label(self, it.text, "ui", Sheet.FONT.title, SCRIPT, r.x + r.w / 2, r.y + r.h / 2)
+  elseif it.kind == "note" or it.kind == "error" or it.kind == "email" then
+    local px, color = Sheet.FONT[it.kind], it.kind == "error" and BAD or it.kind == "email" and INK or INK_SOFT
+    local n = label(self, it.text, "body", px, color, r.x + r.w / 2, r.y, gui.PIVOT_N, r.w, Sheet.LINE[it.kind])
+    gui.set_line_break(n, true)
+  elseif it.kind == "input" or it.kind == "textarea" then
+    draw_field(self, it)
+  elseif it.kind == "actions" then
+    for i, b in ipairs(it.buttons) do draw_button(self, it.button_boxes[i], b) end
+  elseif it.kind == "button" then
+    draw_button(self, r, it.button)
+  elseif it.kind == "switch" then
+    local color = it.disabled and vmath.vector4(SCRIPT.x, SCRIPT.y, SCRIPT.z, 0.5) or SCRIPT
+    label(self, it.text, "body", Sheet.FONT.switch, color, r.x + r.w / 2, r.y + r.h / 2)
+    rect(self, { x = r.x + 8, y = r.y + 16, w = r.w - 16, h = 1 }, "dot", color)
+    if not it.disabled then hit(self, r, it.action) end
+  end
+  if it.items then for _, child in ipairs(it.items) do draw_item(self, child) end end
+end
+
+local function card_items(self)
+  if self.sheet == "account" then return Flow.items(self.account) end
+  return Bug.items(self.bug)
+end
+
+local function card_fields(self)
+  if self.sheet == "account" then return Flow.fields(self.account) end
+  return Bug.fields(self.bug)
+end
+
+local function render_card(self)
+  local items = card_items(self)
+  local W = self.W
+  local cw = math.min(W - 2 * Sheet.CARD.side, Sheet.CARD.max_w) - 2 * Sheet.CARD.pad_x
+  measure(self, items, cw)
+  local card = Sheet.layout(items, W, safe_top())
+  rect(self, { x = 0, y = 0, w = W, h = self.H }, "dot", SCRIM)
+  hit(self, { x = 0, y = 0, w = W, h = self.H }, "close")
+  sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
+  sliced(self, card, "card", 20)
+  hit(self, card, nil) -- taps on the card itself do nothing
+  self.caret = nil
+  for _, it in ipairs(items) do draw_item(self, it) end
+  probe(("TM_SHEET %s %s card=%.1f,%.1f,%.1f,%.1f"):format(self.sheet,
+    self.sheet == "account" and (self.account.loading and "loading" or self.account.member and self.account.view or self.account.mode) or self.bug.status,
+    card.x, card.y, card.w, card.h))
+end
+
+local function render_help(self)
+  local W, Hh = self.W, self.H
+  local steps = self.touch and Help.TOUCH_STEPS or Help.POINTER_STEPS
+  local L = Help.layout(W, Hh, steps, function(text, px, width) return line_count(self, "body", text, px, width) end)
+  local b, k = L.booth, L.scale
+  local function at(r) return { x = L.x + r.x * k, y = L.y + r.y * k, w = r.w * k, h = r.h * k } end
+  rect(self, { x = 0, y = 0, w = W, h = Hh }, "dot", HELP_SCRIM)
+  hit(self, { x = 0, y = 0, w = W, h = Hh }, "close")
+  -- The panel's cream (--panel-fill) behind the middle band, from 13.9% to 88.1% of the booth's width.
+  rect(self, at({ x = 0.139 * b.w, y = b.middle.y, w = 0.742 * b.w, h = b.middle.h }), "dot", WALL)
+  rect(self, at({ x = 0.139 * b.w, y = b.awning.h * 0.74, w = 0.742 * b.w, h = b.awning.h * 0.26 }), "dot", WALL)
+  rect(self, at({ x = 0, y = 0, w = b.w, h = b.awning.h }), "help-awning")
+  rect(self, at({ x = 0, y = b.middle.y, w = b.w, h = b.middle.h }), "help-middle")
+  rect(self, at({ x = 0, y = b.counter.y, w = b.w, h = b.counter.h }), "help-counter")
+  for i, s in ipairs(b.steps) do
+    local r = at(s)
+    label(self, steps[i], "body", b.font * k, INK, r.x, r.y, gui.PIVOT_NW, r.w, 1.4 * b.font * k)
+    label(self, i .. ".", "ui", b.font * k, SCRIPT, L.x + (s.marker_x - 0.25 * b.font) * k, r.y + 0.7 * b.font * k, gui.PIVOT_E)
+  end
+  local rr = at(b.report)
+  local rw = text_width(self, "body", Help.REPORT, b.report_font * k)
+  label(self, Help.REPORT, "body", b.report_font * k, SCRIPT, rr.x + rr.w / 2, rr.y + rr.h / 2)
+  rect(self, { x = rr.x + (rr.w - rw) / 2, y = rr.y + rr.h / 2 + 0.5 * b.report_font * k + 3, w = rw, h = 1 }, "dot", SCRIPT)
+  hit(self, { x = rr.x + (rr.w - rw) / 2 - 6, y = rr.y - 6, w = rw + 12, h = rr.h + 12 }, "report")
+  probe(("TM_SHEET help scale=%.2f booth=%.1f,%.1f,%.1f,%.1f"):format(k, L.x, L.y, b.w * k, b.h * k))
+end
+
+local function render(self)
+  clear(self)
+  self.W, self.H = gui.get_width(), gui.get_height()
+  if not self.sheet then return end
+  if self.sheet == "help" then render_help(self) else render_card(self) end
+end
+
+local function show_keyboard(self, f)
+  if not f then return gui.hide_keyboard() end
+  local kind = f.secret and gui.KEYBOARD_TYPE_PASSWORD or f.keyboard == "email" and gui.KEYBOARD_TYPE_EMAIL or gui.KEYBOARD_TYPE_DEFAULT
+  gui.show_keyboard(kind, false)
+end
+
+local function focus(self, f)
+  self.focus = f
+  if f then show_keyboard(self, f) else gui.hide_keyboard() end
+end
+
+local function close(self, quiet)
+  if not self.sheet then return end
+  if not quiet then play("close") end
+  self.sheet, self.focus = nil, nil
+  gui.hide_keyboard()
+  clear(self)
+  msg.post(HUD, "cover", { on = false })
+  msg.post(".", "release_input_focus")
+  probe("TM_SHEET close")
+end
+
+local function net(self)
+  if not self.net then
+    local base = Site.base("tiny.api_base")
+    if not base then return nil end
+    self.net = Net.new(function(method, url, headers, body, done)
+      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+    end, base)
+  end
+  return self.net
+end
+
+local function seed()
+  local saved = sys.load(SAVE)
+  return type(saved.seed) == "number" and saved.seed or nil
+end
+
+local function load_member(self)
+  local n = net(self)
+  local s = self.account
+  if not n then Flow.set_member(s, nil); return render(self) end
+  n:set_member(nil, Account.token)
+  n:request({ path = "api/me", done = function(r)
+    if self.account ~= s then return end
+    Flow.set_member(s, r.outcome == "ok" and decode(r.body) or nil)
+    if s.member then
+      n:set_member(s.member.id, Account.token)
+      n:request({ method = "PUT", path = "api/me/name", body = Flow.name_read_body(s), done = function(a)
+        if self.account ~= s then return end
+        Flow.answer(s, "name_read", a.status, decode(a.body))
+        render(self)
+      end })
+    end
+    self.focus = Flow.fields(s)[1]
+    render(self)
+  end })
+end
+
+local function member_changed(self)
+  -- The rooms reload who this is (main/hall.script watches Account.version).
+  if html5 then msg.post(ACCOUNT, "web_changed") end
+  self.account.loading = true
+  load_member(self)
+end
+
+local function account_act(self, action)
+  local s = self.account
+  local out = Flow.act(s, action, math.random(0, 2147483646))
+  if not out then return end
+  if out.close then return close(self) end
+  if out.browser then
+    msg.post(ACCOUNT, out.browser == "create" and "sign_up" or "sign_in")
+    return
+  end
+  if out.sign_out then
+    play("confirm")
+    msg.post(ACCOUNT, "sign_out")
+    return
+  end
+  local n = net(self)
+  if not n then Flow.answer(s, out.kind, 0, nil); play("error"); return end
+  local req = out.request
+  n:request({ method = req.method, path = req.path, body = req.body, done = function(r)
+    if self.account ~= s then return end
+    local result = Flow.answer(s, out.kind, r.status, decode(r.body))
+    if result == "confirm" or result == "error" then play(result) end
+    if result == "member_changed" then
+      play("confirm")
+      if not html5 and out.kind == "delete" then msg.post(ACCOUNT, "expired") return end
+      return member_changed(self)
+    end
+    render(self)
+  end })
+end
+
+local function bug_context()
+  local info = sys.get_sys_info()
+  local ww, wh = window.get_size()
+  local scale = window.get_display_scale()
+  local ctx = {
+    userAgent = info.user_agent ~= "" and info.user_agent or ("TinyMuseums %s; %s %s; %s"):format(sys.get_config_string("project.version", ""), info.system_name, info.system_version, info.device_model),
+    viewport = ("%dx%d"):format(math.floor(ww / scale + 0.5), math.floor(wh / scale + 0.5)),
+    dpr = scale,
+    language = info.device_language or info.language,
+    errors = Bug.errors(),
+  }
+  if html5 then
+    ctx.viewport = html5.run("innerWidth+'x'+innerHeight")
+    ctx.dpr = tonumber(html5.run("devicePixelRatio")) or scale
+    ctx.screen = html5.run("screen.width+'x'+screen.height")
+    ctx.touch = html5.run("matchMedia('(pointer: coarse)').matches") == "true"
+    ctx.online = html5.run("navigator.onLine") == "true"
+  else
+    ctx.touch = info.system_name == "iPhone OS" or info.system_name == "Android"
+  end
+  return ctx
+end
+
+local function bug_act(self, action)
+  local s = self.bug
+  local out = Bug.act(s, action)
+  if not out then return end
+  if out.close then return close(self) end
+  render(self)
+  local n = net(self)
+  local body = Bug.body(s, "/museum", bug_context())
+  if not n then Bug.answer(s, 0, nil); play("error"); return render(self) end
+  n:request({ method = "POST", path = out.request.path, body = body, done = function(r)
+    if self.bug ~= s then return end
+    play(Bug.answer(s, r.status, decode(r.body)))
+    if s.status == "sent" then self.focus = nil; gui.hide_keyboard() end
+    render(self)
+  end })
+end
+
+local function open(self, m)
+  local sheet = m.sheet
+  if self.sheet == sheet then return end
+  if self.sheet then clear(self) end
+  self.sheet = sheet
+  self.focus = nil
+  if sheet == "account" then
+    self.account = Flow.new(not html5, m.mode, seed())
+    load_member(self)
+  elseif sheet == "bug" then
+    self.bug = Bug.new()
+    self.focus = self.bug.fields.message
+  end
+  -- The hall already played `open` for the help-center cat.
+  if sheet ~= "help" then play("open") end
+  msg.post(HUD, "cover", { on = true })
+  msg.post(".", "acquire_input_focus")
+  render(self)
+  if self.focus then show_keyboard(self, self.focus) end
+  probe("TM_SHEET open " .. sheet)
+end
+
+function init(self)
+  self.nodes, self.hits, self.field_nodes = {}, {}, {}
+  self.font_res = { body = gui.get_font_resource("body"), ui = gui.get_font_resource("ui") }
+  self.one = {}
+  for _, f in ipairs({ "body", "ui" }) do
+    local one = resource.get_text_metrics(self.font_res[f], "Ag").height
+    local two = resource.get_text_metrics(self.font_res[f], "Ag\nAg", { line_break = true, width = 1000 }).height
+    self.one[f] = { h = one, adv = math.max(1, two - one) }
+  end
+  self.touch = html5 and html5.run("matchMedia('(pointer: coarse)').matches") == "true"
+    or sys.get_sys_info().system_name == "iPhone OS" or sys.get_sys_info().system_name == "Android"
+  -- Over the viewer (order 1) and the settings panel (2).
+  gui.set_render_order(3)
+  msg.post(ACCOUNT, "get_state")
+  -- Script errors go along with a bug report, as the web's watchErrors sends window errors.
+  sys.set_error_handler(function(_, message)
+    Bug.remember(os.date("!%H:%M:%S"), tostring(message):sub(1, 300))
+  end)
+end
+
+function update(self, dt)
+  if self.net then self.net:update(dt) end
+  if self.sheet and (gui.get_width() ~= self.W or gui.get_height() ~= self.H) then render(self) end
+  if self.caret then
+    self.blink = (self.blink or 0) + dt
+    gui.set_enabled(self.caret, self.blink % 1.06 < 0.53)
+  end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("open") then open(self, message)
+  elseif message_id == hash("account_state") then
+    -- Signed in through the browser, or out: the open account sheet follows.
+    if self.sheet == "account" then self.account.loading = true; load_member(self); render(self) end
+  end
+end
+
+local function cycle(self, fields)
+  if #fields == 0 then return end
+  local at = 0
+  for i, f in ipairs(fields) do if f == self.focus then at = i end end
+  focus(self, fields[at % #fields + 1])
+end
+
+local function act(self, action)
+  if action == "close" then return close(self) end
+  if action == "report" then
+    close(self, true)
+    return open(self, { sheet = "bug" })
+  end
+  if self.sheet == "account" then account_act(self, action) else bug_act(self, action) end
+  -- A field that went away (another card) loses the focus.
+  local still = false
+  for _, f in ipairs(card_fields(self)) do if f == self.focus then still = true end end
+  if not still then self.focus = card_fields(self)[1] end
+  render(self)
+end
+
+function on_input(self, action_id, action)
+  if not self.sheet then return false end
+  local f = self.focus
+  if action_id == H.BACK and action.pressed then
+    close(self)
+  elseif action_id == H.TEXT and f and self.sheet ~= "help" then
+    f.text = Sheet.type(f.text, action.text, f.max)
+    self.blink = 0
+    render(self)
+  elseif action_id == H.BACKSPACE and f and (action.pressed or action.repeated) then
+    f.text = Sheet.backspace(f.text)
+    self.blink = 0
+    render(self)
+  elseif action_id == H.TAB and action.pressed and self.sheet ~= "help" then
+    cycle(self, card_fields(self))
+    render(self)
+  elseif action_id == H.SUBMIT and action.pressed and self.sheet ~= "help" then
+    if f and f.multiline then f.text = Sheet.type(f.text, "\n"); render(self)
+    else act(self, "submit") end
+  elseif action_id == H.PRESS and action.pressed then
+    local x, y = action.x, self.H - action.y
+    for i = #self.hits, 1, -1 do
+      local h = self.hits[i]
+      if x >= h.x and x <= h.x + h.w and y >= h.y and y <= h.y + h.h then
+        if h.action == "focus" then
+          focus(self, h.field); self.blink = 0; render(self)
+        elseif h.action then
+          act(self, h.action)
+        end
+        break
+      end
+    end
+  end
+  return true
+end

@@ -1,5 +1,6 @@
 -- Signing the installed app in and out (plan 4.2), in the bootstrap collection. The web player is signed in
--- by its page's cookie and never uses this. Messages to "bootstrap:/account#account": sign_in, sign_out,
+-- by its page's cookie (main/sheets/ sends web_changed when that changes). Messages to
+-- "bootstrap:/account#account": sign_in, sign_up (the same, on the page's sign-up form), sign_out,
 -- expired (a room's GET /api/me no longer knows the token), get_state; each answers account_state
 -- { signed_in } to the sender. Phones return from the browser through extension-iac (the app's scheme);
 -- the desktop app through a loopback port it listens on until the sign-in finishes.
@@ -48,7 +49,8 @@ local function random(n)
   return bytes
 end
 
-local function sign_in(self)
+-- create: the page opens on its sign-up form (sign-up stays in the browser, as sign-in does).
+local function sign_in(self, create)
   if not self.base then return probe("TM_ACCOUNT no site") end
   close_listener(self)
   local ret
@@ -63,6 +65,7 @@ local function sign_in(self)
   end
   local ok, attempt = pcall(Signin.start, self.base, crypt.hash_sha256, random, ret)
   if not ok then close_listener(self) return probe("TM_ACCOUNT " .. tostring(attempt)) end
+  if create then attempt.url = attempt.url .. "&mode=create" end
   self.attempt = attempt
   if sys.get_config_int("tiny.test_hooks", 0) == 1 then probe("TM_SIGNIN_URL " .. attempt.url)
   else sys.open_url(attempt.url) end
@@ -120,6 +123,10 @@ end
 
 function on_message(self, message_id, message, sender)
   if message_id == hash("sign_in") then sign_in(self)
+  elseif message_id == hash("sign_up") then sign_in(self, true)
+  elseif message_id == hash("web_changed") then
+    -- The web build's cookie session changed (main/sheets/): rooms reload who this is.
+    if html5 then changed(self, nil, nil) end
   elseif message_id == hash("sign_out") then sign_out(self, true)
   elseif message_id == hash("expired") then if Account.token then sign_out(self, false) end
   elseif message_id == hash("get_state") then

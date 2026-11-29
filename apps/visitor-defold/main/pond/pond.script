@@ -12,7 +12,7 @@ local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
 local AUDIO = "bootstrap:/audio#audio"
-local FISHING, PANELS = "gui#fishing", "gui#panels"
+local FISHING, PANELS, CAMERA = "gui#fishing", "gui#panels", "gui#camera"
 local TAP_PX = 12
 local CAMERA_Z = 24
 local probe = PondNet.probe
@@ -117,7 +117,7 @@ end
 
 -- Walking ----------------------------------------------------------------------------------------
 
-local function busy(self) return self.active_spot ~= nil or self.panel_open end
+local function busy(self) return self.active_spot ~= nil or self.panel_open or self.camera_busy end
 
 local function walk_to(self, x, depth, then_fn, heading, via)
   if busy(self) then return end
@@ -161,6 +161,7 @@ local function fish(self, index)
     if not GUIS.fishing then return end
     self.active_spot = index
     msg.post(FISHING, "open", { spot = index })
+    msg.post(CAMERA, "room_busy", { busy = true })
   end)
 end
 
@@ -293,8 +294,11 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("fishing_closed") then
     self.active_spot = nil
+    msg.post(CAMERA, "room_busy", { busy = false })
     PondNet.refresh()
     probe("TM_POND fishing closed")
+  elseif message_id == hash("camera_busy") then
+    self.camera_busy = message.busy
   elseif message_id == hash("panel_closed") then
     self.panel_open = false
   end
@@ -327,7 +331,7 @@ function on_input(self, action_id, action)
         activate(self, picked)
       end
     end
-  elseif action_id == nil and self.pointer.down then
+  elseif action_id == nil and self.pointer.down and not busy(self) then
     -- A drag pans the view; the visitor stays where they stand.
     if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) and self.view_x then
       local ww, wh = window.get_size()

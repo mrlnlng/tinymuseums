@@ -6,7 +6,7 @@ local Session = require "main.session"
 local Site = require "main.site"
 local Account = require "main.account"
 
-local M = { net = nil, member = nil, state = nil, ready = false, version = 0 }
+local M = { net = nil, member = nil, state = nil, wallet = nil, ready = false, version = 0 }
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -43,7 +43,7 @@ end
 
 function M.start()
   local base = Site.base("tiny.api_base")
-  M.member, M.state, M.ready = nil, nil, false
+  M.member, M.state, M.wallet, M.ready = nil, nil, nil, false
   M.version = M.version + 1
   if not base then M.net = nil; M.ready = true; return end
   local room_gen = Session.gen
@@ -65,6 +65,10 @@ function M.start()
     M.member = id
     M.net:set_member(id, Account.token)
     probe("TM_POND member " .. id)
+    -- The wallet says which keepsakes (the camera) the member has found.
+    M.request({ path = "api/wallet", done = function(r)
+      if r.outcome == "ok" then M.wallet = M.decode(r.body); M.version = M.version + 1 end
+    end })
     M.request({ path = "api/pond/state?bait=worm", done = function(r)
       if r.outcome == "ok" then M.set_state(M.decode(r.body)) end
       M.ready = true

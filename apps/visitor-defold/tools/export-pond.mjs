@@ -82,6 +82,13 @@ const wedges = Array.from({ length: 18 }, (_, i) => {
 await save('rays', sharp(shape(300, 300, `<defs><radialGradient id="f"><stop offset="0.15" stop-color="#fff" stop-opacity="1"/>
   <stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="m"><rect width="300" height="300" fill="url(#f)"/></mask></defs>
   <g mask="url(#m)" fill="#fff">${wedges}</g>`)))
+// The gadget button's tool (Gadgets.tsx ToolIcon), and line icons standing in for the album's emoji.
+const icon = (body, fill = '#c22252') => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96" fill="${fill}">${body}</svg>`)
+await save('icon-tool', sharp(icon('<path d="M21.7 18.6 13.3 10.2a5.5 5.5 0 0 0-7-7.1l3.4 3.4-2.8 2.8-3.4-3.4a5.5 5.5 0 0 0 7.1 7l8.4 8.4a1.9 1.9 0 0 0 2.7 0l.1-.1a1.9 1.9 0 0 0 0-2.6Z"/>')))
+await save('icon-album', sharp(icon('<rect x="3" y="4" width="18" height="16" rx="2" fill="#fffaf0" stroke="#50291d" stroke-width="1.8"/><path d="M5.5 17 10 11.5l3 3.5 2.2-2.5L19 17Z" fill="#7bb661"/><circle cx="15.5" cy="8.5" r="1.8" fill="#f2c23a"/>')))
+await save('icon-camera', sharp(icon('<path d="M4 8h3.2l1.6-2.2h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 4 8Z" fill="none" stroke="#8a6249" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13.2" r="3.4" fill="none" stroke="#8a6249" stroke-width="1.8"/>')))
+await save('icon-close', sharp(icon('<path d="M7 7l10 10M17 7 7 17" fill="none" stroke="#50291d" stroke-width="2.6" stroke-linecap="round"/>')))
+await save('ring', sharp(shape(120, 120, '<circle cx="60" cy="60" r="56" fill="none" stroke="#fff" stroke-width="8"/>')))
 // A plain white square, tinted for fills (the grass below the painting, meters, panels).
 await save('white', sharp({ create: { width: 8, height: 8, channels: 4, background: '#ffffff' } }))
 
@@ -128,4 +135,4 @@ atlas('pond_props.atlas', ['edge-right', 'forest-door', 'forest-door-sign', 'not
   'sparkles', 'stone-path-baked', 'ripple-a', 'ripple-b', 'ripple-c', 'ripple-bobber', 'white'])
 atlas('pond_fish.atlas', ['fish-pond-sign', 'fish-score-sign', 'fish-bucket', 'fish-float', 'fish-float-hook', 'fish-rod',
   'fish-fishing-hat', 'fish-splash', 'fish-net', 'species-star-snapper', 'species-crab', 'species-puffer', 'species-blobfish',
-  ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays'])
+  ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays', 'icon-tool', 'icon-album', 'icon-camera', 'icon-close', 'ring'])

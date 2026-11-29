@@ -1,0 +1,146 @@
+-- The pond camera's and photo album's pure parts (pondroom/keepsakes/PondCamera.tsx, AlbumPanel.tsx,
+-- Gadgets.tsx): who has the camera, the upload's Idempotency-Key, base64 for the JPEG the web canvas hands
+-- over, the copy, and the album's layout in CSS pixels (y down). No Defold calls.
+local M = {}
+
+M.ALBUM_SIZE = 24
+M.MAX_BYTES = 1500000 -- POND_PHOTO_MAX_BYTES
+
+-- Gadgets.tsx ownedKeepsakes: the camera is the Fine sunken treasure, kept as a wallet item.
+function M.owns_camera(wallet)
+  if type(wallet) ~= "table" or type(wallet.items) ~= "table" then return false end
+  for _, item in ipairs(wallet.items) do if item == "keepsake:camera" then return true end end
+  return false
+end
+
+-- 32 of [A-Za-z0-9_-]: the route takes 16-64 of them, and the same key returns the photo already saved.
+local KEY_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
+function M.new_key(random)
+  local r = random or math.random
+  local out = {}
+  for i = 1, 32 do
+    local k = math.floor(r() * 64) % 64 + 1
+    out[i] = KEY_CHARS:sub(k, k)
+  end
+  return table.concat(out)
+end
+function M.valid_key(key) return type(key) == "string" and #key >= 16 and #key <= 64 and not key:find("[^%w_%-]") end
+
+local DECODE = {}
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+for i = 1, 64 do DECODE[B64:byte(i)] = i - 1 end
+
+-- Base64 (with or without a data: URL prefix) to bytes; nil when it is not base64. Arithmetic only (Lua 5.1).
+function M.base64_decode(s)
+  if type(s) ~= "string" then return nil end
+  s = s:gsub("^data:[^,]*,", ""):gsub("%s", "")
+  if #s % 4 ~= 0 then return nil end
+  local out, n = {}, 0
+  local char = string.char
+  for i = 1, #s, 4 do
+    local a, b, c, d = s:byte(i, i + 3)
+    local va, vb, vc, vd = DECODE[a], DECODE[b], DECODE[c], DECODE[d]
+    if not va or not vb then return nil end
+    local v = va * 262144 + vb * 4096 + (vc or 0) * 64 + (vd or 0)
+    local b1 = math.floor(v / 65536)
+    local b2 = math.floor(v / 256) % 256
+    local b3 = v % 256
+    n = n + 1
+    if c == 61 then out[n] = char(b1)
+    elseif d == 61 then if not vc then return nil end out[n] = char(b1, b2)
+    else if not vc or not vd then return nil end out[n] = char(b1, b2, b3) end
+  end
+  return table.concat(out)
+end
+
+function M.is_jpeg(bytes) return type(bytes) == "string" and #bytes > 3 and bytes:byte(1) == 0xff and bytes:byte(2) == 0xd8 and bytes:byte(3) == 0xff end
+
+-- PondCamera.tsx ERRORS, plus the route's other refusals.
+M.ERRORS = {
+  album_full = "Your album is full. Delete a photo in the journal to make room.",
+  rate_limited = "That is a lot of photos for one hour. Try again a little later.",
+  signed_out = "Sign in to keep photos in your album.",
+  no_camera = "Find the camera in the pond to take photos.",
+}
+function M.error_text(err, status)
+  if status == 429 then return M.ERRORS.rate_limited end
+  return M.ERRORS[err] or "The photo could not be saved just now."
+end
+
+local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+-- toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) as an English phone shows it: "29 Nov".
+function M.date_label(iso)
+  local _, m, d = tostring(iso or ""):match("^(%d+)-(%d+)-(%d+)")
+  if not m or not MONTHS[tonumber(m)] then return "" end
+  return tonumber(d) .. " " .. MONTHS[tonumber(m)]
+end
+
+-- The album overlay (Gadgets.tsx AlbumOverlay, museum.css .room-album): a card 16 px in from the screen,
+-- its head, the count, and the photos in a grid of columns at least 180 px wide (one on a phone), each a
+-- polaroid: 8 px of paper, a 4:3 picture and a caption. scroll moves the photos up.
+function M.album(W, H, count, scroll)
+  local card_w = math.min(W - 32, 760)
+  local body_w = card_w - 32
+  local cols = math.max(1, math.floor((body_w + 18) / (180 + 18)))
+  local cell_w = (body_w - (cols - 1) * 18) / cols
+  local pic_h = (cell_w - 16) * 3 / 4
+  local cell_h = 8 + pic_h + 4 + 24
+  local rows = math.ceil((count + 1) / cols)
+  local content_h = 20 + 12 + rows * cell_h + (rows - 1) * 18
+  -- The "Take a photo" tile is 150 px tall; alone on its row it sets that row's height.
+  if count % cols == 0 then content_h = content_h - cell_h + 150 end
+  -- The card fits its content, up to the screen less 16 px a side, and stands in the middle.
+  local card_h = math.min(H - 32, 66 + 14 + content_h + 18)
+  local card = { x = (W - card_w) / 2, y = (H - card_h) / 2, w = card_w, h = card_h }
+  local head = { x = card.x, y = card.y, w = card.w, h = 66 }
+  local body = { x = card.x + 16, y = head.y + head.h + 14, w = body_w }
+  body.h = card.y + card.h - 18 - body.y
+  local count_line = { x = body.x, y = body.y, w = body.w, h = 20 }
+  local top = body.y + 20 + 12 - (scroll or 0)
+  local cells = {}
+  for i = 1, count + 1 do
+    local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+    local x, y = body.x + col * (cell_w + 18), top + row * (cell_h + 18)
+    cells[i] = { x = x, y = y, w = cell_w, h = cell_h, pic = { x = x + 8, y = y + 8, w = cell_w - 16, h = pic_h } }
+  end
+  return { card = card, head = head, body = body, count = count_line, cells = cells,
+    close = { x = card.x + card.w - 14 - 44, y = card.y + 11, w = 44, h = 44 },
+    max_scroll = math.max(0, content_h - body.h) }
+end
+
+-- The viewfinder (museum.css .pond-keepsake-*): its frame inset, the corner marks, the shutter row.
+function M.viewfinder(W, H)
+  local inset = math.max(14, 3 * W / 100)
+  local row_y = H - inset - 18 - 72
+  return { inset = inset, corners = { x = inset + 18, y = inset + 18, w = W - 2 * (inset + 18), h = H - 2 * (inset + 18) },
+    rec = { x = inset + 30, y = inset + 26 },
+    shutter = { x = W / 2 - 36, y = row_y, w = 72, h = 72 },
+    close = { x = W / 2 - 36 - 28 - 44, y = row_y + 14, w = 44, h = 44 },
+    album = { x = W / 2 + 36 + 28, y = row_y + 14, w = 44, h = 44 },
+    note_y = H - inset - 110 }
+end
+
+-- The polaroid (museum.css .pond-keepsake-photo): a 4:3 picture min(78vw, 560) wide on 12 px of paper, its
+-- caption below and the two buttons under it, all centred in the screen.
+function M.polaroid(W, H)
+  local pw = math.min(0.78 * W, 560)
+  local ph = pw * 3 / 4
+  local paper = { w = pw + 24, h = 12 + ph + 8 + 26 + 4 + 6 }
+  local total = paper.h + 14 + 44
+  paper.x, paper.y = (W - paper.w) / 2, (H - total) / 2
+  local pic = { x = paper.x + 12, y = paper.y + 12, w = pw, h = ph }
+  local by = paper.y + paper.h + 14
+  return { paper = paper, pic = pic, caption_y = pic.y + ph + 8 + 13, buttons_y = by }
+end
+
+-- The gadget button and its menu (museum.css .gadgets): bottom left, 16 px in.
+function M.gadgets(W, H, rows)
+  local toggle = { x = 16, y = H - 16 - 52, w = 52, h = 52 }
+  local mh = 12 + 20 + rows * 56 + (rows - 1) * 6 + 12
+  local menu = { x = 16, y = toggle.y - 10 - mh, w = 230, h = mh }
+  local list = {}
+  for i = 1, rows do list[i] = { x = menu.x + 12, y = menu.y + 12 + 20 + (i - 1) * 62, w = menu.w - 24, h = 56 } end
+  return { toggle = toggle, menu = menu, rows = list }
+end
+
+return M

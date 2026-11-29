@@ -1,0 +1,40 @@
+script: "/main/pond/camera.gui_script"
+fonts {
+  name: "title"
+  font: "/main/gui/title.font"
+}
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+textures {
+  name: "scene"
+  texture: "/assets/pond/pond_scene.atlas"
+}
+textures {
+  name: "left"
+  texture: "/assets/pond/pond_left.atlas"
+}
+textures {
+  name: "props"
+  texture: "/assets/pond/pond_props.atlas"
+}
+textures {
+  name: "fish"
+  texture: "/assets/pond/pond_fish.atlas"
+}
+textures {
+  name: "hall"
+  texture: "/assets/hall/hall.atlas"
+}
+textures {
+  name: "ui"
+  texture: "/main/gui/ui.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 512

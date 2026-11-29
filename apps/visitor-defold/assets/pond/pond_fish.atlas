@@ -115,6 +115,21 @@ images {
 images {
   image: "/assets/pond/rays.png"
 }
+images {
+  image: "/assets/pond/icon-tool.png"
+}
+images {
+  image: "/assets/pond/icon-album.png"
+}
+images {
+  image: "/assets/pond/icon-camera.png"
+}
+images {
+  image: "/assets/pond/icon-close.png"
+}
+images {
+  image: "/assets/pond/ring.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

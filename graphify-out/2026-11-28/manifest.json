@@ -8294,9 +8294,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795913295.7241015,
-    "seen": 1795913545.809966,
-    "ast_hash": "78680f12cef0b8e704018fdf3ade82a4",
+    "mtime": 1795913566.682637,
+    "seen": 1795913708.7606044,
+    "ast_hash": "1fd7ddad974fea3cb8f0b1524a437ac6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {
@@ -8333,6 +8333,18 @@
     "mtime": 1795913428.614135,
     "seen": 1795913545.8101933,
     "ast_hash": "9134facf9dd8fb2b9e89167102f3709b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/spikes/rig/make.mjs": {
+    "mtime": 1795913476.2926822,
+    "seen": 1795913708.760059,
+    "ast_hash": "9fa0278cac11cf80937a7fb307208987",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/spikes/rig/shot.mjs": {
+    "mtime": 1795913422.2528508,
+    "seen": 1795913708.7600603,
+    "ast_hash": "d3e8887e36853554b954397d8ff5029b",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

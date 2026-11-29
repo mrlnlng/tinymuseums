@@ -7802,8 +7802,8 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/bunny.go": {
-    "mtime": 1795896823.1907017,
-    "seen": 1795897157.5027575,
+    "mtime": 1795916837.025474,
+    "seen": 1795917574.902208,
     "ast_hash": "28327476d185a0d53c774c5f209a77b2",
     "semantic_hash": ""
   },
@@ -7814,9 +7814,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/hall.go": {
-    "mtime": 1795896154.8971777,
-    "seen": 1795896723.9928484,
-    "ast_hash": "0b53e6a9d1feca7093b73d74586bb830",
+    "mtime": 1795916837.034874,
+    "seen": 1795917574.9022124,
+    "ast_hash": "22cfd9c21132e74a15f3b11a1582b31d",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/item.go": {
@@ -8294,9 +8294,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795913566.682637,
-    "seen": 1795913708.7606044,
-    "ast_hash": "1fd7ddad974fea3cb8f0b1524a437ac6",
+    "mtime": 1795917457.3799026,
+    "seen": 1795917574.902741,
+    "ast_hash": "e0d60f5f383f3435db182c524b98ba1c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {
@@ -8345,6 +8345,222 @@
     "mtime": 1795913422.2528508,
     "seen": 1795913708.7600603,
     "ast_hash": "d3e8887e36853554b954397d8ff5029b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/rig.lua": {
+    "mtime": 1795914760.418343,
+    "seen": 1795917574.9022048,
+    "ast_hash": "d10c21cd0d65bb859ed0e69987cabb03",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/characters/bunny_rig.lua": {
+    "mtime": 1795914833.415212,
+    "seen": 1795917574.90221,
+    "ast_hash": "57e2d9991d8fb0a25734cb3e19f13fd0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/pin.go": {
+    "mtime": 1795914486.5794353,
+    "seen": 1795917574.902215,
+    "ast_hash": "24c43c7f8a825b509fed9c22bd2ab39f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/rig.go": {
+    "mtime": 1795914181.28383,
+    "seen": 1795917574.9022157,
+    "ast_hash": "1c09ba28e307874e1ad4770bc271a065",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/shadow.go": {
+    "mtime": 1795914769.1524005,
+    "seen": 1795917574.9022186,
+    "ast_hash": "0b5c22ad2e39aca2909a5197ed5c0b53",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/rig_test.lua": {
+    "mtime": 1795914760.4184241,
+    "seen": 1795917574.902231,
+    "ast_hash": "130402aaa2c5a1443e53017a03faa356",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/export-characters.mjs": {
+    "mtime": 1795914832.8253736,
+    "seen": 1795917574.902237,
+    "ast_hash": "567083fa2732a2ba3df7208cbbf53f73",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/blue-cap_bow.png": {
+    "mtime": 1795914833.3542101,
+    "seen": 1795917574.9027689,
+    "ast_hash": "c031c9e050e3376c29b7aa0271b36332",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/blue-floral_body.png": {
+    "mtime": 1795914833.1282039,
+    "seen": 1795917574.9027696,
+    "ast_hash": "5b3154379a2dec3871288b9b46151a28",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bowtie.png": {
+    "mtime": 1795914833.4132118,
+    "seen": 1795917574.9027705,
+    "ast_hash": "9d0a0e35ae15b7ab594d60e6648e4450",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bunny_arm_L.png": {
+    "mtime": 1795914832.9091976,
+    "seen": 1795917574.902771,
+    "ast_hash": "760e621a50126c055e7f34b042b250ec",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bunny_arm_R.png": {
+    "mtime": 1795914832.921198,
+    "seen": 1795917574.9027715,
+    "ast_hash": "348bc78ecf827b7ad9727a93c46db8e2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bunny_ear_L.png": {
+    "mtime": 1795914832.9341984,
+    "seen": 1795917574.9027722,
+    "ast_hash": "4f8b157bab002b09d89a9330121b3f1a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bunny_ear_R.png": {
+    "mtime": 1795914832.9491987,
+    "seen": 1795917574.9027727,
+    "ast_hash": "d2e1ca37290c312f3b82ddb03961950c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bunny_eye_L.png": {
+    "mtime": 1795914832.9511988,
+    "seen": 1795917574.9027731,
+    "ast_hash": "d6b74e28a01bbcd258dc397c26c4deea",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bunny_eye_R.png": {
+    "mtime": 1795914832.953199,
+    "seen": 1795917574.9027739,
+    "ast_hash": "3ab03a88ea2f6d660622d5455d0c8905",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bunny_head.png": {
+    "mtime": 1795914832.9922,
+    "seen": 1795917574.9027743,
+    "ast_hash": "4b65adb4d1a6d8d3cae95826b4308592",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bunny_mouth.png": {
+    "mtime": 1795914832.9962,
+    "seen": 1795917574.902775,
+    "ast_hash": "e38d2325e768267bc4f0637289958069",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bunny_nose.png": {
+    "mtime": 1795914833.0002,
+    "seen": 1795917574.9027755,
+    "ast_hash": "1892fd2bfd378fc797854f739fbe57e4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/bunny_torso.png": {
+    "mtime": 1795914832.9001973,
+    "seen": 1795917574.902776,
+    "ast_hash": "a7df326b997e42db4db08f49b3b99f54",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/costume_cardigan__body_m.png": {
+    "mtime": 1795914833.0892026,
+    "seen": 1795917574.9027767,
+    "ast_hash": "78b90c8801ffe489f85905633c248ba7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/costume_cardigan__sleeve_L_m.png": {
+    "mtime": 1795914833.0592017,
+    "seen": 1795917574.9027774,
+    "ast_hash": "5d16af47a6dcea79a6bac918ea60aa38",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/costume_cardigan__sleeve_R_m.png": {
+    "mtime": 1795914833.066202,
+    "seen": 1795917574.902778,
+    "ast_hash": "29a6a313e6085254e109fab8176e181e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/costume_kiki__bow.png": {
+    "mtime": 1795914833.0222008,
+    "seen": 1795917574.9027786,
+    "ast_hash": "1d3347aa1e55a1fe2d6bd762b7dd8a96",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/costume_tutu__skirt_m.png": {
+    "mtime": 1795914833.385211,
+    "seen": 1795917574.902779,
+    "ast_hash": "8fc70a387c85f3468e36e91376f0c5d0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/costume_tutu__top_m.png": {
+    "mtime": 1795914833.4062116,
+    "seen": 1795917574.9027798,
+    "ast_hash": "bd816fe768c9a0b803f7e173c0a5f410",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/daisy-clip_bow.png": {
+    "mtime": 1795914833.3602102,
+    "seen": 1795917574.9027805,
+    "ast_hash": "d926f2eb41b4561499b5b78e4a31aca6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/flower-crown_bow.png": {
+    "mtime": 1795914833.1462042,
+    "seen": 1795917574.902781,
+    "ast_hash": "6aaec5b2317d06686bb8b35e7ce22c85",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/gold-cape_body.png": {
+    "mtime": 1795914833.2662077,
+    "seen": 1795917574.9027815,
+    "ast_hash": "0c75b8eeb9382c119d6a64b04d785c64",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/gold-cape_cape.png": {
+    "mtime": 1795914833.308209,
+    "seen": 1795917574.9027822,
+    "ast_hash": "f66df13dd54b907d0764de61ba374482",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/gold-sequin_body.png": {
+    "mtime": 1795914833.2062058,
+    "seen": 1795917574.902783,
+    "ast_hash": "0c75b8eeb9382c119d6a64b04d785c64",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/hibiscus-blue_bow.png": {
+    "mtime": 1795914833.319209,
+    "seen": 1795917574.9027834,
+    "ast_hash": "76940276dbd8ddaab6d6e26cfcf71e15",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/hibiscus-pink_bow.png": {
+    "mtime": 1795914833.3352096,
+    "seen": 1795917574.902784,
+    "ast_hash": "c241e1f6cf79e2183650e2eebbe0581d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/hibiscus-yellow_bow.png": {
+    "mtime": 1795914833.3272095,
+    "seen": 1795917574.9027848,
+    "ast_hash": "de122fa253098e6ec43ab9ff94c253d9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/kiki_body.png": {
+    "mtime": 1795914833.0512016,
+    "seen": 1795917574.9027853,
+    "ast_hash": "3b0026cab144f97362318fcfcd572b91",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/characters/bunny/shadow.png": {
+    "mtime": 1795914833.4142118,
+    "seen": 1795917574.9027858,
+    "ast_hash": "7312699992c89e9537927066dd20ff81",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

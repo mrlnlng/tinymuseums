@@ -42,16 +42,19 @@ export async function POST(request: Request) {
   if (!guard.ok) return guard.response
   if ((request.headers.get('content-type') ?? '').split(';')[0].trim() !== 'image/jpeg') return json({ error: 'invalid' }, 415)
 
+  // Optional: a client that retries an upload sends the same key, and gets the photo it already saved.
+  const requestKey = request.headers.get('idempotency-key')
+  if (requestKey !== null && !/^[A-Za-z0-9_-]{16,64}$/.test(requestKey)) return json({ error: 'invalid' }, 400)
   const rate = await hit(`pond-photo-upload:${guard.member.id}`, UPLOADS)
   if (!rate.allowed) return limited(rate)
 
   const body = await readCapped(request)
   if (body === null) return empty(413)
 
-  const result = await addPondPhoto(guard.member.id, body)
+  const result = await addPondPhoto(guard.member.id, body, requestKey)
   if (!result.ok) {
     const status = { no_camera: 403, invalid: 400, too_large: 413, album_full: 409 }[result.error]
     return json({ error: result.error }, status)
   }
-  return json({ photo: result.photo }, 201)
+  return json({ photo: result.photo }, result.repeated ? 200 : 201)
 }

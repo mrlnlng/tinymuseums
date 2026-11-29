@@ -13,7 +13,7 @@ export interface PondPhoto {
 }
 
 export type AddPondPhotoResult =
-  | { ok: true; photo: PondPhoto }
+  | { ok: true; photo: PondPhoto; repeated?: true }
   | { ok: false; error: 'no_camera' | 'invalid' | 'too_large' | 'album_full' }
 
 function isJpeg(body: Buffer): boolean {
@@ -32,9 +32,19 @@ export async function listPondPhotos(memberId: string): Promise<PondPhoto[]> {
   return rows.map(view)
 }
 
-export async function addPondPhoto(memberId: string, body: Buffer): Promise<AddPondPhotoResult> {
+const REPEAT_SQL = `select id, key, at from pond_photos where member_id = $1 and request_key = $2`
+
+/**
+ * requestKey: the client's Idempotency-Key. An upload repeated with the same key (a retry after a lost
+ * answer) returns the photo already saved, with `repeated: true`, and stores nothing new.
+ */
+export async function addPondPhoto(memberId: string, body: Buffer, requestKey: string | null = null): Promise<AddPondPhotoResult> {
   if (body.length > POND_PHOTO_MAX_BYTES) return { ok: false, error: 'too_large' }
   if (!isJpeg(body)) return { ok: false, error: 'invalid' }
+  if (requestKey !== null) {
+    const [earlier] = await query<{ id: string; key: string; at: Date }>(REPEAT_SQL, [memberId, requestKey])
+    if (earlier) return { ok: true, photo: view(earlier), repeated: true }
+  }
 
   const key = `members/${memberId}/photos/${randomUUID()}.jpg`
   const storage = getStorage()
@@ -42,6 +52,11 @@ export async function addPondPhoto(memberId: string, body: Buffer): Promise<AddP
   try {
     const result = await transaction(async (client): Promise<AddPondPhotoResult> => {
       await client.query(`select pg_advisory_xact_lock(hashtext($1))`, [`pond-photos:${memberId}`])
+      // Again under the lock: two retries racing each other save one photo.
+      if (requestKey !== null) {
+        const again = await client.query<{ id: string; key: string; at: Date }>(REPEAT_SQL, [memberId, requestKey])
+        if (again.rows[0]) return { ok: true, photo: view(again.rows[0]), repeated: true }
+      }
       const camera = await client.query(`select 1 from wallet_items where member_id = $1 and item_id = $2`, [
         memberId,
         pondKeepsakeItem('camera'),
@@ -50,12 +65,12 @@ export async function addPondPhoto(memberId: string, body: Buffer): Promise<AddP
       const count = await client.query<{ n: number }>(`select count(*)::int as n from pond_photos where member_id = $1`, [memberId])
       if (count.rows[0].n >= POND_PHOTO_LIMIT) return { ok: false, error: 'album_full' }
       const inserted = await client.query<{ id: string; key: string; at: Date }>(
-        `insert into pond_photos (member_id, key) values ($1, $2) returning id, key, at`,
-        [memberId, key],
+        `insert into pond_photos (member_id, key, request_key) values ($1, $2, $3) returning id, key, at`,
+        [memberId, key, requestKey],
       )
       return { ok: true, photo: view(inserted.rows[0]) }
     })
-    if (!result.ok) await storage.remove(key)
+    if (!result.ok || result.repeated) await storage.remove(key)
     return result
   } catch (error) {
     await storage.remove(key).catch(() => {})

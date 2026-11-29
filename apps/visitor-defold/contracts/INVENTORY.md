@@ -68,7 +68,7 @@ fixture bundles the doors (`assets/hall-pages/epoch-33/doors.json`).
 | `POST /api/pond/scoop` | member + origin; 60/min | - | the catch | `409 no_net`, `429 too_soon` (2,500 ms apart) | not protected (no operation id); a fast repeat is `too_soon`. After an unknown outcome reload |
 | `GET /api/pond/dex` | cookie; 120/min | - | the journal | 401 | read |
 | `GET /api/pond/photos` | cookie; 120/min | - | `{ photos }` | 401 | read |
-| `POST /api/pond/photos` | member + origin, `image/jpeg`; 30/h | JPEG ≤ `POND_PHOTO_MAX_BYTES` (1,500,000) | `201 { photo }` | `403 no_camera`, `400 invalid`, `413`, `409 album_full`, `415` | **not protected**: a repeat stores a second photo. Plan 4.3: add an idempotency key on the server before the game retries this |
+| `POST /api/pond/photos` | member + origin, `image/jpeg`; 30/h | JPEG ≤ `POND_PHOTO_MAX_BYTES` (1,500,000); optional `Idempotency-Key` header (16-64 of `[A-Za-z0-9_-]`) | `201 { photo }`, or `200 { photo }` for a repeat | `403 no_camera`, `400 invalid` (also a malformed key), `413`, `409 album_full`, `415` | **refused with a key** (added in Phase 3): the same key returns the photo already saved, even for racing retries; without a key a repeat stores a second photo |
 | `DELETE /api/pond/photos/[id]` | member + origin; 60/min | uuid | `{ ok: true }` | `404 not_found` | repeat is 404; safe |
 | `POST /api/pond/bait` | member + origin + JSON; 20/min | bait id | wallet / bait counts | `400 unknown_bait`, `402 insufficient` | unverified (core `buyPondBait` adds to a count, so likely not protected) |
 | `POST /api/pond/bait-chain` | member + origin + JSON; 30/min | `catchId` | chain bait | `400 not_chainable`, ... | unverified |
@@ -140,9 +140,15 @@ cookie as a bearer and a token as a cookie, a bearer with someone else's cookie,
 deletion). The presence service was not run end to end (no local Workers runtime here). Plan 4.2 asks for a
 review by someone other than the author before this ships.
 
+## Letters (added in Phase 3, plan 4.4)
+
+`PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter
+ids, `counters` by quest kind and `seen` details by quest kind (`packages/core/src/slots/letters.ts`).
+Merged by unions and maxima, so a repeat changes nothing; `seen` keeps the 16 smallest details per kind.
+The web player syncs a member's letters through it; a guest's stay on the device.
+
 ## Still missing for the native client
 
-1. An idempotency key on `POST /api/pond/photos` (and on any write the game will retry automatically).
-2. The bootstrap contract for hall doors, atelier placement and personal-room details.
-3. A switch from member A to member B while a request is in flight is handled in the client
+1. The bootstrap contract for hall doors, atelier placement and personal-room details.
+2. A switch from member A to member B while a request is in flight is handled in the client
    (`lua/net.lua` account generations), not on the server.

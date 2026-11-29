@@ -45,12 +45,14 @@ function M:set_member(id)
   self.pending = {}
 end
 
--- opts: { method, path, body (string, JSON), now (seconds), done(result) }. result: { status, body,
+-- opts: { method, path, body (string, JSON), key, done(result) }. key: an Idempotency-Key the route
+-- honours (POST /api/pond/photos), sent on every attempt, which makes the request safe to retry. result: { status, body,
 -- headers, outcome = "ok" | "failed" | "unknown", attempts }. "unknown" means a write may or may not
 -- have happened: reload the state it touches before offering the action again.
 function M:request(opts)
   local job = { method = opts.method or "GET", path = opts.path, body = opts.body, done = opts.done, gen = self.gen,
-    rule = M.rule(opts.method or "GET", opts.path), attempts = 0, member = self.member }
+    rule = opts.key and "safe" or M.rule(opts.method or "GET", opts.path), attempts = 0, member = self.member, key = opts.key,
+    content_type = opts.content_type }
   self:send(job)
   return job
 end
@@ -58,7 +60,8 @@ end
 function M:send(job)
   job.attempts = job.attempts + 1
   local headers = { accept = "application/json" }
-  if job.body then headers["content-type"] = "application/json" end
+  if job.body then headers["content-type"] = job.content_type or "application/json" end
+  if job.key then headers["Idempotency-Key"] = job.key end
   if job.member then headers["X-TM-Member"] = job.member end
   self.transport(job.method, self.base .. job.path, headers, job.body, function(status, body, response_headers)
     self:answer(job, status, body, response_headers or {})

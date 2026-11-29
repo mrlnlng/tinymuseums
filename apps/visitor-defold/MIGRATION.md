@@ -21,7 +21,7 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
 | 0 · portable foundation | Done on this host. CI workflow written (`.github/workflows/defold.yml`), not yet run on GitHub |
 | 1 · engine core | Mostly done. Open: the decode stall (below), separate world and interface scaling (no interface exists yet), on-device numbers |
 | 2 · characters, look, interface | The bunny rig walks the hall with its chest bow; costumes switch by mesh. Other bodies, shadows, idle motion, interface, audio, accessibility open |
-| 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client; server sign-in for installed apps and native presence tickets (awaiting review). Letters slot and manifests not started |
+| 3 · contracts, identity, saves | Contract inventory, outfit slot in Lua, network client, server sign-in for installed apps and native presence tickets (awaiting review), members' letters synced, photo uploads idempotent. Manifests and wiring into the game not started |
 | 4-7 | Not started |
 
 ## Phase 0
@@ -252,6 +252,17 @@ outfits from the server slot.
   presence tickets and their admission in `apps/presence`. Described, with what was checked, in
   `contracts/INVENTORY.md` ("Installed apps"). Needs a second person's review before it ships; the
   presence service part was unit-tested only. `npm run db:schema` adds the column and table (idempotent).
+- Members' letters sync (plan 4.4): a `letters` slot in `packages/core/src/slots/letters.ts` (unions and
+  maxima; 5 unit tests plus the registry's merge laws). The web player keeps a member's letters in the
+  synced slot, merges their old `tm:letters:<id>` record in on first read and keeps that record current
+  for older tabs; guests stay on the device. Checked end to end on a production build with a throwaway
+  database (the slot route, a repeat, a second device, and a browser whose old local letters reached the
+  server); the personal room's mailbox showed the synced progress.
+- Photo uploads take an optional `Idempotency-Key`: a retry returns the photo already saved, also for
+  two retries racing (database test). `lua/net.lua` sends a request's key on every attempt and retries it.
+- Both changes add to the schema (`member_sessions.kind`, `member_native_codes`,
+  `pond_photos.request_key`); `npm run db:schema` was applied to the local development database, which
+  the dev server's member sign-in needed after the sign-in change.
 - Unrelated and already failing before these changes: the database test "starting over puts a full-size
   room back to a new closet" (expects 6, gets 12).
 

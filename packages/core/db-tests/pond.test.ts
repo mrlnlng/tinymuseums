@@ -569,3 +569,22 @@ test('today\'s special fish pays once per member per day', async () => {
   }
   assert.deepEqual(paid, [POND_SPECIAL_PEARLS, 0])
 })
+
+test('a photo upload retried with the same Idempotency-Key saves one photo; other keys save their own', async () => {
+  const { addPondPhoto, listPondPhotos } = await import('../src/domain/pond-photos.ts')
+  const { pondKeepsakeItem } = await import('../src/economy/pond.ts')
+  const started = await signUp(`photo-${randomBytes(6).toString('hex')}@example.test`, 'correct horse')
+  assert.ok('member' in started)
+  const id = started.member.id
+  await query(`insert into wallet_items (member_id, item_id, price) values ($1, $2, 0)`, [id, pondKeepsakeItem('camera')])
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9])
+  const first = await addPondPhoto(id, jpeg, 'retry-key-0123456789')
+  assert.ok(first.ok && !first.repeated)
+  const [again, racing] = await Promise.all([addPondPhoto(id, jpeg, 'retry-key-0123456789'), addPondPhoto(id, jpeg, 'retry-key-0123456789')])
+  assert.ok(again.ok && again.repeated && racing.ok && racing.repeated)
+  assert.equal(again.ok && again.photo.id, first.ok && first.photo.id)
+  const other = await addPondPhoto(id, jpeg, 'another-key-0123456789')
+  const keyless = await addPondPhoto(id, jpeg)
+  assert.ok(other.ok && !other.repeated && keyless.ok && !keyless.repeated)
+  assert.equal((await listPondPhotos(id)).length, 3)
+})

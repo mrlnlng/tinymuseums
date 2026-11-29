@@ -66,6 +66,9 @@ create table if not exists pond_photos (
 );
 
 create index if not exists pond_photos_member_at on pond_photos (member_id, at desc);
+-- The client's Idempotency-Key for the upload: a retried upload returns the photo it already saved.
+alter table pond_photos add column if not exists request_key text;
+create unique index if not exists pond_photos_member_request on pond_photos (member_id, request_key) where request_key is not null;
 
 -- Today's special fish pays once per member per UTC day.
 create table if not exists pond_special_claims (

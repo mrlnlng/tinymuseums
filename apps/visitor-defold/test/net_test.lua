@@ -80,3 +80,17 @@ test("net: a safe request gives up after four attempts with the last status", fu
   for i = 1, 4 do calls[i].done(500, ""); n:update(60) end
   eq(#calls, 4); eq(result.outcome, "failed"); eq(result.attempts, 4)
 end)
+
+test("net: a photo upload with an Idempotency-Key is retried, sending the same key each time", function()
+  local calls, t = fake()
+  local n = Net.new(t, "")
+  local result
+  n:request({ method = "POST", path = "/api/pond/photos", body = "jpeg", content_type = "image/jpeg", key = "k-0123456789abcdef", done = function(r) result = r end })
+  calls[1].done(0, "")
+  n:update(1)
+  eq(#calls, 2)
+  eq(calls[1].headers["Idempotency-Key"], "k-0123456789abcdef"); eq(calls[2].headers["Idempotency-Key"], "k-0123456789abcdef")
+  eq(calls[2].headers["content-type"], "image/jpeg")
+  calls[2].done(200, '{"photo":{}}')
+  eq(result.outcome, "ok")
+end)

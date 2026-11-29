@@ -1,0 +1,249 @@
+-- The personal room's scene (apps/web/src/features/rooms/personal/room.ts, themes/cozy.ts and
+-- themes/room-light.ts): where each placement stands, the backdrop's strips, and the dark of a dirty room.
+-- World units as the web room: y up, the floor's back edge at y = 0. No Defold calls.
+local SPEC = require "lua.cozy_spec"
+local C = require "lua.config"
+local M = { SPEC = SPEC }
+
+local FEET_Y = C.character.centerY - C.character.height / 2
+local WALL_FOOT = SPEC.floorY
+local WALL_Y = 2.3
+local FLOOR_HEIGHT = 2.6
+local WALL_HEIGHT = 9
+local CARPET_SINK = 0.7
+local SKIRTING = { bottom = 0, top = 0.18, tile = 4.95 }
+local PANELLING = { bottom = 0.18, top = 1.01 }
+local FLOOR_TILE = 6
+local WALL_WEAR_TILE = 4
+M.CEILING = 4.55
+-- The backdrop runs this far past each end, so a wide view shows more wall rather than a void.
+local OVERHANG = 14
+
+-- personal/room.ts: the door back to the hall and where visitors may walk.
+M.DOOR_X, M.DOOR_BASE, M.DOOR_CLEAR, M.DOOR_HEIGHT = 1.0, -0.02, 0.85, 2.8
+M.MIN_X, M.WALK_GAP = 0.6, 0.6
+local DOOR_SIGN = { x = M.DOOR_X - 0.006, y = M.DOOR_BASE + 0.627 * M.DOOR_HEIGHT, width = 0.42 }
+local NAME_W = 0.8
+local NAME_H = NAME_W * 548 / 719
+local NAME_SIGN = { x = DOOR_SIGN.x, y = DOOR_SIGN.y - 0.05 - NAME_H / 2, width = NAME_W, height = NAME_H }
+local OPEN_W = 0.56
+local OPEN_H = OPEN_W * 420 / 600
+M.SIGNS = {
+  plate = DOOR_SIGN,
+  name = NAME_SIGN,
+  open = { x = DOOR_SIGN.x, y = NAME_SIGN.y - NAME_H / 2 - 0.02 - OPEN_H / 2, width = OPEN_W, height = OPEN_H },
+}
+
+-- decorate/logic.ts REMOVED_PROCEDURAL_FISH: no longer shown, and dropped from the draft on the next save.
+M.REMOVED = { ["fish-minnow"] = true, ["fish-perch"] = true, ["fish-carp"] = true, ["fish-koi"] = true, ["fish-golden-koi"] = true }
+-- core rooms/work.ts WEAR: wear across a whole surface, drawn over it rather than as a thing in the room.
+M.WEAR = { ["wall-wear"] = "wall", ["floor-wear"] = "floor" }
+
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+
+function M.kept(placements)
+  local out = {}
+  for _, p in ipairs(placements) do if not M.REMOVED[p.ref] then out[#out + 1] = p end end
+  return out
+end
+
+-- The spec of a prop or mess, or nil.
+function M.spec_of(p)
+  if p.kind == "prop" then return SPEC.props[p.ref] end
+  if p.kind == "mess" then return SPEC.messes[p.ref] end
+end
+
+-- cozy.ts cozyPlacementBase: world y of a placement's bottom edge.
+function M.base_y(p, height)
+  if p.zone == "wall" then return p.y or WALL_Y - height / 2 end
+  if p.zone == "top" then return p.y or WALL_FOOT end
+  local prop = SPEC.props[p.ref]
+  if prop and prop.floorCovering then return FEET_Y - CARPET_SINK * height end
+  if p.ref == "dust" then return FEET_Y - 0.35 * height end
+  return WALL_FOOT
+end
+
+local function floor_depth(ref, width)
+  local prop = SPEC.props[ref]
+  if ref == "dust" or (prop and prop.floorCovering) then return 0.08 end
+  return 0.16 + math.max(0, math.min(0.36, (3 - width) * 0.09))
+end
+
+-- cozyTheme.depth: the z of a placement among the others.
+function M.depth(p, width, all)
+  if p.zone == "wall" then return p.kind == "mess" and 0.03 or 0.05 end
+  if p.zone == "top" then
+    local parent
+    for _, e in ipairs(all) do if e.id == p.on then parent = e end end
+    local pspec = parent and SPEC.props[parent.ref]
+    if not pspec then return floor_depth(p.ref, width) end
+    return (parent.zone == "wall" and 0.05 or floor_depth(parent.ref, pspec.width)) + 0.04
+  end
+  return floor_depth(p.ref, width)
+end
+
+-- cozyTheme.pose: cobwebs keep to the corners and the boards to the far end, whatever their saved x.
+function M.pose(p, w, h, room_width)
+  if p.kind ~= "mess" then return nil end
+  if p.ref == "boards" then return room_width - w / 2 - 0.05, 0.1, false end
+  if p.ref ~= "cobweb" then return nil end
+  local left = p.x < room_width / 2
+  return left and w / 2 or room_width - w / 2, M.CEILING - h, not left
+end
+
+-- createPlacementLayer.set: one sprite per placement, its height from its picture's aspect. Wear is a
+-- cover over its whole surface. Each entry: id, image, x, y (centre), z, w, h, flip, and the extras the
+-- web draws with it (a drop silhouette, a contact shadow on the floor, a bulb's cord).
+function M.items(placements, room_width)
+  local out = {}
+  for index, p in ipairs(placements) do
+    local surface = p.kind == "mess" and M.WEAR[p.ref]
+    local spec = M.spec_of(p)
+    local aspect = SPEC.aspect[p.ref]
+    if surface then
+      local bottom = surface == "wall" and SKIRTING.top or -FLOOR_HEIGHT
+      local top = surface == "wall" and M.CEILING or 0
+      out[#out + 1] = { id = p.id, placement = p, cover = true, image = p.ref, x0 = 0, x1 = room_width, bottom = bottom, top = top,
+        tile_w = surface == "wall" and WALL_WEAR_TILE or FLOOR_TILE, z = surface == "wall" and -0.46 or -0.39 }
+    elseif spec and aspect then
+      local w = spec.width
+      local h = w / aspect
+      local px, pbase, pflip = M.pose(p, w, h, room_width)
+      local base = pbase or M.base_y(p, h)
+      local flip = (pflip == nil) and p.flip == true or pflip
+      local it = { id = p.id, placement = p, image = "prop-" .. p.ref, x = px or p.x, y = base + h / 2,
+        z = M.depth(p, w, placements) + (index - 1) * 0.0005, w = w, h = h, flip = flip }
+      if p.ref == "bare-bulb" then
+        local reach = math.max(0, M.CEILING + 0.05 - (base + h))
+        it.cord = { x = it.x, y = base + h + reach / 2, w = 0.012, h = reach }
+      elseif p.zone == "wall" then
+        if p.kind == "prop" then it.silhouette = { dx = 0.05, dy = -0.07, alpha = 0.3 } end
+      elseif not (p.ref == "dust" or (SPEC.props[p.ref] and SPEC.props[p.ref].floorCovering)) then
+        it.silhouette = { dx = 0.07, dy = -0.03, alpha = p.zone == "top" and 0.14 or 0.2 }
+        it.contact = { x = it.x, y = base + 0.02, w = w * 1.08, h = math.min(0.24, 0.1 + w * 0.05) }
+      end
+      out[#out + 1] = it
+    end
+  end
+  return out
+end
+
+-- cozy.ts finishIn: the finish a slot shows, its placement's or the theme's default.
+function M.finish_in(placements, zone)
+  local slot = SPEC.finishes[zone]
+  for _, p in ipairs(placements) do
+    if p.kind == "finish" and p.zone == zone then
+      for _, id in ipairs(slot.ids) do if id == p.ref then return id end end
+    end
+  end
+  return slot.default
+end
+
+-- cozy.ts FINISH_TILES and tileSize: one tile's width in world units.
+local TILE_W = {
+  ["wallpaper-pink-stripes"] = 1.2, ["wallpaper-blue-floral"] = 5.4, ["wallpaper-ornate"] = 2.1,
+  ["baseboard-tall"] = (PANELLING.top - PANELLING.bottom) * (627 / 180), ["baseboard-short"] = SKIRTING.tile,
+  ["wallpaper-peach-stripes"] = 0.62, ["wallpaper-plaster"] = 1.7, ["wallpaper-cream"] = 1,
+}
+
+-- createCozyBackdrop: strips of repeating tiles, anchored at the room's left end. tile_h nil: one
+-- tile fills the strip's height. `size` gives a finish's picture size, (w, h) in pixels.
+function M.backdrop(placements, room_width, size)
+  local left, right = -OVERHANG, room_width + OVERHANG
+  local paper = M.finish_in(placements, "wallpaper")
+  local pw, ph = size(paper)
+  local strips = {
+    { image = paper, bottom = 0, top = WALL_HEIGHT, tile_w = TILE_W[paper], tile_h = TILE_W[paper] * ph / pw, z = -0.5 },
+    { image = "baseboard-short", bottom = SKIRTING.bottom, top = SKIRTING.top, tile_w = SKIRTING.tile, z = -0.47 },
+    { image = "floor", bottom = -FLOOR_HEIGHT, top = 0, tile_w = FLOOR_TILE, z = -0.4 },
+    -- In front of anything hung on the wall, so a bulb's cord vanishes into it.
+    { image = "ceiling", bottom = M.CEILING, top = WALL_HEIGHT, tile_w = 2.2, z = 0.12 },
+  }
+  if M.finish_in(placements, "baseboard") == "baseboard-tall" then
+    table.insert(strips, 2, { image = "baseboard-tall", bottom = PANELLING.bottom, top = PANELLING.top, tile_w = TILE_W["baseboard-tall"], z = -0.48 })
+  end
+  for _, s in ipairs(strips) do s.x0, s.x1 = left, right end
+  return strips
+end
+
+-- The tiles of a strip that touch [from, to]: { x, y, w, h } centres, the columns anchored at x = 0.
+function M.tiles(strip, from, to)
+  local out = {}
+  local th = strip.tile_h or (strip.top - strip.bottom)
+  local first = math.floor((math.max(from, strip.x0)) / strip.tile_w)
+  local last = math.floor((math.min(to, strip.x1) - 1e-9) / strip.tile_w)
+  for col = first, last do
+    for row = 0, math.ceil((strip.top - strip.bottom) / th - 1e-9) - 1 do
+      out[#out + 1] = { col = col, row = row, x = (col + 0.5) * strip.tile_w, y = strip.bottom + (row + 0.5) * th, w = strip.tile_w, h = th }
+    end
+  end
+  return out
+end
+
+-- personal/room.ts gloomFor: thicker the more dirt is left; wear only looks worn.
+function M.gloom(placements)
+  local dirt = 0
+  for _, p in ipairs(placements) do if p.kind == "mess" and not M.WEAR[p.ref] then dirt = dirt + 1 end end
+  return dirt == 0 and 0 or math.min(0.86, 0.4 + dirt * 0.07)
+end
+
+-- personal/room.ts lightOf: the attic windows' sun and the bare bulbs.
+function M.light(placements)
+  local pane = SPEC.props["attic-window"]
+  local suns, lamps = {}, {}
+  for _, p in ipairs(placements) do
+    if p.kind == "prop" and p.ref == "attic-window" then
+      suns[#suns + 1] = { x = p.x, y = p.y or (2.3 - pane.height / 2), width = pane.width, height = pane.height }
+    elseif p.kind == "prop" and p.ref == "bare-bulb" then
+      lamps[#lamps + 1] = { x = p.x, y = (p.y or 2.3) + 0.2 }
+    end
+  end
+  return { gloom = M.gloom(placements), suns = suns, lamps = lamps }
+end
+
+local function smooth(from, to, v)
+  local t = clamp((v - from) / (to - from), 0, 1)
+  return t * t * (3 - 2 * t)
+end
+
+local function pool(dx, dy, rx, ry) return math.exp(-((dx / rx) ^ 2 + (dy / ry) ^ 2)) end
+
+-- room-light.ts darknessAt: how much the dark covers a point, 0 to 1.
+function M.darkness(light, right, x, y)
+  local dirty = clamp(light.gloom, 0, 1)
+  local ambient = dirty * 0.8
+  local inside = math.min(x, right - x)
+  local corner = inside < 0 and 0.42 + math.min(0.3, -inside * 0.08) or 0.2 * (1 - smooth(0, 1.6, inside))
+  local ceiling = y > M.CEILING and 0.5 + 0.25 * smooth(M.CEILING, M.CEILING + 1.5, y) or 0.3 * smooth(2.8, M.CEILING, y)
+  local front = 0.22 * smooth(-0.4, -2.2, y)
+  local skirting = 0.12 * math.exp(-(((y - 0.04) / 0.22) ^ 2))
+  local occlusion = 1 - (1 - corner) * (1 - ceiling) * (1 - front) * (1 - skirting)
+  local dark = 1 - (1 - ambient) * (1 - occlusion * (0.45 + 0.6 * dirty))
+  local unlit = 1
+  for _, sun in ipairs(light.suns) do unlit = unlit * (1 - 0.62 * pool(x - sun.x, y - sun.y - sun.height / 2, 3.2, 2.8)) end
+  for _, lamp in ipairs(light.lamps) do unlit = unlit * (1 - 0.42 * pool(x - lamp.x, y - lamp.y + 0.4, 1.9, 1.9)) end
+  return clamp(dark * unlit, 0, 1)
+end
+
+-- cozy.ts paintShade: the dark as a grid of alphas (row 0 at the top), and where it lies.
+M.SHADE = { columns = 320, rows = 112, margin = 12, bottom = -3, top = 7, z = 3 }
+function M.shade(light, right)
+  local S = M.SHADE
+  local min_x, max_x = -S.margin, right + S.margin
+  local alpha = {}
+  for row = 0, S.rows - 1 do
+    local y = S.top - ((row + 0.5) / S.rows) * (S.top - S.bottom)
+    for col = 0, S.columns - 1 do
+      local x = min_x + ((col + 0.5) / S.columns) * (max_x - min_x)
+      alpha[row * S.columns + col + 1] = math.floor(M.darkness(light, right, x, y) * 255 + 0.5)
+    end
+  end
+  return alpha, { x = (min_x + max_x) / 2, y = (S.top + S.bottom) / 2, w = max_x - min_x, h = S.top - S.bottom }
+end
+
+-- personal/room.ts nameScale: long names shrink so they stay on the board.
+function M.name_scale(text)
+  return math.max(0.4, math.min(1, 7.5 / math.max(1, #text)))
+end
+
+return M

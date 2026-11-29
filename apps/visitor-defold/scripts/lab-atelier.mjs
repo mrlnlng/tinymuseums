@@ -32,7 +32,7 @@ local cl, mi = A.closet(${W}, ${H}), A.mirror(${W}, ${H})
 local b1 = A.bubble(cl.wheel, 1)
 io.write('{"door":', w("door"), ',"mirror":', w("mirror"), ',"wardrobe":', w("wardrobe"),
   ',"lo":', (A.camera_bounds()), ',"bubble1":', c(b1), ',"done":', c(cl.done), ',"tab2":', c(cl.tabs[2]),
-  ',"close":', c(cl.close), ',"next":', c(mi.next), ',"reflection":', c(mi.reflection), '}')
+  ',"close":', c(cl.close), ',"tutu":', w("piece:tutu"), ',"hi":', select(2, A.camera_bounds()), ',"next":', c(mi.next), ',"reflection":', c(mi.reflection), '}')
 `], { encoding: 'utf8' }))
 
 const fh = Math.max(6.4, 3.6 / (W / H))
@@ -215,6 +215,31 @@ async function visit(who, keeps) {
   check(await waitFor(() => after().includes(`TM_RIG outfit ${keeps}`) && after().includes('TM_RIG ready cat'), 10000), `the hall wears what was kept (${keeps}): ${after().filter((l) => /TM_RIG/.test(l)).join(' | ')}`)
   await page.waitForTimeout(1500)
   await shot(`${who}-hall`)
+}
+
+// Bruce's booth past the entrance: walk to the far end, try the tutu on from its form, give it back.
+async function booth() {
+  await open()
+  await enter()
+  const camEnd = L.hi - fh * W / H / 2
+  const at = await walkTo(camEnd, 0.3)
+  check(Math.abs(at - camEnd) < 0.35, `the camera walks on into Bruce's booth and stops at its end: ${at.toFixed(2)} (end ${camEnd.toFixed(2)})`)
+  await page.waitForTimeout(1200)
+  await shot('booth')
+  const tutu = toScreen(L.tutu, at)
+  await press(tutu.x, tutu.y)
+  check(await waitFor(() => seen(/^TM_ATELIER wear bunny tutu/), 5000), `a tap on the form tries the tutu on: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).at(-1)}`)
+  await page.waitForTimeout(1200)
+  await shot('booth-worn')
+  await press(tutu.x, tutu.y)
+  check(await waitFor(() => seen(/^TM_ATELIER wear bunny - /), 5000), `a second tap gives it back: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).at(-1)}`)
+  check(errors.length === 0, `no errors: ${errors.join(' | ')}`)
+  await page.close()
+}
+await booth()
+if (process.env.LAB_ONLY === 'booth') {
+  await browser.close(); server.close()
+  console.log(passed ? 'ok' : 'FAILED'); process.exit(passed ? 0 : 1)
 }
 
 // A guest: kept on the device.

@@ -32,4 +32,28 @@ function M.save(doc)
   end
 end
 
+-- The atelier's "seen" flags under the web's keys: localStorage ('1'), or sessionStorage when `session`.
+-- Off the web, kept in the save file, or for the session only.
+local session_flags = {}
+local function flags_path() return sys.get_save_file("TinyMuseums", "flags") end
+function M.flag(key, session)
+  if html5 then
+    local store = session and "sessionStorage" or "localStorage"
+    return html5.run("(function(){try{return " .. store .. ".getItem('" .. key .. "')||''}catch(e){return ''}})()") ~= ""
+  end
+  if session then return session_flags[key] == true end
+  return sys.load(flags_path())[key] == true
+end
+
+function M.set_flag(key, session)
+  if html5 then
+    local store = session and "sessionStorage" or "localStorage"
+    return html5.run("(function(){try{" .. store .. ".setItem('" .. key .. "','1')}catch(e){}})()")
+  end
+  if session then session_flags[key] = true; return end
+  local t = sys.load(flags_path())
+  t[key] = true
+  sys.save(flags_path(), t)
+end
+
 return M

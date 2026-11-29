@@ -13,7 +13,10 @@ local function clamp(lo, v, hi) return math.max(lo, math.min(v, hi)) end
 M.CEILING = 4.97
 M.DOOR = { x = -3.1, foot = -0.26, h = 2.8, aspect = 1112 / 1590, clear = 0.85 } -- gallery-door.ts, doors.ts
 M.END = wx(1497)                                -- atelier-layout.ts ENTRANCE.endX: the first collection room
-M.FLOOR = { min = M.DOOR.x, max = M.END - 0.45 }
+-- atelier-layout.ts: one collection room (Bruce's booth) two swags wide; the camera stops 120 px short of its end.
+M.ROOM_W = 2 * 560
+M.MAX = wx(1497 + M.ROOM_W - 120)
+M.FLOOR = { min = M.DOOR.x, max = M.MAX - 0.45 }
 M.START_X = M.DOOR.x + M.DOOR.clear             -- in through the door, clear of it
 M.CARPET = { 0x89 / 255, 0x0f / 255, 0x06 / 255 } -- config.ts atelier.carpet.color
 M.BAND = { 0x95 / 255, 0x18 / 255, 0x06 / 255 }   -- the curtain band over the swags
@@ -21,13 +24,18 @@ M.BAND = { 0x95 / 255, 0x18 / 255, 0x06 / 255 }   -- the curtain band over the s
 -- Camera bounds (rooms/atelier/room.ts cameraBounds): the door or the hall sign, whichever is wider.
 function M.camera_bounds()
   local door_w = M.DOOR.h * M.DOOR.aspect
-  return M.DOOR.x - math.max(door_w, 1.977) / 2 - 0.15, M.END + 0.15
+  return M.DOOR.x - math.max(door_w, 1.977) / 2 - 0.15, M.MAX + 0.15
 end
 
 -- Image aspects (the art's width / height).
 M.ASPECT = { wallpaper = 721 / 718, carpet = 978 / 201, curtains = 874 / 1512, ["curtain-swag"] = 1160 / 426,
   ["curtain-drape"] = 428 / 756, shelf = 422 / 61, cabinet = 557 / 388, ["jewelry-box"] = 1651 / 1036,
-  perfume = 1043 / 1036, mirror = 190 / 474, wardrobe = 1493 / 1528, spotlight = 717 / 692, ["platform-blue"] = 219 / 55 }
+  perfume = 1043 / 1036, mirror = 190 / 474, wardrobe = 1493 / 1528, spotlight = 717 / 692, ["platform-blue"] = 219 / 55,
+  ["bruce-tag"] = 815 / 706, ["bruce-frame-blue"] = 709 / 946, ["bruce-frame-cream"] = 409 / 531,
+  ["bruce-painting-garden"] = 508 / 728, ["bruce-painting-pond"] = 281 / 401, ["mannequin-bare"] = 891 / 1710,
+  ["mannequin-tutu"] = 891 / 1710, ["flower-bush"] = 548 / 198, column = 549 / 629, ["pillow-red"] = 225 / 118,
+  ["head-hibiscus-blue"] = 286 / 298, ["head-hibiscus-yellow"] = 286 / 298, ["head-hibiscus-pink"] = 286 / 298,
+  ["ribbon-blue"] = 63 / 35, ["portrait-bruce"] = 74 / 69 }
 
 -- The entrance's pictures and taps: { name, x, y (centre), w, h, z, tap?, flip? }. half: half the view's
 -- width, which places the drape closing the far end (atelier.ts sync).
@@ -68,24 +76,104 @@ function M.entrance(half)
   local from = wx(-40) + cw - units(14)
   local anchor = wx(1497 + 195)
   local first = anchor - math.ceil((anchor - from) / step) * step
+  local dw = units(455)
+  local dh = dw / A["curtain-drape"]
+  -- The entrance hangs its swags to its own end; Bruce's booth from a swag before its wall on behind the drape.
+  local swags_to = M.MAX + 6.5 - dw + units(14)
   local left = first
   while left < M.END do
     add({ name = "curtain-swag", x = left + sw / 2, y = wy(-349) - sh / 2, w = sw, h = sh, z = 0.49 })
     left = left + step
   end
-  local dw = units(455)
-  local dh = dw / A["curtain-drape"]
-  local drape = add({ name = "curtain-drape", x = wx(1497) + math.min(half, 6.5) - dw / 2, y = M.CEILING - dh / 2, w = dw, h = dh, z = 0.5, flip = true })
+  left = wx(1497 + 195 - 560)
+  while left < swags_to do
+    add({ name = "curtain-swag", x = left + sw / 2, y = wy(-349) - sh / 2, w = sw, h = sh, z = 0.486 })
+    left = left + step
+  end
+  add({ name = "curtain-drape", x = M.MAX + math.min(half, 6.5) - dw / 2, y = M.CEILING - dh / 2, w = dw, h = dh, z = 0.5, flip = true })
   -- The band above the swags, and the lintel left of them from the ceiling up.
   local band_bottom, band_top = wy(-349) - 0.025, M.CEILING + 2
-  local band_right = drape.x + dw / 2
-  add({ name = "white", color = M.BAND, x = (first + band_right) / 2, y = (band_top + band_bottom) / 2, w = band_right - first, h = band_top - band_bottom, z = 0.491 })
+  add({ name = "white", color = M.BAND, x = (first + swags_to) / 2, y = (band_top + band_bottom) / 2, w = swags_to - first, h = band_top - band_bottom, z = 0.491 })
   add({ name = "white", color = M.BAND, x = (-10 + first) / 2, y = (band_top + M.CEILING) / 2, w = first + 10, h = band_top - M.CEILING, z = 0.491 })
   -- Words over the shelf (overlay nodes on the web): mark centre, width, font size, all in world units.
   M.TITLE = { text = "The Costume Atelier", x = wx(330), y = wy(147), w = units(390), font = units(390) * 0.088 }
   M.PLAQUE = { text = "Costumes that inspired the works of Tiny Museum's permanent collection, presented here to be worn.",
     x = wx(320), y = wy(317), w = units(380), font = units(380) * 0.058 }
+  M.collection(add, picture, standing)
   return items
+end
+
+-- Bruce's booth (atelier.ts buildCollection): the tag under the curtain, its spotlight, two paintings,
+-- the tutu on its form over the flowers, the column with its cushion of hibiscus, Bruce's portrait.
+-- The tutu (piece = "tutu") fades off the form while worn; a tap there tries it on or gives it back.
+function M.collection(add, picture, standing)
+  local C = 1497 + M.ROOM_W / 2
+  picture("bruce-tag", C - 27, -46, 406, 0.2)
+  local sh = units(692)
+  add({ name = "spotlight", x = wx(C - 27), y = wy(-165) - sh / 2, w = sh * M.ASPECT.spotlight, h = sh, z = 0.05 })
+  picture("bruce-painting-garden", C - 371, 209, 350 * 0.74, 0.19)
+  picture("bruce-frame-blue", C - 371, 209, 350, 0.2).tap = "painting:left"
+  picture("bruce-painting-pond", C + 336, 148, 201 * 0.72, 0.19)
+  picture("bruce-frame-cream", C + 336, 148, 201, 0.2).tap = "painting:right"
+  local unit = units(450) / 525
+  local cw, ch = (173 + 124) * unit, (525 + 45) * unit
+  local form = { x = wx(C), y = wy(610) + ch / 2, w = cw, h = ch }
+  add({ name = "mannequin-bare", x = form.x, y = form.y, w = cw, h = ch, z = 0.35 })
+  picture("platform-blue", C, 632, 276, 0.32)
+  picture("flower-bush", C - 11, 627, 371, 0.4)
+  add({ name = "mannequin-tutu", x = form.x, y = form.y, w = cw, h = ch, z = 0.36, piece = "tutu" })
+  -- The web picks the form's painted pixels; its body is about the middle 0.7 of the canvas.
+  add({ name = false, tap = "piece:tutu", x = form.x, y = form.y, w = cw * 0.7, h = ch, z = 0.36 })
+  M.GLINT = { x = wx(C), y = wy(300), w = units(210), h = units(210) / 0.95 }
+  M.SEAL = { x = wx(C + 70), y = wy(200), w = units(30), id = "costume:tutu" }
+  local px = C + 324
+  standing("column", px, 680, 225, 0.3)
+  picture("pillow-red", px, 433, 210, 0.34)
+  for _, h in ipairs({ { "blue", -62, 398, 0.2 }, { "yellow", 0, 386, 0 }, { "pink", 62, 398, -0.2 } }) do
+    picture("head-hibiscus-" .. h[1], px + h[2], h[3], 78, 0.36).rot = h[4]
+  end
+  picture("ribbon-blue", C + 151, 282, 60, 0.21)
+  picture("portrait-bruce", C + 148, 211, 116, 0.2)
+end
+
+-- Glints and beacons (atelier.ts glint, beacon; museum.css .atelier-glint, .atelier-beacon) as world boxes:
+-- { x, y, w, h, key (what makes it rest: "piece", "closet" or "mirror"), seed (mock x) }.
+function M.glints()
+  local wh = units(619) / M.ASPECT.wardrobe
+  local wy0 = wy(667) + wh / 2
+  local mh = units(500)
+  local mw = mh * M.ASPECT.mirror
+  local mtop = wy(655) + mh
+  local function box(x, y, w, aspect, key, seed) return { x = x, y = y, w = w, h = w / aspect, key = key, seed = seed } end
+  return {
+    glints = {
+      box(wx(1100), wy0, units(150), 1.4, "closet", 1100),
+      box(wx(676), mtop - 0.3 * mh, 0.8 * mw, 0.8, "mirror", 676),
+      box(M.GLINT.x, M.GLINT.y, M.GLINT.w, 0.95, "piece", 1497 + M.ROOM_W / 2),
+    },
+    beacons = { box(wx(1100), wy0, units(619) * 1.16, 0.9, "closet"), box(wx(676), mtop - mh / 2, mw * 1.18, 0.4, "mirror") },
+  }
+end
+
+-- A glint's three stars: { u, v (fractions of its box, y down), size } and each one's delay into the 2.6 s loop.
+M.STARS = { { 0.16, 0.2, 1 }, { 0.84, 0.38, 0.75 }, { 0.3, 0.82, 0.6 } }
+function M.star_delay(seed, u) return ((seed * 0.013) % 2.6 + u * 100 * 0.031) % 2.6 end
+
+local function ease(a, b, f) f = f * f * (3 - 2 * f); return a + (b - a) * f end
+-- globals.css @keyframes atelier-glint at t seconds into the loop: opacity, scale, turn (radians).
+function M.star(t)
+  local p = (t % 2.6) / 2.6
+  if p < 0.45 then return 0, 0.3, 0 end
+  if p < 0.65 then local f = (p - 0.45) / 0.2; return ease(0, 0.95, f), ease(0.3, 1, f), ease(0, math.pi / 4, f) end
+  if p < 0.85 then local f = (p - 0.65) / 0.2; return ease(0.95, 0, f), ease(1, 0.4, f), ease(math.pi / 4, math.pi / 2, f) end
+  local f = (p - 0.85) / 0.15
+  return 0, ease(0.4, 0.3, f), ease(math.pi / 2, 0, f)
+end
+
+-- @keyframes atelier-beacon: opacity, scale, t seconds in.
+function M.beacon(t)
+  local f = (1 - math.cos(t / 3.4 * 2 * math.pi)) / 2
+  return 0.22 + 0.4 * f, 0.94 + 0.1 * f
 end
 
 -- The repeating wall and carpet, tiled over [x0, x1]: { name, x, y, w, h, z } plus the carpet's fill below.

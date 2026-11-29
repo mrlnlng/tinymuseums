@@ -38,6 +38,18 @@ await picture('wardrobe-open', 743)
 await picture('spotlight', 717)
 await picture('platform-blue', 219)
 await picture('door', 448, join(app, 'assets/pieces/scenery-gallery-door@640.png'))
+// Bruce's booth (atelier-layout.ts COLLECTIONS), x1.6; its hibiscus reuse the closet's head-* pictures.
+await picture('bruce-tag', 650)
+await picture('bruce-frame-blue', 560)
+await picture('bruce-frame-cream', 322)
+await picture('bruce-painting-garden', 414)
+await picture('bruce-painting-pond', 232)
+await picture('mannequin-bare', 410)
+await picture('mannequin-tutu', 410)
+await picture('flower-bush', 594)
+await picture('column', 314)
+await picture('pillow-red', 336)
+await picture('ribbon-blue', 96)
 // What the closet's bubbles show (scene/piece-art.ts): 72% of an 84 px bubble at 3x.
 const PIECES = {
   'hanger-kiki': 'hanger-kiki', 'hanger-cardigan-red': 'hanger-cardigan-red', 'hanger-blue-floral': 'hanger-blue-floral',
@@ -103,6 +115,13 @@ const CONTROLS = {
   'purse-pill': svg(34, 34, `<rect x="0.5" y="0.5" width="33" height="33" rx="16.5" fill="${DARK}" fill-opacity="0.82" stroke="#c8954f" stroke-width="1"/>`),
   'signin-pill': svg(12, 12, `<rect width="12" height="12" rx="6" fill="rgb(75,35,17)" fill-opacity="0.86"/>`),
   'prompt-pill': svg(38, 38, `<rect x="1" y="1" width="36" height="36" rx="18" fill="#fff3c9" stroke="#e5ccb4" stroke-width="2"/>`),
+  // .atelier-glint span: the four-point star with its glow; .atelier-beacon's halo.
+  star: svg(16, 16, `<defs><filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter></defs>` +
+    `<g transform="translate(2 2) scale(0.75)"><polygon points="8,0 9.6,6.4 16,8 9.6,9.6 8,16 6.4,9.6 0,8 6.4,6.4" fill="rgb(255,236,180)" fill-opacity="0.95" filter="url(#g)"/>` +
+    `<polygon points="8,0 9.6,6.4 16,8 9.6,9.6 8,16 6.4,9.6 0,8 6.4,6.4" fill="#fff6dc"/></g>`),
+  beacon: svg(64, 64, `<defs><radialGradient id="b" cx="0.5" cy="0.52" r="0.5"><stop offset="0" stop-color="rgb(255,240,190)" stop-opacity="0.42"/>` +
+    `<stop offset="0.52" stop-color="rgb(255,228,160)" stop-opacity="0.12"/><stop offset="0.76" stop-color="rgb(255,228,160)" stop-opacity="0"/></radialGradient></defs>` +
+    `<ellipse cx="32" cy="33.3" rx="34.6" ry="29.4" fill="url(#b)"/>`),
   white: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#fff"/></svg>',
 }
 const HANGER = 'M12 5.5a1.8 1.8 0 1 1 1.8 1.8c-.9 0-1.8.6-1.8 1.5v.7M12 9.5 3 16.5h18z'

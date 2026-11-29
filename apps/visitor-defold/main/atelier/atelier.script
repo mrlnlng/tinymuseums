@@ -41,7 +41,66 @@ local function spawn(it)
   sprite.play_flipbook(url, it.name or "white")
   if it.color then go.set(url, "tint", vmath.vector4(it.color[1], it.color[2], it.color[3], it.color[4] or 1)) end
   if it.flip then sprite.set_hflip(url, true) end
+  if it.rot then go.set_rotation(vmath.quat_rotation_z(it.rot), id) end
   return { id = id, url = url }
+end
+
+local MIRROR_SEEN, CLOSET_SEEN = "tm:atelier:mirror-seen", "tm:atelier:closet-seen"
+
+-- The tutu fades off its form while worn (atelier.ts update: 0.25 s), and back when given back.
+local function worn_on_stand(self, id) return Wardrobe.is_worn(self.look, id) end
+
+local function build_glints(self)
+  local G = Atelier.glints()
+  self.glints, self.beacons = {}, {}
+  for _, b in ipairs(G.beacons) do
+    b.sprite = spawn({ name = "beacon", x = b.x, y = b.y, w = b.w, h = b.h, z = 0.31 })
+    self.beacons[#self.beacons + 1] = b
+  end
+  for _, g in ipairs(G.glints) do
+    g.stars = {}
+    for i, s in ipairs(Atelier.STARS) do
+      local star = spawn({ name = "star", x = g.x + (s[1] - 0.5) * g.w, y = g.y + (0.5 - s[2]) * g.h, w = 1, h = 1, z = 0.45 })
+      star.size, star.delay = 0.16 * g.w * s[3], Atelier.star_delay(g.seed, s[1])
+      g.stars[i] = star
+    end
+    self.glints[#self.glints + 1] = g
+  end
+  local s = Atelier.SEAL
+  self.seal = spawn({ name = "seal", x = s.x, y = s.y, w = s.w, h = s.w, z = 0.45 })
+end
+
+local function glinting(self, key)
+  if key == "closet" then return not self.closet_seen end
+  if key == "mirror" then return not self.mirror_seen end
+  return not worn_on_stand(self, "tutu")
+end
+
+local function update_scenery(self, dt)
+  self.clock = (self.clock or 0) + dt
+  local fade = math.min(1, dt / 0.25)
+  for _, p in ipairs(self.pieces) do
+    local target = worn_on_stand(self, p.id) and 0 or 1
+    p.shown = p.shown + (target - p.shown) * fade
+    go.set(p.url, "tint.w", p.shown)
+  end
+  for _, b in ipairs(self.beacons) do
+    local o, k = Atelier.beacon(self.clock)
+    go.set(b.sprite.url, "tint.w", glinting(self, b.key) and o or 0)
+    go.set(b.sprite.url, "size", vmath.vector3(b.w * k, b.h * k, 0))
+  end
+  for _, g in ipairs(self.glints) do
+    local on = glinting(self, g.key)
+    for _, s in ipairs(g.stars) do
+      local o, k, turn = Atelier.star(self.clock + s.delay)
+      go.set(s.url, "tint.w", on and o or 0)
+      go.set(s.url, "size", vmath.vector3(s.size * k, s.size * k, 0))
+      go.set_rotation(vmath.quat_rotation_z(-turn), s.id)
+    end
+  end
+  local w = Session.wallet
+  local kept = Owned.ready(w) and Owned.owns(w, Atelier.SEAL.id) and not worn_on_stand(self, "tutu")
+  go.set(self.seal.url, "tint.w", kept and 1 or 0)
 end
 
 local function look_line(l)
@@ -56,6 +115,7 @@ local function adopt(self, member, doc)
   Session.outfit = { member = member, doc = doc }
   self.look = Wardrobe.look_of(doc)
   self.visitor:wear(self.look)
+  for _, p in ipairs(self.pieces) do p.shown = worn_on_stand(self, p.id) and 0 or 1 end
   msg.post(KEEPS, "look", self.look)
   probe("TM_ATELIER wear " .. look_line(self.look))
 end
@@ -174,12 +234,18 @@ function init(self)
   self.items = Atelier.entrance(half)
   self.sprites = {}
   for _, it in ipairs(Atelier.backdrop(self.lo - 1, self.hi + half + 1, 8)) do spawn(it) end
+  self.pieces = {}
   for _, it in ipairs(self.items) do
     if it.name then
       local s = spawn(it)
       if it.name == "wardrobe-closed" then self.wardrobe = s end
+      if it.piece then -- a room opens as things stand, not as a change to animate
+        self.pieces[#self.pieces + 1] = { id = it.piece, url = s.url, shown = worn_on_stand(self, it.piece) and 0 or 1 }
+      end
     end
   end
+  self.mirror_seen, self.closet_seen = OutfitStore.flag(MIRROR_SEEN), OutfitStore.flag(CLOSET_SEEN)
+  build_glints(self)
   -- The title and plaque: label text in its font's units, scaled to the web's font size in world units.
   for _, words in ipairs({ { "title", Atelier.TITLE, 48, false }, { "plaque", Atelier.PLAQUE, 32, true } }) do
     local id, spec, px, upper = words[1], words[2], words[3], words[4]
@@ -204,6 +270,7 @@ end
 
 function update(self, dt)
   if self.net then self.net:update(dt) end
+  update_scenery(self, dt)
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)
   local vw = fh * ww / wh
@@ -330,7 +397,15 @@ function on_input(self, action_id, action)
           Session.from = "atelier"
           Session.enter("hall")
         elseif tap == "mirror" or tap == "wardrobe" then
+          if tap == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
+          else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end
           open(self, tap == "mirror" and "mirror" or "closet")
+        elseif tap and tap:sub(1, 6) == "piece:" then
+          -- wardrobe.ts tapItem: on its own layer, or off again if worn
+          local l, id = self.look, tap:sub(7)
+          local layers = Wardrobe.toggle({ costume = l.costume, top = l.top }, id)
+          wear(self, { kind = l.kind, costume = layers.costume, bow = l.bow, top = layers.top },
+            Wardrobe.is_worn(l, id) and "costume_off" or "costume_on")
         end
       end
     end

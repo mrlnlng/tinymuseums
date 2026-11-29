@@ -48,3 +48,27 @@ test("atelier: the door, the mirror's glass and the wardrobe answer taps", funct
   ok(lo < A.FLOOR.min and hi > A.FLOOR.max)
   ok(#A.backdrop(-6, 8, 6) > 10)
 end)
+
+test("atelier: Bruce's booth joins the entrance, its tutu tried on by a tap and the camera stopping at its end", function()
+  local items = A.entrance(1.8)
+  -- atelier-layout.ts: the booth's form at mock x 2057; ATELIER_END_X 2497.
+  near(A.MAX, (2497 - 297) / 198, 1e-9, "the end")
+  local _, hi = A.camera_bounds()
+  near(hi, A.MAX + 0.15, 1e-9, "camera stop")
+  eq(A.tap(items, (2057 - 297) / 198, (628 - 400) / 198), "piece:tutu")
+  eq(A.tap(items, (2057 - 371 - 297) / 198, (628 - 209) / 198), "painting:left")
+  eq(A.tap(items, (2057 + 336 - 297) / 198, (628 - 148) / 198), "painting:right")
+  local tutu
+  for _, it in ipairs(items) do if it.piece == "tutu" then tutu = it end end
+  near(tutu.h, 450 * 570 / 525 / 198, 1e-9, "the form's canvas height")
+  eq(#A.glints().glints, 3)
+end)
+
+test("atelier: glint stars and beacons follow the web's keyframes", function()
+  local o, k = A.star(0)
+  eq(o, 0); near(k, 0.3, 1e-9, "rest")
+  o, k = A.star(0.65 * 2.6)
+  near(o, 0.95, 1e-9, "peak"); near(k, 1, 1e-9, "peak scale")
+  near(A.star_delay(1100, 0.16), (1100 * 0.013 % 2.6 + 16 * 0.031) % 2.6, 1e-9, "delay")
+  near(A.beacon(1.7), 0.62, 1e-9, "beacon at its brightest")
+end)

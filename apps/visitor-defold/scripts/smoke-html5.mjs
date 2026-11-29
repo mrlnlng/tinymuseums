@@ -135,13 +135,13 @@ const notOnDisk = (url) => {
 }
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-let page, errors, picks, taps, art, artFail, outfits, rigs, viewer, npcs
+let page, errors, picks, taps, art, artFail, outfits, rigs, viewer, npcs, sheets
 const boots = []
 let expect404 = false
 
 async function open() {
   page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
-  errors = []; picks = []; taps = []; art = {}; artFail = {}; outfits = []; rigs = []; viewer = []; npcs = []
+  errors = []; picks = []; taps = []; art = {}; artFail = {}; outfits = []; rigs = []; viewer = []; npcs = []; sheets = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => {
     const text = m.text().trim()
@@ -154,6 +154,7 @@ async function open() {
     else if (tag === 'TM_RIG' && a === 'ready') rigs.push(b)
     else if (tag === 'TM_BOOT') boots.push(text)
     else if (tag === 'TM_NPC' || tag === 'TM_NPC_FAIL') npcs.push(text)
+    else if (tag === 'TM_SHEET') sheets.push(text)
     else if (tag === 'TM_VIEWER') viewer.push(text)
     else if (/Failed to load resource: the server responded with a status of 404/.test(text) && (expect404 || notOnDisk(m.location().url))) return
     // Defold 1.14.1 logs this once per resource.create_atlas call although the atlas is created and
@@ -242,6 +243,12 @@ await page.screenshot({ path: `${out}/html5-portrait-walked.png` })
 // The hall's residents stream their sheets once they come within a screen of the view (main/npcs).
 passed = check(await waitFor(() => npcs.some((l) => l.startsWith('TM_NPC ready')), 10000) && !npcs.some((l) => l.startsWith('TM_NPC_FAIL')), `the hall's NPCs arrive: ${npcs.join(' | ') || '(no TM_NPC)'}`) && passed
 passed = (await tap('cat through the booth window', points.cat, at, 'help-cat-1')) && passed
+// The cat opens the help guide (main/sheets/); Escape closes it before the hall is tapped again.
+passed = check(await waitFor(() => sheets.some((l) => l.startsWith('TM_SHEET help')), 3000), `the help guide opens: ${sheets.join(' | ') || '(no TM_SHEET)'}`) && passed
+await page.waitForTimeout(600)
+await page.screenshot({ path: `${out}/html5-help.png` })
+await page.keyboard.down('Escape'); await frames(2); await page.keyboard.up('Escape'); await frames(2)
+passed = check(await waitFor(() => sheets.includes('TM_SHEET close'), 3000), 'Escape closes the help guide') && passed
 passed = (await tap('booth painted over the cat', points.booth, at, 'none')) && passed
 const shown = npcs.find((l) => l.startsWith('TM_NPC shown'))
 if (shown) {

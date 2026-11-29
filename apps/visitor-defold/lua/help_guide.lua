@@ -40,9 +40,9 @@ function M.booth(screen_w, scale, steps, lines)
     y = y + n * 1.4 * font + (i < #steps and 0.85 * font or 0)
   end
   y = y + 0.09 * bw
-  -- .help-report: margin -4% auto 0, padding 0 20% 7% 26%; one line of normal height (about 1.2em).
+  -- .help-report: margin -4% auto 0, padding 0 20% 7% 26%; one line of normal height (1.25em in Sniglet).
   local report_y = y - 0.04 * bw
-  local report = { x = left, y = report_y, w = text_w, h = 1.2 * report_font }
+  local report = { x = left, y = report_y, w = text_w, h = 1.25 * report_font }
   local middle_h = report_y + report.h + 0.07 * bw - awning_h
   local counter_h = booth_h * (1 - M.COUNTER)
   return {

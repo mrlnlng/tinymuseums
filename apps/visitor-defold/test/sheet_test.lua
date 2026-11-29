@@ -186,3 +186,30 @@ test("bug report: Send waits for a message, and the body keeps only core's conte
   Bug.act(s, "submit"); eq(Bug.answer(s, 204, nil), "confirm")
   eq(Bug.items(s)[1].text, "Thank you!")
 end)
+
+test("help guide: on a 390x844 phone the booth stands where the web's does", function()
+  local Help = require "lua.help_guide"
+  -- The web wrapped the tips into 3, 3 and 2 lines at 18.564 px over 294.9 px.
+  local wraps = { 3, 3, 2 }
+  local i = 0
+  local L = Help.layout(390, 844, Help.POINTER_STEPS, function() i = i + 1; return wraps[(i - 1) % 3 + 1] end)
+  eq(L.scale, 1)
+  local b = L.booth
+  box({ x = L.x, y = L.y, w = b.w, h = b.h }, -78, 0, 546, 878.7)
+  ok(math.abs(b.font - 18.564) < 0.01)
+  ok(math.abs(b.middle.y - 323.2) < 0.6); ok(math.abs(b.middle.h - 363.1) < 0.6); ok(math.abs(b.counter.h - 192.4) < 0.6)
+  local tops = { 361.4, 455.1, 548.8 }
+  for k, s in ipairs(b.steps) do
+    ok(math.abs(s.y - tops[k]) < 0.6, ("step %d at %s"):format(k, s.y))
+    ok(math.abs(s.marker_x + L.x - 64) < 0.6)
+  end
+  ok(math.abs(b.report.y - 628.1) < 0.6)
+  -- A short screen scales the booth down until it fits, its counter cropped by a quarter; past 0.75 it
+  -- stays at 0.75 and overflows, as the web's does.
+  for _, h in ipairs({ 720, 700, 640 }) do
+    local short = Help.layout(390, h, Help.TOUCH_STEPS, function() return 3 end)
+    local fits = (short.booth.h - short.booth.counter.h * 0.75) * short.scale <= h
+    ok(short.scale < 1 and short.scale >= 0.75 - 1e-9)
+    ok(fits or math.abs(short.scale - 0.75) < 1e-9, ("%d: scale %s"):format(h, short.scale))
+  end
+end)

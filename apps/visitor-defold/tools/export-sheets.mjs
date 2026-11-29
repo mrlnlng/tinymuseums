@@ -53,5 +53,6 @@ for (let i = 0; i < 3; i++) {
     .toFile(join(app, `assets/sheets/${bands[i]}.png`))
 }
 const names = [...Object.keys(art), ...bands]
-writeFileSync(join(app, 'main/sheets/sheets.atlas'), names.map((n) => `images {\n  image: "/assets/sheets/${n}.png"\n}\n`).join(''))
+// Extruded edges: the booth's bands and the pills stretch, and would sample their neighbours.
+writeFileSync(join(app, 'main/sheets/sheets.atlas'), names.map((n) => `images {\n  image: "/assets/sheets/${n}.png"\n}\n`).join('') + 'extrude_borders: 2\n')
 console.log(`wrote assets/sheets/{${names.join(',')}}.png (booth ${width}x${height}, bands at ${cut.join(',')}), main/sheets/sheets.atlas`)

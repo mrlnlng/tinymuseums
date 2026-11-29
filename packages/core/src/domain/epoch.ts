@@ -154,7 +154,7 @@ export async function getHallSlice(
 ): Promise<HallSliceDto> {
   const storage = getStorage()
 
-  const rows = await query<SliceRow>(
+  const [rows, revision] = await Promise.all([query<SliceRow>(
     `with visible as (
        select (row_number() over (order by s.index) - 1)::int as index,
               count(*) over ()::int as total,
@@ -188,7 +188,7 @@ export async function getHallSlice(
       order by index
       limit $3`,
     [epoch.id, fromIndex, limit],
-  )
+  ), hallRevision(epoch.id)])
 
   const totalSlots = rows[0]?.total ?? fromIndex
 
@@ -197,7 +197,31 @@ export async function getHallSlice(
   const lastIndex = slots.length > 0 ? slots[slots.length - 1].index : fromIndex - 1
   const nextIndex = lastIndex + 1 < totalSlots ? lastIndex + 1 : null
 
-  return { epochId: epoch.id, slots, nextIndex, totalSlots }
+  return { epochId: epoch.id, revision, slots, nextIndex, totalSlots }
+}
+
+/**
+ * One value for everything a client shows of the epoch's hall (plan 4.5): it changes when any slot's
+ * frame, text, artist status or takedown changes, and is equal otherwise, so a client holding cached
+ * pages compares it instead of refetching them.
+ */
+export async function hallRevision(epochId: number): Promise<string> {
+  const row = await queryOne<{ hash: string | null }>(
+    `select md5(string_agg(
+              (s.index, p.id, p.title, p.description, p.flattened_key, p.flattened_version,
+               p.flattened_width, p.flattened_height, p.flattened_thumbhash,
+               a.id, a.status, a.slug, a.display_name, a.statement,
+               exists (select 1 from suppressions sup
+                        where (sup.subject_type = 'artist' and sup.subject_id = a.id)
+                           or (sup.subject_type = 'piece'  and sup.subject_id = p.id)))::text,
+              ',' order by s.index)) as hash
+       from epoch_slots s
+       join pieces  p on p.id = s.piece_id
+       join artists a on a.id = p.artist_id
+      where s.epoch_id = $1`,
+    [epochId],
+  )
+  return `${epochId}-${row?.hash ?? 'empty'}`
 }
 
 /**
@@ -207,7 +231,7 @@ export async function getHallSlice(
  * visible slots instead, as older clients expect.
  */
 export async function getStableHallSlice(epoch: EpochRow, fromIndex: number, limit: number): Promise<StableHallSliceDto> {
-  const rows = await query<SliceRow & { visible: boolean }>(
+  const [rows, revision] = await Promise.all([query<SliceRow & { visible: boolean }>(
     `with slots as (
        select s.index,
               count(*) over ()::int as total,
@@ -235,7 +259,7 @@ export async function getStableHallSlice(epoch: EpochRow, fromIndex: number, lim
      )
      select * from slots where index >= $2 order by index limit $3`,
     [epoch.id, fromIndex, limit],
-  )
+  ), hallRevision(epoch.id)])
   const totalSlots = rows[0]?.total ?? fromIndex
   const shown = new Set(rows.filter((row) => row.visible).map((row) => row.index))
   const storage = getStorage()
@@ -253,5 +277,5 @@ export async function getStableHallSlice(epoch: EpochRow, fromIndex: number, lim
   })
   const lastIndex = slots.length > 0 ? slots[slots.length - 1].index : fromIndex - 1
   const nextIndex = lastIndex + 1 < totalSlots ? lastIndex + 1 : null
-  return { epochId: epoch.id, slots, nextIndex, totalSlots }
+  return { epochId: epoch.id, revision, slots, nextIndex, totalSlots }
 }

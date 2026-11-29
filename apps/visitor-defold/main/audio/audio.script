@@ -1,5 +1,6 @@
 -- Sound for the whole session (plan 3.5): it lives in the bootstrap collection, so a room change never
--- cuts it. Rooms post to "bootstrap:/audio#audio": play { name }, toggle, set_volume { volume }.
+-- cuts it. Rooms post to "bootstrap:/audio#audio": play { name }, toggle, set_volume { volume }, get_state
+-- (answered, like toggle, with sound_state { enabled } to the sender).
 -- The rules (first gesture, muted, hidden page, levels) are lua/audio.lua's.
 local Audio = require "lua.audio"
 local effects = require "main.audio.effects"
@@ -57,12 +58,15 @@ function update(self, dt)
   end
 end
 
-function on_message(self, message_id, message)
+function on_message(self, message_id, message, sender)
   if message_id == hash("play") then
     local name = self.known[hash(message.name or "")]
     if name and Audio.effects_gain(self.audio) > 0 then sound.play("#" .. name) end
+  elseif message_id == hash("get_state") then
+    msg.post(sender, "sound_state", { enabled = self.audio.enabled })
   elseif message_id == hash("toggle") then
     Audio.toggle(self.audio); apply(self); save(self)
+    msg.post(sender, "sound_state", { enabled = self.audio.enabled })
   elseif message_id == hash("set_volume") then
     Audio.set_volume(self.audio, message.volume); apply(self); save(self)
   end

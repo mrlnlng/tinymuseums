@@ -1,0 +1,84 @@
+-- The interface over every room (plan 3.5), in the bootstrap collection: the settings button in the top
+-- right corner, as the web player's ScreenChrome draws it, and its panel with the sound switch. Drawn in
+-- display units at native density, so it stays sharp whatever the world's resolution. Taps on it are
+-- consumed, so the room under it never sees them.
+local AUDIO = "bootstrap:/audio#audio"
+local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
+local SIZE, MARGIN, PANEL_W = 47, 8.5, 250 -- the web button (141 px at DPR 3) and its corner offset
+local TEXT = 32 -- ui.font size; text nodes scale down from it
+
+local function text(label, x, y, px, pivot, parent)
+  local node = gui.new_text_node(vmath.vector3(x, y, 0), label)
+  gui.set_font(node, "ui")
+  gui.set_color(node, PINK)
+  gui.set_scale(node, vmath.vector3(px / TEXT, px / TEXT, 1))
+  gui.set_pivot(node, pivot)
+  if parent then gui.set_parent(node, parent) end
+  return node
+end
+
+local function layout(self)
+  local w, h = gui.get_width(), gui.get_height()
+  local top = 0
+  local ok, safe = pcall(window.get_safe_area)
+  if ok and type(safe) == "table" and safe.top then top = safe.top / window.get_display_scale() end
+  local cx, cy = w - MARGIN - SIZE / 2, h - top - MARGIN - SIZE / 2
+  gui.set_position(self.button, vmath.vector3(cx, cy, 0))
+  gui.set_position(self.panel, vmath.vector3(w - MARGIN - PANEL_W / 2, cy - SIZE / 2 - 14 - self.panel_h / 2, 0))
+end
+
+function init(self)
+  self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(SIZE, SIZE, 0))
+  gui.set_texture(self.button, "ui")
+  gui.play_flipbook(self.button, "settings")
+
+  -- The panel image is drawn at 3x; a 3x node scaled to a third keeps its 18 px corners.
+  self.panel_h = 12 + 24 + 48 + 12
+  self.panel = gui.new_box_node(vmath.vector3(), vmath.vector3(PANEL_W * 3, self.panel_h * 3, 0))
+  gui.set_texture(self.panel, "ui")
+  gui.play_flipbook(self.panel, "panel")
+  gui.set_slice9(self.panel, vmath.vector4(54, 54, 54, 54))
+  gui.set_scale(self.panel, vmath.vector3(1 / 3, 1 / 3, 1))
+  -- Children are placed in the panel's 3x space.
+  local left, top3 = -PANEL_W * 3 / 2, self.panel_h * 3 / 2
+  text("Settings", left + 22 * 3, top3 - (12 + 10) * 3, 18 * 3, gui.PIVOT_W, self.panel)
+  self.row = gui.new_box_node(vmath.vector3(0, top3 - (12 + 24 + 24) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, 48 * 3, 0))
+  gui.set_color(self.row, vmath.vector4(1, 1, 1, 0))
+  gui.set_parent(self.row, self.panel)
+  text("Sound", -(PANEL_W - 24) * 3 / 2 + 10 * 3, 0, 16 * 3, gui.PIVOT_W, self.row)
+  self.state = text("", (PANEL_W - 24) * 3 / 2 - 10 * 3, 0, 16 * 3, gui.PIVOT_E, self.row)
+  gui.set_enabled(self.panel, false)
+  layout(self)
+  msg.post(AUDIO, "get_state")
+end
+
+function update(self)
+  -- The interface takes input after every other object has, so it sees each press first.
+  if not self.focused then
+    self.focused = true
+    msg.post(".", "acquire_input_focus")
+  end
+  layout(self)
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("sound_state") then gui.set_text(self.state, message.enabled and "On" or "Off") end
+end
+
+function on_input(self, action_id, action)
+  if action_id ~= hash("press") then return false end
+  local open = gui.is_enabled(self.panel)
+  local on_button = gui.pick_node(self.button, action.x, action.y)
+  local on_panel = open and gui.pick_node(self.panel, action.x, action.y)
+  if not (on_button or on_panel or open) then return false end
+  if action.pressed then
+    if on_button then
+      gui.set_enabled(self.panel, not open)
+    elseif on_panel and gui.pick_node(self.row, action.x, action.y) then
+      msg.post(AUDIO, "toggle")
+    elseif not on_panel then
+      gui.set_enabled(self.panel, false) -- a press outside closes the panel
+    end
+  end
+  return true
+end

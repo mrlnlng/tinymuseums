@@ -1,0 +1,12 @@
+script: "/main/gui/hud.gui_script"
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+textures {
+  name: "ui"
+  texture: "/main/gui/ui.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 64

@@ -11,4 +11,8 @@ instances {
   id: "a11y"
   prototype: "/main/a11y/a11y.go"
 }
+instances {
+  id: "hud"
+  prototype: "/main/gui/hud.go"
+}
 scale_along_z: 0

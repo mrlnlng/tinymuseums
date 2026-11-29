@@ -237,6 +237,16 @@ large, and Ogg Vorbis needs an encoder: pinning a static FFmpeg in `toolchain/` 
 session's permission settings, so that is the owner's call), the hall sending effects (jump, taps), a
 sound toggle in the interface.
 
+Interface (plan 3.5): `main/gui/hud.gui` in the bootstrap collection draws the web player's settings
+button (cream ring, pink face, cream gear, top right, inside the safe area where the engine reports one)
+and its panel with the sound switch, in the web's interface font (`assets/fonts/inspiratiq.otf`, a
+distance-field font, so text stays sharp at any density). Art from `tools/export-ui.mjs` (the web's own gear
+path and colours, 3x). It takes input after every other object and consumes taps on itself, so the hall
+never sees them. Checked in a browser at DPR 3: the button matches the web one, the panel opens, the row
+switches sound On and Off, a press elsewhere closes it, and the hall logged none of those taps. Not done:
+the panel's other rows (account, bug report, entrance), volume, keyboard focus, the screen-reader mirror
+of the button.
+
 Screen reader on the web (plan 3.5): `main/a11y/` (bootstrap collection) keeps a visually hidden, polite
 live list of the artworks near the camera, labelled "Title, by Artist" (`lua/a11y.lua`, 2 tests); labels
 are set as text, never markup. Checked in a browser: the region is in the accessibility tree and a title

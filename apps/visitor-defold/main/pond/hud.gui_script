@@ -1,0 +1,177 @@
+-- The pond room's own interface over the garden (pondroom PondRoom.tsx, PondLoading.tsx, PondHud.tsx,
+-- PondTicker.tsx): the loading curtain until the room says "ready" (0.45 s fade), the room's error page
+-- ("failed"), the member's pearl purse, the bounty-ready mark on the noticeboard and the big-catch toasts
+-- (GET /api/pond/feed every 15 s). The purse and toasts hide while the fishing view or a panel is up
+-- ("covered" from pond.script). Copy and the ticker's rules: lua/pondpanels.lua.
+local P = require "lua.pondpanels"
+local Ops = require "main.pond.ops"
+local PondNet = require "main.pond.pondnet"
+local Session = require "main.session"
+
+local PRESS = hash("press")
+local HUD = "bootstrap:/hud#hud"
+local probe = PondNet.probe
+local hex = P.hex
+
+local function later(self, fn)
+  return function(r) self.inbox[#self.inbox + 1] = function() fn(r) end end
+end
+
+local function load_feed(self)
+  PondNet.request({ path = "api/pond/feed", done = later(self, function(r)
+    local body = PondNet.decode(r.body)
+    if r.outcome ~= "ok" or type(body) ~= "table" then return end
+    local before = #self.ticker.queue
+    P.ticker_feed(self.ticker, body, socket.gettime())
+    if #self.ticker.queue ~= before then probe("TM_TICKER queued " .. #self.ticker.queue) end
+  end) })
+end
+
+-- PondHud: whether a finished bounty waits to be claimed, read on arrival and after each panel closes.
+local function load_bounties(self)
+  if not PondNet.member then self.ready_dot = false; return end
+  PondNet.request({ path = "api/pond/bounties", done = later(self, function(r)
+    local body = PondNet.decode(r.body)
+    if r.outcome == "ok" then
+      self.ready_dot = P.bounty_ready(body)
+      probe("TM_POND bounty_ready " .. tostring(self.ready_dot))
+    end
+  end) })
+end
+
+local function paint(self)
+  local W, H = self.W, self.H
+  local p = P.painter(W, H, Ops.measure)
+  if self.failed then
+    -- .hall-error: "Monets Lily Pond could not open. Back to the museum", the link back.
+    p:box({ x = 0, y = 0, w = W, h = H }, hex(0xfff1d2), 0)
+    local s = P.POND_NAME .. " could not open. Back to the museum"
+    p:text(s, W / 2, H - 34, 16, { font = "ui", pivot = "c", color = hex(0xc22252), wrap = W - 32 })
+    return p
+  end
+  if not self.gone then
+    local a = self.fade and math.max(0, 1 - self.fade / 0.45) or 1
+    local function A(c) return { c[1], c[2], c[3], (c[4] or 1) * a } end
+    p:box({ x = 0, y = 0, w = W, h = H }, A(hex(0x38592c)), 0)
+    p:image("panels", "glow", { x = W * 0.5 - W * 0.55 * 1.3, y = H * 0.22 - H * 0.45 * 1.3, w = W * 1.1 * 1.3, h = H * 0.9 * 1.3 }, { color = A(hex(0xf5dfa8, 0.18)) })
+    local fy = H / 2 - 58
+    local pulse = 0.82 + 0.18 * math.sin(self.clock * 2 * math.pi / 3.4)
+    p:image("panels", "glow", { x = W / 2 - 46, y = fy - 46 + 23, w = 92, h = 92 }, { color = A(hex(0xf3e6bd, 0.45 * pulse)) })
+    p:image("panels", "flower", { x = W / 2 - 19.5, y = fy + 4, w = 39, h = 39 }, { color = A(hex(0xf3e6bd, 0.55 + 0.45 * pulse)) })
+    p:text(P.POND_NAME, W / 2, H / 2 + 14.9, 30, { font = "ui", pivot = "c", color = A(hex(0xf3e6bd)) })
+    p:text("FOLLOWING THE FOREST PATH TO THE WATER...", W / 2, H / 2 + 49.4, 13.2, { pivot = "c", color = A(hex(0xd6e2bd)) })
+    if not self.fade then return p end
+  end
+  if self.covered then return p end
+  -- The purse: a quiet balance beside the house button (members only).
+  local st = PondNet.state
+  if PondNet.member and st then
+    local s = P.int(st.pearls)
+    local tw = p:width(s, 15)
+    local w = 2 + 5 + 18 + 6 + tw + 12 + 2
+    local r = { x = W - 96 - w, y = 12, w = w, h = 32 }
+    p:box(r, hex(0xfff8ea), 16, { border = 2, edge = hex(0xc22252), shadow = hex(0x2b1a0f, 0.22), dy = 3 })
+    p:image("fish", "pearl-ui", { x = r.x + 7, y = r.y + 7, w = 18, h = 18 })
+    p:text(s, r.x + 31, r.y + 16, 15, { color = hex(0x6d402e) })
+  end
+  -- The noticeboard's "!" (pond-only.css .pond-landmark.has-reward::after), over the prop where the room draws it.
+  local mark = PondNet.marks and PondNet.marks.bounties
+  if self.ready_dot and mark then
+    local r = { x = mark.x * W + mark.w * W * 0.88 - 23, y = mark.y * H + mark.h * H * 0.2, w = 23, h = 23 }
+    p:box(r, hex(0xffdc75), 11.5, { border = 2, edge = hex(0x80562c) })
+    p:text("!", r.x + 11.5, r.y + 11.5, 16, { pivot = "c", color = hex(0x674536) })
+  end
+  -- The toast.
+  local t = self.toast
+  if t then
+    local age = self.clock - t.at
+    local leaving = age > P.TICKER_SHOW
+    local k = leaving and math.max(0, 1 - (age - P.TICKER_SHOW) / 0.26) or math.min(1, age / 0.26)
+    local golden = P.golden(t.item)
+    local s = P.ticker_text(t.item):gsub(" %(trophy%)$", "")
+    local tw = p:width(s, 12)
+    local w = math.min(W - 24, 8 + 22 + 8 + tw + (t.item.trophy and 18 or 0) + 14 + 4)
+    local r = { x = W / 2 - w / 2, y = 56 - (1 - k) * 12, w = w, h = 30 }
+    local function A(c) return { c[1], c[2], c[3], (c[4] or 1) * k } end
+    if golden then p:box({ x = r.x - 6, y = r.y - 6, w = r.w + 12, h = r.h + 12 }, A(hex(0xe7b94e, 0.35)), 21) end
+    p:box(r, A(golden and hex(0xfff5d6) or hex(0xfff8ea)), 15, { border = 2, edge = A(golden and hex(0xc99528) or hex(0x6d402e)), shadow = A(hex(0x2b1a0f, 0.22)), dy = 3 })
+    p:image("fish", "species-" .. tostring(t.item.species), { x = r.x + 10, y = r.y + 7, w = 22, h = 16 }, { fit = true, color = A(hex(0xffffff)) })
+    p:text(s, r.x + 40, r.y + 15, 12, { color = A(hex(0x6d402e)) })
+    if t.item.trophy then p:image("panels", "icon-trophy", { x = r.x + 40 + tw + 3, y = r.y + 7, w = 16, h = 16 }, { color = A(hex(0xd9a520)) }) end
+  end
+  return p
+end
+
+function init(self)
+  self.W, self.H = gui.get_width(), gui.get_height()
+  self.cv = Ops.canvas(self.W, self.H)
+  self.clock, self.inbox = 0, {}
+  self.ticker = P.ticker()
+  gui.set_render_order(1)
+  msg.post(".", "acquire_input_focus")
+  msg.post(HUD, "cover", { on = true })
+  self.poll_at = 0
+  probe("TM_POND loading")
+end
+
+function final(self)
+  if not self.gone or self.failed then msg.post(HUD, "cover", { on = false }) end
+end
+
+local function next_toast(self)
+  local item = table.remove(self.ticker.queue, 1)
+  if item then
+    self.toast = { item = item, at = self.clock }
+    probe("TM_TICKER show " .. tostring(item.id))
+  end
+end
+
+function update(self, dt)
+  self.clock = self.clock + dt
+  local W, H = gui.get_width(), gui.get_height()
+  if W ~= self.W or H ~= self.H then self.W, self.H = W, H; self.cv = Ops.canvas(W, H) end
+  local inbox = self.inbox
+  self.inbox = {}
+  for _, fn in ipairs(inbox) do fn() end
+  if self.fade and not self.gone then
+    self.fade = self.fade + dt
+    if self.fade >= 0.45 then
+      self.gone = true
+      -- The fishing view or a panel may have opened under the curtain; it keeps the museum HUD covered.
+      if not self.covered then msg.post(HUD, "cover", { on = false }) end
+      probe("TM_POND loaded")
+    end
+  end
+  if self.gone and not self.failed then
+    if self.clock >= self.poll_at then self.poll_at = self.clock + P.TICKER_POLL; load_feed(self) end
+    if PondNet.member ~= self.member_seen and PondNet.ready then self.member_seen = PondNet.member; load_bounties(self) end
+    local t = self.toast
+    if t and self.clock - t.at > P.TICKER_SHOW + 0.26 + P.TICKER_GAP then self.toast = nil end
+    if not self.toast then next_toast(self) end
+  end
+  Ops.paint(self.cv, { ops = paint(self).ops })
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("ready") and not self.fade and not self.failed then
+    self.fade = 0
+  elseif message_id == hash("failed") and not self.failed then
+    self.failed = true
+    msg.post(HUD, "cover", { on = true })
+    probe("TM_POND error")
+  elseif message_id == hash("covered") then
+    self.covered = message.on
+    -- A panel closing may have claimed a bounty: the mark catches up (PondHud refreshKey).
+    if not message.on then load_bounties(self) end
+  end
+end
+
+-- While it is up the curtain takes every input; on the error, a tap goes back to the museum.
+function on_input(self, action_id, action)
+  if self.gone and not self.failed then return false end
+  if self.failed and action_id == PRESS and action.released then
+    Session.from = "pond"
+    Session.enter("hall")
+  end
+  return true
+end

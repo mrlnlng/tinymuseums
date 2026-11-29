@@ -8216,9 +8216,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795988506.6073048,
-    "seen": 1795988634.854121,
-    "ast_hash": "06e48dce3d677835488c2d35ae1c1e95",
+    "mtime": 1795988774.0595744,
+    "seen": 1795989279.13739,
+    "ast_hash": "6acdb085aedd86b9cd5b80eef16ed79f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {
@@ -8258,27 +8258,27 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/rig.lua": {
-    "mtime": 1795926100.9574814,
-    "seen": 1795988634.8529646,
-    "ast_hash": "2a25f22ebe063282072df5024fbbab13",
+    "mtime": 1795988696.4418173,
+    "seen": 1795989279.136319,
+    "ast_hash": "89df28cf1c93be759cbb4a7879e72f42",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/bunny_rig.lua": {
-    "mtime": 1795926100.958641,
-    "seen": 1795988634.8530045,
-    "ast_hash": "99f28794cb9d33bc0b1f0fc902b74082",
+    "mtime": 1795988696.4433188,
+    "seen": 1795989279.1363583,
+    "ast_hash": "09578b6444936698cd30ddd112d17971",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/rig_test.lua": {
-    "mtime": 1795926100.9605334,
-    "seen": 1795988634.8531537,
-    "ast_hash": "16302972c364e80a212bd5f2d136aba0",
+    "mtime": 1795988696.4443676,
+    "seen": 1795989279.1365023,
+    "ast_hash": "332be5e3f7921d9ed02ecea0a9daf7cb",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-characters.mjs": {
-    "mtime": 1795926100.9605334,
-    "seen": 1795988634.8531916,
-    "ast_hash": "f17378d4259a44d0b1dc409154f0c8ea",
+    "mtime": 1795988696.4446955,
+    "seen": 1795989279.1365404,
+    "ast_hash": "c887a2be25799e78523e4d098aa49c09",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/blue-cap_bow.png": {
@@ -8474,9 +8474,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/contracts/INVENTORY.md": {
-    "mtime": 1795988512.7262836,
-    "seen": 1795988634.854146,
-    "ast_hash": "b6bef8dff716fd4978423c0790300062",
+    "mtime": 1795988774.059785,
+    "seen": 1795989279.1374092,
+    "ast_hash": "4b0bc56e22a6c21aaf56d4b4c003fc07",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/net.lua": {
@@ -8612,21 +8612,21 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/bruce_rig.lua": {
-    "mtime": 1795926100.958641,
-    "seen": 1795988634.853003,
-    "ast_hash": "56535b85943d53eace6c2c4876f020da",
+    "mtime": 1795988696.443082,
+    "seen": 1795989279.1363566,
+    "ast_hash": "3d88c94e439a9ca447f8f97b8d9ed56e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/cat_rig.lua": {
-    "mtime": 1795926100.9592006,
-    "seen": 1795988634.8530064,
-    "ast_hash": "c52b24a59682c85721c8be473ac6c1f8",
+    "mtime": 1795988696.4434342,
+    "seen": 1795989279.1363595,
+    "ast_hash": "5429560a15c510f18657044005d12a02",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/otter_rig.lua": {
-    "mtime": 1795926100.9593444,
-    "seen": 1795988634.8530078,
-    "ast_hash": "c869ba104a76d416c166a26512e69d89",
+    "mtime": 1795988696.4435453,
+    "seen": 1795989279.136361,
+    "ast_hash": "0589a9a4a2a05c29a932979e96ea04f1",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/gui/hud.go": {
@@ -9818,15 +9818,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/atelier.lua": {
-    "mtime": 1795947407.209813,
-    "seen": 1795988634.8528912,
-    "ast_hash": "2fd8ae6c62021aa0b8cccbfbc5ee1714",
+    "mtime": 1795988696.4417095,
+    "seen": 1795989279.136245,
+    "ast_hash": "b5d296b9dc3fa545da7cb739637723b7",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/keeps.lua": {
-    "mtime": 1795979723.5402155,
-    "seen": 1795988634.8529246,
-    "ast_hash": "c7ed2222b2d0d1de345ae95774f83a10",
+    "mtime": 1795988696.4418173,
+    "seen": 1795989279.1362796,
+    "ast_hash": "dcb201923fcdb5537630cc0b45af8db9",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/owned.lua": {
@@ -9866,39 +9866,39 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/atelier/ui.go": {
-    "mtime": 1795947407.2102215,
-    "seen": 1795988634.852993,
-    "ast_hash": "93b37b4b889111f6bef6a7e8ed222910",
+    "mtime": 1795988696.4425921,
+    "seen": 1795989279.1363466,
+    "ast_hash": "50f71043b00a291140c64de36a7113d2",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/figure.lua": {
-    "mtime": 1795947407.2102215,
-    "seen": 1795988634.8530097,
-    "ast_hash": "90246462f6a49c293649d1476911dd4b",
+    "mtime": 1795988696.4436316,
+    "seen": 1795989279.1363626,
+    "ast_hash": "de56b410958bc0bf02410a31a80d13cd",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/outfit_store.lua": {
-    "mtime": 1795947407.212315,
-    "seen": 1795988634.8530324,
-    "ast_hash": "030b3021fe8ba6563a6d86ee186fe60d",
+    "mtime": 1795988696.4441197,
+    "seen": 1795989279.1363833,
+    "ast_hash": "9d09bc41b6248cd5a2945c037ca42eb0",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-atelier.mjs": {
-    "mtime": 1795947407.2132273,
-    "seen": 1795988634.8530817,
-    "ast_hash": "c2228d3410686d9a5531fda4f598d504",
+    "mtime": 1795988696.4441197,
+    "seen": 1795989279.1364303,
+    "ast_hash": "af2e812200c9b3f6481a63b82b087f5e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/atelier_test.lua": {
-    "mtime": 1795947407.2133293,
-    "seen": 1795988634.8531063,
-    "ast_hash": "db538fa6f59d438cda2102a4b7c1e273",
+    "mtime": 1795988696.4441197,
+    "seen": 1795989279.1364548,
+    "ast_hash": "ff46d2efd6154d591b80af7d7473aeb4",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/keeps_test.lua": {
-    "mtime": 1795947407.213399,
-    "seen": 1795988634.8531246,
-    "ast_hash": "b09e89365fb0f8eb3e34e5c14294a849",
+    "mtime": 1795988696.4443676,
+    "seen": 1795989279.1364725,
+    "ast_hash": "288de9b68e131eb4066b547c6ad70107",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/owned_test.lua": {
@@ -9914,9 +9914,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-atelier.mjs": {
-    "mtime": 1795947407.213399,
-    "seen": 1795988634.853187,
-    "ast_hash": "af72dc7defe5c5f49815274703e01ceb",
+    "mtime": 1795988696.4444995,
+    "seen": 1795989279.1365361,
+    "ast_hash": "1ffff5070de6bd048b4e371baceae1f8",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/bubble.png": {
@@ -12470,9 +12470,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/PARITY.md": {
-    "mtime": 1795988493.2304227,
-    "seen": 1795988634.8541222,
-    "ast_hash": "9b2fdad509c79e5d3ec057fc869a3b7d",
+    "mtime": 1795988764.8185604,
+    "seen": 1795989279.137391,
+    "ast_hash": "8f946502a6593d469227beded066847f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/quests.lua": {
@@ -13085,6 +13085,216 @@
     "mtime": 1795974908.6270056,
     "seen": 1795988634.8552158,
     "ast_hash": "02818cbe185fb9dabe51487e3b7a86b2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/atelier-web-ref.mjs": {
+    "mtime": 1795988696.4444995,
+    "seen": 1795989279.1365342,
+    "ast_hash": "d1a2f97a4c2235fbe0ddcc22d237e20e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/beacon.png": {
+    "mtime": 1795988696.4069014,
+    "seen": 1795989279.1374443,
+    "ast_hash": "4163472f26c90592d2fa93b50faa9f0d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/bruce-frame-blue.png": {
+    "mtime": 1795988696.407009,
+    "seen": 1795989279.137446,
+    "ast_hash": "b9f15025b316ee7bfc1cab1d7b816724",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/bruce-frame-cream.png": {
+    "mtime": 1795988696.4076185,
+    "seen": 1795989279.137447,
+    "ast_hash": "abc258e2892650e6c9adf243b8a8822b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/bruce-painting-garden.png": {
+    "mtime": 1795988696.4077346,
+    "seen": 1795989279.1374483,
+    "ast_hash": "87492543d8dd887918d842e0ebe1e58c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/bruce-painting-pond.png": {
+    "mtime": 1795988696.4082406,
+    "seen": 1795989279.1374495,
+    "ast_hash": "82f6904840aad15b212ba2e76b1b0e9c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/bruce-tag.png": {
+    "mtime": 1795988696.408463,
+    "seen": 1795989279.1374502,
+    "ast_hash": "06ecb6ea13eee51ef3a7adc2ce834c6f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/column.png": {
+    "mtime": 1795988696.4087465,
+    "seen": 1795989279.1374576,
+    "ast_hash": "372d0b962bb789a3c5badb60cfda3f07",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/flower-bush.png": {
+    "mtime": 1795988696.4088368,
+    "seen": 1795989279.137466,
+    "ast_hash": "c0dd846fbce0cb50e6692d4d342690d5",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/bow.png": {
+    "mtime": 1795988696.4088368,
+    "seen": 1795989279.1375027,
+    "ast_hash": "d396c964570c239a18500c64f1a6e153",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/form.png": {
+    "mtime": 1795988696.4089565,
+    "seen": 1795989279.137504,
+    "ast_hash": "05f088a44d2ff4b32a7670ee7c8de1e4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/ground.png": {
+    "mtime": 1795988696.4089565,
+    "seen": 1795989279.137505,
+    "ast_hash": "7b8a3efccbebb67f55a4cb4e97833300",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/needle.png": {
+    "mtime": 1795988696.4089565,
+    "seen": 1795989279.137506,
+    "ast_hash": "a9b4861566bc882f35dc8c53a34ea192",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-0.png": {
+    "mtime": 1795988696.4089565,
+    "seen": 1795989279.137507,
+    "ast_hash": "4f806817feb062a8f4be8c53a5fa1309",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-1.png": {
+    "mtime": 1795988696.4089565,
+    "seen": 1795989279.1375082,
+    "ast_hash": "0400f800943665ade4a9b3d3c3c4a199",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-10.png": {
+    "mtime": 1795988696.4089565,
+    "seen": 1795989279.1375093,
+    "ast_hash": "07f95713841811a0408da23b422626bc",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-11.png": {
+    "mtime": 1795988696.4089565,
+    "seen": 1795989279.1375105,
+    "ast_hash": "05e5493ec04bd04609939b7b9a7052b9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-12.png": {
+    "mtime": 1795988696.4089565,
+    "seen": 1795989279.1375117,
+    "ast_hash": "001dceb6741e7a77341ae7030d8508d2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-2.png": {
+    "mtime": 1795988696.4094846,
+    "seen": 1795989279.1375127,
+    "ast_hash": "88e3c76152407e00fd6834074ea04c36",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-3.png": {
+    "mtime": 1795988696.409546,
+    "seen": 1795989279.1375134,
+    "ast_hash": "694041dff0ccb34f3eb91da96189cd54",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-4.png": {
+    "mtime": 1795988696.4096072,
+    "seen": 1795989279.1375146,
+    "ast_hash": "8853f84cff89ab95ed8343a1037ac2ed",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-5.png": {
+    "mtime": 1795988696.4096692,
+    "seen": 1795989279.1375155,
+    "ast_hash": "4c627142b7d1f95fbe4eddc19adee8b7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-6.png": {
+    "mtime": 1795988696.409744,
+    "seen": 1795989279.1375165,
+    "ast_hash": "df30078d47edd0e616c805e44d355ad6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-7.png": {
+    "mtime": 1795988696.409857,
+    "seen": 1795989279.137518,
+    "ast_hash": "928cd3617fb1579b21250a33921d9650",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-8.png": {
+    "mtime": 1795988696.409944,
+    "seen": 1795989279.137519,
+    "ast_hash": "4a7690eccd7ed6dc47f9afbfe42c15bf",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/loading/stitch-9.png": {
+    "mtime": 1795988696.4100125,
+    "seen": 1795989279.1375198,
+    "ast_hash": "89863c1fe1d82850c59f8cbe3bcf180e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/mannequin-bare.png": {
+    "mtime": 1795988696.4101036,
+    "seen": 1795989279.1375208,
+    "ast_hash": "6bd1528b3e2072152826b145008fb2a2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/mannequin-tutu.png": {
+    "mtime": 1795988696.4101036,
+    "seen": 1795989279.137522,
+    "ast_hash": "72d5b0ca59a446fb6c288e5a76862dda",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/pillow-red.png": {
+    "mtime": 1795988696.4101036,
+    "seen": 1795989279.1375275,
+    "ast_hash": "f1e9821c47d2b099b62e138bc920ff37",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/pop.png": {
+    "mtime": 1795988696.4101036,
+    "seen": 1795989279.13753,
+    "ast_hash": "7f9880c14038da3820d2c1fb528b29a9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/ribbon-blue.png": {
+    "mtime": 1795988696.4101036,
+    "seen": 1795989279.13754,
+    "ast_hash": "b14f46db19029911e251437c068f7e73",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/sparkle-0.png": {
+    "mtime": 1795988696.4101036,
+    "seen": 1795989279.137548,
+    "ast_hash": "fce2ea0f3d14e4c95de29e3c99cbf767",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/sparkle-1.png": {
+    "mtime": 1795988696.4101036,
+    "seen": 1795989279.1375492,
+    "ast_hash": "093920292d6fdb6bbfb7d13aad78fdbc",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/sparkle-2.png": {
+    "mtime": 1795988696.4101036,
+    "seen": 1795989279.13755,
+    "ast_hash": "7126129a69bb24e9fffcfb6ae01d81bb",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/atelier/star.png": {
+    "mtime": 1795988696.4101036,
+    "seen": 1795989279.137554,
+    "ast_hash": "eff709a6d7dabb5b17ba19c637674bad",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

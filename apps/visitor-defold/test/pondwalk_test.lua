@@ -111,3 +111,20 @@ test("floor: a square with a hole; slide stops at walls and paths go round the h
   local q = Floor.nearest_inside(a, { x = 2, d = 2.2 })
   ok(Floor.contains(a, q))
 end)
+
+test("pond: studio-placed doors stand on the bank, pick, lead out and bring visitors in beside them", function()
+  local n = #W.LANDMARKS
+  local placed = W.set_doors({ { id = "hall", x = -5.6, to = "hall", style = "forest" },
+    { id = "p-atelier", x = 5, to = "atelier", style = "gallery", scale = 1 }, { id = "edge", x = 12.4, to = "atelier", style = "front", scale = 1 } })
+  eq(#placed, 2, "the gate is not placed twice")
+  eq(#W.LANDMARKS, n + 2)
+  eq(placed[1].image, "gallery-door"); eq(placed[2].image, "front-door")
+  eq(placed[1].door.clear_x, 5.85); eq(placed[2].door.clear_x, 12.4 - 0.85, "near the far wall, in from it")
+  eq(W.nearest(5.2, 0).door.id, "p-atelier")
+  local p = W.placement(placed[1])
+  eq(W.pick(5, p.bottom + p.height / 2).landmark, placed[1])
+  eq(W.arrival_door("atelier"), placed[1])
+  eq(W.arrival_door("hall"), nil)
+  W.set_doors({})
+  eq(#W.LANDMARKS, n, "a reload replaces them")
+end)

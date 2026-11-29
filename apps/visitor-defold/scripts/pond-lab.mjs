@@ -9,6 +9,11 @@
 //   - as a member who has found the camera: the gadget button, the viewfinder, a shot of the room, keeping it
 //     (POST /api/pond/photos, image/jpeg; the fixture loses the first answer, so the retry must carry the
 //     same Idempotency-Key and get the photo already saved), and the album listing it with its picture.
+//   - the room's interface (P2b): the loading curtain, the error page, the pearl purse, the big-catch ticker,
+//     the bounty mark, and every prop panel against scripts/pond-fixture.mjs (the web shots' answers):
+//     the rules sign, the noticeboard (claiming a bounty), the records, the journal and Marlow's shop (bait,
+//     the net, the pearl exchange refreshing the wallet, the odds), as a member and as a guest; screenshots
+//     beside tools/pond-room-web-shots.mjs's in out/p2b/defold.
 // Usage: node scripts/pond-lab.mjs [bundle-dir] [out-dir]
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -16,6 +21,7 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { bootstrap, hallPage } from './fixture-hall.mjs'
+import { FIX } from './pond-fixture.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
@@ -33,15 +39,66 @@ const pondState = () => ({ pearls: 40 + kept * 3, bait: { worm: 0 }, streak: 0, 
 let kept = 0, ticket = null, castAt = 0
 const pondCalls = []
 const photos = [], photoPosts = []
-let hasCamera = false
+let hasCamera = false, hasIpod = false
+// The P2b pass answers from the web shots' fixture.
+let fix = null, walletCalls = 0, walletAfterExchange = 0
+const newFix = () => ({ state: FIX.state(), bounties: FIX.bounties(), wallet: 5, remaining: 20, recent: true })
+async function fixPond(req, res, path, query, body) {
+  const f = fix
+  if (path === '/api/pond/special') return json(res, 200, FIX.special)
+  if (path === '/api/pond/feed') return json(res, 200, FIX.feed(f.recent))
+  if (path === '/api/pond/leaderboard') return json(res, 200, FIX.leaderboard(query.get('board'), query.get('period'), member))
+  if (!member || req.headers['x-tm-member'] !== member) return json(res, 401, { error: 'signed_out' })
+  if (path === '/api/pond/state') return json(res, 200, query.get('bait') && query.get('bait') !== 'worm' ? { ...f.state, odds: { ...f.state.odds, tiers: { common: 0.5, uncommon: 0.34, rare: 0.11, legendary: 0.05 } } } : f.state)
+  if (path === '/api/pond/bounties' && req.method === 'GET') return json(res, 200, f.bounties)
+  if (path === '/api/pond/bounties/claim') {
+    const b = f.bounties.bounties.find((x) => x.id === body?.id)
+    if (!b || !b.done) return json(res, 400, { error: 'not_done' })
+    if (b.claimed) return json(res, 409, { error: 'already_claimed' })
+    const next = FIX.claim(f.bounties, f.state)
+    f.bounties = next.bounties; f.state = next.state
+    return json(res, 200, next)
+  }
+  if (path === '/api/pond/dex') return json(res, 200, FIX.dex)
+  if (path === '/api/pond/bait') {
+    const price = { shrimp: 20, berry: 20, cupcake: 40 }[body?.bait], pack = body?.bait === 'cupcake' ? 3 : 5
+    if (!price) return json(res, 400, { error: 'invalid' })
+    if (f.state.pearls < price) return json(res, 402, { error: 'insufficient' })
+    f.state = { ...f.state, pearls: f.state.pearls - price, bait: { ...f.state.bait, [body.bait]: (f.state.bait[body.bait] ?? 0) + pack } }
+    return json(res, 200, { state: f.state })
+  }
+  if (path === '/api/pond/net') {
+    if (f.state.ownsNet) return json(res, 409, { error: 'owned' })
+    if (f.state.pearls < 100) return json(res, 402, { error: 'insufficient' })
+    f.state = { ...f.state, pearls: f.state.pearls - 100, ownsNet: true }
+    return json(res, 200, { state: f.state })
+  }
+  if (path === '/api/pond/exchange') {
+    const pearls = Number(body?.pearls)
+    if (!Number.isInteger(pearls) || pearls < 10 || pearls % 10 || pearls > f.state.pearls) return json(res, 400, { error: 'invalid' })
+    const granted = Math.min(pearls / 10, f.remaining)
+    f.remaining -= granted; f.wallet += granted
+    f.state = { ...f.state, pearls: f.state.pearls - granted * 10 }
+    return json(res, 200, { state: f.state, balance: f.wallet, granted, capped: f.remaining === 0 })
+  }
+  return json(res, 404, { error: 'not_found' })
+}
 async function pond(req, res, path) {
   const chunks = []
   for await (const c of req) chunks.push(c)
   const body = chunks.length && /json/.test(req.headers['content-type'] ?? '') ? JSON.parse(Buffer.concat(chunks).toString() || 'null') : null
   pondCalls.push(`${req.method} ${path}`)
+  if (fix) return fixPond(req, res, path, new URL(req.url, 'http://x').searchParams, body)
   if (!member || req.headers['x-tm-member'] !== member) return json(res, 401, { error: 'signed_out' })
   if (path === '/api/pond/state') return json(res, 200, pondState())
   if (path === '/api/pond/photos' && req.method === 'GET') return json(res, 200, { photos: photos.map(({ id, url, at }) => ({ id, url, at })) })
+  const del = req.method === 'DELETE' && path.match(/^\/api\/pond\/photos\/([^/]+)$/)
+  if (del) {
+    const i = photos.findIndex((p) => p.id === del[1])
+    if (i < 0) return json(res, 404, { error: 'not_found' })
+    photos.splice(i, 1)
+    return json(res, 200, { ok: true })
+  }
   if (path === '/api/pond/photos' && req.method === 'POST') {
     const key = req.headers['idempotency-key']
     const jpeg = Buffer.concat(chunks)
@@ -74,11 +131,17 @@ async function pond(req, res, path) {
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
+  // The pond's own doors (?pond=1): one placed from the studio, through to the atelier.
+  if (path === '/api/bootstrap' && req.url.includes('pond=1')) {
+    return json(res, 200, { ...JSON.parse(bootstrap()), pond: { doors: [{ id: 'hall', x: -5.6, to: 'hall', style: 'forest', scale: 1 },
+      { id: 'pond-atelier', x: -3.4, to: 'atelier', style: 'gallery', scale: 1, width: 1.12, height: 1.6, under: false }] } })
+  }
   if (path === '/api/bootstrap') return res.writeHead(200, { 'content-type': 'application/json' }).end(bootstrap())
   if (path === '/api/hall') return res.writeHead(200, { 'content-type': 'application/json' }).end(hallPage(req.url))
   if (path === '/api/me') return json(res, 200, { member: member ? { id: member } : null })
   if (path === '/api/events') return res.writeHead(204).end()
-  if (path === '/api/wallet') return member ? json(res, 200, { balance: 5, items: hasCamera ? ['keepsake:camera'] : [], bait: {}, today: {} }) : json(res, 401, { error: 'signed_out' })
+  if (path === '/api/wallet') { walletCalls++; if (fix?.wallet > 5) walletAfterExchange++ }
+  if (path === '/api/wallet') return member ? json(res, 200, { balance: fix ? fix.wallet : 5, items: [...(hasCamera ? ['keepsake:camera'] : []), ...(hasIpod ? ['keepsake:mp3-player'] : [])], bait: {}, today: {} }) : json(res, 401, { error: 'signed_out' })
   const media = path.match(/^\/api\/media\/(p-\d+)$/)
   if (media) {
     const p = photos.find((x) => x.id === media[1])
@@ -97,13 +160,13 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
-const lines = []
+const lines = [], everLines = []
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
 page.on('console', (m) => {
   const text = m.text().trim()
   if (process.env.ALL) console.log('  >', text)
-  if (text.startsWith('TM_')) lines.push(text)
+  if (text.startsWith('TM_')) { lines.push(text); everLines.push(text) }
   else if (/Failed to load resource/.test(text) || text === 'ERROR:RESOURCE: Empty resource path') return
   else if (m.type() === 'error' || /ERROR/.test(text)) errors.push(text)
 })
@@ -166,6 +229,19 @@ const walked = await waitLine((l) => /^TM_POND at 2\.4\d /.test(l), 15000)
 check(walked, `walks along the bank (${walked})`)
 await page.waitForTimeout(600)
 await shot('pond-walked')
+check(everLines.some((l) => l.startsWith('TM_RIG ready pond')), 'the visitor stands in the pond as their own character')
+lines.length = 0
+await page.keyboard.down('Space')
+await frames(3)
+await page.keyboard.up('Space')
+check(await waitLine('TM_RIG clip jump', 5000), 'Space jumps')
+await page.waitForTimeout(1200)
+lines.length = 0
+await page.keyboard.down('ArrowUp')
+await frames(3)
+await page.keyboard.up('ArrowUp')
+await page.waitForTimeout(800)
+check(!lines.includes('TM_RIG clip jump'), 'the up arrow walks into the scene and does not jump')
 lines.length = 0
 await hook('__tmPond', 'leave')
 check(await waitLine('TM_POND leave hall', 20000), 'walks back to the forest gate and leaves')
@@ -220,6 +296,8 @@ async function fishRun(who) {
   await hook('__tmPond', 'leave')
   check(await waitLine('TM_ROOM enter hall', 20000), `${who}: back to the hall`)
 }
+// ONLY=p2b skips the fishing and camera passes (P2a's), to iterate on the room's interface.
+if (process.env.ONLY !== 'p2b') {
 await fishRun('guest')
 member = 'm-1'
 lines.length = 0
@@ -264,8 +342,182 @@ const album = await waitLine('TM_CAM album', 8000)
 check(album === 'TM_CAM album 1', `camera: the album lists the photo (${album})`)
 await page.waitForTimeout(2500)
 await shot('camera-album')
+await hook('__tmCamHit', 'del 1')
+await page.waitForTimeout(600)
+await shot('camera-delete-confirm')
+await hook('__tmCamHit', 'no 1')
+await page.waitForTimeout(400)
+check(photos.length === 1, 'camera: Keep leaves the photo in the album')
+await hook('__tmCamHit', 'del 1')
+await page.waitForTimeout(400)
+await hook('__tmCamHit', 'yes 1')
+check(await waitLine('TM_CAM deleted p-1 0', 8000), 'camera: Delete takes the photo out (DELETE /api/pond/photos/p-1)')
+check(photos.length === 0 && pondCalls.includes('DELETE /api/pond/photos/p-1'), 'camera: the server deleted it')
+await page.waitForTimeout(500)
+await shot('camera-deleted')
 await page.keyboard.press('Escape')
 await page.waitForTimeout(300)
+}
+
+// The room's interface and panels (P2b).
+const p2b = join(app, 'out/p2b/defold')
+await mkdir(p2b, { recursive: true })
+const pshot = (name) => page.screenshot({ path: join(p2b, `${name}.png`) })
+const panel = async (cmd, line, name, ms = 8000) => {
+  await hook('__tmPanel', cmd)
+  const hit = line ? await waitLine(line, ms) : true
+  await page.waitForTimeout(700)
+  if (name) await pshot(name)
+  return hit
+}
+fix = newFix()
+hasCamera = false
+member = 'm-1'
+lines.length = 0
+await page.reload()
+check(await waitLine('TM_ROOM enter hall'), 'p2b: the hall loads')
+await hook('__tmRoom', 'pond')
+check(await waitLine('TM_POND loading', 15000), 'p2b: the loading curtain is up as the room opens')
+await pshot('loading-curtain')
+check(await waitLine('TM_POND loaded', 15000), 'p2b: the curtain fades once the room stands')
+check(await waitLine('TM_POND member m-1', 10000), 'p2b: the pond knows the member')
+check(everLines.includes('TM_PRESENCE join pond'), 'p2b: the room joins presence as "pond"')
+const shown = await waitLine('TM_TICKER show', 8000)
+check(shown === 'TM_TICKER show f-1', `p2b: a legendary caught a minute ago is toasted on arrival (${shown})`)
+await page.waitForTimeout(400)
+await pshot('room-ticker')
+check(await waitLine('TM_POND bounty_ready true', 8000), 'p2b: a finished bounty marks the noticeboard')
+await page.waitForTimeout(4600)
+await pshot('room-hud')
+lines.length = 0
+await hook('__tmPond', 'panel bounties')
+check(await waitLine('TM_PANEL show rules', 20000), 'p2b: the noticeboard prop opens the pond rules first')
+await page.waitForTimeout(900)
+await pshot('member-rules')
+check(await panel('notice', 'TM_PANEL bounties ready', 'member-bounties'), 'p2b: the rules lead to today\'s bounties')
+check(await panel('claim b-catch', 'TM_PANEL claimed b-catch 245', 'member-claimed'), 'p2b: claiming pays the reward (POST /api/pond/bounties/claim)')
+check(await panel('tab leaderboard', 'TM_PANEL board biggest/week ready', 'member-leaderboard'), 'p2b: the pond records tab')
+check(await panel('board rarest', 'TM_PANEL board rarest/week ready', 'member-rarest'), 'p2b: the rarest board')
+lines.length = 0
+await press(W / 2, 30)
+check(await waitLine('TM_PANEL closed'), 'p2b: a tap on the scrim closes the panel')
+check(await waitLine('TM_POND bounty_ready false', 8000), 'p2b: the mark clears once the bounty is claimed')
+lines.length = 0
+await hook('__tmPond', 'panel fishdex')
+check(await waitLine('TM_PANEL dex ready 4', 20000), 'p2b: the journal lists 4 of 20 (GET /api/pond/dex)')
+await page.waitForTimeout(900)
+await pshot('member-journal')
+await page.keyboard.down('Escape')
+await frames(3)
+await page.keyboard.up('Escape')
+check(await waitLine('TM_PANEL closed'), 'p2b: Escape closes the panel')
+lines.length = 0
+await hook('__tmPond', 'panel fishmonger')
+check(await waitLine('TM_PANEL show fishmonger', 20000), 'p2b: Marlow\'s shop opens')
+await page.waitForTimeout(900)
+await pshot('member-shop')
+check(await panel('bait shrimp', 'TM_PANEL bought shrimp 225', 'member-bought'), 'p2b: a shrimp pack (POST /api/pond/bait)')
+check(await panel('net', 'TM_PANEL net bought'), 'p2b: the net (POST /api/pond/net)')
+await panel('shop_tab exchange', null, 'member-exchange')
+await panel('plus', null)
+lines.length = 0
+check(await panel('exchange', 'TM_PANEL exchanged 2 7', 'member-exchanged'), 'p2b: 20 pearls for 2 stamps (POST /api/pond/exchange)')
+const walletBefore = walletCalls
+await page.waitForTimeout(1500)
+check(walletCalls > walletBefore || walletAfterExchange > 0, `p2b: the exchange refreshes the museum wallet (GET /api/wallet x${walletAfterExchange})`)
+await panel('shop_tab odds', null, 'member-odds')
+lines.length = 0
+await hook('__tmPanel', 'close')
+check(await waitLine('TM_PANEL closed'), 'p2b: the close button closes the shop')
+lines.length = 0
+await hook('__tmPond', 'panel bounties')
+check(await waitLine('TM_PANEL show rules', 20000), 'p2b: the rules again')
+await page.waitForTimeout(500)
+await hook('__tmPanel', 'start')
+const started = await waitLine('TM_POND start_fishing', 5000)
+check(started === 'TM_POND start_fishing 1', `p2b: Start fishing picks the nearest free ripple (${started})`)
+check(await waitLine('TM_POND claim 1', 20000), 'p2b: standing on the ripple claims its spot (pond-spot-1)')
+check(await waitLine('TM_FISH open', 20000), 'p2b: and walks there to fish')
+await page.waitForTimeout(800)
+lines.length = 0
+// Another visitor takes the spot (test builds stand in for presence): the view is told, the next press closes it.
+await hook('__tmPond', 'steal 1')
+check(await waitLine('TM_POND spot_lost 1', 5000), 'p2b: a spot lost while fishing is let go')
+check(await waitLine('TM_FISH spot_lost', 5000), 'p2b: and the fishing view is told (spot_lost)')
+await page.waitForTimeout(600)
+await pshot('spot-lost')
+await press(W / 2, H * 0.45)
+check(await waitLine('TM_POND fishing closed', 8000), 'p2b: back from fishing')
+lines.length = 0
+await hook('__tmPond', 'spot 1')
+await page.waitForTimeout(2500)
+check(!lines.some((l) => l.startsWith('TM_POND claim 1') || l.startsWith('TM_FISH open')), 'p2b: a taken spot cannot be fished')
+await hook('__tmPond', 'steal 0')
+// The Ipod: a member who found it gets the gadget button; the dock says the song is not here yet (PondMusic.tsx).
+hasIpod = true
+lines.length = 0
+await page.reload()
+check(await waitLine('TM_ROOM enter hall'), 'p2b ipod: the hall loads')
+await hook('__tmRoom', 'pond')
+check(await waitLine('TM_POND loaded', 20000), 'p2b ipod: the room opens')
+check(await waitLine('TM_CAM gadget', 10000), 'p2b ipod: the Ipod alone brings the gadget button')
+await page.waitForTimeout(800)
+await press(16 + 26, H - 16 - 26)
+await page.waitForTimeout(500)
+await pshot('ipod-menu')
+await press(131, 726)
+check(await waitLine('TM_CAM ipod', 5000), 'p2b ipod: its row takes the player out')
+await page.waitForTimeout(500)
+await pshot('ipod-dock')
+await press(335, 719)
+check(await waitLine('TM_CAM ipod closed', 5000), 'p2b ipod: and puts it away')
+hasIpod = false
+// As a guest.
+member = null
+fix = newFix()
+lines.length = 0
+await page.reload()
+check(await waitLine('TM_ROOM enter hall'), 'p2b guest: the hall loads')
+await hook('__tmRoom', 'pond')
+check(await waitLine('TM_POND loaded', 20000), 'p2b guest: the room opens')
+await page.waitForTimeout(6000)
+lines.length = 0
+await hook('__tmPond', 'panel bounties')
+check(await waitLine('TM_PANEL show rules', 20000), 'p2b guest: the rules')
+await page.waitForTimeout(900)
+await pshot('guest-rules')
+await panel('notice', null, 'guest-bounties')
+check(await panel('tab leaderboard', 'TM_PANEL board biggest/week ready', 'guest-leaderboard'), 'p2b guest: the records are public')
+await panel('tab fishdex', null, 'guest-journal')
+await hook('__tmPanel', 'close')
+await waitLine('TM_PANEL closed')
+lines.length = 0
+await hook('__tmPond', 'panel fishmonger')
+check(await waitLine('TM_PANEL show fishmonger', 20000), 'p2b guest: the shop')
+await page.waitForTimeout(900)
+await pshot('guest-shop')
+await panel('shop_tab odds', null, 'guest-odds')
+await hook('__tmPanel', 'close')
+await waitLine('TM_PANEL closed')
+lines.length = 0
+await hook('__tmPond', 'from atelier')
+check(await waitLine('TM_POND arrive pond-atelier -2.55', 5000), 'p2b: coming from the atelier, the visitor arrives beside its placed door')
+await page.waitForTimeout(1500)
+await pshot('placed-door')
+check(everLines.includes('TM_POND door pond-atelier atelier'), 'p2b: the studio-placed door stands on the bank (GET /api/bootstrap?pond=1)')
+await hook('__tmPond', 'fail')
+check(await waitLine('TM_POND error'), 'p2b: the error page')
+await page.waitForTimeout(500)
+await pshot('room-error')
+lines.length = 0
+await press(W / 2, H - 34)
+check(await waitLine('TM_ROOM enter hall', 15000), 'p2b: a tap on the error goes back to the museum')
+lines.length = 0
+await hook('__tmRoom', 'pond')
+check(await waitLine('TM_POND loaded', 20000), 'p2b: the pond again')
+await hook('__tmPond', 'door pond-atelier')
+check(await waitLine('TM_POND leave atelier', 20000), 'p2b: walks to the placed door and through it')
+check(await waitLine('TM_ROOM enter atelier', 20000), 'p2b: into the atelier')
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`)
 
 if (failed) console.log(lines.filter((l) => !l.startsWith('TM_STATS')).slice(-16).join('\n'))

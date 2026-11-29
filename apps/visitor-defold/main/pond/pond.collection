@@ -25,3 +25,7 @@ instances {
   prototype: "/main/pond/gui.go"
 }
 scale_along_z: 0
+instances {
+  id: "presence"
+  prototype: "/main/presence/presence.go"
+}

@@ -72,3 +72,13 @@ test("pondphoto: the viewfinder and polaroid fit the screen", function()
   near(p.pic.w, 304.2, 1e-9); near(p.pic.h, 304.2 * 0.75, 1e-9)
   ok(p.paper.y > 0 and p.buttons_y + 44 < 844)
 end)
+
+test("pondphoto: the gadget menu lists what the member found, and the dock sits above the phone's bottom", function()
+  local function ids(rows) local o = {} for i, r in ipairs(rows) do o[i] = r.id end return table.concat(o, ",") end
+  eq(ids(P.gadget_rows({ items = { "keepsake:camera" } })), "camera,album")
+  eq(ids(P.gadget_rows({ items = { "keepsake:mp3-player" } })), "mp3-player")
+  eq(ids(P.gadget_rows({ items = { "keepsake:camera", "keepsake:mp3-player" } })), "mp3-player,camera,album")
+  eq(ids(P.gadget_rows(nil)), "")
+  local d = P.dock(390, 844)
+  eq(d.card.x, 16); eq(d.card.w, 358); eq(d.card.y + d.card.h, 844 - 80)
+end)

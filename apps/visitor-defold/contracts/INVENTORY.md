@@ -208,6 +208,14 @@ review by someone other than the author before this ships.
 - `POST /api/pond/photos` (image/jpeg) with a random 32-character Idempotency-Key, retried with the same
   key. `GET /api/pond/photos`: thumbnails from `photo.url`.
 
+### The mini-games from the game (mini-games stream)
+- `GET /api/sketch`: rounds fetched ahead. The answer's `image` and `detail` carry an optional `jpgUrl`,
+  the JPEG of the same width (additive; the web ignores it).
+- `POST /api/wallet/claim` at the end of a game, members only:
+  `{source:"game", game:"sketch"|"colorrecall", score, runId, tzOffset}` with `?tz=`, X-TM-Member. Safe
+  to retry: the claim key `game:<day>:<runId>` refuses a repeat.
+- `GET /api/media/...` (sketch PNGs and derivative JPEGs) fetched directly.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

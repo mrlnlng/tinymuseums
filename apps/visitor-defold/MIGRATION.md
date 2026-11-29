@@ -524,6 +524,22 @@ shader failed to load.
     wagers, live-bait chains, the net, the ticker, pond music and ambience, the first-time hook tip, reel
     bar icons, fish in the bucket, studio-placed doors, deleting photos, the Ipod gadget, the camera on
     native. The fonts have ASCII glyphs only ("..." for the ellipsis, "-" for the dash).
+- **The mini-games** (merged `16f3230`): the guest board's computer (`Hall.computer_at`, the sit area's
+  u 0.6-0.8, v 0.355-0.68) opens `main/gui/minigames.gui_script`: the game desktop, Color Recall
+  (`lua/colorgame.lua`) and Sketch Guess (`lua/sketchguess.lua`: modes, planning, scoring, share text).
+  - Card layout is `lua/sketchbook.lua`, held to the web's boxes at 390x844 by `test/sketchbook_test.lua`
+    (the web's buttons pulse, so cards give the true 44.4 px height). The web's letter spacing is
+    converted by the `TRACK` table in minigames.gui_script.
+  - Sketch clues: strokes drawn into a premultiplied RGBA texture; zoom on the busiest cell; colour blurred
+    by downsampling. Images come from the round's new `jpgUrl` (server change in packages/core
+    `pickSketchImages`, additive, tested), because Defold cannot decode WebP. Bests are saved under the
+    web's localStorage key names.
+  - A member's finished game claims coins (`lua/reward.lua`, `POST /api/wallet/claim`).
+  - **Checks:** `tools/lab-minigames.mjs` plays both games in all three Sketch Guess modes;
+    `tools/measure-web-games.mjs` measures the web.
+  - **Not done:** a guest's reward (dropped; the web keeps it and shows the join prompt), the
+    finish-minigame quest event (logged only), the pulsing buttons, bunny poses, star burst, zoom/blur
+    easing, the dice hop, Surprise me's dashed border, the `·` in the best-score line.
 - The remaining features are being ported in parallel streams: the pond, presence, the atelier and
   outfit saving, personal rooms and letters, the mini-games, the economy and guest board, and the
   account, help, bug reports, NPCs and sign text.

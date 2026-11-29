@@ -565,9 +565,37 @@ shader failed to load.
   - **Not done:** the matcha cup carried in the paw, the coin's spin away, the hall board's in-world
     pinned notes, the beanbag, keyboard lift, fades between board screens. The visitor stops short of the
     gift shop's counter (traversal max_x), unlike the web.
-- The remaining features are being ported in parallel streams: the pond, presence, the atelier and
-  outfit saving, personal rooms and letters, the mini-games, the economy and guest board, and the
-  account, help, bug reports, NPCs and sign text.
+- **Account, help, bug reports, NPCs and sign text** (merged `66d2982`):
+  - **NPCs:** `main/npcs/` draws `lua/npc_layer.lua`'s cast (at most four in the hall): walk and idle
+    sheets streamed from `assets/pieces/npc-*` as each nears the view, floor shadows, emote badges. The
+    smoke test checks `TM_NPC ready`.
+  - **Cards:** `main/sheets/` (bootstrap collection) draws the account card, the bug report and the help
+    guide in CSS px as the web does (`lua/sheet.lua`, `account_flow.lua`, `bug_report.lua`,
+    `help_guide.lua`; held to the web's boxes in `test/sheet_test.lua`, measured by
+    `tools/measure-sheets.mjs`). They open from the settings panel's new Account and Bug Report rows and
+    from the help-center cat, and cover the HUD while open. Typing uses `text`, `backspace`, and new
+    `submit` (Enter), `tab` and `marked_text` bindings.
+  - **Accounts:** on the web build guests sign in and up in the game against the cookie routes. Installed
+    apps send guests to the system browser, sign-up through `/native/sign-in?mode=create` (in-app sign-up
+    cannot work: `/api/me/sign-up` sets a cookie and returns no token). Members change name (or pick one at
+    random) and password, sign out, and delete the account with its password, with the web's messages.
+    The server change is a form choice on that page (`nativeSignInMode`), calling the existing sign-up
+    route; no route, token path or guard changed. It still falls under the sign-in review below.
+  - **Bug reports** post the message, contact, page, core's context keys and the last 10 script errors
+    (`sys.set_error_handler`).
+  - **Help guide:** the help-center booth in three bands with the tips, scaled 1 down to 0.75 to fit; its
+    link opens the bug report.
+  - **Sign text:** `main/signs/` draws the lobby's Visitor Center plaque and text, the To Exhibition
+    signpost (`tools/export-signs.mjs`), and a name plaque over each door with a `label` (`lua/signs.lua`).
+  - **Checks:** `scripts/lab-sheets.mjs` (sign in with a wrong password first, rename with a reserved name
+    refused, password change, a refused then accepted delete, a bug report): 15 ok on gamma.
+  - **Not done:** export (the web has no export button either), the unsaved-changes warning before
+    sign-out or delete, Walk alone and the purse on the account card, paste and cursor movement in fields,
+    bold text (drawn regular), the phone keyboard on a real phone, door plaques on screen (no labelled
+    door in the fixtures), tapping a door's sign text, the signpost's shadow.
+- All seven feature streams are merged (2026-11-29). Open across them: sending chat, the atelier's
+  wallet joined to economy's, one shop catalogue, quest events into the letters, guests' rewards, and the
+  "not done" lists above.
 
 ## Commands
 

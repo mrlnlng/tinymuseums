@@ -225,6 +225,17 @@ review by someone other than the author before this ships.
   twice; `400 {error}` rejected by moderation, `429 {error}` rate limited; a member also gets the daily
   note stamps.
 
+### Account and support from the game (account stream)
+- Account card: `GET /api/me`; `PUT /api/me/name` with `{device}` (read), `{name}` or `{seed}`;
+  `POST /api/me/password {current, next}`; `POST /api/me/delete {password}`; `POST /api/me/sign-out` (web
+  build; the installed app signs out through `main/account/account.script`). Web build only:
+  `POST /api/me/sign-in` and `POST /api/me/sign-up {email, password}` with the cookie and the page's
+  Origin. Member writes send X-TM-Member, plus `Authorization: Bearer` on installed apps. None retried.
+- `POST /api/bugs` (unauthenticated JSON `{ message, contact, page, context }`): the game sends
+  `page: "/museum"`; context holds userAgent, viewport, screen, dpr, touch, language, online, errors.
+- `GET /native/sign-in` takes an optional `mode=create` (`nativeSignInMode`; only the exact value counts):
+  the page signs up through `/api/me/sign-up` in the browser before the unchanged code handover.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

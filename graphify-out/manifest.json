@@ -8294,9 +8294,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795926372.8313956,
-    "seen": 1795926498.3586655,
-    "ast_hash": "29f7605959877347e15f907f11dcd41c",
+    "mtime": 1795927085.9389145,
+    "seen": 1795927201.9093566,
+    "ast_hash": "6a4bf505f0f2083bc1c814d89161cbc9",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {
@@ -8672,9 +8672,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/audio.lua": {
-    "mtime": 1795925013.3720963,
-    "seen": 1795926498.3581274,
-    "ast_hash": "54c5cee3ccb0a8d2ffdecb67b45c9c50",
+    "mtime": 1795926887.7258415,
+    "seen": 1795927201.908785,
+    "ast_hash": "5ae3ce454f673348fc71464707a7e7af",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/signin.lua": {
@@ -8690,14 +8690,14 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/audio/audio.go": {
-    "mtime": 1795924983.244452,
-    "seen": 1795926498.3581421,
-    "ast_hash": "c4ffa676016b0e85556b44a3bcdf0da2",
+    "mtime": 1795926870.7218213,
+    "seen": 1795927201.9088068,
+    "ast_hash": "e2b80ef9de65318ae23c086170dd7321",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/audio/effects.lua": {
-    "mtime": 1795924983.244452,
-    "seen": 1795926498.3581426,
+    "mtime": 1795926870.7218213,
+    "seen": 1795927201.9088082,
     "ast_hash": "f813a10b6d6be37aeded0d1949f3069e",
     "semantic_hash": ""
   },
@@ -8732,9 +8732,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/audio_test.lua": {
-    "mtime": 1795925013.3721752,
-    "seen": 1795926498.3581629,
-    "ast_hash": "e2a3642c79a9b0142ace603319a41b84",
+    "mtime": 1795926895.967522,
+    "seen": 1795927201.9088328,
+    "ast_hash": "f014820d33ce407fd7ccb94afc84a0c8",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/signin_test.lua": {
@@ -8744,9 +8744,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-audio.mjs": {
-    "mtime": 1795924981.472493,
-    "seen": 1795926498.3581767,
-    "ast_hash": "a0a67e2fdbf97694c474782154e4aa78",
+    "mtime": 1795926867.7400405,
+    "seen": 1795927201.9088478,
+    "ast_hash": "504ed61f8267d32f2bdbe1908a27f0b0",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-ui.mjs": {
@@ -9458,147 +9458,159 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/blip.wav": {
-    "mtime": 1795924983.203451,
-    "seen": 1795926498.3593018,
+    "mtime": 1795926869.4277854,
+    "seen": 1795927201.910039,
     "ast_hash": "7fdf7d3a5d7fcc118435d193a4e839c3",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/cafe-hello.wav": {
-    "mtime": 1795924982.524432,
-    "seen": 1795926498.3593023,
+    "mtime": 1795926868.6747646,
+    "seen": 1795927201.91004,
     "ast_hash": "dd55a9aa78b19237b4839eb4f29a8369",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/chat.wav": {
-    "mtime": 1795924983.1974506,
-    "seen": 1795926498.3593032,
+    "mtime": 1795926869.4217854,
+    "seen": 1795927201.9100406,
     "ast_hash": "8979427e049b00686ee00454949d0d9d",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/click.wav": {
-    "mtime": 1795924981.9794168,
-    "seen": 1795926498.3593037,
+    "mtime": 1795926868.0987484,
+    "seen": 1795927201.9100413,
     "ast_hash": "1ba871c3005717da299c85dd6bfdbd71",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/close.wav": {
-    "mtime": 1795924982.7564385,
-    "seen": 1795926498.3593042,
+    "mtime": 1795926868.911771,
+    "seen": 1795927201.910042,
     "ast_hash": "d7a11a828d51ab6dec41e31d14223c04",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/coin.wav": {
-    "mtime": 1795924982.6514356,
-    "seen": 1795926498.3593047,
+    "mtime": 1795926868.802768,
+    "seen": 1795927201.9100428,
     "ast_hash": "b71dd183cadb244575ab053c39cda2ad",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/confirm.wav": {
-    "mtime": 1795924982.773439,
-    "seen": 1795926498.3593051,
+    "mtime": 1795926868.9337716,
+    "seen": 1795927201.9100437,
     "ast_hash": "625522b47b9995706fe2c4fa2b0982b4",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/error.wav": {
-    "mtime": 1795924982.8564413,
-    "seen": 1795926498.3593056,
+    "mtime": 1795926869.0367746,
+    "seen": 1795927201.9100442,
     "ast_hash": "2dde171559d45c3d87488292a6ebbdec",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/failure.wav": {
-    "mtime": 1795924983.16945,
-    "seen": 1795926498.3593063,
+    "mtime": 1795926869.3887844,
+    "seen": 1795927201.910045,
     "ast_hash": "1cc90ce4f24121d54f156a8053f9f91f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/harp.wav": {
-    "mtime": 1795924982.2944255,
-    "seen": 1795926498.3593068,
+    "mtime": 1795926868.4317577,
+    "seen": 1795927201.9100454,
     "ast_hash": "32d346a8232c9128c05d9a63f1bb5df7",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/jump.wav": {
-    "mtime": 1795924982.7324378,
-    "seen": 1795926498.3593075,
+    "mtime": 1795926868.8847704,
+    "seen": 1795927201.910046,
     "ast_hash": "d8081c0db376fd721764964aa3fc1dcd",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/level-up.wav": {
-    "mtime": 1795924982.9764445,
-    "seen": 1795926498.3593082,
+    "mtime": 1795926869.1747785,
+    "seen": 1795927201.910047,
     "ast_hash": "7521622eee96c30ad8fa8fca208c2b6f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/lock.wav": {
-    "mtime": 1795924982.9044425,
-    "seen": 1795926498.3593087,
+    "mtime": 1795926869.0977762,
+    "seen": 1795927201.9100475,
     "ast_hash": "8f2a01fd250e54d3ec2f31388eb84794",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/open.wav": {
-    "mtime": 1795924982.7444382,
-    "seen": 1795926498.3593092,
+    "mtime": 1795926868.8967707,
+    "seen": 1795927201.9100494,
     "ast_hash": "7533771fbc2f1e80fe70ed10a4e6d9dd",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/owl.wav": {
-    "mtime": 1795924982.4604301,
-    "seen": 1795926498.35931,
+    "mtime": 1795926868.5967624,
+    "seen": 1795927201.9100502,
     "ast_hash": "51e2142d39b144e2c9aadfc9132dd3f7",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/painting-open.wav": {
-    "mtime": 1795924982.0794196,
-    "seen": 1795926498.3593106,
+    "mtime": 1795926868.2007513,
+    "seen": 1795927201.9100509,
     "ast_hash": "8720d90e0cf2901b19bfe8c1a26a206c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/purchase.wav": {
-    "mtime": 1795924982.81244,
-    "seen": 1795926498.359311,
+    "mtime": 1795926868.9817731,
+    "seen": 1795927201.9100516,
     "ast_hash": "5a29afb5c7f9e516058fcb803a09f447",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/select.wav": {
-    "mtime": 1795924982.7644386,
-    "seen": 1795926498.3593116,
+    "mtime": 1795926868.9237714,
+    "seen": 1795927201.9100523,
     "ast_hash": "ee83f5da23af6bf2f28f053f936747f2",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/sell.wav": {
-    "mtime": 1795924982.8404408,
-    "seen": 1795926498.359312,
+    "mtime": 1795926869.0207741,
+    "seen": 1795927201.910053,
     "ast_hash": "ca372eea59253c709d2428ff367bd3a2",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/success.wav": {
-    "mtime": 1795924983.0494466,
-    "seen": 1795926498.3593125,
+    "mtime": 1795926869.2567806,
+    "seen": 1795927201.910054,
     "ast_hash": "e7977a514d4af2eaeeae41e1f52545b2",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/tick.wav": {
-    "mtime": 1795924983.17645,
-    "seen": 1795926498.3593132,
+    "mtime": 1795926869.3967845,
+    "seen": 1795927201.9100547,
     "ast_hash": "8f860d5625ab0068d41d94e1d600a808",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/transition.wav": {
-    "mtime": 1795924983.2264516,
-    "seen": 1795926498.359314,
+    "mtime": 1795926869.450786,
+    "seen": 1795927201.9100552,
     "ast_hash": "a6c8915a7794f1e6b9985da652cfe943",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/unlock.wav": {
-    "mtime": 1795924982.8904421,
-    "seen": 1795926498.3593144,
+    "mtime": 1795926869.081776,
+    "seen": 1795927201.9100559,
     "ast_hash": "5995552ff73c681eede781fe5ddd0cbb",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/audio/warning.wav": {
-    "mtime": 1795924982.8784418,
-    "seen": 1795926498.359315,
+    "mtime": 1795926869.0697756,
+    "seen": 1795927201.9100564,
     "ast_hash": "37fb934d0a994a0cca55cbbe369a2177",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/audio/music.lua": {
+    "mtime": 1795926870.7218213,
+    "seen": 1795927201.9088092,
+    "ast_hash": "5b0f61a44b7b59cc78f420632bab6619",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/music/hall.ogg": {
+    "mtime": 1795926870.7178211,
+    "seen": 1795927201.9100485,
+    "ast_hash": "74140ead766649f236224945edc46358",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

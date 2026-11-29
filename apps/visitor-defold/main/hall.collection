@@ -12,4 +12,8 @@ instances {
   id: "bunny"
   prototype: "/main/bunny.go"
 }
+instances {
+  id: "npcs"
+  prototype: "/main/npcs/npcs.go"
+}
 scale_along_z: 0

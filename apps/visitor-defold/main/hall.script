@@ -10,6 +10,8 @@ local Hall = require "lua.hall"
 local Pointer = require "lua.pointer"
 local Clock = require "lua.clock"
 local Session = require "main.session"
+local Site = require "main.site"
+local Account = require "main.account"
 local Rig = require "lua.rig"
 local Net = require "lua.net"
 local Outfit = require "lua.outfit"
@@ -61,12 +63,7 @@ local function spawn(image, x, y, z, w, h)
   return id, url
 end
 
--- The page's own directory on the web; on native a configured HTTPS address, or nil (no network art).
-local function base(key)
-  if html5 then return html5.run("document.baseURI.replace(/[^/]*$/, '')") end
-  local b = sys.get_config_string(key, "")
-  return b:match("^https://") and b or nil
-end
+local base = Site.base -- nil: no network art or API
 
 local function load_json(path)
   local data = sys.load_resource(path)
@@ -324,6 +321,11 @@ local function load_member(self)
     end, headers, body)
   end
   self.net = Net.new(transport, self.api_base)
+  -- An installed app is identified by its session token (main/account/account.script), the web by its
+  -- cookie. Set before any request: set_member drops answers to requests made earlier.
+  local token = Account.token
+  self.account_version = Account.version
+  self.net:set_member(nil, token)
   -- The live hall doors; the bundled ones stand until they arrive, and stay if they do not.
   self.net:request({ path = "api/bootstrap", done = function(r)
     local boot = r.outcome == "ok" and decode(r.body) or nil
@@ -335,8 +337,13 @@ local function load_member(self)
   self.net:request({ path = "api/me", done = function(me)
     local member = me.outcome == "ok" and decode(me.body) or nil
     local id = type(member) == "table" and type(member.member) == "table" and member.member.id or nil
-    if type(id) ~= "string" then return probe("TM_MEMBER none") end
-    self.net:set_member(id)
+    if type(id) ~= "string" then
+      -- A token the server no longer knows (expired, or signed out elsewhere): the app is signed out.
+      if token and me.outcome == "ok" then msg.post("bootstrap:/account#account", "expired") end -- answered { member: null }
+      if self.outfit then self.outfit = nil; load_rig(self, "bunny"); apply_outfit(self) end
+      return probe("TM_MEMBER none")
+    end
+    self.net:set_member(id, token)
     probe("TM_MEMBER " .. id)
     self.net:request({ path = "api/me/slots", done = function(r)
       local slots = r.outcome == "ok" and decode(r.body) or nil
@@ -475,6 +482,8 @@ function update(self, dt)
     if not self.art_base then probe("TM_ART_FAIL all no art base") end
     if self.api_base then load_member(self) end
   end
+  -- Signed in or out from the settings panel: who this is, and what they wear, again.
+  if self.net and self.account_version ~= Account.version then load_member(self) end
   for i = #self.shown, 1, -1 do
     local j = table.remove(self.shown, i)
     probe(("TM_ART %s %d fetch=%d decode=%d upload=%d present=%d tier=%d size=%s queued=%d"):format(j.name, ms(j.added, now),

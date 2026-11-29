@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Release bundle for one platform: scripts/build.sh <html5|windows|ios> [out-dir]
+# Release bundle for one platform: scripts/build.sh <html5|windows|android|ios> [out-dir]
+# Every platform but html5 has native extensions (tmsecure/, extension-iac), so its engine is built on
+# Defold's build server (BUILD_SERVER, default https://build.defold.com): bob sends the extensions' source.
 # Output goes to dist/<platform>/ unless an out-dir is given. VARIANT=debug keeps engine and Lua logs
 # (a release build prints nothing, not even script errors). SETTINGS=<file> overlays project settings, as
 # bench/defold/test-hooks.settings does for the art-loading tests.
@@ -10,15 +12,49 @@ toolchain/fetch-bob.sh >/dev/null
 case "${1:-}" in
   html5)   platform=wasm-web ;;
   windows) platform=x86_64-win32 ;;
+  android) platform=arm64-android ;;
   ios)     platform=arm64-ios ;;
-  *) echo "usage: $0 <html5|windows|ios> [out-dir]" >&2; exit 2 ;;
+  *) echo "usage: $0 <html5|windows|android|ios> [out-dir]" >&2; exit 2 ;;
 esac
+native=()
+if [ "$1" = html5 ]; then
+  native=(--settings settings/web.settings --exclude-build-folder tmsecure)
+else
+  native=(--build-server "${BUILD_SERVER:-https://build.defold.com}")
+fi
+# The build server returns an Android engine with full debug info (34 MB, about 3.4 MB of code), and bob
+# bundles armv7 beside arm64 by default. The APK stores native libraries uncompressed, so both went into
+# the download at full size: strip the engine and ship arm64 only (every Play device since 2019 runs it).
+if [ "$1" = android ]; then
+  native+=(--strip-executable --architectures arm64-android)
+  # bob signs the APK with the jarsigner beside the java running it, and the fetched JRE has none. Any
+  # JDK's jarsigner will do (bob itself needs Java 25, the signer does not): JARSIGNER=<path> or PATH's.
+  if [ ! -x toolchain/jre/bin/jarsigner ]; then
+    signer="${JARSIGNER:-$(command -v jarsigner || true)}"
+    [ -n "$signer" ] || { echo "android needs a JDK's jarsigner: install one or set JARSIGNER" >&2; exit 2; }
+    ln -sfn "$(readlink -f "$signer")" toolchain/jre/bin/jarsigner
+  fi
+fi
 out="${2:-dist/$1}"
 mkdir -p "$out"
 set -x
 # One build directory per platform: bob compiles shaders per target, and a shared build/default let an
 # iOS build's shaders end up in an HTML5 bundle (the sprite shader failed to load).
-toolchain/java -jar toolchain/bob.jar --platform "$platform" --variant "${VARIANT:-release}" --archive \
-  --output "build/$platform" \
-  ${SETTINGS:+--settings "$SETTINGS"} \
-  --bundle-output "$out" resolve build bundle
+bob() {
+  toolchain/java -jar toolchain/bob.jar --platform "$platform" --variant "${VARIANT:-release}" --archive \
+    --output "build/$platform" \
+    "${native[@]}" ${SETTINGS:+--settings "$SETTINGS"} \
+    --bundle-output "$out" "$@"
+}
+if [ "$1" != android ]; then
+  bob resolve build bundle
+  exit
+fi
+# bob's Android bundler copies <output>/assets/ into the APK's assets/, which is meant for Android asset
+# files. Our resource folder is also called /assets, so its compiled copies (11 MB, all already in
+# game.arcd) went in loose beside the archive. Bundle in a second call with that folder moved aside.
+bob resolve build
+compiled="build/$platform/assets"
+trap 'mv "$compiled.bundling" "$compiled"' EXIT
+mv "$compiled" "$compiled.bundling"
+bob bundle

@@ -2,6 +2,7 @@
 title = Tiny Museums
 version = 0.1.0
 custom_resources = /assets/masks,/assets/hall-pages
+dependencies#0 = https://github.com/defold/extension-iac/archive/refs/tags/1.6.0.zip
 
 [bootstrap]
 main_collection = /main/bootstrap.collectionc
@@ -27,6 +28,11 @@ show_made_with_defold = 0
 
 [ios]
 bundle_identifier = com.inspiratiq.tinymuseums
+url_schemes = com.inspiratiq.tinymuseums
+
+[android]
+package = com.inspiratiq.tinymuseums
+minimum_sdk_version = 23
 
 [osx]
 bundle_identifier = com.inspiratiq.tinymuseums

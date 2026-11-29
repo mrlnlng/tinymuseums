@@ -1,0 +1,23 @@
+- name: tmsecure
+  type: table
+  desc: The installed app's session token in the platform's protected store, and secure random bytes.
+  members:
+  - name: set
+    type: function
+    parameters: [{ name: key, type: string }, { name: value, type: string }]
+    returns: [{ name: ok, type: boolean }]
+  - name: get
+    type: function
+    parameters: [{ name: key, type: string }]
+    returns: [{ name: value, type: string|nil }]
+  - name: remove
+    type: function
+    parameters: [{ name: key, type: string }]
+    returns: [{ name: ok, type: boolean }]
+  - name: random
+    type: function
+    parameters: [{ name: n, type: number }]
+    returns: [{ name: bytes, type: string|nil }]
+  - name: supported
+    type: function
+    returns: [{ name: supported, type: boolean }]

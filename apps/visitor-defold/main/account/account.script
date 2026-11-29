@@ -1,0 +1,132 @@
+-- Signing the installed app in and out (plan 4.2), in the bootstrap collection. The web player is signed in
+-- by its page's cookie and never uses this. Messages to "bootstrap:/account#account": sign_in, sign_out,
+-- expired (a room's GET /api/me no longer knows the token), get_state; each answers account_state
+-- { signed_in } to the sender. Phones return from the browser through extension-iac (the app's scheme);
+-- the desktop app through a loopback port it listens on until the sign-in finishes.
+local Account = require "main.account"
+local Signin = require "lua.signin"
+local Site = require "main.site"
+
+local KEY = "session"
+local SECURE = tmsecure ~= nil
+local PHONE = sys.get_sys_info().system_name == "iPhone OS" or sys.get_sys_info().system_name == "Android"
+
+local function probe(line) print(line) end
+
+local function persist() return SECURE and tmsecure.supported() end
+
+local function changed(self, token, member)
+  Account.token, Account.member, Account.version = token, member, Account.version + 1
+  for _, to in ipairs(self.watchers) do msg.post(to, "account_state", { signed_in = token ~= nil, available = true }) end
+end
+
+local function close_listener(self)
+  if self.server then self.server:close() end
+  self.server = nil
+end
+
+local function finish(self, link)
+  local attempt = self.attempt
+  local code, why = Signin.returned(attempt, link)
+  if not code then return probe("TM_ACCOUNT ignored " .. why) end
+  self.attempt = nil
+  close_listener(self)
+  http.request(self.base .. "api/native/token", "POST", function(_, _, r)
+    local ok, body = pcall(json.decode, r.response or "")
+    if r.status ~= 200 or not ok or type(body) ~= "table" or type(body.token) ~= "string" or type(body.member) ~= "table" then
+      return probe("TM_ACCOUNT exchange failed " .. tostring(r.status))
+    end
+    if persist() and not tmsecure.set(KEY, body.token) then probe("TM_ACCOUNT not saved") end
+    changed(self, body.token, body.member.id)
+    probe("TM_ACCOUNT signed-in " .. tostring(body.member.id))
+  end, { ["content-type"] = "application/json", accept = "application/json" }, Signin.exchange_body(attempt, code))
+end
+
+local function random(n)
+  local bytes = SECURE and tmsecure.random(n)
+  if not bytes then error("no secure random source") end
+  return bytes
+end
+
+local function sign_in(self)
+  if not self.base then return probe("TM_ACCOUNT no site") end
+  close_listener(self)
+  local ret
+  if not PHONE then
+    -- RFC 8252 7.3: any free port on the loopback, chosen by the system.
+    local server = socket.bind("127.0.0.1", 0)
+    if not server then return probe("TM_ACCOUNT no loopback") end
+    server:settimeout(0)
+    local _, port = server:getsockname()
+    self.server, self.port = server, tonumber(port)
+    ret = Signin.loopback(self.port)
+  end
+  local ok, attempt = pcall(Signin.start, self.base, crypt.hash_sha256, random, ret)
+  if not ok then close_listener(self) return probe("TM_ACCOUNT " .. tostring(attempt)) end
+  self.attempt = attempt
+  if sys.get_config_int("tiny.test_hooks", 0) == 1 then probe("TM_SIGNIN_URL " .. attempt.url)
+  else sys.open_url(attempt.url) end
+end
+
+local function sign_out(self, tell_server)
+  local token, member = Account.token, Account.member
+  if persist() then tmsecure.remove(KEY) end
+  changed(self, nil, nil)
+  probe("TM_ACCOUNT signed-out")
+  if tell_server and token and self.base then
+    http.request(self.base .. "api/me/sign-out", "POST", function() end, {
+      ["content-type"] = "application/json", Authorization = "Bearer " .. token, ["X-TM-Member"] = member or "",
+    }, "{}")
+  end
+end
+
+-- The browser's request to the loopback port: answer it with a page saying where to go next, then read it.
+local function poll_loopback(self)
+  local client = self.server:accept()
+  if not client then return end
+  client:settimeout(1)
+  local line = client:receive("*l")
+  local link = Signin.loopback_link(self.port, line)
+  local page = link and "You are signed in. You can close this tab and go back to Tiny Museums." or "Not found."
+  client:send(("HTTP/1.1 %s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s")
+    :format(link and "200 OK" or "404 Not Found", #page, page))
+  client:close()
+  if link then finish(self, link) end
+end
+
+function init(self)
+  self.watchers = {}
+  self.base = not html5 and Site.base("tiny.api_base") or nil
+  if html5 then return end
+  local saved = persist() and tmsecure.get(KEY) or nil
+  if saved then
+    Account.token = saved
+    Account.version = Account.version + 1
+  end
+  if iac then
+    iac.set_listener(function(_, payload, type)
+      if type == iac.TYPE_INVOCATION and self.attempt then finish(self, payload.url) end
+    end)
+  end
+end
+
+function update(self)
+  if self.server then poll_loopback(self) end
+end
+
+function final(self)
+  close_listener(self)
+end
+
+function on_message(self, message_id, message, sender)
+  if message_id == hash("sign_in") then sign_in(self)
+  elseif message_id == hash("sign_out") then sign_out(self, true)
+  elseif message_id == hash("expired") then if Account.token then sign_out(self, false) end
+  elseif message_id == hash("get_state") then
+    local known = false
+    for _, w in ipairs(self.watchers) do if w == sender then known = true end end
+    if not known then self.watchers[#self.watchers + 1] = sender end
+    msg.post(sender, "account_state", { signed_in = Account.token ~= nil, available = not html5 and self.base ~= nil })
+    return
+  end
+end

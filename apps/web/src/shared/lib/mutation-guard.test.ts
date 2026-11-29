@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 // Set before env.ts loads, so a local .env cannot change the site origin under test.
@@ -55,3 +56,42 @@ test('only a well-formed bearer header carries a token', () => {
   assert.equal(bearerToken('Bearer short'), null)
   assert.equal(bearerToken('Bearer abc def ghi jkl mno pqr'), null)
 })
+
+// Every route the Defold game writes to (contracts/INVENTORY.md). A member write must use a guard that
+// lets a bearer session through without an Origin; the others are open by design or browser-only.
+const API = new URL('../../app/api/', import.meta.url)
+const BEARER_GUARD = /\b(memberMutation|roomEditor|checkMemberMutation)\(/
+const ORIGIN_ONLY = /\b(checkMutation|isSameOriginMutation)\(/
+const GAME_WRITES: Record<string, 'member' | 'open' | 'browser'> = {
+  'wallet/claim': 'member',
+  'wallet/buy': 'member',
+  'me/name': 'member',
+  'me/password': 'member',
+  'me/delete': 'member',
+  'me/sign-out': 'member',
+  'me/slots/[name]': 'member',
+  'pond/cast': 'member',
+  'pond/reel': 'member',
+  'pond/net': 'member',
+  'pond/photos': 'member',
+  'pond/photos/[id]': 'member',
+  'rooms/[slug]/draft': 'member',
+  'rooms/[slug]/publish': 'member',
+  'rooms/[slug]/open': 'member',
+  'presence/ticket': 'member',
+  'rooms/home': 'open',
+  guestboard: 'open',
+  bugs: 'open',
+  events: 'open',
+  'native/token': 'open',
+  'me/sign-in': 'browser',
+  'me/sign-up': 'browser',
+}
+
+for (const [route, kind] of Object.entries(GAME_WRITES)) {
+  test(`the game's write to /api/${route} is ${kind === 'member' ? 'open to a bearer session' : kind}`, () => {
+    const source = readFileSync(new URL(`${route}/route.ts`, API), 'utf8')
+    assert.equal(ORIGIN_ONLY.test(source), kind === 'browser', 'origin-only guard')
+    assert.equal(BEARER_GUARD.test(source), kind === 'member', 'bearer-aware guard')
+  })
+}

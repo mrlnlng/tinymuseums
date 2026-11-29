@@ -7670,9 +7670,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/hit.lua": {
-    "mtime": 1795966396.3144326,
-    "seen": 1795966586.6740785,
-    "ast_hash": "31da97e7f7e258eaac96a700f1f1543c",
+    "mtime": 1795968616.1953793,
+    "seen": 1795968988.7155766,
+    "ast_hash": "555b5d7a899f693ddc6d46a09f6767f6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/camera_test.lua": {
@@ -8216,9 +8216,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/MIGRATION.md": {
-    "mtime": 1795966613.094107,
-    "seen": 1795967746.4728732,
-    "ast_hash": "707df7f914a3723898a30f35ffda6890",
+    "mtime": 1795968645.003141,
+    "seen": 1795968988.7161944,
+    "ast_hash": "64dfb0c799aa926f032154cac5c1313e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/pedestal-2.png": {
@@ -8474,9 +8474,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/contracts/INVENTORY.md": {
-    "mtime": 1795966613.0942566,
-    "seen": 1795967746.472892,
-    "ast_hash": "89161a60d3b0748c245be08ff97d9785",
+    "mtime": 1795968645.003274,
+    "seen": 1795968988.716206,
+    "ast_hash": "7e6a1e82506086937cfc8271f72239e6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/net.lua": {
@@ -9680,9 +9680,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/HANDOFF.md": {
-    "mtime": 1795940505.3356373,
-    "seen": 1795966258.2336347,
-    "ast_hash": "4a04cbe6be8d39ba99329fc7388a4894",
+    "mtime": 1795968838.4968665,
+    "seen": 1795968988.7161932,
+    "ast_hash": "4b0ae89beed0fd6513d39a21081bd588",
     "semantic_hash": ""
   },
   "apps/visitor-defold/STREAM-BRIEF.md": {
@@ -11870,9 +11870,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/hall_taps_test.lua": {
-    "mtime": 1795966396.314788,
-    "seen": 1795966586.6741235,
-    "ast_hash": "723627af82d6e5389b71278d0e763ca5",
+    "mtime": 1795968607.755133,
+    "seen": 1795968988.715629,
+    "ast_hash": "efaa6beb309e19f8982b1b910e03f31b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-catalog.mjs": {

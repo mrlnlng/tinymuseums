@@ -714,4 +714,72 @@ function M.sizedTheme(theme, width)
   return out
 end
 
+-- core rooms/work.ts: what clearing junk or repairing damage costs and takes, and how long a new thing
+-- takes to put together.
+M.WEAR = { ["wall-wear"] = "wall", ["floor-wear"] = "floor" }
+local DAMAGE = { stain = true, ["peeling-paper"] = true, ["wall-wear"] = true, ["floor-wear"] = true }
+local SET_WORK = { boards = { price = 40, seconds = 16 }, ["wall-wear"] = { price = 30, seconds = 15 }, ["floor-wear"] = { price = 30, seconds = 15 } }
+local function round(x) return math.floor(x + 0.5) end
+local function area_of(spec) return spec and spec.width * spec.height or 1 end
+
+function M.isRepair(ref) return DAMAGE[ref] == true end
+function M.cleanItemId(id) return "clean:" .. id end
+
+function M.cleanupFor(ref)
+  if SET_WORK[ref] then return SET_WORK[ref] end
+  local area = area_of(COZY.messes[ref])
+  return { price = 5 * math.max(1, round(area * 4)), seconds = round(3 + area * 6) }
+end
+
+function M.buildSecondsFor(ref)
+  return math.max(2, math.min(8, round(2 + area_of(COZY.props[ref]) * 1.5)))
+end
+
+-- PersonalRoom.tsx's edge markers: props out of view to the left and right.
+function M.offscreen(placements, left, right)
+  local l, r = 0, 0
+  for _, p in ipairs(placements) do
+    if p.kind == "prop" then
+      if p.x < left + 0.3 then l = l + 1 elseif p.x > right - 0.3 then r = r + 1 end
+    end
+  end
+  return l, r
+end
+
+-- panToward: the nearest prop out of view on that side, or nil.
+function M.panTarget(placements, side, left, right)
+  local best
+  for _, p in ipairs(placements) do
+    if p.kind == "prop" then
+      if side == "left" and p.x < left + 0.3 and (not best or p.x > best) then best = p.x end
+      if side == "right" and p.x > right - 0.3 and (not best or p.x < best) then best = p.x end
+    end
+  end
+  return best
+end
+
+-- PersonalRoom.nudged: a placement moved one keyboard step; a resting thing stays on its surface.
+function M.nudged(theme, placements, placement, axis, step)
+  local out = {}
+  for k, v in pairs(placement) do out[k] = v end
+  if placement.zone == "top" then
+    if axis == "y" or placement.y == nil then return nil end
+    local surface
+    for _, s in ipairs(M.surfacesIn(placements, { [placement.id] = true })) do
+      if s.parentId == placement.on and s.y == placement.y then surface = s end
+    end
+    if not surface then return nil end
+    local half = (COZY.props[placement.ref] and COZY.props[placement.ref].width or 0) / 2
+    out.x = round(math.min(surface.maxX - half, math.max(surface.minX + half, placement.x + step)) * 1000) / 1000
+    return out
+  end
+  if axis == "y" then
+    if placement.zone ~= "wall" then return nil end
+    out.y = M.clampY(placement.ref, (placement.y or 2.3 - M.propHeight(placement.ref) / 2) + step)
+    return out
+  end
+  out.x = M.clampX(theme, placement.ref, placement.zone, placement.x + step)
+  return out
+end
+
 return M

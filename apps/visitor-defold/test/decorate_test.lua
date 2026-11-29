@@ -442,3 +442,46 @@ test("sizedTheme moves the room's right wall to the size", function()
   local shared = { kind = "shared" }
   eq(M.sizedTheme(shared, 12), shared)
 end)
+
+test("work: cleanup prices match the catalogue's clean items, and build times run 2 to 8 s", function()
+  local Catalog = require "lua.catalog"
+  local closet = { { "mess-cobweb-door", "cobweb" }, { "mess-peeling", "peeling-paper" }, { "mess-stain", "stain" },
+    { "mess-canvases", "old-canvases" }, { "mess-paint", "old-paint" }, { "mess-dust", "dust" }, { "mess-boards", "boards" },
+    { "mess-wall-wear", "wall-wear" }, { "mess-floor-wear", "floor-wear" } }
+  for _, m in ipairs(closet) do eq(M.cleanupFor(m[2]).price, Catalog.price_of(M.cleanItemId(m[1])), m[2]) end
+  eq(M.cleanupFor("cobweb").seconds, 9)
+  eq(M.cleanupFor("dust").seconds, 4)
+  eq(M.cleanupFor("boards").seconds, 16)
+  eq(M.buildSecondsFor("mug"), 2)
+  eq(M.buildSecondsFor("armchair"), 5)
+  eq(M.buildSecondsFor("carpet"), 4)
+  ok(M.isRepair("stain") and M.isRepair("wall-wear") and not M.isRepair("cobweb"))
+end)
+
+test("edge markers count props out of view and pan to the nearest", function()
+  local list = { placement({ id = "a", x = 1 }), placement({ id = "b", x = 2.5 }), placement({ id = "c", x = 5 }),
+    placement({ id = "d", x = 9 }), { id = "m", kind = "mess", ref = "dust", zone = "floor", x = 0.5 } }
+  local l, r = M.offscreen(list, 3, 7)
+  eq(l, 2); eq(r, 1)
+  eq(M.panTarget(list, "left", 3, 7), 2.5)
+  eq(M.panTarget(list, "right", 3, 7), 9)
+  eq(M.panTarget(list, "right", 3, 10), nil)
+end)
+
+test("keyboard nudges: floor things slide, wall things also rise, resting things stay on their surface", function()
+  local theme = M.sizedTheme(COZY, 12)
+  local floor = placement({ ref = "cubby", zone = "floor", x = 4 })
+  near(M.nudged(theme, { floor }, floor, "x", 0.1).x, 4.1, 1e-9)
+  eq(M.nudged(theme, { floor }, floor, "y", 0.1), nil)
+  local wall = placement({ ref = "shelf", zone = "wall", x = 4, y = 1.5 })
+  near(M.nudged(theme, { wall }, wall, "y", 0.1).y, 1.6, 1e-9)
+  local right = placement({ ref = "cubby", zone = "floor", x = 11.4 })
+  ok(M.nudged(theme, { right }, right, "x", 0.1).x <= 12 - 0.3 - 1.07 / 2 + 1e-9)
+  local tbl = placement({ id = "t", ref = "round-table", zone = "floor", x = 5 })
+  local mug = placement({ id = "u", ref = "mug", zone = "top", x = 5, y = 0.8, on = "t" })
+  local s = M.surfacesIn({ tbl }, {})[1]
+  mug.y = s.y
+  local moved = M.nudged(theme, { tbl, mug }, mug, "x", 5)
+  near(moved.x, s.maxX - 0.12, 1e-3)
+  eq(M.nudged(theme, { tbl, mug }, mug, "y", 0.1), nil)
+end)

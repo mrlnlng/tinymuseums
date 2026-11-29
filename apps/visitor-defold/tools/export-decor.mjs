@@ -47,6 +47,25 @@ const SPECIMENS = {
   toolbar: ['<div class="decor-toolbar" style="top:300px;left:60px;opacity:1"><button style="HIDE">⇄</button><button style="HIDE">⤵</button></div>', '.decor-toolbar', 20],
   toast: ['<p class="decor-toast" style="top:300px;HIDE">Saved!</p>', '.decor-toast', 26],
   edge: ['<button class="decor-edge" style="top:300px;left:60px;HIDE">‹ 2</button>', '.decor-edge', 4],
+  buy: ['<div class="decor-card is-shop"><button class="decor-buy" style="HIDE">Buy · 60 stamps</button></div>', '.decor-buy', 0],
+  'buy-short': ['<div class="decor-card is-shop is-short"><button class="decor-buy" disabled style="HIDE">60 stamps</button></div>', '.decor-buy', 0],
+  'new-badge': ['<div class="decor-card"><span class="decor-new" style="HIDE">New!</span></div>', '.decor-new', 0],
+  try: ['<div class="decor-card is-shop is-swatch"><span class="decor-try-label" style="HIDE">Try</span></div>', '.decor-try-label', 0],
+  'try-on': ['<div class="decor-card is-shop is-swatch is-trying"><span class="decor-try-label" style="HIDE">Trying</span></div>', '.decor-try-label', 0],
+  'card-current': ['<div class="decor-cards"><button class="decor-card is-current" style="HIDE;height:94px"></button></div>', '.decor-card', [0, 0, 4, 0]],
+  'card-trying': ['<div class="decor-cards"><div class="decor-card is-shop is-swatch is-trying" style="HIDE;height:94px"></div></div>', '.decor-card', [0, 0, 4, 0]],
+  coins: ['<span class="decor-chip-coins" style="HIDE"><span class="decor-chip-stamp" style="display:inline-block"></span> 120</span>', '.decor-chip-coins', 0],
+  bought: ['<div class="decor-cards" style="width:300px;height:100px"><p class="decor-bought" style="HIDE;transform:none;left:0">Mug is yours! Find it under All.</p></div>', '.decor-bought', 0],
+  catch: ['<section class="decor-drawer" style="position:absolute;left:0;width:300px;bottom:auto;top:0;height:200px;animation:none;background:none;border:0;box-shadow:none"><div class="decor-catch" style="HIDE"></div></section>', '.decor-catch', 0],
+  broom: ['<div class="room-actions" style="position:static"><button class="room-broom" style="animation:none"></button></div>', '.room-broom', 22],
+  'broom-on': ['<div class="room-actions" style="position:static"><button class="room-broom is-active"></button></div>', '.room-broom', 26],
+  repair: [`<span class="room-repair-badge" style="visibility:visible;position:static"><svg viewBox="0 0 24 24"><g transform="rotate(-40 12 12)"><rect x="4.5" y="2.5" width="15" height="6.5" rx="1.8" /><rect x="10.4" y="8" width="3.2" height="13.5" rx="1.6" /></g></svg></span>`, '.room-repair-badge', 16],
+}
+for (const [id, w] of [['closet', 12], ['storeroom', 15], ['backroom', 17.5], ['studio', 20]]) {
+  SPECIMENS[`size-${id}`] = [`<div class="decor-card is-size"><span class="decor-card-art decor-size-art"><span style="width:${(w / 20) * 100}%"></span></span></div>`, '.decor-size-art', 0]
+}
+for (const [id, w, n] of [['closet', 12, 15], ['storeroom', 15, 17.5], ['backroom', 17.5, 20]]) {
+  SPECIMENS[`size-next-${id}`] = [`<div class="decor-card is-size is-shop"><span class="decor-card-art decor-size-art is-next"><span style="width:${(w / 20) * 100}%"></span><i style="width:${((n - w) / 20) * 100}%"></i></span></div>`, '.decor-size-art', 0]
 }
 // Glyphs in the fonts the web falls back to: [markup, selector].
 const GLYPHS = {
@@ -57,6 +76,8 @@ const GLYPHS = {
   away: '<div class="decor-toolbar" style="position:static;opacity:1;box-shadow:none;background:none"><button><span class="g">⤵</span></button></div>',
   sparkle: '<button class="button decor-enter" style="background:none;box-shadow:none"><span class="g">✦</span></button>',
   check: '<button class="button decor-done" style="background:none;box-shadow:none"><span class="g">✓</span></button>',
+  spark: '<button class="room-broom" style="animation:none"><span class="room-broom-spark" style="animation:none"><span class="g">✦</span></span></button>',
+  'mess-sparkle': '<span class="room-mess-sparkle" style="visibility:visible;animation:none;position:static"><span class="g">✦</span></span>',
   close: '<article class="letter-sheet" style="background:none;border:0;box-shadow:none;transform:none"><style>.letter-sheet::before{display:none}</style><button class="letter-sheet-close" style="background:none"><span class="g">×</span></button></article>',
 }
 
@@ -69,7 +90,7 @@ async function capture(name, markup, selector, pad, bare) {
     const root = document.getElementById('tm-ref')
     root.innerHTML = bare ? html : `<div style="position:absolute;left:40px;top:300px">${html}</div>`
   }, [markup.replaceAll('HIDE', HIDE), bare])
-  await page.waitForTimeout(150)
+  await page.waitForTimeout(name.startsWith("swatch") ? 900 : 150)
   const box = await page.evaluate((sel) => {
     const r = document.querySelector('#tm-ref ' + sel).getBoundingClientRect()
     return { x: r.x, y: r.y, w: r.width, h: r.height }
@@ -80,12 +101,18 @@ async function capture(name, markup, selector, pad, bare) {
   // The element's own box inside the picture, in CSS px, for the slices and placement.
   sizes[name] = { w: box.w, h: box.h, pad: [t, r, b, l] }
 }
+for (const zone of ['wallpaper', 'baseboard']) {
+  for (const id of zone === 'wallpaper' ? ['wallpaper-cream', 'wallpaper-plaster', 'wallpaper-peach-stripes', 'wallpaper-pink-stripes', 'wallpaper-blue-floral', 'wallpaper-ornate'] : ['baseboard-tall', 'baseboard-short']) {
+    const url = await page.evaluate((id) => window.__finishImage(id), id)
+    SPECIMENS[`swatch-${id}`] = [`<div class="decor-card is-swatch is-${zone}"><span class="decor-card-art decor-swatch" style="background-image:url(${url})"></span></div>`, '.decor-swatch', 0]
+  }
+}
 for (const [name, [markup, selector, pad, bare]] of Object.entries(SPECIMENS)) await capture(name, markup, selector, pad, bare)
 for (const [name, markup] of Object.entries(GLYPHS)) await capture(name, markup, markup.includes('class="g"') ? '.g' : 'span > span', 1)
 await browser.close()
 
 const names = Object.keys(sizes).sort()
-writeFileSync(join(app, 'main/room/decor.atlas'), names.map((n) => `images {\n  image: "/assets/decor/${n}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
+writeFileSync(join(app, 'main/room/decor.atlas'), [...names.map((n) => `/assets/decor/${n}.png`), '/assets/economy/stamp.png', '/assets/room/prop-broom.png'].map((p) => `images {\n  image: "${p}"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
 const lua = (o) => `{ ${Object.entries(o).map(([k, v]) => `["${k}"] = { w = ${v.w.toFixed(2)}, h = ${v.h.toFixed(2)}, pad = { ${v.pad.join(', ')} } }`).join(',\n  ')} }`
 writeFileSync(join(app, 'lua/decor_art.lua'), `-- Generated by tools/export-decor.mjs: each picture's element box (CSS px) and the padding round it\n-- (top, right, bottom, left) that holds its shadow. The pictures are at 3x.\nreturn ${lua(Object.fromEntries(names.map((n) => [n, sizes[n]])))}\n`)
 console.log(`${names.length} pictures: ${names.join(', ')}`)

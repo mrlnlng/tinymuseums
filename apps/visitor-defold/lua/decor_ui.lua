@@ -31,7 +31,7 @@ function M.drawer(W, H, o)
   local pad, gap = 8, 5
   local head_h = 33 + 3 + o.caption_lines * M.LINE.caption + 3 + 8
   local notice_h = (o.notice_lines or 0) > 0 and (12 + o.notice_lines * M.LINE.notice) or 0
-  local cards_h = 9 + 94.1 + 6
+  local cards_h = 9 + (o.cards_h or 94.1) + 6
   local h = 3 + pad + head_h + gap + (notice_h > 0 and notice_h + gap or 0) + 30 + gap
     + (o.hint and 2 + M.LINE.hint + gap or 0) + cards_h + pad + (o.safe_bottom or 0)
   L.drawer = { x = 0, y = H - h, w = W, h = h }
@@ -83,6 +83,22 @@ function M.card(row, i)
   c.art = { x = x + 12, y = c.y + 10, w = 56, h = 48 }
   c.name_y = c.y + 62 -- the top of the name
   return c
+end
+
+-- A card's height (.decor-card, flex column, gap 4): its art (a size plan sits 13 px in from top and
+-- bottom), the name and the buy button when it has one. The row's cards all stretch to the tallest.
+function M.card_height(name_lines, buy_h, size_art)
+  return 10 + 48 + (size_art and 26 or 0) + 4 + name_lines * 12.075 + (buy_h and 4 + buy_h or 0) + 8
+end
+
+-- The cards' x in a row: group labels (17 wide, written upwards) and cards (80) with 8 px between.
+function M.row(row_x, kinds)
+  local out, x = {}, row_x
+  for i, kind in ipairs(kinds) do
+    out[i] = x
+    x = x + (kind == "label" and 17 or 80) + 8
+  end
+  return out, x - 8 - row_x
 end
 
 -- The toolbar rides 10 px above the selected thing's top, centred on it.

@@ -66,3 +66,12 @@ test("decor_ui: the toolbar rides above its thing and the toast is centred under
   box("toolbar", t, 162, 350, 76, 40)
   box("toast", UI.toast(390, 100), 125, 70, 140, 34)
 end)
+
+test("decor_ui: shop and Room-tab cards grow with their names and buttons, as the web's do", function()
+  near(UI.card_height(2), 94.1, 0.1)
+  near(UI.card_height(3, 20), 130.2, 0.1) -- a shop card with a three-line name
+  near(UI.card_height(1, 58.8, true), 170.8, 0.1) -- Knock through, four lines
+  local xs, total = UI.row(8, { "label", "card", "card", "label", "card" })
+  eq(xs[2], 33); eq(xs[3], 121); eq(xs[4], 209); eq(xs[5], 234)
+  eq(total, 306)
+end)

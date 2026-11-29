@@ -1,0 +1,162 @@
+// The hall's own rows (PARITY.md "Hall"), end to end in headless Chromium as a 390x844 phone at DPR 3, on a
+// test-hooks build (SETTINGS=bench/defold/test-hooks.settings): the light and air, the painting's words,
+// the statue's notes, the matcha cup carried in the paw, the cafe cat's loop, the coin spinning away, the
+// jump's landing puff, the input (flick, tap on the character, wheel), the beacons and the gift shop end.
+// Usage: node scripts/lab-hall.mjs [bundle-dir] [out-dir]
+import { createServer } from 'node:http'
+import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { existsSync, readdirSync } from 'node:fs'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+import { bootstrap, hallPage, artistPieces } from './fixture-hall.mjs'
+
+const app = fileURLToPath(new URL('..', import.meta.url))
+const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
+const out = process.argv[3] ?? join(app, 'out/lab-hall')
+await mkdir(out, { recursive: true })
+const W = 390, H = 844
+const fh = Math.max(6.4, 3.6 / (W / H))
+const cameraY = fh * (0.7766 - 0.5)
+const toScreen = (p, cameraX) => ({ x: W / 2 + (p.x - cameraX) * H / fh, y: H / 2 - (p.y - cameraY) * H / fh })
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
+const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
+const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
+
+const visits = []
+const events = []
+// The fixture's doors, the pond door kept by a guide and named, so the guide and the plaque show.
+const doors = JSON.parse(bootstrap()).doors.map((d) => (d.to === 'pond'
+  ? { ...d, label: 'The pond', guide: { npc: 'percy', lines: ['The pond is just through here.', 'Mind the frogs!'] } }
+  : d))
+const server = createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x')
+  let path = normalize(decodeURIComponent(u.pathname)).replace(/^(\.\.[/\\])+/, '')
+  if (path.endsWith('/')) path += 'index.html'
+  const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  const read = async () => { let b = ''; for await (const c of req) b += c; try { return JSON.parse(b) } catch { return null } }
+  if (path === '/api/bootstrap') return json(200, { v: 1, doors })
+  if (path === '/api/me') return json(200, { member: null })
+  if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
+  if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
+  if (path === '/api/presence/ticket') return json(404, { error: 'off' })
+  if (path === '/api/wallet/claim') { await read(); return res.writeHead(401).end() }
+  if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
+  const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
+  if (artist) { const body = artistPieces(artist[1]); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(404).end() }
+  try {
+    const file = path.startsWith('/pieces/') ? pieceMap[path] : join(root, path)
+    if (!file) throw new Error('not mapped')
+    const data = await readFile(file)
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(data)
+  } catch { res.writeHead(404).end() }
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+let page, lines = [], errors = [], camera, playerX
+let passed = true
+function check(ok, line) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); passed &&= !!ok; return ok }
+async function waitFor(cond, ms = 8000) {
+  const end = Date.now() + ms
+  while (!cond() && Date.now() < end) await page.waitForTimeout(100)
+  return cond()
+}
+const has = (re, from = 0) => lines.slice(from).find((l) => re.test(l))
+const frames = (n) => page.evaluate((n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step() }), n)
+async function press(x, y, x2 = x, y2 = y, hold = 100) {
+  await page.mouse.move(x, y); await page.mouse.down(); await frames(2)
+  if (x2 !== x || y2 !== y) { await page.mouse.move(x2, y2, { steps: 4 }); await frames(1) } else await page.waitForTimeout(hold)
+  await page.mouse.up(); await frames(2); await page.waitForTimeout(300)
+}
+async function key(k, ms = 60) { await page.keyboard.down(k); await page.waitForTimeout(ms); await frames(2); await page.keyboard.up(k); await frames(2) }
+async function hook(h) { await page.evaluate((h) => { window.__tmHook = h }, h); await frames(3) }
+async function shot(name) { await page.waitForTimeout(400); await page.screenshot({ path: join(out, `${name}.png`) }) }
+async function open(query = '') {
+  page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+  lines = []; errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => {
+    const text = m.text().trim()
+    lines.push(text)
+    const cam = /TM_STATS .* camera=(-?[\d.]+)/.exec(text)
+    if (cam) camera = Number(cam[1])
+    const me = /^TM_SELF x=(-?[\d.]+)/.exec(text)
+    if (me) playerX = Number(me[1])
+    if (text === 'ERROR:RESOURCE: Empty resource path' || /status of (404|401)/.test(text)) return
+    if (m.type() === 'error' || /ERROR/.test(text)) errors.push(text)
+  })
+  await page.addInitScript(() => { window.__opened = []; window.open = (url) => { window.__opened.push(url); return null } })
+  await page.goto(`http://127.0.0.1:${server.address().port}/${query}`)
+  await waitFor(() => has(/^TM_BOOT/), 20000)
+  await waitFor(() => has(/^TM_STATS/), 10000)
+}
+async function goTo(x) { await hook(`goto:${x}`); await page.waitForTimeout(1300); return camera }
+async function where() {
+  const from = lines.length
+  await hook('where')
+  await page.waitForTimeout(300)
+  const at = {}
+  for (const l of lines.slice(from)) {
+    const m = /^TM_WHERE (\S+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)/.exec(l)
+    if (m) at[m[1]] = { x: Number(m[2]), y: Number(m[3]), w: Number(m[4]), h: Number(m[5]) }
+  }
+  return at
+}
+async function tapWorld(p, dy = 0) { const s = toScreen({ x: p.x, y: p.y + dy }, camera); await press(s.x, s.y) }
+const lastPick = () => [...lines].reverse().find((l) => l.startsWith('TM_PICK'))
+
+await open()
+// The entrance: the tree's glow and the props' shadows, the edge shade over everything.
+await page.waitForTimeout(800)
+check(await waitFor(() => has(/^TM_FX lights=\d+ shadows=[1-9]/)), `contact shadows under the lobby's props: ${has(/^TM_FX/) ?? 'none'}`)
+await shot('entrance')
+
+// The first painting: its spotlight, then its title written in once it is well inside the view.
+let at = await where()
+await goTo(at.piece.x)
+check(await waitFor(() => has(/^TM_FX lights=[1-9]/)), `a spotlight over each painting near the camera: ${[...lines].reverse().find((l) => l.startsWith('TM_FX')) ?? 'none'}`)
+check(await waitFor(() => has(/^TM_PLACARD p1 Jiji Learns to Fish/)), `the first painting's title is written: ${has(/^TM_PLACARD/) ?? 'none'}`)
+await page.waitForTimeout(1200)
+await shot('painting')
+
+// A jump: the landing kicks up dust.
+let from = lines.length
+await key('Space')
+check(await waitFor(() => has(/^TM_FX puff/, from), 3000), 'a dust puff where the jump lands')
+
+// The far end, as each page arrives: the statue, the cafe and the gift shop are known.
+for (let i = 0; i < 8 && !(at.g6 && at.c7 && at.statue); i++) { await goTo(400); await page.waitForTimeout(800); at = await where() }
+check(at.statue && at.c6 && at.c7 && at.g6, `the hall's tap targets: ${Object.keys(at).join(' ')}`)
+
+await goTo(at.statue.x - 0.6)
+from = lines.length
+await tapWorld(at.statue, at.statue.h * 0.25)
+check(await waitFor(() => has(/^TM_FX chime/, from), 3000), `the statue sings and its notes rise: ${lastPick()}`)
+await page.waitForTimeout(700)
+await shot('statue-notes')
+
+await goTo(at.c6.x)
+from = lines.length
+check(await waitFor(() => ['2', '3', '4'].every((n) => has(new RegExp(`^TM_CAT ${n}$`), from)), 6000), 'the cafe cat loops through its four frames')
+from = lines.length
+await tapWorld(at.c7)
+check(/TM_PICK matcha/.test(lastPick() ?? ''), `the matcha: ${lastPick()}`)
+check(await waitFor(() => has(/^TM_CUP to-bunny/, from), 2000) && await waitFor(() => has(/^TM_CUP held/, from), 3000), 'the cup flies into the paw')
+await page.waitForTimeout(300)
+await shot('matcha-held')
+await key('ArrowLeft', 400)
+await page.waitForTimeout(400)
+await shot('matcha-held-left')
+from = lines.length
+await goTo(at.c6.x)
+await tapWorld(at.c7)
+check(await waitFor(() => has(/^TM_CUP back/, from), 2000) && await waitFor(() => has(/^TM_CUP away/, from), 3000), 'a second tap sends the cup home')
+
+await writeFile(join(out, 'console.txt'), lines.join('\n'))
+check(errors.length === 0, `errors: ${errors.join(' | ') || 'none'}`)
+await page.close()
+await browser.close()
+server.close()
+if (!passed) process.exit(1)

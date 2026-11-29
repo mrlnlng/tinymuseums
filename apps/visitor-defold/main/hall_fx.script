@@ -5,6 +5,10 @@
 local Fx = require "lua.hall_fx"
 local View = require "lua.hall_view"
 
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
 local function make(self, kind, image, z)
   local id = factory.create(kind == "glow" and "#glow" or "#fx", vmath.vector3(0, 0, z or 0))
   local url = msg.url(nil, id, "sprite")
@@ -78,6 +82,11 @@ local function sync_props(self, items)
     end
   end
   for key in pairs(self.petals) do if not doors[key] then drop(self.petals, key) end end
+  if View.hooks then
+    local n = function(t) local c = 0 for _ in pairs(t) do c = c + 1 end return c end
+    local line = ("TM_FX lights=%d shadows=%d petals=%d"):format(n(self.lights), n(self.shadows), n(self.petals))
+    if line ~= self.fx_line then self.fx_line = line; probe(line) end
+  end
 end
 
 function update(self, dt)
@@ -127,6 +136,17 @@ function update(self, dt)
     self.tree_glow = self.tree_glow or make(self, "glow", "tree-glow", tree.z + 0.01)
     put(self.tree_glow, Fx.tree_glow(tree, self.tree_t, self.still), Fx.tree_glow(tree, self.tree_t, self.still).alpha, Fx.TREE.color)
   end
+  local cup = View.cup
+  if cup then
+    self.cup = self.cup or make(self, "fx", "matcha", cup.z)
+    go.set_position(vmath.vector3(cup.x, cup.y, cup.z), self.cup.id)
+    go.set(self.cup.url, "size", vmath.vector3(cup.width, cup.width * 225 / 155, 0))
+    go.set_rotation(vmath.quat_rotation_z(math.rad(cup.flip * cup.rotation)), self.cup.id)
+    sprite.set_hflip(self.cup.url, cup.flip < 0)
+  elseif self.cup then
+    go.delete(self.cup.id)
+    self.cup = nil
+  end
   for i = #self.notes, 1, -1 do
     local n = self.notes[i]
     n.t = n.t + dt
@@ -137,6 +157,7 @@ end
 
 function on_message(self, message_id, message)
   if message_id == hash("puff") then
+    if View.hooks then probe("TM_FX puff") end
     if not self.still then Fx.puff(self.puffs, self.random, message.x, message.y) end
   elseif message_id == hash("chime") then
     -- pedestal.ts chime: a second tap starts the notes over.
@@ -144,6 +165,7 @@ function on_message(self, message_id, message)
       if self.notes[i].key == message.key then go.delete(self.notes[i].s.id); table.remove(self.notes, i) end
     end
     local at = { x = message.x, y = message.y, z = message.z }
+    if View.hooks then probe("TM_FX chime " .. tostring(message.key)) end
     self.notes[#self.notes + 1] = { key = message.key, at = at, t = 0, s = make(self, "fx", "music-notes", at.z + Fx.NOTES.z) }
   end
 end

@@ -24,6 +24,8 @@ local Here = require "main.presence.here"
 local Fx = require "lua.hall_fx"
 local View = require "lua.hall_view"
 local Overlays = require "lua.overlays"
+local Carried = require "lua.hall_carried"
+local Sockets = require "lua.hall_sockets"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -403,6 +405,7 @@ local function pose_rig(self, dt, t, b)
   -- Defold refuses a negative scale; rig.ts's mirroring (scale.x < 0) is done in the painted shader.
   go.set_scale(vmath.vector3(k * math.abs(sx), k * sy, k), self.rig_go)
   local ox = t.x - k * sx * center
+  self.mirror_ox, self.mirror_sx = ox, sx
   go.set(m, "mirror", vmath.vector4(sx < 0 and -1 or 1, ox, 0, 0))
   -- The floor shadow stays on the floor through a jump and fades out in the air.
   local sdx, sdy, sw, shh, sa = Rig.shadow(r, spec, k, Figure.foot_lift(m, self.rig_go, RIGS[self.rig_kind].feet))
@@ -447,6 +450,7 @@ local function hall_atmosphere(self, dt, t, cx, vw, fh)
     if n then cats[n] = slot; if n == frame and slot.texture then shown = n end end
   end
   shown = shown or 1
+  if self.hooks and shown ~= self.cat_shown then self.cat_shown = shown; probe("TM_CAT " .. shown) end
   for n, slot in pairs(cats) do
     local on = n == shown and (slot.texture ~= nil)
     if slot.cat_on ~= on then slot.cat_on = on; msg.post(slot.url, on and "enable" or "disable") end
@@ -467,6 +471,31 @@ local function hall_atmosphere(self, dt, t, cx, vw, fh)
   end
 end
 
+-- The matcha cup (lua/hall_carried.lua): from the cafe counter into the paw (the socket on arm_R, read
+-- from last frame's bones and mirrored with the model) and back; main/hall_fx.script draws View.cup.
+local function carry_cup(self, dt, fh)
+  local cup = self.cup
+  local paw
+  local socket = self.rig_model and Sockets[self.rig_kind] and Sockets[self.rig_kind].matcha
+  if socket and self.mirror_ox then
+    local w = go.get_world_transform(model.get_go(self.rig_model, socket.bone))
+    local a = w * vmath.vector4(socket.at[1], socket.at[2], socket.at[3], 1)
+    local r = w * vmath.vector4(socket.right[1], socket.right[2], socket.right[3], 1)
+    local facing = self.mirror_sx < 0 and -1 or 1
+    if facing < 0 then a.x, r.x = 2 * self.mirror_ox - a.x, 2 * self.mirror_ox - r.x end
+    paw = Carried.on_paw(a, r, facing, socket.rotation)
+    paw.z = self.bunny.z + 0.02
+  end
+  local counter
+  for _, it in ipairs(self.gallery or {}) do if it.key == "c1" then counter = it end end
+  local home = counter and Carried.home(Carried.MATCHA, counter)
+  if cup.state ~= "away" and not (paw and home) then View.cup = nil return end
+  View.cup = Carried.update(cup, dt, paw, home, fh)
+  if View.cup then View.cup.z = self.bunny.z + 0.02 end
+  if self.hooks and cup.state ~= self.cup_state then self.cup_state = cup.state; probe("TM_CUP " .. cup.state) end
+  if Here.self then Here.self.cup = Carried.held(cup) end
+end
+
 -- Room lifecycle ---------------------------------------------------------------------------------------
 
 function init(self)
@@ -479,6 +508,7 @@ function init(self)
   -- The rig loads after the first frame (a dynamic collection factory: 27 materials and every costume),
   -- so the hall shows as early as with the flat sprite, which stands in until then.
   self.rig = Rig.state("right")
+  self.cup = Carried.new()
   math.randomseed(math.floor(socket.gettime() * 1000) % 2147483647)
   load_rig(self, "bunny")
   msg.post("presence#presence", "join", { room = "hall-e0" }) -- hall/room.ts presence.key
@@ -625,6 +655,7 @@ function update(self, dt)
   Here.camera = { x = cx, y = self.camera_y, height = fh }
   Here.figure = b
   hall_atmosphere(self, dt, t, cx, vw, fh)
+  carry_cup(self, dt, fh)
 
   if self.hooks then
     if now - (self.stats_at or 0) >= 1 then
@@ -645,8 +676,13 @@ function update(self, dt)
       for key in pairs(self.spawned) do despawn(self, key) end
     elseif hook == "where" then
       -- Where the economy's tap targets stand (scripts/lab-economy.mjs walks to them).
+      local seen_voice, seen_piece = false, false
       for _, it in ipairs(self.gallery) do
-        if it.coin or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "g6" then
+        local first_voice = it.voice and not seen_voice
+        if first_voice then seen_voice = true end
+        local first_piece = it.piece_id and not seen_piece
+        if first_piece then seen_piece = true end
+        if it.coin or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "g6" or first_voice or first_piece or it.to then
           local x, y = it.x, it.y
           if it.coin then -- a point where the coin itself takes the tap (not the pedestal or frame over it)
             for i = 1, 9 do for j = 1, 9 do
@@ -654,7 +690,8 @@ function update(self, dt)
               if hit.pick(self.items or {}, px, py) == it then x, y = px, py end
             end end
           end
-          probe(("TM_WHERE %s %.4f %.4f %.4f %.4f"):format(it.coin and "coin" or it.key, x, y, it.w, it.h))
+          local name = it.coin and "coin" or first_voice and "statue" or first_piece and "piece" or it.to and ("door-" .. it.to) or it.key
+          probe(("TM_WHERE %s %.4f %.4f %.4f %.4f"):format(name, x, y, it.w, it.h))
         end
       end
     elseif hook:sub(1, 5) == "goto:" then
@@ -687,6 +724,7 @@ function on_input(self, action_id, action)
         probe("TM_PICK " .. (item and item.name or "none"))
         local react = Taps.react(item)
         if react.sound then play(react.sound) end
+        if item and item.name == "matcha" then Carried.toggle(self.cup) end
         if item and item.voice then msg.post("hall_fx", "chime", { key = item.key, x = item.x, y = item.y, z = item.z }) end
         if react.earn then msg.post(ECONOMY, "earn", react.earn) end
         if react.open == "guestboard" then msg.post("bootstrap:/guestboard#guestboard", "open") end

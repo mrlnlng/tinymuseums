@@ -1,0 +1,17 @@
+{
+  "name": "@tiny/ios-shell",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "sync": "cap sync ios",
+    "build:sim": "bash scripts/build-sim.sh"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
+    "typescript": "^5.6.3"
+  }
+}

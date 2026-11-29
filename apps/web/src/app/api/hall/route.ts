@@ -2,6 +2,9 @@ import { ensureEpoch, epochById, getHallSlice, getStableHallSlice } from '@tiny/
 
 const MAX_LIMIT = 12
 const MAX_AFTER = 1_000_000
+// A client may show hall pages it cached for up to this long without asking again; past it, and on every
+// launch and resume, it refetches the first page and keeps its cache only while `revision` is unchanged.
+const MAX_AGE_SECONDS = 7 * 24 * 60 * 60
 
 /** A whole number from the query, or null when it is present but not one in range. */
 function intParam(raw: string | null, fallback: number, min: number, max: number): number | null {
@@ -31,7 +34,7 @@ export async function GET(request: Request) {
 
   if (!epoch) {
     return Response.json(
-      { epochId: 0, slots: [], nextIndex: null, totalSlots: 0 },
+      { epochId: 0, revision: '0-empty', slots: [], nextIndex: null, totalSlots: 0, maxAgeSeconds: MAX_AGE_SECONDS },
       { headers: { 'cache-control': 'no-store' } },
     )
   }
@@ -40,7 +43,7 @@ export async function GET(request: Request) {
   const stable = url.searchParams.get('stable') === '1'
   const slice = stable ? await getStableHallSlice(epoch, after, limit) : await getHallSlice(epoch, after, limit)
 
-  return Response.json(slice, {
+  return Response.json({ ...slice, maxAgeSeconds: MAX_AGE_SECONDS }, {
     headers: { 'cache-control': 'public, max-age=30, stale-while-revalidate=300' },
   })
 }

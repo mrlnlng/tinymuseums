@@ -1,110 +1,250 @@
--- The one-bay hall: feeds Defold input to lua/traversal.lua, frames the camera with lua/camera.lua,
--- and draws the bay from main/fixture.lua. All positions are legacy world units (y up, floor y = 0),
--- used directly as Defold units; z is the legacy z, so draw order matches the web hall.
+-- The hall room: feeds Defold input to lua/traversal.lua, frames the camera with lua/camera.lua, draws
+-- the lobby from main/fixture.lua and the paginated gallery from lua/hall.lua, spawning only what stands
+-- near the camera. All positions are legacy world units (y up, floor y = 0), used directly as Defold
+-- units; z is the legacy z, so draw order matches the web hall.
 local Camera = require "lua.camera"
 local Traversal = require "lua.traversal"
 local Quality = require "lua.quality"
 local Art = require "lua.art"
+local Hall = require "lua.hall"
+local Pointer = require "lua.pointer"
+local Clock = require "lua.clock"
+local Session = require "main.session"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
--- and fails to build when the file is missing), so these two are required outright.
+-- and fails to build when the file is missing), so these are required outright.
 local fixture = require "main.fixture"
 local hit = require "main.hit"
 
 -- A press that moves less than this (in display-scaled pixels) before release is a tap.
 local TAP_PX = 12
--- Backdrop tiles run this far past each end of the bay, for screens wider than the bay itself.
-local BACKDROP_MARGIN = 10
-
 -- Frames before this long after start are not timed for the pixel-ratio governor (stage.ts SETTLE_MS).
 local SETTLE_SECONDS = 3
+-- Gallery sprites, their art and backdrop tiles exist within this many units of the camera
+-- (config.ts virtualization.loadRadiusUnits); beyond it they are deleted and their textures released.
+local RADIUS = 15
+-- Slots per GET /api/hall request (config.ts loading.sliceSize; the route caps it at 12).
+local PAGE_SIZE = 6
+-- Bundled first page and doors, so the first hall is playable with no network.
+local BUNDLED = "/assets/hall-pages/epoch-33/"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
 
--- Sprites are SIZE_MODE_MANUAL, so their size is set in world units and the @2x art's pixels never matter.
--- image nil: the sprite is left hidden until its art arrives (a streamed painting).
-local function spawn(image, x, y, z, w, h)
-  local url = msg.url(nil, factory.create("#items", vmath.vector3(x, y, z)), "sprite")
-  go.set(url, "size", vmath.vector3(w, h, 0))
-  if image then sprite.play_flipbook(url, image) else msg.post(url, "disable") end
-  return url
-end
-
--- A strip repeated every tile_w along x (anchored at pattern_origin_x, as backdrop.ts anchors its
--- textures) and every tile_h up from its bottom edge.
-local function tile(strip, origin, from_x, to_x)
-  local tile_h = strip.tile_h or strip.h
-  local left = origin + math.floor((from_x - origin) / strip.tile_w) * strip.tile_w
-  local bottom = strip.y - strip.h / 2
-  for row = 0, math.ceil(strip.h / tile_h) - 1 do
-    for x = left, to_x, strip.tile_w do
-      spawn(strip.image, x + strip.tile_w / 2, bottom + (row + 0.5) * tile_h, strip.z, strip.tile_w, tile_h)
-    end
-  end
-end
-
--- The test probe smoke-html5.mjs reads. A release engine drops print(), so on the web it goes
--- straight to the browser console.
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
--- Where streamed paintings come from: the page's own directory on the web, tiny.art_base on native.
-local function art_base()
-  if html5 then return html5.run("document.baseURI.replace(/[^/]*$/, '')") end
-  return sys.get_config_string("tiny.art_base", "http://localhost:8080/")
+local function ms(from, to) return math.floor((to - from) * 1000 + 0.5) end
+
+-- Sprites are SIZE_MODE_MANUAL, so their size is set in world units and the @2x art's pixels never matter.
+-- image nil: the sprite starts hidden (a streamed painting, over its placeholder). Returns id, sprite url.
+local function spawn(image, x, y, z, w, h)
+  local id = factory.create("#items", vmath.vector3(x, y, z))
+  local url = msg.url(nil, id, "sprite")
+  go.set(url, "size", vmath.vector3(w, h, 0))
+  if image then sprite.play_flipbook(url, image) else msg.post(url, "disable") end
+  return id, url
 end
 
--- Fetches one painting, decodes it and shows it on its (hidden) sprite. Any failure leaves the slot
--- empty; taps still hit it, since picking reads the fixture rectangle and the bundled masks.
-local function stream(self, it, url)
-  local started = socket.gettime()
-  local function fail(why)
-    probe("TM_ART_FAIL " .. it.name .. " " .. why)
+-- The page's own directory on the web; on native a configured HTTPS address, or nil (no network art).
+local function base(key)
+  if html5 then return html5.run("document.baseURI.replace(/[^/]*$/, '')") end
+  local b = sys.get_config_string(key, "")
+  return b:match("^https://") and b or nil
+end
+
+local function load_json(path)
+  local data = sys.load_resource(path)
+  return data and json.decode(data)
+end
+
+-- Art: fetch, then decode and upload in later frames (lua/art.lua decides which and when) --------------
+
+local function release_art(self, slot)
+  if slot.texture then
+    resource.release(slot.texture.atlas)
+    resource.release(slot.texture.path)
+    self.stats.texture_bytes = self.stats.texture_bytes - slot.texture.bytes
+    slot.texture = nil
   end
-  http.request(Art.url(self.art_base, it.remote), "GET", function(_, _, response)
-    if response.status ~= 200 then return fail("http " .. tostring(response.status)) end
-    -- Flipped: the decoded rows run top-down, a texture's bottom-up.
-    local img = image.load_buffer(response.response, { flip_vertically = true })
-    if not img then return fail("decode") end
-    local ok, err = pcall(function()
-      local texture = "/pieces/" .. it.name .. ".texturec"
-      resource.create_texture(texture, {
-        width = img.width, height = img.height, type = graphics.TEXTURE_TYPE_2D,
-        format = img.type == image.TYPE_RGB and graphics.TEXTURE_FORMAT_RGB or graphics.TEXTURE_FORMAT_RGBA,
-      }, img.buffer)
-      go.set(url, "image", resource.create_atlas("/pieces/" .. it.name .. ".texturesetc", Art.atlas(it.name, texture, img.width, img.height)))
-      sprite.play_flipbook(url, it.name)
-      msg.post(url, "enable")
-    end)
-    if not ok then return fail(tostring(err)) end
-    -- Logged from the next update, the frame it is first drawn in.
-    self.shown[#self.shown + 1] = { name = it.name, started = started }
+end
+
+local function fetch(self, job)
+  local gen, room_gen = job.gen, Session.gen
+  http.request(Art.url(self.art_base, Art.tier_path(job.it.remote, Art.CONFIG.tiers[job.tier])), "GET", function(_, _, response)
+    if room_gen ~= Session.gen then return end -- this room was left; the queue is gone with it
+    local body = response.status == 200 and response.response or ""
+    if not self.art:fetched(job, gen, self.clock.now(), response.status, #body) then
+      return probe("TM_ART_STALE " .. job.name)
+    end
+    if job.state == "fetched" then job.body = body end
+    if job.state == "failed" then probe("TM_ART_FAIL " .. job.name .. " " .. job.why) end
   end)
 end
 
-function init(self)
-  msg.post(".", "acquire_input_focus")
-  local world = fixture.world
-  self.min_x, self.max_x = world.minX, world.maxX
-  self.items = fixture.items
-  self.bunny = fixture.bunny
+local function art_step(self, job)
+  local slot = self.spawned[job.key]
+  local t0 = self.clock.now()
+  if job.state == "decoding" then
+    -- Flipped: the decoded rows run top-down, a texture's bottom-up. Premultiplied, as the sprite
+    -- material blends and as bob prepares atlas art; straight alpha left a bright halo on soft edges.
+    local img = image.load_buffer(job.body, { flip_vertically = true, premultiply_alpha = true })
+    job.body, job.img = nil, img
+    self.art:decoded(job, job.gen, self.clock.now(), img ~= nil, ms(t0, self.clock.now()))
+  else
+    local img, it = job.img, job.it
+    job.img = nil
+    local ok, err = pcall(function()
+      local path = "/pieces/" .. it.name .. ".texturec"
+      local rgb = img.type == image.TYPE_RGB
+      resource.create_texture(path, {
+        width = img.width, height = img.height, type = graphics.TEXTURE_TYPE_2D,
+        format = rgb and graphics.TEXTURE_FORMAT_RGB or graphics.TEXTURE_FORMAT_RGBA,
+      }, img.buffer)
+      local atlas = resource.create_atlas("/pieces/" .. it.name .. ".texturesetc", Art.atlas(it.name, path, img.width, img.height))
+      slot.texture = { path = path, atlas = "/pieces/" .. it.name .. ".texturesetc", bytes = img.width * img.height * (rgb and 3 or 4) }
+      self.stats.texture_bytes = self.stats.texture_bytes + slot.texture.bytes
+      go.set(slot.url, "image", atlas)
+      sprite.play_flipbook(slot.url, it.name)
+      msg.post(slot.url, "enable")
+      -- Its soft frame edge would show the placeholder's edge through it.
+      if slot.placeholder_url then msg.post(slot.placeholder_url, "disable") end
+    end)
+    self.art:uploaded(job, job.gen, self.clock.now(), ok, ms(t0, self.clock.now()), ok and nil or tostring(err))
+    if ok then
+      job.size = img.width .. "x" .. img.height
+      self.shown[#self.shown + 1] = job -- logged from the next update, the frame it is first drawn in
+    end
+  end
+  if job.state == "failed" then probe("TM_ART_FAIL " .. job.name .. " " .. job.why) end
+end
 
+-- Pages --------------------------------------------------------------------------------------------
+
+local function rebuild(self)
+  self.layout, self.gallery = Hall.build(self.hall)
+  self.max_x = self.layout.totalLength
+end
+
+local function request_page(self)
+  if not self.api_base then return end
+  local h = self.hall
+  h.loading = true
+  local after, room_gen = h.next_index, Session.gen
+  local url = ("%sapi/hall?after=%d&limit=%d%s"):format(self.api_base, after, PAGE_SIZE, h.epoch and ("&epoch=" .. h.epoch) or "")
+  http.request(url, "GET", function(_, _, response)
+    if room_gen ~= Session.gen then return end
+    local ok, page = pcall(json.decode, response.response or "")
+    if response.status ~= 200 or not ok or type(page) ~= "table" then
+      h.loading = false
+      self.page_failures = self.page_failures + 1
+      -- A failed page ends the walk where it is; the next attempt waits for the camera to move on.
+      self.page_retry_x = self.t.camera_x + RADIUS
+      return probe(("TM_PAGE_FAIL %d %s"):format(after, tostring(response.status)))
+    end
+    if h:add_page(page) == "reset" then probe("TM_PAGE_RESET " .. tostring(page.epochId)) end
+    rebuild(self)
+    probe(("TM_PAGE %d slots=%d total=%.2f"):format(after, #h:known(), self.layout.totalLength))
+  end)
+end
+
+-- The window -----------------------------------------------------------------------------------------
+
+local function despawn(self, key)
+  local slot = self.spawned[key]
+  if slot.job and self.art:cancel(slot.job, self.clock.now()) then
+    self.stats.cancelled = self.stats.cancelled + 1
+    probe("TM_ART_CANCEL " .. slot.job.name)
+  end
+  release_art(self, slot)
+  go.delete(slot.id)
+  if slot.placeholder_id then go.delete(slot.placeholder_id) end
+  self.spawned[key] = nil
+end
+
+local function sync_window(self, cx)
+  local want = {}
+  for _, it in ipairs(Hall.near(self.gallery, cx, RADIUS)) do want[it.key] = it end
+  for key, slot in pairs(self.spawned) do
+    local w = want[key]
+    -- Gone from the window, or a different item under the same key (the hall reset to a new epoch).
+    if not w or w.name ~= slot.it.name or w.x ~= slot.it.x or w.y ~= slot.it.y then despawn(self, key) end
+  end
+  local ww, wh = window.get_size()
+  local px_per_unit = wh / Camera.frustum_height(ww, wh)
+  for key, it in pairs(want) do
+    if not self.spawned[key] then
+      local slot = { it = it }
+      if it.placeholder then slot.placeholder_id, slot.placeholder_url = spawn(it.placeholder, it.x, it.y, it.z - 0.001, it.w, it.h) end
+      slot.id, slot.url = spawn(not it.remote and it.name or nil, it.x, it.y, it.z, it.w, it.h)
+      if it.interactive and it.mask ~= false then hit.load(it.name) end
+      if it.remote and self.art_base then
+        slot.job = self.art:add({ key = key, name = it.name, x = it.x, it = it,
+          need_px = math.max(it.w, it.h) * px_per_unit, aspect = math.min(it.w, it.h) / math.max(it.w, it.h) }, self.clock.now())
+        if not slot.job then probe("TM_ART_FAIL " .. it.name .. " no tier fits the caps") end
+      end
+      self.spawned[key] = slot
+    end
+  end
+  -- Taps pick among the lobby and what stands in the window.
+  local items = {}
+  for _, it in ipairs(fixture.items) do items[#items + 1] = it end
+  for _, slot in pairs(self.spawned) do items[#items + 1] = slot.it end
+  table.sort(items, function(a, b) if a.z ~= b.z then return a.z < b.z end return a.x < b.x end)
+  self.items = items
+end
+
+-- Backdrop strips repeat every tile_w (anchored at pattern_origin_x, as backdrop.ts anchors its
+-- textures); only the columns within the window exist.
+local function sync_backdrop(self, cx)
+  local origin = fixture.backdrop.pattern_origin_x
+  local keep = {}
+  for s, strip in ipairs(fixture.backdrop) do
+    local tile_h = strip.tile_h or strip.h
+    local bottom = strip.y - strip.h / 2
+    local first = math.floor((cx - RADIUS - origin) / strip.tile_w)
+    local last = math.floor((cx + RADIUS - origin) / strip.tile_w)
+    for col = first, last do
+      for row = 0, math.ceil(strip.h / tile_h) - 1 do
+        local key = s .. ":" .. col .. ":" .. row
+        keep[key] = true
+        if not self.tiles[key] then
+          self.tiles[key] = spawn(strip.image, origin + (col + 0.5) * strip.tile_w, bottom + (row + 0.5) * tile_h, strip.z, strip.tile_w, tile_h)
+        end
+      end
+    end
+  end
+  for key, id in pairs(self.tiles) do
+    if not keep[key] then go.delete(id); self.tiles[key] = nil end
+  end
+end
+
+-- Room lifecycle ---------------------------------------------------------------------------------------
+
+function init(self)
+  -- Input reaches this room through its proxy (main/rooms.script holds the focus there) and then this.
+  msg.post(".", "acquire_input_focus")
+  self.clock = Clock.new(socket.gettime)
+  self.min_x = fixture.world.minX
+  self.bunny = fixture.bunny
   self.t = Traversal.new()
-  self.t:reset(world.start_x)
+  self.t:reset(fixture.world.start_x)
   self.facing = Traversal.FIRST_FACING
   self.last_x = self.t.x
+  self.pointer = Pointer.new()
+  self.stats = { texture_bytes = 0, cancelled = 0 }
+  self.page_failures = 0
 
-  for _, strip in ipairs(fixture.backdrop) do
-    tile(strip, fixture.backdrop.pattern_origin_x, self.min_x - BACKDROP_MARGIN, self.max_x + BACKDROP_MARGIN)
-  end
-  self.streamed = {}
-  for _, it in ipairs(self.items) do
-    local url = spawn(not it.remote and it.name or nil, it.x, it.y, it.z, it.w, it.h)
-    if it.remote then self.streamed[#self.streamed + 1] = { it = it, url = url } end
+  for _, it in ipairs(fixture.items) do
+    spawn(it.name, it.x, it.y, it.z, it.w, it.h)
     if it.interactive and it.mask ~= false then hit.load(it.name) end
   end
-  self.shown = {}
+  self.hall = Hall.new(load_json(BUNDLED .. "doors.json"))
+  self.hall:add_page(load_json(BUNDLED .. "after-0.json"))
+  rebuild(self)
+  self.spawned, self.tiles, self.shown = {}, {}, {}
+  self.art = Art.queue(Art.CONFIG)
+  self.hooks = html5 and Session.hooks
 
   -- On the web, lower the canvas resolution when frames run slow, as the web hall does. The loader
   -- sizes the canvas (and the engine its display scale) from Module.getPixelRatio, re-read on resize.
@@ -115,32 +255,49 @@ function init(self)
     end, tonumber(html5.run("window.devicePixelRatio")) or 1)
   end
 
-  -- A lost window keeps no keys held down, as the web visitor's blur handler does.
-  window.set_listener(function(_, event)
-    if event == window.WINDOW_EVENT_FOCUS_LOST then self.t:release_keys() end
+  -- A lost window or a suspend keeps no keys held and ends a drag where it is. A resize (the quality
+  -- governor's included) keeps both, with the drag carried into the new pixel coordinates.
+  self.size = { window.get_size() }
+  window.set_listener(function(_, event, data)
+    if event == window.WINDOW_EVENT_FOCUS_LOST or event == window.WINDOW_EVENT_ICONFIED then
+      self.t:release_keys()
+      if Pointer.interrupt(self.pointer) then self.t:cancel_drag() end
+    elseif event == window.WINDOW_EVENT_RESIZED and self.size[1] > 0 and self.size[2] > 0 then
+      local fx, fy = data.width / self.size[1], data.height / self.size[2]
+      Pointer.rescale(self.pointer, fx, fy)
+      self.t:rescale_pointer(fx)
+      self.size = { data.width, data.height }
+    end
   end)
 end
 
+function final(self)
+  for key in pairs(self.spawned) do release_art(self, self.spawned[key]) end
+  probe(("TM_STATS final texture_bytes=%d"):format(self.stats.texture_bytes))
+end
+
 function update(self, dt)
+  local now = self.clock.now()
   self.age = self.age + dt
-  -- Paintings are fetched once the lobby has drawn its first frame, so they never delay it.
   self.frames = (self.frames or 0) + 1
-  if self.streamed and self.frames > 1 then
-    self.art_base = art_base()
-    for _, s in ipairs(self.streamed) do stream(self, s.it, s.url) end
-    self.streamed = nil
+  -- Art and pages start once the lobby has drawn its first frame, so they never delay it.
+  if self.frames == 2 then
+    self.art_base = base("tiny.art_base")
+    self.api_base = base("tiny.api_base")
+    if not self.art_base then probe("TM_ART_FAIL all no art base") end
   end
   for i = #self.shown, 1, -1 do
-    local s = table.remove(self.shown, i)
-    probe(("TM_ART %s %d"):format(s.name, (socket.gettime() - s.started) * 1000))
+    local j = table.remove(self.shown, i)
+    probe(("TM_ART %s %d fetch=%d decode=%d upload=%d present=%d tier=%d size=%s queued=%d"):format(j.name, ms(j.added, now),
+      ms(j.requested, j.responded), j.decode_ms, j.upload_ms, ms(j.ended, now), Art.CONFIG.tiers[j.tier], j.size, ms(j.added, j.requested)))
   end
   if self.quality then self.quality.sample(dt * 1000, self.age > SETTLE_SECONDS) end
+
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)
   local vw = fh * ww / wh
   local t = self.t
   t:set_view(vw / ww, vw)
-
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
   local cx = Camera.bounded_x(t.camera_x, vw, self.min_x, self.max_x)
@@ -151,6 +308,17 @@ function update(self, dt)
   -- window.get_size() and action.screen_x are device pixels, but a fixed orthographic camera measures
   -- the window in display-scaled pixels (CSS pixels on the web): at devicePixelRatio 3, divide by 3.
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
+
+  if self.frames >= 2 then
+    if self.hall:wants_page(cx, self.layout) and cx >= (self.page_retry_x or -math.huge) then request_page(self) end
+    sync_window(self, cx)
+    sync_backdrop(self, cx)
+    local work = self.art:frame(now, cx, self.pressed)
+    for _, job in ipairs(work.timed_out) do probe("TM_ART_FAIL " .. job.name .. " timeout") end
+    for _, job in ipairs(work.fetch) do fetch(self, job) end
+    for _, job in ipairs(work.step) do art_step(self, job) end
+  end
+  self.pressed = false
 
   local facing = dt > 0 and Traversal.face(self.facing, (t.x - self.last_x) / dt) or self.facing
   if facing ~= self.facing then
@@ -163,6 +331,26 @@ function update(self, dt)
   go.set_position(vmath.vector3(t.x, b.centerY + t.height, b.z), "bunny")
   go.set("bunny#sprite", "size", vmath.vector3(b.width * (1 - pose.squash), b.height * (1 + pose.squash), 0))
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
+
+  if self.hooks then
+    if now - (self.stats_at or 0) >= 1 then
+      self.stats_at = now
+      local tiles = 0
+      for _ in pairs(self.tiles) do tiles = tiles + 1 end
+      local spawned = 0
+      for _ in pairs(self.spawned) do spawned = spawned + 1 end
+      probe(("TM_STATS texture_bytes=%d queue=%d cancelled=%d spawned=%d tiles=%d slots=%d camera=%.2f heap=%s"):format(self.stats.texture_bytes,
+        #self.art.jobs, self.stats.cancelled, spawned, tiles, #self.hall:known(), cx, html5.run("Module.HEAP8.length")))
+    end
+    msg.post("@render:", "draw_debug_text", { text = ("tex %.1f MB  queue %d  cancelled %d  slots %d"):format(self.stats.texture_bytes / 1e6,
+      #self.art.jobs, self.stats.cancelled, #self.hall:known()), position = vmath.vector3(20, 60, 0), color = vmath.vector4(1, 1, 1, 1) })
+    local hook = html5.run("var h=window.__tmHook||'';window.__tmHook='';h")
+    if hook == "leave" then
+      for _, job in ipairs(self.art:cancel_all(now)) do probe("TM_ART_CANCEL " .. job.name) end
+    elseif hook == "enter" then
+      for key in pairs(self.spawned) do despawn(self, key) end
+    end
+  end
 end
 
 function on_input(self, action_id, action)
@@ -173,27 +361,27 @@ function on_input(self, action_id, action)
   elseif action_id == JUMP then
     if action.pressed then t:jump() end
   elseif action_id == PRESS then
+    local slop = TAP_PX * window.get_display_scale()
     if action.pressed then
+      self.pressed = true
+      Pointer.press(self.pointer, action.screen_x, action.screen_y)
       t:press(action.screen_x)
-      self.down_x, self.down_y = action.screen_x, action.screen_y
     elseif action.released then
-      t:release()
-      local slop = TAP_PX * window.get_display_scale()
-      if self.down_x and math.abs(action.screen_x - self.down_x) < slop
-        and math.abs(action.screen_y - self.down_y) < slop then
+      local what = Pointer.release(self.pointer, action.screen_x, action.screen_y, slop)
+      if what then t:release() end
+      if what == "tap" then
         local ww, wh = window.get_size()
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
-        local item = hit.pick(self.items, wx, wy)
+        local item = hit.pick(self.items or fixture.items, wx, wy)
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
       end
     end
   elseif action_id == nil then
-    -- A press that wandered past the slop is a drag, even if it ends back where it began.
-    local slop = TAP_PX * window.get_display_scale()
-    if self.down_x and (math.abs(action.screen_x - self.down_x) >= slop or math.abs(action.screen_y - self.down_y) >= slop) then
-      self.down_x = nil
+    if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then
+      -- %.0f: an epoch in ms overflows %d, which is 32-bit in HTML5 Lua.
+      if self.hooks then probe(("TM_IN %.0f"):format(socket.gettime() * 1000)) end
+      t:drag(action.screen_x)
     end
-    t:drag(action.screen_x)
   end
 end

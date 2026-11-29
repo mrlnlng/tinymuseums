@@ -1,0 +1,35 @@
+# apps/visitor-defold on every change: plain-Lua tests, the HTML5 release build and the headless smoke test.
+name: defold
+on:
+  push:
+    paths: ['apps/visitor-defold/**', '.github/workflows/defold.yml']
+  pull_request:
+    paths: ['apps/visitor-defold/**', '.github/workflows/defold.yml']
+
+jobs:
+  html5:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/visitor-defold
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.2'
+          cache: npm
+      - name: Install repo dependencies (playwright, sharp)
+        working-directory: .
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Lua tests
+        run: scripts/test.sh
+      - name: HTML5 release build
+        run: scripts/build.sh html5
+      - name: Smoke test
+        run: node scripts/smoke-html5.mjs dist/html5/TinyMuseums out/smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: defold-smoke-${{ github.sha }}
+          path: apps/visitor-defold/out/smoke
+          retention-days: 7

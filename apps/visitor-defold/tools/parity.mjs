@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { isPaintedAt, pickPainted, registerSpriteMask } from '../../web/src/features/hall/scene/hit.ts'
+import { fixtureLua } from '../scripts/fixture-hall.mjs'
 
 const tools = dirname(fileURLToPath(import.meta.url))
 const app = join(tools, '..')
@@ -68,6 +69,10 @@ for (const name of names) {
 const STEP = 0.01
 const Y0 = -0.5
 const Y1 = 4.3
+// The bundled first hall page and the hall doors: lua/hall.lua lays the gallery out from these.
+const pageDir = join(app, 'assets/hall-pages/epoch-33')
+const firstPage = JSON.parse(readFileSync(join(pageDir, 'after-0.json'), 'utf8'))
+const hallDoorsJson = JSON.parse(readFileSync(join(pageDir, 'doors.json'), 'utf8'))
 const lua = `
 package.path = ${JSON.stringify(app + '/?.lua')} .. ";" .. package.path
 local hit = require "main.hit"
@@ -76,6 +81,7 @@ hit.loader = function(path)
   local s = f:read("*a"); f:close(); return s
 end
 local fixture = require "main.fixture"
+${fixtureLua()}
 local out = { string.format("world %.17g %.17g %.17g\\n", fixture.world.minX, fixture.world.maxX, fixture.world.bay_width) }
 for _, it in ipairs(fixture.items) do
   out[#out + 1] = string.format("%s %.17g %.17g %.17g %.17g %.17g\\n", it.name, it.x, it.y, it.w, it.h, it.z)
@@ -117,8 +123,9 @@ const list = lines.map((line, k) => {
 })
 const items = Object.fromEntries(list.map((it) => [it.name, it]))
 const { door, 'help-center': booth, 'help-cat-1': cat } = items
-const paintings = list.filter((it) => it.name.startsWith('piece-'))
-const pedestals = list.filter((it) => it.name.startsWith('pedestal-'))
+const paintings = list.filter((it) => it.name.startsWith('piece-')).sort((a, b) => a.x - b.x)
+const pedestals = list.filter((it) => it.name.startsWith('pedestal-')).sort((a, b) => a.x - b.x)
+// The pedestal masks the picks need (hit.lua loads them as hall.script spawns them).
 const uvOf = (it, wx, wy) => [(wx - (it.x - it.w / 2)) / it.w, (wy - (it.y - it.h / 2)) / it.h]
 const inside = ([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1
 // Stand-in for three's Raycaster from an orthographic camera at z = 24: planes under the point, by distance.
@@ -134,8 +141,8 @@ const raycaster = (wx, wy) => ({ intersectObjects: (meshes) => intersect(wx, wy,
 // loads first (CONFIG.loading.sliceSize 6: slots 0-5, px sizes from the DB) and the local published hall doors.
 const { computeLayout, hallDoorSpan } = await import('../../web/src/features/hall/scene/layout.ts')
 const { CONFIG } = await import('../../web/src/features/hall/scene/config.ts')
-const slicePx = [[821, 1160], [821, 1160], [1160, 821], [821, 1160], [821, 1160], [1160, 821]]
-const hallDoors = [{ x: -3.6, style: 'gallery', scale: 1, under: false }, { x: 17.3, style: 'forest', scale: 0.3, under: true }]
+const slicePx = firstPage.slots.map((s) => [s.display.canvas.w * 400, s.display.canvas.h * 400])
+const hallDoors = hallDoorsJson.map(({ x, style, scale, under }) => ({ x, style, scale, under }))
 const layout = computeLayout(slicePx.map(([w]) => (w / 400) * CONFIG.piece.scale), false, hallDoors.map(hallDoorSpan))
 const layoutErrors = []
 const expect = (what, got, want) => got !== want && layoutErrors.push(`${what}: fixture ${got}, layout.ts ${want}`)
@@ -148,6 +155,42 @@ paintings.forEach((it, i) => {
 expect('pedestal x', pedestals[0].x, layout.pedestalX[0])
 expect('gallery-1 end (maxX)', maxX, layout.rooms.find((room) => room.key === 'gallery-1').endX)
 expect('pedestals in gallery-1', pedestals.length, layout.pedestalX.filter((x) => x < maxX).length)
+
+// lua/layout.lua against layout.ts on seeded random halls: painting widths, completeness and doors
+// (beside and under paintings). Every number must match exactly (%.17g round trip).
+let seed = 7
+const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+const halls = Array.from({ length: 400 }, () => {
+  const widths = Array.from({ length: Math.floor(rnd() * 60) }, () => 1.2 + rnd() * 3)
+  const doors = Array.from({ length: Math.floor(rnd() * 4) }, () => ({ x: -3 + rnd() * 120, width: 0.6 + rnd() * 2.5, ...(rnd() < 0.3 ? { top: 0.3 + rnd() * 0.8 } : {}) }))
+  return { widths, complete: rnd() < 0.5, doors }
+})
+const num = (v) => (v === null || v === undefined ? 'nil' : Number.isFinite(v) ? v.toPrecision(17) : 'inf')
+const flatLayout = (l) => [...l.centerX, '|', ...l.lift, '|', ...l.pedestalX, '|', l.totalLength, l.giftShopX, l.cafeX, l.guestBoardX, '|',
+  ...l.rooms.flatMap((r) => [r.key, r.startX, r.endX])].map((v) => (typeof v === 'string' ? v : num(v))).join(' ')
+const luaSrc = `package.path = "${app}/?.lua;" .. package.path
+local L = require "lua.layout"
+local function num(v) if v == nil then return "nil" elseif v == math.huge or v == -math.huge then return "inf" else return string.format("%.17g", v) end end
+local halls = {${halls.map((h) => `{w={${h.widths.map((w) => w.toPrecision(17)).join(',')}},c=${h.complete},d={${h.doors.map((d) => `{x=${d.x.toPrecision(17)},width=${d.width.toPrecision(17)}${d.top !== undefined ? `,top=${d.top.toPrecision(17)}` : ''}}`).join(',')}}}`).join(',\n')}}
+for _, h in ipairs(halls) do
+  local l = L.compute(h.w, h.c, h.d)
+  local out = {}
+  for _, v in ipairs(l.centerX) do out[#out + 1] = num(v) end; out[#out + 1] = "|"
+  for _, v in ipairs(l.lift) do out[#out + 1] = num(v) end; out[#out + 1] = "|"
+  for _, v in ipairs(l.pedestalX) do out[#out + 1] = num(v) end; out[#out + 1] = "|"
+  for _, v in ipairs({ l.totalLength, l.giftShopX or false, l.cafeX or false, l.guestBoardX or false }) do out[#out + 1] = v and num(v) or "nil" end; out[#out + 1] = "|"
+  for _, r in ipairs(l.rooms) do out[#out + 1] = r.key; out[#out + 1] = num(r.startX); out[#out + 1] = num(r.endX) end
+  print(table.concat(out, " "))
+end`
+const luaLines = execFileSync(luajit, ['-'], { input: luaSrc, encoding: 'utf8', maxBuffer: 1 << 26 }).trim().split('\n')
+const normalize = (line) => line.split(' ').map((t) => (/^-?[\d.]+(e[-+]?\d+)?$/i.test(t) ? String(Number(t)) : t)).join(' ')
+let layoutPortDiff = 0
+halls.forEach((h, i) => {
+  const want = normalize(flatLayout(computeLayout(h.widths, h.complete, h.doors)))
+  const got = normalize(luaLines[i] ?? '')
+  if (want !== got) { layoutPortDiff++; if (layoutPortDiff <= 3) layoutErrors.push(`random hall ${i}: lua ${got.slice(0, 160)} | ts ${want.slice(0, 160)}`) }
+})
+console.log(`layout port: ${halls.length} random halls, lua/layout.lua vs layout.ts, ${layoutPortDiff} differences`)
 
 let tsPicks = ''
 let throughBooth = 0

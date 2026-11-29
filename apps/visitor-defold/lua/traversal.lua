@@ -90,6 +90,18 @@ function M:release()
   self.velocity = clamp(self.drag_velocity, -C.move.maxScrollSpeed, C.move.maxScrollSpeed)
 end
 
+-- The canvas changed width by factor f (new / old device pixels) mid-drag: the next move is measured
+-- from the same finger position in the new pixels, so the camera does not jump.
+function M:rescale_pointer(f)
+  if self.dragging and self.last_pointer_x then self.last_pointer_x = self.last_pointer_x * f end
+end
+
+-- A drag cut off by focus loss or suspend: it stops where it is, with no fling.
+function M:cancel_drag()
+  self.dragging = false
+  self.velocity, self.drag_velocity = 0, 0
+end
+
 function M:set_suspended(suspended)
   self.suspended = suspended
   if suspended then

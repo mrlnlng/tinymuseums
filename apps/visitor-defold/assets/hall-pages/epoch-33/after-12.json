@@ -1,0 +1,283 @@
+{
+ "epochId": 33,
+ "slots": [
+  {
+   "index": 12,
+   "display": {
+    "pieceId": "2b9c28c0-7aac-4170-93a5-99f94cf28040",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Ducks on a Swim",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "Favorite parts of summers is going sea life spotting during my runs around the beach. So far, only ducks and seals 🦭",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/2b9c28c0-7aac-4170-93a5-99f94cf28040/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/2b9c28c0-7aac-4170-93a5-99f94cf28040/frame/v6.avif",
+     "thumbhash": "3MiJJAorCXV4J7d3iH/Y+IiNgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 13,
+   "display": {
+    "pieceId": "a4a7bf3c-7ae6-4373-9ae9-48a1fabcab35",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Mount Rainier",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "I’ve been able to explore so many hikes over the summers I’ve spent in the West Coast. Mount Rainier might be one of my favorite ones. Meadows, waterfalls and snowy peaks… a list of my favorite things ₊˚⊹",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/a4a7bf3c-7ae6-4373-9ae9-48a1fabcab35/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/a4a7bf3c-7ae6-4373-9ae9-48a1fabcab35/frame/v6.avif",
+     "thumbhash": "2QmGFAYrCKdnOJiElgyH+HaNgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 14,
+   "display": {
+    "pieceId": "696e52ce-b797-4714-a606-8502f2456e12",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Evenings at the Aquarium",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "Jiji’s ideal date involves a bouquet of roses and a few … goldfish? •⩊•",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/696e52ce-b797-4714-a606-8502f2456e12/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/696e52ce-b797-4714-a606-8502f2456e12/frame/v6.avif",
+     "thumbhash": "GDmGJAQrGWaoBodqhk+3+XOLgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 15,
+   "display": {
+    "pieceId": "69b1cf99-323d-49d3-a0dc-d71091f6a0a1",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Sailor’s Midnight Blossoms",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "At night, the cherry blossom blooms .✦ ݁˖ Somewhere along the rainy days, the cherry blossoms bloomed. An annual piece inspired by my favorite tree ft. Sailor Moon .ᐟ",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/69b1cf99-323d-49d3-a0dc-d71091f6a0a1/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/69b1cf99-323d-49d3-a0dc-d71091f6a0a1/frame/v6.avif",
+     "thumbhash": "lwiGJAYrKNdYR4dwh6/3+H2PgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 16,
+   "display": {
+    "pieceId": "fd579f72-0e63-48f7-8f8f-2fbe9f698aca",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Snoopy!",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "Cue the charlie brown thanksgiving special 📺 there’s something nostalgic yet timeless about snoopy comics that i wanted to capture in this piece ⭑.ᐟ",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/fd579f72-0e63-48f7-8f8f-2fbe9f698aca/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/fd579f72-0e63-48f7-8f8f-2fbe9f698aca/frame/v6.avif",
+     "thumbhash": "2ViGHAQrCCenCLeNjB+3iICGgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 17,
+   "display": {
+    "pieceId": "cbd143f2-d481-4fd3-963d-5ddbd1d9adb0",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Catbus by the Cherry Blossoms",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "The cherry blossoms were in full bloom in May and people brought out their pets to see them. I spotted a cute cat in the blossoms and i couldn’t resist making a piece about it 🐈",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/cbd143f2-d481-4fd3-963d-5ddbd1d9adb0/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/cbd143f2-d481-4fd3-963d-5ddbd1d9adb0/frame/v6.avif",
+     "thumbhash": "H1qKFAQrCJd4F8d1egrmh3+HgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 18,
+   "display": {
+    "pieceId": "c3a83921-41e9-462f-934d-8dcd3274d17e",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Seal Friends",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "🦭 Inspired by my last trip to hawaii! found crabs, turtles and chickens by the beach, but the seals which I most wanted to see were an offshore island away… maybe next time :3",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/c3a83921-41e9-462f-934d-8dcd3274d17e/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/c3a83921-41e9-462f-934d-8dcd3274d17e/frame/v6.avif",
+     "thumbhash": "3QiKJAYrB2iHGLiIeF+39nOJgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 19,
+   "display": {
+    "pieceId": "d2733385-731a-4bfa-aa0a-5cf3e82e94a2",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Spa Day",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "Jiji needs a break after his Halloween shift…",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/d2733385-731a-4bfa-aa0a-5cf3e82e94a2/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/d2733385-731a-4bfa-aa0a-5cf3e82e94a2/frame/v6.avif",
+     "thumbhash": "lfiFJAYrCCenCJeLez/Y+HeOgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 20,
+   "display": {
+    "pieceId": "d6dadb67-c09f-42ad-8cf0-c6053b262a1b",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Kirby’s Disco Party",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "Get ready to party on the dance floor! Waddle dee found something Sparklyy on their adventure 🪩🕺",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/d6dadb67-c09f-42ad-8cf0-c6053b262a1b/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/d6dadb67-c09f-42ad-8cf0-c6053b262a1b/frame/v6.avif",
+     "thumbhash": "oVqKDAIrCHeHKLd3dgon9neMgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 21,
+   "display": {
+    "pieceId": "b86c886a-727b-49a7-a6e4-570d5e8decce",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Lily of the Valley",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "One of the most under appreciated flowers: Lily of the Valley. It’s small but if you ever stumble upon one, consider yourself lucky 🍀",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/b86c886a-727b-49a7-a6e4-570d5e8decce/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/b86c886a-727b-49a7-a6e4-570d5e8decce/frame/v6.avif",
+     "thumbhash": "3xmKFAQrB4h4J7d1iF749ouOgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 22,
+   "display": {
+    "pieceId": "49f35f21-eb9f-47f7-8546-cc66dd256d5b",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Sophie and Calcifer",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "\"A heart's a heavy burden.\" - Sophie in “Howl’s Moving Castle”",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/49f35f21-eb9f-47f7-8546-cc66dd256d5b/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/49f35f21-eb9f-47f7-8546-cc66dd256d5b/frame/v6.avif",
+     "thumbhash": "GemJHAgrCXV5JrZnim/Y93aNgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 23,
+   "display": {
+    "pieceId": "d808e6c3-b0f6-4ad0-9ad2-7c1d3f26ce59",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Howl and the Falling Star",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "One of the many magical scenes from Howl and Calcifer that captivated me. The animation, the colors are simply chef-kiss.",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/d808e6c3-b0f6-4ad0-9ad2-7c1d3f26ce59/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/d808e6c3-b0f6-4ad0-9ad2-7c1d3f26ce59/frame/v6.avif",
+     "thumbhash": "nimKDAQrCYZoF8eF6v6G6n+KgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  }
+ ],
+ "nextIndex": 24,
+ "totalSlots": 26
+}

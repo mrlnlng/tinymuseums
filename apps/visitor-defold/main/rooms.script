@@ -1,0 +1,65 @@
+-- The room controller, in the bootstrap collection that stays loaded all session. Each room is a
+-- collection proxy: load, wait for proxy_loaded, enable, and on leaving disable, final, unload. Only
+-- one room is entered at a time; requests while a change is under way are queued. The input focus
+-- sits here, so input reaches only the enabled room. Session.gen moves on every change, so a late
+-- callback from a room that was left can tell it is stale.
+local Session = require "main.session"
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function step(self)
+  if self.busy or #self.pending == 0 then return end
+  local want = table.remove(self.pending, 1)
+  if want == self.room then return step(self) end
+  self.busy = true
+  Session.gen = Session.gen + 1
+  if self.room then
+    self.next_room = want
+    msg.post("#" .. self.room, "disable")
+    msg.post("#" .. self.room, "final")
+    msg.post("#" .. self.room, "unload")
+  else
+    self.loading = want
+    msg.post("#" .. want, "async_load")
+  end
+end
+
+function init(self)
+  msg.post(".", "acquire_input_focus")
+  self.pending, self.room = {}, nil
+  self.cycles = 0
+  Session.enter = function(room) self.pending[#self.pending + 1] = room; step(self) end
+  Session.leave = function() self.pending[#self.pending + 1] = false; step(self) end
+  Session.enter("hall")
+end
+
+function on_message(self, message_id, message, sender)
+  if message_id == hash("proxy_loaded") then
+    msg.post(sender, "enable")
+    self.room, self.loading, self.busy = self.loading, nil, false
+    probe("TM_ROOM enter " .. self.room .. " " .. Session.gen)
+    step(self)
+  elseif message_id == hash("proxy_unloaded") then
+    probe("TM_ROOM left " .. self.room .. " " .. Session.gen)
+    self.room = nil
+    self.cycles = self.cycles + 1
+    local nxt = self.next_room
+    self.next_room = nil
+    if nxt then
+      self.loading = nxt
+      msg.post("#" .. nxt, "async_load")
+    else
+      self.busy = false
+      step(self)
+    end
+  end
+end
+
+-- Test builds (tiny.test_hooks = 1): window.__tmRoom = "leave" | "enter" drives the controller.
+function update(self)
+  if not (html5 and Session.hooks) then return end
+  local cmd = html5.run("var r=window.__tmRoom||'';window.__tmRoom='';r")
+  if cmd == "leave" then Session.leave() elseif cmd == "enter" then Session.enter("hall") end
+end

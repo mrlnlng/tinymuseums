@@ -1,4 +1,4 @@
--- The slice of apps/web/src/features/hall/scene/config.ts that movement and the camera read.
+-- The slice of apps/web/src/features/hall/scene/config.ts that movement, the camera and the hall layout read.
 -- Values are copied verbatim; keep them in step with the TS until the web visitor is retired.
 return {
   world = { viewHeight = 6.4, minVisibleWidth = 3.6, floorTopRatio = 0.7766 },
@@ -12,4 +12,12 @@ return {
     squash = 0.14, stretch = 0.1, landSquash = 0.16,
     combo = { count = 4, heightMultiplier = 1.35, speedMultiplier = 1.15, windowSeconds = 1.1 },
   },
+  lobby = { length = 6.75, minX = -3.6, startX = 0 },
+  piece = { gap = 1.2, scale = 1.28 },
+  displayBottomY = 0.47,
+  pedestal = { frequency = 0.55 },
+  cafe = { lead = 3.4, trail = 3.4 },
+  guestBoard = { lead = 1.775, trail = 2.8 },
+  giftShop = { length = 2.25 },
+  galleryRoom = { maxWidth = 16 },
 }

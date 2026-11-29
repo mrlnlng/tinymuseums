@@ -1,0 +1,283 @@
+{
+ "epochId": 33,
+ "slots": [
+  {
+   "index": 0,
+   "display": {
+    "pieceId": "af5e9007-78f3-401e-bc52-78dc3e339f50",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Jiji Learns to Fish",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "candles? lit. music? lofi. books? studied!!\nJiji set up his own corner to study how to fish…he really do be like one of us…📚",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/af5e9007-78f3-401e-bc52-78dc3e339f50/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/af5e9007-78f3-401e-bc52-78dc3e339f50/frame/v6.avif",
+     "thumbhash": "FgmGHAYrCKhoV4hzpZ/X+n2PgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 1,
+   "display": {
+    "pieceId": "3a6206aa-a476-442b-a4f4-815d2796bab9",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Totoro's Starry Night",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "This piece combines two of my childhood favorites: Totoro and Van Gogh's The Starry Night. It’s a simple tribute to the very first artworks that made me fall in love with art.",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/3a6206aa-a476-442b-a4f4-815d2796bab9/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/3a6206aa-a476-442b-a4f4-815d2796bab9/frame/v6.avif",
+     "thumbhash": "mfiFJAgrB4h4B7d2ip/X+ImNgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 2,
+   "display": {
+    "pieceId": "0df110f9-dd63-4d8c-80e3-c3c23e84df84",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Mononoke's Meadow",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "Two white wolves rest in a sunny meadow under pink and lilac blossoms.",
+    "canvas": {
+     "w": 2.9,
+     "h": 2.0525
+    },
+    "image": {
+     "url": "/api/media/pieces/0df110f9-dd63-4d8c-80e3-c3c23e84df84/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/0df110f9-dd63-4d8c-80e3-c3c23e84df84/frame/v6.avif",
+     "thumbhash": "VPqFDIgrGMmLdoBZdwmIyYlfYIKIF3iIAw==",
+     "width": 1160,
+     "height": 821
+    }
+   }
+  },
+  {
+   "index": 3,
+   "display": {
+    "pieceId": "d4e24f47-9655-4390-a0aa-70cb1b8c6505",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Kiki on an Art Retreat",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "Kiki and Jiji goes on an art retreat! I’ve always wanted to be able to pack my supplies and go paint somewhere in nature. I’d imagine it would look like this… one of my favorite compositions so far.",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/d4e24f47-9655-4390-a0aa-70cb1b8c6505/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/d4e24f47-9655-4390-a0aa-70cb1b8c6505/frame/v6.avif",
+     "thumbhash": "VAmGHAYrCmR4R4eJiI/I93eLgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 4,
+   "display": {
+    "pieceId": "99e7700b-35d5-408e-aa45-c03d8340c940",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Jiji Under the Almond Blossoms",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "A more subtle Ghibli x Van Gogh painting. Making this series made me realize how many scenes in Studio Ghibli are so simple yet pretty, I could go on forever just painting Ghibli scenes…",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/99e7700b-35d5-408e-aa45-c03d8340c940/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/99e7700b-35d5-408e-aa45-c03d8340c940/frame/v6.avif",
+     "thumbhash": "31mKDAIrCHd3KLeGmG73rYePgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 5,
+   "display": {
+    "pieceId": "ec50c154-93d9-4534-8adb-6c9ee8c26c1f",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Princess Mononoke x Monet's Garden",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "A study of grass field and flower gardens inspired by my favorite paintings from Monet.",
+    "canvas": {
+     "w": 2.9,
+     "h": 2.0525
+    },
+    "image": {
+     "url": "/api/media/pieces/ec50c154-93d9-4534-8adb-6c9ee8c26c1f/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/ec50c154-93d9-4534-8adb-6c9ee8c26c1f/frame/v6.avif",
+     "thumbhash": "FgqGDIYrJ6mKd4BqeAqoyIlfYIKIF3iIAw==",
+     "width": 1160,
+     "height": 821
+    }
+   }
+  },
+  {
+   "index": 6,
+   "display": {
+    "pieceId": "07f922a8-04e1-4e44-be93-40bc1ac378ba",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Totoro in the Flower Garden",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "A more subtle nod to Klimt’s Flower Garden painting. Althought he is mostly known for his famous painting “The Kiss”, “Flower Garden” is one of his few pieces where he incorporates techniques of impressionism to mix in with his signature mosaic style.",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/07f922a8-04e1-4e44-be93-40bc1ac378ba/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/07f922a8-04e1-4e44-be93-40bc1ac378ba/frame/v6.avif",
+     "thumbhash": "mxqKFAQrB3iHOKeHVwem9oaMgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 7,
+   "display": {
+    "pieceId": "8f71ec7a-b91c-43db-870d-ba8766d50df2",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Ponyo and The Great Wave",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "Hokusai’s work actually inspired many of the impressionist painters that we know today including Monet, and Van Gogh (post-impressionist).",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/8f71ec7a-b91c-43db-870d-ba8766d50df2/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/8f71ec7a-b91c-43db-870d-ba8766d50df2/frame/v6.avif",
+     "thumbhash": "1BiGJAYrOwO3OYWdeo/X9oqNgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 8,
+   "display": {
+    "pieceId": "97d7e035-6768-448b-a8ef-f5dc86929ba1",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Chihiro over the Water Lilies",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "This paintings combines Monet’s iconic Water Lilies with one of the prettiest scenes from Spirited away, the train scene. I decided to combine them together because these are some of my favorite comforting scenes to look back at to feel calm.",
+    "canvas": {
+     "w": 2.9,
+     "h": 2.0525
+    },
+    "image": {
+     "url": "/api/media/pieces/97d7e035-6768-448b-a8ef-f5dc86929ba1/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/97d7e035-6768-448b-a8ef-f5dc86929ba1/frame/v6.avif",
+     "thumbhash": "HciJNIwrKHh5d4BbeI342HhfYIKIF3iIAw==",
+     "width": 1160,
+     "height": 821
+    }
+   }
+  },
+  {
+   "index": 9,
+   "display": {
+    "pieceId": "5878e194-9fcb-404f-99ac-37b915ce81e9",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Sunrise over the Sixth Station",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "This painting combines Monet’s “Impression, Sunrise” with the second part of the train scene in Spirited Away.",
+    "canvas": {
+     "w": 2.9,
+     "h": 2.0525
+    },
+    "image": {
+     "url": "/api/media/pieces/5878e194-9fcb-404f-99ac-37b915ce81e9/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/5878e194-9fcb-404f-99ac-37b915ce81e9/frame/v6.avif",
+     "thumbhash": "n0mKFIIrKHl4h4BriHr6maBXYIKIF3iIAw==",
+     "width": 1160,
+     "height": 821
+    }
+   }
+  },
+  {
+   "index": 10,
+   "display": {
+    "pieceId": "db8bf18a-e712-42b4-9927-2e705976fce9",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Floating Otters",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "Couldn’t draw one without the otter… one of them is carrying his favorite rock on him ⊹₊ ⋆✿",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/db8bf18a-e712-42b4-9927-2e705976fce9/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/db8bf18a-e712-42b4-9927-2e705976fce9/frame/v6.avif",
+     "thumbhash": "2tiFJAorCId3KKeGh4/X+HiMgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 11,
+   "display": {
+    "pieceId": "d4041c23-9ba6-4954-8e0d-4187a2c38109",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Garden Symphony",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "At night, the garden becomes an orchestra! the bunnies are conducting their own petoonias ₊˚♬ It’s probably the newest rendition of Chopin’s Concerto No.2 …",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/d4041c23-9ba6-4954-8e0d-4187a2c38109/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/d4041c23-9ba6-4954-8e0d-4187a2c38109/frame/v6.avif",
+     "thumbhash": "WBmGHAYrKEeYB6d7nX+n+nWGgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  }
+ ],
+ "nextIndex": 12,
+ "totalSlots": 26
+}

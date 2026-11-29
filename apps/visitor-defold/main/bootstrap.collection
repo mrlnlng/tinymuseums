@@ -1,0 +1,6 @@
+name: "bootstrap"
+instances {
+  id: "rooms"
+  prototype: "/main/rooms.go"
+}
+scale_along_z: 0

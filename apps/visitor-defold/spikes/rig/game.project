@@ -1,0 +1,11 @@
+[project]
+title = rig-spike
+[bootstrap]
+main_collection = /main/main.collectionc
+[display]
+width = 400
+height = 600
+[html5]
+show_made_with_defold = 0
+[input]
+game_binding = /builtins/input/all.input_bindingc

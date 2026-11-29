@@ -4,6 +4,7 @@
 /toolchain/bob.jar
 /toolchain/jre/
 /toolchain/jre.tar.gz
+/toolchain/java
 /toolchain/luajit/
 /toolchain/luajit.tar.gz
 /toolchain/luajit-src/

@@ -1,0 +1,66 @@
+local Hall = require "lua.hall"
+local Layout = require "lua.layout"
+
+local function page(epoch, from, n, next_index)
+  local slots = {}
+  for i = 0, n - 1 do
+    local portrait = (from + i) % 3 ~= 2
+    slots[#slots + 1] = { index = from + i, display = { pieceId = ("%08d-x"):format(from + i), title = "t",
+      canvas = portrait and { w = 2.0525, h = 2.9 } or { w = 2.9, h = 2.0525 } } }
+  end
+  return { epochId = epoch, slots = slots, nextIndex = next_index }
+end
+
+local DOORS = { { x = -3.6, width = 1.958, height = 2.8, under = false }, { x = 17.3, width = 0.564, height = 0.84, under = true } }
+
+test("hall: pages add slots by index, and the layout grows to a complete hall", function()
+  local h = Hall.new(DOORS)
+  eq(h:add_page(page(33, 0, 12, 12)), "ok")
+  local l1 = h:build()
+  eq(#l1.centerX, 12); eq(l1.giftShopX, nil)
+  h:add_page(page(33, 0, 12, 12)) -- a repeat changes nothing
+  eq(#h:build().centerX, 12)
+  h:add_page(page(33, 12, 12, 24)); h:add_page(page(33, 24, 2, nil))
+  ok(h:complete())
+  local l, items = h:build()
+  eq(#l.centerX, 26); ok(l.giftShopX ~= nil)
+  for i = 1, 12 do eq(l.centerX[i], l1.centerX[i]) end -- earlier paintings never move
+  local paintings = 0
+  for _, it in ipairs(items) do if it.remote then paintings = paintings + 1 end end
+  eq(paintings, 26)
+end)
+
+test("hall: a page from another epoch resets the walk", function()
+  local h = Hall.new(DOORS)
+  h:add_page(page(33, 0, 12, 12))
+  eq(h:add_page(page(34, 12, 12, 24)), "reset")
+  eq(#h:known(), 0); eq(h.next_index, 0)
+end)
+
+test("hall: the painting over the pond door hangs higher; pedestals cycle through five sprites", function()
+  local h = Hall.new(DOORS)
+  h:add_page(page(33, 0, 12, nil))
+  local l, items = h:build()
+  local lifted = 0
+  for i = 1, #l.lift do if l.lift[i] > 0 then lifted = lifted + 1 end end
+  eq(lifted, 1)
+  local seen = {}
+  for _, it in ipairs(items) do if it.name:match("^pedestal") then seen[#seen + 1] = it.name end end
+  ok(#seen >= 2); eq(seen[1], "pedestal-1"); eq(seen[2], "pedestal-2")
+end)
+
+test("hall: next page wanted near the known end, once at a time", function()
+  local h = Hall.new(DOORS)
+  h:add_page(page(33, 0, 12, 12))
+  local l = h:build()
+  ok(not h:wants_page(0, l))
+  ok(h:wants_page(l.totalLength - 5, l))
+  h.loading = true
+  ok(not h:wants_page(l.totalLength - 5, l))
+end)
+
+test("hall: near() keeps items overlapping the window", function()
+  local items = { { x = 0, w = 2 }, { x = 10, w = 2 }, { x = 5, w = 8 } }
+  eq(#Hall.near(items, 0, 1), 2)
+  eq(#Hall.near(items, 20, 1), 0)
+end)

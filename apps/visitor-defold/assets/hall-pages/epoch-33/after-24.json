@@ -1,0 +1,53 @@
+{
+ "epochId": 33,
+ "slots": [
+  {
+   "index": 24,
+   "display": {
+    "pieceId": "661c306d-f1b6-42db-9fea-5add7b0e5ba5",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Café Terrace with Shizuku & Seiji",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "I wouldn’t be surprised to see Shizuku and Seiji enjoy a cozy stroll down Van Gogh’s Café Terrace at night and this is what i thought the scene would look like",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/661c306d-f1b6-42db-9fea-5add7b0e5ba5/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/661c306d-f1b6-42db-9fea-5add7b0e5ba5/frame/v6.avif",
+     "thumbhash": "GyqGFAQrCGaIJqdo+Dkr+pOJgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  },
+  {
+   "index": 25,
+   "display": {
+    "pieceId": "9c8051d2-4a83-45bd-9f97-f985c7270af0",
+    "artistId": "83186ea9-9fc5-4053-8b59-fd3353329f95",
+    "slug": "test-artist",
+    "artistName": "Test Artist",
+    "title": "Kiki’s Starry Dreams Over the Rhône",
+    "statement": "Testing the hall end to end, one numbered square at a time.",
+    "description": "While I love all the Ghibli movies, I relate mostly to Kiki’s story as an artist trying to find their own place with their art.",
+    "canvas": {
+     "w": 2.0525,
+     "h": 2.9
+    },
+    "image": {
+     "url": "/api/media/pieces/9c8051d2-4a83-45bd-9f97-f985c7270af0/frame/v6.webp",
+     "avifUrl": "/api/media/pieces/9c8051d2-4a83-45bd-9f97-f985c7270af0/frame/v6.avif",
+     "thumbhash": "UwiCJAYrBTyYF3h5fG/n+HeNgaN3B3iJAg==",
+     "width": 821,
+     "height": 1160
+    }
+   }
+  }
+ ],
+ "nextIndex": null,
+ "totalSlots": 26
+}

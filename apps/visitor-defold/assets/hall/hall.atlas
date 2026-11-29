@@ -31,6 +31,24 @@ images {
 images {
   image: "/assets/hall/pedestal-1.png"
 }
+images {
+  image: "/assets/hall/pedestal-2.png"
+}
+images {
+  image: "/assets/hall/pedestal-3.png"
+}
+images {
+  image: "/assets/hall/pedestal-4.png"
+}
+images {
+  image: "/assets/hall/pedestal-5.png"
+}
+images {
+  image: "/assets/hall/frame.png"
+}
+images {
+  image: "/assets/hall/frame-landscape.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

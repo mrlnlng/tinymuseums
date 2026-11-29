@@ -1,0 +1,57 @@
+// The fixture hall for local harnesses: GET /api/hall answered from assets/hall-pages (any after/limit,
+// as the route slices), and piece images from assets/pieces, then out/fixture-media/pieces.
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const app = fileURLToPath(new URL('..', import.meta.url))
+const dir = join(app, 'assets/hall-pages/epoch-33')
+const pages = readdirSync(dir).filter((f) => f.startsWith('after-')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')))
+const slots = pages.flatMap((p) => p.slots).sort((a, b) => a.index - b.index)
+const epochId = pages[0].epochId
+
+// Body for a /api/hall request URL (as the route answers it: limit capped at 12), or null for 400.
+export function hallPage(url) {
+  const q = new URL(url, 'http://x').searchParams
+  const after = Number(q.get('after') ?? 0), limit = Math.min(12, Number(q.get('limit') ?? 4))
+  if (!Number.isSafeInteger(after) || after < 0 || !Number.isSafeInteger(limit) || limit < 1) return null
+  const page = slots.filter((s) => s.index >= after).slice(0, limit)
+  const last = page.at(-1)
+  return JSON.stringify({ epochId, slots: page, nextIndex: last && last.index + 1 < slots.length ? last.index + 1 : null, totalSlots: slots.length })
+}
+
+const pieceDirs = [join(app, 'assets/pieces'), join(app, 'out/fixture-media/pieces')]
+// File for a /pieces/<file> path, or null.
+export function pieceFile(path) {
+  const name = path.replace(/^\/pieces\//, '')
+  if (name.includes('/') || name.includes('..')) return null
+  for (const d of pieceDirs) if (existsSync(join(d, name))) return join(d, name)
+  return null
+}
+
+const toLua = (v) => v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : typeof v !== 'object' ? String(v)
+  : Array.isArray(v) ? `{${v.map(toLua).join(',')}}` : `{${Object.entries(v).map(([k, x]) => `[${JSON.stringify(k)}]=${toLua(x)}`).join(',')}}`
+
+// Lua that redefines `fixture` as the hall at start: the lobby plus every gallery sprite up to
+// gallery-1's end, laid out by lua/hall.lua from the bundled first page, in hall.script's draw order.
+// Needs package.path on the app root and `local fixture = require "main.fixture"` before it.
+export function fixtureLua() {
+  const first = readFileSync(join(dir, 'after-0.json'), 'utf8')
+  const doors = readFileSync(join(dir, 'doors.json'), 'utf8')
+  return `
+do
+  local Hall = require "lua.hall"
+  local hall = Hall.new(${toLua(JSON.parse(doors))})
+  hall:add_page(${toLua(JSON.parse(first))})
+  local layout, gallery = hall:build()
+  local maxX
+  for _, r in ipairs(layout.rooms) do if r.key == "gallery-1" then maxX = r.endX end end
+  local items = {}
+  for _, it in ipairs(fixture.items) do items[#items + 1] = it end
+  for _, it in ipairs(gallery) do if it.x < maxX then items[#items + 1] = it end end
+  table.sort(items, function(a, b) if a.z ~= b.z then return a.z < b.z end return a.x < b.x end)
+  fixture = { items = items, bunny = fixture.bunny, backdrop = fixture.backdrop,
+    world = setmetatable({ maxX = maxX, bay_width = maxX - fixture.world.minX }, { __index = fixture.world }) }
+end
+`
+}

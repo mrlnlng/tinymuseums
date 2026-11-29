@@ -1,10 +1,10 @@
 [project]
 title = Tiny Museums
 version = 0.1.0
-custom_resources = /assets/masks
+custom_resources = /assets/masks,/assets/hall-pages
 
 [bootstrap]
-main_collection = /main/hall.collectionc
+main_collection = /main/bootstrap.collectionc
 render = /builtins/render/default.renderc
 
 [input]

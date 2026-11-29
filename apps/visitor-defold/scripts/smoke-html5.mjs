@@ -6,8 +6,8 @@
 //   - screenshots the start, the walked and the gallery view;
 //   - expects a TM_ART line for every streamed painting, and the painting tap only after its TM_ART;
 //   - then reloads with one painting's URL answering 404, expecting TM_ART_FAIL for it, the other
-//     paintings still arriving and the door tap still working.
-// Paintings are served from assets/pieces at /pieces/, as the web host would. ART_DELAY_MS=<ms> holds
+//     paintings still arriving, its bundled placeholder frame on screen and the door tap still working.
+// Paintings are served from assets/pieces at /pieces/ (every size tier), as the web host would. ART_DELAY_MS=<ms> holds
 // each painting response back that long, to check slow-network behaviour.
 // Tap points come from main/hit.lua + main/fixture.lua themselves (run under the pinned LuaJIT), and
 // are placed on screen with the same camera rules as lua/camera.lua.
@@ -15,9 +15,11 @@
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
+import { existsSync, readdirSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { fixtureLua, hallPage } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
@@ -35,6 +37,7 @@ hit.loader = function(path)
   local s = f:read("*a"); f:close(); return s
 end
 local fixture = require "main.fixture"
+${fixtureLua()}
 local function find(item_name, want)
   local it
   for _, i in ipairs(fixture.items) do if i.name == item_name then it = i end end
@@ -58,9 +61,11 @@ local piece
 for _, i in ipairs(fixture.items) do
   if i.name:match("^piece%-") and (not piece or i.x < piece.x) then piece = i end
 end
-local remotes = {}
-for _, i in ipairs(fixture.items) do if i.remote then remotes[#remotes + 1] = '"' .. i.name .. '"' end end
-io.write('{"piece":', find(piece.name, piece.name), ',"pieceName":"', piece.name, '","remotes":[', table.concat(remotes, ","), '],"door":', find("door", "door"), ',"cat":', find("help-cat-1", "help-cat-1"),
+local remotes, remote_x = {}, {}
+for _, i in ipairs(fixture.items) do
+  if i.remote then remotes[#remotes + 1] = '"' .. i.name .. '"'; remote_x[#remote_x + 1] = i.x end
+end
+io.write('{"piece":', find(piece.name, piece.name), ',"pieceName":"', piece.name, '","remotes":[', table.concat(remotes, ","), '],"remoteX":[', table.concat(remote_x, ","), '],"door":', find("door", "door"), ',"cat":', find("help-cat-1", "help-cat-1"),
   ',"booth":', find("help-cat-1", "none"), ',"startX":', fixture.world.start_x, '}')
 `], { encoding: 'utf8' }))
 
@@ -78,6 +83,10 @@ let pieceMap = {}
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
+  if (path === '/api/hall') {
+    const body = hallPage(req.url)
+    return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end()
+  }
   const isPiece = path.startsWith('/pieces/')
   if (isPiece && artDelay) await new Promise((r) => setTimeout(r, artDelay))
   try {
@@ -88,8 +97,10 @@ const server = createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end()
   }
-}).listen(0)
-const mapAll = () => Object.fromEntries(points.remotes.map((n) => [`/pieces/${n}.png`, join(pieces, `${n}.png`)]))
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+const fixtureMedia = join(app, 'out/fixture-media/pieces')
+const mapAll = () => Object.fromEntries([fixtureMedia, pieces].flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 let page, errors, picks, taps, art, artFail
@@ -197,15 +208,19 @@ await page.close()
 // Run 2: one painting's URL answers 404 (the mapping is renamed, the file is untouched).
 const missing = points.remotes[1]
 pieceMap = mapAll()
-pieceMap[`/pieces/${missing}.renamed.png`] = pieceMap[`/pieces/${missing}.png`]
-delete pieceMap[`/pieces/${missing}.png`]
+for (const k of Object.keys(pieceMap)) if (k.startsWith(`/pieces/${missing}`)) delete pieceMap[k]
 expect404 = true
 if (errors.length) console.error('run 1 errors:\n' + errors.join('\n'))
 const run1Errors = errors.length
 await open()
+// Paintings load as the camera nears them, so walk to the missing one before judging.
+await page.waitForTimeout(4000)
+await walkTo(points.remoteX[1], 0.5)
 const others = points.remotes.filter((n) => n !== missing)
 const settled = await waitFor(() => missing in artFail && others.every((n) => n in art), artWait + 4000)
 passed = check(settled && !(missing in art), `404 for ${missing}: ${artFail[missing] ?? '(no TM_ART_FAIL)'}; others arrived: ${others.every((n) => n in art)}`) && passed
+await page.screenshot({ path: `${out}/html5-placeholder.png` })
+await walkTo(points.startX, 0.3)
 passed = (await tap('door after the failed painting', points.door, points.startX, 'door')) && passed
 await page.close()
 
@@ -213,4 +228,4 @@ await browser.close()
 server.close()
 if (errors.length) console.error('run 2 errors:\n' + errors.join('\n'))
 if (!passed || errors.length || run1Errors) process.exit(1)
-console.log(`ok: ${out}/html5-portrait.png, ${out}/html5-portrait-walked.png, ${out}/html5-gallery.png`)
+console.log(`ok: ${out}/html5-portrait.png, ${out}/html5-portrait-walked.png, ${out}/html5-gallery.png, ${out}/html5-placeholder.png`)

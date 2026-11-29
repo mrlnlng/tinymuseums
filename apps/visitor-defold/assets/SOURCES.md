@@ -18,6 +18,12 @@ Inputs: `apps/web/src/generated/asset-manifest.json` (sha256 `88584e3eecd34d256f
 | bunny-right | `apps/web/public/immutable/bunny-right.77b79c158c.webp` | 380x552 | `77b79c158cf4c2b1320cb289445e89d8b140c3b085d39ee6d7c58ece11d68ab5` | `apps/visitor-defold/assets/hall/bunny-right.png` 380x552 | `6f4901a620242bfc14e95365c659096ab4a8163846546eb757a7919006ec6801` |
 | plaque | `apps/web/public/immutable/atlas-entrance-avif-q62@2x.a9cd393b17.webp` rect 671,18,811,400 | 1500x1376 | `a9cd393b17c6908fb15081aa25b334153f7c3804b76b2bf348806a05e182c14e` | `apps/visitor-defold/assets/hall/plaque.png` 811x400 | `81030d18ad672b384d03039d7337d3d4d7e555619d11470a321410f4150ca484` |
 | pedestal-1 | `apps/web/public/immutable/atlas-entrance-avif-q62@2x.a9cd393b17.webp` rect 329,896,338,460 | 1500x1376 | `a9cd393b17c6908fb15081aa25b334153f7c3804b76b2bf348806a05e182c14e` | `apps/visitor-defold/assets/hall/pedestal-1.png` 338x460 | `cdfd329192104330b7b7cd98dcb1958f6595588b55a2486cb1bcafecd69cbe1e` |
+| pedestal-2 | `apps/web/public/immutable/atlas-entrance-avif-q70@2x.74c8c1e5f9.webp` rect 18,18,338,460 | 732x976 | `74c8c1e5f9892824fc1821f19379b2067452d845fe11ffc54b2f12417dfe816d` | `apps/visitor-defold/assets/hall/pedestal-2.png` 338x460 | `7da33f4bb9691aad16cc59b236bb6d7a88fcb4e983806ea8a128fdd042f7e827` |
+| pedestal-3 | `apps/web/public/immutable/atlas-entrance-avif-q70@2x.74c8c1e5f9.webp` rect 376,18,338,460 | 732x976 | `74c8c1e5f9892824fc1821f19379b2067452d845fe11ffc54b2f12417dfe816d` | `apps/visitor-defold/assets/hall/pedestal-3.png` 338x460 | `b566d00c8d229f58aa84e4d2059e33381cf154fe1796d55b55181b7e7ad85922` |
+| pedestal-4 | `apps/web/public/immutable/atlas-entrance-avif-q70@2x.74c8c1e5f9.webp` rect 18,498,291,460 | 732x976 | `74c8c1e5f9892824fc1821f19379b2067452d845fe11ffc54b2f12417dfe816d` | `apps/visitor-defold/assets/hall/pedestal-4.png` 291x460 | `9f30d7958d5e1ec2d325409e244bd34723d135bee1cb50c610cd579748539a65` |
+| pedestal-5 | `apps/web/public/immutable/atlas-entrance-avif-q62@2x.a9cd393b17.webp` rect 1163,438,291,460 | 1500x1376 | `a9cd393b17c6908fb15081aa25b334153f7c3804b76b2bf348806a05e182c14e` | `apps/visitor-defold/assets/hall/pedestal-5.png` 291x460 | `109e7afdfc9505ebe68e88e207143ddd095dc7585440bc28a3e737c1e09b975a` |
+| frame | `apps/web/public/immutable/frame@2x.614c7157bc.webp` | 694x980 | `614c7157bce0f3379ee151c1cd1441d4babb36631ba01e58040b5d8aa078cfa8` | `apps/visitor-defold/assets/hall/frame.png` 347x490 | `e4d8c33436c06900c5c3771aa959c4c5f0df59ffc33aace9c95c8e36570be9e8` |
+| frame-landscape | `apps/web/public/immutable/frame-landscape@2x.d8bfec309b.webp` | 829x587 | `d8bfec309b7c8d665a380adf331d188e0b80b8eae9b1666ee751aa6f967711ee` | `apps/visitor-defold/assets/hall/frame-landscape.png` 415x294 | `a2ec160738904fe27df569640e3da251f72acb83c76dfd8e6838c5284dcd3f09` |
 
 ## First gallery bay paintings (epoch 33, slots 0-3): the additive PNG derivative, served at runtime
 
@@ -32,6 +38,27 @@ drawn at runtime (DOM overlay) and are not exported.
 | 1 | piece-3a6206aa | `3a6206aa-a476-442b-a4f4-815d2796bab9` | Totoro's Starry Night | `.data/media/pieces/3a6206aa-a476-442b-a4f4-815d2796bab9/frame/v6.avif` 821x1160 | `82fd7b2a1f1482f8442f22eac425e5a1e9d91f23e26a700cb70527e2d325e6f4` | `apps/visitor-defold/assets/pieces/piece-3a6206aa.png` 821x1160, 4 channels | `a9110c75925affb5708777f41a4ef1303afa1ff4574bfc9d765b8515e452e93d` |
 | 2 | piece-0df110f9 | `0df110f9-dd63-4d8c-80e3-c3c23e84df84` | Mononoke's Meadow | `.data/media/pieces/0df110f9-dd63-4d8c-80e3-c3c23e84df84/frame/v6.avif` 1160x821 | `99a09a5afa6a420b262a97164fd5c693e018e40b8b27457e5f08dc5493c73188` | `apps/visitor-defold/assets/pieces/piece-0df110f9.png` 1160x821, 4 channels | `ac8848df972d3ac0a5d683e368d21e63be2c15f626134a6869f73c9f7d06da8b` |
 | 3 | piece-d4e24f47 | `d4e24f47-9655-4390-a0aa-70cb1b8c6505` | Kiki on an Art Retreat | `.data/media/pieces/d4e24f47-9655-4390-a0aa-70cb1b8c6505/frame/v6.avif` 821x1160 | `26e6dbb7719837bedf154a90e18de48b8ea4bca5a991d3086ad2d9fcb26f693f` | `apps/visitor-defold/assets/pieces/piece-d4e24f47.png` 821x1160, 4 channels | `f87469d0b477df9b5723ffbcfd0006318cc50915b45615b07cb4f32fd7d754db` |
+
+## Painting tiers
+
+The hall loads the smallest tier at least as long as the painting is drawn on screen, and never the
+original (lua/art.lua). Decoded is width x height x 4 bytes. Reference images, the same 1:1 detail of the
+original then each tier scaled back up (left to right: original, 640, 1024): `apps/visitor-defold/bench/art-tiers/<id>.png`.
+
+| Id | Tier (long edge) | Size | Bytes | Decoded bytes | Output | Output sha256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| piece-af5e9007 | 640 | 453x640 | 445412 | 1159680 | `apps/visitor-defold/assets/pieces/piece-af5e9007@640.png` | `249916450485d336d1394dfa621089a1f5ca2cd1a805692ca928d1adbd87625c` |
+| piece-af5e9007 | 1024 | 725x1024 | 991379 | 2969600 | `apps/visitor-defold/assets/pieces/piece-af5e9007@1024.png` | `02abae2d4d7cec0d6eeff8b720fe9169b7270bd06e4bb3d8b428a55367f4a02e` |
+| piece-af5e9007 | original (close-up only) | 821x1160 | 1643342 | 3809440 | `apps/visitor-defold/assets/pieces/piece-af5e9007.png` | `9424c572d2bff261d3a7574d4a529fc38f83ca2ebf91810896cd06d831d33665` |
+| piece-3a6206aa | 640 | 453x640 | 466839 | 1159680 | `apps/visitor-defold/assets/pieces/piece-3a6206aa@640.png` | `141ae2fbe55b91bd5b34bf27f76ab6a390871beda0d62ba2b04e75568058c1c8` |
+| piece-3a6206aa | 1024 | 725x1024 | 1046465 | 2969600 | `apps/visitor-defold/assets/pieces/piece-3a6206aa@1024.png` | `65a2757326957dd68e7e747c07166d75b36eaf7fef2b0f5f19c9e2ae06e63393` |
+| piece-3a6206aa | original (close-up only) | 821x1160 | 1660413 | 3809440 | `apps/visitor-defold/assets/pieces/piece-3a6206aa.png` | `a9110c75925affb5708777f41a4ef1303afa1ff4574bfc9d765b8515e452e93d` |
+| piece-0df110f9 | 640 | 640x453 | 450807 | 1159680 | `apps/visitor-defold/assets/pieces/piece-0df110f9@640.png` | `9b2529b4bcfd9d027f6904f2bd16bfa39ebd6c09f195a2bf2565c1e72a039607` |
+| piece-0df110f9 | 1024 | 1024x725 | 1007840 | 2969600 | `apps/visitor-defold/assets/pieces/piece-0df110f9@1024.png` | `305bf219926176950552db5567063adef756dea8ffcb98cd954e67062a3698f5` |
+| piece-0df110f9 | original (close-up only) | 1160x821 | 1691843 | 3809440 | `apps/visitor-defold/assets/pieces/piece-0df110f9.png` | `ac8848df972d3ac0a5d683e368d21e63be2c15f626134a6869f73c9f7d06da8b` |
+| piece-d4e24f47 | 640 | 453x640 | 440541 | 1159680 | `apps/visitor-defold/assets/pieces/piece-d4e24f47@640.png` | `7d910a2ec2bc07399d8ff485500f0ed6c769f0e92a3618758afda912e0709cb4` |
+| piece-d4e24f47 | 1024 | 725x1024 | 983855 | 2969600 | `apps/visitor-defold/assets/pieces/piece-d4e24f47@1024.png` | `19256727a44250ee1bb964b56482a63e182e1ecc9497c29e4b228807a39890a7` |
+| piece-d4e24f47 | original (close-up only) | 821x1160 | 1630883 | 3809440 | `apps/visitor-defold/assets/pieces/piece-d4e24f47.png` | `f87469d0b477df9b5723ffbcfd0006318cc50915b45615b07cb4f32fd7d754db` |
 
 ## Hit masks
 

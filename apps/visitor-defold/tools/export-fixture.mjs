@@ -20,7 +20,9 @@ const rel = (p) => relative(repo, p)
 // The entrance bay at @2x, the density phones load (shared/lib/assets.ts PHONE_MEDIA).
 // Atlas sprites are cut from the sheet the hall draws them from; the rest are standalone images.
 // plaque and pedestal-1 are drawn by the first gallery bay (scene.ts mount, pedestal.ts).
-const BAY = ['hall/wallpaper', 'hall/baseboard', 'floor', 'door', 'hall/christmas-tree', 'help-center', 'help/cat-1', 'bunny-left', 'bunny-right', 'plaque', 'pedestal-1']
+// frame and frame-landscape are the empty painted frames (the same aspect as the pieces): a slot's placeholder.
+const HALF = new Set(['frame', 'frame-landscape'])
+const BAY = ['hall/wallpaper', 'hall/baseboard', 'floor', 'door', 'hall/christmas-tree', 'help-center', 'help/cat-1', 'bunny-left', 'bunny-right', 'plaque', 'pedestal-1', 'pedestal-2', 'pedestal-3', 'pedestal-4', 'pedestal-5', 'frame', 'frame-landscape']
 
 // The first gallery bay's paintings (gallery-1 in layout.ts cutRooms): hall slots 0-3 of epoch 33, as
 // GET /api/hall returns them (core domain/epoch.ts getHallSlice). Read once with this SELECT-only
@@ -39,6 +41,10 @@ const PIECES = [
   { slot: 3, id: 'd4e24f47-9655-4390-a0aa-70cb1b8c6505', title: 'Kiki on an Art Retreat', w: 821, h: 1160 },
 ]
 const media = join(repo, '.data/media') // STORAGE_DIR in the repo-root .env
+// Display tiers by long edge (lua/art.lua TIERS). Lossless: a palette PNG moved 7% of colour channels by
+// more than 8 levels. sharp premultiplies alpha while resizing, so soft frame edges gain no fringe.
+const TIERS = [640, 1024]
+const DETAIL = 320 // side of the 1:1 detail crop in each reference image
 
 function atlasRect(name) {
   for (const group of Object.values(manifest.atlases)) {
@@ -54,6 +60,8 @@ async function exportPng(file, rect, id, dir = 'hall') {
     const [left, top, width, height] = rect
     image = image.extract({ left, top, width, height })
   }
+  // Placeholders show only until a painting arrives; half size keeps 0.7 MB out of the first download.
+  if (HALF.has(id)) image = image.resize({ width: Math.round((rect ? rect[2] : (await sharp(source).metadata()).width) / 2) })
   const png = await image.png().toBuffer({ resolveWithObject: true })
   const out = join(app, `assets/${dir}/${id}.png`)
   writeFileSync(out, png.data)
@@ -76,12 +84,30 @@ for (const name of BAY) {
 }
 
 const pieceRows = []
+const tierRows = []
 for (const piece of PIECES) {
   const id = `piece-${piece.id.slice(0, 8)}`
   const file = join(media, `pieces/${piece.id}/frame/v6.avif`)
   // Not in the atlas: the game streams these at runtime from pieces/<id>.png, as the web hall streams its frames.
   const { source, png, out, meta } = await exportPng(file, null, id, 'pieces')
   if (png.info.width !== piece.w || png.info.height !== piece.h) throw new Error(`${file} is not ${piece.w}x${piece.h}`)
+  for (const tier of TIERS) {
+    const out = join(app, `assets/pieces/${id}@${tier}.png`)
+    const t = await sharp(png.data).resize({ width: tier, height: tier, fit: 'inside' }).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer({ resolveWithObject: true })
+    writeFileSync(out, t.data)
+    tierRows.push(`| ${id} | ${tier} | ${t.info.width}x${t.info.height} | ${t.data.length} | ${t.info.width * t.info.height * 4} | \`${rel(out)}\` | \`${sha(t.data)}\` |`)
+  }
+  tierRows.push(`| ${id} | original (close-up only) | ${png.info.width}x${png.info.height} | ${png.data.length} | ${png.info.width * png.info.height * 4} | \`${rel(out)}\` | \`${sha(png.data)}\` |`)
+  // Reference: the same 1:1 detail of the original and of each tier scaled back up to the original's size.
+  const left = Math.round((png.info.width - DETAIL) / 2), top = Math.round(png.info.height * 0.4)
+  const crops = [await sharp(png.data).extract({ left, top, width: DETAIL, height: DETAIL }).png().toBuffer()]
+  for (const tier of TIERS) {
+    const up = await sharp(join(app, `assets/pieces/${id}@${tier}.png`)).resize(png.info.width, png.info.height).png().toBuffer()
+    crops.push(await sharp(up).extract({ left, top, width: DETAIL, height: DETAIL }).png().toBuffer())
+  }
+  mkdirSync(join(app, 'bench/art-tiers'), { recursive: true })
+  await sharp({ create: { width: DETAIL * crops.length, height: DETAIL, channels: 4, background: '#00000000' } })
+    .composite(crops.map((input, i) => ({ input, left: i * DETAIL, top: 0 }))).png().toFile(join(app, `bench/art-tiers/${id}.png`))
   pieceRows.push(
     `| ${piece.slot} | ${id} | \`${piece.id}\` | ${piece.title} | \`.data/media/pieces/${piece.id}/frame/v6.avif\` ${meta.width}x${meta.height} | \`${sha(source)}\` | \`${rel(out)}\` ${png.info.width}x${png.info.height}, ${png.info.channels} channels | \`${sha(png.data)}\` |`,
   )
@@ -155,6 +181,16 @@ drawn at runtime (DOM overlay) and are not exported.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 ${pieceRows.join('\n')}
 
+## Painting tiers
+
+The hall loads the smallest tier at least as long as the painting is drawn on screen, and never the
+original (lua/art.lua). Decoded is width x height x 4 bytes. Reference images, the same 1:1 detail of the
+original then each tier scaled back up (left to right: original, ${TIERS.join(', ')}): \`apps/visitor-defold/bench/art-tiers/<id>.png\`.
+
+| Id | Tier (long edge) | Size | Bytes | Decoded bytes | Output | Output sha256 |
+| --- | --- | --- | --- | --- | --- | --- |
+${tierRows.join('\n')}
+
 ## Hit masks
 
 All from \`${rel(maskFile)}\` (${sheet.info.width}x${sheet.info.height}, sha256 \`${sha(maskSource)}\`), the mask sheet the
@@ -171,4 +207,4 @@ ${maskRows.join('\n')}
   \`tools/parity.mjs\` into \`apps/visitor-defold/tools/.luajit/\` (gitignored) on first run.
 `,
 )
-console.log(`wrote ${rows.length} sprites, ${pieceRows.length} paintings, ${maskRows.length} masks`)
+console.log(`wrote ${rows.length} sprites, ${pieceRows.length} paintings, ${tierRows.length} painting tiers, ${maskRows.length} masks`)

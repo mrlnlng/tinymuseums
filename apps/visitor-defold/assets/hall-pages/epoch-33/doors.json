@@ -1,0 +1,22 @@
+[
+ {
+  "id": "atelier",
+  "to": "atelier",
+  "x": -3.6,
+  "style": "gallery",
+  "scale": 1,
+  "under": false,
+  "width": 1.9582389937106917,
+  "height": 2.8
+ },
+ {
+  "id": "hall-pond-1",
+  "to": "pond",
+  "x": 17.3,
+  "style": "forest",
+  "scale": 0.3,
+  "under": true,
+  "width": 0.5643448275862069,
+  "height": 0.84
+ }
+]

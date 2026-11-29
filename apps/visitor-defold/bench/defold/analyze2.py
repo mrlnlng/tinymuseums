@@ -1,7 +1,11 @@
-# Offline analysis of results-2/raw.json: decodes the saved distinct compositor frames (PIL) and prints tables.
+# Offline analysis of a compare2.mjs run: decodes its saved distinct compositor frames (PIL) and prints tables.
+# Usage: python3 analyze2.py <run dir>. Writes <run dir>/analysis.json; refuses the checked-in results-2/ archive.
 import json, os, statistics, sys
 from PIL import Image, ImageChops
-H = os.path.dirname(os.path.abspath(__file__)); R = H + '/results-2'
+H = os.path.dirname(os.path.abspath(__file__))
+if len(sys.argv) != 2: sys.exit('usage: python3 analyze2.py <run dir>')
+R = os.path.abspath(sys.argv[1])
+if os.path.commonpath([R, H + '/results-2']) == H + '/results-2': sys.exit(f'{R} is the read-only results-2 archive; analyze a fresh run directory')
 raw = json.load(open(R + '/raw.json'))
 def load(label, i): return Image.open(f'{R}/frames/{label}/{i}.jpg').convert('L')
 def mad(a, b, box=None):

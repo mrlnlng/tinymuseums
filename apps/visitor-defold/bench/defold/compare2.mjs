@@ -1,28 +1,36 @@
-// Fair rerun: Defold vs legacy, same method on both. Usage: BASE=<legacy url> node compare2.mjs [runs=5]
+// Fair rerun: Defold vs legacy, same method on both.
+// Usage: BASE=<legacy url> [BUNDLE=<defold html5 dir>] [OUT=<fresh dir>] node compare2.mjs [runs=5]; then python3 analyze2.py <OUT>
 // Visit "A" (unpatched, no capture): 3-swipe walk to the first bay, then the 3 s drag; walking rAF interval, heap.
 // Visit "B" (Page.startScreencast): compositor frames with epoch timestamps; ready, swipe latency and "first
 // painting shown" are computed offline from the frames (analyze.py). No preserveDrawingBuffer, no in-page readback.
-import { chromium } from '/home/shan/tiny-museum/node_modules/playwright/index.mjs'
+import { chromium } from 'playwright'
+import { outDir } from '../out-dir.mjs'
+import { hallPage, pieceFile } from '../../scripts/fixture-hall.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
-import { join, extname, normalize, dirname } from 'node:path'
+import { join, extname, normalize, dirname, resolve } from 'node:path'
 const HERE = dirname(new URL(import.meta.url).pathname)
-const BASE = process.env.BASE || 'http://localhost:3457'
+const BASE = process.env.BASE || 'http://127.0.0.1:3457'
+// ART_DELAY_MS holds each Defold painting response back that long (legacy media is not delayed).
+const ART_DELAY_MS = Number(process.env.ART_DELAY_MS || 0)
 const RUNS = Number(process.argv[2] || 5), THROTTLE = 20, VIEW = { width: 390, height: 844 }, DPR = 3
-const DEFOLD_DIR = '/home/shan/tiny-museum/apps/visitor-defold/dist/html5/TinyMuseums'
-const OUT = `${HERE}/results-2`; mkdirSync(`${OUT}/frames`, { recursive: true })
+const DEFOLD_DIR = resolve(process.env.BUNDLE || `${HERE}/../../dist/html5/TinyMuseums`)
+const OUT = outDir(`${HERE}/results`, `${HERE}/results-2`); mkdirSync(`${OUT}/frames`, { recursive: true })
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
 const server = createServer(async (req, res) => {
   let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (p.endsWith('/')) p += 'index.html'
+  if (ART_DELAY_MS && p.startsWith('/pieces/')) await new Promise((r) => setTimeout(r, ART_DELAY_MS))
   try {
-    const f = p.startsWith('/pieces/') ? join(HERE, '../../assets', p) : join(DEFOLD_DIR, p), st = await stat(f), etag = `"${st.size}-${Math.floor(st.mtimeMs)}"`
+    if (p === '/api/hall') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' }).end(hallPage(req.url) ?? '{}')
+    const f = p.startsWith('/pieces/') ? pieceFile(p) : join(DEFOLD_DIR, p), st = await stat(f), etag = `"${st.size}-${Math.floor(st.mtimeMs)}"`
     const h = { 'content-type': MIME[extname(p)] ?? 'application/octet-stream', etag, 'cache-control': 'no-cache', 'last-modified': st.mtime.toUTCString() }
     if (req.headers['if-none-match'] === etag) return res.writeHead(304, h).end()
     res.writeHead(200, { ...h, 'content-length': st.size }).end(await readFile(f))
   } catch { res.writeHead(404).end() }
-}).listen(0)
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const URLS = { defold: `http://127.0.0.1:${server.address().port}/`, legacy: BASE + '/museum' }
 const INIT = `(() => {
   performance.setResourceTimingBufferSize(2000)
@@ -83,7 +91,7 @@ async function visit(ctx, target, kind, label) {
 }
 
 const browser = await chromium.launch({ headless: true, args: ['--enable-precise-memory-info'] })
-const all = { env: { chromium: browser.version(), throttle: THROTTLE, viewport: VIEW, dpr: DPR, legacy: BASE, defold: URLS.defold, runs: RUNS }, runs: [] }
+const all = { env: { chromium: browser.version(), artDelayMs: ART_DELAY_MS, throttle: THROTTLE, viewport: VIEW, dpr: DPR, legacy: BASE, defold: URLS.defold, runs: RUNS }, runs: [] }
 const newCtx = () => browser.newContext({ viewport: VIEW, deviceScaleFactor: DPR, hasTouch: true, isMobile: true })
 const save = () => writeFileSync(`${OUT}/raw.json`, JSON.stringify(all, null, 1))
 const warm = { defold: await newCtx(), legacy: await newCtx() }

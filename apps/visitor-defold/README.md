@@ -9,7 +9,7 @@ visitor does on a phone held upright.
 | Tool | Version | Pinned by |
 |---|---|---|
 | Defold / bob.jar | 1.14.1 stable, engine sha1 `ee283d4dad9fa451dd6399d83602e1dc25133681` | `toolchain/bob.sha256` (sha256 `f47e0d21…b710b45`) |
-| Java runtime | Temurin JRE 25.0.4.1+1 | `toolchain/jre.sha256` |
+| Java runtime | Temurin JRE 25.0.4.1+1, per host (Linux and macOS, x64 and arm64) | `toolchain/versions.sh` |
 | LuaJIT (tests only) | 2.1 branch, commit `ea9eb7ed` (2026-10-30) | `toolchain/luajit.sha256` |
 
 Bob 1.14.1 is compiled for Java 25 (class file 69); the system Java 21 fails with
@@ -43,8 +43,20 @@ cross-origin-isolated page.
 ```sh
 scripts/build.sh html5|windows|ios [out-dir]   # release bundle into dist/<platform>/
 VARIANT=debug scripts/build.sh html5 dist/html5-debug
+SETTINGS=bench/defold/test-hooks.settings scripts/build.sh html5 dist/html5-hooks   # adds the art test hooks
 node scripts/smoke-html5.mjs [bundle-dir] [out-dir]   # headless Chromium, 390x844 at DPR 3: taps + screenshots
 ```
+
+Measurement (from this directory; each run writes to a fresh `OUT`, default `out/compare/<timestamp>`, and
+refuses the checked-in `bench/defold/results*/` archives; every server binds to 127.0.0.1):
+
+```sh
+BASE=http://127.0.0.1:3457 [BUNDLE=<html5 dir>] [ART_DELAY_MS=2000] OUT=out/compare/x node bench/defold/compare2.mjs 5
+python3 bench/defold/analyze2.py out/compare/x       # needs Pillow
+[BUNDLE=dist/html5-hooks/TinyMuseums] OUT=out/art node bench/defold/art-cases.mjs   # art-loading cases
+```
+
+`BASE` is a local old player (`bench/legacy/BASELINE.md` has the recipe); never a production address.
 
 A release build prints nothing, not even Lua errors; smoke-test the debug bundle to see them. The
 one exception is the tap probe: `hall.script` logs `TM_PICK <item>|none` for every tap, straight to
@@ -65,12 +77,25 @@ iOS but plain Lua 5.1 on HTML5: keep `lua/` to the Lua 5.1 language (no `goto`, 
 
 ## Layout
 
-- `main/hall.collection` — bootstrap collection: `hall` (controller script + `items` factory),
-  `camera` (orthographic), `floor`, `bunny`.
-- `main/hall.script` — Defold input to `lua/traversal.lua`, camera from `lua/camera.lua`; draws
-  `main/fixture.lua` items through the factory and picks taps with `main/hit.lua`.
+- `main/bootstrap.collection` — loaded all session: `rooms` (`main/rooms.script`, the room
+  controller) with one collection proxy per room. It loads, enables, disables and unloads rooms in
+  order, holds the input focus and moves `main/session.lua`'s `gen` on every change, so a callback
+  from a room that was left drops its result.
+- `main/hall.collection` — the hall room: `hall` (controller script + `items` factory), `camera`
+  (orthographic), `bunny`.
+- `main/hall.script` — Defold input through `lua/pointer.lua` to `lua/traversal.lua`, camera from
+  `lua/camera.lua`. Draws the lobby from `main/fixture.lua` and the gallery from `lua/hall.lua`,
+  spawning sprites, art and backdrop tiles only within 15 units of the camera (the web hall's
+  `loadRadiusUnits`), and fetching `GET /api/hall` pages of 6 slots once the camera is within 16
+  units of the known end. The first page and the hall doors are bundled
+  (`assets/hall-pages/epoch-33/`, from `tools/export-hall-pages.mjs`).
+- `lua/hall.lua`, `lua/layout.lua` — the paginated hall and a port of `layout.ts` (rooms, cafe,
+  gift shop, pedestals, doors). `tools/parity.mjs` checks the port on 400 random halls.
+- `lua/pointer.lua`, `lua/clock.lua` — press/drag/tap with resize, focus loss and suspend ending a
+  drag cleanly; a wall clock that never runs backwards.
 - `lua/config.lua` — the slice of the web `config.ts` that movement and the camera use.
-- `lua/art.lua` — streamed-painting URL and one-frame atlas data.
+- `lua/art.lua` — streamed paintings: URL, size tier, one-frame atlas data, the art queue and its limits
+  (`Art.CONFIG`).
 - `lua/camera.lua`, `lua/traversal.lua`, `lua/quality.lua` — ports of the web hall's camera, traversal and
   pixel-ratio governor.
 - `input/game.input_binding` — `left`, `right`, `jump` (arrows, A/D, Space/W/Up) and `press`
@@ -88,16 +113,28 @@ Frame rate on the web: `lua/quality.lua` ports the web hall's pixel-ratio govern
 `engine.max_time_step = 0.25`: Defold's default (1/30 s) hands `update()` half the real time on a
 15 fps device, so the bunny walked at half speed. See `bench/defold/TRACE.md`.
 
-Paintings stream at runtime, as in the web hall. Fixture items with `remote` start hidden. From the
-second frame, `hall.script` fetches each one: `http.request` of `lua/art.lua`'s URL, then
-`image.load_buffer(..., { flip_vertically = true })`, `resource.create_texture` and
-`resource.create_atlas` (one frame), then `go.set(sprite, "image", ...)`, `sprite.play_flipbook` and
-`enable`. The base URL is the page's directory on the web and `tiny.art_base` (default
-`http://localhost:8080/`) on native. It logs `TM_ART <name> <ms>` on the frame the painting first
-draws, and `TM_ART_FAIL <name> <why>` otherwise, leaving the slot empty. Taps on a slot work before
-its art arrives. `assets/pieces/` is kept out of the bundle by `.defignore`; serve it at `/pieces/`
-beside the page. Defold 1.14.1 logs `ERROR:RESOURCE: Empty resource path` once per
-`resource.create_atlas` call, even though the atlas is created and draws.
+Paintings stream at runtime, as in the web hall. Each slot first shows its bundled placeholder, the
+empty painted frame (`frame` or `frame-landscape` from the hall atlas), so a slot is never blank. From
+the second frame `hall.script` queues every painting in `lua/art.lua`'s queue, which hands out work
+nearest the camera first:
+- fetch `pieces/<id>@<tier>.png`, at most `max_inflight` at once. The tier is the smallest of
+  `Art.CONFIG.tiers` (640, 1024 px long edge) at least as long as the painting is drawn now. The
+  original is for a close-up view and the hall never loads it;
+- in a later frame, decode it (`image.load_buffer`), and in a later frame again create its texture
+  and atlas and show it: `jobs_per_frame` such steps per frame, none on a frame with a new press;
+- a response over `max_job_bytes` drops to the next smaller tier. A 404, a failed decode or
+  `timeout` seconds without a result end the job: the placeholder stays and nothing retries;
+- every job carries the queue's generation, and a report from before a leave (`cancel_all`) is
+  dropped (`TM_ART_STALE`).
+
+`TM_ART <name> <total ms> fetch= decode= upload= present= tier= size= queued=` is logged on the frame
+the painting first draws, `TM_ART_FAIL <name> <why>` otherwise. The base URL is the page's directory on
+the web. On native it is `tiny.art_base`, which must be HTTPS; without it the placeholders stay. A build
+with `bench/defold/test-hooks.settings` also logs `TM_IN <epoch ms>` for every drag event and reads
+`window.__tmHook` (`leave`, `enter`) each frame, for `bench/defold/art-cases.mjs`.
+`assets/pieces/` is kept out of the bundle by `.defignore`; serve it at `/pieces/` beside the page.
+Defold 1.14.1 logs `ERROR:RESOURCE: Empty resource path` once per `resource.create_atlas` call, even
+though the atlas is created and draws.
 
 High-DPI: `window.get_size()` and `action.screen_x/y` are both device pixels, so taps and drags
 need no scaling. A fixed orthographic camera, though, measures the window in display-scaled pixels

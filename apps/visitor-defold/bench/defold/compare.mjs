@@ -1,21 +1,20 @@
-// Legacy (Next.js + three.js) visitor baseline. Usage: BASE=http://localhost:3457 node bench.mjs [runs=5]
+// Legacy (Next.js + three.js) visitor baseline. Usage: BASE=http://127.0.0.1:3457 node bench.mjs [runs=5]
 // Writes results/<kind>-<n>.json. Read-only against the app: it only navigates, drags and reads.
-import { chromium } from '/home/shan/tiny-museum/node_modules/playwright/index.mjs'
+import { chromium } from 'playwright'
+import { outDir } from '../out-dir.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
-import { join, extname, normalize } from 'node:path'
-import { dirname } from 'node:path'
+import { join, extname, normalize, dirname, resolve } from 'node:path'
 const HERE = dirname(new URL(import.meta.url).pathname)
-const BASE = process.env.BASE || 'http://localhost:3457'
-const DEFOLD_DIR = '/home/shan/tiny-museum/apps/visitor-defold/dist/html5/TinyMuseums'
+const BASE = process.env.BASE || 'http://127.0.0.1:3457'
+const DEFOLD_DIR = resolve(process.env.BUNDLE || `${HERE}/../../dist/html5/TinyMuseums`)
 const RUNS = Number(process.argv[2] || 5)
 const THROTTLE = Number(process.env.THROTTLE || 20)
 const ART_DELAY_MS = Number(process.env.ART_DELAY_MS || 0)
 const VIEW = { width: 390, height: 844 }, DPR = 3
 const BAY1_X = 7.5 // cameraX at which the first painting is fully in view (calibrated from screenshots)
-const OUT = `${HERE}/results`
-mkdirSync(OUT, { recursive: true })
+const OUT = outDir(`${HERE}/results`, `${HERE}/results-2`)
 
 // Injected before any page script: frame sampler registered at rAF AFTER the app's loop, so the canvas
 // still holds the frame the app just drew when we read it.
@@ -167,7 +166,8 @@ const server = createServer(async (req, res) => {
     if (req.headers['if-none-match'] === etag) return res.writeHead(304, h).end()
     res.writeHead(200, { ...h, 'content-length': st.size }).end(await readFile(f))
   } catch { res.writeHead(404).end() }
-}).listen(0)
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const DEFOLD = `http://127.0.0.1:${server.address().port}/`
 
 async function visitDefold(ctx, label, patch) {

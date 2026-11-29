@@ -1,0 +1,25 @@
+function init(self)
+  msg.post("camera#camera", "acquire_camera_focus")
+  msg.post("@render:", "use_camera_projection")
+  model.play_anim("#model", "walk", go.PLAYBACK_LOOP_FORWARD)
+  -- Q3: a prop rides the head bone.
+  local ok, head = pcall(model.get_go, "#model", "head")
+  if ok and head then
+    go.set_parent("prop", head, false)
+    go.set_position(vmath.vector3(0, 0, 0.5), "prop")
+    html5.run("console.log('SPIKE head bone ok')")
+  else
+    html5.run("console.log('SPIKE head bone FAILED " .. tostring(head) .. "')")
+  end
+  html5.run("console.log('SPIKE ready')")
+  self.head = ok and head
+  self.n = 0
+end
+
+function update(self)
+  self.n = self.n + 1
+  if self.head and self.n % 15 == 0 and self.n < 120 then
+    local h, p = go.get_world_position(self.head), go.get_world_position("prop")
+    html5.run(("console.log('SPIKE head %.3f %.3f prop %.3f %.3f')"):format(h.x, h.y, p.x, p.y))
+  end
+end

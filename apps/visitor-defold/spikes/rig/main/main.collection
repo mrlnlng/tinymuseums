@@ -1,0 +1,29 @@
+name: "main"
+embedded_instances {
+  id: "bunny"
+  data: "components {\n  id: \"model\"\n  component: \"/main/bunny.model\"\n}\ncomponents {\n  id: \"script\"\n  component: \"/main/main.script\"\n}\n"
+  position { x: 0.0 y: 0.0 z: 0.0 }
+}
+embedded_instances {
+  id: "behind"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"bunny_ear_L\\\"\\nmaterial: \\\"/builtins/materials/sprite.material\\\"\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/props.atlas\\\"\\n}\\n\"\n}\n"
+  position { x: -0.15 y: 0.45 z: -1.0 }
+  scale3 { x: 0.0006 y: 0.0006 z: 1.0 }
+}
+embedded_instances {
+  id: "front"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"bunny_ear_L\\\"\\nmaterial: \\\"/builtins/materials/sprite.material\\\"\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/props.atlas\\\"\\n}\\n\"\n}\n"
+  position { x: 0.15 y: 0.45 z: 1.0 }
+  scale3 { x: 0.0006 y: 0.0006 z: 1.0 }
+}
+embedded_instances {
+  id: "prop"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"bunny_nose\\\"\\nmaterial: \\\"/builtins/materials/sprite.material\\\"\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/props.atlas\\\"\\n}\\n\"\n}\n"
+  position { x: 0.0 y: 0.0 z: 0.5 }
+  scale3 { x: 0.002 y: 0.002 z: 1.0 }
+}
+embedded_instances {
+  id: "camera"
+  data: "embedded_components {\n  id: \"camera\"\n  type: \"camera\"\n  data: \"aspect_ratio: 1.0\\nfov: 0.7854\\nnear_z: 0.1\\nfar_z: 100.0\\nauto_aspect_ratio: 1\\northographic_projection: 1\\northographic_zoom: 120.0\\northographic_mode: ORTHO_MODE_FIXED\\n\"\n}\n"
+  position { x: 0.0 y: 0.8 z: 10.0 }
+}

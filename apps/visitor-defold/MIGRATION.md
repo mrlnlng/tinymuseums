@@ -439,6 +439,25 @@ shader failed to load.
   as `{}`).
 - Hall doors are tappable (`e8960fc`). A door enters its room through `Session.enter(door.to)` once
   `Session.rooms` (main/rooms.script) lists it; until then `TM_DOOR <room> shut`.
+- **Presence** (merged `c99c4f6`): other visitors live in the hall.
+  - `lua/presence.lua`, `presence_peers.lua` and `presence_wire.lua` hold the protocol, the smoothing and
+    the room client (`test/presence_test.lua`).
+  - `main/presence/` holds the socket bridge (the browser's WebSocket via `html5.run` on the web build,
+    `extension-websocket` 4.2.4 elsewhere, pinned in game.project and left out of the web build in
+    `settings/web.settings`), other visitors' characters (8 nearest, through their own rig factories),
+    name tags, speech bubbles, the chat button with its count, and the chat panel.
+  - A room joins by adding `/main/presence/presence.go`, posting it `join { room }` and keeping
+    `main/presence/here.lua` current each frame (self, camera, figure). The hall uses `hall-e0`. State
+    goes out every 200 ms while moving with company, otherwise every 4 s (as presence.ts).
+  - Chat only reads for now: bubbles, the last 20 lines from the past 30 minutes, mute chat, mute one
+    visitor, Visit alone (saved on the device). No sending, because the game has no text input.
+  - **Checks:** `node scripts/lab-presence.mjs` runs the real room server under wrangler dev with two
+    browsers and a native-ticket client (no Origin); each sees the others and the third's line. The smoke
+    test answers the ticket as off.
+  - **Not done:** sending chat (needs a text-input decision: a DOM input over the canvas on the web, a
+    keyboard field on native), player cards, leaving after a hidden tab, one tab at a time, Enter opening
+    chat, refusal messages, seat/helmet/cup poses, and a native build check of extension-websocket. The
+    body font sets slightly tighter than the web's, so the Visit alone hint wraps one word earlier.
 - The remaining features are being ported in parallel streams: the pond, presence, the atelier and
   outfit saving, personal rooms and letters, the mini-games, the economy and guest board, and the
   account, help, bug reports, NPCs and sign text.

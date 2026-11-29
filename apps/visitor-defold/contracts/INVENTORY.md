@@ -171,8 +171,17 @@ Checked: 4 database tests (`packages/core/db-tests/members.test.ts`), unit tests
 header, the ticket field and admission, and an end-to-end run of 29 checks against a production build
 with a throwaway database (replayed and intercepted codes, a forged Origin, a caller-supplied member id, a
 cookie as a bearer and a token as a cookie, a bearer with someone else's cookie, sign-out, account
-deletion). The presence service was not run end to end (no local Workers runtime here). Plan 4.2 asks for a
+deletion). The presence service was not run end to end here at first; the presence stream's lab later ran it under wrangler dev, with a native-ticket client admitted without an Origin. Plan 4.2 asks for a
 review by someone other than the author before this ships.
+
+### Presence from the game (presence stream)
+- `POST /api/presence/ticket`, body `{ room, seed }`: room is a valid base (`hall-e0`, `atelier`, `pond`,
+  `r-xxxxxxxx`); seed is an integer, random once and kept in the game's "presence" save file. The web
+  build sends origin + JSON; the installed app sends its bearer token and gets a native ticket.
+- `404 {"error":"off"}`: the game stays quiet and does not retry. `400`, `403` and `429` are retried with
+  backoff (1, 2, 4, 8, 15, 30 s).
+- Socket: `<url with http(s) changed to ws(s)>/room/<base>-s<instance>`; protocol v1 in
+  `packages/core/src/presence`.
 
 ## Letters (added in Phase 3, plan 4.4)
 

@@ -106,3 +106,21 @@ test("hall taps: the cat behind the counter, the matcha on it, the board behind 
   -- The gift shop's button is a link.
   eq(hit.pick(items, by.g6.x, by.g6.y).url, Hall.GIFT_SHOP_URL)
 end)
+
+test("hall coin: a tap on the coin finds it even where the pedestal in front of it is painted", function()
+  local h = hall({ 0.2, 0.3, 0.9 }) -- left side, slot 1, the pedestal after it
+  local _, items = h:build()
+  local coin, pedestal
+  for _, it in ipairs(items) do
+    if it.coin then coin = it end
+  end
+  ok(coin)
+  -- Any interactive item in front of the coin that covers its centre (room.ts tests hitTestCoin before
+  -- hitTestPedestal, whatever is nearer).
+  pedestal = { name = "pedestal-front", x = coin.x, y = coin.y, w = coin.w * 4, h = coin.h * 4, z = coin.z + 1,
+    interactive = true, mask = false }
+  items[#items + 1] = pedestal
+  eq(hit.pick(items, coin.x, coin.y).name, "coin")
+  -- Off the coin, the pedestal still takes the tap.
+  eq(hit.pick(items, coin.x + coin.w * 1.5, coin.y).name, "pedestal-front")
+end)

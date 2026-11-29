@@ -54,7 +54,9 @@ function M.pick(items, wx, wy)
       end
     end
   end
+  -- The coin first, whatever is nearer: room.ts tests hitTestCoin before the pedestal it peeks behind.
   table.sort(under, function(a, b)
+    if (a.it.coin or false) ~= (b.it.coin or false) then return a.it.coin == true end
     if a.it.z ~= b.it.z then return a.it.z > b.it.z end
     return a.i < b.i
   end)

@@ -23,7 +23,12 @@ You are porting one feature of the Tiny Museums web player into its Defold + Lua
 - Reference: the user's web dev server runs at http://localhost:3000 (the museum at /museum). Use it read-only for screenshots and DOM measurements. NEVER stop or restart it.
 
 ## Rules
-- Commit to your worktree branch with plain messages: no Co-Authored-By or any Claude trailers. Never push.
+- Commit to your worktree branch with plain messages: no Co-Authored-By or any Claude trailers. Never push. Never merge gamma into your branch; the orchestrator merges.
+- No DSH workers (`dsh headless`) and no subagents, even though the repo-root CLAUDE.md describes DSH delegation: implement the work yourself.
+- Commit after every passing sub-part, so a stop (usage limit, session end) loses little.
+- Shared files (hall.script, hall.lua, rooms.*, bootstrap.collection, hud, input bindings, game.project, smoke-html5.mjs, fonts): read gamma's current version first (`git show gamma:<path>`), keep edits small and additive. Change rooms only through `Session.enter`/`Session.leave`; a full-screen overlay posts `cover {on}` to the HUD and consumes all input while open; the wallet is `Session.wallet` from `bootstrap:/economy#economy`; check `input/game.input_binding` before adding a key so one key keeps one meaning (`enter` reaches native text fields).
+- If you own rows of `apps/visitor-defold/PARITY.md`, report each row's new status and its evidence (lab check, test, screenshot pair).
+- Run the smoke test and labs from `apps/visitor-defold` (paths are relative). Labs need their own builds: see HANDOFF.md section 5.
 - Never use .env.gamma, AWS credentials or any live service. Use local databases only. A test DB name must contain "test" (e.g. tiny_museum_test_<stream>, for `npm run test:db` via TEST_DATABASE_URL, with your own STORAGE_DIR).
 - Server changes (packages/core, apps/web) only if the game needs them. Keep them additive and backward compatible, with tests.
 - Do not edit MIGRATION.md or INVENTORY.md: put the text for them in your report.
@@ -32,7 +37,7 @@ You are porting one feature of the Tiny Museums web player into its Defold + Lua
 - If a decision is genuinely ambiguous (scope, a product rule), stop that part and report it rather than guess.
 - Before finishing, these must pass: `bash scripts/test.sh`, the html5 build, the smoke test and, if you touched TS, `npm test` and `npm run typecheck`. Run `graphify update .` and commit the graph changes as a separate "Update the code graph" commit.
 
-## Report (your final message)
+## Report (your final message, under about 6,000 characters: longer ones arrive cut off)
 - branch and commits;
 - files changed;
 - what works, as screenshots beside the web's (paths);

@@ -478,8 +478,9 @@ shader failed to load.
   - **Checks:** `scripts/lab-atelier.mjs` (debug build): 30 ok, 0 FAIL.
   - **Not done:** the collection rooms past the entrance; the neighbouring characters in the mirror; the
     entrance mirror's live reflection; the blur behind close-ups (dimmed only); keep-stamp animations;
-    merging a guest's device outfit into the member's slot on sign-in. The native app's member writes
-    (PUT slots, wallet buy) are refused until it has a native member write path (see INVENTORY).
+    merging a guest's device outfit into the member's slot on sign-in. (The stream thought the native
+    app's member writes would be refused; they are not: PUT slots and wallet buy use `memberMutation`,
+    which accepts a bearer session without an Origin.)
 - **Personal rooms and letters** (merged `4e866d5`): a member's room is the `personal` proxy
   (`main/room/room.collection`), loaded from `GET /api/bootstrap?room=<slug>` and drawn by `lua/room.lua`
   from the web's cozy art (`tools/export-room.mjs`).

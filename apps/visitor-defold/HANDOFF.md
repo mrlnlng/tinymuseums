@@ -1,153 +1,273 @@
-# Handoff: the Defold migration (for the next orchestrating session)
+# Handoff: the Defold migration, from first slices to 1:1 parity
 
-Read this first, then `MIGRATION.md` (progress, evidence, phase table) and `contracts/INVENTORY.md`
-(every route the game uses). The original plan is the "Tiny Museums · full production migration to
-Defold + Lua" handoff (phases 0-7). Branch: `gamma`. Nothing is pushed unless the owner asks.
+For the next orchestrating Claude session. Goal: by the end of this document's plan, the Defold + Lua
+player (`apps/visitor-defold`) does everything the web player (`apps/web`, `/museum`) does, 1:1, in the
+web build, and is ready for the device runs that only the owner can do.
 
-## Owner's standing rules
-- Commits carry no Co-Authored-By or Claude trailers. Never push unless asked in that message.
-- Never stop the owner's dev server (`npm run dev`: web on :3000, worker, presence). Restart it if down.
-- Check every UI change yourself in screenshots at 390x844 DPR 3 beside the web player's.
-- No DSH workers: implement directly, or with Claude agents in worktrees when the owner asks for parallel work
-  (they asked for it: "run in parallel").
-- Run `graphify query` before exploring code. After code changes run `graphify update .`, then commit the
-  graph separately ("Update the code graph", excluding `graphify-out/cache/last_query_stamp` and
-  `hook_sessions`).
-- Don't commit other sessions' files: `apps/visitor-defold/REPORT.md` (another session),
-  `apps/web/public/assets/npcs/*.png`, `output/`, `skills-lock.json`, and
-  `apps/visitor-defold/debug.keystore.pass.txt`. The last holds a signing password and should be gitignored.
-- Never use `.env.gamma`, AWS credentials or any live service. Test DB names must contain "test".
+Read this first, then `MIGRATION.md` (progress, evidence, per-feature "not done" lists) and
+`contracts/INVENTORY.md` (every route the game uses). `STREAM-BRIEF.md` is the brief every worker agent
+gets. Branch: `gamma`. The original plan ("Tiny Museums · full production migration to Defold + Lua",
+phases 0-7) is not in the repo; the phase table in MIGRATION.md is the working copy of it.
 
-## Where things stand (Phases 0-3 done; 4 and 5 started)
-- **The hall in Defold:** paged paintings, scenery, four characters with outfits, sounds and music,
-  settings, the screen-reader list, and installed-app sign-in (iac on phones, loopback on desktop, token in
-  `tmsecure`).
-- **Builds:** web (no extensions, builds locally), Android (14 MB APK), Windows and iOS (unsigned).
-  Every platform except the web uses Defold's cloud build server.
-- **This round:**
-  - `ad6566d`: the server renders lossless PNG tiers (640, 1024) beside every frame, because Defold cannot
-    decode WebP or AVIF. `GET /api/hall` gives `image.pngUrls`, and artist pieces give `framePngUrls`.
-    **Deploying it bumps FRAME_VERSION 6 to 7**, so the worker re-renders every frame once, and the hall
-    revision and frame keys change (old files are kept 30 days).
-  - `0889829`: the painting viewer (the web's Walkthrough), measured against the web's DOM; the smoke test
-    covers it.
-  - `e8960fc`: hall doors enter their room once `Session.rooms` (main/rooms.script) lists it.
-- **Checks to rerun after any merge:**
-  - `bash apps/visitor-defold/scripts/test.sh` (Lua);
-  - `bash apps/visitor-defold/scripts/build.sh html5`;
-  - `node apps/visitor-defold/scripts/smoke-html5.mjs dist/html5/TinyMuseums out/smoke`;
-  - `node apps/visitor-defold/tools/parity.mjs`;
-  - `npm test`;
-  - `npm run typecheck`;
-  - `npm run test:db`, with `TEST_DATABASE_URL` pointing at local `tiny_museum_test` and your own
-    `STORAGE_DIR`. One known failure: "starting over puts a full-size room back to a new closet".
+## 1. Owner's standing rules (follow exactly)
 
-## Remaining work: port the website's visitor features (Phase 5) and the journey (Phase 4)
-About 26,000 lines of web code, by feature:
+- **Commits:** plain messages, no Co-Authored-By or Claude trailers. **Never push** unless the owner asks
+  in that message. Never merge to `main`.
+- **No DSH workers** (`dsh headless`), even though the repo-root CLAUDE.md describes them. Implement
+  directly, or with Claude agents in worktrees ("run in parallel" is the owner's standing request).
+  Put "no DSH workers, no subagents" in every agent brief: two agents used DSH before they saw the rule.
+- **Never stop the owner's dev server** (`npm run dev`: web on :3000, worker, presence). Restart it if down.
+  Use it read-only for screenshots and DOM measurements.
+- Check every UI change in screenshots at **390x844 DPR 3 beside the web player's**.
+- Run `graphify query` before exploring code. After code changes, `graphify update .`, then commit the graph
+  on its own ("Update the code graph"), excluding `graphify-out/cache/last_query_stamp` and `hook_sessions`.
+- **Don't commit other sessions' files:** `apps/visitor-defold/REPORT.md`, `apps/web/public/assets/npcs/*.png`,
+  `output/`, `skills-lock.json`, `apps/visitor-defold/debug.keystore.pass.txt` (a signing password; it
+  should be gitignored, ask the owner), and `toolchain/jre`, `toolchain/luajit`, `db` links in worktrees.
+- Never use `.env.gamma`, AWS credentials or any live service. Test DB names contain "test".
+- A decision that is the owner's (scope, a product rule, anything in section 6) is asked, not guessed.
 
-| Feature | Web lines |
-|---|---|
-| pond (room, fishing game, panels, album) | ~10,400 |
-| shared room code | ~3,200 |
-| NPCs | ~2,500 |
-| presence | ~2,100 |
-| personal rooms, decorating | ~1,600 |
-| mini-games | ~1,750 |
-| atelier | ~1,100 |
-| economy | ~940 |
-| letters | ~740 |
-| guest board | ~600 |
-| account | ~570 |
-| bug reports | ~220 |
+## 2. Where things stand (2026-11-29)
 
-The pond and presence finish the Phase 4 journey, so do those first.
+All seven feature streams are merged into `gamma` (83 commits ahead of `origin/gamma`, unpushed):
 
-Run them as parallel Claude agent streams in worktrees (`isolation: "worktree"`), each briefed with
-`apps/visitor-defold/STREAM-BRIEF.md` plus a feature section, as in the stream log below. Review each
-diff, merge it into `gamma` with a plain merge commit, rerun the checks, and copy its report text into
-MIGRATION.md and INVENTORY.md. Merge one stream at a time. Streams collide on `main/hall.script`,
-`lua/hall.lua`, `main/rooms.go`, `main/rooms.script`, `main/bootstrap.collection` and
-`main/gui/hud.gui_script`.
+| Feature | Merge | What works (details and gaps: MIGRATION.md "Phase 4 and 5") |
+|---|---|---|
+| Presence | `c99c4f6` | other visitors with names, smoothing, bubbles, chat panel (read only), Visit alone |
+| Atelier | `818671e` | room by the gallery door, closet, mirror, owned vs for sale, keep stamps buy, outfit saved |
+| Personal rooms + letters | `4e866d5` | visit by `?room=`/house button, Open sign, decorate and publish, mailbox and letters slot |
+| Pond | `46a4c9b` | room by the forest door, fishing for guests and members, camera and album (HTML5 only) |
+| Mini-games | `16f3230` | game desktop from the guest board's computer, Color Recall, Sketch Guess (3 modes), member claims |
+| Economy + guest board | `122f687` | wallet service, hidden coin, café cat, matcha, gift shop link, guest board read/compose/publish, text entry |
+| Account + support | `66d2982` | account card (sign in/up, name, password, delete), help guide, bug reports, NPCs, hall sign text |
 
-Gotchas the streams have hit:
-- **Worktree base:** a new worktree starts from `main`; reset it to `gamma` first.
-- **node_modules in a worktree:** a plain symlink resolves `@tiny/*` to the main checkout's packages.
-  Make `node_modules` a real folder of links with local `@tiny` links.
-- **Creating worktrees:** launching many at once can fail ("failed to read ... commondir"). Retry that one.
-- **Agents stopping:** agents die with the session that launched them. Check their worktrees for commits
-  before relaunching.
-- **Defold 1.14:**
-  - `gui.get_text_metrics_from_node` is gone; use `resource.get_text_metrics` (see viewer.gui_script).
-  - Release builds print no script errors; build with `VARIANT=debug` to see them.
-  - `json.encode({})` gives `{}`, not `[]`.
-  - Comment lines (#) are not allowed in `game.project`.
-- **Input:** a key or mouse press must last more than a frame to be seen (smoke-html5.mjs `press`, `frames`).
+Before that: phases 0-3 (builds, engine, the four characters and costumes, the hall, contracts, sign-in for
+installed apps, saves), the painting viewer and PNG frame tiers. See the phase table.
 
-## Other open items
-- **Phase 4 on devices:** the journey on a real iPhone and a Windows PC, with measurements. It needs the
-  hardware. Sign-in has never run on a device.
-- **Phase 6:** signing (Play key, Apple account on a Mac, Windows certificate), TestFlight, a Steam branch,
-  then the store releases. Owner's accounts.
-- **Owner or reviewer:**
-  - a second person reviews the server sign-in (`96c0734` plus `native-return.ts`);
-  - CDN rules must refuse `members/*` and `artists/*/originals/*`.
-- **Engine:**
-  - the painting decode stall (260-450 ms) and the one-frame resize flash;
-  - streaming the other three bodies' textures (2.5 MB of the download);
-  - a passing CI run on GitHub, not seen yet.
-- **Music:** only the hall track is shipped. The other rooms' tracks should stream when those rooms exist.
-  The system ffmpeg is used, not pinned.
+**Checks on `gamma` at `23bef83`, all passing:** Lua 341/0, `npm test` 592/0, `npm run typecheck`, the
+three html5 builds, smoke 19 ok, labs: sheets 15, room 17, pond 44, atelier 30, economy 23 (3 runs),
+mini-games through.
 
-## Stream log (update as streams land)
-- 2026-11-29: seven streams launched (pond, presence, atelier, personal rooms, mini-games,
-  economy + guest board, account + support). All stopped with the session, with no commits; relaunched
-  below.
-- 2026-11-29 (later): the same seven agents resumed in their worktrees, reset to gamma `7b2369e`.
-  Branches (worktrees under `.claude/worktrees/<name without the worktree- prefix>`):
-  - `worktree-agent-a5970f4935cb15818`: pond
-  - `worktree-agent-a77a6b7c761bfebd6`: presence
-  - `worktree-agent-ab9b33b9dd072ca20`: atelier and outfit saving
-  - `worktree-agent-a79fde768bdf9c554`: personal rooms and letters
-  - `worktree-agent-a945dbfb9fb622147`: mini-games
-  - `worktree-agent-aad029abe16ee794b`: economy and guest board
-  - `worktree-agent-a4729e3c5ee496431`: account, help, bug reports, NPCs, sign text
+**Code written by DSH workers** before the rule reached the streams: `lua/decorate.lua`, `lua/letters.lua`
+and their tests (reviewed line by line against logic.ts/progress.ts since; letter texts byte-identical),
+and `lua/pondtables.lua` (only spot-checked against `pondgame/lib/tables.ts`; see section 6).
 
-  If this session ends before they report, check each branch with `git log gamma..<branch>`. Review and
-  merge whatever was committed, or relaunch with STREAM-BRIEF.md and the feature section from this
-  log's first entry.
-- 2026-11-29 (third launch): the previous seven again stopped with no commits (their worktrees are empty
-  and can be removed). Relaunched as fresh worktrees from gamma `51d3cb7`, told to commit after every
-  passing sub-part:
-  - `worktree-agent-a13471d356914f5cd`: pond
-  - `worktree-agent-ad0c9e865dedc8c8d`: presence
-  - `worktree-agent-ab02f32824640d92f`: atelier and outfit saving
-  - `worktree-agent-aad006067ccffdde5`: personal rooms and letters
-  - `worktree-agent-a756dd1c2c5f69967`: mini-games
-  - `worktree-agent-a3f431c73c76c804a`: economy and guest board
-  - `worktree-agent-af25568e0a21f8e2d`: account, help, bug reports, NPCs, sign text
-- 2026-11-29 (fourth round, another orchestrating session): the third-launch agents had each committed a
-  first slice before a rate limit stopped them. They were resumed in their own worktrees (not reset), with
-  a resume brief telling them to commit the stopped agent's uncommitted work first, three at a time.
-  - presence: merged into gamma (`c99c4f6`), notes in MIGRATION.md and INVENTORY.md. Checks on gamma
-    after the merge: Lua 112/0, html5 build, smoke, `npm test`, typecheck all pass. Run the smoke test from
-    `apps/visitor-defold` (its dist path is relative to there).
-  - running: pond, atelier, personal rooms. Queued: mini-games, economy and guest board, account and
-    support.
-  - later the same day: all seven streams merged into gamma, one at a time, each followed by the checks
-    and its notes in MIGRATION.md and INVENTORY.md: presence `c99c4f6`, atelier `818671e`, personal rooms
-    `4e866d5`, pond `46a4c9b`, mini-games `16f3230`, economy and guest board `122f687`, account and support
-    `66d2982`. Fixed while merging: the pond's E key reaching the guest board's native text field (now its
-    own `use` action), the economy lab's file serving, and the coin losing taps to the pedestal in front
-    of it (`hit.pick` tests the coin first).
-  - Checks on gamma with everything merged: Lua 341/0, `npm test` 592/0, typecheck, the three html5 builds,
-    smoke 19 ok, and the labs: sheets 15, room 17, pond 44, atelier 30, economy 23 (three runs), mini-games
-    through. Each lab needs its own build: pond and economy a test-hooks build in `dist/html5-hooks`
-    (`SETTINGS=bench/defold/test-hooks.settings VARIANT=debug scripts/build.sh html5 dist/html5-hooks`),
-    the atelier a debug build, the others release.
-  - DSH workers wrote, before the no-DSH rule reached the streams: `lua/decorate.lua`, `lua/letters.lua`
-    and their tests (rooms; reviewed line by line since), and `lua/pondtables.lua` (pond; spot-checked only).
-  - Open for the owner: sending chat (economy's text entry can serve it), an export button (the web has
-    none), the sign-in review now also covering `nativeSignInMode` and the Create account form, and
-    whether `lua/pondtables.lua` gets a full review. Follow-up work: the atelier buying through economy's
-    wallet (`bootstrap:/economy#economy` `buy`), one shop catalogue (`lua/catalog.lua` or
-    `lua/economy_items.lua`), quest events into the letters, guests' mini-game rewards.
+**Corrections to earlier notes:** the atelier stream reported that the server refuses the installed app's
+member writes. It does not: `PUT /api/me/slots/*`, `/api/wallet/buy`, `/api/wallet/claim`, the pond routes
+and the rooms editor use `memberMutation`/`checkMemberMutation`, which accept a bearer session without an
+Origin (`apps/web/src/shared/lib/mutation-guard.ts`). Whether every route the game writes to does the same
+is task P1.4.
+
+## 3. What "1:1 parity" means here, and how you prove it
+
+Parity = a visitor can do everything in the Defold web build (served same-origin, section 7) that they can
+do in the web player at `localhost:3000/museum`, with the same rules, server effects, copy and look (to the
+390x844 screenshot standard), on guest and member paths.
+
+It is proven by **`apps/visitor-defold/PARITY.md`**, which you create first (task P0) and which is the
+single measure of progress:
+- one row per player-visible feature or rule, grouped by area (hall, viewer, characters, presence, atelier,
+  rooms, letters, pond, mini-games, economy, guest board, account, help, bugs, NPCs, audio, settings,
+  accessibility, onboarding/first visit, errors and offline);
+- columns: web source (file), Defold source, status (`done` / `partial` / `missing` / `n/a-native`),
+  evidence (lab check, test, or screenshot pair path), notes;
+- built from the web code, not from the streams' lists: walk `apps/web/src/features/*`, `Museum.tsx`, each
+  room, each panel and each `/api` route the player calls (cross-check `contracts/INVENTORY.md`), plus
+  `docs/rooms.md` and `docs/pond-room-design.md` for intended behaviour;
+- verified by playing both side by side for a sample of rows in each area, not only by reading code.
+
+**Done** = every row `done` (or `n/a-native` with the owner's agreement), each with evidence; all checks in
+section 5 green; every lab extended to cover its area's rows; MIGRATION.md's phase table says Phase 5 done.
+Device parity (Phase 4 on devices) then needs the owner's hardware: section 8.
+
+## 4. The plan
+
+Run it as waves of parallel Claude agent streams in worktrees, 3 at a time (more hits the 5-hour usage
+limit faster; it was hit twice with 3-4 running). One writer per area. Merge one stream at a time.
+
+### P0. The parity inventory (do this before any stream)
+Write PARITY.md as section 3 describes. It is judgment-heavy: do it yourself, or as one read-only agent
+whose output you check against both running players. Size each `partial`/`missing` row (S/M/L). Then cut the
+rows into the streams below; adjust them if the inventory shows areas nobody listed. Commit it.
+
+### P1. Cross-cutting foundations (one stream, or yourself; before the feature waves)
+These touch shared files, so they go first and alone:
+1. **One wallet:** the atelier (`lua/owned.lua`, `lua/keeps.lua`, `main/atelier/`) stops fetching
+   `/api/wallet` and posting `/api/wallet/buy` itself; it reads `Session.wallet` and buys through
+   `bootstrap:/economy#economy` (`buy {item_id}` -> `buy_result {item_id, outcome}`), subscribing for
+   `wallet` messages. Keep the atelier lab at 30 ok.
+2. **One catalogue:** `lua/catalog.lua` (economy, `tools/export-catalog.mjs`) and `lua/economy_items.lua`
+   (rooms, `tools/export-room.mjs`) are both generated from `packages/core/src/economy/catalog.ts`. Keep one
+   generator and one module; move `Owned.PRICES` onto it.
+3. **Quest recorder:** letters quests only hear place-decoration today. Add one shared recorder (a module
+   or a message to the rooms GUI) that every feature posts `quest {kind, detail}` to, as the web's
+   `features/letters` progress events do (find every emit site in the web). Wire the existing emitters:
+   mini-games (`finish-minigame`, logged only today), outfit changes, artwork views, seasonal items.
+4. **Native write coverage:** list every route the game writes to and confirm each accepts a bearer session
+   (`memberMutation`/`checkMemberMutation`), with a test where one is missing. Fix server-side only if one
+   refuses; keep it additive. Note the result in INVENTORY.md.
+5. **Shared text input:** economy's text entry (page fields over the canvas via `html5.run` on the web
+   build; Defold text input + `gui.show_keyboard` on native) becomes a reusable module, so chat (P2) and any
+   other field use it. Keep the guest board lab green.
+6. **Guests' rewards:** keep a guest's earnings on the device and show the join prompt, as the web does
+   (economy already carries guest claims; the mini-games drop them).
+
+### P2. Feature parity waves (the PARITY.md rows; 3 streams at a time)
+Suggested streams, by area, with the known gaps (the inventory will add more):
+- **Pond, part 2** (`main/pond/`, `lua/pond*`): bounties, Fishdex and journal, leaderboard, fishmonger
+  (bait, exchange, odds), shop, wagers, live-bait chains, the net, the ticker, pearl purse, fish in the
+  bucket and reel-bar icons, first-time hook tip, deleting photos, the Ipod gadget, studio-placed doors,
+  pond music and ambience. Big: split in two streams if the inventory confirms it. Web: `features/pondgame`,
+  `features/pondroom`, `features/rooms/pond`, `docs/pond-room-design.md`.
+- **Rooms, part 2** (`main/room/`, `lua/decor*`, `lua/letters.lua`): shop buying (things and finishes),
+  wallpaper try-on, knock-through room sizes, tidy/broom and repair jobs with build timers (needed for
+  letter 0's quest, so letter 1 can arrive), letter rewards and the "Next letter" flow, puffs, "New!"
+  badges, edge markers, dimming the character while decorating; lab coverage for move, flip, put away,
+  undo, wallpaper, 409 and offline.
+- **Atelier, part 2** (`main/atelier/`): the joined collection rooms past the entrance, neighbouring
+  characters in the mirror, the entrance mirror's live reflection, the blur behind close-ups, keep-stamp
+  animations (drop, breathe, shake, thunk, hint ring, pieces flying home), merging a guest's device outfit
+  into the member's slot on sign-in.
+- **Presence, part 2** (`main/presence/`): sending chat (on P1.5's input; the refusal messages), player
+  cards (tap a visitor; its door calls `Session.visit(slug)`), leaving after a hidden tab (60 s), one tab at
+  a time (tab-turn.ts), Enter opening chat, sit/helm/cup poses (once the hall has a seat, helmets and cups).
+- **Hall and economy, part 2** (`main/hall.script`, `lua/hall*.lua`, `main/gui/economy*`,
+  `main/gui/guestboard*`): matcha cup carried in the paw (carried.ts), the coin's spin away, the hall
+  board's in-world pinned notes, the beanbag (sit), keyboard lift, fades between board screens, walking to
+  the gift shop counter (traversal `max_x`), the helmets on pedestals if the web has them; Phase 2's open
+  items: blinks while walking, the jump pose, shadows, `layers.ts` conflicts, the café cat's four-frame loop.
+- **Account, mini-games and support, part 2** (`main/sheets/`, `main/gui/minigames*`): unsaved-changes
+  warning before sign-out or delete (needs a pending-saves list), Walk alone and the purse on the account
+  card, paste and cursor movement in fields, bold text, tapping a door's sign text, the signpost's shadow;
+  mini-games' pulsing buttons, bunny poses, star burst, zoom/blur easing, dice hop, dashed border.
+- **Audio and fonts** (small; fold into another stream if light): the other rooms' music tracks, streamed
+  when a room loads (only the hall track ships); pin ffmpeg; font glyphs the web uses (… — · curly quotes:
+  `body.font`/`ui.font`/`title.font` character sets), so copy matches the web exactly.
+
+### P3. Parity sweep
+When PARITY.md shows no `missing` or `partial` rows: play both players side by side through every area as a
+guest and as a member, screenshot pairs into `out/parity/`, fix what differs (small fixes yourself, or one
+last stream), and update the phase table (Phase 5 done). Ask the owner to look at the result on the local
+server (section 7) before calling it parity.
+
+## 5. Running streams: the procedure that worked
+
+**Briefing.** Each agent gets: its worktree, `STREAM-BRIEF.md`, a feature section (goal, web sources,
+ordered parts, what to leave for later), the PARITY.md rows it owns, and these lines:
+- no DSH workers, no subagents; commit after every passing sub-part; plain messages; never push or merge;
+- `gamma` has moved on; do not merge it into your branch; read gamma's version of shared files
+  (`git show gamma:<path>`) before editing them; keep those edits small and additive;
+- keep the final report under about 6,000 characters (longer reports arrive cut off; you then have to ask
+  for the rest by SendMessage).
+
+**Worktrees.** Create with the Agent tool's `isolation: "worktree"`; the agent runs `git reset --hard gamma`
+first (a new worktree starts from `main`). `node_modules` must be a real folder of links with `@tiny/*`
+pointing at the worktree's own packages (STREAM-BRIEF.md). Launching many at once can fail ("failed to read
+... commondir"): retry that one.
+
+**Usage limits.** Agents stop with "You've hit your 5-hour limit". Their worktrees keep committed and
+uncommitted work. After the reset, resume each with SendMessage ("resume where you stopped; commit what
+passes first") rather than a new agent. If the session itself ended, start fresh agents in the same
+worktrees with a resume brief: do NOT reset, take stock with `git log gamma..HEAD` and `git status`, commit
+the stopped agent's passing work first, then continue.
+
+**Shared files streams collide on:** `main/hall.script`, `main/hall.collection`, `lua/hall.lua`,
+`main/rooms.go`, `main/rooms.script`, `main/bootstrap.collection`, `main/gui/hud.gui_script`,
+`input/game.input_binding`, `game.project`, `scripts/smoke-html5.mjs`, the GUI fonts. Conventions now in
+place, tell every stream:
+- rooms: add a proxy in `main/rooms.go`, `Session.rooms.<name> = true`; change rooms only through
+  `Session.enter(name)` / `Session.leave()` (they post `enter` to the controller; calling the controller
+  from a room's script made the proxies answer the wrong room). The controller waits a frame after
+  `enable` before it may `disable`.
+- a full-screen close-up posts `cover {on}` to the HUD; overlays consume all input while open.
+- the wallet is `Session.wallet`, owned by `bootstrap:/economy#economy`; the outfit is `Session.outfit`.
+- input actions: one key, one meaning across rooms. `enter` (Enter) reaches native text fields; the pond's
+  E is `use` for that reason. Check `input/game.input_binding` for a clash before adding a binding.
+
+**Merging (one stream at a time).**
+1. Review `git diff gamma...<branch>` on shared files and any server change; check `git log` for trailers.
+2. `git merge-tree --write-tree --name-only gamma <branch>` shows conflicts without touching the tree.
+3. Merge with a plain merge commit. Two recurring blockers:
+   - untracked `graphify-out/cache/ast/*.json` in the main checkout with the same names as the branch's:
+     they are content-hashed, so remove the local copy when `cmp` says identical;
+   - local edits to `graphify-out/cache/last_query_stamp` / `stat-index.json`: `git checkout --` them.
+   Graph-only conflicts: `git checkout --ours -- graphify-out`, commit, then `graphify update .` and an
+   "Update the code graph" commit. Code conflicts so far were "both sides added": keep both.
+4. Run the checks (below), then copy the stream's MIGRATION.md / INVENTORY.md text in (a section per
+   feature under "Phase 4 and 5"; INVENTORY gets a "### <feature> from the game" block before "## Letters").
+5. Look for cross-stream interactions neither stream could see (the E key into the text field; a lab that
+   did not serve a route another stream added; a pick order that let a pedestal take the coin's tap).
+
+**Checks** (from `apps/visitor-defold` unless noted; long ones with `run_in_background`):
+- `bash scripts/test.sh` (Lua);
+- `bash scripts/build.sh html5` (release, `dist/html5`);
+- `node scripts/smoke-html5.mjs dist/html5/TinyMuseums out/smoke` (run it from `apps/visitor-defold`: the
+  path is relative; from the repo root it fails with "no TM_TAP for the calibration tap");
+- from the repo root: `npm test`, `npm run typecheck`; and `npm run test:db` with `TEST_DATABASE_URL` at a
+  local `tiny_museum_test*` DB and your own `STORAGE_DIR` (known failure: "starting over puts a full-size
+  room back to a new closet");
+- `node tools/parity.mjs`;
+- the labs, each on its own build:
+  - release `dist/html5`: `scripts/room-lab.mjs`, `scripts/lab-sheets.mjs`, `tools/lab-minigames.mjs`
+    (it reads `/api/sketch` from the dev server);
+  - test-hooks: `SETTINGS=bench/defold/test-hooks.settings VARIANT=debug bash scripts/build.sh html5 dist/html5-hooks`,
+    then `scripts/pond-lab.mjs dist/html5-hooks/TinyMuseums` and `scripts/lab-economy.mjs dist/html5-hooks/TinyMuseums`;
+  - debug: `VARIANT=debug bash scripts/build.sh html5 dist/html5-debug`, then `scripts/lab-atelier.mjs dist/html5-debug/TinyMuseums`;
+  - `scripts/lab-presence.mjs` needs the presence server under wrangler dev (see the script).
+  Rebuild the release build last, so `dist/html5` (smoke, local server) is the release one.
+
+**Defold 1.14 gotchas:** `gui.get_text_metrics_from_node` is gone (use `resource.get_text_metrics`);
+release builds print no script errors (`VARIANT=debug`); `json.encode({})` gives `{}`, not `[]`; no comment
+lines in `game.project`; HTML5 runs Lua 5.1 (no `goto`, `%d` is 32-bit); `msg.post` refuses large tables
+(rooms passes the draft through `main/room/shared.lua`); Defold decodes PNG/JPEG only, not WebP/AVIF; a key
+or mouse press must last more than a frame (smoke-html5.mjs `press`, `frames`); the web build has no native
+extensions (`settings/web.settings` drops them).
+
+## 6. Decisions waiting on the owner (ask; don't guess)
+
+- **Chat:** reuse economy's text entry for presence's chat box (recommended), or another approach.
+- **Export:** an export-your-data button on the account card? The web has none (the store's `exportData` is
+  unused there).
+- **`lua/pondtables.lua`:** full review against `tables.ts`, rewrite, or keep as is.
+- **Review by a second person** of the server sign-in (`96c0734`, `native-return.ts`, and now
+  `nativeSignInMode` + the Create account form on `/native/sign-in`).
+- **CDN rules** must refuse `members/*` and `artists/*/originals/*`.
+- `debug.keystore.pass.txt`: gitignore it.
+- Any `n/a-native` row in PARITY.md (a web feature that cannot exist in an installed app).
+
+## 7. Testing locally against the dev server
+
+The game calls the API at its own page's directory, so it must be served same-origin with the API. The
+previous session used a pass-through server (not in the repo; recreate it if gone): serve
+`dist/html5/TinyMuseums` at `/` on `127.0.0.1:8090`, serve `/pieces/<file>` from `assets/pieces/` then
+`out/fixture-media/pieces/`, and proxy everything else to `localhost:3000`, rewriting `Host` and `Origin`
+(and `Referer`) to `localhost:3000` so `isSameOriginMutation` accepts writes. Both players then share the
+dev server's data; sign-ins are separate (cookies are per address). Reload after a rebuild.
+`?room=<slug>` opens a personal room.
+
+## 8. After parity (not reachable by Claude alone)
+
+- **Phase 4 on devices:** the journey (hall, viewer, pond, presence) and then every area on a real iPhone,
+  an Android phone and a Windows PC, with measurements. Never run so far: installed-app sign-in, the phone
+  keyboard, `extension-websocket` 4.2.4 on the native build (Defold's cloud build server), the pond camera
+  (needs a native screen grab; HTML5 only today). Deep links (`/museum/r/<slug>`) into installed apps are
+  not handled. Claude can prepare: cloud builds that compile, a device test script, the deep-link handling.
+- **Engine:** the painting decode stall (260-450 ms), the one-frame resize flash, streaming the other three
+  bodies' textures (2.5 MB of the download).
+- **Phase 6-7:** signing (Play key, Apple account on a Mac, Windows certificate), TestFlight, a Steam branch,
+  store releases. The owner's accounts.
+
+## 9. Housekeeping
+
+- Worktrees under `.claude/worktrees/` from earlier launches can be removed once their branches are merged
+  (all seven current ones are merged; the first two launches' worktrees are empty). Check `git log
+  gamma..<branch>` is empty first. `/home/shan/tm-cutover` (`phaser-default`) is someone else's: leave it.
+- Keep this file current: replace section 2 when waves land, and log each wave in section 10.
+
+## 10. Stream log
+
+- 2026-11-29: the seven feature streams ran in three launches (the first two stopped with no commits when
+  their session ended), then were resumed in their worktrees after a usage limit and merged one at a time
+  (section 2). Fixed while merging: the pond's E key reaching the guest board's native text field (now its
+  own `use` action); the economy lab's file serving and the presence ticket it did not answer; the coin
+  losing taps to the pedestal in front of it (`hit.pick` tests the coin first, as room.ts does).

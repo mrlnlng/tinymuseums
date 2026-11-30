@@ -226,7 +226,15 @@ async function visit(who, keeps) {
   await press(L.bubble1.x, L.bubble1.y)
   await page.waitForTimeout(800)
   await shot(`${who}-closet-turned`)
-  await press(L.done.x, L.done.y)
+  if (who === 'guest') {
+    // ClosetView's keys: Down and Up switch the tab, Enter presses "Wear this" (focused on opening).
+    const key = async (k) => { await page.keyboard.down(k); await frames(3); await page.keyboard.up(k); await frames(2) }
+    await key('ArrowDown')
+    check(await waitFor(() => seen(/^TM_ATELIER tab bow/), 2000), 'Down switches the closet to the headpieces')
+    await key('ArrowUp')
+    check(await waitFor(() => seen(/^TM_ATELIER tab costume/), 2000), 'Up switches it back to the outfits')
+    await key('Enter')
+  } else await press(L.done.x, L.done.y)
   check(await waitFor(() => seen(/^TM_ATELIER wear bunny kiki/), 5000), `"wear this" dresses the visitor: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).join(' | ')}`)
   const sparkled = await waitFor(() => seen(/^TM_KEEPS sparkle/), reduced ? 1000 : 3000)
   check(reduced ? !sparkled : sparkled, reduced ? 'reduced motion suppresses the change sparkle' : 'the change sparkles about the visitor')
@@ -262,7 +270,8 @@ async function visit(who, keeps) {
   await shot(`${who}-mirror`)
   check(lines.filter((l) => /^TM_MIRROR /.test(l)).at(-1) === 'TM_MIRROR bruce bunny cat otter bruce',
     `the cat stands in the glass between its neighbours: ${lines.filter((l) => /^TM_MIRROR /.test(l)).at(-1)}`)
-  await press(L.reflection.x, L.reflection.y)
+  // MirrorView focuses the centre reflection: Enter becomes them (the guest by key, the member by tap).
+  if (who === 'guest') { await page.keyboard.down('Enter'); await frames(3); await page.keyboard.up('Enter') } else await press(L.reflection.x, L.reflection.y)
   check(await waitFor(() => seen(/^TM_ATELIER wear cat kiki/), 5000), `the reflection becomes the cat: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).at(-1)}`)
   await page.waitForTimeout(1500)
   await shot(`${who}-cat`)

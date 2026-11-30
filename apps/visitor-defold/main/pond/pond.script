@@ -328,6 +328,8 @@ function update(self, dt)
   self.jump_press, self.up_press = false, false
   move(self, dt)
   settle_claims(self)
+  -- room.ts isCovered: the fishing view hides presence (chat button, labels, bubbles) while a spot is held.
+  Here.covered = self.active_spot ~= nil or nil
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update_jump(step, self.walker.stride) end
   if t:take_jump() then play("jump") end
@@ -461,7 +463,7 @@ end
 
 function final(self)
   release_spot(self)
-  Here.place = nil
+  Here.place, Here.covered = nil, nil
   self.figure:delete()
 end
 

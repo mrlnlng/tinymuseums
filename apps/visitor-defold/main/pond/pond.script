@@ -341,7 +341,8 @@ function update(self, dt)
   if self.following then self.camera_x = w:x() end
   local cx = Camera.bounded_x(self.camera_x, vw, W.VIEW_LEFT, W.VIEW_RIGHT)
   -- On a narrow screen, keep the prop the visitor walks to, or stands at, in the picture with them.
-  local target = 0
+  -- room.ts: a wide view eases right by up to 1.35 units away from the entrance, so the whole gate shows.
+  local target = vw > 7.5 and math.min(1.35, math.max(0, cx - W.VIEW_LEFT - vw / 2)) or 0
   local focus = self.heading or (w:depth() > W.PROP_DEPTH * 0.5 and W.nearby_landmark(w:x(), w:depth()) or nil)
   if vw <= 7.5 and focus and focus.path then
     local left, right = W.extent(focus)

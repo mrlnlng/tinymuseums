@@ -159,12 +159,12 @@ if (want(4) && process.env.HOOKS) {
   await page.close()
 }
 
-// --- Part 6: the hall fails to start (debug or test-hooks build: ?fail=1) -------------------------
-if (want(6)) {
+// --- Part 6: the hall fails to start (debug or test-hooks build: HOOKS=<bundle>) ------------------
+if (want(6) && process.env.HOOKS) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
   page.lines = []
   page.on('console', (m) => page.lines.push(m.text().trim()))
-  await page.goto(origin + '/?fail=1')
+  await page.goto(origin + '/hooks/?fail=1')
   const end = Date.now() + 20000
   while (!page.lines.some((l) => /^TM_HALL_FAIL/.test(l)) && Date.now() < end) await page.waitForTimeout(100)
   await page.waitForTimeout(500)

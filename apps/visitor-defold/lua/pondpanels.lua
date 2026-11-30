@@ -333,12 +333,36 @@ Painter.__index = Painter
 function M.painter(W, H, measure)
   return setmetatable({ W = W, H = H, ops = {}, hits = {}, measure = measure, layer = "fixed" }, Painter)
 end
+-- CSS dashed borders are individual short segments, not a solid rounded rectangle with a flag.
+function M.dash_segments(r, b, dash, gap)
+  local out, dash_len, gap_len = {}, dash or 6, gap or 4
+  local function line(x, y, length, horizontal)
+    local at = 0
+    while at < length - 0.01 do
+      local n = math.min(dash_len, length - at)
+      out[#out + 1] = horizontal and { x = x + at, y = y, w = n, h = b } or { x = x, y = y + at, w = b, h = n }
+      at = at + dash_len + gap_len
+    end
+  end
+  line(r.x, r.y, r.w, true)
+  line(r.x, r.y + r.h - b, r.w, true)
+  line(r.x, r.y + b, r.h - 2 * b, false)
+  line(r.x + r.w - b, r.y + b, r.h - 2 * b, false)
+  return out
+end
+
 function Painter:box(r, color, radius, o)
   o = o or {}
   if o.shadow then self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = { x = r.x, y = r.y + (o.dy or 3), w = r.w, h = r.h }, color = o.shadow, radius = radius } end
   local b = o.border or 0
   if b > 0 then
-    self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = o.edge, radius = radius, dashed = o.dashed }
+    if o.dashed then
+      for _, dr in ipairs(M.dash_segments(r, b)) do
+        self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = dr, color = o.edge, radius = b / 2, dashed = true }
+      end
+    else
+      self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = o.edge, radius = radius }
+    end
     if color then self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = { x = r.x + b, y = r.y + b, w = r.w - 2 * b, h = r.h - 2 * b }, color = color, radius = math.max(0, (radius or 0) - b) } end
   elseif color then
     self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = color, radius = radius }
@@ -581,7 +605,7 @@ local function medal(p, rank, x, y)
   p:text(tostring(rank), x + 12, y + 12, 11, { pivot = "c", color = MEDAL_INK[rank] or hex(0x6d402e) })
 end
 
-function M.leaderboard(p, m, x, y, w)
+function M.leaderboard(p, m, x, y, w, body)
   local L = m.board or {}
   local bw = (w - 12) / 3
   for i, b in ipairs(M.BOARDS) do
@@ -606,59 +630,70 @@ function M.leaderboard(p, m, x, y, w)
   local reset = L.period == "all" and "Every catch since the pond opened" or ("Resets Monday · " .. M.countdown(M.next_monday(m.now) - m.now))
   p:text(reset, x, y + 6.5, 10.5 * 1.15, { color = C.soft2 })
   y = y + 21
-  if L.status == "loading" then p:text("Hanging the board...", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2 }); return y + 40 end
-  if L.status == "error" then
+
+  local data = L.data
+  local above = data and data.me and type(data.me.above) == "table" and data.me.above or {}
+  local guest = "Sign in to join the leaderboard. Guests can fish the pond, but the boards keep pearls for members."
+  -- .pond-room-board-scroll owns only the rows; .pond-room-board-you is its pinned sibling.
+  local pinned_h = data and data.me and (88 + 15 * #above) or data and (24 + p:height(guest, 12.1, "body", w)) or 0
+  local rows_clip = { x = body.x, y = y, w = body.w, h = math.max(0, body.y + body.h - pinned_h - y) }
+  p:scroll(rows_clip)
+  local content = 0
+  if L.status == "loading" then
+    p:text("Hanging the board...", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2 })
+    content = 40
+  elseif L.status == "error" then
     p:text("The board could not be fetched just now.", x + w / 2, y + 16, 13, { pivot = "c", color = C.soft2 })
     button(p, "retry", "Try again", { x = x + w / 2 - 50, y = y + 34, w = 100, h = 40 }, nil, hex(0xb98a5e), C.ink)
-    return y + 84
-  end
-  local data = L.data
-  if not data then return y end
-  local rows = data.rows or {}
-  if #rows == 0 then
-    p:text("No catches on this board yet. The water is waiting.", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2, wrap = w })
-    y = y + 50
-  end
-  for _, row in ipairs(rows) do
-    local r = { x = x, y = y, w = w - 2, h = 51.8 }
-    local first = row.rank == 1
-    p:box(r, first and hex(0xfff3d6) or hex(0xffffff, 0.55), 10, { border = 1, edge = first and hex(0xe4c77f) or hex(0x8b5641, 0.12) })
-    medal(p, row.rank, r.x + 7, r.y + 13.9)
-    p:text(row.name or "", r.x + 39, r.y + 15.4, 14, { color = hex(0x6d402e) })
-    if L.board ~= "haul" and row.species then
-      p:image("fish", M.catch_art(row.species, row.variant), { x = r.x + 39, y = r.y + 25.8, w = 22, h = 19 }, { fit = true })
-      p:text(M.catch(row.species, row.variant).name .. " · " .. M.size_cm(row.sizeCm), r.x + 67, r.y + 35.3, 9.5 * 1.15, { color = C.soft2 })
+    content = 84
+  elseif data then
+    local rows = data.rows or {}
+    if #rows == 0 then
+      p:text("No catches on this board yet. The water is waiting.", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2, wrap = w })
+      content = 50
     end
-    p:text(M.primary_value(L.board, row), r.x + r.w - 7, r.y + 25.9, 11, { pivot = "e", color = hex(0x6d402e) })
-    y = y + 55.8
-  end
-  y = y + 2
-  -- The visitor's place: dashed rule, their row, the two above, the pass line.
-  p:image("fish", "white", { x = x, y = y, w = w, h = 2 }, { color = hex(0x8b5641, 0.25) })
-  y = y + 12
-  if data.me then
-    local me = data.me
-    local r = { x = x, y = y, w = w, h = 42 }
-    p:box(r, hex(0xeef7f4), 12, { border = 2, edge = hex(0xa9cfc9) })
-    p:text("You", r.x + 13, r.y + 21, 11 * 1.15, { color = hex(0x3b7270) })
-    medal(p, me.rank, r.x + 44, r.y + 9)
-    p:text(me.name or "", r.x + 78, r.y + 21, 14, { color = hex(0x6d402e) })
-    p:text(M.primary_value(L.board, me), r.x + r.w - 9, r.y + 21, 11, { pivot = "e", color = hex(0x6d402e) })
-    y = y + 48
-    for _, a in ipairs(me.above or {}) do
-      p:text("#" .. tostring(a.rank), x + 4, y + 6.5, 10 * 1.15, { color = C.soft2 })
-      p:text(a.name or "", x + 48, y + 6.5, 10 * 1.15, { color = C.soft2 })
-      p:text(M.primary_value(L.board, a), x + w - 4, y + 6.5, 10 * 1.15, { pivot = "e", color = C.soft2 })
-      y = y + 15
+    for _, row in ipairs(rows) do
+      local r = { x = x, y = y, w = w - 2, h = 51.8 }
+      local first = row.rank == 1
+      p:box(r, first and hex(0xfff3d6) or hex(0xffffff, 0.55), 10, { border = 1, edge = first and hex(0xe4c77f) or hex(0x8b5641, 0.12) })
+      medal(p, row.rank, r.x + 7, r.y + 13.9)
+      p:text(row.name or "", r.x + 39, r.y + 15.4, 14, { color = hex(0x6d402e) })
+      if L.board ~= "haul" and row.species then
+        p:image("fish", M.catch_art(row.species, row.variant), { x = r.x + 39, y = r.y + 25.8, w = 22, h = 19 }, { fit = true })
+        p:text(M.catch(row.species, row.variant).name .. " · " .. M.size_cm(row.sizeCm), r.x + 67, r.y + 35.3, 9.5 * 1.15, { color = C.soft2 })
+      end
+      p:text(M.primary_value(L.board, row), r.x + r.w - 7, r.y + 25.9, 11, { pivot = "e", color = hex(0x6d402e) })
+      y = y + 55.8
     end
-    p:text(M.pass_line(L.board, me), x + 2, y + 13.4, 11 * 1.1, { color = hex(0x7a4a34) })
-    y = y + 26
-  else
-    local s = "Sign in to join the leaderboard. Guests can fish the pond, but the boards keep pearls for members."
-    p:text(s, x, y, 11 * 1.1, { pivot = "nw", wrap = w, color = hex(0x7a4a34) })
-    y = y + p:height(s, 11 * 1.1, "body", w) + 10
+    if #rows > 0 then content = y - rows_clip.y + 6 end
   end
-  return y
+
+  p:fixed()
+  if data then
+    y = rows_clip.y + rows_clip.h + 2
+    p:image("fish", "white", { x = x, y = y, w = w, h = 2 }, { color = hex(0x8b5641, 0.25) })
+    y = y + 12
+    if data.me then
+      local me = data.me
+      local r = { x = x, y = y, w = w, h = 42 }
+      p:box(r, hex(0xeef7f4), 12, { border = 2, edge = hex(0xa9cfc9) })
+      p:text("You", r.x + 13, r.y + 21, 11 * 1.15, { color = hex(0x3b7270) })
+      medal(p, me.rank, r.x + 44, r.y + 9)
+      p:text(me.name or "", r.x + 78, r.y + 21, 14, { color = hex(0x6d402e) })
+      p:text(M.primary_value(L.board, me), r.x + r.w - 9, r.y + 21, 11, { pivot = "e", color = hex(0x6d402e) })
+      y = y + 48
+      for _, a in ipairs(above) do
+        p:text("#" .. tostring(a.rank), x + 4, y + 6.5, 10 * 1.15, { color = C.soft2 })
+        p:text(a.name or "", x + 48, y + 6.5, 10 * 1.15, { color = C.soft2 })
+        p:text(M.primary_value(L.board, a), x + w - 4, y + 6.5, 10 * 1.15, { pivot = "e", color = C.soft2 })
+        y = y + 15
+      end
+      p:text(M.pass_line(L.board, me), x + 2, y + 13.4, 11 * 1.1, { color = hex(0x7a4a34) })
+    else
+      p:text(guest, x, y, 12.1, { pivot = "nw", wrap = w, color = hex(0x7a4a34) })
+    end
+  end
+  return content, rows_clip
 end
 
 -- The bait shop's three tabs.
@@ -1028,7 +1063,7 @@ end
 -- The whole panel for model m at W x H: { ops, hits, clip, content } (content: the scrolled height).
 function M.layout(m, W, H, measure)
   local p = M.painter(W, H, measure)
-  p:box({ x = 0, y = 0, w = W, h = H }, m.kind == "rules" and hex(0x0d121e, 0.18) or C.scrim, 0)
+  p:box({ x = 0, y = 0, w = W, h = H }, m.kind == "rules" and hex(0x182216, 0.22) or C.scrim, 0)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
   if m.kind == "rules" then M.rules(p, m); return { ops = p.ops, hits = p.hits } end
   if m.kind == "fishdex" then
@@ -1043,10 +1078,13 @@ function M.layout(m, W, H, measure)
   local c = M.card(W, H, m.kind)
   p:hit("card", c)
   local clip, x, y, w = frame(p, m, c)
+  if m.kind == "leaderboard" then
+    local content, rows_clip = M.leaderboard(p, m, x, y, w, clip)
+    return { ops = p.ops, hits = p.hits, clip = rows_clip, content = content, card = c }
+  end
   p:scroll(clip)
   local bottom
   if m.kind == "bounties" then bottom = M.bounties(p, m, x, y, w)
-  elseif m.kind == "leaderboard" then bottom = M.leaderboard(p, m, x, y, w)
   else bottom = M.fishmonger(p, m, x, y, w) end
   p:fixed()
   return { ops = p.ops, hits = p.hits, clip = clip, content = bottom + 6 - clip.y, card = c }

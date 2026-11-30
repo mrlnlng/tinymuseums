@@ -94,6 +94,34 @@ function M.pick_focus(ink, w, h, rng, step)
   return { x = c.x, y = c.y }
 end
 
+-- A CSS cubic-bezier(x1, y1, x2, y2) timing function: t in [0, 1] to progress (x solved by bisection).
+function M.bezier(x1, y1, x2, y2)
+  local function at(a, b, u) return 3 * a * u * (1 - u) ^ 2 + 3 * b * u * u * (1 - u) + u ^ 3 end
+  return function(t)
+    if t <= 0 then return 0 elseif t >= 1 then return 1 end
+    local lo, hi = 0, 1
+    for _ = 1, 30 do
+      local mid = (lo + hi) / 2
+      if at(x1, x2, mid) < t then lo = mid else hi = mid end
+    end
+    return at(y1, y2, (lo + hi) / 2)
+  end
+end
+-- .sketchbook-clue: transform 1.1s cubic-bezier(0.22, 1, 0.36, 1), filter 1.1s ease.
+M.CLUE_S = 1.1
+M.ZOOM_EASE = M.bezier(0.22, 1, 0.36, 1)
+M.BLUR_EASE = M.bezier(0.25, 0.1, 0.25, 1)
+
+-- share.ts shareResult on the web build: the system share sheet, else the clipboard. Async, so it leaves
+-- "shared" | "cancelled" | "copied" | "failed" in window.__tmShare for the game to poll.
+function M.share_js(text)
+  local quoted = ("%q"):format(text):gsub("\\\n", "\\n")
+  return ("window.__tmShare='';(async function(t){try{if(typeof navigator.share==='function'&&(!navigator.canShare||"
+    .. "navigator.canShare({text:t})!==false)){try{await navigator.share({text:t});window.__tmShare='shared';return}"
+    .. "catch(e){if(e&&e.name==='AbortError'){window.__tmShare='cancelled';return}}}"
+    .. "await navigator.clipboard.writeText(t);window.__tmShare='copied'}catch(e){window.__tmShare='failed'}})(%s)"):format(quoted)
+end
+
 function M.share_text(brand, mode, difficulty, scores, bonus, url)
   local earned, parts = 0, {}
   for i, s in ipairs(scores) do
@@ -148,7 +176,8 @@ end
 function Game:start(level, mode)
   self.difficulty, self.mode = level, mode or self.mode
   self.started = true
-  return self:load({ { save = "tiny-museum:sketch-difficulty", value = level }, { save = "tiny-museum:sketch-mode", value = self.mode } })
+  return self:load({ { save = "tiny-museum:sketch-difficulty", value = level }, { save = "tiny-museum:sketch-mode", value = self.mode },
+    { track = "sketch_start" } })
 end
 
 function Game:load(ev)
@@ -212,7 +241,7 @@ function Game:next()
   local key, total = M.best_key(self.mode, self.difficulty), self:total()
   self.best = max(self.best_of(key), total)
   self.phase = "done"
-  local ev = { { quest = "finish-minigame" }, { earn = { game = "sketch", score = total } } }
+  local ev = { { quest = "finish-minigame" }, { track = "sketch_finish" }, { earn = { game = "sketch", score = total } } }
   if total > self.best_of(key) then ev[#ev + 1] = { save = key, value = total } end
   return ev
 end

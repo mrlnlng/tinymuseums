@@ -41,6 +41,8 @@ end`], { encoding: 'utf8' }))
 const fh = Math.max(6.4, 3.6 / (W / H))
 
 let liveEpoch = null
+const visitPosts = [], audienceEvents = []
+const readBody = async (req) => { let body = ''; for await (const chunk of req) body += chunk; return body }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
@@ -49,7 +51,8 @@ const server = createServer(async (req, res) => {
   const send = (status, type, body) => res.writeHead(status, type ? { 'content-type': type } : {}).end(body)
   if (path === '/api/bootstrap') return send(200, 'application/json', bootstrap())
   if (path === '/api/me') return send(200, 'application/json', JSON.stringify({ member: null }))
-  if (path === '/api/events') return send(204)
+  if (path === '/api/events') { const raw = await readBody(req); if (raw) audienceEvents.push(JSON.parse(raw)); return send(204) }
+  if (path === '/api/visit') { visitPosts.push(JSON.parse(await readBody(req))); return send(204) }
   if (path === '/api/hall') { const b = hallPage(req.url); return b ? send(200, 'application/json', b) : send(400) }
   if (path === '/api/sketch') {
     // The fixture hall is epoch 33; the dev server's hall has moved on, so ask for its current one.
@@ -76,11 +79,14 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const base = `http://127.0.0.1:${server.address().port}/`
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+const page = await context.newPage()
 const lines = []
 let last = null // the newest TM_MG: { view, phase, hits }
 page.on('console', (m) => {
   const t = m.text()
+  if (/ERROR/.test(t)) console.log(t)
   if (!t.startsWith('TM_')) return
   lines.push(t)
   if (t.startsWith('TM_MG ')) {
@@ -148,11 +154,13 @@ await shot('desktop')
 await tapHit('color')
 await until(() => last?.view === 'color', 'Color Recall')
 await wait(500); await shot('color-intro')
+await wait(350); await shot('color-pulse-1')
+await wait(350); await shot('color-pulse-2')
 await tapHit('start')
 await until(() => last?.phase === 'show', 'show'); await wait(150); await shot('color-show')
 await until(() => last?.phase === 'pick', 'pick'); await wait(100); await shot('color-pick')
-for (let i = 1; i <= 4 && last.phase === 'pick'; i++) {
-  await tapHit(`swatch${i}`)
+for (let i = 1; i <= 20 && last.phase === 'pick'; i++) {
+  await tapHit('swatch1')
   await wait(900)
   if (last.phase === 'show') await until(() => last.phase === 'pick', 'pick')
 }
@@ -166,21 +174,56 @@ await wait(900); await shot('sketch-choose')
 if (MODE !== 'sketch') await tapHit(`mode-${MODE}`)
 await tapHit('level-medium')
 await until(() => last?.phase === 'guessing', 'a round', 30000)
-await wait(1600); await shot(`sketch-guess${MODE === 'sketch' ? '' : '-' + MODE}`)
-await tapHit('more'); await wait(1400); await shot(`sketch-more${MODE === 'sketch' ? '' : '-' + MODE}`)
-await tapHit('choice1')
+if (MODE === 'sketch') { await wait(250); await shot('sketch-drawing'); await wait(1350) }
+else await wait(1600)
+await shot(`sketch-guess${MODE === 'sketch' ? '' : '-' + MODE}`)
+await tapHit('more')
+if (MODE === 'sketch') await wait(1400)
+else { await wait(500); await shot(`sketch-easing-${MODE}`); await wait(900) }
+await shot(`sketch-more${MODE === 'sketch' ? '' : '-' + MODE}`)
+// Three right answers in a row: the third earns the bonus star and its star burst.
+const rightHit = () => Object.keys(last.hits).find((k) => k.endsWith('-right'))
+await tapHit(rightHit())
 await until(() => last?.phase === 'answered', 'answered'); await wait(900); await shot('sketch-answered')
 for (let r = 2; r <= 3; r++) {
   await tapHit('next')
   await until(() => last?.phase === 'guessing', `round ${r}`, 30000)
   await wait(400)
-  const right = Object.keys(last.hits).find((k) => k.endsWith('-right'))
-  await tapHit(r === 2 ? right : 'choice2')
+  await tapHit(rightHit())
+  if (r === 3) { await until(() => lines.includes('TM_BURST'), 'the star burst'); for (let k = 0; k < 6; k++) { await shot('sketch-burst' + k); await wait(60) } }
   await until(() => last?.phase === 'answered', 'answered')
 }
 await wait(600); await shot('sketch-answered-3')
 await tapHit('next')
 await until(() => last?.phase === 'done', 'done'); await wait(900); await shot('sketch-done')
+// Share: headless Chromium has no system share sheet, so the text first goes to the clipboard ("Copied!").
+await tapHit('share')
+await until(() => lines.some((l) => l.startsWith('TM_SHARE')), 'the clipboard outcome')
+await wait(300); await shot('sketch-shared')
+const copied = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '')
+// Then drive the system-sheet result and both failure branches without needing a native share sheet.
+await page.evaluate(() => {
+  Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true })
+  Object.defineProperty(navigator, 'share', { configurable: true, value: async ({ text }) => { window.__tmNativeShareText = text } })
+})
+await tapHit('share')
+await until(() => lines.includes('TM_SHARE shared'), 'the system share outcome')
+const nativeShared = await page.evaluate(() => window.__tmNativeShareText ?? '')
+await page.evaluate(() => Object.defineProperty(navigator, 'share', { configurable: true, value: async () => { throw new DOMException('cancelled', 'AbortError') } }))
+await tapHit('share')
+await until(() => lines.includes('TM_SHARE cancelled'), 'the cancelled share outcome')
+await page.evaluate(() => {
+  Object.defineProperty(navigator, 'share', { configurable: true, value: async () => { throw new Error('unavailable') } })
+  Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async () => { throw new Error('denied') } })
+})
+await tapHit('share')
+await until(() => lines.includes('TM_SHARE failed'), 'the failed share outcome')
+await wait(300); await shot('sketch-share-failed')
+await wait(1500) // the visit body follows the features
+const visit = JSON.parse(await page.evaluate(() => window.__tmVisitBody ?? '{}'))
+await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pagehide')))
+await until(() => visitPosts.some((v) => v.features?.sketch_share === 4), 'the visit POST with all four shares')
+const posted = visitPosts.findLast((v) => v.features?.sketch_share === 4)
 console.log(lines.filter((l) => /TM_(CLAIM|QUEST|SKETCH|MINIGAME|TOAST)/.test(l)).join('\n'))
 // Each finished game is a quest step for the letters; a guest's stamps go to the economy (carried, and
 // the join invite shown once).
@@ -189,6 +232,14 @@ const checks = [
   [finished === 2, `both games report finish-minigame (${finished})`],
   [lines.some((l) => /^TM_CLAIM sketch \d+/.test(l)), 'Sketch Guess earns through the economy'],
   [lines.some((l) => l.startsWith('TM_TOAST invite')), 'the guest is invited to join'],
+  [lines.includes('TM_BURST'), 'three in a row bursts the stars'],
+  [lines.includes('TM_SHARE copied') && copied.startsWith('Guess the Painting'), `sharing copies the stars (${lines.find((l) => l.startsWith('TM_SHARE'))}, ${JSON.stringify(copied.slice(0, 40))})`],
+  [lines.includes('TM_SHARE shared') && nativeShared === copied, 'navigator.share receives the same stars'],
+  [lines.includes('TM_SHARE cancelled'), 'cancelling the system sheet stays cancelled'],
+  [lines.includes('TM_SHARE failed'), 'share and clipboard failure shows Could not share'],
+  [posted?.id === visit.id && posted?.page === visit.page && posted?.device === visit.device && ['sketch_open', 'sketch_start', 'sketch_finish'].every((f) => posted?.features?.[f] === 1) && posted?.features?.sketch_share === 4,
+    `POST /api/visit carries the game's features (${JSON.stringify(posted?.features)})`],
+  [!audienceEvents.some((e) => String(e?.kind).startsWith('sketch_')), 'sketch features stay out of the artist-only /api/events route'],
 ]
 for (const [ok, line] of checks) console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`)
 console.log(`wrote screenshots to ${out}`)

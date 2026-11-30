@@ -1,0 +1,15 @@
+local Visit = require "lua.visit"
+
+test("sketch analytics: open, start, finish and share use the web's visit feature payload", function()
+  Visit.stop()
+  Visit.start("visit-id", "/museum", "mobile", 20)
+  Visit.track("sketch_open")
+  Visit.track("sketch_start")
+  Visit.track("sketch_finish")
+  Visit.track("sketch_share")
+  local body = Visit.body(20.25)
+  eq(body.id, "visit-id"); eq(body.page, "/museum"); eq(body.device, "mobile"); eq(body.durationMs, 250)
+  eq(body.features.sketch_open, 1); eq(body.features.sketch_start, 1)
+  eq(body.features.sketch_finish, 1); eq(body.features.sketch_share, 1)
+  Visit.stop()
+end)

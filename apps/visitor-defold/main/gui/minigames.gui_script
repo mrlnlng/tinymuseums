@@ -6,6 +6,7 @@
 local Book = require "lua.sketchbook"
 local Color = require "lua.colorgame"
 local SG = require "lua.sketchguess"
+local Visit = require "lua.visit"
 local Site = require "main.site"
 local Session = require "main.session"
 local Overlays = require "lua.overlays"
@@ -139,9 +140,36 @@ end
 
 -- A pill button (.button): pink, or orange when secondary; 12 / 24 px padding round 17 px Inspiratiq.
 local function button_w(self, label) local _, w = measure(self, "ui", 17, label:upper(), nil, 0.04); return w + 48 end
+-- An invisible node at (x, y) in CSS px that the next nodes hang from, to turn or scale them about that point.
+local function group(self, x, y)
+  local outer = self.parent
+  local p = gui.new_box_node(vmath.vector3(x, self.H - y, 0), vmath.vector3(1, 1, 0))
+  gui.set_visible(p, false)
+  if outer then gui.set_parent(p, outer, true) end
+  self.nodes[#self.nodes + 1] = p
+  self.parent = p
+  return p, outer
+end
+
+-- motion keyframes [v1, v2, ...] (CSS units, from 0) as a sampled curve; sign flips CSS y and rotation.
+local function keys(n, prop, vals, duration, sign)
+  local peak = 0
+  for _, v in ipairs(vals) do if math.abs(v) > math.abs(peak) then peak = v end end
+  if peak == 0 then return end
+  local curve = {}
+  for i, v in ipairs(vals) do curve[i] = v / peak end
+  local base = prop == "euler.z" and gui.get_euler(n).z or prop:sub(1, 5) == "scale" and gui.get_scale(n).x
+    or (prop == "position.x" and gui.get_position(n).x or gui.get_position(n).y)
+  gui.animate(n, prop, base + peak * (sign or 1), vmath.vector(curve), duration)
+end
+
+-- globals.css button-pulse: every .button breathes to 103.5% and back over 2.4 s.
 local function button(self, r, label, secondary, fn, name)
+  local p, outer = group(self, r.x + r.w / 2, r.y + r.h / 2)
   rect(self, r, secondary and ORANGE or PINK, r.h / 2)
   text(self, label, r, { px = 17, align = "center", upper = true, tracking = 0.04 })
+  self.parent = outer
+  gui.animate(p, "scale", vmath.vector3(1.035, 1.035, 1), gui.EASING_INOUTSINE, 1.2, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
   hit(self, r, fn, name)
 end
 
@@ -214,7 +242,17 @@ local function events(self, list)
     if e.best then remember(BEST_KEY, e.best) end
     if e.earn then claim(e.earn) end
     if e.quest then msg.post(QUESTS, "quest", { kind = e.quest }) end
+    if e.track then Visit.track(e.track) end
   end
+end
+
+-- shareResult's outcome: a sound, and the "Copied!" / "Could not share" notice for a while.
+local function shared(self, outcome)
+  if outcome == "shared" or outcome == "copied" then play("confirm") elseif outcome == "failed" then play("error") end
+  self.share_notice = outcome
+  self.share_t = (outcome == "copied" or outcome == "failed") and 2.2 or nil
+  probe("TM_SHARE " .. outcome)
+  self.dirty = true
 end
 
 ---------------------------------------------------------------- Color Recall
@@ -518,6 +556,17 @@ local function contain(box, aspect)
   return { x = box.x + (box.w - w) / 2, y = box.y + (box.h - h) / 2, w = w, h = h }
 end
 
+-- The clue's zoom or blur, easing over 1.1 s to each step's value (.sketchbook-clue transitions).
+local function clue_shown(self, game)
+  local key, target = game:round() .. game.mode, game:clue()
+  local c = self.clue_tw
+  if not c or c.key ~= key then c = { key = key, from = target, to = target, t = SG.CLUE_S }; self.clue_tw = c end
+  local ease = game.mode == "zoom" and SG.ZOOM_EASE or SG.BLUR_EASE
+  local now = c.from + (c.to - c.from) * ease(math.min(1, c.t / SG.CLUE_S))
+  if c.to ~= target then c.from, c.to, c.t, now = now, target, 0, now end
+  return now
+end
+
 local function draw_clue(self, L, e)
   local game = self.sketch
   local ink = e.ink
@@ -540,7 +589,7 @@ local function draw_clue(self, L, e)
     local clip = rect(self, fit, WHITE, 0)
     gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
     gui.set_clipping_visible(clip, false)
-    local value = game:clue()
+    local value = clue_shown(self, game)
     local saved_parent = self.parent
     self.parent = clip
     local im = e.clue
@@ -555,7 +604,7 @@ local function draw_clue(self, L, e)
       local s = 1.12
       local r = { x = fit.x - fit.w * (s - 1) / 2, y = fit.y - fit.h * (s - 1) / 2, w = fit.w * s, h = fit.h * s }
       local n = img(self, "round", r)
-      if value > 0 then
+      if value * L.page.w >= 1 then
         local bw, bh, data = blurred(im, value * L.page.w, fit.w)
         gui.set_texture(n, texture(self, "sg-blur", bw, bh, "rgb", data))
       else
@@ -576,13 +625,44 @@ end
 
 ---------------------------------------------------------------- Sketch Guess: the card
 
+-- BunnyArtist's POSES about transform-origin 50% 90%. A one-shot pose (cheering, sad) plays once per mood;
+-- a rebuild after it shows where it ended.
 local function bunny(self, L, mood)
   local b = L.bunny
-  img(self, mood == "cheering" and "bunny-cheer" or "bunny", b)
+  -- Both web images are 70 CSS px wide with auto height; the cheering export is 210x305, not 210x252.
+  local box = { x = b.x, y = b.y, w = b.w, h = mood == "cheering" and b.w * 305 / 210 or b.h }
+  local g, outer = group(self, box.x + box.w / 2, box.y + box.h * 0.9)
+  img(self, mood == "cheering" and "bunny-cheer" or "bunny", box)
   if mood ~= "cheering" then
-    local p = img(self, "pencil", { x = b.x + b.w - 16, y = b.y + b.h / 2 - 5, w = 30, h = 9 })
+    local r = { x = b.x + b.w - 16, y = b.y + b.h / 2, w = 30, h = 9 }
+    local p = group(self, r.x + r.w / 2, r.y + r.h / 2)
+    img(self, "pencil", r)
+    gui.set_euler(p, vmath.vector3(0, 0, 35))
     if mood == "drawing" then
-      gui.animate(p, "position.x", gui.get_position(p).x + 4, gui.EASING_INOUTSINE, 0.45, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+      local at = gui.get_position(p)
+      gui.animate(p, "position.x", at.x + 4, vmath.vector({ 0, 1, -0.5, 0.75, 0 }), 0.45, 0, nil, gui.PLAYBACK_LOOP_FORWARD)
+      gui.animate(p, "position.y", at.y - 2, vmath.vector({ 0, 1, -0.5, 0.5, 0 }), 0.45, 0, nil, gui.PLAYBACK_LOOP_FORWARD)
+    end
+  end
+  self.parent = outer
+  local now = socket.gettime()
+  if self.mood ~= mood then self.mood, self.mood_at = mood, now end
+  if mood == "drawing" then
+    gui.set_euler(g, vmath.vector3(0, 0, 3))
+    gui.animate(g, "euler.z", -3, gui.EASING_INOUTSINE, 0.55, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+    gui.animate(g, "position.y", gui.get_position(g).y + 1.5, gui.EASING_INOUTSINE, 0.55, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+  elseif mood == "cheering" and now - self.mood_at < 0.9 then
+    keys(g, "position.y", { 0, -22, 0, -10, 0 }, 0.9, -1)
+    keys(g, "euler.z", { 0, -6, 0, 4, 0 }, 0.9, -1)
+    keys(g, "scale.x", { 0, 0.08, 0, 0.04, 0 }, 0.9); keys(g, "scale.y", { 0, 0.08, 0, 0.04, 0 }, 0.9)
+  elseif mood == "sad" then
+    if now - self.mood_at < 0.7 then
+      keys(g, "euler.z", { 0, -10, -6, -10, -8 }, 0.7, -1)
+      keys(g, "position.x", { 0, -3, 3, -2, 0 }, 0.7)
+      keys(g, "position.y", { 0, 4 }, 0.7, -1)
+    else
+      local at = gui.get_position(g)
+      gui.set_euler(g, vmath.vector3(0, 0, 8)); gui.set_position(g, vmath.vector3(at.x, at.y - 4, 0))
     end
   end
 end
@@ -654,6 +734,7 @@ draw_sketch = function(self)
       if self.rolling then return end
       self.rolling = SG.ROLL_S
       play("click")
+      Visit.track("sketch_surprise")
       self.dirty = true
     end, "surprise")
   elseif phase == "done" then
@@ -665,17 +746,14 @@ draw_sketch = function(self)
     for i, s in ipairs(notes) do text(self, s, L["note" .. i], { px = 16, color = SOFT, align = "center" }) end
     button(self, L.buttons[1], share_label, false, function()
       local s = SG.share_text(BRAND, game.mode, game.difficulty, game.scores, game.bonus, (self.base or "") .. "museum")
-      local outcome = "failed"
+      Visit.track("sketch_share")
       if html5 then
-        local js = ("(function(t){try{if(navigator.clipboard){navigator.clipboard.writeText(t);return 'copied'}}catch(e){}return 'failed'})(%q)"):format(s)
-        outcome = html5.run(js)
+        html5.run(SG.share_js(s)); self.share_wait = true
       elseif clipboard then
-        clipboard.copy(s); outcome = "copied"
+        clipboard.copy(s); shared(self, "copied")
+      else
+        shared(self, "failed")
       end
-      self.share_notice, self.share_t = outcome, 2.2
-      play(outcome == "copied" and "confirm" or "error")
-      probe("TM_SHARE " .. outcome)
-      self.dirty = true
     end, "share")
     button(self, L.buttons[2], "Play again", true, function()
       sketch_events(self, game:play_again())
@@ -733,6 +811,10 @@ draw_sketch = function(self)
           hit(self, r, function()
             if self.reveal then reveal_finish(self.reveal) end
             sketch_events(self, game:choose(c.pieceId))
+            if game.earned_bonus then
+              self.burst = { x = L.page.x + L.page.w / 2, y = L.page.y + L.page.h / 2, at = socket.gettime() }
+              probe("TM_BURST")
+            end
           end, "choice" .. i .. (c.pieceId == dto.answer.pieceId and "-right" or ""))
         end
       end
@@ -749,12 +831,35 @@ end
 
 ---------------------------------------------------------------- views
 
+-- SketchGuess StarBurst on a bonus answer: eight stars fly 90 px out from the page's centre, growing
+-- from 0.4 to 1.2 and fading, over 0.8 s easeOut. Drawn last in each rebuild, from where they are by then.
+local function star_burst(self)
+  local b = self.burst
+  local left = 0.8 - (socket.gettime() - b.at)
+  if left <= 0 then self.burst = nil; return end
+  local e = 1 - (left / 0.8) ^ 2
+  for i = 0, 7 do
+    local a = i / 8 * math.pi * 2
+    local function at(k) return vmath.vector3(b.x + math.cos(a) * 90 * k, self.H - (b.y + math.sin(a) * 90 * k), 0) end
+    local n = gui.new_box_node(at(e), vmath.vector3(18, 18, 0))
+    gui.set_texture(n, "mg"); gui.play_flipbook(n, "star"); gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+    gui.set_size(n, vmath.vector3(18, 18, 0))
+    gui.set_color(n, vmath.vector4(GOLD.x, GOLD.y, GOLD.z, 1 - e))
+    gui.set_scale(n, vmath.vector3(0.4 + 0.8 * e, 0.4 + 0.8 * e, 1))
+    gui.animate(n, "position", at(1), gui.EASING_OUTQUAD, left)
+    gui.animate(n, "scale", vmath.vector3(1.2, 1.2, 1), gui.EASING_OUTQUAD, left)
+    gui.animate(n, "color.w", 0, gui.EASING_OUTQUAD, left)
+    self.nodes[#self.nodes + 1] = n
+  end
+end
+
 local function rebuild(self)
   clear(self)
   self.ink_node = nil
   if self.view == "desktop" then draw_desktop(self)
   elseif self.view == "color" then draw_color(self)
   elseif self.view == "sketch" then draw_sketch(self) end
+  if self.burst then star_burst(self) end
   self.dirty = false
   self.drawn_w, self.drawn_h = self.W, self.H
   -- What can be tapped, for tools/lab-minigames.mjs: label:x,y,w,h in CSS px.
@@ -769,6 +874,8 @@ end
 open_view = function(self, view)
   local was = self.view
   self.view = view
+  self.burst, self.clue_tw, self.mood, self.mood_at, self.drawing = nil, nil, nil, nil, nil
+  self.share_notice, self.share_t, self.share_wait = nil, nil, nil
   if view == "color" then
     self.color = Color.new(tonumber(recall(BEST_KEY) or recall("tiny-museum:colorrecall-best")) or 0)
     play("open")
@@ -827,9 +934,19 @@ function update(self, dt)
         sketch_events(self, game:start(SG.DIFFICULTIES[math.random(3)], SG.MODE_ORDER[math.random(3)]))
       end
     end
+    if self.share_wait then
+      local outcome = html5.run("window.__tmShare||''")
+      if outcome ~= "" then self.share_wait = nil; shared(self, outcome) end
+    end
     if self.share_t then
       self.share_t = self.share_t - dt
       if self.share_t <= 0 then self.share_t, self.share_notice, self.dirty = nil, nil, true end
+    end
+    -- The clue's transition: every frame for the zoom, 15 a second for the blur (it is recomputed).
+    local c = self.clue_tw
+    if c and c.t < SG.CLUE_S then
+      c.t, c.wait = c.t + dt, (c.wait or 0) - dt
+      if game.mode == "zoom" or c.wait <= 0 or c.t >= SG.CLUE_S then c.wait = 1 / 15; self.dirty = true end
     end
     -- The sketch draws in over 1.1 s per step, easing out (SketchGuess.tsx tick).
     local rv = self.reveal

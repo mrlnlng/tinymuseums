@@ -11,6 +11,7 @@ local Outfit = require "lua.outfit"
 local C = require "lua.config"
 local Art = require "lua.art"
 local Room = require "lua.room"
+local Motion = require "lua.motion"
 local Spec = require "lua.cozy_spec"
 local Places = require "lua.npc_places"
 local Audio = require "lua.audio"
@@ -34,13 +35,22 @@ local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
--- Tints are premultiplied, as the sprite material blends.
+-- Tints are straight colour with opacity in w: the sprite material premultiplies them itself.
 local function spawn(image, x, y, z, w, h, flip, tint)
   local id = factory.create("#things", vmath.vector3(x, y, z))
   local url = msg.url(nil, id, "sprite")
   go.set(url, "size", vmath.vector3(w, h, 0))
   sprite.play_flipbook(url, image)
   if flip then sprite.set_hflip(url, true) end
+  if tint then go.set(url, "tint", tint) end
+  return id, url
+end
+
+local function spawn_glow(image, x, y, z, w, h, tint)
+  local id = factory.create("#glows", vmath.vector3(x, y, z))
+  local url = msg.url(nil, id, "sprite")
+  go.set(url, "size", vmath.vector3(w, h, 0))
+  sprite.play_flipbook(url, image)
   if tint then go.set(url, "tint", tint) end
   return id, url
 end
@@ -93,11 +103,14 @@ local function paint_shade(self)
   self.shade_res = { path = path, atlas = atlas_path }
 end
 
+local build_atmosphere
+
 -- Every placement and its extras; called again whenever the arrangement changes.
 local function show_arrangement(self)
   for _, id in ipairs(self.thing_ids or {}) do go.delete(id) end
   for _, cover in ipairs(self.covers or {}) do for _, id in pairs(cover.tiles) do go.delete(id) end end
   self.thing_ids, self.covers = {}, {}
+  self.light = Room.light(self.arrangement)
   self.items = Room.items(self.arrangement, self.width)
   local ids = self.thing_ids
   for _, it in ipairs(self.items) do
@@ -109,12 +122,12 @@ local function show_arrangement(self)
       it.extras = { it.go }
       if it.silhouette then
         local s = it.silhouette
-        ids[#ids + 1] = spawn(it.image, it.x + s.dx, it.y + s.dy, it.z - 0.002, it.w, it.h, it.flip, vmath.vector4(SHADOW.x * s.alpha, SHADOW.y * s.alpha, SHADOW.z * s.alpha, s.alpha))
+        ids[#ids + 1] = spawn(it.image, it.x + s.dx, it.y + s.dy, it.z - 0.002, it.w, it.h, it.flip, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, s.alpha))
         it.extras[#it.extras + 1] = ids[#ids]
       end
       if it.contact then
         local c = it.contact
-        ids[#ids + 1] = spawn("soft", c.x, c.y, it.z - 0.004, c.w, c.h, false, vmath.vector4(SHADOW.x * 0.55, SHADOW.y * 0.55, SHADOW.z * 0.55, 0.55))
+        ids[#ids + 1] = spawn("soft", c.x, c.y, it.z - 0.004, c.w, c.h, false, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, 0.55))
         it.extras[#it.extras + 1] = ids[#ids]
       end
       if it.cord then
@@ -128,6 +141,7 @@ local function show_arrangement(self)
   for _, tiles in pairs(self.tiles or {}) do for _, id in pairs(tiles) do go.delete(id) end end
   self.tiles = {}
   paint_shade(self)
+  build_atmosphere(self)
   if self.open_text_scale then shade_signs(self) end
   -- The furniture that gives an NPC somewhere to sit or work (personalRoomInfo), kept live as the room
   -- is decorated.
@@ -135,6 +149,88 @@ local function show_arrangement(self)
     msg.post("npcs#npcs", "npc_room", { room = "personal", info = Places.personal_info({
       doors = { hall = { x = Room.DOOR_X } }, placements = self.arrangement,
       min_x = Room.MIN_X, max_x = self.width - Room.WALK_GAP }) })
+  end
+end
+
+local function clear_atmosphere(self)
+  for _, id in ipairs(self.atmosphere or {}) do go.delete(id) end
+  self.atmosphere, self.bulbs, self.motes, self.mess_glows = {}, {}, {}, {}
+end
+
+-- cozy.ts placeGlows: light and air are additive and sit over the dirty-room shade.
+build_atmosphere = function(self)
+  clear_atmosphere(self)
+  local light = self.light or Room.light({})
+  local dirty = math.max(0, math.min(1, light.gloom))
+  local color = Room.BULB.color
+  local function keep(id) self.atmosphere[#self.atmosphere + 1] = id end
+  local function random()
+    self.random_seed = ((self.random_seed or 3) * 16807) % 2147483647
+    return self.random_seed / 2147483647
+  end
+  for _, lamp in ipairs(light.lamps) do
+    for _, part in ipairs({ { w = Room.BULB.halo, h = Room.BULB.halo, base = 0.05 + 0.07 * dirty },
+      { w = Room.BULB.core_w, h = Room.BULB.core_h, base = 0.35 } }) do
+      local id, url = spawn_glow("soft", lamp.x, lamp.y, Room.SHADE.z + 0.05, part.w, part.h,
+        vmath.vector4(color[1], color[2], color[3], part.base))
+      keep(id)
+      self.bulbs[#self.bulbs + 1] = { url = url, base = part.base, phase = random() * 6.28 }
+    end
+  end
+  if dirty > 0.01 then
+    local c = Room.MOTE_COLOR
+    for _, drift in ipairs(self.mote_drift or {}) do
+      local id, url = spawn_glow("soft", 0, -100, Room.SHADE.z + 0.1, 0.025, 0.025,
+        vmath.vector4(c[1], c[2], c[3], 0.32 * dirty))
+      keep(id)
+      self.motes[#self.motes + 1] = { id = id, url = url, drift = drift }
+    end
+  end
+  -- PersonalRoom.tsx applyGlow: each ordinary dirty mess glows in tidy mode; whole-surface wear
+  -- has its repair badge instead. A soft spill backs a brighter silhouette of the mess itself.
+  if self.mode == "tidy" then
+    for _, it in ipairs(self.items or {}) do
+      if not it.cover and it.placement and it.placement.kind == "mess" then
+        local gold = vmath.vector4(1, 0xd6 / 255, 0x6e / 255, 0.8)
+        local soft_id, soft_url = spawn_glow("soft", it.x, it.y, it.z - 0.0004, it.w + 0.42, it.h + 0.42, gold)
+        local halo_id, halo_url = spawn_glow(it.image, it.x, it.y, it.z - 0.0002, it.w + 0.28, it.h + 0.28, gold)
+        if it.flip then sprite.set_hflip(halo_url, true) end
+        keep(soft_id); keep(halo_id)
+        self.mess_glows[#self.mess_glows + 1] = { id = it.id, item_url = msg.url(nil, it.go, "sprite"),
+          soft_url = soft_url, halo_url = halo_url }
+      end
+    end
+  end
+end
+
+local function step_atmosphere(self, dt)
+  self.atmosphere_time = (self.atmosphere_time or 0) + dt
+  local now = self.atmosphere_time * 1000
+  for _, bulb in ipairs(self.bulbs or {}) do
+    go.set(bulb.url, "tint.w", Room.bulb_opacity(bulb.base, bulb.phase, now))
+  end
+  local breath = Room.tidy_breath(now)
+  for _, glow in ipairs(self.mess_glows or {}) do
+    local busy = false
+    for _, job in ipairs(self.jobs or {}) do if job.id == glow.id then busy = true end end
+    if busy ~= glow.busy then
+      glow.busy = busy
+      msg.post(glow.soft_url, busy and "disable" or "enable")
+      msg.post(glow.halo_url, busy and "disable" or "enable")
+    end
+    local warmth = busy and 0 or breath
+    go.set(glow.item_url, "tint", vmath.vector4(1 + 0.18 * warmth, 1 + 0.14 * warmth, 1 + 0.04 * warmth, 1))
+    go.set(glow.halo_url, "tint.w", 0.6 + 0.4 * breath)
+    go.set(glow.soft_url, "tint.w", (0.6 + 0.4 * breath) * 0.35)
+  end
+  if #(self.motes or {}) > 0 then
+    local ww, wh = window.get_size()
+    local size = 2.5 * Camera.frustum_height(ww, wh) / wh * window.get_display_scale()
+    for _, mote in ipairs(self.motes) do
+      local x, y = Room.mote_at(mote.drift, self.width, now)
+      go.set_position(vmath.vector3(x, y, Room.SHADE.z + 0.1), mote.id)
+      go.set(mote.url, "size", vmath.vector3(size, size, 0))
+    end
   end
 end
 
@@ -159,24 +255,24 @@ end
 local function place_signs(self)
   local S = Room.SIGNS
   -- placeLabel: a sign's font is its width times a ratio, in world units; the fonts are 32 (ui) and 48 (title) px.
-  go.set_position(vmath.vector3(S.plate.x, S.plate.y, 0.25), "plate")
+  go.set_position(vmath.vector3(S.plate.x, S.plate.y, Room.SIGN_Z), "plate")
   go.set_scale(S.plate.width * 0.2 / 32, "plate")
   local named = self.view.ownerName ~= nil and type(self.view.ownerName) == "string"
   msg.post("name#sprite", named and "enable" or "disable")
   msg.post("name_text#label", named and "enable" or "disable")
   if named then
     local em = S.name.width * 0.17
-    go.set_position(vmath.vector3(S.name.x, S.name.y, 0.25), "name")
+    go.set_position(vmath.vector3(S.name.x, S.name.y, Room.SIGN_Z), "name")
     go.set("name#sprite", "size", vmath.vector3(S.name.width, S.name.height, 0))
     -- The board's text box starts 1.5 em down (the ropes) and ends 0.2 em from the bottom.
-    go.set_position(vmath.vector3(S.name.x, S.name.y - (1.5 - 0.2) / 2 * em, 0.26), "name_text")
+    go.set_position(vmath.vector3(S.name.x, S.name.y - (1.5 - 0.2) / 2 * em, Room.SIGN_Z + 0.01), "name_text")
     go.set_scale(em * Room.name_scale(self.view.ownerName) / 48, "name_text")
     label.set_text("name_text#label", self.view.ownerName)
   end
   local em = S.open.width * 0.16
-  go.set_position(vmath.vector3(S.open.x, S.open.y, 0.25), "open")
+  go.set_position(vmath.vector3(S.open.x, S.open.y, Room.SIGN_Z), "open")
   go.set("open#sprite", "size", vmath.vector3(S.open.width, S.open.height, 0))
-  go.set_position(vmath.vector3(S.open.x, S.open.y - 1.55 / 2 * em, 0.26), "open_text")
+  go.set_position(vmath.vector3(S.open.x, S.open.y - 1.55 / 2 * em, Room.SIGN_Z + 0.01), "open_text")
   self.open_text_scale = em / 48
   go.set_scale(em / 48, "open_text")
 end
@@ -208,7 +304,10 @@ shade_signs = function(self)
 end
 
 local function show_open(self, turning)
-  if turning then
+  -- museum.css: reduced motion drops the sign card's turn (.room-open-sign-card { transition: none }).
+  local still = Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0)))
+  if turning and not still then
     self.flip = { t = 0, face = not self.open }
   else
     self.flip = nil
@@ -329,13 +428,19 @@ function init(self)
   self.min_x, self.max_x = Room.MIN_X, 20
   self.shade_n = 0
   self.tiles, self.covers, self.strips = {}, {}, {}
+  self.mote_drift, self.random_seed = Room.drift(3, Room.AIR_MOTES)
   self.spawn = spawn
   self.redraw = function() show_arrangement(self) end
   self.api_base = Site.base("tiny.api_base")
   if self.api_base then load_room(self) else probe("TM_PERSONAL fail no api") end
+  -- personal/room.ts clearColor: below the floor (a lowered desktop view) is cream, not the game's maroon.
+  msg.post("@render:", "clear_color", { color = vmath.vector4(Room.CLEAR[1], Room.CLEAR[2], Room.CLEAR[3], Room.CLEAR[4]) })
 end
 
 function final(self)
+  msg.post("@render:", "clear_color", { color = vmath.vector4(sys.get_config_number("render.clear_color_red", 0),
+    sys.get_config_number("render.clear_color_green", 0), sys.get_config_number("render.clear_color_blue", 0),
+    sys.get_config_number("render.clear_color_alpha", 1)) })
   if self.can_edit then msg.post(ECONOMY, "unsubscribe") end
   Session.in_own_room = false
   if self.shade_res then resource.release(self.shade_res.atlas); resource.release(self.shade_res.path) end
@@ -359,7 +464,10 @@ function update(self, dt)
   self.camera_y = Camera.center_y(fh) + Decor.update(self, dt, fh, Camera.center_y(fh))
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
-  if self.ready then sync_tiles(self, cx) end
+  if self.ready then
+    sync_tiles(self, cx)
+    step_atmosphere(self, dt)
+  end
   step_flip(self, dt)
 
   local velocity = dt > 0 and (t.x - self.last_x) / dt or 0

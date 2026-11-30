@@ -113,6 +113,13 @@ const server = createServer(async (req, res) => {
     }
   }
   if (path.startsWith('/api/')) return res.writeHead(404).end()
+  // NPC sheets are runtime media in the real player; the release bundle does not contain them.
+  if (path.startsWith('/pieces/')) {
+    try {
+      const body = await readFile(join(app, 'assets', path.slice(1)))
+      return res.writeHead(200, { 'content-type': 'image/png' }).end(body)
+    } catch { return res.writeHead(404).end() }
+  }
   try {
     const body = await readFile(join(root, path))
     res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body)
@@ -126,18 +133,21 @@ const base = `http://127.0.0.1:${server.address().port}/`
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 let page, lines, errors, all = []
 let failed = 0
+let npc_seen = false
 function check(ok, line) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`)
   if (!ok) { failed++; console.log('     seen: ' + lines.slice(-8).join(' | ')) }
   return ok
 }
-async function open(query = '') {
+async function open(query = '', reducedMotion = 'no-preference') {
   if (page) await page.close()
-  page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+  page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, reducedMotion })
   lines = []; errors = []; all = []
-  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('pageerror', (e) => { errors.push(String(e)); if (process.env.LAB_DEBUG) console.log('PAGEERROR ' + String(e)) })
   page.on('console', (msg) => {
     const text = msg.text().trim()
+    if (process.env.LAB_DEBUG) console.log('BROWSER ' + text)
+    if (text.startsWith('TM_NPC shown ')) npc_seen = true
     if (text.startsWith('TM_')) { lines.push(text); all.push(text) }
     else if (text === 'ERROR:RESOURCE: Empty resource path' || /status of 404/.test(text)) return
     else if (msg.type() === 'error' || /ERROR/.test(text)) { errors.push(text); if (process.env.LAB_DEBUG) console.log('ERR ' + text) }
@@ -185,6 +195,8 @@ await page.screenshot({ path: join(out, 'arrival.png') })
 check(Boolean(await waitFor(/^TM_SIGNS dark plate=[\d.]+ name=[\d.]+ open=[\d.]+/, 1000)), `the signs take the room's dark (${lines.find((l) => l.startsWith('TM_SIGNS'))})`)
 await page.waitForTimeout(1300)
 await page.screenshot({ path: join(out, 'visit-cozy.png') })
+const full = Number((await waitFor(/^TM_ARRIVAL done /, 3000))?.split(' ')[2])
+check(full >= 2.5 && full <= 2.8, `the arrival iris runs 2.6 s (${full})`)
 const door = toScreen(1.0, 1.0, camAtStart)
 lines.length = 0
 await press(door.x, door.y)
@@ -304,9 +316,10 @@ errors.push(...pageErrors)
 
 // 6. The shop: try a wallpaper on, buy a thing (New! under All), and knock through to the storeroom.
 const last = (re) => [...all].reverse().find((l) => re.test(l))
-async function drag(x0, y0, x1, y1, steps = 10) {
+async function drag(x0, y0, x1, y1, steps = 10, mid = null) {
   await page.mouse.move(x0, y0); await page.mouse.down(); await frames(2)
   for (let i = 1; i <= steps; i++) { await page.mouse.move(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); await frames(1) }
+  if (mid) await mid()
   await page.mouse.up(); await frames(2); await page.waitForTimeout(200)
 }
 const drawer = () => { const m = last(/^TM_DRAWER /)?.match(/tab=(\S+) chips=([\d.]+) cards=([\d.]+) card_h=([\d.]+) chips_w=([\d.]+)/); return m && { tab: m[1], chips: +m[2], cards: +m[3], cardH: +m[4], chipsW: +m[5] } }
@@ -395,7 +408,10 @@ check(Boolean(await waitFor(/^TM_DECOR undo/, 2000)), 'Ctrl+Z undoes')
 await steady(/^TM_PROPS /)
 const again = props().find((p) => p.id === target.id)
 lines.length = 0
-await drag(again.x, again.y, again.x + 70, again.y + 4, 14)
+await drag(again.x, again.y, again.x + 70, again.y + 4, 14, async () => {
+  await page.waitForTimeout(200)
+  await page.screenshot({ path: join(out, 'carry-room.png') })
+})
 check(Boolean(await waitFor(new RegExp(`^TM_DECOR move ${target.ref} `), 3000)), 'dragging it moves it')
 lines.length = 0
 await key('Delete')
@@ -405,8 +421,12 @@ check(Boolean(await waitFor(/^TM_DECOR undo/, 2000)), 'and Ctrl+Z brings it back
 await steady(/^TM_PROPS /)
 const back = props().find((p) => p.id === target.id)
 lines.length = 0
-await drag(back.x, back.y, back.x, drawer().cards + 40, 16)
+await drag(back.x, back.y, back.x, drawer().cards + 40, 16, async () => {
+  await page.waitForTimeout(200)
+  await page.screenshot({ path: join(out, 'carry-over-drawer.png') })
+})
 check(Boolean(await waitFor(new RegExp(`^TM_DECOR away ${target.id} drawer`), 3000)), 'dropped on the drawer, it is put away')
+check(['on', 'over', 'off'].every((s) => all.includes(`TM_CATCH ${s}`)), 'carrying it shows "Drop here to put it away", pinker over the drawer, gone after')
 lines.length = 0
 check(Boolean(await waitFor(/^TM_DECOR draft 200/, 5000)) && !state.rooms['r-closet'].draft.some((p) => p.id === target.id), 'the changes save')
 // Another tab saves first: the server's draft wins, with the notice.
@@ -484,6 +504,8 @@ const [, stain] = inView(await settled()).find(([id]) => id !== firstId && id !=
 await press(stain[0], stain[1])
 check(Boolean(await waitFor(/^TM_NOTICE Not enough stamps to (repair|clear) that yet\./, 5000)), 'too few stamps: "Not enough stamps to repair/clear that yet."')
 await page.waitForTimeout(300)
+await page.screenshot({ path: join(out, 'tidy-notice.png') })
+await page.waitForTimeout(300)
 await page.screenshot({ path: join(out, 'tidy-short.png') })
 
 // The last mess: letter 0's quest.
@@ -509,6 +531,13 @@ await page.waitForTimeout(300)
 await page.screenshot({ path: join(out, 'all-clean.png') })
 check(Boolean(await waitFor(/^TM_DECOR publish 200/, 5000)) && !closet9.view.placements.some((p) => p.kind === 'mess'), 'the clean room is published and tidying closes')
 
+// 9. Reduced motion: the arrival iris takes 1.4 s instead of 2.6 s (museum.css .room-arrival).
+state.member = null
+await open('?room=r-cozy', 'reduce')
+const still = Number((await waitFor(/^TM_ARRIVAL done /, 6000))?.split(' ')[2])
+check(still >= 1.3 && still <= 1.6, `under reduced motion it runs 1.4 s (${still})`)
+
+check(npc_seen, 'a personal-room NPC is actually drawn, not only mounted')
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`)
 await browser.close()
 server.close()

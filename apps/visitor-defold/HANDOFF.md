@@ -295,7 +295,18 @@ dev server's data; sign-ins are separate (cookies are per address). Reload after
 
 ## 10. Stream log
 
-- 2026-11-29 (fifth session) all three wave-2 agents stopped on the usage limit with uncommitted work; the
+- 2026-11-29 (fifth session) **WAVE 2 MERGED. Next: wave 3. Resume here.** Pond P2b `8e42464`, presence
+  part 2 `c37b4bd` (presence.script conflict with P2b: kept both, P2b's depth `vb` feeds the card fields),
+  hall and economy part 2 `3f5816f`; pond HUD fix `afe0e80` (house and settings
+  buttons stay live over panels); PARITY `12ca5c0` + `aa0f6b2`: 416 done, 32 partial, 50 missing, 5 n/a-native. Checks on
+  gamma: Lua 439/0, npm test 617/0, typecheck, smoke 19 ok, pond lab, fishing lab, pond-lab-presence 12 ok,
+  lab-presence, lab-hall, lab-atelier, room-lab, lab-sheets, lab-minigames all pass; lab-economy fails only
+  "tapping the invite opens the account card" + "Escape closes the card" (flaky, fails on pre-wave gamma
+  too; cause unknown). Release build is in dist/html5. Carry into wave 3: drawing other visitors'
+  sit/helm/cup poses (claims and state already flow), Marlow's rig, pond ambience and music, gadgets in
+  every room, atelier minimap, the lobby tree glow row (needs a web pair). Owner kept the no-Origin guest
+  ticket rule.
+- 2026-11-29 (fifth session, earlier) all three wave-2 agents stopped on the usage limit with uncommitted work; the
   original briefs were never saved to disk. Resumed with fresh agents in the same worktrees (no reset),
   briefs rebuilt from sections 4-5 and PARITY.md. Still not merged.
 - 2026-11-29 (fourth session) **WAVE 2 IN FLIGHT, NOT MERGED. Resume here.** Wave 1 merged into `gamma`:

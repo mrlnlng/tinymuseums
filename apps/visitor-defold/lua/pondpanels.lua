@@ -351,6 +351,26 @@ function M.dash_segments(r, b, dash, gap)
   return out
 end
 
+-- Ops drawn between begin_group and end_group turn together about (cx, cy) by rot degrees (CSS: clockwise
+-- positive), and fade to opacity fade (CSS opacity on the whole element).
+function Painter:begin_group(rot, cx, cy, fade)
+  self.group_from = #self.ops + 1
+  self.groups = (self.groups or 0) + 1
+  self.group = { id = self.groups, rot = rot or 0, cx = cx, cy = cy, fade = fade or 1 }
+end
+function Painter:end_group()
+  local g = self.group
+  for i = self.group_from, #self.ops do
+    local op = self.ops[i]
+    op.group = g
+    if g.fade < 1 then
+      local c = op.color or { 1, 1, 1, 1 }
+      op.color = { c[1], c[2], c[3], (c[4] or 1) * g.fade }
+    end
+  end
+  self.group, self.group_from = nil, nil
+end
+
 function Painter:box(r, color, radius, o)
   o = o or {}
   if o.shadow then self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = { x = r.x, y = r.y + (o.dy or 3), w = r.w, h = r.h }, color = o.shadow, radius = radius } end
@@ -463,10 +483,13 @@ local function notice_box(p, n, x, y, w)
   return y + h + 10
 end
 
+-- .pond-room-panel .pond-room-note: pale teal, a 3 px teal rule down its left, square on that side.
 local function note(p, s, x, y, w)
-  local h = p:height(s, 12, "body", w - 24) + 18
-  p:box({ x = x, y = y, w = w, h = h }, hex(0xfff3d6), 10, { border = 1, edge = hex(0xe4c77f) })
-  p:text(s, x + 12, y + 9, 12, { pivot = "nw", wrap = w - 24, color = C.ink })
+  local h = p:height(s, 13, "body", w - 23) + 16
+  p:box({ x = x, y = y, w = w, h = h }, hex(0xe9f3ef), 8)
+  p:box({ x = x, y = y, w = 8, h = h }, hex(0xe9f3ef), 0)
+  p:box({ x = x, y = y, w = 3, h = h }, C.teal, 0)
+  p:text(s, x + 13, y + 8, 13, { pivot = "nw", wrap = w - 23, color = hex(0x2f5d5b) })
   return y + h + 10
 end
 
@@ -560,9 +583,13 @@ local function frame(p, m, c)
   p:text("Keep exploring", bx + 30, by + 22, 12, { font = "ui", color = C.ink })
   p:hit("close", br)
   if m.ready and not m.member then
-    local sw = p:width("Sign in to save catches", 12, "ui") + 28
-    local sr = { x = c.x + c.w - (shop and 26 or 24) - sw, y = by, w = sw, h = 44 }
-    button(p, "signin", "Sign in to save catches", sr, hex(0xc22252), C.line, C.cream, { shadow = hex(0x50291d, 0.4) })
+    -- .pond-room-signin: an underlined teal text link, not a button.
+    local label = "Sign in to save catches"
+    local sw = p:width(label, 12)
+    local sr = { x = c.x + c.w - (shop and 26 or 24) - sw - 4, y = by, w = sw + 4, h = 44 }
+    p:text(label, sr.x + 2, by + 22, 12, { color = C.teal_in })
+    p:box({ x = sr.x + 2, y = by + 22 + 8, w = sw, h = 1 }, C.teal_in, 0)
+    p:hit("signin", sr)
   end
   local clip = { x = c.x + 8, y = top, w = c.w - 16, h = foot - top }
   return clip, c.x + (shop and 20 or 24), top + (shop and 9 or 14), c.w - (shop and 40 or 46)
@@ -575,7 +602,14 @@ function M.bounties(p, m, x, y, w)
   local data = b.data
   local left = ((data and M.day_label(data.day) or "Today") .. " · three small goals"):upper()
   p:text(left, x, y + 8, 11, { color = hex(0x8a6249) })
-  p:text(("New bounties in " .. M.countdown(M.next_utc_midnight(m.now) - m.now, true)):upper(), x + w, y + 8, 11, { color = hex(0x3b7270), pivot = "e" })
+  local reset = ("New bounties in " .. M.countdown(M.next_utc_midnight(m.now) - m.now, true)):upper()
+  -- .pond-room-bounty-meta wraps (space-between): the countdown drops to its own line when both do not fit.
+  if p:width(left, 11) + 4 + p:width(reset, 11) > w then
+    p:text(reset, x, y + 8 + 22, 11, { color = hex(0x3b7270) })
+    y = y + 22
+  else
+    p:text(reset, x + w, y + 8, 11, { color = hex(0x3b7270), pivot = "e" })
+  end
   y = y + 30
   if b.status == "loading" then p:text("Reading today's notices…", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2 }); return y + 40 end
   if b.status == "guest" then return note(p, "Sign in to take on today's bounties. Guests can still fish with the free worm.", x, y, w) end
@@ -590,8 +624,10 @@ function M.bounties(p, m, x, y, w)
     local done, claimed = bo.done, bo.claimed
     local tall = done and not claimed
     local h = tall and 126.4 or 96
-    local r = { x = x - 0.6, y = y, w = w + 1.3, h = h }
-    p:box(r, done and hex(0xf4fbf3) or hex(0xfffdf7), 4, { border = 2, edge = done and hex(0x8fbf9c) or hex(0xd8bd9b), shadow = hex(0x8b5641, 0.18), dy = 3 })
+    local r = { x = x, y = y, w = w, h = h }
+    -- Pinned slightly askew, alternately (rotate -0.6deg / 0.7deg), and a claimed card faded (opacity 0.76).
+    p:begin_group(i % 2 == 0 and 0.7 or -0.6, r.x + r.w / 2, r.y + r.h / 2, claimed and 0.76 or 1)
+    p:box(r, done and hex(0xf7fbf3) or hex(0xfffdf7), 4, { border = 2, edge = done and hex(0xb9d6b3) or hex(0xd8bd9b), shadow = hex(0x8b5641, 0.18), dy = 3 })
     p:image("fish", "disc", { x = r.x + r.w / 2 - 9, y = r.y - 9, w = 18, h = 18 }, { color = C.line })
     p:image("fish", "disc", { x = r.x + r.w / 2 - 7, y = r.y - 7, w = 14, h = 14 }, { color = PIN[(i - 1) % 3 + 1] })
     p:text(bo.text or "", r.x + 16, r.y + 30, 15, { color = C.ink })
@@ -605,7 +641,8 @@ function M.bounties(p, m, x, y, w)
     local meter = { x = r.x + 16.5, y = r.y + 49, w = r.w - 33, h = 12 }
     p:box(meter, hex(0xf0dfc9), 6)
     local pct = math.min(100, round(progress / target * 100))
-    if pct > 0 then p:box({ x = meter.x, y = meter.y, w = math.max(12, meter.w * pct / 100), h = 12 }, hex(0x7db779), 6) end
+    -- .pond-room-meter.is-bounty: a green gradient along the filled part (bar-bounty.png, its ends slice-9'd).
+    if pct > 0 then p:image("fish", "bar-bounty", { x = meter.x, y = meter.y, w = math.max(12, meter.w * pct / 100), h = 12 }, { slice = { 12, 0, 12, 0 } }) end
     local fy = r.y + 65
     p:text(M.int(progress) .. " / " .. M.int(target), r.x + 16.5, fy + (tall and 22 or 8), 11, { color = hex(0x8a6249) })
     if claimed then p:text("Claimed today", r.x + r.w - 17, fy + 8, 10.5 * 1.15, { color = hex(0x4f8a63), pivot = "e" })
@@ -615,6 +652,7 @@ function M.bounties(p, m, x, y, w)
       button(p, "claim", label, { x = r.x + r.w - 17 - cw, y = fy, w = cw, h = 44.6 }, C.teal, C.line, C.cream,
         { shadow = hex(0x50291d, 0.45), disabled = b.claiming ~= nil, data = bo.id })
     else p:text("In progress", r.x + r.w - 17, fy + 8, 10.5 * 1.15, { color = C.soft2, pivot = "e" }) end
+    p:end_group()
     y = y + h + 10.3
   end
   return y
@@ -767,7 +805,8 @@ function M.shop_bait(p, m, x, y, w)
   else
     local label = s.net_busy and "Buying…" or net_short and ("Need " .. M.int(M.NET_COST - pearls) .. " more") or "Buy"
     local bw = math.max(74, p:width(label, 12, "ui") + 26)
-    buy_button("net", label, { x = r.x + r.w - 11 - bw, y = r.y + r.h / 2 - 22, w = bw, h = 44 }, not m.member or s.net_busy or s.busy ~= nil or net_short)
+    -- A guest's Buy stays live, as the web's: the shop answers that it needs a sign-in.
+    buy_button("net", label, { x = r.x + r.w - 11 - bw, y = r.y + r.h / 2 - 22, w = bw, h = 44 }, s.net_busy or s.busy ~= nil or net_short)
   end
   y = y + r.h + 10
   for _, b in ipairs(M.BAIT) do
@@ -778,7 +817,7 @@ function M.shop_bait(p, m, x, y, w)
       icon = "emoji-" .. b.id, right_w = 74 })
     local label = s.busy == b.id and "Buying…" or short and ("Need " .. M.int(b.price - pearls) .. " more") or "Buy"
     local bw = math.max(74, p:width(label, 12, "ui") + 26)
-    buy_button("bait", label, { x = r.x + r.w - 11 - bw, y = r.y + r.h / 2 - 22, w = bw, h = 44 }, not m.member or s.busy ~= nil or s.net_busy or short, b.id)
+    buy_button("bait", label, { x = r.x + r.w - 11 - bw, y = r.y + r.h / 2 - 22, w = bw, h = 44 }, s.busy ~= nil or s.net_busy or short, b.id)
     y = y + r.h + 10
   end
   local fp = "Packs go straight into your bait tin. Pearls come from catches, never from the shop."

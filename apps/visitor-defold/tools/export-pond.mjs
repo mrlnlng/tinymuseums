@@ -166,6 +166,11 @@ const stripes = (a, b) => {
 }
 await save('stripes-gold', stripes('#ffd666', '#f5c344'))
 await save('stripes-danger', stripes('#ee8377', '#f7aca3'))
+// A bounty's progress bar fill (.pond-room-meter.is-bounty): a green gradient, its ends round. Drawn at 2x
+// (slice 12 px each end) for the panels' slice-9 images.
+await save('bar-bounty', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 12" width="200" height="24">
+  <defs><linearGradient id="b"><stop offset="0" stop-color="#b8d9a8"/><stop offset="1" stop-color="#5c9c61"/></linearGradient></defs>
+  <rect width="100" height="12" rx="6" fill="url(#b)"/></svg>`)))
 // A plain white square, tinted for fills (the grass below the painting, meters, panels).
 await save('white', sharp({ create: { width: 8, height: 8, channels: 4, background: '#ffffff' } }))
 
@@ -295,7 +300,7 @@ atlas('pond_fish.atlas', ['fish-pond-sign', 'fish-score-sign', 'fish-bucket', 'f
   'fish-fishing-hat', 'fish-splash', 'fish-net', 'species-star-snapper', 'species-crab', 'species-puffer', 'species-blobfish',
   ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays', 'icon-tool', 'icon-album', 'icon-camera', 'icon-close', 'ring',
   ...Object.keys(EMOJI).map((e) => `emoji-${e}`), 'icon-gear', 'icon-target', 'icon-rod-disc', 'pearl-ui', 'fish-shadow', 'reel-fish', 'reel-goal',
-  'check', 'bubble', 'scoop-spot', 'chest', 'reveal-dim', 'focus', 'medal-gold', 'medal-silver', 'medal-bronze', 'medal-plain', 'free-pill', 'stripes-gold', 'stripes-danger'])
+  'check', 'bubble', 'scoop-spot', 'chest', 'reveal-dim', 'focus', 'medal-gold', 'medal-silver', 'medal-bronze', 'medal-plain', 'free-pill', 'stripes-gold', 'stripes-danger', 'bar-bounty'])
 
 // The room's panels (pondroom PondPanels.tsx and its panels): the rules board, the three cards' painted chrome
 // as the web's CSS draws it (frame, wood header, rules and bands, with every word and control hidden), baked

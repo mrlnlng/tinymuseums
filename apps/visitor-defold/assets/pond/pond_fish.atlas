@@ -229,6 +229,9 @@ images {
 images {
   image: "/assets/pond/stripes-danger.png"
 }
+images {
+  image: "/assets/pond/bar-bounty.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

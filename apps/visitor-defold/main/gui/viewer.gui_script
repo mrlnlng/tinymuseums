@@ -1,7 +1,7 @@
 -- The painting viewer (artwork/components/Walkthrough.tsx) over every room, in the bootstrap collection.
 -- Rooms post "open" { slug, artist_id, piece_id, title, description, url, aspect } to
--- "bootstrap:/viewer#viewer": url is the tapped piece's 1024 PNG, shown at once; the artist's wall
--- (GET /api/artists/<slug>/pieces) then fills the arrows. Layout is lua/viewer.lua, in CSS pixels.
+-- "bootstrap:/viewer#viewer": the artist's wall (GET /api/artists/<slug>/pieces) is fetched first, with
+-- the web's loading line, then each piece (its 1024 PNG) is framed. Layout is lua/viewer.lua, in CSS pixels.
 local Viewer = require "lua.viewer"
 local Site = require "main.site"
 local Overlays = require "lua.overlays"
@@ -10,11 +10,32 @@ local AUDIO = "bootstrap:/audio#audio"
 local CREAM = vmath.vector4(0xfd / 255, 0xeb / 255, 0xc8 / 255, 1) -- --hall-ink
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)   -- --plaque-ink
 local PINK = vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 1)  -- --script
-local TITLE_PX, BODY_PX = 48, 32 -- title.font, body.font sizes
+local TITLE_PX, BODY_PX, UI_PX = 48, 32, 32 -- title.font, body.font, ui.font sizes
 local BACK, LEFT, RIGHT, PRESS = hash("back"), hash("left"), hash("right"), hash("press")
+-- .wt-frame filter: drop-shadow(0 10px 16px rgb(30 3 12 / 0.45)), drawn from assets/ui/frame-shadow.png
+-- (tools/export-ui.mjs) sliced 9 ways: SHADOW_MARGIN is the blur's margin, SHADOW_SLICE the unstretched corner.
+local SHADOW_MARGIN, SHADOW_SLICE, SHADOW_DY, SHADOW_ALPHA = 40, 40, 10, 0.45
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+-- The browser page's polite live region for the open piece (Walkthrough.tsx's <h2>). Native has no page.
+local LIVE_JS = [[(function () {
+  if (window.__tmViewerLive) return;
+  var d = document.createElement('div');
+  d.className = 'tm-viewer-live';
+  d.setAttribute('aria-live', 'polite');
+  d.setAttribute('aria-atomic', 'true');
+  d.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap';
+  document.body.appendChild(d);
+  window.__tmViewerLive = d;
+})()]]
+
+local function announce(self, text)
+  if not html5 then return end
+  html5.run("window.__tmViewerLive && (window.__tmViewerLive.textContent = " .. json.encode(text) .. ")")
+  probe("TM_VIEWER announce " .. text)
 end
 
 local function box(self, texture, anim)
@@ -40,6 +61,19 @@ local function place(self, n, r)
   gui.set_size(n, vmath.vector3(r.w, r.h, 0))
 end
 
+-- The framed piece's drop shadow (.wt-frame filter): its soft edge sits SHADOW_MARGIN outside the
+-- frame and it falls SHADOW_DY down.
+local function place_shadow(self, n, r)
+  place(self, n, { x = r.x - SHADOW_MARGIN, y = r.y - SHADOW_MARGIN + SHADOW_DY,
+    w = r.w + 2 * SHADOW_MARGIN, h = r.h + 2 * SHADOW_MARGIN })
+end
+
+local function place_frame(self, slot)
+  local r = self.L.frame
+  place(self, self.frames[slot], r)
+  place_shadow(self, self.shadows[slot], r)
+end
+
 -- Laid-out height of a wrapping text node in its own units (gui.get_text_metrics_from_node left in 1.14).
 local function text_height(n)
   local m = resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), gui.get_text(n),
@@ -55,18 +89,32 @@ local function set_visible(self, on)
   for _, n in ipairs(self.nodes) do gui.set_enabled(n, on) end
 end
 
-local function release_texture(self)
-  if self.texture then gui.delete_texture(self.texture) end
-  self.texture = nil
+-- Everything the web's `!piece` branch hides while the wall loads (title, stage, plaque, arrows, rope,
+-- column, actions); the backdrop and close stay.
+local function set_content(self, on)
+  for _, n in ipairs(self.content) do gui.set_enabled(n, on) end
+end
+
+local function release_texture(self, slot)
+  local name = self.textures[slot]
+  if name then gui.delete_texture(name); self.textures[slot] = nil end
 end
 
 local function layout(self)
-  local p = self.piece
-  if not p then return end
   self.W, self.H = gui.get_width(), gui.get_height()
   local safe_top = 0
   local ok, safe = pcall(window.get_safe_area)
   if ok and type(safe) == "table" and safe.top then safe_top = safe.top / window.get_display_scale() end
+  self.safe_top = safe_top
+  if self.loading then
+    place(self, self.backdrop, { x = 0, y = 0, w = self.W, h = self.H })
+    place(self, self.close, { x = 12 - 3, y = 12 - 3 + safe_top, w = 40, h = 40 })
+    local lp = Viewer.loading_point(self.W, self.H, safe_top)
+    gui.set_position(self.loading_text, vmath.vector3(lp.x, self.H - lp.y, 0))
+    return
+  end
+  local p = self.piece
+  if not p then return end
   -- The title wraps in its box first, so the frame below knows where to start.
   local L0 = Viewer.layout(self.W, self.H, safe_top, p.aspect)
   local k = L0.font / TITLE_PX
@@ -79,7 +127,8 @@ local function layout(self)
   self.L = L
   place(self, self.backdrop, { x = 0, y = 0, w = self.W, h = self.H })
   gui.set_position(self.title, vmath.vector3(L.title.x + L.title.w / 2, self.H - (L.title.y + L.title.h / 2), 0))
-  place(self, self.frame, L.frame)
+  place_frame(self, self.slot)
+  gui.set_enabled(self.shadows[self.slot], true)
   place(self, self.no_photos, L.no_photos)
   place(self, self.plaque, L.plaque)
   place(self, self.prev, L.prev)
@@ -111,21 +160,117 @@ local function layout(self)
   end
 end
 
-local function show_image(self, gen, body)
+local function cancel_anims(self, slot)
+  for _, n in ipairs({ self.frames[slot], self.shadows[slot] }) do
+    gui.cancel_animations(n, "position.x")
+    gui.cancel_animations(n, "color.w")
+  end
+end
+
+local function snap_active(self)
+  if not (self.L and self.slot) then return end
+  cancel_anims(self, self.slot)
+  place_frame(self, self.slot)
+  gui.set_alpha(self.frames[self.slot], 1)
+  gui.set_alpha(self.shadows[self.slot], SHADOW_ALPHA)
+end
+
+-- Settles a running slide: the outgoing node is hidden and its texture released. gen guards a step
+-- that arrived before the previous slide's callback fired.
+local function finish_slide(self, gen)
+  if gen and gen ~= self.gen then return end
+  local old = self.old_slot
+  if not old then return end
+  cancel_anims(self, old)
+  gui.set_enabled(self.frames[old], false)
+  gui.set_enabled(self.shadows[old], false)
+  release_texture(self, old)
+  self.old_slot = nil
+end
+
+local function show_image(self, gen, body, slot)
   if gen ~= self.gen or not body then return end
   local img = image.load(body, { premultiply_alpha = true })
   if not img then return probe("TM_VIEWER image failed") end
-  release_texture(self)
-  self.texture = "piece-" .. self.gen
-  local ok = gui.new_texture(self.texture, img.width, img.height, img.type, img.buffer, false)
-  if not ok then self.texture = nil return probe("TM_VIEWER texture failed") end
-  gui.set_texture(self.frame, self.texture)
-  gui.set_enabled(self.frame, true)
+  release_texture(self, slot)
+  local name = "piece-" .. gen .. "-" .. slot
+  local ok = gui.new_texture(name, img.width, img.height, img.type, img.buffer, false)
+  if not ok then return probe("TM_VIEWER texture failed") end
+  self.textures[slot] = name
+  gui.set_texture(self.frames[slot], name)
+  gui.set_enabled(self.frames[slot], true)
   probe(("TM_VIEWER image %dx%d"):format(img.width, img.height))
 end
 
-local function show(self, p)
-  self.piece, self.scroll, self.gen = p, 0, (self.gen or 0) + 1
+-- Walkthrough.tsx:130: the pieces either side, next then previous, wrapping. They are fetched now so the
+-- next step's picture is already in the browser's cache (native has no shared cache, but the request is
+-- harmless and the same count/direction).
+local function prefetch(self)
+  if not (self.wall and self.index and #self.wall > 1) then return end
+  local ids = {}
+  for _, i in ipairs(Viewer.around(self.index, #self.wall)) do
+    local p = self.wall[i]
+    local url = p and type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"])
+    if url then
+      http.request(url, "GET", function() end)
+      ids[#ids + 1] = p.id
+    end
+  end
+  if #ids > 0 then probe("TM_VIEWER prefetch " .. table.concat(ids, " ")) end
+end
+
+-- Walkthrough.tsx:145-153: a view counts once per piece shown, for an artist's own work.
+local function report(self, p)
+  if not (p.artist_id and p.id) or self.reported_id == p.id then return end
+  self.reported_id = p.id
+  msg.post("bootstrap:/quests#quests", "quest", { kind = "view-artwork", detail = p.id })
+  if self.base then
+    http.request(self.base .. "api/events", "POST", function() end, { ["content-type"] = "application/json" },
+      json.encode({ kind = "piece_view", artistId = p.artist_id, pieceId = p.id }))
+  end
+end
+
+-- Walkthrough.tsx:26-30 and :263: the incoming piece enters from the side it heads from, the outgoing
+-- one leaves the other way, both fading over a 0.7 s spring with no bounce.
+local function slide_in(self, old_slot, dir, gen)
+  local s = Viewer.slide(dir)
+  local active, a_shadow = self.frames[self.slot], self.shadows[self.slot]
+  local out, o_shadow = self.frames[old_slot], self.shadows[old_slot]
+  local f = self.L.frame
+  local sx, sy = f.x - SHADOW_MARGIN, self.H - (f.y - SHADOW_MARGIN + SHADOW_DY)
+  -- The shadow of the incoming piece is the frame's rect with the fixed margin around it.
+  local ax, ay = f.x + s.from, self.H - f.y
+  gui.set_position(active, vmath.vector3(ax, ay, 0))
+  gui.set_position(a_shadow, vmath.vector3(sx + s.from, sy, 0))
+  gui.set_alpha(active, 0)
+  gui.set_alpha(a_shadow, 0)
+  gui.set_enabled(active, true)
+  gui.set_enabled(a_shadow, true)
+  gui.set_enabled(out, true)
+  gui.set_enabled(o_shadow, true)
+  local ox, osx = gui.get_position(out).x, gui.get_position(o_shadow).x
+  local function done()
+    finish_slide(self, gen)
+    if self.gen == gen then snap_active(self) end
+  end
+  gui.animate(active, "position.x", f.x, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
+  gui.animate(active, "color.w", 1, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS, 0, done)
+  gui.animate(a_shadow, "position.x", sx, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
+  gui.animate(a_shadow, "color.w", SHADOW_ALPHA, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+  gui.animate(out, "position.x", ox + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
+  gui.animate(out, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+  gui.animate(o_shadow, "position.x", osx + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
+  gui.animate(o_shadow, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+end
+
+local function show(self, p, dir)
+  if self.old_slot then finish_slide(self); snap_active(self) end
+  local old_slot = self.slot
+  local slide = dir ~= nil
+  if slide then self.slot = 3 - old_slot else self.slot = self.slot or 1 end
+  self.piece, self.scroll, self.gen, self.loading = p, 0, (self.gen or 0) + 1, false
+  gui.set_enabled(self.loading_text, false)
+  set_content(self, true)
   -- The page collapses runs of white space, line breaks included (white-space: normal).
   local function collapse(s) return (tostring(s or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
   gui.set_text(self.title, collapse(p.title))
@@ -133,18 +278,30 @@ local function show(self, p)
   self.links = {}
   if type(p.shopUrl) == "string" and p.shopUrl ~= "" then self.links[#self.links + 1] = { label = "Shop print", url = p.shopUrl } end
   if type(p.wallpaperUrl) == "string" and p.wallpaperUrl ~= "" then self.links[#self.links + 1] = { label = "Get wallpaper", url = p.wallpaperUrl } end
-  gui.set_enabled(self.frame, false)
   layout(self)
+  probe(("TM_VIEWER shadow frame=1 column=%d"):format(self.L.column and 1 or 0))
   local gen = self.gen
   if p.url then
-    http.request(p.url, "GET", function(_, _, r) show_image(self, gen, r.status == 200 and r.response or nil) end)
+    local slot = self.slot
+    http.request(p.url, "GET", function(_, _, r) show_image(self, gen, r.status == 200 and r.response or nil, slot) end)
   end
-  -- Views count for an artist's own pieces (Walkthrough's piece_view and its view-artwork quest).
-  if p.artist_id and p.id then msg.post("bootstrap:/quests#quests", "quest", { kind = "view-artwork", detail = p.id }) end
-  if self.base and p.artist_id then
-    http.request(self.base .. "api/events", "POST", function() end, { ["content-type"] = "application/json" },
-      json.encode({ kind = "piece_view", artistId = p.artist_id, pieceId = p.id }))
+  if slide then
+    self.old_slot = old_slot
+    slide_in(self, old_slot, dir, gen)
+  else
+    local other = 3 - self.slot
+    gui.set_enabled(self.frames[other], false)
+    gui.set_enabled(self.shadows[other], false)
+    release_texture(self, other)
+    place_frame(self, self.slot)
+    gui.set_alpha(self.frames[self.slot], 1)
+    gui.set_alpha(self.shadows[self.slot], SHADOW_ALPHA)
+    -- The opening piece waits for its texture; a box node with none draws nothing.
+    gui.set_enabled(self.frames[self.slot], true)
   end
+  report(self, p)
+  prefetch(self)
+  announce(self, Viewer.announcement(p))
   probe("TM_VIEWER show " .. tostring(p.id))
 end
 
@@ -154,56 +311,91 @@ local function from_api(p, artist_id)
     aspect = (w and h and h > 0) and w / h or 821 / 1160, shopUrl = p.shopUrl, wallpaperUrl = p.wallpaperUrl, artist_id = artist_id }
 end
 
+local function show_loading(self)
+  self.loading = true
+  self.gen = (self.gen or 0) + 1
+  set_content(self, false)
+  gui.set_enabled(self.loading_text, true)
+  layout(self)
+  probe("TM_VIEWER loading")
+end
+
 local function open(self, m)
-  self.open, self.wall, self.index = true, nil, nil
+  self.open, self.wall, self.index, self.loading = true, nil, nil, false
+  self.reported_id = nil
   Overlays.set("viewer", true)
   set_visible(self, true)
   msg.post(".", "acquire_input_focus")
-  show(self, { id = m.piece_id, title = m.title, description = m.description, url = m.url, aspect = m.aspect or 821 / 1160, artist_id = m.artist_id })
-  if not (self.base and m.slug) then return end
+  local tapped = { id = m.piece_id, title = m.title, description = m.description, url = m.url,
+    aspect = m.aspect or 821 / 1160, artist_id = m.artist_id }
+  if not (self.base and m.slug) then show(self, tapped) return end
+  -- pieces.ts caches an artist's wall for 60 s; a second open does not fetch or show the loading line.
+  local cached = self.walls[m.slug]
+  if cached and socket.gettime() - cached.at < 60 and #cached.list > 0 then
+    self.wall = cached.list
+    self.index = Viewer.find(cached.list, m.piece_id) or 1
+    show(self, from_api(self.wall[self.index], m.artist_id))
+    return
+  end
+  show_loading(self)
   local gen = self.gen
   http.request(self.base .. "api/artists/" .. m.slug .. "/pieces", "GET", function(_, _, r)
-    if not self.open then return end
+    if not self.open or gen ~= self.gen then return end
     local ok, data = pcall(json.decode, r.response or "")
     local list = r.status == 200 and ok and type(data) == "table" and Viewer.ordered(data.pieces) or {}
-    if #list == 0 then return end
-    self.wall = list
-    self.index = Viewer.find(list, m.piece_id)
-    -- The tapped piece's own record has its description and links; keep its picture if it is still loading.
-    if self.index and gen == self.gen then
-      local p = from_api(list[self.index], m.artist_id)
-      p.url = nil
-      self.piece.description, self.piece.shopUrl, self.piece.wallpaperUrl = p.description, p.shopUrl, p.wallpaperUrl
-      show(self, self.piece)
+    if #list == 0 then
+      probe("TM_VIEWER wall fallback")
+      show(self, tapped)
+      return
     end
+    self.wall = list
+    self.index = Viewer.find(list, m.piece_id) or 1
+    self.walls[m.slug] = { at = socket.gettime(), list = list }
+    show(self, from_api(list[self.index], m.artist_id))
     probe(("TM_VIEWER wall %d"):format(#list))
   end)
 end
 
 local function close(self)
-  self.open = false
+  self.open, self.loading = false, false
   Overlays.set("viewer", false)
   self.gen = (self.gen or 0) + 1
-  release_texture(self)
+  if self.old_slot then finish_slide(self) end
+  for i = 1, 2 do
+    cancel_anims(self, i)
+    release_texture(self, i)
+  end
+  gui.set_enabled(self.loading_text, false)
   set_visible(self, false)
   msg.post(".", "release_input_focus")
   probe("TM_VIEWER close")
 end
 
 local function step(self, dir)
-  if not self.wall then return end
+  if self.loading or not self.wall then return end
   msg.post(AUDIO, "play", { name = "click" })
+  if #self.wall < 2 then return end
   self.index = Viewer.step(self.index or 1, #self.wall, dir)
   local p = from_api(self.wall[self.index], self.piece.artist_id)
-  show(self, p)
+  local s = Viewer.slide(dir)
+  probe(("TM_VIEWER slide dir=%d from=%d to=%d"):format(dir, s.from, s.to))
+  show(self, p, dir)
 end
 
 function init(self)
   self.base = Site.base("tiny.api_base")
   self.nodes = {}
+  self.textures = {}
+  self.walls = {}
+  self.slot = 1
   self.backdrop = box(self, "backdrop", "viewer-backdrop")
   self.column = box(self, "ui", "pedestal")
-  self.frame = box(self)
+  self.shadows = { box(self, "ui", "frame-shadow"), box(self, "ui", "frame-shadow") }
+  for _, n in ipairs(self.shadows) do
+    gui.set_slice9(n, vmath.vector4(SHADOW_SLICE, SHADOW_SLICE, SHADOW_SLICE, SHADOW_SLICE))
+    gui.set_alpha(n, SHADOW_ALPHA)
+  end
+  self.frames = { box(self), box(self) }
   self.no_photos = box(self, "ui", "no-photos")
   self.plaque = box(self, "ui", "plaque")
   self.clip = box(self)
@@ -229,11 +421,20 @@ function init(self)
   gui.set_text(self.title, "Ag\nAg")
   self.title_adv = math.max(1, text_height(self.title) - self.title_one)
   gui.set_text(self.title, "")
+  -- .wt-loading: the page's own font (Inspiratiq, ui.font) at 16 px, .8 alpha, centred in the content box.
+  self.loading_text = text(self, "ui", CREAM)
+  gui.set_pivot(self.loading_text, gui.PIVOT_CENTER)
+  gui.set_scale(self.loading_text, vmath.vector3(16 / UI_PX, 16 / UI_PX, 1))
+  gui.set_line_break(self.loading_text, false)
+  gui.set_text(self.loading_text, "Fetching the rest of the wall…")
+  gui.set_alpha(self.loading_text, 0.8)
   -- Under the settings panel (main/gui/hud.gui_script), which stays usable over the viewer.
   gui.set_render_order(1)
   self.prev = box(self, "ui", "arrow-left")
   self.next = box(self, "ui", "arrow")
   self.close = box(self, "ui", "close")
+  self.content = { self.title, self.no_photos, self.plaque, self.clip, self.body, self.more, self.prev, self.next,
+    self.column, self.frames[1], self.frames[2], self.shadows[1], self.shadows[2] }
   self.buttons = {}
   for i = 1, 2 do
     local node = box(self, "ui", "panel")
@@ -244,13 +445,15 @@ function init(self)
     gui.set_position(label, vmath.vector3(66, -18, 0))
     gui.set_scale(label, vmath.vector3(14 / 32, 14 / 32, 1))
     self.buttons[i] = { node = node, label = label }
+    self.content[#self.content + 1] = node
   end
   self.links = {}
+  if html5 then html5.run(LIVE_JS) end
   set_visible(self, false)
 end
 
 function final(self)
-  release_texture(self)
+  for i = 1, 2 do release_texture(self, i) end
 end
 
 function update(self)
@@ -270,16 +473,33 @@ function on_input(self, action_id, action)
     -- The settings button stays usable above the viewer (the web keeps its corner buttons).
     if action.x > self.W - 64 and action.y > self.H - 64 then return false end
     if action.pressed then
+      self.swipe_from = nil
       self.drag_y = action.y
       if gui.pick_node(self.close, action.x, action.y) then close(self)
       elseif gui.pick_node(self.prev, action.x, action.y) then step(self, -1)
       elseif gui.pick_node(self.next, action.x, action.y) then step(self, 1)
       else
+        local hit = false
         for i, b in ipairs(self.buttons) do
-          if i <= #self.links and inside(self, b.node, action) then sys.open_url(self.links[i].url) end
+          if i <= #self.links and inside(self, b.node, action) then hit = true; sys.open_url(self.links[i].url) end
+        end
+        if not hit then self.swipe_from = { x = action.x, y = action.y, t = socket.gettime() } end
+      end
+    elseif action.released then
+      self.drag_y = nil
+      local from = self.swipe_from
+      self.swipe_from = nil
+      if from then
+        local dx, dy = action.x - from.x, action.y - from.y
+        local dir = Viewer.swipe(dx, dy, self.W, dx / math.max(1, (socket.gettime() - from.t) * 1000))
+        if dir ~= 0 then
+          probe(("TM_VIEWER swipe dir=%d dx=%.1f"):format(dir, dx))
+          step(self, dir)
+        else
+          probe(("TM_VIEWER swipe none dx=%.1f dy=%.1f"):format(dx, dy))
         end
       end
-    elseif action.released then self.drag_y = nil end
+    end
   elseif action_id == nil and self.drag_y and self.L and gui.pick_node(self.clip, action.x, action.y) then
     -- Dragging the plaque scrolls its text.
     self.scroll = (self.scroll or 0) + (action.y - self.drag_y)

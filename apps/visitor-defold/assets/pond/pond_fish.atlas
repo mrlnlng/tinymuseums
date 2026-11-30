@@ -164,6 +164,12 @@ images {
   image: "/assets/pond/emoji-infinity.png"
 }
 images {
+  image: "/assets/pond/emoji-camera.png"
+}
+images {
+  image: "/assets/pond/emoji-tick.png"
+}
+images {
   image: "/assets/pond/icon-gear.png"
 }
 images {

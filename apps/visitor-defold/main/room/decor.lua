@@ -305,7 +305,7 @@ end
 local function set_cover_alpha(self, id, a)
   for _, cover in ipairs(self.covers or {}) do
     if cover.id == id then
-      for _, gid in pairs(cover.tiles) do go.set(msg.url(nil, gid, "sprite"), "tint", vmath.vector4(a, a, a, a)) end
+      for _, gid in pairs(cover.tiles) do go.set(msg.url(nil, gid, "sprite"), "tint", vmath.vector4(1, 1, 1, a)) end
     end
   end
 end
@@ -326,13 +326,13 @@ local function show_work(self, job, t)
     go.set_position(vmath.vector3(it.x, base + it.h * rise / 2, it.z), it.go)
     go.set_rotation(vmath.quat_rotation_z(math.sin(self.clock / 0.09) * 0.03 * (1 - t)), it.go)
     local a = 0.45 + 0.55 * t
-    go.set(url, "tint", vmath.vector4(a, a, a, a))
+    go.set(url, "tint", vmath.vector4(1, 1, 1, a))
   else
     local shrink = 1 - 0.18 * t
     go.set(url, "size", vmath.vector3(it.w * shrink, it.h * shrink, 0))
     go.set_position(vmath.vector3(it.x + math.sin(self.clock / 0.045) * 0.02 * (1 - t * 0.5), base + it.h * shrink / 2, it.z), it.go)
     local a = 1 - 0.85 * t
-    go.set(url, "tint", vmath.vector4(a, a, a, a))
+    go.set(url, "tint", vmath.vector4(1, 1, 1, a))
   end
 end
 
@@ -569,10 +569,10 @@ end
 
 -- controller.setCharacterOpacity: the visitor fades while decorating.
 local function dim(self, a)
-  local tint = vmath.vector4(a, a, a, a)
-  if self.rig_model then pcall(go.set, self.rig_model, "tint", tint) end
+  -- painted.fp takes a premultiplied tint; the sprite and clip_sprite materials premultiply it themselves.
+  if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(a, a, a, a)) end
+  local tint = vmath.vector4(1, 1, 1, a)
   for _, pin in ipairs(self.pins or {}) do pcall(go.set, pin.url, "tint", tint) end
-  if self.shadow_url then pcall(go.set, self.shadow_url, "tint", tint) end
   pcall(go.set, "bunny#sprite", "tint", tint)
   self.dimmed = a < 1 and a or nil
 end

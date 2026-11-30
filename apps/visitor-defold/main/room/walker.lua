@@ -93,7 +93,7 @@ function M.pose(self, dt, t, b)
   local sdx, sdy, sw, shh, sa = Rig.shadow(r, spec, k)
   go.set_position(vmath.vector3(t.x + sdx, b.centerY - b.height / 2 + sdy, b.z - 0.02), self.shadow_go)
   go.set(self.shadow_url, "size", vmath.vector3(sw, shh, 0))
-  go.set(self.shadow_url, "tint.w", sa)
+  go.set(self.shadow_url, "tint.w", sa * (self.dimmed or 1)) -- setOpacity fades the floor shadow too
   for _, p in ipairs(self.pins) do
     local chain = {}
     for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end

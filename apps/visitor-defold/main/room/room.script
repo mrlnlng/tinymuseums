@@ -35,7 +35,7 @@ local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
--- Tints are premultiplied, as the sprite material blends.
+-- Tints are straight colour with opacity in w: the sprite material premultiplies them itself.
 local function spawn(image, x, y, z, w, h, flip, tint)
   local id = factory.create("#things", vmath.vector3(x, y, z))
   local url = msg.url(nil, id, "sprite")
@@ -122,12 +122,12 @@ local function show_arrangement(self)
       it.extras = { it.go }
       if it.silhouette then
         local s = it.silhouette
-        ids[#ids + 1] = spawn(it.image, it.x + s.dx, it.y + s.dy, it.z - 0.002, it.w, it.h, it.flip, vmath.vector4(SHADOW.x * s.alpha, SHADOW.y * s.alpha, SHADOW.z * s.alpha, s.alpha))
+        ids[#ids + 1] = spawn(it.image, it.x + s.dx, it.y + s.dy, it.z - 0.002, it.w, it.h, it.flip, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, s.alpha))
         it.extras[#it.extras + 1] = ids[#ids]
       end
       if it.contact then
         local c = it.contact
-        ids[#ids + 1] = spawn("soft", c.x, c.y, it.z - 0.004, c.w, c.h, false, vmath.vector4(SHADOW.x * 0.55, SHADOW.y * 0.55, SHADOW.z * 0.55, 0.55))
+        ids[#ids + 1] = spawn("soft", c.x, c.y, it.z - 0.004, c.w, c.h, false, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, 0.55))
         it.extras[#it.extras + 1] = ids[#ids]
       end
       if it.cord then

@@ -40,8 +40,36 @@ local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
 -- Device settings (FishingView: localStorage tm:pond:reel and tm:pond:hook-tip).
 local function save_path() return sys.get_save_file("TinyMuseums", "pond") end
-local function load_prefs() local ok, t = pcall(sys.load, save_path()) return ok and type(t) == "table" and t or {} end
-local function save_prefs(t) pcall(sys.save, save_path(), t) end
+-- On html5 the preferences live in the page's localStorage under the web player's keys (tm:pond:reel,
+-- tm:pond:hook-tip, and the older tm:pond:easy-reel), so both players share them; native keeps a save file.
+local WEB_KEYS = { reel = "tm:pond:reel", hook_tip = "tm:pond:hook-tip" }
+local function web_get(key)
+  local ok, v = pcall(html5.run, ("(function(){try{return localStorage.getItem(%q)||''}catch(e){return ''}})()"):format(key))
+  return ok and v ~= "" and v or nil
+end
+local function load_prefs()
+  if html5 then
+    local t = { reel = web_get(WEB_KEYS.reel), hook_tip = web_get(WEB_KEYS.hook_tip) }
+    if not t.reel and web_get("tm:pond:easy-reel") == "1" then t.reel = "easy" end
+    return t
+  end
+  local ok, t = pcall(sys.load, save_path()) return ok and type(t) == "table" and t or {}
+end
+local function save_prefs(t)
+  if html5 then
+    for field, key in pairs(WEB_KEYS) do
+      if t[field] then pcall(html5.run, ("(function(){try{localStorage.setItem(%q,%q)}catch(e){}})()"):format(key, t[field])) end
+    end
+    return
+  end
+  pcall(sys.save, save_path(), t)
+end
+-- FishingView.tsx coarsePointer: a touch screen, whatever its shape.
+local function coarse_pointer()
+  if not html5 then return false end
+  local ok, v = pcall(html5.run, "matchMedia('(pointer: coarse)').matches?'1':''")
+  return ok and v == "1"
+end
 
 -- Nodes ------------------------------------------------------------------------------------------------
 
@@ -1935,9 +1963,12 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("open") then
     self.W, self.H = gui.get_width(), gui.get_height()
-    self.touch = self.H > self.W
-    -- Touch screens reel easy unless chosen otherwise (FishingView.tsx initialEasyReel).
-    if self.prefs.reel then self.easy = self.prefs.reel == "easy" else self.easy = self.touch end
+    -- FishingView.tsx: touch is a coarse pointer or a screen no wider than it is tall; a coarse pointer
+    -- reels easy unless chosen otherwise (initialEasyReel). Native: a portrait screen stands in for touch.
+    local coarse = coarse_pointer() or (not html5 and self.H > self.W)
+    self.touch = coarse or self.W <= self.H
+    self.prefs = load_prefs()
+    if self.prefs.reel then self.easy = self.prefs.reel == "easy" else self.easy = coarse end
     self.stage = "first"
     self.notice_until, self.pop_msg, self.unavailable = 0, nil, false
     self.settings_open, self.picker_open, self.pouch_open = false, false, false

@@ -164,6 +164,12 @@ images {
   image: "/assets/atelier/gem-lit.png"
 }
 images {
+  image: "/assets/atelier/room-gem.png"
+}
+images {
+  image: "/assets/atelier/room-gem-lit.png"
+}
+images {
   image: "/assets/atelier/seal.png"
 }
 images {
@@ -200,6 +206,12 @@ images {
   image: "/assets/atelier/beacon.png"
 }
 images {
+  image: "/assets/atelier/glass-sheen.png"
+}
+images {
+  image: "/assets/atelier/door-glow.png"
+}
+images {
   image: "/assets/atelier/pop.png"
 }
 images {
@@ -229,3 +241,6 @@ images {
 images {
   image: "/assets/atelier/stamp.png"
 }
+margin: 0
+extrude_borders: 2
+inner_padding: 0

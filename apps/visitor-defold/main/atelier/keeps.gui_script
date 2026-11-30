@@ -102,6 +102,14 @@ local function build(self)
     end
     gui.set_color(f.track, TRACK)
     gui.set_color(f.fill, st.item_id == self.kept_flash and KEPT_FILL or st.state == "short" and SHORT_FILL or PINK)
+    -- .keep-stamp-fill's round linecap: a dot at each end of the arc, so an empty ring still shows one at the top.
+    f.caps = {}
+    for c = 1, 2 do
+      f.caps[c] = gui.new_pie_node(vmath.vector3(), vmath.vector3(5, 5, 0))
+      gui.set_perimeter_vertices(f.caps[c], 16)
+      gui.set_color(f.caps[c], gui.get_color(f.fill))
+      self.nodes[#self.nodes + 1] = f.caps[c]
+    end
     f.pic = box(self, picture(st))
     gui.set_color(f.pic, vmath.vector4(1, 1, 1, st.state == "short" and 0.55 or st.state == "locked" and 0.45 or 1))
     if st.state == "locked" then
@@ -128,6 +136,7 @@ local function build(self)
     for _, name in ipairs({ "face", "track", "fill", "pic", "signin_pill", "signin", "lock", "price", "glyph", "amount", "hint" }) do
       if f[name] then f.base[f[name]] = gui.get_color(f[name]) end
     end
+    for _, c in ipairs(f.caps) do f.base[c] = gui.get_color(c) end
     self.faces[#self.faces + 1] = f
   end
   self.built = key_of(self.stamps)
@@ -193,6 +202,13 @@ local function layout(self)
     gui.set_rotation(f.fill, vmath.vector3(0, 0, 90 - nudge))
     gui.set_rotation(f.track, vmath.vector3(0, 0, 90 - nudge))
     gui.set_fill_angle(f.fill, -360 * ring)
+    for c, cap in ipairs(f.caps) do
+      local a = math.rad(90 - nudge - (c == 2 and 360 * ring or 0))
+      local r = 26.25 * fk * rk
+      gui.set_position(cap, vmath.vector3(cx + r * math.cos(a), self.H - cy + r * math.sin(a), 0))
+      gui.set_scale(cap, vmath.vector3(fk * rk, fk * rk, 1))
+      tint(cap, alpha * ra)
+    end
     local pw = face.w * 0.64
     on_face(f.pic, { x = -pw / 2, y = -pw / 2, w = pw, h = pw })
     tint(f.pic, alpha)
@@ -273,6 +289,8 @@ local function sparkle(self)
     local n = gui.new_box_node(vmath.vector3(x, self.H - y, 0), vmath.vector3(size, size, 0))
     gui.set_texture(n, "atelier")
     gui.play_flipbook(n, "sparkle-" .. (i % 3))
+    -- The web's bright burst sits over the room; additive-alpha keeps all three tints luminous as they fade.
+    gui.set_blend_mode(n, gui.BLEND_ADD_ALPHA)
     gui.set_color(n, vmath.vector4(1, 1, 1, 0))
     self.sparkles[#self.sparkles + 1] = { node = n, x = x, y = y, dx = math.cos(angle) * reach, dy = math.sin(angle) * reach,
       t = -math.random() * 0.12 }
@@ -386,7 +404,9 @@ function on_message(self, message_id, message)
       play("purchase")
       self.kept_flash = id
       for _, f in ipairs(self.faces) do
-        if f.st.item_id == id then self.just_kept = f.st; gui.set_color(f.fill, KEPT_FILL); f.base[f.fill] = KEPT_FILL end
+        if f.st.item_id == id then self.just_kept = f.st; gui.set_color(f.fill, KEPT_FILL); f.base[f.fill] = KEPT_FILL
+          for _, c in ipairs(f.caps) do gui.set_color(c, KEPT_FILL); f.base[c] = KEPT_FILL end
+        end
       end
       cue(self, id, "kept")
       timer.delay(0.7, false, function()

@@ -103,6 +103,27 @@ function M.entrance(half)
   return items
 end
 
+-- The room mirror's canvas gem strip (config.ts atelier.mirror.gems, atelier.ts buildMirror): half the
+-- mirror art's width, a quarter of that high, centred 0.158 of the art down; four 64 px cells of 256.
+function M.room_gems(mirror)
+  local strip = mirror.w * 0.5
+  local d = strip / 4
+  local out = {}
+  for i = 1, 4 do
+    out[i] = { x = mirror.x + (i - 2.5) * d, y = mirror.y + (0.5 - 0.158) * mirror.h, w = d, h = d, z = mirror.z + 0.003 }
+  end
+  return out
+end
+
+-- museum.css .atelier-door-glow with @keyframes door-breathe (brightness 1 -> 1.5 -> 1, 3.2 s; 1.6 s and
+-- opacity 0.85 within 1.4 units, atelier.ts update): brightness, target opacity. Reduced motion holds brightness 1.
+M.DOOR_NEAR = 1.4
+function M.door_glow(t, near, still)
+  local brightness = 1
+  if not still then brightness = 1.25 - 0.25 * math.cos(2 * math.pi * t / (near and 1.6 or 3.2)) end
+  return brightness, near and 0.85 or 0.35
+end
+
 -- Bruce's booth (atelier.ts buildCollection): the tag under the curtain, its spotlight, two paintings,
 -- the tutu on its form over the flowers, the column with its cushion of hibiscus, Bruce's portrait.
 -- The tutu (piece = "tutu") fades off the form while worn; a tap there tries it on or gives it back.

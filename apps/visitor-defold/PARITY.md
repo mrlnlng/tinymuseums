@@ -17,7 +17,7 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 
 | Area | done | partial | missing | n/a-native |
 |---|---|---|---|---|
-| Hall | 46 | 4 | 2 | 0 |
+| Hall | 47 | 3 | 2 | 0 |
 | Painting viewer | 9 | 0 | 8 | 0 |
 | Characters & costumes | 16 | 0 | 0 | 0 |
 | Atelier | 23 | 3 | 2 | 0 |
@@ -43,7 +43,7 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 | Pond: panels (noticeboard, journal, fishmonger) | 13 | 0 | 0 | 0 |
 | Pond: room HUD, ticker, music | 3 | 1 | 0 | 0 |
 | Pond: camera, album, gadgets | 7 | 2 | 0 | 0 |
-| **All** | **415** | **33** | **50** | **5** |
+| **All** | **416** | **32** | **50** | **5** |
 
 ## Owner decisions
 
@@ -84,7 +84,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Café cat's four-frame loop | hall/scene/cafe.ts | main/hall_fx.script, lua/hall_fx.lua | done | S | lab-hall (5248198) | Holds frame 1 (shortcut comment) |
 | Tap the café cat: `cafe-hello`, earns secret cafe_cat | rooms/hall/room.ts:271 | lua/hall_taps.lua | done | | hall_taps_test "what each item earns, sounds and opens" | |
 | Tap the matcha: click, earns secret matcha | rooms/hall/room.ts:520 | lua/carried.lua, main/hall.script | done | M | lab-hall (5be05bc) | Cup carried in the paw |
-| Tap a pedestal statue: its voice, the chime animation, earns secret statue | rooms/hall/room.ts:512 | lua/hall_taps.lua | partial | S | hall_taps_test | Voice and earn yes; `pedestal.chime()` animation missing |
+| Tap a pedestal statue: its voice, the chime animation, earns secret statue | rooms/hall/room.ts:512 | lua/hall_taps.lua, main/hall_fx.script | done | S | hall_taps_test; lab-hall "the statue sings and its notes rise" (out/lab-hall/statue-notes.png) | |
 | Tap a pedestal with a helmet: wear it (presence-claimed), earns secret helm | hall/scene/helm.ts, room.ts:506 | lua/hall_helm.lua, main/hall.script | done | M | hall_helm_test; lab-hall "flies onto the head", "takes it home" | Claims helm-N via Here.want/blocked; stand drawn bare |
 | Beanbag: tap to sit (hop on, seat claimed via presence), earns secret beanbag | hall/scene/sitting.ts, room.ts:281 | lua/hall_sitting.lua, main/hall.script | done | M | hall_sitting_test; lab-hall "hops on and sits", "another tap gets up" | Claims seat via Here.want/blocked |
 | Hidden coin peeks from one random painting (or pedestal) per visit | hall/scene/coin.ts | lua/hall.lua:70,204 | done | | hall_taps_test "hall coin: chosen once..." | |

@@ -18,6 +18,13 @@ local Motion = require "lua.motion"
 local Announce = require "lua.announce"
 local Audio = require "lua.audio"
 local Input = require "lua.hall_input"
+local Owned = require "lua.owned"
+
+-- room.ts followOutfit + subscribeWallet: the outfit as saved now, with only what the wallet keeps worn.
+local function current_look()
+  local mine = Session.outfit
+  return Owned.owned_look(mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }, Session.wallet)
+end
 
 local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
 -- E is its own action: as "enter" it would also reach the guest board's native text field.
@@ -284,8 +291,8 @@ function init(self)
   msg.post("npcs#npcs", "npc_room", { room = "pond" }) -- pondRoomInfo
   Here.place = function(d) return W.lift_at(d), W.scale_at(d) end
   -- The visitor is their own character in their outfit (Session.outfit), the bunny sprite until it stands.
-  local mine = Session.outfit
-  self.figure = Figure.new(mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }, function(f)
+  self.worn = current_look()
+  self.figure = Figure.new(self.worn, function(f)
     msg.post("bunny#sprite", "disable")
     probe("TM_RIG ready pond " .. f.kind)
   end)
@@ -331,6 +338,17 @@ function update(self, dt)
   self.jump_press, self.up_press = false, false
   move(self, dt)
   settle_claims(self)
+  -- The outfit follows a change (another tab, the wallet arriving or a piece no longer kept).
+  self.outfit_check = (self.outfit_check or 0) - dt
+  if self.outfit_check <= 0 then
+    self.outfit_check = 0.25
+    local look = current_look()
+    if Owned.changed(look, self.worn) then
+      self.worn = look
+      self.figure:wear(look)
+      probe("TM_POND outfit " .. look.kind .. " " .. tostring(look.costume))
+    end
+  end
   -- room.ts isCovered: the fishing view hides presence (chat button, labels, bubbles) while a spot is held.
   Here.covered = self.active_spot ~= nil or nil
   local count, step = Traversal.steps(dt)

@@ -260,6 +260,9 @@ function M.flip_at(t)
   return math.abs(math.cos(turn)), turn >= math.pi / 2
 end
 
+-- personal/room.ts clearColor #f6e7cf, what shows where the scene draws nothing.
+M.CLEAR = { 0xf6 / 255, 0xe7 / 255, 0xcf / 255, 1 }
+
 -- cozy.ts paintShade: the dark as a grid of alphas (row 0 at the top), and where it lies.
 M.SHADE = { columns = 320, rows = 112, margin = 12, bottom = -3, top = 7, z = 3 }
 -- DOM signs sit above the canvas shade in the web room; their own tint supplies all of their darkening.
@@ -311,6 +314,9 @@ function M.mote_at(m, right, now)
   return x + math.sin(now * 0.0005 * m.speed + m.phase) * 0.12,
     y + math.cos(now * 0.0004 + m.phase) * 0.08
 end
+
+-- cozy.ts highlight/update: the landing band breathes; a surface's thin line is stronger. now is milliseconds.
+function M.band_opacity(surface, now) return (surface and 0.42 or 0.14) + math.sin(now / 260) * 0.06 end
 
 -- createPlacementLayer.update: the tidy halo and the drawing's warm tint share one breath.
 function M.tidy_breath(now) return 0.5 + 0.5 * math.sin(now / 420) end

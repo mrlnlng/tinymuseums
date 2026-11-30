@@ -105,3 +105,9 @@ test("room: tidy halos breathe from 0.6 to full opacity and warm their drawing",
   near(0.6 + 0.4 * Room.tidy_breath(0), 0.8)
   near(1 + 0.18 * Room.tidy_breath(420 * math.pi / 2), 1.18)
 end)
+
+test("room: the landing band is a faint breathing tint, stronger on a surface", function()
+  near(Room.band_opacity(false, 0), 0.14)
+  near(Room.band_opacity(false, 260 * math.pi / 2), 0.20)
+  near(Room.band_opacity(true, 260 * math.pi * 3 / 2), 0.36)
+end)

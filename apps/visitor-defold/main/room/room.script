@@ -11,6 +11,7 @@ local Outfit = require "lua.outfit"
 local C = require "lua.config"
 local Art = require "lua.art"
 local Room = require "lua.room"
+local Motion = require "lua.motion"
 local Spec = require "lua.cozy_spec"
 local Places = require "lua.npc_places"
 local Audio = require "lua.audio"
@@ -303,7 +304,10 @@ shade_signs = function(self)
 end
 
 local function show_open(self, turning)
-  if turning then
+  -- museum.css: reduced motion drops the sign card's turn (.room-open-sign-card { transition: none }).
+  local still = Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0)))
+  if turning and not still then
     self.flip = { t = 0, face = not self.open }
   else
     self.flip = nil
@@ -429,9 +433,14 @@ function init(self)
   self.redraw = function() show_arrangement(self) end
   self.api_base = Site.base("tiny.api_base")
   if self.api_base then load_room(self) else probe("TM_PERSONAL fail no api") end
+  -- personal/room.ts clearColor: below the floor (a lowered desktop view) is cream, not the game's maroon.
+  msg.post("@render:", "clear_color", { color = vmath.vector4(Room.CLEAR[1], Room.CLEAR[2], Room.CLEAR[3], Room.CLEAR[4]) })
 end
 
 function final(self)
+  msg.post("@render:", "clear_color", { color = vmath.vector4(sys.get_config_number("render.clear_color_red", 0),
+    sys.get_config_number("render.clear_color_green", 0), sys.get_config_number("render.clear_color_blue", 0),
+    sys.get_config_number("render.clear_color_alpha", 1)) })
   if self.can_edit then msg.post(ECONOMY, "unsubscribe") end
   Session.in_own_room = false
   if self.shade_res then resource.release(self.shade_res.atlas); resource.release(self.shade_res.path) end

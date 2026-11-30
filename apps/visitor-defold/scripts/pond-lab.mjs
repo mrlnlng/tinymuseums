@@ -497,6 +497,11 @@ check(await waitLine('TM_PANEL show fishmonger', 20000), 'p2b guest: the shop')
 await page.waitForTimeout(900)
 await pshot('guest-shop')
 await panel('shop_tab odds', null, 'guest-odds')
+lines.length = 0
+await press(309, 32)
+check(await waitLine('TM_HOME', 8000), 'p2b guest: the house button still works over a panel, as on the web')
+console.log('  after the house tap: ' + lines.filter((l) => /TM_(HOME|PANEL|SHEET|ROOM)/.test(l)).join(' | '))
+await page.waitForTimeout(1500)
 await hook('__tmPanel', 'close')
 await waitLine('TM_PANEL closed')
 lines.length = 0

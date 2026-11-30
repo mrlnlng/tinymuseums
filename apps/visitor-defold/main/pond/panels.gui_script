@@ -239,7 +239,6 @@ local function open(self, kind)
   -- The sign by the gate is the pond rules; its noticeboard opens from there.
   self.m = fresh_model(kind)
   self.open = true
-  msg.post(HUD, "cover", { on = true })
   play("open")
   load_special(self)
   enter_kind(self, kind == "bounties" and "rules" or kind)
@@ -251,7 +250,6 @@ local function close(self, quiet, then_msg)
   self.gen = self.gen + 1
   Ops.clear(self.cv)
   self.L = nil
-  msg.post(HUD, "cover", { on = false })
   if not quiet then play("close") end
   msg.post(self.room, "panel_closed")
   if then_msg then msg.post(self.room, then_msg) end
@@ -304,10 +302,6 @@ function init(self)
   self.W, self.H = gui.get_width(), gui.get_height()
   self.cv = Ops.canvas(self.W, self.H)
   self.gen, self.inbox, self.scroll, self.clock = 0, {}, 0, 0
-end
-
-function final(self)
-  if self.open then msg.post(HUD, "cover", { on = false }) end
 end
 
 local function sync(self)

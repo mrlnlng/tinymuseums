@@ -675,7 +675,8 @@ shader failed to load.
   claim, records), the fish journal and Marlow's shop (bait, net, pearl exchange that refreshes the wallet,
   odds), laid out by `lua/pondpanels.lua` and drawn by `main/pond/ops.lua`; characters a font lacks come from
   the body font, and "→" is drawn. Room HUD (`main/pond/hud.gui_script`): loading curtain, error page, pearl
-  purse, the noticeboard's bounty "!", big-catch ticker (GET /api/pond/feed every 15 s). The visitor walks as
+  purse, the noticeboard's bounty "!", big-catch ticker (GET /api/pond/feed every 15 s). The museum's house and settings
+  buttons stay up and live over a panel, as on the web. The visitor walks as
   their own rig and outfit and jumps with Space or a tap on them. Presence joins as "pond"; a ripple's spot
   (`pond-spot-N`) is claimed before fishing, taken ripples hide, a lost spot posts `spot_lost` to the fishing
   view (`presence.script` gained `Here.want/blocked/owns/place`). Studio-placed pond doors come from GET
@@ -684,7 +685,7 @@ shader failed to load.
   `scripts/pond-lab.mjs` (97 ok; `ONLY=p2b` skips P2a's passes) and `scripts/pond-lab-presence.mjs` (12 ok,
   needs wrangler); pairs in `out/p2b/{web,defold}/`, composites in `out/p2b/pairs/`. Not done: Marlow as a
   character (needs his own rig export), ambience, pond music (needs streamed tracks), gadgets outside the
-  pond, the blur behind panels, the museum HUD hidden while a panel is open (the web keeps it), a drawn ">"
+  pond, the blur behind panels, a drawn ">"
   for the Ipod's play glyph.
 - **Presence, part 2** (merge `c37b4bd`): sending chat (text box, Send, the refusal notes, Enter opens chat,
   history kept per room for the tab). Player cards (`lua/presence_card.lua`, `main/presence/card.lua`):

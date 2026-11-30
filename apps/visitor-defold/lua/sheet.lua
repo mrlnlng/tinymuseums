@@ -5,14 +5,16 @@ local M = {}
 
 M.CARD = { top = 56, side = 16, max_w = 360, pad_top = 22, pad_x = 20, pad_bottom = 18, gap = 12, radius = 18 }
 -- Heights in CSS px; note, error and email are their wrapped line count times their line height.
-M.H = { title = 23.1, input = 44, textarea = 104, actions = 42, button = 42, switch = 20, walk = 60 }
+M.H = { title = 23.1, input = 44, textarea = 104, actions = 42, button = 42, switch = 20, walk = 60, purse = 20 }
 M.LINE = { note = 16.875, error = 16.875, email = 18 }
-M.FONT = { title = 22, note = 12.5, error = 12.5, email = 15, input = 16, button = 15, switch = 13 }
+M.FONT = { title = 22, note = 12.5, error = 12.5, email = 15, input = 16, button = 15, switch = 13, purse = 13 }
 M.BUTTON_PAD, M.BUTTON_GAP, M.STACK_GAP = 22, 10, 8
 
 local function height(item)
   if item.kind == "note" or item.kind == "error" or item.kind == "email" then
     return (item.lines or 1) * M.LINE[item.kind]
+  elseif item.kind == "note_name" then
+    return (item.lines or 1) * M.LINE.note
   elseif item.kind == "form" or item.kind == "stack" then
     local h, gap = 0, item.kind == "stack" and M.STACK_GAP or 0
     for i, child in ipairs(item.items) do
@@ -23,6 +25,9 @@ local function height(item)
   elseif item.kind == "switch" then
     -- form > .account-switch: margin 0 auto 4px.
     return M.H.switch + (item.in_form and 4 or 0)
+  elseif item.kind == "walk" then
+    -- .walk-alone: 60 px, margin 2px 0 6px.
+    return M.H.walk + 8
   end
   return M.H[item.kind] or 0
 end
@@ -103,6 +108,32 @@ function M.shown(field)
   if field.text == "" then return field.placeholder or "", true end
   if field.secret then return ("\226\128\162"):rep(chars(field.text)), false end
   return field.text, false
+end
+
+-- Runs of text in different faces ({ text, font }), word-wrapped into w as the browser wraps a <p> with a
+-- <strong> in it. width(font, text) measures. Returns lines of { w, segs = { { text, font, x } } }.
+function M.wrap_runs(runs, w, width)
+  local words = {}
+  local space = ""
+  for _, run in ipairs(runs) do
+    -- A word keeps the spaces before it (a run's trailing space goes to the next run's first word).
+    local text = space .. run.text
+    for word in text:gmatch("%s*%S+") do words[#words + 1] = { text = word, font = run.font } end
+    space = text:match("%s*$")
+  end
+  local lines, line = {}, nil
+  for _, word in ipairs(words) do
+    local text = line and word.text or word.text:gsub("^%s+", "")
+    local ww = width(word.font, text)
+    if line and #line.segs > 0 and line.w + ww > w and word.text:match("^%s") then
+      text = word.text:gsub("^%s+", ""); ww = width(word.font, text); line = nil
+    end
+    if not line then line = { w = 0, segs = {} }; lines[#lines + 1] = line end
+    local last = line.segs[#line.segs]
+    if last and last.font == word.font then last.text = last.text .. text; line.w = last.x + width(word.font, last.text)
+    else line.segs[#line.segs + 1] = { text = text, font = word.font, x = line.w }; line.w = line.w + ww end
+  end
+  return lines
 end
 
 function M.trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end

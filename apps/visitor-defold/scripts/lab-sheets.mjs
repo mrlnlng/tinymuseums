@@ -17,6 +17,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 
 const ID = '11111111-2222-4333-8444-555555555555'
 let member = null
+let homePosts = 0
 let name = 'Mossy Duckling'
 const seen = []
 const server = createServer(async (req, res) => {
@@ -45,11 +46,14 @@ const server = createServer(async (req, res) => {
       return send(400, { error: 'invalid' })
     }
     if (path === '/api/me/password') return input.current === 'right-password' && input.next.length >= 8 ? send(204) : send(400, { error: 'bad_credentials' })
+    if (path === '/api/me/export') return send(200, { member: { id: ID, email: 'visitor@example.com' }, wallet: { balance: 7 } })
+    if (path === '/api/wallet') return send(200, { balance: 7, items: {}, bait: {}, today: { coin: 0, games: 0, note: 0 } })
     if (path === '/api/me/delete') {
       if (input.password !== 'right-password') return send(400, { error: 'bad_credentials' })
       member = null
       return send(204)
     }
+    if (path === '/api/rooms/home') { homePosts++; return send(401, { error: 'unauthorized' }) }
     if (path === '/api/bugs') return input.message?.trim() ? send(204) : send(400, { error: 'Write what happened' })
     return send(404, { error: 'not_found' })
   }
@@ -64,11 +68,15 @@ await new Promise((done) => server.listen(0, '127.0.0.1', done))
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 })
 const sheets = []
+const probes = []
 const errors = []
+const downloads = []
+page.on('download', async (d) => downloads.push({ name: d.suggestedFilename(), path: await d.path() }))
 page.on('pageerror', (e) => errors.push(String(e)))
 page.on('console', (m) => {
   const text = m.text().trim()
   if (text.startsWith('TM_SHEET')) sheets.push(text)
+  else if (text.startsWith('TM_PURSE') || text.startsWith('TM_WALK') || text.startsWith('TM_EXPORT') || text.startsWith('TM_HOME')) probes.push(text)
   else if (/^ERROR:SCRIPT|ERROR:GUI/.test(text)) errors.push(text)
 })
 await page.goto(`http://127.0.0.1:${server.address().port}/`)
@@ -79,9 +87,11 @@ async function tap(x, y) {
   await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(80); await frames(2)
   await page.mouse.up(); await frames(2); await page.waitForTimeout(250)
 }
-async function type(text) { await page.keyboard.type(text, { delay: 30 }); await frames(3) }
+// The page's own field takes the typing: wait until the card has focused it.
+const ready = () => page.waitForFunction(() => document.activeElement?.id?.startsWith('tm-sheet-'), null, { timeout: 2000 }).catch(() => {})
+async function type(text) { await ready(); await page.keyboard.type(text, { delay: 30 }); await frames(3) }
 // A press and its release must each span a frame for the engine to see the key (as smoke-html5.mjs taps).
-async function key(k) { await page.keyboard.down(k); await frames(2); await page.keyboard.up(k); await frames(2) }
+async function key(k) { if (k !== 'Escape') await ready(); await page.keyboard.down(k); await frames(2); await page.keyboard.up(k); await frames(2) }
 const last = () => sheets[sheets.length - 1] ?? ''
 // The card's boxes from the last TM_SHEET line, and a row's centre given the web's offsets inside it.
 const card = () => { const m = /card=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(last()); return m && { x: +m[1], y: +m[2], w: +m[3], h: +m[4] } }
@@ -100,6 +110,13 @@ await openRow(129.5)
 await page.waitForTimeout(800)
 check(/TM_SHEET account sign-in/.test(last()), `the account row opens the sign-in card: ${last()}`)
 await shot('account-guest')
+// Walk alone sits on the sign-in card (presence's save, the same switch the chat panel shows).
+await tap(195, 182.8)
+check(probes.includes('TM_WALK on'), `Walk alone turns on: ${probes.join(' ')}`)
+await tap(195, 182.8)
+check(probes.includes('TM_WALK off'), `and off again: ${probes.join(' ')}`)
+// Tapping the switch took the page's focus: put it back in the email field.
+await tap(195, 260.8)
 await type('visitor@example.com'); await key('Tab'); await type('wrong-password'); await key('Enter')
 await page.waitForTimeout(600)
 await shot('account-guest-error')
@@ -109,11 +126,21 @@ for (let i = 0; i < 14; i++) await key('Backspace')
 await type('right-password'); await key('Enter')
 await page.waitForTimeout(1200)
 check(/TM_SHEET account menu/.test(last()), `signed in, the menu shows: ${last()}`)
+check(probes.includes('TM_PURSE 7'), `the purse shows the wallet's balance: ${probes.filter((p) => p.startsWith('TM_PURSE')).join(' ')}`)
 await shot('account-menu')
 
-// Change name: the menu's first button (y 252 - 79.95 of WalkAlone, 42 tall).
+// Export my data: the web build downloads the server's JSON (owner decision; the web has no button).
+await tap(195, 284 + 2 * 50 + 21)
+await page.waitForTimeout(900)
+const download = downloads[0]
+const exported = download ? await readFile(download.path, 'utf8') : ''
+check(download?.name === 'tiny-museum-data.json' && exported.includes('visitor@example.com') && probes.includes('TM_EXPORT saved'),
+  `Export my data downloads the JSON: ${download?.name} ${exported.slice(0, 60)} ${probes.filter((p) => p.startsWith('TM_EXPORT')).join(' ')}`)
+
+// Change name: the menu's first button below title, email, purse, name note and Walk alone.
 let c = card()
-await tap(195, 172 + 21 + (c.y - 56))
+const stackTop = 284
+await tap(195, stackTop + 21 + (c.y - 56))
 await page.waitForTimeout(300)
 check(/TM_SHEET account name/.test(last()), `Change name opens its form: ${last()}`)
 for (let i = 0; i < 20; i++) await key('Backspace')
@@ -124,9 +151,9 @@ await type('Velvet Bun'); await key('Enter'); await page.waitForTimeout(600)
 check(name === 'Velvet Bun' && /TM_SHEET account menu/.test(last()), `the name is saved and the menu says so: ${name} ${last()}`)
 await shot('account-name-saved')
 
-// Change password.
+// Change password. The saved notice adds a row above the menu's stack.
 c = card()
-const menuTop = 56 + 22 + 23.1 + 12 + 18 + 12 + 16.875 + 12 + 16.875 + 12 // title, email, name note, notice
+const menuTop = stackTop + 16.875 + 12
 await tap(195, menuTop + 50 + 21)
 await page.waitForTimeout(300)
 check(/TM_SHEET account password/.test(last()), `Change password opens its form: ${last()}`)
@@ -136,7 +163,7 @@ const pw = seen.filter((r) => r.path === '/api/me/password')
 check(pw.length === 1 && pw[0].member === ID && /TM_SHEET account menu/.test(last()), `the password change carries the member header: ${pw.map((r) => r.body).join(' ')}`)
 
 // Delete: a wrong password is refused, the right one deletes and the card returns to sign-in.
-await tap(195, menuTop + 150 + 21)
+await tap(195, menuTop + 200 + 21)
 await page.waitForTimeout(300)
 check(/TM_SHEET account delete/.test(last()), `Delete account asks for the password: ${last()}`)
 await type('nope'); await key('Enter'); await page.waitForTimeout(600)
@@ -162,6 +189,22 @@ check(sent && sent.message === 'The door will not open' && sent.contact === '@vi
   `the report carries message, contact and context: ${bug?.body}`)
 check(/TM_SHEET bug sent/.test(last()), `the card thanks the visitor: ${last()}`)
 await shot('bug-sent')
+await key('Escape')
+
+// The signed-out house button (HomeSignIn.tsx): the room notice, Sign in, and the house asks again.
+const before = homePosts
+await tap(309, 32)
+await page.waitForTimeout(900)
+await shot('home-signin')
+check(homePosts === before + 1 && probes.some((p) => p.startsWith('TM_HOME_SIGNIN')), `the signed-out house opens its sign-in notice: posts ${homePosts}, ${probes.filter((p) => p.startsWith('TM_HOME')).join(' ')} | ${last()}`)
+const hm = probes.findLast((p) => p.startsWith('TM_HOME_SIGNIN')).split(' ')[1].split(',').map(Number)
+await tap(hm[0], hm[1])
+await page.waitForTimeout(400)
+check(/TM_SHEET account sign-in/.test(last()), `Sign in opens the account form: ${last()}`)
+await type('visitor@example.com'); await key('Tab'); await type('right-password'); await key('Enter')
+await page.waitForTimeout(1600)
+check(homePosts === before + 2, `the house asks again after signing in: posts ${homePosts}`)
+check(/TM_SHEET account (menu|sign-in)/.test(last()), `signed in, the house's card shows the signed-in account: ${last()}`)
 await key('Escape')
 
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.join(' | ') : ''}`)

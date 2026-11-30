@@ -10,8 +10,11 @@ local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
 local Overlays = require "lua.overlays"
+local TextInput = require "lua.text_input"
+local Here = require "main.presence.here"
 
 local AUDIO, ACCOUNT, HUD = "bootstrap:/audio#audio", "bootstrap:/account#account", "bootstrap:/hud#hud"
+local ECONOMY = "bootstrap:/economy#economy"
 local FONT_PX = 32 -- body.font and ui.font size
 local INK = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1)
 local INK_SOFT = vmath.vector4(154 / 255, 115 / 255, 97 / 255, 1)
@@ -25,7 +28,9 @@ local SAVE = sys.get_save_file("TinyMuseums", "presence") -- main/presence/prese
 local H = {
   PRESS = hash("press"), TEXT = hash("text"), MARKED = hash("marked_text"), BACKSPACE = hash("backspace"),
   SUBMIT = hash("submit"), TAB = hash("tab"), BACK = hash("back"),
+  LEFT = hash("caret_left"), RIGHT = hash("caret_right"), HOME = hash("caret_home"), END = hash("caret_end"),
 }
+local GROUP = "tm-sheet"
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -118,6 +123,10 @@ end
 local function measure(self, items, w)
   for _, it in ipairs(items) do
     if it.kind == "note" or it.kind == "error" then it.lines = line_count(self, "body", it.text, Sheet.FONT.note, w)
+    elseif it.kind == "note_name" then
+      it.wrapped = Sheet.wrap_runs({ { text = it.prefix, font = "body" }, { text = it.name, font = "bold" }, { text = it.suffix, font = "body" } },
+        w, function(font, text) return text_width(self, font, text, Sheet.FONT.note) end)
+      it.lines = #it.wrapped
     elseif it.kind == "email" then it.lines = line_count(self, "body", it.text, Sheet.FONT.email, w)
     elseif it.kind == "actions" then
       it.widths = {}
@@ -148,28 +157,54 @@ local function draw_field(self, it)
   local box = sliced(self, r, focused and "input-focus" or "input", 11)
   -- Long text scrolls inside its box rather than spilling over the card.
   gui.set_clipping_mode(box, gui.CLIPPING_MODE_STENCIL)
-  local text, placeholder = Sheet.shown(f)
-  local color = placeholder and PLACEHOLDER or INK
   local inner = r.w - 28
-  local t, at
-  if it.kind == "textarea" then
-    t = label(self, text, "body", Sheet.FONT.input, color, 0, 0, gui.PIVOT_NW, inner, 19.5)
-    at = vmath.vector3(14 * 3, -12 * 3, 0)
-  else
-    local tw = placeholder and 0 or text_width(self, "body", text, Sheet.FONT.input)
-    local shift = math.min(0, inner - 2 - tw)
-    t = label(self, text, "body", Sheet.FONT.input, color, 0, 0, gui.PIVOT_W)
-    at = vmath.vector3((14 + shift) * 3, -r.h / 2 * 3, 0)
-    it.caret_x = r.x + 14 + shift + tw
+  -- On the web build the page's own <input> draws the text, its caret and any selection.
+  if not html5 then
+    local text, placeholder = Sheet.shown(f)
+    local color = placeholder and PLACEHOLDER or INK
+    local t, at
+    if it.kind == "textarea" then
+      t = label(self, text, "body", Sheet.FONT.input, color, 0, 0, gui.PIVOT_NW, inner, 19.5)
+      at = vmath.vector3(14 * 3, -12 * 3, 0)
+    else
+      local tw = placeholder and 0 or text_width(self, "body", text, Sheet.FONT.input)
+      local shift = math.min(0, inner - 2 - tw)
+      t = label(self, text, "body", Sheet.FONT.input, color, 0, 0, gui.PIVOT_W)
+      at = vmath.vector3((14 + shift) * 3, -r.h / 2 * 3, 0)
+      if focused then
+        local before = TextInput.prefix(f.text, f.cursor)
+        local cx = r.x + 14 + shift + text_width(self, "body", before, Sheet.FONT.input)
+        self.caret = rect(self, { x = cx, y = r.y + 12, w = 1.5, h = r.h - 24 }, "dot", INK)
+      end
+    end
+    -- Children sit in the box's 3x space, from its top-left corner (its pivot).
+    gui.set_parent(t, box)
+    gui.set_position(t, at)
+    gui.set_scale(t, vmath.vector3(Sheet.FONT.input / FONT_PX * 3, Sheet.FONT.input / FONT_PX * 3, 1))
   end
-  -- Children sit in the box's 3x space, from its top-left corner (its pivot).
-  gui.set_parent(t, box)
-  gui.set_position(t, at)
-  gui.set_scale(t, vmath.vector3(Sheet.FONT.input / FONT_PX * 3, Sheet.FONT.input / FONT_PX * 3, 1))
-  if focused and it.kind ~= "textarea" then
-    self.caret = rect(self, { x = it.caret_x, y = r.y + 12, w = 1.5, h = r.h - 24 }, "dot", INK)
-  end
-  hit(self, r, "focus", { field = f })
+  hit(self, r, "focus", { field = f, box = r, inner = inner })
+end
+
+-- WalkAlone.tsx: the pill switch (38 x 22, 2 px ring), its label and the hint under it.
+local function draw_walk(self, r, it)
+  local lw = text_width(self, "ui", it.text, 14)
+  local row = 10 + 38 + 8 + lw + 10
+  local sx = r.x + (r.w - row) / 2
+  local tx, ty = sx + 10, r.y + 11
+  -- The chat panel's own switch art (main/presence/presence.atlas, 3x).
+  local t = sliced(self, { x = tx, y = ty, w = 38, h = 22 }, "pill-pink", 0)
+  gui.set_texture(t, "presence"); gui.play_flipbook(t, it.alone and "track-on" or "track")
+  gui.set_slice9(t, vmath.vector4(0, 0, 0, 0))
+  local kx = it.alone and tx + 38 - 4 - 7 or tx + 4 + 7
+  local k = track(self, gui.new_box_node(vmath.vector3(kx, self.H - (ty + 11), 0), vmath.vector3(72, 72, 0)))
+  gui.set_texture(k, "presence"); gui.play_flipbook(k, "knob")
+  gui.set_scale(k, vmath.vector3(1 / 3, 1 / 3, 1))
+  label(self, it.text, "ui", 14, INK, tx + 46, ty + 11, gui.PIVOT_W)
+  local hint = it.alone and "You won't see other visitors, and they won't see you."
+    or "Hide other visitors, and stop showing yourself to them."
+  local n = label(self, hint, "body", 12, INK_SOFT, r.x + r.w / 2, r.y + 46, gui.PIVOT_N, r.w, 14)
+  gui.set_line_break(n, true)
+  hit(self, { x = sx, y = r.y, w = row, h = 44 }, it.action)
 end
 
 local function draw_item(self, it)
@@ -180,6 +215,21 @@ local function draw_item(self, it)
     local px, color = Sheet.FONT[it.kind], it.kind == "error" and BAD or it.kind == "email" and INK or INK_SOFT
     local n = label(self, it.text, "body", px, color, r.x + r.w / 2, r.y, gui.PIVOT_N, r.w, Sheet.LINE[it.kind])
     gui.set_line_break(n, true)
+  elseif it.kind == "note_name" then
+    -- AccountSheet's <strong>: the visitor's name in the bold face, the sentence around it regular.
+    for i, line in ipairs(it.wrapped) do
+      local x0, y = r.x + (r.w - line.w) / 2, r.y + (i - 1) * Sheet.LINE.note
+      for _, seg in ipairs(line.segs) do label(self, seg.text, seg.font, Sheet.FONT.note, INK_SOFT, x0 + seg.x, y, gui.PIVOT_NW) end
+    end
+  elseif it.kind == "purse" then
+    -- Purse.tsx: the stamp, 5 px, then "N stamps" in Sniglet 13.
+    local text = it.balance == 1 and "1 stamp" or (it.balance .. " stamps")
+    local tw = text_width(self, "body", text, Sheet.FONT.purse)
+    local x = r.x + (r.w - (20 + 5 + tw)) / 2
+    local coin = track(self, gui.new_box_node(vmath.vector3(x + 10, self.H - (r.y + r.h / 2), 0), vmath.vector3(20, 20, 0)))
+    gui.set_texture(coin, "economy")
+    gui.play_flipbook(coin, "stamp")
+    label(self, text, "body", Sheet.FONT.purse, INK, x + 25, r.y + r.h / 2, gui.PIVOT_W)
   elseif it.kind == "input" or it.kind == "textarea" then
     draw_field(self, it)
   elseif it.kind == "actions" then
@@ -191,6 +241,8 @@ local function draw_item(self, it)
     label(self, it.text, "body", Sheet.FONT.switch, color, r.x + r.w / 2, r.y + r.h / 2)
     rect(self, { x = r.x + 8, y = r.y + 16, w = r.w - 16, h = 1 }, "dot", color)
     if not it.disabled then hit(self, r, it.action) end
+  elseif it.kind == "walk" then
+    draw_walk(self, r, it)
   end
   if it.items then for _, child in ipairs(it.items) do draw_item(self, child) end end
 end
@@ -205,8 +257,43 @@ local function card_fields(self)
   return Bug.fields(self.bug)
 end
 
+-- The page's fields over the canvas on the web build: paste, IME and the phone's own caret.
+local function page_fields(self)
+  local list, boxes, by_field = {}, {}, {}
+  local function walk(items)
+    for _, it in ipairs(items) do
+      if (it.kind == "input" or it.kind == "textarea") and it.name then
+        local f, r = it.field, it.box
+        list[#list + 1] = { id = it.name, field = f, tag = it.kind == "textarea" and "textarea" or "input",
+          -- Only text the card itself changed is pushed: a redraw must not undo typing it has not read yet.
+          value = f.text ~= f.page_text and f.text or nil,
+          max = f.max, placeholder = f.placeholder, label = f.placeholder, password = f.secret, autocomplete = f.autocomplete }
+        local textarea = it.kind == "textarea"
+        boxes[it.name] = { x = r.x + 14, y = r.y + (textarea and 12 or 0), w = r.w - 28, h = r.h - (textarea and 24 or 0),
+          px = Sheet.FONT.input, line_height = textarea and "19.5px" or ("%.1fpx"):format(r.h), color = "#6d402e", weight = "400" }
+        by_field[f] = it.name
+      end
+      if it.items then walk(it.items) end
+    end
+  end
+  walk(self.card_items or card_items(self))
+  return list, boxes, by_field
+end
+
+local function place_page_fields(self)
+  local list, boxes, by_field = page_fields(self)
+  self.page_ids = by_field
+  html5.run(TextInput.hide_group_js(GROUP))
+  if #list == 0 then return end
+  local focus = self.focus and by_field[self.focus] or nil
+  html5.run(TextInput.place_js(GROUP, list, boxes, false, focus))
+  for _, fd in ipairs(list) do fd.field.page_text = fd.field.text end
+  self.refocus_n, self.refocus_id = 30, focus
+end
+
 local function render_card(self)
   local items = card_items(self)
+  self.card_items = items
   local W = self.W
   local cw = math.min(W - 2 * Sheet.CARD.side, Sheet.CARD.max_w) - 2 * Sheet.CARD.pad_x
   measure(self, items, cw)
@@ -219,8 +306,21 @@ local function render_card(self)
   self.caret = nil
   for _, it in ipairs(items) do draw_item(self, it) end
   probe(("TM_SHEET %s %s card=%.1f,%.1f,%.1f,%.1f"):format(self.sheet,
-    self.sheet == "account" and (self.account.loading and "loading" or self.account.member and self.account.view or self.account.mode) or self.bug.status,
+    self.sheet == "account" and (self.account.loading and "loading" or self.account.pending and "dirty" or self.account.member and self.account.view or self.account.mode) or self.bug.status,
     card.x, card.y, card.w, card.h))
+  if self.sheet == "account" and self.account.home and not self.account.member and not self.account.loading then
+    local a = items[3]
+    local bb = a and a.button_boxes and a.button_boxes[1]
+    if bb then probe(("TM_HOME_SIGNIN %.1f,%.1f"):format(bb.x + bb.w / 2, bb.y + bb.h / 2)) end
+  end
+  if self.sheet == "account" and self.account.pending then
+    local a = items[3]
+    if a and a.button_boxes then
+      local c, k = a.button_boxes[1], a.button_boxes[2]
+      probe(("TM_DIRTY %.1f,%.1f %.1f,%.1f"):format(c.x + c.w / 2, c.y + c.h / 2, k.x + k.w / 2, k.y + k.h / 2))
+    end
+  end
+  if html5 then place_page_fields(self) end
 end
 
 local function render_help(self)
@@ -258,6 +358,7 @@ local function render(self)
 end
 
 local function show_keyboard(self, f)
+  if html5 then return end -- the page's own <input> holds the keyboard, IME and paste
   if not f then return gui.hide_keyboard() end
   local kind = f.secret and gui.KEYBOARD_TYPE_PASSWORD or f.keyboard == "email" and gui.KEYBOARD_TYPE_EMAIL or gui.KEYBOARD_TYPE_DEFAULT
   gui.show_keyboard(kind, false)
@@ -265,12 +366,15 @@ end
 
 local function focus(self, f)
   self.focus = f
-  if f then show_keyboard(self, f) else gui.hide_keyboard() end
+  if f then f.cursor = f.cursor or (#TextInput.chars(f.text) + 1) end
+  if f then show_keyboard(self, f) elseif not html5 then gui.hide_keyboard() end
 end
 
 local function close(self, quiet)
   if not self.sheet then return end
   if not quiet then play("close") end
+  if self.sheet == "account" then msg.post(ECONOMY, "unsubscribe") end
+  if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus = nil, nil
   Overlays.set("sheet", false)
   gui.hide_keyboard()
@@ -304,6 +408,12 @@ local function load_member(self)
   n:request({ path = "api/me", done = function(r)
     if self.account ~= s then return end
     Flow.set_member(s, r.outcome == "ok" and decode(r.body) or nil)
+    -- The house's notice (HomeSignIn.tsx): once the visitor signs in, ask the house again.
+    if s.from_home and s.member and s.just_signed_in then
+      s.just_signed_in = nil
+      msg.post("bootstrap:/home#home", "go_home")
+      return close(self, true)
+    end
     if s.member then
       n:set_member(s.member.id, Account.token)
       n:request({ method = "PUT", path = "api/me/name", body = Flow.name_read_body(s), done = function(a)
@@ -319,15 +429,45 @@ end
 
 local function member_changed(self)
   -- The rooms reload who this is (main/hall.script watches Account.version).
+  self.account.just_signed_in = true
   if html5 then msg.post(ACCOUNT, "web_changed") end
   self.account.loading = true
   load_member(self)
 end
 
+-- Export my data (owner decision): the web build hands the JSON to the browser as a download.
+local EXPORT_FILE = "tiny-museum-data.json"
+local function export_download(body)
+  html5.run(("(function(){var b=new Blob([%s],{type:'application/json'});var a=document.createElement('a');"
+    .. "a.href=URL.createObjectURL(b);a.download=%s;document.body.appendChild(a);a.click();"
+    .. "setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},0)})()"):format(Flow.json_string(body or ""), Flow.json_string(EXPORT_FILE)))
+  return true
+end
+
+-- An installed app writes it into its save folder and says where.
+local function export_save(body)
+  local path = sys.get_save_file("TinyMuseums", EXPORT_FILE)
+  local f = io.open(path, "wb")
+  if not f then return nil end
+  f:write(body or "")
+  f:close()
+  return path
+end
+
 local function account_act(self, action)
   local s = self.account
+  Flow.set_pending(s, Net.pending_writes(self.net))
   local out = Flow.act(s, action, math.random(0, 2147483646))
   if not out then return end
+  if out.alone ~= nil then
+    -- The chat panel's Visit alone: presence reads Here.alone, chat.lua keeps it in the same save.
+    Here.alone = out.alone
+    local saved = sys.load(SAVE)
+    saved.alone = out.alone
+    sys.save(SAVE, saved)
+    probe("TM_WALK " .. (out.alone and "on" or "off"))
+    return render(self)
+  end
   if out.close then return close(self) end
   if out.browser then
     msg.post(ACCOUNT, out.browser == "create" and "sign_up" or "sign_in")
@@ -341,6 +481,24 @@ local function account_act(self, action)
   local n = net(self)
   if not n then Flow.answer(s, out.kind, 0, nil); play("error"); return end
   local req = out.request
+  if out.kind == "export" then
+    n:request({ method = req.method, path = req.path, done = function(r)
+      if self.account ~= s then return end
+      s.busy = false
+      local saved = r.status == 200
+      if saved and html5 then export_download(r.body)
+      elseif saved then
+        local path = export_save(r.body)
+        saved = path ~= nil
+        s.notice = path and ("Saved to " .. path) or nil
+      end
+      if not saved then s.error = Flow.FAILED end
+      play(saved and "confirm" or "error")
+      probe("TM_EXPORT " .. (saved and "saved" or tostring(r.status)))
+      render(self)
+    end })
+    return
+  end
   n:request({ method = req.method, path = req.path, body = req.body, done = function(r)
     if self.account ~= s then return end
     local result = Flow.answer(s, out.kind, r.status, decode(r.body))
@@ -398,15 +556,21 @@ local function open(self, m)
   local sheet = m.sheet
   if self.sheet == sheet then return end
   if self.sheet then clear(self) end
+  if html5 then html5.run(TextInput.hide_group_js(GROUP)); html5.run(TextInput.escape_js(GROUP, false)) end
   self.sheet = sheet
   self.focus = nil
   if sheet == "account" then
-    self.account = Flow.new(not html5, m.mode, seed())
+    local alone = Here.alone
+    if alone == nil then alone = sys.load(SAVE).alone == true end
+    self.account = Flow.new(not html5, m.mode, seed(), alone, m.home == true)
+    -- The purse follows the wallet the economy keeps (Purse.tsx useWallet).
+    msg.post(ECONOMY, "subscribe")
     load_member(self)
   elseif sheet == "bug" then
     self.bug = Bug.new()
     self.focus = self.bug.fields.message
   end
+  if html5 and sheet ~= "help" then html5.run(TextInput.escape_js(GROUP, true)) end
   -- The hall already played `open` for the help-center cat.
   if sheet ~= "help" then play("open") end
   msg.post(HUD, "cover", { on = true })
@@ -419,9 +583,9 @@ end
 
 function init(self)
   self.nodes, self.hits, self.field_nodes = {}, {}, {}
-  self.font_res = { body = gui.get_font_resource("body"), ui = gui.get_font_resource("ui") }
+  self.font_res = { body = gui.get_font_resource("body"), ui = gui.get_font_resource("ui"), bold = gui.get_font_resource("bold") }
   self.one = {}
-  for _, f in ipairs({ "body", "ui" }) do
+  for _, f in ipairs({ "body", "ui", "bold" }) do
     local one = resource.get_text_metrics(self.font_res[f], "Ag").height
     local two = resource.get_text_metrics(self.font_res[f], "Ag\nAg", { line_break = true, width = 1000 }).height
     self.one[f] = { h = one, adv = math.max(1, two - one) }
@@ -438,8 +602,11 @@ function init(self)
   end)
 end
 
+local read_page_fields
+
 function update(self, dt)
   if self.net then self.net:update(dt) end
+  if html5 and self.sheet and self.sheet ~= "help" then read_page_fields(self) end
   if self.sheet and (gui.get_width() ~= self.W or gui.get_height() ~= self.H) then render(self) end
   if self.caret then
     self.blink = (self.blink or 0) + dt
@@ -452,6 +619,13 @@ function on_message(self, message_id, message)
   elseif message_id == hash("account_state") then
     -- Signed in through the browser, or out: the open account sheet follows.
     if self.sheet == "account" then self.account.loading = true; load_member(self); render(self) end
+  elseif message_id == hash("wallet") then
+    self.wallet = message
+    if self.sheet == "account" then
+      self.account.balance = message.is_member and type(message.balance) == "number" and message.balance or nil
+      probe("TM_PURSE " .. tostring(self.account.balance))
+      render(self)
+    end
   end
 end
 
@@ -476,24 +650,64 @@ local function act(self, action)
   render(self)
 end
 
+read_page_fields = function(self)
+  local list = page_fields(self) -- also with no fields, for Escape
+  -- TAB moves the browser's focus; keep the card's field in step so a rerender refocuses it.
+  local active, ours = html5.run("(document.activeElement||{}).id||''"), false
+  for _, fd in ipairs(list) do
+    if active == GROUP .. "-" .. fd.id then self.focus, self.refocus_id, ours = fd.field, fd.id, true end
+  end
+  -- The press that changed the card hands focus back to the canvas when it ends: refocus until that is over.
+  if self.refocus_n and self.refocus_n > 0 then
+    self.refocus_n = self.refocus_n - 1
+    if self.refocus_id and not ours then
+      html5.run(("var e=document.getElementById(%q);if(e)e.focus()"):format(GROUP .. "-" .. self.refocus_id))
+    end
+  end
+  local ok, v = pcall(json.decode, html5.run(TextInput.read_js(GROUP, list)) or "")
+  local values, key = TextInput.parse_read(list, ok and v or nil)
+  if not values then return end
+  for _, fd in ipairs(list) do
+    local f = fd.field
+    if f and f.text ~= values[fd.id] then
+      f.text = values[fd.id]
+      f.cursor = #TextInput.chars(f.text) + 1
+    end
+    if f then f.page_text = f.text end
+  end
+  if key == "escape" then close(self)
+  elseif key == "submit" then act(self, "submit") end
+end
+
 function on_input(self, action_id, action)
   if not self.sheet then return false end
   local f = self.focus
+  local page = html5 and self.sheet ~= "help"
+  local dir = action_id == H.LEFT and "left" or action_id == H.RIGHT and "right"
+    or action_id == H.HOME and "home" or action_id == H.END and "end"
+  -- Releasing a tap leaves the page's focus on the canvas: hand it back to the card's field.
+  if page and action_id == H.PRESS and action.released then self.refocus_n = 30 end
   if action_id == H.BACK and action.pressed then
-    close(self)
-  elseif action_id == H.TEXT and f and self.sheet ~= "help" then
-    f.text = Sheet.type(f.text, action.text, f.max)
+    if not page then close(self) end
+  elseif not page and dir and f and (action.pressed or action.repeated) then
+    f.cursor = TextInput.move(f.text, f.cursor, dir)
     self.blink = 0
     render(self)
-  elseif action_id == H.BACKSPACE and f and (action.pressed or action.repeated) then
-    f.text = Sheet.backspace(f.text)
+  elseif not page and action_id == H.TEXT and f and self.sheet ~= "help" then
+    f.text, f.cursor = TextInput.insert(f.text, f.cursor, action.text, f.max)
     self.blink = 0
     render(self)
-  elseif action_id == H.TAB and action.pressed and self.sheet ~= "help" then
+  elseif not page and action_id == H.BACKSPACE and f and (action.pressed or action.repeated) then
+    f.text, f.cursor = TextInput.backspace_at(f.text, f.cursor)
+    self.blink = 0
+    render(self)
+  elseif not page and action_id == H.TAB and action.pressed and self.sheet ~= "help" then
     cycle(self, card_fields(self))
     render(self)
-  elseif action_id == H.SUBMIT and action.pressed and self.sheet ~= "help" then
-    if f and f.multiline then f.text = Sheet.type(f.text, "\n"); render(self)
+  elseif not page and action_id == H.SUBMIT and action.pressed and self.sheet ~= "help" then
+    if f and f.multiline then
+      f.text, f.cursor = TextInput.insert(f.text, f.cursor, "\n", f.max)
+      render(self)
     else act(self, "submit") end
   elseif action_id == H.PRESS and action.pressed then
     local x, y = action.x, self.H - action.y
@@ -501,7 +715,15 @@ function on_input(self, action_id, action)
       local h = self.hits[i]
       if x >= h.x and x <= h.x + h.w and y >= h.y and y <= h.y + h.h then
         if h.action == "focus" then
-          focus(self, h.field); self.blink = 0; render(self)
+          focus(self, h.field)
+          if h.box and not page then
+            local tw = text_width(self, "body", h.field.text, Sheet.FONT.input)
+            local shift = math.min(0, (h.inner or h.box.w) - 2 - tw)
+            local px = x - (h.box.x + 14 + shift)
+            h.field.cursor = TextInput.cursor_at(h.field.text, px,
+              function(prefix) return text_width(self, "body", prefix, Sheet.FONT.input) end)
+          end
+          self.blink = 0; render(self)
         elseif h.action then
           act(self, h.action)
         end

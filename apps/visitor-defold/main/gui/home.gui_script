@@ -33,9 +33,9 @@ local function go_home(self)
       return Session.visit(body.slug)
     end
     probe("TM_HOME " .. tostring(r.status))
-    -- Signed out: the account card on the web build, the browser's sign-in in an installed app.
+    -- Signed out: the house's sign-in notice on the web build, the browser's sign-in in an installed app.
     if r.status ~= 401 then msg.post(AUDIO, "play", { name = "error" })
-    elseif html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+    elseif html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", home = true })
     else msg.post("bootstrap:/account#account", "sign_in") end
   end })
 end
@@ -72,7 +72,9 @@ end
 
 -- A full-screen close-up covers the interface (hud.gui_script passes "cover" on).
 function on_message(self, message_id, message)
-  if message_id == hash("cover") then self.covered = message.on end
+  if message_id == hash("cover") then self.covered = message.on
+  -- The house's sign-in card signed the visitor in: ask for the room again.
+  elseif message_id == hash("go_home") then go_home(self) end
 end
 
 function on_input(self, action_id, action)

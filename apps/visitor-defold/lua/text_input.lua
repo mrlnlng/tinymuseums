@@ -31,10 +31,12 @@ function M.place_js(group, fields, boxes, reset, focus)
     local b = boxes[fd.id]
     out[#out + 1] = ("(function(){var e=f(%s,%s);e.maxLength=%d;e.placeholder=%s;e.setAttribute('aria-label',%s);"):format(
       q(id), q(fd.tag or "input"), fd.max or 524288, q(fd.placeholder or ""), q(fd.label or fd.placeholder or fd.id))
+    if fd.password then out[#out + 1] = "e.type='password';" end
     if fd.autocomplete then out[#out + 1] = ("e.autocomplete=%s;"):format(q(fd.autocomplete)) end
     out[#out + 1] = ("at(e,[%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s]);"):format(b.x, b.y, b.w, b.h, b.px, q(b.line_height or "1.2"),
       q(b.color or "#000"), q(b.weight or "400"))
     if reset then out[#out + 1] = "e.value='';" end
+    if fd.value ~= nil then out[#out + 1] = ("e.value=%s;"):format(q(fd.value)) end
     if focus == fd.id then out[#out + 1] = "e.focus();" end
     out[#out + 1] = "})();"
     css[#css + 1] = "#" .. id .. "::placeholder"
@@ -52,6 +54,11 @@ function M.hide_js(group, fields)
   for _, fd in ipairs(fields) do ids[#ids + 1] = q(group .. "-" .. fd.id) end
   return "[" .. table.concat(ids, ",") .. "].forEach(function(id){var e=document.getElementById(id);if(e&&e.style.display!=='none'){"
     .. "e.blur();e.style.display='none';var c=document.getElementById('canvas');if(c)c.focus()}})"
+end
+
+-- Hides every field of a group without moving the page's focus (the cards change field by field).
+function M.hide_group_js(group)
+  return ("[].forEach.call(document.querySelectorAll('[id^=%s]'),function(e){e.style.display='none'})"):format(q(group .. "-"))
 end
 
 -- The fields' values and the last key ("escape" | "submit" | ""), as JSON [v1, v2, ..., key]; the key is
@@ -72,11 +79,71 @@ function M.parse_read(fields, v)
 end
 
 -- While the panel is open, Escape anywhere on the page (a field, the canvas, the page) is the panel's,
--- read through read_js; the engine's own "back" is then left alone so it never counts twice.
+-- read through read_js; the engine's own "back" is then left alone so it never counts twice. Opening or
+-- closing clears a key left from before.
 function M.escape_js(group, open)
   return ("window.__tmKey=window.__tmKey||{};window.__tmOpen=window.__tmOpen||{};if(!window.__tmEsc){window.__tmEsc=1;"
     .. "document.addEventListener('keydown',function(ev){if(ev.key!=='Escape')return;for(var g in window.__tmOpen)"
-    .. "if(window.__tmOpen[g]&&!window.__tmKey[g])window.__tmKey[g]='escape'},true)}window.__tmOpen[%s]=%s"):format(q(group), open and "true" or "false")
+    .. "if(window.__tmOpen[g]&&!window.__tmKey[g])window.__tmKey[g]='escape'},true)}window.__tmOpen[%s]=%s;window.__tmKey[%s]=''"):format(
+    q(group), open and "true" or "false", q(group))
+end
+
+-- A field's characters, a cursor (1 = before the first, #chars + 1 = after the last) and the editing
+-- helpers the installed-app fields use. HTML5's page inputs move their own caret.
+local function chars(s)
+  local out = {}
+  for ch in s:gmatch("[^\128-\191][\128-\191]*") do out[#out + 1] = ch end
+  return out
+end
+M.chars = chars
+
+local function clamp_cursor(n, count) return math.max(1, math.min(count + 1, n)) end
+
+function M.insert(text, cursor, typed, max)
+  typed = (typed or ""):gsub("[%z\1-\31\127]", "")
+  local list, add = chars(text), chars(typed)
+  cursor = clamp_cursor(cursor or #list + 1, #list)
+  if max then
+    local room = max - #list
+    if room <= 0 then return text, cursor end
+    while #add > room do add[#add] = nil end
+  end
+  for i, ch in ipairs(add) do table.insert(list, cursor + i - 1, ch) end
+  return table.concat(list), cursor + #add
+end
+
+function M.move(text, cursor, dir)
+  local count = #chars(text)
+  cursor = clamp_cursor(cursor or count + 1, count)
+  if dir == "left" then cursor = cursor - 1
+  elseif dir == "right" then cursor = cursor + 1
+  elseif dir == "home" then cursor = 1
+  elseif dir == "end" then cursor = count + 1 end
+  return clamp_cursor(cursor, count)
+end
+
+function M.backspace_at(text, cursor)
+  local list = chars(text)
+  cursor = clamp_cursor(cursor or #list + 1, #list)
+  if cursor <= 1 then return text, cursor end
+  table.remove(list, cursor - 1)
+  return table.concat(list), cursor - 1
+end
+
+function M.prefix(text, cursor)
+  local list = chars(text)
+  cursor = clamp_cursor(cursor or #list + 1, #list)
+  return table.concat(list, "", 1, cursor - 1)
+end
+
+-- The caret a tap lands on: width_of(prefix) is the prefix's width in px. Picks the nearest gap.
+function M.cursor_at(text, px, width_of)
+  local list, at, best = chars(text), 1, math.huge
+  for i = 0, #list do
+    local d = math.abs(px - width_of(table.concat(list, "", 1, i)))
+    if d < best then best, at = d, i + 1 end
+  end
+  return at
 end
 
 -- An installed app's typing into value: kind is "text" (with typed), "backspace" or "enter". Returns the

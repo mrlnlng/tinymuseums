@@ -34,8 +34,28 @@ end
 
 local function retryable(status) return status == 0 or status == 429 or status >= 500 end
 
+-- Every live client, so the account card can ask whether a member's write has reached the server yet. Weak keys:
+-- a room's client goes away with its collection.
+M.instances = setmetatable({}, { __mode = "k" })
+
 function M.new(transport, base)
-  return setmetatable({ transport = transport, base = base, gen = 1, member = nil, pending = {}, dropped = 0 }, { __index = M })
+  local instance = setmetatable({ transport = transport, base = base, gen = 1, member = nil, pending = {}, dropped = 0,
+    inflight_write = 0 }, { __index = M })
+  M.instances[instance] = true
+  return instance
+end
+
+-- In-flight and queued member writes across every client (the account card's unsaved-changes warning).
+-- skip: a client left out (the account card's own, whose name read is a PUT).
+function M.pending_writes(skip)
+  local n = 0
+  for instance in pairs(M.instances) do
+    if instance ~= skip then
+      n = n + (instance.inflight_write or 0)
+      for _, job in ipairs(instance.pending) do if job.write then n = n + 1 end end
+    end
+  end
+  return n
 end
 
 -- Sign-in, sign-out and account switch: answers to requests made before are dropped. token: an installed
@@ -45,6 +65,7 @@ function M:set_member(id, token)
   self.token = token
   self.gen = self.gen + 1
   self.pending = {}
+  self.inflight_write = 0
 end
 
 -- opts: { method, path, body (string, JSON), key, done(result) }. key: an Idempotency-Key the route
@@ -55,12 +76,14 @@ function M:request(opts)
   local job = { method = opts.method or "GET", path = opts.path, body = opts.body, done = opts.done, gen = self.gen,
     rule = opts.key and "safe" or M.rule(opts.method or "GET", opts.path), attempts = 0, member = self.member, token = self.token, key = opts.key,
     content_type = opts.content_type }
+  job.write = job.member ~= nil and job.method ~= "GET"
   self:send(job)
   return job
 end
 
 function M:send(job)
   job.attempts = job.attempts + 1
+  if job.write then self.inflight_write = self.inflight_write + 1; job.counted = true end
   local headers = { accept = "application/json" }
   if job.body then headers["content-type"] = job.content_type or "application/json" end
   if job.key then headers["Idempotency-Key"] = job.key end
@@ -72,6 +95,10 @@ function M:send(job)
 end
 
 function M:answer(job, status, body, headers)
+  if job.counted then
+    job.counted = nil
+    if job.gen == self.gen then self.inflight_write = self.inflight_write - 1 end
+  end
   if job.gen ~= self.gen then self.dropped = self.dropped + 1 return end
   if retryable(status) and job.rule == "safe" and job.attempts < M.ATTEMPTS then
     local wait = M.BACKOFF[job.attempts] or M.BACKOFF[#M.BACKOFF]

@@ -245,6 +245,30 @@ const walked = await waitLine((l) => /^TM_POND at 2\.4\d /.test(l), 15000)
 check(walked, `walks along the bank (${walked})`)
 await page.waitForTimeout(600)
 await shot('pond-walked')
+// room.ts hover: a mouse over a prop warms it to #ffe4ba.
+lines.length = 0
+let hovered
+for (let y = H * 0.45; y < H * 0.75 && !hovered; y += 20) {
+  for (let x = 10; x < W && !hovered; x += 30) {
+    await page.mouse.move(x, y)
+    await frames(2)
+    hovered = lines.find((l) => l.startsWith('TM_POND hover ') && l !== 'TM_POND hover nil')
+  }
+}
+check(hovered, `a mouse over a prop or ripple is noticed (${hovered})`)
+await page.waitForTimeout(300)
+await shot('pond-hover')
+// A tap on the grass leaves a ring where it sent the visitor (0.7 s).
+lines.length = 0
+await press(W * 0.85, H * 0.86)
+const marked = await waitLine('TM_POND mark', 3000)
+check(marked, `a tap on the grass marks where it sends the visitor (${marked})`)
+await shot('pond-tap-mark')
+await page.waitForTimeout(1500)
+lines.length = 0
+await hook('__tmPond', '2.4 0')
+await waitLine((l) => /^TM_POND at 2\.4\d /.test(l), 15000)
+await page.waitForTimeout(600)
 check(everLines.some((l) => l.startsWith('TM_RIG ready pond')), 'the visitor stands in the pond as their own character')
 // room.ts: an upward flick from the visitor hops; leaning right walks them along the bank like a held key.
 lines.length = 0

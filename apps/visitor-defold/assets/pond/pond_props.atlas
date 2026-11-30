@@ -47,6 +47,9 @@ images {
   image: "/assets/pond/ripple-bobber.png"
 }
 images {
+  image: "/assets/pond/step-mark.png"
+}
+images {
   image: "/assets/pond/white.png"
 }
 images {

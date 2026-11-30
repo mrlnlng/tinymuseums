@@ -87,6 +87,23 @@ test("npc places: the pond lists its gate, ripples, counter and boards, and carr
   ok(info.ground ~= nil)
 end)
 
+test("npc places: pond work spots are nudged back onto the walkable bank", function()
+  local area = { outline = { { x = 0, d = 0 }, { x = 10, d = 0 }, { x = 10, d = 0.4 }, { x = 0, d = 0.4 } } }
+  local info = Places.pond_info({
+    min_x = -1, max_x = 11, door_x = -1, spots = { { x = 3 } },
+    landmarks = { { kind = "fishmonger", x = 12, stand_x = 12 } }, area = area,
+    to_floor = function(x, d) return { x = x, d = d } end,
+    depth_of = function(p) return p.d end,
+  })
+  local door = info.places[1]
+  eq(door.kind, "door"); near(door.x, 0, 0.001); near(door.d, 0, 0.001)
+  local desk = xs(info, "desk")
+  ok(tonumber(desk) <= 10, desk)
+  for _, p in ipairs(info.places) do
+    if p.kind == "desk" then near(p.d, 0.4, 0.001) end
+  end
+end)
+
 test("npc places: a personal room lists its hall door and only the seats, desks and boards", function()
   local info = Places.personal_info({
     doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = 19.4,

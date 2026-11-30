@@ -347,7 +347,8 @@ function update(self, dt)
     local keep_right = math.max(right, w:x() + 0.4) + 0.1 - (cx + vw / 2)
     target = keep_right > 0 and keep_right or math.min(0, keep_left)
   end
-  self.framing = self.framing + (target - self.framing) * (1 - math.exp(-dt * 8))
+  -- room.ts: reduced motion keeps the walked-to prop framed without the camera's ease.
+  self.framing = Motion.still(self.motion) and target or self.framing + (target - self.framing) * (1 - math.exp(-dt * 8))
   cx = cx + self.framing
   self.view_x, self.view_y = cx, Camera.center_y(fh)
   Here.camera = { x = cx, y = self.view_y, height = fh }

@@ -192,7 +192,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Each change writes `PUT /api/me/slots/outfit`, restamping only changed places | atelier/room.ts, wardrobe.ts | lua/wardrobe.lua | done | | wardrobe_test "a change restamps only the places that changed"; lab-atelier "the server keeps the cat" | |
 | Entering earns secret `atelier` | atelier/room.ts:183 | - | done | S | lab-atelier "entering earns the atelier secret" | |
 | Atelier shares a presence room (`atelier`) | atelier/room.ts:177 | main/atelier/atelier.script, main/presence/presence.go | done | S | lab-presence (test-hooks) "TM_PRESENCE join atelier", both see each other | Only the hall joins presence |
-| NPCs in the atelier | atelier/room.ts:169 npc info | - | missing | M | | |
+| NPCs in the atelier | atelier/room.ts:169 npc info | lua/npc_places.lua, main/npcs/npcs.script | done | M | lab-atelier "the atelier mounts the room NPCs", "an NPC stands in the atelier" | Same base cast as the hall. |
 | Atelier wallet via economy (`Session.wallet`) | economy/store.ts | atelier.script:96,125 (own fetch/buy) | done | | lab-atelier 30 ok | MIGRATION "to join" |
 | Guest's device outfit merged into the member slot on sign-in | economy/slots | - | done | S | lab-atelier "the guest's outfit is merged into the member's slot", "the device copy is cleared once claimed" | MIGRATION not-done |
 
@@ -234,12 +234,12 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | At most four NPCs in the hall, residents nearest the entrance first | npc-layer.ts | lua/npc_layer.lua | done | | npc_layer_test "the hall draws at most four NPCs..." | |
 | Wander: stops only at their kinds, keep clear of neighbours and player | npcs/wander.ts | lua/npc_wander.lua | done | | npc_wander_test (14 tests) | |
 | Greets the player once per visit; work and meet emotes | wander.ts | lua/npc_wander.lua, main/npcs/emotes.lua | done | | npc_wander_test "greets only when the player enters range..." | |
-| Places: paintings, desks, boards, seat, doors | npcs/places.ts, room-places.ts | lua/npc_places.lua | done | | npc_places_test (4 tests) | |
+| Places: paintings, desks, boards, seat, doors | npcs/places.ts, room-places.ts | lua/npc_places.lua | done | | npc_places_test (5 tests), including pond-bank clamping | |
 | Walk/idle sheets streamed as each nears view; floor shadows | npc-layer.ts:150 | main/npcs/npcs.script | done | | smoke "TM_NPC ready" | |
 | New cast sheets (Bram colourways, Percy spruce/white) | public/assets/npcs/ (untracked) | lua/npc_cast.lua, tools/export-npcs.mjs | done | S | cast.ts names only `npcs/bram-walk` and `npcs/percy-walk` (grep) | The colourway PNGs are not referenced on gamma, so the game keeps the base sheets; none of the PNGs were committed from apps/web. |
 | Fade in/out (250 ms) entering side rooms | npc-layer.ts FADE_MS | lua/npc_layer.lua | done | S | npc_layer_test "a side room fades a face in over 250 ms; the hall draws it at once" | Residents and wanderers fade over 250 ms in atelier/pond/personal; the hall draws them at once. |
 | Reduced motion holds idle cels still | npc-layer.ts:133 | lua/npc_layer.lua, main/npcs/npcs.script, lua/motion.lua | done | S | npc_layer_test "...still"; motion_test; lab-motion still.png | npcs.script passes `still` from lua/motion.lua and re-reads the media query every second. |
-| NPCs in atelier, pond, personal rooms | rooms/*/room.ts npc | lua/npc_places.lua, main/npcs/npcs.script, main/{atelier,pond,room} collections | done | M | npc_places_test (3 new); lab-atelier "an NPC stands in the atelier"; pond-lab "an NPC stands in the pond" | Pond NPCs walk in depth with the web's scale and lift; a personal room lists the furniture it actually stands. |
+| NPCs in atelier, pond, personal rooms | rooms/*/room.ts npc | lua/npc_places.lua, main/npcs/npcs.script, main/{atelier,pond,room} collections | done | M | npc_places_test (4 new); lab-atelier "an NPC stands in the atelier"; pond-lab "an NPC stands in the pond"; room-lab "the personal room mounts its NPCs"; pairs out/w3/part4/{web,defold}/{atelier,pond}.png | Pond NPCs walk in depth with the web's scale and lift, with every work spot clamped onto the bank; a personal room lists the furniture it actually stands. |
 | Door guides standing at their doors | hall/scene/door-guide.ts | lua/guide_talk.lua, main/npcs/npcs.script | done | M | lab-hall "the guided door does not open" | See hall |
 
 ### Audio
@@ -252,7 +252,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | 24 effects at their own levels | useSoundEffects.ts:9 | main/audio/effects.lua | done | | smoke `TM_AUDIO play` | |
 | Hall music: fades in to 0.38 of volume, pauses on blur/hidden, resumes | useBackgroundMusic.ts | lua/audio.lua music_step | done | | audio_test "music waits for the gesture, then fades in..." | |
 | Atelier track | SoundProvider.tsx:21 | main/atelier/atelier.script, main/audio/audio.script, tools/export-audio.mjs | done | S | lab-atelier "the atelier asks for its own track", "the page plays the atelier track" | Exported to assets/audio/music/atelier.ogg and fetched as page audio on html5; not in the first download. |
-| Pond and room tracks | SoundProvider.tsx:22 | main/pond/pond.script, main/room/room.script, main/audio/audio.script, tools/export-audio.mjs | done | S | pond-lab "the pond track plays as page audio"; lab-atelier atelier track | atelier/pond/room.ogg are served beside the bundle and fetched when each room loads; the hall track stays in the archive. Native has no room tracks yet. |
+| Pond and room tracks | SoundProvider.tsx:22 | main/pond/pond.script, main/room/room.script, main/audio/audio.script, tools/export-audio.mjs | done | S | pond-lab "the page audio track is the pond"; room-lab "the page plays the personal-room track" | atelier/pond/room.ogg are served beside the bundle and fetched when each room loads; the hall track stays in the archive. Native has no room tracks yet. |
 | Footsteps loop while walking | useSoundEffects.ts:45 setWalking | lua/audio.lua walking, main/audio/audio.script, main/{hall,atelier,pond,room} scripts | done | S | audio_test "footsteps run only above the walking speed and on the floor"; lab-motion "walking starts the footsteps loop" | The loop stops on a jump, a stop, mute, a hidden page and a room change; WALKING_SPEED 0.12 as stage.ts. |
 | Click on any clickable button (global) | useSoundEffects.ts:248 | per-GUI `play` calls | partial | S | | HUD gear/rows and viewer steps play nothing |
 | Music held while another player (pond iPod) plays | SoundProvider.tsx:63 holdMusic | lua/audio.lua set_held, main/audio/audio.script, main/pond/camera.gui_script | done | S | audio_test "holdMusic fades the track out..."; pond-lab "the pond track is held while it plays", "the pond track comes back" | The dock plays pond-song.ogg and holds the pond track; the progress bar and seeking are not ported. |
@@ -281,7 +281,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Artist index nav ("Artists in the museum", links) for crawlers/readers | app/museum/(hall)/page.tsx:27 | - | missing | S | | |
 | Every button has an accessible name (aria-label) | all components | - | missing | M | | Canvas GUI; needs a DOM mirror on html5 |
 | Keyboard focus/Tab through buttons; modal focus trap | shared/hooks/useModalFocus.ts | sheets only (`tab`) | partial | M | | Only sheet fields tab |
-| Reduced motion (intro, petals, ambience, NPCs, close-ups) | 18 files use prefers-reduced-motion | lua/motion.lua, main/npcs/npcs.script, main/atelier/atelier.script, main/pond/pond.script | partial | S | motion_test; lab-motion still.png / moving.png | Done for NPCs, the atelier's glints and piece fades, and the pond's ripples, sparkles and gate sign. Still theirs: main/hall.script:693 (View.still), lua/hall_fx.lua (petals/ambience), landing and mini-games. |
+| Reduced motion (intro, petals, ambience, NPCs, close-ups) | 18 files use prefers-reduced-motion | lua/motion.lua, main/npcs/npcs.script, main/atelier/atelier.script, main/pond/pond.script | partial | S | motion_test; lab-motion still.png / moving.png; reduced lab-atelier "suppresses the change sparkle", "skips the fly-home animation"; pairs out/w3/part5/{web,defold}/{hall-still,hall-moving,atelier-still}.png | Done for NPCs; atelier piece fades, glints, beacons, sparkles, close-up slides/pop and fly-home; pond framing, ripples, sparkles and gate sign. Still theirs: native hall/minimap; atelier loading/mirror/keep GUIs; pond fishing; presence bubbles; room decor; minigames. Hall intro and landing are not ported. |
 | Open piece read out in the viewer | Walkthrough.tsx | - | missing | S | | MIGRATION not-done |
 | Status announcements (keep stamps, loading, guide lines) | AtelierKeeps.tsx:236, GuideTalk.tsx:49, AtelierLoading.tsx:17 | lua/announce.lua, main/audio/audio.script, main/atelier/atelier.script, main/pond/pond.script, main/gui/guidetalk.gui_script | done | S | announce_test; lab-atelier "the loading curtain is announced", "the keep stamp is announced"; lab-hall "the guide line is announced" | One html5 role=status aria-live=polite region (off-screen); native prints the same text. |
 
@@ -303,7 +303,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 |---|---|---|---|---|---|---|
 | Hall fails to start: message (role=alert) | Museum.tsx:194, stage.ts:222 | - | missing | S | | |
 | Offline start: hall still walks on bundled first page and doors | - (web needs the server) | main/hall.script:466, hall-pages/ | done | | smoke run without art ("404 for ...") | Defold better than web |
-| A page that fails is retried/skipped without breaking the walk | slice.ts; rooms/hall/room.ts fetchNextSlice | lua/net.lua page_retry_delay, main/hall.script request_page | done | S | net_test "a failed hall page retries in 0.5 s doubling..."; lab-hall-retry "the retry waits about 1 s: 1006 ms" (out/w3/errors) | 500 ms doubling, cap 10 s, reset by a page that lands; the visitor keeps walking. |
+| A page that fails is retried/skipped without breaking the walk | slice.ts; rooms/hall/room.ts fetchNextSlice | lua/net.lua page_retry_delay, main/hall.script request_page | done | S | net_test "a failed hall page retries in 0.5 s doubling..."; lab-hall-retry "the retry waits about 1 s: 1006 ms"; out/w3/part7/hall-retried.png | 500 ms doubling, cap 10 s, reset by a page that lands; the visitor keeps walking. |
 | A painting that fails to load keeps its empty frame | hall/scene/placeholder.ts | lua/art.lua | done | | art_test "queue: failures are terminal and never retried" | |
 | An expired session token signs the app out | member-session.ts | hall.script:368 | done | | | |
 | HTTP retry rules per route (safe GETs back off) | shared/lib/* | lua/net.lua | done | | net_test | |
@@ -340,7 +340,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Messes and wear drawn (cobweb, stain, peeling, dust, old canvases, wall/floor wear, boards at the far end) | `cozy.ts` canvases, pose | `lua/room.lua` WEAR, pose | done | | `test/room_test.lua` | |
 | Room length from the page (`width`) | `page.tsx` width | `room.script` build `view.width` | done | | room-lab "width=12" / "width=20" | |
 | Removed procedural fish filtered out of the arrangement | PR keptPlacements | `lua/room.lua` Room.kept, decor.lua enter | done | | decorate_test "the procedurally drawn fish are gone; the artist-asset fish stay" | |
-| Room music track | `sound/SoundProvider.tsx` ROOM_TRACK | `room.script` init music room | done | | | Silent on both until the track ships. |
+| Room music track | `sound/SoundProvider.tsx` ROOM_TRACK | `room.script` init music room, `main/audio/audio.script`, `tools/export-audio.mjs` | done | S | room-lab "the personal room asks for its own track", "the page plays the personal-room track" | room.ogg is served beside index.html, outside the Defold archive; native has no room track yet. |
 | Decorate button (owner only, not while editing) | PR `decor-enter` | `df/main/room/decor.gui_script` idle | done | | decor_ui_test "the Decorate button and the mailbox sit where the web puts them" | |
 | Decorate loads the server draft and version, plays the open sound; on failure shows "could not be opened for decorating" | PR enterEdit | `df/main/room/decor.lua` enter | done | | room-lab "Decorate opens the drawer on the draft" | |
 | Double tap on Decorate does not load twice | PR isEditingRef | decor.lua `entering` | done | | | |
@@ -348,7 +348,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | The visitor fades to 30% while decorating | PR setCharacterOpacity(0.3) | none | done | S | room-lab (visitor at 30%); pair out/compare-rooms/drawer.png | |
 | Drawer chips: All, Furniture, Wall, Small things, Trophies, Room, In room, Shop | DD TABS | decor.gui_script TABS | done | M | room-lab; pair out/compare-rooms/drawer.png | The Shop chip and its stamp balance are missing. The "In room" n/40 bubble is there. |
 | Room stars meter (stars, caption, bar, screen-reader text) | DD decor-meter, logic roomStars | decor.gui_script layout_drawer | done | | decor_ui_test "the drawer, its head, chips, hint and cards match the web drawer"; decorate_test "room stars map the six levels onto 1-5" | |
-| Save status dot and label (Saved / Saving… / Not saved yet / Offline, will retry) | PR SAVE_LABELS | `lua/decor_draft.lua` LABELS | done | | decor_draft_test | Defold writes "Saving..." with three dots (the fonts are ASCII only). |
+| Save status dot and label (Saved / Saving… / Not saved yet / Offline, will retry) | PR SAVE_LABELS | `lua/decor_draft.lua` LABELS | partial | S | decor_draft_test; font_test "names every character in the copy it has to draw" | The glyph now exists; room owner must change `saving = "Saving..."` to the web's ellipsis. |
 | Tap a card to place it (middle of the view, nearest free spot, small things on a table first) | PR placeNew, logic restInView/freeX | decor.lua place_new, decorate.lua placeNew | done | | room-lab "a card tap places the thing"; decorate_test "tap to place finds a free spot on a surface in view" | |
 | Drag a card up to carry it into the room (a sideways swipe scrolls the cards instead) | PR carryMove | decor.gui_script carry → decor.lua carry | done | | room-lab "a card carried up lands in the room" | |
 | Carry ghost: lifted, tilting, landing shadow, highlighted band | `decorate/controller.ts` ghost/highlight | decor.lua show_ghost | done | | room-lab screenshots | |
@@ -407,7 +407,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Mailbox badge with the count of unopened letters | LetterMailbox `letter-mailbox-badge` | decor.gui_script letters_changed | done | | room-lab "the first letter waits in the mailbox" | |
 | Letter 0 arrives on the first visit to your own room (ensureLettersStarted) | `letters/progress.ts` ensureLettersStarted | decor.gui_script load_letters | done | | room-lab "the letters slot is started (letter 0 delivered)"; letters_test "the first visit delivers letter 0 once" | |
 | Mailbox opens the first waiting letter, else the latest | LetterMailbox open | decor.gui_script latest_letter/open_letter | done | | room-lab "the mailbox opens the letter" | |
-| Letter sheet: kicker "A letter from Wally", title, body with the name filled in, "Wally" signature | LetterMailbox sheet | decor.gui_script open_letter | done | | decor_ui_test "the letter sheet stacks kicker, title, paragraphs, signature and quest"; `df/out/letters-room.png` | Web name = visitor name ?? owner name ?? "friend". Defold uses owner name ?? "friend". |
+| Letter sheet: kicker "A letter from Wally", title, body with the name filled in, "Wally" signature | LetterMailbox sheet | decor.gui_script open_letter | done | | decor_ui_test "the letter sheet stacks kicker, title, paragraphs, signature and quest"; font_test covers its copy; pair out/w3/part8/web/web-letter.png / out/w3/part8/defold/letter.png | Web name = visitor name ?? owner name ?? "friend". Defold uses owner name ?? "friend". |
 | Letter texts byte-identical | `letters/letters.ts` LETTERS | `df/lua/letters.lua` | done | | letters_test "all eight letters are data, available flags and chain are explicit" | |
 | Quest line: QUEST label, quest text, n/count, "Done!" | LetterMailbox QuestLine | decor.gui_script quest box | done | | letters_test "a plain quest view caps at one" | |
 | "Next letter (n waiting)" button | LetterMailbox openNext | decor.gui_script next | done | | room-lab "with \"Next letter (1 waiting)\"", "Next letter opens letter 2", "both openings are saved" |  |
@@ -558,7 +558,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Bunny artist moods (drawing, cheering) | `sketchguess/components/BunnyArtist.tsx` | minigames.gui_script bunny | partial | S | | Two images and a sway. The web's poses are missing (MIGRATION). |
 | Pulsing buttons | museum.css | none | missing | S | | |
 | Failed round load: "Try again" | SketchGuess error/retry | minigames.gui_script retry | done | | sketchguess_test "…a failed load can be retried" | |
-| Last page: total, "Best on <mode>, <level>: N · Best streak: N", Share my stars / Play again / Back to the hall | SketchGuess done | minigames.gui_script | done | | sketchbook_test "Sketch Guess's last page matches the web's boxes"; lab-minigames `sketch-done` | The `·` is missing from the best line (ASCII font, MIGRATION). |
+| Last page: total, "Best on <mode>, <level>: N · Best streak: N", Share my stars / Play again / Back to the hall | SketchGuess done | minigames.gui_script | done | | sketchbook_test "Sketch Guess's last page matches the web's boxes"; lab-minigames `sketch-done`; font_test covers `·` | |
 | Best per mode and difficulty, and best streak, under the web's keys | SketchGuess bestKeyFor/BEST_STREAK_KEY | sketchguess.lua | done | | sketchguess_test "best keys match the web's localStorage names" | |
 | Share: system share sheet, else the clipboard; "Copied!" / "Could not share" | `sketchguess/lib/share.ts` shareResult | minigames.gui_script share | partial | S | sketchguess_test "the share text is the web's" | Clipboard only. No `navigator.share` on html5 and no native share sheet. |
 | Sketch Guess reward: total earns `game sketch` | SketchGuess:323 | sketchguess.lua earn, reward.lua | done | | lab-minigames | Members only, no toast. Guests' rewards are dropped. |
@@ -596,7 +596,7 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 |---|---|---|---|---|---|---|
 | Hall forest door opens the pond | `rp/room.ts`, hall doors | `d/lua/hall.lua`, `d/main/rooms.script` | done | | lab "the hall's forest door opens the pond", "the pond room loads" | |
 | Game desktop's Pond entry enters the pond | `features/minigames/registry.ts` | `d/main/gui/minigames.gui_script` L195 | done | | | no lab check for this route |
-| Loading curtain ("Following the forest path to the water…", flower, title, 0.45 s fade) | `pr/PondLoading.tsx` | main/pond/hud.gui_script | done | S | lab: scripts/pond-lab.mjs (P2b) "loading curtain is up", "curtain fades"; out/p2b/{web,defold}/loading-curtain.png | |
+| Loading curtain ("Following the forest path to the water…", flower, title, 0.45 s fade) | `pr/PondLoading.tsx` | main/pond/hud.gui_script | partial | S | lab: scripts/pond-lab.mjs (P2b) "loading curtain is up", "curtain fades"; font_test covers `…` | Pond owner must replace `WATER...` in main/pond/hud.gui_script with the web's ellipsis and sentence case. |
 | Room failed to open: "could not open. Back to the museum" | `pr/PondRoom.tsx` | main/pond/hud.gui_script | done | S | lab: scripts/pond-lab.mjs (P2b) "the error page", "a tap on the error goes back"; out/p2b/defold/room-error.png | |
 | Painted scene, bridge, lily, sparkles, edge, grass below the crop | `rp/room.ts`, `rp/art.ts` | `d/main/pond/pond.script` build() | done | | | |
 | Stepping-stone paths to each prop | `rp/stone-path-bake.ts` | pond.script build() | done | | | |
@@ -660,7 +660,7 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 | Badges NEW!, Personal best!, Trophy size | RevealCard | pondview.lua badges | done | | pondview_test | |
 | Pearl count-up and "How it adds up" breakdown | RevealCard | layout_card | done | | | |
 | Treasure line on the card | RevealCard | layout_card | done | | | |
-| Guest note "Guest catch — pearls and trophies are kept for members." | RevealCard | layout_card | done | | | fonts ASCII-only per MIGRATION: em dash/ellipsis may render as fallbacks |
+| Guest note "Guest catch — pearls and trophies are kept for members." | RevealCard | layout_card | partial | S | font_test covers `—` | Pond owner must stop `lua/pondpanels.lua` ascii() folding the em dash to `-`. |
 | Trophy collected line | RevealCard L328 | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/reel-reveal.png | |
 | Tap to keep, coin sound, kept count on the score sign | FishingView dismissReveal | dismiss_reveal | done | | lab "a tap keeps the catch" | |
 | Kept fish pile up in the bucket (last N, bucket hops) | Water.tsx kept/BUCKET | main/pond/fishing.gui_script, lua/pondview.lua, lua/pondrisk.lua | done | S | pair out/p2a/{web,defold}/reel-bucket.png | |
@@ -723,7 +723,7 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 | Album lists photos | `pr/keepsakes/AlbumPanel.tsx` | camera.gui_script open_album | done | | lab "the album lists the photo" | |
 | Delete a photo with confirm (DELETE /api/pond/photos/[id]) | AlbumPanel remove/confirming | main/pond/camera.gui_script, lua/pondphoto.lua | done | S | lab: scripts/pond-lab.mjs (P2b) "Keep leaves the photo", "Delete takes the photo out" | |
 | Camera on native builds | PondCamera | "The camera works in the web player for now." | partial | M | | not impossible natively (render target + JPEG encode); not n/a-native |
-| Ipod / MP3 player gadget: plays pond-song.mp3 (loop), pause, progress, holds music, "Song coming soon" | `pr/keepsakes/PondMusic.tsx` | main/pond/panels.gui_script | done | M | lab: scripts/pond-lab.mjs (P2b) "p2b ipod ..."; out/p2b/defold/ipod-dock.png | Shows "Song coming soon" as the web does; holding room music not wired |
+| Ipod / MP3 player gadget: plays pond-song.mp3 (loop), pause, progress, holds music, "Song coming soon" | `pr/keepsakes/PondMusic.tsx` | main/pond/camera.gui_script, main/audio/audio.script | partial | M | pond-lab "the page plays the song", "the pond track is held while it plays", "the pond track comes back" | pond-song.ogg loops as page audio and holds the room track; the progress bar and seeking are not ported. |
 
 ### pondtables check
 
@@ -733,7 +733,7 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 - BAIT: packs 0/5/5/3, costs 0/20/20/40, boosts crab×3, puffer×3, blobfish×4. POND_NET_COST 100, SIGMA 0.18, TROPHY_Z 2.326.
 - streakMultiplier thresholds, catchPearls (size², max(1, round)), SHADOWS bands, nibbles 0-3, treasure 20%, loot 80/15/5 with 10-40 pearls, labels: identical.
 - rollGuest: same call order of random() (so seeded tests line up), same debug-token precedence, trophy override 1.7× median, streak+1.
-- Not mismatches, just notes: Lua `round` is floor(x+0.5), the same as JS Math.round for these positive values. The machine.ts constants in `lua/pondgame.lua` match too. `pondtables.BAIT[*].glyph` is an emoji the ASCII-only fonts can't draw, so it can't be shown as is when the bait tray gets built.
+- Not mismatches, just notes: Lua `round` is floor(x+0.5), the same as JS Math.round for these positive values. The machine.ts constants in `lua/pondgame.lua` match too. `pondtables.BAIT[*].glyph` is an emoji with no glyph in the UI/body fonts, so it can't be shown as is when the bait tray gets built.
 - Verdict: keep as is. The full review that HANDOFF section 6 asks for is satisfied by this comparison. The server's own tables (packages/core) were not checked.
 
 ### Suggested split

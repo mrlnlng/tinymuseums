@@ -4,7 +4,7 @@
 // held below clipping, as mono 22.05 kHz 16-bit. Writes main/audio/effects.lua (names) and the .sound files.
 // Music (useBackgroundMusic tracks, SoundProvider.tsx) is encoded to Ogg Vorbis with the system ffmpeg
 // (libvorbis) as assets/audio/music/<track>.ogg, looping, in the "music" group; its level stays in the
-// player (lua/audio.lua MUSIC_MIX). Only the rooms the game has: the hall.
+// player (lua/audio.lua MUSIC_MIX). The hall is bundled; the side-room tracks are html5 page audio.
 // Run from anywhere: node apps/visitor-defold/tools/export-audio.mjs
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'

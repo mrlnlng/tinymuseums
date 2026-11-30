@@ -178,7 +178,7 @@ end
 
 local function pond_info()
   return Places.pond_info({ min_x = W.MIN_X, max_x = W.MAX_X, door_x = W.EXIT_X, spots = W.SPOTS,
-    landmarks = W.LANDMARKS, ground = pond_ground() })
+    landmarks = W.LANDMARKS, area = W.FLOOR, to_floor = W.to_floor, depth_of = W.depth_of, ground = pond_ground() })
 end
 
 function init(self)

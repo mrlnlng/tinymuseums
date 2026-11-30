@@ -5,6 +5,7 @@
 // change PUT to /api/me/slots/outfit, its body checked). Screenshots go to out-dir.
 // Tap points come from lua/atelier.lua itself (run under the pinned LuaJIT).
 // Usage: node scripts/lab-atelier.mjs [bundle-dir] [out-dir]
+// REDUCED_MOTION=1 LAB_ONLY=guest also checks the still sparkle and immediate fly-home return.
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -19,6 +20,7 @@ const out = process.argv[3] ?? join(app, 'out/lab-atelier')
 await mkdir(out, { recursive: true })
 const W = 390
 const H = 844
+const reduced = process.env.REDUCED_MOTION === '1'
 
 const L = JSON.parse(execFileSync(join(app, 'toolchain/luajit/bin/luajit'), ['-e', `
 package.path = "${app}?.lua;" .. package.path
@@ -106,7 +108,7 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3, reducedMotion: reduced ? 'reduce' : 'no-preference' })
 let page, lines, errors, taps
 async function open() {
   page = await context.newPage()
@@ -226,7 +228,8 @@ async function visit(who, keeps) {
   await shot(`${who}-closet-turned`)
   await press(L.done.x, L.done.y)
   check(await waitFor(() => seen(/^TM_ATELIER wear bunny kiki/), 5000), `"wear this" dresses the visitor: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).join(' | ')}`)
-  check(await waitFor(() => seen(/^TM_KEEPS sparkle/), 3000), 'the change sparkles about the visitor')
+  const sparkled = await waitFor(() => seen(/^TM_KEEPS sparkle/), reduced ? 1000 : 3000)
+  check(reduced ? !sparkled : sparkled, reduced ? 'reduced motion suppresses the change sparkle' : 'the change sparkles about the visitor')
   await page.waitForTimeout(250)
   await shot(`${who}-sparkle`)
   await page.waitForTimeout(800)
@@ -268,7 +271,8 @@ async function visit(who, keeps) {
   await tapWorld(L.door)
   if (who === 'guest') {
     // What a guest cannot keep comes off and flies home (the Kiki dress to the wardrobe) before the room goes.
-    check(await waitFor(() => lines.slice(back).some((l) => /^TM_KEEPS fly [1-9]/.test(l)), 3000), `what is not kept flies home: ${lines.slice(back).filter((l) => /TM_KEEPS fly/.test(l)).join(' | ')}`)
+    const flying = await waitFor(() => lines.slice(back).some((l) => /^TM_KEEPS fly [1-9]/.test(l)), reduced ? 500 : 3000)
+    check(reduced ? !flying : flying, reduced ? 'reduced motion skips the fly-home animation' : `what is not kept flies home: ${lines.slice(back).filter((l) => /TM_KEEPS fly/.test(l)).join(' | ')}`)
     await page.waitForTimeout(250)
     await shot(`${who}-fly-home`)
   }
@@ -313,6 +317,10 @@ await page.close()
 await open()
 check(await waitFor(() => seen(/^TM_RIG ready cat/), 20000), `after a reload the guest is still the cat: ${lines.filter((l) => /TM_RIG/.test(l)).join(' | ')}`)
 await page.close()
+if (process.env.LAB_ONLY === 'guest') {
+  await browser.close(); server.close()
+  console.log(passed ? 'ok' : 'FAILED'); process.exit(passed ? 0 : 1)
+}
 
 // Signing in, the guest's device outfit (the cat) joins the member's slot (store.ts claim) and is synced.
 member = 'member-1'

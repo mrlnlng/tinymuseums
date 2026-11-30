@@ -458,7 +458,7 @@ await hook('__tmPond', 'spot 1')
 await page.waitForTimeout(2500)
 check(!lines.some((l) => l.startsWith('TM_POND claim 1') || l.startsWith('TM_FISH open')), 'p2b: a taken spot cannot be fished')
 await hook('__tmPond', 'steal 0')
-// The Ipod: a member who found it gets the gadget button; the dock says the song is not here yet (PondMusic.tsx).
+// The Ipod: a member who found it gets the gadget button; its song holds and then releases the room track.
 hasIpod = true
 lines.length = 0
 await page.reload()

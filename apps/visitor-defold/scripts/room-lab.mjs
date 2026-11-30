@@ -22,7 +22,7 @@ mkdirSync(out, { recursive: true })
 const W = 390, H = 844
 const OWNER = '11111111-1111-4111-8111-111111111111'
 const fixture = JSON.parse(readFileSync(join(app, 'scripts/fixture-rooms.json'), 'utf8'))
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg' }
 
 export const state = { offline: false, member: null, rooms: {}, writes: [], letters: null, balance: 100, items: ['prop:mug', 'prop:plant', 'prop:chair', 'prop:round-table', 'finish:wallpaper-cream', 'room:closet'] }
 // The catalogue's prices, as the server charges them (lua/catalog.lua is generated from core's).
@@ -173,6 +173,11 @@ const camAtStart = 1.8 // the walk starts at DOOR_X + DOOR_CLEAR = 1.85, inside 
 // 1. A guest visits by address, and leaves by the door.
 await open('?room=r-cozy')
 check(Boolean(await waitFor(/^TM_PERSONAL r-cozy things=\d+ width=20 edit=false open=true/)), 'a guest sees r-cozy')
+check(lines.includes('TM_NPC room personal'), 'the personal room mounts its NPCs')
+await page.focus('canvas')
+await page.keyboard.down('ArrowRight'); await frames(2); await page.keyboard.up('ArrowRight')
+check(Boolean(await waitFor(/^TM_AUDIO music play room/)), 'the personal room asks for its own track')
+check(await page.evaluate(() => window.__tmMusic?.track === 'room' && window.__tmMusic.el && !window.__tmMusic.el.paused), 'the page plays the personal-room track')
 const arrival = await waitFor(/^TM_ARRIVAL /, 3000)
 check(Boolean(arrival) && arrival.endsWith("'s room") && arrival.length > "TM_ARRIVAL 's room".length, `a visitor arrives under the plaque (${arrival})`)
 await page.waitForTimeout(1250)

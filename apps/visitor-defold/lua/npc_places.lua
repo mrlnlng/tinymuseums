@@ -1,5 +1,6 @@
 -- What a room tells the NPCs about its floor, built from the same layout the room draws
 -- (apps/web/src/features/npcs/room-places.ts: roomPlaces, hallRoomInfo). No Defold calls.
+local Floor = require "lua.floor"
 local M = {}
 
 -- How far inside the floor each end place stands; an end this close to a door would leave the NPC
@@ -71,13 +72,21 @@ end
 -- The bank spots, Marlow's counter, the noticeboards and the gate (pondRoomInfo). Landmarks come from
 -- lua/pondwalk.lua with their stand_x; a depth keeps a desk a little back from the front line.
 local POND_DEPTH = 0.5 * 0.86
+local function pond_place(data, place)
+  if not data.area then return place end
+  local at = data.to_floor(place.x, place.d or 0)
+  if Floor.contains(data.area, at) then return place end
+  local near = Floor.nearest_inside(data.area, at)
+  place.x, place.d = near.x, data.depth_of(near)
+  return place
+end
 function M.pond_info(data)
-  local places = { { x = data.door_x, kind = "door", name = "hall", d = 0 } }
-  for _, spot in ipairs(data.spots or {}) do places[#places + 1] = { x = spot.x, kind = "water", d = 0 } end
+  local places = { pond_place(data, { x = data.door_x, kind = "door", name = "hall", d = 0 }) }
+  for _, spot in ipairs(data.spots or {}) do places[#places + 1] = pond_place(data, { x = spot.x, kind = "water", d = 0 }) end
   for _, lm in ipairs(data.landmarks or {}) do
     local x = lm.stand_x or lm.x
-    if lm.kind == "fishmonger" then places[#places + 1] = { x = x, kind = "desk", d = POND_DEPTH }
-    elseif lm.kind == "bounties" or lm.kind == "fishdex" then places[#places + 1] = { x = x, kind = "board", d = POND_DEPTH } end
+    if lm.kind == "fishmonger" then places[#places + 1] = pond_place(data, { x = x, kind = "desk", d = POND_DEPTH })
+    elseif lm.kind == "bounties" or lm.kind == "fishdex" then places[#places + 1] = pond_place(data, { x = x, kind = "board", d = POND_DEPTH }) end
   end
   local info = M.room_places(data.min_x, data.max_x, places)
   if data.ground then info.ground = data.ground end

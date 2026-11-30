@@ -17,33 +17,33 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 
 | Area | done | partial | missing | n/a-native |
 |---|---|---|---|---|
-| Hall | 47 | 3 | 2 | 0 |
-| Painting viewer | 9 | 0 | 8 | 0 |
+| Hall | 48 | 4 | 0 | 0 |
+| Painting viewer | 16 | 0 | 1 | 0 |
 | Characters & costumes | 16 | 0 | 0 | 0 |
-| Atelier | 23 | 3 | 2 | 0 |
+| Atelier | 24 | 3 | 1 | 0 |
 | Presence | 22 | 3 | 0 | 0 |
-| NPCs | 7 | 1 | 3 | 0 |
-| Audio | 6 | 2 | 3 | 0 |
-| Settings | 4 | 2 | 3 | 1 |
-| Accessibility | 1 | 1 | 5 | 0 |
-| Onboarding / first visit | 1 | 0 | 6 | 0 |
-| Errors & offline | 6 | 1 | 3 | 1 |
+| NPCs | 11 | 0 | 0 | 0 |
+| Audio | 10 | 1 | 0 | 0 |
+| Settings | 9 | 0 | 0 | 1 |
+| Accessibility | 3 | 2 | 2 | 0 |
+| Onboarding / first visit | 5 | 1 | 1 | 0 |
+| Errors & offline | 9 | 1 | 0 | 1 |
 | Personal rooms | 71 | 3 | 2 | 0 |
 | Letters | 17 | 1 | 0 | 2 |
-| Economy | 30 | 1 | 2 | 0 |
+| Economy | 31 | 1 | 1 | 0 |
 | Guest board | 18 | 1 | 0 | 0 |
-| Account | 13 | 2 | 3 | 1 |
-| Help guide | 5 | 0 | 2 | 0 |
+| Account | 18 | 0 | 0 | 1 |
+| Help guide | 6 | 0 | 1 | 0 |
 | Bug reports | 6 | 0 | 0 | 0 |
-| Mini-games | 20 | 4 | 4 | 0 |
-| Pond: getting there, room, walking | 21 | 0 | 2 | 0 |
+| Mini-games | 27 | 0 | 0 | 1 |
+| Pond: getting there, room, walking | 20 | 1 | 2 | 0 |
 | Pond: casting, bite, hook, reel | 23 | 0 | 0 | 0 |
-| Pond: catches, rarity, reveal, guest vs member | 18 | 1 | 0 | 0 |
+| Pond: catches, rarity, reveal, guest vs member | 17 | 2 | 0 | 0 |
 | Pond: bait, wagers, live-bait chains, net, scoop | 9 | 0 | 0 | 0 |
 | Pond: panels (noticeboard, journal, fishmonger) | 13 | 0 | 0 | 0 |
-| Pond: room HUD, ticker, music | 3 | 1 | 0 | 0 |
-| Pond: camera, album, gadgets | 7 | 2 | 0 | 0 |
-| **All** | **416** | **32** | **50** | **5** |
+| Pond: room HUD, ticker, music | 4 | 0 | 0 | 0 |
+| Pond: camera, album, gadgets | 6 | 3 | 0 | 0 |
+| **All** | **459** | **27** | **11** | **6** |
 
 ## Owner decisions
 

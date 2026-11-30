@@ -740,6 +740,35 @@ worktree; the orchestrator fetches those commits, resets the author, verifies an
   and its works carry no `artistLinks`); the "…" does not draw, because Inspiratiq has no U+2026 (nor – —) and
   the browser borrows it from a fallback font (the fonts part of the audio stream).
 
+Resumed as Kimi K3.1 Pro `dsh headless` workers when the DeepSeek balance ran out (overlay
+`.omc/handoffs/wave3/kimi.patch.yml`). The workers leave their work uncommitted; the orchestrator reviews, checks
+and commits it in the worktree, then merges.
+
+- **First visit and settings** (merge `e0d1ddc`): the settings Audio, Volume and Entrance rows; the opening curtain
+  and ready gate; the walk-in intro and swipe hint; the floor dip over a room change and one trip at a time; the
+  sideways-phone prompt; the hall-fails alert; the landing page as a room. `scripts/lab-firstvisit.mjs` runs its
+  release checks by default; the passage and failure checks need `HOOKS=dist/html5-hooks/TinyMuseums`. Following
+  an artist stays on the web (owner, 2026-11-29: `n/a-native`).
+- **Account, mini-games and support, part 2** (merge `605b283`): the purse and bold name, Walk alone, export my
+  data, the signed-out house card, page fields with caret and paste, the unsaved-changes warning, the help guide's
+  spring; Sketch Guess's clue zoom and blur easing (the web's cubic-beziers), star burst, bunny poses, pulsing
+  buttons, sharing through `navigator.share` then the clipboard. sketch_open/start/finish/share/surprise go in
+  `POST /api/visit` features, as the web's `track()` does (`/api/events` takes only display_view and piece_view).
+- **Audio, NPCs, motion and errors** (merge `3101ae6`): the atelier, pond and room tracks are html5 page audio
+  served beside index.html, outside the main archive (3.24 MB of Ogg; pond-song 1.90 MB); the Ipod holds and
+  resumes the pond track; footsteps loop above walking speed 0.12; NPCs in the atelier, pond and personal rooms
+  with 250 ms fades and pond work spots clamped to the bank; `lua/motion.lua` reduced motion for NPCs and the
+  atelier and pond effects; `lua/announce.lua`, one polite live region for keeps, loading and guide lines;
+  failed hall pages retry with capped backoff; Sniglet fallback glyphs merged into the Inspiratiq fonts. Not done:
+  native side-room tracks, Ipod progress and seeking, reduced motion in other streams' GUI files (listed in
+  PARITY), ASCII folding left in `lua/decor_draft.lua`, `main/pond/hud.gui_script`, `lua/pondpanels.lua`.
+- **Fixed while merging:** the account branch had tracked the worktrees' `toolchain/jre` and `toolchain/luajit`
+  links, which replaced the main checkout's LuaJIT with a self-link (ELOOP); untracked and ignored as links
+  (`cf51abf`). Checks on gamma after all three: Lua, three builds, smoke, npm test 617/0, typecheck, labs
+  firstvisit (+hooks), sheets, mini-games, room, viewer, hall-retry, motion, hall, pond, economy, atelier all pass.
+  `tools/parity.mjs` reports 32326 tap differences on the help-center cat through the booth's transparent area;
+  the same on `b5c4a83`, so it predates wave 3 (open).
+
 ## Commands
 
 From `apps/visitor-defold`:

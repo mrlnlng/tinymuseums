@@ -295,6 +295,21 @@ dev server's data; sign-ins are separate (cookies are per address). Reload after
 
 ## 10. Stream log
 
+- 2026-11-29 (sixth session) **WAVE 3 MERGED. Wave 4 briefs written, NOT launched. Resume here.** The owner now
+  allows DSH workers, on **kimi-k3.1-pro** (DeepSeek's balance ran out): `dsh --profile headless --patch
+  .omc/handoffs/wave3/kimi.patch.yml --json "<brief>"`; the overlay registers the model, which is not in DSH's
+  catalogue. Workers cannot write the shared `.git`, so they leave work uncommitted and the orchestrator reviews,
+  checks and commits it. Kimi has no image input: it compares screenshots by pixels only, so a Claude pass must
+  look at every visual pair before merging. Merged: first visit `e0d1ddc`, account part 2 `605b283`, audio/NPCs/
+  motion `3101ae6`; fix `cf51abf` (toolchain links had been tracked and broke LuaJIT in the main checkout). All
+  checks pass on gamma (MIGRATION "P2 wave 3"); `tools/parity.mjs` fails with 32326 help-cat tap differences, also
+  on `b5c4a83` (predates wave 3, open). PARITY: 459 done, 27 partial, 11 missing, 6 n/a-native. Owner: following an
+  artist stays on the web. **Owner reports the Defold build still looks very different from the web** although
+  most rows say done (rows were judged from code and labs, never played side by side). Proposed before wave 4: a
+  Claude side-by-side sweep (every area, guest and member, 390x844 pairs) that rewrites PARITY rows, then wave 4
+  briefs (`.omc/handoffs/wave4/`: hall, pond, rooms+atelier, presence+landing) extended with what it finds.
+  Worktree setup for new streams: the session's `mkwt.sh` (git worktree add from gamma, node_modules links with
+  `@tiny/*` to the worktree, `db`, `toolchain/{bob.jar,jre,luajit,java}` links; none of them committed).
 - 2026-11-29 (fifth session) **WAVE 2 MERGED. Next: wave 3. Resume here.** Pond P2b `8e42464`, presence
   part 2 `c37b4bd` (presence.script conflict with P2b: kept both, P2b's depth `vb` feeds the card fields),
   hall and economy part 2 `3f5816f`; pond HUD fix `afe0e80` (house and settings

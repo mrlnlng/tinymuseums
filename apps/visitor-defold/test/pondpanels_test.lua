@@ -133,7 +133,7 @@ test("pondpanels: the noticeboard's card, header and tabs sit where the web's do
   eq(L.card.x, 8); eq(L.card.y, 72); eq(L.card.w, 374); eq(L.card.h, 700)
   local title = text_op(L, "Noticeboard")
   eq(title.x, 33, "title x (web .pond-room-panel-title 33)")
-  local tab = find(L, function(op) return op.k == "text" and op.s == "TODAY'S BOUNTIES" end)
+  local tab = find(L, function(op) return op.k == "text" and op.s == "TODAY’S BOUNTIES" end)
   ok(tab, "the bounties tab")
   near(L.clip.y, 225.8, 0.01, "body top (web 225.8)")
   near(L.clip.y + L.clip.h, 694, 0.01, "footer top (web 694)")

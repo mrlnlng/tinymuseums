@@ -17,6 +17,7 @@ local Here = require "main.presence.here"
 local Motion = require "lua.motion"
 local Announce = require "lua.announce"
 local Audio = require "lua.audio"
+local Input = require "lua.hall_input"
 
 local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
 -- E is its own action: as "enter" it would also reach the guest board's native text field.
@@ -304,6 +305,8 @@ local function move(self, dt)
   if busy(self) then self.walker.stride = 0 return end
   local across = (self.held.right and 1 or 0) - (self.held.left and 1 or 0)
   local into = (self.held.up and 1 or 0) - (self.held.down and 1 or 0)
+  -- room.ts: a sideways flick-hop walks along the bank like a held arrow key.
+  if across == 0 and into == 0 then across = self.t.hop_direction end
   if across ~= 0 or into ~= 0 then
     self.arrival, self.heading, self.following = nil, nil, true
     self.walker:steer(dt, across, into, W.KEY_SPEED * self.t:jump_speed_multiplier())
@@ -332,6 +335,11 @@ function update(self, dt)
   Here.covered = self.active_spot ~= nil or nil
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update_jump(step, self.walker.stride) end
+  -- traversal.ts update: a flick's heading lasts until a jump-chain window passes on the ground.
+  if t.hop_direction ~= 0 then
+    if t.height == 0 and t.crouched_for < 0 then t.hop_grounded = t.hop_grounded + dt else t.hop_grounded = 0 end
+    if t.hop_grounded > C.jump.combo.windowSeconds or t:locked() then t.hop_direction = 0 end
+  end
   if t:take_jump() then play("jump") end
 
   local ww, wh = window.get_size()
@@ -495,7 +503,30 @@ function on_input(self, action_id, action)
     local slop = TAP_PX * window.get_display_scale()
     if action.pressed then
       Pointer.press(self.pointer, action.screen_x, action.screen_y)
+      -- stage.ts handlePointerUp: a quick upward flick from the visitor hops, leaning sideways walks that way.
+      local bd, on = self.body, false
+      if bd and self.view_x then
+        local ww, wh = window.get_size()
+        local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.view_x, self.view_y)
+        on = Input.under({ x = bd.x, y = bd.foot + bd.h / 2, height = bd.h }, wx, wy, Input.FLICK.reach)
+      end
+      self.press_from = { x = action.screen_x, y = action.screen_y, at = socket.gettime(), on = on }
     elseif action.released then
+      local p = self.press_from
+      self.press_from = nil
+      if p and p.on and not busy(self) then
+        local scale = window.get_display_scale()
+        local dx, dy = (action.screen_x - p.x) / scale, -(action.screen_y - p.y) / scale
+        if Input.is_upward_flick(dx, dy, (socket.gettime() - p.at) * 1000) then
+          Pointer.interrupt(self.pointer)
+          if self.t:hop(Input.flick_direction(dx)) then
+            self.arrival, self.heading, self.following = nil, nil, true
+            self.walker.route = {}
+          end
+          probe("TM_FLICK " .. Input.flick_direction(dx))
+          return
+        end
+      end
       local what = Pointer.release(self.pointer, action.screen_x, action.screen_y, slop)
       if what == "tap" and self.view_x then
         local ww, wh = window.get_size()

@@ -240,6 +240,24 @@ check(walked, `walks along the bank (${walked})`)
 await page.waitForTimeout(600)
 await shot('pond-walked')
 check(everLines.some((l) => l.startsWith('TM_RIG ready pond')), 'the visitor stands in the pond as their own character')
+// room.ts: an upward flick from the visitor hops; leaning right walks them along the bank like a held key.
+lines.length = 0
+let flick
+for (let y = H * 0.85; y > H * 0.4 && !flick; y -= 25) {
+  await page.mouse.move(W / 2, y)
+  await page.mouse.down()
+  await frames(1)
+  await page.mouse.move(W / 2 + 10, y - 30)
+  await page.mouse.move(W / 2 + 24, y - 70)
+  await page.mouse.up()
+  await frames(3)
+  flick = lines.find((l) => l.startsWith('TM_FLICK'))
+}
+check(flick === 'TM_FLICK 1', `a flick up and right from the visitor hops that way (${flick})`)
+await page.waitForTimeout(1200)
+lines.length = 0
+const hopped = await waitLine((l) => l.startsWith('TM_POND at'), 5000)
+check(Number((hopped ?? '').match(/at (-?[\d.]+)/)?.[1] ?? 0) > 2.7, `the flick-hop walks along the bank (${hopped})`)
 // room.ts: a drag pulls an idle visitor along through the stage's leash (traversal.ts, 4.8 units).
 for (let i = 0; i < 4; i++) {
   await page.mouse.move(360, 300)
@@ -251,7 +269,7 @@ for (let i = 0; i < 4; i++) {
 lines.length = 0
 const pulled = await waitLine((l) => l.startsWith('TM_POND at'), 5000)
 const [px, pc] = (pulled ?? '').match(/at (-?[\d.]+) .*camera=(-?[\d.]+)/)?.slice(1).map(Number) ?? [0, 0]
-check(px > 2.6 && pc - px <= 4.81, `a drag pulls the visitor along on the leash (${pulled})`)
+check(pc - px > 4.7 && pc - px <= 4.81, `a drag pulls the visitor along on the leash (${pulled})`)
 await shot('pond-dragged')
 lines.length = 0
 await page.keyboard.down('Space')

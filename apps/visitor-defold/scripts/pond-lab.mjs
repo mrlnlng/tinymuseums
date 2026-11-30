@@ -210,6 +210,11 @@ const end = Date.now() + 30000
 while (camera() < doorX - 3 && Date.now() < end) await page.waitForTimeout(100)
 await page.keyboard.up('ArrowRight')
 await page.waitForTimeout(1500)
+// TM_STATS comes about once a second, so the walk above can stop short of the door's view: nudge on.
+for (let i = 0; i < 6 && camera() < doorX - 1.2; i++) {
+  await page.keyboard.down('ArrowRight'); await page.waitForTimeout(300); await page.keyboard.up('ArrowRight')
+  await page.waitForTimeout(1300)
+}
 lines.length = 0
 const cx = await (async () => { await page.waitForTimeout(1100); return camera() })()
 let door

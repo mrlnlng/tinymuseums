@@ -4,8 +4,8 @@ fonts {
   font: "/main/gui/ui.font"
 }
 textures {
-  name: "ui"
-  texture: "/main/gui/ui.atlas"
+  name: "firstvisit"
+  texture: "/main/gui/firstvisit.atlas"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT

@@ -246,6 +246,10 @@ await open()
 await page.waitForTimeout(4000)
 await page.screenshot({ path: `${out}/html5-portrait.png` })
 passed = (await tap('door', points.door, points.startX, 'door')) && passed
+// The front door leads to the landing page (main/landing/); Enter there goes back into the hall.
+await page.waitForTimeout(2000)
+await page.keyboard.down('Enter'); await frames(2); await page.keyboard.up('Enter')
+await page.waitForTimeout(4500)
 
 // Walk right until the cat and booth points are in view, then tap them from the camera's real x.
 const target = (points.cat.x + points.booth.x) / 2

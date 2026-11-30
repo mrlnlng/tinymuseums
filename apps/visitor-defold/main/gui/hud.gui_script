@@ -91,7 +91,7 @@ function init(self)
   end
   self.account_row = icon_row(Settings.ROW.account, "icon-account", "Account", "sheets")
   self.bug_row = icon_row(Settings.ROW.bug, "icon-bug", "Bug Report", "sheets")
-  self.entrance_row = icon_row(Settings.ROW.entrance, "entrance", "Entrance")
+  self.entrance_row = icon_row(Settings.ROW.entrance, "entrance", "Entrance", "firstvisit")
 
   -- SoundToggle.tsx's settings-audio block: a divider, then the Audio row, then the volume slider. They
   -- hang from one node that moves up a row where there is no Entrance row (the landing page).
@@ -99,11 +99,11 @@ function init(self)
   gui.set_color(self.audio_block, vmath.vector4(1, 1, 1, 0))
   gui.set_parent(self.audio_block, self.panel)
   local block = self.audio_block
-  self.audio_row, self.audio_icon = icon_row(Settings.ROW.audio, "speaker-on", "Audio", nil, block)
+  self.audio_row, self.audio_icon = icon_row(Settings.ROW.audio, "speaker-on", "Audio", "firstvisit", block)
   local row_right = (PANEL_W - 24) * 3 / 2 - 10 * 3
   -- .settings-state: a 30x17 pill, 10 px in from the row's right edge.
   local pill = gui.new_box_node(vmath.vector3(row_right - 15 * 3, 0, 0), vmath.vector3(30 * 3, 17 * 3, 0))
-  gui.set_texture(pill, "ui")
+  gui.set_texture(pill, "firstvisit")
   gui.play_flipbook(pill, "pill")
   gui.set_slice9(pill, vmath.vector4(24, 24, 24, 24))
   gui.set_parent(pill, self.audio_row)
@@ -120,18 +120,18 @@ function init(self)
   -- Chrome's range input with accent-color: a grey 8 px track, the pink part up to the thumb.
   local track_y = top - (volume_offset + Settings.VOLUME_MID) * 3
   local track = gui.new_box_node(vmath.vector3(left + (TRACK_X + TRACK_W / 2) * 3, track_y, 0), vmath.vector3((TRACK_W - 2) * 3, 8 * 3, 0))
-  gui.set_texture(track, "ui")
+  gui.set_texture(track, "firstvisit")
   gui.play_flipbook(track, "slider-track")
   gui.set_slice9(track, vmath.vector4(12, 12, 12, 12))
   gui.set_parent(track, block)
   self.volume_fill = gui.new_box_node(vmath.vector3(), vmath.vector3())
   gui.set_pivot(self.volume_fill, gui.PIVOT_W)
-  gui.set_texture(self.volume_fill, "ui")
+  gui.set_texture(self.volume_fill, "firstvisit")
   gui.play_flipbook(self.volume_fill, "slider-fill")
   gui.set_slice9(self.volume_fill, vmath.vector4(12, 12, 12, 12))
   gui.set_parent(self.volume_fill, block)
   self.volume_knob = gui.new_box_node(vmath.vector3(), vmath.vector3(Settings.KNOB * 3, Settings.KNOB * 3, 0))
-  gui.set_texture(self.volume_knob, "ui")
+  gui.set_texture(self.volume_knob, "firstvisit")
   gui.play_flipbook(self.volume_knob, "slider-knob")
   gui.set_parent(self.volume_knob, block)
   draw_volume(self)

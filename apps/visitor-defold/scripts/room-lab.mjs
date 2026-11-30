@@ -139,9 +139,9 @@ function check(ok, line) {
   if (!ok) { failed++; console.log('     seen: ' + lines.slice(-8).join(' | ')) }
   return ok
 }
-async function open(query = '') {
+async function open(query = '', reducedMotion = 'no-preference') {
   if (page) await page.close()
-  page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+  page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, reducedMotion })
   lines = []; errors = []; all = []
   page.on('pageerror', (e) => { errors.push(String(e)); if (process.env.LAB_DEBUG) console.log('PAGEERROR ' + String(e)) })
   page.on('console', (msg) => {
@@ -195,6 +195,8 @@ await page.screenshot({ path: join(out, 'arrival.png') })
 check(Boolean(await waitFor(/^TM_SIGNS dark plate=[\d.]+ name=[\d.]+ open=[\d.]+/, 1000)), `the signs take the room's dark (${lines.find((l) => l.startsWith('TM_SIGNS'))})`)
 await page.waitForTimeout(1300)
 await page.screenshot({ path: join(out, 'visit-cozy.png') })
+const full = Number((await waitFor(/^TM_ARRIVAL done /, 3000))?.split(' ')[2])
+check(full >= 2.5 && full <= 2.8, `the arrival iris runs 2.6 s (${full})`)
 const door = toScreen(1.0, 1.0, camAtStart)
 lines.length = 0
 await press(door.x, door.y)
@@ -424,6 +426,7 @@ await drag(back.x, back.y, back.x, drawer().cards + 40, 16, async () => {
   await page.screenshot({ path: join(out, 'carry-over-drawer.png') })
 })
 check(Boolean(await waitFor(new RegExp(`^TM_DECOR away ${target.id} drawer`), 3000)), 'dropped on the drawer, it is put away')
+check(['on', 'over', 'off'].every((s) => all.includes(`TM_CATCH ${s}`)), 'carrying it shows "Drop here to put it away", pinker over the drawer, gone after')
 lines.length = 0
 check(Boolean(await waitFor(/^TM_DECOR draft 200/, 5000)) && !state.rooms['r-closet'].draft.some((p) => p.id === target.id), 'the changes save')
 // Another tab saves first: the server's draft wins, with the notice.
@@ -501,6 +504,8 @@ const [, stain] = inView(await settled()).find(([id]) => id !== firstId && id !=
 await press(stain[0], stain[1])
 check(Boolean(await waitFor(/^TM_NOTICE Not enough stamps to (repair|clear) that yet\./, 5000)), 'too few stamps: "Not enough stamps to repair/clear that yet."')
 await page.waitForTimeout(300)
+await page.screenshot({ path: join(out, 'tidy-notice.png') })
+await page.waitForTimeout(300)
 await page.screenshot({ path: join(out, 'tidy-short.png') })
 
 // The last mess: letter 0's quest.
@@ -525,6 +530,12 @@ check(Boolean(await waitFor(/^TM_QUEST room-clean/, 2000)), 'All clean reports r
 await page.waitForTimeout(300)
 await page.screenshot({ path: join(out, 'all-clean.png') })
 check(Boolean(await waitFor(/^TM_DECOR publish 200/, 5000)) && !closet9.view.placements.some((p) => p.kind === 'mess'), 'the clean room is published and tidying closes')
+
+// 9. Reduced motion: the arrival iris takes 1.4 s instead of 2.6 s (museum.css .room-arrival).
+state.member = null
+await open('?room=r-cozy', 'reduce')
+const still = Number((await waitFor(/^TM_ARRIVAL done /, 6000))?.split(' ')[2])
+check(still >= 1.3 && still <= 1.6, `under reduced motion it runs 1.4 s (${still})`)
 
 check(npc_seen, 'a personal-room NPC is actually drawn, not only mounted')
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''}`)

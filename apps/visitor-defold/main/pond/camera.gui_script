@@ -5,6 +5,7 @@
 -- The web player grabs and encodes the shot in the page (a canvas has no other way out of the engine);
 -- other platforms show the gadget but say the camera is not ready there. Layout: lua/pondphoto.lua.
 local P = require "lua.pondphoto"
+local PLACE = (require "lua.pondpanels").POND_NAME -- the pond page's document.title
 local PondNet = require "main.pond.pondnet"
 local Session = require "main.session"
 
@@ -93,6 +94,16 @@ local function place_round(self, n, r, radius, origin)
   gui.set_size(n, vmath.vector3(math.max(96, r.w / k), math.max(96, r.h / k), 0))
   gui.set_scale(n, vmath.vector3(k, k, 1))
 end
+-- toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) in the visitor's own locale and time zone,
+-- as the web shows it ("Nov 29" in en-US); native falls back to lua/pondphoto.lua's English label.
+local function date_label(iso)
+  if html5 then
+    local ok, got = pcall(html5.run, ("(function(){var d=new Date(%s);return isNaN(d)?'':d.toLocaleDateString(undefined,{day:'numeric',month:'short'})})()"):format(json.encode(iso)))
+    if ok and type(got) == "string" and got ~= "" then return got end
+  end
+  return P.date_label(iso)
+end
+
 local function put(self, n, s, x, y, px, origin, wrap)
   gui.set_text(n, s)
   local k = px / FONT_PX[gui.get_font(n)]
@@ -355,7 +366,11 @@ local function layout(self)
     place(self, k.art, d.art)
     local mid = d.card.y + d.card.h / 2
     put(self, k.title, "POND RADIO", d.info.x, mid - 19, 15)
-    put(self, k.status, self.song_playing and "Now playing" or "Paused", d.info.x, mid + 1, 12)
+    -- PondMusic.tsx status, in the dock's display type (font-ui, upper case). The song ships with the game,
+    -- so "Song coming soon" (a missing file) cannot happen here.
+    gui.set_font(k.status, "ui")
+    local status = self.sound_off and "Sound is off" or self.song_playing and "Now playing" or "Paused"
+    put(self, k.status, status:upper(), d.info.x, mid + 1, 12)
     place_round(self, k.bar_ring, { x = d.info.x, y = mid + 12, w = d.info.w, h = 10 }, 5)
     place_round(self, k.bar, { x = d.info.x + 3, y = mid + 15, w = d.info.w - 6, h = 4 }, 2)
     -- PondMusic.tsx: the song is on the pond's disk now, so the player is live and toggles play/pause.
@@ -363,8 +378,9 @@ local function layout(self)
     gui.set_color(k.play.ring, BROWN); gui.set_color(k.play.face, PINK)
     local cx, cy = d.play.x + 23, d.play.y + 22
     if self.song_playing then
-      place(self, k.tri_a, { x = cx - 4, y = cy + 6, w = 3, h = 12 }); gui.set_rotation(k.tri_a, vmath.vector3(0, 0, 0))
-      place(self, k.tri_b, { x = cx + 4, y = cy + 6, w = 3, h = 12 }); gui.set_rotation(k.tri_b, vmath.vector3(0, 0, 0))
+      -- ❚❚: two bars centred on the button.
+      place(self, k.tri_a, { x = cx - 6, y = cy - 7, w = 4, h = 14 }); gui.set_rotation(k.tri_a, vmath.vector3(0, 0, 0))
+      place(self, k.tri_b, { x = cx + 2, y = cy - 7, w = 4, h = 14 }); gui.set_rotation(k.tri_b, vmath.vector3(0, 0, 0))
     else
       place(self, k.tri_a, { x = cx - 6, y = cy - 3.6, w = 12, h = 2 }); gui.set_rotation(k.tri_a, vmath.vector3(0, 0, -30))
       place(self, k.tri_b, { x = cx - 6, y = cy + 1.6, w = 12, h = 2 }); gui.set_rotation(k.tri_b, vmath.vector3(0, 0, 30))
@@ -456,16 +472,16 @@ local function layout(self)
     end
     if self.preview then gui.set_texture(self.photo, self.preview) end
     child(self.photo, p.pic)
-    gui.set_text(self.caption, ("The pond - %s"):format(self.shot.date))
+    gui.set_text(self.caption, ("%s · %s"):format(PLACE, self.shot.date)) -- PondCamera.tsx: document.title · date
     gui.set_scale(self.caption, vmath.vector3(18 / 48, 18 / 48, 1))
     gui.set_position(self.caption, vmath.vector3(0, (pp.y + pp.h / 2) - p.caption_y, 0))
     gui.set_enabled(self.caption, true)
     local by = p.buttons_y
     put(self, self.retake.label, "RETAKE", 0, 0, 13); local w1 = width_of(self.retake.label) + 40
-    put(self, self.keep.label, self.saving and "SAVING..." or "KEEP IN ALBUM", 0, 0, 13); local w2 = width_of(self.keep.label) + 40
+    put(self, self.keep.label, self.saving and "SAVING…" or "KEEP IN ALBUM", 0, 0, 13); local w2 = width_of(self.keep.label) + 40
     local x = W / 2 - (w1 + 10 + w2) / 2
     self.hits.retake = place_pill(self, self.retake, "Retake", x, by, 44)
-    self.hits.keep = place_pill(self, self.keep, self.saving and "Saving..." or "Keep in album", x + w1 + 10, by, 44)
+    self.hits.keep = place_pill(self, self.keep, self.saving and "Saving…" or "Keep in album", x + w1 + 10, by, 44)
     if self.photo_error_text then put(self, self.photo_error, self.photo_error_text, W / 2, pp.y - 30, 13, nil, W - 48) end
   end
 
@@ -487,7 +503,7 @@ local function layout(self)
     local function at(n, r) place(self, n, r, o) end
     if self.album_state ~= "ready" then
       put(self, self.album_note, self.album_state == "guest" and "Sign in to keep a photo album."
-        or self.album_state == "error" and "The album could not be fetched just now." or "Opening the album...", b.x + b.w / 2, b.y + 30, 15, o)
+        or self.album_state == "error" and "The album could not be fetched just now." or "Opening the album…", b.x + b.w / 2, b.y + 30, 15, o)
       return
     end
     put(self, self.album_count, ("%d / %d photos"):format(count, P.ALBUM_SIZE), a.count.x + a.count.w, a.count.y - (self.scroll or 0) + 10, 15, o)
@@ -499,7 +515,7 @@ local function layout(self)
       if tex then gui.set_texture(c.pic, "thumb-" .. photo.id); gui.set_color(c.pic, rgb(0xffffff))
       else gui.set_texture(c.pic, "fish"); gui.play_flipbook(c.pic, "white"); gui.set_color(c.pic, rgb(0xe9e1d2)) end
       at(c.pic, r.pic)
-      put(self, c.caption, P.date_label(photo.at), r.x + r.w / 2, r.pic.y + r.pic.h + 14, 15, o)
+      put(self, c.caption, date_label(photo.at), r.x + r.w / 2, r.pic.y + r.pic.h + 14, 15, o)
       local hit = { id = photo.id }
       if self.confirming == photo.id then
         -- .pond-album-confirm: two pills, centred 34 px above the card's foot.
@@ -563,8 +579,7 @@ local function step_capture(self)
       return probe("TM_CAM snap_failed")
     end
     self.preview = name
-    local t = os.date("!*t")
-    self.shot = { bytes = bytes, key = P.new_key(), date = P.date_label(("%04d-%02d-%02d"):format(t.year, t.month, t.day)) }
+    self.shot = { bytes = bytes, key = P.new_key(), date = date_label(os.date("!%Y-%m-%dT%H:%M:%SZ")) }
     play("open")
     probe(("TM_CAM shot %d"):format(#bytes))
   end
@@ -641,6 +656,7 @@ function update(self, dt)
 end
 
 function on_message(self, message_id, message)
+  if message_id == hash("sound_state") then self.sound_off = message.enabled == false end
   if message_id == hash("room_busy") then self.room_busy = message.busy end
 end
 
@@ -677,7 +693,7 @@ function act(self, x, y)
     for _, row in ipairs(h.rows or {}) do if inside(row.r, x, y) then picked = row.id end end
     if picked == "camera" then set_view(self, "camera"); play("open"); probe("TM_CAM open")
     elseif picked == "album" then open_album(self)
-    elseif picked == "mp3-player" then self.menu_open, self.music = false, true; set_song(self, true); probe("TM_CAM ipod")
+    elseif picked == "mp3-player" then self.menu_open, self.music = false, true; set_song(self, true); msg.post(AUDIO, "get_state"); probe("TM_CAM ipod")
     elseif not inside(h.menu, x, y) then self.menu_open = false end
     return true
   end

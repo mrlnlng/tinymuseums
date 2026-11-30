@@ -191,7 +191,7 @@ end)
 
 test("pondpanels: guests see the sign-in footer and notes", function()
   local L = P.layout(model("fishmonger", { member = false, pond = nil }), 390, 844, measure)
-  ok(text_op(L, "SIGN IN TO SAVE CATCHES"))
+  ok(text_op(L, "Sign in to save catches"), "the sign-in link, in sentence case")
   local hit = P.hit_at(L, 200, 30, 0)
   eq(hit.id, "scrim", "a tap outside the card")
   local G = P.layout(model("bounties", { member = false, bounties = { status = "guest" } }), 390, 844, measure)

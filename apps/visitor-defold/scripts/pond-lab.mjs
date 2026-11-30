@@ -331,6 +331,19 @@ async function fishRun(who) {
   check(await waitLine('TM_FISH kept 1'), `${who}: a tap keeps the catch`)
   await page.waitForTimeout(400)
   await shot(`fish-${who}-kept`)
+  if (who === 'guest') {
+    // Once more, to see the bite itself (the focus on the float, Water.tsx .pond-focus), and let it go.
+    lines.length = 0
+    await tapScreen()
+    check(await waitLine('TM_FISH phase charging'), 'guest: another cast starts')
+    await page.waitForTimeout(250)
+    await tapScreen()
+    check(await waitLine('TM_FISH armed', 8000), 'guest: armed again')
+    const bite = await waitLine((l) => l === 'TM_FISH bite' || l.startsWith('TM_FISH lost'), 15000)
+    await shot('fish-guest-bite')
+    check(bite === 'TM_FISH bite', `guest: the second fish bites (${bite})`)
+    await waitLine('TM_FISH phase idle', 8000)
+  }
   await press(W - 32, 32)
   check(await waitLine('TM_FISH closed'), `${who}: the close button leaves the view`)
   check(await waitLine('TM_POND fishing closed'), `${who}: the room takes the walk back`)

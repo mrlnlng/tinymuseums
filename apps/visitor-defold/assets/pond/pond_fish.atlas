@@ -199,6 +199,9 @@ images {
 images {
   image: "/assets/pond/reveal-dim.png"
 }
+images {
+  image: "/assets/pond/focus.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

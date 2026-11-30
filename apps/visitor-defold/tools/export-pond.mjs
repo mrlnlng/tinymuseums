@@ -118,6 +118,19 @@ for (let y = 0; y < dimSize; y++) for (let x = 0; x < dimSize; x++) {
   dimPixels[i + 3] = Math.round(255 * (0.48 + 0.38 * t))
 }
 await save('reveal-dim', sharp(dimPixels, { raw: { width: dimSize, height: dimSize, channels: 4 } }))
+// The bite's focus (.pond-focus): radial-gradient(circle, transparent 0 5.5%, rgb(10 36 30 / 16%) 14%,
+// rgb(10 36 30 / 30%) 50%) in a round box; the stops run to the farthest corner (0.707 of the side).
+const focusSize = 256
+const focusPixels = Buffer.alloc(focusSize * focusSize * 4)
+for (let y = 0; y < focusSize; y++) for (let x = 0; x < focusSize; x++) {
+  const r = Math.hypot((x + 0.5) / focusSize - 0.5, (y + 0.5) / focusSize - 0.5)
+  const g = r / Math.SQRT1_2
+  const a = r > 0.5 ? 0 : g < 0.055 ? 0 : g < 0.14 ? 0.16 * (g - 0.055) / 0.085 : g < 0.5 ? 0.16 + 0.14 * (g - 0.14) / 0.36 : 0.3
+  const i = (y * focusSize + x) * 4
+  focusPixels[i] = 10; focusPixels[i + 1] = 36; focusPixels[i + 2] = 30
+  focusPixels[i + 3] = Math.round(255 * a)
+}
+await save('focus', sharp(focusPixels, { raw: { width: focusSize, height: focusSize, channels: 4 } }))
 // A plain white square, tinted for fills (the grass below the painting, meters, panels).
 await save('white', sharp({ create: { width: 8, height: 8, channels: 4, background: '#ffffff' } }))
 
@@ -208,7 +221,7 @@ atlas('pond_fish.atlas', ['fish-pond-sign', 'fish-score-sign', 'fish-bucket', 'f
   'fish-fishing-hat', 'fish-splash', 'fish-net', 'species-star-snapper', 'species-crab', 'species-puffer', 'species-blobfish',
   ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays', 'icon-tool', 'icon-album', 'icon-camera', 'icon-close', 'ring',
   ...Object.keys(EMOJI).map((e) => `emoji-${e}`), 'icon-gear', 'icon-target', 'icon-rod-disc', 'pearl-ui', 'fish-shadow', 'reel-fish', 'reel-goal',
-  'check', 'bubble', 'scoop-spot', 'chest', 'reveal-dim'])
+  'check', 'bubble', 'scoop-spot', 'chest', 'reveal-dim', 'focus'])
 
 // The room's panels (pondroom PondPanels.tsx and its panels): the rules board, the three cards' painted chrome
 // as the web's CSS draws it (frame, wood header, rules and bands, with every word and control hidden), baked

@@ -478,7 +478,8 @@ function update(self, dt)
   go.set_position(vmath.vector3(sg.x + math.sin(swing) * sg.h / 2, sg.y - math.cos(swing) * sg.h / 2, -0.19), sg.id)
   go.set_rotation(vmath.quat_rotation_z(swing), sg.id)
   animate_ripples(self, self.clock)
-  animate_ambience(self, self.clock, dt)
+  -- The fishing view covers the whole room: nothing of the garden shows behind it.
+  if not self.active_spot then animate_ambience(self, self.clock, dt) end
 
   -- Where the noticeboard stands on screen (fractions, y down), for the HUD's bounty mark.
   local left, top = cx - vw / 2, self.view_y + fh / 2

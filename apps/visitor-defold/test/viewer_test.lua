@@ -35,3 +35,38 @@ test("viewer: the wall is in orderIndex order, without pieces the game cannot dr
   eq(Viewer.find(list, "c"), 2); eq(Viewer.find(list, "zz"), nil)
   eq(Viewer.step(1, 2, -1), 2); eq(Viewer.step(2, 2, 1), 1)
 end)
+
+test("viewer: a swipe steps one piece past a fifth of the width or a quick flick", function()
+  eq(Viewer.swipe(-80, 0, 390, 0), 1) -- 80 > 0.2 * 390, leftward: the next piece
+  eq(Viewer.swipe(80, 0, 390, 0), -1)
+  eq(Viewer.swipe(-70, 0, 390, 0), 0) -- short and slow: nothing
+  eq(Viewer.swipe(-70, 0, 390, 0.5), 0) -- a flick the wrong way does not cancel a short drag
+  eq(Viewer.swipe(-70, 0, 390, -0.5), 1) -- a quick flick counts even short
+  eq(Viewer.swipe(-5, 0, 390, -2), 0) -- under the 6 px move, a tap
+  eq(Viewer.swipe(-80, 120, 390, 0), 0) -- mostly vertical: a plaque drag
+  eq(Viewer.swipe(0, 0, 390, 2), 0)
+end)
+
+test("viewer: the neighbours either side are prefetched, next then previous, wrapping", function()
+  local function list(index, n)
+    local out = {}
+    for i, v in ipairs(Viewer.around(index, n)) do out[i] = v end
+    return table.concat(out, ",")
+  end
+  eq(list(1, 4), "2,4"); eq(list(2, 4), "3,1"); eq(list(4, 4), "1,3")
+  eq(list(1, 2), "2"); eq(list(2, 2), "1"); eq(list(1, 1), "")
+end)
+
+test("viewer: a step slides in from the direction it heads", function()
+  local next_slide, prev_slide = Viewer.slide(1), Viewer.slide(-1)
+  eq(next_slide.from, 50); eq(next_slide.to, -50)
+  eq(prev_slide.from, -50); eq(prev_slide.to, 50)
+  eq(Viewer.SLIDE_SECONDS, 0.7)
+end)
+
+test("viewer: the loading line sits in the middle of the content box", function()
+  local p = Viewer.loading_point(390, 844, 0)
+  ok(math.abs(p.x - 195) < 0.01); ok(math.abs(p.y - 430.4375) < 0.01)
+  eq(Viewer.announcement({ title = "  Jiji\nLearns to Fish " }), "Jiji Learns to Fish")
+  eq(Viewer.announcement({}), "Artwork")
+end)

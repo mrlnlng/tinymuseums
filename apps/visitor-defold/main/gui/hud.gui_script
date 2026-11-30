@@ -1,11 +1,22 @@
 -- The interface over every room (plan 3.5), in the bootstrap collection: the settings button in the top
--- right corner, as the web player's ScreenChrome draws it, and its panel with the sound switch. Drawn in
--- display units at native density, so it stays sharp whatever the world's resolution. Taps on it are
--- consumed, so the room under it never sees them.
+-- right corner, as the web player's ScreenChrome draws it, and its panel with the audio switch and volume.
+-- Drawn in display units at native density, so it stays sharp whatever the world's resolution. Taps on it
+-- are consumed, so the room under it never sees them.
+local Settings = require "lua.hud_settings"
+local Audio = require "lua.audio"
+local HallState = require "lua.hall_state"
 local AUDIO, SHEETS = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets"
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
-local SIZE, MARGIN, PANEL_W = 47, 8.5, 250 -- the web button (141 px at DPR 3) and its corner offset
+local SIZE, MARGIN = 47, 8.5 -- the web button (141 px at DPR 3) and its corner offset
 local TEXT = 32 -- ui.font size; text nodes scale down from it
+local PANEL_W, PANEL_H, ROW_H, HEAD = Settings.PANEL_W, Settings.PANEL_H, Settings.ROW_H, Settings.HEAD
+local TRACK_X, TRACK_W = Settings.TRACK_X, Settings.TRACK_W
+local HASH = { PRESS = hash("press"), BACK = hash("back") }
+local HINT_W, HINT_H = 200, 100
+local DRAPE_W, DRAPE_H, DRAPE_HEM = 197, 844, 18 -- .hall-skeleton-drape: 50.5% wide, hem past the middle
+local INK = vmath.vector4(253 / 255, 235 / 255, 200 / 255, 1)
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
 local function text(label, x, y, px, pivot, parent)
   local node = gui.new_text_node(vmath.vector3(x, y, 0), label)
@@ -17,6 +28,15 @@ local function text(label, x, y, px, pivot, parent)
   return node
 end
 
+-- The volume audio.script starts with (its save file, else the web player's localStorage).
+local function saved_volume()
+  local saved = sys.load(sys.get_save_file("tinymuseums", "sound"))
+  if next(saved) == nil then
+    saved = html5 and Audio.from_web(html5.run("localStorage.getItem('tm_sound')||''"), html5.run("localStorage.getItem('tm_volume')||''")) or nil
+  end
+  return Audio.new(saved).volume
+end
+
 local function layout(self)
   local w, h = gui.get_width(), gui.get_height()
   local top = 0
@@ -24,59 +44,245 @@ local function layout(self)
   if ok and type(safe) == "table" and safe.top then top = safe.top / window.get_display_scale() end
   local cx, cy = w - MARGIN - SIZE / 2, h - top - MARGIN - SIZE / 2
   gui.set_position(self.button, vmath.vector3(cx, cy, 0))
-  gui.set_position(self.panel, vmath.vector3(w - MARGIN - PANEL_W / 2, cy - SIZE / 2 - 14 - self.panel_h / 2, 0))
+  gui.set_position(self.panel, vmath.vector3(Settings.panel_left(w) + PANEL_W / 2, cy - SIZE / 2 - 10.5 - PANEL_H / 2, 0))
+  local open = self.curtain_open
+  local e = open * open * (3 - 2 * open)
+  gui.set_size(self.curtain_backing, vmath.vector3(w * 3, h * 3, 0))
+  gui.set_scale(self.curtain_backing, vmath.vector3(1 / 3, 1 / 3, 1))
+  gui.set_position(self.curtain_backing, vmath.vector3(0, h, 0))
+  gui.set_color(self.curtain_backing, vmath.vector4(116 / 255, 22 / 255, 51 / 255, math.max(0, 1 - e * 3)))
+  gui.set_position(self.curtain_left, vmath.vector3(w * 0.2525 - e * (DRAPE_W + DRAPE_HEM), h / 2, 0))
+  gui.set_position(self.curtain_right, vmath.vector3(w * 0.7475 + e * (DRAPE_W + DRAPE_HEM), h / 2, 0))
+  gui.set_position(self.curtain_note, vmath.vector3(w / 2, h / 2, 0))
+  gui.set_color(self.curtain_note, vmath.vector4(253 / 255, 235 / 255, 200 / 255, math.max(0, 1 - e * 4)))
+  gui.set_size(self.passage, vmath.vector3(w * 3, h * 3, 0))
+  gui.set_scale(self.passage, vmath.vector3(1 / 3, 1 / 3, 1))
+  gui.set_position(self.passage, vmath.vector3(0, h, 0))
+  gui.set_size(self.turn, vmath.vector3(w * 3, h * 3, 0))
+  gui.set_scale(self.turn, vmath.vector3(1 / 3, 1 / 3, 1))
+  gui.set_position(self.turn, vmath.vector3(w / 2, h / 2, 0))
+  gui.set_position(self.turn_phone, vmath.vector3(0, 0, 0))
+  gui.set_position(self.turn_text, vmath.vector3(0, -48 - 14 - 9, 0))
+end
+
+-- The pink fill and knob of the volume slider, in the panel's 3x space.
+local function draw_volume(self)
+  local shown = self.enabled == false and 0 or self.volume -- SoundToggle.tsx: Off shows 0
+  local left, row = -PANEL_W * 3 / 2, (PANEL_H / 2 - (Settings.ROW.volume + Settings.VOLUME_MID)) * 3
+  local x = Settings.knob_x(0, shown)
+  gui.set_size(self.volume_fill, vmath.vector3((x - TRACK_X) * 3, 8 * 3, 0))
+  gui.set_position(self.volume_fill, vmath.vector3(left + TRACK_X * 3, row, 0))
+  gui.set_position(self.volume_knob, vmath.vector3(left + x * 3, row, 0))
+end
+
+local function hint_text(touch)
+  return touch and "Swipe to explore" or "Drag or scroll to explore"
 end
 
 function init(self)
+  self.volume = saved_volume()
+  self.touch = not html5 or html5.run("matchMedia('(pointer: coarse)').matches") == "true"
   self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(SIZE, SIZE, 0))
   gui.set_texture(self.button, "ui")
   gui.play_flipbook(self.button, "settings")
 
+  -- The hall's opening curtain (HallSkeleton): wall backing, the two drapes, and its waiting note.
+  self.curtain_open, self.curtain_shown = 0, true
+  self.curtain_backing = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_pivot(self.curtain_backing, gui.PIVOT_NW)
+  gui.set_color(self.curtain_backing, vmath.vector4(116 / 255, 22 / 255, 51 / 255, 1))
+  self.curtain_left = gui.new_box_node(vmath.vector3(), vmath.vector3(DRAPE_W * 3, DRAPE_H * 3, 0))
+  gui.set_texture(self.curtain_left, "landing")
+  gui.play_flipbook(self.curtain_left, "drape-left")
+  gui.set_scale(self.curtain_left, vmath.vector3(1 / 3, 1 / 3, 1))
+  self.curtain_right = gui.new_box_node(vmath.vector3(), vmath.vector3(DRAPE_W * 3, DRAPE_H * 3, 0))
+  gui.set_texture(self.curtain_right, "landing")
+  gui.play_flipbook(self.curtain_right, "drape-right")
+  gui.set_scale(self.curtain_right, vmath.vector3(1 / 3, 1 / 3, 1))
+  self.curtain_note = text("Opening the doors…", 0, 0, 20, gui.PIVOT_CENTER)
+  gui.set_color(self.curtain_note, INK)
+
   -- The panel image is drawn at 3x; a 3x node scaled to a third keeps its 18 px corners.
-  self.panel_h = 12 + 24 + 48 * 3 + 12
-  self.panel = gui.new_box_node(vmath.vector3(), vmath.vector3(PANEL_W * 3, self.panel_h * 3, 0))
+  self.panel = gui.new_box_node(vmath.vector3(), vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
   gui.set_texture(self.panel, "ui")
   gui.play_flipbook(self.panel, "panel")
   gui.set_slice9(self.panel, vmath.vector4(54, 54, 54, 54))
   gui.set_scale(self.panel, vmath.vector3(1 / 3, 1 / 3, 1))
-  -- Children are placed in the panel's 3x space.
-  local left, top3 = -PANEL_W * 3 / 2, self.panel_h * 3 / 2
-  text("Settings", left + 22 * 3, top3 - (12 + 10) * 3, 18 * 3, gui.PIVOT_W, self.panel)
-  local function row(i)
-    local node = gui.new_box_node(vmath.vector3(0, top3 - (12 + 24 + 48 * (i - 1) + 24) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, 48 * 3, 0))
+  -- Children are placed in the panel's 3x space; y down from the panel's top.
+  local left, top = -PANEL_W * 3 / 2, PANEL_H * 3 / 2
+  text("Settings", left + 23 * 3, top - 21.5 * 3, 18 * 3, gui.PIVOT_W, self.panel)
+  local function row(offset)
+    local node = gui.new_box_node(vmath.vector3(0, top - (offset + ROW_H / 2) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, ROW_H * 3, 0))
     gui.set_color(node, vmath.vector4(1, 1, 1, 0))
     gui.set_parent(node, self.panel)
     return node
   end
-  -- SettingsMenu.tsx: Account and Bug Report rows, a 28 px icon then the label 50 px in.
-  local function icon_row(i, icon, label)
-    local node = row(i)
+  local function icon_row(offset, icon, label, texture)
+    local node = row(offset)
     local x0 = -(PANEL_W - 24) * 3 / 2
-    local img = gui.new_box_node(vmath.vector3(x0 + (10 + 14) * 3, 0, 0), vmath.vector3(28 * 3, 28 * 3, 0))
-    gui.set_texture(img, "sheets")
+    local img = gui.new_box_node(vmath.vector3(x0 + 24 * 3, 0, 0), vmath.vector3(28 * 3, 28 * 3, 0))
+    gui.set_texture(img, texture or "ui")
     gui.play_flipbook(img, icon)
     gui.set_parent(img, node)
     text(label, x0 + 50 * 3, 0, 16 * 3, gui.PIVOT_W, node)
-    return node
+    return node, img
   end
-  self.account_row = icon_row(1, "icon-account", "Account")
-  self.bug_row = icon_row(2, "icon-bug", "Bug Report")
-  self.row = row(3)
-  text("Sound", -(PANEL_W - 24) * 3 / 2 + 10 * 3, 0, 16 * 3, gui.PIVOT_W, self.row)
-  self.state = text("", (PANEL_W - 24) * 3 / 2 - 10 * 3, 0, 16 * 3, gui.PIVOT_E, self.row)
+  self.account_row = icon_row(Settings.ROW.account, "icon-account", "Account", "sheets")
+  self.bug_row = icon_row(Settings.ROW.bug, "icon-bug", "Bug Report", "sheets")
+  self.entrance_row = icon_row(Settings.ROW.entrance, "entrance", "Entrance")
+
+  -- SoundToggle.tsx's settings-audio block: a divider, then the Audio row, then the volume slider.
+  local audio_offset = Settings.ROW.audio
+  self.audio_row, self.audio_icon = icon_row(audio_offset, "speaker-on", "Audio")
+  local row_right = (PANEL_W - 24) * 3 / 2 - 10 * 3
+  -- .settings-state: a 30x17 pill, 10 px in from the row's right edge.
+  local pill = gui.new_box_node(vmath.vector3(row_right - 15 * 3, 0, 0), vmath.vector3(30 * 3, 17 * 3, 0))
+  gui.set_texture(pill, "ui")
+  gui.play_flipbook(pill, "pill")
+  gui.set_slice9(pill, vmath.vector4(24, 24, 24, 24))
+  gui.set_parent(pill, self.audio_row)
+  self.state = text("On", row_right - 15 * 3, 0, 12 * 3, gui.PIVOT_CENTER, self.audio_row)
+  local divider = gui.new_box_node(vmath.vector3(0, top - (Settings.DIVIDER + 0.5) * 3, 0), vmath.vector3((PANEL_W - 26) * 3, 3, 0))
+  gui.set_color(divider, vmath.vector4(194 / 255, 34 / 255, 82 / 255, 0.15))
+  gui.set_parent(divider, self.panel)
+
+  local volume_offset = Settings.ROW.volume
+  self.volume_row = gui.new_box_node(vmath.vector3(0, top - (volume_offset + Settings.VOLUME_H / 2) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, Settings.VOLUME_H * 3, 0))
+  gui.set_color(self.volume_row, vmath.vector4(1, 1, 1, 0))
+  gui.set_parent(self.volume_row, self.panel)
+  text("Volume", left + 23 * 3, top - (volume_offset + Settings.VOLUME_MID) * 3, 12 * 3, gui.PIVOT_W, self.panel)
+  -- Chrome's range input with accent-color: a grey 8 px track, the pink part up to the thumb.
+  local track_y = top - (volume_offset + Settings.VOLUME_MID) * 3
+  local track = gui.new_box_node(vmath.vector3(left + (TRACK_X + TRACK_W / 2) * 3, track_y, 0), vmath.vector3((TRACK_W - 2) * 3, 8 * 3, 0))
+  gui.set_texture(track, "ui")
+  gui.play_flipbook(track, "slider-track")
+  gui.set_slice9(track, vmath.vector4(12, 12, 12, 12))
+  gui.set_parent(track, self.panel)
+  self.volume_fill = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_pivot(self.volume_fill, gui.PIVOT_W)
+  gui.set_texture(self.volume_fill, "ui")
+  gui.play_flipbook(self.volume_fill, "slider-fill")
+  gui.set_slice9(self.volume_fill, vmath.vector4(12, 12, 12, 12))
+  gui.set_parent(self.volume_fill, self.panel)
+  self.volume_knob = gui.new_box_node(vmath.vector3(), vmath.vector3(Settings.KNOB * 3, Settings.KNOB * 3, 0))
+  gui.set_texture(self.volume_knob, "ui")
+  gui.play_flipbook(self.volume_knob, "slider-knob")
+  gui.set_parent(self.volume_knob, self.panel)
+  draw_volume(self)
+
+  -- SwipeHint.tsx: a cream card near the top with the hand between two chevrons.
+  self.hint = gui.new_box_node(vmath.vector3(), vmath.vector3(HINT_W * 3, HINT_H * 3, 0))
+  gui.set_texture(self.hint, "ui")
+  gui.play_flipbook(self.hint, "panel")
+  gui.set_slice9(self.hint, vmath.vector4(54, 54, 54, 54))
+  gui.set_scale(self.hint, vmath.vector3(1 / 3, 1 / 3, 1))
+  local hleft, htop = -HINT_W * 3 / 2, HINT_H * 3 / 2
+  local chevron = function(x, flip)
+    local node = gui.new_box_node(vmath.vector3(x, htop - 34 * 3, 0), vmath.vector3(16 * 3, 24 * 3, 0))
+    gui.set_texture(node, "ui")
+    gui.play_flipbook(node, "swipe-chevron")
+    gui.set_scale(node, vmath.vector3(flip and -1 or 1, 1, 1))
+    gui.set_parent(node, self.hint)
+  end
+  chevron(hleft + 24 * 3, false)
+  chevron(-hleft - 24 * 3, true)
+  local hand = gui.new_box_node(vmath.vector3(0, htop - 34 * 3, 0), vmath.vector3(64 * 3, 80 * 3, 0))
+  gui.set_texture(hand, "ui")
+  gui.play_flipbook(hand, "swipe-hand")
+  gui.set_parent(hand, self.hint)
+  text(hint_text(self.touch), 0, htop - 78 * 3, 15.6 * 3, gui.PIVOT_CENTER, self.hint)
+  gui.set_enabled(self.hint, false)
+
+  -- The room change's floor cover (room-passage.ts dip: #3a0707), above everything.
+  self.passage = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_pivot(self.passage, gui.PIVOT_NW)
+  gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, 0))
+  gui.set_enabled(self.passage, false)
+  self.passage_alpha, self.passage_on = 0, false
+
+  -- ScreenChrome.tsx on a sideways phone: the turn card, above everything and consuming input.
+  self.turn = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_color(self.turn, vmath.vector4(43 / 255, 31 / 255, 23 / 255, 1))
+  self.turn_phone = gui.new_box_node(vmath.vector3(), vmath.vector3(96 * 3, 96 * 3, 0))
+  gui.set_texture(self.turn_phone, "ui")
+  gui.play_flipbook(self.turn_phone, "screen-turn-phone")
+  gui.set_scale(self.turn_phone, vmath.vector3(1 / 3, 1 / 3, 1))
+  gui.set_parent(self.turn_phone, self.turn)
+  self.turn_text = text("Turn your phone upright to play", 0, 0, 18, gui.PIVOT_CENTER)
+  gui.set_color(self.turn_text, vmath.vector4(1, 243 / 255, 217 / 255, 1))
+  gui.set_parent(self.turn_text, self.turn)
+  gui.set_enabled(self.turn, false)
+
   gui.set_enabled(self.panel, false)
   gui.set_render_order(2) -- over the painting viewer (main/gui/viewer.gui_script, order 1)
   layout(self)
   msg.post(AUDIO, "get_state")
 end
 
-function update(self)
+function update(self, dt)
+  -- The hall's opening state, polled so a message sent before the HUD was built cannot strand the curtain.
+  if self.hall_gen ~= HallState.gen then
+    self.hall_gen = HallState.gen
+    self.curtain_shown, self.curtain_opening, self.curtain_open = true, false, 0
+    gui.set_enabled(self.curtain_backing, true)
+    gui.set_enabled(self.curtain_left, true)
+    gui.set_enabled(self.curtain_right, true)
+    gui.set_enabled(self.curtain_note, true)
+  end
+  if self.curtain_shown and HallState.ready then self.curtain_opening = true end
+  -- A sideways phone on the html5 build is asked to turn back (ScreenChrome.tsx; native locks it).
+  self.turn_poll = (self.turn_poll or 0) + dt
+  if self.turn_poll >= 0.5 then
+    self.turn_poll = 0
+    local sideways = html5 ~= nil
+      and html5.run("(window.innerWidth>window.innerHeight&&window.innerHeight<500&&matchMedia('(pointer: coarse)').matches)?'1':''") == "1"
+    if sideways ~= self.sideways then
+      self.sideways = sideways
+      gui.set_enabled(self.turn, sideways)
+    end
+  end
+  if self.curtain_shown then
+    if self.curtain_opening then
+      self.curtain_open = math.min(1, self.curtain_open + dt / 1.15)
+      if self.curtain_open >= 1 then
+        self.curtain_opening, self.curtain_shown = false, false
+        gui.set_enabled(self.curtain_backing, false)
+        gui.set_enabled(self.curtain_left, false)
+        gui.set_enabled(self.curtain_right, false)
+        gui.set_enabled(self.curtain_note, false)
+      end
+    end
+  end
+  if self.passage_on then
+    self.passage_alpha = math.min(1, self.passage_alpha + dt / 0.45)
+    gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, self.passage_alpha))
+  elseif self.passage_alpha > 0 then
+    self.passage_alpha = math.max(0, self.passage_alpha - dt / 0.22)
+    gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, self.passage_alpha))
+    if self.passage_alpha == 0 then gui.set_enabled(self.passage, false) end
+  end
+  if self.hint_left then
+    self.hint_left = self.hint_left - dt
+    if self.hint_left <= 0 then
+      self.hint_left = nil
+      gui.set_enabled(self.hint, false)
+    end
+  end
   -- The interface takes input after every other object has, so it sees each press first.
   if not self.focused then
     self.focused = true
     msg.post(".", "acquire_input_focus")
+    -- The audio needs the first gesture before the HUD consumes a press, so it sits above it in the
+    -- input stack (it never consumes input itself).
+    msg.post(AUDIO, "acquire_input_focus")
   end
   layout(self)
+  if self.hint_left then
+    local top = 0
+    local ok, safe = pcall(window.get_safe_area)
+    if ok and type(safe) == "table" and safe.top then top = safe.top / window.get_display_scale() end
+    gui.set_position(self.hint, vmath.vector3(gui.get_width() / 2, gui.get_height() - top - gui.get_height() * 0.08 - HINT_H / 2, 0))
+  end
 end
 
 function on_message(self, message_id, message)
@@ -86,29 +292,92 @@ function on_message(self, message_id, message)
     gui.set_enabled(self.button, not message.on)
     msg.post("bootstrap:/home#home", "cover", { on = message.on }) -- the house beside it hides too
     if message.on then gui.set_enabled(self.panel, false) end
-  elseif message_id == hash("sound_state") then gui.set_text(self.state, message.enabled and "On" or "Off")
+  elseif message_id == hash("hall_curtain") then
+    self.curtain_shown, self.curtain_opening, self.curtain_open = true, false, 0
+    gui.set_enabled(self.curtain_backing, true)
+    gui.set_enabled(self.curtain_left, true)
+    gui.set_enabled(self.curtain_right, true)
+    gui.set_enabled(self.curtain_note, true)
+  elseif message_id == hash("hall_ready") then
+    self.curtain_opening = true
+  elseif message_id == hash("passage") then
+    self.passage_on = message.on == true
+    if self.passage_on then gui.set_enabled(self.passage, true) end
+  elseif message_id == hash("swipe_hint") then
+    if not self.covered and not self.hint_left then
+      self.hint_left = 4.5
+      gui.set_enabled(self.hint, true)
+    end
+  elseif message_id == hash("swipe_hide") then
+    self.hint_left = nil
+    gui.set_enabled(self.hint, false)
+  elseif message_id == hash("sound_state") then
+    self.enabled = message.enabled
+    draw_volume(self)
+    gui.set_text(self.state, message.enabled and "On" or "Off")
+    gui.play_flipbook(self.audio_icon, message.enabled and "speaker-on" or "speaker-off")
   elseif message_id == hash("account_state") and self.account_state then
     self.signed_in = message.signed_in
     gui.set_text(self.account_state, not message.available and "Offline" or message.signed_in and "Sign out" or "Sign in")
   end
 end
 
+-- A press or drag on the slider: set the volume from the finger's place on the track.
+local function on_volume(self, x)
+  local v = Settings.volume_at(x, gui.get_position(self.panel).x - PANEL_W / 2)
+  self.volume = v
+  msg.post(AUDIO, "set_volume", { volume = v })
+  -- useBackgroundMusic.ts setVolume: above zero turns the sound on, zero turns it off.
+  if (v > 0) ~= (self.enabled == true) then
+    self.enabled = v > 0
+    msg.post(AUDIO, "toggle")
+  end
+  draw_volume(self)
+end
+
 function on_input(self, action_id, action)
-  if action_id ~= hash("press") or self.covered then return false end
+  if self.sideways then return true end
+  if self.covered then return false end
   local open = gui.is_enabled(self.panel)
+  if self.dragging_volume then
+    if action.released or (action_id ~= nil and action_id ~= HASH.PRESS) then
+      self.dragging_volume = false
+    else
+      on_volume(self, action.x)
+      return true
+    end
+  end
+  if action_id ~= HASH.PRESS then
+    if action_id == HASH.BACK and action.pressed and open then
+      gui.set_enabled(self.panel, false)
+      return true
+    end
+    return false
+  end
   local on_button = gui.pick_node(self.button, action.x, action.y)
   local on_panel = open and gui.pick_node(self.panel, action.x, action.y)
   if not (on_button or on_panel or open) then return false end
   if action.pressed then
     if on_button then
+      play("click")
       gui.set_enabled(self.panel, not open)
-    elseif on_panel and gui.pick_node(self.row, action.x, action.y) then
+    elseif on_panel and gui.pick_node(self.volume_row, action.x, action.y) then
+      self.dragging_volume = true
+      on_volume(self, action.x)
+    elseif on_panel and gui.pick_node(self.audio_row, action.x, action.y) then
+      play("click")
       msg.post(AUDIO, "toggle")
     elseif on_panel and gui.pick_node(self.account_row, action.x, action.y) then
+      play("click")
       msg.post(SHEETS, "open", { sheet = "account" }) -- main/sheets/sheets.gui_script
       gui.set_enabled(self.panel, false)
     elseif on_panel and gui.pick_node(self.bug_row, action.x, action.y) then
+      play("click")
       msg.post(SHEETS, "open", { sheet = "bug" })
+      gui.set_enabled(self.panel, false)
+    elseif on_panel and self.entrance_row and gui.pick_node(self.entrance_row, action.x, action.y) then
+      play("click")
+      msg.post("bootstrap:/landing#landing", "open")
       gui.set_enabled(self.panel, false)
     elseif not on_panel then
       gui.set_enabled(self.panel, false) -- a press outside closes the panel

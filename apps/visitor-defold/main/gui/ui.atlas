@@ -23,5 +23,35 @@ images {
   image: "/assets/ui/no-photos.png"
 }
 images {
+  image: "/assets/ui/entrance.png"
+}
+images {
+  image: "/assets/ui/speaker-on.png"
+}
+images {
+  image: "/assets/ui/speaker-off.png"
+}
+images {
+  image: "/assets/ui/slider-knob.png"
+}
+images {
+  image: "/assets/ui/slider-track.png"
+}
+images {
+  image: "/assets/ui/slider-fill.png"
+}
+images {
+  image: "/assets/ui/pill.png"
+}
+images {
+  image: "/assets/ui/swipe-hand.png"
+}
+images {
+  image: "/assets/ui/swipe-chevron.png"
+}
+images {
+  image: "/assets/ui/screen-turn-phone.png"
+}
+images {
   image: "/assets/hall/plaque.png"
 }

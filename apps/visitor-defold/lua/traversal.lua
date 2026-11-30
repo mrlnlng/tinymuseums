@@ -1,8 +1,7 @@
 -- Ports apps/web/src/features/hall/scene/traversal.ts (and rooms/frame-clock.ts movementSteps):
 -- how the bunny walks, jumps and drags the camera along a bounded floor strip, in world units.
 -- The DOM listeners become plain calls (key/press/drag/release/jump) the controller makes from
--- Defold input. Not ported yet: playIntro and setLeashed (decorating);
--- none is used by the one-bay hall.
+-- Defold input. Not ported yet: setLeashed (decorating); none is used by the one-bay hall.
 local C = require "lua.config"
 
 local M = {}
@@ -43,7 +42,7 @@ function M.new()
     height = 0, -- how far the bunny is off the floor
     keys = { left = false, right = false },
     dragging = false, last_pointer_x = 0, drag_velocity = 0,
-    suspended = false, last_foot_x = 0, walking = false,
+    suspended = false, last_foot_x = 0, walking = false, introducing = false,
     held_at = nil, following = false, -- hold: walked to a spot and kept there (sitting), the camera on it when following
     world_per_pixel = 0.0084, view_width = 9,
     steering = false, -- while the keys drive the bunny, the camera stops pulling it back to the middle
@@ -137,6 +136,7 @@ function M:reset(x)
   self.camera_x, self.x, self.last_foot_x = x, x, x
   self.velocity, self.walk_velocity = 0, 0
   self.walking, self.dragging, self.steering = false, false, false
+  self.introducing = false
   self.stride, self.height, self.rise = 0, 0, 0
   self.crouched_for, self.landed_for = -1, -1
   self.jump_queued, self.jumped, self.flip_jump = false, false, false
@@ -155,6 +155,15 @@ end
 
 function M:is_held() return self.held_at ~= nil and self.x == self.held_at and not self.walking end
 function M:is_steered() return self:key_input() ~= 0 end
+function M:is_intro() return self.introducing end
+
+-- traversal.ts playIntro: the opening walk in from the front door, the camera already at the entrance.
+function M:play_intro(start_x, target_x)
+  self:clear_jump_chain()
+  self.camera_x, self.x, self.last_foot_x = target_x, start_x, start_x
+  self.velocity, self.walk_velocity = 0, 0
+  self.walking, self.introducing, self.steering, self.stride = true, true, false, 0
+end
 
 -- One movement step of `dt` seconds on the floor strip [min, max]. Call it M.steps(frame_dt) times.
 function M:update(dt, min, max, external_velocity)
@@ -177,6 +186,7 @@ function M:update(dt, min, max, external_velocity)
 
   self.walk_velocity = (self.walking or self.steering) and dt > 0 and (self.x - self.last_foot_x) / dt or 0
   self.last_foot_x = self.x
+  if self.introducing and not self.walking then self.introducing = false end
 
   local resting = not self.suspended and not self.dragging and not self.walking
     and not self.keys.left and not self.keys.right and self.hop_direction == 0

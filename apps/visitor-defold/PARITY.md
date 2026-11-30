@@ -254,7 +254,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Atelier track | SoundProvider.tsx:21 | - | missing | S | | Atelier never posts `music` |
 | Pond and room tracks | SoundProvider.tsx:22 | pond.script:186, room.script:251 | partial | S | | Posted, but only `hall` is exported (main/audio/music.lua), so silent |
 | Footsteps loop while walking | useSoundEffects.ts:45 setWalking | - | missing | S | | |
-| Click on any clickable button (global) | useSoundEffects.ts:248 | per-GUI `play` calls | partial | S | | HUD gear/rows and viewer steps play nothing |
+| Click on any clickable button (global) | useSoundEffects.ts:248 | per-GUI `play` calls | partial | S | lab-firstvisit "the gear plays the click sound", "the account row plays the click sound" | HUD gear/rows click now; viewer steps still silent |
 | Music held while another player (pond iPod) plays | SoundProvider.tsx:63 holdMusic | - | missing | S | | Pond Ipod not built |
 | Jump sound once per jump that leaves the floor | stage.ts | hall.script:535 | done | | | |
 
@@ -263,12 +263,12 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Feature / rule | Web source | Defold source | Status | Size | Evidence | Notes |
 |---|---|---|---|---|---|---|
 | Gear button top right, panel opens/closes, press outside closes | SettingsMenu.tsx | main/gui/hud.gui_script | done | | lab-sheets "the account row opens the sign-in card" | |
-| Escape closes the panel and returns focus | SettingsMenu.tsx:17 | - | missing | S | | |
+| Escape closes the panel and returns focus | SettingsMenu.tsx:17 | main/gui/hud.gui_script | done | S | lab-firstvisit "Escape closes the settings panel" | No DOM focus to return; the panel consumes the key |
 | Account row | SettingsMenu.tsx:61 | hud.gui_script:105 | done | | lab-sheets | |
 | Bug Report row | SettingsMenu.tsx:71 | hud.gui_script:108 | done | | lab-sheets "the bug row opens the report" | |
 | Entrance row (back to the landing page) | SettingsMenu.tsx:90 | - | missing | S | | Owner: landing page is ported |
-| Audio row: speaker icon, "Audio", On/Off | SoundToggle.tsx:46 | hud.gui_script "Sound" | partial | S | | Label "Sound" not "Audio", no icon |
-| Volume slider | SoundToggle.tsx:54 | audio.script set_volume (no UI) | missing | S | | |
+| Audio row: speaker icon, "Audio", On/Off | SoundToggle.tsx:46 | main/gui/hud.gui_script | done | S | lab-firstvisit part1 screenshot pair; hud_settings_test | |
+| Volume slider | SoundToggle.tsx:54 | main/gui/hud.gui_script, audio.script set_volume | done | S | hud_settings_test "the volume slider fills the web's track and clamps"; lab-firstvisit "the volume slider drags without a script error" | |
 | My room house button | ScreenChrome.tsx:40 | main/gui/home.gui_script | done | | room-lab "the house leads to the owner's room" | |
 | One trip at a time (repeat taps ignored while loading) | ScreenChrome.tsx:9 | main/rooms.script | partial | S | | Not checked |
 | Admin tools row (ADMIN_MODE) | AdminTools.tsx | - | n/a-native | | | Proposal: dev/admin only, not in the game |

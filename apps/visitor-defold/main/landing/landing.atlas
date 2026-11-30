@@ -1,0 +1,29 @@
+max_page_width: 4096
+max_page_height: 4096
+images {
+  image: "/assets/firstvisit/landing-scene.png"
+}
+images {
+  image: "/assets/firstvisit/drape-left.png"
+}
+images {
+  image: "/assets/firstvisit/drape-right.png"
+}
+images {
+  image: "/assets/firstvisit/plaque.png"
+}
+images {
+  image: "/assets/firstvisit/peek-bunny.png"
+}
+images {
+  image: "/assets/firstvisit/button-start.png"
+}
+images {
+  image: "/assets/firstvisit/button-create.png"
+}
+images {
+  image: "/assets/firstvisit/peek-cat.png"
+}
+images {
+  image: "/assets/firstvisit/peek-bruce.png"
+}

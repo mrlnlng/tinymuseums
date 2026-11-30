@@ -1,0 +1,187 @@
+// Wave 3 "First visit and settings" lab: the Defold build beside the web player at 390x844 DPR 3.
+// Checks the settings panel, the opening curtain and intro, the swipe hint, the room passage cover,
+// the sideways-phone prompt and the landing page. Usage: node scripts/lab-firstvisit.mjs [bundle] [out]
+import { createServer } from 'node:http'
+import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+import { bootstrap, hallPage, artistPieces, guestNotes, pieceFile } from './fixture-hall.mjs'
+
+const app = fileURLToPath(new URL('..', import.meta.url))
+const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
+const out = process.argv[3] ?? join(app, 'out/w3')
+for (const p of ['part1', 'part2', 'part3', 'part4', 'part5', 'part6', 'part7']) await mkdir(join(out, p), { recursive: true })
+const W = 390, H = 844
+// PARTS=1,7 runs only those parts.
+const want = (n) => !process.env.PARTS || process.env.PARTS.split(',').includes(String(n))
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
+
+const server = createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x')
+  let path = normalize(decodeURIComponent(u.pathname)).replace(/^(\.\.[/\\])+/, '')
+  if (path.endsWith('/')) path += 'index.html'
+  const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  if (path === '/api/bootstrap') return json(200, JSON.parse(bootstrap()))
+  if (path === '/api/me') return json(200, { member: null })
+  if (path === '/api/guestboard') return json(200, guestNotes())
+  if (path === '/api/visit' || path === '/api/events') { for await (const _ of req); return res.writeHead(204).end() }
+  if (path === '/api/presence/ticket') return json(404, { error: 'off' })
+  if (path === '/api/wallet/claim') { for await (const _ of req); return res.writeHead(401).end() }
+  if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
+  const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
+  if (artist) { const body = artistPieces(artist[1]); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(404).end() }
+  try {
+    const file = path.startsWith('/pieces/') ? pieceFile(path) : join(root, path)
+    if (!file) throw new Error('not mapped')
+    const data = await readFile(file)
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(data)
+  } catch { res.writeHead(404).end() }
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+const origin = `http://127.0.0.1:${server.address().port}`
+
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+let passed = true
+function check(ok, line) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); passed &&= !!ok; return ok }
+const frames = (page, n) => page.evaluate((n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step() }), n)
+async function press(page, x, y, x2 = x, y2 = y) {
+  await page.mouse.move(x, y); await page.mouse.down(); await frames(page, 2)
+  if (x2 !== x || y2 !== y) { await page.mouse.move(x2, y2, { steps: 6 }); await frames(page, 1) }
+  await page.mouse.up(); await frames(page, 2); await page.waitForTimeout(300)
+}
+async function key(page, k) { await page.keyboard.down(k); await frames(page, 2); await page.keyboard.up(k); await frames(page, 2) }
+async function shot(page, name) { await page.waitForTimeout(350); await page.screenshot({ path: join(out, name) }) }
+
+async function openDefold(query = '') {
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+  page.lines = []
+  page.on('pageerror', (e) => page.lines.push('PAGEERROR ' + e))
+  page.on('console', (m) => { page.lines.push(m.text().trim()); if (/ERROR:SCRIPT|ERROR:GUI/.test(m.text())) page.errors = (page.errors ?? 0) + 1 })
+  await page.goto(`${origin}/${query}`)
+  const end = Date.now() + 25000
+  while (!page.lines.some((l) => /^TM_STATS/.test(l)) && Date.now() < end) await page.waitForTimeout(100)
+  return page
+}
+
+// --- Part 1: the settings panel, beside the web's ------------------------------------------------
+if (want(1)) {
+  const web = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+  await web.goto('http://localhost:3000/museum', { waitUntil: 'load' })
+  await web.waitForTimeout(3500)
+  await web.evaluate(() => document.querySelector('.settings-toggle').click())
+  await web.waitForTimeout(500)
+  await shot(web, 'part1/web-settings.png')
+  await web.close()
+
+  const page = await openDefold()
+  check(page.lines.some((l) => /^TM_BOOT/.test(l)), `the hall starts: ${page.lines.find((l) => /^TM_BOOT/.test(l)) ?? 'none'}`)
+  check(page.lines.some((l) => /^TM_READY/.test(l)), `the ready gate lifts the curtain: ${page.lines.find((l) => /^TM_READY/.test(l)) ?? 'none'}`)
+  check(await page.lines.some((l) => /^TM_INTRO walk/.test(l)), 'the opening intro walks in from the front door')
+  await shot(page, 'part1/defold-intro.png')
+  const introEnd = Date.now() + 8000
+  while (!page.lines.some((l) => /^TM_INTRO done/.test(l)) && Date.now() < introEnd) await page.waitForTimeout(100)
+  check(page.lines.some((l) => /^TM_INTRO done/.test(l)), 'the intro ends at the entrance')
+  check(page.lines.some((l) => /^TM_SWIPE show/.test(l)), 'the swipe hint shows once after the intro')
+  await shot(page, 'part1/defold-swipe-hint.png')
+  const hintShown = page.lines.length
+  await press(page, 300, 500, 100, 500)
+  await page.waitForTimeout(300)
+  check(page.lines.slice(hintShown).some((l) => /^TM_SWIPE hide/.test(l)), 'the hint goes on the first move')
+  await press(page, 358, 32) // the gear
+  await shot(page, 'part1/defold-settings.png')
+  check(await page.lines.some((l) => /TM_AUDIO play click/.test(l)), 'the gear plays the click sound')
+  const before = page.lines.length
+  await press(page, 250, 129.5) // the Account row
+  await page.waitForTimeout(600)
+  check(page.lines.slice(before).some((l) => /^TM_SHEET open account/.test(l)), `the account row opens the sign-in card: ${page.lines.slice(before).find((l) => /^TM_SHEET open/.test(l)) ?? 'none'}`)
+  check(page.lines.slice(before).some((l) => /TM_AUDIO play click/.test(l)), 'the account row plays the click sound')
+  await key(page, 'Escape')
+  await page.waitForTimeout(500)
+  // Escape in the panel: reopen it, close it, then the Account row place must do nothing.
+  await press(page, 358, 32)
+  await key(page, 'Escape')
+  const after = page.lines.length
+  await press(page, 250, 129.5)
+  await page.waitForTimeout(400)
+  check(!page.lines.slice(after).some((l) => /^TM_SHEET open/.test(l)), 'Escape closes the settings panel')
+  // The volume slider: a drag across the track sets it without an error.
+  await press(page, 358, 32)
+  await press(page, 206, 330, 353, 330)
+  check(!(page.errors > 0), 'the volume slider drags without a script error')
+  await shot(page, 'part1/defold-settings-volume.png')
+  await page.close()
+}
+
+// --- Part 2: the opening curtain, beside the web's HallSkeleton -----------------------------------
+if (want(2)) {
+  const web = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+  await web.goto('http://localhost:3000/museum', { waitUntil: 'domcontentloaded' })
+  await web.waitForTimeout(180)
+  await shot(web, 'part2/web-curtain.png')
+  await web.close()
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+  page.lines = []
+  page.on('console', (m) => page.lines.push(m.text().trim()))
+  await page.goto(origin + '/')
+  const boot = Date.now() + 15000
+  while (!page.lines.some((l) => /^TM_BOOT/.test(l)) && Date.now() < boot) await page.waitForTimeout(50)
+  await page.waitForTimeout(250)
+  await shot(page, 'part2/defold-curtain.png')
+  const end = Date.now() + 10000
+  while (!page.lines.some((l) => /^TM_READY/.test(l)) && Date.now() < end) await page.waitForTimeout(100)
+  await page.waitForTimeout(1400)
+  await shot(page, 'part2/defold-open.png')
+  check(page.lines.some((l) => /^TM_READY/.test(l)), 'the curtain opens once the hall is ready')
+  await page.close()
+}
+
+// --- Part 7: the landing page, beside the web's --------------------------------------------------
+if (want(7)) {
+  const web = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+  await web.goto('http://localhost:3000/', { waitUntil: 'load' })
+  await web.waitForTimeout(2200)
+  await shot(web, 'part7/web-landing.png')
+  await web.close()
+  const page = await openDefold()
+  const done = Date.now() + 8000
+  while (!page.lines.some((l) => /^TM_INTRO done/.test(l)) && Date.now() < done) await page.waitForTimeout(100)
+  await press(page, 185, 529) // the front door
+  await page.waitForTimeout(3000)
+  console.log('LANDING ERRORS', page.errors)
+  console.log('LANDING LINES', page.lines.filter((l) => /TM_LANDING|TM_ROOM|TM_DOOR leave|ERROR/.test(l)).slice(-16))
+  await shot(page, 'part7/defold-landing.png')
+  check(page.lines.some((l) => /TM_DOOR leave/.test(l)), 'the front door leaves to the landing page')
+  await press(page, 195, 493) // Create your account
+  await page.waitForTimeout(900)
+  check(page.lines.some((l) => /TM_SHEET open account/.test(l)), `landing sign-up opens the account card: ${page.lines.find((l) => /TM_SHEET open/.test(l)) ?? 'none'}`)
+  await key(page, 'Escape')
+  await page.waitForTimeout(600)
+  await press(page, 195, 438) // Start visit
+  await page.waitForTimeout(1200)
+  check(page.lines.filter((l) => /^TM_ROOM enter hall/.test(l)).length >= 2, 'Start visit goes back into the hall')
+  await page.close()
+}
+
+// --- Part 5: the sideways-phone prompt (html5 only) ----------------------------------------------
+if (want(5)) {
+  const web = await browser.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+  await web.goto('http://localhost:3000/museum', { waitUntil: 'load' })
+  await web.waitForTimeout(2500)
+  await shot(web, 'part5/web-sideways.png')
+  await web.close()
+  const page = await browser.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+  page.lines = []
+  page.on('console', (m) => page.lines.push(m.text().trim()))
+  await page.goto(origin + '/')
+  await page.waitForTimeout(5000)
+  await shot(page, 'part5/defold-sideways.png')
+  check(!page.lines.some((l) => /ERROR:SCRIPT|ERROR:GUI/.test(l)), 'the sideways build has no script error')
+  await page.close()
+}
+
+await browser.close()
+server.close()
+console.log(passed ? 'ALL OK' : 'FAILURES')
+process.exit(passed ? 0 : 1)

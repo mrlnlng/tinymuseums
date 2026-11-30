@@ -96,6 +96,10 @@ const CONTROLS = {
   gem: svg(24, 24, `<circle cx="12" cy="12" r="11" fill="#7a1f3a" stroke="#d9a441" stroke-width="2"/>`),
   'gem-lit': svg(36, 36, `<defs><radialGradient id="g"><stop offset="0.55" stop-color="#ffe7a3" stop-opacity="0.9"/><stop offset="1" stop-color="#ffe7a3" stop-opacity="0"/></radialGradient></defs>` +
     `<circle cx="18" cy="18" r="18" fill="url(#g)"/><circle cx="18" cy="18" r="11" fill="#ffd9ec" stroke="#d9a441" stroke-width="2"/>`),
+  // The entrance mirror uses the web's 64 px cells from its 256 px canvas strip.
+  'room-gem': svg(64, 64, '<circle cx="32" cy="32" r="15" fill="#7a1f3a" stroke="#d9a441" stroke-width="5"/>'),
+  'room-gem-lit': svg(64, 64, '<defs><radialGradient id="h"><stop stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>' +
+    '<rect width="64" height="64" fill="url(#h)"/><circle cx="32" cy="32" r="20" fill="#ffd9ec" stroke="#d9a441" stroke-width="5"/>'),
   // What is kept and what is for sale: the closet's seal and price tag, the mirror's kept dot.
   seal: svg(23, 23, `<defs><radialGradient id="s" cx="0.35" cy="0.3" r="0.75"><stop offset="0" stop-color="#ffe7a3"/><stop offset="0.55" stop-color="#f2c14e"/><stop offset="1" stop-color="#b07a1c"/></radialGradient></defs>` +
     `<circle cx="11.5" cy="11.5" r="11.5" fill="#8a5a12"/><circle cx="11.5" cy="11.5" r="10" fill="url(#s)"/>`),
@@ -122,6 +126,10 @@ const CONTROLS = {
   beacon: svg(64, 64, `<defs><radialGradient id="b" cx="0.5" cy="0.52" r="0.5"><stop offset="0" stop-color="rgb(255,240,190)" stop-opacity="0.42"/>` +
     `<stop offset="0.52" stop-color="rgb(255,228,160)" stop-opacity="0.12"/><stop offset="0.76" stop-color="rgb(255,228,160)" stop-opacity="0"/></radialGradient></defs>` +
     `<ellipse cx="32" cy="33.3" rx="34.6" ry="29.4" fill="url(#b)"/>`),
+  // .atelier-door-glow: an ellipse 50% x 42% at 50% 34% fading out by 72%, in the door's arched box.
+  'door-glow': svg(70, 100, `<defs><radialGradient id="d" gradientUnits="userSpaceOnUse" cx="35" cy="34" r="35" gradientTransform="translate(35 34) scale(1 1.2) translate(-35 -34)">` +
+    `<stop offset="0" stop-color="rgb(255,236,170)" stop-opacity="0.55"/><stop offset="0.72" stop-color="rgb(255,236,170)" stop-opacity="0"/></radialGradient></defs>` +
+    `<path d="M0 34A35 34 0 0 1 70 34L70 92A5.6 8 0 0 1 64.4 100L5.6 100A5.6 8 0 0 1 0 92Z" fill="url(#d)"/>`),
   // .closet-pop: rgb(255 236 170 / 0.4) fading out by 70% of an ellipse (drawn round, stretched to it).
   pop: svg(64, 64, `<defs><radialGradient id="p" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="rgb(255,236,170)" stop-opacity="0.4"/>` +
     `<stop offset="0.7" stop-color="rgb(255,236,170)" stop-opacity="0"/></radialGradient></defs><rect width="64" height="64" fill="url(#p)"/>`),

@@ -35,6 +35,27 @@ test("atelier: the mirror lays out as the web's at 390x844", function()
   near(L.step, 131.7, 0.6, "reflection step")
 end)
 
+test("atelier: the room mirror has the web's four-gem strip", function()
+  local mirror
+  for _, it in ipairs(A.entrance(1.8)) do if it.name == "mirror" then mirror = it end end
+  local gems = A.room_gems(mirror)
+  eq(#gems, 4)
+  near(gems[1].w, mirror.w / 8, 1e-9, "gem cell")
+  near(gems[1].x, mirror.x - 0.375 * mirror.w * 0.5, 1e-9, "first gem")
+  near(gems[4].x, mirror.x + 0.375 * mirror.w * 0.5, 1e-9, "last gem")
+  near(gems[1].y, mirror.y + (0.5 - 0.158) * mirror.h, 1e-9, "strip y")
+  ok(gems[1].z > mirror.z, "over the mirror art")
+end)
+
+test("atelier: the door glow breathes, brightens near and holds still", function()
+  local b, o = A.door_glow(0, false, false)
+  near(b, 1, 1e-9, "breath starts at brightness 1"); near(o, 0.35, 1e-9, "far opacity")
+  near((A.door_glow(1.6, false, false)), 1.5, 1e-9, "far breath peaks at 1.6 s")
+  near((A.door_glow(0.8, true, false)), 1.5, 1e-9, "near breath peaks at 0.8 s")
+  near(select(2, A.door_glow(0, true, false)), 0.85, 1e-9, "near opacity")
+  near((A.door_glow(0.8, true, true)), 1, 1e-9, "reduced motion holds brightness")
+end)
+
 test("atelier: the door, the mirror's glass and the wardrobe answer taps", function()
   local items = A.entrance(1.8)
   -- The web's view at 390x844: camera x -2.26, 108.35 CSS px per unit, the floor 0.7766 of the way down.

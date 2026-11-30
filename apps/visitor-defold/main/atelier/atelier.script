@@ -39,8 +39,8 @@ local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
-local function spawn(it)
-  local id = factory.create("#items", vmath.vector3(it.x or 0, it.y or 0, it.z or 0))
+local function spawn(it, source)
+  local id = factory.create(source or "#items", vmath.vector3(it.x or 0, it.y or 0, it.z or 0))
   local url = msg.url(nil, id, "sprite")
   go.set(url, "size", vmath.vector3(it.w or 1, it.h or 1, 0))
   sprite.play_flipbook(url, it.name or "white")
@@ -54,6 +54,24 @@ local MIRROR_SEEN, CLOSET_SEEN = "tm:atelier:mirror-seen", "tm:atelier:closet-se
 
 -- The tutu fades off its form while worn (atelier.ts update: 0.25 s), and back when given back.
 local function worn_on_stand(self, id) return Wardrobe.is_worn(self.look, id) end
+
+local function paint_room_gems(self)
+  for i, g in ipairs(self.room_gems or {}) do
+    sprite.play_flipbook(g.url, Wardrobe.MIRROR_KINDS[i] == self.look.kind and "room-gem-lit" or "room-gem")
+  end
+end
+
+local function build_room_gems(self)
+  self.room_gems = {}
+  for _, it in ipairs(self.items) do
+    if it.name == "mirror" then
+      for i, r in ipairs(Atelier.room_gems(it)) do
+        self.room_gems[i] = spawn({ name = "room-gem", x = r.x, y = r.y, w = r.w, h = r.h, z = r.z })
+      end
+    end
+  end
+  paint_room_gems(self)
+end
 
 local function build_glints(self)
   local G = Atelier.glints()
@@ -110,6 +128,15 @@ local function update_scenery(self, dt)
       go.set_rotation(vmath.quat_rotation_z(-turn), s.id)
     end
   end
+  local g = self.door_glow
+  if g then
+    local near = self.t ~= nil and math.abs(self.t.x - g.x) < Atelier.DOOR_NEAR
+    local brightness, target = Atelier.door_glow(t, near, still)
+    -- transition: opacity 400ms between far (0.35) and near (0.85).
+    local step = dt * (0.85 - 0.35) / 0.4
+    self.door_alpha = self.door_alpha + math.max(-step, math.min(step, target - self.door_alpha))
+    go.set(g.url, "tint", vmath.vector4(brightness, brightness, brightness, self.door_alpha))
+  end
   local w = Session.wallet
   local kept = Owned.ready(w) and Owned.owns(w, Atelier.SEAL.id) and not worn_on_stand(self, "tutu")
   go.set(self.seal.url, "tint.w", kept and 1 or 0)
@@ -128,6 +155,7 @@ local function adopt(self, member, doc)
   self.look = Wardrobe.look_of(doc)
   self.visitor:wear(self.look)
   self.reflection:wear(self.look)
+  paint_room_gems(self)
   for _, p in ipairs(self.pieces) do p.shown = worn_on_stand(self, p.id) and 0 or 1 end
   msg.post(KEEPS, "look", self.look)
   probe("TM_ATELIER wear " .. look_line(self.look))
@@ -190,6 +218,7 @@ local function wear(self, look, change)
   self.look = Wardrobe.look_of(doc)
   self.visitor:wear(self.look)
   self.reflection:wear(self.look)
+  paint_room_gems(self)
   msg.post(KEEPS, "look", self.look)
   if change then
     play(CHANGE_SOUND[change])
@@ -342,8 +371,17 @@ function init(self)
       end
     end
   end
+  -- atelier.ts doorGlows: a screen-blended halo 1.15 times the door's width (aspect kept), over the door.
+  for _, it in ipairs(self.items) do
+    if it.tap == "door" then
+      self.door_glow = spawn({ name = "door-glow", x = it.x, y = it.y, w = it.w * 1.15, h = it.h * 1.15, z = it.z + 0.01 }, "#glows")
+      self.door_glow.x, self.door_alpha = it.x, 0.35
+      go.set(self.door_glow.url, "tint.w", self.door_alpha)
+    end
+  end
   self.mirror_seen, self.closet_seen = OutfitStore.flag(MIRROR_SEEN), OutfitStore.flag(CLOSET_SEEN)
   build_glints(self)
+  build_room_gems(self)
   -- The title and plaque: label text in its font's units, scaled to the web's font size in world units.
   for _, words in ipairs({ { "title", Atelier.TITLE, 48, false }, { "plaque", Atelier.PLAQUE, 32, true } }) do
     local id, spec, px, upper = words[1], words[2], words[3], words[4]

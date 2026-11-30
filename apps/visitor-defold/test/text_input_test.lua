@@ -8,6 +8,21 @@ local BOX = { x = 1, y = 2, w = 3, h = 4, px = 16, line_height = "1.2", color = 
 
 local function has(s, part) ok(s:find(part, 1, true), part .. " in " .. s) end
 
+test("text input: the installed-app cursor inserts, moves by character and backspaces where it sits", function()
+  local text, cursor = "abc", 4
+  text, cursor = T.insert(text, 2, "XY", 10); eq(text, "aXYbc"); eq(cursor, 4)
+  text, cursor = T.insert(text, cursor, "é", 10); eq(text, "aXYébc"); eq(cursor, 5)
+  eq(T.move(text, cursor, "left"), 4); eq(T.move(text, cursor, "right"), 6)
+  eq(T.move(text, cursor, "home"), 1); eq(T.move(text, 3, "end"), 7)
+  eq(T.prefix("aébc", 3), "aé")
+  text, cursor = T.backspace_at("aébc", 3); eq(text, "abc"); eq(cursor, 2)
+  eq(T.backspace_at("abc", 1), "abc")
+  text, cursor = T.insert("abc", 2, "12", 5); eq(text, "a12bc"); eq(cursor, 4)
+  eq(T.insert("abc", 4, "x", 3), "abc")
+  local widths = { 0, 5, 11 }
+  eq(T.cursor_at("ab", 6, function(prefix) return widths[#prefix + 1] or 99 end), 2)
+end)
+
 test("text input: the page's fields are made once per group and id, laid over the canvas", function()
   local js = T.place_js("tm-gb", FIELDS, { message = BOX, name = BOX }, true, "message")
   has(js, 'f("tm-gb-message","textarea")'); has(js, 'f("tm-gb-name","input")')

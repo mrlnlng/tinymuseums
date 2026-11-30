@@ -69,4 +69,15 @@ function M.layout(screen_w, screen_h, steps, lines)
   return { scale = chosen, x = screen_w / 2 - booth.w * chosen / 2, y = top, booth = booth }
 end
 
+-- HelpGuide's booth drop-in, motion's { type: 'spring', bounce: 0.18, duration: 0.5 }: damping ratio
+-- 1 - bounce, and a frequency that settles the envelope to 0.1% by the duration. 0 at t = 0, 1 at rest.
+M.SPRING = { bounce = 0.18, duration = 0.5, from_y = -28 }
+function M.spring(t)
+  if t >= M.SPRING.duration then return 1 end
+  local zeta = 1 - M.SPRING.bounce
+  local w0 = math.log(1000) / (zeta * M.SPRING.duration)
+  local wd = w0 * math.sqrt(1 - zeta * zeta)
+  return 1 - math.exp(-zeta * w0 * t) * (math.cos(wd * t) + zeta * w0 / wd * math.sin(wd * t))
+end
+
 return M

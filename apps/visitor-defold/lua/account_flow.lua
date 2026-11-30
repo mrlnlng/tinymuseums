@@ -22,6 +22,7 @@ M.NAME_ERRORS = {
 M.NO_RESET = "There's no password reset yet \226\128\148 if you forget it, this account can't be recovered."
 M.PRIVACY = "Your email and the things you save here. Other visitors see your character and name while you're here; where you walk isn't kept."
 M.IN_BROWSER = "You'll finish in your browser, then come back here."
+M.WARNING = "Some of your saved things haven't reached the server yet \226\128\148 continuing would lose them."
 
 -- core presence/names.ts: a device's generated name.
 M.ADJECTIVES = {
@@ -55,11 +56,13 @@ local function field(placeholder, opts)
   return f
 end
 
--- seed: this device's name seed (nil until presence makes one).
-function M.new(native, mode, seed)
+-- seed: this device's name seed (nil until presence makes one). alone: the presence save's Walk alone.
+-- home: opened by the house while signed out (HomeSignIn.tsx): the room notice before the sign-in form.
+function M.new(native, mode, seed, alone, home)
   return {
     native = native, mode = mode or "sign-in", view = "menu", member = nil, loading = true, seed = seed,
-    name = nil, busy = false, error = nil, notice = nil,
+    walk_alone = alone == true, home = home == true, from_home = home == true,
+    name = nil, busy = false, error = nil, notice = nil, balance = nil, pending = nil, pending_writes = 0,
     fields = {
       email = field("Email", { keyboard = "email", max = 320 }),
       password = field("Password", { secret = true, max = 128 }),
@@ -73,12 +76,14 @@ end
 
 local function note(text) return { kind = "note", text = text } end
 local function btn(label, action, style, disabled) return { label = label, action = action, style = style or "pink", disabled = disabled } end
+local function walk(s) return { kind = "walk", text = "Walk alone", alone = s.walk_alone, action = "walk_alone" } end
 
 local function name_note(s, guest)
   local name = guest and s.seed and M.name_from_seed(s.seed) or s.name
   if not name then return nil end
-  return note(guest and ("In the museum you're " .. name .. ". With an account you can choose your own name.")
-    or ("In the museum you're " .. name .. "."))
+  -- AccountSheet draws the name in <strong>, so it is split out and drawn bold.
+  return { kind = "note_name", prefix = "In the museum you're ", name = name,
+    suffix = guest and ". With an account you can choose your own name." or "." }
 end
 
 local function push(list, item) if item then list[#list + 1] = item end end
@@ -90,10 +95,27 @@ function M.items(s)
     push(items, { kind = "title", text = "Your account" })
     return items
   end
+  if s.pending then
+    -- AccountSheet's DIRTY_WARNING card before a sign-out or delete with writes still out.
+    push(items, { kind = "title", text = "Not saved yet" })
+    push(items, note(M.WARNING))
+    push(items, { kind = "actions", buttons = { btn("Cancel", "cancel_pending", "quiet"), btn("Continue anyway", "continue_pending", "pink") } })
+    return items
+  end
   if not s.member then
     local create = s.mode == "create"
+    if s.home and not create then
+      -- HomeSignIn.tsx "home": the room notice, then the sign-in form.
+      push(items, { kind = "title", text = "Sign in to get your own room" })
+      push(items, note("Your room is a cozy corner of the museum for the things you collect. Sign in or make an account to open it."))
+      push(items, { kind = "actions", buttons = { btn("Open account", "open_account", "pink") } })
+      push(items, { kind = "switch", text = "Back to the museum", action = "close" })
+      return items
+    end
     push(items, { kind = "title", text = create and "Create account" or "Sign in" })
     push(items, name_note(s, true))
+    -- AccountSheet: sign-in only, and not the browser hand-off an installed app shows.
+    if not create and not s.native then push(items, walk(s)) end
     if s.native then
       push(items, note(M.IN_BROWSER))
     else
@@ -109,7 +131,10 @@ function M.items(s)
   end
   push(items, { kind = "title", text = "Your account" })
   if s.member.email ~= "" then push(items, { kind = "email", text = s.member.email }) end
+  -- Purse.tsx: a member's stamp balance, when the wallet knows it.
+  if type(s.balance) == "number" then push(items, { kind = "purse", balance = s.balance }) end
   push(items, name_note(s, false))
+  if s.view == "menu" then push(items, walk(s)) end
   if s.notice then push(items, note(s.notice)) end
   if s.error then push(items, { kind = "error", text = s.error }) end
   local busy = s.busy
@@ -117,6 +142,8 @@ function M.items(s)
     push(items, { kind = "stack", items = {
       { kind = "button", button = btn("Change name", "view_name", "quiet", busy or s.name == nil) },
       { kind = "button", button = btn("Change password", "view_password", "quiet", busy) },
+      -- Owner decision 2026-11-29: the Defold player adds an export the web does not have.
+      { kind = "button", button = btn("Export my data", "export", "quiet", busy) },
       { kind = "button", button = btn("Sign out", "sign_out", "quiet", busy) },
       { kind = "button", button = btn("Delete account", "view_delete", "danger", busy) },
       { kind = "switch", text = "Close", action = "close" },
@@ -167,6 +194,18 @@ M.json_string = json_string
 
 local function clear_message(s) s.error = nil end
 
+-- The warning only covers saved things still in flight or queued (main/sheets asks Net.pending_writes()).
+function M.set_pending(s, n) s.pending_writes = n or 0 end
+
+local function sign_out_request(s)
+  if s.native then return { sign_out = true } end
+  return { kind = "sign_out", request = { method = "POST", path = "api/me/sign-out", body = "{}" } }
+end
+
+local function delete_request(s)
+  return { kind = "delete", request = { method = "POST", path = "api/me/delete", body = ('{"password":%s}'):format(json_string(s.fields.delete.text)) } }
+end
+
 -- A button's action. Returns what the sheet must do: nil (redrawn), { close = true }, { browser = "sign-in" |
 -- "create" } for a native guest, { sign_out = true } for a native member (main/account/account.script), or
 -- { request = { method, path, body }, kind } to send and hand back to M.answer.
@@ -176,6 +215,13 @@ function M.act(s, action, random_seed)
   if s.busy then return nil end
   if action == "switch_mode" then
     s.mode = s.mode == "create" and "sign-in" or "create"; clear_message(s)
+  elseif action == "open_account" then
+    s.home = false
+    s.mode = "sign-in"
+    clear_message(s)
+  elseif action == "walk_alone" then
+    s.walk_alone = not s.walk_alone
+    return { alone = s.walk_alone }
   elseif action == "menu" then
     s.view = "menu"; clear_message(s)
   elseif action == "view_name" then
@@ -186,9 +232,23 @@ function M.act(s, action, random_seed)
     s.view = "delete"; clear_message(s)
   elseif action == "sign_out" then
     clear_message(s)
-    if s.native then return { sign_out = true } end
+    if (s.pending_writes or 0) > 0 then s.pending = { kind = "sign_out" }; return nil end
+    if not s.native then s.busy = true end
+    return sign_out_request(s)
+  elseif action == "cancel_pending" then
+    s.pending = nil
+  elseif action == "continue_pending" then
+    local p = s.pending
+    s.pending = nil
+    if not p then return nil end
     s.busy = true
-    return { kind = "sign_out", request = { method = "POST", path = "api/me/sign-out", body = "{}" } }
+    if p.kind == "sign_out" then return sign_out_request(s) end
+    return delete_request(s)
+  elseif action == "export" then
+    clear_message(s)
+    s.busy = true
+    s.notice = nil
+    return { kind = "export", request = { method = "GET", path = "api/me/export" } }
   elseif action == "reroll" then
     s.busy = true; clear_message(s)
     return { kind = "name", request = { method = "PUT", path = "api/me/name", body = ('{"seed":%d}'):format(random_seed) } }
@@ -208,7 +268,8 @@ function M.act(s, action, random_seed)
       return { kind = "password", request = { method = "POST", path = "api/me/password",
         body = ('{"current":%s,"next":%s}'):format(json_string(F.current.text), json_string(F.next.text)) } }
     elseif s.view == "delete" then
-      return { kind = "delete", request = { method = "POST", path = "api/me/delete", body = ('{"password":%s}'):format(json_string(F.delete.text)) } }
+      if (s.pending_writes or 0) > 0 then s.pending = { kind = "delete" }; s.busy = false; return nil end
+      return delete_request(s)
     end
     s.busy = false
   end
@@ -266,6 +327,9 @@ function M.answer(s, kind, status, body)
     s.error = M.DELETE_FAILED; return "error"
   elseif kind == "sign_out" then
     return "member_changed"
+  elseif kind == "export" then
+    if status == 200 then return "confirm" end
+    s.error = M.FAILED; return "error"
   end
   return nil
 end

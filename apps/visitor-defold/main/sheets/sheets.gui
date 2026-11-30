@@ -7,9 +7,21 @@ fonts {
   name: "ui"
   font: "/main/sheets/ui.font"
 }
+fonts {
+  name: "bold"
+  font: "/main/sheets/bold.font"
+}
 textures {
   name: "sheets"
   texture: "/main/sheets/sheets.atlas"
+}
+textures {
+  name: "presence"
+  texture: "/main/presence/presence.atlas"
+}
+textures {
+  name: "economy"
+  texture: "/main/gui/economy.atlas"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT

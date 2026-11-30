@@ -136,6 +136,20 @@ for (let y = 0; y < focusSize; y++) for (let x = 0; x < focusSize; x++) {
   focusPixels[i + 3] = Math.round(255 * a)
 }
 await save('focus', sharp(focusPixels, { raw: { width: focusSize, height: focusSize, channels: 4 } }))
+// Leaderboard medals (.pond-room-board-medal is-gold/-silver/-bronze): metal coins lit from the top left,
+// a darker lip at the bottom and a 1 px rim; ranks past three on a plain cream disc. 24 px drawn at 4x.
+const medal = (id, stops, lip, rim) => save(id, sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 26 26" width="104" height="104">
+  <defs><linearGradient id="m" gradientTransform="rotate(70 0.5 0.5)">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>
+  <clipPath id="c"><circle cx="12" cy="12" r="12"/></clipPath></defs>
+  ${rim ? `<circle cx="12" cy="12" r="12.5" fill="${rim}"/>` : ''}<circle cx="12" cy="12" r="12" fill="url(#m)"/>
+  <g clip-path="url(#c)"><path d="M-1 22 H25 V26 H-1 Z" fill="${lip}"/><circle cx="12" cy="10" r="12" fill="url(#m)"/></g></svg>`)))
+await medal('medal-gold', [[0, '#fff3bd'], [0.58, '#edc557'], [1, '#cf9c26']], 'rgb(120 80 10 / 0.3)', '#b8871f')
+await medal('medal-silver', [[0, '#f7f8fa'], [0.58, '#cfd6de'], [1, '#9fa9b5']], 'rgb(70 80 92 / 0.24)', '#939daa')
+await medal('medal-bronze', [[0, '#f6d3b0'], [0.58, '#d79a5f'], [1, '#aa6d34']], 'rgb(90 50 18 / 0.28)', '#9a622f')
+await medal('medal-plain', [[0, '#f0e2d0'], [1, '#f0e2d0']], 'rgb(109 64 46 / 0.18)', null)
+// The worm's Free badge (.pond-room-bait-free): a dashed green pill, 55x32, open inside.
+await save('free-pill', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 55 32" width="220" height="128">
+  <rect x="1" y="1" width="53" height="30" rx="15" fill="none" stroke="#6fa77e" stroke-width="2" stroke-dasharray="5 3.4"/></svg>`)))
 // A plain white square, tinted for fills (the grass below the painting, meters, panels).
 await save('white', sharp({ create: { width: 8, height: 8, channels: 4, background: '#ffffff' } }))
 
@@ -265,7 +279,7 @@ atlas('pond_fish.atlas', ['fish-pond-sign', 'fish-score-sign', 'fish-bucket', 'f
   'fish-fishing-hat', 'fish-splash', 'fish-net', 'species-star-snapper', 'species-crab', 'species-puffer', 'species-blobfish',
   ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays', 'icon-tool', 'icon-album', 'icon-camera', 'icon-close', 'ring',
   ...Object.keys(EMOJI).map((e) => `emoji-${e}`), 'icon-gear', 'icon-target', 'icon-rod-disc', 'pearl-ui', 'fish-shadow', 'reel-fish', 'reel-goal',
-  'check', 'bubble', 'scoop-spot', 'chest', 'reveal-dim', 'focus'])
+  'check', 'bubble', 'scoop-spot', 'chest', 'reveal-dim', 'focus', 'medal-gold', 'medal-silver', 'medal-bronze', 'medal-plain', 'free-pill'])
 
 // The room's panels (pondroom PondPanels.tsx and its panels): the rules board, the three cards' painted chrome
 // as the web's CSS draws it (frame, wood header, rules and bands, with every word and control hidden), baked

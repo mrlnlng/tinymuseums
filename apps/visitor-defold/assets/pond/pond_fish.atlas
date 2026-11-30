@@ -202,6 +202,21 @@ images {
 images {
   image: "/assets/pond/focus.png"
 }
+images {
+  image: "/assets/pond/medal-gold.png"
+}
+images {
+  image: "/assets/pond/medal-silver.png"
+}
+images {
+  image: "/assets/pond/medal-bronze.png"
+}
+images {
+  image: "/assets/pond/medal-plain.png"
+}
+images {
+  image: "/assets/pond/free-pill.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

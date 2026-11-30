@@ -45,8 +45,14 @@ local function paint(self)
   if self.failed then
     -- .hall-error: "Monets Lily Pond could not open. Back to the museum", the link back.
     p:box({ x = 0, y = 0, w = W, h = H }, hex(0xfff1d2), 0)
-    local s = P.POND_NAME .. " could not open. Back to the museum"
-    p:text(s, W / 2, H - 34, 16, { font = "ui", pivot = "c", color = hex(0xc22252), wrap = W - 32 })
+    -- PondRoom.tsx: body type in the script colour; only the link goes back.
+    local lead, link = P.POND_NAME .. " could not open. ", "Back to the museum"
+    local lw, kw = p:width(lead, 16), p:width(link, 16)
+    local x0, y = W / 2 - (lw + kw) / 2, H - 24 - 11
+    p:text(lead, x0, y, 16, { pivot = "w", color = hex(0xc22252) })
+    p:text(link, x0 + lw, y, 16, { pivot = "w", color = hex(0xc22252), underline = true })
+    if not self.link_box then probe(("TM_POND error_link %d %d"):format(math.floor(x0 + lw + kw / 2), math.floor(y))) end
+    self.link_box = { x = x0 + lw - 6, y = y - 20, w = kw + 12, h = 40 }
     return p
   end
   if not self.gone then
@@ -166,10 +172,12 @@ function on_message(self, message_id, message)
   end
 end
 
--- While it is up the curtain takes every input; on the error, a tap goes back to the museum.
+-- While it is up the curtain takes every input; on the error, a tap on the link goes back to the museum.
 function on_input(self, action_id, action)
   if self.gone and not self.failed then return false end
-  if self.failed and action_id == PRESS and action.released then
+  local r = self.link_box
+  local x, y = action.x or 0, self.H - (action.y or 0)
+  if self.failed and action_id == PRESS and action.released and r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then
     Session.from = "pond"
     Session.enter("hall")
   end

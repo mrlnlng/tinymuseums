@@ -236,10 +236,10 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Greets the player once per visit; work and meet emotes | wander.ts | lua/npc_wander.lua, main/npcs/emotes.lua | done | | npc_wander_test "greets only when the player enters range..." | |
 | Places: paintings, desks, boards, seat, doors | npcs/places.ts, room-places.ts | lua/npc_places.lua | done | | npc_places_test (4 tests) | |
 | Walk/idle sheets streamed as each nears view; floor shadows | npc-layer.ts:150 | main/npcs/npcs.script | done | | smoke "TM_NPC ready" | |
-| New cast sheets (Bram colourways, Percy spruce/white) | public/assets/npcs/ (untracked) | - | missing | S | | Untracked web assets; check if cast.ts uses them yet |
-| Fade in/out (250 ms) entering side rooms | npc-layer.ts | lua/npc_layer.lua:22 | missing | S | | Shortcut comment |
-| Reduced motion holds idle cels still | npc-layer.ts:133 | lua/npc_layer.lua `still` (not passed) | partial | S | | npcs.script never passes `still` |
-| NPCs in atelier, pond, personal rooms | rooms/*/room.ts npc | - | missing | M | | |
+| New cast sheets (Bram colourways, Percy spruce/white) | public/assets/npcs/ (untracked) | lua/npc_cast.lua, tools/export-npcs.mjs | done | S | cast.ts names only `npcs/bram-walk` and `npcs/percy-walk` (grep) | The colourway PNGs are not referenced on gamma, so the game keeps the base sheets; none of the PNGs were committed from apps/web. |
+| Fade in/out (250 ms) entering side rooms | npc-layer.ts FADE_MS | lua/npc_layer.lua | done | S | npc_layer_test "a side room fades a face in over 250 ms; the hall draws it at once" | Residents and wanderers fade over 250 ms in atelier/pond/personal; the hall draws them at once. |
+| Reduced motion holds idle cels still | npc-layer.ts:133 | lua/npc_layer.lua, main/npcs/npcs.script, lua/motion.lua | done | S | npc_layer_test "...still"; motion_test; lab-motion still.png | npcs.script passes `still` from lua/motion.lua and re-reads the media query every second. |
+| NPCs in atelier, pond, personal rooms | rooms/*/room.ts npc | lua/npc_places.lua, main/npcs/npcs.script, main/{atelier,pond,room} collections | done | M | npc_places_test (3 new); lab-atelier "an NPC stands in the atelier"; pond-lab "an NPC stands in the pond" | Pond NPCs walk in depth with the web's scale and lift; a personal room lists the furniture it actually stands. |
 | Door guides standing at their doors | hall/scene/door-guide.ts | lua/guide_talk.lua, main/npcs/npcs.script | done | M | lab-hall "the guided door does not open" | See hall |
 
 ### Audio
@@ -251,11 +251,11 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | First run imports the web's `tm_sound`/`tm_volume` | useBackgroundMusic.ts | audio.script:28 | done | | audio_test "...the web player's settings import" | |
 | 24 effects at their own levels | useSoundEffects.ts:9 | main/audio/effects.lua | done | | smoke `TM_AUDIO play` | |
 | Hall music: fades in to 0.38 of volume, pauses on blur/hidden, resumes | useBackgroundMusic.ts | lua/audio.lua music_step | done | | audio_test "music waits for the gesture, then fades in..." | |
-| Atelier track | SoundProvider.tsx:21 | - | missing | S | | Atelier never posts `music` |
-| Pond and room tracks | SoundProvider.tsx:22 | pond.script:186, room.script:251 | partial | S | | Posted, but only `hall` is exported (main/audio/music.lua), so silent |
-| Footsteps loop while walking | useSoundEffects.ts:45 setWalking | - | missing | S | | |
+| Atelier track | SoundProvider.tsx:21 | main/atelier/atelier.script, main/audio/audio.script, tools/export-audio.mjs | done | S | lab-atelier "the atelier asks for its own track", "the page plays the atelier track" | Exported to assets/audio/music/atelier.ogg and fetched as page audio on html5; not in the first download. |
+| Pond and room tracks | SoundProvider.tsx:22 | main/pond/pond.script, main/room/room.script, main/audio/audio.script, tools/export-audio.mjs | done | S | pond-lab "the pond track plays as page audio"; lab-atelier atelier track | atelier/pond/room.ogg are served beside the bundle and fetched when each room loads; the hall track stays in the archive. Native has no room tracks yet. |
+| Footsteps loop while walking | useSoundEffects.ts:45 setWalking | lua/audio.lua walking, main/audio/audio.script, main/{hall,atelier,pond,room} scripts | done | S | audio_test "footsteps run only above the walking speed and on the floor"; lab-motion "walking starts the footsteps loop" | The loop stops on a jump, a stop, mute and a hidden page; WALKING_SPEED 0.12 as stage.ts. |
 | Click on any clickable button (global) | useSoundEffects.ts:248 | per-GUI `play` calls | partial | S | | HUD gear/rows and viewer steps play nothing |
-| Music held while another player (pond iPod) plays | SoundProvider.tsx:63 holdMusic | - | missing | S | | Pond Ipod not built |
+| Music held while another player (pond iPod) plays | SoundProvider.tsx:63 holdMusic | lua/audio.lua set_held, main/audio/audio.script, main/pond/camera.gui_script | done | S | audio_test "holdMusic fades the track out..."; pond-lab "the pond track is held while it plays", "the pond track comes back" | The dock plays pond-song.ogg and holds the pond track; the progress bar and seeking are not ported. |
 | Jump sound once per jump that leaves the floor | stage.ts | hall.script:535 | done | | | |
 
 ### Settings
@@ -281,9 +281,9 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Artist index nav ("Artists in the museum", links) for crawlers/readers | app/museum/(hall)/page.tsx:27 | - | missing | S | | |
 | Every button has an accessible name (aria-label) | all components | - | missing | M | | Canvas GUI; needs a DOM mirror on html5 |
 | Keyboard focus/Tab through buttons; modal focus trap | shared/hooks/useModalFocus.ts | sheets only (`tab`) | partial | M | | Only sheet fields tab |
-| Reduced motion (intro, petals, ambience, NPCs, close-ups) | 18 files use prefers-reduced-motion | - | missing | S | | |
+| Reduced motion (intro, petals, ambience, NPCs, close-ups) | 18 files use prefers-reduced-motion | lua/motion.lua, main/npcs/npcs.script, main/atelier/atelier.script, main/pond/pond.script | partial | S | motion_test; lab-motion still.png / moving.png | Done for NPCs, the atelier's glints and piece fades, and the pond's ripples, sparkles and gate sign. Still theirs: main/hall.script:693 (View.still), lua/hall_fx.lua (petals/ambience), landing and mini-games. |
 | Open piece read out in the viewer | Walkthrough.tsx | - | missing | S | | MIGRATION not-done |
-| Status announcements (keep stamps, loading, guide lines) | AtelierKeeps.tsx:236, GuideTalk.tsx:49, AtelierLoading.tsx:17 | - | missing | S | | |
+| Status announcements (keep stamps, loading, guide lines) | AtelierKeeps.tsx:236, GuideTalk.tsx:49, AtelierLoading.tsx:17 | lua/announce.lua, main/audio/audio.script, main/atelier/atelier.script, main/pond/pond.script, main/gui/guidetalk.gui_script | done | S | announce_test; lab-atelier "the loading curtain is announced", "the keep stamp is announced"; lab-hall "the guide line is announced" | One html5 role=status aria-live=polite region (off-screen); native prints the same text. |
 
 ### Onboarding / first visit
 
@@ -303,13 +303,13 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 |---|---|---|---|---|---|---|
 | Hall fails to start: message (role=alert) | Museum.tsx:194, stage.ts:222 | - | missing | S | | |
 | Offline start: hall still walks on bundled first page and doors | - (web needs the server) | main/hall.script:466, hall-pages/ | done | | smoke run without art ("404 for ...") | Defold better than web |
-| A page that fails is retried/skipped without breaking the walk | slice.ts | hall.script:166 page_failures | partial | S | | Retry policy not checked |
+| A page that fails is retried/skipped without breaking the walk | slice.ts; rooms/hall/room.ts fetchNextSlice | lua/net.lua page_retry_delay, main/hall.script request_page | done | S | net_test "a failed hall page retries in 0.5 s doubling..."; lab-hall-retry 1009 ms | 500 ms doubling, cap 10 s, reset by a page that lands; the visitor keeps walking. |
 | A painting that fails to load keeps its empty frame | hall/scene/placeholder.ts | lua/art.lua | done | | art_test "queue: failures are terminal and never retried" | |
 | An expired session token signs the app out | member-session.ts | hall.script:368 | done | | | |
 | HTTP retry rules per route (safe GETs back off) | shared/lib/* | lua/net.lua | done | | net_test | |
 | Keep stamp failure: error sound | AtelierKeeps.tsx:146 | keeps.gui_script:236 | done | | | |
 | Presence lost: "Finding the other visitors…", reconnect with a fresh ticket | ChatButton.tsx:194 | chat.lua:161, lua/presence.lua | done | | presence_test "reconnect takes a fresh ticket" | |
-| Slow/metered connection defers optional prefetch | shared/lib/connection.ts | - | missing | S | | |
+| Slow/metered connection defers optional prefetch | shared/lib/connection.ts | lua/connection.lua, main/npcs/npcs.script | partial | S | connection_test; lab-motion "a metered connection defers the optional NPC prefetch" | The game's optional prefetch is the NPC sheet a screen ahead; art and pages the visitor needs are never deferred. Frame preloading has no Defold equivalent. |
 | Service worker caches versioned media | public/sw.js, ServiceWorker.tsx | - | n/a-native | | | Proposal: installed apps cache differently; html5 build could keep the SW |
 | "Turn your phone upright" prompt for sideways phones (html5) | ScreenChrome.tsx:57 | - | missing | S | | Owner: port to the html5 build (native locks orientation) |
 
@@ -709,7 +709,7 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 | Pearl purse on the bank (members) | `pr/PondHud.tsx` | main/pond/hud.gui_script | done | S | lab: scripts/pond-lab.mjs (P2b); pair room-hud | |
 | HUD hidden while fishing | PondRoom | fishing.gui_script posts HUD `cover` | done | | | |
 | Big-catch ticker: poll feed 15 s, legendary/prismatic toasts 4 s, recent legendary on arrival | `pr/PondTicker.tsx`, `api/feed` | main/pond/hud.gui_script | done | S | lab: scripts/pond-lab.mjs (P2b) "toasted on arrival" | Web shot caught no toast |
-| Pond music track | `features/audio` track "pond" | pond.script posts `music {track="pond"}` but no `music-pond` sound | partial | S | | audio.script drops unknown tracks; asset not bundled (MIGRATION: ~8 MB deferred) |
+| Pond music track | `features/audio` track "pond" | main/pond/pond.script, main/audio/audio.script | done | S | pond-lab "the pond track plays as page audio" | assets/audio/music/pond.ogg is fetched when the room loads; the track is page audio on html5, not in the archive. |
 
 ### Pond: camera, album, gadgets
 

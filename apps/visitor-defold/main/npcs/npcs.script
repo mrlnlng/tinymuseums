@@ -7,8 +7,14 @@ local Layer = require "lua.npc_layer"
 local Places = require "lua.npc_places"
 local Camera = require "lua.camera"
 local Art = require "lua.art"
+local Motion = require "lua.motion"
+local Connection = require "lua.connection"
+local Atelier = require "lua.atelier"
+local W = require "lua.pondwalk"
+local Floor = require "lua.floor"
 local Session = require "main.session"
 local Site = require "main.site"
+local Here = require "main.presence.here"
 local emotes = require "main.npcs.emotes"
 
 local WPP = Cast.WORLD_PER_PX
@@ -88,11 +94,15 @@ end
 local function draw(self, d, cam_x, vw, ppu)
   local v = view_of(self, d.id)
   v.drawn = true
-  local anchor_dx = (Cast.FRAME.width / 2 - Cast.member(d.id).anchorX) * WPP
-  local reach = math.max(Cast.member(d.id).anchorX, Cast.FRAME.width - Cast.member(d.id).anchorX) * WPP
+  local scale = d.scale or 1
+  local cel_w, cel_h = CEL_W * scale, CEL_H * scale
+  local anchor_dx = (Cast.FRAME.width / 2 - Cast.member(d.id).anchorX) * WPP * scale
+  local reach = math.max(Cast.member(d.id).anchorX, Cast.FRAME.width - Cast.member(d.id).anchorX) * WPP * scale
   local dx = d.x - cam_x
-  -- Warm the sheets a screen ahead of the sprite in either direction.
-  if not v.loading and self.art_base and math.abs(dx) - reach <= 1.5 * vw then load_sheets(self, v) end
+  -- Warm the sheets a screen ahead of the sprite in either direction; on a slow or metered connection
+  -- that optional warm-up waits until the sprite is on screen (connection.ts deferPrefetch).
+  local ahead = self.defer_prefetch and 0 or 1.5 * vw
+  if not v.loading and self.art_base and math.abs(dx) - reach <= ahead then load_sheets(self, v) end
   if not v.ready or math.abs(dx) - reach > vw / 2 then return hide(v) end
 
   local anim = d.sheet .. d.cel
@@ -103,11 +113,16 @@ local function draw(self, d, cam_x, vw, ppu)
   end
   if v.anim ~= anim then v.anim = anim; sprite.play_flipbook(v.body.url, "c" .. d.cel) end
   if v.facing ~= d.facing then v.facing = d.facing; sprite.set_hflip(v.body.url, d.facing < 0) end
-  go.set(v.body.url, "size", vmath.vector3(CEL_W, CEL_H, 0))
+  go.set(v.body.url, "size", vmath.vector3(cel_w, cel_h, 0))
   -- The sheet's anchor (feet) stands at x; mirroring about the cel's centre moves it, so move back.
-  local floor = d.floor_y or FLOOR_Y
-  go.set_position(vmath.vector3(d.x + d.facing * anchor_dx, floor + (Cast.FRAME.height / 2 - (Cast.FRAME.height - Cast.FRAME.anchorY)) * WPP, Z.body), v.body.id)
-  go.set_position(vmath.vector3(d.x, floor, Z.shadow), v.shadow.id)
+  local floor = (d.floor_y or FLOOR_Y) + (d.lift or 0)
+  local front = d.front
+  local z_body, z_shadow = front and 0.72 or Z.body, front and 0.71 or Z.shadow
+  go.set_position(vmath.vector3(d.x + d.facing * anchor_dx, floor + (Cast.FRAME.height / 2 - (Cast.FRAME.height - Cast.FRAME.anchorY)) * WPP * scale, z_body), v.body.id)
+  go.set_position(vmath.vector3(d.x, floor, z_shadow), v.shadow.id)
+  go.set(v.shadow.url, "size", vmath.vector3(cel_w * 0.6, cel_w * 0.18, 0))
+  go.set(v.body.url, "tint.w", d.opacity or 1)
+  go.set(v.shadow.url, "tint.w", d.opacity or 1)
   if not v.body.on then probe(("TM_NPC shown %s %.2f"):format(d.id, d.x)) end
   show(v.body, true); show(v.shadow, true)
 
@@ -117,32 +132,71 @@ local function draw(self, d, cam_x, vw, ppu)
     return
   end
   local bw, bh = (e.w - 2 * BADGE_PAD) / ppu, (e.h - 2 * BADGE_PAD) / ppu
+  -- A still device shows the badge without its pop (npc-layer.ts only adds the class when motion runs).
+  local still = Motion.still(self.motion)
   if v.emote ~= d.emote then
     v.emote = d.emote
     sprite.play_flipbook(v.badge.url, e.image)
     go.set(v.badge.url, "size", vmath.vector3(e.w / ppu, e.h / ppu, 0))
-    -- museum.css npc-emote-pop: 220 ms from 0.7 scale and clear.
-    go.set_scale(0.7, v.badge.id)
-    go.animate(v.badge.id, "scale", go.PLAYBACK_ONCE_FORWARD, 1, go.EASING_OUTBACK, 0.22)
-    go.set(v.badge.url, "tint.w", 0)
-    go.animate(v.badge.url, "tint.w", go.PLAYBACK_ONCE_FORWARD, 1, go.EASING_OUTQUAD, 0.22)
+    if still then
+      go.set_scale(1, v.badge.id)
+      go.set(v.badge.url, "tint.w", d.opacity or 1)
+    else
+      -- museum.css npc-emote-pop: 220 ms from 0.7 scale and clear.
+      go.set_scale(0.7, v.badge.id)
+      go.animate(v.badge.id, "scale", go.PLAYBACK_ONCE_FORWARD, 1, go.EASING_OUTBACK, 0.22)
+      go.set(v.badge.url, "tint.w", 0)
+      go.animate(v.badge.url, "tint.w", go.PLAYBACK_ONCE_FORWARD, d.opacity or 1, go.EASING_OUTQUAD, 0.22)
+    end
   end
   go.set(v.badge.url, "size", vmath.vector3(e.w / ppu, e.h / ppu, 0))
   -- At the shoulder on the side it faces, kept whole on screen near an edge (npc-layer.ts insideScreen).
-  local bx = d.x + d.facing * (CEL_W * 0.3 + bw / 2)
+  local bx = d.x + d.facing * (cel_w * 0.3 + bw / 2)
   local margin = 8 / ppu + bw / 2
   bx = vw < 2 * margin and cam_x or math.min(cam_x + vw / 2 - margin, math.max(cam_x - vw / 2 + margin, bx))
-  go.set_position(vmath.vector3(bx, FLOOR_Y + CEL_H * 0.72, Z.badge), v.badge.id)
+  go.set_position(vmath.vector3(bx, floor + cel_h * 0.72, front and 0.73 or Z.badge), v.badge.id)
   show(v.badge, true)
   local _ = bh
 end
 
+-- The pond's ground for the schedule and wanderers: depth units in, the walker's own floor area routes.
+local function pond_ground()
+  return {
+    route = function(from, to)
+      local start = W.to_floor(from.x, from.d)
+      local route = { { x = start.x, d = W.depth_of(start) } }
+      for _, p in ipairs(Floor.find_path(W.FLOOR, start, W.to_floor(to.x, to.d))) do
+        local d = W.depth_of(p)
+        local last = route[#route]
+        if math.abs(p.x - last.x) > 1e-9 or math.abs(d - last.d) > 1e-9 then route[#route + 1] = { x = p.x, d = d } end
+      end
+      return route
+    end,
+    place = function(d) return { lift = W.lift_at(d), scale = W.scale_at(d) } end,
+  }
+end
+
+local function pond_info()
+  return Places.pond_info({ min_x = W.MIN_X, max_x = W.MAX_X, door_x = W.EXIT_X, spots = W.SPOTS,
+    landmarks = W.LANDMARKS, ground = pond_ground() })
+end
+
 function init(self)
   self.views = {}
+  self.room = "hall"
   self.layer = Layer.new("hall")
   self.age = 0
   self.age_start = socket.gettime() * 1000
-  self.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true"
+  self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
+  self.defer_prefetch = false
+  if html5 then
+    local ok, info = pcall(json.decode, html5.run(Connection.WEB_QUERY))
+    if ok then self.defer_prefetch = Connection.defer(info) end
+  end
+  self.motion_poll = 0
+  probe("TM_NPC still " .. tostring(Motion.still(self.motion)))
+  probe("TM_NPC prefetch defer " .. tostring(self.defer_prefetch))
 end
 
 function final(self)
@@ -159,8 +213,19 @@ function on_message(self, message_id, message)
       if d.to == "atelier" then atelier_x = d.x end
       if d.guide then guides[d.guide] = true end
     end
+    self.room = "hall"
+    self.layer.room = "hall"
     self.info = Places.hall_info(message.layout, atelier_x)
     self.guides = guides
+  elseif message_id == hash("npc_room") then
+    -- A side room says which room it is; atelier and pond build their places here, a personal room
+    -- passes the furniture it actually stands (rooms/*/room.ts npc info).
+    self.room = message.room
+    self.layer.room = self.room
+    if self.room == "atelier" then self.info = Places.atelier_info(Atelier.DOOR.x, Atelier.FLOOR.max)
+    elseif self.room == "pond" then self.info = pond_info()
+    else self.info = message.info end
+    probe("TM_NPC room " .. tostring(self.room))
   elseif message_id == hash("guides") then
     -- door-guide.ts: each door's guide standing by it, idling, turned to the visitor (lua/guide_talk.lua spot).
     self.guide_spots = message.spots
@@ -171,6 +236,12 @@ function update(self, dt)
   self.age = self.age + dt
   -- As the hall's art: after the first frame, so the lobby never waits on it.
   if self.art_base == nil and self.age > 0 then self.art_base = Site.base("tiny.art_base") or false end
+  -- A device can change its motion setting while a room is open; poll it about once a second.
+  self.motion_poll = self.motion_poll + dt
+  if self.motion_poll >= 1 and html5 then
+    self.motion_poll = 0
+    Motion.set(self.motion, Motion.from_web(html5.run(Motion.WEB_QUERY), false))
+  end
   if not self.info then return end
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)
@@ -178,12 +249,13 @@ function update(self, dt)
   local ppu = wh / window.get_display_scale() / fh -- CSS px per world unit
   local cam_x = go.get_position("/camera").x
   local now = socket.gettime() * 1000
-  local out = self.layer:update({ dt = dt, now = now, clock = now, info = self.info, player_x = go.get_position("/bunny").x, guides = self.guides })
+  local player_x = Here.self and Here.self.x or 0
+  local out = self.layer:update({ dt = dt, now = now, clock = now, info = self.info, player_x = player_x,
+    player_d = Here.self and Here.self.d or 0, guides = self.guides, still = Motion.still(self.motion) })
   for _, v in pairs(self.views) do v.drawn = false end
   for _, d in ipairs(out) do draw(self, d, cam_x, vw, ppu) end
-  local player_x = go.get_position("/bunny").x
   for _, s in ipairs(self.guide_spots or {}) do
-    draw(self, { id = s.npc, x = s.x, floor_y = s.floor_y, sheet = "idle", cel = self.still and 0 or Cast.idle_cel(now - self.age_start),
+    draw(self, { id = s.npc, x = s.x, floor_y = s.floor_y, sheet = "idle", cel = Motion.still(self.motion) and 0 or Cast.idle_cel(now - self.age_start),
       facing = player_x < s.x and -1 or 1 }, cam_x, vw, ppu)
   end
   for _, v in pairs(self.views) do if not v.drawn then hide(v) end end

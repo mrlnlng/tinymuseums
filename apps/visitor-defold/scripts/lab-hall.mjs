@@ -236,10 +236,13 @@ let guideSpot
   await tapWorld(spot)
   check(await waitFor(() => has(/^TM_GUIDE talk percy pond/, from), 2000), `a tap on the guide starts the talk: ${lastPick()}`)
   check(await waitFor(() => has(/^TM_GUIDE line 1\/3 The pond is just through here\./, from), 2000), 'the first line')
+  const liveText = () => page.evaluate(() => document.getElementById('tm-status')?.textContent)
+  check((await liveText()) === 'The pond is just through here.', 'the guide line is announced')
   await shot('guide-talk-1')
   const next = async () => { await press(W - 60, H - 50) }
   await next()
   check(await waitFor(() => has(/^TM_GUIDE line 2\/3 Mind the frogs!/, from), 2000), 'Next: the second line')
+  check((await liveText()) === 'Mind the frogs!', 'the next line is announced')
   await next()
   check(await waitFor(() => has(/^TM_GUIDE line 3\/3 Psst, you can have your very own room here!/, from), 2000), 'a guest hears the account invite last')
   await shot('guide-talk-last')

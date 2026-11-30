@@ -280,6 +280,7 @@ function init(self)
   self.hooks = html5 and Session.hooks
   self.t = Traversal.new()
   msg.post("presence#presence", "join", { room = "pond" }) -- rooms/pond/room.ts presence.key
+  msg.post("npcs#npcs", "npc_room", { room = "pond" }) -- pondRoomInfo
   Here.place = function(d) return W.lift_at(d), W.scale_at(d) end
   -- The visitor is their own character in their outfit (Session.outfit), the bunny sprite until it stands.
   local mine = Session.outfit

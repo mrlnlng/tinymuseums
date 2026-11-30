@@ -182,6 +182,8 @@ function on_message(self, message_id, message, sender)
     end
   elseif message_id == hash("music") then
     local track = message.track
+    -- Every room posts its track on init: a new room starts standing (stage.ts dispose setWalking(false)).
+    self.walking = false
     if not html5 and self.web[track] then track = nil end
     -- Leaving the pond while its Ipod plays puts the song away with the room.
     if self.song_on and track ~= "pond" then set_song(self, false) end

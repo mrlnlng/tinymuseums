@@ -119,6 +119,8 @@ local function show_line(self)
     end
   end
   probe(("TM_GUIDE line %d/%d %s"):format(talk.at, #talk.lines, talk.lines[talk.at]))
+  -- GuideTalk.tsx: the line sits in an aria-live="polite" paragraph, so a reader hears each one.
+  msg.post(AUDIO, "announce", { text = talk.lines[talk.at] })
 end
 
 function init(self)

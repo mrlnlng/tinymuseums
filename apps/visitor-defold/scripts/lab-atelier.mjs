@@ -11,7 +11,7 @@ import { readFile, mkdir } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { bootstrap, hallPage } from './fixture-hall.mjs'
+import { bootstrap, hallPage, pieceFile } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
@@ -91,6 +91,11 @@ const server = createServer(async (req, res) => {
     return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end()
   }
   if (path.startsWith('/api/')) return res.writeHead(404).end()
+  if (path.startsWith('/pieces/')) {
+    const file = pieceFile(path)
+    if (!file) return res.writeHead(404).end()
+    return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(file))
+  }
   try {
     const body = await readFile(join(root, path))
     res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body)
@@ -179,6 +184,21 @@ async function enter() {
   if (!curtainShot) { curtainShot = true; await shot('loading') }
   await waitFor(() => seen(/^TM_RIG ready atelier/), 10000)
   check(await waitFor(() => seen(/^TM_ATELIER loaded/), 5000), 'the curtain lifts once the visitor stands')
+  check(seen(/^TM_AUDIO music play atelier/), 'the atelier asks for its own track')
+  check(await page.evaluate(() => window.__tmMusic && window.__tmMusic.track) === 'atelier', 'the page plays the atelier track')
+  check(seen(/^TM_NPC room atelier/), 'the atelier mounts the room NPCs')
+  if (!seen(/^TM_NPC shown /)) {
+    // The schedule may keep the atelier's faces in the collection room; walk until one is in view.
+    await page.focus('canvas')
+    await page.keyboard.down('ArrowRight')
+    await waitFor(() => seen(/^TM_NPC shown /), 8000)
+    await page.keyboard.up('ArrowRight')
+    await page.waitForTimeout(500)
+    await walkTo(-3.6, 0.3)
+  }
+  check(await waitFor(() => seen(/^TM_NPC shown /), 8000), 'an NPC stands in the atelier')
+  check(await page.evaluate(() => document.getElementById('tm-status')?.textContent) === 'The Costume Atelier Threading the needle',
+    'the loading curtain is announced')
   await page.waitForTimeout(1500)
 }
 let curtainShot = false
@@ -346,6 +366,12 @@ if (at) {
   await page.mouse.up()
 }
 check(await waitFor(() => seen(/^TM_KEEPS kept character:otter ok/), 5000) && buys.length === 1, `holding it keeps the otter: ${buys.join(' | ')}; ${lines.filter((l) => l.startsWith('TM_KEEPS kept')).join(' | ')}`)
+let keptAnnounced = false
+for (let i = 0; i < 30 && !keptAnnounced; i++) {
+  keptAnnounced = (await page.evaluate(() => document.getElementById('tm-status')?.textContent)) === 'Kept'
+  if (!keptAnnounced) await page.waitForTimeout(100)
+}
+check(keptAnnounced, 'the keep stamp is announced')
 await page.waitForTimeout(1000)
 await shot('member-kept')
 const back = lines.length

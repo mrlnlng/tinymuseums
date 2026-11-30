@@ -12,6 +12,7 @@ local C = require "lua.config"
 local Art = require "lua.art"
 local Room = require "lua.room"
 local Spec = require "lua.cozy_spec"
+local Places = require "lua.npc_places"
 local Audio = require "lua.audio"
 local Session = require "main.session"
 local Here = require "main.presence.here"
@@ -128,6 +129,13 @@ local function show_arrangement(self)
   self.tiles = {}
   paint_shade(self)
   if self.open_text_scale then shade_signs(self) end
+  -- The furniture that gives an NPC somewhere to sit or work (personalRoomInfo), kept live as the room
+  -- is decorated.
+  if self.width then
+    msg.post("npcs#npcs", "npc_room", { room = "personal", info = Places.personal_info({
+      doors = { hall = { x = Room.DOOR_X } }, placements = self.arrangement,
+      min_x = Room.MIN_X, max_x = self.width - Room.WALK_GAP }) })
+  end
 end
 
 -- Backdrop and wear tiles near the camera.

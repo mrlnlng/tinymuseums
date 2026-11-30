@@ -55,3 +55,48 @@ test("npc cast: the idle timeline holds neutral, breathes and blinks once per 3.
   eq(Cast.member("pip").anchorX, 146)
   ok(not pcall(Cast.member, "nobody"))
 end)
+
+test("npc places: the atelier has its gallery door, wardrobe rail and Bruce's three paintings", function()
+  local max_x = (2497 - 297) / 198 - 0.45
+  local info = Places.atelier_info(-3.1, max_x)
+  eq(info.minX, -3.1); near(info.maxX, max_x, 1e-9)
+  eq(xs(info, "door"), "-3.1"); eq(xs(info, "rail"), tostring((1100 - 297) / 198))
+  local px = {}
+  for _, p in ipairs(info.places) do if p.kind == "painting" then px[#px + 1] = p.x end end
+  eq(#px, 3)
+  near(px[1], (2057 - 371 - 297) / 198, 1e-9)
+  near(px[2], (2057 + 148 - 297) / 198, 1e-9)
+  near(px[3], (2057 + 336 - 297) / 198, 1e-9)
+end)
+
+test("npc places: the pond lists its gate, ripples, counter and boards, and carries the ground", function()
+  local data = {
+    min_x = -5.6, max_x = 13, door_x = -5.6,
+    spots = { { x = 3 }, { x = 5 } },
+    landmarks = {
+      { kind = "exit", x = -5.6 },
+      { kind = "bounties", x = -2.7, stand_x = -1.8 },
+      { kind = "fishmonger", x = 0.6, stand_x = 2.25 },
+      { kind = "fishdex", x = 12.6, stand_x = 11.3 },
+    },
+    ground = { place = function() return { lift = 0, scale = 1 } end },
+  }
+  local info = Places.pond_info(data)
+  eq(xs(info, "door"), "-5.6"); eq(xs(info, "water"), "3,5")
+  eq(xs(info, "desk"), "2.25"); eq(xs(info, "board"), "-1.8,11.3")
+  ok(info.ground ~= nil)
+end)
+
+test("npc places: a personal room lists its hall door and only the seats, desks and boards", function()
+  local info = Places.personal_info({
+    doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = 19.4,
+    placements = {
+      { kind = "prop", ref = "chair", x = 4 }, { kind = "prop", ref = "round-table", x = 8 },
+      { kind = "prop", ref = "mirror", x = 12 }, { kind = "prop", ref = "plant", x = 6 },
+      { kind = "mess", ref = "dust", x = 7 },
+    },
+  })
+  eq(xs(info, "door"), "1"); eq(xs(info, "seat"), "4"); eq(xs(info, "desk"), "8"); eq(xs(info, "board"), "12")
+  eq(xs(info, "end"), "18.8")
+  eq(#info.places, 5)
+end)

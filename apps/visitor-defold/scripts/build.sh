@@ -49,12 +49,12 @@ bob() {
 if [ "$1" != android ]; then
   bob resolve build bundle
   # The rooms' music and the pond Ipod's song are page audio on html5, kept out of the archive so the
-  # first download does not grow (tools/export-audio.mjs writes them; native has no room tracks yet).
+  # first download does not grow (tools/export-audio.mjs writes them; native plays no room tracks yet).
   if [ "$1" = html5 ]; then
-    mkdir -p "$out/audio/music"
-    for name in atelier pond room pond-song; do
-      [ -f "assets/audio/music/$name.ogg" ] && cp -f "assets/audio/music/$name.ogg" "$out/audio/music/"
-    done
+    # Beside index.html (bob writes the bundle into $out/TinyMuseums), as the page asks for audio/music/<name>.ogg.
+    music="$out/TinyMuseums/audio/music"
+    mkdir -p "$music"
+    for name in atelier pond room pond-song; do cp -f "assets/audio/music/$name.ogg" "$music/"; done
   fi
   exit
 fi

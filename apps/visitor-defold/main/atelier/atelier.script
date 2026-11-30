@@ -306,6 +306,7 @@ function init(self)
   self.pointer = Pointer.new()
   self.lo, self.hi = Atelier.camera_bounds()
   msg.post("presence#presence", "join", { room = "atelier" }) -- atelier/room.ts presence.key
+  msg.post("npcs#npcs", "npc_room", { room = "atelier" }) -- atelierRoomInfo
   self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   msg.post(AUDIO, "music", { track = "atelier" }) -- SoundProvider.tsx ATELIER_TRACK

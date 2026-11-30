@@ -317,7 +317,8 @@ dev server's data; sign-ins are separate (cookies are per address). Reload after
   gamma: Lua 439/0, npm test 617/0, typecheck, smoke 19 ok, pond lab, fishing lab, pond-lab-presence 12 ok,
   lab-presence, lab-hall, lab-atelier, room-lab, lab-sheets, lab-minigames all pass; lab-economy fails only
   "tapping the invite opens the account card" + "Escape closes the card" (flaky, fails on pre-wave gamma
-  too; cause unknown). Release build is in dist/html5. Carry into wave 3: drawing other visitors'
+  too; cause found in the parity-fix round: the invite lives 1.6 s and the lab took a 3x screenshot before
+  tapping it, so the toast could expire first; the lab now taps before the shot). Release build is in dist/html5. Carry into wave 3: drawing other visitors'
   sit/helm/cup poses (claims and state already flow), Marlow's rig, pond ambience and music, gadgets in
   every room, atelier minimap, the lobby tree glow row (needs a web pair). Owner kept the no-Origin guest
   ticket rule.

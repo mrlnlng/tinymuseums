@@ -8654,9 +8654,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-audio.mjs": {
-    "mtime": 1796007285.9509096,
-    "seen": 1796009600.0972905,
-    "ast_hash": "a6ae471819bd1e630ea0bc83f6165ab2",
+    "mtime": 1796013519.0204542,
+    "seen": 1796016184.586223,
+    "ast_hash": "d1352fe0b1dc627e9a507ac9b7f4dfc3",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-ui.mjs": {
@@ -9884,9 +9884,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-atelier.mjs": {
-    "mtime": 1796007285.9838998,
-    "seen": 1796009600.0972035,
-    "ast_hash": "58fc76f8189f40a1a247d5313939452e",
+    "mtime": 1796015063.3666158,
+    "seen": 1796016184.5861368,
+    "ast_hash": "be09e79f1e2e242075e3293a75ffbae1",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/atelier_test.lua": {
@@ -10364,9 +10364,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/room-lab.mjs": {
-    "mtime": 1796004612.2086546,
-    "seen": 1796009600.097215,
-    "ast_hash": "3b0ac1588b4c7933e56ff071665ad4ba",
+    "mtime": 1796015459.9853847,
+    "seen": 1796016184.5861485,
+    "ast_hash": "91948c9c1312e9b7320b16c356ef8045",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/room-web-ref.mjs": {
@@ -11168,9 +11168,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/pond-lab.mjs": {
-    "mtime": 1796007285.9841924,
-    "seen": 1796009600.097214,
-    "ast_hash": "b4dd71b4fd0fffa89942c3e2ec961324",
+    "mtime": 1796013526.3836806,
+    "seen": 1796016184.5861478,
+    "ast_hash": "fc4bb0891880e49842cd0c6d970a465b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/pondgame_test.lua": {
@@ -11900,9 +11900,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/npc_places.lua": {
-    "mtime": 1796007285.9829402,
-    "seen": 1796009600.097084,
-    "ast_hash": "33f4aeea4522585f1dfa10d5f9873e5e",
+    "mtime": 1796013423.1975083,
+    "seen": 1796016184.5860074,
+    "ast_hash": "91d381046d1a6ab1b5e7ecc2284eab7b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/npc_schedule.lua": {
@@ -12002,9 +12002,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/npc_places_test.lua": {
-    "mtime": 1796007285.9843786,
-    "seen": 1796009600.0972507,
-    "ast_hash": "e57de7b528ebba39b765de2b9d3829a1",
+    "mtime": 1796013476.7886992,
+    "seen": 1796016184.5861847,
+    "ast_hash": "400c0d0b9ac8d87075adac18ce7a92ff",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/npc_schedule_test.lua": {
@@ -12470,9 +12470,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/PARITY.md": {
-    "mtime": 1796009338.6636233,
-    "seen": 1796009600.0978675,
-    "ast_hash": "afa3865c7bd224c432fc2deba5726116",
+    "mtime": 1796015982.1136584,
+    "seen": 1796016184.5867348,
+    "ast_hash": "5d044ec22e4c23962cc86f44f687d243",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/quests.lua": {

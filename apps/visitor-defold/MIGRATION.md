@@ -700,6 +700,25 @@ shader failed to load.
   hidden, announcer, personal room; the atelier on test-hooks builds). Waiting: sit/helm/cup poses and item
   claims (need hall part 2's beanbag, helmet and cup), the native extension-websocket build, a lab check of
   the close-up cover, web shots of visitors in the atelier and rooms.
+- **Hall and economy, part 2** (merge `3f5816f`): hall lighting (spotlights, dust, landing puffs, edge
+  shade, petals, prop shadows, tree glow, statue notes, the cafe cat's loop); painting titles and plaque
+  lines; the matcha cup in the paw; hop on an upward flick, jump on a tap on the character, the wheel walks,
+  the pointer over links, display_view events and the visit report. Guided doors: a door with a guide stays
+  shut, its guide stands by it, shows "…" when near and talks through GuideTalk's card line by line
+  (`lua/guide_talk.lua`, `main/gui/guidetalk.*`); a guest also hears the account invite. The minimap
+  (`lua/hall_minimap.lua`, `main/gui/minimap.*`; folded state in localStorage
+  `tiny-museum:minimap-collapsed`). The hall's board carries its first page of notes
+  (`main/gui/guestboard_pins.*`, nodes shared via `main/gui/guestboard_note.lua`). The guest board fades in,
+  out and between screens, and its compose card rises over a phone keyboard on html5. The beanbag
+  (`lua/hall_sitting.lua`, traversal hold/follow) and helmets on pedestal-4 (`lua/hall_helm.lua`); the hall
+  writes `Here.self.sit/helm/cup` and claims `seat` / `helm-N` through `Here.want/blocked`. The camera
+  reaches the gift shop counter (`Hall.camera_max_x`). The quality governor's ratio step waits for pointer
+  release (it ate the smoke test's first tap). Labs: `scripts/lab-hall.mjs` (51 ok), `lab-economy.mjs` on
+  the test-hooks build; web references `scripts/{guide,minimap,guestboard}-web-ref.mjs`. Not done: the
+  atelier minimap, the map's rounded clip, drawing other visitors' sit/helm/cup poses, the purse on the
+  account card, paste/cursor in installed apps; the minimap assumes the atelier's "gallery" door
+  (bootstrap sends no `toDoor`). Flaky since before this wave: lab-economy "tapping the invite opens the
+  account card" (the press at (195,38) sometimes never reaches economy's on_input).
 
 ## Commands
 

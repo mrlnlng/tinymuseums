@@ -310,6 +310,13 @@ now does send it there; the installed apps never see the button. Room page: a fa
   shows a closed door.
 - Presence room keys from the game: `hall-e0`, `atelier`, `pond`, `r-<slug>`.
 
+### Hall from the game (part 2)
+
+- GET /api/guestboard?limit=50: the hall's pinned notes, fetched once the board hangs and again after the
+  board overlay closes. Guest or member, read-only.
+- POST /api/wallet/claim {source:"secret", feature:"beanbag"|"helm"} through `bootstrap:/economy#economy`.
+- POST /api/visit (sendBeacon): the visit report also counts features beanbag and helm.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

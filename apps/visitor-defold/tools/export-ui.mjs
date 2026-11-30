@@ -39,6 +39,12 @@ const arrow = `<svg xmlns="http://www.w3.org/2000/svg" width="168" height="246" 
 const more = `<svg xmlns="http://www.w3.org/2000/svg" width="81" height="55" viewBox="0 0 100 68">
   <polygon points="16,12 50,54 84,12" fill="${SCRIPT}" stroke="${SCRIPT}" stroke-width="22" stroke-linejoin="round"/>
 </svg>`
+// The piece frame's soft drop shadow (.wt-frame filter: drop-shadow(0 10px 16px rgb(30 3 12 / 0.45))):
+// a black square blurred 16 px, 9-sliced so it stretches to any framed piece. Its alpha is the shadow.
+const shadow = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128">
+  <defs><filter id="b" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="8"/></filter></defs>
+  <rect x="40" y="40" width="48" height="48" fill="#000000" filter="url(#b)"/>
+</svg>`
 // .wt-backdrop over a 390x844 phone at 2x: --hall-wall under the wallpaper tile (240 px wide), the four
 // gradients, the beam (.wt-beam, blurred 7 px) and the valance (.wt-valance, 13cqh tall, repeat-x).
 const W = 390, H = 844
@@ -67,7 +73,7 @@ const backdrop = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://ww
   <polygon filter="url(#blur)" fill="url(#beam)" points="${beamX + 0.41 * beamW},0 ${beamX + 0.59 * beamW},0 ${beamX + beamW},${beamH} ${beamX},${beamH}"/>
   <rect filter="url(#drop)" width="${W}" height="${valH}" fill="url(#val)"/>
 </svg>`
-for (const [name, svg] of Object.entries({ settings: button, panel, close, arrow, more })) {
+for (const [name, svg] of Object.entries({ settings: button, panel, close, arrow, more, 'frame-shadow': shadow })) {
   await sharp(Buffer.from(svg)).png().toFile(join(app, `assets/ui/${name}.png`))
 }
 await sharp(join(app, 'assets/ui/arrow.png')).flop().toFile(join(app, 'assets/ui/arrow-left.png'))
@@ -76,7 +82,7 @@ await sharp(Buffer.from(backdrop)).removeAlpha().png({ compressionLevel: 9 }).to
 // The owl's column (.wt-column) and the no-photos mark (.wt-no-photos), as the web loads them.
 await sharp(immutable('pedestal')).png().toFile(join(app, 'assets/ui/pedestal.png'))
 await sharp(join(repo, 'apps/web/public/immutable', manifest.images['icon-no-photos'].x1?.src ?? manifest.images['icon-no-photos'].x2.src)).png().toFile(join(app, 'assets/ui/no-photos.png'))
-const ui = ['settings', 'panel', 'close', 'arrow', 'arrow-left', 'more', 'pedestal', 'no-photos']
+const ui = ['settings', 'panel', 'close', 'arrow', 'arrow-left', 'more', 'frame-shadow', 'pedestal', 'no-photos']
 writeFileSync(join(app, 'main/gui/ui.atlas'), ui.map((n) => `images {\n  image: "/assets/ui/${n}.png"\n}\n`).join('') +
   'images {\n  image: "/assets/hall/plaque.png"\n}\n')
 // The backdrop alone in its own atlas: one 780x1688 page, drawn only while the viewer is open.

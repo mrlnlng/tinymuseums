@@ -129,17 +129,17 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Landscape piece takes full width, hides the column | Walkthrough.tsx | lua/viewer.lua | done | | viewer_test "a landscape piece takes the full width..." | |
 | Plaque text scrolls, "more" arrow | Walkthrough.tsx:291 | viewer.gui_script:89 | done | | | Screenshot only |
 | Step through the artist's wall (arrows, Left/Right keys, wraps) | Walkthrough.tsx:109 | viewer.gui_script, lua/viewer.lua | done | | viewer_test "the wall is in orderIndex order..." | |
-| Click sound on each step | Walkthrough.tsx:112 | - | missing | S | | |
-| Slide animation between pieces | Walkthrough.tsx (direction) | - | missing | S | | MIGRATION not-done |
-| Swipe to step | Walkthrough.tsx | - | missing | S | | MIGRATION not-done |
-| Drop shadows on frame/column | museum.css .wt-* | - | missing | S | | MIGRATION not-done |
-| "Fetching the rest of the wall…" while the wall loads | Walkthrough.tsx:249 | - | missing | S | | |
-| Neighbouring pieces prefetched | Walkthrough.tsx:130 | - | missing | S | | |
+| Click sound on each step | Walkthrough.tsx:112 | viewer.gui_script step() | done | | lab-viewer "the step plays the click" | Already posted before this stream; the row was stale |
+| Slide animation between pieces | Walkthrough.tsx:26,263 | viewer.gui_script slide_in() | done | | viewer_test "a step slides in from the direction it heads"; lab-viewer "the step slides in from the right"; pair out/w3/02-slide/ | 0.7 s spring, bounce 0 |
+| Swipe to step | Walkthrough.tsx (none); hall/scene/mirror.ts settle | viewer.gui_script on_input, lua/viewer.lua M.swipe | done | | viewer_test "a swipe steps one piece past a fifth of the width or a quick flick"; lab-viewer "a leftward swipe steps on", "a short drag does not step"; pair out/w3/03-swipe/ | The web viewer has no swipe; the threshold is the web mirror's: 20% of width or a 0.4 px/ms flick after 6 px |
+| Drop shadows on frame/column | museum.css .wt-frame filter | viewer.gui_script, assets/ui/frame-shadow.png | done | | lab-viewer "the framed piece casts its drop shadow"; pair out/w3/04-shadows/ | .wt-column has no filter on the web; the shared pedestal asset already draws it |
+| "Fetching the rest of the wall…" while the wall loads | Walkthrough.tsx:249 | viewer.gui_script show_loading() | done | | lab-viewer "the wall still loading shows the loading line"; pair out/w3/05-loading/ | Inspiratiq 16 px, .8 alpha, content box centre; body.font has U+2026 |
+| Neighbouring pieces prefetched | Walkthrough.tsx:130 | viewer.gui_script prefetch(), lua/viewer.lua M.around | done | | viewer_test "the neighbours either side are prefetched, next then previous, wrapping"; lab-viewer "the neighbours are prefetched" | Next then previous, wrapping, 1024 PNG; one when n=2 |
 | Shop print / Get wallpaper open the browser | Walkthrough.tsx:301 | viewer.gui_script:133 | done | | | |
-| Artist links (Instagram, Website) for atelier works | Walkthrough.tsx:327 | - | missing | S | | Needs atelier collections first |
+| Artist links (Instagram, Website) for atelier works | Walkthrough.tsx:327 | - | missing | S | blocked | The atelier does not open the viewer and its works carry no artistLinks; needs atelier collections in the viewer first |
 | Close with X, Escape, Android Back | Walkthrough.tsx:121 | viewer.gui_script BACK | done | | smoke "TM_VIEWER close" | |
 | `piece_view` event posted | Walkthrough.tsx:148 | viewer.gui_script:143 | done | | | |
-| `view-artwork` quest event (letters) | Walkthrough.tsx:147 | - | missing | S | | Letters cross-stream gap |
+| `view-artwork` quest event (letters) | Walkthrough.tsx:147 | viewer.gui_script report() | done | | lab-viewer "the open piece reports view-artwork", "view-artwork is reported once for the piece" | Was already posted; now once per shown piece, not again when the wall arrives |
 | Hall pieces served as PNG tiers (640/1024) | artwork/lib/frame.ts | lua/art.lua | done | | art_test "tier: the smallest at least as long as drawn..." | |
 
 ### Characters & costumes
@@ -282,7 +282,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Every button has an accessible name (aria-label) | all components | - | missing | M | | Canvas GUI; needs a DOM mirror on html5 |
 | Keyboard focus/Tab through buttons; modal focus trap | shared/hooks/useModalFocus.ts | sheets only (`tab`) | partial | M | | Only sheet fields tab |
 | Reduced motion (intro, petals, ambience, NPCs, close-ups) | 18 files use prefers-reduced-motion | - | missing | S | | |
-| Open piece read out in the viewer | Walkthrough.tsx | - | missing | S | | MIGRATION not-done |
+| Open piece read out in the viewer | Walkthrough.tsx (h2) | viewer.gui_script aria-live | done | | lab-viewer "the open piece is read out" | html5 only: a polite live region says the piece title; the web has no live region, native skipped |
 | Status announcements (keep stamps, loading, guide lines) | AtelierKeeps.tsx:236, GuideTalk.tsx:49, AtelierLoading.tsx:17 | - | missing | S | | |
 
 ### Onboarding / first visit

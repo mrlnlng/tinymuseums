@@ -73,4 +73,52 @@ end
 -- Walkthrough step(): around the wall in either direction.
 function M.step(index, n, dir) return (index - 1 + dir) % n + 1 end
 
+-- Walkthrough.tsx:132: both neighbours of the open piece, next then previous, wrapping, once each.
+-- The prefetch is 0-based there; this takes the 1-based index used by M.step.
+function M.around(index, n)
+  local out = {}
+  if n < 2 then return out end
+  local next_i, prev_i = index % n + 1, (index - 2) % n + 1
+  out[1] = next_i
+  if prev_i ~= next_i then out[2] = prev_i end
+  return out
+end
+
+local function sign(v) return v > 0 and 1 or (v < 0 and -1 or 0) end
+
+-- Walkthrough.tsx has no swipe handler; the web's only horizontal swipe is the atelier mirror
+-- (hall/scene/mirror.ts settle): one place for a drag past a fifth of the surface's width, or a
+-- flick over 0.4 px/ms the same way, after the pointer has moved more than 6 px and mostly sideways.
+-- A leftward swipe goes to the next piece, as the mirror's position - sign(drag) does.
+function M.swipe(dx, dy, width, velocity)
+  dx, dy, velocity = dx or 0, dy or 0, velocity or 0
+  if math.abs(dx) <= 6 or math.abs(dx) <= math.abs(dy) then return 0 end
+  local far = math.abs(dx) > (width or 0) * 0.2
+  local flick = math.abs(velocity) > 0.4 and sign(velocity) == sign(dx)
+  if not (far or flick) then return 0 end
+  return -sign(dx)
+end
+
+-- Walkthrough.tsx:26-30: the incoming piece starts 50 px to the side it comes from and the outgoing
+-- one leaves the other way; both fade. 0.7 s spring, bounce 0 (Walkthrough.tsx:263).
+M.SLIDE_SECONDS, M.SLIDE_PX = 0.7, 50
+function M.slide(dir)
+  local d = dir > 0 and 1 or -1
+  return { from = d * M.SLIDE_PX, to = -d * M.SLIDE_PX }
+end
+
+-- .wt-loading (museum.css:501): margin auto in the .wt flex column, so centred in the content box
+-- below its top padding.
+function M.loading_point(W, H, safe_top)
+  local pad_top = clamp(8, 0.02 * H, 18)
+  return { x = W / 2, y = (pad_top + (safe_top or 0) + H) / 2 }
+end
+
+-- The text the web's dialog offers a reader: its <h2> title. The page has no live region of its own;
+-- the viewer mirrors this one on html5.
+function M.announcement(piece)
+  local title = tostring(piece and piece.title or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+  return title ~= "" and title or "Artwork"
+end
+
 return M

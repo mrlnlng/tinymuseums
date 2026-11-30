@@ -17,6 +17,9 @@ images {
   image: "/assets/ui/more.png"
 }
 images {
+  image: "/assets/ui/frame-shadow.png"
+}
+images {
   image: "/assets/ui/pedestal.png"
 }
 images {

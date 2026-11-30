@@ -1,0 +1,78 @@
+images {
+  image: "/assets/pond/amb-tuft-0.png"
+}
+images {
+  image: "/assets/pond/amb-tuft-1.png"
+}
+images {
+  image: "/assets/pond/amb-tuft-2.png"
+}
+images {
+  image: "/assets/pond/amb-tuft-3.png"
+}
+images {
+  image: "/assets/pond/amb-tuft-4.png"
+}
+images {
+  image: "/assets/pond/amb-tuft-5.png"
+}
+images {
+  image: "/assets/pond/amb-tuft-6.png"
+}
+images {
+  image: "/assets/pond/amb-glow.png"
+}
+images {
+  image: "/assets/pond/amb-shadow.png"
+}
+images {
+  image: "/assets/pond/amb-ray.png"
+}
+images {
+  image: "/assets/pond/amb-vignette.png"
+}
+images {
+  image: "/assets/pond/amb-front-0-0.png"
+}
+images {
+  image: "/assets/pond/amb-front-0-1.png"
+}
+images {
+  image: "/assets/pond/amb-front-0-2.png"
+}
+images {
+  image: "/assets/pond/amb-front-1-0.png"
+}
+images {
+  image: "/assets/pond/amb-front-1-1.png"
+}
+images {
+  image: "/assets/pond/amb-front-1-2.png"
+}
+images {
+  image: "/assets/pond/amb-petal.png"
+}
+images {
+  image: "/assets/pond/amb-wing.png"
+}
+images {
+  image: "/assets/pond/amb-star.png"
+}
+images {
+  image: "/assets/pond/amb-ring.png"
+}
+images {
+  image: "/assets/pond/amb-fish.png"
+}
+images {
+  image: "/assets/pond/amb-koi.png"
+}
+images {
+  image: "/assets/pond/amb-water.png"
+}
+images {
+  image: "/assets/pond/amb-cattail.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

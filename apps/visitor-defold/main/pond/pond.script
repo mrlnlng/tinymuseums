@@ -19,6 +19,7 @@ local Announce = require "lua.announce"
 local Audio = require "lua.audio"
 local Input = require "lua.hall_input"
 local Owned = require "lua.owned"
+local Amb = require "lua.pondambience"
 
 -- room.ts followOutfit + subscribeWallet: the outfit as saved now, with only what the wallet keeps worn.
 local function current_look()
@@ -74,7 +75,8 @@ local function build(self)
     return prop(name, (box.x + box.w / 2) * SW, W.y_at(box.y + box.h / 2), z, box.w * SW, box.h * SH)
   end
   overlay("bridge", L.bridge, -0.5)
-  overlay("lily", L.lily, -0.35)
+  local lily = overlay("lily", L.lily, -0.35)
+  self.lily = { id = lily, pos = go.get_position(lily) }
   local _, sparkles = overlay("sparkles", L.sparkles, -0.34)
   self.sparkles = sparkles
   -- One stepping-stone path from each bank foot to its prop, flipped to lead the right way.
@@ -120,6 +122,48 @@ local function build(self)
     r.y = cy
     self.ripples[i] = r
   end
+end
+
+-- The living layer (lua/pondambience.lua, ambience.ts): one sprite per item, moved every frame.
+local FACTORY = { add = "#ambient_add", water = "#ambient_water", props = "#props", plain = "#ambient" }
+local function build_ambience(self)
+  self.amb = Amb.new(Motion.still(self.motion))
+  self.amb_sprites = {}
+  for i, it in ipairs(self.amb.items) do
+    local f = it.water and FACTORY.water or it.props and FACTORY.props or it.add and FACTORY.add or FACTORY.plain
+    local id = factory.create(f, vmath.vector3(it.x, it.y, it.z))
+    local url = msg.url(nil, id, "sprite")
+    sprite.play_flipbook(url, it.img)
+    if it.water then go.set(url, "water", vmath.vector4(it.centre.x, it.centre.y, it.radius.x, it.radius.y)) end
+    self.amb_sprites[i] = { id = id, url = url, flip = false }
+  end
+end
+
+local function animate_ambience(self, now, dt)
+  local A = self.amb
+  Amb.update(A, now, dt, self.view_w and { x = self.view_x, y = self.view_y, w = self.view_w, h = self.view_h } or nil)
+  local tint, size, pos = vmath.vector4(), vmath.vector3(), vmath.vector3()
+  for i, it in ipairs(A.items) do
+    local sp = self.amb_sprites[i]
+    if it.water then
+      go.set(sp.url, "clock", vmath.vector4(it.time or 0, 0, 0, 0))
+    else
+      local x, y = Amb.centre(it)
+      pos.x, pos.y, pos.z = x, y, it.z
+      go.set_position(pos, sp.id)
+      size.x, size.y = math.abs(it.w), math.abs(it.h)
+      go.set(sp.url, "size", size)
+      local flip = it.w < 0
+      if flip ~= sp.flip then sp.flip = flip; sprite.set_hflip(sp.url, flip) end
+      go.set_rotation(vmath.quat_rotation_z(it.rot), sp.id)
+      tint.x, tint.y, tint.z, tint.w = it.r, it.g, it.b, it.a
+      go.set(sp.url, "tint", tint)
+    end
+  end
+  -- The big lily rides the water with the small pads.
+  local l = self.lily
+  go.set_position(l.pos + vmath.vector3(0, A.lily.dy, 0), l.id)
+  go.set_rotation(vmath.quat_rotation_z(A.lily.rot), l.id)
 end
 
 local function animate_ripples(self, now)
@@ -277,6 +321,7 @@ function init(self)
   self.edge = { units = edge.units, grass_r = tonumber(edge.grass:sub(2, 3), 16) / 255,
     grass_g = tonumber(edge.grass:sub(4, 5), 16) / 255, grass_b = tonumber(edge.grass:sub(6, 7), 16) / 255 }
   build(self)
+  build_ambience(self)
   self.walker = W.walker(W.FLOOR, W.ARRIVE_X, 0)
   self.camera_x = W.ARRIVE_X
   self.framing = 0
@@ -385,6 +430,7 @@ function update(self, dt)
   self.framing = Motion.still(self.motion) and target or self.framing + (target - self.framing) * (1 - math.exp(-dt * 8))
   cx = cx + self.framing
   self.view_x, self.view_y = cx, Camera.center_y(fh)
+  self.view_w, self.view_h = vw, fh
   Here.camera = { x = cx, y = self.view_y, height = fh }
   go.set_position(vmath.vector3(cx, self.view_y, CAMERA_Z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
@@ -432,6 +478,7 @@ function update(self, dt)
   go.set_position(vmath.vector3(sg.x + math.sin(swing) * sg.h / 2, sg.y - math.cos(swing) * sg.h / 2, -0.19), sg.id)
   go.set_rotation(vmath.quat_rotation_z(swing), sg.id)
   animate_ripples(self, self.clock)
+  animate_ambience(self, self.clock, dt)
 
   -- Where the noticeboard stands on screen (fractions, y down), for the HUD's bounty mark.
   local left, top = cx - vw / 2, self.view_y + fh / 2

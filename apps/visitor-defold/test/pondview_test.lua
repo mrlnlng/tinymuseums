@@ -145,3 +145,28 @@ test("pondview: reduced motion holds the float still (Water.tsx is-still)", func
   s.phase = "waiting"
   eq(V.bobber(s, tip, 2.2, true).y, V.bobber(s, tip, 9.9, true).y)
 end)
+
+test("pond view: glints slide and swell, held at half strength when still", function()
+  local x0, s0, a0 = V.glint(0)
+  near(x0, -0.35, 1e-6); near(s0, 0.35, 1e-6); near(a0, 0, 1e-6)
+  local x1, s1, a1 = V.glint(0.5)
+  near(x1, 0, 1e-6); near(s1, 1, 1e-6); near(a1, 0.8, 1e-6)
+  local _, _, a2 = V.glint(0.99)
+  ok(a2 < 0.01, "faded out by the end")
+  local xs, ss, as = V.glint(0.3, true)
+  eq(xs, 0); eq(ss, 1); eq(as, 0.5)
+  local n = 0
+  local g = V.glints(function() n = n + 1; return 0.5 end)
+  eq(#g, 8); near(g[1].x, 0.52, 1e-9)
+end)
+
+test("pond view: petals fall and turn, the score springs back, the line shakes on a run", function()
+  local dx, dy, rot, a = V.petal(0.5)
+  near(dx, 1, 1e-9); near(dy, 22, 1e-9); near(rot, 170, 1e-9); ok(a > 0.9)
+  local _, dy2, rot2, a2 = V.petal(0.9999)
+  ok(dy2 > 45 and rot2 > 349 and a2 < 0.01)
+  near(V.score_pop(0), 1.6, 1e-6); eq(V.score_pop(0.6), 1); eq(V.score_pop(0.1, true), 1)
+  ok(V.score_pop(0.25) < 1, "it overshoots")
+  eq(V.line_shake(1, false), 0); eq(V.line_shake(1, true, true), 0)
+  near(V.line_shake(0.055, true), 1.6, 1e-6)
+end)

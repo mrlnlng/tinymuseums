@@ -30,7 +30,7 @@ local function track(cv, n) cv.nodes[#cv.nodes + 1] = n; return n end
 
 function M.clear(cv)
   for _, n in ipairs(cv.nodes) do gui.delete_node(n) end
-  cv.nodes, cv.clip, cv.scroll = {}, nil, nil
+  cv.nodes, cv.clip, cv.scroll, cv.groups = {}, nil, nil, nil
 end
 
 local function pos(cv, r, parent_y)
@@ -130,9 +130,26 @@ function M.paint(cv, L)
       end
       parent = scroll_node
     end
-    if op.k == "box" then box(cv, op, parent)
-    elseif op.k == "image" then image(cv, op, parent)
-    elseif op.k == "text" then text(cv, op, parent) end
+    -- A turned group: a holder at its centre (screen coordinates, as the scroll node keeps them), turned;
+    -- its ops' nodes are hung from it at their place relative to that centre.
+    local g, at = op.group, nil
+    if g then
+      cv.groups = cv.groups or {}
+      local holder = cv.groups[g.id]
+      if not holder then
+        at = vmath.vector3(g.cx, cv.H - g.cy, 0)
+        holder = track(cv, gui.new_box_node(at, vmath.vector3(0, 0, 0)))
+        gui.set_rotation(holder, vmath.vector3(0, 0, -g.rot))
+        if parent then gui.set_parent(holder, parent) end
+        cv.groups[g.id] = holder
+      end
+      parent, at = holder, vmath.vector3(g.cx, cv.H - g.cy, 0)
+    end
+    local n
+    if op.k == "box" then n = box(cv, op, parent)
+    elseif op.k == "image" then n = image(cv, op, parent)
+    elseif op.k == "text" then n = text(cv, op, parent) end
+    if n and at then gui.set_position(n, gui.get_position(n) - at) end
   end
   cv.scroll = scroll_node
   cv.scroll_base = scroll_node and gui.get_position(scroll_node)

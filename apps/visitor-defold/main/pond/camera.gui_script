@@ -7,6 +7,7 @@
 local P = require "lua.pondphoto"
 local PLACE = (require "lua.pondpanels").POND_NAME -- the pond page's document.title
 local PondNet = require "main.pond.pondnet"
+local Panels = require "lua.pondpanels"
 local Session = require "main.session"
 
 local PRESS, BACK = hash("press"), hash("back")
@@ -175,6 +176,8 @@ local function build(self)
   self.cam_album = round_button(self, CREAM, "icon-album")
   self.note = rounded(self, rgb(0xfffaf0, 0.92))
   self.note_text = text(self, "body", BROWN)
+  -- ✓ is not in the fonts: drawn after the words where a note ends with one.
+  self.note_tick = node(self, "fish", "emoji-tick"); gui.set_color(self.note_tick, BROWN)
   self.flash = node(self)
 
   -- The polaroid.
@@ -199,24 +202,29 @@ local function build(self)
   self.album_count = text(self, "body", rgb(0x5a3524), gui.PIVOT_E, self.album_clip)
   self.album_note = text(self, "body", rgb(0x5a3524), nil, self.album_clip)
   self.cells = {}
-  self.new_edge = rounded(self, rgb(0xd8b98d), self.album_clip)
-  self.new_face = rounded(self, CREAM, self.album_clip)
-  self.new_icon = node(self, "fish", "icon-camera", self.album_clip)
+  self.new_dashes = {}
+  self.new_icon = node(self, "fish", "emoji-camera", self.album_clip)
   self.new_label = text(self, "ui", rgb(0x8a6249), nil, self.album_clip)
 end
 
 local function cell(self, i)
   if self.cells[i] then return self.cells[i] end
-  local c = { shadow = node(self, "fish", "white", self.album_clip), paper = node(self, "fish", "white", self.album_clip),
-    pic = node(self, "fish", "white", self.album_clip), caption = text(self, "title", BROWN, nil, self.album_clip),
+  -- Each photo is a polaroid turned a little (AlbumPanel.tsx rotate [-2, 1.5, -1, 2]deg): its pieces hang off a
+  -- holder at the frame's centre, which turns.
+  local T = node(self, "fish", "white", self.album_clip)
+  gui.set_color(T, vmath.vector4(1, 1, 1, 0))
+  local c = { shadow = node(self, "fish", "white", T), paper = node(self, "fish", "white", T),
+    pic = node(self, "fish", "white", T), caption = text(self, "title", BROWN, nil, T),
     -- The corner's delete button, and the Delete / Keep pair it asks with.
-    del_ring = node(self, "fish", "disc", self.album_clip), del_face = node(self, "fish", "disc", self.album_clip),
-    del_a = node(self, "fish", "white", self.album_clip), del_b = node(self, "fish", "white", self.album_clip),
-    yes_ring = rounded(self, BROWN, self.album_clip), yes_face = rounded(self, PINK, self.album_clip), yes_label = text(self, "ui", BROWN, nil, self.album_clip),
-    no_ring = rounded(self, BROWN, self.album_clip), no_face = rounded(self, CREAM, self.album_clip), no_label = text(self, "ui", BROWN, nil, self.album_clip) }
-  gui.set_color(c.shadow, rgb(0x50291d, 0.14)); gui.set_color(c.paper, PAPER); gui.set_color(c.pic, rgb(0xe9e1d2))
+    del_ring = node(self, "fish", "disc", T), del_face = node(self, "fish", "disc", T),
+    del_a = node(self, "fish", "white", T), del_b = node(self, "fish", "white", T),
+    yes_ring = rounded(self, BROWN, T), yes_face = rounded(self, PINK, T), yes_label = text(self, "ui", BROWN, nil, T),
+    no_ring = rounded(self, BROWN, T), no_face = rounded(self, CREAM, T), no_label = text(self, "ui", BROWN, nil, T) }
+  gui.set_color(c.shadow, rgb(0x50291d, 0.2)); gui.set_color(c.paper, PAPER); gui.set_color(c.pic, rgb(0xe9e1d2))
   gui.set_color(c.del_ring, BROWN); gui.set_color(c.del_face, CREAM); gui.set_color(c.del_a, BROWN); gui.set_color(c.del_b, BROWN)
   gui.set_rotation(c.del_a, vmath.vector3(0, 0, 45)); gui.set_rotation(c.del_b, vmath.vector3(0, 0, -45))
+  c.tilt = T
+  for k, n in pairs(c) do if k ~= "tilt" then gui.set_inherit_alpha(n, false) end end
   self.cells[i] = c
   return c
 end
@@ -296,7 +304,7 @@ local function keep(self)
         probe("TM_CAM kept " .. tostring(body.photo.id) .. " " .. r.status)
         release_photo(self)
         self.photos = nil
-        note(self, "Kept in your album")
+        note(self, "Kept in your album ✓")
       else
         play("error")
         local err = type(body) == "table" and body.error or nil
@@ -449,10 +457,14 @@ local function layout(self)
   end
   if self.note_msg and self.clock < (self.note_until or 0) and self.view ~= "album" then
     local v = P.viewfinder(W, H)
-    put(self, self.note_text, self.note_msg, W / 2, v.note_y + 15, 13)
-    local w = width_of(self.note_text) + 28
+    local words, tick = self.note_msg:gsub(" ✓$", "")
+    put(self, self.note_text, words, W / 2, v.note_y + 15, 13)
+    local tw = width_of(self.note_text)
+    local extra = tick > 0 and 4 + 11 or 0
+    local w = tw + extra + 28
     place_round(self, self.note, { x = W / 2 - w / 2, y = v.note_y, w = w, h = 30 }, 15)
-    put(self, self.note_text, self.note_msg, W / 2, v.note_y + 15, 13)
+    put(self, self.note_text, words, W / 2 - extra / 2, v.note_y + 15, 13)
+    if tick > 0 then place(self, self.note_tick, { x = W / 2 - extra / 2 + tw / 2 + 4, y = v.note_y + 9, w = 11, h = 12 }) end
   end
   if self.flash_at and self.clock - self.flash_at < 0.18 then
     place(self, self.flash, { x = 0, y = 0, w = W, h = H })
@@ -509,7 +521,12 @@ local function layout(self)
     put(self, self.album_count, ("%d / %d photos"):format(count, P.ALBUM_SIZE), a.count.x + a.count.w, a.count.y - (self.scroll or 0) + 10, 15, o)
     for i, photo in ipairs(self.photos) do
       local c, r = cell(self, i), a.cells[i]
-      at(c.shadow, { x = r.x + 1, y = r.y + 4, w = r.w - 2, h = r.h })
+      at(c.tilt, r)
+      gui.set_rotation(c.tilt, vmath.vector3(0, 0, -({ -2, 1.5, -1, 2 })[(i - 1) % 4 + 1]))
+      local o = { r.x + r.w / 2, r.y + r.h / 2 }
+      local function at(n, rr) place(self, n, rr, o) end
+      -- box-shadow 0 6px 14px rgb(80 41 29 / 25%): a soft drop below the paper.
+      at(c.shadow, { x = r.x - 2, y = r.y + 5, w = r.w + 4, h = r.h + 3 })
       at(c.paper, r)
       local tex = self.thumbs[photo.id]
       if tex then gui.set_texture(c.pic, "thumb-" .. photo.id); gui.set_color(c.pic, rgb(0xffffff))
@@ -548,10 +565,16 @@ local function layout(self)
     end
     local r = a.cells[count + 1]
     local tile = { x = r.x, y = r.y, w = r.w, h = 150 }
-    -- A full-paper border stands in for the web's dashed one.
-    place_round(self, self.new_edge, tile, 4, o)
-    place_round(self, self.new_face, { x = tile.x + 3, y = tile.y + 3, w = tile.w - 6, h = tile.h - 6 }, 2, o)
-    at(self.new_icon, { x = tile.x + tile.w / 2 - 18, y = tile.y + tile.h / 2 - 30, w = 36, h = 36 })
+    -- .pond-album-photo.is-new: a 3 px dashed border on the card, the camera emoji above the words.
+    for k, d in ipairs(Panels.dash_segments(tile, 3, 7, 4)) do
+      local n = self.new_dashes[k]
+      if not n then
+        n = node(self, "fish", "white", self.album_clip); gui.set_color(n, rgb(0xd8b98d))
+        self.new_dashes[k] = n; self.every[#self.every + 1] = n
+      end
+      at(n, d)
+    end
+    at(self.new_icon, { x = tile.x + tile.w / 2 - 17, y = tile.y + tile.h / 2 - 32, w = 34, h = 34 * 74 / 96 })
     put(self, self.new_label, "TAKE A PHOTO", tile.x + tile.w / 2, tile.y + tile.h / 2 + 18, 13, o)
     self.hits.new_photo = { x = tile.x, y = tile.y, w = tile.w, h = tile.h }
   end
@@ -607,7 +630,7 @@ function init(self)
     self.rec_dot, self.shutter_shadow, self.shutter_ring, self.shutter_white, self.shutter, self.cam_close, self.cam_album, self.note,
     self.note_text, self.flash, self.dim, self.paper, self.photo, self.caption, self.retake, self.keep, self.photo_error, self.album_dim,
     self.album_ring, self.album_card, self.album_title, self.album_rule, self.album_close, self.album_clip, self.album_count,
-    self.album_note, self.new_edge, self.new_face, self.new_icon, self.new_label, self.dock })
+    self.album_note, self.new_icon, self.new_label, self.note_tick, self.dock })
   self.cells_known = 0
 end
 

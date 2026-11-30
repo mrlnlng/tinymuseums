@@ -19,6 +19,7 @@ local Announce = require "lua.announce"
 local Audio = require "lua.audio"
 local Input = require "lua.hall_input"
 local Owned = require "lua.owned"
+local Amb = require "lua.pondambience"
 
 -- room.ts followOutfit + subscribeWallet: the outfit as saved now, with only what the wallet keeps worn.
 local function current_look()
@@ -64,17 +65,25 @@ local function build(self)
   local yc = W.IMAGE_CENTER_Y
   place_sprite("scene", SW / 2, yc, -0.6, SW, SH)
   place_sprite("left", W.LEFT_X + W.LEFT_WIDTH / 2, yc, -0.61, W.LEFT_WIDTH, SH)
-  -- The grass below the painting, for screens taller than its crop.
-  local grass = vmath.vector4(self.edge.grass_r, self.edge.grass_g, self.edge.grass_b, 1)
-  local _, g = prop("white", SW / 2, W.IMAGE_BOTTOM_Y - 6, -0.95, SW * 4, 12)
-  go.set(g, "tint", grass)
+  -- room.ts: a grass plane behind everything, the sky above the painting, and the ground below it, which
+  -- falls into the woodland's shade far past both ends (groundFill).
+  local e = self.edge
+  local _, far = prop("white", SW / 2, yc, -0.98, SW * 7, 40)
+  go.set(far, "tint", vmath.vector4(e.grass_r, e.grass_g, e.grass_b, 1))
+  local _, sky = prop("white", (SW + W.LEFT_X) / 2, W.IMAGE_BOTTOM_Y + SH + 12, -0.95, SW - W.LEFT_X, 24)
+  go.set(sky, "tint", vmath.vector4(e.sky_r, e.sky_g, e.sky_b, 1))
+  prop("ground-fill", SW / 2, W.IMAGE_BOTTOM_Y - 6, -0.95, e.ground_units, 12)
+  -- The woodland past both ends of the garden (art.ts edgeTexture), each blended onto the painting it meets.
   local ex = SW - W.EDGE_REACH
-  prop("edge-right", ex + self.edge.units / 2, yc, -0.55, self.edge.units, SH)
+  prop("edge-right", ex + e.units / 2, yc, -0.55, e.units, SH)
+  local lx = W.LEFT_X + W.EDGE_REACH
+  prop("edge-left", lx - e.left_units / 2, yc, -0.55, e.left_units, SH)
   local function overlay(name, box, z)
     return prop(name, (box.x + box.w / 2) * SW, W.y_at(box.y + box.h / 2), z, box.w * SW, box.h * SH)
   end
   overlay("bridge", L.bridge, -0.5)
-  overlay("lily", L.lily, -0.35)
+  local lily = overlay("lily", L.lily, -0.35)
+  self.lily = { id = lily, pos = go.get_position(lily) }
   local _, sparkles = overlay("sparkles", L.sparkles, -0.34)
   self.sparkles = sparkles
   -- One stepping-stone path from each bank foot to its prop, flipped to lead the right way.
@@ -120,25 +129,94 @@ local function build(self)
     r.y = cy
     self.ripples[i] = r
   end
+  -- The ring in the grass where a tap sent the visitor (room.ts markAt), over the scene like the web's overlay.
+  self.mark_id, self.mark_url = prop("step-mark", 0, 0, 0.9, 1, 1)
+  go.set(self.mark_url, "tint.w", 0)
 end
 
-local function animate_ripples(self, now)
+-- The living layer (lua/pondambience.lua, ambience.ts): one sprite per item, moved every frame.
+local FACTORY = { add = "#ambient_add", water = "#ambient_water", props = "#props", plain = "#ambient" }
+local function build_ambience(self)
+  self.amb = Amb.new(Motion.still(self.motion))
+  self.amb_sprites = {}
+  for i, it in ipairs(self.amb.items) do
+    local f = it.water and FACTORY.water or it.props and FACTORY.props or it.add and FACTORY.add or FACTORY.plain
+    local id = factory.create(f, vmath.vector3(it.x, it.y, it.z))
+    local url = msg.url(nil, id, "sprite")
+    sprite.play_flipbook(url, it.img)
+    if it.water then go.set(url, "water", vmath.vector4(it.centre.x, it.centre.y, it.radius.x, it.radius.y)) end
+    self.amb_sprites[i] = { id = id, url = url, flip = false }
+  end
+end
+
+local function animate_ambience(self, now, dt)
+  local A = self.amb
+  Amb.update(A, now, dt, self.view_w and { x = self.view_x, y = self.view_y, w = self.view_w, h = self.view_h } or nil)
+  local tint, size, pos = vmath.vector4(), vmath.vector3(), vmath.vector3()
+  for i, it in ipairs(A.items) do
+    local sp = self.amb_sprites[i]
+    if it.water then
+      go.set(sp.url, "clock", vmath.vector4(it.time or 0, 0, 0, 0))
+    else
+      local x, y = Amb.centre(it)
+      pos.x, pos.y, pos.z = x, y, it.z
+      go.set_position(pos, sp.id)
+      size.x, size.y = math.abs(it.w), math.abs(it.h)
+      go.set(sp.url, "size", size)
+      local flip = it.w < 0
+      if flip ~= sp.flip then sp.flip = flip; sprite.set_hflip(sp.url, flip) end
+      go.set_rotation(vmath.quat_rotation_z(it.rot), sp.id)
+      tint.x, tint.y, tint.z, tint.w = it.r, it.g, it.b, it.a
+      go.set(sp.url, "tint", tint)
+    end
+  end
+  -- The big lily rides the water with the small pads.
+  local l = self.lily
+  go.set_position(l.pos + vmath.vector3(0, A.lily.dy, 0), l.id)
+  go.set_rotation(vmath.quat_rotation_z(A.lily.rot), l.id)
+end
+
+-- @keyframes pond-room-bobber-tug (1.1 s): down and turned, back, a smaller dip. Returns CSS px down, degrees.
+local function tug(t)
+  local keys = { { 0, 0, -6 }, { 0.35, 5, 5 }, { 0.55, 1, -2 }, { 1, 0, -6 } }
+  for i = 2, #keys do
+    local a, b = keys[i - 1], keys[i]
+    if t <= b[1] then
+      local k = (t - a[1]) / (b[1] - a[1])
+      k = k * k * (3 - 2 * k) -- ease-in-out
+      return a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k
+    end
+  end
+  return 0, -6
+end
+
+local ARC = vmath.vector4(0xe6 / 255, 0xfb / 255, 1, 1)
+-- near: the ripple the visitor stands beside (is-near: white arcs at 1.6 s, the float tugging);
+-- hover: the one under the mouse (white arcs). px: world units per CSS pixel.
+local function animate_ripples(self, now, near, hover, px)
   -- pond room.ts passes its reduced-motion setting to the ambience; the rings hold their still pose.
   local still = self.motion and Motion.still(self.motion)
   local clock = still and 0 or now
   for _, r in ipairs(self.ripples) do
     local shown = self.active_spot ~= r.index and spot_free(self, r.index)
+    local is_near, lit = near == r.index, near == r.index or hover == r.index
+    local period = is_near and 1.6 or 2.6
     for _, a in ipairs(r.arcs) do
-      local t = still and 0 or ((clock - a.delay) % 2.6) / 2.6
+      local t = still and 0 or ((clock - a.delay) % period) / period
       local eased = 1 - (1 - t) * (1 - t) -- ease-out
       local s = 0.55 + 0.6 * eased
       local alpha = still and 0.95 or (t < 0.25 and 0.95 * (t / 0.25) or 0.95 * (1 - (t - 0.25) / 0.75))
       go.set_scale(vmath.vector3(s, s, 1), a.id)
-      go.set(a.url, "tint.w", shown and alpha or 0)
+      go.set(a.url, "tint", vmath.vector4(lit and 1 or ARC.x, lit and 1 or ARC.y, 1, shown and alpha or 0))
     end
     local b = still and 0 or math.sin((clock + (r.index - 1) * 0.85) / 2.2 * 2 * math.pi)
-    go.set_position(vmath.vector3(r.spot.water_x, r.y - 0.0287 * (1 - b) / 2 * 1.15 * 0.3, 0.81), r.bobber_id)
-    go.set_rotation(vmath.quat_rotation_z(math.rad(4 * b)), r.bobber_id)
+    local y, turn = r.y - 0.0287 * (1 - b) / 2 * 1.15 * 0.3, 4 * b
+    if is_near and not still then
+      local down, deg = tug((now % 1.1) / 1.1)
+      y, turn = r.y - down * (px or 0.01), -deg
+    end
+    go.set_position(vmath.vector3(r.spot.water_x, y, 0.81), r.bobber_id)
+    go.set_rotation(vmath.quat_rotation_z(math.rad(turn)), r.bobber_id)
     go.set(r.bobber_url, "tint.w", shown and 1 or 0)
   end
 end
@@ -262,6 +340,12 @@ local function activate(self, picked)
     fish(self, picked.index)
   else
     walk_to(self, picked.x, picked.depth)
+    local route = self.walker.route
+    local stop = route[#route]
+    if stop then
+      self.mark_at = { x = stop.x, depth = W.depth_of(stop), age = 0 }
+      probe(("TM_POND mark %.2f %.2f"):format(stop.x, W.depth_of(stop)))
+    end
   end
 end
 
@@ -274,9 +358,12 @@ function init(self)
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   msg.post(AUDIO, "announce", { text = Announce.loading_text("pond") }) -- PondLoading role=status
   local edge = json.decode(sys.load_resource("/assets/pond/edge-right.json"))
-  self.edge = { units = edge.units, grass_r = tonumber(edge.grass:sub(2, 3), 16) / 255,
-    grass_g = tonumber(edge.grass:sub(4, 5), 16) / 255, grass_b = tonumber(edge.grass:sub(6, 7), 16) / 255 }
+  local function rgb(hex) return tonumber(hex:sub(2, 3), 16) / 255, tonumber(hex:sub(4, 5), 16) / 255, tonumber(hex:sub(6, 7), 16) / 255 end
+  self.edge = { units = edge.units, left_units = edge.left_units, ground_units = edge.ground_units }
+  self.edge.grass_r, self.edge.grass_g, self.edge.grass_b = rgb(edge.grass)
+  self.edge.sky_r, self.edge.sky_g, self.edge.sky_b = rgb(edge.sky)
   build(self)
+  build_ambience(self)
   self.walker = W.walker(W.FLOOR, W.ARRIVE_X, 0)
   self.camera_x = W.ARRIVE_X
   self.framing = 0
@@ -385,6 +472,7 @@ function update(self, dt)
   self.framing = Motion.still(self.motion) and target or self.framing + (target - self.framing) * (1 - math.exp(-dt * 8))
   cx = cx + self.framing
   self.view_x, self.view_y = cx, Camera.center_y(fh)
+  self.view_w, self.view_h = vw, fh
   Here.camera = { x = cx, y = self.view_y, height = fh }
   go.set_position(vmath.vector3(cx, self.view_y, CAMERA_Z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
@@ -418,8 +506,11 @@ function update(self, dt)
   local still = Motion.still(self.motion)
   local t = still and 0 or self.clock
   local warmth = still and 0.6 or (0.45 + 0.35 * math.sin(self.clock * 2.2))
+  local hovered = not busy(self) and self.hover and self.hover.kind == "landmark" and self.hover.landmark or nil
   for _, l in ipairs(self.landmarks) do
-    if l.lm == near then
+    if l.lm == hovered then
+      go.set(l.url, "tint", vmath.vector4(1, 0xe4 / 255, 0xba / 255, 1))
+    elseif l.lm == near then
       go.set(l.url, "tint", vmath.vector4(1, 1 - 0.114 * warmth, 1 - 0.31 * warmth, 1))
     else
       go.set(l.url, "tint", vmath.vector4(1, 1, 1, 1))
@@ -431,7 +522,29 @@ function update(self, dt)
   local swing = still and 0 or (math.sin(t * 1.25) * 0.045 + math.sin(t * 0.47 + 1) * 0.02)
   go.set_position(vmath.vector3(sg.x + math.sin(swing) * sg.h / 2, sg.y - math.cos(swing) * sg.h / 2, -0.19), sg.id)
   go.set_rotation(vmath.quat_rotation_z(swing), sg.id)
-  animate_ripples(self, self.clock)
+  -- room.ts: the free ripple the settled visitor stands beside tugs, unless a prop is nearer (is-near).
+  local settled = math.abs(w.stride) < 0.4 and not w:walking()
+  local current = not busy(self) and settled and W.nearest(w:x(), w:depth(), function(i) return spot_free(self, i) end) or nil
+  local near_spot = not near and current and current.kind == "spot" and current.index or nil
+  local hover_spot = not busy(self) and self.hover and self.hover.kind == "spot" and self.hover.index or nil
+  local ww = window.get_size()
+  local px = self.view_w and self.view_w / (ww / window.get_display_scale()) or nil
+  animate_ripples(self, self.clock, near_spot, hover_spot, px)
+  -- A brief ring in the grass where a tap sent the visitor (0.7 s, while walking).
+  local m = self.mark_at
+  if m then m.age = m.age + dt end
+  if m and m.age < 0.7 and w:walking() then
+    local sc = W.scale_at(m.depth)
+    local mw = 0.55 * sc * 1.19 -- the art carries 8/84 of glow each side
+    go.set_position(vmath.vector3(m.x, W.GROUND_Y + W.lift_at(m.depth), 0.9), self.mark_id)
+    go.set(self.mark_url, "size", vmath.vector3(mw, mw / 2.17, 0))
+    go.set(self.mark_url, "tint.w", 0.85 * (1 - m.age / 0.7))
+  elseif m then
+    self.mark_at = nil
+    go.set(self.mark_url, "tint.w", 0)
+  end
+  -- The fishing view covers the whole room: nothing of the garden shows behind it.
+  if not self.active_spot then animate_ambience(self, self.clock, dt) end
 
   -- Where the noticeboard stands on screen (fractions, y down), for the HUD's bounty mark.
   local left, top = cx - vw / 2, self.view_y + fh / 2
@@ -559,6 +672,17 @@ function on_input(self, action_id, action)
         probe(("TM_POND tap %.3f %.3f %s"):format(wx, wy, picked and (picked.kind .. (picked.landmark and (" " .. picked.landmark.kind) or picked.index and (" " .. picked.index) or "")) or "none"))
         activate(self, picked)
       end
+    end
+  elseif action_id == nil and not self.pointer.down then
+    -- A mouse over a prop or a ripple (room.ts hover): props warm to #ffe4ba, a ripple's arcs turn white.
+    if self.view_x and action.screen_x then
+      local ww, wh = window.get_size()
+      local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.view_x, self.view_y)
+      local picked = W.pick(wx, wy, function(i) return spot_free(self, i) end)
+      local hover = picked and picked.kind ~= "ground" and picked or nil
+      local key = hover and (hover.landmark and hover.landmark.kind or hover.index) or nil
+      if key ~= self.hover_key then probe("TM_POND hover " .. tostring(key)) end
+      self.hover, self.hover_key = hover, key
     end
   elseif action_id == nil and self.pointer.down and not busy(self) then
     -- A drag pans the view; an idle visitor follows it on the leash (update).

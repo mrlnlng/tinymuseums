@@ -602,7 +602,7 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 | Stepping-stone paths to each prop | `rp/stone-path-bake.ts` | pond.script build() | done | | | |
 | Gate "Museum" sign swings | `rp/ambience.ts` signSwing | pond.script update() | done | | | |
 | Three ripples with arcs and bobbing float | `rp/room.ts` POND_SPOTS | pond.script animate_ripples | done | | | |
-| Ambience: grass tufts, petals, butterflies, fireflies/stars, fish shadows, light rays, vignette | `rp/ambience.ts` (createPondAmbience) | none | missing | M | | ~850 lines of canvas-painted sprites on the web |
+| Ambience: grass tufts, petals, butterflies, fireflies/stars, fish shadows, light rays, vignette | `rp/ambience.ts` (createPondAmbience) | `lua/pondambience.lua`, `main/pond/pond.script` build_ambience, `main/pond/water.fp`, `tools/export-pond-ambience.mjs` | done | M | test/pondambience_test.lua, pond-lab | Same seed and draws as the web; textures baked by the web's own painters. Reduced motion holds it still and drops petals, motes, butterflies. Fronts lean by a turn about the root (web shears) |
 | Marlow the otter shopkeeper animates at the bait shop | `rp/shopkeeper.ts` | none | missing | M | | baked otter model on the web |
 | Tap ground to walk in depth; drag pans | `rp/walk.ts`, `rp/room.ts` | `d/lua/pondwalk.lua`, pond.script | done | | lab "walks along the bank", "a drag pulls the visitor along on the leash", "a flick up and right from the visitor hops that way"; `test/pondwalk_test.lua` | A drag pulls an idle visitor on the 4.8-unit leash and flick-hops walk the bank (parity-fix pond 1.5, 1.6). |
 | Keys: arrows/WASD walk, Enter/E use nearest | `rp/room.ts` | pond.script on_input | done | | | |

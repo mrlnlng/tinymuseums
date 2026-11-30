@@ -14,6 +14,7 @@ local Session = require "main.session"
 local Panels = require "lua.pondpanels"
 local Motion = require "lua.motion"
 local Art = require "lua.pondart"
+local Amb = require "lua.pondambience"
 local function still(self) return Motion.still(self.motion) end
 
 local PRESS, BACK = hash("press"), hash("back")
@@ -219,12 +220,17 @@ local function build(self)
   self.score_count = text(self, "ui", rgb(0x6b3a22))
   self.sparkles = node(self, "props", "sparkles")
   -- The water (Water.tsx .pond-water): drifting shadows, the hooked fish's shadow, the net's shadows.
+  -- Light streaking across the water (.pond-glint), under the fish.
+  self.glint_nodes = {}
+  for i = 1, 8 do self.glint_nodes[i] = node(self, "fish", "disc") end
   self.ambient = {}
   for i = 1, 5 do self.ambient[i] = node(self, "fish", "fish-shadow"); gui.set_color(self.ambient[i], rgb(0x124e76, 0.4 * 0.7)) end
   self.net_shadows = {}
   for i = 1, 3 do self.net_shadows[i] = node(self, "fish", "fish-shadow"); gui.set_color(self.net_shadows[i], rgb(0x124e76, 0.4 * 0.9)) end
   self.target = node(self, "fish", "fish-shadow"); gui.set_color(self.target, rgb(0x0c365c, 0.56 * 0.92))
   self.lily = node(self, "props", "lily")
+  -- At the bite the pond darkens except round the float (.pond-focus).
+  self.focus = node(self, "fish", "focus")
   self.scoop_spot = node(self, "fish", "scoop-spot")
   self.splash_nodes = {}
   for i = 1, 4 do self.splash_nodes[i] = node(self, "fish", "fish-splash") end
@@ -251,6 +257,9 @@ local function build(self)
   self.net_art = node(self, "fish", "fish-net", self.net_pivot)
   self.angler = node(self, "hall", "bunny-right")
   self.hat = node(self, "fish", "fish-fishing-hat")
+  -- Blossom let go from the trees on the left (.pond-petal), over everything in the water.
+  self.petal_nodes = {}
+  for i = 1, 9 do self.petal_nodes[i] = node(self, "fish", "disc"); gui.set_color(self.petal_nodes[i], rgb(0xffc9de)) end
   -- .pond-pop: a yellow pill with an ink border at the float.
   self.pop_plate = plate(self, rgb(0x6d402e), rgb(0xffe082), rgb(0x2b1a0f, 0.22))
   self.pop = text(self, "body", rgb(0x6d402e))
@@ -283,8 +292,18 @@ local function build(self)
   self.track = rounded(self, rgb(0xffffff))
   self.fill = rounded(self, rgb(0xf6a9c1))
   self.safe = node(self); gui.set_color(self.safe, rgb(0x8fc75a))
-  self.danger = node(self); gui.set_color(self.danger, rgb(0xf29a8e))
   self.gold = node(self); gui.set_color(self.gold, rgb(0xf6c544))
+  -- Hatched zones (the cast's gold, the reel's danger): a striped strip cut to the zone by a stencil.
+  local function hatched(anim)
+    local clip = node(self)
+    gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+    gui.set_clipping_visible(clip, false)
+    local strip = node(self, "fish", anim, clip)
+    gui.set_pivot(strip, gui.PIVOT_W)
+    return clip, strip
+  end
+  self.danger, self.danger_strip = hatched("stripes-danger")
+  self.cast_gold, self.cast_gold_strip = hatched("stripes-gold")
   self.snap = node(self); gui.set_color(self.snap, rgb(0xe0564f))
   self.marker_ring = node(self, "fish", "disc"); gui.set_color(self.marker_ring, rgb(0x5b3a25))
   self.marker = node(self, "fish", "disc"); gui.set_color(self.marker, rgb(0xffffff))
@@ -330,7 +349,9 @@ local function build(self)
   for i = 1, 4 do
     self.tiles[i] = { halo = rounded(self, rgb(0x9ccc65, 0.38)), plate = plate(self, rgb(0x9ccc65), rgb(0xffffff)), glyph = node(self, "fish", "emoji-worm"),
       name = text(self, "body", INK2), badge = rounded(self, INK2), badge_text = text(self, "body", rgb(0xffffff)),
-      badge_icon = node(self, "fish", "pearl-ui"), badge_inf = node(self, "fish", "emoji-infinity") }
+      badge_icon = node(self, "fish", "pearl-ui"), badge_inf = node(self, "fish", "emoji-infinity"), dashes = {} }
+    -- .pond-bait-tile.is-empty: the border dashed (straight runs between the rounded corners).
+    for k = 1, 28 do self.tiles[i].dashes[k] = node(self) end
   end
   self.shot = plate(self, INK2, rgb(0xffffff), PLATE)
   self.shot_icon = node(self, "fish", "icon-target")
@@ -414,6 +435,9 @@ local function build(self)
   self.found_art = node(self, "fish", "catch-camera")
   self.found_title = text(self, "ui", rgb(0x50291d))
   self.found_text = text(self, "body", rgb(0x50291d))
+  -- The special's paragraph is laid out word by word so its <strong> can be bold (drawn twice).
+  self.found_runs = {}
+  for i = 1, 24 do self.found_runs[i] = text(self, "body", rgb(0x50291d), gui.PIVOT_W) end
   self.found_button = plate(self, rgb(0x50291d), rgb(0xf6b8d0))
   self.found_label = text(self, "ui", rgb(0x50291d))
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
@@ -487,6 +511,43 @@ end
 -- The water every frame: ambient shadows, the hooked fish's shadow, splashes, the bucket and its catch.
 local function layout_water(self)
   local w, s = self.world, self.s
+  -- Glints, clipped to the water's outline as .pond-water's clip-path does (a streak shows while its centre is in).
+  for i, n in ipairs(self.glint_nodes) do
+    local g = self.glint_specs and self.glint_specs[i]
+    local inside = g and Amb.inside_polygon(Amb.WATER, g.x, g.y)
+    show(n, inside)
+    if inside then
+      local dx, sx, a = V.glint((self.clock - g.delay) / g.duration, still(self))
+      local x, y = V.point(w, g)
+      local gw = g.width * w.w
+      place(self, n, { x = x + dx * gw - gw * sx / 2, y = y - gw / 18, w = gw * sx, h = gw / 9 })
+      gui.set_color(n, vmath.vector4(1, 1, 1, 0.9 * a))
+    end
+  end
+  -- Petals drift down from the left (none under reduced motion).
+  local calm_now = still(self)
+  for i, n in ipairs(self.petal_nodes) do
+    local p = self.petal_specs and self.petal_specs[i]
+    show(n, p ~= nil and not calm_now)
+    if p and not calm_now then
+      local dx, dy, rot, a = V.petal((self.clock - p.delay) / p.duration)
+      local x, y = V.point(w, p)
+      local pw = p.size * w.w
+      place(self, n, { x = x + dx * p.sway * 0.6 * self.W, y = y + dy / 100 * self.H, w = pw, h = pw / 1.5 })
+      gui.set_rotation(n, vmath.vector3(0, 0, -rot))
+      local col = gui.get_color(n); col.w = a; gui.set_color(n, col)
+    end
+  end
+  -- The day's count springs when a fish lands in the bucket.
+  if self.score_seen ~= #self.kept then
+    if #self.kept > 0 and self.score_seen then self.score_at = self.clock end
+    self.score_seen = #self.kept
+  end
+  if self.score_at and self.clock - self.score_at < 0.6 then
+    local score = V.box(w, V.SCORE)
+    put_text(self, self.score_count, tostring(#self.kept), score.x + score.w * 0.52, score.y + score.h * 0.31,
+      score.w * 0.34 * V.score_pop(self.clock - self.score_at, still(self)))
+  end
   for i, n in ipairs(self.ambient) do
     local a = self.ambient_specs[i]
     show(n, a ~= nil)
@@ -567,6 +628,12 @@ local function layout_water(self)
       place(self, n, { x = rx - rw / 2, y = ry - rh / 2, w = rw, h = rh })
       local col = gui.get_color(n); col.w = alpha; gui.set_color(n, col)
     end
+  end
+  show(self.focus, s.phase == "bite")
+  if s.phase == "bite" then
+    local fw = w.w * 3.2
+    place(self, self.focus, { x = rx - fw / 2, y = ry - fw / 2, w = fw, h = fw })
+    gui.set_color(self.focus, vmath.vector4(1, 1, 1, calm and 1 or math.min(1, (s.bite_elapsed or 0) / 0.16)))
   end
   local event_t = s.phase == "bite" and (s.bite_elapsed or 0) / 0.52 or s.nibble_active and (s.nibble_elapsed or 0) / 0.52 or nil
   show(self.event_ring, event_t ~= nil and (calm or event_t < 1))
@@ -829,6 +896,7 @@ local function layout_controls(self)
   local mt = c.meter
   for _, n in ipairs({ self.meter_edge, self.meter, self.meter_status, self.meter_count, self.track_edge, self.track, self.marker, self.marker_ring }) do show(n, mt) end
   show(self.fill, kind == "cast"); show(self.gold, false)
+  show(self.cast_gold, kind == "cast"); show(self.cast_gold_strip, kind == "cast"); show(self.danger_strip, kind == "reel")
   for _, n in ipairs({ self.safe, self.danger, self.snap, self.haul_track, self.haul, self.reel_fish, self.reel_goal }) do show(n, kind == "reel") end
   hide(plate_nodes(self.tip)); hide({ self.tip_arrow, self.tip_arrow_fill, self.tip_strong, self.tip_text })
   if not mt then return end
@@ -847,8 +915,10 @@ local function layout_controls(self)
     put_text(self, self.meter_count, "Power", mt.x + mt.w - 14, c.head_y + 8.4, 13)
     show(self.fill, s.power > 0.03)
     place_round(self, self.fill, { x = ix, y = tr.y + 2, w = math.max(22, s.power * iw), h = tr.h - 4 }, 11)
-    show(self.gold, true)
-    place(self, self.gold, { x = ix + G.SWEET_LOW * iw, y = tr.y + 2, w = (G.SWEET_HIGH - G.SWEET_LOW) * iw, h = tr.h - 4 })
+    local gr = { x = ix + G.SWEET_LOW * iw, y = tr.y + 2, w = (G.SWEET_HIGH - G.SWEET_LOW) * iw, h = tr.h - 4 }
+    place(self, self.cast_gold, gr)
+    gui.set_position(self.cast_gold_strip, vmath.vector3(-gr.w / 2, 0, 0))
+    gui.set_size(self.cast_gold_strip, vmath.vector3(240 * gr.h / 26, gr.h, 0))
     value = s.power
   else
     local reel = s.reel
@@ -861,7 +931,10 @@ local function layout_controls(self)
     local gold = reel.treasure_revealed and not reel.treasure_grabbed
     show(self.gold, gold)
     if gold then place(self, self.gold, { x = ix + G.GOLD_BAND.low * iw, y = tr.y + 2, w = (G.GOLD_BAND.high - G.GOLD_BAND.low) * iw, h = tr.h - 4 }) end
-    place(self, self.danger, { x = ix + G.DANGER_TENSION * iw, y = tr.y + 2, w = (1 - G.DANGER_TENSION) * iw, h = tr.h - 4 })
+    local dr = { x = ix + G.DANGER_TENSION * iw, y = tr.y + 2, w = (1 - G.DANGER_TENSION) * iw, h = tr.h - 4 }
+    place(self, self.danger, dr)
+    gui.set_position(self.danger_strip, vmath.vector3(-dr.w / 2, 0, 0))
+    gui.set_size(self.danger_strip, vmath.vector3(240 * dr.h / 26, dr.h, 0))
     place(self, self.snap, { x = ix + G.DANGER_TENSION * iw - 1, y = tr.y + 2, w = 2, h = tr.h - 4 })
     local h = c.haul
     place_round(self, self.haul_track, h, 3)
@@ -900,6 +973,7 @@ local function layout_options(self)
   local all = plate_nodes(self.options)
   for _, t in ipairs(self.tiles) do
     for _, n in ipairs({ t.halo, t.glyph, t.name, t.badge, t.badge_text, t.badge_icon, t.badge_inf }) do all[#all + 1] = n end
+    for _, n in ipairs(t.dashes) do all[#all + 1] = n end
     for _, n in ipairs(plate_nodes(t.plate)) do all[#all + 1] = n end
   end
   for _, n in ipairs(plate_nodes(self.shot)) do all[#all + 1] = n end
@@ -923,8 +997,27 @@ local function layout_options(self)
     if selected then r = { x = r.x, y = r.y - 2, w = r.w, h = r.h } end
     self.boxes.tiles[i] = r
     if selected then place_round(self, t.halo, { x = r.x - 3, y = r.y - 3, w = r.w + 6, h = r.h + 6 }, 15); show(t.halo, true) end
-    plate_colors(t.plate, selected and rgb(0x5f9a2e) or rgb(0x9ccc65), rgb(0xffffff))
+    local edge = selected and rgb(0x5f9a2e) or rgb(0x9ccc65)
+    plate_colors(t.plate, edge, rgb(0xffffff))
     place_plate(self, t.plate, r, 12, 3)
+    if empty then
+      gui.set_enabled(t.plate.edge, false)
+      place_round(self, t.plate.fill, r, 12)
+      local k = 0
+      local function run(x, y, len, across)
+        local at = 0
+        while at < len - 0.5 and k < #t.dashes do
+          local n = math.min(7, len - at)
+          k = k + 1
+          local d = t.dashes[k]
+          gui.set_color(d, edge)
+          place(self, d, across and { x = x + at, y = y, w = n, h = 3 } or { x = x, y = y + at, w = 3, h = n }); show(d, true)
+          at = at + 11
+        end
+      end
+      run(r.x + 10, r.y, r.w - 20, true); run(r.x + 10, r.y + r.h - 3, r.w - 20, true)
+      run(r.x, r.y + 10, r.h - 20, false); run(r.x + r.w - 3, r.y + 10, r.h - 20, false)
+    end
     place_art(self, t.glyph, "emoji-" .. row.id, r.x + r.w / 2, r.y + 6 + 12, 22, 30)
     put_text(self, t.name, row.name, r.x + r.w / 2, r.y + 36 + 6, 12)
     -- The badge: the count, or the pack's price when the bait is out.
@@ -1095,11 +1188,12 @@ local function layout_tackle(self)
     return V.point(w, { x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x, y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y })
   end
   local ax, ay = at(0)
+  local shake = V.line_shake(self.clock, s.phase == "reeling" and s.reel and s.reel.run_active, still(self))
   for i = 1, n do
     local zx, zy = at(i / n)
     local seg = self.line[i]
     local len = math.sqrt((zx - ax) ^ 2 + (zy - ay) ^ 2)
-    gui.set_position(seg, vmath.vector3((ax + zx) / 2, self.H - (ay + zy) / 2, 0))
+    gui.set_position(seg, vmath.vector3((ax + zx) / 2 + shake, self.H - (ay + zy) / 2, 0))
     gui.set_size(seg, vmath.vector3(len + 0.6, s.phase == "reeling" and 1.8 + tension * 1.4 or 1.8, 0))
     gui.set_rotation(seg, vmath.vector3(0, 0, math.deg(math.atan2(-(zy - ay), zx - ax))))
     gui.set_color(seg, vmath.vector4(r, g, b, 0.92))
@@ -1304,10 +1398,58 @@ local function layout_card(self)
   end
 end
 
+-- Centred, wrapped body text with bold parts: parts = { "plain", { "bold" }, ... }. Greedy line breaks on
+-- spaces; returns the line count, and draws only when y is given (the first line's middle).
+local function rich_paragraph(self, nodes, parts, cx, y, px, wrap_w, lead)
+  local font = gui.get_font_resource(gui.get_font(nodes[1]))
+  local k = px / FONT_PX.body
+  local function w(str) return resource.get_text_metrics(font, ascii(str, "body")).width * k end
+  local words = {}
+  for _, part in ipairs(parts) do
+    local bold = type(part) == "table"
+    for word in (bold and part[1] or part):gmatch("%S+") do words[#words + 1] = { s = word, bold = bold, w = w(word) } end
+  end
+  local space = w("a a") - w("aa")
+  local lines, line, lw = {}, {}, 0
+  for _, word in ipairs(words) do
+    local add = (#line > 0 and space or 0) + word.w
+    if #line > 0 and lw + add > wrap_w then lines[#lines + 1] = { words = line, w = lw }; line, lw = {}, 0; add = word.w end
+    line[#line + 1] = word; lw = lw + add
+  end
+  if #line > 0 then lines[#lines + 1] = { words = line, w = lw } end
+  if not y then return #lines end
+  local used = 0
+  for li, l in ipairs(lines) do
+    local runs = {}
+    for _, word in ipairs(l.words) do
+      local last = runs[#runs]
+      if last and last.bold == word.bold then last.s = last.s .. " " .. word.s else runs[#runs + 1] = { s = word.s, bold = word.bold } end
+    end
+    local x = cx - l.w / 2
+    for ri, run in ipairs(runs) do
+      local str = (ri > 1 and " " or "") .. run.s
+      for pass = 1, run.bold and 2 or 1 do
+        used = used + 1
+        local n = nodes[used]
+        if n then
+          gui.set_text(n, ascii(str, "body"))
+          gui.set_scale(n, vmath.vector3(k, k, 1))
+          gui.set_line_break(n, false)
+          gui.set_position(n, vmath.vector3(x + (pass - 1) * 0.35, self.H - (y + (li - 1) * lead), 0))
+          gui.set_enabled(n, true)
+        end
+      end
+      x = x + w(str)
+    end
+  end
+  return #lines
+end
+
 -- Today's special, then a keepsake, after the catch card (SpecialFound.tsx, KeepsakeFound.tsx).
 local function layout_found(self)
   local f = self.found[1]
   local all = { self.found_dim, self.found_kicker, self.found_star, self.found_art, self.found_title, self.found_text, self.found_label }
+  for _, n in ipairs(self.found_runs) do all[#all + 1] = n end
   for _, p in ipairs({ self.found_card, self.found_button }) do for _, n in ipairs(plate_nodes(p)) do all[#all + 1] = n end end
   hide(all)
   self.boxes.found = nil
@@ -1325,7 +1467,8 @@ local function layout_found(self)
   end
   local cw = math.min(W - 32, 358)
   local iw = cw - 46
-  local text_lines = lines_of(self, self.found_text, body, 13, iw)
+  local parts = f.kind == "special" and { "You landed today’s special.", { ("+%d pearls"):format(f.pearls) }, "— a new special swims in tomorrow." } or nil
+  local text_lines = parts and rich_paragraph(self, self.found_runs, parts, W / 2, nil, 13, iw, 16) or lines_of(self, self.found_text, body, 13, iw)
   local h = 3 + 22 + 15 + 3 + 116 + 10 + 24 + 8 + 16 * text_lines + 8 + 44 + 22 + 3
   local r = { x = (W - cw) / 2, y = (self.H - h) / 2, w = cw, h = h }
   place(self, self.found_dim, { x = 0, y = 0, w = W, h = self.H }); show(self.found_dim, true)
@@ -1340,7 +1483,8 @@ local function layout_found(self)
   y = y + 126
   put_text(self, self.found_title, title:upper(), W / 2, y + 12, 26)
   y = y + 32
-  put_text(self, self.found_text, body, W / 2, y + 8 * text_lines, 13, iw)
+  if parts then rich_paragraph(self, self.found_runs, parts, W / 2, y + 8, 13, iw, 16)
+  else put_text(self, self.found_text, body, W / 2, y + 8 * text_lines, 13, iw) end
   y = y + 16 * text_lines + 8
   put_text(self, self.found_label, button:upper(), 0, 0, 13)
   local bw = width_of(self.found_label) + 44
@@ -1996,6 +2140,8 @@ function on_message(self, message_id, message)
       self.ambient_specs[i] = { x = 0.3 + math.random() * 0.42, y = 0.76 + math.random() * 0.08, size = 0.03 + math.random() * 0.04,
         dx = (math.random() - 0.5) * 0.14, dy = (math.random() - 0.5) * 0.03, duration = 7 + math.random() * 7, delay = math.random() * 8 }
     end
+    self.glint_specs, self.petal_specs = V.glints(math.random), V.petals(math.random)
+    self.score_seen, self.score_at = nil, nil
     reset_idle(self)
     set_open(self, true)
     layout_world(self)

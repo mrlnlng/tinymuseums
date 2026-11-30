@@ -233,12 +233,42 @@ check(await waitLine('TM_ROOM enter pond'), 'the pond room loads')
 check(await waitLine('TM_POND ready'), 'the pond room starts')
 await page.waitForTimeout(1500)
 await shot('pond-arrive')
+// A wide window at the gate: the woodland left of the garden, the ground below it and the sky above (room.ts).
+await page.setViewportSize({ width: 1280, height: 560 })
+await page.waitForTimeout(1200)
+await shot('pond-arrive-wide')
+await page.setViewportSize({ width: W, height: H })
+await page.waitForTimeout(1200)
 lines.length = 0
 await hook('__tmPond', '2.4 0')
 const walked = await waitLine((l) => /^TM_POND at 2\.4\d /.test(l), 15000)
 check(walked, `walks along the bank (${walked})`)
 await page.waitForTimeout(600)
 await shot('pond-walked')
+// room.ts hover: a mouse over a prop warms it to #ffe4ba.
+lines.length = 0
+let hovered
+for (let y = H * 0.45; y < H * 0.75 && !hovered; y += 20) {
+  for (let x = 10; x < W && !hovered; x += 30) {
+    await page.mouse.move(x, y)
+    await frames(2)
+    hovered = lines.find((l) => l.startsWith('TM_POND hover ') && l !== 'TM_POND hover nil')
+  }
+}
+check(hovered, `a mouse over a prop or ripple is noticed (${hovered})`)
+await page.waitForTimeout(300)
+await shot('pond-hover')
+// A tap on the grass leaves a ring where it sent the visitor (0.7 s).
+lines.length = 0
+await press(W * 0.85, H * 0.86)
+const marked = await waitLine('TM_POND mark', 3000)
+check(marked, `a tap on the grass marks where it sends the visitor (${marked})`)
+await shot('pond-tap-mark')
+await page.waitForTimeout(1500)
+lines.length = 0
+await hook('__tmPond', '2.4 0')
+await waitLine((l) => /^TM_POND at 2\.4\d /.test(l), 15000)
+await page.waitForTimeout(600)
 check(everLines.some((l) => l.startsWith('TM_RIG ready pond')), 'the visitor stands in the pond as their own character')
 // room.ts: an upward flick from the visitor hops; leaning right walks them along the bank like a held key.
 lines.length = 0
@@ -331,6 +361,19 @@ async function fishRun(who) {
   check(await waitLine('TM_FISH kept 1'), `${who}: a tap keeps the catch`)
   await page.waitForTimeout(400)
   await shot(`fish-${who}-kept`)
+  if (who === 'guest') {
+    // Once more, to see the bite itself (the focus on the float, Water.tsx .pond-focus), and let it go.
+    lines.length = 0
+    await tapScreen()
+    check(await waitLine('TM_FISH phase charging'), 'guest: another cast starts')
+    await page.waitForTimeout(250)
+    await tapScreen()
+    check(await waitLine('TM_FISH armed', 8000), 'guest: armed again')
+    const bite = await waitLine((l) => l === 'TM_FISH bite' || l.startsWith('TM_FISH lost'), 15000)
+    await shot('fish-guest-bite')
+    check(bite === 'TM_FISH bite', `guest: the second fish bites (${bite})`)
+    await waitLine('TM_FISH phase idle', 8000)
+  }
   await press(W - 32, 32)
   check(await waitLine('TM_FISH closed'), `${who}: the close button leaves the view`)
   check(await waitLine('TM_POND fishing closed'), `${who}: the room takes the walk back`)

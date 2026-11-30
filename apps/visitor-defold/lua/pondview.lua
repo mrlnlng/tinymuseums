@@ -436,4 +436,76 @@ function M.net(spot, dip)
   return { x = px / M.STAGE.w, y = py / M.STAGE.h, w = width, turn = math.deg(math.atan2(dy, dx)) - NET_DRAWN + (dip and 12 or 0) }
 end
 
+-- A CSS cubic-bezier(x1, y1, x2, y2) timing function: progress p (0..1) to eased progress.
+local function bezier(x1, y1, x2, y2)
+  local function at(a, b, u) return 3 * a * u * (1 - u) ^ 2 + 3 * b * u * u * (1 - u) + u ^ 3 end
+  return function(p)
+    local lo, hi = 0, 1
+    for _ = 1, 24 do
+      local mid = (lo + hi) / 2
+      if at(x1, x2, mid) < p then lo = mid else hi = mid end
+    end
+    return at(y1, y2, (lo + hi) / 2)
+  end
+end
+M.bezier = bezier
+local EASE_IN_OUT, SPRING = bezier(0.42, 0, 0.58, 1), bezier(0.2, 1.6, 0.4, 1)
+
+-- Water.tsx makeGlints: eight streaks of light on the water (fractions of the stage, seconds).
+function M.glints(random)
+  local out = {}
+  for i = 1, 8 do
+    out[i] = { x = 0.3 + random() * 0.44, y = 0.735 + random() * 0.12, width = 0.022 + random() * 0.03,
+      duration = 3.6 + random() * 3.4, delay = -random() * 7 }
+  end
+  return out
+end
+-- @keyframes pond-glint at t (0..1): centre offset (fraction of its width), x scale, opacity. Reduced motion
+-- holds it at half strength (pond-only.css), not moving.
+function M.glint(t, reduced)
+  if reduced then return 0, 1, 0.5 end
+  t = t % 1
+  if t < 0.5 then
+    local e = EASE_IN_OUT(t / 0.5)
+    return -0.35 + 0.35 * e, 0.35 + 0.65 * e, 0.8 * e
+  end
+  local e = EASE_IN_OUT(math.min(1, (t - 0.5) / 0.49))
+  return 0.35 * e, 1 - 0.65 * e, 0.8 * (1 - EASE_IN_OUT((t - 0.5) / 0.5))
+end
+
+-- Water.tsx makePetals: nine petals let go from the trees on the left (none under reduced motion).
+function M.petals(random)
+  local out = {}
+  for i = 1, 9 do
+    out[i] = { x = 0.02 + random() * 0.4, y = 0.04 + random() * 0.24, size = 0.006 + random() * 0.005,
+      duration = 9 + random() * 8, delay = -random() * 17, sway = 0.04 + random() * 0.07 }
+  end
+  return out
+end
+-- @keyframes pond-petal-fall at t (0..1), linear: drift across (fraction of --sway), fall (viewport-height
+-- percent), turn (degrees), opacity.
+function M.petal(t)
+  t = t % 1
+  local a = t < 0.08 and 0.95 * t / 0.08 or t < 0.82 and 0.95 - 0.05 * (t - 0.08) / 0.74 or 0.9 * (1 - (t - 0.82) / 0.18)
+  if t < 0.5 then
+    local k = t / 0.5
+    return k, 22 * k, 170 * k, a
+  end
+  local k = (t - 0.5) / 0.5
+  return 1 - 0.7 * k, 22 + 24 * k, 170 + 180 * k, a
+end
+
+-- .pond-score-count.is-fresh: the count springs from 1.6x back to size over 0.5 s.
+function M.score_pop(since, reduced)
+  if reduced or not since or since >= 0.5 then return 1 end
+  return 1.6 - 0.6 * SPRING(math.max(0, since) / 0.5)
+end
+
+-- .pond-line.is-shaking: 1.6 px side to side every 0.11 s while a fish runs.
+function M.line_shake(clock, running, reduced)
+  if not running or reduced then return 0 end
+  local t = (clock % 0.11) / 0.11
+  return 1.6 * (1 - math.abs(1 - 2 * t))
+end
+
 return M

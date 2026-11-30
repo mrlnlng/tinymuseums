@@ -164,6 +164,12 @@ images {
   image: "/assets/pond/emoji-infinity.png"
 }
 images {
+  image: "/assets/pond/emoji-camera.png"
+}
+images {
+  image: "/assets/pond/emoji-tick.png"
+}
+images {
   image: "/assets/pond/icon-gear.png"
 }
 images {
@@ -198,6 +204,33 @@ images {
 }
 images {
   image: "/assets/pond/reveal-dim.png"
+}
+images {
+  image: "/assets/pond/focus.png"
+}
+images {
+  image: "/assets/pond/medal-gold.png"
+}
+images {
+  image: "/assets/pond/medal-silver.png"
+}
+images {
+  image: "/assets/pond/medal-bronze.png"
+}
+images {
+  image: "/assets/pond/medal-plain.png"
+}
+images {
+  image: "/assets/pond/free-pill.png"
+}
+images {
+  image: "/assets/pond/stripes-gold.png"
+}
+images {
+  image: "/assets/pond/stripes-danger.png"
+}
+images {
+  image: "/assets/pond/bar-bounty.png"
 }
 margin: 0
 extrude_borders: 2

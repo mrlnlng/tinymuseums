@@ -3,11 +3,16 @@
 -- presence.script and the room keep in main/presence/here.lua.
 local Here = require "main.presence.here"
 local Chat = require "main.presence.chat"
+local Card = require "main.presence.card"
 
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
 local FONT_PX = 32 -- ui.font and body.font sizes; text nodes scale down from them
 local TAG_PX, BUBBLE_PX = 11, 13
 local BUBBLE_MAX = 200
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
 
 local function bubble_seconds(text)
   local _, chars = text:gsub("[^\128-\191]", "")
@@ -109,6 +114,9 @@ function init(self)
   self.own = new_entry(self)
   gui.set_enabled(self.own.tag, false)
   self.chat = Chat.new()
+  self.card = Card.new()
+  gui.move_below(self.card.root, self.chat.button)
+  self.hits, self.clock = {}, 0
 end
 
 function final(self)
@@ -116,11 +124,12 @@ function final(self)
 end
 
 function update(self, dt)
+  self.clock = self.clock + dt
   -- Input focus after the room's own, so a press reaches the chat first.
   if not self.focused then self.focused = true; msg.post(".", "acquire_input_focus") end
   self.W, self.H = gui.get_width(), gui.get_height()
   local cam = Here.camera
-  local keep = {}
+  local keep, hits, card_at = {}, {}, nil
   if cam then
     local per = self.H / cam.height
     local function sx(x) return self.W / 2 + (x - cam.x) * per end
@@ -132,8 +141,8 @@ function update(self, dt)
         e = new_entry(self)
         self.entries[v.pid] = e
         -- Under the chat button and panel, which draw over the room as the web's chrome does.
-        gui.move_below(e.tag, self.chat.button)
-        gui.move_below(e.bubble, self.chat.button)
+        gui.move_below(e.tag, self.card.root)
+        gui.move_below(e.bubble, self.card.root)
       end
       local x, head = sx(v.x), sy_css(v.head)
       if e.label ~= v.label then
@@ -147,6 +156,12 @@ function update(self, dt)
       gui.set_size(e.tag, vmath.vector3(e.tag_w * 3, tag_h * 3, 0))
       gui.set_position(e.tag, vmath.vector3(x, self.H - (head - 6) + tag_h / 2, 0))
       gui.set_position(e.name, vmath.vector3(0, -0.5 * 3, 0))
+      -- .visitor-hit: 62 % of their height wide, over a visitor whose tag shows and who has a room.
+      if on_screen and not v.behind and v.home then
+        local stand = v.height * per
+        hits[#hits + 1] = { pid = v.pid, label = v.label, home = v.home, x = x, y = sy_css(v.center), w = stand * 0.62, h = stand }
+      end
+      if on_screen and not v.behind and v.pid == Card.shown_for(self.card) then card_at = { x = x, head = head } end
       if v.said and on_screen and not Chat.muted(self.chat, v.pid) then show_bubble(self, e, v.said, v.said_at, x, head - 34)
       else gui.set_enabled(e.bubble, false) end
     end
@@ -157,9 +172,44 @@ function update(self, dt)
   for pid, e in pairs(self.entries) do
     if not keep[pid] then delete_entry(e); self.entries[pid] = nil end
   end
+  -- Where each visitor can be tapped, logged when the set changes (scripts/lab-presence.mjs taps them).
+  local sig = {}
+  for _, h in ipairs(hits) do sig[#sig + 1] = ("%s %.0f %.0f"):format(h.label, h.x, h.y) end
+  sig = table.concat(sig, "|")
+  if sig ~= self.hit_sig and self.clock - (self.hit_logged or 0) > 1 then
+    self.hit_sig, self.hit_logged = sig, self.clock
+    for _, h in ipairs(hits) do probe(("TM_PRESENCE hit %s at %.0f %.0f"):format(h.label, h.x, h.y)) end
+  end
+  self.hits = hits
+  Card.update(self.card, dt, card_at, self.W, self.H, self.clock)
   Chat.update(self.chat, self.W, self.H)
 end
 
+local PRESS = hash("press")
+
+local function hit_visitor(self, x, y)
+  local top = self.H - y
+  for _, h in ipairs(self.hits) do
+    if math.abs(x - h.x) <= h.w / 2 and math.abs(top - h.y) <= h.h / 2 then return h end
+  end
+end
+
 function on_input(self, action_id, action)
-  return Chat.input(self.chat, action_id, action)
+  if Here.covered then return false end
+  if Chat.input(self.chat, action_id, action) then return true end
+  if action_id ~= PRESS then return false end
+  -- A press the card or a visitor took keeps its release too, so the room never sees half a tap.
+  if not action.pressed then
+    if action.released then local mine = self.card_press; self.card_press = nil; return mine == true end
+    return self.card_press == true
+  end
+  if Card.press(self.card, action.x, action.y) then self.card_press = true return true end
+  local v = hit_visitor(self, action.x, action.y)
+  if v then
+    Card.toggle(self.card, v.pid, v.label, v.home, self.clock)
+    self.card_press = true
+    return true
+  end
+  if Card.shown_for(self.card) then Card.hide(self.card) end
+  return false
 end

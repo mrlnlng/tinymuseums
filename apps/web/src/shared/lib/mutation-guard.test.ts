@@ -4,7 +4,7 @@ import { test } from 'node:test'
 
 // Set before env.ts loads, so a local .env cannot change the site origin under test.
 process.env.PUBLIC_BASE_URL = 'https://museum.example'
-const { isMemberMutation, isSameOriginMutation } = await import('./mutation-guard.ts')
+const { isMemberMutation, isNativeGuest, isSameOriginMutation } = await import('./mutation-guard.ts')
 const { bearerToken } = await import('./bearer.ts')
 
 function post(headers: Record<string, string>): Request {
@@ -47,6 +47,12 @@ test('a browser member write still needs our Origin; an app write with a bearer 
   assert.equal(isMemberMutation(post({ 'content-type': JSON_TYPE }), true, true), true)
   assert.equal(isMemberMutation(post({}), false, true), true)
   assert.equal(isMemberMutation(post({ 'content-type': 'text/plain' }), true, true), false)
+})
+
+test('a guest with no Origin is the installed app; a guest with any Origin is a browser', () => {
+  assert.equal(isNativeGuest(post({ 'content-type': JSON_TYPE })), true)
+  assert.equal(isNativeGuest(post({ origin: 'https://museum.example', 'content-type': JSON_TYPE })), false)
+  assert.equal(isNativeGuest(post({ origin: 'https://evil.example', 'content-type': JSON_TYPE })), false)
 })
 
 test('only a well-formed bearer header carries a token', () => {

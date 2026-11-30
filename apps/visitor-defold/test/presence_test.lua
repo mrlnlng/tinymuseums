@@ -108,6 +108,8 @@ local function rig(over)
     wall = function() return h.wall end,
     self = function() return h.self end,
     away = function() return h.away end,
+    visible = function() return not h.hidden end,
+    active = function() return not h.elsewhere end,
     on_said = function(pid, name, text) h.said[#h.said + 1] = name .. ": " .. text end,
     on_refused = function(reason) h.refused[#h.refused + 1] = reason end,
   }
@@ -217,6 +219,25 @@ test("presence: walking alone leaves the room, and coming back joins again", fun
   eq(#h.p:visitors(), 0)
   h.away = false
   h.step(); eq(h.p.status, "connecting")
+end)
+
+test("presence: a tab hidden over 60 s leaves the room; another tab's turn leaves at once", function()
+  local h = rig()
+  h.join({ peer() })
+  h.hidden = true
+  h.step(1); h.step(59)
+  eq(h.p.status, "open", "60 s hidden is still here")
+  h.step(1.5)
+  eq(h.p.status, "idle"); eq(h.sockets[1].sent[#h.sockets[1].sent], '{"t":"leave"}')
+  h.hidden = false
+  h.step(); eq(h.p.status, "connecting", "shown again joins again")
+  local g = rig()
+  g.join({ peer() })
+  g.hidden = true; g.step(30); g.hidden = false; g.step(1); g.hidden = true; g.step(40)
+  eq(g.p.status, "open", "the hidden time starts over when shown")
+  g.elsewhere = true; g.step()
+  eq(g.p.status, "idle")
+  g.elsewhere = false; g.step(); eq(g.p.status, "connecting")
 end)
 
 test("presence: items are claimed, re-claimed when free, blocked when someone else has them", function()

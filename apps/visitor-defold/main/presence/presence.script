@@ -10,6 +10,9 @@ local Here = require "main.presence.here"
 local Session = require "main.session"
 local Site = require "main.site"
 local Account = require "main.account"
+local History = require "main.presence.history"
+local Page = require "main.presence.page"
+local PresenceChat = require "lua.presence_chat"
 
 local MAX_SHOWN = 8
 local HOP = 0.36 -- seconds a speaker hops for (HOP_MS)
@@ -69,24 +72,19 @@ local function forget(self, pid)
 end
 
 function init(self)
-  self.rigs, self.shown, self.clock = {}, {}, 0
+  self.rigs, self.shown, self.clock, self.t0 = {}, {}, 0, socket.gettime()
   self.dressed = {}
+  self.arrivals = { last = 0, at = -math.huge }
   Here.visitors, Here.here, Here.status = {}, 1, "idle"
+  Page.install()
 end
 
 function final(self)
   if self.presence then self.presence:dispose() end
   for pid in pairs(self.shown) do forget(self, pid) end
   for kind, state in pairs(self.rigs) do if state == "ready" then collectionfactory.unload(factory(kind)) end end
-  Here.visitors, Here.people, Here.say, Here.status, Here.self, Here.camera, Here.joined = {}, {}, nil, "idle", nil, nil, false
+  Here.visitors, Here.people, Here.say, Here.status, Here.self, Here.camera, Here.joined, Here.covered = {}, {}, nil, "idle", nil, nil, false, nil
   Here.want, Here.blocked, Here.owns, Here.place = nil, nil, nil, nil
-end
-
--- The room's recent lines (chat-history.ts: the last 20, per room, for this session).
-local function remember(pid, name, text)
-  local h = Here.history
-  h[#h + 1] = { pid = pid, name = name, text = text, wall = socket.gettime() }
-  if #h > 20 then table.remove(h, 1) end
 end
 
 local function join(self, room)
@@ -99,24 +97,33 @@ local function join(self, room)
     wall = function() return socket.gettime() * 1000 end,
     self = function() return Here.self end,
     away = function() return Here.alone == true end,
+    visible = Page.visible,
+    active = Page.active,
     on_said = function(pid, name, text)
-      remember(pid, name, text)
+      History.append(room, { pid = pid, name = name, text = text, at = History.now() }, History.now())
+      if Here.heard then Here.heard(pid, name, text) end
       probe("TM_PRESENCE said " .. name .. ": " .. text)
     end,
-    on_refused = function(reason) if Here.refused then Here.refused(reason) end end,
+    on_refused = function(reason)
+      probe("TM_PRESENCE refused " .. reason)
+      if Here.refused then Here.refused(reason) end
+    end,
   })
-  Here.joined = true
+  Here.joined, Here.room = true, room
   -- Claimable things (the pond's spots): ask for one or let it go, and whether another visitor holds it.
   local p = self.presence
   Here.want = function(item, on) p:want(item, on) end
   Here.blocked = function(item) return p:blocked(item) end
   Here.owns = function(item) return p:owns(item) end
-  if Here.room ~= room then Here.history, Here.room = {}, room end
   Here.say = function(text)
     local said, why = self.presence:say(text)
     if said then
       Here.own = { text = said, at = self.clock }
-      remember("self", "You", said)
+      Here.bounced = self.clock
+      History.append(room, { pid = "self", name = "You", text = said, at = History.now() }, History.now())
+      probe("TM_PRESENCE sent " .. said)
+    else
+      probe("TM_PRESENCE refused " .. why)
     end
     return said, why
   end
@@ -128,10 +135,17 @@ function on_message(self, message_id, message)
 end
 
 function update(self, dt)
-  self.clock = self.clock + dt
+  -- Wall time, not summed dt: the engine clamps dt, and a hidden tab ticks only once a second (main/presence/page.lua).
+  self.clock = socket.gettime() - self.t0
   Socket.poll()
+  -- A room's full-screen close-up (the atelier's closet and mirror) covers the interface, as on the web.
+  if (Here.covered == true) ~= (self.covered == true) then
+    self.covered = Here.covered == true
+    msg.post("#interface", self.covered and "disable" or "enable")
+  end
   local p = self.presence
   if not p then return end
+  Page.poll()
   p:tick()
   if p.status ~= self.status then
     self.status = p.status
@@ -143,7 +157,6 @@ function update(self, dt)
   Here.here = #all + 1
   local people = {}
   for i, v in ipairs(all) do people[i] = { pid = v.pid, name = v.name } end
-  table.sort(people, function(a, c) return a.pid < c.pid end)
   Here.people = people
   local self_x = me and me.x or 0
   table.sort(all, function(a, c)
@@ -153,6 +166,8 @@ function update(self, dt)
   end)
   local nearest, keep = {}, {}
   for i = 1, math.min(#all, MAX_SHOWN) do nearest[i] = all[i]; keep[all[i].pid] = true end
+  local heard = PresenceChat.arrivals(self.arrivals, #nearest, self.clock)
+  if heard then Page.announce(heard); probe("TM_PRESENCE announce " .. heard) end
   for pid in pairs(self.shown) do if not keep[pid] then forget(self, pid) end end
   table.sort(nearest, function(a, c) return a.pid < c.pid end)
 
@@ -191,7 +206,7 @@ function update(self, dt)
       local repeat_n = (names[v.name] or 0) + 1
       names[v.name] = repeat_n
       visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, x = v.x,
-        head = vb.centerY + vb.height / 2 + hop, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home,
+        head = vb.centerY + vb.height / 2 + hop, center = vb.centerY + hop, height = vb.height, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home,
         behind = me ~= nil and math.abs(v.x - me.x) < 0.3 }
     end
   end

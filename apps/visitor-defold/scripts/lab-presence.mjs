@@ -25,15 +25,18 @@ const out = process.argv[3] ?? join(app, 'out/lab-presence')
 const W = 390
 const H = 844
 const SECRET = 'lab-presence-secret'
-const ROOM_PORT = 8797
+const ROOM_PORT = Number(process.env.ROOM_PORT ?? 8797)
 const ROOM = 'hall-e0'
 mkdirSync(out, { recursive: true })
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
 const randomPid = () => Math.random().toString(36).slice(2, 14).padEnd(12, 'x')
-const ticketFor = async (seed, native = false) => {
+// Every page's visitor has a closed room, the native one an open room (the player card's two looks).
+const OPEN_HOME = 'r-labroom1', SHUT_HOME = 'r-shutroom'
+const ROOMS = new Set([ROOM, 'atelier', OPEN_HOME])
+const ticketFor = async (seed, native = false, home = SHUT_HOME, room = ROOM) => {
   const exp = Date.now() + (native ? 60_000 : 600_000)
-  const ticket = await signTicket({ pid: randomPid(), name: nameFromSeed(seed), room: ROOM, exp, ...(native ? { kind: 'native' } : {}) }, SECRET)
+  const ticket = await signTicket({ pid: randomPid(), name: nameFromSeed(seed), room, exp, home, ...(native ? { kind: 'native' } : {}) }, SECRET)
   return { ticket, exp, url: `http://127.0.0.1:${ROOM_PORT}` }
 }
 
@@ -43,9 +46,16 @@ const server = createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
     const { room, seed } = JSON.parse(body || '{}')
-    if (room !== ROOM || !Number.isInteger(seed)) return res.writeHead(400).end('{"error":"invalid"}')
+    if (!ROOMS.has(room) || !Number.isInteger(seed)) return res.writeHead(400).end('{"error":"invalid"}')
     res.writeHead(200, { 'content-type': 'application/json' })
-    return res.end(JSON.stringify(await ticketFor(seed)))
+    return res.end(JSON.stringify(await ticketFor(seed, false, SHUT_HOME, room)))
+  }
+  const json = (body) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
+  if (path === `/api/rooms/${OPEN_HOME}`) return json({ open: true, published: [{ id: 'wall1', kind: 'finish', ref: 'wallpaper-pink-stripes', zone: 'wallpaper', x: 0 }, { id: 'base1', kind: 'finish', ref: 'baseboard-short', zone: 'baseboard', x: 0 }] })
+  if (path === `/api/rooms/${SHUT_HOME}`) return json({ open: false })
+  if (path === '/api/bootstrap' && new URL(req.url, 'http://x').searchParams.get('room') === OPEN_HOME) {
+    return json({ v: 1, doors: [], room: { slug: OPEN_HOME, ownerName: 'Lab Owner', width: 20, open: true, canEdit: false,
+      placements: [{ id: 'wall1', kind: 'finish', ref: 'wallpaper-pink-stripes', zone: 'wallpaper', x: 0 }] } })
   }
   if (path.startsWith('/api/')) return res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"not_found"}')
   const file = normalize(join(root, path === '/' ? 'index.html' : path))
@@ -56,7 +66,7 @@ const server = createServer(async (req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
 
-const wrangler = spawn(join(repo, 'node_modules/.bin/wrangler'), ['dev', '--port', String(ROOM_PORT), '--ip', '127.0.0.1',
+const wrangler = spawn(join(repo, 'node_modules/.bin/wrangler'), ['dev', '--port', String(ROOM_PORT), '--ip', '127.0.0.1', '--inspector-port', String(ROOM_PORT + 1),
   '--var', `PRESENCE_SECRET:${SECRET}`, '--var', `ALLOWED_ORIGINS:${origin}`], { cwd: join(repo, 'apps/presence'), stdio: ['ignore', 'pipe', 'pipe'] })
 let wranglerLog = ''
 wrangler.stdout.on('data', (d) => { wranglerLog += d })
@@ -80,24 +90,25 @@ async function press(page, x, y) {
 
 const failures = []
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-let bot
+let bot, botBeat, botState
 try {
-  const visitor = async (label) => {
-    const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+  const visitor = async (label, context) => {
+    context ??= await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
     const page = await context.newPage()
     const lines = []
     page.on('console', (m) => {
       const t = m.text()
-      if (t.startsWith('TM_PRESENCE') || /error/i.test(t)) { lines.push(t); console.log(`${label}: ${t}`) }
+      if (/^TM_(PRESENCE|CHAT|CARD|DBG)/.test(t) || /error/i.test(t)) { lines.push(t); console.log(`${label}: ${t}`) }
     })
     page.on('pageerror', (e) => { lines.push(`pageerror ${e.message}`); console.log(`${label}: pageerror ${e.message}`) })
     await page.goto(`${origin}/index.html`)
-    return { page, lines, label }
+    return { page, lines, label, context }
   }
-  const waitFor = async (v, pattern, ms = 30_000) => {
+  // from: only lines logged after this many (a check that follows an action).
+  const waitFor = async (v, pattern, ms = 30_000, from = 0) => {
     const end = Date.now() + ms
     while (Date.now() < end) {
-      const hit = v.lines.find((l) => pattern.test(l))
+      const hit = v.lines.slice(from).find((l) => pattern.test(l))
       if (hit) return hit
       await new Promise((r) => setTimeout(r, 100))
     }
@@ -112,12 +123,16 @@ try {
   await b.page.keyboard.down('ArrowRight'); await b.page.waitForTimeout(420); await b.page.keyboard.up('ArrowRight')
   await waitFor(a, /^TM_PRESENCE visitor /)
   await waitFor(b, /^TM_PRESENCE visitor /)
+  // remote-visitors.ts: a polite live region tells a screen reader someone arrived.
+  await waitFor(a, /^TM_PRESENCE announce Another visitor is here\.$/)
+  const live = await a.page.evaluate(() => [...document.querySelectorAll('[aria-live=polite]')].map((n) => n.textContent))
+  if (!live.includes('Another visitor is here.')) failures.push(`no live region says "Another visitor is here.": ${JSON.stringify(live)}`)
   await a.page.waitForTimeout(1500)
   await a.page.screenshot({ path: join(out, 'a-sees-b.png') })
   await b.page.screenshot({ path: join(out, 'b-sees-a.png') })
 
   // The third visitor, as the installed app connects: no Origin, a native ticket. Node's WebSocket sends no Origin.
-  const grant = await ticketFor(424242, true)
+  const grant = await ticketFor(424242, true, OPEN_HOME)
   bot = new WebSocket(`ws://127.0.0.1:${ROOM_PORT}/room/${ROOM}-s0`)
   const botName = nameFromSeed(424242)
   const welcome = await new Promise((resolve, reject) => {
@@ -128,7 +143,11 @@ try {
   })
   const xs = welcome.peers.map((p) => p.x).sort((p, q) => p - q)
   const botX = (xs[0] ?? 0) - 0.9
-  bot.send(JSON.stringify({ t: 'state', x: botX, vx: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false, seq: Date.now() }))
+  botState = { t: 'state', x: botX, vx: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false }
+  const beat = () => bot.send(JSON.stringify({ ...botState, seq: Date.now() }))
+  beat()
+  // A heartbeat, as presence.ts keeps one (the room forgets a visitor silent for 12 s).
+  botBeat = setInterval(beat, 3000)
   await waitFor(a, new RegExp(`^TM_PRESENCE visitor ${botName} cat`))
   await a.page.waitForTimeout(800)
   bot.send(JSON.stringify({ t: 'say', text: 'Hello from the bench!', seq: Date.now() + 1 }))
@@ -141,10 +160,173 @@ try {
   await press(a.page, W - 16 - 20, H - 18 - 20)
   await a.page.waitForTimeout(500)
   await a.page.screenshot({ path: join(out, 'a-panel.png') })
+
+  // Sending (ChatButton.tsx): the panel opened with its text box focused; Enter sends and closes it.
+  const botHeard = []
+  bot.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'said') botHeard.push(m.text) }
+  await a.page.keyboard.type('Hello everyone')
+  await a.page.waitForTimeout(300)
+  await a.page.screenshot({ path: join(out, 'a-typed.png') })
+  let from = a.lines.length
+  await a.page.keyboard.press('Enter')
+  await waitFor(a, /^TM_PRESENCE sent Hello everyone$/, 10_000, from)
+  await waitFor(a, /^TM_CHAT closed /, 10_000, from)
+  await waitFor(b, /^TM_PRESENCE said .+: Hello everyone$/)
+  await a.page.waitForTimeout(500)
+  if (!botHeard.includes('Hello everyone')) failures.push('the native visitor did not hear A')
+  await a.page.screenshot({ path: join(out, 'a-own-bubble.png') })
+
+  // Enter in the room opens the panel again (no field has focus now), with the history kept.
+  from = a.lines.length
+  await a.page.keyboard.down('Enter'); await a.page.waitForTimeout(100); await a.page.keyboard.up('Enter')
+  await waitFor(a, /^TM_CHAT open 2 lines$/, 10_000, from)
+  // Too soon (SAY_GAP 1.5 s), then empty, then a link: each leaves the panel open with the web's note.
+  from = a.lines.length
+  await a.page.keyboard.type('again')
+  await a.page.keyboard.press('Enter')
+  await waitFor(a, /^TM_CHAT note One moment — that was quick\.$/, 10_000, from)
+  await a.page.waitForTimeout(300)
+  await a.page.screenshot({ path: join(out, 'a-note-too-soon.png') })
+  await a.page.waitForTimeout(1600)
+  await a.page.keyboard.press('Control+A'); await a.page.keyboard.press('Backspace')
+  from = a.lines.length
+  await a.page.keyboard.press('Enter')
+  await waitFor(a, /^TM_CHAT note Type something first\.$/, 10_000, from)
+  await a.page.waitForTimeout(300)
+  await a.page.screenshot({ path: join(out, 'a-note-empty.png') })
+  from = a.lines.length
+  await a.page.keyboard.type('see example.com')
+  await a.page.keyboard.press('Enter')
+  await waitFor(a, /^TM_CHAT note Messages can't include links, emails or phone numbers\.$/, 10_000, from)
+  await a.page.screenshot({ path: join(out, 'a-note-contact.png') })
+  // Escape closes the panel; the text stays in the box, as the web's input keeps it.
+  from = a.lines.length
+  await a.page.keyboard.press('Escape')
+  await waitFor(a, /^TM_CHAT closed /, 10_000, from)
+  // The room's own refusal (profanity is checked there): sent and closed, then the note arrives.
+  await a.page.waitForTimeout(1600)
+  await a.page.keyboard.down('Enter'); await a.page.waitForTimeout(100); await a.page.keyboard.up('Enter')
+  await a.page.waitForTimeout(400)
+  await a.page.keyboard.press('Control+A'); await a.page.keyboard.press('Backspace')
+  from = a.lines.length
+  await a.page.keyboard.type('what the fuck')
+  await a.page.keyboard.press('Enter')
+  await waitFor(a, /^TM_PRESENCE refused blocked$/, 10_000, from)
+  await waitFor(a, /^TM_CHAT note That message isn't allowed\.$/, 10_000, from)
+
+  // The history survives a reload in the same tab (sessionStorage, as chat-history.ts keeps it).
+  from = a.lines.length
+  await a.page.reload()
+  await waitFor(a, /^TM_PRESENCE open /, 30_000, from)
+  await a.page.waitForTimeout(1500)
+  from = a.lines.length
+  await press(a.page, W - 16 - 20, H - 18 - 20)
+  await waitFor(a, /^TM_CHAT open 3 lines$/, 10_000, from)
+  await a.page.waitForTimeout(400)
+  await a.page.screenshot({ path: join(out, 'a-history-after-reload.png') })
+  await a.page.keyboard.press('Escape')
+
+  // Player cards (player-card.ts): tap the native visitor (an open room), then B (a closed one), then the
+  // lit door, which enters the room (Session.visit).
+  const hitOf = async (name) => {
+    const re = new RegExp(`^TM_PRESENCE hit ${name} at `)
+    await waitFor(a, re)
+    const line = a.lines.findLast((l) => re.test(l))
+    const [, x, y] = line?.match(/ at (-?\d+) (-?\d+)$/) ?? []
+    return [Number(x), Number(y)]
+  }
+  await a.page.waitForTimeout(1200)
+  const [bx, by] = await hitOf(botName)
+  from = a.lines.length
+  await press(a.page, bx, by)
+  await waitFor(a, new RegExp(`^TM_CARD open ${botName} ${OPEN_HOME}$`), 10_000, from)
+  await waitFor(a, new RegExp(`^TM_CARD door Visit ${botName}'s room wallpaper-pink-stripes 1/5$`), 10_000, from)
+  await a.page.waitForTimeout(600)
+  await a.page.screenshot({ path: join(out, 'a-card-open.png') })
+  const bName = (a.lines.find((l) => /^TM_PRESENCE visitor .+ bunny$/.test(l)) ?? '').replace(/^TM_PRESENCE visitor (.+) bunny$/, '$1')
+  const [qx, qy] = await hitOf(bName)
+  from = a.lines.length
+  await press(a.page, qx, qy)
+  await waitFor(a, new RegExp(`^TM_CARD door ${bName}'s room is closed`), 10_000, from)
+  await a.page.waitForTimeout(600)
+  await a.page.screenshot({ path: join(out, 'a-card-closed.png') })
+  // Back to the open card, then its door.
+  from = a.lines.length
+  await press(a.page, bx, by)
+  await waitFor(a, /^TM_CARD door Visit /, 10_000, from)
+  const doorAt = await waitFor(a, /^TM_CARD lit door at /, 10_000, from)
+  const [, dx, dy] = doorAt?.match(/ at (-?[\d.]+) (-?[\d.]+)$/) ?? []
+  await a.page.waitForTimeout(400)
+  from = a.lines.length
+  await press(a.page, Number(dx), Number(dy))
+  await waitFor(a, new RegExp(`^TM_CARD visit ${OPEN_HOME}$`), 5_000, from)
+
+  // One tab at a time (tab-turn.ts): a second tab of B's takes the turn and B leaves; focus gives it back.
+  const left = []
+  bot.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.t === 'leave') left.push(m.pid) })
+  const pidOf = (v) => (v.lines.findLast((l) => /^TM_PRESENCE open /.test(l)) ?? '').split(' ')[2]
+  const firstB = pidOf(b)
+  from = b.lines.length
+  const b2 = await visitor('B2', b.context)
+  await waitFor(b2, /^TM_PRESENCE open /)
+  await waitFor(b, /^TM_PRESENCE idle$/, 15_000, from)
+  await a.page.waitForTimeout(500)
+  if (!left.includes(firstB)) failures.push(`the room did not hear B (${firstB}) leave for its second tab`)
+  from = b.lines.length
+  const fromB2 = b2.lines.length
+  await b.page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await waitFor(b2, /^TM_PRESENCE idle$/, 15_000, fromB2)
+  await waitFor(b, /^TM_PRESENCE open /, 15_000, from)
+  await b2.page.close({ runBeforeUnload: true })
+
+  // A hidden tab keeps its place for 60 s (ticking about once a second), then leaves (presence.ts HIDDEN_LIMIT_MS).
+  const hiddenB = pidOf(b)
+  from = b.lines.length
+  const setHidden = (on) => b.page.evaluate((on) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => on })
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'hidden' : 'visible') })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, on)
+  await setHidden(true)
+  const hiddenAt = Date.now(), leftBefore = left.length
+  await b.page.waitForTimeout(50_000)
+  if (left.slice(leftBefore).includes(hiddenB) || b.lines.slice(from).some((l) => /^TM_PRESENCE idle$/.test(l))) failures.push('B left before 60 s hidden')
+  await waitFor(b, /^TM_PRESENCE idle$/, 25_000, from)
+  const after = (Date.now() - hiddenAt) / 1000
+  await b.page.waitForTimeout(1500)
+  if (!left.slice(leftBefore).includes(hiddenB)) failures.push('the room did not hear the hidden B leave')
+  console.log(`B left after ${after.toFixed(1)} s hidden`)
+  from = b.lines.length
+  await setHidden(false)
+  await waitFor(b, /^TM_PRESENCE open /, 15_000, from)
+
+  // Presence in the other rooms (join-room.ts keys): A went into the open room through the card's door;
+  // B follows by its address (?room=). Then both go to the atelier (test-hooks builds: window.__tmRoom).
+  const meet = async (key, shotName) => {
+    await waitFor(a, new RegExp(`^TM_PRESENCE join ${key}$`), 20_000, aFrom)
+    await waitFor(b, new RegExp(`^TM_PRESENCE join ${key}$`), 20_000, bFrom)
+    await waitFor(a, /^TM_PRESENCE visitor .+ bunny$/, 20_000, aFrom)
+    await waitFor(b, /^TM_PRESENCE visitor /, 20_000, bFrom)
+    await b.page.waitForTimeout(3000) // the atelier's curtain holds the visitor until it lifts
+    await b.page.keyboard.down('ArrowRight'); await b.page.waitForTimeout(600); await b.page.keyboard.up('ArrowRight')
+    await a.page.waitForTimeout(2500)
+    await a.page.screenshot({ path: join(out, `a-${shotName}.png`) })
+    await b.page.screenshot({ path: join(out, `b-${shotName}.png`) })
+  }
+  let aFrom = 0, bFrom = b.lines.length
+  await b.page.goto(`${origin}/index.html?room=${OPEN_HOME}`)
+  await meet(OPEN_HOME, 'personal')
+  aFrom = a.lines.length; bFrom = b.lines.length
+  const hooks = await a.page.evaluate(() => { window.__tmRoom = 'atelier'; return new Promise((r) => setTimeout(() => r(window.__tmRoom === ''), 1500)) })
+  if (hooks) {
+    await b.page.evaluate(() => { window.__tmRoom = 'atelier' })
+    await meet('atelier', 'atelier')
+  } else console.log('atelier presence not checked: this bundle has no test hooks (build with bench/defold/test-hooks.settings)')
   console.log(`room server: ${welcome.peers.length} peers before the bot joined`)
 } catch (e) {
   failures.push(String(e?.stack ?? e))
 } finally {
+  clearInterval(botBeat)
   bot?.close()
   await browser.close()
   server.close()

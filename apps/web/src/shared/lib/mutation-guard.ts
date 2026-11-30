@@ -37,3 +37,11 @@ export function isMemberMutation(request: Request, requireJson: boolean, native:
   const type = request.headers.get('content-type') ?? ''
   return type.split(';')[0].trim().toLowerCase() === 'application/json'
 }
+
+/**
+ * An installed app's guest (the caller has no session): no Origin. A browser sends Origin with every POST, so no web
+ * page can ask as one; it gets what any guest gets, with the native ticket's short, single-use rules.
+ */
+export function isNativeGuest(request: Request): boolean {
+  return request.headers.get('origin') === null
+}

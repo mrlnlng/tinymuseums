@@ -8,6 +8,7 @@
 --   now() -- seconds, the frame clock; wall() -- ms since 1970, for ticket expiry and seq
 --   self() -- { x, vx, facing, look = { kind, costume, bow }, top, sit, helm, cup, d } or nil
 --   away() -- true while walking alone (or otherwise not to be seen)
+--   visible() -- the page is shown; active() -- this tab has the device's turn (tab-turn.ts); both optional
 --   on_said(pid, name, text), on_refused(reason)
 -- No Defold calls.
 local Wire = require "lua.presence_wire"
@@ -18,6 +19,7 @@ local M = {}
 M.STATE_INTERVAL = 0.2 -- while someone else is here and we are moving
 M.HEARTBEAT = 4        -- otherwise, and always while alone
 M.SAY_GAP = 1.5        -- as the room enforces
+M.HIDDEN_LIMIT = 60    -- a tab hidden this long lets go of its place in the room
 local RETRY = { 1, 2, 4, 8, 15, 30 }
 local TICKET_MARGIN_MS = 60000
 local MOVING = 0.05
@@ -29,7 +31,9 @@ local function noop() end
 function M.new(o)
   local p = setmetatable({ o = o, status = "idle", peers = Peers.new(), instance = 0, attempts = 0, seq = 0,
     said_at = -math.huge, holds = {}, wants = {}, socket = nil, grant = nil, pid = nil }, { __index = M })
-  o.on_said, o.on_refused, o.away = o.on_said or noop, o.on_refused or noop, o.away or function() return false end
+  local yes, no = function() return true end, function() return false end
+  o.on_said, o.on_refused, o.away = o.on_said or noop, o.on_refused or noop, o.away or no
+  o.visible, o.active = o.visible or yes, o.active or yes
   return p
 end
 
@@ -139,7 +143,8 @@ end
 function M:tick()
   if self.disposed or self.status == "off" then return end
   local at = self.o.now()
-  if self.o.away() then
+  if self.o.visible() then self.hidden_since = nil else self.hidden_since = self.hidden_since or at end
+  if self.o.away() or not self.o.active() or (self.hidden_since and at - self.hidden_since > M.HIDDEN_LIMIT) then
     if self.status ~= "idle" then
       self:send(Wire.leave())
       self.status, self.retry_at, self.fetching = "idle", nil, nil

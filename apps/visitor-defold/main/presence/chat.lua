@@ -1,8 +1,15 @@
 -- The chat button and its panel (ChatButton.tsx, WalkAlone.tsx; globals.css .chat-*, .walk-alone-*), for
--- presence.gui_script: the button with how many are here, and a panel with the room's recent messages,
--- muting (all chat, or one visitor) and visiting alone. There is no text box: the game has no text input
--- yet, so this side only reads. Layout in CSS pixels as measured from the web at 390x844.
+-- presence.gui_script: the button with how many are here, and a panel with the room's recent messages, a
+-- text box and Send (the note when a message is turned down), muting (all chat, or one visitor) and
+-- visiting alone. On a touch screen the panel opens along the top as the web's sheet does, text box
+-- first, and only the text box shows while typing. The text box is lua/text_input.lua: the page's own
+-- <input> over the canvas on the web build, Defold's text input with the system keyboard elsewhere.
+-- Layout in CSS pixels as measured from the web at 390x844 (tools/presence-web-ref.mjs).
 local Here = require "main.presence.here"
+local History = require "main.presence.history"
+local ChatRules = require "lua.presence_chat"
+local TextInput = require "lua.text_input"
+local Wire = require "lua.presence_wire"
 
 local M = {}
 
@@ -15,10 +22,21 @@ local SCRIPT = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local WALL = vmath.vector4(1, 241 / 255, 210 / 255, 1)
 local PLAQUE = vmath.vector4(243 / 255, 221 / 255, 186 / 255, 1)
 local SURROUND = vmath.vector4(227 / 255, 210 / 255, 182 / 255, 1)
+local PLACEHOLDER = vmath.vector4(117 / 255, 117 / 255, 117 / 255, 1) -- the browser's own ::placeholder grey
 local CLEAR = vmath.vector4(1, 1, 1, 0)
 local BUTTON, RIGHT, BOTTOM = 40, 16, 18 -- .chrome-button at phone size, .chat-dock's offsets
 local PANEL_W, HISTORY_MAX = 300, 154
-local HISTORY_LIMIT, HISTORY_WINDOW = 20, 30 * 60 -- chat-history.ts, seconds
+local FORM_H, FORM_GAP = 44, 6
+local GROUP = "tm-chat"
+local FIELDS = { { id = "text", tag = "input", max = Wire.MESSAGE_MAX, label = "Say something to other visitors", autocomplete = "off" } }
+local PLACEHOLDER_TEXT = "Say something…"
+-- Below this a shrunken visual viewport is a browser bar, not a keyboard (KEYBOARD_MIN_PX).
+local STATE_JS = "(function(){var v=window.visualViewport,a=document.activeElement;return (a&&a.id==='tm-chat-text'?'f':'')+"
+  .. "(v&&window.innerHeight-v.height>=120?'k':'')})()"
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. Wire.quote(line) .. ")") else print(line) end
+end
 
 local function play(c, name) if not c.chat_muted then msg.post(AUDIO, "play", { name = name }) end end
 
@@ -71,7 +89,8 @@ local function inside(n, x, y) return gui.is_enabled(n) and gui.pick_node(n, x, 
 
 function M.new()
   local saved = sys.load(SAVE)
-  local c = { open = false, chat_muted = saved.chat_muted == true, muted = {}, lines = {}, people = {}, people_pids = {} }
+  local c = { open = false, chat_muted = saved.chat_muted == true, muted = {}, lines = {}, people = {}, people_pids = {},
+    value = "", marked = "" }
   Here.alone = saved.alone == true
   c.button = art("chat")
   c.count = art("count", 31)
@@ -82,6 +101,17 @@ function M.new()
   c.mute_all = art("outline", 54)
   c.mute_all_text = text("ui", 12, SCRIPT, gui.PIVOT_CENTER)
   c.empty = text("body", 12, INK_SOFT)
+  c.field = art("field", 66)
+  c.ring = art("ring", 75)
+  c.typed = text("body", 16, INK)
+  c.placeholder = text("body", 16, PLACEHOLDER)
+  gui.set_text(c.placeholder, PLACEHOLDER_TEXT)
+  c.caret = gui.new_box_node(vmath.vector3(), vmath.vector3(1.5, 19, 0))
+  gui.set_color(c.caret, INK)
+  c.send = art("send", 66)
+  c.send_text = text("ui", 14, INK, gui.PIVOT_CENTER)
+  gui.set_text(c.send_text, "Send")
+  c.note = text("body", 12, INK_SOFT, gui.PIVOT_NW)
   c.rule = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1.5, 0))
   gui.set_color(c.rule, PLAQUE)
   c.track = art("track")
@@ -92,28 +122,38 @@ function M.new()
   gui.set_line_break(c.hint, true)
   c.switch = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_color(c.switch, CLEAR)
-  c.panel_nodes = { c.panel, c.offline, c.here, c.mute_all, c.mute_all_text, c.empty, c.rule, c.track, c.knob, c.alone_text, c.hint, c.switch }
+  c.form_nodes = { c.field, c.ring, c.typed, c.placeholder, c.caret, c.send, c.send_text }
+  c.panel_nodes = { c.panel, c.offline, c.here, c.mute_all, c.mute_all_text, c.empty, c.note, c.rule, c.track, c.knob, c.alone_text,
+    c.hint, c.switch, c.field, c.ring, c.typed, c.placeholder, c.caret, c.send, c.send_text }
+  -- The room turns a message down after it was sent: the panel says why, as the web's reportSay does.
+  Here.refused = function(reason)
+    play(c, "error")
+    c.said_note = ChatRules.NOTES[reason]
+    probe("TM_CHAT note " .. tostring(c.said_note))
+  end
   return c
 end
 
-function M.dispose(c) c.open = false end
+local function hide_field(c)
+  if html5 then
+    html5.run(TextInput.hide_js(GROUP, FIELDS))
+    html5.run(TextInput.escape_js(GROUP, false))
+  elseif c.focus then
+    gui.hide_keyboard()
+  end
+  c.focus, c.field_box = false, nil
+end
+
+function M.dispose(c)
+  if c.open then hide_field(c) end
+  c.open = false
+  Here.refused = nil
+end
 
 local function save(c)
   local saved = sys.load(SAVE)
   saved.chat_muted, saved.alone = c.chat_muted, Here.alone
   sys.save(SAVE, saved)
-end
-
--- The room's messages a visitor may see: the last 20 within half an hour, muted ones left out.
-local function shown_history(c)
-  local all, now, out = Here.history or {}, socket.gettime(), {}
-  for i = math.max(1, #all - HISTORY_LIMIT + 1), #all do
-    local m = all[i]
-    if now - (m.wall or now) <= HISTORY_WINDOW and (m.pid == "self" or (not c.chat_muted and not c.muted[m.pid])) then
-      out[#out + 1] = m
-    end
-  end
-  return out
 end
 
 function M.muted(c, pid) return c.chat_muted or c.muted[pid] == true end
@@ -141,30 +181,70 @@ local function hide_from(list, first)
   for i = first, #list do for _, n in pairs(list[i]) do gui.set_enabled(n, false) end end
 end
 
--- The panel, its bottom 12 px over the button; returns nothing, places every node.
-local function layout_panel(c, in_room)
-  local pw = math.min(PANEL_W, c.W - 32)
-  local px = c.W - RIGHT - pw
-  local x0, cw = px + 12, pw - 24
-  -- First pass measures top-down from 0; nodes are placed once the panel's top is known.
-  local rows = {}
-  local y = 0
+-- The tail of `s` that fits `w` px in node n (a long line scrolls left as the input does).
+local function tail_fitting(n, s, w)
+  if width(n, s) <= w then return s end
+  local i = 1
+  while i <= #s do
+    i = i + 1
+    while i <= #s and s:byte(i) >= 128 and s:byte(i) < 192 do i = i + 1 end
+    local rest = s:sub(i)
+    if width(n, rest) <= w then return rest end
+  end
+  return ""
+end
+
+-- The text box and Send, top `top`, from x0 across cw; the page's own field is moved over the box.
+local function layout_form(c, x0, top, cw)
+  for _, n in ipairs(c.form_nodes) do gui.set_enabled(n, true) end
+  local sw = width(c.send_text, "Send") + 28
+  local iw = cw - FORM_GAP - sw
+  place(c, c.field, x0, top, iw, FORM_H)
+  place(c, c.ring, x0 - 3, top - 3, iw + 6, FORM_H + 6)
+  gui.set_enabled(c.ring, c.focus == true)
+  place(c, c.send, x0 + iw + FORM_GAP, top, sw, FORM_H)
+  at(c, c.send_text, x0 + iw + FORM_GAP + sw / 2, top + FORM_H / 2)
+  local tx, tw = x0 + 13.5, iw - 27
+  local shown = c.value .. c.marked
+  gui.set_enabled(c.placeholder, shown == "")
+  at(c, c.placeholder, tx, top + FORM_H / 2)
+  if html5 then
+    -- The page's input draws the typing; its box follows the panel.
+    gui.set_enabled(c.typed, false)
+    gui.set_enabled(c.caret, false)
+    local box = { x = tx, y = top + 1.5, w = tw, h = FORM_H - 3, px = 16, line_height = "normal", color = "#6d402e", weight = "400" }
+    local sig = ("%.1f %.1f %.1f %d %d"):format(box.x, box.y, box.w, c.H, c.W)
+    if sig ~= c.field_box or c.want_focus then
+      html5.run(TextInput.place_js(GROUP, FIELDS, { text = box }, c.reset, c.want_focus and "text" or nil))
+      if not c.field_box then html5.run(("(function(){var e=document.getElementById(%s);if(e){e.enterKeyHint='send';e.placeholder=''}})()"):format(Wire.quote(GROUP .. "-text"))) end
+      c.field_box, c.reset, c.want_focus = sig, false, false
+    end
+  else
+    local visible = tail_fitting(c.typed, shown, tw - 2)
+    gui.set_text(c.typed, visible)
+    gui.set_enabled(c.typed, visible ~= "")
+    at(c, c.typed, tx, top + FORM_H / 2)
+    gui.set_enabled(c.caret, c.focus == true and (socket.gettime() % 1) < 0.5)
+    gui.set_size(c.caret, vmath.vector3(1.5, 19, 0))
+    at(c, c.caret, tx + width(c.typed, visible) + 1, top + FORM_H / 2)
+  end
+end
+
+-- Each section of the panel adds rows: f(top) places it once the panel's top is known, h its height.
+local function sections(c, in_room, x0, cw)
+  local rows, y = {}, 0
+  local s = {}
   local function row(f, h) rows[#rows + 1] = { f = f, y = y }; y = y + h end
-  for _, n in ipairs(c.panel_nodes) do gui.set_enabled(n, false) end
-  gui.set_enabled(c.panel, true)
-  gui.set_enabled(c.switch, true)
-  for _, n in ipairs({ c.track, c.knob, c.alone_text, c.hint }) do gui.set_enabled(n, true) end
-  local history = in_room and shown_history(c) or {}
-  if not in_room then
+  function s.gap(h) y = y + h end
+  function s.offline()
     gui.set_enabled(c.offline, true)
-    local s = Here.alone and "You are visiting alone, so nobody can see you or your messages. Switch it off to chat."
+    local str = Here.alone and "You are visiting alone, so nobody can see you or your messages. Switch it off to chat."
       or "Finding the other visitors…"
     gui.set_pivot(c.offline, gui.PIVOT_NW)
-    local h = wrap(c.offline, s, cw, 13 * 1.35)
+    local h = wrap(c.offline, str, cw, 13 * 1.35)
     row(function(top) at(c, c.offline, x0, top) end, h + 10)
-    hide_from(c.lines, 1)
-    hide_from(c.people, 1)
-  else
+  end
+  function s.head()
     for _, n in ipairs({ c.here, c.mute_all, c.mute_all_text }) do gui.set_enabled(n, true) end
     gui.set_text(c.here, (Here.here or 1) .. " here")
     local label = c.chat_muted and "Unmute chat" or "Mute chat"
@@ -178,90 +258,165 @@ local function layout_panel(c, in_room)
       place(c, c.mute_all, x0 + cw - 2 - mw, top, mw, 36)
       at(c, c.mute_all_text, x0 + cw - 2 - mw / 2, top + 18)
     end, 36 + 8)
+  end
+  function s.history()
+    local history = ChatRules.shown(Here.room and History.read(Here.room, History.now()) or {}, c.chat_muted, c.muted)
     if #history == 0 then
       gui.set_enabled(c.empty, true)
       gui.set_text(c.empty, c.chat_muted and "Chat is muted." or "No messages yet.")
       row(function(top) at(c, c.empty, x0 + 4, top + 7) end, 14 + 8)
       hide_from(c.lines, 1)
-    else
-      -- Newest at the bottom; older lines beyond the list's 154 px are scrolled out of sight.
-      local placed, total = {}, 0
-      for i = #history, 1, -1 do
-        local m = history[i]
-        local l = line_nodes(c, #placed + 1)
-        gui.set_text(l.who, m.name)
-        gui.set_color(l.who, m.pid == "self" and SCRIPT or INK)
-        local ww = width(l.who, m.name .. " ")
-        local h = wrap(l.text, m.text, cw - 8 - ww, 13 * 1.3)
-        local need = h + (#placed > 0 and 3 or 0)
-        if total + need > HISTORY_MAX and #placed > 0 then break end
-        total = total + need
-        placed[#placed + 1] = { l = l, h = h, ww = ww }
-      end
-      hide_from(c.lines, #placed + 1)
-      local yy = 0
-      for i = #placed, 1, -1 do
-        local p = placed[i]
-        local off = yy
-        gui.set_enabled(p.l.who, true)
-        gui.set_enabled(p.l.text, true)
-        row(function(top)
-          at(c, p.l.who, x0 + 4, top + off)
-          at(c, p.l.text, x0 + 4 + p.ww, top + off)
-        end, 0)
-        yy = yy + p.h + 3
-      end
-      y = y + total + 8
+      return
     end
+    -- Newest at the bottom; older lines beyond the list's 154 px are scrolled out of sight.
+    local placed, total = {}, 0
+    for i = #history, 1, -1 do
+      local m = history[i]
+      local l = line_nodes(c, #placed + 1)
+      gui.set_text(l.who, m.name)
+      gui.set_color(l.who, m.pid == "self" and SCRIPT or INK)
+      local ww = width(l.who, m.name .. " ")
+      local h = wrap(l.text, m.text, cw - 8 - ww, 13 * 1.3)
+      local need = h + (#placed > 0 and 3 or 0)
+      if total + need > HISTORY_MAX and #placed > 0 then break end
+      total = total + need
+      placed[#placed + 1] = { l = l, h = h, ww = ww }
+    end
+    hide_from(c.lines, #placed + 1)
+    local yy = 0
+    for i = #placed, 1, -1 do
+      local p = placed[i]
+      local off = yy
+      gui.set_enabled(p.l.who, true)
+      gui.set_enabled(p.l.text, true)
+      row(function(top)
+        at(c, p.l.who, x0 + 4, top + off)
+        at(c, p.l.text, x0 + 4 + p.ww, top + off)
+      end, 0)
+      yy = yy + p.h + 3
+    end
+    y = y + total + 8
+  end
+  function s.form() row(function(top) layout_form(c, x0, top, cw) end, FORM_H) end
+  -- .chat-note: margin 6px 4px 0 under the form (the sheet's: 4px 6px 6px).
+  function s.note(sheet)
+    if not c.said_note then return end
+    gui.set_enabled(c.note, true)
+    local mx, mt, mb = sheet and 6 or 4, sheet and 4 or 6, sheet and 6 or 0
+    local h = wrap(c.note, c.said_note, cw - 2 * mx, 14)
+    y = y + mt
+    row(function(top) at(c, c.note, x0 + mx, top) end, h + mb)
+  end
+  function s.people()
     local people = Here.people or {}
-    if #people > 0 then
-      gui.set_enabled(c.rule, true)
-      row(function(top) place(c, c.rule, x0, top, cw, 1.5); gui.set_size(c.rule, vmath.vector3(cw, 1.5, 0)) end, 1.5 + 8)
-      for i, person in ipairs(people) do
-        local p = person_nodes(c, i)
-        for _, n in pairs(p) do gui.set_enabled(n, true) end
-        local muted = c.muted[person.pid] == true
-        local label = muted and "Unmute" or "Mute"
-        gui.set_text(p.name, person.name)
-        gui.set_text(p.label, label)
-        gui.set_color(p.label, muted and INK_SOFT or SCRIPT)
-        gui.play_flipbook(p.button, muted and "field" or "outline")
-        gui.set_color(p.button, muted and SURROUND or vmath.vector4(1))
-        local bw = width(p.label, label) + 23
-        c.people_pids[i] = person.pid
-        row(function(top)
-          at(c, p.name, x0 + 4, top + 18)
-          place(c, p.button, x0 + cw - bw, top, bw, 36)
-          at(c, p.label, x0 + cw - bw / 2, top + 18)
-        end, 36 + (i < #people and 2 or 0))
-      end
-      hide_from(c.people, #people + 1)
-    else
-      hide_from(c.people, 1)
+    if #people == 0 then hide_from(c.people, 1) return end
+    y = y + 8
+    gui.set_enabled(c.rule, true)
+    row(function(top) place(c, c.rule, x0, top, cw, 1.5); gui.set_size(c.rule, vmath.vector3(cw, 1.5, 0)) end, 1.5 + 8)
+    for i, person in ipairs(people) do
+      local p = person_nodes(c, i)
+      for _, n in pairs(p) do gui.set_enabled(n, true) end
+      local muted = c.muted[person.pid] == true
+      local label = muted and "Unmute" or "Mute"
+      gui.set_text(p.name, person.name)
+      gui.set_text(p.label, label)
+      gui.set_color(p.label, muted and INK_SOFT or SCRIPT)
+      gui.play_flipbook(p.button, muted and "field" or "outline")
+      gui.set_color(p.button, muted and SURROUND or vmath.vector4(1))
+      local bw = width(p.label, label) + 23
+      c.people_pids[i] = person.pid
+      row(function(top)
+        at(c, p.name, x0 + 4, top + 18)
+        place(c, p.button, x0 + cw - bw, top, bw, 36)
+        at(c, p.label, x0 + cw - bw / 2, top + 18)
+      end, 36 + (i < #people and 2 or 0))
     end
+    hide_from(c.people, #people + 1)
   end
   -- .walk-alone: the switch (track, then its label) centred, the hint under it.
-  y = y + 2
-  local lw = width(c.alone_text, "Visit alone")
-  local sw = 10 + 38 + 8 + lw + 10
-  local hint = Here.alone and "You won't see other visitors, and they won't see you." or "Hide other visitors, and stop showing yourself to them."
-  local hh = wrap(c.hint, hint, cw, 14)
-  gui.play_flipbook(c.track, Here.alone and "track-on" or "track")
-  row(function(top)
-    local sx = x0 + (cw - sw) / 2
-    place(c, c.switch, sx, top, sw, 44)
-    gui.set_size(c.switch, vmath.vector3(sw, 44, 0))
-    place(c, c.track, sx + 10, top + 11, 38, 22)
-    local kx = Here.alone and sx + 10 + 38 - 4 - 7 or sx + 10 + 4 + 7
-    gui.set_size(c.knob, vmath.vector3(72, 72, 0))
-    at(c, c.knob, kx, top + 22)
-    at(c, c.alone_text, sx + 10 + 38 + 8, top + 22)
-    at(c, c.hint, x0 + cw / 2, top + 46)
-  end, 44 + 2 + hh + 6)
-  local ph = y + 24
-  local ptop = c.H - BOTTOM - BUTTON - 12 - ph
+  function s.alone()
+    for _, n in ipairs({ c.track, c.knob, c.alone_text, c.hint, c.switch }) do gui.set_enabled(n, true) end
+    y = y + 2
+    local lw = width(c.alone_text, "Visit alone")
+    local sw = 10 + 38 + 8 + lw + 10
+    local hint = Here.alone and "You won't see other visitors, and they won't see you." or "Hide other visitors, and stop showing yourself to them."
+    local hh = wrap(c.hint, hint, cw, 14)
+    gui.play_flipbook(c.track, Here.alone and "track-on" or "track")
+    row(function(top)
+      local sx = x0 + (cw - sw) / 2
+      place(c, c.switch, sx, top, sw, 44)
+      gui.set_size(c.switch, vmath.vector3(sw, 44, 0))
+      place(c, c.track, sx + 10, top + 11, 38, 22)
+      local kx = Here.alone and sx + 10 + 38 - 4 - 7 or sx + 10 + 4 + 7
+      gui.set_size(c.knob, vmath.vector3(72, 72, 0))
+      at(c, c.knob, kx, top + 22)
+      at(c, c.alone_text, sx + 10 + 38 + 8, top + 22)
+      at(c, c.hint, x0 + cw / 2, top + 46)
+    end, 44 + 2 + hh + 6)
+  end
+  function s.height() return y end
+  function s.place(top) for _, r in ipairs(rows) do r.f(top + r.y) end end
+  return s
+end
+
+local function layout_panel(c, in_room)
+  for _, n in ipairs(c.panel_nodes) do gui.set_enabled(n, false) end
+  gui.set_enabled(c.panel, true)
+  if not in_room then hide_from(c.lines, 1); hide_from(c.people, 1) end
+  local typing = c.sheet and in_room and c.typing
+  -- The sheet: 10 px from each side, 6 from the top, padding 8 (5 while typing); else 300 px over the button.
+  local pad = (c.sheet and (typing and 5 or 8) or 10) + 2
+  local pw = c.sheet and math.min(560, c.W - 20) or math.min(PANEL_W, c.W - 32)
+  local px = c.sheet and (c.W - pw) / 2 or c.W - RIGHT - pw
+  local x0, cw = px + pad, pw - 2 * pad
+  local s = sections(c, in_room, x0, cw)
+  if not in_room then
+    s.offline()
+    s.alone()
+  elseif c.sheet then
+    s.form()
+    s.note(true)
+    if typing then
+      hide_from(c.lines, 1)
+      hide_from(c.people, 1)
+    else
+      s.gap(8)
+      s.head()
+      s.history()
+      s.people()
+      s.alone()
+    end
+  else
+    s.head()
+    s.history()
+    s.form()
+    s.note(false)
+    s.people()
+    s.alone()
+  end
+  local ph = s.height() + 2 * pad
+  local ptop = c.sheet and 6 or c.H - BOTTOM - BUTTON - 12 - ph
   place(c, c.panel, px, ptop, pw, ph)
-  for _, r in ipairs(rows) do r.f(ptop + 12 + r.y) end
+  s.place(ptop + pad)
+  if not in_room and c.field_box then hide_field(c) end
+end
+
+-- The page's field: what is typed and whether Enter or Escape was pressed (web build, once a frame).
+local function read_field(c)
+  if not html5 or not c.field_box then return end
+  local ok, v = pcall(json.decode, html5.run(TextInput.read_js(GROUP, FIELDS)) or "")
+  local values, key = TextInput.parse_read(FIELDS, ok and v or nil)
+  if not values then return end
+  if values.text ~= c.value then c.value = values.text; c.said_note = nil end
+  local state = html5.run(STATE_JS) or ""
+  c.focus = state:find("f", 1, true) ~= nil
+  -- The press that opened the panel hands focus back to the canvas when it ends: focus until it holds.
+  if c.focusing and c.focusing > 0 then
+    c.focusing = c.focusing - 1
+    if not c.focus then html5.run(("(function(){var e=document.getElementById(%s);if(e)e.focus()})()"):format(Wire.quote(GROUP .. "-text"))) end
+  end
+  c.typing = c.sheet and state:find("k", 1, true) ~= nil
+  if key == "submit" then M.submit(c) elseif key == "escape" then M.set_open(c, false) end
 end
 
 function M.update(c, W, H)
@@ -270,7 +425,7 @@ function M.update(c, W, H)
   local in_room = Here.status == "open"
   c.in_room = in_room
   if not joined then
-    if c.open then c.open = false end
+    if c.open then M.set_open(c, false, true) end
     gui.set_enabled(c.button, false)
     gui.set_enabled(c.count, false)
     gui.set_enabled(c.count_text, false)
@@ -302,23 +457,91 @@ function M.update(c, W, H)
     gui.set_scale(c.count_text, vmath.vector3(k * 11 / FONT_PX, k * 11 / FONT_PX, 1))
     gui.set_position(c.count_text, vmath.vector3(bx, by, 0))
   end
-  if c.open then layout_panel(c, in_room)
-  else
+  if c.open then
+    read_field(c)
+    if c.open then layout_panel(c, in_room) end
+  end
+  if not c.open then
     for _, n in ipairs(c.panel_nodes) do gui.set_enabled(n, false) end
     hide_from(c.lines, 1)
     hide_from(c.people, 1)
   end
 end
 
-function M.set_open(c, open)
+local function focus_field(c)
+  if html5 then c.want_focus, c.focusing = true, 30
+  elseif not c.focus then
+    c.focus = true
+    gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false)
+  end
+  c.typing = not html5 and c.sheet
+end
+
+-- quiet: closed because the room went away, without the close sound.
+function M.set_open(c, open, quiet)
   if c.open == open then return end
   c.open = open
-  play(c, open and "open" or "close")
+  if open then
+    c.sheet = not html5 or html5.run("matchMedia('(pointer: coarse)').matches?'1':''") == "1"
+    if html5 then html5.run(TextInput.escape_js(GROUP, true)) end
+    focus_field(c)
+  else
+    hide_field(c)
+    c.typing = false
+  end
+  if not quiet then play(c, open and "open" or "close") end
+  local lines = Here.room and #History.read(Here.room, History.now()) or 0
+  probe(("TM_CHAT %s %d lines%s"):format(open and "open" or "closed", lines, c.sheet and open and " sheet" or ""))
+end
+
+-- Enter in the room (join-room.ts onKey): opens the panel with its text box focused, only while in a room.
+function M.open_chat(c)
+  if Here.status ~= "open" or c.open then return false end
+  M.set_open(c, true)
+  return true
+end
+
+-- Send: the tidied message goes out and the panel closes, or it stays open saying why not.
+function M.submit(c)
+  local said, why
+  if Here.say then said, why = Here.say(c.value) else why = "closed" end
+  if said then
+    play(c, "confirm")
+    c.value, c.marked, c.said_note = "", "", nil
+    if html5 then c.reset = true end
+    M.set_open(c, false, true)
+  else
+    play(c, "error")
+    c.said_note = ChatRules.NOTES[why]
+    probe("TM_CHAT note " .. tostring(c.said_note))
+  end
+end
+
+local TEXT, MARKED, BACKSPACE, ENTER, BACK = hash("text"), hash("marked_text"), hash("backspace"), hash("enter"), hash("back")
+
+-- An installed app's typing into the focused text box.
+local function native_typing(c, action_id, action)
+  if html5 or not c.open or not c.focus then return false end
+  if action_id == MARKED then c.marked = action.text or "" return true end
+  local kind
+  if action_id == TEXT then kind = "text"; c.marked = ""
+  elseif action_id == BACKSPACE and (action.pressed or action.repeated) then kind = "backspace"
+  elseif action_id == ENTER and action.pressed then kind = "enter" end
+  if not kind then return action_id == BACKSPACE or action_id == ENTER end
+  local before = c.value
+  local value, submit = TextInput.edit(c.value, kind, action.text, Wire.MESSAGE_MAX, false)
+  c.value = value
+  if value ~= before then c.said_note = nil end
+  if submit then M.submit(c) end
+  return true
 end
 
 -- Presses on the button or the panel are the chat's; a press elsewhere closes the panel and goes on to
 -- the room, as the web's pointerdown outside does.
 function M.input(c, action_id, action)
+  if native_typing(c, action_id, action) then return true end
+  if action_id == ENTER and action.pressed and not c.open and gui.is_enabled(c.button) then return M.open_chat(c) end
+  if action_id == BACK and action.pressed and c.open and not html5 then M.set_open(c, false) return true end
   if action_id ~= hash("press") or not gui.is_enabled(c.button) then return false end
   local x, y = action.x, action.y
   local on_button = gui.pick_node(c.button, x, y)
@@ -333,7 +556,11 @@ function M.input(c, action_id, action)
     return false
   end
   if action.pressed then
-    if on_button then M.set_open(c, not c.open)
+    if on_button then
+      c.said_note = nil
+      M.set_open(c, not c.open)
+    elseif inside(c.send, x, y) then M.submit(c)
+    elseif inside(c.field, x, y) then focus_field(c)
     elseif inside(c.mute_all, x, y) then
       c.chat_muted = not c.chat_muted
       save(c)
@@ -341,13 +568,17 @@ function M.input(c, action_id, action)
       Here.alone = not Here.alone
       save(c)
     else
+      local hit_person = false
       for i, p in ipairs(c.people) do
         local pid = c.people_pids[i]
         if pid and inside(p.button, x, y) then
           c.muted[pid] = not c.muted[pid] or nil
+          hit_person = true
           break
         end
       end
+      -- A press elsewhere on the panel puts an installed app's keyboard away.
+      if not hit_person and not html5 and c.focus then c.focus = false; c.typing = false; gui.hide_keyboard() end
     end
   end
   return true

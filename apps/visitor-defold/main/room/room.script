@@ -13,6 +13,7 @@ local Art = require "lua.art"
 local Room = require "lua.room"
 local Spec = require "lua.cozy_spec"
 local Session = require "main.session"
+local Here = require "main.presence.here"
 local Site = require "main.site"
 local Account = require "main.account"
 local fixture = require "main.fixture"
@@ -245,6 +246,7 @@ local function build(self, view)
       msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" })
     end
   end
+  msg.post("presence#presence", "join", { room = view.slug }) -- personal/room.ts presence.key
   probe(("TM_PERSONAL %s things=%d width=%d edit=%s open=%s"):format(view.slug, #self.items, self.width, tostring(self.can_edit), tostring(self.open)))
 end
 
@@ -368,6 +370,10 @@ function update(self, dt)
     go.set("bunny#sprite", "size", vmath.vector3(b.width * (1 - pose.squash), b.height * (1 + pose.squash), 0))
   end
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
+  local o = self.outfit or {}
+  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top,
+    look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow } }
+  Here.camera, Here.figure = { x = cx, y = self.camera_y, height = fh }, b
 end
 
 local function inside(box, x, y) return math.abs(x - box.x) <= box.w / 2 and math.abs(y - box.y) <= box.h / 2 end

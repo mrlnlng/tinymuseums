@@ -240,6 +240,19 @@ check(walked, `walks along the bank (${walked})`)
 await page.waitForTimeout(600)
 await shot('pond-walked')
 check(everLines.some((l) => l.startsWith('TM_RIG ready pond')), 'the visitor stands in the pond as their own character')
+// room.ts: a drag pulls an idle visitor along through the stage's leash (traversal.ts, 4.8 units).
+for (let i = 0; i < 4; i++) {
+  await page.mouse.move(360, 300)
+  await page.mouse.down()
+  for (let k = 1; k <= 10; k++) { await page.mouse.move(360 - k * 32, 300); await frames(1) }
+  await page.mouse.up()
+  await frames(2)
+}
+lines.length = 0
+const pulled = await waitLine((l) => l.startsWith('TM_POND at'), 5000)
+const [px, pc] = (pulled ?? '').match(/at (-?[\d.]+) .*camera=(-?[\d.]+)/)?.slice(1).map(Number) ?? [0, 0]
+check(px > 2.6 && pc - px <= 4.81, `a drag pulls the visitor along on the leash (${pulled})`)
+await shot('pond-dragged')
 lines.length = 0
 await page.keyboard.down('Space')
 await frames(3)

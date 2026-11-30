@@ -10,7 +10,7 @@ M.FONT = {
   mailbox_label = 9.5, badge = 11, toast = 13, notice = 12.5,
   kicker = 12, title = 24, body = 14.82, signature = 24, quest = 13, quest_label = 10, next = 13,
 }
-M.LINE = { caption = 12.6, body = 1.4 * 14.82, hint = 22, title = 25.2, kicker = 11, quest = 36, notice = 17.5 }
+M.LINE = { caption = 12.6, body = 1.4 * 14.82, hint = 22, title = 25.2, kicker = 11, quest = 36, notice = 11 }
 
 -- .room-actions (right 16 + 56 + 14, bottom 18, 56 tall) with the Decorate button, and the mailbox.
 function M.idle(W, H, safe, enter_text_w)
@@ -43,8 +43,11 @@ function M.drawer(W, H, o)
   done.y = y + (head_h - done.h) / 2
   L.done = done
   L.undo = { x = done.x - 6 - 34, y = y + (head_h - 34) / 2, w = 34, h = 34 }
-  L.dot = { x = L.undo.x - 6 - 8, y = y + (head_h - 8) / 2, w = 8, h = 8 }
-  local meter_w = inner - (done.w + 6 + 34 + 6 + 8) - 10
+  -- .decor-status: the dot, then (offline only) its words 5 px after it; the meter gives up the room.
+  local status_w = o.status_text_w and o.status_text_w + 5 or 0
+  L.dot = { x = L.undo.x - 6 - 8 - status_w, y = y + (head_h - 8) / 2, w = 8, h = 8 }
+  if o.status_text_w then L.status = { x = L.dot.x + 8 + 5, y = L.dot.y + 4, w = o.status_text_w } end
+  local meter_w = inner - (done.w + 6 + 34 + 6 + 8 + status_w) - 10
   L.meter_w = meter_w
   L.stars = { x = x0, y = y + (33 - 20) / 2, w = 95.6, h = 20 }
   L.meter_name = { x = x0 + 95.6 + 8, y = y, h = 33 }
@@ -112,6 +115,22 @@ end
 function M.toast(W, text_w)
   local w = text_w + 36 + 4
   return { x = (W - w) / 2, y = 70, w = w, h = 34 }
+end
+
+-- .room-arrival runs 2.6 s, 1.4 s under reduced motion, and goes when the iris ends (onAnimationEnd);
+-- the plaque inside keeps its own 2.6 s timing. Returns the iris's and the plaque's progress (0..1), and done.
+M.ARRIVAL, M.ARRIVAL_STILL = 2.6, 1.4
+function M.arrival(elapsed, still)
+  local iris = still and M.ARRIVAL_STILL or M.ARRIVAL
+  return math.min(1, elapsed / iris), math.min(1, elapsed / M.ARRIVAL), elapsed >= iris
+end
+
+-- room-broom-pulse 2.4 s: scale 1 -> 1.06 -> 1, and a 22 px gold shadow (65%) that comes and goes with it.
+-- Returns the scale and the halo's alpha; the halo texture is about a third as strong at the button's rim.
+M.BROOM_HALO = 96
+function M.broom_pulse(clock)
+  local wave = 0.5 - 0.5 * math.cos(clock / 2.4 * 2 * math.pi)
+  return 1 + 0.06 * wave, wave
 end
 
 -- The letter sheet, unrotated, in screen px. o: title_lines, paragraphs (line counts, signature last

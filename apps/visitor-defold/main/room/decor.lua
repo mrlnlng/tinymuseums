@@ -141,9 +141,14 @@ local function draw_outline(self)
   dash(x + hw, y + hh, x - hw, y + hh); dash(x - hw, y + hh, x - hw, y - hh)
 end
 
+local show_band
+
 local function select(self, id)
   self.selected = id
   draw_outline(self)
+  -- PersonalRoom.tsx select: a floor thing shows the floor band it stands in.
+  local chosen = id and item_of(self, id)
+  show_band(self, chosen and chosen.placement.zone == "floor" and "floor" or nil, true)
   self.toolbar_at = nil
   if not id then msg.post(GUI, "toolbar", { hide = true }) end
 end
@@ -206,9 +211,27 @@ local function carried_to(self, carry, wx, wy)
   return copy(plain, { zone = zone, x = x })
 end
 
+-- cozy.ts highlight: the band a thing lands in (or a surface's line), green when it may, red when not.
+show_band = function(self, zone, valid, surface)
+  if self.band then go.delete(self.band.id); self.band = nil end
+  local band = zone and Decorate.COZY.zones[zone]
+  if not band then return end
+  local minX = surface and surface.minX or band.minX
+  local maxX = surface and surface.maxX or math.min(band.maxX, self.width - 0.3)
+  local bottom, top, z
+  if surface then bottom, top, z = surface.y - 0.03, surface.y + 0.09, 0.6
+  elseif zone == "wall" then bottom, top, z = band.minY or 0.25, band.maxY or 3.8, -0.05
+  else bottom, top, z = Decorate.COZY.floorY - 0.35, Decorate.COZY.floorY + 0.85, 0.02 end
+  local c = valid and vmath.vector4(0x7f / 255, 0xcf / 255, 0x93 / 255, 1) or vmath.vector4(0xe0 / 255, 0x70 / 255, 0x5b / 255, 1)
+  c.w = Room.band_opacity(surface ~= nil, (self.clock or 0) * 1000)
+  local id, url = self.spawn("white", (minX + maxX) / 2, (bottom + top) / 2, z, maxX - minX, top - bottom, false, c)
+  self.band = { id = id, url = url, surface = surface ~= nil }
+end
+
 local function drop_ghost(self)
   for _, id in ipairs(self.ghosts or {}) do go.delete(id) end
   self.ghosts = {}
+  show_band(self, nil)
 end
 
 -- The carried thing, lifted and tilting, its landing shadow and the band it lands in (cozy.ts ghost, highlight).
@@ -221,26 +244,16 @@ local function show_ghost(self, placement, valid, tilt, surface)
   for _, i in ipairs(items) do if i.id == placement.id then it = i end end
   if not it then return end
   local a = valid and 0.96 or 0.42
-  local id = self.spawn(it.image, it.x, it.y + LIFT, 1.5, it.w * 1.06, it.h * 1.06, it.flip, vmath.vector4(a, a, a, a))
+  -- The sprite material premultiplies the tint itself: colours go in straight, opacity in w.
+  local id = self.spawn(it.image, it.x, it.y + LIFT, 1.5, it.w * 1.06, it.h * 1.06, it.flip, vmath.vector4(1, 1, 1, a))
   go.set_rotation(vmath.quat_rotation_z(tilt), id)
   self.ghosts[#self.ghosts + 1] = id
   local base = it.y - it.h / 2
   local on_wall = placement.zone == "wall"
   local sa = valid and 0.22 or 0.08
   self.ghosts[#self.ghosts + 1] = self.spawn("soft", placement.x + (on_wall and 0.06 or 0), on_wall and it.y - 0.06 or base + 0.02, 1.48,
-    it.w * 0.9 * 1.6, (on_wall and it.h * 0.9 or 0.22) * 1.6, false, vmath.vector4(SHADOW.x * sa, SHADOW.y * sa, SHADOW.z * sa, sa))
-  local zones = Decorate.COZY.zones
-  local band = zones[placement.zone]
-  if surface or band then
-    local minX = surface and surface.minX or band.minX
-    local maxX = surface and surface.maxX or math.min(band.maxX, self.width - 0.3)
-    local bottom, top, z
-    if surface then bottom, top, z = surface.y - 0.03, surface.y + 0.09, 0.6
-    elseif placement.zone == "wall" then bottom, top, z = band.minY or 0.25, band.maxY or 3.8, -0.05
-    else bottom, top, z = Decorate.COZY.floorY - 0.35, Decorate.COZY.floorY + 0.85, 0.02 end
-    local c = valid and vmath.vector4(0x7f / 255, 0xcf / 255, 0x93 / 255, 1) or vmath.vector4(0xe0 / 255, 0x70 / 255, 0x5b / 255, 1)
-    self.ghosts[#self.ghosts + 1] = self.spawn("white", (minX + maxX) / 2, (bottom + top) / 2, z, maxX - minX, top - bottom, false, c * 0.18)
-  end
+    it.w * 0.9 * 1.6, (on_wall and it.h * 0.9 or 0.22) * 1.6, false, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, sa))
+  show_band(self, (surface and "top") or placement.zone, valid, surface)
 end
 
 local function set_hidden(self, ids)
@@ -779,6 +792,7 @@ function M.update(self, dt, fh, center_y)
   self.bounces, self.puff_wait, self.jobs = self.bounces or {}, self.puff_wait or {}, self.jobs or {}
   Shared.puffs = Shared.puffs or {}
   show_bounces(self, dt)
+  if self.band then go.set(self.band.url, "tint.w", Room.band_opacity(self.band.surface, self.clock * 1000)) end
   if self.can_edit and self.camera_y then update_fx(self) end
   if not s then return self.rise end
   tick_jobs(self)
@@ -877,12 +891,14 @@ local function carry_move(self, c, sx, sy)
   local wx, wy = world_at(self, sx, sy)
   local placement, surface = carried_to(self, c, wx, wy)
   c.placement = placement
+  if c.kind == "move" and c.over ~= over then msg.post(GUI, "catch", { state = over and "over" or "on" }) end
   c.over = over
   show_ghost(self, placement, not over, c.tilt, surface)
 end
 
 local function carry_end(self, c, sy)
   self.carry = nil
+  if c.kind == "move" and c.moved then msg.post(GUI, "catch", {}) end
   drop_ghost(self)
   set_hidden(self, nil)
   local s = self.decor

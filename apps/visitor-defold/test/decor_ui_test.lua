@@ -67,6 +67,24 @@ test("decor_ui: the toolbar rides above its thing and the toast is centred under
   box("toast", UI.toast(390, 100), 125, 70, 140, 34)
 end)
 
+test("decor_ui: reduced motion shortens the arrival iris to 1.4 s and cuts the plaque off with it", function()
+  local iris, plaque, done = UI.arrival(1.3, false)
+  near(iris, 0.5); near(plaque, 0.5); ok(not done)
+  iris, plaque, done = UI.arrival(0.7, true)
+  near(iris, 0.5); near(plaque, 0.7 / 2.6); ok(not done)
+  iris, plaque, done = UI.arrival(1.4, true)
+  near(iris, 1); ok(done)
+end)
+
+test("decor_ui: the broom has the web's 2.4-second scale and golden-halo pulse", function()
+  local k0, a0 = UI.broom_pulse(0)
+  local k1, a1 = UI.broom_pulse(1.2)
+  local k2, a2 = UI.broom_pulse(2.4)
+  near(k0, 1); near(a0, 0)
+  near(k1, 1.06); near(a1, 1)
+  near(k2, 1); near(a2, 0)
+end)
+
 test("decor_ui: shop and Room-tab cards grow with their names and buttons, as the web's do", function()
   near(UI.card_height(2), 94.1, 0.1)
   near(UI.card_height(3, 20), 130.2, 0.1) -- a shop card with a three-line name
@@ -74,4 +92,13 @@ test("decor_ui: shop and Room-tab cards grow with their names and buttons, as th
   local xs, total = UI.row(8, { "label", "card", "card", "label", "card" })
   eq(xs[2], 33); eq(xs[3], 121); eq(xs[4], 209); eq(xs[5], 234)
   eq(total, 306)
+end)
+
+test("decor_ui: offline, the status words follow the dot and the meter narrows to make room", function()
+  local plain = UI.drawer(390, 844, { caption_lines = 1, done_text_w = 60 })
+  local off = UI.drawer(390, 844, { caption_lines = 1, done_text_w = 60, status_text_w = 90 })
+  near(off.meter_w, plain.meter_w - 95)
+  near(off.status.x, off.dot.x + 13)
+  ok(off.status.x + 90 <= off.undo.x - 6 + 0.01, "the words end before the undo button")
+  ok(off.caption.x + off.meter_w <= off.dot.x, "the caption wraps before the status")
 end)

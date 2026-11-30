@@ -30,4 +30,17 @@ function M.hint_pose(shown_for, leaving_for)
   return { alpha = alpha, dy = dy, hand = -0.45 + 0.9 * sway }
 end
 
+-- ScreenChrome.tsx's upright prompt: a coarse pointer, sideways, at most 500 px tall (globals.css media).
+function M.sideways(w, h, coarse) return coarse and w > h and h <= 500 end
+
+-- @keyframes screen-turn-upright over 2.4 s: -90deg until 25%, ease-in-out to 0 by 55%, held to 85%,
+-- back to -90deg at 100%. Degrees.
+function M.turn_angle(seconds)
+  local p = (seconds % 2.4) / 2.4
+  local function ease(a, b, k) k = k * k * (3 - 2 * k); return a + (b - a) * k end
+  if p < 0.25 then return -90 elseif p < 0.55 then return ease(-90, 0, (p - 0.25) / 0.3)
+  elseif p < 0.85 then return 0 end
+  return ease(0, -90, (p - 0.85) / 0.15)
+end
+
 return M

@@ -1,0 +1,62 @@
+-- ScreenChrome.tsx's "Turn your phone upright to play": on the html5 build, a sideways phone (coarse
+-- pointer, landscape, at most 500 px tall) gets a full-screen card over everything that eats all input.
+-- Installed apps lock the orientation, so they never show it.
+local FirstVisit = require "lua.first_visit"
+
+local TEXT = 32 -- ui.font size
+local CREAM = vmath.vector4(1, 243 / 255, 217 / 255, 1) -- #fff3d9
+
+function init(self)
+  if not html5 then return end
+  -- The GUI keeps its upright reference size and fits it into the window: the card stretches to fill
+  -- the sideways window, and the phone and line are scaled back to CSS pixels in update.
+  self.card = gui.new_box_node(vmath.vector3(gui.get_width() / 2, gui.get_height() / 2, 0), vmath.vector3(gui.get_width(), gui.get_height(), 0))
+  gui.set_adjust_mode(self.card, gui.ADJUST_STRETCH)
+  gui.set_color(self.card, vmath.vector4(43 / 255, 31 / 255, 23 / 255, 1)) -- #2b1f17
+  -- A column 96 + 14 + 17 px tall, centred: the phone's centre 15.5 px above the middle, the line 55 below.
+  self.phone = gui.new_box_node(vmath.vector3(), vmath.vector3(96 * 3, 96 * 3, 0))
+  gui.set_texture(self.phone, "ui")
+  gui.play_flipbook(self.phone, "screen-turn-phone")
+  gui.set_scale(self.phone, vmath.vector3(1 / 3, 1 / 3, 1))
+  self.label = gui.new_text_node(vmath.vector3(), "Turn your phone upright to play")
+  gui.set_font(self.label, "ui")
+  gui.set_color(self.label, CREAM)
+  gui.set_scale(self.label, vmath.vector3(18 / TEXT, 18 / TEXT, 1))
+  self.nodes = { self.card, self.phone, self.label }
+  for _, n in ipairs(self.nodes) do gui.set_enabled(n, false) end
+  self.t, self.poll = 0, 0
+  gui.set_render_order(15) -- over everything, as the web's z-index 3000
+end
+
+function update(self, dt)
+  if not self.card then return end
+  self.poll = self.poll - dt
+  if self.poll <= 0 then
+    self.poll = 0.25
+    local w, h = window.get_size()
+    local scale = window.get_display_scale()
+    local coarse = html5.run("matchMedia('(pointer: coarse)').matches") == "true"
+    local on = FirstVisit.sideways(w / scale, h / scale, coarse)
+    if on ~= self.shown then
+      self.shown, self.t = on, 0
+      for _, n in ipairs(self.nodes) do gui.set_enabled(n, on) end
+      -- On top of the input stack while shown (acquiring again moves it there).
+      if on then msg.post(".", "acquire_input_focus") end
+      html5.run("console.log('TM_TURN " .. (on and "on" or "off") .. "')")
+    end
+  end
+  if not self.shown then return end
+  self.t = self.t + dt
+  local gw, gh = gui.get_width(), gui.get_height()
+  local ww, wh = window.get_size()
+  local k = math.min(ww / gw, wh / gh) / window.get_display_scale() -- CSS px per GUI unit
+  gui.set_position(self.phone, vmath.vector3(gw / 2, gh / 2 + 15.5 / k, 0))
+  gui.set_scale(self.phone, vmath.vector3(1 / 3 / k, 1 / 3 / k, 1))
+  gui.set_rotation(self.phone, vmath.quat_rotation_z(math.rad(-FirstVisit.turn_angle(self.t))))
+  gui.set_position(self.label, vmath.vector3(gw / 2, gh / 2 - 55 / k, 0))
+  gui.set_scale(self.label, vmath.vector3(18 / TEXT / k, 18 / TEXT / k, 1))
+end
+
+function on_input(self)
+  return self.shown == true
+end

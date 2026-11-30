@@ -66,8 +66,8 @@ const chevron = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="72" 
 </svg>`
 // ScreenChrome.tsx's sideways-phone prompt icon.
 const phone = `<svg xmlns="http://www.w3.org/2000/svg" width="288" height="288" viewBox="0 0 64 64">
-  <rect x="20" y="8" width="24" height="48" rx="5" fill="none" stroke="currentColor" stroke-width="3"/>
-  <circle cx="32" cy="50" r="2.2" fill="currentColor" stroke="none"/>
+  <rect x="20" y="8" width="24" height="48" rx="5" fill="none" stroke="#fff3d9" stroke-width="3"/>
+  <circle cx="32" cy="50" r="2.2" fill="#fff3d9" stroke="none"/>
 </svg>`
 // .wt-backdrop over a 390x844 phone at 2x: --hall-wall under the wallpaper tile (240 px wide), the four
 // gradients, the beam (.wt-beam, blurred 7 px) and the valance (.wt-valance, 13cqh tall, repeat-x).

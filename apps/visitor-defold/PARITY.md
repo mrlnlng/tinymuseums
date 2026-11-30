@@ -311,7 +311,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Presence lost: "Finding the other visitors…", reconnect with a fresh ticket | ChatButton.tsx:194 | chat.lua:161, lua/presence.lua | done | | presence_test "reconnect takes a fresh ticket" | |
 | Slow/metered connection defers optional prefetch | shared/lib/connection.ts | - | missing | S | | |
 | Service worker caches versioned media | public/sw.js, ServiceWorker.tsx | - | n/a-native | | | Proposal: installed apps cache differently; html5 build could keep the SW |
-| "Turn your phone upright" prompt for sideways phones (html5) | ScreenChrome.tsx:57 | - | missing | S | | Owner: port to the html5 build (native locks orientation) |
+| "Turn your phone upright" prompt for sideways phones (html5) | ScreenChrome.tsx:57 | main/gui/turn.gui_script, lua/first_visit.lua | done | S | first_visit_test "the upright prompt shows on a sideways phone and turns the phone"; lab-firstvisit "a sideways phone is asked to turn upright", "turned upright, the prompt goes"; out/w3/part5/{web,defold}-sideways.png | Native builds never show it |
 
 ## Part B: Rooms, letters, economy, guest board, account, help, bugs, mini-games
 

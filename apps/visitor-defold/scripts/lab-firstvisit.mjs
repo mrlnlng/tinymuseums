@@ -200,6 +200,10 @@ if (want(5)) {
   await page.waitForTimeout(5000)
   await shot(page, 'part5/defold-sideways.png')
   check(!page.lines.some((l) => /ERROR:SCRIPT|ERROR:GUI/.test(l)), 'the sideways build has no script error')
+  check(page.lines.includes('TM_TURN on'), 'a sideways phone is asked to turn upright')
+  await page.setViewportSize({ width: W, height: H })
+  await page.waitForTimeout(800)
+  check(page.lines.includes('TM_TURN off'), 'turned upright, the prompt goes')
   await page.close()
 }
 

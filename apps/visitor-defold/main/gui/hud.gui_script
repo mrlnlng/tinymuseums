@@ -44,11 +44,6 @@ local function layout(self)
   gui.set_size(self.passage, vmath.vector3(w * 3, h * 3, 0))
   gui.set_scale(self.passage, vmath.vector3(1 / 3, 1 / 3, 1))
   gui.set_position(self.passage, vmath.vector3(0, h, 0))
-  gui.set_size(self.turn, vmath.vector3(w * 3, h * 3, 0))
-  gui.set_scale(self.turn, vmath.vector3(1 / 3, 1 / 3, 1))
-  gui.set_position(self.turn, vmath.vector3(w / 2, h / 2, 0))
-  gui.set_position(self.turn_phone, vmath.vector3(0, 0, 0))
-  gui.set_position(self.turn_text, vmath.vector3(0, -48 - 14 - 9, 0))
 end
 
 -- The pink fill and knob of the volume slider, in the panel's 3x space.
@@ -142,19 +137,6 @@ function init(self)
   gui.set_enabled(self.passage, false)
   self.passage_alpha, self.passage_on = 0, false
 
-  -- ScreenChrome.tsx on a sideways phone: the turn card, above everything and consuming input.
-  self.turn = gui.new_box_node(vmath.vector3(), vmath.vector3())
-  gui.set_color(self.turn, vmath.vector4(43 / 255, 31 / 255, 23 / 255, 1))
-  self.turn_phone = gui.new_box_node(vmath.vector3(), vmath.vector3(96 * 3, 96 * 3, 0))
-  gui.set_texture(self.turn_phone, "ui")
-  gui.play_flipbook(self.turn_phone, "screen-turn-phone")
-  gui.set_scale(self.turn_phone, vmath.vector3(1 / 3, 1 / 3, 1))
-  gui.set_parent(self.turn_phone, self.turn)
-  self.turn_text = text("Turn your phone upright to play", 0, 0, 18, gui.PIVOT_CENTER)
-  gui.set_color(self.turn_text, vmath.vector4(1, 243 / 255, 217 / 255, 1))
-  gui.set_parent(self.turn_text, self.turn)
-  gui.set_enabled(self.turn, false)
-
   gui.set_enabled(self.panel, false)
   gui.set_render_order(2) -- over the painting viewer (main/gui/viewer.gui_script, order 1)
   layout(self)
@@ -162,17 +144,6 @@ function init(self)
 end
 
 function update(self, dt)
-  -- A sideways phone on the html5 build is asked to turn back (ScreenChrome.tsx; native locks it).
-  self.turn_poll = (self.turn_poll or 0) + dt
-  if self.turn_poll >= 0.5 then
-    self.turn_poll = 0
-    local sideways = html5 ~= nil
-      and html5.run("(window.innerWidth>window.innerHeight&&window.innerHeight<500&&matchMedia('(pointer: coarse)').matches)?'1':''") == "1"
-    if sideways ~= self.sideways then
-      self.sideways = sideways
-      gui.set_enabled(self.turn, sideways)
-    end
-  end
   if self.passage_on then
     self.passage_alpha = math.min(1, self.passage_alpha + dt / 0.45)
     gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, self.passage_alpha))
@@ -227,7 +198,6 @@ local function on_volume(self, x)
 end
 
 function on_input(self, action_id, action)
-  if self.sideways then return true end
   if self.covered then return false end
   local open = gui.is_enabled(self.panel)
   if self.dragging_volume then

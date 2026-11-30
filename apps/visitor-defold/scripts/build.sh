@@ -48,6 +48,14 @@ bob() {
 }
 if [ "$1" != android ]; then
   bob resolve build bundle
+  # The rooms' music and the pond Ipod's song are page audio on html5, kept out of the archive so the
+  # first download does not grow (tools/export-audio.mjs writes them; native has no room tracks yet).
+  if [ "$1" = html5 ]; then
+    mkdir -p "$out/audio/music"
+    for name in atelier pond room pond-song; do
+      [ -f "assets/audio/music/$name.ogg" ] && cp -f "assets/audio/music/$name.ogg" "$out/audio/music/"
+    done
+  fi
   exit
 fi
 # bob's Android bundler copies <output>/assets/ into the APK's assets/, which is meant for Android asset

@@ -12,6 +12,7 @@ local C = require "lua.config"
 local Art = require "lua.art"
 local Room = require "lua.room"
 local Spec = require "lua.cozy_spec"
+local Audio = require "lua.audio"
 local Session = require "main.session"
 local Here = require "main.presence.here"
 local Site = require "main.site"
@@ -357,6 +358,8 @@ function update(self, dt)
   self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
   self.last_x = t.x
   local pose = t:jump_pose()
+  local walking = Audio.walking(velocity, pose.airborne)
+  if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
   local b = self.bunny
   Rig.step(self.rig, dt, math.abs(velocity) > 0.05, self.facing < 0 and "left" or "right", math.abs(velocity) / C.move.maxSpeed, 1, pose)
   go.set_position(vmath.vector3(t.x, b.centerY + t.height, b.z), "bunny")

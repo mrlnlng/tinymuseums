@@ -20,6 +20,9 @@ local Site = require "main.site"
 local Account = require "main.account"
 local Figure = require "main.figure"
 local OutfitStore = require "main.outfit_store"
+local Motion = require "lua.motion"
+local Announce = require "lua.announce"
+local Audio = require "lua.audio"
 local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
@@ -80,21 +83,24 @@ end
 
 local function update_scenery(self, dt)
   self.clock = (self.clock or 0) + dt
-  local fade = math.min(1, dt / 0.25)
+  -- atelier.ts: reduced motion makes a piece's fade instant and holds the glints' twinkle.
+  local still = Motion.still(self.motion)
+  local t = still and 0 or self.clock
+  local fade = still and 1 or math.min(1, dt / 0.25)
   for _, p in ipairs(self.pieces) do
     local target = worn_on_stand(self, p.id) and 0 or 1
     p.shown = p.shown + (target - p.shown) * fade
     go.set(p.url, "tint.w", p.shown)
   end
   for _, b in ipairs(self.beacons) do
-    local o, k = Atelier.beacon(self.clock)
+    local o, k = Atelier.beacon(t)
     go.set(b.sprite.url, "tint.w", glinting(self, b.key) and o or 0)
     go.set(b.sprite.url, "size", vmath.vector3(b.w * k, b.h * k, 0))
   end
   for _, g in ipairs(self.glints) do
     local on = glinting(self, g.key)
     for _, s in ipairs(g.stars) do
-      local o, k, turn = Atelier.star(self.clock + s.delay)
+      local o, k, turn = Atelier.star(t + s.delay)
       go.set(s.url, "tint.w", on and o or 0)
       go.set(s.url, "size", vmath.vector3(s.size * k, s.size * k, 0))
       go.set_rotation(vmath.quat_rotation_z(-turn), s.id)
@@ -300,6 +306,10 @@ function init(self)
   self.pointer = Pointer.new()
   self.lo, self.hi = Atelier.camera_bounds()
   msg.post("presence#presence", "join", { room = "atelier" }) -- atelier/room.ts presence.key
+  self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
+  msg.post(AUDIO, "music", { track = "atelier" }) -- SoundProvider.tsx ATELIER_TRACK
+  msg.post(AUDIO, "announce", { text = Announce.loading_text("atelier") }) -- AtelierLoading role=status
   local mine = Session.outfit
   self.look = mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }
   self.visitor = Figure.new(self.look, function() msg.post(LOADING, "ready"); probe("TM_RIG ready atelier") end,
@@ -374,6 +384,8 @@ function update(self, dt)
   self.last_x = t.x
   local b = fixture.bunny
   local jump = t:jump_pose()
+  local walking = Audio.walking(velocity, jump.airborne)
+  if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
   self.visitor:pose({ dt = dt, x = t.x, base = b.centerY - b.height / 2, rise = t.height, height = b.height, z = b.z,
     moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
     speed = math.abs(velocity) / C.move.maxSpeed, jump = jump })
@@ -443,6 +455,8 @@ function on_message(self, message_id, message)
     msg.post(ECONOMY, "buy", { item_id = message.item_id }) -- a keep stamp held to the end (store.ts buy)
   elseif message_id == hash("buy_result") then
     msg.post(KEEPS, "kept", { item_id = message.item_id, outcome = message.outcome })
+    -- AtelierKeeps.tsx's sr-only live region says "Kept" when a stamp lands.
+    if message.outcome == "ok" then msg.post(AUDIO, "announce", { text = Announce.kept() }) end
   elseif message_id == hash("wallet") then
     msg.post(KEEPS, "wallet")
     probe("TM_ATELIER wallet " .. (message.balance and #message.items or "none"))

@@ -1,10 +1,16 @@
 -- Sound for the whole session (plan 3.5): it lives in the bootstrap collection, so a room change never
--- cuts it. Rooms post to "bootstrap:/audio#audio": play { name }, music { track } (nil for none), toggle,
--- set_volume { volume }, get_state (answered, like toggle, with sound_state { enabled } to the sender).
--- The rules (first gesture, muted, hidden page, levels) are lua/audio.lua's.
+-- cuts it. Rooms post to "bootstrap:/audio#audio": play { name }, music { track } (nil for none), hold
+-- { on } (holdMusic), song { on } (the pond Ipod), announce { text }, toggle, set_volume { volume },
+-- get_state (answered, like toggle, with sound_state { enabled } to the sender).
+-- The rules (first gesture, muted, hidden page, levels) are lua/audio.lua's. The hall track comes from a
+-- sound component in this archive; the rooms' tracks are page audio on html5, fetched when a room asks
+-- for them, so the first download does not grow.
 local Audio = require "lua.audio"
+local Announce = require "lua.announce"
 local effects = require "main.audio.effects"
 local music = require "main.audio.music"
+local music_web = require "main.audio.music_web"
+local song_web = require "main.audio.song_web"
 
 local SAVE = sys.get_save_file("tinymuseums", "sound")
 local EFFECTS, MUSIC = hash("effects"), hash("music")
@@ -21,6 +27,32 @@ local function save(self)
   sys.save(SAVE, Audio.saved(self.audio))
 end
 
+-- Page audio for the room track, at the fade's gain. The element is created on the first play so a room
+-- that is never entered costs no download; the URL is relative to the page (scripts/build.sh copies it).
+local function web_set_gain(self, gain)
+  local s = ("%.3f"):format(gain)
+  if s == self.web_gain then return end
+  self.web_gain = s
+  html5.run(("(function(){var m=window.__tmMusic;if(m&&m.el)m.el.volume=%s})()"):format(s))
+end
+
+local function web_play(self, track, gain)
+  self.web_gain = ("%.3f"):format(gain)
+  html5.run(([[(function(){var m=window.__tmMusic=window.__tmMusic||{};var t=%q;
+if(m.track!==t){if(m.el)m.el.pause();m.el=new Audio('audio/music/'+t+'.ogg');m.el.loop=true;m.el.preload='auto';m.track=t}
+m.el.volume=%s;m.el.play().catch(function(){})})()]]):format(track, self.web_gain))
+end
+
+local function web_pause(self)
+  self.web_gain = nil
+  html5.run("(function(){var m=window.__tmMusic;if(m&&m.el)m.el.pause()})()")
+end
+
+local function web_stop(self)
+  self.web_gain = nil
+  html5.run("(function(){var m=window.__tmMusic;if(m&&m.el){m.el.pause();m.track=null}})()")
+end
+
 function init(self)
   local saved = sys.load(SAVE)
   if next(saved) == nil then
@@ -34,8 +66,11 @@ function init(self)
   apply(self)
   -- Input only to notice the first press or key; it is never consumed.
   msg.post(".", "acquire_input_focus")
-  self.tracks = {}
+  self.tracks, self.web = {}, {}
   for _, track in ipairs(music) do self.tracks[track] = true end
+  for _, track in ipairs(music_web) do self.tracks[track], self.web[track] = true, true end
+  self.songs = {}
+  for _, name in ipairs(song_web) do self.songs[name] = true end
   sound.set_group_gain(MUSIC, 0)
   -- Native windows report focus; the web is polled below (document.hasFocus).
   if not html5 then
@@ -45,6 +80,7 @@ function init(self)
     end)
   end
   self.poll = 0
+  self.walking, self.steps_on = false, false
 end
 
 function on_input(self, action_id, action)
@@ -58,16 +94,70 @@ end
 
 local function step_music(self, dt)
   local out = Audio.music_step(self.audio, dt)
-  local url = function(track) return "#music-" .. track end
-  if out.stop then sound.stop(url(out.stop)) end
-  sound.set_group_gain(MUSIC, out.gain)
   local track = self.audio.music.track
-  if out.play then sound.play(url(out.play)); probe("TM_AUDIO music play " .. out.play)
-  elseif out.resume then sound.pause(url(track), false); probe("TM_AUDIO music resume " .. track)
-  elseif out.pause then sound.pause(url(track), true); probe("TM_AUDIO music pause " .. track) end
+  local web = html5 and track and self.web[track]
+  if out.stop then
+    if html5 and self.web[out.stop] then web_stop(self) else sound.stop("#music-" .. out.stop) end
+  end
+  -- The hall's sound component is in the music group; page audio has its own volume.
+  sound.set_group_gain(MUSIC, web and 0 or out.gain)
+  if out.play then
+    if html5 and self.web[out.play] then web_play(self, out.play, out.gain)
+    else sound.play("#music-" .. out.play) end
+    probe("TM_AUDIO music play " .. out.play)
+  elseif out.resume then
+    if web then web_set_gain(self, out.gain); html5.run("(function(){var m=window.__tmMusic;if(m&&m.el)m.el.play().catch(function(){})})()")
+    else sound.pause("#music-" .. track, false) end
+    probe("TM_AUDIO music resume " .. tostring(track))
+  elseif out.pause then
+    if web then web_pause(self) else sound.pause("#music-" .. track, true) end
+    probe("TM_AUDIO music pause " .. tostring(track))
+  elseif web then
+    web_set_gain(self, out.gain)
+  end
+end
+
+-- The Ipod's own song (PondMusic.tsx): it owns the room while it plays, so the background track is held
+-- (SoundProvider.tsx holdMusic). Its volume is 1.5x the setting, capped, as the web sets it.
+local function sync_song(self)
+  if not (html5 and self.song_on) then return end
+  local gain = math.min(1, Audio.effects_gain(self.audio) * 1.5)
+  local play = not self.audio.hidden
+  local sig = ("%.3f %s"):format(gain, tostring(play))
+  if sig == self.song_sig then return end
+  self.song_sig = sig
+  html5.run(([[(function(){var s=window.__tmSong=window.__tmSong||{};
+if(!s.el){s.el=new Audio('audio/music/pond-song.ogg');s.el.loop=true}s.el.volume=%s;
+if(%s){s.el.play().catch(function(){})}else{s.el.pause()}})()]]):format(("%.3f"):format(gain), play and "1" or "0"))
+end
+
+local function set_song(self, on)
+  if not html5 or not self.songs["pond-song"] then return end
+  self.song_on = on and true or false
+  Audio.set_held(self.audio, self.song_on)
+  if self.song_on then
+    self.song_sig = nil
+    sync_song(self)
+    probe("TM_AUDIO song play")
+  else
+    html5.run("(function(){var s=window.__tmSong;if(s&&s.el)s.el.pause()})()")
+    self.song_sig = nil
+    probe("TM_AUDIO song pause")
+  end
+end
+
+-- The footsteps loop (useSoundEffects setWalking): one component, played while the room says the
+-- visitor walks and the effects may sound, stopped otherwise (a jump, a stop, mute, a hidden page).
+local function step_audio(self)
+  local on = self.walking and Audio.effects_gain(self.audio) > 0
+  if on == self.steps_on then return end
+  self.steps_on = on
+  if on then sound.play("#footsteps") else sound.stop("#footsteps") end
+  probe("TM_AUDIO walking " .. (on and "on" or "off"))
 end
 
 function update(self, dt)
+  step_audio(self)
   step_music(self, dt)
   if not html5 then return end
   -- A hidden tab or a phone in the background goes quiet, as the web player's visibility handling does.
@@ -80,6 +170,7 @@ function update(self, dt)
     Audio.set_hidden(self.audio, hidden)
     apply(self)
   end
+  sync_song(self)
 end
 
 function on_message(self, message_id, message, sender)
@@ -91,7 +182,19 @@ function on_message(self, message_id, message, sender)
     end
   elseif message_id == hash("music") then
     local track = message.track
+    if not html5 and self.web[track] then track = nil end
+    -- Leaving the pond while its Ipod plays puts the song away with the room.
+    if self.song_on and track ~= "pond" then set_song(self, false) end
     Audio.set_track(self.audio, self.tracks[track] and track or nil)
+  elseif message_id == hash("hold") then
+    Audio.set_held(self.audio, message.on == true)
+  elseif message_id == hash("walking") then
+    self.walking = message.on == true
+  elseif message_id == hash("song") then
+    set_song(self, message.on)
+  elseif message_id == hash("announce") then
+    local text = message.text or ""
+    if html5 then html5.run(Announce.script(text)) else print("TM_ANNOUNCE " .. text) end
   elseif message_id == hash("get_state") then
     msg.post(sender, "sound_state", { enabled = self.audio.enabled })
   elseif message_id == hash("toggle") then

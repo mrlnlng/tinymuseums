@@ -229,6 +229,14 @@ local function set_view(self, view)
   tell_room(self)
 end
 
+-- The Ipod's song, as PondMusic.tsx: taking it out starts the song, and it holds the background track.
+local function set_song(self, on)
+  if self.song_playing == on then return end
+  self.song_playing = on
+  msg.post(AUDIO, "song", { on = on })
+  probe(on and "TM_CAM song play" or "TM_CAM song pause")
+end
+
 local function release_photo(self)
   if self.preview then gui.delete_texture(self.preview); self.preview = nil end
   self.shot, self.photo_error_text, self.saving = nil, nil, false
@@ -347,18 +355,23 @@ local function layout(self)
     place(self, k.art, d.art)
     local mid = d.card.y + d.card.h / 2
     put(self, k.title, "POND RADIO", d.info.x, mid - 19, 15)
-    put(self, k.status, "Song coming soon", d.info.x, mid + 1, 12)
+    put(self, k.status, self.song_playing and "Now playing" or "Paused", d.info.x, mid + 1, 12)
     place_round(self, k.bar_ring, { x = d.info.x, y = mid + 12, w = d.info.w, h = 10 }, 5)
     place_round(self, k.bar, { x = d.info.x + 3, y = mid + 15, w = d.info.w - 6, h = 4 }, 2)
-    -- The play button is disabled while the song is missing (opacity 0.5); its triangle drawn as two bars.
+    -- PondMusic.tsx: the song is on the pond's disk now, so the player is live and toggles play/pause.
     place_button(self, k.play, d.play, 0)
-    gui.set_color(k.play.ring, rgb(0x50291d, 0.5)); gui.set_color(k.play.face, rgb(0xf6b8d0, 0.5))
+    gui.set_color(k.play.ring, BROWN); gui.set_color(k.play.face, PINK)
     local cx, cy = d.play.x + 23, d.play.y + 22
-    place(self, k.tri_a, { x = cx - 6, y = cy - 3.6, w = 12, h = 2 }); gui.set_rotation(k.tri_a, vmath.vector3(0, 0, -30))
-    place(self, k.tri_b, { x = cx - 6, y = cy + 1.6, w = 12, h = 2 }); gui.set_rotation(k.tri_b, vmath.vector3(0, 0, 30))
-    gui.set_color(k.tri_a, rgb(0x50291d, 0.5)); gui.set_color(k.tri_b, rgb(0x50291d, 0.5))
+    if self.song_playing then
+      place(self, k.tri_a, { x = cx - 4, y = cy + 6, w = 3, h = 12 }); gui.set_rotation(k.tri_a, vmath.vector3(0, 0, 0))
+      place(self, k.tri_b, { x = cx + 4, y = cy + 6, w = 3, h = 12 }); gui.set_rotation(k.tri_b, vmath.vector3(0, 0, 0))
+    else
+      place(self, k.tri_a, { x = cx - 6, y = cy - 3.6, w = 12, h = 2 }); gui.set_rotation(k.tri_a, vmath.vector3(0, 0, -30))
+      place(self, k.tri_b, { x = cx - 6, y = cy + 1.6, w = 12, h = 2 }); gui.set_rotation(k.tri_b, vmath.vector3(0, 0, 30))
+    end
+    gui.set_color(k.tri_a, rgb(0x50291d)); gui.set_color(k.tri_b, rgb(0x50291d))
     place_button(self, k.close, d.close, 18)
-    self.hits.dock_close, self.hits.dock = d.close, d.card
+    self.hits.dock_close, self.hits.dock, self.hits.dock_play = d.close, d.card, d.play
   end
   if not available and not self.view then return end
   if available and not self.announced then self.announced = true; probe("TM_CAM gadget") end
@@ -585,6 +598,7 @@ end
 
 function final(self)
   if self.view then msg.post(HUD, "cover", { on = false }) end
+  if self.song_playing then set_song(self, false) end
   release_photo(self)
   release_album(self)
 end
@@ -663,12 +677,16 @@ function act(self, x, y)
     for _, row in ipairs(h.rows or {}) do if inside(row.r, x, y) then picked = row.id end end
     if picked == "camera" then set_view(self, "camera"); play("open"); probe("TM_CAM open")
     elseif picked == "album" then open_album(self)
-    elseif picked == "mp3-player" then self.menu_open, self.music = false, true; probe("TM_CAM ipod")
+    elseif picked == "mp3-player" then self.menu_open, self.music = false, true; set_song(self, true); probe("TM_CAM ipod")
     elseif not inside(h.menu, x, y) then self.menu_open = false end
     return true
   end
   if self.music and inside(h.dock, x, y) then
-    if inside(h.dock_close, x, y) then self.music = false; play("close"); probe("TM_CAM ipod closed") end
+    if inside(h.dock_play, x, y) then
+      set_song(self, not self.song_playing)
+    elseif inside(h.dock_close, x, y) then
+      self.music = false; set_song(self, false); play("close"); probe("TM_CAM ipod closed")
+    end
     return true
   end
   return false

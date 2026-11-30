@@ -20,3 +20,9 @@ test("announce: the page gets one polite status region, and its text is replaced
   ok(script:find('textContent="Kept"', 1, true), "the text is set")
   ok(Announce.script("") ~= Announce.script("Kept"))
 end)
+
+test("announce: the loading curtain's two lines read as one status", function()
+  eq(Announce.loading_text("atelier", false), "The Costume Atelier Threading the needle")
+  eq(Announce.loading_text("atelier", true), "Tiny Museum Back to the collection")
+  eq(Announce.loading_text("pond", false), "Monets Lily Pond Following the forest path to the water…")
+end)

@@ -27,6 +27,12 @@ function M.loading(room, leaving)
   return at.title, at.note
 end
 
+-- The curtain's two lines read as one status, as its role="status" container does on the web.
+function M.loading_text(room, leaving)
+  local title, note = M.loading(room, leaving)
+  return title .. " " .. note
+end
+
 -- GuideTalk's line, in order (one line at a time; the card's live region follows the page).
 function M.guide(line)
   return line or ""

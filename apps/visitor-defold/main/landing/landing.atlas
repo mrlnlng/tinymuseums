@@ -1,0 +1,36 @@
+images {
+  image: "/assets/landing/scene.png"
+}
+images {
+  image: "/assets/landing/otter-1.png"
+}
+images {
+  image: "/assets/landing/otter-2.png"
+}
+images {
+  image: "/assets/landing/otter-3.png"
+}
+images {
+  image: "/assets/landing/otter-4.png"
+}
+images {
+  image: "/assets/landing/otter-5.png"
+}
+images {
+  image: "/assets/landing/otter-6.png"
+}
+images {
+  image: "/assets/landing/otter-7.png"
+}
+images {
+  image: "/assets/landing/otter-8.png"
+}
+images {
+  image: "/assets/landing/peek-bunny.png"
+}
+images {
+  image: "/assets/landing/button-start.png"
+}
+images {
+  image: "/assets/landing/button-create.png"
+}

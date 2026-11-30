@@ -1,6 +1,7 @@
 -- The room controller, in the bootstrap collection that stays loaded all session. Each room is a
 -- collection proxy: load, wait for proxy_loaded, enable, and on leaving disable, final, unload. Only
--- one room is entered at a time; requests while a change is under way are queued. The input focus
+-- one room is entered at a time; requests while a change is under way are queued, and a repeat of the
+-- trip under way is dropped (ScreenChrome.tsx: one trip at a time). The input focus
 -- sits here, so input reaches only the enabled room. Session.gen moves on every change, so a late
 -- callback from a room that was left can tell it is stale.
 local Session = require "main.session"
@@ -9,11 +10,10 @@ local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
-local function step(self)
-  if self.busy or #self.pending == 0 then return end
-  local want = table.remove(self.pending, 1)
-  if want == self.room then return step(self) end
-  self.busy = true
+local HUD = "bootstrap:/hud#hud"
+local COVER_SECONDS = 0.45 -- room-passage.ts: the floor dips to dark before the room changes
+
+local function go_to(self, want)
   Session.gen = Session.gen + 1
   if self.room then
     self.next_room = want
@@ -26,6 +26,22 @@ local function step(self)
   end
 end
 
+local function step(self)
+  if self.busy or #self.pending == 0 then return end
+  local want = table.remove(self.pending, 1)
+  if want == self.room then return step(self) end
+  self.busy, self.target = true, want
+  if not self.room then return go_to(self, want) end
+  -- Leaving a room: the HUD's dip covers it first; the next room's arrival lifts it (floor-transition.ts).
+  self.cover = COVER_SECONDS
+  msg.post(HUD, "passage", { on = true })
+  probe("TM_PASSAGE on")
+end
+
+local function uncover(self)
+  if self.cover then self.cover = nil; msg.post(HUD, "passage", { on = false }); probe("TM_PASSAGE off") end
+end
+
 function init(self)
   msg.post(".", "acquire_input_focus")
   self.pending, self.room = {}, nil
@@ -34,6 +50,7 @@ function init(self)
   Session.rooms = { hall = true, atelier = true }
   Session.rooms.personal = true -- a member's room, named by Session.room_slug (main/room/room.script)
   Session.rooms.pond = true
+  Session.rooms.landing = true -- the landing page (main/landing/), the hall's front door and settings' Entrance
   -- Rooms call these from their own scripts. Posted, so the proxies' replies (proxy_loaded, proxy_unloaded)
   -- come back here and not to the room that asked.
   local me = msg.url("#")
@@ -44,7 +61,10 @@ end
 
 function on_message(self, message_id, message, sender)
   if message_id == hash("enter") then
-    self.pending[#self.pending + 1] = message.room or false
+    local want = message.room or false
+    if self.busy and want == self.target then return end
+    for _, p in ipairs(self.pending) do if p == want then return end end
+    self.pending[#self.pending + 1] = want
     return step(self)
   end
   if message_id == hash("proxy_loaded") then
@@ -52,6 +72,7 @@ function on_message(self, message_id, message, sender)
     -- Still busy until the next frame: a "disable" sent before the "enable" lands is refused.
     self.room, self.loading, self.settling = self.loading, nil, true
     probe("TM_ROOM enter " .. self.room .. " " .. Session.gen)
+    uncover(self)
   elseif message_id == hash("proxy_unloaded") then
     probe("TM_ROOM left " .. self.room .. " " .. Session.gen)
     self.room = nil
@@ -63,13 +84,18 @@ function on_message(self, message_id, message, sender)
       msg.post("#" .. nxt, "async_load")
     else
       self.busy = false
+      uncover(self)
       step(self)
     end
   end
 end
 
 -- Test builds (tiny.test_hooks = 1): window.__tmRoom = "leave" | "enter" | <room> drives the controller.
-function update(self)
+function update(self, dt)
+  if self.cover and self.cover > 0 then
+    self.cover = self.cover - dt
+    if self.cover <= 0 then self.cover = 0; go_to(self, self.target) end
+  end
   if self.settling then self.settling, self.busy = false, false; step(self) end
   if not (html5 and Session.hooks) then return end
   local cmd = html5.run("var r=window.__tmRoom||'';window.__tmRoom='';r")

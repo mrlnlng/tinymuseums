@@ -31,6 +31,9 @@ local Visit = require "lua.visit"
 local GuideTalk = require "lua.guide_talk"
 local Sitting = require "lua.hall_sitting"
 local Helm = require "lua.hall_helm"
+local FirstVisit = require "lua.first_visit"
+local Opening = require "lua.hall_opening"
+local HallState = require "lua.hall_state"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -58,6 +61,7 @@ local BUNDLED = "/assets/hall-pages/epoch-33/"
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
 local WHEEL_UP, WHEEL_DOWN = hash("wheel_up"), hash("wheel_down")
 local AUDIO, A11Y_URL, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y", "bootstrap:/economy#economy"
+local INTRO_WALK = 1.9 -- config.ts CONFIG.lobby.introWalk
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
 local function probe(line)
@@ -197,6 +201,20 @@ local function request_page(self)
     rebuild(self)
     probe(("TM_PAGE %d slots=%d total=%.2f"):format(after, #h:known(), self.layout.totalLength))
   end)
+end
+
+-- room.ts isReady's art: each piece near the view and whether its picture is drawn yet.
+local function view_art(self, cx, vw)
+  if not self.gallery then return Opening.view_art(nil, cx, vw) end
+  local items = {}
+  for _, it in ipairs(self.gallery) do
+    if it.piece_id then
+      local job = self.spawned[it.key] and self.spawned[it.key].job
+      local state = job and job.state
+      items[#items + 1] = { x = it.x, w = it.w, state = state == "uploaded" and "ready" or (state == "failed" or state == "cancelled") and "failed" or "loading" }
+    end
+  end
+  return Opening.view_art(items, cx, vw)
 end
 
 -- The window -----------------------------------------------------------------------------------------
@@ -644,8 +662,9 @@ end
 
 -- Room lifecycle ---------------------------------------------------------------------------------------
 
-function init(self)
+local function start(self)
   msg.post(AUDIO, "music", { track = "hall" }) -- SoundProvider.tsx HALL_TRACK
+  HallState.begin() -- the opening curtain closes (main/gui/curtain.gui_script)
   -- Input reaches this room through its proxy (main/rooms.script holds the focus there) and then this.
   msg.post(".", "acquire_input_focus")
   self.clock = Clock.new(socket.gettime)
@@ -675,10 +694,16 @@ function init(self)
   end
   self.hall = Hall.new(load_json(BUNDLED .. "doors.json"))
   -- Back from a room: at the door to it, clear of it, in what was chosen there.
-  for _, d in ipairs(Session.from and self.hall.door_defs or {}) do
-    if d.to == Session.from then self.t:reset(d.x + 0.85); self.t.camera_x = d.x + 0.85; self.last_x = self.t.x end
+  local from = Session.from
+  for _, d in ipairs(from and self.hall.door_defs or {}) do
+    if d.to == from then self.t:reset(d.x + 0.85); self.t.camera_x = d.x + 0.85; self.last_x = self.t.x end
   end
   Session.from = nil
+  -- room.ts onShown (the curtain lifting): opening at the entrance, walk in from the front door.
+  self.opening = { start = self.clock.now(), via_door = from ~= nil, warm = from ~= nil, done = false }
+  self.opening_intro = not from
+  -- ?opening=hold keeps the curtain closed in test and debug builds, for screenshots.
+  self.opening.hold = html5 and (Session.hooks or sys.get_engine_info().is_debug) and html5.run("new URLSearchParams(location.search).get('opening')||''") == "hold"
   if Session.outfit then wear_doc(self, Session.outfit.doc) end
   -- ?paintings=N repeats the first page in test and debug builds (Museum.tsx stretchedForTesting).
   local asked = html5 and (Session.hooks or sys.get_engine_info().is_debug) and html5.run("new URLSearchParams(location.search).get('paintings')||''") or nil
@@ -718,12 +743,31 @@ function init(self)
   end)
 end
 
+-- Museum.tsx / stage.ts onError: a hall that cannot start says why instead (?fail=1 in test and debug
+-- builds makes it fail, for the lab).
+function init(self)
+  local ok, err = pcall(function()
+    if html5 and (Session.hooks or sys.get_engine_info().is_debug) and html5.run("new URLSearchParams(location.search).get('fail')||''") == "1" then
+      error("The hall was asked to fail", 0)
+    end
+    start(self)
+  end)
+  if ok then return end
+  self.failed = true
+  HallState.begin()
+  HallState.failed_now(tostring(err))
+  probe("TM_HALL_FAIL " .. tostring(err))
+end
+
 function final(self)
+  if self.failed then return end
+  msg.post("bootstrap:/swipehint#swipehint", "hide")
   for key in pairs(self.spawned) do release_art(self, self.spawned[key]) end
   probe(("TM_STATS final texture_bytes=%d"):format(self.stats.texture_bytes))
 end
 
 function update(self, dt)
+  if self.failed then return end
   local now = self.clock.now()
   self.age = self.age + dt
   self.frames = (self.frames or 0) + 1
@@ -763,6 +807,17 @@ function update(self, dt)
   if quiet ~= t.suspended then t:set_suspended(quiet) end
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
+  if self.intro then
+    if not self.intro.done and not t:is_intro() then
+      self.intro.done, self.intro.rest_x = true, t.camera_x
+      probe("TM_INTRO done")
+      if FirstVisit.claim_swipe_hint() then msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show") end
+    elseif self.intro.done and not self.intro.moved and math.abs(t.camera_x - self.intro.rest_x) > 0.05 then
+      self.intro.moved = true
+      msg.post("bootstrap:/swipehint#swipehint", "hide")
+      probe("TM_SWIPE hide")
+    end
+  end
   if t:take_jump() then play("jump") end -- stage.ts: once per jump that leaves the floor
   if self.sit and self.sit:update(dt, t, t.camera_x, vw / 2, can_sit(self)) == "hop" then play("jump") end
   local cx = Camera.bounded_x(t.camera_x, vw, self.min_x, self.camera_max_x or self.max_x)
@@ -779,6 +834,23 @@ function update(self, dt)
   if self.frames >= 2 then
     if self.hall:wants_page(cx, self.layout) and cx >= (self.page_retry_x or -math.huge) then request_page(self) end
     sync_window(self, cx)
+    if self.opening and not self.opening.done and not self.opening.hold then
+      local art = view_art(self, cx, vw)
+      local params = { waited = now - self.opening.start, via_door = self.opening.via_door, warm = self.opening.warm, fonts_ready = true, art = art }
+      if Opening.ready(params) then
+        self.opening.done = true
+        HallState.ready_now()
+        probe("TM_READY " .. art .. " " .. string.format("%.2f", params.waited))
+        if self.opening_intro then
+          self.opening_intro = nil
+          local entrance = fixture.world.start_x
+          self.t:play_intro(entrance - INTRO_WALK, entrance)
+          self.last_x = self.t.x
+          self.intro = { done = false, moved = false }
+          probe("TM_INTRO walk")
+        end
+      end
+    end
     local entries = A11y.entries(self.gallery or {}, cx, vw / 2)
     local sig = A11y.signature(entries)
     if sig ~= self.a11y_sig then self.a11y_sig = sig; msg.post(A11Y_URL, "items", { entries = entries }) end
@@ -906,6 +978,7 @@ local function hover(self, action)
 end
 
 function on_input(self, action_id, action)
+  if self.failed then return false end
   local t = self.t
   if action_id == LEFT or action_id == RIGHT then
     local name = action_id == LEFT and "left" or "right"
@@ -949,8 +1022,10 @@ function on_input(self, action_id, action)
         local react = Taps.react(item)
         if react.sound then play(react.sound) end
         if react.track then Visit.track(react.track) end
-        -- shortcut: the landing page is not in the game yet (a later stream); the door clicks and is counted.
-        if react.open == "leave" then probe("TM_DOOR leave") end
+        if react.open == "leave" then -- room.ts onLeave: out of the front door to the landing page
+          Session.enter("landing")
+          probe("TM_DOOR leave")
+        end
         if item and item.name == "matcha" then Carried.toggle(self.cup) end
         if item and item.voice then msg.post("hall_fx", "chime", { key = item.key, x = item.x, y = item.y, z = item.z }) end
         if react.earn then msg.post(ECONOMY, "earn", react.earn) end
@@ -1001,5 +1076,6 @@ function on_input(self, action_id, action)
 end
 
 function on_message(self, message_id, message)
+  if self.failed then return end
   if message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 } end
 end

@@ -28,6 +28,18 @@ instances {
   prototype: "/main/gui/minigames.go"
 }
 instances {
+  id: "curtain"
+  prototype: "/main/gui/curtain.go"
+}
+instances {
+  id: "swipehint"
+  prototype: "/main/gui/swipehint.go"
+}
+instances {
+  id: "turn"
+  prototype: "/main/gui/turn.go"
+}
+instances {
   id: "hud"
   prototype: "/main/gui/hud.go"
 }

@@ -1,0 +1,16 @@
+script: "/main/landing/landing.gui_script"
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+textures {
+  name: "landing"
+  texture: "/main/landing/landing.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 16

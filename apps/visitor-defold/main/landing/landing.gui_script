@@ -1,0 +1,202 @@
+-- The landing page (apps/web/src/app/page.tsx) as a room: the stage as one picture, with Start visit,
+-- the account buttons, the otter walking off and then peeking in (features/landing/cat.ts), and the
+-- lights coming up. Start visit (or Enter) closes in to dark and goes into the hall; the account buttons
+-- open the account card in main/sheets. Layout and timings: lua/landing.lua.
+local Landing = require "lua.landing"
+local Session = require "main.session"
+local Site = require "main.site"
+local Overlays = require "lua.overlays"
+
+local SHEETS, AUDIO, HOME = "bootstrap:/sheets#sheets", "bootstrap:/audio#audio", "bootstrap:/home#home"
+local WALL = vmath.vector4(116 / 255, 22 / 255, 51 / 255, 1) -- --hall-wall, the buttons' words
+local CREAM = vmath.vector4(1, 236 / 255, 198 / 255, 1) -- #ffecc6, Log in
+local DARK = vmath.vector4(23 / 255, 3 / 255, 12 / 255, 1) -- #17030c
+local FONT_PX = 32
+local PRESS, ENTER = hash("press"), hash("enter")
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function box(anim)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_texture(n, "landing")
+  gui.play_flipbook(n, anim)
+  return n
+end
+
+local function label(font, words, color, parent)
+  local n = gui.new_text_node(vmath.vector3(), words)
+  gui.set_font(n, font)
+  gui.set_color(n, color)
+  if parent then gui.set_parent(n, parent); gui.set_inherit_alpha(n, true) end
+  return n
+end
+
+-- A box in the picture's CSS px (y down) placed on the screen through the cover fit.
+local function place(self, n, b, dy)
+  local s, ox, oy = self.s, self.ox, self.oy
+  gui.set_size(n, vmath.vector3(b.w * s, b.h * s, 0))
+  gui.set_position(n, vmath.vector3(ox + (b.x + b.w / 2) * s, self.h - (oy + (b.y + b.h / 2 + (dy or 0)) * s), 0))
+end
+
+local function layout(self)
+  local w, h = gui.get_width(), gui.get_height()
+  self.w, self.h = w, h
+  self.s, self.ox, self.oy = Landing.cover(w, h)
+  place(self, self.scene, { x = 0, y = 0, w = Landing.W, h = Landing.H })
+  gui.set_size(self.dark, vmath.vector3(w, h, 0))
+  gui.set_position(self.dark, vmath.vector3(w / 2, h / 2, 0))
+  -- .landing-button: 13.338 px, tracked 0.03em; .landing-login: Sniglet 12.87 px, underlined.
+  for _, t in ipairs({ self.start_label, self.create_label }) do gui.set_scale(t, vmath.vector3(13.338 * self.s / FONT_PX, 13.338 * self.s / FONT_PX, 1)) end
+  gui.set_scale(self.login, vmath.vector3(12.87 * self.s / FONT_PX, 12.87 * self.s / FONT_PX, 1))
+end
+
+local function show_member(self, signed_in)
+  self.signed_in = signed_in
+  gui.set_text(self.create_label, signed_in and "YOUR ACCOUNT" or "CREATE YOUR ACCOUNT")
+  gui.set_enabled(self.login, not signed_in)
+end
+
+-- Who is signed in: the page's cookie on the web player (GET /api/me), the app's token natively.
+local function load_member(self)
+  if not html5 then return msg.post("bootstrap:/account#account", "get_state") end
+  local base = Site.base("tiny.api_base")
+  if not base then return end
+  http.request(base .. "api/me", "GET", function(_, _, response)
+    local ok, body = pcall(json.decode, response.response or "")
+    if response.status == 200 and ok and type(body) == "table" then show_member(self, type(body.member) == "table") end
+  end)
+end
+
+function init(self)
+  msg.post(".", "acquire_input_focus")
+  msg.post(HOME, "cover", { on = true }) -- the house is the museum's; the landing shows only the settings
+  Session.landing = true -- main/gui/hud.gui_script leaves out its Entrance row here
+  self.scene = box("scene")
+  self.walker = box("otter-1")
+  self.start = box("button-start")
+  self.start_label = label("ui", "START VISIT", WALL, self.start)
+  self.create = box("button-create")
+  self.create_label = label("ui", "CREATE YOUR ACCOUNT", WALL, self.create)
+  for _, t in ipairs({ self.start_label, self.create_label }) do gui.set_tracking(t, 0.03) end
+  self.login = label("body", "Log in", CREAM)
+  self.underline = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_color(self.underline, vmath.vector4(CREAM.x, CREAM.y, CREAM.z, 0.5))
+  gui.set_parent(self.underline, self.login)
+  gui.set_inherit_alpha(self.underline, true)
+  self.dark = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_color(self.dark, DARK)
+  self.t, self.cat = 0, { phase = "rest", t = 0, last = -1 }
+  show_member(self, false)
+  layout(self)
+  gui.set_render_order(1) -- under the HUD's settings button, over nothing else
+  load_member(self)
+  probe("TM_LANDING open")
+end
+
+function final()
+  msg.post(HOME, "cover", { on = false })
+  Session.landing = nil
+end
+
+-- cat.ts runLandingCat: rest, walk off once, then a peek from an edge every 6-15 s.
+local function update_cat(self, dt)
+  local c = self.cat
+  c.t = c.t + dt
+  local b, turn, anim = Landing.WALKER, 0, "otter-1"
+  if c.phase == "rest" then
+    if c.t >= Landing.CAT.rest then c.phase, c.t = "walk", 0 end
+  elseif c.phase == "walk" then
+    local x, frame = Landing.walk_at(c.t)
+    b, anim = { x = x, y = b.y, w = b.w, h = b.h }, "otter-" .. frame
+    if c.t >= Landing.walk_seconds() then
+      c.phase, c.t = "away", 0
+      c.wait = Landing.CAT.first_peek[1] + math.random() * (Landing.CAT.first_peek[2] - Landing.CAT.first_peek[1])
+    end
+  elseif c.phase == "away" then
+    gui.set_enabled(self.walker, false)
+    if c.t < c.wait then return end
+    c.phase, c.t = "peek", 0
+    c.plan = Landing.peek_plan(math.random)
+    c.who = Landing.next_peeker(c.last, math.random)
+    c.last = c.who
+    gui.set_enabled(self.walker, true)
+  end
+  if c.phase == "peek" then
+    local x, y = Landing.peek_at(c.plan, math.min(c.t, Landing.CAT.peek))
+    b, turn, anim = { x = x, y = y, w = b.w, h = b.h }, c.plan.turn, c.who == 2 and "peek-bunny" or "otter-1"
+    if c.t >= Landing.CAT.peek then
+      c.phase, c.t = "away", 0
+      c.wait = Landing.CAT.between[1] + math.random() * (Landing.CAT.between[2] - Landing.CAT.between[1])
+    end
+  end
+  if anim ~= self.anim then self.anim = anim; gui.play_flipbook(self.walker, anim) end
+  place(self, self.walker, b)
+  gui.set_rotation(self.walker, vmath.quat_rotation_z(math.rad(-turn)))
+end
+
+function update(self, dt)
+  -- Under the account card the page stands still, as the web's does under its modal.
+  local covered = Overlays.any()
+  if covered ~= self.covered then
+    self.covered = covered
+    if not covered then
+      load_member(self) -- signed in or out on the card
+      msg.post(HOME, "cover", { on = true }) -- the card's closing uncovered the house; it stays off here
+    end
+  end
+  self.t = self.t + dt
+  layout(self)
+  update_cat(self, dt)
+  local alpha, drop = Landing.rise_at(self.t, 1.2, 0.7, Landing.START.h * 0.18)
+  place(self, self.start, Landing.START, drop)
+  gui.set_alpha(self.start, alpha)
+  alpha, drop = Landing.rise_at(self.t, 1.35, 0.7, Landing.CREATE.h * 0.18)
+  place(self, self.create, Landing.CREATE, drop)
+  gui.set_alpha(self.create, alpha)
+  alpha, drop = Landing.rise_at(self.t, 1.5, 0.6, Landing.LOGIN.h * 0.25)
+  local L = Landing.LOGIN
+  gui.set_position(self.login, vmath.vector3(self.ox + (L.x + L.w / 2) * self.s, self.h - (self.oy + (L.y + L.h / 2 + drop) * self.s), 0))
+  gui.set_alpha(self.login, alpha)
+  -- The underline 0.2em under the words' baseline, as wide as the words (in the label's own units).
+  local m = resource.get_text_metrics(gui.get_font_resource(gui.get_font(self.login)), "Log in")
+  gui.set_size(self.underline, vmath.vector3(m.width, 2.2, 0))
+  gui.set_position(self.underline, vmath.vector3(0, -m.max_ascent * 0.42, 0))
+  -- The lights coming up, or the room closing to dark on the way in (.landing-iris, 0.75 s ease-in).
+  local dark = Landing.dark_at(self.t)
+  if self.leaving then
+    self.leaving = self.leaving + dt
+    dark = math.max(dark, math.min(1, self.leaving / 0.75) ^ 2)
+    if self.leaving >= 0.75 and not self.entered then self.entered = true; Session.enter("hall") end
+  end
+  gui.set_alpha(self.dark, dark)
+end
+
+local function enter_hall(self)
+  if self.leaving then return end
+  self.leaving = 0
+  msg.post(AUDIO, "play", { name = "click" })
+  probe("TM_LANDING start")
+end
+
+local function open_account(self, mode)
+  msg.post(AUDIO, "play", { name = "click" })
+  msg.post(SHEETS, "open", { sheet = "account", mode = mode }) -- account.ts openAccount / openAccountCreation
+  probe("TM_LANDING account " .. mode)
+end
+
+function on_input(self, action_id, action)
+  if self.leaving or self.covered then return true end
+  if action_id == ENTER and action.pressed then enter_hall(self); return true end
+  if action_id ~= PRESS or not action.pressed then return true end
+  local x, y = (action.x - self.ox) / self.s, (self.h - action.y - self.oy) / self.s
+  if Landing.inside(Landing.START, x, y) then enter_hall(self)
+  elseif Landing.inside(Landing.CREATE, x, y) then open_account(self, self.signed_in and "sign-in" or "create")
+  elseif not self.signed_in and Landing.inside(Landing.LOGIN, x, y) then open_account(self, "sign-in") end
+  return true
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("account_state") then show_member(self, message.signed_in == true) end
+end

@@ -11,6 +11,10 @@ textures {
   name: "sheets"
   texture: "/main/sheets/sheets.atlas"
 }
+textures {
+  name: "firstvisit"
+  texture: "/main/gui/firstvisit.atlas"
+}
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 64

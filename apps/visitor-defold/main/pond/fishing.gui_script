@@ -37,6 +37,12 @@ local CHIP = { [1] = { 0x6d402e, 0xfff8ea }, [2] = { 0xe0892f, 0xfff1dc }, [3] =
   wager = { 0xc99528, 0xfff4d2 }, leaf = { 0x5f9a2e, 0xf2fae6 }, lost = { 0x6d402e, 0xfff8ea } }
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
+-- FishingView.tsx vibrate: navigator.vibrate where the page has it (Android browsers); a no-op elsewhere.
+local function vibrate(pattern)
+  if not html5 then return end
+  pcall(html5.run, ("(function(){try{if(navigator.vibrate)navigator.vibrate(%s);window.__tmLastVibrate=%q}catch(e){}})()"):format(pattern, pattern))
+end
+
 
 -- Device settings (FishingView: localStorage tm:pond:reel and tm:pond:hook-tip).
 local function save_path() return sys.get_save_file("TinyMuseums", "pond") end
@@ -1389,6 +1395,9 @@ local function reveal(self, view, found)
   self.reveal_serial = serial
   after(self, settle, function() if self.reveal_serial == serial then self.settled = true end end)
   play(V.TIER_SFX[view.tier] or "pond-plink")
+  -- RevealCard.tsx: the rarer the catch, the longer the buzz.
+  local buzz = ({ legendary = "[40,50,80,50,220]", rare = "[30,40,60]", uncommon = "30" })[view.tier]
+  if buzz then vibrate(buzz) end
   after(self, math.min(0.9, settle / 2), function()
     if self.reveal_serial ~= serial then return end
     if view.treasure then play("pond-treasure") elseif view.variant ~= "normal" then play("pond-coin") end
@@ -1500,9 +1509,10 @@ end
 local function phase_changed(self, before, s)
   local rest = function() local p = s.reel and s.reel.progress or 0 return { x = s.landing.x - p * 0.2, y = s.landing.y + p * 0.012 } end
   if s.phase == "waiting" and before.phase == "flying" then play("pond-splash"); splash(self, "land", rest()) end
-  if s.phase == "bite" then play("pond-bite"); splash(self, "bite", rest()); probe("TM_FISH bite") end
+  if s.phase == "bite" then play("pond-bite"); vibrate("60"); splash(self, "bite", rest()); probe("TM_FISH bite") end
   if s.phase == "reeling" and before.phase == "bite" then
     play("pond-hook")
+    vibrate("30")
     probe("TM_FISH hooked" .. (s.perfect_hook and " perfect" or ""))
     if s.perfect_hook then self.pop_msg, self.pop_at = "Perfect hook!", self.clock end
     if self.prefs.hook_tip ~= "1" then
@@ -1518,6 +1528,7 @@ local function phase_changed(self, before, s)
     finish_reel(self, s, false)
     local lost = V.LOST[s.lost_reason or "escaped"] or V.LOST.escaped
     notify(self, lost[1], lost[2])
+    if s.lost_reason == "snap" then vibrate("[40,30,60]") end
     play(s.lost_reason == "snap" and "pond-snap" or "pond-lost")
     probe("TM_FISH lost " .. tostring(s.lost_reason))
     after(self, 1.9, function() if self.s.phase == "lost" then reset_idle(self) end end)
@@ -1529,6 +1540,7 @@ local function apply(self, s)
   self.s = s
   if s.nibble_active and not before.nibble_active then
     play("pond-nibble")
+    vibrate("12")
     local p = s.landing
     splash(self, "nibble", { x = p.x, y = p.y })
   end
@@ -1536,6 +1548,10 @@ local function apply(self, s)
   if s.reel and s.reel.treasure_grabbed and not (before.reel and before.reel.treasure_grabbed) then
     self.chest_at = self.clock
     play("pond-coin")
+  end
+  if s.reel and before.reel then
+    if s.reel.run_active and not before.reel.run_active then vibrate("[18,40,18]") end
+    if s.reel.tension >= G.DANGER_TENSION and before.reel.tension < G.DANGER_TENSION then vibrate("10") end
   end
   if s.phase ~= before.phase then phase_changed(self, before, s) end
 end
@@ -1555,7 +1571,7 @@ local function release_charge(self)
   apply(self, s)
   play("pond-cast")
   probe(("TM_FISH cast %.2f%s"):format(s.power, s.perfect_cast and " perfect" or ""))
-  if s.perfect_cast then self.pop_msg, self.pop_at = "Perfect cast!", self.clock; play("pond-plink") end
+  if s.perfect_cast then self.pop_msg, self.pop_at = "Perfect cast!", self.clock; play("pond-plink"); vibrate("20") end
   self.serial = self.serial + 1
   local serial = self.serial
   self.ticket, self.guest_roll, self.reel_sent = nil, nil, false

@@ -261,8 +261,8 @@ Still open:
 Decided later on 2026-11-29: installed-app guests get presence like web guests. Today `POST
 /api/presence/ticket` refuses them (403: no session, no Origin); the presence stream adds an additive
 server path (for example a guest token the app holds) with tests. Done in `c37b4bd` with the smaller rule: no
-session and no Origin gets a 60 s single-use native ticket (`isNativeGuest`). **Owner to confirm** this over
-a guest token.
+session and no Origin gets a 60 s single-use native ticket (`isNativeGuest`). The owner kept this rule
+(2026-11-29).
 
 ## 7. Testing locally against the dev server
 

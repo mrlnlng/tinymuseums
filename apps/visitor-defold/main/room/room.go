@@ -9,6 +9,12 @@ embedded_components {
   ""
 }
 embedded_components {
+  id: "glows"
+  type: "factory"
+  data: "prototype: \"/main/room/glow.go\"\n"
+  ""
+}
+embedded_components {
   id: "bunny_rig"
   type: "collectionfactory"
   data: "prototype: \"/main/characters/bunny_rig.collection\"\n"

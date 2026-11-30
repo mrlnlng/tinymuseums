@@ -262,6 +262,8 @@ end
 
 -- cozy.ts paintShade: the dark as a grid of alphas (row 0 at the top), and where it lies.
 M.SHADE = { columns = 320, rows = 112, margin = 12, bottom = -3, top = 7, z = 3 }
+-- DOM signs sit above the canvas shade in the web room; their own tint supplies all of their darkening.
+M.SIGN_Z = M.SHADE.z + 0.05
 function M.shade(light, right)
   local S = M.SHADE
   local min_x, max_x = -S.margin, right + S.margin
@@ -280,5 +282,37 @@ end
 function M.name_scale(text)
   return math.max(0.4, math.min(1, 7.5 / math.max(1, #text)))
 end
+
+-- cozy.ts placeGlows/update: an old bulb breathes and occasionally stutters. now is milliseconds.
+M.BULB = { color = { 1, 0xd5 / 255, 0x8a / 255 }, halo = 2.2, core_w = 0.42, core_h = 0.46 }
+M.AIR_MOTES = 70
+M.MOTE_COLOR = { 1, 0xe6 / 255, 0xb0 / 255 }
+function M.bulb_opacity(base, phase, now)
+  local stutter = math.sin(now * 0.013 + phase) > 0.985 and 0.6 or 1
+  return base * (0.9 + 0.1 * math.sin(now * 0.002 + phase)) * stutter
+end
+
+-- The same seeded Park-Miller sequence and drift fields as cozy.ts. Returns the next seed too.
+function M.drift(seed, count)
+  local out = {}
+  local function random()
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  end
+  for i = 1, count or M.AIR_MOTES do
+    out[i] = { along = random(), across = random(), speed = 0.4 + random(), phase = random() * 6.28 }
+  end
+  return out, seed
+end
+
+function M.mote_at(m, right, now)
+  local x = 0.2 + (right - 0.4) * ((m.across + math.sin(now * 0.00005 * m.speed + m.phase) * 0.04 + 1) % 1)
+  local y = -0.6 + 4.4 * ((m.along - now * 0.000006 * m.speed + 10) % 1)
+  return x + math.sin(now * 0.0005 * m.speed + m.phase) * 0.12,
+    y + math.cos(now * 0.0004 + m.phase) * 0.08
+end
+
+-- createPlacementLayer.update: the tidy halo and the drawing's warm tint share one breath.
+function M.tidy_breath(now) return 0.5 + 0.5 * math.sin(now / 420) end
 
 return M

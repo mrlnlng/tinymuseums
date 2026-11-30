@@ -273,6 +273,8 @@ local function sparkle(self)
     local n = gui.new_box_node(vmath.vector3(x, self.H - y, 0), vmath.vector3(size, size, 0))
     gui.set_texture(n, "atelier")
     gui.play_flipbook(n, "sparkle-" .. (i % 3))
+    -- The web's bright burst sits over the room; additive-alpha keeps all three tints luminous as they fade.
+    gui.set_blend_mode(n, gui.BLEND_ADD_ALPHA)
     gui.set_color(n, vmath.vector4(1, 1, 1, 0))
     self.sparkles[#self.sparkles + 1] = { node = n, x = x, y = y, dx = math.cos(angle) * reach, dy = math.sin(angle) * reach,
       t = -math.random() * 0.12 }

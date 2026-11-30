@@ -1,0 +1,31 @@
+local G = require "lua.guide_talk"
+
+test("guide talk: the guide by the door, the invite a guest hears, the offer (door-guide.ts, room.ts, GuideTalk.tsx)", function()
+  local s = G.spot({ x = 10, under = true, guide = { npc = "percy", lines = { "a" } } }, 1.2)
+  near(s.x, 10.82); eq(s.floor_y, -0.08); eq(s.npc, "percy")
+  eq(G.spot({ x = 0, guide = { npc = "dot" } }, 2).floor_y, -0.26)
+  local b = G.box(s)
+  near(b.w, 256 * 0.68 / 192); ok(b.hint_y < b.y + b.h / 2 and b.hint_y > b.y)
+  eq(G.near(s, 9.3), true); eq(G.near(s, 9.2), false)
+  eq(G.facing(s, 5), -1); eq(G.facing(s, 12), 1)
+  local lines = G.lines({ lines = { "Hi." } }, false)
+  eq(#lines, 2); eq(lines[2], G.ACCOUNT_INVITE)
+  eq(#G.lines({ lines = { "Hi." } }, true), 1)
+  eq(#G.lines({ lines = { "Hi.", G.ACCOUNT_INVITE } }, false), 2)
+  eq(G.offer("pond"), "Take me to the pond"); eq(G.offer("atelier"), "Take me to the fashion area")
+end)
+
+test("guide talk: the card sits on the bottom of a phone, the buttons wrap when they do not fit", function()
+  local measure = function(_, px, text, width)
+    local w = #text * px * 0.55
+    if not width then return w, px * 1.45 end
+    return math.min(w, width), math.ceil(w / width) * px * 1.45
+  end
+  local L = G.layout(390, 844, "The pond is just through here.", { "Maybe later", "Take me to the pond" }, measure)
+  eq(L.card.x, 16); eq(L.card.w, 358); near(L.card.y + L.card.h, 824)
+  eq(L.face.w, 64); eq(L.line.px, 15)
+  eq(L.buttons[1].x < L.buttons[2].x or L.buttons[1].y < L.buttons[2].y, true)
+  near(L.buttons[2].x + L.buttons[2].w, L.line.x + L.line.w)
+  local one = G.layout(390, 844, "Hi.", { "Next" }, measure)
+  ok(one.card.h < L.card.h)
+end)

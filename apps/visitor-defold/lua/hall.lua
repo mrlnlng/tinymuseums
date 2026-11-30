@@ -2,6 +2,8 @@
 -- puts on the wall out, plus which of them stand near the camera. No Defold calls.
 local Layout = require "lua.layout"
 local C = require "lua.config"
+local GuideTalk = require "lua.guide_talk"
+
 local M = {}
 
 local PLAQUE = { w = 0.86, aspect = 811 / 400, gap = 0.05, clearance = 0.03, z = 0.4 } -- config.ts:64; @2x plaque
@@ -41,6 +43,7 @@ local GALLERY_DOOR_ART = { "gallery-door", 1112 / 1590 }
 M.COIN = { width = 0.3, aspect = 256 / 255, peek = 0.55, height_ratio = 0.35, margin = { 0.063, 0.093 }, frame_z = -0.05,
   pedestal = { dx = 0.2, y = 0.02, z = 0.25 } }
 M.GIFT_SHOP_URL = "https://www.inspiratiq.art/" -- rooms/hall/room.ts GIFT_SHOP_URL
+M.CAFE_URL = "https://buymeacoffee.com/inspiratiq" -- rooms/hall/room.ts CAFE_URL (overlay.ts CafeLink on the poster)
 -- overlay.ts GiftShopSigns / FunZoneSign: HTML over the canvas on the web, sprites here
 -- (tools/export-hall-labels.mjs): mark offsets from config.ts, sizes as the web lays them out at 390x844.
 local LABEL_Z = 0.45
@@ -74,8 +77,10 @@ function M:choose_coin(total)
   self.coin = { index = math.floor(r() * total), spot = r() < 0.5 and "frame" or "pedestal", side = side, found = false }
 end
 
--- The coin was tapped: it leaves the wall (CoinFound shows over the hall).
+-- The coin was tapped: no longer tappable, it stays drawn until CoinFound closes, then spins away
+-- (coin.ts release, update) and coin_gone() takes it off the wall.
 function M:find_coin() if self.coin then self.coin.found = true end end
+function M:coin_gone() if self.coin then self.coin.found, self.coin.gone = true, true end end
 
 -- The live doors (GET /api/bootstrap) replacing the bundled ones; build() lays the hall out again.
 function M:set_doors(doors)
@@ -101,6 +106,32 @@ function M:add_page(page)
 end
 
 function M:complete() return self.next_index == nil end
+
+-- room.ts cameraBounds.maxX: the camera may go past the floor's end (the gift shop counter's middle) far
+-- enough to show the whole counter, its note and its sign.
+function M.camera_max_x(layout)
+  if not layout.giftShopX then return layout.totalLength end
+  return layout.giftShopX + math.max(2.8 * 1104 / 836 / 2, 0.042 + 2.617 / 2, -0.048 + 1.993 / 2) + 0.15
+end
+
+-- Museum.tsx stretchedForTesting (?paintings=N, test builds only): the first page's slots repeated to N,
+-- with nothing more to fetch. Returns the page unchanged for anything else.
+function M.stretched(page, asked)
+  local count = tonumber(asked)
+  local slots = page and page.slots or {}
+  if not count or count ~= math.floor(count) or count <= #slots or count > 1000 or #slots == 0 then return page end
+  local out = {}
+  for i = 0, count - 1 do
+    local s = {}
+    for k, v in pairs(slots[i % #slots + 1]) do s[k] = v end
+    s.index = i
+    out[#out + 1] = s
+  end
+  local copy = {}
+  for k, v in pairs(page) do copy[k] = v end
+  copy.slots, copy.nextIndex, copy.totalSlots = out, nil, count
+  return copy
+end
 
 -- Slots known so far, in order, stopping at the first gap.
 function M:known()
@@ -137,7 +168,7 @@ function M:build()
         interactive = true, mask = false, piece_id = d.pieceId, title = d.title, artist = d.artistName, slot = s.index,
         slug = d.slug, artist_id = d.artistId, description = d.description,
         remote = "pieces/" .. name, urls = d.image and d.image.pngUrls, placeholder = w > h and "frame-landscape" or "frame" }
-      if self.coin and not self.coin.found and self.coin.index == s.index then
+      if self.coin and not self.coin.gone and self.coin.index == s.index then
         self:coin_items(items, layout, x, lift, w, h)
       end
       items[#items + 1] = { key = "q" .. i, name = "plaque", x = x, y = lift + plaque_y, w = PLAQUE.w, h = plaque_h, z = PLAQUE.z, interactive = false }
@@ -156,10 +187,16 @@ function M:build()
     streamed(items, "c2", "cafe-sign", "cafe-sign-removebg", x, 2.75, nil, 779 / 159, 0.3, 2.6)
     streamed(items, "c3", "cafe-menu", "cafe-menu", x + 0.95, 1.95, 1.0, 380 / 263, 0.3)
     streamed(items, "c4", "cafe-poster", "cafe-buy-matcha", x - 0.75, 1.9, 1.1, 640 / 422, 0.3)
+    items[#items].interactive, items[#items].mask, items[#items].url, items[#items].track = true, false, M.CAFE_URL, "cafe_poster"
     streamed(items, "c5", "cafe-thanks", "cafe-thanks-board", x + 2.45, 2.4, 1.1, 350 / 420, 0.3)
-    -- shortcut: the cat holds its first frame; cycle cat-1..4 every 200 ms (catFrameMs) when it matters.
+    -- The cat loops four frames (cafe.ts catFrameMs); frames 2-4 stream beside the first and only take
+    -- over once loaded. Taps go to the first frame's mask.
     streamed(items, "c6", "cafe-cat", "cafe-cat-1", x + 0.55, 0.4 + 1.7 / 2, 1.7, 418 / 500, 0.3)
-    items[#items].interactive, items[#items].mask_name = true, "cafe-cat-1"
+    items[#items].interactive, items[#items].mask_name, items[#items].cat_frame = true, "cafe-cat-1", 1
+    for n = 2, 4 do
+      streamed(items, "c6" .. n, "cafe-cat-" .. n, "cafe-cat-" .. n, x + 0.55, 0.4 + 1.7 / 2, 1.7, 418 / 500, 0.3)
+      items[#items].cat_frame = n
+    end
   end
   if layout.guestBoardX then -- guestboard.ts createGuestBoard; config.ts guestBoard
     local x = layout.guestBoardX
@@ -178,23 +215,32 @@ function M:build()
     label(items, "g4", "gift-shop-note", x - 0.002, 3.662, 2.0002, 0.9101)
     label(items, "g5", "gift-shop-sign", x - 0.075, 2.684, 1.5147, 0.2132)
     local button = label(items, "g6", "gift-shop-button", x - 0.05, 2.152, 1.3274, 0.3101)
-    button.interactive, button.mask, button.url = true, false, M.GIFT_SHOP_URL
+    button.interactive, button.mask, button.url, button.track = true, false, M.GIFT_SHOP_URL, "gift_shop"
   end
   for i, d in ipairs(self.door_defs) do -- lobby-gallery-door.ts createHallDoors; gallery-door.ts
     local art = DOOR_ART[d.style] or GALLERY_DOOR_ART
     local h = (d.height or 2.8 * (d.scale or 1))
     local w = d.width or h * art[2]
     local y, z = Layout.HALL_DOOR_FOOT + h / 2, d.under and -0.42 or 0.2 -- INSET_DOOR_Z sits behind the floor
+    -- A door kept by a guide does not open: its guide is the way through (lobby-gallery-door.ts locked).
+    local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"
     if art[1] then
       items[#items + 1] = { key = "d" .. i, name = "door-" .. (d.id or i), x = d.x, y = y, w = w, h = h, z = z,
-        interactive = true, mask = false, to = d.to, remote = "pieces/scenery-" .. art[1] }
+        interactive = not guided, mask = false, to = d.to, remote = "pieces/scenery-" .. art[1] }
     else
-      items[#items + 1] = { key = "d" .. i, name = "door", x = d.x, y = y, w = w, h = h, z = z, interactive = true, mask = false, to = d.to }
+      items[#items + 1] = { key = "d" .. i, name = "door", x = d.x, y = y, w = w, h = h, z = z, interactive = not guided, mask = false, to = d.to }
+    end
+    if guided then
+      local spot = GuideTalk.spot(d, w)
+      local b = GuideTalk.box(spot)
+      items[#items + 1] = { key = "gd" .. i, name = "door-guide", x = b.x, y = b.y, w = b.w, h = b.h, z = 0.6, interactive = true,
+        guide = d.guide, to = d.to, spot = spot, pick_only = true }
     end
   end
   for i, x in ipairs(layout.pedestalX) do
     local p = PEDESTALS[(i - 1) % #PEDESTALS + 1]
-    items[#items + 1] = { key = "s" .. i, name = p.name, x = x, y = PEDESTAL.y, h = PEDESTAL.h, w = PEDESTAL.h * p.aspect, z = PEDESTAL.z, interactive = true, voice = p.voice }
+    items[#items + 1] = { key = "s" .. i, name = p.name, x = x, y = PEDESTAL.y, h = PEDESTAL.h, w = PEDESTAL.h * p.aspect, z = PEDESTAL.z, interactive = true, voice = p.voice,
+      holds_helm = p.name == "pedestal-4", stand = i - 1 } -- helm.ts: pedestal-4 carries the helmet; stand = scene.ts index
   end
   return layout, items
 end
@@ -210,7 +256,7 @@ function M:coin_items(items, layout, x, lift, w, h)
     if math.abs(px - (x + w / 2 + C.piece.gap / 2)) < 1e-3 then pedestal = px end
   end
   if c.spot == "pedestal" and pedestal then
-    items[#items + 1] = { key = "k", name = "coin", coin = true, interactive = true, x = pedestal + c.side * spec.pedestal.dx,
+    items[#items + 1] = { key = "k", name = "coin", coin = not c.found, interactive = not c.found, x = pedestal + c.side * spec.pedestal.dx,
       y = lift + spec.pedestal.y, w = cw, h = ch, z = spec.pedestal.z }
     return
   end
@@ -218,6 +264,7 @@ function M:coin_items(items, layout, x, lift, w, h)
   local cx = x + c.side * (w / 2 - margin - (1 - spec.peek) * cw + cw / 2)
   local cy = lift + C.displayBottomY + h * spec.height_ratio
   items[#items + 1] = { key = "k", name = "coin", x = cx, y = cy, w = cw, h = ch, z = spec.frame_z, interactive = false }
+  if c.found then return end
   local edge, outer = x + c.side * (w / 2 - margin), x + c.side * (w / 2 - margin + spec.peek * cw)
   items[#items + 1] = { key = "kh", name = "coin", coin = true, pick_only = true, interactive = true, mask = false,
     x = (edge + outer) / 2, y = cy, w = spec.peek * cw, h = ch * 0.8, z = 0.01 }
@@ -239,6 +286,17 @@ function M.computer_at(items, wx, wy)
     end
   end
   return false
+end
+
+-- Where (wx, wy) falls on the sit area's art (u across, v up from its foot), or nil off it.
+function M.sit_area_uv(items, wx, wy)
+  for _, it in ipairs(items or {}) do
+    if it.key == "b3" then
+      local u, v = (wx - (it.x - it.w / 2)) / it.w, (wy - (it.y - it.h / 2)) / it.h
+      if u >= 0 and u <= 1 and v >= 0 and v <= 1 then return u, v end
+      return nil
+    end
+  end
 end
 
 function M.near(items, x, half)

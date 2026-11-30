@@ -1,0 +1,33 @@
+images {
+  image: "/assets/hall-fx/map-board.png"
+}
+images {
+  image: "/assets/hall-fx/map-well.png"
+}
+images {
+  image: "/assets/hall-fx/map-entrance.png"
+}
+images {
+  image: "/assets/hall-fx/map-gallery.png"
+}
+images {
+  image: "/assets/hall-fx/map-cafe.png"
+}
+images {
+  image: "/assets/hall-fx/map-giftShop.png"
+}
+images {
+  image: "/assets/hall-fx/map-atelierEntrance.png"
+}
+images {
+  image: "/assets/hall-fx/map-collection.png"
+}
+images {
+  image: "/assets/hall-fx/map-pin.png"
+}
+images {
+  image: "/assets/hall-fx/map-fold.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

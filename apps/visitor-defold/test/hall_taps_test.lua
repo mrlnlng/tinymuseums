@@ -64,6 +64,10 @@ test("hall coin: behind the next pedestal when there is one, and gone once found
   ok(k.interactive and k.coin and not by_key(items).kh)
   h:find_coin()
   local _, after = h:build()
+  -- Found: still drawn while CoinFound shows, but no longer a coin to tap; gone once it has spun away.
+  ok(by_key(after).k and not by_key(after).k.coin and not by_key(after).k.interactive and not by_key(after).kh)
+  h:coin_gone()
+  _, after = h:build()
   ok(not by_key(after).k and not by_key(after).kh)
   eq(#layout.pedestalX > 0, true)
 end)
@@ -84,6 +88,9 @@ test("hall taps: what each item earns, sounds and opens (room.ts tap)", function
   r = Taps.react({ name = "gift-shop-button", url = Hall.GIFT_SHOP_URL })
   eq(r.open, "url"); eq(r.url, "https://www.inspiratiq.art/"); eq(r.earn, nil)
   eq(Taps.react({ name = "door" }).sound, "click")
+  eq(Taps.react({ name = "door" }).open, "leave"); eq(Taps.react({ name = "door" }).track, "leave")
+  eq(Taps.react({ name = "door", to = "atelier" }).open, nil) -- a door to a room: hall.script goes through it
+  eq(Taps.react({ name = "matcha" }).track, "matcha"); eq(Taps.react({ coin = true }).track, "coin")
   r = Taps.react({ name = "help-cat-1" })
   eq(r.sound, "open"); eq(r.earn.source, "secret"); eq(r.earn.feature, "help")
   eq(Taps.react(nil).sound, nil)

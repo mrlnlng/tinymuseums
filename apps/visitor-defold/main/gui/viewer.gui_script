@@ -4,6 +4,7 @@
 -- (GET /api/artists/<slug>/pieces) then fills the arrows. Layout is lua/viewer.lua, in CSS pixels.
 local Viewer = require "lua.viewer"
 local Site = require "main.site"
+local Overlays = require "lua.overlays"
 
 local AUDIO = "bootstrap:/audio#audio"
 local CREAM = vmath.vector4(0xfd / 255, 0xeb / 255, 0xc8 / 255, 1) -- --hall-ink
@@ -155,6 +156,7 @@ end
 
 local function open(self, m)
   self.open, self.wall, self.index = true, nil, nil
+  Overlays.set("viewer", true)
   set_visible(self, true)
   msg.post(".", "acquire_input_focus")
   show(self, { id = m.piece_id, title = m.title, description = m.description, url = m.url, aspect = m.aspect or 821 / 1160, artist_id = m.artist_id })
@@ -180,6 +182,7 @@ end
 
 local function close(self)
   self.open = false
+  Overlays.set("viewer", false)
   self.gen = (self.gen or 0) + 1
   release_texture(self)
   set_visible(self, false)

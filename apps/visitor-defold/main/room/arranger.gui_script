@@ -9,6 +9,7 @@ local Decorate = require "lua.decorate"
 local Net = require "lua.net"
 local Site = require "main.site"
 local Session = require "main.session"
+local Overlays = require "lua.overlays"
 
 local AUDIO, HUD = "bootstrap:/audio#audio", "bootstrap:/hud#hud"
 local PRESS, BACK = hash("press"), hash("back")
@@ -210,7 +211,7 @@ local function draw(self)
     local b = A.open_button(self.W, self.H, width_of(self, "ui", 12, label, 0.04), self.safe_bottom)
     framed(self, b, hex("fff3dc"), EDGE(0.25), 2, b.h / 2)
     text(self, label, b, { px = 12, align = "center", tracking = 0.04 })
-    hit(self, b, function() play("open"); self.open = true; msg.post(HUD, "cover", { on = true }); self.dirty = true; probe("TM_ARRANGER open") end, "open")
+    hit(self, b, function() play("open"); self.open = true; Overlays.set("arranger", true); msg.post(HUD, "cover", { on = true }); self.dirty = true; probe("TM_ARRANGER open") end, "open")
     return report(self)
   end
   local by = {}
@@ -365,6 +366,7 @@ function init(self)
   self.close = function(quiet)
     if not quiet then play("close") end
     self.open, self.press = false, nil
+    Overlays.set("arranger", false)
     msg.post(HUD, "cover", { on = false })
     self.dirty = true
     probe("TM_ARRANGER close")
@@ -386,6 +388,7 @@ end
 
 function final(self)
   if self.open then msg.post(HUD, "cover", { on = false }) end
+  Overlays.set("arranger", false)
   clear(self)
   for id, t in pairs(self.thumbs or {}) do if t then gui.delete_texture(t.name) end end
   self.thumbs = nil

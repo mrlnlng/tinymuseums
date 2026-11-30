@@ -73,3 +73,9 @@ do
 end
 `
 }
+
+// GET /api/guestboard's first page for the hall's board: eleven notes, both colours, short to long.
+export function guestNotes() {
+  const words = ['Loved the pond room!', 'So cozy here, thank you for making this.', 'Hi from Lisbon :)', 'The cafe cat is my favourite. I come back every day just to say hello to it and the frogs.', 'wow', 'Beautiful paintings, especially the meadow one with the wolves.', 'Leaving a little note for whoever reads this next: have a lovely day!', 'more fish please', 'This made my evening.', 'Tiny museum, big heart.', 'See you next time!']
+  return { notes: words.map((message, i) => ({ id: `n${i + 1}`, name: ['Ana', 'Momo', 'Lu', 'Kit', 'Bea', 'Jun', 'Ola', 'Pip', 'Rae', 'Sol', 'Tam'][i], message, color: i % 3 === 1 ? 'green' : 'pink', createdAt: '2026-11-01T10:00:00.000Z' })), nextCursor: null }
+}

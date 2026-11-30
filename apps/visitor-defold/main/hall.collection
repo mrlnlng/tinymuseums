@@ -33,3 +33,23 @@ embedded_instances {
   "}\n"
   ""
 }
+instances {
+  id: "hall_fx"
+  prototype: "/main/hall_fx.go"
+}
+instances {
+  id: "hall_placards"
+  prototype: "/main/hall_placards.go"
+}
+instances {
+  id: "guidetalk"
+  prototype: "/main/gui/guidetalk.go"
+}
+instances {
+  id: "minimap"
+  prototype: "/main/gui/minimap.go"
+}
+instances {
+  id: "guestboard_pins"
+  prototype: "/main/gui/guestboard_pins.go"
+}

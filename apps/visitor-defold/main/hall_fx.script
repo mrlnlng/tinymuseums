@@ -1,0 +1,204 @@
+-- The hall's light and air (lua/hall_fx.lua): a spotlight on each painting near the camera, dust in the
+-- air, puffs where a jump lands, the shade at the view's edges, petals at the pond door, contact shadows
+-- under props, the tree's topper glow and the notes over a singing statue. It reads what main/hall.script
+-- shares in lua/hall_view.lua and draws with sprites from assets/hall-fx (additive ones from #glow).
+local Fx = require "lua.hall_fx"
+local View = require "lua.hall_view"
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function make(self, kind, image, z)
+  local id = factory.create(kind == "glow" and "#glow" or "#fx", vmath.vector3(0, 0, z or 0))
+  local url = msg.url(nil, id, "sprite")
+  sprite.play_flipbook(url, image)
+  return { id = id, url = url }
+end
+
+local function put(s, r, alpha, color)
+  go.set_position(vmath.vector3(r.x, r.y, r.z), s.id)
+  go.set(s.url, "size", vmath.vector3(r.w, r.h, 0))
+  local c = color or { 1, 1, 1 }
+  go.set(s.url, "tint", vmath.vector4(c[1], c[2], c[3], alpha or 1))
+end
+
+local function drop(list, key)
+  local s = list[key]
+  if not s then return end
+  if s.parts then for _, p in pairs(s.parts) do go.delete(p.id) end else go.delete(s.id) end
+  list[key] = nil
+end
+
+function init(self)
+  self.random = Fx.random(20261110)
+  self.dust = Fx.dust(self.random)
+  self.motes = {}
+  for i = 1, #self.dust do self.motes[i] = make(self, "glow", "glow", Fx.DUST.z) end
+  self.puffs = Fx.puffs()
+  self.puff_sprites = {}
+  for i = 1, #self.puffs do
+    self.puff_sprites[i] = make(self, "fx", "glow", Fx.PUFF.z)
+    msg.post(self.puff_sprites[i].url, "disable")
+  end
+  self.vignette = make(self, "fx", "vignette", Fx.VIGNETTE.z)
+  self.lights, self.shadows, self.petals, self.notes = {}, {}, {}, {}
+  self.age = 0
+end
+
+local function sync_props(self, items)
+  local seen, lights, doors = {}, {}, {}
+  for _, it in ipairs(items) do
+    local key = it.key or it.name
+    local s = Fx.shadow_for(it)
+    if s then
+      seen[key] = true
+      if not self.shadows[key] then
+        self.shadows[key] = make(self, "fx", "ground-shadow", s.z)
+        put(self.shadows[key], s)
+      end
+    end
+    if it.piece_id then lights[key] = it end
+    if it.to == "pond" then doors[key] = it end
+    if not it.key and it.name == "hall-christmas-tree" then self.tree = it end
+  end
+  for key in pairs(self.shadows) do if not seen[key] then drop(self.shadows, key) end end
+  for key, it in pairs(lights) do
+    local l = self.lights[key]
+    if l and (l.x ~= it.x or l.y ~= it.y or l.w ~= it.w) then drop(self.lights, key); l = nil end
+    if not l then
+      local r = Fx.light(it)
+      self.lights[key] = { x = it.x, y = it.y, w = it.w, it = it, level = 0, r = r, parts = {
+        beam = make(self, "fx", "beam", r.beam.z), halo = make(self, "glow", "glow", r.halo.z), pool = make(self, "glow", "glow", r.pool.z) } }
+    end
+  end
+  for key in pairs(self.lights) do if not lights[key] then drop(self.lights, key) end end
+  for key, it in pairs(doors) do
+    if not self.petals[key] then
+      local s = Fx.petals({ x = it.x, width = it.w, base = it.y - it.h / 2, height = it.h })
+      s.parts = {}
+      for i = 1, Fx.PETAL.count do s.parts[i] = make(self, "fx", "petal", Fx.PETAL.z) end
+      self.petals[key] = s
+    end
+  end
+  for key in pairs(self.petals) do if not doors[key] then drop(self.petals, key) end end
+  if View.hooks then
+    local n = function(t) local c = 0 for _ in pairs(t) do c = c + 1 end return c end
+    local line = ("TM_FX lights=%d shadows=%d petals=%d"):format(n(self.lights), n(self.shadows), n(self.petals))
+    if line ~= self.fx_line then self.fx_line = line; probe(line) end
+  end
+end
+
+function update(self, dt)
+  local cam = View.camera
+  if not cam then return end
+  self.age = self.age + dt
+  self.still = View.still
+  local now = self.age
+  if View.items ~= self.items_seen then
+    self.items_seen = View.items
+    sync_props(self, View.items or {})
+  end
+  local left, view_top = cam.x - cam.w / 2, cam.y + cam.h / 2
+  for _, l in pairs(self.lights) do
+    l.level = Fx.light_level(l.level, l.it, cam.x, dt)
+    local beam, halo, pool = Fx.light_alpha(l.level)
+    put(l.parts.beam, l.r.beam, beam)
+    put(l.parts.halo, l.r.halo, halo, Fx.SPOT.halo_color)
+    put(l.parts.pool, l.r.pool, pool, Fx.SPOT.pool_color)
+  end
+  Fx.dust_step(self.dust, self.random, now, dt, left, cam.w, view_top, self.still)
+  local c = Fx.DUST.color
+  for i, m in ipairs(self.dust) do
+    local s = self.motes[i]
+    go.set_position(vmath.vector3(m.x, m.y, Fx.DUST.z), s.id)
+    go.set(s.url, "size", vmath.vector3(m.size, m.size, 0))
+    go.set(s.url, "tint", vmath.vector4(c[1] * m.glow, c[2] * m.glow, c[3] * m.glow, 1))
+  end
+  Fx.puff_step(self.puffs, self.still and 0 or dt)
+  for i, p in ipairs(self.puffs) do
+    local s = self.puff_sprites[i]
+    if p.visible ~= s.visible then s.visible = p.visible; msg.post(s.url, p.visible and "enable" or "disable") end
+    if p.visible then put(s, { x = p.x, y = p.y, z = Fx.PUFF.z, w = p.size, h = p.size }, p.alpha, Fx.PUFF.color) end
+  end
+  put(self.vignette, Fx.vignette(cam.x, cam.y, cam.w, cam.h))
+  for _, s in pairs(self.petals) do
+    if not self.still then Fx.petals_step(s, now, dt) elseif not s.placed then Fx.petals_step(s, 0, 0); s.placed = true end
+    for i = 1, Fx.PETAL.count do
+      local p, sp = s[i], s.parts[i]
+      put(sp, { x = p.px, y = p.y, z = Fx.PETAL.z, w = p.w, h = p.h }, Fx.PETAL.opacity)
+      go.set_rotation(vmath.quat_rotation_z(p.rot), sp.id)
+    end
+  end
+  local tree = self.tree
+  if tree and math.abs(cam.x - tree.x) <= Fx.NEAR then
+    self.tree_t = (self.tree_t or 0) + dt
+    self.tree_glow = self.tree_glow or make(self, "glow", "tree-glow", tree.z + 0.01)
+    put(self.tree_glow, Fx.tree_glow(tree, self.tree_t, self.still), Fx.tree_glow(tree, self.tree_t, self.still).alpha, Fx.TREE.color)
+  end
+  -- sitting.ts: the visitor on the beanbag (lua/hall_sitting.lua perch, shared by main/hall.script).
+  local perch = View.perch
+  if perch then
+    local image = View.sit_helm and "bunny-sit-helm" or "bunny-sit"
+    if self.sitter and self.sitter.image ~= image then go.delete(self.sitter.id); self.sitter = nil end
+    if not self.sitter then self.sitter = make(self, "fx", image, 0.7); self.sitter.image = image end
+    go.set_position(vmath.vector3(perch.x, perch.y, 0.7), self.sitter.id)
+    go.set(self.sitter.url, "size", vmath.vector3(perch.height * 515 / 632, perch.height, 0))
+  elseif self.sitter then
+    go.delete(self.sitter.id)
+    self.sitter = nil
+  end
+  local helm = View.helm
+  if helm then
+    self.helm = self.helm or make(self, "fx", "helm", helm.z)
+    go.set_position(vmath.vector3(helm.x, helm.y, helm.z), self.helm.id)
+    go.set(self.helm.url, "size", vmath.vector3(helm.width, helm.width * 330 / 322, 0))
+    go.set_rotation(vmath.quat_rotation_z(math.rad(helm.flip * helm.rotation)), self.helm.id)
+    sprite.set_hflip(self.helm.url, helm.flip < 0)
+  elseif self.helm then
+    go.delete(self.helm.id)
+    self.helm = nil
+  end
+  self.bare = self.bare or {}
+  local bare = {}
+  for _, it in ipairs(View.bare_stands or {}) do
+    bare[it.key] = true
+    if not self.bare[it.key] then
+      self.bare[it.key] = make(self, "fx", "pedestal-4-bare", it.z)
+      put(self.bare[it.key], { x = it.x, y = it.y, z = it.z, w = it.w, h = it.h })
+    end
+  end
+  for key, sp in pairs(self.bare) do if not bare[key] then go.delete(sp.id); self.bare[key] = nil end end
+  local cup = View.cup
+  if cup then
+    self.cup = self.cup or make(self, "fx", "matcha", cup.z)
+    go.set_position(vmath.vector3(cup.x, cup.y, cup.z), self.cup.id)
+    go.set(self.cup.url, "size", vmath.vector3(cup.width, cup.width * 225 / 155, 0))
+    go.set_rotation(vmath.quat_rotation_z(math.rad(cup.flip * cup.rotation)), self.cup.id)
+    sprite.set_hflip(self.cup.url, cup.flip < 0)
+  elseif self.cup then
+    go.delete(self.cup.id)
+    self.cup = nil
+  end
+  for i = #self.notes, 1, -1 do
+    local n = self.notes[i]
+    n.t = n.t + dt
+    local r = Fx.notes(n.at, n.t)
+    if r then put(n.s, r, r.alpha) else go.delete(n.s.id); table.remove(self.notes, i) end
+  end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("puff") then
+    if View.hooks then probe("TM_FX puff") end
+    if not self.still then Fx.puff(self.puffs, self.random, message.x, message.y) end
+  elseif message_id == hash("chime") then
+    -- pedestal.ts chime: a second tap starts the notes over.
+    for i = #self.notes, 1, -1 do
+      if self.notes[i].key == message.key then go.delete(self.notes[i].s.id); table.remove(self.notes, i) end
+    end
+    local at = { x = message.x, y = message.y, z = message.z }
+    if View.hooks then probe("TM_FX chime " .. tostring(message.key)) end
+    self.notes[#self.notes + 1] = { key = message.key, at = at, t = 0, s = make(self, "fx", "music-notes", at.z + Fx.NOTES.z) }
+  end
+end

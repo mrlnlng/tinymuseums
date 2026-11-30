@@ -143,7 +143,8 @@ async function walkToEnd() {
 let at = await walkToEnd()
 check(at.coin && at.c6 && at.c7 && at.b1 && at.g6, `the hall's tap targets: ${Object.keys(at).join(' ')}`)
 
-await goTo(at.coin.x)
+await goTo(at.coin.x + (at.coin.y < 1.4 ? 1.5 : 0)) // a coin on the floor: stand clear, a tap on the character jumps
+at = await where()
 await tapWorld(at.coin)
 check(/TM_PICK coin/.test(lastPick() ?? ''), `the coin is tapped: ${lastPick()}`)
 check(await waitFor(() => has(/^TM_COIN found/)), 'CoinFound opens')
@@ -177,21 +178,37 @@ await shot('guest-board')
 // The first pin: lua/guestboard.lua pins[1] at 390x844.
 await press(54.58 + 21, 357.1 + 20)
 check(await waitFor(() => has(/^TM_GB read 1$/)), 'a pinned note opens up close')
+await page.waitForTimeout(400) // the screens fade (GuestBoard.tsx AnimatePresence)
 await shot('guest-board-read')
 await press(330.41 + 20, 443.27 + 11)
 check(await waitFor(() => has(/^TM_GB read 2$/)), 'the next note')
 await page.waitForTimeout(500)
 await shot('guest-board-read-2')
+{
+  const from = lines.length
+  await page.keyboard.down('ArrowLeft'); await frames(2); await page.keyboard.up('ArrowLeft'); await frames(2)
+  check(await waitFor(() => lines.slice(from).some((l) => /^TM_GB read 1$/.test(l))), 'the left arrow steps back a note')
+  await page.keyboard.down('ArrowRight'); await frames(2); await page.keyboard.up('ArrowRight'); await frames(2)
+  check(await waitFor(() => lines.slice(from).filter((l) => /^TM_GB read 2$/.test(l)).length > 0), 'the right arrow steps on')
+  await page.waitForTimeout(500)
+}
 await press(128.53 + 77, 674.77 + 27) // Back
-await page.waitForTimeout(300)
+await page.waitForTimeout(500)
 await press(112.66 + 77, 635.05 + 27) // Add a note
 check(await waitFor(() => has(/^TM_GB compose/)), 'the note to write')
-await page.waitForTimeout(300)
+await page.waitForTimeout(400)
 await shot('guest-board-compose-empty')
 await page.fill('#tm-gb-message', 'Thank you for the tiny museum!')
 await page.fill('#tm-gb-name', 'Lab')
 await page.waitForTimeout(300)
 await shot('guest-board-compose')
+// A phone keyboard (iOS shrinks only the visual viewport): the note and its button rise into what is left.
+await page.evaluate(() => Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => ({ height: 480, offsetTop: 0, width: 390 }) }))
+check(await waitFor(() => has(/^TM_GB lift [1-9]\d*/)), `the card rises over the keyboard: ${[...lines].reverse().find((l) => l.startsWith('TM_GB lift')) ?? 'none'}`)
+await shot('guest-board-compose-keyboard')
+await page.evaluate(() => { delete window.visualViewport })
+check(await waitFor(() => has(/^TM_GB lift 0/)), 'and settles back when it closes')
+await page.waitForTimeout(300)
 await press(128.53 + 77, 674.77 + 27) // Publish
 check(await waitFor(() => has(/^TM_GB posted p1/)), 'the note is pinned up')
 check(posts[0]?.message === 'Thank you for the tiny museum!' && posts[0]?.name === 'Lab' && typeof posts[0]?.tzOffset === 'number', `POST /api/guestboard ${JSON.stringify(posts[0])}`)
@@ -226,7 +243,8 @@ claims.length = 0
 await open()
 check(await waitFor(() => has(/^TM_WALLET balance 40/)), 'the member\'s wallet arrives')
 at = await walkToEnd()
-await goTo(at.coin.x)
+await goTo(at.coin.x + (at.coin.y < 1.4 ? 1.5 : 0)) // a coin on the floor: stand clear, a tap on the character jumps
+at = await where()
 await tapWorld(at.coin)
 check(await waitFor(() => claims.some((c) => c?.source === 'coin')), `the coin's claim: ${JSON.stringify(claims.find((c) => c?.source === 'coin'))}`)
 check(await waitFor(() => has(/^TM_TOAST earned \+10 stamps/)), 'the stamps toast')

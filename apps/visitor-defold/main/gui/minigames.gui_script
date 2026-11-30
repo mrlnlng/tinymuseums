@@ -8,6 +8,7 @@ local Color = require "lua.colorgame"
 local SG = require "lua.sketchguess"
 local Site = require "main.site"
 local Session = require "main.session"
+local Overlays = require "lua.overlays"
 
 local AUDIO = "bootstrap:/audio#audio"
 local ECONOMY, QUESTS = "bootstrap:/economy#economy", "bootstrap:/quests#quests"
@@ -784,6 +785,7 @@ open_view = function(self, view)
   elseif view == "desktop" then
     play("open")
   end
+  Overlays.set("minigames", view ~= nil)
   if view and not was then msg.post(".", "acquire_input_focus")
   elseif not view and was then msg.post(".", "release_input_focus"); release_textures(self) end
   probe("TM_MINIGAME " .. tostring(view))

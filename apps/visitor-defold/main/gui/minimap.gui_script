@@ -1,0 +1,216 @@
+-- The map in the hall's top-left corner (rooms/minimap.ts, museum.css .minimap.is-hall): the plan from
+-- lua/hall_minimap.lua in a window that follows the visitor's pin, the place's name and the room they are
+-- in; a tap on the heading folds it away (kept under the web's localStorage key). Reads the hall's rooms
+-- and doors from lua/hall_view.lua (View.map), the visitor's x from View.player_x. Sizes are CSS px.
+local Map = require "lua.hall_minimap"
+local View = require "lua.hall_view"
+local Overlays = require "lua.overlays"
+
+local KEY = "tiny-museum:minimap-collapsed"
+local MARGIN = 40 -- map-board.png's shadow margin
+local WELL_H = 90
+local TILE = { entrance = 0xf9cfdb, gallery = 0xfff3d6, cafe = 0xd3e6c1, giftShop = 0xeadaf3, atelierEntrance = 0x6e1616, collection = 0x962531 }
+local WALL, DOOR, DOOR_EDGE = 0xd9a441, 0xf39bb3, 0xfff1d2
+local ICON = { hall = { 0x6d402e, 0.85, 0xe2557f }, atelier = { 0xfbd99a, 0.75, 0xfff4dc } }
+local INK, TITLE = 0xfdebc8, 0xf3d9a4
+
+local function rgb(hex, a) return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1) end
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function save_path() return sys.get_save_file("TinyMuseums", "minimap") end
+
+local function read_collapsed()
+  if html5 then return html5.run("(function(){try{return localStorage.getItem('" .. KEY .. "')||''}catch(e){return ''}})()") == "1" end
+  local ok, t = pcall(sys.load, save_path())
+  return ok and t and t.collapsed == true or false
+end
+
+local function write_collapsed(on)
+  if html5 then
+    html5.run("(function(){try{" .. (on and "localStorage.setItem('" .. KEY .. "','1')" or "localStorage.removeItem('" .. KEY .. "')") .. "}catch(e){}})()")
+  else
+    pcall(sys.save, save_path(), { collapsed = on })
+  end
+end
+
+-- A node at a CSS box (x, y from the top-left of its parent, or of the screen), pivot top-left.
+local function rect(parent, x, y, w, h, color)
+  local n = gui.new_box_node(vmath.vector3(x, -y, 0), vmath.vector3(w, h, 0))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  if color then gui.set_color(n, color) end
+  if parent then gui.set_parent(n, parent) end
+  return n
+end
+
+-- An atlas image drawn at a third of its pixels.
+local function image(parent, anim, slice)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_texture(n, "map")
+  gui.play_flipbook(n, anim)
+  if slice then gui.set_slice9(n, vmath.vector4(slice * 3, slice * 3, slice * 3, slice * 3)) end
+  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
+  if parent then gui.set_parent(n, parent) end
+  return n
+end
+
+local function screen(n, x, y, w, h)
+  gui.set_position(n, vmath.vector3(x + w / 2, gui.get_height() - y - h / 2, 0))
+  gui.set_size(n, vmath.vector3(w * 3, h * 3, 0))
+end
+
+local function text(font, px, color, upper_px)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font)
+  gui.set_pivot(n, gui.PIVOT_W)
+  gui.set_color(n, rgb(color))
+  gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
+  gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
+  gui.set_scale(n, vmath.vector3(px / upper_px, px / upper_px, 1))
+  return n
+end
+
+local function layout(self)
+  local W = gui.get_width()
+  local w = math.max(168, math.min(250, 0.44 * W))
+  local folded = self.collapsed
+  local bw, bh = folded and 118 or w, folded and 40.83 or 137.83
+  screen(self.board, 10 - MARGIN, 10 - MARGIN, bw + 2 * MARGIN, bh + 2 * MARGIN)
+  local inner = bw - 18 -- measured: the 1.5 px border lands on 1 px at DPR 3
+  self.head = { x = 19, y = 13, w = inner, h = 34.83 }
+  local H = gui.get_height()
+  gui.set_position(self.title, vmath.vector3(21, H - 17 - 15.39 / 2, 0))
+  gui.set_position(self.here, vmath.vector3(21, H - 33.39 - 10.44 / 2, 0))
+  local fx = 19 + inner - 12
+  gui.set_position(self.fold, vmath.vector3(fx + 6, H - 24.41 - 6, 0))
+  gui.set_size(self.fold, vmath.vector3(36, 36, 0))
+  self.win = { x = 19, y = 48.83, w = inner, h = WELL_H }
+  screen(self.well, self.win.x, self.win.y, self.win.w, self.win.h)
+  gui.set_position(self.window, vmath.vector3(self.win.x, H - self.win.y, 0))
+  gui.set_size(self.window, vmath.vector3(self.win.w, self.win.h, 0))
+  gui.set_enabled(self.well, not folded)
+  gui.set_enabled(self.window, not folded)
+end
+
+local function draw(self)
+  for _, n in ipairs(self.drawn or {}) do gui.delete_node(n) end
+  local drawn, nodes = {}, {}
+  local function add(n) drawn[#drawn + 1] = n; return n end
+  local plan = Map.plan(Map.floors(self.rooms, self.doors))
+  local L = self.layer
+  local function theme(r) return Map.PLACES[r.place].theme end
+  for _, r in ipairs(plan.rooms) do add(rect(L, r.x - 1.5, r.y - 1.5, r.w + 3, r.h + 3, rgb(WALL))) end
+  for _, p in ipairs(plan.passages) do add(rect(L, p.x - Map.PASSAGE / 2 - 1.5, p.y - Map.WALL - 1.5, Map.PASSAGE + 3, p.h + Map.WALL * 2 + 3, rgb(WALL))) end
+  for _, r in ipairs(plan.rooms) do
+    local floor = add(rect(L, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, rgb(TILE[r.tint] or TILE.gallery)))
+    local icon
+    if not r.unknown and r.w >= 14 and TILE[r.tint] then
+      local c = ICON[theme(r)]
+      icon = add(image(L, "map-" .. r.tint))
+      gui.set_pivot(icon, gui.PIVOT_CENTER)
+      gui.set_position(icon, vmath.vector3(r.x + r.w / 2, -(r.y + r.h / 2), 0))
+      gui.set_size(icon, vmath.vector3(36, 36, 0))
+      gui.set_color(icon, rgb(c[1], c[2]))
+    end
+    for _, key in ipairs(r.keys) do nodes[r.place .. ":" .. key] = { floor = floor, icon = icon, tint = r.tint, theme = theme(r) } end
+  end
+  for _, o in ipairs(plan.openings) do
+    local half = Map.WALL / 2 + 0.5
+    add(rect(L, o.x - half, o.y, half, o.h, rgb(TILE[o.left.tint] or TILE.gallery)))
+    local right = o.right.unknown and o.left or o.right
+    add(rect(L, o.x, o.y, half, o.h, rgb(TILE[right.tint] or TILE.gallery)))
+  end
+  for _, p in ipairs(plan.passages) do
+    local inner = Map.PASSAGE - Map.WALL * 2 + 1
+    add(rect(L, p.x - inner / 2, p.y - Map.WALL, inner, p.h + Map.WALL * 2, rgb(TILE[p.from.tint] or TILE.gallery)))
+    add(rect(L, p.x - Map.PASSAGE / 2 - 0.5 - 0.375, p.y + p.h / 2 - 1.25 - 0.375, Map.PASSAGE + 1 + 0.75, 2.5 + 0.75, rgb(DOOR_EDGE)))
+    add(rect(L, p.x - Map.PASSAGE / 2 - 0.5 + 0.375, p.y + p.h / 2 - 1.25 + 0.375, Map.PASSAGE + 1 - 0.75, 2.5 - 0.75, rgb(DOOR)))
+  end
+  self.drawn, self.nodes, self.plan, self.current = drawn, nodes, plan, nil
+  probe(("TM_MAP drawn rooms=%d passages=%d"):format(#plan.rooms, #plan.passages))
+end
+
+local function mark(self, key, on)
+  local n = key and self.nodes[key]
+  if not n then return end
+  local c = rgb(TILE[n.tint] or TILE.gallery)
+  if on then c.x, c.y, c.z = Map.brighter(c.x, c.y, c.z) end
+  gui.set_color(n.floor, c)
+  if n.icon then
+    local i = ICON[n.theme]
+    gui.set_color(n.icon, on and rgb(i[3]) or rgb(i[1], i[2]))
+  end
+end
+
+local function fold(self, collapsed)
+  self.collapsed = collapsed
+  layout(self)
+  gui.animate(self.fold, "euler.z", collapsed and 90 or 0, gui.EASING_OUTQUAD, 0.2)
+end
+
+function init(self)
+  self.board = image(nil, "map-board", MARGIN + 12)
+  self.title = text("title", 14, TITLE, 48)
+  gui.set_text(self.title, Map.PLACES.hall.title)
+  self.here = text("ui", 9.5, INK, 32)
+  gui.set_tracking(self.here, 0.06)
+  self.fold = image(nil, "map-fold")
+  gui.set_pivot(self.fold, gui.PIVOT_CENTER)
+  self.well = image(nil, "map-well", 7)
+  self.window = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_pivot(self.window, gui.PIVOT_NW)
+  gui.set_clipping_mode(self.window, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(self.window, false)
+  self.layer = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  gui.set_parent(self.layer, self.window)
+  self.pin = image(self.window, "map-pin")
+  gui.set_size(self.pin, vmath.vector3(54, 54, 0))
+  self.pin_y = 0
+  self.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true"
+  self.age = 0
+  self.collapsed = read_collapsed()
+  gui.set_euler(self.fold, vmath.vector3(0, 0, self.collapsed and 90 or 0))
+  layout(self)
+end
+
+function update(self, dt)
+  if not self.focused then msg.post(".", "acquire_input_focus"); self.focused = true end -- after the hall's own
+  local map = View.map
+  if not map or View.player_x == nil then return end
+  if map.rooms ~= self.rooms or map.doors ~= self.doors then
+    self.rooms, self.doors = map.rooms, map.doors
+    draw(self)
+  end
+  local f = Map.follow(self.plan, "hall", View.player_x, self.win.w, self.win.h)
+  if not f then return end
+  gui.set_position(self.layer, vmath.vector3(f.pan_x, -f.pan_y, 0))
+  self.age = self.age + dt
+  local bob = self.still and 0 or -(1 - math.cos(self.age / 1.4 * 2 * math.pi)) -- minimap-bob: 0 -> -2px -> 0
+  gui.set_position(self.pin, vmath.vector3(f.pin_x, -(f.pin_y - 8 + bob), 0))
+  local room = Map.room_at(self.rooms, View.player_x)
+  local key = room and "hall:" .. room.key
+  if key ~= self.current then
+    mark(self, self.current, false)
+    mark(self, key, true)
+    self.current = key
+    local label = room and Map.label(room) or ""
+    gui.set_text(self.here, (label:upper():gsub("é", "É")))
+    probe("TM_MAP here " .. label)
+  end
+end
+
+function on_input(self, action_id, action)
+  if action_id ~= hash("press") or Overlays.any() then return false end
+  local h = self.head
+  local H = gui.get_height()
+  local inside = action.x >= h.x and action.x <= h.x + h.w and H - action.y >= h.y and H - action.y <= h.y + h.h
+  if not inside then return false end
+  if action.released then
+    fold(self, not self.collapsed)
+    write_collapsed(self.collapsed)
+    probe("TM_MAP " .. (self.collapsed and "folded" or "open"))
+  end
+  return true
+end

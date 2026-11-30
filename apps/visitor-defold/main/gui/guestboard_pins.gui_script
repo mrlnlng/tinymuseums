@@ -1,0 +1,61 @@
+-- The notes pinned on the hall's own guest board (Museum.tsx .hall-guestboard-notes, PinnedNotes avoidSitArea,
+-- overlay.ts GuestBoardNotes): the board's first page of notes (GET /api/guestboard, fetched once the board
+-- hangs, again after the board overlay closes), drawn over the board where it stands in the hall, none
+-- behind the sit area. Reads the board's x and the camera from lua/hall_view.lua.
+local G = require "lua.guestboard"
+local View = require "lua.hall_view"
+local Overlays = require "lua.overlays"
+local Net = require "lua.net"
+local Site = require "main.site"
+local Note = require "main.gui.guestboard_note"
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function fetch(self)
+  if not self.net then return end
+  self.net:request({ path = G.page_path(nil), done = function(r)
+    local ok, body = pcall(json.decode, r.body or "")
+    if r.outcome ~= "ok" or not ok then return end
+    self.notes = G.page_notes(body)
+    self.drawn_at = nil
+    probe("TM_GB pins " .. #self.notes)
+  end })
+end
+
+function init(self)
+  local base = Site.base("tiny.api_base")
+  if base then
+    self.net = Net.new(function(method, url, headers, body, done)
+      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+    end, base)
+  end
+  self.notes = {}
+  self.root = Note.box(nil)
+  self.pins = {}
+  for i = 1, #G.PLACES do self.pins[i] = Note.new(self.root) end
+  gui.set_enabled(self.root, false)
+end
+
+function update(self, dt)
+  if self.net then self.net:update(dt) end
+  local open = Overlays.open.guestboard == true
+  if self.board_open and not open then fetch(self) end -- the board may have a new note pinned on it
+  self.board_open = open
+  local cam, x = View.camera, View.board_x
+  if x and not self.fetched then self.fetched = true; fetch(self) end
+  local W, H = gui.get_width(), gui.get_height()
+  local b = cam and x and G.hall_box(x, cam, W, H)
+  local seen = b and b.x < W and b.x + b.w > 0 and #self.notes > 0
+  gui.set_enabled(self.root, seen or false)
+  if not seen then return end
+  local key = ("%.1f %.1f %.1f"):format(b.x, b.y, b.w)
+  if key == self.drawn_at then return end
+  self.drawn_at = key
+  local places = G.pins(b, true)
+  for i, n in ipairs(self.pins) do
+    local note = self.notes[i]
+    if note and places[i] then Note.show(H, W, n, places[i], note) else Note.hide(n) end
+  end
+end

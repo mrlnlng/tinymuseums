@@ -13,6 +13,8 @@ local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
 local Session = require "main.session"
+local Overlays = require "lua.overlays"
+local Visit = require "lua.visit"
 
 local AUDIO, ACCOUNT = "bootstrap:/audio#audio", "bootstrap:/account#account"
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)    -- --ink
@@ -129,6 +131,7 @@ local function open_coin(self)
   gui.animate(c.root, "color.w", 1, gui.EASING_LINEAR, CoinFound.FADE)
   self.coin_t = 0
   self.coin_open = true
+  Overlays.set("coin", true)
   msg.post(".", "acquire_input_focus")
   self.focused = true
   probe("TM_COIN found")
@@ -136,6 +139,7 @@ end
 
 local function close_coin(self)
   self.coin_open = false
+  Overlays.set("coin", false)
   msg.post(AUDIO, "play", { name = "close" })
   gui.animate(self.found.root, "color.w", 0, gui.EASING_LINEAR, CoinFound.FADE, 0, function() gui.set_enabled(self.found.root, false) end)
   if self.toast_kind ~= "invite" then msg.post(".", "release_input_focus") self.focused = false end
@@ -177,6 +181,64 @@ local function load_member(self)
   end })
 end
 
+-- The visit report (lua/visit.lua) and the economy's own events in it (store.ts emitEarned, maybeInvite).
+-- This GUI lives for the whole run, so it sends the report. The web build counts presses and keys and
+-- sends the last report as the page hides from the page itself (visit.ts onInput, onVisibility).
+local function track_economy(self, event)
+  if event.type == "invite" then return Visit.track("coins_invite_shown") end
+  if event.type ~= "earned" then return end
+  if event.granted > 0 then Visit.track("coins_earned") end
+  self.cap_tracked = self.cap_tracked or {}
+  if event.capped and not self.cap_tracked[event.source] then self.cap_tracked[event.source] = true; Visit.track("daily_cap_reached") end
+end
+
+local function start_visit(self)
+  local page, device = "/museum", "desktop"
+  local system = sys.get_sys_info().system_name
+  if html5 then
+    page = html5.run("location.pathname")
+    device = html5.run("matchMedia('(pointer: coarse)').matches") == "true" and "mobile" or "desktop"
+    html5.run(([[(function(){if(window.__tmVisitOn)return;window.__tmVisitOn=1;window.__tmVisitN=0;
+var count=function(e){if(e.repeat)return;window.__tmVisitN++};
+document.addEventListener('pointerdown',count,{capture:true,passive:true});document.addEventListener('keydown',count,{capture:true,passive:true});
+var send=function(){if(window.__tmVisitBody&&navigator.sendBeacon)navigator.sendBeacon(%q,new Blob([window.__tmVisitBody],{type:'application/json'}))};
+document.addEventListener('visibilitychange',function(){if(document.visibilityState!=='visible')send()});addEventListener('pagehide',send)})()]]):format(
+      (self.base or "/") .. "api/visit"))
+  elseif system == "Android" or system == "iPhone OS" then
+    device = "mobile"
+  end
+  Visit.start(Visit.uuid(math.random), page, device, socket.gettime())
+end
+
+local function send_visit(self, body)
+  if not self.base then return end
+  if html5 then
+    local ok = html5.run(("navigator.sendBeacon(%q,new Blob([%q],{type:'application/json'}))"):format(self.base .. "api/visit", body))
+    if ok == "true" then Visit.sent() end
+  else
+    http.request(self.base .. "api/visit", "POST", function() end, { ["Content-Type"] = "application/json" }, body)
+    Visit.sent()
+  end
+end
+
+local function update_visit(self, dt)
+  local now = socket.gettime()
+  self.visit_poll = (self.visit_poll or 0) - dt
+  if html5 and self.visit_poll <= 0 then
+    self.visit_poll = 0.5
+    local n = tonumber(html5.run("var n=window.__tmVisitN||0;window.__tmVisitN=0;n")) or 0
+    if n > 0 then Visit.interaction(n) end
+    Visit.visible(html5.run("document.visibilityState") == "visible", now)
+    local s = Visit.state()
+    if s and s.dirty then html5.run(("window.__tmVisitBody=%q"):format(json.encode(Visit.body(now)))) end
+  end
+  if Visit.due(now) then
+    local body = json.encode(Visit.body(now))
+    send_visit(self, body)
+    if Session.hooks then probe("TM_VISIT " .. body) end
+  end
+end
+
 function init(self)
   self.watchers = {}
   self.base = Site.base("tiny.api_base")
@@ -197,6 +259,7 @@ function init(self)
     end,
     on_wallet = function(s) announce(self, s) end,
     on_event = function(event)
+      track_economy(self, event)
       local t = Economy.toast_for(event, self.capped)
       if t and t.kind == "earned" then msg.post(AUDIO, "play", { name = "coin" }) end
       if t then show_toast(self, t) end
@@ -221,10 +284,12 @@ function init(self)
   gui.set_enabled(self.toast, false)
   gui.set_render_order(4) -- over the settings panel and the guest board, as the web's z-index 55 is
   if self.base then load_member(self) else announce(self, self.economy:snapshot()) end
+  start_visit(self)
 end
 
 function update(self, dt)
   self.net:update(dt)
+  update_visit(self, dt)
   self.economy:update()
   if self.base and self.account_version ~= Account.version then load_member(self) end
   if self.coin_open and self.coin_t then

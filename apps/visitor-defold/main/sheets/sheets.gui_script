@@ -9,6 +9,7 @@ local Help = require "lua.help_guide"
 local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
+local Overlays = require "lua.overlays"
 
 local AUDIO, ACCOUNT, HUD = "bootstrap:/audio#audio", "bootstrap:/account#account", "bootstrap:/hud#hud"
 local FONT_PX = 32 -- body.font and ui.font size
@@ -271,6 +272,7 @@ local function close(self, quiet)
   if not self.sheet then return end
   if not quiet then play("close") end
   self.sheet, self.focus = nil, nil
+  Overlays.set("sheet", false)
   gui.hide_keyboard()
   clear(self)
   msg.post(HUD, "cover", { on = false })
@@ -408,6 +410,7 @@ local function open(self, m)
   -- The hall already played `open` for the help-center cat.
   if sheet ~= "help" then play("open") end
   msg.post(HUD, "cover", { on = true })
+  Overlays.set("sheet", true)
   msg.post(".", "acquire_input_focus")
   render(self)
   if self.focus then show_keyboard(self, self.focus) end

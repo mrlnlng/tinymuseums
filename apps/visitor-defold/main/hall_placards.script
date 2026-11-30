@@ -1,0 +1,115 @@
+-- The words with each painting near the camera (lua/hall_placards.lua): the artist's line on its plaque
+-- and its title in script above it, written in once the painting is well inside the view. Reads the
+-- paintings and the camera from lua/hall_view.lua.
+local P = require "lua.hall_placards"
+local View = require "lua.hall_view"
+
+go.property("body_font", resource.font("/main/gui/body.font"))
+go.property("title_font", resource.font("/main/gui/title.font"))
+
+local BODY_EM, TITLE_EM = 32, 48 -- main/gui/body.font, title.font sizes
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function make(kind, x, y, z, scale)
+  local id = factory.create("#" .. kind, vmath.vector3(x, y, z), nil, nil, scale)
+  return { id = id, url = msg.url(nil, id, "label") }
+end
+
+local function drop(c)
+  go.delete(c.text.id)
+  go.delete(c.title.id)
+end
+
+local function line_count(metrics)
+  local line = metrics.max_ascent + metrics.max_descent
+  if line <= 0 then return 1 end
+  return 1 + math.max(0, math.floor((metrics.height - line) / (line * P.LEADING.plaque) + 0.5))
+end
+
+local function build(self, it, plaque, sizes)
+  local c = { x = it.x, y = it.y, w = it.w, h = it.h, title_text = it.title or "", t = nil }
+  local ts = sizes.plaque.em / BODY_EM
+  local width = sizes.plaque.width / ts
+  local text = P.clamp(it.description, function(s)
+    return line_count(resource.get_text_metrics(self.body_font, s, { width = width, line_break = true, leading = P.LEADING.plaque }))
+  end)
+  c.text = make("text", plaque.x, plaque.y, plaque.z + 0.01, ts)
+  go.set(c.text.url, "size", vmath.vector3(width, plaque.h / ts, 0))
+  label.set_text(c.text.url, text)
+  local tt = sizes.title.em / TITLE_EM
+  local m = resource.get_text_metrics(self.title_font, c.title_text, {})
+  c.one_line = m.width * tt <= sizes.title.width
+  c.title_w = m.width * tt
+  c.title_scale = tt
+  if c.one_line then
+    c.title_h = (m.max_ascent + m.max_descent) * tt
+    c.title = make("line", it.x - c.title_w / 2, it.y, 0.45, tt)
+  else
+    local wm = resource.get_text_metrics(self.title_font, c.title_text, { width = sizes.title.width / tt, line_break = true, leading = P.LEADING.title })
+    c.title_h = wm.height * tt
+    c.title = make("wrap", it.x, it.y, 0.45, tt)
+    go.set(c.title.url, "size", vmath.vector3(sizes.title.width / tt, wm.height + 8, 0))
+    label.set_text(c.title.url, c.title_text)
+  end
+  go.set(c.title.url, "color.w", 0)
+  go.set(c.title.url, "shadow.w", 0)
+  return c
+end
+
+function init(self)
+  self.cards = {}
+  self.sizes_for = nil
+end
+
+function update(self, dt)
+  local cam, items = View.camera, View.items
+  if not cam or not items then return end
+  local ww = window.get_size()
+  local css_w = ww / window.get_display_scale()
+  local sig = ("%.4f %.1f"):format(cam.w, css_w)
+  if sig ~= self.sizes_for then
+    -- A new view width resizes every word: build them again.
+    for key, c in pairs(self.cards) do drop(c); self.cards[key] = nil end
+    self.sizes_for, self.sizes = sig, P.sizes(cam.w, css_w)
+  end
+  local plaques, seen = {}, {}
+  for _, it in ipairs(items) do
+    if it.key and it.key:sub(1, 1) == "q" then plaques["p" .. it.key:sub(2)] = it end
+  end
+  for _, it in ipairs(items) do
+    if it.piece_id and plaques[it.key] then
+      seen[it.key] = true
+      local c = self.cards[it.key]
+      if c and (c.x ~= it.x or c.y ~= it.y or c.title_text ~= (it.title or "")) then drop(c); c = nil end
+      if not c then
+        c = build(self, it, plaques[it.key], self.sizes)
+        self.cards[it.key] = c
+      end
+    end
+  end
+  for key, c in pairs(self.cards) do
+    if not seen[key] then drop(c); self.cards[key] = nil end
+  end
+  local view_top = cam.y + cam.h / 2
+  for key, c in pairs(self.cards) do
+    if not c.t and P.in_middle(c.x, cam.x, cam.w) then
+      c.t = 0
+      if View.hooks then probe("TM_PLACARD " .. key .. " " .. c.title_text) end
+    end
+    if c.t then c.t = c.t + dt end
+    local share, alpha, drop_em = P.reveal(c.t or 0, View.still)
+    if not c.t then share, alpha = 0, 0 end
+    local bottom = P.title_y(c, c.title_h, view_top, self.sizes.per_px) - drop_em * self.sizes.title.em
+    if c.one_line then
+      label.set_text(c.title.url, P.prefix(c.title_text, share))
+      go.set_position(vmath.vector3(c.x - c.title_w / 2, bottom + c.title_h / 2, 0.45), c.title.id)
+    else
+      go.set_position(vmath.vector3(c.x, bottom, 0.45), c.title.id)
+    end
+    go.set(c.title.url, "color.w", alpha)
+    go.set(c.title.url, "shadow.w", 0.55 * alpha)
+  end
+end

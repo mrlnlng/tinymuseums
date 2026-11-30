@@ -696,11 +696,7 @@ function init(self)
   -- sizes the canvas (and the engine its display scale) from Module.getPixelRatio, re-read on resize.
   self.age = 0
   if html5 then
-    self.quality = Quality.governor(function(ratio)
-      -- shortcut: the engine takes up the new canvas size a frame late, so each step draws one frame
-      -- at the old size (bench/defold flash check); a world render target would avoid canvas resizes.
-      html5.run(("Module.getPixelRatio=function(h){return h?%s:1};dispatchEvent(new Event('resize'))"):format(ratio))
-    end, tonumber(html5.run("window.devicePixelRatio")) or 1)
+    self.quality = Quality.governor(function(ratio) self.pending_ratio = ratio end, tonumber(html5.run("window.devicePixelRatio")) or 1)
   end
 
   -- A lost window or a suspend keeps no keys held and ends a drag where it is. A resize (the quality
@@ -746,6 +742,15 @@ function update(self, dt)
       ms(j.requested, j.responded), j.decode_ms, j.upload_ms, ms(j.ended, now), Art.CONFIG.tiers[j.tier], j.size, ms(j.added, j.requested)))
   end
   if self.quality then self.quality.sample(dt * 1000, self.age > SETTLE_SECONDS) end
+  -- A new ratio waits for the finger to lift: the engine takes up the new canvas size a frame late, and a
+  -- press measured in the old pixels and released in the new ones was no longer a tap.
+  -- shortcut: each step still draws one frame at the old size (bench/defold flash check); a world render
+  -- target would avoid canvas resizes.
+  if self.pending_ratio and not self.pointer.down then
+    html5.run(("Module.getPixelRatio=function(h){return h?%s:1};dispatchEvent(new Event('resize'))"):format(self.pending_ratio))
+    if self.hooks then probe("TM_QUALITY " .. self.pending_ratio) end
+    self.pending_ratio = nil
+  end
   if self.net then self.net:update(dt) end
 
   local ww, wh = window.get_size()

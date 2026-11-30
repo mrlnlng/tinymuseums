@@ -99,7 +99,8 @@ const server = createServer(async (req, res) => {
     const outfit = { character: { v: wearing.character, at: 1 }, costume: { v: wearing.costume, at: 2 }, bow: { v: wearing.bow, at: 2 }, top: { v: wearing.top, at: wearing.top ? 2 : 0 } }
     return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ slots: { outfit: { version: 3, doc: outfit } } }))
   }
-  if (path === '/api/events') return res.writeHead(204).end()
+  if (path === '/api/events' || path === '/api/visit') return res.writeHead(204).end()
+  if (path === '/api/guestboard') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"notes":[],"nextCursor":null}')
   // The hall arranger asks whether this visitor may arrange the hall (main/room/arranger.gui_script).
   if (path === '/api/rooms/hall') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"slug":"hall","kind":"hall","published":[],"canEdit":false,"open":true}')
   // Presence off, as a site without a room server answers (scripts/lab-presence.mjs tests it on).

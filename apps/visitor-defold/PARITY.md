@@ -564,7 +564,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Sketch Guess reward: total earns `game sketch` | SketchGuess:323 | sketchguess.lua earn, reward.lua | done | | lab-minigames | Members only, no toast. Guests' rewards are dropped. |
 | Guest finishing a game sees the join invite | earn() → maybeInvite | none | done | | lab-minigames "the guest is invited to join" | Comes free once games post `earn` to economy. |
 | Analytics: sketch_start, sketch_finish, sketch_share, sketch_open | SketchGuess track, hall/room.ts | none | missing | S | | Cross-cutting. |
-| Follow an artist by email (FollowForm, confirm/unsubscribe notices) | `audience/components/FollowForm.tsx`, FollowNotice | none | missing | S | | Owner: port it (lives on `/a/<slug>` and `/follow/*` on the web). |
+| Follow an artist by email (FollowForm, confirm/unsubscribe notices) | `audience/components/FollowForm.tsx`, FollowNotice | none | missing | S | Code review: `/a/<slug>`, the hall index, Walkthrough, Defold viewer/a11y | No corresponding in-game artist page or artist-link surface. The hidden hall index is a separate missing row; plaques and the viewer do not offer Follow on the web. Stopped rather than inventing one. |
 
 ### Quest emit sites
 

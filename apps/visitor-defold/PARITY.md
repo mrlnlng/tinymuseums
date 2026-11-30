@@ -91,7 +91,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Tap the coin: coin sound, earn, CoinFound card | room.ts:484, CoinFound.tsx | main/hall.script:648 | done | | lab-economy "CoinFound opens", "the coin has left the wall" | |
 | Coin spins away when collected | hall/scene/coin.ts | main/gui/economy.gui_script | done | S | lab-hall "and then spins away" | |
 | Tap the help-center cat: open sound, help guide, earns secret help | rooms/hall/room.ts:205 | lua/hall_taps.lua:6, hall.script:666 | partial | S | smoke "TM_SHEET help" | Defold never earns secret `help` (hall_taps has no earn for it) |
-| Tap the front (entrance) door: click, leave to the landing page `/` | rooms/hall/room.ts:197 | lua/hall_taps.lua (click only) | missing | S | | Owner: port the landing page into the game |
+| Tap the front (entrance) door: click, leave to the landing page `/` | rooms/hall/room.ts:197 | lua/hall_taps.lua, main/hall.script `Session.enter("landing")` | done | S | lab-firstvisit "the front door leads to the landing page" | |
 | Hall doors are drawn by style (gallery/forest/front), inset doors behind the floor | lobby-gallery-door.ts, rooms/door-art.ts | lua/hall.lua:182 | done | | hall_test "live doors replace the bundled ones..." | |
 | Live doors from `GET /api/bootstrap` replace the bundled ones | rooms/doors.ts | main/hall.script:349 | done | | smoke "TM_BOOT doors=2" | |
 | Tap a door: click, walk through into its room | room.ts:145 | main/hall.script:663 | done | | lab-atelier "the camera starts at the door end"; room-lab | |
@@ -266,7 +266,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Escape closes the panel and returns focus | SettingsMenu.tsx:17 | main/gui/hud.gui_script | done | S | lab-firstvisit "Escape closes the settings panel" | No DOM focus to return; the panel consumes the key |
 | Account row | SettingsMenu.tsx:61 | hud.gui_script:105 | done | | lab-sheets | |
 | Bug Report row | SettingsMenu.tsx:71 | hud.gui_script:108 | done | | lab-sheets "the bug row opens the report" | |
-| Entrance row (back to the landing page) | SettingsMenu.tsx:90 | - | missing | S | | Owner: landing page is ported |
+| Entrance row (back to the landing page) | SettingsMenu.tsx:90 | main/gui/hud.gui_script | done | S | lab-firstvisit "the settings Entrance row leads to the landing page"; out/w3/part1/{web,defold}-settings.png, out/w3/part7/defold-landing-settings.png | Left out on the landing page itself, as ScreenChrome.tsx does |
 | Audio row: speaker icon, "Audio", On/Off | SoundToggle.tsx:46 | main/gui/hud.gui_script | done | S | lab-firstvisit part1 screenshot pair; hud_settings_test | |
 | Volume slider | SoundToggle.tsx:54 | main/gui/hud.gui_script, audio.script set_volume | done | S | hud_settings_test "the volume slider fills the web's track and clamps"; lab-firstvisit "the volume slider drags without a script error" | |
 | My room house button | ScreenChrome.tsx:40 | main/gui/home.gui_script | done | | room-lab "the house leads to the owner's room" | |
@@ -289,7 +289,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 
 | Feature / rule | Web source | Defold source | Status | Size | Evidence | Notes |
 |---|---|---|---|---|---|---|
-| Landing page (cat peeks, sign-in/up, enter) | features/landing/*, app/page.tsx | - | missing | L | | Owner: port it |
+| Landing page (cat peeks, sign-in/up, enter) | features/landing/*, app/page.tsx | main/landing/ (a room), lua/landing.lua | partial | L | landing_test; lab-firstvisit "Create your account opens the account card", "Start visit goes back into the hall", "Enter on the landing page goes into the hall"; out/w3/part7/{web,defold}-landing.png | Stage, plaque and tagline are one exported picture (cover-fitted), so their entrance animations and LandingFx (glints, mist, pokes, mouse parallax) are not drawn; the leaving iris is a plain fade to dark |
 | Opening curtain (HallSkeleton) opens when the hall is ready | Museum.tsx:279, HallSkeleton.tsx | main/gui/curtain.gui_script, lua/hall_opening.lua | done | S | hall_opening_test "the curtain eases open and its note fades and pulses"; lab-firstvisit "the curtain opens once the hall is ready"; out/w3/part2/{web-curtain,defold-curtain}.png | "…" is missing from ui.font |
 | Opening walk-in intro from the front door | traversal.ts:223 playIntro, room.ts:580 | lua/traversal.lua play_intro, main/hall.script | done | S | traversal_test "the opening intro starts the bunny at the door and walks it to the entrance"; lab-firstvisit "the opening intro walks in from the front door", "the intro ends at the entrance" | Input is locked during it and a press ends it, as traversal.ts locked |
 | Swipe hint once per session after the intro, gone on first move | SwipeHint.tsx | main/gui/swipehint.gui_script, lua/first_visit.lua | done | S | first_visit_test; lab-firstvisit "the swipe hint shows once after the intro", "the hint goes on the first move"; out/w3/part3/{web,defold}-hint.png | No drop shadow |

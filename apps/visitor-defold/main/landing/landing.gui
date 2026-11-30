@@ -4,10 +4,6 @@ fonts {
   font: "/main/gui/ui.font"
 }
 fonts {
-  name: "title"
-  font: "/main/gui/title.font"
-}
-fonts {
   name: "body"
   font: "/main/gui/body.font"
 }
@@ -17,4 +13,4 @@ textures {
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
-max_nodes: 64
+max_nodes: 16

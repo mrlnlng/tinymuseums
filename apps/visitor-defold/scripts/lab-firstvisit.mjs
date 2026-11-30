@@ -178,26 +178,52 @@ if (want(6)) {
 if (want(7)) {
   const web = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
   await web.goto('http://localhost:3000/', { waitUntil: 'load' })
-  await web.waitForTimeout(2200)
+  await web.addStyleTag({ content: '.landing-walker,.landing-fx,nextjs-portal{visibility:hidden!important}' })
+  await web.waitForTimeout(3000)
   await shot(web, 'part7/web-landing.png')
   await web.close()
   const page = await openDefold()
-  const done = Date.now() + 8000
-  while (!page.lines.some((l) => /^TM_INTRO done/.test(l)) && Date.now() < done) await page.waitForTimeout(100)
+  const intro = Date.now() + 8000
+  while (!page.lines.some((l) => /^TM_INTRO done/.test(l)) && Date.now() < intro) await page.waitForTimeout(100)
+  await press(page, 300, 500, 340, 500) // past the swipe hint
+  await page.waitForTimeout(400)
   await press(page, 185, 529) // the front door
-  await page.waitForTimeout(3000)
-  console.log('LANDING ERRORS', page.errors)
-  console.log('LANDING LINES', page.lines.filter((l) => /TM_LANDING|TM_ROOM|TM_DOOR leave|ERROR/.test(l)).slice(-16))
+  const open = Date.now() + 6000
+  while (!page.lines.some((l) => /^TM_LANDING open/.test(l)) && Date.now() < open) await page.waitForTimeout(100)
+  check(page.lines.some((l) => /^TM_DOOR leave/.test(l)) && page.lines.some((l) => /^TM_ROOM enter landing/.test(l)), 'the front door leads to the landing page')
+  await page.waitForTimeout(1100) // the otter rests 1.3 s at the edge; shoot before it walks
+  await page.screenshot({ path: join(out, 'part7/defold-landing-otter.png') })
+  await page.waitForTimeout(6000) // then it has walked off
   await shot(page, 'part7/defold-landing.png')
-  check(page.lines.some((l) => /TM_DOOR leave/.test(l)), 'the front door leaves to the landing page')
+  let from = page.lines.length
   await press(page, 195, 493) // Create your account
   await page.waitForTimeout(900)
-  check(page.lines.some((l) => /TM_SHEET open account/.test(l)), `landing sign-up opens the account card: ${page.lines.find((l) => /TM_SHEET open/.test(l)) ?? 'none'}`)
+  check(page.lines.slice(from).some((l) => /^TM_LANDING account create/.test(l)) && page.lines.slice(from).some((l) => /^TM_SHEET open account/.test(l)), 'Create your account opens the account card')
   await key(page, 'Escape')
-  await page.waitForTimeout(600)
+  await page.waitForTimeout(800)
+  from = page.lines.length
+  await press(page, 358, 32) // the gear: no Entrance row here, and no house beside it
+  await shot(page, 'part7/defold-landing-settings.png')
+  await press(page, 30, 700) // closes it
   await press(page, 195, 438) // Start visit
-  await page.waitForTimeout(1200)
-  check(page.lines.filter((l) => /^TM_ROOM enter hall/.test(l)).length >= 2, 'Start visit goes back into the hall')
+  const back = Date.now() + 8000
+  while (!page.lines.slice(from).some((l) => /^TM_ROOM enter hall/.test(l)) && Date.now() < back) await page.waitForTimeout(100)
+  check(page.lines.slice(from).some((l) => /^TM_LANDING start/.test(l)) && page.lines.slice(from).some((l) => /^TM_ROOM enter hall/.test(l)), 'Start visit goes back into the hall')
+  const intro2 = Date.now() + 8000
+  while (page.lines.slice(from).filter((l) => /^TM_INTRO done/.test(l)).length < 1 && Date.now() < intro2) await page.waitForTimeout(100)
+  check(page.lines.slice(from).some((l) => /^TM_INTRO walk/.test(l)), 'back in the hall, the bunny walks in from the front door again')
+  from = page.lines.length
+  await press(page, 358, 32) // the gear
+  await press(page, 250, 222) // the Entrance row
+  const ent = Date.now() + 6000
+  while (!page.lines.slice(from).some((l) => /^TM_ROOM enter landing/.test(l)) && Date.now() < ent) await page.waitForTimeout(100)
+  check(page.lines.slice(from).some((l) => /^TM_ROOM enter landing/.test(l)), 'the settings Entrance row leads to the landing page')
+  await page.keyboard.down('Enter'); await frames(page, 2); await page.keyboard.up('Enter')
+  const enter = Date.now() + 6000
+  from = page.lines.length
+  while (!page.lines.slice(from).some((l) => /^TM_ROOM enter hall/.test(l)) && Date.now() < enter) await page.waitForTimeout(100)
+  check(page.lines.slice(from).some((l) => /^TM_ROOM enter hall/.test(l)), 'Enter on the landing page goes into the hall')
+  check(!(page.errors > 0), 'no script errors on the way')
   await page.close()
 }
 

@@ -1,0 +1,10 @@
+name: "landing"
+scale_along_z: 0
+embedded_instances {
+  id: "landing"
+  data: "components {\n"
+  "  id: \"landing\"\n"
+  "  component: \"/main/landing/landing.gui\"\n"
+  "}\n"
+  ""
+}

@@ -1,23 +1,36 @@
-max_page_width: 4096
-max_page_height: 4096
 images {
-  image: "/assets/firstvisit/landing-scene.png"
+  image: "/assets/landing/scene.png"
 }
 images {
-  image: "/assets/firstvisit/plaque.png"
+  image: "/assets/landing/otter-1.png"
 }
 images {
-  image: "/assets/firstvisit/peek-bunny.png"
+  image: "/assets/landing/otter-2.png"
 }
 images {
-  image: "/assets/firstvisit/button-start.png"
+  image: "/assets/landing/otter-3.png"
 }
 images {
-  image: "/assets/firstvisit/button-create.png"
+  image: "/assets/landing/otter-4.png"
 }
 images {
-  image: "/assets/firstvisit/peek-cat.png"
+  image: "/assets/landing/otter-5.png"
 }
 images {
-  image: "/assets/firstvisit/peek-bruce.png"
+  image: "/assets/landing/otter-6.png"
+}
+images {
+  image: "/assets/landing/otter-7.png"
+}
+images {
+  image: "/assets/landing/otter-8.png"
+}
+images {
+  image: "/assets/landing/peek-bunny.png"
+}
+images {
+  image: "/assets/landing/button-start.png"
+}
+images {
+  image: "/assets/landing/button-create.png"
 }

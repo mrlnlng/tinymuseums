@@ -4,6 +4,7 @@
 -- are consumed, so the room under it never sees them.
 local Settings = require "lua.hud_settings"
 local Audio = require "lua.audio"
+local Session = require "main.session"
 local AUDIO, SHEETS = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets"
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local SIZE, MARGIN = 47, 8.5 -- the web button (141 px at DPR 3) and its corner offset
@@ -40,7 +41,7 @@ local function layout(self)
   if ok and type(safe) == "table" and safe.top then top = safe.top / window.get_display_scale() end
   local cx, cy = w - MARGIN - SIZE / 2, h - top - MARGIN - SIZE / 2
   gui.set_position(self.button, vmath.vector3(cx, cy, 0))
-  gui.set_position(self.panel, vmath.vector3(Settings.panel_left(w) + PANEL_W / 2, cy - SIZE / 2 - 10.5 - PANEL_H / 2, 0))
+  gui.set_position(self.panel, vmath.vector3(Settings.panel_left(w) + PANEL_W / 2, cy - SIZE / 2 - 10.5, 0))
   gui.set_size(self.passage, vmath.vector3(w * 3, h * 3, 0))
   gui.set_scale(self.passage, vmath.vector3(1 / 3, 1 / 3, 1))
   gui.set_position(self.passage, vmath.vector3(0, h, 0))
@@ -49,7 +50,7 @@ end
 -- The pink fill and knob of the volume slider, in the panel's 3x space.
 local function draw_volume(self)
   local shown = self.enabled == false and 0 or self.volume -- SoundToggle.tsx: Off shows 0
-  local left, row = -PANEL_W * 3 / 2, (PANEL_H / 2 - (Settings.ROW.volume + Settings.VOLUME_MID)) * 3
+  local left, row = -PANEL_W * 3 / 2, -(Settings.ROW.volume + Settings.VOLUME_MID) * 3
   local x = Settings.knob_x(0, shown)
   gui.set_size(self.volume_fill, vmath.vector3((x - TRACK_X) * 3, 8 * 3, 0))
   gui.set_position(self.volume_fill, vmath.vector3(left + TRACK_X * 3, row, 0))
@@ -68,17 +69,18 @@ function init(self)
   gui.play_flipbook(self.panel, "panel")
   gui.set_slice9(self.panel, vmath.vector4(54, 54, 54, 54))
   gui.set_scale(self.panel, vmath.vector3(1 / 3, 1 / 3, 1))
+  gui.set_pivot(self.panel, gui.PIVOT_N) -- hung from its top, so it can drop a row on the landing page
   -- Children are placed in the panel's 3x space; y down from the panel's top.
-  local left, top = -PANEL_W * 3 / 2, PANEL_H * 3 / 2
+  local left, top = -PANEL_W * 3 / 2, 0
   text("Settings", left + 23 * 3, top - 21.5 * 3, 18 * 3, gui.PIVOT_W, self.panel)
-  local function row(offset)
+  local function row(offset, parent)
     local node = gui.new_box_node(vmath.vector3(0, top - (offset + ROW_H / 2) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, ROW_H * 3, 0))
     gui.set_color(node, vmath.vector4(1, 1, 1, 0))
-    gui.set_parent(node, self.panel)
+    gui.set_parent(node, parent or self.panel)
     return node
   end
-  local function icon_row(offset, icon, label, texture)
-    local node = row(offset)
+  local function icon_row(offset, icon, label, texture, parent)
+    local node = row(offset, parent)
     local x0 = -(PANEL_W - 24) * 3 / 2
     local img = gui.new_box_node(vmath.vector3(x0 + 24 * 3, 0, 0), vmath.vector3(28 * 3, 28 * 3, 0))
     gui.set_texture(img, texture or "ui")
@@ -91,9 +93,13 @@ function init(self)
   self.bug_row = icon_row(Settings.ROW.bug, "icon-bug", "Bug Report", "sheets")
   self.entrance_row = icon_row(Settings.ROW.entrance, "entrance", "Entrance")
 
-  -- SoundToggle.tsx's settings-audio block: a divider, then the Audio row, then the volume slider.
-  local audio_offset = Settings.ROW.audio
-  self.audio_row, self.audio_icon = icon_row(audio_offset, "speaker-on", "Audio")
+  -- SoundToggle.tsx's settings-audio block: a divider, then the Audio row, then the volume slider. They
+  -- hang from one node that moves up a row where there is no Entrance row (the landing page).
+  self.audio_block = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_color(self.audio_block, vmath.vector4(1, 1, 1, 0))
+  gui.set_parent(self.audio_block, self.panel)
+  local block = self.audio_block
+  self.audio_row, self.audio_icon = icon_row(Settings.ROW.audio, "speaker-on", "Audio", nil, block)
   local row_right = (PANEL_W - 24) * 3 / 2 - 10 * 3
   -- .settings-state: a 30x17 pill, 10 px in from the row's right edge.
   local pill = gui.new_box_node(vmath.vector3(row_right - 15 * 3, 0, 0), vmath.vector3(30 * 3, 17 * 3, 0))
@@ -104,30 +110,30 @@ function init(self)
   self.state = text("On", row_right - 15 * 3, 0, 12 * 3, gui.PIVOT_CENTER, self.audio_row)
   local divider = gui.new_box_node(vmath.vector3(0, top - (Settings.DIVIDER + 0.5) * 3, 0), vmath.vector3((PANEL_W - 26) * 3, 3, 0))
   gui.set_color(divider, vmath.vector4(194 / 255, 34 / 255, 82 / 255, 0.15))
-  gui.set_parent(divider, self.panel)
+  gui.set_parent(divider, block)
 
   local volume_offset = Settings.ROW.volume
   self.volume_row = gui.new_box_node(vmath.vector3(0, top - (volume_offset + Settings.VOLUME_H / 2) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, Settings.VOLUME_H * 3, 0))
   gui.set_color(self.volume_row, vmath.vector4(1, 1, 1, 0))
-  gui.set_parent(self.volume_row, self.panel)
-  text("Volume", left + 23 * 3, top - (volume_offset + Settings.VOLUME_MID) * 3, 12 * 3, gui.PIVOT_W, self.panel)
+  gui.set_parent(self.volume_row, block)
+  text("Volume", left + 23 * 3, top - (volume_offset + Settings.VOLUME_MID) * 3, 12 * 3, gui.PIVOT_W, block)
   -- Chrome's range input with accent-color: a grey 8 px track, the pink part up to the thumb.
   local track_y = top - (volume_offset + Settings.VOLUME_MID) * 3
   local track = gui.new_box_node(vmath.vector3(left + (TRACK_X + TRACK_W / 2) * 3, track_y, 0), vmath.vector3((TRACK_W - 2) * 3, 8 * 3, 0))
   gui.set_texture(track, "ui")
   gui.play_flipbook(track, "slider-track")
   gui.set_slice9(track, vmath.vector4(12, 12, 12, 12))
-  gui.set_parent(track, self.panel)
+  gui.set_parent(track, block)
   self.volume_fill = gui.new_box_node(vmath.vector3(), vmath.vector3())
   gui.set_pivot(self.volume_fill, gui.PIVOT_W)
   gui.set_texture(self.volume_fill, "ui")
   gui.play_flipbook(self.volume_fill, "slider-fill")
   gui.set_slice9(self.volume_fill, vmath.vector4(12, 12, 12, 12))
-  gui.set_parent(self.volume_fill, self.panel)
+  gui.set_parent(self.volume_fill, block)
   self.volume_knob = gui.new_box_node(vmath.vector3(), vmath.vector3(Settings.KNOB * 3, Settings.KNOB * 3, 0))
   gui.set_texture(self.volume_knob, "ui")
   gui.play_flipbook(self.volume_knob, "slider-knob")
-  gui.set_parent(self.volume_knob, self.panel)
+  gui.set_parent(self.volume_knob, block)
   draw_volume(self)
 
   -- The room change's floor cover (room-passage.ts dip: #3a0707), above everything.
@@ -222,6 +228,11 @@ function on_input(self, action_id, action)
     if on_button then
       play("click")
       gui.set_enabled(self.panel, not open)
+      -- ScreenChrome.tsx: no Entrance row on the landing page itself.
+      local landing = Session.landing == true
+      gui.set_enabled(self.entrance_row, not landing)
+      gui.set_position(self.audio_block, vmath.vector3(0, landing and ROW_H * 3 or 0, 0))
+      gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, (PANEL_H - (landing and ROW_H or 0)) * 3, 0))
     elseif on_panel and gui.pick_node(self.volume_row, action.x, action.y) then
       self.dragging_volume = true
       on_volume(self, action.x)
@@ -236,9 +247,9 @@ function on_input(self, action_id, action)
       play("click")
       msg.post(SHEETS, "open", { sheet = "bug" })
       gui.set_enabled(self.panel, false)
-    elseif on_panel and self.entrance_row and gui.pick_node(self.entrance_row, action.x, action.y) then
+    elseif on_panel and not Session.landing and gui.pick_node(self.entrance_row, action.x, action.y) then
       play("click")
-      msg.post("bootstrap:/landing#landing", "open")
+      Session.enter("landing") -- SettingsMenu.tsx onEntrance: back to the landing page
       gui.set_enabled(self.panel, false)
     elseif not on_panel then
       gui.set_enabled(self.panel, false) -- a press outside closes the panel

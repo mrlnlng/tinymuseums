@@ -1022,8 +1022,8 @@ function on_input(self, action_id, action)
         local react = Taps.react(item)
         if react.sound then play(react.sound) end
         if react.track then Visit.track(react.track) end
-        if react.open == "leave" then
-          msg.post("bootstrap:/landing#landing", "open")
+        if react.open == "leave" then -- room.ts onLeave: out of the front door to the landing page
+          Session.enter("landing")
           probe("TM_DOOR leave")
         end
         if item and item.name == "matcha" then Carried.toggle(self.cup) end

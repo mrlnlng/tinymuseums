@@ -1,11 +1,11 @@
-// The landing page's boxes at 390x844 DPR 3, from the dev server (read only). Feeds lua/landing.lua and
-// the landing test. Usage: node tools/measure-landing.mjs
+// The landing page's boxes at 390x844 DPR 3, from the dev server (read only). Feeds lua/landing.lua (START,
+// CREATE, LOGIN, WALKER) and test/landing_test.lua. Usage: node tools/measure-landing.mjs
 import { chromium } from 'playwright'
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
 await page.goto('http://localhost:3000/', { waitUntil: 'load' })
-await page.waitForTimeout(2200)
-const sels = ['.welcome-plaque','.welcome-kicker','.welcome-title','.landing-tagline','.landing-tagline-a','.landing-tagline-b','.landing-button.is-start','.landing-button.is-create','.landing-login','.landing-body','.landing-walker','.landing-drape.is-left','.landing-drape.is-right','.landing-swag','.landing-chandelier']
+await page.waitForTimeout(3000) // the entrance has played (the last part ends at 2.1 s)
+const sels = ['.landing-button.is-start', '.landing-button.is-create', '.landing-login', '.landing-walker']
 for (const sel of sels) {
   const b = await page.locator(sel).first().evaluate((e) => {
     const r = e.getBoundingClientRect(), cs = getComputedStyle(e)
@@ -13,5 +13,4 @@ for (const sel of sels) {
   }).catch(() => null)
   console.log(sel, JSON.stringify(b))
 }
-await page.screenshot({ path: new URL('../out/lab-firstvisit/part7/web-landing.png', import.meta.url).pathname })
 await browser.close()

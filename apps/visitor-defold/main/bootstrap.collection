@@ -28,10 +28,6 @@ instances {
   prototype: "/main/gui/minigames.go"
 }
 instances {
-  id: "landing"
-  prototype: "/main/landing/landing.go"
-}
-instances {
   id: "curtain"
   prototype: "/main/gui/curtain.go"
 }

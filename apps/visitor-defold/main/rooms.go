@@ -26,3 +26,9 @@ embedded_components {
   data: "collection: \"/main/pond/pond.collection\"\n"
   ""
 }
+embedded_components {
+  id: "landing"
+  type: "collectionproxy"
+  data: "collection: \"/main/landing/landing.collection\"\n"
+  ""
+}

@@ -96,8 +96,10 @@ end
 
 local function ease_out(t) return 1 - (1 - t) ^ 3 end
 
--- Where the float sits: s is the fishing state, time a clock in seconds (for the bob).
-function M.bobber(s, tip, time)
+-- Where the float sits: s is the fishing state, time a clock in seconds (for the bob); still (reduced
+-- motion, Water.tsx is-still) drops the bob and the bite and run jitter.
+function M.bobber(s, tip, time, still)
+  if still then time = 0 end
   local progress = s.reel and s.reel.progress or 0
   local rest = { x = s.landing.x - progress * 0.2, y = s.landing.y + progress * 0.012 }
   local flight = s.phase == "flying" and math.min(1, s.elapsed / G.FLIGHT_SECONDS) or 1
@@ -111,6 +113,22 @@ function M.bobber(s, tip, time)
     return { x = rest.x + math.sin(time * 28) * 0.003 * s.reel.run_direction, y = rest.y }, rest
   end
   return rest, rest
+end
+
+-- CSS pond-ripple-out: quiet fade-in, then a widening fade. Reduced motion keeps a static visible ring.
+function M.ripple(t, reduced)
+  if reduced then return 1, 0.6 end
+  t = math.max(0, math.min(1, t or 0))
+  local scale = 0.2 + 1.1 * (1 - (1 - t) ^ 3)
+  local alpha = t < 0.18 and 0.85 * t / 0.18 or 0.85 * (1 - (t - 0.18) / 0.82)
+  return scale, math.max(0, alpha)
+end
+
+-- CSS pond-ring-out for a nibble or bite (one 0.52 second expansion).
+function M.event_ring(t, reduced)
+  if reduced then return 1, 0.9 end
+  t = math.max(0, math.min(1, t or 0))
+  return 0.4 + 1.5 * (1 - (1 - t) ^ 3), 0.9 * (1 - t)
 end
 
 -- The line from the rod tip to the float: a quadratic curve sagging by slack, in stage units.

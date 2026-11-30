@@ -1,11 +1,21 @@
 -- lua/pondview.lua against the web's fishing view, measured with getBoundingClientRect at 390x844 on a
 -- phone held upright (touch): the world frame, the scenery on it and the bottom controls.
 local V = require "lua.pondview"
+local Art = require "lua.pondart"
 
 local function box_near(got, want, tol, what)
   near(got.x, want[1], tol, what .. " x"); near(got.y, want[2], tol, what .. " y")
   near(got.w, want[3], tol, what .. " w"); near(got.h, want[4], tol, what .. " h")
 end
+
+test("pond art: contain-fit uses the exported native aspect, never the previous sprite", function()
+  eq(Art.SIZES["catch-star-snapper"][1], 450)
+  eq(Art.SIZES["catch-star-snapper"][2], 187)
+  local w, h = Art.fit("catch-star-snapper", 103, 47)
+  near(w, 103, 1e-9); near(h, 103 * 187 / 450, 1e-9)
+  w, h = Art.fit("catch-hermit-crab", 103, 47)
+  near(h, 47, 1e-9); near(w, 47 * 442 / 480, 1e-9)
+end)
 
 test("pondview: the world frame on a phone held upright", function()
   box_near(V.world(390, 844, true), { -16.6, 262.3, 414.9, 280.2 }, 0.1, "world")
@@ -121,4 +131,17 @@ test("pondview: the bucket shows the last six fish in their spots", function()
   for i = 1, 8 do kept[i] = { species = "crab", variant = "normal", n = i } end
   local pile = V.bucket_pile(kept)
   eq(#pile, 6); eq(pile[1].fish.n, 3); eq(pile[1].x, 0.68); eq(pile[6].new, true); eq(pile[6].x, 0.32)
+end)
+
+test("pondview: reduced motion holds the float still (Water.tsx is-still)", function()
+  local tip = { x = 0.2, y = 0.3 }
+  local s = { phase = "bite", landing = { x = 0.6, y = 0.5 } }
+  local a = V.bobber(s, tip, 1.7, true)
+  local b = V.bobber(s, tip, 3.1, true)
+  eq(a.x, b.x); eq(a.y, b.y)
+  local m1 = V.bobber(s, tip, 1.7)
+  local m2 = V.bobber(s, tip, 1.71)
+  ok(m1.x ~= m2.x, "the bite jitters with motion on")
+  s.phase = "waiting"
+  eq(V.bobber(s, tip, 2.2, true).y, V.bobber(s, tip, 9.9, true).y)
 end)

@@ -2,6 +2,12 @@ images {
   image: "/assets/pond/edge-right.png"
 }
 images {
+  image: "/assets/pond/edge-left.png"
+}
+images {
+  image: "/assets/pond/ground-fill.png"
+}
+images {
   image: "/assets/pond/forest-door.png"
 }
 images {

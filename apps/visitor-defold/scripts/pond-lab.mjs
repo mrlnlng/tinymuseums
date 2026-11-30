@@ -233,6 +233,12 @@ check(await waitLine('TM_ROOM enter pond'), 'the pond room loads')
 check(await waitLine('TM_POND ready'), 'the pond room starts')
 await page.waitForTimeout(1500)
 await shot('pond-arrive')
+// A wide window at the gate: the woodland left of the garden, the ground below it and the sky above (room.ts).
+await page.setViewportSize({ width: 1280, height: 560 })
+await page.waitForTimeout(1200)
+await shot('pond-arrive-wide')
+await page.setViewportSize({ width: W, height: H })
+await page.waitForTimeout(1200)
 lines.length = 0
 await hook('__tmPond', '2.4 0')
 const walked = await waitLine((l) => /^TM_POND at 2\.4\d /.test(l), 15000)

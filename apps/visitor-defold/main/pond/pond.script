@@ -65,12 +65,19 @@ local function build(self)
   local yc = W.IMAGE_CENTER_Y
   place_sprite("scene", SW / 2, yc, -0.6, SW, SH)
   place_sprite("left", W.LEFT_X + W.LEFT_WIDTH / 2, yc, -0.61, W.LEFT_WIDTH, SH)
-  -- The grass below the painting, for screens taller than its crop.
-  local grass = vmath.vector4(self.edge.grass_r, self.edge.grass_g, self.edge.grass_b, 1)
-  local _, g = prop("white", SW / 2, W.IMAGE_BOTTOM_Y - 6, -0.95, SW * 4, 12)
-  go.set(g, "tint", grass)
+  -- room.ts: a grass plane behind everything, the sky above the painting, and the ground below it, which
+  -- falls into the woodland's shade far past both ends (groundFill).
+  local e = self.edge
+  local _, far = prop("white", SW / 2, yc, -0.98, SW * 7, 40)
+  go.set(far, "tint", vmath.vector4(e.grass_r, e.grass_g, e.grass_b, 1))
+  local _, sky = prop("white", (SW + W.LEFT_X) / 2, W.IMAGE_BOTTOM_Y + SH + 12, -0.95, SW - W.LEFT_X, 24)
+  go.set(sky, "tint", vmath.vector4(e.sky_r, e.sky_g, e.sky_b, 1))
+  prop("ground-fill", SW / 2, W.IMAGE_BOTTOM_Y - 6, -0.95, e.ground_units, 12)
+  -- The woodland past both ends of the garden (art.ts edgeTexture), each blended onto the painting it meets.
   local ex = SW - W.EDGE_REACH
-  prop("edge-right", ex + self.edge.units / 2, yc, -0.55, self.edge.units, SH)
+  prop("edge-right", ex + e.units / 2, yc, -0.55, e.units, SH)
+  local lx = W.LEFT_X + W.EDGE_REACH
+  prop("edge-left", lx - e.left_units / 2, yc, -0.55, e.left_units, SH)
   local function overlay(name, box, z)
     return prop(name, (box.x + box.w / 2) * SW, W.y_at(box.y + box.h / 2), z, box.w * SW, box.h * SH)
   end
@@ -318,8 +325,10 @@ function init(self)
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   msg.post(AUDIO, "announce", { text = Announce.loading_text("pond") }) -- PondLoading role=status
   local edge = json.decode(sys.load_resource("/assets/pond/edge-right.json"))
-  self.edge = { units = edge.units, grass_r = tonumber(edge.grass:sub(2, 3), 16) / 255,
-    grass_g = tonumber(edge.grass:sub(4, 5), 16) / 255, grass_b = tonumber(edge.grass:sub(6, 7), 16) / 255 }
+  local function rgb(hex) return tonumber(hex:sub(2, 3), 16) / 255, tonumber(hex:sub(4, 5), 16) / 255, tonumber(hex:sub(6, 7), 16) / 255 end
+  self.edge = { units = edge.units, left_units = edge.left_units, ground_units = edge.ground_units }
+  self.edge.grass_r, self.edge.grass_g, self.edge.grass_b = rgb(edge.grass)
+  self.edge.sky_r, self.edge.sky_g, self.edge.sky_b = rgb(edge.sky)
   build(self)
   build_ambience(self)
   self.walker = W.walker(W.FLOOR, W.ARRIVE_X, 0)

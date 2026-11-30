@@ -207,13 +207,52 @@ const edgeFull = await sharp({ create: { width: cw, height: H, channels: 4, back
 const reach = SCENE_W * 0.19 * 0.85
 const keep = Math.round(((14.5 - (SCENE_W - reach)) / (SCENE_W * 0.19 * 5.85)) * cw)
 await save('edge-right', sharp(edgeFull).extract({ left: 0, top: 0, width: keep, height: H }))
-writeFileSync(join(out, 'edge-right.json'), JSON.stringify({ units: (keep / cw) * SCENE_W * 0.19 * 5.85, grass: '#' + [grass.r, grass.g, grass.b].map((v) => v.toString(16).padStart(2, '0')).join('') }) + '\n')
+// The woodland left of the garden (edgeTexture 'left'): the same grass and foliage, its inner border blended
+// onto scene-left's left edge. Its canvas ends at world x LEFT_X + EDGE_REACH; keep from world x -8.5 (the
+// camera stops at about -6.7).
+const left = await sharp(x2('scene-left')).metadata()
+const leftSrcW = Math.round(overlapPx * (left.height / H))
+const leftSeam = await sharp(x2('scene-left')).extract({ left: 0, top: 0, width: leftSrcW, height: left.height })
+  .resize(overlapPx, H, { fit: 'fill' }).ensureAlpha().raw().toBuffer()
+for (let y = 0; y < H; y++) for (let x = 0; x < overlapPx; x++) leftSeam[(y * overlapPx + x) * 4 + 3] *= x / overlapPx
+const leftFull = await sharp({ create: { width: cw, height: H, channels: 4, background: grass } })
+  .composite([
+    { input: grassStrip, top: Math.round(H * 0.6), left: 0 },
+    { input: foliageRaw, raw: { width: cw, height: fh, channels: 4 }, top: 0, left: 0 },
+    { input: leftSeam, raw: { width: overlapPx, height: H, channels: 4 }, top: 0, left: forestPx },
+  ]).png().toBuffer()
+const leftX = -(layout.left.w - layout.left.overlap) * SCENE_W
+const edgeWidth = SCENE_W * 0.19 * 5.85
+const leftKeep = Math.round(((leftX + reach - -8.5) / edgeWidth) * cw)
+await save('edge-left', sharp(leftFull).extract({ left: cw - leftKeep, top: 0, width: leftKeep, height: H }))
+// The ground below the painting (room.ts groundFill): grass, falling into the woodland's shade far past both
+// ends. 512 px over SCENE_W * 7 (the plane reaches three paintings either side).
+const sky = await sharp(x2('scene')).extract({ left: 0, top: Math.floor(0.005 * H), width: W, height: 2 }).resize(1, 1, { fit: 'fill' }).raw().toBuffer()
+const groundReach = SCENE_W * 3
+const groundTotal = SCENE_W + groundReach * 2
+const forestEnd = SCENE_W * 0.19 * 5
+const at = (x) => (x + groundReach) / groundTotal
+const stops = [[0, 1], [at(leftX - forestEnd), 1], [at(leftX - forestEnd * 0.6), 0], [at(SCENE_W + forestEnd * 0.6), 0], [at(SCENE_W + forestEnd), 1], [1, 1]]
+const ground = Buffer.alloc(512 * 4 * 4)
+for (let x = 0; x < 512; x++) {
+  const f = (x + 0.5) / 512
+  let a = 1
+  for (let i = 1; i < stops.length; i++) if (f <= stops[i][0]) { const [f0, a0] = stops[i - 1], [f1, a1] = stops[i]; a = a0 + (a1 - a0) * (f - f0) / Math.max(1e-9, f1 - f0); break }
+  for (let y = 0; y < 4; y++) {
+    const i = (y * 512 + x) * 4
+    ground[i] = Math.round(grass.r + (32 - grass.r) * a); ground[i + 1] = Math.round(grass.g + (69 - grass.g) * a); ground[i + 2] = Math.round(grass.b + (35 - grass.b) * a); ground[i + 3] = 255
+  }
+}
+await save('ground-fill', sharp(ground, { raw: { width: 512, height: 4, channels: 4 } }))
+const hex = (c) => '#' + [c[0], c[1], c[2]].map((v) => v.toString(16).padStart(2, '0')).join('')
+writeFileSync(join(out, 'edge-right.json'), JSON.stringify({ units: (keep / cw) * edgeWidth, grass: hex([grass.r, grass.g, grass.b]),
+  left_units: (leftKeep / cw) * edgeWidth, sky: hex(sky), ground_units: groundTotal }) + '\n')
 
 // Atlases: the painting alone (one 2048 page), the left garden, and everything else.
 const atlas = (file, ids) => writeFileSync(join(out, file), ids.map((id) => `images {\n  image: "/assets/pond/${id}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
 atlas('pond_scene.atlas', ['scene'])
 atlas('pond_left.atlas', ['scene-left'])
-atlas('pond_props.atlas', ['edge-right', 'forest-door', 'forest-door-sign', 'notice-sign', 'bait-shop', 'forest-journal-signed', 'bridge', 'lily',
+atlas('pond_props.atlas', ['edge-right', 'edge-left', 'ground-fill', 'forest-door', 'forest-door-sign', 'notice-sign', 'bait-shop', 'forest-journal-signed', 'bridge', 'lily',
   'sparkles', 'stone-path-baked', 'ripple-a', 'ripple-b', 'ripple-c', 'ripple-bobber', 'white',
   // Placed-door art, copied in by hand (commit 5bb353c), not cut by this script.
   'gallery-door', 'front-door'])

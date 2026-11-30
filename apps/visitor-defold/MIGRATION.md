@@ -720,6 +720,25 @@ shader failed to load.
   (bootstrap sends no `toDoor`). Flaky since before this wave: lab-economy "tapping the invite opens the
   account card" (the press at (195,38) sometimes never reaches economy's on_input).
 
+### P2 wave 3 (2026-11-29)
+
+Run as DeepSeek `dsh headless` workers in worktrees `.claude/worktrees/w3-*` (owner's request); briefs in
+`.omc/handoffs/wave3/`. The workers cannot write the main `.git`, so they commit to a repo or bundle inside their
+worktree; the orchestrator fetches those commits, resets the author, verifies and merges.
+
+- **Painting viewer, part 2** (merge `93dc6e3`): the artist's wall loads first behind the web's
+  "Fetching the rest of the wall…" line (Inspiratiq 16 px, .8 alpha, content-box centre), and a second open within
+  60 s reuses the cached wall (`pieces.ts`). A step plays the click and slides the outgoing and incoming framed
+  pieces 50 px from the step's side, fading over 0.7 s (GUI out-quad, not the web's spring), each on the
+  `.wt-frame` drop shadow (9-sliced `assets/ui/frame-shadow.png`). A horizontal swipe past a fifth of the width or
+  a 0.4 px/ms flick steps one: the web viewer has no swipe (the rule is the atelier mirror's `settle`), so this is
+  beyond parity pending the owner. The pieces either side are fetched after each show (next then previous,
+  wrapping). The open piece's title goes to a polite html5 live region; native skips it. `view-artwork` is
+  reported once per shown piece. `scripts/lab-viewer.mjs` (19 ok, release build), web reference
+  `scripts/viewer-web-ref.mjs`, pairs in `out/w3/`. Not done: artist links (the atelier does not open the viewer
+  and its works carry no `artistLinks`); the "…" does not draw, because Inspiratiq has no U+2026 (nor – —) and
+  the browser borrows it from a fallback font (the fonts part of the audio stream).
+
 ## Commands
 
 From `apps/visitor-defold`:

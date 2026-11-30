@@ -686,6 +686,20 @@ shader failed to load.
   character (needs his own rig export), ambience, pond music (needs streamed tracks), gadgets outside the
   pond, the blur behind panels, the museum HUD hidden while a panel is open (the web keeps it), a drawn ">"
   for the Ipod's play glyph.
+- **Presence, part 2** (merge `c37b4bd`): sending chat (text box, Send, the refusal notes, Enter opens chat,
+  history kept per room for the tab). Player cards (`lua/presence_card.lua`, `main/presence/card.lua`):
+  tapping a visitor who has a room shows its window (wallpaper), hearts and door, from GET
+  /api/rooms/<home>, laid out as the web's at 390x844; the lit door calls `Session.visit`.
+  `main/presence/page.lua` (html5): while the tab is hidden the engine ticks about once a second (the whole
+  game, not only presence); tab-turn runs on the web's `tiny-presence-turn` channel, so web and game tabs
+  take turns; a polite live region says "Another visitor is here." `lua/presence.lua` leaves after 60 s
+  hidden or when another tab has the turn. The presence clock is wall time. The atelier (`atelier`) and
+  members' rooms (`r-<slug>`) add `presence.go`; `Here.covered` hides the presence interface under a
+  full-screen close-up. Installed-app guests get native tickets (no Origin, no session). Checks:
+  presence_test, presence_card_test, presence_chat_test; `scripts/lab-presence.mjs` (cards, tab turn, 60 s
+  hidden, announcer, personal room; the atelier on test-hooks builds). Waiting: sit/helm/cup poses and item
+  claims (need hall part 2's beanbag, helmet and cup), the native extension-websocket build, a lab check of
+  the close-up cover, web shots of visitors in the atelier and rooms.
 
 ## Commands
 

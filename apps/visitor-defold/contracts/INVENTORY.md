@@ -300,6 +300,16 @@ now does send it there; the installed apps never see the button. Room page: a fa
 - DELETE /api/pond/photos/[id]: member mutation, 404 not_found.
 - POST /api/presence/ticket {room:"pond"}, then over the socket: claim/release of items pond-spot-1..3.
 
+### Presence, part 2, from the game
+
+- POST /api/presence/ticket: a caller with no session and no Origin (an installed-app guest) gets a guest
+  name and a `kind: 'native'` ticket (60 s, single use). Browser guests with our Origin are unchanged; a
+  wrong Origin still gets 403, and so does a cookie session without Origin. Rule: `isNativeGuest` in
+  `apps/web/src/shared/lib/mutation-guard.ts` (tested).
+- GET /api/rooms/<home> (player cards): reads `open` and `published`; anything but 200 with `open: true`
+  shows a closed door.
+- Presence room keys from the game: `hall-e0`, `atelier`, `pond`, `r-<slug>`.
+
 ## Letters (added in Phase 3, plan 4.4)
 
 `PUT /api/me/slots/letters` (the slot route above, `version: 1`): `{ delivered, opened, completed }` letter

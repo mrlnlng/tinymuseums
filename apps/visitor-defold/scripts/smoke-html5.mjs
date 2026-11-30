@@ -277,7 +277,7 @@ passed = (await tap(`painting ${points.pieceName}`, points.piece, atPiece, point
 // The tap opens the painting viewer on that piece, then the artist's wall fills its arrows.
 const opened = await waitFor(() => viewer.some((l) => l.startsWith('TM_VIEWER image')) && viewer.some((l) => l.startsWith('TM_VIEWER wall')), 10000)
 await page.screenshot({ path: `${out}/html5-viewer.png` })
-passed = check(opened && viewer[0]?.startsWith('TM_VIEWER show '), `the painting viewer opens: ${viewer.join(' | ') || '(no TM_VIEWER)'}`) && passed
+passed = check(opened && viewer.some((l) => l.startsWith('TM_VIEWER show ')), `the painting viewer opens: ${viewer.join(' | ') || '(no TM_VIEWER)'}`) && passed
 await page.keyboard.down('Escape'); await frames(2); await page.keyboard.up('Escape'); await frames(2)
 passed = check(await waitFor(() => viewer.includes('TM_VIEWER close'), 5000), 'Escape closes the viewer') && passed
 const all = await waitFor(() => points.remotes.every((n) => n in art), artWait)

@@ -206,6 +206,9 @@ images {
   image: "/assets/atelier/beacon.png"
 }
 images {
+  image: "/assets/atelier/glass-sheen.png"
+}
+images {
   image: "/assets/atelier/door-glow.png"
 }
 images {
@@ -238,3 +241,6 @@ images {
 images {
   image: "/assets/atelier/stamp.png"
 }
+margin: 0
+extrude_borders: 2
+inner_padding: 0

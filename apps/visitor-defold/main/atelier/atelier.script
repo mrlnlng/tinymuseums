@@ -77,7 +77,7 @@ local function build_glints(self)
   local G = Atelier.glints()
   self.glints, self.beacons = {}, {}
   for _, b in ipairs(G.beacons) do
-    b.sprite = spawn({ name = "beacon", x = b.x, y = b.y, w = b.w, h = b.h, z = 0.31 })
+    b.sprite = spawn({ name = "beacon", x = b.x, y = b.y, w = b.w, h = b.h, z = 0.31 }, "#glows") -- mix-blend-mode: screen
     self.beacons[#self.beacons + 1] = b
   end
   for _, g in ipairs(G.glints) do
@@ -317,18 +317,24 @@ end
 -- mirror-reflection.ts: a second rig copies the visitor's every step into the entrance mirror's glass,
 -- standing as far behind the wall's foot (y = 0) as the visitor stands before it, a little smaller.
 local DEPTH_SCALE = 0.92
+local REFLECTION_ALPHA = 0.8 -- museum.css .mirror-reflection opacity
 local function pose_reflection(self, dt, t, velocity, jump)
   local b, g, v = fixture.bunny, self.glass, self.view
   local h = b.height * DEPTH_SCALE
   local on = not self.stage and t.x + h > g.x - g.w / 2 and t.x - h < g.x + g.w / 2
-  if on ~= self.reflection.visible then self.reflection:show(on); probe("TM_REFLECTION " .. (on and "on" or "off")) end
+  if on ~= self.reflection.visible then
+    self.reflection:show(on)
+    -- .mirror-reflection::after: the glass's sheen and blue wash show with the reflection, at its 0.8.
+    go.set(self.sheen.url, "tint.w", on and REFLECTION_ALPHA or 0)
+    probe("TM_REFLECTION " .. (on and "on" or "off"))
+  end
   if not on then return end
   local scale = window.get_display_scale()
   local function fx(x) return (v.W / 2 + (x - v.cx) / v.k) * scale end
   local function fy(y) return (v.H / 2 + (y - v.cy) / v.k) * scale end
   self.reflection:pose({ dt = dt, x = t.x, base = math.max(0, -(b.centerY - b.height / 2)), rise = t.height * DEPTH_SCALE,
     height = h, z = 0.32, moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
-    speed = math.abs(velocity) / C.move.maxSpeed, jump = jump, shadow = false,
+    speed = math.abs(velocity) / C.move.maxSpeed, jump = jump, shadow = false, alpha = REFLECTION_ALPHA,
     clip = { fx(g.x - g.w / 2), fy(g.y - g.h / 2), fx(g.x + g.w / 2), fy(g.y + g.h / 2) } })
 end
 
@@ -382,6 +388,9 @@ function init(self)
   self.mirror_seen, self.closet_seen = OutfitStore.flag(MIRROR_SEEN), OutfitStore.flag(CLOSET_SEEN)
   build_glints(self)
   build_room_gems(self)
+  local g = self.glass
+  self.sheen = spawn({ name = "glass-sheen", x = g.x, y = g.y, w = g.w, h = g.h, z = 0.33 })
+  go.set(self.sheen.url, "tint.w", 0)
   -- The title and plaque: label text in its font's units, scaled to the web's font size in world units.
   for _, words in ipairs({ { "title", Atelier.TITLE, 48, false }, { "plaque", Atelier.PLAQUE, 32, true } }) do
     local id, spec, px, upper = words[1], words[2], words[3], words[4]

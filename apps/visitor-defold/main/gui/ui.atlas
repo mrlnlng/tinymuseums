@@ -44,6 +44,9 @@ images {
   image: "/assets/ui/pill.png"
 }
 images {
+  image: "/assets/ui/hint-card.png"
+}
+images {
   image: "/assets/ui/swipe-hand.png"
 }
 images {

@@ -52,7 +52,9 @@ const knob = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" vie
 // Chrome's range track at 3x (8 px, a 1 px border), grey and pink, 9-sliced; .settings-state's pill.
 const bar = (fill, edge) => `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="24"><rect x="1.5" y="1.5" width="45" height="21" rx="10.5" fill="${fill}" stroke="${edge}" stroke-width="3"/></svg>`
 const pill = `<svg xmlns="http://www.w3.org/2000/svg" width="51" height="51"><rect width="51" height="51" rx="25.5" fill="${SCRIPT}" fill-opacity="0.1"/></svg>`
-// SwipeHint.tsx: the hand between its two chevrons.
+// SwipeHint.tsx: the card (.swipe-hint: 3 px --plaque border, 1.2em = 17.6 px corners, 88% cream), and
+// the hand between its two chevrons.
+const hintCard = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect x="4.5" y="4.5" width="135" height="135" rx="48.3" fill="#fffaf0" fill-opacity="0.88" stroke="#f3ddba" stroke-width="9"/></svg>`
 const hand = `<svg xmlns="http://www.w3.org/2000/svg" width="192" height="240" viewBox="0 0 64 80">
   <g fill="#fffaf0" stroke="#6d402e" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
     <path d="M24 44V12a5 5 0 0 1 10 0v23a4.5 4.5 0 0 1 9 0v2a4.5 4.5 0 0 1 9 0v21c0 9-7 16-16 16h-2c-7 0-11-3-15-8L7 53a4.5 4.5 0 0 1 6.5-6L24 55Z"/>
@@ -95,7 +97,7 @@ const backdrop = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://ww
   <polygon filter="url(#blur)" fill="url(#beam)" points="${beamX + 0.41 * beamW},0 ${beamX + 0.59 * beamW},0 ${beamX + beamW},${beamH} ${beamX},${beamH}"/>
   <rect filter="url(#drop)" width="${W}" height="${valH}" fill="url(#val)"/>
 </svg>`
-for (const [name, svg] of Object.entries({ settings: button, panel, close, arrow, more, entrance, 'speaker-on': speaker(true), 'speaker-off': speaker(false), 'slider-knob': knob, 'slider-track': bar('#efefef', '#b2b2b2'), 'slider-fill': bar(SCRIPT, '#9c4c64'), pill, 'swipe-hand': hand, 'swipe-chevron': chevron, 'screen-turn-phone': phone })) {
+for (const [name, svg] of Object.entries({ settings: button, panel, close, arrow, more, entrance, 'speaker-on': speaker(true), 'speaker-off': speaker(false), 'slider-knob': knob, 'slider-track': bar('#efefef', '#b2b2b2'), 'slider-fill': bar(SCRIPT, '#9c4c64'), pill, 'hint-card': hintCard, 'swipe-hand': hand, 'swipe-chevron': chevron, 'screen-turn-phone': phone })) {
   await sharp(Buffer.from(svg)).png().toFile(join(app, `assets/ui/${name}.png`))
 }
 await sharp(join(app, 'assets/ui/arrow.png')).flop().toFile(join(app, 'assets/ui/arrow-left.png'))
@@ -104,7 +106,7 @@ await sharp(Buffer.from(backdrop)).removeAlpha().png({ compressionLevel: 9 }).to
 // The owl's column (.wt-column) and the no-photos mark (.wt-no-photos), as the web loads them.
 await sharp(immutable('pedestal')).png().toFile(join(app, 'assets/ui/pedestal.png'))
 await sharp(join(repo, 'apps/web/public/immutable', manifest.images['icon-no-photos'].x1?.src ?? manifest.images['icon-no-photos'].x2.src)).png().toFile(join(app, 'assets/ui/no-photos.png'))
-const ui = ['settings', 'panel', 'close', 'arrow', 'arrow-left', 'more', 'pedestal', 'no-photos', 'entrance', 'speaker-on', 'speaker-off', 'slider-knob', 'slider-track', 'slider-fill', 'pill', 'swipe-hand', 'swipe-chevron', 'screen-turn-phone']
+const ui = ['settings', 'panel', 'close', 'arrow', 'arrow-left', 'more', 'pedestal', 'no-photos', 'entrance', 'speaker-on', 'speaker-off', 'slider-knob', 'slider-track', 'slider-fill', 'pill', 'hint-card', 'swipe-hand', 'swipe-chevron', 'screen-turn-phone']
 writeFileSync(join(app, 'main/gui/ui.atlas'), ui.map((n) => `images {\n  image: "/assets/ui/${n}.png"\n}\n`).join('') +
   'images {\n  image: "/assets/hall/plaque.png"\n}\n')
 // The backdrop alone in its own atlas: one 780x1688 page, drawn only while the viewer is open.

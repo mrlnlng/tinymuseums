@@ -212,6 +212,17 @@ test("the opening intro starts the bunny at the door and walks it to the entranc
   ok(math.abs(t.x - 1.9) < 0.01, "the bunny walks to the entrance: " .. t.x)
   eq(t:is_intro(), false)
   eq(t.camera_x, 1.9)
+  -- While it walks in, the visitor's input does not steer; a press ends the intro (traversal.ts locked).
+  t:play_intro(0, 1.9)
+  t:key("right", true)
+  t:update(DT, -1000, 1000)
+  eq(t:is_intro(), false)
+  t:key("right", false)
+  t:play_intro(0, 1.9)
+  t:press(100)
+  eq(t:is_intro(), false)
+  t:play_intro(0, 1.9)
+  eq(t:jump(), false)
   -- A reset ends any intro in progress.
   t:play_intro(0, 1.9)
   t:reset(4)

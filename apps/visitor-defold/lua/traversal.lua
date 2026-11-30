@@ -57,7 +57,7 @@ end
 
 -- name: "left" or "right".
 function M:key(name, down)
-  if down then self.idle_seconds = 0 end
+  if down then self.idle_seconds, self.introducing = 0, false end
   self.keys[name] = down
 end
 
@@ -67,8 +67,8 @@ end
 
 -- Pointer down/move/up, with x in screen pixels.
 function M:press(screen_x)
-  self.idle_seconds = 0
-  if self.suspended then return end
+  self.idle_seconds, self.introducing = 0, false
+  if self:locked() then return end
   self.following = false
   self.steering = false
   self.dragging = true
@@ -100,7 +100,8 @@ end
 -- The mouse wheel or a trackpad: `amount` screen pixels (deltaY, or deltaX when larger) nudge the camera
 -- and add to its glide (traversal.ts wheel).
 function M:wheel(amount)
-  self.idle_seconds = 0
+  self.idle_seconds, self.introducing = 0, false
+  if self:locked() then return end
   self.following = false
   self.steering = false
   local step = amount * self.world_per_pixel * C.move.wheelFactor
@@ -113,6 +114,9 @@ function M:cancel_drag()
   self.dragging = false
   self.velocity, self.drag_velocity = 0, 0
 end
+
+-- traversal.ts locked: the intro walk, like a suspend, keeps the visitor's input off the bunny.
+function M:locked() return self.suspended or self.introducing end
 
 function M:set_suspended(suspended)
   self.suspended = suspended
@@ -170,12 +174,12 @@ function M:update(dt, min, max, external_velocity)
   if self.hop_direction ~= 0 then
     if self.height == 0 and self.crouched_for < 0 then self.hop_grounded = self.hop_grounded + dt
     else self.hop_grounded = 0 end
-    if self.hop_grounded > C.jump.combo.windowSeconds or self.suspended or self.held_at then self.hop_direction = 0 end
+    if self.hop_grounded > C.jump.combo.windowSeconds or self:locked() or self.held_at then self.hop_direction = 0 end
   end
   local input = self:key_input()
-  if not self.suspended and not self.held_at and (input ~= 0 or (self.steering and self.stride ~= 0)) then
+  if not self:locked() and not self.held_at and (input ~= 0 or (self.steering and self.stride ~= 0)) then
     self:steer(dt, input, min, max)
-  elseif not self.suspended then
+  elseif not self:locked() then
     self:move_camera(dt, min, max)
   end
   if not self.steering then self:walk_toward(dt) end
@@ -188,7 +192,7 @@ function M:update(dt, min, max, external_velocity)
   self.last_foot_x = self.x
   if self.introducing and not self.walking then self.introducing = false end
 
-  local resting = not self.suspended and not self.dragging and not self.walking
+  local resting = not self:locked() and not self.dragging and not self.walking
     and not self.keys.left and not self.keys.right and self.hop_direction == 0
     and self.height == 0 and math.abs(self.velocity) < 0.01
   self.idle_seconds = resting and self.idle_seconds + dt or 0
@@ -206,7 +210,7 @@ end
 
 -- Queues a jump; false when the bunny cannot jump now (suspended or in the air).
 function M:jump()
-  if self.suspended or self.held_at or self.height > 0 then return false end
+  if self:locked() or self.held_at or self.height > 0 then return false end
   self.jump_queued = true
   self.idle_seconds = 0
   return true
@@ -260,7 +264,7 @@ end
 
 function M:update_jump(dt, velocity)
   local J = C.jump
-  local can_jump = not self.suspended and not self.held_at
+  local can_jump = not self:locked() and not self.held_at
   local direction = math.abs(velocity) > 0.12 and sign(velocity) or 0
   if self.height == 0 then
     self.grounded_for = self.grounded_for + dt

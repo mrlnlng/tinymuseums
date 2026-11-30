@@ -36,6 +36,10 @@ instances {
   prototype: "/main/gui/curtain.go"
 }
 instances {
+  id: "swipehint"
+  prototype: "/main/gui/swipehint.go"
+}
+instances {
   id: "hud"
   prototype: "/main/gui/hud.go"
 }

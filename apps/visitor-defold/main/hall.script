@@ -61,7 +61,6 @@ local BUNDLED = "/assets/hall-pages/epoch-33/"
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
 local WHEEL_UP, WHEEL_DOWN = hash("wheel_up"), hash("wheel_down")
 local AUDIO, A11Y_URL, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y", "bootstrap:/economy#economy"
-local HUD = "bootstrap:/hud#hud"
 local INTRO_WALK = 1.9 -- config.ts CONFIG.lobby.introWalk
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
@@ -665,7 +664,7 @@ end
 
 function init(self)
   msg.post(AUDIO, "music", { track = "hall" }) -- SoundProvider.tsx HALL_TRACK
-  HallState.begin() -- the HUD's opening curtain closes (main/gui/hud.gui_script)
+  HallState.begin() -- the opening curtain closes (main/gui/curtain.gui_script)
   -- Input reaches this room through its proxy (main/rooms.script holds the focus there) and then this.
   msg.post(".", "acquire_input_focus")
   self.clock = Clock.new(socket.gettime)
@@ -745,6 +744,7 @@ function init(self)
 end
 
 function final(self)
+  msg.post("bootstrap:/swipehint#swipehint", "hide")
   for key in pairs(self.spawned) do release_art(self, self.spawned[key]) end
   probe(("TM_STATS final texture_bytes=%d"):format(self.stats.texture_bytes))
 end
@@ -793,10 +793,10 @@ function update(self, dt)
     if not self.intro.done and not t:is_intro() then
       self.intro.done, self.intro.rest_x = true, t.camera_x
       probe("TM_INTRO done")
-      if FirstVisit.claim_swipe_hint() then msg.post(HUD, "swipe_hint"); probe("TM_SWIPE show") end
+      if FirstVisit.claim_swipe_hint() then msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show") end
     elseif self.intro.done and not self.intro.moved and math.abs(t.camera_x - self.intro.rest_x) > 0.05 then
       self.intro.moved = true
-      msg.post(HUD, "swipe_hide")
+      msg.post("bootstrap:/swipehint#swipehint", "hide")
       probe("TM_SWIPE hide")
     end
   end

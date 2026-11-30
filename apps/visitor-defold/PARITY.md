@@ -519,7 +519,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Touch tips vs pointer tips (coarse pointer) | HelpGuide TOUCH_STEPS/POINTER_STEPS | sheets.gui_script self.touch | done | | | Texts identical. |
 | "Something not working? Tell us" closes the guide and opens the bug report | HelpGuide help-report | sheets.gui_script | done | | | |
 | Close by the scrim or Escape | HelpGuide | sheets.gui_script | done | | | |
-| Spring drop-in animation | HelpGuide motion.div | none | missing | S | | |
+| Spring drop-in animation | HelpGuide motion.div | help_guide.lua spring, sheets.gui_script render_help | done | S | sheet_test "the booth drops in on motion's spring"; smoke "the help guide opens" (probed at rest) | Entrance only: the booth leaves without the exit fade. |
 | The guide cat talking in the hall | `hall/components/GuideTalk.tsx` | none | missing | S | | Hall or NPC area, maybe. Listed so it isn't lost. |
 
 ### Bug reports

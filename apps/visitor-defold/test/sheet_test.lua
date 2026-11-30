@@ -255,6 +255,15 @@ test("bug report: Send waits for a message, and the body keeps only core's conte
   eq(Bug.items(s)[1].text, "Thank you!")
 end)
 
+test("help guide: the booth drops in on motion's spring (bounce 0.18, 0.5 s)", function()
+  local Help = require "lua.help_guide"
+  eq(Help.spring(0), 0); eq(Help.spring(0.5), 1)
+  local peak = 0
+  for i = 1, 50 do peak = math.max(peak, Help.spring(i / 100)) end
+  ok(peak > 1 and peak < 1.03, "a small overshoot " .. peak)
+  ok(Help.spring(0.1) > 0.4, "most of the way in a tenth of a second")
+end)
+
 test("help guide: on a 390x844 phone the booth stands where the web's does", function()
   local Help = require "lua.help_guide"
   -- The web wrapped the tips into 3, 3 and 2 lines at 18.564 px over 294.9 px.

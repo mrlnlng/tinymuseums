@@ -328,9 +328,15 @@ local function render_help(self)
   local steps = self.touch and Help.TOUCH_STEPS or Help.POINTER_STEPS
   local L = Help.layout(W, Hh, steps, function(text, px, width) return line_count(self, "body", text, px, width) end)
   local b, k = L.booth, L.scale
-  local function at(r) return { x = L.x + r.x * k, y = L.y + r.y * k, w = r.w * k, h = r.h * k } end
-  rect(self, { x = 0, y = 0, w = W, h = Hh }, "dot", HELP_SCRIM)
+  -- The drop-in: the scrim fades in over 0.22 s, the booth springs down from 28 px above, fading in.
+  local t = self.help_t or Help.SPRING.duration
+  local p = Help.spring(t)
+  local dy = Help.SPRING.from_y * (1 - p) * k
+  local function at(r) return { x = L.x + r.x * k, y = L.y + dy + r.y * k, w = r.w * k, h = r.h * k } end
+  local scrim = rect(self, { x = 0, y = 0, w = W, h = Hh }, "dot", HELP_SCRIM)
+  gui.set_alpha(scrim, HELP_SCRIM.w * math.min(1, t / 0.22))
   hit(self, { x = 0, y = 0, w = W, h = Hh }, "close")
+  local first = #self.nodes + 1
   -- The panel's cream (--panel-fill) behind the middle band, from 13.9% to 88.1% of the booth's width.
   rect(self, at({ x = 0.139 * b.w, y = b.middle.y, w = 0.742 * b.w, h = b.middle.h }), "dot", WALL)
   rect(self, at({ x = 0.139 * b.w, y = b.awning.h * 0.74, w = 0.742 * b.w, h = b.awning.h * 0.26 }), "dot", WALL)
@@ -347,7 +353,8 @@ local function render_help(self)
   label(self, Help.REPORT, "body", b.report_font * k, SCRIPT, rr.x + rr.w / 2, rr.y + rr.h / 2)
   rect(self, { x = rr.x + (rr.w - rw) / 2, y = rr.y + rr.h / 2 + 0.5 * b.report_font * k + 3, w = rw, h = 1 }, "dot", SCRIPT)
   hit(self, { x = rr.x + (rr.w - rw) / 2 - 6, y = rr.y - 6, w = rw + 12, h = rr.h + 12 }, "report")
-  probe(("TM_SHEET help scale=%.2f booth=%.1f,%.1f,%.1f,%.1f"):format(k, L.x, L.y, b.w * k, b.h * k))
+  for i = first, #self.nodes do gui.set_alpha(self.nodes[i], gui.get_alpha(self.nodes[i]) * math.min(1, p)) end
+  if p == 1 then probe(("TM_SHEET help scale=%.2f booth=%.1f,%.1f,%.1f,%.1f"):format(k, L.x, L.y, b.w * k, b.h * k)) end
 end
 
 local function render(self)
@@ -566,6 +573,8 @@ local function open(self, m)
     -- The purse follows the wallet the economy keeps (Purse.tsx useWallet).
     msg.post(ECONOMY, "subscribe")
     load_member(self)
+  elseif sheet == "help" then
+    self.help_t = 0
   elseif sheet == "bug" then
     self.bug = Bug.new()
     self.focus = self.bug.fields.message
@@ -607,7 +616,10 @@ local read_page_fields
 function update(self, dt)
   if self.net then self.net:update(dt) end
   if html5 and self.sheet and self.sheet ~= "help" then read_page_fields(self) end
-  if self.sheet and (gui.get_width() ~= self.W or gui.get_height() ~= self.H) then render(self) end
+  if self.sheet == "help" and self.help_t and self.help_t < Help.SPRING.duration then
+    self.help_t = self.help_t + dt
+    render(self)
+  elseif self.sheet and (gui.get_width() ~= self.W or gui.get_height() ~= self.H) then render(self) end
   if self.caret then
     self.blink = (self.blink or 0) + dt
     gui.set_enabled(self.caret, self.blink % 1.06 < 0.53)

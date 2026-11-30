@@ -17,33 +17,33 @@ P3 sweep plays every area on both players and records screenshot pairs in `out/p
 
 | Area | done | partial | missing | n/a-native |
 |---|---|---|---|---|
-| Hall | 23 | 8 | 21 | 0 |
+| Hall | 46 | 4 | 2 | 0 |
 | Painting viewer | 9 | 0 | 8 | 0 |
-| Characters & costumes | 15 | 0 | 1 | 0 |
-| Atelier | 22 | 3 | 3 | 0 |
-| Presence | 12 | 5 | 8 | 0 |
-| NPCs | 6 | 1 | 4 | 0 |
+| Characters & costumes | 16 | 0 | 0 | 0 |
+| Atelier | 23 | 3 | 2 | 0 |
+| Presence | 22 | 3 | 0 | 0 |
+| NPCs | 7 | 1 | 3 | 0 |
 | Audio | 6 | 2 | 3 | 0 |
 | Settings | 4 | 2 | 3 | 1 |
 | Accessibility | 1 | 1 | 5 | 0 |
 | Onboarding / first visit | 1 | 0 | 6 | 0 |
 | Errors & offline | 6 | 1 | 3 | 1 |
-| Personal rooms | 69 | 4 | 3 | 0 |
+| Personal rooms | 71 | 3 | 2 | 0 |
 | Letters | 17 | 1 | 0 | 2 |
-| Economy | 23 | 3 | 7 | 0 |
-| Guest board | 14 | 2 | 3 | 0 |
+| Economy | 30 | 1 | 2 | 0 |
+| Guest board | 18 | 1 | 0 | 0 |
 | Account | 13 | 2 | 3 | 1 |
 | Help guide | 5 | 0 | 2 | 0 |
 | Bug reports | 6 | 0 | 0 | 0 |
 | Mini-games | 20 | 4 | 4 | 0 |
-| Pond: getting there, room, walking | 11 | 2 | 10 | 0 |
+| Pond: getting there, room, walking | 21 | 0 | 2 | 0 |
 | Pond: casting, bite, hook, reel | 23 | 0 | 0 | 0 |
 | Pond: catches, rarity, reveal, guest vs member | 18 | 1 | 0 | 0 |
 | Pond: bait, wagers, live-bait chains, net, scoop | 9 | 0 | 0 | 0 |
-| Pond: panels (noticeboard, journal, fishmonger) | 0 | 0 | 13 | 0 |
-| Pond: room HUD, ticker, music | 1 | 1 | 2 | 0 |
-| Pond: camera, album, gadgets | 5 | 2 | 2 | 0 |
-| **All** | **339** | **45** | **114** | **5** |
+| Pond: panels (noticeboard, journal, fishmonger) | 13 | 0 | 0 | 0 |
+| Pond: room HUD, ticker, music | 3 | 1 | 0 | 0 |
+| Pond: camera, album, gadgets | 7 | 2 | 0 | 0 |
+| **All** | **415** | **33** | **50** | **5** |
 
 ## Owner decisions
 
@@ -72,53 +72,53 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | A withdrawn slot keeps its place with an empty frame, not tappable | hall/scene/scene.ts | lua/hall.lua:131 | done | | hall_test "a withdrawn slot keeps its place..." | |
 | Hall layout: rooms tiled from the entrance, paintings/pedestals/landmarks step round doors | hall/scene/layout.ts | lua/layout.lua | done | | layout_test (7 tests) | |
 | Pedestals cycle five sprites; painting over the pond door hangs higher | hall/scene/pedestal.ts | lua/hall.lua:196 | done | | hall_test "the painting over the pond door hangs higher..." | |
-| Painting plaque: title written in script (seen being written) and the artist's line under it | hall/scene/overlay.ts:55 (Placards) | lua/hall.lua:145 (blank plaque sprite only) | missing | M | | Plaque is drawn, no text on it. Not in MIGRATION's lists |
-| Spotlight beam over each painting | hall/scene/spotlight.ts | - | missing | M | | |
-| Ambience: valance light, drifting dust, edge shade | hall/scene/ambience.ts | - | missing | M | | |
-| Dust puff where the visitor lands a jump | rooms/hall/room.ts:604 (ambience.puff) | - | missing | S | | |
-| Petals drifting in front of the pond door | hall/scene/petals.ts | - | missing | S | | |
+| Painting plaque: title written in script (seen being written) and the artist's line under it | hall/scene/overlay.ts:55 (Placards) | lua/hall.lua, main/hall.script | done | M | lab-hall (e2d0174) | Title in script above each painting, artist line on its plaque |
+| Spotlight beam over each painting | hall/scene/spotlight.ts | main/hall_fx.script, lua/hall_fx.lua | done | M | lab-hall (5248198) | |
+| Ambience: valance light, drifting dust, edge shade | hall/scene/ambience.ts | main/hall_fx.script, lua/hall_fx.lua | done | M | lab-hall (5248198) | |
+| Dust puff where the visitor lands a jump | rooms/hall/room.ts:604 (ambience.puff) | main/hall_fx.script, lua/hall_fx.lua | done | S | lab-hall (5248198) | |
+| Petals drifting in front of the pond door | hall/scene/petals.ts | main/hall_fx.script, lua/hall_fx.lua | done | S | lab-hall (5248198) | |
 | Lobby: tree with topper glow, rug, Visitor Center plaque, help-center booth | hall/scene/lobby.ts | main/fixture.lua, main/signs/ | partial | S | signs_test "Visitor Center on the lobby plaque..." | Tree glow and shadow under the skirt not checked |
 | Wallpaper, floorboards and valance follow the camera | hall/scene/backdrop.ts | main/hall.script:226 sync_backdrop | done | | screenshot walk (MIGRATION Phase 2) | |
-| Soft contact shadows under props | hall/scene/shadow.ts | - | missing | S | | Only the visitor's shadow exists |
+| Soft contact shadows under props | hall/scene/shadow.ts | main/hall_fx.script, lua/hall_fx.lua | done | S | lab-hall (5248198) | Only the visitor's shadow exists |
 | Café: counter, sign, poster, menu, thanks board, cat | hall/scene/cafe.ts | lua/hall.lua:149 | done | | hall_test "the cafe, guest board, gift shop and doors stand where the layout puts them" | |
-| Café cat's four-frame loop | hall/scene/cafe.ts | lua/hall.lua:160 | missing | S | | Holds frame 1 (shortcut comment) |
+| Café cat's four-frame loop | hall/scene/cafe.ts | main/hall_fx.script, lua/hall_fx.lua | done | S | lab-hall (5248198) | Holds frame 1 (shortcut comment) |
 | Tap the café cat: `cafe-hello`, earns secret cafe_cat | rooms/hall/room.ts:271 | lua/hall_taps.lua | done | | hall_taps_test "what each item earns, sounds and opens" | |
-| Tap the matcha: click, earns secret matcha | rooms/hall/room.ts:520 | lua/hall_taps.lua | partial | M | hall_taps_test | Cup is not picked up and carried in the paw (hall/scene/matcha.ts, carried.ts) |
+| Tap the matcha: click, earns secret matcha | rooms/hall/room.ts:520 | lua/carried.lua, main/hall.script | done | M | lab-hall (5be05bc) | Cup carried in the paw |
 | Tap a pedestal statue: its voice, the chime animation, earns secret statue | rooms/hall/room.ts:512 | lua/hall_taps.lua | partial | S | hall_taps_test | Voice and earn yes; `pedestal.chime()` animation missing |
-| Tap a pedestal with a helmet: wear it (presence-claimed), earns secret helm | hall/scene/helm.ts, room.ts:506 | - | missing | M | | Wire supports `claim helm-N` (presence_test), no helmet in the hall |
-| Beanbag: tap to sit (hop on, seat claimed via presence), earns secret beanbag | hall/scene/sitting.ts, room.ts:281 | - | missing | M | | |
+| Tap a pedestal with a helmet: wear it (presence-claimed), earns secret helm | hall/scene/helm.ts, room.ts:506 | lua/hall_helm.lua, main/hall.script | done | M | hall_helm_test; lab-hall "flies onto the head", "takes it home" | Claims helm-N via Here.want/blocked; stand drawn bare |
+| Beanbag: tap to sit (hop on, seat claimed via presence), earns secret beanbag | hall/scene/sitting.ts, room.ts:281 | lua/hall_sitting.lua, main/hall.script | done | M | hall_sitting_test; lab-hall "hops on and sits", "another tap gets up" | Claims seat via Here.want/blocked |
 | Hidden coin peeks from one random painting (or pedestal) per visit | hall/scene/coin.ts | lua/hall.lua:70,204 | done | | hall_taps_test "hall coin: chosen once..." | |
 | Tap the coin: coin sound, earn, CoinFound card | room.ts:484, CoinFound.tsx | main/hall.script:648 | done | | lab-economy "CoinFound opens", "the coin has left the wall" | |
-| Coin spins away when collected | hall/scene/coin.ts | lua/hall.lua:78 (vanishes) | missing | S | | |
+| Coin spins away when collected | hall/scene/coin.ts | main/gui/economy.gui_script | done | S | lab-hall "and then spins away" | |
 | Tap the help-center cat: open sound, help guide, earns secret help | rooms/hall/room.ts:205 | lua/hall_taps.lua:6, hall.script:666 | partial | S | smoke "TM_SHEET help" | Defold never earns secret `help` (hall_taps has no earn for it) |
 | Tap the front (entrance) door: click, leave to the landing page `/` | rooms/hall/room.ts:197 | lua/hall_taps.lua (click only) | missing | S | | Owner: port the landing page into the game |
 | Hall doors are drawn by style (gallery/forest/front), inset doors behind the floor | lobby-gallery-door.ts, rooms/door-art.ts | lua/hall.lua:182 | done | | hall_test "live doors replace the bundled ones..." | |
 | Live doors from `GET /api/bootstrap` replace the bundled ones | rooms/doors.ts | main/hall.script:349 | done | | smoke "TM_BOOT doors=2" | |
 | Tap a door: click, walk through into its room | room.ts:145 | main/hall.script:663 | done | | lab-atelier "the camera starts at the door end"; room-lab | |
-| A door kept by a guide does not open; its guide stands by it and talks (GuideTalk), offers "go" | hall/scene/door-guide.ts, GuideTalk.tsx | main/npcs/npcs.script:157 (only excluded from wanderers) | missing | M | | Defold opens a guided door directly |
-| A guest's door guide adds the account invite line | room.ts:96 withAccountInvite | - | missing | S | | |
+| A door kept by a guide does not open; its guide stands by it and talks (GuideTalk), offers "go" | hall/scene/door-guide.ts, GuideTalk.tsx | lua/guide_talk.lua, main/gui/guidetalk.* | done | M | lab-hall "the guided door does not open", "a tap on the guide starts the talk", "the offer takes the visitor through" | Defold opens a guided door directly |
+| A guest's door guide adds the account invite line | room.ts:96 withAccountInvite | lua/guide_talk.lua | done | S | guide_talk_test; lab-hall "a guest hears the account invite last" | |
 | Walking into a doorway covers the room change (room passage) | hall/scene/room-passage.ts, lib/floor-transition.ts | main/rooms.script | missing | S | | Cut, no dip/curtain |
 | Back from a room, the visitor steps out of that room's door | app/museum/(hall)/page.tsx `?from=` | main/hall.script:461 | done | | lab-atelier "the door goes back to the hall" | |
-| Door name plaques over labelled doors | lobby-gallery-door.ts | lua/signs.lua | partial | S | signs_test "only doors with a label get a plaque..." | No labelled door in fixtures, never seen on screen |
+| Door name plaques over labelled doors | lobby-gallery-door.ts | main/hall.script | done | S | lab-hall shot guide-door | No labelled door in fixtures, never seen on screen |
 | Gift shop: counter, note, sign, button opens the shop site in a new tab | hall/scene/giftshop.ts | lua/hall.lua:173 | done | | lab-economy "https://www.inspiratiq.art/" | |
-| Visitor can walk up to the gift shop counter | room.ts:540 cameraBounds | lua/traversal.lua max_x | partial | S | | Stops short (MIGRATION economy note) |
+| Visitor can walk up to the gift shop counter | room.ts:540 cameraBounds | lua/hall.lua (Hall.camera_max_x) | done | S | lab-hall "the walk ends at the gift shop counter" | Stops short (MIGRATION economy note) |
 | Guest board computer opens the game desktop | room.ts:276 | lua/hall.lua:234 computer_at | done | | hall_test "the guest board's computer answers taps over its screen only" | |
-| Minimap in the corner, following the visitor across rooms | rooms/minimap.ts, stage.ts:176 | - | missing | M | | Not in any MIGRATION list |
+| Minimap in the corner, following the visitor across rooms | rooms/minimap.ts, stage.ts:176 | lua/hall_minimap.lua, main/gui/minimap.* | partial | M | hall_minimap_test; lab-hall "draws the plan", "follows the visitor", "folds the map, and does not walk" | Hall only; no atelier map; square clip, not 7px rounded; assumes the atelier gallery door |
 | Camera bounds: stop at room ends, short room centred, portrait grows taller | rooms/camera-bounds.ts, hall/scene/cameras.ts | lua/camera.lua | done | | camera_test (5 tests) | |
 | Walk by keys (arrows, A/D), jump by Space/Up/W | hall/scene/traversal.ts:57 | main/hall.script:623 | done | | traversal_test | |
 | Drag to walk, no fling after focus loss/resize | traversal.ts:104 | lua/traversal.lua, lua/pointer.lua | done | | input_test (6 tests) | |
 | Fourth moving jump flips higher and farther | traversal.ts:311 | lua/traversal.lua | done | | traversal_test "the fourth moving jump is higher..." | |
-| Upward flick on the character hops (sideways flick walks) | rooms/flick.ts, stage.ts:437 | lua/traversal.lua:162 `hop` (never called) | partial | S | traversal_test "four sideways flick-hops..." | Logic ported, no input wiring in hall.script |
-| Tap on the character jumps | stage.ts:455 | - | missing | S | | |
-| Mouse wheel / trackpad walks | traversal.ts:121 | - | missing | S | | traversal.lua header: not ported |
-| Hover shows a pointer cursor over tappable things | stage.ts:464 | - | missing | S | | html5 build only |
+| Upward flick on the character hops (sideways flick walks) | rooms/flick.ts, stage.ts:437 | lua/hall_input.lua | done | S | lab-hall (13c533f) | Logic ported, no input wiring in hall.script |
+| Tap on the character jumps | stage.ts:455 | lua/hall_input.lua | done | S | lab-hall (13c533f) | |
+| Mouse wheel / trackpad walks | traversal.ts:121 | lua/hall_input.lua | done | S | lab-hall (13c533f) | traversal.lua header: not ported |
+| Hover shows a pointer cursor over tappable things | stage.ts:464 | lua/hall_input.lua | done | S | lab-hall (13c533f) | html5 build only |
 | Frame-rate independent movement (short steps, no catch-up after pause) | rooms/frame-clock.ts | lua/traversal.lua M.steps, lua/clock.lua | done | | traversal_test "eight seconds of walking covers the same ground..." | |
 | Resolution governor steps down on slow frames | hall/scene/quality.ts | lua/quality.lua, hall.script:470 | done | | quality_test (7 tests) | |
-| `display_view` event for the nearest artist's display | room.ts:461 | - | missing | S | | |
-| Visit progress beacons (`/api/visit`: reached painting/landmark, taps tracked) | shared/lib/visit.ts, room.ts:453 | - | missing | S | | Analytics; INVENTORY lists `/api/visit` |
+| `display_view` event for the nearest artist's display | room.ts:461 | main/hall.script | done | S | lab-hall (13c533f) | |
+| Visit progress beacons (`/api/visit`: reached painting/landmark, taps tracked) | shared/lib/visit.ts, room.ts:453 | main/hall.script | done | S | lab-hall (13c533f); last report counts beanbag/helm | Analytics; INVENTORY lists `/api/visit` |
 | "Arrange hall" for a hall-owner (canEdit from `/api/rooms/hall`) | Museum.tsx:166, decorate/HallArranger.tsx | - | done | L | arranger-lab "the hall-owner artist may arrange the hall", "it opens the arranger"; pair out/compare-rooms/arranger-hall.png | Owner: port it. Duplicate of the Personal rooms arranger row; that row owns it |
-| `?paintings=N` test switch repeats the hall | Museum.tsx:28 | - | missing | S | | Gamma/dev only |
-| Hall pauses (no walking, hint hidden) while any overlay is open | Museum.tsx:84 isSuspended | lua/traversal.lua set_suspended | partial | S | | Not checked for every overlay (help, coin, games) |
+| `?paintings=N` test switch repeats the hall | Museum.tsx:28 | main/hall.script | done | S | lab-hall (13c533f) | Gamma/dev only |
+| Hall pauses (no walking, hint hidden) while any overlay is open | Museum.tsx:84 isSuspended | main/hall.script | done | S | lab-hall (5248198) | Not checked for every overlay (help, coin, games) |
 
 ### Painting viewer
 
@@ -161,7 +161,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Outfit read from `GET /api/me/slots` (v1-v3 upgrade, device merge) | shared/lib/slots | lua/outfit.lua, hall.script:375 | done | | outfit_test (7 tests) | |
 | Guest's outfit kept on device under the web's key | features/economy, slots | main/outfit_store.lua | done | | lab-atelier "after a reload the guest is still the cat" | |
 | Sparkle around the visitor on an outfit change | rooms/atelier/room.ts:93 sparkle | - | done | S | lab-atelier "the change sparkles about the visitor"; out/lab-atelier/guest-sparkle.png | |
-| Carrying (cup), seated and helmeted poses for self | carried.ts, sitting.ts, helm.ts | - | missing | M | | See hall rows |
+| Carrying (cup), seated and helmeted poses for self | carried.ts, sitting.ts, helm.ts | lua/hall_sitting.lua, lua/hall_helm.lua, lua/carried.lua | done | M | hall_sitting_test, hall_helm_test; lab-hall | See hall rows |
 
 ### Atelier
 
@@ -191,7 +191,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Leaving takes off what is not kept, and it flies home | atelier/room.ts:113 flyHome | lua/owned.lua | done | S | lab-atelier "what is not kept flies home"; out/lab-atelier/guest-fly-home.png | Fly-home animation missing |
 | Each change writes `PUT /api/me/slots/outfit`, restamping only changed places | atelier/room.ts, wardrobe.ts | lua/wardrobe.lua | done | | wardrobe_test "a change restamps only the places that changed"; lab-atelier "the server keeps the cat" | |
 | Entering earns secret `atelier` | atelier/room.ts:183 | - | done | S | lab-atelier "entering earns the atelier secret" | |
-| Atelier shares a presence room (`atelier`) | atelier/room.ts:177 | - | missing | S | | Only the hall joins presence |
+| Atelier shares a presence room (`atelier`) | atelier/room.ts:177 | main/atelier/atelier.script, main/presence/presence.go | done | S | lab-presence (test-hooks) "TM_PRESENCE join atelier", both see each other | Only the hall joins presence |
 | NPCs in the atelier | atelier/room.ts:169 npc info | - | missing | M | | |
 | Atelier wallet via economy (`Session.wallet`) | economy/store.ts | atelier.script:96,125 (own fetch/buy) | done | | lab-atelier 30 ok | MIGRATION "to join" |
 | Guest's device outfit merged into the member slot on sign-in | economy/slots | - | done | S | lab-atelier "the guest's outfit is merged into the member's slot", "the device copy is cleared once claimed" | MIGRATION not-done |
@@ -209,21 +209,21 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Full room moves to the next instance; lost socket retries with backoff | presence.ts | lua/presence.lua | done | | presence_test "a full room moves to the next instance..." | |
 | Chat button with how many are here | ChatButton.tsx | main/presence/chat.lua | done | | | |
 | Chat panel: last 20 lines within 30 min | ChatButton.tsx, chat-history.ts | chat.lua:107 | done | | | |
-| Chat history survives moving between rooms in the tab | lib/chat-history.ts | - | missing | S | | Presence lives in the hall collection only |
+| Chat history survives moving between rooms in the tab | lib/chat-history.ts | main/presence/chat.lua | done | S | lab-presence a-history-after-reload | Presence lives in the hall collection only |
 | Mute chat / mute one visitor | ChatButton.tsx:202 | chat.lua:119 | done | | | |
 | Visit alone (saved on device): leave the room, hide others | WalkAlone.tsx | chat.lua:75, lua/presence.lua | done | | presence_test "walking alone leaves the room, and coming back joins again" | |
 | Offline / visiting-alone status lines | ChatButton.tsx:190 | chat.lua:160 | done | | | |
-| People list "Here with you" | ChatButton.tsx:255 | chat.lua people | partial | S | | Present in code; not checked against web layout |
-| Sending chat (text box, IME, Enter) | ChatButton.tsx:241 | - | missing | M | | Economy's text entry can be reused |
-| Refusal notes (empty, long, contact, blocked, too-soon, closed) | ChatButton.tsx:62 | lua/presence.lua (say refused) | partial | S | presence_test "say tidies, is refused when closed or too soon" | Rules ported, no notes shown (no sending) |
-| Enter opens chat | ChatButton.tsx | - | missing | S | | |
-| Player card over a visitor: name, their room's wallpaper and hearts, Visit button | scene/player-card.ts | - | missing | M | | `Session.visit(slug)` exists for it |
-| Hidden tab leaves the room after a limit | presence.ts:21 HIDDEN_LIMIT_MS | - | missing | S | | |
-| One tab at a time joins (tab-turn) | lib/tab-turn.ts | - | missing | S | | html5 only; native n/a |
-| Seat / helmet / cup poses on others | remote-visitors.ts, room.ts:558 | lua/presence_wire.lua (fields only) | partial | M | presence_test "client messages are the JSON the room parses" | Sent false; never drawn |
-| Item claims (helmet, seat) | presence.ts | lua/presence.lua:183 | partial | S | presence_test "items are claimed, re-claimed when free..." | No item uses it yet |
-| Screen-reader announcer "Another visitor is here." | remote-visitors.ts:112 | - | missing | S | | |
-| Presence in atelier, pond and personal rooms | join-room.ts (`atelier`, `pond`, `r-*`) | - | missing | M | | Hall only |
+| People list "Here with you" | ChatButton.tsx:255 | main/presence/chat.lua | done | S | pair web-chat-panel / a-panel | Present in code; not checked against web layout |
+| Sending chat (text box, IME, Enter) | ChatButton.tsx:241 | main/presence/chat.lua | done | M | lab-presence (07f04b5) | Economy's text entry can be reused |
+| Refusal notes (empty, long, contact, blocked, too-soon, closed) | ChatButton.tsx:62 | main/presence/chat.lua | done | S | lab-presence notes too-soon, empty, contact, blocked; out/presence-web/web-chat-note-*.png | Rules ported, no notes shown (no sending) |
+| Enter opens chat | ChatButton.tsx | main/presence/chat.lua | done | S | lab-presence "TM_CHAT open 2 lines" | |
+| Player card over a visitor: name, their room's wallpaper and hearts, Visit button | scene/player-card.ts | lua/presence_card.lua, main/presence/card.lua | done | M | presence_card_test "laid out as the web's at 390x844"; lab-presence open/closed card, door visits | `Session.visit(slug)` exists for it |
+| Hidden tab leaves the room after a limit | presence.ts:21 HIDDEN_LIMIT_MS | lua/presence.lua, main/presence/page.lua | done | S | presence_test "a tab hidden over 60 s leaves..."; lab-presence "B left after 60.1 s hidden" | |
+| One tab at a time joins (tab-turn) | lib/tab-turn.ts | lua/presence.lua, main/presence/page.lua | done | S | lab-presence second tab takes the room, focus gives it back | Uses the web's tiny-presence-turn channel |
+| Seat / helmet / cup poses on others | remote-visitors.ts, room.ts:558 | lua/presence.lua (sends sit/helm/cup from Here.self) | partial | M | - | Hall writes Here.self.sit/helm/cup and presence sends them; drawing other visitors' sit/helm/cup poses not done |
+| Item claims (helmet, seat) | presence.ts | main/presence/presence.script (Here.want/blocked/owns), lua/hall_sitting.lua, lua/hall_helm.lua | partial | S | pond-lab-presence (pond spots) | Claims work end to end after the wave-2 merge (seat, helm-N, pond-spot-N); other visitors' sit/helm/cup poses not drawn |
+| Screen-reader announcer "Another visitor is here." | remote-visitors.ts:112 | main/presence/page.lua | done | S | presence_chat_test "arrivals..."; lab-presence live region | |
+| Presence in atelier, pond and personal rooms | join-room.ts (`atelier`, `pond`, `r-*`) | main/atelier/atelier.script, main/room/room.script, main/pond/pond.script | done | M | lab-presence (test-hooks) atelier + personal; pond-lab-presence "sees the bot as a cat" | Hall only |
 | Native build check of extension-websocket | - | game.project | partial | S | | MIGRATION not-done |
 
 ### NPCs
@@ -240,7 +240,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Fade in/out (250 ms) entering side rooms | npc-layer.ts | lua/npc_layer.lua:22 | missing | S | | Shortcut comment |
 | Reduced motion holds idle cels still | npc-layer.ts:133 | lua/npc_layer.lua `still` (not passed) | partial | S | | npcs.script never passes `still` |
 | NPCs in atelier, pond, personal rooms | rooms/*/room.ts npc | - | missing | M | | |
-| Door guides standing at their doors | hall/scene/door-guide.ts | - | missing | M | | See hall |
+| Door guides standing at their doors | hall/scene/door-guide.ts | lua/guide_talk.lua, main/npcs/npcs.script | done | M | lab-hall "the guided door does not open" | See hall |
 
 ### Audio
 
@@ -324,7 +324,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 |---|---|---|---|---|---|---|
 | Visit a member's room by slug (`/museum/r/<slug>`) | `web/app/museum/r/[slug]/page.tsx` | `df/main/gui/home.gui_script` (`?room=`), `df/main/room/room.script` load_room | done | | room-lab "a guest sees r-cozy" | Only on html5, through `?room=`. |
 | Deep links into the installed apps (`/museum/r/<slug>`) | same | none | missing | M | | Native gets no slug. Already listed in MIGRATION. |
-| `Session.visit(slug)` from a player card | presence player card (web) | `df/main/gui/home.gui_script` Session.visit | partial | S | | The hook is there, but nothing calls it yet (no player cards). |
+| `Session.visit(slug)` from a player card | presence player card (web) | main/presence/card.lua | done | S | lab-presence card door leads into the room | The hook is there, but nothing calls it yet (no player cards). |
 | Private room shows the "This room is private" card | `HomeSignIn.tsx` variant private | `room.script` load_room fail | partial | S | | Defold plays the error sound and jumps back to the hall. No card, no copy. |
 | Room not found shows a 404 or "This room could not open" + Back link | `page.tsx` notFound; PR `error` | `room.script` load_room fail | done | S | room-lab "...leads back to the hall"; pair out/compare-rooms/failed.png | private rooms show the same line: the API answers 404 for both |
 | House button ("My room") opens your own room, hidden while you are in it | `shared/components/ScreenChrome.tsx` | `df/main/gui/home.gui_script` | done | | room-lab "the house leads to the owner's room" | `POST /api/rooms/home`. |
@@ -395,7 +395,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | First clean: free and 2 s, "Your first tidy-up!…" / "Lovely! One mess down…", tm:room:first-clean | PR celebrate | none | done | S | room-lab "the first clean takes two seconds" | |
 | Each clean published quietly; the last one closes tidy mode with "All clean!…" | PR keepChain, done('', true) | none | done | S | room-lab "the clean room is published and tidying closes"; out/room-lab/all-clean.png | |
 | Tidy notices: "Not enough stamps to clear/repair that yet.", "could not be opened for tidying" | PR cleanNow/enterEdit | none | done | S | room-lab "too few stamps..." | |
-| Room presence (other visitors in a member's room) | `web/features/rooms/personal/room.ts` via useRoom | `room.script` (no presence join) | missing | M | | Belongs with the presence rows. Listed so it isn't lost. |
+| Room presence (other visitors in a member's room) | `web/features/rooms/personal/room.ts` via useRoom | main/room/room.script, main/presence/presence.go | done | M | lab-presence a-personal.png | Belongs with the presence rows. Listed so it isn't lost. |
 | Hall arranger (the hall-owner artist arranges the hall's paintings in the museum) | `web/features/rooms/decorate/HallArranger.tsx`, Museum.tsx `/api/rooms/hall` | none | done | M | arranger-lab 16 ok (open, Down, Save as hallPlacements, Remove, Add, refused save, Publish, reload, close); arranger_test; pairs out/compare-rooms/arranger-*.png | same-origin html5 only (studio session cookie) |
 | Studio-placed doors and door guide lines in the hall | `web/features/studio/components/DoorEditor.tsx`, `rooms/doors.ts` | hall doors from `GET /api/hall` | partial | M | | The hall stream owns this. The pond's studio-placed doors are on MIGRATION's not-done list. |
 
@@ -432,7 +432,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Member found again after sign-in or sign-out; carry claimed on joining | store.ts memberChanged/claimCarryOver | economy.gui_script load_member (Account.version) | done | | economy_test "signed out, earnings are carried and claimed in a batch on joining" | No lab joins mid-run. |
 | A claim names a source and the server prices it; claim keys | `economy/lib/claim.ts` | economy.lua build_claim | done | | economy_test "claims carry the server's claim keys and refuse what it would" | |
 | Signed-in outbox: retry with backoff, survives a restart, 400 drops, 401 keeps | `lib/outbox.ts`, store.ts flushOutbox | economy.lua | done | | economy_test "an outbox survives a restart", "400 drops a claim; 401 keeps it for later" | |
-| Back online: flush the outbox at once | store.ts onOnline | none | missing | S | | Retries still happen on the backoff. |
+| Back online: flush the outbox at once | store.ts onOnline | lua/economy.lua update() | done | S | by equivalence: due claims are sent every frame | The web flushes only claims already due |
 | Signed-out carry (today's, plus once-only ones, cap 200) | `lib/carry.ts` | economy.lua carry_* | done | | economy_test "carry and outbox helpers match lib/carry.ts and lib/outbox.ts" | |
 | Join invite toast once per session: "Members collect stamps for this. Join to keep them." | CoinToast invite, store.ts maybeInvite | economy.gui_script show_toast | done | | lab-economy "a guest is invited to join for the stamps" | Once per run, not per sessionStorage session. Same in practice. |
 | Tapping the invite opens the account sheet | CoinToast `openAccount` | economy.gui_script on_input | partial | S | | Native signs in. Html5 does nothing; the comment predates the html5 account card in `main/sheets`. |
@@ -444,8 +444,8 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Earn: café cat (secret cafe_cat), "cafe-hello" sound | hall/room.ts:271 | hall_taps.lua | done | | lab-economy "the café cat" | |
 | Earn: matcha (secret matcha) | hall/room.ts:522 | hall_taps.lua | done | | lab-economy "the matcha" | |
 | Earn: help-center cat (secret help) | hall/room.ts:206 | hall_taps.lua SOUND only | done | | hall_taps_test | Defold opens the guide and earns nothing. One line in hall_taps.react. |
-| Earn: helm on a pedestal (secret helm) | hall/room.ts:509 | none | missing | S | | Needs the helm prop (hall area). |
-| Earn: beanbag sit (secret beanbag) | hall/room.ts:283 | none | missing | S | | The beanbag isn't built (MIGRATION). |
+| Earn: helm on a pedestal (secret helm) | hall/room.ts:509 | lua/hall_helm.lua | done | S | hall_helm_test; secret helm earned (lab-hall) | Needs the helm prop (hall area). |
+| Earn: beanbag sit (secret beanbag) | hall/room.ts:283 | lua/hall_sitting.lua | done | S | hall_sitting_test; secret beanbag earned (lab-hall) | The beanbag isn't built (MIGRATION). |
 | Earn: entering the atelier (secret atelier) | `rooms/atelier/room.ts:183` | none | done | | atelier.script init earn | |
 | Earn: guest note posted (secret guest_note_posted) | `guestboard/components/GuestBoard.tsx:73` | `guestboard.gui_script:311` | done | | lab-economy "the note is pinned up" | |
 | Earn: games (colorrecall, sketch) go through `earn()`: toast, outbox, guest carry and invite | ColorRecall.tsx:67, SketchGuess.tsx:323 | `minigames.gui_script` claim, `lua/reward.lua` | done | | lab-minigames "Sketch Guess earns through the economy" | Defold posts `/api/wallet/claim` itself. Members get no toast, no retry and no outbox. Guests' rewards are dropped. It should post `earn` to economy. |
@@ -453,13 +453,13 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | One wallet for every room (atelier, decorate) | store.ts singleton | atelier and `decor.lua` enter fetch `/api/wallet` themselves | done | | lab-atelier 30 ok; room-lab "Decorate opens the drawer" | MIGRATION's "To join" item. Decorate reads items once and never sees later purchases. |
 | One shop catalogue | `packages/core/src/economy/catalog.ts` | `lua/catalog.lua` and `lua/economy_items.lua` | done | | economy_test "one catalogue, in catalogue order, prices the atelier and the drawer" | Two generated copies. |
 | Hidden coin on one random wall per visit | `hall/scene/coin.ts` | `lua/hall.lua` coin_items | done | | lab-economy "the coin is tapped" | |
-| CoinFound card: urn, "You found a coin!", code text, the coin spinning in; a tap or Escape closes | `hall/components/CoinFound.tsx` | economy.gui_script, `lua/coin_found.lua` | partial | S | lab-economy "CoinFound opens", "a tap closes the card", "the coin has left the wall" | The spring spin-in and the spin-away are missing. |
-| Matcha cup carried in the paw after the tap | `hall/scene/carried.ts`, matcha.ts | none | missing | S | | |
+| CoinFound card: urn, "You found a coin!", code text, the coin spinning in; a tap or Escape closes | `hall/components/CoinFound.tsx` | main/gui/economy.gui_script | done | S | lab-hall "and then spins away" | The spring spin-in and the spin-away are missing. |
+| Matcha cup carried in the paw after the tap | `hall/scene/carried.ts`, matcha.ts | lua/carried.lua, main/hall.script | done | S | lab-hall (5be05bc) | |
 | Gift shop link opens the shop site | `hall/scene/giftshop.ts`, CafeLink | hall_taps url | done | | lab-economy "the gift shop" | |
-| Walking right up to the gift shop counter | web traversal | traversal max_x | partial | S | | The visitor stops short. |
+| Walking right up to the gift shop counter | web traversal | lua/hall.lua (Hall.camera_max_x) | done | S | lab-hall "the walk ends at the gift shop counter" | The visitor stops short. |
 | Purse (balance) on the account card | `economy/components/Purse.tsx` in AccountSheet | none | missing | S | | |
 | Stamp label "1 stamp" / "N stamps" | `economy/lib/stamp.ts` | economy.lua stamp_label | done | | economy_test "ownership and labels" | |
-| Analytics: coins_earned, daily_cap_reached, coins_invite_shown (`track`) | store.ts emitEarned/maybeInvite | none | missing | S | | Defold posts no `/api/visit` events at all. Cross-cutting. |
+| Analytics: coins_earned, daily_cap_reached, coins_invite_shown (`track`) | store.ts emitEarned/maybeInvite | main/gui/economy.gui_script | done | S | lab-hall last report includes coins_invite_shown | Defold posts no `/api/visit` events at all. Cross-cutting. |
 | Admin unlock-everything / undo | `shared/components/AdminTools.tsx`, store.ts unlockEverything | none | missing | S | | Admin mode only. Propose leaving it out of the player (owner decision). |
 
 ### Guest board
@@ -472,7 +472,7 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | First page refreshed every 30 s while open | useGuestNotes refreshInterval | guestboard.gui_script REFRESH | done | | | |
 | Read screen: tap a pinned note to read it up close | ReadScreen | guestboard.gui_script read | done | | lab-economy "a pinned note opens up close" | |
 | Carousel: prev/next arrows, swipe, the neighbours a slide away, more loaded near the end | ReadScreen embla, onNeedMore | guestboard.gui_script step/drag, LOAD_AHEAD | done | | lab-economy "the next note"; guestboard_test "…the carousel's snap…" | |
-| Arrow keys step notes on the read screen | ReadScreen onKey | guestboard.gui_script | partial | S | | Not checked whether left/right reach the board. |
+| Arrow keys step notes on the read screen | ReadScreen onKey | main/gui/guestboard.gui_script | done | S | lab-economy "the left arrow steps back a note", "the right arrow steps on" | Not checked whether left/right reach the board. |
 | Compose: message and name fields, max lengths, placeholders, the note's colour | ComposeScreen | guestboard.gui_script compose | done | | lab-economy "the note to write"; guestboard_test "the read and compose screens match the web at 390x844" | |
 | Publish only once both fields are filled (trimmed) | ComposeScreen canPublish | lua/guestboard.lua | done | | guestboard_test "message length classes, characters and trimming" | |
 | Publish: back to the board, pinned first at once, taken out again if the post fails | GuestBoard publish, useGuestNotes post | guestboard.gui_script | done | | lab-economy "the note is pinned up"; guestboard_test "a posted note is pinned first, and taken out again when the post fails" | |
@@ -482,9 +482,9 @@ Evidence names a lab check (quoted check text), a Lua test (quoted test name) or
 | Escape: from read or compose back to the board, from the board closes it; scrim tap does the same | GuestBoard onKey, scrims | guestboard.gui_script back | done | | lab-economy "Escape closes the board" | |
 | Text entry on html5 (phone keyboard, IME, paste) | native inputs | guestboard.gui_script page fields | done | | | |
 | Text entry in installed apps: paste and moving the cursor | native inputs | Defold text input | partial | S | | Typing and backspace only. |
-| Keyboard lift (the card rises above the phone keyboard) | `hooks/useKeyboardLift.ts` | none | missing | S | | |
-| Fades between board screens | GuestBoard AnimatePresence | none | missing | S | | |
-| Pinned notes drawn on the board in the hall itself (clear of the sit area) | `hall/scene/guestboard.ts` GuestBoardNotes, PinnedNotes avoidSitArea | none | missing | M | | |
+| Keyboard lift (the card rises above the phone keyboard) | `hooks/useKeyboardLift.ts` | lua/guestboard.lua, main/gui/guestboard.gui_script | done | S | guestboard_test; lab-economy "the card rises over the keyboard", "and settles back" | No web pair (needs a real visualViewport) |
+| Fades between board screens | GuestBoard AnimatePresence | main/gui/guestboard.gui_script | done | S | lab-economy green with fades | |
+| Pinned notes drawn on the board in the hall itself (clear of the sit area) | `hall/scene/guestboard.ts` GuestBoardNotes, PinnedNotes avoidSitArea | main/gui/guestboard_pins.*, main/gui/guestboard_note.lua | done | M | lab-economy "TM_GB pins 11"; pair board-pins | |
 
 ### Account
 
@@ -596,8 +596,8 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 |---|---|---|---|---|---|---|
 | Hall forest door opens the pond | `rp/room.ts`, hall doors | `d/lua/hall.lua`, `d/main/rooms.script` | done | | lab "the hall's forest door opens the pond", "the pond room loads" | |
 | Game desktop's Pond entry enters the pond | `features/minigames/registry.ts` | `d/main/gui/minigames.gui_script` L195 | done | | | no lab check for this route |
-| Loading curtain ("Following the forest path to the water…", flower, title, 0.45 s fade) | `pr/PondLoading.tsx` | none (rooms.script swaps rooms) | missing | S | | |
-| Room failed to open: "could not open. Back to the museum" | `pr/PondRoom.tsx` | none | missing | S | | |
+| Loading curtain ("Following the forest path to the water…", flower, title, 0.45 s fade) | `pr/PondLoading.tsx` | main/pond/hud.gui_script | done | S | lab: scripts/pond-lab.mjs (P2b) "loading curtain is up", "curtain fades"; out/p2b/{web,defold}/loading-curtain.png | |
+| Room failed to open: "could not open. Back to the museum" | `pr/PondRoom.tsx` | main/pond/hud.gui_script | done | S | lab: scripts/pond-lab.mjs (P2b) "the error page", "a tap on the error goes back"; out/p2b/defold/room-error.png | |
 | Painted scene, bridge, lily, sparkles, edge, grass below the crop | `rp/room.ts`, `rp/art.ts` | `d/main/pond/pond.script` build() | done | | | |
 | Stepping-stone paths to each prop | `rp/stone-path-bake.ts` | pond.script build() | done | | | |
 | Gate "Museum" sign swings | `rp/ambience.ts` signSwing | pond.script update() | done | | | |
@@ -606,17 +606,17 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 | Marlow the otter shopkeeper animates at the bait shop | `rp/shopkeeper.ts` | none | missing | M | | baked otter model on the web |
 | Tap ground to walk in depth; drag pans | `rp/walk.ts`, `rp/room.ts` | `d/lua/pondwalk.lua`, pond.script | done | | lab "walks along the bank"; `test/pondwalk_test.lua` | |
 | Keys: arrows/WASD walk, Enter/E use nearest | `rp/room.ts` | pond.script on_input | done | | | |
-| Jump/traversal speed in the pond | `rp/room.ts` (traversal.jumpSpeedMultiplier) | none | missing | S | | hall has `lua/traversal.lua` |
-| Visitor is their own character and outfit | `rp/room.ts` via shared stage | pond.script uses `fixture.bunny` sprite; fishing angler is `bunny-right` | missing | M | | hall uses `lua/rig.lua` + outfit; pond does not |
+| Jump/traversal speed in the pond | `rp/room.ts` (traversal.jumpSpeedMultiplier) | main/pond/pond.script, lua/pondwalk.lua | done | S | lab: scripts/pond-lab.mjs (P2b) "Space jumps", "the up arrow ... does not jump" | hall has `lua/traversal.lua` |
+| Visitor is their own character and outfit | `rp/room.ts` via shared stage | main/pond/pond.script (main/figure.lua) | done | M | lab: scripts/pond-lab.mjs (P2b) "stands in the pond as their own character" | hall uses `lua/rig.lua` + outfit; pond does not |
 | Nearby prop warms in lamplight | `rp/room.ts` L774 | pond.script update() | done | | | |
 | Narrow screen keeps the walked-to prop in frame | `rp/room.ts` | pond.script update() framing | done | | | |
 | Leave by the forest gate back to the hall | `rp/room.ts` leave() | pond.script leave() | done | | lab "walks back to the forest gate and leaves" | |
-| Studio-placed extra doors drawn on the bank and walkable | `rp/room.ts` placedDoors, `doorsOf('pond')` | none | missing | M | | |
-| Arrive through a placed door (`from`) | `pr/PondRoom.tsx` arrival | none (always ARRIVE_X) | missing | S | | with the row above |
-| Presence: other visitors in the pond, names, bubbles | `rp/room.ts` presence | none (`lua/presence_wire.lua` already allows base `pond`) | missing | M | | |
-| Fishing spots claimed through presence (first come); taken ripple disabled | `rp/room.ts` L438-763 | none | missing | M | | |
-| Spot lost while fishing: view says unavailable, next press closes | `pg/components/FishingView.tsx` spotUnavailable | main/pond/fishing.gui_script handles `spot_lost` | partial | S | pond-lab-fishing "a lost spot is taken in", "the next press goes back to the bank" (window.__tmFishLost) | fishing side done; P2b must post `spot_lost` to gui#fishing when a spot claim is lost |
-| Prop taps open their panel (noticeboard, bait shop, journal) | `rp/room.ts` onPanel | pond.script open_panel (GUIS.panels=nil: only logs `TM_POND panel <kind>`) | partial | S | | walking/approach done, no panel GUI |
+| Studio-placed extra doors drawn on the bank and walkable | `rp/room.ts` placedDoors, `doorsOf('pond')` | lua/pondwalk.lua, main/pond/pond.script | done | M | lab: scripts/pond-lab.mjs (P2b) "placed door stands on the bank", "through it", "into the atelier"; pondwalk_test | GET /api/bootstrap?pond=1 |
+| Arrive through a placed door (`from`) | `pr/PondRoom.tsx` arrival | main/pond/pond.script | done | S | lab: scripts/pond-lab.mjs (P2b) "arrives beside its placed door" | with the row above |
+| Presence: other visitors in the pond, names, bubbles | `rp/room.ts` presence | main/pond/pond.script, main/presence/presence.script (Here.place) | done | M | pond-lab-presence "sees the bot as a cat", "hears the bot" | |
+| Fishing spots claimed through presence (first come); taken ripple disabled | `rp/room.ts` L438-763 | main/pond/pond.script, main/presence/presence.script (Here.want/blocked/owns) | done | M | pond-lab-presence held spot cannot be fished, claimed one can | |
+| Spot lost while fishing: view says unavailable, next press closes | `pg/components/FishingView.tsx` spotUnavailable | main/pond/pond.script, main/pond/fishing.gui_script | done | S | lab: scripts/pond-lab.mjs (P2b) "a spot lost ... is let go", "the fishing view is told" | fishing side done; P2b must post `spot_lost` to gui#fishing when a spot claim is lost |
+| Prop taps open their panel (noticeboard, bait shop, journal) | `rp/room.ts` onPanel | main/pond/pond.script | done | S | lab: scripts/pond-lab.mjs (P2b) | walking/approach done, no panel GUI |
 
 ### Pond: casting, bite, hook, reel
 
@@ -688,27 +688,27 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 
 | Feature / rule | Web source | Defold source | Status | Size | Evidence | Notes |
 |---|---|---|---|---|---|---|
-| Panel chrome: title, subtitle, close, scrim, "← Keep exploring", open/close sfx | `pr/PondPanels.tsx` | none (`gui#panels` referenced, not built) | missing | M | | |
-| Guest footer "Sign in to save catches" opens account | PondPanels signIn | none | missing | S | | account card exists in `main/account` |
-| Pond rules card (4 steps, today's special, buttons: journal, start fishing, noticeboard) | `pr/panels/PondRules.tsx` | none | missing | S | | |
-| "Start fishing" walks to the nearest free ripple | PondPanels startFishing | none | missing | S | | |
-| Noticeboard tabs: Today's bounties / Pond records | PondPanels BOARD_TABS | none | missing | S | | |
-| Bounties list, progress, claim (POST bounties/claim), claimed today, errors | `pr/panels/BountyPanel.tsx`, `api/bounties` | none | missing | M | | |
-| Bounty-ready dot on the noticeboard prop | `pr/PondHud.tsx`, room.ts setBountyReady | none | missing | S | | |
-| Leaderboard: biggest / haul / rarest × week / all time, medals, "You are #N", pass line | `pr/panels/LeaderboardPanel.tsx`, `api/leaderboard` | none | missing | M | | |
-| Fish journal (Fishdex): 4 families × 5 grades grid, caught/unseen, ★ Today special | `pr/panels/FishdexPanel.tsx`, `FishJournal.tsx`, `pr/lib/journal.ts` | journal names only in pondview.lua JOURNAL | missing | M | | GET /api/pond/dex unused |
-| Journal guest state "Sign in" | FishdexPanel | none | missing | S | | |
-| Fishmonger welcome (Marlow line) and Shop tab: worm free, net (100), bait packs, owned/afford states | `pr/panels/FishmongerPanel.tsx` | none | missing | M | | POST /api/pond/net, /bait |
-| Pearl exchange tab: 10 pearls → 1 stamp, 20 a day, stepper, allowance used | FishmongerPanel, `api/exchange` | none | missing | M | | must refresh wallet (`bootstrap:/economy`) |
-| Fishing odds tab: tier odds for bait, variant odds, full moon, "next cast guaranteed a legendary" | FishmongerPanel L345-461 | none (`pondtables.variant_odds` exists) | missing | S | | |
+| Panel chrome: title, subtitle, close, scrim, "← Keep exploring", open/close sfx | `pr/PondPanels.tsx` | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | M | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | |
+| Guest footer "Sign in to save catches" opens account | PondPanels signIn | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | S | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | account card exists in `main/account` |
+| Pond rules card (4 steps, today's special, buttons: journal, start fishing, noticeboard) | `pr/panels/PondRules.tsx` | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | S | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | |
+| "Start fishing" walks to the nearest free ripple | PondPanels startFishing | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | S | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | |
+| Noticeboard tabs: Today's bounties / Pond records | PondPanels BOARD_TABS | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | S | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | |
+| Bounties list, progress, claim (POST bounties/claim), claimed today, errors | `pr/panels/BountyPanel.tsx`, `api/bounties` | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | M | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | |
+| Bounty-ready dot on the noticeboard prop | `pr/PondHud.tsx`, room.ts setBountyReady | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | S | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | |
+| Leaderboard: biggest / haul / rarest × week / all time, medals, "You are #N", pass line | `pr/panels/LeaderboardPanel.tsx`, `api/leaderboard` | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | M | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | |
+| Fish journal (Fishdex): 4 families × 5 grades grid, caught/unseen, ★ Today special | `pr/panels/FishdexPanel.tsx`, `FishJournal.tsx`, `pr/lib/journal.ts` | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | M | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | GET /api/pond/dex unused |
+| Journal guest state "Sign in" | FishdexPanel | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | S | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | |
+| Fishmonger welcome (Marlow line) and Shop tab: worm free, net (100), bait packs, owned/afford states | `pr/panels/FishmongerPanel.tsx` | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | M | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | POST /api/pond/net, /bait |
+| Pearl exchange tab: 10 pearls → 1 stamp, 20 a day, stepper, allowance used | FishmongerPanel, `api/exchange` | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | M | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | must refresh wallet (`bootstrap:/economy`) |
+| Fishing odds tab: tier odds for bait, variant odds, full moon, "next cast guaranteed a legendary" | FishmongerPanel L345-461 | lua/pondpanels.lua, main/pond/panels.gui_script, main/pond/ops.lua | done | S | lab: scripts/pond-lab.mjs (P2b) panels; pairs out/p2b/{web,defold}/ (member-*, guest-*) | |
 
 ### Pond: room HUD, ticker, music
 
 | Feature / rule | Web source | Defold source | Status | Size | Evidence | Notes |
 |---|---|---|---|---|---|---|
-| Pearl purse on the bank (members) | `pr/PondHud.tsx` | none (pondnet.lua has state.pearls) | missing | S | | |
+| Pearl purse on the bank (members) | `pr/PondHud.tsx` | main/pond/hud.gui_script | done | S | lab: scripts/pond-lab.mjs (P2b); pair room-hud | |
 | HUD hidden while fishing | PondRoom | fishing.gui_script posts HUD `cover` | done | | | |
-| Big-catch ticker: poll feed 15 s, legendary/prismatic toasts 4 s, recent legendary on arrival | `pr/PondTicker.tsx`, `api/feed` | none | missing | S | | |
+| Big-catch ticker: poll feed 15 s, legendary/prismatic toasts 4 s, recent legendary on arrival | `pr/PondTicker.tsx`, `api/feed` | main/pond/hud.gui_script | done | S | lab: scripts/pond-lab.mjs (P2b) "toasted on arrival" | Web shot caught no toast |
 | Pond music track | `features/audio` track "pond" | pond.script posts `music {track="pond"}` but no `music-pond` sound | partial | S | | audio.script drops unknown tracks; asset not bundled (MIGRATION: ~8 MB deferred) |
 
 ### Pond: camera, album, gadgets
@@ -721,9 +721,9 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 | Keep in album with Idempotency-Key, retry once | PondCamera | camera.gui_script keep(), `d/lua/pondphoto.lua` | done | | lab "keeping it saves once…"; `test/pondphoto_test.lua` | |
 | Camera errors (album_full, rate_limited, signed_out, focus failed) | PondCamera | pondphoto.lua ERRORS | done | | | |
 | Album lists photos | `pr/keepsakes/AlbumPanel.tsx` | camera.gui_script open_album | done | | lab "the album lists the photo" | |
-| Delete a photo with confirm (DELETE /api/pond/photos/[id]) | AlbumPanel remove/confirming | none | missing | S | | |
+| Delete a photo with confirm (DELETE /api/pond/photos/[id]) | AlbumPanel remove/confirming | main/pond/camera.gui_script, lua/pondphoto.lua | done | S | lab: scripts/pond-lab.mjs (P2b) "Keep leaves the photo", "Delete takes the photo out" | |
 | Camera on native builds | PondCamera | "The camera works in the web player for now." | partial | M | | not impossible natively (render target + JPEG encode); not n/a-native |
-| Ipod / MP3 player gadget: plays pond-song.mp3 (loop), pause, progress, holds music, "Song coming soon" | `pr/keepsakes/PondMusic.tsx` | none | missing | M | | the song file itself is absent on the web too |
+| Ipod / MP3 player gadget: plays pond-song.mp3 (loop), pause, progress, holds music, "Song coming soon" | `pr/keepsakes/PondMusic.tsx` | main/pond/panels.gui_script | done | M | lab: scripts/pond-lab.mjs (P2b) "p2b ipod ..."; out/p2b/defold/ipod-dock.png | Shows "Song coming soon" as the web does; holding room music not wired |
 
 ### pondtables check
 

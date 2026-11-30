@@ -20,6 +20,12 @@ M.RULES = {
 M.ATTEMPTS = 4          -- including the first
 M.BACKOFF = { 0.5, 2, 6 } -- seconds before attempts 2, 3, 4 (a retry-after header wins when longer)
 
+-- A hall page that fails backs off like rooms/hall/room.ts fetchNextSlice: 500 ms doubling per failure,
+-- capped at 10 s, reset by a page that lands. The visitor keeps walking; the page is asked again.
+function M.page_retry_delay(failures)
+  return math.min(10, 0.5 * 2 ^ (tonumber(failures) or 0))
+end
+
 -- The rule for a method and path; [slug] and [id] stand for one path segment.
 function M.rule(method, path)
   if method == "GET" then return "safe" end

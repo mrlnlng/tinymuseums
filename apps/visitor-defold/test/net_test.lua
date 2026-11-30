@@ -94,3 +94,13 @@ test("net: a photo upload with an Idempotency-Key is retried, sending the same k
   calls[2].done(200, '{"photo":{}}')
   eq(result.outcome, "ok")
 end)
+
+test("net: a failed hall page retries in 0.5 s doubling up to 10 s, and a landing page resets it", function()
+  near(Net.page_retry_delay(1), 1, 1e-9)
+  near(Net.page_retry_delay(2), 2, 1e-9)
+  near(Net.page_retry_delay(3), 4, 1e-9)
+  near(Net.page_retry_delay(4), 8, 1e-9)
+  near(Net.page_retry_delay(5), 10, 1e-9)
+  near(Net.page_retry_delay(9), 10, 1e-9)
+  near(Net.page_retry_delay(0), 0.5, 1e-9)
+end)

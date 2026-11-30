@@ -18,9 +18,8 @@ local SPAWN_MIN_MS, SPAWN_SPAN_MS = 40000, 50000
 local DEPARTED_MS = 60000
 local MIN_FLOOR_WIDTH = 2
 local MEET_DISTANCE = 1
+local FADE_MS = 250 -- npc-layer.ts FADE_MS: side rooms fade a face in and out; the hall does not.
 
--- shortcut: the web fades NPCs in and out of side rooms over 250 ms; only the hall (which never fades)
--- exists here, so views appear and vanish at once. Add the fade when NPCs reach the other rooms.
 function M.new(room, rand)
   return setmetatable({ room = room, rand = rand or math.random, residents = {}, wanderers = {}, departed = {},
     started = false, cap = 0, next_spawn = math.huge }, { __index = M })
@@ -28,16 +27,41 @@ end
 
 local function view_of(views, id)
   local v = views[id]
-  if not v then v = { id = id, wave_until = -math.huge, wave_ready = -math.huge }; views[id] = v end
+  if not v then v = { id = id, wave_until = -math.huge, wave_ready = -math.huge, opacity = 0 }; views[id] = v end
   return v
 end
 
+-- A side room's faces appear and disappear over FADE_MS; the hall keeps them fully present.
+local function fade_in(v, now, instant)
+  if instant then
+    v.appear_at, v.fade_out_at, v.opacity = nil, nil, 1
+    return 1
+  end
+  if v.fade_out_at then
+    -- Reappeared mid-fade: carry on from the opacity already on screen (npc-layer.ts).
+    v.appear_at, v.fade_out_at = now - (v.opacity or 0) * FADE_MS, nil
+  elseif not v.appear_at then
+    v.appear_at = now
+  end
+  v.opacity = math.min(1, (now - v.appear_at) / FADE_MS)
+  return v.opacity
+end
+
+-- Returns true once the face has faded out and may be removed.
+local function fade_out(v, now)
+  if not v.fade_out_at then v.fade_out_at, v.fade_from = now, v.opacity or 1 end
+  local left = 1 - (now - v.fade_out_at) / FADE_MS
+  v.opacity = math.max(0, v.fade_from * left)
+  return left <= 0
+end
+
 -- The walk cel follows the distance covered, so a planted foot lands on cel 0 at the stop; standing,
--- the idle timeline runs from when it stopped (cast.ts idleCel).
-function M.cel(view, walk, now_ms, still)
+-- the idle timeline runs from when it stopped (cast.ts idleCel). scale: a figure further back paints a
+-- shorter stride (npc-layer.ts depthScale).
+function M.cel(view, walk, now_ms, still, scale)
   if walk then
     view.idle_since = nil
-    local stride = Cast.member(view.id).stride
+    local stride = Cast.member(view.id).stride * (scale or 1)
     local loops = math.max(1, math.floor(walk.length / math.max(stride, 1e-9) + 0.5))
     local eff = walk.length / loops
     local travelled = math.min(walk.length, math.max(0, walk.done))
@@ -118,6 +142,20 @@ function M:update(f)
   end
 
   local out, neighbours = {}, {}
+  local FLAT = { lift = 0, scale = 1 }
+  if not hall then
+    -- A resident the schedule has moved elsewhere fades out rather than vanishing (npc-layer.ts).
+    local present, leaving = {}, {}
+    for _, s in ipairs(shown) do present[s.id] = true end
+    for id, v in pairs(self.residents) do
+      if not present[id] and not guides[id] and v.last_x then
+        if fade_out(v, now) then leaving[#leaving + 1] = id
+        else shown[#shown + 1] = { id = id, room = self.room, x = v.last_x, facing = v.last_facing, fade = true } end
+      end
+    end
+    for _, id in ipairs(leaving) do self.residents[id] = nil end
+  end
+
   local limit = hall and HALL_MAX_DRAWN or MAX_DRAWN
   local resident_limit = math.min(#shown, limit)
   for i = 1, resident_limit do
@@ -133,16 +171,27 @@ function M:update(f)
     local waving = now < v.wave_until
     if waving and player_x ~= s.x then facing = player_x > s.x and 1 or -1 end
     v.last_x, v.last_facing = s.x, facing
-    local sheet, cel = M.cel(v, s.walk, now, f.still)
-    out[#out + 1] = { id = s.id, x = s.x, facing = facing, sheet = sheet, cel = cel, emote = s.emote or (waving and "👋" or nil) }
+    local d = info.ground and (s.d or 0) or 0
+    local place = info.ground and info.ground.place(d) or FLAT
+    local scale = place.scale or 1
+    local sheet, cel = M.cel(v, (not s.fade) and s.walk or nil, now, s.fade and true or f.still, scale)
+    out[#out + 1] = { id = s.id, x = s.x, facing = facing, sheet = sheet, cel = cel, emote = s.emote or (waving and "👋" or nil),
+      d = d, scale = scale, lift = place.lift or 0, front = info.ground and d < (f.player_d or 0) or nil,
+      opacity = s.fade and v.opacity or fade_in(v, now, hall) }
     neighbours[#neighbours + 1] = { id = s.id, x = s.x, canMeet = false, stopX = s.walk and s.walk.to.x or s.x }
   end
 
   for i = #self.wanderers, 1, -1 do
-    local w = self.wanderers[i].wanderer
+    local view = self.wanderers[i]
+    local w = view.wanderer
     if w.mode == "gone" then
-      table.remove(self.wanderers, i)
-      self.departed[w.id] = now
+      -- The hall never fades a face away; side rooms fade a wanderer out before removing it.
+      if hall or fade_out(view, now) then
+        table.remove(self.wanderers, i)
+        self.departed[w.id] = now
+      else
+        view.fading = true
+      end
     end
   end
 
@@ -186,12 +235,19 @@ function M:update(f)
   local wanderer_limit = math.max(0, limit - resident_limit)
   for i, view in ipairs(self.wanderers) do
     local w = view.wanderer
-    if w.mode ~= "gone" and i <= wanderer_limit then
+    local gone = w.mode == "gone"
+    if (not gone and i <= wanderer_limit) or (gone and view.fading) then
       local walk = (w.mode == "walk" or w.mode == "leave") and w.walk or nil
       local facing = w.facing
       if walk and math.abs(walk.to.x - walk.from.x) > 1e-6 then facing = walk.to.x > walk.from.x and 1 or -1 end
-      local sheet, cel = M.cel(view, walk, now, f.still)
-      out[#out + 1] = { id = w.id, x = w.x, facing = facing, sheet = sheet, cel = cel, emote = w.emote }
+      local d = info.ground and (w.d or 0) or 0
+      local place = info.ground and info.ground.place(d) or FLAT
+      local scale = place.scale or 1
+      local sheet, cel = M.cel(view, walk, now, gone and true or f.still, scale)
+      if not gone then view.last_x, view.last_facing = w.x, facing end
+      out[#out + 1] = { id = w.id, x = w.x, facing = facing, sheet = sheet, cel = cel, emote = w.emote,
+        d = d, scale = scale, lift = place.lift or 0, front = info.ground and d < (f.player_d or 0) or nil,
+        opacity = gone and view.opacity or fade_in(view, now, hall) }
     end
   end
   return out

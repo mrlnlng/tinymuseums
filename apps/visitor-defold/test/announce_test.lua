@@ -1,0 +1,28 @@
+local Announce = require "lua.announce"
+
+test("announce: the web player's status texts, word for word", function()
+  eq(Announce.kept(), "Kept")
+  eq(Announce.sign_in(), "Sign in to keep what you're wearing.")
+  local title, note = Announce.loading("atelier", false)
+  eq(title, "The Costume Atelier"); eq(note, "Threading the needle")
+  title, note = Announce.loading("atelier", true)
+  eq(title, "Tiny Museum"); eq(note, "Back to the collection")
+  title, note = Announce.loading("pond", false)
+  eq(title, "Monets Lily Pond"); eq(note, "Following the forest path to the water…")
+  eq(Announce.guide("The pond is through the forest door."), "The pond is through the forest door.")
+end)
+
+test("announce: the page gets one polite status region, and its text is replaced", function()
+  local script = Announce.script("Kept")
+  ok(script:find("role", 1, true), "the region is a status")
+  ok(script:find("aria-live", 1, true), "the region is polite")
+  ok(script:find("tm%-status") or script:find("tm-status", 1, true), "the region has an id")
+  ok(script:find('textContent="Kept"', 1, true), "the text is set")
+  ok(Announce.script("") ~= Announce.script("Kept"))
+end)
+
+test("announce: the loading curtain's two lines read as one status", function()
+  eq(Announce.loading_text("atelier", false), "The Costume Atelier Threading the needle")
+  eq(Announce.loading_text("atelier", true), "Tiny Museum Back to the collection")
+  eq(Announce.loading_text("pond", false), "Monets Lily Pond Following the forest path to the water…")
+end)

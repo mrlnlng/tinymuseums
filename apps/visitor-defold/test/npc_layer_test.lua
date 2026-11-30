@@ -39,3 +39,21 @@ test("npc layer: a walk lands on cel 0 at each loop; standing runs the idle time
   _, cel = Layer.cel(v, nil, 1700); eq(cel, 1)
   _, cel = Layer.cel(v, nil, 1700, true); eq(cel, 0)
 end)
+
+test("npc layer: a side room fades a face in over 250 ms; the hall draws it at once", function()
+  local info = Places.atelier_info(-3.1, (2497 - 297) / 198 - 0.45)
+  local clock = 1795000000000
+  local atelier = Layer.new("atelier", function() return 0.5 end)
+  local first
+  for i = 0, 80 do
+    local out = atelier:update({ dt = 1 / 4, now = i * 250, clock = clock + i * 250, info = info, player_x = 0 })
+    if #out > 0 then first = out[1]; break end
+  end
+  ok(first, "a resident appeared")
+  eq(first.opacity, 0) -- the first frame appears at opacity 0, then eases to 1
+  local out = atelier:update({ dt = 1 / 4, now = 250, clock = clock + 250, info = info, player_x = 0 })
+  ok(out[1] and out[1].opacity > 0 and out[1].opacity <= 1)
+  local hall = Layer.new("hall", function() return 0.5 end)
+  local hout = hall:update({ dt = 1 / 4, now = 0, clock = clock, info = hall_info(), player_x = 2 })
+  for _, d in ipairs(hout) do eq(d.opacity, 1) end
+end)

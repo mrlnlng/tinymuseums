@@ -14,6 +14,9 @@ local Figure = require "main.figure"
 local Wardrobe = require "lua.wardrobe"
 local Traversal = require "lua.traversal"
 local Here = require "main.presence.here"
+local Motion = require "lua.motion"
+local Announce = require "lua.announce"
+local Audio = require "lua.audio"
 
 local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
 -- E is its own action: as "enter" it would also reach the guest board's native text field.
@@ -112,17 +115,20 @@ local function build(self)
 end
 
 local function animate_ripples(self, now)
+  -- pond room.ts passes its reduced-motion setting to the ambience; the rings hold their still pose.
+  local still = self.motion and Motion.still(self.motion)
+  local clock = still and 0 or now
   for _, r in ipairs(self.ripples) do
     local shown = self.active_spot ~= r.index and spot_free(self, r.index)
     for _, a in ipairs(r.arcs) do
-      local t = ((now - a.delay) % 2.6) / 2.6
+      local t = still and 0 or ((clock - a.delay) % 2.6) / 2.6
       local eased = 1 - (1 - t) * (1 - t) -- ease-out
       local s = 0.55 + 0.6 * eased
-      local alpha = t < 0.25 and 0.95 * (t / 0.25) or 0.95 * (1 - (t - 0.25) / 0.75)
+      local alpha = still and 0.95 or (t < 0.25 and 0.95 * (t / 0.25) or 0.95 * (1 - (t - 0.25) / 0.75))
       go.set_scale(vmath.vector3(s, s, 1), a.id)
       go.set(a.url, "tint.w", shown and alpha or 0)
     end
-    local b = math.sin((now + (r.index - 1) * 0.85) / 2.2 * 2 * math.pi)
+    local b = still and 0 or math.sin((clock + (r.index - 1) * 0.85) / 2.2 * 2 * math.pi)
     go.set_position(vmath.vector3(r.spot.water_x, r.y - 0.0287 * (1 - b) / 2 * 1.15 * 0.3, 0.81), r.bobber_id)
     go.set_rotation(vmath.quat_rotation_z(math.rad(4 * b)), r.bobber_id)
     go.set(r.bobber_url, "tint.w", shown and 1 or 0)
@@ -256,6 +262,9 @@ end
 function init(self)
   msg.post(".", "acquire_input_focus")
   msg.post(AUDIO, "music", { track = "pond" })
+  self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
+  msg.post(AUDIO, "announce", { text = Announce.loading_text("pond") }) -- PondLoading role=status
   local edge = json.decode(sys.load_resource("/assets/pond/edge-right.json"))
   self.edge = { units = edge.units, grass_r = tonumber(edge.grass:sub(2, 3), 16) / 255,
     grass_g = tonumber(edge.grass:sub(4, 5), 16) / 255, grass_b = tonumber(edge.grass:sub(6, 7), 16) / 255 }
@@ -271,6 +280,7 @@ function init(self)
   self.hooks = html5 and Session.hooks
   self.t = Traversal.new()
   msg.post("presence#presence", "join", { room = "pond" }) -- rooms/pond/room.ts presence.key
+  msg.post("npcs#npcs", "npc_room", { room = "pond" }) -- pondRoomInfo
   Here.place = function(d) return W.lift_at(d), W.scale_at(d) end
   -- The visitor is their own character in their outfit (Session.outfit), the bunny sprite until it stands.
   local mine = Session.outfit
@@ -337,7 +347,8 @@ function update(self, dt)
     local keep_right = math.max(right, w:x() + 0.4) + 0.1 - (cx + vw / 2)
     target = keep_right > 0 and keep_right or math.min(0, keep_left)
   end
-  self.framing = self.framing + (target - self.framing) * (1 - math.exp(-dt * 8))
+  -- room.ts: reduced motion keeps the walked-to prop framed without the camera's ease.
+  self.framing = Motion.still(self.motion) and target or self.framing + (target - self.framing) * (1 - math.exp(-dt * 8))
   cx = cx + self.framing
   self.view_x, self.view_y = cx, Camera.center_y(fh)
   Here.camera = { x = cx, y = self.view_y, height = fh }
@@ -348,6 +359,8 @@ function update(self, dt)
   local b = fixture.bunny
   local s = W.scale_at(w:depth())
   if math.abs(w.stride) > 0.05 then self.facing = w.stride > 0 and 1 or -1 end
+  local walking = Audio.walking(w.stride, t.height > 0)
+  if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
   if self.facing ~= self.sprite_facing then
     self.sprite_facing = self.facing
     sprite.play_flipbook("bunny#sprite", self.facing < 0 and b.left or b.anim)
@@ -368,7 +381,9 @@ function update(self, dt)
 
   -- Whatever the visitor walks up to warms in the lamplight; there is no UI to read.
   local near = not busy(self) and not w:walking() and W.nearby_landmark(w:x(), w:depth()) or nil
-  local warmth = 0.45 + 0.35 * math.sin(self.clock * 2.2)
+  local still = Motion.still(self.motion)
+  local t = still and 0 or self.clock
+  local warmth = still and 0.6 or (0.45 + 0.35 * math.sin(self.clock * 2.2))
   for _, l in ipairs(self.landmarks) do
     if l.lm == near then
       go.set(l.url, "tint", vmath.vector4(1, 1 - 0.114 * warmth, 1 - 0.31 * warmth, 1))
@@ -376,9 +391,10 @@ function update(self, dt)
       go.set(l.url, "tint", vmath.vector4(1, 1, 1, 1))
     end
   end
-  go.set(self.sparkles, "tint.w", 0.7 + 0.2 * math.sin(self.clock / 1.7))
+  -- ambience.ts: a still device holds the sparkle at 0.75, the gate's sign at rest.
+  go.set(self.sparkles, "tint.w", still and 0.75 or (0.7 + 0.2 * math.sin(self.clock / 1.7)))
   local sg = self.sign
-  local swing = math.sin(self.clock * 1.25) * 0.045 + math.sin(self.clock * 0.47 + 1) * 0.02
+  local swing = still and 0 or (math.sin(t * 1.25) * 0.045 + math.sin(t * 0.47 + 1) * 0.02)
   go.set_position(vmath.vector3(sg.x + math.sin(swing) * sg.h / 2, sg.y - math.cos(swing) * sg.h / 2, -0.19), sg.id)
   go.set_rotation(vmath.quat_rotation_z(swing), sg.id)
   animate_ripples(self, self.clock)

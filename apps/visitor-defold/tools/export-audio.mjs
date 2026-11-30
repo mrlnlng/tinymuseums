@@ -4,7 +4,7 @@
 // held below clipping, as mono 22.05 kHz 16-bit. Writes main/audio/effects.lua (names) and the .sound files.
 // Music (useBackgroundMusic tracks, SoundProvider.tsx) is encoded to Ogg Vorbis with the system ffmpeg
 // (libvorbis) as assets/audio/music/<track>.ogg, looping, in the "music" group; its level stays in the
-// player (lua/audio.lua MUSIC_MIX). Only the rooms the game has: the hall.
+// player (lua/audio.lua MUSIC_MIX). The hall is bundled; the side-room tracks are html5 page audio.
 // Run from anywhere: node apps/visitor-defold/tools/export-audio.mjs
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -26,10 +26,18 @@ const EFFECTS = {
   unlock: ['audio/ui/unlock.mp3', 0.6], lock: ['audio/ui/lock.mp3', 0.55], 'level-up': ['audio/ui/level-up.mp3', 0.6],
   success: ['audio/ui/success.mp3', 0.55], failure: ['audio/ui/failure.mp3', 0.5], tick: ['audio/ui/tick.mp3', 0.45],
   chat: ['audio/ui/chat.mp3', 0.55], blip: ['audio/ui/blip.mp3', 0.35], transition: ['audio/ui/transition.mp3', 0.5],
+  // useSoundEffects.ts FOOTSTEPS: used as a loop while the visitor walks, not as a one-shot.
+  footsteps: ['audio/sfx-footsteps.mp3', 0.3],
 }
 
-// Track -> file under apps/web/public. Add atelier, pond and room with their rooms.
-const MUSIC = { hall: 'audio/hall.mp3' }
+// The web player's tracks (SoundProvider.tsx HALL/ATELIER/POND/ROOM_TRACK). Only the hall ships inside
+// the bootstrap bundle; the rooms' tracks are copied beside the html5 bundle by scripts/build.sh and
+// played as page audio, so the first download does not grow. The track name is the Audio URL's stem.
+const MUSIC = { hall: 'audio/hall.mp3', atelier: 'audio/atelier.mp3', pond: 'audio/pond.mp3', room: 'audio/room.mp3' }
+// The pond Ipod's song (PondMusic.tsx). Page audio only; it is not part of the engine's archive.
+const SONGS = { 'pond-song': 'audio/pond-song.mp3' }
+// The system ffmpeg is pinned so a re-run writes the same bytes as the checked-in Ogg files.
+const FFMPEG_PIN = '7.1.1'
 
 function wav(samples) {
   const out = Buffer.alloc(44 + samples.length * 2)
@@ -67,6 +75,8 @@ for (const [name, [file, volume, start = 0, end]] of Object.entries(EFFECTS)) {
   writeFileSync(join(app, `main/audio/${name}.sound`), `sound: "/assets/audio/${name}.wav"\ngroup: "effects"\n`)
   rows.push({ name, seconds: samples.length / RATE, held: gain < volume ? `${volume} -> ${gain.toFixed(2)}` : null })
 }
+// The footsteps play as a loop while the visitor walks (useSoundEffects setWalking), not as a one-shot.
+writeFileSync(join(app, 'main/audio/footsteps.sound'), 'sound: "/assets/audio/footsteps.wav"\nlooping: 1\ngroup: "effects"\n')
 // The pond's fishing sounds have no files on the web: pondgame/lib/sfx.ts synthesizes them with Web Audio. The
 // same recipes (oscillators, filtered noise, envelopes, master gain 0.32 * 0.7) render here offline, with a
 // seeded noise so a re-run writes the same bytes. Played as pond-<name>.
@@ -135,20 +145,31 @@ for (const sfx of POND) {
 await browser.close()
 mkdirSync(join(app, 'assets/audio/music'), { recursive: true })
 const ffmpeg = execFileSync('ffmpeg', ['-version'], { encoding: 'utf8' }).split('\n')[0]
+if (!ffmpeg.includes(FFMPEG_PIN)) throw new Error(`ffmpeg ${FFMPEG_PIN} is pinned for bit-exact Ogg; found: ${ffmpeg}`)
+const encode = (file, out) => execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(repo, 'apps/web/public', file), '-map_metadata', '-1', '-fflags', '+bitexact',
+  '-flags:a', '+bitexact', '-ac', '2', '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '2', out])
 for (const [track, file] of Object.entries(MUSIC)) {
   const out = join(app, `assets/audio/music/${track}.ogg`)
-  // Bit-exact and without metadata, so a re-run with the same ffmpeg writes the same bytes.
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(repo, 'apps/web/public', file), '-map_metadata', '-1', '-fflags', '+bitexact',
-    '-flags:a', '+bitexact', '-ac', '2', '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '2', out])
-  writeFileSync(join(app, `main/audio/music-${track}.sound`), `sound: "/assets/audio/music/${track}.ogg"\nlooping: 1\ngroup: "music"\n`)
+  // Bit-exact and without metadata, so a re-run with the pinned ffmpeg writes the same bytes.
+  encode(file, out)
+  if (track === 'hall') writeFileSync(join(app, `main/audio/music-${track}.sound`), `sound: "/assets/audio/music/${track}.ogg"\nlooping: 1\ngroup: "music"\n`)
   console.log(`music ${track}: ${(readFileSync(out).length / 1024).toFixed(0)} KB Ogg (${ffmpeg})`)
 }
+for (const [name, file] of Object.entries(SONGS)) {
+  const out = join(app, `assets/audio/music/${name}.ogg`)
+  encode(file, out)
+  console.log(`song ${name}: ${(readFileSync(out).length / 1024).toFixed(0)} KB Ogg`)
+}
 // One game object holding the audio script and a sound component per effect (main/bootstrap.collection).
+// The rooms' tracks are page audio on html5, so only the hall's sound component is in the archive.
+const BUNDLED = ['hall']
 writeFileSync(join(app, 'main/audio/audio.go'), `components {\n  id: "audio"\n  component: "/main/audio/audio.script"\n}\n` +
   Object.keys(EFFECTS).map((n) => `components {\n  id: "${n}"\n  component: "/main/audio/${n}.sound"\n}\n`).join('') +
-  Object.keys(MUSIC).map((t) => `components {\n  id: "music-${t}"\n  component: "/main/audio/music-${t}.sound"\n}\n`).join(''))
+  BUNDLED.map((t) => `components {\n  id: "music-${t}"\n  component: "/main/audio/music-${t}.sound"\n}\n`).join(''))
 writeFileSync(join(app, 'main/audio/effects.lua'), `-- Generated by tools/export-audio.mjs: the effects main/audio.go can play.\nreturn { ${Object.keys(EFFECTS).map((n) => JSON.stringify(n)).join(', ')} }\n`)
-writeFileSync(join(app, 'main/audio/music.lua'), `-- Generated by tools/export-audio.mjs: the music tracks main/audio.go can play (component music-<track>).\nreturn { ${Object.keys(MUSIC).map((n) => JSON.stringify(n)).join(', ')} }\n`)
+writeFileSync(join(app, 'main/audio/music.lua'), `-- Generated by tools/export-audio.mjs: the tracks main/audio.go bundles (component music-<track>).\nreturn { ${BUNDLED.map((n) => JSON.stringify(n)).join(', ')} }\n`)
+writeFileSync(join(app, 'main/audio/music_web.lua'), `-- Generated by tools/export-audio.mjs: the tracks the html5 page fetches as audio/music/<track>.ogg.\nreturn { ${Object.keys(MUSIC).filter((t) => !BUNDLED.includes(t)).map((n) => JSON.stringify(n)).join(', ')} }\n`)
+writeFileSync(join(app, 'main/audio/song_web.lua'), `-- Generated by tools/export-audio.mjs: the pond Ipod's page-audio song.\nreturn { ${Object.keys(SONGS).map((n) => JSON.stringify(n)).join(', ')} }\n`)
 const bytes = rows.reduce((a, r) => a + 44 + Math.round(r.seconds * RATE) * 2, 0)
 console.log(`${rows.length} effects, ${(bytes / 1024).toFixed(0)} KB of WAV`)
 for (const r of rows.filter((r) => r.held)) console.log(`  ${r.name}: volume ${r.held} (held below clipping)`)

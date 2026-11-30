@@ -20,6 +20,9 @@ local Site = require "main.site"
 local Account = require "main.account"
 local Figure = require "main.figure"
 local OutfitStore = require "main.outfit_store"
+local Motion = require "lua.motion"
+local Announce = require "lua.announce"
+local Audio = require "lua.audio"
 local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
@@ -80,21 +83,28 @@ end
 
 local function update_scenery(self, dt)
   self.clock = (self.clock or 0) + dt
-  local fade = math.min(1, dt / 0.25)
+  -- atelier.ts: reduced motion makes a piece's fade instant and holds the glints' twinkle.
+  local still = Motion.still(self.motion)
+  local t = still and 0 or self.clock
+  local fade = still and 1 or math.min(1, dt / 0.25)
   for _, p in ipairs(self.pieces) do
     local target = worn_on_stand(self, p.id) and 0 or 1
     p.shown = p.shown + (target - p.shown) * fade
     go.set(p.url, "tint.w", p.shown)
   end
   for _, b in ipairs(self.beacons) do
-    local o, k = Atelier.beacon(self.clock)
+    local o, k = Atelier.beacon(t)
+    -- museum.css: reduced motion holds the beacon at opacity 0.55, without its pulse.
+    if still then o, k = 0.55, 1 end
     go.set(b.sprite.url, "tint.w", glinting(self, b.key) and o or 0)
     go.set(b.sprite.url, "size", vmath.vector3(b.w * k, b.h * k, 0))
   end
   for _, g in ipairs(self.glints) do
     local on = glinting(self, g.key)
     for _, s in ipairs(g.stars) do
-      local o, k, turn = Atelier.star(self.clock + s.delay)
+      local o, k, turn = Atelier.star(t + s.delay)
+      -- museum.css: reduced motion holds every star at opacity 0.7 and scale 0.7, unrotated.
+      if still then o, k, turn = 0.7, 0.7, 0 end
       go.set(s.url, "tint.w", on and o or 0)
       go.set(s.url, "size", vmath.vector3(s.size * k, s.size * k, 0))
       go.set_rotation(vmath.quat_rotation_z(-turn), s.id)
@@ -181,7 +191,11 @@ local function wear(self, look, change)
   self.visitor:wear(self.look)
   self.reflection:wear(self.look)
   msg.post(KEEPS, "look", self.look)
-  if change then play(CHANGE_SOUND[change]); msg.post(KEEPS, "sparkle") end -- room.ts onChange
+  if change then
+    play(CHANGE_SOUND[change])
+    -- room.ts sparkle: a still device gets no burst.
+    if not Motion.still(self.motion) then msg.post(KEEPS, "sparkle") end
+  end
   probe("TM_ATELIER wear " .. look_line(self.look))
   save(self, doc)
 end
@@ -237,7 +251,7 @@ local function pose_slides(self, dt, css_w, css_h)
   local clip = { g.x * scale, (css_h - g.y - g.h) * scale, (g.x + g.w) * scale, (css_h - g.y) * scale }
   local centre = L.reflection.x + L.reflection.w / 2
   for _, s in pairs(self.slides) do
-    s.t = st.drag ~= 0 and SLIDE_S or math.min(SLIDE_S, s.t + dt)
+    s.t = (st.drag ~= 0 or Motion.still(self.motion)) and SLIDE_S or math.min(SLIDE_S, s.t + dt)
     local p = s.t / SLIDE_S
     local e = 1 - (1 - p) ^ 5
     s.x, s.alpha = s.from + (s.to - s.from) * e, s.from_a + (s.to_a - s.from_a) * p
@@ -300,6 +314,11 @@ function init(self)
   self.pointer = Pointer.new()
   self.lo, self.hi = Atelier.camera_bounds()
   msg.post("presence#presence", "join", { room = "atelier" }) -- atelier/room.ts presence.key
+  msg.post("npcs#npcs", "npc_room", { room = "atelier" }) -- atelierRoomInfo
+  self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
+  msg.post(AUDIO, "music", { track = "atelier" }) -- SoundProvider.tsx ATELIER_TRACK
+  msg.post(AUDIO, "announce", { text = Announce.loading_text("atelier") }) -- AtelierLoading role=status
   local mine = Session.outfit
   self.look = mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }
   self.visitor = Figure.new(self.look, function() msg.post(LOADING, "ready"); probe("TM_RIG ready atelier") end,
@@ -374,6 +393,8 @@ function update(self, dt)
   self.last_x = t.x
   local b = fixture.bunny
   local jump = t:jump_pose()
+  local walking = Audio.walking(velocity, jump.airborne)
+  if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
   self.visitor:pose({ dt = dt, x = t.x, base = b.centerY - b.height / 2, rise = t.height, height = b.height, z = b.z,
     moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
     speed = math.abs(velocity) / C.move.maxSpeed, jump = jump })
@@ -436,13 +457,19 @@ function on_message(self, message_id, message)
     if message.mode == "mirror" then return sync_slides(self, message) end
     -- .closet-pop: each new choice lands with a soft flash on the podium (keyed by what is worn).
     local key = ("%s|%s|%s"):format(message.costume or "-", message.top or "-", message.bow or "-")
-    if key ~= self.pop_key then self.pop_key, self.pop_t = key, 0 end
+    if key ~= self.pop_key then
+      self.pop_key, self.pop_t = key, nil
+      -- museum.css: reduced motion removes the close-up's pop.
+      if not Motion.still(self.motion) then self.pop_t = 0 else go.set(self.pop.url, "tint.w", 0) end
+    end
     local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top }
     if self.stage_figure then self.stage_figure:wear(look) else self.stage_figure = Figure.new(look) end
   elseif message_id == hash("keep") then
     msg.post(ECONOMY, "buy", { item_id = message.item_id }) -- a keep stamp held to the end (store.ts buy)
   elseif message_id == hash("buy_result") then
     msg.post(KEEPS, "kept", { item_id = message.item_id, outcome = message.outcome })
+    -- AtelierKeeps.tsx's sr-only live region says "Kept" when a stamp lands.
+    if message.outcome == "ok" then msg.post(AUDIO, "announce", { text = Announce.kept() }) end
   elseif message_id == hash("wallet") then
     msg.post(KEEPS, "wallet")
     probe("TM_ATELIER wallet " .. (message.balance and #message.items or "none"))
@@ -463,6 +490,7 @@ end
 -- Each unkept thing's home on screen (CSS px): a character the mirror, a piece its stand, the rest the
 -- wardrobe. Returns how long the flight lasts (s).
 local function fly_home(self)
+  if Motion.still(self.motion) then return 0 end
   local things = Keeps.stamps(self.look, Session.wallet)
   if #things == 0 or not self.view then return 0 end
   local v = self.view

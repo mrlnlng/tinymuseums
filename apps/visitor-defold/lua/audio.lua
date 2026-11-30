@@ -15,7 +15,7 @@ end
 function M.new(saved)
   saved = saved or {}
   return { enabled = saved.enabled ~= false, volume = clamp(saved.volume), gestured = false, hidden = false, blurred = false,
-    music = { track = nil, gain = 0, from = 0, to = 0, t = 0, playing = false } }
+    held = false, music = { track = nil, gain = 0, from = 0, to = 0, t = 0, playing = false } }
 end
 
 -- The web player's own settings on the same origin (localStorage tm_sound "on"/"off", tm_volume).
@@ -28,14 +28,28 @@ function M.gesture(a) a.gestured = true end
 function M.set_hidden(a, hidden) a.hidden = hidden end
 -- Music also waits while the window is not focused (useBackgroundMusic isFocused); effects do not.
 function M.set_blurred(a, blurred) a.blurred = blurred end
+-- SoundProvider.tsx holdMusic: the pond's Ipod fades the background track out while its song plays.
+-- Only music is held; effects keep their level.
+function M.set_held(a, held) a.held = held end
 function M.toggle(a) a.enabled = not a.enabled end
 function M.set_volume(a, v) a.volume = clamp(v) end
 
+-- stage.ts setWalking: the loop runs while the visitor moves faster than WALKING_SPEED and is on the floor.
+M.WALKING_SPEED = 0.12
+function M.walking(velocity, airborne)
+  return not airborne and math.abs(velocity or 0) > M.WALKING_SPEED
+end
+
 local function audible(a) return a.gestured and a.enabled and not a.hidden end
+local function music_audible(a) return audible(a) and not a.blurred and not a.held end
 
 -- The effects group gain: each effect carries its own level (baked by tools/export-audio.mjs), scaled by
 -- the setting. Music, when it comes, sits under them at 0.38 of the setting (useBackgroundMusic MUSIC_MIX).
 function M.effects_gain(a) return audible(a) and a.volume or 0 end
+
+-- The music level without the fade, for tracks played as page audio on html5 (the fade is applied by
+-- music_step's gain, which the caller passes to the page).
+function M.music_gain(a) return music_audible(a) and a.volume * M.MUSIC_MIX or 0 end
 
 -- The track the room wants (SoundProvider.tsx: one per room), or nil for none. A new track starts over.
 function M.set_track(a, track)
@@ -49,7 +63,7 @@ end
 -- since it may never get the frames a fade needs (useBackgroundMusic applyPreference).
 function M.music_step(a, dt)
   local m = a.music
-  local target = (m.track and audible(a) and not a.blurred) and a.volume * M.MUSIC_MIX or 0
+  local target = (m.track and music_audible(a)) and a.volume * M.MUSIC_MIX or 0
   local out = {}
   if m.restart then
     m.restart = nil

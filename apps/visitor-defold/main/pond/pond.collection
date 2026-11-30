@@ -1,5 +1,9 @@
 name: "pond"
 instances {
+  id: "npcs"
+  prototype: "/main/npcs/npcs.go"
+}
+instances {
   id: "pond"
   prototype: "/main/pond/pond.go"
 }

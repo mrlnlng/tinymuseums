@@ -20,7 +20,7 @@ import { readFile, mkdir } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { bootstrap, hallPage } from './fixture-hall.mjs'
+import { bootstrap, hallPage, pieceFile } from './fixture-hall.mjs'
 import { FIX } from './pond-fixture.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
@@ -149,6 +149,11 @@ const server = createServer(async (req, res) => {
   }
   if (path.startsWith('/api/pond/')) return pond(req, res, path)
   if (path.startsWith('/api/')) return res.writeHead(404).end()
+  if (path.startsWith('/pieces/')) {
+    const file = pieceFile(path)
+    if (!file) return res.writeHead(404).end()
+    return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(file))
+  }
   try {
     const body = await readFile(join(root, path))
     res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body)
@@ -458,24 +463,36 @@ await hook('__tmPond', 'spot 1')
 await page.waitForTimeout(2500)
 check(!lines.some((l) => l.startsWith('TM_POND claim 1') || l.startsWith('TM_FISH open')), 'p2b: a taken spot cannot be fished')
 await hook('__tmPond', 'steal 0')
-// The Ipod: a member who found it gets the gadget button; the dock says the song is not here yet (PondMusic.tsx).
+// The Ipod: a member who found it gets the gadget button; its song holds and then releases the room track.
 hasIpod = true
 lines.length = 0
 await page.reload()
 check(await waitLine('TM_ROOM enter hall'), 'p2b ipod: the hall loads')
+await page.focus('canvas')
+await press(W / 2, 30) // the gesture browsers need before music may play
 await hook('__tmRoom', 'pond')
 check(await waitLine('TM_POND loaded', 20000), 'p2b ipod: the room opens')
+check(everLines.includes('TM_NPC room pond'), 'p2b ipod: the pond mounts its NPCs')
+check(await waitLine('TM_NPC shown ', 15000), 'p2b ipod: an NPC stands in the pond')
 check(await waitLine('TM_CAM gadget', 10000), 'p2b ipod: the Ipod alone brings the gadget button')
 await page.waitForTimeout(800)
 await press(16 + 26, H - 16 - 26)
 await page.waitForTimeout(500)
+check(await waitLine('TM_AUDIO music play pond', 5000), 'p2b ipod: the pond track plays as page audio')
+check(await page.evaluate(() => window.__tmMusic && window.__tmMusic.track) === 'pond', 'p2b ipod: the page audio track is the pond')
 await pshot('ipod-menu')
 await press(131, 726)
 check(await waitLine('TM_CAM ipod', 5000), 'p2b ipod: its row takes the player out')
-await page.waitForTimeout(500)
+check(await waitLine('TM_AUDIO song play', 5000), 'p2b ipod: the song starts with the player')
+await page.waitForTimeout(1000)
 await pshot('ipod-dock')
+check(await page.evaluate(() => window.__tmSong && window.__tmSong.el && !window.__tmSong.el.paused), 'p2b ipod: the page plays the song')
+check(await page.evaluate(() => window.__tmMusic && window.__tmMusic.el && window.__tmMusic.el.paused), 'p2b ipod: the pond track is held while it plays')
 await press(335, 719)
 check(await waitLine('TM_CAM ipod closed', 5000), 'p2b ipod: and puts it away')
+check(await waitLine('TM_AUDIO song pause', 5000), 'p2b ipod: the song stops with the player')
+await page.waitForTimeout(1000)
+check(await page.evaluate(() => window.__tmMusic && window.__tmMusic.el && !window.__tmMusic.el.paused), 'p2b ipod: the pond track comes back')
 hasIpod = false
 // As a guest.
 member = null

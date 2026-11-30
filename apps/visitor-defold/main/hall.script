@@ -19,6 +19,7 @@ local Outfit = require "lua.outfit"
 local OutfitStore = require "main.outfit_store"
 local Figure = require "main.figure"
 local C = require "lua.config"
+local Audio = require "lua.audio"
 local A11y = require "lua.a11y"
 local Here = require "main.presence.here"
 local Fx = require "lua.hall_fx"
@@ -193,10 +194,11 @@ local function request_page(self)
     if response.status ~= 200 or not ok or type(page) ~= "table" then
       h.loading = false
       self.page_failures = self.page_failures + 1
-      -- A failed page ends the walk where it is; the next attempt waits for the camera to move on.
-      self.page_retry_x = self.t.camera_x + RADIUS
+      -- rooms/hall/room.ts: 500 ms doubling per failure, capped at 10 s; the visitor keeps walking.
+      self.page_retry_at = socket.gettime() + Net.page_retry_delay(self.page_failures)
       return probe(("TM_PAGE_FAIL %d %s"):format(after, tostring(response.status)))
     end
+    self.page_failures, self.page_retry_at = 0, nil
     if h:add_page(page) == "reset" then probe("TM_PAGE_RESET " .. tostring(page.epochId)) end
     rebuild(self)
     probe(("TM_PAGE %d slots=%d total=%.2f"):format(after, #h:known(), self.layout.totalLength))
@@ -832,7 +834,7 @@ function update(self, dt)
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(self.css_h, fh))
 
   if self.frames >= 2 then
-    if self.hall:wants_page(cx, self.layout) and cx >= (self.page_retry_x or -math.huge) then request_page(self) end
+    if self.hall:wants_page(cx, self.layout) and socket.gettime() >= (self.page_retry_at or 0) then request_page(self) end
     sync_window(self, cx)
     if self.opening and not self.opening.done and not self.opening.hold then
       local art = view_art(self, cx, vw)
@@ -866,6 +868,8 @@ function update(self, dt)
   self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
   self.last_x = t.x
   local pose = t:jump_pose()
+  local walking = Audio.walking(velocity, pose.airborne)
+  if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
   local b = self.bunny
   Rig.step(self.rig, dt, math.abs(velocity) > 0.05, self.facing < 0 and "left" or "right", math.abs(velocity) / C.move.maxSpeed, 1, pose)
   go.set_position(vmath.vector3(t.x, b.centerY + t.height, b.z), "bunny")

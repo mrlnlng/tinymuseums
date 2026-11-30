@@ -5,13 +5,14 @@
 // change PUT to /api/me/slots/outfit, its body checked). Screenshots go to out-dir.
 // Tap points come from lua/atelier.lua itself (run under the pinned LuaJIT).
 // Usage: node scripts/lab-atelier.mjs [bundle-dir] [out-dir]
+// REDUCED_MOTION=1 LAB_ONLY=guest also checks the still sparkle and immediate fly-home return.
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { bootstrap, hallPage } from './fixture-hall.mjs'
+import { bootstrap, hallPage, pieceFile } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
@@ -19,6 +20,7 @@ const out = process.argv[3] ?? join(app, 'out/lab-atelier')
 await mkdir(out, { recursive: true })
 const W = 390
 const H = 844
+const reduced = process.env.REDUCED_MOTION === '1'
 
 const L = JSON.parse(execFileSync(join(app, 'toolchain/luajit/bin/luajit'), ['-e', `
 package.path = "${app}?.lua;" .. package.path
@@ -91,6 +93,11 @@ const server = createServer(async (req, res) => {
     return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end()
   }
   if (path.startsWith('/api/')) return res.writeHead(404).end()
+  if (path.startsWith('/pieces/')) {
+    const file = pieceFile(path)
+    if (!file) return res.writeHead(404).end()
+    return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(file))
+  }
   try {
     const body = await readFile(join(root, path))
     res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body)
@@ -101,7 +108,7 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3, reducedMotion: reduced ? 'reduce' : 'no-preference' })
 let page, lines, errors, taps
 async function open() {
   page = await context.newPage()
@@ -179,6 +186,21 @@ async function enter() {
   if (!curtainShot) { curtainShot = true; await shot('loading') }
   await waitFor(() => seen(/^TM_RIG ready atelier/), 10000)
   check(await waitFor(() => seen(/^TM_ATELIER loaded/), 5000), 'the curtain lifts once the visitor stands')
+  check(seen(/^TM_AUDIO music play atelier/), 'the atelier asks for its own track')
+  check(await page.evaluate(() => window.__tmMusic && window.__tmMusic.track) === 'atelier', 'the page plays the atelier track')
+  check(seen(/^TM_NPC room atelier/), 'the atelier mounts the room NPCs')
+  if (!seen(/^TM_NPC shown /)) {
+    // The schedule may keep the atelier's faces in the collection room; walk until one is in view.
+    await page.focus('canvas')
+    await page.keyboard.down('ArrowRight')
+    await waitFor(() => seen(/^TM_NPC shown /), 8000)
+    await page.keyboard.up('ArrowRight')
+    await page.waitForTimeout(500)
+    await walkTo(-3.6, 0.3)
+  }
+  check(await waitFor(() => seen(/^TM_NPC shown /), 8000), 'an NPC stands in the atelier')
+  check(await page.evaluate(() => document.getElementById('tm-status')?.textContent) === 'The Costume Atelier Threading the needle',
+    'the loading curtain is announced')
   await page.waitForTimeout(1500)
 }
 let curtainShot = false
@@ -206,7 +228,8 @@ async function visit(who, keeps) {
   await shot(`${who}-closet-turned`)
   await press(L.done.x, L.done.y)
   check(await waitFor(() => seen(/^TM_ATELIER wear bunny kiki/), 5000), `"wear this" dresses the visitor: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).join(' | ')}`)
-  check(await waitFor(() => seen(/^TM_KEEPS sparkle/), 3000), 'the change sparkles about the visitor')
+  const sparkled = await waitFor(() => seen(/^TM_KEEPS sparkle/), reduced ? 1000 : 3000)
+  check(reduced ? !sparkled : sparkled, reduced ? 'reduced motion suppresses the change sparkle' : 'the change sparkles about the visitor')
   await page.waitForTimeout(250)
   await shot(`${who}-sparkle`)
   await page.waitForTimeout(800)
@@ -248,7 +271,8 @@ async function visit(who, keeps) {
   await tapWorld(L.door)
   if (who === 'guest') {
     // What a guest cannot keep comes off and flies home (the Kiki dress to the wardrobe) before the room goes.
-    check(await waitFor(() => lines.slice(back).some((l) => /^TM_KEEPS fly [1-9]/.test(l)), 3000), `what is not kept flies home: ${lines.slice(back).filter((l) => /TM_KEEPS fly/.test(l)).join(' | ')}`)
+    const flying = await waitFor(() => lines.slice(back).some((l) => /^TM_KEEPS fly [1-9]/.test(l)), reduced ? 500 : 3000)
+    check(reduced ? !flying : flying, reduced ? 'reduced motion skips the fly-home animation' : `what is not kept flies home: ${lines.slice(back).filter((l) => /TM_KEEPS fly/.test(l)).join(' | ')}`)
     await page.waitForTimeout(250)
     await shot(`${who}-fly-home`)
   }
@@ -293,6 +317,10 @@ await page.close()
 await open()
 check(await waitFor(() => seen(/^TM_RIG ready cat/), 20000), `after a reload the guest is still the cat: ${lines.filter((l) => /TM_RIG/.test(l)).join(' | ')}`)
 await page.close()
+if (process.env.LAB_ONLY === 'guest') {
+  await browser.close(); server.close()
+  console.log(passed ? 'ok' : 'FAILED'); process.exit(passed ? 0 : 1)
+}
 
 // Signing in, the guest's device outfit (the cat) joins the member's slot (store.ts claim) and is synced.
 member = 'member-1'
@@ -346,6 +374,12 @@ if (at) {
   await page.mouse.up()
 }
 check(await waitFor(() => seen(/^TM_KEEPS kept character:otter ok/), 5000) && buys.length === 1, `holding it keeps the otter: ${buys.join(' | ')}; ${lines.filter((l) => l.startsWith('TM_KEEPS kept')).join(' | ')}`)
+let keptAnnounced = false
+for (let i = 0; i < 30 && !keptAnnounced; i++) {
+  keptAnnounced = (await page.evaluate(() => document.getElementById('tm-status')?.textContent)) === 'Kept'
+  if (!keptAnnounced) await page.waitForTimeout(100)
+}
+check(keptAnnounced, 'the keep stamp is announced')
 await page.waitForTimeout(1000)
 await shot('member-kept')
 const back = lines.length

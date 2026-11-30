@@ -99,6 +99,10 @@ components {
   component: "/main/audio/transition.sound"
 }
 components {
+  id: "footsteps"
+  component: "/main/audio/footsteps.sound"
+}
+components {
   id: "pond-cast"
   component: "/main/audio/pond-cast.sound"
 }

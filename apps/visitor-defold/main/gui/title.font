@@ -8,3 +8,4 @@ shadow_blur: 2
 shadow_x: 0.0
 shadow_y: -2.0
 output_format: TYPE_DISTANCE_FIELD
+characters: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~’‘“”…–—·éèêëáàâäíìîïóòôöúùûüñçÉÈÀÁÓÚÑÇ°×−"

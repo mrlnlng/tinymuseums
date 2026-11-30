@@ -1,5 +1,6 @@
 -- What a room tells the NPCs about its floor, built from the same layout the room draws
 -- (apps/web/src/features/npcs/room-places.ts: roomPlaces, hallRoomInfo). No Defold calls.
+local Floor = require "lua.floor"
 local M = {}
 
 -- How far inside the floor each end place stands; an end this close to a door would leave the NPC
@@ -52,6 +53,64 @@ function M.hall_info(layout, atelier_x)
     places[#places + 1] = { x = layout.guestBoardX + SEAT_DX, kind = "seat" }
   end
   return M.room_places(LOBBY.minX, layout.totalLength, places)
+end
+
+-- atelier-layout.ts in the mock's pixels (CONFIG.atelier.mock): ENTRANCE.endX 1497, one collection room
+-- two swags wide; ROOM_TEMPLATE's walls and portrait. atelierX(px) = (px - 297) / 198.
+local function atelier_x(px) return (px - 297) / 198 end
+local WARDROBE_X, ROOM_CENTER = atelier_x(1100), 1497 + 560
+local ATELIER_PAINTINGS = { ROOM_CENTER - 371, ROOM_CENTER + 148, ROOM_CENTER + 336 }
+
+-- Each collection's wall paintings, its wardrobe rail and the door back to the hall (atelierRoomInfo).
+-- max_x is CONFIG.atelier.max - 0.45 (lua/atelier.lua FLOOR.max).
+function M.atelier_info(door_x, max_x)
+  local places = { { x = door_x, kind = "door", name = "gallery" }, { x = WARDROBE_X, kind = "rail" } }
+  for _, px in ipairs(ATELIER_PAINTINGS) do places[#places + 1] = { x = atelier_x(px), kind = "painting" } end
+  return M.room_places(door_x, max_x, places)
+end
+
+-- The bank spots, Marlow's counter, the noticeboards and the gate (pondRoomInfo). Landmarks come from
+-- lua/pondwalk.lua with their stand_x; a depth keeps a desk a little back from the front line.
+local POND_DEPTH = 0.5 * 0.86
+local function pond_place(data, place)
+  if not data.area then return place end
+  local at = data.to_floor(place.x, place.d or 0)
+  if Floor.contains(data.area, at) then return place end
+  local near = Floor.nearest_inside(data.area, at)
+  place.x, place.d = near.x, data.depth_of(near)
+  return place
+end
+function M.pond_info(data)
+  local places = { pond_place(data, { x = data.door_x, kind = "door", name = "hall", d = 0 }) }
+  for _, spot in ipairs(data.spots or {}) do places[#places + 1] = pond_place(data, { x = spot.x, kind = "water", d = 0 }) end
+  for _, lm in ipairs(data.landmarks or {}) do
+    local x = lm.stand_x or lm.x
+    if lm.kind == "fishmonger" then places[#places + 1] = pond_place(data, { x = x, kind = "desk", d = POND_DEPTH })
+    elseif lm.kind == "bounties" or lm.kind == "fishdex" then places[#places + 1] = pond_place(data, { x = x, kind = "board", d = POND_DEPTH }) end
+  end
+  local info = M.room_places(data.min_x, data.max_x, places)
+  if data.ground then info.ground = data.ground end
+  return info
+end
+
+-- personal/room.ts PERSONAL_FURNITURE: the cozy props that give an NPC somewhere to sit or work.
+local PERSONAL_FURNITURE = {
+  chair = "seat", armchair = "seat", ["pillow-blue"] = "seat", ["pillow-red"] = "seat",
+  ["round-table"] = "desk", ["side-table"] = "desk", cabinet = "desk", cubby = "desk",
+  mirror = "board", shelf = "board", ["wall-shelf"] = "board", ["wall-hooks"] = "board",
+}
+
+-- A personal room's doors and the furniture that gives an NPC somewhere to sit or work (personalRoomInfo).
+function M.personal_info(data)
+  local places = {}
+  for name, door in pairs(data.doors or {}) do places[#places + 1] = { x = door.x, kind = "door", name = name } end
+  for _, p in ipairs(data.placements or {}) do
+    if p.kind == "prop" then
+      local kind = PERSONAL_FURNITURE[p.ref]
+      if kind then places[#places + 1] = { x = p.x, kind = kind } end
+    end
+  end
+  return M.room_places(data.min_x, data.max_x, places)
 end
 
 return M

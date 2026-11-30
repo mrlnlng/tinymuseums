@@ -4,6 +4,10 @@ instances {
   prototype: "/main/presence/presence.go"
 }
 instances {
+  id: "npcs"
+  prototype: "/main/npcs/npcs.go"
+}
+instances {
   id: "room"
   prototype: "/main/room/room.go"
 }

@@ -1,6 +1,7 @@
 -- Turns lua/pondpanels.lua draw ops into GUI nodes (call from a gui_script). Ops are CSS px with y down on a
 -- W x H screen; "scroll" ops go under a stencil clip and a scroll node the caller moves.
 local M = {}
+local Art = require "lua.pondart"
 
 local FONT_PX = { title = 48, body = 32, ui = 32 }
 local PIVOT = { w = gui.PIVOT_W, e = gui.PIVOT_E, c = gui.PIVOT_CENTER, nw = gui.PIVOT_NW, ne = gui.PIVOT_NE, n = gui.PIVOT_N }
@@ -66,16 +67,21 @@ local function image(cv, op, parent, py)
     gui.set_size(n, vmath.vector3(r.w * 2, r.h * 2, 0))
     gui.set_scale(n, vmath.vector3(0.5, 0.5, 1))
   elseif op.fit then
-    local key = op.texture .. "/" .. op.anim
-    local nat = cv.natural[key]
-    if not nat then
-      gui.set_size_mode(n, gui.SIZE_MODE_AUTO)
-      nat = gui.get_size(n)
-      cv.natural[key] = nat
-      gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+    if Art.SIZES[op.anim] then
+      local w, h = Art.fit(op.anim, r.w, r.h)
+      gui.set_size(n, vmath.vector3(w, h, 0))
+    else
+      local key = op.texture .. "/" .. op.anim
+      local nat = cv.natural[key]
+      if not nat then
+        gui.set_size_mode(n, gui.SIZE_MODE_AUTO)
+        nat = gui.get_size(n)
+        cv.natural[key] = nat
+        gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+      end
+      local k = math.min(r.w / math.max(1, nat.x), r.h / math.max(1, nat.y))
+      gui.set_size(n, vmath.vector3(nat.x * k, nat.y * k, 0))
     end
-    local k = math.min(r.w / math.max(1, nat.x), r.h / math.max(1, nat.y))
-    gui.set_size(n, vmath.vector3(nat.x * k, nat.y * k, 0))
   end
   if op.rotation then gui.set_rotation(n, vmath.vector3(0, 0, op.rotation)) end
   gui.set_color(n, v4(op.color))

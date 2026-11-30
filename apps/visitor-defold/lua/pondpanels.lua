@@ -6,17 +6,17 @@
 local M = {}
 
 M.POND_NAME = "Monets Lily Pond"
-M.SIGN_NAME = "Monet's Lily Pond"
+M.SIGN_NAME = "Monet’s Lily Pond"
 M.SHOPKEEPER = "Marlow"
 
 M.TITLES = { leaderboard = "Noticeboard", bounties = "Noticeboard", fishmonger = "Bait shop", fishdex = "Fish journal", rules = "Pond rules" }
 M.SUBTITLES = {
-  leaderboard = "The pond's biggest and rarest catches",
+  leaderboard = "The pond’s biggest and rarest catches",
   bounties = "A few small goals, rewarded with pearls",
   fishmonger = "A little bait, a little friendly advice",
-  fishdex = "Every fish you've collected so far",
+  fishdex = "Every fish you’ve collected so far",
 }
-M.BOARD_TABS = { { kind = "bounties", label = "Today's bounties", icon = "scroll" }, { kind = "leaderboard", label = "Pond records", icon = "trophy" } }
+M.BOARD_TABS = { { kind = "bounties", label = "Today’s bounties", icon = "scroll" }, { kind = "leaderboard", label = "Pond records", icon = "trophy" } }
 M.RULES = {
   { "Click the pond to throw your line in the water." },
   { "Watch the bobber. When it dips down, click fast!" },
@@ -333,12 +333,36 @@ Painter.__index = Painter
 function M.painter(W, H, measure)
   return setmetatable({ W = W, H = H, ops = {}, hits = {}, measure = measure, layer = "fixed" }, Painter)
 end
+-- CSS dashed borders are individual short segments, not a solid rounded rectangle with a flag.
+function M.dash_segments(r, b, dash, gap)
+  local out, dash_len, gap_len = {}, dash or 6, gap or 4
+  local function line(x, y, length, horizontal)
+    local at = 0
+    while at < length - 0.01 do
+      local n = math.min(dash_len, length - at)
+      out[#out + 1] = horizontal and { x = x + at, y = y, w = n, h = b } or { x = x, y = y + at, w = b, h = n }
+      at = at + dash_len + gap_len
+    end
+  end
+  line(r.x, r.y, r.w, true)
+  line(r.x, r.y + r.h - b, r.w, true)
+  line(r.x, r.y + b, r.h - 2 * b, false)
+  line(r.x + r.w - b, r.y + b, r.h - 2 * b, false)
+  return out
+end
+
 function Painter:box(r, color, radius, o)
   o = o or {}
   if o.shadow then self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = { x = r.x, y = r.y + (o.dy or 3), w = r.w, h = r.h }, color = o.shadow, radius = radius } end
   local b = o.border or 0
   if b > 0 then
-    self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = o.edge, radius = radius, dashed = o.dashed }
+    if o.dashed then
+      for _, dr in ipairs(M.dash_segments(r, b)) do
+        self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = dr, color = o.edge, radius = b / 2, dashed = true }
+      end
+    else
+      self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = o.edge, radius = radius }
+    end
     if color then self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = { x = r.x + b, y = r.y + b, w = r.w - 2 * b, h = r.h - 2 * b }, color = color, radius = math.max(0, (radius or 0) - b) } end
   elseif color then
     self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = color, radius = radius }
@@ -531,7 +555,7 @@ function M.bounties(p, m, x, y, w)
   p:text(left, x, y + 8, 11, { color = hex(0x8a6249) })
   p:text(("New bounties in " .. M.countdown(M.next_utc_midnight(m.now) - m.now, true)):upper(), x + w, y + 8, 11, { color = hex(0x3b7270), pivot = "e" })
   y = y + 30
-  if b.status == "loading" then p:text("Reading today's notices...", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2 }); return y + 40 end
+  if b.status == "loading" then p:text("Reading today's notices…", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2 }); return y + 40 end
   if b.status == "guest" then return note(p, "Sign in to take on today's bounties. Guests can still fish with the free worm.", x, y, w) end
   if b.status == "error" then
     p:text("The bounty board could not be fetched just now.", x + w / 2, y + 16, 13, { pivot = "c", color = C.soft2 })
@@ -564,7 +588,7 @@ function M.bounties(p, m, x, y, w)
     p:text(M.int(progress) .. " / " .. M.int(target), r.x + 16.5, fy + (tall and 22 or 8), 11, { color = hex(0x8a6249) })
     if claimed then p:text("Claimed today", r.x + r.w - 17, fy + 8, 10.5 * 1.15, { color = hex(0x4f8a63), pivot = "e" })
     elseif done then
-      local label = b.claiming == bo.id and "Claiming..." or "Claim"
+      local label = b.claiming == bo.id and "Claiming…" or "Claim"
       local cw = p:width(label, 12, "ui") + 28
       button(p, "claim", label, { x = r.x + r.w - 17 - cw, y = fy, w = cw, h = 44.6 }, C.teal, C.line, C.cream,
         { shadow = hex(0x50291d, 0.45), disabled = b.claiming ~= nil, data = bo.id })
@@ -581,7 +605,7 @@ local function medal(p, rank, x, y)
   p:text(tostring(rank), x + 12, y + 12, 11, { pivot = "c", color = MEDAL_INK[rank] or hex(0x6d402e) })
 end
 
-function M.leaderboard(p, m, x, y, w)
+function M.leaderboard(p, m, x, y, w, body)
   local L = m.board or {}
   local bw = (w - 12) / 3
   for i, b in ipairs(M.BOARDS) do
@@ -606,59 +630,70 @@ function M.leaderboard(p, m, x, y, w)
   local reset = L.period == "all" and "Every catch since the pond opened" or ("Resets Monday · " .. M.countdown(M.next_monday(m.now) - m.now))
   p:text(reset, x, y + 6.5, 10.5 * 1.15, { color = C.soft2 })
   y = y + 21
-  if L.status == "loading" then p:text("Hanging the board...", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2 }); return y + 40 end
-  if L.status == "error" then
+
+  local data = L.data
+  local above = data and data.me and type(data.me.above) == "table" and data.me.above or {}
+  local guest = "Sign in to join the leaderboard. Guests can fish the pond, but the boards keep pearls for members."
+  -- .pond-room-board-scroll owns only the rows; .pond-room-board-you is its pinned sibling.
+  local pinned_h = data and data.me and (88 + 15 * #above) or data and (24 + p:height(guest, 12.1, "body", w)) or 0
+  local rows_clip = { x = body.x, y = y, w = body.w, h = math.max(0, body.y + body.h - pinned_h - y) }
+  p:scroll(rows_clip)
+  local content = 0
+  if L.status == "loading" then
+    p:text("Hanging the board…", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2 })
+    content = 40
+  elseif L.status == "error" then
     p:text("The board could not be fetched just now.", x + w / 2, y + 16, 13, { pivot = "c", color = C.soft2 })
     button(p, "retry", "Try again", { x = x + w / 2 - 50, y = y + 34, w = 100, h = 40 }, nil, hex(0xb98a5e), C.ink)
-    return y + 84
-  end
-  local data = L.data
-  if not data then return y end
-  local rows = data.rows or {}
-  if #rows == 0 then
-    p:text("No catches on this board yet. The water is waiting.", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2, wrap = w })
-    y = y + 50
-  end
-  for _, row in ipairs(rows) do
-    local r = { x = x, y = y, w = w - 2, h = 51.8 }
-    local first = row.rank == 1
-    p:box(r, first and hex(0xfff3d6) or hex(0xffffff, 0.55), 10, { border = 1, edge = first and hex(0xe4c77f) or hex(0x8b5641, 0.12) })
-    medal(p, row.rank, r.x + 7, r.y + 13.9)
-    p:text(row.name or "", r.x + 39, r.y + 15.4, 14, { color = hex(0x6d402e) })
-    if L.board ~= "haul" and row.species then
-      p:image("fish", M.catch_art(row.species, row.variant), { x = r.x + 39, y = r.y + 25.8, w = 22, h = 19 }, { fit = true })
-      p:text(M.catch(row.species, row.variant).name .. " · " .. M.size_cm(row.sizeCm), r.x + 67, r.y + 35.3, 9.5 * 1.15, { color = C.soft2 })
+    content = 84
+  elseif data then
+    local rows = data.rows or {}
+    if #rows == 0 then
+      p:text("No catches on this board yet. The water is waiting.", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2, wrap = w })
+      content = 50
     end
-    p:text(M.primary_value(L.board, row), r.x + r.w - 7, r.y + 25.9, 11, { pivot = "e", color = hex(0x6d402e) })
-    y = y + 55.8
-  end
-  y = y + 2
-  -- The visitor's place: dashed rule, their row, the two above, the pass line.
-  p:image("fish", "white", { x = x, y = y, w = w, h = 2 }, { color = hex(0x8b5641, 0.25) })
-  y = y + 12
-  if data.me then
-    local me = data.me
-    local r = { x = x, y = y, w = w, h = 42 }
-    p:box(r, hex(0xeef7f4), 12, { border = 2, edge = hex(0xa9cfc9) })
-    p:text("You", r.x + 13, r.y + 21, 11 * 1.15, { color = hex(0x3b7270) })
-    medal(p, me.rank, r.x + 44, r.y + 9)
-    p:text(me.name or "", r.x + 78, r.y + 21, 14, { color = hex(0x6d402e) })
-    p:text(M.primary_value(L.board, me), r.x + r.w - 9, r.y + 21, 11, { pivot = "e", color = hex(0x6d402e) })
-    y = y + 48
-    for _, a in ipairs(me.above or {}) do
-      p:text("#" .. tostring(a.rank), x + 4, y + 6.5, 10 * 1.15, { color = C.soft2 })
-      p:text(a.name or "", x + 48, y + 6.5, 10 * 1.15, { color = C.soft2 })
-      p:text(M.primary_value(L.board, a), x + w - 4, y + 6.5, 10 * 1.15, { pivot = "e", color = C.soft2 })
-      y = y + 15
+    for _, row in ipairs(rows) do
+      local r = { x = x, y = y, w = w - 2, h = 51.8 }
+      local first = row.rank == 1
+      p:box(r, first and hex(0xfff3d6) or hex(0xffffff, 0.55), 10, { border = 1, edge = first and hex(0xe4c77f) or hex(0x8b5641, 0.12) })
+      medal(p, row.rank, r.x + 7, r.y + 13.9)
+      p:text(row.name or "", r.x + 39, r.y + 15.4, 14, { color = hex(0x6d402e) })
+      if L.board ~= "haul" and row.species then
+        p:image("fish", M.catch_art(row.species, row.variant), { x = r.x + 39, y = r.y + 25.8, w = 22, h = 19 }, { fit = true })
+        p:text(M.catch(row.species, row.variant).name .. " · " .. M.size_cm(row.sizeCm), r.x + 67, r.y + 35.3, 9.5 * 1.15, { color = C.soft2 })
+      end
+      p:text(M.primary_value(L.board, row), r.x + r.w - 7, r.y + 25.9, 11, { pivot = "e", color = hex(0x6d402e) })
+      y = y + 55.8
     end
-    p:text(M.pass_line(L.board, me), x + 2, y + 13.4, 11 * 1.1, { color = hex(0x7a4a34) })
-    y = y + 26
-  else
-    local s = "Sign in to join the leaderboard. Guests can fish the pond, but the boards keep pearls for members."
-    p:text(s, x, y, 11 * 1.1, { pivot = "nw", wrap = w, color = hex(0x7a4a34) })
-    y = y + p:height(s, 11 * 1.1, "body", w) + 10
+    if #rows > 0 then content = y - rows_clip.y + 6 end
   end
-  return y
+
+  p:fixed()
+  if data then
+    y = rows_clip.y + rows_clip.h + 2
+    p:image("fish", "white", { x = x, y = y, w = w, h = 2 }, { color = hex(0x8b5641, 0.25) })
+    y = y + 12
+    if data.me then
+      local me = data.me
+      local r = { x = x, y = y, w = w, h = 42 }
+      p:box(r, hex(0xeef7f4), 12, { border = 2, edge = hex(0xa9cfc9) })
+      p:text("YOU", r.x + 13, r.y + 21, 10 * 1.15, { color = hex(0x3b7270) })
+      medal(p, me.rank, r.x + 44, r.y + 9)
+      p:text(me.name or "", r.x + 78, r.y + 21, 14, { color = hex(0x6d402e) })
+      p:text(M.primary_value(L.board, me), r.x + r.w - 9, r.y + 21, 11, { pivot = "e", color = hex(0x6d402e) })
+      y = y + 48
+      for _, a in ipairs(above) do
+        p:text("#" .. tostring(a.rank), x + 4, y + 6.5, 10 * 1.15, { color = C.soft2 })
+        p:text(a.name or "", x + 48, y + 6.5, 10 * 1.15, { color = C.soft2 })
+        p:text(M.primary_value(L.board, a), x + w - 4, y + 6.5, 10 * 1.15, { pivot = "e", color = C.soft2 })
+        y = y + 15
+      end
+      p:text(M.pass_line(L.board, me), x + 2, y + 13.4, 11 * 1.1, { color = hex(0x7a4a34) })
+    else
+      p:text(guest, x, y, 12.1, { pivot = "nw", wrap = w, color = hex(0x7a4a34) })
+    end
+  end
+  return content, rows_clip
 end
 
 -- The bait shop's three tabs.
@@ -699,7 +734,7 @@ function M.shop_bait(p, m, x, y, w)
   if owned_net then
     p:text("Owned", r.x + r.w - 11 - 37, r.y + r.h / 2, 13, { pivot = "c", color = hex(0x3f7a52) })
   else
-    local label = s.net_busy and "Buying..." or net_short and ("Need " .. M.int(M.NET_COST - pearls) .. " more") or "Buy"
+    local label = s.net_busy and "Buying…" or net_short and ("Need " .. M.int(M.NET_COST - pearls) .. " more") or "Buy"
     local bw = math.max(74, p:width(label, 12, "ui") + 26)
     buy_button("net", label, { x = r.x + r.w - 11 - bw, y = r.y + r.h / 2 - 22, w = bw, h = 44 }, not m.member or s.net_busy or s.busy ~= nil or net_short)
   end
@@ -709,7 +744,7 @@ function M.shop_bait(p, m, x, y, w)
     local short = m.member and st ~= nil and pearls < b.price
     r = shop_item(p, x, y, w, { name = b.name, favours = b.favours, meta = ("Pack of %d · %s pearls · %d owned"):format(b.pack, M.int(b.price), owned),
       icon = "emoji-" .. b.id, right_w = 74 })
-    local label = s.busy == b.id and "Buying..." or short and ("Need " .. M.int(b.price - pearls) .. " more") or "Buy"
+    local label = s.busy == b.id and "Buying…" or short and ("Need " .. M.int(b.price - pearls) .. " more") or "Buy"
     local bw = math.max(74, p:width(label, 12, "ui") + 26)
     buy_button("bait", label, { x = r.x + r.w - 11 - bw, y = r.y + r.h / 2 - 22, w = bw, h = 44 }, not m.member or s.busy ~= nil or s.net_busy or short, b.id)
     y = y + r.h + 10
@@ -747,7 +782,7 @@ function M.shop_exchange(p, m, x, y, w)
   p:text(("%s pearls → %d stamp%s"):format(M.int(amount), stamps, stamps == 1 and "" or "s"):upper(), x + w / 2, y + 27, 10 * 1.3, { pivot = "c", color = hex(0x8a5a42) })
   y = y + 64
   local can = m.member and not e.busy and amount >= M.EXCHANGE_PEARLS and amount <= max
-  local label = e.busy and "Exchanging..." or ("Exchange for %d stamp%s"):format(stamps, stamps == 1 and "" or "s")
+  local label = e.busy and "Exchanging…" or ("Exchange for %d stamp%s"):format(stamps, stamps == 1 and "" or "s")
   local bw = p:width(label, 10, "ui") + 26
   button(p, "exchange", label, { x = x, y = y, w = bw, h = 30 }, can and C.teal or hex(0x4f8f8c, 0.45), C.line, C.cream,
     { px = 10, shadow = can and hex(0x50291d, 0.45) or nil, disabled = not can })
@@ -781,7 +816,7 @@ function M.shop_odds(p, m, x, y, w)
   end
   y = y + 32
   if not m.member then y = note(p, "Sign in to see the live tier odds for the bait in your tin.", x, y, w) end
-  if o.status == "loading" and m.member then p:text("Reading the water...", x + w / 2, y + 12, 13, { pivot = "c", color = C.soft2 }); y = y + 30 end
+  if o.status == "loading" and m.member then p:text("Reading the water…", x + w / 2, y + 12, 13, { pivot = "c", color = C.soft2 }); y = y + 30 end
   if o.status == "error" then y = notice_box(p, { tone = "warn", text = "The odds could not be fetched just now." }, x, y, w) end
   local tiers = view.odds and view.odds.tiers
   if type(tiers) == "table" then
@@ -791,7 +826,7 @@ function M.shop_odds(p, m, x, y, w)
       p:box(r, hex(0xf8ebdb), 9)
       p:box({ x = r.x, y = r.y, w = 4, h = r.h }, TIER_EDGE[t], 2)
       p:text(M.variant_label(t):upper(), r.x + 14, r.y + 16.5, 11 * 1.15, { color = hex(0x7a5a48) })
-      p:text(M.percent(tonumber(tiers[t]) or 0), r.x + r.w - 10, r.y + 16.5, 13, { font = "ui", pivot = "e", color = C.ink2 })
+      p:text(M.percent(tonumber(tiers[t]) or 0), r.x + r.w - 10, r.y + 16.5, 14, { font = "ui", pivot = "e", color = C.ink2 })
     end
     y = y + 78 + 10
   end
@@ -817,10 +852,11 @@ function M.shop_odds(p, m, x, y, w)
       if not dry then
         p:image("fish", "disc", { x = gx, y = yy + 4, w = 30, h = 30 }, { color = hex(0xf3e6d5) })
         p:image("fish", M.catch_art("star-snapper", v.id), { x = gx + 2, y = yy + 6, w = 26, h = 26 }, { fit = true })
-        p:text(v.label, gx + 40, yy + 19, 13, { color = C.ink2 })
-        p:text("1 in " .. M.int(full and v.full_moon or v.odds), gx + gw, yy + 19, 12, { pivot = "e", color = C.ink2 })
-        local n = v.id == "moonlit" and (full and "Full moon today" or "1 in 150 on full-moon days") or ("x" .. v.multiplier .. " pearls")
-        p:text(n, gx + 40, yy + 41, 11 * 1.1, { color = C.soft })
+        -- pond-only.css at phone width: name 11 px, odds 10 px, note 9.5 px.
+        p:text(v.label, gx + 40, yy + 19, 11, { color = C.ink2 })
+        p:text("1 in " .. M.int(full and v.full_moon or v.odds), gx + gw, yy + 19, 10, { pivot = "e", color = C.ink2 })
+        local n = v.id == "moonlit" and (full and "Full moon today" or "1 in 150 on full-moon days") or ("×" .. v.multiplier .. " pearls")
+        p:text(n, gx + 40, yy + 41, 9.5, { color = C.soft })
         if i < #M.VARIANT_ODDS then p:image("fish", "white", { x = gx, y = yy + 57, w = gw, h = 1 }, { color = hex(0x8b5641, 0.18) }) end
       end
       yy = yy + 60.4
@@ -868,7 +904,7 @@ end
 
 function M.fishmonger(p, m, x, y, w)
   local s = m.shop or {}
-  local quote = '"Evening, friend. Worms are on the house. Fancy trying a different bait?"'
+  local quote = "“Evening, friend. Worms are on the house. Fancy trying a different bait?”"
   local qh = p:height(quote, 13, "body", w - 28)
   local wr = { x = x, y = y, w = w, h = 12 + 26 + qh + 12 }
   p:box(wr, hex(0xfffaf0), 4, { border = 2, edge = hex(0xd8b892), shadow = hex(0x4a2e22, 0.12), dy = 3 })
@@ -903,8 +939,8 @@ function M.journal(p, m, c)
   local x = c.x + 33 * k
   p:text(M.SIGN_NAME, x, c.y + 29 + 9, 13, { font = "title", color = hex(0x8a2048) })
   p:text("Fish journal", x, c.y + 62 + 12, 24, { font = "ui", color = C.ink2 })
-  p:text("Every fish you've collected so far", x, c.y + 88 + 8, 13, { color = C.ink2 })
-  p:text((d.status == "loading" and "..." or tostring(found)) .. " / " .. M.JOURNAL_SIZE .. " found", x, c.y + 116 + 8, 14, { color = C.ink2 })
+  p:text("Every fish you’ve collected so far", x, c.y + 88 + 8, 13, { color = C.ink2 })
+  p:text((d.status == "loading" and "…" or tostring(found)) .. " / " .. M.JOURNAL_SIZE .. " found", x, c.y + 116 + 8, 14, { color = C.ink2 })
   local bar = { x = x, y = c.y + 139, w = 160, h = 16 }
   p:box(bar, hex(0xfffdf7), 8, { border = 3, edge = hex(0x3d2f14) })
   if found > 0 then p:box({ x = bar.x + 3, y = bar.y + 3, w = math.max(10, (bar.w - 6) * found / M.JOURNAL_SIZE), h = 10 }, hex(0x7bb64a), 5) end
@@ -998,9 +1034,9 @@ function M.rules(p, m)
     p:text(table.concat(rule, " "), ax + 69 * s, ty + 3.6 * s, 10.39 * s, { pivot = "nw", wrap = 258 * s, color = hex(0x3f2c1e) })
   end
   local sy = ay + 240.9 * s
-  local sw = p:width("Catch today's special fish to win a prize!", 10 * s, "ui") + 14 * s
+  local sw = p:width("Catch today’s special fish to win a prize!", 10 * s, "ui") + 14 * s
   p:image("fish", "emoji-star", { x = bx + bw / 2 - sw / 2, y = sy - 4 * s, w = 9 * s, h = 9 * s }, { color = hex(0x72202c) })
-  p:text("Catch today's special fish to win a prize!", bx + bw / 2 + 7 * s, sy, 10 * s, { font = "ui", pivot = "c", color = hex(0x72202c) })
+  p:text("Catch today’s special fish to win a prize!", bx + bw / 2 + 7 * s, sy, 10 * s, { font = "ui", pivot = "c", color = hex(0x72202c) })
   if m.special then
     local c = M.catch(m.special.species, m.special.variant)
     local tail = (" · %s %s"):format(M.grade_label(m.special.variant), M.family(m.special.species).label:lower())
@@ -1028,7 +1064,7 @@ end
 -- The whole panel for model m at W x H: { ops, hits, clip, content } (content: the scrolled height).
 function M.layout(m, W, H, measure)
   local p = M.painter(W, H, measure)
-  p:box({ x = 0, y = 0, w = W, h = H }, m.kind == "rules" and hex(0x0d121e, 0.18) or C.scrim, 0)
+  p:box({ x = 0, y = 0, w = W, h = H }, m.kind == "rules" and hex(0x182216, 0.22) or C.scrim, 0)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
   if m.kind == "rules" then M.rules(p, m); return { ops = p.ops, hits = p.hits } end
   if m.kind == "fishdex" then
@@ -1043,10 +1079,13 @@ function M.layout(m, W, H, measure)
   local c = M.card(W, H, m.kind)
   p:hit("card", c)
   local clip, x, y, w = frame(p, m, c)
+  if m.kind == "leaderboard" then
+    local content, rows_clip = M.leaderboard(p, m, x, y, w, clip)
+    return { ops = p.ops, hits = p.hits, clip = rows_clip, content = content, card = c }
+  end
   p:scroll(clip)
   local bottom
   if m.kind == "bounties" then bottom = M.bounties(p, m, x, y, w)
-  elseif m.kind == "leaderboard" then bottom = M.leaderboard(p, m, x, y, w)
   else bottom = M.fishmonger(p, m, x, y, w) end
   p:fixed()
   return { ops = p.ops, hits = p.hits, clip = clip, content = bottom + 6 - clip.y, card = c }

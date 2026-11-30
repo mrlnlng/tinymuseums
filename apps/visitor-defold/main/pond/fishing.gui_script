@@ -11,6 +11,10 @@ local T = require "lua.pondtables"
 local R = require "lua.pondrisk"
 local PondNet = require "main.pond.pondnet"
 local Session = require "main.session"
+local Panels = require "lua.pondpanels"
+local Motion = require "lua.motion"
+local Art = require "lua.pondart"
+local function still(self) return Motion.still(self.motion) end
 
 local PRESS, BACK = hash("press"), hash("back")
 local AUDIO = "bootstrap:/audio#audio"
@@ -33,11 +37,45 @@ local CHIP = { [1] = { 0x6d402e, 0xfff8ea }, [2] = { 0xe0892f, 0xfff1dc }, [3] =
   wager = { 0xc99528, 0xfff4d2 }, leaf = { 0x5f9a2e, 0xf2fae6 }, lost = { 0x6d402e, 0xfff8ea } }
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
+-- FishingView.tsx vibrate: navigator.vibrate where the page has it (Android browsers); a no-op elsewhere.
+local function vibrate(pattern)
+  if not html5 then return end
+  pcall(html5.run, ("(function(){try{if(navigator.vibrate)navigator.vibrate(%s);window.__tmLastVibrate=%q}catch(e){}})()"):format(pattern, pattern))
+end
+
 
 -- Device settings (FishingView: localStorage tm:pond:reel and tm:pond:hook-tip).
 local function save_path() return sys.get_save_file("TinyMuseums", "pond") end
-local function load_prefs() local ok, t = pcall(sys.load, save_path()) return ok and type(t) == "table" and t or {} end
-local function save_prefs(t) pcall(sys.save, save_path(), t) end
+-- On html5 the preferences live in the page's localStorage under the web player's keys (tm:pond:reel,
+-- tm:pond:hook-tip, and the older tm:pond:easy-reel), so both players share them; native keeps a save file.
+local WEB_KEYS = { reel = "tm:pond:reel", hook_tip = "tm:pond:hook-tip" }
+local function web_get(key)
+  local ok, v = pcall(html5.run, ("(function(){try{return localStorage.getItem(%q)||''}catch(e){return ''}})()"):format(key))
+  return ok and v ~= "" and v or nil
+end
+local function load_prefs()
+  if html5 then
+    local t = { reel = web_get(WEB_KEYS.reel), hook_tip = web_get(WEB_KEYS.hook_tip) }
+    if not t.reel and web_get("tm:pond:easy-reel") == "1" then t.reel = "easy" end
+    return t
+  end
+  local ok, t = pcall(sys.load, save_path()) return ok and type(t) == "table" and t or {}
+end
+local function save_prefs(t)
+  if html5 then
+    for field, key in pairs(WEB_KEYS) do
+      if t[field] then pcall(html5.run, ("(function(){try{localStorage.setItem(%q,%q)}catch(e){}})()"):format(key, t[field])) end
+    end
+    return
+  end
+  pcall(sys.save, save_path(), t)
+end
+-- FishingView.tsx coarsePointer: a touch screen, whatever its shape.
+local function coarse_pointer()
+  if not html5 then return false end
+  local ok, v = pcall(html5.run, "matchMedia('(pointer: coarse)').matches?'1':''")
+  return ok and v == "1"
+end
 
 -- Nodes ------------------------------------------------------------------------------------------------
 
@@ -86,18 +124,20 @@ local function width_of(n)
   return m.width * gui.get_scale(n).x
 end
 
--- The fonts carry ASCII only (distance-field, default glyph set), so the copy's typography is folded to it.
-local FOLD = { ["…"] = "...", ["—"] = "-", ["’"] = "'", ["×"] = "x", ["·"] = "-", [" ♛"] = "", ["−"] = "-", ["→"] = "->", ["★ "] = "", ["∞"] = "oo" }
-local function ascii(s)
-  for from, to in pairs(FOLD) do s = s:gsub(from, to) end
-  return s
+-- Use the same cmap-aware fallback as the room panels. The fonts now carry curly quotes, dashes,
+-- ellipses, multiplication signs and middle dots; icons that are still sprites stay out of the text.
+local function ascii(s, font) return Panels.ascii(s, font or "body") end
+local function face_of(n)
+  local font = gui.get_font(n)
+  return font == hash("title") and "title" or font == hash("ui") and "ui" or "body"
 end
 
 -- Text at a CSS position: x, y is the pivot point; px the font size; wrap_w wraps it.
 local function put_text(self, n, s, x, y, px, wrap_w)
-  s = ascii(s)
+  local face = face_of(n)
+  s = ascii(s, face)
   gui.set_text(n, s)
-  local k = px / FONT_PX[gui.get_font(n) == hash("title") and "title" or "body"]
+  local k = px / FONT_PX[face]
   gui.set_scale(n, vmath.vector3(k, k, 1))
   if wrap_w then
     gui.set_line_break(n, true)
@@ -111,7 +151,8 @@ end
 
 -- How tall wrapped text runs at px with leading (CSS line-height in px).
 local function lines_of(self, n, s, px, wrap_w)
-  local m = resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), ascii(s), { width = wrap_w / (px / FONT_PX.body), line_break = true })
+  local face = face_of(n)
+  local m = resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), ascii(s, face), { width = wrap_w / (px / FONT_PX[face]), line_break = true })
   return math.max(1, m.max_ascent and math.floor(m.height / (m.max_ascent + m.max_descent) + 0.5) or 1)
 end
 
@@ -135,6 +176,13 @@ local function plate_colors(p, edge, fill) gui.set_color(p.edge, edge); gui.set_
 
 -- A picture kept to its aspect, fitted to height h (and at most max_w wide), centred on cx, cy.
 local function place_art(self, n, anim, cx, cy, h, max_w)
+  if Art.SIZES[anim] then
+    local w, fh = Art.fit(anim, max_w or math.huge, h)
+    place(self, n, { x = cx - w / 2, y = cy - fh / 2, w = w, h = fh })
+    gui.play_flipbook(n, anim)
+    show(n, true)
+    return w
+  end
   gui.set_size_mode(n, gui.SIZE_MODE_AUTO)
   gui.play_flipbook(n, anim)
   local nat = gui.get_size(n)
@@ -180,6 +228,10 @@ local function build(self)
   self.scoop_spot = node(self, "fish", "scoop-spot")
   self.splash_nodes = {}
   for i = 1, 4 do self.splash_nodes[i] = node(self, "fish", "fish-splash") end
+  self.rings = {}
+  for i = 1, 3 do self.rings[i] = node(self, "fish", "ring"); gui.set_color(self.rings[i], rgb(0xf0fcfa, 0.8)) end
+  self.event_ring = node(self, "fish", "ring"); gui.set_color(self.event_ring, rgb(0xe9f8f6, 0.9))
+  self.aim = node(self, "fish", "ring"); gui.set_color(self.aim, rgb(0xe9f8f6, 0.6))
   -- The bucket and the day's catch standing in it, cut off below its rim.
   self.bucket = node(self, "fish", "fish-bucket")
   self.bucket_clip = node(self)
@@ -199,7 +251,9 @@ local function build(self)
   self.net_art = node(self, "fish", "fish-net", self.net_pivot)
   self.angler = node(self, "hall", "bunny-right")
   self.hat = node(self, "fish", "fish-fishing-hat")
-  self.pop = text(self, "title", rgb(0xfff3ba))
+  -- .pond-pop: a yellow pill with an ink border at the float.
+  self.pop_plate = plate(self, rgb(0x6d402e), rgb(0xffe082), rgb(0x2b1a0f, 0.22))
+  self.pop = text(self, "body", rgb(0x6d402e))
   self.chest = node(self, "fish", "chest")
 
   -- The HUD (Hud.tsx): the pearl purse, the chips, the settings gear and the close button.
@@ -307,11 +361,11 @@ local function build(self)
 
   -- The reveal card.
   -- pond-reveal-dim: rgb(4 8 18) from 48% in the middle to 86% at the edges, where the card leaves it showing.
-  self.dim = node(self); gui.set_color(self.dim, rgb(0x040812, 0.78))
+  self.dim = node(self, "fish", "reveal-dim")
   self.card_edge = rounded(self, TIER_BORDER.common)
   self.card = rounded(self, rgb(0xfffaf0))
   self.tier_pill = rounded(self, rgb(0xefe6d2))
-  self.tier = text(self, "ui", rgb(0x6d5a3f))
+  self.tier = text(self, "body", rgb(0x6d5a3f))
   self.card_hint = text(self, "body", rgb(0x9a7361), gui.PIVOT_E)
   self.rays = node(self, "fish", "rays")
   self.catch_art = node(self, "fish", "catch-star-snapper")
@@ -330,10 +384,10 @@ local function build(self)
   self.breakdown = text(self, "body", rgb(0x8a6a50))
   self.breakdown_line = node(self); gui.set_color(self.breakdown_line, rgb(0x8a6a50))
   self.wager_burst = plate(self, rgb(0xb8860b), rgb(0xffd15c), rgb(0xb4780a, 0.3))
-  self.wager_burst_big = text(self, "body", rgb(0x5b3908))
+  self.wager_burst_big = text(self, "ui", rgb(0x5b3908))
   self.wager_burst_small = text(self, "body", rgb(0x7c4f16))
   self.chain_burst = plate(self, rgb(0x8fb76a), rgb(0xe4f7cc), rgb(0x3c641e, 0.24))
-  self.chain_burst_big = text(self, "body", rgb(0x315a22))
+  self.chain_burst_big = text(self, "ui", rgb(0x315a22))
   self.chain_burst_small = text(self, "body", rgb(0x4f7f4b))
   self.missed_line = text(self, "body", rgb(0x8a4b3a))
   self.treasure_icon = node(self, "fish", "emoji-toolbox")
@@ -437,7 +491,7 @@ local function layout_water(self)
     local a = self.ambient_specs[i]
     show(n, a ~= nil)
     if a then
-      local t = math.sin((self.clock + a.delay) / a.duration * math.pi * 2)
+      local t = still(self) and 0 or math.sin((self.clock + a.delay) / a.duration * math.pi * 2)
       local x, y = V.point(w, { x = a.x + a.dx * 0.5 * (t + 1) * 0.6, y = a.y + a.dy * 0.5 * (t + 1) * 0.6 })
       local sw = a.size * w.w
       place(self, n, { x = x - sw / 2, y = y - sw * 0.3, w = sw, h = sw * 0.6 })
@@ -456,7 +510,7 @@ local function layout_water(self)
     local sw = (V.SHADOW_W[s.shadow] or V.SHADOW_W.small) * w.w
     local speed = s.phase == "reeling" and (s.reel and s.reel.run_active and 24 or 11) or 3.5
     place(self, self.target, { x = x - sw / 2, y = y - sw * 0.3, w = sw, h = sw * 0.6 })
-    gui.set_rotation(self.target, vmath.vector3(0, 0, 4 * math.sin(self.clock * speed)))
+    gui.set_rotation(self.target, vmath.vector3(0, 0, still(self) and 0 or 4 * math.sin(self.clock * speed)))
   else
     self.armed_at = nil
   end
@@ -494,6 +548,41 @@ local function layout_water(self)
       place(self, n, { x = x - sw * sx / 2, y = y - sh * 0.86 * sy, w = sw * sx, h = sh * sy })
       gui.set_color(n, vmath.vector4(1, 1, 1, a))
     end
+  end
+  -- Waiting ripples, reeling churn and the one-shot nibble/bite ring (Water.tsx).
+  local calm = still(self)
+  local progress = s.reel and s.reel.progress or 0
+  local rx, ry = V.point(w, { x = s.landing.x - progress * 0.2, y = s.landing.y + progress * 0.012 })
+  local ripple_w = math.max(36, math.min(74, w.w * 0.044))
+  for i, n in ipairs(self.rings) do
+    local waiting = s.phase == "waiting" and not s.nibble_active and i <= 2
+    local churn = s.phase == "reeling"
+    show(n, waiting or churn)
+    if waiting or churn then
+      local period = waiting and 2.8 or 0.75
+      local delay = waiting and (i - 1) * 1.4 or (i - 1) * 0.25
+      local t = ((self.clock + delay) % period) / period
+      local scale, alpha = V.ripple(t, calm)
+      local rw, rh = ripple_w * scale, ripple_w * scale / 2.6
+      place(self, n, { x = rx - rw / 2, y = ry - rh / 2, w = rw, h = rh })
+      local col = gui.get_color(n); col.w = alpha; gui.set_color(n, col)
+    end
+  end
+  local event_t = s.phase == "bite" and (s.bite_elapsed or 0) / 0.52 or s.nibble_active and (s.nibble_elapsed or 0) / 0.52 or nil
+  show(self.event_ring, event_t ~= nil and (calm or event_t < 1))
+  if event_t ~= nil then
+    local scale, alpha = V.event_ring(event_t, calm)
+    local rw, rh = 22 * scale, 22 * scale / 2.4
+    place(self, self.event_ring, { x = rx - rw / 2, y = ry - rh / 2, w = rw, h = rh })
+    local col = gui.get_color(self.event_ring); col.w = alpha; gui.set_color(self.event_ring, col)
+  end
+  show(self.aim, s.phase == "charging")
+  if s.phase == "charging" then
+    local ax, ay = V.point(w, G.landing_for_power(s.power))
+    local pulse = calm and 1 or 1 + 0.08 * math.sin(self.clock * math.pi * 2 / 1.4)
+    local aw = math.max(16, math.min(30, w.w * 0.04)) * pulse
+    place(self, self.aim, { x = ax - aw / 2, y = ay - aw / 2.4 / 2, w = aw, h = aw / 2.4 })
+    local col = gui.get_color(self.aim); col.w = calm and 0.6 or 0.675 + 0.225 * math.sin(self.clock * math.pi * 2 / 1.4); gui.set_color(self.aim, col)
   end
   -- The bucket hops as each fish lands, and the day's last six stand in its opening.
   local bb = V.box(w, V.bucket_box())
@@ -579,6 +668,10 @@ local function layout_hud(self)
     hide(plate_nodes(c.plate)); show(c.icon, false); show(c.label, false)
     if spec then
       plate_colors(c.plate, rgb(spec.colors[1]), rgb(spec.colors[2]))
+      -- The lost-chip fade must not leak into the next cast's restored multiplier.
+      local icon_colour, label_colour = gui.get_color(c.icon), gui.get_color(c.label)
+      icon_colour.w, label_colour.w = 1, 1
+      gui.set_color(c.icon, icon_colour); gui.set_color(c.label, label_colour)
       local bump = spec.fresh and self.streak_fresh_at and math.max(0, 1 - (self.clock - self.streak_fresh_at) / 0.45) or 0
       local k = 1 + 0.18 * math.sin(bump * math.pi)
       local rr = { x = r.x + r.w / 2 - r.w * k / 2, y = r.y + r.h / 2 - r.h * k / 2, w = r.w * k, h = r.h * k }
@@ -777,7 +870,7 @@ local function layout_controls(self)
     -- The fish swims along the haul towards the bucket at its end (ReelMeter.tsx).
     local fx = h.x + math.max(0, math.min(1, reel.progress)) * h.w - 22
     place(self, self.reel_fish, { x = fx, y = h.y - 6, w = 28, h = 18 })
-    gui.set_rotation(self.reel_fish, vmath.vector3(0, 0, 6 * math.sin(self.clock * 10.5)))
+    gui.set_rotation(self.reel_fish, vmath.vector3(0, 0, still(self) and 0 or 6 * math.sin(self.clock * 10.5)))
     place(self, self.reel_goal, { x = h.x + h.w + 6, y = h.y - 8, w = 22, h = 20 })
     value = reel.tension
     -- The first hook's tip (copy.ts HOOK_TUTORIAL_COPY), held back while a pop is up.
@@ -981,7 +1074,7 @@ local function layout_tackle(self)
   local gold = s.reel and s.reel.treasure_revealed and not s.reel.treasure_grabbed
   show(self.bubble, cast and gold)
   if not cast then return end
-  local bob, rest = V.bobber(s, rod.tip, self.clock)
+  local bob, rest = V.bobber(s, rod.tip, self.clock, still(self))
   if s.phase == "landing" then bob = { x = rod.tip.x - 0.01, y = rod.tip.y + 0.04 } end
   local bx, by = V.point(w, bob)
   local fw = 14
@@ -1014,7 +1107,7 @@ local function layout_tackle(self)
   end
   if s.phase == "bite" then
     local rx, ry = V.point(w, { x = rest.x, y = rest.y - 0.09 })
-    local pulse = 1 + 0.08 * math.sin(self.clock * 14)
+    local pulse = still(self) and 1 or 1 + 0.08 * math.sin(self.clock * 14)
     place(self, self.bang, { x = rx - 17 * pulse, y = ry - 17 * pulse, w = 34 * pulse, h = 34 * pulse })
     put_text(self, self.bang_mark, "!", rx, ry + 3, 30)
   end
@@ -1079,22 +1172,20 @@ local function layout_card(self)
   put_text(self, self.tier, label, ix + pw / 2, Y(top_row) + 11, 12.5)
   put_text(self, self.card_hint, can_chain and "" or settled and "TAP TO CONTINUE" or "TAP TO SKIP", ix + iw, Y(top_row) + 11, 11.5)
   -- min(104%, 350px) in the web; the card's overflow clip is not copied, so no larger.
-  local rays = 350 * (0.9 + 0.1 * math.sin(self.clock * 1.3))
+  local rays = still(self) and 350 or 350 * (0.9 + 0.1 * math.sin(self.clock * 1.3))
   place(self, self.rays, { x = W / 2 - rays / 2, y = Y(art_y) + 68 - rays / 2, w = rays, h = rays })
-  gui.set_rotation(self.rays, vmath.vector3(0, 0, self.clock * 8))
+  gui.set_rotation(self.rays, vmath.vector3(0, 0, still(self) and 0 or self.clock * 8))
   local ray = TIER_BORDER[v.tier] or TIER_BORDER.common
   gui.set_color(self.rays, vmath.vector4(ray.x, ray.y, ray.z, 0.55))
   -- The art, contained in the fish box.
   local art = V.catch_of(v.species, v.variant)
-  gui.set_size_mode(self.catch_art, gui.SIZE_MODE_AUTO)
-  gui.play_flipbook(self.catch_art, "catch-" .. art.id)
-  local nat = gui.get_size(self.catch_art)
-  gui.set_size_mode(self.catch_art, gui.SIZE_MODE_MANUAL)
+  local anim = "catch-" .. art.id
+  gui.play_flipbook(self.catch_art, anim)
   local bw, bh = 276, 142.9
-  local k = math.min(bw / math.max(1, nat.x), bh / math.max(1, nat.y))
-  local settle = math.min(1, (self.clock - self.reveal_at) / 0.35)
+  local aw, ah = Art.fit(anim, bw, bh)
+  local settle = still(self) and 1 or math.min(1, (self.clock - self.reveal_at) / 0.35)
   local grow = 0.86 + 0.14 * (1 - (1 - settle) ^ 3)
-  place(self, self.catch_art, { x = W / 2 - nat.x * k * grow / 2, y = Y(art_y) + bh / 2 - nat.y * k * grow / 2, w = nat.x * k * grow, h = nat.y * k * grow })
+  place(self, self.catch_art, { x = W / 2 - aw * grow / 2, y = Y(art_y) + bh / 2 - ah * grow / 2, w = aw * grow, h = ah * grow })
   put_text(self, self.catch_name, art.name, W / 2, Y(name_y) + 19, 32)
   local stamped = v.tier == "legendary"
   for _, n in ipairs({ self.stamp_edge, self.stamp_fill, self.stamp }) do show(n, stamped) end
@@ -1164,7 +1255,7 @@ local function layout_card(self)
   self.boxes.breakdown = { x = W / 2 - 80, y = Y(breakdown_y) - 4, w = 160, h = 28 }
   if wager_y then
     local r = { x = W / 2 - 110, y = Y(wager_y) + 8, w = 220, h = 62.5 }
-    local pop = math.min(1, (self.clock - self.reveal_at) / 0.55)
+    local pop = still(self) and 1 or math.min(1, (self.clock - self.reveal_at) / 0.55)
     local kk = 0.6 + 0.4 * (1 - (1 - pop) ^ 3)
     place_plate(self, self.wager_burst, { x = r.x + r.w * (1 - kk) / 2, y = r.y + r.h * (1 - kk) / 2, w = r.w * kk, h = r.h * kk }, 14, 2, 6)
     local scale = math.max(1, math.min(2.4, 1 + math.log(math.max(1, wager.won / math.max(1, wager.stake))) / math.log(2)))
@@ -1297,11 +1388,16 @@ local function reveal(self, view, found)
   self.reveal, self.reveal_at, self.breakdown_open, self.settled, self.chaining = view, self.clock, false, false, false
   self.pending_found = found or {}
   self.pouch_open = false
+  -- RevealCard.tsx: reduced motion caps the wait before the card settles at 1300 ms.
   local settle = V.TIER_SETTLE[view.tier] or 1
+  if still(self) then settle = math.min(1.3, settle) end
   local serial = self.reveal_serial + 1
   self.reveal_serial = serial
   after(self, settle, function() if self.reveal_serial == serial then self.settled = true end end)
   play(V.TIER_SFX[view.tier] or "pond-plink")
+  -- RevealCard.tsx: the rarer the catch, the longer the buzz.
+  local buzz = ({ legendary = "[40,50,80,50,220]", rare = "[30,40,60]", uncommon = "30" })[view.tier]
+  if buzz then vibrate(buzz) end
   after(self, math.min(0.9, settle / 2), function()
     if self.reveal_serial ~= serial then return end
     if view.treasure then play("pond-treasure") elseif view.variant ~= "normal" then play("pond-coin") end
@@ -1413,9 +1509,10 @@ end
 local function phase_changed(self, before, s)
   local rest = function() local p = s.reel and s.reel.progress or 0 return { x = s.landing.x - p * 0.2, y = s.landing.y + p * 0.012 } end
   if s.phase == "waiting" and before.phase == "flying" then play("pond-splash"); splash(self, "land", rest()) end
-  if s.phase == "bite" then play("pond-bite"); splash(self, "bite", rest()); probe("TM_FISH bite") end
+  if s.phase == "bite" then play("pond-bite"); vibrate("60"); splash(self, "bite", rest()); probe("TM_FISH bite") end
   if s.phase == "reeling" and before.phase == "bite" then
     play("pond-hook")
+    vibrate("30")
     probe("TM_FISH hooked" .. (s.perfect_hook and " perfect" or ""))
     if s.perfect_hook then self.pop_msg, self.pop_at = "Perfect hook!", self.clock end
     if self.prefs.hook_tip ~= "1" then
@@ -1431,6 +1528,7 @@ local function phase_changed(self, before, s)
     finish_reel(self, s, false)
     local lost = V.LOST[s.lost_reason or "escaped"] or V.LOST.escaped
     notify(self, lost[1], lost[2])
+    if s.lost_reason == "snap" then vibrate("[40,30,60]") end
     play(s.lost_reason == "snap" and "pond-snap" or "pond-lost")
     probe("TM_FISH lost " .. tostring(s.lost_reason))
     after(self, 1.9, function() if self.s.phase == "lost" then reset_idle(self) end end)
@@ -1442,6 +1540,7 @@ local function apply(self, s)
   self.s = s
   if s.nibble_active and not before.nibble_active then
     play("pond-nibble")
+    vibrate("12")
     local p = s.landing
     splash(self, "nibble", { x = p.x, y = p.y })
   end
@@ -1449,6 +1548,10 @@ local function apply(self, s)
   if s.reel and s.reel.treasure_grabbed and not (before.reel and before.reel.treasure_grabbed) then
     self.chest_at = self.clock
     play("pond-coin")
+  end
+  if s.reel and before.reel then
+    if s.reel.run_active and not before.reel.run_active then vibrate("[18,40,18]") end
+    if s.reel.tension >= G.DANGER_TENSION and before.reel.tension < G.DANGER_TENSION then vibrate("10") end
   end
   if s.phase ~= before.phase then phase_changed(self, before, s) end
 end
@@ -1468,7 +1571,7 @@ local function release_charge(self)
   apply(self, s)
   play("pond-cast")
   probe(("TM_FISH cast %.2f%s"):format(s.power, s.perfect_cast and " perfect" or ""))
-  if s.perfect_cast then self.pop_msg, self.pop_at = "Perfect cast!", self.clock; play("pond-plink") end
+  if s.perfect_cast then self.pop_msg, self.pop_at = "Perfect cast!", self.clock; play("pond-plink"); vibrate("20") end
   self.serial = self.serial + 1
   local serial = self.serial
   self.ticket, self.guest_roll, self.reel_sent = nil, nil, false
@@ -1784,6 +1887,9 @@ function init(self)
   self.timers, self.kept, self.splashes, self.found, self.boxes = {}, {}, {}, {}, {}
   self.guest_species, self.guest_variants, self.guest_best = {}, {}, {}
   self.prefs = load_prefs()
+  -- useReducedMotion: the page's media query on html5, tiny.reduced_motion on native (as pond.script reads it).
+  self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   self.bait, self.tool, self.net_started = "worm", "rod", 0
   self.s = G.new("worm")
   self.close_view = function() close(self) end
@@ -1828,10 +1934,12 @@ function update(self, dt)
     if self.holding and self.clock - (self.tick_at or 0) >= 0.11 then self.tick_at = self.clock; play("pond-reelTick") end
   elseif s.phase ~= "reveal" then apply(self, G.tick(s, dt)) end
   -- Gentle life: the sign sways from its top, the lily bobs, the sparkles breathe.
-  gui.set_rotation(self.sign, vmath.vector3(0, 0, 1.2 * math.sin(self.clock / 7 * 2 * math.pi)))
+  -- Reduced motion (.pond-fishing.is-still): all of it holds still.
+  local calm = still(self)
+  gui.set_rotation(self.sign, vmath.vector3(0, 0, calm and 0 or 1.2 * math.sin(self.clock / 7 * 2 * math.pi)))
   local lily = V.box(self.world, V.LILY)
-  gui.set_position(self.lily, vmath.vector3(lily.x + lily.w / 2, self.H - lily.y - lily.h / 2 + 1.2 * math.sin(self.clock * 1.4), 0))
-  gui.set_color(self.sparkles, vmath.vector4(1, 1, 1, 0.7 + 0.25 * math.sin(self.clock / 1.7)))
+  gui.set_position(self.lily, vmath.vector3(lily.x + lily.w / 2, self.H - lily.y - lily.h / 2 + (calm and 0 or 1.2 * math.sin(self.clock * 1.4)), 0))
+  gui.set_color(self.sparkles, vmath.vector4(1, 1, 1, calm and 0.75 or 0.7 + 0.25 * math.sin(self.clock / 1.7)))
   layout_water(self)
   layout_tackle(self)
   layout_controls(self)
@@ -1840,12 +1948,25 @@ function update(self, dt)
   layout_picker(self)
   layout_card(self)
   layout_found(self)
-  local pop = self.pop_msg and self.clock - self.pop_at < 1.1
+  -- Water.tsx pop: at the float's rest, 7% of the stage above it, rising for 1 s (pond-pop-rise).
+  local pop = self.pop_msg and self.clock - self.pop_at < 1.0
   show(self.pop, pop)
-  if pop then
-    local t = (self.clock - self.pop_at) / 1.1
-    put_text(self, self.pop, self.pop_msg, self.W / 2, self.world.y + self.world.h * 0.45 - 20 * t, 30)
-    gui.set_color(self.pop, vmath.vector4(1, 0.95, 0.73, 1 - t * t))
+  if not pop then hide(plate_nodes(self.pop_plate)) else
+    local t = (self.clock - self.pop_at) / 1.0
+    local lift, k, a
+    if still(self) then lift, k, a = 1, 1, 1
+    elseif t < 0.18 then local e = t / 0.18; lift, k, a = 0.6 + 0.4 * e, 0.6 + 0.48 * e, e
+    elseif t < 0.7 then local e = (t - 0.18) / 0.52; lift, k, a = 1 + 0.3 * e, 1.08 - 0.08 * e, 1
+    else local e = (t - 0.7) / 0.3; lift, k, a = 1.3 + 0.35 * e, 1 - 0.04 * e, 1 - e end
+    local progress = self.s.reel and self.s.reel.progress or 0
+    local px, py = V.point(self.world, { x = self.s.landing.x - progress * 0.2, y = self.s.landing.y + progress * 0.012 - 0.07 })
+    put_text(self, self.pop, self.pop_msg, 0, 0, 15 * k)
+    local pw, ph = (width_of(self.pop) + 24 * k + 5), (15 * 1.2 + 6) * k + 5
+    local r = { x = px - pw / 2, y = py - ph * lift, w = pw, h = ph }
+    place_plate(self, self.pop_plate, r, ph / 2, 2.5 * k, 3)
+    put_text(self, self.pop, self.pop_msg, px, r.y + ph / 2, 15 * k)
+    for _, n in ipairs(plate_nodes(self.pop_plate)) do local c = gui.get_color(n); c.w = (n == self.pop_plate.shadow and 0.22 or 1) * a; gui.set_color(n, c) end
+    local c = gui.get_color(self.pop); c.w = a; gui.set_color(self.pop, c)
   end
   if Session.hooks and html5 then
     if self.clock - (self.stats_at or 0) >= 0.5 then
@@ -1858,9 +1979,12 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("open") then
     self.W, self.H = gui.get_width(), gui.get_height()
-    self.touch = self.H > self.W
-    -- Touch screens reel easy unless chosen otherwise (FishingView.tsx initialEasyReel).
-    if self.prefs.reel then self.easy = self.prefs.reel == "easy" else self.easy = self.touch end
+    -- FishingView.tsx: touch is a coarse pointer or a screen no wider than it is tall; a coarse pointer
+    -- reels easy unless chosen otherwise (initialEasyReel). Native: a portrait screen stands in for touch.
+    local coarse = coarse_pointer() or (not html5 and self.H > self.W)
+    self.touch = coarse or self.W <= self.H
+    self.prefs = load_prefs()
+    if self.prefs.reel then self.easy = self.prefs.reel == "easy" else self.easy = coarse end
     self.stage = "first"
     self.notice_until, self.pop_msg, self.unavailable = 0, nil, false
     self.settings_open, self.picker_open, self.pouch_open = false, false, false

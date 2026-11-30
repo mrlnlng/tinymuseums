@@ -204,6 +204,20 @@ function Walker:settle(before, dt)
   return moved > 1e-5
 end
 
+-- walk.ts follow: take an x moved by something else (the camera's leash), keeping to the ground.
+function Walker:follow(x, dt)
+  local before = self.at
+  self.at = Floor.slide(self.area, self.at, { x = x, d = self.at.d })
+  return self:settle(before, dt)
+end
+
+-- traversal.ts enforceLeash: an idle visitor stays within max of the camera's x; nil when already inside.
+function M.leash(x, camera_x, max)
+  local gap = camera_x - x
+  if math.abs(gap) <= max then return nil end
+  return camera_x - (gap > 0 and 1 or -1) * max
+end
+
 -- Walk on along the route; far from the bank the visitor covers less of the picture.
 function Walker:step(dt, speed)
   local before = self.at

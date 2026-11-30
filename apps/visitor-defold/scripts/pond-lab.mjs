@@ -240,6 +240,37 @@ check(walked, `walks along the bank (${walked})`)
 await page.waitForTimeout(600)
 await shot('pond-walked')
 check(everLines.some((l) => l.startsWith('TM_RIG ready pond')), 'the visitor stands in the pond as their own character')
+// room.ts: an upward flick from the visitor hops; leaning right walks them along the bank like a held key.
+lines.length = 0
+let flick
+for (let y = H * 0.85; y > H * 0.4 && !flick; y -= 25) {
+  await page.mouse.move(W / 2, y)
+  await page.mouse.down()
+  await frames(1)
+  await page.mouse.move(W / 2 + 10, y - 30)
+  await page.mouse.move(W / 2 + 24, y - 70)
+  await page.mouse.up()
+  await frames(3)
+  flick = lines.find((l) => l.startsWith('TM_FLICK'))
+}
+check(flick === 'TM_FLICK 1', `a flick up and right from the visitor hops that way (${flick})`)
+await page.waitForTimeout(1200)
+lines.length = 0
+const hopped = await waitLine((l) => l.startsWith('TM_POND at'), 5000)
+check(Number((hopped ?? '').match(/at (-?[\d.]+)/)?.[1] ?? 0) > 2.7, `the flick-hop walks along the bank (${hopped})`)
+// room.ts: a drag pulls an idle visitor along through the stage's leash (traversal.ts, 4.8 units).
+for (let i = 0; i < 4; i++) {
+  await page.mouse.move(360, 300)
+  await page.mouse.down()
+  for (let k = 1; k <= 10; k++) { await page.mouse.move(360 - k * 32, 300); await frames(1) }
+  await page.mouse.up()
+  await frames(2)
+}
+lines.length = 0
+const pulled = await waitLine((l) => l.startsWith('TM_POND at'), 5000)
+const [px, pc] = (pulled ?? '').match(/at (-?[\d.]+) .*camera=(-?[\d.]+)/)?.slice(1).map(Number) ?? [0, 0]
+check(pc - px > 4.7 && pc - px <= 4.81, `a drag pulls the visitor along on the leash (${pulled})`)
+await shot('pond-dragged')
 lines.length = 0
 await page.keyboard.down('Space')
 await frames(3)
@@ -536,9 +567,14 @@ await hook('__tmPond', 'fail')
 check(await waitLine('TM_POND error'), 'p2b: the error page')
 await page.waitForTimeout(500)
 await pshot('room-error')
+const link = (everLines.find((l) => l.startsWith('TM_POND error_link')) ?? '').split(' ').slice(2).map(Number)
+check(link.length === 2, 'p2b: the error page has its link back')
 lines.length = 0
-await press(W / 2, H - 34)
-check(await waitLine('TM_ROOM enter hall', 15000), 'p2b: a tap on the error goes back to the museum')
+await press(24, H - 35)
+await page.waitForTimeout(800)
+check(!lines.some((l) => l.startsWith('TM_ROOM enter hall')), 'p2b: a tap on the error text away from the link stays (PondRoom.tsx)')
+await press(link[0], link[1])
+check(await waitLine('TM_ROOM enter hall', 15000), 'p2b: a tap on the link goes back to the museum')
 lines.length = 0
 await hook('__tmRoom', 'pond')
 check(await waitLine('TM_POND loaded', 20000), 'p2b: the pond again')

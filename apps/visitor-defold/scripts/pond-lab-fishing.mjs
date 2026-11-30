@@ -82,7 +82,7 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
-const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true }) // a phone: (pointer: coarse), so the reel starts easy (FishingView.tsx)
 const lines = []
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
@@ -245,6 +245,8 @@ await hook('__tmFishAuto', 0)
 check(revealed === 'TM_FISH reveal blobfish normal 9.4 60', `the legendary is revealed (${revealed})`)
 await page.waitForTimeout(5000)
 await shot('reel-reveal')
+const buzz = await page.evaluate(() => window.__tmLastVibrate ?? '')
+check(buzz === '[40,50,80,50,220]', `the legendary reveal buzzes as RevealCard.tsx's (${buzz})`)
 check(await keep(1), 'the card keeps the catch')
 check(await waitLine('TM_FISH found special'), "today's special card follows")
 await page.waitForTimeout(800)

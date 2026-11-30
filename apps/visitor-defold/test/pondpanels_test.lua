@@ -117,12 +117,23 @@ local function model(kind, extra)
   return m
 end
 
+test("pondpanels: dashed borders are real spaced segments", function()
+  local d = P.dash_segments({ x = 10, y = 20, w = 47, h = 25 }, 2)
+  ok(#d >= 12, "all four sides have multiple dashes")
+  eq(d[1].w, 6); eq(d[1].h, 2)
+  eq(d[2].x - (d[1].x + d[1].w), 4, "four CSS px of gap")
+  for _, r in ipairs(d) do
+    ok(r.x >= 10 and r.y >= 20 and r.x + r.w <= 57.001 and r.y + r.h <= 45.001, "dash stays inside the border box")
+    ok(math.max(r.w, r.h) <= 6.001, "no full-width solid edge")
+  end
+end)
+
 test("pondpanels: the noticeboard's card, header and tabs sit where the web's do", function()
   local L = P.layout(model("bounties"), 390, 844, measure)
   eq(L.card.x, 8); eq(L.card.y, 72); eq(L.card.w, 374); eq(L.card.h, 700)
   local title = text_op(L, "Noticeboard")
   eq(title.x, 33, "title x (web .pond-room-panel-title 33)")
-  local tab = find(L, function(op) return op.k == "text" and op.s == "TODAY'S BOUNTIES" end)
+  local tab = find(L, function(op) return op.k == "text" and op.s == "TODAY’S BOUNTIES" end)
   ok(tab, "the bounties tab")
   near(L.clip.y, 225.8, 0.01, "body top (web 225.8)")
   near(L.clip.y + L.clip.h, 694, 0.01, "footer top (web 694)")
@@ -137,8 +148,18 @@ end)
 
 test("pondpanels: the board, the shop and the journal lay out", function()
   local L = P.layout(model("leaderboard"), 390, 844, measure)
-  ok(text_op(L, "19 points to pass Juno"), "pass line")
-  ok(text_op(L, "182 pts"))
+  local pass = text_op(L, "19 points to pass Juno")
+  ok(pass, "pass line")
+  eq(pass.layer, "fixed", "You and the pass line do not scroll away")
+  eq(text_op(L, "182 pts").layer, "scroll", "only the records scroll")
+  ok(L.clip.y + L.clip.h < pass.y, "rows are clipped above the pinned You block")
+  ok(pass.y < L.card.y + L.card.h, "pass line is visible inside the card")
+  local long_model = model("leaderboard")
+  long_model.board.data.rows = {}
+  for i = 1, 12 do long_model.board.data.rows[i] = { rank = i, name = "Visitor " .. i, value = 200 - i } end
+  local long = P.layout(long_model, 390, 844, measure)
+  eq(text_op(long, "19 points to pass Juno").y, pass.y, "a long board does not move the pinned block")
+  ok(long.content > long.clip.h, "the long rows still scroll")
   local S = P.layout(model("fishmonger"), 390, 844, measure)
   eq(S.card.y, 62); eq(S.card.h, 720)
   ok(text_op(S, "BAIT SHOP"))
@@ -161,6 +182,7 @@ end)
 
 test("pondpanels: a character a font lacks falls back, as the browser does", function()
   eq(P.ascii("a · b → c", "body"), "a · b -> c")
+  eq(P.ascii("Wait… — it’s ×2 −1", "body"), "Wait… — it’s ×2 −1")
   eq(P.ascii("a · b", "ui"), "a - b")
   local r = P.runs("BOUNTIES & POND", "ui")
   eq(#r, 3); eq(r[2][1], "body"); eq(r[2][2], "&")

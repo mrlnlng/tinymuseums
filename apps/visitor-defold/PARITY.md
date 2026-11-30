@@ -97,7 +97,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Tap a door: click, walk through into its room | room.ts:145 | main/hall.script:663 | done | | lab-atelier "the camera starts at the door end"; room-lab | |
 | A door kept by a guide does not open; its guide stands by it and talks (GuideTalk), offers "go" | hall/scene/door-guide.ts, GuideTalk.tsx | lua/guide_talk.lua, main/gui/guidetalk.* | done | M | lab-hall "the guided door does not open", "a tap on the guide starts the talk", "the offer takes the visitor through" | Defold opens a guided door directly |
 | A guest's door guide adds the account invite line | room.ts:96 withAccountInvite | lua/guide_talk.lua | done | S | guide_talk_test; lab-hall "a guest hears the account invite last" | |
-| Walking into a doorway covers the room change (room passage) | hall/scene/room-passage.ts, lib/floor-transition.ts | main/rooms.script | missing | S | | Cut, no dip/curtain |
+| Walking into a doorway covers the room change (room passage) | hall/scene/room-passage.ts, lib/floor-transition.ts | main/rooms.script, main/gui/hud.gui_script passage | partial | S | lab-firstvisit (hooks build) "the dip covers the change and lifts on arrival"; out/w3/part4/defold-dip.png | Dip #3a0707 over 0.45 s, lifted when the next room is enabled. Not yet: the bunny walking up to the door first (hall.script enter_door, outside this stream) |
 | Back from a room, the visitor steps out of that room's door | app/museum/(hall)/page.tsx `?from=` | main/hall.script:461 | done | | lab-atelier "the door goes back to the hall" | |
 | Door name plaques over labelled doors | lobby-gallery-door.ts | main/hall.script | done | S | lab-hall shot guide-door | No labelled door in fixtures, never seen on screen |
 | Gift shop: counter, note, sign, button opens the shop site in a new tab | hall/scene/giftshop.ts | lua/hall.lua:173 | done | | lab-economy "https://www.inspiratiq.art/" | |
@@ -270,7 +270,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Audio row: speaker icon, "Audio", On/Off | SoundToggle.tsx:46 | main/gui/hud.gui_script | done | S | lab-firstvisit part1 screenshot pair; hud_settings_test | |
 | Volume slider | SoundToggle.tsx:54 | main/gui/hud.gui_script, audio.script set_volume | done | S | hud_settings_test "the volume slider fills the web's track and clamps"; lab-firstvisit "the volume slider drags without a script error" | |
 | My room house button | ScreenChrome.tsx:40 | main/gui/home.gui_script | done | | room-lab "the house leads to the owner's room" | |
-| One trip at a time (repeat taps ignored while loading) | ScreenChrome.tsx:9 | main/rooms.script | partial | S | | Not checked |
+| One trip at a time (repeat taps ignored while loading) | ScreenChrome.tsx:9 | main/rooms.script | done | S | lab-firstvisit (hooks build) "one trip for three taps" | A repeat of the trip under way is dropped; a different room asked for meanwhile still queues, so no request is lost |
 | Admin tools row (ADMIN_MODE) | AdminTools.tsx | - | n/a-native | | | Proposal: dev/admin only, not in the game |
 
 ### Accessibility

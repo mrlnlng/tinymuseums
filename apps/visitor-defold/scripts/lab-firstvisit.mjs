@@ -33,7 +33,7 @@ const server = createServer(async (req, res) => {
   const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
   if (artist) { const body = artistPieces(artist[1]); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(404).end() }
   try {
-    const file = path.startsWith('/pieces/') ? pieceFile(path) : join(root, path)
+    const file = path.startsWith('/pieces/') ? pieceFile(path) : path.startsWith('/hooks/') ? join(process.env.HOOKS, path.slice(7)) : join(root, path)
     if (!file) throw new Error('not mapped')
     const data = await readFile(file)
     res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(data)
@@ -134,6 +134,28 @@ if (want(2)) {
   await page.waitForTimeout(1400)
   await shot(page, 'part2/defold-open.png')
   check(page.lines.some((l) => /^TM_READY/.test(l)), 'the curtain opens once the hall is ready')
+  await page.close()
+}
+
+// --- Part 4: the room passage and one trip at a time (needs a test-hooks build: HOOKS=<bundle>) -------
+if (want(4) && process.env.HOOKS) {
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+  page.lines = []
+  page.on('console', (m) => page.lines.push(m.text().trim()))
+  await page.goto(origin + '/hooks/')
+  const end = Date.now() + 25000
+  while (!page.lines.some((l) => /^TM_INTRO done/.test(l)) && Date.now() < end) await page.waitForTimeout(100)
+  const from = page.lines.length
+  // The same trip asked for three times in a row, as repeat taps on a door do.
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => { window.__tmRoom = 'atelier' }); await frames(page, 2) }
+  await page.waitForTimeout(200)
+  await page.screenshot({ path: join(out, 'part4/defold-dip.png') })
+  const done = Date.now() + 10000
+  while (!page.lines.slice(from).some((l) => /^TM_ROOM enter atelier/.test(l)) && Date.now() < done) await page.waitForTimeout(100)
+  await page.waitForTimeout(1500)
+  const trips = page.lines.slice(from).filter((l) => /^TM_ROOM (enter|left)/.test(l))
+  check(trips.length === 2 && /left hall/.test(trips[0]) && /enter atelier/.test(trips[1]), `one trip for three taps: ${JSON.stringify(trips)}`)
+  check(page.lines.slice(from).some((l) => /^TM_PASSAGE on/.test(l)) && page.lines.slice(from).some((l) => /^TM_PASSAGE off/.test(l)), 'the dip covers the change and lifts on arrival')
   await page.close()
 }
 

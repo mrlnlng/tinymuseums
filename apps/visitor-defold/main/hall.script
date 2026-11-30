@@ -662,7 +662,7 @@ end
 
 -- Room lifecycle ---------------------------------------------------------------------------------------
 
-function init(self)
+local function start(self)
   msg.post(AUDIO, "music", { track = "hall" }) -- SoundProvider.tsx HALL_TRACK
   HallState.begin() -- the opening curtain closes (main/gui/curtain.gui_script)
   -- Input reaches this room through its proxy (main/rooms.script holds the focus there) and then this.
@@ -743,13 +743,31 @@ function init(self)
   end)
 end
 
+-- Museum.tsx / stage.ts onError: a hall that cannot start says why instead (?fail=1 in test and debug
+-- builds makes it fail, for the lab).
+function init(self)
+  local ok, err = pcall(function()
+    if html5 and (Session.hooks or sys.get_engine_info().is_debug) and html5.run("new URLSearchParams(location.search).get('fail')||''") == "1" then
+      error("The hall was asked to fail", 0)
+    end
+    start(self)
+  end)
+  if ok then return end
+  self.failed = true
+  HallState.begin()
+  HallState.failed_now(tostring(err))
+  probe("TM_HALL_FAIL " .. tostring(err))
+end
+
 function final(self)
+  if self.failed then return end
   msg.post("bootstrap:/swipehint#swipehint", "hide")
   for key in pairs(self.spawned) do release_art(self, self.spawned[key]) end
   probe(("TM_STATS final texture_bytes=%d"):format(self.stats.texture_bytes))
 end
 
 function update(self, dt)
+  if self.failed then return end
   local now = self.clock.now()
   self.age = self.age + dt
   self.frames = (self.frames or 0) + 1
@@ -960,6 +978,7 @@ local function hover(self, action)
 end
 
 function on_input(self, action_id, action)
+  if self.failed then return false end
   local t = self.t
   if action_id == LEFT or action_id == RIGHT then
     local name = action_id == LEFT and "left" or "right"
@@ -1057,5 +1076,6 @@ function on_input(self, action_id, action)
 end
 
 function on_message(self, message_id, message)
+  if self.failed then return end
   if message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 } end
 end

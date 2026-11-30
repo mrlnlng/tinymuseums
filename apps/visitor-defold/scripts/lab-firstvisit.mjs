@@ -159,6 +159,21 @@ if (want(4) && process.env.HOOKS) {
   await page.close()
 }
 
+// --- Part 6: the hall fails to start (debug or test-hooks build: ?fail=1) -------------------------
+if (want(6)) {
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })
+  page.lines = []
+  page.on('console', (m) => page.lines.push(m.text().trim()))
+  await page.goto(origin + '/?fail=1')
+  const end = Date.now() + 20000
+  while (!page.lines.some((l) => /^TM_HALL_FAIL/.test(l)) && Date.now() < end) await page.waitForTimeout(100)
+  await page.waitForTimeout(500)
+  await shot(page, 'part6/defold-fail.png')
+  check(page.lines.some((l) => /^TM_HALL_FAIL The hall was asked to fail/.test(l)), 'a hall that cannot start says why')
+  check(await page.evaluate(() => document.querySelector('[role=alert]')?.textContent) === 'The hall was asked to fail', 'the reason is a role=alert for screen readers')
+  await page.close()
+}
+
 // --- Part 7: the landing page, beside the web's --------------------------------------------------
 if (want(7)) {
   const web = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })

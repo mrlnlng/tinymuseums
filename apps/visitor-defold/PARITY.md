@@ -301,7 +301,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 
 | Feature / rule | Web source | Defold source | Status | Size | Evidence | Notes |
 |---|---|---|---|---|---|---|
-| Hall fails to start: message (role=alert) | Museum.tsx:194, stage.ts:222 | - | missing | S | | |
+| Hall fails to start: message (role=alert) | Museum.tsx:194, stage.ts:222 | main/hall.script init, main/gui/curtain.gui_script | done | S | lab-firstvisit (debug build, ?fail=1) "a hall that cannot start says why", "the reason is a role=alert for screen readers"; out/w3/part6/defold-fail.png | The error is the Lua error text, as the web shows String(error) |
 | Offline start: hall still walks on bundled first page and doors | - (web needs the server) | main/hall.script:466, hall-pages/ | done | | smoke run without art ("404 for ...") | Defold better than web |
 | A page that fails is retried/skipped without breaking the walk | slice.ts | hall.script:166 page_failures | partial | S | | Retry policy not checked |
 | A painting that fails to load keeps its empty frame | hall/scene/placeholder.ts | lua/art.lua | done | | art_test "queue: failures are terminal and never retried" | |

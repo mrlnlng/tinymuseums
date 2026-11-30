@@ -349,7 +349,9 @@ local function build(self)
   for i = 1, 4 do
     self.tiles[i] = { halo = rounded(self, rgb(0x9ccc65, 0.38)), plate = plate(self, rgb(0x9ccc65), rgb(0xffffff)), glyph = node(self, "fish", "emoji-worm"),
       name = text(self, "body", INK2), badge = rounded(self, INK2), badge_text = text(self, "body", rgb(0xffffff)),
-      badge_icon = node(self, "fish", "pearl-ui"), badge_inf = node(self, "fish", "emoji-infinity") }
+      badge_icon = node(self, "fish", "pearl-ui"), badge_inf = node(self, "fish", "emoji-infinity"), dashes = {} }
+    -- .pond-bait-tile.is-empty: the border dashed (straight runs between the rounded corners).
+    for k = 1, 28 do self.tiles[i].dashes[k] = node(self) end
   end
   self.shot = plate(self, INK2, rgb(0xffffff), PLATE)
   self.shot_icon = node(self, "fish", "icon-target")
@@ -433,6 +435,9 @@ local function build(self)
   self.found_art = node(self, "fish", "catch-camera")
   self.found_title = text(self, "ui", rgb(0x50291d))
   self.found_text = text(self, "body", rgb(0x50291d))
+  -- The special's paragraph is laid out word by word so its <strong> can be bold (drawn twice).
+  self.found_runs = {}
+  for i = 1, 24 do self.found_runs[i] = text(self, "body", rgb(0x50291d), gui.PIVOT_W) end
   self.found_button = plate(self, rgb(0x50291d), rgb(0xf6b8d0))
   self.found_label = text(self, "ui", rgb(0x50291d))
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
@@ -968,6 +973,7 @@ local function layout_options(self)
   local all = plate_nodes(self.options)
   for _, t in ipairs(self.tiles) do
     for _, n in ipairs({ t.halo, t.glyph, t.name, t.badge, t.badge_text, t.badge_icon, t.badge_inf }) do all[#all + 1] = n end
+    for _, n in ipairs(t.dashes) do all[#all + 1] = n end
     for _, n in ipairs(plate_nodes(t.plate)) do all[#all + 1] = n end
   end
   for _, n in ipairs(plate_nodes(self.shot)) do all[#all + 1] = n end
@@ -991,8 +997,27 @@ local function layout_options(self)
     if selected then r = { x = r.x, y = r.y - 2, w = r.w, h = r.h } end
     self.boxes.tiles[i] = r
     if selected then place_round(self, t.halo, { x = r.x - 3, y = r.y - 3, w = r.w + 6, h = r.h + 6 }, 15); show(t.halo, true) end
-    plate_colors(t.plate, selected and rgb(0x5f9a2e) or rgb(0x9ccc65), rgb(0xffffff))
+    local edge = selected and rgb(0x5f9a2e) or rgb(0x9ccc65)
+    plate_colors(t.plate, edge, rgb(0xffffff))
     place_plate(self, t.plate, r, 12, 3)
+    if empty then
+      gui.set_enabled(t.plate.edge, false)
+      place_round(self, t.plate.fill, r, 12)
+      local k = 0
+      local function run(x, y, len, across)
+        local at = 0
+        while at < len - 0.5 and k < #t.dashes do
+          local n = math.min(7, len - at)
+          k = k + 1
+          local d = t.dashes[k]
+          gui.set_color(d, edge)
+          place(self, d, across and { x = x + at, y = y, w = n, h = 3 } or { x = x, y = y + at, w = 3, h = n }); show(d, true)
+          at = at + 11
+        end
+      end
+      run(r.x + 10, r.y, r.w - 20, true); run(r.x + 10, r.y + r.h - 3, r.w - 20, true)
+      run(r.x, r.y + 10, r.h - 20, false); run(r.x + r.w - 3, r.y + 10, r.h - 20, false)
+    end
     place_art(self, t.glyph, "emoji-" .. row.id, r.x + r.w / 2, r.y + 6 + 12, 22, 30)
     put_text(self, t.name, row.name, r.x + r.w / 2, r.y + 36 + 6, 12)
     -- The badge: the count, or the pack's price when the bait is out.
@@ -1373,10 +1398,58 @@ local function layout_card(self)
   end
 end
 
+-- Centred, wrapped body text with bold parts: parts = { "plain", { "bold" }, ... }. Greedy line breaks on
+-- spaces; returns the line count, and draws only when y is given (the first line's middle).
+local function rich_paragraph(self, nodes, parts, cx, y, px, wrap_w, lead)
+  local font = gui.get_font_resource(gui.get_font(nodes[1]))
+  local k = px / FONT_PX.body
+  local function w(str) return resource.get_text_metrics(font, ascii(str, "body")).width * k end
+  local words = {}
+  for _, part in ipairs(parts) do
+    local bold = type(part) == "table"
+    for word in (bold and part[1] or part):gmatch("%S+") do words[#words + 1] = { s = word, bold = bold, w = w(word) } end
+  end
+  local space = w("a a") - w("aa")
+  local lines, line, lw = {}, {}, 0
+  for _, word in ipairs(words) do
+    local add = (#line > 0 and space or 0) + word.w
+    if #line > 0 and lw + add > wrap_w then lines[#lines + 1] = { words = line, w = lw }; line, lw = {}, 0; add = word.w end
+    line[#line + 1] = word; lw = lw + add
+  end
+  if #line > 0 then lines[#lines + 1] = { words = line, w = lw } end
+  if not y then return #lines end
+  local used = 0
+  for li, l in ipairs(lines) do
+    local runs = {}
+    for _, word in ipairs(l.words) do
+      local last = runs[#runs]
+      if last and last.bold == word.bold then last.s = last.s .. " " .. word.s else runs[#runs + 1] = { s = word.s, bold = word.bold } end
+    end
+    local x = cx - l.w / 2
+    for ri, run in ipairs(runs) do
+      local str = (ri > 1 and " " or "") .. run.s
+      for pass = 1, run.bold and 2 or 1 do
+        used = used + 1
+        local n = nodes[used]
+        if n then
+          gui.set_text(n, ascii(str, "body"))
+          gui.set_scale(n, vmath.vector3(k, k, 1))
+          gui.set_line_break(n, false)
+          gui.set_position(n, vmath.vector3(x + (pass - 1) * 0.35, self.H - (y + (li - 1) * lead), 0))
+          gui.set_enabled(n, true)
+        end
+      end
+      x = x + w(str)
+    end
+  end
+  return #lines
+end
+
 -- Today's special, then a keepsake, after the catch card (SpecialFound.tsx, KeepsakeFound.tsx).
 local function layout_found(self)
   local f = self.found[1]
   local all = { self.found_dim, self.found_kicker, self.found_star, self.found_art, self.found_title, self.found_text, self.found_label }
+  for _, n in ipairs(self.found_runs) do all[#all + 1] = n end
   for _, p in ipairs({ self.found_card, self.found_button }) do for _, n in ipairs(plate_nodes(p)) do all[#all + 1] = n end end
   hide(all)
   self.boxes.found = nil
@@ -1394,7 +1467,8 @@ local function layout_found(self)
   end
   local cw = math.min(W - 32, 358)
   local iw = cw - 46
-  local text_lines = lines_of(self, self.found_text, body, 13, iw)
+  local parts = f.kind == "special" and { "You landed today’s special.", { ("+%d pearls"):format(f.pearls) }, "— a new special swims in tomorrow." } or nil
+  local text_lines = parts and rich_paragraph(self, self.found_runs, parts, W / 2, nil, 13, iw, 16) or lines_of(self, self.found_text, body, 13, iw)
   local h = 3 + 22 + 15 + 3 + 116 + 10 + 24 + 8 + 16 * text_lines + 8 + 44 + 22 + 3
   local r = { x = (W - cw) / 2, y = (self.H - h) / 2, w = cw, h = h }
   place(self, self.found_dim, { x = 0, y = 0, w = W, h = self.H }); show(self.found_dim, true)
@@ -1409,7 +1483,8 @@ local function layout_found(self)
   y = y + 126
   put_text(self, self.found_title, title:upper(), W / 2, y + 12, 26)
   y = y + 32
-  put_text(self, self.found_text, body, W / 2, y + 8 * text_lines, 13, iw)
+  if parts then rich_paragraph(self, self.found_runs, parts, W / 2, y + 8, 13, iw, 16)
+  else put_text(self, self.found_text, body, W / 2, y + 8 * text_lines, 13, iw) end
   y = y + 16 * text_lines + 8
   put_text(self, self.found_label, button:upper(), 0, 0, 13)
   local bw = width_of(self.found_label) + 44

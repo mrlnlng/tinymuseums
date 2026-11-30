@@ -150,6 +150,22 @@ await medal('medal-plain', [[0, '#f0e2d0'], [1, '#f0e2d0']], 'rgb(109 64 46 / 0.
 // The worm's Free badge (.pond-room-bait-free): a dashed green pill, 55x32, open inside.
 await save('free-pill', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 55 32" width="220" height="128">
   <rect x="1" y="1" width="53" height="30" rx="15" fill="none" stroke="#6fa77e" stroke-width="2" stroke-dasharray="5 3.4"/></svg>`)))
+// The meters' hatching (repeating-linear-gradient(135deg, a 0 6px, b 6px 12px)): the cast meter's gold zone
+// and the reel's danger zone, 240x26 CSS px, cut to each zone's width in the game.
+const stripes = (a, b) => {
+  const k = 3, w = 240 * k, h = 26 * k
+  const px = Buffer.alloc(w * h * 4)
+  const ca = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16)), cb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16))
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const along = (x + y) / k / Math.SQRT2
+    const c = Math.floor(along / 6) % 2 ? cb : ca
+    const i = (y * w + x) * 4
+    px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255
+  }
+  return sharp(px, { raw: { width: w, height: h, channels: 4 } })
+}
+await save('stripes-gold', stripes('#ffd666', '#f5c344'))
+await save('stripes-danger', stripes('#ee8377', '#f7aca3'))
 // A plain white square, tinted for fills (the grass below the painting, meters, panels).
 await save('white', sharp({ create: { width: 8, height: 8, channels: 4, background: '#ffffff' } }))
 
@@ -279,7 +295,7 @@ atlas('pond_fish.atlas', ['fish-pond-sign', 'fish-score-sign', 'fish-bucket', 'f
   'fish-fishing-hat', 'fish-splash', 'fish-net', 'species-star-snapper', 'species-crab', 'species-puffer', 'species-blobfish',
   ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays', 'icon-tool', 'icon-album', 'icon-camera', 'icon-close', 'ring',
   ...Object.keys(EMOJI).map((e) => `emoji-${e}`), 'icon-gear', 'icon-target', 'icon-rod-disc', 'pearl-ui', 'fish-shadow', 'reel-fish', 'reel-goal',
-  'check', 'bubble', 'scoop-spot', 'chest', 'reveal-dim', 'focus', 'medal-gold', 'medal-silver', 'medal-bronze', 'medal-plain', 'free-pill'])
+  'check', 'bubble', 'scoop-spot', 'chest', 'reveal-dim', 'focus', 'medal-gold', 'medal-silver', 'medal-bronze', 'medal-plain', 'free-pill', 'stripes-gold', 'stripes-danger'])
 
 // The room's panels (pondroom PondPanels.tsx and its panels): the rules board, the three cards' painted chrome
 // as the web's CSS draws it (frame, wood header, rules and bands, with every word and control hidden), baked

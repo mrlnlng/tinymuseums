@@ -292,8 +292,18 @@ local function build(self)
   self.track = rounded(self, rgb(0xffffff))
   self.fill = rounded(self, rgb(0xf6a9c1))
   self.safe = node(self); gui.set_color(self.safe, rgb(0x8fc75a))
-  self.danger = node(self); gui.set_color(self.danger, rgb(0xf29a8e))
   self.gold = node(self); gui.set_color(self.gold, rgb(0xf6c544))
+  -- Hatched zones (the cast's gold, the reel's danger): a striped strip cut to the zone by a stencil.
+  local function hatched(anim)
+    local clip = node(self)
+    gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+    gui.set_clipping_visible(clip, false)
+    local strip = node(self, "fish", anim, clip)
+    gui.set_pivot(strip, gui.PIVOT_W)
+    return clip, strip
+  end
+  self.danger, self.danger_strip = hatched("stripes-danger")
+  self.cast_gold, self.cast_gold_strip = hatched("stripes-gold")
   self.snap = node(self); gui.set_color(self.snap, rgb(0xe0564f))
   self.marker_ring = node(self, "fish", "disc"); gui.set_color(self.marker_ring, rgb(0x5b3a25))
   self.marker = node(self, "fish", "disc"); gui.set_color(self.marker, rgb(0xffffff))
@@ -881,6 +891,7 @@ local function layout_controls(self)
   local mt = c.meter
   for _, n in ipairs({ self.meter_edge, self.meter, self.meter_status, self.meter_count, self.track_edge, self.track, self.marker, self.marker_ring }) do show(n, mt) end
   show(self.fill, kind == "cast"); show(self.gold, false)
+  show(self.cast_gold, kind == "cast"); show(self.cast_gold_strip, kind == "cast"); show(self.danger_strip, kind == "reel")
   for _, n in ipairs({ self.safe, self.danger, self.snap, self.haul_track, self.haul, self.reel_fish, self.reel_goal }) do show(n, kind == "reel") end
   hide(plate_nodes(self.tip)); hide({ self.tip_arrow, self.tip_arrow_fill, self.tip_strong, self.tip_text })
   if not mt then return end
@@ -899,8 +910,10 @@ local function layout_controls(self)
     put_text(self, self.meter_count, "Power", mt.x + mt.w - 14, c.head_y + 8.4, 13)
     show(self.fill, s.power > 0.03)
     place_round(self, self.fill, { x = ix, y = tr.y + 2, w = math.max(22, s.power * iw), h = tr.h - 4 }, 11)
-    show(self.gold, true)
-    place(self, self.gold, { x = ix + G.SWEET_LOW * iw, y = tr.y + 2, w = (G.SWEET_HIGH - G.SWEET_LOW) * iw, h = tr.h - 4 })
+    local gr = { x = ix + G.SWEET_LOW * iw, y = tr.y + 2, w = (G.SWEET_HIGH - G.SWEET_LOW) * iw, h = tr.h - 4 }
+    place(self, self.cast_gold, gr)
+    gui.set_position(self.cast_gold_strip, vmath.vector3(-gr.w / 2, 0, 0))
+    gui.set_size(self.cast_gold_strip, vmath.vector3(240 * gr.h / 26, gr.h, 0))
     value = s.power
   else
     local reel = s.reel
@@ -913,7 +926,10 @@ local function layout_controls(self)
     local gold = reel.treasure_revealed and not reel.treasure_grabbed
     show(self.gold, gold)
     if gold then place(self, self.gold, { x = ix + G.GOLD_BAND.low * iw, y = tr.y + 2, w = (G.GOLD_BAND.high - G.GOLD_BAND.low) * iw, h = tr.h - 4 }) end
-    place(self, self.danger, { x = ix + G.DANGER_TENSION * iw, y = tr.y + 2, w = (1 - G.DANGER_TENSION) * iw, h = tr.h - 4 })
+    local dr = { x = ix + G.DANGER_TENSION * iw, y = tr.y + 2, w = (1 - G.DANGER_TENSION) * iw, h = tr.h - 4 }
+    place(self, self.danger, dr)
+    gui.set_position(self.danger_strip, vmath.vector3(-dr.w / 2, 0, 0))
+    gui.set_size(self.danger_strip, vmath.vector3(240 * dr.h / 26, dr.h, 0))
     place(self, self.snap, { x = ix + G.DANGER_TENSION * iw - 1, y = tr.y + 2, w = 2, h = tr.h - 4 })
     local h = c.haul
     place_round(self, self.haul_track, h, 3)

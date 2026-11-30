@@ -223,6 +223,12 @@ images {
 images {
   image: "/assets/pond/free-pill.png"
 }
+images {
+  image: "/assets/pond/stripes-gold.png"
+}
+images {
+  image: "/assets/pond/stripes-danger.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

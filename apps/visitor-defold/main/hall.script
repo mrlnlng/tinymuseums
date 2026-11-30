@@ -204,21 +204,18 @@ local function request_page(self)
   end)
 end
 
--- room.ts hall.viewArt: the first view's art, and whether it is still on its way.
+-- room.ts isReady's art: each piece near the view and whether its picture is drawn yet.
 local function view_art(self, cx, vw)
-  local any, pending, loading = false, false, false
-  for _, it in ipairs(self.gallery or {}) do
-    if it.piece_id and math.abs(it.x - cx) <= vw / 2 then
-      any = true
-      local slot = self.spawned and self.spawned[it.key]
-      if not slot then pending = true
-      elseif it.remote then
-        local job = slot.job
-        if not job or (job.state ~= "uploaded" and job.state ~= "failed" and job.state ~= "cancelled") then loading = true end
-      end
+  if not self.gallery then return Opening.view_art(nil, cx, vw) end
+  local items = {}
+  for _, it in ipairs(self.gallery) do
+    if it.piece_id then
+      local job = self.spawned[it.key] and self.spawned[it.key].job
+      local state = job and job.state
+      items[#items + 1] = { x = it.x, w = it.w, state = state == "uploaded" and "ready" or (state == "failed" or state == "cancelled") and "failed" or "loading" }
     end
   end
-  return pending and "pending" or loading and "loading" or any and "ready" or "none"
+  return Opening.view_art(items, cx, vw)
 end
 
 -- The window -----------------------------------------------------------------------------------------
@@ -668,8 +665,7 @@ end
 
 function init(self)
   msg.post(AUDIO, "music", { track = "hall" }) -- SoundProvider.tsx HALL_TRACK
-  HallState.begin()
-  msg.post(HUD, "hall_curtain")
+  HallState.begin() -- the HUD's opening curtain closes (main/gui/hud.gui_script)
   -- Input reaches this room through its proxy (main/rooms.script holds the focus there) and then this.
   msg.post(".", "acquire_input_focus")
   self.clock = Clock.new(socket.gettime)
@@ -707,6 +703,8 @@ function init(self)
   -- room.ts onShown (the curtain lifting): opening at the entrance, walk in from the front door.
   self.opening = { start = self.clock.now(), via_door = from ~= nil, warm = from ~= nil, done = false }
   self.opening_intro = not from
+  -- ?opening=hold keeps the curtain closed in test and debug builds, for screenshots.
+  self.opening.hold = html5 and (Session.hooks or sys.get_engine_info().is_debug) and html5.run("new URLSearchParams(location.search).get('opening')||''") == "hold"
   if Session.outfit then wear_doc(self, Session.outfit.doc) end
   -- ?paintings=N repeats the first page in test and debug builds (Museum.tsx stretchedForTesting).
   local asked = html5 and (Session.hooks or sys.get_engine_info().is_debug) and html5.run("new URLSearchParams(location.search).get('paintings')||''") or nil
@@ -818,13 +816,12 @@ function update(self, dt)
   if self.frames >= 2 then
     if self.hall:wants_page(cx, self.layout) and cx >= (self.page_retry_x or -math.huge) then request_page(self) end
     sync_window(self, cx)
-    if self.opening and not self.opening.done then
+    if self.opening and not self.opening.done and not self.opening.hold then
       local art = view_art(self, cx, vw)
       local params = { waited = now - self.opening.start, via_door = self.opening.via_door, warm = self.opening.warm, fonts_ready = true, art = art }
       if Opening.ready(params) then
         self.opening.done = true
         HallState.ready_now()
-        msg.post(HUD, "hall_ready")
         probe("TM_READY " .. art .. " " .. string.format("%.2f", params.waited))
         if self.opening_intro then
           self.opening_intro = nil

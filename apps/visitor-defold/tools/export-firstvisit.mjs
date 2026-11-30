@@ -28,13 +28,26 @@ await page.evaluate(() => {
 })
 await page.waitForTimeout(150)
 await page.locator('.landing-scene').screenshot({ path: join(out, 'landing-scene.png') })
-// The opening curtain's two halves, from hall-skeleton-drape (globals.css).
+// The opening curtain's two halves (.hall-skeleton-drape, globals.css), each with the 26 px hem that hangs
+// past its inner edge at this width, on a transparent page.
 await page.evaluate(() => {
-  document.body.insertAdjacentHTML('beforeend', '<div id="tm-skeleton" style="position:fixed;inset:0;z-index:99999"><div class="hall-skeleton"><div class="hall-skeleton-backing"></div><div class="hall-skeleton-drape is-left"></div><div class="hall-skeleton-drape is-right"></div></div></div>')
+  for (const el of document.body.children) el.style.display = 'none'
+  document.documentElement.style.background = document.body.style.background = 'transparent'
+  document.body.insertAdjacentHTML('beforeend', '<div id="tm-skeleton" style="position:fixed;inset:0;z-index:99999"><div class="hall-skeleton"><div class="hall-skeleton-drape is-left"></div><div class="hall-skeleton-drape is-right"></div></div></div>')
 })
 await page.waitForTimeout(100)
-await page.locator('#tm-skeleton .hall-skeleton-drape.is-left').screenshot({ path: join(out, 'drape-left.png') })
-await page.locator('#tm-skeleton .hall-skeleton-drape.is-right').screenshot({ path: join(out, 'drape-right.png') })
+const drape = async (side, x) => {
+  await page.evaluate((side) => { for (const el of document.querySelectorAll('#tm-skeleton .hall-skeleton-drape')) el.style.visibility = el.classList.contains(side) ? 'visible' : 'hidden' }, side)
+  await page.screenshot({ path: join(out, `drape-${side.slice(3)}.png`), clip: { x, y: 0, width: 223, height: 844 }, omitBackground: true })
+}
+await drape('is-left', 0)
+await drape('is-right', 390 - 223)
+// Halved (1.5x): the pair then fits a 1024x2048 page (main/gui/curtain.atlas); soft folds lose nothing.
+for (const side of ['left', 'right']) {
+  const file = join(out, `drape-${side}.png`)
+  const buf = await sharp(file).resize(335, 1266).png().toBuffer()
+  await sharp(buf).toFile(file)
+}
 await browser.close()
 
 await sharp(join(repo, 'apps/web/public/immutable', manifest.images.plaque.x2.src)).png().toFile(join(out, 'plaque.png'))

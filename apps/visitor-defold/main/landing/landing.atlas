@@ -4,12 +4,6 @@ images {
   image: "/assets/firstvisit/landing-scene.png"
 }
 images {
-  image: "/assets/firstvisit/drape-left.png"
-}
-images {
-  image: "/assets/firstvisit/drape-right.png"
-}
-images {
   image: "/assets/firstvisit/plaque.png"
 }
 images {

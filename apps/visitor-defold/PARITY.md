@@ -290,10 +290,10 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Feature / rule | Web source | Defold source | Status | Size | Evidence | Notes |
 |---|---|---|---|---|---|---|
 | Landing page (cat peeks, sign-in/up, enter) | features/landing/*, app/page.tsx | - | missing | L | | Owner: port it |
-| Opening curtain (HallSkeleton) opens when the hall is ready | Museum.tsx:279, HallSkeleton.tsx | - | missing | S | | |
+| Opening curtain (HallSkeleton) opens when the hall is ready | Museum.tsx:279, HallSkeleton.tsx | main/gui/curtain.gui_script, lua/hall_opening.lua | done | S | hall_opening_test "the curtain eases open and its note fades and pulses"; lab-firstvisit "the curtain opens once the hall is ready"; out/w3/part2/{web-curtain,defold-curtain}.png | "…" is missing from ui.font |
 | Opening walk-in intro from the front door | traversal.ts:223 playIntro, room.ts:580 | - | missing | S | | traversal.lua: not ported |
 | Swipe hint once per session after the intro, gone on first move | SwipeHint.tsx | - | missing | S | | |
-| Ready gate: waits for fonts and the art in view | room.ts:567 hallIsReady | - | missing | S | | Defold shows at once |
+| Ready gate: waits for fonts and the art in view | room.ts:567 hallIsReady | lua/hall_opening.lua, main/hall.script view_art | done | S | hall_opening_test "waits for fonts and the art in view", "the art in view, as scene.ts viewArt"; lab-firstvisit TM_READY | Fonts are bundled, so always ready |
 | Help guide: booth, tips, bug-report link | HelpGuide.tsx | lua/help_guide.lua | done | | smoke "TM_SHEET help"; sheet_test | |
 | Atelier first-time glints and hints | atelier.ts, MirrorView.tsx, AtelierKeeps.tsx | - | missing | S | | See atelier |
 

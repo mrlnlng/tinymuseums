@@ -4,7 +4,6 @@
 -- are consumed, so the room under it never sees them.
 local Settings = require "lua.hud_settings"
 local Audio = require "lua.audio"
-local HallState = require "lua.hall_state"
 local AUDIO, SHEETS = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets"
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local SIZE, MARGIN = 47, 8.5 -- the web button (141 px at DPR 3) and its corner offset
@@ -13,8 +12,6 @@ local PANEL_W, PANEL_H, ROW_H, HEAD = Settings.PANEL_W, Settings.PANEL_H, Settin
 local TRACK_X, TRACK_W = Settings.TRACK_X, Settings.TRACK_W
 local HASH = { PRESS = hash("press"), BACK = hash("back") }
 local HINT_W, HINT_H = 200, 100
-local DRAPE_W, DRAPE_H, DRAPE_HEM = 197, 844, 18 -- .hall-skeleton-drape: 50.5% wide, hem past the middle
-local INK = vmath.vector4(253 / 255, 235 / 255, 200 / 255, 1)
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
@@ -45,16 +42,6 @@ local function layout(self)
   local cx, cy = w - MARGIN - SIZE / 2, h - top - MARGIN - SIZE / 2
   gui.set_position(self.button, vmath.vector3(cx, cy, 0))
   gui.set_position(self.panel, vmath.vector3(Settings.panel_left(w) + PANEL_W / 2, cy - SIZE / 2 - 10.5 - PANEL_H / 2, 0))
-  local open = self.curtain_open
-  local e = open * open * (3 - 2 * open)
-  gui.set_size(self.curtain_backing, vmath.vector3(w * 3, h * 3, 0))
-  gui.set_scale(self.curtain_backing, vmath.vector3(1 / 3, 1 / 3, 1))
-  gui.set_position(self.curtain_backing, vmath.vector3(0, h, 0))
-  gui.set_color(self.curtain_backing, vmath.vector4(116 / 255, 22 / 255, 51 / 255, math.max(0, 1 - e * 3)))
-  gui.set_position(self.curtain_left, vmath.vector3(w * 0.2525 - e * (DRAPE_W + DRAPE_HEM), h / 2, 0))
-  gui.set_position(self.curtain_right, vmath.vector3(w * 0.7475 + e * (DRAPE_W + DRAPE_HEM), h / 2, 0))
-  gui.set_position(self.curtain_note, vmath.vector3(w / 2, h / 2, 0))
-  gui.set_color(self.curtain_note, vmath.vector4(253 / 255, 235 / 255, 200 / 255, math.max(0, 1 - e * 4)))
   gui.set_size(self.passage, vmath.vector3(w * 3, h * 3, 0))
   gui.set_scale(self.passage, vmath.vector3(1 / 3, 1 / 3, 1))
   gui.set_position(self.passage, vmath.vector3(0, h, 0))
@@ -85,22 +72,6 @@ function init(self)
   self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(SIZE, SIZE, 0))
   gui.set_texture(self.button, "ui")
   gui.play_flipbook(self.button, "settings")
-
-  -- The hall's opening curtain (HallSkeleton): wall backing, the two drapes, and its waiting note.
-  self.curtain_open, self.curtain_shown = 0, true
-  self.curtain_backing = gui.new_box_node(vmath.vector3(), vmath.vector3())
-  gui.set_pivot(self.curtain_backing, gui.PIVOT_NW)
-  gui.set_color(self.curtain_backing, vmath.vector4(116 / 255, 22 / 255, 51 / 255, 1))
-  self.curtain_left = gui.new_box_node(vmath.vector3(), vmath.vector3(DRAPE_W * 3, DRAPE_H * 3, 0))
-  gui.set_texture(self.curtain_left, "landing")
-  gui.play_flipbook(self.curtain_left, "drape-left")
-  gui.set_scale(self.curtain_left, vmath.vector3(1 / 3, 1 / 3, 1))
-  self.curtain_right = gui.new_box_node(vmath.vector3(), vmath.vector3(DRAPE_W * 3, DRAPE_H * 3, 0))
-  gui.set_texture(self.curtain_right, "landing")
-  gui.play_flipbook(self.curtain_right, "drape-right")
-  gui.set_scale(self.curtain_right, vmath.vector3(1 / 3, 1 / 3, 1))
-  self.curtain_note = text("Opening the doors…", 0, 0, 20, gui.PIVOT_CENTER)
-  gui.set_color(self.curtain_note, INK)
 
   -- The panel image is drawn at 3x; a 3x node scaled to a third keeps its 18 px corners.
   self.panel = gui.new_box_node(vmath.vector3(), vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
@@ -220,16 +191,6 @@ function init(self)
 end
 
 function update(self, dt)
-  -- The hall's opening state, polled so a message sent before the HUD was built cannot strand the curtain.
-  if self.hall_gen ~= HallState.gen then
-    self.hall_gen = HallState.gen
-    self.curtain_shown, self.curtain_opening, self.curtain_open = true, false, 0
-    gui.set_enabled(self.curtain_backing, true)
-    gui.set_enabled(self.curtain_left, true)
-    gui.set_enabled(self.curtain_right, true)
-    gui.set_enabled(self.curtain_note, true)
-  end
-  if self.curtain_shown and HallState.ready then self.curtain_opening = true end
   -- A sideways phone on the html5 build is asked to turn back (ScreenChrome.tsx; native locks it).
   self.turn_poll = (self.turn_poll or 0) + dt
   if self.turn_poll >= 0.5 then
@@ -239,18 +200,6 @@ function update(self, dt)
     if sideways ~= self.sideways then
       self.sideways = sideways
       gui.set_enabled(self.turn, sideways)
-    end
-  end
-  if self.curtain_shown then
-    if self.curtain_opening then
-      self.curtain_open = math.min(1, self.curtain_open + dt / 1.15)
-      if self.curtain_open >= 1 then
-        self.curtain_opening, self.curtain_shown = false, false
-        gui.set_enabled(self.curtain_backing, false)
-        gui.set_enabled(self.curtain_left, false)
-        gui.set_enabled(self.curtain_right, false)
-        gui.set_enabled(self.curtain_note, false)
-      end
     end
   end
   if self.passage_on then
@@ -292,14 +241,6 @@ function on_message(self, message_id, message)
     gui.set_enabled(self.button, not message.on)
     msg.post("bootstrap:/home#home", "cover", { on = message.on }) -- the house beside it hides too
     if message.on then gui.set_enabled(self.panel, false) end
-  elseif message_id == hash("hall_curtain") then
-    self.curtain_shown, self.curtain_opening, self.curtain_open = true, false, 0
-    gui.set_enabled(self.curtain_backing, true)
-    gui.set_enabled(self.curtain_left, true)
-    gui.set_enabled(self.curtain_right, true)
-    gui.set_enabled(self.curtain_note, true)
-  elseif message_id == hash("hall_ready") then
-    self.curtain_opening = true
   elseif message_id == hash("passage") then
     self.passage_on = message.on == true
     if self.passage_on then gui.set_enabled(self.passage, true) end

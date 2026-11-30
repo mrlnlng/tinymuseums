@@ -1,0 +1,66 @@
+-- The hall's opening curtain (HallSkeleton.tsx in Museum.tsx's .hall-curtain): the wall backing, the two
+-- drapes and "Opening the doors…", closed whenever the hall starts and drawn open once it is ready
+-- (lua/hall_state.lua, polled, so neither side has to start first). Order 1: under the HUD's buttons, as
+-- .screen-chrome (z 30) sits over the curtain (z 20).
+local HallState = require "lua.hall_state"
+local Opening = require "lua.hall_opening"
+
+local WALL = vmath.vector4(116 / 255, 22 / 255, 51 / 255, 1) -- --hall-wall
+local INK = vmath.vector4(253 / 255, 235 / 255, 200 / 255, 1) -- --hall-ink
+local TEXT = 32 -- ui.font size
+
+local function show(self, on)
+  for _, node in ipairs(self.nodes) do gui.set_enabled(node, on) end
+end
+
+local function layout(self)
+  local w, h = gui.get_width(), gui.get_height()
+  -- Each drape is 50.5% wide plus its hem (clamp(26px, 4.6vw, 60px)) and opens by that much.
+  local e = self.open
+  local hem = math.min(60, math.max(26, w * 0.046))
+  local dw = w * 0.505 + hem
+  gui.set_size(self.backing, vmath.vector3(w, h, 0))
+  gui.set_position(self.backing, vmath.vector3(0, h, 0))
+  gui.set_color(self.backing, vmath.vector4(WALL.x, WALL.y, WALL.z, math.max(0, 1 - e * 3)))
+  gui.set_size(self.left, vmath.vector3(dw, h, 0))
+  gui.set_position(self.left, vmath.vector3(-e * dw, h, 0))
+  gui.set_size(self.right, vmath.vector3(dw, h, 0))
+  gui.set_position(self.right, vmath.vector3(w + e * dw, h, 0))
+  gui.set_position(self.note, vmath.vector3(w / 2, h / 2, 0))
+  gui.set_color(self.note, vmath.vector4(INK.x, INK.y, INK.z, Opening.note_alpha(self.shown_for, e)))
+end
+
+function init(self)
+  self.backing = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_pivot(self.backing, gui.PIVOT_NW)
+  self.left = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_pivot(self.left, gui.PIVOT_NW)
+  self.right = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_pivot(self.right, gui.PIVOT_NE)
+  for _, d in ipairs({ { self.left, "drape-left" }, { self.right, "drape-right" } }) do
+    gui.set_texture(d[1], "curtain")
+    gui.play_flipbook(d[1], d[2])
+  end
+  self.note = gui.new_text_node(vmath.vector3(), "Opening the doors…")
+  gui.set_font(self.note, "ui")
+  gui.set_scale(self.note, vmath.vector3(20 / TEXT, 20 / TEXT, 1))
+  self.nodes = { self.backing, self.left, self.right, self.note }
+  self.open, self.shown_for = 0, 0
+  gui.set_render_order(1)
+  layout(self)
+end
+
+function update(self, dt)
+  if self.gen ~= HallState.gen then
+    self.gen, self.open, self.shown_for, self.opening_for = HallState.gen, 0, 0, 0
+    show(self, true)
+  end
+  if self.open >= 1 then return end
+  self.shown_for = self.shown_for + dt
+  if HallState.ready then
+    self.opening_for = self.opening_for + dt
+    self.open = Opening.open_at(self.opening_for)
+    if self.open >= 1 then return show(self, false) end
+  end
+  layout(self)
+end

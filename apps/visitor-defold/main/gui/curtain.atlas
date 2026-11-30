@@ -1,0 +1,8 @@
+images {
+  image: "/assets/firstvisit/drape-left.png"
+}
+images {
+  image: "/assets/firstvisit/drape-right.png"
+}
+margin: 0
+extrude_borders: 2

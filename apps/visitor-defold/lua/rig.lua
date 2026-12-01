@@ -18,6 +18,15 @@ M.SPECS = {
 function M.canvas_x(x) return (x - 834) / 1000 end
 function M.canvas_y(y) return (1194 - y) / 1000 end
 
+-- tools/export-characters.mjs Z_PER_ORDER: one model-space z step per web draw order. A mesh's node z
+-- is this times its order; a sprite pinned to a bone is placed at the same depth with the rig's scale.
+M.Z_PER_ORDER = 0.001
+-- rig.ts DRESS_UNDER_TOP: where a dress's own parts draw while a top covers it.
+M.DRESS_UNDER_TOP = 3.4
+-- The highest draw order in the exported rigs (the headpieces), for a reflection's depth budget.
+M.MAX_ORDER = 18
+function M.depth(order) return M.Z_PER_ORDER * order end
+
 -- rig-motion.ts -----------------------------------------------------------------------------------
 local WALK_BLEND_SECONDS, TURN_SECONDS, MIN_STEP_RATE, AIR_BLEND_SECONDS, MAX_STEP_RATE = 0.18, 0.18, 0.6, 0.08, 1.5
 
@@ -155,20 +164,36 @@ function M.bow(b, dt, body, speed, sign, idle, visible)
   return b.turn
 end
 
--- costume-visibility.ts: parts = { { node, costume, part, hides } }. Returns enabled[node] = true/false
--- for every costume part and every body part some visible costume hides.
+-- costume-visibility.ts: parts = { { node, costume, part, hides, order, under_of } }. Returns
+-- enabled[node] = true/false for every costume part and every body part any of them can hide. Every name
+-- in a hides list starts visible, so a body part returns when the costume that hid it comes off; a
+-- dress's under-top copy (under_of) stands in for its original while another costume is worn over it.
 function M.costumes(parts, dress, bow, top)
+  local stacked = top ~= nil and top ~= dress
   local enabled = {}
   for _, p in ipairs(parts) do
+    for name in (p.hides or ""):gmatch("[^,%s]+") do
+      if enabled[name] == nil then enabled[name] = true end
+    end
+  end
+  local has_under = {}
+  for _, p in ipairs(parts) do if p.under_of then has_under[p.under_of] = true end end
+  for _, p in ipairs(parts) do
     local visible
-    if p.part == "bow" then visible = bow == p.costume else visible = dress == p.costume or top == p.costume end
+    if p.under_of then
+      visible = stacked and dress == p.costume
+    elseif p.part == "bow" then
+      visible = bow == p.costume
+    elseif dress == p.costume and stacked and has_under[p.node] then
+      visible = false -- its under-top copy draws instead
+    else
+      visible = dress == p.costume or top == p.costume
+    end
     enabled[p.node] = visible
   end
   for _, p in ipairs(parts) do
     if enabled[p.node] then
-      for name in (p.hides or ""):gmatch("[^,%s]+") do
-        if enabled[name] ~= true then enabled[name] = false end
-      end
+      for name in (p.hides or ""):gmatch("[^,%s]+") do enabled[name] = false end
     end
   end
   return enabled

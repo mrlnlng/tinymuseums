@@ -77,7 +77,7 @@ local function loaded(f, kind, ids)
     local chain = {}
     for i, name in ipairs(pin.chain) do chain[i] = model.get_go(f.model, name) end
     f.pins[#f.pins + 1] = { name = pin.name, id = id, url = url, bone = model.get_go(f.model, pin.bone), chain = chain,
-      q = vmath.quat(pin.q[1], pin.q[2], pin.q[3], pin.q[4]), at = vmath.vector3(pin.x, pin.y, pin.z),
+      q = vmath.quat(pin.q[1], pin.q[2], pin.q[3], pin.q[4]), at = vmath.vector3(pin.x, pin.y, pin.z), order = pin.order,
       knot = vmath.vector3(pin.knot[1], pin.knot[2], pin.knot[3]) }
   end
   play_idle(f, 0)
@@ -166,7 +166,7 @@ function M:pose(o)
     local q = go.get_world_rotation(p.bone) * vmath.quat_rotation_z(turn) * p.q
     local ws = go.get_world_scale(p.bone)
     if sx < 0 then at.x = 2 * ox - at.x; q = vmath.quat(q.x, -q.y, -q.z, q.w) end
-    go.set_position(vmath.vector3(at.x, at.y, o.z + 0.01), p.id)
+    go.set_position(vmath.vector3(at.x, at.y, o.z + k * Rig.depth(p.order)), p.id)
     go.set_rotation(q, p.id)
     go.set_scale(vmath.vector3(math.abs(ws.x), math.abs(ws.y), 1), p.id)
     sprite.set_hflip(p.url, sx < 0)

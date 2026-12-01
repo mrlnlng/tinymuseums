@@ -43,11 +43,47 @@ test("rig: costumes show by dress, bow or top, and hide what they replace", func
     { node = "cardigan", costume = "cardigan-red", part = "body", hides = "bowtie" },
   }
   local e = Rig.costumes(parts, nil, nil, nil)
-  eq(e.kiki_bow, false); eq(e.kiki_body, false); eq(e.bowtie, nil)
+  eq(e.kiki_bow, false); eq(e.kiki_body, false); eq(e.bowtie, true); eq(e.ear_L, true)
   e = Rig.costumes(parts, "kiki", nil, "cardigan-red")
   eq(e.kiki_body, true); eq(e.cardigan, true); eq(e.kiki_bow, false); eq(e.bowtie, false); eq(e.ear_L, false)
   e = Rig.costumes(parts, nil, "kiki", nil)
-  eq(e.kiki_bow, true); eq(e.kiki_body, false)
+  eq(e.kiki_bow, true); eq(e.kiki_body, false); eq(e.bowtie, true); eq(e.ear_L, true)
+  -- A hidden body part comes back when nothing hides it: the otter's star, the cat's ribbon.
+  local hides_star = { { node = "hat", costume = "daisy-clip", part = "bow", hides = "otter_star" } }
+  eq(Rig.costumes(hides_star, nil, "daisy-clip", nil).otter_star, false)
+  eq(Rig.costumes(hides_star, nil, nil, nil).otter_star, true)
+end)
+
+test("rig: a dress's parts stand in at DRESS_UNDER_TOP under a top", function()
+  local parts = {
+    { node = "dress", costume = "kiki", part = "body", hides = "bowtie", order = 9 },
+    { node = "dress_under", costume = "kiki", part = "body", hides = "bowtie", order = 3.4, under_of = "dress" },
+    { node = "dress_bow", costume = "kiki", part = "bow", hides = "", order = 17 },
+    { node = "cardigan", costume = "cardigan-red", part = "body", hides = "", order = 3.5 },
+  }
+  local e = Rig.costumes(parts, "kiki", "kiki", "cardigan-red")
+  eq(e.dress, false); eq(e.dress_under, true); eq(e.cardigan, true); eq(e.dress_bow, true)
+  e = Rig.costumes(parts, "kiki", nil, nil)
+  eq(e.dress, true); eq(e.dress_under, false); eq(e.cardigan, false); eq(e.dress_bow, false)
+  -- A top alone does not lower a dress that is not worn.
+  e = Rig.costumes(parts, nil, nil, "cardigan-red")
+  eq(e.dress, false); eq(e.dress_under, false); eq(e.cardigan, true)
+  -- An under-top part stays under the cardigan's lowest piece but above the torso and far arm.
+  ok(Rig.depth(3.5) > Rig.depth(Rig.DRESS_UNDER_TOP))
+  ok(Rig.depth(Rig.DRESS_UNDER_TOP + 0.009) < Rig.depth(3.5))
+end)
+
+test("rig: draw order maps to one increasing z step, pin depth included", function()
+  eq(Rig.Z_PER_ORDER, 0.001)
+  eq(Rig.depth(0), 0)
+  near(Rig.depth(3.2), 0.0032, 1e-12)
+  ok(Rig.depth(3.2) < Rig.depth(4)) -- far arm behind near arm
+  ok(Rig.depth(9) < Rig.depth(10)) -- dress behind the Kiki paw
+  ok(Rig.depth(12) < Rig.depth(17) and Rig.depth(17) < Rig.depth(18)) -- chest bow under the headpieces
+  ok(Rig.depth(18) > Rig.depth(12))
+  -- A pinned bow at order 12 rides the rig's own scale, as the meshes do.
+  local k = 0.71
+  near(k * Rig.depth(12), 0.00852, 1e-12)
 end)
 
 test("rig: the floor shadow narrows through a turn and fades in the air", function()

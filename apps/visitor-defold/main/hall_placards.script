@@ -23,39 +23,74 @@ local function drop(c)
   go.delete(c.title.id)
 end
 
-local function line_count(metrics)
-  local line = metrics.max_ascent + metrics.max_descent
-  if line <= 0 then return 1 end
-  return 1 + math.max(0, math.floor((metrics.height - line) / (line * P.LEADING.plaque) + 0.5))
+-- Lines a greedy wrap puts `text` on: explicit breaks plus words wider than the box.
+local function wrap_lines(text, width, measure)
+  local lines = 0
+  for para in ((text or "") .. "\n"):gmatch("(.-)\n") do
+    lines = lines + 1
+    local cur = nil
+    for word in para:gmatch("%S+") do
+      local cand = cur and (cur .. " " .. word) or word
+      if cur and measure(cand) > width then lines = lines + 1; cur = word else cur = cand end
+    end
+  end
+  return lines
+end
+
+-- CSS line-height is a multiple of the font size; Defold's label leading is a multiple of the glyphs'
+-- own natural line. Normalise it so a label's lines are as tight as the web's.
+local function leading_for(font, em, css_leading)
+  local m = resource.get_text_metrics(font, "Hg", {})
+  local natural = m.max_ascent + m.max_descent
+  return natural > 0 and css_leading * em / natural or css_leading
 end
 
 local function build(self, it, plaque, sizes)
   local c = { x = it.x, y = it.y, w = it.w, h = it.h, title_text = it.title or "", t = nil }
   local ts = sizes.plaque.em / BODY_EM
   local width = sizes.plaque.width / ts
-  local text = P.clamp(it.description, function(s)
-    return line_count(resource.get_text_metrics(self.body_font, s, { width = width, line_break = true, leading = P.LEADING.plaque }))
-  end)
+  local body_lead = leading_for(self.body_font, BODY_EM, P.LEADING.plaque)
+  local function measure_body(s) return resource.get_text_metrics(self.body_font, s, {}).width end
+  local text = P.clamp(it.description, function(s) return wrap_lines(s, width, measure_body) end)
+  -- overlay.ts .placard is text-wrap: balance; Defold's label wraps greedily, so break it ourselves.
+  local balanced = P.balance(text, width, measure_body)
+  if (select(2, balanced:gsub("\n", "")) + 1) <= P.LINES then text = balanced end
+  -- CSS line boxes: five lines of line-height 1.25 at the web's 7 px floor fit the 0.424 plaque.
+  local body_lines = select(2, text:gsub("\n", "")) + 1
+  local body_h = body_lines * P.LEADING.plaque * sizes.plaque.em
   c.text = make("text", plaque.x, plaque.y, plaque.z + 0.01, ts)
   go.set(c.text.url, "size", vmath.vector3(width, plaque.h / ts, 0))
+  go.set(c.text.url, "leading", body_lead)
   label.set_text(c.text.url, text)
   local tt = sizes.title.em / TITLE_EM
+  local title_lead = leading_for(self.title_font, TITLE_EM, P.LEADING.title)
   local m = resource.get_text_metrics(self.title_font, c.title_text, {})
   c.one_line = m.width * tt <= sizes.title.width
   c.title_w = m.width * tt
   c.title_scale = tt
+  local shown_title = c.title_text
+  local title_lines = 1
   if c.one_line then
-    c.title_h = (m.max_ascent + m.max_descent) * tt
+    c.title_h = P.LEADING.title * sizes.title.em
     c.title = make("line", it.x - c.title_w / 2, it.y, 0.45, tt)
   else
-    local wm = resource.get_text_metrics(self.title_font, c.title_text, { width = sizes.title.width / tt, line_break = true, leading = P.LEADING.title })
-    c.title_h = wm.height * tt
+    -- overlay.ts .placard-title is text-wrap: balance too; keep the web's two-line breaks.
+    local function measure_title(s) return resource.get_text_metrics(self.title_font, s, {}).width end
+    shown_title = P.balance(c.title_text, sizes.title.width / tt, measure_title)
+    title_lines = select(2, shown_title:gsub("\n", "")) + 1
+    c.title_h = title_lines * P.LEADING.title * sizes.title.em
     c.title = make("wrap", it.x, it.y, 0.45, tt)
-    go.set(c.title.url, "size", vmath.vector3(sizes.title.width / tt, wm.height + 8, 0))
-    label.set_text(c.title.url, c.title_text)
+    -- The label's box in font units; +8 keeps the last descender inside it.
+    go.set(c.title.url, "size", vmath.vector3(sizes.title.width / tt, title_lines * P.LEADING.title * TITLE_EM + 8, 0))
   end
+  go.set(c.title.url, "leading", title_lead)
+  label.set_text(c.title.url, shown_title)
   go.set(c.title.url, "color.w", 0)
   go.set(c.title.url, "shadow.w", 0)
+  if View.hooks then
+    probe(("TM_PLACARD_TEXT %s title=%s title_lines=%d plaque_lines=%d plaque_h=%.4f plaque_box=%.4f")
+      :format(it.key, shown_title:gsub("\n", " / "), title_lines, body_lines, body_h, plaque.h))
+  end
   return c
 end
 

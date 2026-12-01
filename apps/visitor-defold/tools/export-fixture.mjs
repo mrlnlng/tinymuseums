@@ -83,6 +83,21 @@ for (const name of BAY) {
   )
 }
 
+// The lobby pillar and the red cushion resting on it (lobby-gallery-door.ts createLobbyPillar). The web
+// keeps both in CONFIG.atelier; they are not part of the entrance's atlas sheet, so export them directly.
+const EXTRA = [
+  ['atelier-column', manifest.atelier.column],
+  ['atelier-pillow-red', manifest.atelier.pillowRed],
+]
+for (const [id, entry] of EXTRA) {
+  const file = join(immutable, entry.src)
+  const { source, png, out, meta } = await exportPng(file, null, id)
+  ids.push(id)
+  rows.push(
+    `| ${id} | \`${rel(file)}\` | ${meta.width}x${meta.height} | \`${sha(source)}\` | \`${rel(out)}\` ${png.info.width}x${png.info.height} | \`${sha(png.data)}\` |`,
+  )
+}
+
 const pieceRows = []
 const tierRows = []
 for (const piece of PIECES) {

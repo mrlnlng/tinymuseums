@@ -44,6 +44,10 @@ M.COIN = { width = 0.3, aspect = 256 / 255, peek = 0.55, height_ratio = 0.35, ma
   pedestal = { dx = 0.2, y = 0.02, z = 0.25 } }
 M.GIFT_SHOP_URL = "https://www.inspiratiq.art/" -- rooms/hall/room.ts GIFT_SHOP_URL
 M.CAFE_URL = "https://buymeacoffee.com/inspiratiq" -- rooms/hall/room.ts CAFE_URL (overlay.ts CafeLink on the poster)
+-- config.ts cafe.menu and cafe.cat both sit at z 0.3; the web adds the cat's mesh after the menu, so it
+-- draws in front of the board. Defold orders by z, so keep the cat a hair in front (still behind the
+-- counter at 0.4, whose glass shows it).
+M.CAFE_CAT_Z = 0.31
 -- overlay.ts GiftShopSigns / FunZoneSign: HTML over the canvas on the web, sprites here
 -- (tools/export-hall-labels.mjs): mark offsets from config.ts, sizes as the web lays them out at 390x844.
 local LABEL_Z = 0.45
@@ -51,6 +55,17 @@ local function label(items, key, name, x, y, w, h)
   items[#items + 1] = { key = key, name = name, x = x, y = y, w = w, h = h, z = LABEL_Z, interactive = false }
   return items[#items]
 end
+
+-- lobby-gallery-door.ts createLobbyPillar: the museum pillar left of the visitor centre and the red
+-- cushion resting on its capital, both in CONFIG.atelier (mock unit 198, column height 225, x -1.84).
+M.PILLAR = { x = -1.84, h = 225 / 198, aspect = 549 / 629, z = 0.3 }
+M.CUSHION = { scale = 0.5, aspect = 225 / 118, lift = 0.08, z = 0.32 }
+
+-- lobby-gallery-door.ts createHallDoors: a published door's label is its sign; when GET /api/bootstrap
+-- omits it (it sends only geometry), the museum-as-built's sign is the fallback, as doorName() would give.
+M.DOOR_LABELS = { atelier = "Costume Atelier" }
+function M.door_label(d) if type(d.label) == "string" and d.label ~= "" then return d.label end return M.DOOR_LABELS[d.to] end
+
 
 -- Fetch the next page once the camera is this close to the end of what is known (scene.ts loads ahead).
 M.PREFETCH = 16 -- config.ts loading.prefetchAheadUnits
@@ -63,9 +78,21 @@ local function spans_of(doors)
   return spans
 end
 
+-- GET /api/bootstrap sends a door's geometry only; its sign and guide live on the web page. Fill the
+-- sign from the museum as built when it is missing, and keep a guide the caller supplied.
+local function normalize_doors(doors)
+  for _, d in ipairs(doors or {}) do
+    if type(d.label) ~= "string" or d.label == "" then
+      d.label = M.DOOR_LABELS[d.to]
+      d.label_fallback = d.label ~= nil
+    end
+  end
+  return doors or {}
+end
+
 -- doors: doors.json or GET /api/bootstrap entries { x, width, height, under }.
 function M.new(doors)
-  return setmetatable({ doors = spans_of(doors), door_defs = doors or {}, slots = {}, next_index = 0, epoch = nil, loading = false,
+  return setmetatable({ doors = spans_of(doors), door_defs = normalize_doors(doors), slots = {}, next_index = 0, epoch = nil, loading = false,
     random = math.random }, { __index = M })
 end
 
@@ -84,7 +111,7 @@ function M:coin_gone() if self.coin then self.coin.found, self.coin.gone = true,
 
 -- The live doors (GET /api/bootstrap) replacing the bundled ones; build() lays the hall out again.
 function M:set_doors(doors)
-  self.doors, self.door_defs = spans_of(doors), doors
+  self.doors, self.door_defs = spans_of(doors), normalize_doors(doors)
 end
 
 -- A page as the route returns it. A page from another epoch means the hall changed under the visitor:
@@ -106,6 +133,15 @@ function M:add_page(page)
 end
 
 function M:complete() return self.next_index == nil end
+
+-- room.ts cameraBounds.minX for the hall: the entrance door (GALLERY_DOOR.lobbyX) or the lobby sign,
+-- whichever is wider, half of it plus 0.15 to the left. The floor still ends at lobby.minX; only the
+-- camera window reaches past it, as cameras.ts boundedCameraX allows.
+M.GALLERY_DOOR = { x = -3.6, height = 2.8, aspect = 1112 / 1590 }
+M.LOBBY_SIGN_WIDTH = 1.977
+function M.camera_min_x()
+  return M.GALLERY_DOOR.x - math.max(M.GALLERY_DOOR.height * M.GALLERY_DOOR.aspect, M.LOBBY_SIGN_WIDTH) / 2 - 0.15
+end
 
 -- room.ts cameraBounds.maxX: the camera may go past the floor's end (the gift shop counter's middle) far
 -- enough to show the whole counter, its note and its sign.
@@ -191,10 +227,10 @@ function M:build()
     streamed(items, "c5", "cafe-thanks", "cafe-thanks-board", x + 2.45, 2.4, 1.1, 350 / 420, 0.3)
     -- The cat loops four frames (cafe.ts catFrameMs); frames 2-4 stream beside the first and only take
     -- over once loaded. Taps go to the first frame's mask.
-    streamed(items, "c6", "cafe-cat", "cafe-cat-1", x + 0.55, 0.4 + 1.7 / 2, 1.7, 418 / 500, 0.3)
+    streamed(items, "c6", "cafe-cat", "cafe-cat-1", x + 0.55, 0.4 + 1.7 / 2, 1.7, 418 / 500, M.CAFE_CAT_Z)
     items[#items].interactive, items[#items].mask_name, items[#items].cat_frame = true, "cafe-cat-1", 1
     for n = 2, 4 do
-      streamed(items, "c6" .. n, "cafe-cat-" .. n, "cafe-cat-" .. n, x + 0.55, 0.4 + 1.7 / 2, 1.7, 418 / 500, 0.3)
+      streamed(items, "c6" .. n, "cafe-cat-" .. n, "cafe-cat-" .. n, x + 0.55, 0.4 + 1.7 / 2, 1.7, 418 / 500, M.CAFE_CAT_Z)
       items[#items].cat_frame = n
     end
   end
@@ -237,6 +273,16 @@ function M:build()
         guide = d.guide, to = d.to, spot = spot, pick_only = true }
     end
   end
+  -- The lobby pillar and its red cushion (lobby-gallery-door.ts createLobbyPillar): local hall art, so
+  -- they stand with the lobby and never stream.
+  local pillar = M.PILLAR
+  local pw = pillar.h * pillar.aspect
+  items[#items + 1] = { key = "pl", name = "atelier-column", x = pillar.x, y = Layout.HALL_DOOR_FOOT + pillar.h / 2,
+    w = pw, h = pillar.h, z = pillar.z, interactive = false }
+  local cw = pw * M.CUSHION.scale
+  local ch = cw / M.CUSHION.aspect
+  items[#items + 1] = { key = "pc", name = "atelier-pillow-red", x = pillar.x,
+    y = Layout.HALL_DOOR_FOOT + pillar.h - ch * M.CUSHION.lift + ch / 2, w = cw, h = ch, z = M.CUSHION.z, interactive = false }
   for i, x in ipairs(layout.pedestalX) do
     local p = PEDESTALS[(i - 1) % #PEDESTALS + 1]
     items[#items + 1] = { key = "s" .. i, name = p.name, x = x, y = PEDESTAL.y, h = PEDESTAL.h, w = PEDESTAL.h * p.aspect, z = PEDESTAL.z, interactive = true, voice = p.voice,

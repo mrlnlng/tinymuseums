@@ -34,7 +34,10 @@ const server = createServer(async (req, res) => {
   }
   try {
     const file = path.endsWith('/') ? `${path}index.html` : path
-    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(await readFile(join(root, file)))
+    // Read before answering: an unknown path (the hall now asks the web page for its door signs) is a
+    // 404, not a write after the headers are already sent.
+    const data = await readFile(join(root, file))
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(data)
   } catch {
     res.writeHead(404).end()
   }

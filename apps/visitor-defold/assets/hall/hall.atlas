@@ -50,6 +50,12 @@ images {
   image: "/assets/hall/frame-landscape.png"
 }
 images {
+  image: "/assets/hall/atelier-column.png"
+}
+images {
+  image: "/assets/hall/atelier-pillow-red.png"
+}
+images {
   image: "/assets/hall/plaque-l.png"
 }
 images {

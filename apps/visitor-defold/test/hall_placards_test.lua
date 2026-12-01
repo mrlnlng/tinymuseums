@@ -20,6 +20,14 @@ test("placards: the artist's line is clamped to five lines with an ellipsis", fu
   eq(P.clamp(nil, lines_of), "")
 end)
 
+test("placards: titles break as the web's text-wrap: balance does", function()
+  local measure = function(s) return #s end
+  -- The two long titles the audit names: greedy would leave "...Falling / Star" and "...Cherry / Blossoms".
+  eq(P.balance("Catbus by the Cherry Blossoms", 18, measure), "Catbus by the\nCherry Blossoms")
+  eq(P.balance("Howl and the Falling Star", 18, measure), "Howl and the\nFalling Star")
+  eq(P.balance("short", 18, measure), "short")
+end)
+
 test("placards: a title is written once well inside the view, over 0.9 s", function()
   eq(P.in_middle(1.3, 0, 3.6), true)
   eq(P.in_middle(1.4, 0, 3.6), false)

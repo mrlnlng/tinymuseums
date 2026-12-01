@@ -46,15 +46,6 @@ local function spawn(image, x, y, z, w, h, flip, tint)
   return id, url
 end
 
-local function spawn_glow(image, x, y, z, w, h, tint)
-  local id = factory.create("#glows", vmath.vector3(x, y, z))
-  local url = msg.url(nil, id, "sprite")
-  go.set(url, "size", vmath.vector3(w, h, 0))
-  sprite.play_flipbook(url, image)
-  if tint then go.set(url, "tint", tint) end
-  return id, url
-end
-
 local function decode(body)
   local ok, value = pcall(json.decode, body or "", { decode_null_as_userdata = true })
   return ok and value or nil
@@ -105,44 +96,102 @@ end
 
 local build_atmosphere
 
+-- Sprite instances are pooled: a redraw (a wallpaper try-on, a placement, a clean) updates the game
+-- objects the room already has instead of deleting them and spawning a second set in the same frame.
+-- Defold keeps a deleted component until the frame ends, so delete+respawn briefly needs twice the
+-- sprite buffer and a full room could not redraw at all.
+local WHITE = vmath.vector4(1, 1, 1, 1)
+
+local function acquire(self, name, index, factory_id, image, x, y, z, w, h, flip, tint)
+  local pool = self[name]
+  local e = pool[index]
+  if not e then
+    local id = factory.create(factory_id, vmath.vector3(x, y, z))
+    if not id then return nil end
+    e = { id = id, url = msg.url(nil, id, "sprite"), on = true }
+    pool[index] = e
+  elseif not e.on then
+    msg.post(e.id, "enable")
+    e.on = true
+  end
+  go.set_position(vmath.vector3(x, y, z), e.id)
+  -- A failed factory create leaves the game object without its sprite; keep the script alive and let
+  -- the caller decide (sync_tiles drops such a tile instead of retrying it every frame).
+  if not pcall(go.set, e.url, "size", vmath.vector3(w, h, 0)) then
+    if e.on then msg.post(e.id, "disable"); e.on = false end
+    return nil
+  end
+  sprite.play_flipbook(e.url, image)
+  sprite.set_hflip(e.url, flip == true)
+  go.set(e.url, "tint", tint or WHITE)
+  return e
+end
+
+-- Disable the unused tail of a pool; the instances stay allocated for the next redraw of that size.
+local function release(self, name, used)
+  local pool = self[name]
+  for i = used + 1, #pool do
+    local e = pool[i]
+    if e and e.on then msg.post(e.id, "disable"); e.on = false end
+  end
+end
+
 -- Every placement and its extras; called again whenever the arrangement changes.
 local function show_arrangement(self)
-  for _, id in ipairs(self.thing_ids or {}) do go.delete(id) end
-  for _, cover in ipairs(self.covers or {}) do for _, id in pairs(cover.tiles) do go.delete(id) end end
-  self.thing_ids, self.covers = {}, {}
+  self.tile_failed = nil -- a redraw may have freed the sprite slots sync_tiles could not use
   self.light = Room.light(self.arrangement)
   self.items = Room.items(self.arrangement, self.width)
-  local ids = self.thing_ids
+  self.covers = {}
+  local slot = 0
+  local function take(...)
+    slot = slot + 1
+    return acquire(self, "thing_pool", slot, "#things", ...)
+  end
   for _, it in ipairs(self.items) do
     if it.cover then
       self.covers[#self.covers + 1] = { id = it.id, strip = { image = it.image, x0 = it.x0, x1 = it.x1, bottom = it.bottom, top = it.top, tile_w = it.tile_w, z = it.z }, tiles = {} }
     else
-      ids[#ids + 1] = spawn(it.image, it.x, it.y, it.z, it.w, it.h, it.flip)
-      it.go = ids[#ids]
-      it.extras = { it.go }
-      if it.silhouette then
-        local s = it.silhouette
-        ids[#ids + 1] = spawn(it.image, it.x + s.dx, it.y + s.dy, it.z - 0.002, it.w, it.h, it.flip, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, s.alpha))
-        it.extras[#it.extras + 1] = ids[#ids]
-      end
-      if it.contact then
-        local c = it.contact
-        ids[#ids + 1] = spawn("soft", c.x, c.y, it.z - 0.004, c.w, c.h, false, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, 0.55))
-        it.extras[#it.extras + 1] = ids[#ids]
-      end
-      if it.cord then
-        local c = it.cord
-        ids[#ids + 1] = spawn("white", c.x, c.y, it.z, c.w, c.h, false, vmath.vector4(0x3a / 255, 0x2a / 255, 0x24 / 255, 1))
-        it.extras[#it.extras + 1] = ids[#ids]
+      local main = take(it.image, it.x, it.y, it.z, it.w, it.h, it.flip)
+      if main then
+        it.go = main.id
+        it.extras = { main.id }
+        if it.silhouette then
+          local s = it.silhouette
+          local e = take(it.image, it.x + s.dx, it.y + s.dy, it.z - 0.002, it.w, it.h, it.flip, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, s.alpha))
+          if e then it.extras[#it.extras + 1] = e.id end
+        end
+        if it.contact then
+          local c = it.contact
+          local e = take("soft", c.x, c.y, it.z - 0.004, c.w, c.h, false, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, 0.55))
+          if e then it.extras[#it.extras + 1] = e.id end
+        end
+        if it.cord then
+          local c = it.cord
+          local e = take("white", c.x, c.y, it.z, c.w, c.h, false, vmath.vector4(0x3a / 255, 0x2a / 255, 0x24 / 255, 1))
+          if e then it.extras[#it.extras + 1] = e.id end
+        end
+      else
+        it.go, it.extras = nil, nil
       end
     end
   end
+  release(self, "thing_pool", slot)
   self.strips = Room.backdrop(self.arrangement, self.width, image_size)
-  for _, tiles in pairs(self.tiles or {}) do for _, id in pairs(tiles) do go.delete(id) end end
-  self.tiles = {}
   paint_shade(self)
   build_atmosphere(self)
   if self.open_text_scale then shade_signs(self) end
+  -- Test builds: how many items actually got a live sprite (a full sprite buffer leaves the game object
+  -- without its component), so the room lab can check a redraw drew the whole room.
+  if Session.hooks then
+    local drawn, wanted = 0, 0
+    for _, it in ipairs(self.items) do
+      if not it.cover then
+        wanted = wanted + 1
+        if it.go and pcall(go.get, msg.url(nil, it.go, "sprite"), "size") then drawn = drawn + 1 end
+      end
+    end
+    probe(("TM_ROOM draw %s items=%d/%d sprites=%d covers=%d"):format(tostring(self.view and self.view.slug), drawn, wanted, slot, #self.covers))
+  end
   -- The furniture that gives an NPC somewhere to sit or work (personalRoomInfo), kept live as the room
   -- is decorated.
   if self.width then
@@ -152,18 +201,16 @@ local function show_arrangement(self)
   end
 end
 
-local function clear_atmosphere(self)
-  for _, id in ipairs(self.atmosphere or {}) do go.delete(id) end
-  self.atmosphere, self.bulbs, self.motes, self.mess_glows = {}, {}, {}, {}
-end
-
--- cozy.ts placeGlows: light and air are additive and sit over the dirty-room shade.
+-- cozy.ts placeGlows: light and air are additive and sit over the dirty-room shade. The glow pool is
+-- rebuilt in place, like the things: the light and the motes do not blink out for a frame on a redraw.
 build_atmosphere = function(self)
-  clear_atmosphere(self)
   local light = self.light or Room.light({})
   local dirty = math.max(0, math.min(1, light.gloom))
   local color = Room.BULB.color
-  local function keep(id) self.atmosphere[#self.atmosphere + 1] = id end
+  local glows = {}
+  local function want(image, x, y, z, w, h, tint, extra, flip)
+    glows[#glows + 1] = { image = image, x = x, y = y, z = z, w = w, h = h, tint = tint, extra = extra, flip = flip }
+  end
   local function random()
     self.random_seed = ((self.random_seed or 3) * 16807) % 2147483647
     return self.random_seed / 2147483647
@@ -171,36 +218,49 @@ build_atmosphere = function(self)
   for _, lamp in ipairs(light.lamps) do
     for _, part in ipairs({ { w = Room.BULB.halo, h = Room.BULB.halo, base = 0.05 + 0.07 * dirty },
       { w = Room.BULB.core_w, h = Room.BULB.core_h, base = 0.35 } }) do
-      local id, url = spawn_glow("soft", lamp.x, lamp.y, Room.SHADE.z + 0.05, part.w, part.h,
-        vmath.vector4(color[1], color[2], color[3], part.base))
-      keep(id)
-      self.bulbs[#self.bulbs + 1] = { url = url, base = part.base, phase = random() * 6.28 }
+      want("soft", lamp.x, lamp.y, Room.SHADE.z + 0.05, part.w, part.h,
+        vmath.vector4(color[1], color[2], color[3], part.base), { bulb = { base = part.base, phase = random() * 6.28 } })
     end
   end
   if dirty > 0.01 then
     local c = Room.MOTE_COLOR
     for _, drift in ipairs(self.mote_drift or {}) do
-      local id, url = spawn_glow("soft", 0, -100, Room.SHADE.z + 0.1, 0.025, 0.025,
-        vmath.vector4(c[1], c[2], c[3], 0.32 * dirty))
-      keep(id)
-      self.motes[#self.motes + 1] = { id = id, url = url, drift = drift }
+      want("soft", 0, -100, Room.SHADE.z + 0.1, 0.025, 0.025,
+        vmath.vector4(c[1], c[2], c[3], 0.32 * dirty), { mote = drift })
     end
   end
   -- PersonalRoom.tsx applyGlow: each ordinary dirty mess glows in tidy mode; whole-surface wear
   -- has its repair badge instead. A soft spill backs a brighter silhouette of the mess itself.
   if self.mode == "tidy" then
     for _, it in ipairs(self.items or {}) do
-      if not it.cover and it.placement and it.placement.kind == "mess" then
+      if not it.cover and it.placement and it.placement.kind == "mess" and it.go then
         local gold = vmath.vector4(1, 0xd6 / 255, 0x6e / 255, 0.8)
-        local soft_id, soft_url = spawn_glow("soft", it.x, it.y, it.z - 0.0004, it.w + 0.42, it.h + 0.42, gold)
-        local halo_id, halo_url = spawn_glow(it.image, it.x, it.y, it.z - 0.0002, it.w + 0.28, it.h + 0.28, gold)
-        if it.flip then sprite.set_hflip(halo_url, true) end
-        keep(soft_id); keep(halo_id)
-        self.mess_glows[#self.mess_glows + 1] = { id = it.id, item_url = msg.url(nil, it.go, "sprite"),
-          soft_url = soft_url, halo_url = halo_url }
+        local mess = { id = it.id, item_url = msg.url(nil, it.go, "sprite") }
+        want("soft", it.x, it.y, it.z - 0.0004, it.w + 0.42, it.h + 0.42, gold, { mess = mess, part = "soft" })
+        want(it.image, it.x, it.y, it.z - 0.0002, it.w + 0.28, it.h + 0.28, gold, { mess = mess, part = "halo" }, it.flip)
       end
     end
   end
+
+  self.atmosphere, self.bulbs, self.motes, self.mess_glows = {}, {}, {}, {}
+  for i, g in ipairs(glows) do
+    local e = acquire(self, "glow_pool", i, "#glows", g.image, g.x, g.y, g.z, g.w, g.h, g.flip, g.tint)
+    if e then
+      self.atmosphere[#self.atmosphere + 1] = e.id
+      local extra = g.extra
+      if extra.bulb then self.bulbs[#self.bulbs + 1] = { url = e.url, base = extra.bulb.base, phase = extra.bulb.phase } end
+      if extra.mote then self.motes[#self.motes + 1] = { id = e.id, url = e.url, drift = extra.mote } end
+      if extra.mess then
+        local mess = extra.mess
+        if extra.part == "soft" then mess.soft_url = e.url else mess.halo_url = e.url end
+        if mess.soft_url and mess.halo_url and not mess.added then
+          mess.added = true
+          self.mess_glows[#self.mess_glows + 1] = mess
+        end
+      end
+    end
+  end
+  release(self, "glow_pool", #glows)
 end
 
 local function step_atmosphere(self, dt)
@@ -234,22 +294,66 @@ local function step_atmosphere(self, dt)
   end
 end
 
--- Backdrop and wear tiles near the camera.
+-- Backdrop and wear tiles near the camera. A tile that stays in view keeps its instance; one that
+-- leaves goes back to a free list (disabled) and is reused for a new column instead of being deleted.
+local function tile_key(strip, t)
+  return ("%s|%.4f|%.4f|%.4f|%.4f|%d:%d"):format(strip.image, strip.tile_w, strip.bottom, strip.top, strip.z, t.col, t.row)
+end
+
 local function sync_tiles(self, cx)
-  local function sync(key, strip, have)
-    local keep = {}
-    for _, t in ipairs(Room.tiles(strip, cx - RADIUS, cx + RADIUS)) do
-      local k = t.col .. ":" .. t.row
-      keep[k] = true
-      if not have[k] then have[k] = spawn(strip.image, t.x, t.y, strip.z, t.w, t.h) end
+  local live = self.tile_live or {}
+  self.tile_live = live
+  local free = self.tile_free
+  local used = {}
+  local function take(strip, t, cover)
+    local key = tile_key(strip, t)
+    local e = live[key]
+    if e and not go.exists(e.id) then live[key], e = nil, nil end
+    if e then
+      used[key] = e
+      if cover then cover.tiles[key] = e.id end
+      return
     end
-    for k, id in pairs(have) do if not keep[k] then go.delete(id); have[k] = nil end end
+    if self.tile_failed then return end
+    if not e then
+      repeat e = table.remove(free) until not e or go.exists(e.id)
+      if not e then
+        local id = factory.create("#things", vmath.vector3(t.x, t.y, strip.z))
+        e = id and { id = id, url = msg.url(nil, id, "sprite"), on = true } or nil
+      elseif not e.on then
+        msg.post(e.id, "enable")
+        e.on = true
+      end
+      if not e then return end
+      go.set_position(vmath.vector3(t.x, t.y, strip.z), e.id)
+      -- If the factory could not give this game object a sprite (the buffer is full), stop trying
+      -- tiles this frame; the previous ones stay drawn rather than logging an error per column.
+      if not pcall(go.set, e.url, "size", vmath.vector3(t.w, t.h, 0)) then
+        self.tile_failed = true
+        if e.on then msg.post(e.id, "disable"); e.on = false end
+        return
+      end
+      sprite.play_flipbook(e.url, strip.image)
+      sprite.set_hflip(e.url, false)
+      go.set(e.url, "tint", WHITE)
+    end
+    used[key] = e
+    if cover then cover.tiles[key] = e.id end
   end
-  for i, strip in ipairs(self.strips) do
-    self.tiles[i] = self.tiles[i] or {}
-    sync(i, strip, self.tiles[i])
+  for _, strip in ipairs(self.strips) do
+    for _, t in ipairs(Room.tiles(strip, cx - RADIUS, cx + RADIUS)) do take(strip, t, nil) end
   end
-  for _, cover in ipairs(self.covers) do sync(nil, cover.strip, cover.tiles) end
+  for _, cover in ipairs(self.covers) do
+    cover.tiles = {}
+    for _, t in ipairs(Room.tiles(cover.strip, cx - RADIUS, cx + RADIUS)) do take(cover.strip, t, cover) end
+  end
+  for key, e in pairs(live) do
+    if not used[key] then
+      if e.on then msg.post(e.id, "disable"); e.on = false end
+      free[#free + 1] = e
+    end
+  end
+  self.tile_live = used
 end
 
 local function place_signs(self)
@@ -427,7 +531,9 @@ function init(self)
   self.pointer = Pointer.new()
   self.min_x, self.max_x = Room.MIN_X, 20
   self.shade_n = 0
-  self.tiles, self.covers, self.strips = {}, {}, {}
+  self.covers, self.strips = {}, {}
+  self.thing_pool, self.glow_pool = {}, {}
+  self.tile_live, self.tile_free = {}, {}
   self.mote_drift, self.random_seed = Room.drift(3, Room.AIR_MOTES)
   self.spawn = spawn
   self.redraw = function() show_arrangement(self) end

@@ -146,14 +146,22 @@ local TILE_W = {
   ["wallpaper-peach-stripes"] = 0.62, ["wallpaper-plaster"] = 1.7, ["wallpaper-cream"] = 1,
 }
 
+-- These papers are the same at every height (stripes, or a flat colour), so one tall tile per column
+-- is the same picture as a stack of squares: 30 sprites instead of 450 across the camera at the
+-- report's peach stripes (0.62-unit columns, 9-unit wall).
+local VERTICAL_WALLPAPER = {
+  ["wallpaper-peach-stripes"] = true, ["wallpaper-pink-stripes"] = true, ["wallpaper-cream"] = true,
+}
+
 -- createCozyBackdrop: strips of repeating tiles, anchored at the room's left end. tile_h nil: one
 -- tile fills the strip's height. `size` gives a finish's picture size, (w, h) in pixels.
 function M.backdrop(placements, room_width, size)
   local left, right = -OVERHANG, room_width + OVERHANG
   local paper = M.finish_in(placements, "wallpaper")
   local pw, ph = size(paper)
+  local paper_h = VERTICAL_WALLPAPER[paper] and WALL_HEIGHT or TILE_W[paper] * ph / pw
   local strips = {
-    { image = paper, bottom = 0, top = WALL_HEIGHT, tile_w = TILE_W[paper], tile_h = TILE_W[paper] * ph / pw, z = -0.5 },
+    { image = paper, bottom = 0, top = WALL_HEIGHT, tile_w = TILE_W[paper], tile_h = paper_h, z = -0.5 },
     { image = "baseboard-short", bottom = SKIRTING.bottom, top = SKIRTING.top, tile_w = SKIRTING.tile, z = -0.47 },
     { image = "floor", bottom = -FLOOR_HEIGHT, top = 0, tile_w = FLOOR_TILE, z = -0.4 },
     -- In front of anything hung on the wall, so a bulb's cord vanishes into it.

@@ -111,3 +111,24 @@ test("room: the landing band is a faint breathing tint, stronger on a surface", 
   near(Room.band_opacity(false, 260 * math.pi / 2), 0.20)
   near(Room.band_opacity(true, 260 * math.pi * 3 / 2), 0.36)
 end)
+
+test("a vertical-stripe paper is one tall tile per column, not a stack of squares", function()
+  local size = function(name)
+    local s = Room.SPEC.sizes[name]
+    return s and s[1] or 1, s and s[2] or 1
+  end
+  local strips = Room.backdrop({ { kind = "finish", zone = "wallpaper", ref = "wallpaper-peach-stripes" } }, 20, size)
+  local paper = strips[1]
+  eq(paper.image, "wallpaper-peach-stripes")
+  eq(paper.tile_w, 0.62)
+  near(paper.tile_h, 9, 1e-9)
+  -- -9..9 world units: 30 columns, one row (a square stack would be 30 x 15 = 450 sprites).
+  eq(#Room.tiles(paper, -9, 9), 30)
+  eq(Room.tiles(paper, -9, 9)[1].row, 0)
+  local cream = Room.backdrop({ { kind = "finish", zone = "wallpaper", ref = "wallpaper-cream" } }, 20, size)[1]
+  near(cream.tile_h, 9, 1e-9)
+  -- A patterned paper keeps its rows, and its picture's scale.
+  local blue = Room.backdrop({ { kind = "finish", zone = "wallpaper", ref = "wallpaper-blue-floral" } }, 20, size)[1]
+  ok(blue.tile_h < 3, "blue floral keeps its 2.05-unit tile height")
+  ok(#Room.tiles(blue, -9, 9) > 18, "blue floral needs more than one row")
+end)

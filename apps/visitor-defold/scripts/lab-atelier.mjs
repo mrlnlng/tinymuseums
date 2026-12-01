@@ -186,6 +186,7 @@ async function enter() {
   if (!curtainShot) { curtainShot = true; await shot('loading') }
   await waitFor(() => seen(/^TM_RIG ready atelier/), 10000)
   check(await waitFor(() => seen(/^TM_ATELIER loaded/), 5000), 'the curtain lifts once the visitor stands')
+  check(seen(/^TM_ATELIER curtain lift after 2\.[89]\d*s/), `the curtain is held for the web's 2.8 s: ${lines.filter((l) => /curtain lift/.test(l)).join(' | ')}`)
   check(seen(/^TM_AUDIO music play atelier/), 'the atelier asks for its own track')
   check(await page.evaluate(() => window.__tmMusic && window.__tmMusic.track) === 'atelier', 'the page plays the atelier track')
   check(seen(/^TM_NPC room atelier/), 'the atelier mounts the room NPCs')
@@ -202,6 +203,7 @@ async function enter() {
   check(await page.evaluate(() => document.getElementById('tm-status')?.textContent) === 'The Costume Atelier Threading the needle',
     'the loading curtain is announced')
   await page.waitForTimeout(1500)
+  check(seen(/^TM_CHAT rect button/), 'the chat button is present in the atelier')
 }
 let curtainShot = false
 
@@ -264,6 +266,8 @@ async function visit(who, keeps) {
   await tapWorld(L.mirror)
   check(await waitFor(() => seen(/^TM_ATELIER open mirror/), 5000), 'the glass opens the mirror')
   check(seen(/^TM_ATELIER hand/), 'the first mirror of the session shows the swipe hint')
+  check(lines.filter((l) => /^TM_ATELIER mirror kept /.test(l)).at(-1) === 'TM_ATELIER mirror kept 2',
+    `the mirror marks only the two free characters kept: ${lines.filter((l) => /mirror kept/.test(l)).at(-1)}`)
   await page.waitForTimeout(800)
   await press(L.next.x, L.next.y)
   await page.waitForTimeout(800)

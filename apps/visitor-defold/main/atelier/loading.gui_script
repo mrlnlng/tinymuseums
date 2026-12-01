@@ -3,17 +3,27 @@
 -- seam every 3.2 s. "failed" (the visitor's rig would not load) shows Atelier.tsx's error instead.
 local Atelier = require "lua.atelier"
 local Session = require "main.session"
+local Screen = require "lua.screen"
 
 local KEEPS = "#keeps"
 local PRESS = hash("press")
 local TITLE_PX, UI_PX = 48, 32 -- title.font, ui.font sizes
+-- AtelierLoading.tsx: the maroon curtain is up for the room's minLoadingMs (2800) and then fades 0.45 s.
+local HOLD, FADE = 2.8, 0.45
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
+-- The curtain is fixed to the window (inset: 0), not to the 390x844 design column: on a wide window
+-- it must be opaque past the column's edges too. The art is laid out in CSS px and mapped through
+-- lua/screen.lua like the HUD's boxes.
+local function gx(self, x) return self.S.left + x * self.S.css end
+local function gy(self, y) return self.S.top - y * self.S.css end
+local function gu(self, v) return v * self.S.css end
+
 local function box(self, anim, r, pivot)
-  local n = gui.new_box_node(vmath.vector3(r.x, self.H - r.y, 0), vmath.vector3(r.w, r.h, 0))
+  local n = gui.new_box_node(vmath.vector3(gx(self, r.x), gy(self, r.y), 0), vmath.vector3(gu(self, r.w), gu(self, r.h), 0))
   gui.set_texture(n, "loading")
   gui.play_flipbook(n, anim)
   gui.set_pivot(n, pivot or gui.PIVOT_NW)
@@ -22,10 +32,10 @@ local function box(self, anim, r, pivot)
 end
 
 local function text(self, font, base, px, s, color, y)
-  local n = gui.new_text_node(vmath.vector3(self.W / 2, self.H - y, 0), s)
+  local n = gui.new_text_node(vmath.vector3(gx(self, self.W / 2), gy(self, y), 0), s)
   gui.set_font(n, font)
   gui.set_pivot(n, gui.PIVOT_CENTER)
-  gui.set_scale(n, vmath.vector3(px / base, px / base, 1))
+  gui.set_scale(n, vmath.vector3(px * self.S.css / base, px * self.S.css / base, 1))
   gui.set_color(n, color)
   self.nodes[#self.nodes + 1] = n
   return n
@@ -34,13 +44,18 @@ end
 local function rgb(hex, a) return vmath.vector4(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, a or 1) end
 
 function init(self)
-  self.W, self.H = gui.get_width(), gui.get_height()
+  self.S = Screen.live()
+  self.W, self.H = self.S.css_w, self.S.css_h
   self.nodes, self.t = {}, 0
-  gui.set_render_order(1)
+  self.ready = false
+  -- Above the HUD/home (order 2) and the economy invite toast (order 4): the web's loading screen
+  -- covers ScreenChrome for the whole curtain.
+  gui.set_render_order(5)
   -- Input focus belongs to the "ui" object, shared with the closet's and keeps' GUIs: never released here.
   msg.post(".", "acquire_input_focus")
   local L = Atelier.loading(self.W, self.H)
   local u, a = L.unit, L.art
+  -- The window's own edges, so nothing of the room shows beside the 390-wide design column.
   box(self, "ground", { x = 0, y = 0, w = self.W, h = self.H })
   box(self, "form", a)
   self.stitches = box(self, "stitches", { x = a.x + 66 * u, y = a.y + 62 * u, w = 108 * u, h = 194 * u })
@@ -51,6 +66,9 @@ function init(self)
   local note = text(self, "ui", UI_PX, 13.176, ("Threading the needle"):upper(), rgb("e9c9b8", 0.85), L.note.y + L.note.h / 2)
   gui.set_tracking(note, 0.08)
   msg.post(KEEPS, "cover", { on = true })
+  -- The web's loading screen covers ScreenChrome too; the HUD/home are render order 2, above this
+  -- curtain (order 1), so hide them until the fade is over.
+  msg.post("bootstrap:/hud#hud", "cover", { on = true })
   probe("TM_ATELIER loading")
 end
 
@@ -65,11 +83,17 @@ function update(self, dt)
   local angle = p < 0.5 and -4 + 8 * EASE(p / 0.5) or 4 - 8 * EASE((p - 0.5) / 0.5)
   gui.set_rotation(self.bow, vmath.vector3(0, 0, -angle))
   local x, y, heading = Atelier.seam_at(self.t / 3.2)
-  gui.set_position(self.needle, vmath.vector3(L.art.x + x * u, self.H - (L.art.y + y * u), 0))
+  gui.set_position(self.needle, vmath.vector3(gx(self, L.art.x + x * u), gy(self, L.art.y + y * u), 0))
   gui.set_rotation(self.needle, vmath.vector3(0, 0, -math.deg(heading)))
+  -- room.ts holds a room's curtain for its minLoadingMs even when the rig is ready before then.
+  if self.ready and not self.fade and self.t >= HOLD then
+    self.fade = 0
+    msg.post(KEEPS, "cover", { on = false })
+    probe(("TM_ATELIER curtain lift after %.2fs"):format(self.t))
+  end
   if self.fade then
     self.fade = self.fade + dt
-    local a = math.max(0, 1 - self.fade / 0.45)
+    local a = math.max(0, 1 - self.fade / FADE)
     for _, n in ipairs(self.nodes) do
       local c = gui.get_color(n)
       if not self.base then self.base = {} end
@@ -81,15 +105,16 @@ function update(self, dt)
       self.gone = true
       for _, n in ipairs(self.nodes) do gui.delete_node(n) end
       self.nodes = {}
+      msg.post("bootstrap:/hud#hud", "cover", { on = false })
       probe("TM_ATELIER loaded")
     end
   end
 end
 
 function on_message(self, message_id, message)
-  if message_id == hash("ready") and not self.fade and not self.failed then
-    self.fade = 0
-    msg.post(KEEPS, "cover", { on = false })
+  if message_id == hash("ready") and not self.ready and not self.failed then
+    self.ready = true
+    probe(("TM_ATELIER curtain ready at %.2fs"):format(self.t))
   elseif message_id == hash("failed") and not self.failed and not self.fade then
     -- .hall-error: "The atelier could not open. Back to the museum" (the link), bold, 24 px off the bottom.
     self.failed = true

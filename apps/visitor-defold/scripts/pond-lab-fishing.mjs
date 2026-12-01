@@ -140,8 +140,13 @@ async function openView(who) {
 async function castAndHook(label, tries = 3) {
   const from = lines.length
   const fresh = (test) => (l, i) => i >= from && test(l)
-  await water()
-  check(await waitLine(fresh((l) => l.startsWith('TM_FISH phase charging')), 5000), 'a tap starts the cast meter')
+  // On a loaded host a retry's first tap can land during the lost-to-idle cooldown; tap again.
+  let started = false
+  for (let k = 0; k < 3 && !started; k++) {
+    await water()
+    started = !!(await waitLine(fresh((l) => l.startsWith('TM_FISH phase charging')), 2000))
+  }
+  check(started, 'a tap starts the cast meter')
   await page.waitForTimeout(150)
   await water()
   check(await waitLine(fresh((l) => l.startsWith('TM_FISH cast '))), 'the second tap casts')

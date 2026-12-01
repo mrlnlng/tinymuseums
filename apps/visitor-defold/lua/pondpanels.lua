@@ -499,8 +499,11 @@ function M.card(W, H, kind)
     local w, h = math.min(W - 16, 560), math.min(720, H - 24)
     return { x = math.floor((W - w) / 2), y = math.floor((H - h) / 2), w = w, h = h }
   elseif kind == "fishdex" then
-    local w = math.min(W - 16, 560)
-    local h = math.min(H - 24, 546 * w / 374)
+    -- .pond-room-panel .pond-journal-card: width min(100%, 1100px), height from its content, capped by
+    -- the window. A phone-sized journal keeps its design scale; wide ones grow part of the way (the web
+    -- caps its type sizes), so the card is not a 560 px strip on a desktop (P2-1).
+    local w = math.min(W - 16, 1100)
+    local h = math.min(H - 24, 700)
     return { x = math.floor((W - w) / 2), y = math.floor((H - h) / 2), w = w, h = h }
   end
   local w, h = math.min(W - 16, 470), math.min(700, H - 24)
@@ -699,7 +702,8 @@ function M.leaderboard(p, m, x, y, w, body)
   local above = data and data.me and type(data.me.above) == "table" and data.me.above or {}
   local guest = "Sign in to join the leaderboard. Guests can fish the pond, but the boards keep pearls for members."
   -- .pond-room-board-scroll owns only the rows; .pond-room-board-you is its pinned sibling.
-  local pinned_h = data and data.me and (88 + 15 * #above) or data and (24 + p:height(guest, 12.1, "body", w)) or 0
+  local guest_h = p:height(guest, 11.5, "body", w - 23) + 18
+  local pinned_h = data and data.me and (88 + 15 * #above) or data and (guest_h + 10) or 0
   local rows_clip = { x = body.x, y = y, w = body.w, h = math.max(0, body.y + body.h - pinned_h - y) }
   p:scroll(rows_clip)
   local content = 0
@@ -754,7 +758,10 @@ function M.leaderboard(p, m, x, y, w, body)
       end
       p:text(M.pass_line(L.board, me), x + 2, y + 13.4, 11 * 1.1, { color = hex(0x7a4a34) })
     else
-      p:text(guest, x, y, 12.1, { pivot = "nw", wrap = w, color = hex(0x7a4a34) })
+      -- .pond-room-board-signin: a pink box with the pink rule down its left.
+      p:box({ x = x, y = y, w = w, h = guest_h }, hex(0xfff3f6), 8)
+      p:box({ x = x, y = y, w = 3, h = guest_h }, hex(0xc22252), 0)
+      p:text(guest, x + 13, y + 9, 11.5, { pivot = "nw", wrap = w - 23, color = hex(0x8a4d5f) })
     end
   end
   return content, rows_clip
@@ -869,8 +876,9 @@ function M.shop_exchange(p, m, x, y, w)
   local can = m.member and not e.busy and amount >= M.EXCHANGE_PEARLS and amount <= max
   local label = e.busy and "Exchanging…" or ("Exchange for %d stamp%s"):format(stamps, stamps == 1 and "" or "s")
   local bw = p:width(label, 10, "ui") + 26
-  button(p, "exchange", label, { x = x, y = y, w = bw, h = 30 }, can and C.teal or hex(0x4f8f8c, 0.45), C.line, C.cream,
-    { px = 10, shadow = can and hex(0x50291d, 0.45) or nil, disabled = not can })
+  -- .pond-room-panel .pond-room-button:disabled: faded tan, no shadow (P2-16).
+  button(p, "exchange", label, { x = x, y = y, w = bw, h = 30 }, can and C.teal or hex(0xe7d6bd), can and C.line or hex(0xb89a80),
+    can and C.cream or hex(0x8a6249), { px = 10, shadow = can and hex(0x50291d, 0.45) or nil, disabled = not can })
   p:text(e.confirmed and ("%d of %d stamps left today"):format(e.remaining, M.EXCHANGE_DAILY) or ("Up to %d stamps a day"):format(M.EXCHANGE_DAILY),
     x + bw + 10, y + 15, 11, { color = C.soft2 })
   y = y + 40
@@ -1017,40 +1025,72 @@ local PILL = { normal = hex(0xfff8ea), shiny = hex(0xd6ecf4), golden = hex(0xfbe
 
 function M.journal(p, m, c)
   chrome(p, c, "journal")
-  local k = c.w / 374
+  -- 374 (phone design) to 1040 (the web's 1100 card less its paper): the web's type stops growing at
+  -- about 1.5x, and a short window takes less so the content still fits.
+  local k = c.w <= 600 and c.w / 374 or math.max(1, math.min(1.55, c.w / 700, (p.H - 190) / 560))
   local d = m.dex or {}
   local entries = d.data and d.data.entries or {}
   local found = M.journal_found(entries)
-  local x = c.x + 33 * k
-  p:text(M.SIGN_NAME, x, c.y + 29 + 9, 13, { font = "title", color = hex(0x8a2048) })
-  p:text("Fish journal", x, c.y + 62 + 12, 24, { font = "ui", color = C.ink2 })
-  p:text("Every fish you’ve collected so far", x, c.y + 88 + 8, 13, { color = C.ink2 })
-  p:text((d.status == "loading" and "…" or tostring(found)) .. " / " .. M.JOURNAL_SIZE .. " found", x, c.y + 116 + 8, 14, { color = C.ink2 })
-  local bar = { x = x, y = c.y + 139, w = 160, h = 16 }
-  p:box(bar, hex(0xfffdf7), 8, { border = 3, edge = hex(0x3d2f14) })
-  if found > 0 then p:box({ x = bar.x + 3, y = bar.y + 3, w = math.max(10, (bar.w - 6) * found / M.JOURNAL_SIZE), h = 10 }, hex(0x7bb64a), 5) end
-  local close = { x = c.x + c.w - 33 * k - 40, y = c.y + 29, w = 40, h = 40 }
-  p:box(close, hex(0xfff6e5), 20, { border = 3, edge = hex(0x432d20) })
-  cross(p, close.x + 20, close.y + 20, 13, hex(0x432d20))
+  -- .pond-journal-head: desktop columns heading / progress / close; under 520 px the progress drops to
+  -- a full-width second row, left aligned. Sizes from the web at 1920, 390 and 375.
+  local wide = c.w > 600
+  local pad = math.min(32, math.max(16, 0.03 * p.W))
+  local x = c.x + 17 + pad
+  local close_size = math.min(56, math.max(40, 0.05 * p.W))
+  local close_y = c.y + (wide and 37 or 29)
+  local close = { x = c.x + c.w - 17 - pad - close_size, y = close_y, w = close_size, h = close_size }
+  p:box(close, hex(0xfff6e5), close_size / 2, { border = 3, edge = hex(0x432d20) })
+  cross(p, close.x + close_size / 2, close.y + close_size / 2, 13, hex(0x432d20))
   p:hit("close", close)
+  p:text(M.SIGN_NAME, x, c.y + 29 + 9, wide and 18 or 13, { font = "title", color = hex(0x8a2048) })
+  p:text("Fish journal", x, c.y + 62 + 12, wide and 36 or 24, { font = "ui", color = C.ink2 })
+  p:text("Every fish you’ve collected so far", x, c.y + 88 + 8, wide and 17 or 13, { color = C.ink2 })
+  local progress_y = c.y + (wide and 37 or 116)
+  local progress_px = wide and 20 or 14
+  local count = (d.status == "loading" and "…" or tostring(found)) .. " / " .. M.JOURNAL_SIZE .. " found"
+  local bar_w, bar_h = wide and 200 or 160, wide and 20 or 16
+  local progress_x = wide and (close.x - 48 - bar_w) or x
+  p:text(count, wide and (progress_x + bar_w) or progress_x, progress_y, progress_px,
+    { color = C.ink2, pivot = wide and "e" or nil })
+  local bar = { x = progress_x, y = progress_y + progress_px + 6, w = bar_w, h = bar_h }
+  p:box(bar, hex(0xfffdf7), bar_h / 2, { border = 3, edge = hex(0x3d2f14) })
+  if found > 0 then p:box({ x = bar.x + 3, y = bar.y + 3, w = math.max(10, (bar.w - 6) * found / M.JOURNAL_SIZE), h = bar.h - 6 }, hex(0x7bb64a), (bar.h - 6) / 2) end
   -- The body between its two bands; the grid inside.
   local bx, bw = c.x + 30 * k, c.w - 60 * k
   local band_top = c.y + 165
   p:box({ x = bx, y = band_top, w = bw, h = 8 }, hex(0xd8b892), 0)
   local y = band_top + 18
   if d.status == "guest" or d.status == "error" then
-    local s = d.status == "guest" and "Sign in to keep a fish journal. Guests can fish the pond, but the book stays empty."
+    local rest = d.status == "guest" and " to keep a fish journal. Guests can fish the pond, but the book stays empty."
       or "The journal could not be fetched just now. Try again"
+    local link = d.status == "guest" and "Sign in" or nil
+    local s = (link or "") .. rest
     local h = p:height(s, 12, "body", bw - 24) + 16
-    p:box({ x = bx, y = y, w = bw, h = h }, hex(0xfff3d6), 10, { border = 1, edge = hex(0xe4c77f) })
-    p:text(s, bx + 12, y + 8, 12, { pivot = "nw", wrap = bw - 24, color = C.ink })
+    p:box({ x = bx, y = y, w = bw, h = h }, hex(0xf5ecdb), 10)
+    if link then
+      p:text(link, bx + 12, y + 8, 12, { pivot = "nw", color = hex(0xa52b50), underline = true })
+      p:text(rest, bx + 12 + p:width(link, 12), y + 8, 12, { pivot = "nw", wrap = bw - 24 - p:width(link, 12), color = C.ink })
+    else
+      p:text(rest, bx + 12, y + 8, 12, { pivot = "nw", wrap = bw - 24, color = C.ink })
+    end
     p:hit(d.status == "guest" and "signin" or "retry", { x = bx, y = y, w = bw, h = h })
     y = y + h + 8
   end
-  local label_w = 48 * k
-  local gap = 5.4 * k
-  local cw = (bw - label_w - 5 * gap) / 5
-  local ch = cw * 1.1
+  -- .pond-journal-grid: minmax(60px, 1.15fr) + five 1fr, gaps clamp(4, 1.4vw, 12); under 520 px the
+  -- label track is minmax(48px, 1fr). The web's measured desktop label column is 177 px, phone 48.
+  local gap = math.min(12, math.max(4, 0.014 * p.W))
+  local label_px = math.min(13, math.max(7, 0.012 * p.W))
+  local label_w, cw
+  if wide then
+    local unit = (bw - 5 * gap) / 6.15
+    label_w = math.max(60, 1.15 * unit)
+    cw = (bw - 5 * gap - label_w) / 5
+  else
+    label_w = 48
+    cw = (bw - 5 * gap - label_w) / 5
+  end
+  -- .pond-journal-cell: aspect 1.75 on wide screens, 1 / 1.1 on phones.
+  local ch = cw / (wide and 1.75 or 1.1)
   for i, g in ipairs(M.GRADES) do
     local r = { x = bx + label_w + gap + (i - 1) * (cw + gap), y = y + 3.6, w = cw, h = 21.1 }
     p:box(r, PILL[g.variant], 10.5, { border = 3, edge = C.ink2 })
@@ -1059,8 +1099,8 @@ function M.journal(p, m, c)
   y = y + 33.8
   local special = m.special
   for _, f in ipairs(M.FAMILIES) do
-    p:text(f.label, bx, y + 9, 10 * k, { font = "ui", pivot = "nw", wrap = label_w + 4, color = C.line })
-    local pr = { x = bx, y = y + 9 + p:height(f.label:upper(), 10 * k, "ui", label_w + 4) + 6, w = label_w, h = 15 }
+    p:text(f.label, bx, y + 9, label_px, { font = "ui", pivot = "nw", wrap = label_w - 4, color = C.line })
+    local pr = { x = bx, y = y + 9 + p:height(f.label:upper(), label_px, "ui", label_w - 4) + 6, w = label_w, h = 15 }
     p:box(pr, PILL[f.rarity], 7.5, { border = 3, edge = C.ink2 })
     p:text(f.rarity, pr.x + pr.w / 2, pr.y + 7.5, 5.8 * k, { font = "ui", pivot = "c", color = C.ink2 })
     for i, g in ipairs(M.GRADES) do

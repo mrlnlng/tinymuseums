@@ -25,6 +25,10 @@ M.SIZES = {
   ["catch-treasure-chest"] = { 121, 108 },
   ["catch-treasure-sashimi"] = { 121, 121 },
   ["catch-venus-cat"] = { 450, 406 },
+  ["angler-bunny"] = { 412, 600 },
+  ["angler-cat"] = { 487, 600 },
+  ["angler-otter"] = { 451, 600 },
+  ["angler-bruce"] = { 483, 600 },
 }
 
 function M.fit(id, width, height)

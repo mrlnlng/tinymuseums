@@ -58,10 +58,37 @@ function M.bunny_box()
   return { x = P.right - w, y = P.bottom - P.height, w = w, h = P.height }
 end
 
--- The paw, in stage units (1668 tall).
-function M.paw()
+-- The baked standing rig (Angler.tsx): its frame in the rig's layer canvas, the paw's fraction of it
+-- (GRIP in Angler.tsx), and the hat attachment's box in the same canvas. rig.ts SPECS.bunny: frame
+-- 1520 x 2214 from (48 top), sprite 1914 tall, feet 2162; the camera shows canvas x 112..1632.
+M.RIG = {
+  aspect = 1520 / 2214,
+  sprite_scale = 2214 / 1914,
+  feet = (2162 - 48) / 2214,
+  paw = { x = (1422 - 112) / 1520, y = (1417 - 48) / 2214 },
+  hat = { x = (218 - 112) / 1520, y = (250 - 48) / 2214, w = 1133 / 1520 },
+}
+
+-- The standing figure's box as the web Angler draws it: the rig canvas is taller than the old sprite
+-- box and its feet sit about 0.96 down. world gives the painting's aspect, which keeps the rig unsquashed.
+function M.angler_frame(box, world)
+  local h = box.h * M.RIG.sprite_scale
+  local w = world and h * (M.RIG.aspect / (world.w / world.h)) or box.w
+  return { x = box.x + box.w / 2 - w / 2, y = box.y + box.h - h * M.RIG.feet, w = w, h = h }
+end
+
+-- The hat attachment's box on the angler frame.
+function M.angler_hat(frame)
+  local w = frame.w * M.RIG.hat.w
+  return { x = frame.x + frame.w * M.RIG.hat.x, y = frame.y + frame.h * M.RIG.hat.y, w = w, h = w / (1063 / 697) }
+end
+
+-- The paw, in stage units (1668 tall). At rest, or in the web rig's own frame when world is given.
+function M.paw(world)
   local b = M.bunny_box()
-  return (b.x + PAW.x / SPRITE.w * b.w) * M.STAGE.w, (b.y + PAW.y / SPRITE.h * b.h) * M.STAGE.h
+  if not world then return (b.x + PAW.x / SPRITE.w * b.w) * M.STAGE.w, (b.y + PAW.y / SPRITE.h * b.h) * M.STAGE.h end
+  local f = M.angler_frame(b, world)
+  return (f.x + f.w * M.RIG.paw.x) * M.STAGE.w, (f.y + f.h * M.RIG.paw.y) * M.STAGE.h
 end
 
 -- How far the rod leans back from level, in degrees, for the moment in the cast.
@@ -82,8 +109,8 @@ M.ROD_DRAWN = math.deg(math.atan2(GRIP.y - TIP.y, TIP.x - GRIP.x))
 
 -- The rod image: its box (world fractions, before turning), the grip as a fraction of it (the pivot), the
 -- clockwise turn in degrees, and the tip (world fractions).
-function M.rod(lean)
-  local px, py = M.paw()
+function M.rod(lean, world)
+  local px, py = M.paw(world)
   local scale = M.POSE.rod_length / REACH
   local rad = math.rad(lean)
   return {
@@ -148,9 +175,14 @@ end
 
 -- The controls, measured from the web at 390x844: the bottom panel, its hint bar, the action button and
 -- the cast or reel meter above it. meter: "cast", "reel" or nil (the hint bar shows only without one).
+-- .pond-bottom in the fishing view: width min(580px, 100% - 24px), centred.
+local function bottom_box(W)
+  local pw = math.min(580, W - 24)
+  return (W - pw) / 2, pw
+end
+
 function M.controls(W, H, meter)
-  local px = 12
-  local pw = W - 24
+  local px, pw = bottom_box(W)
   local bottom = H - 8
   local panel = meter and { x = px, y = bottom - 93, w = pw, h = 93 } or { x = px, y = bottom - 125.2, w = pw, h = 125.2 }
   local out = { panel = panel }
@@ -174,7 +206,8 @@ end
 -- the bait pouch, the rod/net switch when the net is owned and the action button, which grows when its words
 -- wrap. o: owns_net, summary_w, action_h (the button's natural height).
 function M.tray(W, H, meter, o)
-  local px, pw, bottom = 12, W - 24, H - 8
+  local px, pw = bottom_box(W)
+  local bottom = H - 8
   local content_h = math.max(73, o.action_h or 73)
   local body_h = content_h + 23
   local out = {}
@@ -194,7 +227,7 @@ function M.tray(W, H, meter, o)
     out.tools = { { x = x + 4, y = top + 4, w = 64, h = 30 }, { x = x + 71, y = top + 4, w = 64, h = 30 } }
     x = x + 139 + 10
   end
-  out.action = { x = x, y = top, w = W - 24 - x, h = content_h }
+  out.action = { x = x, y = top, w = px + pw - 12 - x, h = content_h }
   -- The pouch's options open above it: four tiles and the call-your-shot button.
   local ow = math.min(360, W - 48)
   out.options = { x = out.summary.x - 10, y = top - 15 - 136, w = ow, h = 136 }
@@ -429,8 +462,8 @@ local NET_ANCHOR, NET_BAG = { x = 5 / 849, y = 512 / 866 }, { x = 520 / 849, y =
 M.NET_ANCHOR = NET_ANCHOR
 local NET_DRAWN = math.deg(math.atan2((NET_BAG.y - NET_ANCHOR.y) * 866, (NET_BAG.x - NET_ANCHOR.x) * 849))
 local NET_REACH = math.sqrt(((NET_BAG.x - NET_ANCHOR.x) * 849) ^ 2 + ((NET_BAG.y - NET_ANCHOR.y) * 866) ^ 2) / 849
-function M.net(spot, dip)
-  local px, py = M.paw()
+function M.net(spot, dip, world)
+  local px, py = M.paw(world)
   local dx, dy = spot.x * M.STAGE.w - px, spot.y * M.STAGE.h - py
   local width = math.max(0.1, math.min(0.3, math.sqrt(dx * dx + dy * dy) / (M.STAGE.w * NET_REACH)))
   return { x = px / M.STAGE.w, y = py / M.STAGE.h, w = width, turn = math.deg(math.atan2(dy, dx)) - NET_DRAWN + (dip and 12 or 0) }

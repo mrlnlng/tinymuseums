@@ -70,7 +70,7 @@ end
 
 -- main/sheets/ belongs to the sheets stream; its ui.font is still plain Inspiratiq.
 local FONTS = { "main/gui/ui.font", "main/gui/body.font", "main/gui/title.font", "main/gui/note.font", "main/gui/note-bold.font",
-  "main/signs/sign.font" }
+  "main/gui/viewer-body.font", "main/signs/sign.font" }
 for _, font in ipairs(FONTS) do
   test("font " .. font .. ": its file holds every character it names", function()
     local set, file = characters(font)

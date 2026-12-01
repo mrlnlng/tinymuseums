@@ -8,6 +8,10 @@ fonts {
   font: "/main/gui/body.font"
 }
 fonts {
+  name: "viewer-body"
+  font: "/main/gui/viewer-body.font"
+}
+fonts {
   name: "ui"
   font: "/main/gui/ui.font"
 }

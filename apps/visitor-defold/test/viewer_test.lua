@@ -70,3 +70,41 @@ test("viewer: the loading line sits in the middle of the content box", function(
   eq(Viewer.announcement({ title = "  Jiji\nLearns to Fish " }), "Jiji Learns to Fish")
   eq(Viewer.announcement({}), "Artwork")
 end)
+
+test("viewer: on a 1920x1080 frame the content keeps the web's portrait column", function()
+  -- --stage-col = 60% of the 1056 px frame, 92% of it is the content; the column is centred.
+  local C = 0.6 * 1056
+  local x0 = (1877.328125 - C) / 2
+  local L = Viewer.layout(C, 1056, 0, 288.5 / 407.6, 57.5,
+    { x0 = x0, links = 2, button_h = 43.2, button_rows = 1, close_face = 34 })
+  box(L.frame, 719.6, 117.5, 438.1, 619)
+  box(L.plaque, 763.8, 746.5, 349.8, 172.6)
+  box(L.prev, 651.2, 613.3, 46.6, 68.8)
+  box(L.next, 1200.9 - 21.3, 613.3, 46.6, 68.8)
+  box(L.rope, 647.2, 982.3, 583.0, 63.7)
+  box(L.close, 9, 9, 40, 40)
+  near(L.actions_y, 929.07)
+end)
+
+test("viewer: the action buttons take the web's clamp() sizes", function()
+  local d = Viewer.button_style(1056)
+  near(d.font, 16); near(d.h, 43.2)
+  local s = Viewer.button_style(667)
+  near(s.font, 13.7271); near(s.h, 40.0)
+end)
+
+test("viewer: a portrait rope is the short reserve, a wide one its own picture height", function()
+  local portrait = Viewer.layout(390, 844, 0, 288.5 / 407.6, nil, { x0 = 0 })
+  near(portrait.rope.h, 0.0614 * (844 - 16.88))
+  local wide = Viewer.layout(390, 844, 0, 1160 / 821, nil, { x0 = 0 })
+  near(wide.rope.h, (390 - 2 * 0.04 * 390) / 2.284)
+end)
+
+test("viewer: a heading is balanced like text-wrap: balance, not greedily", function()
+  local width = function(s) return #s * 13 end
+  eq(Viewer.balanced("Totoro's Starry Night", 251, width), "Totoro's\nStarry Night")
+  eq(Viewer.balanced("Totoro's Starry Night", 424, width), "Totoro's Starry Night")
+  eq(select(2, Viewer.balanced("Totoro's Starry Night", 251, width)), 2)
+  eq(Viewer.balanced("Wide", 100, width), "Wide")
+  eq(Viewer.balanced("Totoro's Starry Night", 400, width, 2), "Totoro's\nStarry Night")
+end)

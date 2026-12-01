@@ -1024,7 +1024,11 @@ local PILL = { normal = hex(0xfff8ea), shiny = hex(0xd6ecf4), golden = hex(0xfbe
   common = hex(0xfff8ea), uncommon = hex(0xdff0d4), rare = hex(0xd6ecf4), legendary = hex(0xfbe3a0) }
 
 function M.journal(p, m, c)
-  chrome(p, c, "journal")
+  -- The web's journal card is a 4 px dark-brown border on a brown sheet with a cream page inset 10
+  -- (the shipped journal chrome art has a ~22 px transparent shadow, which made the drawn card look
+  -- 30 px in from the window). Draw the same frame so its edges sit where the web's do.
+  p:box({ x = c.x, y = c.y, w = c.w, h = c.h }, hex(0x8c5a37), 22, { border = 4, edge = hex(0x542d1c) })
+  p:box({ x = c.x + 10, y = c.y + 10, w = c.w - 20, h = c.h - 20 }, hex(0xfff6e5), 16, { border = 3, edge = hex(0x4a2e22) })
   -- 374 (phone design) to 1040 (the web's 1100 card less its paper): the web's type stops growing at
   -- about 1.5x, and a short window takes less so the content still fits.
   local k = c.w <= 600 and c.w / 374 or math.max(1, math.min(1.55, c.w / 700, (p.H - 190) / 560))
@@ -1079,7 +1083,13 @@ function M.journal(p, m, c)
   -- .pond-journal-grid: minmax(60px, 1.15fr) + five 1fr, gaps clamp(4, 1.4vw, 12); under 520 px the
   -- label track is minmax(48px, 1fr). The web's measured desktop label column is 177 px, phone 48.
   local gap = math.min(12, math.max(4, 0.014 * p.W))
-  local label_px = math.min(13, math.max(7, 0.012 * p.W))
+  -- Web computed sizes: family clamp(10,1.8vw,18); column pill clamp(7,1.3vw,11); rarity pill
+  -- clamp(6.5,1vw,9); cell name clamp(7,1.2vw,13); Today clamp(7,1vw,10).
+  local family_px = math.min(18, math.max(10, 0.018 * p.W))
+  local pill_px = math.min(11, math.max(7, 0.013 * p.W))
+  local small_px = math.min(9, math.max(6.5, 0.01 * p.W))
+  local stat_px = math.min(13, math.max(7, 0.012 * p.W))
+  local special_px = math.min(10, math.max(7, 0.01 * p.W))
   local label_w, cw
   if wide then
     local unit = (bw - 5 * gap) / 6.15
@@ -1090,19 +1100,25 @@ function M.journal(p, m, c)
     cw = (bw - 5 * gap - label_w) / 5
   end
   -- .pond-journal-cell: aspect 1.75 on wide screens, 1 / 1.1 on phones.
-  local ch = cw / (wide and 1.75 or 1.1)
+  local ch = wide and cw / 1.75 or cw * 1.1
+  local pill_h = pill_px * 1.1 + 14
   for i, g in ipairs(M.GRADES) do
-    local r = { x = bx + label_w + gap + (i - 1) * (cw + gap), y = y + 3.6, w = cw, h = 21.1 }
-    p:box(r, PILL[g.variant], 10.5, { border = 3, edge = C.ink2 })
-    p:text(g.label, r.x + r.w / 2, r.y + r.h / 2, 6.5 * k, { font = "ui", pivot = "c", color = C.ink2, wrap = i == 5 and cw - 6 or nil })
+    local r = { x = bx + label_w + gap + (i - 1) * (cw + gap), y = y + 3.6, w = cw, h = pill_h }
+    p:box(r, PILL[g.variant], pill_h / 2, { border = 3, edge = C.ink2 })
+    p:text(g.label, r.x + r.w / 2, r.y + r.h / 2, pill_px, { font = "ui", pivot = "c", color = C.ink2, wrap = i == 5 and cw - 6 or nil })
   end
-  y = y + 33.8
+  y = y + pill_h + 3.6 + gap
   local special = m.special
   for _, f in ipairs(M.FAMILIES) do
-    p:text(f.label, bx, y + 9, label_px, { font = "ui", pivot = "nw", wrap = label_w - 4, color = C.line })
-    local pr = { x = bx, y = y + 9 + p:height(f.label:upper(), label_px, "ui", label_w - 4) + 6, w = label_w, h = 15 }
-    p:box(pr, PILL[f.rarity], 7.5, { border = 3, edge = C.ink2 })
-    p:text(f.rarity, pr.x + pr.w / 2, pr.y + 7.5, 5.8 * k, { font = "ui", pivot = "c", color = C.ink2 })
+    -- The family label + rarity pill are centred in the row, as the web's align-items:center does.
+    local name_h = p:height(f.label:upper(), family_px, "ui", label_w - 4)
+    local small_h = small_px * 1.1 + 10
+    local fam_top = y + math.max(0, (ch - (name_h + 6 + small_h)) / 2)
+    p:text(f.label, bx, fam_top, family_px, { font = "ui", pivot = "nw", wrap = label_w - 4, color = C.line })
+    local pr = { x = bx, y = fam_top + name_h + 6,
+      w = math.min(label_w, 120), h = small_h }
+    p:box(pr, PILL[f.rarity], pr.h / 2, { border = 3, edge = C.ink2 })
+    p:text(f.rarity, pr.x + pr.w / 2, pr.y + pr.h / 2, small_px, { font = "ui", pivot = "c", color = C.ink2 })
     for i, g in ipairs(M.GRADES) do
       local item = f.catches[i]
       local cell = entries[f.species] and entries[f.species][g.variant]
@@ -1115,15 +1131,15 @@ function M.journal(p, m, c)
       local tint = hex(0x000000, 0.22)
       if is_found then tint = nil elseif is_special then tint = hex(0xffffff, 0.75) end
       p:image("fish", "catch-" .. item[1], art, { fit = true, color = tint })
-      p:text(is_found and item[2] or "???", r.x + r.w / 2, r.y + r.h - 9, 7 * k, { pivot = "c", wrap = r.w - 4, color = C.ink2 })
+      p:text(is_found and item[2] or "???", r.x + r.w / 2, r.y + r.h - 9, stat_px, { pivot = "c", wrap = r.w - 4, color = C.ink2 })
       if is_special then
         local sr = { x = r.x + r.w / 2 - 25, y = r.y - 7, w = 50, h = 14 }
         p:box(sr, hex(0xf7b7cf), 7, { border = 2, edge = hex(0x72202c) })
         p:image("fish", "emoji-star", { x = sr.x + 7, y = sr.y + 3.5, w = 7, h = 7 }, { color = hex(0x72202c) })
-        p:text("Today", sr.x + 29, sr.y + 7, 7, { font = "ui", pivot = "c", color = hex(0x72202c) })
+        p:text("Today", sr.x + 29, sr.y + 7, special_px, { font = "ui", pivot = "c", color = hex(0x72202c) })
       end
     end
-    y = y + ch + 5.5
+    y = y + ch + gap
   end
   y = y + 6
   p:box({ x = bx, y = y, w = bw, h = 8 }, hex(0xd8b892), 0)

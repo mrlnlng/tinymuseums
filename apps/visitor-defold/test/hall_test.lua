@@ -141,3 +141,25 @@ test("hall: the guest board's computer answers taps over its screen only", funct
   ok(not Hall.computer_at(items, at(0.7, 0.8)))
   ok(not Hall.computer_at({}, 0, 0))
 end)
+
+test("hall: the camera reaches past the floor at the entrance, and the door signs are named", function()
+  -- room.ts cameraBounds.minX: lobbyX - max(door width, lobby sign width) / 2 - 0.15.
+  near(Hall.camera_min_x(), -3.6 - 1.977 / 2 - 0.15, 1e-9)
+  local h = Hall.new({ { id = "atelier", to = "atelier", x = -3.6, width = 1.958, height = 2.8, under = false } })
+  eq(h.door_defs[1].label, "Costume Atelier")
+  local pond = Hall.new({ { id = "hall-pond-1", to = "pond", x = 17.3, width = 0.564, height = 0.84, under = true } })
+  eq(pond.door_defs[1].label, nil) -- doorName only names a door the museum as built labelled
+end)
+
+test("hall: the lobby pillar and cushion stand by the entrance, and the cat draws over its menu", function()
+  local h = Hall.new(DOORS)
+  h:add_page(page(33, 0, 12, 12))
+  local _, items = h:build()
+  local by = {}
+  for _, it in ipairs(items) do by[it.key] = it end
+  eq(by.pl.name, "atelier-column"); near(by.pl.x, -1.84, 1e-9); near(by.pl.z, 0.3, 1e-9)
+  eq(by.pc.name, "atelier-pillow-red"); near(by.pc.x, -1.84, 1e-9); near(by.pc.z, 0.32, 1e-9)
+  ok(by.pc.y > by.pl.y)
+  ok(by.c6.z > by.c3.z) -- the web draws the cat after the menu board; Defold orders by z
+  ok(by.c6.z < by.c1.z) -- and behind the counter's glass
+end)

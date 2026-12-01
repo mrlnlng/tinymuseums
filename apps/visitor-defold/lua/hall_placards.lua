@@ -45,6 +45,55 @@ function M.clamp(text, lines_of)
   return table.concat(words, " ", 1, lo) .. "…"
 end
 
+-- The words broken into the same number of lines a greedy wrap gives, but balanced (CSS text-wrap:
+-- balance): every break keeps the widest line as narrow as it can be. measure(text) is the line's width.
+-- Returns the text with "\n" at the chosen breaks (Defold's label wraps no further if each line fits).
+function M.balance(text, max_width, measure)
+  text = text or ""
+  local words = {}
+  for w in text:gmatch("%S+") do words[#words + 1] = w end
+  if #words < 3 then return text end
+  local function line_width(i, j) return measure(table.concat(words, " ", i, j)) end
+  -- The greedy number of lines (what the label would have used).
+  local lines, first = 0, 1
+  for i = 1, #words do
+    if line_width(first, i) > max_width and i > first then lines, first = lines + 1, i end
+  end
+  lines = lines + 1
+  if lines < 2 then return text end
+  -- Dynamic programming: exactly `lines` lines, least sum of squared line widths.
+  local n, best, back = #words, {}, {}
+  for i = 1, n do best[i] = {} end
+  for i = 1, n do
+    local w = line_width(1, i)
+    if w <= max_width * 1.0001 then best[i][1] = w * w end
+  end
+  for l = 2, lines do
+    for i = l, n do
+      for j = l - 1, i - 1 do
+        if best[j][l - 1] then
+          local w = line_width(j + 1, i)
+          if w <= max_width * 1.0001 then
+            local c = best[j][l - 1] + w * w
+            if not best[i][l] or c < best[i][l] then best[i][l] = c; back[i] = back[i] or {}; back[i][l] = j end
+          end
+        end
+      end
+    end
+  end
+  if not best[n][lines] then return text end
+  local parts, i, l = {}, n, lines
+  while l > 1 do
+    local j = back[i][l]
+    parts[#parts + 1] = table.concat(words, " ", j + 1, i)
+    i, l = j, l - 1
+  end
+  parts[#parts + 1] = table.concat(words, " ", 1, i)
+  local out = {}
+  for k = #parts, 1, -1 do out[#out + 1] = parts[k] end
+  return table.concat(out, "\n")
+end
+
 -- True once a title at x is inside the view's middle (camera_x, view_w), where it starts being written.
 function M.in_middle(x, camera_x, view_w)
   return math.abs(x - camera_x) <= view_w * (0.5 - M.INSET)

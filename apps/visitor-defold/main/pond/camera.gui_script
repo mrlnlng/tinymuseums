@@ -9,6 +9,14 @@ local PLACE = (require "lua.pondpanels").POND_NAME -- the pond page's document.t
 local PondNet = require "main.pond.pondnet"
 local Panels = require "lua.pondpanels"
 local Session = require "main.session"
+local Screen = require "lua.screen"
+
+-- The web's pointer cursor over a control (P2-11).
+local function set_cursor(self, over)
+  if self.cursor_on == over then return end
+  self.cursor_on = over
+  if html5 then html5.run(("document.getElementById('canvas').style.cursor=%q"):format(over and "pointer" or "")) end
+end
 
 local PRESS, BACK = hash("press"), hash("back")
 local AUDIO = "bootstrap:/audio#audio"
@@ -81,18 +89,22 @@ local function text(self, font, color, pivot, parent)
   return n
 end
 
--- Rects are CSS px, y down; origin: the parent's centre in CSS px, y down (nil for the screen).
+-- Rects are CSS px, y down; origin: the parent's centre in CSS px, y down (nil for the screen). Output is
+-- scaled by Screen's design units per CSS px so the view fills the web's window (P2-1).
 local function place(self, n, r, origin)
+  local s = self.scale
   local ox, oy = origin and origin[1] or 0, origin and origin[2] or self.H
   local cx, cy = r.x + r.w / 2, r.y + r.h / 2
-  gui.set_position(n, origin and vmath.vector3(cx - ox, oy - cy, 0) or vmath.vector3(cx, self.H - cy, 0))
-  gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+  gui.set_position(n, origin and vmath.vector3((cx - ox) * s, (oy - cy) * s, 0)
+    or vmath.vector3(self.ox + cx * s, self.oy + (self.H - cy) * s, 0))
+  gui.set_size(n, vmath.vector3(r.w * s, r.h * s, 0))
   gui.set_enabled(n, true)
 end
 local function place_round(self, n, r, radius, origin)
   place(self, n, r, origin)
-  local k = radius / 48
-  gui.set_size(n, vmath.vector3(math.max(96, r.w / k), math.max(96, r.h / k), 0))
+  local s = self.scale
+  local k = math.max(0.05, radius * s) / 48
+  gui.set_size(n, vmath.vector3(math.max(96, r.w * s / k), math.max(96, r.h * s / k), 0))
   gui.set_scale(n, vmath.vector3(k, k, 1))
 end
 -- toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) in the visitor's own locale and time zone,
@@ -106,16 +118,18 @@ local function date_label(iso)
 end
 
 local function put(self, n, s, x, y, px, origin, wrap)
+  local d = self.scale
   gui.set_text(n, s)
   local k = px / FONT_PX[gui.get_font(n)]
-  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_scale(n, vmath.vector3(k * d, k * d, 1))
   gui.set_line_break(n, wrap ~= nil)
   if wrap then gui.set_size(n, vmath.vector3(wrap / k, 300, 0)) end
-  gui.set_position(n, origin and vmath.vector3(x - origin[1], origin[2] - y, 0) or vmath.vector3(x, self.H - y, 0))
+  gui.set_position(n, origin and vmath.vector3((x - origin[1]) * d, (origin[2] - y) * d, 0)
+    or vmath.vector3(self.ox + x * d, self.oy + (self.H - y) * d, 0))
   gui.set_enabled(n, s ~= "")
 end
-local function width_of(n)
-  return resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), gui.get_text(n)).width * gui.get_scale(n).x
+local function width_of(self, n)
+  return resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), gui.get_text(n)).width * gui.get_scale(n).x / self.scale
 end
 local function inside(r, x, y) return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h end
 
@@ -135,7 +149,7 @@ local function pill(self, face)
 end
 local function place_pill(self, b, label, x, y, h)
   put(self, b.label, label:upper(), 0, 0, 13)
-  local w = width_of(b.label) + 40
+  local w = width_of(self, b.label) + 40
   place_round(self, b.ring, { x = x, y = y, w = w, h = h }, h / 2)
   place_round(self, b.face, { x = x + 2, y = y + 2, w = w - 4, h = h - 4 }, h / 2 - 2)
   put(self, b.label, label:upper(), x + w / 2, y + h / 2, 13)
@@ -167,7 +181,7 @@ local function build(self)
   self.corners = {}
   for i = 1, 8 do self.corners[i] = node(self) end
   self.rec = text(self, "ui", rgb(0xffffff), gui.PIVOT_W)
-  self.rec_dot = node(self, "fish", "disc"); gui.set_color(self.rec_dot, rgb(0xe0564f))
+  self.rec_dot = node(self, "fish", "disc"); gui.set_color(self.rec_dot, rgb(0xffffff))
   self.shutter_shadow = node(self, "fish", "disc"); gui.set_color(self.shutter_shadow, rgb(0, 0.35))
   self.shutter_ring = node(self, "fish", "disc"); gui.set_color(self.shutter_ring, BROWN)
   self.shutter_white = node(self, "fish", "disc")
@@ -244,7 +258,10 @@ end
 
 local function set_view(self, view)
   self.view, self.menu_open = view, false
-  msg.post(HUD, "cover", { on = view ~= nil })
+  set_cursor(self, false)
+  -- The viewfinder is only a frame over the room (pointer-events: none, P2-18); the polaroid and the album
+  -- dim it, so those keep the museum HUD under them as the web does.
+  msg.post(HUD, "cover", { on = view ~= nil and view ~= "camera" })
   tell_room(self)
 end
 
@@ -442,7 +459,7 @@ local function layout(self)
       { c.x, c.y + c.h - 4, 36, 4 }, { c.x, c.y + c.h - 36, 4, 36 }, { c.x + c.w - 36, c.y + c.h - 4, 36, 4 }, { c.x + c.w - 4, c.y + c.h - 36, 4, 36 } }
     for k, m in ipairs(marks) do place(self, self.corners[k], { x = m[1], y = m[2], w = m[3], h = m[4] }) end
     put(self, self.rec, "TINY", v.rec.x, v.rec.y + 10, 16)
-    local rw = width_of(self.rec)
+    local rw = width_of(self, self.rec)
     if math.floor(self.clock * 1.4) % 2 == 0 then place(self, self.rec_dot, { x = v.rec.x + rw + 8, y = v.rec.y + 4, w = 11, h = 11 }) end
     local s = v.shutter
     local press = self.shutter_down and 0.94 or 1
@@ -459,7 +476,7 @@ local function layout(self)
     local v = P.viewfinder(W, H)
     local words, tick = self.note_msg:gsub(" ✓$", "")
     put(self, self.note_text, words, W / 2, v.note_y + 15, 13)
-    local tw = width_of(self.note_text)
+    local tw = width_of(self, self.note_text)
     local extra = tick > 0 and 4 + 11 or 0
     local w = tw + extra + 28
     place_round(self, self.note, { x = W / 2 - w / 2, y = v.note_y, w = w, h = 30 }, 15)
@@ -478,19 +495,19 @@ local function layout(self)
     place(self, self.paper, pp)
     gui.set_rotation(self.paper, vmath.vector3(0, 0, 2))
     local function child(n, r)
-      gui.set_position(n, vmath.vector3(r.x + r.w / 2 - (pp.x + pp.w / 2), (pp.y + pp.h / 2) - (r.y + r.h / 2), 0))
-      gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+      gui.set_position(n, vmath.vector3((r.x + r.w / 2 - (pp.x + pp.w / 2)) * self.scale, ((pp.y + pp.h / 2) - (r.y + r.h / 2)) * self.scale, 0))
+      gui.set_size(n, vmath.vector3(r.w * self.scale, r.h * self.scale, 0))
       gui.set_enabled(n, true)
     end
     if self.preview then gui.set_texture(self.photo, self.preview) end
     child(self.photo, p.pic)
     gui.set_text(self.caption, ("%s · %s"):format(PLACE, self.shot.date)) -- PondCamera.tsx: document.title · date
-    gui.set_scale(self.caption, vmath.vector3(18 / 48, 18 / 48, 1))
-    gui.set_position(self.caption, vmath.vector3(0, (pp.y + pp.h / 2) - p.caption_y, 0))
+    gui.set_scale(self.caption, vmath.vector3(18 / 48 * self.scale, 18 / 48 * self.scale, 1))
+    gui.set_position(self.caption, vmath.vector3(0, ((pp.y + pp.h / 2) - p.caption_y) * self.scale, 0))
     gui.set_enabled(self.caption, true)
     local by = p.buttons_y
-    put(self, self.retake.label, "RETAKE", 0, 0, 13); local w1 = width_of(self.retake.label) + 40
-    put(self, self.keep.label, self.saving and "SAVING…" or "KEEP IN ALBUM", 0, 0, 13); local w2 = width_of(self.keep.label) + 40
+    put(self, self.retake.label, "RETAKE", 0, 0, 13); local w1 = width_of(self, self.retake.label) + 40
+    put(self, self.keep.label, self.saving and "SAVING…" or "KEEP IN ALBUM", 0, 0, 13); local w2 = width_of(self, self.keep.label) + 40
     local x = W / 2 - (w1 + 10 + w2) / 2
     self.hits.retake = place_pill(self, self.retake, "Retake", x, by, 44)
     self.hits.keep = place_pill(self, self.keep, self.saving and "Saving…" or "Keep in album", x + w1 + 10, by, 44)
@@ -538,7 +555,7 @@ local function layout(self)
         -- .pond-album-confirm: two pills, centred 34 px above the card's foot.
         local function pill_at(ring, face, label, word, x)
           put(self, label, word, 0, 0, 12, o)
-          local w = width_of(label) + 24
+          local w = width_of(self, label) + 24
           local pr = { x = x, y = r.y + r.h - 34 - 32, w = w, h = 32 }
           place_round(self, ring, pr, 16, o)
           place_round(self, face, { x = pr.x + 2, y = pr.y + 2, w = pr.w - 4, h = pr.h - 4 }, 14, o)
@@ -546,9 +563,9 @@ local function layout(self)
           return pr
         end
         put(self, c.yes_label, "DELETE", 0, 0, 12, o)
-        local yw = width_of(c.yes_label) + 24
+        local yw = width_of(self, c.yes_label) + 24
         put(self, c.no_label, "KEEP", 0, 0, 12, o)
-        local nw = width_of(c.no_label) + 24
+        local nw = width_of(self, c.no_label) + 24
         local x0 = r.x + r.w / 2 - (yw + 6 + nw) / 2
         hit.yes = pill_at(c.yes_ring, c.yes_face, c.yes_label, "DELETE", x0)
         hit.no = pill_at(c.no_ring, c.no_face, c.no_label, "KEEP", x0 + yw + 6)
@@ -613,7 +630,9 @@ function init(self)
   self.room = msg.url(nil, "/pond", "pond")
   self.clock, self.gen = 0, 1
   self.thumbs, self.inbox = {}, {}
-  self.W, self.H = gui.get_width(), gui.get_height()
+  local S = Screen.live()
+  self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
+  self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   math.randomseed(os.time() + math.floor(os.clock() * 1e6))
   if html5 then html5.run(JS) end
   build(self)
@@ -645,7 +664,9 @@ local act -- below, with the input
 
 function update(self, dt)
   self.clock = self.clock + dt
-  self.W, self.H = gui.get_width(), gui.get_height()
+  local S = Screen.live()
+  local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  if sig ~= self.sig then self.sig, self.W, self.H, self.scale, self.ox, self.oy = sig, S.css_w, S.css_h, S.css, S.left, S.bottom end
   local inbox = self.inbox
   self.inbox = {}
   for _, fn in ipairs(inbox) do fn() end
@@ -731,6 +752,38 @@ function act(self, x, y)
   return false
 end
 
+-- The press in CSS px, where every hit box is; action.x/y are stretched 390x844 units (P2-2).
+local function css_press(self, action)
+  local gx, gy = Screen.press(action)
+  -- Screen.press is GUI y up from the bottom; the layout is y down from the top.
+  return (gx - self.ox) / self.scale, self.H - (gy - self.oy) / self.scale
+end
+
+-- The web's pointer cursor over the camera's buttons (P2-11/D2-6).
+local function over_control(self, x, y)
+  local h = self.hits or {}
+  if self.view == "camera" and self.shot then
+    return inside(h.retake, x, y) or inside(h.keep, x, y)
+  end
+  if self.view == "camera" then
+    return inside(h.shutter, x, y) or inside(h.cam_close, x, y) or inside(h.cam_album, x, y)
+  end
+  if self.view == "album" then
+    if inside(h.album_close, x, y) or inside(h.new_photo, x, y) then return true end
+    for _, c in ipairs(h.cells or {}) do
+      if inside(c.yes, x, y) or inside(c.no, x, y) or inside(c.del, x, y) then return true end
+    end
+    return false
+  end
+  if inside(h.toggle, x, y) then return true end
+  if self.menu_open then
+    for _, row in ipairs(h.rows or {}) do if inside(row.r, x, y) then return true end end
+    return false
+  end
+  if self.music then return inside(h.dock, x, y) end
+  return false
+end
+
 function on_input(self, action_id, action)
   if action_id == BACK and action.pressed and (self.view or self.menu_open) then
     if self.shot then release_photo(self) else set_view(self, nil) end
@@ -738,15 +791,26 @@ function on_input(self, action_id, action)
     return true
   end
   if action_id == nil and self.view == "album" and self.pressing and self.album_layout then
-    self.scroll = math.max(0, math.min(self.album_layout.max_scroll, (self.scroll or 0) + action.dy))
+    local _, gy = Screen.press(action)
+    local y = self.H - (gy - self.oy) / self.scale
+    self.scroll = math.max(0, math.min(self.album_layout.max_scroll, (self.scroll or 0) + ((self.press_y or y) - y)))
+    self.press_y = y
     return true
   end
-  if action_id ~= PRESS then return self.view ~= nil end
-  local x, y = action.x, self.H - action.y
+  if action_id ~= PRESS then
+    if action_id == nil and action.screen_x then
+      local x, y = css_press(self, action)
+      set_cursor(self, over_control(self, x, y))
+    end
+    return self.view ~= nil
+  end
+  local x, y = css_press(self, action)
   local h = self.hits or {}
   local mine = (self.view ~= nil or self.menu_open or inside(h.toggle, x, y) or (self.music and inside(h.dock, x, y))) and true or false
   if action.pressed then
     self.pressing = mine
+    self.press_y = y
+    set_cursor(self, over_control(self, x, y))
     if mine then
       self.grabbing = true
       tell_room(self)

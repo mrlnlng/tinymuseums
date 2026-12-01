@@ -1,0 +1,15 @@
+images {
+  image: "/assets/pond/angler-bunny.png"
+}
+images {
+  image: "/assets/pond/angler-cat.png"
+}
+images {
+  image: "/assets/pond/angler-otter.png"
+}
+images {
+  image: "/assets/pond/angler-bruce.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

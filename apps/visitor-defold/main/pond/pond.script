@@ -20,6 +20,7 @@ local Audio = require "lua.audio"
 local Input = require "lua.hall_input"
 local Owned = require "lua.owned"
 local Amb = require "lua.pondambience"
+local Screen = require "lua.screen"
 
 -- room.ts followOutfit + subscribeWallet: the outfit as saved now, with only what the wallet keeps worn.
 local function current_look()
@@ -295,7 +296,7 @@ local function open_fishing(self, index)
   probe("TM_POND fish " .. index)
   self.active_spot = index
   msg.post(HUD, "covered", { on = true })
-  msg.post(FISHING, "open", { spot = index })
+  msg.post(FISHING, "open", { spot = index, look = self.worn })
   msg.post(CAMERA, "room_busy", { busy = true })
 end
 
@@ -383,6 +384,10 @@ function init(self)
     msg.post("bunny#sprite", "disable")
     probe("TM_RIG ready pond " .. f.kind)
   end)
+  -- Marlow at the bait shop (P2-6), the web's shopkeeper: the otter rig left of the counter.
+  self.marlow = Figure.new({ kind = "otter" }, function() probe("TM_POND marlow ready") end)
+  self.greeting = 1
+  self.marlow_line = "Evening! Worms are on the house."
   self.from = Session.from
   Session.from = nil
   PondNet.start()
@@ -453,10 +458,32 @@ function update(self, dt)
   local w = self.walker
   if self.following then self.camera_x = w:x() end
   local cx = Camera.bounded_x(self.camera_x, vw, W.VIEW_LEFT, W.VIEW_RIGHT)
-  -- room.ts: an idle visitor follows a dragged camera through the stage's leash (traversal.ts enforceLeash).
-  if not self.following and not busy(self) and not w:walking() and w.stride == 0 then
-    local pulled = W.leash(w:x(), cx, C.character.maxTrailDistance)
-    if pulled then w:follow(pulled, dt) end
+  -- room.ts / traversal.ts: an idle visitor whose camera was dragged walks toward it (walkToward), then
+  -- the leash keeps them within maxTrailDistance (enforceLeash). Without this the visitor stayed 4.8
+  -- units off screen after a drag (P2-8).
+  if not self.following and not busy(self) then
+    if self.walking_to_camera and not w:walking() then
+      -- The drawn camera includes the wide view's framing shift, so walk to that centre, not the
+      -- bare bounded one (the web's stage frames the visitor at the same point).
+      local gap = cx + (self.framing or 0) - w:x()
+      local distance = math.abs(gap)
+      if distance <= C.character.followStopDistance then
+        w:follow(cx + (self.framing or 0), dt)
+        self.walking_to_camera = false
+      else
+        local speed = math.min(C.move.walkSpeed * self.t:jump_speed_multiplier(), distance / C.character.arriveSeconds)
+        local step = speed * dt
+        local nx = math.abs(step) >= distance and (cx + (self.framing or 0)) or w:x() + (gap > 0 and 1 or -1) * step
+        w:follow(nx, dt)
+      end
+    elseif not w:walking() then
+      if math.abs(cx - w:x()) > C.character.followStartDistance then
+        self.walking_to_camera = true
+      else
+        local pulled = W.leash(w:x(), cx, C.character.maxTrailDistance)
+        if pulled then w:follow(pulled, dt) end
+      end
+    end
   end
   -- On a narrow screen, keep the prop the visitor walks to, or stands at, in the picture with them.
   -- room.ts: a wide view eases right by up to 1.35 units away from the entrance, so the whole gate shows.
@@ -500,6 +527,47 @@ function update(self, dt)
   Here.self = { x = w:x(), vx = w.stride, facing = self.facing, d = w:depth(), top = look.top,
     look = { kind = self.figure.kind or "bunny", costume = look.costume, bow = look.bow } }
   Here.figure = b
+
+  -- Marlow stands left of the bait counter, facing the water, and greets a visitor who comes close.
+  -- While a view covers the room his rig does not need posing again (and the fishing view keeps its
+  -- frame budget on a phone).
+  if self.marlow and not busy(self) then
+    local lm
+    for _, l in ipairs(W.LANDMARKS) do if l.kind == "fishmonger" then lm = l end end
+    if lm then
+      local p = W.placement(lm)
+      local ms = W.scale_at(lm.depth)
+      local mx = lm.x - p.width / 2
+      self.marlow_x, self.marlow_base = mx, p.bottom
+      local near = not busy(self) and w:depth() > W.PROP_DEPTH * 0.45 and math.abs(w:x() - mx) < 1.5
+      -- Greet on coming near, as the web does; the line stays while the visitor stands there.
+      if near and not self.marlow_near then
+        local lines = { "Evening! Worms are on the house.", "Berries keep turning up sunken treasure.",
+          "Cupcakes for the deep sea lot, if you can believe it.", "Lovely night for a cast." }
+        self.marlow_line = lines[self.greeting % #lines + 1]
+        self.greeting = self.greeting + 1
+        probe("TM_POND marlow greet " .. self.greeting)
+      end
+      self.marlow_near = near
+      self.marlow:pose({ dt = dt, x = mx, base = p.bottom, height = 1.36 * ms, z = 0.35, moving = false,
+        facing = "right", speed = 0 })
+      -- The greeting bubble: its anchor in CSS px, as the HUD draws it.
+      local S = Screen.live()
+      local shown = near and not busy(self)
+      local top = p.bottom + 1.36 * ms * 1.08
+      local cx = (mx - (cx - vw / 2)) / vw * S.css_w
+      local cy = S.css_h / 2 - (top - self.view_y) / fh * S.css_h
+      if shown ~= self.marlow_shown then
+        self.marlow_shown = shown
+        probe(("TM_POND marlow bubble %s at %.2f"):format(tostring(shown), w:x()))
+      end
+      local key = ("%s %.0f %.0f"):format(tostring(shown), cx, cy)
+      if key ~= self.marlow_key then
+        self.marlow_key = key
+        msg.post(HUD, "marlow", { on = shown, x = cx, y = cy, line = self.marlow_line })
+      end
+    end
+  end
 
   -- Whatever the visitor walks up to warms in the lamplight; there is no UI to read.
   local near = not busy(self) and not w:walking() and W.nearby_landmark(w:x(), w:depth()) or nil
@@ -593,7 +661,7 @@ function on_message(self, message_id, message)
     probe("TM_POND fishing closed")
   elseif message_id == hash("camera_busy") then
     self.camera_busy = message.busy
-    msg.post(HUD, "covered", { on = message.busy })
+    -- The gadgets' menu and viewfinder keep the room's interface (P2-13, P2-18): the web draws them above it.
   elseif message_id == hash("panel_closed") then
     self.panel_open = false
     msg.post(CAMERA, "room_busy", { busy = false })
@@ -610,9 +678,13 @@ function final(self)
   release_spot(self)
   Here.place, Here.covered = nil, nil
   self.figure:delete()
+  if self.marlow then self.marlow:delete() end
 end
 
 function on_input(self, action_id, action)
+  -- A panel, the fishing view or the gadget menu owns every press: the room must not walk, cast or open
+  -- something behind it (P2-10). Not consumed, so the view on top still gets the action.
+  if busy(self) then return false end
   if action_id == JUMP then
     if action.pressed then self.jump_press = true end
     return

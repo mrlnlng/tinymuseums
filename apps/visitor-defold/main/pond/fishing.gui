@@ -28,6 +28,10 @@ textures {
   texture: "/assets/pond/pond_fish.atlas"
 }
 textures {
+  name: "angler"
+  texture: "/assets/pond/pond_angler.atlas"
+}
+textures {
   name: "hall"
   texture: "/assets/hall/hall.atlas"
 }

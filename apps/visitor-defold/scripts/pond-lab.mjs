@@ -163,20 +163,32 @@ const server = createServer(async (req, res) => {
 })
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+// GPU, as the other pond labs: SwiftShader cannot keep the 1.25 s bite window on a loaded host.
+const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] })
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
 const lines = [], everLines = []
+const watchers = []
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
 page.on('console', (m) => {
   const text = m.text().trim()
   if (process.env.ALL) console.log('  >', text)
-  if (text.startsWith('TM_')) { lines.push(text); everLines.push(text) }
+  if (text.startsWith('TM_')) { lines.push(text); everLines.push(text); for (const w of [...watchers]) w(text) }
   else if (/Failed to load resource/.test(text) || text === 'ERROR:RESOURCE: Empty resource path') return
   else if (m.type() === 'error' || /ERROR/.test(text)) errors.push(text)
 })
 let failed = 0
 const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if (!ok) failed++; return ok }
+// Scripts can take tens of ms on a loaded host; a bite line wakes its watcher at once, so the real
+// mouse press goes in before the 1.25 s bite window can run out while a polling round-trip waits.
+function watchLine(test, ms, onHit) {
+  return new Promise((resolve) => {
+    const done = (hit) => { const i = watchers.indexOf(w); if (i >= 0) watchers.splice(i, 1); resolve(hit) }
+    const w = (text) => { if (typeof test === 'string' ? text.startsWith(test) : test(text)) { onHit && onHit(text); done(text) } }
+    watchers.push(w)
+    setTimeout(() => done(''), ms)
+  })
+}
 async function waitLine(test, ms = 20000) {
   const end = Date.now() + ms
   for (;;) {
@@ -326,9 +338,14 @@ for (let i = 0; i < 4; i++) {
   await frames(2)
 }
 lines.length = 0
+// P2-8: the drag pulls the camera; the idle visitor then walks after it (traversal.ts walkToward) and
+// stops centred, instead of being dragged 4.8 units behind on the leash alone.
+await page.waitForTimeout(2500)
 const pulled = await waitLine((l) => l.startsWith('TM_POND at'), 5000)
 const [px, pc] = (pulled ?? '').match(/at (-?[\d.]+) .*camera=(-?[\d.]+)/)?.slice(1).map(Number) ?? [0, 0]
-check(pc - px > 4.7 && pc - px <= 4.81, `a drag pulls the visitor along on the leash (${pulled})`)
+// At the room's far right the floor ends before the camera's bound, so the visitor may stop up to
+// followStartDistance short; anywhere reachable it ends centred.
+check(Math.abs(pc - px) <= 0.7, `a dragged camera walks the visitor after it (${pulled})`)
 await shot('pond-dragged')
 lines.length = 0
 await page.keyboard.down('Space')
@@ -371,9 +388,8 @@ async function fishRun(who) {
   // The bite window is 1.25 s and a screenshot on the software renderer can take longer: press first.
   await hook('__tmFishAuto', 1)
   await page.mouse.move(W / 2, H * 0.45)
-  const bite = await waitLine((l) => l === 'TM_FISH bite' || l.startsWith('TM_FISH lost'), 15000)
+  const bite = await watchLine((l) => l === 'TM_FISH bite' || l.startsWith('TM_FISH lost'), 15000, (l) => { if (l === 'TM_FISH bite') page.mouse.down().catch(() => {}) })
   check(bite === 'TM_FISH bite', `${who}: a fish bites (${bite})`)
-  await page.mouse.down()
   const hooked = await waitLine('TM_FISH hooked', 3000)
   await page.mouse.up()
   check(hooked, `${who}: tapping the bite hooks it (${hooked})`)
@@ -624,11 +640,12 @@ await pshot('guest-shop')
 await panel('shop_tab odds', null, 'guest-odds')
 lines.length = 0
 await press(309, 32)
-check(await waitLine('TM_HOME', 8000), 'p2b guest: the house button still works over a panel, as on the web')
+// P2-10: the web's panel scrim covers the museum HUD, so the house is not clickable under it; the tap
+// closes the panel instead.
+check(await waitLine('TM_PANEL closed', 8000) && !lines.some((l) => l.startsWith('TM_HOME')),
+  'p2b guest: the panel backdrop covers the house button (P2-10)')
 console.log('  after the house tap: ' + lines.filter((l) => /TM_(HOME|PANEL|SHEET|ROOM)/.test(l)).join(' | '))
 await page.waitForTimeout(1500)
-await hook('__tmPanel', 'close')
-await waitLine('TM_PANEL closed')
 lines.length = 0
 await hook('__tmPond', 'from atelier')
 check(await waitLine('TM_POND arrive pond-atelier -2.55', 5000), 'p2b: coming from the atelier, the visitor arrives beside its placed door')

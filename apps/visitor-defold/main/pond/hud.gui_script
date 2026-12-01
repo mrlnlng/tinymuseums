@@ -7,6 +7,7 @@ local P = require "lua.pondpanels"
 local Ops = require "main.pond.ops"
 local PondNet = require "main.pond.pondnet"
 local Session = require "main.session"
+local Screen = require "lua.screen"
 
 local PRESS = hash("press")
 local HUD = "bootstrap:/hud#hud"
@@ -87,6 +88,24 @@ local function paint(self)
     p:box(r, hex(0xffdc75), 11.5, { border = 2, edge = hex(0x80562c) })
     p:text("!", r.x + 11.5, r.y + 11.5, 16, { pivot = "c", color = hex(0x674536) })
   end
+  -- Marlow's greeting bubble (P2-6): .pond-shopkeeper-bubble, anchored under his head.
+  local mb = self.marlow
+  local age = self.clock - (self.marlow_at or -1)
+  local alpha = mb and (mb.on and math.min(1, age / 0.2) or math.max(0, 1 - age / 0.2)) or 0
+  if mb and alpha > 0 then
+    local function A(c) return { c[1], c[2], c[3], (c[4] or 1) * alpha } end
+    local name, line = "Marlow", mb.line or ""
+    local maxw = math.min(220, W * 0.6)
+    local lw = p:width(line, 13, "body")
+    local w = math.min(maxw, math.max(p:width(name, 15, "ui"), lw) + 24)
+    local lh = p:height(line, 13, "body", w - 24)
+    local h = 8 + 18 + 2 + lh + 9
+    local x = math.max(10, math.min(W - 10 - w, mb.x - w / 2))
+    local y = mb.y - h - 8
+    p:box({ x = x, y = y, w = w, h = h }, A(hex(0xfff8ea)), 16, { border = 2.5, edge = A(hex(0x50291d)), shadow = A(hex(0x50291d, 0.2)), dy = 3 })
+    p:text(name, x + 12, y + 8, 15, { font = "ui", color = A(hex(0x3f7d78)) })
+    p:text(line, x + 12, y + 8 + 18, 13, { pivot = "nw", wrap = w - 24, color = A(hex(0x5a3524)) })
+  end
   -- The toast.
   local t = self.toast
   if t then
@@ -109,8 +128,10 @@ local function paint(self)
 end
 
 function init(self)
-  self.W, self.H = gui.get_width(), gui.get_height()
-  self.cv = Ops.canvas(self.W, self.H)
+  local S = Screen.live()
+  self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
+  self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
   self.clock, self.inbox = 0, {}
   self.ticker = P.ticker()
   gui.set_render_order(1)
@@ -134,8 +155,12 @@ end
 
 function update(self, dt)
   self.clock = self.clock + dt
-  local W, H = gui.get_width(), gui.get_height()
-  if W ~= self.W or H ~= self.H then self.W, self.H = W, H; self.cv = Ops.canvas(W, H) end
+  local S = Screen.live()
+  local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  if sig ~= self.sig then
+    self.sig, self.W, self.H, self.scale, self.ox, self.oy = sig, S.css_w, S.css_h, S.css, S.left, S.bottom
+    self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
+  end
   local inbox = self.inbox
   self.inbox = {}
   for _, fn in ipairs(inbox) do fn() end
@@ -165,6 +190,9 @@ function on_message(self, message_id, message)
     self.failed = true
     msg.post(HUD, "cover", { on = true })
     probe("TM_POND error")
+  elseif message_id == hash("marlow") then
+    if (self.marlow and self.marlow.on) ~= message.on then self.marlow_at = self.clock end
+    self.marlow = message
   elseif message_id == hash("covered") then
     self.covered = message.on
     -- A panel closing may have claimed a bounty: the mark catches up (PondHud refreshKey).
@@ -176,7 +204,8 @@ end
 function on_input(self, action_id, action)
   if self.gone and not self.failed then return false end
   local r = self.link_box
-  local x, y = action.x or 0, self.H - (action.y or 0)
+  local gx, gy = Screen.press(action)
+  local x, y = (gx - self.ox) / self.scale, self.H - (gy - self.oy) / self.scale
   if self.failed and action_id == PRESS and action.released and r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then
     Session.from = "pond"
     Session.enter("hall")

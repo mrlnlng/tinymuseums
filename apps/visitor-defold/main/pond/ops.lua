@@ -21,9 +21,10 @@ function M.measure(font, s, px, wrap)
   return m.width * k, m.height * k
 end
 
--- A canvas: nodes made for one paint, deleted on the next.
-function M.canvas(W, H)
-  return { W = W, H = H, nodes = {}, natural = {} }
+-- A canvas: nodes made for one paint, deleted on the next. W,H and every layout rect are the web's CSS
+-- pixels; scale is Screen's design units per CSS pixel, applied once here so the card keeps its CSS size.
+function M.canvas(W, H, scale, left, bottom)
+  return { W = W, H = H, scale = scale or 1, left = left or 0, bottom = bottom or 0, nodes = {}, natural = {} }
 end
 
 local function track(cv, n) cv.nodes[#cv.nodes + 1] = n; return n end
@@ -34,21 +35,27 @@ function M.clear(cv)
 end
 
 local function pos(cv, r, parent_y)
-  return vmath.vector3(r.x + r.w / 2, (parent_y or cv.H) - (r.y + r.h / 2), 0)
+  local s = cv.scale
+  -- Scroll children hang from a zero-sized node already moved to the screen's origin, so they keep
+  -- screen-local design coordinates; root nodes add the fit's left/bottom offset.
+  local ox = parent_y and 0 or cv.left
+  local oy = parent_y and 0 or cv.bottom
+  return vmath.vector3(ox + (r.x + r.w / 2) * s, oy + ((parent_y or cv.H) - (r.y + r.h / 2)) * s, 0)
 end
 
 -- A rounded box: the 3x "round" image (corner 48 px) slice-9'd and scaled to the radius.
 local function box(cv, op, parent, py)
+  local s = cv.scale
   local r, radius = op.r, op.radius or 0
   local n
   if radius > 0.5 then
-    local k = math.max(0.02, math.min(radius, r.w / 2, r.h / 2)) / 48
-    n = gui.new_box_node(pos(cv, r, py), vmath.vector3(math.max(96, r.w / k), math.max(96, r.h / k), 0))
+    local k = math.max(0.02, math.min(radius, r.w / 2, r.h / 2) * s) / 48
+    n = gui.new_box_node(pos(cv, r, py), vmath.vector3(math.max(96, r.w * s / k), math.max(96, r.h * s / k), 0))
     gui.set_texture(n, "fish"); gui.play_flipbook(n, "round")
     gui.set_slice9(n, vmath.vector4(48, 48, 48, 48))
     gui.set_scale(n, vmath.vector3(k, k, 1))
   else
-    n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w, r.h, 0))
+    n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
     gui.set_texture(n, "fish"); gui.play_flipbook(n, "white")
   end
   gui.set_color(n, v4(op.color))
@@ -57,19 +64,21 @@ local function box(cv, op, parent, py)
 end
 
 local function image(cv, op, parent, py)
+  local s = cv.scale
   local r = op.r
-  local n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w, r.h, 0))
+  local n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
   gui.set_texture(n, op.texture)
   gui.play_flipbook(n, op.anim)
   if op.slice then
-    -- Slice borders in the image's pixels; the image is drawn at half scale (baked at 2x).
+    -- Slice borders in the image's pixels; the image is drawn at half scale (baked at 2x), times the
+    -- screen's CSS scale.
     gui.set_slice9(n, vmath.vector4(op.slice[1], op.slice[2], op.slice[3], op.slice[4]))
     gui.set_size(n, vmath.vector3(r.w * 2, r.h * 2, 0))
-    gui.set_scale(n, vmath.vector3(0.5, 0.5, 1))
+    gui.set_scale(n, vmath.vector3(0.5 * s, 0.5 * s, 1))
   elseif op.fit then
     if Art.SIZES[op.anim] then
       local w, h = Art.fit(op.anim, r.w, r.h)
-      gui.set_size(n, vmath.vector3(w, h, 0))
+      gui.set_size(n, vmath.vector3(w * s, h * s, 0))
     else
       local key = op.texture .. "/" .. op.anim
       local nat = cv.natural[key]
@@ -80,7 +89,7 @@ local function image(cv, op, parent, py)
         gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
       end
       local k = math.min(r.w / math.max(1, nat.x), r.h / math.max(1, nat.y))
-      gui.set_size(n, vmath.vector3(nat.x * k, nat.y * k, 0))
+      gui.set_size(n, vmath.vector3(nat.x * k * s, nat.y * k * s, 0))
     end
   end
   if op.rotation then gui.set_rotation(n, vmath.vector3(0, 0, op.rotation)) end
@@ -90,10 +99,12 @@ local function image(cv, op, parent, py)
 end
 
 local function text(cv, op, parent, py)
-  local n = gui.new_text_node(vmath.vector3(op.x, (py or cv.H) - op.y, 0), op.s)
+  local s = cv.scale
+  local ox, oy = py and 0 or cv.left, py and 0 or cv.bottom
+  local n = gui.new_text_node(vmath.vector3(ox + op.x * s, oy + ((py or cv.H) - op.y) * s, 0), op.s)
   gui.set_font(n, op.font)
   local k = op.px / FONT_PX[op.font]
-  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_scale(n, vmath.vector3(k * s, k * s, 1))
   gui.set_pivot(n, PIVOT[op.pivot] or gui.PIVOT_W)
   gui.set_color(n, v4(op.color))
   if op.wrap then
@@ -113,6 +124,7 @@ end
 -- Paints a layout (ops, clip) afresh; the scroll node is returned for the caller to move.
 function M.paint(cv, L)
   M.clear(cv)
+  local s = cv.scale
   local scroll_node
   for _, op in ipairs(L.ops) do
     local parent
@@ -120,12 +132,12 @@ function M.paint(cv, L)
       if not scroll_node then
         -- Made at the first scrolled op: root nodes draw in creation order, so the card behind comes first.
         local c = L.clip
-        local clip_node = track(cv, gui.new_box_node(pos(cv, c), vmath.vector3(c.w, c.h, 0)))
+        local clip_node = track(cv, gui.new_box_node(pos(cv, c), vmath.vector3(c.w * s, c.h * s, 0)))
         gui.set_clipping_mode(clip_node, gui.CLIPPING_MODE_STENCIL)
         gui.set_clipping_visible(clip_node, false)
         gui.set_texture(clip_node, "fish"); gui.play_flipbook(clip_node, "white")
         -- An empty box (size 0 draws nothing) at the screen's origin, so its children keep screen positions.
-        scroll_node = track(cv, gui.new_box_node(vmath.vector3(-(c.x + c.w / 2), -(cv.H - (c.y + c.h / 2)), 0), vmath.vector3(0, 0, 0)))
+        scroll_node = track(cv, gui.new_box_node(vmath.vector3(-(c.x + c.w / 2) * s, -(cv.H - (c.y + c.h / 2)) * s, 0), vmath.vector3(0, 0, 0)))
         gui.set_parent(scroll_node, clip_node)
       end
       parent = scroll_node
@@ -137,18 +149,21 @@ function M.paint(cv, L)
       cv.groups = cv.groups or {}
       local holder = cv.groups[g.id]
       if not holder then
-        at = vmath.vector3(g.cx, cv.H - g.cy, 0)
+        at = vmath.vector3(cv.left + g.cx * s, cv.bottom + (cv.H - g.cy) * s, 0)
         holder = track(cv, gui.new_box_node(at, vmath.vector3(0, 0, 0)))
         gui.set_rotation(holder, vmath.vector3(0, 0, -g.rot))
         if parent then gui.set_parent(holder, parent) end
         cv.groups[g.id] = holder
       end
-      parent, at = holder, vmath.vector3(g.cx, cv.H - g.cy, 0)
+      parent, at = holder, vmath.vector3(cv.left + g.cx * s, cv.bottom + (cv.H - g.cy) * s, 0)
     end
     local n
-    if op.k == "box" then n = box(cv, op, parent)
-    elseif op.k == "image" then n = image(cv, op, parent)
-    elseif op.k == "text" then n = text(cv, op, parent) end
+    -- Scroll children hang from the origin node and keep screen-local coordinates; root and group
+    -- children are absolute (a group's holder subtracts its own centre afterwards).
+    local local_y = scroll_node and parent == scroll_node and cv.H or nil
+    if op.k == "box" then n = box(cv, op, parent, local_y)
+    elseif op.k == "image" then n = image(cv, op, parent, local_y)
+    elseif op.k == "text" then n = text(cv, op, parent, local_y) end
     if n and at then gui.set_position(n, gui.get_position(n) - at) end
   end
   cv.scroll = scroll_node
@@ -157,7 +172,7 @@ function M.paint(cv, L)
 end
 
 function M.set_scroll(cv, y)
-  if cv.scroll then gui.set_position(cv.scroll, cv.scroll_base + vmath.vector3(0, y, 0)) end
+  if cv.scroll then gui.set_position(cv.scroll, cv.scroll_base + vmath.vector3(0, y * cv.scale, 0)) end
 end
 
 return M

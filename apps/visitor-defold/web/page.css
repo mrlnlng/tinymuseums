@@ -49,3 +49,56 @@ body { position: fixed; }
 
 /* No fullscreen/made-with footer: the frame must be exactly the stage. */
 .buttons-background { display: none; }
+
+/* The web player's boot curtain (HallSkeleton.tsx, museum.css .hall-skeleton*): the room's wall, the
+   two stage drapes and "Opening the doors…", exactly as the page draws them. It covers the canvas from
+   the first paint and is removed when the curtain GUI has drawn (window.__tmBootHide). */
+#tm-boot {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  overflow: hidden;
+  background: #741633; /* --hall-wall */
+  display: grid;
+  place-items: center;
+}
+#tm-boot .tm-boot-backing { position: absolute; inset: 0; background: #741633; }
+#tm-boot .tm-boot-drape {
+  --drape-hem: clamp(26px, 4.6vw, 60px);
+  --drape-folds: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 1000' preserveAspectRatio='none'%3E%3Cpath fill='%239c1a22' d='M0 0h320v1000H0z'/%3E%3Cpath fill='%237f1420' d='M36 -30C27 341 37 712 46 1030C58 712 53 288 36 -30ZM84 -30C74 176 68 383 78 560C81 383 90 147 84 -30ZM168 -30C148 341 160 712 180 1030C184 712 178 288 168 -30ZM214 -30C209 131 203 292 208 430C214 292 223 108 214 -30ZM290 -30C279 225 273 481 284 700C286 481 295 189 290 -30Z'/%3E%3Cpath fill='%237f1420' fill-opacity='.55' d='M120 -30C117 268 125 565 128 820C135 565 129 225 120 -30ZM246 380C240 608 248 835 254 1030C262 835 258 575 246 380Z'/%3E%3C/svg%3E");
+  --drape-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 1000' preserveAspectRatio='none'%3E%3Cpath fill='%235e0c18' d='M-2 -10L38 20C39 40 45 105 44 140C43 175 29 201 32 230C35 259 56 292 60 315C64 338 63 351 58 370C53 389 34 403 30 430C26 457 30 498 36 530C42 562 60 593 63 620C66 647 60 665 54 690C48 715 29 738 26 770C23 802 33 848 38 880C43 912 56 933 58 960C60 987 50 1027 48 1040L-2 1040Z'/%3E%3Cpath fill='%239c1a22' d='M-2 -10L30 -10C31 10 37 75 36 110C35 145 21 171 24 200C27 229 48 262 52 285C56 308 55 321 50 340C45 359 26 373 22 400C18 427 22 468 28 500C34 532 53 563 56 590C59 617 52 635 46 660C40 685 21 708 18 740C15 772 25 818 30 850C35 882 48 903 50 930C52 957 42 997 40 1010L-2 1010Z'/%3E%3C/svg%3E");
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  background: #9c1a22 var(--drape-folds) repeat-x left top / auto 100%;
+  will-change: transform;
+}
+#tm-boot .tm-boot-drape::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(100% - 1px);
+  width: var(--drape-hem);
+  background: var(--drape-edge) no-repeat center / 100% 100%;
+}
+#tm-boot .tm-boot-drape.is-left { left: 0; }
+#tm-boot .tm-boot-drape.is-right { right: 0; background-position: right top; }
+#tm-boot .tm-boot-drape.is-right::after { right: calc(100% - 1px); left: auto; scale: -1 1; }
+#tm-boot .tm-boot-note {
+  position: relative;
+  z-index: 1;
+  color: #fdebc8; /* --hall-ink */
+  font-family: "Noto Sans", system-ui, sans-serif;
+  font-size: 20px;
+  opacity: 0.6;
+  animation: tm-boot-wait 2.4s ease-in-out 0.45s infinite;
+}
+@keyframes tm-boot-wait {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.75; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tm-boot .tm-boot-note { animation: none; opacity: 0.6; }
+}

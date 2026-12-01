@@ -2,6 +2,12 @@ images {
   image: "/assets/landing/scene.png"
 }
 images {
+  image: "/assets/landing/scene-wide.png"
+}
+images {
+  image: "/assets/landing/scene-short.png"
+}
+images {
   image: "/assets/landing/otter-1.png"
 }
 images {

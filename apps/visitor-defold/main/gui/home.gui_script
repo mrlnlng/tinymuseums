@@ -48,7 +48,7 @@ local function go_home(self)
     probe("TM_HOME " .. tostring(r.status))
     -- Signed out: the house's sign-in notice on the web build, the browser's sign-in in an installed app.
     if r.status ~= 401 then msg.post(AUDIO, "play", { name = "error" })
-    elseif html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", home = true })
+    elseif html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "home" })
     else msg.post("bootstrap:/account#account", "sign_in") end
   end })
 end
@@ -74,18 +74,23 @@ function update(self, dt)
   if not self.focused then
     self.focused = true
     msg.post(".", "acquire_input_focus")
-    -- /museum/r/<slug> on the web is ?room=<slug> here.
+  end
+  -- /museum/r/<slug> on the web is ?room=<slug> here. The rooms script may define Session.enter
+  -- after this GUI's first update, so keep the address until it can be followed.
+  if not self.room_hook then
     local slug = html5 and html5.run("(new URLSearchParams(location.search).get('room')||'').replace(/[^a-z0-9-]/g,'')") or ""
-    if slug ~= "" and Session.enter then Session.visit(slug) end
+    if slug ~= "" and Session.enter then self.room_hook = slug; Session.visit(slug) end
   end
   if self.net then self.net:update(dt) end
-  gui.set_enabled(self.button, self.net ~= nil and not Session.in_own_room and not self.covered)
+  gui.set_enabled(self.button, self.net ~= nil and not Session.in_own_room and not self.covered and not self.chat_hidden)
   layout(self)
 end
 
--- A full-screen close-up covers the interface (hud.gui_script passes "cover" on).
+-- A full-screen close-up covers the interface (hud.gui_script passes "cover" on). A phone chat sheet
+-- covers the corner buttons too (H2-4/R2-15); hud.gui_script passes "chrome" on for it.
 function on_message(self, message_id, message)
   if message_id == hash("cover") then self.covered = message.on
+  elseif message_id == hash("chrome") then self.chat_hidden = message.on == true
   -- The house's sign-in card signed the visitor in: ask for the room again.
   elseif message_id == hash("go_home") then go_home(self) end
 end

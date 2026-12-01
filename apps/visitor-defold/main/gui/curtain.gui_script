@@ -1,9 +1,11 @@
 -- The hall's opening curtain (HallSkeleton.tsx in Museum.tsx's .hall-curtain): the wall backing, the two
 -- drapes and "Opening the doors…", closed whenever the hall starts and drawn open once it is ready
 -- (lua/hall_state.lua, polled, so neither side has to start first). Order 1: under the HUD's buttons, as
--- .screen-chrome (z 30) sits over the curtain (z 20).
+-- .screen-chrome (z 30) sits over the curtain (z 20). Laid out over the visible window (lua/screen.lua),
+-- not the 390-wide design column, so on a computer it covers the whole stage like the web's.
 local HallState = require "lua.hall_state"
 local Opening = require "lua.hall_opening"
+local Screen = require "lua.screen"
 
 local WALL = vmath.vector4(116 / 255, 22 / 255, 51 / 255, 1) -- --hall-wall
 local INK = vmath.vector4(253 / 255, 235 / 255, 200 / 255, 1) -- --hall-ink
@@ -15,20 +17,30 @@ local function show(self, on)
 end
 
 local function layout(self)
-  local w, h = gui.get_width(), gui.get_height()
-  -- Each drape is 50.5% wide plus its hem (clamp(26px, 4.6vw, 60px)) and opens by that much.
+  local S = Screen.live()
+  -- The visible window in GUI design units: the web's curtain covers the stage, not a centred column.
+  local w, h = S.right - S.left, S.top - S.bottom
   local e = self.open
-  local hem = math.min(60, math.max(26, w * 0.046))
+  -- Each drape is 50.5% wide plus its hem (clamp(26px, 4.6vw, 60px)) and opens by that much.
+  local hem = math.min(60, math.max(26, S.css_w * 0.046)) * S.css
   local dw = w * 0.505 + hem
   gui.set_size(self.backing, vmath.vector3(w, h, 0))
-  gui.set_position(self.backing, vmath.vector3(0, h, 0))
+  gui.set_position(self.backing, vmath.vector3(S.left, S.top, 0))
   gui.set_color(self.backing, vmath.vector4(WALL.x, WALL.y, WALL.z, math.max(0, 1 - e * 3)))
   gui.set_size(self.left, vmath.vector3(dw, h, 0))
-  gui.set_position(self.left, vmath.vector3(-e * dw, h, 0))
+  gui.set_position(self.left, vmath.vector3(S.left - e * dw, S.top, 0))
   gui.set_size(self.right, vmath.vector3(dw, h, 0))
-  gui.set_position(self.right, vmath.vector3(w + e * dw, h, 0))
-  gui.set_position(self.note, vmath.vector3(w / 2, h / 2, 0))
+  gui.set_position(self.right, vmath.vector3(S.right + e * dw, S.top, 0))
+  gui.set_position(self.note, vmath.vector3(S.left + w / 2, S.bottom + h / 2, 0))
   gui.set_color(self.note, vmath.vector4(INK.x, INK.y, INK.z, Opening.note_alpha(self.shown_for, e)))
+end
+
+-- A frame has been drawn: the HTML boot curtain (web/engine_template.html #tm-boot) can hand over.
+-- Both draw the same wall, drapes and note, so the switch is invisible.
+local function hide_boot(self)
+  if self.boot_hidden or not html5 then return end
+  self.boot_hidden = true
+  html5.run("window.__tmBootHide&&window.__tmBootHide()")
 end
 
 function init(self)
@@ -53,14 +65,17 @@ function init(self)
   gui.set_pivot(self.error, gui.PIVOT_S)
   gui.set_scale(self.error, vmath.vector3(16 / TEXT, 16 / TEXT, 1))
   gui.set_enabled(self.error, false)
-  self.open, self.shown_for = 0, 0
+  self.open, self.shown_for, self.frames = 0, 0, 0
   gui.set_render_order(1)
   layout(self)
 end
 
 function update(self, dt)
+  self.frames = self.frames + 1
+  if self.frames >= 2 then hide_boot(self) end
   if self.gen ~= HallState.gen then
     self.gen, self.open, self.shown_for, self.opening_for = HallState.gen, 0, 0, 0
+    self.waiting_gen = false
     show(self, true)
     gui.set_enabled(self.error, false)
   end
@@ -68,8 +83,9 @@ function update(self, dt)
     -- Museum.tsx shows only the message, as an alert to screen readers too.
     self.open = 1
     show(self, false)
+    local S = Screen.live()
     gui.set_text(self.error, HallState.failed)
-    gui.set_position(self.error, vmath.vector3(gui.get_width() / 2, 24, 0))
+    gui.set_position(self.error, vmath.vector3(S.left + (S.right - S.left) / 2, S.bottom + 24, 0))
     gui.set_enabled(self.error, true)
     if html5 then
       html5.run("(function(m){var p=document.createElement('p');p.setAttribute('role','alert');p.style.cssText='position:fixed;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';p.textContent=m;document.body.appendChild(p)})(" .. json.encode(HallState.failed) .. ")")
@@ -77,10 +93,29 @@ function update(self, dt)
   end
   if self.open >= 1 then return end
   self.shown_for = self.shown_for + dt
-  if HallState.ready then
+  -- After show_now the previous hall's ready flag is still true until the new hall begins; do not
+  -- lift the curtain on that stale answer (wait for the next HallState.gen / ready).
+  if (HallState.ready and not self.waiting_gen) or self.forced then
     self.opening_for = self.opening_for + dt
     self.open = Opening.open_at(self.opening_for)
     if self.open >= 1 then return show(self, false) end
   end
   layout(self)
+end
+
+-- rooms.script posts this when a room is shown after a real change: if the hall unloaded before it was
+-- ready (a direct room link), the curtain must not stay shut over the room (R2-5).
+function on_message(self, message_id, message)
+  if message_id == hash("show_now") then
+    -- Start Visit: the hall's curtain is already loaded, so draw it closed over the landing at once
+    -- (the web navigates straight to HallSkeleton, H2-33); it opens when the hall is ready.
+    self.gen = HallState.gen
+    self.open, self.shown_for, self.opening_for, self.forced, self.waiting_gen = 0, 0, nil, nil, true
+    show(self, true)
+    layout(self)
+  elseif message_id == hash("ready") then
+    -- A room shown after the hall unloaded before it was ready: lift the curtain (R2-5).
+    self.forced = true
+    if not self.opening_for then self.opening_for = 0 end
+  end
 end

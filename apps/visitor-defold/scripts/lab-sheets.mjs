@@ -53,7 +53,7 @@ const server = createServer(async (req, res) => {
       member = null
       return send(204)
     }
-    if (path === '/api/rooms/home') { homePosts++; return send(401, { error: 'unauthorized' }) }
+    if (path === '/api/rooms/home') { homePosts++; return member ? send(200, { slug: 'r-lab-home' }) : send(401, { error: 'unauthorized' }) }
     if (path === '/api/bugs') return input.message?.trim() ? send(204) : send(400, { error: 'Write what happened' })
     return send(404, { error: 'not_found' })
   }
@@ -69,18 +69,33 @@ const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 })
 const sheets = []
 const probes = []
+const screens = []
 const errors = []
 const downloads = []
 page.on('download', async (d) => downloads.push({ name: d.suggestedFilename(), path: await d.path() }))
 page.on('pageerror', (e) => errors.push(String(e)))
 page.on('console', (m) => {
   const text = m.text().trim()
-  if (text.startsWith('TM_SHEET')) sheets.push(text)
-  else if (text.startsWith('TM_PURSE') || text.startsWith('TM_WALK') || text.startsWith('TM_EXPORT') || text.startsWith('TM_HOME')) probes.push(text)
+  if (text.startsWith('TM_HUD screen')) screens.push(text)
+  else if (text.startsWith('TM_SHEET')) sheets.push(text)
+  else if (text.startsWith('TM_PURSE') || text.startsWith('TM_WALK') || text.startsWith('TM_EXPORT') || text.startsWith('TM_HOME') || text.startsWith('TM_ROOM')) probes.push(text)
   else if (/^ERROR:SCRIPT|ERROR:GUI/.test(text)) errors.push(text)
 })
 await page.goto(`http://127.0.0.1:${server.address().port}/`)
 await page.waitForTimeout(4000)
+// The quality governor steps the canvas backing / DPR for a few seconds after start; a tap during a
+// step lands at the previous scale. Wait until the HUD's screen signature has been unchanged for 2 s.
+{
+  let sig = null, at = Date.now()
+  while (Date.now() - at < 25000) {
+    const s = screens[screens.length - 1]
+    const m = s && /screen ([\d.]+)x([\d.]+) dpr=([\d.]+)/.exec(s)
+    const ok = m && Math.abs(+m[1] / +m[3] - 390) < 1 && Math.abs(+m[2] / +m[3] - 844) < 1
+    if (!ok || s !== sig) { sig = s; at = Date.now() }
+    else if (Date.now() - at >= 2000) break
+    await page.waitForTimeout(250)
+  }
+}
 
 const frames = (n) => page.evaluate((n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step() }), n)
 async function tap(x, y) {
@@ -191,21 +206,21 @@ check(/TM_SHEET bug sent/.test(last()), `the card thanks the visitor: ${last()}`
 await shot('bug-sent')
 await key('Escape')
 
-// The signed-out house button (HomeSignIn.tsx): the room notice, Sign in, and the house asks again.
+// The signed-out house button (HomeSignIn.tsx): the full guest home page, its Open account, and the
+// house asks again once signed in (the page navigates to the room on the web, H2-19).
 const before = homePosts
 await tap(309, 32)
 await page.waitForTimeout(900)
 await shot('home-signin')
-check(homePosts === before + 1 && probes.some((p) => p.startsWith('TM_HOME_SIGNIN')), `the signed-out house opens its sign-in notice: posts ${homePosts}, ${probes.filter((p) => p.startsWith('TM_HOME')).join(' ')} | ${last()}`)
-const hm = probes.findLast((p) => p.startsWith('TM_HOME_SIGNIN')).split(' ')[1].split(',').map(Number)
+check(homePosts === before + 1 && sheets.some((l) => /TM_SHEET open home/.test(l)), `the signed-out house opens the guest home page: posts ${homePosts}, ${probes.filter((p) => p.startsWith('TM_HOME')).join(' ')} | ${last()}`)
+const hm = sheets.findLast((l) => /TM_SHEET button 1 open_account/.test(l)).match(/open_account ([\d.]+),([\d.]+)/).slice(1).map(Number)
 await tap(hm[0], hm[1])
-await page.waitForTimeout(400)
-check(/TM_SHEET account sign-in/.test(last()), `Sign in opens the account form: ${last()}`)
+await page.waitForTimeout(500)
+check(/TM_SHEET account sign-in/.test(last()), `Open account opens the account form: ${last()}`)
 await type('visitor@example.com'); await key('Tab'); await type('right-password'); await key('Enter')
-await page.waitForTimeout(1600)
+await page.waitForTimeout(1800)
 check(homePosts === before + 2, `the house asks again after signing in: posts ${homePosts}`)
-check(/TM_SHEET account (menu|sign-in)/.test(last()), `signed in, the house's card shows the signed-in account: ${last()}`)
-await key('Escape')
+check(/TM_SHEET close/.test(last()) || /TM_ROOM enter/.test(last()) || /TM_ROOM enter personal/.test(probes.join(' ')), `signed in from Home, the card closes into the room: ${last()} | ${probes.filter((p) => p.startsWith('TM_ROOM')).join(' ')}`)
 
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.join(' | ') : ''}`)
 await browser.close()

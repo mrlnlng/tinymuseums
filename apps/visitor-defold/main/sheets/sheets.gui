@@ -11,6 +11,14 @@ fonts {
   name: "bold"
   font: "/main/sheets/bold.font"
 }
+fonts {
+  name: "note"
+  font: "/main/gui/note.font"
+}
+fonts {
+  name: "title"
+  font: "/main/gui/title.font"
+}
 textures {
   name: "sheets"
   texture: "/main/sheets/sheets.atlas"

@@ -1,0 +1,130 @@
+-- lua/screen.lua: the fit, centring, edges and CSS conversions, against the web's three shapes and
+-- the two desktop windows. w/h are window pixels (window.get_size(), i.e. canvas backing pixels),
+-- so a 390x844 CSS viewport at DPR 3 is the 1170x2532 window tested here.
+local S = require "lua.screen"
+
+local CASES = {
+  { name = "390x844@3", css_w = 390, css_h = 844, dpr = 3 },
+  { name = "375x667@2", css_w = 375, css_h = 667, dpr = 2 },
+  { name = "1920x1080@1", css_w = 1920, css_h = 1080, dpr = 1 },
+  { name = "1280x800@1", css_w = 1280, css_h = 800, dpr = 1 },
+  { name = "3440x1440@1", css_w = 3440, css_h = 1440, dpr = 1 },
+}
+
+local function window_of(c) return c.css_w * c.dpr, c.css_h * c.dpr end
+
+test("screen: the fit scale and centring offset are min(w/390, h/844) in window pixels", function()
+  for _, c in ipairs(CASES) do
+    local w, h = window_of(c)
+    local k, ox, oy = S.fit(w, h)
+    eq(k, math.min(w / 390, h / 844), c.name .. " k")
+    eq(ox, (w - 390 * k) / 2, c.name .. " ox")
+    eq(oy, (h - 844 * k) / 2, c.name .. " oy")
+    ok(math.abs(ox + 390 * k + ox - w) < 1e-9, c.name .. " horizontally centred")
+    ok(math.abs(oy + 844 * k + oy - h) < 1e-9, c.name .. " vertically centred")
+  end
+end)
+
+test("screen: known button centres map back to their design positions at every window size", function()
+  -- The HUD pilot's controls in design units: gear top-right, chat bottom-right, the minimap fold,
+  -- the settings volume track and a settings row.
+  local buttons = {
+    gear = { 358, 812 },
+    chat = { 388.5, 26 },
+    fold = { 166.6, 813.59 },
+    volume_60 = { 292.7, 517 },
+    account = { 250, 742 },
+  }
+  for _, c in ipairs(CASES) do
+    local w, h = window_of(c)
+    local k, ox, oy = S.fit(w, h)
+    for name, b in pairs(buttons) do
+      local sx, sy = ox + b[1] * k, oy + b[2] * k
+      local gx, gy = S.to_gui(sx, sy, w, h)
+      near(gx, b[1], 1e-9, c.name .. " " .. name .. " x")
+      near(gy, b[2], 1e-9, c.name .. " " .. name .. " y")
+    end
+  end
+end)
+
+test("screen: the visible window's edges are the design card plus the fit gaps", function()
+  local w, h = window_of(CASES[1])
+  local l, r, b, t = S.edges(w, h)
+  eq(l, 0); eq(r, 390); eq(b, 0); eq(t, 844) -- a phone is exactly the design shape
+  for _, c in ipairs({ CASES[3], CASES[4], CASES[5] }) do
+    local w, h = window_of(c)
+    local l, r, b, t = S.edges(w, h)
+    ok(l < 0, c.name .. " left " .. l)
+    ok(r > 390, c.name .. " right " .. r)
+    near(r - l, 390 + 2 * (-l), 1e-9, c.name .. " symmetric")
+    near(b, 0, 1e-9); near(t, 844, 1e-9) -- all three windows are wider than the design's ratio
+  end
+  -- 375x667 is taller than 390:844, so the extra width shows on both sides.
+  local w, h = window_of(CASES[2])
+  local l, r = S.edges(w, h)
+  ok(l < 0 and r > 390, "375x667 shows the walls past 390")
+end)
+
+test("screen: css_scale gives a CSS px the same size as the web, but keeps 390 wide inside a narrow window", function()
+  local expected = { [1] = 1, [2] = 1, [3] = 1 / math.min(1920 / 390, 1080 / 844) }
+  for i, c in ipairs({ CASES[1], CASES[2], CASES[3] }) do
+    local w, h = window_of(c)
+    near(S.css_scale(w, h, c.dpr), expected[i], 1e-9, c.name .. " css_scale")
+  end
+  -- 1280x800 is shorter than 844 CSS px, so the height clamp sets the card scale to 1.
+  local w, h = window_of(CASES[4])
+  near(S.css_scale(w, h, 1), 1, 1e-9, "1280x800 css_scale")
+  -- Ultrawide: the design is height-scaled, so a CSS px is smaller in design units.
+  w, h = window_of(CASES[5])
+  near(S.css_scale(w, h, 1), 844 / h, 1e-9, "3440x1440 css_scale")
+  for _, c in ipairs({ CASES[1], CASES[2], CASES[3], CASES[4], CASES[5] }) do
+    local w, h = window_of(c)
+    local l, r, b, t = S.edges(w, h)
+    local scale = S.css_scale(w, h, c.dpr)
+    ok(390 * scale <= (r - l) + 1e-9, c.name .. ": a 390 px card fits the visible width")
+    ok(844 * scale <= (t - b) + 1e-9, c.name .. ": a 844 px card fits the visible height")
+    -- The HUD uses the exact CSS scale, so a 40 px button is 40 CSS px even on a 375 phone.
+    near(S.css_px(w, h, c.dpr), c.dpr / math.min(w / 390, h / 844), 1e-9, c.name .. " css_px")
+  end
+end)
+
+test("screen: gui_to_css flips y and scales into canvas CSS pixels", function()
+  local w, h = window_of(CASES[1])
+  local x, y = S.gui_to_css(358, 812, w, h, 3)
+  near(x, 358, 1e-9); near(y, 32, 1e-9) -- the gear's centre is 12+16 px from the top-right
+  w, h = window_of(CASES[3])
+  x, y = S.gui_to_css(358, 812, w, h, 1)
+  near(x, (w - 390 * (h / 844)) / 2 + 358 * (h / 844), 1e-9)
+  near(y, 32 * (h / 844), 1e-9)
+  -- Chat sits at the bottom of the same design card: a larger GUI y is nearer the canvas top.
+  local _, y_gear = S.gui_to_css(358, 812, w, h, 1)
+  local _, y_chat = S.gui_to_css(358, 100, w, h, 1)
+  ok(y_chat > y_gear, "chat below gear")
+end)
+
+test("screen: a press reads screen_x/screen_y and falls back to the stretched action.x/y", function()
+  for _, c in ipairs(CASES) do
+    local w, h = window_of(c)
+    local k, ox, oy = S.fit(w, h)
+    local gx, gy = 292.7, 517
+    local sx, sy = ox + gx * k, oy + gy * k
+    local win = { w = w, h = h, dpr = c.dpr }
+    local ax, ay = S.press({ screen_x = sx, screen_y = sy }, win)
+    near(ax, gx, 1e-9); near(ay, gy, 1e-9)
+    -- action.x is screen_x stretched to 390 / w; action.y is from the top, so 844 - sy is
+    -- the stretched distance up from the bottom.
+    local bx, by = S.press({ x = sx * 390 / w, y = (h - sy) * 844 / h }, win)
+    near(bx, gx, 1e-9); near(by, gy, 1e-9)
+  end
+end)
+
+test("screen: the web's phone bucket is edge to edge, computer layouts are framed", function()
+  eq(S.phone(390, 844, true), true)
+  eq(S.phone(375, 667, true), true)
+  eq(S.phone(1920, 1080, false), false)
+  eq(S.phone(1280, 800, false), false)
+  -- A sideways phone is short: the phone rule wins even though it is wide.
+  eq(S.phone(844, 390, true), true)
+  -- A narrow desktop window is still a phone layout in the web's CSS (max-width 460).
+  eq(S.phone(400, 800, false), true)
+end)

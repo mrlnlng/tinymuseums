@@ -30,12 +30,25 @@ test("text input: the page's fields are made once per group and id, laid over th
   has(js, "at(e,[1.00,2.00,3.00,4.00,16.00,\"1.2\",\"#000\",\"400\"])")
   has(js, "e.value='';"); has(js, "e.focus();")
   has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:inherit;opacity:.4}')
+  -- The boxes are GUI design units; the page converts them through the frame's window and adds
+  -- the canvas's own page offset, and a resize re-places every visible field.
+  has(js, 'function tmCss(b){var f=window.__tmScreen')
+  has(js, 'var p=f.toCss(b[0],844-b[1])')
+  has(js, 'b[2]/s,b[3]/s,b[4]')
+  has(js, "var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect()")
+  has(js, 'window.__tmFields["tm-gb"]={els:{"message":document.getElementById("tm-gb-message")')
+  has(js, 'window.__tmFieldLay=function(){')
+  has(js, "window.addEventListener('resize'")
   local again = T.place_js("tm-gb", FIELDS, { message = BOX, name = BOX }, false, nil)
   ok(not again:find("e.value=''", 1, true) and not again:find("e.focus()", 1, true))
 end)
 
 test("text input: reading takes the values and the last key; a bad answer is nothing", function()
   has(T.read_js("tm-chat", { { id = "line" } }), '(document.getElementById("tm-chat-line")||{}).value')
+  -- A card with no fields still has to report Escape/Enter (bug card after sending).
+  has(T.read_js("tm-gb", {}), "JSON.stringify([k])")
+  local none, key = T.parse_read({}, { "escape" })
+  eq(next(none), nil); eq(key, "escape")
   local v, key = T.parse_read(FIELDS, { "hello", "Lab", "submit" })
   eq(v.message, "hello"); eq(v.name, "Lab"); eq(key, "submit")
   eq(T.parse_read(FIELDS, nil), nil)

@@ -12,9 +12,13 @@ local M = {}
 local function q(s) return (string.format("%q", tostring(s)):gsub("\\\n", "\\n")) end
 
 -- Creates the fields (once) and lays them over the canvas: boxes[id] = { x, y, w, h, px, line_height,
--- color, weight } in CSS px from the canvas's top left. reset empties them; focus names the one to focus.
+-- color, weight } in the 390x844 design card's units, x from its left and y down from its top (the
+-- direction every layout in the game uses). The page's window is the frame canvas, so every length
+-- goes through window.__tmScreen (published by web/engine_template.html: the same fit/css_scale as
+-- lua/screen.lua) and the canvas's page offset. The element list is kept so a resize re-places the
+-- fields from their design rects. reset empties them; focus names the one to focus.
 function M.place_js(group, fields, boxes, reset, focus)
-  local out = { "(function(){var c=document.getElementById('canvas').getBoundingClientRect();window.__tmKey=window.__tmKey||{};",
+  local out = { "(function(){window.__tmKey=window.__tmKey||{};window.__tmFields=window.__tmFields||{};",
     "function f(id,tag){var e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;",
     "e.style.cssText='position:fixed;margin:0;padding:0;border:0;background:transparent;outline:none;resize:none;z-index:10;'+",
     "'font-family:\"Noto Sans\",system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;';",
@@ -22,25 +26,37 @@ function M.place_js(group, fields, boxes, reset, focus)
     "else if(ev.key==='Enter'&&e.tagName==='INPUT'){ev.preventDefault();window.__tmKey[", q(group), "]='submit'}});",
     "e.addEventListener('keyup',function(ev){ev.stopPropagation()});e.addEventListener('keypress',function(ev){ev.stopPropagation()});",
     "document.body.appendChild(e)}return e}",
-    "function at(e,b){e.style.left=(c.left+b[0])+'px';e.style.top=(c.top+b[1])+'px';e.style.width=b[2]+'px';",
-    "e.style.height=b[3]+'px';e.style.fontSize=b[4]+'px';e.style.lineHeight=b[5];e.style.color=b[6];e.style.fontWeight=b[7];e.style.display='block'}",
+    "function tmCss(b){var f=window.__tmScreen;if(!f)return [b[0],b[1],b[2],b[3],b[4]];",
+    "var p=f.toCss(b[0],844-b[1]),s=f.scale;return [p[0],p[1],b[2]/s,b[3]/s,b[4]]}",
+    "function at(e,b){var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect();",
+    "e.style.left=(c.left+q[0])+'px';e.style.top=(c.top+q[1])+'px';e.style.width=q[2]+'px';",
+    "e.style.height=q[3]+'px';e.style.fontSize=q[4]+'px';e.style.lineHeight=b[5];e.style.color=b[6];e.style.fontWeight=b[7];e.style.display='block'}",
   }
   local css = {}
+  local els, specs = {}, {}
   for _, fd in ipairs(fields) do
     local id = group .. "-" .. fd.id
     local b = boxes[fd.id]
+    local box = ("[%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s]"):format(b.x, b.y, b.w, b.h, b.px, q(b.line_height or "1.2"),
+      q(b.color or "#000"), q(b.weight or "400"))
     out[#out + 1] = ("(function(){var e=f(%s,%s);e.maxLength=%d;e.placeholder=%s;e.setAttribute('aria-label',%s);"):format(
       q(id), q(fd.tag or "input"), fd.max or 524288, q(fd.placeholder or ""), q(fd.label or fd.placeholder or fd.id))
     if fd.password then out[#out + 1] = "e.type='password';" end
     if fd.autocomplete then out[#out + 1] = ("e.autocomplete=%s;"):format(q(fd.autocomplete)) end
-    out[#out + 1] = ("at(e,[%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s]);"):format(b.x, b.y, b.w, b.h, b.px, q(b.line_height or "1.2"),
-      q(b.color or "#000"), q(b.weight or "400"))
+    out[#out + 1] = ("at(e,%s);"):format(box)
     if reset then out[#out + 1] = "e.value='';" end
     if fd.value ~= nil then out[#out + 1] = ("e.value=%s;"):format(q(fd.value)) end
     if focus == fd.id then out[#out + 1] = "e.focus();" end
     out[#out + 1] = "})();"
     css[#css + 1] = "#" .. id .. "::placeholder"
+    els[#els + 1] = ("%s:document.getElementById(%s)"):format(q(fd.id), q(id))
+    specs[#specs + 1] = ("%s:%s"):format(q(fd.id), box)
   end
+  -- Re-place every visible field from its GUI rect after a resize (the frame publishes new
+  -- __tmScreen dimensions), without changing which groups are showing.
+  out[#out + 1] = ("window.__tmFields[%s]={els:{%s},boxes:{%s}};"):format(q(group), table.concat(els, ","), table.concat(specs, ","))
+  out[#out + 1] = "if(!window.__tmFieldLay){window.__tmFieldLay=function(){for(var g in window.__tmFields){var t=window.__tmFields[g];for(var k in t.boxes)if(t.els[k]&&t.els[k].style.display!=='none')at(t.els[k],t.boxes[k])}};window.addEventListener('resize',function(){window.__tmFieldLay()},false)}"
+  out[#out + 1] = "window.__tmFieldLay();"
   local style = group .. "-style"
   out[#out + 1] = ("if(!document.getElementById(%s)){var s=document.createElement('style');s.id=%s;s.textContent=%s;document.head.appendChild(s)}"):format(
     q(style), q(style), q(table.concat(css, ",") .. "{color:inherit;opacity:.4}"))
@@ -66,8 +82,11 @@ end
 function M.read_js(group, fields)
   local parts = {}
   for _, fd in ipairs(fields) do parts[#parts + 1] = ("(document.getElementById(%s)||{}).value||''"):format(q(group .. "-" .. fd.id)) end
-  return ("(function(){var k=(window.__tmKey||{})[%s]||'';if(window.__tmKey)window.__tmKey[%s]='';return JSON.stringify([%s,k])})()"):format(
-    q(group), q(group), table.concat(parts, ","))
+  -- With no fields (a card that is showing a sent/closed state) the answer is just [key], not [,key]:
+  -- parse_read takes the key at #fields + 1.
+  local values = #parts > 0 and ("[" .. table.concat(parts, ",") .. ",k]") or "[k]"
+  return ("(function(){var k=(window.__tmKey||{})[%s]||'';if(window.__tmKey)window.__tmKey[%s]='';return JSON.stringify(%s)})()"):format(
+    q(group), q(group), values)
 end
 
 -- Decoded read_js: { [id] = value }, key; nil when the page answered nothing usable.

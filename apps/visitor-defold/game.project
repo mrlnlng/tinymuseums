@@ -26,6 +26,8 @@ clear_color_blue = 0.2
 scale_mode = stretch
 show_fullscreen_button = 0
 show_made_with_defold = 0
+htmlfile = /web/engine_template.html
+cssfile = /web/page.css
 
 [ios]
 bundle_identifier = com.inspiratiq.tinymuseums

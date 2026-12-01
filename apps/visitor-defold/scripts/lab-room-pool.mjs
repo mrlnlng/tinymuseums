@@ -228,11 +228,20 @@ const isCover = (p) => p.kind === 'mess' && (p.ref === 'wall-wear' || p.ref === 
 const expectedItems = (slug) => state.rooms[slug].view.placements.filter((p) => p.kind !== 'finish' && !isCover(p)).length
 const expectedCovers = (slug) => state.rooms[slug].view.placements.filter(isCover).length
 
+const enterRect = () => {
+  const m = /enter=([\d.]+),([\d.]+) ([\d.]+),([\d.]+)/.exec(last(/^TM_DECOR idle enter=/))
+  return m && { x: +m[1], y: +m[2], w: +m[3], h: +m[4] }
+}
+const doneRect = () => {
+  const m = /done=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(last(/^TM_BUTTONS /))
+  return m && { x: +m[1], y: +m[2], w: +m[3], h: +m[4] }
+}
 async function openDecorate() {
   markNow()
-  await press(178.8 + 125.4 / 2, 778.9 + 38.1 / 2)
+  const e = enterRect() ?? { x: 178.8, y: 778.9, w: 125.4, h: 38.1 }
+  await press(e.x + e.w / 2, e.y + e.h / 2)
   let hit = await waitAfter(/^TM_DECOR edit /, 8000)
-  if (!hit) { markNow(); await press(178.8 + 125.4 / 2, 778.9 + 38.1 / 2); hit = await waitAfter(/^TM_DECOR edit /, 4000) }
+  if (!hit) { markNow(); await press(e.x + e.w / 2, e.y + e.h / 2); hit = await waitAfter(/^TM_DECOR edit /, 4000) }
   await waitAfter(/^TM_DRAWER /, 4000)
   await waitAfter(/^TM_CHIPS /, 4000)
   return hit
@@ -287,7 +296,8 @@ async function runRoom(slug, firstTry, secondTry) {
   await page.screenshot({ path: join(out, `${slug}-try-${first.swatch?.ref}.png`) })
 
   markNow()
-  await press(300.6 + 81.4 / 2, 606.4 + 30.8 / 2)
+  const doneBtn = doneRect()
+  await press(doneBtn ? doneBtn.x + doneBtn.w / 2 : 300.6 + 81.4 / 2, doneBtn ? doneBtn.y + doneBtn.h / 2 : 606.4 + 30.8 / 2)
   const published = await waitAfter(/^TM_DECOR publish 200/, 8000)
   check(Boolean(published), `${slug}: Done publishes`)
   await page.waitForTimeout(1600)

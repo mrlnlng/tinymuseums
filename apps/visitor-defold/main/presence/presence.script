@@ -16,7 +16,7 @@ local PresenceChat = require "lua.presence_chat"
 
 local MAX_SHOWN = 8
 local HOP = 0.36 -- seconds a speaker hops for (HOP_MS)
-local Z_FRONT, Z_STEP = 0.68, 0.028 -- behind the local visitor (z 0.7), in front of the hall's art (z <= 0.4)
+local Z_STEP = 0.028 -- each peer is a step behind the local visitor; the room's figure z carries its layer
 local SAVE = sys.get_save_file("TinyMuseums", "presence")
 
 local function probe(line)
@@ -196,7 +196,9 @@ function update(self, dt)
       local age = v.said and self.clock - v.said.at or math.huge
       local hop = age < HOP and math.sin(math.pi * age / HOP) * b.height * 0.08 or 0
       -- A room with depth (the pond) stands each visitor at theirs: raised and shrunk (Here.place).
-      local vb, z = b, Z_FRONT - Z_STEP * (i - 1)
+      -- Sit just behind the room's own figure: in the hall that is 0.7, in a personal room above the
+      -- shade plane, so another visitor is as bright there as the web's separate visitor layer.
+      local vb, z = b, b.z - 0.02 - Z_STEP * (i - 1)
       if Here.place then
         local lift, scale = Here.place(v.d or 0)
         vb = { height = b.height * scale, centerY = b.centerY - b.height / 2 + lift + b.height * scale / 2 }

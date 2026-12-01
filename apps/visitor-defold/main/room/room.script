@@ -276,10 +276,12 @@ build_atmosphere = function(self)
   if self.mode == "tidy" then
     for _, it in ipairs(self.items or {}) do
       if not it.cover and it.placement and it.placement.kind == "mess" and it.go then
-        local gold = vmath.vector4(1, 0xd6 / 255, 0x6e / 255, 0.8)
+        -- R2-3: the web's applyGlow blurs the drawing into a warm aura. A second, enlarged copy of the
+        -- sprite is a hard-edged block round every mess (its transparent border included); the room's
+        -- soft radial light is the shape of that aura.
+        local gold = vmath.vector4(1, 0xd6 / 255, 0x6e / 255, 0.75)
         local mess = { id = it.id, item_url = msg.url(nil, it.go, "sprite") }
-        want("soft", it.x, it.y, it.z - 0.0004, it.w + 0.42, it.h + 0.42, gold, { mess = mess, part = "soft" })
-        want(it.image, it.x, it.y, it.z - 0.0002, it.w + 0.28, it.h + 0.28, gold, { mess = mess, part = "halo" }, it.flip)
+        want("soft", it.x, it.y, it.z - 0.0004, it.w + 0.36, it.h + 0.36, gold, { mess = mess, part = "soft" })
       end
     end
   end
@@ -294,7 +296,7 @@ build_atmosphere = function(self)
       if extra.mote then self.motes[#self.motes + 1] = { id = e.id, url = e.url, drift = extra.mote } end
       if extra.mess then
         local mess = extra.mess
-        if extra.part == "soft" then mess.soft_url = e.url else mess.halo_url = e.url end
+        if extra.part == "soft" then mess.soft_url = e.url; mess.halo_url = e.url else mess.halo_url = e.url end
         if mess.soft_url and mess.halo_url and not mess.added then
           mess.added = true
           self.mess_glows[#self.mess_glows + 1] = mess
@@ -547,8 +549,9 @@ local function load_room(self)
     if type(boot) ~= "table" or type(boot.room) ~= "table" then
       probe("TM_PERSONAL fail " .. slug .. " " .. tostring(r.status))
       play("error")
-      -- The API answers 404 for a private room too, so both show the page's own failure line.
-      return msg.post("controls#decor", "failed")
+      -- The API answers 404 for a private room too, so a private room and a missing one look the
+      -- same from here: the web's "This room is private" card (R2-16).
+      return msg.post("controls#decor", "failed", { kind = r.status == 404 and "private" or "error" })
     end
     if boot.room.ownerName == json.null then boot.room.ownerName = nil end
     build(self, boot.room)
@@ -642,6 +645,9 @@ function update(self, dt)
   if held then t.camera_x = held end
   if t:take_jump() then play("jump") end
   local cx = Camera.bounded_x(t.camera_x, vw, 0, self.width or 20)
+  if Session.hooks and math.abs(cx - t.camera_x) > 0.01 then
+    probe(("TM_CLAMP %.2f->%.2f"):format(t.camera_x, cx))
+  end
   if cx ~= t.camera_x then t.velocity = 0 end
   t.camera_x = cx
   self.camera_y = Camera.center_y(fh) + Decor.update(self, dt, fh, Camera.center_y(fh))
@@ -661,9 +667,13 @@ function update(self, dt)
   if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
   local b = self.bunny
   Rig.step(self.rig, dt, math.abs(velocity) > 0.05, self.facing < 0 and "left" or "right", math.abs(velocity) / C.move.maxSpeed, 1, pose)
-  go.set_position(vmath.vector3(t.x, b.centerY + t.height, b.z), "bunny")
+  -- The web draws the visitor in a layer over the room (its dark shade never dims a character), so
+  -- the body and its dress-up parts sit above the shade plane, as the room's signs do.
+  local body = { z = math.max(b.z, Room.SHADE.z + 0.06) }
+  body.centerY, body.height = b.centerY, b.height
+  go.set_position(vmath.vector3(t.x, b.centerY + t.height, body.z), "bunny")
   if self.rig_go then
-    Walker.pose(self, dt, t, b)
+    Walker.pose(self, dt, t, body)
   else
     if self.facing ~= self.sprite_facing then
       self.sprite_facing = self.facing
@@ -675,7 +685,7 @@ function update(self, dt)
   local o = self.outfit or {}
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top,
     look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow } }
-  Here.camera, Here.figure = { x = cx, y = self.camera_y, height = fh }, b
+  Here.camera, Here.figure = { x = cx, y = self.camera_y, height = fh }, body
 end
 
 local function inside(box, x, y) return math.abs(x - box.x) <= box.w / 2 and math.abs(y - box.y) <= box.h / 2 end

@@ -10,6 +10,7 @@ local Net = require "lua.net"
 local Site = require "main.site"
 local Session = require "main.session"
 local Overlays = require "lua.overlays"
+local Screen = require "lua.screen"
 
 local AUDIO, HUD = "bootstrap:/audio#audio", "bootstrap:/hud#hud"
 local PRESS, BACK = hash("press"), hash("back")
@@ -33,13 +34,15 @@ end
 
 ---------------------------------------------------------------- drawing (CSS px, y down)
 
+-- CSS px (y down from the stage's top left) onto the GUI's 390x844 design space; a child is placed
+-- relative to its parent's top left in CSS px. self.u is one CSS px in design units.
 local function place(self, n, r, parent)
   gui.set_pivot(n, gui.PIVOT_NW)
   if parent then
     gui.set_parent(n, parent.node)
-    gui.set_position(n, vmath.vector3(r.x - parent.x, parent.y - r.y, 0))
+    gui.set_position(n, vmath.vector3((r.x - parent.x) * self.u, (parent.y - r.y) * self.u, 0))
   else
-    gui.set_position(n, vmath.vector3(r.x, self.H - r.y, 0))
+    gui.set_position(n, vmath.vector3(self.ox + r.x * self.u, self.oy - r.y * self.u, 0))
   end
   self.nodes[#self.nodes + 1] = n
   return n
@@ -53,11 +56,11 @@ local function rect(self, r, color, radius, parent)
     gui.set_texture(n, "arranger"); gui.play_flipbook(n, "round")
     gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
     gui.set_slice9(n, vmath.vector4(71, 71, 71, 71))
-    local s = math.min(radius, r.w / 2, r.h / 2) / 71
-    gui.set_size(n, vmath.vector3(r.w / s, r.h / s, 0))
+    local s = math.min(radius, r.w / 2, r.h / 2) * self.u / 71
+    gui.set_size(n, vmath.vector3(r.w * self.u / s, r.h * self.u / s, 0))
     gui.set_scale(n, vmath.vector3(s, s, 1))
   else
-    gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+    gui.set_size(n, vmath.vector3(r.w * self.u, r.h * self.u, 0))
   end
   gui.set_color(n, color)
   return place(self, n, r, parent)
@@ -70,7 +73,7 @@ end
 
 -- A clipping box: what is parented to it shows only inside r.
 local function clip(self, r, parent)
-  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(r.w, r.h, 0))
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(r.w * self.u, r.h * self.u, 0))
   gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
   gui.set_clipping_mode(n, gui.CLIPPING_MODE_STENCIL)
   gui.set_clipping_visible(n, false)
@@ -87,7 +90,7 @@ end
 local function text(self, s, r, o, parent)
   if o.upper then s = s:upper() end
   local font = o.font or "ui"
-  local k = o.px / SIZE[font]
+  local k = o.px * self.u / SIZE[font]
   local n = gui.new_text_node(vmath.vector3(), s)
   gui.set_font(n, font)
   gui.set_color(n, o.color or INK)
@@ -146,7 +149,7 @@ local function thumb(self, r, id, parent)
   local c = clip(self, r, parent)
   local s = math.max(r.w / t.w, r.h / t.h)
   local w, h = t.w * s, t.h * s
-  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(w, h, 0))
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(w * self.u, h * self.u, 0))
   gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
   gui.set_texture(n, t.name)
   place(self, n, { x = r.x + (r.w - w) / 2, y = r.y + (r.h - h) / 2 }, c)
@@ -234,7 +237,7 @@ local function draw(self)
   rect(self, { x = c.x, y = c.y + 10, w = c.w, h = c.h - 10 }, hex("fffaf0"), 12)
   hit(self, c, function() end)
   text(self, "Arrange the hall", L.title, { px = 14, tracking = 0.03, upper = true })
-  local cross = gui.new_box_node(vmath.vector3(), vmath.vector3(16, 16, 0))
+  local cross = gui.new_box_node(vmath.vector3(), vmath.vector3(16 * self.u, 16 * self.u, 0))
   gui.set_texture(cross, "arranger"); gui.play_flipbook(cross, "cross"); gui.set_size_mode(cross, gui.SIZE_MODE_MANUAL)
   gui.set_color(cross, SOFT)
   place(self, cross, { x = L.close.x + 3, y = L.close.y + 5 })
@@ -244,7 +247,7 @@ local function draw(self)
     local n = text(self, self.notice, { x = L.error.x + 10, y = L.error.y + 7, w = L.error.w - 20, h = 15.6 }, { px = 12, color = BAD })
     gui.set_line_break(n, true); gui.set_pivot(n, gui.PIVOT_NW)
     gui.set_size(n, vmath.vector3((L.error.w - 20) / (12 / SIZE.ui), 0, 0))
-    gui.set_position(n, vmath.vector3(L.error.x + 10, self.H - L.error.y - 7, 0))
+    gui.set_position(n, vmath.vector3(self.ox + (L.error.x + 10) * self.u, self.oy - (L.error.y + 7) * self.u, 0))
   end
   text(self, "In the hall", L.heading1, { font = "title", px = 15, color = SCRIPT })
   text(self, "Add", L.heading2, { font = "title", px = 15, color = SCRIPT })
@@ -354,9 +357,20 @@ local function load_paintings(self)
   end })
 end
 
+local function set_screen(self)
+  local S = Screen.live()
+  local sig = ("%d:%d:%.4f"):format(S.w, S.h, S.dpr)
+  if sig == self.screen_sig then return false end
+  self.screen_sig = sig
+  self.screen = S
+  self.W, self.H = S.css_w, S.css_h
+  self.ox, self.oy, self.u = S.left, S.top, S.css
+  return true
+end
+
 function init(self)
   self.nodes, self.hits, self.thumbs, self.scroll, self.lists = {}, {}, {}, { 0, 0 }, {}
-  self.W, self.H = gui.get_width(), gui.get_height()
+  set_screen(self)
   self.safe_bottom = 0
   self.order = {}
   self.base = Site.base("tiny.api_base")
@@ -396,6 +410,7 @@ end
 
 function update(self, dt)
   if self.net then self.net:update(dt) end
+  if set_screen(self) then self.dirty = true end
   if self.dirty then draw(self) end
 end
 
@@ -409,7 +424,8 @@ end
 
 function on_input(self, action_id, action)
   if not self.room then return false end
-  local x, y = action.x, self.H - action.y
+  local gx, gy = Screen.press(action, self.screen)
+  local x, y = (gx - self.ox) / self.u, (self.oy - gy) / self.u
   if not self.open then
     if action_id ~= PRESS then return false end
     local h = hit_at(self, x, y)

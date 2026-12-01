@@ -27,6 +27,7 @@ local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
 local AUDIO, UI, HUD, KEEPS = "bootstrap:/audio#audio", "ui#gui", "bootstrap:/hud#hud", "ui#keeps"
+local MINIMAP = "minimap#minimap"
 local LOADING = "ui#loading"
 local ECONOMY, QUESTS = "bootstrap:/economy#economy", "bootstrap:/quests#quests"
 local TAP_PX = 12
@@ -353,6 +354,7 @@ function init(self)
   self.pointer = Pointer.new()
   self.lo, self.hi = Atelier.camera_bounds()
   msg.post("presence#presence", "join", { room = "atelier" }) -- atelier/room.ts presence.key
+  msg.post(MINIMAP, "place", { place = "atelier" }) -- the map may not be up yet; update repeats it
   msg.post("npcs#npcs", "npc_room", { room = "atelier" }) -- atelierRoomInfo
   self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
@@ -425,6 +427,14 @@ function update(self, dt)
   local fh = Camera.frustum_height(ww, wh)
   local vw = fh * ww / wh
   local t = self.t
+  -- The atelier's own minimap: the fashion area's title and rooms, following the visitor's pin.
+  -- The map instance may mount a frame after this room, so the place repeats for the first second.
+  self.map_t = (self.map_t or 0) + dt
+  if self.map_t < 1 or self.map_t >= (self.map_next or 0) then
+    msg.post(MINIMAP, "place", { place = "atelier" })
+    self.map_next = self.map_t + 2
+  end
+  msg.post(MINIMAP, "pin", { x = t.x })
   t:set_view(vw / ww, vw)
   if not self.stage then
     local count, step = Traversal.steps(dt)
@@ -455,6 +465,8 @@ function update(self, dt)
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = l.top,
     look = { kind = l.kind or "bunny", costume = l.costume, bow = l.bow } }
   Here.camera, Here.figure, Here.covered = { x = cx, y = cy, height = fh }, b, self.stage ~= nil
+  -- The chat button is part of the room's chrome: hidden while a close-up covers it (the web dims it).
+  Here.joined = self.stage == nil and Here.room ~= nil
 
   -- The keep stamps follow the visitor's drawn box, in CSS px.
   local k = self.view.k
@@ -486,6 +498,10 @@ function on_message(self, message_id, message)
     if not message.mode then
       self.stage = nil
       clear_stage(self)
+      probe("TM_ATELIER stage off")
+      -- The close-up's modal chrome hides the map and the chat too (the web dims them under its backdrop).
+      Here.joined = Here.room ~= nil
+      msg.post(MINIMAP, "cover", { on = false })
       msg.post(HUD, "cover", { on = false })
       msg.post(KEEPS, "cover", { on = false })
       self.visitor:show(true)
@@ -499,6 +515,8 @@ function on_message(self, message_id, message)
       clear_stage(self)
       build_stage(self)
       -- The visitor is the one on the podium or in the glass now (the web's room figure is under its blur).
+      Here.joined = false
+      msg.post(MINIMAP, "cover", { on = true })
       msg.post(HUD, "cover", { on = true })
       msg.post(KEEPS, "cover", { on = true })
       self.visitor:show(false)

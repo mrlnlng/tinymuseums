@@ -8,6 +8,7 @@ local Owned = require "lua.owned"
 local Session = require "main.session"
 local OutfitStore = require "main.outfit_store"
 local Keeps = require "lua.keeps"
+local Screen = require "lua.screen"
 
 local ROOM, AUDIO = "atelier#atelier", "bootstrap:/audio#audio"
 local BACK, LEFT, RIGHT, PRESS = hash("back"), hash("left"), hash("right"), hash("press")
@@ -41,10 +42,16 @@ local function node(self, anim)
   return n
 end
 
--- A rect in CSS px (y down) onto a NW-pivoted node (GUI y up).
+-- A rect in CSS px (y down) onto a NW-pivoted node (GUI y up). ClosetView and MirrorView are fixed
+-- to the window and laid out at the window's own CSS size, so on a wide window their boxes run past
+-- the 390x844 design column; every one of them is mapped through lua/screen.lua, as the HUD does.
+local function gx(self, x) return self.S.left + x * self.S.css end
+local function gy(self, y) return self.S.top - y * self.S.css end
+local function gu(self, v) return v * self.S.css end
+
 local function place(self, n, r, alpha)
-  gui.set_position(n, vmath.vector3(r.x, self.H - r.y, 0))
-  gui.set_size(n, vmath.vector3(r.w, r.h, 0))
+  gui.set_position(n, vmath.vector3(gx(self, r.x), gy(self, r.y), 0))
+  gui.set_size(n, vmath.vector3(gu(self, r.w), gu(self, r.h), 0))
   gui.set_color(n, vmath.vector4(1, 1, 1, alpha or 1))
   gui.set_enabled(n, true)
 end
@@ -53,7 +60,7 @@ local function text(self, size, color)
   local n = gui.new_text_node(vmath.vector3(), "")
   gui.set_font(n, "body")
   gui.set_pivot(n, gui.PIVOT_W)
-  gui.set_scale(n, vmath.vector3(size / 32, size / 32, 1))
+  gui.set_scale(n, vmath.vector3(size * self.S.css / 32, size * self.S.css / 32, 1))
   gui.set_color(n, color)
   self.nodes[#self.nodes + 1] = n
   return n
@@ -63,6 +70,12 @@ end
 local function wallet() return Session.wallet end
 
 local function inside(r, x, y) return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h end
+
+-- The window in CSS px: the close-ups are fixed to it, not to the 390x844 design column.
+local function sync(self)
+  self.S = Screen.live()
+  self.W, self.H = self.S.css_w, self.S.css_h
+end
 
 local function clear(self)
   for _, n in ipairs(self.nodes or {}) do gui.delete_node(n) end
@@ -131,12 +144,12 @@ local function show_closet(self)
     place(self, self.price_pill, { x = x, y = y, w = w, h = 24 })
     place(self, self.price_stamp, { x = x + 5, y = y + 5, w = 14, h = 14 })
     gui.set_text(self.price_text, tostring(price))
-    gui.set_position(self.price_text, vmath.vector3(x + 22, self.H - y - 12, 0))
+    gui.set_position(self.price_text, vmath.vector3(gx(self, x + 22), gy(self, y + 12), 0))
   end
 end
 
 local function open_closet(self, look)
-  local L = Atelier.closet(self.W, self.H)
+  local L = Atelier.closet(self.S.css_w, self.S.css_h)
   self.L = L
   self.slot = "costume"
   self.position = { costume = Wardrobe.position_of(Wardrobe.OUTFITS, look.costume or look.top),
@@ -194,6 +207,7 @@ local function tap_middle(self)
 end
 
 local function shuffle(self)
+  probe("TM_ATELIER tap shuffle")
   local dresses, tops = {}, {}
   for _, id in ipairs(Wardrobe.OUTFITS) do
     if id then if Wardrobe.layer_of(id) == "top" then tops[#tops + 1] = id else dresses[#dresses + 1] = id end end
@@ -214,6 +228,7 @@ end
 local function show_mirror(self)
   local kind = Wardrobe.kind_at(self.position)
   msg.post(ROOM, "stage", { mode = "mirror", kind = kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top, drag = self.drag, position = self.position })
+  local kept = 0
   for i, g in ipairs(self.gems) do
     local lit = Wardrobe.MIRROR_KINDS[i] == kind
     local r = self.L.gems[i]
@@ -227,12 +242,16 @@ local function show_mirror(self)
     local cx, cy = r.x + r.w / 2 + d / 2, r.y + r.h / 2 + d / 2
     local ds = 0.46 * d + 3
     place(self, dot, { x = cx + 0.14 * d - 0.46 * d - 1.5, y = cy + 0.14 * d - 0.46 * d - 1.5, w = ds, h = ds })
-    gui.set_enabled(dot, Owned.allowed_character(wallet(), Wardrobe.MIRROR_KINDS[i]))
+    local allowed = Owned.allowed_character(wallet(), Wardrobe.MIRROR_KINDS[i])
+    gui.set_enabled(dot, allowed)
+    if allowed then kept = kept + 1 end
   end
+  -- The web marks is-kept only for a character the wallet allows (free bunny and cat first).
+  probe(("TM_ATELIER mirror kept %d"):format(kept))
 end
 
 local function open_mirror(self, look)
-  local L = Atelier.mirror(self.W, self.H)
+  local L = Atelier.mirror(self.S.css_w, self.S.css_h)
   self.L = L
   self.look = look
   self.position = Wardrobe.position_of(Wardrobe.MIRROR_KINDS, look.kind)
@@ -249,8 +268,9 @@ local function open_mirror(self, look)
   if not OutfitStore.flag(HAND_KEY, true) then
     OutfitStore.set_flag(HAND_KEY, true)
     local g, d = L.glass, 0.34 * L.glass.w
-    self.hand = gui.new_pie_node(vmath.vector3(g.x + g.w / 2, self.H - (g.y + 0.52 * g.h), 0), vmath.vector3(d, d, 0))
-    gui.set_inner_radius(self.hand, d / 2 - 3)
+    self.hand = gui.new_pie_node(vmath.vector3(gx(self, g.x + g.w / 2), gy(self, g.y + 0.52 * g.h), 0),
+      vmath.vector3(gu(self, d), gu(self, d), 0))
+    gui.set_inner_radius(self.hand, gu(self, d) / 2 - gu(self, 3))
     gui.set_perimeter_vertices(self.hand, 64)
     gui.set_color(self.hand, vmath.vector4(1, 1, 1, 0))
     self.nodes[#self.nodes + 1] = self.hand
@@ -260,9 +280,43 @@ local function open_mirror(self, look)
   show_mirror(self)
 end
 
+-- A window resize while a close-up is open: the web reflows it, so lay the controls out again.
+local function relayout(self)
+  local L = self.mode == "closet" and Atelier.closet(self.W, self.H) or Atelier.mirror(self.W, self.H)
+  self.L = L
+  place(self, self.close, L.close)
+  if self.mode == "closet" then
+    for i = 1, 2 do
+      place(self, self.tabs[i], L.tabs[i])
+      local t = L.tabs[i]
+      place(self, self.tab_icons[i], { x = t.x + 19, y = t.y + 8, w = 26, h = 26 })
+    end
+    place(self, self.shuffle, L.shuffle)
+    place(self, self.done, L.done)
+    show_closet(self)
+  else
+    place(self, self.prev, L.prev)
+    place(self, self.next, L.next)
+    if self.hand then
+      local g, d = L.glass, 0.34 * L.glass.w
+      gui.set_position(self.hand, vmath.vector3(gx(self, g.x + g.w / 2), gy(self, g.y + 0.52 * g.h), 0))
+      gui.set_size(self.hand, vmath.vector3(gu(self, d), gu(self, d), 0))
+      gui.set_inner_radius(self.hand, gu(self, d) / 2 - gu(self, 3))
+    end
+    show_mirror(self)
+  end
+end
+
 -- mirror-view-tap: 1.1 s, ease-out, after 0.6 s, twice; 0.3 -> 0.45 (shown) -> 1.1 (gone).
 local HAND_EASE = Keeps.bezier(0, 0, 0.58, 1)
 function update(self, dt)
+  if self.mode then
+    local S = Screen.live()
+    if S.css_w ~= self.W or S.css_h ~= self.H then
+      self.S, self.W, self.H = S, S.css_w, S.css_h
+      relayout(self)
+    end
+  end
   if not self.hand then return end
   self.hand_t = self.hand_t + dt
   local u = self.hand_t - 0.6
@@ -290,13 +344,14 @@ local function show(self)
 end
 
 local function move(self, by)
+  probe("TM_ATELIER tap " .. (by < 0 and "prev" or "next"))
   if self.mode == "closet" then turn(self, by) else play("select"); self.position = self.position + by; self.drag = 0 end
   show(self)
 end
 
 function init(self)
   self.nodes = {}
-  self.W, self.H = gui.get_width(), gui.get_height()
+  sync(self)
 end
 
 function on_message(self, message_id, message)
@@ -304,7 +359,7 @@ function on_message(self, message_id, message)
     msg.post(".", "acquire_input_focus")
   elseif message_id == hash("open") then
     clear(self)
-    self.W, self.H = gui.get_width(), gui.get_height()
+    sync(self)
     self.mode = message.mode
     local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top }
     self.kind = look.kind
@@ -315,11 +370,12 @@ end
 
 local function tap(self, x, y)
   local L = self.L
-  if inside(L.close, x, y) then play("close"); return shut(self) end
+  if inside(L.close, x, y) then probe("TM_ATELIER tap close"); play("close"); return shut(self) end
   if self.mode == "mirror" then
     if inside(L.prev, x, y) then return move(self, -1) end
     if inside(L.next, x, y) then return move(self, 1) end
     if inside(L.reflection, x, y) then
+      probe("TM_ATELIER tap reflection")
       local kind = Wardrobe.kind_at(self.position)
       shut(self)
       msg.post(ROOM, "become", { kind = kind })
@@ -330,6 +386,7 @@ local function tap(self, x, y)
   end
   for i, s in ipairs({ "costume", "bow" }) do
     if inside(L.tabs[i], x, y) then
+      probe("TM_ATELIER tap tab " .. s)
       if self.slot ~= s then play("select") end
       self.slot = s
       return show(self)
@@ -347,6 +404,7 @@ local function tap(self, x, y)
   end
   if inside(L.shuffle, x, y) then shuffle(self); return show(self) end
   if inside(L.done, x, y) then
+    probe("TM_ATELIER tap done")
     play("close")
     local d = draft(self)
     shut(self)
@@ -354,6 +412,13 @@ local function tap(self, x, y)
     return
   end
   if not (inside(L.stage, x, y) or inside(L.wheel, x, y)) then play("close"); shut(self) end
+end
+
+-- The pointer in CSS px from the window's top-left: Screen.press takes the engine's stretched
+-- action.x/y and its fit, which the raw values do not.
+local function press_css(self, action)
+  local px, py = Screen.press(action, self.S)
+  return (px - self.S.left) / self.S.css, (self.S.top - py) / self.S.css
 end
 
 function on_input(self, action_id, action)
@@ -378,7 +443,8 @@ function on_input(self, action_id, action)
   end
   -- Any other key (Space and Up also send "jump", Enter "submit") carries no pointer: the overlay just takes it.
   if action_id ~= nil and action_id ~= PRESS then return true end
-  local x, y = action.x, self.H - action.y -- CSS px, y down
+  local x, y = press_css(self, action) -- CSS px, y down
+  if x == nil then return true end
   if action_id == PRESS and action.pressed then
     local area = self.mode == "closet" and self.L.wheel or self.L.glass
     self.press = { x = x, y = y, t = socket.gettime(), moved = false, swipe = inside(area, x, y) and x > 20 and x < self.W - 20 }

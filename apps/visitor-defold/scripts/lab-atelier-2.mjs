@@ -1,0 +1,513 @@
+// Batch B3's repeatable atelier check: the close-ups and keeps are laid out in the window's own
+// CSS pixels and hit where drawn at 1920x1080 DPR1 (mouse), 375x667 DPR2 and 390x844 DPR3 (touch).
+// For the closet, the mirror, the keep stamps and the minimap it taps the centre, then each edge
+// inset 3 px, then 10 px outside, and asserts the matching TM_ hook fires (or that nothing does).
+// It also captures web and Defold idle/closet/mirror/loading side-by-sides and checks the loading
+// curtain covers the whole window opaquely for the web's 2.8 s + 0.45 s.
+// Usage: node scripts/lab-atelier-2.mjs [bundle-dir] [out-dir]
+// ONLY=d1080,se,ph picks sizes; SKIP_WEB=1 skips the web captures.
+import { execFileSync } from 'node:child_process'
+import { createServer } from 'node:http'
+import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import sharp from '/home/shan/tiny-museum/node_modules/sharp/lib/index.js'
+import { chromium } from 'playwright'
+import { WebSocketServer } from 'ws'
+import { bootstrap, hallPage, pieceFile } from './fixture-hall.mjs'
+
+const app = fileURLToPath(new URL('..', import.meta.url))
+const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
+const out = process.argv[3] ?? join(app, 'out/parity-fix-2/T/lab')
+await mkdir(out, { recursive: true })
+const SIZES = process.env.ONLY ? process.env.ONLY.split(',') : ['d1080', 'se', 'ph']
+const VP = {
+  d1080: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
+  se: { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
+  ph: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
+}
+const TOUCH = { d1080: false, se: true, ph: true }
+const WEB = 'http://localhost:3000'
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg' }
+
+let passed = true
+let checks = 0
+const check = (ok, label, detail = '') => {
+  checks++
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${!ok && detail ? ` — ${detail}` : ''}`)
+  passed = ok && passed
+  return ok
+}
+const allLines = (P) => P.lines.map(([, t]) => t)
+const since = (P, m) => allLines(P).slice(m)
+const last = (P, re) => { let x = null; for (const t of allLines(P)) { const y = re.exec(t); if (y) x = y } return x }
+const lastSince = (P, m, re) => { let x = null; for (const t of since(P, m)) { const y = re.exec(t); if (y) x = y } return x }
+async function waitSince(P, m, re, ms = 2500) {
+  const end = Date.now() + ms
+  while (Date.now() < end) { if (lastSince(P, m, re)) return true; await P.page.waitForTimeout(60) }
+  return false
+}
+async function waitLine(P, re, ms = 2500) {
+  const end = Date.now() + ms
+  while (Date.now() < end) { if (last(P, re)) return true; await P.page.waitForTimeout(60) }
+  return false
+}
+
+// ---- fixture server: the Defold bundle, the hall, a member wearing an unkept Kiki dress ----
+const outfit = (costume) => ({ version: 3, doc: {
+  character: { v: 'bunny', at: 1 }, costume: { v: costume, at: 2 }, bow: { v: null, at: 3 }, top: { v: null, at: 0 },
+} })
+let stored = outfit('kiki')
+const wallet = { balance: 300, items: [] } // nothing kept: the Kiki dress and the character stamps show
+const puts = []
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x')
+  let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '')
+  const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  if (path === '/api/bootstrap') return res.writeHead(200, { 'content-type': 'application/json' }).end(bootstrap())
+  if (path === '/api/presence/ticket') return json(200, { ticket: 'lab-ticket', url: WS_URL, exp: Date.now() + 600000 })
+  if (path === '/api/me') return json(200, { member: { id: 'lab-member', email: 'lab@example.test' } })
+  if (path === '/api/me/slots') return json(200, { slots: stored ? { outfit: stored } : {} })
+  if (path === '/api/me/slots/outfit' && req.method === 'PUT') {
+    let body = ''
+    for await (const c of req) body += c
+    puts.push(body)
+    const input = JSON.parse(body)
+    stored = { version: input.version, doc: input.doc }
+    return json(200, stored)
+  }
+  if (path === '/api/wallet') return json(200, { ...wallet, bait: {}, today: { coin: 0, games: 0, note: 0 } })
+  if (path === '/api/wallet/claim') return json(200, { ...wallet, bait: {}, results: [] })
+  if (path === '/api/wallet/buy' && req.method === 'POST') return json(200, { ...wallet, bait: {} })
+  if (path === '/api/events') return res.writeHead(204).end()
+  if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
+  if (path.startsWith('/api/')) return res.writeHead(404).end()
+  if (path.startsWith('/pieces/')) {
+    const file = pieceFile(path)
+    if (!file) return res.writeHead(404).end()
+    return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(file))
+  }
+  if (path.endsWith('/')) path += 'index.html'
+  try {
+    const body = await readFile(join(root, path))
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(body)
+  } catch { res.writeHead(404).end() }
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+const DEFOLD = `http://127.0.0.1:${server.address().port}/`
+// A minimal presence room: the atelier's chat button is hidden when presence is off (Here.status
+// "off"), as it was in the fixture before this; the web always has the owner's presence server.
+const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+await new Promise((ok) => wss.on('listening', ok))
+const WS_URL = `ws://127.0.0.1:${wss.address().port}`
+wss.on('connection', (ws) => {
+  ws.on('error', () => {})
+  ws.send(JSON.stringify({ t: 'welcome', pid: 'lab-peer', peers: [], holds: {} }))
+})
+
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
+
+async function openPage(vp, side) {
+  const ctx = await browser.newContext({ ...VP[vp], reducedMotion: 'no-preference' })
+  const page = await ctx.newPage()
+  const P = { page, ctx, vp, lines: [] }
+  page.on('console', (m) => { const t = m.text().trim(); if (/^TM_/.test(t)) P.lines.push([Date.now(), t]) })
+  page.on('pageerror', (e) => P.lines.push([Date.now(), 'pageerror ' + e]))
+  if (side === 'web') await ctx.addInitScript(() => { const st = () => { const e = document.createElement('style'); e.textContent = 'nextjs-portal{display:none!important}'; document.documentElement.append(e) }; document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', st) : st() })
+  await page.goto(side === 'web' ? `${WEB}/museum/atelier` : DEFOLD, { waitUntil: 'domcontentloaded', timeout: 120000 })
+  return P
+}
+const rectOf = (P) => P.page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+
+async function touchTap(P, x, y) {
+  const cdp = await P.ctx.newCDPSession(P.page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  await P.page.waitForTimeout(200)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}
+async function tap(P, x, y, hold = 180) {
+  if (TOUCH[P.vp]) { await touchTap(P, x, y); return }
+  await P.page.mouse.move(x, y); await P.page.mouse.down(); await P.page.waitForTimeout(hold); await P.page.mouse.up()
+}
+const shot = async (P, name) => P.page.screenshot({ path: `${out}/${name}-${P.vp}.png` })
+
+// ---- web helpers ----
+const webCam = (P) => P.page.evaluate(() => window.__tmPerf?.snapshot().cameraX)
+function worldScreen(P, r, x, y, cam) {
+  const fh = Math.max(6.4, 3.6 / (r.w / r.h))
+  const camY = fh * (0.7766 - 0.5)
+  return { x: r.x + r.w / 2 + (x - cam) * r.h / fh, y: r.y + r.h / 2 - (y - camY) * r.h / fh }
+}
+async function webGoto(P, x) {
+  for (let i = 0; i < 6; i++) {
+    const c = await webCam(P)
+    if (typeof c !== 'number') { await P.page.waitForTimeout(500); continue }
+    if (Math.abs(c - x) < 0.25) return c
+    const key = c < x ? 'ArrowRight' : 'ArrowLeft'
+    await P.page.keyboard.down(key)
+    const t0 = Date.now()
+    while (Date.now() - t0 < 20000) {
+      const n = await webCam(P)
+      if (typeof n === 'number' && (key === 'ArrowRight' ? n >= x - 0.25 : n <= x + 0.25)) break
+      await P.page.waitForTimeout(30)
+    }
+    await P.page.keyboard.up(key)
+    await P.page.waitForTimeout(500)
+  }
+  return webCam(P)
+}
+async function webTapWorld(P, r, x, y) { const s = worldScreen(P, r, x, y, await webCam(P)); await tap(P, s.x, s.y) }
+
+// ---- Defold helpers ----
+async function defoldCam(P) {
+  const r = await rectOf(P)
+  const m = P.lines.length
+  await tap(P, r.x + r.w / 2, r.y + 40)
+  if (!(await waitSince(P, m, /^TM_TAP /, 1500))) return null
+  return Number(lastSince(P, m, /^TM_TAP (-?[\d.]+)/)[1])
+}
+async function defoldWalkTo(P, x) {
+  for (let i = 0; i < 30; i++) {
+    const c = await defoldCam(P)
+    if (c === null) return null
+    if (Math.abs(c - x) < 0.25) return c
+    const key = c < x ? 'ArrowRight' : 'ArrowLeft'
+    await P.page.keyboard.down(key)
+    await P.page.waitForTimeout(Math.min(900, 220 + Math.abs(c - x) * 200))
+    await P.page.keyboard.up(key)
+    await P.page.waitForTimeout(500)
+  }
+  return defoldCam(P)
+}
+async function defoldTapWorld(P, r, x, y) {
+  const cam = await defoldCam(P)
+  if (cam === null) return false
+  const s = worldScreen(P, r, x, y, cam)
+  await tap(P, s.x, s.y)
+  return true
+}
+async function enterAtelier(P) {
+  await waitLine(P, /^TM_RIG ready/, 30000)
+  await P.page.waitForTimeout(800)
+  await P.page.evaluate(() => { window.__tmHook = 'goto:-3.6' })
+  // The hall camera eases to its left bound after the jump; hold Left until it settles, then read it
+  // from a calibration tap's world point (the same number the atelier's camera code uses).
+  await P.page.keyboard.down('ArrowLeft')
+  await P.page.waitForTimeout(1500)
+  await P.page.keyboard.up('ArrowLeft')
+  await P.page.waitForTimeout(700)
+  const r = await rectOf(P)
+  let cam = await defoldCam(P)
+  await P.page.waitForTimeout(400)
+  cam = await defoldCam(P) ?? cam
+  check(cam !== null, 'the hall camera reads before the door tap')
+  const s = worldScreen(P, r, -3.6, 1.2, cam ?? -2.94)
+  const mark = P.lines.length
+  await tap(P, s.x, s.y)
+  check(await waitSince(P, mark, /^TM_ATELIER loading/, 12000), 'the atelier loading curtain shows after the hall door')
+  const loadingShot = await P.page.screenshot()
+  check(await waitLine(P, /^TM_ATELIER loaded/, 12000), 'the atelier loading curtain lifts once the visitor stands')
+  const lift = last(P, /TM_ATELIER curtain lift after ([\d.]+)s/)
+  await P.page.waitForTimeout(400)
+  return { loadingShot, lift: lift ? Number(lift[1]) : null }
+}
+
+// The loading curtain must cover the visible window: sample inside the canvas corners and edges.
+async function curtainOpaque(buffer) {
+  const { data, info } = await sharp(buffer).raw().toBuffer({ resolveWithObject: true })
+  const pts = [[0.05, 0.2], [0.95, 0.2], [0.05, 0.8], [0.95, 0.8], [0.1, 0.5], [0.9, 0.5]]
+  const bad = []
+  for (const [u, v] of pts) {
+    const x = Math.floor(info.width * u), y = Math.floor(info.height * v)
+    const i = (y * info.width + x) * info.channels
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
+    if (Math.abs(r - 58) > 6 || Math.abs(g - 7) > 6 || Math.abs(b - 7) > 6) bad.push(`${u},${v}=(${r},${g},${b})`)
+  }
+  return bad
+}
+
+// Pixels in a square round a page CSS point: [r,g,b] list for colour checks.
+async function pixels(P, input, cx, cy, half = 6) {
+  const dpr = VP[P.vp]?.deviceScaleFactor ?? 1
+  const { data, info } = await sharp(input).raw().toBuffer({ resolveWithObject: true })
+  const x0 = Math.max(0, Math.floor((cx - half) * dpr)), x1 = Math.min(info.width - 1, Math.ceil((cx + half) * dpr))
+  const y0 = Math.max(0, Math.floor((cy - half) * dpr)), y1 = Math.min(info.height - 1, Math.ceil((cy + half) * dpr))
+  const out = []
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = (y * info.width + x) * info.channels
+    out.push([data[i], data[i + 1], data[i + 2]])
+  }
+  return out
+}
+// Bright (pink/cream) pixels in the screen's top-right, where Home and Settings stand; the curtain
+// is #3a0707. The web's loading screen covers them too.
+async function chromePixels(buffer) {
+  const { data, info } = await sharp(buffer).raw().toBuffer({ resolveWithObject: true })
+  const x0 = Math.floor(info.width * 0.86), x1 = Math.floor(info.width * 0.98)
+  const y0 = Math.floor(info.height * 0.03), y1 = Math.floor(info.height * 0.08)
+  let n = 0
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = (y * info.width + x) * info.channels
+    if (data[i] > 120 && data[i + 1] > 60) n++
+  }
+  return n
+}
+
+// ---- controls from lua/atelier.lua, in CSS px for the live canvas size ----
+function controlRects(W, H) {
+  return JSON.parse(execFileSync(join(app, 'toolchain/luajit/bin/luajit'), ['-e', `
+package.path = "${app}?.lua;" .. package.path
+local A = require "lua.atelier"
+local c, m = A.closet(${W}, ${H}), A.mirror(${W}, ${H})
+local function r(t) return string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f}', t.x, t.y, t.w, t.h) end
+io.write('{"closet":{"close":', r(c.close), ',"tab1":', r(c.tabs[1]), ',"tab2":', r(c.tabs[2]),
+  ',"shuffle":', r(c.shuffle), ',"done":', r(c.done), '},"mirror":{"close":', r(m.close),
+  ',"prev":', r(m.prev), ',"next":', r(m.next), ',"reflection":', r(m.reflection), '}}')
+  `], { encoding: 'utf8' }))
+}
+const points = (r) => [
+  { x: r.x + r.w / 2, y: r.y + r.h / 2, label: 'centre' },
+  { x: r.x + 3, y: r.y + r.h / 2, label: 'left' },
+  { x: r.x + r.w - 3, y: r.y + r.h / 2, label: 'right' },
+  { x: r.x + r.w / 2, y: r.y + 3, label: 'top' },
+  { x: r.x + r.w / 2, y: r.y + r.h - 3, label: 'bottom' },
+]
+
+async function tapExpect(P, x, y, re, label) {
+  const m = P.lines.length
+  await tap(P, x, y)
+  const ok = await waitSince(P, m, re, 2000)
+  check(ok, label, since(P, m).slice(-3).join(' | '))
+  return ok
+}
+async function tapOutside(P, x, y, re, label) {
+  const m = P.lines.length
+  await tap(P, x, y)
+  await P.page.waitForTimeout(450)
+  check(!lastSince(P, m, re), `${label} 10 px outside`, since(P, m).slice(-3).join(' | '))
+}
+// A close-up is open if its "open" came after the room's last "stage off".
+const panelOpen = (P) => {
+  let open = false
+  for (const t of allLines(P)) { if (/^TM_ATELIER open /.test(t)) open = true; else if (t === 'TM_ATELIER stage off') open = false }
+  return open
+}
+async function esc(P) {
+  if (!panelOpen(P)) return
+  const m = P.lines.length
+  await P.page.keyboard.down('Escape')
+  await P.page.waitForTimeout(120)
+  await P.page.keyboard.up('Escape')
+  if (!(await waitSince(P, m, /^TM_ATELIER stage off/, 1500))) await P.page.waitForTimeout(300)
+}
+
+async function closetOpen(P, r) {
+  await esc(P)
+  for (let i = 0; i < 3; i++) {
+    const m = P.lines.length
+    await defoldTapWorld(P, r, 4.055, 1.4)
+    if (await waitSince(P, m, /^TM_ATELIER open closet/, 2500)) return true
+    await P.page.waitForTimeout(400)
+  }
+  return false
+}
+async function mirrorOpen(P, r) {
+  await esc(P)
+  for (let i = 0; i < 3; i++) {
+    const m = P.lines.length
+    await defoldTapWorld(P, r, 1.914, 1.13)
+    if (await waitSince(P, m, /^TM_ATELIER open mirror/, 2500)) return true
+    await P.page.waitForTimeout(400)
+  }
+  return false
+}
+
+async function defoldChecks(P) {
+  await waitLine(P, /^TM_RIG ready bunny/, 30000)
+  const chatMark = P.lines.length
+  const { loadingShot, lift } = await enterAtelier(P)
+  check(lift !== null && lift >= 2.8 && lift <= 3.4, `the curtain is held for the web's 2.8 s (lifted at ${lift}s)`)
+  await writeFile(`${out}/loading-defold-${P.vp}.png`, loadingShot)
+  const bad = await curtainOpaque(loadingShot)
+  check(bad.length === 0, 'the loading curtain is opaque over the whole window', bad.join(' '))
+  const chrome = await chromePixels(loadingShot)
+  check(chrome === 0, 'the loading curtain covers Home and Settings', `${chrome} bright pixels`)
+  check(await waitLine(P, /^TM_MAP place atelier/, 3000), 'the atelier map is mounted')
+  check(!!last(P, /^TM_MAP title The fashion area/), 'the atelier map is titled The fashion area')
+  check(await waitSince(P, chatMark, /^TM_PRESENCE open/, 6000), 'presence opens in the atelier')
+  const chat = lastSince(P, chatMark, /^TM_CHAT rect button ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
+  check(!!chat, 'the chat button is laid out in the atelier', since(P, chatMark).filter((t) => /TM_CHAT|TM_PRESENCE/.test(t)).slice(-3).join(' | '))
+  await shot(P, 'idle-defold')
+  const r = await rectOf(P)
+  const L = controlRects(r.w, r.h)
+  const pg = (q) => ({ x: r.x + q.x, y: r.y + q.y })
+  if (chat) {
+    const c = { x: Number(chat[1]), y: Number(chat[2]), w: Number(chat[3]), h: Number(chat[4]) }
+    const centre = pg({ x: c.x + c.w / 2, y: c.y + c.h / 2 })
+    const ps = await pixels(P, `${out}/idle-defold-${P.vp}.png`, centre.x, centre.y, 12)
+    check(ps.some(([rr, gg, bb]) => (rr > 150 && bb > 70) || (rr > 220 && gg > 200)), 'the chat button is drawn')
+    const m = P.lines.length
+    await tap(P, centre.x, centre.y)
+    check(await waitSince(P, m, /^TM_CHAT open/, 2500), 'a tap opens the chat panel')
+    await P.page.waitForTimeout(300)
+    await shot(P, 'chat-defold')
+    await P.page.keyboard.down('Escape'); await P.page.waitForTimeout(120); await P.page.keyboard.up('Escape')
+    check(await waitSince(P, m, /^TM_CHAT closed/, 2500), 'Escape closes the chat panel')
+  }
+  // The map's pin and its unknown hall room, from the CSS probes the map logs.
+  const pin = last(P, /^TM_MAP pin ([\d.]+) ([\d.]+)/)
+  const unk = last(P, /^TM_MAP unknown ([\d.]+) ([\d.]+)/)
+  check(!!pin && !!unk, 'the atelier map logs its pin and unknown room')
+  if (pin) {
+    const ps = await pixels(P, `${out}/idle-defold-${P.vp}.png`, r.x + Number(pin[1]), r.y + Number(pin[2]) - 9, 12)
+    check(ps.some(([rr, gg, bb]) => rr > 150 && rr > gg + 40 && bb > 80 && bb < 200), 'the minimap pin is drawn')
+  }
+  if (unk) {
+    const us = await pixels(P, `${out}/idle-defold-${P.vp}.png`, r.x + Number(unk[1]), r.y + Number(unk[2]), 4)
+    const avg = us.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0]).map((v) => v / us.length)
+    check(avg[0] < 190 && avg[1] < 160 && avg[2] < 150, 'the unknown room is dim, not cream', `avg ${avg.map((v) => v.toFixed(0)).join(',')}`)
+  }
+  await defoldWalkTo(P, 4.055)
+  check(await closetOpen(P, r), 'the wardrobe opens the closet')
+  await shot(P, 'closet-defold')
+  // The close-up covers the map: no title pixels, and a tap on its old head does not fold it.
+  const mapm = last(P, /TM_MAP rect board [\d.]+ [\d.]+ [\d.]+ [\d.]+ head ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
+  if (mapm) {
+    const head = { x: Number(mapm[1]), y: Number(mapm[2]), w: Number(mapm[3]), h: Number(mapm[4]) }
+    const ms = await pixels(P, `${out}/closet-defold-${P.vp}.png`, r.x + head.x + head.w / 2, r.y + head.y + head.h / 2, 20)
+    check(!ms.some(([rr, gg, bb]) => rr > 200 && gg > 150 && bb < 150), 'the close-up covers the minimap')
+    const mm = P.lines.length
+    await tap(P, r.x + head.x + head.w / 2, r.y + head.y + head.h / 2)
+    await P.page.waitForTimeout(500)
+    check(!lastSince(P, mm, /TM_MAP (folded|open)/), 'the covered minimap takes no taps')
+  }
+  await esc(P)
+
+  // Tab and shuffle stay open: all five points in one opening.
+  for (const [key, re] of [['tab1', /TM_ATELIER tap tab costume/], ['tab2', /TM_ATELIER tap tab bow/], ['shuffle', /TM_ATELIER tap shuffle/]]) {
+    check(await closetOpen(P, r), `closet open for ${key}`)
+    for (const p of points(L.closet[key])) { const q = pg(p); await tapExpect(P, q.x, q.y, re, key) }
+    const out = pg({ x: L.closet[key].x + L.closet[key].w + 10, y: L.closet[key].y + L.closet[key].h / 2 })
+    await tapOutside(P, out.x, out.y, re, key)
+    await esc(P)
+  }
+  // Close and Wear this shut the overlay: reopen for every point.
+  for (const [key, re] of [['close', /TM_ATELIER tap close/], ['done', /TM_ATELIER tap done/]]) {
+    for (const p of points(L.closet[key])) {
+      check(await closetOpen(P, r), `closet open for ${key} ${p.label}`)
+      const q = pg(p)
+      await tapExpect(P, q.x, q.y, re, key)
+      await esc(P)
+    }
+    check(await closetOpen(P, r), `closet open for ${key} outside`)
+    const out = key === 'close'
+      ? pg({ x: L.closet.close.x - 10, y: L.closet.close.y + L.closet.close.h / 2 })
+      : pg({ x: L.closet.done.x + L.closet.done.w + 10, y: L.closet.done.y + L.closet.done.h / 2 })
+    await tapOutside(P, out.x, out.y, re, key)
+    await esc(P)
+  }
+
+  await defoldWalkTo(P, 1.914)
+  check(await mirrorOpen(P, r), 'the mirror glass opens the mirror')
+  check(last(P, /^TM_ATELIER mirror kept /) && last(P, /^TM_ATELIER mirror kept (\d+)/)[1] === '2',
+    `the mirror marks only the two free characters kept: ${last(P, /^TM_ATELIER mirror kept .*/)?.[0]}`)
+  await shot(P, 'mirror-defold')
+  for (const [key, re] of [['prev', /TM_ATELIER tap prev/], ['next', /TM_ATELIER tap next/]]) {
+    check(await mirrorOpen(P, r), `mirror open for ${key}`)
+    for (const p of points(L.mirror[key])) { const q = pg(p); await tapExpect(P, q.x, q.y, re, key) }
+    const out = pg({ x: L.mirror[key].x + L.mirror[key].w + 10, y: L.mirror[key].y + L.mirror[key].h / 2 })
+    await tapOutside(P, out.x, out.y, re, key)
+    await esc(P)
+  }
+  for (const [key, re] of [['close', /TM_ATELIER tap close/], ['reflection', /TM_ATELIER tap reflection/]]) {
+    for (const p of points(L.mirror[key])) {
+      check(await mirrorOpen(P, r), `mirror open for ${key} ${p.label}`)
+      const q = pg(p)
+      await tapExpect(P, q.x, q.y, re, key)
+      await esc(P)
+    }
+    check(await mirrorOpen(P, r), `mirror open for ${key} outside`)
+    const out = key === 'close'
+      ? pg({ x: L.mirror.close.x - 10, y: L.mirror.close.y + L.mirror.close.h / 2 })
+      : pg({ x: L.mirror.reflection.x + L.mirror.reflection.w + 10, y: L.mirror.reflection.y + L.mirror.reflection.h / 2 })
+    await tapOutside(P, out.x, out.y, re, key)
+    await esc(P)
+  }
+
+  // The keep stamp's face centre is logged in CSS px next to the visitor.
+  await esc(P)
+  await P.page.waitForTimeout(400)
+  check(await waitLine(P, /^TM_KEEPS at /, 5000), 'the Kiki dress offers a keep stamp')
+  const ke = last(P, /^TM_KEEPS at (\d+) (\d+)/)
+  if (ke) {
+    const face = { x: Number(ke[1]) - 26, y: Number(ke[2]) - 26, w: 52, h: 52 }
+    for (const p of points(face)) { const q = pg(p); await tapExpect(P, q.x, q.y, /TM_KEEPS press/, 'keep stamp') }
+    const out = pg({ x: face.x + face.w + 10, y: face.y + face.h / 2 })
+    await tapOutside(P, out.x, out.y, /TM_KEEPS press/, 'keep stamp')
+  }
+  // The outside stamp tap can land on the mirror's world button; give a late open a chance, then shut it.
+  for (let i = 0; i < 3; i++) { await esc(P); await P.page.waitForTimeout(400) }
+
+  // The heading shrinks when folded, so each point is taken from the rect as currently drawn.
+  const mapHead = () => {
+    const m = last(P, /TM_MAP rect board [\d.]+ [\d.]+ [\d.]+ [\d.]+ head ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
+    return m ? { x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), h: Number(m[4]) } : null
+  }
+  check(!!mapHead(), 'the minimap logged its head rect')
+  await P.page.waitForTimeout(300)
+  for (const at of ['centre', 'left', 'right', 'top', 'bottom']) {
+    const head = mapHead()
+    if (!head) break
+    const p = at === 'centre' ? { x: head.x + head.w / 2, y: head.y + head.h / 2 }
+      : at === 'left' ? { x: head.x + 3, y: head.y + head.h / 2 }
+      : at === 'right' ? { x: head.x + head.w - 3, y: head.y + head.h / 2 }
+      : at === 'top' ? { x: head.x + head.w / 2, y: head.y + 3 }
+      : { x: head.x + head.w / 2, y: head.y + head.h - 3 }
+    const q = pg(p)
+    await tapExpect(P, q.x, q.y, /TM_MAP (folded|open)/, `minimap fold ${at}`)
+  }
+  const head = mapHead()
+  if (head) {
+    const out = pg({ x: head.x + head.w + 10, y: head.y + head.h / 2 })
+    await tapOutside(P, out.x, out.y, /TM_MAP (folded|open)/, 'minimap fold')
+  }
+}
+
+async function webShots(vp) {
+  const P = await openPage(vp, 'web')
+  try {
+    const loadingVisible = await P.page.waitForSelector('.atelier-loading', { timeout: 8000 }).then(() => true).catch(() => false)
+    check(loadingVisible, `web loading curtain shows (${vp})`)
+    const loading = await P.page.screenshot({ path: `${out}/loading-web-${vp}.png` })
+    const bad = await curtainOpaque(loading)
+    check(bad.length === 0, `web loading curtain opaque (${vp})`, bad.join(' '))
+    await P.page.waitForFunction(() => !document.querySelector('.atelier-loading'), null, { timeout: 30000 })
+    await P.page.waitForTimeout(600)
+    await shot(P, 'idle-web')
+    const r = await rectOf(P)
+    await webGoto(P, 4.055)
+    await webTapWorld(P, r, 4.055, 1.4)
+    const opened = await P.page.waitForSelector('.closet-view', { timeout: 5000 }).then(() => true).catch(() => false)
+    check(opened, `web closet opens (${vp})`)
+    if (opened) { await P.page.waitForTimeout(700); await shot(P, 'closet-web'); await P.page.keyboard.press('Escape'); await P.page.waitForTimeout(500) }
+    await webGoto(P, 1.914)
+    await webTapWorld(P, r, 1.914, 1.13)
+    const mirror = await P.page.waitForSelector('.mirror-view', { timeout: 5000 }).then(() => true).catch(() => false)
+    check(mirror, `web mirror opens (${vp})`)
+    if (mirror) { await P.page.waitForTimeout(700); await shot(P, 'mirror-web') }
+  } finally { await P.ctx.close() }
+}
+
+for (const vp of SIZES) {
+  console.log(`== ${vp}`)
+  if (process.env.SKIP_WEB !== '1') { try { await webShots(vp) } catch (e) { check(false, `web ${vp} ran`, String(e)) } }
+  const P = await openPage(vp, 'defold')
+  try { await defoldChecks(P) } catch (error) { check(false, `defold ${vp} ran`, String(error)) }
+  await P.ctx.close()
+}
+await browser.close()
+server.close()
+wss.close()
+console.log(passed ? `ok: ${checks} checks, screenshots in ${out}` : `FAILED: ${checks} checks`)
+if (!passed) process.exit(1)

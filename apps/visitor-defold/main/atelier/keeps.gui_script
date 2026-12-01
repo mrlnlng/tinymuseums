@@ -3,6 +3,7 @@
 -- changed), "cover" { on } (a close-up is up) and "kept" { item_id, outcome }. A stamp held to the end posts
 -- "keep" { item_id } to the room, which buys it.
 local Keeps = require "lua.keeps"
+local Screen = require "lua.screen"
 local Session = require "main.session"
 local OutfitStore = require "main.outfit_store"
 local HINT_KEY = "tm:atelier:keep-hint"
@@ -20,6 +21,11 @@ local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
+
+-- The keep stamps and purse are fixed to the window in CSS px (AtelierKeeps.tsx), so their boxes are
+-- mapped through lua/screen.lua: on a wide window they run outside the 390x844 design column.
+local function gx(self, x) return self.S.left + x * self.S.css end
+local function gy(self, y) return self.S.top - y * self.S.css end
 
 local function picture(st)
   if PICTURE[st.item_id] then return PICTURE[st.item_id] end
@@ -47,7 +53,7 @@ local function text(self, font, px, color, pivot)
   local n = gui.new_text_node(vmath.vector3(), "")
   gui.set_font(n, font)
   gui.set_pivot(n, pivot or gui.PIVOT_W)
-  gui.set_scale(n, vmath.vector3(px / 32, px / 32, 1))
+  gui.set_scale(n, vmath.vector3(px * self.S.css / 32, px * self.S.css / 32, 1))
   gui.set_color(n, color)
   self.nodes[#self.nodes + 1] = n
   return n
@@ -59,8 +65,8 @@ local function width_of(n, px)
 end
 
 local function place(self, n, r, scaled)
-  local k = scaled and 3 or 1
-  gui.set_position(n, vmath.vector3(r.x, self.H - r.y, 0))
+  local k = (scaled and 3 or 1) * self.S.css
+  gui.set_position(n, vmath.vector3(gx(self, r.x), gy(self, r.y), 0))
   gui.set_size(n, vmath.vector3(r.w * k, r.h * k, 0))
 end
 
@@ -144,6 +150,8 @@ local function build(self)
 end
 
 local function layout(self)
+  self.S = Screen.live()
+  self.W, self.H = self.S.css_w, self.S.css_h
   local covered = self.covered or not self.box
   for _, n in ipairs(self.nodes) do gui.set_enabled(n, not covered) end
   if covered then return end
@@ -154,9 +162,10 @@ local function layout(self)
     gui.set_text(self.purse.text, tostring(shown))
     local r = Keeps.purse(width_of(self.purse.text, 13))
     r.x = r.x + Keeps.shake(now - (self.purse_t0 or -10)) -- .atelier-purse.is-shaking
+    gui.set_scale(self.purse.text, vmath.vector3(13 * self.S.css / 32, 13 * self.S.css / 32, 1))
     place(self, self.purse.pill, r, true)
     place(self, self.purse.stamp, { x = r.x + 13, y = r.y + 7, w = 20, h = 20 })
-    gui.set_position(self.purse.text, vmath.vector3(r.x + 13 + 20 + 5, self.H - r.y - r.h / 2, 0))
+    gui.set_position(self.purse.text, vmath.vector3(gx(self, r.x + 13 + 20 + 5), gy(self, r.y + r.h / 2), 0))
   end
   if #self.faces == 0 then return end
   local x, y, width = Keeps.column(self.box, self.stamps, self.W)
@@ -185,15 +194,15 @@ local function layout(self)
     local function on_face(n, r) place(self, n, { x = cx + r.x * fk, y = cy + r.y * fk, w = r.w * fk, h = r.h * fk }, r.scaled) end
     on_face(f.face, { x = -36, y = -36, w = 72, h = 72 })
     tint(f.face, alpha)
-    gui.set_position(f.glow, vmath.vector3(cx, self.H - cy, 0))
-    gui.set_scale(f.glow, vmath.vector3(fk * (52 + 20 * glow) / 72, fk * (52 + 20 * glow) / 72, 1))
+    gui.set_position(f.glow, vmath.vector3(gx(self, cx), gy(self, cy), 0))
+    gui.set_scale(f.glow, vmath.vector3(fk * (52 + 20 * glow) / 72 * self.S.css, fk * (52 + 20 * glow) / 72 * self.S.css, 1))
     gui.set_color(f.glow, vmath.vector4(KEPT_FILL.x, KEPT_FILL.y, KEPT_FILL.z, 0.5 * glow * da))
     local rk, ra = 1, 1
     if f.st.state == "ready" and not holding and not cue then rk, ra = Keeps.breathe(now) end
     local nudge = cue and cue.kind == "nudge" and Keeps.nudge(since) or 0
     for _, p in ipairs({ f.track, f.fill }) do
-      gui.set_position(p, vmath.vector3(cx, self.H - cy, 0))
-      gui.set_scale(p, vmath.vector3(fk * rk, fk * rk, 1))
+      gui.set_position(p, vmath.vector3(gx(self, cx), gy(self, cy), 0))
+      gui.set_scale(p, vmath.vector3(fk * rk * self.S.css, fk * rk * self.S.css, 1))
       tint(p, alpha * ra)
     end
     local ring = Keeps.ring(f.st, holding and self.hold.fill or 0)
@@ -205,8 +214,8 @@ local function layout(self)
     for c, cap in ipairs(f.caps) do
       local a = math.rad(90 - nudge - (c == 2 and 360 * ring or 0))
       local r = 26.25 * fk * rk
-      gui.set_position(cap, vmath.vector3(cx + r * math.cos(a), self.H - cy + r * math.sin(a), 0))
-      gui.set_scale(cap, vmath.vector3(fk * rk, fk * rk, 1))
+      gui.set_position(cap, vmath.vector3(gx(self, cx + r * math.cos(a)), gy(self, cy) + r * math.sin(a), 0))
+      gui.set_scale(cap, vmath.vector3(fk * rk * self.S.css, fk * rk * self.S.css, 1))
       tint(cap, alpha * ra)
     end
     local pw = face.w * 0.64
@@ -215,16 +224,16 @@ local function layout(self)
     if f.signin then
       local tw = width_of(f.signin, 9) + 10
       on_face(f.signin_pill, { x = -tw / 2, y = face.h / 2 - 16, w = tw, h = 12, scaled = true })
-      gui.set_position(f.signin, vmath.vector3(cx, self.H - (cy + (face.h / 2 - 10) * fk), 0))
-      gui.set_scale(f.signin, vmath.vector3(9 / 32 * fk, 9 / 32 * fk, 1))
+      gui.set_position(f.signin, vmath.vector3(gx(self, cx), gy(self, cy + (face.h / 2 - 10) * fk), 0))
+      gui.set_scale(f.signin, vmath.vector3(9 * self.S.css / 32 * fk, 9 * self.S.css / 32 * fk, 1))
       on_face(f.lock, { x = face.w / 2 + 4 - 22, y = face.h / 2 + 4 - 22, w = 22, h = 22 })
       for _, n in ipairs({ f.signin_pill, f.signin, f.lock }) do tint(n, alpha) end
     end
     if f.hint then
       local hk, ha = Keeps.hint(now - self.hint_t0)
       if not hk then hk, ha = 1, 0 end
-      gui.set_position(f.hint, vmath.vector3(cx, self.H - cy, 0))
-      gui.set_scale(f.hint, vmath.vector3(fk * hk, fk * hk, 1))
+      gui.set_position(f.hint, vmath.vector3(gx(self, cx), gy(self, cy), 0))
+      gui.set_scale(f.hint, vmath.vector3(fk * hk * self.S.css, fk * hk * self.S.css, 1))
       tint(f.hint, alpha * ha)
     end
     if i == 1 and not holding then
@@ -235,8 +244,8 @@ local function layout(self)
     local pr = { x = px, y = py, w = price.w * ds, h = price.h * ds }
     place(self, f.price, pr)
     place(self, f.glyph, { x = pr.x + 5 * ds, y = pr.y + 3 * ds, w = 14 * ds, h = 14 * ds })
-    gui.set_position(f.amount, vmath.vector3(pr.x + 22 * ds, self.H - pr.y - pr.h / 2, 0))
-    gui.set_scale(f.amount, vmath.vector3(12 / 32 * ds, 12 / 32 * ds, 1))
+    gui.set_position(f.amount, vmath.vector3(gx(self, pr.x + 22 * ds), gy(self, pr.y + pr.h / 2), 0))
+    gui.set_scale(f.amount, vmath.vector3(12 * self.S.css / 32 * ds, 12 * self.S.css / 32 * ds, 1))
     for _, n in ipairs({ f.price, f.glyph, f.amount }) do tint(n, da) end
   end
 end
@@ -250,7 +259,7 @@ local function fly(self, things)
   if not b then return end
   self.flights = self.flights or {}
   for i, st in ipairs(things) do
-    local n = gui.new_box_node(vmath.vector3(), vmath.vector3(64, 64, 0))
+    local n = gui.new_box_node(vmath.vector3(), vmath.vector3(64 * self.S.css, 64 * self.S.css, 0))
     gui.set_texture(n, "atelier")
     gui.play_flipbook(n, picture(st))
     local from = { x = b.x + b.w / 2, y = b.y + b.h * (st.part == "bow" and 0.2 or 0.5) }
@@ -266,7 +275,7 @@ local function step_flights(self, dt)
     local p = math.max(0, math.min(1, f.t / 0.56))
     local e, k = FLY_PATH(p), EASE_IN(p)
     local x, y = f.from.x + (f.to.x - f.from.x) * e, f.from.y + (f.to.y - f.from.y) * e
-    gui.set_position(f.node, vmath.vector3(x, self.H - y, 0))
+    gui.set_position(f.node, vmath.vector3(gx(self, x), gy(self, y), 0))
     local s = 1 - 0.55 * k
     gui.set_scale(f.node, vmath.vector3(s, s, 1))
     gui.set_color(f.node, vmath.vector4(1, 1, 1, 1 - 0.8 * k))
@@ -286,7 +295,8 @@ local function sparkle(self)
     local angle = (i / 9) * math.pi * 2 + math.random() * 0.5
     local reach = b.h * (0.45 + math.random() * 0.2)
     local size = 14 + math.random() * 10
-    local n = gui.new_box_node(vmath.vector3(x, self.H - y, 0), vmath.vector3(size, size, 0))
+    local n = gui.new_box_node(vmath.vector3(gx(self, x), gy(self, y), 0),
+      vmath.vector3(size * self.S.css, size * self.S.css, 0))
     gui.set_texture(n, "atelier")
     gui.play_flipbook(n, "sparkle-" .. (i % 3))
     -- The web's bright burst sits over the room; additive-alpha keeps all three tints luminous as they fade.
@@ -306,7 +316,7 @@ local function step_sparkles(self, dt)
     local e = SPARKLE_EASE(p)
     local a = p < 0.25 and SPARKLE_EASE(p / 0.25) or 1 - SPARKLE_EASE((p - 0.25) / 0.75)
     local k = 0.2 + 0.8 * e
-    gui.set_position(s.node, vmath.vector3(s.x + s.dx * e, self.H - (s.y + s.dy * e), 0))
+    gui.set_position(s.node, vmath.vector3(gx(self, s.x + s.dx * e), gy(self, s.y + s.dy * e), 0))
     gui.set_scale(s.node, vmath.vector3(k, k, 1))
     gui.set_rotation(s.node, vmath.vector3(0, 0, -40 * e))
     gui.set_color(s.node, vmath.vector4(1, 1, 1, s.t < 0 and 0 or a))
@@ -317,6 +327,8 @@ end
 local function cue(self, item_id, kind) self.cue = { item_id = item_id, kind = kind, t0 = self.clock } end
 
 local function refresh(self)
+  self.S = Screen.live()
+  self.W, self.H = self.S.css_w, self.S.css_h
   self.stamps = Keeps.stamps(self.look or { kind = "bunny" }, Session.wallet)
   -- A stamp just kept stays a moment longer, so its thunk is seen before it goes.
   local jk = self.just_kept
@@ -340,7 +352,8 @@ end
 function init(self)
   self.nodes, self.faces, self.stamps, self.born = {}, {}, {}, {}
   self.clock = 0
-  self.W, self.H = gui.get_width(), gui.get_height()
+  self.S = Screen.live()
+  self.W, self.H = self.S.css_w, self.S.css_h
   gui.set_render_order(1)
   msg.post(".", "acquire_input_focus")
 end
@@ -370,13 +383,14 @@ local function prompt(self)
   gui.set_texture(self.prompt_pill, "atelier"); gui.play_flipbook(self.prompt_pill, "prompt-pill")
   gui.set_slice9(self.prompt_pill, vmath.vector4(54, 54, 54, 54)); gui.set_scale(self.prompt_pill, vmath.vector3(1 / 3, 1 / 3, 1))
   self.prompt = gui.new_text_node(vmath.vector3(), "Sign in to keep what you're wearing.")
-  gui.set_font(self.prompt, "ui"); gui.set_scale(self.prompt, vmath.vector3(15 / 32, 15 / 32, 1))
+  gui.set_font(self.prompt, "ui")
+  gui.set_scale(self.prompt, vmath.vector3(15 * self.S.css / 32, 15 * self.S.css / 32, 1))
   gui.set_color(self.prompt, vmath.vector4(0x4b / 255, 0x23 / 255, 0x11 / 255, 1))
   local w = width_of(self.prompt, 15) + 36
   local h = 18 + 18
-  gui.set_position(self.prompt_pill, vmath.vector3(self.W / 2, 32 + h / 2, 0))
-  gui.set_size(self.prompt_pill, vmath.vector3(w * 3, h * 3, 0))
-  gui.set_position(self.prompt, vmath.vector3(self.W / 2, 32 + h / 2, 0))
+  gui.set_position(self.prompt_pill, vmath.vector3(gx(self, self.W / 2), gy(self, 32 + h / 2), 0))
+  gui.set_size(self.prompt_pill, vmath.vector3(w * 3 * self.S.css, h * 3 * self.S.css, 0))
+  gui.set_position(self.prompt, vmath.vector3(gx(self, self.W / 2), gy(self, 32 + h / 2), 0))
   self.prompt_t = 2.8
 end
 
@@ -425,13 +439,21 @@ function on_message(self, message_id, message)
   end
 end
 
+-- The pointer in CSS px from the window's top-left: the stamps were laid out in those, and
+-- Screen.press maps the engine's stretched action through the fit.
+local function press_css(self, action)
+  local px, py = Screen.press(action, self.S)
+  return (px - self.S.left) / self.S.css, (self.S.top - py) / self.S.css
+end
+
 function on_input(self, action_id, action)
   if action_id ~= PRESS or self.covered or #self.faces == 0 then return false end
-  local x, y = action.x, self.H - action.y
+  local x, y = press_css(self, action)
   if action.pressed then
     for _, f in ipairs(self.faces) do
       local r = f.rect
       if r and (x - r.x - r.w / 2) ^ 2 + (y - r.y - r.h / 2) ^ 2 <= (r.w / 2) ^ 2 then
+        probe("TM_KEEPS press " .. f.st.item_id)
         if self.hint_t0 and self.clock - self.hint_t0 < 10 then self.hint_t0 = self.clock - 10 end -- setHint(false)
         if self.busy then return true end
         if f.st.state == "locked" then

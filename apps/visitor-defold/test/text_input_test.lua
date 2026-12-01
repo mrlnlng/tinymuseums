@@ -30,11 +30,16 @@ test("text input: the page's fields are made once per group and id, laid over th
   has(js, "at(e,[1.00,2.00,3.00,4.00,16.00,\"1.2\",\"#000\",\"400\"])")
   has(js, "e.value='';"); has(js, "e.focus();")
   has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:inherit;opacity:.4}')
-  -- The boxes are GUI design units; the page converts them through the frame's window and adds
-  -- the canvas's own page offset, and a resize re-places every visible field.
+  -- The boxes (and the font size and a px line-height) are GUI design units; the page converts
+  -- them through the frame's window and adds the canvas's own page offset. A unitless line-height
+  -- and "normal" scale with the font and are left alone.
   has(js, 'function tmCss(b){var f=window.__tmScreen')
   has(js, 'var p=f.toCss(b[0],844-b[1])')
-  has(js, 'b[2]/s,b[3]/s,b[4]')
+  has(js, 'b[2]/s,b[3]/s,b[4]/s,lh,b[6],b[7]')
+  has(js, "if(typeof lh==='number')lh=lh/s")
+  has(js, "/px$/.test(lh)")
+  has(js, "e.style.fontSize=q[4]+'px'")
+  has(js, "e.style.lineHeight=(typeof q[5]==='number'?q[5]+'px':q[5])")
   has(js, "var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect()")
   has(js, 'window.__tmFields["tm-gb"]={els:{"message":document.getElementById("tm-gb-message")')
   has(js, 'window.__tmFieldLay=function(){')

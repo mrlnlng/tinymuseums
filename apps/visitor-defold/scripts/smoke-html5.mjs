@@ -120,6 +120,12 @@ const server = createServer(async (req, res) => {
     const body = hallPage(req.url)
     return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end()
   }
+  // The hall reads the web page's published doors (Next's RSC payload) so their signs and guides can
+  // hang. This fixture page has no labels, but it still answers instead of 404ing the request.
+  if (path === '/museum' && req.headers.rsc) {
+    const doors = JSON.parse(await readFile(join(app, 'assets/hall-pages/epoch-33/doors.json'), 'utf8')).map((d) => ({ ...d, room: 'hall' }))
+    return res.writeHead(200, { 'content-type': 'text/x-component' }).end(`1:{"doors":${JSON.stringify(doors)}}`)
+  }
   const isPiece = path.startsWith('/pieces/')
   if (isPiece && artDelay) await new Promise((r) => setTimeout(r, artDelay))
   try {

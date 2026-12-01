@@ -30,6 +30,14 @@ const WEB_DOORS = [
 const LIVE_EPOCH = 99
 const hallRequests = []
 const requests = []
+const hallCalls = []
+let failFirstArmed = false
+let rscMode = null
+// A door list where one label and one guide are React reference strings, not words.
+const REFS_DOORS = [
+  { ...WEB_DOORS[0], label: '$undefined' },
+  { ...WEB_DOORS[1], label: 'Pond Door', guide: { npc: '$L1', lines: [] } },
+]
 
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x')
@@ -37,16 +45,38 @@ const server = createServer(async (req, res) => {
   if (path.endsWith('/')) path += 'index.html'
   const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
   const read = async () => { let b = ''; for await (const c of req) b += c; try { return JSON.parse(b) } catch { return null } }
-  requests.push({ method: req.method, url: req.url, rsc: req.headers.rsc ?? null })
+  requests.push({ method: req.method, url: req.url, rsc: req.headers.rsc ?? null, host: req.headers.host ?? '', at: Date.now() })
+  // The door payload is deliberately fetched from the API base origin (a different host alias here),
+  // so the lab server has to answer the RSC preflight and allow the cross-origin read.
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'rsc', 'access-control-allow-methods': 'GET' })
+    return res.end()
+  }
+  if (path === '/arm-first-fail') { failFirstArmed = true; return res.writeHead(204).end() }
+  if (path === '/rsc-mode') { rscMode = u.searchParams.get('mode'); return res.writeHead(204).end() }
   // GET /api/bootstrap: geometry only, as the route sends it.
   if (path === '/api/bootstrap') return json(200, JSON.parse(bootstrap()))
   // The web page's flight payload: the full published doors (label, guide). Only the doors array is used.
   if (path === '/museum' && req.headers.rsc) {
-    return res.writeHead(200, { 'content-type': 'text/x-component' }).end(`1:{"doors":${JSON.stringify(WEB_DOORS)}}`)
+    const headers = { 'content-type': 'text/x-component', 'access-control-allow-origin': '*' }
+    if (rscMode === 'truncated') {
+      rscMode = null
+      return res.writeHead(200, headers).end('1:{"doors":[{"id":"atelier","room":"hall","x":-3.6,"to":"atelier","label":"Costume Atelier"')
+    }
+    const doors = rscMode === 'refs' ? REFS_DOORS : WEB_DOORS
+    rscMode = null
+    return res.writeHead(200, headers).end(`1:{"doors":${JSON.stringify(doors)}}`)
   }
   if (path === '/api/hall') {
     hallRequests.push(req.url)
+    const after = Number(u.searchParams.get('after') ?? 0)
+    if (failFirstArmed && after === 0) {
+      failFirstArmed = false
+      hallCalls.push({ url: req.url, at: Date.now(), failed: true })
+      return res.writeHead(503, { 'content-type': 'application/json' }).end('{"error":"busy"}')
+    }
     const body = hallPage(req.url)
+    hallCalls.push({ url: req.url, at: Date.now(), failed: false })
     if (!body) return res.writeHead(400).end()
     const page = JSON.parse(body)
     page.epochId = LIVE_EPOCH
@@ -64,8 +94,9 @@ const server = createServer(async (req, res) => {
   try {
     const file = path.startsWith('/pieces/') ? pieceFile(path) : path.startsWith('/hooks/') ? join(process.env.HOOKS, path.slice(7)) : join(root, path)
     if (!file) throw new Error('not mapped')
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(await readFile(file))
-  } catch { res.writeHead(404).end() }
+    const body = await readFile(file)
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body)
+  } catch { if (!res.headersSent) res.writeHead(404).end() }
 })
 await new Promise((done) => server.listen(0, '127.0.0.1', done))
 const base = `http://127.0.0.1:${server.address().port}/`
@@ -74,13 +105,13 @@ const allLines = []
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
 let passed = true
 function check(ok, line) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); passed &&= !!ok; return ok }
-async function open(vp) {
+async function open(vp, query = '') {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.deviceScaleFactor })
   const lines = []
   const push = (t, at) => { lines.push({ t, at }); allLines.push({ t, at }) }
   page.on('console', (m) => push(m.text().trim(), Date.now()))
   page.on('pageerror', (e) => push('pageerror ' + e, Date.now()))
-  await page.goto(base, { waitUntil: 'domcontentloaded' })
+  await page.goto(base + query, { waitUntil: 'domcontentloaded' })
   const p = { page, lines, vp }
   if (!await waitFor(p, /^TM_BOOT/, 0, 30000)) throw new Error('no TM_BOOT')
   await waitFor(p, /^TM_STATS/, 0, 15000)
@@ -117,7 +148,7 @@ async function world(p) {
 }
 const worldValues = (lines) => {
   const get = (re) => lines.map((t) => re.exec(t)).find(Boolean)
-  return { camera: get(/^TM_WORLD camera (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$/), item: (key) => get(new RegExp(`^TM_WORLD item ${key} [^ ]+ (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)$`)), garland: get(/^TM_WORLD garland (\d+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$/), sign: lines.filter((t) => t.startsWith('TM_WORLD sign ')), signlabel: lines.filter((t) => t.startsWith('TM_WORLD signlabel ')), cat: (key) => get(new RegExp(`^TM_WORLD item ${key} `)) }
+  return { camera: get(/^TM_WORLD camera (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$/), item: (key) => get(new RegExp(`^TM_WORLD item ${key} [^ ]+ (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)$`)), garland: get(/^TM_WORLD garland (\d+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$/), sign: lines.filter((t) => t.startsWith('TM_WORLD sign ')), signlabel: lines.filter((t) => t.startsWith('TM_WORLD signlabel ')), cat: (key) => get(new RegExp(`^TM_WORLD item ${key} `)), pin: lines.find((t) => t.startsWith('TM_WORLD pin bowtie ')) }
 }
 const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol
 const cameraMin = (vp) => { const fh = Math.max(6.4, 3.6 / (vp.width / vp.height)); const vw = fh * vp.width / vp.height; return -4.7385 + vw / 2 }
@@ -125,9 +156,13 @@ const cameraMin = (vp) => { const fh = Math.max(6.4, 3.6 / (vp.width / vp.height
 // Static scene checks at all three viewports.
 for (const [name, vp] of Object.entries(VIEWPORTS)) {
   const p = await open(vp)
+  await waitFor(p, /^TM_RIG ready bunny/, 0, 20000)
   await goto(p, -2.94)
   const w = world(p)
   const v = worldValues((await w).lines)
+  const pin = v.pin && /^TM_WORLD pin (\S+) (\d+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(v.pin)
+  check(Boolean(pin) && near(Number(pin[3]), Number(pin[4]) + Number(pin[5]) * 0.001 * Number(pin[2]), 1e-4),
+    `${name}: the bowtie pin sits at k * Rig.depth(order) (${v.pin ?? 'no pin line'})`)
   check(!!v.camera, `${name}: the world answers with the camera bounds`)
   if (v.camera) {
     const [minX, floorMin, maxX, viewTop, visitor] = v.camera.slice(1).map(Number)
@@ -183,9 +218,19 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
 
 // The live first page, the two long titles, the plaque text, the cat's order and the door passage.
 {
-  const p = await open(VIEWPORTS.ph)
-  const epoch = await waitFor(p, /^TM_EPOCH /, 0, 20000)
-  check(!!epoch && epoch.t === `TM_EPOCH ${LIVE_EPOCH}`, `first hall page is the live epoch (${epoch?.t ?? 'none'})`)
+  const port = server.address().port
+  await fetch(`${base}arm-first-fail`)
+  const p = await open(VIEWPORTS.ph, `?doorbase=localhost:${port}`)
+  const failed = await waitFor(p, /^TM_PAGE_FAIL first 503/, 0, 20000)
+  check(!!failed, `H1: the first live page fails once (${failed?.t ?? 'none'})`)
+  const epoch = await waitFor(p, /^TM_EPOCH /, 0, 25000)
+  check(!!epoch && epoch.t === `TM_EPOCH ${LIVE_EPOCH}`, `H1: a later retry brings the live epoch (${epoch?.t ?? 'none'})`)
+  const failedAt = hallCalls.findIndex((c) => c.failed)
+  const retry = failedAt >= 0 ? hallCalls.slice(failedAt + 1).find((c) => !c.failed && /after=0(&|$)/.test(c.url)) : null
+  check(Boolean(retry) && retry.at - hallCalls[failedAt].at >= 900,
+    `H1: the first page is retried with the page backoff (${failedAt >= 0 && retry ? retry.at - hallCalls[failedAt].at : 'no retry'} ms)`)
+  check(requests.some((r) => r.url === '/museum' && r.rsc === '1' && r.host.startsWith(`localhost:${port}`)),
+    'M6: the door payload is fetched from the API base origin, not location.origin')
   check(hallRequests.length > 0 && /after=0(&|$)/.test(hallRequests[0]) && !/epoch=/.test(hallRequests[0]),
     `the first page is asked for without a bundled epoch (${hallRequests[0] ?? 'no request'})`)
   check(!hallRequests.some((u) => /epoch=33/.test(u)), 'no page is ever fetched from the bundled epoch-33')
@@ -268,6 +313,30 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
     check(cover.at >= fade.at && room.at >= cover.at && (!off || off.at >= room.at), 'the order is walk, fade, cover, next room')
   }
   await p.page.screenshot({ path: join(out, 'door-approach-ph.png') })
+  await p.page.close()
+}
+
+// M6: React reference strings in the flight payload are not labels or guides.
+{
+  const port = server.address().port
+  await fetch(`${base}rsc-mode?mode=refs`)
+  const p = await open(VIEWPORTS.ph, `?doorbase=localhost:${port}`)
+  const web = await waitFor(p, /^TM_DOORS web labels=/, 0, 15000)
+  const signLines = p.lines.map((l) => l.t).filter((t) => /^TM_SIGNS_DOORS /.test(t))
+  const labels = signLines[signLines.length - 1]
+  check(Boolean(web) && signLines.every((t) => !t.includes('$')), `M6: a $ reference is never used as a door label (${labels ?? 'none'})`)
+  check(Boolean(web) && /labels=\d+ guides=0/.test(web.t) && /Pond Door/.test(labels ?? ''),
+    `M6: a $ reference is never used as a guide, and the real label still lands (${web?.t ?? 'none'})`)
+  await p.page.close()
+}
+
+// M6: a truncated flight payload says so (instead of ending without a failure probe).
+{
+  const port = server.address().port
+  await fetch(`${base}rsc-mode?mode=truncated`)
+  const p = await open(VIEWPORTS.ph, `?doorbase=localhost:${port}`)
+  const truncated = await waitFor(p, /^TM_DOORS truncated/, 0, 15000)
+  check(!!truncated, `M6: a truncated door payload is reported (${truncated?.t ?? 'none'})`)
   await p.page.close()
 }
 

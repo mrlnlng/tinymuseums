@@ -11,6 +11,7 @@ local ChatRules = require "lua.presence_chat"
 local TextInput = require "lua.text_input"
 local Wire = require "lua.presence_wire"
 local Screen = require "lua.screen"
+local Session = require "main.session"
 
 local M = {}
 
@@ -58,7 +59,8 @@ local function text(c, font, px, color, pivot)
   local n = gui.new_text_node(vmath.vector3(), "")
   gui.set_font(n, font)
   gui.set_color(n, color)
-  gui.set_scale(n, vmath.vector3(px / FONT_PX, px / FONT_PX, 1))
+  -- px is a web CSS px; the node scale is GUI design units (the chat's boxes are placed the same way).
+  gui.set_scale(n, vmath.vector3(px * c.cs / FONT_PX, px * c.cs / FONT_PX, 1))
   gui.set_pivot(n, pivot or gui.PIVOT_W)
   c.text_nodes[#c.text_nodes + 1] = { node = n, px = px }
   return n
@@ -66,20 +68,23 @@ end
 
 local function width(c, n, s)
   local px = gui.get_scale(n).x
-  return resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), s).width * px
+  -- CSS px: the font metrics are in font units, scaled into design units, then back to CSS.
+  return resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), s).width * px / c.cs
 end
 
--- Wraps n to w CSS px; returns its height at line-height `lh` (px).
+-- Wraps n to w CSS px; returns its height at line-height `lh` (CSS px).
 local function wrap(c, n, s, w, lh)
   local px = gui.get_scale(n).x
   local font = gui.get_font_resource(gui.get_font(n))
   gui.set_text(n, s)
   gui.set_line_break(n, true)
-  gui.set_size(n, vmath.vector3(w / px, 0, 0))
+  -- The node's own units are font units; a CSS width is w * cs design units.
+  local stretch = w * c.cs / px
+  gui.set_size(n, vmath.vector3(stretch, 0, 0))
   local one = resource.get_text_metrics(font, "Ag", { leading = 1 }).height
-  local m = resource.get_text_metrics(font, s, { width = w / px, line_break = true, leading = 1 })
+  local m = resource.get_text_metrics(font, s, { width = stretch, line_break = true, leading = 1 })
   local lines = math.max(1, math.floor(m.height / one + 0.5))
-  gui.set_leading(n, lh / (one * px))
+  gui.set_leading(n, (lh * c.cs) / (one * px))
   return lines * lh
 end
 
@@ -226,11 +231,14 @@ local function layout_form(c, x0, top, cw)
     -- GUI design units: lua/text_input converts them through the frame and the canvas offset.
     -- Design-card units, x from the card's left and y down from its top (as sheets/guestboard pass).
     local box = { x = X(c, tx), y = (top + 1.5) * c.cs - c.S.oy / c.S.k, w = tw * c.cs,
-      h = (FORM_H - 3) * c.cs, px = 16, line_height = "normal", color = "#6d402e", weight = "400" }
+      h = (FORM_H - 3) * c.cs, px = 16 * c.cs, line_height = "normal", color = "#6d402e", weight = "400" }
     local sig = ("%.2f %.2f %.2f %.2f %.2f"):format(box.x, box.y, box.w, c.cs, c.H)
     if sig ~= c.field_box or c.want_focus then
       local fx, fy = Screen.gui_to_css(box.x, 844 - box.y, c.S.w, c.S.h, c.S.dpr)
-      probe(("TM_CHAT field_css %.1f %.1f %.1f %.1f"):format(fx, fy, box.w / c.cs, box.h / c.cs))
+      -- Test builds: the field's drawn size in CSS px, for scripts/lab-screen.mjs.
+      if Session.hooks then
+        probe(("TM_CHAT field_css %.1f %.1f %.1f %.1f %.2f"):format(fx, fy, box.w / c.cs, box.h / c.cs, box.px / c.cs))
+      end
       html5.run(TextInput.place_js(GROUP, FIELDS, { text = box }, c.reset, c.want_focus and "text" or nil))
       if not c.field_box then html5.run(("(function(){var e=document.getElementById(%s);if(e){e.enterKeyHint='send';e.placeholder=''}})()"):format(Wire.quote(GROUP .. "-text"))) end
       c.field_box, c.reset, c.want_focus = sig, false, false
@@ -357,6 +365,10 @@ local function sections(c, in_room, x0, cw)
     local sw = 10 + 38 + 8 + lw + 10
     local hint = Here.alone and "You won't see other visitors, and they won't see you." or "Hide other visitors, and stop showing yourself to them."
     local hh = wrap(c, c.hint, hint, cw, 14)
+    if Session.hooks then
+      local lines = math.max(1, math.floor(hh / 14 + 0.5))
+      if c.hint_lines ~= lines then c.hint_lines = lines; probe(("TM_CHAT hint cw=%.1f lines=%d"):format(cw, lines)) end
+    end
     gui.play_flipbook(c.track, Here.alone and "track-on" or "track")
     row(function(top)
       local sx = x0 + (cw - sw) / 2
@@ -455,7 +467,7 @@ function M.update(c, W, H)
   W, H = S.css_w, S.css_h
   c.W, c.H = W, H
   for _, n in ipairs(c.art_nodes) do gui.set_scale(n, vmath.vector3(c.cs / 3, c.cs / 3, 1)) end
-  for _, t in ipairs(c.text_nodes) do gui.set_scale(t.node, vmath.vector3(t.px / FONT_PX, t.px / FONT_PX, 1)) end
+  for _, t in ipairs(c.text_nodes) do gui.set_scale(t.node, vmath.vector3(t.px * c.cs / FONT_PX, t.px * c.cs / FONT_PX, 1)) end
   local joined = Here.status ~= nil and Here.status ~= "off" and (Here.joined == true)
   local in_room = Here.status == "open"
   c.in_room = in_room
@@ -577,8 +589,38 @@ local function native_typing(c, action_id, action)
   return true
 end
 
+-- The control under a press, so a release only acts when it is still on the one that was pressed
+-- (dragging off cancels, as the web's buttons do).
+local function control_at(c, action)
+  if inside(c.send, action) then return { kind = "send" } end
+  if inside(c.field, action) then return { kind = "field" } end
+  if inside(c.mute_all, action) then return { kind = "mute_all" } end
+  if inside(c.switch, action) then return { kind = "switch" } end
+  for i, p in ipairs(c.people) do
+    local pid = c.people_pids[i]
+    if pid and inside(p.button, action) then return { kind = "person", pid = pid } end
+  end
+  return { kind = "panel" }
+end
+
+local function act_control(c, control)
+  local kind = control.kind
+  if kind == "send" then M.submit(c)
+  elseif kind == "field" then focus_field(c)
+  elseif kind == "mute_all" then
+    c.chat_muted = not c.chat_muted
+    save(c)
+  elseif kind == "switch" then
+    Here.alone = not Here.alone
+    save(c)
+  elseif kind == "person" then
+    c.muted[control.pid] = not c.muted[control.pid] or nil
+  end
+end
+
 -- Presses on the button or the panel are the chat's; a press elsewhere closes the panel and goes on to
--- the room, as the web's pointerdown outside does.
+-- the room, as the web's pointerdown outside does. Controls act on release, and a release that has
+-- wandered off its control cancels; every held frame is still consumed (D2-7, D2-11).
 function M.input(c, action_id, action)
   if native_typing(c, action_id, action) then return true end
   if action_id == ENTER and action.pressed and not c.open and gui.is_enabled(c.button) then return M.open_chat(c) end
@@ -604,34 +646,30 @@ function M.input(c, action_id, action)
     if action.pressed and c.open then M.set_open(c, false) end
     return false
   end
-  if not action.pressed then
-    c.press = nil
+  if action.pressed then
+    c.press = { button = on_button, control = on_button and nil or control_at(c, action) }
     return true
   end
-  c.press = true
-  if on_button then
-    c.said_note = nil
-    M.set_open(c, not c.open)
-  elseif inside(c.send, action) then M.submit(c)
-  elseif inside(c.field, action) then focus_field(c)
-  elseif inside(c.mute_all, action) then
-    c.chat_muted = not c.chat_muted
-    save(c)
-  elseif inside(c.switch, action) then
-    Here.alone = not Here.alone
-    save(c)
-  else
-    local hit_person = false
-    for i, p in ipairs(c.people) do
-      local pid = c.people_pids[i]
-      if pid and inside(p.button, action) then
-        c.muted[pid] = not c.muted[pid] or nil
-        hit_person = true
-        break
-      end
+  -- Held frames are consumed; only the release acts.
+  if not action.released then return c.press ~= nil end
+  local was = c.press
+  c.press = nil
+  if not was then return true end
+  if was.button then
+    if on_button then
+      c.said_note = nil
+      M.set_open(c, not c.open)
     end
+    return true
+  end
+  if not on_panel then return true end -- dragged off the panel: cancel
+  local now = control_at(c, action)
+  if now.kind == was.control.kind and (now.kind ~= "person" or now.pid == was.control.pid) then
+    act_control(c, now)
+  elseif was.control.kind == "panel" and not html5 and c.focus then
     -- A press elsewhere on the panel puts an installed app's keyboard away.
-    if not hit_person and not html5 and c.focus then c.focus = false; c.typing = false; gui.hide_keyboard() end
+    c.focus, c.typing = false, false
+    gui.hide_keyboard()
   end
   return true
 end

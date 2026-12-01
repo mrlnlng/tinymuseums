@@ -111,9 +111,9 @@ test("screen: a press reads screen_x/screen_y and falls back to the stretched ac
     local win = { w = w, h = h, dpr = c.dpr }
     local ax, ay = S.press({ screen_x = sx, screen_y = sy }, win)
     near(ax, gx, 1e-9); near(ay, gy, 1e-9)
-    -- action.x is screen_x stretched to 390 / w; action.y is from the top, so 844 - sy is
-    -- the stretched distance up from the bottom.
-    local bx, by = S.press({ x = sx * 390 / w, y = (h - sy) * 844 / h }, win)
+    -- action.x is screen_x stretched to 390 / w; action.y is the same point stretched to 844 / h
+    -- and, like screen_y, runs up from the bottom.
+    local bx, by = S.press({ x = sx * 390 / w, y = sy * 844 / h }, win)
     near(bx, gx, 1e-9); near(by, gy, 1e-9)
   end
 end)

@@ -105,22 +105,27 @@ local WHITE = vmath.vector4(1, 1, 1, 1)
 local function acquire(self, name, index, factory_id, image, x, y, z, w, h, flip, tint)
   local pool = self[name]
   local e = pool[index]
+  if e and not go.exists(e.id) then pool[index], e = nil, nil end
   if not e then
     local id = factory.create(factory_id, vmath.vector3(x, y, z))
     if not id then return nil end
     e = { id = id, url = msg.url(nil, id, "sprite"), on = true }
     pool[index] = e
-  elseif not e.on then
-    msg.post(e.id, "enable")
-    e.on = true
   end
+  -- A pooled slot is shared by every redraw. Decor's work animation disables an item's extras and
+  -- turns the item itself; a reused entry must come back enabled and upright, whatever its last use.
+  msg.post(e.id, "enable")
+  e.on = true
   go.set_position(vmath.vector3(x, y, z), e.id)
   -- A failed factory create leaves the game object without its sprite; keep the script alive and let
-  -- the caller decide (sync_tiles drops such a tile instead of retrying it every frame).
+  -- the caller decide. Drop the broken entry so a later redraw can create a fresh one.
   if not pcall(go.set, e.url, "size", vmath.vector3(w, h, 0)) then
-    if e.on then msg.post(e.id, "disable"); e.on = false end
+    msg.post(e.id, "disable")
+    go.delete(e.id)
+    pool[index] = nil
     return nil
   end
+  go.set_rotation(vmath.quat(), e.id)
   sprite.play_flipbook(e.url, image)
   sprite.set_hflip(e.url, flip == true)
   go.set(e.url, "tint", tint or WHITE)
@@ -133,6 +138,26 @@ local function release(self, name, used)
   for i = used + 1, #pool do
     local e = pool[i]
     if e and e.on then msg.post(e.id, "disable"); e.on = false end
+  end
+end
+
+-- The pool entry for a game object id, if it has one.
+local function part_of(self, id)
+  for _, name in ipairs({ "thing_pool", "glow_pool" }) do
+    for _, e in ipairs(self[name] or {}) do
+      if e and e.id == id then return e end
+    end
+  end
+end
+
+-- Decor's work and hide toggles a part by id; route them here so the pool's own `on` follows the
+-- sprite, and acquire can tell when a reused entry needs enabling.
+local function enable_part(self, id, on)
+  local e = part_of(self, id)
+  if e then
+    if on ~= e.on then msg.post(e.id, on and "enable" or "disable"); e.on = on end
+  else
+    msg.post(id, on and "enable" or "disable")
   end
 end
 
@@ -176,6 +201,23 @@ local function show_arrangement(self)
     end
   end
   release(self, "thing_pool", slot)
+  -- Test builds: every extra the redraw kept was re-enabled, and every reused main is upright. A
+  -- build job disables its item's extras and turns it; the next redraw must restore both.
+  if Session.hooks then
+    local parts, bad = 0, {}
+    for _, it in ipairs(self.items) do
+      if not it.cover and it.go then
+        local q = go.get_rotation(it.go)
+        if q.x ~= 0 or q.y ~= 0 or q.z ~= 0 or q.w ~= 1 then bad[#bad + 1] = it.id .. ":rot" end
+        for k = 2, #(it.extras or {}) do
+          parts = parts + 1
+          local e = part_of(self, it.extras[k])
+          if not (e and e.on) then bad[#bad + 1] = it.id .. ":" .. k end
+        end
+      end
+    end
+    probe(("TM_ROOM parts items=%d parts=%d bad=%d %s"):format(#self.items, parts, #bad, table.concat(bad, "|")))
+  end
   self.strips = Room.backdrop(self.arrangement, self.width, image_size)
   paint_shade(self)
   build_atmosphere(self)
@@ -297,7 +339,8 @@ end
 -- Backdrop and wear tiles near the camera. A tile that stays in view keeps its instance; one that
 -- leaves goes back to a free list (disabled) and is reused for a new column instead of being deleted.
 local function tile_key(strip, t)
-  return ("%s|%.4f|%.4f|%.4f|%.4f|%d:%d"):format(strip.image, strip.tile_w, strip.bottom, strip.top, strip.z, t.col, t.row)
+  -- The strip's identity matters: two wear covers can share an image, size and z.
+  return ("%s|%s|%.4f|%.4f|%.4f|%.4f|%.4f|%d:%d"):format(strip.id or "-", strip.image, strip.tile_w, strip.bottom, strip.top, strip.z, t.h or 0, t.col, t.row)
 end
 
 local function sync_tiles(self, cx)
@@ -305,7 +348,16 @@ local function sync_tiles(self, cx)
   self.tile_live = live
   local free = self.tile_free
   local used = {}
+  local wanted = 0
+  -- Test builds: ?tilefail=free turns the "stop trying" flag on once a freed slot exists, so the lab
+  -- can prove the next new column still reuses it instead of leaving a blank column.
+  if Session.hooks and self.tile_fail_mode == "free" and #free > 0 and not self.tile_fail_free_done then
+    self.tile_fail_free_done = true
+    self.tile_failed = true
+    probe("TM_ROOM tilefail free")
+  end
   local function take(strip, t, cover)
+    wanted = wanted + 1
     local key = tile_key(strip, t)
     local e = live[key]
     if e and not go.exists(e.id) then live[key], e = nil, nil end
@@ -314,29 +366,34 @@ local function sync_tiles(self, cx)
       if cover then cover.tiles[key] = e.id end
       return
     end
-    if self.tile_failed then return end
-    if not e then
-      repeat e = table.remove(free) until not e or go.exists(e.id)
-      if not e then
-        local id = factory.create("#things", vmath.vector3(t.x, t.y, strip.z))
-        e = id and { id = id, url = msg.url(nil, id, "sprite"), on = true } or nil
-      elseif not e.on then
-        msg.post(e.id, "enable")
-        e.on = true
-      end
-      if not e then return end
-      go.set_position(vmath.vector3(t.x, t.y, strip.z), e.id)
-      -- If the factory could not give this game object a sprite (the buffer is full), stop trying
-      -- tiles this frame; the previous ones stay drawn rather than logging an error per column.
-      if not pcall(go.set, e.url, "size", vmath.vector3(t.w, t.h, 0)) then
-        self.tile_failed = true
-        if e.on then msg.post(e.id, "disable"); e.on = false end
-        return
-      end
-      sprite.play_flipbook(e.url, strip.image)
-      sprite.set_hflip(e.url, false)
-      go.set(e.url, "tint", WHITE)
+    -- A freed slot is always tried first: a failed factory create only stops new creations, not
+    -- panning into the slots already allocated.
+    repeat e = table.remove(free) until not e or go.exists(e.id)
+    if e then
+      self.tile_reused = (self.tile_reused or 0) + 1
+      if not e.on then msg.post(e.id, "enable"); e.on = true end
+    else
+      if self.tile_failed then return end
+      local id = factory.create("#things", vmath.vector3(t.x, t.y, strip.z))
+      if not id then self.tile_failed = true; return end
+      self.tile_created = (self.tile_created or 0) + 1
+      e = { id = id, url = msg.url(nil, id, "sprite"), on = true }
     end
+    go.set_position(vmath.vector3(t.x, t.y, strip.z), e.id)
+    -- If the factory could not give this game object a sprite (the buffer is full), delete the broken
+    -- game object (do not orphan it) and stop trying new ones this frame; freed slots still work.
+    local forced = self.tile_fail_mode == "create" and not self.tile_fail_create_done
+    if forced then self.tile_fail_create_done = true end
+    if forced or not pcall(go.set, e.url, "size", vmath.vector3(t.w, t.h, 0)) then
+      self.tile_failed = true
+      self.tile_deleted = (self.tile_deleted or 0) + 1
+      go.delete(e.id)
+      if forced then probe("TM_ROOM tilefail create") end
+      return
+    end
+    sprite.play_flipbook(e.url, strip.image)
+    sprite.set_hflip(e.url, false)
+    go.set(e.url, "tint", WHITE)
     used[key] = e
     if cover then cover.tiles[key] = e.id end
   end
@@ -351,6 +408,19 @@ local function sync_tiles(self, cx)
     if not used[key] then
       if e.on then msg.post(e.id, "disable"); e.on = false end
       free[#free + 1] = e
+    end
+  end
+  if Session.hooks then
+    local live_n = 0
+    for _ in pairs(used) do live_n = live_n + 1 end
+    local free_n = 0
+    for _, e in ipairs(free) do if e and go.exists(e.id) then free_n = free_n + 1 end end
+    -- Created tiles live in `used` or `free`; anything else is a failed creation that was not deleted.
+    local orphan = (self.tile_created or 0) - (self.tile_deleted or 0) - live_n - free_n
+    local sig = ("%d/%d/%d/%d/%d/%s"):format(live_n, wanted, free_n, orphan, self.tile_reused or 0, tostring(self.tile_failed))
+    if sig ~= self.tile_sig then
+      self.tile_sig = sig
+      probe(("TM_ROOM tiles live=%d wanted=%d free=%d orphan=%d reused=%d failed=%s"):format(live_n, wanted, free_n, orphan, self.tile_reused or 0, tostring(self.tile_failed)))
     end
   end
   self.tile_live = used
@@ -537,6 +607,13 @@ function init(self)
   self.mote_drift, self.random_seed = Room.drift(3, Room.AIR_MOTES)
   self.spawn = spawn
   self.redraw = function() show_arrangement(self) end
+  self.enable_part = function(id, on) return enable_part(self, id, on) end
+  -- Test builds: ?tilefail=create|free makes a tile creation fail once, for scripts/lab-room-pool.mjs.
+  if Session.hooks then
+    local mode = html5 and html5.run("new URLSearchParams(location.search).get('tilefail')||''") or ""
+    self.tile_fail_mode = mode ~= "" and mode or nil
+    self.tile_created, self.tile_deleted, self.tile_reused = 0, 0, 0
+  end
   self.api_base = Site.base("tiny.api_base")
   if self.api_base then load_room(self) else probe("TM_PERSONAL fail no api") end
   -- personal/room.ts clearColor: below the floor (a lowered desktop view) is cream, not the game's maroon.

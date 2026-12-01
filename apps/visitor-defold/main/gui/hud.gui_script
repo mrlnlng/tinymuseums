@@ -18,6 +18,7 @@ local TRACK_X, TRACK_W = Settings.TRACK_X, Settings.TRACK_W
 local HASH = { PRESS = hash("press"), BACK = hash("back") }
 
 local function probe(line)
+  if not Session.hooks then return end
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
@@ -49,7 +50,7 @@ end
 local function layout(self)
   local S = Screen.live()
   self.screen = S
-  local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  local sig = ("%d %d %.3f %s"):format(S.w, S.h, S.dpr, tostring(S.phone))
   if sig ~= self.screen_sig then
     self.screen_sig = sig
     probe(("TM_HUD screen %dx%d dpr=%.2f fit=%.4f scale=%.4f css=%.4f phone=%s"):format(S.w, S.h, S.dpr, S.k, S.scale, S.css, tostring(S.phone)))
@@ -298,7 +299,9 @@ function on_input(self, action_id, action)
       self.dragging_volume, self.press = false, nil
       return true
     end
-    if action.pressed or action_id == nil then
+    -- A held press keeps arriving as action_id "press" with pressed and released both false: keep
+    -- dragging on those frames too, not only on pointer-move (nil) frames.
+    if action_id == HASH.PRESS or action_id == nil then
       on_volume(self, Screen.press(action))
       return true
     end

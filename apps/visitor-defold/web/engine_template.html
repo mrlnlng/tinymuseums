@@ -180,6 +180,9 @@
 				window.__tmScreen = {
 					w: w, h: h, cssW: cssW, cssH: cssH, dpr: sx, k: k, ox: ox, oy: oy,
 					scale: scale, clamped: Math.min(scale, widthFit),
+					// The shell owns the media-query bucket (it sees the browser window, not the framed
+					// canvas); lua/screen.lua reads this instead of re-deriving it from the canvas.
+					phone: phone(),
 					// GUI design units (y up from the bottom) to canvas CSS px (y down from the top).
 					toCss: function (gx, gy) {
 						return [(ox + gx * k) / sx, (oy + (DESIGN_H - gy) * k) / sy];

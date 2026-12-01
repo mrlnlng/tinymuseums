@@ -92,7 +92,8 @@ local function stable_css(w, h, dpr)
     pending_w, pending_h = nil, nil
     return stable_w, stable_h
   end
-  local now = os.clock()
+  -- Wall time, not CPU time: a browser can spend a whole resize inside one frame's CPU slice.
+  local now = socket and socket.gettime and socket.gettime() or os.clock()
   if pending_w and math.abs(cw - pending_w) <= 0.01 and math.abs(ch - pending_h) <= 0.01
     and now - pending_t >= 0.025 then
     stable_w, stable_h, pending_w, pending_h = cw, ch, nil, nil
@@ -102,6 +103,22 @@ local function stable_css(w, h, dpr)
     pending_w, pending_h, pending_t = cw, ch, now
   end
   return stable_w, stable_h
+end
+
+-- The shell's phone bucket, published in window.__tmScreen by web/engine_template.html. The shell
+-- owns the media-query decision (it sees window.innerWidth/innerHeight, not the framed canvas), so
+-- Lua must not re-derive it from the canvas CSS size. Asked again when the canvas size changes.
+local shell_phone, shell_phone_sig
+local function published_phone(w, h)
+  if not html5 then return nil end
+  local sig = w .. "x" .. h
+  -- The template publishes __tmScreen after the engine's first frame; retry until it is there.
+  if sig ~= shell_phone_sig or shell_phone == nil then
+    local ok, v = pcall(html5.run, "(window.__tmScreen&&window.__tmScreen.phone)?'1':'0'")
+    if ok then shell_phone = v == "1" end
+    if shell_phone ~= nil then shell_phone_sig = sig end
+  end
+  return shell_phone
 end
 
 -- The live window: physical size, DPR, fit/offset, CSS size, design edges, CSS scale and the
@@ -121,13 +138,15 @@ function M.live()
   local css_w, css_h = stable_css(w, h, dpr)
   -- The pixel ratio the canvas actually has (physical / CSS), not the one the engine has announced.
   local effective = w / css_w
+  local shell = published_phone(w, h)
   return {
     w = w, h = h, dpr = dpr, k = k, ox = ox, oy = oy,
     css_w = css_w, css_h = css_h,
     left = left, right = right, bottom = bottom, top = top,
     scale = math.min(effective / k, w / (M.DESIGN_W * k), h / (M.DESIGN_H * k)), -- 390x844 card
     css = effective / k, -- exact: layout and sizes use this so the web's CSS px match
-    phone = M.phone(css_w, css_h, M.coarse()),
+    -- The shell's answer when it publishes one; the pure rule is the test/installed-app fallback.
+    phone = shell == nil and M.phone(css_w, css_h, M.coarse()) or shell,
   }
 end
 
@@ -137,8 +156,8 @@ function M.press(action, screen)
   local s = screen or M.live()
   local sx, sy = action.screen_x, action.screen_y
   if sx == nil and action.x ~= nil then sx = action.x * s.w / M.DESIGN_W end
-  -- action.y is stretched from the top; screen_y is up from the bottom.
-  if sy == nil and action.y ~= nil then sy = s.h - action.y * s.h / M.DESIGN_H end
+  -- action.y is stretched 0..DESIGN_H up from the bottom, like action.screen_y.
+  if sy == nil and action.y ~= nil then sy = action.y * s.h / M.DESIGN_H end
   return M.to_gui(sx or 0, sy or 0, s.w, s.h)
 end
 

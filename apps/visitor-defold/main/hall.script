@@ -73,6 +73,9 @@ local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
+-- Probes added for the labs: test builds only (Session.hooks), so a release build logs nothing.
+local function hprobe(self, line) if self.hooks then probe(line) end end
+
 local function ms(from, to) return math.floor((to - from) * 1000 + 0.5) end
 
 -- Sprites are SIZE_MODE_MANUAL, so their size is set in world units and the @2x art's pixels never matter.
@@ -227,10 +230,14 @@ local function request_first_page(self)
     if room_gen ~= Session.gen then return end
     local ok, page = pcall(json.decode, response.response or "")
     if response.status ~= 200 or not ok or type(page) ~= "table" then
+      -- A first page that never lands used to end paging for the visit: retry with the next page's
+      -- backoff (500 ms doubling, capped at 10 s) while the bundled epoch stands in.
       self.first_page = nil
-      self.first_retry_at = socket.gettime() + 0.5
+      self.first_failures = (self.first_failures or 0) + 1
+      self.first_retry_at = socket.gettime() + Net.page_retry_delay(self.first_failures)
       return probe(("TM_PAGE_FAIL first %s"):format(tostring(response.status)))
     end
+    self.first_failures, self.first_retry_at = 0, nil
     if h.epoch ~= page.epochId then
       -- A different epoch than the bundled page: start over, so no bundled slot or coin survives.
       h.slots, h.next_index, h.epoch, h.coin = {}, 0, nil, nil
@@ -238,8 +245,11 @@ local function request_first_page(self)
     end
     self.first_page = "live"
     h:add_page(page)
+    -- ?paintings=N is a whole stretched hall in a test build; the live page must not start paging
+    -- over its slots.
+    if self.stretched then h.next_index = nil end
     rebuild(self)
-    probe(("TM_EPOCH %s"):format(tostring(page.epochId)))
+    hprobe(self, ("TM_EPOCH %s"):format(tostring(page.epochId)))
     probe(("TM_PAGE %d slots=%d total=%.2f"):format(0, #h:known(), self.layout.totalLength))
   end)
 end
@@ -247,6 +257,12 @@ end
 -- GET /api/bootstrap sends a door's geometry only; its sign and guide are on the web page's own door
 -- data. Read that page's published doors (Next's flight payload) so the guide stands and the sign hangs,
 -- without asking the web app to change.
+-- A string the page published as data, not one of React's reference strings ("$undefined", "$L1",
+-- "$$..."), which look like labels to a plain JSON reader.
+local function real(v)
+  return type(v) == "string" and v ~= "" and v:sub(1, 1) ~= "$"
+end
+
 local function merge_web_doors(self, full)
   local by_id = {}
   for _, d in ipairs(self.hall.door_defs) do if type(d.id) == "string" then by_id[d.id] = d end end
@@ -254,18 +270,32 @@ local function merge_web_doors(self, full)
   for _, d in ipairs(full) do
     local door = by_id[d.id]
     if door and d.room == "hall" then
-      if type(d.label) == "string" and d.label ~= "" and (door.label_fallback or type(door.label) ~= "string" or door.label == "") then
+      if real(d.label) and (door.label_fallback or type(door.label) ~= "string" or door.label == "") then
         door.label, door.label_fallback = d.label, nil
         labels = labels + 1
       end
-      if door.guide == nil and type(d.guide) == "table" and type(d.guide.npc) == "string" then
+      if door.guide == nil and type(d.guide) == "table" and real(d.guide.npc) then
         door.guide = d.guide
         guides = guides + 1
       end
     end
   end
-  probe(("TM_DOORS web labels=%d guides=%d"):format(labels, guides))
+  hprobe(self, ("TM_DOORS web labels=%d guides=%d"):format(labels, guides))
   return labels + guides > 0
+end
+
+-- The API base's origin (scheme://host[:port]): the game may be served apart from the web app.
+-- Test builds may point just the door payload at another origin (?doorbase=) to prove it.
+local function door_origin(self)
+  local b = self.api_base
+  if html5 and self.hooks then
+    local ok, over = pcall(html5.run, "new URLSearchParams(location.search).get('doorbase')||''")
+    if ok and over ~= "" then
+      if not over:match("^https?://") then over = "http://" .. over end
+      b = over
+    end
+  end
+  return b and b:match("^(https?://[^/]+)")
 end
 
 local function load_web_doors(self)
@@ -273,10 +303,10 @@ local function load_web_doors(self)
   local room_gen = Session.gen
   http.request(self.origin .. "/museum", "GET", function(_, _, response)
     if room_gen ~= Session.gen then return end
-    if response.status ~= 200 then return probe("TM_DOORS web none " .. tostring(response.status)) end
+    if response.status ~= 200 then return hprobe(self, "TM_DOORS web none " .. tostring(response.status)) end
     local body = response.response or ""
     local _, at = body:find('"doors":%[')
-    if not at then return probe("TM_DOORS no payload") end
+    if not at then return hprobe(self, "TM_DOORS no payload") end
     local depth, in_string, escaped = 0, false, false
     for i = at, #body do
       local c = body:sub(i, i)
@@ -294,12 +324,14 @@ local function load_web_doors(self)
             self.web_doors = full
             if merge_web_doors(self, full) then rebuild(self) end
           else
-            probe("TM_DOORS bad payload")
+            hprobe(self, "TM_DOORS bad payload")
           end
           return
         end
       end
     end
+    -- The payload ended before its doors array did (a truncated flight response).
+    hprobe(self, "TM_DOORS truncated")
   end, { ["RSC"] = "1" })
 end
 
@@ -463,7 +495,7 @@ local function rig_loaded(self, kind, ids)
     for i, name in ipairs(pin.chain) do chain[i] = model.get_go(self.rig_model, name) end
     self.pins[#self.pins + 1] = { name = pin.name, id = id, url = url, bone = model.get_go(self.rig_model, pin.bone), chain = chain,
       q = vmath.quat(pin.q[1], pin.q[2], pin.q[3], pin.q[4]), at = vmath.vector3(pin.x, pin.y, pin.z),
-      knot = vmath.vector3(pin.knot[1], pin.knot[2], pin.knot[3]) }
+      knot = vmath.vector3(pin.knot[1], pin.knot[2], pin.knot[3]), order = pin.order }
   end
   msg.post("bunny#sprite", "disable")
   apply_outfit(self)
@@ -575,6 +607,7 @@ local function pose_rig(self, dt, t, b)
   self.rig_anim = Figure.play(self.rig_anim, m, r, dt, RIGS[self.rig_kind].clips)
   local sx, sy, lift = Rig.pose(r, spec)
   local k, feet, center = Rig.place(spec, b.height)
+  self.rig_k = k
   go.set_position(vmath.vector3(-k * sx * center, -b.height / 2 - k * feet + k * lift, 0), self.rig_go)
   -- Defold refuses a negative scale; rig.ts's mirroring (scale.x < 0) is done in the painted shader.
   go.set_scale(vmath.vector3(k * math.abs(sx), k * sy, k), self.rig_go)
@@ -599,7 +632,8 @@ local function pose_rig(self, dt, t, b)
     local q = go.get_world_rotation(p.bone) * vmath.quat_rotation_z(turn) * p.q
     local s = go.get_world_scale(p.bone)
     if sx < 0 then at.x = 2 * ox - at.x; q = vmath.quat(q.x, -q.y, -q.z, q.w) end
-    go.set_position(vmath.vector3(at.x, at.y, b.z + 0.01), p.id)
+    -- The web's draw order (rig.ts), as figure.lua and walker.lua already do: k design units per order.
+    go.set_position(vmath.vector3(at.x, at.y, b.z + k * Rig.depth(p.order or 0)), p.id)
     go.set_rotation(q, p.id)
     go.set_scale(vmath.vector3(math.abs(s.x), math.abs(s.y), 1), p.id)
     sprite.set_hflip(p.url, sx < 0)
@@ -610,19 +644,22 @@ end
 -- room-passage.ts leave: the visitor walks to the doorway with the camera following, then the room
 -- controller's 0.45 s dip covers the change (main/rooms.script). door_x is the door's foot.
 local function leave_door(self, to, door_x)
-  if self.passage or type(door_x) ~= "number" then return end
-  if not (Session.rooms and Session.rooms[to]) then return probe("TM_DOOR " .. to .. " shut") end
+  if self.passage or type(door_x) ~= "number" then return false end
+  if not (Session.rooms and Session.rooms[to]) then probe("TM_DOOR " .. to .. " shut") return false end
   play("click")
   Visit.track("stairs")
   self.passage = { phase = "approach", to = to, x = door_x }
   self.t:hold(door_x, true)
-  probe(("TM_PASSAGE approach %s %.2f %.2f"):format(to, door_x, self.t.x))
+  hprobe(self, ("TM_PASSAGE approach %s %.2f %.2f"):format(to, door_x, self.t.x))
+  return true
 end
 
 -- Leaves through a door already known only by its destination (a guide's offer): find its foot.
 local function leave_door_to(self, to)
   for _, d in ipairs(self.hall.door_defs) do if d.to == to then return leave_door(self, to, d.x) end end
-  for _, it in ipairs(fixture.items) do if it.name == "door" then return leave_door(self, to, it.x) end end
+  -- The lobby fixture door has no destination of its own: never walk to a door for another room.
+  for _, it in ipairs(fixture.items) do if it.name == "door" and it.to == to then return leave_door(self, to, it.x) end end
+  return false
 end
 
 -- room-passage.ts update: reached the door, or the visitor took the camera back (a press cancels).
@@ -634,15 +671,15 @@ local function passage_step(self, dt)
     if not t.following then
       self.passage = nil
       t:hold(nil)
-      return probe("TM_PASSAGE cancel")
+      return hprobe(self, "TM_PASSAGE cancel")
     end
     if t:is_held() then
       t:hold(p.x, false)
       self.passage = { phase = "parked", to = p.to }
-      probe("TM_PASSAGE reach " .. p.to)
+      hprobe(self, "TM_PASSAGE reach " .. p.to)
       probe("TM_DOOR " .. p.to .. " enter")
       Session.enter(p.to)
-      probe("TM_PASSAGE fade " .. p.to)
+      hprobe(self, "TM_PASSAGE fade " .. p.to)
     end
   end
 end
@@ -840,7 +877,9 @@ local function start(self)
   -- The camera window reaches past the floor at the entrance (room.ts cameraBounds.minX); walking stays
   -- on the floor at self.min_x.
   self.camera_min_x = Hall.camera_min_x()
-  self.origin = html5 and html5.run("location.origin") or nil
+  -- Where the page is served from, derived from the API base (not location.origin: the two can be
+  -- different hosts when the game is hosted apart from the web app). Set when the base is known.
+  self.origin = nil
   self.first_page, self.first_retry_at = nil, nil
   self.garland = {}
   self.bunny = fixture.bunny
@@ -880,6 +919,7 @@ local function start(self)
   -- ?paintings=N repeats the first page in test and debug builds (Museum.tsx stretchedForTesting).
   local asked = html5 and (Session.hooks or sys.get_engine_info().is_debug) and html5.run("new URLSearchParams(location.search).get('paintings')||''") or nil
   local first = Hall.stretched(load_json(BUNDLED .. "after-0.json"), asked)
+  self.stretched = asked and first.totalSlots == tonumber(asked) or nil
   self.hall:add_page(first)
   if asked and first.totalSlots == tonumber(asked) then probe("TM_PAINTINGS " .. asked) end
   rebuild(self)
@@ -958,13 +998,15 @@ function update(self, dt)
   if self.frames == 2 then
     self.art_base = base("tiny.art_base")
     self.api_base = base("tiny.api_base")
+    self.origin = door_origin(self)
     if not self.art_base then probe("TM_ART_FAIL all no art base") end
     if self.api_base then
       load_member(self)
-      request_first_page(self)
       load_web_doors(self)
     end
   end
+  -- A failed first page must not end paging for the visit: its own backoff guard rate-limits this.
+  if self.frames >= 2 and self.api_base and self.first_page ~= "live" then request_first_page(self) end
   -- Signed in or out from the settings panel: who this is, and what they wear, again.
   if self.net and self.account_version ~= Account.version then load_member(self) end
   for i = #self.shown, 1, -1 do
@@ -1022,7 +1064,7 @@ function update(self, dt)
   if self.arrival and self.arrival.started and self.t:is_held() then
     self.t:hold(nil)
     self.arrival = nil
-    probe("TM_PASSAGE arrive done")
+    hprobe(self, "TM_PASSAGE arrive done")
   end
 
   if self.frames >= 2 then
@@ -1041,11 +1083,11 @@ function update(self, dt)
           if View.still then
             self.t:reset(a.clear)
             self.arrival = nil
-            probe("TM_PASSAGE arrive still")
+            hprobe(self, "TM_PASSAGE arrive still")
           else
             a.started = true
             self.t:hold(a.clear, true)
-            probe(("TM_PASSAGE arrive %.2f %.2f"):format(a.x, a.clear))
+            hprobe(self, ("TM_PASSAGE arrive %.2f %.2f"):format(a.x, a.clear))
           end
         end
         if self.opening_intro then
@@ -1160,6 +1202,10 @@ function update(self, dt)
       end
       if first then probe(("TM_WORLD garland %d %.4f %.4f %.4f %.4f %.4f"):format(count, first.x, first.y, first.w, first.h, GARLAND.z)) end
       probe(("TM_WORLD character %.4f"):format(t.x))
+      probe(("TM_WORLD origin %s"):format(tostring(self.origin or "-")))
+      for _, p in ipairs(self.pins or {}) do
+        probe(("TM_WORLD pin %s %d %.5f %.5f %.5f"):format(p.name, p.order or 0, go.get_position(p.id).z, b.z, self.rig_k or 1))
+      end
     elseif hook:sub(1, 5) == "goto:" then
       t:reset(tonumber(hook:sub(6)) or t.x)
     end
@@ -1253,8 +1299,7 @@ function on_input(self, action_id, action)
         if react.sound then play(react.sound) end
         if react.track then Visit.track(react.track) end
         if react.open == "leave" then -- room.ts onLeave: out of the front door to the landing page
-          leave_door(self, "landing", item and item.x or -0.09)
-          probe("TM_DOOR leave")
+          if leave_door(self, "landing", item and item.x or -0.09) then probe("TM_DOOR leave") end
         end
         if item and item.name == "matcha" then Carried.toggle(self.cup) end
         if item and item.voice then msg.post("hall_fx", "chime", { key = item.key, x = item.x, y = item.y, z = item.z }) end

@@ -261,7 +261,7 @@ local function set_hidden(self, ids)
   for _, it in ipairs(self.items or {}) do
     if it.go then
       local hide = ids and ids[it.id]
-      for _, gid in ipairs(it.extras or { it.go }) do msg.post(gid, hide and "disable" or "enable") end
+      for _, gid in ipairs(it.extras or { it.go }) do self.enable_part(gid, not hide) end
     end
   end
 end
@@ -319,7 +319,7 @@ local function show_work(self, job, t)
   if not it.go then return end
   local url = msg.url(nil, it.go, "sprite")
   local base = it.y - it.h / 2
-  for k = 2, #(it.extras or {}) do msg.post(it.extras[k], "disable") end
+  for k = 2, #(it.extras or {}) do self.enable_part(it.extras[k], false) end
   if job.kind == "build" then
     local rise = 0.12 + 0.88 * (1 - (1 - t) ^ 2)
     go.set(url, "size", vmath.vector3(it.w, it.h * rise, 0))

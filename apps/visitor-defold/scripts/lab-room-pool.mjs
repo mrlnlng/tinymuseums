@@ -251,6 +251,18 @@ async function tryWallpaper(ref) {
 
 const drawnAll = (d, items, covers) => Boolean(d) && d.drawn === items && d.wanted === items && d.covers === covers
 
+const parts = () => {
+  const line = last(/^TM_ROOM parts items=(\d+) parts=(\d+) bad=(\d+)/)
+  const m = line && /^TM_ROOM parts items=(\d+) parts=(\d+) bad=(\d+)/.exec(line)
+  return m && { items: +m[1], parts: +m[2], bad: +m[3] }
+}
+const tiles = () => {
+  const line = last(/^TM_ROOM tiles live=(\d+) wanted=(\d+) free=(\d+) orphan=(\d+) reused=(\d+) failed=(\w+)/)
+  const m = line && /^TM_ROOM tiles live=(\d+) wanted=(\d+) free=(\d+) orphan=(\d+) reused=(\d+) failed=(\w+)/.exec(line)
+  return m && { live: +m[1], wanted: +m[2], free: +m[3], orphan: +m[4], reused: +m[5], failed: m[6] === 'true' }
+}
+const newCard = (tab) => cards(tab).find((c) => c.kind === 'new')
+
 async function runRoom(slug, firstTry, secondTry) {
   const expected = expectedItems(slug)
   const covers = expectedCovers(slug)
@@ -311,6 +323,65 @@ if (!only) {
   check(drawnAll(desk, expectedItems('r-pool50'), expectedCovers('r-pool50')),
     `the max room draws all its things at 1920x1080 (${JSON.stringify(desk)})`)
   await page.screenshot({ path: join(out, 'r-pool50-desktop-1920x1080.png') })
+}
+
+// H2: a build disables its item's extras and turns it; the redraw that finishes the job must restore
+// every part and upright rotation. Take a card from the drawer, wait for the build to finish, and read
+// the test-only TM_ROOM parts line from that redraw.
+if (!only || only === 'r-pool24') {
+  lines.length = 0
+  await open('?room=r-pool24')
+  check(Boolean(await waitFor(/^TM_PERSONAL r-pool24 things=\d+ width=20/)), 'H2: the room loads with things to build')
+  await page.waitForTimeout(2500)
+  const before = parts()
+  check(before && before.bad === 0, `H2: every part is on and upright before the build (${JSON.stringify(before)})`)
+  check(Boolean(await openDecorate()), 'H2: Decorate opens for a build')
+  check(Boolean(await chip('all')), 'H2: the All tray opens')
+  const card = newCard('all')
+  check(Boolean(card), `H2: a new thing is in the drawer (${card ? card.ref : 'none'})`)
+  markNow()
+  if (card) await press(card.x, card.y)
+  const job = await waitAfter(/^TM_DECOR job build /, 8000)
+  const built = await waitAfter(/^TM_DECOR built /, 20000)
+  const after = parts()
+  check(Boolean(job) && Boolean(built), `H2: the build job runs to the end (${job ? 'job' : '-'} / ${built ? 'built' : '-'})`)
+  check(Boolean(card) && after && after.bad === 0 && after.items > before.items && after.parts > before.parts,
+    `H2: the built item's silhouette/contact/cord are enabled and its rotation is identity after the redraw (${JSON.stringify({ before, after })})`)
+}
+
+// M4a: a failed tile creation is deleted, not orphaned, and the next redraw draws every tile again.
+if (!only || only === 'r-pool24') {
+  lines.length = 0
+  await open('?room=r-pool24&tilefail=create')
+  check(Boolean(await waitFor(/^TM_PERSONAL r-pool24 things=\d+ width=20/)), 'M4: the room loads with a forced tile failure')
+  await page.waitForTimeout(2500)
+  const broke = last(/^TM_ROOM tilefail create/)
+  check(Boolean(broke), `M4: the forced tile creation failed (${broke ?? 'not triggered'})`)
+  check(Boolean(await openDecorate()), 'M4: Decorate opens after the failure')
+  const retry = await tryWallpaper('wallpaper-ornate')
+  check(Boolean(retry.line), 'M4: a wallpaper try redraws the room')
+  await page.waitForTimeout(900)
+  const ts = tiles()
+  check(ts && ts.orphan === 0 && ts.live === ts.wanted,
+    `M4: the failed tile is deleted and a redraw draws every tile (${JSON.stringify(ts)})`)
+}
+
+// M4b: with the "stop creating" flag set and freed slots available, panning still reuses a slot.
+if (!only || only === 'r-pool24') {
+  lines.length = 0
+  await open('?room=r-pool24&tilefail=free')
+  check(Boolean(await waitFor(/^TM_PERSONAL r-pool24 things=\d+ width=20/)), 'M4b: the room loads for a free-slot reuse')
+  await page.waitForTimeout(2500)
+  await page.evaluate(() => document.getElementById('canvas').focus())
+  await page.keyboard.down('ArrowRight')
+  await page.waitForTimeout(650)
+  await page.keyboard.up('ArrowRight')
+  await page.waitForTimeout(700)
+  const trig = last(/^TM_ROOM tilefail free/)
+  const ts = tiles()
+  check(Boolean(trig), `M4b: the free-slot failure was triggered (${trig ?? 'not triggered'})`)
+  check(ts && ts.live === ts.wanted && ts.reused >= 1 && ts.orphan === 0,
+    `M4b: a new column reuses a freed tile even after the failure (${JSON.stringify(ts)})`)
 }
 
 check(allPageErrors.length === 0, `no sprite-pool or script errors${allPageErrors.length ? ': ' + allPageErrors.slice(0, 6).join(' | ') : ''}`)

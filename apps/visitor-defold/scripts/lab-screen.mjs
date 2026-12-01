@@ -21,6 +21,7 @@ const SIZES = process.env.ONLY ? process.env.ONLY.split(',') : ['d1080', 'se', '
 const TOUCH = { se: true, ph: true, d1080: false }
 const failures = []
 let checks = 0
+const webChatFont = {}
 const check = (ok, what, detail = '') => {
   checks++
   if (ok) console.log('PASS ' + what)
@@ -50,6 +51,15 @@ const num = (m, i) => Number(m[i])
 async function pageRect(P) {
   return P.page.evaluate(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
 }
+// Reload in the same context: disposing a context while the defold route is still fetching a piece
+// throws in the verification helper (route.fetch: Request context disposed).
+async function reloadPage(P, settle = 8000) {
+  P.lines.length = 0
+  P.all = []
+  await P.page.goto(P.page.url(), { waitUntil: 'domcontentloaded' })
+  await P.page.waitForTimeout(settle)
+  await waitStable(P, (await pageRect(P)).w)
+}
 async function tap(P, x, y, touch) {
   if (touch) {
     // A real tap holds longer than one engine frame; Playwright's instant tap is the D2-2 case
@@ -74,6 +84,37 @@ async function drag(P, x, y, dx, touch) {
     await P.page.mouse.up()
   }
 }
+// A press held down for `ms`; returns the release, so a caller can assert nothing happened yet.
+async function hold(P, x, y, touch, ms = 600) {
+  if (touch) {
+    const cdp = await P.ctx.newCDPSession(P.page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await P.page.waitForTimeout(ms)
+    return async () => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach() }
+  }
+  await P.page.mouse.move(x, y); await P.page.mouse.down(); await P.page.waitForTimeout(ms)
+  return async () => { await P.page.mouse.up() }
+}
+// A pointer drag with one engine frame between steps (the volume slider must follow every held frame).
+async function dragSlow(P, x0, y0, x1, y1, touch, steps = 8, wait = 45) {
+  if (touch) {
+    const cdp = await P.ctx.newCDPSession(P.page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] })
+    for (let i = 1; i <= steps; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + ((x1 - x0) * i) / steps, y: y0 + ((y1 - y0) * i) / steps }] })
+      await P.page.waitForTimeout(wait)
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await cdp.detach()
+  } else {
+    await P.page.mouse.move(x0, y0); await P.page.mouse.down(); await P.page.waitForTimeout(wait)
+    for (let i = 1; i <= steps; i++) {
+      await P.page.mouse.move(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps)
+      await P.page.waitForTimeout(wait)
+    }
+    await P.page.mouse.up()
+  }
+}
 async function esc(P) { await P.page.keyboard.down('Escape'); await P.page.waitForTimeout(120); await P.page.keyboard.up('Escape'); await P.page.waitForTimeout(500) }
 async function openSettings(P) {
   const state = last(P, /TM_HUD panel (opened|closed)/)
@@ -83,7 +124,15 @@ async function openSettings(P) {
   clear(P)
   await tap(P, c.x + num(g, 1) + num(g, 3) / 2, c.y + num(g, 2) + num(g, 4) / 2, TOUCH[P.vp])
   await P.page.waitForTimeout(450)
-  const opened = lines(P, /TM_HUD panel opened/).length > 0
+  let opened = lines(P, /TM_HUD panel opened/).length > 0
+  if (!opened) {
+    // A tap during a quality-governor resize can miss the gear; one retry keeps the row checks honest.
+    const g2 = last(P, /TM_HUD rect gear ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/) ?? g
+    clear(P)
+    await tap(P, c.x + num(g2, 1) + num(g2, 3) / 2, c.y + num(g2, 2) + num(g2, 4) / 2, TOUCH[P.vp])
+    await P.page.waitForTimeout(450)
+    opened = lines(P, /TM_HUD panel opened/).length > 0
+  }
   if (opened) await waitStable(P, (await pageRect(P)).w, 1000, 8000)
   return opened
 }
@@ -164,7 +213,17 @@ for (const vp of SIZES) {
   await web.shot('lab-settings')
   await web.page.keyboard.press('Escape'); await web.page.waitForTimeout(300)
   const wc = await web.page.evaluate(() => { const e = document.querySelector('.chat-dock .chat-toggle'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
-  if (wc) { await web.page.mouse.move(wc.x, wc.y); await web.page.mouse.down(); await web.page.mouse.up(); await web.page.waitForTimeout(500); await web.shot('lab-chat') }
+  if (wc) {
+    await web.page.mouse.move(wc.x, wc.y); await web.page.mouse.down(); await web.page.mouse.up(); await web.page.waitForTimeout(900)
+    let f = await web.page.evaluate(() => { const e = document.querySelector('.chat-input'); return e ? getComputedStyle(e).fontSize : null })
+    if (!f) {
+      // The sheet takes a moment longer to mount on a phone; one more toggle.
+      await web.page.mouse.move(wc.x, wc.y); await web.page.mouse.down(); await web.page.mouse.up(); await web.page.waitForTimeout(1200)
+      f = await web.page.evaluate(() => { const e = document.querySelector('.chat-input'); return e ? getComputedStyle(e).fontSize : null })
+    }
+    if (f) webChatFont[vp] = parseFloat(f)
+    await web.shot('lab-chat')
+  }
   await web.ctx.close()
 
   const P = await open(b, 'defold', vp, { bundle, settle: 8000, ctx: net() })
@@ -210,13 +269,23 @@ for (const vp of SIZES) {
     clear(P)
     await tapAt(P, c, centre(rectNow(P, CHAT_RE))); await P.page.waitForTimeout(800)
     if (!lines(P, /TM_CHAT open/).length) { await tapAt(P, c, centre(rectNow(P, CHAT_RE))); await P.page.waitForTimeout(800) }
-    const fc = last(P, /TM_CHAT field_css ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
-    const dom = await P.page.evaluate(() => { const e = document.getElementById('tm-chat-text'); if (!e || e.style.display === 'none') return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+    const fc = last(P, /TM_CHAT field_css ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
+    const dom = await P.page.evaluate(() => { const e = document.getElementById('tm-chat-text'); if (!e || e.style.display === 'none') return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, fs: getComputedStyle(e).fontSize, lh: getComputedStyle(e).lineHeight } })
     if (!fc) check(false, `${vp} chat field reported`, 'no TM_CHAT field_css')
     else {
       const exp = { x: c.x + Number(fc[1]), y: c.y + Number(fc[2]), w: Number(fc[3]), h: Number(fc[4]) }
       const inside = dom && dom.x >= exp.x - 3 && dom.y >= exp.y - 3 && dom.x + dom.w <= exp.x + exp.w + 3 && dom.y + dom.h <= exp.y + exp.h + 3
       check(inside, `${vp} chat field inside the drawn box`, JSON.stringify({ dom, exp }))
+      // M1: the page field's font must be the canvas label's (both designs in design units), and the
+      // web's field font (16 CSS px) is the reference at a 390-wide/1x frame.
+      const canvasFont = Number(fc[5]), domFont = dom ? parseFloat(dom.fs) : NaN, webFont = webChatFont[vp] ?? 16
+      check(Number.isFinite(domFont) && Math.abs(domFont - canvasFont) <= 1,
+        `${vp} chat field font-size matches the canvas label (${domFont} vs ${canvasFont})`)
+      check(Number.isFinite(domFont) && Number.isFinite(webFont) && Math.abs(domFont - webFont) <= 1,
+        `${vp} chat field font-size matches the web (${domFont} vs ${webFont})`)
+      const hint = last(P, /TM_CHAT hint cw=([\d.]+) lines=(\d+)/)
+      if (vp === 'd1080') check(Boolean(hint) && Number(hint[2]) >= 2,
+        `${vp} chat description wraps inside the panel (${hint ? hint[0] : 'no hint line'})`)
       await P.shot('lab-chat')
     }
     await esc(P)
@@ -233,9 +302,17 @@ for (const vp of SIZES) {
       await tapAt(P, c, pt); await P.page.waitForTimeout(450)
       check(lines(P, /TM_MAP (folded|open)/).length > 0, `${vp} minimap fold ${which} fires`, lines(P, /TM_/).join(' | '))
     }
+    // M2: a 600 ms hold is not a release; the fold waits for the finger to lift.
     const f = foldNow()
     clear(P)
-    await tapAt(P, c, { x: f.x - 10, y: f.y + f.h / 2 }); await P.page.waitForTimeout(450)
+    const release = await hold(P, c.x + centre(f).x, c.y + centre(f).y, TOUCH[vp], 600)
+    await P.page.waitForTimeout(120)
+    check(lines(P, /TM_MAP (folded|open)/).length === 0, `${vp} minimap long-press does not fold until release`, lines(P, /TM_/).join(' | '))
+    await release(); await P.page.waitForTimeout(450)
+    check(lines(P, /TM_MAP (folded|open)/).length > 0, `${vp} minimap long-press folds on release`, lines(P, /TM_/).join(' | '))
+    const f2 = foldNow()
+    clear(P)
+    await tapAt(P, c, { x: f2.x - 10, y: f2.y + f2.h / 2 }); await P.page.waitForTimeout(450)
     check(lines(P, /TM_MAP (folded|open)/).length === 0, `${vp} minimap fold 10 px outside fires nothing`, lines(P, /TM_/).join(' | '))
   }
 
@@ -282,6 +359,19 @@ for (const vp of SIZES) {
     const s3 = sliderNow()
     await tapAt(P, c, { x: s3.x - 10, y: s3.y }); await P.page.waitForTimeout(450)
     check(lines(P, /TM_HUD volume/).length === 0, `${vp} volume 10 px outside fires nothing`, lines(P, /TM_/).join(' | '))
+
+    // H3: a held drag moves the knob from 20% to 80%; every held press frame must keep dragging.
+    await openSettings(P)
+    await waitStable(P, (await pageRect(P)).w, 1000, 8000)
+    clear(P)
+    const sd = sliderNow()
+    const x0 = c.x + sd.x + 7.5 + (sd.w - 15) * 0.2, x1 = c.x + sd.x + 7.5 + (sd.w - 15) * 0.8
+    await dragSlow(P, x0, c.y + sd.y, x1, c.y + sd.y, TOUCH[vp])
+    await P.page.waitForTimeout(500)
+    const vols = lines(P, /TM_HUD volume (\d+)/).map((t) => Number(/TM_HUD volume (\d+)/.exec(t)[1]))
+    check(vols.length >= 3 && vols[vols.length - 1] >= 78,
+      `${vp} held volume drag follows from 20% to 80% (${vols.join(',')})`)
+    await esc(P)
   }
 
   // D2-7: a drag that starts on the minimap body must not pan the hall. The fold test above may
@@ -303,6 +393,23 @@ for (const vp of SIZES) {
     check(before !== null && after !== null && Math.abs(after - before) < 0.02,
       `${vp} minimap drag does not pan the hall`, `camera ${before} -> ${after}`)
     check(lines(P, /TM_MAP folded/).length === 0, `${vp} minimap drag does not fold`)
+
+    // M2: a press-drag-off-release on the chat button cancels; it must neither open nor pan the hall.
+    const cb = rectNow(P, CHAT_RE)
+    clear(P)
+    await drag(P, c.x + centre(cb).x, c.y + centre(cb).y, -90, TOUCH[vp])
+    await P.page.waitForTimeout(600)
+    const camChat = cam()
+    check(before !== null && camChat !== null && Math.abs(camChat - before) < 0.02,
+      `${vp} chat drag does not pan the hall`, `camera ${before} -> ${camChat}`)
+    check(lines(P, /TM_CHAT open/).length === 0, `${vp} chat drag-off-release cancels`, lines(P, /TM_/).join(' | '))
+
+    // The house is the same: holding and dragging off must not navigate on the first held frame.
+    const hb = rectNow(P, HOME_RE)
+    clear(P)
+    await drag(P, c.x + centre(hb).x, c.y + centre(hb).y, -90, TOUCH[vp])
+    await P.page.waitForTimeout(600)
+    check(lines(P, /TM_HOME tap/).length === 0, `${vp} Home drag-off-release cancels`, lines(P, /TM_/).join(' | '))
   }
 
   // Home: it may enter the visitor's own room or open the sign-in sheet, so reload between points.
@@ -312,10 +419,7 @@ for (const vp of SIZES) {
     clear(P)
     await tapAt(P, c, pt); await P.page.waitForTimeout(700)
     check(lines(P, /TM_HOME tap/).length > 0, `${vp} Home ${which} fires`, lines(P, /TM_/).join(' | '))
-    await P.ctx.close()
-    const again = await open(b, 'defold', vp, { bundle, settle: 8000, ctx: net() })
-    Object.assign(P, again); P.vp = vp; P.all = []
-    await waitStable(P, (await pageRect(P)).w)
+    await reloadPage(P)
   }
   // Home 10 px outside, on a fresh page.
   {
@@ -327,16 +431,17 @@ for (const vp of SIZES) {
 
   // Entrance: it navigates to the landing page, so reload for each point.
   {
-    const r = rectNow(P, /TM_HUD rows entrance ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
-    for (const pt of [centre(r), ...edges(r)]) {
+    for (const which of ['centre', 'left', 'right', 'top', 'bottom']) {
       if (lines(P, /TM_HUD panel opened/).length === 0 && !(await openSettings(P))) throw new Error('settings would not open')
+      // The quality governor may resize the canvas while the panel opens; the row must be read again
+      // once it has stopped stepping the ratio down.
+      await waitStable(P, (await pageRect(P)).w, 3000, 20000)
+      const r = rectNow(P, /TM_HUD rows entrance ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
+      const pt = which === 'centre' ? centre(r) : edges(r)[['left', 'right', 'top', 'bottom'].indexOf(which)]
       clear(P)
       await tapAt(P, c, pt); await P.page.waitForTimeout(500)
-      check(lines(P, /TM_HUD row entrance/).length > 0, `${vp} Entrance ${pt.name ?? 'centre'} fires`, lines(P, /TM_/).join(' | '))
-      await P.ctx.close()
-      const again = await open(b, 'defold', vp, { bundle, settle: 8000, ctx: net() })
-      Object.assign(P, again); P.vp = vp; P.all = []
-      await waitStable(P, (await pageRect(P)).w)
+      check(lines(P, /TM_HUD row entrance/).length > 0, `${vp} Entrance ${pt.name ?? which} fires`, lines(P, /TM_/).join(' | '))
+      await reloadPage(P)
       const g2 = await geometry(P); g.entrance = g2.entrance; g.gear = g2.gear; g.panel = g2.panel
     }
   }
@@ -344,6 +449,23 @@ for (const vp of SIZES) {
 
   const errs = lines(P, /ERROR:SCRIPT|pageerror/)
   check(errs.length === 0, `${vp} no script errors`, errs.slice(0, 2).join(' | '))
+  await P.page.waitForTimeout(600)
+  await P.ctx.close()
+}
+
+// M5: the shell owns the phone/computer bucket. At 470x800 the browser window is wider than the
+// web's 460 px phone breakpoint, but the framed canvas (446 CSS px) is not; Lua must read the shell's
+// "computer" and keep the 32 px gear, not re-derive "phone" from the canvas and grow it to 40.
+{
+  const P = await open(b, 'defold', 'd1080', { bundle, settle: 8000, ctx: { viewport: { width: 470, height: 800 }, deviceScaleFactor: 1 } })
+  const c = await pageRect(P)
+  await waitStable(P, c.w)
+  const sc = last(P, /TM_HUD screen [\d.]+x[\d.]+ dpr=[\d.]+ fit=[\d.]+ scale=[\d.]+ css=[\d.]+ phone=(\w+)/)
+  const gear = rectNow(P, GEAR_RE)
+  const shell = await P.page.evaluate(() => window.__tmScreen ? window.__tmScreen.phone : null)
+  check(shell === false, `M5 shell publishes the computer bucket at 470x800 (${shell})`)
+  check(Boolean(sc) && sc[1] === 'false', `M5 Lua follows the shell's bucket at 470x800 (${sc ? sc[1] : 'none'})`)
+  check(Math.abs(gear.w - 32) < 1, `M5 the gear keeps the computer size at 470x800 (${gear.w})`)
   await P.ctx.close()
 }
 await b.close()

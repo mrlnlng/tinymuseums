@@ -26,18 +26,28 @@ function M.place_js(group, fields, boxes, reset, focus)
     "else if(ev.key==='Enter'&&e.tagName==='INPUT'){ev.preventDefault();window.__tmKey[", q(group), "]='submit'}});",
     "e.addEventListener('keyup',function(ev){ev.stopPropagation()});e.addEventListener('keypress',function(ev){ev.stopPropagation()});",
     "document.body.appendChild(e)}return e}",
-    "function tmCss(b){var f=window.__tmScreen;if(!f)return [b[0],b[1],b[2],b[3],b[4]];",
-    "var p=f.toCss(b[0],844-b[1]),s=f.scale;return [p[0],p[1],b[2]/s,b[3]/s,b[4]]}",
+    -- Every length in a box is a GUI design unit, and __tmScreen.scale is design units per CSS px:
+    -- divide each by it. A px line-height is one too; a unitless line-height (1.2) or "normal" is a
+    -- multiple of the font size and scales with it already.
+    "function tmCss(b){var f=window.__tmScreen;if(!f)return b;var p=f.toCss(b[0],844-b[1]),s=f.scale,lh=b[5];",
+    "if(typeof lh==='number')lh=lh/s;else if(typeof lh==='string'&&/px$/.test(lh))lh=(parseFloat(lh)/s)+'px';",
+    "return [p[0],p[1],b[2]/s,b[3]/s,b[4]/s,lh,b[6],b[7]]}",
     "function at(e,b){var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect();",
     "e.style.left=(c.left+q[0])+'px';e.style.top=(c.top+q[1])+'px';e.style.width=q[2]+'px';",
-    "e.style.height=q[3]+'px';e.style.fontSize=q[4]+'px';e.style.lineHeight=b[5];e.style.color=b[6];e.style.fontWeight=b[7];e.style.display='block'}",
+    "e.style.height=q[3]+'px';e.style.fontSize=q[4]+'px';e.style.lineHeight=(typeof q[5]==='number'?q[5]+'px':q[5]);",
+    "e.style.color=q[6];e.style.fontWeight=q[7];e.style.display='block'}",
   }
   local css = {}
   local els, specs = {}, {}
+  local function js_value(v)
+    if type(v) == "number" then return ("%.4f"):format(v) end
+    return q(v)
+  end
   for _, fd in ipairs(fields) do
     local id = group .. "-" .. fd.id
     local b = boxes[fd.id]
-    local box = ("[%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s]"):format(b.x, b.y, b.w, b.h, b.px, q(b.line_height or "1.2"),
+    local line_height = b.line_height or (b.px * 1.2)
+    local box = ("[%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s]"):format(b.x, b.y, b.w, b.h, b.px, js_value(line_height),
       q(b.color or "#000"), q(b.weight or "400"))
     out[#out + 1] = ("(function(){var e=f(%s,%s);e.maxLength=%d;e.placeholder=%s;e.setAttribute('aria-label',%s);"):format(
       q(id), q(fd.tag or "input"), fd.max or 524288, q(fd.placeholder or ""), q(fd.label or fd.placeholder or fd.id))

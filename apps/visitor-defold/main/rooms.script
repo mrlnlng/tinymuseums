@@ -33,13 +33,18 @@ local function step(self)
   self.busy, self.target = true, want
   if not self.room then return go_to(self, want) end
   -- Leaving a room: the HUD's dip covers it first; the next room's arrival lifts it (floor-transition.ts).
-  self.cover = COVER_SECONDS
+  -- The swap waits for the HUD to say the dip is fully dark (H2-7); the timer is only a fallback.
+  self.cover, self.dark, self.dark_fallback, self.gone = COVER_SECONDS, false, COVER_SECONDS + 0.25, false
   msg.post(HUD, "passage", { on = true })
   probe("TM_PASSAGE on")
 end
 
 local function uncover(self)
-  if self.cover then self.cover = nil; msg.post(HUD, "passage", { on = false }); probe("TM_PASSAGE off") end
+  if self.cover then
+    self.cover, self.gone = nil, nil
+    msg.post(HUD, "passage", { on = false })
+    probe("TM_PASSAGE off")
+  end
 end
 
 function init(self)
@@ -67,12 +72,23 @@ function on_message(self, message_id, message, sender)
     self.pending[#self.pending + 1] = want
     return step(self)
   end
+  if message_id == hash("passage_dark") then
+    self.dark = true
+    return
+  end
   if message_id == hash("proxy_loaded") then
     msg.post(sender, "enable")
     -- Still busy until the next frame: a "disable" sent before the "enable" lands is refused.
     self.room, self.loading, self.settling = self.loading, nil, true
     probe("TM_ROOM enter " .. self.room .. " " .. Session.gen)
-    uncover(self)
+    -- A room reached directly (a room link, or the hall unloaded before its data finished) must not
+    -- leave the opening curtain shut over it (R2-5): only the first boot into the hall waits for
+    -- HallState.ready, every later change says the room is shown.
+    if Session.gen > 1 then msg.post("bootstrap:/curtain#curtain", "ready") end
+    -- Hold the dark cover for a moment after the proxy says it is enabled: its sprites are still
+    -- arriving for the first frames, and the web keeps the new page's loading screen up until it
+    -- paints. Lifting here at once showed the bare clear colour under the fade (R2-17).
+    self.reveal = 0.2
   elseif message_id == hash("proxy_unloaded") then
     probe("TM_ROOM left " .. self.room .. " " .. Session.gen)
     self.room = nil
@@ -92,9 +108,19 @@ end
 
 -- Test builds (tiny.test_hooks = 1): window.__tmRoom = "leave" | "enter" | <room> drives the controller.
 function update(self, dt)
-  if self.cover and self.cover > 0 then
-    self.cover = self.cover - dt
-    if self.cover <= 0 then self.cover = 0; go_to(self, self.target) end
+  if self.cover and not self.gone then
+    self.cover = math.max(0, self.cover - dt)
+    self.dark_fallback = self.dark_fallback - dt
+    -- Only swap once the HUD's dip is at alpha 1 (or the HUD never answered). The cover stays up
+    -- until proxy_loaded + the reveal delay, when uncover lifts it (H2-7/R2-17).
+    if (self.dark and self.cover <= 0) or self.dark_fallback <= 0 then
+      self.gone = true
+      go_to(self, self.target)
+    end
+  end
+  if self.reveal then
+    self.reveal = self.reveal - dt
+    if self.reveal <= 0 then self.reveal = nil; uncover(self) end
   end
   if self.settling then self.settling, self.busy = false, false; step(self) end
   if not (html5 and Session.hooks) then return end

@@ -3,6 +3,10 @@ fonts {
   name: "ui"
   font: "/main/gui/ui.font"
 }
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
 textures {
   name: "firstvisit"
   texture: "/main/gui/firstvisit.atlas"

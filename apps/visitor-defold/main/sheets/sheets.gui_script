@@ -6,6 +6,7 @@ local Sheet = require "lua.sheet"
 local Flow = require "lua.account_flow"
 local Bug = require "lua.bug_report"
 local Help = require "lua.help_guide"
+local Screen = require "lua.screen"
 local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
@@ -15,7 +16,8 @@ local Here = require "main.presence.here"
 
 local AUDIO, ACCOUNT, HUD = "bootstrap:/audio#audio", "bootstrap:/account#account", "bootstrap:/hud#hud"
 local ECONOMY = "bootstrap:/economy#economy"
-local FONT_PX = 32 -- body.font and ui.font size
+local FONT_PX = 32 -- the fonts' own sizes
+local FONT_SIZE = { body = 32, bold = 32, ui = 32, note = 32, title = 48 } -- .font size
 local INK = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1)
 local INK_SOFT = vmath.vector4(154 / 255, 115 / 255, 97 / 255, 1)
 local SCRIPT = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
@@ -49,7 +51,7 @@ local function metrics(self, font, text, width)
 end
 
 local function line_count(self, font, text, px, width)
-  local k = px / FONT_PX
+  local k = px / FONT_SIZE[font]
   local one = self.one[font]
   local h = metrics(self, font, text, width / k).height
   return math.max(1, math.floor((h - one.h) / one.adv + 1.5))
@@ -57,20 +59,37 @@ end
 
 local function text_width(self, font, text, px, tracking)
   local m = metrics(self, font, text)
-  return m.width * px / FONT_PX + (tracking or 0) * px * math.max(0, #text - 1)
+  return m.width * px / FONT_SIZE[font] + (tracking or 0) * px * math.max(0, #text - 1)
 end
 
 -- Nodes are rebuilt on every change; a card has a few dozen.
+local FONT_NAMES = { "body", "ui", "bold", "note", "title" }
+local function font_name(n)
+  local f = gui.get_font(n)
+  for _, name in ipairs(FONT_NAMES) do
+    if f == hash(name) or f == name then return name end
+  end
+  return tostring(f)
+end
+
 local function clear(self)
   for _, n in ipairs(self.nodes) do gui.delete_node(n) end
   self.nodes, self.hits, self.field_nodes, self.caret = {}, {}, {}, nil
 end
 
-local function track(self, n) self.nodes[#self.nodes + 1] = n; return n end
+-- Every sheet node is a child of one root that is moved and scaled to the visible window: the
+-- coordinates below are the web's CSS px (y down from the stage's top-left), not the 390x844 design
+-- column. That is what keeps the card at its CSS size and centred in the stage on a computer (D2-4),
+-- and makes the scrim cover the whole stage.
+local function track(self, n)
+  self.nodes[#self.nodes + 1] = n
+  if self.root then gui.set_parent(n, self.root) end
+  return n
+end
 
--- A box in CSS px (y down) onto a NW-pivoted node.
+-- A box in CSS px (y down) onto a NW-pivoted node, in the root's CSS space.
 local function rect(self, r, anim, color)
-  local n = track(self, gui.new_box_node(vmath.vector3(r.x, self.H - r.y, 0), vmath.vector3(r.w, r.h, 0)))
+  local n = track(self, gui.new_box_node(vmath.vector3(r.x, -r.y, 0), vmath.vector3(r.w, r.h, 0)))
   gui.set_pivot(n, gui.PIVOT_NW)
   gui.set_texture(n, "sheets")
   gui.play_flipbook(n, anim or "dot")
@@ -80,7 +99,7 @@ end
 
 -- A 3x image sliced 9 ways with corners of `border` CSS px: drawn at 3x and scaled to a third.
 local function sliced(self, r, anim, border, color)
-  local n = track(self, gui.new_box_node(vmath.vector3(r.x, self.H - r.y, 0), vmath.vector3(r.w * 3, r.h * 3, 0)))
+  local n = track(self, gui.new_box_node(vmath.vector3(r.x, -r.y, 0), vmath.vector3(r.w * 3, r.h * 3, 0)))
   gui.set_pivot(n, gui.PIVOT_NW)
   gui.set_texture(n, "sheets")
   gui.play_flipbook(n, anim)
@@ -91,11 +110,11 @@ local function sliced(self, r, anim, border, color)
 end
 
 local function label(self, text, font, px, color, x, y, pivot, width, line_px)
-  local n = track(self, gui.new_text_node(vmath.vector3(x, self.H - y, 0), text))
+  local n = track(self, gui.new_text_node(vmath.vector3(x, -y, 0), text))
   gui.set_font(n, font)
   gui.set_color(n, color)
   gui.set_pivot(n, pivot or gui.PIVOT_CENTER)
-  local k = px / FONT_PX
+  local k = px / FONT_SIZE[font]
   gui.set_scale(n, vmath.vector3(k, k, 1))
   if width then
     gui.set_line_break(n, true)
@@ -196,7 +215,7 @@ local function draw_walk(self, r, it)
   gui.set_texture(t, "presence"); gui.play_flipbook(t, it.alone and "track-on" or "track")
   gui.set_slice9(t, vmath.vector4(0, 0, 0, 0))
   local kx = it.alone and tx + 38 - 4 - 7 or tx + 4 + 7
-  local k = track(self, gui.new_box_node(vmath.vector3(kx, self.H - (ty + 11), 0), vmath.vector3(72, 72, 0)))
+  local k = track(self, gui.new_box_node(vmath.vector3(kx, -(ty + 11), 0), vmath.vector3(72, 72, 0)))
   gui.set_texture(k, "presence"); gui.play_flipbook(k, "knob")
   gui.set_scale(k, vmath.vector3(1 / 3, 1 / 3, 1))
   label(self, it.text, "ui", 14, INK, tx + 46, ty + 11, gui.PIVOT_W)
@@ -226,14 +245,18 @@ local function draw_item(self, it)
     local text = it.balance == 1 and "1 stamp" or (it.balance .. " stamps")
     local tw = text_width(self, "body", text, Sheet.FONT.purse)
     local x = r.x + (r.w - (20 + 5 + tw)) / 2
-    local coin = track(self, gui.new_box_node(vmath.vector3(x + 10, self.H - (r.y + r.h / 2), 0), vmath.vector3(20, 20, 0)))
+    local coin = track(self, gui.new_box_node(vmath.vector3(x + 10, -(r.y + r.h / 2), 0), vmath.vector3(20, 20, 0)))
     gui.set_texture(coin, "economy")
     gui.play_flipbook(coin, "stamp")
     label(self, text, "body", Sheet.FONT.purse, INK, x + 25, r.y + r.h / 2, gui.PIVOT_W)
   elseif it.kind == "input" or it.kind == "textarea" then
     draw_field(self, it)
   elseif it.kind == "actions" then
-    for i, b in ipairs(it.buttons) do draw_button(self, it.button_boxes[i], b) end
+    for i, b in ipairs(it.buttons) do
+      draw_button(self, it.button_boxes[i], b)
+      local bb = it.button_boxes[i]
+      probe(("TM_SHEET button %d %s %.1f,%.1f"):format(i, tostring(b.action), bb.x + bb.w / 2, bb.y + bb.h / 2))
+    end
   elseif it.kind == "button" then
     draw_button(self, r, it.button)
   elseif it.kind == "switch" then
@@ -269,8 +292,15 @@ local function page_fields(self)
           value = f.text ~= f.page_text and f.text or nil,
           max = f.max, placeholder = f.placeholder, label = f.placeholder, password = f.secret, autocomplete = f.autocomplete }
         local textarea = it.kind == "textarea"
-        boxes[it.name] = { x = r.x + 14, y = r.y + (textarea and 12 or 0), w = r.w - 28, h = r.h - (textarea and 24 or 0),
-          px = Sheet.FONT.input, line_height = textarea and "19.5px" or ("%.1fpx"):format(r.h), color = "#6d402e", weight = "400" }
+        -- lua/text_input.lua takes a field's rect in GUI design units (x from the design's left, y
+        -- down from its top), then maps it through the frame. The card is laid out in CSS px here.
+        local S = self.screen
+        local function dx(x) return S.left + x * S.css end
+        local function dy(y) return y * S.css - S.oy / S.k end
+        boxes[it.name] = { x = dx(r.x + 14), y = dy(r.y + (textarea and 12 or 0)),
+          w = (r.w - 28) * S.css, h = (r.h - (textarea and 24 or 0)) * S.css,
+          px = Sheet.FONT.input * S.css,
+          line_height = textarea and (19.5 * S.css) or (r.h * S.css), color = "#6d402e", weight = "400" }
         by_field[f] = it.name
       end
       if it.items then walk(it.items) end
@@ -326,13 +356,19 @@ end
 local function render_help(self)
   local W, Hh = self.W, self.H
   local steps = self.touch and Help.TOUCH_STEPS or Help.POINTER_STEPS
-  local L = Help.layout(W, Hh, steps, function(text, px, width) return line_count(self, "body", text, px, width) end)
+  -- On a computer the web keeps the help booth in the stage's central column (globals.css: the
+  -- .help-guide padding-inline and --stage-col = 60 % of the stage's height), while the scrim dims
+  -- the whole stage. Phones have no such column (D2-4/H2-29).
+  local hw = W
+  if not self.screen.phone and W > 460 then hw = math.min(W, Hh * 0.6) end
+  local xoff = (W - hw) / 2
+  local L = Help.layout(hw, Hh, steps, function(text, px, width) return line_count(self, "body", text, px, width) end)
   local b, k = L.booth, L.scale
   -- The drop-in: the scrim fades in over 0.22 s, the booth springs down from 28 px above, fading in.
   local t = self.help_t or Help.SPRING.duration
   local p = Help.spring(t)
   local dy = Help.SPRING.from_y * (1 - p) * k
-  local function at(r) return { x = L.x + r.x * k, y = L.y + dy + r.y * k, w = r.w * k, h = r.h * k } end
+  local function at(r) return { x = xoff + L.x + r.x * k, y = L.y + dy + r.y * k, w = r.w * k, h = r.h * k } end
   local scrim = rect(self, { x = 0, y = 0, w = W, h = Hh }, "dot", HELP_SCRIM)
   gui.set_alpha(scrim, HELP_SCRIM.w * math.min(1, t / 0.22))
   hit(self, { x = 0, y = 0, w = W, h = Hh }, "close")
@@ -346,7 +382,7 @@ local function render_help(self)
   for i, s in ipairs(b.steps) do
     local r = at(s)
     label(self, steps[i], "body", b.font * k, INK, r.x, r.y, gui.PIVOT_NW, r.w, 1.4 * b.font * k)
-    label(self, i .. ".", "ui", b.font * k, SCRIPT, L.x + (s.marker_x - 0.25 * b.font) * k, r.y + 0.7 * b.font * k, gui.PIVOT_E)
+    label(self, i .. ".", "ui", b.font * k, SCRIPT, xoff + L.x + (s.marker_x - 0.25 * b.font) * k, r.y + 0.7 * b.font * k, gui.PIVOT_E)
   end
   local rr = at(b.report)
   local rw = text_width(self, "body", Help.REPORT, b.report_font * k)
@@ -354,14 +390,90 @@ local function render_help(self)
   rect(self, { x = rr.x + (rr.w - rw) / 2, y = rr.y + rr.h / 2 + 0.5 * b.report_font * k + 3, w = rw, h = 1 }, "dot", SCRIPT)
   hit(self, { x = rr.x + (rr.w - rw) / 2 - 6, y = rr.y - 6, w = rw + 12, h = rr.h + 12 }, "report")
   for i = first, #self.nodes do gui.set_alpha(self.nodes[i], gui.get_alpha(self.nodes[i]) * math.min(1, p)) end
-  if p == 1 then probe(("TM_SHEET help scale=%.2f booth=%.1f,%.1f,%.1f,%.1f"):format(k, L.x, L.y, b.w * k, b.h * k)) end
+  if p == 1 then probe(("TM_SHEET help scale=%.2f booth=%.1f,%.1f,%.1f,%.1f"):format(k, xoff + L.x, L.y, b.w * k, b.h * k)) end
+end
+
+-- HomeSignIn.tsx /museum/home on a computer or /museum/home on a phone: the cream page with the
+-- centred card (Tiny Museum kicker, Beth Ellen title, the room copy, Open account and Back to the
+-- museum), not the small account card pinned over the hall (H2-19).
+local HOME_COPY = "Your room is a cozy corner of the museum for the things you collect. Sign in or make an account to open it."
+local function render_home(self)
+  local W, H = self.W, self.H
+  -- HomeSignIn's page is a radial cream gradient, lightest at 50% 18%; a vertical ramp of the same
+  -- stops keeps the card standing out on a phone and across the wide stage.
+  rect(self, { x = 0, y = 0, w = W, h = H }, "home-bg")
+  local pad = math.max(24, math.min(40, W * 0.05))
+  local cw = math.min(440, W - 48)
+  local inner = cw - 2 * pad
+  local kicker_px = 12
+  local title_px = math.max(26, math.min(34, W * 0.05))
+  local copy_px, back_px = 15, 16
+  -- The h1 is a transparent capture of the web's own title (the script face's Defold line metrics are
+  -- ~1.85 em against the web's 1.08, so live labels could not match its two tight lines). The capture
+  -- is the 390 card's 294 x 57 box at the 26 px phone size; scale it by the title size.
+  local TITLE_W, TITLE_H = 294, 57
+  local title_s = title_px / 26
+  local title_h = TITLE_H * title_s
+  -- HomeSignIn's copy is max-width 34ch (340 px at 15 px), inside the card's 2 px border.
+  local copy_w = math.min(inner - 4, 340)
+  local copy_lines = line_count(self, "body", HOME_COPY, copy_px, copy_w)
+  local copy_h = copy_lines * copy_px * 1.55
+  local btn_w, btn_h = 160, 42
+  local kicker_h = kicker_px * 1.2
+  local ch = pad * 2 + kicker_h + 8 + title_h + 12 + copy_h + 22 + btn_h + 14 + back_px * 1.4
+  local x = (W - cw) / 2
+  local y = math.max(24, (H - ch) / 2)
+  sliced(self, { x = x - 50, y = y - 50 + 12, w = cw + 100, h = ch + 100 }, "card-shadow", 70)
+  -- HomeSignIn's card is --paper (#fff9ed) with 28 px corners, not the sheets' --wall card.
+  sliced(self, { x = x, y = y, w = cw, h = ch }, "home-card", 30)
+  local cy = y + pad
+  local k = label(self, "TINY MUSEUM", "ui", kicker_px, SCRIPT, x + cw / 2, cy + kicker_h / 2)
+  gui.set_tracking(k, 0.16)
+  cy = cy + kicker_h + 8
+  local tw = TITLE_W * title_s
+  rect(self, { x = x + (cw - tw) / 2, y = cy, w = tw, h = title_h }, "home-title")
+  cy = cy + title_h + 12
+  local copy_node = label(self, HOME_COPY, "body", copy_px, INK_SOFT, x + cw / 2, cy, gui.PIVOT_N, copy_w, copy_px * 1.55)
+  cy = cy + copy_h + 22
+  local bx = x + (cw - btn_w) / 2
+  sliced(self, { x = bx, y = cy, w = btn_w, h = btn_h }, "pill-pink", 21)
+  local bl = label(self, "OPEN ACCOUNT", "ui", 17, INK, bx + btn_w / 2, cy + btn_h / 2)
+  gui.set_tracking(bl, 0.04)
+  hit(self, { x = bx, y = cy, w = btn_w, h = btn_h }, "open_account")
+  probe(("TM_SHEET button 1 open_account %.1f,%.1f"):format(bx + btn_w / 2, cy + btn_h / 2))
+  cy = cy + btn_h + 14
+  local back = label(self, "BACK TO THE MUSEUM", "ui", back_px, SCRIPT, x + cw / 2, cy + back_px * 0.7)
+  hit(self, { x = x + pad, y = cy, w = inner, h = back_px * 1.4 }, "close")
+  probe(("TM_SHEET button 2 close %.1f,%.1f"):format(x + cw / 2, cy + back_px * 0.7))
+  probe(("TM_SHEET home card=%.1f,%.1f,%.1f,%.1f"):format(x, y, cw, ch))
+  probe("TM_FONT home.kicker " .. font_name(k))
+  probe("TM_FONT home.copy " .. font_name(copy_node))
+  probe("TM_FONT home.button " .. font_name(bl))
+  probe("TM_FONT home.back " .. font_name(back))
+end
+
+-- The root is the visible stage in CSS px: position its top-left at the canvas's top-left and scale
+-- 1 CSS px to S.css design units. Everything the cards draw is then CSS px, y down.
+local function root(self)
+  local S = Screen.live()
+  self.screen = S
+  self.W, self.H = S.css_w, S.css_h
+  if not self.root then
+    self.root = gui.new_box_node(vmath.vector3(), vmath.vector3())
+    gui.set_pivot(self.root, gui.PIVOT_NW)
+    gui.set_color(self.root, vmath.vector4(1, 1, 1, 0))
+  end
+  gui.set_position(self.root, vmath.vector3(S.left, S.top, 0))
+  gui.set_scale(self.root, vmath.vector3(S.css, S.css, 1))
 end
 
 local function render(self)
   clear(self)
-  self.W, self.H = gui.get_width(), gui.get_height()
+  root(self)
   if not self.sheet then return end
-  if self.sheet == "help" then render_help(self) else render_card(self) end
+  if self.sheet == "help" then render_help(self)
+  elseif self.sheet == "home" then render_home(self)
+  else render_card(self) end
 end
 
 local function show_keyboard(self, f)
@@ -381,12 +493,13 @@ local function close(self, quiet)
   if not self.sheet then return end
   if not quiet then play("close") end
   if self.sheet == "account" then msg.post(ECONOMY, "unsubscribe") end
+  if self.sheet == "home" then msg.post(HUD, "top", { on = false }) end
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus = nil, nil
   Overlays.set("sheet", false)
   gui.hide_keyboard()
   clear(self)
-  msg.post(HUD, "cover", { on = false })
+  msg.post(HUD, "sheet", { on = false })
   msg.post(".", "release_input_focus")
   probe("TM_SHEET close")
 end
@@ -562,6 +675,7 @@ end
 local function open(self, m)
   local sheet = m.sheet
   if self.sheet == sheet then return end
+  if self.sheet == "home" and sheet ~= "home" then msg.post(HUD, "top", { on = false }) end
   if self.sheet then clear(self) end
   if html5 then html5.run(TextInput.hide_group_js(GROUP)); html5.run(TextInput.escape_js(GROUP, false)) end
   self.sheet = sheet
@@ -569,7 +683,10 @@ local function open(self, m)
   if sheet == "account" then
     local alone = Here.alone
     if alone == nil then alone = sys.load(SAVE).alone == true end
-    self.account = Flow.new(not html5, m.mode, seed(), alone, m.home == true)
+    self.account = Flow.new(not html5, m.mode, seed(), alone, m.home == true or m.from_home == true)
+    -- Home's Open account shows the ordinary sign-in form, but signing in there asks the house for the
+    -- room (HomeSignIn.tsx's router.refresh on /museum/home): from_home, not the notice card.
+    if m.from_home then self.account.home = false end
     -- The purse follows the wallet the economy keeps (Purse.tsx useWallet).
     msg.post(ECONOMY, "subscribe")
     load_member(self)
@@ -578,11 +695,14 @@ local function open(self, m)
   elseif sheet == "bug" then
     self.bug = Bug.new()
     self.focus = self.bug.fields.message
+  elseif sheet == "home" then
+    -- The web's chrome stays over the guest home page (only the gear shows, z-index 30 over 20).
+    msg.post(HUD, "top", { on = true })
   end
   if html5 and sheet ~= "help" then html5.run(TextInput.escape_js(GROUP, true)) end
   -- The hall already played `open` for the help-center cat.
   if sheet ~= "help" then play("open") end
-  msg.post(HUD, "cover", { on = true })
+  msg.post(HUD, "sheet", { on = true })
   Overlays.set("sheet", true)
   msg.post(".", "acquire_input_focus")
   render(self)
@@ -592,9 +712,10 @@ end
 
 function init(self)
   self.nodes, self.hits, self.field_nodes = {}, {}, {}
-  self.font_res = { body = gui.get_font_resource("body"), ui = gui.get_font_resource("ui"), bold = gui.get_font_resource("bold") }
+  self.font_res = { body = gui.get_font_resource("body"), ui = gui.get_font_resource("ui"), bold = gui.get_font_resource("bold"),
+    note = gui.get_font_resource("note"), title = gui.get_font_resource("title") }
   self.one = {}
-  for _, f in ipairs({ "body", "ui", "bold" }) do
+  for _, f in ipairs({ "body", "ui", "bold", "note", "title" }) do
     local one = resource.get_text_metrics(self.font_res[f], "Ag").height
     local two = resource.get_text_metrics(self.font_res[f], "Ag\nAg", { line_break = true, width = 1000 }).height
     self.one[f] = { h = one, adv = math.max(1, two - one) }
@@ -615,11 +736,14 @@ local read_page_fields
 
 function update(self, dt)
   if self.net then self.net:update(dt) end
-  if html5 and self.sheet and self.sheet ~= "help" then read_page_fields(self) end
+  if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" then read_page_fields(self) end
   if self.sheet == "help" and self.help_t and self.help_t < Help.SPRING.duration then
     self.help_t = self.help_t + dt
     render(self)
-  elseif self.sheet and (gui.get_width() ~= self.W or gui.get_height() ~= self.H) then render(self) end
+  elseif self.sheet then
+    local S = Screen.live()
+    if S.css_w ~= self.W or S.css_h ~= self.H then render(self) end
+  end
   if self.caret then
     self.blink = (self.blink or 0) + dt
     gui.set_enabled(self.caret, self.blink % 1.06 < 0.53)
@@ -629,8 +753,12 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("open") then open(self, message)
   elseif message_id == hash("account_state") then
-    -- Signed in through the browser, or out: the open account sheet follows.
-    if self.sheet == "account" then self.account.loading = true; load_member(self); render(self) end
+    -- Signed in through the browser, or out: the open account sheet follows. A broadcast that says
+    -- what the card already shows (the guest card, usually) must not blank it into the loading card:
+    -- the Walk-alone switch would disappear under a tap that was already aimed at it.
+    if self.sheet == "account" and (message.signed_in == true) ~= (self.account.member ~= nil) then
+      self.account.loading = true; load_member(self); render(self)
+    end
   elseif message_id == hash("wallet") then
     self.wallet = message
     if self.sheet == "account" then
@@ -654,6 +782,7 @@ local function act(self, action)
     close(self, true)
     return open(self, { sheet = "bug" })
   end
+  if action == "open_account" then return open(self, { sheet = "account", from_home = true }) end
   if self.sheet == "account" then account_act(self, action) else bug_act(self, action) end
   -- A field that went away (another card) loses the focus.
   local still = false
@@ -687,6 +816,16 @@ read_page_fields = function(self)
     end
     if f then f.page_text = f.text end
   end
+  -- The bug report's Send button is enabled by the message text (Bug.items). Typing is read here,
+  -- without a redraw, so the drawn Send stayed faded and its hit was never registered (H2-6).
+  if self.sheet == "bug" then
+    local enabled = Flow.trim(self.bug.fields.message.text) ~= ""
+    if enabled ~= self.bug_send then
+      self.bug_send = enabled
+      render(self)
+      return
+    end
+  end
   if key == "escape" then close(self)
   elseif key == "submit" then act(self, "submit") end
 end
@@ -694,11 +833,9 @@ end
 function on_input(self, action_id, action)
   if not self.sheet then return false end
   local f = self.focus
-  local page = html5 and self.sheet ~= "help"
+  local page = html5 and self.sheet ~= "help" and self.sheet ~= "home"
   local dir = action_id == H.LEFT and "left" or action_id == H.RIGHT and "right"
     or action_id == H.HOME and "home" or action_id == H.END and "end"
-  -- Releasing a tap leaves the page's focus on the canvas: hand it back to the card's field.
-  if page and action_id == H.PRESS and action.released then self.refocus_n = 30 end
   if action_id == H.BACK and action.pressed then
     if not page then close(self) end
   elseif not page and dir and f and (action.pressed or action.repeated) then
@@ -713,7 +850,7 @@ function on_input(self, action_id, action)
     f.text, f.cursor = TextInput.backspace_at(f.text, f.cursor)
     self.blink = 0
     render(self)
-  elseif not page and action_id == H.TAB and action.pressed and self.sheet ~= "help" then
+  elseif not page and action_id == H.TAB and action.pressed and self.sheet ~= "help" and self.sheet ~= "home" then
     cycle(self, card_fields(self))
     render(self)
   elseif not page and action_id == H.SUBMIT and action.pressed and self.sheet ~= "help" then
@@ -722,7 +859,13 @@ function on_input(self, action_id, action)
       render(self)
     else act(self, "submit") end
   elseif action_id == H.PRESS and action.pressed then
-    local x, y = action.x, self.H - action.y
+    -- The card's hits are CSS px from the stage's top-left (the web's coordinates): convert the press
+    -- the one way every other screen does (lua/screen.lua), not raw stretched action.x/y (H2-1).
+    -- Always the live frame: the governor can change the display scale between the sheet's last
+    -- render and the press, and the stored frame would then map the tap to the old pixels.
+    local S = Screen.live()
+    local gx, gy = Screen.press(action, S)
+    local x, y = (gx - S.left) / S.css, (S.top - gy) / S.css
     for i = #self.hits, 1, -1 do
       local h = self.hits[i]
       if x >= h.x and x <= h.x + h.w and y >= h.y and y <= h.y + h.h then

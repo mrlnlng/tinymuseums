@@ -15,7 +15,9 @@ const bundle = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/parity-fix-2/A/lab')
 mkdirSync(out, { recursive: true })
 process.env.OUT = out
-const { launch, open } = await import('/home/shan/tiny-museum/apps/visitor-defold/out/parity-fix-2/verify/lib.mjs')
+// The shared helper routes /__defold/ itself; Next's trailing-slash redirect breaks its glob, so this
+// worktree's copy asks for ?tm=1 and matches the route (scripts/verify-lib.mjs).
+const { launch, open } = await import('./verify-lib.mjs')
 
 const SIZES = process.env.ONLY ? process.env.ONLY.split(',') : ['d1080', 'se', 'ph']
 const TOUCH = { se: true, ph: true, d1080: false }

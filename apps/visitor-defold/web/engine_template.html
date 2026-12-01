@@ -121,6 +121,19 @@
 		<div id="canvas-container" class="canvas-app-canvas-container">
 			<canvas id="canvas" class="canvas-app-canvas" tabindex="1" width="{{display.width}}" height="{{display.height}}"></canvas>
 		</div>
+		<!--
+			The web player's boot curtain (HallSkeleton.tsx, .hall-skeleton): the room's wall, the two stage
+			drapes and "Opening the doors…". It is HTML, over the canvas, so it is the first thing painted;
+			the engine's built-in Defold splash never shows. The curtain GUI takes over when it first draws
+			(main/gui/curtain.gui_script calls window.__tmBootHide once it has run), so the hand-off is
+			invisible. Drawn inside #app-container, clipped to the same desktop frame as the game.
+		-->
+		<div id="tm-boot" aria-hidden="true">
+			<div class="tm-boot-backing"></div>
+			<div class="tm-boot-drape is-left"></div>
+			<div class="tm-boot-drape is-right"></div>
+			<span class="tm-boot-note">Opening the doors…</span>
+		</div>
 		<div class="buttons-background">
 {{#html5.show_fullscreen_button}}
 			<div class="button" onclick="Module.toggleFullscreen();">Fullscreen</div>
@@ -169,6 +182,20 @@
 				return { x: (vw - w) / 2, y: MARGIN, w: w, h: h, r: RADIUS, shadow: true };
 			}
 
+			// The stage rectangle, before the engine has loaded: the boot curtain and the canvas frame
+			// must already sit where the game will be (otherwise the first paint is a full-window box).
+			function frame(f) {
+				var app = document.getElementById('app-container');
+				if (!app) return;
+				app.style.position = 'fixed';
+				app.style.left = f.x + 'px';
+				app.style.top = f.y + 'px';
+				app.style.width = f.w + 'px';
+				app.style.height = f.h + 'px';
+				app.style.borderRadius = f.r + 'px';
+				app.style.boxShadow = f.shadow ? '0 18px 60px rgba(70,45,25,0.3)' : 'none';
+			}
+
 			function publish(w, h, cssW, cssH) {
 				var k = Math.min(w / DESIGN_W, h / DESIGN_H);
 				var ox = (w - DESIGN_W * k) / 2, oy = (h - DESIGN_H * k) / 2;
@@ -192,17 +219,10 @@
 
 			function apply() {
 				var f = stage();
-				var app = document.getElementById('app-container');
 				var canvas = document.getElementById('canvas');
 				var dpr = (window.Module && Module.getPixelRatio) ? Module.getPixelRatio(true) : (window.devicePixelRatio || 1);
-				if (!app || !canvas) return;
-				app.style.position = 'fixed';
-				app.style.left = f.x + 'px';
-				app.style.top = f.y + 'px';
-				app.style.width = f.w + 'px';
-				app.style.height = f.h + 'px';
-				app.style.borderRadius = f.r + 'px';
-				app.style.boxShadow = f.shadow ? '0 18px 60px rgba(70,45,25,0.3)' : 'none';
+				if (!canvas) return;
+				frame(f);
 				canvas.style.width = '100%';
 				canvas.style.height = '100%';
 				canvas.width = Math.max(1, Math.floor(f.w * dpr));
@@ -212,8 +232,174 @@
 				if (window.__tmFieldLay) window.__tmFieldLay();
 			}
 
+			// The curtain GUI (main/gui/curtain.gui_script) calls this once it has drawn a frame; both
+			// curtains look the same, so the switch is a no-op to the eye.
+			window.__tmBootHide = function () {
+				var b = document.getElementById('tm-boot');
+				if (!b || b.__tmHiding) return;
+				b.__tmHiding = true;
+				b.style.transition = 'opacity 0.22s ease-out';
+				b.style.opacity = '0';
+				setTimeout(function () { if (b.parentNode) b.parentNode.removeChild(b) }, 260);
+			};
+			// The quality governor replaces Module.getPixelRatio (lua/quality.lua, applied by
+			// main/hall.script) to step the canvas resolution down when frames are slow. A step taken
+			// while a pointer is down changes the engine's display scale between the press and its
+			// release, so the release is measured against new geometry and the tap is lost or lands
+			// elsewhere (item 4). Hold the new ratio until the pointer has lifted and the release has
+			// been consumed, then install it and let the canvas resize once.
+			window.__tmPointerDown = false;
+			window.__tmUpAt = 0;
+			window.__tmHeldRatio = null;
+			window.__tmRatioWatch = 0;
+			window.__tmFlushRatio = function () {
+				if (window.__tmPointerDown || !window.__tmHeldRatio || !window.Module) return;
+				var held = window.__tmHeldRatio;
+				window.__tmHeldRatio = null;
+				window.__tmRatioWatch = 0;
+				window.Module.getPixelRatio = held; // through the setter below: installs it
+				window.dispatchEvent(new Event('resize'));
+			};
+			(function guardPixelRatio() {
+				function watch() {
+					if (window.__tmRatioWatch) return;
+					window.__tmRatioWatch = setInterval(function () {
+						if (!window.__tmPointerDown && window.__tmHeldRatio && performance.now() - window.__tmUpAt > 250) {
+							clearInterval(window.__tmRatioWatch);
+							window.__tmRatioWatch = 0;
+							window.__tmFlushRatio();
+						}
+					}, 40);
+				}
+				function install() {
+					var M = window.Module;
+					if (!M || M.__tmRatioGuarded || typeof M.getPixelRatio !== 'function') return false;
+					var current = M.getPixelRatio;
+					Object.defineProperty(M, '__tmRatioGuarded', { value: true, configurable: true });
+					Object.defineProperty(M, 'getPixelRatio', {
+						configurable: true,
+						get: function () { return current; },
+						set: function (fn) {
+							if (window.__tmPointerDown) { window.__tmHeldRatio = fn; watch(); return; }
+							current = fn;
+						}
+					});
+					return true;
+				}
+				if (!install()) {
+					var timer = setInterval(function () { if (install()) clearInterval(timer) }, 10);
+				}
+			})();
 			window.__tmStage = stage;
+			window.__tmFrame = function () { frame(stage()) };
 			CUSTOM_PARAMETERS.resize_window_callback = apply;
+			// Put the frame in place now, so the boot curtain paints at the stage's size.
+			window.__tmFrame();
+		})();
+	</script>
+
+	<script id='input-hold' type='text/javascript'>
+		// Defold's HTML5 main loop samples the mouse and keyboard once per animation frame, so a press
+		// that goes down and up between two frames is never seen (D2-2/H2-23/P2-3/R2-8: quick clicks,
+		// taps and short key presses dropped). Hold the release until the frame after the press: the
+		// engine then sees at least one frame with the button or key down, for every screen and every
+		// input kind (mouse, trackpad tap-to-click, and the mouse events a touch synthesises).
+		(function () {
+			var frame = 0;
+			(function tick() { frame++; requestAnimationFrame(tick) })();
+			var downFrame = -1, keyDownFrame = {}, held = [];
+			function isField(t) {
+				return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+			}
+			function onCanvas(t) {
+				return t === document.body || t === document.documentElement || (t && t.id === 'canvas');
+			}
+			function later(fn) { requestAnimationFrame(fn) }
+			function pointerDown() { window.__tmPointerDown = true }
+			function pointerUp() { window.__tmPointerDown = false; window.__tmUpAt = performance.now() }
+			window.addEventListener('mousedown', function (e) {
+				pointerDown();
+				if (isField(e.target)) return;
+				downFrame = frame;
+			}, true);
+			window.addEventListener('mouseup', function (e) {
+				if (isField(e.target) || isField(document.activeElement)) { pointerUp(); return }
+				if (!onCanvas(e.target)) { pointerUp(); return }
+				if (downFrame !== frame) { pointerUp(); return }
+				// Same frame as the press: keep it for one more frame, then replay the release.
+				e.stopImmediatePropagation();
+				e.preventDefault();
+				var target = document.getElementById('canvas') || e.target;
+				var init = {
+					bubbles: true, cancelable: true, view: window,
+					clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY,
+					button: e.button, buttons: 0, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey,
+				};
+				downFrame = -1;
+				later(function () {
+					target.dispatchEvent(new MouseEvent('mouseup', init));
+					// The engine has now seen the release; only then may the quality governor move.
+					pointerUp();
+				});
+			}, true);
+			// The same for a touch: the engine turns a touch into a mouse button it samples per frame,
+			// so a tap whose start and end land between two frames is dropped too. Hold the end.
+			var touchFrame = {};
+			window.addEventListener('touchstart', function (e) {
+				pointerDown();
+				if (!onCanvas(e.target)) return;
+				for (var i = 0; i < e.changedTouches.length; i++) touchFrame[e.changedTouches[i].identifier] = frame;
+			}, true);
+			window.addEventListener('touchcancel', function () { pointerUp() }, true);
+			window.addEventListener('blur', function () { pointerUp() }, true);
+			window.addEventListener('touchend', function (e) {
+				if (!onCanvas(e.target)) { pointerUp(); return }
+				var same = false;
+				for (var i = 0; i < e.changedTouches.length; i++) if (touchFrame[e.changedTouches[i].identifier] === frame) same = true;
+				if (!same) { pointerUp(); return }
+				e.stopImmediatePropagation();
+				var canvas = document.getElementById('canvas');
+				var touches = [];
+				for (var i = 0; i < e.changedTouches.length; i++) {
+					var t = e.changedTouches[i];
+					delete touchFrame[t.identifier];
+					try {
+						touches.push(new Touch({ identifier: t.identifier, target: canvas, clientX: t.clientX, clientY: t.clientY,
+							screenX: t.screenX, screenY: t.screenY, pageX: t.pageX, pageY: t.pageY,
+							radiusX: t.radiusX || 1, radiusY: t.radiusY || 1, rotationAngle: t.rotationAngle || 0, force: t.force || 1 }));
+					} catch (err) { touches.push(t) }
+				}
+				later(function () {
+					try {
+						canvas.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, composed: true,
+							touches: [], targetTouches: [], changedTouches: touches, view: window }));
+					} catch (err) {
+						var c = touches[0] || {};
+						canvas.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, clientX: c.clientX || 0, clientY: c.clientY || 0, button: 0 }));
+					}
+					pointerUp();
+				});
+			}, true);
+			window.addEventListener('keydown', function (e) {
+				if (isField(e.target) || e.repeat) return;
+				keyDownFrame[e.keyCode] = frame;
+			}, true);
+			window.addEventListener('keyup', function (e) {
+				if (isField(e.target) || isField(document.activeElement)) return;
+				if (keyDownFrame[e.keyCode] !== frame) { delete keyDownFrame[e.keyCode]; return; }
+				e.stopImmediatePropagation();
+				var code = e.keyCode, key = e.key, kcode = e.code;
+				var init = {
+					bubbles: true, cancelable: true, view: window,
+					key: key, code: kcode, keyCode: code, which: code,
+					ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, repeat: false,
+				};
+				delete keyDownFrame[code];
+				later(function () {
+					var target = document.getElementById('canvas') || window;
+					target.dispatchEvent(new KeyboardEvent('keyup', init));
+				});
+			}, true);
 		})();
 	</script>
 	<script id='engine-start' type='text/javascript'>

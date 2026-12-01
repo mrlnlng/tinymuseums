@@ -4,6 +4,7 @@
 local Here = require "main.presence.here"
 local Chat = require "main.presence.chat"
 local Card = require "main.presence.card"
+local Screen = require "lua.screen"
 
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
 local FONT_PX = 32 -- ui.font and body.font sizes; text nodes scale down from them
@@ -203,8 +204,11 @@ function on_input(self, action_id, action)
     if action.released then local mine = self.card_press; self.card_press = nil; return mine == true end
     return self.card_press == true
   end
-  if Card.press(self.card, action.x, action.y) then self.card_press = true return true end
-  local v = hit_visitor(self, action.x, action.y)
+  -- The visitor card's door and the visitor hit boxes are measured in GUI design units, so they use
+  -- lua/screen.lua's conversion (H2-1), not raw stretched action.x/y.
+  local gx, gy = Screen.press(action)
+  if Card.press(self.card, gx, gy) then self.card_press = true return true end
+  local v = hit_visitor(self, gx, gy)
   if v then
     Card.toggle(self.card, v.pid, v.label, v.home, self.clock)
     self.card_press = true

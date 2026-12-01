@@ -2,6 +2,15 @@ images {
   image: "/assets/sheets/card.png"
 }
 images {
+  image: "/assets/sheets/home-bg.png"
+}
+images {
+  image: "/assets/sheets/home-title.png"
+}
+images {
+  image: "/assets/sheets/home-card.png"
+}
+images {
   image: "/assets/sheets/card-shadow.png"
 }
 images {

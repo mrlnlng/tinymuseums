@@ -7,6 +7,10 @@ fonts {
   name: "body"
   font: "/main/gui/body.font"
 }
+fonts {
+  name: "note"
+  font: "/main/gui/note.font"
+}
 textures {
   name: "landing"
   texture: "/main/landing/landing.atlas"

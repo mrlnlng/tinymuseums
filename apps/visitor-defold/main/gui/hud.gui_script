@@ -82,8 +82,9 @@ local function layout(self)
     S.top - panel_top_css * cs, 0))
   gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
   gui.set_scale(self.panel, vmath.vector3(cs / 3, cs / 3, 1))
-  -- The room change's floor cover now covers the whole visible window, not the design column.
-  gui.set_position(self.passage, vmath.vector3(S.left, S.bottom, 0))
+  -- The room change's floor cover now covers the whole visible window, not the design column. Its
+  -- pivot is NW, so it hangs from the top-left corner (at S.bottom it would extend off-screen).
+  gui.set_position(self.passage, vmath.vector3(S.left, S.top, 0))
   gui.set_size(self.passage, vmath.vector3(S.right - S.left, S.top - S.bottom, 0))
   gui.set_scale(self.passage, vmath.vector3(1, 1, 1))
   for _, t in ipairs(self.text_nodes) do
@@ -184,6 +185,8 @@ function init(self)
 
   -- The room change's floor cover (room-passage.ts dip: #3a0707), above everything.
   self.passage = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_texture(self.passage, "sheets")
+  gui.play_flipbook(self.passage, "dot")
   gui.set_pivot(self.passage, gui.PIVOT_NW)
   gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, 0))
   gui.set_enabled(self.passage, false)
@@ -196,15 +199,29 @@ function init(self)
 end
 
 function update(self, dt)
+  -- The web times the floor transition with CSS (0.45 s in, 0.22 s out). The engine can stall for a
+  -- whole frame while a room loads, and dt would then finish the fade in two frames; wall time keeps
+  -- the dip visible at the web's length whatever the frame rate (H2-7).
+  local now = socket.gettime()
   if self.passage_on then
-    self.passage_alpha = math.min(1, self.passage_alpha + dt / 0.45)
+    self.passage_t0 = self.passage_t0 or now
+    self.passage_alpha = math.min(1, (now - self.passage_t0) / 0.45)
     gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, self.passage_alpha))
+    -- The room controller swaps only once the dip is *fully* dark (H2-7): its own timer can expire
+    -- a frame before this fade reaches 1. rooms.script waits for this message instead.
+    if self.passage_alpha >= 1 and not self.passage_dark then
+      self.passage_dark = true
+      msg.post("bootstrap:/rooms#rooms", "passage_dark")
+    end
   elseif self.passage_alpha > 0 then
-    self.passage_alpha = math.max(0, self.passage_alpha - dt / 0.22)
+    self.passage_t1 = self.passage_t1 or now
+    self.passage_alpha = math.max(0, (1 - (now - self.passage_t1) / 0.22) * (self.passage_from or 1))
     gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, self.passage_alpha))
     if self.passage_alpha == 0 then gui.set_enabled(self.passage, false) end
   end
-  -- The interface takes input after every other object has, so it sees each press first.
+  -- The interface takes input after every other object has, so it sees each press first. A room
+  -- that finishes loading later can acquire after it, so re-assert while no modal owns the input;
+  -- a sheet re-asserts every frame while it is up and must stay in front of this.
   if not self.focused then
     self.focused = true
     msg.post(".", "acquire_input_focus")
@@ -219,12 +236,32 @@ function on_message(self, message_id, message)
   -- A room's full-screen close-up (the atelier's closet and mirror) covers the interface, as on the web.
   if message_id == hash("cover") then
     self.covered = message.on
-    gui.set_enabled(self.button, not message.on)
+    gui.set_enabled(self.button, not message.on and not self.chat_hidden)
     msg.post("bootstrap:/home#home", "cover", { on = message.on }) -- the house beside it hides too
     if message.on then gui.set_enabled(self.panel, false) end
+  elseif message_id == hash("top") then
+    -- The guest home page is a full cream page under the chrome (the web keeps the gear over it,
+    -- z-index 30 over 20, H2-19); the HUD rises over the sheet for as long as it is up.
+    gui.set_render_order(message.on and 6 or 2)
+  elseif message_id == hash("sheet") then
+    -- The account, bug and help cards draw a scrim over the whole stage (H2-36): the web keeps the
+    -- chrome visible through it, dimmed, so the button stays enabled and only the menu closes.
+    if message.on then gui.set_enabled(self.panel, false) end
+  elseif message_id == hash("chrome") then
+    -- A phone chat sheet covers the corner buttons on the web (z-index 1000, H2-4/R2-15); hide them
+    -- while it is up so they cannot be tapped through the panel either.
+    self.chat_hidden = message.on == true
+    gui.set_enabled(self.button, not self.covered and not self.chat_hidden)
+    if self.chat_hidden then gui.set_enabled(self.panel, false) end
   elseif message_id == hash("passage") then
     self.passage_on = message.on == true
-    if self.passage_on then gui.set_enabled(self.passage, true) end
+    if self.passage_on then
+      self.passage_t0, self.passage_t1, self.passage_from = nil, nil, nil
+      gui.set_enabled(self.passage, true)
+    else
+      self.passage_dark = false
+      self.passage_t1, self.passage_from = nil, self.passage_alpha
+    end
   elseif message_id == hash("sound_state") then
     self.enabled = message.enabled
     draw_volume(self)

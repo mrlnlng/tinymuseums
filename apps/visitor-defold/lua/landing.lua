@@ -17,25 +17,87 @@ function M.cover(w, h)
   return s, (w - M.W * s) / 2, (h - M.H * s) / 2
 end
 
+-- The wide computer composition's picture (tools/export-firstvisit.mjs runs at 1600x900, the stage is
+-- 1557x876). globals.css's container query (max-aspect-ratio 1/1) otherwise chooses the tall mock.
+M.WIDE = { w = 1557, h = 876 }
+
+-- The phone mock at u = 3.9 with the tall layout's --slack (149.8 px, --lift 59.92) baked into the
+-- 390x844 capture. These are the same rects in mock units, for a short phone (--slack = 0).
+local U0, LIFT0 = 3.9, 0.4 * (844 - 178 * 3.9)
+M.PHONE = {
+  start = { x = 111.2 / U0, y = (415.6 - LIFT0) / U0, w = 167.7 / U0, h = 44.8 / U0 },
+  create = { x = 111.2 / U0, y = (471.3 - LIFT0) / U0, w = 167.7 / U0, h = 44.8 / U0 },
+  login = { x = 177.5 / U0, y = (529 - LIFT0) / U0, w = 35 / U0, h = 16.7 / U0 },
+}
+
+-- The live boxes in CSS px, y down, for a screen w x h: the web's layouts.
+-- Short phone (--slack = 0, e.g. 375x667): the mock's own u layout, filling the width (S5).
+-- Tall: the phone mock, 100 units wide and at least 178 tall, --u = min(1cqw, 0.5618cqh), the spare
+-- height (--slack) 40 % above the body and 60 % below it; the exported 390x844 scene is that mock at
+-- u = 3.9, so it is scaled by k = min(w/390, h/844) and centred (its own design column).
+-- Wide: --u = min(1cqw, 1.7778cqh), the body 17.4u above centre, the buttons 17.2u x 4.64u.
+function M.boxes(w, h)
+  if w > h then
+    local u = math.min(w / 100, h / 56.25)
+    local cx = w / 2 - 1.75 * u
+    local top = h / 2 - 17.4 * u
+    local start = { x = cx - 8.6 * u, y = top + 17.673 * u, w = 17.2 * u, h = 4.64 * u }
+    local create = { x = start.x, y = start.y + 5.77 * u, w = start.w, h = start.h }
+    local login = { x = cx - 1.662 * u, y = create.y + 5.49 * u, w = 3.324 * u, h = 1.69 * u }
+    local walker = { x = 0, y = h - 1.96 * u - 17.95 * u, w = 16 * u, h = 17.95 * u }
+    return { wide = true, u = u, start = start, create = create, login = login, walker = walker,
+      button_px = 1.38 * u, login_px = 1.3 * u }
+  end
+  local u = math.min(w / 100, h * 0.005618)
+  local slack = math.max(0, h - 178 * u)
+  if slack < 1 then
+    -- Short phone: the web's mock fills the width; the scene is exported at 375x667 (u = 3.747).
+    local lift = 0
+    local function b(r) return { x = r.x * u, y = r.y * u + lift, w = r.w * u, h = r.h * u } end
+    local walker = { x = -3 * u, y = h - 41.82 * u, w = 44.41 * u, h = 49.82 * u }
+    return { wide = false, short = true, u = u, start = b(M.PHONE.start), create = b(M.PHONE.create),
+      login = b(M.PHONE.login), walker = walker, scene = { x = 0, y = 0, w = w, h = h },
+      button_px = 3.42 * u, login_px = 3.3 * u }
+  end
+  local k = math.min(w / M.W, h / M.H)
+  local ox = (w - M.W * k) / 2
+  local function t(b) return { x = ox + b.x * k, y = b.y * k, w = b.w * k, h = b.h * k } end
+  return { wide = false, short = false, u = k, k = k, ox = ox, start = t(M.START), create = t(M.CREATE),
+    login = t(M.LOGIN), walker = t(M.WALKER), scene = { x = ox, y = 0, w = M.W * k, h = M.H * k },
+    button_px = 13.338 * k, login_px = 12.87 * k }
+end
+
+-- The wide scene's cover box in CSS px (the stage and the capture are both 16:9 at 1920x1080).
+function M.wide_scene(w, h)
+  local s = math.max(w / M.WIDE.w, h / M.WIDE.h)
+  return { x = (w - M.WIDE.w * s) / 2, y = (h - M.WIDE.h * s) / 2, w = M.WIDE.w * s, h = M.WIDE.h * s }
+end
+
 function M.inside(b, x, y) return x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h end
 
 -- cat.ts CAT: rest, then walk off to the right at 0.58 of its width a second, then peek now and then.
 M.CAT = { rest = 1.3, pace = 0.58, first_peek = { 5, 9 }, between = { 6, 15 }, peek = 1.5, depth = 0.52 }
 
-function M.walk_seconds()
-  return (M.W - M.WALKER.x) / (M.WALKER.w * M.CAT.pace)
+-- box/screen_w and screen_h default to the 390x844 phone mock; a wide computer passes its own walker
+-- box and stage size, where the otter is 16u wide instead of 44.4u.
+function M.walk_seconds(box, screen_w)
+  box, screen_w = box or M.WALKER, screen_w or M.W
+  return (screen_w - box.x) / (box.w * M.CAT.pace)
 end
 
 -- The walker's left edge `t` seconds into its walk, and its frame of the 8-frame sheet (steps(8), 0.8 s).
-function M.walk_at(t)
-  local travel = M.W - M.WALKER.x
-  return M.WALKER.x + travel * math.min(1, t / M.walk_seconds()), math.floor((t % 0.8) / 0.1) + 1
+function M.walk_at(t, box, screen_w)
+  box, screen_w = box or M.WALKER, screen_w or M.W
+  local travel = screen_w - box.x
+  return box.x + travel * math.min(1, t / M.walk_seconds(box, screen_w)), math.floor((t % 0.8) / 0.1) + 1
 end
 
 -- One peek: from the bottom or a side, with `rand` a function giving 0..1 as Math.random does.
 -- x, y are the walker box's top-left (translate) and turn its rotation in degrees (CSS, clockwise).
-function M.peek_plan(rand)
-  local w, h, sw, sh = M.WALKER.w, M.WALKER.h, M.W, M.H
+function M.peek_plan(rand, box, sw, sh)
+  box = box or M.WALKER
+  local w, h = box.w, box.h
+  sw, sh = sw or M.W, sh or M.H
   local edge = ({ "bottom", "left", "right" })[math.floor(rand() * 3) + 1]
   local reach = h * M.CAT.depth
   if edge == "bottom" then

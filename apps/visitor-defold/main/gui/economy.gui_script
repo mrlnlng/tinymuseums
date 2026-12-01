@@ -67,12 +67,17 @@ local function show_toast(self, t)
   gui.set_position(self.toast, vmath.vector3(W / 2, gui.get_height() - top - h / 2, 0))
   local x0 = -w / 2 + left
   gui.set_position(self.coin, vmath.vector3(x0 + 13, 0, 0))
+  gui.set_enabled(self.join_rule, invite)
   if two then
     gui.set_position(self.label, vmath.vector3(-lw / 2, PX * 1.25 / 2, 0))
     gui.set_position(self.join, vmath.vector3(-jw / 2, -PX * 1.25 / 2, 0))
+    gui.set_size(self.join_rule, vmath.vector3(jw, 1, 0))
+    gui.set_position(self.join_rule, vmath.vector3(-jw / 2, -PX * 1.25 / 2 - PX * 0.62 - 2, 0))
   else
     gui.set_position(self.label, vmath.vector3(x0 + coin, 0, 0))
     gui.set_position(self.join, vmath.vector3(x0 + coin + lw, 0, 0))
+    gui.set_size(self.join_rule, vmath.vector3(jw, 1, 0))
+    gui.set_position(self.join_rule, vmath.vector3(x0 + coin + lw, -PX * 0.62 - 2, 0))
   end
   self.toast_kind, self.toast_left = t.kind, SHOW
   gui.set_enabled(self.toast, true)
@@ -192,6 +197,21 @@ local function track_economy(self, event)
   if event.capped and not self.cap_tracked[event.source] then self.cap_tracked[event.source] = true; Visit.track("daily_cap_reached") end
 end
 
+-- A version 4 UUID that is unique per run, whatever the order collections start in: this GUI runs
+-- before main/hall.script's math.randomseed, so Visit.uuid(math.random) gave the same id every visit
+-- (H2-21). The browser's crypto is the source on the web; a clock-seeded local generator otherwise.
+local function visit_id()
+  if html5 then
+    local ok, id = pcall(html5.run, "(function(){try{return crypto.randomUUID()}catch(e){return ''}})()")
+    if ok and type(id) == "string" and #id == 36 then return id end
+  end
+  local seed = math.floor((socket.gettime() % 1000) * 1000003) % 2147483647
+  return Visit.uuid(function()
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed / 2147483648
+  end)
+end
+
 local function start_visit(self)
   local page, device = "/museum", "desktop"
   local system = sys.get_sys_info().system_name
@@ -207,7 +227,7 @@ document.addEventListener('visibilitychange',function(){if(document.visibilitySt
   elseif system == "Android" or system == "iPhone OS" then
     device = "mobile"
   end
-  Visit.start(Visit.uuid(math.random), page, device, socket.gettime())
+  Visit.start(visit_id(), page, device, socket.gettime())
 end
 
 local function send_visit(self, body)
@@ -281,6 +301,12 @@ function init(self)
   gui.set_parent(self.coin, self.toast)
   self.label = text("body", INK, self.toast)
   self.join = text("body", SCRIPT, self.toast)
+  -- CoinToast.module.css .join: underlined, 2 px under the words (H2-39).
+  self.join_rule = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_pivot(self.join_rule, gui.PIVOT_W)
+  gui.set_color(self.join_rule, SCRIPT)
+  gui.set_parent(self.join_rule, self.toast)
+  gui.set_enabled(self.join_rule, false)
   gui.set_enabled(self.toast, false)
   gui.set_render_order(4) -- over the settings panel and the guest board, as the web's z-index 55 is
   if self.base then load_member(self) else announce(self, self.economy:snapshot()) end

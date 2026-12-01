@@ -37,6 +37,17 @@ const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
   await page.close()
 }
 
+// The short phone mock (375x667, --slack = 0): its own picture, so the live landing can fill the width
+// instead of scaling the tall 390x844 one into a narrower column (S5).
+{
+  const page = await browser.newPage({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+  await page.goto('http://localhost:3000/', { waitUntil: 'load' })
+  await page.addStyleTag({ content: '.landing-button,.landing-login,.landing-walker,.landing-fx,.screen-chrome,.chat-dock,nextjs-portal{visibility:hidden!important}' })
+  await page.waitForTimeout(3000)
+  await page.screenshot({ path: join(landing, 'scene-short.png') })
+  await page.close()
+}
+
 // The curtain's two halves on a transparent page.
 {
   const page = await browser.newPage({ ...phone, deviceScaleFactor: 3 })

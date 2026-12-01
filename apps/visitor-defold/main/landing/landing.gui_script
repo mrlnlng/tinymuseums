@@ -6,6 +6,7 @@ local Landing = require "lua.landing"
 local Session = require "main.session"
 local Site = require "main.site"
 local Overlays = require "lua.overlays"
+local Screen = require "lua.screen"
 
 local SHEETS, AUDIO, HOME = "bootstrap:/sheets#sheets", "bootstrap:/audio#audio", "bootstrap:/home#home"
 local WALL = vmath.vector4(116 / 255, 22 / 255, 51 / 255, 1) -- --hall-wall, the buttons' words
@@ -16,6 +17,15 @@ local PRESS, ENTER = hash("press"), hash("enter")
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local FONT_NAMES = { "ui", "body", "note" }
+local function font_name(n)
+  local f = gui.get_font(n)
+  for _, name in ipairs(FONT_NAMES) do
+    if f == hash(name) or f == name then return name end
+  end
+  return tostring(f)
 end
 
 local function box(anim)
@@ -33,23 +43,46 @@ local function label(font, words, color, parent)
   return n
 end
 
--- A box in the picture's CSS px (y down) placed on the screen through the cover fit.
+-- A box in CSS px (y down) in the root's CSS space.
 local function place(self, n, b, dy)
-  local s, ox, oy = self.s, self.ox, self.oy
-  gui.set_size(n, vmath.vector3(b.w * s, b.h * s, 0))
-  gui.set_position(n, vmath.vector3(ox + (b.x + b.w / 2) * s, self.h - (oy + (b.y + b.h / 2 + (dy or 0)) * s), 0))
+  gui.set_size(n, vmath.vector3(b.w, b.h, 0))
+  gui.set_position(n, vmath.vector3(b.x + b.w / 2, -(b.y + b.h / 2 + (dy or 0)), 0))
 end
 
+-- The landing is laid out in the visible stage's CSS px, like the web: the tall phone mock when the
+-- stage is portrait, the wide computer composition when it is landscape. One root carries the stage's
+-- offset and scale so the live nodes and the picture keep the web's sizes at every window (D2-4).
 local function layout(self)
-  local w, h = gui.get_width(), gui.get_height()
+  local S = Screen.live()
+  self.S = S
+  local w, h = S.css_w, S.css_h
   self.w, self.h = w, h
-  self.s, self.ox, self.oy = Landing.cover(w, h)
-  place(self, self.scene, { x = 0, y = 0, w = Landing.W, h = Landing.H })
+  local B = Landing.boxes(w, h)
+  self.B = B
+  if B.wide then
+    self.scene_box = Landing.wide_scene(w, h)
+  else
+    self.scene_box = B.scene
+  end
+  if not self.root then
+    self.root = gui.new_box_node(vmath.vector3(), vmath.vector3())
+    gui.set_pivot(self.root, gui.PIVOT_NW)
+    gui.set_color(self.root, vmath.vector4(1, 1, 1, 0))
+    for _, n in ipairs({ self.scene, self.walker, self.start, self.create, self.login, self.dark }) do gui.set_parent(n, self.root) end
+  end
+  gui.set_position(self.root, vmath.vector3(S.left, S.top, 0))
+  gui.set_scale(self.root, vmath.vector3(S.css, S.css, 1))
+  local anim = B.wide and "scene-wide" or (B.short and "scene-short" or "scene")
+  if anim ~= self.scene_anim then
+    self.scene_anim = anim
+    gui.play_flipbook(self.scene, anim)
+  end
+  place(self, self.scene, self.scene_box)
   gui.set_size(self.dark, vmath.vector3(w, h, 0))
-  gui.set_position(self.dark, vmath.vector3(w / 2, h / 2, 0))
-  -- .landing-button: 13.338 px, tracked 0.03em; .landing-login: Sniglet 12.87 px, underlined.
-  for _, t in ipairs({ self.start_label, self.create_label }) do gui.set_scale(t, vmath.vector3(13.338 * self.s / FONT_PX, 13.338 * self.s / FONT_PX, 1)) end
-  gui.set_scale(self.login, vmath.vector3(12.87 * self.s / FONT_PX, 12.87 * self.s / FONT_PX, 1))
+  gui.set_position(self.dark, vmath.vector3(w / 2, -h / 2, 0))
+  -- .landing-button: 13.338 px on a phone, 1.38u on a computer; .landing-login 12.87 px / 1.3u.
+  for _, t in ipairs({ self.start_label, self.create_label }) do gui.set_scale(t, vmath.vector3(B.button_px / FONT_PX, B.button_px / FONT_PX, 1)) end
+  gui.set_scale(self.login, vmath.vector3(B.login_px / FONT_PX, B.login_px / FONT_PX, 1))
 end
 
 local function show_member(self, signed_in)
@@ -93,6 +126,9 @@ function init(self)
   gui.set_render_order(1) -- under the HUD's settings button, over nothing else
   load_member(self)
   probe("TM_LANDING open")
+  probe("TM_FONT landing.start " .. font_name(self.start_label))
+  probe("TM_FONT landing.create " .. font_name(self.create_label))
+  probe("TM_FONT landing.login " .. font_name(self.login))
 end
 
 function final()
@@ -104,13 +140,14 @@ end
 local function update_cat(self, dt)
   local c = self.cat
   c.t = c.t + dt
-  local b, turn, anim = Landing.WALKER, 0, "otter-1"
+  local box = self.B.walker
+  local b, turn, anim = box, 0, "otter-1"
   if c.phase == "rest" then
     if c.t >= Landing.CAT.rest then c.phase, c.t = "walk", 0 end
   elseif c.phase == "walk" then
-    local x, frame = Landing.walk_at(c.t)
-    b, anim = { x = x, y = b.y, w = b.w, h = b.h }, "otter-" .. frame
-    if c.t >= Landing.walk_seconds() then
+    local x, frame = Landing.walk_at(c.t, box, self.w)
+    b, anim = { x = x, y = box.y, w = box.w, h = box.h }, "otter-" .. frame
+    if c.t >= Landing.walk_seconds(box, self.w) then
       c.phase, c.t = "away", 0
       c.wait = Landing.CAT.first_peek[1] + math.random() * (Landing.CAT.first_peek[2] - Landing.CAT.first_peek[1])
     end
@@ -118,14 +155,14 @@ local function update_cat(self, dt)
     gui.set_enabled(self.walker, false)
     if c.t < c.wait then return end
     c.phase, c.t = "peek", 0
-    c.plan = Landing.peek_plan(math.random)
+    c.plan = Landing.peek_plan(math.random, box, self.w, self.h)
     c.who = Landing.next_peeker(c.last, math.random)
     c.last = c.who
     gui.set_enabled(self.walker, true)
   end
   if c.phase == "peek" then
     local x, y = Landing.peek_at(c.plan, math.min(c.t, Landing.CAT.peek))
-    b, turn, anim = { x = x, y = y, w = b.w, h = b.h }, c.plan.turn, c.who == 2 and "peek-bunny" or "otter-1"
+    b, turn, anim = { x = x, y = y, w = box.w, h = box.h }, c.plan.turn, c.who == 2 and "peek-bunny" or "otter-1"
     if c.t >= Landing.CAT.peek then
       c.phase, c.t = "away", 0
       c.wait = Landing.CAT.between[1] + math.random() * (Landing.CAT.between[2] - Landing.CAT.between[1])
@@ -149,15 +186,15 @@ function update(self, dt)
   self.t = self.t + dt
   layout(self)
   update_cat(self, dt)
-  local alpha, drop = Landing.rise_at(self.t, 1.2, 0.7, Landing.START.h * 0.18)
-  place(self, self.start, Landing.START, drop)
+  local B = self.B
+  local alpha, drop = Landing.rise_at(self.t, 1.2, 0.7, B.start.h * 0.18)
+  place(self, self.start, B.start, drop)
   gui.set_alpha(self.start, alpha)
-  alpha, drop = Landing.rise_at(self.t, 1.35, 0.7, Landing.CREATE.h * 0.18)
-  place(self, self.create, Landing.CREATE, drop)
+  alpha, drop = Landing.rise_at(self.t, 1.35, 0.7, B.create.h * 0.18)
+  place(self, self.create, B.create, drop)
   gui.set_alpha(self.create, alpha)
-  alpha, drop = Landing.rise_at(self.t, 1.5, 0.6, Landing.LOGIN.h * 0.25)
-  local L = Landing.LOGIN
-  gui.set_position(self.login, vmath.vector3(self.ox + (L.x + L.w / 2) * self.s, self.h - (self.oy + (L.y + L.h / 2 + drop) * self.s), 0))
+  alpha, drop = Landing.rise_at(self.t, 1.5, 0.6, B.login.h * 0.25)
+  place(self, self.login, B.login, drop)
   gui.set_alpha(self.login, alpha)
   -- The underline 0.2em under the words' baseline, as wide as the words (in the label's own units).
   local m = resource.get_text_metrics(gui.get_font_resource(gui.get_font(self.login)), "Log in")
@@ -168,6 +205,8 @@ function update(self, dt)
   if self.leaving then
     self.leaving = self.leaving + dt
     dark = math.max(dark, math.min(1, self.leaving / 0.75) ^ 2)
+    -- The curtain GUI is already covering the landing (show_now), so the 0.75 s iris is invisible;
+    -- enter once it has played, as the web's page navigation does.
     if self.leaving >= 0.75 and not self.entered then self.entered = true; Session.enter("hall") end
   end
   gui.set_alpha(self.dark, dark)
@@ -177,6 +216,10 @@ local function enter_hall(self)
   if self.leaving then return end
   self.leaving = 0
   msg.post(AUDIO, "play", { name = "click" })
+  -- The web navigates at once and the hall's skeleton curtain is the next thing painted; here the
+  -- curtain GUI is already loaded, so show it closed over the landing now instead of holding the
+  -- plain dark iris for 0.75 s first (H2-33). It opens when the hall is ready (or a room is shown).
+  msg.post("bootstrap:/curtain#curtain", "show_now")
   probe("TM_LANDING start")
 end
 
@@ -190,10 +233,15 @@ function on_input(self, action_id, action)
   if self.leaving or self.covered then return true end
   if action_id == ENTER and action.pressed then enter_hall(self); return true end
   if action_id ~= PRESS or not action.pressed then return true end
-  local x, y = (action.x - self.ox) / self.s, (self.h - action.y - self.oy) / self.s
-  if Landing.inside(Landing.START, x, y) then enter_hall(self)
-  elseif Landing.inside(Landing.CREATE, x, y) then open_account(self, self.signed_in and "sign-in" or "create")
-  elseif not self.signed_in and Landing.inside(Landing.LOGIN, x, y) then open_account(self, "sign-in") end
+  -- The boxes are CSS px in the root: convert the press once through lua/screen.lua (H2-1), then into
+  -- the root's coordinates (the stage's top-left and CSS scale).
+  local S = self.S or Screen.live()
+  local gx, gy = Screen.press(action, S)
+  local x, y = (gx - S.left) / S.css, (S.top - gy) / S.css
+  local B = self.B or Landing.boxes(S.css_w, S.css_h)
+  if Landing.inside(B.start, x, y) then enter_hall(self)
+  elseif Landing.inside(B.create, x, y) then open_account(self, self.signed_in and "sign-in" or "create")
+  elseif not self.signed_in and Landing.inside(B.login, x, y) then open_account(self, "sign-in") end
   return true
 end
 

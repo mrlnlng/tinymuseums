@@ -15,7 +15,7 @@ local Session = require "main.session"
 
 local M = {}
 
-local AUDIO = "bootstrap:/audio#audio"
+local AUDIO, HUD, HOME = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/home#home"
 local SAVE = sys.get_save_file("TinyMuseums", "presence")
 local FONT_PX = 32
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
@@ -161,7 +161,7 @@ local function hide_field(c)
 end
 
 function M.dispose(c)
-  if c.open then hide_field(c) end
+  if c.open then M.set_open(c, false, true) end
   c.open = false
   Here.refused = nil
 end
@@ -543,6 +543,12 @@ function M.set_open(c, open, quiet)
     c.typing = false
   end
   if not quiet then play(c, open and "open" or "close") end
+  -- A phone chat sheet covers the Home and gear buttons (z-index 1000 on the web, H2-4/R2-15): hide
+  -- them while it is up, so they cannot be tapped through its top-right corner either.
+  if c.sheet then
+    msg.post(HUD, "chrome", { on = open })
+    msg.post(HOME, "chrome", { on = open })
+  end
   local lines = Here.room and #History.read(Here.room, History.now()) or 0
   probe(("TM_CHAT %s %d lines%s"):format(open and "open" or "closed", lines, c.sheet and open and " sheet" or ""))
 end

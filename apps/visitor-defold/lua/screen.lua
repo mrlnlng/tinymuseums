@@ -1,0 +1,145 @@
+-- The one conversion between the browser window and the GUI's 390x844 design space.
+--
+-- game.project lays the GUI out at 390x844 and fit-scales it into the canvas, centred:
+--   k  = min(w / 390, h / 844)          window pixels per design unit
+--   ox = (w - 390 * k) / 2, oy = (h - 844 * k) / 2
+-- A node at design (gx, gy) is drawn at window (ox + gx * k, oy + (844 - gy) * k); GUI y and
+-- action.screen_y both run up from the bottom (action.screen_x from the left). Defold's
+-- action.x/action.y are the same point in *stretched* 390x844 units, so arithmetic against node
+-- positions must never use them: gui.pick_node takes them as they are, everything else uses press().
+--
+-- w and h are window pixels: the units of window.get_size() on html5, which are the canvas backing
+-- pixels (CSS px times devicePixelRatio). They may equivalently be the CSS window size at DPR 1;
+-- fit/to_gui/edges scale with them, css_scale and gui_to_css use dpr. No Defold calls except live()
+-- and press(), both guarded, so the pure functions run under test/run.lua.
+local M = {}
+
+M.DESIGN_W, M.DESIGN_H = 390, 844
+
+-- Fit scale and centring offset in window pixels.
+function M.fit(w, h)
+  local k = math.min(w / M.DESIGN_W, h / M.DESIGN_H)
+  return k, (w - M.DESIGN_W * k) / 2, (h - M.DESIGN_H * k) / 2
+end
+
+-- action.screen_x/screen_y (window pixels; x from the left, y up from the bottom, as Defold
+-- reports them) to GUI design units.
+function M.to_gui(sx, sy, w, h)
+  local k, ox, oy = M.fit(w, h)
+  return (sx - ox) / k, (sy - oy) / k
+end
+
+-- The visible window's edges in GUI design units: left < 0 and right > 390 on wide windows.
+function M.edges(w, h)
+  local k, ox, oy = M.fit(w, h)
+  return -ox / k, M.DESIGN_W + ox / k, -oy / k, M.DESIGN_H + oy / k
+end
+
+-- Design units per CSS px: the node scale that draws a web CSS length at the same CSS size.
+-- A design unit already spans dpr / k CSS px, so dpr / k design units are one CSS px. The clamp
+-- keeps a 390-px-wide card inside a narrow window (the height follows the fit).
+function M.css_scale(w, h, dpr)
+  local k = M.fit(w, h)
+  local scale = dpr / k
+  -- A 390x844 card at this node scale must fit both visible design dimensions.
+  local width_fit = w / (M.DESIGN_W * k)
+  local height_fit = h / (M.DESIGN_H * k)
+  return math.min(scale, width_fit, height_fit)
+end
+
+-- GUI design units to CSS px from the canvas's top-left (y flipped: GUI y 0 is the bottom).
+function M.gui_to_css(gx, gy, w, h, dpr)
+  local k, ox, oy = M.fit(w, h)
+  return (ox + gx * k) / dpr, (oy + (M.DESIGN_H - gy) * k) / dpr
+end
+
+-- Design units per CSS px without the card guard: what the HUD uses to keep the web's CSS size.
+function M.css_px(w, h, dpr)
+  local k = M.fit(w, h)
+  return dpr / k
+end
+
+-- The web player's layout bucket (globals.css:80-118): phones fill the window edge to edge.
+function M.phone(css_w, css_h, coarse)
+  if css_w <= 460 then return true end
+  if coarse and css_w <= 900 then return true end
+  if coarse and css_h <= 500 then return true end
+  return false
+end
+
+local coarse_cache
+
+-- Is the page's primary pointer coarse? Asked once; a browser does not switch input types.
+function M.coarse()
+  if coarse_cache == nil then
+    coarse_cache = false
+    if html5 then
+      local ok, v = pcall(html5.run, "matchMedia('(pointer: coarse)').matches?'1':''")
+      coarse_cache = ok and v == "1" or false
+    end
+  end
+  return coarse_cache
+end
+
+-- During a quality-governor ratio change the engine reports the new display scale a frame before
+-- the canvas is resized. Laying the HUD out from w/dpr then would jump it for a frame, so a new
+-- CSS size is accepted only after it repeats. The frame itself never moves during such a change.
+local stable_w, stable_h, pending_w, pending_h, pending_t
+local function stable_css(w, h, dpr)
+  local cw, ch = w / dpr, h / dpr
+  if not stable_w then stable_w, stable_h = cw, ch return cw, ch end
+  if math.abs(cw - stable_w) <= 0.5 and math.abs(ch - stable_h) <= 0.5 then
+    pending_w, pending_h = nil, nil
+    return stable_w, stable_h
+  end
+  local now = os.clock()
+  if pending_w and math.abs(cw - pending_w) <= 0.01 and math.abs(ch - pending_h) <= 0.01
+    and now - pending_t >= 0.025 then
+    stable_w, stable_h, pending_w, pending_h = cw, ch, nil, nil
+    return cw, ch
+  end
+  if not pending_w or math.abs(cw - pending_w) > 0.01 or math.abs(ch - pending_h) > 0.01 then
+    pending_w, pending_h, pending_t = cw, ch, now
+  end
+  return stable_w, stable_h
+end
+
+-- The live window: physical size, DPR, fit/offset, CSS size, design edges, CSS scale and the
+-- web's phone bucket. Reads Defold's window API only; the fallback is the design size at DPR 1.
+function M.live()
+  local w, h, dpr = M.DESIGN_W, M.DESIGN_H, 1
+  if window and window.get_size then
+    local ok, ww, wh = pcall(window.get_size)
+    if ok and ww and wh then w, h = ww, wh end
+    if window.get_display_scale then
+      local okd, d = pcall(window.get_display_scale)
+      if okd and d and d > 0 then dpr = d end
+    end
+  end
+  local k, ox, oy = M.fit(w, h)
+  local left, right, bottom, top = M.edges(w, h)
+  local css_w, css_h = stable_css(w, h, dpr)
+  -- The pixel ratio the canvas actually has (physical / CSS), not the one the engine has announced.
+  local effective = w / css_w
+  return {
+    w = w, h = h, dpr = dpr, k = k, ox = ox, oy = oy,
+    css_w = css_w, css_h = css_h,
+    left = left, right = right, bottom = bottom, top = top,
+    scale = math.min(effective / k, w / (M.DESIGN_W * k), h / (M.DESIGN_H * k)), -- 390x844 card
+    css = effective / k, -- exact: layout and sizes use this so the web's CSS px match
+    phone = M.phone(css_w, css_h, M.coarse()),
+  }
+end
+
+-- The press in GUI design units, from action.screen_x/screen_y. Falls back to the stretched
+-- action.x/action.y when the engine does not send screen coordinates.
+function M.press(action, screen)
+  local s = screen or M.live()
+  local sx, sy = action.screen_x, action.screen_y
+  if sx == nil and action.x ~= nil then sx = action.x * s.w / M.DESIGN_W end
+  -- action.y is stretched from the top; screen_y is up from the bottom.
+  if sy == nil and action.y ~= nil then sy = s.h - action.y * s.h / M.DESIGN_H end
+  return M.to_gui(sx or 0, sy or 0, s.w, s.h)
+end
+
+return M

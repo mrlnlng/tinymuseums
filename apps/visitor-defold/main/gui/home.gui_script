@@ -1,12 +1,15 @@
 -- The house beside the settings button (ScreenChrome.tsx "My room"): the visitor's own room, from
 -- anywhere but that room. POST /api/rooms/home names it (making it the first time). Also
 -- Session.visit(slug), which enters any member's room, and on the web a ?room=<slug> address.
+-- Placed from the visible window's top-right corner at the web's CSS size: 32 px on computers,
+-- 40 px on phones, 12 px in and an 8 px gap from the gear (lua/screen.lua).
 local Session = require "main.session"
 local Site = require "main.site"
 local Account = require "main.account"
 local Net = require "lua.net"
+local Screen = require "lua.screen"
 
-local SIZE, MARGIN, GAP = 47, 8.5, 2 -- the settings button's size and corner (hud.gui_script), the web's 8 px gap less its ring
+local PHONE_SIZE, COMPUTER_SIZE, MARGIN, GAP = 40, 32, 12, 8
 local AUDIO = "bootstrap:/audio#audio"
 
 local function probe(line)
@@ -14,11 +17,20 @@ local function probe(line)
 end
 
 local function layout(self)
-  local w, h = gui.get_width(), gui.get_height()
-  local top = 0
-  local ok, safe = pcall(window.get_safe_area)
-  if ok and type(safe) == "table" and safe.top then top = safe.top / window.get_display_scale() end
-  gui.set_position(self.button, vmath.vector3(w - MARGIN - SIZE * 1.5 - GAP, h - top - MARGIN - SIZE / 2, 0))
+  local S = Screen.live()
+  self.S = S
+  local cs = S.css
+  local css_size = S.phone and PHONE_SIZE or COMPUTER_SIZE
+  local size = css_size * cs
+  local margin, gap = MARGIN * cs, GAP * cs
+  gui.set_size(self.button, vmath.vector3(size, size, 0))
+  gui.set_position(self.button, vmath.vector3(S.right - margin - size * 1.5 - gap, S.top - margin - size / 2, 0))
+  local sig = ("%.1f %.1f %.2f"):format(S.css_w, S.css_h, cs)
+  if sig ~= self.screen_sig then
+    self.screen_sig = sig
+    probe(("TM_HOME rect %.1f %.1f %.1f %.1f"):format(
+      S.css_w - MARGIN - css_size * 1.5 - GAP - css_size / 2, MARGIN, css_size, css_size))
+  end
 end
 
 local function go_home(self)
@@ -41,7 +53,7 @@ local function go_home(self)
 end
 
 function init(self)
-  self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(SIZE, SIZE, 0))
+  self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_texture(self.button, "home")
   gui.play_flipbook(self.button, "icon-home")
   gui.set_render_order(2)
@@ -77,8 +89,26 @@ function on_message(self, message_id, message)
   elseif message_id == hash("go_home") then go_home(self) end
 end
 
+-- gui.pick_node takes the raw action coordinates (Defold applies the GUI's adjust transform). A
+-- press is consumed, its drags too, and the house acts on release if the pointer is still on it.
 function on_input(self, action_id, action)
-  if action_id ~= hash("press") or not gui.is_enabled(self.button) or not gui.pick_node(self.button, action.x, action.y) then return false end
-  if action.released then go_home(self) end
-  return true
+  if action_id ~= hash("press") then
+    if self.press then
+      if action_id == nil then return true end
+      return false
+    end
+    return false
+  end
+  if action.pressed then
+    if not gui.is_enabled(self.button) or not gui.pick_node(self.button, action.x, action.y) then return false end
+    self.press = true
+    return true
+  end
+  local was = self.press
+  self.press = nil
+  if was and gui.is_enabled(self.button) and gui.pick_node(self.button, action.x, action.y) then
+    probe("TM_HOME tap")
+    go_home(self)
+  end
+  return was == true
 end

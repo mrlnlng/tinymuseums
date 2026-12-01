@@ -1,0 +1,51 @@
+/* The page around the game screen, as the web player draws it (globals.css:40-118): beige outside,
+   a cream rounded stage on computers, edge to edge on phones. web/engine_template.html sizes and
+   positions #app-container from the same media query; these rules paint it and keep the canvas
+   exactly the frame's content box even after the engine removes its inline width/height. */
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #e3d2b6; /* --surround */
+}
+
+body { position: fixed; }
+
+#app-container {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #fff1d2; /* --wall */
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+/* The engine's loading gradient is blue; the museum's page behind the curtain is cream. */
+.canvas-app-container {
+  background: #fff1d2;
+  background-image: none;
+  filter: none;
+}
+
+#canvas-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+#canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  border: 0;
+  outline: none;
+  vertical-align: bottom;
+  background: #fff1d2;
+}
+
+/* No fullscreen/made-with footer: the frame must be exactly the stage. */
+.buttons-background { display: none; }

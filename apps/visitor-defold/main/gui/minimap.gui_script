@@ -1,10 +1,14 @@
 -- The map in the hall's top-left corner (rooms/minimap.ts, museum.css .minimap.is-hall): the plan from
 -- lua/hall_minimap.lua in a window that follows the visitor's pin, the place's name and the room they are
 -- in; a tap on the heading folds it away (kept under the web's localStorage key). Reads the hall's rooms
--- and doors from lua/hall_view.lua (View.map), the visitor's x from View.player_x. Sizes are CSS px.
+-- and doors from lua/hall_view.lua (View.map), the visitor's x from View.player_x.
+-- Laid out from the visible window's top-left corner in the web's CSS px (lua/screen.lua): 10 px in,
+-- 44 % of the screen wide clamped to 168..250, 90 px tall map well. Input rect maths uses Screen.press,
+-- never the stretched action.x/y; any press on the map is consumed so it cannot pan the hall (D2-7).
 local Map = require "lua.hall_minimap"
 local View = require "lua.hall_view"
 local Overlays = require "lua.overlays"
+local Screen = require "lua.screen"
 
 local KEY = "tiny-museum:minimap-collapsed"
 local MARGIN = 40 -- map-board.png's shadow margin
@@ -45,51 +49,69 @@ local function rect(parent, x, y, w, h, color)
   return n
 end
 
--- An atlas image drawn at a third of its pixels.
-local function image(parent, anim, slice)
+-- An atlas image drawn at a third of its pixels (or cs/3 for a node outside the plan layer).
+local function image(parent, anim, slice, scale)
+  local s = scale or 1 / 3
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_texture(n, "map")
   gui.play_flipbook(n, anim)
   if slice then gui.set_slice9(n, vmath.vector4(slice * 3, slice * 3, slice * 3, slice * 3)) end
-  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
+  gui.set_scale(n, vmath.vector3(s, s, 1))
   if parent then gui.set_parent(n, parent) end
   return n
 end
 
-local function screen(n, x, y, w, h)
-  gui.set_position(n, vmath.vector3(x + w / 2, gui.get_height() - y - h / 2, 0))
+-- A CSS box (from the screen's top-left) on the visible window, art at 3x.
+local function screen(c, n, x, y, w, h)
+  gui.set_position(n, vmath.vector3(c.S.left + (x + w / 2) * c.cs, c.S.top - (y + h / 2) * c.cs, 0))
   gui.set_size(n, vmath.vector3(w * 3, h * 3, 0))
 end
 
-local function text(font, px, color, upper_px)
+local function text(font, color)
   local n = gui.new_text_node(vmath.vector3(), "")
   gui.set_font(n, font)
   gui.set_pivot(n, gui.PIVOT_W)
   gui.set_color(n, rgb(color))
   gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
   gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
-  gui.set_scale(n, vmath.vector3(px / upper_px, px / upper_px, 1))
   return n
 end
 
 local function layout(self)
-  local W = gui.get_width()
-  local w = math.max(168, math.min(250, 0.44 * W))
+  local S = Screen.live()
+  self.S, self.cs = S, S.css
+  local cs = S.css
+  local w = math.max(168, math.min(250, 0.44 * S.css_w))
   local folded = self.collapsed
   local bw, bh = folded and 118 or w, folded and 40.83 or 137.83
-  screen(self.board, 10 - MARGIN, 10 - MARGIN, bw + 2 * MARGIN, bh + 2 * MARGIN)
+  gui.set_scale(self.board, vmath.vector3(cs / 3, cs / 3, 1))
+  screen(self, self.board, 10 - MARGIN, 10 - MARGIN, bw + 2 * MARGIN, bh + 2 * MARGIN)
   local inner = bw - 18 -- measured: the 1.5 px border lands on 1 px at DPR 3
+  local sig = ("%.1f %.1f %.2f %s"):format(S.css_w, S.css_h, cs, tostring(folded))
+  if sig ~= self.rect_sig then
+    self.rect_sig = sig
+    probe(("TM_MAP rect board %.1f %.1f %.1f %.1f head %.1f %.1f %.1f %.1f fold %.1f %.1f"):format(
+      10, 10, bw, bh, 19, 13, inner, 34.83, bw - 5, 24.41 + 6))
+  end
   self.head = { x = 19, y = 13, w = inner, h = 34.83 }
-  local H = gui.get_height()
-  gui.set_position(self.title, vmath.vector3(21, H - 17 - 15.39 / 2, 0))
-  gui.set_position(self.here, vmath.vector3(21, H - 33.39 - 10.44 / 2, 0))
+  self.head_hit = { x = S.left + 19 * cs, y = S.top - (13 + 34.83) * cs, w = inner * cs, h = 34.83 * cs }
+  self.board_hit = { x = S.left + 10 * cs, y = S.top - (10 + bh) * cs, w = bw * cs, h = bh * cs }
+  gui.set_scale(self.title, vmath.vector3(14 / 48, 14 / 48, 1))
+  gui.set_scale(self.here, vmath.vector3(9.5 / 32, 9.5 / 32, 1))
+  gui.set_position(self.title, vmath.vector3(S.left + 21 * cs, S.top - (17 + 15.39 / 2) * cs, 0))
+  gui.set_position(self.here, vmath.vector3(S.left + 21 * cs, S.top - (33.39 + 10.44 / 2) * cs, 0))
   local fx = 19 + inner - 12
-  gui.set_position(self.fold, vmath.vector3(fx + 6, H - 24.41 - 6, 0))
+  gui.set_scale(self.fold, vmath.vector3(cs / 3, cs / 3, 1))
   gui.set_size(self.fold, vmath.vector3(36, 36, 0))
+  gui.set_position(self.fold, vmath.vector3(S.left + (fx + 6) * cs, S.top - (24.41 + 6) * cs, 0))
   self.win = { x = 19, y = 48.83, w = inner, h = WELL_H }
-  screen(self.well, self.win.x, self.win.y, self.win.w, self.win.h)
-  gui.set_position(self.window, vmath.vector3(self.win.x, H - self.win.y, 0))
-  gui.set_size(self.window, vmath.vector3(self.win.w, self.win.h, 0))
+  gui.set_scale(self.well, vmath.vector3(cs / 3, cs / 3, 1))
+  screen(self, self.well, self.win.x, self.win.y, self.win.w, self.win.h)
+  gui.set_position(self.window, vmath.vector3(S.left + self.win.x * cs, S.top - self.win.y * cs, 0))
+  gui.set_size(self.window, vmath.vector3(self.win.w * cs, self.win.h * cs, 0))
+  gui.set_scale(self.layer, vmath.vector3(cs, cs, 1))
+  gui.set_scale(self.pin, vmath.vector3(cs / 3, cs / 3, 1))
+  gui.set_size(self.pin, vmath.vector3(54, 54, 0))
   gui.set_enabled(self.well, not folded)
   gui.set_enabled(self.window, not folded)
 end
@@ -151,10 +173,10 @@ local function fold(self, collapsed)
 end
 
 function init(self)
-  self.board = image(nil, "map-board", MARGIN + 12)
-  self.title = text("title", 14, TITLE, 48)
+  self.board = image(nil, "map-board")
+  self.title = text("title", TITLE)
   gui.set_text(self.title, Map.PLACES.hall.title)
-  self.here = text("ui", 9.5, INK, 32)
+  self.here = text("ui", INK)
   gui.set_tracking(self.here, 0.06)
   self.fold = image(nil, "map-fold")
   gui.set_pivot(self.fold, gui.PIVOT_CENTER)
@@ -165,18 +187,26 @@ function init(self)
   gui.set_clipping_visible(self.window, false)
   self.layer = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
   gui.set_parent(self.layer, self.window)
-  self.pin = image(self.window, "map-pin")
-  gui.set_size(self.pin, vmath.vector3(54, 54, 0))
+  self.pin = image(nil, "map-pin")
   self.pin_y = 0
   self.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true"
   self.age = 0
   self.collapsed = read_collapsed()
   gui.set_euler(self.fold, vmath.vector3(0, 0, self.collapsed and 90 or 0))
   layout(self)
+  self.layout_sig = ("%.1f %.1f %.4f"):format(self.S.css_w, self.S.css_h, self.S.css)
 end
 
 function update(self, dt)
   if not self.focused then msg.post(".", "acquire_input_focus"); self.focused = true end -- after the hall's own
+  -- Re-place the map when the window (or the quality governor's CSS size) changes; it is laid out
+  -- from the visible edges in CSS px now, not from the design column's fixed coordinates.
+  local now = Screen.live()
+  local sig = ("%.1f %.1f %.4f"):format(now.css_w, now.css_h, now.css)
+  if sig ~= self.layout_sig then
+    self.layout_sig = sig
+    layout(self)
+  end
   local map = View.map
   if not map or View.player_x == nil then return end
   if map.rooms ~= self.rooms or map.doors ~= self.doors then
@@ -185,10 +215,11 @@ function update(self, dt)
   end
   local f = Map.follow(self.plan, "hall", View.player_x, self.win.w, self.win.h)
   if not f then return end
-  gui.set_position(self.layer, vmath.vector3(f.pan_x, -f.pan_y, 0))
+  local cs = self.cs
+  gui.set_position(self.layer, vmath.vector3(f.pan_x * cs, -f.pan_y * cs, 0))
   self.age = self.age + dt
   local bob = self.still and 0 or -(1 - math.cos(self.age / 1.4 * 2 * math.pi)) -- minimap-bob: 0 -> -2px -> 0
-  gui.set_position(self.pin, vmath.vector3(f.pin_x, -(f.pin_y - 8 + bob), 0))
+  gui.set_position(self.pin, vmath.vector3(f.pin_x * cs, -(f.pin_y - 8 + bob) * cs, 0))
   local room = Map.room_at(self.rooms, View.player_x)
   local key = room and "hall:" .. room.key
   if key ~= self.current then
@@ -201,16 +232,33 @@ function update(self, dt)
   end
 end
 
+local function inside(r, x, y)
+  return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+end
+
 function on_input(self, action_id, action)
-  if action_id ~= hash("press") or Overlays.any() then return false end
-  local h = self.head
-  local H = gui.get_height()
-  local inside = action.x >= h.x and action.x <= h.x + h.w and H - action.y >= h.y and H - action.y <= h.y + h.h
-  if not inside then return false end
-  if action.released then
+  if action_id ~= hash("press") then
+    -- A drag that started on the map stays the map's: the hall's camera must not move (D2-7).
+    if self.press then
+      if action_id == nil then return true end
+      return false
+    end
+    return false
+  end
+  if Overlays.any() then return self.press == true end
+  local gx, gy = Screen.press(action)
+  if action.pressed then
+    if not inside(self.board_hit, gx, gy) then return false end
+    self.press = true
+    return true
+  end
+  local was = self.press
+  self.press = nil
+  if was and inside(self.head_hit, gx, gy) then
     fold(self, not self.collapsed)
     write_collapsed(self.collapsed)
     probe("TM_MAP " .. (self.collapsed and "folded" or "open"))
+    return true
   end
-  return true
+  return was == true
 end

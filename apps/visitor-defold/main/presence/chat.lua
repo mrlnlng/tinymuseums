@@ -10,6 +10,7 @@ local History = require "main.presence.history"
 local ChatRules = require "lua.presence_chat"
 local TextInput = require "lua.text_input"
 local Wire = require "lua.presence_wire"
+local Screen = require "lua.screen"
 
 local M = {}
 
@@ -24,7 +25,7 @@ local PLAQUE = vmath.vector4(243 / 255, 221 / 255, 186 / 255, 1)
 local SURROUND = vmath.vector4(227 / 255, 210 / 255, 182 / 255, 1)
 local PLACEHOLDER = vmath.vector4(117 / 255, 117 / 255, 117 / 255, 1) -- the browser's own ::placeholder grey
 local CLEAR = vmath.vector4(1, 1, 1, 0)
-local BUTTON, RIGHT, BOTTOM = 40, 16, 18 -- .chrome-button at phone size, .chat-dock's offsets
+local PHONE_BUTTON, COMPUTER_BUTTON, RIGHT, BOTTOM = 40, 56, 16, 18 -- globals.css:115/:2163, .chat-dock
 local PANEL_W, HISTORY_MAX = 300, 154
 local FORM_H, FORM_GAP = 44, 6
 local GROUP = "tm-chat"
@@ -40,31 +41,36 @@ end
 
 local function play(c, name) if not c.chat_muted then msg.post(AUDIO, "play", { name = name }) end end
 
-local function art(anim, slice)
+-- Every node is a child of the screen, in CSS px from the visible window's top-left, converted to
+-- GUI design units here (c.S.left/top + c.cs). Art nodes are scaled cs/3 so 3x atlas pixels still
+-- land on CSS pixels at every window size.
+local function art(c, anim, slice)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_texture(n, "presence")
   gui.play_flipbook(n, anim)
   if slice then gui.set_slice9(n, vmath.vector4(slice, slice, slice, slice)) end
-  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
+  gui.set_scale(n, vmath.vector3(c.cs / 3, c.cs / 3, 1))
+  c.art_nodes[#c.art_nodes + 1] = n
   return n
 end
 
-local function text(font, px, color, pivot)
+local function text(c, font, px, color, pivot)
   local n = gui.new_text_node(vmath.vector3(), "")
   gui.set_font(n, font)
   gui.set_color(n, color)
   gui.set_scale(n, vmath.vector3(px / FONT_PX, px / FONT_PX, 1))
   gui.set_pivot(n, pivot or gui.PIVOT_W)
+  c.text_nodes[#c.text_nodes + 1] = { node = n, px = px }
   return n
 end
 
-local function width(n, s)
+local function width(c, n, s)
   local px = gui.get_scale(n).x
   return resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), s).width * px
 end
 
 -- Wraps n to w CSS px; returns its height at line-height `lh` (px).
-local function wrap(n, s, w, lh)
+local function wrap(c, n, s, w, lh)
   local px = gui.get_scale(n).x
   local font = gui.get_font_resource(gui.get_font(n))
   gui.set_text(n, s)
@@ -77,48 +83,53 @@ local function wrap(n, s, w, lh)
   return lines * lh
 end
 
+local function X(c, x) return c.S.left + x * c.cs end
+local function Y(c, y) return c.S.top - y * c.cs end
+
 -- A box at (x, top) in CSS px, w x h, its art drawn at 3x.
 local function place(c, n, x, top, w, h)
   gui.set_size(n, vmath.vector3(w * 3, h * 3, 0))
-  gui.set_position(n, vmath.vector3(x + w / 2, c.H - top - h / 2, 0))
+  gui.set_position(n, vmath.vector3(X(c, x + w / 2), Y(c, top + h / 2), 0))
 end
 
-local function at(c, n, x, y) gui.set_position(n, vmath.vector3(x, c.H - y, 0)) end
+local function at(c, n, x, y) gui.set_position(n, vmath.vector3(X(c, x), Y(c, y), 0)) end
 
-local function inside(n, x, y) return gui.is_enabled(n) and gui.pick_node(n, x, y) end
+local function inside(n, action) return gui.is_enabled(n) and gui.pick_node(n, action.x, action.y) end
 
 function M.new()
   local saved = sys.load(SAVE)
+  local S = Screen.live()
   local c = { open = false, chat_muted = saved.chat_muted == true, muted = {}, lines = {}, people = {}, people_pids = {},
-    value = "", marked = "" }
+    value = "", marked = "", S = S, cs = S.css, button_size = S.phone and PHONE_BUTTON or COMPUTER_BUTTON,
+    art_nodes = {}, text_nodes = {} }
   Here.alone = saved.alone == true
-  c.button = art("chat")
-  c.count = art("count", 31)
-  c.count_text = text("ui", 11, WALL, gui.PIVOT_CENTER)
-  c.panel = art("panel", 54)
-  c.offline = text("body", 13, INK)
-  c.here = text("ui", 13, INK)
-  c.mute_all = art("outline", 54)
-  c.mute_all_text = text("ui", 12, SCRIPT, gui.PIVOT_CENTER)
-  c.empty = text("body", 12, INK_SOFT)
-  c.field = art("field", 66)
-  c.ring = art("ring", 75)
-  c.typed = text("body", 16, INK)
-  c.placeholder = text("body", 16, PLACEHOLDER)
+  c.button = art(c, "chat")
+  c.count = art(c, "count", 31)
+  c.count_text = text(c, "ui", 11, WALL, gui.PIVOT_CENTER)
+  c.panel = art(c, "panel", 54)
+  c.offline = text(c, "body", 13, INK)
+  c.here = text(c, "ui", 13, INK)
+  c.mute_all = art(c, "outline", 54)
+  c.mute_all_text = text(c, "ui", 12, SCRIPT, gui.PIVOT_CENTER)
+  c.empty = text(c, "body", 12, INK_SOFT)
+  c.field = art(c, "field", 66)
+  c.ring = art(c, "ring", 75)
+  c.typed = text(c, "body", 16, INK)
+  c.placeholder = text(c, "body", 16, PLACEHOLDER)
   gui.set_text(c.placeholder, PLACEHOLDER_TEXT)
   c.caret = gui.new_box_node(vmath.vector3(), vmath.vector3(1.5, 19, 0))
   gui.set_color(c.caret, INK)
-  c.send = art("send", 66)
-  c.send_text = text("ui", 14, INK, gui.PIVOT_CENTER)
+  c.send = art(c, "send", 66)
+  c.send_text = text(c, "ui", 14, INK, gui.PIVOT_CENTER)
   gui.set_text(c.send_text, "Send")
-  c.note = text("body", 12, INK_SOFT, gui.PIVOT_NW)
+  c.note = text(c, "body", 12, INK_SOFT, gui.PIVOT_NW)
   c.rule = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1.5, 0))
   gui.set_color(c.rule, PLAQUE)
-  c.track = art("track")
-  c.knob = art("knob")
-  c.alone_text = text("ui", 14, INK)
+  c.track = art(c, "track")
+  c.knob = art(c, "knob")
+  c.alone_text = text(c, "ui", 14, INK)
   gui.set_text(c.alone_text, "Visit alone")
-  c.hint = text("body", 12, INK_SOFT, gui.PIVOT_N)
+  c.hint = text(c, "body", 12, INK_SOFT, gui.PIVOT_N)
   gui.set_line_break(c.hint, true)
   c.switch = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_color(c.switch, CLEAR)
@@ -161,7 +172,7 @@ function M.muted(c, pid) return c.chat_muted or c.muted[pid] == true end
 local function line_nodes(c, i)
   local l = c.lines[i]
   if not l then
-    l = { who = text("ui", 13, INK), text = text("body", 13, INK, gui.PIVOT_NW) }
+    l = { who = text(c, "ui", 13, INK), text = text(c, "body", 13, INK, gui.PIVOT_NW) }
     gui.set_pivot(l.who, gui.PIVOT_NW)
     c.lines[i] = l
   end
@@ -171,7 +182,7 @@ end
 local function person_nodes(c, i)
   local p = c.people[i]
   if not p then
-    p = { name = text("body", 13, INK), button = art("outline", 54), label = text("ui", 12, SCRIPT, gui.PIVOT_CENTER) }
+    p = { name = text(c, "body", 13, INK), button = art(c, "outline", 54), label = text(c, "ui", 12, SCRIPT, gui.PIVOT_CENTER) }
     c.people[i] = p
   end
   return p
@@ -182,14 +193,14 @@ local function hide_from(list, first)
 end
 
 -- The tail of `s` that fits `w` px in node n (a long line scrolls left as the input does).
-local function tail_fitting(n, s, w)
-  if width(n, s) <= w then return s end
+local function tail_fitting(c, n, s, w)
+  if width(c, n, s) <= w then return s end
   local i = 1
   while i <= #s do
     i = i + 1
     while i <= #s and s:byte(i) >= 128 and s:byte(i) < 192 do i = i + 1 end
     local rest = s:sub(i)
-    if width(n, rest) <= w then return rest end
+    if width(c, n, rest) <= w then return rest end
   end
   return ""
 end
@@ -197,7 +208,7 @@ end
 -- The text box and Send, top `top`, from x0 across cw; the page's own field is moved over the box.
 local function layout_form(c, x0, top, cw)
   for _, n in ipairs(c.form_nodes) do gui.set_enabled(n, true) end
-  local sw = width(c.send_text, "Send") + 28
+  local sw = width(c, c.send_text, "Send") + 28
   local iw = cw - FORM_GAP - sw
   place(c, c.field, x0, top, iw, FORM_H)
   place(c, c.ring, x0 - 3, top - 3, iw + 6, FORM_H + 6)
@@ -212,21 +223,26 @@ local function layout_form(c, x0, top, cw)
     -- The page's input draws the typing; its box follows the panel.
     gui.set_enabled(c.typed, false)
     gui.set_enabled(c.caret, false)
-    local box = { x = tx, y = top + 1.5, w = tw, h = FORM_H - 3, px = 16, line_height = "normal", color = "#6d402e", weight = "400" }
-    local sig = ("%.1f %.1f %.1f %d %d"):format(box.x, box.y, box.w, c.H, c.W)
+    -- GUI design units: lua/text_input converts them through the frame and the canvas offset.
+    -- Design-card units, x from the card's left and y down from its top (as sheets/guestboard pass).
+    local box = { x = X(c, tx), y = (top + 1.5) * c.cs - c.S.oy / c.S.k, w = tw * c.cs,
+      h = (FORM_H - 3) * c.cs, px = 16, line_height = "normal", color = "#6d402e", weight = "400" }
+    local sig = ("%.2f %.2f %.2f %.2f %.2f"):format(box.x, box.y, box.w, c.cs, c.H)
     if sig ~= c.field_box or c.want_focus then
+      local fx, fy = Screen.gui_to_css(box.x, 844 - box.y, c.S.w, c.S.h, c.S.dpr)
+      probe(("TM_CHAT field_css %.1f %.1f %.1f %.1f"):format(fx, fy, box.w / c.cs, box.h / c.cs))
       html5.run(TextInput.place_js(GROUP, FIELDS, { text = box }, c.reset, c.want_focus and "text" or nil))
       if not c.field_box then html5.run(("(function(){var e=document.getElementById(%s);if(e){e.enterKeyHint='send';e.placeholder=''}})()"):format(Wire.quote(GROUP .. "-text"))) end
       c.field_box, c.reset, c.want_focus = sig, false, false
     end
   else
-    local visible = tail_fitting(c.typed, shown, tw - 2)
+    local visible = tail_fitting(c, c.typed, shown, tw - 2)
     gui.set_text(c.typed, visible)
     gui.set_enabled(c.typed, visible ~= "")
     at(c, c.typed, tx, top + FORM_H / 2)
     gui.set_enabled(c.caret, c.focus == true and (socket.gettime() % 1) < 0.5)
-    gui.set_size(c.caret, vmath.vector3(1.5, 19, 0))
-    at(c, c.caret, tx + width(c.typed, visible) + 1, top + FORM_H / 2)
+    gui.set_size(c.caret, vmath.vector3(1.5 * c.cs, 19 * c.cs, 0))
+    at(c, c.caret, tx + width(c, c.typed, visible) + 1, top + FORM_H / 2)
   end
 end
 
@@ -241,7 +257,7 @@ local function sections(c, in_room, x0, cw)
     local str = Here.alone and "You are visiting alone, so nobody can see you or your messages. Switch it off to chat."
       or "Finding the other visitors…"
     gui.set_pivot(c.offline, gui.PIVOT_NW)
-    local h = wrap(c.offline, str, cw, 13 * 1.35)
+    local h = wrap(c, c.offline, str, cw, 13 * 1.35)
     row(function(top) at(c, c.offline, x0, top) end, h + 10)
   end
   function s.head()
@@ -249,7 +265,7 @@ local function sections(c, in_room, x0, cw)
     gui.set_text(c.here, (Here.here or 1) .. " here")
     local label = c.chat_muted and "Unmute chat" or "Mute chat"
     gui.set_text(c.mute_all_text, label)
-    local mw = width(c.mute_all_text, label) + 23
+    local mw = width(c, c.mute_all_text, label) + 23
     gui.set_color(c.mute_all_text, c.chat_muted and INK_SOFT or SCRIPT)
     gui.play_flipbook(c.mute_all, c.chat_muted and "field" or "outline")
     gui.set_color(c.mute_all, c.chat_muted and SURROUND or vmath.vector4(1))
@@ -275,8 +291,8 @@ local function sections(c, in_room, x0, cw)
       local l = line_nodes(c, #placed + 1)
       gui.set_text(l.who, m.name)
       gui.set_color(l.who, m.pid == "self" and SCRIPT or INK)
-      local ww = width(l.who, m.name .. " ")
-      local h = wrap(l.text, m.text, cw - 8 - ww, 13 * 1.3)
+      local ww = width(c, l.who, m.name .. " ")
+      local h = wrap(c, l.text, m.text, cw - 8 - ww, 13 * 1.3)
       local need = h + (#placed > 0 and 3 or 0)
       if total + need > HISTORY_MAX and #placed > 0 then break end
       total = total + need
@@ -303,7 +319,7 @@ local function sections(c, in_room, x0, cw)
     if not c.said_note then return end
     gui.set_enabled(c.note, true)
     local mx, mt, mb = sheet and 6 or 4, sheet and 4 or 6, sheet and 6 or 0
-    local h = wrap(c.note, c.said_note, cw - 2 * mx, 14)
+    local h = wrap(c, c.note, c.said_note, cw - 2 * mx, 14)
     y = y + mt
     row(function(top) at(c, c.note, x0 + mx, top) end, h + mb)
   end
@@ -312,7 +328,7 @@ local function sections(c, in_room, x0, cw)
     if #people == 0 then hide_from(c.people, 1) return end
     y = y + 8
     gui.set_enabled(c.rule, true)
-    row(function(top) place(c, c.rule, x0, top, cw, 1.5); gui.set_size(c.rule, vmath.vector3(cw, 1.5, 0)) end, 1.5 + 8)
+    row(function(top) place(c, c.rule, x0, top, cw, 1.5); gui.set_size(c.rule, vmath.vector3(cw * c.cs, 1.5 * c.cs, 0)) end, 1.5 + 8)
     for i, person in ipairs(people) do
       local p = person_nodes(c, i)
       for _, n in pairs(p) do gui.set_enabled(n, true) end
@@ -323,7 +339,7 @@ local function sections(c, in_room, x0, cw)
       gui.set_color(p.label, muted and INK_SOFT or SCRIPT)
       gui.play_flipbook(p.button, muted and "field" or "outline")
       gui.set_color(p.button, muted and SURROUND or vmath.vector4(1))
-      local bw = width(p.label, label) + 23
+      local bw = width(c, p.label, label) + 23
       c.people_pids[i] = person.pid
       row(function(top)
         at(c, p.name, x0 + 4, top + 18)
@@ -337,15 +353,15 @@ local function sections(c, in_room, x0, cw)
   function s.alone()
     for _, n in ipairs({ c.track, c.knob, c.alone_text, c.hint, c.switch }) do gui.set_enabled(n, true) end
     y = y + 2
-    local lw = width(c.alone_text, "Visit alone")
+    local lw = width(c, c.alone_text, "Visit alone")
     local sw = 10 + 38 + 8 + lw + 10
     local hint = Here.alone and "You won't see other visitors, and they won't see you." or "Hide other visitors, and stop showing yourself to them."
-    local hh = wrap(c.hint, hint, cw, 14)
+    local hh = wrap(c, c.hint, hint, cw, 14)
     gui.play_flipbook(c.track, Here.alone and "track-on" or "track")
     row(function(top)
       local sx = x0 + (cw - sw) / 2
       place(c, c.switch, sx, top, sw, 44)
-      gui.set_size(c.switch, vmath.vector3(sw, 44, 0))
+      gui.set_size(c.switch, vmath.vector3(sw * c.cs, 44 * c.cs, 0))
       place(c, c.track, sx + 10, top + 11, 38, 22)
       local kx = Here.alone and sx + 10 + 38 - 4 - 7 or sx + 10 + 4 + 7
       gui.set_size(c.knob, vmath.vector3(72, 72, 0))
@@ -395,15 +411,28 @@ local function layout_panel(c, in_room)
     s.alone()
   end
   local ph = s.height() + 2 * pad
-  local ptop = c.sheet and 6 or c.H - BOTTOM - BUTTON - 12 - ph
+  local ptop = c.sheet and 6 or c.H - BOTTOM - c.button_size - 12 - ph
   place(c, c.panel, px, ptop, pw, ph)
+  local psig = ("%.1f %.1f %.1f %.1f"):format(px, ptop, pw, ph)
+  if psig ~= c.panel_sig then
+    c.panel_sig = psig
+    probe(("TM_CHAT rect panel %.1f %.1f %.1f %.1f"):format(px, ptop, pw, ph))
+  end
   s.place(ptop + pad)
   if not in_room and c.field_box then hide_field(c) end
 end
 
 -- The page's field: what is typed and whether Enter or Escape was pressed (web build, once a frame).
 local function read_field(c)
-  if not html5 or not c.field_box then return end
+  if not html5 then return end
+  -- Even with no page field (offline/waiting), Escape from the page must close the panel. The key
+  -- is set by escape_js; read_js safely returns "" for fields that do not exist yet.
+  if not c.field_box then
+    local ok, v = pcall(json.decode, html5.run(TextInput.read_js(GROUP, FIELDS)) or "")
+    local _, key = TextInput.parse_read(FIELDS, ok and v or nil)
+    if key == "escape" then M.set_open(c, false) end
+    return
+  end
   local ok, v = pcall(json.decode, html5.run(TextInput.read_js(GROUP, FIELDS)) or "")
   local values, key = TextInput.parse_read(FIELDS, ok and v or nil)
   if not values then return end
@@ -420,7 +449,13 @@ local function read_field(c)
 end
 
 function M.update(c, W, H)
+  local S = Screen.live()
+  c.S, c.cs, c.button_size = S, S.css, S.phone and PHONE_BUTTON or COMPUTER_BUTTON
+  -- The web lays the HUD out in CSS px of the visible window; the GUI design units are derived.
+  W, H = S.css_w, S.css_h
   c.W, c.H = W, H
+  for _, n in ipairs(c.art_nodes) do gui.set_scale(n, vmath.vector3(c.cs / 3, c.cs / 3, 1)) end
+  for _, t in ipairs(c.text_nodes) do gui.set_scale(t.node, vmath.vector3(t.px / FONT_PX, t.px / FONT_PX, 1)) end
   local joined = Here.status ~= nil and Here.status ~= "off" and (Here.joined == true)
   local in_room = Here.status == "open"
   c.in_room = in_room
@@ -436,25 +471,31 @@ function M.update(c, W, H)
   end
   -- button-pulse: 1 to 1.035 and back every 2.4 s, eased.
   local k = 1 + 0.035 * (0.5 - 0.5 * math.cos(2 * math.pi * (socket.gettime() % 2.4) / 2.4))
-  local cx, cy = W - RIGHT - BUTTON / 2, BOTTOM + BUTTON / 2
+  local B = c.button_size
+  local cx, cy = W - RIGHT - B / 2, BOTTOM + B / 2
+  local rect_sig = ("%.1f %.1f %.2f %d"):format(W, H, c.cs, B)
+  if rect_sig ~= c.rect_sig then
+    c.rect_sig = rect_sig
+    probe(("TM_CHAT rect button %.1f %.1f %.1f %.1f"):format(W - RIGHT - B, H - BOTTOM - B, B, B))
+  end
   gui.set_enabled(c.button, true)
-  local canvas = 92 * BUTTON / 56 -- the art's disc is 56 of its 92 px
+  local canvas = 92 * B / 56 -- the art's disc is 56 of its 92 px
   gui.set_size(c.button, vmath.vector3(canvas * 3, canvas * 3, 0))
-  gui.set_scale(c.button, vmath.vector3(k / 3, k / 3, 1))
-  gui.set_position(c.button, vmath.vector3(cx, cy, 0))
+  gui.set_scale(c.button, vmath.vector3(k * c.cs / 3, k * c.cs / 3, 1))
+  gui.set_position(c.button, vmath.vector3(X(c, cx), Y(c, c.H - cy), 0))
   gui.set_enabled(c.count, in_room)
   gui.set_enabled(c.count_text, in_room)
   if in_room then
     local n = tostring(Here.here or 1)
     gui.set_text(c.count_text, n)
-    local w = math.max(21, width(c.count_text, n) + 14)
+    local w = math.max(21, width(c, c.count_text, n) + 14)
     -- top: -3px; right: -3px of the button, pulsing with it.
-    local bx = cx + k * (BUTTON / 2 + 3 - w / 2)
-    local by = cy + k * (BUTTON / 2 + 3 - 10.5)
+    local bx = X(c, cx) + k * (B / 2 + 3 - w / 2) * c.cs
+    local by = Y(c, c.H - cy) + k * (B / 2 + 3 - 10.5) * c.cs
     gui.set_size(c.count, vmath.vector3(w * 3, 21 * 3, 0))
-    gui.set_scale(c.count, vmath.vector3(k / 3, k / 3, 1))
+    gui.set_scale(c.count, vmath.vector3(k * c.cs / 3, k * c.cs / 3, 1))
     gui.set_position(c.count, vmath.vector3(bx, by, 0))
-    gui.set_scale(c.count_text, vmath.vector3(k * 11 / FONT_PX, k * 11 / FONT_PX, 1))
+    gui.set_scale(c.count_text, vmath.vector3(k * 11 * c.cs / FONT_PX, k * 11 * c.cs / FONT_PX, 1))
     gui.set_position(c.count_text, vmath.vector3(bx, by, 0))
   end
   if c.open then
@@ -542,44 +583,55 @@ function M.input(c, action_id, action)
   if native_typing(c, action_id, action) then return true end
   if action_id == ENTER and action.pressed and not c.open and gui.is_enabled(c.button) then return M.open_chat(c) end
   if action_id == BACK and action.pressed and c.open and not html5 then M.set_open(c, false) return true end
-  if action_id ~= hash("press") or not gui.is_enabled(c.button) then return false end
-  local x, y = action.x, action.y
-  local on_button = gui.pick_node(c.button, x, y)
+  if action_id ~= hash("press") then
+    -- A drag that started on the chat stays the chat's, so the hall cannot pan under it (D2-7).
+    if c.press and action_id == nil then return true end
+    return false
+  end
+  if not gui.is_enabled(c.button) then return false end
+  -- gui.pick_node takes the raw action coordinates; the disc test is geometry, so Screen.press.
+  local gx, gy = Screen.press(action)
+  local on_button = gui.pick_node(c.button, action.x, action.y)
   -- The button's art is wider than its disc: only the disc (and the badge) count.
   if on_button then
     local p = gui.get_position(c.button)
-    on_button = (x - p.x) ^ 2 + (y - p.y) ^ 2 <= (BUTTON / 2 + 3) ^ 2
+    local r = (c.button_size / 2 + 3) * c.cs
+    on_button = (gx - p.x) ^ 2 + (gy - p.y) ^ 2 <= r ^ 2
   end
-  local on_panel = c.open and gui.pick_node(c.panel, x, y)
+  local on_panel = c.open and gui.pick_node(c.panel, action.x, action.y)
   if not on_button and not on_panel then
+    c.press = nil
     if action.pressed and c.open then M.set_open(c, false) end
     return false
   end
-  if action.pressed then
-    if on_button then
-      c.said_note = nil
-      M.set_open(c, not c.open)
-    elseif inside(c.send, x, y) then M.submit(c)
-    elseif inside(c.field, x, y) then focus_field(c)
-    elseif inside(c.mute_all, x, y) then
-      c.chat_muted = not c.chat_muted
-      save(c)
-    elseif inside(c.switch, x, y) then
-      Here.alone = not Here.alone
-      save(c)
-    else
-      local hit_person = false
-      for i, p in ipairs(c.people) do
-        local pid = c.people_pids[i]
-        if pid and inside(p.button, x, y) then
-          c.muted[pid] = not c.muted[pid] or nil
-          hit_person = true
-          break
-        end
+  if not action.pressed then
+    c.press = nil
+    return true
+  end
+  c.press = true
+  if on_button then
+    c.said_note = nil
+    M.set_open(c, not c.open)
+  elseif inside(c.send, action) then M.submit(c)
+  elseif inside(c.field, action) then focus_field(c)
+  elseif inside(c.mute_all, action) then
+    c.chat_muted = not c.chat_muted
+    save(c)
+  elseif inside(c.switch, action) then
+    Here.alone = not Here.alone
+    save(c)
+  else
+    local hit_person = false
+    for i, p in ipairs(c.people) do
+      local pid = c.people_pids[i]
+      if pid and inside(p.button, action) then
+        c.muted[pid] = not c.muted[pid] or nil
+        hit_person = true
+        break
       end
-      -- A press elsewhere on the panel puts an installed app's keyboard away.
-      if not hit_person and not html5 and c.focus then c.focus = false; c.typing = false; gui.hide_keyboard() end
     end
+    -- A press elsewhere on the panel puts an installed app's keyboard away.
+    if not hit_person and not html5 and c.focus then c.focus = false; c.typing = false; gui.hide_keyboard() end
   end
   return true
 end

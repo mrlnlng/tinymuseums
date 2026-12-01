@@ -1,27 +1,39 @@
 -- The interface over every room (plan 3.5), in the bootstrap collection: the settings button in the top
 -- right corner, as the web player's ScreenChrome draws it, and its panel with the audio switch and volume.
--- Drawn in display units at native density, so it stays sharp whatever the world's resolution. Taps on it
--- are consumed, so the room under it never sees them.
+-- Drawn from the visible window's edges (lua/screen.lua), at the web's CSS sizes: 32 px on computers,
+-- 40 px on phones, 12 px in from the corners. Taps on it are consumed, so the room under it never sees
+-- them; drags that start on it are consumed too (D2-7). Controls act on release, cancelled by dragging
+-- off (D2-11), as the web's buttons do.
 local Settings = require "lua.hud_settings"
 local Audio = require "lua.audio"
+local Screen = require "lua.screen"
 local Session = require "main.session"
 local AUDIO, SHEETS = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets"
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
-local SIZE, MARGIN = 47, 8.5 -- the web button (141 px at DPR 3) and its corner offset
+local PHONE_SIZE, COMPUTER_SIZE = 40, 32 -- .chrome-button in globals.css:115 and :1243
+local MARGIN, GAP = 12, 8 -- .screen-chrome top/right and gap
 local TEXT = 32 -- ui.font size; text nodes scale down from it
 local PANEL_W, PANEL_H, ROW_H, HEAD = Settings.PANEL_W, Settings.PANEL_H, Settings.ROW_H, Settings.HEAD
 local TRACK_X, TRACK_W = Settings.TRACK_X, Settings.TRACK_W
 local HASH = { PRESS = hash("press"), BACK = hash("back") }
 
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
-local function text(label, x, y, px, pivot, parent)
+-- Text nodes live inside the panel's 3x space. A parent's scale moves and sizes its children but
+-- does not multiply their own text scale, so the scale is the absolute px * css_scale / font.
+local function text(self, label, x, y, px, pivot, parent)
   local node = gui.new_text_node(vmath.vector3(x, y, 0), label)
   gui.set_font(node, "ui")
   gui.set_color(node, PINK)
-  gui.set_scale(node, vmath.vector3(px / TEXT, px / TEXT, 1))
+  local s = px / TEXT
+  gui.set_scale(node, vmath.vector3(s, s, 1))
   gui.set_pivot(node, pivot)
   if parent then gui.set_parent(node, parent) end
+  self.text_nodes[#self.text_nodes + 1] = { node = node, px = px }
   return node
 end
 
@@ -35,16 +47,48 @@ local function saved_volume()
 end
 
 local function layout(self)
-  local w, h = gui.get_width(), gui.get_height()
-  local top = 0
-  local ok, safe = pcall(window.get_safe_area)
-  if ok and type(safe) == "table" and safe.top then top = safe.top / window.get_display_scale() end
-  local cx, cy = w - MARGIN - SIZE / 2, h - top - MARGIN - SIZE / 2
-  gui.set_position(self.button, vmath.vector3(cx, cy, 0))
-  gui.set_position(self.panel, vmath.vector3(Settings.panel_left(w) + PANEL_W / 2, cy - SIZE / 2 - 10.5, 0))
-  gui.set_size(self.passage, vmath.vector3(w * 3, h * 3, 0))
-  gui.set_scale(self.passage, vmath.vector3(1 / 3, 1 / 3, 1))
-  gui.set_position(self.passage, vmath.vector3(0, h, 0))
+  local S = Screen.live()
+  self.screen = S
+  local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  if sig ~= self.screen_sig then
+    self.screen_sig = sig
+    probe(("TM_HUD screen %dx%d dpr=%.2f fit=%.4f scale=%.4f css=%.4f phone=%s"):format(S.w, S.h, S.dpr, S.k, S.scale, S.css, tostring(S.phone)))
+    local size_css = S.phone and PHONE_SIZE or COMPUTER_SIZE
+    local pl, pt = S.css_w - MARGIN - PANEL_W, MARGIN + size_css + 14
+    probe(("TM_HUD rect gear %.1f %.1f %.1f %.1f panel %.1f %.1f %.1f %.1f"):format(
+      S.css_w - MARGIN - size_css, MARGIN, size_css, size_css, pl, pt, PANEL_W, PANEL_H))
+    probe(("TM_HUD rows account %.1f %.1f %.1f %.1f bug %.1f %.1f %.1f %.1f"):format(
+      pl + 13, pt + Settings.ROW.account, PANEL_W - 26, ROW_H,
+      pl + 13, pt + Settings.ROW.bug, PANEL_W - 26, ROW_H))
+    probe(("TM_HUD rows entrance %.1f %.1f %.1f %.1f audio %.1f %.1f %.1f %.1f"):format(
+      pl + 13, pt + Settings.ROW.entrance, PANEL_W - 26, ROW_H,
+      pl + 13, pt + Settings.ROW.audio, PANEL_W - 26, ROW_H))
+    probe(("TM_HUD rows volume %.1f %.1f %.1f %.1f"):format(
+      pl + 13, pt + Settings.ROW.volume, PANEL_W - 26, Settings.VOLUME_H))
+    probe(("TM_HUD slider x %.1f y %.1f w %.1f"):format(
+      pl + TRACK_X, pt + Settings.ROW.volume + Settings.VOLUME_MID, TRACK_W))
+  end
+  local cs = S.css
+  local size = (S.phone and PHONE_SIZE or COMPUTER_SIZE) * cs
+  local margin = MARGIN * cs
+  self.gear_size = size
+  self.panel_left_css = S.css_w - MARGIN - PANEL_W
+  gui.set_position(self.button, vmath.vector3(S.right - margin - size / 2, S.top - margin - size / 2, 0))
+  gui.set_size(self.button, vmath.vector3(size, size, 0))
+  -- .settings-panel: right:0 under the gear, top: calc(100% + 14px).
+  local panel_top_css = MARGIN + (S.phone and PHONE_SIZE or COMPUTER_SIZE) + 14
+  gui.set_position(self.panel, vmath.vector3(S.left + (self.panel_left_css + PANEL_W / 2) * cs,
+    S.top - panel_top_css * cs, 0))
+  gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
+  gui.set_scale(self.panel, vmath.vector3(cs / 3, cs / 3, 1))
+  -- The room change's floor cover now covers the whole visible window, not the design column.
+  gui.set_position(self.passage, vmath.vector3(S.left, S.bottom, 0))
+  gui.set_size(self.passage, vmath.vector3(S.right - S.left, S.top - S.bottom, 0))
+  gui.set_scale(self.passage, vmath.vector3(1, 1, 1))
+  for _, t in ipairs(self.text_nodes) do
+    local s = t.px / TEXT
+    gui.set_scale(t.node, vmath.vector3(s, s, 1))
+  end
 end
 
 -- The pink fill and knob of the volume slider, in the panel's 3x space.
@@ -59,7 +103,9 @@ end
 
 function init(self)
   self.volume = saved_volume()
-  self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(SIZE, SIZE, 0))
+  self.screen = Screen.live()
+  self.text_nodes = {}
+  self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_texture(self.button, "ui")
   gui.play_flipbook(self.button, "settings")
 
@@ -68,11 +114,10 @@ function init(self)
   gui.set_texture(self.panel, "ui")
   gui.play_flipbook(self.panel, "panel")
   gui.set_slice9(self.panel, vmath.vector4(54, 54, 54, 54))
-  gui.set_scale(self.panel, vmath.vector3(1 / 3, 1 / 3, 1))
   gui.set_pivot(self.panel, gui.PIVOT_N) -- hung from its top, so it can drop a row on the landing page
   -- Children are placed in the panel's 3x space; y down from the panel's top.
   local left, top = -PANEL_W * 3 / 2, 0
-  text("Settings", left + 23 * 3, top - 21.5 * 3, 18 * 3, gui.PIVOT_W, self.panel)
+  text(self, "Settings", left + 23 * 3, top - 21.5 * 3, 18 * 3, gui.PIVOT_W, self.panel)
   local function row(offset, parent)
     local node = gui.new_box_node(vmath.vector3(0, top - (offset + ROW_H / 2) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, ROW_H * 3, 0))
     gui.set_color(node, vmath.vector4(1, 1, 1, 0))
@@ -86,7 +131,7 @@ function init(self)
     gui.set_texture(img, texture or "ui")
     gui.play_flipbook(img, icon)
     gui.set_parent(img, node)
-    text(label, x0 + 50 * 3, 0, 16 * 3, gui.PIVOT_W, node)
+    text(self, label, x0 + 50 * 3, 0, 16 * 3, gui.PIVOT_W, node)
     return node, img
   end
   self.account_row = icon_row(Settings.ROW.account, "icon-account", "Account", "sheets")
@@ -107,7 +152,7 @@ function init(self)
   gui.play_flipbook(pill, "pill")
   gui.set_slice9(pill, vmath.vector4(24, 24, 24, 24))
   gui.set_parent(pill, self.audio_row)
-  self.state = text("On", row_right - 15 * 3, 0, 12 * 3, gui.PIVOT_CENTER, self.audio_row)
+  self.state = text(self, "On", row_right - 15 * 3, 0, 12 * 3, gui.PIVOT_CENTER, self.audio_row)
   local divider = gui.new_box_node(vmath.vector3(0, top - (Settings.DIVIDER + 0.5) * 3, 0), vmath.vector3((PANEL_W - 26) * 3, 3, 0))
   gui.set_color(divider, vmath.vector4(194 / 255, 34 / 255, 82 / 255, 0.15))
   gui.set_parent(divider, block)
@@ -116,7 +161,7 @@ function init(self)
   self.volume_row = gui.new_box_node(vmath.vector3(0, top - (volume_offset + Settings.VOLUME_H / 2) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, Settings.VOLUME_H * 3, 0))
   gui.set_color(self.volume_row, vmath.vector4(1, 1, 1, 0))
   gui.set_parent(self.volume_row, block)
-  text("Volume", left + 23 * 3, top - (volume_offset + Settings.VOLUME_MID) * 3, 12 * 3, gui.PIVOT_W, block)
+  text(self, "Volume", left + 23 * 3, top - (volume_offset + Settings.VOLUME_MID) * 3, 12 * 3, gui.PIVOT_W, block)
   -- Chrome's range input with accent-color: a grey 8 px track, the pink part up to the thumb.
   local track_y = top - (volume_offset + Settings.VOLUME_MID) * 3
   local track = gui.new_box_node(vmath.vector3(left + (TRACK_X + TRACK_W / 2) * 3, track_y, 0), vmath.vector3((TRACK_W - 2) * 3, 8 * 3, 0))
@@ -190,9 +235,12 @@ function on_message(self, message_id, message)
   end
 end
 
--- A press or drag on the slider: set the volume from the finger's place on the track.
-local function on_volume(self, x)
-  local v = Settings.volume_at(x, gui.get_position(self.panel).x - PANEL_W / 2)
+-- A press or drag on the slider: set the volume from the finger's place on the track (GUI design
+-- coordinates converted to the web's CSS px, the units Settings.volume_at measures).
+local function on_volume(self, gx)
+  local S = Screen.live()
+  local css_x = (gx - S.left) / S.css
+  local v = Settings.volume_at(css_x, self.panel_left_css)
   self.volume = v
   msg.post(AUDIO, "set_volume", { volume = v })
   -- useBackgroundMusic.ts setVolume: above zero turns the sound on, zero turns it off.
@@ -201,59 +249,119 @@ local function on_volume(self, x)
     msg.post(AUDIO, "toggle")
   end
   draw_volume(self)
+  probe(("TM_HUD volume %d"):format(math.floor(v * 100 + 0.5)))
+end
+
+-- gui.pick_node takes the raw action coordinates (Defold applies the GUI's adjust transform);
+-- everything measured against a node's position uses Screen.press instead.
+local function over(n, action) return n ~= nil and gui.is_enabled(n) and gui.pick_node(n, action.x, action.y) end
+
+local function toggle_panel(self)
+  local open = gui.is_enabled(self.panel)
+  play("click")
+  gui.set_enabled(self.panel, not open)
+  -- ScreenChrome.tsx: no Entrance row on the landing page itself.
+  local landing = Session.landing == true
+  gui.set_enabled(self.entrance_row, not landing)
+  gui.set_position(self.audio_block, vmath.vector3(0, landing and ROW_H * 3 or 0, 0))
+  gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, (PANEL_H - (landing and ROW_H or 0)) * 3, 0))
+  probe("TM_HUD panel " .. (open and "closed" or "opened"))
+end
+
+local function act_row(self, id)
+  play("click")
+  probe("TM_HUD row " .. id)
+  if id == "audio" then
+    msg.post(AUDIO, "toggle")
+  elseif id == "account" then
+    msg.post(SHEETS, "open", { sheet = "account" }) -- main/sheets/sheets.gui_script
+    gui.set_enabled(self.panel, false)
+  elseif id == "bug" then
+    msg.post(SHEETS, "open", { sheet = "bug" })
+    gui.set_enabled(self.panel, false)
+  elseif id == "entrance" and not Session.landing then
+    Session.enter("landing") -- SettingsMenu.tsx onEntrance: back to the landing page
+    gui.set_enabled(self.panel, false)
+  end
 end
 
 function on_input(self, action_id, action)
   if self.covered then return false end
-  local open = gui.is_enabled(self.panel)
-  if self.dragging_volume then
-    if action.released or (action_id ~= nil and action_id ~= HASH.PRESS) then
-      self.dragging_volume = false
-    else
-      on_volume(self, action.x)
-      return true
-    end
+  local press = action_id == HASH.PRESS
+  if not press and action_id == HASH.BACK and action.pressed and gui.is_enabled(self.panel) then
+    gui.set_enabled(self.panel, false)
+    probe("TM_HUD panel closed")
+    return true
   end
-  if action_id ~= HASH.PRESS then
-    if action_id == HASH.BACK and action.pressed and open then
-      gui.set_enabled(self.panel, false)
+  if self.dragging_volume then
+    if action.released then
+      self.dragging_volume, self.press = false, nil
       return true
     end
+    if action.pressed or action_id == nil then
+      on_volume(self, Screen.press(action))
+      return true
+    end
+    self.dragging_volume = false
+  end
+  -- Defold sends mouse/touch up as action_id "press" with released = true, not as a nil id.
+  if press and action.released then
+    if not self.press then return false end
+    local p = self.press
+    self.press = nil
+    -- A press that has not wandered is still that control's, even if a quality-governor resize moved
+    -- the node under it between press and release; a real drag off cancels (D2-11).
+    local gx, gy = Screen.press(action)
+    local slop = 14 * self.screen.css
+    local stayed = (gx - p.x) ^ 2 + (gy - p.y) ^ 2 <= slop ^ 2
+    if p.kind == "gear" then
+      if stayed then toggle_panel(self) else probe("TM_HUD cancel gear") end
+    elseif p.kind == "row" then
+      if stayed then act_row(self, p.id) else probe("TM_HUD cancel " .. p.id) end
+    end
+    return true
+  end
+  if not press then
+    -- A drag that started on HUD art stays HUD's: the room's camera must not move (D2-7).
+    if self.press and action_id == nil then return true end
     return false
   end
-  local on_button = gui.pick_node(self.button, action.x, action.y)
-  local on_panel = open and gui.pick_node(self.panel, action.x, action.y)
-  if not (on_button or on_panel or open) then return false end
-  if action.pressed then
-    if on_button then
-      play("click")
-      gui.set_enabled(self.panel, not open)
-      -- ScreenChrome.tsx: no Entrance row on the landing page itself.
-      local landing = Session.landing == true
-      gui.set_enabled(self.entrance_row, not landing)
-      gui.set_position(self.audio_block, vmath.vector3(0, landing and ROW_H * 3 or 0, 0))
-      gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, (PANEL_H - (landing and ROW_H or 0)) * 3, 0))
-    elseif on_panel and gui.pick_node(self.volume_row, action.x, action.y) then
-      self.dragging_volume = true
-      on_volume(self, action.x)
-    elseif on_panel and gui.pick_node(self.audio_row, action.x, action.y) then
-      play("click")
-      msg.post(AUDIO, "toggle")
-    elseif on_panel and gui.pick_node(self.account_row, action.x, action.y) then
-      play("click")
-      msg.post(SHEETS, "open", { sheet = "account" }) -- main/sheets/sheets.gui_script
-      gui.set_enabled(self.panel, false)
-    elseif on_panel and gui.pick_node(self.bug_row, action.x, action.y) then
-      play("click")
-      msg.post(SHEETS, "open", { sheet = "bug" })
-      gui.set_enabled(self.panel, false)
-    elseif on_panel and not Session.landing and gui.pick_node(self.entrance_row, action.x, action.y) then
-      play("click")
-      Session.enter("landing") -- SettingsMenu.tsx onEntrance: back to the landing page
-      gui.set_enabled(self.panel, false)
-    elseif not on_panel then
-      gui.set_enabled(self.panel, false) -- a press outside closes the panel
-    end
+  if not action.pressed then return false end
+  local open = gui.is_enabled(self.panel)
+  local gx, gy = Screen.press(action)
+  if over(self.button, action) then
+    self.press = { kind = "gear", x = gx, y = gy }
+    return true
   end
-  return true
+  if open then
+    local css_x = (gx - self.screen.left) / self.screen.css
+    local track_left = self.panel_left_css + TRACK_X
+    if over(self.volume_row, action) and css_x >= track_left and css_x <= track_left + TRACK_W then
+      -- .settings-volume input is only 147 px wide; the Volume label beside it does nothing.
+      self.dragging_volume = true
+      self.press = { kind = "volume", x = gx, y = gy }
+      on_volume(self, gx)
+      return true
+    elseif over(self.audio_row, action) then
+      self.press = { kind = "row", id = "audio", node = self.audio_row, x = gx, y = gy }
+      return true
+    elseif over(self.account_row, action) then
+      self.press = { kind = "row", id = "account", node = self.account_row, x = gx, y = gy }
+      return true
+    elseif over(self.bug_row, action) then
+      self.press = { kind = "row", id = "bug", node = self.bug_row, x = gx, y = gy }
+      return true
+    elseif not Session.landing and over(self.entrance_row, action) then
+      self.press = { kind = "row", id = "entrance", node = self.entrance_row, x = gx, y = gy }
+      return true
+    elseif over(self.panel, action) then
+      self.press = { kind = "panel", x = gx, y = gy }
+      return true
+    end
+    -- A press outside closes the panel and goes on to the room, as the web's pointerdown outside does.
+    gui.set_enabled(self.panel, false)
+    probe("TM_HUD panel closed")
+    return false
+  end
+  return false
 end

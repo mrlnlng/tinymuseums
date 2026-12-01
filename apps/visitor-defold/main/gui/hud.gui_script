@@ -205,7 +205,8 @@ function update(self, dt)
   local now = socket.gettime()
   if self.passage_on then
     self.passage_t0 = self.passage_t0 or now
-    self.passage_alpha = math.min(1, (now - self.passage_t0) / 0.45)
+    -- A dip re-shown mid fade-out continues from the alpha already drawn (no flash to 0).
+    self.passage_alpha = math.min(1, (self.passage_from or 0) + (now - self.passage_t0) / 0.45)
     gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, self.passage_alpha))
     -- The room controller swaps only once the dip is *fully* dark (H2-7): its own timer can expire
     -- a frame before this fade reaches 1. rooms.script waits for this message instead.
@@ -220,8 +221,9 @@ function update(self, dt)
     if self.passage_alpha == 0 then gui.set_enabled(self.passage, false) end
   end
   -- The interface takes input after every other object has, so it sees each press first. A room
-  -- that finishes loading later can acquire after it, so re-assert while no modal owns the input;
-  -- a sheet re-asserts every frame while it is up and must stay in front of this.
+  -- that finishes loading later can acquire after it, so re-assert while no modal owns the input.
+  -- A sheet that draws over the stage acquires after this; the Home page posts "top" when it rises
+  -- (the gear stays tappable over it, H2-19) and this re-acquires there.
   if not self.focused then
     self.focused = true
     msg.post(".", "acquire_input_focus")
@@ -241,8 +243,10 @@ function on_message(self, message_id, message)
     if message.on then gui.set_enabled(self.panel, false) end
   elseif message_id == hash("top") then
     -- The guest home page is a full cream page under the chrome (the web keeps the gear over it,
-    -- z-index 30 over 20, H2-19); the HUD rises over the sheet for as long as it is up.
+    -- z-index 30 over 20, H2-19); the HUD rises over the sheet for as long as it is up, and takes
+    -- the input focus after it so the gear's press reaches the HUD before the sheet consumes it.
     gui.set_render_order(message.on and 6 or 2)
+    if message.on then msg.post(".", "acquire_input_focus") end
   elseif message_id == hash("sheet") then
     -- The account, bug and help cards draw a scrim over the whole stage (H2-36): the web keeps the
     -- chrome visible through it, dimmed, so the button stays enabled and only the menu closes.
@@ -256,7 +260,8 @@ function on_message(self, message_id, message)
   elseif message_id == hash("passage") then
     self.passage_on = message.on == true
     if self.passage_on then
-      self.passage_t0, self.passage_t1, self.passage_from = nil, nil, nil
+      self.passage_from = self.passage_alpha
+      self.passage_t0, self.passage_t1 = nil, nil
       gui.set_enabled(self.passage, true)
     else
       self.passage_dark = false

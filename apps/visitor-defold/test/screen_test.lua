@@ -128,3 +128,15 @@ test("screen: the web's phone bucket is edge to edge, computer layouts are frame
   -- A narrow desktop window is still a phone layout in the web's CSS (max-width 460).
   eq(S.phone(400, 800, false), true)
 end)
+
+test("screen: a missing __tmScreen answer stays unknown until the shell publishes one", function()
+  local saved = _G.html5
+  _G.html5 = { run = function() return "" end }
+  local Fresh = dofile("lua/screen.lua")
+  eq(Fresh.live().phone, true, "the missing answer keeps the pure rule's phone bucket")
+  -- The template publishes after the first frame; the same canvas size asks again instead of
+  -- locking the computer bucket in (the old '0' answer did).
+  _G.html5.run = function() return "1" end
+  eq(Fresh.live().phone, true, "a later published answer is read")
+  _G.html5 = saved
+end)

@@ -126,9 +126,9 @@ function init(self)
   gui.set_render_order(1) -- under the HUD's settings button, over nothing else
   load_member(self)
   probe("TM_LANDING open")
-  probe("TM_FONT landing.start " .. font_name(self.start_label))
-  probe("TM_FONT landing.create " .. font_name(self.create_label))
-  probe("TM_FONT landing.login " .. font_name(self.login))
+  if Session.hooks then probe("TM_FONT landing.start " .. font_name(self.start_label)) end
+  if Session.hooks then probe("TM_FONT landing.create " .. font_name(self.create_label)) end
+  if Session.hooks then probe("TM_FONT landing.login " .. font_name(self.login)) end
 end
 
 function final()

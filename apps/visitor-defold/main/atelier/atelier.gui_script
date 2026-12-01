@@ -32,6 +32,8 @@ local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
+-- Probes added for the labs: test builds only (Session.hooks), so a release build logs nothing.
+local function hprobe(line) if Session.hooks then probe(line) end end
 
 local function node(self, anim)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
@@ -207,7 +209,7 @@ local function tap_middle(self)
 end
 
 local function shuffle(self)
-  probe("TM_ATELIER tap shuffle")
+  hprobe("TM_ATELIER tap shuffle")
   local dresses, tops = {}, {}
   for _, id in ipairs(Wardrobe.OUTFITS) do
     if id then if Wardrobe.layer_of(id) == "top" then tops[#tops + 1] = id else dresses[#dresses + 1] = id end end
@@ -247,7 +249,7 @@ local function show_mirror(self)
     if allowed then kept = kept + 1 end
   end
   -- The web marks is-kept only for a character the wallet allows (free bunny and cat first).
-  probe(("TM_ATELIER mirror kept %d"):format(kept))
+  hprobe(("TM_ATELIER mirror kept %d"):format(kept))
 end
 
 local function open_mirror(self, look)
@@ -344,7 +346,7 @@ local function show(self)
 end
 
 local function move(self, by)
-  probe("TM_ATELIER tap " .. (by < 0 and "prev" or "next"))
+  hprobe("TM_ATELIER tap " .. (by < 0 and "prev" or "next"))
   if self.mode == "closet" then turn(self, by) else play("select"); self.position = self.position + by; self.drag = 0 end
   show(self)
 end
@@ -370,12 +372,12 @@ end
 
 local function tap(self, x, y)
   local L = self.L
-  if inside(L.close, x, y) then probe("TM_ATELIER tap close"); play("close"); return shut(self) end
+  if inside(L.close, x, y) then hprobe("TM_ATELIER tap close"); play("close"); return shut(self) end
   if self.mode == "mirror" then
     if inside(L.prev, x, y) then return move(self, -1) end
     if inside(L.next, x, y) then return move(self, 1) end
     if inside(L.reflection, x, y) then
-      probe("TM_ATELIER tap reflection")
+      hprobe("TM_ATELIER tap reflection")
       local kind = Wardrobe.kind_at(self.position)
       shut(self)
       msg.post(ROOM, "become", { kind = kind })
@@ -386,7 +388,7 @@ local function tap(self, x, y)
   end
   for i, s in ipairs({ "costume", "bow" }) do
     if inside(L.tabs[i], x, y) then
-      probe("TM_ATELIER tap tab " .. s)
+      hprobe("TM_ATELIER tap tab " .. s)
       if self.slot ~= s then play("select") end
       self.slot = s
       return show(self)
@@ -404,7 +406,7 @@ local function tap(self, x, y)
   end
   if inside(L.shuffle, x, y) then shuffle(self); return show(self) end
   if inside(L.done, x, y) then
-    probe("TM_ATELIER tap done")
+    hprobe("TM_ATELIER tap done")
     play("close")
     local d = draft(self)
     shut(self)

@@ -40,7 +40,9 @@ local function step(self)
 end
 
 local function uncover(self)
-  if self.cover then
+  -- A room change that began while the previous room was still revealing must not be lifted by
+  -- that reveal: keep the dip until the pending change has swapped.
+  if self.cover and not (self.busy and self.target ~= self.room) then
     self.cover, self.gone = nil, nil
     msg.post(HUD, "passage", { on = false })
     probe("TM_PASSAGE off")

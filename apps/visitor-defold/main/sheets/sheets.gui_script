@@ -7,6 +7,7 @@ local Flow = require "lua.account_flow"
 local Bug = require "lua.bug_report"
 local Help = require "lua.help_guide"
 local Screen = require "lua.screen"
+local Session = require "main.session"
 local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
@@ -255,7 +256,7 @@ local function draw_item(self, it)
     for i, b in ipairs(it.buttons) do
       draw_button(self, it.button_boxes[i], b)
       local bb = it.button_boxes[i]
-      probe(("TM_SHEET button %d %s %.1f,%.1f"):format(i, tostring(b.action), bb.x + bb.w / 2, bb.y + bb.h / 2))
+      if Session.hooks then probe(("TM_SHEET button %d %s %.1f,%.1f"):format(i, tostring(b.action), bb.x + bb.w / 2, bb.y + bb.h / 2)) end
     end
   elseif it.kind == "button" then
     draw_button(self, r, it.button)
@@ -440,16 +441,16 @@ local function render_home(self)
   local bl = label(self, "OPEN ACCOUNT", "ui", 17, INK, bx + btn_w / 2, cy + btn_h / 2)
   gui.set_tracking(bl, 0.04)
   hit(self, { x = bx, y = cy, w = btn_w, h = btn_h }, "open_account")
-  probe(("TM_SHEET button 1 open_account %.1f,%.1f"):format(bx + btn_w / 2, cy + btn_h / 2))
+  if Session.hooks then probe(("TM_SHEET button 1 open_account %.1f,%.1f"):format(bx + btn_w / 2, cy + btn_h / 2)) end
   cy = cy + btn_h + 14
   local back = label(self, "BACK TO THE MUSEUM", "ui", back_px, SCRIPT, x + cw / 2, cy + back_px * 0.7)
   hit(self, { x = x + pad, y = cy, w = inner, h = back_px * 1.4 }, "close")
-  probe(("TM_SHEET button 2 close %.1f,%.1f"):format(x + cw / 2, cy + back_px * 0.7))
-  probe(("TM_SHEET home card=%.1f,%.1f,%.1f,%.1f"):format(x, y, cw, ch))
-  probe("TM_FONT home.kicker " .. font_name(k))
-  probe("TM_FONT home.copy " .. font_name(copy_node))
-  probe("TM_FONT home.button " .. font_name(bl))
-  probe("TM_FONT home.back " .. font_name(back))
+  if Session.hooks then probe(("TM_SHEET button 2 close %.1f,%.1f"):format(x + cw / 2, cy + back_px * 0.7)) end
+  if Session.hooks then probe(("TM_SHEET home card=%.1f,%.1f,%.1f,%.1f"):format(x, y, cw, ch)) end
+  if Session.hooks then probe("TM_FONT home.kicker " .. font_name(k)) end
+  if Session.hooks then probe("TM_FONT home.copy " .. font_name(copy_node)) end
+  if Session.hooks then probe("TM_FONT home.button " .. font_name(bl)) end
+  if Session.hooks then probe("TM_FONT home.back " .. font_name(back)) end
 end
 
 -- The root is the visible stage in CSS px: position its top-left at the canvas's top-left and scale

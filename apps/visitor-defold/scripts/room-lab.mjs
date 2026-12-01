@@ -7,6 +7,7 @@
 //   - the room, cleaned elsewhere, completes letter 0 when it loads (the quest recorder), and letter 1 arrives.
 // Screenshots go to the out dir. The fake API keeps the server's rules that the game leans on: a draft
 // version check (409 with the server's draft), the member header on writes, 401 for the house signed out.
+// The probes are test-only (Session.hooks); the default bundle is the hooks build.
 // Usage: node scripts/room-lab.mjs [bundle-dir] [out-dir]
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -16,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
-const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
+const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/room-lab')
 mkdirSync(out, { recursive: true })
 const W = 390, H = 844

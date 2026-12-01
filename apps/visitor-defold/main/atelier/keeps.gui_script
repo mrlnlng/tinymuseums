@@ -453,7 +453,7 @@ function on_input(self, action_id, action)
     for _, f in ipairs(self.faces) do
       local r = f.rect
       if r and (x - r.x - r.w / 2) ^ 2 + (y - r.y - r.h / 2) ^ 2 <= (r.w / 2) ^ 2 then
-        probe("TM_KEEPS press " .. f.st.item_id)
+        if Session.hooks then probe("TM_KEEPS press " .. f.st.item_id) end
         if self.hint_t0 and self.clock - self.hint_t0 < 10 then self.hint_t0 = self.clock - 10 end -- setHint(false)
         if self.busy then return true end
         if f.st.state == "locked" then

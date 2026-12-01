@@ -385,7 +385,7 @@ function init(self)
     probe("TM_RIG ready pond " .. f.kind)
   end)
   -- Marlow at the bait shop (P2-6), the web's shopkeeper: the otter rig left of the counter.
-  self.marlow = Figure.new({ kind = "otter" }, function() probe("TM_POND marlow ready") end)
+  self.marlow = Figure.new({ kind = "otter" }, function() if Session.hooks then probe("TM_POND marlow ready") end end)
   self.greeting = 1
   self.marlow_line = "Evening! Worms are on the house."
   self.from = Session.from
@@ -531,40 +531,52 @@ function update(self, dt)
   -- Marlow stands left of the bait counter, facing the water, and greets a visitor who comes close.
   -- While a view covers the room his rig does not need posing again (and the fishing view keeps its
   -- frame budget on a phone).
-  if self.marlow and not busy(self) then
-    local lm
-    for _, l in ipairs(W.LANDMARKS) do if l.kind == "fishmonger" then lm = l end end
-    if lm then
-      local p = W.placement(lm)
-      local ms = W.scale_at(lm.depth)
-      local mx = lm.x - p.width / 2
-      self.marlow_x, self.marlow_base = mx, p.bottom
-      local near = not busy(self) and w:depth() > W.PROP_DEPTH * 0.45 and math.abs(w:x() - mx) < 1.5
-      -- Greet on coming near, as the web does; the line stays while the visitor stands there.
-      if near and not self.marlow_near then
-        local lines = { "Evening! Worms are on the house.", "Berries keep turning up sunken treasure.",
-          "Cupcakes for the deep sea lot, if you can believe it.", "Lovely night for a cast." }
-        self.marlow_line = lines[self.greeting % #lines + 1]
-        self.greeting = self.greeting + 1
-        probe("TM_POND marlow greet " .. self.greeting)
+  if self.marlow then
+    if busy(self) then
+      -- A panel or the fishing view covers the room: take the bubble down once (it must not linger
+      -- under a scrim), and let the next unbusy frame post it again.
+      if self.marlow_shown or self.marlow_key ~= "off" then
+        self.marlow_shown, self.marlow_key = false, "off"
+        if Session.hooks then probe(("TM_POND marlow bubble false at %.2f"):format(w:x())) end
+        -- Keep the last anchor: the HUD fades a bubble out at the place it stood.
+        msg.post(HUD, "marlow", { on = false, x = self.marlow_bubble_x or 0, y = self.marlow_bubble_y or 0 })
       end
-      self.marlow_near = near
-      self.marlow:pose({ dt = dt, x = mx, base = p.bottom, height = 1.36 * ms, z = 0.35, moving = false,
-        facing = "right", speed = 0 })
-      -- The greeting bubble: its anchor in CSS px, as the HUD draws it.
-      local S = Screen.live()
-      local shown = near and not busy(self)
-      local top = p.bottom + 1.36 * ms * 1.08
-      local cx = (mx - (cx - vw / 2)) / vw * S.css_w
-      local cy = S.css_h / 2 - (top - self.view_y) / fh * S.css_h
-      if shown ~= self.marlow_shown then
-        self.marlow_shown = shown
-        probe(("TM_POND marlow bubble %s at %.2f"):format(tostring(shown), w:x()))
-      end
-      local key = ("%s %.0f %.0f"):format(tostring(shown), cx, cy)
-      if key ~= self.marlow_key then
-        self.marlow_key = key
-        msg.post(HUD, "marlow", { on = shown, x = cx, y = cy, line = self.marlow_line })
+    else
+      local lm
+      for _, l in ipairs(W.LANDMARKS) do if l.kind == "fishmonger" then lm = l end end
+      if lm then
+        local p = W.placement(lm)
+        local ms = W.scale_at(lm.depth)
+        local mx = lm.x - p.width / 2
+        self.marlow_x, self.marlow_base = mx, p.bottom
+        local near = w:depth() > W.PROP_DEPTH * 0.45 and math.abs(w:x() - mx) < 1.5
+        -- Greet on coming near, as the web does; the line stays while the visitor stands there.
+        if near and not self.marlow_near then
+          local lines = { "Evening! Worms are on the house.", "Berries keep turning up sunken treasure.",
+            "Cupcakes for the deep sea lot, if you can believe it.", "Lovely night for a cast." }
+          self.marlow_line = lines[self.greeting % #lines + 1]
+          self.greeting = self.greeting + 1
+          if Session.hooks then probe("TM_POND marlow greet " .. self.greeting) end
+        end
+        self.marlow_near = near
+        self.marlow:pose({ dt = dt, x = mx, base = p.bottom, height = 1.36 * ms, z = 0.35, moving = false,
+          facing = "right", speed = 0 })
+        -- The greeting bubble: its anchor in CSS px, as the HUD draws it.
+        local S = Screen.live()
+        local shown = near
+        local top = p.bottom + 1.36 * ms * 1.08
+        local bx = (mx - (cx - vw / 2)) / vw * S.css_w
+        local cy = S.css_h / 2 - (top - self.view_y) / fh * S.css_h
+        if shown ~= self.marlow_shown then
+          self.marlow_shown = shown
+          if Session.hooks then probe(("TM_POND marlow bubble %s at %.2f"):format(tostring(shown), w:x())) end
+        end
+        local key = ("%s %.0f %.0f"):format(tostring(shown), bx, cy)
+        if key ~= self.marlow_key then
+          self.marlow_key = key
+          self.marlow_bubble_x, self.marlow_bubble_y = bx, cy
+          msg.post(HUD, "marlow", { on = shown, x = bx, y = cy, line = self.marlow_line })
+        end
       end
     end
   end
@@ -644,6 +656,8 @@ function update(self, dt)
       elseif a == "door" then for _, lm in ipairs(W.LANDMARKS) do if lm.door and lm.door.id == b2 then leave(self, lm.door) end end
       elseif a == "spot" then fish(self, tonumber(b2))
       elseif a == "panel" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then approach(self, lm) end end
+      -- Open a panel where the visitor already stands (M2's lab opens Marlow's shop beside him).
+      elseif a == "open" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then open_panel(self, lm) end end
       elseif cmd == "fail" then msg.post(HUD, "failed")
       elseif a == "steal" then self.stolen = tonumber(b2)
       elseif a == "place" then local x, d = b2:match("([^,]+),([^,]+)"); w:place(tonumber(x), tonumber(d))

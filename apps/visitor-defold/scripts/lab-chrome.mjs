@@ -222,6 +222,15 @@ async function controls(b) {
       for (let i = 0; i < 12 && !last(P, /TM_SHEET home card=/); i++) await P.page.waitForTimeout(250)
       const card = last(P, /TM_SHEET home card=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/)
       check(!!card && +card[3] >= 300, `${vp} Home opens the full guest home page`, card && card.slice(1).join(','))
+      // H2-19: the gear draws over the guest Home page on the web and stays tappable; the sheet must
+      // not consume the press before the HUD sees it.
+      const gearBefore = count(P, /TM_HUD panel opened/)
+      await tap(P, gear.x + gear.w / 2, gear.y + gear.h / 2)
+      await P.page.waitForTimeout(500)
+      check(count(P, /TM_HUD panel opened/) > gearBefore, `${vp} the gear opens settings over the guest Home page`,
+        lines(P).slice(-6).join(' | '))
+      await esc(P)
+      await P.page.waitForTimeout(400)
       if (card) {
         const cx = Math.round(P.rect.x + +card[1] + +card[3] / 2), cy = Math.round(P.rect.y + +card[2] + +card[4] / 2)
         const buf = await P.page.screenshot({ clip: { x: cx - 8, y: cy - 8, width: 16, height: 16 } })

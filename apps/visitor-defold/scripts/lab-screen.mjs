@@ -404,7 +404,29 @@ for (const vp of SIZES) {
     const camChat = cam()
     check(before !== null && camChat !== null && Math.abs(camChat - before) < 0.02,
       `${vp} chat drag does not pan the hall`, `camera ${before} -> ${camChat}`)
-    check(lines(P, /TM_CHAT open/).length === 0, `${vp} chat drag-off-release cancels`, lines(P, /TM_/).join(' | '))
+    check(lines(P, /TM_CHAT cancel/).length > 0, `${vp} chat drag-off-release cancels the press`, lines(P, /TM_/).join(' | '))
+    check(lines(P, /TM_CHAT open/).length === 0, `${vp} chat drag-off-release does not toggle`, lines(P, /TM_/).join(' | '))
+
+    // A press that starts on the open panel and is dragged off is consumed and cancelled too: the
+    // hall must not receive its release, and the panel must stay open (no control acts).
+    {
+      await tapAt(P, c, centre(rectNow(P, CHAT_RE))); await P.page.waitForTimeout(700)
+      const panel = last(P, /TM_CHAT rect panel ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
+      if (panel && lines(P, /TM_CHAT open/).length) {
+        const pr = rect(panel)
+        clear(P)
+        const beforePanel = cam()
+        const at = { x: pr.x + 12, y: pr.y + 26 }
+        await dragSlow(P, c.x + at.x, c.y + at.y, c.x + at.x - 70, c.y + at.y, TOUCH[vp])
+        await P.page.waitForTimeout(150)
+        await P.page.waitForTimeout(600)
+        const afterPanel = cam()
+        check(beforePanel !== null && afterPanel !== null && Math.abs(afterPanel - beforePanel) < 0.02,
+          `${vp} chat panel drag does not pan the hall`, `camera ${beforePanel} -> ${afterPanel}`)
+        check(/TM_CHAT open/.test((last(P, /TM_CHAT (open|closed)/) || [''])[0]), `${vp} chat panel drag leaves it open`, last(P, /TM_CHAT (open|closed)/)?.[0])
+        await esc(P)
+      }
+    }
 
     // The house is the same: holding and dragging off must not navigate on the first held frame.
     const hb = rectNow(P, HOME_RE)

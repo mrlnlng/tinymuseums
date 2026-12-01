@@ -367,7 +367,10 @@ local function sections(c, in_room, x0, cw)
     local hh = wrap(c, c.hint, hint, cw, 14)
     if Session.hooks then
       local lines = math.max(1, math.floor(hh / 14 + 0.5))
-      if c.hint_lines ~= lines then c.hint_lines = lines; probe(("TM_CHAT hint cw=%.1f lines=%d"):format(cw, lines)) end
+      if c.hint_lines ~= lines then
+        c.hint_lines = lines
+        if Session.hooks then probe(("TM_CHAT hint cw=%.1f lines=%d"):format(cw, lines)) end
+      end
     end
     gui.play_flipbook(c.track, Here.alone and "track-on" or "track")
     row(function(top)
@@ -648,7 +651,15 @@ function M.input(c, action_id, action)
   end
   local on_panel = c.open and gui.pick_node(c.panel, action.x, action.y)
   if not on_button and not on_panel then
-    c.press = nil
+    -- A press that started here and wandered off is still the chat's: consume every frame and
+    -- cancel on release, so the room never gets a release with no press behind it (D2-11).
+    if c.press then
+      if action.released then
+        c.press = nil
+        if Session.hooks then probe("TM_CHAT cancel") end
+      end
+      return true
+    end
     if action.pressed and c.open then M.set_open(c, false) end
     return false
   end

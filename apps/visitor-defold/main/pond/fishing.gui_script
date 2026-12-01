@@ -2052,7 +2052,7 @@ local function tap_ui(self, x, y)
     play(self.settings_open and "close" or "open")
     self.settings_open = not self.settings_open
     if self.settings_open then self.picker_open = false end
-    probe("TM_FISH settings " .. tostring(self.settings_open))
+    if Session.hooks then probe("TM_FISH settings " .. tostring(self.settings_open)) end
     return true
   end
   if b.settings and inside(b.settings, x, y) then
@@ -2217,7 +2217,7 @@ function update(self, dt)
     self.probed_boxes = true
     for _, name in ipairs({ "close", "gear", "summary", "action", "settings", "toggle" }) do
       local r = self.boxes[name]
-      if r then probe(("TM_FISH rect %s %.1f %.1f %.1f %.1f"):format(name, r.x, r.y, r.w, r.h)) end
+      if r and Session.hooks then probe(("TM_FISH rect %s %.1f %.1f %.1f %.1f"):format(name, r.x, r.y, r.w, r.h)) end
     end
   end
   -- Water.tsx pop: at the float's rest, 7% of the stage above it, rising for 1 s (pond-pop-rise).
@@ -2333,7 +2333,7 @@ function on_input(self, action_id, action)
       if action.pressed then
         table.remove(self.found, 1)
         play("close")
-        probe("TM_FISH found_closed")
+        if Session.hooks then probe("TM_FISH found_closed") end
         if self.found[1] then play("unlock") end
       end
     elseif self.reveal then
@@ -2361,7 +2361,7 @@ function on_input(self, action_id, action)
     if action.pressed and inside(self.boxes.found, x, y) then
       table.remove(self.found, 1)
       play("close")
-      probe("TM_FISH found_closed")
+      if Session.hooks then probe("TM_FISH found_closed") end
       if self.found[1] then play("unlock") end
     end
     return true

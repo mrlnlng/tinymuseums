@@ -114,9 +114,13 @@ local function published_phone(w, h)
   local sig = w .. "x" .. h
   -- The template publishes __tmScreen after the engine's first frame; retry until it is there.
   if sig ~= shell_phone_sig or shell_phone == nil then
-    local ok, v = pcall(html5.run, "(window.__tmScreen&&window.__tmScreen.phone)?'1':'0'")
-    if ok then shell_phone = v == "1" end
-    if shell_phone ~= nil then shell_phone_sig = sig end
+    -- '' while the template has not published __tmScreen yet, so a missing answer keeps nil and the
+    -- next call asks again instead of locking the computer bucket in until the canvas changes.
+    local ok, v = pcall(html5.run, "(window.__tmScreen?(window.__tmScreen.phone?'1':'0'):'')")
+    if ok and (v == "1" or v == "0") then
+      shell_phone = v == "1"
+      shell_phone_sig = sig
+    end
   end
   return shell_phone
 end

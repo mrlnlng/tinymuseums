@@ -262,14 +262,15 @@ if (doorAt) {
   }
   const sx = W / 2 + (Number(dx) - cx) * H / fh
   const sy = H / 2 - (Number(dy) - cameraY) * H / fh
-  for (let attempt = 0; attempt < 3 && !door; attempt++) {
+  let attempts = 0
+  for (; attempts < 3 && !door; attempts++) {
     await press(sx, sy)
     const started = await waitLine((l) => l === 'TM_PASSAGE approach pond' || l === 'TM_DOOR pond enter', 3000)
     if (started === 'TM_DOOR pond enter') door = started
     else if (started) door = await waitLine((l) => l === 'TM_DOOR pond enter', 10000)
   }
+  check(door === 'TM_DOOR pond enter' && attempts === 1, `the hall's forest door opens the pond in one tap (${door}, taps ${attempts})`)
 }
-check(door === 'TM_DOOR pond enter', `the hall's forest door opens the pond (${door})`)
 check(await waitLine('TM_ROOM enter pond'), 'the pond room loads')
 check(await waitLine('TM_POND ready'), 'the pond room starts')
 await page.waitForTimeout(1500)
@@ -540,6 +541,17 @@ await page.keyboard.down('Escape')
 await frames(3)
 await page.keyboard.up('Escape')
 check(await waitLine('TM_PANEL closed'), 'p2b: Escape closes the panel')
+// M2: with Marlow's bubble up, opening his shop where the visitor stands must take the bubble down
+// (busy hides it) instead of leaving it under the panel's scrim.
+lines.length = 0
+await hook('__tmPond', '-0.9 0.43')
+check(await waitLine('TM_POND marlow bubble true', 15000), 'p2b: Marlow greets a visitor who walks up to the bait counter')
+lines.length = 0
+await hook('__tmPond', 'open fishmonger')
+check(await waitLine('TM_PANEL show fishmonger', 20000), 'p2b: the fishmonger shop opens beside Marlow')
+check(await waitLine('TM_POND marlow bubble false', 3000), 'p2b: the open shop hides Marlow\'s bubble')
+await hook('__tmPanel', 'close')
+check(await waitLine('TM_PANEL closed'), 'p2b: the shop closes again')
 lines.length = 0
 await hook('__tmPond', 'panel fishmonger')
 check(await waitLine('TM_PANEL show fishmonger', 20000), 'p2b: Marlow\'s shop opens')

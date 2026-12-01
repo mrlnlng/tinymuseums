@@ -4,6 +4,7 @@
 // Run as a guest (the outfit kept on the device, worn again after a reload) and as a member (each
 // change PUT to /api/me/slots/outfit, its body checked). Screenshots go to out-dir.
 // Tap points come from lua/atelier.lua itself (run under the pinned LuaJIT).
+// The probes are test-only (Session.hooks); the default bundle is the hooks build.
 // Usage: node scripts/lab-atelier.mjs [bundle-dir] [out-dir]
 // REDUCED_MOTION=1 LAB_ONLY=guest also checks the still sparkle and immediate fly-home return.
 import { execFileSync } from 'node:child_process'
@@ -15,7 +16,7 @@ import { chromium } from 'playwright'
 import { bootstrap, hallPage, pieceFile } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
-const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
+const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-atelier')
 await mkdir(out, { recursive: true })
 const W = 390

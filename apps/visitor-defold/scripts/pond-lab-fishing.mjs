@@ -141,12 +141,14 @@ async function castAndHook(label, tries = 3) {
   const from = lines.length
   const fresh = (test) => (l, i) => i >= from && test(l)
   // On a loaded host a retry's first tap can land during the lost-to-idle cooldown; tap again.
-  let started = false
-  for (let k = 0; k < 3 && !started; k++) {
+  let started = false, attempts = 0
+  for (; attempts < 3 && !started; attempts++) {
     await water()
     started = !!(await waitLine(fresh((l) => l.startsWith('TM_FISH phase charging')), 2000))
   }
-  check(started, 'a tap starts the cast meter')
+  // The retry exists only so the run can continue after a dropped tap; a tap that needs a second
+  // try is the dropped-tap defect this step guards (D2-2/P2-3), so it fails here.
+  check(started && attempts === 1, `a single tap starts the cast meter (tap ${attempts}, started=${started})`)
   await page.waitForTimeout(150)
   await water()
   check(await waitLine(fresh((l) => l.startsWith('TM_FISH cast '))), 'the second tap casts')
@@ -160,8 +162,13 @@ async function castAndHook(label, tries = 3) {
   await page.mouse.up()
   if (!hooked && tries > 1) {
     console.log(`  (missed the bite: ${bite}; casting again)`)
-    await waitLine(fresh((l) => l.startsWith('TM_FISH lost') || l.startsWith('TM_FISH phase idle')), 5000)
-    await page.waitForTimeout(2500)
+    await waitLine(fresh((l) => l.startsWith('TM_FISH lost')), 5000)
+    // The lost animation has to finish before the next single tap can start a cast; wait for the
+    // view's idle phase rather than assuming a fixed pause (a tap during the transition is not a
+    // dropped tap).
+    await page.waitForTimeout(1500)
+    await waitLine(fresh((l) => l.startsWith('TM_FISH phase idle')), 10000)
+    await page.waitForTimeout(500)
     return castAndHook(null, tries - 1)
   }
   check(bite === 'TM_FISH bite' && hooked, `a fish bites and is hooked (${bite}, ${hooked})`)

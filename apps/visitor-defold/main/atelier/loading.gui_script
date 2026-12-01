@@ -66,8 +66,8 @@ function init(self)
   local note = text(self, "ui", UI_PX, 13.176, ("Threading the needle"):upper(), rgb("e9c9b8", 0.85), L.note.y + L.note.h / 2)
   gui.set_tracking(note, 0.08)
   msg.post(KEEPS, "cover", { on = true })
-  -- The web's loading screen covers ScreenChrome too; the HUD/home are render order 2, above this
-  -- curtain (order 1), so hide them until the fade is over.
+  -- The web's loading screen covers ScreenChrome too; this curtain draws at render order 5, over the
+  -- HUD/home (order 2) and the economy toast (order 4), so hide them until the fade is over.
   msg.post("bootstrap:/hud#hud", "cover", { on = true })
   probe("TM_ATELIER loading")
 end
@@ -89,7 +89,7 @@ function update(self, dt)
   if self.ready and not self.fade and self.t >= HOLD then
     self.fade = 0
     msg.post(KEEPS, "cover", { on = false })
-    probe(("TM_ATELIER curtain lift after %.2fs"):format(self.t))
+    if Session.hooks then probe(("TM_ATELIER curtain lift after %.2fs"):format(self.t)) end
   end
   if self.fade then
     self.fade = self.fade + dt
@@ -114,7 +114,7 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("ready") and not self.ready and not self.failed then
     self.ready = true
-    probe(("TM_ATELIER curtain ready at %.2fs"):format(self.t))
+    if Session.hooks then probe(("TM_ATELIER curtain ready at %.2fs"):format(self.t)) end
   elseif message_id == hash("failed") and not self.failed and not self.fade then
     -- .hall-error: "The atelier could not open. Back to the museum" (the link), bold, 24 px off the bottom.
     self.failed = true

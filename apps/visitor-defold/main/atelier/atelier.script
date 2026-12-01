@@ -498,7 +498,7 @@ function on_message(self, message_id, message)
     if not message.mode then
       self.stage = nil
       clear_stage(self)
-      probe("TM_ATELIER stage off")
+      if Session.hooks then probe("TM_ATELIER stage off") end
       -- The close-up's modal chrome hides the map and the chat too (the web dims them under its backdrop).
       Here.joined = Here.room ~= nil
       msg.post(MINIMAP, "cover", { on = false })

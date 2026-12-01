@@ -292,7 +292,7 @@ local function act(self, h)
     load_board(self)
   elseif id == "shop_tab" then
     play("select")
-    probe("TM_PANEL tab " .. tostring(h.data))
+    if Session.hooks then probe("TM_PANEL tab " .. tostring(h.data)) end
     m.shop.tab, self.scroll = h.data, 0
     if h.data == "odds" then load_odds(self) end
   elseif id == "bait" then buy_bait(self, h.data)

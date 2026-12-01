@@ -287,7 +287,12 @@
 					return true;
 				}
 				if (!install()) {
-					var timer = setInterval(function () { if (install()) clearInterval(timer) }, 10);
+					// Wait for Module, but not forever: a page that never defines getPixelRatio keeps
+					// polling every 10 ms otherwise (and the guard is only a nicety, not required).
+					var started = Date.now();
+					var timer = setInterval(function () {
+						if (install() || Date.now() - started > 5000) clearInterval(timer);
+					}, 10);
 				}
 			})();
 			window.__tmStage = stage;
@@ -397,7 +402,14 @@
 				delete keyDownFrame[code];
 				later(function () {
 					var target = document.getElementById('canvas') || window;
-					target.dispatchEvent(new KeyboardEvent('keyup', init));
+					var ev = new KeyboardEvent('keyup', init);
+					// Some browsers drop keyCode/which from the init dict (they are legacy, readonly
+					// members); define them on the replayed event so the engine sees the same key.
+					try {
+						Object.defineProperty(ev, 'keyCode', { get: function () { return code; } });
+						Object.defineProperty(ev, 'which', { get: function () { return code; } });
+					} catch (err) {}
+					target.dispatchEvent(ev);
 				});
 			}, true);
 		})();

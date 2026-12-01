@@ -1,7 +1,8 @@
 // The account, bug-report and help cards in the web build, through the settings panel as a visitor uses
 // them, against a stand-in API (no server, no database): a guest signs in, changes name and password, a
 // wrong password is refused for deletion and the right one deletes; a bug report is sent with its context.
-// Screenshots at 390x844 DPR 3. Usage: node scripts/lab-sheets.mjs [dist/html5/TinyMuseums] [out/lab-sheets]
+// Screenshots at 390x844 DPR 3. The probes are test-only (Session.hooks), so the default bundle is the
+// hooks build. Usage: node scripts/lab-sheets.mjs [dist/html5-hooks/TinyMuseums] [out/lab-sheets]
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { mkdirSync } from 'node:fs'
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
-const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
+const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-sheets')
 mkdirSync(out, { recursive: true })
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
@@ -220,7 +221,7 @@ check(/TM_SHEET account sign-in/.test(last()), `Open account opens the account f
 await type('visitor@example.com'); await key('Tab'); await type('right-password'); await key('Enter')
 await page.waitForTimeout(1800)
 check(homePosts === before + 2, `the house asks again after signing in: posts ${homePosts}`)
-check(/TM_SHEET close/.test(last()) || /TM_ROOM enter/.test(last()) || /TM_ROOM enter personal/.test(probes.join(' ')), `signed in from Home, the card closes into the room: ${last()} | ${probes.filter((p) => p.startsWith('TM_ROOM')).join(' ')}`)
+check(probes.some((p) => /^TM_ROOM enter personal\b/.test(p)), `signed in from Home, the visitor enters their own room: ${last()} | ${probes.filter((p) => p.startsWith('TM_ROOM')).join(' ')}`)
 
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.join(' | ') : ''}`)
 await browser.close()

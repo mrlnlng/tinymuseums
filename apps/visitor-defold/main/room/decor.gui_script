@@ -259,8 +259,10 @@ local function open_letter(self, letter)
   local waiting = Letters.unopened_letters(self.progress)
   local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = true, next = #waiting > 0 })
   self.sheet_layout = L
-  probe(("TM_SHEET title=%.2f/%.2f body=%.2f/%.2f sig=%.2f kicker=%.1f quest=%.1f sizes=%s"):format(
-    F.title, LH.title, F.body, LH.body, F.signature, F.kicker, F.quest, table.concat(counts, ",")))
+  if Session.hooks then
+    probe(("TM_SHEET title=%.2f/%.2f body=%.2f/%.2f sig=%.2f kicker=%.1f quest=%.1f sizes=%s"):format(
+      F.title, LH.title, F.body, LH.body, F.signature, F.kicker, F.quest, table.concat(counts, ",")))
+  end
   local scrim = plain(self, vmath.vector4(40 / 255, 20 / 255, 12 / 255, 0.48), "sheet")
   place_box(self, scrim, { x = 0, y = 0, w = W, h = H })
   self.scrim = scrim
@@ -611,7 +613,7 @@ local function build_cards(self)
     art[#art + 1] = ("%s:%s@%.0f,%.0f"):format(c.kind, ref, a.x + a.w / 2, a.y + a.h / 2)
   end
   probe("TM_CARDS " .. self.tab .. " " .. table.concat(seen, " "))
-  probe("TM_CARDART " .. self.tab .. " " .. table.concat(art, " "))
+  if Session.hooks then probe("TM_CARDART " .. self.tab .. " " .. table.concat(art, " ")) end
   if empty then
     local e = text(self, "ui", INK_SOFT, "cards", self.cards_clip)
     set_text(self, e, empty, 12, row.x + 6, row.y + 30, gui.PIVOT_NW, origin, row.w - 12)
@@ -796,9 +798,13 @@ local function layout_drawer(self)
   -- Held relative to their clipping box, whose own position is fixed.
   gui.set_position(self.chips_clip, vmath.vector3(-self.chips_scroll * self.u, 0, 0))
   gui.set_position(self.cards_clip, vmath.vector3(-self.cards_scroll * self.u, 0, 0))
-  probe(("TM_DRAWER tab=%s chips=%.1f cards=%.1f card_h=%.1f chips_w=%.1f cards=%d"):format(self.tab, L.chips.y, L.cards.y, self.card_h, self.chips_w, #self.cards))
-  probe(("TM_BUTTONS done=%.1f,%.1f,%.1f,%.1f undo=%.1f,%.1f,%.1f,%.1f drawer=%.1f"):format(
-    L.done.x, L.done.y, L.done.w, L.done.h, L.undo.x, L.undo.y, L.undo.w, L.undo.h, L.drawer.y))
+  if Session.hooks then
+    probe(("TM_DRAWER tab=%s chips=%.1f cards=%.1f card_h=%.1f chips_w=%.1f cards=%d"):format(self.tab, L.chips.y, L.cards.y, self.card_h, self.chips_w, #self.cards))
+  end
+  if Session.hooks then
+    probe(("TM_BUTTONS done=%.1f,%.1f,%.1f,%.1f undo=%.1f,%.1f,%.1f,%.1f drawer=%.1f"):format(
+      L.done.x, L.done.y, L.done.w, L.done.h, L.undo.x, L.undo.y, L.undo.w, L.undo.h, L.drawer.y))
+  end
   if self.drawer_top ~= L.drawer.y then
     self.drawer_top = L.drawer.y
     msg.post(ROOM, "drawer", { top = L.drawer.y, height = self.H })
@@ -812,12 +818,12 @@ local function scroll_row(self, key, dx)
   local s = math.max(0, math.min((self[key .. "_scroll"] or 0) - dx, math.max(0, total - row.w)))
   self[key .. "_scroll"] = s
   gui.set_position(self[key .. "_clip"], vmath.vector3(-s * self.u, 0, 0))
-  probe(("TM_SCROLL %s %.1f %.1f"):format(key, s, total - row.w))
+  if Session.hooks then probe(("TM_SCROLL %s %.1f %.1f"):format(key, s, total - row.w)) end
 end
 
 -- DecorDrawer purchase: `bought` is the "is yours" note, nil when the room celebrates it itself.
 local function purchase(self, item, bought, after)
-  probe("TM_BUY " .. tostring(item))
+  if Session.hooks then probe("TM_BUY " .. tostring(item)) end
   self.buying, self.shop_note = item, nil
   self.pending = { item = item, bought = bought, after = after }
   msg.post(ECONOMY, "buy", { item_id = item })
@@ -1004,7 +1010,7 @@ end
 local function show_toast(self, s, error_)
   clear_group(self, "toast")
   self.toast_text, self.toast_error = s, error_
-  if s then probe("TM_TOAST " .. s) end
+  if s and Session.hooks then probe("TM_TOAST " .. s) end
   if not s then return end
   local tw = width_of(hash("ui"), s, UI.FONT.toast)
   local r = UI.toast(self.W, tw)
@@ -1257,9 +1263,11 @@ local function show_failed(self, kind)
   self.fail_signin = br
   self.fail_back = { x = r.x + r.w / 2 - width_of(hash("ui"), "Back to the museum", 16) / 2 - 4, y = y - 4,
     w = width_of(hash("ui"), "Back to the museum", 16) + 8, h = 23 }
-  probe(("TM_FAILED %s %.1f,%.1f %.1f,%.1f back=%.1f,%.1f,%.1f,%.1f title=%.1f,%.1f,%.1f,%.1f body=%.1f,%.1f,%.1f,%.1f card=%.1f"):format(
-    self.failed, br.x, br.y, br.w, br.h, self.fail_back.x, self.fail_back.y, self.fail_back.w, self.fail_back.h,
-    cx, title_top, f.inner, f.title_h, cx, body_top, f.copy_w, f.copy_h, cx))
+  if Session.hooks then
+    probe(("TM_FAILED %s %.1f,%.1f %.1f,%.1f back=%.1f,%.1f,%.1f,%.1f title=%.1f,%.1f,%.1f,%.1f body=%.1f,%.1f,%.1f,%.1f card=%.1f"):format(
+      self.failed, br.x, br.y, br.w, br.h, self.fail_back.x, self.fail_back.y, self.fail_back.w, self.fail_back.h,
+      cx, title_top, f.inner, f.title_h, cx, body_top, f.copy_w, f.copy_h, cx))
+  end
 end
 
 -- The visible window in CSS px (lua/screen.lua): the web lays the drawer and its pages out in the
@@ -1274,7 +1282,7 @@ local function set_screen(self)
   self.W, self.H = S.css_w, S.css_h
   self.ox, self.oy, self.u = S.left, S.top, S.css
   self.phone = S.phone
-  probe(("TM_DECOR screen %.0fx%.0f css=%.4f fit=%.4f phone=%s"):format(S.css_w, S.css_h, S.css, S.k, tostring(S.phone)))
+  if Session.hooks then probe(("TM_DECOR screen %.0fx%.0f css=%.4f fit=%.4f phone=%s"):format(S.css_w, S.css_h, S.css, S.k, tostring(S.phone))) end
   return true
 end
 

@@ -10,6 +10,7 @@ local Room = require "lua.room"
 local Camera = require "lua.camera"
 local Shared = require "main.room.shared"
 local Session = require "main.session"
+local Screen = require "lua.screen"
 
 local M = {}
 local GUI = "controls#decor"
@@ -27,22 +28,23 @@ local function decode(body)
   return ok and v or nil
 end
 
+-- The stage's CSS size (the web's .screen): what the drawer, the toolbar and the web's boxes are
+-- measured in. Not the 390x844 design: on a computer the stage is wider and shorter.
 local function css_size()
-  return sys.get_config_int("display.width", 390), sys.get_config_int("display.height", 844)
+  local S = Screen.live()
+  return S.css_w, S.css_h
 end
 
--- Screen pixels (origin bottom left) to CSS px from the top left, and world to CSS px.
+-- Screen pixels (origin bottom left) to CSS px from the stage's top left, and world to CSS px.
 local function to_css(sx, sy)
-  local ww, wh = window.get_size()
-  local W, H = css_size()
-  return sx / ww * W, (1 - sy / wh) * H
+  local S = Screen.live()
+  return sx / S.w * S.css_w, (1 - sy / S.h) * S.css_h
 end
 local function world_to_css(self, x, y)
-  local W, H = css_size()
-  local ww, wh = window.get_size()
-  local fh = Camera.frustum_height(ww, wh)
-  local per = H / fh
-  return W / 2 + (x - self.t.camera_x) * per, H / 2 - (y - self.camera_y) * per
+  local S = Screen.live()
+  local fh = Camera.frustum_height(S.w, S.h)
+  local per = S.css_h / fh
+  return S.css_w / 2 + (x - self.t.camera_x) * per, S.css_h / 2 - (y - self.camera_y) * per
 end
 
 local function theme(self) return Decorate.sizedTheme(Decorate.COZY, self.width) end
@@ -506,7 +508,8 @@ local function update_fx(self)
       local seen = {}
       for _, p in ipairs(self.decor.draft) do
         local b = p.kind == "prop" and box_of(self, p.id)
-        if b and b.left > 0 and b.left < 390 and b.top < (self.drawer_top or 844) then
+        local W, H = css_size()
+        if b and b.left > 0 and b.left < W and b.top < (self.drawer_top or H) then
           seen[#seen + 1] = ("%s:%s@%.0f,%.0f"):format(p.id, p.ref, b.left, (b.top + b.bottom) / 2)
         end
       end
@@ -804,9 +807,14 @@ function M.update(self, dt, fh, center_y)
     end
   end
   if self.glide then
-    local gap = self.glide - self.t.camera_x
-    if math.abs(gap) < 0.02 then self.t.camera_x, self.glide = self.glide, nil
-    else self.t.camera_x = self.t.camera_x + gap * math.min(1, dt * 6) end
+    -- R2-2: the room clamps the camera to its walls every frame, so glide to the clamped target or
+    -- the toolbar (and the whole room) shakes against the clamp while the camera is still.
+    local ww, wh = window.get_size()
+    local vw = Camera.frustum_height(ww, wh) * ww / wh
+    local target = Camera.bounded_x(self.glide, vw, 0, self.width or 20)
+    local gap = target - self.t.camera_x
+    if math.abs(gap) < 0.02 then self.t.camera_x, self.glide = target, nil
+    else self.t.camera_x = self.t.camera_x + gap * math.min(1, dt * 6); self.glide = target end
   end
   local slug = self.view.slug
   Draft.update(s, dt, function(placements, version, reply)

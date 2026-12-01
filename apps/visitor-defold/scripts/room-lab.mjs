@@ -207,9 +207,12 @@ await open('?room=r-nowhere')
 check(Boolean(await waitFor(/^TM_PERSONAL fail r-nowhere 404/)), 'a room that is not there fails to load')
 await page.waitForTimeout(1500)
 await page.screenshot({ path: join(out, 'failed.png') })
+// R2-16: the failed load is now the web's centred card; its Back link leads to the museum.
+const failedCard = await waitFor(/^TM_FAILED private /)
 lines.length = 0
-await press(195, H - 32)
-check(Boolean(await waitFor(/^TM_ROOM enter hall/, 4000)), '"This room could not open. Back to the museum" leads back to the hall')
+const backRect = failedCard && /back=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(failedCard)
+await press(backRect ? +backRect[1] + +backRect[3] / 2 : 195, backRect ? +backRect[2] + +backRect[4] / 2 : H - 32)
+check(Boolean(await waitFor(/^TM_ROOM enter hall/, 4000)), '"Back to the museum" on the private card leads back to the hall')
 
 // 2. The owner goes home by the house, and turns the sign.
 state.member = OWNER

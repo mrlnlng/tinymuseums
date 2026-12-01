@@ -16,7 +16,18 @@ const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/arranger-lab')
 mkdirSync(out, { recursive: true })
-const W = 390, H = 844
+// SIZE picks the window the lab drives; the default is the phone the web boxes were measured at.
+// d1080 is the audit's 1920x1080 computer frame, se a 375x667 touch phone.
+const SIZE = process.env.SIZE ?? 'ph'
+const VIEWS = {
+  ph: { w: 390, h: 844, dpr: 3, touch: true },
+  se: { w: 375, h: 667, dpr: 2, touch: true },
+  d1080: { w: 1920, h: 1080, dpr: 1, touch: false },
+}
+const V = VIEWS[SIZE] ?? VIEWS.ph
+const W = V.w, H = V.h
+// The html5 shell's computer frame: a rounded 16:9 stage inset 12 px, so CSS boxes start there.
+const STAGE = SIZE === 'd1080' ? { x: (W - Math.max(430, Math.min(W - 24, (H - 24) * 16 / 9))) / 2, y: 12 } : { x: 0, y: 0 }
 const fixture = JSON.parse(readFileSync(join(app, 'scripts/fixture-arranger.json'), 'utf8'))
 const publicDir = join(app, '../web/public')
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
@@ -67,7 +78,7 @@ function check(ok, line) {
 }
 async function open() {
   if (page) await page.close()
-  page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
+  page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: V.dpr, hasTouch: V.touch, isMobile: V.touch })
   lines = []; errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (msg) => {
@@ -89,7 +100,8 @@ async function waitFor(re, ms = 20000) {
 }
 const frames = (n) => page.evaluate((n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step() }), n)
 async function press(x, y) {
-  await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(100); await frames(2)
+  // Probes report CSS px from the stage's top left; the mouse works in page px.
+  await page.mouse.move(STAGE.x + x, STAGE.y + y); await page.mouse.down(); await page.waitForTimeout(100); await frames(2)
   await page.mouse.up(); await frames(2); await page.waitForTimeout(300)
 }
 const view = () => [...lines].reverse().find((l) => l.startsWith('TM_ARRANGER view '))
@@ -121,13 +133,13 @@ await waitFor(/^TM_ROOM enter hall/)
 check(Boolean(await waitFor(/^TM_ARRANGER hall 200 canEdit=true/)), 'the hall-owner artist may arrange the hall')
 check(Boolean(await waitFor(/^TM_ARRANGER view .*\bopen@/, 5000)), '"Arrange hall" shows')
 await page.waitForTimeout(2500)
-await page.screenshot({ path: join(out, 'hall.png') })
+await page.screenshot({ path: join(out, `${SIZE}-hall.png`) })
 await tap('open')
 check(Boolean(await waitFor(/^TM_ARRANGER open/, 3000)), 'it opens the arranger')
 await waitFor(/^TM_ARRANGER view .*\badd-2@/, 5000)
 check(order().join() === ids.slice(0, 3).join(), 'the hall\'s three paintings in order, the other two to add')
 await page.waitForTimeout(1500)
-await page.screenshot({ path: join(out, 'open.png') })
+await page.screenshot({ path: join(out, `${SIZE}-open.png`) })
 await tap('down-1')
 await waitFor(/^TM_ARRANGER view/, 2000)
 check(order().join() === [ids[1], ids[0], ids[2]].join(), 'Down moves the first painting below the second')
@@ -137,7 +149,7 @@ const sent = state.writes.at(-1)?.body?.placements ?? []
 check(sent.map((p) => p.ref).join() === order().join() && sent.every((p, i) => p.x === i * 10 && p.kind === 'painting' && p.zone === 'wall'),
   'as hallPlacements: a wall painting every 10')
 await page.waitForTimeout(800)
-await page.screenshot({ path: join(out, 'saved.png') })
+await page.screenshot({ path: join(out, `${SIZE}-saved.png`) })
 await tap('remove-3')
 await waitFor(/^TM_ARRANGER view/, 2000)
 check(order().length === 2, 'Remove takes a painting down')
@@ -148,7 +160,7 @@ state.refuse = true
 await tap('save')
 check(Boolean(await waitFor(/^TM_ARRANGER draft 400/, 4000)), 'a refused save')
 await page.waitForTimeout(800)
-await page.screenshot({ path: join(out, 'refused.png') })
+await page.screenshot({ path: join(out, `${SIZE}-refused.png`) })
 state.refuse = false
 const writes = state.writes.length
 await tap('publish')

@@ -207,26 +207,55 @@ check(await waitLine('TM_ROOM enter hall'), 'the hall loads first')
 const fh = Math.max(6.4, 3.6 / (W / H))
 const cameraY = fh * (0.7766 - 0.5)
 const doorX = 17.3
-const DOOR_FOOT = -0.26 // lua/layout.lua HALL_DOOR_FOOT
 await page.focus('canvas')
 await page.keyboard.down('ArrowRight')
 const camera = () => Number((lines.filter((l) => l.startsWith('TM_STATS')).at(-1) ?? 'camera=-99').match(/camera=(-?[\d.]+)/)[1])
+// TM_STATS is about once a second: wait until two samples agree, so the door's screen x is current.
+const settleCamera = async () => {
+  let last = camera()
+  for (let i = 0; i < 6; i++) {
+    await page.waitForTimeout(1200)
+    const now = camera()
+    if (Math.abs(now - last) < 0.01) return now
+    last = now
+  }
+  return last
+}
 const end = Date.now() + 30000
 while (camera() < doorX - 3 && Date.now() < end) await page.waitForTimeout(100)
 await page.keyboard.up('ArrowRight')
 await page.waitForTimeout(1500)
-// TM_STATS comes about once a second, so the walk above can stop short of the door's view: nudge on.
-for (let i = 0; i < 6 && camera() < doorX - 1.2; i++) {
+// TM_STATS comes about once a second, so the walk above can stop short of the door's view: nudge on
+// until the camera is at the door, so the tap's screen x is not thrown off by the camera's leash.
+for (let i = 0; i < 12 && camera() < doorX - 0.4; i++) {
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(300); await page.keyboard.up('ArrowRight')
   await page.waitForTimeout(1300)
 }
 lines.length = 0
-const cx = await (async () => { await page.waitForTimeout(1100); return camera() })()
+await page.waitForTimeout(1100)
+// Ask the hall where the forest door stands (world x/y), then tap it once. The visitor walks to the
+// door first (H2-7); TM_DOOR pond enter arrives on arrival, seconds later (room-passage.ts).
+let doorAt
+for (let i = 0; i < 3 && !doorAt; i++) {
+  await page.evaluate(() => { window.__tmHook = 'where' })
+  doorAt = await waitLine((l) => /^TM_WHERE door-pond /.test(l), 4000)
+}
 let door
-for (let y = 0.2; y < 1.2 && !door; y += 0.1) {
-  const sx = W / 2 + (doorX - cx) * H / fh, sy = H / 2 - (DOOR_FOOT + y - cameraY) * H / fh
-  await press(sx, sy)
-  door = lines.find((l) => l.startsWith('TM_DOOR'))
+if (doorAt) {
+  const [, , dx, dy] = doorAt.split(' ')
+  let cx = await settleCamera()
+  for (let i = 0; i < 4 && cx < doorX - 0.4; i++) {
+    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(250); await page.keyboard.up('ArrowRight')
+    cx = await settleCamera()
+  }
+  const sx = W / 2 + (Number(dx) - cx) * H / fh
+  const sy = H / 2 - (Number(dy) - cameraY) * H / fh
+  for (let attempt = 0; attempt < 3 && !door; attempt++) {
+    await press(sx, sy)
+    const started = await waitLine((l) => l === 'TM_PASSAGE approach pond' || l === 'TM_DOOR pond enter', 3000)
+    if (started === 'TM_DOOR pond enter') door = started
+    else if (started) door = await waitLine((l) => l === 'TM_DOOR pond enter', 10000)
+  }
 }
 check(door === 'TM_DOOR pond enter', `the hall's forest door opens the pond (${door})`)
 check(await waitLine('TM_ROOM enter pond'), 'the pond room loads')

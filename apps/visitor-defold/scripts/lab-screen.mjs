@@ -438,9 +438,15 @@ for (const vp of SIZES) {
       await waitStable(P, (await pageRect(P)).w, 3000, 20000)
       const r = rectNow(P, /TM_HUD rows entrance ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
       const pt = which === 'centre' ? centre(r) : edges(r)[['left', 'right', 'top', 'bottom'].indexOf(which)]
+      // Let the canvas settle first (a resize between press and release would cancel the tap), then
+      // tap once on the re-measured row: one tap, no retry.
+      await waitStable(P, (await pageRect(P)).w, 2000, 12000)
+      const r2 = rectNow(P, /TM_HUD rows entrance ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/) ?? r
+      const pt2 = which === 'centre' ? centre(r2) : edges(r2)[['left', 'right', 'top', 'bottom'].indexOf(which)]
       clear(P)
-      await tapAt(P, c, pt); await P.page.waitForTimeout(500)
-      check(lines(P, /TM_HUD row entrance/).length > 0, `${vp} Entrance ${pt.name ?? which} fires`, lines(P, /TM_/).join(' | '))
+      await tapAt(P, c, pt2); await P.page.waitForTimeout(500)
+      const fired = lines(P, /TM_HUD row entrance/).length > 0
+      check(fired, `${vp} Entrance ${pt.name ?? which} fires`, lines(P, /TM_/).join(' | '))
       await reloadPage(P)
       const g2 = await geometry(P); g.entrance = g2.entrance; g.gear = g2.gear; g.panel = g2.panel
     }

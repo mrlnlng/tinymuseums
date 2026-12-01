@@ -81,7 +81,12 @@ const waited = Date.now() - failedAt
 await page.keyboard.up('ArrowRight')
 check(pageLine !== null, `the same page is asked again and lands: ${pageLine}`)
 check(waited >= 850, `the retry waits about 1 s: ${waited} ms`)
-check(requests.filter((a) => a > 0).length === 2, `one failed request, one retry: ${requests.join(',')}`)
+// The live first page (H2-22) knows after=0's nextIndex, so once the retried 6 lands and the visitor
+// is still at the end, the hall goes on to 12 in the same visit (as room.ts does). The failed page
+// must still be asked exactly once more: 6,6, then any later page must be further along.
+const positive = requests.filter((a) => a > 0)
+check(positive.length >= 2 && positive[0] === positive[1] && (positive.length === 2 || positive[2] > positive[0]),
+  `one failed request, one retry: ${requests.join(',')}`)
 check(!lines.some((l) => l.startsWith('TM_PAGE_RESET')), 'the epoch did not reset')
 await page.screenshot({ path: join(out, 'hall-retried.png') })
 await browser.close()

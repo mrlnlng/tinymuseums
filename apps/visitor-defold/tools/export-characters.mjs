@@ -15,6 +15,16 @@ const kinds = process.argv.slice(2).length ? process.argv.slice(2) : ['bunny']
 // The character is drawn about 440 device px tall on a DPR-3 phone from a 1914 px frame; half size
 // still holds about twice that.
 const SCALE = 0.5
+// rig.ts renderOrder is the painting order of the whole rig; Defold's tile pass sorts model meshes by
+// their node's z (no depth test), so every painted mesh gets one z step per draw order and its vertices
+// are flattened to z = 0. The step is small enough that the hall's pinned chest-bow sprite, which sits at
+// a fixed z + 0.01 (main/hall.script), stays above every mesh it can overlap: at the characters' scale
+// (k = height / frame, about 0.71) the head, nose and near paw reach 0.0057-0.0085, below 0.01.
+// lua/rig.lua M.Z_PER_ORDER must agree.
+const Z_PER_ORDER = 0.001
+// rig.ts DRESS_UNDER_TOP: a dress under a top drops to this order, keeping its fractional part, so the
+// cardigan's body (3.5) and sleeves (3.7, 4.5) draw over it. Exported as a second mesh node.
+const DRESS_UNDER_TOP = 3.4
 // rig.ts SPECS chestBow: a painted piece pinned to a bone, placed in the 1668 x 2388 layer canvas.
 // knotX/knotY: where it hangs from, the pivot of its spring.
 // rig.ts SPECS feet.
@@ -24,7 +34,7 @@ const FEET = {
   otter: [{ bone: 'leg_L', x: 705, y: 2150 }, { bone: 'leg_R', x: 1200, y: 2116 }],
   bruce: [{ bone: 'leg_L', x: 685, y: 2140 }, { bone: 'leg_R', x: 1133, y: 2080 }],
 }
-const PINS = { bunny: [{ name: 'bowtie', image: 'bowtie', bone: 'chest', x: 809, y: 1146, width: 469, height: 581, knotX: 1005, knotY: 1262 }] }
+const PINS = { bunny: [{ name: 'bowtie', image: 'bowtie', bone: 'chest', x: 809, y: 1146, width: 469, height: 581, knotX: 1005, knotY: 1262, drawOrder: 12 }] }
 // rig.ts SPECS blink groups: each group closes about the centre of its meshes' box.
 const BLINK = {
   bunny: [['bunny_eye_L'], ['bunny_eye_R']],
@@ -91,6 +101,63 @@ const localOf = (n) => n.matrix ?? trs(n.translation ?? [0, 0, 0], n.rotation ??
 // World rest transform of a node (column-major 4x4).
 const worldOf = (json, i, parent = parents(json)) => (parent.has(i) ? mul(worldOf(json, parent.get(i), parent), localOf(json.nodes[i])) : localOf(json.nodes[i]))
 const floatsOf = (json, bin, acc) => { const a = json.accessors[acc], v = json.bufferViews[a.bufferView]; return new Float32Array(bin.buffer, bin.byteOffset + (v.byteOffset ?? 0) + (a.byteOffset ?? 0), a.count * WIDTH[a.type]) }
+// The source rigs bake the painting order into each part's vertex z (and some rigid parts' node z),
+// which Defold does not sort the same way. Flatten every POSITION to z = 0 so the node depth below is
+// the only thing the tile pass sees; a painted part is a plane, so its thickness was never geometry.
+function flattenVertexZ(json, bin) {
+  for (const mesh of json.meshes) {
+    for (const primitive of mesh.primitives) {
+      const index = primitive.attributes.POSITION
+      if (index === undefined) continue
+      const accessor = json.accessors[index]
+      if (accessor.componentType !== 5126 || accessor.type !== 'VEC3') throw new Error(`POSITION accessor ${index} is not float VEC3`)
+      const view = json.bufferViews[accessor.bufferView]
+      const stride = view.byteStride ?? 12
+      for (let k = 0; k < accessor.count; k++) bin.writeFloatLE(0, (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0) + k * stride + 8)
+      if (accessor.min) accessor.min[2] = 0
+      if (accessor.max) accessor.max[2] = 0
+    }
+  }
+}
+// One node per mesh: its rest translation z is set so the node's world translation z is
+// Z_PER_ORDER x draw_order, which is what Defold's tile pass sorts. A bone's rotation may map local z
+// to world z, so solve for the local translation instead of assuming the parent is upright.
+function setMeshDepths(json) {
+  const parent = parents(json)
+  json.nodes.forEach((node, i) => {
+    if (node.mesh === undefined) return
+    const p = parent.get(i)
+    const world = p === undefined ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : worldOf(json, p, parent)
+    const local = node.matrix ?? trs(node.translation ?? [0, 0, 0], node.rotation ?? [0, 0, 0, 1], node.scale ?? [1, 1, 1])
+    const tx = local[12], ty = local[13], tz = local[14]
+    const worldZ = world[2] * tx + world[6] * ty + world[10] * tz + world[14]
+    const scaleZ = world[10]
+    if (Math.abs(scaleZ) < 1e-9) throw new Error(`${node.name || i} has no z axis to place its draw order on`)
+    const dz = (Z_PER_ORDER * Number(node.extras?.draw_order ?? 0) - worldZ) / scaleZ
+    if (node.matrix) node.matrix[14] = tz + dz
+    else node.translation = [tx, ty, tz + dz]
+  })
+}
+// rig.ts setCostume lowers the dress's own parts (not its bow) under a top. Defold cannot change a
+// node's z from script, so every such part gets a copy at DRESS_UNDER_TOP plus its fractional order,
+// toggled in lua/rig.lua. The copy shares accessors and material with its original.
+function addUnderTopParts(json) {
+  const parent = parents(json)
+  const originals = json.nodes.map((node, i) => ({ node, i })).filter(({ node }) =>
+    node.mesh !== undefined && node.extras?.costume && node.extras.part !== 'bow' &&
+    !String(node.extras.costume).startsWith('cardigan-') && Number(node.extras.draw_order ?? 0) > DRESS_UNDER_TOP)
+  for (const { node, i } of originals) {
+    const name = `${node.name}__under_top`
+    json.meshes.push({ ...json.meshes[node.mesh], name })
+    const copy = structuredClone(node)
+    copy.name = name
+    copy.mesh = json.meshes.length - 1
+    copy.extras = { ...node.extras, draw_order: DRESS_UNDER_TOP + (Number(node.extras.draw_order) % 1) / 100, under_of: node.name }
+    delete copy.children
+    json.nodes.push(copy)
+    json.nodes[parent.get(i)].children.push(json.nodes.length - 1)
+  }
+}
 // New float accessors go after the binary chunk; done() returns the grown chunk.
 function appender(json, bin) {
   const chunks = []
@@ -301,15 +368,15 @@ for (const kind of kinds) {
   mkdirSync(dir, { recursive: true })
   mkdirSync(join(app, 'main/characters'), { recursive: true })
   const out = structuredClone(j)
+  const data = Buffer.from(bin)
   splitSharedViews(out)
-  // The tile pass sorts by z with no depth test. Rigid parts already stand at about 0.002 x their
-  // draw_order (rig.ts renderOrder) nearer; skinned ones (torso, costume bodies) all sat at 0 and drew in
-  // any order, a dress behind the torso in one run and over it in the next. z changes nothing else here.
-  for (const n of out.nodes) if (n.skin !== undefined && n.extras?.draw_order !== undefined && !n.translation && !n.matrix) n.translation = [0, 0, 0.002 * n.extras.draw_order]
-  const add = appender(out, Buffer.from(bin))
-  const blinkJoints = addBlinkJoints(out, bin, add, BLINK[kind] ?? [])
-  addIdleClip(out, bin, add, blinkJoints)
-  const clips = addWalkClips(out, bin, add, blinkJoints)
+  flattenVertexZ(out, data)
+  addUnderTopParts(out)
+  setMeshDepths(out)
+  const add = appender(out, data)
+  const blinkJoints = addBlinkJoints(out, data, add, BLINK[kind] ?? [])
+  addIdleClip(out, data, add, blinkJoints)
+  const clips = addWalkClips(out, data, add, blinkJoints)
   writeFileSync(join(dir, 'rig.glb'), serialize(out, add.done()))
   // Bob refuses a skinned material on a mesh without joints; rigid parts ride their bones.
   const skinned = new Set(j.meshes.flatMap((m) => m.primitives.filter((p) => p.attributes.JOINTS_0 !== undefined).map((p) => p.material)))
@@ -319,8 +386,10 @@ for (const kind of kinds) {
     const t = j.textures[(m.emissiveTexture ?? m.pbrMetallicRoughness.baseColorTexture).index]
     const v = j.bufferViews[j.images[t.source].bufferView]
     const png = bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength)
+    // The web serves these PNG bytes as they are and three.js samples their raw values. Some carry an
+    // iCCP profile; letting sharp colour-manage them shifted the otter's head and arms apart.
     const meta = await sharp(png).metadata()
-    const out = await sharp(png).resize(Math.max(1, Math.round(meta.width * SCALE))).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer()
+    const out = await sharp(png, { ignoreIcc: true }).resize(Math.max(1, Math.round(meta.width * SCALE))).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer()
     writeFileSync(join(dir, `${m.name}.png`), out)
     bytes += out.length
     model += `materials {\n  name: "${m.name}"\n  material: "/main/materials/painted_${skinned.has(i) ? 'model_skinned' : 'model'}.material"\n  textures {\n    sampler: "tex0"\n    texture: "/assets/characters/${kind}/${m.name}.png"\n  }\n}\n`
@@ -357,7 +426,7 @@ for (const kind of kinds) {
   if (manifest.models[bowKey]) {
     const bow = readFileSync(join(repo, 'apps/web/public/immutable', manifest.models[bowKey].src))
     const meta = await sharp(bow).metadata()
-    writeFileSync(join(dir, 'bowtie.png'), await sharp(bow).resize(Math.round(meta.width * SCALE)).png({ compressionLevel: 9 }).toBuffer())
+    writeFileSync(join(dir, 'bowtie.png'), await sharp(bow, { ignoreIcc: true }).resize(Math.round(meta.width * SCALE)).png({ compressionLevel: 9 }).toBuffer())
     atlas.push('bowtie')
   }
   // rig.ts's floor shadow: a 128 x 32 canvas, a radial gradient squashed to a quarter of its height,
@@ -371,9 +440,10 @@ for (const kind of kinds) {
     }
   await sharp(shade, { raw: { width: 128, height: 32, channels: 4 } }).png().toFile(join(dir, 'shadow.png'))
   writeFileSync(join(app, `main/characters/${kind}.atlas`), atlas.map((n) => `images {\n  image: "/assets/characters/${kind}/${n}.png"\n}\n`).join(''))
-  // Costume parts, for lua/rig.lua: node name, costume id, part (bow or body) and what it hides.
-  const parts = j.nodes.filter((n) => n.mesh !== undefined && n.extras?.costume).map((n) => ({ node: n.name, costume: n.extras.costume, part: n.extras.part ?? 'body', hides: n.extras.hides ?? '' }))
-  writeFileSync(join(app, `main/characters/${kind}_rig.lua`), `-- Generated by tools/export-characters.mjs from ${manifest.models[`${kind}Rig`].src}.\nreturn {\n  parts = {\n${parts.map((p) => `    { node = ${JSON.stringify(p.node)}, costume = ${JSON.stringify(p.costume)}, part = ${JSON.stringify(p.part)}, hides = ${JSON.stringify(p.hides)} },`).join('\n')}\n  },\n  pins = {\n${pins.map((p) => `    { name = ${JSON.stringify(p.name)}, image = ${JSON.stringify(p.image)}, bone = ${JSON.stringify(p.bone)}, x = ${p.lx}, y = ${p.ly}, z = ${p.lz}, knot = { ${p.knot.join(', ')} }, chain = { ${p.chain.map((n) => JSON.stringify(n)).join(', ')} }, q = { ${p.q.join(', ')} }, w = ${p.w}, h = ${p.h} },`).join('\n')}\n  },\n  feet = {\n${feet.map((f) => `    { bone = ${JSON.stringify(f.bone)}, x = ${f.at[0]}, y = ${f.at[1]}, z = ${f.at[2]}, rest_y = ${f.restY} },`).join('\n')}\n  },\n  clips = { jump_levels = ${clips.levels}, jump_step = ${clips.step}, jump_duration = ${clips.duration}, blink_phase = ${clips.blink} },\n}\n`)
+  // Costume parts, for lua/rig.lua: node name, costume id, part (bow or body), what it hides and its
+  // draw order; an under-top copy names the part it stands in for while a top is worn.
+  const parts = out.nodes.filter((n) => n.mesh !== undefined && n.extras?.costume).map((n) => ({ node: n.name, costume: n.extras.costume, part: n.extras.part ?? 'body', hides: n.extras.hides ?? '', order: Number(n.extras.draw_order ?? 0), under_of: n.extras.under_of ?? null }))
+  writeFileSync(join(app, `main/characters/${kind}_rig.lua`), `-- Generated by tools/export-characters.mjs from ${manifest.models[`${kind}Rig`].src}.\nreturn {\n  parts = {\n${parts.map((p) => `    { node = ${JSON.stringify(p.node)}, costume = ${JSON.stringify(p.costume)}, part = ${JSON.stringify(p.part)}, hides = ${JSON.stringify(p.hides)}, order = ${p.order}${p.under_of ? `, under_of = ${JSON.stringify(p.under_of)}` : ''} },`).join('\n')}\n  },\n  pins = {\n${pins.map((p) => `    { name = ${JSON.stringify(p.name)}, image = ${JSON.stringify(p.image)}, bone = ${JSON.stringify(p.bone)}, x = ${p.lx}, y = ${p.ly}, z = ${p.lz}, knot = { ${p.knot.join(', ')} }, chain = { ${p.chain.map((n) => JSON.stringify(n)).join(', ')} }, q = { ${p.q.join(', ')} }, w = ${p.w}, h = ${p.h}, order = ${p.drawOrder} },`).join('\n')}\n  },\n  feet = {\n${feet.map((f) => `    { bone = ${JSON.stringify(f.bone)}, x = ${f.at[0]}, y = ${f.at[1]}, z = ${f.at[2]}, rest_y = ${f.restY} },`).join('\n')}\n  },\n  clips = { jump_levels = ${clips.levels}, jump_step = ${clips.step}, jump_duration = ${clips.duration}, blink_phase = ${clips.blink} },\n}\n`)
   // What the hall's collection factory spawns: the model, its floor shadow and its pinned pieces.
   const q = JSON.stringify
   const sprite = (image) => `embedded_components {\n  id: "sprite"\n  type: "sprite"\n  data: ${q(`default_animation: "${image}"\nmaterial: "/main/materials/clip_sprite.material"\nsize_mode: SIZE_MODE_MANUAL\ntextures {\n  sampler: "texture_sampler"\n  texture: "/main/characters/${kind}.atlas"\n}\n`)}\n}\n`

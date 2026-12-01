@@ -318,6 +318,10 @@ end
 -- standing as far behind the wall's foot (y = 0) as the visitor stands before it, a little smaller.
 local DEPTH_SCALE = 0.92
 local REFLECTION_ALPHA = 0.8 -- museum.css .mirror-reflection opacity
+-- The reflection is one figure behind the glass, so every part of it has to stay under the sheen: with
+-- the rig's 0.0118 deepest mesh the old 0.33 sheen cut between its head (nearer) and torso (farther).
+local SHEEN_Z = 0.34
+local REFLECTION_Z = SHEEN_Z - 0.02
 local function pose_reflection(self, dt, t, velocity, jump)
   local b, g, v = fixture.bunny, self.glass, self.view
   local h = b.height * DEPTH_SCALE
@@ -333,7 +337,7 @@ local function pose_reflection(self, dt, t, velocity, jump)
   local function fx(x) return (v.W / 2 + (x - v.cx) / v.k) * scale end
   local function fy(y) return (v.H / 2 + (y - v.cy) / v.k) * scale end
   self.reflection:pose({ dt = dt, x = t.x, base = math.max(0, -(b.centerY - b.height / 2)), rise = t.height * DEPTH_SCALE,
-    height = h, z = 0.32, moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
+    height = h, z = REFLECTION_Z, moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
     speed = math.abs(velocity) / C.move.maxSpeed, jump = jump, shadow = false, alpha = REFLECTION_ALPHA,
     clip = { fx(g.x - g.w / 2), fy(g.y - g.h / 2), fx(g.x + g.w / 2), fy(g.y + g.h / 2) } })
 end
@@ -389,7 +393,7 @@ function init(self)
   build_glints(self)
   build_room_gems(self)
   local g = self.glass
-  self.sheen = spawn({ name = "glass-sheen", x = g.x, y = g.y, w = g.w, h = g.h, z = 0.33 })
+  self.sheen = spawn({ name = "glass-sheen", x = g.x, y = g.y, w = g.w, h = g.h, z = SHEEN_Z })
   go.set(self.sheen.url, "tint.w", 0)
   -- The title and plaque: label text in its font's units, scaled to the web's font size in world units.
   for _, words in ipairs({ { "title", Atelier.TITLE, 48, false }, { "plaque", Atelier.PLAQUE, 32, true } }) do

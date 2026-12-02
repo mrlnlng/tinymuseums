@@ -58,6 +58,11 @@ local function line_count(self, font, text, px, width)
   return math.max(1, math.floor((h - one.h) / one.adv + 1.5))
 end
 
+-- A browser also breaks a line after a hyphen ("guilt-/free", a long email); Defold breaks only at spaces
+-- and at a zero-width space, so give it one there (H2-29, H2-40).
+local ZWSP = "\226\128\139"
+local function css_breaks(text) return (text:gsub("(%w%-)%f[%w]", "%1" .. ZWSP)) end
+
 local function text_width(self, font, text, px, tracking)
   local m = metrics(self, font, text)
   return m.width * px / FONT_SIZE[font] + (tracking or 0) * px * math.max(0, #text - 1)
@@ -147,7 +152,9 @@ local function measure(self, items, w)
       it.wrapped = Sheet.wrap_runs({ { text = it.prefix, font = "body" }, { text = it.name, font = "bold" }, { text = it.suffix, font = "body" } },
         w, function(font, text) return text_width(self, font, text, Sheet.FONT.note) end)
       it.lines = #it.wrapped
-    elseif it.kind == "email" then it.lines = line_count(self, "body", it.text, Sheet.FONT.email, w)
+    elseif it.kind == "email" then
+      it.wrapped_text = css_breaks(it.text)
+      it.lines = line_count(self, "body", it.wrapped_text, Sheet.FONT.email, w)
     elseif it.kind == "actions" then
       it.widths = {}
       for i, b in ipairs(it.buttons) do it.widths[i] = text_width(self, "ui", b.label:upper(), Sheet.FONT.button, 0.04) end
@@ -233,8 +240,9 @@ local function draw_item(self, it)
     label(self, it.text, "ui", Sheet.FONT.title, SCRIPT, r.x + r.w / 2, r.y + r.h / 2)
   elseif it.kind == "note" or it.kind == "error" or it.kind == "email" then
     local px, color = Sheet.FONT[it.kind], it.kind == "error" and BAD or it.kind == "email" and INK or INK_SOFT
-    local n = label(self, it.text, "body", px, color, r.x + r.w / 2, r.y, gui.PIVOT_N, r.w, Sheet.LINE[it.kind])
+    local n = label(self, it.wrapped_text or it.text, "body", px, color, r.x + r.w / 2, r.y, gui.PIVOT_N, r.w, Sheet.LINE[it.kind])
     gui.set_line_break(n, true)
+    if it.kind == "email" and Session.hooks then probe("TM_SHEET email lines=" .. it.lines) end
   elseif it.kind == "note_name" then
     -- AccountSheet's <strong>: the visitor's name in the bold face, the sentence around it regular.
     for i, line in ipairs(it.wrapped) do
@@ -356,7 +364,8 @@ end
 
 local function render_help(self)
   local W, Hh = self.W, self.H
-  local steps = self.touch and Help.TOUCH_STEPS or Help.POINTER_STEPS
+  local steps = {}
+  for i, step in ipairs(self.touch and Help.TOUCH_STEPS or Help.POINTER_STEPS) do steps[i] = css_breaks(step) end
   -- On a computer the web keeps the help booth in the stage's central column (globals.css: the
   -- .help-guide padding-inline and --stage-col = 60 % of the stage's height), while the scrim dims
   -- the whole stage. Phones have no such column (D2-4/H2-29).
@@ -391,7 +400,11 @@ local function render_help(self)
   rect(self, { x = rr.x + (rr.w - rw) / 2, y = rr.y + rr.h / 2 + 0.5 * b.report_font * k + 3, w = rw, h = 1 }, "dot", SCRIPT)
   hit(self, { x = rr.x + (rr.w - rw) / 2 - 6, y = rr.y - 6, w = rw + 12, h = rr.h + 12 }, "report")
   for i = first, #self.nodes do gui.set_alpha(self.nodes[i], gui.get_alpha(self.nodes[i]) * math.min(1, p)) end
-  if p == 1 then probe(("TM_SHEET help scale=%.2f booth=%.1f,%.1f,%.1f,%.1f"):format(k, xoff + L.x, L.y, b.w * k, b.h * k)) end
+  if p == 1 then
+    local lines = {}
+    for i, s in ipairs(b.steps) do lines[i] = s.lines end
+    probe(("TM_SHEET help scale=%.2f booth=%.1f,%.1f,%.1f,%.1f lines=%s"):format(k, xoff + L.x, L.y, b.w * k, b.h * k, table.concat(lines, ",")))
+  end
 end
 
 -- HomeSignIn.tsx /museum/home on a computer or /museum/home on a phone: the cream page with the

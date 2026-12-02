@@ -565,7 +565,8 @@ async function bugReport(b) {
       // first tap only dismisses it taps again. Do the same once, then the report must have gone.
       if (!posts.length) { await P.page.waitForTimeout(700); await pressSend() }
     }
-    check(posts.length === 1 && /chrome lab message/.test(posts[0] || ''), `${vp} Send posts the typed report`, `posts=${posts.length} at=${send ? send.x + ',' + send.y : 'none'}`)
+    const why = posts.length ? '' : JSON.stringify({ page: await P.page.evaluate(() => ({ typed: document.getElementById('tm-sheet-message')?.value, focus: document.activeElement?.id, down: [window.__tmDownGx, window.__tmDownGy, window.__tmDownW] })), log: lines(P).filter((t) => /TM_(SHEET|QUALITY)|TM_HUD (screen|pointer)/.test(t)).slice(-14) })
+    check(posts.length === 1 && /chrome lab message/.test(posts[0] || ''), `${vp} Send posts the typed report`, `posts=${posts.length} at=${send ? send.x + ',' + send.y : 'none'} ${why}`)
     check(lines(P).some((t) => /TM_SHEET bug sent/.test(t)), `${vp} the report thanks the visitor`)
     await P.shot('bug-sent')
     await P.ctx.close()

@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { existsSync, mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
@@ -66,7 +67,9 @@ const server = createServer(async (req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
 
-const wrangler = spawn(join(repo, 'node_modules/.bin/wrangler'), ['dev', '--port', String(ROOM_PORT), '--ip', '127.0.0.1', '--inspector-port', String(ROOM_PORT + 1),
+// Resolved as Node resolves it: a git worktree has no node_modules of its own, only the checkout above it.
+const wranglerBin = join(createRequire(import.meta.url).resolve('wrangler/package.json'), '../bin/wrangler.js')
+const wrangler = spawn(process.execPath, [wranglerBin, 'dev', '--port', String(ROOM_PORT), '--ip', '127.0.0.1', '--inspector-port', String(ROOM_PORT + 1),
   '--var', `PRESENCE_SECRET:${SECRET}`, '--var', `ALLOWED_ORIGINS:${origin}`], { cwd: join(repo, 'apps/presence'), stdio: ['ignore', 'pipe', 'pipe'] })
 let wranglerLog = ''
 wrangler.stdout.on('data', (d) => { wranglerLog += d })
@@ -171,22 +174,18 @@ try {
   await a.page.keyboard.press('Enter')
   await waitFor(a, /^TM_PRESENCE sent Hello everyone$/, 10_000, from)
   await waitFor(a, /^TM_CHAT closed /, 10_000, from)
-  await waitFor(b, /^TM_PRESENCE said .+: Hello everyone$/)
-  await a.page.waitForTimeout(500)
-  if (!botHeard.includes('Hello everyone')) failures.push('the native visitor did not hear A')
-  await a.page.screenshot({ path: join(out, 'a-own-bubble.png') })
-
-  // Enter in the room opens the panel again (no field has focus now), with the history kept.
+  // Too soon (SAY_GAP 1.5 s): asked at once, before the slow waits below can use the gap up (swiftshader
+  // screenshots alone take longer than it). Enter in the room opens the panel again, history kept.
   from = a.lines.length
   await a.page.keyboard.down('Enter'); await a.page.waitForTimeout(100); await a.page.keyboard.up('Enter')
   await waitFor(a, /^TM_CHAT open 2 lines$/, 10_000, from)
-  // Too soon (SAY_GAP 1.5 s), then empty, then a link: each leaves the panel open with the web's note.
-  from = a.lines.length
   await a.page.keyboard.type('again')
   await a.page.keyboard.press('Enter')
   await waitFor(a, /^TM_CHAT note One moment — that was quick\.$/, 10_000, from)
-  await a.page.waitForTimeout(300)
   await a.page.screenshot({ path: join(out, 'a-note-too-soon.png') })
+  await waitFor(b, /^TM_PRESENCE said .+: Hello everyone$/)
+  if (!botHeard.includes('Hello everyone')) failures.push('the native visitor did not hear A')
+  // Then empty, then a link: each leaves the panel open with the web's note.
   await a.page.waitForTimeout(1600)
   await a.page.keyboard.press('Control+A'); await a.page.keyboard.press('Backspace')
   from = a.lines.length
@@ -322,6 +321,53 @@ try {
     await b.page.evaluate(() => { window.__tmRoom = 'atelier' })
     await meet('atelier', 'atelier')
   } else console.log('atelier presence not checked: this bundle has no test hooks (build with bench/defold/test-hooks.settings)')
+  // R2-18: a visitor anywhere in the visible window keeps their name pill (not only inside the 390-wide
+  // design column of a wide window). One page per shape, alone with a native visitor 3 world units to the
+  // left in the personal room: outside that column on a computer, off screen on a phone (so 1 unit there).
+  for (const [vp, opts, dx] of [['d1080', { viewport: { width: 1920, height: 1080 } }, 3], ['se', { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, 1], ['ph', { viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true }, 1]]) {
+    for (const v of [a, b]) await v.context.close().catch(() => {})
+    clearInterval(botBeat); bot.close()
+    const v = await visitor(vp, await browser.newContext(opts))
+    await v.page.goto(`${origin}/index.html?room=${OPEN_HOME}`)
+    await waitFor(v, new RegExp(`^TM_PRESENCE join ${OPEN_HOME}$`))
+    await waitFor(v, /^TM_PRESENCE open /)
+    const g = await ticketFor(515151, true, OPEN_HOME, OPEN_HOME)
+    const name = nameFromSeed(515151)
+    bot = new WebSocket(`ws://127.0.0.1:${ROOM_PORT}/room/${OPEN_HOME}-s0`)
+    // A visitor alone in a room sends nothing: join first, then read where they stand from their state.
+    // They walk in after joining: place the bot from where they come to rest (their x unchanged for 1 s).
+    let theirs, movedAt
+    const stands = (x) => { if (x !== theirs) { theirs = x; movedAt = Date.now() } }
+    bot.onopen = () => bot.send(JSON.stringify({ t: 'hello', v: 1, ticket: g.ticket }))
+    bot.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'welcome') { if (m.peers[0]) stands(m.peers[0].x); botState = { ...botState, x: -50 }; beat() } else if (m.t === 'state') stands(m.x) }
+    for (let i = 0; i < 200 && !(Date.now() - movedAt > 1000); i++) await v.page.waitForTimeout(100)
+    if (theirs === undefined) throw new Error(`${vp}: the visitor never came to rest`)
+    botState = { ...botState, x: theirs - dx }
+    console.log(`${vp}: visitor at x=${theirs}, bot at ${botState.x}`)
+    beat(); botBeat = setInterval(beat, 3000)
+    await waitFor(v, new RegExp(`^TM_PRESENCE visitor ${name} `))
+    await v.page.waitForTimeout(3000)
+    await v.page.screenshot({ path: join(out, `tag-${vp}.png`) })
+    const hit = v.lines.findLast((l) => l.startsWith(`TM_PRESENCE hit ${name} at `))
+    const x = Number(hit?.split(' at ')[1]?.split(' ')[0])
+    console.log(`${vp}: tag ${hit ?? 'none'}`)
+    // The hit is logged only while the pill is drawn; on a computer it must lie left of the design column.
+    if (!hit) failures.push(`${vp}: no name pill for a visitor ${dx} units to the left`)
+    else if (vp === 'd1080' && !(x < 0)) failures.push(`${vp}: the check's visitor should stand left of the design column, hit x=${x}`)
+    if (hit) {
+      // The pill's visitor opens their card where they stand (the hit is in the GUI's 390x844 units, y down).
+      const [gx, gy] = hit.split(' at ')[1].split(' ').map(Number)
+      const c = await v.page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+      const k = Math.min(c.w / 390, c.h / 844), px = c.x + (c.w - 390 * k) / 2 + gx * k, py = c.y + (c.h - 844 * k) / 2 + gy * k
+      const from = v.lines.length
+      if (opts.hasTouch) await v.page.touchscreen.tap(px, py)
+      else await press(v.page, px, py)
+      await waitFor(v, new RegExp(`^TM_CARD open ${name} `), 10_000, from)
+      await v.page.waitForTimeout(600)
+      await v.page.screenshot({ path: join(out, `tag-${vp}-card.png`) })
+    }
+    await v.context.close()
+  }
   console.log(`room server: ${welcome.peers.length} peers before the bot joined`)
 } catch (e) {
   failures.push(String(e?.stack ?? e))

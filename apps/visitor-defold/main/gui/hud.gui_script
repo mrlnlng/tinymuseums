@@ -245,12 +245,14 @@ function on_message(self, message_id, message)
     -- The guest home page is a full cream page under the chrome (the web keeps the gear over it,
     -- z-index 30 over 20, H2-19); the HUD rises over the sheet for as long as it is up, and takes
     -- the input focus after it so the gear's press reaches the HUD before the sheet consumes it.
+    -- On the way down it takes the focus back too: the sheet releases it, and a HUD that had stayed
+    -- where it was could be below another listener for the next gesture.
     gui.set_render_order(message.on and 6 or 2)
-    if message.on then msg.post(".", "acquire_input_focus") end
+    msg.post(".", "acquire_input_focus")
   elseif message_id == hash("sheet") then
     -- The account, bug and help cards draw a scrim over the whole stage (H2-36): the web keeps the
     -- chrome visible through it, dimmed, so the button stays enabled and only the menu closes.
-    if message.on then gui.set_enabled(self.panel, false) end
+    if message.on then gui.set_enabled(self.panel, false) else msg.post(".", "acquire_input_focus") end
   elseif message_id == hash("chrome") then
     -- A phone chat sheet covers the corner buttons on the web (z-index 1000, H2-4/R2-15); hide them
     -- while it is up so they cannot be tapped through the panel either.
@@ -299,6 +301,27 @@ end
 -- everything measured against a node's position uses Screen.press instead.
 local function over(n, action) return n ~= nil and gui.is_enabled(n) and gui.pick_node(n, action.x, action.y) end
 
+-- The gear is a plain box (centre pivot), so its hit test goes through the same Screen.press geometry
+-- as the release's drag check. gui.pick_node(action.x, action.y) uses the engine's stretched units; if
+-- a canvas resize has moved that basis by one frame the press can miss a node its release is measured
+-- against, which is how a gear drag could be lost instead of cancelled (D2-11).
+local function over_gear(self, action)
+  if not gui.is_enabled(self.button) then return false end
+  local gx, gy = Screen.press(action)
+  local p, size = gui.get_position(self.button), gui.get_size(self.button)
+  return math.abs(gx - p.x) <= size.x / 2 and math.abs(gy - p.y) <= size.y / 2
+end
+
+-- Test hook: the CSS point the input pipeline mapped this press/release to (lab-chrome's governor
+-- check compares it with the point that was actually tapped).
+local function probe_pointer(self, action)
+  if not Session.hooks then return end
+  local S = Screen.live()
+  local gx, gy = Screen.press(action, S)
+  probe(("TM_HUD pointer %s gx=%.2f gy=%.2f css=%.2f,%.2f w=%d h=%d dpr=%.3f"):format(
+    action.pressed and "down" or "up", gx, gy, (gx - S.left) / S.css, (S.top - gy) / S.css, S.w, S.h, S.dpr))
+end
+
 local function toggle_panel(self)
   local open = gui.is_enabled(self.panel)
   play("click")
@@ -329,8 +352,13 @@ local function act_row(self, id)
 end
 
 function on_input(self, action_id, action)
-  if self.covered then return false end
   local press = action_id == HASH.PRESS
+  if press and (action.pressed or action.released) then probe_pointer(self, action) end
+  if self.covered then
+    -- A close-up rising over a HUD gesture ends that gesture; never leave self.press stuck.
+    self.press, self.dragging_volume = nil, false
+    return false
+  end
   if not press and action_id == HASH.BACK and action.pressed and gui.is_enabled(self.panel) then
     gui.set_enabled(self.panel, false)
     probe("TM_HUD panel closed")
@@ -355,9 +383,11 @@ function on_input(self, action_id, action)
     local p = self.press
     self.press = nil
     -- A press that has not wandered is still that control's, even if a quality-governor resize moved
-    -- the node under it between press and release; a real drag off cancels (D2-11).
-    local gx, gy = Screen.press(action)
-    local slop = 14 * self.screen.css
+    -- the node under it between press and release; a real drag off cancels (D2-11). Both ends are
+    -- measured with the live basis, so a ratio step cannot change the answer.
+    local S = Screen.live()
+    local gx, gy = Screen.press(action, S)
+    local slop = 14 * S.css
     local stayed = (gx - p.x) ^ 2 + (gy - p.y) ^ 2 <= slop ^ 2
     if p.kind == "gear" then
       if stayed then toggle_panel(self) else probe("TM_HUD cancel gear") end
@@ -374,7 +404,7 @@ function on_input(self, action_id, action)
   if not action.pressed then return false end
   local open = gui.is_enabled(self.panel)
   local gx, gy = Screen.press(action)
-  if over(self.button, action) then
+  if over_gear(self, action) then
     self.press = { kind = "gear", x = gx, y = gy }
     return true
   end

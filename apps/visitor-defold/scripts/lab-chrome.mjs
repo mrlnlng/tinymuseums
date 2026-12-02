@@ -116,6 +116,87 @@ async function governor(b) {
   }
 }
 
+// --- N-gov: 20 taps at random moments in the first 8 s after TM_BOOT, each in place -----------------
+// A tap made at any moment after boot must arrive as exactly one tap at the point that was pressed.
+// The HUD logs the CSS point every press/release maps to (TM_HUD pointer, test hooks only), so this
+// compares the input pipeline's answer with the real page point, not just that a panel toggled.
+async function governorAfterBoot(b) {
+  const parseProbe = (line) => {
+    const m = /TM_HUD pointer (down|up) gx=([\d.-]+) gy=([\d.-]+) css=([\d.-]+),([\d.-]+) w=(\d+) h=(\d+) dpr=([\d.]+)/.exec(line)
+    return m && { kind: m[1], gx: +m[2], gy: +m[3], cssX: +m[4], cssY: +m[5], w: +m[6], h: +m[7], dpr: +m[8] }
+  }
+  for (const vp of SIZES) {
+    const ctx = await b.newContext({ ...VP[vp] })
+    await routeDefold(ctx, bundle, [])
+    const page = await ctx.newPage()
+    const cdp = TOUCH[vp] ? await ctx.newCDPSession(page) : null
+    const seen = []
+    page.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_')) seen.push(t) })
+    await page.goto('http://localhost:3000/__defold/?tm=1', { waitUntil: 'commit', timeout: 120000 })
+    const waitFor = async (re, ms) => {
+      const end = Date.now() + ms
+      while (!seen.some((t) => re.test(t)) && Date.now() < end) await page.waitForTimeout(20)
+      return seen.find((t) => re.test(t))
+    }
+    const boot = await waitFor(/^TM_BOOT/, 25000)
+    let gear = null
+    const gEnd = Date.now() + 8000
+    while (!gear && Date.now() < gEnd) {
+      const m = [...seen].reverse().map((t) => /TM_HUD rect gear ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(t)).find(Boolean)
+      if (m) gear = { x: +m[1], y: +m[2], w: +m[3], h: +m[4] }
+      else await page.waitForTimeout(20)
+    }
+    if (!boot || !gear) {
+      check(false, `${vp} 20 taps after TM_BOOT have a boot line and a measured gear`, `boot=${boot ?? 'none'} gear=${JSON.stringify(gear)}`)
+      await ctx.close()
+      continue
+    }
+    const bootAt = Date.now()
+    // Twenty uniformly random moments in the 8 s after boot, in time order, and a random point 3.5 px
+    // inside the gear each time, so a 2 px coordinate error shows at the edges too.
+    const moments = Array.from({ length: 20 }, () => Math.random() * 8000).sort((a, c) => a - c)
+    // Every fifth tap straddles a real resolution step: the same assignment the governor makes, made
+    // while the button is down (the guard must hold it), so the check does not depend on a slow machine.
+    const ratios = vp === 'd1080' ? [] : vp === 'se' ? [1.5, 2] : [2, 1.5]
+    const force = (r) => page.evaluate((r) => !!(window.__tmTestRatio && window.__tmTestRatio(r)), r).catch(() => false)
+    let forced = 0
+    const bad = []
+    for (let i = 0; i < moments.length; i++) {
+      const wait = bootAt + moments[i] - Date.now()
+      if (wait > 0) await page.waitForTimeout(wait)
+      const box = await page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y } })
+      const cssX = gear.x + 3.5 + Math.random() * (gear.w - 7)
+      const cssY = gear.y + 3.5 + Math.random() * (gear.h - 7)
+      const x = box.x + cssX, y = box.y + cssY
+      const before = seen.length
+      const togglesBefore = seen.filter((t) => /TM_HUD panel (opened|closed)/.test(t)).length
+      const step = i % 5 === 0 && ratios.length ? ratios[(i / 5) % ratios.length] : null
+      if (TOUCH[vp]) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+        if (step && await force(step)) forced++
+        await page.waitForTimeout(40)
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      } else {
+        await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(20)
+        if (step && await force(step)) forced++
+        await page.waitForTimeout(20); await page.mouse.up()
+      }
+      await page.waitForTimeout(220)
+      const probes = seen.slice(before).map(parseProbe).filter(Boolean)
+      const down = probes.find((p) => p.kind === 'down')
+      const up = probes.find((p) => p.kind === 'up')
+      const toggles = seen.filter((t) => /TM_HUD panel (opened|closed)/.test(t)).length - togglesBefore
+      const err = (p) => Math.max(Math.abs(p.cssX - cssX), Math.abs(p.cssY - cssY))
+      if (toggles !== 1) bad.push(`#${i} toggles=${toggles}@${moments[i].toFixed(0)}ms down=${down ? err(down).toFixed(1) : '-'} up=${up ? err(up).toFixed(1) : '-'} ${probes.map((p) => p.kind + ':' + p.cssX.toFixed(1) + ',' + p.cssY.toFixed(1)).join('/')}`)
+      else if (!down || !up) bad.push(`#${i} probes=${probes.map((p) => p.kind).join('+') || 'none'}`)
+      else if (err(down) > 2 || err(up) > 2) bad.push(`#${i} off=(${err(down).toFixed(1)},${err(up).toFixed(1)})px expected=${cssX.toFixed(1)},${cssY.toFixed(1)} down=${down.cssX.toFixed(1)},${down.cssY.toFixed(1)} w=${down.w} h=${down.h} dpr=${down.dpr} up=${up.cssX.toFixed(1)},${up.cssY.toFixed(1)} w=${up.w} h=${up.h} dpr=${up.dpr} screens=${seen.filter((t) => /TM_HUD screen/.test(t)).slice(-2).join('|')}`)
+    }
+    const steps = seen.filter((t) => /TM_QUALITY/.test(t)).map((t) => t.replace('TM_QUALITY ', '')).join(',')
+    check(bad.length === 0, `${vp} 20 random taps in the first 8 s after TM_BOOT land in place (${20 - bad.length}/20)`, `quality=${steps || 'none'} forced=${forced} ${bad.join(' ')}`)
+    await ctx.close()
+  }
+}
+
 // --- the HUD controls: centre, edges and outside, with real mouse/touch ----------------------------
 async function controls(b) {
   for (const vp of SIZES) {
@@ -209,10 +290,12 @@ async function controls(b) {
     if (!TOUCH[vp]) {
       const gp = px(P, gear.x + gear.w / 2, gear.y + gear.h / 2)
       const before = count(P, /TM_HUD cancel gear/)
+      const from = lines(P).length
       await P.page.mouse.move(gp.x, gp.y); await P.page.mouse.down()
       await P.page.mouse.move(gp.x - 40, gp.y - 20); await P.page.waitForTimeout(80); await P.page.mouse.up()
       await P.page.waitForTimeout(400)
-      check(count(P, /TM_HUD cancel gear/) > before, `${vp} a press dragged off the gear cancels (D2-11)`)
+      const detail = lines(P).slice(from).filter((t) => /TM_HUD|TM_HOME|TM_SHEET|TM_AUDIO play (click|close)/.test(t)).join(' | ')
+      check(count(P, /TM_HUD cancel gear/) > before, `${vp} a press dragged off the gear cancels (D2-11)`, detail)
     }
 
     // H2-19: the guest's Home is a full page, its Open account opens the account card.
@@ -414,6 +497,7 @@ async function hint(b) {
 const browser = await launch()
 await boot(browser)
 await governor(browser)
+await governorAfterBoot(browser)
 await controls(browser)
 await fonts(browser)
 await bugReport(browser)

@@ -154,11 +154,46 @@ function M.live()
   }
 end
 
+-- A pointer event's canvas and its point in GUI design units, recorded by the HTML5 shell
+-- (web/engine_template.html, noteInput) from the canvas that event was converted with. down=true is
+-- the press point, which can differ from the latest move when the engine coalesces them in one frame.
+local cache = { [true] = {}, [false] = {} }
+local function event_point(down)
+  if not html5 then return nil end
+  -- The HUD asks for the same action two or three times (hit test, release, volume); one JS call.
+  local c = cache[down]
+  local now = socket and socket.gettime and socket.gettime() or os.clock()
+  if c.t and now - c.t < 0.001 then return c.w, c.h, c.x, c.y end
+  local js = down
+    and "(typeof window.__tmDownGx==='number'?((window.__tmDownW||0)+' '+(window.__tmDownH||0)+' '+window.__tmDownGx+' '+window.__tmDownGy):'')"
+    or "(typeof window.__tmInputGx==='number'?((window.__tmInputW||0)+' '+(window.__tmInputH||0)+' '+window.__tmInputGx+' '+window.__tmInputGy):'')"
+  local ok, v = pcall(html5.run, js)
+  if not ok or type(v) ~= "string" then return nil end
+  local ew, eh, x, y = v:match("^(%d+) (%d+) (-?[%d.]+) (-?[%d.]+)$")
+  if not ew then return nil end
+  c.t, c.w, c.h, c.x, c.y = now, tonumber(ew), tonumber(eh), tonumber(x), tonumber(y)
+  return c.w, c.h, c.x, c.y
+end
+
 -- The press in GUI design units, from action.screen_x/screen_y. Falls back to the stretched
 -- action.x/action.y when the engine does not send screen coordinates.
 function M.press(action, screen)
   local s = screen or M.live()
   local sx, sy = action.screen_x, action.screen_y
+  -- Two engine-side mismatches the shell's event points fix:
+  --  * a press can be coalesced with a move into one frame, so the engine's pressed action already
+  --    carries the moved position; the press must be the DOM mousedown point (the web's hit target);
+  --  * window.get_size() is polled once a frame, so just after a canvas resize the action can be
+  --    built from the old window while the event was converted with the new canvas.
+  if html5 then
+    if action.pressed then
+      local ew, eh, ex, ey = event_point(true)
+      if ew and eh then return ex, ey end
+    else
+      local ew, eh, ex, ey = event_point(false)
+      if ew and eh and (ew ~= s.w or eh ~= s.h) then return ex, ey end
+    end
+  end
   if sx == nil and action.x ~= nil then sx = action.x * s.w / M.DESIGN_W end
   -- action.y is stretched 0..DESIGN_H up from the bottom, like action.screen_y.
   if sy == nil and action.y ~= nil then sy = action.y * s.h / M.DESIGN_H end

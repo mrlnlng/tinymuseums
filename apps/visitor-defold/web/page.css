@@ -61,6 +61,10 @@ body { position: fixed; }
   background: #741633; /* --hall-wall */
   display: grid;
   place-items: center;
+  /* Decoration only: the tap that opens the hall must reach the canvas, not this overlay. It used to
+     swallow the press for the 260 ms between TM_BOOT (the curtain GUI's first frame) and its removal,
+     losing the first tap after boot (lab-viewer, lab-chrome N-gov). */
+  pointer-events: none;
 }
 #tm-boot .tm-boot-backing { position: absolute; inset: 0; background: #741633; }
 #tm-boot .tm-boot-drape {

@@ -222,6 +222,24 @@
 				var canvas = document.getElementById('canvas');
 				var dpr = (window.Module && Module.getPixelRatio) ? Module.getPixelRatio(true) : (window.devicePixelRatio || 1);
 				if (!canvas) return;
+				// A gesture must be measured against one canvas: the engine converts each pointer event
+				// with the canvas backing size it has at that instant. A real window resize (a phone's
+				// browser chrome) or a late governor step between the press and its release would change
+				// that size mid-tap. Keep the canvas as it is while a pointer is down, and for a moment
+				// after it lifts (the engine samples the release on the next frame).
+				var now = (window.performance && performance.now) ? performance.now() : Date.now();
+				if (window.__tmPointerDown || (window.__tmUpAt && now - window.__tmUpAt < 120)) {
+					window.__tmApplyPending = true;
+					if (!window.__tmPointerDown && !window.__tmApplyTimer) {
+						window.__tmApplyTimer = setTimeout(function () {
+							window.__tmApplyTimer = 0;
+							if (window.__tmApply) window.__tmApply();
+						}, 130);
+					}
+					return;
+				}
+				window.__tmApplyPending = false;
+				if (window.__tmApplyTimer) { clearTimeout(window.__tmApplyTimer); window.__tmApplyTimer = 0; }
 				frame(f);
 				canvas.style.width = '100%';
 				canvas.style.height = '100%';
@@ -296,6 +314,17 @@
 				}
 			})();
 			window.__tmStage = stage;
+			window.__tmApply = apply;
+			// Test hook (labs only, ?tm=1): the same assignment the quality governor makes, through the
+			// guard above, so a lab can straddle a resolution step on a machine that never steps.
+			if (window.location.search.indexOf('tm=1') >= 0) {
+				window.__tmTestRatio = function (r) {
+					if (!window.Module) return false;
+					window.Module.getPixelRatio = function (h) { return h ? r : 1 };
+					window.dispatchEvent(new Event('resize'));
+					return true;
+				};
+			}
 			window.__tmFrame = function () { frame(stage()) };
 			CUSTOM_PARAMETERS.resize_window_callback = apply;
 			// Put the frame in place now, so the boot curtain paints at the stage's size.
@@ -320,14 +349,59 @@
 				return t === document.body || t === document.documentElement || (t && t.id === 'canvas');
 			}
 			function later(fn) { requestAnimationFrame(fn) }
-			function pointerDown() { window.__tmPointerDown = true }
-			function pointerUp() { window.__tmPointerDown = false; window.__tmUpAt = performance.now() }
+			// The canvas the engine converts this pointer event with, and the event's point in GUI
+			// design units (the same fit lua/screen.lua does). window.get_size() is polled once a frame,
+			// so right after a governor step it can report the previous ratio while the event already
+			// uses the new canvas; the engine then rebuilds screen_y from the stale window and the
+			// press lands ~25 CSS px off. Screen.press reads these numbers in that one-frame window.
+			// Recorded in the capture phase, before the engine's own listener.
+			function noteInput(e, down) {
+				var c = document.getElementById('canvas');
+				if (!c) return;
+				var w = c.width, h = c.height;
+				window.__tmInputW = w;
+				window.__tmInputH = h;
+				var t = e && e.changedTouches && e.changedTouches.length ? e.changedTouches[0]
+					: e && e.touches && e.touches.length ? e.touches[0] : e;
+				if (!t || t.clientX == null) return;
+				var r = c.getBoundingClientRect();
+				if (!r.width || !r.height) return;
+				var sx = (t.clientX - r.left) * w / r.width;
+				var sy = h - (t.clientY - r.top) * h / r.height; // screen_y runs up from the bottom
+				var k = Math.min(w / 390, h / 844);
+				var ox = (w - 390 * k) / 2, oy = (h - 844 * k) / 2;
+				window.__tmInputGx = (sx - ox) / k;
+				window.__tmInputGy = (sy - oy) / k;
+				// A move can be coalesced with the press into the engine's next frame; the press must
+				// still be the DOM press point (the web hit-tests the mousedown target), not where the
+				// pointer had already moved to. Keep the down point for Screen.press(action.pressed).
+				if (down) {
+					window.__tmDownW = w;
+					window.__tmDownH = h;
+					window.__tmDownGx = window.__tmInputGx;
+					window.__tmDownGy = window.__tmInputGy;
+				}
+			}
+			window.addEventListener('mousemove', noteInput, true);
+			window.addEventListener('touchmove', noteInput, true);
+			function pointerDown(e) { window.__tmPointerDown = true; noteInput(e, true) }
+			function pointerUp() {
+				window.__tmPointerDown = false
+				window.__tmUpAt = performance.now()
+				if (!window.__tmApplyPending || window.__tmApplyTimer) return
+				// The engine samples the release on a later frame; only then may the canvas resize.
+				window.__tmApplyTimer = setTimeout(function () {
+					window.__tmApplyTimer = 0
+					if (window.__tmApply) window.__tmApply()
+				}, 130)
+			}
 			window.addEventListener('mousedown', function (e) {
-				pointerDown();
+				pointerDown(e);
 				if (isField(e.target)) return;
 				downFrame = frame;
 			}, true);
 			window.addEventListener('mouseup', function (e) {
+				noteInput(e);
 				if (isField(e.target) || isField(document.activeElement)) { pointerUp(); return }
 				if (!onCanvas(e.target)) { pointerUp(); return }
 				if (downFrame !== frame) { pointerUp(); return }
@@ -351,13 +425,14 @@
 			// so a tap whose start and end land between two frames is dropped too. Hold the end.
 			var touchFrame = {};
 			window.addEventListener('touchstart', function (e) {
-				pointerDown();
+				pointerDown(e);
 				if (!onCanvas(e.target)) return;
 				for (var i = 0; i < e.changedTouches.length; i++) touchFrame[e.changedTouches[i].identifier] = frame;
 			}, true);
-			window.addEventListener('touchcancel', function () { pointerUp() }, true);
+			window.addEventListener('touchcancel', function (e) { noteInput(e); pointerUp() }, true);
 			window.addEventListener('blur', function () { pointerUp() }, true);
 			window.addEventListener('touchend', function (e) {
+				noteInput(e);
 				if (!onCanvas(e.target)) { pointerUp(); return }
 				var same = false;
 				for (var i = 0; i < e.changedTouches.length; i++) if (touchFrame[e.changedTouches[i].identifier] === frame) same = true;

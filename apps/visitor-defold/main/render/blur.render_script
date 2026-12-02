@@ -1,0 +1,449 @@
+-- The game's render script: the built-in default render path, plus an opt-in backdrop blur for the
+-- atelier close-ups and the pond panels (the web's CSS backdrop-filter).
+--
+-- Blur is switched from lua/blur.lua with a "blur" message. When it is off (or the window is
+-- phone-like) this file runs exactly the default renderer: clear, model, tile/particle, GUI. When it
+-- is on, the world is drawn into a full-size target, a two-pass separable Gaussian blurs it through
+-- two half-size targets, the result is composited to the screen, and the GUI is drawn on top
+-- unblurred -- the web's blurred scrim and its crisp controls.
+--
+-- The radius is given in CSS px (the web's blur(6px) for the closet, blur(2px)/blur(3px) for the
+-- pond panels) and converted to render-target px with the canvas's actual CSS pixel ratio, so it
+-- matches the web at the current display scale.
+
+--
+-- message constants
+--
+local MSG_CLEAR_COLOR =         hash("clear_color")
+local MSG_WINDOW_RESIZED =      hash("window_resized")
+local MSG_SET_VIEW_PROJ =       hash("set_view_projection")
+local MSG_SET_CAMERA_PROJ =     hash("use_camera_projection")
+local MSG_USE_STRETCH_PROJ =    hash("use_stretch_projection")
+local MSG_USE_FIXED_PROJ =      hash("use_fixed_projection")
+local MSG_USE_FIXED_FIT_PROJ =  hash("use_fixed_fit_projection")
+local MSG_BLUR =                hash("blur")
+
+-- The game's one conversion between the window, its CSS size and the phone bucket. Requiring it
+-- (rather than deriving a second rule here) is what makes the blur phone-no-op match the game frame.
+local Screen = require "lua.screen"
+
+local function probe(line)
+    if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local DEFAULT_NEAR = -1
+local DEFAULT_FAR =   1
+local DEFAULT_ZOOM =  1
+
+-- The shader's 1D kernel is 17 taps (-8..8). The blur target is half the window, so sigma in
+-- target pixels is sigma in CSS px times the pixel ratio over two.
+local BLUR_DOWNSCALE = 2
+local MAX_SIGMA_PX = 32
+
+--
+-- projection that centers content with maintained aspect ratio and optional zoom
+--
+local function get_fixed_projection(camera, state)
+    camera.zoom = camera.zoom or DEFAULT_ZOOM
+    local projected_width = state.window_width / camera.zoom
+    local projected_height = state.window_height / camera.zoom
+    local left = -(projected_width - state.width) / 2
+    local bottom = -(projected_height - state.height) / 2
+    local right = left + projected_width
+    local top = bottom + projected_height
+    return vmath.matrix4_orthographic(left, right, bottom, top, camera.near, camera.far)
+end
+--
+-- projection that centers and fits content with maintained aspect ratio
+--
+local function get_fixed_fit_projection(camera, state)
+    camera.zoom = math.min(state.window_width / state.width, state.window_height / state.height)
+    return get_fixed_projection(camera, state)
+end
+--
+-- projection that stretches content
+--
+local function get_stretch_projection(camera, state)
+    return vmath.matrix4_orthographic(0, state.width, 0, state.height, camera.near, camera.far)
+end
+--
+-- projection for gui
+--
+local function get_gui_projection(camera, state)
+    return vmath.matrix4_orthographic(0, state.window_width, 0, state.window_height, camera.near, camera.far)
+end
+
+local function update_clear_color(state, color)
+    if color then
+        state.clear_buffers[graphics.BUFFER_TYPE_COLOR0_BIT] = color
+    end
+end
+
+local function update_camera(camera, state)
+    if camera.projection_fn then
+        camera.proj = camera.projection_fn(camera, state)
+        camera.options.frustum = camera.proj * camera.view
+    end
+end
+
+local function update_state(state)
+    state.window_width = render.get_window_width()
+    state.window_height = render.get_window_height()
+    state.valid = state.window_width > 0 and state.window_height > 0
+    if not state.valid then
+        return false
+    end
+    -- Make sure state updated only once when resize window
+    if state.window_width == state.prev_window_width and state.window_height == state.prev_window_height then
+        return true
+    end
+    state.prev_window_width = state.window_width
+    state.prev_window_height = state.window_height
+    state.width = render.get_width()
+    state.height = render.get_height()
+    for _, camera in pairs(state.cameras) do
+        update_camera(camera, state)
+    end
+    return true
+end
+
+local function init_camera(camera, projection_fn, near, far, zoom)
+    camera.view = vmath.matrix4()
+    camera.near = near == nil and DEFAULT_NEAR or near
+    camera.far = far == nil and DEFAULT_FAR or far
+    camera.zoom = zoom == nil and DEFAULT_ZOOM or zoom
+    camera.projection_fn = projection_fn
+end
+
+local function create_predicates(...)
+    local arg = {...}
+    local predicates = {}
+    for _, predicate_name in pairs(arg) do
+        predicates[predicate_name] = render.predicate({predicate_name})
+    end
+    return predicates
+end
+
+local function create_camera(state, name, is_main_camera)
+    local camera = {}
+    camera.options = {}
+    state.cameras[name] = camera
+    if is_main_camera then
+        state.main_camera = camera
+    end
+    return camera
+end
+
+local function create_state()
+    local state = {}
+    local color = vmath.vector4(0, 0, 0, 0)
+    color.x = sys.get_config_number("render.clear_color_red", 0)
+    color.y = sys.get_config_number("render.clear_color_green", 0)
+    color.z = sys.get_config_number("render.clear_color_blue", 0)
+    color.w = sys.get_config_number("render.clear_color_alpha", 0)
+    state.clear_buffers = {
+        [graphics.BUFFER_TYPE_COLOR0_BIT] = color,
+        [graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
+        [graphics.BUFFER_TYPE_STENCIL_BIT] = 0
+    }
+    state.cameras = {}
+    return state
+end
+
+local function set_camera_world(state)
+    local camera_components = camera.get_cameras()
+
+    -- This will set the last enabled camera from the stack of camera components
+    if #camera_components > 0 then
+        for i = #camera_components, 1, -1 do
+            if camera.get_enabled(camera_components[i]) then
+                local camera_component = state.cameras.camera_component
+                camera_component.camera = camera_components[i]
+                render.set_camera(camera_component.camera, { use_frustum = true })
+                -- The frustum will be overridden by the render.set_camera call,
+                -- so we don't need to return anything here other than an empty table.
+                return camera_component.options
+            end
+        end
+    end
+
+    -- If no active camera was found, we use the default main "camera world" camera
+    local camera_world = state.cameras.camera_world
+    render.set_view(camera_world.view)
+    render.set_projection(camera_world.proj)
+    return camera_world.options
+end
+
+local function reset_camera_world(state)
+    -- unbind the camera if a camera component is used
+    if state.cameras.camera_component.camera then
+        state.cameras.camera_component.camera = nil
+        render.set_camera()
+    end
+end
+
+-- The default world pass: exactly the built-in renderer's world drawing.
+local function draw_world(self, state)
+    local predicates = self.predicates
+    -- clear screen buffers
+    --
+    -- turn on depth_mask before `render.clear()` to clear it as well
+    render.set_depth_mask(true)
+    render.set_stencil_mask(0xff)
+    render.clear(state.clear_buffers)
+
+    -- setup camera view and projection
+    --
+    local draw_options_world = set_camera_world(state)
+    render.set_viewport(0, 0, state.window_width, state.window_height)
+
+    -- set states used for all the world predicates
+    render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+    render.enable_state(graphics.STATE_DEPTH_TEST)
+
+    -- render `model` predicate for default 3D material
+    --
+    render.enable_state(graphics.STATE_CULL_FACE)
+    render.draw(predicates.model, draw_options_world)
+    render.set_depth_mask(false)
+    render.disable_state(graphics.STATE_CULL_FACE)
+
+    -- render the other components: sprites, tilemaps, particles etc
+    --
+    render.enable_state(graphics.STATE_BLEND)
+    render.draw(predicates.tile, draw_options_world)
+    render.draw(predicates.particle, draw_options_world)
+    render.disable_state(graphics.STATE_DEPTH_TEST)
+
+    render.draw_debug3d()
+
+    reset_camera_world(state)
+end
+
+-- The default GUI pass: exactly the built-in renderer's GUI drawing.
+local function draw_gui(self, state)
+    local camera_gui = state.cameras.camera_gui
+    render.set_view(camera_gui.view)
+    render.set_projection(camera_gui.proj)
+
+    render.enable_state(graphics.STATE_STENCIL_TEST)
+    render.draw(self.predicates.gui, camera_gui.options)
+    render.draw(self.predicates.debug_text, camera_gui.options)
+    render.disable_state(graphics.STATE_STENCIL_TEST)
+    render.disable_state(graphics.STATE_BLEND)
+end
+
+local function target_buffer(width, height)
+    return {
+        format = graphics.TEXTURE_FORMAT_RGBA,
+        width = width,
+        height = height,
+        min_filter = graphics.TEXTURE_FILTER_LINEAR,
+        mag_filter = graphics.TEXTURE_FILTER_LINEAR,
+        u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
+        v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE
+    }
+end
+
+-- Lazily create the three targets the blur needs. They are only made while blur is on, so an off
+-- session (and every phone) pays no VRAM for them.
+local function ensure_targets(self, width, height)
+    if self.scene_target and self.scene_w == width and self.scene_h == height then
+        return
+    end
+    if self.scene_target then
+        render.delete_render_target(self.scene_target)
+        render.delete_render_target(self.blur_a)
+        render.delete_render_target(self.blur_b)
+    end
+    local bw = math.max(1, math.floor(width / BLUR_DOWNSCALE))
+    local bh = math.max(1, math.floor(height / BLUR_DOWNSCALE))
+    self.scene_target = render.render_target("tm_blur_scene", {
+        [graphics.BUFFER_TYPE_COLOR0_BIT] = target_buffer(width, height),
+        [graphics.BUFFER_TYPE_DEPTH_BIT] = {
+            format = graphics.TEXTURE_FORMAT_DEPTH,
+            width = width,
+            height = height
+        }
+    })
+    self.blur_a = render.render_target("tm_blur_a", {
+        [graphics.BUFFER_TYPE_COLOR0_BIT] = target_buffer(bw, bh)
+    })
+    self.blur_b = render.render_target("tm_blur_b", {
+        [graphics.BUFFER_TYPE_COLOR0_BIT] = target_buffer(bw, bh)
+    })
+    self.scene_w, self.scene_h = width, height
+    self.blur_w, self.blur_h = bw, bh
+    self.constant = self.constant or render.constant_buffer()
+end
+
+local function screen_space()
+    render.set_view(vmath.matrix4())
+    render.set_projection(vmath.matrix4())
+end
+
+-- One separable Gaussian pass: the fullscreen quad samples src into dst, stepping dx/dy texels.
+local function blur_pass(self, src, dst, width, height, dx, dy, sigma)
+    render.set_render_target(dst)
+    render.set_viewport(0, 0, width, height)
+    screen_space()
+    render.set_depth_mask(false)
+    render.disable_state(graphics.STATE_DEPTH_TEST)
+    render.disable_state(graphics.STATE_STENCIL_TEST)
+    render.disable_state(graphics.STATE_CULL_FACE)
+    render.disable_state(graphics.STATE_BLEND)
+    render.enable_texture("scene", src, graphics.BUFFER_TYPE_COLOR0_BIT)
+    local constants = self.constant
+    constants.texel = vmath.vector4(1 / width, 1 / height, dx, dy)
+    constants.blur = vmath.vector4(sigma, 0, 0, 0)
+    render.draw(self.predicates.blur, { constants = constants })
+    render.disable_texture("scene")
+end
+
+-- The final pass: upscale the blurred half-size target to the window, opaque.
+local function composite(self, width, height)
+    render.set_render_target(render.RENDER_TARGET_DEFAULT)
+    render.set_viewport(0, 0, width, height)
+    screen_space()
+    render.set_depth_mask(false)
+    render.disable_state(graphics.STATE_DEPTH_TEST)
+    render.disable_state(graphics.STATE_STENCIL_TEST)
+    render.disable_state(graphics.STATE_CULL_FACE)
+    render.disable_state(graphics.STATE_BLEND)
+    render.enable_texture("scene", self.blur_b, graphics.BUFFER_TYPE_COLOR0_BIT)
+    local constants = self.constant
+    constants.texel = vmath.vector4(0, 0, 0, 0)
+    constants.blur = vmath.vector4(0, 1, 0, 0)
+    render.draw(self.predicates.blur, { constants = constants })
+    render.disable_texture("scene")
+end
+
+-- The web's blur lengths are CSS px: 6 for .closet-view, 2 for .pond-room-panel-scrim (3 for the
+-- rules variant). lua/blur.lua sends the CSS radius; this converts it with the canvas's actual
+-- backing-pixel / CSS-pixel ratio, so DPR 2/3 scales the same way the browser does.
+local function draw_blurred(self, state, live)
+    local width, height = state.window_width, state.window_height
+    ensure_targets(self, width, height)
+    local css_w = (live and live.css_w) or width
+    local scale = width / math.max(1, css_w)
+    -- CSS blur(Npx) behaves like a Gaussian with sigma N/2 (measured against the web at 1920x1080),
+    -- so the CSS radius is halved here. scale converts CSS px to canvas backing px.
+    local sigma = math.max(0.01, math.min(MAX_SIGMA_PX, self.blur_radius or 2) * 0.5) * scale
+    local half_sigma = sigma / BLUR_DOWNSCALE
+    self.last_sigma = sigma
+
+    -- World into the off-screen target.
+    render.set_render_target(self.scene_target)
+    draw_world(self, state)
+
+    -- The screen's depth/stencil must be clean before the GUI's stencil pass; the colour comes from
+    -- the composite quad.
+    render.set_render_target(render.RENDER_TARGET_DEFAULT)
+    render.set_depth_mask(true)
+    render.set_stencil_mask(0xff)
+    render.clear({
+        [graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
+        [graphics.BUFFER_TYPE_STENCIL_BIT] = 0
+    })
+
+    -- Two-pass separable Gaussian at half resolution, then upscale.
+    blur_pass(self, self.scene_target, self.blur_a, self.blur_w, self.blur_h, 1, 0, half_sigma)
+    blur_pass(self, self.blur_a, self.blur_b, self.blur_w, self.blur_h, 0, 1, half_sigma)
+    composite(self, width, height)
+
+    -- The GUI (the web's crisp sheet/controls) goes over the blurred backdrop. The default GUI pass
+    -- assumes the world pass left alpha blending on; the composite above turns it off, so restore it.
+    render.enable_state(graphics.STATE_BLEND)
+    render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+    draw_gui(self, state)
+end
+
+function init(self)
+    self.predicates = create_predicates("tile", "gui", "particle", "model", "debug_text", "blur")
+    self.blur_on = false
+    self.blur_radius = 2
+    -- Test builds only: a TM_RENDER probe with the blur passes' CPU submission time.
+    self.hooks = sys.get_config_int("tiny.test_hooks", 0) == 1
+
+    -- default is stretch projection. copy from builtins and change for different projection
+    -- or send a message to the render script to change projection:
+    -- msg.post("@render:", "use_stretch_projection", { near = -1, far = 1 })
+    -- msg.post("@render:", "use_fixed_projection", { near = -1, far = 1, zoom = 2 })
+    -- msg.post("@render:", "use_fixed_fit_projection", { near = -1, far = 1 })
+
+    local state = create_state()
+    self.state = state
+
+    local camera_world = create_camera(state, "camera_world", true)
+    init_camera(camera_world, get_stretch_projection)
+    local camera_gui = create_camera(state, "camera_gui")
+    init_camera(camera_gui, get_gui_projection)
+    -- Create a special camera that wraps camera components (if they exist)
+    -- It will take precedence over any other camera, and not change from messages
+    local camera_component = create_camera(state, "camera_component")
+    update_state(state)
+end
+
+function update(self)
+    local state = self.state
+    if not state.valid then
+        if not update_state(state) then
+            return
+        end
+    end
+
+    -- Desktop only. The phone case is decided by the same Screen.live().phone the game's frame uses
+    -- (lua/screen.lua, published by the HTML5 shell), so a phone-shaped window keeps the plain dim.
+    if self.blur_on then
+        local live = Screen and Screen.live()
+        if not (live and live.phone) then
+            local started = self.hooks and os.clock() or 0
+            draw_blurred(self, state, live)
+            if self.hooks then
+                self.probe_ms = (self.probe_ms or 0) + (os.clock() - started) * 1000
+                self.probe_frames = (self.probe_frames or 0) + 1
+                local now = socket and socket.gettime and socket.gettime() or os.clock()
+                if now - (self.probe_at or 0) >= 1 then
+                    probe(("TM_RENDER blur_ms=%.3f frames=%d sigma=%.2f target=%dx%d")
+                        :format(self.probe_ms / math.max(1, self.probe_frames), self.probe_frames,
+                            self.last_sigma or 0, self.blur_w or 0, self.blur_h or 0))
+                    self.probe_ms, self.probe_frames, self.probe_at = 0, 0, now
+                end
+            end
+            return
+        end
+    end
+
+    -- Blur off: exactly the built-in renderer, no extra target or draw.
+    draw_world(self, state)
+    draw_gui(self, state)
+end
+
+function on_message(self, message_id, message)
+    local state = self.state
+    local camera = state.main_camera
+
+    if message_id == MSG_CLEAR_COLOR then
+        update_clear_color(state, message.color)
+    elseif message_id == MSG_WINDOW_RESIZED then
+        update_state(state)
+    elseif message_id == MSG_BLUR then
+        self.blur_on = message.on == true
+        self.blur_radius = tonumber(message.radius) or self.blur_radius or 2
+    elseif message_id == MSG_SET_VIEW_PROJ then
+        camera.view = message.view
+        self.camera_projection = message.projection or vmath.matrix4()
+        update_camera(camera, state)
+    elseif message_id == MSG_SET_CAMERA_PROJ then
+        camera.projection_fn = function() return self.camera_projection end
+    elseif message_id == MSG_USE_STRETCH_PROJ then
+        init_camera(camera, get_stretch_projection, message.near, message.far)
+        update_camera(camera, state)
+    elseif message_id == MSG_USE_FIXED_PROJ then
+        init_camera(camera, get_fixed_projection, message.near, message.far, message.zoom)
+        update_camera(camera, state)
+    elseif message_id == MSG_USE_FIXED_FIT_PROJ then
+        init_camera(camera, get_fixed_fit_projection, message.near, message.far)
+        update_camera(camera, state)
+    end
+end

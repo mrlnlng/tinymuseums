@@ -7,7 +7,7 @@ dependencies#1 = https://github.com/defold/extension-websocket/archive/refs/tags
 
 [bootstrap]
 main_collection = /main/bootstrap.collectionc
-render = /builtins/render/default.renderc
+render = /main/render/blur.renderc
 
 [input]
 game_binding = /input/game.input_bindingc

@@ -59,4 +59,8 @@ instances {
   id: "quests"
   prototype: "/main/quests/quests.go"
 }
+instances {
+  id: "blur_quad"
+  prototype: "/main/materials/blur/quad.go"
+}
 scale_along_z: 0

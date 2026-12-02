@@ -8,6 +8,7 @@ local Ops = require "main.pond.ops"
 local PondNet = require "main.pond.pondnet"
 local Session = require "main.session"
 local Screen = require "lua.screen"
+local Wheel = require "lua.wheel"
 
 -- The web's pointer cursor over a control (P2-11).
 local function set_cursor(self, over)
@@ -335,6 +336,10 @@ function update(self, dt)
   local inbox = self.inbox
   self.inbox = {}
   for _, fn in ipairs(inbox) do fn() end
+  -- TM WHEEL (D2-5/H2-25): the browser's wheel/trackpad delta for this frame, in CSS px. Read even while
+  -- closed so events that arrive then do not jump the panel when it opens. The web's panel is a native
+  -- scroller: deltaY moves the content that far, clamped below, with no easing.
+  local wheel = Wheel.read()
   if not self.open then return end
   local S = Screen.live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
@@ -365,6 +370,7 @@ function update(self, dt)
     end
   end
   local L = self.L
+  if wheel ~= 0 and L and L.clip then self.scroll = self.scroll + wheel end
   if L and L.clip then
     local max = math.max(0, (L.content or 0) - L.clip.h)
     self.scroll = math.max(0, math.min(max, self.scroll))
@@ -399,7 +405,8 @@ function on_input(self, action_id, action)
     return true
   end
   if action_id == hash("wheel_up") or action_id == hash("wheel_down") then
-    self.scroll = self.scroll + (action_id == hash("wheel_down") and 40 or -40)
+    -- On html5 the TM WHEEL accumulator in update() has the delta; this action is the native fallback.
+    if not html5 then self.scroll = self.scroll + (action_id == hash("wheel_down") and 40 or -40) end
     return true
   end
   if action_id ~= PRESS then

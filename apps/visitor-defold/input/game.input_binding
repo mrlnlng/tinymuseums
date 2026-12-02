@@ -25,7 +25,9 @@ key_trigger { input: KEY_BACK action: "back" }
 # Touch screens report their first finger as the left mouse button, so this one binding is press,
 # release and (with the pointer moves that carry no action) drag, for both touch and mouse.
 mouse_trigger { input: MOUSE_BUTTON_LEFT action: "press" }
-# The hall walks with the mouse wheel (traversal.ts wheel).
+# The mouse wheel's native fallback (traversal.ts wheel). These actions carry no delta, so the html5
+# build ignores them and reads the browser's real delta from web/engine_template.html's TM WHEEL block
+# (lua/wheel.lua); native builds still move one notch per action.
 mouse_trigger { input: MOUSE_WHEEL_UP action: "wheel_up" }
 mouse_trigger { input: MOUSE_WHEEL_DOWN action: "wheel_down" }
 key_trigger { input: KEY_BACKSPACE action: "backspace" }

@@ -234,17 +234,22 @@
 				if (window.__tmPointerDown || (window.__tmUpAt && now - window.__tmUpAt < 120)) {
 					if (!window.__tmDeferAt) window.__tmDeferAt = now;
 					var waited = now - window.__tmDeferAt;
-					if (waited < DEFER_MAX) {
+					// A pointer that keeps producing events is still down however long the drag runs:
+					// keep the canvas and re-check until it lifts. Only a genuinely lost release (no
+					// pointer event for DEFER_MAX) may apply the resize while the flag is still set.
+					var lastAt = window.__tmPointerAt || window.__tmDeferAt;
+					if (waited < DEFER_MAX || (window.__tmPointerDown && now - lastAt < DEFER_MAX)) {
 						window.__tmApplyPending = true;
 						if (!window.__tmApplyTimer) {
+							var wait = waited < DEFER_MAX ? Math.max(16, DEFER_MAX - waited + 16) : 64;
 							window.__tmApplyTimer = setTimeout(function () {
 								window.__tmApplyTimer = 0;
 								if (window.__tmApply) window.__tmApply();
-							}, Math.max(16, DEFER_MAX - waited + 16));
+							}, wait);
 						}
 						return;
 					}
-					window.__tmPointerDown = false; // the release was lost; stop holding the frame
+					window.__tmPointerDown = false; // no pointer event for DEFER_MAX: release lost
 				}
 				window.__tmDeferAt = 0;
 				window.__tmApplyPending = false;
@@ -276,6 +281,8 @@
 			// elsewhere (item 4). Hold the new ratio until the pointer has lifted and the release has
 			// been consumed, then install it and let the canvas resize once.
 			window.__tmPointerDown = false;
+			window.__tmPointerAt = 0;
+			window.__tmTouchActive = false;
 			window.__tmUpAt = 0;
 			window.__tmDeferAt = 0;
 			window.__tmHeldRatio = null;
@@ -366,6 +373,12 @@
 			// press lands ~25 CSS px off. Screen.press reads these numbers in that one-frame window.
 			// Recorded in the capture phase, before the engine's own listener.
 			function noteInput(e, down) {
+				// A move is the only proof that a held pointer is still alive; it also reveals a release
+				// the page never got (a lost mouseup leaves e.buttons 0 on the next move).
+				if (window.__tmPointerDown) {
+					window.__tmPointerAt = performance.now();
+					if (e && e.type === 'mousemove' && e.buttons === 0) { pointerUp(); return; }
+				}
 				var c = document.getElementById('canvas');
 				if (!c) return;
 				var t = e && e.changedTouches && e.changedTouches.length ? e.changedTouches[0]
@@ -402,6 +415,7 @@
 				// A right/middle press is not a game tap; it must not hold the canvas either.
 				if (e && e.type === 'mousedown' && e.button !== 0) return;
 				window.__tmPointerDown = true
+				window.__tmPointerAt = performance.now()
 				noteInput(e, true)
 			}
 			function pointerUp() {
@@ -412,8 +426,10 @@
 				window.__tmDownGx = undefined
 				window.__tmDownGy = undefined
 				window.__tmUpAt = performance.now()
-				if (!window.__tmApplyPending || window.__tmApplyTimer) return
+				if (!window.__tmApplyPending) return
 				// The engine samples the release on a later frame; only then may the canvas resize.
+				// A cap timer armed while the finger was down is replaced, not waited for (L1).
+				if (window.__tmApplyTimer) { clearTimeout(window.__tmApplyTimer); window.__tmApplyTimer = 0 }
 				window.__tmApplyTimer = setTimeout(function () {
 					window.__tmApplyTimer = 0
 					if (window.__tmApply) window.__tmApply()
@@ -449,14 +465,20 @@
 			// so a tap whose start and end land between two frames is dropped too. Hold the end.
 			var touchFrame = {};
 			window.addEventListener('touchstart', function (e) {
+				window.__tmTouchActive = true;
 				pointerDown(e);
 				if (!onCanvas(e.target)) return;
 				for (var i = 0; i < e.changedTouches.length; i++) touchFrame[e.changedTouches[i].identifier] = frame;
 			}, true);
-			window.addEventListener('touchcancel', function (e) { noteInput(e); if (!e.touches || e.touches.length === 0) pointerUp() }, true);
-			window.addEventListener('blur', function () { pointerUp() }, true);
-			// A context menu or a hidden page never gets the matching release; let the frame go.
-			window.addEventListener('contextmenu', function () { pointerUp() }, true);
+			window.addEventListener('touchcancel', function (e) { noteInput(e); if (!e.touches || e.touches.length === 0) { window.__tmTouchActive = false; pointerUp() } }, true);
+			// Only the window itself losing focus. A text field blurring to the canvas on mousedown is
+			// part of a normal press and must not clear the hold or the DOM down point (M1).
+			window.addEventListener('blur', function (e) { if (e.target === window) pointerUp() });
+			// A context menu or a hidden page never gets the matching release; let the frame go. Android's
+			// long-press contextmenu arrives with the finger still down, so that is not a release (L2).
+			window.addEventListener('contextmenu', function (e) {
+				if (!window.__tmTouchActive && (!e || e.buttons === 0)) pointerUp()
+			}, true);
 			window.addEventListener('pointercancel', function () { pointerUp() }, true);
 			document.addEventListener('visibilitychange', function () { if (document.hidden) pointerUp() }, true);
 			window.addEventListener('touchend', function (e) {
@@ -464,6 +486,7 @@
 				// Still a finger down? The engine's mouse emulation belongs to the first finger, so a
 				// second finger lifting must not count as the press ending (or resize the canvas).
 				if (e.touches && e.touches.length > 0) return;
+				window.__tmTouchActive = false;
 				if (!onCanvas(e.target)) { pointerUp(); return }
 				var same = false;
 				for (var i = 0; i < e.changedTouches.length; i++) if (touchFrame[e.changedTouches[i].identifier] === frame) same = true;
@@ -518,6 +541,35 @@
 					target.dispatchEvent(ev);
 				});
 			}, true);
+		})();
+	</script>
+
+	<!-- ============================================================================
+	     TM WHEEL (D2-5/H2-25): the browser's real wheel and trackpad deltas, for the html5 build.
+	     Defold's wheel_up/wheel_down action carries no delta, so its handler cannot tell a 4 px
+	     trackpad step from a 600 px flick. This passive listener accumulates the browser's own
+	     deltaX/deltaY, in CSS px, on the canvas; lua/wheel.lua reads and resets it once a frame with
+	     one html5.run, and main/hall.script / main/pond/panels.gui_script move by that distance with
+	     the same mapping as apps/web/src/features/hall/scene/traversal.ts (deltaY, or deltaX when
+	     larger). The wheel_up/down actions are ignored on html5 so nothing counts twice.
+	     ============================================================================ -->
+	<script id='tm-wheel' type='text/javascript'>
+		(function () {
+			window.__tmWheel = 0;   // deltaY, CSS px
+			window.__tmWheelX = 0;  // deltaX, CSS px
+			var canvas = document.getElementById('canvas');
+			if (!canvas) return;
+			// deltaMode: 0 pixels, 1 lines, 2 pages. Chromium (the web player's wheel handler) reports
+			// pixels for a wheel; line/page modes are only Firefox and a keyboard-driven scroll.
+			function cssPx(d, mode) {
+				if (mode === 1) return d * 16;
+				if (mode === 2) return d * (window.innerHeight || 844);
+				return d;
+			}
+			canvas.addEventListener('wheel', function (e) {
+				window.__tmWheel += cssPx(e.deltaY || 0, e.deltaMode);
+				window.__tmWheelX += cssPx(e.deltaX || 0, e.deltaMode);
+			}, { passive: true });
 		})();
 	</script>
 

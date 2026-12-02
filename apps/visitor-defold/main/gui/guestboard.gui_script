@@ -254,15 +254,24 @@ local function sync(self)
   return true
 end
 
+-- The root is the frame's top-left, raised by the keyboard lift. Log the node's real position after
+-- every move so a lab checks what was drawn, not just the arithmetic it was drawn from.
+local function place_root(self)
+  local S = self.S
+  gui.set_position(self.root, vmath.vector3(S.left, S.top + (self.lift or 0) * self.cs, 0))
+  if Session.hooks then
+    local p = gui.get_position(self.root)
+    probe(("TM_GB root %.2f %.2f cs=%.4f"):format(p.x, p.y, self.cs))
+  end
+end
+
 local function layout(self)
   local S = self.S
   self.L = G.layout(self.W, self.H)
   -- The root is the frame's top-left, scaled so one local unit is one CSS pixel: the board fills the
   -- frame (its 9:16 stage centred in it) instead of a phone column over the live hall (D2-4).
   gui.set_scale(self.root, vmath.vector3(self.cs, self.cs, 1))
-  -- lift is CSS px (visualViewport); the root moves in design units, so multiply by the same cs that
-  -- already draws one CSS pixel at one local unit.
-  gui.set_position(self.root, vmath.vector3(S.left, S.top + (self.lift or 0) * self.cs, 0))
+  place_root(self)
   put(self, self.bg, { x = 0, y = 0, w = self.W, h = 2 * self.H }) -- reaches below the screen for the keyboard lift
   put(self, self.cover, { x = 0, y = 0, w = self.W, h = self.H })
 end
@@ -430,9 +439,9 @@ function update(self, dt)
   end
   if lift ~= (self.lift or 0) then
     self.lift = lift
-    gui.set_position(self.root, vmath.vector3(self.S.left, self.S.top + lift * self.cs, 0))
+    place_root(self)
     if self.screen == "compose" and html5 then place_fields(self, self.L.held_compose, false, false) end
-    probe("TM_GB lift " .. lift)
+    if Session.hooks then probe("TM_GB lift " .. lift) end
   end
   if self.screen == "read" and self.slide_t then
     -- embla's duration 22: about a third of a second, eased out.

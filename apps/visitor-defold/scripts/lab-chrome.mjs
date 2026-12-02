@@ -296,7 +296,7 @@ async function deferral(b) {
     await P.page.waitForTimeout(120)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }, { x: x + 30, y: y + 20 }] })
     await P.page.waitForTimeout(120)
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x, y }] }) // second finger lifts
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] }) // the first finger stays; the second lifts
     await P.page.setViewportSize(resizedView(vp))
     await P.page.waitForTimeout(700)
     const held = await canvasBox(P.page)
@@ -321,18 +321,44 @@ async function downPoint(b) {
     P.rect = await P.page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
     const gear = rect(P, /TM_HUD rect gear ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
     if (!gear) { check(false, `${vp} right-click then left tap has a measured gear`, 'no gear rect'); await P.ctx.close(); continue }
-    // A right click elsewhere (A), then a left tap on the gear (B).
     const ax = P.rect.x + 40, ay = P.rect.y + P.rect.h * 0.4
+    const bx = P.rect.x + gear.x + gear.w / 2, by = P.rect.y + gear.y + gear.h / 2
+    const wantX = gear.x + gear.w / 2, wantY = gear.y + gear.h / 2
+    // A chorded press on a fresh page: left down on the gear, right mousedown elsewhere before the
+    // next frame, then the left up. The right button must not overwrite the down point the left press
+    // is tested at (the old code recorded every mousedown, so this tap landed at A). Dispatched in one
+    // task so both mousedowns provably share a frame; the hold shim replays the release exactly as it
+    // does for a real quick tap. The right press lands on the page, not the canvas: the same window
+    // capture listener records it, but the engine does not see a chording right button.
+    const beforeChord = P.lines.length
+    await P.page.evaluate(({ bx, by, ax, ay }) => {
+      const canvas = document.getElementById('canvas')
+      const send = (target, type, x, y, button, buttons) => target.dispatchEvent(new MouseEvent(type, {
+        bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, button, buttons,
+      }))
+      send(canvas, 'mousedown', bx, by, 0, 1)
+      send(document.body, 'mousedown', ax, ay, 2, 3)
+      send(canvas, 'mouseup', bx, by, 0, 0)
+    }, { bx, by, ax, ay })
+    await P.page.waitForTimeout(700)
+    const chordProbes = P.lines.slice(beforeChord).map(([, t]) => /TM_HUD pointer (down|up) gx=([\d.-]+) gy=([\d.-]+) css=([\d.-]+),([\d.-]+)/.exec(t)).filter(Boolean).map((m) => ({ kind: m[1], cssX: +m[4], cssY: +m[5] }))
+    const chordDown = chordProbes.find((p) => p.kind === 'down')
+    const chordErr = chordDown ? Math.max(Math.abs(chordDown.cssX - wantX), Math.abs(chordDown.cssY - wantY)) : Infinity
+    const chordOpened = P.lines.slice(beforeChord).some(([, t]) => /TM_HUD panel opened/.test(t))
+    // The engine may cancel a chorded gesture (a second button can release the first); what must not
+    // change is the point the left press was tested at. Opened stays in the detail for diagnosis.
+    check(Boolean(chordDown) && chordErr <= 2,
+      `${vp} a right mousedown before the next frame does not move the left press point (down ${chordDown ? chordDown.cssX.toFixed(1) + ',' + chordDown.cssY.toFixed(1) : 'none'} want ${wantX.toFixed(1)},${wantY.toFixed(1)} off ${Number.isFinite(chordErr) ? chordErr.toFixed(1) : '-'}px, opened ${chordOpened} probes ${chordProbes.map((p) => p.kind + ':' + p.cssX.toFixed(1) + ',' + p.cssY.toFixed(1)).join('/') || 'none'})`)
+    // A right click elsewhere (A), then a left tap on the gear (B), on a closed panel again.
+    await esc(P)
     await P.page.mouse.move(ax, ay)
     await P.page.mouse.down({ button: 'right' }); await P.page.mouse.up({ button: 'right' })
     await P.page.waitForTimeout(250)
-    const bx = P.rect.x + gear.x + gear.w / 2, by = P.rect.y + gear.y + gear.h / 2
     const before = P.lines.length
     await P.page.mouse.move(bx, by); await P.page.mouse.down(); await P.page.waitForTimeout(100); await P.page.mouse.up()
     await P.page.waitForTimeout(600)
     const probes = P.lines.slice(before).map(([, t]) => /TM_HUD pointer (down|up) gx=([\d.-]+) gy=([\d.-]+) css=([\d.-]+),([\d.-]+)/.exec(t)).filter(Boolean).map((m) => ({ kind: m[1], cssX: +m[4], cssY: +m[5] }))
     const down = probes.find((p) => p.kind === 'down')
-    const wantX = gear.x + gear.w / 2, wantY = gear.y + gear.h / 2
     const err = down ? Math.max(Math.abs(down.cssX - wantX), Math.abs(down.cssY - wantY)) : Infinity
     const opened = P.lines.slice(before).some(([, t]) => /TM_HUD panel opened/.test(t))
     check(Boolean(down) && err <= 2 && opened,

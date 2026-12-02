@@ -159,12 +159,6 @@ function points(r, vp) {
   return pts.filter((p) => p.x > 1 && p.y > 1 && p.x < W - 1 && p.y < H - 1)
 }
 
-async function retryTap(P, p, again) {
-  await tapPoint(P, p.x, p.y, 70, !p.inside)
-  await sleep(400)
-  if (p.inside && !(await again())) { await tapPoint(P, p.x, p.y, 70, false); await sleep(500) }
-  return again()
-}
 async function shot(P, name) {
   await P.page.screenshot({ path: join(out, `${name}-${P.vp}-${P.side}.png`) })
 }
@@ -614,6 +608,21 @@ async function run(browser, vp, side) {
       }, 5000)
       const lift = Number((lastLine(P, /^TM_GB lift (\d+)/) || '').match(/lift (\d+)/)?.[1] ?? 0)
       check(gotLift && lift > 120, `${vp} ${side} compose stage lifts for the keyboard (${lift} CSS px)`)
+      // The lifted publish used to compare only computed rects, so a root that was never moved still
+      // looked right. Read the node's actual position back: the frame's top-left is drawn at CSS
+      // (0, -lift) in the canvas.
+      const rootLine = lastLine(P, /^TM_GB root ([\d.-]+) ([\d.-]+) cs=([\d.]+)/)
+      const screenLine = lastLine(P, /^TM_GB screen ([\d.]+)x([\d.]+) css=([\d.]+)/)
+      if (rootLine && screenLine) {
+        const [, rx, ry, cs] = rootLine.match(/^TM_GB root ([\d.-]+) ([\d.-]+) cs=([\d.]+)/).map(Number)
+        const [, sw, sh] = screenLine.match(/^TM_GB screen ([\d.]+)x([\d.]+) css=([\d.]+)/).map(Number)
+        const cssX = sw / 2 + (rx - 195) / cs
+        const cssY = sh / 2 + (422 - ry) / cs
+        check(Math.abs(cssX) <= 1.5 && Math.abs(cssY + lift) <= 1.5,
+          `${vp} ${side} lifted root is drawn ${lift} px up (root ${rx.toFixed(1)},${ry.toFixed(1)} -> ${cssX.toFixed(1)},${cssY.toFixed(1)} CSS)`)
+      } else {
+        check(false, `${vp} ${side} lifted root position is measured`, `root=${rootLine ?? 'none'} screen=${screenLine ?? 'none'}`)
+      }
       await sleep(250)
       const hitsLift = parseHits(lastLine(P, /^TM_GB hits compose /)?.split(' ').slice(3).join(' '))
       const composeHeld = hitsLift.held && { ...pageRect(P, hitsLift.held), y: pageRect(P, hitsLift.held).y - lift }

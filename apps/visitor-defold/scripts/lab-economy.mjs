@@ -15,7 +15,7 @@ import { chromium } from 'playwright'
 import { bootstrap, hallPage } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
-const root = process.argv[2] ?? join(app, 'out/lab-html5/TinyMuseums')
+const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-economy')
 await mkdir(out, { recursive: true })
 const W = 390, H = 844

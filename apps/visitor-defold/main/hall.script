@@ -37,6 +37,7 @@ local Helm = require "lua.hall_helm"
 local FirstVisit = require "lua.first_visit"
 local Opening = require "lua.hall_opening"
 local HallState = require "lua.hall_state"
+local Blur = require "lua.blur"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -1214,6 +1215,11 @@ function update(self, dt)
       for _, p in ipairs(self.pins or {}) do
         probe(("TM_WORLD pin %s %d %.5f %.5f %.5f"):format(p.name, p.order or 0, go.get_position(p.id).z, b.z, self.rig_k or 1))
       end
+    elseif hook == "blur:on" then
+      -- Test builds only: switch the render script's backdrop blur from a lab.
+      probe("TM_BLUR on " .. tostring(Blur.on("lab")))
+    elseif hook == "blur:off" then
+      probe("TM_BLUR off " .. tostring(Blur.off("lab")))
     elseif hook:sub(1, 5) == "goto:" then
       t:reset(tonumber(hook:sub(6)) or t.x)
     end

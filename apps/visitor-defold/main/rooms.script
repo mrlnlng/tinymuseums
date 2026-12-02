@@ -5,6 +5,7 @@
 -- sits here, so input reaches only the enabled room. Session.gen moves on every change, so a late
 -- callback from a room that was left can tell it is stale.
 local Session = require "main.session"
+local Route = require "lua.route"
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -12,6 +13,14 @@ end
 
 local HUD = "bootstrap:/hud#hud"
 local COVER_SECONDS = 0.45 -- room-passage.ts: the floor dips to dark before the room changes
+
+-- A room request is a place, not just a collection: two member rooms use the same `personal` proxy.
+-- The slug travels with the request so a queued change cannot pick up the next room's Session value.
+local function same_place(a, b)
+  if a == b then return true end
+  if type(a) ~= "table" or type(b) ~= "table" then return false end
+  return a.room == b.room and (a.room ~= "personal" or a.slug == b.slug)
+end
 
 local function go_to(self, want)
   Session.gen = Session.gen + 1
@@ -22,14 +31,17 @@ local function go_to(self, want)
     msg.post("#" .. self.room, "unload")
   else
     self.loading = want
-    msg.post("#" .. want, "async_load")
+    msg.post("#" .. want.room, "async_load")
   end
 end
 
 local function step(self)
   if self.busy or #self.pending == 0 then return end
   local want = table.remove(self.pending, 1)
-  if want == self.room then return step(self) end
+  if want == false and not self.room then return step(self) end
+  if want and want.room == self.room and (want.room ~= "personal" or want.slug == self.room_slug) then
+    return step(self)
+  end
   self.busy, self.target = true, want
   if not self.room then return go_to(self, want) end
   -- Leaving a room: the HUD's dip covers it first; the next room's arrival lifts it (floor-transition.ts).
@@ -42,16 +54,26 @@ end
 local function uncover(self)
   -- A room change that began while the previous room was still revealing must not be lifted by
   -- that reveal: keep the dip until the pending change has swapped.
-  if self.cover and not (self.busy and self.target ~= self.room) then
+  local target = self.target and self.target.room or nil
+  if self.cover and not (self.busy and target ~= self.room) then
     self.cover, self.gone = nil, nil
     msg.post(HUD, "passage", { on = false })
     probe("TM_PASSAGE off")
   end
 end
 
+-- The html5 address follows the place that has actually loaded, not the one that was requested: a
+-- door reports its room only after proxy_loaded, and Back/Forward land on the same entry (H2-20/R2-6).
+local function enter_place(self, place)
+  -- The personal proxy serves every member's room; the controller's slug-aware queue loads the new
+  -- one when only the slug changed (step).
+  if place.room == "personal" then Session.room_slug = place.slug end
+  Session.enter(place.room)
+end
+
 function init(self)
   msg.post(".", "acquire_input_focus")
-  self.pending, self.room = {}, nil
+  self.pending, self.room, self.room_slug = {}, nil, nil
   self.cycles = 0
   -- The rooms this build has (a collection proxy each in main/rooms.go); a door to any other stays shut.
   Session.rooms = { hall = true, atelier = true }
@@ -59,18 +81,24 @@ function init(self)
   Session.rooms.pond = true
   Session.rooms.landing = true -- the landing page (main/landing/), the hall's front door and settings' Entrance
   -- Rooms call these from their own scripts. Posted, so the proxies' replies (proxy_loaded, proxy_unloaded)
-  -- come back here and not to the room that asked.
+  -- come back here and not to the room that asked. The slug is part of the request, not read later.
   local me = msg.url("#")
-  Session.enter = function(room) msg.post(me, "enter", { room = room }) end
+  Session.enter = function(room)
+    local slug = room == "personal" and Session.room_slug or nil
+    msg.post(me, "enter", { room = room, slug = slug })
+  end
   Session.leave = function() msg.post(me, "enter", {}) end
-  Session.enter("hall")
+  -- A deep link starts in its own place; otherwise the hall, as before.
+  local place = Route.initial()
+  if place.room == "personal" then Session.room_slug = place.slug end
+  Session.enter(place.room)
 end
 
 function on_message(self, message_id, message, sender)
   if message_id == hash("enter") then
-    local want = message.room or false
-    if self.busy and want == self.target then return end
-    for _, p in ipairs(self.pending) do if p == want then return end end
+    local want = message.room and { room = message.room, slug = message.slug } or false
+    if self.busy and same_place(want, self.target) then return end
+    for _, p in ipairs(self.pending) do if same_place(p, want) then return end end
     self.pending[#self.pending + 1] = want
     return step(self)
   end
@@ -81,25 +109,28 @@ function on_message(self, message_id, message, sender)
   if message_id == hash("proxy_loaded") then
     msg.post(sender, "enable")
     -- Still busy until the next frame: a "disable" sent before the "enable" lands is refused.
-    self.room, self.loading, self.settling = self.loading, nil, true
+    local was = self.loading
+    self.loading, self.room, self.room_slug, self.settling = nil, was.room, was.slug, true
     probe("TM_ROOM enter " .. self.room .. " " .. Session.gen)
+    Route.entered(self.room, self.room_slug)
     -- A room reached directly (a room link, or the hall unloaded before its data finished) must not
     -- leave the opening curtain shut over it (R2-5): only the first boot into the hall waits for
-    -- HallState.ready, every later change says the room is shown.
-    if Session.gen > 1 then msg.post("bootstrap:/curtain#curtain", "ready") end
+    -- HallState.ready, every later change says the room is shown. The landing page has no hall behind
+    -- it, so a first boot straight onto it lifts the curtain too.
+    if Session.gen > 1 or self.room == "landing" then msg.post("bootstrap:/curtain#curtain", "ready") end
     -- Hold the dark cover for a moment after the proxy says it is enabled: its sprites are still
     -- arriving for the first frames, and the web keeps the new page's loading screen up until it
     -- paints. Lifting here at once showed the bare clear colour under the fade (R2-17).
     self.reveal = 0.2
   elseif message_id == hash("proxy_unloaded") then
     probe("TM_ROOM left " .. self.room .. " " .. Session.gen)
-    self.room = nil
+    self.room, self.room_slug = nil, nil
     self.cycles = self.cycles + 1
     local nxt = self.next_room
     self.next_room = nil
     if nxt then
       self.loading = nxt
-      msg.post("#" .. nxt, "async_load")
+      msg.post("#" .. nxt.room, "async_load")
     else
       self.busy = false
       uncover(self)
@@ -108,7 +139,6 @@ function on_message(self, message_id, message, sender)
   end
 end
 
--- Test builds (tiny.test_hooks = 1): window.__tmRoom = "leave" | "enter" | <room> drives the controller.
 function update(self, dt)
   if self.cover and not self.gone then
     self.cover = math.max(0, self.cover - dt)
@@ -125,6 +155,12 @@ function update(self, dt)
     if self.reveal <= 0 then self.reveal = nil; uncover(self) end
   end
   if self.settling then self.settling, self.busy = false, false; step(self) end
+  -- Browser Back/Forward moved the address (html5 only; Route.poll is silent on a native build).
+  if Route.enabled() then
+    local place = Route.poll(dt)
+    if place then enter_place(self, place) end
+  end
+  -- Test builds (tiny.test_hooks = 1): window.__tmRoom = "leave" | "enter" | <room> drives the controller.
   if not (html5 and Session.hooks) then return end
   local cmd = html5.run("var r=window.__tmRoom||'';window.__tmRoom='';r")
   if cmd == "leave" then Session.leave() elseif cmd == "enter" then Session.enter("hall")

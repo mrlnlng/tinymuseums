@@ -29,6 +29,28 @@ local PRESS, BACK = hash("press"), hash("back")
 local AUDIO = "bootstrap:/audio#audio"
 local HUD = "bootstrap:/hud#hud"
 local FONT_PX = { title = 48, body = 32, ui = 32 }
+-- Angler.tsx per-kind rig frames (rig.ts SPECS): frame aspect, spriteScale, feet and the GRIP/hat
+-- attachments, all as fractions of the frame. The GUI draws the baked standing rig at this size.
+local ANGLER = {
+  bunny = { aspect = 1520 / 2214, sprite = 2214 / 1914, feet = (2162 - 48) / 2214,
+    paw = { (1422 - 112) / 1520, (1417 - 48) / 2214 }, hat = { (218 - 112) / 1520, (250 - 48) / 2214, 1133 / 1520 } },
+  cat = { aspect = 1740 / 2145, sprite = 2145 / 1920, feet = (2145 - 100) / 2145,
+    paw = { (1416 + 30) / 1740, (1442 - 100) / 2145 }, hat = { (218 + 30) / 1740, (250 - 100) / 2145, 1133 / 1740 } },
+  otter = { aspect = 1640 / 2180, sprite = 2180 / 1904, feet = (2170 - 100) / 2180,
+    paw = { (1403 + 20) / 1640, (1460 - 100) / 2180 }, hat = { (218 + 20) / 1640, (250 - 100) / 2180, 1133 / 1640 } },
+  bruce = { aspect = 1740 / 2162, sprite = 2162 / 1912, feet = (2162 - 100) / 2162,
+    paw = { (1386 + 36) / 1740, (1490 - 100) / 2162 }, hat = { (218 + 36) / 1740, (250 - 100) / 2162, 1133 / 1740 } },
+}
+-- pondview's rod helper grips the baked bunny paw; a square world keeps its frame at the rig's own
+-- aspect, and layout_tackle then moves the rod to the visitor's paw for the other bodies.
+local RIG_WORLD = { w = 1, h = 1 }
+-- The Angler.tsx frame in CSS pixels (height x rig.aspect), and its hat attachment.
+local function angler_frame(b, kind)
+  local spec = ANGLER[kind] or ANGLER.bunny
+  local h = b.h * spec.sprite
+  local w = h * spec.aspect
+  return { x = b.x + b.w / 2 - w / 2, y = b.y + b.h - h * spec.feet, w = w, h = h }, spec
+end
 local probe = PondNet.probe
 
 local function rgb(hex, a)
@@ -263,11 +285,19 @@ local function build(self)
   self.bobber = node(self, "fish", "fish-float")
   self.bang = node(self, "fish", "disc"); gui.set_color(self.bang, rgb(0xf2c23a))
   self.bang_mark = text(self, "title", rgb(0x4a2c1c))
+  -- The angler stands over a soft floor shadow; the rod and net draw over the body, then a clipped
+  -- patch of the body is drawn again over the rod, as Angler.tsx's .pond-angler-paw does.
+  self.angler_shadow = node(self, "fish", "disc")
+  gui.set_color(self.angler_shadow, rgb(0x3c1e14, 0.32))
+  self.angler = node(self, "angler", "angler-bunny")
   self.rod_pivot = node(self); gui.set_color(self.rod_pivot, vmath.vector4(0, 0, 0, 0))
   self.rod = node(self, "fish", "fish-rod", self.rod_pivot)
   self.net_pivot = node(self); gui.set_color(self.net_pivot, vmath.vector4(0, 0, 0, 0))
   self.net_art = node(self, "fish", "fish-net", self.net_pivot)
-  self.angler = node(self, "angler", "angler-bunny")
+  self.paw_clip = node(self)
+  gui.set_clipping_mode(self.paw_clip, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(self.paw_clip, false)
+  self.angler_paw = node(self, "angler", "angler-bunny", self.paw_clip)
   self.hat = node(self, "fish", "fish-fishing-hat")
   -- Blossom let go from the trees on the left (.pond-petal), over everything in the water.
   self.petal_nodes = {}
@@ -405,10 +435,10 @@ local function build(self)
   self.aura = node(self, "fish", "disc")
   gui.set_blend_mode(self.aura, gui.BLEND_ADD_ALPHA)
   self.catch_art = node(self, "fish", "catch-star-snapper")
-  -- A Premium fish's warm cast: the same art drawn again in gold with additive blending over the base
-  -- (the GUI cannot run the web's CSS filter; a baked gold copy cost too much atlas memory).
+  -- A Premium fish's warm cast: the same art drawn again in gold above the base (the GUI cannot run the
+  -- web's CSS filter; a baked gold copy cost too much atlas memory).
   self.gold_art = node(self, "fish", "catch-star-snapper")
-  gui.set_blend_mode(self.gold_art, gui.BLEND_ADD_ALPHA)
+  gui.set_blend_mode(self.gold_art, gui.BLEND_ALPHA)
   self.catch_name = text(self, "title", rgb(0x4a2a1a))
   -- .pond-variant-label: "Premium", "Fine", ... beside the name.
   self.variant_pill = rounded(self, rgb(0xffe9a8))
@@ -475,6 +505,20 @@ local function build(self)
   for i = 1, 24 do self.found_runs[i] = text(self, "body", rgb(0x50291d), gui.PIVOT_W) end
   self.found_button = plate(self, rgb(0x50291d), rgb(0xf6b8d0))
   self.found_label = text(self, "ui", rgb(0x50291d))
+  -- Card content that pops in as one piece with the card (RevealCard's pond-card-in / pond-card-flip).
+  self.card_pop = {}
+  local function pop_add(n) if n then self.card_pop[#self.card_pop + 1] = n end end
+  for _, n in ipairs({ self.card_edge, self.card, self.tier_pill, self.tier, self.card_hint, self.rays, self.aura,
+    self.catch_art, self.gold_art, self.catch_name, self.variant_pill, self.variant, self.catch_size, self.crown,
+    self.stamp_edge, self.stamp_fill, self.stamp, self.breakdown, self.breakdown_line, self.pearl_pill_edge,
+    self.pearl_pill, self.pearl, self.pearl_plus, self.pearl_count, self.pearl_word, self.missed_line,
+    self.treasure_icon, self.treasure_line, self.room_rule, self.room_line, self.guest_note, self.chain_rule,
+    self.chain_line, self.bank_label, self.bait_label, self.wager_burst_big, self.wager_burst_small,
+    self.chain_burst_big, self.chain_burst_small }) do pop_add(n) end
+  for _, p in ipairs({ self.wager_burst, self.chain_burst, self.bank, self.bait_button }) do
+    for _, n in ipairs(plate_nodes(p)) do pop_add(n) end
+  end
+  for _, b in ipairs(self.badges) do pop_add(b.pill); pop_add(b.label) end
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
 end
 
@@ -533,12 +577,34 @@ local function layout_world(self)
   place(self, self.lily, V.box(w, V.LILY))
   -- The visitor's own character in the web rig's standing pose (P2-9), with the pond hat over its head.
   local b = V.box(w, V.bunny_box())
-  local art = "angler-" .. ((self.look and self.look.kind) or "bunny")
-  if not Art.SIZES[art] then art = "angler-bunny" end
+  local kind = (self.look and self.look.kind) or "bunny"
+  local art = "angler-" .. kind
+  if not Art.SIZES[art] then art = "angler-bunny"; kind = "bunny" end
   gui.play_flipbook(self.angler, art)
-  local af = V.angler_frame(b, w)
+  gui.play_flipbook(self.angler_paw, art)
+  local af, spec = angler_frame(b, kind)
+  -- The web's floor shadow sits under the feet (rig.ts floorShadow, .pond-shadow).
+  local sw, sh = af.w * 0.62, af.w * 0.15
+  place(self, self.angler_shadow, { x = af.x + af.w / 2 - sw / 2, y = af.y + af.h * spec.feet - sh / 2, w = sw, h = sh })
   place(self, self.angler, af)
-  place(self, self.hat, V.angler_hat(af))
+  -- The paw closes over the rod: a square of the body drawn again above the rod, clipped at the grip.
+  local px = af.x + af.w * spec.paw[1]
+  local py = af.y + af.h * spec.paw[2]
+  local pr = af.h * 0.065
+  place(self, self.paw_clip, { x = px - pr, y = py - pr, w = pr * 2, h = pr * 2 })
+  local gx = self.ox + (af.x + af.w / 2) * self.scale
+  local gy = self.oy + (self.H - (af.y + af.h / 2)) * self.scale
+  local cxp = self.ox + px * self.scale
+  local cyp = self.oy + (self.H - py) * self.scale
+  gui.set_position(self.angler_paw, vmath.vector3(gx - cxp, gy - cyp, 0))
+  gui.set_size(self.angler_paw, vmath.vector3(af.w * self.scale, af.h * self.scale, 0))
+  local hw = af.w * spec.hat[3]
+  place(self, self.hat, { x = af.x + af.w * spec.hat[1], y = af.y + af.h * spec.hat[2], w = hw, h = hw / (1063 / 697) })
+  if Session.hooks and self.clock - (self.angler_probe_at or -1) >= 0.5 then
+    self.angler_probe_at = self.clock
+    probe(("TM_FISH angler %s look=%s frame=%.1f,%.1f,%.1f,%.1f shadow=%.1f,%.1f paw=%.1f,%.1f"):format(
+      art, tostring(self.look and self.look.kind or "bunny"), af.x, af.y, af.w, af.h, sw, sh, px, py))
+  end
 end
 
 local function meter_kind(s)
@@ -1195,7 +1261,17 @@ local function layout_tackle(self)
   end
   local tension = s.reel and s.reel.tension or 0
   local lean = V.rod_angle(s.phase, s.power, s.phase == "flying" and math.min(1, s.elapsed / G.FLIGHT_SECONDS) or 0, tension)
-  local rod = V.rod(lean, w)
+  local rod = V.rod(lean, RIG_WORLD)
+  -- V.rod grips the bunny paw; move the rod to the visitor's own rig paw for cat/otter/Bruce.
+  local kind = (self.look and self.look.kind) or "bunny"
+  if kind ~= "bunny" then
+    local af, spec = angler_frame(V.box(w, V.bunny_box()), kind)
+    local cpx = (af.x + af.w * spec.paw[1]) * V.STAGE.w
+    local cpy = (af.y + af.h * spec.paw[2]) * V.STAGE.h
+    local bpx, bpy = V.paw(RIG_WORLD)
+    local dx, dy = (cpx - bpx) / V.STAGE.w, (cpy - bpy) / V.STAGE.h
+    rod.x, rod.y, rod.tip.x, rod.tip.y = rod.x + dx, rod.y + dy, rod.tip.x + dx, rod.tip.y + dy
+  end
   local px, py = V.point(w, { x = rod.x + rod.pivot.x * rod.w, y = rod.y + rod.pivot.y * rod.h })
   local rw, rh = rod.w * w.w, rod.h * w.h
   gui.set_position(self.rod_pivot, vmath.vector3(self.ox + px * self.scale, self.oy + (self.H - py) * self.scale, 0))
@@ -1263,6 +1339,7 @@ local function layout_card(self)
   local CARD_NODES = self.card_nodes
   if not v and not self.card_shown then return end
   hide(CARD_NODES)
+  for _, n in ipairs(self.card_pop) do gui.set_scale(n, vmath.vector3(1, 1, 1)) end
   show(self.flash, false)
   for _, n in ipairs(self.confetti) do show(n.n, false) end
   for _, p in ipairs({ self.wager_burst, self.chain_burst, self.bank, self.bait_button }) do hide(plate_nodes(p)) end
@@ -1337,10 +1414,12 @@ local function layout_card(self)
   local grow = 0.86 + 0.14 * (1 - (1 - settle) ^ 3)
   local art_rect = { x = W / 2 - aw * grow / 2, y = Y(art_y) + bh / 2 - ah * grow / 2, w = aw * grow, h = ah * grow }
   place(self, self.catch_art, art_rect)
+  self.reveal_art_rect = art_rect
   if gold then
     place(self, self.gold_art, art_rect)
     gui.play_flipbook(self.gold_art, anim)
-    local pulse = still(self) and 0.65 or 0.5 + 0.2 * math.sin(self.clock * 2.8)
+    -- .pond-reveal-fish.is-golden: a gold wash over the same art (the GUI cannot run the web's filter).
+    local pulse = still(self) and 0.8 or 0.76 + 0.05 * math.sin(self.clock * 2.8)
     gui.set_color(self.gold_art, vmath.vector4(1, 0.72, 0.12, pulse))
     show(self.gold_art, true)
   end
@@ -1506,6 +1585,44 @@ local function layout_card(self)
     put_text(self, self.bank_label, "Bank it", ix + half / 2, by + 14.5, 11)
     put_text(self, self.bait_label, self.chaining and "Hooking it up…" or "Use as live bait", ix + half + 6 + half / 2, by + 14.5, 11)
   end
+  -- The card arrives with RevealCard's animation: pond-card-in (0.4 s) or pond-card-flip for a legendary
+  -- (0.9 s after 0.15 s), both scaling up from a little small. Reduced motion leaves it settled.
+  self.card_pop_scale = 1
+  if not still(self) then
+    local age = self.clock - (self.reveal_at or 0)
+    local delay = v.tier == "legendary" and 0.15 or 0
+    local u = math.max(0, math.min(1, (age - delay) / (v.tier == "legendary" and 0.9 or 0.4)))
+    if u < 1 then
+      local start = v.tier == "legendary" and 0.82 or 0.92
+      local k = start + (1 - start) * (1 - (1 - u) ^ 3)
+      self.card_pop_scale = k
+      local gcx = self.ox + (cx + cw / 2) * self.scale
+      local gcy = self.oy + (self.H - (cy + ch / 2)) * self.scale
+      for _, n in ipairs(self.card_pop) do
+        local p = gui.get_position(n)
+        p.x = gcx + (p.x - gcx) * k
+        p.y = gcy + (p.y - gcy) * k
+        gui.set_position(n, p)
+        local sc = gui.get_scale(n)
+        gui.set_scale(n, vmath.vector3(sc.x * k, sc.y * k, sc.z))
+      end
+    end
+  end
+  if Session.hooks and self.settled and not self.settled_probed then
+    self.settled_probed = true
+    probe(("TM_FISH reveal_settled pop=%.3f fish=%.1f,%.1f,%.1f,%.1f"):format(self.card_pop_scale,
+      (self.reveal_art_rect or {}).x or 0, (self.reveal_art_rect or {}).y or 0,
+      (self.reveal_art_rect or {}).w or 0, (self.reveal_art_rect or {}).h or 0))
+  end
+  if Session.hooks and self.reveal_probed ~= v then
+    self.reveal_probed = v
+    local vr = T.VARIANT_BY_ID[v.variant]
+    local ar = self.reveal_art_rect or { x = 0, y = 0, w = 0, h = 0 }
+    probe(("TM_FISH reveal_ui %s variant=%s gold=%s premium=%s crown=%s confetti=%d card=%.1f,%.1f,%.1f,%.1f pop=%.3f fish=%.1f,%.1f,%.1f,%.1f"):format(
+      tostring(v.id or "?"), tostring(v.variant), tostring(gui.is_enabled(self.gold_art)), tostring(vr ~= nil and v.variant ~= "normal"),
+      tostring(v.trophy == true), v.tier == "legendary" and #self.confetti or 0, cx, cy, cw, ch, self.card_pop_scale,
+      ar.x, ar.y, ar.w, ar.h))
+  end
 end
 
 -- Centred, wrapped body text with bold parts: parts = { "plain", { "bold" }, ... }. Greedy line breaks on
@@ -1640,6 +1757,7 @@ end
 local function reveal(self, view, found)
   self.s = { phase = "reveal", bait = self.s.bait, power = 0, elapsed = 0, landing = self.s.landing }
   self.reveal, self.reveal_at, self.breakdown_open, self.settled, self.chaining = view, self.clock, false, false, false
+  self.settled_probed = false
   self.pending_found = found or {}
   self.pouch_open = false
   -- RevealCard.tsx: reduced motion caps the wait before the card settles at 1300 ms.
@@ -2005,7 +2123,7 @@ local function set_open(self, on)
   msg.post(HUD, "cover", { on = on })
   if not on then return end
   for _, n in ipairs({ self.backdrop, self.scene, self.right, self.grass, self.bridge, self.sign, self.score, self.score_count,
-    self.sparkles, self.lily, self.bucket, self.angler, self.hat, self.panel_shadow, self.panel_edge,
+    self.sparkles, self.lily, self.bucket, self.angler_shadow, self.angler, self.angler_paw, self.paw_clip, self.hat, self.panel_shadow, self.panel_edge,
     self.panel, self.action_ring, self.action_low, self.action, self.action_label, self.action_sub }) do gui.set_enabled(n, true) end
   for _, n in ipairs(self.lefts) do gui.set_enabled(n, true) end
   for _, n in ipairs(self.grass_fade) do gui.set_enabled(n, true) end
@@ -2241,6 +2359,12 @@ function update(self, dt)
     local c = gui.get_color(self.pop); c.w = a; gui.set_color(self.pop, c)
   end
   if Session.hooks and html5 then
+    -- Test builds: hide the angler and hat to measure the floor shadow alone.
+    self.shadow_only = html5.run("window.__tmFishShadowOnly?1:0") == "1"
+    if self.shadow_only ~= self.shadow_hidden then
+      self.shadow_hidden = self.shadow_only
+      for _, n in ipairs({ self.angler, self.angler_paw, self.hat }) do show(n, not self.shadow_only) end
+    end
     if self.clock - (self.stats_at or 0) >= 0.5 then
       self.stats_at = self.clock
       probe(("TM_FISH phase %s %.2f %.2f"):format(self.s.phase, self.s.reel and self.s.reel.tension or self.s.power or 0, self.s.reel and self.s.reel.progress or 0))

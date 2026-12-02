@@ -26,6 +26,11 @@ local AUDIO, QUESTS, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/quests#ques
 local PRESS = hash("press")
 local DRAG_PX = 6
 local PX = { ui = 32, body = 32, title = 48 }
+-- The bundled Sniglet-Regular.ttf is 4.8% narrower than the Sniglet the web loads, so the letter body
+-- wrapped a line short at 1920 (5 against the web's 6, R2-4). The engine's own metrics put the wrap
+-- thresholds at 0.015/0.018/0.020 em for the three audit sizes; 0.016 is the value that keeps the
+-- web's line counts (6/7/7). The same value feeds the line count below.
+local BODY_TRACK = 0.016
 local function rgb(hex, a)
   return vmath.vector4(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, a or 1)
 end
@@ -189,13 +194,13 @@ local function mixed_lines(s, px, w)
   return lines
 end
 
--- Lines a wrapped text takes at `px` in `w` CSS px.
-local function lines_of(font, s, px, w)
+-- Lines a wrapped text takes at `px` in `w` CSS px. `tracking` is the em advance the node is drawn with.
+local function lines_of(font, s, px, w, tracking)
   local fp = PX[font == hash("title") and "title" or font == hash("body") and "body" or "ui"]
   local k = px / fp
   local res = gui.get_font_resource(font)
   local one = resource.get_text_metrics(res, "Ag")
-  local m = resource.get_text_metrics(res, s, { width = w / k, line_break = true })
+  local m = resource.get_text_metrics(res, s, { width = w / k, line_break = true, tracking = tracking })
   return math.max(1, math.floor(m.height / math.max(1, one.height) + 0.5))
 end
 
@@ -255,7 +260,7 @@ local function open_letter(self, letter)
   local F, LH = UI.fonts(W), UI.lines(W)
   local tl = lines_of(hash("title"), letter.title, F.title, text_w)
   local counts = {}
-  for i, p in ipairs(paras) do counts[i] = lines_of(hash("body"), p, F.body, text_w) end
+  for i, p in ipairs(paras) do counts[i] = lines_of(hash("body"), p, F.body, text_w, BODY_TRACK) end
   local waiting = Letters.unopened_letters(self.progress)
   local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = true, next = #waiting > 0 })
   self.sheet_layout = L
@@ -313,6 +318,7 @@ local function open_letter(self, letter)
     local n = text(self, "body", LETTER_INK, "sheet", pivot)
     local b = L.paragraphs[i]
     set_text(self, n, p, F.body, b.x, b.y, gui.PIVOT_NW, origin, b.w)
+    gui.set_tracking(n, BODY_TRACK)
     -- line-height 1.4, whatever the font's own spacing.
     local one = resource.get_text_metrics(gui.get_font_resource(hash("body")), "Ag", { leading = 1 }).height
     gui.set_leading(n, LH.body / (one * F.body / PX.body))

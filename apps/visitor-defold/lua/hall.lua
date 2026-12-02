@@ -250,7 +250,11 @@ function M:build()
     sign(items, "g3", x - 0.048, 2.664, 1.993, 0.43, 0.2)
     label(items, "g4", "gift-shop-note", x - 0.002, 3.662, 2.0002, 0.9101)
     label(items, "g5", "gift-shop-sign", x - 0.075, 2.684, 1.5147, 0.2132)
-    local button = label(items, "g6", "gift-shop-button", x - 0.05, 2.152, 1.3274, 0.3101)
+    -- The button sprite is 432x105 with the pill on rows 2-103 (the exporter caught the web's pulse at
+    -- 1.042x); the web's box is 1.327x0.31. Declare the box taller by the sprite's transparent rows so
+    -- the drawn pill is the web's 0.31 high instead of being squeezed to 0.3101 (H2-37).
+    local BUTTON = 0.31 * 105 / 102
+    local button = label(items, "g6", "gift-shop-button", x - 0.05, 2.152, 1.3274, BUTTON)
     button.interactive, button.mask, button.url, button.track = true, false, M.GIFT_SHOP_URL, "gift_shop"
   end
   for i, d in ipairs(self.door_defs) do -- lobby-gallery-door.ts createHallDoors; gallery-door.ts

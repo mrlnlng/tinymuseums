@@ -662,6 +662,10 @@ local function leave(self)
   select(self, nil)
   self.decor = nil
   self.drawer_top = nil
+  -- The drawer and its lowered view go together. Done drops the drawer and the GUI returns to idle in
+  -- this frame, so the camera must return to the floor in the same frame too: letting the rise ease
+  -- back leaves the room's lowered cream clear colour under the buttons (R2-9).
+  self.rise, self.lowered, self.peek = 0, 0, 0
   msg.post(GUI, "show", { mode = "idle" })
 end
 

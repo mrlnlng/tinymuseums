@@ -16,9 +16,15 @@ local ORANGE = vmath.vector4(0xff / 255, 0xc4 / 255, 0x83 / 255, 1) -- --orange 
 local LIGHT_PINK = vmath.vector4(0xff / 255, 0xa1 / 255, 0xbd / 255, 1) -- --pink (.button)
 local TITLE_PX, BODY_PX, UI_PX = 48, 32, 32 -- title.font, body.font, ui.font sizes
 local BACK, LEFT, RIGHT, PRESS = hash("back"), hash("left"), hash("right"), hash("press")
--- .wt-frame filter: drop-shadow(0 10px 16px rgb(30 3 12 / 0.45)), drawn from assets/ui/frame-shadow.png
--- (tools/export-ui.mjs) sliced 9 ways: SHADOW_MARGIN is the blur's margin, SHADOW_SLICE the unstretched corner.
-local SHADOW_MARGIN, SHADOW_SLICE, SHADOW_DY, SHADOW_ALPHA = 40, 40, 10, 0 -- the web shadow is per-silhouette; a node showed as a box
+-- .wt-frame filter: drop-shadow(0 10px 16px rgb(30 3 12 / 0.45)) follows the frame's own alpha
+-- silhouette, so tinted copies of the framed piece stand in for the blur. A 9-sliced rectangle cannot
+-- follow an ornate frame and showed as a box. spread enlarges each copy around the frame so the
+-- silhouette peeks out at the sides, as the blur does; dy drops it. Three layers make the soft edge.
+local SHADOW_LAYERS = {
+  { dy = 8, spread = 0.06, alpha = 0.12 },
+  { dy = 14, spread = 0.12, alpha = 0.08 },
+  { dy = 20, spread = 0.18, alpha = 0.05 },
+}
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -35,6 +41,33 @@ local LIVE_JS = [[(function () {
   document.body.appendChild(d);
   window.__tmViewerLive = d;
 })()]]
+
+-- A zero-hold tap on the close button can be coalesced with the next tap into one engine frame, and
+-- Defold then reports only the later point; the close tap is lost (the lab's two-taps-at-once check).
+-- The page sees every DOM press, so record a press inside the close rect here and let update() close:
+-- the same target the browser's click would use, whatever the engine samples.
+local CLOSE_JS = [[(function () {
+  if (window.__tmViewerCloseHook) return;
+  window.__tmViewerCloseHook = 1;
+  window.__tmViewerCloseDown = 0;
+  function note(e) {
+    var c = window.__tmViewerCloseRect;
+    if (!c) return;
+    var t = e.changedTouches && e.changedTouches.length ? e.changedTouches[0] : e;
+    if (!t || t.clientX == null) return;
+    var r = document.getElementById('canvas').getBoundingClientRect();
+    var x = t.clientX - r.left, y = t.clientY - r.top;
+    if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) window.__tmViewerCloseDown = performance.now();
+  }
+  window.addEventListener('mousedown', note, true);
+  window.addEventListener('touchstart', note, true);
+})()]]
+
+local function publish_close(self)
+  if not html5 or not self.close_rect then return end
+  local r = self.close_rect
+  html5.run("window.__tmViewerCloseRect=" .. json.encode({ x = r.x, y = r.y, w = r.w, h = r.h }))
+end
 
 local function announce(self, text)
   if not html5 then return end
@@ -69,17 +102,23 @@ local function place(self, n, r)
   gui.set_size(n, vmath.vector3(r.w, r.h, 0))
 end
 
--- The framed piece's drop shadow (.wt-frame filter): its soft edge sits SHADOW_MARGIN outside the
--- frame and it falls SHADOW_DY down.
-local function place_shadow(self, n, r)
-  place(self, n, { x = r.x - SHADOW_MARGIN, y = r.y - SHADOW_MARGIN + SHADOW_DY,
-    w = r.w + 2 * SHADOW_MARGIN, h = r.h + 2 * SHADOW_MARGIN })
+-- One drop-shadow layer: the frame's own rect (and texture) shifted down. place_frame puts every layer.
+local function place_shadow(self, n, r, layer)
+  local ex, ey = r.w * layer.spread / 2, r.h * layer.spread / 2
+  place(self, n, { x = r.x - ex, y = r.y + layer.dy - ey, w = r.w + 2 * ex, h = r.h + 2 * ey })
+end
+
+local function set_shadows(self, slot, on)
+  for i, n in ipairs(self.shadows[slot]) do
+    gui.set_enabled(n, on and self.textures[slot] ~= nil)
+    gui.set_alpha(n, SHADOW_LAYERS[i].alpha)
+  end
 end
 
 local function place_frame(self, slot)
   local r = self.L.frame
   place(self, self.frames[slot], r)
-  place_shadow(self, self.shadows[slot], r)
+  for i, n in ipairs(self.shadows[slot]) do place_shadow(self, n, r, SHADOW_LAYERS[i]) end
 end
 
 -- Laid-out height of a wrapping text node in its own units (gui.get_text_metrics_from_node left in 1.14).
@@ -149,12 +188,16 @@ local function layout(self)
     gui.play_flipbook(self.backdrop, anim)
     self.backdrop_anim = anim
   end
+  -- museum.css .wt-icon: a 34 px pink face in a 3 px cream ring at 12,12 (globals.css:114 makes it
+  -- 40 px on phones, where the ring still sits outside it). The node draws the face plus its ring.
   local face = S.phone and 40 or 34
   self.close_size = face + 6
   apply_sheet(self)
   if self.loading then
     place(self, self.backdrop, { x = 0, y = 0, w = self.W, h = self.H })
-    place(self, self.close, { x = 12 - 3, y = 12 - 3 + safe_top, w = face + 6, h = face + 6 })
+    self.close_rect = { x = 12 - 3, y = 12 - 3 + safe_top, w = face + 6, h = face + 6 }
+    place(self, self.close, self.close_rect)
+    publish_close(self)
     local lp = Viewer.loading_point(self.W, self.H, safe_top)
     gui.set_position(self.loading_text, vmath.vector3(lp.x, -lp.y, 0))
     gui.set_enabled(self.rope, false)
@@ -206,12 +249,14 @@ local function layout(self)
   place(self, self.backdrop, { x = 0, y = 0, w = self.W, h = self.H })
   gui.set_position(self.title, vmath.vector3(L.title.x + L.title.w / 2, -(L.title.y + L.title.h / 2), 0))
   place_frame(self, self.slot)
-  gui.set_enabled(self.shadows[self.slot], self.textures[self.slot] ~= nil)
+  set_shadows(self, self.slot, true)
   place(self, self.no_photos, L.no_photos)
   place(self, self.plaque, L.plaque)
   place(self, self.prev, L.prev)
   place(self, self.next, L.next)
+  self.close_rect = L.close
   place(self, self.close, L.close)
+  publish_close(self)
   gui.set_enabled(self.column, L.column ~= nil)
   if L.column then place(self, self.column, L.column) end
   -- .wt-rope: the wide frame's velvet rope (::before, 80.37% of the rope's width, aspect 1.2427).
@@ -246,7 +291,7 @@ local function layout(self)
       b.rect = r
       gui.set_position(b.group, vmath.vector3(r.x + r.w / 2, -(r.y + r.h / 2), 0))
       gui.set_size(b.pill, vmath.vector3(r.w * 3, r.h * 3, 0))
-      gui.set_color(b.pill, self.links[i].label == "Shop print" and ORANGE or LIGHT_PINK)
+      gui.set_color(b.pill, self.links[i].secondary and ORANGE or LIGHT_PINK)
       local icon = 1.25 * bs.font
       local label = self.links[i].label:upper()
       local tw = text_width(self, label, bs.font)
@@ -263,7 +308,8 @@ local function layout(self)
       gui.set_text(b.label, label)
       gui.set_scale(b.label, vmath.vector3(bs.font / UI_PX, bs.font / UI_PX, 1))
       gui.set_position(b.label, vmath.vector3(x0 + tw / 2, 0, 0))
-      hits[#hits + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(label == "SHOP PRINT" and "shop" or "wallpaper", r.x, r.y, r.w, r.h)
+      local key = self.links[i].hit or (label == "SHOP PRINT" and "shop" or "wallpaper")
+      hits[#hits + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(key, r.x, r.y, r.w, r.h)
       bx = bx + r.w + bs.gap
     end
   end
@@ -278,7 +324,9 @@ local function layout(self)
 end
 
 local function cancel_anims(self, slot)
-  for _, n in ipairs({ self.frames[slot], self.shadows[slot] }) do
+  local nodes = { self.frames[slot] }
+  for _, n in ipairs(self.shadows[slot]) do nodes[#nodes + 1] = n end
+  for _, n in ipairs(nodes) do
     gui.cancel_animations(n, "position.x")
     gui.cancel_animations(n, "color.w")
   end
@@ -289,9 +337,8 @@ local function snap_active(self)
   cancel_anims(self, self.slot)
   place_frame(self, self.slot)
   gui.set_alpha(self.frames[self.slot], 1)
-  gui.set_alpha(self.shadows[self.slot], SHADOW_ALPHA)
+  set_shadows(self, self.slot, true)
   gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
-  gui.set_enabled(self.shadows[self.slot], self.textures[self.slot] ~= nil)
 end
 
 -- Settles a running slide: the outgoing node is hidden and its texture released. gen guards a step
@@ -302,7 +349,7 @@ local function finish_slide(self, gen)
   if not old then return end
   cancel_anims(self, old)
   gui.set_enabled(self.frames[old], false)
-  gui.set_enabled(self.shadows[old], false)
+  for _, n in ipairs(self.shadows[old]) do gui.set_enabled(n, false) end
   release_texture(self, old)
   self.old_slot = nil
 end
@@ -318,8 +365,8 @@ local function show_image(self, gen, body, slot)
   self.textures[slot] = name
   gui.set_texture(self.frames[slot], name)
   gui.set_enabled(self.frames[slot], true)
-  gui.set_enabled(self.shadows[slot], true)
-  gui.set_alpha(self.shadows[slot], SHADOW_ALPHA)
+  for _, n in ipairs(self.shadows[slot]) do gui.set_texture(n, name) end
+  set_shadows(self, slot, true)
   probe(("TM_VIEWER image %s %dx%d %.0fms"):format(self.piece and self.piece.id or "?", img.width, img.height,
     (socket.gettime() - (self.shown_at or socket.gettime())) * 1000))
 end
@@ -340,7 +387,8 @@ local function prefetch(self)
   local ids = {}
   for _, i in ipairs(Viewer.around(self.index, #self.wall)) do
     local p = self.wall[i]
-    local url = p and type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"])
+    -- An artist's wall serves framePngUrls; the atelier's fixed works (A2-10) carry their own url.
+    local url = p and (p.url or (type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"])))
     if url then
       http.request(url, "GET", function() end)
       self.prefetches[url] = true
@@ -365,34 +413,41 @@ end
 -- one leaves the other way, both fading over a 0.7 s spring with no bounce.
 local function slide_in(self, old_slot, dir, gen)
   local s = Viewer.slide(dir)
-  local active, a_shadow = self.frames[self.slot], self.shadows[self.slot]
-  local out, o_shadow = self.frames[old_slot], self.shadows[old_slot]
+  local active, a_shadows = self.frames[self.slot], self.shadows[self.slot]
+  local out, o_shadows = self.frames[old_slot], self.shadows[old_slot]
   local f = self.L.frame
-  local sx, sy = f.x - SHADOW_MARGIN, -(f.y - SHADOW_MARGIN + SHADOW_DY)
-  -- The shadow of the incoming piece is the frame's rect with the fixed margin around it.
   local ax, ay = f.x + s.from, -f.y
   gui.set_position(active, vmath.vector3(ax, ay, 0))
-  gui.set_position(a_shadow, vmath.vector3(sx + s.from, sy, 0))
   gui.set_alpha(active, 0)
-  gui.set_alpha(a_shadow, 0)
-  -- The incoming frame stays hidden until its own texture arrives (H2-15's white block).
   gui.set_enabled(active, self.textures[self.slot] ~= nil)
-  gui.set_enabled(a_shadow, self.textures[self.slot] ~= nil)
+  for i, n in ipairs(a_shadows) do
+    local layer = SHADOW_LAYERS[i]
+    local ex, ey = f.w * layer.spread / 2, f.h * layer.spread / 2
+    gui.set_position(n, vmath.vector3(f.x - ex + s.from, -(f.y + layer.dy - ey), 0))
+    gui.set_alpha(n, 0)
+    gui.set_enabled(n, self.textures[self.slot] ~= nil)
+  end
   gui.set_enabled(out, true)
-  gui.set_enabled(o_shadow, true)
-  local ox, osx = gui.get_position(out).x, gui.get_position(o_shadow).x
+  local ox = gui.get_position(out).x
+  local osx = {}
+  for i, n in ipairs(o_shadows) do gui.set_enabled(n, true); osx[i] = gui.get_position(n).x end
   local function done()
     finish_slide(self, gen)
     if self.gen == gen then snap_active(self) end
   end
   gui.animate(active, "position.x", f.x, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
   gui.animate(active, "color.w", 1, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS, 0, done)
-  gui.animate(a_shadow, "position.x", sx, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
-  gui.animate(a_shadow, "color.w", SHADOW_ALPHA, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+  for i, n in ipairs(a_shadows) do
+    local ex = f.w * SHADOW_LAYERS[i].spread / 2
+    gui.animate(n, "position.x", f.x - ex, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
+    gui.animate(n, "color.w", SHADOW_LAYERS[i].alpha, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+  end
   gui.animate(out, "position.x", ox + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
   gui.animate(out, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
-  gui.animate(o_shadow, "position.x", osx + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
-  gui.animate(o_shadow, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+  for i, n in ipairs(o_shadows) do
+    gui.animate(n, "position.x", osx[i] + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
+    gui.animate(n, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+  end
 end
 
 local function show(self, p, dir)
@@ -409,10 +464,21 @@ local function show(self, p, dir)
   self.title_text = collapse(p.title)
   gui.set_text(self.body, collapse(p.description))
   self.links = {}
-  if type(p.shopUrl) == "string" and p.shopUrl ~= "" then self.links[#self.links + 1] = { label = "Shop print", url = p.shopUrl } end
-  if type(p.wallpaperUrl) == "string" and p.wallpaperUrl ~= "" then self.links[#self.links + 1] = { label = "Get wallpaper", url = p.wallpaperUrl } end
+  if type(p.shopUrl) == "string" and p.shopUrl ~= "" then self.links[#self.links + 1] = { label = "Shop print", url = p.shopUrl, secondary = true, hit = "shop" } end
+  if type(p.wallpaperUrl) == "string" and p.wallpaperUrl ~= "" then self.links[#self.links + 1] = { label = "Get wallpaper", url = p.wallpaperUrl, hit = "wallpaper" } end
+  -- Walkthrough's fixed `works` set (the atelier's booth, A2-10) carries the room artist's links:
+  -- the first is .button.secondary like the shop link, the rest .button.
+  for i, link in ipairs(type(p.artistLinks) == "table" and p.artistLinks or {}) do
+    local href = type(link) == "table" and (link.href or link.url) or nil
+    if type(href) == "string" and href ~= "" then
+      local label = link.label or "Artist"
+      self.links[#self.links + 1] = { label = label, url = href,
+        secondary = i == 1, hit = label:lower() }
+    end
+  end
   layout(self)
-  probe(("TM_VIEWER shadow frame=1 column=%d"):format(self.L.column and 1 or 0))
+  probe(("TM_VIEWER shadow frame=1 column=%d layers=%d alpha=%.2f"):format(self.L.column and 1 or 0,
+    #SHADOW_LAYERS, SHADOW_LAYERS[1].alpha))
   local gen = self.gen
   if p.url then
     local slot = self.slot
@@ -428,14 +494,13 @@ local function show(self, p, dir)
   else
     local other = 3 - self.slot
     gui.set_enabled(self.frames[other], false)
-    gui.set_enabled(self.shadows[other], false)
+    for _, n in ipairs(self.shadows[other]) do gui.set_enabled(n, false) end
     release_texture(self, other)
     place_frame(self, self.slot)
     gui.set_alpha(self.frames[self.slot], 1)
-    gui.set_alpha(self.shadows[self.slot], SHADOW_ALPHA)
+    set_shadows(self, self.slot, true)
     -- The piece waits for its texture; a box node with none draws a white rectangle (H2-15).
     gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
-    gui.set_enabled(self.shadows[self.slot], self.textures[self.slot] ~= nil)
   end
   report(self, p)
   -- Prefetch once the piece has been up for a moment: a viewer closed at once (a smoke tap) does not
@@ -451,13 +516,22 @@ local function from_api(p, artist_id)
     aspect = (w and h and h > 0) and w / h or 821 / 1160, shopUrl = p.shopUrl, wallpaperUrl = p.wallpaperUrl, artist_id = artist_id }
 end
 
+-- Walkthrough's `works` branch (the atelier's booth): the room sends a fixed list of art the game
+-- ships, with no artist wall to fetch. The shape is already the viewer's (url, aspect, artistLinks).
+local function from_work(p)
+  local aspect = tonumber(p.aspect)
+  return { id = p.id, title = p.title, description = p.description, url = p.url,
+    aspect = (aspect and aspect > 0) and aspect or 821 / 1160,
+    shopUrl = p.shopUrl, wallpaperUrl = p.wallpaperUrl, artistLinks = p.artistLinks }
+end
+
 local function show_loading(self)
   self.loading = true
   self.gen = (self.gen or 0) + 1
   set_content(self, false)
   for i = 1, 2 do
     gui.set_enabled(self.frames[i], false)
-    gui.set_enabled(self.shadows[i], false)
+    for _, n in ipairs(self.shadows[i]) do gui.set_enabled(n, false) end
     release_texture(self, i)
   end
   gui.set_enabled(self.loading_text, true)
@@ -474,7 +548,7 @@ local function finish_close(self)
     cancel_anims(self, i)
     release_texture(self, i)
     gui.set_enabled(self.frames[i], false)
-    gui.set_enabled(self.shadows[i], false)
+    for _, n in ipairs(self.shadows[i]) do gui.set_enabled(n, false) end
   end
   gui.set_enabled(self.loading_text, false)
   self.anim_scale, self.anim_alpha = 1, 0
@@ -511,8 +585,10 @@ local function update_anim(self, dt)
 end
 
 local function open(self, m)
-  self.open, self.wall, self.index, self.loading = true, nil, nil, false
+  self.open, self.wall, self.index, self.loading, self.works = true, nil, nil, false, false
   self.reported_id, self.closing = nil, false
+  -- A press from before this open must not close the new one.
+  if html5 then self.close_down = tonumber(html5.run("window.__tmViewerCloseDown||0")) or 0 end
   -- The open animation starts as the dialog mounts, over the loading line too.
   self.anim_t, self.anim_dur, self.anim_close = 0, 0.4, false
   self.anim_from_scale, self.anim_from_alpha = 0.95, 0
@@ -528,9 +604,18 @@ local function open(self, m)
   -- Nothing textured yet: a box node with no texture would draw white (H2-15).
   for i = 1, 2 do
     gui.set_enabled(self.frames[i], false)
-    gui.set_enabled(self.shadows[i], false)
+    for _, n in ipairs(self.shadows[i]) do gui.set_enabled(n, false) end
   end
   msg.post(".", "acquire_input_focus")
+  -- Walkthrough `works` mode (A2-10): a fixed set the room sends, opened on one of them, with no wall
+  -- request and no loading line (the web passes works and initialIndex straight to the dialog).
+  if type(m.works) == "table" and #m.works > 0 then
+    self.wall, self.works = m.works, true
+    self.index = math.max(1, math.min(tonumber(m.index) or 1, #m.works))
+    show(self, from_work(self.wall[self.index]))
+    probe(("TM_VIEWER works %d index=%d"):format(#m.works, self.index))
+    return
+  end
   local tapped = { id = m.piece_id, title = m.title, description = m.description, url = m.url,
     aspect = m.aspect or 821 / 1160, artist_id = m.artist_id }
   if not (self.base and m.slug) then show(self, tapped) return end
@@ -581,7 +666,7 @@ local function step(self, dir)
   msg.post(AUDIO, "play", { name = "click" })
   if #self.wall < 2 then return end
   self.index = Viewer.step(self.index or 1, #self.wall, dir)
-  local p = from_api(self.wall[self.index], self.piece.artist_id)
+  local p = self.works and from_work(self.wall[self.index]) or from_api(self.wall[self.index], self.piece.artist_id)
   local s = Viewer.slide(dir)
   probe(("TM_VIEWER slide dir=%d from=%d to=%d"):format(dir, s.from, s.to))
   show(self, p, dir)
@@ -601,11 +686,17 @@ function init(self)
   self.backdrop = box(self, "backdrop", "viewer-backdrop")
   self.rope = box(self, "backdrop", "rope")
   self.column = box(self, "ui", "pedestal")
-  self.shadows = { box(self, "backdrop", "frame-shadow-ring"), box(self, "backdrop", "frame-shadow-ring") }
-  for _, n in ipairs(self.shadows) do
-    gui.set_slice9(n, vmath.vector4(SHADOW_SLICE, SHADOW_SLICE, SHADOW_SLICE, SHADOW_SLICE))
-    gui.set_alpha(n, SHADOW_ALPHA)
-    gui.set_enabled(n, false)
+  -- Two tinted copies of the framed piece, under it, stand in for the web's blurred drop shadow and
+  -- keep its silhouette. They share the piece texture once it arrives (show_image).
+  self.shadows = { {}, {} }
+  for i = 1, 2 do
+    for j, layer in ipairs(SHADOW_LAYERS) do
+      local n = box(self)
+      gui.set_color(n, vmath.vector4(0.118, 0.012, 0.047, 1)) -- rgb(30 3 12)
+      gui.set_alpha(n, layer.alpha)
+      gui.set_enabled(n, false)
+      self.shadows[i][j] = n
+    end
   end
   self.frames = { box(self), box(self) }
   gui.set_enabled(self.frames[1], false)
@@ -675,7 +766,7 @@ function init(self)
     gui.animate(group, "scale", vmath.vector3(1.035, 1.035, 1), gui.EASING_INOUTSINE, 1.2, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
   end
   self.links = {}
-  if html5 then html5.run(LIVE_JS) end
+  if html5 then html5.run(LIVE_JS); html5.run(CLOSE_JS) end
   set_visible(self, false)
 end
 
@@ -686,6 +777,16 @@ end
 function update(self, dt)
   update_anim(self, dt)
   if not self.open then return end
+  -- The page's own press point: a zero-hold tap on the close can be coalesced away from the engine,
+  -- but the DOM still saw it, so close on that press even when the engine's action carries another tap.
+  if html5 and not self.closing then
+    local down = tonumber(html5.run("window.__tmViewerCloseDown||0")) or 0
+    if down ~= (self.close_down or 0) then
+      self.close_down = down
+      close(self)
+      return
+    end
+  end
   if self.prefetch_pending and socket.gettime() >= self.prefetch_at then
     self.prefetch_pending = false
     prefetch(self)
@@ -698,41 +799,51 @@ function on_message(self, message_id, message)
   if message_id == hash("open") then open(self, message) end
 end
 
+-- The CSS point of a press/release (D2-1). Defold's stretched action.x/action.y run over the whole
+-- window in 390x844 units (y up from the bottom), so CSS is action.x * frame CSS width / 390 and the
+-- same fraction of the height. Screen.press maps the fit-adjusted 390 card instead, which would move a
+-- full-window viewer press at 1280x800 or 1920x1080; the viewer's own layout is in window CSS pixels.
+local function css_point(self, action)
+  local ax, ay = action.x or 0, action.y or 0
+  return ax * self.S.css_w / 390, self.S.css_h - ay * self.S.css_h / 844
+end
+
 function on_input(self, action_id, action)
   -- Still closing: the fading viewer keeps the press so it cannot reach the hall under it, but the
   -- keys and the settings corner stay usable above it (the web keeps its corner buttons over the
   -- viewer). close() clears open before the fade ends, so the closing case must be tested first.
   if self.closing then
     if action_id ~= PRESS then return false end
-    local x = (action.x or 0) * self.S.css_w / 390
-    local y = self.S.css_h - (action.y or 0) * self.S.css_h / 844
+    local x, y = css_point(self, action)
     return not (x > self.W - 64 and y < 64)
   end
   if not self.open then return false end
-  if action_id == BACK and action.pressed then close(self)
+  -- BACK on the press (a normal Escape) and on the release: a short key press whose down frame the
+  -- engine misses still closes, as the browser's keydown does (D2-4/H2-23). close() is idempotent.
+  if action_id == BACK and (action.pressed or action.released) then close(self)
   elseif action_id == LEFT and action.pressed then step(self, -1)
   elseif action_id == RIGHT and action.pressed then step(self, 1)
   elseif action_id == PRESS then
-    -- The CSS point of the press (D2-1). Defold's stretched action.x/action.y are the window at 390x844
-    -- (y up from the bottom), so CSS is action.x * frame CSS width / 390 and the same fraction of the
-    -- height. Unlike Screen.press this stays right while the quality governor changes the canvas backing
-    -- ratio: action.* and the frame's CSS size both keep their scale.
-    local x = (action.x or 0) * self.S.css_w / 390
-    local y = self.S.css_h - (action.y or 0) * self.S.css_h / 844
+    local x, y = css_point(self, action)
+    if Session.hooks and (action.pressed or action.released) then
+      probe(("TM_VIEWER in p=%d r=%d x=%.1f y=%.1f hit=%s"):format(action.pressed and 1 or 0,
+        action.released and 1 or 0, x, y, tostring(self.press_on)))
+    end
     -- The settings button stays usable above the viewer (the web keeps its corner buttons).
     if x > self.W - 64 and y < 64 then return false end
     if action.pressed then
       self.swipe_from = nil
       self.drag_y = y
-      if in_rect(self.L.close, x, y) then close(self)
-      elseif in_rect(self.L.prev, x, y) then step(self, -1)
-      elseif in_rect(self.L.next, x, y) then step(self, 1)
+      self.press_on = nil
+      if in_rect(self.L.close, x, y) then self.press_on = "close"; close(self)
+      elseif in_rect(self.L.prev, x, y) then self.press_on = "prev"; step(self, -1)
+      elseif in_rect(self.L.next, x, y) then self.press_on = "next"; step(self, 1)
       else
         local opened = false
         for i, b in ipairs(self.buttons) do
           local r = b.rect
           if i <= #self.links and r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then
-            opened = true
+            opened, self.press_on = true, "button"
             sys.open_url(self.links[i].url)
           end
         end
@@ -740,6 +851,14 @@ function on_input(self, action_id, action)
       end
     elseif action.released then
       self.drag_y = nil
+      -- If the press landed nowhere, a release on a control is the zero-hold tap that survived; the
+      -- web's click fires on the release target too. A press that already acted is not repeated.
+      if not self.press_on then
+        if in_rect(self.L.close, x, y) then close(self)
+        elseif in_rect(self.L.prev, x, y) then step(self, -1)
+        elseif in_rect(self.L.next, x, y) then step(self, 1) end
+      end
+      self.press_on = nil
       local from = self.swipe_from
       self.swipe_from = nil
       if from then

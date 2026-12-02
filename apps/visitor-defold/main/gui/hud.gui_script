@@ -225,7 +225,9 @@ function update(self, dt)
   -- that finishes loading later can acquire after it, so re-assert while no modal owns the input.
   -- A sheet that draws over the stage acquires after this; the Home page posts "top" when it rises
   -- (the gear stays tappable over it, H2-19) and this re-acquires there.
-  if not self.focused then
+  -- Over a loading curtain the gear is drawn above everything, so it must hear presses first: the curtain
+  -- took the focus before it, and the guest's stamp toast (unseen under the curtain) takes it later.
+  if not self.focused or self.top then
     self.focused = true
     msg.post(".", "acquire_input_focus")
     -- The audio needs the first gesture before the HUD consumes a press, so it sits above it in the
@@ -235,13 +237,22 @@ function update(self, dt)
   layout(self)
 end
 
-function on_message(self, message_id, message)
-  -- A room's full-screen close-up (the atelier's closet and mirror) covers the interface, as on the web.
+function on_message(self, message_id, message, sender)
+  -- A room's cover, drawn as the web stacks it over ScreenChrome (z-index 30): the pond's panels dim the
+  -- chrome under their scrim (render order 1 < theirs), the atelier's loading curtain (z-index 4) is
+  -- under it, and the full-screen close-ups hide it.
   if message_id == hash("cover") then
-    self.covered = message.on
-    gui.set_enabled(self.button, not message.on and not self.chat_hidden)
-    msg.post("bootstrap:/home#home", "cover", { on = message.on }) -- the house beside it hides too
+    local dim = message.on and sender.fragment == hash("panels")
+    local top = message.on and sender.fragment == hash("loading")
+    self.covered = message.on and not top -- no presses of its own
+    self.hidden = message.on and not dim and not top
+    gui.set_enabled(self.button, not self.hidden and not self.chat_hidden)
+    gui.set_render_order(top and 6 or dim and 1 or 2)
+    self.top = top
+    -- The house beside it follows (dim and top say how; without them it hides).
+    msg.post("bootstrap:/home#home", "cover", { on = message.on, dim = dim, top = top })
     if message.on then gui.set_enabled(self.panel, false) end
+    probe("TM_HUD cover " .. (not message.on and "off" or dim and "dim" or top and "top" or "hidden"))
   elseif message_id == hash("top") then
     -- The guest home page is a full cream page under the chrome (the web keeps the gear over it,
     -- z-index 30 over 20, H2-19); the HUD rises over the sheet for as long as it is up, and takes
@@ -258,7 +269,7 @@ function on_message(self, message_id, message)
     -- A phone chat sheet covers the corner buttons on the web (z-index 1000, H2-4/R2-15); hide them
     -- while it is up so they cannot be tapped through the panel either.
     self.chat_hidden = message.on == true
-    gui.set_enabled(self.button, not self.covered and not self.chat_hidden)
+    gui.set_enabled(self.button, not self.hidden and not self.chat_hidden)
     if self.chat_hidden then gui.set_enabled(self.panel, false) end
   elseif message_id == hash("passage") then
     self.passage_on = message.on == true

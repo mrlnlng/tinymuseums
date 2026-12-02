@@ -69,11 +69,12 @@ local function delete_entry(e)
   gui.delete_node(e.bubble)
 end
 
--- The bubble's centre x, kept so the whole bubble stays on screen near an edge (insideScreen).
-local function inside(x, width, view)
+-- The bubble's centre x, kept so the whole bubble stays on screen near an edge (insideScreen). left and
+-- right are the visible window's edges in GUI units: past the 390-wide design column on a computer.
+local function inside(x, width, left, right)
   local margin = 8 + width / 2
-  if view < 2 * margin then return view / 2 end
-  return math.min(view - margin, math.max(margin, x))
+  if right - left < 2 * margin then return (left + right) / 2 end
+  return math.min(right - margin, math.max(left + margin, x))
 end
 
 -- Lays out a bubble saying `text`, its bottom `bottom` px (CSS, down) from the top, pointing at x.
@@ -99,7 +100,7 @@ local function show_bubble(self, e, text, at, x, bottom)
     e.h = lines * BUBBLE_PX * 1.3 + 9 + 4
   end
   local alpha, scale = pop(age / life)
-  local cx = inside(x, e.w, self.W)
+  local cx = inside(x, e.w, self.left, self.right)
   gui.set_size(e.bubble, vmath.vector3(e.w * 3, e.h * 3, 0))
   gui.set_scale(e.bubble, vmath.vector3(scale / 3, scale / 3, 1))
   gui.set_position(e.bubble, vmath.vector3(cx, self.H - bottom + e.h * scale / 2, 0))
@@ -131,6 +132,8 @@ function update(self, dt)
   self.W, self.H = gui.get_width(), gui.get_height()
   local cam = Here.camera
   local keep, hits, card_at = {}, {}, nil
+  local S = Screen.live()
+  self.left, self.right = S.left, S.right
   if cam then
     local per = self.H / cam.height
     local function sx(x) return self.W / 2 + (x - cam.x) * per end
@@ -152,7 +155,7 @@ function update(self, dt)
         e.tag_w = text_width(gui.get_font(e.name), v.label) * TAG_PX / FONT_PX + 16 + 3
       end
       local tag_h = 19.3 -- .visitor-tag as measured at 390x844
-      local on_screen = x + 40 > 0 and x - 40 < self.W
+      local on_screen = x + 40 > self.left and x - 40 < self.right
       gui.set_enabled(e.tag, on_screen and not v.behind)
       gui.set_size(e.tag, vmath.vector3(e.tag_w * 3, tag_h * 3, 0))
       gui.set_position(e.tag, vmath.vector3(x, self.H - (head - 6) + tag_h / 2, 0))
@@ -182,7 +185,7 @@ function update(self, dt)
     for _, h in ipairs(hits) do probe(("TM_PRESENCE hit %s at %.0f %.0f"):format(h.label, h.x, h.y)) end
   end
   self.hits = hits
-  Card.update(self.card, dt, card_at, self.W, self.H, self.clock)
+  Card.update(self.card, dt, card_at, self.left, self.right, self.H, self.clock)
   Chat.update(self.chat, self.W, self.H)
 end
 

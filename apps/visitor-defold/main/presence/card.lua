@@ -93,20 +93,21 @@ local function name_size(k, label, px)
 end
 
 -- Keeps the card over its visitor (x, head in CSS px from the top left), or hides it when they have gone.
-function M.update(k, dt, visitor, W, H, clock)
+-- left and right bound the visible window in the same units (past 0..390 on a computer).
+function M.update(k, dt, visitor, left, right, H, clock)
   if k.net then k.net:update(dt) end
   if not k.pid then return end
   if not visitor then return M.hide(k) end
   local label = k.label:upper()
   local nw, nh, lines, one = name_size(k, label, Card.NAME_PX)
   local door = k.door_state
-  local L = Card.layout(nw, nh, door, visitor.x, visitor.head, W)
+  local L = Card.layout(nw, nh, door, visitor.x - left, visitor.head, right - left)
   local c = L.card
   local cx, cy = c.x + c.w / 2, c.y + c.h / 2
   local function put(n, b) gui.set_position(n, vmath.vector3(b.x + b.w / 2 - cx, cy - b.y - b.h / 2, 0)); gui.set_size(n, vmath.vector3(b.w, b.h, 0)) end
   gui.set_enabled(k.root, true)
   local alpha, scale = Card.pop(clock - k.shown_at)
-  gui.set_position(k.root, vmath.vector3(cx, H - cy, 0))
+  gui.set_position(k.root, vmath.vector3(cx + left, H - cy, 0))
   gui.set_scale(k.root, vmath.vector3(scale, scale, 1))
   gui.set_alpha(k.root, alpha)
   -- The body's art carries 12 px of shadow room about it, at 3x.
@@ -152,10 +153,10 @@ function M.update(k, dt, visitor, W, H, clock)
     gui.set_scale(k.glow, vmath.vector3(1 / 3, 1 / 3, 1))
     gui.set_color(k.glow, vmath.vector4(1, 1, 1, Card.glow(clock)))
   end
-  k.layout, k.lines, k.H = L, lines, H
+  k.layout, k.lines, k.H, k.left = L, lines, H, left
   if lit and k.logged_door ~= k.ask then
     k.logged_door = k.ask
-    probe(("TM_CARD lit door at %.1f %.1f"):format(L.door.x + L.door.w / 2, L.door.y + L.door.h / 2))
+    probe(("TM_CARD lit door at %.1f %.1f"):format(left + L.door.x + L.door.w / 2, L.door.y + L.door.h / 2))
   end
 end
 
@@ -176,7 +177,7 @@ function M.press(k, x, y)
   end
   local c = k.layout.card
   local top = k.H - y
-  return x >= c.x and x <= c.x + c.w and top >= c.y and top <= c.y + c.h + 10
+  return x - k.left >= c.x and x - k.left <= c.x + c.w and top >= c.y and top <= c.y + c.h + 10
 end
 
 return M

@@ -520,6 +520,66 @@
 			}, true);
 		})();
 	</script>
+
+	<!-- ============================================================================
+	     TM ROUTE (H2-20/R2-6): the web player's museum addresses, for the html5 build.
+	     The only routing block in this template. lua/route.lua reads the initial path and the
+	     popstate place; main/rooms.script calls write() when a room has actually loaded.
+	     - the page's query string and hash survive every address (?tm=1 and the test switches);
+	       the old ?room=<slug> is dropped once its path names the room;
+	     - the first place on load replaceState()s, later places pushState();
+	     - popstate only records where the browser went. It never writes history itself, so a
+	       Back/Forward move cannot add an entry of its own;
+	     - a page outside /museum (a plain bundle at /, a lab's /__defold/) is not routed at all,
+	       so the existing harnesses keep their address and their reloads.
+	     ============================================================================ -->
+	<script id='tm-route' type='text/javascript'>
+		(function () {
+			var path = window.location.pathname;
+			var routed = path === '/museum' || path.indexOf('/museum/') === 0;
+
+			// Everything the page owns except the old room name, kept byte for byte.
+			function search() {
+				var raw = window.location.search.replace(/^\?/, '');
+				if (!raw) return '';
+				var kept = [];
+				var pairs = raw.split('&');
+				for (var i = 0; i < pairs.length; i++) {
+					var pair = pairs[i];
+					var at = pair.indexOf('=');
+					var key = at < 0 ? pair : pair.slice(0, at);
+					try { key = decodeURIComponent(key.replace(/\+/g, ' ')); } catch (err) {}
+					if (key !== 'room') kept.push(pair);
+				}
+				return kept.length ? '?' + kept.join('&') : '';
+			}
+
+			window.__tmRoute = {
+				enabled: routed,
+				initial: { path: path, search: window.location.search, hash: window.location.hash, enabled: routed },
+				// mode is 'replace' for the first place on load and for a popstate's canonical path,
+				// 'push' only when the player itself changes place.
+				write: function (to, mode) {
+					if (!routed) return;
+					var url = to + search() + window.location.hash;
+					if (url === window.location.pathname + window.location.search + window.location.hash) return;
+					if (mode === 'replace') window.history.replaceState(window.history.state, '', url);
+					else window.history.pushState(window.history.state, '', url);
+				},
+				take: function () {
+					var pop = window.__tmRoute.pop;
+					window.__tmRoute.pop = null;
+					return pop ? JSON.stringify(pop) : '';
+				}
+			};
+
+			if (!routed) return;
+			window.addEventListener('popstate', function () {
+				window.__tmRoute.pop = { path: window.location.pathname, search: window.location.search };
+			});
+		})();
+	</script>
+
 	<script id='engine-start' type='text/javascript'>
 		var runningFromFileWarning = document.getElementById("running-from-file-warning");
 		if (window.location.href.startsWith("file://")) {

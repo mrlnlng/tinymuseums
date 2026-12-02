@@ -19,6 +19,7 @@ local M = {}
 local enabled = false
 local first = true
 local poll_acc = 0
+local pop_place = nil -- the latest Back/Forward target not yet shown; a load that is not this is stale
 
 local function run(js)
   if not html5 then return "" end
@@ -51,11 +52,18 @@ local function without_trailing_slash(path)
 end
 
 -- A room slug is the web's [a-z0-9-], as main/gui/home.gui_script already accepts for ?room=.
+-- Anything outside that alphabet is not a slug and names the hall: it is rejected, never rewritten
+-- into a lookalike (R-Cozy is not r-cozy, ../evil is not evil).
 local function slug_of(value)
-  if type(value) ~= "string" then return nil end
-  value = value:gsub("[^a-z0-9-]", "")
-  if value == "" then return nil end
+  if type(value) ~= "string" or value == "" then return nil end
+  if value:match("[^a-z0-9-]") then return nil end
   return value
+end
+
+local function same_place(a, b)
+  if a == b then return true end
+  if type(a) ~= "table" or type(b) ~= "table" then return false end
+  return a.room == b.room and (a.room ~= "personal" or a.slug == b.slug)
 end
 
 local function query_value(search, name)
@@ -115,7 +123,7 @@ end
 -- bundle's "/", a test harness's /__defold/, any other host page) keeps the old behaviour: the hall,
 -- and no addresses written under a page that is not the museum's.
 function M.initial()
-  first, poll_acc = true, 0
+  first, poll_acc, pop_place = true, 0, nil
   if not html5 then
     enabled = false
     return { room = "hall" }
@@ -139,16 +147,33 @@ local function write(path, mode)
   run("window.__tmRoute&&window.__tmRoute.write(" .. encode(path) .. "," .. encode(mode) .. ")")
 end
 
--- The room controller has enabled a room: that is the place the address should name.
-function M.entered(room, slug)
+-- The room controller has enabled a room: that is the place the address should name. `source` is "pop"
+-- when the load came from a browser Back/Forward (it already moved the address, so it is never pushed,
+-- only canonicalised); nil when the visitor chose the place (a door or the house). A load that finishes
+-- after a Back/Forward has moved elsewhere is stale and writes nothing, so its entry cannot land on top
+-- of the one the browser already moved to.
+function M.entered(room, slug, source)
   if not enabled then return end
-  local path = M.path_for({ room = room, slug = slug }, slug)
+  local place = { room = room, slug = slug }
+  local path = M.path_for(place, slug)
   if first then
     first = false
     write(path, "replace")
+  elseif pop_place then
+    -- A Back/Forward is in flight; only its own target may write (and the browser already did).
+    if same_place(place, pop_place) then pop_place = nil end
+  elseif source == "pop" then
+    -- The poll already canonicalised this pop's address; never push it.
+    if path_of(run("location.pathname")) ~= path then write(path, "replace") end
   elseif path_of(run("location.pathname")) ~= path then
     write(path, "push")
   end
+end
+
+-- The room controller dropped a pop request because its place was already shown (a Back to the same
+-- room): the waiting pop is spent, so later places may push again.
+function M.pop_done()
+  pop_place = nil
 end
 
 -- A popstate moved the address; hand the place back to the controller. The entry is replaced, never
@@ -162,6 +187,7 @@ function M.poll(dt)
   local loc = decode(run("window.__tmRoute&&window.__tmRoute.take?window.__tmRoute.take():''"))
   if type(loc) ~= "table" then return nil end
   local place = M.parse(loc.path, loc.search) or { room = "hall" }
+  pop_place = place
   local path = M.path_for(place)
   if path_of(run("location.pathname")) ~= path then write(path, "replace") end
   return place

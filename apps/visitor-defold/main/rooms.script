@@ -22,6 +22,15 @@ local function same_place(a, b)
   return a.room == b.room and (a.room ~= "personal" or a.slug == b.slug)
 end
 
+-- The personal proxy serves every member's room, so its slug must be current for each load. The
+-- request's own slug is set here, right before the load, rather than read later from the one global,
+-- so a queued a->b change loads b's data, not a's (or the next request's).
+local function start_load(self, want)
+  if want.room == "personal" then Session.room_slug = want.slug end
+  self.loading = want
+  msg.post("#" .. want.room, "async_load")
+end
+
 local function go_to(self, want)
   Session.gen = Session.gen + 1
   if self.room then
@@ -30,8 +39,7 @@ local function go_to(self, want)
     msg.post("#" .. self.room, "final")
     msg.post("#" .. self.room, "unload")
   else
-    self.loading = want
-    msg.post("#" .. want.room, "async_load")
+    start_load(self, want)
   end
 end
 
@@ -40,6 +48,8 @@ local function step(self)
   local want = table.remove(self.pending, 1)
   if want == false and not self.room then return step(self) end
   if want and want.room == self.room and (want.room ~= "personal" or want.slug == self.room_slug) then
+    -- A Back to the room already shown needs no load; its pop is spent so later places push again.
+    if want.source == "pop" then Route.pop_done() end
     return step(self)
   end
   self.busy, self.target = true, want
@@ -53,9 +63,10 @@ end
 
 local function uncover(self)
   -- A room change that began while the previous room was still revealing must not be lifted by
-  -- that reveal: keep the dip until the pending change has swapped.
-  local target = self.target and self.target.room or nil
-  if self.cover and not (self.busy and target ~= self.room) then
+  -- that reveal: keep the dip until the pending change has swapped. A change to another member's
+  -- room (the same `personal` proxy, a different slug) is still a change, so the slug joins in.
+  local changing = self.busy and self.target and not same_place(self.target, { room = self.room, slug = self.room_slug })
+  if self.cover and not changing then
     self.cover, self.gone = nil, nil
     msg.post(HUD, "passage", { on = false })
     probe("TM_PASSAGE off")
@@ -66,9 +77,9 @@ end
 -- door reports its room only after proxy_loaded, and Back/Forward land on the same entry (H2-20/R2-6).
 local function enter_place(self, place)
   -- The personal proxy serves every member's room; the controller's slug-aware queue loads the new
-  -- one when only the slug changed (step).
+  -- one when only the slug changed (step). A Back/Forward place is never pushed (route.entered).
   if place.room == "personal" then Session.room_slug = place.slug end
-  Session.enter(place.room)
+  Session.enter(place.room, "pop")
 end
 
 function init(self)
@@ -83,9 +94,9 @@ function init(self)
   -- Rooms call these from their own scripts. Posted, so the proxies' replies (proxy_loaded, proxy_unloaded)
   -- come back here and not to the room that asked. The slug is part of the request, not read later.
   local me = msg.url("#")
-  Session.enter = function(room)
+  Session.enter = function(room, source)
     local slug = room == "personal" and Session.room_slug or nil
-    msg.post(me, "enter", { room = room, slug = slug })
+    msg.post(me, "enter", { room = room, slug = slug, source = source })
   end
   Session.leave = function() msg.post(me, "enter", {}) end
   -- A deep link starts in its own place; otherwise the hall, as before.
@@ -96,7 +107,7 @@ end
 
 function on_message(self, message_id, message, sender)
   if message_id == hash("enter") then
-    local want = message.room and { room = message.room, slug = message.slug } or false
+    local want = message.room and { room = message.room, slug = message.slug, source = message.source } or false
     if self.busy and same_place(want, self.target) then return end
     for _, p in ipairs(self.pending) do if same_place(p, want) then return end end
     self.pending[#self.pending + 1] = want
@@ -112,12 +123,12 @@ function on_message(self, message_id, message, sender)
     local was = self.loading
     self.loading, self.room, self.room_slug, self.settling = nil, was.room, was.slug, true
     probe("TM_ROOM enter " .. self.room .. " " .. Session.gen)
-    Route.entered(self.room, self.room_slug)
+    Route.entered(self.room, self.room_slug, was.source)
     -- A room reached directly (a room link, or the hall unloaded before its data finished) must not
     -- leave the opening curtain shut over it (R2-5): only the first boot into the hall waits for
-    -- HallState.ready, every later change says the room is shown. The landing page has no hall behind
-    -- it, so a first boot straight onto it lifts the curtain too.
-    if Session.gen > 1 or self.room == "landing" then msg.post("bootstrap:/curtain#curtain", "ready") end
+    -- HallState.ready; every later change says the room is shown, and a first boot straight onto any
+    -- other room (a deep link, ?room=, the landing page) lifts the curtain too.
+    if Session.gen > 1 or self.room ~= "hall" then msg.post("bootstrap:/curtain#curtain", "ready") end
     -- Hold the dark cover for a moment after the proxy says it is enabled: its sprites are still
     -- arriving for the first frames, and the web keeps the new page's loading screen up until it
     -- paints. Lifting here at once showed the bare clear colour under the fade (R2-17).
@@ -129,8 +140,7 @@ function on_message(self, message_id, message, sender)
     local nxt = self.next_room
     self.next_room = nil
     if nxt then
-      self.loading = nxt
-      msg.post("#" .. nxt.room, "async_load")
+      start_load(self, nxt)
     else
       self.busy = false
       uncover(self)

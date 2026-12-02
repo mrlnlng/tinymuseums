@@ -5,6 +5,7 @@
 -- 40 px on phones, 12 px in and an 8 px gap from the gear (lua/screen.lua).
 local Session = require "main.session"
 local Site = require "main.site"
+local Route = require "lua.route"
 local Account = require "main.account"
 local Net = require "lua.net"
 local Screen = require "lua.screen"
@@ -75,11 +76,14 @@ function update(self, dt)
     self.focused = true
     msg.post(".", "acquire_input_focus")
   end
-  -- /museum/r/<slug> on the web is ?room=<slug> here. The rooms script may define Session.enter
-  -- after this GUI's first update, so keep the address until it can be followed.
+  -- /museum/r/<slug> on a routed html5 page is lua/route.lua's job (Route.initial already opened it);
+  -- this hook only serves pages where routing is off (a bare bundle at /, a test harness). It runs once.
   if not self.room_hook then
-    local slug = html5 and html5.run("(new URLSearchParams(location.search).get('room')||'').replace(/[^a-z0-9-]/g,'')") or ""
-    if slug ~= "" and Session.enter then self.room_hook = slug; Session.visit(slug) end
+    self.room_hook = true
+    if not Route.enabled() then
+      local slug = html5 and html5.run("(new URLSearchParams(location.search).get('room')||'').replace(/[^a-z0-9-]/g,'')") or ""
+      if slug ~= "" and Session.enter then Session.visit(slug) end
+    end
   end
   if self.net then self.net:update(dt) end
   gui.set_enabled(self.button, self.net ~= nil and not Session.in_own_room and not self.covered and not self.chat_hidden)

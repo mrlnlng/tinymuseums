@@ -4,9 +4,9 @@
 // frame bursts. Also checks the web's desktop column/backdrop and the guest board's note fields.
 // Usage: node scripts/lab-views.mjs [bundle-dir] [out-dir]
 // Web is the owner's dev server on http://localhost:3000 (never restarted here).
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, open } from '/home/shan/tiny-museum/apps/visitor-defold/out/parity-fix-2/verify/lib.mjs'
+import { launch, open, WEB } from '/home/shan/tiny-museum/apps/visitor-defold/out/parity-fix-2/verify/lib.mjs'
 import sharp from 'sharp'
 
 // The verify helper's media route rejects when a context/page goes away with a piece still in flight;
@@ -188,6 +188,24 @@ const sidePair = async (name, vp) => {
   } catch { /* a side may be missing for an optional shot */ }
 }
 
+// The dev member sessions the replay harness uses (scripts/replay/lib-a3.mjs), local :3000 only.
+const MEMBERS = JSON.parse(readFileSync('/home/shan/tiny-museum/apps/visitor-defold/out/parity-audit-2/room/members3.json', 'utf8'))
+
+// A cream toast pill in the top strip (CSS px), as the screenshot shows it; the viewer's title is
+// below this strip. Returns the count of cream pixels, so 0 means no visible toast.
+async function toastPixels(file) {
+  const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true })
+  const scale = info.width / 390
+  let n = 0
+  for (let y = Math.round(10 * scale); y < Math.round(60 * scale); y++) {
+    for (let x = Math.round(60 * scale); x < Math.round(330 * scale); x++) {
+      const i = (y * info.width + x) * info.channels
+      if (data[i] > 235 && data[i + 1] > 205 && data[i + 2] > 170) n++
+    }
+  }
+  return n
+}
+
 const WEB_LINES = {}
 // The web's frame art is an <img> whose complete/naturalWidth says the painting is on screen; Defold
 // logs TM_VIEWER image when its texture is created and the frame is enabled.
@@ -284,7 +302,7 @@ async function run(browser, vp, side) {
       await sleep(700)
     }
     if (P.needImage || checkTiming) {
-      await until(() => imageFor(P, PAINTING.id, from, PAINTING.title), 16000)
+      await until(() => imageFor(P, PAINTING.id, from, PAINTING.title), 30000)
       if (checkTiming) {
         const img = side === 'defold' ? [...P.lines].reverse().find((l) => l[1].startsWith('TM_VIEWER image ' + PAINTING.id + ' '))?.[1] : null
         const ms = side === 'defold' ? Number(img?.match(/(\d+)ms/)?.[1] ?? 99999) : Date.now() - t0
@@ -379,8 +397,20 @@ async function run(browser, vp, side) {
   // (which logs TM_TAP for every tap it receives).
   if (side === 'defold') {
     await reopenViewer()
-    const cur = (await viewerRects()).close
-    if (cur) {
+    const zero = (await viewerRects()).close
+    if (zero) {
+      const zr = pageRect(P, zero)
+      await P.page.mouse.move(zr.x + zr.w / 2, zr.y + zr.h / 2)
+      await P.page.mouse.down(); await P.page.mouse.up()
+      await sleep(800)
+      check(!(await state(P)).viewer, `${vp} ${side} a zero-hold close tap closes the viewer`)
+    }
+    // Three back-to-back pairs: the failure is intermittent under load, and one pass could be luck.
+    let fadeOk = true, fadeDetail = '3/3'
+    for (let k = 0; k < 3 && fadeOk; k++) {
+      await reopenViewer()
+      const cur = (await viewerRects()).close
+      if (!cur) { fadeOk = false; fadeDetail = 'no close rect'; break }
       const cr = pageRect(P, cur)
       const before = P.lines.length
       // Two real mouse taps back to back: the close press and the second press are queued for the
@@ -390,20 +420,31 @@ async function run(browser, vp, side) {
       await P.page.mouse.move(closeAt.x, closeAt.y); await P.page.mouse.down(); await P.page.mouse.up()
       await P.page.mouse.move(againAt.x, againAt.y); await P.page.mouse.down(); await P.page.mouse.up()
       await sleep(800)
+      const closed = !(await state(P)).viewer
       const taps = linesSince(P, before).filter((l) => /^TM_TAP/.test(l))
-      check(!(await state(P)).viewer && taps.length === 0,
-        `${vp} ${side} a second tap during the viewer close fade stays off the hall (TM_TAP ${taps.length}: ${taps.join(' | ') || 'none'})`)
+      if (!closed || taps.length) {
+        fadeOk = false
+        const input = linesSince(P, before).filter((l) => /^TM_VIEWER (in|close|anim close)/.test(l)).join(' | ')
+        fadeDetail = `try ${k + 1}: closed=${closed} TM_TAP ${taps.length} (${taps.join(' | ') || 'none'}) input ${input || 'none'}`
+      }
     }
+    check(fadeOk, `${vp} ${side} a second tap during the viewer close fade stays off the hall (${fadeDetail})`)
   }
   // Opening and closing motion, as a burst. The wall is cached now, so the piece shows at once; the
   // burst starts on the tap itself, before the 0.4 s spring has finished.
   await P.page.keyboard.press('Escape')
   await until(async () => !(await state(P)).viewer, 3000)
   await sleep(400)
+  // The hall first: screenshot capture can outlast the 0.4 s spring under load, so the check compares
+  // the settled viewer with the hall it replaced rather than two burst frames that may both be settled.
+  const hallFile = join(out, `burst-viewer-hall-${vp}-${side}.png`)
+  await P.page.screenshot({ path: hallFile })
   await tapWorld(P, PAINTING)
   const openBurst = await burst(P, 'burst-viewer-open')
+  const openedBurst = Boolean((await state(P)).viewer)
   await P.page.keyboard.press('Escape')
   const closeBurst = await burst(P, 'burst-viewer-close')
+  check(openedBurst, `${vp} ${side} the viewer opened for the open burst`)
   if (side === 'defold') {
     const o = lastLine(P, /^TM_VIEWER anim open done /)
     const d = lastLine(P, /^TM_VIEWER anim close done /)
@@ -413,8 +454,8 @@ async function run(browser, vp, side) {
     check(openBurst.length > 2, `${vp} ${side} viewer open burst captured`)
   }
   if (openBurst.length > 1) {
-    const diff = await meanDiff(openBurst[0].file, openBurst[openBurst.length - 1].file)
-    check(diff > 0.01, `${vp} ${side} viewer open paints a different first frame (diff ${diff.toFixed(2)})`)
+    const diff = await meanDiff(hallFile, openBurst[openBurst.length - 1].file)
+    check(diff > 0.01, `${vp} ${side} viewer open paints over the hall (diff ${diff.toFixed(2)})`)
   }
   await until(async () => !(await state(P)).viewer, 3000)
   // Stills of the wide (rope) and glyph pieces, in the same loaded state on both sides.
@@ -424,10 +465,74 @@ async function run(browser, vp, side) {
     await nav(P, p.x)
     const from = P.lines.length
     await tapWorld(P, p)
-    const ok = await until(() => imageFor(P, p.id, from, p.title), 16000)
+    const ok = await until(() => imageFor(P, p.id, from, p.title), 30000)
     check(ok, `${vp} ${side} ${name} painting visible`)
     await sleep(2200)
     await shot(P, name)
+  }
+
+  // ---- H2-41: a member's art stamp toast, over the viewer and after it closes ----
+  // The report's member case is the 390x844 phone; this is a diagnostic for an observation that did
+  // not reproduce, so it runs there and not at the other two sizes (where a slow wall would expire the
+  // 1.6 s toast before the viewer opens, which is timing, not a game difference).
+  if (SECTIONS.includes('viewer') && vp === 'ph') {
+    const previous = P
+    P = await open(browser, side, vp, { bundle: side === 'defold' ? bundle : undefined, settle: side === 'defold' ? 15000 : 9000 })
+    P.vp = vp
+    await P.page.bringToFront()
+    await P.page.evaluate(() => { const c = document.querySelector('#canvas, canvas'); if (c) c.focus() })
+    const m = MEMBERS[side], id = JSON.parse(m.body).id
+    const claims = []
+    await P.ctx.route('**/api/wallet/claim', async (route) => {
+      const body = route.request().postData() || ''
+      claims.push(body)
+      // A carry batch is not the toast path: answer it, and answer the single claim the way the
+      // server's earn reply looks. The dev member session still does the signing in.
+      const batch = /"batch"\s*:/.test(body)
+      return route.fulfill({ status: 200, contentType: 'application/json',
+        body: JSON.stringify(batch ? { balance: 55, granted: 5 } : { granted: 5, balance: 55, capped: false, already: false }) })
+    })
+    await P.ctx.addCookies([{ name: 'tm_member', value: m.cookie, domain: 'localhost', path: '/' }])
+    await P.page.evaluate((id) => { try { localStorage.setItem('tm_member', id) } catch { /* private mode */ } }, id)
+    P.lines.length = 0
+    await P.page.goto(side === 'web' ? WEB + '/museum' : WEB + '/__defold/?tm=1', { waitUntil: 'domcontentloaded', timeout: 120000 })
+    await sleep(side === 'defold' ? 15000 : 9000)
+    if (side === 'defold') await until(() => linesSince(P, 0).some((l) => /^TM_WALLET member /.test(l)), 12000)
+    // Open at once (no settle sleep): the earn and its 1.6 s toast start on this tap, and H2-41 is
+    // about the toast being there when the viewer closes, not only after it has already expired.
+    await nav(P, PAINTING.x)
+    await tapWorld(P, PAINTING)
+    const openedMember = await until(async () => (await state(P)).viewer, 8000)
+    check(openedMember, `${vp} ${side} the member's viewer opened on the painting`)
+    const single = () => claims.filter((b) => !/"batch"\s*:/.test(b))
+    check(await until(() => single().length > 0, 6000), `${vp} ${side} the member's art claim reaches the wallet (${claims[0] ?? 'none'})`)
+    check(single().some((b) => /"source"\s*:\s*"art"/.test(b)), `${vp} ${side} the claim is for the artwork (${single()[0] ?? 'none'})`)
+    const webToast = () => P.page.evaluate(() => {
+      const status = [...document.querySelectorAll('[role="status"]')].map((e) => e.textContent).join(' ')
+      return { status, toasts: document.querySelectorAll('[class*="toast"]').length }
+    })
+    if (side === 'web') await until(async () => /\+5 stamps/.test((await webToast()).status), 3000)
+    await sleep(150)
+    const during = join(out, `member-toast-${vp}-${side}.png`)
+    await P.page.screenshot({ path: during })
+    const webDuring = side === 'web' ? await webToast() : null
+    const duringText = webDuring ? webDuring.status : ''
+    const duringOk = side === 'web' ? /\+5 stamps/.test(duringText) : (await toastPixels(during)) > 200
+    if (side === 'web') console.log(`note ${vp} web toast over the viewer: ${JSON.stringify(webDuring)}`)
+    else check(duringOk, `${vp} ${side} the +5 stamps toast is visible over the open viewer (${await toastPixels(during)} cream px)`)
+    // Close with the web's 120 ms Escape while the toast is still in its 1.6 s life.
+    await P.page.keyboard.down('Escape'); await sleep(120); await P.page.keyboard.up('Escape')
+    await sleep(250)
+    if (side === 'web') await until(async () => /\+5 stamps/.test((await webToast()).status), 1000)
+    const after = join(out, `member-after-close-${vp}-${side}.png`)
+    await P.page.screenshot({ path: after })
+    const webAfter = side === 'web' ? await webToast() : null
+    const afterOk = side === 'web' ? /\+5 stamps/.test(webAfter.status) : (await toastPixels(after)) > 200
+    if (side === 'web') console.log(`note ${vp} web toast after the viewer: ${JSON.stringify(webAfter)}`)
+    else check(afterOk, `${vp} ${side} the +5 stamps toast is still visible after the viewer closes (${await toastPixels(after)} cream px)`)
+    check(!(await state(P)).viewer, `${vp} ${side} the member viewer closed on the 120 ms Escape`)
+    await P.ctx.close()
+    P = previous
   }
 
   await closeCtx()

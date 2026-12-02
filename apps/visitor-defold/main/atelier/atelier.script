@@ -585,6 +585,44 @@ local function open(self, mode)
   msg.post(UI, "open", { mode = mode, kind = l.kind, costume = l.costume, bow = l.bow, top = l.top })
 end
 
+-- Bruce's booth's two paintings as the web's Walkthrough `works` set (A2-10, atelier.ts roomWork):
+-- the room's own art, titled after the room, credited to its artist with Instagram and Website. The
+-- web serves the shipped PNG; the page serves it beside the bundle (the __defold directory's parent).
+local BOOTH_WORKS = {
+  { id = "atelier:bruce.left", image = "bruce-painting-garden.png", aspect = 508 / 728 },
+  { id = "atelier:bruce.right", image = "bruce-painting-pond.png", aspect = 281 / 401 },
+}
+local BOOTH_ARTIST = {
+  { label = "Instagram", href = "https://www.instagram.com/jazlynn.art/" },
+  { label = "Website", href = "https://jazlynnart.com/" },
+}
+
+local function booth_works()
+  local base = Site.base("tiny.api_base")
+  local root = base and (base:gsub("__defold/$", "")) or nil
+  local works = {}
+  for i, w in ipairs(BOOTH_WORKS) do
+    works[i] = {
+      id = w.id,
+      title = "Bruce's Chronicles",
+      description = "From Bruce's Chronicles, painted by Jazlynn.",
+      url = root and (root .. "assets/atelier/" .. w.image) or nil,
+      aspect = w.aspect,
+      artistLinks = BOOTH_ARTIST,
+    }
+  end
+  return works
+end
+
+-- The paintings open up close, as the hall's do, among the room's two (atelier.ts frames.map). This
+-- is a tap on a painting: its own image, not an artist wall to fetch.
+local function open_booth_painting(self, tap)
+  local index = tap == "painting:left" and 1 or 2
+  play("painting-open")
+  msg.post("bootstrap:/viewer#viewer", "open", { works = booth_works(), index = index })
+  probe(("TM_ATELIER painting %d of 2"):format(index))
+end
+
 function on_input(self, action_id, action)
   if self.stage or self.leaving then return false end
   local t = self.t
@@ -621,6 +659,8 @@ function on_input(self, action_id, action)
           if tap == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
           else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end
           open(self, tap == "mirror" and "mirror" or "closet")
+        elseif tap == "painting:left" or tap == "painting:right" then
+          open_booth_painting(self, tap)
         elseif tap and tap:sub(1, 6) == "piece:" then
           -- wardrobe.ts tapItem: on its own layer, or off again if worn
           local l, id = self.look, tap:sub(7)

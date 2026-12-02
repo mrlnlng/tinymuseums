@@ -9,6 +9,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import sharp from 'sharp'
 import { artistPieces, bootstrap, fixtureLua, hallPage } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
@@ -169,7 +170,66 @@ check(await waitFor(() => has(/^TM_VIEWER wall \d+/, beforeOpen), 8000), `the wa
 check(await waitFor(() => has(/^TM_VIEWER show/, beforeOpen), 3000), `the tapped piece is shown: ${has(/^TM_VIEWER show/, beforeOpen) ?? '(none)'}`)
 await page.waitForTimeout(500)
 await shot('04-shadows/defold-portrait')
-check(Boolean(has(/^TM_VIEWER shadow frame=1 column=1/, beforeOpen)), `the framed piece casts its drop shadow: ${has(/^TM_VIEWER shadow/, beforeOpen) ?? '(none)'}`)
+const shadowLine = has(/^TM_VIEWER shadow frame=1 column=\d+ (?:layers=\d+ )?alpha=[\d.]+/, beforeOpen)
+const shadowAlpha = Number(shadowLine?.match(/alpha=([\d.]+)/)?.[1] ?? 0)
+const shadowLayers = Number(shadowLine?.match(/layers=(\d+)/)?.[1] ?? 0)
+check(Boolean(shadowLine) && shadowLayers >= 2 && shadowAlpha > 0.03,
+  `the framed piece casts a visible drop shadow (${shadowLayers} layers, first alpha ${shadowAlpha}): ${shadowLine ?? '(none)'}`)
+
+// The close button is the web's 40 px phone face (34 px on a desktop) in a 3 px ring, centred at
+// 12,12: its pink face must start at 12 and be 38..41 px wide on this 390x844 page (H2-40). Measured
+// from the screenshot in CSS px.
+const hitsLine = has(/^TM_VIEWER hits /)
+const closeHit = hitsLine?.match(/close(?:=|:)([\d.]+),([\d.]+),([\d.]+),([\d.]+)/)
+const portrait = await sharp(join(out, '04-shadows/defold-portrait.png')).raw().toBuffer({ resolveWithObject: true })
+const { data, info } = portrait
+const scale = info.width / 390
+const lum = (x, y) => {
+  // 5x5 average of the CSS point (the screenshot is DPR 3 on this page).
+  let n = 0, sum = 0
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const i = ((Math.round(y * scale) + dy) * info.width + Math.round(x * scale) + dx) * info.channels
+    sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]; n++
+  }
+  return sum / n
+}
+{
+  // The pink face only: the cream ring's antialiased edge against the maroon wall is not pink.
+  let minX = Infinity, maxX = -1, minY = Infinity, maxY = -1
+  for (let y = 0; y < Math.min(info.height, Math.round(90 * scale)); y++) {
+    for (let x = 0; x < Math.min(info.width, Math.round(90 * scale)); x++) {
+      const i = (y * info.width + x) * info.channels
+      if (data[i] > 170 && data[i + 1] < 70 && data[i + 2] < 110) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x
+        if (y < minY) minY = y; if (y > maxY) maxY = y
+      }
+    }
+  }
+  const face = maxX >= 0 ? (maxX - minX + 1) / scale : 0
+  const left = maxX >= 0 ? minX / scale : -1
+  // globals.css enlarges .wt-icon to 40 px on phones; the 3 px cream ring sits outside it.
+  check(face >= 38 && face <= 41, `the close button is the web's 40 px phone face (${face.toFixed(1)} px)`)
+  check(left >= 11 && left <= 14, `the close face starts at the web's 12 px inset (${left.toFixed(1)} px)`)
+}
+// The web's frame shadow darkens the wall just left of the frame; without it the 25 px point is wall.
+{
+  let top = Infinity, bottom = -1, left = Infinity, leftY = 0
+  for (let y = Math.round(150 * scale); y < Math.round(700 * scale); y++) {
+    for (let x = Math.round(20 * scale); x < Math.round(330 * scale); x++) {
+      const i = (y * info.width + x) * info.channels
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
+      if (r > 100 && g > 55 && b < 60 && r > g + 30 && g > b + 20) {
+        if (y < top) top = y; if (y > bottom) bottom = y
+        if (x < left) { left = x; leftY = y }
+      }
+    }
+  }
+  // The blurred band lies just outside the frame's widest left rim (frame.x - 6); 2 px is bare wall.
+  // Sample at the rim's own height, since the ornate frame is narrower above and below it.
+  const x = left / scale - 6, y = leftY / scale
+  const dark = lum(2, y) - lum(x, y)
+  check(top < Infinity && dark > 2.0, `the frame casts the web's drop shadow left of the rim (${dark.toFixed(1)} darker ${x.toFixed(0)} px in, frame ${(left / scale).toFixed(0)}..${(bottom / scale).toFixed(0)})`)
+}
 
 const openedTitle = titleAt(pieceIndex)
 let live = await page.evaluate(() => window.__tmViewerLive && window.__tmViewerLive.textContent)
@@ -220,6 +280,21 @@ for (let i = 1; i <= 6; i++) { await page.mouse.move(230 - i * 3, 470); await pa
 await page.mouse.up(); await frames(2); await page.waitForTimeout(400)
 check(Boolean(has(/^TM_VIEWER swipe none/, beforeShort)), `a short drag does not step: ${has(/^TM_VIEWER swipe none/, beforeShort) ?? '(none)'}`)
 check(count(/^TM_VIEWER show/) === showsShort, 'the short drag showed no new piece')
+
+// A zero-hold tap on the close button (a real mouse down+up with no frame between, D2-2) must close:
+// the shell replays the release on the next frame, and the viewer reads the recorded down point.
+const closeMark = lines.length
+const cc = closeHit ? { x: Number(closeHit[1]) + Number(closeHit[3]) / 2, y: Number(closeHit[2]) + Number(closeHit[4]) / 2 } : { x: 29, y: 29 }
+await page.mouse.move(cc.x, cc.y); await page.mouse.down(); await page.mouse.up()
+check(await waitFor(() => has(/^TM_VIEWER close$/, closeMark), 1500), `a zero-hold tap on the close button closes the viewer: ${has(/^TM_VIEWER close/, closeMark) ?? '(none)'}`)
+await page.waitForTimeout(500)
+const reopenMark = lines.length
+await press(tapAt.x, tapAt.y)
+check(await waitFor(() => has(/^TM_VIEWER show/, reopenMark), 4000), 'the viewer reopens for the short-Escape check')
+// D2-4/H2-23: the web closes on a 120 ms Escape; the viewer must not need a longer hold.
+const escMark = lines.length
+await key('Escape', 120)
+check(await waitFor(() => has(/^TM_VIEWER close$/, escMark), 2000), `a 120 ms Escape closes the viewer: ${has(/^TM_VIEWER close/, escMark) ?? '(none)'}`)
 
 check(errors.length === 0, `no script errors: ${errors.join(' | ') || 'none'}`)
 console.log(`${passed ? 'PASS' : 'FAIL'} lab-viewer`)

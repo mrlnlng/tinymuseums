@@ -82,6 +82,11 @@ const server = createServer(async (req, res) => {
   if (path === '/api/events') return res.writeHead(204).end()
   if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
   if (path.startsWith('/api/')) return res.writeHead(404).end()
+  // The booth's works mode loads the game's own painting PNGs from beside the page (A2-10).
+  if (path.startsWith('/assets/atelier/')) {
+    try { return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(join(app, path))) }
+    catch { return res.writeHead(404).end() }
+  }
   if (path.startsWith('/pieces/')) {
     const file = pieceFile(path)
     if (!file) return res.writeHead(404).end()
@@ -472,6 +477,35 @@ async function defoldChecks(P) {
     const out = pg({ x: head.x + head.w + 10, y: head.y + head.h / 2 })
     await tapOutside(P, out.x, out.y, /TM_MAP (folded|open)/, 'minimap fold')
   }
+
+  // A2-10: the booth's two paintings open the shared viewer in its fixed `works` mode, as the web's
+  // atelier does, at the painting under the tap, with the room's title and the artist's links.
+  for (const [which, wx, wy, index, id] of [
+    ['left', 7.0152, 2.1162, 1, 'atelier:bruce.left'],
+    ['right', 10.5859, 2.4242, 2, 'atelier:bruce.right'],
+  ]) {
+    await defoldWalkTo(P, wx)
+    const mark = P.lines.length
+    await defoldTapWorld(P, r, wx, wy)
+    check(await waitSince(P, mark, new RegExp(`^TM_ATELIER painting ${index} of 2`), 3000),
+      `the ${which} booth painting reaches the viewer (${lastSince(P, mark, /^TM_TAP .*painting/)?.[0] ?? lastSince(P, mark, /^TM_ATELIER painting/)?.[0] ?? 'no tap'})`)
+    check(await waitSince(P, mark, new RegExp(`^TM_VIEWER works 2 index=${index}`), 5000),
+      `the ${which} painting opens the viewer in works mode at ${index}`)
+    check(await waitSince(P, mark, new RegExp(`^TM_VIEWER show ${id.replace('.', '\\.')}`), 4000),
+      `the ${which} painting shows ${id}`)
+    check(await waitSince(P, mark, /^TM_VIEWER announce Bruce's Chronicles/, 4000),
+      `the ${which} work carries the room's title`)
+    check(await waitSince(P, mark, /^TM_VIEWER hits .* instagram:.* website:/, 4000),
+      `the ${which} work draws Instagram and Website links (${lastSince(P, mark, /^TM_VIEWER hits .*/)?.[0] ?? 'no hits line'})`)
+    const shows = (lastSince(P, mark, /^TM_VIEWER show \S+/) ?? [''])[0]
+    await P.page.keyboard.down('ArrowRight'); await P.page.waitForTimeout(80); await P.page.keyboard.up('ArrowRight')
+    const stepLines = since(P, mark).filter((t) => /^TM_VIEWER (slide|show|works)/.test(t)).join(' | ')
+    check(await waitSince(P, mark, /^TM_VIEWER show atelier:bruce\./, 4000) &&
+      (lastSince(P, mark, /^TM_VIEWER show \S+/) ?? [''])[0] !== shows,
+      `the ${which} work steps to the room's other painting (${stepLines || 'no viewer lines'})`)
+    await P.page.keyboard.down('Escape'); await P.page.waitForTimeout(120); await P.page.keyboard.up('Escape')
+    check(await waitSince(P, mark, /^TM_VIEWER close$/, 4000), `the ${which} work's viewer closes on a 120 ms Escape`)
+  }
 }
 
 async function webShots(vp) {
@@ -495,7 +529,16 @@ async function webShots(vp) {
     await webTapWorld(P, r, 1.914, 1.13)
     const mirror = await P.page.waitForSelector('.mirror-view', { timeout: 5000 }).then(() => true).catch(() => false)
     check(mirror, `web mirror opens (${vp})`)
-    if (mirror) { await P.page.waitForTimeout(700); await shot(P, 'mirror-web') }
+    if (mirror) { await P.page.waitForTimeout(700); await shot(P, 'mirror-web'); await P.page.keyboard.press('Escape'); await P.page.waitForTimeout(500) }
+    // The booth's right painting: the web opens it among the room's works, titled after the room.
+    await webGoto(P, 10.586)
+    await webTapWorld(P, r, 10.586, 2.424)
+    const worked = await P.page.waitForSelector('.wt-title', { timeout: 5000 }).then(() => true).catch(() => false)
+    const title = worked ? (await P.page.textContent('.wt-title')).trim() : ''
+    check(worked && title === "Bruce's Chronicles", `web booth painting opens in works mode (${JSON.stringify(title)})`)
+    const links = worked ? await P.page.$$eval('.wt-actions a', (as) => as.map((a) => a.textContent.trim())) : []
+    check(links.includes('Instagram') && links.includes('Website'), `web booth painting has the artist's links (${links.join(', ')})`)
+    if (worked) { await P.page.waitForTimeout(700); await shot(P, 'booth-web'); await P.page.keyboard.press('Escape'); await P.page.waitForTimeout(500) }
   } finally { await P.ctx.close() }
 }
 

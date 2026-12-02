@@ -135,8 +135,9 @@ test("screen: a missing __tmScreen answer stays unknown until the shell publishe
   local Fresh = dofile("lua/screen.lua")
   eq(Fresh.live().phone, true, "the missing answer keeps the pure rule's phone bucket")
   -- The template publishes after the first frame; the same canvas size asks again instead of
-  -- locking the computer bucket in (the old '0' answer did).
-  _G.html5.run = function() return "1" end
-  eq(Fresh.live().phone, true, "a later published answer is read")
+  -- locking the computer bucket in (the old '0' answer did). Publish "0" and require the computer
+  -- bucket, so this assertion can fail if the later answer is ignored.
+  _G.html5.run = function() return "0" end
+  eq(Fresh.live().phone, false, "a later published 'computer' answer is read")
   _G.html5 = saved
 end)

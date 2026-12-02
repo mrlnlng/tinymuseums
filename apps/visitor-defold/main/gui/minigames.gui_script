@@ -880,7 +880,7 @@ local function sync(self)
   if sig == self.screen_sig then return false end
   self.screen_sig, self.S, self.cs, self.W, self.H = sig, S, S.css, S.css_w, S.css_h
   apply_sheet(self)
-  probe(("TM_MG screen %.1fx%.1f css=%.4f"):format(S.css_w, S.css_h, S.css))
+  if Session.hooks then probe(("TM_MG screen %.1fx%.1f css=%.4f"):format(S.css_w, S.css_h, S.css)) end
   return true
 end
 
@@ -892,7 +892,7 @@ local function start_open(self)
   gui.set_position(self.card, vmath.vector3(0, -24, 0))
   apply_sheet(self)
   self.anim_at = socket.gettime()
-  probe("TM_MINIGAME anim open")
+  if Session.hooks then probe("TM_MINIGAME anim open") end
 end
 
 local function start_close(self)
@@ -900,7 +900,7 @@ local function start_close(self)
   self.anim_t, self.anim_close = 0, true
   self.anim_dur = 0.22
   self.anim_at = socket.gettime()
-  probe("TM_MINIGAME anim close")
+  if Session.hooks then probe("TM_MINIGAME anim close") end
 end
 
 local function update_anim(self, dt)
@@ -919,7 +919,7 @@ local function update_anim(self, dt)
   if x < 1 then return end
   self.anim_dur = nil
   if self.anim_close then
-    probe(("TM_MINIGAME anim close done %.3f"):format(socket.gettime() - (self.anim_at or socket.gettime())))
+    if Session.hooks then probe(("TM_MINIGAME anim close done %.3f"):format(socket.gettime() - (self.anim_at or socket.gettime()))) end
     self.anim_alpha = 0
     apply_sheet(self)
     self.closing, self.view = false, nil
@@ -928,12 +928,15 @@ local function update_anim(self, dt)
     release_textures(self)
     Overlays.set("minigames", false)
     msg.post(".", "release_input_focus")
+    -- An "open" that arrived while the card was fading out is the visitor's tap, not noise: reopen
+    -- once the close has finished (the web's GameDesktop simply mounts again).
+    if self.reopen then self.reopen = nil; open_view(self, "desktop") end
   else
     self.anim_alpha, self.anim_scale = 1, 1
     self.anim_dur = nil
     apply_sheet(self)
     gui.set_position(self.card, vmath.vector3(0, 0, 0))
-    probe(("TM_MINIGAME anim open done %.3f"):format(socket.gettime() - (self.anim_at or socket.gettime())))
+    if Session.hooks then probe(("TM_MINIGAME anim open done %.3f"):format(socket.gettime() - (self.anim_at or socket.gettime()))) end
   end
 end
 
@@ -1085,7 +1088,8 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("open") then
     if message.epoch then self.epoch = message.epoch end
-    if not self.view then open_view(self, "desktop") end
+    -- A tap on the computer during the close fade asks for the card again; keep the request.
+    if self.closing then self.reopen = true elseif not self.view then open_view(self, "desktop") end
   end
 end
 

@@ -18,8 +18,11 @@ export const launch = (gpu = true) => chromium.launch({ channel: 'chromium', arg
 export async function routeDefold(ctx, bundle, log = []) {
   const root = bundle.startsWith('/') ? bundle : `${APP}/out/parity-audit-2/bundles/${bundle}/TinyMuseums`
   await ctx.route('http://192.168.1.66:3000/**', async (route) => {
-    const r = await route.fetch({ url: route.request().url().replace('http://192.168.1.66:3000', WEB) })
-    return route.fulfill({ response: r, headers: { ...r.headers(), 'access-control-allow-origin': '*' } })
+    // A dropped dev-server connection or a page closed mid-request must fail that request, not the lab.
+    try {
+      const r = await route.fetch({ url: route.request().url().replace('http://192.168.1.66:3000', WEB) })
+      return await route.fulfill({ response: r, headers: { ...r.headers(), 'access-control-allow-origin': '*' } })
+    } catch { return route.abort().catch(() => {}) }
   })
   await ctx.route('**/__defold**', async (route) => {
     const u = new URL(route.request().url())

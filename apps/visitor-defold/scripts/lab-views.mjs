@@ -9,6 +9,15 @@ import { join } from 'node:path'
 import { launch, open } from '/home/shan/tiny-museum/apps/visitor-defold/out/parity-fix-2/verify/lib.mjs'
 import sharp from 'sharp'
 
+// The verify helper's media route rejects when a context/page goes away with a piece still in flight;
+// that aborted prefetch is not a check failure (the image checks still wait for a real request).
+let fatal = false
+process.on('unhandledRejection', (e) => {
+  if (/ECONNRESET|Request context disposed/.test(String(e && e.message || e))) return
+  console.error(e)
+  fatal = true
+})
+
 const APP = process.cwd()
 const bundle = process.argv[2] ?? join(APP, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(APP, 'out/parity-fix-2/V')
@@ -31,7 +40,8 @@ const NOTES = { notes: [
 ].map(([name, message, color], i) => ({ id: `n${i + 1}`, name, message, color, createdAt: '2026-11-01T10:00:00.000Z' })), nextCursor: null }
 
 let passed = true
-const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); passed &&= !!ok; return ok }
+const failed = []
+const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); passed &&= !!ok; if (!ok) failed.push(line); return ok }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function parseHits(text) {
@@ -218,8 +228,9 @@ async function titleLines(P) {
 // One page per side and size, driven through the three screens.
 async function run(browser, vp, side) {
   const newPage = async () => {
+    const posts = []
     const P = await open(browser, side, vp, { bundle: side === 'defold' ? bundle : undefined, settle: side === 'defold' ? 15000 : 9000 })
-    P.vp = vp; P.popups = []; P.webOpened = []
+    P.vp = vp; P.popups = []; P.webOpened = []; P.posts = posts
     await P.page.bringToFront()
     await P.page.evaluate(() => { const c = document.querySelector('#canvas, canvas'); if (c) c.focus() })
     if (side === 'web') await P.page.evaluate(() => {
@@ -237,7 +248,10 @@ async function run(browser, vp, side) {
       })
     }
     await P.ctx.route('**/api/guestboard*', async (route) => {
-      if (route.request().method() === 'POST') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ note: { id: 'new', name: 'Lab', message: 'Hello from the lab', color: 'pink' } }) })
+      if (route.request().method() === 'POST') {
+        posts.push(route.request().postData() || '')
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ note: { id: 'new', name: 'Lab', message: 'Hello from the lab', color: 'pink' } }) })
+      }
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(NOTES) })
     })
     return P
@@ -319,6 +333,7 @@ async function run(browser, vp, side) {
       const cur = (await viewerRects())[name]
       if (!cur) continue
       const p = points(pageRect(P, cur), vp).find((q) => q.name === pn)
+      if (!p) { check(false, `${vp} ${side} viewer ${name} ${pn} point is on screen`); continue }
       await sleep(250)
       await P.page.evaluate(() => { window.__opened = [] })
       await tapPoint(P, p.x, p.y, 70, true)
@@ -341,6 +356,7 @@ async function run(browser, vp, side) {
       const cur = (await viewerRects())[name]
       if (!cur) continue
       const p = points(pageRect(P, cur), vp).find((q) => q.name === pn)
+      if (!p) { check(false, `${vp} ${side} viewer ${name} ${pn} point is on screen`); continue }
       const before = P.lines.length
       const beforeTitle = (await state(P)).title
       await tapPoint(P, p.x, p.y, 70, !p.inside)
@@ -358,10 +374,31 @@ async function run(browser, vp, side) {
       const cur = (await viewerRects()).close
       if (!cur) continue
       const p = points(pageRect(P, cur), vp).find((q) => q.name === pn)
+      if (!p) { check(false, `${vp} ${side} viewer close ${pn} point is on screen`); continue }
       await tapPoint(P, p.x, p.y, 70, !p.inside)
       await until(async () => !(await state(P)).viewer, 2500)
       const closed = !(await state(P)).viewer
       check(p.inside ? closed : !closed, `${vp} ${side} viewer close ${p.name} ${p.inside ? 'closes' : 'misses'}`)
+    }
+  }
+  // A second tap during the close fade must stay with the fading viewer: it must not reach the hall
+  // (which logs TM_TAP for every tap it receives).
+  if (side === 'defold') {
+    await reopenViewer()
+    const cur = (await viewerRects()).close
+    if (cur) {
+      const cr = pageRect(P, cur)
+      const before = P.lines.length
+      // Two real mouse taps back to back: the close press and the second press are queued for the
+      // same input frame (or adjacent frames), so the viewer is still fading when the second lands.
+      const closeAt = { x: cr.x + cr.w / 2, y: cr.y + cr.h / 2 }
+      const againAt = { x: P.rect.x + P.rect.w / 2, y: P.rect.y + P.rect.h * 0.6 }
+      await P.page.mouse.move(closeAt.x, closeAt.y); await P.page.mouse.down(); await P.page.mouse.up()
+      await P.page.mouse.move(againAt.x, againAt.y); await P.page.mouse.down(); await P.page.mouse.up()
+      await sleep(800)
+      const taps = linesSince(P, before).filter((l) => /^TM_TAP/.test(l))
+      check(!(await state(P)).viewer && taps.length === 0,
+        `${vp} ${side} a second tap during the viewer close fade stays off the hall (TM_TAP ${taps.length}: ${taps.join(' | ') || 'none'})`)
     }
   }
   // Opening and closing motion, as a burst. The wall is cached now, so the piece shows at once; the
@@ -383,7 +420,7 @@ async function run(browser, vp, side) {
   }
   if (openBurst.length > 1) {
     const diff = await meanDiff(openBurst[0].file, openBurst[openBurst.length - 1].file)
-    check(side === 'web' ? diff > 0.01 : true, `${vp} ${side} viewer open paints a different first frame (diff ${diff.toFixed(2)})`)
+    check(diff > 0.01, `${vp} ${side} viewer open paints a different first frame (diff ${diff.toFixed(2)})`)
   }
   await until(async () => !(await state(P)).viewer, 3000)
   // Stills of the wide (rope) and glyph pieces, in the same loaded state on both sides.
@@ -432,21 +469,39 @@ async function run(browser, vp, side) {
   }
   // The close X; re-open the desktop after each inside close.
   if (mg.close) {
-    if ((await state(P)).computer !== 'desktop') {
-      await P.page.keyboard.press('Escape'); await sleep(400)
-      await until(async () => (await state(P)).computer === 'desktop' || (await state(P)).computer === 'closed', 3000)
-      if ((await state(P)).computer === 'closed') await openComputer()
+    // The close point is the desktop card's. A sub-game left open by the app loop would consume the
+    // first tap returning to the desktop, which is setup, not a close. Settle on the desktop first
+    // (Escape a sub-game, open the desktop if the whole computer closed), without retrying the tap.
+    const ensureDesktop = async () => {
+      for (let i = 0; i < 8; i++) {
+        const st = (await state(P)).computer
+        if (st === 'desktop') return true
+        if (st === 'closed') { await openComputer(); continue }
+        await P.page.keyboard.press('Escape'); await sleep(500)
+        await until(async () => ['desktop', 'closed'].includes((await state(P)).computer), 2500)
+      }
+      return (await state(P)).computer === 'desktop'
     }
     const r = mg.close
+    // The card's edge: an app row is the content box, which sits 14 px inside the card. A point 10 px
+    // outside the close target can still be on the card (it must not close) or past it on the scrim
+    // (the web's MinigameFrame closes on the scrim, so that point must close).
+    const row = mg.sketch || mg.color
+    const rowPage = row && pageRect(P, row)
+    const cardLeft = rowPage ? rowPage.x - 14 : -Infinity
+    const cardRight = rowPage ? rowPage.x + rowPage.w + 14 : Infinity
     for (const p of points(pageRect(P, r), vp)) {
-      if ((await state(P)).computer === 'closed') await openComputer()
+      const ready = await ensureDesktop()
       await tapPoint(P, p.x, p.y, 70, !p.inside)
-      await sleep(700)
-      let closed = (await state(P)).computer === 'closed'
-      if (p.inside && !closed) { await tapPoint(P, p.x, p.y, 70, false); await sleep(700); closed = (await state(P)).computer === 'closed' }
-      // The scrim behind the card closes the computer too, so an outside click may close it.
-      check(p.inside ? closed : (closed || (await state(P)).computer === 'desktop'),
-        `${vp} ${side} computer close ${p.name} ${p.inside ? 'closes' : 'misses (or scrim)'}`)
+      await sleep(900)
+      // One tap only: a retry would hide a dropped press (the defect this lab exists to catch).
+      const closed = (await state(P)).computer === 'closed'
+      const stayed = (await state(P)).computer === 'desktop'
+      const onCard = p.x >= cardLeft && p.x <= cardRight
+      // On the card, a tap outside the close target must leave the computer open; on the scrim it
+      // must close, as the web does.
+      check(ready && (p.inside ? closed : (onCard ? stayed : closed)),
+        `${vp} ${side} computer close ${p.name} ${ready ? (p.inside ? 'closes' : (onCard ? 'stays open (card)' : 'closes (scrim)')) : 'never started from the desktop'}`)
       if (closed) await openComputer()
     }
   }
@@ -458,7 +513,7 @@ async function run(browser, vp, side) {
   if (side === 'defold') check(Boolean(lastLine(P, /^TM_MINIGAME anim close done /)), `${vp} ${side} computer close animates`)
   if (cOpen.length > 1) {
     const diff = await meanDiff(cOpen[0].file, cOpen[cOpen.length - 1].file)
-    check(side === 'web' || diff > 0.01, `${vp} ${side} computer open paints a different first frame (diff ${diff.toFixed(2)})`)
+    check(diff > 0.01, `${vp} ${side} computer open paints a different first frame (diff ${diff.toFixed(2)})`)
   }
   await until(async () => (await state(P)).computer === 'closed', 3000)
   }
@@ -537,13 +592,72 @@ async function run(browser, vp, side) {
   const typed = await P.page.evaluate((sels) => sels.map((sel) => document.querySelector(sel)?.value ?? ''), fieldSel)
   check(typed[0].includes('Hello from the lab') && typed[1] === 'Lab', `${vp} ${side} guestboard fields take typing (${JSON.stringify(typed)})`)
   await shot(P, 'guestboard-typed')
-  // Publish through the drawn button.
-  const footRaw = side === 'web' ? (await webRects(P, { foot: '.guestboard-button--foot' })).foot : parseHits(lastLine(P, /^TM_GB hits compose /)?.split(' ').slice(3).join(' ')).foot
-  const foot = footRaw && pageRect(P, footRaw)
-  if (foot) {
-    await tapPoint(P, foot.x + foot.w / 2, foot.y + foot.h / 2)
-    await until(async () => (await state(P)).guestboard === 'board', 4000)
-    check((await state(P)).guestboard === 'board', `${vp} ${side} guestboard Publish returns to the board`)
+  // The phone keyboard: visualViewport shrinks while the compose stage rises. On a phone size the
+  // message/name HTML fields must stay on the drawn note while lifted, and the drawn button (now
+  // lifted too) must still publish. This is the one check the old lift-unit and hit-test bugs fail.
+  let liftedPublish = false
+  if (side === 'defold' && (vp === 'se' || vp === 'ph')) {
+    try {
+      const overridden = await P.page.evaluate(() => {
+        try {
+          Object.defineProperty(window, 'visualViewport', {
+            configurable: true,
+            value: { width: innerWidth, height: 360, offsetTop: 0, pageTop: 0, scale: 1 },
+          })
+          return true
+        } catch (e) { return false }
+      })
+      check(overridden, `${vp} ${side} visualViewport can be overridden for the keyboard lift`)
+      const gotLift = await until(() => {
+        const m = lastLine(P, /^TM_GB lift (\d+)/)
+        return Boolean(m) && Number(m.match(/lift (\d+)/)[1]) > 120
+      }, 5000)
+      const lift = Number((lastLine(P, /^TM_GB lift (\d+)/) || '').match(/lift (\d+)/)?.[1] ?? 0)
+      check(gotLift && lift > 120, `${vp} ${side} compose stage lifts for the keyboard (${lift} CSS px)`)
+      await sleep(250)
+      const hitsLift = parseHits(lastLine(P, /^TM_GB hits compose /)?.split(' ').slice(3).join(' '))
+      const composeHeld = hitsLift.held && { ...pageRect(P, hitsLift.held), y: pageRect(P, hitsLift.held).y - lift }
+      const composeFoot = hitsLift.foot && { ...pageRect(P, hitsLift.foot), y: pageRect(P, hitsLift.foot).y - lift }
+      const liftedFields = await P.page.evaluate((sels) => sels.map((sel) => {
+        const e = document.querySelector(sel); if (!e) return null
+        const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }
+      }), fieldSel)
+      const eps = 2
+      const [lm, ln] = liftedFields
+      check(Boolean(composeHeld && lm && ln), `${vp} ${side} lifted note and fields exist`)
+      if (composeHeld && lm && ln) {
+        check(lm.x >= composeHeld.x - eps && lm.x + lm.w <= composeHeld.x + composeHeld.w + eps && lm.y >= composeHeld.y - eps && lm.y + lm.h <= composeHeld.y + composeHeld.h + eps,
+          `${vp} ${side} lifted message field sits on the note (${lm.x.toFixed(1)},${lm.y.toFixed(1)} in ${composeHeld.x.toFixed(1)},${composeHeld.y.toFixed(1)} lift ${lift})`)
+        check(ln.x >= composeHeld.x - eps && ln.x + ln.w <= composeHeld.x + composeHeld.w + eps && ln.y >= composeHeld.y - eps && ln.y + ln.h <= composeHeld.y + composeHeld.h + eps,
+          `${vp} ${side} lifted name field sits on the note (${ln.x.toFixed(1)},${ln.y.toFixed(1)})`)
+        check(ln.y > lm.y, `${vp} ${side} lifted name below the message`)
+      }
+      if (composeFoot) {
+        // The drawn "Pin it" button, where the lift actually drew it.
+        await tapPoint(P, composeFoot.x + composeFoot.w / 2, composeFoot.y + composeFoot.h / 2)
+        await until(() => P.posts.length > 0, 4000)
+        await until(async () => (await state(P)).guestboard === 'board', 4000)
+        liftedPublish = P.posts.length > 0
+        check(liftedPublish && /Hello from the lab/.test(P.posts[0] || ''),
+          `${vp} ${side} lifted Publish taps the drawn button and posts the note (${P.posts.length} POST)`)
+      } else {
+        check(false, `${vp} ${side} lifted Publish has a drawn foot rect`)
+      }
+    } finally {
+      await P.page.evaluate(() => { delete window.visualViewport }).catch(() => {})
+      await sleep(250)
+    }
+    check((await state(P)).guestboard === 'board', `${vp} ${side} lifted Publish returns to the board`)
+  }
+  // Publish through the drawn button (normal layout when no keyboard is up; the web side always).
+  if (!liftedPublish) {
+    const footRaw = side === 'web' ? (await webRects(P, { foot: '.guestboard-button--foot' })).foot : parseHits(lastLine(P, /^TM_GB hits compose /)?.split(' ').slice(3).join(' ')).foot
+    const foot = footRaw && pageRect(P, footRaw)
+    if (foot) {
+      await tapPoint(P, foot.x + foot.w / 2, foot.y + foot.h / 2)
+      await until(async () => (await state(P)).guestboard === 'board', 4000)
+      check((await state(P)).guestboard === 'board', `${vp} ${side} guestboard Publish returns to the board`)
+    }
   }
   // Read screen: next and back.
   await sleep(400)
@@ -587,4 +701,6 @@ try {
   // screenshots and checks are done, so the browser is left to process exit.
 }
 console.log(`${passed ? 'PASS' : 'FAIL'} lab-views`)
-process.exit(passed ? 0 : 1)
+if (failed.length) console.log(failed.map((f) => '  ' + f).join('\n'))
+if (fatal) console.log('FAIL an unhandled rejection escaped the lab')
+process.exit(passed && !fatal ? 0 : 1)

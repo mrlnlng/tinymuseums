@@ -227,17 +227,26 @@
 				// browser chrome) or a late governor step between the press and its release would change
 				// that size mid-tap. Keep the canvas as it is while a pointer is down, and for a moment
 				// after it lifts (the engine samples the release on the next frame).
+				// A lost release (a context menu swallowing mouseup, a touch ending on a detached target)
+				// must not hold the frame forever, so deferral is capped: after 1.2 s the resize applies.
+				var DEFER_MAX = 1200;
 				var now = (window.performance && performance.now) ? performance.now() : Date.now();
 				if (window.__tmPointerDown || (window.__tmUpAt && now - window.__tmUpAt < 120)) {
-					window.__tmApplyPending = true;
-					if (!window.__tmPointerDown && !window.__tmApplyTimer) {
-						window.__tmApplyTimer = setTimeout(function () {
-							window.__tmApplyTimer = 0;
-							if (window.__tmApply) window.__tmApply();
-						}, 130);
+					if (!window.__tmDeferAt) window.__tmDeferAt = now;
+					var waited = now - window.__tmDeferAt;
+					if (waited < DEFER_MAX) {
+						window.__tmApplyPending = true;
+						if (!window.__tmApplyTimer) {
+							window.__tmApplyTimer = setTimeout(function () {
+								window.__tmApplyTimer = 0;
+								if (window.__tmApply) window.__tmApply();
+							}, Math.max(16, DEFER_MAX - waited + 16));
+						}
+						return;
 					}
-					return;
+					window.__tmPointerDown = false; // the release was lost; stop holding the frame
 				}
+				window.__tmDeferAt = 0;
 				window.__tmApplyPending = false;
 				if (window.__tmApplyTimer) { clearTimeout(window.__tmApplyTimer); window.__tmApplyTimer = 0; }
 				frame(f);
@@ -268,6 +277,7 @@
 			// been consumed, then install it and let the canvas resize once.
 			window.__tmPointerDown = false;
 			window.__tmUpAt = 0;
+			window.__tmDeferAt = 0;
 			window.__tmHeldRatio = null;
 			window.__tmRatioWatch = 0;
 			window.__tmFlushRatio = function () {
@@ -358,14 +368,15 @@
 			function noteInput(e, down) {
 				var c = document.getElementById('canvas');
 				if (!c) return;
-				var w = c.width, h = c.height;
-				window.__tmInputW = w;
-				window.__tmInputH = h;
 				var t = e && e.changedTouches && e.changedTouches.length ? e.changedTouches[0]
 					: e && e.touches && e.touches.length ? e.touches[0] : e;
 				if (!t || t.clientX == null) return;
 				var r = c.getBoundingClientRect();
 				if (!r.width || !r.height) return;
+				// Only after the guards: an unusable event must not pair a stale point with a new size.
+				var w = c.width, h = c.height;
+				window.__tmInputW = w;
+				window.__tmInputH = h;
 				var sx = (t.clientX - r.left) * w / r.width;
 				var sy = h - (t.clientY - r.top) * h / r.height; // screen_y runs up from the bottom
 				var k = Math.min(w / 390, h / 844);
@@ -375,7 +386,10 @@
 				// A move can be coalesced with the press into the engine's next frame; the press must
 				// still be the DOM press point (the web hit-tests the mousedown target), not where the
 				// pointer had already moved to. Keep the down point for Screen.press(action.pressed).
-				if (down) {
+				// Only a primary button and the first finger are that press: a right/middle button or a
+				// second finger would otherwise move the point the engine's finger-1 tap is tested at.
+				var primary = e && e.type === 'mousedown' ? e.button === 0 : !e || !e.touches || e.touches.length === 1;
+				if (down && primary) {
 					window.__tmDownW = w;
 					window.__tmDownH = h;
 					window.__tmDownGx = window.__tmInputGx;
@@ -384,9 +398,19 @@
 			}
 			window.addEventListener('mousemove', noteInput, true);
 			window.addEventListener('touchmove', noteInput, true);
-			function pointerDown(e) { window.__tmPointerDown = true; noteInput(e, true) }
+			function pointerDown(e) {
+				// A right/middle press is not a game tap; it must not hold the canvas either.
+				if (e && e.type === 'mousedown' && e.button !== 0) return;
+				window.__tmPointerDown = true
+				noteInput(e, true)
+			}
 			function pointerUp() {
 				window.__tmPointerDown = false
+				window.__tmDeferAt = 0
+				// The down point belongs to this press only; a later press must record its own (or fall
+				// back to the engine's action) instead of reusing a right-click's or an old tap's point.
+				window.__tmDownGx = undefined
+				window.__tmDownGy = undefined
 				window.__tmUpAt = performance.now()
 				if (!window.__tmApplyPending || window.__tmApplyTimer) return
 				// The engine samples the release on a later frame; only then may the canvas resize.
@@ -429,10 +453,17 @@
 				if (!onCanvas(e.target)) return;
 				for (var i = 0; i < e.changedTouches.length; i++) touchFrame[e.changedTouches[i].identifier] = frame;
 			}, true);
-			window.addEventListener('touchcancel', function (e) { noteInput(e); pointerUp() }, true);
+			window.addEventListener('touchcancel', function (e) { noteInput(e); if (!e.touches || e.touches.length === 0) pointerUp() }, true);
 			window.addEventListener('blur', function () { pointerUp() }, true);
+			// A context menu or a hidden page never gets the matching release; let the frame go.
+			window.addEventListener('contextmenu', function () { pointerUp() }, true);
+			window.addEventListener('pointercancel', function () { pointerUp() }, true);
+			document.addEventListener('visibilitychange', function () { if (document.hidden) pointerUp() }, true);
 			window.addEventListener('touchend', function (e) {
 				noteInput(e);
+				// Still a finger down? The engine's mouse emulation belongs to the first finger, so a
+				// second finger lifting must not count as the press ending (or resize the canvas).
+				if (e.touches && e.touches.length > 0) return;
 				if (!onCanvas(e.target)) { pointerUp(); return }
 				var same = false;
 				for (var i = 0; i < e.changedTouches.length; i++) if (touchFrame[e.changedTouches[i].identifier] === frame) same = true;

@@ -19,6 +19,15 @@ process.env.OUT = out
 // worktree's copy asks for ?tm=1 and matches the route (scripts/verify-lib.mjs).
 const { launch, open } = await import('./verify-lib.mjs')
 
+// The verify helper's media route can reject when a page/context goes away with a request in flight;
+// that aborted prefetch is not a check failure. Any other unhandled rejection still fails the lab.
+let fatal = false
+process.on('unhandledRejection', (e) => {
+  if (/ECONNRESET|Request context disposed/.test(String(e && e.message || e))) return
+  console.error(e)
+  fatal = true
+})
+
 const SIZES = process.env.ONLY ? process.env.ONLY.split(',') : ['d1080', 'se', 'ph']
 const TOUCH = { se: true, ph: true, d1080: false }
 const failures = []
@@ -271,6 +280,9 @@ for (const vp of SIZES) {
     clear(P)
     await tapAt(P, c, centre(rectNow(P, CHAT_RE))); await P.page.waitForTimeout(800)
     if (!lines(P, /TM_CHAT open/).length) { await tapAt(P, c, centre(rectNow(P, CHAT_RE))); await P.page.waitForTimeout(800) }
+    // The page field is re-placed from __tmScreen on every canvas resize; measure only after the
+    // quality governor has stopped stepping the ratio, or the box can be a frame behind the canvas.
+    await waitStable(P, (await pageRect(P)).w, 1000, 8000)
     const fc = last(P, /TM_CHAT field_css ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
     const dom = await P.page.evaluate(() => { const e = document.getElementById('tm-chat-text'); if (!e || e.style.display === 'none') return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, fs: getComputedStyle(e).fontSize, lh: getComputedStyle(e).lineHeight } })
     if (!fc) check(false, `${vp} chat field reported`, 'no TM_CHAT field_css')
@@ -412,7 +424,9 @@ for (const vp of SIZES) {
     {
       await tapAt(P, c, centre(rectNow(P, CHAT_RE))); await P.page.waitForTimeout(700)
       const panel = last(P, /TM_CHAT rect panel ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
-      if (panel && lines(P, /TM_CHAT open/).length) {
+      const opened = lines(P, /TM_CHAT open/).length > 0
+      check(opened && Boolean(panel), `${vp} chat panel opens for the drag test`, lines(P, /TM_CHAT/).join(' | '))
+      if (opened && panel) {
         const pr = rect(panel)
         clear(P)
         const beforePanel = cam()
@@ -425,6 +439,10 @@ for (const vp of SIZES) {
           `${vp} chat panel drag does not pan the hall`, `camera ${beforePanel} -> ${afterPanel}`)
         check(/TM_CHAT open/.test((last(P, /TM_CHAT (open|closed)/) || [''])[0]), `${vp} chat panel drag leaves it open`, last(P, /TM_CHAT (open|closed)/)?.[0])
         await esc(P)
+      } else {
+        // The panel never opened: that is the failure, not a reason to skip the drag assertions.
+        check(false, `${vp} chat panel drag does not pan the hall`, 'the chat panel never opened')
+        check(false, `${vp} chat panel drag leaves it open`, 'the chat panel never opened')
       }
     }
 
@@ -500,4 +518,5 @@ for (const vp of SIZES) {
 }
 await b.close()
 console.log(`\n${checks - failures.length}/${checks} checks passed`)
-if (failures.length) { console.log(failures.map((f) => '  ' + f).join('\n')); process.exit(1) }
+if (fatal) console.log('FAIL an unhandled rejection escaped the lab')
+if (failures.length || fatal) { console.log(failures.map((f) => '  ' + f).join('\n')); process.exit(1) }

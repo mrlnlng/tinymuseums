@@ -78,6 +78,7 @@ local function layout(self)
   gui.set_size(self.button, vmath.vector3(size, size, 0))
   -- .settings-panel: right:0 under the gear, top: calc(100% + 14px).
   local panel_top_css = MARGIN + (S.phone and PHONE_SIZE or COMPUTER_SIZE) + 14
+  self.panel_top_css = panel_top_css
   gui.set_position(self.panel, vmath.vector3(S.left + (self.panel_left_css + PANEL_W / 2) * cs,
     S.top - panel_top_css * cs, 0))
   gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
@@ -297,9 +298,11 @@ local function on_volume(self, gx)
   probe(("TM_HUD volume %d"):format(math.floor(v * 100 + 0.5)))
 end
 
--- gui.pick_node takes the raw action coordinates (Defold applies the GUI's adjust transform);
--- everything measured against a node's position uses Screen.press instead.
-local function over(n, action) return n ~= nil and gui.is_enabled(n) and gui.pick_node(n, action.x, action.y) end
+-- Every control is hit-tested from the one live Screen.press point, in the web's CSS px, so a
+-- quality-governor resize cannot make the panel a different basis than the gear and its release.
+local function in_css(r, x, y)
+  return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+end
 
 -- The gear is a plain box (centre pivot), so its hit test goes through the same Screen.press geometry
 -- as the release's drag check. gui.pick_node(action.x, action.y) uses the engine's stretched units; if
@@ -409,27 +412,33 @@ function on_input(self, action_id, action)
     return true
   end
   if open then
-    local css_x = (gx - self.screen.left) / self.screen.css
+    local S = self.screen
+    local css_x = (gx - S.left) / S.css
+    local css_y = (S.top - gy) / S.css
+    local pl, pt = self.panel_left_css, self.panel_top_css
+    local landing = Session.landing == true
+    local function row(offset) return { x = pl + 13, y = pt + offset, w = PANEL_W - 26, h = ROW_H } end
+    local volume = { x = pl + 13, y = pt + Settings.ROW.volume - (landing and ROW_H or 0), w = PANEL_W - 26, h = Settings.VOLUME_H }
     local track_left = self.panel_left_css + TRACK_X
-    if over(self.volume_row, action) and css_x >= track_left and css_x <= track_left + TRACK_W then
+    if in_css(volume, css_x, css_y) and css_x >= track_left and css_x <= track_left + TRACK_W then
       -- .settings-volume input is only 147 px wide; the Volume label beside it does nothing.
       self.dragging_volume = true
       self.press = { kind = "volume", x = gx, y = gy }
       on_volume(self, gx)
       return true
-    elseif over(self.audio_row, action) then
+    elseif in_css(row(Settings.ROW.audio - (landing and ROW_H or 0)), css_x, css_y) then
       self.press = { kind = "row", id = "audio", node = self.audio_row, x = gx, y = gy }
       return true
-    elseif over(self.account_row, action) then
+    elseif in_css(row(Settings.ROW.account), css_x, css_y) then
       self.press = { kind = "row", id = "account", node = self.account_row, x = gx, y = gy }
       return true
-    elseif over(self.bug_row, action) then
+    elseif in_css(row(Settings.ROW.bug), css_x, css_y) then
       self.press = { kind = "row", id = "bug", node = self.bug_row, x = gx, y = gy }
       return true
-    elseif not Session.landing and over(self.entrance_row, action) then
+    elseif not landing and in_css(row(Settings.ROW.entrance), css_x, css_y) and gui.is_enabled(self.entrance_row) then
       self.press = { kind = "row", id = "entrance", node = self.entrance_row, x = gx, y = gy }
       return true
-    elseif over(self.panel, action) then
+    elseif in_css({ x = pl, y = pt, w = PANEL_W, h = PANEL_H - (landing and ROW_H or 0) }, css_x, css_y) then
       self.press = { kind = "panel", x = gx, y = gy }
       return true
     end

@@ -20,6 +20,15 @@ mkdirSync(out, { recursive: true })
 process.env.OUT = out
 const { launch, open, routeDefold, VP, WEB } = await import('./verify-lib.mjs')
 
+// The verify helper's media route can reject when a page/context goes away with a request in flight;
+// that aborted prefetch is not a check failure. Any other unhandled rejection still fails the lab.
+let fatal = false
+process.on('unhandledRejection', (e) => {
+  if (/ECONNRESET|Request context disposed/.test(String(e && e.message || e))) return
+  console.error(e)
+  fatal = true
+})
+
 const SIZES = process.env.ONLY ? process.env.ONLY.split(',') : ['d1080', 'se', 'ph']
 const TOUCH = { se: true, ph: true, d1080: false }
 const failures = []
@@ -194,6 +203,141 @@ async function governorAfterBoot(b) {
     const steps = seen.filter((t) => /TM_QUALITY/.test(t)).map((t) => t.replace('TM_QUALITY ', '')).join(',')
     check(bad.length === 0, `${vp} 20 random taps in the first 8 s after TM_BOOT land in place (${20 - bad.length}/20)`, `quality=${steps || 'none'} forced=${forced} ${bad.join(' ')}`)
     await ctx.close()
+  }
+}
+
+// --- the canvas resize hold: a lost release must not stick, and a second finger must not end it ------
+const canvasBox = (page) => page.evaluate(() => {
+  const c = document.getElementById('canvas')
+  const st = window.__tmStage && window.__tmStage()
+  const dpr = (window.Module && Module.getPixelRatio) ? Module.getPixelRatio(true) : (window.devicePixelRatio || 1)
+  return { w: c.width, h: c.height, ew: st ? Math.max(1, Math.floor(st.w * dpr)) : null, eh: st ? Math.max(1, Math.floor(st.h * dpr)) : null }
+})
+async function waitCanvas(page, want, ms = 2000) {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    const c = await canvasBox(page)
+    if (c.w === want.w && c.h === want.h) return c
+    await page.waitForTimeout(50)
+  }
+  return canvasBox(page)
+}
+const resizedView = (vp) => vp === 'd1080' ? { width: 1600, height: 900 } : vp === 'se' ? { width: 390, height: 700 } : { width: 400, height: 800 }
+async function deferral(b) {
+  for (const vp of SIZES) {
+    // Right button down, then a contextmenu with no mouseup: the release is lost. The frame must
+    // still reach the new size (the old code held __tmPointerDown forever and never resized).
+    {
+      const P = await open(b, 'defold', vp, { bundle, settle: 10000 })
+      P.rect = await P.page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+      const before = await canvasBox(P.page)
+      await P.page.mouse.move(P.rect.x + P.rect.w / 2, P.rect.y + P.rect.h / 2)
+      await P.page.mouse.down({ button: 'right' })
+      await P.page.evaluate(() => window.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })))
+      const view = resizedView(vp)
+      await P.page.setViewportSize(view)
+      const want = await P.page.evaluate(() => {
+        const st = window.__tmStage()
+        const dpr = (window.Module && Module.getPixelRatio) ? Module.getPixelRatio(true) : (window.devicePixelRatio || 1)
+        return { w: Math.max(1, Math.floor(st.w * dpr)), h: Math.max(1, Math.floor(st.h * dpr)) }
+      })
+      const got = await waitCanvas(P.page, want, 2000)
+      check(got.w === want.w && got.h === want.h, `${vp} right-button contextmenu does not hold the resize`, `canvas ${before.w}x${before.h} -> ${got.w}x${got.h}, want ${want.w}x${want.h}`)
+      await P.page.mouse.up({ button: 'right' }).catch(() => {})
+      await P.ctx.close()
+    }
+    // The same with a left press whose mouseup the context menu swallows: the contextmenu handler
+    // must clear the hold, or the canvas stays at the old size.
+    {
+      const P = await open(b, 'defold', vp, { bundle, settle: 10000 })
+      P.rect = await P.page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+      const before = await canvasBox(P.page)
+      await P.page.mouse.move(P.rect.x + P.rect.w / 2, P.rect.y + P.rect.h / 2)
+      await P.page.mouse.down()
+      await P.page.evaluate(() => window.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
+      await P.page.setViewportSize(resizedView(vp))
+      const want = await P.page.evaluate(() => {
+        const st = window.__tmStage()
+        const dpr = (window.Module && Module.getPixelRatio) ? Module.getPixelRatio(true) : (window.devicePixelRatio || 1)
+        return { w: Math.max(1, Math.floor(st.w * dpr)), h: Math.max(1, Math.floor(st.h * dpr)) }
+      })
+      const got = await waitCanvas(P.page, want, 2000)
+      check(got.w === want.w && got.h === want.h, `${vp} a contextmenu clears a lost left mouseup and the resize lands`, `canvas ${before.w}x${before.h} -> ${got.w}x${got.h}, want ${want.w}x${want.h}`)
+      await P.page.mouse.up().catch(() => {})
+      await P.ctx.close()
+    }
+    // No release at all (a lost mouseup with no contextmenu): the deferral cap must still let the
+    // frame reach the new size within 2 s.
+    {
+      const P = await open(b, 'defold', vp, { bundle, settle: 10000 })
+      P.rect = await P.page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+      const before = await canvasBox(P.page)
+      await P.page.mouse.move(P.rect.x + P.rect.w / 2, P.rect.y + P.rect.h / 2)
+      await P.page.mouse.down()
+      await P.page.setViewportSize(resizedView(vp))
+      const want = await P.page.evaluate(() => {
+        const st = window.__tmStage()
+        const dpr = (window.Module && Module.getPixelRatio) ? Module.getPixelRatio(true) : (window.devicePixelRatio || 1)
+        return { w: Math.max(1, Math.floor(st.w * dpr)), h: Math.max(1, Math.floor(st.h * dpr)) }
+      })
+      const got = await waitCanvas(P.page, want, 2000)
+      check(got.w === want.w && got.h === want.h, `${vp} a lost mouseup is capped and the resize lands within 2 s`, `canvas ${before.w}x${before.h} -> ${got.w}x${got.h}, want ${want.w}x${want.h}`)
+      await P.page.mouse.up().catch(() => {})
+      await P.ctx.close()
+    }
+  }
+  for (const vp of ['se', 'ph']) {
+    const P = await open(b, 'defold', vp, { bundle, settle: 10000 })
+    P.rect = await P.page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+    const before = await canvasBox(P.page)
+    const cdp = await P.ctx.newCDPSession(P.page)
+    const x = P.rect.x + P.rect.w / 2, y = P.rect.y + P.rect.h * 0.6
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await P.page.waitForTimeout(120)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }, { x: x + 30, y: y + 20 }] })
+    await P.page.waitForTimeout(120)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x, y }] }) // second finger lifts
+    await P.page.setViewportSize(resizedView(vp))
+    await P.page.waitForTimeout(700)
+    const held = await canvasBox(P.page)
+    check(held.w === before.w && held.h === before.h, `${vp} a second finger lifting first does not resize the canvas`, `canvas ${before.w}x${before.h} -> ${held.w}x${held.h}`)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) // first finger lifts
+    const want = await P.page.evaluate(() => {
+      const st = window.__tmStage()
+      const dpr = (window.Module && Module.getPixelRatio) ? Module.getPixelRatio(true) : (window.devicePixelRatio || 1)
+      return { w: Math.max(1, Math.floor(st.w * dpr)), h: Math.max(1, Math.floor(st.h * dpr)) }
+    })
+    const got = await waitCanvas(P.page, want, 2000)
+    check(got.w === want.w && got.h === want.h, `${vp} the canvas resizes after the first finger lifts`, `canvas ${held.w}x${held.h} -> ${got.w}x${got.h}, want ${want.w}x${want.h}`)
+    await cdp.detach()
+    await P.ctx.close()
+  }
+}
+
+// --- the DOM down point: a right-button press must not move a later left tap ------------------------
+async function downPoint(b) {
+  for (const vp of SIZES) {
+    const P = await open(b, 'defold', vp, { bundle, settle: 12000 })
+    P.rect = await P.page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+    const gear = rect(P, /TM_HUD rect gear ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
+    if (!gear) { check(false, `${vp} right-click then left tap has a measured gear`, 'no gear rect'); await P.ctx.close(); continue }
+    // A right click elsewhere (A), then a left tap on the gear (B).
+    const ax = P.rect.x + 40, ay = P.rect.y + P.rect.h * 0.4
+    await P.page.mouse.move(ax, ay)
+    await P.page.mouse.down({ button: 'right' }); await P.page.mouse.up({ button: 'right' })
+    await P.page.waitForTimeout(250)
+    const bx = P.rect.x + gear.x + gear.w / 2, by = P.rect.y + gear.y + gear.h / 2
+    const before = P.lines.length
+    await P.page.mouse.move(bx, by); await P.page.mouse.down(); await P.page.waitForTimeout(100); await P.page.mouse.up()
+    await P.page.waitForTimeout(600)
+    const probes = P.lines.slice(before).map(([, t]) => /TM_HUD pointer (down|up) gx=([\d.-]+) gy=([\d.-]+) css=([\d.-]+),([\d.-]+)/.exec(t)).filter(Boolean).map((m) => ({ kind: m[1], cssX: +m[4], cssY: +m[5] }))
+    const down = probes.find((p) => p.kind === 'down')
+    const wantX = gear.x + gear.w / 2, wantY = gear.y + gear.h / 2
+    const err = down ? Math.max(Math.abs(down.cssX - wantX), Math.abs(down.cssY - wantY)) : Infinity
+    const opened = P.lines.slice(before).some(([, t]) => /TM_HUD panel opened/.test(t))
+    check(Boolean(down) && err <= 2 && opened,
+      `${vp} right-click then left tap hits where the left tap was (down ${down ? down.cssX.toFixed(1) + ',' + down.cssY.toFixed(1) : 'none'} want ${wantX.toFixed(1)},${wantY.toFixed(1)} off ${Number.isFinite(err) ? err.toFixed(1) : '-'}px, opened ${opened})`)
+    await P.ctx.close()
   }
 }
 
@@ -498,6 +642,8 @@ const browser = await launch()
 await boot(browser)
 await governor(browser)
 await governorAfterBoot(browser)
+await deferral(browser)
+await downPoint(browser)
 await controls(browser)
 await fonts(browser)
 await bugReport(browser)
@@ -505,4 +651,5 @@ await dip(browser)
 await hint(browser)
 await browser.close()
 console.log(failures.length ? `\n${failures.length} FAILED of ${checks}` : `\n${checks}/${checks} checks passed`)
-if (failures.length) process.exit(1)
+if (fatal) console.log('FAIL an unhandled rejection escaped the lab')
+if (failures.length || fatal) process.exit(1)

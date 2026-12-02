@@ -12,6 +12,7 @@ local Account = require "main.account"
 local Overlays = require "lua.overlays"
 local Note = require "main.gui.guestboard_note"
 local Screen = require "lua.screen"
+local Session = require "main.session"
 
 local AUDIO, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/economy#economy"
 local PRESS, BACK, LEFT, RIGHT = hash("press"), hash("back"), hash("left"), hash("right")
@@ -185,8 +186,11 @@ local function render(self)
   else
     add("foot", L.foot); add("prev", L.prev); add("next", L.next)
   end
-  probe("TM_GB screen " .. s)
-  probe(("TM_GB hits %s %s"):format(s, table.concat(hits, " ")))
+  -- Per-render probes: only test builds, or a release build logs them on every read-screen frame.
+  if Session.hooks then
+    probe("TM_GB screen " .. s)
+    probe(("TM_GB hits %s %s"):format(s, table.concat(hits, " ")))
+  end
 end
 
 -- Notes over the network ------------------------------------------------------------------------------
@@ -246,7 +250,7 @@ local function sync(self)
   local sig = ("%.2f %.2f %.4f"):format(S.css_w, S.css_h, S.css)
   if sig == self.screen_sig then return false end
   self.screen_sig, self.S, self.cs, self.W, self.H = sig, S, S.css, S.css_w, S.css_h
-  probe(("TM_GB screen %.1fx%.1f css=%.4f"):format(S.css_w, S.css_h, S.css))
+  if Session.hooks then probe(("TM_GB screen %.1fx%.1f css=%.4f"):format(S.css_w, S.css_h, S.css)) end
   return true
 end
 
@@ -256,7 +260,9 @@ local function layout(self)
   -- The root is the frame's top-left, scaled so one local unit is one CSS pixel: the board fills the
   -- frame (its 9:16 stage centred in it) instead of a phone column over the live hall (D2-4).
   gui.set_scale(self.root, vmath.vector3(self.cs, self.cs, 1))
-  gui.set_position(self.root, vmath.vector3(S.left, S.top + (self.lift or 0), 0))
+  -- lift is CSS px (visualViewport); the root moves in design units, so multiply by the same cs that
+  -- already draws one CSS pixel at one local unit.
+  gui.set_position(self.root, vmath.vector3(S.left, S.top + (self.lift or 0) * self.cs, 0))
   put(self, self.bg, { x = 0, y = 0, w = self.W, h = 2 * self.H }) -- reaches below the screen for the keyboard lift
   put(self, self.cover, { x = 0, y = 0, w = self.W, h = self.H })
 end
@@ -299,7 +305,7 @@ local function close(self)
   gui.animate(self.root, "color.w", 0, gui.EASING_INOUTSINE, 0.22, 0, function()
     if self.open then return end
     gui.set_enabled(self.root, false)
-    probe("TM_GB screen closed")
+    if Session.hooks then probe("TM_GB screen closed") end
     -- The board's art is only kept while it is open.
     if self.board_ready then gui.delete_texture("gboard") end
     self.board_ready = nil
@@ -424,7 +430,7 @@ function update(self, dt)
   end
   if lift ~= (self.lift or 0) then
     self.lift = lift
-    gui.set_position(self.root, vmath.vector3(self.S.left, self.S.top + lift, 0))
+    gui.set_position(self.root, vmath.vector3(self.S.left, self.S.top + lift * self.cs, 0))
     if self.screen == "compose" and html5 then place_fields(self, self.L.held_compose, false, false) end
     probe("TM_GB lift " .. lift)
   end
@@ -446,7 +452,12 @@ end
 local function css_at(self, action)
   -- Stretched action.x/y are the window at 390x844 (y up from the bottom); CSS is the same fraction of
   -- the frame's CSS size. Screen.press' live fit can lag a quality-governor ratio change by a frame.
-  return (action.x or 0) * self.S.css_w / 390, self.S.css_h - (action.y or 0) * self.S.css_h / 844
+  -- On compose the whole root (and every drawn rect in it) has risen by self.lift CSS px over the
+  -- keyboard, so a press at the drawn button is that much lower in unlifted layout coordinates.
+  local x = (action.x or 0) * self.S.css_w / 390
+  local y = self.S.css_h - (action.y or 0) * self.S.css_h / 844
+  if self.screen == "compose" then y = y + (self.lift or 0) end
+  return x, y
 end
 
 local function in_rect(self, r, action)

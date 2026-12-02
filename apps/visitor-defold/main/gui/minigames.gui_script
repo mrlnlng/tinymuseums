@@ -10,6 +10,7 @@ local Visit = require "lua.visit"
 local Site = require "main.site"
 local Session = require "main.session"
 local Overlays = require "lua.overlays"
+local Screen = require "lua.screen"
 
 local AUDIO = "bootstrap:/audio#audio"
 local ECONOMY, QUESTS = "bootstrap:/economy#economy", "bootstrap:/quests#quests"
@@ -49,10 +50,12 @@ local function recall(key) return saved[key] end
 
 ---------------------------------------------------------------- drawing
 
+-- CSS px (y down) under the scaled sheet: local x is CSS x, local y is -CSS y.
 local function node_at(self, n, r)
   gui.set_pivot(n, gui.PIVOT_NW)
-  gui.set_position(n, vmath.vector3(r.x, self.H - r.y, 0))
-  if self.parent then gui.set_parent(n, self.parent, true) end
+  gui.set_position(n, vmath.vector3(r.x, -r.y, 0))
+  if self.parent then gui.set_parent(n, self.parent) end
+  gui.set_inherit_alpha(n, true)
   self.nodes[#self.nodes + 1] = n
   return n
 end
@@ -124,9 +127,10 @@ local function text(self, s, r, o)
     gui.set_leading(n, (lh / k) / f.adv)
     y = r.y + (lh - f.one * k) / 2
   end
-  gui.set_position(n, vmath.vector3(x, self.H - y, 0))
+  gui.set_position(n, vmath.vector3(x, -y, 0))
+  gui.set_inherit_alpha(n, true)
   gui.set_pivot(n, pivots[align])
-  if self.parent then gui.set_parent(n, self.parent, true) end
+  if self.parent then gui.set_parent(n, self.parent) end
   self.nodes[#self.nodes + 1] = n
   return n
 end
@@ -143,9 +147,10 @@ local function button_w(self, label) local _, w = measure(self, "ui", 17, label:
 -- An invisible node at (x, y) in CSS px that the next nodes hang from, to turn or scale them about that point.
 local function group(self, x, y)
   local outer = self.parent
-  local p = gui.new_box_node(vmath.vector3(x, self.H - y, 0), vmath.vector3(1, 1, 0))
+  local p = gui.new_box_node(vmath.vector3(x, -y, 0), vmath.vector3(1, 1, 0))
   gui.set_visible(p, false)
-  if outer then gui.set_parent(p, outer, true) end
+  if outer then gui.set_parent(p, outer) end
+  gui.set_inherit_alpha(p, true)
   self.nodes[#self.nodes + 1] = p
   self.parent = p
   return p, outer
@@ -180,7 +185,10 @@ end
 
 -- The scrim and the card (MinigameFrame: .sketch-guess-scrim, .sketchbook with its 10 px top border).
 local function frame(self, L, top, paper, on_close)
-  rect(self, { x = 0, y = 0, w = self.W, h = self.H }, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.28))
+  -- The scrim is one node for the whole window, not a per-rebuild box: it fades with the sheet.
+  gui.set_enabled(self.scrim, true)
+  gui.set_size(self.scrim, vmath.vector3(self.W, self.H, 0))
+  gui.set_position(self.scrim, vmath.vector3(0, 0, 0))
   hit(self, { x = 0, y = 0, w = self.W, h = self.H }, on_close)
   local c = L.card
   rect(self, { x = c.x, y = c.y + 10, w = c.w, h = c.h }, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.12), 18)
@@ -840,7 +848,7 @@ local function star_burst(self)
   local e = 1 - (left / 0.8) ^ 2
   for i = 0, 7 do
     local a = i / 8 * math.pi * 2
-    local function at(k) return vmath.vector3(b.x + math.cos(a) * 90 * k, self.H - (b.y + math.sin(a) * 90 * k), 0) end
+    local function at(k) return vmath.vector3(b.x + math.cos(a) * 90 * k, -(b.y + math.sin(a) * 90 * k), 0) end
     local n = gui.new_box_node(at(e), vmath.vector3(18, 18, 0))
     gui.set_texture(n, "mg"); gui.play_flipbook(n, "star"); gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
     gui.set_size(n, vmath.vector3(18, 18, 0))
@@ -853,8 +861,85 @@ local function star_burst(self)
   end
 end
 
+-- The window, the sheet and the open/close motion. The sheet holds every node in CSS pixels (the
+-- design 390x844 is fit-scaled, so the sheet is scaled by Screen.css and pinned to the frame's corner);
+-- the scrim is drawn at the sheet's 0,0 to the whole frame, not to the design column (D2-4). MinigameFrame
+-- opens with a 0.22 s fade and the card 24 px up springing down, and closes 16 px down (MinigameFrame.tsx);
+-- the sheet carries both the scrim's and the card's alpha.
+local function apply_sheet(self)
+  local S, s = self.S, self.anim_scale or 1
+  local cx, cy = self.W / 2, self.H / 2
+  gui.set_scale(self.sheet, vmath.vector3(S.css * s, S.css * s, 1))
+  gui.set_position(self.sheet, vmath.vector3(S.left + (cx - cx * s) * S.css, S.top - (cy - cy * s) * S.css, 0))
+  gui.set_alpha(self.sheet, self.anim_alpha or 1)
+end
+
+local function sync(self)
+  local S = Screen.live()
+  local sig = ("%.2f %.2f %.4f"):format(S.css_w, S.css_h, S.css)
+  if sig == self.screen_sig then return false end
+  self.screen_sig, self.S, self.cs, self.W, self.H = sig, S, S.css, S.css_w, S.css_h
+  apply_sheet(self)
+  probe(("TM_MG screen %.1fx%.1f css=%.4f"):format(S.css_w, S.css_h, S.css))
+  return true
+end
+
+local function start_open(self)
+  self.closing = false
+  self.anim_t, self.anim_close = 0, false
+  self.anim_dur, self.anim_scale, self.anim_alpha = 0.45, 0.95, 0
+  gui.set_enabled(self.sheet, true)
+  gui.set_position(self.card, vmath.vector3(0, -24, 0))
+  apply_sheet(self)
+  self.anim_at = socket.gettime()
+  probe("TM_MINIGAME anim open")
+end
+
+local function start_close(self)
+  self.closing = true
+  self.anim_t, self.anim_close = 0, true
+  self.anim_dur = 0.22
+  self.anim_at = socket.gettime()
+  probe("TM_MINIGAME anim close")
+end
+
+local function update_anim(self, dt)
+  if not self.anim_dur then return end
+  self.anim_t = self.anim_t + dt
+  local x = math.min(1, self.anim_t / self.anim_dur)
+  local e = 1 - (1 - x) ^ 3
+  if self.anim_close then
+    self.anim_alpha, self.anim_scale = 1 - e, 1 + 0.05 * e
+    gui.set_position(self.card, vmath.vector3(0, -16 * e, 0))
+  else
+    self.anim_alpha, self.anim_scale = e, 0.95 + 0.05 * e
+    gui.set_position(self.card, vmath.vector3(0, -24 * (1 - e), 0))
+  end
+  apply_sheet(self)
+  if x < 1 then return end
+  self.anim_dur = nil
+  if self.anim_close then
+    probe(("TM_MINIGAME anim close done %.3f"):format(socket.gettime() - (self.anim_at or socket.gettime())))
+    self.anim_alpha = 0
+    apply_sheet(self)
+    self.closing, self.view = false, nil
+    clear(self)
+    gui.set_enabled(self.sheet, false)
+    release_textures(self)
+    Overlays.set("minigames", false)
+    msg.post(".", "release_input_focus")
+  else
+    self.anim_alpha, self.anim_scale = 1, 1
+    self.anim_dur = nil
+    apply_sheet(self)
+    gui.set_position(self.card, vmath.vector3(0, 0, 0))
+    probe(("TM_MINIGAME anim open done %.3f"):format(socket.gettime() - (self.anim_at or socket.gettime())))
+  end
+end
+
 local function rebuild(self)
   clear(self)
+  self.parent = self.card
   self.ink_node = nil
   if self.view == "desktop" then draw_desktop(self)
   elseif self.view == "color" then draw_color(self)
@@ -872,8 +957,16 @@ local function rebuild(self)
 end
 
 open_view = function(self, view)
+  if view == nil then
+    if self.view and not self.closing then start_close(self) end
+    probe("TM_MINIGAME close")
+    return
+  end
+  if self.closing then return end
   local was = self.view
   self.view = view
+  self.screen_sig = nil -- the new card is laid out for the window
+  sync(self)
   self.burst, self.clue_tw, self.mood, self.mood_at, self.drawing = nil, nil, nil, nil, nil
   self.share_notice, self.share_t, self.share_wait = nil, nil, nil
   if view == "color" then
@@ -892,17 +985,34 @@ open_view = function(self, view)
   elseif view == "desktop" then
     play("open")
   end
-  Overlays.set("minigames", view ~= nil)
-  if view and not was then msg.post(".", "acquire_input_focus")
-  elseif not view and was then msg.post(".", "release_input_focus"); release_textures(self) end
-  probe("TM_MINIGAME " .. tostring(view))
+  Overlays.set("minigames", true)
+  if not was then msg.post(".", "acquire_input_focus") end
+  start_open(self)
   rebuild(self)
+  probe("TM_MINIGAME " .. tostring(view))
 end
 
 function init(self)
   self.base = Site.base("tiny.api_base")
   self.nodes, self.hits, self.textures, self.rounds = {}, {}, {}, {}
-  self.W, self.H = gui.get_width(), gui.get_height()
+  -- The sheet is pinned to the frame's top-left and scaled from the 390x844 design to CSS pixels; all
+  -- content nodes are its descendants, so every rect above is CSS px at every window size.
+  self.sheet = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  gui.set_pivot(self.sheet, gui.PIVOT_NW)
+  gui.set_inherit_alpha(self.sheet, true)
+  -- The scrim is created first so it draws under every card node.
+  self.scrim = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  gui.set_size_mode(self.scrim, gui.SIZE_MODE_MANUAL)
+  gui.set_pivot(self.scrim, gui.PIVOT_NW)
+  gui.set_parent(self.scrim, self.sheet)
+  gui.set_inherit_alpha(self.scrim, true)
+  gui.set_color(self.scrim, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.28))
+  self.card = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  gui.set_pivot(self.card, gui.PIVOT_NW)
+  gui.set_parent(self.card, self.sheet)
+  gui.set_inherit_alpha(self.card, true)
+  gui.set_enabled(self.sheet, false)
+  sync(self)
   -- Each font's one-line height and line advance, as the engine lays it out at leading 1.
   self.fonts = {}
   for font in pairs(SIZE) do
@@ -919,8 +1029,10 @@ function final(self)
 end
 
 function update(self, dt)
+  local resized = sync(self)
+  update_anim(self, dt)
   if not self.view then return end
-  self.W, self.H = gui.get_width(), gui.get_height()
+  if resized then self.dirty = true end
   if self.view == "color" and self.color then
     local before = self.color.phase .. tostring(self.color.round)
     self.color:tick(dt)
@@ -978,14 +1090,18 @@ function on_message(self, message_id, message)
 end
 
 function on_input(self, action_id, action)
-  if not self.view then return false end
+  if not self.view or self.closing then return self.view ~= nil end
   if action_id == BACK and action.pressed then
     if self.view == "desktop" then play("close"); open_view(self, nil)
     else release_textures(self); open_view(self, "desktop") end
   elseif action_id == PRESS and action.pressed then
+    -- The stretched action point is the window at 390x844 (y up from the bottom): CSS is
+    -- action.x * frame CSS width / 390. This stays exact while the quality governor changes the
+    -- canvas backing ratio (Screen.press' live fit can lag that change by a frame).
+    local x = (action.x or 0) * self.S.css_w / 390
+    local y = self.S.css_h - (action.y or 0) * self.S.css_h / 844
     -- The settings button stays usable above the games (the web keeps its corner buttons).
-    if action.x > self.W - 64 and action.y > self.H - 64 then return false end
-    local x, y = action.x, self.H - action.y
+    if x > self.W - 64 and y < 64 then return false end
     for i = #self.hits, 1, -1 do
       local h = self.hits[i]
       local r = h.r

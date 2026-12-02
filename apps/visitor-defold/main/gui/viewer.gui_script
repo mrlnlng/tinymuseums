@@ -5,16 +5,19 @@
 local Viewer = require "lua.viewer"
 local Site = require "main.site"
 local Overlays = require "lua.overlays"
+local Screen = require "lua.screen"
 
 local AUDIO = "bootstrap:/audio#audio"
 local CREAM = vmath.vector4(0xfd / 255, 0xeb / 255, 0xc8 / 255, 1) -- --hall-ink
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)   -- --plaque-ink
 local PINK = vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 1)  -- --script
+local ORANGE = vmath.vector4(0xff / 255, 0xc4 / 255, 0x83 / 255, 1) -- --orange (.button.secondary)
+local LIGHT_PINK = vmath.vector4(0xff / 255, 0xa1 / 255, 0xbd / 255, 1) -- --pink (.button)
 local TITLE_PX, BODY_PX, UI_PX = 48, 32, 32 -- title.font, body.font, ui.font sizes
 local BACK, LEFT, RIGHT, PRESS = hash("back"), hash("left"), hash("right"), hash("press")
 -- .wt-frame filter: drop-shadow(0 10px 16px rgb(30 3 12 / 0.45)), drawn from assets/ui/frame-shadow.png
 -- (tools/export-ui.mjs) sliced 9 ways: SHADOW_MARGIN is the blur's margin, SHADOW_SLICE the unstretched corner.
-local SHADOW_MARGIN, SHADOW_SLICE, SHADOW_DY, SHADOW_ALPHA = 40, 40, 10, 0.45
+local SHADOW_MARGIN, SHADOW_SLICE, SHADOW_DY, SHADOW_ALPHA = 40, 40, 10, 0 -- the web shadow is per-silhouette; a node showed as a box
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -42,6 +45,8 @@ local function box(self, texture, anim)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_pivot(n, gui.PIVOT_NW)
   if texture then gui.set_texture(n, texture); if anim then gui.play_flipbook(n, anim) end end
+  gui.set_parent(n, self.sheet)
+  gui.set_inherit_alpha(n, true)
   self.nodes[#self.nodes + 1] = n
   return n
 end
@@ -51,13 +56,15 @@ local function text(self, font, color, parent)
   gui.set_font(n, font)
   gui.set_color(n, color)
   gui.set_line_break(n, true)
-  if parent then gui.set_parent(n, parent) else self.nodes[#self.nodes + 1] = n end
+  if parent then gui.set_parent(n, parent) else gui.set_parent(n, self.sheet); self.nodes[#self.nodes + 1] = n end
+  gui.set_inherit_alpha(n, true)
   return n
 end
 
--- A rect in CSS px (y down) onto a NW-pivoted node (GUI y up).
+-- A rect in CSS px (y down) onto a NW-pivoted node (GUI y up) under the sheet, which is scaled so
+-- one local unit is one CSS pixel.
 local function place(self, n, r)
-  gui.set_position(n, vmath.vector3(r.x, self.H - r.y, 0))
+  gui.set_position(n, vmath.vector3(r.x, -r.y, 0))
   gui.set_size(n, vmath.vector3(r.w, r.h, 0))
 end
 
@@ -85,6 +92,10 @@ local function inside(self, n, action)
   return gui.is_enabled(n) and gui.pick_node(n, action.x, action.y)
 end
 
+local function in_rect(r, x, y)
+  return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+end
+
 local function set_visible(self, on)
   for _, n in ipairs(self.nodes) do gui.set_enabled(n, on) end
 end
@@ -100,35 +111,101 @@ local function release_texture(self, slot)
   if name then gui.delete_texture(name); self.textures[slot] = nil end
 end
 
+-- The web's .wt-actions .button: font clamp(12, 2.1cqh, 16), 20 px sides and clamp(8, 1.8cqh, 12)
+-- above and below, 1.2 line height, 10 px between buttons (museum.css:583).
+local TRACK = 0.026 + 1.5 * 0.04
+local function text_width(self, s, px)
+  local m = resource.get_text_metrics(gui.get_font_resource("ui"), s, { tracking = TRACK })
+  return m.width * px / UI_PX
+end
+
+-- The sheet is pinned to the frame's top-left, one local unit per CSS pixel, and scales about the frame's
+-- centre for the viewer's open/close spring (Walkthrough.tsx: opacity 0 / scale .95 to 1, and 1.05 out).
+local function apply_sheet(self)
+  local S, s = self.S, self.anim_scale or 1
+  local cx, cy = self.W / 2, self.H / 2
+  gui.set_scale(self.sheet, vmath.vector3(S.css * s, S.css * s, 1))
+  gui.set_position(self.sheet, vmath.vector3(S.left + (cx - cx * s) * S.css, S.top - (cy - cy * s) * S.css, 0))
+  gui.set_alpha(self.sheet, self.anim_alpha or 1)
+end
+
 local function layout(self)
-  self.W, self.H = gui.get_width(), gui.get_height()
+  local S = Screen.live()
+  self.S, self.cs = S, S.css
+  self.W, self.H = S.css_w, S.css_h
   local safe_top = 0
   local ok, safe = pcall(window.get_safe_area)
   if ok and type(safe) == "table" and safe.top then safe_top = safe.top / window.get_display_scale() end
   self.safe_top = safe_top
+  -- The web's desktop viewer keeps a portrait content column (--stage-col: 60% of the frame's height,
+  -- at most the frame's width) centred in the frame; on a phone the column is the whole frame.
+  local C = math.min(self.W, 0.6 * self.H)
+  self.column_w, self.col_x = C, (self.W - C) / 2
+  -- The web keeps the 390 and 375 phone backdrops (a 92% beam) and caps a computer's beam at 560 px.
+  local anim = "viewer-backdrop-wide"
+  if S.phone then anim = "viewer-backdrop" end
+  if anim ~= self.backdrop_anim then
+    gui.play_flipbook(self.backdrop, anim)
+    self.backdrop_anim = anim
+  end
+  local face = S.phone and 40 or 34
+  self.close_size = face + 6
+  apply_sheet(self)
   if self.loading then
     place(self, self.backdrop, { x = 0, y = 0, w = self.W, h = self.H })
-    place(self, self.close, { x = 12 - 3, y = 12 - 3 + safe_top, w = 40, h = 40 })
+    place(self, self.close, { x = 12 - 3, y = 12 - 3 + safe_top, w = face + 6, h = face + 6 })
     local lp = Viewer.loading_point(self.W, self.H, safe_top)
-    gui.set_position(self.loading_text, vmath.vector3(lp.x, self.H - lp.y, 0))
+    gui.set_position(self.loading_text, vmath.vector3(lp.x, -lp.y, 0))
+    gui.set_enabled(self.rope, false)
     return
   end
   local p = self.piece
   if not p then return end
+  local title_text = self.title_text or collapse(p.title)
   -- The title wraps in its box first, so the frame below knows where to start.
-  local L0 = Viewer.layout(self.W, self.H, safe_top, p.aspect)
+  local L0 = Viewer.layout(C, self.H, safe_top, p.aspect, nil, { x0 = self.col_x })
   local k = L0.font / TITLE_PX
   gui.set_scale(self.title, vmath.vector3(k, k, 1))
+  -- globals.css balances headings: "Totoro's / Starry Night", not the greedy "Totoro's Starry / Night".
+  local function title_width(str)
+    return resource.get_text_metrics(gui.get_font_resource("title"), str).width * L0.font / TITLE_PX
+  end
   gui.set_size(self.title, vmath.vector3(L0.title.w / k, 0, 0))
+  -- How many lines the engine wraps the raw title to; the web's balance keeps that count.
+  gui.set_text(self.title, title_text)
+  local wrapped = math.max(1, math.floor((text_height(self.title) - self.title_one) / self.title_adv + 1.5))
+  local balanced, blines = Viewer.balanced(title_text, L0.title.w, title_width, wrapped)
+  gui.set_text(self.title, balanced)
   -- Laid out as the web does: 1.2 lines of the CSS font size per line, however tall the engine's are.
-  local lines = math.max(1, math.floor((text_height(self.title) - self.title_one) / self.title_adv + 1.5))
+  local lines = math.max(blines, wrapped)
   local th = lines * 1.2 * L0.font
-  local L = Viewer.layout(self.W, self.H, safe_top, p.aspect, th)
-  self.L = L
+  self.title_lines = lines
+  -- Shop print and Get wallpaper, measured at the web's CSS px, so the stage can make room (flex).
+  local bs = Viewer.button_style(self.H)
+  local widths, total = {}, -bs.gap
+  for i, link in ipairs(self.links) do
+    local label = link.label:upper()
+    local w = 2 * bs.pad_x + text_width(self, label, bs.font)
+    if link.label == "Shop print" then w = w + 1.25 * bs.font + 8 end
+    widths[i] = w
+    total = total + bs.gap + w
+  end
+  local rows = 1
+  if #widths > 0 then
+    local avail, used, row = C - 2 * 0.04 * C, 0, 1
+    for i = 1, #widths do
+      if used > 0 and used + bs.gap + widths[i] > avail then row = row + 1; used = widths[i]
+      else used = used + (used > 0 and bs.gap or 0) + widths[i] end
+    end
+    rows = row
+  end
+  local L = Viewer.layout(C, self.H, safe_top, p.aspect, th,
+    { x0 = self.col_x, links = #self.links, button_h = bs.h, button_rows = rows, close_face = face })
+  self.L, self.bs = L, bs
   place(self, self.backdrop, { x = 0, y = 0, w = self.W, h = self.H })
-  gui.set_position(self.title, vmath.vector3(L.title.x + L.title.w / 2, self.H - (L.title.y + L.title.h / 2), 0))
+  gui.set_position(self.title, vmath.vector3(L.title.x + L.title.w / 2, -(L.title.y + L.title.h / 2), 0))
   place_frame(self, self.slot)
-  gui.set_enabled(self.shadows[self.slot], true)
+  gui.set_enabled(self.shadows[self.slot], self.textures[self.slot] ~= nil)
   place(self, self.no_photos, L.no_photos)
   place(self, self.plaque, L.plaque)
   place(self, self.prev, L.prev)
@@ -136,6 +213,12 @@ local function layout(self)
   place(self, self.close, L.close)
   gui.set_enabled(self.column, L.column ~= nil)
   if L.column then place(self, self.column, L.column) end
+  -- .wt-rope: the wide frame's velvet rope (::before, 80.37% of the rope's width, aspect 1.2427).
+  local rr = L.rope
+  local rw = rr.w * 0.8037
+  local wide = p.aspect > 1
+  gui.set_enabled(self.rope, wide)
+  if wide then place(self, self.rope, { x = rr.x + (rr.w - rw) / 2, y = rr.y, w = rw, h = rw / 1.2427 }) end
   -- The plaque's text scrolls inside a clipping box (.wt-plaque p overflow-y: auto).
   place(self, self.clip, L.text)
   local b = L.body_font / BODY_PX
@@ -149,15 +232,44 @@ local function layout(self)
   gui.set_enabled(self.more, self.body_h - L.text.h - self.scroll > 2)
   local mw = math.max(16, math.min(0.054 * self.W, 27))
   place(self, self.more, { x = L.plaque.x + L.plaque.w * (1 - 0.095) - mw, y = L.plaque.y + L.plaque.h * 0.95 - mw * 55 / 81, w = mw, h = mw * 55 / 81 })
-  -- Shop print and Get wallpaper (.wt-actions), when the piece has them.
-  local x = self.W / 2 - (#self.links * 132 + (#self.links - 1) * 10) / 2
-  for i, link in ipairs(self.buttons) do
-    gui.set_enabled(link.node, i <= #self.links)
-    if i <= #self.links then
-      place(self, link.node, { x = x + (i - 1) * 142, y = L.actions_y, w = 132, h = 36 })
-      gui.set_text(link.label, self.links[i].label)
+  -- .wt-actions: centred in the content box, 10 px apart; each button pulses to 103.5% (button-pulse).
+  local bx = self.col_x + (C - total) / 2
+  local hits = { ("close:%.1f,%.1f,%.1f,%.1f"):format(L.close.x, L.close.y, L.close.w, L.close.h),
+    ("prev:%.1f,%.1f,%.1f,%.1f"):format(L.prev.x, L.prev.y, L.prev.w, L.prev.h),
+    ("next:%.1f,%.1f,%.1f,%.1f"):format(L.next.x, L.next.y, L.next.w, L.next.h) }
+  for i, b in ipairs(self.buttons) do
+    local on = i <= #self.links
+    gui.set_enabled(b.group, on)
+    if on then
+      local r = { x = bx, y = L.actions_y, w = widths[i], h = bs.h }
+      b.rect = r
+      gui.set_position(b.group, vmath.vector3(r.x + r.w / 2, -(r.y + r.h / 2), 0))
+      gui.set_size(b.pill, vmath.vector3(r.w * 3, r.h * 3, 0))
+      gui.set_color(b.pill, self.links[i].label == "Shop print" and ORANGE or LIGHT_PINK)
+      local icon = 1.25 * bs.font
+      local label = self.links[i].label:upper()
+      local tw = text_width(self, label, bs.font)
+      local x0 = -r.w / 2
+      if self.links[i].label == "Shop print" then
+        gui.set_enabled(b.icon, true)
+        gui.set_position(b.icon, vmath.vector3(x0 + bs.pad_x + icon / 2, 0, 0))
+        gui.set_size(b.icon, vmath.vector3(icon, icon * 102 / 114, 0))
+        x0 = x0 + bs.pad_x + icon + 8
+      else
+        gui.set_enabled(b.icon, false)
+        x0 = x0 + bs.pad_x
+      end
+      gui.set_text(b.label, label)
+      gui.set_scale(b.label, vmath.vector3(bs.font / UI_PX, bs.font / UI_PX, 1))
+      gui.set_position(b.label, vmath.vector3(x0 + tw / 2, 0, 0))
+      hits[#hits + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(label == "SHOP PRINT" and "shop" or "wallpaper", r.x, r.y, r.w, r.h)
+      bx = bx + r.w + bs.gap
     end
   end
+  probe(("TM_VIEWER title lines=%d text=%q"):format(self.title_lines, (gui.get_text(self.title):gsub("\n", "\\n"))))
+  probe(("TM_VIEWER hits frame=%.1f,%.1f,%.1f,%.1f plaque=%.1f,%.1f,%.1f,%.1f column=%d %s"):format(
+    L.frame.x, L.frame.y, L.frame.w, L.frame.h, L.plaque.x, L.plaque.y, L.plaque.w, L.plaque.h,
+    L.column and 1 or 0, table.concat(hits, " ")))
 end
 
 local function cancel_anims(self, slot)
@@ -173,6 +285,8 @@ local function snap_active(self)
   place_frame(self, self.slot)
   gui.set_alpha(self.frames[self.slot], 1)
   gui.set_alpha(self.shadows[self.slot], SHADOW_ALPHA)
+  gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
+  gui.set_enabled(self.shadows[self.slot], self.textures[self.slot] ~= nil)
 end
 
 -- Settles a running slide: the outgoing node is hidden and its texture released. gen guards a step
@@ -199,7 +313,18 @@ local function show_image(self, gen, body, slot)
   self.textures[slot] = name
   gui.set_texture(self.frames[slot], name)
   gui.set_enabled(self.frames[slot], true)
-  probe(("TM_VIEWER image %dx%d"):format(img.width, img.height))
+  gui.set_enabled(self.shadows[slot], true)
+  gui.set_alpha(self.shadows[slot], SHADOW_ALPHA)
+  probe(("TM_VIEWER image %s %dx%d %.0fms"):format(self.piece and self.piece.id or "?", img.width, img.height,
+    (socket.gettime() - (self.shown_at or socket.gettime())) * 1000))
+end
+
+-- A request the viewer started but no longer needs (the wall or a picture) is cancelled on close: a
+-- prefetch to a piece the fixture server does not have otherwise becomes a late 404 after the dialog.
+local function cancel_requests(self)
+  for url in pairs(self.prefetches or {}) do pcall(http.cancel, url) end
+  self.prefetches = {}
+  if self.image_url then pcall(http.cancel, self.image_url); self.image_url = nil end
 end
 
 -- Walkthrough.tsx:130: the pieces either side, next then previous, wrapping. They are fetched now so the
@@ -213,6 +338,7 @@ local function prefetch(self)
     local url = p and type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"])
     if url then
       http.request(url, "GET", function() end)
+      self.prefetches[url] = true
       ids[#ids + 1] = p.id
     end
   end
@@ -237,15 +363,16 @@ local function slide_in(self, old_slot, dir, gen)
   local active, a_shadow = self.frames[self.slot], self.shadows[self.slot]
   local out, o_shadow = self.frames[old_slot], self.shadows[old_slot]
   local f = self.L.frame
-  local sx, sy = f.x - SHADOW_MARGIN, self.H - (f.y - SHADOW_MARGIN + SHADOW_DY)
+  local sx, sy = f.x - SHADOW_MARGIN, -(f.y - SHADOW_MARGIN + SHADOW_DY)
   -- The shadow of the incoming piece is the frame's rect with the fixed margin around it.
-  local ax, ay = f.x + s.from, self.H - f.y
+  local ax, ay = f.x + s.from, -f.y
   gui.set_position(active, vmath.vector3(ax, ay, 0))
   gui.set_position(a_shadow, vmath.vector3(sx + s.from, sy, 0))
   gui.set_alpha(active, 0)
   gui.set_alpha(a_shadow, 0)
-  gui.set_enabled(active, true)
-  gui.set_enabled(a_shadow, true)
+  -- The incoming frame stays hidden until its own texture arrives (H2-15's white block).
+  gui.set_enabled(active, self.textures[self.slot] ~= nil)
+  gui.set_enabled(a_shadow, self.textures[self.slot] ~= nil)
   gui.set_enabled(out, true)
   gui.set_enabled(o_shadow, true)
   local ox, osx = gui.get_position(out).x, gui.get_position(o_shadow).x
@@ -269,11 +396,12 @@ local function show(self, p, dir)
   local slide = dir ~= nil
   if slide then self.slot = 3 - old_slot else self.slot = self.slot or 1 end
   self.piece, self.scroll, self.gen, self.loading = p, 0, (self.gen or 0) + 1, false
+  self.shown_at = socket.gettime()
   gui.set_enabled(self.loading_text, false)
   set_content(self, true)
   -- The page collapses runs of white space, line breaks included (white-space: normal).
   local function collapse(s) return (tostring(s or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
-  gui.set_text(self.title, collapse(p.title))
+  self.title_text = collapse(p.title)
   gui.set_text(self.body, collapse(p.description))
   self.links = {}
   if type(p.shopUrl) == "string" and p.shopUrl ~= "" then self.links[#self.links + 1] = { label = "Shop print", url = p.shopUrl } end
@@ -283,7 +411,11 @@ local function show(self, p, dir)
   local gen = self.gen
   if p.url then
     local slot = self.slot
-    http.request(p.url, "GET", function(_, _, r) show_image(self, gen, r.status == 200 and r.response or nil, slot) end)
+    self.image_url = p.url
+    http.request(p.url, "GET", function(_, _, r)
+      if self.image_url == p.url then self.image_url = nil end
+      show_image(self, gen, r.status == 200 and r.response or nil, slot)
+    end)
   end
   if slide then
     self.old_slot = old_slot
@@ -296,11 +428,14 @@ local function show(self, p, dir)
     place_frame(self, self.slot)
     gui.set_alpha(self.frames[self.slot], 1)
     gui.set_alpha(self.shadows[self.slot], SHADOW_ALPHA)
-    -- The opening piece waits for its texture; a box node with none draws nothing.
-    gui.set_enabled(self.frames[self.slot], true)
+    -- The piece waits for its texture; a box node with none draws a white rectangle (H2-15).
+    gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
+    gui.set_enabled(self.shadows[self.slot], self.textures[self.slot] ~= nil)
   end
   report(self, p)
-  prefetch(self)
+  -- Prefetch once the piece has been up for a moment: a viewer closed at once (a smoke tap) does not
+  -- fire requests for the pieces either side, which is also kinder to the artist's server.
+  self.prefetch_pending, self.prefetch_at = true, socket.gettime() + 0.8
   announce(self, Viewer.announcement(p))
   probe("TM_VIEWER show " .. tostring(p.id))
 end
@@ -315,16 +450,81 @@ local function show_loading(self)
   self.loading = true
   self.gen = (self.gen or 0) + 1
   set_content(self, false)
+  for i = 1, 2 do
+    gui.set_enabled(self.frames[i], false)
+    gui.set_enabled(self.shadows[i], false)
+    release_texture(self, i)
+  end
   gui.set_enabled(self.loading_text, true)
   layout(self)
   probe("TM_VIEWER loading")
 end
 
+-- Walkthrough's motion.div: a spring fade and scale (0.95 -> 1) over 0.4 s, and 1 -> 1.05 out.
+local function finish_close(self)
+  self.loading, self.closing = false, false
+  cancel_requests(self)
+  self.gen = (self.gen or 0) + 1
+  for i = 1, 2 do
+    cancel_anims(self, i)
+    release_texture(self, i)
+    gui.set_enabled(self.frames[i], false)
+    gui.set_enabled(self.shadows[i], false)
+  end
+  gui.set_enabled(self.loading_text, false)
+  self.anim_scale, self.anim_alpha = 1, 0
+  apply_sheet(self)
+  set_visible(self, false)
+  Overlays.set("viewer", false)
+  msg.post(".", "release_input_focus")
+  probe("TM_VIEWER close")
+end
+
+local function update_anim(self, dt)
+  if not self.anim_dur then return end
+  self.anim_t = self.anim_t + dt
+  local x = math.min(1, self.anim_t / self.anim_dur)
+  local e = 1 - (1 - x) ^ 3
+  if self.anim_close then
+    self.anim_scale = self.anim_from_scale + (1.05 - self.anim_from_scale) * e
+    self.anim_alpha = self.anim_from_alpha * (1 - e)
+  else
+    self.anim_scale = self.anim_from_scale + (1 - self.anim_from_scale) * e
+    self.anim_alpha = self.anim_from_alpha + (1 - self.anim_from_alpha) * e
+  end
+  apply_sheet(self)
+  if x < 1 then return end
+  self.anim_dur = nil
+  if self.anim_close then
+    probe(("TM_VIEWER anim close done %.3f"):format(socket.gettime() - (self.anim_at or socket.gettime())))
+    finish_close(self)
+  else
+    self.anim_scale, self.anim_alpha = 1, 1
+    apply_sheet(self)
+    probe(("TM_VIEWER anim open done %.3f"):format(socket.gettime() - (self.anim_at or socket.gettime())))
+  end
+end
+
 local function open(self, m)
   self.open, self.wall, self.index, self.loading = true, nil, nil, false
-  self.reported_id = nil
+  self.reported_id, self.closing = nil, false
+  -- The open animation starts as the dialog mounts, over the loading line too.
+  self.anim_t, self.anim_dur, self.anim_close = 0, 0.4, false
+  self.anim_from_scale, self.anim_from_alpha = 0.95, 0
+  self.anim_scale, self.anim_alpha = 0.95, 0
+  local S = Screen.live()
+  self.S, self.cs, self.W, self.H = S, S.css, S.css_w, S.css_h
+  gui.set_enabled(self.sheet, true)
+  apply_sheet(self)
+  self.anim_at = socket.gettime()
+  probe("TM_VIEWER anim open")
   Overlays.set("viewer", true)
   set_visible(self, true)
+  -- Nothing textured yet: a box node with no texture would draw white (H2-15).
+  for i = 1, 2 do
+    gui.set_enabled(self.frames[i], false)
+    gui.set_enabled(self.shadows[i], false)
+  end
   msg.post(".", "acquire_input_focus")
   local tapped = { id = m.piece_id, title = m.title, description = m.description, url = m.url,
     aspect = m.aspect or 821 / 1160, artist_id = m.artist_id }
@@ -344,8 +544,8 @@ local function open(self, m)
     local ok, data = pcall(json.decode, r.response or "")
     local list = r.status == 200 and ok and type(data) == "table" and Viewer.ordered(data.pieces) or {}
     if #list == 0 then
-      probe("TM_VIEWER wall fallback")
-      show(self, tapped)
+      -- pieces.ts throws and Walkthrough.tsx leaves `pieces` null: the web keeps the loading line.
+      probe("TM_VIEWER wall waiting")
       return
     end
     self.wall = list
@@ -357,18 +557,18 @@ local function open(self, m)
 end
 
 local function close(self)
-  self.open, self.loading = false, false
-  Overlays.set("viewer", false)
+  if self.closing or not self.open then return end
+  cancel_requests(self)
+  self.open, self.closing = false, true
   self.gen = (self.gen or 0) + 1
   if self.old_slot then finish_slide(self) end
-  for i = 1, 2 do
-    cancel_anims(self, i)
-    release_texture(self, i)
-  end
-  gui.set_enabled(self.loading_text, false)
-  set_visible(self, false)
-  msg.post(".", "release_input_focus")
-  probe("TM_VIEWER close")
+  self.prefetch_pending = false
+  -- The web's exit: opacity 1 -> 0 and scale 1 -> 1.05 over the same 0.4 s spring; the pieces are
+  -- released only once it has finished.
+  self.anim_t, self.anim_dur, self.anim_close = 0, 0.4, true
+  self.anim_from_scale, self.anim_from_alpha = self.anim_scale or 1, self.anim_alpha or 1
+  self.anim_at = socket.gettime()
+  probe("TM_VIEWER anim close")
 end
 
 local function step(self, dir)
@@ -387,21 +587,31 @@ function init(self)
   self.nodes = {}
   self.textures = {}
   self.walls = {}
+  self.prefetches = {}
   self.slot = 1
+  -- The sheet holds every node in CSS pixels: one local unit is one CSS pixel (Screen.css at layout).
+  self.sheet = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  gui.set_pivot(self.sheet, gui.PIVOT_NW)
+  gui.set_inherit_alpha(self.sheet, true)
   self.backdrop = box(self, "backdrop", "viewer-backdrop")
+  self.rope = box(self, "backdrop", "rope")
   self.column = box(self, "ui", "pedestal")
-  self.shadows = { box(self, "ui", "frame-shadow"), box(self, "ui", "frame-shadow") }
+  self.shadows = { box(self, "backdrop", "frame-shadow-ring"), box(self, "backdrop", "frame-shadow-ring") }
   for _, n in ipairs(self.shadows) do
     gui.set_slice9(n, vmath.vector4(SHADOW_SLICE, SHADOW_SLICE, SHADOW_SLICE, SHADOW_SLICE))
     gui.set_alpha(n, SHADOW_ALPHA)
+    gui.set_enabled(n, false)
   end
   self.frames = { box(self), box(self) }
+  gui.set_enabled(self.frames[1], false)
+  gui.set_enabled(self.frames[2], false)
   self.no_photos = box(self, "ui", "no-photos")
   self.plaque = box(self, "ui", "plaque")
   self.clip = box(self)
   gui.set_clipping_mode(self.clip, gui.CLIPPING_MODE_STENCIL)
   gui.set_clipping_visible(self.clip, false)
-  self.body = text(self, "body", INK, self.clip)
+  -- The plaque's text uses the viewer-only Sniglet copy with the web's symbol/emoji fallbacks (H2-27).
+  self.body = text(self, "viewer-body", INK, self.clip)
   gui.set_pivot(self.body, gui.PIVOT_N)
   gui.set_alpha(self.body, 1)
   self.more = box(self, "ui", "more")
@@ -434,18 +644,30 @@ function init(self)
   self.next = box(self, "ui", "arrow")
   self.close = box(self, "ui", "close")
   self.content = { self.title, self.no_photos, self.plaque, self.clip, self.body, self.more, self.prev, self.next,
-    self.column, self.frames[1], self.frames[2], self.shadows[1], self.shadows[2] }
+    self.column, self.rope }
+  -- .wt-actions buttons: an invisible pulse group, the pill ground (sliced 20 px corners), the basket
+  -- and the label, as the web's .button.secondary / .button.
   self.buttons = {}
   for i = 1, 2 do
-    local node = box(self, "ui", "panel")
-    gui.set_slice9(node, vmath.vector4(18, 18, 18, 18))
-    local label = text(self, "ui", PINK, node)
+    local group = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+    gui.set_pivot(group, gui.PIVOT_CENTER)
+    gui.set_parent(group, self.sheet)
+    gui.set_inherit_alpha(group, true)
+    self.nodes[#self.nodes + 1] = group
+    local pill = box(self, "backdrop", "button")
+    gui.set_pivot(pill, gui.PIVOT_CENTER)
+    gui.set_parent(pill, group)
+    gui.set_slice9(pill, vmath.vector4(60, 60, 60, 60))
+    gui.set_scale(pill, vmath.vector3(1 / 3, 1 / 3, 1))
+    local icon = box(self, "backdrop", "basket")
+    gui.set_pivot(icon, gui.PIVOT_CENTER)
+    gui.set_parent(icon, group)
+    local label = text(self, "ui", INK, group)
     gui.set_pivot(label, gui.PIVOT_CENTER)
     gui.set_line_break(label, false)
-    gui.set_position(label, vmath.vector3(66, -18, 0))
-    gui.set_scale(label, vmath.vector3(14 / 32, 14 / 32, 1))
-    self.buttons[i] = { node = node, label = label }
-    self.content[#self.content + 1] = node
+    self.buttons[i] = { group = group, pill = pill, icon = icon, label = label }
+    self.content[#self.content + 1] = group
+    gui.animate(group, "scale", vmath.vector3(1.035, 1.035, 1), gui.EASING_INOUTSINE, 1.2, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
   end
   self.links = {}
   if html5 then html5.run(LIVE_JS) end
@@ -456,8 +678,15 @@ function final(self)
   for i = 1, 2 do release_texture(self, i) end
 end
 
-function update(self)
-  if self.open and (gui.get_width() ~= self.W or gui.get_height() ~= self.H) then layout(self) end
+function update(self, dt)
+  update_anim(self, dt)
+  if not self.open then return end
+  if self.prefetch_pending and socket.gettime() >= self.prefetch_at then
+    self.prefetch_pending = false
+    prefetch(self)
+  end
+  local S = Screen.live()
+  if S.css_w ~= self.W or S.css_h ~= self.H or S.css ~= self.cs then layout(self) end
 end
 
 function on_message(self, message_id, message)
@@ -465,32 +694,42 @@ function on_message(self, message_id, message)
 end
 
 function on_input(self, action_id, action)
-  if not self.open then return false end
+  if not self.open or self.closing then return false end
   if action_id == BACK and action.pressed then close(self)
   elseif action_id == LEFT and action.pressed then step(self, -1)
   elseif action_id == RIGHT and action.pressed then step(self, 1)
   elseif action_id == PRESS then
+    -- The CSS point of the press (D2-1). Defold's stretched action.x/action.y are the window at 390x844
+    -- (y up from the bottom), so CSS is action.x * frame CSS width / 390 and the same fraction of the
+    -- height. Unlike Screen.press this stays right while the quality governor changes the canvas backing
+    -- ratio: action.* and the frame's CSS size both keep their scale.
+    local x = (action.x or 0) * self.S.css_w / 390
+    local y = self.S.css_h - (action.y or 0) * self.S.css_h / 844
     -- The settings button stays usable above the viewer (the web keeps its corner buttons).
-    if action.x > self.W - 64 and action.y > self.H - 64 then return false end
+    if x > self.W - 64 and y < 64 then return false end
     if action.pressed then
       self.swipe_from = nil
-      self.drag_y = action.y
+      self.drag_y = y
       if gui.pick_node(self.close, action.x, action.y) then close(self)
-      elseif gui.pick_node(self.prev, action.x, action.y) then step(self, -1)
-      elseif gui.pick_node(self.next, action.x, action.y) then step(self, 1)
+      elseif in_rect(self.L.prev, x, y) then step(self, -1)
+      elseif in_rect(self.L.next, x, y) then step(self, 1)
       else
-        local hit = false
+        local opened = false
         for i, b in ipairs(self.buttons) do
-          if i <= #self.links and inside(self, b.node, action) then hit = true; sys.open_url(self.links[i].url) end
+          local r = b.rect
+          if i <= #self.links and r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then
+            opened = true
+            sys.open_url(self.links[i].url)
+          end
         end
-        if not hit then self.swipe_from = { x = action.x, y = action.y, t = socket.gettime() } end
+        if not opened then self.swipe_from = { x = x, y = y, t = socket.gettime() } end
       end
     elseif action.released then
       self.drag_y = nil
       local from = self.swipe_from
       self.swipe_from = nil
       if from then
-        local dx, dy = action.x - from.x, action.y - from.y
+        local dx, dy = x - from.x, y - from.y
         local dir = Viewer.swipe(dx, dy, self.W, dx / math.max(1, (socket.gettime() - from.t) * 1000))
         if dir ~= 0 then
           probe(("TM_VIEWER swipe dir=%d dx=%.1f"):format(dir, dx))
@@ -501,9 +740,10 @@ function on_input(self, action_id, action)
       end
     end
   elseif action_id == nil and self.drag_y and self.L and gui.pick_node(self.clip, action.x, action.y) then
-    -- Dragging the plaque scrolls its text.
-    self.scroll = (self.scroll or 0) + (action.y - self.drag_y)
-    self.drag_y = action.y
+    -- Dragging the plaque scrolls its text (CSS px).
+    local y = self.S.css_h - (action.y or 0) * self.S.css_h / 844
+    self.scroll = (self.scroll or 0) + (y - self.drag_y)
+    self.drag_y = y
     layout(self)
   end
   return true

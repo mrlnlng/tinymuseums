@@ -1,3 +1,18 @@
 images {
   image: "/assets/ui/viewer-backdrop.png"
 }
+images {
+  image: "/assets/ui/viewer-backdrop-wide.png"
+}
+images {
+  image: "/assets/ui/frame-shadow-ring.png"
+}
+images {
+  image: "/assets/ui/button.png"
+}
+images {
+  image: "/assets/ui/rope.png"
+}
+images {
+  image: "/assets/ui/basket.png"
+}

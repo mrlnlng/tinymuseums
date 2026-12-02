@@ -11,6 +11,7 @@ local Site = require "main.site"
 local Account = require "main.account"
 local Overlays = require "lua.overlays"
 local Note = require "main.gui.guestboard_note"
+local Screen = require "lua.screen"
 
 local AUDIO, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/economy#economy"
 local PRESS, BACK, LEFT, RIGHT = hash("press"), hash("back"), hash("left"), hash("right")
@@ -33,9 +34,11 @@ end
 -- Nodes ---------------------------------------------------------------------------------------------
 
 local box, text, width_of, put_text = Note.box, Note.text, Note.width_of, Note.put_text
-local function put(self, n, r, ox, oy) Note.put(self.H, n, r, ox, oy) end
+-- The board is drawn in CSS px inside a root node scaled from the 390x844 design to the frame
+-- (lua/screen.lua), so a note's local y is -CSS y (H = 0 below).
+local function put(self, n, r, ox, oy) Note.put(0, n, r, ox, oy) end
 local new_note, hide_note = Note.new, Note.hide
-local function show_note(self, n, r, note, opts) Note.show(self.H, self.L.stage.w, n, r, note, opts) end
+local function show_note(self, n, r, note, opts) Note.show(0, self.L.stage.w, n, r, note, opts) end
 
 local function new_button(parent, label)
   local b = { node = box(parent, "economy", "pill") }
@@ -71,10 +74,20 @@ local function place_fields(self, r, reset, focus)
   local L = G.note(r, self.L.stage.w, G.message_length(self.draft.message))
   local m, n = L.message, L.name
   local name_px = math.max(16, L.name_font)
-  html5.run(TextInput.place_js("tm-gb", FIELDS, {
-    message = { x = m.x, y = m.y - (self.lift or 0), w = m.w, h = m.h, px = math.max(16, L.message_font), line_height = "1.355", color = "#000", weight = "400" },
-    name = { x = n.x, y = n.y - (name_px - L.name_font) * 1.2 - (self.lift or 0), w = n.w, h = name_px * 1.2, px = name_px, line_height = "1.2", color = "#6e5a70", weight = "600" },
-  }, reset, focus and "message" or nil))
+  -- lua/text_input.lua places the page's fields from GUI design rects (x from the design card's left,
+  -- y down from its top). This board is laid out in CSS px, so convert: x = left + css * css_scale;
+  -- y (down from the frame's top) becomes the design y the field module expects.
+  local S, cs = self.S, self.cs
+  local function box(css, px)
+    -- lua/text_input.lua maps (x, 844 - y) through the frame: x is the design x, y is down from the
+    -- 844-tall design card's top. That is css * css_scale - oy/k (the frame's top offset), not the GUI y.
+    return { x = S.left + css.x * cs, y = css.y * cs - S.oy / S.k, w = css.w * cs, h = css.h * cs, px = px * cs }
+  end
+  local mb = box({ x = m.x, y = m.y - (self.lift or 0), w = m.w, h = m.h }, math.max(16, L.message_font))
+  mb.line_height, mb.color, mb.weight = "1.355", "#000", "400"
+  local nb = box({ x = n.x, y = n.y - (name_px - L.name_font) * 1.2 - (self.lift or 0), w = n.w, h = name_px * 1.2 }, name_px)
+  nb.line_height, nb.color, nb.weight = "1.2", "#6e5a70", "600"
+  html5.run(TextInput.place_js("tm-gb", FIELDS, { message = mb, name = nb }, reset, focus and "message" or nil))
 end
 
 local function hide_fields() html5.run(TextInput.hide_js("tm-gb", FIELDS)) end
@@ -101,9 +114,9 @@ local function render(self)
   gui.set_enabled(self.heading, s == "board")
   gui.set_enabled(self.intro, s == "board")
   gui.set_enabled(self.reminder, s == "compose")
-  put_text(self.heading, L.heading.x + L.heading.w / 2, self.H - L.heading.y, L.heading.w * 2, L.heading_font, G.HEADING:upper())
-  put_text(self.intro, L.intro.x + L.intro.w / 2, self.H - L.intro.y, L.intro.w, L.intro_font, G.INTRO, 1.395 / 1.3)
-  put_text(self.reminder, L.reminder.x + L.reminder.w / 2, self.H - L.reminder.y, L.reminder.w, L.reminder_font, G.REMINDER, 1.38 / 1.3)
+  put_text(self.heading, L.heading.x + L.heading.w / 2, -L.heading.y, L.heading.w * 2, L.heading_font, G.HEADING:upper())
+  put_text(self.intro, L.intro.x + L.intro.w / 2, -L.intro.y, L.intro.w, L.intro_font, G.INTRO, 1.395 / 1.3)
+  put_text(self.reminder, L.reminder.x + L.reminder.w / 2, -L.reminder.y, L.reminder.w, L.reminder_font, G.REMINDER, 1.38 / 1.3)
   for i, n in ipairs(self.pins) do
     if s == "board" and list[i] then show_note(self, n, L.pins[i], list[i]) else hide_note(n) end
   end
@@ -161,6 +174,19 @@ local function render(self)
     gui.set_alpha(self.next, self.index < count and 1 or 0.3)
   end
   if s ~= "compose" and html5 then hide_fields() end
+  -- The screen's tap targets in CSS px, for scripts/lab-views.mjs.
+  local hits = {}
+  local function add(name, r) if r then hits[#hits + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(name, r.x, r.y, r.w, r.h) end end
+  if s == "board" then
+    add("add", L.add); add("board", L.board_whole)
+    for i, r in ipairs(L.pins) do if list[i] then add("pin" .. i, r) end end
+  elseif s == "compose" then
+    add("foot", L.foot); add("held", L.held_compose); add("board", L.board_close)
+  else
+    add("foot", L.foot); add("prev", L.prev); add("next", L.next)
+  end
+  probe("TM_GB screen " .. s)
+  probe(("TM_GB hits %s %s"):format(s, table.concat(hits, " ")))
 end
 
 -- Notes over the network ------------------------------------------------------------------------------
@@ -215,9 +241,22 @@ end
 
 -- Open, close, screens --------------------------------------------------------------------------------
 
+local function sync(self)
+  local S = Screen.live()
+  local sig = ("%.2f %.2f %.4f"):format(S.css_w, S.css_h, S.css)
+  if sig == self.screen_sig then return false end
+  self.screen_sig, self.S, self.cs, self.W, self.H = sig, S, S.css, S.css_w, S.css_h
+  probe(("TM_GB screen %.1fx%.1f css=%.4f"):format(S.css_w, S.css_h, S.css))
+  return true
+end
+
 local function layout(self)
-  self.W, self.H = gui.get_width(), gui.get_height()
+  local S = self.S
   self.L = G.layout(self.W, self.H)
+  -- The root is the frame's top-left, scaled so one local unit is one CSS pixel: the board fills the
+  -- frame (its 9:16 stage centred in it) instead of a phone column over the live hall (D2-4).
+  gui.set_scale(self.root, vmath.vector3(self.cs, self.cs, 1))
+  gui.set_position(self.root, vmath.vector3(S.left, S.top + (self.lift or 0), 0))
   put(self, self.bg, { x = 0, y = 0, w = self.W, h = 2 * self.H }) -- reaches below the screen for the keyboard lift
   put(self, self.cover, { x = 0, y = 0, w = self.W, h = self.H })
 end
@@ -237,6 +276,7 @@ local function open(self)
   if self.open then return end
   self.open, self.screen, self.error = true, "board", nil
   Overlays.set("guestboard", true)
+  sync(self)
   layout(self)
   load_board(self)
   gui.set_enabled(self.root, true)
@@ -259,6 +299,7 @@ local function close(self)
   gui.animate(self.root, "color.w", 0, gui.EASING_INOUTSINE, 0.22, 0, function()
     if self.open then return end
     gui.set_enabled(self.root, false)
+    probe("TM_GB screen closed")
     -- The board's art is only kept while it is open.
     if self.board_ready then gui.delete_texture("gboard") end
     self.board_ready = nil
@@ -358,7 +399,7 @@ function update(self, dt)
     if self.account ~= Account.version then self.account = Account.version; self.net:set_member(nil, Account.token) end
   end
   if not self.open then return end
-  if gui.get_width() ~= self.W or gui.get_height() ~= self.H then layout(self) render(self) end
+  if sync(self) then layout(self) render(self) end
   -- refreshInterval: the first page again every 30 s while the board is open.
   self.refresh_left = self.refresh_left - dt
   if self.refresh_left <= 0 then self.refresh_left = G.REFRESH; load_page(self, nil, #self.pages > 0) end
@@ -383,7 +424,7 @@ function update(self, dt)
   end
   if lift ~= (self.lift or 0) then
     self.lift = lift
-    gui.set_position(self.root, vmath.vector3(0, lift, 0))
+    gui.set_position(self.root, vmath.vector3(self.S.left, self.S.top + lift, 0))
     if self.screen == "compose" and html5 then place_fields(self, self.L.held_compose, false, false) end
     probe("TM_GB lift " .. lift)
   end
@@ -401,11 +442,16 @@ function on_message(self, message_id)
   if message_id == hash("open") then open(self) end
 end
 
-local function hit(self, n, action) return gui.is_enabled(n) and gui.pick_node(n, action.x, action.y) end
+-- The press in CSS px (the units every rect here is laid out in), through the one fit conversion.
+local function css_at(self, action)
+  -- Stretched action.x/y are the window at 390x844 (y up from the bottom); CSS is the same fraction of
+  -- the frame's CSS size. Screen.press' live fit can lag a quality-governor ratio change by a frame.
+  return (action.x or 0) * self.S.css_w / 390, self.S.css_h - (action.y or 0) * self.S.css_h / 844
+end
 
 local function in_rect(self, r, action)
-  local y = self.H - action.y
-  return action.x >= r.x and action.x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+  local x, y = css_at(self, action)
+  return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
 end
 
 -- An installed app's typing, as lua/text_input.lua edit() names it.
@@ -432,13 +478,14 @@ function on_input(self, action_id, action)
       if G.can_publish(self.draft) then publish(self) end
     else render(self) end
   elseif action_id == PRESS then
-    if action.pressed then self.press_x, self.press_y = action.x, action.y end
+    if action.pressed then self.press_x, self.press_y = css_at(self, action) end
     if s == "read" and self.press_x and not action.pressed and not action.released and in_rect(self, { x = 0, y = self.L.stage.y + 0.3875 * self.L.stage.h, w = self.W, h = 0.386 * self.L.stage.h }, { x = self.press_x, y = self.press_y }) then
-      self.drag_dx = action.x - self.press_x
+      local cx = css_at(self, action)
+      self.drag_dx = cx - self.press_x
       render(self)
     end
     if not action.released then return true end
-    local dragged = self.press_x and math.abs(action.x - self.press_x) > 8
+    local dragged = self.press_x and math.abs(select(1, css_at(self, action)) - self.press_x) > 8
     if s == "read" and self.drag_dx then
       local count = #notes(self)
       local to = G.snap(self.index, self.drag_dx, self.L.slide, count)
@@ -448,14 +495,14 @@ function on_input(self, action_id, action)
       if dragged then return true end
     end
     if s == "board" then
-      for i, n in ipairs(self.pins) do
-        if hit(self, n.edge, action) then to_read(self, i) return true end
+      for i = 1, #self.pins do
+        if self.L.pins[i] and in_rect(self, self.L.pins[i], action) then to_read(self, i) return true end
       end
-      if hit(self, self.add.node, action) then to_compose(self)
+      if in_rect(self, self.L.add, action) then to_compose(self)
       elseif not in_rect(self, self.L.board_whole, action) then close(self) end
     elseif s == "compose" then
       local note = G.note(self.L.held_compose, self.L.stage.w, "short")
-      if hit(self, self.foot.node, action) then
+      if in_rect(self, self.L.foot, action) then
         if self.foot.enabled then publish(self) end
       elseif not html5 and in_rect(self, note.name, action) then
         self.focus = "name"; gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false); render(self)
@@ -465,7 +512,7 @@ function on_input(self, action_id, action)
         to_board(self)
       end
     else
-      if hit(self, self.foot.node, action) then to_board(self)
+      if in_rect(self, self.L.foot, action) then to_board(self)
       elseif in_rect(self, self.L.prev, action) then step(self, -1)
       elseif in_rect(self, self.L.next, action) then step(self, 1) end
     end

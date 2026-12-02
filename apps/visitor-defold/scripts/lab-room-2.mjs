@@ -238,11 +238,12 @@ try {
       const fm = /title=([\d.]+)\/([\d.]+) body=([\d.]+)\/([\d.]+) sig=([\d.]+) kicker=([\d.]+) quest=([\d.]+) sizes=(\S+)/.exec(sheetLine)
       const want = vp === 'd1080' ? { t: 32, tl: 33.6, b: 16, bl: 22.4, s: 30 } : { t: 24, tl: 25.2, b: vp === 'se' ? 14.25 : 14.82, bl: vp === 'se' ? 19.95 : 20.75, s: 24 }
       const close = (a, b, tol = 0.05) => Math.abs(a - b) <= tol
-      // The faces/line heights are the web's computed ones. The body's line count follows the body
-      // face's own metrics; it agrees on the phones and runs one line short at 1920.
-      const wantLines = vp === 'd1080' ? 5 : 7
+      // The faces/line heights are the web's computed ones, and the body's line count is the web's
+      // (6 at 1920, 7 on both phones): the bundled Sniglet is narrower than the web's, so the body
+      // carries tracking that puts the wrap back (R2-4).
+      const wantLines = vp === 'd1080' ? 6 : 7
       const gotLines = Number((fm?.[8] ?? '0,0').split(',')[1])
-      check(Boolean(fm) && close(+fm[1], want.t) && close(+fm[2], want.tl) && close(+fm[3], want.b) && close(+fm[4], want.bl) && close(+fm[5], want.s) && Math.abs(gotLines - wantLines) <= 1,
+      check(Boolean(fm) && close(+fm[1], want.t) && close(+fm[2], want.tl) && close(+fm[3], want.b) && close(+fm[4], want.bl) && close(+fm[5], want.s) && gotLines === wantLines,
         `the letter's faces and line heights match the web (${sheetLine?.replace('TM_SHEET ', '')})`)
       await page.screenshot({ path: join(out, `lab2-letter-${vp}.png`), scale: 'css' })
       await press(S.x + 16, S.y + 16); await page.waitForTimeout(400) // a tap outside the paper closes it

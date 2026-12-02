@@ -28,6 +28,7 @@ local Overlays = require "lua.overlays"
 local Carried = require "lua.hall_carried"
 local Sockets = require "lua.hall_sockets"
 local Input = require "lua.hall_input"
+local Wheel = require "lua.wheel"
 local Visit = require "lua.visit"
 local GuideTalk = require "lua.guide_talk"
 local Signs = require "lua.signs"
@@ -1034,6 +1035,12 @@ function update(self, dt)
   -- Museum.tsx isSuspended: no walking under the viewer, CoinFound, the board, a sheet or the games.
   local quiet = Overlays.any()
   if quiet ~= t.suspended then t:set_suspended(quiet) end
+  -- TM WHEEL (D2-5/H2-25): the browser's real deltaY/deltaX for this frame, in CSS px. traversal.ts
+  -- maps CSS px (worldPerPixel is world/CSS px); t:wheel takes screen pixels, so scale by the display
+  -- ratio exactly as the old wheel action did. Applying the frame's total keeps the distance.
+  -- wheel_up/down carry no delta and are ignored on html5 (on_input), so nothing counts twice.
+  local wheel = Wheel.read()
+  if wheel ~= 0 then t:wheel(wheel * window.get_display_scale()) end
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
   if self.intro then
@@ -1339,7 +1346,8 @@ function on_input(self, action_id, action)
       end
     end
   elseif action_id == WHEEL_UP or action_id == WHEEL_DOWN then
-    if action.pressed then t:wheel((action_id == WHEEL_DOWN and 1 or -1) * Input.WHEEL_PX * window.get_display_scale()) end
+    -- On html5 the TM WHEEL accumulator above is the delta; this action is only the native fallback.
+    if not html5 and action.pressed then t:wheel((action_id == WHEEL_DOWN and 1 or -1) * Input.WHEEL_PX * window.get_display_scale()) end
   elseif action_id == nil then
     if not self.pointer.down then hover(self, action) end
     if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then

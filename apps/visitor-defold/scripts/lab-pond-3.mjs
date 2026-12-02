@@ -1,0 +1,255 @@
+// Pond stream S4 lab: the golden reveal (P2-7), the angler's pose, shadow and paw (P2-9), and Marlow's
+// shopkeeper hat/apron/rod, at 1920x1080 mouse, 375x667 touch and 390x844 touch. Test-hooks build only:
+// the checks read TM_ probes and the real screenshots. Inputs are real Playwright mouse/keyboard/touch;
+// the member's reel fixture returns a golden 9.4 cm trophy blobfish.
+// Usage: node scripts/lab-pond-3.mjs [bundle-dir] [out-dir]
+import { createServer } from 'node:http'
+import { readFile, mkdir } from 'node:fs/promises'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+import sharp from 'sharp'
+import { bootstrap, hallPage } from './fixture-hall.mjs'
+
+const app = fileURLToPath(new URL('..', import.meta.url))
+const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
+const out = process.argv[3] ?? join(app, 'out/lab-pond-3')
+await mkdir(out, { recursive: true })
+const VPS = {
+  d1080: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
+  se: { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
+  ph: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
+}
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg' }
+const ODDS = { tiers: { common: 0.6, uncommon: 0.3, rare: 0.07, legendary: 0.03 }, payouts: { common: 1.4, uncommon: 2.8, rare: 12, legendary: 24 } }
+const base = () => ({ pearls: 230, bait: { worm: 0, shrimp: 3, berry: 0, cupcake: 1 }, streak: 3, chain: { level: 0, pot: 0 }, lucky: 2, pity: 0,
+  wageredToday: 20, moon: 'other', ownsNet: true, odds: ODDS })
+const CATCH = { id: 'c-gold', species: 'blobfish', tier: 'legendary', variant: 'golden', sizeCm: 9.4, trophy: true, pearls: 60,
+  breakdown: { base: 40, size: 1.1, variant: 5, streak: 1.25 }, isNewSpecies: true, isNewVariant: true, personalBest: true }
+let pond = base(), ticket = null, castAt = 0
+let lookKind = 'bunny'
+const lookDoc = (kind) => ({ version: 3, doc: { character: { v: kind, at: 5 }, costume: { v: null, at: 5 }, bow: { v: null, at: 5 }, top: { v: null, at: 5 } } })
+const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+const reel = { catch: CATCH, treasure: null, special: null, keepsake: null, wagerWon: null, chainPaid: null, trophyCollected: false }
+async function route(req, res, path) {
+  const chunks = []
+  for await (const c of req) chunks.push(c)
+  const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString() || 'null') : null
+  if (path === '/api/bootstrap') return res.writeHead(200, { 'content-type': 'application/json' }).end(bootstrap())
+  if (path === '/api/hall') return res.writeHead(200, { 'content-type': 'application/json' }).end(hallPage(req.url))
+  if (path === '/api/me') return json(res, 200, { member: { id: 'm-1', email: 'a@b.c' } })
+  if (path === '/api/me/slots') return json(res, 200, { slots: { outfit: lookDoc(lookKind) } })
+  if (path === '/api/wallet') return json(res, 200, { balance: 5, items: ['character:cat', 'character:otter', 'character:bruce'], bait: {}, today: {} })
+  if (path === '/api/events') return res.writeHead(204).end()
+  if (path === '/api/pond/state') return json(res, 200, pond)
+  if (path === '/api/pond/cast') {
+    ticket = 't-' + Date.now(); castAt = Date.now()
+    return json(res, 200, { ticket, shadow: 'big', nibbles: 0, fight: 0, treasure: false, wager: null, state: pond })
+  }
+  if (path === '/api/pond/reel') {
+    if (!body || body.ticket !== ticket) return json(res, 400, { error: 'used_ticket' })
+    // The real route refuses a report sooner than 1.9 s after the cast reply.
+    if (Date.now() - castAt < 1900) return json(res, 400, { error: 'too_soon' })
+    ticket = null
+    return json(res, 200, { ...reel, state: pond })
+  }
+  if (path.startsWith('/api/')) return req.method === 'GET' ? res.writeHead(404).end() : json(res, 403, { error: 'forbidden' })
+  try {
+    const file = await readFile(join(root, normalize(path)))
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(file)
+  } catch { res.writeHead(404).end() }
+}
+const server = createServer((req, res) => {
+  let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname))
+  if (p.endsWith('/')) p += 'index.html'
+  return route(req, res, p)
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] })
+
+let failed = 0, passed = 0
+function check(ok, line) {
+  if (ok) passed++
+  else failed++
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`)
+  return ok
+}
+const clampRect = (r, W, H) => {
+  const x = Math.max(0, Math.min(W - 1, r.x)), y = Math.max(0, Math.min(H - 1, r.y))
+  return { x, y, w: Math.max(1, Math.min(W - x, r.w)), h: Math.max(1, Math.min(H - y, r.h)) }
+}
+// Mean RGB and a few colour counts inside a screenshot rect (CSS pixels; the shots are taken at scale css).
+async function sample(file, rect, kind) {
+  const img = sharp(file)
+  const { width, height } = await img.metadata()
+  const r = clampRect(rect, width, height)
+  const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  let n = 0, sr = 0, sg = 0, sb = 0, teal = 0, blue = 0, gold = 0
+  for (let y = Math.floor(r.y); y < Math.floor(r.y + r.h); y++) {
+    for (let x = Math.floor(r.x); x < Math.floor(r.x + r.w); x++) {
+      const at = (y * info.width + x) * info.channels
+      const R = data[at], G = data[at + 1], B = data[at + 2]
+      n++; sr += R; sg += G; sb += B
+      if (G >= 90 && B >= 90 && Math.abs(G - B) <= 30 && R < G - 20) teal++
+      if (B > G + 15 && G > R + 15 && B > 105) blue++
+      if (R > 170 && G > 85 && G < 200 && B < 125) gold++
+    }
+  }
+  return { n, r: sr / n, g: sg / n, b: sb / n, teal, blue, gold, ...r, iw: info.width, ih: info.height }
+}
+const lum = (p) => 0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b
+
+for (const [vp, opt] of Object.entries(VPS)) {
+  if (process.env.ONLY && process.env.ONLY !== vp) continue
+  const { width: W, height: H } = opt.viewport
+  const ctx = await browser.newContext(opt)
+  const page = await ctx.newPage()
+  const lines = []
+  page.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_')) { lines.push(t); if (process.env.DEBUG && /marlow pin/.test(t)) console.log('  ' + t) } })
+  page.on('pageerror', (e) => lines.push('PAGEERROR ' + String(e)))
+  const isTouch = Boolean(opt.hasTouch)
+  const cdp = isTouch ? await ctx.newCDPSession(page) : null
+  const frames = (n = 2) => page.evaluate((n) => new Promise((done) => {
+    const step = () => (n-- > 0 ? requestAnimationFrame(step) : done())
+    step()
+  }), n)
+  const waitLine = async (test, ms = 20000, from = 0) => {
+    const end = Date.now() + ms
+    for (;;) {
+      const hit = lines.find((l, i) => i >= from && (typeof test === 'string' ? l.startsWith(test) : test(l)))
+      if (hit || Date.now() > end) return hit
+      await page.waitForTimeout(100)
+    }
+  }
+  const latest = (re) => {
+    for (let i = lines.length - 1; i >= 0; i--) { const m = re.exec(lines[i]); if (m) return m }
+    return null
+  }
+  const shot = (name) => page.screenshot({ path: join(out, `${name}-${vp}.png`), scale: 'css' })
+  const touch = async (type, x, y) => {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] })
+  }
+  const down = async (x, y) => {
+    if (isTouch) await touch('touchStart', x, y)
+    else { await page.mouse.move(x, y); await page.mouse.down() }
+    await page.waitForTimeout(70)
+  }
+  const up = async (x, y) => {
+    if (isTouch) await touch('touchEnd', x, y)
+    else await page.mouse.up()
+    await frames(2)
+    await page.waitForTimeout(120)
+  }
+  const tap = async (x, y) => { await down(x, y); await up(x, y) }
+  lookKind = vp === 'se' ? 'cat' : vp === 'ph' ? 'otter' : 'bunny'
+  await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'domcontentloaded' })
+  await page.waitForTimeout(12000)
+  await page.evaluate(() => { window.__tmRoom = 'pond' })
+  check(await waitLine('TM_POND ready', 20000), `${vp}: the pond room starts`)
+  check(await waitLine('TM_POND loaded', 30000), `${vp}: the pond curtain lifts`)
+  check(await waitLine('TM_POND marlow outfit', 30000), `${vp}: Marlow's shopkeeper outfit reports`)
+
+  // P2-9: Marlow's hat, apron and rod. Stand at the bait shop deterministically (the room's own hook),
+  // then sample the figure as drawn.
+  await page.evaluate(() => { window.__tmPond = 'place 0.5,0' })
+  await page.waitForTimeout(1600)
+  let mb = null
+  for (let i = 0; i < 50 && !mb; i++) {
+    mb = latest(/TM_POND marlow box (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)/)
+    if (!mb) await page.waitForTimeout(100)
+  }
+  const outfit = latest(/TM_POND marlow outfit apron=(\w+) rod=(\w+) hat=(\w+)/)
+  check(Boolean(outfit), `${vp}: Marlow's outfit probe is present`)
+  if (outfit) check(outfit[1] === 'true' && outfit[2] === 'true' && outfit[3] === 'true',
+    `${vp}: Marlow wears apron=${outfit[1]} rod=${outfit[2]} hat=${outfit[3]}`)
+  let marlow = null
+  if (mb) {
+    const box = { x: +mb[1], y: +mb[2], w: +mb[3], h: +mb[4] }
+    marlow = await shot('marlow')
+    const px = await sample(join(out, `marlow-${vp}.png`), box)
+    check(px.teal >= 30, `${vp}: Marlow's apron is drawn (teal pixels ${px.teal}, box ${box.w.toFixed(0)}x${box.h.toFixed(0)})`)
+    check(px.blue >= 30, `${vp}: Marlow's hat is drawn (blue pixels ${px.blue})`)
+  } else {
+    check(false, `${vp}: Marlow's screen box is reported`)
+  }
+
+  // P2-9: the angler's own standing rig, floor shadow and paw over the rod.
+  await page.evaluate(() => { window.__tmPond = 'spot 1' })
+  check(await waitLine('TM_FISH open', 20000), `${vp}: the fishing view opens`)
+  const angler = latest(/TM_FISH angler (\S+) look=(\S+) frame=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) shadow=([\d.]+),([\d.]+) paw=(-?[\d.]+),(-?[\d.]+)/)
+  check(Boolean(angler), `${vp}: the angler probe is present`)
+  if (angler) {
+    const wantArt = vp === 'se' ? 'angler-cat' : vp === 'ph' ? 'angler-otter' : 'angler-bunny'
+    const wantKind = vp === 'se' ? 'cat' : vp === 'ph' ? 'otter' : 'bunny'
+    const wantAspect = { bunny: 1520 / 2214, cat: 1740 / 2145, otter: 1640 / 2180 }[wantKind]
+    check(angler[1] === wantArt, `${vp}: the angler is the visitor's baked standing rig (${angler[1]})`)
+    check(angler[2] === wantKind, `${vp}: the room sent look=${wantKind} (${angler[2]})`)
+    const frame = { x: +angler[3], y: +angler[4], w: +angler[5], h: +angler[6] }
+    // Angler.tsx draws the rig at the kind's own frame aspect in CSS pixels; a world-aspect division squashes it.
+    const ar = frame.w / frame.h
+    check(Math.abs(ar - wantAspect) < 0.02, `${vp}: the angler keeps the ${wantKind} rig aspect (${ar.toFixed(3)} vs ${wantAspect.toFixed(3)})`)
+    const sh = { w: +angler[7], h: +angler[8] }
+    await shot('angler')
+    // The feet cover the middle of the shadow, so measure the shadow alone: the test hook hides the
+    // angler, rod and hat for one frame and the same real draw call shows the floor shadow over grass.
+    await page.evaluate(() => { window.__tmFishShadowOnly = 1 })
+    await page.waitForTimeout(450)
+    await shot('angler-shadow')
+    const shadowRect = { x: frame.x + frame.w / 2 - sh.w / 2, y: frame.y + frame.h * 0.945 - sh.h / 2, w: sh.w, h: sh.h }
+    const right = shadowRect.x + shadowRect.w + 24 + shadowRect.w <= W
+    const control = { x: right ? shadowRect.x + shadowRect.w + 24 : Math.max(0, shadowRect.x - shadowRect.w - 24), y: shadowRect.y, w: shadowRect.w, h: shadowRect.h }
+    const sPx = await sample(join(out, `angler-shadow-${vp}.png`), shadowRect)
+    const cPx = await sample(join(out, `angler-shadow-${vp}.png`), control)
+    await page.evaluate(() => { window.__tmFishShadowOnly = 0 })
+    await page.waitForTimeout(250)
+    if (process.env.DEBUG) console.log('  angler', angler[0], 'shadowRect', JSON.stringify(shadowRect), 'control', JSON.stringify(control))
+    check(lum(sPx) < lum(cPx) - 12, `${vp}: the angler's floor shadow is drawn (shadow luma ${lum(sPx).toFixed(1)} vs grass ${lum(cPx).toFixed(1)})`)
+  }
+
+  // P2-7: a golden trophy catch. Quick taps cast; a held touch hooks the bite.
+  await page.waitForTimeout(500)
+  await tap(W / 2, H * 0.45)
+  await page.waitForTimeout(150)
+  await tap(W / 2, H * 0.45)
+  check(await waitLine('TM_FISH cast ', 8000), `${vp}: a real tap casts`)
+  check(await waitLine('TM_FISH armed', 8000), `${vp}: the cast is armed`)
+  await page.evaluate(() => { window.__tmFishAuto = 1 })
+  const bite = await waitLine((l) => l === 'TM_FISH bite' || l.startsWith('TM_FISH lost'), 20000)
+  await down(W / 2, H * 0.45)
+  const hooked = await waitLine((l) => l.startsWith('TM_FISH hooked'), 4000)
+  await up(W / 2, H * 0.45)
+  check(bite === 'TM_FISH bite' && Boolean(hooked), `${vp}: a fish bites and is hooked (${bite}, ${hooked})`)
+  const reveal = await waitLine('TM_FISH reveal blobfish golden', 45000)
+  check(Boolean(reveal), `${vp}: the golden catch is revealed (${reveal})`)
+  await page.waitForTimeout(80)
+  const ui = latest(/TM_FISH reveal_ui \S+ variant=(\w+) gold=(\w+) premium=(\w+) crown=(\w+) confetti=(\d+) card=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) pop=([\d.]+) fish=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/)
+  check(Boolean(ui), `${vp}: the reveal UI probe is present`)
+  let lastFish = null
+  if (ui) {
+    const [, variant, gold, premium, crown, confetti, cx, cy, cw, ch, pop, fx, fy, fw, fh] = ui
+    check(variant === 'golden', `${vp}: the reveal carries variant=golden (${variant})`)
+    check(gold === 'true', `${vp}: the golden overlay node is enabled`)
+    check(premium === 'true', `${vp}: the Premium pill is shown`)
+    check(crown === 'true', `${vp}: the trophy crown is shown`)
+    check(Number(confetti) === 26, `${vp}: 26 confetti pieces are prepared (${confetti})`)
+    check(Number(pop) < 0.9, `${vp}: the card scales in (pop=${pop})`)
+    lastFish = { x: +fx + +fw * 0.2, y: +fy + +fh * 0.25, w: +fw * 0.6, h: +fh * 0.5 }
+    await shot('reveal')
+    const px = await sample(join(out, `reveal-${vp}.png`), lastFish)
+    check(px.g > 105 && px.b < 105, `${vp}: the fish body is golden, not pink (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)}; gold pixels ${px.gold})`)
+  }
+  const settled = await waitLine('TM_FISH reveal_settled', 15000)
+  check(Boolean(settled), `${vp}: the card settles (${settled})`)
+  if (settled) check(/pop=([\d.]+)/.exec(settled)?.[1] === '1.000', `${vp}: the settled card is full size`)
+  await page.waitForTimeout(1500)
+  await shot('reveal-settled')
+  if (lastFish) {
+    const px = await sample(join(out, `reveal-settled-${vp}.png`), lastFish)
+    check(px.g > 105 && px.b < 105, `${vp}: the settled fish is still golden (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
+  }
+  await ctx.close()
+}
+await browser.close()
+server.close()
+console.log(`\n${failed === 0 ? 'ALL OK' : 'FAILURES'}: ${passed} passed, ${failed} failed`)
+if (failed) process.exitCode = 1

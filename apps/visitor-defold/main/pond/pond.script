@@ -385,7 +385,16 @@ function init(self)
     probe("TM_RIG ready pond " .. f.kind)
   end)
   -- Marlow at the bait shop (P2-6), the web's shopkeeper: the otter rig left of the counter.
-  self.marlow = Figure.new({ kind = "otter" }, function() if Session.hooks then probe("TM_POND marlow ready") end end)
+  -- costume "marlow" enables the otter's shopkeeper pins (apron, rod, hat) in main/characters/otter_rig.lua.
+  self.marlow = Figure.new({ kind = "otter", costume = "marlow" }, function(f)
+    if Session.hooks then
+      probe("TM_POND marlow ready")
+      local on = {}
+      for _, pin in ipairs(f.pins or {}) do on[pin.name] = not pin.hidden end
+      probe(("TM_POND marlow outfit apron=%s rod=%s hat=%s"):format(tostring(on.marlow_apron == true),
+        tostring(on.marlow_rod == true), tostring(on.marlow_hat == true)))
+    end
+  end)
   self.greeting = 1
   self.marlow_line = "Evening! Worms are on the house."
   self.from = Session.from
@@ -559,10 +568,16 @@ function update(self, dt)
           if Session.hooks then probe("TM_POND marlow greet " .. self.greeting) end
         end
         self.marlow_near = near
+        -- shopkeeper.ts: face the visitor once they are more than 0.2 units away; otherwise keep the last turn.
+        if math.abs(w:x() - mx) > 0.2 then self.marlow_facing = w:x() < mx and "left" or "right" end
         self.marlow:pose({ dt = dt, x = mx, base = p.bottom, height = 1.36 * ms, z = 0.35, moving = false,
-          facing = "right", speed = 0 })
+          facing = self.marlow_facing or "right", speed = 0 })
         -- The greeting bubble: its anchor in CSS px, as the HUD draws it.
         local S = Screen.live()
+        local mh = 1.36 * ms / fh * S.css_h
+        local mcx = (mx - (cx - vw / 2)) / vw * S.css_w
+        local mby = S.css_h / 2 - (p.bottom - self.view_y) / fh * S.css_h
+        self.marlow_box = { x = mcx - mh * 0.45, y = mby - mh, w = mh * 0.9, h = mh }
         local shown = near
         local top = p.bottom + 1.36 * ms * 1.08
         local bx = (mx - (cx - vw / 2)) / vw * S.css_w
@@ -643,6 +658,8 @@ function update(self, dt)
     if self.clock - (self.stats_at or 0) >= 1 then
       self.stats_at = self.clock
       probe(("TM_POND at %.2f %.3f camera=%.2f"):format(w:x(), w:depth(), cx))
+      local mb = self.marlow_box
+      if mb and not busy(self) then probe(("TM_POND marlow box %.1f %.1f %.1f %.1f"):format(mb.x, mb.y, mb.w, mb.h)) end
     end
     -- window.__tmPond = "<x> <depth>": walk there (test builds), or "spot <n>" / "panel <kind>" / "leave".
     local cmd = html5.run("var r=window.__tmPond||'';window.__tmPond='';r")

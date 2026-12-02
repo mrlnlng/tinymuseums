@@ -64,9 +64,10 @@ function init(self)
     http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
   end, base)
   if not self.net then gui.set_enabled(self.button, false) end
+  -- The slug travels with the request: only main/rooms.script's start_load writes Session.room_slug,
+  -- right before the load main/room/room.script reads it at (R6-5).
   Session.visit = function(slug)
-    Session.room_slug = slug
-    Session.enter("personal")
+    Session.enter("personal", nil, slug)
   end
   layout(self)
 end
@@ -81,8 +82,9 @@ function update(self, dt)
   if not self.room_hook then
     self.room_hook = true
     if not Route.enabled() then
-      local slug = html5 and html5.run("(new URLSearchParams(location.search).get('room')||'').replace(/[^a-z0-9-]/g,'')") or ""
-      if slug ~= "" and Session.enter then Session.visit(slug) end
+      -- Only a real slug names a room: R-Cozy is rejected, not stripped into "-ozy" (R6-13).
+      local slug = html5 and Route.slug_of(html5.run("new URLSearchParams(location.search).get('room')||''")) or nil
+      if slug and Session.enter then Session.visit(slug) end
     end
   end
   if self.net then self.net:update(dt) end

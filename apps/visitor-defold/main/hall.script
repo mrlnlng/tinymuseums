@@ -1035,9 +1035,10 @@ function update(self, dt)
   -- Museum.tsx isSuspended: no walking under the viewer, CoinFound, the board, a sheet or the games.
   local quiet = Overlays.any()
   if quiet ~= t.suspended then t:set_suspended(quiet) end
-  -- TM WHEEL (D2-5/H2-25): the browser's real deltaY/deltaX for this frame, in CSS px. traversal.ts
-  -- maps CSS px (worldPerPixel is world/CSS px); t:wheel takes screen pixels, so scale by the display
-  -- ratio exactly as the old wheel action did. Applying the frame's total keeps the distance.
+  -- TM WHEEL (D2-5/H2-25): this frame's wheel in CSS px, each event's axis picked as traversal.ts picks
+  -- it (R6-6). traversal.ts maps CSS px (worldPerPixel is world/CSS px); t:wheel takes screen pixels, so
+  -- scale by the display ratio exactly as the old wheel action did. Applying the frame's total keeps the
+  -- distance. Wheel turned before this room loaded was drained by main/rooms.script (R6-3).
   -- wheel_up/down carry no delta and are ignored on html5 (on_input), so nothing counts twice.
   local wheel = Wheel.read()
   if wheel ~= 0 then t:wheel(wheel * window.get_display_scale()) end

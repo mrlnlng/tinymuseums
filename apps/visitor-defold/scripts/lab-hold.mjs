@@ -4,7 +4,9 @@
 //   M2 a left drag held past the 1.2 s deferral cap must not resize the canvas before release, even
 //      when the quality governor assigns a new pixel ratio mid-drag;
 //   L1 a quick tap with a pending window resize must apply the resize within 300 ms of release;
-//   L2 Android's long-press contextmenu while a finger is down must not end the hold.
+//   L2 Android's long-press contextmenu while a finger is down must not end the hold;
+//   R6-1 a quick click, then a mousemove before the next frame, keeps the press on its down point;
+//   R6-10 a Mac ctrl+click's contextmenu (left button still down) ends the hold.
 // Each check fails on the pre-fix engine_template.html. Usage: node scripts/lab-hold.mjs [bundle-dir]
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -110,6 +112,7 @@ async function open(vp) {
   return { vp, ctx, page, seen, last, waitRe, ready, gear, rect }
 }
 
+const camp0 = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })
 const parseDown = (line) => {
   const m = /TM_HUD pointer down .* css=([\d.-]+),([\d.-]+)/.exec(line)
   return m && { x: +m[1], y: +m[2] }
@@ -166,6 +169,55 @@ async function run(P) {
   await page.evaluate(() => { const e = document.getElementById('lab-hold-field'); if (e) e.remove() })
   await page.keyboard.down('Escape'); await page.waitForTimeout(120); await page.keyboard.up('Escape')
   await page.waitForTimeout(700)
+
+  // --- R6-1: a quick click, then a mousemove before the next frame ----------------------
+  // Press and release inside one frame (the shim holds the release for a frame), then the pointer moves
+  // away with no button down before the engine samples the press. That move must not be read as a lost
+  // release: the press must still land on the gear's DOM down point, not where the pointer went.
+  // Untrusted mouseups seen at the document are the shim's replays: they prove the click was held.
+  await page.evaluate(() => {
+    window.__labReplayed = 0
+    if (!window.__labReplayWatch) {
+      window.__labReplayWatch = true
+      document.addEventListener('mouseup', (e) => { if (!e.isTrusted) window.__labReplayed++ }, true)
+    }
+  })
+  const away = { x: Math.max(rect.x + 4, gx - 90), y: Math.min(rect.y + rect.h - 4, gy + 90) }
+  await page.mouse.move(gx, gy)
+  await page.waitForTimeout(150)
+  const q1From = seen.length
+  // Start right after a frame so all three events land before the next one.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())))
+  await Promise.all([page.mouse.down(), page.mouse.up(), page.mouse.move(away.x, away.y)])
+  await page.waitForTimeout(700)
+  const q1Lines = seen.slice(q1From)
+  const q1Down = q1Lines.map(parseDown).find(Boolean)
+  const q1Opened = q1Lines.some((t) => /TM_HUD panel opened/.test(t))
+  const replayed = await page.evaluate(() => window.__labReplayed)
+  const q1Err = q1Down ? Math.max(Math.abs(q1Down.x - wantX), Math.abs(q1Down.y - wantY)) : Infinity
+  check(replayed > 0 && q1Err <= 0.75 && q1Opened,
+    `${vp} a quick click then a mousemove before the next frame keeps the down point`,
+    `held=${replayed > 0 ? 'yes' : 'no (click straddled a frame)'} down=${q1Down ? q1Down.x.toFixed(1) + ',' + q1Down.y.toFixed(1) : 'none'} ` +
+    `want=${wantX.toFixed(1)},${wantY.toFixed(1)} off=${Number.isFinite(q1Err) ? q1Err.toFixed(2) : '-'}px opened=${q1Opened} ` +
+    `hud: ${q1Lines.filter((t) => /^TM_HUD (pointer|cancel|panel)/.test(t)).map((t) => t.replace(/ w=.*$/, '')).join(' | ')}`)
+  await page.keyboard.down('Escape'); await page.waitForTimeout(120); await page.keyboard.up('Escape')
+  await page.waitForTimeout(700)
+
+  // --- R6-10: a Mac ctrl+click's contextmenu (left button, buttons still 1) ends the hold --
+  // Linux Chromium never turns a ctrl+click into a contextmenu, so the menu event is the one a Mac
+  // sends, after a real press: the page never gets that click's mouseup.
+  await page.mouse.move(camp0(rect).x, camp0(rect).y)
+  await page.mouse.down()
+  await page.waitForTimeout(60)
+  const heldCtx = await page.evaluate(() => window.__tmPointerDown === true)
+  await page.evaluate(() => {
+    document.getElementById('canvas').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 0, buttons: 1, ctrlKey: true }))
+  })
+  await page.waitForTimeout(60)
+  const afterCtx = await page.evaluate(() => window.__tmPointerDown === true)
+  await page.mouse.up()
+  await page.waitForTimeout(300)
+  check(heldCtx && !afterCtx, `${vp} a Mac ctrl+click contextmenu ends the hold`, `held=${heldCtx} afterMenu=${afterCtx}`)
 
   // --- M2: a held drag survives the deferral cap and a governor ratio step --------------
   const before2 = await canvasAt()

@@ -7,6 +7,25 @@
 	<meta name="apple-mobile-web-app-capable" content="yes">
 	<meta name="mobile-web-app-capable" content="yes">
 	<!-- The above 5 meta tags *must* come first in the head; any other head content must come *after* these tags -->
+	<script id='tm-bundle-base' type='text/javascript'>
+		// TM BUNDLE BASE (R6-4): the bundle's directory, fixed before any relative URL below resolves.
+		// Opened at /museum the page's relative URLs (archive preloads, dmloader.js, the engine, and
+		// main/site.lua's API base) resolve at the directory /museum sits in. A reload or a deep link
+		// below it (/museum/r/<slug>, /museum/atelier) would resolve them at /museum/r/ or /museum/,
+		// so a routed page without its own <base> gets one naming that same directory. A page that
+		// already has a <base> (a host page or a lab) keeps it. lua/route.lua's pushStates move the
+		// address later; window.__tmBundleBase is what Site.base reads, never the moved document URL.
+		(function () {
+			var path = window.location.pathname;
+			var at = path.search(/\/museum(\/|$)/);
+			if (at >= 0 && !document.querySelector('base[href]')) {
+				var base = document.createElement('base');
+				base.href = path.slice(0, at + 1);
+				document.head.appendChild(base);
+			}
+			window.__tmBundleBase = document.baseURI.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+		})();
+	</script>
 
 {{#DEFOLD_HAS_ARCHIVE_ORIGIN}}
 {{!
@@ -359,6 +378,9 @@
 			var frame = 0;
 			(function tick() { frame++; requestAnimationFrame(tick) })();
 			var downFrame = -1, keyDownFrame = {}, held = [];
+			// A release this shim is holding for the next frame (R6-1). Until it is replayed the page
+			// has seen the mouseup, so a move with no button down is that release, not a lost one.
+			var upPending = false;
 			function isField(t) {
 				return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 			}
@@ -377,7 +399,10 @@
 				// the page never got (a lost mouseup leaves e.buttons 0 on the next move).
 				if (window.__tmPointerDown) {
 					window.__tmPointerAt = performance.now();
-					if (e && e.type === 'mousemove' && e.buttons === 0) { pointerUp(); return; }
+					// Not while a held release waits for its frame: pointerUp() there would clear the down
+					// point before the engine has sampled the press (R6-1). A touch's own mouse events
+					// (Chromium's compatibility mousemove after a tap) are the same case.
+					if (e && e.type === 'mousemove' && e.buttons === 0 && !upPending) { pointerUp(); return; }
 				}
 				var c = document.getElementById('canvas');
 				if (!c) return;
@@ -455,7 +480,16 @@
 					button: e.button, buttons: 0, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey,
 				};
 				downFrame = -1;
+				upPending = true;
 				later(function () {
+					upPending = false;
+					// The engine's cursor follows mousemoves only: a move after this release (R6-1) would make
+					// the engine read the release where the pointer went, not where the button came up. The
+					// web's click is the DOM mouseup's point, so put the cursor back there for this frame.
+					var at = {};
+					for (var k in init) at[k] = init[k];
+					at.buttons = 1;
+					target.dispatchEvent(new MouseEvent('mousemove', at));
 					target.dispatchEvent(new MouseEvent('mouseup', init));
 					// The engine has now seen the release; only then may the quality governor move.
 					pointerUp();
@@ -476,8 +510,10 @@
 			window.addEventListener('blur', function (e) { if (e.target === window) pointerUp() });
 			// A context menu or a hidden page never gets the matching release; let the frame go. Android's
 			// long-press contextmenu arrives with the finger still down, so that is not a release (L2).
+			// A Mac ctrl+click opens the menu from the left button, which is still down (buttons 1) and
+			// whose mouseup the page never gets: that is a release too (R6-10).
 			window.addEventListener('contextmenu', function (e) {
-				if (!window.__tmTouchActive && (!e || e.buttons === 0)) pointerUp()
+				if (!window.__tmTouchActive && (!e || e.buttons === 0 || e.button === 0)) pointerUp()
 			}, true);
 			window.addEventListener('pointercancel', function () { pointerUp() }, true);
 			document.addEventListener('visibilitychange', function () { if (document.hidden) pointerUp() }, true);
@@ -503,7 +539,9 @@
 							radiusX: t.radiusX || 1, radiusY: t.radiusY || 1, rotationAngle: t.rotationAngle || 0, force: t.force || 1 }));
 					} catch (err) { touches.push(t) }
 				}
+				upPending = true;
 				later(function () {
+					upPending = false;
 					try {
 						canvas.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, composed: true,
 							touches: [], targetTouches: [], changedTouches: touches, view: window }));
@@ -547,29 +585,30 @@
 	<!-- ============================================================================
 	     TM WHEEL (D2-5/H2-25): the browser's real wheel and trackpad deltas, for the html5 build.
 	     Defold's wheel_up/wheel_down action carries no delta, so its handler cannot tell a 4 px
-	     trackpad step from a 600 px flick. This passive listener accumulates the browser's own
-	     deltaX/deltaY, in CSS px, on the canvas; lua/wheel.lua reads and resets it once a frame with
-	     one html5.run, and main/hall.script / main/pond/panels.gui_script move by that distance with
-	     the same mapping as apps/web/src/features/hall/scene/traversal.ts (deltaY, or deltaX when
-	     larger). The wheel_up/down actions are ignored on html5 so nothing counts twice.
+	     trackpad step from a 600 px flick. This listener accumulates the browser's own deltas on the
+	     canvas, raw as the web reads them (no deltaMode scaling, R6-8); lua/wheel.lua reads and
+	     resets them once a frame with one html5.run:
+	     - __tmWheel: per event, deltaX when its magnitude is larger, else deltaY, exactly as
+	       apps/web/src/features/hall/scene/traversal.ts picks the axis (R6-6). main/hall.script walks by it;
+	     - __tmWheelY: deltaY only, for main/pond/panels.gui_script: the web's panel is a native
+	       vertical scroller, which ignores deltaX (R6-7).
+	     main/rooms.script empties both on every room change, so wheel turned where nothing reads it
+	     cannot move the next room (R6-3). Like traversal.ts it calls preventDefault, so a pinch
+	     (ctrl+wheel) over the player does not zoom the page (R6-9). The wheel_up/down actions are
+	     ignored on html5 so nothing counts twice.
 	     ============================================================================ -->
 	<script id='tm-wheel' type='text/javascript'>
 		(function () {
-			window.__tmWheel = 0;   // deltaY, CSS px
-			window.__tmWheelX = 0;  // deltaX, CSS px
+			window.__tmWheel = 0;   // the larger axis per event, CSS px
+			window.__tmWheelY = 0;  // deltaY, CSS px
 			var canvas = document.getElementById('canvas');
 			if (!canvas) return;
-			// deltaMode: 0 pixels, 1 lines, 2 pages. Chromium (the web player's wheel handler) reports
-			// pixels for a wheel; line/page modes are only Firefox and a keyboard-driven scroll.
-			function cssPx(d, mode) {
-				if (mode === 1) return d * 16;
-				if (mode === 2) return d * (window.innerHeight || 844);
-				return d;
-			}
 			canvas.addEventListener('wheel', function (e) {
-				window.__tmWheel += cssPx(e.deltaY || 0, e.deltaMode);
-				window.__tmWheelX += cssPx(e.deltaX || 0, e.deltaMode);
-			}, { passive: true });
+				e.preventDefault();
+				var dx = e.deltaX || 0, dy = e.deltaY || 0;
+				window.__tmWheel += Math.abs(dx) > Math.abs(dy) ? dx : dy;
+				window.__tmWheelY += dy;
+			}, { passive: false });
 		})();
 	</script>
 
@@ -577,9 +616,13 @@
 	     TM ROUTE (H2-20/R2-6): the web player's museum addresses, for the html5 build.
 	     The only routing block in this template. lua/route.lua reads the initial path and the
 	     popstate place; main/rooms.script calls write() when a room has actually loaded.
-	     - the page's query string and hash survive every address (?tm=1 and the test switches);
-	       the old ?room=<slug> is dropped once its path names the room;
-	     - the first place on load replaceState()s, later places pushState();
+	     - an address the player writes is the place's path, its ?from=<door> (apps/web links.ts
+	       hrefFor), and only the harness switches the page was opened with (?tm=1, lab=, the test
+	       switches); any other query, the old ?room=<slug> and the hash are dropped, as the web's
+	       own links drop them (M10). The address the page was opened at is left alone unless its
+	       path is not canonical;
+	     - the first place on load replaceState()s, later places pushState(); a push waits for a
+	       Back/Forward the player has not taken yet (R6-2);
 	     - popstate only records where the browser went. It never writes history itself, so a
 	       Back/Forward move cannot add an entry of its own;
 	     - a page outside /museum (a plain bundle at /, a lab's /__defold/) is not routed at all,
@@ -590,33 +633,47 @@
 			var path = window.location.pathname;
 			var routed = path === '/museum' || path.indexOf('/museum/') === 0;
 
-			// Everything the page owns except the old room name, kept byte for byte.
-			function search() {
-				var raw = window.location.search.replace(/^\?/, '');
-				if (!raw) return '';
+			// The harness switches main/ and the labs read from the query (tm=1 hooks, lab=, and the test
+			// switches in main/hall.script and main/room/room.script), kept byte for byte and in order.
+			var SWITCHES = { tm: 1, lab: 1, doorbase: 1, opening: 1, paintings: 1, fail: 1, tilefail: 1 };
+			function pairs(search, keep) {
+				var raw = search.replace(/^\?/, '');
 				var kept = [];
-				var pairs = raw.split('&');
-				for (var i = 0; i < pairs.length; i++) {
-					var pair = pairs[i];
+				if (!raw) return kept;
+				var all = raw.split('&');
+				for (var i = 0; i < all.length; i++) {
+					var pair = all[i];
 					var at = pair.indexOf('=');
 					var key = at < 0 ? pair : pair.slice(0, at);
 					try { key = decodeURIComponent(key.replace(/\+/g, ' ')); } catch (err) {}
-					if (key !== 'room') kept.push(pair);
+					if (keep(key)) kept.push(pair);
 				}
-				return kept.length ? '?' + kept.join('&') : '';
+				return kept;
 			}
+			function switches() { return pairs(window.location.search, function (k) { return SWITCHES[k] === 1 }) }
 
 			window.__tmRoute = {
 				enabled: routed,
 				initial: { path: path, search: window.location.search, hash: window.location.hash, enabled: routed },
 				// mode is 'replace' for the first place on load and for a popstate's canonical path,
 				// 'push' only when the player itself changes place.
+				// `to` is lua/route.lua path_for's address: a path, and ?from=<door> when it names one.
 				write: function (to, mode) {
 					if (!routed) return;
-					var url = to + search() + window.location.hash;
+					// A Back/Forward the player has not taken yet owns the address: a push now would land
+					// on top of the entry the browser moved to and wipe Forward (R6-2).
+					if (mode !== 'replace' && window.__tmRoute.pop) return;
+					var at = to.indexOf('?');
+					var query = (at < 0 ? [] : [to.slice(at + 1)]).concat(switches());
+					var url = (at < 0 ? to : to.slice(0, at)) + (query.length ? '?' + query.join('&') : '');
 					if (url === window.location.pathname + window.location.search + window.location.hash) return;
 					if (mode === 'replace') window.history.replaceState(window.history.state, '', url);
 					else window.history.pushState(window.history.state, '', url);
+				},
+				// The current address as path_for writes it: the path and its ?from= door, nothing else.
+				here: function () {
+					var from = pairs(window.location.search, function (k) { return k === 'from' });
+					return window.location.pathname + (from.length ? '?' + from[0] : '');
 				},
 				take: function () {
 					var pop = window.__tmRoute.pop;

@@ -336,10 +336,11 @@ function update(self, dt)
   local inbox = self.inbox
   self.inbox = {}
   for _, fn in ipairs(inbox) do fn() end
-  -- TM WHEEL (D2-5/H2-25): the browser's wheel/trackpad delta for this frame, in CSS px. Read even while
-  -- closed so events that arrive then do not jump the panel when it opens. The web's panel is a native
-  -- scroller: deltaY moves the content that far, clamped below, with no easing.
-  local wheel = Wheel.read()
+  -- TM WHEEL (D2-5/H2-25): the browser's vertical wheel/trackpad delta for this frame, in CSS px. Read
+  -- even while closed so events that arrive then do not jump the panel when it opens. The web's panel is
+  -- a native vertical scroller: deltaY moves the content that far, clamped below, with no easing, and a
+  -- sideways deltaX does not scroll it (R6-7).
+  local wheel = Wheel.read_y()
   if not self.open then return end
   local S = Screen.live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
@@ -376,6 +377,8 @@ function update(self, dt)
     self.scroll = math.max(0, math.min(max, self.scroll))
     Ops.set_scroll(self.cv, self.scroll)
   end
+  -- Test builds: where a wheel left the panel (scripts/lab-wheel.mjs).
+  if wheel ~= 0 and Session.hooks then probe(("TM_PANEL scroll %.1f"):format(self.scroll)) end
   if Session.hooks and html5 then
     -- window.__tmPanel = "<hit id>[ <data>]": presses that control (test builds).
     local cmd = html5.run("var r=window.__tmPanel||'';window.__tmPanel='';r")

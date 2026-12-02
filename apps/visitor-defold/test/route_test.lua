@@ -45,7 +45,48 @@ test("an unknown or partial address is the hall", function()
   eq(Route.parse("/museum/r/", "").room, "hall")
   eq(Route.parse("/museum/nowhere", "").room, "hall")
   eq(Route.parse("/elsewhere", "").room, "hall")
-  eq(Route.path_for({ room = "landing" }), "/")
+  -- M11: the landing page is "/" on the web, not an address this player writes.
+  eq(Route.path_for({ room = "landing" }), nil)
+end)
+
+-- M9: ?from=<door> as apps/web links.ts hrefFor writes it, and the doors packages/core links by default.
+test("a room address keeps its ?from= door; the hall's names where it arrives", function()
+  local p = Route.parse("/museum/atelier", "?from=gallery&tm=1")
+  eq(p.room, "atelier"); eq(p.from, "gallery")
+  eq(Route.path_for(p), "/museum/atelier?from=gallery")
+  p = Route.parse("/museum", "?tm=1&from=atelier")
+  eq(p.room, "hall"); eq(p.from, "atelier")
+  eq(Route.path_for(p), "/museum?from=atelier")
+  eq(Route.from_room("hall", "atelier"), "atelier", "the hall steps out of its atelier door")
+  eq(Route.from_room("hall", "nowhere"), nil)
+  eq(Route.from_room("atelier", "gallery"), nil, "only the hall places an arrival by Session.from")
+  p = Route.parse("/museum/pond", "?from=pond-hall-1")
+  eq(Route.path_for(p), "/museum/pond?from=pond-hall-1", "an address's door is kept as it was")
+  -- Not a door id: dropped (and so canonicalised away), never rewritten.
+  eq(Route.parse("/museum", "?from=Atelier").from, nil)
+  eq(Route.parse("/museum", "?from=" .. string.rep("a", 25)).from, nil)
+  eq(Route.parse("/museum/atelier", "?from=").from, nil)
+  -- A member room has no door on the web; ?room= wins on /museum.
+  eq(Route.parse("/museum/r/r-cozy", "?from=hall").from, nil)
+  eq(Route.parse("/museum", "?room=r-cozy&from=atelier").room, "personal")
+  eq(Route.path_for({ room = "atelier" }), "/museum/atelier")
+  eq(Route.path_for({ room = "personal", slug = "r-cozy", from = "x" }), "/museum/r/r-cozy")
+  -- links.ts: hall -> atelier arrives at the gallery door; the atelier's door -> the hall's atelier
+  -- door; the pond's gate -> the hall's entrance (no door); the hall into the pond opens at its opening.
+  eq(Route.arrival("atelier", "hall", nil), "gallery")
+  eq(Route.arrival("hall", "atelier", "atelier"), "atelier")
+  eq(Route.arrival("hall", "pond", "pond"), nil)
+  eq(Route.arrival("pond", "hall", nil), nil)
+  eq(Route.arrival("hall", "atelier", nil), nil, "not through the atelier's door (a Back, a hook)")
+  eq(Route.arrival("personal", "hall", nil), nil)
+end)
+
+test("slug_of rejects anything outside [a-z0-9-] (R6-13)", function()
+  eq(Route.slug_of("r-cozy"), "r-cozy")
+  eq(Route.slug_of("R-Cozy"), nil)
+  eq(Route.slug_of("../evil"), nil)
+  eq(Route.slug_of(""), nil)
+  eq(Route.slug_of(nil), nil)
 end)
 
 test("native builds never call html5.*", function()
@@ -60,7 +101,7 @@ end)
 
 -- A minimal browser: the template's initial object, location.pathname, take() and write(). The real
 -- JS is checked in the lab; here only the Lua decisions are.
-test("first place replaces, later places push, popstate only replaces", function()
+test("a canonical first place writes nothing, later places push, popstate only replaces", function()
   local had_html5, had_json = html5, json
   local current, pop, taken, writes = "/museum", "", "", {}
   local initial = '{"path":"/museum","search":"?tm=1","enabled":true}'
@@ -92,27 +133,35 @@ test("first place replaces, later places push, popstate only replaces", function
 
   eq(Route.initial().room, "hall")
   eq(Route.enabled(), true)
-  -- The first place on load replaces the entry it was opened on.
+  -- The first place on load is already the address the page opened at: nothing to write (the page's
+  -- own query and hash stay, as on the web).
   Route.entered("hall", nil)
+  eq(#writes, 0)
+  -- A player change is one new entry, naming the door it arrives by (M9).
+  Route.entered("atelier", nil, nil, "gallery")
   eq(#writes, 1)
-  eq(writes[1], "/museum replace")
-  -- A player change is one new entry.
-  Route.entered("atelier", nil)
-  eq(#writes, 2)
-  eq(writes[2], "/museum/atelier push")
+  eq(writes[1], "/museum/atelier?from=gallery push")
   -- The browser already moved for a popstate; its place is not pushed again.
   current = "/museum"
   pop = '{"path":"/museum","search":""}'
   eq(Route.poll(0.11).room, "hall")
-  eq(#writes, 2)
+  eq(#writes, 1)
   -- A popstate that arrives with the old ?room= name is canonicalised on the same entry.
   current = "/museum"
   pop = '{"path":"/museum","search":"?room=r-cozy"}'
   local place = Route.poll(0.11)
   eq(place.room, "personal")
   eq(place.slug, "r-cozy")
+  eq(#writes, 2)
+  eq(writes[2], "/museum/r/r-cozy replace")
+  -- M11: the landing page writes nothing, and the hall after it is already the address.
+  Route.entered("personal", "r-cozy", "pop")
+  Route.entered("landing", nil)
+  eq(#writes, 2)
+  current = "/museum/r/r-cozy"
+  Route.entered("hall", nil)
   eq(#writes, 3)
-  eq(writes[3], "/museum/r/r-cozy replace")
+  eq(writes[3], "/museum push")
 
   html5, json = had_html5, had_json
   html5 = nil
@@ -124,13 +173,14 @@ end)
 -- moved elsewhere (a door the visitor had already left behind) writes nothing either.
 test("pop-sourced loads replace only; a stale load under a pop never pushes", function()
   local had_html5, had_json = html5, json
-  local current, search, pop, writes = "/museum", "", "", {}
+  local current, search, pop, writes, waiting = "/museum", "", "", {}, false
   local initial = '{"path":"/museum","search":"?tm=1","enabled":true}'
   json = {
     decode = function(raw)
       if raw == initial then return { path = "/museum", search = "?tm=1", enabled = true } end
       if raw == '{"path":"/museum/atelier","search":""}' then return { path = "/museum/atelier", search = "" } end
       if raw == '{"path":"/museum/pond","search":""}' then return { path = "/museum/pond", search = "" } end
+      if raw == '{"path":"/museum","search":""}' then return { path = "/museum", search = "" } end
       return nil
     end,
     encode = function(value) return '"' .. tostring(value) .. '"' end,
@@ -139,6 +189,7 @@ test("pop-sourced loads replace only; a stale load under a pop never pushes", fu
     run = function(js)
       if js:find("__tmRoute&&window.__tmRoute.initial", 1, true) then return initial end
       if js:find("__tmRoute.take", 1, true) then local t = pop; pop = ""; return t end
+      if js:find("__tmRoute.pop?", 1, true) then return waiting and "1" or "" end
       if js:find("location.search", 1, true) then return search end
       if js:find("location.pathname", 1, true) then return current end
       if js:find("__tmRoute.write", 1, true) then
@@ -152,7 +203,8 @@ test("pop-sourced loads replace only; a stale load under a pop never pushes", fu
   }
 
   Route.initial()
-  Route.entered("hall", nil) -- the first place replaces the entry it opened on
+  current = "/museum/"
+  Route.entered("hall", nil) -- a first place that is not canonical replaces the entry it opened on
   eq(#writes, 1)
   eq(writes[1], "/museum replace")
 
@@ -178,8 +230,52 @@ test("pop-sourced loads replace only; a stale load under a pop never pushes", fu
   eq(#writes, 2)
   eq(writes[2], "/museum/atelier push")
 
+  -- R6-2: a Back the 10 Hz poll has not taken yet when a door's room finishes loading. The browser
+  -- already moved; pushing now would land on top of that entry and wipe Forward. Nothing is written,
+  -- and the poll then hands the Back's place over.
+  waiting = true
+  current = "/museum"
+  Route.entered("pond", nil)
+  eq(#writes, 2)
+  waiting = false
+  pop = '{"path":"/museum","search":""}'
+  eq(Route.poll(0.11).room, "hall")
+  Route.entered("hall", nil, "pop")
+  eq(#writes, 2)
+
   html5, json = had_html5, had_json
   html5 = nil
   Route.initial() -- leave the module disabled for any later test
+  html5 = had_html5
+end)
+
+-- R6-11: a Back/Forward that arrives before the first place has loaded owns the address; the first
+-- place does not replace over it (polled or not yet).
+test("the first place never writes over a Back/Forward", function()
+  local had_html5, had_json = html5, json
+  local writes, waiting = {}, true
+  local initial = '{"path":"/museum/atelier","search":"","enabled":true}'
+  json = {
+    decode = function(raw)
+      if raw == initial then return { path = "/museum/atelier", search = "", enabled = true } end
+      return nil
+    end,
+    encode = function(value) return '"' .. tostring(value) .. '"' end,
+  }
+  html5 = {
+    run = function(js)
+      if js:find("__tmRoute&&window.__tmRoute.initial", 1, true) then return initial end
+      if js:find("__tmRoute.pop?", 1, true) then return waiting and "1" or "" end
+      if js:find("location.pathname", 1, true) then return "/museum/" end
+      if js:find("__tmRoute.write", 1, true) then writes[#writes + 1] = js; return "" end
+      return ""
+    end,
+  }
+  eq(Route.initial().room, "atelier")
+  Route.entered("atelier", nil)
+  eq(#writes, 0)
+  html5, json = had_html5, had_json
+  html5 = nil
+  Route.initial()
   html5 = had_html5
 end)

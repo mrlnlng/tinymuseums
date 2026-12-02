@@ -3,13 +3,18 @@
 --   /museum/r/<slug>        one member's room
 --   /museum/atelier         the Costume Atelier
 --   /museum/pond            the Moonlit Pond
---   /                       the landing page (only reachable from the hall here)
+-- The landing page is "/" on the web, a page of its own this player cannot be reloaded into: it is not
+-- an address here (entering it writes nothing, M11).
 -- A place change after the first one is a history.pushState; the first place on load replaces the
--- entry the player was opened on, so a reload or a deep link does not add a Back step of its own.
--- A popstate has already moved the address when the room controller hears about it, so its place is
--- never pushed again (only replaced when the old query name has to become the canonical path).
+-- entry the player was opened on only when its path is not canonical, so a reload or a deep link does
+-- not add a Back step of its own. A popstate has already moved the address when the room controller
+-- hears about it, so its place is never pushed again (only replaced when the old query name has to
+-- become the canonical path).
 --
--- The query string is the page's, not a room's: ?tm=1 and the test switches stay on every address.
+-- `?from=<door>` is the door the visitor came in by, as apps/web links.ts hrefFor writes it (M9): a
+-- door's address names it unless it is the room's entrance, and a hall opened with it steps out of that
+-- door. The rest of the query belongs to the page: an address the player writes keeps only the harness
+-- switches (?tm=1, lab=, the test switches) and drops the hash (M10; the template's write()).
 -- `?room=<slug>` is the old address and still opens that room; the canonical path replaces it.
 --
 -- Native builds have no html5.*: every browser call below is behind `if html5` and they fall back to
@@ -81,8 +86,33 @@ local function legacy_room(search)
   return slug_of(query_value(search, "room"))
 end
 
+-- A door id, as packages/core rooms/doors.ts allows them (/^[a-z0-9-]{1,24}$/).
+local function door_of(value)
+  if type(value) ~= "string" or #value < 1 or #value > 24 or value:match("[^a-z0-9-]") then return nil end
+  return value
+end
+
+-- The door a visitor arrives by, mirroring packages/core DEFAULT_DOORS and links.ts linkedDoor: the
+-- hall's atelier door leads to the atelier's gallery door and back. `left` is the room being left and
+-- `via` is Session.from as the leaving room set it (what main/hall.script places the arrival by). The
+-- pond's forest gate leads to the hall's entrance (toDoor null), so it names no door; nor does a trip
+-- whose arrival this player does not place at a door (the hall into the pond: it opens at its opening).
+function M.arrival(room, left, via)
+  if room == "atelier" and left == "hall" then return "gallery" end
+  if room == "hall" and via == "atelier" then return "atelier" end
+  return nil
+end
+
+-- What main/hall.script reads from Session.from for a ?from= door: the room behind that hall door.
+local HALL_DOOR_ROOM = { atelier = "atelier" }
+function M.from_room(room, from)
+  if room == "hall" and from then return HALL_DOOR_ROOM[from] end
+  return nil
+end
+
 -- The place a browser address names. Anything else is the hall; the first place on load replaces an
--- unknown address with /museum rather than leaving the player on a page it does not own.
+-- unknown address with /museum rather than leaving the player on a page it does not own. A room page
+-- (atelier, pond, hall) keeps a valid ?from= door; a member room has none on the web.
 function M.parse(path, search)
   path = without_trailing_slash(path)
   local slug = path:match("^/museum/r/([^/]+)$")
@@ -90,28 +120,31 @@ function M.parse(path, search)
     slug = slug_of(slug)
     return slug and { room = "personal", slug = slug } or { room = "hall" }
   end
-  if path == "/museum/atelier" then return { room = "atelier" } end
-  if path == "/museum/pond" then return { room = "pond" } end
+  local from = door_of(query_value(search, "from"))
+  if path == "/museum/atelier" then return { room = "atelier", from = from } end
+  if path == "/museum/pond" then return { room = "pond", from = from } end
   if path == "/museum" then
     local room = legacy_room(search)
-    return room and { room = "personal", slug = room } or { room = "hall" }
+    return room and { room = "personal", slug = room } or { room = "hall", from = from }
   end
   if path == "/" then return { room = "landing" } end
   return { room = "hall" }
 end
 
--- The canonical path for a place. `slug` is the room controller's loaded slug, which is what the
--- browser address must name (Session.room_slug can already have moved on to the next request).
+-- The canonical address for a place: its path, and ?from=<door> when it names one. `slug` is the room
+-- controller's loaded slug, which is what the browser address must name. The landing page has none.
 function M.path_for(place, slug)
   if type(place) ~= "table" then return "/museum" end
   if place.room == "personal" then
     local s = slug_of(slug or place.slug)
     return s and ("/museum/r/" .. s) or "/museum"
   end
-  if place.room == "atelier" then return "/museum/atelier" end
-  if place.room == "pond" then return "/museum/pond" end
-  if place.room == "landing" then return "/" end
-  return "/museum"
+  if place.room == "landing" then return nil end
+  local from = door_of(place.from)
+  local q = from and ("?from=" .. from) or ""
+  if place.room == "atelier" then return "/museum/atelier" .. q end
+  if place.room == "pond" then return "/museum/pond" .. q end
+  return "/museum" .. q
 end
 
 local function routeable(path)
@@ -142,32 +175,41 @@ function M.enabled() return enabled end
 
 local function write(path, mode)
   if not enabled then return end
-  -- The page owns the query and hash; the route only names the place. The template's helper keeps
-  -- ?tm=1 and the other switches and drops the old room= (R2-6's stale query).
+  -- The route names the place and its ?from= door; the template's helper adds the harness switches
+  -- the page was opened with (?tm=1 and the test switches) and nothing else (M10).
   run("window.__tmRoute&&window.__tmRoute.write(" .. encode(path) .. "," .. encode(mode) .. ")")
+end
+
+-- The address as path_for writes it: the path and the ?from= door, without the page's other query.
+local function here()
+  return run("window.__tmRoute&&window.__tmRoute.here?window.__tmRoute.here():location.pathname")
+end
+
+-- A Back/Forward the browser has made but the 10 Hz poll has not taken yet (R6-2).
+local function pop_waiting()
+  return run("window.__tmRoute&&window.__tmRoute.pop?'1':''") == "1"
 end
 
 -- The room controller has enabled a room: that is the place the address should name. `source` is "pop"
 -- when the load came from a browser Back/Forward (it already moved the address, so it is never pushed,
--- only canonicalised); nil when the visitor chose the place (a door or the house). A load that finishes
--- after a Back/Forward has moved elsewhere is stale and writes nothing, so its entry cannot land on top
--- of the one the browser already moved to.
-function M.entered(room, slug, source)
+-- only canonicalised); nil when the visitor chose the place (a door or the house). `from` is the door
+-- the visitor came in by (arrival above, or the ?from= the address was opened or popped with).
+-- A Back/Forward that has moved the address owns it, whether the poll has taken it yet or not: a load
+-- that finishes meanwhile is stale and writes nothing, so its entry cannot land on top of the one the
+-- browser already moved to (and wipe Forward). That holds for the first place too.
+function M.entered(room, slug, source, from)
   if not enabled then return end
-  local place = { room = room, slug = slug }
-  local path = M.path_for(place, slug)
-  if first then
-    first = false
-    write(path, "replace")
-  elseif pop_place then
-    -- A Back/Forward is in flight; only its own target may write (and the browser already did).
+  local was_first = first
+  first = false
+  local place = { room = room, slug = slug, from = from }
+  if pop_place then
     if same_place(place, pop_place) then pop_place = nil end
-  elseif source == "pop" then
-    -- The poll already canonicalised this pop's address; never push it.
-    if path_of(run("location.pathname")) ~= path then write(path, "replace") end
-  elseif path_of(run("location.pathname")) ~= path then
-    write(path, "push")
+    return
   end
+  if pop_waiting() then return end
+  local path = M.path_for(place, slug)
+  if not path or here() == path then return end
+  write(path, (was_first or source == "pop") and "replace" or "push")
 end
 
 -- The room controller dropped a pop request because its place was already shown (a Back to the same
@@ -189,9 +231,12 @@ function M.poll(dt)
   local place = M.parse(loc.path, loc.search) or { room = "hall" }
   pop_place = place
   local path = M.path_for(place)
-  if path_of(run("location.pathname")) ~= path then write(path, "replace") end
+  if path and here() ~= path then write(path, "replace") end
   return place
 end
+
+-- A member-room slug, or nil: anything outside the web's [a-z0-9-] is rejected, never rewritten.
+M.slug_of = slug_of
 
 -- Test seam: the plain rules without a browser.
 M._slug_of = slug_of

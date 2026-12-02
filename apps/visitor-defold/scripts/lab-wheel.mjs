@@ -8,6 +8,9 @@
 // single wheel events (the separate D2-2/H2-23 defect), which would otherwise hide this one.
 // The web adds `deltaY * worldPerPixel * wheelFactor` per event; Defold's wheel action carries no
 // delta, so the two only agree when every event happens to be a 100 px notch. Fails above 15%.
+// Review 6 adds a sideways swipe and diagonal pairs (the web picks the axis per event), a pinch
+// (ctrl+wheel) prevented like the web's, wheel turned in a member room not moving the hall once back,
+// and the pond's fishdex scrolling on vertical wheel only.
 // Usage: node scripts/lab-wheel.mjs [bundle-dir] [out-dir]
 import { readFile, mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -25,6 +28,12 @@ const CASES = [
   { name: 'ten 100 px notches', events: 10, delta: 100 },
   { name: '25 x 4 px trackpad', events: 25, delta: 4 },
   { name: 'ten 600 px flicks', events: 10, delta: 600 },
+  // R6-6: a sideways trackpad swipe (deltaX only) walks the hall like the web.
+  { name: 'ten 100 px sideways', events: 10, delta: 0, dx: 100 },
+  // R6-6: the web picks the larger axis per event. Each pair is sent back to back so both land in one
+  // engine frame: a sideways step then a smaller upward one is +100 - 90 on the web, not the frame's
+  // larger total axis (+100).
+  { name: 'ten diagonal pairs', events: 10, pair: [[100, 0], [0, -90]] },
 ]
 const SIZES = process.env.ONLY ? process.env.ONLY.split(',') : ['d1080', 'se', 'ph']
 const types = {
@@ -131,20 +140,133 @@ async function openDefold(vp) {
   await page.waitForTimeout(1500)
   const rect = await canvasRect(page)
   if (!rect) throw new Error(`${vp} Defold canvas missing`)
-  return { side: 'defold', vp, page, ctx, errors, rect, log, state, cam: () => Promise.resolve(state.cam) }
+  return { side: 'defold', vp, page, ctx, errors, rect, log, state, lines, cam: () => Promise.resolve(state.cam) }
 }
 
 // Move the pointer over the canvas centre, send the wheel events, then wait for the glide to settle.
-async function wheel(P, events, delta) {
+async function wheel(P, events, delta, dx = 0, pair = null) {
   await P.page.mouse.move(P.rect.x + P.rect.w / 2, P.rect.y + P.rect.h / 2)
   const before = await P.cam()
   for (let i = 0; i < events; i++) {
-    await P.page.mouse.wheel(0, delta)
+    if (pair) {
+      await P.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())))
+      await Promise.all(pair.map(([x, y]) => P.page.mouse.wheel(x, y)))
+    } else await P.page.mouse.wheel(dx, delta)
     await P.page.waitForTimeout(12)
   }
   await P.page.waitForTimeout(P.side === 'web' ? 1800 : 2500)
   const after = await P.cam()
   return { before, after, moved: after - before }
+}
+
+// The Defold page's TM_ lines from index `from` on that match `re`, waiting up to `ms`.
+async function line(P, from, re, ms = 15000) {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    for (let i = from; i < P.lines.length; i++) if (re.test(P.lines[i])) return P.lines[i]
+    await P.page.waitForTimeout(100)
+  }
+  return null
+}
+// The camera from the first TM_STATS line after index `from`.
+async function camAfter(P, from, ms = 8000) {
+  const l = await line(P, from, /TM_STATS .* camera=(-?[\d.]+)/, ms)
+  return l ? Number(/camera=(-?[\d.]+)/.exec(l)[1]) : null
+}
+
+// Room trips, the pond panel and the pinch zoom (review 6: R6-3, R6-7, R6-9).
+async function extras(web, defold) {
+  const vp = defold.vp
+  const P = defold
+  const centre = () => P.page.mouse.move(P.rect.x + P.rect.w / 2, P.rect.y + P.rect.h / 2)
+
+  // R6-9: a pinch (ctrl+wheel) over the canvas: the web's wheel handler calls preventDefault, so the
+  // browser neither zooms the page nor scrolls it. Recorded by a bubbling listener after the page's own.
+  for (const S of [web, defold]) {
+    await S.page.evaluate(() => { window.__labPrevented = []; window.addEventListener('wheel', (e) => window.__labPrevented.push(e.defaultPrevented), { passive: true }) })
+    await S.page.mouse.move(S.rect.x + S.rect.w / 2, S.rect.y + S.rect.h / 2)
+    await S.page.keyboard.down('Control')
+    await S.page.mouse.wheel(0, -40)
+    await S.page.keyboard.up('Control')
+    await S.page.waitForTimeout(400)
+  }
+  const wp = await web.page.evaluate(() => window.__labPrevented)
+  const dp = await defold.page.evaluate(() => window.__labPrevented)
+  check(dp.length > 0 && dp.every(Boolean) && wp.every(Boolean),
+    `${vp} a ctrl+wheel pinch over the canvas is prevented like the web`, `web=${JSON.stringify(wp)} Defold=${JSON.stringify(dp)}`)
+  await P.page.waitForTimeout(2500)
+
+  // R6-3: wheel turned in a member room (which reads no wheel) must not move the hall once back. The
+  // same trip twice, once without and once with ten 600 px flicks in the room; the hall must open on the
+  // same camera both times. The test-hook drive is the Session.enter a door posts.
+  // What the hall would read on its first frame: the accumulator as the controller announces the hall
+  // (rooms.script's TM_ROOM enter probe is a synchronous console.log, wrapped here to look at it).
+  await P.page.evaluate(() => {
+    if (window.__labLogWrapped) return
+    window.__labLogWrapped = true
+    const log = console.log
+    console.log = function (...a) {
+      if (typeof a[0] === 'string' && a[0].startsWith('TM_ROOM enter hall')) {
+        window.__labWheelAtHall = Math.abs(window.__tmWheel || 0) + Math.abs(window.__tmWheelX || 0) + Math.abs(window.__tmWheelY || 0)
+      }
+      return log.apply(this, a)
+    }
+  })
+  const trip = async (flicks) => {
+    let from = P.lines.length
+    await P.page.evaluate(() => { window.__tmRoom = 'personal'; window.__labWheelAtHall = null })
+    const inRoom = await line(P, from, /^TM_ROOM enter personal/, 20000)
+    await P.page.waitForTimeout(1500)
+    if (flicks) {
+      await centre()
+      for (let i = 0; i < flicks; i++) { await P.page.mouse.wheel(0, 600); await P.page.waitForTimeout(12) }
+      await P.page.waitForTimeout(300)
+    }
+    from = P.lines.length
+    await P.page.evaluate(() => { window.__tmRoom = 'enter' })
+    const back = await line(P, from, /^TM_ROOM enter hall/, 20000)
+    await P.page.waitForTimeout(4500)
+    // Every camera the hall reported once a second since it was entered, and the last one.
+    const cams = P.lines.slice(from).map((t) => /TM_STATS .* camera=(-?[\d.]+)/.exec(t)).filter(Boolean).map((m) => Number(m[1]))
+    const cam = cams.length ? cams[cams.length - 1] : null
+    const spread = cams.length ? Math.max(...cams.map((c) => Math.abs(c - cam))) : null
+    const pending = await P.page.evaluate(() => window.__labWheelAtHall)
+    return { inRoom: !!inRoom, back: !!back, cam, cams, spread, pending }
+  }
+  const plain = await trip(0)
+  const flicked = await trip(10)
+  console.log(`     ${vp} member-room trip: cameras without wheel ${plain.cams.join(' ')}; with ten flicks ${flicked.cams.join(' ')}`)
+  const ok = plain.inRoom && plain.back && flicked.inRoom && flicked.back && plain.cam !== null && flicked.cam !== null
+  check(ok && flicked.pending === 0 && Math.abs(flicked.cam - plain.cam) <= 0.05 && flicked.spread <= plain.spread + 0.05,
+    `${vp} wheel in a member room then back to the hall: no jump`,
+    `room ${plain.inRoom}/${flicked.inRoom} back ${plain.back}/${flicked.back} wheel waiting for the hall ${flicked.pending} px; ` +
+    `final camera ${plain.cam} vs ${flicked.cam}; largest swing ${plain.spread} vs ${flicked.spread}`)
+
+  // R6-7: the pond's panels are the web's native vertical scroller, which ignores deltaX. Sideways
+  // wheel must not scroll Marlow's shop (a scrolled list; the fishdex is a paged card with no
+  // scroller); a vertical one (the control) must.
+  let from = P.lines.length
+  await P.page.evaluate(() => { window.__tmRoom = 'pond' })
+  const pond = await line(P, from, /^TM_POND ready/, 25000)
+  await P.page.waitForTimeout(2500)
+  from = P.lines.length
+  await P.page.evaluate(() => { window.__tmPond = 'open fishmonger' })
+  const shown = await line(P, from, /^TM_PANEL show fishmonger/, 8000)
+  await P.page.waitForTimeout(1500)
+  await centre()
+  from = P.lines.length
+  for (let i = 0; i < 10; i++) { await P.page.mouse.wheel(100, 0); await P.page.waitForTimeout(12) }
+  await P.page.waitForTimeout(600)
+  const sideways = P.lines.slice(from).filter((t) => /^TM_PANEL scroll /.test(t))
+  const sideScroll = sideways.length ? Number(sideways[sideways.length - 1].split(' ')[2]) : 0
+  from = P.lines.length
+  for (let i = 0; i < 10; i++) { await P.page.mouse.wheel(0, 100); await P.page.waitForTimeout(12) }
+  await P.page.waitForTimeout(600)
+  const down = P.lines.slice(from).filter((t) => /^TM_PANEL scroll /.test(t))
+  const downScroll = down.length ? Number(down[down.length - 1].split(' ')[2]) : 0
+  check(!!pond && !!shown && sideScroll === 0 && downScroll > 0,
+    `${vp} a pond panel scrolls on vertical wheel only`,
+    `pond=${!!pond} panel=${!!shown} sideways scroll=${sideScroll} (${sideways.length} lines) vertical scroll=${downScroll} (${down.length} lines)`)
 }
 
 const failures = []
@@ -172,8 +294,8 @@ for (const vp of SIZES) {
     continue
   }
   for (const c of CASES) {
-    const w = await wheel(web, c.events, c.delta)
-    const d = await wheel(defold, c.events, c.delta)
+    const w = await wheel(web, c.events, c.delta, c.dx, c.pair)
+    const d = await wheel(defold, c.events, c.delta, c.dx, c.pair)
     const allowed = Math.max(0.02, Math.abs(w.moved) * TOLERANCE)
     const diff = Math.abs(d.moved - w.moved)
     const ratio = Math.abs(w.moved) > 1e-6 ? d.moved / w.moved : NaN
@@ -183,6 +305,7 @@ for (const vp of SIZES) {
       `Defold ${d.moved.toFixed(3)} (${d.before.toFixed(2)} -> ${d.after.toFixed(2)}), ` +
       `ratio ${Number.isFinite(ratio) ? ratio.toFixed(3) : 'n/a'}x, diff ${diff.toFixed(3)} > ${allowed.toFixed(3)}`)
   }
+  try { await extras(web, defold) } catch (e) { check(false, `${vp} extra wheel checks completed`, String(e && e.stack || e)) }
   // Leave the reason a failing Defold build cannot pass on the record, not just the numbers.
   if (defold.errors.length) console.log(`     ${vp} Defold errors: ${defold.errors.slice(0, 3).join(' | ')}`)
   if (defold.log.length) console.log(`     ${vp} Defold API log entries: ${defold.log.length}`)

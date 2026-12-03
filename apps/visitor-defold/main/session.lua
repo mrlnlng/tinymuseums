@@ -13,6 +13,11 @@ local M = { gen = 0, hooks = sys.get_config_int("tiny.test_hooks", 0) == 1 }
 -- so an expired token is still noticed there.
 local STALE, FRESH = 15, 10
 local me = nil -- { version, at, r, waiting }
+-- The account version whose /api/me answer the hall has read: id is the member's id, or nil for a guest
+-- (the route answers 200 with { member: null } to the web's signed-out cookie). The house uses it to show
+-- the web's guest home page at once instead of waiting for its own round trip; a sign-in moves
+-- Account.version, so the answer lapses.
+local known = nil -- { version, id }
 
 function M.me(version, ask, done)
   local now = socket and socket.gettime() or os.time()
@@ -34,6 +39,17 @@ function M.me(version, ask, done)
   if entry then entry.waiting[#entry.waiting + 1] = done end
 end
 
-function M._reset_me() me = nil end
+-- The hall read /api/me: remember who it named (nil = the web's signed-out cookie).
+function M.set_member(version, id)
+  known = { version = version, id = id }
+end
+
+-- Whether the hall's /api/me named no member for this account version. The web's /museum/home is built
+-- from the same answer: signed out it renders HomeSignIn, signed in it redirects to the own room.
+function M.guest(version)
+  return known ~= nil and known.version == version and known.id == nil
+end
+
+function M._reset_me() me, known = nil, nil end
 
 return M

@@ -578,7 +578,8 @@ local function load_member(self)
   -- An installed app is identified by its session token (main/account/account.script), the web by its
   -- cookie. Set before any request: set_member drops answers to requests made earlier.
   local token = Account.token
-  self.account_version = Account.version
+  local version = Account.version
+  self.account_version = version
   self.net:set_member(nil, token)
   -- The live hall doors; the bundled ones stand until they arrive, and stay if they do not. keep: the
   -- doors are the same whoever is signed in, so /api/me resolving first (set_member bumps Net.gen) must
@@ -593,10 +594,12 @@ local function load_member(self)
     probe(("TM_BOOT doors=%d"):format(#boot.doors))
   end })
   -- One /api/me for every script that asks at boot (main/session.lua Session.me, H2-31).
-  Session.me(Account.version, function(reply) self.net:request({ path = "api/me", done = reply }) end, function(me)
+  Session.me(version, function(reply) self.net:request({ path = "api/me", done = reply }) end, function(me)
     if room_gen ~= Session.gen then return end -- answered after this hall was left
     local member = me.outcome == "ok" and decode(me.body) or nil
     local id = type(member) == "table" and type(member.member) == "table" and member.member.id or nil
+    -- The house reads this to know the signed-out web visitor at once (main/gui/home.gui_script).
+    Session.set_member(version, type(id) == "string" and id or nil)
     if type(id) ~= "string" then
       -- A token the server no longer knows (expired, or signed out elsewhere): the app is signed out.
       if token and me.outcome == "ok" then msg.post("bootstrap:/account#account", "expired") end -- answered { member: null }

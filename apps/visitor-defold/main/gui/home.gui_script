@@ -60,21 +60,37 @@ local function layout(self)
 end
 
 local function go_home(self)
-  if self.asking then return end
+  -- A press while the house is already asking (the guest page is up, the POST still out) is remembered:
+  -- signing in from that page moves Account.version, and the first answer then asks again for the room.
+  if self.asking then self.again = true; return end
   self.asking = true
   self.net:set_member(Account.member and Account.member.id or nil, Account.token)
+  -- The hall's /api/me already named no member: this is the web's signed-out cookie, so /museum/home is
+  -- the guest page (HomeSignIn) and the web's press shows it at once, whatever the server takes to build
+  -- the redirect. Open it now; the POST still runs (a signed-in visitor's home is created and entered) and
+  -- its 401 must not open the same card twice. On the first visit /api/me has not answered yet, so wait.
+  if html5 and Session.guest(Account.version) then
+    self.guest_open = true
+    msg.post("bootstrap:/sheets#sheets", "open", { sheet = "home" })
+  end
   self.net:request({ method = "POST", path = "api/rooms/home", done = function(r)
     self.asking = false
+    local again = self.again
+    self.again = nil
     local ok, body = pcall(json.decode, r.body or "")
     if r.outcome == "ok" and ok and type(body) == "table" and type(body.slug) == "string" then
+      self.guest_open = nil
       msg.post(AUDIO, "play", { name = "click" })
       return Session.visit(body.slug)
     end
     probe("TM_HOME " .. tostring(r.status))
     -- Signed out: the house's sign-in notice on the web build, the browser's sign-in in an installed app.
     if r.status ~= 401 then msg.post(AUDIO, "play", { name = "error" })
-    elseif html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "home" })
+    elseif html5 then
+      if not self.guest_open then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "home" }) end
     else msg.post("bootstrap:/account#account", "sign_in") end
+    self.guest_open = nil
+    if again then go_home(self) end
   end })
 end
 

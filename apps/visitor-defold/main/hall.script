@@ -61,6 +61,11 @@ local SETTLE_SECONDS = 3
 local RADIUS = 15
 -- Slots per GET /api/hall request (config.ts loading.sliceSize; the route caps it at 12).
 local PAGE_SIZE = 6
+-- apps/web/src/app/museum/(hall)/page.tsx FIRST_SLICE: the web's server-rendered first slice is 4, then
+-- the scene streams PAGE_SIZE. Asking for 6 first put the trigger for the second page past where the
+-- web's 4-painting slice asked for it, so the live hall (and the minimap's joined gallery) lagged a page
+-- and the gallery icon sat left of where the web had it at the same camera x.
+local FIRST_PAGE = 4
 -- Bundled first page and doors, so the first hall is playable with no network.
 local BUNDLED = "/assets/hall-pages/epoch-33/"
 
@@ -241,7 +246,7 @@ local function request_first_page(self)
   local h = self.hall
   self.first_page = "pending"
   local room_gen = Session.gen
-  http.request(self.api_base .. "api/hall?stable=1&after=0&limit=" .. PAGE_SIZE, "GET", function(_, _, response)
+  http.request(self.api_base .. "api/hall?stable=1&after=0&limit=" .. FIRST_PAGE, "GET", function(_, _, response)
     if room_gen ~= Session.gen then return end
     local ok, page = pcall(json.decode, response.response or "")
     if response.status ~= 200 or not ok or type(page) ~= "table" then
@@ -260,6 +265,9 @@ local function request_first_page(self)
     end
     self.first_page = "live"
     h:add_page(page)
+    -- The bundled epoch may stand in with more slots than the live first slice; keep exactly the live
+    -- slice so the hall and the web know the same paintings and want the next page at the same x.
+    for i = #page.slots + 1, #h.slots do h.slots[i] = nil end
     -- ?paintings=N is a whole stretched hall in a test build; the live page must not start paging
     -- over its slots.
     if self.stretched then h.next_index = nil end

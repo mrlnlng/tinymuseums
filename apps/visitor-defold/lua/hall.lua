@@ -328,9 +328,14 @@ function M:coin_items(items, layout, x, lift, w, h)
     x = (edge + outer) / 2, y = cy, w = spec.peek * cw, h = ch * 0.8, z = 0.01 }
 end
 
--- True when the next page should be requested now.
+-- True when the next page should be requested now: scene.ts needsMore, PREFETCH units before the last
+-- known painting's centre. Measuring from totalLength instead waited for the floor's end, a page late:
+-- the live hall (and the minimap's joined gallery) then lagged the web's.
 function M:wants_page(camera_x, layout)
-  return not self.loading and self.next_index ~= nil and camera_x + M.PREFETCH >= layout.totalLength
+  if self.loading or self.next_index == nil then return false end
+  local laid = layout.known or 0
+  if laid == 0 then return true end
+  return camera_x > (layout.centerX[laid] or 0) - M.PREFETCH
 end
 
 -- Items overlapping [x - half, x + half].

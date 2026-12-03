@@ -79,6 +79,11 @@ test("hall: next page wanted near the known end, once at a time", function()
   local l = h:build()
   ok(not h:wants_page(0, l))
   ok(h:wants_page(l.totalLength - 5, l))
+  -- scene.ts needsMore: PREFETCH before the last known painting's centre, not the floor's end.
+  local last_center = l.centerX[#l.centerX]
+  local at = last_center - Hall.PREFETCH
+  ok(not h:wants_page(at - 0.01, l))
+  ok(h:wants_page(at + 0.01, l))
   h.loading = true
   ok(not h:wants_page(l.totalLength - 5, l))
 end)

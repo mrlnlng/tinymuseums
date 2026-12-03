@@ -131,18 +131,22 @@ local function layout(self)
   end
 end
 
--- rooms/minimap.ts MAP_PLACES.hall.sketch: a place's map is built fresh when its page opens, so the
--- atelier sees the hall as its two-room sketch (the entrance and an unknown gallery), not the hall's
--- live page state. doorDefs('hall') still supplies the door that links the rows.
+-- rooms/minimap.ts: each place's sketch is the fallback, but `seen` keeps the real plan once a place
+-- has been drawn, so the atelier sees the hall as the visitor left it (cream galleries and their icons),
+-- not as the two-room sketch. A direct atelier load has no hall plan and keeps the sketch.
+local function hall_floor(map)
+  if map and map.rooms and #map.rooms > 0 then return Map.floors(map.rooms, map.doors).hall end
+  return { rooms = {
+    { key = "entrance", label = "The entrance", tint = "entrance", startX = Config.lobby.minX, endX = Config.lobby.length },
+    { key = "beyond", tint = "gallery", startX = Config.lobby.length,
+      endX = Config.lobby.length + Config.galleryRoom.maxWidth, unknown = true },
+  }, doors = map and Map.door_defs("hall", map.doors) or {} }
+end
+
 local function atelier_floors()
   local map = View.map
-  local doors = map and Map.door_defs("hall", map.doors) or {}
   return {
-    hall = { rooms = {
-      { key = "entrance", label = "The entrance", tint = "entrance", startX = Config.lobby.minX, endX = Config.lobby.length },
-      { key = "beyond", tint = "gallery", startX = Config.lobby.length,
-        endX = Config.lobby.length + Config.galleryRoom.maxWidth, unknown = true },
-    }, doors = doors },
+    hall = hall_floor(map),
     atelier = { rooms = Map.ATELIER_ROOMS, doors = Map.door_defs("atelier", Map.ATELIER_DOORS) },
   }
 end
@@ -197,8 +201,12 @@ local function draw(self)
       gui.set_position(icon, vmath.vector3(r.x + r.w / 2, -(r.y + r.h / 2), 0))
       gui.set_size(icon, vmath.vector3(36, 36, 0))
       gui.set_color(icon, rgb(c[1], c[2]))
+      probe(("TM_MAP icon %s %.2f %.2f"):format(r.tint, r.x + r.w / 2, r.y + r.h / 2))
     end
-    for _, key in ipairs(r.keys) do nodes[r.place .. ":" .. key] = { floor = floor, icon = icon, tint = r.tint, theme = theme(r) } end
+    local last = r.keys[#r.keys]
+    for _, key in ipairs(r.keys) do
+      nodes[r.place .. ":" .. key] = { floor = floor, icon = icon, tint = r.tint, theme = theme(r), key = key, last = last }
+    end
   end
   for _, o in ipairs(plan.openings) do
     local half = Map.WALL / 2 + 0.5
@@ -214,18 +222,26 @@ local function draw(self)
   end
   self.drawn, self.nodes, self.plan, self.current = drawn, nodes, plan, nil
   probe(("TM_MAP drawn rooms=%d passages=%d place=%s"):format(#plan.rooms, #plan.passages, self.place or "hall"))
+  for _, r in ipairs(plan.rooms) do
+    probe(("TM_MAP room %s %s %s %.2f %.2f %.2f %.2f %s %d"):format(r.place, r.tint, r.key, r.x, r.y, r.w, r.h,
+      tostring(r.unknown), #r.keys))
+  end
 end
 
+-- museum.css .map-room.is-current: the current floor is brighter and its icon pink. A joined map room
+-- has one group per floor key but the web toggles every key in order, so the last key's toggle decides:
+-- only the last gallery of a merged run is ever highlighted. Mirror that so the bar and icon match.
 local function mark(self, key, on)
   local n = key and self.nodes[key]
   if not n then return end
+  if on and n.key ~= n.last then on = false end
   local c = rgb(TILE[n.tint] or TILE.gallery)
   if on then c.x, c.y, c.z = Map.brighter(c.x, c.y, c.z) end
   gui.set_color(n.floor, c)
-  if n.icon then
-    local i = ICON[n.theme]
-    gui.set_color(n.icon, on and rgb(i[3]) or rgb(i[1], i[2]))
-  end
+  local i = ICON[n.theme]
+  local ic = on and rgb(i[3]) or rgb(i[1], i[2])
+  if n.icon then gui.set_color(n.icon, ic) end
+  probe(("TM_MAP mark %s %d %.4f %.4f %.4f %.4f %.4f %.4f"):format(key, on and 1 or 0, c.x, c.y, c.z, ic.x, ic.y, ic.z))
 end
 
 local function fold(self, collapsed)
@@ -298,18 +314,24 @@ function update(self, dt)
   gui.set_position(self.layer, vmath.vector3(f.pan_x * cs, -f.pan_y * cs, 0))
   self.age = self.age + dt
   local bob = self.still and 0 or -(1 - math.cos(self.age / 1.4 * 2 * math.pi)) -- minimap-bob: 0 -> -2px -> 0
-  -- The pin's point is at its map position; the 54 px art is drawn 18 CSS px, so its top-left is 9 px
-  -- left and 18 px up (GUI y up), as .minimap-you::before sits left:-5px top:-13px.
-  gui.set_position(self.pin, vmath.vector3((f.pin_x - 9) * cs, -(f.pin_y - 18 + bob) * cs, 0))
-  if self.unknown then
-    local u = self.unknown
-    local psig = ("%.1f %.1f %.1f %.1f"):format(f.pin_x, f.pin_y, f.pan_x, f.pan_y)
-    if psig ~= self.pin_sig then
-      self.pin_sig = psig
-      probe(("TM_MAP pin %.1f %.1f"):format(self.win.x + f.pin_x * cs, self.win.y + f.pin_y * cs))
-      local ux = self.win.x + (u.x + math.min(u.w / 2, 10) + f.pan_x) * cs
-      local uy = self.win.y + (u.y + u.h / 2 - f.pan_y) * cs
-      probe(("TM_MAP unknown %.1f %.1f"):format(ux, uy))
+  -- The pin's tip is its map position: the 54 px art is drawn 18 CSS px, so a centre-pivot node sits
+  -- 9 px above the point (GUI y up), as .minimap-you::before tips on the point (left:-5px top:-13px).
+  gui.set_position(self.pin, vmath.vector3(f.pin_x * cs, -(f.pin_y - 9 + bob) * cs, 0))
+  local psig = ("%.1f %.1f %.1f %.1f"):format(f.pin_x, f.pin_y, f.pan_x, f.pan_y)
+  if psig ~= self.pin_sig then
+    self.pin_sig = psig
+    if Session.hooks then
+      probe(("TM_MAP pin %.1f %.1f"):format(self.win.x + f.pin_x, self.win.y + f.pin_y))
+      probe(("TM_MAP view %.1f %.1f %.1f %.1f %.1f %.1f"):format(f.pan_x, f.pan_y, self.win.x, self.win.y, self.win.w, self.win.h))
+      local p, s, sz = gui.get_position(self.pin), gui.get_scale(self.pin), gui.get_size(self.pin)
+      probe(("TM_MAP pintip %.1f %.1f"):format(self.win.x + p.x / cs,
+        self.win.y + (-p.y + sz.y * s.y / 2) / cs))
+      if self.unknown then
+        local u = self.unknown
+        local ux = self.win.x + (u.x + math.min(u.w / 2, 10) + f.pan_x) * cs
+        local uy = self.win.y + (u.y + u.h / 2 - f.pan_y) * cs
+        probe(("TM_MAP unknown %.1f %.1f"):format(ux, uy))
+      end
     end
   end
   local rooms = self.place == "atelier" and Map.ATELIER_ROOMS or self.rooms
@@ -322,6 +344,7 @@ function update(self, dt)
     local label = room and (room.label or Map.label(room)) or ""
     gui.set_text(self.here, (label:upper():gsub("é", "É")))
     probe("TM_MAP here " .. label)
+    probe("TM_MAP herekey " .. tostring(key))
   end
 end
 

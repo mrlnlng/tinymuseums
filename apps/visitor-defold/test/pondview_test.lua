@@ -89,10 +89,14 @@ test("pondview: a member's tray at 390x844 (BaitTray.tsx in the compact panel)",
   box_near(t.shot, { 26, 682, 318, 40 }, 0.05, "shot"); box_near(t.picker, { 12, 422.8, 366, 275 }, 0.05, "picker")
   -- "Keep fishing" wraps onto two lines and the panel grows (reel-bucket).
   box_near(V.tray(390, 844, nil, { owns_net = true, action_h = 95 }).panel, { 12, 683.8, 366, 152.2 }, 0.05, "grown panel")
-  -- The hint bar stays under the meter in every phase (FishingView keeps BaitTray mounted), so the
-  -- reeling panel is the bar plus the body and the meter sits 8 px above it (NEW 3).
-  local r = V.tray(390, 844, "reel", { owns_net = true, action_h = 73 })
-  box_near(r.panel, { 12, 705.8, 366, 130.2 }, 0.05, "reeling panel"); box_near(r.meter, { 12, 598, 366, 99.8 }, 0.05, "reel meter")
+  -- On a touch screen the web hides the bar while reeling, the body grows its 2 px top border upward and
+  -- the meter drops by the bar's 34.2 px so the pond stays visible (museum.css is-touch.is-reeling). Web at
+  -- 390x844: panel 12,738,366,98; meter top 630.2 = 738 - 8 - 99.8 (NEW 3).
+  local r = V.tray(390, 844, "reel", { owns_net = true, action_h = 73, bar_hidden = true })
+  eq(r.bar, nil)
+  box_near(r.panel, { 12, 738, 366, 98 }, 0.05, "reeling panel"); box_near(r.meter, { 12, 630.2, 366, 99.8 }, 0.05, "reel meter")
+  -- The desktop keeps the bar: the web's hide rule is is-touch only.
+  box_near(V.tray(390, 844, "reel", { owns_net = true, action_h = 73 }).panel, { 12, 705.8, 366, 130.2 }, 0.05, "desktop reeling panel")
 end)
 
 test("pondview: the HUD chips wrap under the pearls (Hud.tsx)", function()
@@ -100,6 +104,12 @@ test("pondview: the HUD chips wrap under the pearls (Hud.tsx)", function()
   box_near(h.pearls, { 107, 10, 72, 32 }, 0.05, "pearls"); box_near(h.chips[2], { 71, 50, 122, 24 }, 0.05, "wager chip")
   box_near(h.chips[3], { 10, 80, 81, 24 }, 0.05, "lucky chip wraps"); box_near(h.settings, { 96, 62, 232, 112.7 }, 0.05, "settings")
   box_near(V.hud(390, true, 72, { 55, 81 }).pearls, { 45, 10, 72, 32 }, 0.05, "pearls over two chips")
+  -- The web's .pond-icon-button is a 44 px target with a 32 px disc inside; the phone inset is 10 px and
+  -- the desktop inset 12 px (pond-only.css .pond-fishing .pond-icon-button, @media max-width:560px).
+  box_near(h.gear, { 284, 10, 44, 44 }, 0.05, "gear target"); box_near(h.close, { 336, 10, 44, 44 }, 0.05, "close target")
+  local big = V.hud(1920, true, 72, { 55, 81 })
+  box_near(big.gear, { 1812, 12, 44, 44 }, 0.05, "desktop gear target")
+  box_near(big.close, { 1864, 12, 44, 44 }, 0.05, "desktop close target")
 end)
 
 test("pondview: words for a member, the net and a lost spot", function()

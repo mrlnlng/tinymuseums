@@ -985,9 +985,12 @@ local function layout_hud(self)
   end
   place(self, self.gear_shadow, { x = h.gear.x + 6, y = h.gear.y + 8, w = 32, h = 32 })
   place(self, self.gear, { x = h.gear.x + 6, y = h.gear.y + 6, w = 32, h = 32 })
-  place(self, self.close, h.close)
+  -- The web's 44 px target holds a 32 px PondIcon, centred (pond-only.css .pond-fishing .pond-icon-button
+  -- > svg). The drawn disc is 32 px, not the target (NEW 4).
+  local close_icon = { x = h.close.x + 6, y = h.close.y + 6, w = 32, h = 32 }
+  place(self, self.close, close_icon)
   show(self.gear, true); show(self.gear_shadow, true); show(self.close, true)
-  self.boxes.gear, self.boxes.close = h.gear, h.close
+  self.boxes.gear, self.boxes.close, self.boxes.close_icon = h.gear, h.close, close_icon
   -- The settings card under the gear.
   local open = self.settings_open
   for _, n in ipairs({ self.settings_title, self.settings_small, self.settings_note, self.check_mark }) do show(n, false) end
@@ -1023,11 +1026,15 @@ local function layout_controls(self)
   local label, sub, hint = V.words(s, self.stage, word_opts(self))
   if self.notice and self.clock < self.notice_until then hint = V.notice_text(self.notice[1], self.notice[2]) end
   -- BaitTray's hint bar is always drawn (also above the meter) and grows to two lines at phone widths: its
-  -- 12/13.5 px text has 16.2 px leading, so a wrapped bar is 16.2 px taller (NEW 2/NEW 3).
+  -- 12/13.5 px text has 16.2 px leading, so a wrapped bar is 16.2 px taller (NEW 2/NEW 3). On a touch screen
+  -- the web hides the bar while charging, reeling and landing (museum.css .pond-fishing.is-touch.is-reeling
+  -- .pond-panel-bar { display:none }, and the same for landing and charging), which drops the meter and its
+  -- hook tip by 34.2 px so the angler and pond stay visible (NEW 3).
+  local hide_bar = self.touch and (s.phase == "reeling" or s.phase == "landing" or s.phase == "charging")
   local bar_w = math.min(580, self.W - 24) - 28
   local hint_lines = lines_of(self, self.hint, hint, 13.5, bar_w)
-  local bar_h = 34.2 + (hint_lines - 1) * 16.2
-  local bkey = ("%s %.1f %d"):format(s.phase, bar_h, hint_lines)
+  local bar_h = hide_bar and 0 or (34.2 + (hint_lines - 1) * 16.2)
+  local bkey = ("%s %.1f %d %s %s"):format(s.phase, bar_h, hint_lines, tostring(hide_bar), tostring(self.touch))
   local c, a
   if m then
     put_text(self, self.pouch_name, T.BAIT_BY_ID[self.bait].name, 0, 0, 13)
@@ -1038,19 +1045,26 @@ local function layout_controls(self)
     local probe_c = V.tray(self.W, self.H, kind, { owns_net = owns_net(self), summary_w = sw })
     local ll, sl = action_words(self, probe_c.action, label, sub, false)
     local ah = 8 + 22 * ll + 3 + 14 * math.max(2, sl) + 12
-    c = V.tray(self.W, self.H, kind, { owns_net = owns_net(self), summary_w = sw, action_h = ah, bar_h = bar_h })
+    c = V.tray(self.W, self.H, kind, { owns_net = owns_net(self), summary_w = sw, action_h = ah, bar_h = bar_h,
+      bar_hidden = hide_bar })
     a = c.action
     a.lines, a.sub_lines = ll, sl
   else
-    c = V.controls(self.W, self.H, kind, bar_h)
+    c = V.controls(self.W, self.H, kind, bar_h, hide_bar)
     a = c.action
   end
   self.layout = c
-  -- Test builds: the bar's drawn rect per phase, so the parity lab can see it under a meter too (NEW 2/3).
-  if Session.hooks and c.bar and bkey ~= self.bar_key then
+  -- Test builds: the bar's drawn rect per phase, plus the panel/meter tops, so the parity lab can see the
+  -- touch reel rule above (NEW 3). The bar is nil while hidden.
+  if Session.hooks and bkey ~= self.bar_key then
     self.bar_key = bkey
-    probe(("TM_FISH bar h=%.1f lines=%d phase=%s x=%.1f y=%.1f w=%.1f"):format(c.bar.h, hint_lines, s.phase,
-      c.bar.x, c.bar.y, c.bar.w))
+    if c.bar then
+      probe(("TM_FISH bar h=%.1f lines=%d phase=%s x=%.1f y=%.1f w=%.1f"):format(c.bar.h, hint_lines, s.phase,
+        c.bar.x, c.bar.y, c.bar.w))
+    end
+    probe(("TM_FISH layout phase=%s touch=%s bar=%d w=%.1f panel_y=%.1f panel_h=%.1f meter_y=%.1f meter_h=%.1f"):format(
+      s.phase, tostring(self.touch), c.bar and 1 or 0, self.W, c.panel.y, c.panel.h,
+      c.meter and c.meter.y or -1, c.meter and c.meter.h or -1))
   end
   local p = c.panel
   place_round(self, self.panel_shadow, { x = p.x - 2.5, y = p.y + 1.5, w = p.w + 5, h = p.h + 5 }, 18)
@@ -2574,7 +2588,7 @@ function update(self, dt)
   -- Test builds: the drawn hit boxes (CSS px), for real-input labs.
   if Session.hooks and html5 and not self.probed_boxes then
     self.probed_boxes = true
-    for _, name in ipairs({ "close", "gear", "summary", "action", "settings", "toggle", "bar" }) do
+    for _, name in ipairs({ "close", "close_icon", "gear", "summary", "action", "settings", "toggle", "bar" }) do
       local r = self.boxes[name]
       if r and Session.hooks then probe(("TM_FISH rect %s %.1f %.1f %.1f %.1f"):format(name, r.x, r.y, r.w, r.h)) end
     end

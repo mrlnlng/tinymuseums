@@ -11,6 +11,7 @@ local Session = require "main.session"
 local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
+local Cursor = require "lua.cursor"
 local AUDIO, SHEETS, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets", "bootstrap:/economy#economy"
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local PHONE_SIZE, COMPUTER_SIZE = 40, 32 -- .chrome-button in globals.css:115 and :1243
@@ -18,7 +19,7 @@ local MARGIN, GAP = 12, 8 -- .screen-chrome top/right and gap
 local TEXT = 32 -- ui.font size; text nodes scale down from it
 local PANEL_W, PANEL_H, ROW_H, HEAD = Settings.PANEL_W, Settings.PANEL_H, Settings.ROW_H, Settings.HEAD
 local TRACK_X, TRACK_W = Settings.TRACK_X, Settings.TRACK_W
-local HASH = { PRESS = hash("press"), BACK = hash("back") }
+local HASH = { PRESS = hash("press"), BACK = hash("back"), ENTER = hash("enter"), JUMP = hash("jump") }
 local ADMIN_STAMPS = 1000 -- apps/web/src/shared/lib/admin-mode.ts ADMIN_STAMPS
 local ADMIN_STAMPS_TEXT = string.format("%d,%03d", math.floor(ADMIN_STAMPS / 1000), ADMIN_STAMPS % 1000)
 -- AdminTools.tsx under the audio block, in gamma and dev builds only (admin-mode.ts ADMIN_MODE): the
@@ -62,6 +63,8 @@ local function saved_volume()
 end
 
 local draw_admin, admin_at, act_admin, admin_changed -- defined with the admin section below
+local toggle_panel, act_row -- defined below the panel helpers
+local focus_stops, activate_stop -- the keyboard focus, defined below
 
 -- The panel's height: no Entrance row on the landing page, plus the admin section where it is shown.
 local function panel_h(self)
@@ -280,6 +283,20 @@ function update(self, dt)
     msg.post(AUDIO, "acquire_input_focus")
   end
   layout(self)
+  focus_stops(self)
+  local entered, dropped = Cursor.poll("hud")
+  if entered then activate_stop(self, Cursor.focused()) end
+  if dropped then probe("TM_HUD focus dropped") end
+  -- Whoever moved the focus (the hall's Tab, this HUD's, a sheet's), the lab reads the chrome and
+  -- sheet stops from here: a new stop's id is logged once.
+  local focused = Cursor.focused()
+  local id = focused and focused.owner .. ":" .. focused.id or "none"
+  if id ~= self.focus_seen then self.focus_seen = id; probe("TM_HUD focus " .. id) end
+end
+
+function final(self)
+  Cursor.release("hud")
+  Cursor.stops("hud", nil, nil)
 end
 
 function on_message(self, message_id, message, sender)
@@ -291,6 +308,7 @@ function on_message(self, message_id, message, sender)
     local top = message.on and sender.fragment == hash("loading")
     self.covered = message.on and not top -- no presses of its own
     self.hidden = message.on and not dim and not top
+    if self.hidden then Cursor.release("hud") end
     gui.set_enabled(self.button, not self.hidden and not self.chat_hidden)
     gui.set_render_order(top and 6 or dim and 1 or 2)
     if top and not self.top then self.focused = false end
@@ -361,6 +379,70 @@ end
 -- quality-governor resize cannot make the panel a different basis than the gear and its release.
 local function in_css(r, x, y)
   return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+end
+
+-- The screen chrome's own things the web has as elements, in its document order (D2-10/H2-24): the
+-- settings button, then its panel's rows, the volume input and AdminTools' rows. CSS px, top-left.
+local FOCUS_RANK = 20
+local RING = { width = 2, offset = 2, color = "c22252" }
+local GEAR_RING = { width = 3, offset = 3, color = "fdebc8" }
+function focus_stops(self)
+  local S = Screen.live()
+  local size = S.phone and PHONE_SIZE or COMPUTER_SIZE
+  local list = {}
+  if gui.is_enabled(self.button) and not self.hidden and not self.chat_hidden then
+    list[#list + 1] = { id = "settings-toggle", kind = "button", action = "gear", x = S.css_w - MARGIN - size, y = MARGIN,
+      w = size, h = size, ring = GEAR_RING }
+  end
+  self.focus_actions = {}
+  if gui.is_enabled(self.panel) then
+    local pl, pt = self.panel_left_css, self.panel_top_css
+    local landing = Session.landing == true
+    local shift = landing and ROW_H or 0
+    local function row(offset, h, id, action, kind)
+      list[#list + 1] = { id = id, kind = kind or "button", action = action, x = pl + 13, y = pt + offset, w = PANEL_W - 26, h = h, ring = RING }
+    end
+    row(Settings.ROW.account, ROW_H, "account", "account")
+    row(Settings.ROW.bug, ROW_H, "bug", "bug")
+    if not landing then row(Settings.ROW.entrance, ROW_H, "entrance", "entrance") end
+    row(Settings.ROW.audio - shift, ROW_H, "audio", "audio")
+    row(Settings.ROW.volume - shift, Settings.VOLUME_H, "volume", "volume", "range")
+    if ADMIN then
+      for _, r in ipairs(self.admin_rects or {}) do
+        if not r.disabled then
+          list[#list + 1] = { id = "admin-" .. r.id, kind = "button", action = "admin:" .. r.id, x = pl + r.x, y = pt + r.y - shift,
+            w = r.w, h = r.h, ring = RING }
+        end
+      end
+    end
+  end
+  for _, st in ipairs(list) do self.focus_actions[st.id] = st.action end
+  self.focus_list = list
+  Cursor.stops("hud", FOCUS_RANK, list)
+end
+
+function activate_stop(self, f)
+  local action = f and f.action
+  if not action then return end
+  if action == "gear" then return toggle_panel(self)
+  elseif action == "volume" then return
+  elseif action:sub(1, 6) == "admin:" then return act_admin(self, action:sub(7)) end
+  return act_row(self, action)
+end
+
+-- The web's cursor over the chrome: pointer over a button or the volume input, the panel's own arrow
+-- over its blank ground, and no say elsewhere (the hall shows through, as on the web).
+local function hover(self, action)
+  if not html5 or action.screen_x == nil then return end
+  if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
+  local S = Screen.live()
+  local gx, gy = Screen.press(action, S)
+  local x, y = (gx - S.left) / S.css, (S.top - gy) / S.css
+  local over = false
+  for _, st in ipairs(self.focus_list or {}) do if in_css(st, x, y) then over = true end end
+  local inside = gui.is_enabled(self.panel) and in_css({ x = self.panel_left_css, y = self.panel_top_css, w = PANEL_W, h = panel_h(self) }, x, y)
+  local kind = over and "pointer" or inside and "default" or nil
+  if kind then Cursor.set("hud", kind, Cursor.P.hud) else Cursor.release("hud") end
 end
 
 -- The gear is a plain box (centre pivot), so its hit test goes through the same Screen.press geometry
@@ -561,10 +643,11 @@ function act_admin(self, id)
   admin_changed(self)
 end
 
-local function toggle_panel(self)
+function toggle_panel(self)
   local open = gui.is_enabled(self.panel)
   play("click")
   gui.set_enabled(self.panel, not open)
+  if open then Cursor.release("hud") end
   -- ScreenChrome.tsx: no Entrance row on the landing page itself.
   local landing = Session.landing == true
   gui.set_enabled(self.entrance_row, not landing)
@@ -574,7 +657,7 @@ local function toggle_panel(self)
   probe("TM_HUD panel " .. (open and "closed" or "opened"))
 end
 
-local function act_row(self, id)
+function act_row(self, id)
   play("click")
   probe("TM_HUD row " .. id)
   if id == "audio" then
@@ -592,6 +675,23 @@ local function act_row(self, id)
 end
 
 function on_input(self, action_id, action)
+  if action_id == nil and not self.covered and not self.hidden then hover(self, action) end
+  -- The keyboard focus (lua/cursor.lua): Enter presses the focused row; Space presses a focused
+  -- button on its release, as the browser does.
+  if action_id == HASH.TAB and action.pressed and not self.covered and not self.hidden then
+    local st = Cursor.tab(html5 and html5.run("window.__tmShift?'1':''") == "1")
+    probe("TM_HUD focus " .. (st and st.id or "none"))
+    return true
+  end
+  local f = Cursor.focused()
+  if f and f.owner == "hud" then
+    if action_id == HASH.ENTER and action.pressed then activate_stop(self, f); return true end
+    if action_id == HASH.JUMP then
+      if action.released and f.kind == "button" and html5 and html5.run("window.__tmLastKey||''") == " " then activate_stop(self, f) end
+      return true
+    end
+  end
+  if action_id == HASH.PRESS and action.pressed and Cursor.focused() then Cursor.clear() end
   local press = action_id == HASH.PRESS
   if press and (action.pressed or action.released) then probe_pointer(self, action) end
   if self.covered then

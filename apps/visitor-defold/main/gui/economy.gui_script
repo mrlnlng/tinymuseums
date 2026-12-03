@@ -15,6 +15,8 @@ local Account = require "main.account"
 local Session = require "main.session"
 local Overlays = require "lua.overlays"
 local Visit = require "lua.visit"
+local Cursor = require "lua.cursor"
+local Screen = require "lua.screen"
 
 local AUDIO, ACCOUNT = "bootstrap:/audio#audio", "bootstrap:/account#account"
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)    -- --ink
@@ -144,11 +146,47 @@ end
 
 local function close_coin(self)
   self.coin_open = false
+  Cursor.release("economy")
+  Cursor.stops("economy", nil, nil)
   Overlays.set("coin", false)
   msg.post(AUDIO, "play", { name = "close" })
   gui.animate(self.found.root, "color.w", 0, gui.EASING_LINEAR, CoinFound.FADE, 0, function() gui.set_enabled(self.found.root, false) end)
   if self.toast_kind ~= "invite" then msg.post(".", "release_input_focus") self.focused = false end
   probe("TM_COIN closed")
+end
+
+-- The wallet's own pressable thing (D2-10/H2-24): the join invite's button, while it shows. The
+-- CoinFound card is a dialog without a control (the web click-anywhere has no cursor: pointer).
+local FOCUS_RANK = 40
+local RING = { width = 2, offset = 2, color = "c22252" }
+local function node_rect(n)
+  if not n or not gui.is_enabled(n) then return nil end
+  local S = Screen.live()
+  local p, size, scale = gui.get_position(n), gui.get_size(n), gui.get_scale(n)
+  local w, h = size.x * scale.x / S.css, size.y * scale.y / S.css
+  local x, y = Screen.gui_to_css(p.x, p.y, S.w, S.h, S.dpr)
+  return { x = x - w / 2, y = y - h / 2, w = w, h = h }
+end
+
+local function focus_stops(self)
+  local list = {}
+  local invite = self.toast_kind == "invite"
+  local r = invite and node_rect(self.pill)
+  if r then
+    r.id, r.kind, r.action, r.ring = "join", "button", "join", RING
+    list[1] = r
+  end
+  self.focus_list = list
+  Cursor.stops("economy", FOCUS_RANK, list)
+end
+
+local function hover(self, action)
+  if not html5 or action.screen_x == nil then return end
+  if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
+  local over = self.toast_kind == "invite" and gui.pick_node(self.pill, action.x, action.y)
+  if over then Cursor.set("economy", "pointer", Cursor.P.modal)
+  elseif self.coin_open then Cursor.set("economy", "default", Cursor.P.modal)
+  else Cursor.release("economy") end
 end
 
 local function text(font, color, parent, pivot)
@@ -173,9 +211,14 @@ end
 
 -- Who is signed in: the installed app's token or the page's cookie; nil for no one.
 local function load_member(self)
+  local gen = Session.gen
   self.account_version = Account.version
   self.net:set_member(nil, Account.token)
-  self.net:request({ path = "api/me", done = function(r)
+  -- One /api/me for every script that asks at boot (main/session.lua Session.me, H2-31).
+  Session.me(Account.version, function(reply)
+    self.net:request({ path = "api/me", done = reply })
+  end, function(r)
+    if gen ~= Session.gen then return end -- answered after this economy was left
     local ok, me = pcall(json.decode, r.body or "")
     local id = r.outcome == "ok" and ok and type(me) == "table" and type(me.member) == "table" and me.member.id or nil
     if type(id) ~= "string" then id = nil end
@@ -183,7 +226,7 @@ local function load_member(self)
     self.economy:set_member(id)
     if not Session.wallet then announce(self, self.economy:snapshot()) end -- a guest from the start publishes nothing
     probe("TM_WALLET member " .. tostring(id))
-  end })
+  end)
 end
 
 -- The visit report (lua/visit.lua) and the economy's own events in it (store.ts emitEarned, maybeInvite).
@@ -337,7 +380,17 @@ function update(self, dt)
   end
   -- The invite is the only toast that takes a tap (pointer-events: auto on its button).
   if self.toast_kind == "invite" and not self.focused then self.focused = true msg.post(".", "acquire_input_focus") end
+  focus_stops(self)
+  if Cursor.poll("economy") then
+    msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+    probe("TM_ACCOUNT open invite")
+  end
   if self.toast_kind ~= "invite" and self.focused and not self.coin_open then self.focused = false msg.post(".", "release_input_focus") end
+end
+
+function final(self)
+  Cursor.release("economy")
+  Cursor.stops("economy", nil, nil)
 end
 
 function on_message(self, message_id, message, sender)
@@ -364,6 +417,29 @@ function on_message(self, message_id, message, sender)
 end
 
 function on_input(self, action_id, action)
+  local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
+  if action_id == nil then hover(self, action) end
+  if action_id == TAB and action.pressed and not self.coin_open then
+    local st = Cursor.tab(html5 and html5.run("window.__tmShift?'1':''") == "1")
+    probe("TM_WALLET focus " .. (st and st.id or "none"))
+    return true
+  end
+  local f = Cursor.focused()
+  if f and f.owner == "economy" then
+    if action_id == ENTER and action.pressed then
+      msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+      probe("TM_ACCOUNT open invite")
+      return true
+    end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then
+        msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+        probe("TM_ACCOUNT open invite")
+      end
+      return true
+    end
+  end
+  if action_id == hash("press") and action.pressed and Cursor.focused() then Cursor.clear() end
   if self.coin_open then
     -- A tap anywhere (or Escape) closes the card; the toast above it still takes its own tap.
     local on_toast = self.toast_kind == "invite" and action_id == hash("press") and gui.pick_node(self.pill, action.x, action.y)

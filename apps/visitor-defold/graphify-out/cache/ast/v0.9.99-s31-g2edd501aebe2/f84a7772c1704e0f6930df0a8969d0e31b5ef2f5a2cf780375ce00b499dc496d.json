@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_main_atelier_ui_go", "label": "ui.go", "file_type": "code", "source_file": "main/atelier/ui.go", "source_location": "L1"}], "edges": [], "raw_calls": [], "go_imports": {}, "go_type_table": {"path": "$graphify-root$/main/atelier/ui.go", "table": {}}}

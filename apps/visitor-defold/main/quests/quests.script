@@ -15,15 +15,20 @@ local function probe(line)
 end
 
 local function load_member(self)
+  local gen = Session.gen
   self.account_version = Account.version
   self.net:set_member(nil, Account.token)
-  self.net:request({ path = "api/me", done = function(r)
+  -- One /api/me for every script that asks at boot (main/session.lua Session.me, H2-31).
+  Session.me(Account.version, function(reply)
+    self.net:request({ path = "api/me", done = reply })
+  end, function(r)
+    if gen ~= Session.gen then return end -- answered after this quest recorder was left
     local ok, me = pcall(json.decode, r.body or "")
     local id = r.outcome == "ok" and ok and type(me) == "table" and type(me.member) == "table" and me.member.id or nil
     if type(id) ~= "string" then id = nil end
     self.net:set_member(id, Account.token)
     self.quests:set_member(id)
-  end })
+  end)
 end
 
 function init(self)

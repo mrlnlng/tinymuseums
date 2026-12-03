@@ -5,6 +5,7 @@ local Here = require "main.presence.here"
 local Chat = require "main.presence.chat"
 local Card = require "main.presence.card"
 local Screen = require "lua.screen"
+local Cursor = require "lua.cursor"
 
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
 local FONT_PX = 32 -- ui.font and body.font sizes; text nodes scale down from them
@@ -111,6 +112,82 @@ local function show_bubble(self, e, text, at, x, bottom)
   gui.set_position(e.tail, vmath.vector3(tail * 3, -e.h * 3 / 2, 0))
 end
 
+-- The chat's own things the web has as elements, in its document order (D2-10/H2-24): the chat
+-- button, then its panel's mute, text box, Send, each visitor's mute and the visit-alone switch.
+local FOCUS_RANK = 30
+local RING = { width = 2, offset = 2, color = "c22252" }
+local function node_rect(n)
+  if not n or not gui.is_enabled(n) then return nil end
+  local S = Screen.live()
+  local p, size, scale = gui.get_position(n), gui.get_size(n), gui.get_scale(n)
+  local w, h = size.x * scale.x / S.css, size.y * scale.y / S.css
+  local x, y = Screen.gui_to_css(p.x, p.y, S.w, S.h, S.dpr)
+  return { x = x - w / 2, y = y - h / 2, w = w, h = h }
+end
+
+local function focus_stops(self)
+  local c = self.chat
+  local list = {}
+  local function add(n, id, action, kind)
+    local r = node_rect(n)
+    if r then r.id, r.action, r.kind, r.ring = id, action, kind or "button", RING; list[#list + 1] = r end
+  end
+  add(c.button, "chat-toggle", "toggle")
+  if c.open then
+    add(c.mute_all, "mute-all", "mute-all")
+    if c.in_room then
+      add(c.field, "chat-text", "field", "input")
+      add(c.send, "chat-send", "send")
+      for i, p in ipairs(c.people) do
+        if c.people_pids[i] then add(p.button, "mute-" .. c.people_pids[i], "person:" .. i) end
+      end
+    end
+    add(c.switch, "walk-alone", "alone")
+  end
+  self.focus_list = list
+  Cursor.stops("presence", FOCUS_RANK, list)
+end
+
+local function hover(self, action)
+  if not html5 or action.screen_x == nil then return end
+  if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
+  local over = false
+  for _, st in ipairs(self.focus_list or {}) do
+    if gui.pick_node(self.chat.button, action.x, action.y) and st.id == "chat-toggle" then over = true end
+  end
+  -- The stops' CSS boxes are the reliable test for the panel's nodes (they are scaled art).
+  local S = Screen.live()
+  local gx, gy = Screen.press(action, S)
+  local x, y = (gx - S.left) / S.css, (S.top - gy) / S.css
+  for _, st in ipairs(self.focus_list or {}) do
+    if x >= st.x and x <= st.x + st.w and y >= st.y and y <= st.y + st.h then over = true end
+  end
+  local inside = self.chat.open and gui.pick_node(self.chat.panel, action.x, action.y)
+  if over then Cursor.set("presence", "pointer", Cursor.P.hud)
+  elseif inside then Cursor.set("presence", "default", Cursor.P.hud)
+  else Cursor.release("presence") end
+end
+
+-- Press a control the way a tap does: the chat's own handler takes a press and its release.
+local function click_node(self, node)
+  local p = gui.get_position(node)
+  local a = { x = p.x, y = p.y, pressed = true }
+  Chat.input(self.chat, hash("press"), a)
+  a.pressed, a.released = false, true
+  Chat.input(self.chat, hash("press"), a)
+end
+
+local function activate_stop(self, f)
+  if not f then return end
+  if f.action == "toggle" then return Chat.set_open(self.chat, not self.chat.open)
+  elseif f.action == "field" then return Chat.submit(self.chat)
+  end
+  local c = self.chat
+  local node = f.action == "mute-all" and c.mute_all or f.action == "send" and c.send or f.action == "alone" and c.switch
+  if f.action:sub(1, 7) == "person:" then node = c.people[tonumber(f.action:sub(8))] end
+  if node then click_node(self, node) end
+end
+
 function init(self)
   self.entries = {}
   self.own = new_entry(self)
@@ -123,6 +200,8 @@ end
 
 function final(self)
   Chat.dispose(self.chat)
+  Cursor.release("presence")
+  Cursor.stops("presence", nil, nil)
 end
 
 function update(self, dt)
@@ -187,6 +266,12 @@ function update(self, dt)
   self.hits = hits
   Card.update(self.card, dt, card_at, self.left, self.right, self.H, self.clock)
   Chat.update(self.chat, self.W, self.H)
+  if self.was_chat_open and not self.chat.open then Cursor.release("presence") end
+  self.was_chat_open = self.chat.open
+  if Here.covered then Cursor.release("presence") end
+  focus_stops(self)
+  local entered = Cursor.poll("presence")
+  if entered then activate_stop(self, Cursor.focused()) end
 end
 
 local PRESS = hash("press")
@@ -200,6 +285,22 @@ end
 
 function on_input(self, action_id, action)
   if Here.covered then return false end
+  if action_id == nil then hover(self, action) end
+  local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
+  if action_id == TAB and action.pressed and not self.chat.open and not self.card.pid then
+    local f = Cursor.tab(html5 and html5.run("window.__tmShift?'1':''") == "1")
+    probe("TM_PRESENCE focus " .. (f and f.id or "none"))
+    return true
+  end
+  local f = Cursor.focused()
+  if f and f.owner == "presence" then
+    if action_id == ENTER and action.pressed then activate_stop(self, f); return true end
+    if action_id == JUMP then
+      if action.released and f.kind == "button" and html5 and html5.run("window.__tmLastKey||''") == " " then activate_stop(self, f) end
+      return true
+    end
+  end
+  if action_id == PRESS and action.pressed and Cursor.focused() then Cursor.clear() end
   if Chat.input(self.chat, action_id, action) then return true end
   if action_id ~= PRESS then return false end
   -- A press the card or a visitor took keeps its release too, so the room never sees half a tap.

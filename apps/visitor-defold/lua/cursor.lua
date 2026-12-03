@@ -171,13 +171,17 @@ function M.poll(owner)
 end
 
 -- The outline the web draws for the focused element: outline-offset outside the box, outline-width wide.
+-- `round` is the web's border-radius:50% (the .chrome-button ring, which the screen chrome draws as a
+-- pie annulus); `stroke` keeps the outline width when `width` is 0, which suppresses the flat four-box
+-- ring for a stop whose round ring the owner draws itself.
 function M.ring()
   local f = M.focused()
   if not f then return nil end
   local r = f.ring or {}
   local width, offset = r.width or 2, r.offset or 2
   return { x = f.x - offset - width, y = f.y - offset - width, w = f.w + 2 * (offset + width), h = f.h + 2 * (offset + width),
-    width = width, color = r.color or "c22252", owner = f.owner, id = f.id }
+    width = width, offset = offset, stroke = r.stroke or width, round = r.round == true,
+    color = r.color or "c22252", owner = f.owner, id = f.id }
 end
 
 -- The test probe both browser labs read (scripts/lab-cursor.mjs, lab-cursor-world.mjs): the owner, id,

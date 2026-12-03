@@ -1006,12 +1006,15 @@ end
 -- an unsigned door; none for a door its guide keeps), overlay.ts's cafe poster link and gift shop link,
 -- and a door's guide. Only those the web shows: a cue within 1.7 half-views of the middle (placeLabel's
 -- toScreen), the rest on screen; none while a card or the viewer is up over the hall or in a passage.
--- (The web's Tab also stops on placards' artist links parked off screen, which show nothing: not copied.)
--- Their :focus-visible outlines: .gallery-door-cue 2 px #f7a8c4 at 5 px; .cafe-poster-link and
--- .gift-shop-button 3 px var(--script) at 3 px; .door-guide 2 px #f7a8c4 at 2 px. Canvas CSS px.
+-- After the stage comes museum/(hall)/page.tsx's visually hidden nav.hall-index: the first slice's
+-- artist links ("Test Artist" on the bench), then Studio. They are clipped on the web (clip-path:
+-- inset(50%)), so their stops draw no ring. Their :focus-visible outlines: .gallery-door-cue 2 px
+-- #f7a8c4 at 5 px; .cafe-poster-link and .gift-shop-button 3 px var(--script) at 3 px; .door-guide 2 px
+-- #f7a8c4 at 2 px. Canvas CSS px.
 local FOCUS_RANK = 10 -- the stage's overlays come before the screen chrome in the web's document
 local RINGS = { cue = { width = 2, offset = 5, color = "f7a8c4" }, link = { width = 3, offset = 3, color = "c22252" },
   guide = { width = 2, offset = 2, color = "f7a8c4" } }
+local HIDDEN_RING = { width = 0, offset = 0, color = "c22252" } -- nav.hall-index's clip path: nothing draws
 local function focus_stops(self, ww, wh, fh, cx)
   local list, locked = {}, {}
   if not Overlays.any() and not self.passage and self.hall then
@@ -1046,6 +1049,18 @@ local function focus_stops(self, ww, wh, fh, cx)
         end
       end
     end
+    -- nav.hall-index (museum/(hall)/page.tsx): the first slice's artist links, then Studio. They sit
+    -- after the stage in the document and are 1x1 clipped on the web, so order is all they contribute.
+    local known = self.hall:known()
+    for i = 1, math.min(4, #known) do
+      local d = known[i] and known[i].display
+      if d and type(d.slug) == "string" and type(d.artistName) == "string" then
+        list[#list + 1] = { id = "artist-" .. i, kind = "link", x = 0, y = 0, w = 1, h = 1, ring = HIDDEN_RING,
+          item = { key = "artist-" .. i, href = "/a/" .. d.slug, artist = d.artistName } }
+      end
+    end
+    list[#list + 1] = { id = "studio", kind = "link", x = 0, y = 0, w = 1, h = 1, ring = HIDDEN_RING,
+      item = { key = "studio", href = "/studio" } }
   end
   self.focus_list, self.locked_cues = list, locked
   Cursor.stops("hall", FOCUS_RANK, list)
@@ -1056,6 +1071,15 @@ local function activate(self, item, door)
   if door then
     probe("TM_FOCUS activate door " .. tostring(door.to))
     return leave_door(self, door.to, door.x)
+  end
+  if item.href then
+    -- nav.hall-index's links are ordinary <a>s: the browser navigates the current tab.
+    if html5 then html5.run(("window.location.assign(%q)"):format(item.href))
+    else
+      local base = self.api_base or Site.base("tiny.api_base")
+      if base then sys.open_url((base:gsub("/+$", "")) .. item.href) end
+    end
+    return probe("TM_FOCUS activate " .. tostring(item.key))
   end
   if item.guide then
     play("chat")

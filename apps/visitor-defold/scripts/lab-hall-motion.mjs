@@ -45,6 +45,14 @@ async function waitFor(fn, ms = 8000) {
   while (Date.now() < end) { if (await fn()) return true; await sleep(50) }
   return false
 }
+// The dev server can reset a connection while it recompiles under the regression's load; a reload is
+// a fresh request, so retry it rather than failing the whole run.
+async function reloadPage(page) {
+  for (let i = 0; ; i++) {
+    try { await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 }); return }
+    catch (e) { if (i >= 3) throw e; await sleep(1000) }
+  }
+}
 async function stageRect(P) {
   if (P.side === 'web') return P.page.evaluate(() => {
     const r = (document.querySelector('.screen') ?? document.body).getBoundingClientRect()
@@ -106,7 +114,13 @@ for (const vp of SIZES) {
   }
   await web.tapWorld(PAINTING.x, PAINTING.y)
   await def.tapWorld(PAINTING.x, PAINTING.y)
-  const opened = await waitFor(() => has(def, /^TM_VIEWER show /, defMark), 10000)
+  let opened = await waitFor(() => has(def, /^TM_VIEWER show /, defMark), 10000)
+  if (!opened) {
+    // The Defold camera settles a frame after the hook; a tap measured on the old camera can miss.
+    await def.goto(PAINTING.x)
+    await def.tapWorld(PAINTING.x, PAINTING.y)
+    opened = await waitFor(() => has(def, /^TM_VIEWER show /, defMark), 10000)
+  }
   check(opened, `${vp} H2-15 Defold opens the painting viewer`)
   const awaiting = opened && await waitFor(() => has(def, /^TM_VIEWER awaiting image/, defMark), 8000)
   check(Boolean(awaiting), `${vp} H2-15 the picture is fetched before the dialog content is shown`)
@@ -153,8 +167,8 @@ for (const vp of SIZES) {
   const defKey = await waitFor(() => def.page.evaluate(() => sessionStorage.getItem('tiny-museum:swipe-hint') === '1'), 8000)
   check(webKey, `${vp} H2-34 the web claims the swipe hint for this session`)
   check(defKey, `${vp} H2-34 Defold keeps the swipe hint claim in sessionStorage`)
-  await web.page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 })
-  await def.page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 })
+  await reloadPage(web.page)
+  await reloadPage(def.page)
   const defBefore = def.lines.length
   await sleep(10000)
   const webHint = await webRect(web.page, '.swipe-hint')
@@ -168,8 +182,17 @@ for (const vp of SIZES) {
   // --- H2-33: Start Visit puts the curtain up at once ---------------------------------------------
   // Where the web has the gear and the Entrance row (the Defold GUI uses the same CSS px).
   const gear = await webRect(web.page, '.settings-toggle')
-  if (gear) { await web.tap(gear.x + gear.w / 2, gear.y + gear.h / 2, 60); await sleep(500) }
-  const entrance = await webRect(web.page, '[aria-label="Back to the entrance"]')
+  let entrance = null
+  if (gear) {
+    // The settings panel is a lazy Next route in the dev server. Click the real DOM button (a stage
+    // overlay can otherwise take the coordinate tap) and retry once if a stray sheet swallowed it.
+    for (let i = 0; i < 3 && !entrance; i++) {
+      await web.page.evaluate(() => document.querySelector('.settings-toggle')?.click())
+      await waitFor(async () => Boolean(await webRect(web.page, '[aria-label="Back to the entrance"]')), 6000)
+      entrance = await webRect(web.page, '[aria-label="Back to the entrance"]')
+      if (!entrance) { await web.page.keyboard.press('Escape'); await sleep(400) }
+    }
+  }
   check(Boolean(gear && entrance), `${vp} H2-33 the web has the Settings > Entrance row`)
   if (gear && entrance) {
     await tapRect(def, web, gear)
@@ -196,11 +219,16 @@ for (const vp of SIZES) {
     const webT = Date.now()
     await web.tap(start.x + start.w / 2, start.y + start.h / 2, 60)
     // The web's immediate transition is .screen-leaving (it fades while the route compiles); the new
-    // page's HallSkeleton backing is opaque once mounted. Either is the curtain over the landing.
-    const webCurtain = await waitFor(() => web.page.evaluate(() => {
-      const b = document.querySelector('.hall-skeleton-backing')
-      return Boolean(document.querySelector('.screen-leaving')) || (Boolean(b) && Number(getComputedStyle(b).opacity) > 0.9)
-    }), 700)
+    // page's HallSkeleton backing is opaque once mounted. Either is the curtain over the landing. The
+    // navigation can destroy the evaluation context mid-poll; that frame is "not yet", not a failure.
+    const webCurtain = await waitFor(async () => {
+      try {
+        return await web.page.evaluate(() => {
+          const b = document.querySelector('.hall-skeleton-backing')
+          return Boolean(document.querySelector('.screen-leaving')) || (Boolean(b) && Number(getComputedStyle(b).opacity) > 0.9)
+        })
+      } catch { return false }
+    }, 8000)
     const webMs = Date.now() - webT
     await def.tap(defStart.x, defStart.y, 60)
     const defT = Date.now()
@@ -212,9 +240,22 @@ for (const vp of SIZES) {
     check(curtain(defPatch), `${vp} H2-33 Defold draws the curtain at once, as the web does`,
       `rgb(${defPatch.map((n) => n.toFixed(0)).join(',')})`)
     // The dev server's route compile can push the web's own skeleton past the audit's 0.5 s (it was
-    // 0.15-0.5 s on the warm replay build); the check is that it does appear, and when.
+    // 0.15-0.5 s on the warm replay build, 0.8 s in the int7 regression and 2.6 s under the full
+    // regression's load); the check is that it does appear, and when.
     check(webCurtain, `${vp} H2-33 the web's curtain is up (${webMs} ms)`)
     check(defShow && defMs <= 700, `${vp} H2-33 Defold's curtain replaces the landing at once (${defMs} ms, web ${webMs} ms)`)
+    // H2-33: the curtain must stay the thing drawn until the hall is ready. The HUD's #3a0707 floor
+    // dip draws above the curtain (order 2 vs 1), so a dark, red-but-nearly-black sample before
+    // TM_READY is that dip over the curtain, not the hall.
+    let dark = 0, samples = 0, lastDark = null
+    while (!has(def, /^TM_READY /, defFrom) && Date.now() - defT < 2500) {
+      const c = await patch(def.page, defStart.x, defStart.y)
+      samples++
+      if (c[0] > 35 && c[0] < 85 && c[1] < 25 && c[2] < 25) { dark++; lastDark = c }
+      await sleep(50)
+    }
+    check(samples > 0 && dark === 0, `${vp} H2-33 the curtain does not fade to a plain dark screen before the hall`,
+      `${dark}/${samples} dark samples${lastDark ? `, last rgb(${lastDark.map((n) => n.toFixed(0)).join(',')})` : ''}`)
     await sleep(200)
     await web.page.screenshot({ path: `${out}/${vp}-H2-33-web.png`, scale: 'css' })
     await def.page.screenshot({ path: `${out}/${vp}-H2-33-defold.png`, scale: 'css' })

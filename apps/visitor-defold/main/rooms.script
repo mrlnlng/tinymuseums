@@ -68,10 +68,15 @@ local function step(self)
   -- new page's curtain by this point. Show the curtain closed over the old room, swap behind it, and
   -- let proxy_loaded's "ready" open it over the new one. The HUD dip is not raised: it renders above
   -- the curtain (order 2 vs 1) and would hide it as a flat maroon fill.
-  if want and want.room == "personal" then
+  -- The landing page leaving for the hall takes the same curtain: Start Visit already raised it
+  -- (main/landing/landing.gui_script's show_now, H2-33), and the HUD's dip faded that curtain to a
+  -- plain dark screen until the hall painted. The hall's curtain is left to HallState, which lifts it
+  -- when the hall is ready, as on the web.
+  if want and (want.room == "personal" or self.room == "landing") then
     -- One frame for the curtain to draw, then the swap; its full-window nodes hide the old room.
     self.cover, self.dark, self.dark_fallback, self.gone = 0.05, true, 5.0, false
-    self.curtain_hold, self.curtain_loaded = 0.6, false
+    if want.room == "personal" then self.curtain_hold, self.curtain_loaded = 0.6, false end
+    self.curtain_hall = want.room == "hall" or nil
     msg.post("bootstrap:/curtain#curtain", "show_now")
     -- The change still begins here, as the labs and the route controller expect; the cover that fills
     -- it is the curtain instead of the HUD's floor dip.
@@ -166,6 +171,10 @@ function on_message(self, message_id, message, sender)
     -- enabled. R2-7: the web's curtain, not a one-frame flash.
     if self.curtain_hold then
       self.curtain_loaded = true
+    elseif self.curtain_hall and self.room == "hall" then
+      -- The landing's curtain stays until HallState says the hall is ready (H2-33); a forced lift
+      -- here would open it over the clear colour if the hall's first art was still coming.
+      self.curtain_hall = nil
     elseif Session.gen > 1 or self.room ~= "hall" then
       msg.post("bootstrap:/curtain#curtain", "ready")
     end
@@ -215,17 +224,20 @@ function update(self, dt)
     if self.reveal <= 0 then self.reveal = nil; uncover(self) end
   end
   if self.settling then self.settling, self.busy = false, false; step(self) end
+  -- Test builds (tiny.test_hooks = 1): window.__tmRoom = "leave" | "enter" | <room> | "personal:<slug>"
+  -- drives the controller. It is read before the route poll, as a real door's input is: on_input runs
+  -- before update, so a door driven and a browser Back issued in the same task must queue the door
+  -- first and the Back after it (lab-route's "Back during the passage" race).
+  if html5 and Session.hooks then
+    local cmd = html5.run("var r=window.__tmRoom||'';window.__tmRoom='';r")
+    local member = cmd:match("^personal:(.+)$")
+    if cmd == "leave" then Session.leave() elseif cmd == "enter" then Session.enter("hall")
+    elseif member then Session.enter("personal", nil, Route.slug_of(member))
+    elseif cmd ~= "" and Session.rooms[cmd] then Session.enter(cmd) end
+  end
   -- Browser Back/Forward moved the address (html5 only; Route.poll is silent on a native build).
   if Route.enabled() then
     local place = Route.poll(dt)
     if place then enter_place(self, place) end
   end
-  -- Test builds (tiny.test_hooks = 1): window.__tmRoom = "leave" | "enter" | <room> | "personal:<slug>"
-  -- drives the controller.
-  if not (html5 and Session.hooks) then return end
-  local cmd = html5.run("var r=window.__tmRoom||'';window.__tmRoom='';r")
-  local member = cmd:match("^personal:(.+)$")
-  if cmd == "leave" then Session.leave() elseif cmd == "enter" then Session.enter("hall")
-  elseif member then Session.enter("personal", nil, Route.slug_of(member))
-  elseif cmd ~= "" and Session.rooms[cmd] then Session.enter(cmd) end
 end

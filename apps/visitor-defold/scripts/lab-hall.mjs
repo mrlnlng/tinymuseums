@@ -176,11 +176,16 @@ await goTo(at.c6.x)
 await tapWorld(at.c7)
 check(await waitFor(() => has(/^TM_CUP back/, from), 2000) && await waitFor(() => has(/^TM_CUP away/, from), 3000), 'a second tap sends the cup home')
 
-// The hall's guest board carries its notes, none behind the sit area.
-check(has(/^TM_GB pins 11/), `the board's notes are fetched once it hangs: ${has(/^TM_GB pins/) ?? 'none'}`)
-await goTo(at.b1.x)
-await page.waitForTimeout(800)
-await shot('board-pins')
+// The hall's guest board carries its notes, none behind the sit area. The notes are fetched when the
+// board is shown (H2-31: not at boot), so walk it into view before checking.
+{
+  const pinsFrom = lines.length
+  await goTo(at.b1.x)
+  check(await waitFor(() => has(/^TM_GB pins 11/, pinsFrom), 8000),
+    `the board's notes are fetched once it is shown: ${has(/^TM_GB pins/, pinsFrom) ?? 'none'}`)
+  await page.waitForTimeout(800)
+  await shot('board-pins')
+}
 
 // The beanbag: a tap walks over and hops on (secret beanbag), another gets up.
 {

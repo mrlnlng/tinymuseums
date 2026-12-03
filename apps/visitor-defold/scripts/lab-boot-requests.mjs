@@ -1,10 +1,11 @@
 // H2-31: the API requests the player makes at boot, against the web player's (needs the dev server on
 // :3000). Each side opens the hall as a guest with a clean browser at 1920x1080, 375x667 and 390x844,
 // and every /api/ request in its first BOOT_MS is listed (method, path, query keys). Checks:
-//   - no API request is made more times than the web makes it (the repeated /api/me, the guest board
-//     and the bootstrap of H2-31);
-//   - /api/me, /api/bootstrap and /api/guestboard are each asked at most once: the web asks none of them
-//     (its server puts the member, the doors and the board in the page), the player must ask, once.
+//   - no API request is made more times than the web makes it (the repeated /api/me and the bootstrap);
+//   - /api/me and /api/bootstrap are each asked at most once: the web asks none of them (its server puts
+//     the member and the doors in the page), the player must ask, once;
+//   - the guest board is not asked at boot: the web asks it when the board hangs, and the player now
+//     does the same (main/gui/guestboard_pins.gui_script), so it is absent from this window.
 // Usage: node scripts/lab-boot-requests.mjs [hooks-bundle] [out-dir]   (ONLY=d1080,ph BOOT_MS=20000)
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +25,7 @@ process.on('unhandledRejection', (e) => {
 
 const SIZES = process.env.ONLY?.split(',') ?? ['d1080', 'se', 'ph']
 const BOOT_MS = Number(process.env.BOOT_MS ?? 20000)
-const NAMED = ['GET /api/me', 'GET /api/bootstrap', 'GET /api/guestboard']
+const NAMED = ['GET /api/me', 'GET /api/bootstrap']
 let failed = 0, total = 0
 const check = (ok, what, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok || !detail ? '' : ' — ' + detail}`) }
 
@@ -70,12 +71,21 @@ for (const vp of SIZES) {
   const extra = Object.keys(db).filter((k) => db[k] > (wb[k] ?? 0) && (wb[k] ?? 0) > 0)
   check(extra.length === 0, `${vp} no API request is repeated more often than the web repeats it`,
     extra.map((k) => `${k} web=${wb[k]} defold=${db[k]}`).join('; '))
-  // The web's server renders the member, the doors and the board into the page, so it asks none of these
-  // at boot; the player has no server page and must ask, but once each, not once per script.
+  // The web's server renders the member and the doors into the page, so it asks none of these at boot;
+  // the player has no server page and must ask, but once each, not once per script.
   for (const k of NAMED) {
     const most = Math.max(1, wb[k] ?? 0)
     check((db[k] ?? 0) <= most, `${vp} ${k} is asked at most ${most === 1 ? 'once' : most + ' times'} (web ${wb[k] ?? 0})`, `web=${wb[k] ?? 0} defold=${db[k] ?? 0}`)
   }
+  // H2-31: the board is not part of the boot. The web fetches /api/guestboard when the board hangs, and
+  // the player now does the same, so no boot window may contain it (lab-hall checks it fills when shown).
+  check((db['GET /api/guestboard'] ?? 0) === 0, `${vp} the guest board is not fetched at boot`,
+    `defold=${db['GET /api/guestboard'] ?? 0}`)
+  // H2-31: the player has no server-rendered page, so the member (/api/me), the live doors
+  // (/api/bootstrap) and the live first hall slice (/api/hall) cannot be dropped without losing what
+  // the web's page carries in its HTML. They are listed so a reader can tell them from a duplicate.
+  const only = Object.keys(db).filter((k) => !(wb[k] > 0))
+  if (only.length) console.log(`note ${vp} player-only boot requests (no server page): ${only.join(', ')}`)
 }
 await b.close()
 console.log(`\n${total - failed}/${total} checks passed`)

@@ -33,6 +33,9 @@ const requests = []
 const hallCalls = []
 let failFirstArmed = false
 let rscMode = null
+// The boot-order check: a member /api/me answer held up by a delayed /api/bootstrap.
+let memberMode = 'guest'
+let bootstrapDelay = 0
 // A door list where one label and one guide are React reference strings, not words.
 const REFS_DOORS = [
   { ...WEB_DOORS[0], label: '$undefined' },
@@ -54,8 +57,18 @@ const server = createServer(async (req, res) => {
   }
   if (path === '/arm-first-fail') { failFirstArmed = true; return res.writeHead(204).end() }
   if (path === '/rsc-mode') { rscMode = u.searchParams.get('mode'); return res.writeHead(204).end() }
+  // H2-31 boot order: ?member=1 makes /api/me answer with a member, delay holds /api/bootstrap back.
+  if (path === '/boot-order') {
+    memberMode = u.searchParams.get('member') === '1' ? 'member' : 'guest'
+    bootstrapDelay = Number(u.searchParams.get('delay') ?? 0) || 0
+    return res.writeHead(204).end()
+  }
   // GET /api/bootstrap: geometry only, as the route sends it.
-  if (path === '/api/bootstrap') return json(200, JSON.parse(bootstrap()))
+  if (path === '/api/bootstrap') {
+    const body = JSON.stringify(JSON.parse(bootstrap()))
+    if (bootstrapDelay > 0) return setTimeout(() => json(200, JSON.parse(body)), bootstrapDelay)
+    return json(200, JSON.parse(body))
+  }
   // The web page's flight payload: the full published doors (label, guide). Only the doors array is used.
   if (path === '/museum' && req.headers.rsc) {
     const headers = { 'content-type': 'text/x-component', 'access-control-allow-origin': '*' }
@@ -84,7 +97,11 @@ const server = createServer(async (req, res) => {
     for (const slot of page.slots) if (slot.index === 0 && slot.display) slot.display.title = 'Live Epoch Piece'
     return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(page))
   }
-  if (path === '/api/me') return json(200, { member: null })
+  if (path === '/api/me') {
+    return json(200, memberMode === 'member'
+      ? { member: { id: '11111111-1111-4111-8111-111111111111' } }
+      : { member: null })
+  }
   if (path === '/api/guestboard') return json(200, guestNotes())
   if (path === '/api/visit' || path === '/api/events') { for await (const _ of req); return res.writeHead(204).end() }
   if (path === '/api/presence/ticket') return json(404, { error: 'off' })
@@ -105,7 +122,7 @@ const allLines = []
 const browser = await chromium.launch({ args: [...(process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required'] })
 let passed = true
 function check(ok, line) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); passed &&= !!ok; return ok }
-async function open(vp, query = '') {
+async function open(vp, query = '', requireBoot = true) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.deviceScaleFactor })
   const lines = []
   const push = (t, at) => { lines.push({ t, at }); allLines.push({ t, at }) }
@@ -113,8 +130,9 @@ async function open(vp, query = '') {
   page.on('pageerror', (e) => push('pageerror ' + e, Date.now()))
   await page.goto(base + query, { waitUntil: 'domcontentloaded' })
   const p = { page, lines, vp }
-  if (!await waitFor(p, /^TM_BOOT/, 0, 30000)) throw new Error('no TM_BOOT')
-  await waitFor(p, /^TM_STATS/, 0, 15000)
+  const booted = await waitFor(p, /^TM_BOOT/, 0, requireBoot ? 30000 : 15000)
+  if (requireBoot && !booted) throw new Error('no TM_BOOT')
+  if (booted) await waitFor(p, /^TM_STATS/, 0, 15000)
   return p
 }
 const has = (p, re, from = 0) => p.lines.slice(from).find((l) => re.test(l.t))
@@ -338,6 +356,25 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   const truncated = await waitFor(p, /^TM_DOORS truncated/, 0, 15000)
   check(!!truncated, `M6: a truncated door payload is reported (${truncated?.t ?? 'none'})`)
   await p.page.close()
+}
+
+// H2-31 boot order: /api/me answers first (with a member) while /api/bootstrap is held back for 900 ms.
+// Without Net's keep flag, the me callback's set_member bumps the generation and lua/net.lua drops the
+// bootstrap answer, so TM_BOOT never logs and the live doors never apply.
+{
+  const port = server.address().port
+  for (const [name, vp] of Object.entries(VIEWPORTS)) {
+    await fetch(`${base}boot-order?member=1&delay=900`)
+    const p = await open(vp, `?doorbase=localhost:${port}`, false)
+    const member = await waitFor(p, /^TM_MEMBER /, 0, 8000)
+    const boot = await waitFor(p, /^TM_BOOT doors=/, 0, 15000)
+    check(!!boot, `${name}: the bootstrap doors are kept when /api/me answers first (${boot?.t ?? 'no TM_BOOT'})`)
+    check(!!member && !/TM_MEMBER none/.test(member.t), `${name}: a member answered before the doors (${member?.t ?? 'none'})`)
+    const live = await waitFor(p, /^TM_SIGNS doors=1|^TM_DOORS web labels=/, 0, 12000)
+    check(!!live, `${name}: the live doors still apply (${live?.t ?? 'none'})`)
+    await p.page.close()
+  }
+  await fetch(`${base}boot-order?member=0&delay=0`)
 }
 
 await browser.close()

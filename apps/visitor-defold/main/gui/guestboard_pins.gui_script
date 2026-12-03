@@ -43,11 +43,15 @@ function update(self, dt)
   local open = Overlays.open.guestboard == true
   if self.board_open and not open then fetch(self) end -- the board may have a new note pinned on it
   self.board_open = open
-  local cam, x = View.camera, View.board_x
-  if x and not self.fetched then self.fetched = true; fetch(self) end
   local W, H = gui.get_width(), gui.get_height()
+  local cam, x = View.camera, View.board_x
   local b = cam and x and G.hall_box(x, cam, W, H)
-  local seen = b and b.x < W and b.x + b.w > 0 and #self.notes > 0
+  -- Museum.tsx defers useGuestNotes until the board hangs. In the hall here the board has hung when it
+  -- is on screen (or its overlay is open), not when the layout first names its x: asking at boot put a
+  -- GET /api/guestboard in the first 20 s, where the web makes none (H2-31).
+  local onscreen = b and b.x < W and b.x + b.w > 0
+  if (onscreen or open) and not self.fetched then self.fetched = true; fetch(self) end
+  local seen = onscreen and #self.notes > 0
   gui.set_enabled(self.root, seen or false)
   if not seen then return end
   local key = ("%.1f %.1f %.1f"):format(b.x, b.y, b.w)

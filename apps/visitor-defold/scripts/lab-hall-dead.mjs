@@ -27,7 +27,10 @@ const check = (ok, what, detail = '') => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const probe = (P, re, from = 0) => { for (let i = from; i < P.lines.length; i++) { const m = re.exec(P.lines[i][1]); if (m) return m } return null }
 
-const b = await launch(false)
+// The gate sets TM_GPU=1 so the browser renders with the GPU; at d1080 software WebGL saturated the
+// main thread and the POST's 401 callback missed the 2 s budget (TM_HOME no status), while the same
+// request answered in about 2.1 s once the main thread was free. Same choice as verify-lib's open().
+const b = await launch()
 for (const vp of SIZES) {
   // Web: the same press on the DOM button, timed to the address changing.
   {

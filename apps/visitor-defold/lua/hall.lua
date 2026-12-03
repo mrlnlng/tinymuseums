@@ -250,12 +250,20 @@ function M:build()
     sign(items, "g3", x - 0.048, 2.664, 1.993, 0.43, 0.2)
     label(items, "g4", "gift-shop-note", x - 0.002, 3.662, 2.0002, 0.9101)
     label(items, "g5", "gift-shop-sign", x - 0.075, 2.684, 1.5147, 0.2132)
-    -- The button sprite is 432x105 with the pill on rows 2-103 (the exporter caught the web's pulse at
-    -- 1.042x); the web's box is 1.327x0.31. Declare the box taller by the sprite's transparent rows so
-    -- the drawn pill is the web's 0.31 high instead of being squeezed to 0.3101 (H2-37).
-    local BUTTON = 0.31 * 105 / 102
-    local button = label(items, "g6", "gift-shop-button", x - 0.05, 2.152, 1.3274, BUTTON)
+    -- The button sprite is 432x105 with the pill on rows 2-103: the exporter's pulse capture left two
+    -- transparent rows above and one below the web's 1.327x0.31 box. The pill fills the sprite's 432 px
+    -- width, so the pulse added no horizontal margin: its rest width is the web's measured 1.3274.
+    -- Keep the tap target at that rest rect (g6) and draw the padded sprite (g6-art) so the pill itself
+    -- is the same rect: taller by the padding, and shifted down half a pixel so the pill's middle, not
+    -- the image's, sits at the web's centreY (H2-37).
+    local BUTTON_W, BUTTON_H = 1.3274, 0.31
+    local BUTTON_ART_H = BUTTON_H * 105 / 102
+    local button = label(items, "g6", "gift-shop-button", x - 0.05, 2.152, BUTTON_W, BUTTON_H)
+    -- The rect item keeps the web's box for taps (mask=false) and TM_WHERE; its own sprite sits behind
+    -- the room so only the padded g6-art above draws the pill.
+    button.z = -1
     button.interactive, button.mask, button.url, button.track = true, false, M.GIFT_SHOP_URL, "gift_shop"
+    label(items, "g6-art", "gift-shop-button", x - 0.05, 2.152 + 0.5 / 105 * BUTTON_ART_H, BUTTON_W, BUTTON_ART_H)
   end
   for i, d in ipairs(self.door_defs) do -- lobby-gallery-door.ts createHallDoors; gallery-door.ts
     local art = DOOR_ART[d.style] or GALLERY_DOOR_ART

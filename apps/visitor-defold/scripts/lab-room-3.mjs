@@ -171,7 +171,15 @@ try {
         `the pill is the web's size, not squashed (${w.toFixed(1)}x${h.toFixed(1)} css px, ratio ${ratio.toFixed(2)} ~ ${wantRatio.toFixed(2)})`)
       check(Math.abs(box.x / dpr - expect.x) <= 2 && Math.abs(box.y / dpr - expect.y) <= 2,
         `the pill sits on the web's mark (${(box.x / dpr).toFixed(1)},${(box.y / dpr).toFixed(1)} ~ ${expect.x.toFixed(1)},${expect.y.toFixed(1)})`)
+      // giftshop.ts marks.button at rest: config.ts giftShop.button 1.327x0.31 centred at x+dx, 2.152
+      // (143.8x33.6 css px at 390). The drawn pill, not the padded texture, must be that rect.
+      const webW = 1.3274 * perUnit, webH = 0.31 * perUnit
+      check(Math.abs(w - webW) <= 1.5 && Math.abs(h - webH) <= 1.5,
+        `the pill is the web's at-rest rect (${w.toFixed(1)}x${h.toFixed(1)} ~ ${webW.toFixed(1)}x${webH.toFixed(1)} css px)`)
     }
+    // The tap target and TM_WHERE rect are the web's box; the padded sprite is a separate draw item.
+    check(Math.abs(at.g6.w - 1.3274) <= 0.002 && Math.abs(at.g6.h - 0.31) <= 0.002 && Math.abs(at.g6.y - 2.152) <= 0.002,
+      `the gift shop button's rect is the web's at rest (${at.g6.w.toFixed(4)}x${at.g6.h.toFixed(4)} at ${at.g6.x.toFixed(4)},${at.g6.y.toFixed(4)} ~ 1.3274x0.31 at 2.152)`)
     await press(expect.x, expect.y, 80)
     await page.waitForTimeout(400)
     const opened = await page.evaluate(() => window.__opened)
@@ -243,6 +251,15 @@ try {
       if (r.cream > 0.7 && r.pink > 0.1) { cream++; if (cream <= 3) await writeFile(join(out, `band-${vp}-${checked}.png`), f.buf) }
     }
     check(Boolean(idle) && checked >= 2 && cream === 0, `Done leaves no cream band under the idle room (${checked} frames after idle, ${cream} cream)`)
+
+    // The web eases the camera back after Done (controller.ts tick: rise += (target - rise) * dt * 7).
+    // The room probes each value it feeds the camera; a snap leaves none between the lowered view and 0.
+    const rises = lines.flatMap((l) => { const m = /^TM_RISE (-?[\d.]+)/.exec(l.t); return m ? [{ at: l.at, v: +m[1] }] : [] })
+    const before = [...rises].filter((r) => r.at < idleAt).pop()?.v ?? 0
+    const afterRise = rises.filter((r) => r.at >= idleAt - 5)
+    const steps = [...new Set(afterRise.map((r) => Math.abs(r.v).toFixed(2)))].filter((v) => +v > 0.02 && +v < Math.abs(before) - 0.02)
+    check(Boolean(idle) && Math.abs(before) > 0.2 && steps.length >= 3 && afterRise.some((r) => Math.abs(r.v) <= 0.02),
+      `Done eases the camera back like the web (${before.toFixed(2)} -> ${afterRise.map((r) => r.v.toFixed(2)).slice(0, 12).join(' ')}; ${steps.length} steps)`)
   }
 } finally {
   await browser.close()

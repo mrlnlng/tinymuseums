@@ -282,6 +282,88 @@ async function mad(file, crop, scale) {
   }
   return n ? sum / n : 0
 }
+// The room's written title and plaque, in world units (lua/atelier.lua M.TITLE/M.PLAQUE: UNIT 198,
+// ORIGIN_X 297, FLOOR_Y 628). They are DOM labels on the web and label components here, both
+// centred on the same mark and left-aligned in a box of the same width.
+const UNIT = 198
+const wx = (px) => (px - 297) / UNIT, wy = (py) => (628 - py) / UNIT
+const WORDS = {
+  title: { x: wx(330), y: wy(147), w: 390 / UNIT, font: (390 / UNIT) * 0.088, lines: 1 },
+  plaque: { x: wx(320), y: wy(317), w: 380 / UNIT, font: (380 / UNIT) * 0.058, lines: 4 },
+}
+// A label's CSS-pixel box at a camera x and canvas rect: centred on its mark, 1.2 lines for the
+// one-line title and 1.45 line-height for the plaque (atelier.ts own()/placeLabel + museum.css).
+function wordRect(word, cam, r) {
+  const fh = Math.max(6.4, 3.6 / (r.w / r.h))
+  const at = worldScreen(null, r, word.x, word.y, cam)
+  const perUnit = r.h / fh
+  const w = word.w * perUnit
+  const h = word.font * perUnit * (word.lines === 1 ? 1.2 : 1.45 * word.lines)
+  return { x: at.x - w / 2, y: at.y - h / 2, w, h }
+}
+// The leftmost share of a text box: the first characters of every line. The plaque's box overlaps
+// the jewellery box on its right, so the ink and line-edge checks stay left of it.
+function leftBand(rect, share = 0.17) { return { ...rect, w: rect.w * share } }
+// The first three of the plaque's four lines: above the jewellery box that the fourth line sits beside.
+function topLines(rect) { return { ...rect, h: rect.h * 0.75 } }
+// How much of a box is on screen, 0..1.
+function shown(rect, r) {
+  const x0 = Math.max(rect.x, 0), x1 = Math.min(rect.x + rect.w, r.w)
+  const y0 = Math.max(rect.y, 0), y1 = Math.min(rect.y + rect.h, r.h)
+  return Math.max(0, x1 - x0) * Math.max(0, y1 - y0) / Math.max(1, rect.w * rect.h)
+}
+async function luma(file, rect, scale) {
+  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const x0 = Math.max(0, Math.round(rect.x * scale)), y0 = Math.max(0, Math.round(rect.y * scale))
+  const x1 = Math.min(info.width, Math.round((rect.x + rect.w) * scale)), y1 = Math.min(info.height, Math.round((rect.y + rect.h) * scale))
+  const out = []
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * info.width + x) * 3
+    out.push(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2])
+  }
+  return out
+}
+// Text ink: the share of a box's pixels well above its own wallpaper median. A sharp or blurred
+// label leaves such pixels; a hidden one (wallpaper only) leaves almost none.
+async function ink(file, rect, scale, cut = 12) {
+  const values = await luma(file, rect, scale)
+  if (values.length < 20) return { ink: 0, median: 0 }
+  const sorted = [...values].sort((a, b) => a - b)
+  const median = sorted[Math.floor(sorted.length / 2)]
+  let n = 0
+  for (const v of values) if (v > median + cut) n++
+  return { ink: n / values.length, median }
+}
+// The left ink edge of each line band in a text box, in CSS px from the box's left; null when a
+// band has no ink.
+async function lineStarts(file, rect, scale, lines) {
+  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const x0 = Math.max(0, Math.round(rect.x * scale)), y0 = Math.max(0, Math.round(rect.y * scale))
+  const x1 = Math.min(info.width, Math.round((rect.x + rect.w) * scale)), y1 = Math.min(info.height, Math.round((rect.y + rect.h) * scale))
+  const all = []
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * info.width + x) * 3
+    all.push(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2])
+  }
+  const sorted = [...all].sort((a, b) => a - b)
+  const cut = sorted[Math.floor(sorted.length / 2)] + 12
+  const band = (y1 - y0) / lines
+  const out = []
+  for (let line = 0; line < lines; line++) {
+    const ly0 = Math.round(y0 + line * band) + 1, ly1 = Math.round(y0 + (line + 1) * band) - 1
+    let best = null
+    for (let x = x0; x < x1 && best === null; x++) {
+      for (let y = ly0; y <= ly1; y++) {
+        const i = (y * info.width + x) * 3
+        const l = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]
+        if (l > cut) { best = x / scale - rect.x; break }
+      }
+    }
+    out.push(best)
+  }
+  return out
+}
+const WEBSTATE = {} // per viewport: the web's closet/mirror camera, canvas rect, minimap box, CSS
 const points = (r) => [
   { x: r.x + r.w / 2, y: r.y + r.h / 2, label: 'centre' },
   { x: r.x + 3, y: r.y + r.h / 2, label: 'left' },
@@ -384,14 +466,28 @@ async function defoldChecks(P) {
     const avg = us.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0]).map((v) => v / us.length)
     check(avg[0] < 190 && avg[1] < 160 && avg[2] < 150, 'the unknown room is dim, not cream', `avg ${avg.map((v) => v.toFixed(0)).join(',')}`)
   }
-  await defoldWalkTo(P, 4.055)
+  const camCloset = await defoldWalkTo(P, 4.055)
+  const mapBoard = last(P, /TM_MAP rect board ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
+  await shot(P, 'hud-defold') // the HUD and the written title/plaque sharp, at the closet's camera
+  await shot(P, 'plaque-defold')
   const blurMark = P.lines.length
   check(await closetOpen(P, r), 'the wardrobe opens the closet')
-  await P.page.waitForTimeout(700)
+  await P.page.waitForTimeout(900)
   await shot(P, 'closet-defold')
   // A2-8: .closet-view's backdrop-filter: blur(6px) on a computer only (owner decision: phones keep the dim).
   const blurred = (await waitSince(P, blurMark, /^TM_ATELIER blur (true|false)/, 2000)) && lastSince(P, blurMark, /^TM_ATELIER blur (true|false)/)[1]
   check(blurred === (P.vp === 'd1080' ? 'true' : 'false'), `the closet backdrop ${P.vp === 'd1080' ? 'blurs' : 'keeps the plain dim'}`, String(blurred))
+  const cover = lastSince(P, blurMark, /^TM_HUD cover (off|dim|top|hidden|blur)/)
+  check(P.vp === 'd1080' ? cover?.[1] === 'blur' : cover?.[1] === 'hidden',
+    `the HUD is ${P.vp === 'd1080' ? 'drawn under the blur' : 'left hidden on a phone'} (${cover?.[1] ?? 'no cover line'})`)
+  if (P.vp === 'd1080') {
+    // The radius sent to the render script follows the web CSS: blur(6px) is a Gaussian sigma 6, not 3.
+    const renderLine = (await waitSince(P, blurMark, /^TM_RENDER .*sigma=([\d.]+)/, 3000)) && lastSince(P, blurMark, /^TM_RENDER .*sigma=([\d.]+)/)
+    const sigma = renderLine ? Number(renderLine[1]) : null
+    check(sigma !== null && sigma >= 5.5 && sigma <= 6.5, `the closet blur radius is the web's 6 px (sigma ${sigma ?? 'none'})`)
+  } else {
+    check(!last(P, /^TM_RENDER /), `the blur render path never runs on a phone (${P.vp})`)
+  }
   if (P.vp === 'd1080' && process.env.SKIP_WEB !== '1') {
     // Against the web's blurred closet at the same size: the room beside the column as soft, the
     // podium, spotlight and figure as sharp (a world-wide blur would soften them too).
@@ -403,16 +499,63 @@ async function defoldChecks(P) {
     check(db <= wb * 1.5, "the room behind the closet is blurred like the web's", `defold ${db.toFixed(2)} vs web ${wb.toFixed(2)}`)
     check(ds >= ws * 0.6, "the podium, spotlight and figure stay sharp like the web's", `defold ${ds.toFixed(2)} vs web ${ws.toFixed(2)}`)
   }
-  // The close-up covers the map: no title pixels, and a tap on its old head does not fold it.
+  // A2-8 coverage: the web's backdrop-filter blurs the HUD too. The map is still drawn (under the
+  // blur) and is much softer in the closet than in the sharp frame; the web's is soft the same way.
+  const W = WEBSTATE[P.vp]
+  if (P.vp === 'd1080' && mapBoard) {
+    const board = { x: r.x + Number(mapBoard[1]), y: r.y + Number(mapBoard[2]), w: Number(mapBoard[3]), h: Number(mapBoard[4]) }
+    const sharp = await mad(`${out}/hud-defold-${P.vp}.png`, board, 1)
+    const soft = await mad(`${out}/closet-defold-${P.vp}.png`, board, 1)
+    console.log(`closet HUD sharpness d1080: map defold sharp ${sharp.toFixed(2)} blurred ${soft.toFixed(2)}`)
+    check(sharp > 0.5 && soft <= sharp * 0.65, 'the minimap is drawn blurred under the closet', `sharp ${sharp.toFixed(2)} -> ${soft.toFixed(2)}`)
+    if (W && W.mapCloset) {
+      const wsharp = await mad(`${out}/hud-web-${P.vp}.png`, W.mapCloset, 1)
+      const wsoft = await mad(`${out}/closet-web-${P.vp}.png`, W.mapCloset, 1)
+      console.log(`closet HUD sharpness d1080: web map sharp ${wsharp.toFixed(2)} blurred ${wsoft.toFixed(2)}`)
+      check(wsharp > 0.5 && wsoft <= wsharp * 0.7, "web: the minimap is drawn blurred under the closet", `sharp ${wsharp.toFixed(2)} -> ${wsoft.toFixed(2)}`)
+      check(soft / Math.max(0.01, sharp) <= (wsoft / Math.max(0.01, wsharp)) * 1.6 + 0.1,
+        'the minimap is blurred about as much as the web\'s', `defold ${(soft / sharp).toFixed(2)} web ${(wsoft / wsharp).toFixed(2)}`)
+    }
+  }
+  // NEW 3: the written title and plaque stay visible behind the close-up (the web keeps them).
+  if (W && camCloset !== null) {
+    const dw = { title: wordRect(WORDS.title, camCloset, r), plaque: wordRect(WORDS.plaque, camCloset, r) }
+    const ww = { title: wordRect(WORDS.title, W.closet.cam, W.r), plaque: wordRect(WORDS.plaque, W.closet.cam, W.r) }
+    const df = `${out}/closet-defold-${P.vp}.png`, wf = `${out}/closet-web-${P.vp}.png`
+    for (const [name, key] of [['title', 'title'], ['description', 'plaque']]) {
+      const dr = key === 'plaque' ? topLines(dw[key]) : dw[key]
+      const wr = key === 'plaque' ? topLines(ww[key]) : ww[key]
+      if (shown(wr, W.r) < 0.45) { console.log(`skip closet ${name} (${P.vp}): off screen on both`); continue }
+      // Under the scrim and 6 px blur both labels are faint, so the threshold is tight: the title's
+      // one line at +5, the description's block capitals at +4.
+      const cut = name === 'title' ? 5 : 4
+      const [di, wi] = [await ink(df, dr, VP[P.vp].deviceScaleFactor, cut), await ink(wf, wr, VP[P.vp].deviceScaleFactor, cut)]
+      check(wi.ink >= 0.008 && di.ink >= wi.ink * 0.35,
+        `the ${name} stays visible behind the closet (${P.vp}: defold ${(di.ink * 100).toFixed(1)}% web ${(wi.ink * 100).toFixed(1)}%)`)
+    }
+  }
+  // NEW 4: the web's plaque is left-aligned; its four lines share a left edge, clear of the box below.
+  if (P.vp === 'd1080' && W && camCloset !== null) {
+    const dr = leftBand(wordRect(WORDS.plaque, camCloset, r)), wr = leftBand(wordRect(WORDS.plaque, W.closet.cam, W.r))
+    const [ds, ws] = [await lineStarts(`${out}/plaque-defold-${P.vp}.png`, dr, 1, 4),
+      await lineStarts(`${out}/plaque-web-${P.vp}.png`, wr, 1, 4)]
+    // Each side's lines are measured from its own first line: the two cameras can settle a few
+    // pixels apart, but a left-aligned plaque keeps every line's offset near zero.
+    const rel = (s) => s.map((v) => v === null ? null : v - s[0])
+    const aligned = (s) => s[0] !== null && rel(s).every((v) => v !== null && Math.abs(v) <= 6)
+    const [rw, rd] = [rel(ws), rel(ds)]
+    check(aligned(ws), `web: the plaque's four lines share a left edge (${rw.map((v) => v?.toFixed(1)).join(', ')})`)
+    check(aligned(ds), `the plaque's four lines share a left edge (${rd.map((v) => v?.toFixed(1)).join(', ')})`)
+    check(rd[3] !== null && rw[3] !== null && Math.abs(rd[3] - rw[3]) <= 6,
+      `the last line starts where the web's does, relative to the first (${rd[3]?.toFixed(1)} vs ${rw[3]?.toFixed(1)})`)
+  }
   const mapm = last(P, /TM_MAP rect board [\d.]+ [\d.]+ [\d.]+ [\d.]+ head ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
   if (mapm) {
     const head = { x: Number(mapm[1]), y: Number(mapm[2]), w: Number(mapm[3]), h: Number(mapm[4]) }
-    const ms = await pixels(P, `${out}/closet-defold-${P.vp}.png`, r.x + head.x + head.w / 2, r.y + head.y + head.h / 2, 20)
-    check(!ms.some(([rr, gg, bb]) => rr > 200 && gg > 150 && bb < 150), 'the close-up covers the minimap')
     const mm = P.lines.length
     await tap(P, r.x + head.x + head.w / 2, r.y + head.y + head.h / 2)
     await P.page.waitForTimeout(500)
-    check(!lastSince(P, mm, /TM_MAP (folded|open)/), 'the covered minimap takes no taps')
+    check(!lastSince(P, mm, /TM_MAP (folded|open)/), 'the blurred minimap takes no taps')
   }
   await esc(P)
 
@@ -440,11 +583,25 @@ async function defoldChecks(P) {
     await esc(P)
   }
 
-  await defoldWalkTo(P, 1.914)
+  const camMirror = await defoldWalkTo(P, 1.914)
   check(await mirrorOpen(P, r), 'the mirror glass opens the mirror')
   check(last(P, /^TM_ATELIER mirror kept /) && last(P, /^TM_ATELIER mirror kept (\d+)/)[1] === '2',
     `the mirror marks only the two free characters kept: ${last(P, /^TM_ATELIER mirror kept .*/)?.[0]}`)
+  await P.page.waitForTimeout(900)
   await shot(P, 'mirror-defold')
+  // NEW 3: the title and plaque also stay visible behind the mirror (the web shows them dimmed, sharp).
+  if (W && camMirror !== null) {
+    for (const [name, key] of [['title', 'title'], ['description', 'plaque']]) {
+      const dr = wordRect(WORDS[key], camMirror, r), wr = wordRect(WORDS[key], W.mirror.cam, W.r)
+      const cut = name === 'title' ? 5 : 4
+      const bandD = key === 'plaque' ? topLines(dr) : dr, bandW = key === 'plaque' ? topLines(wr) : wr
+      if (shown(bandW, W.r) < 0.45) { console.log(`skip mirror ${name} (${P.vp}): off screen on both`); continue }
+      const [di, wi] = [await ink(`${out}/mirror-defold-${P.vp}.png`, bandD, VP[P.vp].deviceScaleFactor, cut),
+        await ink(`${out}/mirror-web-${P.vp}.png`, bandW, VP[P.vp].deviceScaleFactor, cut)]
+      check(wi.ink >= 0.008 && di.ink >= wi.ink * 0.35,
+        `the ${name} stays visible behind the mirror (${P.vp}: defold ${(di.ink * 100).toFixed(1)}% web ${(wi.ink * 100).toFixed(1)}%)`)
+    }
+  }
   for (const [key, re] of [['prev', /TM_ATELIER tap prev/], ['next', /TM_ATELIER tap next/]]) {
     check(await mirrorOpen(P, r), `mirror open for ${key}`)
     for (const p of points(L.mirror[key])) { const q = pg(p); await tapExpect(P, q.x, q.y, re, key) }
@@ -563,16 +720,43 @@ async function webShots(vp) {
     await P.page.waitForTimeout(600)
     await shot(P, 'idle-web')
     const r = await rectOf(P)
+    const mapBox = () => P.page.evaluate(() => {
+      const e = document.querySelector('.minimap')
+      if (!e) return null
+      const b = e.getBoundingClientRect()
+      return { x: b.x, y: b.y, w: b.width, h: b.height }
+    })
     await webGoto(P, 4.055)
+    const camCloset = await webCam(P)
+    const mapCloset = await mapBox()
+    await shot(P, 'hud-web') // the HUD and the written title/plaque sharp, at the closet's camera
+    await shot(P, 'plaque-web')
     await webTapWorld(P, r, 4.055, 1.4)
     const opened = await P.page.waitForSelector('.closet-view', { timeout: 5000 }).then(() => true).catch(() => false)
     check(opened, `web closet opens (${vp})`)
-    if (opened) { await P.page.waitForTimeout(700); await shot(P, 'closet-web'); await P.page.keyboard.press('Escape'); await P.page.waitForTimeout(500) }
+    let css = null
+    if (opened) {
+      css = await P.page.evaluate(() => {
+        const s = getComputedStyle(document.querySelector('.closet-view'))
+        return { backdrop: s.backdropFilter || s.webkitBackdropFilter, background: s.backgroundColor }
+      })
+      await P.page.waitForTimeout(700)
+      await shot(P, 'closet-web')
+      await P.page.keyboard.press('Escape')
+      await P.page.waitForTimeout(500)
+    }
     await webGoto(P, 1.914)
+    const camMirror = await webCam(P)
     await webTapWorld(P, r, 1.914, 1.13)
     const mirror = await P.page.waitForSelector('.mirror-view', { timeout: 5000 }).then(() => true).catch(() => false)
     check(mirror, `web mirror opens (${vp})`)
     if (mirror) { await P.page.waitForTimeout(700); await shot(P, 'mirror-web'); await P.page.keyboard.press('Escape'); await P.page.waitForTimeout(500) }
+    WEBSTATE[vp] = { r, mapCloset, css, closet: { cam: camCloset, rect: r }, mirror: { cam: camMirror, rect: r } }
+    // The web's own CSS, the radius and coverage this lab matches: .closet-view's backdrop-filter.
+    if (css) {
+      check(/blur\(6px\)/.test(css.backdrop), `web closet backdrop-filter is blur(6px) (${vp}: ${css.backdrop})`)
+      check(/rgba?\(30, 4, 4/.test(css.background.replace(/\s+/g, ' ')), `web closet scrim is rgb(30 4 4 / 0.8) (${vp}: ${css.background})`)
+    }
     // The booth's right painting: the web opens it among the room's works, titled after the room.
     await webGoto(P, 10.586)
     await webTapWorld(P, r, 10.586, 2.424)

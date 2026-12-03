@@ -8,46 +8,54 @@ uniform mediump sampler2D scene;
 
 uniform fs_uniforms
 {
-    // xy = one target texel, zw = pass direction (1,0) or (0,1)
+    // Gaussian pass: xy = one target texel, zw = pass direction (1,0) or (0,1).
+    // Solid pass: rgb = the scrim colour, a = its alpha.
     mediump vec4 texel;
-    // x = Gaussian sigma in target pixels, y = 1 for the final opaque composite
+    // x = Gaussian sigma in target pixels, y = 0 blur, 1 opaque composite, 2 solid colour.
     mediump vec4 blur;
 };
 
-// 9 taps, -4..4. At half resolution the web's 6 px closet blur is sigma 1.5, so this covers 2.7
-// sigma; the pond's 2 px posts are sigma 0.5 and narrower.
-const int RADIUS = 4;
+// CSS blur(Npx) is a Gaussian with sigma N. At the half-resolution blur target the web's 6 px
+// closet is sigma 3, so the 17 taps (-8..8) cover 2.67 sigma (98.8% of the weight). The pond's
+// 2 px panel (sigma 1) needs only 7 taps (-3..3, 3 sigma) and the rules panel's 3 px the wide one.
+const int RADIUS_SMALL = 3;
+const int RADIUS = 8;
 
 void main()
 {
     mediump vec2 uv = var_texcoord0.xy;
-    mediump vec4 color;
+
+    if (blur.y > 1.5) {
+        // Solid colour: the close-up's scrim, drawn over the blurred target and its chrome.
+        out_fragColor = vec4(texel.rgb, texel.a);
+        return;
+    }
 
     if (blur.y > 0.5) {
         // Composite pass: one sample, opaque, upscaled by the sampler's linear filter.
-        color = texture(scene, uv);
-    } else {
-        mediump float sigma = max(blur.x, 0.0001);
-        mediump vec2 step = texel.xy * texel.zw;
-        mediump float two_sigma2 = 2.0 * sigma * sigma;
-        if (sigma <= 0.6) {
-            // The pond's 2 px blur is sigma 0.5 at half resolution: a 3-tap kernel already has
-            // 99.9% of the Gaussian's weight, so skip the other six taps.
-            mediump float w1 = exp(-1.0 / two_sigma2);
-            color = texture(scene, uv) + (texture(scene, uv + step) + texture(scene, uv - step)) * w1;
-            color /= (1.0 + 2.0 * w1);
-        } else {
-            mediump float total = 0.0;
-            color = vec4(0.0);
-            for (int i = -RADIUS; i <= RADIUS; ++i) {
-                mediump float x = float(i);
-                mediump float w = exp(-(x * x) / two_sigma2);
-                color += texture(scene, uv + step * x) * w;
-                total += w;
-            }
-            color /= total;
-        }
+        out_fragColor = vec4(texture(scene, uv).rgb, 1.0);
+        return;
     }
 
-    out_fragColor = vec4(color.rgb, 1.0);
+    mediump float sigma = max(blur.x, 0.0001);
+    mediump vec2 step = texel.xy * texel.zw;
+    mediump float two_sigma2 = 2.0 * sigma * sigma;
+    mediump float total = 0.0;
+    mediump vec4 color = vec4(0.0);
+    if (sigma <= 1.3) {
+        for (int i = -RADIUS_SMALL; i <= RADIUS_SMALL; ++i) {
+            mediump float x = float(i);
+            mediump float w = exp(-(x * x) / two_sigma2);
+            color += texture(scene, uv + step * x) * w;
+            total += w;
+        }
+    } else {
+        for (int i = -RADIUS; i <= RADIUS; ++i) {
+            mediump float x = float(i);
+            mediump float w = exp(-(x * x) / two_sigma2);
+            color += texture(scene, uv + step * x) * w;
+            total += w;
+        }
+    }
+    out_fragColor = vec4(color.rgb / total, 1.0);
 }

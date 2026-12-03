@@ -103,6 +103,9 @@ local function text(cv, op, parent, py)
   local ox, oy = py and 0 or cv.left, py and 0 or cv.bottom
   local n = gui.new_text_node(vmath.vector3(ox + op.x * s, oy + ((py or cv.H) - op.y) * s, 0), op.s)
   gui.set_font(n, op.font)
+  -- A canvas painting over a blurred backdrop keeps its words crisp: the font's own material is tagged
+  -- "gui" (drawn into the blur target), so the sheet passes a "gui_front" text material (panels.gui).
+  if cv.text_material then gui.set_material(n, cv.text_material) end
   local k = op.px / FONT_PX[op.font]
   gui.set_scale(n, vmath.vector3(k * s, k * s, 1))
   gui.set_pivot(n, PIVOT[op.pivot] or gui.PIVOT_W)

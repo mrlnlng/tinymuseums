@@ -262,6 +262,10 @@ local function set_view(self, view)
   -- The viewfinder is only a frame over the room (pointer-events: none, P2-18); the polaroid and the album
   -- dim it, so those keep the museum HUD under them as the web does.
   msg.post(HUD, "cover", { on = view ~= nil and view ~= "camera" })
+  -- The web's viewfinder is z 60, over ScreenChrome's 30 and the chat's 30: the matte and brackets wash the
+  -- HUD out under them. The camera's GUI draws at order 7 while one of its views is up (the HUD's 2 is
+  -- under it, a sheet's 5 too; the polaroid/album are z 70 on the web); closed, it keeps the default 0.
+  gui.set_render_order(view and 7 or 0)
   tell_room(self)
 end
 
@@ -468,7 +472,9 @@ local function layout(self)
     for k, m in ipairs(marks) do place(self, self.corners[k], { x = m[1], y = m[2], w = m[3], h = m[4] }) end
     put(self, self.rec, "TINY", v.rec.x, v.rec.y + 10, 16)
     local rw = width_of(self, self.rec)
-    if math.floor(self.clock * 1.4) % 2 == 0 then place(self, self.rec_dot, { x = v.rec.x + rw + 8, y = v.rec.y + 4, w = 11, h = 11 }) end
+    -- .pond-keepsake-rec is the constant text "TINY ●"; the bullet is a 16 px glyph (~6 px), not the old
+    -- blinking 11 px disc (P2-18: the web's dot neither blinks nor looks that large).
+    place(self, self.rec_dot, { x = v.rec.x + rw + 5, y = v.rec.y + 7, w = 7, h = 7 })
     local s = v.shutter
     local press = self.shutter_down and 0.94 or 1
     local function scaled(r, k) return { x = r.x + r.w * (1 - k) / 2, y = r.y + r.h * (1 - k) / 2, w = r.w * k, h = r.h * k } end

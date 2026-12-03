@@ -285,6 +285,18 @@ end
 
 -- The doors placed on the bank (GET /api/bootstrap?pond=1); one leading back where the visitor came from is
 -- where they arrive (PondRoom.tsx arrival). The room is ready once they stand, or without them.
+-- The answer must survive the member read that bumps the net generation (as the hall's doors do): otherwise
+-- a signed-in pond loses every studio-placed door, the wardrobe booth included (P2-18 NEW 1).
+local function door_box(self, lm)
+  if not self.view_w or not self.view_x then return end
+  local S = Screen.live()
+  local p = W.placement(lm)
+  local top = p.bottom + p.height
+  -- Same world-to-CSS map as the noticeboard mark and scripts/verify-lib's P.toScreen.
+  local x = S.css_w / 2 + (lm.x - p.width / 2 - self.view_x) / self.view_h * S.css_h
+  local y = S.css_h / 2 - (top - self.view_y) / self.view_h * S.css_h
+  return x, y, p.width / self.view_h * S.css_h, p.height / self.view_h * S.css_h
+end
 local function place_doors(self, doors)
   for _, lm in ipairs(W.set_doors(doors)) do
     lm.door.lm = lm
@@ -292,6 +304,8 @@ local function place_doors(self, doors)
     local _, url = prop(lm.image, lm.x, p.bottom + p.height / 2, -0.2, p.width, p.height)
     self.landmarks[#self.landmarks + 1] = { lm = lm, url = url }
     probe("TM_POND door " .. lm.door.id .. " " .. lm.door.to)
+    local x, y, w, h = door_box(self, lm)
+    if x then probe(("TM_POND door_box %s %.1f %.1f %.1f %.1f"):format(lm.door.id, x, y, w, h)) end
   end
   local through = W.arrival_door(self.from)
   if through then
@@ -417,7 +431,7 @@ function init(self)
   Session.from = nil
   PondNet.start()
   W.set_doors({})
-  PondNet.request({ path = "api/bootstrap?pond=1", done = function(r)
+  PondNet.request({ path = "api/bootstrap?pond=1", keep = true, done = function(r)
     local body = r.outcome == "ok" and PondNet.decode(r.body) or nil
     local doors = type(body) == "table" and type(body.pond) == "table" and body.pond.doors or nil
     place_doors(self, type(doors) == "table" and doors or {})
@@ -759,6 +773,12 @@ function update(self, dt)
       local mb = self.marlow_box
       if mb and not busy(self) then probe(("TM_POND marlow box %.1f %.1f %.1f %.1f edge=%.1f shop=%.1f"):format(mb.x, mb.y, mb.w, mb.h,
         self.marlow_edge_px or 0, self.marlow_shop_px or 0)) end
+      for _, l in ipairs(self.landmarks) do
+        if l.lm.door then
+          local dx, dy, dw, dh = door_box(self, l.lm)
+          if dx then probe(("TM_POND door_box %s %.1f %.1f %.1f %.1f"):format(l.lm.door.id, dx, dy, dw, dh)) end
+        end
+      end
     end
     -- window.__tmPond = "<x> <depth>": walk there (test builds), or "spot <n>" / "panel <kind>" / "leave".
     local cmd = html5.run("var r=window.__tmPond||'';window.__tmPond='';r")

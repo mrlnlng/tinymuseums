@@ -173,7 +173,10 @@ for (const vp of SIZES) {
     else check(dimmed(before, under), `${vp} gear stays, dimmed, under the pond's bait shop`, looks(before, under))
     const homeUnder = await disc(P, home)
     if (vp === 'se') check(alike(homeBefore, homeUnder) < 0.5, `${vp} the shop's card covers the house's corner, as on the web`, looks(homeBefore, homeUnder))
-    else check(dimmed(homeBefore, homeUnder), `${vp} home stays, dimmed, under the pond's bait shop`, looks(homeBefore, homeUnder))
+    // P2-17: .pond-room-panel-scrim backdrop-filters the chrome, so the house's detailed outline softens
+    // with the 62% dim; on a phone the blur is a no-op and only the dim remains.
+    else check(alike(homeBefore, homeUnder) > 0.7 && mean(homeUnder) < mean(homeBefore) * 0.92,
+      `${vp} home stays, dimmed (blurred on desktop), under the pond's bait shop`, looks(homeBefore, homeUnder))
     let from = P.lines.length
     await tap(P, gear.x + gear.w / 2, gear.y + gear.h / 2)
     check(!lines(P).slice(from).some((t) => /TM_HUD panel opened/.test(t)), `${vp} the dimmed gear takes no press under the shop`)

@@ -39,7 +39,16 @@ async function route(req, res, path) {
   const chunks = []
   for await (const c of req) chunks.push(c)
   const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString() || 'null') : null
-  if (path === '/api/bootstrap') return res.writeHead(200, { 'content-type': 'application/json' }).end(bootstrap())
+  if (path === '/api/bootstrap') {
+    const body = JSON.parse(bootstrap())
+    // ?pond=1, as apps/web/app/api/bootstrap/route.ts: the museum gate and the studio's wardrobe booth,
+    // which the live web page shows between its Museum door and the Pond Rules sign (P2-18 NEW 1).
+    if (new URL(req.url, 'http://x').searchParams.get('pond') === '1') body.pond = { doors: [
+      { id: 'hall', x: -5.6, to: 'hall', style: 'forest', scale: 1 },
+      { id: 'pond-hall-1', x: -3.4, to: 'hall', style: 'gallery', scale: 1 },
+    ] }
+    return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  }
   if (path === '/api/hall') return res.writeHead(200, { 'content-type': 'application/json' }).end(hallPage(req.url))
   if (path === '/api/me') return json(res, 200, { member: { id: 'm-1', email: 'a@b.c' } })
   if (path === '/api/me/slots') return json(res, 200, { slots: { outfit: lookDoc(lookKind) } })
@@ -85,7 +94,7 @@ async function stats(file, rect) {
   const { width, height } = await img.metadata()
   const r = clampRect(rect, width, height)
   const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
-  let n = 0, sr = 0, sg = 0, sb = 0, sr2 = 0, sg2 = 0, sb2 = 0, teal = 0, cream = 0, gold = 0
+  let n = 0, sr = 0, sg = 0, sb = 0, sr2 = 0, sg2 = 0, sb2 = 0, teal = 0, cream = 0, gold = 0, red = 0
   const x0 = Math.floor(r.x), x1 = Math.floor(r.x + r.w), y0 = Math.floor(r.y), y1 = Math.floor(r.y + r.h)
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const at = (y * info.width + x) * info.channels
@@ -94,10 +103,11 @@ async function stats(file, rect) {
     if (R < 175 && G > 150 && B > 155 && G > R + 20) teal++
     if (R > 228 && G > 205 && B > 175) cream++
     if (R > 210 && G > 165 && G < 235 && B < 140) gold++
+    if (R > 90 && R > G * 1.6 && R > B * 1.4) red++
   }
   const mean = { r: sr / n, g: sg / n, b: sb / n }
   const sd = Math.sqrt(Math.max(0, sr2 / n - mean.r ** 2) + Math.max(0, sg2 / n - mean.g ** 2) + Math.max(0, sb2 / n - mean.b ** 2))
-  return { n, ...mean, sd, teal, cream, gold, ...r }
+  return { n, ...mean, sd, teal, cream, gold, red, ...r }
 }
 const lum = (p) => 0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b
 const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] })
@@ -127,6 +137,11 @@ if (!process.env.SKIP_WEB) {
     const page = await ctx.newPage()
     await page.goto(`${WEB}/museum/pond`, { waitUntil: 'domcontentloaded', timeout: 90000 })
     await page.waitForSelector('.pond-shopkeeper[data-ready="true"]', { timeout: 60000 })
+    await page.waitForTimeout(2500)
+    await page.screenshot({ path: join(out, 'webref-pond-d1080.png'), scale: 'css' })
+    const webBooth = await stats(join(out, 'webref-pond-d1080.png'), { x: 340, y: 450, w: 320, h: 450 })
+    check(webBooth.gold > 500 && webBooth.red > 1500,
+      `web: the wardrobe booth is drawn between the Museum door and the Rules (gold ${webBooth.gold}, red ${webBooth.red} px)`)
     const m = await page.evaluate(() => {
       const shop = document.querySelector('.pond-landmark.is-fishmonger')?.getBoundingClientRect()
       const canvas = document.querySelector('.pond-shopkeeper > canvas')?.getBoundingClientRect()
@@ -204,6 +219,9 @@ for (const [vp, opt] of Object.entries(VPS)) {
   await page.evaluate(() => { window.__tmRoom = 'pond' })
   check(await waitLine('TM_POND ready', 20000), `${vp}: the pond room starts`)
   check(await waitLine('TM_POND loaded', 30000), `${vp}: the pond curtain lifts`)
+  // NEW 1/P2-18: the member read bumps the net generation, so the ?pond=1 answer must be kept (keep = true)
+  // or every studio-placed door, the wardrobe booth included, is dropped on a signed-in pond.
+  check(await waitLine('TM_POND door pond-hall-1 hall', 15000), `${vp}: the studio-placed wardrobe booth stands on the bank`)
   const canvas = await page.evaluate(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
   const cx = canvas.x, cy = canvas.y
 
@@ -270,6 +288,21 @@ for (const [vp, opt] of Object.entries(VPS)) {
   const gs = await stats(join(out, `viewfinder-${vp}.png`), hudClose)
   // The untouched HUD close is crimson/white (g,b low); under the 92% teal band it turns pale teal.
   check(gs.teal >= Math.min(300, inset * 20) && gs.g > 140 && gs.b > 140, `${vp}: the frame washes the HUD close out (mean ${gs.r.toFixed(0)},${gs.g.toFixed(0)},${gs.b.toFixed(0)}, teal px ${gs.teal})`)
+  // NEW 1: the red-curtain arch with its hanger is really drawn, not just in the landmark table. Place its
+  // world box (x -3.4, 1.6 wide, the gallery-door aspect) on the screen with the room's own camera
+  // (viewHeight 6.4, floorTopRatio 0.7766, ground -0.56), then count the gold frame and red curtains there.
+  const at = latest(/^TM_POND at .*camera=(-?[\d.]+)/)
+  check(Boolean(at), `${vp}: the room reports its camera for the booth check`)
+  if (at) {
+    const fh = Math.max(6.4, 3.6 / (canvas.w / canvas.h)), camY = fh * (0.7766 - 0.5)
+    const doorH = 1.6 / (448 / 640), ground = 0.12 - 1.36 / 2
+    const br = clampRect({ x: canvas.x + canvas.w / 2 + (-3.4 - 0.8 - +at[1]) / fh * canvas.h,
+      y: canvas.y + canvas.h / 2 - (ground + doorH - camY) / fh * canvas.h,
+      w: 1.6 / fh * canvas.h, h: doorH / fh * canvas.h }, W, H)
+    const bs = await stats(join(out, `viewfinder-${vp}.png`), br)
+    check(bs.gold > 300 && bs.red > 800,
+      `${vp}: the wardrobe booth is drawn (gold ${bs.gold}, red ${bs.red} px in ${br.w.toFixed(0)}x${br.h.toFixed(0)})`)
+  }
   await page.keyboard.down('Escape'); await page.waitForTimeout(150); await page.keyboard.up('Escape')
   await page.waitForTimeout(700)
 

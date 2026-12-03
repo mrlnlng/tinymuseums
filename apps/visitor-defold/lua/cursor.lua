@@ -180,6 +180,17 @@ function M.ring()
     width = width, color = r.color or "c22252", owner = f.owner, id = f.id }
 end
 
+-- The test probe both browser labs read (scripts/lab-cursor.mjs, lab-cursor-world.mjs): the owner, id,
+-- the item's name when the stop has one (the hall's richer field), the stop's box and its ring. A parser
+-- that reads the first two fields and the box after an optional name handles every room's probe.
+function M.describe(f)
+  if not f then return "TM_FOCUS none" end
+  local r = M.ring()
+  local name = (f.item and f.item.name) or (f.door and ("cue-" .. tostring(f.door.to))) or "-"
+  return ("TM_FOCUS %s %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(
+    f.owner, f.id, name, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color)
+end
+
 function M._reset()
   owners, focus, flagged = {}, nil, false
   says, tick, written = {}, 0, ""

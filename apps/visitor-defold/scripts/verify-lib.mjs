@@ -67,14 +67,45 @@ export async function open(b, side, vp = 'd1080', { bundle = 'html5-hooks', sett
   P.tapWorld = async (x, y) => { const c = side === 'web' ? await page.evaluate(() => window.__tmPerf.snapshot().cameraX) : P.cam; const s = P.toScreen(x, y, c); await P.tap(s.x, s.y); return s }
   P.esc = async () => { await page.keyboard.down('Escape'); await page.waitForTimeout(150); await page.keyboard.up('Escape'); await page.waitForTimeout(1200) }
   P.goto = async (x) => {
-    if (side === 'defold') { await page.evaluate((h) => { window.__tmHook = h }, `goto:${x}`); await page.waitForTimeout(3000); return P.cam }
+    if (side === 'defold') {
+      // Only one page in a browser is foregrounded: the other side's requestAnimationFrame stops and a
+      // key or hook no longer moves it. Bring the page being driven to the front first.
+      await page.bringToFront()
+      await page.evaluate((h) => { window.__tmHook = h }, `goto:${x}`); await page.waitForTimeout(3000); return P.cam
+    }
     const cam = () => page.evaluate(() => window.__tmPerf?.snapshot().cameraX)
-    for (let i = 0; i < 4; i++) {
-      let c = await cam(); if (c === undefined || Math.abs(c - x) < 0.2) break
+    const near = (c) => c !== undefined && Math.abs(c - x) < 0.2
+    // A walk can stall short of the target: under load the web's camera stops for a few seconds while
+    // its art/layout catches up (the gift shop's span is only known once it loads), or a foregrounded
+    // page loses the held key. Each stall is not a failure: release the key, let the page settle, and
+    // start again from wherever the camera reached. Only a camera that holds the same place on four
+    // tries is the room's bound (a target past it is never reached), which is where the walk stops.
+    const deadline = Date.now() + 150000
+    let stalls = 0, stallAt = null
+    for (let attempt = 0; attempt < 10 && Date.now() < deadline; attempt++) {
+      await page.bringToFront()
+      let c = await cam()
+      if (c === undefined) { await page.waitForTimeout(500); continue }
+      if (near(c)) return c
       const k = c < x ? 'ArrowRight' : 'ArrowLeft'
-      await page.keyboard.down(k); const t0 = Date.now()
-      while (Date.now() - t0 < 60000) { c = await cam(); if (k === 'ArrowRight' ? c >= x - 0.2 : c <= x + 0.2) break; await page.waitForTimeout(20) }
-      await page.keyboard.up(k); await page.waitForTimeout(1200)
+      await page.keyboard.down(k)
+      const t0 = Date.now()
+      let last = c, still = Date.now(), stalled = false
+      while (Date.now() - t0 < 45000 && Date.now() < deadline) {
+        c = await cam()
+        if (k === 'ArrowRight' ? c >= x - 0.2 : c <= x + 0.2) break
+        if (c !== last) { last = c; still = Date.now() } else if (Date.now() - still > 5000) { stalled = true; break }
+        await page.waitForTimeout(20)
+      }
+      await page.keyboard.up(k)
+      // A stall while the camera's own bound is being recomputed needs more than a frame or two.
+      await page.waitForTimeout(stalled ? 2500 : 700)
+      c = await cam()
+      if (near(c)) return c
+      const at = Math.round(c * 100) / 100
+      if (stalled && at === stallAt) stalls++
+      else { stallAt = at; stalls = stalled ? 1 : 0 }
+      if (stalls >= 4) break
     }
     return cam()
   }

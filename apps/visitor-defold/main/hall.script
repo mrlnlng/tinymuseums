@@ -1072,13 +1072,16 @@ local function activate(self, item, door)
   probe("TM_FOCUS activate " .. tostring(item.key))
 end
 
+-- Enter on the focused stop. join-room.ts onKey takes Enter on an <a> (not a button) while in a room
+-- and opens the chat instead, so the web's poster and gift shop links do not open on Enter there.
+local function press_focused(self, f)
+  if f.kind == "link" and Here.status == "open" then return msg.post("presence#interface", "open_chat") end
+  activate(self, f.item, f.door)
+end
+
 local function focus_probe(self, f)
   if not self.hooks then return end
-  if not f then return probe("TM_FOCUS none") end
-  local r = Cursor.ring()
-  probe(("TM_FOCUS %s %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id,
-    f.item and f.item.name or f.door and ("cue-" .. tostring(f.door.to)) or "-",
-    f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
+  probe(Cursor.describe(f))
 end
 
 -- The cursor as the web's hall shows it (D2-6): its canvas is `cursor: grab`, `grabbing` while pressed
@@ -1227,7 +1230,7 @@ function update(self, dt)
   if dropped then focus_probe(self, nil) end
   if entered then
     local f = Cursor.focused()
-    if f and (f.item or f.door) then activate(self, f.item, f.door) end
+    if f and (f.item or f.door) then press_focused(self, f) end
   end
   show_cursor(self)
   -- window.get_size() and action.screen_x are device pixels, but a fixed orthographic camera measures
@@ -1448,7 +1451,7 @@ function on_input(self, action_id, action)
   end
   local focused = Cursor.focused()
   local mine = focused and focused.owner == "hall" and (focused.item or focused.door)
-  if mine and action_id == ENTER and action.pressed then activate(self, focused.item, focused.door); return true end
+  if mine and action_id == ENTER and action.pressed then press_focused(self, focused); return true end
   if focused and action_id == JUMP then
     -- No jump while a link or button has the focus (traversal.ts); Space presses a button on its
     -- release, as the browser does, and a link takes no Space. Up and W are jump keys too and press

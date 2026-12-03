@@ -291,7 +291,13 @@ function update(self, dt)
   -- sheet stops from here: a new stop's id is logged once.
   local focused = Cursor.focused()
   local id = focused and focused.owner .. ":" .. focused.id or "none"
-  if id ~= self.focus_seen then self.focus_seen = id; probe("TM_HUD focus " .. id) end
+  if id ~= self.focus_seen then
+    self.focus_seen = id
+    probe("TM_HUD focus " .. id)
+    -- The HUD acquires input last, so it is the Tab handler that runs in a room without a modal; the
+    -- browser labs read the shared TM_FOCUS line here, in the hall's richer format.
+    probe(Cursor.describe(focused))
+  end
 end
 
 function final(self)
@@ -393,14 +399,13 @@ function focus_stops(self)
   local S = Screen.live()
   local size = S.phone and PHONE_SIZE or COMPUTER_SIZE
   local list = {}
-  -- The covered HUD keeps its chrome drawn under a blurred close-up, but its gear is inert behind the
-  -- close-up's modal input: it must not stay a Tab stop.
+  -- A cover (the closet, a sheet) is modal on the web: Tab stays inside it, off the chrome under it.
   if gui.is_enabled(self.button) and not self.hidden and not self.covered and not self.chat_hidden then
     list[#list + 1] = { id = "settings-toggle", kind = "button", action = "gear", x = S.css_w - MARGIN - size, y = MARGIN,
       w = size, h = size, ring = GEAR_RING }
   end
   self.focus_actions = {}
-  if gui.is_enabled(self.panel) then
+  if gui.is_enabled(self.panel) and not self.covered then
     local pl, pt = self.panel_left_css, self.panel_top_css
     local landing = Session.landing == true
     local shift = landing and ROW_H or 0

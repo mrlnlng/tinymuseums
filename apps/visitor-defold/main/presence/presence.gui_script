@@ -203,6 +203,10 @@ function init(self)
   self.hits, self.clock = {}, 0
 end
 
+function on_message(self, message_id)
+  if message_id == hash("open_chat") then Chat.open_chat(self.chat) end
+end
+
 function final(self)
   Chat.dispose(self.chat)
   Cursor.release("presence")

@@ -258,6 +258,8 @@ if (PARTS.includes('touch')) {
     const W = await open(b, 'web', vp, { settle: 12000 })
     const D = await open(b, 'defold', vp, { bundle, settle: 400 })
     await waitLine(D, /^TM_MAP rect/, 30000)
+    // The hall's overlay mounts after the first frame under load: discover the handle, don't assume it.
+    await W.page.waitForSelector('.minimap-place', { timeout: 20000 }).catch(() => null)
     const el = await W.page.evaluate(() => {
       const e = document.querySelector('.minimap-place'); if (!e) return null
       const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, open: e.getAttribute('aria-expanded') === 'true' }
@@ -266,7 +268,11 @@ if (PARTS.includes('touch')) {
     const from = D.lines.length
     for (const P of [W, D]) await P.page.touchscreen.tap(el.x, el.y)
     await W.page.waitForTimeout(900)
-    const wOpen = await W.page.evaluate(() => document.querySelector('.minimap-place')?.getAttribute('aria-expanded') === 'true')
+    let wOpen = el.open
+    for (let i = 0; i < 10 && wOpen === el.open; i++) {
+      await W.page.waitForTimeout(200)
+      wOpen = await W.page.evaluate(() => document.querySelector('.minimap-place')?.getAttribute('aria-expanded') === 'true')
+    }
     const dFold = !!(await waitLine(D, /^TM_MAP (folded|open)/, 5000, from))
     check(wOpen !== el.open && dFold, `${vp} a tap folds the map on both sides`)
     // A tap on the floor: the page keeps its arrow and no focus.

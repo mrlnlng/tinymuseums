@@ -14,7 +14,8 @@ const dataUri = async (file) => `data:image/png;base64,${(await sharp(file).png(
 
 // .wt-backdrop and .wt-beam at one screen (museum.css:426-465). W/H are CSS px; the 2x phone exports
 // keep the web's 7 px blur at their device size. The beam is one soft cone: width min(92%,560 px), height
-// 64%, polygon 41/59% at the top to the full width at the bottom.
+// 64%, polygon 41/59% at the top to the full width at the bottom. The warm glow's CSS "ellipse 72% 40%"
+// gives radii, so the SVG gradient is r=100% scaled by 0.72 x 0.4 (r=50% drew it half size).
 const wall = await sharp(immutable('hall/wallpaper')).metadata()
 const curtain = await sharp(immutable('hall/curtain')).metadata()
 async function backdrop(W, H, scale = 1) {
@@ -27,7 +28,7 @@ async function backdrop(W, H, scale = 1) {
     <pattern id="wall" width="240" height="${tileH}" patternUnits="userSpaceOnUse"><image width="240" height="${tileH}" xlink:href="${await dataUri(immutable('hall/wallpaper'))}"/></pattern>
     <pattern id="val" x="${(W - valW) / 2}" width="${valW}" height="${valH}" patternUnits="userSpaceOnUse"><image width="${valW}" height="${valH}" xlink:href="${await dataUri(immutable('hall/curtain'))}"/></pattern>
     <radialGradient id="vig" cx="50%" cy="45%" r="70.7%"><stop offset="58%" stop-color="#16020a" stop-opacity="0"/><stop offset="100%" stop-color="#16020a" stop-opacity="0.42"/></radialGradient>
-    <radialGradient id="warm" cx="50%" cy="46%" r="50%" gradientTransform="translate(0.5 0.46) scale(0.72 0.4) translate(-0.5 -0.46)"><stop offset="0" stop-color="#ffce8c" stop-opacity="0.22"/><stop offset="70%" stop-color="#ffce8c" stop-opacity="0"/></radialGradient>
+    <radialGradient id="warm" cx="50%" cy="46%" r="100%" gradientTransform="translate(0.5 0.46) scale(0.72 0.4) translate(-0.5 -0.46)"><stop offset="0" stop-color="#ffce8c" stop-opacity="0.22"/><stop offset="70%" stop-color="#ffce8c" stop-opacity="0"/></radialGradient>
     <linearGradient id="top" x2="0" y2="1"><stop offset="0" stop-color="#ffc480" stop-opacity="0.12"/><stop offset="0.4" stop-color="#ffc480" stop-opacity="0"/></linearGradient>
     <linearGradient id="bottom" x2="0" y2="1"><stop offset="0.78" stop-color="#260410" stop-opacity="0"/><stop offset="1" stop-color="#260410" stop-opacity="0.36"/></linearGradient>
     <linearGradient id="beam" x2="0" y2="1"><stop offset="0" stop-color="#fff4d6" stop-opacity="0.276"/><stop offset="0.55" stop-color="#fff4d6" stop-opacity="0.092"/><stop offset="1" stop-color="#fff4d6" stop-opacity="0"/></linearGradient>

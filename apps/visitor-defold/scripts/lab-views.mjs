@@ -302,7 +302,7 @@ async function run(browser, vp, side) {
       await sleep(700)
     }
     if (P.needImage || checkTiming) {
-      await until(() => imageFor(P, PAINTING.id, from, PAINTING.title), 30000)
+      await until(() => imageFor(P, PAINTING.id, from, PAINTING.title), 16000)
       if (checkTiming) {
         const img = side === 'defold' ? [...P.lines].reverse().find((l) => l[1].startsWith('TM_VIEWER image ' + PAINTING.id + ' '))?.[1] : null
         const ms = side === 'defold' ? Number(img?.match(/(\d+)ms/)?.[1] ?? 99999) : Date.now() - t0
@@ -456,6 +456,8 @@ async function run(browser, vp, side) {
   if (openBurst.length > 1) {
     const diff = await meanDiff(hallFile, openBurst[openBurst.length - 1].file)
     check(diff > 0.01, `${vp} ${side} viewer open paints over the hall (diff ${diff.toFixed(2)})`)
+    const first = await meanDiff(openBurst[0].file, openBurst[openBurst.length - 1].file)
+    check(first > 0.01, `${vp} ${side} viewer open paints a different first frame (diff ${first.toFixed(2)})`)
   }
   await until(async () => !(await state(P)).viewer, 3000)
   // Stills of the wide (rope) and glyph pieces, in the same loaded state on both sides.
@@ -465,7 +467,7 @@ async function run(browser, vp, side) {
     await nav(P, p.x)
     const from = P.lines.length
     await tapWorld(P, p)
-    const ok = await until(() => imageFor(P, p.id, from, p.title), 30000)
+    const ok = await until(() => imageFor(P, p.id, from, p.title), 16000)
     check(ok, `${vp} ${side} ${name} painting visible`)
     await sleep(2200)
     await shot(P, name)

@@ -4,7 +4,8 @@
 # Defold's build server (BUILD_SERVER, default https://build.defold.com): bob sends the extensions' source.
 # Output goes to dist/<platform>/ unless an out-dir is given. VARIANT=debug keeps engine and Lua logs
 # (a release build prints nothing, not even script errors). SETTINGS=<file> overlays project settings, as
-# bench/defold/test-hooks.settings does for the art-loading tests.
+# bench/defold/test-hooks.settings does for the art-loading tests. TEST_SWITCHES=1 adds Settings' Admin mode
+# (settings/test-switches.settings; the hooks settings turn it on too): gamma and dev builds only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 toolchain/fetch-bob.sh >/dev/null
@@ -43,7 +44,7 @@ set -x
 bob() {
   toolchain/java -jar toolchain/bob.jar --platform "$platform" --variant "${VARIANT:-release}" --archive \
     --output "build/$platform" \
-    "${native[@]}" ${SETTINGS:+--settings "$SETTINGS"} \
+    "${native[@]}" ${SETTINGS:+--settings "$SETTINGS"} ${TEST_SWITCHES:+--settings settings/test-switches.settings} \
     --bundle-output "$out" "$@"
 }
 if [ "$1" != android ]; then

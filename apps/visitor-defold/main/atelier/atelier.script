@@ -23,6 +23,7 @@ local OutfitStore = require "main.outfit_store"
 local Motion = require "lua.motion"
 local Announce = require "lua.announce"
 local Audio = require "lua.audio"
+local Blur = require "lua.blur"
 local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
@@ -230,6 +231,19 @@ local function wear(self, look, change)
   save(self, doc)
 end
 
+-- .closet-view's backdrop-filter: blur(6px), desktop only (lua/blur.lua). Its dim (at STAGE_Z) blurs with
+-- the room; the spotlight, podium and figure in front of it (STAGE_Z + 0.01 and up) stay sharp.
+local function closet_blur(self, on)
+  if on and not self.blurred then
+    msg.post("@render:", "blur_keep", { depth = fixture.world.camera_z - STAGE_Z - 0.005 })
+    self.blurred = Blur.on("atelier-closet")
+  elseif not on and self.blurred then
+    self.blurred = false
+    Blur.off("atelier-closet")
+    msg.post("@render:", "blur_keep", {})
+  end
+end
+
 -- The close-up's world part, placed in front of the camera from CSS-pixel rects.
 local function stage_rect(self, r, z, name, color, flip)
   local k, W, H = self.view.k, self.view.W, self.view.H
@@ -413,6 +427,7 @@ function init(self)
 end
 
 function final(self)
+  closet_blur(self, false)
   msg.post(ECONOMY, "unsubscribe")
   clear_stage(self)
   msg.post(HUD, "cover", { on = false })
@@ -497,6 +512,7 @@ function on_message(self, message_id, message)
     -- The close-up is showing `look` (or has closed: no mode).
     if not message.mode then
       self.stage = nil
+      closet_blur(self, false)
       clear_stage(self)
       if Session.hooks then probe("TM_ATELIER stage off") end
       -- The close-up's modal chrome hides the map and the chat too (the web dims them under its backdrop).
@@ -522,6 +538,8 @@ function on_message(self, message_id, message)
       self.visitor:show(false)
       msg.post("title", "disable"); msg.post("plaque", "disable")
       if message.mode == "closet" then sprite.play_flipbook(self.wardrobe.url, "wardrobe-open") end
+      closet_blur(self, message.mode == "closet")
+      if Session.hooks then probe("TM_ATELIER blur " .. tostring(self.blurred == true)) end
     end
     if message.mode == "mirror" then return sync_slides(self, message) end
     -- .closet-pop: each new choice lands with a soft flash on the podium (keyed by what is worn).

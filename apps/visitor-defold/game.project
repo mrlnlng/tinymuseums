@@ -51,3 +51,6 @@ max_time_step = 0.25
 
 [sound]
 max_component_count = 64
+
+[tiny]
+test_switches = 0

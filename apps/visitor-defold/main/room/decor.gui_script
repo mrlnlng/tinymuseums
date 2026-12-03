@@ -1275,9 +1275,16 @@ local function fail_layout(self, kind)
   local copy_h = copy_lines * 15 * 1.55
   local h = 2 + pad + 11 + 8 + title_h + 12 + copy_h + 22 + 44.4 + 14 + 15 + pad + 2
   local r = { x = (self.W - w) / 2, y = (self.H - h) / 2, w = w, h = h }
+  -- R2-16: a GUI text node's PIVOT_N puts the font's own ascent above the first glyph, while CSS
+  -- distributes its 1.08 line box as half-leading. At 34 px the bundled title face starts 35 px below
+  -- the node (the web's starts 15), so its second line ran into the body. Draw the title up and the
+  -- body down by those offsets; the probes keep reporting the web's CSS boxes.
+  local title_shift = 0.58 * title_px
+  local body_shift = 9
   return { kind = kind, copy = { title = title, copy = copy.copy }, r = r, pad = pad, inner = inner,
     copy_w = copy_w, title_px = title_px, title_lines = title_lines, title_h = title_h, copy_h = copy_h,
     title_lead = title_lead, copy_lead = copy_lead, title_w = title_w, title_wrap = title_wrap,
+    title_shift = title_shift, body_shift = body_shift,
     copy_lines = copy_lines, copy_track = copy_track }
 end
 
@@ -1355,12 +1362,12 @@ local function show_failed(self, kind)
   y = y + 11 + 8
   local title_top = y
   local title = text(self, "title", INK, "failed")
-  set_text(self, title, f.copy.title, f.title_px, cx, y, gui.PIVOT_N, nil, f.title_wrap)
+  set_text(self, title, f.copy.title, f.title_px, cx, y - f.title_shift, gui.PIVOT_N, nil, f.title_wrap)
   gui.set_leading(title, f.title_lead)
   y = y + f.title_h + 12
   local body_top = y
   local copy = text(self, "body", INK_SOFT, "failed")
-  set_text(self, copy, f.copy.copy, 15, cx, y, gui.PIVOT_N, nil, f.copy_w)
+  set_text(self, copy, f.copy.copy, 15, cx, y + f.body_shift, gui.PIVOT_N, nil, f.copy_w)
   gui.set_leading(copy, f.copy_lead)
   if f.copy_track > 0 then gui.set_tracking(copy, f.copy_track) end
   y = y + f.copy_h + 22

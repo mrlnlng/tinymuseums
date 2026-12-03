@@ -746,12 +746,12 @@ function update(self, dt)
   -- NEW a: the visitor was the brightest thing in a dirty room. personal/room.ts dims it with
   -- character.setShade(1 - dark*0.72, sepia) at the feet; apply that (R2-9/R2-12/R2-15/R2-19).
   local cr, cg, cb, dark = Room.character_shade(self.light or Room.light({}), self.width or 20, t.x)
-  local ca = self.dimmed or 1
-  -- painted.fp multiplies the texture by tint and BLEND_MODE_ALPHA applies the alpha after: the
-  -- model takes a straight tint (colour, then opacity), like the sprite parts. Premultiplying colour
-  -- by alpha here faded the visitor twice, to a ghost (NEW: 0.3 read as 0.09). The probe below reports
-  -- the tint actually set, so the room lab can hold tidy mode's 0.3 to the web's setCharacterOpacity.
-  local mr, mg, mb, ma = cr, cg, cb, ca
+  -- R2-3/NEW 1: the web's character.setOpacity(0.3) owns one composited character layer, so its idle,
+  -- tidy and Decorate frames all draw the bunny solid. Tinting every mesh of the rig to 0.3 here makes
+  -- its overlapping parts (body under dress/cape) show through each other: the bright, hard-edged
+  -- "copy" of the bunny. Keep the character solid; only the floor shadow follows the fade (walker.lua
+  -- reads self.dimmed).
+  local mr, mg, mb, ma = cr, cg, cb, 1
   if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(mr, mg, mb, ma)) end
   local part_tint = vmath.vector4(mr, mg, mb, ma)
   for _, pin in ipairs(self.pins or {}) do pcall(go.set, pin.url, "tint", part_tint) end

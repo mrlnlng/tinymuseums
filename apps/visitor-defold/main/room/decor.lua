@@ -586,12 +586,13 @@ local function pan_toward(self, side)
   if x then self.glide = x end
 end
 
--- controller.setCharacterOpacity: the visitor fades while decorating.
+-- controller.setCharacterOpacity: only the floor shadow fades while decorating.
 local function dim(self, a)
-  -- painted.fp multiplies by tint before BLEND_MODE_ALPHA applies the alpha, so the model's tint is
-  -- straight (1,1,1,a): (a,a,a,a) faded the fur twice and read as a ghost (NEW).
-  if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(1, 1, 1, a)) end
-  local tint = vmath.vector4(1, 1, 1, a)
+  -- The web applies opacity to the character's whole composited layer, so the bunny stays solid in
+  -- the judge's tidy/Decorate frames (R2-3/NEW 1). A per-mesh alpha here made the rig's overlapping
+  -- parts show through each other. Keep the silhouette opaque; walker.lua still fades the shadow.
+  if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(1, 1, 1, 1)) end
+  local tint = vmath.vector4(1, 1, 1, 1)
   for _, pin in ipairs(self.pins or {}) do pcall(go.set, pin.url, "tint", tint) end
   pcall(go.set, "bunny#sprite", "tint", tint)
   self.dimmed = a < 1 and a or nil

@@ -237,12 +237,13 @@ try {
     await page.waitForTimeout(1500)
     const tidyShot = join(out, `tidy-${vp}.png`)
     await page.screenshot({ path: tidyShot })
-    // NEW: decorative tidy fades the visitor to the web's setCharacterOpacity(0.3). The probe reports
-    // the tint actually set on the rig model, so a second fade in the shader (0.3 read as 0.09) fails.
+    // R2-3/NEW 1: the web's character opacity belongs to its one composited layer, and its own tidy
+    // frames draw the bunny solid. The probe reports the tint actually set on the rig: alpha 1, with
+    // the web's shade colour. A per-mesh alpha here showed the body through the dress/cape (the ghost).
     const ts = /^TM_ROOM shade ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) dark=([-\d.]+) x=([-\d.]+)/.exec(last(/^TM_ROOM shade /))
     const wantT = ts ? webShade(+ts[6]) : null
-    check(Boolean(ts) && Math.abs(+ts[4] - 0.3) < 0.01 && Math.abs(+ts[1] - wantT.r) < 0.02 && Math.abs(+ts[2] - wantT.g) < 0.02 && Math.abs(+ts[3] - wantT.bl) < 0.02,
-      `the bunny is the web's 0.3 in tidy, not a ghost (${ts ? `${ts[1]} ${ts[2]} ${ts[3]} @ ${ts[4]} ~ ${wantT.r.toFixed(3)} ${wantT.g.toFixed(3)} ${wantT.bl.toFixed(3)} @ 0.3` : 'no TM_ROOM shade'})`)
+    check(Boolean(ts) && Math.abs(+ts[4] - 1) < 0.01 && Math.abs(+ts[1] - wantT.r) < 0.02 && Math.abs(+ts[2] - wantT.g) < 0.02 && Math.abs(+ts[3] - wantT.bl) < 0.02,
+      `the bunny is solid like the web, not a ghost (${ts ? `${ts[1]} ${ts[2]} ${ts[3]} @ ${ts[4]} ~ ${wantT.r.toFixed(3)} ${wantT.g.toFixed(3)} ${wantT.bl.toFixed(3)} @ 1` : 'no TM_ROOM shade'})`)
     const gm = /^TM_ROOM glows want=(\d+) got=(\d+) bulbs=(\d+) motes=(\d+) mess=(\d+)/.exec(last(/^TM_ROOM glows /))
     check(Boolean(gm) && +gm[5] >= MESSES.length, `every ordinary mess gets its halo sprite (${gm ? `${gm[5]}/${MESSES.length} mess glows, ${gm[2]}/${gm[1]} pool` : 'no TM_ROOM glows'})`)
     // R2-3: the halo is one baked gold silhouette (cozy.ts haloTexture) at GLOW_REACH 0.14 either

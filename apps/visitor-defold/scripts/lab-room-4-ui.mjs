@@ -338,8 +338,38 @@ try {
     check(Boolean(pm) && close(+pm[11], w.private.card.y - S.y, 2), `the private card starts where the web's does (${pm?.[11]} ~ ${(w.private.card.y - S.y).toFixed(1)})`)
     check(Boolean(pm) && close(+pm[2], w.private.title.y - S.y, 2), `the private title starts where the web's does (${pm?.[2]} ~ ${(w.private.title.y - S.y).toFixed(1)})`)
     check(Boolean(pm) && close(+pm[6], w.private.copy.y - S.y, 2), `the private body starts where the web's does (${pm?.[6]} ~ ${(w.private.copy.y - S.y).toFixed(1)})`)
-    await page.waitForTimeout(400)
+    // A direct room load swaps in behind the boot curtain (main/gui/curtain.gui_script), which
+    // opens over 1.15 s once rooms.script reports the proxy loaded. Screenshot after it: the failure
+    // card is under it, so a 400 ms shot photographed the red drapes (it read as a blank/tan page).
+    await page.waitForTimeout(2200)
     await page.screenshot({ path: join(out, `defold-private-${vp}.png`), scale: 'css' })
+    // R2-16: the probes report the web's CSS boxes; the drawn glyphs need their own check. The title's
+    // dark ink (#6d402e) must end above the body's first lighter row (#9a7361): the bundled title face
+    // puts its ascent above PIVOT_N, and without the half-leading correction its second line ran into
+    // the copy at every size.
+    if (pm) {
+      const img = await shot(join(out, `defold-private-${vp}.png`))
+      const x0 = Math.round(+pm[1] - +pm[3] / 2), x1 = Math.round(+pm[1] + +pm[3] / 2)
+      const y0 = Math.round(+pm[2]), y1 = Math.round(+pm[6] + +pm[8])
+      // Count whole rows: a single anti-aliased title pixel can sit in the body's colour range, but
+      // a body line is several rows of several glyph pixels.
+      let titleBottom = -1, bodyTop = Infinity
+      const bodyRows = []
+      for (let y = y0; y < y1; y++) {
+        let title = 0, body = 0
+        for (let x = x0; x < x1; x++) {
+          const [r, g, b] = rgbAt(img, x, y)
+          if (r < 125 && g < 90 && b < 78) title++
+          else if (r > 135 && r < 180 && g > 95 && g < 140 && b > 75 && b < 125) body++
+        }
+        if (title >= 3) titleBottom = y
+        bodyRows.push(body)
+      }
+      // The body line starts after the title's last dark row; require a few clear rows between them.
+      for (let i = Math.max(0, titleBottom - y0 + 3); i < bodyRows.length; i++) if (bodyRows[i] >= 5) { bodyTop = y0 + i; break }
+      check(titleBottom >= 0 && bodyTop < Infinity && bodyTop - titleBottom >= 3,
+        `the private card's title clears its body (${titleBottom} -> ${bodyTop}, ${bodyTop - titleBottom} px)`)
+    }
 
     // A missing room shows the 404 page, not the private card.
     await open('r-missing', vp, { member: null })
@@ -352,7 +382,7 @@ try {
         `the 404 page is the web's box (${+nm[1]},${+nm[2]} ${+nm[3]}~${w.notFound.screen.w})`)
       check(near(+nm[6], w.notFound.h1.y + w.notFound.h1.h / 2 - S.y, 16), `the 404 text sits on the web line (${+nm[6]} ~ ${(w.notFound.h1.y + w.notFound.h1.h / 2 - S.y).toFixed(1)})`)
     }
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(2200)
     await page.screenshot({ path: join(out, `defold-404-${vp}.png`), scale: 'css' })
     // R2-16: the web's 404 is white body (globals.css) with the cream .screen column and its
     // box-shadow 0 18px 60px rgba(70,45,25,.3). On a phone the column is edge to edge and the shadow

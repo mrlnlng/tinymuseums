@@ -86,7 +86,7 @@ const GLYPHS = {
   close: '<article class="letter-sheet" style="background:none;border:0;box-shadow:none;transform:none"><style>.letter-sheet::before{display:none}</style><button class="letter-sheet-close" style="background:none"><span class="g">×</span></button></article>',
 }
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const page = await openRoomPage(browser, { isMember: true, balance: 0, items: [], bait: {}, today: null }, 'transparent')
 await page.addStyleTag({ content: 'html, body { background: transparent !important }' })
 const sizes = {}

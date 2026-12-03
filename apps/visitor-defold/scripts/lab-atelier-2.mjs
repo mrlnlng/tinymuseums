@@ -109,7 +109,7 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ t: 'welcome', pid: 'lab-peer', peers: [], holds: {} }))
 })
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
+const browser = await chromium.launch({ args: [...(process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required'] })
 
 async function openPage(vp, side) {
   const ctx = await browser.newContext({ ...VP[vp], reducedMotion: 'no-preference' })

@@ -8,7 +8,7 @@ import { chromium } from 'playwright'
 const out = process.argv[2] ?? 'out/w3'
 for (const part of ['02-slide', '04-shadows', '05-loading']) mkdirSync(`${out}/${part}`, { recursive: true })
 const W = 390, H = 844
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
 let held = false
 await page.route('**/api/artists/*/pieces', async (route) => {

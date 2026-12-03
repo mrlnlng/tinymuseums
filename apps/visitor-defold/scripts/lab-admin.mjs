@@ -256,7 +256,11 @@ async function sizeRun(browser, vp) {
     await waitSince(M, m, /^TM_HUD admin gamma/, 2000)
     // Open the studio: the same tab goes to /studio, as the web's link does.
     // The URL's commit is the navigation; the web page's own load is not the game's.
-    const nav = M.page.waitForURL(/\/studio/, { timeout: 10000, waitUntil: 'commit' }).then(() => true).catch(() => false)
+    // /studio is its own route (a redirect to /studio/sign-in) and the dev server compiles it on its first
+    // hit (11 s here, and it drops it again later): warm it after the member flow and just before the tap,
+    // so the wait times the game's navigation, not the compiler's. The 20 s is headroom under the gate's load.
+    await fetch(WEB + '/studio').catch(() => {})
+    const nav = M.page.waitForURL(/\/studio/, { timeout: 20000, waitUntil: 'commit' }).then(() => true).catch(() => false)
     await press(M, 'studio')
     check(await nav, `${vp} member: Open the studio goes to /studio`, M.page.url())
   } finally { await M.ctx.close() }

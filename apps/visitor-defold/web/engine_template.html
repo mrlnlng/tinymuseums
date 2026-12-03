@@ -638,20 +638,40 @@
 	     lua/cursor.lua: whether Shift is down (Shift+Tab walks the focus back; the input bindings have
 	     no Shift) and the last key pressed (Space presses a focused button, Up and W, the other jump
 	     keys, do not), and the kind of the last pointer (the hall's hover cursor is a mouse's only).
-	     Listeners only: nothing is prevented here.
+	     While one of the game's stops has the keyboard focus (window.__tmFocusStop, written by
+	     lua/cursor.lua), Enter is the focused link's or button's, as on the web: it is counted in
+	     __tmFocusEnter for the stop's owner and kept from the engine, so no other script (the chat's
+	     Enter) takes it too. A press anywhere then sets __tmFocusDropped: a click drops the focus on
+	     the web wherever it lands, even on something that takes the press for itself. These listeners
+	     are added before the engine's, so they run first. Nothing else is prevented.
 	     ============================================================================ -->
 	<script id='tm-keys' type='text/javascript'>
 		(function () {
 			window.__tmShift = false;
 			window.__tmLastKey = '';
 			var track = function (e) { window.__tmShift = !!e.shiftKey; };
-			window.addEventListener('keydown', function (e) { track(e); window.__tmLastKey = e.key; }, true);
+			window.__tmFocusStop = false;
+			window.__tmFocusEnter = 0;
+			window.__tmFocusDropped = false;
+			window.addEventListener('keydown', function (e) {
+				track(e); window.__tmLastKey = e.key;
+				if (window.__tmFocusStop && e.key === 'Enter' && !e.isComposing) {
+					if (!e.repeat) window.__tmFocusEnter++;
+					e.stopImmediatePropagation(); e.preventDefault();
+				}
+			}, true);
+			window.addEventListener('keyup', function (e) {
+				if (window.__tmFocusStop && e.key === 'Enter') { track(e); e.stopImmediatePropagation(); }
+			}, true);
 			window.addEventListener('keyup', track, true);
 			window.addEventListener('blur', function () { window.__tmShift = false; });
 			// The kind of the last pointer (stage.ts handlePointerMove sets the hover cursor for a mouse only).
 			window.__tmPointerType = 'mouse';
 			window.addEventListener('pointermove', function (e) { window.__tmPointerType = e.pointerType; }, true);
-			window.addEventListener('pointerdown', function (e) { window.__tmPointerType = e.pointerType; }, true);
+			window.addEventListener('pointerdown', function (e) {
+				window.__tmPointerType = e.pointerType;
+				if (window.__tmFocusStop) window.__tmFocusDropped = true;
+			}, true);
 		})();
 	</script>
 

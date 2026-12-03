@@ -60,6 +60,9 @@ async function startServer(noBase, folder = false) {
     // The page is at /museum...; its assets and API calls are at /__defold/... (injected base) or at
     // the origin root (no base).
     // A museum/ folder serves nothing outside it: a URL resolved at the origin's root must 404.
+    // /museum itself is the folder's address: a static host redirects it to /museum/ (the hall asks
+    // origin + /museum for the web page's door labels, main/hall.script load_web_doors).
+    if (folder && raw === '/museum') return res.writeHead(308, { location: '/museum/' + url.search }).end()
     if (folder && !raw.startsWith('/museum/')) return res.writeHead(404).end()
     const path = (folder ? raw.replace(/^\/museum(?=\/)/, '') : raw.replace(/^\/__defold/, '')) || '/'
     const api = path.startsWith('/api/')
@@ -716,7 +719,7 @@ async function oneFolder(browser, vp, base) {
   const page = await context.newPage()
   const lines = [], missing = []
   page.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_')) lines.push(t) })
-  page.on('response', (r) => { if (r.status() === 404 && !/\/api\/|favicon/.test(r.url())) missing.push(new URL(r.url()).pathname) })
+  page.on('response', (r) => { if (r.status() === 404 && !/\/api\/|favicon/.test(r.url())) missing.push(`${new URL(r.url()).pathname}(${r.request().resourceType()})`) })
   await page.goto(`${base}/museum/?tm=1`, { waitUntil: 'domcontentloaded', timeout: 120000 })
   const baseURI = await page.evaluate(() => [document.querySelectorAll('base[href]').length, window.__tmBundleBase])
   check(baseURI[0] === 0 && baseURI[1] === `${base}/museum/`, `${vp} (museum folder) no <base>; the bundle base is /museum/`, JSON.stringify(baseURI))

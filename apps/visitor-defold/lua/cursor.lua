@@ -94,11 +94,28 @@ function M.owner() local w = winner(); return w and w.owner or nil end
 -- starts again at the first. A stop that goes away takes the focus with it.
 local owners = {} -- owner -> { rank, list }
 local focus = nil -- { owner, id }
+local flagged = false -- what the page was last told (window.__tmFocusStop)
+
+-- The page keeps Enter from the engine while a stop has the focus (web/engine_template.html TM KEYS).
+-- Tests inject these two; the game talks to the page.
+M._flag = function(on)
+  if html5 then html5.run("window.__tmFocusStop=" .. (on and "true" or "false") .. ";window.__tmFocusEnter=0;window.__tmFocusDropped=false") end
+end
+M._take = function()
+  if not html5 then return "" end
+  return html5.run("(function(){var d=window.__tmFocusDropped,n=window.__tmFocusEnter|0;window.__tmFocusDropped=false;window.__tmFocusEnter=0;return (d?'d':'')+n})()")
+end
+
+local function sync()
+  local on = focus ~= nil
+  if on ~= flagged then flagged = on; M._flag(on) end
+end
 
 function M.stops(owner, rank, list)
   owner = tostring(owner)
   if not list or #list == 0 then owners[owner] = nil else owners[owner] = { rank = rank or 0, list = list } end
   if focus and focus.owner == owner and not M.focused() then focus = nil end
+  sync()
 end
 
 local function all_stops()
@@ -135,12 +152,23 @@ function M.tab(back)
   end
   local nxt
   if back then nxt = (at == 0) and #flat or at - 1 else nxt = at + 1 end
-  if nxt < 1 or nxt > #flat then focus = nil; return nil end
+  if nxt < 1 or nxt > #flat then focus = nil; sync(); return nil end
   focus = { owner = flat[nxt].owner, id = flat[nxt].stop.id }
+  sync()
   return M.focused()
 end
 
-function M.clear() focus = nil end
+function M.clear() focus = nil; sync() end
+
+-- Once a frame, by each owner of stops: true when Enter was pressed on this owner's focused stop since
+-- the last call (the page kept it from the engine, so on_input never sees it on html5). A press
+-- anywhere since then drops the focus instead, as a click does on the web; the second result says so.
+function M.poll(owner)
+  if not focus or focus.owner ~= tostring(owner) then return false, false end
+  local r = M._take() or ""
+  if r:sub(1, 1) == "d" then M.clear(); return false, true end
+  return (tonumber(r) or 0) > 0, false
+end
 
 -- The outline the web draws for the focused element: outline-offset outside the box, outline-width wide.
 function M.ring()
@@ -153,7 +181,7 @@ function M.ring()
 end
 
 function M._reset()
-  owners, focus = {}, nil
+  owners, focus, flagged = {}, nil, false
   says, tick, written = {}, 0, ""
   M._write = function(css)
     if html5 then html5.run(("document.getElementById('canvas').style.cursor=%q"):format(css)) end

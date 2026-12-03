@@ -108,6 +108,13 @@ local function draw_ring(self)
 end
 
 function update(self, dt)
+  -- Enter on the focused house (the page keeps it from the engine while a stop is focused), or a press
+  -- anywhere that dropped the focus (lua/cursor.lua poll).
+  local entered = Cursor.poll("home")
+  if entered then
+    probe("TM_HOME key")
+    go_home(self)
+  end
   -- Over the atelier's loading curtain the house is drawn above it (hud.gui_script "top"), so it must
   -- hear presses before the curtain, which took the focus first.
   if not self.focused or self.top then

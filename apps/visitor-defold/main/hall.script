@@ -992,7 +992,7 @@ local FOCUS_RANK = 10 -- the stage's overlays come before the screen chrome in t
 local RINGS = { cue = { width = 2, offset = 5, color = "f7a8c4" }, link = { width = 3, offset = 3, color = "c22252" },
   guide = { width = 2, offset = 2, color = "f7a8c4" } }
 local function focus_stops(self, ww, wh, fh, cx)
-  local list = {}
+  local list, locked = {}, {}
   if not Overlays.any() and not self.passage and self.hall then
     local S = Screen.live()
     local per_px = fh / wh
@@ -1004,13 +1004,16 @@ local function focus_stops(self, ww, wh, fh, cx)
     local above = Signs.SIGN.centerY - (Signs.DOOR_FOOT + Signs.DOOR_HEIGHT)
     for i, d in ipairs(self.hall.door_defs or {}) do
       local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"
-      if d.to and not guided and type(d.x) == "number" and math.abs(d.x - cx) <= 1.7 * (fh * ww / wh) / 2 then
+      if d.to and type(d.x) == "number" and math.abs(d.x - cx) <= 1.7 * (fh * ww / wh) / 2 then
         local h = Signs.DOOR_HEIGHT * (type(d.scale) == "number" and d.scale or 1)
         local signed = type(d.label) == "string" and d.label ~= ""
         local y = signed and Signs.DOOR_FOOT + h + above or Signs.DOOR_FOOT + h / 2
         local x0, y0, w0 = rect(d.x, y, Signs.SIGN.width * 0.76, 0)
         local hc = math.max(8, w0 * 0.12) * 1.1 -- font-size (placeLabel, ratio 0.12) at line-height 1.1
-        list[#list + 1] = { id = "cue-" .. i, kind = "button", door = d, x = x0, y = y0 - hc / 2, w = w0, h = hc, ring = RINGS.cue }
+        local cue = { id = "cue-" .. i, kind = "button", door = d, x = x0, y = y0 - hc / 2, w = w0, h = hc, ring = RINGS.cue }
+        -- A guided door's cue is disabled and out of the Tab order (tabIndex -1) but still the web's
+        -- button with cursor: pointer over the door: a hover target, not a stop.
+        if guided then locked[#locked + 1] = cue else list[#list + 1] = cue end
       end
     end
     for _, it in ipairs(self.items or {}) do
@@ -1023,7 +1026,7 @@ local function focus_stops(self, ww, wh, fh, cx)
       end
     end
   end
-  self.focus_list = list
+  self.focus_list, self.locked_cues = list, locked
   Cursor.stops("hall", FOCUS_RANK, list)
 end
 
@@ -1068,9 +1071,11 @@ local function over_element(self, action)
   local ww = window.get_size()
   local k = S.css_w / ww
   local x, y = action.screen_x * k, S.css_h - action.screen_y * k
-  for _, st in ipairs(self.focus_list or {}) do
-    local ix, iy = st.door and 4 or 0, st.door and 12 or 0
-    if x >= st.x - ix and x <= st.x + st.w + ix and y >= st.y - iy and y <= st.y + st.h + iy then return true end
+  for _, l in ipairs({ self.focus_list or {}, self.locked_cues or {} }) do
+    for _, st in ipairs(l) do
+      local ix, iy = st.door and 4 or 0, st.door and 12 or 0
+      if x >= st.x - ix and x <= st.x + st.w + ix and y >= st.y - iy and y <= st.y + st.h + iy then return true end
+    end
   end
   return false
 end
@@ -1172,8 +1177,6 @@ function update(self, dt)
   -- traversal.ts's wheel handler preventDefaults only when not locked; a wheel event ends the intro
   -- before that test, so only a suspend counts here (M2).
   Wheel.live("hall", not t.suspended)
-  focus_stops(self, ww, wh, fh, t.camera_x)
-  show_cursor(self)
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
   if self.intro then
@@ -1195,6 +1198,17 @@ function update(self, dt)
   passage_step(self, dt)
   self.camera_y = Camera.center_y(fh)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
+  -- The focus stops and the cursor read this frame's camera (camera_y is first set just above).
+  focus_stops(self, ww, wh, fh, cx)
+  -- Enter on the focused stop, or a press anywhere that dropped the focus (lua/cursor.lua poll: the page
+  -- keeps Enter from the engine while a stop is focused, so the chat's Enter does not take it too).
+  local entered, dropped = Cursor.poll("hall")
+  if dropped then focus_probe(self, nil) end
+  if entered then
+    local f = Cursor.focused()
+    if f and (f.item or f.door) then activate(self, f.item, f.door) end
+  end
+  show_cursor(self)
   -- window.get_size() and action.screen_x are device pixels, but a fixed orthographic camera measures
   -- the window in display-scaled pixels (CSS pixels on the web): at devicePixelRatio 3, divide by 3.
   -- In CSS pixels, which the governor's ratio changes leave alone: get_display_scale() follows a new

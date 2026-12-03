@@ -780,6 +780,15 @@ panels' backdrop blur, review 7 and the Home dim.
   the focus. The ring (the web's `:focus-visible` outline) is drawn by `main/gui/home.gui_script` as
   four flat GUI boxes. The hall lists its door cues, the cafe poster, the gift shop link and door
   guides; the screen chrome and the other GUIs still have to list theirs.
+- While a stop has the focus the page keeps Enter from the engine (`window.__tmFocusStop`, template
+  TM KEYS) and counts it for the stop's owner, who takes it once a frame with `Cursor.poll(owner)`:
+  otherwise the chat's own Enter (main/presence) opened over a focused link. A press anywhere while
+  focused drops the focus the same way, even when another script takes the press.
+- The hall's cursor is the web's `.hall-canvas`: `grab`, `grabbing` while pressed, `pointer` only over
+  the elements the web lays over the stage (door cues with their 12 px/4 px `::before`, door guides,
+  the cafe poster, the gift shop link). A guided door's cue is disabled and out of the Tab order on the
+  web but still shows the pointer over its door, so it is a hover target and not a stop. The web's Tab
+  also stops on placards' artist links parked off screen; that is not copied.
 - Known gap (review 7 L3): an address's `?from=<door>` places the arrival only for the default doors
   (`lua/route.lua` `HALL_DOOR_ROOM`: the hall's atelier door). A custom door's `?from=` is kept on the
   address but the hall cannot place the visitor at it until `GET /api/bootstrap` sends each door's

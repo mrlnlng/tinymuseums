@@ -160,7 +160,9 @@ if (PARTS.includes('touch')) {
       const s = P.toScreen(p.x, p.y + p.h * 0.45, await camera(P)) // the frame's top, clear of the walk
       await P.page.touchscreen.tap(s.x, s.y)
       await P.page.waitForTimeout(500)
-      got[P.side] = await P.page.evaluate(() => { const c = getComputedStyle(document.querySelector('canvas')).cursor; return c === 'default' ? 'auto' : c })
+      // What shows under the finger's spot now: the tap opened the viewer on both sides, so on the web
+      // that is the viewer's element over the canvas, in the player the canvas the viewer is drawn in.
+      got[P.side] = await cursorAt(P, s.x, s.y)
       await P.esc()
     }
     check(got.web === got.defold, `${vp} a finger leaves the cursor as the web does`, `web=${got.web} defold=${got.defold}`)
@@ -186,7 +188,9 @@ if (PARTS.includes('focus')) {
   for (const vp of SIZES) {
     const W = await open(b, 'web', vp, { settle: 14000 })
     const D = await defold(vp)
-    const at = await where(D)
+    // The cafe and the gift shop load as the camera nears them: walk (hook) until both are reported.
+    let at = await where(D)
+    for (let i = 0; i < 9 && !(at.c4 && at.g6); i++) { await D.goto(i < 8 ? 8 + i * 12 : 400); at = { ...at, ...(await where(D)) } }
     for (const [label, target] of [['the lobby', { x: 0 }], ['the cafe', at.c4], ['the gift shop', at.g6]]) {
       if (!target) { check(false, `${vp} ${label} is in the hall`); continue }
       for (const P of [W, D]) { await P.goto(target.x); await settle(P); await P.page.mouse.move(1, 1) }
@@ -213,7 +217,12 @@ if (PARTS.includes('focus')) {
       const w0 = web[0], d0 = w0 && def.find((d) => d.cls === webName(w0))
       if (w0 && d0) {
         const box = [w0.x - w0.oo - w0.ow, w0.y - w0.oo - w0.ow, w0.w + 2 * (w0.oo + w0.ow), w0.h + 2 * (w0.oo + w0.ow)]
-        const ring = [d0.ring[0] + D.rect.x, d0.ring[1] + D.rect.y, d0.ring[2], d0.ring[3]]
+        // The two cameras stop within a few hundredths of each other: the Defold ring is moved by the
+        // difference (screen x = (x - camera) * px per unit), so only the ring's own place is compared.
+        const fh = Math.max(6.4, 3.6 / (D.rect.w / D.rect.h)), perUnit = D.rect.h / fh
+        const dCam = (await camera(D)) - (await camera(W))
+        const ring = [d0.ring[0] + D.rect.x + dCam * perUnit, d0.ring[1] + D.rect.y, d0.ring[2], d0.ring[3]]
+        console.log(`${vp} ${label} cameras: web ${(await camera(W)).toFixed(3)} Defold ${(await camera(D)).toFixed(3)} (${(dCam * perUnit).toFixed(1)} px)`)
         const off = Math.max(...box.map((v, i) => Math.abs(v - ring[i])))
         console.log(`${vp} ${label} ring: web ${box.map((v) => v.toFixed(1)).join(',')} ${w0.ow}px ${w0.oc} ${w0.os}; Defold ${ring.map((v) => v.toFixed(1)).join(',')} ${d0.width}px #${d0.color}`)
         check(off <= 8 && d0.width === Math.round(w0.ow) && w0.vis, `${vp} the focus ring on ${webName(w0)} is the web's outline`, `largest edge difference ${off.toFixed(1)} px, width web ${w0.ow} Defold ${d0.width}`)
@@ -224,6 +233,10 @@ if (PARTS.includes('focus')) {
     }
     // Enter on the focused poster opens the cafe's page in a new tab, on both sides.
     if (at.c4) {
+      // The web's poster is an <a target=_blank>: its new tab is recorded here and never loaded (no
+      // outside site is visited); the player's window.open lands in __opened (verify-lib).
+      const webTabs = []
+      await W.ctx.route((u) => !/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.)/.test(u.href), (r) => { if (r.request().isNavigationRequest()) webTabs.push(r.request().url()); return r.abort() })
       for (const P of [W, D]) {
         await P.goto(at.c4.x); await settle(P)
         await P.page.evaluate(() => { window.__opened = [] })
@@ -236,7 +249,7 @@ if (PARTS.includes('focus')) {
         await key(P, 'Enter')
         await P.page.waitForTimeout(600)
       }
-      const wo = await W.page.evaluate(() => window.__opened), dO = await D.page.evaluate(() => window.__opened)
+      const wo = [...(await W.page.evaluate(() => window.__opened)), ...webTabs], dO = await D.page.evaluate(() => window.__opened)
       check(wo.length === 1 && dO.length === 1 && /buymeacoffee/.test(dO[0]), `${vp} Enter on the focused cafe poster opens its page`, `web=${JSON.stringify(wo)} defold=${JSON.stringify(dO)}`)
       // A click anywhere drops the focus (and its ring), as on the web.
       const from = D.lines.length

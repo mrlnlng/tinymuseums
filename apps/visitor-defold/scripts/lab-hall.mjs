@@ -258,7 +258,8 @@ const g = toScreen(at.g6, camera)
 await page.mouse.move(g.x - 40, g.y - 300); await frames(2); await page.mouse.move(g.x, g.y, { steps: 3 }); await frames(3)
 check(await waitFor(() => has(/^TM_CURSOR pointer/, from), 2000) && (await page.evaluate(() => document.getElementById('canvas').style.cursor)) === 'pointer', 'the pointer cursor over the gift shop link')
 await page.mouse.move(g.x, 40); await frames(3)
-check(await waitFor(() => has(/^TM_CURSOR default/, from), 2000), 'and the arrow again off it')
+// Off it the canvas is the web's .hall-canvas again: cursor grab (S7, lab-cursor compares both sides).
+check(await waitFor(() => has(/^TM_CURSOR grab/, from), 2000) && (await page.evaluate(() => document.getElementById('canvas').style.cursor)) === 'grab', 'and the hall\'s grab again off it')
 
 // The character: a tap on its middle jumps; an upward flick from it hops (sideways when leaned).
 await goTo(at.c6.x - 2)

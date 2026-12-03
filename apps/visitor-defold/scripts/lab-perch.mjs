@@ -22,7 +22,7 @@ process.on('unhandledRejection', (e) => {
 
 const SIZES = process.env.ONLY?.split(',') ?? ['d1080', 'se', 'ph']
 let failed = 0, total = 0
-const check = (ok, what, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok || !detail ? '' : ' — ' + detail}`) }
+const check = (ok, what, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok || !detail ? '' : ' — ' + detail}`); return ok }
 const lines = (P) => P.lines.map(([, t]) => t)
 const waitLine = async (P, re, ms = 20000, from = 0) => {
   for (const end = Date.now() + ms; Date.now() < end; await P.page.waitForTimeout(100)) {
@@ -38,8 +38,13 @@ for (const vp of SIZES) {
   const P = await open(b, 'defold', vp, { bundle, settle: 100 })
   check(!!(await waitLine(P, /^TM_RIG ready bunny/, 60000)), `${vp} the guest is the bunny`)
   await P.page.waitForTimeout(9000) // the opening walk and the quality governor's steps
-  let from = await hook(P, 'where')
-  const bag = await waitLine(P, /^TM_WHERE b3 ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)/, 5000, from)
+  // The beanbag loads as the camera nears it: walk (hook) until the hall reports it.
+  let from, bag = null
+  for (let i = 0; i < 9 && !bag; i++) {
+    if (i) await P.goto(i < 8 ? i * 12 - 4 : 400)
+    from = await hook(P, 'where')
+    bag = await waitLine(P, /^TM_WHERE b3 ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)/, 3000, from)
+  }
   if (!check(!!bag, `${vp} the beanbag is in the hall`)) { await P.ctx.close(); continue }
   const [x, y, w, h] = bag.slice(1).map(Number)
   await P.goto(x)

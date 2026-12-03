@@ -117,3 +117,36 @@ test("cursor writes any CSS cursor; default is the page's own", function()
   Cursor.set("panel", "default", Cursor.P.modal)
   eq(Cursor.current(), "")
 end)
+
+test("focus: the page is told only when a stop gains or loses the focus", function()
+  Cursor._reset()
+  local flags = {}
+  Cursor._flag = function(on) flags[#flags + 1] = on end
+  Cursor.stops("hall", 10, { { id = "a", x = 0, y = 0, w = 1, h = 1 }, { id = "b", x = 0, y = 0, w = 1, h = 1 } })
+  eq(#flags, 0)
+  Cursor.tab(); Cursor.tab()
+  eq(#flags, 1); eq(flags[1], true)
+  Cursor.tab() -- past the end
+  eq(#flags, 2); eq(flags[2], false)
+  Cursor.tab(); Cursor.stops("hall", 10, nil) -- the stop goes away with the focus
+  eq(#flags, 4); eq(flags[4], false)
+end)
+
+test("focus: poll gives Enter to the focused owner only; a press drops the focus", function()
+  Cursor._reset()
+  Cursor._flag = function() end
+  local page = "1"
+  Cursor._take = function() local r = page; page = "0"; return r end
+  Cursor.stops("hall", 10, { { id = "poster", x = 0, y = 0, w = 1, h = 1 } })
+  eq(Cursor.poll("hall"), false) -- nothing focused: the page is not asked
+  eq(page, "1")
+  Cursor.tab()
+  eq(Cursor.poll("home"), false)
+  eq(page, "1")
+  eq(Cursor.poll("hall"), true)
+  eq(Cursor.poll("hall"), false)
+  page = "d1"
+  local entered, dropped = Cursor.poll("hall")
+  eq(entered, false); eq(dropped, true)
+  eq(Cursor.focused(), nil)
+end)

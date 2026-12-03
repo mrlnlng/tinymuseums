@@ -15,15 +15,33 @@
 		// so a routed page without its own <base> gets one naming that same directory. A page that
 		// already has a <base> (a host page or a lab) keeps it. lua/route.lua's pushStates move the
 		// address later; window.__tmBundleBase is what Site.base reads, never the moved document URL.
+		// Only the routed deep links below /museum get one (M1): exactly the addresses lua/route.lua
+		// writes below it (/museum/r/<slug>, /museum/atelier, /museum/pond), at the origin's /museum as the
+		// TM ROUTE block routes it. Any other page (a bundle served from a museum/ folder at /museum/,
+		// /x/museum/..., the root) resolves its URLs where it is, as before. A host <base> that comes later
+		// in the page than this script would lose to ours (the first <base> wins), so ours steps aside
+		// once the page is parsed if one is there, and the bundle base follows the host's.
 		(function () {
 			var path = window.location.pathname;
-			var at = path.search(/\/museum(\/|$)/);
-			if (at >= 0 && !document.querySelector('base[href]')) {
-				var base = document.createElement('base');
-				base.href = path.slice(0, at + 1);
-				document.head.appendChild(base);
+			var ours = null;
+			if (/^\/museum\/(r\/[a-z0-9-]+|atelier|pond)\/?$/.test(path) && !document.querySelector('base[href]')) {
+				ours = document.createElement('base');
+				ours.href = '/';
+				document.head.appendChild(ours);
 			}
-			window.__tmBundleBase = document.baseURI.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+			var bundleBase = function () { return document.baseURI.replace(/[?#].*$/, '').replace(/[^/]*$/, ''); };
+			window.__tmBundleBase = bundleBase();
+			if (ours) document.addEventListener('DOMContentLoaded', function () {
+				var all = document.querySelectorAll('base[href]');
+				for (var i = 0; i < all.length; i++) {
+					if (all[i] !== ours) {
+						ours.parentNode.removeChild(ours);
+						window.__tmBundleBase = bundleBase();
+						console.warn('TM BUNDLE BASE: the page has its own <base>; the player follows it');
+						return;
+					}
+				}
+			});
 		})();
 	</script>
 
@@ -593,8 +611,10 @@
 	     - __tmWheelY: deltaY only, for main/pond/panels.gui_script: the web's panel is a native
 	       vertical scroller, which ignores deltaX (R6-7).
 	     main/rooms.script empties both on every room change, so wheel turned where nothing reads it
-	     cannot move the next room (R6-3). Like traversal.ts it calls preventDefault, so a pinch
-	     (ctrl+wheel) over the player does not zoom the page (R6-9). The wheel_up/down actions are
+	     cannot move the next room (R6-3). Like traversal.ts it calls preventDefault only while the
+	     hall's walk is unlocked (window.__tmWheelLive, set by main/hall.script through lua/wheel.lua):
+	     there a pinch (ctrl+wheel) does not zoom the page (R6-9); everywhere else (another room, a
+	     sheet or viewer over the hall) a pinch zooms and a two-finger swipe goes Back, as on the web (M2). The wheel_up/down actions are
 	     ignored on html5 so nothing counts twice.
 	     ============================================================================ -->
 	<script id='tm-wheel' type='text/javascript'>
@@ -603,12 +623,55 @@
 			window.__tmWheelY = 0;  // deltaY, CSS px
 			var canvas = document.getElementById('canvas');
 			if (!canvas) return;
+			window.__tmWheelLive = false; // lua/wheel.lua live(): the hall's walk is unlocked (M2)
 			canvas.addEventListener('wheel', function (e) {
-				e.preventDefault();
+				if (window.__tmWheelLive) e.preventDefault();
 				var dx = e.deltaX || 0, dy = e.deltaY || 0;
 				window.__tmWheel += Math.abs(dx) > Math.abs(dy) ? dx : dy;
 				window.__tmWheelY += dy;
 			}, { passive: false });
+		})();
+	</script>
+
+	<!-- ============================================================================
+	     TM KEYS (D2-10/H2-24): what Defold's key actions do not say, for the keyboard focus in
+	     lua/cursor.lua: whether Shift is down (Shift+Tab walks the focus back; the input bindings have
+	     no Shift) and the last key pressed (Space presses a focused button, Up and W, the other jump
+	     keys, do not), and the kind of the last pointer (the hall's hover cursor is a mouse's only).
+	     While one of the game's stops has the keyboard focus (window.__tmFocusStop, written by
+	     lua/cursor.lua), Enter is the focused link's or button's, as on the web: it is counted in
+	     __tmFocusEnter for the stop's owner and kept from the engine, so no other script (the chat's
+	     Enter) takes it too. A press anywhere then sets __tmFocusDropped: a click drops the focus on
+	     the web wherever it lands, even on something that takes the press for itself. These listeners
+	     are added before the engine's, so they run first. Nothing else is prevented.
+	     ============================================================================ -->
+	<script id='tm-keys' type='text/javascript'>
+		(function () {
+			window.__tmShift = false;
+			window.__tmLastKey = '';
+			var track = function (e) { window.__tmShift = !!e.shiftKey; };
+			window.__tmFocusStop = false;
+			window.__tmFocusEnter = 0;
+			window.__tmFocusDropped = false;
+			window.addEventListener('keydown', function (e) {
+				track(e); window.__tmLastKey = e.key;
+				if (window.__tmFocusStop && e.key === 'Enter' && !e.isComposing) {
+					if (!e.repeat) window.__tmFocusEnter++;
+					e.stopImmediatePropagation(); e.preventDefault();
+				}
+			}, true);
+			window.addEventListener('keyup', function (e) {
+				if (window.__tmFocusStop && e.key === 'Enter') { track(e); e.stopImmediatePropagation(); }
+			}, true);
+			window.addEventListener('keyup', track, true);
+			window.addEventListener('blur', function () { window.__tmShift = false; });
+			// The kind of the last pointer (stage.ts handlePointerMove sets the hover cursor for a mouse only).
+			window.__tmPointerType = 'mouse';
+			window.addEventListener('pointermove', function (e) { window.__tmPointerType = e.pointerType; }, true);
+			window.addEventListener('pointerdown', function (e) {
+				window.__tmPointerType = e.pointerType;
+				if (window.__tmFocusStop) window.__tmFocusDropped = true;
+			}, true);
 		})();
 	</script>
 

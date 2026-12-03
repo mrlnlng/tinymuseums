@@ -25,6 +25,8 @@ local enabled = false
 local first = true
 local poll_acc = 0
 local pop_place = nil -- the latest Back/Forward target not yet shown; a load that is not this is stale
+local last_place = nil -- the place entered before this one (the landing page has no address of its own)
+local under_landing = nil -- the place whose entry the landing page sits on
 
 local function run(js)
   if not html5 then return "" end
@@ -156,7 +158,7 @@ end
 -- bundle's "/", a test harness's /__defold/, any other host page) keeps the old behaviour: the hall,
 -- and no addresses written under a page that is not the museum's.
 function M.initial()
-  first, poll_acc, pop_place = true, 0, nil
+  first, poll_acc, pop_place, last_place, under_landing = true, 0, nil, nil, nil
   if not html5 then
     enabled = false
     return { room = "hall" }
@@ -197,11 +199,21 @@ end
 -- A Back/Forward that has moved the address owns it, whether the poll has taken it yet or not: a load
 -- that finishes meanwhile is stale and writes nothing, so its entry cannot land on top of the one the
 -- browser already moved to (and wipe Forward). That holds for the first place too.
+-- The landing page writes no address, so the entry under it is still the room it was opened from. The
+-- same room after it (another door, say: /museum?from=atelier -> landing -> /museum) replaces that
+-- entry rather than pushing a second one that a Back would land on to show the same room again (L4).
+-- Another room after the landing still pushes, so Back returns to the room before the landing.
 function M.entered(room, slug, source, from)
   if not enabled then return end
   local was_first = first
   first = false
   local place = { room = room, slug = slug, from = from }
+  if room == "landing" then
+    if last_place and last_place.room ~= "landing" then under_landing = last_place end
+  end
+  local again = last_place and last_place.room == "landing" and same_place(place, under_landing)
+  if room ~= "landing" then under_landing = nil end
+  last_place = place
   if pop_place then
     if same_place(place, pop_place) then pop_place = nil end
     return
@@ -209,7 +221,7 @@ function M.entered(room, slug, source, from)
   if pop_waiting() then return end
   local path = M.path_for(place, slug)
   if not path or here() == path then return end
-  write(path, (was_first or source == "pop") and "replace" or "push")
+  write(path, (was_first or source == "pop" or again) and "replace" or "push")
 end
 
 -- The room controller dropped a pop request because its place was already shown (a Back to the same

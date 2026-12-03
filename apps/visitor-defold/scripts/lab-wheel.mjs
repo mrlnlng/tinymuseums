@@ -192,7 +192,8 @@ async function extras(web, defold) {
   }
   const wp = await web.page.evaluate(() => window.__labPrevented)
   const dp = await defold.page.evaluate(() => window.__labPrevented)
-  check(dp.length > 0 && dp.every(Boolean) && wp.every(Boolean),
+  // Both sides must have seen the wheel (review 7 L5): an empty web list would pass every() vacuously.
+  check(wp.length > 0 && dp.length > 0 && dp.every(Boolean) && wp.every(Boolean),
     `${vp} a ctrl+wheel pinch over the canvas is prevented like the web`, `web=${JSON.stringify(wp)} Defold=${JSON.stringify(dp)}`)
   await P.page.waitForTimeout(2500)
 

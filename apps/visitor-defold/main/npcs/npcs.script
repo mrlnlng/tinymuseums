@@ -236,6 +236,15 @@ function update(self, dt)
   self.age = self.age + dt
   -- As the hall's art: after the first frame, so the lobby never waits on it.
   if self.art_base == nil and self.age > 0 then self.art_base = Site.base("tiny.art_base") or false end
+  -- A door's guide is a fixed character, not a wanderer: the web loads its idle sheet with the page, so
+  -- load it as soon as the doors are known. Drawing it only when it is first on screen made Moss pop in
+  -- late (or never, when prefetch was deferred), while the web already shows him by the pond door (H2-8).
+  if self.art_base and self.guide_spots then
+    for _, s in ipairs(self.guide_spots) do
+      local v = view_of(self, s.npc)
+      if not v.loading and not v.ready then load_sheets(self, v) end
+    end
+  end
   -- A device can change its motion setting while a room is open; poll it about once a second.
   self.motion_poll = self.motion_poll + dt
   if self.motion_poll >= 1 and html5 then
@@ -255,8 +264,10 @@ function update(self, dt)
   for _, v in pairs(self.views) do v.drawn = false end
   for _, d in ipairs(out) do draw(self, d, cam_x, vw, ppu) end
   for _, s in ipairs(self.guide_spots or {}) do
+    -- door-guide.ts draws the guide as a DOM button over the canvas, in front of the visitor and the
+    -- wandering NPCs; a guide at an NPC's z could be hidden behind the bunny standing at the same spot.
     draw(self, { id = s.npc, x = s.x, floor_y = s.floor_y, sheet = "idle", cel = Motion.still(self.motion) and 0 or Cast.idle_cel(now - self.age_start),
-      facing = player_x < s.x and -1 or 1 }, cam_x, vw, ppu)
+      facing = player_x < s.x and -1 or 1, front = true }, cam_x, vw, ppu)
   end
   for _, v in pairs(self.views) do if not v.drawn then hide(v) end end
 end

@@ -29,3 +29,17 @@ test("guide talk: the card sits on the bottom of a phone, the buttons wrap when 
   local one = G.layout(390, 844, "Hi.", { "Next" }, measure)
   ok(one.card.h < L.card.h)
 end)
+
+test("guide talk: a phone card is the web's 343x158.5 box, its line 15 px and wrapped twice", function()
+  local measure = function(_, px, text, width)
+    local w = #text * px * 0.55
+    if not width then return w, px * 1.45 end
+    return math.min(w, width), math.ceil(w / width) * px * 1.45
+  end
+  -- museum.css at a 375 px phone: width min(100%, 520) of 343, .guide-talk-line 15 px with min-height
+  -- 2.9em; "Hello there! This door leads to the pond." wraps to two lines (H2-8).
+  local L = G.layout(375, 667, "Hello there! This door leads to the pond.", { "Next" }, measure)
+  near(L.card.x, 16, 0.01); near(L.card.w, 343, 0.01)
+  near(L.card.y, 488.5, 0.01); near(L.card.h, 158.5, 0.01)
+  eq(L.line.px, 15); eq(L.line.lines, 2); near(L.line.w, 249, 0.01)
+end)

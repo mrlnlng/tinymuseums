@@ -54,9 +54,12 @@ function M.layout(W, H, line, buttons, measure)
   local words_x = cx + fw - 24 + 14
   local words_w = cwi - (fw - 24) - 14
   local line_px = narrow and 15 or 16
-  local _, lh = measure("body", line_px, line, words_w)
-  lh = math.max(lh, line_px * 2.9)
-  local who_h = 18 * 1.25
+  local _, raw_lh, nlines = measure("body", line_px, line, words_w)
+  local lh = math.max(raw_lh, line_px * 2.9)
+  nlines = nlines or math.max(1, math.floor(raw_lh / (line_px * 1.45) + 0.5))
+  -- .guide-talk-who's line box: 12 px text with an 18 px strong on its normal line height is 17 px high
+  -- (measured at se/ph/d1080), not 22.5; the extra 5.5 made the card taller than the web's.
+  local who_h = 17
   local bs, row_w = {}, 0
   for i, label in ipairs(buttons) do
     local tw = measure("ui", 14, label:upper()) + 0.04 * 14 * #label
@@ -82,7 +85,7 @@ function M.layout(W, H, line, buttons, measure)
     card = card,
     face = { x = cx - 14, y = cy + content_h + 16 - face_h, w = fw, h = face_h },
     who = { x = words_x, y = cy, h = who_h },
-    line = { x = words_x, y = cy + who_h + 6, w = words_w, h = lh, px = line_px },
+    line = { x = words_x, y = cy + who_h + 6, w = words_w, h = lh, px = line_px, lines = nlines },
     buttons = bs,
   }
 end

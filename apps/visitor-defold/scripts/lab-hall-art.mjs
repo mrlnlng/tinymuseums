@@ -41,6 +41,26 @@ function count(px, x0, y0, x1, y1, fn) {
 const red = (r, g, b) => r > 150 && g < 80 && b < 80
 const cream = (r, g, b) => r > 235 && g > 228 && b > 212
 const pink = (r, g, b) => r > 228 && g > 135 && g < 195 && b > 155 && b < 220
+// Moss's idle art is khaki (r ~= g, blue well below), not green-dominant: r/g 188/185, b 140.
+const olive = (r, g, b) => r > 95 && g > 95 && Math.abs(r - g) < 45 && b < g - 25
+const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+// Two crops, resized the same, as mean-centred unit vectors: 1 means identical, ~0 unrelated.
+async function gray(file, r) {
+  const { data } = await sharp(file).extract({ left: Math.max(0, Math.round(r.x)), top: Math.max(0, Math.round(r.y)), width: Math.round(r.w), height: Math.round(r.h) })
+    .resize(32, 28, { fit: 'fill' }).greyscale().raw().toBuffer({ resolveWithObject: true })
+  let m = 0
+  for (const v of data) m += v
+  m /= data.length
+  const u = Float64Array.from(data, (v) => v - m)
+  let n = 0
+  for (const v of u) n += v * v
+  n = Math.sqrt(n) || 1
+  for (let i = 0; i < u.length; i++) u[i] /= n
+  return u
+}
+function corr(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s }
+const flipRows = (a, w = 32) => { const b = new Float64Array(a.length); for (let y = 0; y < a.length / w; y++) b.set(a.subarray(y * w, (y + 1) * w), (a.length / w - 1 - y) * w); return b }
 
 async function where(P) {
   const from = P.lines.length
@@ -173,6 +193,137 @@ async function hintCheck(P, vp) {
   }
 }
 
+// H2-8. The pond door's guide and its talk card: the frog stands by the door before the tap (not hidden
+// behind an NPC or waiting on a sheet), the card is the web's CSS box with the same wrapped line and font
+// size, the portrait is upright, the scrim covers the window, and the guide's tap target is the web's.
+async function guideTalkCheck(P, vp) {
+  // Stand just past the door (not at H2-8's 16.8, where a resident bunny can stand over the guide on the
+  // web too): from here the frog is beside the door on both sides and no NPC hides it.
+  await nav(P, GUIDE.x + 1.2)
+  await P.page.waitForTimeout(900)
+  const stage = P.rect
+  if (P.side === 'web') {
+    const ok = await P.page.waitForFunction(() => {
+      const e = document.querySelector('.door-guide')
+      const b = e?.getBoundingClientRect()
+      return !!b && !e.hidden && b.width > 0 && b.height > 0
+    }, null, { timeout: 6000 }).then(() => true).catch(() => false)
+    if (!ok) { console.log(`note ${vp} web has no door-guide to measure`); return }
+    const guide = await P.page.evaluate(() => {
+      const e = document.querySelector('.door-guide'), b = e.getBoundingClientRect()
+      return { x: b.x, y: b.y, w: b.width, h: b.height, bg: getComputedStyle(e.querySelector('.door-guide-sprite')).backgroundImage }
+    })
+    const ppu = guide.w / (256 * 0.68 / 192) // the cel's world width, so a phone's exact frustum
+    const cam = await camOf(P)
+    const camY = (stage.h / ppu) * (0.7766 - 0.5)
+    const wx = cam + (guide.x + guide.w / 2 - (stage.x + stage.w / 2)) / ppu
+    const wy = camY + ((stage.y + stage.h / 2) - (guide.y + guide.h / 2)) / ppu
+    const before = join(out, `talk-before-${vp}-web.png`)
+    await P.page.screenshot({ path: before, scale: 'css' })
+    const bp = await pixels(before)
+    const seen = count(bp, guide.x + 6, guide.y + 6, guide.x + guide.w - 6, guide.y + guide.h - 6, olive)
+    check(/moss-idle/.test(guide.bg), `${vp} web guide is Moss's idle art`)
+    check(seen > 80, `${vp} web shows the frog beside the pond door before the tap (${seen} px)`)
+    await tapAt(P, guide.x + guide.w / 2, guide.y + guide.h / 2)
+    const open = await P.page.waitForFunction(() => {
+      const e = document.querySelector('.guide-talk-card')
+      const b = e?.getBoundingClientRect()
+      return !!b && b.width > 0 && b.height > 0
+    }, null, { timeout: 5000 }).then(() => true).catch(() => false)
+    check(open, `${vp} web guide tap opens the talk card`)
+    if (!open) return
+    const talk = await P.page.evaluate(() => {
+      const box = (sel) => {
+        const e = document.querySelector(sel)
+        if (!e) return null
+        const b = e.getBoundingClientRect(), s = getComputedStyle(e)
+        return { x: b.x, y: b.y, w: b.width, h: b.height, fs: parseFloat(s.fontSize), lh: s.lineHeight }
+      }
+      const line = document.querySelector('.guide-talk-line')
+      const range = document.createRange(); if (line) range.selectNodeContents(line)
+      const lines = line ? new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size : 0
+      return { card: box('.guide-talk-card'), face: box('.guide-talk-face'), line: box('.guide-talk-line'), lines,
+        scrim: box('.guide-talk-scrim'), text: line?.textContent }
+    })
+    const after = join(out, `talk-${vp}-web.png`)
+    await P.page.screenshot({ path: after, scale: 'css' })
+    globalThis.webTalk = globalThis.webTalk ?? {}
+    globalThis.webTalk[vp] = { guide, talk, wx, wy, ppu, cam, before, after }
+    check(Math.abs(talk.scrim.x) < 1 && Math.abs(talk.scrim.y) < 1 && Math.abs(talk.scrim.w - P.W) < 1 && Math.abs(talk.scrim.h - P.H) < 1,
+      `${vp} web scrim covers the whole window (${talk.scrim.w}x${talk.scrim.h} of ${P.W}x${P.H})`)
+    await P.page.keyboard.press('Escape')
+    await P.page.waitForTimeout(400)
+    return
+  }
+
+  const web = globalThis.webTalk?.[vp]
+  const map = await where(P)
+  const g = map['guide-pond']
+  check(!!g, `${vp} defold has a door-guide tap target for the pond door`)
+  if (web && g) {
+    const celW = 256 * 0.68 / 192, celH = 224 * 0.68 / 192
+    check(Math.abs(g.x - web.wx) < 0.035 && Math.abs(g.y - web.wy) < 0.035 && Math.abs(g.w - celW) < 0.035 && Math.abs(g.h - celH) < 0.035,
+      `${vp} defold guide tap target matches the web's world box (${g.x.toFixed(3)},${g.y.toFixed(3)} ${g.w.toFixed(3)}x${g.h.toFixed(3)} vs ${web.wx.toFixed(3)},${web.wy.toFixed(3)})`)
+  }
+  const before = join(out, `talk-before-${vp}-defold.png`)
+  await P.page.screenshot({ path: before, scale: 'css' })
+  const bp = await pixels(before)
+  if (web) {
+    const seen = count(bp, web.guide.x + 6, web.guide.y + 6, web.guide.x + web.guide.w - 6, web.guide.y + web.guide.h - 6, olive)
+    check(seen > 80, `${vp} defold shows the frog beside the pond door before the tap (${seen} px)`)
+  }
+  // Tap the guide's own world point with the Defold camera, not the web's screen rect: that is what the
+  // replay's ev.find does, and its camera differs (H2-8 d1080).
+  const world = web ? { x: web.wx, y: web.wy } : { x: GUIDE.x, y: GUIDE.floor }
+  const point = toScreen(P, world.x, world.y, await camOf(P))
+  await tapAt(P, point.x, point.y)
+  const end = Date.now() + 5000
+  let line = null
+  while (Date.now() < end && !line) {
+    line = P.lines.map(([, t]) => t).filter((t) => /^TM_GUIDE card /.test(t)).pop() ?? null
+    if (!line) await P.page.waitForTimeout(100)
+  }
+  check(!!line, `${vp} defold guide tap opens the talk card`)
+  if (!line) return
+  const m = /^TM_GUIDE card ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) (\d+)/.exec(line)
+  const card = { cssW: +m[1], cssH: +m[2], x: +m[3], y: +m[4], w: +m[5], h: +m[6], px: +m[7], lh: +m[8], lines: +m[10] }
+  const after = join(out, `talk-${vp}-defold.png`)
+  await P.page.screenshot({ path: after, scale: 'css' })
+  if (web) {
+    const W = web.talk
+    const centered = Math.abs(card.x + card.w / 2 - card.cssW / 2) <= 6
+    const bottom = Math.abs(card.cssH - (card.y + card.h) - 20) <= 6
+    check(Math.abs(card.w - W.card.w) <= 6 && Math.abs(card.h - W.card.h) <= 7 && centered && bottom,
+      `${vp} defold card ${card.w.toFixed(0)}x${card.h.toFixed(0)} centred at ${card.x.toFixed(0)} with 20 px below vs web ${W.card.w.toFixed(0)}x${W.card.h.toFixed(0)} at ${W.card.x.toFixed(0)}`)
+    check(card.px === W.line.fs, `${vp} defold line is the web's ${W.line.fs}px (${card.px}px)`)
+    check(card.lines === W.lines, `${vp} defold line wraps to ${W.lines} line(s) like the web (${card.lines})`)
+    // The canvas can be letterboxed inside the window (d1080's is 1877x1056 in a 1920x1080 page), but the
+    // card is centred in it, so the face lands at the web's page box; crop there on both screenshots.
+    const dface = W.face
+    const upright = await gray(after, { x: dface.x - 4, y: dface.y - 4, w: dface.w + 8, h: dface.h + 8 })
+    const webFace = await gray(web.after, { x: W.face.x - 4, y: W.face.y - 4, w: W.face.w + 8, h: W.face.h + 8 })
+    const same = corr(upright, webFace), mirror = corr(upright, flipRows(webFace))
+    check(same > mirror + 0.05, `${vp} defold portrait is upright like the web (match ${same.toFixed(2)} vs flipped ${mirror.toFixed(2)})`)
+    const scrim = P.lines.map(([, t]) => t).filter((t) => /^TM_GUIDE scrim /.test(t)).pop()
+    const sm = scrim && /^TM_GUIDE scrim (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) ([\d.]+)/.exec(scrim)
+    if (sm) {
+      const dw = card.cssW * +sm[5], dh = card.cssH * +sm[5]
+      check(+sm[2] - +sm[1] >= dw - 0.5 && +sm[4] - +sm[3] >= dh - 0.5,
+        `${vp} defold scrim covers the window (${(+sm[2] - +sm[1]).toFixed(0)}x${(+sm[4] - +sm[3]).toFixed(0)} of ${dw.toFixed(0)}x${dh.toFixed(0)})`)
+    }
+    if (vp !== 'd1080') {
+      // The old band left the CSS margins undimmed: the wall at x 8 stayed bright while x 100 dimmed.
+      const ap = await pixels(after)
+      const y = Math.round(P.H * 0.3), left = [bp, ap], x1 = 8, x2 = 100
+      const r1 = lum(...at(left[1], x1, y)) / Math.max(1, lum(...at(left[0], x1, y)))
+      const r2 = lum(...at(left[1], x2, y)) / Math.max(1, lum(...at(left[0], x2, y)))
+      check(Math.abs(r1 - r2) < 0.06 && r1 < 0.95, `${vp} defold scrim dims the side margin like the hall (${r1.toFixed(2)} vs ${r2.toFixed(2)})`)
+    }
+  }
+  await P.page.keyboard.press('Escape')
+  await P.page.waitForTimeout(400)
+}
+
 // 4. The release build's arch: no hooks, so the camera is the web's left bound and the door rect is
 // projected from it. The gold frame says the arch is on screen; the red bow must be at the top then.
 async function releaseDoorCheck(P, vp) {
@@ -278,6 +429,7 @@ const browser = await launch()
 for (const vp of Object.keys(VP).filter((v) => (!only || only.includes(v)) && ['d1080', 'se', 'ph'].includes(v))) {
   globalThis.webHint = null
   globalThis.webStart = null
+  globalThis.webTalk = {}
   for (const side of sides) {
     let P
     try {
@@ -292,6 +444,7 @@ for (const vp of Object.keys(VP).filter((v) => (!only || only.includes(v)) && ['
       }
       await doorCheck(P, vp)
       await hintCheck(P, vp)
+      await guideTalkCheck(P, vp)
       await colorCheck(P, vp)
     } catch (e) {
       check(false, `${vp} ${side} lab error: ${String(e).slice(0, 160)}`)

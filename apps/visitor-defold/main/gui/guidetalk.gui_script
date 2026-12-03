@@ -9,6 +9,7 @@ local Overlays = require "lua.overlays"
 local Art = require "lua.art"
 local Site = require "main.site"
 local Screen = require "lua.screen"
+local Session = require "main.session"
 
 local AUDIO = "bootstrap:/audio#audio"
 local FONT_PX = 32
@@ -45,14 +46,16 @@ local function measure(font, px, s, width)
   local m = width and resource.get_text_metrics(res, s, { width = width * FONT_PX / px, line_break = true, leading = 1 })
     or resource.get_text_metrics(res, s)
   local lines = width and math.max(1, math.floor(m.height / (m.max_ascent + m.max_descent) + 0.5)) or 1
-  return m.width * px / FONT_PX, lines * px * 1.45
+  return m.width * px / FONT_PX, lines * px * 1.45, lines
 end
 
--- A CSS box (y down) as a centred GUI node (y up); a 9-sliced node is three times its size, scaled down.
-local function put(n, x, y, w, h, three)
-  local H = gui.get_height()
-  gui.set_position(n, vmath.vector3(x + w / 2, H - y - h / 2, 0))
-  gui.set_size(n, vmath.vector3(w * (three and 3 or 1), h * (three and 3 or 1), 0))
+-- A web CSS box (y down) as a centred GUI node (y up). The 390x844 design box is centred in the window,
+-- so CSS 0 sits at Screen's left/top, not at design 0: without that offset a card laid out at CSS 16 came
+-- out 33 px right at se and was clipped (H2-8). A 9-sliced node is three times its size, scaled down.
+local function put(n, x, y, w, h, three, S)
+  S = S or Screen.live()
+  gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * S.css, S.top - (y + h / 2) * S.css, 0))
+  gui.set_size(n, vmath.vector3(w * S.css * (three and 3 or 1), h * S.css * (three and 3 or 1), 0))
 end
 
 -- The face: cel 0 of the guide's idle sheet (or its walk sheet), streamed as the NPCs' are.
@@ -63,7 +66,10 @@ local function load_face(self, npc)
   if not base then return end
   local function try(sheet, fallback)
     http.request(Art.url(base, ("pieces/npc-%s-%s.png"):format(npc, sheet)), "GET", function(_, _, r)
-      local img = r.status == 200 and image.load(r.response, { flip_vertically = true, premultiply_alpha = true })
+      -- gui.new_texture reads the image's top row first, unlike the sprite textures (resource.create_texture
+      -- with flip_vertically): the viewer and guest board upload GUI textures unflipped too. Flipping here
+      -- drew Moss's portrait upside down (H2-8).
+      local img = r.status == 200 and image.load(r.response, { premultiply_alpha = true })
       if not img then if fallback then try(fallback) end return end
       local cw, rows = Cast.FRAME.width * 4, {}
       for y = 0, img.height - 1 do rows[#rows + 1] = img.buffer:sub(y * img.width * 4 + 1, y * img.width * 4 + cw) end
@@ -91,24 +97,41 @@ local function show_line(self)
   local talk = self.talk
   local last = talk.at == #talk.lines
   local labels = last and { "Maybe later", G.offer(talk.to) } or { "Next" }
-  local L = G.layout(gui.get_width(), gui.get_height(), talk.lines[talk.at], labels, measure)
+  -- The web lays the card out in CSS px; GUI coordinates are design units, so measure in CSS px and
+  -- multiply every box by Screen's css (design units per CSS px). Without that the card was 26 px narrow
+  -- and its 15/16 px body drew at 12 design px on a phone (H2-8).
+  local S = Screen.live()
+  local css = S.css
+  local L = G.layout(S.css_w, S.css_h, talk.lines[talk.at], labels, measure)
   local c = L.card
-  put(self.card, c.x - CARD_MARGIN, c.y - CARD_MARGIN, c.w + 2 * CARD_MARGIN, c.h + 2 * CARD_MARGIN, true)
-  put(self.card_hit, c.x, c.y, c.w, c.h)
-  put(self.face, L.face.x, L.face.y, L.face.w, L.face.h)
+  -- Test hooks: the card's CSS box and wrapped line box, for scripts/lab-hall-art's H2-8 checks.
+  if Session.hooks then
+    probe(("TM_GUIDE card %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %d"):format(S.css_w, S.css_h,
+      c.x, c.y, c.w, c.h, L.line.px, L.line.h, L.line.w, L.line.lines))
+    probe(("TM_GUIDE scrim %.1f %.1f %.1f %.1f %.4f"):format(S.left, S.right, S.bottom, S.top, S.css))
+  end
+  -- talk-card.png carries its shadow in a margin measured in the drawing's own units (60 CSS at 1x).
+  -- Keep the 9-slice in texture pixels and convert that margin to CSS, so the visible card is c.w wide.
+  gui.set_slice9(self.card, vmath.vector4(CARD_SLICE * 3, CARD_SLICE * 3, CARD_SLICE * 3, CARD_SLICE * 3))
+  local margin = CARD_MARGIN / css
+  put(self.card, c.x - margin, c.y - margin, c.w + 2 * margin, c.h + 2 * margin, true, S)
+  put(self.card_hit, c.x, c.y, c.w, c.h, false, S)
+  put(self.face, L.face.x, L.face.y, L.face.w, L.face.h, false, S)
   local member = Cast.member(talk.npc) or { name = talk.npc, role = "" }
   gui.set_text(self.name, member.name)
   gui.set_text(self.role, member.role)
-  local H = gui.get_height()
-  gui.set_position(self.name, vmath.vector3(L.who.x, H - L.who.y - 1, 0))
-  local nw = measure("ui", 18, member.name)
-  gui.set_position(self.role, vmath.vector3(L.who.x + nw + 6, H - L.who.y - 7, 0))
+  gui.set_scale(self.name, vmath.vector3(18 * css / FONT_PX, 18 * css / FONT_PX, 1))
+  gui.set_scale(self.role, vmath.vector3(12 * css / FONT_PX, 12 * css / FONT_PX, 1))
+  gui.set_position(self.name, vmath.vector3(S.left + L.who.x * css, S.top - L.who.y * css - css, 0))
+  local nw = measure("ui", 18, member.name) * css
+  gui.set_position(self.role, vmath.vector3(S.left + L.who.x * css + nw + 6 * css, S.top - L.who.y * css - 7 * css, 0))
   gui.set_text(self.line, talk.lines[talk.at])
+  -- The node size stays in font-local units (css cancels against the scale), so the wrap width matches.
   gui.set_size(self.line, vmath.vector3(L.line.w * FONT_PX / L.line.px, 0, 0))
-  gui.set_scale(self.line, vmath.vector3(L.line.px / FONT_PX, L.line.px / FONT_PX, 1))
+  gui.set_scale(self.line, vmath.vector3(L.line.px * css / FONT_PX, L.line.px * css / FONT_PX, 1))
   local m = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")
   gui.set_leading(self.line, 1.45 * FONT_PX / (m.max_ascent + m.max_descent)) -- line-height 1.45
-  gui.set_position(self.line, vmath.vector3(L.line.x, H - L.line.y, 0))
+  gui.set_position(self.line, vmath.vector3(S.left + L.line.x * css, S.top - L.line.y * css, 0))
   self.hits = {}
   for i, b in ipairs(self.buttons) do
     local spec = L.buttons[i]
@@ -116,8 +139,10 @@ local function show_line(self)
     if spec then
       local quiet = last and i == 1
       gui.play_flipbook(b.node, quiet and "talk-quiet" or "talk-pill")
-      put(b.node, spec.x, spec.y, spec.w, spec.h, true)
+      put(b.node, spec.x, spec.y, spec.w, spec.h, true, S)
       gui.set_text(b.label, spec.label:upper())
+      -- The label sits inside the 9-slice node, which is drawn at a third of its size.
+      gui.set_scale(b.label, vmath.vector3(3 * 14 * css / FONT_PX, 3 * 14 * css / FONT_PX, 1))
       self.hits[#self.hits + 1] = { node = b.node, act = #labels == 1 and "next" or (i == 1 and "later" or "go") }
     end
   end
@@ -193,8 +218,11 @@ function update(self, dt)
   end
   gui.set_enabled(self.hint, near ~= nil)
   if self.talk then
-    local W, H = gui.get_width(), gui.get_height()
-    put(self.scrim, 0, 0, W, H)
+    -- .guide-talk-scrim is inset: 0, the whole window. gui.get_width/height are the 390x844 design box,
+    -- which on a phone narrower than that box leaves undimmed strips at the sides (H2-8's vertical band).
+    local S = Screen.live()
+    gui.set_position(self.scrim, vmath.vector3((S.left + S.right) / 2, (S.bottom + S.top) / 2, 0))
+    gui.set_size(self.scrim, vmath.vector3(S.right - S.left, S.top - S.bottom, 0))
   end
 end
 

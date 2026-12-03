@@ -6,6 +6,13 @@
 local HallState = require "lua.hall_state"
 local Opening = require "lua.hall_opening"
 local Screen = require "lua.screen"
+local Session = require "main.session"
+
+-- Test builds only: the lab checks that Start Visit puts the curtain over the landing at once (H2-33).
+local function probe(line)
+  if not (html5 and Session.hooks) then return end
+  html5.run("console.log(" .. string.format("%q", line) .. ")")
+end
 
 local WALL = vmath.vector4(116 / 255, 22 / 255, 51 / 255, 1) -- --hall-wall
 local INK = vmath.vector4(253 / 255, 235 / 255, 200 / 255, 1) -- --hall-ink
@@ -113,6 +120,7 @@ function on_message(self, message_id, message)
     self.open, self.shown_for, self.opening_for, self.forced, self.waiting_gen = 0, 0, nil, nil, true
     show(self, true)
     layout(self)
+    probe("TM_CURTAIN show_now")
   elseif message_id == hash("ready") then
     -- A room shown after the hall unloaded before it was ready: lift the curtain (R2-5).
     self.forced = true

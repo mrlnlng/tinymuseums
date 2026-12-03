@@ -123,7 +123,10 @@ function init(self)
   self.t, self.cat = 0, { phase = "rest", t = 0, last = -1 }
   show_member(self, false)
   layout(self)
-  gui.set_render_order(1) -- under the HUD's settings button, over nothing else
+  -- Under the opening curtain (1) as well as the HUD (2): Start Visit posts show_now before the
+  -- hall replaces this room, and at an equal order the page's own 0.75 s dark iris stayed on top
+  -- of the curtain for the whole load (H2-33).
+  gui.set_render_order(0)
   load_member(self)
   probe("TM_LANDING open")
   if Session.hooks then probe("TM_FONT landing.start " .. font_name(self.start_label)) end

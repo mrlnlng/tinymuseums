@@ -3,9 +3,11 @@
 //         picture cached, so its title, stage, plaque, arrows and buttons paint with the picture;
 //         Defold must not reveal any of them (an empty frame hole) before the texture is in. The
 //         test-hooks probe order is: TM_VIEWER awaiting image -> TM_VIEWER image -> content ready.
-//   H2-33 Start Visit shows the hall's opening curtain at once on the web (HallSkeleton, measured
-//         under 0.5 s). Defold posts show_now before the hall replaces the landing; the curtain must
-//         be the thing drawn at the Start Visit point, not the landing's own slow dark iris.
+//   H2-33 the web fades the Entrance out for ~0.4 s (its body's 0.45 s opacity) while the museum's
+//         route loads, then the hall's curtain takes over and opens over 1.15 s once the hall is
+//         ready. Defold loads the hall behind the landing and shows the curtain after the same fade;
+//         the curtain must be what is drawn at the Start Visit point, not the landing's dark iris and
+//         not the HUD's plain dark floor dip, and it must not open before HallState says the hall is ready.
 //   H2-34 the swipe hint is once per session in sessionStorage (SwipeHint.tsx). A reload sets the
 //         key on both sides and must not show the hint again.
 // Usage: node scripts/lab-hall-motion.mjs [hooks-bundle] [out-dir]   (ONLY=d1080,se,ph)
@@ -218,6 +220,23 @@ for (const vp of SIZES) {
     const defFrom = def.lines.length
     const webT = Date.now()
     await web.tap(start.x + start.w / 2, start.y + start.h / 2, 60)
+    // H2-33: the web keeps the Entrance up while its body fades (.landing-body opacity 0.45 s) and the
+    // hall's route loads; the fade ends when the landing is removed or transparent. Measure that before
+    // the curtain replaces it.
+    let webFadeMs = null
+    while (webFadeMs === null && Date.now() - webT < 1500) {
+      let st
+      try {
+        st = await web.page.evaluate(() => {
+          const landing = document.querySelector('.landing')
+          const body = document.querySelector('.landing-body')
+          return { landing: Boolean(landing), body: body ? Number(getComputedStyle(body).opacity) : null }
+        })
+      } catch { st = null }
+      if (!st || !st.landing || (st.body !== null && st.body <= 0.05)) webFadeMs = Date.now() - webT
+      else await sleep(30)
+    }
+    check(webFadeMs !== null && webFadeMs >= 150, `${vp} H2-33 the web holds the Entrance while it fades (${webFadeMs ?? '>1500'} ms)`)
     // The web's immediate transition is .screen-leaving (it fades while the route compiles); the new
     // page's HallSkeleton backing is opaque once mounted. Either is the curtain over the landing. The
     // navigation can destroy the evaluation context mid-poll; that frame is "not yet", not a failure.
@@ -230,30 +249,60 @@ for (const vp of SIZES) {
       } catch { return false }
     }, 8000)
     const webMs = Date.now() - webT
+    // H2-33: when the web's curtain starts to open (--curtain-open goes above 0, over 1.15 s).
+    const webOpen = await waitFor(async () => {
+      try {
+        return await web.page.evaluate(() => {
+          const d = document.querySelector('.hall-skeleton-drape')
+          return Boolean(d) && Number(getComputedStyle(d).getPropertyValue('--curtain-open')) > 0.01
+        })
+      } catch { return false }
+    }, 8000)
+    const webOpenMs = Date.now() - webT
     await def.tap(defStart.x, defStart.y, 60)
     const defT = Date.now()
-    const defShow = await waitFor(() => has(def, /^TM_CURTAIN show_now/, defFrom), 700)
+    // The first ~0.4 s is the Entrance's own fade, not the curtain: the pink button point keeps its
+    // hue (green stays a good share of red) even as the dark overlay dims it.
+    await sleep(120)
+    const fadePatch = await patch(def.page, defStart.x, defStart.y)
+    const defShow = await waitFor(() => has(def, /^TM_CURTAIN show_now/, defFrom), 900)
     const defMs = Date.now() - defT
+    const defOpen = await waitFor(() => has(def, /^TM_CURTAIN open/, defFrom), 2500)
+    const defOpenMs = Date.now() - defT
     await sleep(120)
     const defPatch = await patch(def.page, defStart.x, defStart.y)
-    check(defShow, `${vp} H2-33 Defold posts the curtain over the landing at Start Visit`)
-    check(curtain(defPatch), `${vp} H2-33 Defold draws the curtain at once, as the web does`,
+    check(defShow, `${vp} H2-33 Defold posts the curtain after the Entrance fade`)
+    check(fadePatch[1] > fadePatch[0] * 0.45, `${vp} H2-33 Defold's Entrance is still up while it fades`,
+      `rgb(${fadePatch.map((n) => n.toFixed(0)).join(',')})`)
+    check(defShow && defMs >= 300 && defMs <= 700, `${vp} H2-33 Defold holds the Entrance for the web's fade before the curtain (${defMs} ms, web fade ${webFadeMs} ms)`)
+    check(curtain(defPatch), `${vp} H2-33 Defold then draws the curtain, as the web does`,
       `rgb(${defPatch.map((n) => n.toFixed(0)).join(',')})`)
     // The dev server's route compile can push the web's own skeleton past the audit's 0.5 s (it was
     // 0.15-0.5 s on the warm replay build, 0.8 s in the int7 regression and 2.6 s under the full
     // regression's load); the check is that it does appear, and when.
     check(webCurtain, `${vp} H2-33 the web's curtain is up (${webMs} ms)`)
-    check(defShow && defMs <= 700, `${vp} H2-33 Defold's curtain replaces the landing at once (${defMs} ms, web ${webMs} ms)`)
+    check(defOpen, `${vp} H2-33 Defold's curtain opens`)
+    check(defOpenMs <= 1300, `${vp} H2-33 Defold's curtain opens by the web's time (${defOpenMs} ms, web ${webOpenMs} ms)`)
+    if (webOpen && webMs < 1500 && webOpenMs - webMs < 1200) {
+      // Only when the web's own route/art load did not dominate (the dev server can hold the skeleton
+      // for seconds); otherwise the absolute Defold time above is the comparison.
+      check(Math.abs((defOpenMs - defMs) - (webOpenMs - webMs)) <= 300,
+        `${vp} H2-33 the curtain opens as long after it appears as the web's`,
+        `Defold ${defOpenMs - defMs} ms, web ${webOpenMs - webMs} ms`)
+    } else if (webOpen) {
+      console.log(`NOTE ${vp} H2-33 web curtain dwell ${webOpenMs - webMs} ms (route/art load), Defold ${defOpenMs - defMs} ms`)
+    }
     // H2-33: the curtain must stay the thing drawn until the hall is ready. The HUD's #3a0707 floor
-    // dip draws above the curtain (order 2 vs 1), so a dark, red-but-nearly-black sample before
-    // TM_READY is that dip over the curtain, not the hall.
+    // dip draws above the curtain (order 2 vs 1), so a dark, red-but-nearly-black sample before the
+    // hall is that dip over the curtain, not the hall. The hall may finish before the curtain shows,
+    // so sample from the show regardless of TM_READY.
     let dark = 0, samples = 0, lastDark = null
-    while (!has(def, /^TM_READY /, defFrom) && Date.now() - defT < 2500) {
+    do {
       const c = await patch(def.page, defStart.x, defStart.y)
       samples++
       if (c[0] > 35 && c[0] < 85 && c[1] < 25 && c[2] < 25) { dark++; lastDark = c }
       await sleep(50)
-    }
+    } while (Date.now() - defT < 1600 && !has(def, /^TM_CURTAIN open/, defFrom))
     check(samples > 0 && dark === 0, `${vp} H2-33 the curtain does not fade to a plain dark screen before the hall`,
       `${dark}/${samples} dark samples${lastDark ? `, last rgb(${lastDark.map((n) => n.toFixed(0)).join(',')})` : ''}`)
     await sleep(200)

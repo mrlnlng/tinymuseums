@@ -203,14 +203,12 @@ function update(self, dt)
   local m = resource.get_text_metrics(gui.get_font_resource(gui.get_font(self.login)), "Log in")
   gui.set_size(self.underline, vmath.vector3(m.width, 2.2, 0))
   gui.set_position(self.underline, vmath.vector3(0, -m.max_ascent * 0.42, 0))
-  -- The lights coming up, or the room closing to dark on the way in (.landing-iris, 0.75 s ease-in).
+  -- The lights coming up, or the entrance fading out on the way in (.landing-body 0.45 s, .landing-iris
+  -- 0.75 s ease-in). rooms.script loads the hall behind this and shows the curtain when the fade ends.
   local dark = Landing.dark_at(self.t)
   if self.leaving then
     self.leaving = self.leaving + dt
-    dark = math.max(dark, math.min(1, self.leaving / 0.75) ^ 2)
-    -- The curtain GUI is already covering the landing (show_now), so the 0.75 s iris is invisible;
-    -- enter once it has played, as the web's page navigation does.
-    if self.leaving >= 0.75 and not self.entered then self.entered = true; Session.enter("hall") end
+    dark = math.max(dark, math.min(1, self.leaving / Landing.LEAVE_SECONDS) ^ 2)
   end
   gui.set_alpha(self.dark, dark)
 end
@@ -219,10 +217,9 @@ local function enter_hall(self)
   if self.leaving then return end
   self.leaving = 0
   msg.post(AUDIO, "play", { name = "click" })
-  -- The web navigates at once and the hall's skeleton curtain is the next thing painted; here the
-  -- curtain GUI is already loaded, so show it closed over the landing now instead of holding the
-  -- plain dark iris for 0.75 s first (H2-33). It opens when the hall is ready (or a room is shown).
-  msg.post("bootstrap:/curtain#curtain", "show_now")
+  -- The web begins the route at once and the entrance fades over it; rooms.script loads the hall
+  -- behind this page, then takes it down under the curtain after the fade (H2-33).
+  Session.enter("hall")
   probe("TM_LANDING start")
 end
 

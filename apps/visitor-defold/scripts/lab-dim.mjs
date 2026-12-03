@@ -229,13 +229,29 @@ for (const vp of SIZES) {
   }
 
   if (PARTS.includes('help')) {
-    // The web's own card: how many lines each tip takes.
+    // The web's own card: how many lines each tip takes, and the first tip's first rendered line
+    // (H2-29: "guilt-free" must not read "guilt- free" in Defold).
     const W = await open(b, 'web', vp, { settle: 12000 })
     await W.goto(4.4)
     await W.tapWorld(4.39, 1.0)
     await W.page.waitForSelector('.help-steps li', { timeout: 20000 })
     await W.page.waitForTimeout(1500)
-    const web = await W.page.evaluate(() => [...document.querySelectorAll('.help-steps li')].map((n) => Math.round(n.offsetHeight / parseFloat(getComputedStyle(n).lineHeight))).join(','))
+    const web = await W.page.evaluate(() => {
+      const lis = [...document.querySelectorAll('.help-steps li')]
+      const lines = lis.map((n) => Math.round(n.offsetHeight / parseFloat(getComputedStyle(n).lineHeight))).join(',')
+      const node = lis[0].firstChild
+      const text = node.textContent
+      const range = document.createRange()
+      let top = null, end = text.length
+      for (let i = 0; i < text.length; i++) {
+        range.setStart(node, i)
+        range.setEnd(node, i + 1)
+        const r = range.getBoundingClientRect()
+        if (top === null) top = r.top
+        else if (Math.abs(r.top - top) > 1) { end = i; break }
+      }
+      return { lines, first: text.slice(0, end).replace(/\s+/g, ' ').trim() }
+    })
     await W.shot('help')
     await W.ctx.close()
     const P = await defold(vp)
@@ -247,7 +263,11 @@ for (const vp of SIZES) {
     const m = await waitLine(P, /TM_SHEET help .* lines=([\d,]+)/, 15000)
     await P.page.waitForTimeout(800)
     await P.shot('help')
-    check(m?.[1] === web, `${vp} the help tips wrap on the web's lines`, `web=${web} defold=${m?.[1]}`)
+    check(m?.[1] === web.lines, `${vp} the help tips wrap on the web's lines`, `web=${web.lines} defold=${m?.[1]}`)
+    const defFirst = last(P, /^TM_SHEET help first (.*)$/)?.[1]
+    const norm = (s) => (s ?? '').replace(/\s+/g, ' ').trim()
+    check(defFirst && norm(defFirst) === norm(web.first), `${vp} the help tip's first line is the web's`,
+      `web=${JSON.stringify(web.first)} defold=${JSON.stringify(defFirst)}`)
     if (vp === 'd1080') {
       const now = mean(await disc(P, wall))
       check(now < before - 1 || now > before + 1, `${vp} the help card's scrim covers the room beside the booth`, `before=${before.toFixed(1)} open=${now.toFixed(1)}`)

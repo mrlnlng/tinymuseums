@@ -14,6 +14,12 @@ end
 
 local HUD = "bootstrap:/hud#hud"
 local COVER_SECONDS = 0.45 -- room-passage.ts: the floor dips to dark before the room changes
+-- The web starts the hall's route at the tap and lets the entrance fade for about 0.4 s while the page
+-- loads (.landing-body's opacity over 0.45 s, the measured fade); the curtain then replaces it (H2-33).
+local LANDING_FADE = 0.45
+-- The web's hall skeleton is up for about 0.3 s before its art is ready and it opens (measured
+-- 0.28-0.5 s); Defold has the hall loaded behind the fade, so hold the curtain the same beat.
+local LANDING_HOLD = 0.25
 
 -- A room request is a place, not just a collection: two member rooms use the same `personal` proxy.
 -- The slug travels with the request so a queued change cannot pick up the next room's Session value.
@@ -63,20 +69,27 @@ local function step(self)
   -- indexing it here used to abort the message and leave the controller busy forever.
   if want then want.left = self.room end
   if not self.room then return go_to(self, want) end
+  if want and want.room == "hall" and self.room == "landing" then
+    -- Start Visit (H2-33): the web begins the hall's route at once and the entrance fades out under
+    -- it for about 0.45 s; the curtain then takes over. Load the hall behind the still-shown landing,
+    -- and swap under the curtain when the fade ends, instead of cutting to the curtain at once and
+    -- then delaying the whole hall load by the landing's 0.75 s iris.
+    Session.gen = Session.gen + 1
+    self.curtain_after, self.deferred = LANDING_FADE, true
+    start_load(self, want)
+    return
+  end
   -- A member room loads behind the red curtain, the way the web's HallSkeleton does (R2-7): the flat
   -- #3a0707 floor dip is the web's room-passage.ts cover, but the web has already replaced it with the
   -- new page's curtain by this point. Show the curtain closed over the old room, swap behind it, and
   -- let proxy_loaded's "ready" open it over the new one. The HUD dip is not raised: it renders above
   -- the curtain (order 2 vs 1) and would hide it as a flat maroon fill.
-  -- The landing page leaving for the hall takes the same curtain: Start Visit already raised it
-  -- (main/landing/landing.gui_script's show_now, H2-33), and the HUD's dip faded that curtain to a
-  -- plain dark screen until the hall painted. The hall's curtain is left to HallState, which lifts it
-  -- when the hall is ready, as on the web.
+  -- The landing page also takes the curtain when it leaves for a room other than the hall (a deep
+  -- link, the settings' Entrance is the landing itself): its own page never shows the HUD's floor dip.
   if want and (want.room == "personal" or self.room == "landing") then
     -- One frame for the curtain to draw, then the swap; its full-window nodes hide the old room.
     self.cover, self.dark, self.dark_fallback, self.gone = 0.05, true, 5.0, false
     if want.room == "personal" then self.curtain_hold, self.curtain_loaded = 0.6, false end
-    self.curtain_hall = want.room == "hall" or nil
     msg.post("bootstrap:/curtain#curtain", "show_now")
     -- The change still begins here, as the labs and the route controller expect; the cover that fills
     -- it is the curtain instead of the HUD's floor dip.
@@ -138,6 +151,33 @@ function init(self)
   Session.enter(place.room, nil, place.slug, place.from)
 end
 
+-- Start Visit's hall finished loading behind the landing (H2-33). The entrance fade has already put
+-- the curtain up at LANDING_FADE; take the landing down and enable the hall on the next frame, so the
+-- hall's HallState.begin follows the curtain's show_now instead of racing it.
+local function take_hall(self, sender, was)
+  self.deferred, self.loaded_sender, self.loaded_was = nil, nil, nil
+  if self.room then
+    self.unloading = self.room
+    msg.post("#" .. self.room, "disable")
+    msg.post("#" .. self.room, "final")
+    msg.post("#" .. self.room, "unload")
+  end
+  self.room, self.room_slug, self.loading = was.room, was.slug, nil
+  self.enable_hall = { sender, was }
+end
+
+local function enable_loaded(self)
+  local sender, was = self.enable_hall[1], self.enable_hall[2]
+  self.enable_hall = nil
+  msg.post(sender, "enable")
+  Wheel.drain()
+  probe("TM_ROOM enter " .. self.room .. " " .. Session.gen)
+  Route.entered(self.room, self.room_slug, was.source, was.from or Route.arrival(was.room, was.left, was.via))
+  -- A frame for the enable to land before the controller takes new requests (a disable posted first
+  -- would be refused), then the room is shown.
+  self.reveal, self.enable_wait = 0.2, 0
+end
+
 function on_message(self, message_id, message, sender)
   if message_id == hash("enter") then
     local want = message.room and { room = message.room, slug = message.slug, source = message.source,
@@ -152,9 +192,15 @@ function on_message(self, message_id, message, sender)
     return
   end
   if message_id == hash("proxy_loaded") then
+    local was = self.loading
+    if self.deferred then
+      -- H2-33: the hall was loaded behind the landing; the fade (or the curtain, if the load is
+      -- slower than the fade) finishes before it may take the stage.
+      self.loaded_sender, self.loaded_was, self.loading = sender, was, nil
+      return
+    end
     msg.post(sender, "enable")
     -- Still busy until the next frame: a "disable" sent before the "enable" lands is refused.
-    local was = self.loading
     self.loading, self.room, self.room_slug, self.settling = nil, was.room, was.slug, true
     -- Wheel turned since the last room that reads it (a member room, the atelier, the landing page, the
     -- passage, the boot) is not this room's to apply (R6-3): the hall and the pond panels start from 0.
@@ -171,10 +217,6 @@ function on_message(self, message_id, message, sender)
     -- enabled. R2-7: the web's curtain, not a one-frame flash.
     if self.curtain_hold then
       self.curtain_loaded = true
-    elseif self.curtain_hall and self.room == "hall" then
-      -- The landing's curtain stays until HallState says the hall is ready (H2-33); a forced lift
-      -- here would open it over the clear colour if the hall's first art was still coming.
-      self.curtain_hall = nil
     elseif Session.gen > 1 or self.room ~= "hall" then
       msg.post("bootstrap:/curtain#curtain", "ready")
     end
@@ -183,6 +225,12 @@ function on_message(self, message_id, message, sender)
     -- paints. Lifting here at once showed the bare clear colour under the fade (R2-17).
     self.reveal = 0.2
   elseif message_id == hash("proxy_unloaded") then
+    if self.unloading then
+      -- The landing taken down by Start Visit's swap; the hall is already the shown room.
+      probe("TM_ROOM left " .. self.unloading .. " " .. Session.gen)
+      self.unloading = nil
+      return
+    end
     probe("TM_ROOM left " .. self.room .. " " .. Session.gen)
     self.room, self.room_slug = nil, nil
     self.cycles = self.cycles + 1
@@ -199,6 +247,26 @@ function on_message(self, message_id, message, sender)
 end
 
 function update(self, dt)
+  -- Start Visit (H2-33): the entrance fades for LANDING_FADE, then the curtain takes over while the
+  -- hall (already loading behind the landing) becomes the shown room. The hall is enabled a frame
+  -- after show_now, so its HallState.begin cannot overtake the curtain on the same message frame.
+  if self.enable_wait then
+    self.enable_wait = self.enable_wait - dt
+    if self.enable_wait <= 0 then self.enable_wait, self.settling = nil, true end
+  end
+  if self.enable_hall then enable_loaded(self) end
+  if self.curtain_after then
+    self.curtain_after = math.max(0, self.curtain_after - dt)
+    if self.curtain_after <= 0 then
+      self.curtain_after = nil
+      msg.post("bootstrap:/curtain#curtain", "show_now", { hold = LANDING_HOLD })
+      probe("TM_PASSAGE on")
+      if Session.hooks then probe("TM_PASSAGE curtain") end
+    end
+  end
+  if self.deferred and not self.curtain_after and self.loaded_sender then
+    take_hall(self, self.loaded_sender, self.loaded_was)
+  end
   if self.cover and not self.gone then
     self.cover = math.max(0, self.cover - dt)
     self.dark_fallback = self.dark_fallback - dt

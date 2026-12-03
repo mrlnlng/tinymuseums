@@ -59,14 +59,40 @@ local function line_count(self, font, text, px, width)
   return math.max(1, math.floor((h - one.h) / one.adv + 1.5))
 end
 
--- A browser also breaks a line after a hyphen ("guilt-/free", a long email); Defold breaks only at spaces
--- and at a zero-width space, so give it one there (H2-29, H2-40).
-local ZWSP = "\226\128\139"
-local function css_breaks(text) return (text:gsub("(%w%-)%f[%w]", "%1" .. ZWSP)) end
-
 local function text_width(self, font, text, px, tracking)
   local m = metrics(self, font, text)
   return m.width * px / FONT_SIZE[font] + (tracking or 0) * px * math.max(0, #text - 1)
+end
+
+-- A browser also breaks a line after a hyphen ("guilt-/free"); Defold breaks only at spaces. The help
+-- tips used a zero-width space for that, but the body font drew it with a space's advance, so a tip
+-- that fitted on one line read "guilt- free" (H2-29). Wrap the tips ourselves at the browser's
+-- opportunities, spaces and after a hyphen, and hand the label the explicit lines. The width is the
+-- label's own, so the line count is the browser's too.
+local function wrap_hyphens(self, text, px, w)
+  local lines, line = {}, ""
+  local function fits(s) return text_width(self, "body", s, px) <= w end
+  local function push(piece, sep)
+    local candidate = line == "" and piece or line .. sep .. piece
+    if line == "" or fits(candidate) then
+      line = candidate
+    else
+      lines[#lines + 1] = line
+      line = piece
+    end
+  end
+  for word in text:gmatch("%S+") do
+    local first = true
+    -- Each piece ends at a hyphen; a break is allowed between pieces, not required.
+    for piece in word:gmatch("[^%-]*%-?") do
+      if piece ~= "" then
+        push(piece, first and " " or "")
+        first = false
+      end
+    end
+  end
+  if line ~= "" then lines[#lines + 1] = line end
+  return table.concat(lines, "\n"), #lines
 end
 
 -- The member's email (.account-email, overflow-wrap: anywhere): a line breaks after a hyphen where the
@@ -385,16 +411,21 @@ end
 
 local function render_help(self)
   local W, Hh = self.W, self.H
-  local steps = {}
-  for i, step in ipairs(self.touch and Help.TOUCH_STEPS or Help.POINTER_STEPS) do steps[i] = css_breaks(step) end
+  local raw = self.touch and Help.TOUCH_STEPS or Help.POINTER_STEPS
   -- On a computer the web keeps the help booth in the stage's central column (globals.css: the
   -- .help-guide padding-inline and --stage-col = 60 % of the stage's height), while the scrim dims
   -- the whole stage. Phones have no such column (D2-4/H2-29).
   local hw = W
   if not self.screen.phone and W > 460 then hw = math.min(W, Hh * 0.6) end
   local xoff = (W - hw) / 2
-  local L = Help.layout(hw, Hh, steps, function(text, px, width) return line_count(self, "body", text, px, width) end)
+  local L = Help.layout(hw, Hh, raw, function(text, px, width)
+    local _, n = wrap_hyphens(self, text, px, width)
+    return n
+  end)
   local b, k = L.booth, L.scale
+  -- Re-wrap at the chosen booth's own font and width; these are the lines the labels draw.
+  local lines = {}
+  for i, step in ipairs(raw) do lines[i] = wrap_hyphens(self, step, b.font, b.steps[i].w) end
   -- The drop-in: the scrim fades in over 0.22 s, the booth springs down from 28 px above, fading in.
   local t = self.help_t or Help.SPRING.duration
   local p = Help.spring(t)
@@ -412,7 +443,7 @@ local function render_help(self)
   rect(self, at({ x = 0, y = b.counter.y, w = b.w, h = b.counter.h }), "help-counter")
   for i, s in ipairs(b.steps) do
     local r = at(s)
-    label(self, steps[i], "body", b.font * k, INK, r.x, r.y, gui.PIVOT_NW, r.w, 1.4 * b.font * k)
+    label(self, lines[i], "body", b.font * k, INK, r.x, r.y, gui.PIVOT_NW, r.w, 1.4 * b.font * k)
     label(self, i .. ".", "ui", b.font * k, SCRIPT, xoff + L.x + (s.marker_x - 0.25 * b.font) * k, r.y + 0.7 * b.font * k, gui.PIVOT_E)
   end
   local rr = at(b.report)
@@ -422,9 +453,11 @@ local function render_help(self)
   hit(self, { x = rr.x + (rr.w - rw) / 2 - 6, y = rr.y - 6, w = rw + 12, h = rr.h + 12 }, "report")
   for i = first, #self.nodes do gui.set_alpha(self.nodes[i], gui.get_alpha(self.nodes[i]) * math.min(1, p)) end
   if p == 1 then
-    local lines = {}
-    for i, s in ipairs(b.steps) do lines[i] = s.lines end
-    probe(("TM_SHEET help scale=%.2f booth=%.1f,%.1f,%.1f,%.1f lines=%s"):format(k, xoff + L.x, L.y, b.w * k, b.h * k, table.concat(lines, ",")))
+    local counts = {}
+    for i, s in ipairs(b.steps) do counts[i] = s.lines end
+    probe(("TM_SHEET help scale=%.2f booth=%.1f,%.1f,%.1f,%.1f lines=%s"):format(k, xoff + L.x, L.y, b.w * k, b.h * k, table.concat(counts, ",")))
+    -- H2-29: the first tip's first rendered line, so the lab can compare it with the browser's line.
+    probe("TM_SHEET help first " .. lines[1]:match("^[^\n]*"))
   end
 end
 

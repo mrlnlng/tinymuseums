@@ -101,10 +101,12 @@ function update(self, dt)
   if self.open >= 1 then return end
   self.shown_for = self.shown_for + dt
   -- After show_now the previous hall's ready flag is still true until the new hall begins; do not
-  -- lift the curtain on that stale answer (wait for the next HallState.gen / ready).
-  if (HallState.ready and not self.waiting_gen) or self.forced then
+  -- lift the curtain on that stale answer (wait for the next HallState.gen / ready). Start Visit also
+  -- holds the skeleton for the web's beat before it opens (message.hold).
+  if ((HallState.ready and not self.waiting_gen) or self.forced) and self.shown_for >= (self.hold_for or 0) then
     self.opening_for = self.opening_for + dt
     self.open = Opening.open_at(self.opening_for)
+    if self.open > 0 and not self.opened then self.opened = true; probe("TM_CURTAIN open") end
     if self.open >= 1 then return show(self, false) end
   end
   layout(self)
@@ -114,10 +116,12 @@ end
 -- ready (a direct room link), the curtain must not stay shut over the room (R2-5).
 function on_message(self, message_id, message)
   if message_id == hash("show_now") then
-    -- Start Visit: the hall's curtain is already loaded, so draw it closed over the landing at once
-    -- (the web navigates straight to HallSkeleton, H2-33); it opens when the hall is ready.
+    -- Start Visit: rooms.script posts this when the entrance's fade ends (~0.45 s), with the hall
+    -- already loading behind the landing (H2-33). It holds the web's skeleton beat, then opens when
+    -- the hall is ready.
     self.gen = HallState.gen
     self.open, self.shown_for, self.opening_for, self.forced, self.waiting_gen = 0, 0, nil, nil, true
+    self.hold_for, self.opened = message and message.hold or nil, nil
     show(self, true)
     layout(self)
     probe("TM_CURTAIN show_now")

@@ -679,9 +679,12 @@ end
 -- Bruce's booth's two paintings as the web's Walkthrough `works` set (A2-10, atelier.ts roomWork):
 -- the room's own art, titled after the room, credited to its artist with Instagram and Website. The
 -- web serves the shipped PNG; the page serves it beside the bundle (the __defold directory's parent).
+-- Walkthrough draws the raw painting inside the portrait frame's window and the ornate frame over it
+-- (artwork/lib/frame.ts). The viewer lays one pre-framed texture in the frame's own 1480:2091 box, so
+-- use the exporter's baked composite rather than the bare painting, which drew over the frame (A2-10).
 local BOOTH_WORKS = {
-  { id = "atelier:bruce.left", image = "bruce-painting-garden.png", aspect = 508 / 728 },
-  { id = "atelier:bruce.right", image = "bruce-painting-pond.png", aspect = 281 / 401 },
+  { id = "atelier:bruce.left", image = "bruce-painting-garden-framed.png", aspect = 1480 / 2091 },
+  { id = "atelier:bruce.right", image = "bruce-painting-pond-framed.png", aspect = 1480 / 2091 },
 }
 local BOOTH_ARTIST = {
   { label = "Instagram", href = "https://www.instagram.com/jazlynn.art/" },

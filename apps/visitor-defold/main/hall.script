@@ -116,6 +116,7 @@ local function fetch(self, job)
   local tier = Art.CONFIG.tiers[job.tier]
   -- A live hall page names each tier's PNG (GET /api/hall image.pngUrls); the bundled pages do not.
   local url = job.it.urls and job.it.urls[tostring(tier)] or Art.url(self.art_base, Art.tier_path(job.it.remote, tier))
+  url = Site.media_url(url, self.api_base or self.art_base)
   http.request(url, "GET", function(_, _, response)
     if room_gen ~= Session.gen then return end -- this room was left; the queue is gone with it
     local body = response.status == 200 and response.response or ""
@@ -1514,6 +1515,7 @@ function on_input(self, action_id, action)
           -- Walkthrough: the tapped piece at once, from the PNG the hall already streams it from.
           local url = item.urls and (item.urls["1024"] or item.urls["640"])
             or (self.art_base and Art.url(self.art_base, Art.tier_path(item.remote, 1024)))
+          url = Site.media_url(url, self.api_base or self.art_base)
           msg.post("bootstrap:/viewer#viewer", "open", { slug = item.slug, artist_id = item.artist_id, piece_id = item.piece_id,
             title = item.title, description = item.description, url = url, aspect = item.w / item.h })
         end

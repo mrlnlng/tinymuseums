@@ -435,6 +435,7 @@ local function prefetch(self)
     local p = self.wall[i]
     -- An artist's wall serves framePngUrls; the atelier's fixed works (A2-10) carry their own url.
     local url = p and (p.url or (type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"])))
+    url = Site.media_url(url, self.base)
     if url then
       http.request(url, "GET", function() end)
       self.prefetches[url] = true
@@ -528,9 +529,10 @@ local function show(self, p, dir)
   local gen = self.gen
   if p.url then
     local slot = self.slot
-    self.image_url = p.url
-    http.request(p.url, "GET", function(_, _, r)
-      if self.image_url == p.url then self.image_url = nil end
+    local url = Site.media_url(p.url, self.base)
+    self.image_url = url
+    http.request(url, "GET", function(_, _, r)
+      if self.image_url == url then self.image_url = nil end
       show_image(self, gen, r.status == 200 and r.response or nil, slot)
     end)
   end

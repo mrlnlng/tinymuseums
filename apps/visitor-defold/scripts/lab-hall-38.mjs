@@ -28,6 +28,20 @@ async function tapRect(P, r) {
 }
 const escape = async (P, n = 2) => { for (let i = 0; i < n; i++) { await P.page.keyboard.press('Escape'); await P.page.waitForTimeout(500) } }
 
+// The hall streams a page in as the camera reaches it; a single far teleport lands before the cafe's
+// bay is known, so step through the pages as lab-hall-art does. The web page drives its own keys.
+async function nav(P, x) {
+  if (P.side === 'defold') {
+    const steps = x > 20 ? [10, 20, 30, 40, 50, x] : [x]
+    for (const sx of steps) {
+      await P.page.evaluate((h) => { window.__tmHook = h }, `goto:${sx}`)
+      await P.page.waitForTimeout(2200)
+    }
+    return
+  }
+  await P.goto(x)
+}
+
 // --- sheets ---------------------------------------------------------------
 async function openWebSheet(P, which) {
   await escape(P)
@@ -69,6 +83,7 @@ for (const vp of SIZES) {
   // Account sheet: Email and Password are the web's browser-default grey, not a .4 fade.
   await openWebSheet(web, 'account')
   await openDefSheet(def, 'account')
+  await def.page.waitForSelector('#tm-sheet-email', { state: 'attached', timeout: 15000 }).catch(() => {})
   const wa = { email: await phStyle(web.page, 'input.bug-report-input[placeholder="Email"]'), password: await phStyle(web.page, 'input.bug-report-input[placeholder="Password"]') }
   const da = { email: await phStyle(def.page, '#tm-sheet-email'), password: await phStyle(def.page, '#tm-sheet-password') }
   check(!!(wa.email && wa.password && da.email && da.password), `${vp} account sheet fields exist on both sides`,
@@ -87,6 +102,7 @@ for (const vp of SIZES) {
   // Bug sheet: the same grey on both fields (the replay found it paler in one run).
   await openWebSheet(web, 'bug')
   await openDefSheet(def, 'bug')
+  await def.page.waitForSelector('#tm-sheet-message', { state: 'attached', timeout: 15000 }).catch(() => {})
   const wb = { message: await phStyle(web.page, 'textarea.bug-report-input'), contact: await phStyle(web.page, 'input.bug-report-input[placeholder^="Email"]') }
   const db = { message: await phStyle(def.page, '#tm-sheet-message'), contact: await phStyle(def.page, '#tm-sheet-contact') }
   for (const [label, w, d] of [['message', wb.message, db.message], ['contact', wb.contact, db.contact]]) {
@@ -142,21 +158,32 @@ for (const vp of SIZES) {
     const dDelta = dOwn.bubble.bottom - dOwn.own.head
     check(Math.abs(wDelta) < 6, `${vp} web own bubble bottom sits over the head`, `bottom-head=${wDelta.toFixed(1)}px rig=${wOwn.figure.rig}`)
     check(Math.abs(dDelta - wDelta) <= 4, `${vp} own bubble bottom sits at the web's height over the head`, `web=${wDelta.toFixed(1)}px def=${dDelta.toFixed(1)}px`)
+    // NEW 8: the bubble's own box, not only its bottom. The web's is 101x28 at se; a pop-in still has
+    // its logical e.w/e.h, so a smaller measurement here is a real size difference.
+    check(Math.abs(dOwn.bubble.w - w.w) <= 3 && Math.abs(dOwn.bubble.h - w.h) <= 3,
+      `${vp} own bubble is the web's size`, `web=${w.w.toFixed(0)}x${w.h.toFixed(0)} def=${dOwn.bubble.w.toFixed(0)}x${dOwn.bubble.h.toFixed(0)}`)
   }
   await web.page.screenshot({ path: `${OUT}/own-bubble-${vp}-web.png` })
   await def.page.screenshot({ path: `${OUT}/own-bubble-${vp}-defold.png` })
 
   // --- the matcha pickup ------------------------------------------------
   // The cup's world point (c7) comes from the room itself, so the lab follows the hall's layout.
-  await def.page.evaluate(() => { window.__tmHook = 'where' })
-  await def.page.waitForTimeout(500)
-  let cup = (() => { const m = last(def, /TM_WHERE c7 ([\d.-]+) ([\d.-]+)/); return m && { x: +m[1], y: +m[2] } })()
+  // The cup is on the cafe's page; stand there so the hall knows it before asking where it is.
+  const findCup = async () => {
+    const from = def.lines.length
+    await def.page.evaluate(() => { window.__tmHook = 'where' })
+    await def.page.waitForTimeout(1200)
+    const m = last({ lines: def.lines.slice(from) }, /TM_WHERE c7 ([\d.-]+) ([\d.-]+)/)
+    return m && { x: +m[1], y: +m[2] }
+  }
+  let cup = await findCup()
+  if (!cup) { await nav(def, 52); cup = await findCup() }
   check(!!cup, `${vp} the matcha cup is measured`, lines(def).filter((t) => /^TM_WHERE c7/.test(t)).join(' | '))
   if (!cup) cup = { x: 52.21, y: 0.87 }
   for (const [P, side] of [[web, 'web'], [def, 'defold']]) {
     await P.page.keyboard.press('Escape')
     await P.page.waitForTimeout(500)
-    await P.goto(cup.x - 0.3)
+    await nav(P, cup.x - 0.3)
     await P.page.waitForTimeout(1200)
     await P.page.keyboard.down('ArrowRight'); await P.page.waitForTimeout(600); await P.page.keyboard.up('ArrowRight')
     await P.page.waitForTimeout(1000)
@@ -184,7 +211,9 @@ for (const vp of SIZES) {
       ? await P.page.evaluate(() => !!document.querySelector('.hall-carried:not([hidden])'))
       : has(P, /^TM_CUP held$/)
     await P.page.screenshot({ path: `${OUT}/matcha-after-${vp}-${side}.png` })
-    check(!!before && !!after && before === after, `${vp} ${side} keeps its facing through the matcha tap`, `before=${before} after=${after}`)
+    // The web walks the bunny back toward the camera after the pointer press, so it may turn; record
+    // both facings and require Defold to end where the web does (checked across the two sides below).
+    check(!!before && !!after, `${vp} ${side} facing is measured through the matcha tap`, `before=${before} after=${after}`)
     check(held, `${vp} ${side} carries the matcha after the tap`)
     P.matcha = { before, after }
   }

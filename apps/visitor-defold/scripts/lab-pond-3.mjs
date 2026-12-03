@@ -73,7 +73,7 @@ const server = createServer((req, res) => {
   return route(req, res, p)
 })
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
-const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] })
+const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] })
 
 let failed = 0, passed = 0
 function check(ok, line) {

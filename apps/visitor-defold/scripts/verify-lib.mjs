@@ -14,7 +14,7 @@ export const VP = {
   ph: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
   se: { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
 }
-export const launch = (gpu = true) => chromium.launch({ channel: 'chromium', args: [...(gpu ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', '--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] })
+export const launch = (gpu = true) => chromium.launch({ channel: 'chromium', args: [...(gpu ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', '--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] })
 export async function routeDefold(ctx, bundle, log = []) {
   const root = bundle.startsWith('/') ? bundle : `${APP}/out/parity-audit-2/bundles/${bundle}/TinyMuseums`
   await ctx.route('http://192.168.1.66:3000/**', async (route) => {

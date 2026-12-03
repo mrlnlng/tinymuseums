@@ -48,7 +48,9 @@ const index = async (noBase) => {
   return noBase ? html : html.replace('<head>', '<head>\n\t<base href="/__defold/">')
 }
 
-async function startServer(noBase) {
+// folder: the bundle served from a museum/ folder (M1), so its index is /museum/ and its files and API
+// are at /museum/<file> and /museum/api/...; the page gets no <base> from the template there.
+async function startServer(noBase, folder = false) {
   let pageHtml = null
   // Every member-room bootstrap the player asked for, in order (?room=<slug>).
   const boots = []
@@ -57,7 +59,9 @@ async function startServer(noBase) {
     const raw = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '')
     // The page is at /museum...; its assets and API calls are at /__defold/... (injected base) or at
     // the origin root (no base).
-    const path = raw.replace(/^\/__defold/, '') || '/'
+    // A museum/ folder serves nothing outside it: a URL resolved at the origin's root must 404.
+    if (folder && !raw.startsWith('/museum/')) return res.writeHead(404).end()
+    const path = (folder ? raw.replace(/^\/museum(?=\/)/, '') : raw.replace(/^\/__defold/, '')) || '/'
     const api = path.startsWith('/api/')
 
     if (api) {
@@ -93,7 +97,7 @@ async function startServer(noBase) {
     if (raw === '/museum' && req.headers.rsc) return res.writeHead(200, { 'content-type': 'text/x-component' }).end('1:{"doors":[]}')
 
     // The museum addresses are the player; everything they load comes from the bundle.
-    if (raw === '/museum' || raw.startsWith('/museum/')) {
+    if (folder ? raw === '/museum/' : raw === '/museum' || raw.startsWith('/museum/')) {
       if (!pageHtml) pageHtml = await index(noBase)
       return res.writeHead(200, { 'content-type': 'text/html' }).end(pageHtml)
     }
@@ -411,8 +415,12 @@ async function one(browser, vp) {
   // Races (H2): a Back during a passage and two fast Backs must not push a stale room or wipe Forward.
   // Each race starts from a fresh page so one race's settling cannot skew the next. The test-hook room
   // drive is the same Session.enter a door posts, without the walking. Each race ends on an asserted
-  // address (the path: which door the player came through is the ?from= checks' business).
+  // address, the whole of it (L1): the path, the ?from= door the entry was written with, and the
+  // harness switches. The hall's atelier door names the atelier's gallery door (M9); the hook's drive
+  // back to the hall goes through no door (the atelier sets no Session.from), so it names none.
   const path = () => page.evaluate(() => location.pathname)
+  const ATELIER = '/museum/atelier?from=gallery&tm=1&lab=route', HALL_BACK = '/museum?tm=1&lab=route'
+  const POND = '/museum/pond?tm=1&lab=route', MEMBER = `/museum/r/${ROOM}?tm=1&lab=route`
   const drive = async (room) => {
     const start = lines.length
     await page.evaluate((r) => { window.__tmRoom = r }, room)
@@ -447,11 +455,11 @@ async function one(browser, vp) {
   check(!!(await wait(mark, /^TM_ROOM enter atelier/, 20000)), `${vp} race: Back during the passage lands on the atelier`)
   await page.waitForTimeout(1500)
   check((await historyLength()) === raceLen, `${vp} race: Back during the passage keeps history length`, `${raceLen} -> ${await historyLength()}`)
-  check((await path()) === '/museum/atelier', `${vp} race: Back during the passage ends on /museum/atelier`, await path())
+  check((await addr()) === ATELIER, `${vp} race: Back during the passage ends on ${ATELIER}`, await addr())
   mark = lines.length
   await page.goForward()
   check(!!(await wait(mark, /^TM_ROOM enter hall/, 15000)), `${vp} race: Forward still reaches the hall`)
-  check((await path()) === '/museum', `${vp} race: Forward ends on /museum`, await path())
+  check((await addr()) === HALL_BACK, `${vp} race: Forward ends on ${HALL_BACK}`, await addr())
 
   // 2) Two fast Backs (within 300 ms) from [hall, atelier, hall, pond]: they land on the atelier, add
   // no entry, and Forward still reaches the hall, then the pond.
@@ -467,16 +475,16 @@ async function one(browser, vp) {
   check(!!(await wait(mark, /^TM_ROOM enter atelier/, 15000)), `${vp} race: two fast Backs settle on the atelier`)
   await page.waitForTimeout(1500)
   check((await historyLength()) === len2, `${vp} race: two fast Backs keep history length`, `${len2} -> ${await historyLength()}`)
-  check((await path()) === '/museum/atelier', `${vp} race: two fast Backs end on /museum/atelier`, await path())
+  check((await addr()) === ATELIER, `${vp} race: two fast Backs end on ${ATELIER}`, await addr())
   mark = lines.length
   await page.goForward()
   check(!!(await wait(mark, /^TM_ROOM enter hall/, 15000)), `${vp} race: Forward after two fast Backs reaches the hall`)
-  check((await path()) === '/museum', `${vp} race: the first Forward ends on /museum`, await path())
+  check((await addr()) === HALL_BACK, `${vp} race: the first Forward ends on ${HALL_BACK}`, await addr())
   await page.waitForTimeout(1500)
   mark = lines.length
   await page.goForward()
   check(!!(await wait(mark, /^TM_ROOM enter pond/, 15000)), `${vp} race: a second Forward reaches the pond`)
-  check((await path()) === '/museum/pond', `${vp} race: the second Forward ends on /museum/pond`, await path())
+  check((await addr()) === POND, `${vp} race: the second Forward ends on ${POND}`, await addr())
 
   // 3) R6-2: a Back the poll has not taken yet when the door's room finishes loading. From
   // [hall, atelier, hall] the pond is driven, Back moves the address to the atelier during the passage,
@@ -492,18 +500,18 @@ async function one(browser, vp) {
   check(!!(await wait(mark, /^TM_PASSAGE on/, 5000)), `${vp} race 3: the passage to the pond begins`)
   await page.goBack()
   const pondIn = await wait(mark, /^TM_ROOM enter pond/, 20000)
-  const backAt = await path()
+  const backAt = await addr()
   await page.waitForTimeout(150)
   await holdPolls(false)
-  check(!!pondIn && backAt === '/museum/atelier', `${vp} race 3: the pond loads after Back moved the address`, `pond=${!!pondIn} address=${backAt}`)
+  check(!!pondIn && backAt === ATELIER, `${vp} race 3: the pond loads after Back moved the address`, `pond=${!!pondIn} address=${backAt}`)
   check(!!(await wait(mark, /^TM_ROOM enter atelier/, 20000)), `${vp} race 3: the held Back still lands on the atelier`)
   await page.waitForTimeout(1500)
   check((await historyLength()) === len3, `${vp} race 3: history length kept`, `${len3} -> ${await historyLength()}`)
-  check((await path()) === '/museum/atelier', `${vp} race 3: ends on /museum/atelier`, await path())
+  check((await addr()) === ATELIER, `${vp} race 3: ends on ${ATELIER}`, await addr())
   mark = lines.length
   await page.goForward()
   check(!!(await wait(mark, /^TM_ROOM enter hall/, 15000)), `${vp} race 3: Forward still reaches the hall (Back within the load kept it)`)
-  check((await path()) === '/museum', `${vp} race 3: Forward ends on /museum`, await path())
+  check((await addr()) === HALL_BACK, `${vp} race 3: Forward ends on ${HALL_BACK}`, await addr())
 
   // R6-5: a Forward during a member room's load must not change which member's data that load shows.
   // [r-two, r-cozy] via a deep link and the house; Back to r-two, and Forward to r-cozy arriving while
@@ -515,10 +523,13 @@ async function one(browser, vp) {
     const hud2 = last(/^TM_HOME rect ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
     const r2 = await rect()
     const home2 = hud2 ? { x: r2.x + Number(hud2[1]) + Number(hud2[3]) / 2, y: r2.y + Number(hud2[2]) + Number(hud2[4]) / 2 } : house
+    // One tap (L2): a tap the house drops is a failure, not something to try again.
     mark = lines.length
-    for (let i = 0; i < 3 && !(await wait(mark, new RegExp(`^TM_PERSONAL ${ROOM}`), 4000)); i++) await tap(home2.x, home2.y)
+    await tap(home2.x, home2.y)
+    check(!!(await wait(mark, /^TM_HOME tap/, 3000)), `${vp} slug race: one tap on the house is taken`)
+    check(!!(await wait(mark, new RegExp(`^TM_PERSONAL ${ROOM}`), 15000)), `${vp} slug race: the house opens ${ROOM}`)
   }
-  check((await path()) === `/museum/r/${ROOM}`, `${vp} slug race: the house pushes /museum/r/${ROOM}`, await path())
+  check((await addr()) === MEMBER, `${vp} slug race: the house pushes ${MEMBER}`, await addr())
   await page.waitForTimeout(1500)
   const bootFrom = boots.length
   mark = lines.length
@@ -533,7 +544,7 @@ async function one(browser, vp) {
   await page.waitForTimeout(6000)
   const asked = boots.slice(bootFrom)
   check(asked.join(',') === `${ROOM2},${ROOM}`, `${vp} slug race: the loads ask for ${ROOM2} then ${ROOM}`, asked.join(','))
-  check((await path()) === `/museum/r/${ROOM}`, `${vp} slug race: ends on /museum/r/${ROOM}`, await path())
+  check((await addr()) === MEMBER, `${vp} slug race: ends on ${MEMBER}`, await addr())
   const lastShown = last(/^TM_PERSONAL (\S+)/)
   check(!!lastShown && lastShown[1] === ROOM, `${vp} slug race: ${ROOM} is the room shown`, lastShown ? lastShown[1] : 'none')
 
@@ -598,6 +609,18 @@ async function one(browser, vp) {
   check(!!(await drive('hall')), `${vp} landing: back to the hall`)
   await page.waitForTimeout(1000)
   check((await addr()) === '/museum?tm=1&lab=route' && (await historyLength()) === lenL, `${vp} landing: the hall again adds no entry`, `${await addr()} ${lenL} -> ${await historyLength()}`)
+  // L4: the same room after the landing page, by another door, replaces the entry the landing page sat
+  // on: [hall?from=atelier] -> landing -> hall is one entry, /museum, and not a second hall entry that
+  // a Back would land on to show the hall again.
+  check(!!(await openAt('/museum?from=atelier&tm=1&lab=route')), `${vp} landing: the hall opens by the atelier door`)
+  await page.waitForTimeout(1500)
+  const lenF = await historyLength()
+  check(!!(await drive('landing')), `${vp} landing: the landing page opens from the hall by the atelier door`)
+  await page.waitForTimeout(1000)
+  check(!!(await drive('hall')), `${vp} landing: back to the hall from the landing page`)
+  await page.waitForTimeout(1000)
+  check((await addr()) === '/museum?tm=1&lab=route' && (await historyLength()) === lenF,
+    `${vp} landing: hall -> landing -> hall replaces the entry, no second hall entry`, `${await addr()} ${lenF} -> ${await historyLength()}`)
 
   check(errors.length === 0, `${vp} no page errors`, errors.join(' | '))
   await context.close()
@@ -685,7 +708,27 @@ async function oneNoBase(browser, vp, base, boots) {
   await context.close()
 }
 
+// M1: a bundle served from a museum/ folder at /museum/ boots there: the template inserts no <base>
+// for /museum/ (only for the deep links /museum/r/<slug>, /museum/atelier, /museum/pond), so the
+// archive, the engine and the API resolve at /museum/ and nothing 404s.
+async function oneFolder(browser, vp, base) {
+  const context = await browser.newContext({ ...VP[vp] })
+  const page = await context.newPage()
+  const lines = [], missing = []
+  page.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_')) lines.push(t) })
+  page.on('response', (r) => { if (r.status() === 404 && !/\/api\/|favicon/.test(r.url())) missing.push(new URL(r.url()).pathname) })
+  await page.goto(`${base}/museum/?tm=1`, { waitUntil: 'domcontentloaded', timeout: 120000 })
+  const baseURI = await page.evaluate(() => [document.querySelectorAll('base[href]').length, window.__tmBundleBase])
+  check(baseURI[0] === 0 && baseURI[1] === `${base}/museum/`, `${vp} (museum folder) no <base>; the bundle base is /museum/`, JSON.stringify(baseURI))
+  let hall = false
+  for (const end = Date.now() + 40000; Date.now() < end && !hall; await page.waitForTimeout(200)) hall = lines.some((l) => /^TM_ROOM enter hall/.test(l))
+  check(hall, `${vp} (museum folder) the hall opens from a bundle under /museum/`, `404s: ${missing.slice(0, 4).join(' ')}`)
+  check(missing.length === 0, `${vp} (museum folder) nothing the bundle loads 404s`, missing.slice(0, 6).join(' '))
+  await context.close()
+}
+
 const noBaseServer = await startServer(true)
+const folderServer = await startServer(true, true)
 
 for (const vp of SIZES) {
   try { await one(browser, vp) }
@@ -695,8 +738,13 @@ for (const vp of SIZES) {
   try { await oneNoBase(browser, vp, noBaseServer.base, noBaseServer.boots) }
   catch (err) { check(false, `${vp} (no base) lab completed`, String(err && err.stack || err)) }
 }
+for (const vp of SIZES) {
+  try { await oneFolder(browser, vp, folderServer.base) }
+  catch (err) { check(false, `${vp} (museum folder) lab completed`, String(err && err.stack || err)) }
+}
 await browser.close()
 baseServer.server.close()
 noBaseServer.server.close()
+folderServer.server.close()
 console.log(`\n${checks - failures.length}/${checks} passed`)
 if (failures.length) { console.log('FAILURES:\n' + failures.join('\n')); process.exit(1) }

@@ -9,12 +9,16 @@ local PondNet = require "main.pond.pondnet"
 local Session = require "main.session"
 local Screen = require "lua.screen"
 local Wheel = require "lua.wheel"
+local Blur = require "lua.blur"
 
--- The web's pointer cursor over a control (P2-11).
+local Cursor = require "lua.cursor"
+
+-- The web's pointer cursor over a control (P2-11), through lua/cursor.lua: while a panel is up it has
+-- the say over everything under its scrim (the scrim itself is a button: cursor pointer on the web).
+-- nil gives the say back when the panel closes.
 local function set_cursor(self, over)
-  if self.cursor_on == over then return end
-  self.cursor_on = over
-  if html5 then html5.run(("document.getElementById('canvas').style.cursor=%q"):format(over and "pointer" or "")) end
+  if over == nil then Cursor.release("pond-panels") return end
+  Cursor.over("pond-panels", over, Cursor.P.modal)
 end
 
 local PRESS, BACK = hash("press"), hash("back")
@@ -227,6 +231,17 @@ end
 
 -- Open / close ----------------------------------------------------------------------------------------------
 
+-- The scrim's backdrop blur (desktop only, lua/blur.lua): .pond-room-panel-scrim blurs 2 px, the rules
+-- sign's scrim (.pond-room-panel.is-rules) 3 px. One owner at a time; nil switches it off.
+local function blur(self, kind)
+  local owner = kind and (kind == "rules" and "pond-rules" or "pond-panel") or nil
+  if owner == self.blur then return end
+  if self.blur then Blur.off(self.blur) end
+  self.blur = owner
+  if owner then Blur.on(owner) end
+  if Session.hooks then probe("TM_PANEL blur " .. (owner and ("%s %d"):format(owner, Blur.radius(owner)) or "off") .. " " .. tostring(Blur.active() ~= nil)) end
+end
+
 local function fresh_model(kind)
   return { kind = kind, now = now(), bounties = {}, board = { board = "biggest", period = "week" }, dex = {},
     shop = { tab = "bait", ex = { amount = P.EXCHANGE_PEARLS, remaining = P.EXCHANGE_DAILY }, odds = { bait = "worm", status = "idle" } } }
@@ -238,6 +253,7 @@ local function enter_kind(self, kind)
   if kind == "bounties" and not self.m.bounties.status then load_bounties(self)
   elseif kind == "leaderboard" and not self.m.board.status then load_board(self)
   elseif kind == "fishdex" and not self.m.dex.status then load_dex(self) end
+  blur(self, kind)
   probe("TM_PANEL show " .. kind)
   dirty(self)
 end
@@ -263,7 +279,8 @@ local function close(self, quiet, then_msg)
   Ops.clear(self.cv)
   self.L = nil
   if not quiet then play("close") end
-  set_cursor(self, false)
+  set_cursor(self, nil)
+  blur(self, nil)
   msg.post(HUD, "cover", { on = false })
   msg.post(self.room, "panel_closed")
   if then_msg then msg.post(self.room, then_msg) end
@@ -391,6 +408,12 @@ function update(self, dt)
   end
 end
 
+-- Leaving the pond with a panel up must not leave the museum blurred.
+function final(self)
+  blur(self, nil)
+  set_cursor(self, nil)
+end
+
 function on_message(self, message_id, message)
   if message_id == hash("open") then open(self, message.kind)
   elseif message_id == hash("close") then close(self, true) end
@@ -418,7 +441,7 @@ function on_input(self, action_id, action)
       local gx, gy = Screen.press(action)
       local x, y = (gx - self.ox) / self.scale, self.H - (gy - self.oy) / self.scale
       local h = self.L and P.hit_at(self.L, x, y, self.scroll)
-      set_cursor(self, h and h.id ~= "card" and h.id ~= "sign")
+      set_cursor(self, (h and h.id ~= "card" and h.id ~= "sign") or false)
     end
     return true
   end
@@ -427,7 +450,7 @@ function on_input(self, action_id, action)
   if action.pressed then
     self.press = { x = x, y = y, last = y }
     local h = self.L and P.hit_at(self.L, x, y, self.scroll)
-    set_cursor(self, h and h.id ~= "card" and h.id ~= "sign")
+    set_cursor(self, (h and h.id ~= "card" and h.id ~= "sign") or false)
   elseif action.released then
     local pr = self.press
     self.press = nil

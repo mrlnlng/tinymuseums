@@ -9,6 +9,7 @@ local Route = require "lua.route"
 local Account = require "main.account"
 local Net = require "lua.net"
 local Screen = require "lua.screen"
+local Cursor = require "lua.cursor"
 
 local PHONE_SIZE, COMPUTER_SIZE, MARGIN, GAP = 40, 32, 12, 8
 local AUDIO = "bootstrap:/audio#audio"
@@ -25,8 +26,15 @@ local function layout(self)
   local css_size = S.phone and PHONE_SIZE or COMPUTER_SIZE
   local size = css_size * cs
   local margin, gap = MARGIN * cs, GAP * cs
-  gui.set_size(self.button, vmath.vector3(size, size, 0))
-  gui.set_position(self.button, vmath.vector3(S.right - margin - size * 1.5 - gap, S.top - margin - size / 2, 0))
+  -- .chrome-button: hovered (a mouse) it rises 1 px, pressed it shrinks to 0.92 (D2-6).
+  local k = self.press and 0.92 or 1
+  gui.set_size(self.button, vmath.vector3(size * k, size * k, 0))
+  gui.set_position(self.button, vmath.vector3(S.right - margin - size * 1.5 - gap, S.top - margin - size / 2 + (self.hover and not self.press and cs or 0), 0))
+  -- The house's focus stop (lua/cursor.lua): the web's Tab reaches "My room" after the stage's own
+  -- things; .chrome-button:focus-visible is 3 px #fdebc8 at 3 px (round on the web, square here).
+  local shown = gui.is_enabled(self.button) and not self.dimmed
+  Cursor.stops("home", 20, shown and { { id = "home", kind = "button", x = S.css_w - MARGIN - css_size * 2 - GAP, y = MARGIN,
+    w = css_size, h = css_size, ring = { width = 3, offset = 3, color = "fdebc8" } } } or nil)
   local sig = ("%.1f %.1f %.2f"):format(S.css_w, S.css_h, cs)
   if sig ~= self.screen_sig then
     self.screen_sig = sig
@@ -72,8 +80,37 @@ function init(self)
   layout(self)
 end
 
+-- The keyboard focus ring (lua/cursor.lua Cursor.ring: the web's :focus-visible outline of the focused
+-- stop). Drawn here, in the bootstrap GUI that is always loaded, as four flat boxes (debug lines do not
+-- draw in release builds); whichever room owns the stop only says where it is.
+local function hex(c) return vmath.vector4(tonumber(c:sub(1, 2), 16) / 255, tonumber(c:sub(3, 4), 16) / 255, tonumber(c:sub(5, 6), 16) / 255, 1) end
+local function draw_ring(self)
+  local r = Cursor.ring()
+  if not self.ring then
+    if not r then return end
+    self.ring = {}
+    for i = 1, 4 do
+      local n = gui.new_box_node(vmath.vector3(), vmath.vector3())
+      gui.set_pivot(n, gui.PIVOT_NW)
+      self.ring[i] = n
+    end
+  end
+  for _, n in ipairs(self.ring) do gui.set_enabled(n, r ~= nil) end
+  if not r then return end
+  local S, c = Screen.live(), hex(r.color)
+  local x, y, w, h, t = S.left + r.x * S.css, S.top - r.y * S.css, r.w * S.css, r.h * S.css, r.width * S.css
+  local sides = { { x, y, w, t }, { x, y - h + t, w, t }, { x, y, t, h }, { x + w - t, y, t, h } }
+  for i, b in ipairs(sides) do
+    gui.set_position(self.ring[i], vmath.vector3(b[1], b[2], 0))
+    gui.set_size(self.ring[i], vmath.vector3(b[3], b[4], 0))
+    gui.set_color(self.ring[i], c)
+  end
+end
+
 function update(self, dt)
-  if not self.focused then
+  -- Over the atelier's loading curtain the house is drawn above it (hud.gui_script "top"), so it must
+  -- hear presses before the curtain, which took the focus first.
+  if not self.focused or self.top then
     self.focused = true
     msg.post(".", "acquire_input_focus")
   end
@@ -90,12 +127,19 @@ function update(self, dt)
   if self.net then self.net:update(dt) end
   gui.set_enabled(self.button, self.net ~= nil and not Session.in_own_room and not self.covered and not self.chat_hidden)
   layout(self)
+  draw_ring(self)
 end
 
--- A full-screen close-up covers the interface (hud.gui_script passes "cover" on). A phone chat sheet
--- covers the corner buttons too (H2-4/R2-15); hud.gui_script passes "chrome" on for it.
+-- A full-screen close-up covers the interface (hud.gui_script passes "cover" on). As with the gear, the
+-- pond's panels dim the house under their scrim (dim: drawn below them, no presses of its own) and the
+-- atelier's loading curtain keeps it bright above (top); any other cover hides it (H2-36). A phone chat
+-- sheet covers the corner buttons too (H2-4/R2-15); hud.gui_script passes "chrome" on for it.
 function on_message(self, message_id, message)
-  if message_id == hash("cover") then self.covered = message.on
+  if message_id == hash("cover") then
+    self.covered = message.on and not message.dim and not message.top
+    self.dimmed, self.top = message.on and message.dim or false, message.on and message.top or false
+    gui.set_render_order(self.top and 6 or self.dimmed and 1 or 2)
+    if self.covered or self.dimmed then self.hover = false; Cursor.release("home") end
   elseif message_id == hash("chrome") then self.chat_hidden = message.on == true
   -- The house's sign-in card signed the visitor in: ask for the room again.
   elseif message_id == hash("go_home") then go_home(self) end
@@ -103,7 +147,30 @@ end
 
 -- gui.pick_node takes the raw action coordinates (Defold applies the GUI's adjust transform). A
 -- press is consumed, its drags too, and the house acts on release if the pointer is still on it.
+-- The web's cursor over the house: pointer (.chrome-button), for a mouse; nothing to say elsewhere.
+local function hover(self, action)
+  if not html5 or action.screen_x == nil then return end
+  if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
+  local over = gui.is_enabled(self.button) and not self.dimmed and gui.pick_node(self.button, action.x, action.y) or false
+  if over ~= (self.hover or false) then
+    self.hover = over
+    Cursor.over("home", over, Cursor.P.hud, false)
+  end
+end
+
+local ENTER, JUMP = hash("enter"), hash("jump")
+
 function on_input(self, action_id, action)
+  -- Enter on the focused house, or Space on its release, as a press (lua/cursor.lua focus).
+  local f = (action_id == ENTER or action_id == JUMP) and Cursor.focused()
+  if f and f.owner == "home" then
+    if (action_id == ENTER and action.pressed) or (action_id == JUMP and action.released and html5 and html5.run("window.__tmLastKey||''") == " ") then
+      probe("TM_HOME key")
+      go_home(self)
+    end
+    return true
+  end
+  if action_id == nil and not self.press then hover(self, action) end
   if action_id ~= hash("press") then
     if self.press then
       if action_id == nil then return true end
@@ -112,7 +179,7 @@ function on_input(self, action_id, action)
     return false
   end
   if action.pressed then
-    if not gui.is_enabled(self.button) or not gui.pick_node(self.button, action.x, action.y) then return false end
+    if self.dimmed or not gui.is_enabled(self.button) or not gui.pick_node(self.button, action.x, action.y) then return false end
     self.press = true
     return true
   end
@@ -125,4 +192,9 @@ function on_input(self, action_id, action)
     go_home(self)
   end
   return was == true
+end
+
+function final(self)
+  Cursor.release("home")
+  Cursor.stops("home", nil, nil)
 end

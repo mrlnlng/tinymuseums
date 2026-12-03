@@ -54,6 +54,28 @@ function M.read_y()
   return y
 end
 
+-- Whether the page's wheel handler calls preventDefault (M2): traversal.ts does only while the hall's
+-- walk is not locked, so a pinch (ctrl+wheel) zooms the page and a two-finger swipe goes Back everywhere
+-- else, as on the web. Owners ("hall") say live or not; the page is told only when the answer changes.
+-- The accumulators above keep counting either way. A room that says live must say not live in final().
+local live_owners, live_written = {}, false
+M._write_live = function(on)
+  if html5 then html5.run("window.__tmWheelLive=" .. (on and "true" or "false") .. ";''") end
+end
+
+function M.live(owner, on)
+  live_owners[owner] = on and true or nil
+  local any = next(live_owners) ~= nil
+  if any ~= live_written then
+    live_written = any
+    M._write_live(any)
+  end
+  return any
+end
+
+function M.is_live() return live_written end
+function M._reset_live() live_owners, live_written = {}, false end
+
 -- Forget whatever accumulated where nothing was reading it (a room change).
 function M.drain()
   if html5 then html5.run(DRAIN) end

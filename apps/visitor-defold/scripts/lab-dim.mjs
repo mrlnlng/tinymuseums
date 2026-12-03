@@ -5,7 +5,8 @@
 //   atelier Settings stays, bright and pressable, over the loading curtain;
 //   H2-29  the help card dims the room and its tips wrap on the web's lines;
 //   H2-40  a long member email wraps on the web's lines in the account sheet.
-// Home under the pond panel and the atelier curtain is main/gui/home.gui_script's and is not checked here.
+//   Home  follows the gear: dimmed and unpressable under a pond panel, bright and pressable over the
+//         atelier's loading curtain (main/gui/home.gui_script "cover" dim/top).
 // Usage: node scripts/lab-dim.mjs [hooks-bundle] [out-dir]     (ONLY=d1080,ph PARTS=sheets,pond,atelier,help,email)
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -110,8 +111,8 @@ for (const vp of SIZES) {
     await P.page.evaluate(() => { window.__tmRoom = 'pond' })
     await waitLine(P, /TM_POND loaded/, 60000)
     await P.page.waitForTimeout(1500)
-    const gear = await button(P, 'gear')
-    const before = await disc(P, gear)
+    const gear = await button(P, 'gear'), home = await button(P, 'home')
+    const before = await disc(P, gear), homeBefore = await disc(P, home)
     await P.page.evaluate(() => { window.__tmPond = 'open fishmonger' }) // Marlow's bait shop
     check(!!(await waitLine(P, /TM_PANEL show fishmonger/, 40000)), `${vp} the bait shop opens`)
     await P.page.waitForTimeout(1200)
@@ -121,25 +122,41 @@ for (const vp of SIZES) {
     // gear is .pond-room-panel-header there, .pond-room-panel-scrim at the other two sizes).
     if (vp === 'se') check(alike(before, under) < 0.5, `${vp} the shop's card covers the gear's corner, as on the web`, looks(before, under))
     else check(dimmed(before, under), `${vp} gear stays, dimmed, under the pond's bait shop`, looks(before, under))
-    const from = P.lines.length
+    const homeUnder = await disc(P, home)
+    if (vp === 'se') check(alike(homeBefore, homeUnder) < 0.5, `${vp} the shop's card covers the house's corner, as on the web`, looks(homeBefore, homeUnder))
+    else check(dimmed(homeBefore, homeUnder), `${vp} home stays, dimmed, under the pond's bait shop`, looks(homeBefore, homeUnder))
+    let from = P.lines.length
     await tap(P, gear.x + gear.w / 2, gear.y + gear.h / 2)
     check(!lines(P).slice(from).some((t) => /TM_HUD panel opened/.test(t)), `${vp} the dimmed gear takes no press under the shop`)
+    // The press was the panel's (its scrim closes it): the shop again, for the house.
+    if (lines(P).slice(from).some((t) => /TM_PANEL closed/.test(t))) {
+      const again = P.lines.length
+      await P.page.evaluate(() => { window.__tmPond = 'open fishmonger' })
+      await waitLine(P, /TM_PANEL show fishmonger/, 20000, again)
+      await P.page.waitForTimeout(1200)
+    }
+    from = P.lines.length
+    await tap(P, home.x + home.w / 2, home.y + home.h / 2)
+    check(!lines(P).slice(from).some((t) => /TM_HOME tap/.test(t)), `${vp} the dimmed house takes no press under the shop`)
     // The press was the panel's (it may have closed it); the gear is back to normal once it is gone.
     await P.page.evaluate(() => { window.__tmPanel = 'close' })
     await P.page.waitForTimeout(1500)
     const after = await disc(P, gear)
     check(bright(before, after), `${vp} the gear is bright again after the shop`, looks(before, after))
+    const homeAfter = await disc(P, home)
+    check(bright(homeBefore, homeAfter), `${vp} the house is bright again after the shop`, looks(homeBefore, homeAfter))
     await P.ctx.close()
   }
 
   if (PARTS.includes('atelier')) {
     const P = await defold(vp)
-    const gear = await button(P, 'gear')
-    const before = await disc(P, gear)
+    const gear = await button(P, 'gear'), home = await button(P, 'home')
+    const before = await disc(P, gear), homeBefore = await disc(P, home)
     await P.page.evaluate(() => { window.__tmRoom = 'atelier' })
     await waitLine(P, /TM_ATELIER loading/)
     await P.page.waitForTimeout(700) // past the room change's own floor dip (0.22 s out)
-    const over = await disc(P, gear)
+    const over = await disc(P, gear), homeOver = await disc(P, home)
+    check(bright(homeBefore, homeOver), `${vp} home stays, bright, over the atelier loading curtain`, looks(homeBefore, homeOver))
     await P.shot('atelier-loading')
     check(!lines(P).some((t) => /TM_ATELIER loaded/.test(t)), `${vp} the atelier curtain was still up when sampled`)
     check(bright(before, over), `${vp} gear stays, bright, over the atelier loading curtain`, looks(before, over))

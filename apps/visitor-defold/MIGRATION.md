@@ -769,6 +769,28 @@ and commits it in the worktree, then merges.
   `tools/parity.mjs` reports 32326 tap differences on the help-center cat through the booth's transparent area;
   the same on `b5c4a83`, so it predates wave 3 (open).
 
+### Parity 2, stream S7 (2026-12-02)
+
+Cursor and keyboard focus (cause #11), the hall door passage (H2-7), boot requests (H2-31), the pond
+panels' backdrop blur, review 7 and the Home dim.
+
+- `lua/cursor.lua` owns the canvas's CSS cursor (one owner wins by priority, written only on change, a
+  no-op on native) and the keyboard focus: owners list their stops (the web's focusable elements, in
+  document order), Tab and Shift+Tab walk them, Enter presses, Space presses a button, a press drops
+  the focus. The ring (the web's `:focus-visible` outline) is drawn by `main/gui/home.gui_script` as
+  four flat GUI boxes. The hall lists its door cues, the cafe poster, the gift shop link and door
+  guides; the screen chrome and the other GUIs still have to list theirs.
+- Known gap (review 7 L3): an address's `?from=<door>` places the arrival only for the default doors
+  (`lua/route.lua` `HALL_DOOR_ROOM`: the hall's atelier door). A custom door's `?from=` is kept on the
+  address but the hall cannot place the visitor at it until `GET /api/bootstrap` sends each door's
+  `toDoor`; the visitor then arrives at the hall's entrance instead.
+- The wheel's `preventDefault` follows the web (review 7 M2): only while the hall's walk is not locked
+  (`window.__tmWheelLive`, set through `lua/wheel.lua` `live()`). Elsewhere a pinch zooms the page and a
+  two-finger swipe goes Back, as on the web, including over the pond panels (a native scroller there).
+- The template inserts a `<base>` only for `/museum/r/<slug>`, `/museum/atelier` and `/museum/pond`
+  (review 7 M1); a bundle served from a `museum/` folder at `/museum/` resolves where it is. It still
+  routes, so its first address is rewritten to `/museum`, and a reload there resolves at `/`.
+
 ## Commands
 
 From `apps/visitor-defold`:

@@ -38,6 +38,8 @@ local FirstVisit = require "lua.first_visit"
 local Opening = require "lua.hall_opening"
 local HallState = require "lua.hall_state"
 local Blur = require "lua.blur"
+local Cursor = require "lua.cursor"
+local Screen = require "lua.screen"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -64,6 +66,7 @@ local BUNDLED = "/assets/hall-pages/epoch-33/"
 
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
 local WHEEL_UP, WHEEL_DOWN = hash("wheel_up"), hash("wheel_down")
+local TAB, ENTER = hash("tab"), hash("enter")
 local AUDIO, A11Y_URL, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y", "bootstrap:/economy#economy"
 local INTRO_WALK = 1.9 -- config.ts CONFIG.lobby.introWalk
 -- config.ts garland, backdrop.ts PATTERN_ORIGIN_X / SPAN_SCREENS: one baked loop, repeated across the
@@ -466,7 +469,8 @@ local function apply_outfit(self)
   end
   for _, p in ipairs(self.pins or {}) do
     p.hidden = enabled[p.name] == false
-    msg.post(p.url, p.hidden and "disable" or "enable")
+    p.shown = not p.hidden and not self.perched
+    msg.post(p.url, p.shown and "enable" or "disable")
   end
   probe(("TM_RIG outfit %s %s %s"):format(o.dress or "-", o.bow or "-", o.top or "-"))
 end
@@ -567,7 +571,9 @@ local function load_member(self)
     rebuild(self)
     probe(("TM_BOOT doors=%d"):format(#boot.doors))
   end })
-  self.net:request({ path = "api/me", done = function(me)
+  -- One /api/me for every script that asks at boot (main/session.lua Session.me, H2-31).
+  Session.me(Account.version, function(reply) self.net:request({ path = "api/me", done = reply }) end, function(me)
+    if room_gen ~= Session.gen then return end -- answered after this hall was left
     local member = me.outcome == "ok" and decode(me.body) or nil
     local id = type(member) == "table" and type(member.member) == "table" and member.member.id or nil
     if type(id) ~= "string" then
@@ -596,7 +602,7 @@ local function load_member(self)
       Session.outfit = { member = id, doc = doc }
       wear_doc(self, doc)
     end })
-  end })
+  end)
 end
 
 -- rig.ts render(): walk at phase, eased back to the clip's first frame (its rest pose) as the walk
@@ -772,7 +778,11 @@ local function show_perch(self, perch)
     if self.rig_model then
       msg.post(self.rig_model, on and "disable" or "enable")
       msg.post(self.shadow_url, on and "disable" or "enable")
-      for _, p in ipairs(self.pins or {}) do msg.post(p.url, on and "disable" or "enable") end
+      -- A pin the outfit hides (Marlow's apron, hat and rod on any other otter) stays hidden on standing up.
+      for _, p in ipairs(self.pins or {}) do
+        p.shown = not on and not p.hidden
+        msg.post(p.url, p.shown and "enable" or "disable")
+      end
     end
     if not self.rig_model or on then msg.post("bunny#sprite", "enable") end
     if self.rig_model and not on then msg.post("bunny#sprite", "disable") end
@@ -970,6 +980,119 @@ end
 
 -- Museum.tsx / stage.ts onError: a hall that cannot start says why instead (?fail=1 in test and debug
 -- builds makes it fail, for the lab).
+-- The hall's own things the web has as elements over the stage, so Tab reaches them (D2-10/H2-24), in
+-- the web's document order: each door's cue (lobby-gallery-door.ts: a button on its sign, or unseen over
+-- an unsigned door; none for a door its guide keeps), overlay.ts's cafe poster link and gift shop link,
+-- and a door's guide. Only those the web shows: a cue within 1.7 half-views of the middle (placeLabel's
+-- toScreen), the rest on screen; none while a card or the viewer is up over the hall or in a passage.
+-- (The web's Tab also stops on placards' artist links parked off screen, which show nothing: not copied.)
+-- Their :focus-visible outlines: .gallery-door-cue 2 px #f7a8c4 at 5 px; .cafe-poster-link and
+-- .gift-shop-button 3 px var(--script) at 3 px; .door-guide 2 px #f7a8c4 at 2 px. Canvas CSS px.
+local FOCUS_RANK = 10 -- the stage's overlays come before the screen chrome in the web's document
+local RINGS = { cue = { width = 2, offset = 5, color = "f7a8c4" }, link = { width = 3, offset = 3, color = "c22252" },
+  guide = { width = 2, offset = 2, color = "f7a8c4" } }
+local function focus_stops(self, ww, wh, fh, cx)
+  local list = {}
+  if not Overlays.any() and not self.passage and self.hall then
+    local S = Screen.live()
+    local per_px = fh / wh
+    local k = S.css_w / ww
+    local function rect(x, y, w, h) -- world centre and size to the canvas's CSS px, top-left origin
+      local sx, sy = ww / 2 + (x - cx) / per_px, wh / 2 + (y - self.camera_y) / per_px
+      return (sx - w / per_px / 2) * k, (wh - sy - h / per_px / 2) * k, w / per_px * k, h / per_px * k
+    end
+    local above = Signs.SIGN.centerY - (Signs.DOOR_FOOT + Signs.DOOR_HEIGHT)
+    for i, d in ipairs(self.hall.door_defs or {}) do
+      local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"
+      if d.to and not guided and type(d.x) == "number" and math.abs(d.x - cx) <= 1.7 * (fh * ww / wh) / 2 then
+        local h = Signs.DOOR_HEIGHT * (type(d.scale) == "number" and d.scale or 1)
+        local signed = type(d.label) == "string" and d.label ~= ""
+        local y = signed and Signs.DOOR_FOOT + h + above or Signs.DOOR_FOOT + h / 2
+        local x0, y0, w0 = rect(d.x, y, Signs.SIGN.width * 0.76, 0)
+        local hc = math.max(8, w0 * 0.12) * 1.1 -- font-size (placeLabel, ratio 0.12) at line-height 1.1
+        list[#list + 1] = { id = "cue-" .. i, kind = "button", door = d, x = x0, y = y0 - hc / 2, w = w0, h = hc, ring = RINGS.cue }
+      end
+    end
+    for _, it in ipairs(self.items or {}) do
+      local kind = it.url and "link" or (it.name == "door-guide" and it.guide) and "guide" or nil
+      if kind then
+        local x, y, w, h = rect(it.x, it.y, it.w, it.h)
+        if x + w > 0 and x < S.css_w and y + h > 0 and y < S.css_h then
+          list[#list + 1] = { id = it.key, item = it, kind = kind == "link" and "link" or "button", x = x, y = y, w = w, h = h, ring = RINGS[kind] }
+        end
+      end
+    end
+  end
+  self.focus_list = list
+  Cursor.stops("hall", FOCUS_RANK, list)
+end
+
+-- Enter on a focused link or button, Space on a focused button: what a tap on it does.
+local function activate(self, item, door)
+  if door then
+    probe("TM_FOCUS activate door " .. tostring(door.to))
+    return leave_door(self, door.to, door.x)
+  end
+  if item.guide then
+    play("chat")
+    msg.post("guidetalk#guidetalk", "open", { npc = item.guide.npc, lines = GuideTalk.lines(item.guide, self.member_id ~= nil), to = item.to })
+    return probe("TM_GUIDE talk " .. item.guide.npc .. " " .. item.to)
+  end
+  local react = Taps.react(item)
+  if react.sound then play(react.sound) end
+  if react.track then Visit.track(react.track) end
+  if react.earn then msg.post(ECONOMY, "earn", react.earn) end
+  if react.open == "url" then
+    if html5 then html5.run(("window.open(%q, '_blank', 'noopener')"):format(react.url)) else sys.open_url(react.url, { target = "_blank" }) end
+  end
+  probe("TM_FOCUS activate " .. tostring(item.key))
+end
+
+local function focus_probe(self, f)
+  if not self.hooks then return end
+  if not f then return probe("TM_FOCUS none") end
+  local r = Cursor.ring()
+  probe(("TM_FOCUS %s %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id,
+    f.item and f.item.name or f.door and ("cue-" .. tostring(f.door.to)) or "-",
+    f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
+end
+
+-- The cursor as the web's hall shows it (D2-6): its canvas is `cursor: grab`, `grabbing` while pressed
+-- (.hall-canvas:active), and its own hit tests never answer a hover (rooms/hall/room.ts tapWith: taps
+-- only), so a painting, a door or the cat keep the grab. `pointer` is only over the hall's elements on
+-- the stage: the door cues (their ::before reaches 12 px above and below, 4 px to the sides), the door
+-- guides, the cafe poster and the gift shop link: the focus stops above. stage.ts handlePointerMove looks
+-- at a mouse only. While a card or the viewer is up the hall gives up its say (the card's own shows).
+local function over_element(self, action)
+  local S = Screen.live()
+  local ww = window.get_size()
+  local k = S.css_w / ww
+  local x, y = action.screen_x * k, S.css_h - action.screen_y * k
+  for _, st in ipairs(self.focus_list or {}) do
+    local ix, iy = st.door and 4 or 0, st.door and 12 or 0
+    if x >= st.x - ix and x <= st.x + st.w + ix and y >= st.y - iy and y <= st.y + st.h + iy then return true end
+  end
+  return false
+end
+
+local function hover(self, action)
+  if not html5 or action.screen_x == nil then return end
+  if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
+  self.hover_element = over_element(self, action)
+end
+
+local function show_cursor(self)
+  local kind = nil
+  if not Overlays.any() then
+    kind = self.pointer.down and "grabbing" or self.hover_element and "pointer" or "grab"
+  end
+  if kind ~= self.cursor_kind then
+    self.cursor_kind = kind
+    if kind then Cursor.set("hall", kind, Cursor.P.world) else Cursor.release("hall") end
+    if self.hooks then probe("TM_CURSOR " .. (kind or "released")) end
+  end
+end
+
 function init(self)
   local ok, err = pcall(function()
     if html5 and (Session.hooks or sys.get_engine_info().is_debug) and html5.run("new URLSearchParams(location.search).get('fail')||''") == "1" then
@@ -985,6 +1108,9 @@ function init(self)
 end
 
 function final(self)
+  Wheel.live("hall", false)
+  Cursor.release("hall")
+  Cursor.stops("hall", nil, nil)
   if self.failed then return end
   msg.post("bootstrap:/swipehint#swipehint", "hide")
   for key in pairs(self.spawned) do release_art(self, self.spawned[key]) end
@@ -1043,6 +1169,11 @@ function update(self, dt)
   -- wheel_up/down carry no delta and are ignored on html5 (on_input), so nothing counts twice.
   local wheel = Wheel.read()
   if wheel ~= 0 then t:wheel(wheel * window.get_display_scale()) end
+  -- traversal.ts's wheel handler preventDefaults only when not locked; a wheel event ends the intro
+  -- before that test, so only a suspend counts here (M2).
+  Wheel.live("hall", not t.suspended)
+  focus_stops(self, ww, wh, fh, t.camera_x)
+  show_cursor(self)
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
   if self.intro then
@@ -1178,7 +1309,7 @@ function update(self, dt)
         if first_piece then seen_piece = true end
         local first_helm = it.holds_helm and not seen_helm
         if first_helm then seen_helm = true end
-        if it.coin or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "b3" or it.key == "g6" or first_voice or first_piece or first_helm or it.to then
+        if it.coin or it.key == "c4" or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "b3" or it.key == "g6" or first_voice or first_piece or first_helm or it.to then
           local x, y = it.x, it.y
           if it.coin then -- a point where the coin itself takes the tap (not the pedestal or frame over it)
             for i = 1, 9 do for j = 1, 9 do
@@ -1215,11 +1346,25 @@ function update(self, dt)
       for _, p in ipairs(self.pins or {}) do
         probe(("TM_WORLD pin %s %d %.5f %.5f %.5f"):format(p.name, p.order or 0, go.get_position(p.id).z, b.z, self.rig_k or 1))
       end
+    elseif hook:sub(1, 5) == "wear:" then
+      -- Test builds only: the outfit doc arriving for another body (a member's otter, say) while the
+      -- visitor sits; lua/outfit.lua's doc shape, nothing else worn.
+      local kind = hook:sub(6)
+      if RIGS[kind] then wear_doc(self, { character = { v = kind }, costume = { v = nil }, bow = { v = nil }, top = { v = nil } }) end
+    elseif hook == "pins" then
+      -- Test builds only: which of the rig's painted pins are showing (hidden by the outfit or the perch).
+      local shown = {}
+      for _, p in ipairs(self.pins or {}) do if p.shown then shown[#shown + 1] = p.name end end
+      probe(("TM_PINS %s %s perched=%s shown=%s"):format(self.rig_kind or "-", self.rig_model and "rig" or "sprite",
+        tostring(self.perched or false), #shown > 0 and table.concat(shown, ",") or "none"))
     elseif hook == "blur:on" then
       -- Test builds only: switch the render script's backdrop blur from a lab.
       probe("TM_BLUR on " .. tostring(Blur.on("lab")))
     elseif hook == "blur:off" then
       probe("TM_BLUR off " .. tostring(Blur.off("lab")))
+    elseif hook == "blur?" then
+      -- Test builds only: whoever still holds the backdrop blur (a room left with a panel up must not).
+      probe("TM_BLUR active " .. tostring(Blur.active() or "none"))
     elseif hook:sub(1, 5) == "goto:" then
       t:reset(tonumber(hook:sub(6)) or t.x)
     end
@@ -1253,23 +1398,31 @@ local function flicked(self, action)
   return true
 end
 
--- stage.ts handlePointerMove (mouse only): the pointer cursor over a link or button.
-local function hover(self, action)
-  if not html5 or action.screen_x == nil then return end
-  local wx, wy = world_of(self, action)
-  local live = not Overlays.any() and Input.pointer_over(hit.pick(self.items or fixture.items, wx, wy))
-  if live ~= self.cursor_live then
-    self.cursor_live = live
-    html5.run(("document.getElementById('canvas').style.cursor=%q"):format(live and "pointer" or ""))
-    if self.hooks then probe("TM_CURSOR " .. (live and "pointer" or "default")) end
-  end
-end
-
 function on_input(self, action_id, action)
   if self.failed then return false end
   -- Under the room controller's fade the hall takes no more taps; a held door keeps the visitor there.
   if self.passage and self.passage.phase == "parked" then return false end
   local t = self.t
+  -- Keyboard focus (D2-10/H2-24): Tab and Shift+Tab walk the stops, Enter presses the focused one and
+  -- Space a focused button. Space on a focused link does nothing, as traversal.ts leaves a jump to it.
+  if action_id == TAB and action.pressed and not Overlays.any() then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    focus_probe(self, Cursor.tab(back))
+    return true
+  end
+  local focused = Cursor.focused()
+  local mine = focused and focused.owner == "hall" and (focused.item or focused.door)
+  if mine and action_id == ENTER and action.pressed then activate(self, focused.item, focused.door); return true end
+  if focused and action_id == JUMP then
+    -- No jump while a link or button has the focus (traversal.ts); Space presses a button on its
+    -- release, as the browser does, and a link takes no Space. Up and W are jump keys too and press
+    -- nothing. Another owner's stop (the house) handles its own key.
+    if mine and action.released and focused.kind == "button" and html5 and html5.run("window.__tmLastKey||''") == " " then
+      activate(self, focused.item, focused.door)
+    end
+    return mine and true or false
+  end
+  if action_id == PRESS and action.pressed and Cursor.focused() then Cursor.clear(); focus_probe(self, nil) end
   if action_id == LEFT or action_id == RIGHT then
     local name = action_id == LEFT and "left" or "right"
     if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end

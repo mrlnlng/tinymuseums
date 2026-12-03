@@ -74,7 +74,7 @@ function pondFixture() {
 
 const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'] })
 let passed = true
-const check = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); passed = ok && passed }
+const check = (ok, text, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}${ok || !detail ? '' : ' — ' + detail}`); passed = !!ok && passed }
 const linesFor = (page) => {
   const lines = []
   page.on('console', (m) => { const t = m.text().trim(); if (/^TM_|ERROR|WARNING/.test(t) || m.type() === 'error') lines.push(t) })
@@ -314,6 +314,75 @@ try {
   await w.ctx.close()
 } catch (e) {
   check(false, `web pond panel comparison: ${e.message}`)
+}
+
+// --- the pond's panels (A2-8/P2-17): Blur on under a panel's scrim at 1920x1080, a no-op on phones,
+// off again when the panel closes, and off when the pond is left with a panel still up (final()). The
+// web blurs .pond-room-panel-scrim 2 px and the rules sign's scrim 3 px. Against the dev server.
+{
+  const { open: openLive } = await import('./verify-lib.mjs')
+  const { pondOn } = await import('./replay/pond-lib-a3.mjs')
+  const { launch } = await import('./verify-lib.mjs')
+  const b = await launch()
+  const tm = (P) => P.lines.map(([, t]) => t)
+  const waitFor = async (P, re, ms = 20000, from = 0) => {
+    for (const end = Date.now() + ms; Date.now() < end; await P.page.waitForTimeout(100)) {
+      const m = tm(P).slice(from).map((t) => re.exec(t)).find(Boolean)
+      if (m) return m
+    }
+    return null
+  }
+  const renderSince = (P, from) => tm(P).slice(from).filter((t) => t.startsWith('TM_RENDER')).length
+  for (const vp of ['d1080', 'se', 'ph']) {
+    try {
+      const desk = vp === 'd1080'
+      const P = await openLive(b, 'defold', vp, { bundle: root, settle: 100 })
+      await pondOn(P)
+      await P.page.reload()
+      await waitFor(P, /TM_HUD rect gear/, 60000)
+      await P.page.evaluate(() => { window.__tmRoom = 'pond' })
+      check(!!(await waitFor(P, /TM_POND loaded/, 60000)), `${vp} pond: the pond loads`)
+      await P.page.waitForTimeout(2000)
+      let from = P.lines.length
+      await P.page.evaluate(() => { window.__tmPond = 'open fishmonger' })
+      const on = await waitFor(P, /^TM_PANEL blur (\S+)(?: (\d+))? (true|false)/, 15000, from)
+      check(!!on && on[1] === 'pond-panel' && on[2] === '2' && on[3] === String(desk),
+        `${vp} pond: the bait shop's scrim ${desk ? 'blurs 2 px' : 'does not blur (phone)'}`, on ? on[0] : 'no TM_PANEL blur')
+      await P.page.waitForTimeout(2600)
+      const drawn = renderSince(P, from)
+      check(desk ? drawn > 0 : drawn === 0, `${vp} pond: the blur pass ${desk ? 'runs' : 'never runs'} under the panel`, `${drawn} TM_RENDER lines`)
+      await P.shot('pond-shop-blur')
+      from = P.lines.length
+      await P.page.evaluate(() => { window.__tmPanel = 'close' })
+      const off = await waitFor(P, /^TM_PANEL blur off (true|false)/, 8000, from)
+      check(!!off && off[1] === 'false', `${vp} pond: closing the panel switches the blur off`, off ? off[0] : 'no TM_PANEL blur off')
+      await P.page.waitForTimeout(1500)
+      const after = P.lines.length
+      await P.page.waitForTimeout(2200)
+      check(renderSince(P, after) === 0, `${vp} pond: no blur pass after the panel closed`, `${renderSince(P, after)} TM_RENDER lines`)
+      // The rules sign: 3 px, as .pond-room-panel.is-rules.
+      from = P.lines.length
+      await P.page.evaluate(() => { window.__tmPond = 'open bounties' })
+      const rules = await waitFor(P, /^TM_PANEL blur (\S+)(?: (\d+))? (true|false)/, 15000, from)
+      check(!!rules && rules[1] === 'pond-rules' && rules[2] === '3' && rules[3] === String(desk),
+        `${vp} pond: the rules sign's scrim ${desk ? 'blurs 3 px' : 'does not blur (phone)'}`, rules ? rules[0] : 'no TM_PANEL blur')
+      // Leaving the pond with the panel still up: the hall must not stay blurred.
+      from = P.lines.length
+      await P.page.evaluate(() => { window.__tmRoom = 'hall' })
+      check(!!(await waitFor(P, /^TM_ROOM enter hall/, 30000, from)), `${vp} pond: the hall loads with the panel left up`)
+      await P.page.waitForTimeout(2500)
+      const inHall = P.lines.length
+      await P.page.evaluate(() => { window.__tmHook = 'blur?' })
+      const left = await waitFor(P, /^TM_BLUR active (\S+)/, 8000, inHall)
+      await P.page.waitForTimeout(2200)
+      check(!!left && left[1] === 'none' && renderSince(P, inHall) === 0, `${vp} pond: leaving with a panel up leaves no blur behind`,
+        `${left ? left[0] : 'no TM_BLUR active'}; ${renderSince(P, inHall)} TM_RENDER lines in the hall`)
+      await P.ctx.close()
+    } catch (e) {
+      check(false, `${vp} pond panel run: ${e.message}`)
+    }
+  }
+  await b.close()
 }
 
 if (webComparison) {

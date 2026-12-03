@@ -187,7 +187,7 @@ async function screencast(fn) {
 }
 
 try {
-  for (const vp of ['d1080', 'se', 'ph']) {
+  for (const vp of (process.env.ONLY ? [process.env.ONLY] : ['d1080', 'se', 'ph'])) {
     console.log(`\n-- ${vp}`)
     const S = stage(vp)
     const VW = VIEW[vp].viewport.width
@@ -237,8 +237,27 @@ try {
     await page.waitForTimeout(1500)
     const tidyShot = join(out, `tidy-${vp}.png`)
     await page.screenshot({ path: tidyShot })
+    // NEW: decorative tidy fades the visitor to the web's setCharacterOpacity(0.3). The probe reports
+    // the tint actually set on the rig model, so a second fade in the shader (0.3 read as 0.09) fails.
+    const ts = /^TM_ROOM shade ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) dark=([-\d.]+) x=([-\d.]+)/.exec(last(/^TM_ROOM shade /))
+    const wantT = ts ? webShade(+ts[6]) : null
+    check(Boolean(ts) && Math.abs(+ts[4] - 0.3) < 0.01 && Math.abs(+ts[1] - wantT.r) < 0.02 && Math.abs(+ts[2] - wantT.g) < 0.02 && Math.abs(+ts[3] - wantT.bl) < 0.02,
+      `the bunny is the web's 0.3 in tidy, not a ghost (${ts ? `${ts[1]} ${ts[2]} ${ts[3]} @ ${ts[4]} ~ ${wantT.r.toFixed(3)} ${wantT.g.toFixed(3)} ${wantT.bl.toFixed(3)} @ 0.3` : 'no TM_ROOM shade'})`)
     const gm = /^TM_ROOM glows want=(\d+) got=(\d+) bulbs=(\d+) motes=(\d+) mess=(\d+)/.exec(last(/^TM_ROOM glows /))
     check(Boolean(gm) && +gm[5] >= MESSES.length, `every ordinary mess gets its halo sprite (${gm ? `${gm[5]}/${MESSES.length} mess glows, ${gm[2]}/${gm[1]} pool` : 'no TM_ROOM glows'})`)
+    // R2-3: the halo is one baked gold silhouette (cozy.ts haloTexture) at GLOW_REACH 0.14 either
+    // side, not the old wider radial spill plus a hard enlarged copy (0.72 / 0.16).
+    const expectedHalo = new Map(MESSES.map(([id, ref]) => [id, ref]))
+    const haloLine = last(/^TM_ROOM halos /) ?? ''
+    const halos = haloLine.replace(/^TM_ROOM halos /, '').split(' ').filter(Boolean)
+    const haloBad = []
+    for (const entry of halos) {
+      const [id, image, iw, ih, hw, hh] = entry.split('/')
+      if (image !== `halo-prop-${expectedHalo.get(id)}`) haloBad.push(`${id}:${image}`)
+      else if (Math.abs(+hw - +iw - 0.28) > 0.005 || Math.abs(+hh - +ih - 0.28) > 0.005) haloBad.push(`${id}:${(+hw - +iw).toFixed(2)}x${(+hh - +ih).toFixed(2)}`)
+    }
+    check(halos.length >= MESSES.length && haloBad.length === 0,
+      `each tidy halo is the web's baked silhouette, 0.14 either side (${halos.length} halos${haloBad.length ? `; bad ${haloBad.join(' ')}` : ''})`)
     const pre = await rgb(idleShot, S, VW), post = await rgb(tidyShot, S, VW)
     let warm = 0
     for (let y = Math.round((S.y + S.h * 0.12) * pre.s); y < Math.min(pre.info.height, Math.round((S.y + S.h * 0.8) * pre.s)); y++) {

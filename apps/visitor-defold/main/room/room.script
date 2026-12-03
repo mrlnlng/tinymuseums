@@ -276,19 +276,18 @@ build_atmosphere = function(self)
     end
   end
   -- PersonalRoom.tsx applyGlow: each ordinary dirty mess glows in tidy mode; whole-surface wear
-  -- has its repair badge instead. A soft spill backs a brighter silhouette of the mess itself.
+  -- has its repair badge instead. The glow is cozy.ts haloTexture: the mess silhouette padded by
+  -- GLOW_REACH 0.14 world units and blurred into one warm gold shape (tools/export-room-halo.mjs).
   if self.mode == "tidy" then
     for _, it in ipairs(self.items or {}) do
       if not it.cover and it.placement and it.placement.kind == "mess" and it.go then
-        -- R2-3: the web's applyGlow bakes a warm halo in the drawing's own shape, 0.14 world units
-        -- past it (cozy.ts GLOW_REACH), additive at 0.6-1.0 opacity, then lets it blur out. A hard
-        -- enlarged copy alone read as a block, and one faint radial alone read as nothing. Draw the
-        -- silhouette just past the drawing (a thin bright rim) under a wider soft spill: the pair is
-        -- the web's silhouette-plus-blur at this size.
-        local gold = vmath.vector4(1, 0xd6 / 255, 0x6e / 255, 0.9)
-        local mess = { id = it.id, item_url = msg.url(nil, it.go, "sprite") }
-        want("soft", it.x, it.y, it.z - 0.0007, it.w + 0.72, it.h + 0.72, gold, { mess = mess, part = "soft" })
-        want(it.image, it.x, it.y, it.z - 0.0002, it.w + 0.16, it.h + 0.16, gold, { mess = mess, part = "halo" }, it.flip)
+        -- R2-3: additive at 0.6-1.0 opacity (step_atmosphere). An enlarged hard copy read as a block;
+        -- the baked silhouette's own soft gold blur is the web's halo, at the web's 0.28-unit reach.
+        local image = "halo-prop-" .. it.placement.ref
+        local mess = { id = it.id, image = image, item_w = it.w, item_h = it.h,
+          w = it.w + 0.28, h = it.h + 0.28, item_url = msg.url(nil, it.go, "sprite") }
+        want(image, it.x, it.y, it.z - 0.0002, mess.w, mess.h,
+          vmath.vector4(1, 1, 1, 1), { mess = mess }, it.flip)
       end
     end
   end
@@ -303,8 +302,8 @@ build_atmosphere = function(self)
       if extra.mote then self.motes[#self.motes + 1] = { id = e.id, url = e.url, drift = extra.mote } end
       if extra.mess then
         local mess = extra.mess
-        if extra.part == "soft" then mess.soft_url = e.url; mess.halo_url = e.url else mess.halo_url = e.url end
-        if mess.soft_url and mess.halo_url and not mess.added then
+        mess.halo_url = e.url
+        if not mess.added then
           mess.added = true
           self.mess_glows[#self.mess_glows + 1] = mess
         end
@@ -317,6 +316,12 @@ build_atmosphere = function(self)
   if Session.hooks then
     probe(("TM_ROOM glows want=%d got=%d bulbs=%d motes=%d mess=%d"):format(#glows, #self.atmosphere,
       #self.bulbs, #self.motes, #self.mess_glows))
+    -- Each halo's image and reach: the lab holds it to the web's GLOW_REACH 0.14 either side (R2-3).
+    local halos = {}
+    for _, m in ipairs(self.mess_glows) do
+      halos[#halos + 1] = ("%s/%s/%.3f/%.3f/%.3f/%.3f"):format(m.id, m.image, m.item_w, m.item_h, m.w, m.h)
+    end
+    probe("TM_ROOM halos " .. table.concat(halos, " "))
   end
 end
 
@@ -332,15 +337,12 @@ local function step_atmosphere(self, dt)
     for _, job in ipairs(self.jobs or {}) do if job.id == glow.id then busy = true end end
     if busy ~= glow.busy then
       glow.busy = busy
-      msg.post(glow.soft_url, busy and "disable" or "enable")
       msg.post(glow.halo_url, busy and "disable" or "enable")
     end
     local warmth = busy and 0 or breath
     go.set(glow.item_url, "tint", vmath.vector4(1 + 0.18 * warmth, 1 + 0.14 * warmth, 1 + 0.04 * warmth, 1))
-    -- The web's halo opacity is 0.6 + 0.4 breath (cozy.ts layer.update). The rim is that; the spill
-    -- is deliberately weaker so it does not read as a second blob around the first.
+    -- The web's halo opacity is 0.6 + 0.4 breath (cozy.ts layer.update), on the baked gold silhouette.
     go.set(glow.halo_url, "tint.w", 0.6 + 0.4 * breath)
-    go.set(glow.soft_url, "tint.w", 0.25 + 0.15 * breath)
   end
   if #(self.motes or {}) > 0 then
     local ww, wh = window.get_size()
@@ -745,13 +747,17 @@ function update(self, dt)
   -- character.setShade(1 - dark*0.72, sepia) at the feet; apply that (R2-9/R2-12/R2-15/R2-19).
   local cr, cg, cb, dark = Room.character_shade(self.light or Room.light({}), self.width or 20, t.x)
   local ca = self.dimmed or 1
-  -- painted.fp takes a premultiplied tint; the sprite materials premultiply it themselves.
-  if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(cr * ca, cg * ca, cb * ca, ca)) end
-  local part_tint = vmath.vector4(cr, cg, cb, ca)
+  -- painted.fp multiplies the texture by tint and BLEND_MODE_ALPHA applies the alpha after: the
+  -- model takes a straight tint (colour, then opacity), like the sprite parts. Premultiplying colour
+  -- by alpha here faded the visitor twice, to a ghost (NEW: 0.3 read as 0.09). The probe below reports
+  -- the tint actually set, so the room lab can hold tidy mode's 0.3 to the web's setCharacterOpacity.
+  local mr, mg, mb, ma = cr, cg, cb, ca
+  if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(mr, mg, mb, ma)) end
+  local part_tint = vmath.vector4(mr, mg, mb, ma)
   for _, pin in ipairs(self.pins or {}) do pcall(go.set, pin.url, "tint", part_tint) end
   pcall(go.set, "bunny#sprite", "tint", part_tint)
   if Session.hooks then
-    local sig = ("%.3f %.3f %.3f %.3f"):format(cr, cg, cb, ca)
+    local sig = ("%.3f %.3f %.3f %.3f"):format(mr, mg, mb, ma)
     if sig ~= self.shade_sig then self.shade_sig = sig; probe(("TM_ROOM shade %s dark=%.3f x=%.3f"):format(sig, dark, t.x)) end
   end
   local o = self.outfit or {}

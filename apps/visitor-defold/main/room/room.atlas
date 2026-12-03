@@ -223,6 +223,27 @@ images {
 images {
   image: "/assets/room/white.png"
 }
+images {
+  image: "/assets/room/halo-prop-cobweb.png"
+}
+images {
+  image: "/assets/room/halo-prop-stain.png"
+}
+images {
+  image: "/assets/room/halo-prop-peeling-paper.png"
+}
+images {
+  image: "/assets/room/halo-prop-dust.png"
+}
+images {
+  image: "/assets/room/halo-prop-old-canvases.png"
+}
+images {
+  image: "/assets/room/halo-prop-old-paint.png"
+}
+images {
+  image: "/assets/room/halo-prop-boards.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

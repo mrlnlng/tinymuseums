@@ -9,10 +9,16 @@ local Session = require "main.session"
 local OutfitStore = require "main.outfit_store"
 local Keeps = require "lua.keeps"
 local Screen = require "lua.screen"
+local Cursor = require "lua.cursor"
 
 local ROOM, AUDIO = "atelier#atelier", "bootstrap:/audio#audio"
 local BACK, LEFT, RIGHT, PRESS = hash("back"), hash("left"), hash("right"), hash("press")
-local UP, DOWN, ENTER = hash("up"), hash("down"), hash("enter")
+local UP, DOWN, ENTER, JUMP, TAB = hash("up"), hash("down"), hash("enter"), hash("jump"), hash("tab")
+local OWNER = "atelier-ui"
+local RING = { width = 2, offset = 3, color = "f7a8c4" }
+local RING_BUBBLE = { width = 2, offset = 9, color = "f7a8c4" }
+local RING_REFLECTION = { width = 2, offset = -4, color = "f7a8c4" }
+local focus_stops, activate_focus
 local HAND_KEY = "tm:atelier:mirror-hint"
 local SLOP = 6 -- px before a press is a swipe (ClosetView, MirrorView)
 local OFFSETS = { -3, 3, -2, 2, -1, 1, 0 } -- drawn far first, the middle on top
@@ -312,6 +318,12 @@ end
 -- mirror-view-tap: 1.1 s, ease-out, after 0.6 s, twice; 0.3 -> 0.45 (shown) -> 1.1 (gone).
 local HAND_EASE = Keeps.bezier(0, 0, 0.58, 1)
 function update(self, dt)
+  if self.mode and self.L then focus_stops(self) else Cursor.stops(OWNER, nil, nil) end
+  local entered = Cursor.poll(OWNER)
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == OWNER then activate_focus(self, f.id) end
+  end
   if self.mode then
     local S = Screen.live()
     if S.css_w ~= self.W or S.css_h ~= self.H then
@@ -338,6 +350,8 @@ end
 local function shut(self)
   clear(self)
   self.mode = nil
+  Cursor.release(OWNER)
+  Cursor.stops(OWNER, nil, nil)
   msg.post(ROOM, "stage", {})
 end
 
@@ -416,11 +430,93 @@ local function tap(self, x, y)
   if not (inside(L.stage, x, y) or inside(L.wheel, x, y)) then play("close"); shut(self) end
 end
 
+-- The web's focusable buttons in document order (ClosetView/MirrorView): the close button, the two
+-- tabs or the turn arrows, the one wheel bubble / reflection with tabindex 0, then shuffle and
+-- "Wear this". Their :focus-visible outlines: 2 px #f7a8c4 at 3 px (bubble 9, reflection -4).
+function focus_stops(self)
+  local L, list = self.L, {}
+  if not L then Cursor.stops(OWNER, nil, nil) return end
+  local function add(id, r, ring) list[#list + 1] = { id = id, kind = "button", x = r.x, y = r.y, w = r.w, h = r.h, ring = ring or RING } end
+  add("close", L.close)
+  if self.mode == "closet" then
+    add("tab-costume", L.tabs[1])
+    add("tab-bow", L.tabs[2])
+    for _, b in ipairs(self.bubbles) do if b.offset == 0 and b.rect then add("bubble", b.rect, RING_BUBBLE) end end
+    add("shuffle", L.shuffle)
+    add("done", L.done)
+  else
+    add("prev", L.prev)
+    add("reflection", L.reflection, RING_REFLECTION)
+    add("next", L.next)
+  end
+  Cursor.stops(OWNER, Cursor.P.modal, list)
+end
+
+-- Enter or Space on the focused stop: what a tap on that control does.
+function activate_focus(self, id)
+  if id == "close" then
+    hprobe("TM_ATELIER tap close"); play("close"); return shut(self)
+  elseif id == "tab-costume" or id == "tab-bow" then
+    local slot = id == "tab-costume" and "costume" or "bow"
+    if self.slot ~= slot then play("select") end
+    self.slot = slot
+    return show(self)
+  elseif id == "bubble" then
+    tap_middle(self)
+    return show(self)
+  elseif id == "shuffle" then
+    shuffle(self)
+    return show(self)
+  elseif id == "done" then
+    hprobe("TM_ATELIER tap done"); play("close")
+    local d = draft(self)
+    shut(self)
+    msg.post(ROOM, "dress", d)
+    return
+  elseif id == "prev" then return move(self, -1)
+  elseif id == "next" then return move(self, 1)
+  elseif id == "reflection" then
+    hprobe("TM_ATELIER tap reflection")
+    local kind = Wardrobe.kind_at(self.position)
+    shut(self)
+    msg.post(ROOM, "become", { kind = kind })
+  end
+end
+
 -- The pointer in CSS px from the window's top-left: Screen.press takes the engine's stretched
 -- action.x/y and its fit, which the raw values do not.
 local function press_css(self, action)
   local px, py = Screen.press(action, self.S)
   return (px - self.S.left) / self.S.css, (self.S.top - py) / self.S.css
+end
+
+-- The web's cursor (ClosetView/MirrorView): pointer over every button, the owner's own default
+-- elsewhere over the dialog, which covers the stage.
+local function hover(self, x, y)
+  local L, over = self.L, false
+  if not L then return end
+  if inside(L.close, x, y) then over = true
+  elseif self.mode == "closet" then
+    if inside(L.tabs[1], x, y) or inside(L.tabs[2], x, y) or inside(L.shuffle, x, y) or inside(L.done, x, y) then over = true
+    else
+      for _, b in ipairs(self.bubbles) do
+        local r = b.rect
+        if r and (x - r.x - r.w / 2) ^ 2 + (y - r.y - r.h / 2) ^ 2 <= (r.w / 2) ^ 2 then over = true break end
+      end
+    end
+  else
+    if inside(L.prev, x, y) or inside(L.next, x, y) or inside(L.reflection, x, y) then over = true end
+  end
+  Cursor.over(OWNER, over, Cursor.P.modal)
+end
+
+-- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
+local function focus_probe()
+  if not Session.hooks then return end
+  local f = Cursor.focused()
+  if not f then return probe("TM_FOCUS none") end
+  local r = Cursor.ring()
+  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
 end
 
 function on_input(self, action_id, action)
@@ -437,7 +533,24 @@ function on_input(self, action_id, action)
     end
     return true
   end
-  -- Enter presses what the web focuses on opening: the closet's "Wear this" (done), the mirror's centre reflection.
+  if action_id == TAB and action.pressed then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    Cursor.tab(back)
+    focus_probe()
+    return true
+  end
+  local focused = Cursor.focused()
+  local mine = focused and focused.owner == OWNER
+  if mine and action_id == ENTER and action.pressed then activate_focus(self, focused.id); return true end
+  if mine and action_id == JUMP then
+    -- Space presses a focused button on its release, as the browser does.
+    if action.released and focused.kind == "button" and html5 and html5.run("window.__tmLastKey||''") == " " then
+      activate_focus(self, focused.id)
+    end
+    return true
+  end
+  -- Enter with no stop focused presses what the web focuses on opening: the closet's "Wear this"
+  -- (done), the mirror's centre reflection.
   if action_id == ENTER and action.pressed then
     local r = self.mode == "closet" and self.L.done or self.L.reflection
     tap(self, r.x + r.w / 2, r.y + r.h / 2)
@@ -447,6 +560,7 @@ function on_input(self, action_id, action)
   if action_id ~= nil and action_id ~= PRESS then return true end
   local x, y = press_css(self, action) -- CSS px, y down
   if x == nil then return true end
+  if action_id == nil then hover(self, x, y) end
   if action_id == PRESS and action.pressed then
     local area = self.mode == "closet" and self.L.wheel or self.L.glass
     self.press = { x = x, y = y, t = socket.gettime(), moved = false, swipe = inside(area, x, y) and x > 20 and x < self.W - 20 }
@@ -474,4 +588,9 @@ function on_input(self, action_id, action)
     show(self)
   end
   return true
+end
+
+function final(self)
+  Cursor.release(OWNER)
+  Cursor.stops(OWNER, nil, nil)
 end

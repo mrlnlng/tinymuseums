@@ -21,6 +21,7 @@ local Input = require "lua.hall_input"
 local Owned = require "lua.owned"
 local Amb = require "lua.pondambience"
 local Screen = require "lua.screen"
+local Cursor = require "lua.cursor"
 
 -- room.ts followOutfit + subscribeWallet: the outfit as saved now, with only what the wallet keeps worn.
 local function current_look()
@@ -29,6 +30,10 @@ local function current_look()
 end
 
 local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
+local TAB, JUMP = hash("tab"), hash("jump")
+local RING_LM = { width = 3, offset = 6, color = "fff3c4" }
+local RING_SPOT = { width = 3, offset = 4, color = "fff3c4" }
+local activate_focus, focus_stops, show_cursor
 -- E is its own action: as "enter" it would also reach the guest board's native text field.
 local USE = hash("use")
 -- Up and W are also "jump" in the bindings; here they walk into the scene, so only Space jumps (room.ts moveKeys).
@@ -438,6 +443,57 @@ local function move(self, dt)
   end
 end
 
+-- The pond's buttons over the stage (rooms/pond/room.ts): the landmarks in allLandmarks order,
+-- then every free ripple in spot order, as they are appended to the DOM. Landmarks are Tab stops
+-- only while fully on screen, as the web sets tabIndex; a ripples' one while it is free. Their
+-- :focus-visible outlines: 3 px #fff3c4 at 6 px (landmarks) and 4 px (ripples).
+local function css_rect(self, x, y, w, h)
+  local S = Screen.live()
+  local per = S.css_h / self.view_h
+  local sx, sy = S.css_w / 2 + (x - self.view_x) / self.view_h * S.css_h, S.css_h / 2 - (y - self.view_y) / self.view_h * S.css_h
+  local pw, ph = w * per, h * per
+  return sx - pw / 2, sy - ph / 2, pw, ph
+end
+
+function focus_stops(self)
+  if busy(self) or not self.view_x then Cursor.stops("pond", nil, nil); return end
+  local S = Screen.live()
+  local per = S.css_h / self.view_h
+  local list = {}
+  for _, lm in ipairs(W.LANDMARKS) do
+    local p = W.placement(lm)
+    local sx = S.css_w / 2 + (lm.x - self.view_x) / self.view_h * S.css_h
+    local width = p.width * per
+    local left = sx - width * (lm.kind == "fishmonger" and 0.75 or 0.5)
+    local right = sx + width * 0.5
+    if left >= 0 and right <= S.css_w then
+      local x, y, w, h = css_rect(self, lm.x, p.bottom + p.height / 2, p.width, p.height)
+      list[#list + 1] = { id = "lm:" .. lm.kind, kind = "button", x = x, y = y, w = w, h = h, ring = RING_LM }
+    end
+  end
+  for i, spot in ipairs(W.SPOTS) do
+    if spot_free(self, i) then
+      local x, y, w, h = css_rect(self, spot.water_x, spot.water_y, 1.15, 1.15 * 44 / 120)
+      list[#list + 1] = { id = "spot:" .. i, kind = "button", x = x, y = y, w = w, h = h, ring = RING_SPOT }
+    end
+  end
+  Cursor.stops("pond", 10, #list > 0 and list or nil)
+end
+
+-- The canvas's cursor as the web shows it: grab, grabbing while pressed, pointer over a landmark or
+-- a free ripple. While a panel or the fishing view is up that view owns the cursor.
+function show_cursor(self)
+  local kind
+  if not busy(self) then
+    kind = self.pointer.down and "grabbing" or self.hover and "pointer" or "grab"
+  end
+  if kind ~= self.cursor_kind then
+    self.cursor_kind = kind
+    if kind then Cursor.set("pond", kind, Cursor.P.world) else Cursor.release("pond") end
+    if Session.hooks then probe("TM_CURSOR " .. (kind or "released")) end
+  end
+end
+
 function update(self, dt)
   self.clock = self.clock + dt
   PondNet.update(dt)
@@ -517,6 +573,13 @@ function update(self, dt)
   cx = cx + self.framing
   self.view_x, self.view_y = cx, Camera.center_y(fh)
   self.view_w, self.view_h = vw, fh
+  focus_stops(self)
+  local entered = Cursor.poll("pond")
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == "pond" then activate_focus(self, f.id) end
+  end
+  show_cursor(self)
   Here.camera = { x = cx, y = self.view_y, height = fh }
   go.set_position(vmath.vector3(cx, self.view_y, CAMERA_Z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
@@ -680,6 +743,7 @@ function update(self, dt)
         if through then w:place(through.door.clear_x, 0); self.camera_x = through.door.clear_x; probe(("TM_POND arrive %s %.2f"):format(through.door.id, through.door.clear_x)) end
       elseif a == "door" then for _, lm in ipairs(W.LANDMARKS) do if lm.door and lm.door.id == b2 then leave(self, lm.door) end end
       elseif a == "spot" then fish(self, tonumber(b2))
+      elseif a == "fish" then open_fishing(self, tonumber(b2))
       elseif a == "panel" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then approach(self, lm) end end
       -- Open a panel where the visitor already stands (M2's lab opens Marlow's shop beside him).
       elseif a == "open" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then open_panel(self, lm) end end
@@ -714,16 +778,56 @@ function on_message(self, message_id, message)
 end
 
 function final(self)
+  Cursor.release("pond")
+  Cursor.stops("pond", nil, nil)
   release_spot(self)
   Here.place, Here.covered = nil, nil
   self.figure:delete()
   if self.marlow then self.marlow:delete() end
 end
 
+-- Enter or Space on a focused landmark or ripple: what a click on it does.
+function activate_focus(self, id)
+  local kind, arg = id:match("^(%a+):(.+)$")
+  if kind == "spot" then
+    fish(self, tonumber(arg))
+    return
+  end
+  for _, lm in ipairs(W.LANDMARKS) do
+    if lm.kind == arg then
+      if lm.kind == "exit" then leave(self, lm.door) else approach(self, lm) end
+      return
+    end
+  end
+end
+
+-- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
+local function focus_probe()
+  if not Session.hooks then return end
+  local f = Cursor.focused()
+  if not f then return probe("TM_FOCUS none") end
+  local r = Cursor.ring()
+  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
+end
+
 function on_input(self, action_id, action)
   -- A panel, the fishing view or the gadget menu owns every press: the room must not walk, cast or open
   -- something behind it (P2-10). Not consumed, so the view on top still gets the action.
   if busy(self) then return false end
+  if action_id == TAB and action.pressed then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    Cursor.tab(back)
+    focus_probe()
+    return true
+  end
+  local focused = Cursor.focused()
+  if focused and focused.owner == "pond" then
+    if action_id == ENTER and action.pressed then activate_focus(self, focused.id); return true end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate_focus(self, focused.id) end
+      return true
+    end
+  end
   if action_id == JUMP then
     if action.pressed then self.jump_press = true end
     return

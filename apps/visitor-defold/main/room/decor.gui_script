@@ -20,10 +20,15 @@ local Shared = require "main.room.shared"
 local Room = require "lua.room"
 local Motion = require "lua.motion"
 local Screen = require "lua.screen"
+local Cursor = require "lua.cursor"
 
 local ROOM = "/room#room"
 local AUDIO, QUESTS, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/quests#quests", "bootstrap:/economy#economy"
 local PRESS = hash("press")
+local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
+local OWNER = "room-decor"
+local RING = { width = 2, offset = 2, color = "f7a8c4" }
+local focus_stops, activate_focus
 local DRAG_PX = 6
 local PX = { ui = 32, body = 32, title = 48 }
 -- The bundled Sniglet-Regular.ttf is 4.8% narrower than the Sniglet the web loads, so the letter body
@@ -263,7 +268,7 @@ local function open_letter(self, letter)
   for i, p in ipairs(paras) do counts[i] = lines_of(hash("body"), p, F.body, text_w, BODY_TRACK) end
   local waiting = Letters.unopened_letters(self.progress)
   local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = true, next = #waiting > 0 })
-  self.sheet_layout = L
+  self.sheet_layout, self.sheet_next_rect = L, nil
   if Session.hooks then
     probe(("TM_SHEET title=%.2f/%.2f body=%.2f/%.2f sig=%.2f kicker=%.1f quest=%.1f sizes=%s"):format(
       F.title, LH.title, F.body, LH.body, F.signature, F.kicker, F.quest, table.concat(counts, ",")))
@@ -356,6 +361,7 @@ local function open_letter(self, letter)
     local nt = text(self, "ui", rgb("6b4500"), "sheet", pivot)
     set_text(self, nt, label, F.next, r.x + r.w / 2, r.y + 17, gui.PIVOT_CENTER, origin)
     self.next_btn = nb
+    self.sheet_next_rect = r
     self.next_hit = hit_area(self, r, "sheet", pivot, origin)
     probe(("TM_LETTER next %.0f,%.0f %s"):format(r.x + r.w / 2, r.y + 17, label))
   end
@@ -373,6 +379,7 @@ local function layout_idle(self)
   local label = "DECORATE"
   local tw = 13.6 + 6 + width_of(hash("ui"), label, UI.FONT.enter)
   local L = UI.idle(self.W, self.H, self.safe, tw)
+  self.enter_rect, self.mailbox_rect = L.enter, L.mailbox
   self.enter_x = L.enter.x
   place_picture(self, self.enter, "enter", L.enter)
   if not self.enter_hit then self.enter_hit = hit_area(self, L.enter, "idle") end
@@ -672,7 +679,7 @@ local function build_chips(self)
       local c = text(self, "ui", rgb("8f3556"), "chips", self.chips_clip)
       set_text(self, c, tostring(self.view.balance or 0), 11, bx + 7 + 12 + 3, row.y + boxes[i].h / 2, gui.PIVOT_W, origin)
     end
-    self.chips[i] = { node = hit_area(self, boxes[i], "chips", self.chips_clip, origin), id = t.id }
+    self.chips[i] = { node = hit_area(self, boxes[i], "chips", self.chips_clip, origin), id = t.id, r = boxes[i] }
   end
   self.chips_w = total
   local at = {}
@@ -881,6 +888,7 @@ local function show_broom(self, kind)
   local x = kind == "tidy" and self.W - 86 - self.safe.right - 56 or self.enter_x - 14 - 56
   local y = self.H - 18 - self.safe.bottom - 56
   local r = { x = x, y = y, w = 56, h = 56 }
+  self.broom_rect = r
   local pivot = gui.new_box_node(at(self, x + 28, y + 28 + (kind == "tidy" and 2 or 0)), vmath.vector3(0, 0, 0))
   gui.set_color(pivot, vmath.vector4(1, 1, 1, 0))
   track(self, pivot, "broom")
@@ -970,6 +978,8 @@ local function draw_fx(self)
         if side == "left" then set_text(self, t, digits, 12, r.x + 12 + 5.5 + 3.5, r.y + h / 2, gui.PIVOT_W)
         else set_text(self, t, digits, 12, r.x + w - 12 - 5.5 - 3.5, r.y + h / 2, gui.PIVOT_E) end
         self.edge_btns[side] = hit_area(self, r, "fx")
+        self.edge_rects = self.edge_rects or {}
+        self.edge_rects[side] = r
       end
     end
   end
@@ -1000,6 +1010,7 @@ local function show_toolbar(self, x, y)
   end
   local t = UI.toolbar(x, y)
   self.tool = t
+  self.tool_rects = { body = t, flip = t.flip, away = t.away }
   place_picture(self, self.toolbar, "toolbar", t)
   place_picture(self, self.flip_g, "flip", { x = t.flip.x + 9, y = t.flip.y + 3.5, w = 14, h = 25 })
   place_picture(self, self.away_g, "away", { x = t.away.x + 10.5, y = t.away.y + 3.5, w = 11, h = 25 })
@@ -1339,7 +1350,100 @@ function init(self)
 end
 
 function final(self)
+  Cursor.release(OWNER)
+  Cursor.stops(OWNER, nil, nil)
   if self.letters_started then msg.post(QUESTS, "unsubscribe") end
+end
+
+local function inside(r, x, y)
+  return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+end
+
+-- The decor controls the web has as buttons, in document order: the failed card's sign-in and back,
+-- the letter sheet's close and next, the idle Decorate and LETTERS buttons, the tidy broom, and the
+-- drawer's Undo and Done, its kind chips, its cards, the toolbar's flip/away and the edge pills.
+function focus_stops(self)
+  local list = {}
+  local function add(id, r, kind)
+    if r then list[#list + 1] = { id = id, kind = kind or "button", x = r.x, y = r.y, w = r.w, h = r.h, ring = RING } end
+  end
+  if self.failed then
+    add("fail-signin", self.fail_signin)
+    add("fail-back", self.fail_back, "link")
+  elseif self.sheet_open then
+    local L = self.sheet_layout
+    if L then add("letter-close", L.close) end
+    add("letter-next", self.sheet_next_rect)
+  elseif self.mode == "idle" then
+    add("decorate", self.enter_rect)
+    add("letters", self.mailbox_rect)
+  elseif self.mode == "tidy" then
+    add("broom", self.broom_rect)
+  elseif self.mode == "edit" and self.L then
+    add("undo", self.L.undo)
+    add("done", self.L.done)
+    for _, c in ipairs(self.chips or {}) do add("chip:" .. c.id, c.r) end
+    for i, e in ipairs(self.cards or {}) do add("card:" .. i, e.r) end
+    if self.tool_rects then
+      add("tool-flip", self.tool_rects.flip)
+      add("tool-away", self.tool_rects.away)
+    end
+    for _, side in ipairs({ "left", "right" }) do add("edge-" .. side, self.edge_rects and self.edge_rects[side]) end
+  end
+  self.focus_list = list
+  local modal = self.failed or self.sheet_open
+  Cursor.stops(OWNER, modal and Cursor.P.modal or 10, #list > 0 and list or nil)
+end
+
+function activate_focus(self, id)
+  if id == "fail-signin" then
+    play("click")
+    msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", home = true })
+  elseif id == "fail-back" then
+    play("click"); msg.post(ROOM, "back")
+  elseif id == "letter-close" then
+    hide_sheet(self); play("close")
+  elseif id == "letter-next" then
+    open_letter(self, self.waiting[1] or latest_letter(self))
+  elseif id == "decorate" then
+    play("click"); msg.post(ROOM, "decorate")
+  elseif id == "letters" then
+    if self.progress then open_letter(self, self.waiting[1] or latest_letter(self)) end
+  elseif id == "broom" then
+    if self.broom_kind == "idle" then play("click"); msg.post(ROOM, "tidy")
+    elseif not (self.view and self.view.saving) then msg.post(ROOM, "done") end
+  elseif id == "undo" then
+    if self.view and self.view.can_undo then msg.post(ROOM, "undo") end
+  elseif id == "done" then
+    if self.view and not self.view.saving then play("click"); msg.post(ROOM, "done") end
+  elseif id == "tool-flip" then
+    msg.post(ROOM, "flip")
+  elseif id == "tool-away" then
+    msg.post(ROOM, "away")
+  elseif id == "edge-left" then
+    msg.post(ROOM, "edge", { side = "left" })
+  elseif id == "edge-right" then
+    msg.post(ROOM, "edge", { side = "right" })
+  elseif id:match("^chip:") then
+    local tab = id:sub(6)
+    if tab ~= self.tab then
+      if tab ~= "shop" then stop_trying(self) end
+      self.tab, self.cards_scroll = tab, 0
+      play("select")
+      layout_drawer(self)
+    end
+  elseif id:match("^card:") then
+    local e = self.cards[tonumber(id:sub(6))]
+    local c = e and e.card
+    if not c then return end
+    if c.kind == "new" then msg.post(ROOM, "place", { ref = c.ref })
+    elseif c.kind == "placed" then msg.post(ROOM, "focus", { id = c.id })
+    elseif c.kind == "finish" and not c.current then msg.post(ROOM, "finish", { zone = c.zone, ref = c.ref })
+    elseif c.kind == "shop-finish" then try_on(self, c.ref)
+    elseif c.kind == "shop-prop" and c.buy_box and not self.buying and not c.short then
+      purchase(self, c.item, { name = c.label, where = "All" }, function() msg.post(ROOM, "bought", { ref = c.ref }) end)
+    end
+  end
 end
 
 function update(self, dt)
@@ -1409,6 +1513,12 @@ function update(self, dt)
     self.toast_left = self.toast_left - dt
     if self.toast_left <= 0 then self.toast_left = nil; show_toast(self, nil) end
   end
+  focus_stops(self)
+  local entered = Cursor.poll(OWNER)
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == OWNER then activate_focus(self, f.id) end
+  end
 end
 
 local function uncover(self)
@@ -1467,8 +1577,13 @@ local function press_css(self, action)
   return (gx - self.ox) / self.u, (self.oy - gy) / self.u
 end
 
-local function inside(r, x, y)
-  return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+-- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
+local function focus_probe()
+  if not Session.hooks then return end
+  local f = Cursor.focused()
+  if not f then return probe("TM_FOCUS none") end
+  local r = Cursor.ring()
+  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
 end
 
 function on_input(self, action_id, action)
@@ -1491,6 +1606,33 @@ function on_input(self, action_id, action)
   if self.carrying then
     if action_id == PRESS and action.released then self.carrying = false end
     return false
+  end
+  if action_id == TAB and action.pressed and #(self.focus_list or {}) > 0 then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    Cursor.tab(back)
+    focus_probe()
+    return true
+  end
+  local focused = Cursor.focused()
+  if focused and focused.owner == OWNER then
+    if action_id == ENTER and action.pressed then activate_focus(self, focused.id); return true end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate_focus(self, focused.id) end
+      return true
+    end
+  end
+  if action_id == nil and action.screen_x then
+    -- The web's cursor: pointer over a control; a sheet or the failed card keeps its own default;
+    -- elsewhere the room's canvas shows through (grab).
+    local x, y = press_css(self, action)
+    local over = false
+    for _, s in ipairs(self.focus_list or {}) do
+      if inside(s, x, y) then over = true break end
+    end
+    local modal = self.failed or self.sheet_open
+    if over then Cursor.over(OWNER, true, modal and Cursor.P.modal or Cursor.P.hud)
+    elseif modal then Cursor.over(OWNER, false, Cursor.P.modal)
+    else Cursor.release(OWNER) end
   end
   if self.sheet_open then
     if action_id == PRESS and action.released then

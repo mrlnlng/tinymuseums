@@ -11,9 +11,14 @@ local Site = require "main.site"
 local Session = require "main.session"
 local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
+local Cursor = require "lua.cursor"
 
 local AUDIO, HUD = "bootstrap:/audio#audio", "bootstrap:/hud#hud"
 local PRESS, BACK = hash("press"), hash("back")
+local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
+local OWNER = "hall-arranger"
+local RING = { width = 2, offset = 2, color = "f7a8c4" }
+local focus_stops, activate_focus
 local SIZE = { ui = 32, body = 32, title = 48 }
 local TRACK = { ui = 0.026, body = 0.055, title = 0 } -- as minigames.gui_script measured them
 local function track(font, em) return TRACK[font] + 1.5 * (em or 0) end
@@ -401,6 +406,8 @@ function init(self)
 end
 
 function final(self)
+  Cursor.release(OWNER)
+  Cursor.stops(OWNER, nil, nil)
   if self.open then msg.post(HUD, "cover", { on = false }) end
   Overlays.set("arranger", false)
   clear(self)
@@ -408,10 +415,33 @@ function final(self)
   self.thumbs = nil
 end
 
+-- The arranger's buttons, in the web's document order (MinigameFrame: the scrim, the close button,
+-- then the list rows and Add, then Save draft and Publish; closed, its "Arrange hall" trigger).
+function focus_stops(self)
+  if not self.room then Cursor.stops(OWNER, nil, nil); return end
+  local list = {}
+  for _, h in ipairs(self.hits) do
+    if h.label then list[#list + 1] = { id = h.label, kind = "button", x = h.r.x, y = h.r.y, w = h.r.w, h = h.r.h, ring = RING } end
+  end
+  Cursor.stops(OWNER, self.open and Cursor.P.modal or 10, #list > 0 and list or nil)
+end
+
+function activate_focus(self, id)
+  for _, h in ipairs(self.hits) do
+    if h.label == id then h.fn(); self.dirty = true; return end
+  end
+end
+
 function update(self, dt)
   if self.net then self.net:update(dt) end
   if set_screen(self) then self.dirty = true end
   if self.dirty then draw(self) end
+  focus_stops(self)
+  local entered = Cursor.poll(OWNER)
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == OWNER then activate_focus(self, f.id) end
+  end
 end
 
 local function hit_at(self, x, y)
@@ -422,10 +452,42 @@ local function hit_at(self, x, y)
   end
 end
 
+-- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
+local function focus_probe()
+  if not Session.hooks then return end
+  local f = Cursor.focused()
+  if not f then return probe("TM_FOCUS none") end
+  local r = Cursor.ring()
+  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
+end
+
 function on_input(self, action_id, action)
   if not self.room then return false end
   local gx, gy = Screen.press(action, self.screen)
   local x, y = (gx - self.ox) / self.u, (self.oy - gy) / self.u
+  if action_id == nil and action.screen_x then
+    -- The web's cursor: pointer over any button — the open scrim counts — and the canvas's own when
+    -- the arranger is down and the pointer is elsewhere.
+    local h = hit_at(self, x, y)
+    local over = h and h.label ~= nil
+    if over then Cursor.over(OWNER, true, self.open and Cursor.P.modal or Cursor.P.hud)
+    elseif self.open then Cursor.over(OWNER, false, Cursor.P.modal)
+    else Cursor.release(OWNER) end
+  end
+  if action_id == TAB and action.pressed and self.open then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    Cursor.tab(back)
+    focus_probe()
+    return true
+  end
+  local focused = Cursor.focused()
+  if focused and focused.owner == OWNER then
+    if action_id == ENTER and action.pressed then activate_focus(self, focused.id); return true end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate_focus(self, focused.id) end
+      return true
+    end
+  end
   if not self.open then
     if action_id ~= PRESS then return false end
     local h = hit_at(self, x, y)

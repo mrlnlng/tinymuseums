@@ -4,9 +4,12 @@
 local Atelier = require "lua.atelier"
 local Session = require "main.session"
 local Screen = require "lua.screen"
+local Cursor = require "lua.cursor"
 
 local KEEPS = "#keeps"
-local PRESS = hash("press")
+local PRESS, TAB, ENTER, JUMP = hash("press"), hash("tab"), hash("enter"), hash("jump")
+local OWNER = "atelier-loading"
+local RING = { width = 2, offset = 3, color = "c22252" }
 local TITLE_PX, UI_PX = 48, 32 -- title.font, ui.font sizes
 -- AtelierLoading.tsx: the maroon curtain is up for the room's minLoadingMs (2800) and then fades 0.45 s.
 local HOLD, FADE = 2.8, 0.45
@@ -43,6 +46,23 @@ end
 
 local function rgb(hex, a) return vmath.vector4(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, a or 1) end
 
+-- The error's "Back to the museum" link (Atelier.tsx hall-error Link): the only pressable thing on
+-- the curtain, in its line at the bottom (24 px off it, 16 px type). Cursor and one focus stop.
+local function error_rect(self)
+  return { x = 24, y = self.H - 24 - 10 - 10, w = self.W - 48, h = 20 }
+end
+
+local function back(self)
+  Session.from = "atelier"
+  Session.enter("hall")
+end
+
+local function sync_error(self)
+  if not self.failed then Cursor.stops(OWNER, nil, nil); return end
+  local r = error_rect(self)
+  Cursor.stops(OWNER, Cursor.P.top, { { id = "back", kind = "link", x = r.x, y = r.y, w = r.w, h = r.h, ring = RING } })
+end
+
 function init(self)
   self.S = Screen.live()
   self.W, self.H = self.S.css_w, self.S.css_h
@@ -75,6 +95,12 @@ end
 local EASE = function(p) return p < 0.5 and 2 * p * p or 1 - (-2 * p + 2) ^ 2 / 2 end
 
 function update(self, dt)
+  sync_error(self)
+  local entered = Cursor.poll(OWNER)
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == OWNER then back(self) end
+  end
   self.t = self.t + dt
   if self.gone then return end
   local L, u = self.L, self.L.unit
@@ -131,9 +157,30 @@ end
 -- While it is up the curtain takes every input; on the error, a tap goes back to the museum.
 function on_input(self, action_id, action)
   if self.gone then return false end
-  if self.failed and action_id == PRESS and action.released then
-    Session.from = "atelier"
-    Session.enter("hall")
+  if self.failed then
+    local focused = Cursor.focused()
+    if focused and focused.owner == OWNER then
+      if action_id == ENTER and action.pressed then back(self); return true end
+      if action_id == JUMP then
+        if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then back(self) end
+        return true
+      end
+    end
+    if action_id == nil and action.screen_x then
+      local gx, gy = Screen.press(action)
+      local x, y = (gx - self.S.left) / self.S.css, (self.S.top - gy) / self.S.css
+      local r = error_rect(self)
+      Cursor.over(OWNER, x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h, Cursor.P.top)
+    elseif action_id == PRESS and action.released then
+      back(self)
+    end
+  elseif action_id == nil and not self.failed then
+    Cursor.release(OWNER)
   end
   return true
+end
+
+function final(self)
+  Cursor.release(OWNER)
+  Cursor.stops(OWNER, nil, nil)
 end

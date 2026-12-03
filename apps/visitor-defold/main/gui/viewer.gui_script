@@ -145,7 +145,27 @@ end
 -- Everything the web's `!piece` branch hides while the wall loads (title, stage, plaque, arrows, rope,
 -- column, actions); the backdrop and close stay.
 local function set_content(self, on)
+  -- layout() re-enables the column, the rope and the action buttons from the piece's own shape/links;
+  -- it must not undo this while the dialog is still waiting on its picture (H2-32).
+  self.content_on = on
   for _, n in ipairs(self.content) do gui.set_enabled(n, on) end
+end
+
+-- Lines a greedy wrap puts `text` on, as the web's .wt-plaque p wraps it. resource.get_text_metrics'
+-- height is not the CSS line-box height: its leading option does not shorten the advance (the viewer
+-- body face carries emoji metrics), so a short plaque text measured as tall as the plaque and showed
+-- the "more" arrow on a piece that fits (NEW 6). Count the lines and use line-height 1.4 instead.
+local function wrap_lines(text, width, measure)
+  local lines = 0
+  for para in ((text or "") .. "\n"):gmatch("(.-)\n") do
+    lines = lines + 1
+    local cur = nil
+    for word in para:gmatch("%S+") do
+      local cand = cur and (cur .. " " .. word) or word
+      if cur and measure(cand) > width then lines = lines + 1; cur = word else cur = cand end
+    end
+  end
+  return lines
 end
 
 local function release_texture(self, slot)
@@ -259,25 +279,32 @@ local function layout(self)
   self.close_rect = L.close
   place(self, self.close, L.close)
   publish_close(self)
-  gui.set_enabled(self.column, L.column ~= nil)
+  -- The column, the rope and the buttons belong to the piece, so layout() must not turn them back on
+  -- while set_content() is holding the dialog on its loading line.
+  local shown = self.content_on ~= false
+  gui.set_enabled(self.column, shown and L.column ~= nil)
   if L.column then place(self, self.column, L.column) end
   -- .wt-rope: the wide frame's velvet rope (::before, 80.37% of the rope's width, aspect 1.2427).
   local rr = L.rope
   local rw = rr.w * 0.8037
   local wide = p.aspect > 1
-  gui.set_enabled(self.rope, wide)
+  gui.set_enabled(self.rope, shown and wide)
   if wide then place(self, self.rope, { x = rr.x + (rr.w - rw) / 2, y = rr.y, w = rw, h = rw / 1.2427 }) end
   -- The plaque's text scrolls inside a clipping box (.wt-plaque p overflow-y: auto).
   place(self, self.clip, L.text)
   local b = L.body_font / BODY_PX
   gui.set_scale(self.body, vmath.vector3(b, b, 1))
   gui.set_size(self.body, vmath.vector3(L.text.w / b, 0, 0))
-  self.body_h = text_height(self.body) * b
+  local measure_body = function(s) return resource.get_text_metrics(gui.get_font_resource("viewer-body"), s, {}).width end
+  local body_lines = wrap_lines(gui.get_text(self.body), L.text.w / b, measure_body)
+  self.body_lines = body_lines
+  self.body_h = body_lines * 1.4 * L.body_font
   self.scroll = math.max(0, math.min(self.scroll or 0, self.body_h - L.text.h))
   -- Short text sits in the middle of the plaque (place-items: center); long text starts at the top.
   local y = self.body_h <= L.text.h and -(L.text.h - self.body_h) / 2 or self.scroll
   gui.set_position(self.body, vmath.vector3(L.text.w / 2, y, 0))
-  gui.set_enabled(self.more, self.body_h - L.text.h - self.scroll > 2)
+  local more_on = self.body_h - L.text.h - self.scroll > 2
+  gui.set_enabled(self.more, shown and more_on)
   local mw = math.max(16, math.min(0.054 * self.W, 27))
   place(self, self.more, { x = L.plaque.x + L.plaque.w * (1 - 0.095) - mw, y = L.plaque.y + L.plaque.h * 0.95 - mw * 55 / 81, w = mw, h = mw * 55 / 81 })
   -- .wt-actions: centred in the content box, 10 px apart; each button pulses to 103.5% (button-pulse).
@@ -287,7 +314,7 @@ local function layout(self)
     ("next:%.1f,%.1f,%.1f,%.1f"):format(L.next.x, L.next.y, L.next.w, L.next.h) }
   for i, b in ipairs(self.buttons) do
     local on = i <= #self.links
-    gui.set_enabled(b.group, on)
+    gui.set_enabled(b.group, shown and on)
     if on then
       local r = { x = bx, y = L.actions_y, w = widths[i], h = bs.h }
       b.rect = r
@@ -322,6 +349,13 @@ local function layout(self)
     probe(("TM_VIEWER hits frame=%.1f,%.1f,%.1f,%.1f plaque=%.1f,%.1f,%.1f,%.1f column=%d %s"):format(
       L.frame.x, L.frame.y, L.frame.w, L.frame.h, L.plaque.x, L.plaque.y, L.plaque.w, L.plaque.h,
       L.column and 1 or 0, table.concat(hits, " ")))
+    -- While the dialog waits on its picture the web shows only the loading line and the close: the
+    -- column, the rope and the action buttons must be off (H2-32).
+    local chrome = (gui.is_enabled(self.column) and 1 or 0) .. (gui.is_enabled(self.rope) and 1 or 0)
+      .. (gui.is_enabled(self.buttons[1].group) and 1 or 0)
+    probe(("TM_VIEWER body lines=%d body_h=%.2f text_h=%.2f scroll=%.2f more=%s awaiting=%s loading=%s chrome=%s"):format(
+      self.body_lines, self.body_h, L.text.h, self.scroll, tostring(more_on), tostring(self.awaiting_image),
+      tostring(self.loading), chrome))
   end
 end
 
@@ -413,17 +447,10 @@ local function reveal_content(self)
   if Session.hooks then probe("TM_VIEWER content ready") end
 end
 
-local function show_image(self, gen, body, slot)
+-- Upload one decoded image into the slot's GUI texture and enable its frame/shadows. Shared by the
+-- ordinary http answer, a bundled work and a picture the prefetch already decoded (NEW 9).
+local function upload_image(self, gen, img, slot)
   if gen ~= self.gen then return end
-  if not body then
-    if self.awaiting_image then reveal_content(self) end
-    return probe("TM_VIEWER image failed")
-  end
-  local img = image.load(body, { premultiply_alpha = true })
-  if not img then
-    if self.awaiting_image then reveal_content(self) end
-    return probe("TM_VIEWER image failed")
-  end
   release_texture(self, slot)
   local name = "piece-" .. gen .. "-" .. slot
   local ok = gui.new_texture(name, img.width, img.height, img.type, img.buffer, false)
@@ -441,17 +468,36 @@ local function show_image(self, gen, body, slot)
   if self.awaiting_image then reveal_content(self) end
 end
 
+local function show_image(self, gen, body, slot)
+  if gen ~= self.gen then return end
+  if not body then
+    if self.awaiting_image then reveal_content(self) end
+    return probe("TM_VIEWER image failed")
+  end
+  local img = image.load(body, { premultiply_alpha = true })
+  if not img then
+    if self.awaiting_image then reveal_content(self) end
+    return probe("TM_VIEWER image failed")
+  end
+  upload_image(self, gen, img, slot)
+end
+
 -- A request the viewer started but no longer needs (the wall or a picture) is cancelled on close: a
 -- prefetch to a piece the fixture server does not have otherwise becomes a late 404 after the dialog.
 local function cancel_requests(self)
   for url in pairs(self.prefetches or {}) do pcall(http.cancel, url) end
   self.prefetches = {}
   if self.image_url then pcall(http.cancel, self.image_url); self.image_url = nil end
+  for url, img in pairs(self.preloaded or {}) do
+    if image.release then pcall(image.release, img) end
+    self.preloaded[url] = nil
+  end
 end
 
--- Walkthrough.tsx:130: the pieces either side, next then previous, wrapping. They are fetched now so the
--- next step's picture is already in the browser's cache (native has no shared cache, but the request is
--- harmless and the same count/direction).
+-- Walkthrough.tsx:130: the pieces either side, next then previous, wrapping. The web keeps them in the
+-- browser's image cache, so next swaps the picture in the same frame. Native has no shared cache: keep
+-- the decoded image here so a step can upload the neighbour before its slide starts instead of sliding
+-- into an empty frame (NEW 9).
 local function prefetch(self)
   if not (self.wall and self.index and #self.wall > 1) then return end
   local ids = {}
@@ -460,9 +506,16 @@ local function prefetch(self)
     -- An artist's wall serves framePngUrls; the atelier's fixed works (A2-10) carry their own url.
     local url = p and (p.url or (type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"])))
     url = Site.media_url(url, self.base)
-    if url then
-      http.request(url, "GET", function() end)
+    if url and not self.preloaded[url] then
+      local gen = self.gen
       self.prefetches[url] = true
+      http.request(url, "GET", function(_, _, r)
+        self.prefetches[url] = nil
+        if gen ~= self.gen or not self.open or r.status ~= 200 or not r.response then return end
+        if self.preloaded[url] then return end
+        local img = image.load(r.response, { premultiply_alpha = true })
+        if img then self.preloaded[url] = img end
+      end)
       ids[#ids + 1] = p.id
     end
   end
@@ -558,13 +611,25 @@ local function show(self, p, dir)
   if p.url then
     local slot = self.slot
     local url = Site.media_url(p.url, self.base)
-    self.image_url = url
-    http.request(url, "GET", function(_, _, r)
-      if self.image_url == url then self.image_url = nil end
-      show_image(self, gen, r.status == 200 and r.response or nil, slot)
-    end)
+    local pre = self.preloaded and self.preloaded[url]
+    if pre then
+      -- The prefetch decoded this neighbour after the previous piece appeared: upload it before the
+      -- slide, as the web's image cache has it (NEW 9).
+      self.preloaded[url] = nil
+      upload_image(self, gen, pre, slot)
+      if image.release then pcall(image.release, pre) end
+    else
+      self.image_url = url
+      http.request(url, "GET", function(_, _, r)
+        if self.image_url == url then self.image_url = nil end
+        show_image(self, gen, r.status == 200 and r.response or nil, slot)
+      end)
+    end
   end
   if slide then
+    -- 1 when the neighbour's picture is already uploaded (the prefetch), so the slide starts on a
+    -- painted frame like the web's cached image; 0 means the old build's empty stage (NEW 9).
+    if Session.hooks then probe(("TM_VIEWER slide ready=%d"):format(self.textures[self.slot] and 1 or 0)) end
     self.old_slot = old_slot
     slide_in(self, old_slot, dir, gen)
   else
@@ -760,9 +825,15 @@ function init(self)
   self.textures = {}
   self.walls = {}
   self.prefetches = {}
+  self.preloaded = {}
   self.slot = 1
   -- The sheet holds every node in CSS pixels: one local unit is one CSS pixel (Screen.css at layout).
+  -- A node with no texture draws the engine's white placeholder quad at its pivot when it repaints,
+  -- which showed as a white rounded square over the close X at the canvas corner (NEW 3). A zero-size
+  -- box with one transparent texel draws nothing and carries the same transform/alpha for its children.
+  gui.new_texture("viewer-sheet-blank", 1, 1, "rgba", "\0\0\0\0")
   self.sheet = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  gui.set_texture(self.sheet, "viewer-sheet-blank")
   gui.set_pivot(self.sheet, gui.PIVOT_NW)
   gui.set_inherit_alpha(self.sheet, true)
   self.backdrop = box(self, "backdrop", "viewer-backdrop")

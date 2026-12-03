@@ -10,3 +10,63 @@ images {
 images {
   image: "/assets/characters/otter/marlow_rod.png"
 }
+images {
+  image: "/assets/pond/angler-otter.png"
+}
+images {
+  image: "/assets/characters/otter/kiki_body.png"
+}
+images {
+  image: "/assets/characters/otter/costume_kiki__bow.png"
+}
+images {
+  image: "/assets/characters/otter/blue-floral_body.png"
+}
+images {
+  image: "/assets/characters/otter/gold-sequin_body.png"
+}
+images {
+  image: "/assets/characters/otter/gold-cape_body.png"
+}
+images {
+  image: "/assets/characters/otter/gold-cape_cape.png"
+}
+images {
+  image: "/assets/characters/otter/costume_tutu__skirt_m.png"
+}
+images {
+  image: "/assets/characters/otter/costume_tutu__top_m.png"
+}
+images {
+  image: "/assets/characters/otter/costume_cardigan__body_m.png"
+}
+images {
+  image: "/assets/characters/otter/costume_cardigan__sleeve_L_m.png"
+}
+images {
+  image: "/assets/characters/otter/costume_cardigan__sleeve_R_m.png"
+}
+images {
+  image: "/assets/characters/otter/hibiscus-blue_bow.png"
+}
+images {
+  image: "/assets/characters/otter/hibiscus-pink_bow.png"
+}
+images {
+  image: "/assets/characters/otter/hibiscus-yellow_bow.png"
+}
+images {
+  image: "/assets/characters/otter/blue-cap_bow.png"
+}
+images {
+  image: "/assets/characters/otter/daisy-clip_bow.png"
+}
+images {
+  image: "/assets/characters/otter/flower-crown_bow.png"
+}
+images {
+  image: "/assets/characters/otter/otter_arm_L.png"
+}
+images {
+  image: "/assets/characters/otter/otter_arm_R.png"
+}

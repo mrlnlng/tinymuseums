@@ -14,6 +14,7 @@ import { bootstrap, hallPage } from './fixture-hall.mjs'
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-pond-3')
+const t0 = Date.now()
 await mkdir(out, { recursive: true })
 const VPS = {
   d1080: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
@@ -27,8 +28,11 @@ const base = () => ({ pearls: 230, bait: { worm: 0, shrimp: 3, berry: 0, cupcake
 const CATCH = { id: 'c-gold', species: 'blobfish', tier: 'legendary', variant: 'golden', sizeCm: 9.4, trophy: true, pearls: 60,
   breakdown: { base: 40, size: 1.1, variant: 5, streak: 1.25 }, isNewSpecies: true, isNewVariant: true, personalBest: true }
 let pond = base(), ticket = null, castAt = 0
-let lookKind = 'bunny'
-const lookDoc = (kind) => ({ version: 3, doc: { character: { v: kind, at: 5 }, costume: { v: null, at: 5 }, bow: { v: null, at: 5 }, top: { v: null, at: 5 } } })
+let lookKind = 'bunny', lookDress = null
+// P2-3: a lost report the server answers slowly, so its request is still in flight when the view is idle.
+let lostDelay = 0
+const lookDoc = (kind, dress) => ({ version: 3, doc: { character: { v: kind, at: 5 },
+  costume: { v: dress?.costume ?? null, at: 5 }, bow: { v: dress?.bow ?? null, at: 5 }, top: { v: dress?.top ?? null, at: 5 } } })
 const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 const reel = { catch: CATCH, treasure: null, special: null, keepsake: null, wagerWon: null, chainPaid: null, trophyCollected: false }
 async function route(req, res, path) {
@@ -38,8 +42,9 @@ async function route(req, res, path) {
   if (path === '/api/bootstrap') return res.writeHead(200, { 'content-type': 'application/json' }).end(bootstrap())
   if (path === '/api/hall') return res.writeHead(200, { 'content-type': 'application/json' }).end(hallPage(req.url))
   if (path === '/api/me') return json(res, 200, { member: { id: 'm-1', email: 'a@b.c' } })
-  if (path === '/api/me/slots') return json(res, 200, { slots: { outfit: lookDoc(lookKind) } })
-  if (path === '/api/wallet') return json(res, 200, { balance: 5, items: ['character:cat', 'character:otter', 'character:bruce'], bait: {}, today: {} })
+  if (path === '/api/me/slots') return json(res, 200, { slots: { outfit: lookDoc(lookKind, lookDress) } })
+  if (path === '/api/wallet') return json(res, 200, { balance: 5, items: ['character:cat', 'character:otter', 'character:bruce',
+    'costume:kiki', 'costume:cardigan-red', 'bow:flower-crown'], bait: {}, today: {} })
   if (path === '/api/events') return res.writeHead(204).end()
   if (path === '/api/pond/state') return json(res, 200, pond)
   if (path === '/api/pond/cast') {
@@ -50,8 +55,11 @@ async function route(req, res, path) {
     if (!body || body.ticket !== ticket) return json(res, 400, { error: 'used_ticket' })
     // The real route refuses a report sooner than 1.9 s after the cast reply.
     if (Date.now() - castAt < 1900) return json(res, 400, { error: 'too_soon' })
+    const lost = !body.landed
     ticket = null
-    return json(res, 200, { ...reel, state: pond })
+    // A slow server answer leaves the lost report in flight while the view is already idle (P2-3).
+    if (lost && lostDelay) await new Promise((ok) => setTimeout(ok, lostDelay))
+    return json(res, 200, lost ? { lost: true, state: pond } : { ...reel, state: pond })
   }
   if (path.startsWith('/api/')) return req.method === 'GET' ? res.writeHead(404).end() : json(res, 403, { error: 'forbidden' })
   try {
@@ -84,7 +92,7 @@ async function sample(file, rect, kind) {
   const { width, height } = await img.metadata()
   const r = clampRect(rect, width, height)
   const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
-  let n = 0, sr = 0, sg = 0, sb = 0, teal = 0, blue = 0, gold = 0
+  let n = 0, sr = 0, sg = 0, sb = 0, teal = 0, blue = 0, gold = 0, purple = 0
   for (let y = Math.floor(r.y); y < Math.floor(r.y + r.h); y++) {
     for (let x = Math.floor(r.x); x < Math.floor(r.x + r.w); x++) {
       const at = (y * info.width + x) * info.channels
@@ -93,9 +101,11 @@ async function sample(file, rect, kind) {
       if (G >= 90 && B >= 90 && Math.abs(G - B) <= 30 && R < G - 20) teal++
       if (B > G + 15 && G > R + 15 && B > 105) blue++
       if (R > 170 && G > 85 && G < 200 && B < 125) gold++
+      // The kiki dress's plum: blue clearly over green, not the cardigan's red or the otter's brown.
+      if (B > G + 12 && B > 45 && B > R - 30) purple++
     }
   }
-  return { n, r: sr / n, g: sg / n, b: sb / n, teal, blue, gold, ...r, iw: info.width, ih: info.height }
+  return { n, r: sr / n, g: sg / n, b: sb / n, teal, blue, gold, purple, ...r, iw: info.width, ih: info.height }
 }
 const lum = (p) => 0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b
 
@@ -105,7 +115,14 @@ for (const [vp, opt] of Object.entries(VPS)) {
   const ctx = await browser.newContext(opt)
   const page = await ctx.newPage()
   const lines = []
-  page.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_')) { lines.push(t); if (process.env.DEBUG && /marlow pin/.test(t)) console.log('  ' + t) } })
+  page.on('console', (m) => {
+    const t = m.text().trim()
+    if (t.startsWith('TM_')) {
+      lines.push(t)
+      if (process.env.DEBUG && /marlow pin/.test(t)) console.log('  ' + t)
+      if (process.env.FISH_LOG && t.startsWith('TM_FISH')) console.log(`  ${((Date.now() - t0) / 1000).toFixed(2)} ${t}`)
+    }
+  })
   page.on('pageerror', (e) => lines.push('PAGEERROR ' + String(e)))
   const isTouch = Boolean(opt.hasTouch)
   const cdp = isTouch ? await ctx.newCDPSession(page) : null
@@ -132,6 +149,9 @@ for (const [vp, opt] of Object.entries(VPS)) {
   const down = async (x, y) => {
     if (isTouch) await touch('touchStart', x, y)
     else { await page.mouse.move(x, y); await page.mouse.down() }
+    // Let the engine sample the press before the release, as a real tap does: a 70 ms hold alone can sit
+    // inside one frame on a loaded host, and the shell then holds/replays the release (P2-3 labs).
+    await frames(1)
     await page.waitForTimeout(70)
   }
   const up = async (x, y) => {
@@ -142,6 +162,8 @@ for (const [vp, opt] of Object.entries(VPS)) {
   }
   const tap = async (x, y) => { await down(x, y); await up(x, y) }
   lookKind = vp === 'se' ? 'cat' : vp === 'ph' ? 'otter' : 'bunny'
+  lookDress = null
+  lostDelay = 0
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(12000)
   await page.evaluate(() => { window.__tmRoom = 'pond' })
@@ -206,6 +228,39 @@ for (const [vp, opt] of Object.entries(VPS)) {
     check(lum(sPx) < lum(cPx) - 12, `${vp}: the angler's floor shadow is drawn (shadow luma ${lum(sPx).toFixed(1)} vs grass ${lum(cPx).toFixed(1)})`)
   }
 
+  // P2-3: a single real tap after a missed bite starts the next cast. The fixture answers the lost
+  // report slowly (3.5 s), so a request still in flight must not swallow the tap once the view is idle.
+  lostDelay = 3500
+  const from = lines.length
+  await page.waitForTimeout(300)
+  await tap(W / 2, H * 0.45)
+  check(await waitLine((l) => l.startsWith('TM_FISH phase charging'), 5000, from), `${vp}: a single tap starts the cast meter`)
+  await page.waitForTimeout(150)
+  await tap(W / 2, H * 0.45)
+  check(await waitLine('TM_FISH cast ', 8000, from), `${vp}: the second tap casts`)
+  check(await waitLine('TM_FISH armed', 12000, from), `${vp}: the cast is armed`)
+  const missBite = await waitLine((l) => l === 'TM_FISH bite' || l.startsWith('TM_FISH lost'), 20000, from)
+  check(missBite === 'TM_FISH bite', `${vp}: the missed-bite cast bites (${missBite})`)
+  const missLost = await waitLine('TM_FISH lost', 12000, from)
+  check(Boolean(missLost), `${vp}: the bite is deliberately missed (${missLost})`)
+  // Only idles after the lost line count: an idle probe emitted between `from` and the first tap must
+  // not stand in for the post-lost reset (that made the retry tap land during the lost animation).
+  const idleFrom = lines.length
+  check(await waitLine('TM_FISH phase idle', 15000, idleFrom), `${vp}: the view returns to idle after the miss`)
+  await page.waitForTimeout(500)
+  const retry = lines.length
+  await tap(W / 2, H * 0.45)
+  check(await waitLine((l) => l.startsWith('TM_FISH phase charging'), 3000, retry),
+    `${vp}: a single tap after a missed bite starts the cast meter (P2-3)`)
+  lostDelay = 0
+  // Back to a clean idle view for the golden catch.
+  await page.keyboard.down('Escape'); await page.waitForTimeout(180); await page.keyboard.up('Escape')
+  await waitLine('TM_FISH closed', 10000)
+  await page.evaluate(() => { window.__tmPond = 'spot 1' })
+  check(await waitLine('TM_FISH open', 20000), `${vp}: the view reopens for the golden catch`)
+  lines.length = 0
+  await page.waitForTimeout(1200)
+
   // P2-7: a golden trophy catch. Quick taps cast; a held touch hooks the bite.
   await page.waitForTimeout(500)
   await tap(W / 2, H * 0.45)
@@ -247,6 +302,58 @@ for (const [vp, opt] of Object.entries(VPS)) {
     const px = await sample(join(out, `reveal-settled-${vp}.png`), lastFish)
     check(px.g > 105 && px.b < 105, `${vp}: the settled fish is still golden (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
   }
+
+  // P2-9: an otter's equipped costume, bow and top are drawn over the baked angler at this size. The same
+  // dressed otter opens at all three viewports, so the layer rects are checked scaled to each window.
+  lookKind = 'otter'
+  lookDress = { costume: 'kiki', bow: 'flower-crown', top: 'cardigan-red' }
+  const beforeReload = lines.length
+  await page.reload()
+  check(await waitLine('TM_ROOM enter hall', 40000, beforeReload), `${vp}: the hall reloads for the dressed otter`)
+  lines.length = 0
+  await page.evaluate(() => { window.__tmRoom = 'pond' })
+  check(await waitLine('TM_POND loaded', 40000), `${vp}: the pond reloads for the dressed otter`)
+  await page.waitForTimeout(1200)
+  await page.evaluate(() => { window.__tmPond = 'spot 1' })
+  check(await waitLine('TM_FISH open', 20000), `${vp}: the dressed otter opens the fishing view`)
+  const layers = await waitLine('TM_FISH angler_layers', 20000)
+  check(Boolean(layers), `${vp}: the angler layer probe is present`)
+  if (layers) {
+    const m = /kind=(\S+) costume=(\S+) bow=(\S+) top=(\S+) hat=(\S+) n=(\d+) layers=(\S+) first=(\S+) rect=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/.exec(layers)
+    check(m?.[1] === 'otter', `${vp}: the dressed angler is an otter (${m?.[1]})`)
+    check(m?.[2] === 'kiki' && m?.[3] === 'flower-crown' && m?.[4] === 'cardigan-red',
+      `${vp}: the room sent costume=${m?.[2]} bow=${m?.[3]} top=${m?.[4]}`)
+    check(m?.[5] === 'false', `${vp}: a costume hides the pond hat (hat=${m?.[5]})`)
+    check(Number(m?.[6]) === 7, `${vp}: seven otter costume layers are drawn (${m?.[6]}: ${m?.[7]})`)
+    check(/costume_kiki__body__under_top/.test(m?.[7] ?? '') && /costume_cardigan__body_cardigan-red/.test(m?.[7] ?? '') &&
+      /costume_flower-crown_bow/.test(m?.[7] ?? ''), `${vp}: the dress, top and bow layers are in the plan`)
+  }
+  const layerRects = [...new Map(lines.filter((l) => l.startsWith('TM_FISH angler_layer ')).map((l) => {
+    const r = /^TM_FISH angler_layer (\S+) (\S+) (-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)/.exec(l)
+    return r && { node: r[1], image: r[2], x: +r[3], y: +r[4], w: +r[5], h: +r[6] }
+  }).filter(Boolean).map((r) => [r.node, r])).values()]
+  check(layerRects.length === 7, `${vp}: seven layer rects are reported (${layerRects.length})`)
+  await shot('angler-costume')
+  const shotFile = join(out, `angler-costume-${vp}.png`)
+  const centre = (r) => ({ x: r.x + r.w * 0.3, y: r.y + r.h * 0.3, w: r.w * 0.4, h: r.h * 0.4 })
+  const dress = layerRects.find((r) => r.image === 'kiki_body')
+  const top = layerRects.find((r) => r.image === 'costume_cardigan__body_m')
+  const bow = layerRects.find((r) => r.image === 'flower-crown_bow')
+  if (dress) {
+    // The dress is under the cardigan (the web's under-top rule): count its plum pixels across the whole
+    // layer rect instead of averaging, which the cardigan could dominate.
+    const px = await sample(shotFile, { x: dress.x, y: dress.y, w: dress.w, h: dress.h })
+    check(px.purple >= 30, `${vp}: the kiki dress is drawn (purple pixels ${px.purple}, mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
+  } else check(false, `${vp}: the kiki dress layer rect is reported`)
+  if (top) {
+    const px = await sample(shotFile, centre(top))
+    check(px.r > px.g + 40 && px.r > px.b + 40, `${vp}: the cardigan top is drawn (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
+  } else check(false, `${vp}: the cardigan layer rect is reported`)
+  if (bow) {
+    // The crown is a garland with gaps; count its gold flowers across the whole layer instead of a mean.
+    const px = await sample(shotFile, { x: bow.x, y: bow.y, w: bow.w, h: bow.h })
+    check(px.gold >= 5, `${vp}: the flower-crown bow is drawn (gold pixels ${px.gold}, mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
+  } else check(false, `${vp}: the flower-crown bow rect is reported`)
   await ctx.close()
 }
 await browser.close()

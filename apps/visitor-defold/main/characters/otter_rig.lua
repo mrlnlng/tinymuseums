@@ -40,6 +40,31 @@ return {
     { name = "marlow_rod", image = "marlow_rod", bone = "arm_L", x = -0.590894873002676, y = -0.19497704699429788, z = 1.5873414302257204e-8, knot = { -0.590894873002676, -0.19497704699429788, 1.5873414302257204e-8 }, chain = { "arm_L", "chest", "hips", "root" }, q = { -0.9570919871330297, 0.28978425264358665, 1.2855362330530382e-8, -3.892283837639111e-9 }, w = 0.28300021023893174, h = 1.3400001169044637, order = 12 },
     { name = "marlow_hat", image = "marlow_hat", bone = "head", x = 0.021517258178752295, y = 0.7718999893220029, z = 4.213950854523128e-9, knot = { 0.021517258178752295, 0.7718999893220029, 4.213950854523128e-9 }, chain = { "head", "chest", "hips", "root" }, q = { -0.03502312675118476, 0.9993865489959718, -3.4294746110329002e-9, 9.786020636039763e-8 }, w = 1.1330000672715528, h = 0.7430000441154222, order = 12 },
   },
+  -- The fishing view draws the angler as a baked standing frame (assets/pond/angler-<kind>.png), so its
+  -- costume pieces are drawn over it as flat sprites. These are each costume part's rest-pose rectangle
+  -- in the otter's 1640x2180 layer canvas (x/y = centre, rot = the image's turn on screen, positive is
+  -- clockwise), measured from the rig's own vertices and UVs; main/characters/otter.atlas holds the PNGs.
+  layers = {
+    ["costume_blue-cap_bow"] = { image = "blue-cap_bow", x = 831, y = 708, w = 758, h = 532, rot = 0 },
+    ["costume_blue-floral_body"] = { image = "blue-floral_body", x = 979, y = 1594.5, w = 1032, h = 785, rot = 0 },
+    ["costume_cardigan__body_cardigan-red"] = { image = "costume_cardigan__body_m", x = 903.4, y = 1518, w = 910, h = 638.9, rot = 0 },
+    ["costume_cardigan__sleeve_L_cardigan-red"] = { image = "costume_cardigan__sleeve_L_m", x = 508.6, y = 1530.5, w = 343.4, h = 299.6, rot = 0 },
+    ["costume_cardigan__sleeve_R_cardigan-red"] = { image = "costume_cardigan__sleeve_R_m", x = 1289.6, y = 1351, w = 342.4, h = 327.1, rot = 0 },
+    ["costume_daisy-clip_bow"] = { image = "daisy-clip_bow", x = 267, y = 918.5, w = 374, h = 263, rot = 0 },
+    ["costume_flower-crown_bow"] = { image = "flower-crown_bow", x = 790.1, y = 714, w = 642.6, h = 337.4, rot = 0 },
+    ["costume_gold-cape_body"] = { image = "gold-cape_body", x = 951, y = 1579, w = 948, h = 870, rot = 0 },
+    ["costume_gold-cape_cape"] = { image = "gold-cape_cape", x = 932, y = 1520.5, w = 1026, h = 651, rot = 0 },
+    ["costume_gold-sequin_body"] = { image = "gold-sequin_body", x = 951, y = 1579, w = 948, h = 870, rot = 0 },
+    ["costume_hibiscus-blue_bow"] = { image = "hibiscus-blue_bow", x = 267, y = 918, w = 286, h = 298, rot = 0 },
+    ["costume_hibiscus-pink_bow"] = { image = "hibiscus-pink_bow", x = 267, y = 918, w = 286, h = 298, rot = 0 },
+    ["costume_hibiscus-yellow_bow"] = { image = "hibiscus-yellow_bow", x = 267, y = 918, w = 286, h = 298, rot = 0 },
+    ["costume_kiki__body"] = { image = "kiki_body", x = 922.2, y = 1511.6, w = 964.2, h = 869.8, rot = -5.84 },
+    ["costume_kiki__bow"] = { image = "costume_kiki__bow", x = 756, y = 649, w = 634.9, h = 488.4, rot = 0 },
+    ["costume_tutu__skirt"] = { image = "costume_tutu__skirt_m", x = 848.1, y = 1714.7, w = 1321.7, h = 498.2, rot = 0 },
+    ["costume_tutu__top"] = { image = "costume_tutu__top_m", x = 925.9, y = 1473.3, w = 789.8, h = 596.4, rot = 0 },
+    ["otter_arm_L_kiki"] = { image = "otter_arm_L", x = 502.5, y = 1590.5, w = 293, h = 361, rot = 0 },
+    ["otter_arm_R_kiki"] = { image = "otter_arm_R", x = 1301.5, y = 1367.5, w = 385, h = 337, rot = 0 },
+  },
   feet = {
     { bone = "leg_L", x = -6.839333890895638e-9, y = 0.39012818319652975, z = -1.7856860100236248e-16, rest_y = -0.956 },
     { bone = "leg_R", x = 3.9521123518238e-7, y = 0.3557259501711907, z = 1.3158887768706149e-14, rest_y = -0.922 },

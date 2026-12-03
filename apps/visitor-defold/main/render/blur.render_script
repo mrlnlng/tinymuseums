@@ -236,22 +236,27 @@ local function draw_gui_pass(self, state, predicate, stencil)
     if stencil then render.disable_state(graphics.STATE_STENCIL_TEST) end
 end
 
--- The default GUI pass: the chrome (blurred by a close-up) and the crisp close-up controls on top.
+-- The default GUI pass: the chrome (blurred by a close-up), the crisp close-up controls, then the
+-- scenes the web stacks above a close-up (the coin toast z 55, the sheets z 60, the turn prompt
+-- z 3000 -- all above .closet-view's z 40) and the debug text.
 local function draw_gui(self, state)
     draw_gui_pass(self, state, self.predicates.gui, true)
     draw_gui_pass(self, state, self.predicates.gui_front, true)
+    draw_gui_pass(self, state, self.predicates.gui_over, true)
     render.draw(self.predicates.debug_text, state.cameras.camera_gui.options)
     render.disable_state(graphics.STATE_BLEND)
 end
 
--- The chrome alone, into whatever target is bound: the off-screen one under a blurred close-up.
+-- The chrome alone, into whatever target is bound: the off-screen one under a blurred close-up. The
+-- target has a stencil buffer now, so the minimap's CLIPPING_MODE_STENCIL window clips there too.
 local function draw_gui_back(self, state)
-    draw_gui_pass(self, state, self.predicates.gui, false)
+    draw_gui_pass(self, state, self.predicates.gui, true)
 end
 
--- The close-up's controls alone, sharp over the blurred backdrop.
+-- The close-up's controls and the scenes above them, sharp over the blurred backdrop.
 local function draw_gui_front(self, state)
     draw_gui_pass(self, state, self.predicates.gui_front, true)
+    draw_gui_pass(self, state, self.predicates.gui_over, true)
     render.draw(self.predicates.debug_text, state.cameras.camera_gui.options)
 end
 
@@ -284,6 +289,12 @@ local function ensure_targets(self, width, height)
         [graphics.BUFFER_TYPE_COLOR0_BIT] = target_buffer(width, height),
         [graphics.BUFFER_TYPE_DEPTH_BIT] = {
             format = graphics.TEXTURE_FORMAT_DEPTH,
+            width = width,
+            height = height
+        },
+        -- The chrome drawn into this target uses the GUI's stencil clipping (the minimap window).
+        [graphics.BUFFER_TYPE_STENCIL_BIT] = {
+            format = graphics.TEXTURE_FORMAT_STENCIL,
             width = width,
             height = height
         }
@@ -404,6 +415,10 @@ local function draw_blurred(self, state, live)
     render.set_render_target(self.scene_target)
     draw_world(self, state)
     if self.blur_chrome then
+        -- The world pass cleared the stencil before it drew; clear it once more so the chrome's own
+        -- clipping starts from zero whatever the world wrote.
+        render.set_stencil_mask(0xff)
+        render.clear({ [graphics.BUFFER_TYPE_STENCIL_BIT] = 0 })
         render.enable_state(graphics.STATE_BLEND)
         render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
         draw_gui_back(self, state)
@@ -435,7 +450,7 @@ local function draw_blurred(self, state, live)
 end
 
 function init(self)
-    self.predicates = create_predicates("tile", "gui", "gui_front", "particle", "model", "debug_text", "blur")
+    self.predicates = create_predicates("tile", "gui", "gui_front", "gui_over", "particle", "model", "debug_text", "blur")
     self.blur_on = false
     self.blur_radius = 2
     -- Test builds only: a TM_RENDER probe with the blur passes' CPU submission time.
@@ -480,14 +495,33 @@ function update(self)
                 self.probe_frames = (self.probe_frames or 0) + 1
                 local now = socket and socket.gettime and socket.gettime() or os.clock()
                 if now - (self.probe_at or 0) >= 1 then
-                    probe(("TM_RENDER blur_ms=%.3f frames=%d sigma=%.2f target=%dx%d")
+                    probe(("TM_RENDER blur_ms=%.3f frames=%d sigma=%.2f target=%dx%d chrome=%s")
                         :format(self.probe_ms / math.max(1, self.probe_frames), self.probe_frames,
-                            self.last_sigma or 0, self.blur_w or 0, self.blur_h or 0))
+                            self.last_sigma or 0, self.blur_w or 0, self.blur_h or 0,
+                            self.blur_chrome and "stencil" or "none"))
                     self.probe_ms, self.probe_frames, self.probe_at = 0, 0, now
                 end
             end
+            self.phone_scrim = nil
             return
         end
+        -- A window narrowed into the phone bucket while a close-up is open: the blur stops, but the
+        -- close-up's scrim must stay (the atelier already set its world dim to 0 for the blur path).
+        if self.blur_chrome and self.scrim_alpha then
+            draw_world(self, state)
+            render.enable_state(graphics.STATE_BLEND)
+            render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+            draw_gui_back(self, state)
+            draw_scrim(self, state, self.scrim_alpha)
+            draw_gui_front(self, state)
+            if self.hooks and not self.phone_scrim then
+                self.phone_scrim = true
+                probe(("TM_RENDER phone scrim=%.2f chrome=1"):format(self.scrim_alpha))
+            end
+            return
+        end
+    else
+        self.phone_scrim = nil
     end
 
     -- Blur off: exactly the built-in renderer, no extra target or draw.

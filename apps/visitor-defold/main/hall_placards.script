@@ -159,8 +159,8 @@ function update(self, dt)
     if not c.t then share, alpha = 0, 0 end
     local bottom = P.title_y(c, c.title_h, view_top, self.sizes.per_px) - drop_em * self.sizes.title.em
     -- The script face's ink is taller than its line box, and a label draws it from the box top while
-    -- the web centres it in the line box. Lower the box by the web's half-leading (c.ink_gap is
-    -- negative: (line_h - one_h) / 2) so the visible ink lands where the web's does.
+    -- the web centres it in the line box. Lower the box by the web's half-leading when it is positive
+    -- (the ink is taller than the line); when the ink is shorter it is negative, which raises it.
     if not c.one_line then bottom = bottom + c.ink_gap end
     if c.one_line then
       label.set_text(c.title.url, P.prefix(c.title_text, share))

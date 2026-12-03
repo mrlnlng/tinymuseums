@@ -409,9 +409,9 @@ local function draw_blurred(self, state, live)
     local half_sigma = sigma / BLUR_DOWNSCALE
     self.last_sigma = sigma
 
-    -- The atelier's closet also blurs the room's chrome: the web's backdrop-filter sits over the
-    -- HUD and the map, not just the canvas. The pond panels keep their own GUI crisp and change
-    -- nothing else, so only the atelier sends "chrome".
+    -- The atelier's closet and the pond's panels also blur the room's chrome: the web's
+    -- backdrop-filter sits over the HUD and the map, not just the canvas. The close-up's own
+    -- controls are in the gui_front pass, drawn crisp after the composite.
     render.set_render_target(self.scene_target)
     draw_world(self, state)
     if self.blur_chrome then
@@ -442,8 +442,8 @@ local function draw_blurred(self, state, live)
     if self.keep_depth then draw_kept(self, state) end
 
     -- The close-up's own controls (the web's crisp sheet over its scrim). The composite above turns
-    -- alpha blending off, so restore it for the GUI pass. Without "chrome" (the pond) the whole GUI
-    -- is the crisp layer, exactly as before.
+    -- alpha blending off, so restore it for the GUI pass. Without "chrome" the whole GUI is the crisp
+    -- layer, exactly as before.
     render.enable_state(graphics.STATE_BLEND)
     render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
     if self.blur_chrome then draw_gui_front(self, state) else draw_gui(self, state) end

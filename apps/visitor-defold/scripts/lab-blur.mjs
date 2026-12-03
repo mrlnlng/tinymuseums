@@ -274,6 +274,15 @@ for (const vp of ['se', 'ph']) {
 // --- web pond fishdex panel at d1080: CSS blur(2px) vs no backdrop-filter ----------------------
 try {
   const w = await openWeb()
+  // P2-17 from the running web: the panel's scrim is above the chrome and backdrop-filters it.
+  const layers = await w.page.evaluate(() => {
+    const of = (s) => { const e = document.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return { z: c.zIndex, blur: c.backdropFilter || c.webkitBackdropFilter } }
+    return { chrome: of('.screen-chrome'), chat: of('.chat-dock'), panel: of('.pond-room-panel'), scrim: of('.pond-room-panel-scrim') }
+  })
+  check(Boolean(layers.chrome && layers.panel) && Number(layers.panel.z) > Number(layers.chrome.z),
+    `web: the pond panel (z ${layers.panel?.z}) covers the chrome (z ${layers.chrome?.z})`)
+  check(layers.chat && Number(layers.panel.z) > Number(layers.chat.z), `web: and the chat dock (z ${layers.chat?.z})`)
+  check(/blur\(2px\)/.test(layers.scrim?.blur ?? ''), `web: the panel scrim backdrop-filters the chrome`, layers.scrim?.blur)
   const blurFile = join(out, 'pond-fishdex-blur-d1080-web.png')
   const sharpFile = join(out, 'pond-fishdex-sharp-d1080-web.png')
   await w.shot('pond-fishdex-blur')
@@ -345,17 +354,27 @@ try {
       await P.page.waitForTimeout(2000)
       let from = P.lines.length
       await P.page.evaluate(() => { window.__tmPond = 'open fishmonger' })
-      const on = await waitFor(P, /^TM_PANEL blur (\S+)(?: (\d+))? (true|false)/, 15000, from)
+      const on = await waitFor(P, /^TM_PANEL blur (\S+)(?: (\d+))? (true|false) chrome=(true|false)/, 15000, from)
       check(!!on && on[1] === 'pond-panel' && on[2] === '2' && on[3] === String(desk),
         `${vp} pond: the bait shop's scrim ${desk ? 'blurs 2 px' : 'does not blur (phone)'}`, on ? on[0] : 'no TM_PANEL blur')
+      // P2-17: .pond-room-panel-scrim (z 70) backdrop-filters ScreenChrome (z 30) too, so the chrome must
+      // go into the blurred target, not stay sharp on top.
+      check(!!on && on[4] === String(desk),
+        `${vp} pond: the HUD and chat ${desk ? 'are drawn into the blurred target' : 'stay crisp (phone no-op)'}`,
+        on ? on[0] : 'no TM_PANEL blur')
       await P.page.waitForTimeout(2600)
       const drawn = renderSince(P, from)
       check(desk ? drawn > 0 : drawn === 0, `${vp} pond: the blur pass ${desk ? 'runs' : 'never runs'} under the panel`, `${drawn} TM_RENDER lines`)
+      const chromeLines = tm(P).slice(from).filter((t) => /^TM_RENDER .* chrome=stencil$/.test(t))
+      check(desk ? chromeLines.length > 0 : chromeLines.length === 0,
+        `${vp} pond: the chrome ${desk ? 'goes through the blur target' : 'never reaches the render path'}`,
+        chromeLines[0] ?? `${chromeLines.length} chrome render lines`)
       await P.shot('pond-shop-blur')
       from = P.lines.length
       await P.page.evaluate(() => { window.__tmPanel = 'close' })
-      const off = await waitFor(P, /^TM_PANEL blur off (true|false)/, 8000, from)
-      check(!!off && off[1] === 'false', `${vp} pond: closing the panel switches the blur off`, off ? off[0] : 'no TM_PANEL blur off')
+      const off = await waitFor(P, /^TM_PANEL blur off (true|false) chrome=(true|false)/, 8000, from)
+      check(!!off && off[1] === 'false' && off[2] === 'false',
+        `${vp} pond: closing the panel switches the blur and the chrome pass off`, off ? off[0] : 'no TM_PANEL blur off')
       await P.page.waitForTimeout(1500)
       const after = P.lines.length
       await P.page.waitForTimeout(2200)
@@ -363,9 +382,10 @@ try {
       // The rules sign: 3 px, as .pond-room-panel.is-rules.
       from = P.lines.length
       await P.page.evaluate(() => { window.__tmPond = 'open bounties' })
-      const rules = await waitFor(P, /^TM_PANEL blur (\S+)(?: (\d+))? (true|false)/, 15000, from)
-      check(!!rules && rules[1] === 'pond-rules' && rules[2] === '3' && rules[3] === String(desk),
-        `${vp} pond: the rules sign's scrim ${desk ? 'blurs 3 px' : 'does not blur (phone)'}`, rules ? rules[0] : 'no TM_PANEL blur')
+      const rules = await waitFor(P, /^TM_PANEL blur (\S+)(?: (\d+))? (true|false) chrome=(true|false)/, 15000, from)
+      check(!!rules && rules[1] === 'pond-rules' && rules[2] === '3' && rules[3] === String(desk)
+        && rules[4] === String(desk),
+        `${vp} pond: the rules sign's scrim ${desk ? 'blurs 3 px with the chrome' : 'does not blur (phone)'}`, rules ? rules[0] : 'no TM_PANEL blur')
       // Leaving the pond with the panel still up: the hall must not stay blurred.
       from = P.lines.length
       await P.page.evaluate(() => { window.__tmRoom = 'hall' })

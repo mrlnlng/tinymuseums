@@ -241,8 +241,17 @@ local function blur(self, kind)
   if owner == self.blur then return end
   if self.blur then Blur.off(self.blur) end
   self.blur = owner
-  if owner then Blur.on(owner) end
-  if Session.hooks then probe("TM_PANEL blur " .. (owner and ("%s %d"):format(owner, Blur.radius(owner)) or "off") .. " " .. tostring(Blur.active() ~= nil)) end
+  local chrome = false
+  if owner then
+    chrome = Blur.on(owner) == true
+    -- The web's .pond-room-panel-scrim (z 70) has backdrop-filter: blur(2px) over ScreenChrome (z 30) as
+    -- well as the room, so the chrome (HUD, house, pearls, chat) is drawn into the blurred target too and
+    -- dimmed by this GUI's crisp scrim on top (P2-17). The render script's "chrome" path does that.
+    if chrome then msg.post("@render:", "blur_keep", { chrome = true }) end
+  else
+    msg.post("@render:", "blur_keep", {})
+  end
+  if Session.hooks then probe("TM_PANEL blur " .. (owner and ("%s %d"):format(owner, Blur.radius(owner)) or "off") .. " " .. tostring(Blur.active() ~= nil) .. " chrome=" .. tostring(chrome)) end
 end
 
 local function fresh_model(kind)
@@ -339,6 +348,8 @@ function init(self)
   local S = Screen.live()
   self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
   self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
+  -- panels.gui paints in the gui_front pass (crisp over the blurred chrome); its words need that material.
+  self.cv.text_material = "front_text"
   self.gen, self.inbox, self.scroll, self.clock = 0, {}, 0, 0
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
 end
@@ -392,6 +403,7 @@ function update(self, dt)
   if sig ~= self.sig then
     self.sig, self.W, self.H, self.scale, self.ox, self.oy = sig, S.css_w, S.css_h, S.css, S.left, S.bottom
     self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
+    self.cv.text_material = "front_text"
     dirty(self)
   end
   -- The countdowns tick once a second; pond state and the member can change under the panel.

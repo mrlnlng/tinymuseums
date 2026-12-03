@@ -3,7 +3,7 @@
 // the hall's gallery door, and the closet's and mirror's controls drawn from styles/museum.css .closet-*
 // and .mirror-view-* at 3x. Writes assets/atelier/*.png and main/atelier/atelier.atlas.
 // Run from anywhere: node apps/visitor-defold/tools/export-atelier.mjs
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -20,6 +20,37 @@ async function picture(name, width, from = src(name)) {
   const meta = await sharp(from).metadata()
   await sharp(from).resize({ width: Math.min(width, meta.width) }).png({ compressionLevel: 9 }).toFile(join(out, `${name}.png`))
   names.push(name)
+}
+
+// The booth's paintings open in the shared Walkthrough viewer. Its gold frame is a separate image over
+// a window in the frame (artwork/lib/frame.ts): .wt-artwork sits at frame.window of the frame, covers
+// it and is scaled 1.1, and frame.png draws over it. The hall viewer gets pre-framed PNGs from the API;
+// the atelier's two fixed works have no framed tier, so bake the same composite here (A2-10): the raw
+// painting in that window, the ornate frame over it, at the frame's own 1480:2091 aspect.
+const manifest = JSON.parse(readFileSync(join(repo, 'apps/web/public/assets/manifest.json'), 'utf8'))
+const FRAME_PNG = join(repo, 'apps/web/public/assets/frame.png')
+async function framedPicture(name, width) {
+  const [frameW, frameH] = manifest.frame.size
+  const [wx, wy, ww, wh] = manifest.frame.window
+  const outW = width, outH = Math.round(outW * frameH / frameW)
+  const win = { x: wx * outW, y: wy * outH, w: ww * outW, h: wh * outH }
+  const meta = await sharp(src(name)).metadata()
+  // background-size: cover on the window, then the whole element scaled 1.1 about its centre.
+  const boxW = win.w * 1.1, boxH = win.h * 1.1
+  const scale = Math.max(boxW / meta.width, boxH / meta.height)
+  const scaledW = Math.max(Math.ceil(boxW), Math.round(meta.width * scale))
+  const scaledH = Math.max(Math.ceil(boxH), Math.round(meta.height * scale))
+  const cropW = Math.round(boxW), cropH = Math.round(boxH)
+  const art = await sharp(src(name)).resize(scaledW, scaledH, { fit: 'fill' }).extract({
+    left: Math.floor((scaledW - cropW) / 2), top: Math.floor((scaledH - cropH) / 2), width: cropW, height: cropH,
+  }).png().toBuffer()
+  const frame = await sharp(FRAME_PNG).resize(outW, outH, { fit: 'fill' }).png().toBuffer()
+  await sharp({ create: { width: outW, height: outH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([
+      { input: art, left: Math.round(win.x - (cropW - win.w) / 2), top: Math.round(win.y - (cropH - win.h) / 2) },
+      { input: frame, left: 0, top: 0 },
+    ])
+    .png({ compressionLevel: 9, palette: true, quality: 96, effort: 10 }).toFile(join(out, `${name}-framed.png`))
 }
 
 // Width in px: the mock's width times the scale noted.
@@ -44,6 +75,9 @@ await picture('bruce-frame-blue', 560)
 await picture('bruce-frame-cream', 322)
 await picture('bruce-painting-garden', 414)
 await picture('bruce-painting-pond', 232)
+// The viewer's copies: the frame is baked in, so the dialog reveals painting and frame in one texture.
+await framedPicture('bruce-painting-garden', 900)
+await framedPicture('bruce-painting-pond', 900)
 await picture('mannequin-bare', 410)
 await picture('mannequin-tutu', 410)
 await picture('flower-bush', 594)

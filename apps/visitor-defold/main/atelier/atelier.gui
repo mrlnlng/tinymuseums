@@ -8,5 +8,9 @@ textures {
   texture: "/main/atelier/atelier.atlas"
 }
 material: "/main/materials/gui_front.material"
+materials {
+  name: "front_text"
+  material: "/main/materials/gui_front_text.material"
+}
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 128

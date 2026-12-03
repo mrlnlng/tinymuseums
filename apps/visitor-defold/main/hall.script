@@ -88,6 +88,15 @@ local function ms(from, to) return math.floor((to - from) * 1000 + 0.5) end
 local function spawn(image, x, y, z, w, h)
   local id = factory.create("#items", vmath.vector3(x, y, z))
   local url = msg.url(nil, id, "sprite")
+  -- Defold hands a deleted game object's pooled instance back with its last transform. The hidden coin
+  -- wiggles and spins away (go.set_rotation / go.set_scale), and a reused instance could otherwise come
+  -- back turned upside down or shrunk: the atelier door is the first item after the coin in the pool.
+  -- main/room/room.script's acquire resets its pooled slots for the same reason.
+  go.set_rotation(vmath.quat(), id)
+  go.set_scale(vmath.vector3(1, 1, 1), id)
+  sprite.set_hflip(url, false)
+  go.set(url, "tint", vmath.vector4(1, 1, 1, 1))
+  msg.post(id, "enable")
   go.set(url, "size", vmath.vector3(w, h, 0))
   if image then sprite.play_flipbook(url, image) else msg.post(url, "disable") end
   return id, url

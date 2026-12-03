@@ -54,7 +54,10 @@ local function recall(key) return saved[key] end
 -- CSS px (y down) under the scaled sheet: local x is CSS x, local y is -CSS y.
 local function node_at(self, n, r)
   gui.set_pivot(n, gui.PIVOT_NW)
-  gui.set_position(n, vmath.vector3(r.x, -r.y, 0))
+  -- A pulse group is placed at its centre; its children's rects stay in sheet CSS px, so take the
+  -- group origin out here (the sheet itself is a scaled node, so keep-world parenting does not work).
+  local ox, oy = self.origin and self.origin.x or 0, self.origin and self.origin.y or 0
+  gui.set_position(n, vmath.vector3(r.x - ox, -r.y - oy, 0))
   if self.parent then gui.set_parent(n, self.parent) end
   gui.set_inherit_alpha(n, true)
   self.nodes[#self.nodes + 1] = n
@@ -128,7 +131,8 @@ local function text(self, s, r, o)
     gui.set_leading(n, (lh / k) / f.adv)
     y = r.y + (lh - f.one * k) / 2
   end
-  gui.set_position(n, vmath.vector3(x, -y, 0))
+  local ox, oy = self.origin and self.origin.x or 0, self.origin and self.origin.y or 0
+  gui.set_position(n, vmath.vector3(x - ox, -y - oy, 0))
   gui.set_inherit_alpha(n, true)
   gui.set_pivot(n, pivots[align])
   if self.parent then gui.set_parent(n, self.parent) end
@@ -147,14 +151,16 @@ end
 local function button_w(self, label) local _, w = measure(self, "ui", 17, label:upper(), nil, 0.04); return w + 48 end
 -- An invisible node at (x, y) in CSS px that the next nodes hang from, to turn or scale them about that point.
 local function group(self, x, y)
-  local outer = self.parent
-  local p = gui.new_box_node(vmath.vector3(x, -y, 0), vmath.vector3(1, 1, 0))
+  local outer, outer_origin = self.parent, self.origin
+  -- A group nested in another group sits at its own CSS point less the outer group's origin.
+  local ox, oy = outer_origin and outer_origin.x or 0, outer_origin and outer_origin.y or 0
+  local p = gui.new_box_node(vmath.vector3(x - ox, -y - oy, 0), vmath.vector3(1, 1, 0))
   gui.set_visible(p, false)
   if outer then gui.set_parent(p, outer) end
   gui.set_inherit_alpha(p, true)
   self.nodes[#self.nodes + 1] = p
-  self.parent = p
-  return p, outer
+  self.parent, self.origin = p, { x = x, y = -y }
+  return p, outer, outer_origin
 end
 
 -- motion keyframes [v1, v2, ...] (CSS units, from 0) as a sampled curve; sign flips CSS y and rotation.
@@ -171,10 +177,10 @@ end
 
 -- globals.css button-pulse: every .button breathes to 103.5% and back over 2.4 s.
 local function button(self, r, label, secondary, fn, name)
-  local p, outer = group(self, r.x + r.w / 2, r.y + r.h / 2)
+  local p, outer, outer_origin = group(self, r.x + r.w / 2, r.y + r.h / 2)
   rect(self, r, secondary and ORANGE or PINK, r.h / 2)
   text(self, label, r, { px = 17, align = "center", upper = true, tracking = 0.04 })
-  self.parent = outer
+  self.parent, self.origin = outer, outer_origin
   gui.animate(p, "scale", vmath.vector3(1.035, 1.035, 1), gui.EASING_INOUTSINE, 1.2, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
   hit(self, r, fn, name)
 end
@@ -640,7 +646,7 @@ local function bunny(self, L, mood)
   local b = L.bunny
   -- Both web images are 70 CSS px wide with auto height; the cheering export is 210x305, not 210x252.
   local box = { x = b.x, y = b.y, w = b.w, h = mood == "cheering" and b.w * 305 / 210 or b.h }
-  local g, outer = group(self, box.x + box.w / 2, box.y + box.h * 0.9)
+  local g, outer, outer_origin = group(self, box.x + box.w / 2, box.y + box.h * 0.9)
   img(self, mood == "cheering" and "bunny-cheer" or "bunny", box)
   if mood ~= "cheering" then
     local r = { x = b.x + b.w - 16, y = b.y + b.h / 2, w = 30, h = 9 }
@@ -653,7 +659,7 @@ local function bunny(self, L, mood)
       gui.animate(p, "position.y", at.y - 2, vmath.vector({ 0, 1, -0.5, 0.5, 0 }), 0.45, 0, nil, gui.PLAYBACK_LOOP_FORWARD)
     end
   end
-  self.parent = outer
+  self.parent, self.origin = outer, outer_origin
   local now = socket.gettime()
   if self.mood ~= mood then self.mood, self.mood_at = mood, now end
   if mood == "drawing" then
@@ -988,7 +994,7 @@ end
 
 local function rebuild(self)
   clear(self)
-  self.parent = self.card
+  self.parent, self.origin = self.card, nil
   self.ink_node = nil
   if self.view == "desktop" then draw_desktop(self)
   elseif self.view == "color" then draw_color(self)

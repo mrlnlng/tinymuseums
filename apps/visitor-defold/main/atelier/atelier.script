@@ -235,12 +235,14 @@ end
 -- the room; the spotlight, podium and figure in front of it (STAGE_Z + 0.01 and up) stay sharp.
 local function closet_blur(self, on)
   if on and not self.blurred then
-    msg.post("@render:", "blur_keep", { depth = fixture.world.camera_z - STAGE_Z - 0.005 })
     self.blurred = Blur.on("atelier-closet")
-  elseif not on and self.blurred then
-    self.blurred = false
-    Blur.off("atelier-closet")
+    if self.blurred then
+      msg.post("@render:", "blur_keep", { depth = fixture.world.camera_z - STAGE_Z - 0.005 })
+    end
+  elseif not on then
     msg.post("@render:", "blur_keep", {})
+    if self.blurred then Blur.off("atelier-closet") end
+    self.blurred = false
   end
 end
 

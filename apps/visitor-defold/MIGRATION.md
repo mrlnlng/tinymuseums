@@ -670,9 +670,11 @@ shader failed to load.
   `jump` (9 rises x the walk cycle, cursor = (level x 1.01 + phase) / 9.08). `Rig.clip` picks the clip (a
   blink stride every 2.2-5.7 s, the jump pose while airborne, 0.08 s blends) and `Figure.play` plays it in
   the hall and the atelier. The floor shadow shrinks and fades as a foot lifts (`Rig.foot_lift` from the feet
-  points the export writes into `<kind>_rig.lua`). Lab: `scripts/lab-atelier.mjs` 58 ok (was 30). Not yet:
-  blur behind the closet (needs a render script: owner's call), atelier paintings in the viewer and the hung
-  spot paintings (webp), the leaving curtain (hall), crouch ear dip, atelier presence and NPCs.
+  points the export writes into `<kind>_rig.lua`). Lab: `scripts/lab-atelier.mjs` 58 ok (was 30). The closet
+  blur's `draw_kept` resubmits the world's model and tile predicates each frame while the closet is open, and
+  semi-transparent stage sprites blend twice (slightly stronger than the web). Not yet: atelier paintings in
+  the viewer and the hung spot paintings (webp), the leaving curtain (hall), crouch ear dip, atelier presence
+  and NPCs.
 
 ### P2 wave 2 (2026-11-29)
 

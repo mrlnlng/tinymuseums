@@ -19,6 +19,8 @@ local TEXT = 32 -- ui.font size; text nodes scale down from it
 local PANEL_W, PANEL_H, ROW_H, HEAD = Settings.PANEL_W, Settings.PANEL_H, Settings.ROW_H, Settings.HEAD
 local TRACK_X, TRACK_W = Settings.TRACK_X, Settings.TRACK_W
 local HASH = { PRESS = hash("press"), BACK = hash("back") }
+local ADMIN_STAMPS = 1000 -- apps/web/src/shared/lib/admin-mode.ts ADMIN_STAMPS
+local ADMIN_STAMPS_TEXT = string.format("%d,%03d", math.floor(ADMIN_STAMPS / 1000), ADMIN_STAMPS % 1000)
 -- AdminTools.tsx under the audio block, in gamma and dev builds only (admin-mode.ts ADMIN_MODE): the
 -- tiny.test_switches key (game.project, off; on in bench/defold/test-hooks.settings or TEST_SWITCHES=1).
 -- The server enforces its own flag on /api/wallet/admin and /api/rooms/closet. Offsets are CSS px from
@@ -396,7 +398,7 @@ local function admin_rows(a, member)
   local leave = { working = "Turning off…", confirm = "Tap again: unlocks and room reset", error = "That did not work; try again" }
   return {
     { id = "studio", label = "Open the studio" },
-    { id = "unlock", label = a.state == "working" and "Unlocking…" or "Unlock everything + 1,000 stamps", disabled = not member or a.state == "working" },
+    { id = "unlock", label = a.state == "working" and "Unlocking…" or "Unlock everything + " .. ADMIN_STAMPS_TEXT .. " stamps", disabled = not member or a.state == "working" },
     { id = "closet", label = again[a.closet] or "Start over in the closet", disabled = not member or a.closet == "working", confirming = a.closet == "confirm" },
     { id = "leave", label = leave[a.leaving] or "Turn off admin mode", disabled = a.leaving == "working", confirming = a.leaving == "confirm" },
   }, note

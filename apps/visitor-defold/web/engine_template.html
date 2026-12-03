@@ -24,7 +24,7 @@
 		(function () {
 			var path = window.location.pathname;
 			var ours = null;
-			if (/^\/museum\/(r\/[a-z0-9-]+|atelier|pond)\/?$/.test(path) && !document.querySelector('base[href]')) {
+			if (/^\/museum\/(r\/[^/?#]+|atelier|pond)\/?$/.test(path) && !document.querySelector('base[href]')) {
 				ours = document.createElement('base');
 				ours.href = '/';
 				document.head.appendChild(ours);

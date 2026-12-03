@@ -94,12 +94,27 @@ local function layout(self)
       pl + TRACK_X, pt + Settings.ROW.volume + Settings.VOLUME_MID, TRACK_W))
   end
   local cs = S.css
-  local size = (S.phone and PHONE_SIZE or COMPUTER_SIZE) * cs
+  local size_css = S.phone and PHONE_SIZE or COMPUTER_SIZE
+  local size = size_css * cs
   local margin = MARGIN * cs
   self.gear_size = size
   self.panel_left_css = S.css_w - MARGIN - PANEL_W
-  gui.set_position(self.button, vmath.vector3(S.right - margin - size / 2, S.top - margin - size / 2, 0))
-  gui.set_size(self.button, vmath.vector3(size, size, 0))
+  -- .chrome-button's 32 px icon + its 3 px `box-shadow: 0 0 0 3px var(--wall)` ring: the art's cream
+  -- disc is the wall colour, so the element is drawn at the web's 38 px visual size (40+6 on a phone).
+  -- button-pulse is 1 -> 1.035 over 2.4 s; :hover freezes it at 1 and lifts 1 px, :active is 0.92.
+  local pressed = self.press ~= nil and self.press.kind == "gear"
+  local hover = self.hover_gear == true and not pressed
+  local pulse = 1 + 0.035 * (0.5 - 0.5 * math.cos(2 * math.pi * (socket.gettime() % 2.4) / 2.4))
+  local k = pressed and 0.92 or hover and 1 or pulse
+  local visual = (size_css + 6) * k
+  gui.set_position(self.button, vmath.vector3(S.right - margin - size / 2,
+    S.top - margin - size / 2 + (hover and cs or 0), 0))
+  gui.set_size(self.button, vmath.vector3(visual * cs, visual * cs, 0))
+  local state = pressed and "press" or hover and "hover" or "rest"
+  if state ~= self.gear_state then
+    self.gear_state = state
+    probe(("TM_HUD gear visual %.2f state=%s"):format(visual, state))
+  end
   -- .settings-panel: right:0 under the gear, top: calc(100% + 14px).
   local panel_top_css = MARGIN + (S.phone and PHONE_SIZE or COMPUTER_SIZE) + 14
   self.panel_top_css = panel_top_css
@@ -135,6 +150,14 @@ function init(self)
   self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_texture(self.button, "ui")
   gui.play_flipbook(self.button, "settings")
+  -- The gear's :focus-visible outline: a 3 px #fdebc8 annulus at 3 px (border-radius:50% on the web).
+  -- A pie node draws the round ring; lua/cursor.lua's flat four-box ring is suppressed for this stop.
+  self.ring = gui.new_pie_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_texture(self.ring, "sheets")
+  gui.play_flipbook(self.ring, "dot")
+  gui.set_pivot(self.ring, gui.PIVOT_CENTER)
+  gui.set_color(self.ring, vmath.vector4(0xfd / 255, 0xeb / 255, 0xc8 / 255, 1))
+  gui.set_enabled(self.ring, false)
 
   -- The panel image is drawn at 3x; a 3x node scaled to a third keeps its 18 px corners.
   self.panel = gui.new_box_node(vmath.vector3(), vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
@@ -242,6 +265,31 @@ function init(self)
   msg.post(AUDIO, "get_state")
 end
 
+-- The web's .chrome-button:focus-visible: a 3 px #fdebc8 outline at 3 px on a 50% radius. The flat
+-- four-box ring lua/cursor.lua draws for the other stops cannot round its corners, so the gear's stop
+-- sets width 0 (the flat ring draws nothing) and this scene draws the annulus itself.
+local function draw_ring(self)
+  local f = Cursor.focused()
+  local r = Cursor.ring()
+  local shown = f ~= nil and f.owner == "hud" and r ~= nil and r.round == true
+  gui.set_enabled(self.ring, shown)
+  if not shown then
+    if self.ring_sig ~= "none" then self.ring_sig = "none"; probe("TM_HUD ring none") end
+    return
+  end
+  local S = Screen.live()
+  local cx, cy = f.x + f.w / 2, f.y + f.h / 2
+  local outer, inner = f.w / 2 + r.offset + r.stroke, f.w / 2 + r.offset
+  gui.set_position(self.ring, vmath.vector3(S.left + cx * S.css, S.top - cy * S.css, 0))
+  gui.set_size(self.ring, vmath.vector3(2 * outer * S.css, 2 * outer * S.css, 0))
+  gui.set_inner_radius(self.ring, inner * S.css)
+  local c = r.color
+  gui.set_color(self.ring, vmath.vector4(tonumber(c:sub(1, 2), 16) / 255, tonumber(c:sub(3, 4), 16) / 255,
+    tonumber(c:sub(5, 6), 16) / 255, 1))
+  local sig = ("%s outer=%.1f inner=%.1f width=%d"):format(f.owner .. ":" .. f.id, outer, inner, r.stroke)
+  if sig ~= self.ring_sig then self.ring_sig = sig; probe("TM_HUD ring " .. sig) end
+end
+
 function update(self, dt)
   -- The viewer sits above the HUD on the input stack: while the settings menu is open it hands its input
   -- down so the menu's rows work over a painting, as the web's menu does over its walkthrough.
@@ -284,6 +332,7 @@ function update(self, dt)
   end
   layout(self)
   focus_stops(self)
+  draw_ring(self)
   local entered, dropped = Cursor.poll("hud")
   if entered then activate_stop(self, Cursor.focused()) end
   if dropped then probe("TM_HUD focus dropped") end
@@ -312,6 +361,7 @@ function on_message(self, message_id, message, sender)
     self.covered = message.on and not top -- no presses of its own
     self.hidden = message.on and not dim and not top and not blur
     if self.hidden then Cursor.release("hud") end
+    if message.on then self.hover_gear = false end
     gui.set_enabled(self.button, not self.hidden and not self.chat_hidden)
     gui.set_render_order(top and 6 or dim and 1 or 2)
     if top and not self.top then self.focused = false end
@@ -388,7 +438,10 @@ end
 -- settings button, then its panel's rows, the volume input and AdminTools' rows. CSS px, top-left.
 local FOCUS_RANK = 20
 local RING = { width = 2, offset = 2, color = "c22252" }
-local GEAR_RING = { width = 3, offset = 3, color = "fdebc8" }
+-- The web's .chrome-button:focus-visible is 3 px #fdebc8 at 3 px, border-radius 50%. width = 0 keeps
+-- the shared flat four-box ring from drawing (it would be square); `stroke` is the real outline width
+-- hud.gui_script's pie annulus draws.
+local GEAR_RING = { width = 0, offset = 3, stroke = 3, round = true, color = "fdebc8" }
 function focus_stops(self)
   local S = Screen.live()
   local size = S.phone and PHONE_SIZE or COMPUTER_SIZE
@@ -443,8 +496,15 @@ local function hover(self, action)
   local S = Screen.live()
   local gx, gy = Screen.press(action, S)
   local x, y = (gx - S.left) / S.css, (S.top - gy) / S.css
-  local over = false
-  for _, st in ipairs(self.focus_list or {}) do if in_css(st, x, y) then over = true end end
+  local over, gear = false, false
+  for _, st in ipairs(self.focus_list or {}) do
+    if in_css(st, x, y) then
+      over = true
+      if st.id == "settings-toggle" then gear = true end
+    end
+  end
+  -- Only a mouse hover restyles the gear (the pointerType test above); a touch must not leave it lifted.
+  self.hover_gear = gear and not self.hidden and not self.covered
   local inside = gui.is_enabled(self.panel) and in_css({ x = self.panel_left_css, y = self.panel_top_css, w = PANEL_W, h = panel_h(self) }, x, y)
   local kind = over and "pointer" or inside and "default" or nil
   if kind then Cursor.set("hud", kind, Cursor.P.hud) else Cursor.release("hud") end

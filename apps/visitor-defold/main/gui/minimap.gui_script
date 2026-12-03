@@ -126,13 +126,14 @@ local function layout(self)
     probe(("TM_MAP box panel %.1f %.1f %.1f %.1f title %.1f %.1f %.1f %.1f fold %.1f %.1f %.1f %.1f well %.1f %.1f %.1f %.1f"):format(
       10, 10, bw, bh, 21, 17, 0, 15.39, 10 + fx, 24.41, 12, 12, 19, 48.83, inner, WELL_H))
   end
-  -- The map's heading is a button on the web (.minimap-place, aria-expanded): pointer and one
-  -- focus stop, its 2 px outline 1 px out in the place's title colour.
+  -- The map's heading is a button on the web (.minimap-place, aria-expanded): pointer and one focus
+  -- stop, its 2 px outline 1 px out in the place's title colour. The web's .minimap sits before the
+  -- stage's door cues in the document, so its rank is below the hall's (10): Tab reaches it first.
   if self.covered then
     Cursor.stops(OWNER, nil, nil)
   else
     local color = self.place == "atelier" and "fbd99a" or "f3d9a4"
-    Cursor.stops(OWNER, 20, { { id = "fold", kind = "button", x = 19, y = 13, w = inner, h = 34.83,
+    Cursor.stops(OWNER, 5, { { id = "fold", kind = "button", x = 19, y = 13, w = inner, h = 34.83,
       ring = { width = 2, offset = 1, color = color } } })
   end
 end

@@ -10,6 +10,7 @@ local Account = require "main.account"
 local Net = require "lua.net"
 local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
+local Overlays = require "lua.overlays"
 
 local PHONE_SIZE, COMPUTER_SIZE, MARGIN, GAP = 40, 32, 12, 8
 local AUDIO = "bootstrap:/audio#audio"
@@ -26,13 +27,28 @@ local function layout(self)
   local css_size = S.phone and PHONE_SIZE or COMPUTER_SIZE
   local size = css_size * cs
   local margin, gap = MARGIN * cs, GAP * cs
-  -- .chrome-button: hovered (a mouse) it rises 1 px, pressed it shrinks to 0.92 (D2-6).
-  local k = self.press and 0.92 or 1
-  gui.set_size(self.button, vmath.vector3(size * k, size * k, 0))
-  gui.set_position(self.button, vmath.vector3(S.right - margin - size * 1.5 - gap, S.top - margin - size / 2 + (self.hover and not self.press and cs or 0), 0))
+  -- .chrome-button (globals.css:1243,1578,2163): the 32 px image, a 3 px var(--wall) box-shadow ring
+  -- (6 px wider), a rest pulse 1 -> 1.035 over 2.4 s, :hover frozen at scale 1 + 1 px up +
+  -- brightness(1.08), :active scale(.92). The house art's disc is the wall colour, so drawing it at
+  -- the ring's 38 px gives the web's visual size (measured at d1080: 32 px rect, 38 px with the ring).
+  local pressed = self.press == true
+  local hover = self.hover == true and not pressed
+  local shine = self.hover == true and 1.08 or 1
+  local pulse = 1 + 0.035 * (0.5 - 0.5 * math.cos(2 * math.pi * (socket.gettime() % 2.4) / 2.4))
+  local k = pressed and 0.92 or hover and 1 or pulse
+  local visual = (css_size + 6) * k
+  gui.set_size(self.button, vmath.vector3(visual * cs, visual * cs, 0))
+  gui.set_color(self.button, vmath.vector4(shine, shine, shine, 1))
+  gui.set_position(self.button, vmath.vector3(S.right - margin - size * 1.5 - gap,
+    S.top - margin - size / 2 + (hover and cs or 0), 0))
+  local state = pressed and "press" or hover and "hover" or "rest"
+  if state ~= self.visual_state then
+    self.visual_state = state
+    probe(("TM_HOME visual %.2f state=%s"):format(visual, state))
+  end
   -- The house's focus stop (lua/cursor.lua): the web's Tab reaches "My room" after the stage's own
   -- things; .chrome-button:focus-visible is 3 px #fdebc8 at 3 px (round on the web, square here).
-  local shown = gui.is_enabled(self.button) and not self.dimmed
+  local shown = gui.is_enabled(self.button) and not self.dimmed and not self.under
   Cursor.stops("home", 20, shown and { { id = "home", kind = "button", x = S.css_w - MARGIN - css_size * 2 - GAP, y = MARGIN,
     w = css_size, h = css_size, ring = { width = 3, offset = 3, color = "fdebc8" } } } or nil)
   local sig = ("%.1f %.1f %.2f"):format(S.css_w, S.css_h, cs)
@@ -132,20 +148,34 @@ function update(self, dt)
     end
   end
   if self.net then self.net:update(dt) end
-  gui.set_enabled(self.button, self.net ~= nil and not Session.in_own_room and not self.covered and not self.chat_hidden)
+  -- D2-4: the computer's card is a full-window scrim at z-index 40 on the web, over the chrome's 30:
+  -- the house fades under it (minimap and chat do too), while the gear is hud.gui_script's. The
+  -- minigames GUI draws at render order 1, so the house goes to 0 for the card's lifetime.
+  local under = Overlays.open.minigames == true
+  if under and not self.under then self.hover = false; Cursor.release("home") end
+  self.under = under
+  local order = under and 0 or self.top and 6 or self.dimmed and 1 or 2
+  if order ~= self.order then self.order = order; gui.set_render_order(order) end
+  -- Not set_enabled(false): that would stop it drawing. It stays drawn (under the card's scrim) and
+  -- only loses its press, as the web's dimmed chrome does.
+  gui.set_enabled(self.button, self.net ~= nil and not Session.in_own_room and not self.covered
+    and not self.chat_hidden)
   layout(self)
   draw_ring(self)
 end
 
 -- A full-screen close-up covers the interface (hud.gui_script passes "cover" on). As with the gear, the
 -- pond's panels dim the house under their scrim (dim: drawn below them, no presses of its own); any other
--- cover hides it (H2-36), the atelier's loading curtain (top) too: the web shows no house over it. A phone
+-- cover hides it (H2-36). The atelier's loading curtain does not: the web's .screen-chrome (z 30) sits
+-- above .atelier-loading (z 4), so Home and Settings stay bright and pressable over it (H2-7). A phone
 -- chat sheet covers the corner buttons too (H2-4/R2-15); hud.gui_script passes "chrome" on for it.
 function on_message(self, message_id, message)
   if message_id == hash("cover") then
-    self.covered = message.on and not message.dim
+    -- "top" (the atelier's loading curtain) is not a cover: the web's chrome stays above it, bright
+    -- and pressable, so the house draws over the curtain too and keeps its press (H2-7, lab-dim).
+    self.covered = message.on and not message.dim and not message.top
     self.dimmed, self.top = message.on and message.dim or false, message.on and message.top or false
-    gui.set_render_order(self.top and 6 or self.dimmed and 1 or 2)
+    -- The render order is settled in update, which also knows about the computer card (D2-4).
     if self.covered or self.dimmed then self.hover = false; Cursor.release("home") end
   elseif message_id == hash("chrome") then self.chat_hidden = message.on == true
   -- The house's sign-in card signed the visitor in: ask for the room again.
@@ -158,7 +188,8 @@ end
 local function hover(self, action)
   if not html5 or action.screen_x == nil then return end
   if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
-  local over = gui.is_enabled(self.button) and not self.dimmed and gui.pick_node(self.button, action.x, action.y) or false
+  local over = gui.is_enabled(self.button) and not self.dimmed and not self.under
+    and gui.pick_node(self.button, action.x, action.y) or false
   if over ~= (self.hover or false) then
     self.hover = over
     Cursor.over("home", over, Cursor.P.hud, false)
@@ -186,7 +217,7 @@ function on_input(self, action_id, action)
     return false
   end
   if action.pressed then
-    if self.dimmed or not gui.is_enabled(self.button) or not gui.pick_node(self.button, action.x, action.y) then return false end
+    if self.dimmed or self.under or not gui.is_enabled(self.button) or not gui.pick_node(self.button, action.x, action.y) then return false end
     self.press = true
     return true
   end

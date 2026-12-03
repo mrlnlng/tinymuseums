@@ -12,7 +12,15 @@ local OWNER = "atelier-loading"
 local RING = { width = 2, offset = 3, color = "c22252" }
 local TITLE_PX, UI_PX = 48, 32 -- title.font, ui.font sizes
 -- AtelierLoading.tsx: the maroon curtain is up for the room's minLoadingMs (2800) and then fades 0.45 s.
+-- stage.ts only enforces minLoadingMs on a cold entry: through the hall door the atelier's art is
+-- already cached (artCache.acquire().loaded -> entry.warm), so the curtain lifts as soon as the
+-- visitor stands. Measured at the hall door on the web: curtain up ~0.7 s, gone ~1.2 s after it
+-- appears, instead of the 2.8 s hold the lab used to expect (H2-7).
 local HOLD, FADE = 2.8, 0.45
+-- A warm entry has no minLoadingMs; the web's curtain is still up about 0.7 s after it appears
+-- (the room finishing its warm build), then fades. Keep the curtain from blinking through the
+-- 0.2 s reveal the room controller holds after proxy_loaded.
+local WARM_HOLD = 0.6
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -68,9 +76,14 @@ function init(self)
   self.W, self.H = self.S.css_w, self.S.css_h
   self.nodes, self.t = {}, 0
   self.ready = false
-  -- Above the HUD/home (order 2) and the economy invite toast (order 4): the web's loading screen
-  -- covers ScreenChrome for the whole curtain.
-  gui.set_render_order(5)
+  -- Entered through the hall (any change after the first boot): the room is warm, as the web's
+  -- artCache makes it, so the 2.8 s minLoadingMs does not apply. A cold direct load keeps it.
+  self.hold = Session.gen > 1 and WARM_HOLD or HOLD
+  -- Above the room and its minimap/keeps (order 0) but under the HUD/home (raised to 6 by the cover
+  -- below) and the economy toast (4): the web's .atelier-loading is z-index 4, under
+  -- .screen-chrome/.chat-dock (30) and .minimap (6), so Home and Settings stay bright and pressable
+  -- over the curtain (H2-7, measured).
+  gui.set_render_order(1)
   -- Input focus belongs to the "ui" object, shared with the closet's and keeps' GUIs: never released here.
   msg.post(".", "acquire_input_focus")
   local L = Atelier.loading(self.W, self.H)
@@ -86,8 +99,9 @@ function init(self)
   local note = text(self, "ui", UI_PX, 13.176, ("Threading the needle"):upper(), rgb("e9c9b8", 0.85), L.note.y + L.note.h / 2)
   gui.set_tracking(note, 0.08)
   msg.post(KEEPS, "cover", { on = true })
-  -- The web's loading screen covers ScreenChrome too; this curtain draws at render order 5, over the
-  -- HUD/home (order 2) and the economy toast (order 4), so hide them until the fade is over.
+  -- Not a cover of the chrome: hud.gui_script reads a "cover" from the "loading" fragment as `top`
+  -- (the web's .screen-chrome z 30 is over .atelier-loading z 4), so Home and Settings stay drawn
+  -- above the curtain and keep their presses. It also raises them over the economy invite toast.
   msg.post("bootstrap:/hud#hud", "cover", { on = true })
   probe("TM_ATELIER loading")
 end
@@ -111,8 +125,9 @@ function update(self, dt)
   local x, y, heading = Atelier.seam_at(self.t / 3.2)
   gui.set_position(self.needle, vmath.vector3(gx(self, L.art.x + x * u), gy(self, L.art.y + y * u), 0))
   gui.set_rotation(self.needle, vmath.vector3(0, 0, -math.deg(heading)))
-  -- room.ts holds a room's curtain for its minLoadingMs even when the rig is ready before then.
-  if self.ready and not self.fade and self.t >= HOLD then
+  -- room.ts holds a room's curtain for its minLoadingMs even when the rig is ready before then,
+  -- except on a warm entry, where stage.ts applies no minimum at all.
+  if self.ready and not self.fade and self.t >= self.hold then
     self.fade = 0
     msg.post(KEEPS, "cover", { on = false })
     if Session.hooks then probe(("TM_ATELIER curtain lift after %.2fs"):format(self.t)) end
@@ -154,7 +169,19 @@ function on_message(self, message_id, message)
   end
 end
 
--- While it is up the curtain takes every input; on the error, a tap goes back to the museum.
+-- ScreenChrome.tsx's own boxes: Home and Settings (and the settings panel hanging under them) in the
+-- top-right, the chat dock in the bottom-right. On the web they are z-index 30 over the loading
+-- screen's 4, so a press there belongs to them, not to the curtain: let it through instead of
+-- swallowing it (the curtain's own art still takes every other press).
+local function over_chrome(self, action)
+  if action.screen_x == nil then return false end
+  local gx, gy = Screen.press(action)
+  if gx == nil then return false end
+  local x, y = (gx - self.S.left) / self.S.css, (self.S.top - gy) / self.S.css
+  return (x > self.W - 280 and y < 420) or (x > self.W - 96 and y > self.H - 104)
+end
+
+-- While it is up the curtain takes every input but the chrome's; on the error, a tap goes back.
 function on_input(self, action_id, action)
   if self.gone then return false end
   if self.failed then
@@ -174,8 +201,11 @@ function on_input(self, action_id, action)
     elseif action_id == PRESS and action.released then
       back(self)
     end
-  elseif action_id == nil and not self.failed then
+  elseif action_id == nil then
     Cursor.release(OWNER)
+    if over_chrome(self, action) then return false end
+  elseif over_chrome(self, action) then
+    return false
   end
   return true
 end

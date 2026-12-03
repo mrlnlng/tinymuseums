@@ -70,6 +70,18 @@ const looks = (before, after) => `alike=${alike(before, after).toFixed(2)} light
 const dimmed = (before, after) => alike(before, after) > 0.85 && mean(after) < mean(before) * 0.92
 const bright = (before, after) => alike(before, after) > 0.9 && Math.abs(mean(after) / mean(before) - 1) < 0.05
 
+// A stand-in member: every member route answers, so one real 401 cannot sign it out. Used by the
+// email part and by the atelier part (a guest's economy invite toast is drawn over the house on the
+// web too: z-index 40 over chrome 30, so it would hide the very button the curtain check is about).
+const member = async (P) => {
+  const answers = { '/api/me': { member: { id: 'm-1', email: EMAIL } }, '/api/me/slots': { slots: {} }, '/api/wallet': { balance: 5, items: [], bait: {}, today: { coin: 0, games: 0, note: 0 } }, '/api/me/name': { name: 'Golden Quill', chosen: true } }
+  await P.ctx.route(/\/api\/(me|wallet)\b/, (r) => {
+    const json = answers[new URL(r.request().url()).pathname.replace(/^\/__defold/, '')]
+    return json ? r.fulfill({ json, headers: { 'access-control-allow-origin': '*' } }) : r.fallback()
+  })
+  await P.ctx.addInitScript(() => localStorage.setItem('tm_member', 'm-1'))
+}
+
 const b = await launch()
 const defold = async (vp, setup) => {
   const P = await open(b, 'defold', vp, { bundle, settle: 100 })
@@ -149,7 +161,7 @@ for (const vp of SIZES) {
   }
 
   if (PARTS.includes('atelier')) {
-    const P = await defold(vp)
+    const P = await defold(vp, member)
     const gear = await button(P, 'gear'), home = await button(P, 'home')
     const before = await disc(P, gear), homeBefore = await disc(P, home)
     await P.page.evaluate(() => { window.__tmRoom = 'atelier' })
@@ -207,15 +219,6 @@ for (const vp of SIZES) {
   }
 
   if (PARTS.includes('email')) {
-    const member = async (P) => {
-      // Every member route too: one real 401 would sign the stand-in member out again.
-      const answers = { '/api/me': { member: { id: 'm-1', email: EMAIL } }, '/api/me/slots': { slots: {} }, '/api/wallet': { balance: 5, items: [], bait: {}, today: { coin: 0, games: 0, note: 0 } }, '/api/me/name': { name: 'Golden Quill', chosen: true } }
-      await P.ctx.route(/\/api\/(me|wallet)\b/, (r) => {
-        const json = answers[new URL(r.request().url()).pathname.replace(/^\/__defold/, '')]
-        return json ? r.fulfill({ json, headers: { 'access-control-allow-origin': '*' } }) : r.fallback()
-      })
-      await P.ctx.addInitScript(() => localStorage.setItem('tm_member', 'm-1'))
-    }
     const W = await open(b, 'web', vp, { settle: 100 })
     await member(W)
     await W.page.goto(WEB + '/museum')

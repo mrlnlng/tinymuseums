@@ -101,6 +101,18 @@ local function at(c, n, x, y) gui.set_position(n, vmath.vector3(X(c, x), Y(c, y)
 
 local function inside(n, action) return gui.is_enabled(n) and gui.pick_node(n, action.x, action.y) end
 
+-- The button's disc: its art is wider than the round button, so only the disc (and the 3 px ring's
+-- edge) counts, as for the press. Used for the web's :hover too.
+local function on_button(c, action)
+  if not gui.is_enabled(c.button) then return false end
+  local gx, gy = Screen.press(action)
+  if gx == nil then return false end
+  if not gui.pick_node(c.button, action.x, action.y) then return false end
+  local p = gui.get_position(c.button)
+  local r = (c.button_size / 2 + 3) * c.cs
+  return (gx - p.x) ^ 2 + (gy - p.y) ^ 2 <= r ^ 2
+end
+
 function M.new()
   local saved = sys.load(SAVE)
   local S = Screen.live()
@@ -476,6 +488,7 @@ function M.update(c, W, H)
   c.in_room = in_room
   if not joined then
     if c.open then M.set_open(c, false, true) end
+    c.hover = false
     gui.set_enabled(c.button, false)
     gui.set_enabled(c.count, false)
     gui.set_enabled(c.count_text, false)
@@ -484,9 +497,17 @@ function M.update(c, W, H)
     hide_from(c.people, 1)
     return
   end
-  -- button-pulse: 1 to 1.035 and back every 2.4 s, eased.
-  local k = 1 + 0.035 * (0.5 - 0.5 * math.cos(2 * math.pi * (socket.gettime() % 2.4) / 2.4))
+  -- .chat-toggle is a .chrome-button (globals.css:1243,1578,2163): button-pulse 1 -> 1.035 over
+  -- 2.4 s, :hover frozen at scale 1 with translateY(-1px) and brightness(1.08), :active scale(.92),
+  -- and the 3 px var(--wall) box-shadow ring (56 + 6 = 62 px visual at d1080).
+  local pressed = c.press ~= nil and c.press.button == true
+  local hover = c.hover == true and not pressed
+  local shine = c.hover == true and 1.08 or 1
+  local pulse = 1 + 0.035 * (0.5 - 0.5 * math.cos(2 * math.pi * (socket.gettime() % 2.4) / 2.4))
+  local k = pressed and 0.92 or hover and 1 or pulse
   local B = c.button_size
+  local visual = B + 6
+  local lift = hover and 1 or 0
   local cx, cy = W - RIGHT - B / 2, BOTTOM + B / 2
   local rect_sig = ("%.1f %.1f %.2f %d"):format(W, H, c.cs, B)
   if rect_sig ~= c.rect_sig then
@@ -494,10 +515,16 @@ function M.update(c, W, H)
     probe(("TM_CHAT rect button %.1f %.1f %.1f %.1f"):format(W - RIGHT - B, H - BOTTOM - B, B, B))
   end
   gui.set_enabled(c.button, true)
-  local canvas = 92 * B / 56 -- the art's disc is 56 of its 92 px
+  local canvas = 92 * visual / 56 -- the art's disc is 56 of its 92 px
   gui.set_size(c.button, vmath.vector3(canvas * 3, canvas * 3, 0))
   gui.set_scale(c.button, vmath.vector3(k * c.cs / 3, k * c.cs / 3, 1))
-  gui.set_position(c.button, vmath.vector3(X(c, cx), Y(c, c.H - cy), 0))
+  gui.set_color(c.button, vmath.vector4(shine, shine, shine, 1))
+  gui.set_position(c.button, vmath.vector3(X(c, cx), Y(c, c.H - cy - lift), 0))
+  local state = pressed and "press" or hover and "hover" or "rest"
+  if state ~= c.visual_state then
+    c.visual_state = state
+    probe(("TM_CHAT visual %.2f state=%s"):format(visual * k, state))
+  end
   gui.set_enabled(c.count, in_room)
   gui.set_enabled(c.count_text, in_room)
   if in_room then
@@ -506,7 +533,7 @@ function M.update(c, W, H)
     local w = math.max(21, width(c, c.count_text, n) + 14)
     -- top: -3px; right: -3px of the button, pulsing with it.
     local bx = X(c, cx) + k * (B / 2 + 3 - w / 2) * c.cs
-    local by = Y(c, c.H - cy) + k * (B / 2 + 3 - 10.5) * c.cs
+    local by = Y(c, c.H - cy - lift) + k * (B / 2 + 3 - 10.5) * c.cs
     gui.set_size(c.count, vmath.vector3(w * 3, 21 * 3, 0))
     gui.set_scale(c.count, vmath.vector3(k * c.cs / 3, k * c.cs / 3, 1))
     gui.set_position(c.count, vmath.vector3(bx, by, 0))
@@ -636,21 +663,22 @@ function M.input(c, action_id, action)
   if action_id == BACK and action.pressed and c.open and not html5 then M.set_open(c, false) return true end
   if action_id ~= hash("press") then
     -- A drag that started on the chat stays the chat's, so the hall cannot pan under it (D2-7).
-    if c.press and action_id == nil then return true end
+    if c.press then
+      if action_id == nil then return true end
+      return false
+    end
+    -- The web's .chrome-button:hover: only a mouse hover restyles it (not a touch that lifted).
+    if action_id == nil then
+      local mouse = not html5 or html5.run("window.__tmPointerType||'mouse'") == "mouse"
+      c.hover = mouse and on_button(c, action) or false
+    end
     return false
   end
   if not gui.is_enabled(c.button) then return false end
-  -- gui.pick_node takes the raw action coordinates; the disc test is geometry, so Screen.press.
-  local gx, gy = Screen.press(action)
-  local on_button = gui.pick_node(c.button, action.x, action.y)
-  -- The button's art is wider than its disc: only the disc (and the badge) count.
-  if on_button then
-    local p = gui.get_position(c.button)
-    local r = (c.button_size / 2 + 3) * c.cs
-    on_button = (gx - p.x) ^ 2 + (gy - p.y) ^ 2 <= r ^ 2
-  end
+  -- The button's art is wider than its disc: only the disc (and the ring) counts.
+  local hit = on_button(c, action)
   local on_panel = c.open and gui.pick_node(c.panel, action.x, action.y)
-  if not on_button and not on_panel then
+  if not hit and not on_panel then
     -- A press that started here and wandered off is still the chat's: consume every frame and
     -- cancel on release, so the room never gets a release with no press behind it (D2-11).
     if c.press then
@@ -664,7 +692,7 @@ function M.input(c, action_id, action)
     return false
   end
   if action.pressed then
-    c.press = { button = on_button, control = on_button and nil or control_at(c, action) }
+    c.press = { button = hit, control = hit and nil or control_at(c, action) }
     return true
   end
   -- Held frames are consumed; only the release acts.
@@ -672,8 +700,9 @@ function M.input(c, action_id, action)
   local was = c.press
   c.press = nil
   if not was then return true end
+  c.hover = hit and (not html5 or html5.run("window.__tmPointerType||'mouse'") == "mouse") or false
   if was.button then
-    if on_button then
+    if hit then
       c.said_note = nil
       M.set_open(c, not c.open)
     end

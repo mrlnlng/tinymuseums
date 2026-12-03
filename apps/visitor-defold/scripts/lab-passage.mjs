@@ -1,13 +1,15 @@
 // H2-7: the hall's atelier door, web against Defold, recorded at 20 fps (needs the dev server on :3000)
 // at 1920x1080, 375x667 and 390x844. The visitor walks to the door and through it; the web dips the
 // stage fully to #3a0707 over 0.45 s (room-passage.ts) and the atelier's loading curtain (#3a0707,
-// AtelierLoading) is then up, opaque, for its 2.8 s before it fades. Each frame is measured at a patch
-// of plain wall near the stage's left edge (the curtain's art and the HUD are elsewhere):
+// AtelierLoading) is then up, opaque. Through the hall door the web's atelier art is already cached,
+// so stage.ts skips the room's 2.8 s minLoadingMs and the curtain lifts as soon as the visitor stands
+// (measured: up ~0.7 s, gone ~1.2 s after it appears, H2-7). Each frame is measured at a patch of plain
+// wall near the stage's left edge (the curtain's art and the HUD are elsewhere):
 //   - the dip reaches #3a0707 (fully dark, not part way);
 //   - the dip's fade from the last frame of room to full dark takes the web's time (±100 ms);
 //   - once dark the patch stays #3a0707 (the dip, then the opaque curtain: no room showing through a
-//     faint curtain) for at least the curtain's 2.8 s; the web's own length, which depends on its route
-//     load, is logged beside it.
+//     faint curtain) for as long as the web's does, within 500 ms; the web's length, which depends on
+//     its route load, is logged beside it.
 // Usage: node scripts/lab-passage.mjs [hooks-bundle] [out-dir]   (ONLY=d1080,ph)
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -116,9 +118,10 @@ for (const vp of SIZES) {
   check(w.fadeMs !== null && d.fadeMs !== null && Math.abs(d.fadeMs - w.fadeMs) <= 100,
     `${vp} the dip fades to dark in the web's time`, `web ${w.fadeMs} ms, Defold ${d.fadeMs} ms`)
   // How long the web stays covered depends on its route load (measured 2.05 s to 5.2 s on the dev
-  // server): it is logged, not matched. The room's own minLoadingMs (atelier/room.ts, 2800) is the floor.
+  // server): Defold must not outlast it, but it does not owe the cold 2.8 s floor on a warm door entry.
   console.log(`${vp} covered: web ${w.coveredMs} ms, Defold ${d.coveredMs} ms (the web's varies with its route load)`)
-  check(d.coveredMs >= 2800, `${vp} the stage stays covered without a gap (dip, then the opaque curtain) for the atelier's 2.8 s`, `Defold ${d.coveredMs} ms`)
+  check(d.coveredMs >= 600, `${vp} the stage stays covered without a gap (dip, then the curtain)`, `Defold ${d.coveredMs} ms`)
+  check(d.coveredMs <= w.coveredMs + 500, `${vp} the cover does not outlast the web's`, `web ${w.coveredMs} ms, Defold ${d.coveredMs} ms`)
 }
 await b.close()
 console.log(`\n${total - failed}/${total} checks passed`)

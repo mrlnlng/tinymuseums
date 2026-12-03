@@ -10,6 +10,26 @@ test("first visit: the swipe hint appears once per session", function()
   eq(FirstVisit.claim_swipe_hint(), true)
 end)
 
+-- H2-34: the web's claim is sessionStorage, which outlives a reload; the module flag alone does not.
+test("first visit: the browser's sessionStorage keeps the claim across a reload", function()
+  local store = {}
+  _G.html5 = { run = function(js)
+    if js:find("setItem", 1, true) then store[FirstVisit.KEY] = "1"; return "undefined" end
+    if js:find("removeItem", 1, true) then store[FirstVisit.KEY] = nil; return "undefined" end
+    if js:find("getItem", 1, true) then return store[FirstVisit.KEY] or "" end
+    return ""
+  end }
+  FirstVisit.reset()
+  eq(FirstVisit.claim_swipe_hint(), true)
+  eq(store[FirstVisit.KEY], "1")
+  -- A reload: the Lua module starts again, the page's sessionStorage does not.
+  FirstVisit.claimed = false
+  eq(FirstVisit.claim_swipe_hint(), false)
+  FirstVisit.reset()
+  eq(FirstVisit.claim_swipe_hint(), true)
+  _G.html5 = nil
+end)
+
 test("first visit: the swipe hint fades in, sways its hand and fades out", function()
   local p = FirstVisit.hint_pose(0)
   eq(p.alpha, 0); eq(p.dy, 8); eq(p.hand, -0.45)

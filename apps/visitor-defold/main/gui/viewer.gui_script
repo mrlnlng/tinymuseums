@@ -400,14 +400,37 @@ local function finish_slide(self, gen)
   self.old_slot = nil
 end
 
+-- The tapped painting is a separate request from the wall. The web has it in the page's cache, so its
+-- title, stage, plaque, arrows and buttons paint together with the picture. Keep the loading line (as
+-- while the wall loads) until the frame has its texture, then reveal the whole dialog in one frame:
+-- chrome over an empty hole, with the painting popping in later, was H2-15.
+local function reveal_content(self)
+  if not self.open or self.loading then return end
+  self.awaiting_image = false
+  gui.set_enabled(self.loading_text, false)
+  set_content(self, true)
+  gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
+  probe("TM_VIEWER content ready")
+end
+
 local function show_image(self, gen, body, slot)
-  if gen ~= self.gen or not body then return end
+  if gen ~= self.gen then return end
+  if not body then
+    if self.awaiting_image then reveal_content(self) end
+    return probe("TM_VIEWER image failed")
+  end
   local img = image.load(body, { premultiply_alpha = true })
-  if not img then return probe("TM_VIEWER image failed") end
+  if not img then
+    if self.awaiting_image then reveal_content(self) end
+    return probe("TM_VIEWER image failed")
+  end
   release_texture(self, slot)
   local name = "piece-" .. gen .. "-" .. slot
   local ok = gui.new_texture(name, img.width, img.height, img.type, img.buffer, false)
-  if not ok then return probe("TM_VIEWER texture failed") end
+  if not ok then
+    if self.awaiting_image then reveal_content(self) end
+    return probe("TM_VIEWER texture failed")
+  end
   self.textures[slot] = name
   gui.set_texture(self.frames[slot], name)
   gui.set_enabled(self.frames[slot], true)
@@ -415,6 +438,7 @@ local function show_image(self, gen, body, slot)
   set_shadows(self, slot, true)
   probe(("TM_VIEWER image %s %dx%d %.0fms"):format(self.piece and self.piece.id or "?", img.width, img.height,
     (socket.gettime() - (self.shown_at or socket.gettime())) * 1000))
+  if self.awaiting_image then reveal_content(self) end
 end
 
 -- A request the viewer started but no longer needs (the wall or a picture) is cancelled on close: a
@@ -504,8 +528,12 @@ local function show(self, p, dir)
   if slide then self.slot = 3 - old_slot else self.slot = self.slot or 1 end
   self.piece, self.scroll, self.gen, self.loading = p, 0, (self.gen or 0) + 1, false
   self.shown_at = socket.gettime()
-  gui.set_enabled(self.loading_text, false)
-  set_content(self, true)
+  -- A first open whose picture must still be fetched: hold the content back with the loading line
+  -- until its texture is here. The web's tapped picture is already cached, so nothing pops in alone.
+  local awaiting = not slide and p.url ~= nil and p.resource == nil and self.textures[self.slot] == nil
+  self.awaiting_image = awaiting
+  gui.set_enabled(self.loading_text, awaiting)
+  set_content(self, not awaiting)
   -- The page collapses runs of white space, line breaks included (white-space: normal).
   local function collapse(s) return (tostring(s or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
   self.title_text = collapse(p.title)
@@ -557,6 +585,7 @@ local function show(self, p, dir)
   -- fire requests for the pieces either side, which is also kinder to the artist's server.
   self.prefetch_pending, self.prefetch_at = true, socket.gettime() + 0.8
   announce(self, Viewer.announcement(p))
+  if awaiting then probe("TM_VIEWER awaiting image") end
   probe("TM_VIEWER show " .. tostring(p.id))
 end
 
@@ -577,6 +606,7 @@ end
 
 local function show_loading(self)
   self.loading = true
+  self.awaiting_image = false
   self.gen = (self.gen or 0) + 1
   set_content(self, false)
   for i = 1, 2 do
@@ -591,7 +621,7 @@ end
 
 -- Walkthrough's motion.div: a spring fade and scale (0.95 -> 1) over 0.4 s, and 1 -> 1.05 out.
 local function finish_close(self)
-  self.loading, self.closing = false, false
+  self.loading, self.closing, self.awaiting_image = false, false, false
   cancel_requests(self)
   self.gen = (self.gen or 0) + 1
   for i = 1, 2 do

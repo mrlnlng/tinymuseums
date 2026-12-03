@@ -1,16 +1,38 @@
 -- First visit only: the swipe hint shows once per session, as SwipeHint.tsx's sessionStorage claim.
--- A module lives as long as the game session does, across room changes. No Defold calls.
+-- A module lives as long as the game session does, across room changes. The browser's sessionStorage
+-- outlives a reload too (H2-34): the web keeps the claim there, so a reloaded Defold page must not
+-- treat itself as a first visit and show the hint again. Native has no page; the module is its session.
 local M = {}
 
 M.claimed = false
+M.KEY = "tiny-museum:swipe-hint"
+
+local function browser(js)
+  if not html5 then return nil end
+  local ok, value = pcall(html5.run, js)
+  return ok and value or nil
+end
+
+-- Stored independently of the module flag so a test can stand in for the browser's session.
+function M.seen()
+  return browser(("(function(){try{return sessionStorage.getItem(%q)||''}catch(e){return ''}})()"):format(M.KEY)) == "1"
+end
+
+function M.remember()
+  browser(("(function(){try{sessionStorage.setItem(%q,'1')}catch(e){}})()"):format(M.KEY))
+end
 
 function M.claim_swipe_hint()
-  if M.claimed then return false end
+  if M.claimed or M.seen() then M.claimed = true; return false end
   M.claimed = true
+  M.remember()
   return true
 end
 
-function M.reset() M.claimed = false end
+function M.reset()
+  M.claimed = false
+  browser(("(function(){try{sessionStorage.removeItem(%q)}catch(e){}})()"):format(M.KEY))
+end
 
 -- SwipeHint.tsx's motion: in over 0.35 s (opacity 0 -> 1, 8 px down -> 0), shown 4.5 s, out over 0.35 s
 -- (to 6 px up); the hand sways -45% -> 45% -> -45% of its width every 1.6 s, ease-in-out.

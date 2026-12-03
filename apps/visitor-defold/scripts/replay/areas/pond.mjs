@@ -2,56 +2,149 @@
 // (pond-lib-a3.mjs) routed into both sides; Defold reaches the pond through the hall (the frog guide's door).
 // Where the web draws a control is read from the web DOM on a throwaway page and the same screen point is
 // pressed on both sides after the same arrow-key walk (camera equal on both sides, see run.mjs).
-import { sleep, waitLine, tapAt, mouseTap, measure, boxes, centre, touchOrMouse } from '../lib-a3.mjs'
+import { sleep, waitLine, tapAt, mouseTap, measure, boxes, centre, touchOrMouse, lines, cam, walkTo } from '../lib-a3.mjs'
 import { pondOn, enterPond } from '../pond-lib-a3.mjs'
 
 const ALL = ['d1080', 'se', 'ph']
-const map = (bx) => Object.fromEntries(bx.filter((b) => b.width > 0 && b.label).map((b) => [b.label, { ...centre(b), w: b.width, h: b.height }]))
+const map = (bx) => Object.fromEntries(bx.filter((b) => b.width > 0 && b.label).map((b) => [b.label, { ...centre(b), w: b.width, h: b.height, cls: b.cls }]))
 const here = (P) => boxes(P.page, 'button, [role=button], a, input').then(map)
 const find = (m, re, what = String(re)) => { const e = Object.entries(m ?? {}).find(([k]) => re.test(k)); if (!e) throw new Error(`the web draws no control matching ${what}; it draws: ${Object.keys(m ?? {}).slice(0, 25).join(" | ")}`); return e[1] }
+// The pond's controls are canvas hit tests, not DOM clicks (the buttons are pointer-events: none), and
+// the hall door can stand over the noticeboard. Aim at the part of the target's own box that no other
+// control covers, so the canvas picks the target rather than its neighbour.
+const aim = (m, re, what) => {
+  const e = Object.entries(m ?? {}).find(([k]) => re.test(k))
+  if (!e) return find(m, re, what)
+  const [label, t] = e
+  const others = Object.entries(m).filter(([k]) => k !== label).map(([, v]) => v)
+  const hit = (c, o, pad = 4) => c.x > o.x - o.w / 2 - pad && c.x < o.x + o.w / 2 + pad && c.y > o.y - o.h / 2 - pad && c.y < o.y + o.h / 2 + pad
+  for (const [fx, fy] of [[0.5, 0.5], [0.75, 0.5], [0.25, 0.5], [0.75, 0.3], [0.75, 0.7], [0.5, 0.25], [0.5, 0.75], [0.9, 0.5]]) {
+    const c = { x: t.x + (fx - 0.5) * t.w, y: t.y + (fy - 0.5) * t.h }
+    if (!others.some((o) => hit(c, o))) return c
+  }
+  return { x: t.x, y: t.y }
+}
 const esc = async (P) => { await P.page.keyboard.down('Escape'); await sleep(110); await P.page.keyboard.up('Escape'); await sleep(1300) }
 // The web loads /museum/pond and stands by the bait shop; Defold comes through the hall door at the left end.
 // Holding left to the bound puts both cameras at the same start (walking into a door does not use it: that needs a tap).
-const enter = async (P) => { await enterPond(P); await P.page.keyboard.down('ArrowLeft'); await sleep(8000); await P.page.keyboard.up('ArrowLeft'); await sleep(1500) }
+const inPond = (P) => P.page.evaluate(() => !!document.querySelector('.pond-landmark')).catch(() => false)
+const enter = async (P) => {
+  await enterPond(P)
+  if (P.side === 'web') {
+    // The dev server can hand back the hall while the pond route is still compiling; wait for the pond
+    // and load it once more if the first navigation lost that race (the measurement page is a real page too).
+    for (let i = 0; i < 30 && !(await inPond(P)); i++) await sleep(500)
+    if (!(await inPond(P))) { console.log(`pond replay: ${P.page.url()} was not the pond; loading it again`); await load(P, '/museum/pond', '', 15000) }
+    for (let i = 0; i < 20 && !(await inPond(P)); i++) await sleep(500)
+  }
+  await P.page.keyboard.down('ArrowLeft'); await sleep(8000); await P.page.keyboard.up('ArrowLeft'); await sleep(1500)
+}
 const walk = async (P, n) => { for (let i = 0; i < n; i++) { await P.page.keyboard.down('ArrowRight'); await sleep(1000); await P.page.keyboard.up('ArrowRight'); await sleep(600) } await sleep(2200) }
-const press = async (P, m, re, hold = 120, after = 1800) => { const c = find(m, re); await tapAt(P, c.x, c.y, hold); await sleep(after) }
+const press = async (P, m, re, hold = 120, after = 1800) => { const c = aim(m, re); await tapAt(P, c.x, c.y, hold); await sleep(after) }
 // Open fishing by pressing the web's "Fish at spot 1" point. The pond cameras frame differently (Defold keeps the
 // visitor centred), so on Defold a miss is closed and one more step walked, until the game logs TM_POND fish.
 async function fish(P, S, ev, after = 3000) {
+  const spot = S.spotRe ?? /Fish at spot 1/
   for (let k = 0; ; k++) {
-    const m = P.lines.length; await press(P, S.base, /Fish at spot 1/, 120, after)
+    const m = P.lines.length; await press(P, S.base, spot, 120, after)
     if (P.side === 'web' || await waitLine(P, /^TM_POND fish /, 500, m)) { if (k) ev.note(`Defold opened fishing after ${k} extra 1 s step(s) right: the same screen point was elsewhere`); return }
-    if (k === 6) { ev.note('Defold never opened fishing at the web\'s "Fish at spot 1" point (6 extra steps)'); return }
+    if (k === 6) { ev.note('Defold never opened fishing at the web\'s fishing spot (6 extra steps)'); return }
     await esc(P); await walk(P, 1)
   }
 }
 const cursorAt = (P, x, y) => P.page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? getComputedStyle(e).cursor + ' on <' + e.tagName.toLowerCase() + '>' : 'none' }, [x, y])
 
 // Walk (1 s holds) until the web shows a control matching `re` clear of the edges; returns the walk count.
-// kind: 'home' (no walk), 'shop' (bait shop), 'journal' (fish journal), 'spot' (fishing spot 1).
-const TARGET = { shop: /Bait shop/, journal: /Fish journal/, spot: /Fish at spot 1/, board: /Noticeboard/ }
+// kind: 'home' (no walk), 'shop' (bait shop), 'journal' (fish journal), 'spot' (fishing spot 1), 'board'.
+const TARGET = { shop: /Bait shop/, journal: /Fish journal/, spot: /Fish at spot \d/, board: /Noticeboard/ }
+const PANEL_LOG = { shop: 'fishmonger', journal: 'fishdex', board: 'bounties' }
+// A panel is open on the web when its dialog exists; on Defold when the room prints TM_POND panel <kind>.
+const panelUp = async (P, kind) => P.side === 'web'
+  ? P.page.evaluate(() => !!document.querySelector('.pond-room-panel'))
+  : lines(P).some((t) => new RegExp('^TM_POND panel ' + PANEL_LOG[kind]).test(t))
 const stage = (P, kind, o = {}) => measure(P, `pond:${kind}:${o.member === false ? 'guest' : 'member'}`, async (P2) => {
-  await enter(P2); let n = 0
+  await enter(P2)
+  console.log(`pond stage ${P.side} ${P.vp} ${kind}: ${P2.page.url()} landmarks=${await P2.page.evaluate(() => document.querySelectorAll('.pond-landmark').length)}`)
+  let n = 0, spotKey = null
   if (kind !== 'home') for (; n < 16; n++) {
-    const m = await here(P2), t = Object.entries(m).find(([k]) => TARGET[kind].test(k))?.[1]
-    if (t && t.x > P2.W * 0.12 && t.x < P2.W * 0.88 && t.w < 400 && t.y > 100) break
+    const m = await here(P2), hit = Object.entries(m).find(([k, v]) => TARGET[kind].test(k) && !(kind === 'spot' && /is-taken/.test(v.cls || '')))
+    const t = hit?.[1]
+    // The pond's own door to the hall can stand over the notice board; only stop when the target is
+    // not covered by another control (elementFromPoint is the web's own hit test).
+    const clear = t && await P2.page.evaluate(([x, y, label]) => {
+      const e = document.elementFromPoint(x, y), b = e?.closest('button, [role=button], a')
+      if (!b) return true
+      const l = (b.getAttribute('aria-label') || b.textContent || '').trim()
+      return l === label || l.startsWith(label.split(':')[0]) || label.startsWith(l.split(':')[0])
+    }, [t.x, t.y, hit?.[0] ?? ''])
+    if (t && clear && t.x > P2.W * 0.12 && t.x < P2.W * 0.88 && t.w < P2.W * 0.95 && t.y > 100) { spotKey = hit?.[0] ?? null; break }
     await walk(P2, 1)
   }
-  const base = await here(P2); let opened = null
+  const spotRe = spotKey ? new RegExp(spotKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) : /Fish at spot 1/
+  const base = await here(P2); let opened = base
+  console.log(`pond stage ${P.side} ${P.vp} ${kind}: n=${n} controls=${Object.keys(base).slice(0, 8).join(' | ')}`)
+  // Every press that gets to the named panel, in order: the same points are pressed again on the live
+  // page in go(). P2-14's Noticeboard is rules -> bounties -> the Pond records tab.
+  const chain = []
+  const click = async (m, re, after = 1800) => { chain.push({ at: m, re, after }); await press(P2, m, re, 120, after); console.log(`pond click ${P.side} ${P.vp} ${kind} ${re}: ${P2.page.url()}`) }
+  const waitPanel = async () => {
+    for (let i = 0; i < 18; i++) { opened = await here(P2); if (await panelUp(P2, kind)) return true; await sleep(600) }
+    return false
+  }
   if (kind === 'home') { await press(P2, base, /Gadgets/); opened = await here(P2) }
-  else {
-    const want = kind === 'spot' ? /^Cast/ : /Close|Back|✕|×/i
-    let cur = base
-    for (let a = 0; a < 4 && !Object.keys(opened ?? {}).some((k) => want.test(k)); a++) {
-      await press(P2, cur, TARGET[kind], 120, 2500)
-      for (let i = 0; i < 12; i++) { opened = await here(P2); if (Object.keys(opened).some((k) => want.test(k))) break; await sleep(700) }
-      if (!Object.keys(opened).some((k) => want.test(k))) cur = opened // the hotspot moved: press its fresh rect
+  else if (kind === 'spot') {
+    await press(P2, base, spotRe, 120, 2500)
+    for (let i = 0; i < 14; i++) { opened = await here(P2); if (Object.keys(opened).some((k) => /^Cast/.test(k))) break; await sleep(700) }
+  } else {
+    await click(base, TARGET[kind])
+    for (let a = 0; a < 3 && !(await waitPanel()); a++) {
+      // The hotspot can move while the bunny walks to it: press its fresh rect.
+      await press(P2, opened, TARGET[kind], 120, 2200)
+      chain[chain.length - 1] = { at: opened, re: TARGET[kind], after: 2200 }
+    }
+    if (kind === 'board' && await waitPanel()) {
+      await click(opened, /Bounties & pond records/, 1600)
+      if (await waitPanel()) await click(opened, /Pond records/, 1600)
     }
   }
-  return { n, base, opened }
+  return { n, base, opened, chain, spotRe, camera: await cam(P2) }
 })
-async function go(P, kind, o, ev) {
-  await pondOn(P, o); const S = await stage(P, kind, o); await enter(P); await walk(P, S.n); return S
+// Open the named pond panel on the web by clicking its own DOM control (the pond's landmark buttons are
+// pointer-events: none, so a screen click goes through to the canvas hit test where the hall door can
+// stand over the noticeboard). Defold still replays the measured screen points below.
+const WEB_LANDMARK = { shop: '.pond-landmark.is-fishmonger', journal: '.pond-landmark.is-fishdex', board: '.pond-landmark.is-bounties' }
+async function webPanel(P, kind) {
+  const loc = P.page.locator(WEB_LANDMARK[kind]).first()
+  const box = await loc.boundingBox().catch(() => null)
+  // The noticeboard sits under the hall door's wide canvas hit area at the left of the pond, so press
+  // its right side (the door ends left of it) rather than its centre.
+  const position = kind === 'board' && box ? { x: box.width * 0.85, y: box.height * 0.5 } : undefined
+  await loc.click({ force: true, position, timeout: 10000 }).catch((e) => console.log('pond web panel click failed:', e.message.split('\n')[0]))
+  await sleep(1500)
+  if (kind === 'board') {
+    await P.page.locator('.pond-rules-notice').first().click({ force: true, timeout: 8000 }).catch(() => {})
+    await sleep(1200)
+    await P.page.locator('#pond-notice-tab-leaderboard').first().click({ force: true, timeout: 8000 }).catch(() => {})
+    await sleep(1200)
+  }
+}
+// Open the control the step is about on the live page. `open:false` keeps P2-6's Marlow view (the shop
+// area itself), which is what that finding compares.
+async function go(P, kind, o, ev, { open = true } = {}) {
+  await pondOn(P, o); const S = await stage(P, kind, o); await enter(P); await walk(P, S.n)
+  // Same arrow holds on both sides should land on the same camera; walk the remainder against this
+  // side's own reading so the measured points still land on the control.
+  if (typeof S.camera === 'number') await walkTo(P, S.camera, 6)
+  if (open && kind !== 'spot') {
+    if (P.side === 'web') await webPanel(P, kind)
+    else for (const c of S.chain) await press(P, c.at, c.re, 120, c.after)
+    for (let i = 0; i < 16 && !(await panelUp(P, kind)); i++) await sleep(600)
+    if (!(await panelUp(P, kind))) {
+      ev.note(`the ${kind} panel did not open from the measured points; pressing once more`)
+      if (P.side === 'defold' && S.chain.length) await press(P, S.chain[0].at, TARGET[kind], 120, 2200)
+    }
+  }
+  return S
 }
 
 export const area = 'pond'
@@ -92,11 +185,11 @@ export const steps = {
     await P.page.keyboard.press('Enter'); await sleep(1500); await ev.snap('after-enter')
   } },
   'P2-6': { title: 'Marlow the otter is missing', sizes: ALL, async run(P, ev) {
-    const S = await go(P, 'shop', {}, ev); await sleep(1500); await ev.snap('bait-shop-area'); await sleep(3000); await ev.snap('bait-shop-area-later')
+    await go(P, 'shop', {}, ev, { open: false }); await sleep(1500); await ev.snap('bait-shop-area'); await sleep(3000); await ev.snap('bait-shop-area-later')
   } },
   'P2-7': { title: 'Golden catch is not golden on reveal', sizes: ALL, async run(P, ev) {
     await pondOn(P, { catchOver: { species: 'blobfish', tier: 'legendary', variant: 'golden', sizeCm: 9.4, pearls: 24, trophy: true } })
-    const S = await stage(P, 'spot'); await enter(P); await walk(P, S.n)
+    const S = await stage(P, 'spot'); await enter(P); await walk(P, S.n); if (typeof S.camera === 'number') await walkTo(P, S.camera, 6)
     await fish(P, S, ev)
     const c = find(S.opened, /^Cast/)
     // cast: hold and release on the Cast button, then press once every 1.5 s (hook, reel) while shooting the reveal

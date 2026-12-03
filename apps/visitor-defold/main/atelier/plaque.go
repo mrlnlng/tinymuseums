@@ -7,7 +7,7 @@ embedded_components {
   "shadow {\n  w: 0.0\n}\n"
   "leading: 1.45\n"
   "tracking: 0.04\n"
-  "pivot: PIVOT_CENTER\n"
+  "pivot: PIVOT_W\n"
   "line_break: true\n"
   "text: \"\"\n"
   "font: \"/main/gui/ui.font\"\n"

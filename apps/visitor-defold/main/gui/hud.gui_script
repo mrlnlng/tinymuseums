@@ -306,17 +306,20 @@ function on_message(self, message_id, message, sender)
   if message_id == hash("cover") then
     local dim = message.on and sender.fragment == hash("panels")
     local top = message.on and sender.fragment == hash("loading")
+    -- The atelier's blurred close-up keeps the chrome drawn under its scrim (the web's ScreenChrome
+    -- sits behind .closet-view's backdrop-filter), still with no presses of its own.
+    local blur = message.on and message.blur == true
     self.covered = message.on and not top -- no presses of its own
-    self.hidden = message.on and not dim and not top
+    self.hidden = message.on and not dim and not top and not blur
     if self.hidden then Cursor.release("hud") end
     gui.set_enabled(self.button, not self.hidden and not self.chat_hidden)
     gui.set_render_order(top and 6 or dim and 1 or 2)
     if top and not self.top then self.focused = false end
     self.top = top
-    -- The house beside it follows (dim and top say how; without them it hides).
-    msg.post("bootstrap:/home#home", "cover", { on = message.on, dim = dim, top = top })
+    -- The house beside it follows (dim, top and blur say how; without them it hides).
+    msg.post("bootstrap:/home#home", "cover", { on = message.on, dim = dim or blur, top = top })
     if message.on then gui.set_enabled(self.panel, false) end
-    probe("TM_HUD cover " .. (not message.on and "off" or dim and "dim" or top and "top" or "hidden"))
+    probe("TM_HUD cover " .. (not message.on and "off" or dim and "dim" or blur and "blur" or top and "top" or "hidden"))
   elseif message_id == hash("top") then
     -- The guest home page is a full cream page under the chrome (the web keeps the gear over it,
     -- z-index 30 over 20, H2-19); the HUD rises over the sheet for as long as it is up, and takes

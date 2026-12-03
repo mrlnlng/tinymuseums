@@ -118,8 +118,10 @@ local function layout(self)
   gui.set_scale(self.layer, vmath.vector3(cs, cs, 1))
   gui.set_scale(self.pin, vmath.vector3(cs / 3, cs / 3, 1))
   gui.set_size(self.pin, vmath.vector3(54, 54, 0))
-  gui.set_enabled(self.well, not folded and not self.covered)
-  gui.set_enabled(self.window, not folded and not self.covered)
+  -- Under the atelier's blurred close-up the map is drawn (blurred) rather than hidden.
+  local shown = not self.covered or self.covered_blur
+  gui.set_enabled(self.well, not folded and shown)
+  gui.set_enabled(self.window, not folded and shown)
   -- The map's heading is a button on the web (.minimap-place, aria-expanded): pointer and one
   -- focus stop, its 2 px outline 1 px out in the place's title colour.
   if self.covered then
@@ -251,7 +253,7 @@ function init(self)
   gui.set_parent(self.layer, self.window)
   self.pin = image(nil, "map-pin")
   gui.set_parent(self.pin, self.window)
-  self.covered = false
+  self.covered, self.covered_blur = false, false
   self.pin_y = 0
   self.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true"
   self.age = 0
@@ -341,10 +343,13 @@ function on_message(self, message_id, message)
   elseif message_id == hash("pin") then
     self.pin_x = message.x
   elseif message_id == hash("cover") then
-    -- The atelier's close-ups cover the room; until the blur pass the map hides with the room rather
-    -- than drawing over the dim, and it takes no taps.
+    -- The atelier's close-ups cover the room. The closet's blurred backdrop keeps the map drawn
+    -- under it (the web's .minimap sits behind .closet-view); the mirror, which has no blur, hides
+    -- it behind the dim as before. Neither takes taps.
     self.covered = message.on == true
-    for _, n in ipairs({ self.board, self.title, self.here, self.fold }) do gui.set_enabled(n, not self.covered) end
+    self.covered_blur = self.covered and message.blur == true
+    local shown = not self.covered or self.covered_blur
+    for _, n in ipairs({ self.board, self.title, self.here, self.fold }) do gui.set_enabled(n, shown) end
     layout(self)
   end
 end

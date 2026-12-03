@@ -234,18 +234,23 @@ local function wear(self, look, change)
   save(self, doc)
 end
 
--- .closet-view's backdrop-filter: blur(6px), desktop only (lua/blur.lua). Its dim (at STAGE_Z) blurs with
--- the room; the spotlight, podium and figure in front of it (STAGE_Z + 0.01 and up) stay sharp.
+-- .closet-view's backdrop-filter: blur(6px), desktop only (lua/blur.lua). Its dim (rgb(30 4 4 / .8))
+-- is drawn by the render script over the blurred backdrop and the chrome drawn into it, then the
+-- spotlight, podium and figure in front of it (STAGE_Z + 0.01 and up) stay sharp.
 local function closet_blur(self, on)
   if on and not self.blurred then
     self.blurred = Blur.on("atelier-closet")
     if self.blurred then
-      msg.post("@render:", "blur_keep", { depth = fixture.world.camera_z - STAGE_Z - 0.005 })
+      msg.post("@render:", "blur_keep", { depth = fixture.world.camera_z - STAGE_Z - 0.005,
+        scrim = self.dim_alpha, chrome = true })
+      -- The render script's scrim replaces the stage's world dim, so the backdrop is not dimmed twice.
+      if self.dim_sprite then go.set(self.dim_sprite.url, "tint.w", 0) end
     end
   elseif not on then
     msg.post("@render:", "blur_keep", {})
     if self.blurred then Blur.off("atelier-closet") end
     self.blurred = false
+    if self.dim_sprite then go.set(self.dim_sprite.url, "tint.w", self.dim_alpha or 1) end
   end
 end
 
@@ -260,6 +265,7 @@ local function clear_stage(self)
   self.pop, self.pop_t = nil, nil
   for _, s in ipairs(self.stage_sprites or {}) do go.delete(s.id) end
   self.stage_sprites = {}
+  self.dim_sprite, self.dim_alpha = nil, nil
   if self.stage_figure then self.stage_figure:delete(); self.stage_figure = nil end
   for _, s in pairs(self.slides or {}) do s.figure:delete() end
   self.slides = {}
@@ -314,9 +320,9 @@ local function build_stage(self)
   for _, s in ipairs(self.stage_sprites or {}) do go.delete(s.id) end
   self.stage_sprites = {}
   local st, W, H = self.stage, self.view.W, self.view.H
-  local function add(it) self.stage_sprites[#self.stage_sprites + 1] = spawn(it) end
-  local dim = st.mode == "closet" and 0.8 or 0.74 -- rgb(30 4 4 / 0.8), / 0.74
-  add(stage_rect(self, { x = -2, y = -2, w = W + 4, h = H + 4 }, 0, "white", { 30 / 255, 4 / 255, 4 / 255, dim }))
+  local function add(it) local s = spawn(it); self.stage_sprites[#self.stage_sprites + 1] = s; return s end
+  self.dim_alpha = st.mode == "closet" and 0.8 or 0.74 -- rgb(30 4 4 / 0.8), / 0.74
+  self.dim_sprite = add(stage_rect(self, { x = -2, y = -2, w = W + 4, h = H + 4 }, 0, "white", { 30 / 255, 4 / 255, 4 / 255, self.dim_alpha }))
   local L
   if st.mode == "closet" then
     L = Atelier.closet(W, H)
@@ -417,10 +423,12 @@ function init(self)
   self.sheen = spawn({ name = "glass-sheen", x = g.x, y = g.y, w = g.w, h = g.h, z = SHEEN_Z })
   go.set(self.sheen.url, "tint.w", 0)
   -- The title and plaque: label text in its font's units, scaled to the web's font size in world units.
-  for _, words in ipairs({ { "title", Atelier.TITLE, 48, false }, { "plaque", Atelier.PLAQUE, 32, true } }) do
-    local id, spec, px, upper = words[1], words[2], words[3], words[4]
+  -- The plaque's pivot is PIVOT_W (left), as the web's .atelier-plaque is left-aligned in a box centred
+  -- on its mark; its node sits half a box to the left so the text starts where the web's does.
+  for _, words in ipairs({ { "title", Atelier.TITLE, 48, false, false }, { "plaque", Atelier.PLAQUE, 32, true, true } }) do
+    local id, spec, px, upper, left = words[1], words[2], words[3], words[4], words[5]
     local s = spec.font / px
-    go.set_position(vmath.vector3(spec.x, spec.y, 0.3), id)
+    go.set_position(vmath.vector3(spec.x - (left and spec.w / 2 or 0), spec.y, 0.3), id)
     go.set_scale(vmath.vector3(s, s, 1), id)
     label.set_text(id .. "#label", upper and spec.text:upper() or spec.text)
     go.set(id .. "#label", "size", vmath.vector3(spec.w / s, 400, 0))
@@ -594,7 +602,6 @@ function on_message(self, message_id, message)
       msg.post(HUD, "cover", { on = false })
       msg.post(KEEPS, "cover", { on = false })
       self.visitor:show(true)
-      msg.post("title", "enable"); msg.post("plaque", "enable")
       sprite.play_flipbook(self.wardrobe.url, "wardrobe-closed")
       return
     end
@@ -605,13 +612,15 @@ function on_message(self, message_id, message)
       build_stage(self)
       -- The visitor is the one on the podium or in the glass now (the web's room figure is under its blur).
       Here.joined = false
-      msg.post(MINIMAP, "cover", { on = true })
-      msg.post(HUD, "cover", { on = true })
-      msg.post(KEEPS, "cover", { on = true })
       self.visitor:show(false)
-      msg.post("title", "disable"); msg.post("plaque", "disable")
       if message.mode == "closet" then sprite.play_flipbook(self.wardrobe.url, "wardrobe-open") end
       closet_blur(self, message.mode == "closet")
+      -- The web keeps the room's title, the map and the HUD behind the scrim: dimmed, and under the
+      -- closet's backdrop-filter blurred as well. They take no taps either way.
+      local blurred_back = self.blurred == true
+      msg.post(MINIMAP, "cover", { on = true, blur = blurred_back })
+      msg.post(HUD, "cover", { on = true, blur = blurred_back })
+      msg.post(KEEPS, "cover", { on = true })
       if Session.hooks then probe("TM_ATELIER blur " .. tostring(self.blurred == true)) end
     end
     if message.mode == "mirror" then return sync_slides(self, message) end

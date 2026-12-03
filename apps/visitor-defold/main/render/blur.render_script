@@ -4,12 +4,13 @@
 -- Blur is switched from lua/blur.lua with a "blur" message. When it is off (or the window is
 -- phone-like) this file runs exactly the default renderer: clear, model, tile/particle, GUI. When it
 -- is on, the world is drawn into a full-size target, a two-pass separable Gaussian blurs it through
--- two half-size targets, the result is composited to the screen, and the GUI is drawn on top
--- unblurred -- the web's blurred scrim and its crisp controls.
+-- two half-size targets, the result is composited to the screen, and the GUI is drawn on top --
+-- crisp, except that the atelier's closet also draws the room's chrome into the target so the
+-- web's backdrop-filter blurs the HUD with the room.
 --
 -- The radius is given in CSS px (the web's blur(6px) for the closet, blur(2px)/blur(3px) for the
 -- pond panels) and converted to render-target px with the canvas's actual CSS pixel ratio, so it
--- matches the web at the current display scale.
+-- matches the web at the current display scale. CSS blur(Npx) is a Gaussian with sigma N.
 
 --
 -- message constants
@@ -36,8 +37,10 @@ local DEFAULT_NEAR = -1
 local DEFAULT_FAR =   1
 local DEFAULT_ZOOM =  1
 
--- The shader's 1D kernel is 17 taps (-8..8). The blur target is half the window, so sigma in
--- target pixels is sigma in CSS px times the pixel ratio over two.
+-- CSS blur(Npx) is a Gaussian with sigma N, not N/2: Chrome at DPR 1 draws blur(6px)'s 10-90
+-- edge about 16 px wide (2.56 sigma), and the web closet's backdrop measures the same. The blur
+-- target is half the window, so sigma in target pixels is sigma in CSS px times the pixel ratio
+-- over two. The shader's kernel is wide enough for the closet's half-resolution sigma 3.
 local BLUR_DOWNSCALE = 2
 local MAX_SIGMA_PX = 32
 
@@ -221,17 +224,35 @@ local function draw_world(self, state)
     reset_camera_world(state)
 end
 
--- The default GUI pass: exactly the built-in renderer's GUI drawing.
-local function draw_gui(self, state)
+-- The room's chrome (the HUD, the map, the house) is the web's ScreenChrome: it sits behind the
+-- close-up's backdrop-filter, so it must blur and dim with the room. The close-up's own controls
+-- (main/atelier/atelier.gui, material tag "gui_front") stay above it, crisp.
+local function draw_gui_pass(self, state, predicate, stencil)
     local camera_gui = state.cameras.camera_gui
     render.set_view(camera_gui.view)
     render.set_projection(camera_gui.proj)
+    if stencil then render.enable_state(graphics.STATE_STENCIL_TEST) else render.disable_state(graphics.STATE_STENCIL_TEST) end
+    render.draw(predicate, camera_gui.options)
+    if stencil then render.disable_state(graphics.STATE_STENCIL_TEST) end
+end
 
-    render.enable_state(graphics.STATE_STENCIL_TEST)
-    render.draw(self.predicates.gui, camera_gui.options)
-    render.draw(self.predicates.debug_text, camera_gui.options)
-    render.disable_state(graphics.STATE_STENCIL_TEST)
+-- The default GUI pass: the chrome (blurred by a close-up) and the crisp close-up controls on top.
+local function draw_gui(self, state)
+    draw_gui_pass(self, state, self.predicates.gui, true)
+    draw_gui_pass(self, state, self.predicates.gui_front, true)
+    render.draw(self.predicates.debug_text, state.cameras.camera_gui.options)
     render.disable_state(graphics.STATE_BLEND)
+end
+
+-- The chrome alone, into whatever target is bound: the off-screen one under a blurred close-up.
+local function draw_gui_back(self, state)
+    draw_gui_pass(self, state, self.predicates.gui, false)
+end
+
+-- The close-up's controls alone, sharp over the blurred backdrop.
+local function draw_gui_front(self, state)
+    draw_gui_pass(self, state, self.predicates.gui_front, true)
+    render.draw(self.predicates.debug_text, state.cameras.camera_gui.options)
 end
 
 local function target_buffer(width, height)
@@ -344,6 +365,25 @@ local function composite(self, width, height)
     render.disable_texture("scene")
 end
 
+-- .closet-view's own background: rgb(30 4 4 / 0.8) over its blurred backdrop. The room sends the
+-- alpha ("scrim"); it is drawn here, after the composite, so it dims the chrome drawn into the
+-- target too, and before the close-up's own sprites, which the web keeps above its scrim.
+local function draw_scrim(self, state, alpha)
+    render.set_render_target(render.RENDER_TARGET_DEFAULT)
+    render.set_viewport(0, 0, state.window_width, state.window_height)
+    screen_space()
+    render.set_depth_mask(false)
+    render.disable_state(graphics.STATE_DEPTH_TEST)
+    render.disable_state(graphics.STATE_STENCIL_TEST)
+    render.disable_state(graphics.STATE_CULL_FACE)
+    render.enable_state(graphics.STATE_BLEND)
+    render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+    local constants = self.constant
+    constants.texel = vmath.vector4(30 / 255, 4 / 255, 4 / 255, alpha)
+    constants.blur = vmath.vector4(0, 2, 0, 0) -- the shader's solid-colour mode
+    render.draw(self.predicates.blur, { constants = constants })
+end
+
 -- The web's blur lengths are CSS px: 6 for .closet-view, 2 for .pond-room-panel-scrim (3 for the
 -- rules variant). lua/blur.lua sends the CSS radius; this converts it with the canvas's actual
 -- backing-pixel / CSS-pixel ratio, so DPR 2/3 scales the same way the browser does.
@@ -352,15 +392,22 @@ local function draw_blurred(self, state, live)
     ensure_targets(self, width, height)
     local css_w = (live and live.css_w) or width
     local scale = width / math.max(1, css_w)
-    -- CSS blur(Npx) behaves like a Gaussian with sigma N/2 (measured against the web at 1920x1080),
-    -- so the CSS radius is halved here. scale converts CSS px to canvas backing px.
-    local sigma = math.max(0.01, math.min(MAX_SIGMA_PX, self.blur_radius or 2) * 0.5) * scale
+    -- CSS blur(Npx) is sigma N (Chrome's 10-90 edge for blur(6px) is 16 px at DPR 1), and scale
+    -- converts CSS px to canvas backing px.
+    local sigma = math.max(0.01, math.min(MAX_SIGMA_PX, self.blur_radius or 2)) * scale
     local half_sigma = sigma / BLUR_DOWNSCALE
     self.last_sigma = sigma
 
-    -- World into the off-screen target.
+    -- The atelier's closet also blurs the room's chrome: the web's backdrop-filter sits over the
+    -- HUD and the map, not just the canvas. The pond panels keep their own GUI crisp and change
+    -- nothing else, so only the atelier sends "chrome".
     render.set_render_target(self.scene_target)
     draw_world(self, state)
+    if self.blur_chrome then
+        render.enable_state(graphics.STATE_BLEND)
+        render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+        draw_gui_back(self, state)
+    end
 
     -- The screen's depth/stencil must be clean before the GUI's stencil pass; the colour comes from
     -- the composite quad.
@@ -376,17 +423,19 @@ local function draw_blurred(self, state, live)
     blur_pass(self, self.scene_target, self.blur_a, self.blur_w, self.blur_h, 1, 0, half_sigma)
     blur_pass(self, self.blur_a, self.blur_b, self.blur_w, self.blur_h, 0, 1, half_sigma)
     composite(self, width, height)
+    if self.scrim_alpha then draw_scrim(self, state, self.scrim_alpha) end
     if self.keep_depth then draw_kept(self, state) end
 
-    -- The GUI (the web's crisp sheet/controls) goes over the blurred backdrop. The default GUI pass
-    -- assumes the world pass left alpha blending on; the composite above turns it off, so restore it.
+    -- The close-up's own controls (the web's crisp sheet over its scrim). The composite above turns
+    -- alpha blending off, so restore it for the GUI pass. Without "chrome" (the pond) the whole GUI
+    -- is the crisp layer, exactly as before.
     render.enable_state(graphics.STATE_BLEND)
     render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
-    draw_gui(self, state)
+    if self.blur_chrome then draw_gui_front(self, state) else draw_gui(self, state) end
 end
 
 function init(self)
-    self.predicates = create_predicates("tile", "gui", "particle", "model", "debug_text", "blur")
+    self.predicates = create_predicates("tile", "gui", "gui_front", "particle", "model", "debug_text", "blur")
     self.blur_on = false
     self.blur_radius = 2
     -- Test builds only: a TM_RENDER probe with the blur passes' CPU submission time.
@@ -457,9 +506,11 @@ function on_message(self, message_id, message)
     elseif message_id == MSG_BLUR then
         self.blur_on = message.on == true
         self.blur_radius = tonumber(message.radius) or self.blur_radius or 2
-        if not self.blur_on then self.keep_depth = nil end
+        if not self.blur_on then self.keep_depth, self.scrim_alpha, self.blur_chrome = nil, nil, false end
     elseif message_id == MSG_BLUR_KEEP then
         self.keep_depth = tonumber(message.depth)
+        self.scrim_alpha = tonumber(message.scrim)
+        self.blur_chrome = message.chrome == true
     elseif message_id == MSG_SET_VIEW_PROJ then
         camera.view = message.view
         self.camera_projection = message.projection or vmath.matrix4()

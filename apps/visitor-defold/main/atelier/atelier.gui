@@ -7,6 +7,6 @@ textures {
   name: "atelier"
   texture: "/main/atelier/atelier.atlas"
 }
-material: "/builtins/materials/gui.material"
+material: "/main/materials/gui_front.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 128

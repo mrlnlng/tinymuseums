@@ -580,8 +580,10 @@ local function load_member(self)
   local token = Account.token
   self.account_version = Account.version
   self.net:set_member(nil, token)
-  -- The live hall doors; the bundled ones stand until they arrive, and stay if they do not.
-  self.net:request({ path = "api/bootstrap", done = function(r)
+  -- The live hall doors; the bundled ones stand until they arrive, and stay if they do not. keep: the
+  -- doors are the same whoever is signed in, so /api/me resolving first (set_member bumps Net.gen) must
+  -- not drop this answer as stale — that lost TM_BOOT and the live doors (H2-31).
+  self.net:request({ path = "api/bootstrap", keep = true, done = function(r)
     local boot = r.outcome == "ok" and decode(r.body) or nil
     if type(boot) ~= "table" or boot.v ~= 1 or type(boot.doors) ~= "table" then return probe("TM_BOOT none") end
     self.hall:set_doors(boot.doors)

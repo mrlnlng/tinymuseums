@@ -74,16 +74,18 @@ function M:set_member(id, token)
   self.inflight_write = 0
 end
 
--- opts: { method, path, body (string, JSON), key, done(result) }. key: an Idempotency-Key the route
--- honours (POST /api/pond/photos), sent on every attempt, which makes the request safe to retry. result: { status, body,
--- headers, outcome = "ok" | "failed" | "unknown", attempts }. "unknown" means a write may or may not
--- have happened: reload the state it touches before offering the action again.
+-- opts: { method, path, body (string, JSON), key, keep, done(result) }. key: an Idempotency-Key the
+-- route honours (POST /api/pond/photos), sent on every attempt, which makes the request safe to retry.
+-- keep: the answer does not depend on who is signed in (the hall's doors), so an account change while it
+-- is in flight must not drop it; the hall's own room_gen check still drops it after the hall is left.
+-- result: { status, body, headers, outcome = "ok" | "failed" | "unknown", attempts }. "unknown" means a
+-- write may or may not have happened: reload the state it touches before offering the action again.
 function M:request(opts)
   local job = { method = opts.method or "GET", path = opts.path, body = opts.body, done = opts.done, gen = self.gen,
     -- retry = false is the web's own single fetch: a page that fails answers at once instead of
     -- backing off four times (R2-19: the decorate open's notice is shown within 0.8 s).
     rule = opts.retry == false and "never" or (opts.key and "safe" or M.rule(opts.method or "GET", opts.path)),
-    attempts = 0, member = self.member, token = self.token, key = opts.key,
+    attempts = 0, member = self.member, token = self.token, key = opts.key, keep = opts.keep,
     content_type = opts.content_type }
   job.write = job.member ~= nil and job.method ~= "GET"
   self:send(job)
@@ -108,7 +110,10 @@ function M:answer(job, status, body, headers)
     job.counted = nil
     if job.gen == self.gen then self.inflight_write = self.inflight_write - 1 end
   end
-  if job.gen ~= self.gen then self.dropped = self.dropped + 1 return end
+  -- A member change drops answers asked for the previous visitor (lua/net.lua's set_member): their room,
+  -- outfit or wallet may have changed. keep requests are not about the member (the hall's doors) and are
+  -- answered even when /api/me resolved first and bumped the generation (H2-31).
+  if job.gen ~= self.gen and not job.keep then self.dropped = self.dropped + 1 return end
   if retryable(status) and job.rule == "safe" and job.attempts < M.ATTEMPTS then
     local wait = M.BACKOFF[job.attempts] or M.BACKOFF[#M.BACKOFF]
     local after = tonumber(headers["retry-after"] or headers["Retry-After"])

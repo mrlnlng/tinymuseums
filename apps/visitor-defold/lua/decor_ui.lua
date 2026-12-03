@@ -103,7 +103,9 @@ end
 
 -- One chip per label width; `extra` is the count or stamp bubble inside a chip (0 for none).
 function M.chips(row, widths, extra, phone)
-  phone = phone ~= nil and phone or true
+  -- Not `phone ~= nil and phone or true`: a passed false would become true, and the computer drawer
+  -- never got its far-right Shop (NEW).
+  if phone == nil then phone = true end
   local h = phone and 30 or 29
   local out, x = {}, row.x
   for i, tw in ipairs(widths) do
@@ -111,6 +113,11 @@ function M.chips(row, widths, extra, phone)
     out[i] = { x = x, y = row.y, w = w, h = h }
     x = x + w + 6
   end
+  -- museum.css .decor-chip.is-shop { margin-left: auto }: on the computer drawer the last tab (Shop)
+  -- sits at the row's far right, not right after "In room" (NEW). When the chips overflow there is no
+  -- free room and it stays in document order, as the web's scroll row does.
+  local last = out[#out]
+  if not phone and last and row.w and x - 6 <= row.x + row.w then last.x = row.x + row.w - last.w end
   return out, x - 6 - row.x
 end
 

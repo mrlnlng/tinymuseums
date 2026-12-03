@@ -678,7 +678,7 @@ local function build_chips(self)
     extra[i] = t.id == "room" and mixed_width(count, 10.5) + 12
       or t.id == "shop" and self.view.is_member and 7 + 12 + 3 + width_of(hash("ui"), tostring(self.view.balance or 0), 11) + 7 or 0
   end
-  local boxes, total = UI.chips({ x = row.x, y = row.y }, widths, extra, self.phone)
+  local boxes, total = UI.chips(row, widths, extra, self.phone)
   self.chips = {}
   for i, t in ipairs(TABS) do
     local on = t.id == self.tab
@@ -705,7 +705,7 @@ local function build_chips(self)
   end
   self.chips_w = total
   local at = {}
-  for i, t in ipairs(TABS) do at[#at + 1] = ("%s:%.0f"):format(t.id, boxes[i].x + boxes[i].w / 2) end
+  for i, t in ipairs(TABS) do at[#at + 1] = ("%s:%.0f,%.0f"):format(t.id, boxes[i].x + boxes[i].w / 2, boxes[i].w) end
   probe("TM_CHIPS " .. table.concat(at, " "))
   self.chips_scroll = math.max(0, math.min(self.chips_scroll or 0, total - row.w))
 end
@@ -1049,17 +1049,25 @@ local function show_toolbar(self, x, y)
 end
 
 local function show_toast(self, s, error_)
+  local had = self.toast_text
   clear_group(self, "toast")
   self.toast_text, self.toast_error = s, error_
   if s and Session.hooks then probe("TM_TOAST " .. s) end
-  if not s then return end
+  if not s then
+    -- R2-19: the room lab holds the 10 s shot against this, as the web's .is-error never animates out.
+    if had and Session.hooks then probe("TM_TOAST gone") end
+    return
+  end
   local tw = width_of(hash("ui"), s, UI.FONT.toast)
   local r = UI.toast(self.W, tw)
   local pill = picture(self, "toast", "toast")
   place_picture(self, pill, "toast", r)
   local t = text(self, "ui", error_ and rgb("a33a3a") or SCRIPT, "toast")
   set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER)
-  self.toast_left = error_ and nil or 2.6
+  -- museum.css .decor-toast: 2.6 s then gone; .decor-toast.is-error has animation: none, so an error's
+  -- notice stays until the next one replaces it. `error_ and nil or 2.6` is always 2.6 in Lua (R2-19).
+  self.toast_left = nil
+  if not error_ then self.toast_left = 2.6 end
 end
 
 local function set_mode(self, mode)
@@ -1231,15 +1239,6 @@ local function balanced(s, font, px, w)
   return best or s
 end
 
--- The CSS height of a wrapped text at `px`, given the node's leading (the same value set on the
--- node): font units times the CSS/font ratio.
-local function css_text_h(font, s, px, wrap, leading)
-  local fp = PX[font == hash("title") and "title" or font == hash("body") and "body" or "ui"]
-  local m = resource.get_text_metrics(gui.get_font_resource(font), s,
-    { width = wrap * fp / px, line_break = true, leading = leading })
-  return m.height * px / fp
-end
-
 local function fail_layout(self, kind)
   local copy = FAIL[kind] or FAIL.private
   local pad = math.min(40, math.max(24, 0.05 * self.W))
@@ -1264,14 +1263,17 @@ local function fail_layout(self, kind)
   local one_b = resource.get_text_metrics(gui.get_font_resource(hash("body")), "Ag", { leading = 1 }).height
   local title_lead = (title_px * 1.08) / (one_t * title_px / PX.title)
   local copy_lead = (15 * 1.55) / (one_b * 15 / PX.body)
-  local title_h = css_text_h(hash("title"), title, title_px, title_wrap, title_lead)
+  -- .personal-home-title line-height: 1.08, a line box per wrapped line. Laying the card out with
+  -- the font's own metrics gave the title more height than the browser's line box, pushing the body
+  -- down and making the card taller than the web's (R2-16). The node still renders with title_lead.
+  local title_h = title_lines * title_px * 1.08
   -- The bundled Sniglet is narrower than the browser's, so on a wide card the copy carries the
   -- letter body's tracking or it wraps a line short (d1080: 2 against the web's 3, R2-16). On a
   -- phone the widths already land on the web's lines, so the tracking would add one.
   local copy_track = self.W >= 560 and 0.06 or 0
   local copy_lines = lines_of(hash("body"), copy.copy, 15, copy_w, copy_track)
   local copy_h = copy_lines * 15 * 1.55
-  local h = 2 + pad + 11 + 8 + title_h + 12 + copy_h + 22 + 45.2 + 14 + 15 + pad + 2
+  local h = 2 + pad + 11 + 8 + title_h + 12 + copy_h + 22 + 44.4 + 14 + 15 + pad + 2
   local r = { x = (self.W - w) / 2, y = (self.H - h) / 2, w = w, h = h }
   return { kind = kind, copy = { title = title, copy = copy.copy }, r = r, pad = pad, inner = inner,
     copy_w = copy_w, title_px = title_px, title_lines = title_lines, title_h = title_h, copy_h = copy_h,
@@ -1279,21 +1281,31 @@ local function fail_layout(self, kind)
     copy_lines = copy_lines, copy_track = copy_track }
 end
 
--- The web's missing-room page is Next's not-found page inside the museum frame: a beige surround
--- with a 430 px cream page (edge to edge on a phone) and "404 | This page could not be found."
--- centred, 24 px / 14 px system copy. The API answers 404 for a private room too, so the room GUI
--- asks the page itself: a 200 there is the private card, a 404 with Next's copy is this page.
+-- The web's missing-room page is Next's not-found page inside the museum frame: the white page outside
+-- a 430 px cream .screen (globals.css body #fff, .screen --cream with 20 px corners), whose CSS
+-- box-shadow is 0 18px 60px rgba(70,45,25,.3). A GUI box node cannot blur, so stacked discs from
+-- -60 px (under the card) to +60 px approximate the shadow's linear Gaussian profile: half the total
+-- alpha lands on the edge, fading to none a blur radius out (R2-16).
+local SHADOW_404 = { blur = 60, dy = 18, alpha = 0.32 }
+local function soft_shadow(self, r, radius)
+  local n = 16
+  for i = 1, n do
+    local e = ((i - 0.5) / n * 2 - 1) * SHADOW_404.blur
+    round_rect(self, { x = r.x - e, y = r.y + SHADOW_404.dy - e, w = r.w + 2 * e, h = r.h + 2 * e },
+      rgb("462d19", SHADOW_404.alpha / n), math.max(0.5, radius - e))
+  end
+end
 local function show_missing(self)
   clear_group(self, "failed")
   self.failed = "missing"
   self.fail, self.fail_signin, self.fail_back = nil, nil, nil
   local W, H = self.W, self.H
-  place_box(self, plain(self, rgb("e3d2b6"), "failed"), { x = 0, y = 0, w = W, h = H })
+  place_box(self, plain(self, rgb("ffffff"), "failed"), { x = 0, y = 0, w = W, h = H })
   local cw = math.min(430, W)
   local phone = cw >= W - 0.5
   local ch = phone and H or math.min(H - 24, cw * 16 / 9)
   local x, y, rad = phone and 0 or (W - cw) / 2, 0, phone and 0 or 20
-  if rad > 0 then round_rect(self, { x = x, y = y + 10, w = cw, h = ch }, rgb("5c341e", 0.10), rad) end
+  if rad > 0 then soft_shadow(self, { x = x, y = y, w = cw, h = ch }, rad) end
   round_rect(self, { x = x, y = y, w = cw, h = ch }, rgb("fff1d2"), rad)
   local w404 = width_of(hash("body"), "404", 24)
   local wtxt = width_of(hash("body"), "This page could not be found.", 14)
@@ -1355,7 +1367,7 @@ local function show_failed(self, kind)
   -- .button: a pink pill, 17 px uppercase, 12 px 24 px padding.
   local label = "SIGN IN"
   local bw = width_of(hash("ui"), label, 17) + 54
-  local br = { x = r.x + r.w / 2 - bw / 2, y = y, w = bw, h = 45.2 }
+  local br = { x = r.x + r.w / 2 - bw / 2, y = y, w = bw, h = 44.4 }
   round_rect(self, br, rgb("ffa1bd"), 999)
   local bt = text(self, "ui", INK, "failed")
   set_text(self, bt, label, 17, br.x + br.w / 2, br.y + br.h / 2, gui.PIVOT_CENTER)
@@ -1367,9 +1379,10 @@ local function show_failed(self, kind)
   self.fail_back = { x = r.x + r.w / 2 - width_of(hash("ui"), "Back to the museum", 16) / 2 - 4, y = y - 4,
     w = width_of(hash("ui"), "Back to the museum", 16) + 8, h = 23 }
   if Session.hooks then
-    probe(("TM_FAILED %s %.1f,%.1f %.1f,%.1f back=%.1f,%.1f,%.1f,%.1f title=%.1f,%.1f,%.1f,%.1f body=%.1f,%.1f,%.1f,%.1f card=%.1f lines=%d,%d tw=%.1f"):format(
+    probe(("TM_FAILED %s %.1f,%.1f %.1f,%.1f back=%.1f,%.1f,%.1f,%.1f title=%.1f,%.1f,%.1f,%.1f body=%.1f,%.1f,%.1f,%.1f card=%.1f rect=%.1f,%.1f,%.1f,%.1f lines=%d,%d tw=%.1f"):format(
       self.failed, br.x, br.y, br.w, br.h, self.fail_back.x, self.fail_back.y, self.fail_back.w, self.fail_back.h,
-      cx, title_top, f.inner, f.title_h, cx, body_top, f.copy_w, f.copy_h, cx, f.title_lines, f.copy_lines, f.title_w))
+      cx, title_top, f.inner, f.title_h, cx, body_top, f.copy_w, f.copy_h, cx, r.x, r.y, r.w, r.h,
+      f.title_lines, f.copy_lines, f.title_w))
   end
   if self.failed == "private" then probe_missing(self) end
 end
@@ -1463,6 +1476,10 @@ function focus_stops(self)
     if L then add("letter-close", L.close) end
     add("letter-next", self.sheet_next_rect)
   elseif self.mode == "idle" then
+    -- PersonalRoom.tsx room-actions: the broom (a button while there is mess) comes before Decorate in
+    -- document order; the mailbox follows both. Without it the pointer fell through to the canvas and
+    -- the web's pointer over the broom read as grab here (R2-8).
+    if self.broom_kind == "idle" and self.broom_rect then add("broom", self.broom_rect) end
     add("decorate", self.enter_rect)
     add("letters", self.mailbox_rect)
   elseif self.mode == "tidy" then
@@ -1479,6 +1496,14 @@ function focus_stops(self)
     for _, side in ipairs({ "left", "right" }) do add("edge-" .. side, self.edge_rects and self.edge_rects[side]) end
   end
   self.focus_list = list
+  -- Test builds: the idle row's document order, so the lab can see the broom is a stop before Decorate
+  -- and LETTERS (R2-8), without depending on a synthetic Tab press reaching the engine.
+  if Session.hooks then
+    local ids = {}
+    for _, s in ipairs(list) do ids[#ids + 1] = s.id end
+    local sig = table.concat(ids, ",")
+    if sig ~= self.focus_sig then self.focus_sig = sig; probe("TM_DECOR focus " .. sig) end
+  end
   local modal = self.failed or self.sheet_open
   Cursor.stops(OWNER, modal and Cursor.P.modal or 10, #list > 0 and list or nil)
 end

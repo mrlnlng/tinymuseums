@@ -588,8 +588,9 @@ end
 
 -- controller.setCharacterOpacity: the visitor fades while decorating.
 local function dim(self, a)
-  -- painted.fp takes a premultiplied tint; the sprite and clip_sprite materials premultiply it themselves.
-  if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(a, a, a, a)) end
+  -- painted.fp multiplies by tint before BLEND_MODE_ALPHA applies the alpha, so the model's tint is
+  -- straight (1,1,1,a): (a,a,a,a) faded the fur twice and read as a ghost (NEW).
+  if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(1, 1, 1, a)) end
   local tint = vmath.vector4(1, 1, 1, a)
   for _, pin in ipairs(self.pins or {}) do pcall(go.set, pin.url, "tint", tint) end
   pcall(go.set, "bunny#sprite", "tint", tint)

@@ -26,6 +26,12 @@ local SHADOW_LAYERS = {
   { dy = 14, spread = 0.12, alpha = 0.08 },
   { dy = 20, spread = 0.18, alpha = 0.05 },
 }
+-- The web's frame ornament (public/assets/manifest.json frame.window / frameLandscape.window): the
+-- transparent opening the painting shows through, as fractions of the frame's own box.
+local FRAME_WINDOW = {
+  portrait = { x = 0.1993, y = 0.1554, w = 0.5899, h = 0.659 },
+  landscape = { x = 0.1856, y = 0.1993, w = 0.659, h = 0.5899 },
+}
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -112,15 +118,43 @@ end
 
 local function set_shadows(self, slot, on)
   for i, n in ipairs(self.shadows[slot]) do
-    gui.set_enabled(n, on and self.textures[slot] ~= nil)
+    gui.set_enabled(n, on and (self.ornament or self.textures[slot] ~= nil))
     gui.set_alpha(n, SHADOW_LAYERS[i].alpha)
   end
 end
 
+-- The raw painting's box: the frame's transparent opening, covered by the image's own aspect (CSS
+-- background-size: cover) and scaled 1.1 about its centre, exactly as .wt-artwork[data-waiting] and
+-- transform: scale(1.1) lay it out. The frame ornament is drawn over it.
+local function painting_rect(self, r)
+  local wide = (self.piece and self.piece.aspect or 1) > 1
+  local win = wide and FRAME_WINDOW.landscape or FRAME_WINDOW.portrait
+  local cx, cy = r.x + r.w * (win.x + win.w / 2), r.y + r.h * (win.y + win.h / 2)
+  local w, h = r.w * win.w, r.h * win.h
+  local aspect = self.image_aspect or (w / h)
+  if aspect > w / h then w = h * aspect else h = w / aspect end
+  w, h = w * 1.1, h * 1.1
+  return { x = cx - w / 2, y = cy - h / 2, w = w, h = h }
+end
+
 local function place_frame(self, slot)
   local r = self.L.frame
-  place(self, self.frames[slot], r)
-  for i, n in ipairs(self.shadows[slot]) do place_shadow(self, n, r, SHADOW_LAYERS[i]) end
+  local wide = (self.piece and self.piece.aspect or 1) > 1
+  place(self, self.frames[slot], self.ornament and painting_rect(self, r) or r)
+  if self.frame_art then
+    gui.play_flipbook(self.frame_art[slot], wide and "frame-landscape" or "frame")
+    place(self, self.frame_art[slot], r)
+    gui.set_enabled(self.frame_art[slot], self.ornament == true)
+  end
+  for i, n in ipairs(self.shadows[slot]) do
+    -- The web's drop-shadow follows the frame ornament's silhouette (.wt-frame filter), not the
+    -- painting inside its opening.
+    if self.ornament then
+      gui.set_texture(n, "backdrop")
+      gui.play_flipbook(n, wide and "frame-landscape" or "frame")
+    end
+    place_shadow(self, n, r, SHADOW_LAYERS[i])
+  end
 end
 
 -- Laid-out height of a wrapping text node in its own units (gui.get_text_metrics_from_node left in 1.14).
@@ -405,6 +439,7 @@ end
 
 local function cancel_anims(self, slot)
   local nodes = { self.frames[slot] }
+  if self.frame_art then nodes[#nodes + 1] = self.frame_art[slot] end
   for _, n in ipairs(self.shadows[slot]) do nodes[#nodes + 1] = n end
   for _, n in ipairs(nodes) do
     gui.cancel_animations(n, "position.x")
@@ -417,6 +452,7 @@ local function snap_active(self)
   cancel_anims(self, self.slot)
   place_frame(self, self.slot)
   gui.set_alpha(self.frames[self.slot], 1)
+  if self.frame_art then gui.set_alpha(self.frame_art[self.slot], 1) end
   set_shadows(self, self.slot, true)
   gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
 end
@@ -429,20 +465,22 @@ local function finish_slide(self, gen)
   if not old then return end
   cancel_anims(self, old)
   gui.set_enabled(self.frames[old], false)
+  if self.frame_art then gui.set_enabled(self.frame_art[old], false) end
   for _, n in ipairs(self.shadows[old]) do gui.set_enabled(n, false) end
   release_texture(self, old)
   self.old_slot = nil
 end
 
--- The tapped painting is a separate request from the wall. The web has it in the page's cache, so its
--- title, stage, plaque, arrows and buttons paint together with the picture. Keep the loading line (as
--- while the wall loads) until the frame has its texture, then reveal the whole dialog in one frame:
--- chrome over an empty hole, with the painting popping in later, was H2-15.
+-- The web renders the frame ornament from its bundle and lets the painting's own image load into the
+-- opening; only the artist's wall request is behind "Fetching the rest of the wall…". If an image is
+-- still missing when the wall answers, re-run layout so the action buttons that layout just switched
+-- off for a link-less piece are not re-enabled (the white placeholder at the close corner, H2-27).
 local function reveal_content(self)
   if not self.open or self.loading then return end
   self.awaiting_image = false
   gui.set_enabled(self.loading_text, false)
   set_content(self, true)
+  layout(self)
   gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
   if Session.hooks then probe("TM_VIEWER content ready") end
 end
@@ -459,10 +497,15 @@ local function upload_image(self, gen, img, slot)
     return probe("TM_VIEWER texture failed")
   end
   self.textures[slot] = name
+  self.image_aspect = img.height > 0 and img.width / img.height or nil
   gui.set_texture(self.frames[slot], name)
   gui.set_enabled(self.frames[slot], true)
-  for _, n in ipairs(self.shadows[slot]) do gui.set_texture(n, name) end
+  if not self.ornament then
+    for _, n in ipairs(self.shadows[slot]) do gui.set_texture(n, name) end
+  end
   set_shadows(self, slot, true)
+  -- The painting's own aspect decides the cover crop; a running slide snaps its rect when it settles.
+  if self.L and not self.old_slot then place_frame(self, slot) end
   probe(("TM_VIEWER image %s %dx%d %.0fms"):format(self.piece and self.piece.id or "?", img.width, img.height,
     (socket.gettime() - (self.shown_at or socket.gettime())) * 1000))
   if self.awaiting_image then reveal_content(self) end
@@ -494,17 +537,20 @@ local function cancel_requests(self)
   end
 end
 
--- Walkthrough.tsx:130: the pieces either side, next then previous, wrapping. The web keeps them in the
--- browser's image cache, so next swaps the picture in the same frame. Native has no shared cache: keep
--- the decoded image here so a step can upload the neighbour before its slide starts instead of sliding
--- into an empty frame (NEW 9).
+-- Walkthrough.tsx:130: the pieces either side, next then previous, wrapping, fetched as soon as the
+-- piece and its index mount (the web's useEffect has no delay). The web keeps them in the browser's
+-- image cache, so next swaps the picture in the same frame; native has no shared cache: keep the
+-- decoded image here so a step can upload the neighbour before its slide starts instead of sliding
+-- into an empty frame (NEW 9, H2-39). The web's painting is the piece's imageUrl, not the flattened
+-- frame PNG: the frame ornament is drawn separately, so the bytes and timing match .
 local function prefetch(self)
   if not (self.wall and self.index and #self.wall > 1) then return end
   local ids = {}
   for _, i in ipairs(Viewer.around(self.index, #self.wall)) do
     local p = self.wall[i]
-    -- An artist's wall serves framePngUrls; the atelier's fixed works (A2-10) carry their own url.
-    local url = p and (p.url or (type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"])))
+    -- An artist's wall serves imageUrl; the atelier's fixed works (A2-10) carry their own url.
+    local url = p and (p.url or p.imageUrl
+      or (type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"])))
     url = Site.media_url(url, self.base)
     if url and not self.preloaded[url] then
       local gen = self.gen
@@ -540,27 +586,40 @@ local function slide_in(self, old_slot, dir, gen)
   local active, a_shadows = self.frames[self.slot], self.shadows[self.slot]
   local out, o_shadows = self.frames[old_slot], self.shadows[old_slot]
   local f = self.L.frame
-  local ax, ay = f.x + s.from, -f.y
+  -- The painting sits in the frame's window; the ornament slides with it, as one .wt-frame.
+  local pr = self.ornament and painting_rect(self, f) or f
+  local art, old_art = self.frame_art and self.frame_art[self.slot], self.frame_art and self.frame_art[old_slot]
+  local ax, ay = pr.x + s.from, -pr.y
   gui.set_position(active, vmath.vector3(ax, ay, 0))
   gui.set_alpha(active, 0)
   gui.set_enabled(active, self.textures[self.slot] ~= nil)
+  if art then
+    gui.set_position(art, vmath.vector3(f.x + s.from, -f.y, 0))
+    gui.set_alpha(art, 0)
+    gui.set_enabled(art, self.ornament == true)
+  end
   for i, n in ipairs(a_shadows) do
     local layer = SHADOW_LAYERS[i]
     local ex, ey = f.w * layer.spread / 2, f.h * layer.spread / 2
     gui.set_position(n, vmath.vector3(f.x - ex + s.from, -(f.y + layer.dy - ey), 0))
     gui.set_alpha(n, 0)
-    gui.set_enabled(n, self.textures[self.slot] ~= nil)
+    gui.set_enabled(n, self.ornament or self.textures[self.slot] ~= nil)
   end
   gui.set_enabled(out, true)
   local ox = gui.get_position(out).x
+  local oax = old_art and gui.get_position(old_art).x
   local osx = {}
   for i, n in ipairs(o_shadows) do gui.set_enabled(n, true); osx[i] = gui.get_position(n).x end
   local function done()
     finish_slide(self, gen)
     if self.gen == gen then snap_active(self) end
   end
-  gui.animate(active, "position.x", f.x, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
+  gui.animate(active, "position.x", pr.x, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
   gui.animate(active, "color.w", 1, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS, 0, done)
+  if art then
+    gui.animate(art, "position.x", f.x, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
+    gui.animate(art, "color.w", 1, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+  end
   for i, n in ipairs(a_shadows) do
     local ex = f.w * SHADOW_LAYERS[i].spread / 2
     gui.animate(n, "position.x", f.x - ex, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
@@ -568,6 +627,10 @@ local function slide_in(self, old_slot, dir, gen)
   end
   gui.animate(out, "position.x", ox + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
   gui.animate(out, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+  if old_art then
+    gui.animate(old_art, "position.x", oax + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
+    gui.animate(old_art, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+  end
   for i, n in ipairs(o_shadows) do
     gui.animate(n, "position.x", osx[i] + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
     gui.animate(n, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
@@ -581,12 +644,13 @@ local function show(self, p, dir)
   if slide then self.slot = 3 - old_slot else self.slot = self.slot or 1 end
   self.piece, self.scroll, self.gen, self.loading = p, 0, (self.gen or 0) + 1, false
   self.shown_at = socket.gettime()
-  -- A first open whose picture must still be fetched: hold the content back with the loading line
-  -- until its texture is here. The web's tapped picture is already cached, so nothing pops in alone.
-  local awaiting = not slide and p.url ~= nil and p.resource == nil and self.textures[self.slot] == nil
-  self.awaiting_image = awaiting
-  gui.set_enabled(self.loading_text, awaiting)
-  set_content(self, not awaiting)
+  self.image_aspect, self.ornament = nil, p.ornament == true
+  -- Walkthrough.tsx only holds its own `!piece` state while the artist's wall is in flight; the
+  -- painting's imageUrl is a background image that paints whenever the browser has it. The frame
+  -- ornament comes from the bundle, so the dialog (frame included) appears with the wall answer.
+  self.awaiting_image = false
+  gui.set_enabled(self.loading_text, false)
+  set_content(self, true)
   -- The page collapses runs of white space, line breaks included (white-space: normal).
   local function collapse(s) return (tostring(s or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
   self.title_text = collapse(p.title)
@@ -611,6 +675,7 @@ local function show(self, p, dir)
   if p.url then
     local slot = self.slot
     local url = Site.media_url(p.url, self.base)
+    if Session.hooks then probe("TM_VIEWER image source " .. url) end
     local pre = self.preloaded and self.preloaded[url]
     if pre then
       -- The prefetch decoded this neighbour after the previous piece appeared: upload it before the
@@ -635,28 +700,35 @@ local function show(self, p, dir)
   else
     local other = 3 - self.slot
     gui.set_enabled(self.frames[other], false)
+    if self.frame_art then gui.set_enabled(self.frame_art[other], false) end
     for _, n in ipairs(self.shadows[other]) do gui.set_enabled(n, false) end
     release_texture(self, other)
     place_frame(self, self.slot)
     gui.set_alpha(self.frames[self.slot], 1)
+    if self.frame_art then gui.set_alpha(self.frame_art[self.slot], 1) end
     set_shadows(self, self.slot, true)
-    -- The piece waits for its texture; a box node with none draws a white rectangle (H2-15).
+    -- The painting waits for its image; a box node with none draws a white rectangle (H2-15). The
+    -- ornament is a bundled texture and stays up, as the web's .wt-frame-art does.
     gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
   end
   -- A bundled work loads where the http answer would land, after the frame is placed.
   if p.resource then show_image(self, gen, sys.load_resource(p.resource), self.slot) end
   report(self, p)
-  -- Prefetch once the piece has been up for a moment: a viewer closed at once (a smoke tap) does not
-  -- fire requests for the pieces either side, which is also kinder to the artist's server.
-  self.prefetch_pending, self.prefetch_at = true, socket.gettime() + 0.8
+  -- Walkthrough.tsx:130 starts the neighbours' fetches as soon as the piece and index mount; there is
+  -- no delay. A step right after the open still starts on a painted frame (H2-39).
+  self.prefetch_pending, self.prefetch_at = true, socket.gettime()
   announce(self, Viewer.announcement(p))
-  if awaiting and Session.hooks then probe("TM_VIEWER awaiting image") end
+  if Session.hooks then probe(("TM_VIEWER frame ornament=%d"):format(self.ornament and 1 or 0)) end
   probe("TM_VIEWER show " .. tostring(p.id))
 end
 
 local function from_api(p, artist_id)
   local w, h = tonumber(p.frameWidth), tonumber(p.frameHeight)
-  return { id = p.id, title = p.title, description = p.description, url = p.framePngUrls["1024"] or p.framePngUrls["640"],
+  local flat = type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"]) or nil
+  local raw = type(p.imageUrl) == "string" and p.imageUrl ~= "" and p.imageUrl or nil
+  -- The web's painting is the piece's imageUrl and its frame is the separate ornament; the flattened
+  -- PNG is only a fallback for a piece the media store has no raw derivative for.
+  return { id = p.id, title = p.title, description = p.description, url = raw or flat, ornament = raw ~= nil,
     aspect = (w and h and h > 0) and w / h or 821 / 1160, shopUrl = p.shopUrl, wallpaperUrl = p.wallpaperUrl, artist_id = artist_id }
 end
 
@@ -664,7 +736,8 @@ end
 -- ships, with no artist wall to fetch. The shape is already the viewer's (url, aspect, artistLinks).
 local function from_work(p)
   local aspect = tonumber(p.aspect)
-  return { id = p.id, title = p.title, description = p.description, url = p.url, resource = p.resource,
+  -- A fixed work's image is the finished framed picture (atelier/…-framed.png), so it needs no ornament.
+  return { id = p.id, title = p.title, description = p.description, url = p.url, resource = p.resource, ornament = false,
     aspect = (aspect and aspect > 0) and aspect or 821 / 1160,
     shopUrl = p.shopUrl, wallpaperUrl = p.wallpaperUrl, artistLinks = p.artistLinks }
 end
@@ -676,6 +749,7 @@ local function show_loading(self)
   set_content(self, false)
   for i = 1, 2 do
     gui.set_enabled(self.frames[i], false)
+    if self.frame_art then gui.set_enabled(self.frame_art[i], false) end
     for _, n in ipairs(self.shadows[i]) do gui.set_enabled(n, false) end
     release_texture(self, i)
   end
@@ -693,6 +767,7 @@ local function finish_close(self)
     cancel_anims(self, i)
     release_texture(self, i)
     gui.set_enabled(self.frames[i], false)
+    if self.frame_art then gui.set_enabled(self.frame_art[i], false) end
     for _, n in ipairs(self.shadows[i]) do gui.set_enabled(n, false) end
   end
   gui.set_enabled(self.loading_text, false)
@@ -749,6 +824,7 @@ local function open(self, m)
   -- Nothing textured yet: a box node with no texture would draw white (H2-15).
   for i = 1, 2 do
     gui.set_enabled(self.frames[i], false)
+    gui.set_enabled(self.frame_art[i], false)
     for _, n in ipairs(self.shadows[i]) do gui.set_enabled(n, false) end
   end
   msg.post(".", "acquire_input_focus")
@@ -762,7 +838,7 @@ local function open(self, m)
     return
   end
   local tapped = { id = m.piece_id, title = m.title, description = m.description, url = m.url,
-    aspect = m.aspect or 821 / 1160, artist_id = m.artist_id }
+    aspect = m.aspect or 821 / 1160, artist_id = m.artist_id, ornament = false }
   if not (self.base and m.slug) then show(self, tapped) return end
   -- pieces.ts caches an artist's wall for 60 s; a second open does not fetch or show the loading line.
   local cached = self.walls[m.slug]
@@ -854,6 +930,10 @@ function init(self)
   self.frames = { box(self), box(self) }
   gui.set_enabled(self.frames[1], false)
   gui.set_enabled(self.frames[2], false)
+  -- The web's separate .wt-frame-art ornament, drawn over the painting's opening (Walkthrough.tsx).
+  self.frame_art = { box(self, "backdrop", "frame"), box(self, "backdrop", "frame") }
+  gui.set_enabled(self.frame_art[1], false)
+  gui.set_enabled(self.frame_art[2], false)
   self.no_photos = box(self, "ui", "no-photos")
   self.plaque = box(self, "ui", "plaque")
   self.clip = box(self)

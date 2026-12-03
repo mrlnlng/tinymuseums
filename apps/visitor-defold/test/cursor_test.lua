@@ -108,6 +108,15 @@ test("focus: the ring sits outline-offset outside the stop, outline-width wide",
   eq(r.x, 94); eq(r.y, 44); eq(r.w, 52); eq(r.h, 72); eq(r.width, 3); eq(r.color, "c22252")
 end)
 
+test("probe: describe prints the hall's richer line, and none without a focus", function()
+  Cursor._reset()
+  eq(Cursor.describe(nil), "TM_FOCUS none")
+  Cursor.stops("hall", 10, { { id = "c4", kind = "link", item = { name = "cafe-poster-link" }, x = 100, y = 50, w = 40, h = 60,
+    ring = { width = 3, offset = 3, color = "c22252" } } })
+  Cursor.tab()
+  eq(Cursor.describe(Cursor.focused()), "TM_FOCUS hall c4 cafe-poster-link 100.0 50.0 40.0 60.0 ring 94.0 44.0 52.0 72.0 3 c22252")
+end)
+
 test("cursor writes any CSS cursor; default is the page's own", function()
   local w = fresh()
   Cursor.set("hall", "grab", Cursor.P.world)

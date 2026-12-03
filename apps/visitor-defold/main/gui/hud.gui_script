@@ -291,7 +291,13 @@ function update(self, dt)
   -- sheet stops from here: a new stop's id is logged once.
   local focused = Cursor.focused()
   local id = focused and focused.owner .. ":" .. focused.id or "none"
-  if id ~= self.focus_seen then self.focus_seen = id; probe("TM_HUD focus " .. id) end
+  if id ~= self.focus_seen then
+    self.focus_seen = id
+    probe("TM_HUD focus " .. id)
+    -- The HUD acquires input last, so it is the Tab handler that runs in a room without a modal; the
+    -- browser labs read the shared TM_FOCUS line here, in the hall's richer format.
+    probe(Cursor.describe(focused))
+  end
 end
 
 function final(self)

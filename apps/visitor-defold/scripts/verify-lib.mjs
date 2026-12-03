@@ -58,6 +58,9 @@ export async function open(b, side, vp = 'd1080', { bundle = 'html5-hooks', sett
   P.tapWorld = async (x, y) => { const c = side === 'web' ? await page.evaluate(() => window.__tmPerf.snapshot().cameraX) : P.cam; const s = P.toScreen(x, y, c); await P.tap(s.x, s.y); return s }
   P.esc = async () => { await page.keyboard.down('Escape'); await page.waitForTimeout(150); await page.keyboard.up('Escape'); await page.waitForTimeout(1200) }
   P.goto = async (x) => {
+    // Only one page in a browser is foregrounded: the other side's requestAnimationFrame stops and a
+    // key or hook no longer moves it. Bring the page being driven to the front first.
+    await page.bringToFront()
     if (side === 'defold') { await page.evaluate((h) => { window.__tmHook = h }, `goto:${x}`); await page.waitForTimeout(3000); return P.cam }
     const cam = () => page.evaluate(() => window.__tmPerf?.snapshot().cameraX)
     for (let i = 0; i < 4; i++) {

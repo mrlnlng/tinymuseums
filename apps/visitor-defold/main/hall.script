@@ -1071,11 +1071,7 @@ end
 
 local function focus_probe(self, f)
   if not self.hooks then return end
-  if not f then return probe("TM_FOCUS none") end
-  local r = Cursor.ring()
-  probe(("TM_FOCUS %s %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id,
-    f.item and f.item.name or f.door and ("cue-" .. tostring(f.door.to)) or "-",
-    f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
+  probe(Cursor.describe(f))
 end
 
 -- The cursor as the web's hall shows it (D2-6): its canvas is `cursor: grab`, `grabbing` while pressed

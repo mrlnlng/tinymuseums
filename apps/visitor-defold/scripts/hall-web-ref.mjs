@@ -8,7 +8,7 @@ import { chromium } from 'playwright'
 const out = process.argv[2] ?? 'out/hall-web'
 const walks = (process.argv[3] ?? '0').split(',').map(Number)
 mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 })
 await page.goto(process.env.URL ?? 'http://localhost:3000/museum', { waitUntil: 'load' })
 await page.waitForTimeout(Number(process.env.SETTLE_MS ?? 9000))

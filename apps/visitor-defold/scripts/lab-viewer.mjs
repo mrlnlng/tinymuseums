@@ -108,7 +108,7 @@ const server = createServer(async (req, res) => {
 })
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
 const lines = [], errors = []
 page.on('pageerror', (e) => errors.push(String(e)))

@@ -55,7 +55,7 @@ const server = createServer(async (req, res) => {
 })
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 let page, lines = [], errors = [], camera, playerX
 let passed = true
 function check(ok, line) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); passed &&= !!ok; return ok }

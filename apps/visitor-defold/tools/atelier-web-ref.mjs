@@ -29,7 +29,7 @@ const bundle = await build({
   define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
 })
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 })
 await page.goto(`${ORIGIN}/museum`)
 await page.waitForTimeout(4000)

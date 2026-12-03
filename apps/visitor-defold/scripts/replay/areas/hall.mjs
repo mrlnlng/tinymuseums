@@ -5,7 +5,7 @@ import { signIn, member, waitLine } from '../lib-a3.mjs'
 export const area = 'hall'
 const ALL = ['d1080', 'se', 'ph']
 const DESK = ['d1080']
-const HELP_CAT = { x: 4.6, y: 0.8 } // the Help Center cat in the lobby, read off the 1920x1080 lobby frame
+const HELP_CAT = { x: 4.39, y: 1.165 } // the Help Center cat's centre (main/fixture.lua help-cat-1; config.ts lobby booth.x + cat.dx)
 
 // Member steps: each side is signed in as its own local dev member (the "web" / "defold" accounts; both run at
 // once, so one account would race on its stamps), then the hall loads again. In dev builds any member sees the
@@ -140,9 +140,12 @@ export const steps = {
     async run(P, ev) {
       await ev.walkTo(AT.pondDoor.x - 0.5)
       await ev.snap('by-pond-door')
-      await ev.tapWorld(AT.pondDoor.x, AT.pondDoor.y, 80, 0)
+      // Moss stands beside the door as a DOM button over the canvas (door-guide.ts); the door art itself
+      // sits under the Mononoke painting, so tapping its world x opens the painting instead.
+      const guide = await ev.find('pond-guide', '.door-guide', { optional: true, wait: 4000 })
+      if (guide) { await ev.tapRect(guide, 80, 0); ev.note("Tapped Moss's door-guide button, the frog standing beside the pond door.") }
+      else { await ev.tapWorld(AT.pondDoor.x, AT.pondDoor.y, 80, 0); ev.note('No .door-guide was drawn by the web; tapped the pond door art instead.') }
       await ev.burst('pond-door', 12, 200)
-      ev.note('Tapped the pond door art (x 17.3, measured from the web sign); web should open Moss\'s talk card.')
     },
   },
 
@@ -346,7 +349,7 @@ export const steps = {
     async run(P, ev) {
       await ev.tapWorld(HELP_CAT.x, HELP_CAT.y); await ev.sleep(2000)
       await ev.snap('help-card')
-      ev.note('Tapped the Help Center cat at world (4.6, 0.8), read off the lobby frame (the report does not give its position).')
+      ev.note('Tapped the Help Center cat at world (4.39, 1.165), its centre in main/fixture.lua and config.ts.')
     },
   },
 

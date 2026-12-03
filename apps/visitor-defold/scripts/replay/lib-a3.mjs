@@ -38,21 +38,46 @@ export async function ownAll(P) {
 // Reload the app at a url of the web (web side) or the matching query on the Defold page.
 export async function load(P, webPath, defoldQuery = '', settle = 9000) {
   P.lines.length = 0
+  // A measurement page opened in a Defold context would otherwise be served the Defold bundle by routeDefold;
+  // `webmeasure` makes that navigation fall through to the real web app (see verify-lib routeDefold).
+  const marker = P.measureWeb ? (webPath.includes('?') ? '&webmeasure=1' : '?webmeasure=1') : ''
   // Defold opens at the web's own museum address (verify-lib routeDefold serves the bundle there), so it routes like the player.
-  await P.page.goto(P.side === 'web' ? WEBU + webPath : `${WEBU}${webPath || '/museum'}?tm=1${defoldQuery}`, { waitUntil: 'domcontentloaded', timeout: 120000 })
+  await P.page.goto(P.side === 'web' ? WEBU + webPath + marker : `${WEBU}${webPath || '/museum'}?tm=1${defoldQuery}`, { waitUntil: 'domcontentloaded', timeout: 120000 })
   P.stale = false
   await sleep(settle)
 }
 export const rect = (P) => P.page.evaluate(() => { const r = document.querySelector('canvas')?.getBoundingClientRect() ?? {}; return { x: r.x, y: r.y, w: r.width, h: r.height } })
-// Camera x: web reads the perf snapshot; Defold reads the world x a tap at screen top-centre logs.
+// Camera x: web reads the perf snapshot; Defold reads a TM_TAP probe.
 export async function mouseTap(P, x, y, hold = 100) { await P.page.mouse.move(x, y); await P.page.mouse.down(); if (hold) await sleep(hold); await P.page.mouse.up() }
+// A calibration tap that is unlikely to open a painting: the minimap's body does not consume presses
+// (main/gui/minimap.gui_script `on_input`: only its heading does), so the hall still logs TM_TAP. Any
+// overlay the probe does happen to open (a painting at a phone's narrow view, a guide talk) is closed
+// again before the step continues, so a walk is never left inside a viewer or a sign-in sheet.
+const PROBE_AT = (r) => ({ x: r.x + Math.min(48, r.w * 0.1), y: r.y + Math.min(92, r.h * 0.12) })
+export async function view(P) {
+  const r = await rect(P)
+  if (!r.w || !r.h) return null
+  const at = PROBE_AT(r)
+  let t = null
+  for (const [x, y] of [[at.x, at.y], [r.x + r.w / 2, r.y + 40]]) {
+    const m = P.lines.length
+    await mouseTap(P, x, y, 60)
+    t = await waitLine(P, /^TM_TAP /, 1800, m)
+    if (t) {
+      // Close whatever the probe touched before the next step reads/walks the hall.
+      await P.page.keyboard.down('Escape'); await sleep(110); await P.page.keyboard.up('Escape'); await sleep(900)
+      const v = /^TM_TAP (-?[\d.]+) (-?[\d.]+)/.exec(t)
+      if (!v) return null
+      const [wx, wy] = [Number(v[1]), Number(v[2])]
+      const fh = Math.max(6.4, 3.6 / (r.w / r.h)), k = fh / r.h // world units per CSS px
+      return { cx: wx - (x - (r.x + r.w / 2)) * k, cy: wy + (y - (r.y + r.h / 2)) * k, k, r }
+    }
+  }
+  return null
+}
 export async function cam(P) {
   if (P.side === 'web') return P.page.evaluate(() => window.__tmPerf?.snapshot().cameraX)
-  const r = await rect(P), m = P.lines.length
-  await mouseTap(P, r.x + r.w / 2, r.y + 40, 60)
-  const t = await waitLine(P, /^TM_TAP /, 1500, m)
-  const x = t && /^TM_TAP (-?[\d.]+)/.exec(t)
-  return x ? Number(x[1]) : undefined
+  return (await view(P))?.cx
 }
 export async function walkTo(P, x, tries = 14) {
   for (let i = 0; i < tries; i++) {
@@ -66,20 +91,6 @@ export async function walkTo(P, x, tries = 14) {
     await P.page.keyboard.up(k); await sleep(500)
   }
   return cam(P)
-}
-// Defold's view where the scene prints TM_TAP (hall, atelier): two taps on the canvas's centre column near
-// the top give the camera centre and the scale, whatever the scene's framing. null where nothing is printed.
-export async function view(P) {
-  const r = await rect(P), at = []
-  for (const dy of [40, 120]) {
-    const m = P.lines.length
-    await mouseTap(P, r.x + r.w / 2, r.y + dy, 60)
-    const t = await waitLine(P, /^TM_TAP /, 1500, m), v = t && /^TM_TAP (-?[\d.]+) (-?[\d.]+)/.exec(t)
-    if (!v) return null
-    at.push([Number(v[1]), Number(v[2])])
-  }
-  const k = (at[0][1] - at[1][1]) / 80 // world units per css px
-  return { cx: at[0][0], cy: at[0][1] - (r.h / 2 - 40) * k, k, r }
 }
 export const toScreenV = (V, x, y) => ({ x: V.r.x + V.r.w / 2 + (x - V.cx) / V.k, y: V.r.y + V.r.h / 2 - (y - V.cy) / V.k })
 export async function tapW(P, x, y, hold = 120) {
@@ -113,16 +124,26 @@ export async function enterAtelier(P, reload = false) {
 export const tapAt = (P, x, y, hold = 120) => touchOrMouse(P, x, y, hold)
 export const rectOfBox = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
 // Read where the WEB draws things (DOM rects) so the same screen point can be tapped on either side.
-// Runs `fn(P2)` on a throwaway web page in the same context (same size, same session); cached per size+key.
+// Runs `fn(P2)` on a throwaway web page in the same context (same size, same session), cached per
+// size+key. The first side to measure wins: with webmeasure both contexts measure the real web app,
+// and one measurement page (instead of two) keeps the shared pond presence from taking every spot.
 const cache = new Map()
 export async function measure(P, key, fn) {
   const k = P.vp + ':' + key
-  if (!cache.has(k)) cache.set(k, (async () => {
+  if (cache.has(k)) return cache.get(k)
+  const run = (async () => {
     const page = await P.ctx.newPage()
-    const P2 = { ...P, page, side: 'web', who: P.who ?? P.side, lines: [] }
-    try { return await fn(P2) } finally { await page.close() }
-  })())
-  return cache.get(k)
+    const P2 = { ...P, page, side: 'web', who: P.who ?? P.side, lines: [], measureWeb: true }
+    await page.bringToFront() // a background tab throttles rAF, so the room never finishes opening
+    try { return await fn(P2) }
+    finally {
+      await page.close().catch(() => {})
+      await P.page.bringToFront().catch(() => {})
+      await sleep(400)
+    }
+  })()
+  cache.set(k, run)
+  try { return await run } catch (e) { cache.delete(k); throw e }
 }
 export const boxes = (page, sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)].map((e) => { const r = e.getBoundingClientRect(); return { label: e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 30), cls: e.className.toString(), x: r.x, y: r.y, width: r.width, height: r.height, here: e.classList.contains('is-here') } }), sel)
 export const centre = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })

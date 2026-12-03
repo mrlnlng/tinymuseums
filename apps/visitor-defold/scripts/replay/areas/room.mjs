@@ -87,10 +87,22 @@ async function placeTable(P, decor, to) {
   // A dropped thing may already be selected (its toolbar shows): a tap would deselect it.
   const shown = P.side === 'web' ? Object.keys(await here(P)).some((k) => /flip/i.test(k)) : P.lines.slice(mark).some(([, t]) => /^TM_TOOLBAR_RECT /.test(t))
   if (shown) { P.note?.('the dropped table is selected (its toolbar shows); no extra tap'); return { x: to[0], y: to[1] - 230 } }
-  // The web's visitor stands in front of the dropped table's middle: select it on its top's right half.
-  const sel = (P.side === 'defold' && await prop(P, 'Place the round table')) || { x: to[0] + 45, y: to[1] - 230 }
-  P.note?.(`round table card at ${Math.round(from.x)},${Math.round(from.y)}; selected at ${Math.round(sel.x)},${Math.round(sel.y)}` + (P.side === 'defold' ? `; ${lastLine(P, /^TM_CARDS /)?.slice(0, 200)} / ${lastLine(P, /^TM_PROPS /)?.slice(0, 200)}` : ''))
-  await mouseTap(P, sel.x, sel.y, 100); await sleep(1500)
+  if (P.side === 'defold') {
+    const sel = await prop(P, 'Place the round table') || { x: to[0], y: to[1] - 178 }
+    P.note?.(`round table card at ${Math.round(from.x)},${Math.round(from.y)}; selected at ${Math.round(sel.x)},${Math.round(sel.y)}; ${lastLine(P, /^TM_CARDS /)?.slice(0, 200)} / ${lastLine(P, /^TM_PROPS /)?.slice(0, 200)}`)
+    await mouseTap(P, sel.x, sel.y, 100); await sleep(1500)
+    return sel
+  }
+  // placeNew() drops a new thing in the middle of the view (not at the pointer), so try the table's
+  // drawn top/centre and stop at the first point whose tap shows the Flip toolbar. The web asks, the
+  // harness then uses the same toolbar rect on both sides (ev.find in R2-14).
+  const candidates = [[to[0], to[1] - 178], [to[0], to[1] - 150], [to[0], to[1] - 205], [to[0] + 55, to[1] - 178], [to[0] - 55, to[1] - 178]]
+  let sel = { x: candidates[0][0], y: candidates[0][1] }
+  for (const [x, y] of candidates) {
+    await mouseTap(P, x, y, 100); await sleep(1200)
+    if (Object.keys(await here(P)).some((k) => /flip/i.test(k))) { sel = { x, y }; break }
+  }
+  P.note?.(`round table card at ${Math.round(from.x)},${Math.round(from.y)}; selected at ${Math.round(sel.x)},${Math.round(sel.y)}`)
   return sel
 }
 // `lift`: rise that many px straight up first, as a hand lifts a card out of the drawer (Defold takes a
@@ -123,7 +135,7 @@ export const steps = {
     await drag(P, sel, { x: 1800, y: sel.y }); await sleep(1200)
     await ev.burst('bar-at-room-edge', 14, 60)
     ev.note(`round table dragged from the drawer to ${to}, selected at ${Math.round(sel.x)},${Math.round(sel.y)}, dragged to x 1800 near the right room edge, then 14 frames`)
-    const away = await spot(P, P.side === 'web' ? await here(P) : {}, /away/i, 'Put away').catch(() => null); if (away) await tapAt(P, away.x, away.y)
+    const away = await ev.find('put-away', '.decor-toolbar [aria-label="Put away"]', { optional: true, wait: 1500 }); if (away) await ev.tapRect(away, 100)
     } finally { await resetDraft(ROOM).catch(() => {}) }
   } },
   'R2-3': { title: 'Tidy-mode glow is wrong', sizes: ALL, async run(P, ev) {
@@ -218,10 +230,11 @@ export const steps = {
     const to = [1400, 700] // clear of the visitor, who stands in the middle of the room
     await enter(P, ROOM); const U = await ui(P, ROOM); await press(P, U.base, /Decorate/, 100, 2500)
     await placeTable(P, U.decor, to); await ev.snap('table-selected')
-    const m = P.side === 'web' ? await here(P) : {}
-    const flip = await spot(P, m, /flip/i, 'Flip').catch((e) => { ev.note('no Flip control: ' + e.message.slice(0, 300)); return null })
-    if (flip) { await mouseTap(P, flip.x, flip.y, 100); await sleep(1500); await ev.snap('after-flip'); ev.note(`clicked Flip at ${Math.round(flip.x)},${Math.round(flip.y)} (this side's own toolbar)`) }
-    const away = await spot(P, P.side === 'web' ? await here(P) : {}, /away/i, 'Put away').catch(() => null); if (away) { await tapAt(P, away.x, away.y); await sleep(800) }
+    const flip = await ev.find('flip', '.decor-toolbar [aria-label="Flip"]', { optional: true, wait: 3000 })
+    if (flip) { await ev.tapRect(flip, 100); await sleep(1500); await ev.snap('after-flip'); ev.note(`clicked Flip at ${Math.round(flip.cx)},${Math.round(flip.cy)} (the web's toolbar rect on both sides)`) }
+    else ev.note('the web drew no Flip toolbar after the table was selected')
+    const away = await ev.find('put-away', '.decor-toolbar [aria-label="Put away"]', { optional: true, wait: 1500 })
+    if (away) { await ev.tapRect(away, 100); await sleep(800) }
     } finally { await resetDraft(ROOM).catch(() => {}) }
   } },
   'R2-15': { title: 'Home and gear draw over the chat panel', sizes: ['se', 'ph'], async run(P, ev) {

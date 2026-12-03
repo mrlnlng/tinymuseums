@@ -30,6 +30,8 @@ export async function routeDefold(ctx, bundle, log = []) {
   let page = null
   await ctx.route(/^http:\/\/localhost:3000\/museum(\/|\?|$)/, async (route) => {
     if (!route.request().isNavigationRequest()) return route.fallback()
+    // A replay measurement page asks for the real web app even inside a Defold context (lib-a3 measure()).
+    if (new URL(route.request().url()).searchParams.has('webmeasure')) return route.fallback()
     page ??= (await readFile(join(root, 'index.html'), 'utf8')).replace('<head>', '<head>\n\t<base href="/__defold/">')
     return route.fulfill({ status: 200, contentType: 'text/html', body: page })
   })

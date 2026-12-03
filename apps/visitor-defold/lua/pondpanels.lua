@@ -390,7 +390,8 @@ function Painter:box(r, color, radius, o)
 end
 function Painter:image(texture, anim, r, o)
   o = o or {}
-  self.ops[#self.ops + 1] = { k = "image", layer = self.layer, texture = texture, anim = anim, r = r, color = o.color, fit = o.fit, slice = o.slice, rotation = o.rotation }
+  self.ops[#self.ops + 1] = { k = "image", layer = self.layer, texture = texture, anim = anim, r = r, color = o.color, fit = o.fit,
+    slice = o.slice, rotation = o.rotation, art_scale = o.art_scale }
 end
 -- s at x, y (the pivot point: "w" left-middle, "e", "c", "nw" top-left, "ne", "n"); returns its width and height.
 function Painter:text(s, x, y, px, o)
@@ -510,14 +511,26 @@ function M.card(W, H, kind)
   return { x = math.floor((W - w) / 2), y = math.floor((H - h) / 2), w = w, h = h }
 end
 
--- The card chrome images: 6 CSS px of shadow around the card, baked at 2x; slice-9 borders in image px.
+-- The card chrome images are baked at 2x with 6 CSS px of the web's box-shadow around the card. The
+-- shadow is cropped off and drawn separately (the baked strip stretches into a hard rectangle when
+-- slice-9'd); slice borders are in image px, 12 px (6 CSS px) in from the baked edge.
 M.CHROME = {
-  notice = { anim = "card-notice", slice = { 72, 212, 72, 172 } },
-  shop = { anim = "card-shop", slice = { 72, 212, 72, 172 } },
-  journal = { anim = "card-journal", slice = { 72, 72, 72, 72 } },
+  notice = { anim = "card-notice", slice = { 60, 200, 60, 160 } },
+  shop = { anim = "card-shop", slice = { 60, 200, 60, 160 } },
+  journal = { anim = "card-journal", slice = { 60, 60, 60, 60 } },
 }
+-- .pond-room-panel-card box-shadow 0 22px 54px rgb(5 8 20 / 62%): the sheets' baked gaussian, at 3x,
+-- laid behind the card and offset down. Two layers reach the web's depth without a hard edge.
+local function card_shadow(p, c, dy)
+  for _, layer in ipairs({ { spread = 70, dy = dy, px = 1 }, { spread = 58, dy = dy - 5, px = 0.8 } }) do
+    p:image("panels", "card-shadow", { x = c.x - layer.spread, y = c.y - layer.spread + layer.dy,
+      w = c.w + 2 * layer.spread, h = c.h + 2 * layer.spread },
+      { slice = { 210, 210, 210, 210 }, art_scale = 3, color = hex(0x050814, layer.px) })
+  end
+end
 local function chrome(p, c, which)
-  p:image("panels", M.CHROME[which].anim, { x = c.x - 6, y = c.y - 6, w = c.w + 12, h = c.h + 12 }, { slice = M.CHROME[which].slice })
+  card_shadow(p, c, 22)
+  p:image("panels", M.CHROME[which].anim, { x = c.x, y = c.y, w = c.w, h = c.h }, { slice = M.CHROME[which].slice })
 end
 
 -- An "x" of two bars centred on cx, cy.
@@ -703,7 +716,9 @@ function M.leaderboard(p, m, x, y, w, body)
   local guest = "Sign in to join the leaderboard. Guests can fish the pond, but the boards keep pearls for members."
   -- .pond-room-board-scroll owns only the rows; .pond-room-board-you is its pinned sibling.
   local guest_h = p:height(guest, 11.5, "body", w - 23) + 18
-  local pinned_h = data and data.me and (88 + 15 * #above) or data and (guest_h + 10) or 0
+  -- .pond-room-board-you is margin-top 4 + a 2 px dashed rule + 10 px padding above the box, and the
+  -- body keeps 6 px below it; the box therefore ends 6 px clear of the footer's dashed line (P2-14).
+  local pinned_h = data and data.me and (88 + 15 * #above) or data and (guest_h + 20) or 0
   local rows_clip = { x = body.x, y = y, w = body.w, h = math.max(0, body.y + body.h - pinned_h - y) }
   p:scroll(rows_clip)
   local content = 0
@@ -739,7 +754,16 @@ function M.leaderboard(p, m, x, y, w, body)
   p:fixed()
   if data then
     y = rows_clip.y + rows_clip.h + 2
-    p:image("fish", "white", { x = x, y = y, w = w, h = 2 }, { color = hex(0x8b5641, 0.25) })
+    -- .pond-room-board-you border-top: 2px dashed rgb(139 86 65 / 25%).
+    local at = 0
+    while at < w - 0.01 do
+      local len = math.min(6, w - at)
+      p:box({ x = x + at, y = y, w = len, h = 2 }, hex(0x8b5641, 0.25), 0)
+      at = at + 10
+    end
+    p.meta = p.meta or {}
+    p.meta.board_divider = { x = x, y = y, w = w, h = 2 }
+    p.meta.footer_y = body.y + body.h
     y = y + 12
     if data.me then
       local me = data.me
@@ -758,10 +782,13 @@ function M.leaderboard(p, m, x, y, w, body)
       end
       p:text(M.pass_line(L.board, me), x + 2, y + 13.4, 11 * 1.1, { color = hex(0x7a4a34) })
     else
-      -- .pond-room-board-signin: a pink box with the pink rule down its left.
+      -- .pond-room-board-signin: a pink box with the web's light-pink rule down its left (border-left:
+      -- 3px solid var(--pink-deep) = #f98aab).
       p:box({ x = x, y = y, w = w, h = guest_h }, hex(0xfff3f6), 8)
-      p:box({ x = x, y = y, w = 3, h = guest_h }, hex(0xc22252), 0)
+      p:box({ x = x, y = y, w = 3, h = guest_h }, hex(0xf98aab), 0)
       p:text(guest, x + 13, y + 9, 11.5, { pivot = "nw", wrap = w - 23, color = hex(0x8a4d5f) })
+      p.meta = p.meta or {}
+      p.meta.board_signin = { x = x, y = y, w = w, h = guest_h }
     end
   end
   return content, rows_clip
@@ -1027,6 +1054,7 @@ function M.journal(p, m, c)
   -- The web's journal card is a 4 px dark-brown border on a brown sheet with a cream page inset 10
   -- (the shipped journal chrome art has a ~22 px transparent shadow, which made the drawn card look
   -- 30 px in from the window). Draw the same frame so its edges sit where the web's do.
+  card_shadow(p, c, 18) -- .pond-journal-card box-shadow 0 18px 50px rgb(9 13 24 / 45%)
   p:box({ x = c.x, y = c.y, w = c.w, h = c.h }, hex(0x8c5a37), 22, { border = 4, edge = hex(0x542d1c) })
   p:box({ x = c.x + 10, y = c.y + 10, w = c.w - 20, h = c.h - 20 }, hex(0xfff6e5), 16, { border = 3, edge = hex(0x4a2e22) })
   -- 374 (phone design) to 1040 (the web's 1100 card less its paper): the web's type stops growing at
@@ -1065,17 +1093,39 @@ function M.journal(p, m, c)
   p:box({ x = bx, y = band_top, w = bw, h = 8 }, hex(0xd8b892), 0)
   local y = band_top + 18
   if d.status == "guest" or d.status == "error" then
-    local rest = d.status == "guest" and " to keep a fish journal. Guests can fish the pond, but the book stays empty."
+    -- .pond-journal-notice: 14 px body text, 8px 12px padding. The link is inline, so the first line
+    -- starts after it while the wrapped lines return to the left edge (P2-15).
+    local rest = d.status == "guest" and "to keep a fish journal. Guests can fish the pond, but the book stays empty."
       or "The journal could not be fetched just now. Try again"
     local link = d.status == "guest" and "Sign in" or nil
-    local s = (link or "") .. rest
-    local h = p:height(s, 12, "body", bw - 24) + 16
+    local px, pad = 14, 12
+    local full_w = bw - 2 * pad
+    local line_h = p:height("Ag", px, "body")
+    local h = p:height((link and (link .. " ") or "") .. rest, px, "body", full_w) + 16
     p:box({ x = bx, y = y, w = bw, h = h }, hex(0xf5ecdb), 10)
     if link then
-      p:text(link, bx + 12, y + 8, 12, { pivot = "nw", color = hex(0xa52b50), underline = true })
-      p:text(rest, bx + 12 + p:width(link, 12), y + 8, 12, { pivot = "nw", wrap = bw - 24 - p:width(link, 12), color = C.ink })
+      local link_w = p:width(link, px)
+      local space_w = p:width(" ", px)
+      local first_w = full_w - link_w - space_w
+      local words = {}
+      for word in rest:gmatch("%S+") do words[#words + 1] = word end
+      local first, from = "", 1
+      while from <= #words do
+        local cand = first == "" and words[from] or (first .. " " .. words[from])
+        if first ~= "" and p:width(cand, px) > first_w then break end
+        first, from = cand, from + 1
+      end
+      p:text(link, bx + pad, y + 8, px, { pivot = "nw", color = hex(0xa52b50), underline = true })
+      p:text(first, bx + pad + link_w + space_w, y + 8, px, { pivot = "nw", color = C.ink })
+      if from <= #words then
+        p:text(table.concat(words, " ", from), bx + pad, y + 8 + line_h, px, { pivot = "nw", wrap = full_w, color = C.ink })
+      end
+      p.meta = p.meta or {}
+      p.meta.journal_signin = { x = bx, y = y, w = bw, h = h }
+      p.meta.journal_link = { x = bx + pad, y = y + 8, w = link_w, px = px }
+      p.meta.journal_tail = { x = bx + pad, y = y + 8 + line_h, w = 0, h = 0 }
     else
-      p:text(rest, bx + 12, y + 8, 12, { pivot = "nw", wrap = bw - 24, color = C.ink })
+      p:text(rest, bx + pad, y + 8, px, { pivot = "nw", wrap = full_w, color = C.ink })
     end
     p:hit(d.status == "guest" and "signin" or "retry", { x = bx, y = y, w = bw, h = h })
     y = y + h + 8
@@ -1207,7 +1257,7 @@ function M.layout(m, W, H, measure)
   local p = M.painter(W, H, measure)
   p:box({ x = 0, y = 0, w = W, h = H }, m.kind == "rules" and hex(0x182216, 0.22) or C.scrim, 0)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
-  if m.kind == "rules" then M.rules(p, m); return { ops = p.ops, hits = p.hits } end
+  if m.kind == "rules" then M.rules(p, m); return { ops = p.ops, hits = p.hits, meta = p.meta } end
   if m.kind == "fishdex" then
     local c = M.card(W, H, "fishdex")
     local need = M.journal(M.painter(W, H, measure), m, c)
@@ -1215,21 +1265,21 @@ function M.layout(m, W, H, measure)
     c.y = math.floor((H - c.h) / 2)
     p:hit("card", c)
     M.journal(p, m, c)
-    return { ops = p.ops, hits = p.hits, card = c }
+    return { ops = p.ops, hits = p.hits, card = c, meta = p.meta }
   end
   local c = M.card(W, H, m.kind)
   p:hit("card", c)
   local clip, x, y, w = frame(p, m, c)
   if m.kind == "leaderboard" then
     local content, rows_clip = M.leaderboard(p, m, x, y, w, clip)
-    return { ops = p.ops, hits = p.hits, clip = rows_clip, content = content, card = c }
+    return { ops = p.ops, hits = p.hits, clip = rows_clip, content = content, card = c, meta = p.meta }
   end
   p:scroll(clip)
   local bottom
   if m.kind == "bounties" then bottom = M.bounties(p, m, x, y, w)
   else bottom = M.fishmonger(p, m, x, y, w) end
   p:fixed()
-  return { ops = p.ops, hits = p.hits, clip = clip, content = bottom + 6 - clip.y, card = c }
+  return { ops = p.ops, hits = p.hits, clip = clip, content = bottom + 6 - clip.y, card = c, meta = p.meta }
 end
 
 -- The hit under x, y (CSS px), scrolled hits offset by scroll and kept inside the clip; the last drawn wins.

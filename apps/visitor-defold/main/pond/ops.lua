@@ -73,8 +73,11 @@ local function image(cv, op, parent, py)
     -- Slice borders in the image's pixels; the image is drawn at half scale (baked at 2x), times the
     -- screen's CSS scale.
     gui.set_slice9(n, vmath.vector4(op.slice[1], op.slice[2], op.slice[3], op.slice[4]))
-    gui.set_size(n, vmath.vector3(r.w * 2, r.h * 2, 0))
-    gui.set_scale(n, vmath.vector3(0.5 * s, 0.5 * s, 1))
+    -- The art is baked at op.art_scale device pixels per CSS px (2 for the panel cards, 3 for the
+    -- sheets' soft card shadow); draw it at that scale and let the slice borders keep their CSS size.
+    local k = op.art_scale or 2
+    gui.set_size(n, vmath.vector3(r.w * k, r.h * k, 0))
+    gui.set_scale(n, vmath.vector3((1 / k) * s, (1 / k) * s, 1))
   elseif op.fit then
     if Art.SIZES[op.anim] then
       local w, h = Art.fit(op.anim, r.w, r.h)
@@ -116,7 +119,10 @@ local function text(cv, op, parent, py)
   if op.underline then
     local w = M.measure(op.font, op.s, op.px)
     local x0 = op.pivot == "c" and op.x - w / 2 or op.pivot == "e" and op.x - w or op.x
-    box(cv, { r = { x = x0, y = op.y + op.px * 0.62, w = w, h = 1.5 }, color = op.color }, parent, py)
+    -- The op's y is the text's anchor, not its top: NW/NE/N anchor at the top, W/E/C at the middle.
+    -- A CSS underline sits just below the baseline, not through the x-height (P2-15).
+    local top = (op.pivot == "nw" or op.pivot == "ne" or op.pivot == "n") and op.y or op.y - op.px * 0.6
+    box(cv, { r = { x = x0, y = top + op.px * 0.95, w = w, h = 1.5 }, color = op.color }, parent, py)
   end
   return n
 end

@@ -4,10 +4,16 @@
 -- centred across it, the card as wide as its words, two chevrons pointing away on either side.
 local FirstVisit = require "lua.first_visit"
 local Screen = require "lua.screen"
+local Session = require "main.session"
 
 local INK = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1) -- --ink
 local TEXT = 32 -- ui.font size
 local TOP = 0.08 -- .swipe-hint top: 8%
+
+local function probe(line)
+  if not Session.hooks then return end
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
 
 -- The web's font: clamp(13px, calc(var(--screen-width) * 0.04), 17px), --screen-width being the
 -- phone mock's width (min(430, vw - 24, (vh - 24) * 9/16)), not the full stage on a computer.
@@ -17,7 +23,10 @@ local function font_px(S)
 end
 
 local function metrics(px, text)
-  return resource.get_text_metrics(gui.get_font_resource("body"), text).width * px / TEXT
+  -- .swipe-hint-text is --font-button: Inspiratiq first, Sniglet only as a fallback, plus the web's
+  -- 0.03em letter-spacing. main/sheets/ui.font is that exact Inspiratiq OTF (the merged
+  -- inspiratiq-sniglet face used by ui.font has different advances).
+  return resource.get_text_metrics(gui.get_font_resource("button"), text).width * px / TEXT + 0.03 * px * #text
 end
 
 -- Rebuild the card's few nodes for a CSS font size: .swipe-hint is max-content, so its width follows
@@ -32,9 +41,12 @@ local function layout(self, S, text)
   local hand_w, hand_h = 2.9 * px, 3.625 * px
   local chev_w, chev_h = 0.8 * px, 1.2 * px
   local tw = metrics(px, label)
-  local w = math.max(8.1 * px + 1.4 * px + 6, tw + 1.4 * px + 6)
+  -- .swipe-hint padding: 0.7em 1.2em 0.6em, so 2.4em across (the old 1.4em left the card a
+  -- CSS em narrower than the web's max-content width).
+  local w = math.max(8.1 * px + 2.4 * px + 6, tw + 2.4 * px + 6)
   local h = 6.275 * px + 6
   self.w, self.h = w, h
+  probe(("TM_HINT rect %.1f %.1f %.1f %.1f"):format(S.css_w / 2 - w / 2, S.css_h * TOP, w, h))
   -- The card's local units are 3x CSS px; S.css/3 makes one of them a CSS px on screen at any window.
   gui.set_scale(self.card, vmath.vector3(S.css / 3, S.css / 3, 1))
   gui.set_size(self.card, vmath.vector3(w * 3, h * 3, 0))
@@ -69,7 +81,8 @@ function init(self)
   gui.set_scale(self.right_chev, vmath.vector3(-1, 1, 1))
   self.hand = node("swipe-hand")
   self.label = gui.new_text_node(vmath.vector3(), "")
-  gui.set_font(self.label, "body") -- .swipe-hint-text is --font-button (Sniglet)
+  gui.set_font(self.label, "button") -- .swipe-hint-text is --font-button (Inspiratiq)
+  gui.set_tracking(self.label, 0.03) -- its 0.03em letter-spacing
   gui.set_color(self.label, INK)
   gui.set_pivot(self.label, gui.PIVOT_CENTER)
   gui.set_parent(self.label, self.card)

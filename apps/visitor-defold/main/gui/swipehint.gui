@@ -4,6 +4,10 @@ fonts {
   font: "/main/gui/ui.font"
 }
 fonts {
+  name: "button"
+  font: "/main/sheets/ui.font"
+}
+fonts {
   name: "body"
   font: "/main/gui/body.font"
 }

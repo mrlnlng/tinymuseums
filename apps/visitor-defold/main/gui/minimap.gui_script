@@ -4,7 +4,8 @@
 -- and doors from lua/hall_view.lua (View.map), the visitor's x from View.player_x.
 -- Laid out from the visible window's top-left corner in the web's CSS px (lua/screen.lua): 10 px in,
 -- 44 % of the screen wide clamped to 168..250, 90 px tall map well. Input rect maths uses Screen.press,
--- never the stretched action.x/y; any press on the map is consumed so it cannot pan the hall (D2-7).
+-- never the stretched action.x/y; only the heading eats a press, so a drag from the body still pans
+-- the hall as the web's pointer-events: none does (D2-7).
 local Map = require "lua.hall_minimap"
 local View = require "lua.hall_view"
 local Config = require "lua.config"
@@ -92,21 +93,16 @@ local function layout(self)
   local bw, bh = folded and 118 or w, folded and 40.83 or 137.83
   gui.set_scale(self.board, vmath.vector3(cs / 3, cs / 3, 1))
   screen(self, self.board, 10 - MARGIN, 10 - MARGIN, bw + 2 * MARGIN, bh + 2 * MARGIN)
-  local inner = bw - 18 -- measured: the 1.5 px border lands on 1 px at DPR 3
-  local sig = ("%.1f %.1f %.2f %s"):format(S.css_w, S.css_h, cs, tostring(folded))
-  if sig ~= self.rect_sig then
-    self.rect_sig = sig
-    probe(("TM_MAP rect board %.1f %.1f %.1f %.1f head %.1f %.1f %.1f %.1f fold %.1f %.1f"):format(
-      10, 10, bw, bh, 19, 13, inner, 34.83, bw - 5, 24.41 + 6))
-  end
+  local inner = bw - 18 -- .minimap-window: the 1.5 px border plus the 8 px padding on each side
   self.head = { x = 19, y = 13, w = inner, h = 34.83 }
   self.head_hit = { x = S.left + 19 * cs, y = S.top - (13 + 34.83) * cs, w = inner * cs, h = 34.83 * cs }
-  self.board_hit = { x = S.left + 10 * cs, y = S.top - (10 + bh) * cs, w = bw * cs, h = bh * cs }
   gui.set_scale(self.title, vmath.vector3(14 / 48, 14 / 48, 1))
   gui.set_scale(self.here, vmath.vector3(9.5 / 32, 9.5 / 32, 1))
   gui.set_position(self.title, vmath.vector3(S.left + 21 * cs, S.top - (17 + 15.39 / 2) * cs, 0))
   gui.set_position(self.here, vmath.vector3(S.left + 21 * cs, S.top - (33.39 + 10.44 / 2) * cs, 0))
-  local fx = 19 + inner - 12
+  -- .minimap-place's padding-right 2 and the 12 px chevron: its right edge is 11 px in from the
+  -- panel border, not sitting on it.
+  local fx = 19 + inner - 24
   gui.set_scale(self.fold, vmath.vector3(cs / 3, cs / 3, 1))
   gui.set_size(self.fold, vmath.vector3(36, 36, 0))
   gui.set_position(self.fold, vmath.vector3(S.left + (fx + 6) * cs, S.top - (24.41 + 6) * cs, 0))
@@ -122,6 +118,14 @@ local function layout(self)
   local shown = not self.covered or self.covered_blur
   gui.set_enabled(self.well, not folded and shown)
   gui.set_enabled(self.window, not folded and shown)
+  local sig = ("%.1f %.1f %.2f %s"):format(S.css_w, S.css_h, cs, tostring(folded))
+  if sig ~= self.rect_sig then
+    self.rect_sig = sig
+    probe(("TM_MAP rect board %.1f %.1f %.1f %.1f head %.1f %.1f %.1f %.1f fold %.1f %.1f"):format(
+      10, 10, bw, bh, 19, 13, inner, 34.83, bw - 13, 24.41))
+    probe(("TM_MAP box panel %.1f %.1f %.1f %.1f title %.1f %.1f %.1f %.1f fold %.1f %.1f %.1f %.1f well %.1f %.1f %.1f %.1f"):format(
+      10, 10, bw, bh, 21, 17, 0, 15.39, 10 + fx, 24.41, 12, 12, 19, 48.83, inner, WELL_H))
+  end
   -- The map's heading is a button on the web (.minimap-place, aria-expanded): pointer and one
   -- focus stop, its 2 px outline 1 px out in the place's title colour.
   if self.covered then
@@ -254,6 +258,10 @@ end
 
 function init(self)
   self.board = image(nil, "map-board")
+  -- map-board.png's border and shadow sit 120 art px (40 CSS px at its 3x scale) in from its
+  -- edges. Slice there: a wide window then stretches only the panel's middle, keeping the
+  -- web's border-box at 10..10+bw instead of pulling the panel's edges in (D2-6).
+  gui.set_slice9(self.board, vmath.vector4(120, 120, 122, 121))
   self.title = text("title", TITLE)
   gui.set_text(self.title, Map.PLACES.hall.title)
   self.here = text("ui", INK)
@@ -426,7 +434,10 @@ function on_input(self, action_id, action)
   if Overlays.any() then return self.press == true end
   local gx, gy = Screen.press(action)
   if action.pressed then
-    if not inside(self.board_hit, gx, gy) then return false end
+    -- Only the heading is a control on the web: .minimap has pointer-events: none and only
+    -- .minimap-place turns them back on. A press on the body reaches the hall's canvas and pans
+    -- it exactly like a drag with the map closed; consuming the body was the D2-7 bug.
+    if not inside(self.head_hit, gx, gy) then return false end
     self.press = true
     return true
   end

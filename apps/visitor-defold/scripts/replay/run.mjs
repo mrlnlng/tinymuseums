@@ -281,6 +281,8 @@ async function runSide(browser, job, side, dir, shared) {
   if (P) {
     const errs = P.lines.filter(([, t]) => /^pageerror/.test(t)).map(([, t]) => t.slice(0, 200))
     if (errs.length) rec.notes.push(`page errors: ${errs.slice(0, 3).join(' / ')}`)
+    const who = [...new Set(P.lines.map(([, t]) => t).filter((t) => /^TM_(POND member|MEMBER) /.test(t)))]
+    if (who.length) rec.notes.push(`signed in as: ${who.join(' / ')}`)
     await P.ctx.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})
     await P.page.goto('about:blank').catch(() => {})
     await P.ctx.close().catch(() => {})

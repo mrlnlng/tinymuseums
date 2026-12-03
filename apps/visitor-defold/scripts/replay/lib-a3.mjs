@@ -18,6 +18,7 @@ export async function signIn(P, m = member(P.who ?? P.side), { pad = true } = {}
   await P.ctx.addCookies([{ name: 'tm_member', value: m.cookie, domain: 'localhost', path: '/' }])
   await P.ctx.addInitScript((id) => { try { localStorage.setItem('tm_member', id) } catch {} }, JSON.parse(m.body).id)
   P.memberId = JSON.parse(m.body).id
+  P.stale = true // a page booted before the cookie is a guest until it loads again (load() clears this)
   if (pad && !P.ownsAll) { P.ownsAll = true; await ownAll(P) }
   return JSON.parse(m.body)
 }
@@ -37,7 +38,9 @@ export async function ownAll(P) {
 // Reload the app at a url of the web (web side) or the matching query on the Defold page.
 export async function load(P, webPath, defoldQuery = '', settle = 9000) {
   P.lines.length = 0
-  await P.page.goto(P.side === 'web' ? WEBU + webPath : `${WEBU}/__defold/?tm=1${defoldQuery}`, { waitUntil: 'domcontentloaded', timeout: 120000 })
+  // Defold opens at the web's own museum address (verify-lib routeDefold serves the bundle there), so it routes like the player.
+  await P.page.goto(P.side === 'web' ? WEBU + webPath : `${WEBU}${webPath || '/museum'}?tm=1${defoldQuery}`, { waitUntil: 'domcontentloaded', timeout: 120000 })
+  P.stale = false
   await sleep(settle)
 }
 export const rect = (P) => P.page.evaluate(() => { const r = document.querySelector('canvas')?.getBoundingClientRect() ?? {}; return { x: r.x, y: r.y, w: r.width, h: r.height } })
@@ -64,7 +67,24 @@ export async function walkTo(P, x, tries = 14) {
   }
   return cam(P)
 }
+// Defold's view where the scene prints TM_TAP (hall, atelier): two taps on the canvas's centre column near
+// the top give the camera centre and the scale, whatever the scene's framing. null where nothing is printed.
+export async function view(P) {
+  const r = await rect(P), at = []
+  for (const dy of [40, 120]) {
+    const m = P.lines.length
+    await mouseTap(P, r.x + r.w / 2, r.y + dy, 60)
+    const t = await waitLine(P, /^TM_TAP /, 1500, m), v = t && /^TM_TAP (-?[\d.]+) (-?[\d.]+)/.exec(t)
+    if (!v) return null
+    at.push([Number(v[1]), Number(v[2])])
+  }
+  const k = (at[0][1] - at[1][1]) / 80 // world units per css px
+  return { cx: at[0][0], cy: at[0][1] - (r.h / 2 - 40) * k, k, r }
+}
+export const toScreenV = (V, x, y) => ({ x: V.r.x + V.r.w / 2 + (x - V.cx) / V.k, y: V.r.y + V.r.h / 2 - (y - V.cy) / V.k })
 export async function tapW(P, x, y, hold = 120) {
+  const V = P.side === 'defold' && await view(P)
+  if (V) { const s = toScreenV(V, x, y); await touchOrMouse(P, s.x, s.y, hold); return s }
   const c = await cam(P), r = await rect(P)
   if (typeof c !== 'number') throw new Error('no camera reading')
   const fh = Math.max(6.4, 3.6 / (r.w / r.h)), camY = fh * (0.7766 - 0.5)
@@ -81,7 +101,7 @@ export async function touchOrMouse(P, x, y, hold = 120) {
 }
 // Hall -> atelier. Web: the route. Defold: walk to the left door and tap it.
 export async function enterAtelier(P, reload = false) {
-  if (reload && P.side === 'defold') await load(P, '', '', 3000)
+  if ((reload || P.stale) && P.side === 'defold') await load(P, '', '', 3000)
   if (P.side === 'web') { await load(P, '/museum/atelier', '', 6000); await P.page.waitForFunction(() => !document.querySelector('.atelier-loading'), null, { timeout: 30000 }).catch(() => {}); await sleep(800); return }
   await waitLine(P, /^TM_RIG ready/, 30000)
   await P.page.keyboard.down('ArrowLeft'); await sleep(7000); await P.page.keyboard.up('ArrowLeft'); await sleep(900)

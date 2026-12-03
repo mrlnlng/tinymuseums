@@ -40,10 +40,11 @@ export async function pondOn(P, opts = {}) {
   const f = fixture(opts)
   await P.ctx.route(/\/api\//, async (route) => {
     const q = route.request(); let body = null; try { body = q.postDataJSON() } catch {}
-    const path = new URL(q.url()).pathname
+    // Defold builds call the API same-origin under /__defold/api/ (or on 192.168.1.66, cross-origin): answer both as /api/.
+    const url = q.url().replace('/__defold/api/', '/api/'), path = new URL(url).pathname
     if (path === '/api/bootstrap' || path === '/api/hall' || path.startsWith('/api/media/')) return route.fallback()
-    const a = f.answer(q.method(), q.url(), body)
-    if (a) return route.fulfill({ status: a.status, ...(a.json ? { json: a.json } : { body: '' }) })
+    const a = f.answer(q.method(), url, body)
+    if (a) return route.fulfill({ status: a.status, headers: { 'access-control-allow-origin': '*' }, ...(a.json ? { json: a.json } : { body: '' }) })
     return route.fallback()
   })
   if (f.member) await P.ctx.addInitScript(() => localStorage.setItem('tm_member', 'm-1'))

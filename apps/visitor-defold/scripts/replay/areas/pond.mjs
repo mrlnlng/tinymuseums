@@ -2,7 +2,7 @@
 // (pond-lib-a3.mjs) routed into both sides; Defold reaches the pond through the hall (the frog guide's door).
 // Where the web draws a control is read from the web DOM on a throwaway page and the same screen point is
 // pressed on both sides after the same arrow-key walk (camera equal on both sides, see run.mjs).
-import { sleep, tapAt, mouseTap, measure, boxes, centre, touchOrMouse } from '../lib-a3.mjs'
+import { sleep, waitLine, tapAt, mouseTap, measure, boxes, centre, touchOrMouse } from '../lib-a3.mjs'
 import { pondOn, enterPond } from '../pond-lib-a3.mjs'
 
 const ALL = ['d1080', 'se', 'ph']
@@ -10,15 +10,28 @@ const map = (bx) => Object.fromEntries(bx.filter((b) => b.width > 0 && b.label).
 const here = (P) => boxes(P.page, 'button, [role=button], a, input').then(map)
 const find = (m, re, what = String(re)) => { const e = Object.entries(m ?? {}).find(([k]) => re.test(k)); if (!e) throw new Error(`the web draws no control matching ${what}; it draws: ${Object.keys(m ?? {}).slice(0, 25).join(" | ")}`); return e[1] }
 const esc = async (P) => { await P.page.keyboard.down('Escape'); await sleep(110); await P.page.keyboard.up('Escape'); await sleep(1300) }
+// The web loads /museum/pond and stands by the bait shop; Defold comes through the hall door at the left end.
+// Holding left to the bound puts both cameras at the same start (walking into a door does not use it: that needs a tap).
+const enter = async (P) => { await enterPond(P); await P.page.keyboard.down('ArrowLeft'); await sleep(8000); await P.page.keyboard.up('ArrowLeft'); await sleep(1500) }
 const walk = async (P, n) => { for (let i = 0; i < n; i++) { await P.page.keyboard.down('ArrowRight'); await sleep(1000); await P.page.keyboard.up('ArrowRight'); await sleep(600) } await sleep(2200) }
 const press = async (P, m, re, hold = 120, after = 1800) => { const c = find(m, re); await tapAt(P, c.x, c.y, hold); await sleep(after) }
+// Open fishing by pressing the web's "Fish at spot 1" point. The pond cameras frame differently (Defold keeps the
+// visitor centred), so on Defold a miss is closed and one more step walked, until the game logs TM_POND fish.
+async function fish(P, S, ev, after = 3000) {
+  for (let k = 0; ; k++) {
+    const m = P.lines.length; await press(P, S.base, /Fish at spot 1/, 120, after)
+    if (P.side === 'web' || await waitLine(P, /^TM_POND fish /, 500, m)) { if (k) ev.note(`Defold opened fishing after ${k} extra 1 s step(s) right: the same screen point was elsewhere`); return }
+    if (k === 6) { ev.note('Defold never opened fishing at the web\'s "Fish at spot 1" point (6 extra steps)'); return }
+    await esc(P); await walk(P, 1)
+  }
+}
 const cursorAt = (P, x, y) => P.page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? getComputedStyle(e).cursor + ' on <' + e.tagName.toLowerCase() + '>' : 'none' }, [x, y])
 
 // Walk (1 s holds) until the web shows a control matching `re` clear of the edges; returns the walk count.
 // kind: 'home' (no walk), 'shop' (bait shop), 'journal' (fish journal), 'spot' (fishing spot 1).
 const TARGET = { shop: /Bait shop/, journal: /Fish journal/, spot: /Fish at spot 1/, board: /Noticeboard/ }
 const stage = (P, kind, o = {}) => measure(P, `pond:${kind}:${o.member === false ? 'guest' : 'member'}`, async (P2) => {
-  await enterPond(P2); let n = 0
+  await enter(P2); let n = 0
   if (kind !== 'home') for (; n < 16; n++) {
     const m = await here(P2), t = Object.entries(m).find(([k]) => TARGET[kind].test(k))?.[1]
     if (t && t.x > P2.W * 0.12 && t.x < P2.W * 0.88 && t.w < 400 && t.y > 100) break
@@ -38,7 +51,7 @@ const stage = (P, kind, o = {}) => measure(P, `pond:${kind}:${o.member === false
   return { n, base, opened }
 })
 async function go(P, kind, o, ev) {
-  await pondOn(P, o); const S = await stage(P, kind, o); await enterPond(P); await walk(P, S.n); return S
+  await pondOn(P, o); const S = await stage(P, kind, o); await enter(P); await walk(P, S.n); return S
 }
 
 export const area = 'pond'
@@ -46,12 +59,12 @@ export const steps = {
   'P2-1': { title: 'Desktop panels, fishing and camera are a phone column', sizes: ['d1080'], async run(P, ev) {
     const S = await go(P, 'spot', {}, ev); await ev.snap('pond-at-spot')
     await press(P, S.base, /Gadgets/, 120, 1800); await ev.snap('gadgets'); await esc(P)
-    await press(P, S.base, /Fish at spot 1/, 120, 3000); await ev.snap('fishing')
+    await fish(P, S, ev); await ev.snap('fishing')
     ev.note('fishing opened by pressing the web\'s "Fish at spot 1" point; Defold at 1080p should fill the window like the web')
   } },
   'P2-2': { title: 'Desktop hit zones are not on the buttons', sizes: ['d1080'], async run(P, ev) {
     const S = await go(P, 'spot', {}, ev)
-    await press(P, S.base, /Fish at spot 1/, 120, 3000); await ev.snap('fishing-open')
+    await fish(P, S, ev); await ev.snap('fishing-open')
     const x = find(S.opened, /Back to the pond bank|Fishing settings/, 'fishing X'); const back = find(S.opened, /Back to the pond bank/)
     await tapAt(P, back.x, back.y, 120); await sleep(2000); await ev.snap('after-click-drawn-X')
     ev.note(`clicked where the web draws "Back to the pond bank": ${Math.round(back.x)},${Math.round(back.y)}; report: Defold casts instead`)
@@ -68,13 +81,13 @@ export const steps = {
   } },
   'P2-4': { title: 'Desktop is treated as touch', sizes: ['d1080'], async run(P, ev) {
     const S = await go(P, 'spot', {}, ev)
-    await press(P, S.base, /Fish at spot 1/, 120, 3000); await ev.snap('fishing-idle-text')
+    await fish(P, S, ev); await ev.snap('fishing-idle-text')
     const c = find(S.opened, /^Cast/); await P.page.mouse.move(c.x, c.y); await P.page.mouse.down(); await sleep(600); await ev.snap('holding'); await P.page.mouse.up(); await sleep(1500); await ev.snap('after-release')
     await sleep(2500); await ev.snap('3s-later')
   } },
   'P2-5': { title: 'No keyboard in fishing', sizes: ['d1080'], async run(P, ev) {
     const S = await go(P, 'spot', {}, ev)
-    await press(P, S.base, /Fish at spot 1/, 120, 3000); await ev.snap('fishing-idle')
+    await fish(P, S, ev); await ev.snap('fishing-idle')
     await P.page.keyboard.down('Space'); await sleep(600); await ev.snap('space-held'); await P.page.keyboard.up('Space'); await sleep(1500); await ev.snap('after-space')
     await P.page.keyboard.press('Enter'); await sleep(1500); await ev.snap('after-enter')
   } },
@@ -83,8 +96,8 @@ export const steps = {
   } },
   'P2-7': { title: 'Golden catch is not golden on reveal', sizes: ALL, async run(P, ev) {
     await pondOn(P, { catchOver: { species: 'blobfish', tier: 'legendary', variant: 'golden', sizeCm: 9.4, pearls: 24, trophy: true } })
-    const S = await stage(P, 'spot'); await enterPond(P); await walk(P, S.n)
-    await press(P, S.base, /Fish at spot 1/, 120, 3000)
+    const S = await stage(P, 'spot'); await enter(P); await walk(P, S.n)
+    await fish(P, S, ev)
     const c = find(S.opened, /^Cast/)
     // cast: hold and release on the Cast button, then press once every 1.5 s (hook, reel) while shooting the reveal
     await touchOrMouse(P, c.x, c.y, 600); await sleep(1500)
@@ -97,7 +110,7 @@ export const steps = {
     await sleep(3000); await ev.snap('3s-after-three-drags')
   } },
   'P2-9': { title: 'Angler is the wrong pose', sizes: ALL, async run(P, ev) {
-    const S = await go(P, 'spot', {}, ev); await press(P, S.base, /Fish at spot 1/, 120, 3500); await ev.snap('angler')
+    const S = await go(P, 'spot', {}, ev); await fish(P, S, ev, 3500); await ev.snap('angler')
   } },
   'P2-10': { title: 'Screens do not block what is behind', sizes: ['d1080'], async run(P, ev) {
     const S = await go(P, 'shop', {}, ev); await ev.snap('shop-open')
@@ -105,12 +118,12 @@ export const steps = {
     ev.note(`pressed the web's gear point ${Math.round(gear.x)},${Math.round(gear.y)} with the shop open; the panel should swallow it`)
   } },
   'P2-11': { title: 'No pointer cursor on fishing buttons', sizes: ['d1080'], async run(P, ev) {
-    const S = await go(P, 'spot', {}, ev); await press(P, S.base, /Fish at spot 1/, 120, 3000)
+    const S = await go(P, 'spot', {}, ev); await fish(P, S, ev)
     for (const [l, re] of [['gear', /Fishing settings/], ['pouch (worm)', /^Worm/], ['Cast', /^Cast/]]) { const c = find(S.opened, re); await P.page.mouse.move(c.x, c.y); await sleep(300); ev.note(`cursor over ${l}: ${await cursorAt(P, c.x, c.y)}`) }
     await ev.snap('fishing-hover')
   } },
   'P2-12': { title: 'Member Cast button lacks the rod icon', sizes: ALL, async run(P, ev) {
-    const S = await go(P, 'spot', {}, ev); await press(P, S.base, /Fish at spot 1/, 120, 3500); await ev.snap('member-fishing')
+    const S = await go(P, 'spot', {}, ev); await fish(P, S, ev, 3500); await ev.snap('member-fishing')
   } },
   'P2-13': { title: 'Pearl purse disappears with the gadget menu open', sizes: ['se', 'ph'], async run(P, ev) {
     await pondOn(P); const S = await stage(P, 'home'); await enterPond(P); await ev.snap('closed')

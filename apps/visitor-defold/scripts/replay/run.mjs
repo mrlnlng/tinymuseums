@@ -53,6 +53,7 @@ const SIDE_TIMEOUT = Number(args.timeout ?? 300000)
 mkdirSync(OUTDIR, { recursive: true })
 process.env.OUT ??= join(OUTDIR, '.lib')
 const { launch, open, VP, WEB } = await import('../verify-lib.mjs')
+const { view, toScreenV } = await import('./lib-a3.mjs')
 
 const areaNames = args.areas ? args.areas.split(',') : readdirSync(join(HERE, 'areas')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4))
 const jobs = []
@@ -103,6 +104,8 @@ function makeEv(P, dir, rec, shared) {
     const r = e ? e.getBoundingClientRect() : { x: 0, y: 0, width: innerWidth, height: innerHeight }
     return { x: r.x, y: r.y, w: r.width, h: r.height }
   }, P.side)
+  // The real camera x: the web's perf snapshot; Defold's TM_TAP from a tap on the canvas's top centre.
+  const realCam = async () => P.side === 'web' ? P.page.evaluate(() => window.__tmPerf?.snapshot().cameraX).catch(() => undefined) : (await view(P))?.cx
   const ev = {
     touch, requests, side: P.side,
     sleep,
@@ -177,10 +180,8 @@ function makeEv(P, dir, rec, shared) {
       return est.c
     },
     async cam() {
-      if (P.side === 'web') {
-        const real = await P.page.evaluate(() => window.__tmPerf?.snapshot().cameraX).catch(() => undefined)
-        if (Number.isFinite(real)) rec.notes.push(`web camera ${real.toFixed(2)} (estimate ${est.c.toFixed(2)})`)
-      }
+      const real = await realCam()
+      if (Number.isFinite(real)) rec.notes.push(`${P.side} camera ${real.toFixed(2)} (estimate ${est.c.toFixed(2)})`)
       return est.c
     },
     async walkTo(x, seg = 3000) {
@@ -192,23 +193,26 @@ function makeEv(P, dir, rec, shared) {
         const extra = d < 0 ? (est.moved ? 0 : 180) + (x <= W.min + 0.3 ? 800 : 0) : 0
         await ev.walk(d > 0 ? 'right' : 'left', Math.min(seg, (Math.abs(d) / WALK.speed) * 1000 + extra))
       }
-      // Locating only: under load the web dev server can stream the hall late and its camera stops short of
-      // the same holds. The web then walks the remainder against its real camera (noted); Defold matched the
-      // calibration and keeps the estimate.
-      if (P.side === 'web') {
-        for (let i = 0; i < 4; i++) {
-          const real = await P.page.evaluate(() => window.__tmPerf?.snapshot().cameraX).catch(() => undefined)
-          if (!Number.isFinite(real) || Math.abs(real - est.c) < 0.6) break
-          const k = real < est.c ? 'ArrowRight' : 'ArrowLeft'
-          const ms = Math.min(3000, (Math.abs(est.c - real) / WALK.speed) * 1000 + 150)
-          rec.notes.push(`web camera ${real.toFixed(2)} off the estimate ${est.c.toFixed(2)}: web-only correction ${k} ${ms.toFixed(0)} ms`)
-          await P.page.keyboard.down(k); await sleep(ms); await P.page.keyboard.up(k); await sleep(1500)
-        }
+      // Locating only: a side whose real camera stops short of the same holds (a slow web hall under load,
+      // Defold's own walk) walks the remainder against its real camera (noted). A camera that no longer
+      // moves is at a bound: both sides end there.
+      let last
+      for (let i = 0; i < 4; i++) {
+        const real = await realCam()
+        if (!Number.isFinite(real) || Math.abs(real - est.c) < 0.3 || (last !== undefined && Math.abs(real - last) < 0.05)) break
+        last = real
+        const k = real < est.c ? 'ArrowRight' : 'ArrowLeft'
+        const ms = Math.min(3000, (Math.abs(est.c - real) / WALK.speed) * 1000 + 150)
+        rec.notes.push(`${P.side} camera ${real.toFixed(2)} off the estimate ${est.c.toFixed(2)}: correction ${k} ${ms.toFixed(0)} ms`)
+        await P.page.keyboard.down(k); await sleep(ms); await P.page.keyboard.up(k); await sleep(1500)
       }
       return ev.cam()
     },
     async tapWorld(x, y, hold, after) {
-      const c = await ev.cam()
+      // Defold: the measured view (camera and scale from two TM_TAP reads); the web: its perf camera.
+      const V = P.side === 'defold' && await view(P)
+      if (V) { const s = toScreenV(V, x, y); await ev.tap(s.x, s.y, hold, after); return s }
+      const c = (P.side === 'web' && await realCam()) || await ev.cam()
       const st = await stage()
       P.rect = st
       const s = P.toScreen(x, y, c)
@@ -249,7 +253,7 @@ async function runSide(browser, job, side, dir, shared) {
   const rec = { status: 'ran', error: null, notes: [], files: [], labels: [] }
   let P
   try {
-    P = await open(browser, side, job.size, { bundle: BUILD, settle: side === 'defold' ? 14000 : 10000 })
+    P = await open(browser, side, job.size, { bundle: BUILD, museum: true, settle: side === 'defold' ? 14000 : 10000 })
     P.vp = job.size
     // Several pages share one browser (web, Defold, the sheet maker); without this a page can lose window
     // focus mid-step, and the web drops held arrow keys and closes chat on blur.
@@ -268,6 +272,7 @@ async function runSide(browser, job, side, dir, shared) {
     }
     await P.page.evaluate(() => { const c = document.querySelector('#canvas, canvas'); if (c) c.focus() }).catch(() => {})
     const ev = makeEv(P, dir, rec, shared)
+    P.note = ev.note
     await Promise.race([
       job.step.run(P, ev),
       sleep(SIDE_TIMEOUT).then(() => { throw new Error(`timed out after ${SIDE_TIMEOUT} ms`) }),
@@ -281,6 +286,8 @@ async function runSide(browser, job, side, dir, shared) {
   if (P) {
     const errs = P.lines.filter(([, t]) => /^pageerror/.test(t)).map(([, t]) => t.slice(0, 200))
     if (errs.length) rec.notes.push(`page errors: ${errs.slice(0, 3).join(' / ')}`)
+    const who = [...new Set(P.lines.map(([, t]) => t).filter((t) => /^TM_(POND member|MEMBER) /.test(t)))]
+    if (who.length) rec.notes.push(`signed in as: ${who.join(' / ')}`)
     await P.ctx.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})
     await P.page.goto('about:blank').catch(() => {})
     await P.ctx.close().catch(() => {})

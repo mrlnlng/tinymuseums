@@ -1,10 +1,24 @@
 // Hall replays (out/parity-audit-2/hall/REPORT.md, H2-1..H2-41).
 import { SEL, AT, openChat, refocus, press, settings, settingsRow, escape, tapThing, openViewer, noteWebCursor, noteFocus, interceptWrites, apiList } from '../kit.mjs'
+import { signIn, member, waitLine } from '../lib-a3.mjs'
 
 export const area = 'hall'
 const ALL = ['d1080', 'se', 'ph']
 const DESK = ['d1080']
 const HELP_CAT = { x: 4.6, y: 0.8 } // the Help Center cat in the lobby, read off the 1920x1080 lobby frame
+
+// Member steps: each side is signed in as its own local dev member (the "web" / "defold" accounts; both run at
+// once, so one account would race on its stamps), then the hall loads again. In dev builds any member sees the
+// admin section (apps/web admin-mode.ts, main/gui/hud.gui_script).
+async function asMember(P, ev) {
+  const m = member(P.side); await signIn(P, m, { pad: false })
+  const from = P.lines.length
+  await P.page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 })
+  if (P.side === 'web') await P.page.waitForFunction(() => Number.isFinite(window.__tmPerf?.snapshot?.().cameraX) && ![...document.querySelectorAll('body *')].some((e) => e.childElementCount === 0 && /Opening the doors/i.test(e.textContent || '') && e.getBoundingClientRect().width > 0), null, { timeout: 90000, polling: 250 })
+  else await waitLine(P, /^TM_MEMBER /, 40000, from)
+  await ev.sleep(3000)
+  ev.note(`signed in as the "${P.side}" dev member ${JSON.parse(m.body).email}`)
+}
 
 // Snap the hall at a few camera stops (titles, plaques, garland, minimap).
 async function walkStops(ev, stops, prefix) {
@@ -391,8 +405,8 @@ export const steps = {
     title: 'No "Admin mode" section in Settings',
     sizes: ALL,
     async run(P, ev) {
+      await asMember(P, ev)
       await settings(ev); await ev.snap('settings')
-      ev.note('Replayed as the default visitor; the web dev server shows its admin rows to this browser. No member/admin sign-in is done (no credentials in the replay).')
     },
   },
 
@@ -441,6 +455,7 @@ export const steps = {
     title: 'Stamp toast link not underlined',
     sizes: ALL,
     async run(P, ev) {
+      await asMember(P, ev)
       await openViewer(ev)
       await ev.snap('viewer-toast')
       await ev.key('ArrowRight', 90); await ev.sleep(1500)
@@ -452,17 +467,18 @@ export const steps = {
   'H2-40': {
     title: 'Viewer close button smaller and offset',
     sizes: ALL,
-    async run(P, ev) { await openViewer(ev); await ev.snap('viewer-close-button') },
+    async run(P, ev) { await asMember(P, ev); await openViewer(ev); await ev.snap('viewer-close-button') },
   },
 
   'H2-41': {
     title: 'After a member closes the viewer web shows "+5 stamps"',
     sizes: ALL,
     async run(P, ev) {
+      await asMember(P, ev)
       await openViewer(ev)
       await press(ev, 'viewer-close', SEL.viewerClose, { after: 0 })
       await ev.burst('after-close', 10, 200)
-      ev.note('Member-only in the report; replayed as a guest (no sign-in credentials in the replay), so the +5 stamps toast may legitimately be absent on both.')
+      ev.note('The +5 stamps toast depends on each dev member\'s stamp state for this painting today, so it can be absent on a side that already collected it.')
     },
   },
 }

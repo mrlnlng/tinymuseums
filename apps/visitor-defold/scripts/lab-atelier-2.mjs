@@ -60,6 +60,7 @@ const outfit = (costume) => ({ version: 3, doc: {
 let stored = outfit('kiki')
 const wallet = { balance: 300, items: [] } // nothing kept: the Kiki dress and the character stamps show
 const puts = []
+const atelierHits = [] // the booth paintings asked of the page (blocked)
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
   let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '')
@@ -82,11 +83,9 @@ const server = createServer(async (req, res) => {
   if (path === '/api/events') return res.writeHead(204).end()
   if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
   if (path.startsWith('/api/')) return res.writeHead(404).end()
-  // The booth's works mode loads the game's own painting PNGs from beside the page (A2-10).
-  if (path.startsWith('/assets/atelier/')) {
-    try { return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(join(app, path))) }
-    catch { return res.writeHead(404).end() }
-  }
+  // The booth's paintings ship inside the game (custom_resources): the web app's /assets/atelier/ is
+  // blocked here, so a painting only shows if the bundle carries it.
+  if (path.startsWith('/assets/atelier/')) { atelierHits.push(path); return res.writeHead(404).end() }
   if (path.startsWith('/pieces/')) {
     const file = pieceFile(path)
     if (!file) return res.writeHead(404).end()
@@ -521,6 +520,10 @@ async function defoldChecks(P) {
       `the ${which} painting opens the viewer in works mode at ${index}`)
     check(await waitSince(P, mark, new RegExp(`^TM_VIEWER show ${id.replace('.', '\\.')}`), 4000),
       `the ${which} painting shows ${id}`)
+    const imgRe = new RegExp(`^TM_VIEWER image ${id.replace('.', '\\.')} (\\d+)x(\\d+)`)
+    const img = await waitSince(P, mark, imgRe, 4000) && lastSince(P, mark, imgRe)
+    check(Boolean(img), `the ${which} painting's picture loads from the bundle with /assets/atelier/ blocked`,
+      img ? `${img[1]}x${img[2]}` : `no image line; blocked requests: ${atelierHits.join(', ') || 'none'}`)
     check(await waitSince(P, mark, /^TM_VIEWER announce Bruce's Chronicles/, 4000),
       `the ${which} work carries the room's title`)
     check(await waitSince(P, mark, /^TM_VIEWER hits .* instagram:.* website:/, 4000),

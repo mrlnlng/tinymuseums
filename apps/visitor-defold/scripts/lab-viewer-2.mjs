@@ -93,7 +93,7 @@ async function drag(P, from, to, steps = 10) {
   for (const p of pts.slice(1)) { await P.page.mouse.move(p.x, p.y); await sleep(25) }
   await P.page.mouse.up()
 }
-const escape = async (P) => { await P.page.keyboard.down('Escape'); await sleep(120); await P.page.keyboard.up('Escape'); await sleep(900) }
+const escape = async (P, hold = 120) => { await P.page.keyboard.down('Escape'); await sleep(hold); await P.page.keyboard.up('Escape'); await sleep(900) }
 
 async function openViewer(P) {
   if (viewerOpen(P)) { await escape(P) }
@@ -172,15 +172,19 @@ async function viewerChecks(browser, vp) {
 
     // ---- b and d: a sheet over the viewer ----
     check(await openViewer(P), `${vp} b: the viewer is open`)
-    if (check(await openAccount(P), `${vp} b: the account sheet opens over the viewer`)) {
-      await P.shot('b-sheet-over-viewer')
+    // A held Escape is released after the sheet has closed and let go of the input: the release must not
+    // reach the viewer either (with 120 ms it depends on the frame the sheet closes in).
+    for (const hold of [120, 500]) {
+      if (!check(await openAccount(P), `${vp} b: the account sheet opens over the viewer (Escape ${hold} ms)`)) continue
+      if (hold === 120) await P.shot('b-sheet-over-viewer')
       const m = P.lines.length
-      await escape(P)
+      await escape(P, hold)
       await sleep(600)
-      check(Boolean(lastSince(P, m, /^TM_SHEET close/)), `${vp} b: Escape closes the sheet`)
-      check(!lastSince(P, m, /^TM_VIEWER close$/) && viewerOpen(P), `${vp} b: the viewer under it stays open`,
+      check(Boolean(lastSince(P, m, /^TM_SHEET close/)), `${vp} b: a ${hold} ms Escape closes the sheet`)
+      check(!lastSince(P, m, /^TM_VIEWER close$/) && viewerOpen(P), `${vp} b: the viewer under it stays open after a ${hold} ms Escape`,
         since(P, m).filter((t) => /^TM_(SHEET|VIEWER) (close|in)/.test(t)).join(' | '))
-      await P.shot('b-after-escape')
+      if (hold === 120) await P.shot('b-after-escape')
+      if (!viewerOpen(P)) check(await openViewer(P), `${vp} b: the viewer reopens`)
     }
     if (check(await openAccount(P), `${vp} d: the account sheet opens over the viewer again`)) {
       h = hits(P)
@@ -205,7 +209,8 @@ async function emailChecks(browser, vp) {
     await sleep(14000)
     D.rect = await D.page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
     if (check(await openAccount(D), `${vp} g: the member's account sheet opens`)) {
-      await sleep(800)
+      // The sheet asks /api/me on open and draws the email when it answers: wait for that line, not a fixed time.
+      await waitSince(D, 0, /^TM_SHEET email lines=/, 8000)
       defoldLines = Number(lastSince(D, 0, /^TM_SHEET email lines=(\d+)/)?.[1])
       await D.shot('g-account-email')
     }

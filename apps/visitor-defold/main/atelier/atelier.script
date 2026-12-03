@@ -616,15 +616,14 @@ local BOOTH_ARTIST = {
 }
 
 local function booth_works()
-  local base = Site.base("tiny.api_base")
-  local root = base and (base:gsub("__defold/$", "")) or nil
   local works = {}
   for i, w in ipairs(BOOTH_WORKS) do
     works[i] = {
       id = w.id,
       title = "Bruce's Chronicles",
       description = "From Bruce's Chronicles, painted by Jazlynn.",
-      url = root and (root .. "assets/atelier/" .. w.image) or nil,
+      -- Bundled (game.project custom_resources): the page's /assets/atelier/ belongs to the web app.
+      resource = "/assets/atelier/" .. w.image,
       aspect = w.aspect,
       artistLinks = BOOTH_ARTIST,
     }

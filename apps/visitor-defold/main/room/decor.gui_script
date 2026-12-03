@@ -912,6 +912,8 @@ local function show_broom(self, kind)
   if kind == "tidy" and self.view and self.view.saving then gui.set_color(btn, vmath.vector4(0.7, 0.7, 0.7, 0.7)) end
   self.broom_btn, self.broom_pivot = btn, pivot
   self.broom_hit = hit_area(self, r, "broom", pivot, origin)
+  -- Test builds: the broom's CSS rect, so the room lab can tap where it is drawn.
+  if Session.hooks then probe(("TM_BROOM %s %.1f %.1f %.1f %.1f"):format(tostring(kind), r.x, r.y, r.w, r.h)) end
   if kind == "idle" and not self.first_clean then
     local sp = picture(self, "spark", "broom")
     place_picture(self, sp, "spark", { x = x + 59 - 14, y = y - 8 + 3 + 3, w = 14, h = 14 })

@@ -63,6 +63,22 @@ local function step(self)
   -- indexing it here used to abort the message and leave the controller busy forever.
   if want then want.left = self.room end
   if not self.room then return go_to(self, want) end
+  -- A member room loads behind the red curtain, the way the web's HallSkeleton does (R2-7): the flat
+  -- #3a0707 floor dip is the web's room-passage.ts cover, but the web has already replaced it with the
+  -- new page's curtain by this point. Show the curtain closed over the old room, swap behind it, and
+  -- let proxy_loaded's "ready" open it over the new one. The HUD dip is not raised: it renders above
+  -- the curtain (order 2 vs 1) and would hide it as a flat maroon fill.
+  if want and want.room == "personal" then
+    -- One frame for the curtain to draw, then the swap; its full-window nodes hide the old room.
+    self.cover, self.dark, self.dark_fallback, self.gone = 0.05, true, 5.0, false
+    self.curtain_hold, self.curtain_loaded = 0.6, false
+    msg.post("bootstrap:/curtain#curtain", "show_now")
+    -- The change still begins here, as the labs and the route controller expect; the cover that fills
+    -- it is the curtain instead of the HUD's floor dip.
+    probe("TM_PASSAGE on")
+    probe("TM_PASSAGE curtain")
+    return
+  end
   -- Leaving a room: the HUD's dip covers it first; the next room's arrival lifts it (floor-transition.ts).
   -- The swap waits for the HUD to say the dip is fully dark (H2-7); the timer is only a fallback.
   self.cover, self.dark, self.dark_fallback, self.gone = COVER_SECONDS, false, COVER_SECONDS + 0.25, false
@@ -145,7 +161,14 @@ function on_message(self, message_id, message, sender)
     -- leave the opening curtain shut over it (R2-5): only the first boot into the hall waits for
     -- HallState.ready; every later change says the room is shown, and a first boot straight onto any
     -- other room (a deep link, ?room=, the landing page) lifts the curtain too.
-    if Session.gen > 1 or self.room ~= "hall" then msg.post("bootstrap:/curtain#curtain", "ready") end
+    -- A member room's change showed the curtain at once (step below); hold it through the web's
+    -- closing-curtain time so "Opening the doors…" is read, then lift it in update when the room is
+    -- enabled. R2-7: the web's curtain, not a one-frame flash.
+    if self.curtain_hold then
+      self.curtain_loaded = true
+    elseif Session.gen > 1 or self.room ~= "hall" then
+      msg.post("bootstrap:/curtain#curtain", "ready")
+    end
     -- Hold the dark cover for a moment after the proxy says it is enabled: its sprites are still
     -- arriving for the first frames, and the web keeps the new page's loading screen up until it
     -- paints. Lifting here at once showed the bare clear colour under the fade (R2-17).
@@ -175,6 +198,16 @@ function update(self, dt)
     if (self.dark and self.cover <= 0) or self.dark_fallback <= 0 then
       self.gone = true
       go_to(self, self.target)
+    end
+  end
+  if self.curtain_hold then
+    -- The web's leaving curtain takes 0.55 s + 0.05 s to close before the next page shows; hold the
+    -- closed curtain (and its note) at least that long, then open it over the enabled room.
+    self.curtain_hold = math.max(0, self.curtain_hold - dt)
+    if self.curtain_hold <= 0 and self.curtain_loaded then
+      self.curtain_hold, self.curtain_loaded = nil, nil
+      msg.post("bootstrap:/curtain#curtain", "ready")
+      probe("TM_PASSAGE curtain-open")
     end
   end
   if self.reveal then

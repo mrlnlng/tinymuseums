@@ -13,6 +13,21 @@ test("the dark matches room-light.ts darknessAt", function()
   for x = 0.5, 5.5, 0.5 do ok(Room.darkness(clean, 6, x, 1) < 0.15) end
 end)
 
+test("the visitor's shade is personal/room.ts setShade at its feet", function()
+  -- 1 - 0.72*dark and the sepia matrix's row sums at (3, 0.1), from the web's room-light.ts.
+  local r, g, b, d = Room.character_shade(dirty, 6, 3)
+  near(d, 0.4375775864, 1e-9); near(r, 0.8596895476, 1e-9); near(g, 0.7860077224, 1e-9); near(b, 0.6535795771, 1e-9)
+  local clean = { gloom = 0, suns = dirty.suns, lamps = dirty.lamps }
+  local cr, cg, cb, cd = Room.character_shade(clean, 6, 3)
+  ok(cd < d and cr > r and cg > g and cb > b, "a clean room is lighter and less warm")
+end)
+
+test("the shade plane covers the floor Decorate uncovers below the room", function()
+  -- main/room/decor.lua extends the floor by two tiles from -2.6: -7.8 (R2-9).
+  ok(Room.SHADE.bottom <= -7.8, "the shaded plane reaches the extended floor")
+  ok(Room.SHADE.bottom < -3 and Room.SHADE.top == 7)
+end)
+
 test("gloom counts dirt but not wear, and light finds windows and bulbs", function()
   eq(Room.gloom({ { kind = "mess", ref = "wall-wear" }, { kind = "prop", ref = "mug" } }), 0)
   near(Room.gloom({ { kind = "mess", ref = "dust" }, { kind = "mess", ref = "stain" } }), 0.54)

@@ -280,12 +280,15 @@ build_atmosphere = function(self)
   if self.mode == "tidy" then
     for _, it in ipairs(self.items or {}) do
       if not it.cover and it.placement and it.placement.kind == "mess" and it.go then
-        -- R2-3: the web's applyGlow blurs the drawing into a warm aura. A second, enlarged copy of the
-        -- sprite is a hard-edged block round every mess (its transparent border included); the room's
-        -- soft radial light is the shape of that aura.
-        local gold = vmath.vector4(1, 0xd6 / 255, 0x6e / 255, 0.75)
+        -- R2-3: the web's applyGlow bakes a warm halo in the drawing's own shape, 0.14 world units
+        -- past it (cozy.ts GLOW_REACH), additive at 0.6-1.0 opacity, then lets it blur out. A hard
+        -- enlarged copy alone read as a block, and one faint radial alone read as nothing. Draw the
+        -- silhouette just past the drawing (a thin bright rim) under a wider soft spill: the pair is
+        -- the web's silhouette-plus-blur at this size.
+        local gold = vmath.vector4(1, 0xd6 / 255, 0x6e / 255, 0.9)
         local mess = { id = it.id, item_url = msg.url(nil, it.go, "sprite") }
-        want("soft", it.x, it.y, it.z - 0.0004, it.w + 0.36, it.h + 0.36, gold, { mess = mess, part = "soft" })
+        want("soft", it.x, it.y, it.z - 0.0007, it.w + 0.72, it.h + 0.72, gold, { mess = mess, part = "soft" })
+        want(it.image, it.x, it.y, it.z - 0.0002, it.w + 0.16, it.h + 0.16, gold, { mess = mess, part = "halo" }, it.flip)
       end
     end
   end
@@ -309,6 +312,12 @@ build_atmosphere = function(self)
     end
   end
   release(self, "glow_pool", #glows)
+  -- Test builds: the tidy halos the pool actually drew, so the room lab can tell an absent glow from a
+  -- faint one (R2-3).
+  if Session.hooks then
+    probe(("TM_ROOM glows want=%d got=%d bulbs=%d motes=%d mess=%d"):format(#glows, #self.atmosphere,
+      #self.bulbs, #self.motes, #self.mess_glows))
+  end
 end
 
 local function step_atmosphere(self, dt)
@@ -328,8 +337,10 @@ local function step_atmosphere(self, dt)
     end
     local warmth = busy and 0 or breath
     go.set(glow.item_url, "tint", vmath.vector4(1 + 0.18 * warmth, 1 + 0.14 * warmth, 1 + 0.04 * warmth, 1))
+    -- The web's halo opacity is 0.6 + 0.4 breath (cozy.ts layer.update). The rim is that; the spill
+    -- is deliberately weaker so it does not read as a second blob around the first.
     go.set(glow.halo_url, "tint.w", 0.6 + 0.4 * breath)
-    go.set(glow.soft_url, "tint.w", (0.6 + 0.4 * breath) * 0.35)
+    go.set(glow.soft_url, "tint.w", 0.25 + 0.15 * breath)
   end
   if #(self.motes or {}) > 0 then
     local ww, wh = window.get_size()
@@ -642,7 +653,10 @@ end
 -- (button.room-open-sign: pointer and a 3 px #fff3d6 outline at 2 px). The hall door is a canvas
 -- hit test, not an element.
 function focus_stops(self)
-  local v = self.view
+  -- self.cam is the camera's {cx, cy}; self.view is the room data from build() (slug, placements,
+  -- ownerName, ...). This used to write the camera into self.view every frame, so Decorate's
+  -- api/rooms/<slug> requests became api/rooms/nil and the broom did nothing.
+  local v = self.cam
   if not (self.can_edit and v) then Cursor.stops("room", nil, nil); return end
   local S = Room.SIGNS.open
   local ww, wh = window.get_size()
@@ -689,7 +703,7 @@ function update(self, dt)
   self.camera_y = Camera.center_y(fh) + Decor.update(self, dt, fh, Camera.center_y(fh))
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
-  self.view = { cx = cx, cy = self.camera_y }
+  self.cam = { cx = cx, cy = self.camera_y }
   focus_stops(self)
   local entered = Cursor.poll("room")
   if entered then
@@ -711,8 +725,9 @@ function update(self, dt)
   if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
   local b = self.bunny
   Rig.step(self.rig, dt, math.abs(velocity) > 0.05, self.facing < 0 and "left" or "right", math.abs(velocity) / C.move.maxSpeed, 1, pose)
-  -- The web draws the visitor in a layer over the room (its dark shade never dims a character), so
-  -- the body and its dress-up parts sit above the shade plane, as the room's signs do.
+  -- The web draws the visitor in a layer over the room, so the shade plane never dims it; its own
+  -- character.setShade does instead (personal/room.ts shade()). The body sits above the shade plane,
+  -- as the room's signs do, and takes that same dark as a tint.
   local body = { z = math.max(b.z, Room.SHADE.z + 0.06) }
   body.centerY, body.height = b.centerY, b.height
   go.set_position(vmath.vector3(t.x, b.centerY + t.height, body.z), "bunny")
@@ -726,6 +741,19 @@ function update(self, dt)
     go.set("bunny#sprite", "size", vmath.vector3(b.width * (1 - pose.squash), b.height * (1 + pose.squash), 0))
   end
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
+  -- NEW a: the visitor was the brightest thing in a dirty room. personal/room.ts dims it with
+  -- character.setShade(1 - dark*0.72, sepia) at the feet; apply that (R2-9/R2-12/R2-15/R2-19).
+  local cr, cg, cb, dark = Room.character_shade(self.light or Room.light({}), self.width or 20, t.x)
+  local ca = self.dimmed or 1
+  -- painted.fp takes a premultiplied tint; the sprite materials premultiply it themselves.
+  if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(cr * ca, cg * ca, cb * ca, ca)) end
+  local part_tint = vmath.vector4(cr, cg, cb, ca)
+  for _, pin in ipairs(self.pins or {}) do pcall(go.set, pin.url, "tint", part_tint) end
+  pcall(go.set, "bunny#sprite", "tint", part_tint)
+  if Session.hooks then
+    local sig = ("%.3f %.3f %.3f %.3f"):format(cr, cg, cb, ca)
+    if sig ~= self.shade_sig then self.shade_sig = sig; probe(("TM_ROOM shade %s dark=%.3f x=%.3f"):format(sig, dark, t.x)) end
+  end
   local o = self.outfit or {}
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top,
     look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow } }
@@ -795,10 +823,10 @@ function on_input(self, action_id, action)
       end
     end
   elseif action_id == nil then
-    if html5 and action.screen_x and self.view and self.can_edit and html5.run("window.__tmPointerType||'mouse'") == "mouse" then
+    if html5 and action.screen_x and self.cam and self.can_edit and html5.run("window.__tmPointerType||'mouse'") == "mouse" then
       local S = Room.SIGNS.open
       local ww, wh = window.get_size()
-      local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.view.cx, self.view.cy)
+      local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.cam.cx, self.cam.cy)
       self.hover_sign = math.abs(wx - S.x) <= S.width / 2 and math.abs(wy - S.y) <= S.height / 2
     end
     if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then t:drag(action.screen_x) end

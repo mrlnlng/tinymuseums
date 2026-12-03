@@ -60,6 +60,7 @@ const outfit = (costume) => ({ version: 3, doc: {
 let stored = outfit('kiki')
 const wallet = { balance: 300, items: [] } // nothing kept: the Kiki dress and the character stamps show
 const puts = []
+const atelierHits = [] // the booth paintings asked of the page (blocked)
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
   let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '')
@@ -82,11 +83,9 @@ const server = createServer(async (req, res) => {
   if (path === '/api/events') return res.writeHead(204).end()
   if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
   if (path.startsWith('/api/')) return res.writeHead(404).end()
-  // The booth's works mode loads the game's own painting PNGs from beside the page (A2-10).
-  if (path.startsWith('/assets/atelier/')) {
-    try { return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(join(app, path))) }
-    catch { return res.writeHead(404).end() }
-  }
+  // The booth's paintings ship inside the game (custom_resources): the web app's /assets/atelier/ is
+  // blocked here, so a painting only shows if the bundle carries it.
+  if (path.startsWith('/assets/atelier/')) { atelierHits.push(path); return res.writeHead(404).end() }
   if (path.startsWith('/pieces/')) {
     const file = pieceFile(path)
     if (!file) return res.writeHead(404).end()
@@ -267,9 +266,21 @@ local A = require "lua.atelier"
 local c, m = A.closet(${W}, ${H}), A.mirror(${W}, ${H})
 local function r(t) return string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f}', t.x, t.y, t.w, t.h) end
 io.write('{"closet":{"close":', r(c.close), ',"tab1":', r(c.tabs[1]), ',"tab2":', r(c.tabs[2]),
-  ',"shuffle":', r(c.shuffle), ',"done":', r(c.done), '},"mirror":{"close":', r(m.close),
+  ',"shuffle":', r(c.shuffle), ',"done":', r(c.done), ',"stage":', r(c.stage), '},"mirror":{"close":', r(m.close),
   ',"prev":', r(m.prev), ',"next":', r(m.next), ',"reflection":', r(m.reflection), '}}')
   `], { encoding: 'utf8' }))
+}
+// Mean absolute 4-neighbour difference over RGB in a CSS-px crop (lab-blur.mjs's sharpness metric).
+async function mad(file, crop, scale) {
+  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const x0 = Math.round(crop.x * scale), y0 = Math.round(crop.y * scale)
+  const x1 = Math.min(info.width - 1, Math.round((crop.x + crop.w) * scale)), y1 = Math.min(info.height - 1, Math.round((crop.y + crop.h) * scale))
+  let sum = 0, n = 0
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * info.width + x) * 3
+    for (let c = 0; c < 3; c++) { sum += Math.abs(data[i + c] - data[i + 3 + c]) + Math.abs(data[i + c] - data[i + info.width * 3 + c]); n += 2 }
+  }
+  return n ? sum / n : 0
 }
 const points = (r) => [
   { x: r.x + r.w / 2, y: r.y + r.h / 2, label: 'centre' },
@@ -374,8 +385,24 @@ async function defoldChecks(P) {
     check(avg[0] < 190 && avg[1] < 160 && avg[2] < 150, 'the unknown room is dim, not cream', `avg ${avg.map((v) => v.toFixed(0)).join(',')}`)
   }
   await defoldWalkTo(P, 4.055)
+  const blurMark = P.lines.length
   check(await closetOpen(P, r), 'the wardrobe opens the closet')
+  await P.page.waitForTimeout(700)
   await shot(P, 'closet-defold')
+  // A2-8: .closet-view's backdrop-filter: blur(6px) on a computer only (owner decision: phones keep the dim).
+  const blurred = (await waitSince(P, blurMark, /^TM_ATELIER blur (true|false)/, 2000)) && lastSince(P, blurMark, /^TM_ATELIER blur (true|false)/)[1]
+  check(blurred === (P.vp === 'd1080' ? 'true' : 'false'), `the closet backdrop ${P.vp === 'd1080' ? 'blurs' : 'keeps the plain dim'}`, String(blurred))
+  if (P.vp === 'd1080' && process.env.SKIP_WEB !== '1') {
+    // Against the web's blurred closet at the same size: the room beside the column as soft, the
+    // podium, spotlight and figure as sharp (a world-wide blur would soften them too).
+    const back = { x: 0.03 * r.w, y: 0.25 * r.h, w: 0.19 * r.w, h: 0.5 * r.h }
+    const st = L.closet.stage
+    const d = `${out}/closet-defold-${P.vp}.png`, w = `${out}/closet-web-${P.vp}.png`
+    const [db, wb, ds, ws] = [await mad(d, back, 1), await mad(w, back, 1), await mad(d, st, 1), await mad(w, st, 1)]
+    console.log(`closet sharpness d1080: backdrop defold ${db.toFixed(2)} web ${wb.toFixed(2)}; stage defold ${ds.toFixed(2)} web ${ws.toFixed(2)}`)
+    check(db <= wb * 1.5, "the room behind the closet is blurred like the web's", `defold ${db.toFixed(2)} vs web ${wb.toFixed(2)}`)
+    check(ds >= ws * 0.6, "the podium, spotlight and figure stay sharp like the web's", `defold ${ds.toFixed(2)} vs web ${ws.toFixed(2)}`)
+  }
   // The close-up covers the map: no title pixels, and a tap on its old head does not fold it.
   const mapm = last(P, /TM_MAP rect board [\d.]+ [\d.]+ [\d.]+ [\d.]+ head ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
   if (mapm) {
@@ -493,11 +520,27 @@ async function defoldChecks(P) {
       `the ${which} painting opens the viewer in works mode at ${index}`)
     check(await waitSince(P, mark, new RegExp(`^TM_VIEWER show ${id.replace('.', '\\.')}`), 4000),
       `the ${which} painting shows ${id}`)
+    const imgRe = new RegExp(`^TM_VIEWER image ${id.replace('.', '\\.')} (\\d+)x(\\d+)`)
+    const img = await waitSince(P, mark, imgRe, 4000) && lastSince(P, mark, imgRe)
+    check(Boolean(img), `the ${which} painting's picture loads from the bundle with /assets/atelier/ blocked`,
+      img ? `${img[1]}x${img[2]}` : `no image line; blocked requests: ${atelierHits.join(', ') || 'none'}`)
     check(await waitSince(P, mark, /^TM_VIEWER announce Bruce's Chronicles/, 4000),
       `the ${which} work carries the room's title`)
     check(await waitSince(P, mark, /^TM_VIEWER hits .* instagram:.* website:/, 4000),
       `the ${which} work draws Instagram and Website links (${lastSince(P, mark, /^TM_VIEWER hits .*/)?.[0] ?? 'no hits line'})`)
     const shows = (lastSince(P, mark, /^TM_VIEWER show \S+/) ?? [''])[0]
+    // Review-8 (i): the keep stamps sit under the viewer (web .keep-stamps z 6 under .wt z 10), so a
+    // press where a stamp is drawn reaches the viewer, never the stamp.
+    const kat = last(P, /^TM_KEEPS at (\d+) (\d+)/)
+    if (which === 'left' && kat) {
+      await P.page.waitForTimeout(800)
+      const km = P.lines.length
+      const q = pg({ x: Number(kat[1]), y: Number(kat[2]) })
+      await tap(P, q.x, q.y)
+      await P.page.waitForTimeout(600)
+      check(!lastSince(P, km, /^TM_KEEPS press/) && Boolean(lastSince(P, km, /^TM_VIEWER in /)),
+        'a press on a keep stamp under the open viewer reaches the viewer, not the stamp', since(P, km).filter((t) => /^TM_(KEEPS|VIEWER) /.test(t)).join(' | ') || 'no lines')
+    }
     await P.page.keyboard.down('ArrowRight'); await P.page.waitForTimeout(80); await P.page.keyboard.up('ArrowRight')
     const stepLines = since(P, mark).filter((t) => /^TM_VIEWER (slide|show|works)/.test(t)).join(' | ')
     check(await waitSince(P, mark, /^TM_VIEWER show atelier:bruce\./, 4000) &&

@@ -1,7 +1,7 @@
 [project]
 title = Tiny Museums
 version = 0.1.0
-custom_resources = /assets/masks,/assets/hall-pages,/assets/pond/edge-right.json,/assets/guestboard
+custom_resources = /assets/masks,/assets/hall-pages,/assets/pond/edge-right.json,/assets/guestboard,/assets/atelier/bruce-painting-garden.png,/assets/atelier/bruce-painting-pond.png
 dependencies#0 = https://github.com/defold/extension-iac/archive/refs/tags/1.6.0.zip
 dependencies#1 = https://github.com/defold/extension-websocket/archive/refs/tags/4.2.4.zip
 
@@ -51,3 +51,6 @@ max_time_step = 0.25
 
 [sound]
 max_component_count = 64
+
+[tiny]
+test_switches = 0

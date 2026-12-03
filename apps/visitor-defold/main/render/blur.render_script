@@ -22,6 +22,7 @@ local MSG_USE_STRETCH_PROJ =    hash("use_stretch_projection")
 local MSG_USE_FIXED_PROJ =      hash("use_fixed_projection")
 local MSG_USE_FIXED_FIT_PROJ =  hash("use_fixed_fit_projection")
 local MSG_BLUR =                hash("blur")
+local MSG_BLUR_KEEP =           hash("blur_keep")
 
 -- The game's one conversion between the window, its CSS size and the phone bucket. Requiring it
 -- (rather than deriving a second rule here) is what makes the blur phone-no-op match the game frame.
@@ -300,6 +301,31 @@ local function blur_pass(self, src, dst, width, height, dx, dy, sigma)
     render.disable_texture("scene")
 end
 
+-- What stands in front of a close-up's backdrop (the closet's spotlight, podium and figure) stays sharp,
+-- as the web's .closet-view children do over its backdrop-filter: the world is drawn again over the
+-- composite through the camera, with its far plane at the depth the room sent ("blur_keep"), so only
+-- what is nearer than that (the close-up's own sprites, not the dim or the room) is drawn.
+local function draw_kept(self, state)
+    local cams = camera.get_cameras()
+    local cam
+    for i = #cams, 1, -1 do if camera.get_enabled(cams[i]) then cam = cams[i]; break end end
+    if not cam then return end
+    local view, proj = camera.get_view(cam), camera.get_projection(cam)
+    local n, f = camera.get_near_z(cam), self.keep_depth
+    proj.m22, proj.m23 = -2 / (f - n), -(f + n) / (f - n)
+    render.set_view(view)
+    render.set_projection(proj)
+    render.set_viewport(0, 0, state.window_width, state.window_height)
+    render.set_depth_mask(false)
+    render.enable_state(graphics.STATE_DEPTH_TEST)
+    render.enable_state(graphics.STATE_BLEND)
+    render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+    local options = { frustum = proj * view }
+    render.draw(self.predicates.model, options)
+    render.draw(self.predicates.tile, options)
+    render.disable_state(graphics.STATE_DEPTH_TEST)
+end
+
 -- The final pass: upscale the blurred half-size target to the window, opaque.
 local function composite(self, width, height)
     render.set_render_target(render.RENDER_TARGET_DEFAULT)
@@ -350,6 +376,7 @@ local function draw_blurred(self, state, live)
     blur_pass(self, self.scene_target, self.blur_a, self.blur_w, self.blur_h, 1, 0, half_sigma)
     blur_pass(self, self.blur_a, self.blur_b, self.blur_w, self.blur_h, 0, 1, half_sigma)
     composite(self, width, height)
+    if self.keep_depth then draw_kept(self, state) end
 
     -- The GUI (the web's crisp sheet/controls) goes over the blurred backdrop. The default GUI pass
     -- assumes the world pass left alpha blending on; the composite above turns it off, so restore it.
@@ -430,6 +457,9 @@ function on_message(self, message_id, message)
     elseif message_id == MSG_BLUR then
         self.blur_on = message.on == true
         self.blur_radius = tonumber(message.radius) or self.blur_radius or 2
+        if not self.blur_on then self.keep_depth = nil end
+    elseif message_id == MSG_BLUR_KEEP then
+        self.keep_depth = tonumber(message.depth)
     elseif message_id == MSG_SET_VIEW_PROJ then
         camera.view = message.view
         self.camera_projection = message.projection or vmath.matrix4()

@@ -6,6 +6,7 @@ local Keeps = require "lua.keeps"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 local OutfitStore = require "main.outfit_store"
+local Overlays = require "lua.overlays"
 local HINT_KEY = "tm:atelier:keep-hint"
 
 local ROOM, AUDIO, ACCOUNT = "atelier#atelier", "bootstrap:/audio#audio", "bootstrap:/account#account"
@@ -354,7 +355,8 @@ function init(self)
   self.clock = 0
   self.S = Screen.live()
   self.W, self.H = self.S.css_w, self.S.css_h
-  gui.set_render_order(1)
+  -- Under the painting viewer (order 1), as the web stacks .keep-stamps (z 6) under .wt (z 10).
+  gui.set_render_order(0)
   msg.post(".", "acquire_input_focus")
 end
 
@@ -447,7 +449,7 @@ local function press_css(self, action)
 end
 
 function on_input(self, action_id, action)
-  if action_id ~= PRESS or self.covered or #self.faces == 0 then return false end
+  if action_id ~= PRESS or self.covered or Overlays.open.viewer or #self.faces == 0 then return false end
   local x, y = press_css(self, action)
   if action.pressed then
     for _, f in ipairs(self.faces) do

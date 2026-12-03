@@ -1,2 +1,3 @@
 [tiny]
 test_hooks = 1
+test_switches = 1

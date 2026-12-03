@@ -37,6 +37,11 @@ The old player for comparisons: the repo at `b9d85a3` (its `apps/web` is unchang
   links it as `toolchain/java`.
 - `scripts/build.sh` accepts `SETTINGS=<file>` (Bob `--settings`). `bench/defold/test-hooks.settings`
   turns on the test hooks; release builds never have them.
+- Admin mode in Settings (the web's `AdminTools`, H2-35) is the `tiny.test_switches` key: `0` in
+  `game.project`, so a plain `scripts/build.sh html5` (production) never shows it, guests included. It is on
+  in the hooks build (`bench/defold/test-hooks.settings`) and in a gamma build:
+  `TEST_SWITCHES=1 scripts/build.sh html5` (adds `settings/test-switches.settings`). The server still
+  enforces its own `ADMIN_MODE` on `/api/wallet/admin` and `/api/rooms/closet`. Lab: `scripts/lab-admin.mjs`.
 - CI on GitHub (`defold` workflow, every push or pull request touching `apps/visitor-defold`): Lua tests,
   the HTML5 release build, the smoke test. Its first 4 runs on `gamma` all failed in the smoke test, for
   two reasons, both fixed in `scripts/smoke-html5.mjs` (`6dc3774`):
@@ -777,6 +782,7 @@ From `apps/visitor-defold`:
 scripts/test.sh                                            # 52 Lua tests
 scripts/build.sh html5
 SETTINGS=bench/defold/test-hooks.settings scripts/build.sh html5 dist/html5-hooks
+TEST_SWITCHES=1 scripts/build.sh html5 dist/html5-gamma        # gamma: Settings shows Admin mode
 node scripts/smoke-html5.mjs dist/html5/TinyMuseums out/smoke
 OUT=out/art/x node bench/defold/art-cases.mjs              # BUNDLE defaults to dist/html5-hooks
 BASE=http://127.0.0.1:3457 OUT=out/compare/x node bench/defold/compare2.mjs 5

@@ -184,7 +184,7 @@ const closeHit = hitsLine?.match(/close(?:=|:)([\d.]+),([\d.]+),([\d.]+),([\d.]+
 const portrait = await sharp(join(out, '04-shadows/defold-portrait.png')).raw().toBuffer({ resolveWithObject: true })
 const { data, info } = portrait
 const scale = info.width / 390
-const lum = (x, y) => {
+const lumOf = (data) => (x, y) => {
   // 5x5 average of the CSS point (the screenshot is DPR 3 on this page).
   let n = 0, sum = 0
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
@@ -193,6 +193,9 @@ const lum = (x, y) => {
   }
   return sum / n
 }
+const lum = lumOf(data)
+// The same backdrop with no frame yet: the loading shot, taken before the wall arrived.
+const bare = lumOf((await sharp(join(out, '05-loading/defold-loading.png')).raw().toBuffer()))
 {
   // The pink face only: the cream ring's antialiased edge against the maroon wall is not pink.
   let minX = Infinity, maxX = -1, minY = Infinity, maxY = -1
@@ -211,7 +214,8 @@ const lum = (x, y) => {
   check(face >= 38 && face <= 41, `the close button is the web's 40 px phone face (${face.toFixed(1)} px)`)
   check(left >= 11 && left <= 14, `the close face starts at the web's 12 px inset (${left.toFixed(1)} px)`)
 }
-// The web's frame shadow darkens the wall just left of the frame; without it the 25 px point is wall.
+// The web's frame shadow darkens the wall just left of the frame. The spotlight (an ellipse as wide as the
+// page) brightens the wall toward the middle, so the point is measured against itself without the frame.
 {
   let top = Infinity, bottom = -1, left = Infinity, leftY = 0
   for (let y = Math.round(150 * scale); y < Math.round(700 * scale); y++) {
@@ -227,8 +231,8 @@ const lum = (x, y) => {
   // The blurred band lies just outside the frame's widest left rim (frame.x - 6); 2 px is bare wall.
   // Sample at the rim's own height, since the ornate frame is narrower above and below it.
   const x = left / scale - 6, y = leftY / scale
-  const dark = lum(2, y) - lum(x, y)
-  check(top < Infinity && dark > 2.0, `the frame casts the web's drop shadow left of the rim (${dark.toFixed(1)} darker ${x.toFixed(0)} px in, frame ${(left / scale).toFixed(0)}..${(bottom / scale).toFixed(0)})`)
+  const dark = bare(x, y) - lum(x, y)
+  check(top < Infinity && dark > 2.0, `the frame casts the web's drop shadow left of the rim (${dark.toFixed(1)} darker than the bare wall ${x.toFixed(0)} px in, frame ${(left / scale).toFixed(0)}..${(bottom / scale).toFixed(0)})`)
 }
 
 const openedTitle = titleAt(pieceIndex)

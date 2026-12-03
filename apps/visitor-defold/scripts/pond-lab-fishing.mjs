@@ -85,10 +85,13 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true }) // a phone: (pointer: coarse), so the reel starts easy (FishingView.tsx)
 const lines = []
 const errors = []
+const t0 = Date.now()
 page.on('pageerror', (e) => errors.push(String(e)))
 page.on('console', (m) => {
   const text = m.text().trim()
   if (process.env.ALL) console.log('  >', text)
+  // FISH_LOG=1: timestamped fishing state for diagnosing an intermittent dropped tap.
+  if (process.env.FISH_LOG && text.startsWith('TM_FISH')) console.log(`  ${((Date.now() - t0) / 1000).toFixed(2)} ${text}`)
   if (text.startsWith('TM_')) lines.push(text)
   else if (/Failed to load resource/.test(text) || text === 'ERROR:RESOURCE: Empty resource path') return
   else if (m.type() === 'error' || /ERROR/.test(text)) errors.push(text)
@@ -165,9 +168,25 @@ async function castAndHook(label, tries = 3) {
     await waitLine(fresh((l) => l.startsWith('TM_FISH lost')), 5000)
     // The lost animation has to finish before the next single tap can start a cast; wait for the
     // view's idle phase rather than assuming a fixed pause (a tap during the transition is not a
-    // dropped tap).
+    // dropped tap). Only idles after the lost line count: an idle probe emitted between the cast's
+    // start and the first tap must not stand in for the post-lost reset.
+    const idleFrom = lines.length
     await page.waitForTimeout(1500)
-    await waitLine(fresh((l) => l.startsWith('TM_FISH phase idle')), 10000)
+    const idle = await waitLine((l, i) => i >= idleFrom && l.startsWith('TM_FISH phase idle'), 10000)
+    if (!idle) {
+      // A late hook tap may have recast inside the lost animation (the web allows that after 350 ms);
+      // the meter is already charging. Return to a fresh idle view so the single-tap check is still
+      // measured from idle, not from a charge the hook tap already started.
+      console.log('  (lost-phase recast left the meter charging; reopening for a clean single tap)')
+      const closeFrom = lines.length
+      await page.keyboard.down('Escape'); await page.waitForTimeout(180); await page.keyboard.up('Escape')
+      await waitLine((l, i) => i >= closeFrom && l.startsWith('TM_FISH closed'), 10000)
+      const openFrom = lines.length
+      await hook('__tmPond', 'spot 1')
+      await waitLine((l, i) => i >= openFrom && l.startsWith('TM_FISH open'), 20000)
+      await page.waitForTimeout(1200)
+      return castAndHook(null, tries - 1)
+    }
     await page.waitForTimeout(500)
     return castAndHook(null, tries - 1)
   }

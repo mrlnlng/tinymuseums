@@ -16,6 +16,7 @@ local Motion = require "lua.motion"
 local Art = require "lua.pondart"
 local Amb = require "lua.pondambience"
 local Screen = require "lua.screen"
+local OTTER = require "main.characters.otter_rig"
 local function still(self) return Motion.still(self.motion) end
 
 -- The web's pointer cursor over a control (P2-11): one canvas element, set only when it changes.
@@ -41,9 +42,8 @@ local ANGLER = {
   bruce = { aspect = 1740 / 2162, sprite = 2162 / 1912, feet = (2162 - 100) / 2162,
     paw = { (1386 + 36) / 1740, (1490 - 100) / 2162 }, hat = { (218 + 36) / 1740, (250 - 100) / 2162, 1133 / 1740 } },
 }
--- pondview's rod helper grips the baked bunny paw; a square world keeps its frame at the rig's own
--- aspect, and layout_tackle then moves the rod to the visitor's paw for the other bodies.
-local RIG_WORLD = { w = 1, h = 1 }
+-- pondview's rod helper grips the baked bunny paw in the real world's aspect; layout_tackle then moves
+-- the rod to the visitor's own paw, all in world fractions.
 -- The Angler.tsx frame in CSS pixels (height x rig.aspect), and its hat attachment.
 local function angler_frame(b, kind)
   local spec = ANGLER[kind] or ANGLER.bunny
@@ -143,6 +143,39 @@ local function place(self, n, r)
   local s = self.scale
   gui.set_position(n, vmath.vector3(self.ox + (r.x + r.w / 2) * s, self.oy + (self.H - r.y - r.h / 2) * s, 0))
   gui.set_size(n, vmath.vector3(r.w * s, r.h * s, 0))
+end
+
+-- P2-9: the otter's costume, bow and top layers over the baked standing frame. otter_rig.lua's `layers`
+-- measures each costume part at rest in the otter's 1640x2180 layer canvas, the same canvas the baked
+-- frame was rendered on (frame.left -20, frame.top 100).
+local OTTER_FRAME = { x = -20, y = 100, w = 1640, h = 2180 }
+local function angler_layer_rect(af, layer)
+  local w = layer.w / OTTER_FRAME.w * af.w
+  local h = layer.h / OTTER_FRAME.h * af.h
+  return { x = af.x + (layer.x - OTTER_FRAME.x) / OTTER_FRAME.w * af.w - w / 2,
+    y = af.y + (layer.y - OTTER_FRAME.y) / OTTER_FRAME.h * af.h - h / 2, w = w, h = h }
+end
+
+-- One main node (between the body and the rod) and one clipped copy (over the rod, in the paw patch) for
+-- every costume part. The texture is the fishing GUI's "angler" page, swapped to the otter's atlas while
+-- an otter fishes (pond.script); the flipbook is picked up in layout_angler_layers once it is in place.
+local function build_angler_layers(self)
+  self.angler_layers = {}
+  self.angler_anim = {}
+  local seen = {}
+  for _, p in ipairs(OTTER.parts) do
+    local key = p.under_of or p.node
+    if OTTER.layers[key] and not seen[key] and not p.under_of then
+      seen[key] = true
+      local main = gui.clone(self.angler)
+      local paw = gui.clone(self.angler)
+      gui.set_parent(paw, self.paw_clip)
+      gui.set_enabled(main, false); gui.set_enabled(paw, false)
+      self.all[#self.all + 1] = main
+      self.all[#self.all + 1] = paw
+      self.angler_layers[key] = { main = main, paw = paw }
+    end
+  end
 end
 
 local function place_round(self, n, r, radius)
@@ -519,6 +552,7 @@ local function build(self)
     for _, n in ipairs(plate_nodes(p)) do pop_add(n) end
   end
   for _, b in ipairs(self.badges) do pop_add(b.pill); pop_add(b.label) end
+  build_angler_layers(self)
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
 end
 
@@ -543,6 +577,81 @@ local function word_opts(self)
 end
 
 -- Layout -----------------------------------------------------------------------------------------------
+
+-- P2-9: the otter's own costume layers, in the web's draw order (body and dress, then sleeves, then the
+-- top's under-dress rule, then kiki's arms, then the hat and bows). Only the otter's data exists in this
+-- tree; other bodies keep their baked frame (their rig atlases would need the same layers table).
+local function layout_angler_layers(self, af, spec, kind)
+  local look = self.look or {}
+  local stacked = look.top ~= nil and look.top ~= look.costume
+  local plan = {}
+  if kind == "otter" then
+    for _, p in ipairs(OTTER.parts) do
+      local visible = (p.part == "bow" and look.bow ~= nil and look.bow == p.costume)
+        or (p.part ~= "bow" and (look.costume == p.costume or look.top == p.costume))
+      if visible and p.costume ~= "marlow" then
+        -- A dress drops under a stacked top; its under_top copy carries the low order.
+        local under = stacked and p.part ~= "bow" and p.costume == look.costume and p.order > 3.4
+        if (p.under_of and under) or (not p.under_of and not under) then
+          local key = p.under_of or p.node
+          local layer = OTTER.layers[key]
+          if layer then plan[#plan + 1] = { p = p, layer = layer } end
+        end
+      end
+    end
+  end
+  table.sort(plan, function(a, b)
+    if a.p.order ~= b.p.order then return a.p.order < b.p.order end
+    return a.p.node < b.p.node
+  end)
+  for _, e in pairs(self.angler_layers) do show(e.main, false); show(e.paw, false) end
+  local px = af.x + af.w * spec.paw[1]
+  local py = af.y + af.h * spec.paw[2]
+  local cxp = self.ox + px * self.scale
+  local cyp = self.oy + (self.H - py) * self.scale
+  local prev_body, prev_bow, prev_paw = self.angler, self.hat, self.angler_paw
+  local names = {}
+  for _, e in ipairs(plan) do
+    local key = e.p.under_of or e.p.node
+    local nodes = self.angler_layers[key]
+    if nodes then
+      local r = angler_layer_rect(af, e.layer)
+      if self.angler_anim[key] ~= e.layer.image or self.angler_atlas ~= kind then
+        gui.play_flipbook(nodes.main, e.layer.image)
+        gui.play_flipbook(nodes.paw, e.layer.image)
+        self.angler_anim[key] = e.layer.image
+      end
+      place(self, nodes.main, r)
+      gui.set_rotation(nodes.main, vmath.vector3(0, 0, e.layer.rot))
+      show(nodes.main, true)
+      local gx = self.ox + (r.x + r.w / 2) * self.scale
+      local gy = self.oy + (self.H - (r.y + r.h / 2)) * self.scale
+      gui.set_position(nodes.paw, vmath.vector3(gx - cxp, gy - cyp, 0))
+      gui.set_size(nodes.paw, vmath.vector3(r.w * self.scale, r.h * self.scale, 0))
+      gui.set_rotation(nodes.paw, vmath.vector3(0, 0, e.layer.rot))
+      if e.p.part == "bow" then
+        gui.move_above(nodes.main, prev_bow); prev_bow = nodes.main
+        show(nodes.paw, false)
+      else
+        gui.move_above(nodes.main, prev_body); prev_body = nodes.main
+        gui.move_above(nodes.paw, prev_paw); prev_paw = nodes.paw
+        show(nodes.paw, true)
+      end
+      names[#names + 1] = e.p.node .. "=" .. tostring(e.p.order)
+      if Session.hooks then
+        probe(("TM_FISH angler_layer %s %s %.1f %.1f %.1f %.1f"):format(e.p.node, e.layer.image, r.x, r.y, r.w, r.h))
+      end
+    end
+  end
+  self.angler_atlas = kind
+  if Session.hooks then
+    local first = plan[1]
+    local r = first and angler_layer_rect(af, first.layer) or { x = 0, y = 0, w = 0, h = 0 }
+    probe(("TM_FISH angler_layers kind=%s costume=%s bow=%s top=%s hat=%s n=%d layers=%s first=%s rect=%.1f,%.1f,%.1f,%.1f"):format(
+      kind, tostring(look.costume), tostring(look.bow), tostring(look.top), tostring(gui.is_enabled(self.hat)),
+      #plan, table.concat(names, ","), first and first.p.node or "-", r.x, r.y, r.w, r.h))
+  end
+end
 
 local function layout_world(self)
   local W, H = self.W, self.H
@@ -600,6 +709,10 @@ local function layout_world(self)
   gui.set_size(self.angler_paw, vmath.vector3(af.w * self.scale, af.h * self.scale, 0))
   local hw = af.w * spec.hat[3]
   place(self, self.hat, { x = af.x + af.w * spec.hat[1], y = af.y + af.h * spec.hat[2], w = hw, h = hw / (1063 / 697) })
+  -- Angler.tsx adds the pond hat only when no costume and no top is worn; a head bow still draws over it.
+  local look = self.look or {}
+  show(self.hat, not self.shadow_only and not (look.costume or look.top))
+  layout_angler_layers(self, af, spec, kind)
   if Session.hooks and self.clock - (self.angler_probe_at or -1) >= 0.5 then
     self.angler_probe_at = self.clock
     probe(("TM_FISH angler %s look=%s frame=%.1f,%.1f,%.1f,%.1f shadow=%.1f,%.1f paw=%.1f,%.1f"):format(
@@ -1261,18 +1374,24 @@ local function layout_tackle(self)
   end
   local tension = s.reel and s.reel.tension or 0
   local lean = V.rod_angle(s.phase, s.power, s.phase == "flying" and math.min(1, s.elapsed / G.FLIGHT_SECONDS) or 0, tension)
-  local rod = V.rod(lean, RIG_WORLD)
-  -- V.rod grips the bunny paw; move the rod to the visitor's own rig paw for cat/otter/Bruce.
+  local rod = V.rod(lean, w)
+  -- V.rod grips the baked bunny paw; move the rod to the visitor's own rig paw. The frame is CSS px,
+  -- so convert both points to world fractions before subtracting (mixing them put non-bunny rods
+  -- thousands of pixels off screen).
   local kind = (self.look and self.look.kind) or "bunny"
-  if kind ~= "bunny" then
-    local af, spec = angler_frame(V.box(w, V.bunny_box()), kind)
-    local cpx = (af.x + af.w * spec.paw[1]) * V.STAGE.w
-    local cpy = (af.y + af.h * spec.paw[2]) * V.STAGE.h
-    local bpx, bpy = V.paw(RIG_WORLD)
-    local dx, dy = (cpx - bpx) / V.STAGE.w, (cpy - bpy) / V.STAGE.h
-    rod.x, rod.y, rod.tip.x, rod.tip.y = rod.x + dx, rod.y + dy, rod.tip.x + dx, rod.tip.y + dy
-  end
+  local af, spec = angler_frame(V.box(w, V.bunny_box()), kind)
+  local tx = (af.x + af.w * spec.paw[1] - w.x) / w.w
+  local ty = (af.y + af.h * spec.paw[2] - w.y) / w.h
+  local bx, by = V.paw(w)
+  local dx, dy = tx - bx / V.STAGE.w, ty - by / V.STAGE.h
+  rod.x, rod.y, rod.tip.x, rod.tip.y = rod.x + dx, rod.y + dy, rod.tip.x + dx, rod.tip.y + dy
   local px, py = V.point(w, { x = rod.x + rod.pivot.x * rod.w, y = rod.y + rod.pivot.y * rod.h })
+  if Session.hooks and self.clock - (self.tackle_probe_at or -1) >= 0.5 then
+    self.tackle_probe_at = self.clock
+    local paw_x, paw_y = af.x + af.w * spec.paw[1], af.y + af.h * spec.paw[2]
+    probe(("TM_FISH tackle kind=%s paw=%.2f,%.2f grip=%.2f,%.2f dx=%.2f dy=%.2f"):format(
+      kind, paw_x, paw_y, px, py, px - paw_x, py - paw_y))
+  end
   local rw, rh = rod.w * w.w, rod.h * w.h
   gui.set_position(self.rod_pivot, vmath.vector3(self.ox + px * self.scale, self.oy + (self.H - py) * self.scale, 0))
   gui.set_size(self.rod_pivot, vmath.vector3(1, 1, 0))
@@ -1325,6 +1444,14 @@ local function layout_tackle(self)
     place(self, self.bang, { x = rx - 17 * pulse, y = ry - 17 * pulse, w = 34 * pulse, h = 34 * pulse })
     put_text(self, self.bang_mark, "!", rx, ry + 3, 30)
   end
+end
+
+-- How many of the confetti nodes are actually drawn this frame (the probe used to report the prepared
+-- count, which stayed 26 even when nothing was shown).
+local function confetti_visible(self)
+  local n = 0
+  for _, c in ipairs(self.confetti) do if gui.is_enabled(c.n) then n = n + 1 end end
+  return n
 end
 
 -- The reveal card (RevealCard.tsx), measured at 390x844: 12 px in from each side, its parts stacked from the
@@ -1442,13 +1569,16 @@ local function layout_card(self)
     end
   end
   put_text(self, self.catch_size, ("%.1f cm"):format(v.size_cm), W / 2, Y(size_y) + 9.4, 15)
+  self.crown_rect = nil
   if v.trophy then
     local tw = width_of(self, self.catch_size)
-    place_art(self, self.crown, "catch-sunken-crown", W / 2 + tw / 2 + 9, Y(size_y) + 9.4, 12, 16)
+    local cw = place_art(self, self.crown, "catch-sunken-crown", W / 2 + tw / 2 + 9, Y(size_y) + 9.4, 12, 16)
+    self.crown_rect = { x = W / 2 + tw / 2 + 9 - cw / 2, y = Y(size_y) + 9.4 - 6, w = cw, h = 12 }
     gui.set_color(self.crown, rgb(0xc99528))
   end
   show(self.crown, v.trophy and true or false)
   local variant_row = T.VARIANT_BY_ID[v.variant]
+  self.variant_rect = nil
   if variant_row and v.variant ~= "normal" then
     local label = variant_row.label:upper()
     put_text(self, self.variant, label, 0, 0, 11)
@@ -1464,6 +1594,7 @@ local function layout_card(self)
       or v.variant == "moonlit" and rgb(0x3b5596) or rgb(0x713b9c)
     gui.set_color(self.variant_pill, colour); gui.set_color(self.variant, ink)
     place_round(self, self.variant_pill, pill, 10)
+    self.variant_rect = pill
     put_text(self, self.variant, label, pill.x + vw / 2, pill.y + 10, 11)
     show(self.variant_pill, true); show(self.variant, true)
     put_text(self, self.catch_name, art.name, x + nw / 2, Y(name_y) + 19, 32)
@@ -1608,20 +1739,27 @@ local function layout_card(self)
       end
     end
   end
+  local ar = self.reveal_art_rect or { x = 0, y = 0, w = 0, h = 0 }
+  local pr = self.variant_rect or { x = 0, y = 0, w = 0, h = 0 }
+  local cr = self.crown_rect or { x = 0, y = 0, w = 0, h = 0 }
+  local pc, cc = gui.get_color(self.variant_pill), gui.get_color(self.crown)
+  -- The probes report the nodes' actual enabled state and colour, plus the screen rects, so the lab checks
+  -- what is drawn rather than the catch's fields (M1). Confetti is the count enabled this frame.
   if Session.hooks and self.settled and not self.settled_probed then
     self.settled_probed = true
-    probe(("TM_FISH reveal_settled pop=%.3f fish=%.1f,%.1f,%.1f,%.1f"):format(self.card_pop_scale,
-      (self.reveal_art_rect or {}).x or 0, (self.reveal_art_rect or {}).y or 0,
-      (self.reveal_art_rect or {}).w or 0, (self.reveal_art_rect or {}).h or 0))
+    probe(("TM_FISH reveal_settled pop=%.3f fish=%.1f,%.1f,%.1f,%.1f premium=%s crown=%s confetti=%d gold=%s gold_alpha=%.3f pill=%.1f,%.1f,%.1f,%.1f crown_rect=%.1f,%.1f,%.1f,%.1f pill_colour=%.3f,%.3f,%.3f crown_colour=%.3f,%.3f,%.3f"):format(
+      self.card_pop_scale, ar.x, ar.y, ar.w, ar.h,
+      tostring(gui.is_enabled(self.variant_pill) and gui.is_enabled(self.variant)), tostring(gui.is_enabled(self.crown)),
+      confetti_visible(self), tostring(gui.is_enabled(self.gold_art)), gui.get_color(self.gold_art).w,
+      pr.x, pr.y, pr.w, pr.h, cr.x, cr.y, cr.w, cr.h, pc.x, pc.y, pc.z, cc.x, cc.y, cc.z))
   end
   if Session.hooks and self.reveal_probed ~= v then
     self.reveal_probed = v
-    local vr = T.VARIANT_BY_ID[v.variant]
-    local ar = self.reveal_art_rect or { x = 0, y = 0, w = 0, h = 0 }
-    probe(("TM_FISH reveal_ui %s variant=%s gold=%s premium=%s crown=%s confetti=%d card=%.1f,%.1f,%.1f,%.1f pop=%.3f fish=%.1f,%.1f,%.1f,%.1f"):format(
-      tostring(v.id or "?"), tostring(v.variant), tostring(gui.is_enabled(self.gold_art)), tostring(vr ~= nil and v.variant ~= "normal"),
-      tostring(v.trophy == true), v.tier == "legendary" and #self.confetti or 0, cx, cy, cw, ch, self.card_pop_scale,
-      ar.x, ar.y, ar.w, ar.h))
+    probe(("TM_FISH reveal_ui %s variant=%s gold=%s premium=%s crown=%s confetti=%d card=%.1f,%.1f,%.1f,%.1f pop=%.3f fish=%.1f,%.1f,%.1f,%.1f gold_alpha=%.3f pill=%.1f,%.1f,%.1f,%.1f crown_rect=%.1f,%.1f,%.1f,%.1f pill_colour=%.3f,%.3f,%.3f crown_colour=%.3f,%.3f,%.3f"):format(
+      tostring(v.id or "?"), tostring(v.variant), tostring(gui.is_enabled(self.gold_art)),
+      tostring(gui.is_enabled(self.variant_pill) and gui.is_enabled(self.variant)), tostring(gui.is_enabled(self.crown)),
+      confetti_visible(self), cx, cy, cw, ch, self.card_pop_scale, ar.x, ar.y, ar.w, ar.h,
+      gui.get_color(self.gold_art).w, pr.x, pr.y, pr.w, pr.h, cr.x, cr.y, cr.w, cr.h, pc.x, pc.y, pc.z, cc.x, cc.y, cc.z))
   end
 end
 
@@ -1802,20 +1940,21 @@ local function found_after(self, reply, k)
 end
 
 -- A member's reel report, after the server's window (reel-report.ts), retried while a landed fish is at stake.
-local function report(self, landed, final, attempt, ctx)
-  local serial = self.serial
-  local body = json.encode({ ticket = self.ticket, landed = landed, perfectCast = final.perfect_cast == true,
+-- The cast's ticket and serial are captured when the cast ends: a lost report can be delayed past reset_idle
+-- (the server refuses a report sooner than 1.9 s after the cast reply), and a player may start another cast
+-- meanwhile. Reading self.ticket here would report the new cast's ticket, and a slow reply would clobber the
+-- new state; both are locked to the old cast instead (P2-3: the old loss_pending flag blocked that new tap).
+local function report(self, landed, final, attempt, ctx, ticket, serial)
+  local body = json.encode({ ticket = ticket, landed = landed, perfectCast = final.perfect_cast == true,
     perfectHook = final.perfect_hook == true, treasureGrabbed = final.reel and final.reel.treasure_grabbed == true or false })
-  if not landed then self.loss_pending = true end
   probe("TM_FISH reel " .. (landed and "landed" or "lost"))
   PondNet.request({ method = "POST", path = "api/pond/reel", body = body, done = function(r)
-    if not landed then self.loss_pending = false end
     if serial ~= self.serial then return end
     if r.outcome ~= "ok" then
       local err = error_of(r)
       local retry = landed and V.landed_retry_delay(err, r.status, attempt, self.reply_at, self.clock) or nil
       if retry then
-        after(self, retry, function() if serial == self.serial then report(self, landed, final, attempt + 1, ctx) end end)
+        after(self, retry, function() if serial == self.serial then report(self, landed, final, attempt + 1, ctx, ticket, serial) end end)
         return
       end
       probe("TM_FISH reel_failed " .. err)
@@ -1860,9 +1999,10 @@ local function finish_reel(self, final, landed)
     local st = pond(self)
     local ctx = { reason = final.lost_reason or "escaped", chain = self.chain_at_cast or 0, wager = self.active_wager,
       treasure = final.reel and final.reel.treasure_grabbed == true or false, streak = st and st.streak or 0 }
+    local ticket, serial = self.ticket, self.serial
     local wait = V.report_delay(self.reply_at or self.clock, self.clock)
-    if wait > 0 then after(self, wait, function() report(self, landed, final, 0, ctx) end)
-    else report(self, landed, final, 0, ctx) end
+    if wait > 0 then after(self, wait, function() report(self, landed, final, 0, ctx, ticket, serial) end)
+    else report(self, landed, final, 0, ctx, ticket, serial) end
     return
   end
   if not landed or not self.guest_roll then return end
@@ -2004,7 +2144,10 @@ local function buy_bait(self, id)
 end
 
 local function begin_charge(self)
-  if self.s.phase ~= "idle" or self.loss_pending then return end
+  if self.s.phase ~= "idle" then
+    if Session.hooks then probe("TM_FISH charge_blocked " .. self.s.phase) end
+    return
+  end
   self.picker_open, self.pouch_open = false, false
   if must_buy(self) then return buy_bait(self, self.bait) end
   self.press_at = self.clock
@@ -2045,15 +2188,24 @@ end
 local function press(self)
   if self.unavailable then return self.close_view() end
   local s = self.s
+  if Session.hooks then
+    probe(("TM_FISH press %s tap=%s held=%s stage=%s lost=%.3f"):format(s.phase, tostring(self.tap_cast),
+      tostring(self.holding), tostring(self.stage), self.clock - (self.lost_at or self.clock)))
+  end
   if s.phase == "reveal" or s.phase == "landing" then return end
   if net_mode(self) then return scoop(self) end
   if s.phase == "idle" then return begin_charge(self) end
   if s.phase == "charging" then if self.tap_cast then release_charge(self) end return end
   if s.phase == "lost" then
-    if self.loss_pending or self.clock - (self.lost_at or 0) < 0.35 then return end
+    -- FishingView.tsx: a press within RECAST_GUARD_MS (350 ms) of the loss is ignored; after that it
+    -- clears the lost state and starts charging. The press's own release must not cast the second fish
+    -- that caused the earlier P2-3 flake, so the new charge waits for the next tap (tap_cast).
+    if self.clock - (self.lost_at or 0) < 0.35 then return end
     self.notice_until = 0
     reset_idle(self)
-    return begin_charge(self)
+    begin_charge(self)
+    if self.s.phase == "charging" then self.tap_cast = true end
+    return
   end
   if s.phase == "waiting" or s.phase == "bite" then
     local n = G.tap(s)
@@ -2363,7 +2515,10 @@ function update(self, dt)
     self.shadow_only = html5.run("window.__tmFishShadowOnly?1:0") == "1"
     if self.shadow_only ~= self.shadow_hidden then
       self.shadow_hidden = self.shadow_only
-      for _, n in ipairs({ self.angler, self.angler_paw, self.hat }) do show(n, not self.shadow_only) end
+      for _, n in ipairs({ self.angler, self.angler_paw }) do show(n, not self.shadow_only) end
+      -- The hook must not undo the web's hat rule: it is worn only with no costume and no top (P2-9).
+      local look = self.look or {}
+      show(self.hat, not self.shadow_only and not (look.costume or look.top))
     end
     if self.clock - (self.stats_at or 0) >= 0.5 then
       self.stats_at = self.clock

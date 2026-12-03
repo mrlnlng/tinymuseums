@@ -35,6 +35,11 @@ local USE = hash("use")
 local JUMP = hash("jump")
 local AUDIO = "bootstrap:/audio#audio"
 local FISHING, PANELS, CAMERA, HUD = "gui#fishing", "gui#panels", "gui#camera", "gui#hud"
+-- The fishing GUI draws a baked standing angler from assets/pond/pond_angler.atlas. An otter also wears
+-- costume/bow/top layers (P2-9); they are in the otter's atlas, so the GUI's "angler" texture is swapped
+-- to it while an otter fishes and back afterwards.
+go.property("pond_angler_atlas", resource.atlas("/assets/pond/pond_angler.atlas"))
+go.property("otter_angler_atlas", resource.atlas("/main/characters/otter.atlas"))
 local TAP_PX = 12
 local CAMERA_Z = 24
 local probe = PondNet.probe
@@ -295,6 +300,9 @@ end
 local function open_fishing(self, index)
   probe("TM_POND fish " .. index)
   self.active_spot = index
+  -- The otter's costume layers live in its own atlas; other bodies keep the pond's baked angler atlas.
+  local kind = (self.worn and self.worn.kind) or "bunny"
+  go.set(FISHING, "textures", kind == "otter" and self.otter_angler_atlas or self.pond_angler_atlas, { key = "angler" })
   msg.post(HUD, "covered", { on = true })
   msg.post(FISHING, "open", { spot = index, look = self.worn })
   msg.post(CAMERA, "room_busy", { busy = true })

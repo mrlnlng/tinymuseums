@@ -56,7 +56,7 @@ const server = createServer(async (req, res) => {
   } catch { res.writeHead(404); res.end() }
 })
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
-const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] })
+const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] })
 try {
   const page = await browser.newPage()
   page.on('pageerror', (e) => console.log('page error', e.message))

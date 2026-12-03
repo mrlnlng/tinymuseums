@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_main_quests_quests_go", "label": "quests.go", "file_type": "code", "source_file": "main/quests/quests.go", "source_location": "L1"}], "edges": [], "raw_calls": [], "go_imports": {}, "go_type_table": {"path": "$graphify-root$/main/quests/quests.go", "table": {}}}

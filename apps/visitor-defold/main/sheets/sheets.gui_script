@@ -14,6 +14,7 @@ local Account = require "main.account"
 local Overlays = require "lua.overlays"
 local TextInput = require "lua.text_input"
 local Here = require "main.presence.here"
+local Cursor = require "lua.cursor"
 
 local AUDIO, ACCOUNT, HUD = "bootstrap:/audio#audio", "bootstrap:/account#account", "bootstrap:/hud#hud"
 local ECONOMY = "bootstrap:/economy#economy"
@@ -500,13 +501,66 @@ local function root(self)
   gui.set_scale(self.root, vmath.vector3(S.css, S.css, 1))
 end
 
+local focus_stops -- the keyboard focus stops, built after each render
 local function render(self)
   clear(self)
   root(self)
-  if not self.sheet then return end
+  if not self.sheet then Cursor.stops("sheets", nil, nil); return end
   if self.sheet == "help" then render_help(self)
   elseif self.sheet == "home" then render_home(self)
   else render_card(self) end
+  focus_stops(self)
+end
+
+-- The card's buttons and fields as the web's Tab walks them (D2-10/H2-24): self.hits are registered in
+-- the web's document order (the scrim's close, then the card's controls), so they are the stops.
+local FOCUS_RANK = 70
+local RING = { width = 2, offset = 2, color = "000000" }
+local focus, act -- defined below
+function focus_stops(self)
+  local list = {}
+  for i, h in ipairs(self.hits) do
+    if h.action then
+      list[#list + 1] = { id = ("%d-%s"):format(i, tostring(h.action)), kind = h.action == "focus" and "input" or "button",
+        action = h.action, field = h.field, x = h.x, y = h.y, w = h.w, h = h.h, ring = RING }
+    end
+  end
+  self.focus_list = list
+  Cursor.stops("sheets", FOCUS_RANK, list)
+  if Session.hooks then
+    for _, st in ipairs(list) do
+      probe(("TM_SHEET stop %s %s %.1f %.1f %.1f %.1f"):format(st.id, tostring(st.action), st.x, st.y, st.w, st.h))
+    end
+  end
+end
+
+local function hover(self, action)
+  if not html5 or action.screen_x == nil then return end
+  if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
+  local S = Screen.live()
+  local gx, gy = Screen.press(action, S)
+  local x, y = (gx - S.left) / S.css, (S.top - gy) / S.css
+  local inside, kind = false, nil
+  for i = #self.hits, 1, -1 do
+    local h = self.hits[i]
+    if x >= h.x and x <= h.x + h.w and y >= h.y and y <= h.y + h.h then
+      inside = true
+      if h.action == "focus" then kind = "text"
+      elseif h.action then kind = "pointer"
+      else kind = "default" end
+      break
+    end
+  end
+  if inside then Cursor.set("sheets", kind, Cursor.P.sheet)
+  else Cursor.release("sheets") end
+end
+
+local function activate_hit(self, h)
+  if not h then return end
+  if h.action == "focus" then
+    if h.field then focus(self, h.field); self.blink = 0 end
+  elseif h.action then act(self, h.action) end
+  render(self)
 end
 
 local function show_keyboard(self, f)
@@ -516,7 +570,7 @@ local function show_keyboard(self, f)
   gui.show_keyboard(kind, false)
 end
 
-local function focus(self, f)
+function focus(self, f)
   self.focus = f
   if f then f.cursor = f.cursor or (#TextInput.chars(f.text) + 1) end
   if f then show_keyboard(self, f) elseif not html5 then gui.hide_keyboard() end
@@ -529,6 +583,8 @@ local function close(self, quiet)
   if self.sheet == "home" then msg.post(HUD, "top", { on = false }) end
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus = nil, nil
+  Cursor.release("sheets")
+  Cursor.stops("sheets", nil, nil)
   Overlays.set("sheet", false)
   gui.hide_keyboard()
   clear(self)
@@ -781,6 +837,11 @@ function update(self, dt)
     self.blink = (self.blink or 0) + dt
     gui.set_enabled(self.caret, self.blink % 1.06 < 0.53)
   end
+  local entered, dropped = Cursor.poll("sheets")
+  if entered then
+    local f = Cursor.focused()
+    for _, h in ipairs(self.focus_list or {}) do if f and h.id == f.id then activate_hit(self, h); break end end
+  elseif dropped then self.focus = nil end
 end
 
 function on_message(self, message_id, message)
@@ -809,7 +870,7 @@ local function cycle(self, fields)
   focus(self, fields[at % #fields + 1])
 end
 
-local function act(self, action)
+function act(self, action)
   if action == "close" then return close(self) end
   if action == "report" then
     close(self, true)
@@ -867,6 +928,7 @@ function on_input(self, action_id, action)
   -- The Escape that closed this sheet ends here: its release must not also close the viewer under it.
   if action_id == H.BACK and action.released and self.back_down then self.back_down = nil; return true end
   if not self.sheet then return false end
+  if action_id == nil then hover(self, action) end
   local f = self.focus
   local page = html5 and self.sheet ~= "help" and self.sheet ~= "home"
   local dir = action_id == H.LEFT and "left" or action_id == H.RIGHT and "right"
@@ -886,8 +948,11 @@ function on_input(self, action_id, action)
     f.text, f.cursor = TextInput.backspace_at(f.text, f.cursor)
     self.blink = 0
     render(self)
-  elseif not page and action_id == H.TAB and action.pressed and self.sheet ~= "help" and self.sheet ~= "home" then
-    cycle(self, card_fields(self))
+  elseif action_id == H.TAB and action.pressed and self.sheet ~= "help" and self.sheet ~= "home" then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    local f = Cursor.tab(back)
+    if Session.hooks then probe("TM_SHEET focus " .. (f and f.id or "none")) end
+    if f and f.action == "focus" then focus(self, f.field); self.blink = 0 else self.focus = nil end
     render(self)
   elseif not page and action_id == H.SUBMIT and action.pressed and self.sheet ~= "help" then
     if f and f.multiline then
@@ -895,6 +960,7 @@ function on_input(self, action_id, action)
       render(self)
     else act(self, "submit") end
   elseif action_id == H.PRESS and action.pressed then
+    if Cursor.focused() then Cursor.clear() end
     -- The card's hits are CSS px from the stage's top-left (the web's coordinates): convert the press
     -- the one way every other screen does (lua/screen.lua), not raw stretched action.x/y (H2-1).
     -- Always the live frame: the governor can change the display scale between the sheet's last

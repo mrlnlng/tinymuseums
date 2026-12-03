@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_main_gui_minigames_go", "label": "minigames.go", "file_type": "code", "source_file": "main/gui/minigames.go", "source_location": "L1"}], "edges": [], "raw_calls": [], "go_imports": {}, "go_type_table": {"path": "$graphify-root$/main/gui/minigames.go", "table": {}}}

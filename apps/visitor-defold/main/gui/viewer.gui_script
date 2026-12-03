@@ -7,6 +7,7 @@ local Site = require "main.site"
 local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local Session = require "main.session"
+local Cursor = require "lua.cursor"
 
 local AUDIO = "bootstrap:/audio#audio"
 local CREAM = vmath.vector4(0xfd / 255, 0xeb / 255, 0xc8 / 255, 1) -- --hall-ink
@@ -322,6 +323,50 @@ local function layout(self)
       L.frame.x, L.frame.y, L.frame.w, L.frame.h, L.plaque.x, L.plaque.y, L.plaque.w, L.plaque.h,
       L.column and 1 or 0, table.concat(hits, " ")))
   end
+end
+
+-- The walkthrough's focusable things in the web's document order (D2-10/H2-24): Close in .wt-top,
+-- then the two arrows, then the .wt-actions links. Their :focus-visible is the browser's own outline.
+local FOCUS_RANK = 50
+local RING = { width = 2, offset = 2, color = "000000" }
+local close, step, css_point -- defined below
+local function focus_stops(self)
+  local list = {}
+  local L = self.L
+  if self.open and L then
+    local function add(r, id, kind)
+      list[#list + 1] = { id = id, kind = kind or "button", x = r.x, y = r.y, w = r.w, h = r.h, ring = RING }
+    end
+    add(L.close, "close")
+    add(L.prev, "prev")
+    add(L.next, "next")
+    for i, b in ipairs(self.buttons) do
+      if i <= #self.links and b.rect then add(b.rect, "link-" .. i, "link") end
+    end
+  end
+  self.focus_list = list
+  Cursor.stops("viewer", FOCUS_RANK, list)
+end
+
+local function activate_stop(self, f)
+  if not f then return end
+  if f.id == "close" then return close(self) end
+  if f.id == "prev" then return step(self, -1) end
+  if f.id == "next" then return step(self, 1) end
+  local i = tonumber(f.id:match("^link%-(%d+)$"))
+  if i and self.links[i] then sys.open_url(self.links[i].url) end
+end
+
+local function hover(self, action)
+  if not html5 or action.screen_x == nil then return end
+  if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
+  local x, y = css_point(self, action)
+  local over = false
+  for _, st in ipairs(self.focus_list or {}) do
+    if x >= st.x and x <= st.x + st.w and y >= st.y and y <= st.y + st.h then over = true end
+  end
+  if over then Cursor.set("viewer", "pointer", Cursor.P.modal)
+  else Cursor.set("viewer", "default", Cursor.P.modal) end
 end
 
 local function cancel_anims(self, slot)
@@ -649,10 +694,12 @@ local function open(self, m)
   end)
 end
 
-local function close(self)
+function close(self)
   if self.closing or not self.open then return end
   cancel_requests(self)
   self.open, self.closing = false, true
+  Cursor.release("viewer")
+  Cursor.stops("viewer", nil, nil)
   self.gen = (self.gen or 0) + 1
   if self.old_slot then finish_slide(self) end
   self.prefetch_pending = false
@@ -664,7 +711,7 @@ local function close(self)
   probe("TM_VIEWER anim close")
 end
 
-local function step(self, dir)
+function step(self, dir)
   if self.loading or not self.wall then return end
   msg.post(AUDIO, "play", { name = "click" })
   if #self.wall < 2 then return end
@@ -775,6 +822,8 @@ end
 
 function final(self)
   for i = 1, 2 do release_texture(self, i) end
+  Cursor.release("viewer")
+  Cursor.stops("viewer", nil, nil)
 end
 
 function update(self, dt)
@@ -792,6 +841,9 @@ function update(self, dt)
   end
   local S = Screen.live()
   if S.css_w ~= self.W or S.css_h ~= self.H or S.css ~= self.cs then layout(self) end
+  focus_stops(self)
+  local entered = Cursor.poll("viewer")
+  if entered then activate_stop(self, Cursor.focused()) end
 end
 
 function on_message(self, message_id, message)
@@ -803,7 +855,7 @@ end
 -- window in 390x844 units (y up from the bottom), so CSS is action.x * frame CSS width / 390 and the
 -- same fraction of the height. Screen.press maps the fit-adjusted 390 card instead, which would move a
 -- full-window viewer press at 1280x800 or 1920x1080; the viewer's own layout is in window CSS pixels.
-local function css_point(self, action)
+function css_point(self, action)
   local ax, ay = action.x or 0, action.y or 0
   return ax * self.S.css_w / 390, self.S.css_h - ay * self.S.css_h / 844
 end
@@ -818,6 +870,22 @@ function on_input(self, action_id, action)
     return not (x > self.W - 64 and y < 64)
   end
   if not self.open or self.menu then return false end -- the settings menu above takes everything
+  local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
+  if action_id == nil then hover(self, action) end
+  if action_id == TAB and action.pressed then
+    local st = Cursor.tab(html5 and html5.run("window.__tmShift?'1':''") == "1")
+    if Session.hooks then probe("TM_VIEWER focus " .. (st and st.id or "none")) end
+    return true
+  end
+  local f = Cursor.focused()
+  if f and f.owner == "viewer" then
+    if action_id == ENTER and action.pressed then activate_stop(self, f); return true end
+    if action_id == JUMP then
+      if action.released and f.kind ~= "input" and html5 and html5.run("window.__tmLastKey||''") == " " then activate_stop(self, f) end
+      return true
+    end
+  end
+  if action_id == PRESS and action.pressed and Cursor.focused() then Cursor.clear() end
   -- The page's own press point, read only when the engine has a press: a zero-hold tap on the close can
   -- be coalesced away from the engine, but the DOM still saw it, so close even when this action carries
   -- another tap.

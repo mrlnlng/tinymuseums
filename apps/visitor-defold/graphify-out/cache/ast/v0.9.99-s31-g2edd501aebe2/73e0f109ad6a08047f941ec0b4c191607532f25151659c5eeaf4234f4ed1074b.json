@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_main_hall_garland_go", "label": "garland.go", "file_type": "code", "source_file": "main/hall/garland.go", "source_location": "L1"}], "edges": [], "raw_calls": [], "go_imports": {}, "go_type_table": {"path": "$graphify-root$/main/hall/garland.go", "table": {}}}

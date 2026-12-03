@@ -202,6 +202,9 @@ const disc24 = (body) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" vi
 await save('icon-gear', sharp(disc24('<path fill-rule="evenodd" d="M10.6 4h2.8l.4 2.1 1.5.8 2-.8 1.4 2.4-1.6 1.4v1.8l1.6 1.4-1.4 2.4-2-.8-1.5.8-.4 2.1h-2.8l-.4-2.1-1.5-.8-2 .8-1.4-2.4 1.6-1.4v-1.8L5.3 8.5l1.4-2.4 2 .8 1.5-.8ZM12 9.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Z"/>')))
 await save('icon-target', sharp(disc24('<circle cx="12" cy="12" r="6.6" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.4" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="1.2"/>')))
 await save('icon-rod-disc', sharp(disc24('<path d="M6 18.5 17.5 5" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/><path d="M17.5 5c.6 4.4.4 7.6-.6 10.2" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/><circle cx="8.6" cy="15.6" r="1.7"/><path d="M15.6 16.4a1.4 1.4 0 0 1 2.6 0v1.4a1.3 1.3 0 0 1-2.6 0Z"/>')))
+// PondIcon name="close" (pondroom/lib/icons.tsx): the crimson disc with a white X, no cream ring. The HUD
+// corners and the journal use this; ui/close.png's ring belongs to other screens (NEW 4).
+await save('icon-close-disc', sharp(disc24('<path d="M8 8l8 8M16 8l-8 8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>')))
 // PearlIcon (pondroom/lib/icons.tsx): the cream pearl on counters and prices.
 await save('pearl-ui', sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="60" height="60"><defs><radialGradient id="p" cx="38%" cy="34%" r="70%">
   <stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#f3ead8"/><stop offset="1" stop-color="#cdbb9c"/></radialGradient></defs>
@@ -252,9 +255,11 @@ const edgeFull = await sharp({ create: { width: cw, height: H, channels: 4, back
     { input: foliageRaw, raw: { width: cw, height: fh, channels: 4 }, top: 0, left: 0 },
     { input: seamRaw, raw: { width: overlapPx, height: H, channels: 4 }, top: 0, left: 0 },
   ]).png().toBuffer()
-// The canvas starts at world x SCENE_W - EDGE_REACH; keep up to world x 14.5 (the camera stops at about 13.9).
+// The canvas starts at world x SCENE_W - EDGE_REACH. Keep it to world x 15.5, not 14.5: room.ts's wide
+// view eases the camera 1.35 units right of VIEW_RIGHT (13.92) at 1080p, so the drawn edge reaches 15.27
+// and the old 14.5 end left a flat grass slab in the last ~130 px (NEW 1).
 const reach = SCENE_W * 0.19 * 0.85
-const keep = Math.round(((14.5 - (SCENE_W - reach)) / (SCENE_W * 0.19 * 5.85)) * cw)
+const keep = Math.round(((15.5 - (SCENE_W - reach)) / (SCENE_W * 0.19 * 5.85)) * cw)
 await save('edge-right', sharp(edgeFull).extract({ left: 0, top: 0, width: keep, height: H }))
 // The woodland left of the garden (edgeTexture 'left'): the same grass and foliage, its inner border blended
 // onto scene-left's left edge. Its canvas ends at world x LEFT_X + EDGE_REACH; keep from world x -8.5 (the
@@ -308,7 +313,7 @@ atlas('pond_props.atlas', ['edge-right', 'edge-left', 'ground-fill', 'forest-doo
 atlas('pond_fish.atlas', ['fish-pond-sign', 'fish-score-sign', 'fish-bucket', 'fish-float', 'fish-float-hook', 'fish-rod',
   'fish-fishing-hat', 'fish-splash', 'fish-net', 'species-star-snapper', 'species-crab', 'species-puffer', 'species-blobfish',
   ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays', 'icon-tool', 'icon-album', 'icon-camera', 'icon-close', 'ring',
-  ...Object.keys(EMOJI).map((e) => `emoji-${e}`), 'icon-gear', 'icon-target', 'icon-rod-disc', 'pearl-ui', 'fish-shadow', 'reel-fish', 'reel-goal',
+  ...Object.keys(EMOJI).map((e) => `emoji-${e}`), 'icon-gear', 'icon-target', 'icon-rod-disc', 'icon-close-disc', 'pearl-ui', 'fish-shadow', 'reel-fish', 'reel-goal',
   'check', 'bubble', 'scoop-spot', 'chest', 'reveal-dim', 'focus', 'medal-gold', 'medal-silver', 'medal-bronze', 'medal-plain', 'free-pill', 'stripes-gold', 'stripes-danger', 'bar-bounty'])
 
 // The room's panels (pondroom PondPanels.tsx and its panels): the rules board, the three cards' painted chrome

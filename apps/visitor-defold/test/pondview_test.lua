@@ -89,8 +89,10 @@ test("pondview: a member's tray at 390x844 (BaitTray.tsx in the compact panel)",
   box_near(t.shot, { 26, 682, 318, 40 }, 0.05, "shot"); box_near(t.picker, { 12, 422.8, 366, 275 }, 0.05, "picker")
   -- "Keep fishing" wraps onto two lines and the panel grows (reel-bucket).
   box_near(V.tray(390, 844, nil, { owns_net = true, action_h = 95 }).panel, { 12, 683.8, 366, 152.2 }, 0.05, "grown panel")
+  -- The hint bar stays under the meter in every phase (FishingView keeps BaitTray mounted), so the
+  -- reeling panel is the bar plus the body and the meter sits 8 px above it (NEW 3).
   local r = V.tray(390, 844, "reel", { owns_net = true, action_h = 73 })
-  box_near(r.panel, { 12, 738, 366, 98 }, 0.05, "reeling panel"); box_near(r.meter, { 12, 630.2, 366, 99.8 }, 0.05, "reel meter")
+  box_near(r.panel, { 12, 705.8, 366, 130.2 }, 0.05, "reeling panel"); box_near(r.meter, { 12, 598, 366, 99.8 }, 0.05, "reel meter")
 end)
 
 test("pondview: the HUD chips wrap under the pearls (Hud.tsx)", function()

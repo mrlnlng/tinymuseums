@@ -417,6 +417,10 @@ local function layout(self)
   if not available and not self.view then return end
   if available and not self.announced then self.announced = true; probe("TM_CAM gadget") end
   local g = P.gadgets(W, H, #rows)
+  if Session.hooks then
+    local mk = ("%s %.1f"):format(tostring(self.menu_open), g.menu.h)
+    if mk ~= self.menu_key then self.menu_key = mk; probe(("TM_CAM menu open=%s y=%.1f h=%.1f"):format(tostring(self.menu_open), g.menu.y, g.menu.h)) end
+  end
   if not self.view and not self.capturing then
     local t = g.toggle
     place(self, self.toggle_shadow, { x = t.x, y = t.y + 4, w = t.w, h = t.h })
@@ -450,6 +454,10 @@ local function layout(self)
   if self.view == "camera" and not (self.capturing and self.capture_step < 3) then
     local v = P.viewfinder(W, H)
     local i = v.inset
+    if Session.hooks and self.viewfinder_inset ~= i then
+      self.viewfinder_inset = i
+      probe(("TM_CAM viewfinder inset=%.1f w=%.1f"):format(i, W))
+    end
     place(self, self.frame[1], { x = 0, y = 0, w = W, h = i })
     place(self, self.frame[2], { x = 0, y = H - i, w = W, h = i })
     place(self, self.frame[3], { x = 0, y = i, w = i, h = H - 2 * i })

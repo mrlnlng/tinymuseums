@@ -174,19 +174,22 @@ function M.line_colour(tension)
 end
 
 -- The controls, measured from the web at 390x844: the bottom panel, its hint bar, the action button and
--- the cast or reel meter above it. meter: "cast", "reel" or nil (the hint bar shows only without one).
+-- the cast or reel meter above it. meter: "cast", "reel" or nil. The hint bar is always there (FishingView
+-- keeps BaitTray under the meter); it grows when its text wraps (NEW 2), so bar_h is measured by the caller.
 -- .pond-bottom in the fishing view: width min(580px, 100% - 24px), centred.
 local function bottom_box(W)
   local pw = math.min(580, W - 24)
   return (W - pw) / 2, pw
 end
 
-function M.controls(W, H, meter)
+function M.controls(W, H, meter, bar_h)
   local px, pw = bottom_box(W)
   local bottom = H - 8
-  local panel = meter and { x = px, y = bottom - 93, w = pw, h = 93 } or { x = px, y = bottom - 125.2, w = pw, h = 125.2 }
+  local bh = bar_h or 34.2
+  local body_h = meter and 93 or 91
+  local panel = { x = px, y = bottom - body_h - bh, w = pw, h = body_h + bh }
   local out = { panel = panel }
-  if not meter then out.bar = { x = px, y = panel.y, w = pw, h = 34.2 } end
+  out.bar = { x = px, y = panel.y, w = pw, h = bh }
   out.action = { x = px + 12, y = bottom - 82, w = pw - 24, h = 68 }
   if meter == "cast" then
     out.meter = { x = px, y = panel.y - 8 - 70.8, w = pw, h = 70.8 }
@@ -204,21 +207,17 @@ end
 
 -- A member's controls (BaitTray.tsx in .pond-panel-compact), measured at 390x844: the bar, then a body holding
 -- the bait pouch, the rod/net switch when the net is owned and the action button, which grows when its words
--- wrap. o: owns_net, summary_w, action_h (the button's natural height).
+-- wrap. o: owns_net, summary_w, action_h (the button's natural height), bar_h (the bar's natural height).
 function M.tray(W, H, meter, o)
   local px, pw = bottom_box(W)
   local bottom = H - 8
+  local bh = o.bar_h or 34.2
   local content_h = math.max(73, o.action_h or 73)
   local body_h = content_h + 23
   local out = {}
-  if meter then
-    out.panel = { x = px, y = bottom - body_h - 2, w = pw, h = body_h + 2 }
-    out.body = out.panel
-  else
-    out.bar = { x = px, y = bottom - body_h - 34.2, w = pw, h = 34.2 }
-    out.body = { x = px, y = out.bar.y + 34.2, w = pw, h = body_h }
-    out.panel = { x = px, y = out.bar.y, w = pw, h = body_h + 34.2 }
-  end
+  out.bar = { x = px, y = bottom - body_h - bh, w = pw, h = bh }
+  out.body = { x = px, y = out.bar.y + bh, w = pw, h = body_h }
+  out.panel = { x = px, y = out.bar.y, w = pw, h = body_h + bh }
   local top = bottom - body_h + 9
   out.summary = { x = px + 12, y = top, w = o.summary_w or 119.1, h = content_h }
   local x = out.summary.x + out.summary.w + 10

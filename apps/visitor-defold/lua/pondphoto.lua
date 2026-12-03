@@ -161,10 +161,14 @@ end
 -- The gadget button and its menu (museum.css .gadgets): bottom left, 16 px in.
 function M.gadgets(W, H, rows)
   local toggle = { x = 16, y = H - 16 - 52, w = 52, h = 52 }
-  local mh = 12 + 20 + rows * 56 + (rows - 1) * 6 + 12
+  -- museum.css: the heading is 15px/2px margin and the grid gap is 6px above the first row (26 px here);
+  -- a row is min(56) but its 44 px art + 12 px padding + 4 px border is 60, so the old 56 px rows made the
+  -- menu ~20 px shorter than the web (NEW 7).
+  local head_h, row_h = 26, 60
+  local mh = 12 + head_h + rows * row_h + (rows - 1) * 6 + 12
   local menu = { x = 16, y = toggle.y - 10 - mh, w = 230, h = mh }
   local list = {}
-  for i = 1, rows do list[i] = { x = menu.x + 12, y = menu.y + 12 + 20 + (i - 1) * 62, w = menu.w - 24, h = 56 } end
+  for i = 1, rows do list[i] = { x = menu.x + 12, y = menu.y + 12 + head_h + (i - 1) * (row_h + 6), w = menu.w - 24, h = row_h } end
   return { toggle = toggle, menu = menu, rows = list }
 end
 

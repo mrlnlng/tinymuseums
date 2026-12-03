@@ -179,6 +179,9 @@ images {
   image: "/assets/pond/icon-rod-disc.png"
 }
 images {
+  image: "/assets/pond/icon-close-disc.png"
+}
+images {
   image: "/assets/pond/pearl-ui.png"
 }
 images {

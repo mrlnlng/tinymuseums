@@ -31,6 +31,6 @@ textures {
   name: "economy"
   texture: "/main/gui/economy.atlas"
 }
-material: "/builtins/materials/gui.material"
+material: "/main/materials/gui_over.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 256

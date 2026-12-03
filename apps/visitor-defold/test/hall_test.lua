@@ -168,3 +168,14 @@ test("hall: the lobby pillar and cushion stand by the entrance, and the cat draw
   ok(by.c6.z > by.c3.z) -- the web draws the cat after the menu board; Defold orders by z
   ok(by.c6.z < by.c1.z) -- and behind the counter's glass
 end)
+
+test("hall: a live first page with no slots trims the bundled hall instead of aborting", function()
+  -- A 200 answer is the live first page even when it carries no slots field (L2): the extra bundled
+  -- slots go, and the trim does not index nil inside the HTTP callback.
+  local h = Hall.new(DOORS)
+  h:add_page(page(33, 0, 12, 12))
+  eq(#h.slots, 12)
+  h:trim_slots({ epochId = 33 })
+  eq(#h.slots, 0)
+  eq(#h:known(), 0)
+end)

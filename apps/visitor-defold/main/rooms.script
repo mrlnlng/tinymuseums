@@ -76,7 +76,7 @@ local function step(self)
     -- The change still begins here, as the labs and the route controller expect; the cover that fills
     -- it is the curtain instead of the HUD's floor dip.
     probe("TM_PASSAGE on")
-    probe("TM_PASSAGE curtain")
+    if Session.hooks then probe("TM_PASSAGE curtain") end
     return
   end
   -- Leaving a room: the HUD's dip covers it first; the next room's arrival lifts it (floor-transition.ts).
@@ -207,7 +207,7 @@ function update(self, dt)
     if self.curtain_hold <= 0 and self.curtain_loaded then
       self.curtain_hold, self.curtain_loaded = nil, nil
       msg.post("bootstrap:/curtain#curtain", "ready")
-      probe("TM_PASSAGE curtain-open")
+      if Session.hooks then probe("TM_PASSAGE curtain-open") end
     end
   end
   if self.reveal then

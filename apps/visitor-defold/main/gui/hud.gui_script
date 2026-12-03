@@ -393,7 +393,9 @@ function focus_stops(self)
   local S = Screen.live()
   local size = S.phone and PHONE_SIZE or COMPUTER_SIZE
   local list = {}
-  if gui.is_enabled(self.button) and not self.hidden and not self.chat_hidden then
+  -- The covered HUD keeps its chrome drawn under a blurred close-up, but its gear is inert behind the
+  -- close-up's modal input: it must not stay a Tab stop.
+  if gui.is_enabled(self.button) and not self.hidden and not self.covered and not self.chat_hidden then
     list[#list + 1] = { id = "settings-toggle", kind = "button", action = "gear", x = S.css_w - MARGIN - size, y = MARGIN,
       w = size, h = size, ring = GEAR_RING }
   end

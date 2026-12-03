@@ -134,6 +134,13 @@ end
 
 function M:complete() return self.next_index == nil end
 
+-- H2-22's first-page trim: the bundled epoch may be longer than the live slice, so drop the extras.
+-- A response with no slots at all is a valid live page; it trims the bundled slots to none instead of
+-- indexing nil and aborting the HTTP callback.
+function M:trim_slots(page)
+  for i = #(page.slots or {}) + 1, #self.slots do self.slots[i] = nil end
+end
+
 -- room.ts cameraBounds.minX for the hall: the entrance door (GALLERY_DOOR.lobbyX) or the lobby sign,
 -- whichever is wider, half of it plus 0.15 to the left. The floor still ends at lobby.minX; only the
 -- camera window reaches past it, as cameras.ts boundedCameraX allows.

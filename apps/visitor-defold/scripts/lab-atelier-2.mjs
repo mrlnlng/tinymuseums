@@ -474,6 +474,14 @@ async function defoldChecks(P) {
   check(await closetOpen(P, r), 'the wardrobe opens the closet')
   await P.page.waitForTimeout(900)
   await shot(P, 'closet-defold')
+  // L1: under the closet the HUD keeps its chrome drawn (the blur path) but the gear is inert behind
+  // the close-up's modal input, so Tab must not reach it.
+  if (P.vp === 'd1080') {
+    const tabMark = P.lines.length
+    for (let i = 0; i < 30; i++) { await P.page.keyboard.press('Tab'); await P.page.waitForTimeout(40) }
+    const gear = since(P, tabMark).filter((t) => /^TM_HUD focus .*settings-toggle/.test(t))
+    check(gear.length === 0, 'the covered settings gear is not a Tab stop', gear.join(' | ') || '30 Tabs never focused it')
+  }
   // A2-8: .closet-view's backdrop-filter: blur(6px) on a computer only (owner decision: phones keep the dim).
   const blurred = (await waitSince(P, blurMark, /^TM_ATELIER blur (true|false)/, 2000)) && lastSince(P, blurMark, /^TM_ATELIER blur (true|false)/)[1]
   check(blurred === (P.vp === 'd1080' ? 'true' : 'false'), `the closet backdrop ${P.vp === 'd1080' ? 'blurs' : 'keeps the plain dim'}`, String(blurred))
@@ -482,9 +490,12 @@ async function defoldChecks(P) {
     `the HUD is ${P.vp === 'd1080' ? 'drawn under the blur' : 'left hidden on a phone'} (${cover?.[1] ?? 'no cover line'})`)
   if (P.vp === 'd1080') {
     // The radius sent to the render script follows the web CSS: blur(6px) is a Gaussian sigma 6, not 3.
-    const renderLine = (await waitSince(P, blurMark, /^TM_RENDER .*sigma=([\d.]+)/, 3000)) && lastSince(P, blurMark, /^TM_RENDER .*sigma=([\d.]+)/)
+    const renderLine = (await waitSince(P, blurMark, /^TM_RENDER .*sigma=([\d.]+).*/, 3000)) && lastSince(P, blurMark, /^TM_RENDER .*sigma=([\d.]+).*/)
     const sigma = renderLine ? Number(renderLine[1]) : null
     check(sigma !== null && sigma >= 5.5 && sigma <= 6.5, `the closet blur radius is the web's 6 px (sigma ${sigma ?? 'none'})`)
+    // M1: the chrome is drawn into the blur target through its stencil buffer, so the minimap's
+    // CLIPPING_MODE_STENCIL window clips there as it does on screen.
+    check(renderLine && / chrome=stencil$/.test(renderLine[0]), 'the blurred chrome goes through the stencil buffer', renderLine?.[0] ?? 'no TM_RENDER line')
   } else {
     check(!last(P, /^TM_RENDER /), `the blur render path never runs on a phone (${P.vp})`)
   }
@@ -502,7 +513,8 @@ async function defoldChecks(P) {
   // A2-8 coverage: the web's backdrop-filter blurs the HUD too. The map is still drawn (under the
   // blur) and is much softer in the closet than in the sharp frame; the web's is soft the same way.
   const W = WEBSTATE[P.vp]
-  if (P.vp === 'd1080' && mapBoard) {
+  check(!!mapBoard, 'the minimap reports its rect')
+  if (P.vp === 'd1080') {
     const board = { x: r.x + Number(mapBoard[1]), y: r.y + Number(mapBoard[2]), w: Number(mapBoard[3]), h: Number(mapBoard[4]) }
     const sharp = await mad(`${out}/hud-defold-${P.vp}.png`, board, 1)
     const soft = await mad(`${out}/closet-defold-${P.vp}.png`, board, 1)
@@ -550,12 +562,35 @@ async function defoldChecks(P) {
       `the last line starts where the web's does, relative to the first (${rd[3]?.toFixed(1)} vs ${rw[3]?.toFixed(1)})`)
   }
   const mapm = last(P, /TM_MAP rect board [\d.]+ [\d.]+ [\d.]+ [\d.]+ head ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
+  check(!!mapm, 'the minimap reports its head rect')
+  // M3: narrowing the window into the phone bucket under an open closet drops the blur, but the
+  // atelier already zeroed its world dim for the blur path: the render script must still draw the scrim.
+  if (P.vp === 'd1080') {
+    const resized = P.lines.length
+    const size = P.page.viewportSize()
+    await P.page.setViewportSize({ width: 390, height: 844 })
+    await P.page.waitForTimeout(500)
+    check(await waitSince(P, resized, /^TM_RENDER phone scrim=([\d.]+)/, 3000),
+      'a phone-sized window under the closet keeps its scrim', since(P, resized).slice(-3).join(' | ') || 'no lines')
+    await P.page.setViewportSize(size)
+    await P.page.waitForTimeout(700)
+  }
   if (mapm) {
     const head = { x: Number(mapm[1]), y: Number(mapm[2]), w: Number(mapm[3]), h: Number(mapm[4]) }
+    const at = { x: r.x + head.x + head.w / 2, y: r.y + head.y + head.h / 2 }
     const mm = P.lines.length
-    await tap(P, r.x + head.x + head.w / 2, r.y + head.y + head.h / 2)
+    // The map's fold control at the top-left is the only control there; the closet's modal takes the
+    // outside tap and shuts (as the web's ClosetView does). The same point must fold the map once the
+    // closet is gone, which proves this is a tap only the map could take.
+    await tap(P, at.x, at.y)
     await P.page.waitForTimeout(500)
-    check(!lastSince(P, mm, /TM_MAP (folded|open)/), 'the blurred minimap takes no taps')
+    const silent = !lastSince(P, mm, /TM_MAP (folded|open)/)
+    await esc(P)
+    const control = P.lines.length
+    await tap(P, at.x, at.y)
+    const folds = await waitSince(P, control, /TM_MAP (folded|open)/, 2000)
+    check(silent && folds, 'the blurred minimap takes no taps',
+      `${silent ? 'silent while covered' : 'folded while covered'}, ${folds ? 'folds when uncovered' : 'silent when uncovered'}; ${since(P, mm).filter((t) => /^TM_(MAP|ATELIER) /.test(t)).slice(-3).join(' | ')}`)
   }
   await esc(P)
 

@@ -266,8 +266,9 @@ local function request_first_page(self)
     self.first_page = "live"
     h:add_page(page)
     -- The bundled epoch may stand in with more slots than the live first slice; keep exactly the live
-    -- slice so the hall and the web know the same paintings and want the next page at the same x.
-    for i = #page.slots + 1, #h.slots do h.slots[i] = nil end
+    -- slice so the hall and the web know the same paintings and want the next page at the same x. A
+    -- 200 with no slots field is still a live first page, so trim to none rather than abort the callback.
+    h:trim_slots(page)
     -- ?paintings=N is a whole stretched hall in a test build; the live page must not start paging
     -- over its slots.
     if self.stretched then h.next_index = nil end

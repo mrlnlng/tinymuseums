@@ -410,7 +410,7 @@ local function reveal_content(self)
   gui.set_enabled(self.loading_text, false)
   set_content(self, true)
   gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
-  probe("TM_VIEWER content ready")
+  if Session.hooks then probe("TM_VIEWER content ready") end
 end
 
 local function show_image(self, gen, body, slot)
@@ -585,7 +585,7 @@ local function show(self, p, dir)
   -- fire requests for the pieces either side, which is also kinder to the artist's server.
   self.prefetch_pending, self.prefetch_at = true, socket.gettime() + 0.8
   announce(self, Viewer.announcement(p))
-  if awaiting then probe("TM_VIEWER awaiting image") end
+  if awaiting and Session.hooks then probe("TM_VIEWER awaiting image") end
   probe("TM_VIEWER show " .. tostring(p.id))
 end
 

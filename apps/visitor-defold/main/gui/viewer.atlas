@@ -16,3 +16,9 @@ images {
 images {
   image: "/assets/ui/basket.png"
 }
+images {
+  image: "/assets/ui/frame.png"
+}
+images {
+  image: "/assets/ui/frame-landscape.png"
+}

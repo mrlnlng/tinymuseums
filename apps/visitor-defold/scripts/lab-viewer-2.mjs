@@ -5,11 +5,16 @@
 //   c  the viewer reads the page's close hook only on presses, not every frame while open;
 //   d  the close hook ignores a right-button press, and a press under a sheet's scrim;
 //   g  a long email with no hyphens wraps in the account card on the web's line count (overflow-wrap: anywhere);
-//   h  over the atelier's loading curtain the HUD takes the input focus once, and the gear still works.
+//   h  over the atelier's loading curtain the HUD takes the input focus once, and the gear still works;
+//   i  H2-27: no white placeholder at the viewer's top-left (the web has none);
+//   j  H2-32/39: the wall answer reveals the viewer in the web's time and the next painting is decoded
+//      before its slide, from the web's image source (imageUrl, not the 1 MB flattened PNG);
+//   k  H2-32 se: the guest stamp toast has the web's CSS box at every size.
 // Usage: node scripts/lab-viewer-2.mjs [hooks-bundle-dir] [out-dir]   (ONLY=d1080,se,ph)
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
+import sharp from 'sharp'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const bundle = resolve(process.argv[2] ?? app + 'dist/html5-hooks/TinyMuseums') // verify-lib needs an absolute path
@@ -20,7 +25,9 @@ const { launch, open, WEB } = await import('./verify-lib.mjs')
 
 const SIZES = process.env.ONLY ? process.env.ONLY.split(',') : ['d1080', 'se', 'ph']
 const TOUCH = { d1080: false, se: true, ph: true }
-const PAINTING = { x: 11.8908, y: 2.326 }
+const PAINTING = { x: 11.8908, y: 2.326, id: '3a6206aa-a476-442b-a4f4-815d2796bab9', title: "Totoro's Starry Night" }
+const WIDE = { x: 16.2604, y: 1.9736, id: '0df110f9-dd63-4d8c-80e3-c3c23e84df84', title: "Mononoke's Meadow" }
+const GLYPH = { x: 64.677, y: 2.326, id: 'd4041c23-9ba6-4954-8e0d-4187a2c38109', title: 'Garden Symphony' }
 // No hyphen anywhere, so only overflow-wrap: anywhere can break it.
 const LONG_EMAIL = `averyveryverylongemailaddresswithoutanyhyphens${Date.now()}@examplelongdomainname.test`
 // The web reads the member from its session cookie, so g signs up a real throwaway member (deleted at the end).
@@ -131,12 +138,12 @@ async function viewerChecks(browser, vp) {
   try {
     // ---- a: a swipe that ends on the next arrow is one step ----
     check(await openViewer(P), `${vp} a: the viewer opens on the painting`)
-    // H2-32: while the picture is still loading the web shows only the close and "Fetching": the
-    // column, the rope and the shop/wallpaper buttons must not be up yet.
-    const waitMatch = lastSince(P, 0, /^TM_VIEWER body .*awaiting=true.*$/)
+    // H2-32: the web only holds "Fetching" while /api/artists/<slug>/pieces is in flight, then draws
+    // the frame, title, plaque and actions together (the painting's imageUrl fills in when decoded).
+    const waitMatch = lastSince(P, 0, /^TM_VIEWER body .*awaiting=false.*$/)
     const waiting = waitMatch && waitMatch[0]
-    if (check(Boolean(waiting), `${vp} a: the first open waits on its picture`, waiting ?? 'no awaiting layout'))
-      check(/ chrome=000$/.test(waiting), `${vp} a: the loading state hides the column, rope and action buttons`, waiting)
+    if (check(Boolean(waiting), `${vp} a: the first open shows the viewer once the wall answers`, waiting ?? 'no shown layout'))
+      check(!/ chrome=000$/.test(waiting), `${vp} a: the frame's chrome is drawn with the wall answer`, waiting)
     let h = hits(P)
     if (check(Boolean(h.prev && h.next), `${vp} a: the arrows are drawn`, Object.keys(h).join(','))) {
       const from = { x: h.prev.x + h.prev.w + 24, y: h.next.y + h.next.h / 2 }
@@ -272,11 +279,149 @@ async function curtainChecks(browser, vp) {
   } finally { await P.ctx.close() }
 }
 
+// ---- i: H2-27, no white placeholder at the viewer's top-left ----
+const lineAt = (P, from, re) => {
+  for (let i = P.lines.length - 1; i >= from; i--) if (re.test(P.lines[i][1])) return P.lines[i][0]
+  return null
+}
+async function topLeftWhite(P, name) {
+  await P.shot(name)
+  const { data, info } = await sharp(`${out}/${name}-${P.vp}-${P.side}.png`).raw().toBuffer({ resolveWithObject: true })
+  // The lab's screenshots are CSS-sized, so P.rect is in the same pixels; sample 2..7 px inside.
+  const x0 = Math.round(P.rect.x) + 2, y0 = Math.round(P.rect.y) + 2
+  for (let y = y0; y < y0 + 5; y++) {
+    for (let x = x0; x < x0 + 5; x++) {
+      const i = (y * info.width + x) * info.channels
+      if (data[i] > 245 && data[i + 1] > 245 && data[i + 2] > 245) return true
+    }
+  }
+  return false
+}
+// The hall only takes "goto:" once it is mounted; a hook sent while the landing still owns the page is
+// dropped with the landing's camera reset (a slow boot under the gate made the first version miss).
+async function enterHall(P) {
+  await P.page.bringToFront()
+  return waitSince(P, 0, /^TM_ROOM enter hall/, 25000)
+}
+async function walkTo(P, x) {
+  for (let i = 0; i < 4; i++) {
+    await P.goto(x)
+    if (Math.abs(P.cam - x) < 0.5) break
+  }
+  return P.cam
+}
+async function glyphChecks(browser, vp) {
+  const D = await open(browser, 'defold', vp, { bundle, settle: 14000 })
+  try {
+    await enterHall(D)
+    const cam = await walkTo(D, GLYPH.x)
+    const from = D.lines.length
+    await D.tapWorld(GLYPH.x, GLYPH.y)
+    check(await waitSince(D, from, /^TM_VIEWER show /, 10000), `${vp} i: the glyph viewer opens`, `camera ${cam.toFixed(2)}`)
+    await waitSince(D, from, /^TM_VIEWER image \S+ \d+x\d+ \d+ms/, 8000)
+    await sleep(500)
+    check(!(await topLeftWhite(D, 'h2-27-glyph')), `${vp} i: no white placeholder at the viewer's top-left (Defold, H2-27)`)
+  } finally { await D.ctx.close() }
+  const W = await open(browser, 'web', vp, { settle: 9000 })
+  try {
+    await W.page.bringToFront()
+    await W.goto(GLYPH.x)
+    await W.tapWorld(GLYPH.x, GLYPH.y)
+    await W.page.waitForSelector('.wt-icon', { timeout: 10000 }).catch(() => {})
+    await W.page.waitForFunction(() => /Garden Symphony/.test(document.querySelector('.wt-title')?.textContent || ''), { timeout: 10000 }).catch(() => {})
+    await sleep(500)
+    check(!(await topLeftWhite(W, 'h2-27-glyph')), `${vp} i: no white placeholder at the viewer's top-left (web, H2-27)`)
+  } finally { await W.ctx.close() }
+}
+
+// ---- j: H2-32/39, wall-answer timing and the web's painting source ----
+async function timingChecks(browser, vp) {
+  let defContent = null, defImage = null, source = null
+  const D = await open(browser, 'defold', vp, { bundle, settle: 14000 })
+  try {
+    await enterHall(D)
+    await walkTo(D, PAINTING.x)
+    const from = D.lines.length
+    const t0 = Date.now()
+    await D.tapWorld(PAINTING.x, PAINTING.y)
+    if (check(await waitSince(D, from, /^TM_VIEWER show /, 10000), `${vp} j: the wall answer opens the viewer`)) defContent = lineAt(D, from, /^TM_VIEWER show /) - t0
+    source = lastSince(D, from, /^TM_VIEWER image source (\S+)/)?.[1] ?? null
+    if (await waitSince(D, from, /^TM_VIEWER image \S+ \d+x\d+ \d+ms/, 8000)) defImage = lineAt(D, from, /^TM_VIEWER image \S+ \d+x\d+ \d+ms/) - t0
+    // H2-39: the next piece's picture is decoded before its slide, with no fixed prefetch delay.
+    check(await waitSince(D, from, /^TM_VIEWER prefetch /, 5000), `${vp} j: the neighbours are prefetched at once`)
+    await sleep(1200)
+    const m = D.lines.length
+    await D.page.keyboard.press('ArrowRight')
+    check(await waitSince(D, m, /^TM_VIEWER slide dir=1/, 4000), `${vp} j: ArrowRight steps to the next painting`)
+    const ready = lastSince(D, m, /^TM_VIEWER slide ready=(\d)/)
+    check(ready?.[1] === '1', `${vp} j: the next painting is decoded before its slide starts (H2-39)`, ready ? `ready=${ready[1]}` : 'no slide')
+    check(/\/api\/media\/artists\/.*\.(?:jpe?g|webp)(?:\?|$)/.test(source || ''), `${vp} j: the viewer loads the web's painting source, imageUrl (H2-32)`, source ?? 'no source line')
+  } finally { await D.ctx.close() }
+  let webContent = null, webImage = null
+  const W = await open(browser, 'web', vp, { settle: 9000 })
+  try {
+    await W.page.bringToFront()
+    await W.goto(PAINTING.x)
+    const t0 = Date.now()
+    await W.tapWorld(PAINTING.x, PAINTING.y)
+    await W.page.waitForSelector('.wt-title', { timeout: 10000 })
+    webContent = Date.now() - t0
+    await W.page.waitForFunction(() => {
+      const el = document.querySelector('.wt-artwork')
+      const u = el && getComputedStyle(el).backgroundImage.match(/url\(["']?(.*?)["']?\)/)?.[1]
+      if (!u) return false
+      const im = (window.__tmLabArt = window.__tmLabArt || new Image())
+      if (im.src !== u) im.src = u
+      return im.complete && im.naturalWidth > 0
+    }, { timeout: 10000 })
+    webImage = Date.now() - t0
+  } finally { await W.ctx.close() }
+  if (check(defContent !== null && webContent !== null, `${vp} j: both sides reach the viewer`, `defold ${defContent}ms, web ${webContent}ms`))
+    check(defContent <= 1500 && defContent <= webContent + 400, `${vp} j: Defold leaves "Fetching" in the web's time (H2-32)`, `defold ${defContent}ms, web ${webContent}ms`)
+  if (check(defImage !== null && webImage !== null, `${vp} j: both sides show the painting`, `defold ${defImage}ms, web ${webImage}ms`))
+    check(defImage <= 2500 && defImage <= webImage + 600, `${vp} j: Defold shows the painting in the web's time (H2-32)`, `defold ${defImage}ms, web ${webImage}ms`)
+}
+
+// ---- k: H2-32 se, the guest stamp toast's CSS box ----
+async function toastChecks(browser, vp) {
+  let defBox = null
+  const D = await open(browser, 'defold', vp, { bundle, settle: 14000 })
+  try {
+    await enterHall(D)
+    await walkTo(D, PAINTING.x)
+    const from = D.lines.length
+    await D.tapWorld(PAINTING.x, PAINTING.y)
+    if (await waitSince(D, from, /^TM_TOAST invite /, 6000)) defBox = lastSince(D, from, /^TM_TOAST invite .* box=([\d.]+),([\d.]+)/)
+    check(Boolean(defBox), `${vp} k: the guest stamp toast shows in Defold`, defBox?.[0] ?? 'no TM_TOAST invite')
+  } finally { await D.ctx.close() }
+  let webBox = null
+  const W = await open(browser, 'web', vp, { settle: 9000 })
+  try {
+    await W.page.bringToFront()
+    await W.goto(PAINTING.x)
+    await W.tapWorld(PAINTING.x, PAINTING.y)
+    await W.page.waitForFunction(() => [...document.querySelectorAll('[role="status"]')].some((e) => /Members collect stamps/.test(e.textContent || '')), { timeout: 8000 }).catch(() => {})
+    webBox = await W.page.evaluate(() => {
+      const e = [...document.querySelectorAll('[role="status"]')].find((n) => /Members collect stamps/.test(n.textContent || ''))
+      if (!e) return null
+      const r = e.getBoundingClientRect()
+      return { w: r.width, h: r.height, text: e.textContent }
+    })
+  } finally { await W.ctx.close() }
+  if (check(Boolean(defBox && webBox), `${vp} k: the guest stamp toast shows on both sides`, webBox?.text ?? 'no web toast'))
+    check(Math.abs(Number(defBox[1]) - webBox.w) <= 6 && Math.abs(Number(defBox[2]) - webBox.h) <= 6,
+      `${vp} k: the guest stamp toast has the web's CSS box (H2-32)`,
+      `defold ${defBox[1]}x${defBox[2]}, web ${webBox.w.toFixed(1)}x${webBox.h.toFixed(1)}`)
+}
+
 const browser = await launch()
+const LABS = (process.env.LABS || 'viewer,email,curtain,glyph,timing,toast').split(',')
 try { await signUp() } catch (e) { check(false, 'the throwaway member signs up', String(e).slice(0, 300)) }
 for (const vp of SIZES) {
   console.log(`== ${vp}`)
-  for (const [name, fn] of [['viewer', viewerChecks], ['email', emailChecks], ['curtain', curtainChecks]]) {
+  for (const [name, fn] of [['viewer', viewerChecks], ['email', emailChecks], ['curtain', curtainChecks],
+    ['glyph', glyphChecks], ['timing', timingChecks], ['toast', toastChecks]]) {
+    if (!LABS.includes(name)) continue
     try { await fn(browser, vp) } catch (e) { check(false, `${vp} ${name} ran`, String(e).slice(0, 300)) }
   }
 }

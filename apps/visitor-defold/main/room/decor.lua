@@ -268,10 +268,26 @@ local function set_hidden(self, ids)
   end
 end
 
+-- personal/room.ts clearColor is cream, and the room's floor stops at its normal 2.6-unit depth. While
+-- the lowered view eases back after Done, the frame below the floor would be that clear colour; extend
+-- the floor by whole tiles so the gap stays floor, then put it back once the view is home. The web
+-- keeps its camera ease (controller.ts tick) and never shows the clear colour under the room.
+local FLOOR_COVER_TILES = 2
+local function cover_floor(self)
+  for _, s in ipairs(self.strips or {}) do
+    if s.image == "floor" then
+      if not s.home_bottom then s.home_bottom, s.tile_h = s.bottom, (s.top - s.bottom) end
+      local bottom = (self.rise or 0) < -0.001 and (s.home_bottom - FLOOR_COVER_TILES * s.tile_h) or s.home_bottom
+      if s.bottom ~= bottom then s.bottom = bottom end
+    end
+  end
+end
+
 local function redraw(self)
   local p = self.preview
   self.arrangement = p and Decorate.withFinish(self.decor.draft, p.zone, p.ref) or self.decor.draft
   self.redraw()
+  cover_floor(self)
   if self.hidden then set_hidden(self, self.hidden) end
   draw_outline(self)
 end
@@ -662,10 +678,9 @@ local function leave(self)
   select(self, nil)
   self.decor = nil
   self.drawer_top = nil
-  -- The drawer and its lowered view go together. Done drops the drawer and the GUI returns to idle in
-  -- this frame, so the camera must return to the floor in the same frame too: letting the rise ease
-  -- back leaves the room's lowered cream clear colour under the buttons (R2-9).
-  self.rise, self.lowered, self.peek = 0, 0, 0
+  -- The drawer and its lowered view go together. The camera keeps easing back to the floor
+  -- (controller.ts tick returns the rise the same way), while cover_floor keeps the gap below the
+  -- room's floor filled until it is home (R2-9): no cream, and no jump.
   msg.post(GUI, "show", { mode = "idle" })
 end
 
@@ -795,6 +810,14 @@ function M.update(self, dt, fh, center_y)
   local target = lowered + (self.decor and self.peek or 0)
   self.rise = (self.rise or 0) + (target - (self.rise or 0)) * math.min(1, dt * 7)
   if math.abs(target - self.rise) < 0.001 then self.rise = target end
+  cover_floor(self)
+  if Session.hooks then
+    local shown = self.rise_shown
+    if not shown or math.abs(self.rise - shown) > 0.0015 then
+      self.rise_shown = self.rise
+      probe(("TM_RISE %.4f"):format(self.rise))
+    end
+  end
   self.clock = (self.clock or 0) + dt
   self.bounces, self.puff_wait, self.jobs = self.bounces or {}, self.puff_wait or {}, self.jobs or {}
   Shared.puffs = Shared.puffs or {}
@@ -849,6 +872,7 @@ function M.update(self, dt, fh, center_y)
       leave(self)
       self.arrangement = placements
       self.redraw()
+      cover_floor(self)
       if not quiet then
         play("harp")
         msg.post(GUI, "toast", { text = "Saved! Visitors will see your room like this." })

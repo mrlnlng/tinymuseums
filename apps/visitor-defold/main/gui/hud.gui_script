@@ -399,12 +399,13 @@ function focus_stops(self)
   local S = Screen.live()
   local size = S.phone and PHONE_SIZE or COMPUTER_SIZE
   local list = {}
-  if gui.is_enabled(self.button) and not self.hidden and not self.chat_hidden then
+  -- A cover (the closet, a sheet) is modal on the web: Tab stays inside it, off the chrome under it.
+  if gui.is_enabled(self.button) and not self.hidden and not self.covered and not self.chat_hidden then
     list[#list + 1] = { id = "settings-toggle", kind = "button", action = "gear", x = S.css_w - MARGIN - size, y = MARGIN,
       w = size, h = size, ring = GEAR_RING }
   end
   self.focus_actions = {}
-  if gui.is_enabled(self.panel) then
+  if gui.is_enabled(self.panel) and not self.covered then
     local pl, pt = self.panel_left_css, self.panel_top_css
     local landing = Session.landing == true
     local shift = landing and ROW_H or 0

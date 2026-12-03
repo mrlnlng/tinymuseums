@@ -14,7 +14,7 @@ export const VP = {
   ph: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
   se: { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
 }
-export const launch = (gpu = true) => chromium.launch({ channel: 'chromium', args: [...(gpu ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', '--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] })
+export const launch = (gpu = true) => chromium.launch({ channel: 'chromium', args: [...(gpu ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', '--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'] })
 export async function routeDefold(ctx, bundle, log = []) {
   const root = bundle.startsWith('/') ? bundle : `${APP}/out/parity-audit-2/bundles/${bundle}/TinyMuseums`
   await ctx.route('http://192.168.1.66:3000/**', async (route) => {
@@ -66,9 +66,12 @@ export async function open(b, side, vp = 'd1080', { bundle = 'html5-hooks', sett
     for (let i = 0; i < 4; i++) {
       let c = await cam(); if (c === undefined || Math.abs(c - x) < 0.2) break
       const k = c < x ? 'ArrowRight' : 'ArrowLeft'
-      await page.keyboard.down(k); const t0 = Date.now()
-      while (Date.now() - t0 < 60000) { c = await cam(); if (k === 'ArrowRight' ? c >= x - 0.2 : c <= x + 0.2) break; await page.waitForTimeout(20) }
+      await page.keyboard.down(k); const t0 = Date.now(), c0 = c
+      // The web's camera is clamped to the room's edges: a target past a bound is never reached, so stop once it holds still.
+      let last = c, still = Date.now()
+      while (Date.now() - t0 < 60000) { c = await cam(); if (k === 'ArrowRight' ? c >= x - 0.2 : c <= x + 0.2) break; if (c !== last) { last = c; still = Date.now() } else if (Date.now() - still > 5000) break; await page.waitForTimeout(20) }
       await page.keyboard.up(k); await page.waitForTimeout(1200)
+      if (Math.abs((await cam()) - c0) < 0.01) break
     }
     return cam()
   }

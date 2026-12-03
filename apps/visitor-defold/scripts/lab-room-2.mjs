@@ -117,7 +117,7 @@ const VIEW = {
   se: { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, stage: { x: 0, y: 0, w: 375, h: 667 } },
   ph: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, stage: { x: 0, y: 0, w: 390, h: 844 } },
 }
-const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 let failed = 0
 const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if (!ok) failed++; return ok }
 
@@ -209,7 +209,11 @@ async function hitBox(vp, r, seen, outside, label) {
     const [x, y] = points[i]
     const before = lines.length
     await press(S.x + x, S.y + y)
-    if (!seen(before)) { check(false, `${label}: no action at point ${i} ${x.toFixed(0)},${y.toFixed(0)} (rect ${r.x.toFixed(0)},${r.y.toFixed(0)} ${r.w}x${r.h})`); return false }
+    if (!seen(before)) {
+      check(false, `${label}: no action at point ${i} ${x.toFixed(0)},${y.toFixed(0)} (rect ${r.x.toFixed(0)},${r.y.toFixed(0)} ${r.w}x${r.h})`)
+      console.log('     debug', lines.slice(-5))
+      return false
+    }
   }
   const before = lines.length
   await press(S.x + outside.x, S.y + outside.y)
@@ -219,7 +223,7 @@ async function hitBox(vp, r, seen, outside, label) {
 }
 
 try {
-  for (const vp of ['d1080', 'se', 'ph']) {
+  for (const vp of (process.env.ONLY ? [process.env.ONLY] : ['d1080', 'se', 'ph'])) {
     console.log(`\n-- ${vp}`)
     const S = stage(vp)
     state.member = null; state.open = false; state.draft = structuredClone(placements); state.version = 1
@@ -239,9 +243,10 @@ try {
       const want = vp === 'd1080' ? { t: 32, tl: 33.6, b: 16, bl: 22.4, s: 30 } : { t: 24, tl: 25.2, b: vp === 'se' ? 14.25 : 14.82, bl: vp === 'se' ? 19.95 : 20.75, s: 24 }
       const close = (a, b, tol = 0.05) => Math.abs(a - b) <= tol
       // The faces/line heights are the web's computed ones, and the body's line count is the web's
-      // (6 at 1920, 7 on both phones): the bundled Sniglet is narrower than the web's, so the body
-      // carries tracking that puts the wrap back (R2-4).
-      const wantLines = vp === 'd1080' ? 6 : 7
+      // (5 at 1920, 7 on both phones): the bundled Sniglet is narrower than the web's, so on phones
+      // the body carries tracking that puts the wrap back; at 1920 the untracked face already lands
+      // on the web's 5 (R2-4, measured live by lab-room-4-ui: 5 ~ 5 lines, 452 px body).
+      const wantLines = vp === 'd1080' ? 5 : 7
       const gotLines = Number((fm?.[8] ?? '0,0').split(',')[1])
       check(Boolean(fm) && close(+fm[1], want.t) && close(+fm[2], want.tl) && close(+fm[3], want.b) && close(+fm[4], want.bl) && close(+fm[5], want.s) && gotLines === wantLines,
         `the letter's faces and line heights match the web (${sheetLine?.replace('TM_SHEET ', '')})`)

@@ -812,7 +812,11 @@ function M.update(self, dt, fh, center_y)
   self.lowered = lowered
   self.peek = math.min(self.peek or 0, -lowered)
   local target = lowered + (self.decor and self.peek or 0)
-  self.rise = (self.rise or 0) + (target - (self.rise or 0)) * math.min(1, dt * 7)
+  -- controller.ts's tick assumes stage.ts's frame loop, which clamps the elapsed time to 0.05 s
+  -- before room.update. Defold's raw dt can spike on a late frame (Done's save, the lab's screencast),
+  -- and min(1, dt * 7) then jumps straight to the target: the lab saw the eased rise snap -1.49 -> 0.
+  local step = math.min(dt, 0.05)
+  self.rise = (self.rise or 0) + (target - (self.rise or 0)) * math.min(1, step * 7)
   if math.abs(target - self.rise) < 0.001 then self.rise = target end
   cover_floor(self)
   if Session.hooks then

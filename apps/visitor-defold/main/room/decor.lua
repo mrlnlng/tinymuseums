@@ -641,7 +641,9 @@ local function enter(self, mode)
   self.entering = true
   mode = mode or "decorate"
   local slug = self.view.slug
-  self.net:request({ path = "api/rooms/" .. slug, done = function(r)
+  -- One fetch, as the web's enterEdit does: a failure says so at once rather than after four
+  -- attempts and 8.5 s of backoff (R2-19).
+  self.net:request({ path = "api/rooms/" .. slug, retry = false, done = function(r)
     local body = r.outcome == "ok" and decode(r.body) or nil
     if type(body) ~= "table" then
       self.entering = false

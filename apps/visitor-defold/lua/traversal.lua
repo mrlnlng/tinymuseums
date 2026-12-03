@@ -140,7 +140,8 @@ function M:reset(x)
   self.camera_x, self.x, self.last_foot_x = x, x, x
   self.velocity, self.walk_velocity = 0, 0
   self.walking, self.dragging, self.steering = false, false, false
-  self.introducing = false
+  -- A placement starts a fresh rest, as a new traversal.ts does: a visitor set down by the beanbag does not sit at once.
+  self.introducing, self.idle_seconds = false, 0
   self.stride, self.height, self.rise = 0, 0, 0
   self.crouched_for, self.landed_for = -1, -1
   self.jump_queued, self.jumped, self.flip_jump = false, false, false

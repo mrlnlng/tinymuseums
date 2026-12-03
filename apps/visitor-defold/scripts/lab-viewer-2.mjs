@@ -131,15 +131,30 @@ async function viewerChecks(browser, vp) {
   try {
     // ---- a: a swipe that ends on the next arrow is one step ----
     check(await openViewer(P), `${vp} a: the viewer opens on the painting`)
+    // H2-32: while the picture is still loading the web shows only the close and "Fetching": the
+    // column, the rope and the shop/wallpaper buttons must not be up yet.
+    const waitMatch = lastSince(P, 0, /^TM_VIEWER body .*awaiting=true.*$/)
+    const waiting = waitMatch && waitMatch[0]
+    if (check(Boolean(waiting), `${vp} a: the first open waits on its picture`, waiting ?? 'no awaiting layout'))
+      check(/ chrome=000$/.test(waiting), `${vp} a: the loading state hides the column, rope and action buttons`, waiting)
     let h = hits(P)
     if (check(Boolean(h.prev && h.next), `${vp} a: the arrows are drawn`, Object.keys(h).join(','))) {
       const from = { x: h.prev.x + h.prev.w + 24, y: h.next.y + h.next.h / 2 }
       const m = P.lines.length
       await drag(P, from, centre(h.next))
       await sleep(1500)
-      const slides = since(P, m).filter((t) => /^TM_VIEWER slide /.test(t))
+      const slides = since(P, m).filter((t) => /^TM_VIEWER slide dir=/.test(t))
       check(slides.length === 1, `${vp} a: a swipe ending on the next arrow steps once`, `${slides.length} slides: ${slides.join(' | ') || 'none'}`)
       await P.shot('a-swipe')
+      // NEW 9: after the prefetch has had time to decode the neighbours, a step starts on a painted
+      // frame (the web's image cache); it used to slide into an empty stage at se.
+      await sleep(2400)
+      h = hits(P)
+      const m2 = P.lines.length
+      await tap(P, h.next.x + h.next.w / 2, h.next.y + h.next.h / 2)
+      await waitSince(P, m2, /^TM_VIEWER slide dir=1/, 3000)
+      const ready = lastSince(P, m2, /^TM_VIEWER slide ready=(\d)/)
+      check(ready?.[1] === '1', `${vp} a: the next painting's frame is ready when its slide starts`, ready ? `ready=${ready[1]}` : 'no slide')
     }
 
     // ---- c: no close-hook reads while the viewer stands open untouched ----

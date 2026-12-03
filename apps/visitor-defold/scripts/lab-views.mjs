@@ -162,6 +162,21 @@ function points(r, vp) {
 async function shot(P, name) {
   await P.page.screenshot({ path: join(out, `${name}-${P.vp}-${P.side}.png`) })
 }
+// NEW 3: nothing white is drawn at the canvas's top-left corner, under the viewer's close X. The close
+// starts at 9 CSS px, so sample 2..7 px in; the page's cream surround is outside the canvas.
+async function whiteCorner(P, name) {
+  const file = join(out, `${name}-${P.vp}-${P.side}.png`)
+  const dpr = P.vp === 'se' ? 2 : P.vp === 'ph' ? 3 : 1
+  const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true })
+  for (let y = 2; y < 7; y++) {
+    for (let x = 2; x < 7; x++) {
+      const px = Math.round((P.rect.x + x) * dpr), py = Math.round((P.rect.y + y) * dpr)
+      const i = (py * info.width + px) * info.channels
+      if (data[i] > 245 && data[i + 1] > 245 && data[i + 2] > 245) return true
+    }
+  }
+  return false
+}
 async function burst(P, name, n = 6) {
   const files = []
   const t0 = Date.now()
@@ -471,6 +486,16 @@ async function run(browser, vp, side) {
     check(ok, `${vp} ${side} ${name} painting visible`)
     await sleep(2200)
     await shot(P, name)
+    if (P.side === 'defold') {
+      check(!(await whiteCorner(P, name)), `${vp} ${side} ${name}: no white placeholder at the close corner`)
+      if (name === 'viewer-wide') {
+        const b = lastLine(P, /^TM_VIEWER body /)
+        check(/more=false/.test(b || ''), `${vp} ${side} ${name}: the plaque text fits, no more arrow`, b ?? 'no body line')
+      }
+    } else if (name === 'viewer-wide') {
+      const more = await P.page.evaluate(() => !!document.querySelector('.wt-plaque-more'))
+      check(!more, `${vp} ${side} ${name}: the plaque text fits, no more arrow`)
+    }
   }
 
   // ---- H2-41: a member's art stamp toast, over the viewer and after it closes ----

@@ -38,11 +38,21 @@ local function wrap_lines(text, width, measure)
 end
 
 -- CSS line-height is a multiple of the font size; Defold's label leading is a multiple of the glyphs'
--- own natural line. Normalise it so a label's lines are as tight as the web's.
+-- own natural line. Normalise it so a label's lines are as tight as the web's (the plaque's body text).
 local function leading_for(font, em, css_leading)
   local m = resource.get_text_metrics(font, "Hg", {})
   local natural = m.max_ascent + m.max_descent
   return natural > 0 and css_leading * em / natural or css_leading
+end
+
+-- The script title face's natural ink (max_ascent + max_descent) is much taller than its line advance,
+-- so -- like main/sheets/sheets.gui_script -- measure the advance from a two-line sample. Then n title
+-- lines occupy exactly n * css_leading * em, as the web's line boxes do.
+local function title_leading_for(font, em, css_leading)
+  local one = resource.get_text_metrics(font, "Hg", {})
+  local two = resource.get_text_metrics(font, "Hg\nHg", { line_break = true, width = 10000 })
+  local advance = math.max(1, two.height - one.height)
+  return css_leading * em / advance
 end
 
 local function build(self, it, plaque, sizes)
@@ -63,13 +73,14 @@ local function build(self, it, plaque, sizes)
   go.set(c.text.url, "leading", body_lead)
   label.set_text(c.text.url, text)
   local tt = sizes.title.em / TITLE_EM
-  local title_lead = leading_for(self.title_font, TITLE_EM, P.LEADING.title)
+  local title_lead = title_leading_for(self.title_font, TITLE_EM, P.LEADING.title)
   local m = resource.get_text_metrics(self.title_font, c.title_text, {})
   c.one_line = m.width * tt <= sizes.title.width
   c.title_w = m.width * tt
   c.title_scale = tt
   local shown_title = c.title_text
   local title_lines = 1
+  c.ink_gap = 0
   if c.one_line then
     c.title_h = P.LEADING.title * sizes.title.em
     c.title = make("line", it.x - c.title_w / 2, it.y, 0.45, tt)
@@ -80,16 +91,25 @@ local function build(self, it, plaque, sizes)
     title_lines = select(2, shown_title:gsub("\n", "")) + 1
     c.title_h = title_lines * P.LEADING.title * sizes.title.em
     c.title = make("wrap", it.x, it.y, 0.45, tt)
-    -- The label's box in font units; +8 keeps the last descender inside it.
-    go.set(c.title.url, "size", vmath.vector3(sizes.title.width / tt, title_lines * P.LEADING.title * TITLE_EM + 8, 0))
+    -- A label draws from its box's top, but the web centres each line's ink in its line box. Make the
+    -- box cover the ink plus the bottom half-leading only, so the last descender sits where the web's
+    -- content bottom leaves it (the box's own bottom stays at the web's title bottom).
+    local line_h = P.LEADING.title * TITLE_EM
+    local one_h = resource.get_text_metrics(self.title_font, "Hg", {}).height
+    local box_h = one_h + (title_lines - 1) * line_h + (line_h - one_h) / 2
+    c.ink_gap = (line_h - one_h) / 2 * tt
+    go.set(c.title.url, "size", vmath.vector3(sizes.title.width / tt, box_h, 0))
   end
   go.set(c.title.url, "leading", title_lead)
   label.set_text(c.title.url, shown_title)
   go.set(c.title.url, "color.w", 0)
   go.set(c.title.url, "shadow.w", 0)
+  local one_h = resource.get_text_metrics(self.title_font, "Hg", {}).height
+  local title_text_h = (one_h + (title_lines - 1) * P.LEADING.title * TITLE_EM) * tt
   if View.hooks then
-    probe(("TM_PLACARD_TEXT %s title=%s title_lines=%d plaque_lines=%d plaque_h=%.4f plaque_box=%.4f")
-      :format(it.key, shown_title:gsub("\n", " / "), title_lines, body_lines, body_h, plaque.h))
+    probe(("TM_PLACARD_TEXT %s x=%.4f title=%s title_lines=%d plaque_lines=%d plaque_h=%.4f plaque_box=%.4f title_h=%.4f text_h=%.4f em=%.4f")
+      :format(it.key, it.x, shown_title:gsub("\n", " / "), title_lines, body_lines, body_h, plaque.h,
+        c.title_h, title_text_h, sizes.title.em))
   end
   return c
 end
@@ -138,11 +158,19 @@ function update(self, dt)
     local share, alpha, drop_em = P.reveal(c.t or 0, View.still)
     if not c.t then share, alpha = 0, 0 end
     local bottom = P.title_y(c, c.title_h, view_top, self.sizes.per_px) - drop_em * self.sizes.title.em
+    -- The script face's ink is taller than its line box, and a label draws it from the box top while
+    -- the web centres it in the line box. Lower the box by the web's half-leading (c.ink_gap is
+    -- negative: (line_h - one_h) / 2) so the visible ink lands where the web's does.
+    if not c.one_line then bottom = bottom + c.ink_gap end
     if c.one_line then
       label.set_text(c.title.url, P.prefix(c.title_text, share))
       go.set_position(vmath.vector3(c.x - c.title_w / 2, bottom + c.title_h / 2, 0.45), c.title.id)
     else
       go.set_position(vmath.vector3(c.x, bottom, 0.45), c.title.id)
+    end
+    if c.t and not c.at and c.t >= P.REVEAL then
+      c.at = true
+      if View.hooks then probe(("TM_PLACARD_AT %s x=%.4f bottom=%.4f ink_bottom=%.4f"):format(key, c.x, bottom, bottom)) end
     end
     go.set(c.title.url, "color.w", alpha)
     go.set(c.title.url, "shadow.w", 0.55 * alpha)

@@ -444,8 +444,9 @@ local function render_home(self)
   local copy_px, back_px = 15, 16
   -- The h1 is a transparent capture of the web's own title (the script face's Defold line metrics are
   -- ~1.85 em against the web's 1.08, so live labels could not match its two tight lines). The capture
-  -- is the 390 card's 294 x 57 box at the 26 px phone size; scale it by the title size.
-  local TITLE_W, TITLE_H = 294, 57
+  -- is the 390 card's 294 x 57 box at the 26 px phone size, with TITLE_PAD of the script's overhang
+  -- above and below so the 'y' ascender and descender are not cut; scale it by the title size.
+  local TITLE_W, TITLE_H, TITLE_PAD = 294, 57, 10
   local title_s = title_px / 26
   local title_h = TITLE_H * title_s
   -- HomeSignIn's copy is max-width 34ch (340 px at 15 px), inside the card's 2 px border.
@@ -465,7 +466,13 @@ local function render_home(self)
   gui.set_tracking(k, 0.16)
   cy = cy + kicker_h + 8
   local tw = TITLE_W * title_s
-  rect(self, { x = x + (cw - tw) / 2, y = cy, w = tw, h = title_h }, "home-title")
+  -- The capture's TITLE_PAD overhang is drawn outside the 57 px line box, so the copy below keeps the
+  -- web's spacing and the ink lands where the web draws it.
+  local tx = x + (cw - tw) / 2
+  local ty = cy - TITLE_PAD * title_s
+  local th = (TITLE_H + 2 * TITLE_PAD) * title_s
+  rect(self, { x = tx, y = ty, w = tw, h = th }, "home-title")
+  if Session.hooks then probe(("TM_SHEET home title=%.1f,%.1f,%.1f,%.1f"):format(tx, ty, tw, th)) end
   cy = cy + title_h + 12
   local copy_node = label(self, HOME_COPY, "body", copy_px, INK_SOFT, x + cw / 2, cy, gui.PIVOT_N, copy_w, copy_px * 1.55)
   cy = cy + copy_h + 22

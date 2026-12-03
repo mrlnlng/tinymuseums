@@ -1,6 +1,6 @@
 // D2-4 and D2-6 at 1920x1080 DPR 1 (mouse), web against Defold:
 //   D2-4: the computer's full-window card (web .sketch-guess z-index 40, scrim over chrome z 30) dims
-//         Home, the gear and the chat; this lab measures Home on both sides and logs the others.
+//         Home, the gear and the chat; the card's scrim takes the gear's press too.
 //   D2-6: a .chrome-button's rest pulse 1 -> 1.035, :hover scale 1 + translateY(-1px) +
 //         brightness(1.08), :active scale(.92), and the 3 px var(--wall) ring (32 -> 38 px visual).
 //         Home and the chat button are measured against the web's own computed styles.
@@ -20,9 +20,9 @@ let failed = 0, total = 0
 const check = (ok, what, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok || !detail ? '' : ' — ' + detail}`) }
 const lines = (P) => P.lines.map(([, t]) => t)
 const last = (P, re) => { let m = null; for (const t of lines(P)) { const x = re.exec(t); if (x) m = x } return m }
-const waitLine = async (P, re, ms = 60000) => {
+const waitLine = async (P, re, ms = 60000, from = 0) => {
   for (const end = Date.now() + ms; Date.now() < end; await P.page.waitForTimeout(100)) {
-    const m = lines(P).map((t) => re.exec(t)).find(Boolean)
+    const m = lines(P).slice(from).map((t) => re.exec(t)).find(Boolean)
     if (m) return m
   }
   return null
@@ -119,8 +119,14 @@ const b = await launch()
   check(gone(after.homeD, before.homeD), 'D2-4 Defold: Home dims under the computer card', `light=${(after.homeD / before.homeD).toFixed(2)}`)
   check(gone(after.chatW, before.chatW) && gone(after.chatD, before.chatD), 'D2-4 the chat button dims on both sides',
     `web=${(after.chatW / before.chatW).toFixed(2)} defold=${(after.chatD / before.chatD).toFixed(2)}`)
-  // The gear is hud.gui_script's; logged, not asserted (reported for the hud owner).
-  console.log(`NOTE D2-4 gear light: web=${(after.gearW / before.gearW).toFixed(2)} defold=${(after.gearD / before.gearD).toFixed(2)} (web dims it; Defold's hud draws it at order 2 over the minigames scrim at order 1)`)
+  check(gone(after.gearW, before.gearW), 'D2-4 web: the gear dims under the computer card', `light=${(after.gearW / before.gearW).toFixed(2)}`)
+  check(gone(after.gearD, before.gearD), 'D2-4 Defold: the gear dims under the computer card', `light=${(after.gearD / before.gearD).toFixed(2)}`)
+  // The card's scrim takes the press as the web's z-40 scrim does: the gear never opens the menu.
+  let from = D.lines.length
+  await D.page.mouse.move(gearD.x + gearD.w / 2, gearD.y + gearD.h / 2, { steps: 2 })
+  await D.page.mouse.down(); await settle(D, 120); await D.page.mouse.up()
+  const opened = await waitLine(D, /TM_HUD panel opened/, 1500, from)
+  check(!opened, 'D2-4 Defold: the gear takes no press under the computer card')
   await closeComputer(W); await closeComputer(D)
 
   // ---- D2-6: the chrome button's rest pulse, hover and press ----------------------------------

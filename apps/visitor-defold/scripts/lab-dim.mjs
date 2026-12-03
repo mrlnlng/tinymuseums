@@ -1,5 +1,6 @@
 // What stays on screen under a card or a cover, and how a card's text wraps, against the web player
 // (needs the dev server on :3000) at 1920x1080 (mouse), 375x667 and 390x844 (touch):
+//   H2-19  the gear stays drawn over the guest Home sheet, as the web's chrome z 30 over page content;
 //   H2-36  Home and Settings stay, dimmed, under the account and bug sheets;
 //   pond   Settings stays, dimmed, under a pond panel and takes no press there;
 //   atelier Settings stays, bright and pressable, over the loading curtain;
@@ -28,7 +29,7 @@ process.on('unhandledRejection', (e) => {
 })
 
 const SIZES = process.env.ONLY?.split(',') ?? ['d1080', 'se', 'ph']
-const PARTS = process.env.PARTS?.split(',') ?? ['sheets', 'pond', 'atelier', 'help', 'email']
+const PARTS = process.env.PARTS?.split(',') ?? ['sheets', 'home', 'pond', 'atelier', 'help', 'email']
 const EMAIL = 'parity-audit-1796022419407-188042@example.test'
 let failed = 0, total = 0
 const check = (ok, what, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok || !detail ? '' : ' — ' + detail}`) }
@@ -115,6 +116,42 @@ for (const vp of SIZES) {
       }
       await P.esc()
     }
+    await P.ctx.close()
+  }
+
+  if (PARTS.includes('home')) {
+    // H2-19: the web's guest home page is ordinary page content, so .screen-chrome (z-index 30)
+    // keeps the gear over it. The Defold sheet draws in the gui_over pass, above the HUD's gui
+    // pass unless the gear joins it; measure the gear's picture, not just the probe.
+    const W = await open(b, 'web', vp, { settle: 8000 })
+    await W.page.goto(WEB + '/museum/home')
+    await W.page.waitForTimeout(2500)
+    const w = await W.page.evaluate(() => {
+      const b = document.querySelector('.settings-toggle'), chrome = document.querySelector('.screen-chrome')
+      if (!b || !chrome) return null
+      const r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      return { x: r.x, y: r.y, w: r.width, h: r.height, z: +getComputedStyle(chrome).zIndex, hit: hit === b || b.contains(hit) }
+    })
+    const wd = w && await disc(W, w)
+    await W.shot('guest-home')
+    check(!!w && w.w > 20 && w.hit && w.z >= 30, `${vp} web: the gear is the top control on the guest home page (chrome z ${w?.z})`)
+    check(!!wd && mean(wd) < 225, `${vp} web: the gear's picture is drawn on the guest home page`, wd ? `mean=${mean(wd).toFixed(1)}` : 'no gear')
+    await W.ctx.close()
+
+    const P = await defold(vp)
+    const gear = await button(P, 'gear'), home = await button(P, 'home')
+    const before = await disc(P, gear)
+    await tap(P, home.x + home.w / 2, home.y + home.h / 2)
+    const opened = await waitLine(P, /TM_SHEET open home/, 20000)
+    await P.page.waitForTimeout(900)
+    await P.shot('guest-home')
+    const after = await disc(P, gear)
+    check(!!opened, `${vp} the signed-out house opens the guest home page`)
+    check(alike(before, after) > 0.8 && mean(after) < 225, `${vp} Defold: the gear stays drawn over the guest home page`,
+      `${looks(before, after)} mean=${mean(after).toFixed(1)}`)
+    const from = P.lines.length
+    await tap(P, gear.x + gear.w / 2, gear.y + gear.h / 2)
+    check(!!(await waitLine(P, /TM_HUD panel opened/, 1500, from)), `${vp} the gear still opens settings over the guest home page`)
     await P.ctx.close()
   }
 

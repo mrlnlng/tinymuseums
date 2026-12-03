@@ -12,6 +12,7 @@ local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
 local Cursor = require "lua.cursor"
+local Overlays = require "lua.overlays"
 local AUDIO, SHEETS, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets", "bootstrap:/economy#economy"
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local PHONE_SIZE, COMPUTER_SIZE = 40, 32 -- .chrome-button in globals.css:115 and :1243
@@ -38,6 +39,31 @@ local function probe(line)
 end
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
+
+-- The HUD's pass and order. The guest Home sheet and the account/bug/help cards square in gui_over,
+-- so the gear has to leave the default gui pass to draw over them (hud.gui's "over" material, H2-19).
+-- The computer's card is the other way round: the minigames GUI draws its full-window scrim in the
+-- default pass at order 1, so the chrome drops to 0 to be dimmed under it and takes no press (D2-4).
+local function order_for(self)
+  if self.under then return 0 end
+  if self.sheet_top or self.top then return 6 end
+  if self.dim then return 1 end
+  return 2
+end
+
+local function sync_order(self)
+  local order = order_for(self)
+  if order ~= self.order then self.order = order; gui.set_render_order(order) end
+end
+
+local function sync_gear_pass(self)
+  local over = self.sheet_top == true and not self.under
+  if over == self.gear_over then return end
+  self.gear_over = over
+  for _, node in ipairs({ self.button, self.ring }) do
+    if over then gui.set_material(node, "over") else gui.reset_material(node) end
+  end
+end
 
 -- Text nodes live inside the panel's 3x space. A parent's scale moves and sizes its children but
 -- does not multiply their own text scale, so the scale is the absolute px * css_scale / font.
@@ -260,7 +286,8 @@ function init(self)
     msg.post(ECONOMY, "subscribe") -- wallet.isMember enables the member rows
   end
   gui.set_enabled(self.panel, false)
-  gui.set_render_order(2) -- over the painting viewer (main/gui/viewer.gui_script, order 1)
+  self.order, self.gear_over = 2, false
+  gui.set_render_order(self.order) -- over the painting viewer (main/gui/viewer.gui_script, order 1)
   layout(self)
   msg.post(AUDIO, "get_state")
 end
@@ -316,6 +343,20 @@ function update(self, dt)
     gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, self.passage_alpha))
     if self.passage_alpha == 0 then gui.set_enabled(self.passage, false) end
   end
+  -- D2-4: the computer's full-window card (the minigames GUI's scrim at render order 1) draws over
+  -- the chrome, dims it and takes its presses, as the web's .sketch-guess z-index 40 does over
+  -- .screen-chrome's 30.
+  local under = Overlays.open.minigames == true
+  if under ~= self.under then
+    self.under = under
+    if under then
+      self.press, self.dragging_volume, self.hover_gear = nil, false, false
+      Cursor.release("hud")
+      gui.set_enabled(self.panel, false)
+    end
+    sync_order(self)
+    sync_gear_pass(self)
+  end
   -- The interface takes input after every other object has, so it sees each press first. A room
   -- that finishes loading later can acquire after it, so re-assert while no modal owns the input.
   -- A sheet that draws over the stage acquires after this; the Home page posts "top" when it rises
@@ -369,9 +410,10 @@ function on_message(self, message_id, message, sender)
     if self.hidden then Cursor.release("hud") end
     if message.on then self.hover_gear = false end
     gui.set_enabled(self.button, not self.hidden and not self.chat_hidden)
-    gui.set_render_order(top and 6 or dim and 1 or 2)
+    self.dim = message.on and dim or false
     if top and not self.top then self.focused = false end
-    self.top = top
+    self.top = message.on and top or false
+    sync_order(self)
     -- The house beside it follows (dim, top and blur say how; without them it hides).
     msg.post("bootstrap:/home#home", "cover", { on = message.on, dim = dim or blur, top = top })
     if message.on then gui.set_enabled(self.panel, false) end
@@ -382,7 +424,9 @@ function on_message(self, message_id, message, sender)
     -- the input focus after it so the gear's press reaches the HUD before the sheet consumes it.
     -- On the way down it takes the focus back too: the sheet releases it, and a HUD that had stayed
     -- where it was could be below another listener for the next gesture.
-    gui.set_render_order(message.on and 6 or 2)
+    self.sheet_top = message.on == true
+    sync_order(self)
+    sync_gear_pass(self)
     msg.post(".", "acquire_input_focus")
   elseif message_id == hash("sheet") then
     -- The account, bug and help cards draw a scrim over the whole stage (H2-36): the web keeps the
@@ -453,12 +497,12 @@ function focus_stops(self)
   local size = S.phone and PHONE_SIZE or COMPUTER_SIZE
   local list = {}
   -- A cover (the closet, a sheet) is modal on the web: Tab stays inside it, off the chrome under it.
-  if gui.is_enabled(self.button) and not self.hidden and not self.covered and not self.chat_hidden then
+  if gui.is_enabled(self.button) and not self.hidden and not self.covered and not self.chat_hidden and not self.under then
     list[#list + 1] = { id = "settings-toggle", kind = "button", action = "gear", x = S.css_w - MARGIN - size, y = MARGIN,
       w = size, h = size, ring = GEAR_RING }
   end
   self.focus_actions = {}
-  if gui.is_enabled(self.panel) and not self.covered then
+  if gui.is_enabled(self.panel) and not self.covered and not self.under then
     local pl, pt = self.panel_left_css, self.panel_top_css
     local landing = Session.landing == true
     local shift = landing and ROW_H or 0
@@ -509,7 +553,7 @@ local function hover(self, action)
     end
   end
   -- Only a mouse hover restyles the gear (the pointerType test above); a touch must not leave it lifted.
-  self.hover_gear = gear and not self.hidden and not self.covered
+  self.hover_gear = gear and not self.hidden and not self.covered and not self.under
   local inside = gui.is_enabled(self.panel) and in_css({ x = self.panel_left_css, y = self.panel_top_css, w = PANEL_W, h = panel_h(self) }, x, y)
   local kind = over and "pointer" or inside and "default" or nil
   if kind then Cursor.set("hud", kind, Cursor.P.hud) else Cursor.release("hud") end
@@ -745,6 +789,12 @@ function act_row(self, id)
 end
 
 function on_input(self, action_id, action)
+  -- Under the computer's card the chrome is dimmed and takes no press (D2-4): the scrim above it
+  -- gets the gesture, exactly as the web's .sketch-guess z-index 40 does.
+  if self.under then
+    self.press, self.dragging_volume = nil, false
+    return false
+  end
   if action_id == nil and not self.covered and not self.hidden then hover(self, action) end
   -- The keyboard focus (lua/cursor.lua): Enter presses the focused row; Space presses a focused
   -- button on its release, as the browser does.

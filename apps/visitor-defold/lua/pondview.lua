@@ -176,20 +176,25 @@ end
 -- The controls, measured from the web at 390x844: the bottom panel, its hint bar, the action button and
 -- the cast or reel meter above it. meter: "cast", "reel" or nil. The hint bar is always there (FishingView
 -- keeps BaitTray under the meter); it grows when its text wraps (NEW 2), so bar_h is measured by the caller.
+-- On a touch screen the web hides it while charging, reeling and landing (museum.css
+-- .pond-fishing.is-touch.is-{charging,reeling,landing} .pond-panel-bar { display:none }); the body then
+-- regains its top border (2 px taller, growing upward) and the meter drops by the bar's 34.2 px (NEW 3).
 -- .pond-bottom in the fishing view: width min(580px, 100% - 24px), centred.
 local function bottom_box(W)
   local pw = math.min(580, W - 24)
   return (W - pw) / 2, pw
 end
 
-function M.controls(W, H, meter, bar_h)
+function M.controls(W, H, meter, bar_h, hide_bar)
   local px, pw = bottom_box(W)
   local bottom = H - 8
-  local bh = bar_h or 34.2
+  local bh = hide_bar and 0 or (bar_h or 34.2)
+  local border = hide_bar and 2 or 0
   local body_h = meter and 93 or 91
-  local panel = { x = px, y = bottom - body_h - bh, w = pw, h = body_h + bh }
+  local panel = { x = px, y = bottom - body_h - border - bh, w = pw, h = body_h + border + bh }
   local out = { panel = panel }
-  out.bar = { x = px, y = panel.y, w = pw, h = bh }
+  out.bar = (not hide_bar) and { x = px, y = panel.y, w = pw, h = bh } or nil
+  out.body = { x = px, y = panel.y + bh, w = pw, h = body_h + border }
   out.action = { x = px + 12, y = bottom - 82, w = pw - 24, h = 68 }
   if meter == "cast" then
     out.meter = { x = px, y = panel.y - 8 - 70.8, w = pw, h = 70.8 }
@@ -207,17 +212,20 @@ end
 
 -- A member's controls (BaitTray.tsx in .pond-panel-compact), measured at 390x844: the bar, then a body holding
 -- the bait pouch, the rod/net switch when the net is owned and the action button, which grows when its words
--- wrap. o: owns_net, summary_w, action_h (the button's natural height), bar_h (the bar's natural height).
+-- wrap. o: owns_net, summary_w, action_h (the button's natural height), bar_h (the bar's natural height),
+-- bar_hidden (the touch charging/reeling/landing rule above; the body keeps its content at the same top).
 function M.tray(W, H, meter, o)
   local px, pw = bottom_box(W)
   local bottom = H - 8
-  local bh = o.bar_h or 34.2
+  local hidden = o.bar_hidden == true
+  local bh = hidden and 0 or (o.bar_h or 34.2)
+  local border = hidden and 2 or 0
   local content_h = math.max(73, o.action_h or 73)
   local body_h = content_h + 23
   local out = {}
-  out.bar = { x = px, y = bottom - body_h - bh, w = pw, h = bh }
-  out.body = { x = px, y = out.bar.y + bh, w = pw, h = body_h }
-  out.panel = { x = px, y = out.bar.y, w = pw, h = body_h + bh }
+  out.body = { x = px, y = bottom - body_h - border, w = pw, h = body_h + border }
+  out.panel = hidden and out.body or { x = px, y = out.body.y - bh, w = pw, h = body_h + border + bh }
+  out.bar = (not hidden) and { x = px, y = out.panel.y, w = pw, h = bh } or nil
   local top = bottom - body_h + 9
   out.summary = { x = px + 12, y = top, w = o.summary_w or 119.1, h = content_h }
   local x = out.summary.x + out.summary.w + 10
@@ -250,10 +258,15 @@ function M.tray(W, H, meter, o)
 end
 
 -- The top HUD (Hud.tsx at 390 wide): the chips wrap within the left column, the pearls sit centred over it.
--- chips: widths in order. Returns the pearl pill, each chip's box and the gear and close buttons.
+-- chips: widths in order. Returns the pearl pill, each chip's box and the gear and close buttons. The web's
+-- .pond-hud inset is 10 px at or below 560 px wide (its max-width:560px rule) and 12 px above it; each
+-- .pond-icon-button is a 44 px target with a 32 px PondIcon centred in it (pond-only.css .pond-fishing
+-- .pond-icon-button, > svg). Measured live on http://localhost:3000 at 1920x1080, 375x667 and 390x844.
 function M.hud(W, member, pearl_w, chips)
+  local inset = W <= 560 and 10 or 12
   local left, max_w = 10, W - 20 - 96 - 8
-  local out = { chips = {}, gear = { x = W - 106, y = 10, w = 44, h = 44 }, close = { x = W - 54, y = 10, w = 44, h = 44 } }
+  local out = { chips = {}, gear = { x = W - inset - 96, y = inset, w = 44, h = 44 },
+    close = { x = W - inset - 44, y = inset, w = 44, h = 44 } }
   local x, y, row_w = left, member and 50 or 10, 0
   for i, w in ipairs(chips) do
     -- A wrapped row stretches the column to its full width, as a wrapping flex box does.
@@ -266,7 +279,7 @@ function M.hud(W, member, pearl_w, chips)
     local col = math.max(row_w, pearl_w)
     out.pearls = { x = left + col / 2 - pearl_w / 2, y = 10, w = pearl_w, h = 32 }
   end
-  out.settings = { x = W - 62 - 232, y = 62, w = 232, h = 112.7 }
+  out.settings = { x = out.gear.x + 44 - 232, y = 62, w = 232, h = 112.7 }
   return out
 end
 

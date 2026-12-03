@@ -273,32 +273,61 @@ for (const [vp, opt] of Object.entries(VPS)) {
   await page.keyboard.down('Escape'); await page.waitForTimeout(150); await page.keyboard.up('Escape')
   await page.waitForTimeout(700)
 
-  // NEW 4: the fishing close X is the web's crimson disc, with no cream ring.
+  // NEW 4: the fishing close X is the web's 32 px crimson disc in its 44 px target, at the window inset.
   await page.evaluate(() => { window.__tmPond = 'spot 1' })
   check(await waitLine('TM_FISH open', 20000), `${vp}: the fishing view opens`)
   await page.waitForTimeout(1400)
   const close = latest(/TM_FISH rect close (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)/)
+  const closeIcon = latest(/TM_FISH rect close_icon (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)/)
+  const idleLay = latest(/TM_FISH layout phase=idle touch=\w+ bar=\d w=([\d.]+) /)
   check(Boolean(close), `${vp}: the close button rect is reported`)
   if (close) {
     const r = { x: +close[1], y: +close[2], w: +close[3], h: +close[4] }
     await shot('fishing-idle')
     const ring = await stats(join(out, `fishing-idle-${vp}.png`), { x: r.x + 2, y: r.y + r.h / 2 - 5, w: 3, h: 10 })
     check(ring.cream < 8, `${vp}: the close X has no cream ring (cream px ${ring.cream}, mean ${ring.r.toFixed(0)},${ring.g.toFixed(0)},${ring.b.toFixed(0)})`)
+    check(Math.abs(r.w - 44) < 0.6 && Math.abs(r.h - 44) < 0.6, `${vp}: the close target is the web's 44 px button (${r.w.toFixed(1)}x${r.h.toFixed(1)})`)
+    const i = closeIcon ? { x: +closeIcon[1], y: +closeIcon[2], w: +closeIcon[3], h: +closeIcon[4] } : null
+    check(Boolean(i) && Math.abs(i.w - 32) < 0.6 && Math.abs(i.h - 32) < 0.6,
+      `${vp}: the close disc is the web's 32 px PondIcon, not 44 (${i ? `${i.w.toFixed(1)}x${i.h.toFixed(1)}` : 'missing'})`)
+    if (i) check(Math.abs(i.x - (r.x + 6)) < 0.6 && Math.abs(i.y - (r.y + 6)) < 0.6,
+      `${vp}: the disc is centred in its target (${i.x.toFixed(1)},${i.y.toFixed(1)} vs ${(r.x + 6).toFixed(1)},${(r.y + 6).toFixed(1)})`)
+    if (idleLay) {
+      const cssW = +idleLay[1], inset = cssW <= 560 ? 10 : 12
+      check(Math.abs((cssW - (r.x + r.w)) - inset) < 0.6,
+        `${vp}: the close target is ${inset}px from the window edge (web .pond-hud inset; ${(cssW - (r.x + r.w)).toFixed(1)}px)`)
+    }
   }
 
-  // NEW 3: the hint bar is still drawn (with the "A Perfect cast" text) while charging and reeling.
+  // NEW 3: on a touch screen the web hides the hint bar while charging, reeling and landing; the control
+  // panel grows its 2 px top border and the meter drops by the bar's 34.2 px. The desktop keeps the bar.
   await page.waitForTimeout(600)
   await tap(W / 2, H * 0.45)
   const charging = await waitLine('TM_FISH phase charging', 5000)
   check(Boolean(charging), `${vp}: a tap starts the cast meter`)
   const cbar = await waitLine((l) => /^TM_FISH bar h=.*phase=charging/.test(l), 3000)
-  check(Boolean(cbar) && /phase=charging/.test(cbar), `${vp}: the hint bar is drawn while charging (${cbar})`)
-  await shot('charging')
+  const clay = await waitLine((l) => /^TM_FISH layout phase=charging/.test(l), 3000)
   const cm = /h=([\d.]+) lines=\d+ phase=charging x=([\d.]+) y=([\d.]+) w=([\d.]+)/.exec(cbar ?? '')
-  const mid = await stats(join(out, `charging-${vp}.png`), cm
-    ? { x: +cm[2] + 14, y: +cm[3] + 4, w: +cm[4] - 28, h: +cm[1] - 8 }
-    : { x: W / 2 - 120, y: H - 180, w: 240, h: 18 })
-  check(mid.cream >= 20, `${vp}: the charging hint text is drawn ("A Perfect cast hooks bigger fish", cream px ${mid.cream})`)
+  const cl = /phase=charging touch=(\w+) bar=(\d) w=([\d.]+) panel_y=([\d.]+) panel_h=([\d.]+) meter_y=(-?[\d.]+) meter_h=([\d.]+)/.exec(clay ?? '')
+  await shot('charging')
+  if (isTouch) {
+    check(!cbar, `${vp}: the touch control card hides the hint bar while charging (web is-touch.is-charging)`)
+    check(Boolean(cl) && cl[2] === '0', `${vp}: the charging layout reports no bar (${clay})`)
+    if (cl) {
+      // The panel stays anchored 8 px above the bottom and the meter 8 px above it; its height depends on
+      // the action button's wrap, so compare the web's layout rule, not one absolute top.
+      check(Math.abs((+cl[4] + +cl[5]) - (H - 8)) < 0.6, `${vp}: the bar-less charging panel stays bottom-anchored (${(+cl[4] + +cl[5]).toFixed(1)} vs ${H - 8})`)
+      check(Math.abs((+cl[6] + +cl[7] + 8) - +cl[4]) < 0.6, `${vp}: the cast meter keeps its 8 px gap above the panel (${(+cl[6] + +cl[7] + 8).toFixed(1)} vs ${(+cl[4]).toFixed(1)})`)
+    }
+    const mid = await stats(join(out, `charging-${vp}.png`), { x: W / 2 - 120, y: H - 260, w: 240, h: 18 })
+    check(mid.cream < 20, `${vp}: no bar text is drawn above the card while charging (cream px ${mid.cream})`)
+  } else {
+    check(Boolean(cbar) && /phase=charging/.test(cbar), `${vp}: the hint bar is drawn while charging (${cbar})`)
+    const mid = await stats(join(out, `charging-${vp}.png`), cm
+      ? { x: +cm[2] + 14, y: +cm[3] + 4, w: +cm[4] - 28, h: +cm[1] - 8 }
+      : { x: W / 2 - 120, y: H - 180, w: 240, h: 18 })
+    check(mid.cream >= 20, `${vp}: the charging hint text is drawn ("A Perfect cast hooks bigger fish", cream px ${mid.cream})`)
+  }
   await page.waitForTimeout(150)
   await tap(W / 2, H * 0.45)
   check(await waitLine('TM_FISH cast ', 8000), `${vp}: the second tap casts`)
@@ -368,6 +397,23 @@ for (const [vp, opt] of Object.entries(VPS)) {
     // .pond-bang: 46..66 px gold disc in museum.css.
     const bang = await stats(join(out, `bite-${vp}.png`), { x: W / 2 - 100, y: H * 0.52, w: 200, h: 220 })
     check(bang.gold >= 60, `${vp}: the gold "!" badge is drawn (gold px ${bang.gold})`)
+    // NEW 3: the reel keeps the pond visible on touch: the bar is hidden, the control card drops to the
+    // web's body-only top and the reel meter sits 8 px above it (web 375x667 panel 561/meter 453.2;
+    // 390x844 panel 738/meter 630.2, measured live).
+    if (isTouch) {
+      const reelFrom = lines.length
+      await tap(W / 2, H * 0.45)
+      const hooked = await waitLine('TM_FISH hooked', 3000, reelFrom)
+      const rlay = await waitLine((l) => /^TM_FISH layout phase=reeling/.test(l), 4000, reelFrom)
+      check(Boolean(hooked) && Boolean(rlay), `${vp}: the bite hooks into a reel (${hooked}, ${rlay})`)
+      const rl = /phase=reeling touch=(\w+) bar=(\d) w=([\d.]+) panel_y=([\d.]+) panel_h=([\d.]+) meter_y=(-?[\d.]+) meter_h=([\d.]+)/.exec(rlay ?? '')
+      check(Boolean(rl) && rl[2] === '0', `${vp}: the reel hides the "Hold anywhere to pull it in" bar (${rlay})`)
+      if (rl) {
+        check(Math.abs(+rl[4] - (H - 106)) < 0.6, `${vp}: the bar-less reel panel sits at the web's top (${(+rl[4]).toFixed(1)} vs ${H - 106})`)
+        check(Math.abs(+rl[6] - (H - 213.8)) < 0.6, `${vp}: the reel meter clears the pond (${(+rl[6]).toFixed(1)} vs ${H - 213.8})`)
+      }
+      await shot('reeling')
+    }
   }
   await page.keyboard.down('Escape'); await page.waitForTimeout(180); await page.keyboard.up('Escape')
   await waitLine('TM_FISH closed', 10000)

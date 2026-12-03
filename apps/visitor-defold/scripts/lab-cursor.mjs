@@ -220,8 +220,18 @@ if (PARTS.includes('focus')) {
     return { cls: String(e.className), label: e.getAttribute('aria-label'), x: r.x, y: r.y, w: r.width, h: r.height, ow: parseFloat(cs.outlineWidth) || 0, oo: parseFloat(cs.outlineOffset) || 0, oc: cs.outlineColor, os: cs.outlineStyle, vis: e.matches(':focus-visible') }
   })
   const key = async (P, k) => { await P.page.keyboard.down(k); await P.page.waitForTimeout(80); await P.page.keyboard.up(k); await P.page.waitForTimeout(P.side === 'web' ? 250 : 400) }
-  const FOCUS = /^TM_FOCUS (none|(?:hall|home) (\S+) (\S+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ring ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) (\d+) (\w+))/
-  const defName = (m) => m[2] === 'home' ? 'my-room' : NAME[m[2]] ?? NAME[m[3]] ?? (m[3].startsWith('cue-') ? 'gallery-door-cue' : m[3])
+  // Every owner's stop (the web's Tab reaches the minimap heading and the clipped nav.hall-index links
+  // before and after the hall's visible ones, lab-focus.mjs's sequence). The Name column is skipped.
+  const FOCUS = /^TM_FOCUS (none|(\S+) (\S+) \S+ ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ring ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) (\d+) (\w+))/
+  // What this lab counts on each side: the hall's visible elements and My room. The web reader below
+  // skips the screen chrome and the clipped nav.hall-index links; the Defold reader has to skip the
+  // same stops, or Tab's pass through them would look like a hall stop the web does not report.
+  const defName = (m) => {
+    if (m[2] === 'home') return 'my-room'
+    if (m[2] !== 'hall') return null
+    if (/^gd\d+$/.test(m[3])) return 'door-guide'
+    return NAME[m[3]] ?? (m[3].startsWith('cue-') ? 'gallery-door-cue' : null)
+  }
   const webName = (a) => (a.label === 'My room' ? 'my-room' : a.cls.match(WORLD)?.[0])
   for (const vp of SIZES) {
     const W = await open(b, 'web', vp, { settle: 14000 })
@@ -255,7 +265,8 @@ if (PARTS.includes('focus')) {
         await key(D, 'Tab')
         const m = await waitLine(D, FOCUS, 3000, from)
         if (!m || m[1] === 'none') break
-        def.push({ cam: D.cam, cls: defName(m), ring: m.slice(8, 12).map(Number), width: +m[12], color: m[13] })
+        const cls = defName(m)
+        if (cls) def.push({ cam: D.cam, cls, ring: m.slice(8, 12).map(Number), width: +m[12], color: m[13] })
       }
       const wn = web.map(webName), dn = def.map((d) => d.cls)
       console.log(`${vp} ${label}: web Tab reaches ${wn.join(', ') || 'nothing of the hall'}; Defold ${dn.join(', ') || 'nothing'}`)

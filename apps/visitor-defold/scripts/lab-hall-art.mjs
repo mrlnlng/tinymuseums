@@ -2,7 +2,7 @@
 // The door is sampled over several frames because a pooled game object used to come back turned; the
 // guide hint and the start card are measured where the web draws them (DOM) and where the Defold build
 // paints them. Usage: node scripts/lab-hall-art.mjs [bundle-dir] [out-dir] [vp,list]
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -12,6 +12,9 @@ const bundle = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-hall-art')
 const only = process.argv[4]?.split(',')
 const sides = (process.env.SIDES ?? 'web,defold').split(',')
+// The judge's arch bug was seen on the release bundle, which has no test hooks: check it separately.
+const releaseBundle = process.env.RELEASE_BUNDLE ?? join(app, 'dist/html5/TinyMuseums')
+const release = existsSync(join(releaseBundle, 'index.html'))
 mkdirSync(out, { recursive: true })
 process.env.OUT = out
 const { launch, open, VP } = await import('./verify-lib.mjs')
@@ -170,7 +173,45 @@ async function hintCheck(P, vp) {
   }
 }
 
-// 4. Color Recall's intro card draws its START button.
+// 4. The release build's arch: no hooks, so the camera is the web's left bound and the door rect is
+// projected from it. The gold frame says the arch is on screen; the red bow must be at the top then.
+async function releaseDoorCheck(P, vp) {
+  const fh = Math.max(6.4, 3.6 / (P.W / P.H))
+  const cam = -4.7385 + (fh * P.W / P.H) / 2
+  const c = toScreen(P, DOOR.x, DOOR.base + DOOR.h / 2, cam)
+  const r = { x: c.x - DOOR.w * c.ppu / 2, y: c.y - DOOR.h * c.ppu / 2, w: DOOR.w * c.ppu, h: DOOR.h * c.ppu }
+  let seen = 0, bad = 0
+  const snap = async (tag) => {
+    const f = join(out, `release-door-${vp}-${tag}.png`)
+    await P.page.screenshot({ path: f, scale: 'css' })
+    const px = await pixels(f)
+    const gold = count(px, r.x, r.y, r.x + r.w, r.y + r.h, (rr, gg, bb) => rr > 150 && rr < 255 && gg > 100 && gg < 210 && bb < 120 && rr > gg && gg > bb + 40)
+    if (gold < 300) return false
+    seen++
+    const top = count(px, r.x + r.w * 0.32, r.y + r.h * 0.02, r.x + r.w * 0.68, r.y + r.h * 0.14, red)
+    const bottom = count(px, r.x + r.w * 0.32, r.y + r.h * 0.86, r.x + r.w * 0.68, r.y + r.h * 0.98, red)
+    if (!(top > 30 && top > bottom)) bad++
+    return true
+  }
+  // At 1920 the arch is on screen from the first frame (the camera is already at its left bound, 0.95),
+  // so sample the first 20 s every 100 ms. On the phones the camera starts at 0 and the arch is off
+  // screen until the judge's held-left walk, so sample it there.
+  if (vp === 'd1080') {
+    for (let i = 0; i < 200; i++) {
+      await snap(`boot-${String(i).padStart(3, '0')}`)
+      await P.page.waitForTimeout(100)
+    }
+  } else {
+    await P.page.waitForTimeout(11000)
+  }
+  await P.page.keyboard.down('ArrowLeft'); await P.page.waitForTimeout(4000); await P.page.keyboard.up('ArrowLeft')
+  await P.page.waitForTimeout(500)
+  for (let i = 0; i < 6; i++) { await snap(`left-${i}`); await P.page.waitForTimeout(120) }
+  check(seen > 0, `${vp} release arch is visible (${seen} frames)`)
+  check(bad === 0, `${vp} release atelier door bow at the top in every arch frame (${seen - bad}/${seen})`)
+}
+
+// 5. Color Recall's intro card draws its START button.
 async function colorCheck(P, vp) {
   await nav(P, computer.x)
   const webRow = P.side === 'web' ? await P.page.evaluate(() => {
@@ -255,6 +296,15 @@ for (const vp of Object.keys(VP).filter((v) => (!only || only.includes(v)) && ['
     } catch (e) {
       check(false, `${vp} ${side} lab error: ${String(e).slice(0, 160)}`)
     } finally { await P?.ctx.close() }
+  }
+  if (release) {
+    let R
+    try {
+      R = await open(browser, 'defold', vp, { bundle: releaseBundle, settle: 1000 })
+      await releaseDoorCheck(R, vp)
+    } catch (e) {
+      check(false, `${vp} release arch lab error: ${String(e).slice(0, 160)}`)
+    } finally { await R?.ctx.close() }
   }
 }
 await browser.close()

@@ -8,12 +8,13 @@ local View = require "lua.hall_view"
 local Overlays = require "lua.overlays"
 local Art = require "lua.art"
 local Site = require "main.site"
+local Screen = require "lua.screen"
 
 local AUDIO = "bootstrap:/audio#audio"
 local FONT_PX = 32
 local CARD_MARGIN, CARD_SLICE = 60, 80 -- talk-card.png's shadow margin and its slices, CSS px
 -- .door-guide-hint's pill, and the pill's width in talk-hint.png (126 px at 3x).
-local HINT = { w = 28, h = 22, pill = 62 }
+local HINT = { w = 25, h = 24, pill = 62 }
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -149,18 +150,21 @@ function init(self)
     self.buttons[i] = { node = node, label = label }
   end
   gui.set_enabled(self.root, false)
-  -- .door-guide-hint: a 15 px pill, 28 x 22 CSS px for the "…", with a 1.5 px edge and a soft shadow.
+  -- .door-guide-hint: a 15 px pill, 25 x 24 CSS px for the "…" (font 15, padding 2/8/5, 1.5 px border).
   -- talk-hint.png is the 3x drawing: its visible pill is 62 of the 126 px, so draw the whole texture at
-  -- the scale that makes that pill 28 x 22 (the transparent margin and shadow scale with it). Slicing it
-  -- at 21 px put the whole 62 px pill in one slice and drew four white corners with a cross seam.
+  -- the scale that makes that pill 25 x 24 (the transparent margin and shadow scale with it). GUI sizes
+  -- are design units, not CSS px (Screen.live().css design units per CSS px), so multiply by it: without
+  -- that the pill was 20 x 15 at se and 25 x 20 at ph instead of the web's 25 x 24 (H2-17).
   self.hint = box(nil, "talk-hint")
-  gui.set_size(self.hint, vmath.vector3(126 * HINT.w / HINT.pill, 126 * HINT.h / HINT.pill, 0))
-  self.dots = gui.new_text_node(vmath.vector3(0, 6.5, 0), "…")
+  self.hint_css = Screen.live().css
+  local css = self.hint_css
+  gui.set_size(self.hint, vmath.vector3(126 * HINT.w / HINT.pill * css, 126 * HINT.h / HINT.pill * css, 0))
+  self.dots = gui.new_text_node(vmath.vector3(0, 6.5 * css, 0), "…")
   gui.set_font(self.dots, "body")
   gui.set_color(self.dots, rgb(G.INK))
   gui.set_pivot(self.dots, gui.PIVOT_CENTER)
-  gui.set_scale(self.dots, vmath.vector3(15 / FONT_PX, 15 / FONT_PX, 1))
-  gui.set_parent(self.dots, self.hint) -- the hint is not scaled, so the dots are in CSS px
+  gui.set_scale(self.dots, vmath.vector3(15 / FONT_PX * css, 15 / FONT_PX * css, 1))
+  gui.set_parent(self.dots, self.hint)
   gui.set_enabled(self.hint, false)
   gui.set_render_order(3)
 end
@@ -182,7 +186,7 @@ function update(self, dt)
     local b = G.box(near)
     local sx, sy = W / 2 + (b.hint_x - cam.x) * ppu, H / 2 + (b.hint_y - cam.y) * ppu
     -- The hint's bottom sits on the point 8 % down the guide (door-guide-hint translate -100 %).
-    gui.set_position(self.hint, vmath.vector3(sx, sy + HINT.h / 2, 0))
+    gui.set_position(self.hint, vmath.vector3(sx, sy + HINT.h / 2 * (self.hint_css or 1), 0))
     if self.hint_for ~= near then self.hint_for = near; probe("TM_GUIDE hint " .. near.npc) end
   elseif self.hint_for then
     self.hint_for = nil

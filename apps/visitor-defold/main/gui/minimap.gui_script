@@ -11,7 +11,10 @@ local Config = require "lua.config"
 local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local Session = require "main.session"
+local Cursor = require "lua.cursor"
 
+local OWNER = "minimap"
+local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
 local KEY = "tiny-museum:minimap-collapsed"
 local MARGIN = 40 -- map-board.png's shadow margin
 local WELL_H = 90
@@ -117,6 +120,15 @@ local function layout(self)
   gui.set_size(self.pin, vmath.vector3(54, 54, 0))
   gui.set_enabled(self.well, not folded and not self.covered)
   gui.set_enabled(self.window, not folded and not self.covered)
+  -- The map's heading is a button on the web (.minimap-place, aria-expanded): pointer and one
+  -- focus stop, its 2 px outline 1 px out in the place's title colour.
+  if self.covered then
+    Cursor.stops(OWNER, nil, nil)
+  else
+    local color = self.place == "atelier" and "fbd99a" or "f3d9a4"
+    Cursor.stops(OWNER, 20, { { id = "fold", kind = "button", x = 19, y = 13, w = inner, h = 34.83,
+      ring = { width = 2, offset = 1, color = color } } })
+  end
 end
 
 -- rooms/minimap.ts MAP_PLACES.hall.sketch: a place's map is built fresh when its page opens, so the
@@ -260,7 +272,12 @@ function update(self, dt)
     self.layout_sig = sig
     layout(self)
   end
-  if self.covered then return end
+  if self.covered then Cursor.release(OWNER); Cursor.stops(OWNER, nil, nil); return end
+  local entered = Cursor.poll(OWNER)
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == OWNER then fold(self, not self.collapsed); write_collapsed(self.collapsed); probe("TM_MAP " .. (self.collapsed and "folded" or "open")) end
+  end
   local x
   if self.place == "atelier" then
     if self.pin_x == nil then return end
@@ -336,8 +353,40 @@ local function inside(r, x, y)
   return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
 end
 
+-- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
+local function focus_probe()
+  if not Session.hooks then return end
+  local f = Cursor.focused()
+  if not f then return probe("TM_FOCUS none") end
+  local r = Cursor.ring()
+  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
+end
+
 function on_input(self, action_id, action)
   if self.covered then return false end
+  if action_id == TAB and action.pressed then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    Cursor.tab(back)
+    focus_probe()
+    return true
+  end
+  local focused = Cursor.focused()
+  if focused and focused.owner == OWNER then
+    if action_id == ENTER and action.pressed then
+      fold(self, not self.collapsed); write_collapsed(self.collapsed); probe("TM_MAP " .. (self.collapsed and "folded" or "open"))
+      return true
+    end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then
+        fold(self, not self.collapsed); write_collapsed(self.collapsed); probe("TM_MAP " .. (self.collapsed and "folded" or "open"))
+      end
+      return true
+    end
+  end
+  if action_id == nil and action.screen_x then
+    local gx, gy = Screen.press(action)
+    Cursor.over(OWNER, inside(self.head_hit, gx, gy), Cursor.P.hud, false)
+  end
   if action_id ~= hash("press") then
     -- A drag that started on the map stays the map's: the hall's camera must not move (D2-7).
     if self.press then
@@ -364,4 +413,9 @@ function on_input(self, action_id, action)
     return true
   end
   return was == true
+end
+
+function final(self)
+  Cursor.release(OWNER)
+  Cursor.stops(OWNER, nil, nil)
 end

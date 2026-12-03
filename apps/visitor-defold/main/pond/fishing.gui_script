@@ -16,17 +16,22 @@ local Motion = require "lua.motion"
 local Art = require "lua.pondart"
 local Amb = require "lua.pondambience"
 local Screen = require "lua.screen"
+local Cursor = require "lua.cursor"
 local OTTER = require "main.characters.otter_rig"
 local function still(self) return Motion.still(self.motion) end
 
--- The web's pointer cursor over a control (P2-11): one canvas element, set only when it changes.
+-- The web's cursor (lua/cursor.lua): pointer over one of the view's buttons, the view's own default
+-- elsewhere (it covers the pond). Releases its say when it closes.
+local OWNER = "pond-fishing"
+local RING = { width = 3, offset = 2, color = "662f14" }
 local function set_cursor(self, over)
-  if self.cursor_on == over then return end
-  self.cursor_on = over
-  if html5 then html5.run(("document.getElementById('canvas').style.cursor=%q"):format(over and "pointer" or "")) end
+  if over == nil then Cursor.release(OWNER)
+  else Cursor.over(OWNER, over, Cursor.P.modal) end
 end
 
 local PRESS, BACK = hash("press"), hash("back")
+local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
+local activate_focus, focus_stops
 local AUDIO = "bootstrap:/audio#audio"
 local HUD = "bootstrap:/hud#hud"
 local FONT_PX = { title = 48, body = 32, ui = 32 }
@@ -2284,7 +2289,8 @@ end
 
 local function close(self)
   if not self.open then return end
-  set_cursor(self, false)
+  set_cursor(self, nil)
+  Cursor.stops(OWNER, nil, nil)
   set_open(self, false)
   self.serial = self.serial + 1
   self.reveal, self.found = nil, {}
@@ -2403,6 +2409,8 @@ local function tap_ui(self, x, y)
 end
 
 function final(self)
+  Cursor.release(OWNER)
+  Cursor.stops(OWNER, nil, nil)
   if self.open then msg.post(HUD, "cover", { on = false }) end
 end
 
@@ -2432,6 +2440,43 @@ function init(self)
   local S = Screen.live()
   self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+end
+
+-- FishingView.tsx's buttons in document order (Hud, then the wager picker, the bait pouch, the tool
+-- switch and the action; a reveal's or a found keepsake's dialog is modal, with its own buttons).
+function focus_stops(self)
+  if not self.open then Cursor.stops(OWNER, nil, nil); return end
+  local b, list = self.boxes, {}
+  local function add(id, r)
+    if r then list[#list + 1] = { id = id, kind = "button", x = r.x, y = r.y, w = r.w, h = r.h, ring = RING } end
+  end
+  if b.found then
+    add("found", b.found)
+  elseif self.reveal then
+    add("bank", b.bank)
+    add("use_bait", b.use_bait)
+    add("breakdown", b.breakdown)
+  else
+    -- Hud.tsx: the settings button (and its easy-reel switch), then "back to the bank".
+    add("gear", b.gear)
+    if b.settings then add("easy", b.easy) end
+    add("close", b.close)
+    local p = b.picker
+    if p then
+      add("picker-close", p.close)
+      for _, row in ipairs(p.rows or {}) do if row.enabled then add("row:" .. tostring(row.tier), row.box) end end
+      for i, sr in ipairs(p.steps or {}) do add("step:" .. i, sr) end
+      add("picker-cancel", p.cancel)
+      if p.can_lock then add("lock", p.lock) end
+    end
+    -- BaitTray.tsx: the pouch summary, its tiles and Call your shot, then the tool switch and action.
+    add("summary", b.summary)
+    for i, r in ipairs(b.tiles or {}) do add("tile:" .. i, r) end
+    add("shot", b.shot)
+    for i, r in ipairs(b.tools or {}) do add("tool:" .. i, r) end
+    add("action", b.action)
+  end
+  Cursor.stops(OWNER, Cursor.P.modal, #list > 0 and list or nil)
 end
 
 function update(self, dt)
@@ -2482,6 +2527,12 @@ function update(self, dt)
   layout_picker(self)
   layout_card(self)
   layout_found(self)
+  focus_stops(self)
+  local entered = Cursor.poll(OWNER)
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == OWNER then activate_focus(self, f.id) end
+  end
   -- Test builds: the drawn hit boxes (CSS px), for real-input labs.
   if Session.hooks and html5 and not self.probed_boxes then
     self.probed_boxes = true
@@ -2590,8 +2641,57 @@ local function over_control(self, x, y)
     if inside(b.shot, x, y) then return true end
   end
   if b.summary and inside(b.summary, x, y) then return true end
+  if b.action and inside(b.action, x, y) then return true end
   for _, r in ipairs(b.tools or {}) do if inside(r, x, y) then return true end end
   return b.tools ~= nil and inside(self.layout.toggle, x, y) or false
+end
+
+-- Enter or Space on a focused button: the same action a tap runs (the action button casts and reels).
+function activate_focus(self, id)
+  local b = self.boxes
+  if id == "found" then
+    if self.found[1] then
+      table.remove(self.found, 1)
+      play("close")
+      if Session.hooks then probe("TM_FISH found_closed") end
+      if self.found[1] then play("unlock") end
+    end
+    return
+  end
+  if self.reveal then
+    if id == "bank" then return dismiss_reveal(self) end
+    if id == "use_bait" then return use_as_bait(self) end
+    if id == "breakdown" then self.breakdown_open = true; return end
+  end
+  if id == "action" then
+    press(self)
+    release_press(self)
+    return
+  end
+  local r
+  if id == "gear" then r = b.gear
+  elseif id == "easy" then r = b.easy
+  elseif id == "close" then r = b.close
+  elseif id == "summary" then r = b.summary
+  elseif id == "shot" then r = b.shot
+  elseif id:match("^picker%-") then r = id == "picker-close" and b.picker and b.picker.close or b.picker and b.picker.cancel
+  elseif id == "lock" then r = b.picker and b.picker.lock
+  elseif id:match("^row:") then
+    for _, row in ipairs(b.picker and b.picker.rows or {}) do if tostring(row.tier) == id:sub(5) then r = row.box end end
+  elseif id:match("^step:") then r = b.picker and b.picker.steps and b.picker.steps[tonumber(id:sub(6))]
+  elseif id:match("^tile:") then r = b.tiles and b.tiles[tonumber(id:sub(6))]
+  elseif id:match("^tool:") then r = b.tools and b.tools[tonumber(id:sub(6))]
+  end
+  if r then tap_ui(self, r.x + r.w / 2, r.y + r.h / 2) end
+end
+
+-- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
+local function focus_probe()
+  if not Session.hooks then return end
+  local f = Cursor.focused()
+  if not f then return probe("TM_FOCUS none") end
+  local r = Cursor.ring()
+  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
 end
 
 function on_input(self, action_id, action)
@@ -2603,6 +2703,20 @@ function on_input(self, action_id, action)
     elseif self.reveal then advance_reveal(self)
     else close(self) end
     return true
+  end
+  if action_id == TAB and action.pressed then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    Cursor.tab(back)
+    focus_probe()
+    return true
+  end
+  local focused = Cursor.focused()
+  if focused and focused.owner == OWNER then
+    if action_id == ENTER and action.pressed then activate_focus(self, focused.id); return true end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate_focus(self, focused.id) end
+      return true
+    end
   end
   -- Space and Enter cast, hook and reel as the web's buttons do (P2-5); the view has no text field. During
   -- the reveal they advance it, as RevealCard's own key handler does.

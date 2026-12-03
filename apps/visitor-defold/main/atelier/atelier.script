@@ -24,15 +24,18 @@ local Motion = require "lua.motion"
 local Announce = require "lua.announce"
 local Audio = require "lua.audio"
 local Blur = require "lua.blur"
+local Cursor = require "lua.cursor"
 local fixture = require "main.fixture"
 
-local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
+local PRESS, LEFT, RIGHT, JUMP, TAB, ENTER = hash("press"), hash("left"), hash("right"), hash("jump"), hash("tab"), hash("enter")
 local AUDIO, UI, HUD, KEEPS = "bootstrap:/audio#audio", "ui#gui", "bootstrap:/hud#hud", "ui#keeps"
 local MINIMAP = "minimap#minimap"
 local LOADING = "ui#loading"
 local ECONOMY, QUESTS = "bootstrap:/economy#economy", "bootstrap:/quests#quests"
 local TAP_PX = 12
 local STAGE_Z = 2
+local RING = { width = 2, offset = 2, color = "f7a8c4" }
+local activate_focus, focus_stops, show_cursor
 -- The sound each change makes (Atelier.tsx CHANGE_SOUND).
 local CHANGE_SOUND = { costume_on = "confirm", costume_off = "select", character = "transition" }
 
@@ -427,12 +430,62 @@ function init(self)
 end
 
 function final(self)
+  Cursor.release("atelier")
+  Cursor.stops("atelier", nil, nil)
   closet_blur(self, false)
   msg.post(ECONOMY, "unsubscribe")
   clear_stage(self)
   msg.post(HUD, "cover", { on = false })
   if self.visitor then self.visitor:delete() end
   if self.reflection then self.reflection:delete() end
+end
+
+-- The atelier's own things the web has as buttons over the stage (atelier.ts roomKit button):
+-- the wardrobe, the mirror's glass, each room's paintings and each piece on its stand, in the
+-- web's document order (the entrance's wardrobe then mirror, then the collections left to right,
+-- each paintings before pieces). The door is a canvas hit test, not a button: no stop.
+local function css_rect(self, it)
+  local v = self.view
+  local sx, sy = v.W / 2 + (it.x - v.cx) / v.k, v.H / 2 - (it.y - v.cy) / v.k
+  return sx - it.w / v.k / 2, sy - it.h / v.k / 2, it.w / v.k, it.h / v.k
+end
+
+function focus_stops(self)
+  local v = self.view
+  if self.stage or self.leaving or not v then Cursor.stops("atelier", nil, nil); return end
+  local tap_items = {}
+  for _, it in ipairs(self.items) do if it.tap and it.tap ~= "door" then tap_items[#tap_items + 1] = it end end
+  local list = {}
+  local function add(it)
+    local x, y, w, h = css_rect(self, it)
+    list[#list + 1] = { id = it.tap, kind = "button", x = x, y = y, w = w, h = h, ring = RING }
+  end
+  for _, it in ipairs(tap_items) do if it.tap == "wardrobe" then add(it) end end
+  for _, it in ipairs(tap_items) do if it.tap == "mirror" then add(it) end end
+  local paintings, pieces = {}, {}
+  for _, it in ipairs(tap_items) do
+    if it.tap:match("^painting:") then paintings[#paintings + 1] = it
+    elseif it.tap:match("^piece:") then pieces[#pieces + 1] = it end
+  end
+  table.sort(paintings, function(a, b) return a.x < b.x end)
+  table.sort(pieces, function(a, b) return a.x < b.x end)
+  for _, it in ipairs(paintings) do add(it) end
+  for _, it in ipairs(pieces) do add(it) end
+  Cursor.stops("atelier", 10, #list > 0 and list or nil)
+end
+
+-- The canvas's cursor as the web shows it: `.hall-canvas` grab, grabbing while pressed, pointer
+-- over its own buttons. While a close-up is up the GUI owns the cursor.
+function show_cursor(self)
+  local kind
+  if not self.stage and not self.leaving then
+    kind = self.pointer.down and "grabbing" or self.hover_element and "pointer" or "grab"
+  end
+  if kind ~= self.cursor_kind then
+    self.cursor_kind = kind
+    if kind then Cursor.set("atelier", kind, Cursor.P.world) else Cursor.release("atelier") end
+    if Session.hooks then probe("TM_CURSOR " .. (kind or "released")) end
+  end
 end
 
 function update(self, dt)
@@ -463,6 +516,24 @@ function update(self, dt)
   local css_w, css_h = ww / scale, wh / scale
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(css_h, fh))
   self.view = { cx = cx, cy = cy, k = fh / css_h, W = css_w, H = css_h }
+  focus_stops(self)
+  local entered = Cursor.poll("atelier")
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == "atelier" then activate_focus(self, f.id) end
+  end
+  show_cursor(self)
+  -- Test builds (scripts/lab-cursor-world.mjs): open a close-up directly.
+  if Session.hooks and html5 then
+    local cmd = html5.run("var r=window.__tmAtelier||'';window.__tmAtelier='';r")
+    if cmd == "closet" or cmd == "mirror" then
+      if cmd == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
+      else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end
+      local l = self.look
+      msg.post(UI, "open", { mode = cmd, kind = l.kind, costume = l.costume, bow = l.bow, top = l.top })
+      probe("TM_ATELIER hook " .. cmd)
+    end
+  end
 
   local velocity = dt > 0 and (t.x - self.last_x) / dt or 0
   self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
@@ -640,9 +711,50 @@ local function open_booth_painting(self, tap)
   probe(("TM_ATELIER painting %d of 2"):format(index))
 end
 
+-- Enter or Space on a focused stage button: what a click on it does (the door is not a stop).
+function activate_focus(self, tap)
+  if tap == "mirror" or tap == "wardrobe" then
+    if tap == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
+    else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end
+    open(self, tap == "mirror" and "mirror" or "closet")
+  elseif tap == "painting:left" or tap == "painting:right" then
+    open_booth_painting(self, tap)
+  elseif tap and tap:sub(1, 6) == "piece:" then
+    local l, id = self.look, tap:sub(7)
+    local layers = Wardrobe.toggle({ costume = l.costume, top = l.top }, id)
+    wear(self, { kind = l.kind, costume = layers.costume, bow = l.bow, top = layers.top },
+      Wardrobe.is_worn(l, id) and "costume_off" or "costume_on")
+  end
+end
+
+-- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
+local function focus_probe()
+  if not Session.hooks then return end
+  local f = Cursor.focused()
+  if not f then return probe("TM_FOCUS none") end
+  local r = Cursor.ring()
+  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
+end
+
 function on_input(self, action_id, action)
   if self.stage or self.leaving then return false end
   local t = self.t
+  -- Keyboard focus (D2-10/H2-24): Tab walks every open owner's stops (the room's buttons, the keep
+  -- stamps, the chrome); Enter presses the focused one and Space a focused button.
+  if action_id == TAB and action.pressed then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    Cursor.tab(back)
+    focus_probe()
+    return true
+  end
+  local focused = Cursor.focused()
+  if focused and focused.owner == "atelier" then
+    if action_id == ENTER and action.pressed then activate_focus(self, focused.id); return true end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate_focus(self, focused.id) end
+      return true
+    end
+  end
   if action_id == LEFT or action_id == RIGHT then
     local name = action_id == LEFT and "left" or "right"
     if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end
@@ -672,22 +784,19 @@ function on_input(self, action_id, action)
           if Owned.changed(kept, self.look) then wear(self, kept) end
           Session.from = "atelier"
           timer.delay(flight, false, function() Session.enter("hall") end)
-        elseif tap == "mirror" or tap == "wardrobe" then
-          if tap == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
-          else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end
-          open(self, tap == "mirror" and "mirror" or "closet")
-        elseif tap == "painting:left" or tap == "painting:right" then
-          open_booth_painting(self, tap)
-        elseif tap and tap:sub(1, 6) == "piece:" then
-          -- wardrobe.ts tapItem: on its own layer, or off again if worn
-          local l, id = self.look, tap:sub(7)
-          local layers = Wardrobe.toggle({ costume = l.costume, top = l.top }, id)
-          wear(self, { kind = l.kind, costume = layers.costume, bow = l.bow, top = layers.top },
-            Wardrobe.is_worn(l, id) and "costume_off" or "costume_on")
+        elseif tap then
+          activate_focus(self, tap)
         end
       end
     end
   elseif action_id == nil then
+    -- The pointer: the web's buttons over the stage get `pointer`, the canvas keeps `grab`.
+    if html5 and action.screen_x and self.view and html5.run("window.__tmPointerType||'mouse'") == "mouse" then
+      local ww, wh = window.get_size()
+      local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.view.cx, self.view.cy)
+      local tap = Atelier.tap(self.items, wx, wy)
+      self.hover_element = tap ~= nil and tap ~= "door"
+    end
     if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then
       t:drag(action.screen_x)
     end

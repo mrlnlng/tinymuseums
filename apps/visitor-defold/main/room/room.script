@@ -3,6 +3,7 @@
 -- The visitor walks it as in the hall; the door at its left end leads back, and its owner turns the
 -- Open sign.
 local Camera = require "lua.camera"
+local Cursor = require "lua.cursor"
 local Traversal = require "lua.traversal"
 local Pointer = require "lua.pointer"
 local Rig = require "lua.rig"
@@ -26,6 +27,9 @@ local Decor = require "main.room.decor"
 local TAP_PX = 12
 local RADIUS = 9 -- backdrop tiles exist this far either side of the camera
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
+local TAB, ENTER = hash("tab"), hash("enter")
+local RING = { width = 3, offset = 2, color = "fff3d6" }
+local activate_focus, focus_stops, show_cursor
 local AUDIO, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/economy#economy"
 local SHADOW = vmath.vector4(0x2a / 255, 0x14 / 255, 0x0c / 255, 1)
 local SHADE = vmath.vector4(0x22 / 255, 0x10 / 255, 0x0a / 255, 1)
@@ -624,12 +628,44 @@ function init(self)
 end
 
 function final(self)
+  Cursor.release("room")
+  Cursor.stops("room", nil, nil)
   msg.post("@render:", "clear_color", { color = vmath.vector4(sys.get_config_number("render.clear_color_red", 0),
     sys.get_config_number("render.clear_color_green", 0), sys.get_config_number("render.clear_color_blue", 0),
     sys.get_config_number("render.clear_color_alpha", 1)) })
   if self.can_edit then msg.post(ECONOMY, "unsubscribe") end
   Session.in_own_room = false
   if self.shade_res then resource.release(self.shade_res.atlas); resource.release(self.shade_res.path) end
+end
+
+-- The personal room's one element over the stage: the open/closed sign, a button for the owner
+-- (button.room-open-sign: pointer and a 3 px #fff3d6 outline at 2 px). The hall door is a canvas
+-- hit test, not an element.
+function focus_stops(self)
+  local v = self.view
+  if not (self.can_edit and v) then Cursor.stops("room", nil, nil); return end
+  local S = Room.SIGNS.open
+  local ww, wh = window.get_size()
+  local css_w, css_h = ww / window.get_display_scale(), wh / window.get_display_scale()
+  local fh = Camera.frustum_height(ww, wh)
+  local k = fh / css_h
+  local sx, sy = css_w / 2 + (S.x - v.cx) / k, css_h / 2 - (S.y - v.cy) / k
+  local w, h = S.width / k, S.height / k
+  Cursor.stops("room", 10, { { id = "open-sign", kind = "button", x = sx - w / 2, y = sy - h / 2, w = w, h = h, ring = RING } })
+end
+
+function show_cursor(self)
+  local kind
+  if not self.decor then
+    kind = self.pointer.down and "grabbing" or self.hover_sign and "pointer" or "grab"
+  else
+    kind = self.pointer.down and "grabbing" or "grab"
+  end
+  if kind ~= self.cursor_kind then
+    self.cursor_kind = kind
+    if kind then Cursor.set("room", kind, Cursor.P.world) else Cursor.release("room") end
+    if Session.hooks then probe("TM_CURSOR " .. (kind or "released")) end
+  end
 end
 
 function update(self, dt)
@@ -653,6 +689,14 @@ function update(self, dt)
   self.camera_y = Camera.center_y(fh) + Decor.update(self, dt, fh, Camera.center_y(fh))
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
+  self.view = { cx = cx, cy = self.camera_y }
+  focus_stops(self)
+  local entered = Cursor.poll("room")
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == "room" then activate_focus(self) end
+  end
+  show_cursor(self)
   if self.ready then
     sync_tiles(self, cx)
     step_atmosphere(self, dt)
@@ -695,9 +739,36 @@ function on_message(self, message_id, message)
   if Decor.on_message(self, message_id, message) and message_id == hash("decorate") then self.t:release() end
 end
 
+function activate_focus(self)
+  if self.can_edit and not self.decor and not self.turning then turn_sign(self) end
+end
+
+-- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
+local function focus_probe()
+  if not Session.hooks then return end
+  local f = Cursor.focused()
+  if not f then return probe("TM_FOCUS none") end
+  local r = Cursor.ring()
+  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
+end
+
 function on_input(self, action_id, action)
   local t = self.t
   if Decor.on_input(self, action_id, action) then return true end
+  if action_id == TAB and action.pressed then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    Cursor.tab(back)
+    focus_probe()
+    return true
+  end
+  local focused = Cursor.focused()
+  if focused and focused.owner == "room" then
+    if action_id == ENTER and action.pressed then activate_focus(self); return true end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate_focus(self) end
+      return true
+    end
+  end
   if action_id == LEFT or action_id == RIGHT then
     local name = action_id == LEFT and "left" or "right"
     if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end
@@ -724,6 +795,12 @@ function on_input(self, action_id, action)
       end
     end
   elseif action_id == nil then
+    if html5 and action.screen_x and self.view and self.can_edit and html5.run("window.__tmPointerType||'mouse'") == "mouse" then
+      local S = Room.SIGNS.open
+      local ww, wh = window.get_size()
+      local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.view.cx, self.view.cy)
+      self.hover_sign = math.abs(wx - S.x) <= S.width / 2 and math.abs(wy - S.y) <= S.height / 2
+    end
     if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then t:drag(action.screen_x) end
   end
 end

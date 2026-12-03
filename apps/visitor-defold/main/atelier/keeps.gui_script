@@ -7,7 +7,11 @@ local Screen = require "lua.screen"
 local Session = require "main.session"
 local OutfitStore = require "main.outfit_store"
 local Overlays = require "lua.overlays"
+local Cursor = require "lua.cursor"
 local HINT_KEY = "tm:atelier:keep-hint"
+local OWNER = "atelier-keeps"
+local RING = { width = 2, offset = 6, color = "f7a8c4" }
+local activate_focus
 
 local ROOM, AUDIO, ACCOUNT = "atelier#atelier", "bootstrap:/audio#audio", "bootstrap:/account#account"
 local PRESS = hash("press")
@@ -155,7 +159,7 @@ local function layout(self)
   self.W, self.H = self.S.css_w, self.S.css_h
   local covered = self.covered or not self.box
   for _, n in ipairs(self.nodes) do gui.set_enabled(n, not covered) end
-  if covered then return end
+  if covered then Cursor.stops(OWNER, nil, nil); return end
   local s = Session.wallet
   local now = self.clock
   if self.purse then
@@ -168,7 +172,7 @@ local function layout(self)
     place(self, self.purse.stamp, { x = r.x + 13, y = r.y + 7, w = 20, h = 20 })
     gui.set_position(self.purse.text, vmath.vector3(gx(self, r.x + 13 + 20 + 5), gy(self, r.y + r.h / 2), 0))
   end
-  if #self.faces == 0 then return end
+  if #self.faces == 0 then Cursor.stops(OWNER, nil, nil); return end
   local x, y, width = Keeps.column(self.box, self.stamps, self.W)
   for i, f in ipairs(self.faces) do
     local face, price = Keeps.stamp_rects(x, y, width, i, f.st.price)
@@ -249,6 +253,14 @@ local function layout(self)
     gui.set_scale(f.amount, vmath.vector3(12 * self.S.css / 32 * ds, 12 * self.S.css / 32 * ds, 1))
     for _, n in ipairs({ f.price, f.glyph, f.amount }) do tint(n, da) end
   end
+  -- AtelierKeeps.tsx: each keep stamp is a button, in the stamps' order; its focus ring sits 6 px
+  -- outside the face (2 px #f7a8c4).
+  local list = {}
+  for _, f in ipairs(self.faces) do
+    local r = f.rect
+    if r then list[#list + 1] = { id = f.st.item_id, kind = "button", x = r.x, y = r.y, w = r.w, h = r.h, ring = RING } end
+  end
+  Cursor.stops(OWNER, 15, #list > 0 and list or nil)
 end
 
 -- A stamp's short animation (nudge, shake, kept), as the web's flash().
@@ -362,6 +374,11 @@ end
 
 function update(self, dt)
   self.clock = self.clock + dt
+  local entered = Cursor.poll(OWNER)
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == OWNER then activate_focus(self, f.id) end
+  end
   step_flights(self, dt)
   step_sparkles(self, dt)
   if self.prompt_t then
@@ -394,6 +411,29 @@ local function prompt(self)
   gui.set_size(self.prompt_pill, vmath.vector3(w * 3 * self.S.css, h * 3 * self.S.css, 0))
   gui.set_position(self.prompt, vmath.vector3(gx(self, self.W / 2), gy(self, 32 + h / 2), 0))
   self.prompt_t = 2.8
+end
+
+-- Enter or Space on a focused stamp: a ready one is kept at once (AtelierKeeps.tsx onKey), a locked
+-- or short one answers as a press does.
+function activate_focus(self, id)
+  if self.busy or self.covered or Overlays.open.viewer then return end
+  for _, f in ipairs(self.faces) do
+    if f.st.item_id == id then
+      if self.hint_t0 and self.clock - self.hint_t0 < 10 then self.hint_t0 = self.clock - 10 end
+      if f.st.state == "ready" then
+        self.busy = id
+        msg.post(ROOM, "keep", { item_id = id })
+      elseif f.st.state == "locked" then
+        prompt(self)
+        if html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" }) else msg.post(ACCOUNT, "sign_in") end
+      else
+        self.purse_t0 = self.clock
+        cue(self, id, "shake")
+      end
+      layout(self)
+      return
+    end
+  end
 end
 
 function on_message(self, message_id, message)
@@ -448,7 +488,34 @@ local function press_css(self, action)
   return (px - self.S.left) / self.S.css, (self.S.top - py) / self.S.css
 end
 
+-- The web's cursor: pointer over a keep stamp (.keep-stamp), the canvas's own elsewhere (the
+-- stamps' container is pointer-events: none), so the owner gives up its say when not over one.
+local function hover(self, action)
+  if not html5 or action.screen_x == nil then return end
+  if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
+  local over = false
+  if not (self.covered or Overlays.open.viewer or #self.faces == 0) then
+    local x, y = press_css(self, action)
+    for _, f in ipairs(self.faces) do
+      local r = f.rect
+      if r and (x - r.x - r.w / 2) ^ 2 + (y - r.y - r.h / 2) ^ 2 <= (r.w / 2) ^ 2 then over = true break end
+    end
+  end
+  Cursor.over(OWNER, over, Cursor.P.hud, false)
+end
+
+local ENTER, JUMP = hash("enter"), hash("jump")
+
 function on_input(self, action_id, action)
+  local focused = Cursor.focused()
+  if focused and focused.owner == OWNER then
+    if action_id == ENTER and action.pressed then activate_focus(self, focused.id); return true end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate_focus(self, focused.id) end
+      return true
+    end
+  end
+  if action_id == nil then hover(self, action); return false end
   if action_id ~= PRESS or self.covered or Overlays.open.viewer or #self.faces == 0 then return false end
   local x, y = press_css(self, action)
   if action.pressed then
@@ -479,4 +546,9 @@ function on_input(self, action_id, action)
     return true
   end
   return self.hold ~= nil
+end
+
+function final(self)
+  Cursor.release(OWNER)
+  Cursor.stops(OWNER, nil, nil)
 end

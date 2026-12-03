@@ -108,7 +108,7 @@ const server = createServer(async (req, res) => {
 })
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
-const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3, reducedMotion: reduced ? 'reduce' : 'no-preference' })
 let page, lines, errors, taps
 async function open() {
@@ -187,7 +187,10 @@ async function enter() {
   if (!curtainShot) { curtainShot = true; await shot('loading') }
   await waitFor(() => seen(/^TM_RIG ready atelier/), 10000)
   check(await waitFor(() => seen(/^TM_ATELIER loaded/), 5000), 'the curtain lifts once the visitor stands')
-  check(seen(/^TM_ATELIER curtain lift after 2\.[89]\d*s/), `the curtain is held for the web's 2.8 s: ${lines.filter((l) => /curtain lift/.test(l)).join(' | ')}`)
+  // A door entry is warm on the web (stage.ts skips minLoadingMs once the art is cached), so the curtain
+  // lifts soon after the visitor stands, not after the cold 2.8 s (lab-atelier-2 measures the web).
+  { const m = lines.map((l) => /^TM_ATELIER curtain lift after ([\d.]+)s/.exec(l)).find(Boolean)
+    check(m && Number(m[1]) < 1.5, `the curtain lifts like the web's warm door entry (< 1.5 s): ${lines.filter((l) => /curtain lift/.test(l)).join(' | ')}`) }
   check(seen(/^TM_AUDIO music play atelier/), 'the atelier asks for its own track')
   check(await page.evaluate(() => window.__tmMusic && window.__tmMusic.track) === 'atelier', 'the page plays the atelier track')
   check(seen(/^TM_NPC room atelier/), 'the atelier mounts the room NPCs')

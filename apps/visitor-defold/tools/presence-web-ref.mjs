@@ -38,7 +38,7 @@ const bundle = await build({
   define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
 })
 
-const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 })
 // The card's room: open, pink-stripes wallpaper and the short baseboard (6 points: one heart of five).
 await page.route('**/api/rooms/lab-room1', (route) => route.fulfill({

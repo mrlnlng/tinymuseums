@@ -79,7 +79,7 @@ const url = `http://127.0.0.1:${server.address().port}/`
 
 let failed = 0, passed = 0
 const check = (ok, label) => { if (ok) { passed++; console.log('ok   ' + label) } else { failed++; console.log('FAIL ' + label) } }
-const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] })
+const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] })
 for (const [vp, cfg] of Object.entries(VPS)) {
   const W = cfg.viewport.width, H = cfg.viewport.height, touch = Boolean(cfg.hasTouch)
   const ctx = await browser.newContext({ ...cfg })

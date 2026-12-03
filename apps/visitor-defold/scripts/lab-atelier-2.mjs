@@ -3,7 +3,9 @@
 // For the closet, the mirror, the keep stamps and the minimap it taps the centre, then each edge
 // inset 3 px, then 10 px outside, and asserts the matching TM_ hook fires (or that nothing does).
 // It also captures web and Defold idle/closet/mirror/loading side-by-sides and checks the loading
-// curtain covers the whole window opaquely for the web's 2.8 s + 0.45 s.
+// curtain covers the whole window opaquely. Through the hall door the web's atelier art is already
+// cached, so stage.ts skips its 2.8 s minLoadingMs and the curtain lifts as soon as the visitor
+// stands (measured at the hall door, H2-7); a cold direct load keeps the 2.8 s hold.
 // Usage: node scripts/lab-atelier-2.mjs [bundle-dir] [out-dir]
 // ONLY=d1080,se,ph picks sizes; SKIP_WEB=1 skips the web captures.
 import { execFileSync } from 'node:child_process'
@@ -109,7 +111,7 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ t: 'welcome', pid: 'lab-peer', peers: [], holds: {} }))
 })
 
-const browser = await chromium.launch({ args: [...(process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required'] })
+const browser = await chromium.launch({ args: [...(process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required'] })
 
 async function openPage(vp, side) {
   const ctx = await browser.newContext({ ...VP[vp], reducedMotion: 'no-preference' })
@@ -210,6 +212,9 @@ async function enterAtelier(P) {
   const mark = P.lines.length
   await tap(P, s.x, s.y)
   check(await waitSince(P, mark, /^TM_ATELIER loading/, 12000), 'the atelier loading curtain shows after the hall door')
+  // The chrome's entry animation (0.5 s delay + 0.6 s) is part of the state: the web's Home and
+  // Settings are over the curtain, so sample after they are drawn, while the curtain is still up.
+  await P.page.waitForTimeout(300)
   const loadingShot = await P.page.screenshot()
   check(await waitLine(P, /^TM_ATELIER loaded/, 12000), 'the atelier loading curtain lifts once the visitor stands')
   const lift = last(P, /TM_ATELIER curtain lift after ([\d.]+)s/)
@@ -425,12 +430,14 @@ async function defoldChecks(P) {
   await waitLine(P, /^TM_RIG ready bunny/, 30000)
   const chatMark = P.lines.length
   const { loadingShot, lift } = await enterAtelier(P)
-  check(lift !== null && lift >= 2.8 && lift <= 3.4, `the curtain is held for the web's 2.8 s (lifted at ${lift}s)`)
+  check(lift !== null && lift < 1.5, `the curtain lifts as soon as the visitor stands through the hall door, not after the cold 2.8 s (lifted at ${lift}s)`)
   await writeFile(`${out}/loading-defold-${P.vp}.png`, loadingShot)
   const bad = await curtainOpaque(loadingShot)
   check(bad.length === 0, 'the loading curtain is opaque over the whole window', bad.join(' '))
+  // The web's .screen-chrome (z 30) sits above .atelier-loading (z 4), so both stay bright and
+  // pressable over the curtain; lab-dim checks the same, at the same state.
   const chrome = await chromePixels(loadingShot)
-  check(chrome === 0, 'the loading curtain covers Home and Settings', `${chrome} bright pixels`)
+  check(chrome > 0, 'Home and Settings stay bright over the loading curtain', `${chrome} bright pixels`)
   check(await waitLine(P, /^TM_MAP place atelier/, 3000), 'the atelier map is mounted')
   check(!!last(P, /^TM_MAP title The fashion area/), 'the atelier map is titled The fashion area')
   check(await waitSince(P, chatMark, /^TM_PRESENCE open/, 6000), 'presence opens in the atelier')
@@ -453,18 +460,21 @@ async function defoldChecks(P) {
     await P.page.keyboard.down('Escape'); await P.page.waitForTimeout(120); await P.page.keyboard.up('Escape')
     check(await waitSince(P, m, /^TM_CHAT closed/, 2500), 'Escape closes the chat panel')
   }
-  // The map's pin and its unknown hall room, from the CSS probes the map logs.
+  // The map's pin, and the hall it came through. The lab enters from the hall, so the web keeps the
+  // plan it has seen (rooms/minimap.ts `seen`): the gallery is a known room, not the faint "unknown"
+  // sketch a direct /museum/atelier load has (measured on the web next to webShots below).
   const pin = last(P, /^TM_MAP pin ([\d.]+) ([\d.]+)/)
-  const unk = last(P, /^TM_MAP unknown ([\d.]+) ([\d.]+)/)
-  check(!!pin && !!unk, 'the atelier map logs its pin and unknown room')
+  check(!!pin, 'the atelier map logs its pin')
+  // Only what the atelier map draws after it mounts: the hall map before the room may have shown
+  // the fallback's unknown room while /api/hall was still arriving.
+  const lines = allLines(P)
+  const placed = lines.findIndex((t) => /^TM_MAP place atelier/.test(t))
+  const atelierMap = placed >= 0 ? lines.slice(placed) : []
+  check(!atelierMap.some((t) => /^TM_MAP unknown /.test(t)), 'the atelier map draws the hall it saw, with no unknown room')
+  check(atelierMap.some((t) => /^TM_MAP icon gallery /.test(t)), 'the visited hall gallery is drawn on the atelier map')
   if (pin) {
     const ps = await pixels(P, `${out}/idle-defold-${P.vp}.png`, r.x + Number(pin[1]), r.y + Number(pin[2]) - 9, 12)
     check(ps.some(([rr, gg, bb]) => rr > 150 && rr > gg + 40 && bb > 80 && bb < 200), 'the minimap pin is drawn')
-  }
-  if (unk) {
-    const us = await pixels(P, `${out}/idle-defold-${P.vp}.png`, r.x + Number(unk[1]), r.y + Number(unk[2]), 4)
-    const avg = us.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0]).map((v) => v / us.length)
-    check(avg[0] < 190 && avg[1] < 160 && avg[2] < 150, 'the unknown room is dim, not cream', `avg ${avg.map((v) => v.toFixed(0)).join(',')}`)
   }
   const camCloset = await defoldWalkTo(P, 4.055)
   const mapBoard = last(P, /TM_MAP rect board ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
@@ -748,12 +758,22 @@ async function webShots(vp) {
   try {
     const loadingVisible = await P.page.waitForSelector('.atelier-loading', { timeout: 8000 }).then(() => true).catch(() => false)
     check(loadingVisible, `web loading curtain shows (${vp})`)
+    // ScreenChrome enters with a 0.5 s delay + 0.6 s animation; sample once it is drawn, before the
+    // direct (cold) load's 2.8 s curtain lifts.
+    await P.page.waitForTimeout(1200)
     const loading = await P.page.screenshot({ path: `${out}/loading-web-${vp}.png` })
     const bad = await curtainOpaque(loading)
     check(bad.length === 0, `web loading curtain opaque (${vp})`, bad.join(' '))
+    // .screen-chrome (z 30) is above .atelier-loading (z 4): Home and Settings stay bright over it.
+    const wchrome = await chromePixels(loading)
+    check(wchrome > 0, `web Home and Settings stay bright over the loading curtain (${vp})`, `${wchrome} bright pixels`)
     await P.page.waitForFunction(() => !document.querySelector('.atelier-loading'), null, { timeout: 30000 })
     await P.page.waitForTimeout(600)
     await shot(P, 'idle-web')
+    // A direct atelier load has never seen the hall, so its map keeps the fallback's unknown gallery
+    // (rooms/minimap.ts `seen`); the Defold path enters through the hall and must show the seen plan.
+    const unknown = await P.page.evaluate(() => !!document.querySelector('.map-room.is-unknown'))
+    check(unknown, `web direct atelier map keeps the unseen hall room (${vp})`)
     const r = await rectOf(P)
     const mapBox = () => P.page.evaluate(() => {
       const e = document.querySelector('.minimap')

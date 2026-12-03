@@ -141,3 +141,29 @@ test("screen: a missing __tmScreen answer stays unknown until the shell publishe
   eq(Fresh.live().phone, false, "a later published 'computer' answer is read")
   _G.html5 = saved
 end)
+
+test("screen: live() uses the canvas CSS box while a new ratio leads the backing resize", function()
+  -- The audited governor step: 390x844 CSS at DPR 1.5 (585x1266 backing), then the ratio is
+  -- announced as 1.25 while the canvas is still 585x1266. w/dpr would report 468x1012.8; the
+  -- canvas box is still 390x844, and the canvas's real ratio is 585/390 = 1.5.
+  local had_html5, had_window, had_socket = rawget(_G, "html5"), rawget(_G, "window"), rawget(_G, "socket")
+  _G.html5 = { run = function(js)
+    if js:find("getBoundingClientRect", 1, true) then return "390 844" end
+    return "1"
+  end }
+  _G.window = {
+    get_size = function() return 585, 1266 end,
+    get_display_scale = function() return 1.25 end,
+  }
+  local ok, err = pcall(function()
+    local Fresh = dofile("lua/screen.lua")
+    local win = Fresh.live()
+    near(win.css_w, 390, 1e-9, "css_w is the canvas box, not w/dpr")
+    near(win.css_h, 844, 1e-9, "css_h is the canvas box, not w/dpr")
+    near(win.dpr, 1.5, 1e-9, "dpr is the ratio the canvas actually has")
+    near(win.css, 1.5 / Fresh.fit(585, 1266), 1e-9, "css is one real CSS px in design units")
+    eq(win.phone, true, "the shell's phone bucket is still read")
+  end)
+  _G.html5, _G.window, _G.socket = had_html5, had_window, had_socket
+  if not ok then error(err, 0) end
+end)

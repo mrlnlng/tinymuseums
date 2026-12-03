@@ -10,8 +10,10 @@
 --
 -- w and h are window pixels: the units of window.get_size() on html5, which are the canvas backing
 -- pixels (CSS px times devicePixelRatio). They may equivalently be the CSS window size at DPR 1;
--- fit/to_gui/edges scale with them, css_scale and gui_to_css use dpr. No Defold calls except live()
--- and press(), both guarded, so the pure functions run under test/run.lua.
+-- fit/to_gui/edges scale with them, css_scale and gui_to_css use dpr. On html5 live() takes the CSS
+-- size from the canvas element, so during a quality-governor ratio step (announced ratio new, backing
+-- still old) css_w/css_h stay the frame's real CSS size and dpr is the ratio the canvas actually has.
+-- No Defold calls except live() and press(), both guarded, so the pure functions run under test/run.lua.
 local M = {}
 
 M.DESIGN_W, M.DESIGN_H = 390, 844
@@ -81,9 +83,29 @@ function M.coarse()
   return coarse_cache
 end
 
--- During a quality-governor ratio change the engine reports the new display scale a frame before
--- the canvas is resized. Laying the HUD out from w/dpr then would jump it for a frame, so a new
--- CSS size is accepted only after it repeats. The frame itself never moves during such a change.
+-- The canvas element's CSS box. During a quality-governor ratio change the shell installs the new
+-- ratio at once but holds the canvas backing resize while a pointer is down or a release is being
+-- consumed (about 600 ms in the audited trace). window.get_size() and window.get_display_scale()
+-- then disagree for that whole window, so w/dpr is not the frame's CSS size. The element's CSS box
+-- never moves during a ratio step: it is the stage the shell laid out, and only the canvas backing
+-- follows the ratio. One JS call per frame; the small wall-time cache serves the several GUIs that
+-- ask in the same frame.
+local canvas_css_t, canvas_css_w, canvas_css_h
+local function canvas_css()
+  if not html5 then return nil end
+  local now = socket and socket.gettime and socket.gettime() or os.clock()
+  if canvas_css_t and now - canvas_css_t < 0.001 then return canvas_css_w, canvas_css_h end
+  local ok, v = pcall(html5.run, "(function(){var c=document.getElementById('canvas');if(!c)return '';var r=c.getBoundingClientRect();return r.width+' '+r.height})()")
+  if not ok or type(v) ~= "string" then return nil end
+  local cw, ch = v:match("^([%d%.]+) ([%d%.]+)$")
+  cw, ch = tonumber(cw), tonumber(ch)
+  if not cw or not ch or cw <= 0 or ch <= 0 then return nil end
+  canvas_css_t, canvas_css_w, canvas_css_h = now, cw, ch
+  return cw, ch
+end
+
+-- Fallback when the canvas element cannot be read (native builds, the first frame, plain Lua): accept
+-- a new w/dpr size only after it repeats, so a ratio change does not flash a wrong CSS size.
 local stable_w, stable_h, pending_w, pending_h, pending_t
 local function stable_css(w, h, dpr)
   local cw, ch = w / dpr, h / dpr
@@ -126,7 +148,8 @@ local function published_phone(w, h)
 end
 
 -- The live window: physical size, DPR, fit/offset, CSS size, design edges, CSS scale and the
--- web's phone bucket. Reads Defold's window API only; the fallback is the design size at DPR 1.
+-- web's phone bucket. Reads the canvas element and Defold's window API; the fallback is the design
+-- size at DPR 1.
 function M.live()
   local w, h, dpr = M.DESIGN_W, M.DESIGN_H, 1
   if window and window.get_size then
@@ -139,9 +162,18 @@ function M.live()
   end
   local k, ox, oy = M.fit(w, h)
   local left, right, bottom, top = M.edges(w, h)
-  local css_w, css_h = stable_css(w, h, dpr)
-  -- The pixel ratio the canvas actually has (physical / CSS), not the one the engine has announced.
-  local effective = w / css_w
+  -- The canvas's real CSS box when the page can be asked; the engine's w/dpr race then cannot move
+  -- the layout. Native builds and the pre-canvas first frame keep the stable_css fallback.
+  local css_w, css_h = canvas_css()
+  local effective
+  if css_w and w > 0 then
+    effective = w / css_w
+    -- The ratio the canvas actually has (backing / CSS), not the one the engine has announced.
+    dpr = effective
+  else
+    css_w, css_h = stable_css(w, h, dpr)
+    effective = w / css_w
+  end
   local shell = published_phone(w, h)
   return {
     w = w, h = h, dpr = dpr, k = k, ox = ox, oy = oy,

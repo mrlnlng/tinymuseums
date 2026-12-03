@@ -925,7 +925,15 @@ local function start(self)
     claim = function(stand, on) if Here.want then Here.want("helm-" .. stand, on) end end })
   math.randomseed(math.floor(socket.gettime() * 1000) % 2147483647)
   load_rig(self, "bunny")
-  msg.post("presence#presence", "join", { room = "hall-e0" }) -- hall/room.ts presence.key
+  -- hall/room.ts presence.key. Test builds get a room of their own: the browser labs run several pages
+  -- at once (the parity lanes, and one lab's own viewports in a row), and a page parked by the guest
+  -- board auto-sits and holds the room's one seat for as long as it stays. A tap in another lab then
+  -- finds the beanbag taken and does nothing, as the web does for a second visitor (lab-perch failed
+  -- that way). No hooks lab checks another page's hall presence; lab-presence runs the release build
+  -- against its own room server, so the shared room is still exercised there.
+  local room = "hall-e0"
+  if Session.hooks then room = "hall-e" .. math.random(1, 2147483646) end
+  msg.post("presence#presence", "join", { room = room })
   self.t = Traversal.new()
   self.t:reset(fixture.world.start_x)
   self.facing = Traversal.FIRST_FACING

@@ -138,6 +138,7 @@ end
 
 local function label(self, text, font, px, color, x, y, pivot, width, line_px)
   local n = track(self, gui.new_text_node(vmath.vector3(x, -y, 0), text))
+  gui.set_material(n, "over_text") -- the font's own material is tagged "gui": drawn under the sheet
   gui.set_font(n, font)
   gui.set_color(n, color)
   gui.set_pivot(n, pivot or gui.PIVOT_CENTER)

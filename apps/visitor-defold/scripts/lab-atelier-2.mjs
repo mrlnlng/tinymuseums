@@ -575,6 +575,27 @@ async function defoldChecks(P) {
     await P.page.setViewportSize(size)
     await P.page.waitForTimeout(700)
   }
+  // M2: the gui_over scenes (toast, sheets, turn prompt) draw above the closet's controls, text included.
+  // A sideways phone under the open closet: the turn card's #2b1f17 must cover the screen and its line show.
+  if (P.vp === 'ph') {
+    const turned = P.lines.length
+    const size = P.page.viewportSize()
+    await P.page.setViewportSize({ width: 844, height: 390 })
+    const on = await waitSince(P, turned, /^TM_TURN on/, 3000)
+    await P.page.waitForTimeout(900)
+    const { data, info } = await sharp(await P.page.screenshot({ scale: 'css' })).raw().toBuffer({ resolveWithObject: true })
+    let card = 0, cream = 0
+    for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+      const i = (y * info.width + x) * info.channels, [r, g, b] = [data[i], data[i + 1], data[i + 2]]
+      if (Math.abs(r - 43) < 8 && Math.abs(g - 31) < 8 && Math.abs(b - 23) < 8) card++
+      else if (y > 230 && y < 270 && r > 220 && g > 205 && b > 170) cream++
+    }
+    const cover = card / (info.width * info.height)
+    check(on && cover > 0.85, 'a sideways phone under the closet: the turn card covers it (toast/sheet above the closet)', `${(cover * 100).toFixed(1)}% card`)
+    check(cream > 60, 'the turn card over the closet draws its line', `${cream} cream px`)
+    await P.page.setViewportSize(size)
+    await P.page.waitForTimeout(700)
+  }
   if (mapm) {
     const head = { x: Number(mapm[1]), y: Number(mapm[2]), w: Number(mapm[3]), h: Number(mapm[4]) }
     const at = { x: r.x + head.x + head.w / 2, y: r.y + head.y + head.h / 2 }

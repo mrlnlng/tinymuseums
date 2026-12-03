@@ -101,6 +101,7 @@ end
 
 local function coin_text(parent, font, color, size, s)
   local n = gui.new_text_node(vmath.vector3(), s)
+  gui.set_material(n, "over_text") -- the font's own material is tagged "gui": drawn under the toast
   gui.set_font(n, font)
   gui.set_color(n, rgb(color))
   gui.set_scale(n, vmath.vector3(size / 32, size / 32, 1)) -- body.font and ui.font are 32 px
@@ -191,6 +192,7 @@ end
 
 local function text(font, color, parent, pivot)
   local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_material(n, "over_text")
   gui.set_font(n, font)
   gui.set_color(n, color)
   gui.set_pivot(n, pivot or gui.PIVOT_W)

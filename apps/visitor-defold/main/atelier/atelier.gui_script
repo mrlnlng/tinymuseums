@@ -66,6 +66,7 @@ end
 
 local function text(self, size, color)
   local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_material(n, "front_text") -- the font's own material is tagged "gui": drawn under this scene
   gui.set_font(n, "body")
   gui.set_pivot(n, gui.PIVOT_W)
   gui.set_scale(n, vmath.vector3(size * self.S.css / 32, size * self.S.css / 32, 1))

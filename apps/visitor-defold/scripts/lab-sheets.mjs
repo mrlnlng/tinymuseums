@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import sharp from 'sharp'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
@@ -108,12 +109,24 @@ const ready = () => page.waitForFunction(() => document.activeElement?.id?.start
 async function type(text) { await ready(); await page.keyboard.type(text, { delay: 30 }); await frames(3) }
 // A press and its release must each span a frame for the engine to see the key (as smoke-html5.mjs taps).
 async function key(k) { if (k !== 'Escape') await ready(); await page.keyboard.down(k); await frames(2); await page.keyboard.up(k); await frames(2) }
-const last = () => sheets[sheets.length - 1] ?? ''
+// The sheet's state line: focus-ring stops and button rects are logged after it (cursor probes).
+const last = () => sheets.findLast((l) => !/^TM_SHEET (stop|button|focus) /.test(l)) ?? ''
 // The card's boxes from the last TM_SHEET line, and a row's centre given the web's offsets inside it.
-const card = () => { const m = /card=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(last()); return m && { x: +m[1], y: +m[2], w: +m[3], h: +m[4] } }
+const card = () => { const m = /card=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(sheets.findLast((l) => l.includes(' card=')) ?? ''); return m && { x: +m[1], y: +m[2], w: +m[3], h: +m[4] } }
 let passed = true
 function check(ok, line) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); passed = ok && passed }
 async function shot(name) { await page.waitForTimeout(300); await page.screenshot({ path: `${out}/${name}.png` }) }
+// Ink pixels in the top strip of the current card (its title, dark or pink): 0 when the labels are not drawn.
+// The cream card is green 230+; title ink, dark brown or the web's pink, is well below it.
+async function titleInk() {
+  const c = card()
+  if (!c) return -1
+  const clip = { x: c.x + 16, y: c.y + 10, width: c.w - 32, height: Math.min(60, c.h / 3) }
+  const { data, info } = await sharp(await page.screenshot({ clip, scale: 'css' })).raw().toBuffer({ resolveWithObject: true })
+  let n = 0
+  for (let i = 0; i < data.length; i += info.channels) if (data[i + 1] < 170) n++
+  return n
+}
 async function openRow(y) { await tap(358, 32); await page.waitForTimeout(300); await tap(250, y) }
 
 // Settings panel open.
@@ -126,6 +139,7 @@ await openRow(129.5)
 await page.waitForTimeout(800)
 check(/TM_SHEET account sign-in/.test(last()), `the account row opens the sign-in card: ${last()}`)
 await shot('account-guest')
+{ const n = await titleInk(); check(n > 40, `the sign-in card's title is drawn: ${n} ink px`) }
 // Walk alone sits on the sign-in card (presence's save, the same switch the chat panel shows).
 await tap(195, 182.8)
 check(probes.includes('TM_WALK on'), `Walk alone turns on: ${probes.join(' ')}`)
@@ -195,6 +209,7 @@ await openRow(177.5)
 await page.waitForTimeout(500)
 check(sheets.some((l) => /TM_SHEET bug editing/.test(l)), `the bug row opens the report: ${sheets.filter((l) => l.includes('bug')).join(' | ')}`)
 await shot('bug')
+{ const n = await titleInk(); check(n > 40, `the bug card's title is drawn: ${n} ink px`) }
 await type('The door will not open'); await key('Tab'); await type('@visitor')
 await shot('bug-typed')
 await key('Enter') // from the contact field Enter sends (in the message it is a new line)
@@ -205,6 +220,7 @@ check(sent && sent.message === 'The door will not open' && sent.contact === '@vi
   `the report carries message, contact and context: ${bug?.body}`)
 check(/TM_SHEET bug sent/.test(last()), `the card thanks the visitor: ${last()}`)
 await shot('bug-sent')
+{ const n = await titleInk(); check(n > 40, `the thank-you card's title is drawn: ${n} ink px`) }
 await key('Escape')
 
 // The signed-out house button (HomeSignIn.tsx): the full guest home page, its Open account, and the
@@ -213,6 +229,7 @@ const before = homePosts
 await tap(309, 32)
 await page.waitForTimeout(900)
 await shot('home-signin')
+{ const n = await titleInk(); check(n > 40, `the guest home page's title is drawn: ${n} ink px`) }
 check(homePosts === before + 1 && sheets.some((l) => /TM_SHEET open home/.test(l)), `the signed-out house opens the guest home page: posts ${homePosts}, ${probes.filter((p) => p.startsWith('TM_HOME')).join(' ')} | ${last()}`)
 const hm = sheets.findLast((l) => /TM_SHEET button 1 open_account/.test(l)).match(/open_account ([\d.]+),([\d.]+)/).slice(1).map(Number)
 await tap(hm[0], hm[1])

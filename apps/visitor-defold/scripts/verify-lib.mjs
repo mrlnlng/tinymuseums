@@ -24,6 +24,15 @@ export async function routeDefold(ctx, bundle, log = []) {
       return await route.fulfill({ response: r, headers: { ...r.headers(), 'access-control-allow-origin': '*' } })
     } catch { return route.abort().catch(() => {}) }
   })
+  // A page opened at a museum address gets the bundle with lab-route's <base>, so the template routes it
+  // like the real player (its assets and API stay under /__defold). Other requests to /museum (the hall's
+  // RSC read of the web doors) still reach the dev server.
+  let page = null
+  await ctx.route(/^http:\/\/localhost:3000\/museum(\/|\?|$)/, async (route) => {
+    if (!route.request().isNavigationRequest()) return route.fallback()
+    page ??= (await readFile(join(root, 'index.html'), 'utf8')).replace('<head>', '<head>\n\t<base href="/__defold/">')
+    return route.fulfill({ status: 200, contentType: 'text/html', body: page })
+  })
   await ctx.route('**/__defold**', async (route) => {
     const u = new URL(route.request().url())
     let path = decodeURIComponent(u.pathname.replace(/^\/__defold/, ''))
@@ -36,7 +45,7 @@ export async function routeDefold(ctx, bundle, log = []) {
     catch { return route.fulfill({ status: 404, body: '' }) }
   })
 }
-export async function open(b, side, vp = 'd1080', { bundle = 'html5-hooks', settle = 12000, path, init, ctx: extra = {} } = {}) {
+export async function open(b, side, vp = 'd1080', { bundle = 'html5-hooks', settle = 12000, path, museum = false, init, ctx: extra = {} } = {}) {
   const ctx = await b.newContext({ ...VP[vp], ...extra })
   const lines = [], api = []
   if (side === 'defold') await routeDefold(ctx, bundle, api)
@@ -47,7 +56,7 @@ export async function open(b, side, vp = 'd1080', { bundle = 'html5-hooks', sett
   const P = { side, vp, ctx, page, lines, api, cam: 0 }
   page.on('console', (m) => { const t = m.text(); lines.push([Date.now(), t]); const c = /TM_STATS .* camera=(-?[\d.]+)/.exec(t); if (c) P.cam = Number(c[1]) })
   page.on('pageerror', (e) => lines.push([Date.now(), 'pageerror ' + e]))
-  await page.goto(side === 'web' ? WEB + (path ?? '/museum') : WEB + '/__defold/?tm=1', { waitUntil: 'domcontentloaded', timeout: 120000 })
+  await page.goto(side === 'web' ? WEB + (path ?? '/museum') : WEB + (museum ? '/museum?tm=1' : '/__defold/?tm=1'), { waitUntil: 'domcontentloaded', timeout: 120000 })
   await page.waitForTimeout(settle)
   const { width: W, height: H } = VP[vp].viewport
   P.W = W; P.H = H

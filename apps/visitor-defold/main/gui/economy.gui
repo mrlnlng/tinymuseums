@@ -12,5 +12,9 @@ textures {
   texture: "/main/gui/economy.atlas"
 }
 material: "/main/materials/gui_over.material"
+materials {
+  name: "over_text"
+  material: "/main/materials/gui_over_text.material"
+}
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 64

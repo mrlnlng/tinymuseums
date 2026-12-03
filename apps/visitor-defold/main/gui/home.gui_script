@@ -138,12 +138,12 @@ function update(self, dt)
 end
 
 -- A full-screen close-up covers the interface (hud.gui_script passes "cover" on). As with the gear, the
--- pond's panels dim the house under their scrim (dim: drawn below them, no presses of its own) and the
--- atelier's loading curtain keeps it bright above (top); any other cover hides it (H2-36). A phone chat
--- sheet covers the corner buttons too (H2-4/R2-15); hud.gui_script passes "chrome" on for it.
+-- pond's panels dim the house under their scrim (dim: drawn below them, no presses of its own); any other
+-- cover hides it (H2-36), the atelier's loading curtain (top) too: the web shows no house over it. A phone
+-- chat sheet covers the corner buttons too (H2-4/R2-15); hud.gui_script passes "chrome" on for it.
 function on_message(self, message_id, message)
   if message_id == hash("cover") then
-    self.covered = message.on and not message.dim and not message.top
+    self.covered = message.on and not message.dim
     self.dimmed, self.top = message.on and message.dim or false, message.on and message.top or false
     gui.set_render_order(self.top and 6 or self.dimmed and 1 or 2)
     if self.covered or self.dimmed then self.hover = false; Cursor.release("home") end

@@ -179,7 +179,14 @@ async function openDefold(size) {
     const st = await canvasRect(page)
     await page.screenshot({ path: join(out, `${size.id}-defold-${name}.png`), clip: { x: Math.max(0, st.x + m.view.x - 10), y: Math.max(0, st.y + m.view.y - 10), width: 280, height: 190 } })
   }
-  return { page, ctx, lines, camera, walkTo, measure, snap }
+  async function visitorX() {
+    const from = lines.length
+    await page.evaluate(() => { window.__tmHook = 'world' })
+    await page.waitForTimeout(400)
+    const l = lines.slice(from).find((t) => /^TM_WORLD character /.test(t))
+    return l ? Number(/^TM_WORLD character (-?[\d.]+)/.exec(l)[1]) : NaN
+  }
+  return { page, ctx, lines, camera, walkTo, measure, snap, visitorX }
 }
 
 async function openWeb(size) {
@@ -306,6 +313,23 @@ for (const size of SIZES.filter((s) => !only || only.has(s.id))) {
     dHall[x] = await d.measure()
     console.log(`note ${size.id} x${x}: defold camera ${round(cam, 2)} web camera ${round(webHall[x].camera, 2)}; defold pages ${d.lines.filter((l) => l.startsWith('TM_PAGE ')).map((l) => l.slice(8)).join(' | ')}`)
     await d.snap(`hall-x${x}`)
+  }
+  // NEW 7: the heading names the room under the visitor. The walk stops on the camera, and the web's
+  // camera-correction steps can leave the visitor a little off-centre, so put the Defold visitor on the
+  // web's pin before comparing the name: the room cut itself must agree.
+  {
+    const wm = webHall[22], dm = dHall[22]
+    if (wm?.you && dm?.pin) {
+      const dx = (wm.you.x - dm.pin.x) / 5
+      let aligned = dm
+      if (Math.abs(dx) > 0.4) {
+        const x0 = await d.visitorX()
+        await d.page.evaluate((h) => { window.__tmHook = h }, `goto:${x0 + dx}`)
+        await d.page.waitForTimeout(2500)
+        aligned = await d.measure()
+      }
+      check(aligned.here === wm.here, `${size.id} x22: the minimap names the room under the visitor like web (defold ${aligned.here} | web ${wm.here}, pin dx ${round(dx)}px)`)
+    } else check(false, `${size.id} x22: the minimap room name measured`)
   }
   for (const x of [STOPS[0], STOPS[1]]) await compareVisible(`${size.id} x${x}`, dHall[x], webHall[x])
   for (const [label, m] of [[`${size.id} x10`, dHall[10]], [`${size.id} x14`, dHall[14]], [`${size.id} x36`, dHall[36]]]) {

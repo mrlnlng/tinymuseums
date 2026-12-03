@@ -11,6 +11,9 @@ images {
   image: "/assets/hall/door.png"
 }
 images {
+  image: "/assets/hall/gallery-door.png"
+}
+images {
   image: "/assets/hall/hall-christmas-tree.png"
 }
 images {

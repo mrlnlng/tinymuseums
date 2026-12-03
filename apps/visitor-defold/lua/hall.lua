@@ -36,7 +36,9 @@ local function sign(items, key, x, y, w, h, z)
 end
 -- door-art.ts doorArtUrl: forest -> pond/forest-door, front -> the entrance door, else the gallery door.
 local DOOR_ART = { forest = { "pond-forest-door", 1169 / 1740 }, front = { nil, 633 / 858 } }
-local GALLERY_DOOR_ART = { "gallery-door", 1112 / 1590 }
+-- The lobby arch is fixed scenery: draw it from the hall atlas, not a runtime-streamed texture, so a
+-- pooled sprite or a late texture upload can never leave it turned or mirrored.
+local GALLERY_DOOR_ART = { false, 1112 / 1590 }
 
 -- coin.ts createHiddenCoin + config.ts coin: peeking out from behind one painting's frame, or from behind
 -- the pedestal after it. margin: the frame's unpainted edge (left, right) as a share of the wall's width.
@@ -283,7 +285,9 @@ function M:build()
       items[#items + 1] = { key = "d" .. i, name = "door-" .. (d.id or i), x = d.x, y = y, w = w, h = h, z = z,
         interactive = not guided, mask = false, to = d.to, remote = "pieces/scenery-" .. art[1] }
     else
-      items[#items + 1] = { key = "d" .. i, name = "door", x = d.x, y = y, w = w, h = h, z = z, interactive = not guided, mask = false, to = d.to }
+      -- false: the gallery arch from hall.atlas; nil: the front door from hall.atlas.
+      local name = art[1] == false and "gallery-door" or "door"
+      items[#items + 1] = { key = "d" .. i, name = name, x = d.x, y = y, w = w, h = h, z = z, interactive = not guided, mask = false, to = d.to }
     end
     if guided then
       local spot = GuideTalk.spot(d, w)

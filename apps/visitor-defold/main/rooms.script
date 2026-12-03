@@ -58,8 +58,10 @@ local function step(self)
     return step(self)
   end
   self.busy, self.target = true, want
-  -- The room this trip leaves, for the door the visitor arrives by (Route.arrival).
-  want.left = self.room
+  -- The room this trip leaves, for the door the visitor arrives by (Route.arrival). A leave is the
+  -- false sentinel (Session.leave posts an empty request), not a place: it carries no door, and
+  -- indexing it here used to abort the message and leave the controller busy forever.
+  if want then want.left = self.room end
   if not self.room then return go_to(self, want) end
   -- Leaving a room: the HUD's dip covers it first; the next room's arrival lifts it (floor-transition.ts).
   -- The swap waits for the HUD to say the dip is fully dark (H2-7); the timer is only a fallback.

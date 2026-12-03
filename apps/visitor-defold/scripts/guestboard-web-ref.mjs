@@ -7,7 +7,7 @@ import { guestNotes } from './fixture-hall.mjs'
 
 const out = process.argv[2] ?? 'out/guestboard-web'
 mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 })
 await page.route('**/api/guestboard*', (route) => route.fulfill({ json: guestNotes() }))
 await page.goto(process.env.URL ?? 'http://localhost:3000/museum', { waitUntil: 'load' })

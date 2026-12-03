@@ -151,7 +151,7 @@ const notOnDisk = (url) => {
   return m !== null && !judged(m[1])
 }
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 let page, errors, picks, taps, art, artFail, outfits, rigs, viewer, npcs, sheets
 const boots = []
 let expect404 = false

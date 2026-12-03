@@ -12,7 +12,7 @@ const out = process.argv[2] ?? join(app, 'out/room-web')
 mkdirSync(out, { recursive: true })
 const closet = JSON.parse(readFileSync(join(app, 'scripts/fixture-rooms.json'), 'utf8')).closet
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const wallet = { isMember: true, balance: 120, items: ['prop:armchair', 'prop:round-table', 'prop:mug', 'prop:plant', 'prop:painting'], bait: {}, today: null }
 const page = await openRoomPage(browser, wallet)
 

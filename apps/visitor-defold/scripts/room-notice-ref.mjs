@@ -19,7 +19,7 @@ const SCENES = {
 }
 const PARTS = ['.hall-error', '.hall-error a', '.room-arrival-plaque']
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const page = await openRoomPage(browser, { isMember: true, balance: 0, items: [], bait: {}, today: null }, '#3a2418')
 const boxes = {}
 for (const [name, html] of Object.entries(SCENES)) {

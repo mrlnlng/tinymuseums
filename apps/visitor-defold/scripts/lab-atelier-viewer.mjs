@@ -78,7 +78,7 @@ await new Promise((ok) => wss.on('listening', ok))
 const WS_URL = `ws://127.0.0.1:${wss.address().port}`
 wss.on('connection', (ws) => { ws.on('error', () => {}); ws.send(JSON.stringify({ t: 'welcome', pid: 'lab-peer', peers: [], holds: {} })) })
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
+const browser = await chromium.launch({ args: [...(process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required'] })
 
 async function openPage(vp, side) {
   const ctx = await browser.newContext({ ...VP[vp], reducedMotion: 'no-preference' })

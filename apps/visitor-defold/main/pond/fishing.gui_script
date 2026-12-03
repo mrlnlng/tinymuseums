@@ -42,9 +42,8 @@ local ANGLER = {
   bruce = { aspect = 1740 / 2162, sprite = 2162 / 1912, feet = (2162 - 100) / 2162,
     paw = { (1386 + 36) / 1740, (1490 - 100) / 2162 }, hat = { (218 + 36) / 1740, (250 - 100) / 2162, 1133 / 1740 } },
 }
--- pondview's rod helper grips the baked bunny paw; a square world keeps its frame at the rig's own
--- aspect, and layout_tackle then moves the rod to the visitor's paw for the other bodies.
-local RIG_WORLD = { w = 1, h = 1 }
+-- pondview's rod helper grips the baked bunny paw in the real world's aspect; layout_tackle then moves
+-- the rod to the visitor's own paw, all in world fractions.
 -- The Angler.tsx frame in CSS pixels (height x rig.aspect), and its hat attachment.
 local function angler_frame(b, kind)
   local spec = ANGLER[kind] or ANGLER.bunny
@@ -1375,18 +1374,24 @@ local function layout_tackle(self)
   end
   local tension = s.reel and s.reel.tension or 0
   local lean = V.rod_angle(s.phase, s.power, s.phase == "flying" and math.min(1, s.elapsed / G.FLIGHT_SECONDS) or 0, tension)
-  local rod = V.rod(lean, RIG_WORLD)
-  -- V.rod grips the bunny paw; move the rod to the visitor's own rig paw for cat/otter/Bruce.
+  local rod = V.rod(lean, w)
+  -- V.rod grips the baked bunny paw; move the rod to the visitor's own rig paw. The frame is CSS px,
+  -- so convert both points to world fractions before subtracting (mixing them put non-bunny rods
+  -- thousands of pixels off screen).
   local kind = (self.look and self.look.kind) or "bunny"
-  if kind ~= "bunny" then
-    local af, spec = angler_frame(V.box(w, V.bunny_box()), kind)
-    local cpx = (af.x + af.w * spec.paw[1]) * V.STAGE.w
-    local cpy = (af.y + af.h * spec.paw[2]) * V.STAGE.h
-    local bpx, bpy = V.paw(RIG_WORLD)
-    local dx, dy = (cpx - bpx) / V.STAGE.w, (cpy - bpy) / V.STAGE.h
-    rod.x, rod.y, rod.tip.x, rod.tip.y = rod.x + dx, rod.y + dy, rod.tip.x + dx, rod.tip.y + dy
-  end
+  local af, spec = angler_frame(V.box(w, V.bunny_box()), kind)
+  local tx = (af.x + af.w * spec.paw[1] - w.x) / w.w
+  local ty = (af.y + af.h * spec.paw[2] - w.y) / w.h
+  local bx, by = V.paw(w)
+  local dx, dy = tx - bx / V.STAGE.w, ty - by / V.STAGE.h
+  rod.x, rod.y, rod.tip.x, rod.tip.y = rod.x + dx, rod.y + dy, rod.tip.x + dx, rod.tip.y + dy
   local px, py = V.point(w, { x = rod.x + rod.pivot.x * rod.w, y = rod.y + rod.pivot.y * rod.h })
+  if Session.hooks and self.clock - (self.tackle_probe_at or -1) >= 0.5 then
+    self.tackle_probe_at = self.clock
+    local paw_x, paw_y = af.x + af.w * spec.paw[1], af.y + af.h * spec.paw[2]
+    probe(("TM_FISH tackle kind=%s paw=%.2f,%.2f grip=%.2f,%.2f dx=%.2f dy=%.2f"):format(
+      kind, paw_x, paw_y, px, py, px - paw_x, py - paw_y))
+  end
   local rw, rh = rod.w * w.w, rod.h * w.h
   gui.set_position(self.rod_pivot, vmath.vector3(self.ox + px * self.scale, self.oy + (self.H - py) * self.scale, 0))
   gui.set_size(self.rod_pivot, vmath.vector3(1, 1, 0))
@@ -1439,6 +1444,14 @@ local function layout_tackle(self)
     place(self, self.bang, { x = rx - 17 * pulse, y = ry - 17 * pulse, w = 34 * pulse, h = 34 * pulse })
     put_text(self, self.bang_mark, "!", rx, ry + 3, 30)
   end
+end
+
+-- How many of the confetti nodes are actually drawn this frame (the probe used to report the prepared
+-- count, which stayed 26 even when nothing was shown).
+local function confetti_visible(self)
+  local n = 0
+  for _, c in ipairs(self.confetti) do if gui.is_enabled(c.n) then n = n + 1 end end
+  return n
 end
 
 -- The reveal card (RevealCard.tsx), measured at 390x844: 12 px in from each side, its parts stacked from the
@@ -1556,13 +1569,16 @@ local function layout_card(self)
     end
   end
   put_text(self, self.catch_size, ("%.1f cm"):format(v.size_cm), W / 2, Y(size_y) + 9.4, 15)
+  self.crown_rect = nil
   if v.trophy then
     local tw = width_of(self, self.catch_size)
-    place_art(self, self.crown, "catch-sunken-crown", W / 2 + tw / 2 + 9, Y(size_y) + 9.4, 12, 16)
+    local cw = place_art(self, self.crown, "catch-sunken-crown", W / 2 + tw / 2 + 9, Y(size_y) + 9.4, 12, 16)
+    self.crown_rect = { x = W / 2 + tw / 2 + 9 - cw / 2, y = Y(size_y) + 9.4 - 6, w = cw, h = 12 }
     gui.set_color(self.crown, rgb(0xc99528))
   end
   show(self.crown, v.trophy and true or false)
   local variant_row = T.VARIANT_BY_ID[v.variant]
+  self.variant_rect = nil
   if variant_row and v.variant ~= "normal" then
     local label = variant_row.label:upper()
     put_text(self, self.variant, label, 0, 0, 11)
@@ -1578,6 +1594,7 @@ local function layout_card(self)
       or v.variant == "moonlit" and rgb(0x3b5596) or rgb(0x713b9c)
     gui.set_color(self.variant_pill, colour); gui.set_color(self.variant, ink)
     place_round(self, self.variant_pill, pill, 10)
+    self.variant_rect = pill
     put_text(self, self.variant, label, pill.x + vw / 2, pill.y + 10, 11)
     show(self.variant_pill, true); show(self.variant, true)
     put_text(self, self.catch_name, art.name, x + nw / 2, Y(name_y) + 19, 32)
@@ -1722,20 +1739,27 @@ local function layout_card(self)
       end
     end
   end
+  local ar = self.reveal_art_rect or { x = 0, y = 0, w = 0, h = 0 }
+  local pr = self.variant_rect or { x = 0, y = 0, w = 0, h = 0 }
+  local cr = self.crown_rect or { x = 0, y = 0, w = 0, h = 0 }
+  local pc, cc = gui.get_color(self.variant_pill), gui.get_color(self.crown)
+  -- The probes report the nodes' actual enabled state and colour, plus the screen rects, so the lab checks
+  -- what is drawn rather than the catch's fields (M1). Confetti is the count enabled this frame.
   if Session.hooks and self.settled and not self.settled_probed then
     self.settled_probed = true
-    probe(("TM_FISH reveal_settled pop=%.3f fish=%.1f,%.1f,%.1f,%.1f"):format(self.card_pop_scale,
-      (self.reveal_art_rect or {}).x or 0, (self.reveal_art_rect or {}).y or 0,
-      (self.reveal_art_rect or {}).w or 0, (self.reveal_art_rect or {}).h or 0))
+    probe(("TM_FISH reveal_settled pop=%.3f fish=%.1f,%.1f,%.1f,%.1f premium=%s crown=%s confetti=%d gold=%s gold_alpha=%.3f pill=%.1f,%.1f,%.1f,%.1f crown_rect=%.1f,%.1f,%.1f,%.1f pill_colour=%.3f,%.3f,%.3f crown_colour=%.3f,%.3f,%.3f"):format(
+      self.card_pop_scale, ar.x, ar.y, ar.w, ar.h,
+      tostring(gui.is_enabled(self.variant_pill) and gui.is_enabled(self.variant)), tostring(gui.is_enabled(self.crown)),
+      confetti_visible(self), tostring(gui.is_enabled(self.gold_art)), gui.get_color(self.gold_art).w,
+      pr.x, pr.y, pr.w, pr.h, cr.x, cr.y, cr.w, cr.h, pc.x, pc.y, pc.z, cc.x, cc.y, cc.z))
   end
   if Session.hooks and self.reveal_probed ~= v then
     self.reveal_probed = v
-    local vr = T.VARIANT_BY_ID[v.variant]
-    local ar = self.reveal_art_rect or { x = 0, y = 0, w = 0, h = 0 }
-    probe(("TM_FISH reveal_ui %s variant=%s gold=%s premium=%s crown=%s confetti=%d card=%.1f,%.1f,%.1f,%.1f pop=%.3f fish=%.1f,%.1f,%.1f,%.1f"):format(
-      tostring(v.id or "?"), tostring(v.variant), tostring(gui.is_enabled(self.gold_art)), tostring(vr ~= nil and v.variant ~= "normal"),
-      tostring(v.trophy == true), v.tier == "legendary" and #self.confetti or 0, cx, cy, cw, ch, self.card_pop_scale,
-      ar.x, ar.y, ar.w, ar.h))
+    probe(("TM_FISH reveal_ui %s variant=%s gold=%s premium=%s crown=%s confetti=%d card=%.1f,%.1f,%.1f,%.1f pop=%.3f fish=%.1f,%.1f,%.1f,%.1f gold_alpha=%.3f pill=%.1f,%.1f,%.1f,%.1f crown_rect=%.1f,%.1f,%.1f,%.1f pill_colour=%.3f,%.3f,%.3f crown_colour=%.3f,%.3f,%.3f"):format(
+      tostring(v.id or "?"), tostring(v.variant), tostring(gui.is_enabled(self.gold_art)),
+      tostring(gui.is_enabled(self.variant_pill) and gui.is_enabled(self.variant)), tostring(gui.is_enabled(self.crown)),
+      confetti_visible(self), cx, cy, cw, ch, self.card_pop_scale, ar.x, ar.y, ar.w, ar.h,
+      gui.get_color(self.gold_art).w, pr.x, pr.y, pr.w, pr.h, cr.x, cr.y, cr.w, cr.h, pc.x, pc.y, pc.z, cc.x, cc.y, cc.z))
   end
 end
 
@@ -2165,17 +2189,22 @@ local function press(self)
   if self.unavailable then return self.close_view() end
   local s = self.s
   if Session.hooks then
-    probe(("TM_FISH press %s tap=%s held=%s stage=%s"):format(s.phase, tostring(self.tap_cast),
-      tostring(self.holding), tostring(self.stage)))
+    probe(("TM_FISH press %s tap=%s held=%s stage=%s lost=%.3f"):format(s.phase, tostring(self.tap_cast),
+      tostring(self.holding), tostring(self.stage), self.clock - (self.lost_at or self.clock)))
   end
   if s.phase == "reveal" or s.phase == "landing" then return end
   if net_mode(self) then return scoop(self) end
   if s.phase == "idle" then return begin_charge(self) end
   if s.phase == "charging" then if self.tap_cast then release_charge(self) end return end
   if s.phase == "lost" then
-    -- The lost animation is still playing. A tap now is the late hook tap (or a stray one), not a new
-    -- cast: starting a charge here let its release cast a second fish, and the reveal then swallowed the
-    -- taps meant to begin the next cast. The view resets itself at lost + 1.9 s (P2-3).
+    -- FishingView.tsx: a press within RECAST_GUARD_MS (350 ms) of the loss is ignored; after that it
+    -- clears the lost state and starts charging. The press's own release must not cast the second fish
+    -- that caused the earlier P2-3 flake, so the new charge waits for the next tap (tap_cast).
+    if self.clock - (self.lost_at or 0) < 0.35 then return end
+    self.notice_until = 0
+    reset_idle(self)
+    begin_charge(self)
+    if self.s.phase == "charging" then self.tap_cast = true end
     return
   end
   if s.phase == "waiting" or s.phase == "bite" then

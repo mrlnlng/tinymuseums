@@ -161,6 +161,13 @@ for (const [vp, opt] of Object.entries(VPS)) {
     await page.waitForTimeout(120)
   }
   const tap = async (x, y) => { await down(x, y); await up(x, y) }
+  // A shorter real tap for the lost-phase timing checks: the press is sampled, but the post-release
+  // frames are skipped so the 0.6 s tap lands before the 1.9 s auto-reset on a loaded host.
+  const quickTap = async (x, y) => {
+    if (isTouch) { await touch('touchStart', x, y); await frames(1); await page.waitForTimeout(70); await touch('touchEnd', x, y) }
+    else { await page.mouse.move(x, y); await page.mouse.down(); await frames(1); await page.waitForTimeout(70); await page.mouse.up() }
+    await page.waitForTimeout(120)
+  }
   lookKind = vp === 'se' ? 'cat' : vp === 'ph' ? 'otter' : 'bunny'
   lookDress = null
   lostDelay = 0
@@ -228,6 +235,50 @@ for (const [vp, opt] of Object.entries(VPS)) {
     check(lum(sPx) < lum(cPx) - 12, `${vp}: the angler's floor shadow is drawn (shadow luma ${lum(sPx).toFixed(1)} vs grass ${lum(cPx).toFixed(1)})`)
   }
 
+  // FishingView.tsx RECAST_GUARD_MS: a press within 350 ms of a loss is ignored; after that it resets
+  // to idle and starts charging, and that press's own release must not cast a second fish.
+  lostDelay = 0
+  {
+    const lrFrom = lines.length
+    await page.waitForTimeout(300)
+    await tap(W / 2, H * 0.45)
+    check(await waitLine((l) => l.startsWith('TM_FISH phase charging'), 5000, lrFrom), `${vp}: recast check: the first tap starts the meter`)
+    await page.waitForTimeout(150)
+    await tap(W / 2, H * 0.45)
+    check(await waitLine('TM_FISH cast ', 8000, lrFrom), `${vp}: recast check: the second tap casts`)
+    check(await waitLine('TM_FISH armed', 12000, lrFrom), `${vp}: recast check: the cast is armed`)
+    const lrBite = await waitLine((l) => l === 'TM_FISH bite' || l.startsWith('TM_FISH lost'), 20000, lrFrom)
+    check(lrBite === 'TM_FISH bite', `${vp}: recast check: the cast bites (${lrBite})`)
+    const lrLost = await waitLine('TM_FISH lost', 12000, lrFrom)
+    check(Boolean(lrLost), `${vp}: recast check: the bite is missed (${lrLost})`)
+    await page.waitForTimeout(100)
+    const earlyFrom = lines.length
+    await quickTap(W / 2, H * 0.45)
+    const earlyPress = lines.slice(earlyFrom).find((l) => /^TM_FISH press lost/.test(l))
+    const earlyAge = Number(/lost=([\d.]+)/.exec(earlyPress ?? '')?.[1] ?? 99)
+    check(Boolean(earlyPress) && earlyAge < 0.35,
+      `${vp}: recast check: the 0.15 s tap is inside the 350 ms guard (age=${earlyAge.toFixed(3)})`)
+    check(!lines.slice(earlyFrom).some((l) => l.startsWith('TM_FISH phase charging')),
+      `${vp}: recast check: a tap at 0.15 s after the loss does nothing`)
+    const lateFrom = lines.length
+    await quickTap(W / 2, H * 0.45)
+    check(await waitLine('TM_FISH phase charging', 3000, lateFrom),
+      `${vp}: recast check: a tap at 0.6 s after the loss starts the meter`)
+    const latePress = lines.slice(lateFrom).find((l) => /^TM_FISH press lost/.test(l))
+    const lateAge = Number(/lost=([\d.]+)/.exec(latePress ?? '')?.[1] ?? 0)
+    check(Boolean(latePress) && lateAge >= 0.35,
+      `${vp}: recast check: the 0.6 s tap is past the 350 ms guard (age=${lateAge.toFixed(3)})`)
+    await page.waitForTimeout(500)
+    check(!lines.slice(lateFrom).some((l) => l.startsWith('TM_FISH cast ')),
+      `${vp}: recast check: releasing that tap does not cast a second fish`)
+    await page.keyboard.down('Escape'); await page.waitForTimeout(180); await page.keyboard.up('Escape')
+    await waitLine('TM_FISH closed', 10000)
+    await page.evaluate(() => { window.__tmPond = 'spot 1' })
+    check(await waitLine('TM_FISH open', 20000), `${vp}: recast check: the view reopens`)
+    lines.length = 0
+    await page.waitForTimeout(800)
+  }
+
   // P2-3: a single real tap after a missed bite starts the next cast. The fixture answers the lost
   // report slowly (3.5 s), so a request still in flight must not swallow the tap once the view is idle.
   lostDelay = 3500
@@ -277,30 +328,58 @@ for (const [vp, opt] of Object.entries(VPS)) {
   const reveal = await waitLine('TM_FISH reveal blobfish golden', 45000)
   check(Boolean(reveal), `${vp}: the golden catch is revealed (${reveal})`)
   await page.waitForTimeout(80)
-  const ui = latest(/TM_FISH reveal_ui \S+ variant=(\w+) gold=(\w+) premium=(\w+) crown=(\w+) confetti=(\d+) card=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) pop=([\d.]+) fish=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/)
+  const ui = latest(/TM_FISH reveal_ui \S+ variant=(\w+) gold=(\w+) premium=(\w+) crown=(\w+) confetti=(\d+) card=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) pop=([\d.]+) fish=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) gold_alpha=([\d.]+) pill=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) crown_rect=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/)
   check(Boolean(ui), `${vp}: the reveal UI probe is present`)
   let lastFish = null
   if (ui) {
-    const [, variant, gold, premium, crown, confetti, cx, cy, cw, ch, pop, fx, fy, fw, fh] = ui
+    const [, variant, gold, premium, crown, confetti, cx, cy, cw, ch, pop, fx, fy, fw, fh, goldAlpha, pillX, pillY, pillW, pillH, crownX, crownY, crownW, crownH] = ui
     check(variant === 'golden', `${vp}: the reveal carries variant=golden (${variant})`)
-    check(gold === 'true', `${vp}: the golden overlay node is enabled`)
-    check(premium === 'true', `${vp}: the Premium pill is shown`)
-    check(crown === 'true', `${vp}: the trophy crown is shown`)
-    check(Number(confetti) === 26, `${vp}: 26 confetti pieces are prepared (${confetti})`)
+    check(gold === 'true' && Number(goldAlpha) > 0.5, `${vp}: the golden overlay node is drawn (enabled=${gold}, alpha=${goldAlpha})`)
+    check(premium === 'true', `${vp}: the Premium pill node is drawn`)
+    check(crown === 'true', `${vp}: the trophy crown node is drawn`)
     check(Number(pop) < 0.9, `${vp}: the card scales in (pop=${pop})`)
     lastFish = { x: +fx + +fw * 0.2, y: +fy + +fh * 0.25, w: +fw * 0.6, h: +fh * 0.5 }
     await shot('reveal')
     const px = await sample(join(out, `reveal-${vp}.png`), lastFish)
-    check(px.g > 105 && px.b < 105, `${vp}: the fish body is golden, not pink (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)}; gold pixels ${px.gold})`)
+    check(px.g > 105 && px.g > px.b + 40, `${vp}: the fish body is golden, not pink (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)}; gold pixels ${px.gold})`)
   }
   const settled = await waitLine('TM_FISH reveal_settled', 15000)
   check(Boolean(settled), `${vp}: the card settles (${settled})`)
   if (settled) check(/pop=([\d.]+)/.exec(settled)?.[1] === '1.000', `${vp}: the settled card is full size`)
+  if (settled) {
+    // At settle every confetti delay has elapsed: only drawn (enabled) pieces count here.
+    check(/premium=true/.test(settled) && /crown=true/.test(settled), `${vp}: the settled card still draws the pill and crown`)
+    check(Number(/gold_alpha=([\d.]+)/.exec(settled)?.[1]) > 0.5, `${vp}: the settled card still draws the gold overlay`)
+    const pillC = /pill_colour=([\d.]+),([\d.]+),([\d.]+)/.exec(settled)
+    check(pillC && +pillC[1] > 0.9 && +pillC[2] > 0.8 && +pillC[3] > 0.5 && +pillC[3] < 0.8,
+      `${vp}: the Premium pill has the golden variant colour (${pillC?.slice(1).join(',')})`)
+    const crownC = /crown_colour=([\d.]+),([\d.]+),([\d.]+)/.exec(settled)
+    check(crownC && +crownC[1] > 0.7 && +crownC[2] > 0.5 && +crownC[3] < 0.3,
+      `${vp}: the crown has the gold tint (${crownC?.slice(1).join(',')})`)
+    check(/confetti=(\d+)/.exec(settled)?.[1] === '26', `${vp}: 26 confetti pieces are drawn (${/confetti=(\d+)/.exec(settled)?.[1]})`)
+  }
   await page.waitForTimeout(1500)
   await shot('reveal-settled')
   if (lastFish) {
     const px = await sample(join(out, `reveal-settled-${vp}.png`), lastFish)
-    check(px.g > 105 && px.b < 105, `${vp}: the settled fish is still golden (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
+    check(px.g > 105 && px.g > px.b + 40, `${vp}: the settled fish is still golden (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
+  }
+  if (settled) {
+    // At settle the card is full size, so the probe's rects are exactly what the card draws.
+    const pm = /pill=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/.exec(settled)
+    const cm = /crown_rect=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/.exec(settled)
+    if (pm) {
+      const px = await sample(join(out, `reveal-settled-${vp}.png`), { x: +pm[1], y: +pm[2], w: +pm[3], h: +pm[4] })
+      check(px.r > px.b + 25 && px.g > px.b + 10,
+        `${vp}: the golden Premium pill is drawn (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
+    } else check(false, `${vp}: the Premium pill rect is reported`)
+    if (cm) {
+      // The crown art is dark gold tinted by gui.set_color; the card behind it is cream (r~255), so a
+      // missing crown leaves only near-white pixels in the rect.
+      const px = await sample(join(out, `reveal-settled-${vp}.png`), { x: +cm[1], y: +cm[2], w: +cm[3], h: +cm[4] })
+      check(px.r < 245 && px.r > 50 && px.r > px.b + 15 && px.g > px.b + 5,
+        `${vp}: the trophy crown is drawn (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
+    } else check(false, `${vp}: the crown rect is reported`)
   }
 
   // P2-9: an otter's equipped costume, bow and top are drawn over the baked angler at this size. The same
@@ -354,6 +433,30 @@ for (const [vp, opt] of Object.entries(VPS)) {
     const px = await sample(shotFile, { x: bow.x, y: bow.y, w: bow.w, h: bow.h })
     check(px.gold >= 5, `${vp}: the flower-crown bow is drawn (gold pixels ${px.gold}, mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
   } else check(false, `${vp}: the flower-crown bow rect is reported`)
+
+  // H1/H2: the rod grip is on the angler's own paw for every body, not just the bunny. The probe's
+  // paw/grip are both CSS px; the check allows 2 px for the rounded art.
+  for (const rodKind of ['bunny', 'cat', 'otter', 'bruce']) {
+    lookKind = rodKind
+    lookDress = null
+    const reloadFrom = lines.length
+    await page.reload()
+    check(await waitLine('TM_ROOM enter hall', 40000, reloadFrom), `${vp}/${rodKind}: the hall reloads for the rod check`)
+    lines.length = 0
+    await page.evaluate(() => { window.__tmRoom = 'pond' })
+    check(await waitLine('TM_POND loaded', 40000), `${vp}/${rodKind}: the pond reloads for the rod check`)
+    await page.waitForTimeout(1000)
+    await page.evaluate(() => { window.__tmPond = 'spot 1' })
+    check(await waitLine('TM_FISH open', 20000), `${vp}/${rodKind}: the fishing view opens for the rod check`)
+    const tackle = await waitLine(`TM_FISH tackle kind=${rodKind}`, 15000)
+    check(Boolean(tackle), `${vp}/${rodKind}: the rod grip probe is present`)
+    if (tackle) {
+      const m = /paw=(-?[\d.]+),(-?[\d.]+) grip=(-?[\d.]+),(-?[\d.]+) dx=(-?[\d.]+) dy=(-?[\d.]+)/.exec(tackle)
+      check(Boolean(m) && Math.abs(+m[5]) <= 2 && Math.abs(+m[6]) <= 2,
+        `${vp}/${rodKind}: the rod grip is in the paw (dx=${m?.[5]}, dy=${m?.[6]} px)`)
+    }
+    await shot(`rod-${rodKind}`)
+  }
   await ctx.close()
 }
 await browser.close()

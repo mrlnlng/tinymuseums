@@ -172,7 +172,21 @@ async function castAndHook(label, tries = 3) {
     // start and the first tap must not stand in for the post-lost reset.
     const idleFrom = lines.length
     await page.waitForTimeout(1500)
-    await waitLine((l, i) => i >= idleFrom && l.startsWith('TM_FISH phase idle'), 10000)
+    const idle = await waitLine((l, i) => i >= idleFrom && l.startsWith('TM_FISH phase idle'), 10000)
+    if (!idle) {
+      // A late hook tap may have recast inside the lost animation (the web allows that after 350 ms);
+      // the meter is already charging. Return to a fresh idle view so the single-tap check is still
+      // measured from idle, not from a charge the hook tap already started.
+      console.log('  (lost-phase recast left the meter charging; reopening for a clean single tap)')
+      const closeFrom = lines.length
+      await page.keyboard.down('Escape'); await page.waitForTimeout(180); await page.keyboard.up('Escape')
+      await waitLine((l, i) => i >= closeFrom && l.startsWith('TM_FISH closed'), 10000)
+      const openFrom = lines.length
+      await hook('__tmPond', 'spot 1')
+      await waitLine((l, i) => i >= openFrom && l.startsWith('TM_FISH open'), 20000)
+      await page.waitForTimeout(1200)
+      return castAndHook(null, tries - 1)
+    }
     await page.waitForTimeout(500)
     return castAndHook(null, tries - 1)
   }

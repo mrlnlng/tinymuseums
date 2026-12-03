@@ -5,10 +5,10 @@ images {
   image: "/assets/characters/otter/marlow_apron.png"
 }
 images {
-  image: "/assets/characters/otter/marlow_hat.png"
+  image: "/assets/characters/otter/marlow_rod.png"
 }
 images {
-  image: "/assets/characters/otter/marlow_rod.png"
+  image: "/assets/characters/otter/marlow_hat.png"
 }
 images {
   image: "/assets/pond/angler-otter.png"

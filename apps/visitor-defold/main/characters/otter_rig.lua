@@ -29,21 +29,16 @@ return {
     { node = "costume_gold-cape_cape__under_top", costume = "gold-cape", part = "cape", hides = "", order = 3.4074999999999998, under_of = "costume_gold-cape_cape" },
     { node = "costume_tutu__skirt__under_top", costume = "tutu", part = "skirt", hides = "", order = 3.4059999999999997, under_of = "costume_tutu__skirt" },
     { node = "costume_tutu__top__under_top", costume = "tutu", part = "top", hides = "", order = 3.405, under_of = "costume_tutu__top" },
-    -- Marlow's shopkeeper outfit (pond/shopkeeper.ts): enabled only for the "marlow" look. The parts'
-    -- orders stay below the under-top rule; the pins themselves draw at order 12 like the chest bow.
     { node = "marlow_apron", costume = "marlow", part = "apron", hides = "", order = 3.1 },
     { node = "marlow_rod", costume = "marlow", part = "rod", hides = "", order = 3.1 },
     { node = "marlow_hat", costume = "marlow", part = "hat", hides = "otter_star", order = 3.1 },
   },
   pins = {
-    { name = "marlow_apron", image = "marlow_apron", bone = "chest", x = -0.041500000357624967, y = 0.07350000023841863, z = -3.6280454840650553e-9, knot = { -0.041500000357624967, 0.07350000023841863, -3.6280454840650553e-9 }, chain = { "chest", "hips", "root" }, q = { 0, 0, 0, 1 }, w = 0.6229999999999929, h = 0.655, order = 12 },
+    { name = "marlow_apron", image = "marlow_apron", bone = "chest", x = -0.041500000357624967, y = 0.07350000023841863, z = -3.6280454840650553e-9, knot = { -0.041500000357624967, 0.07350000023841863, -3.6280454840650553e-9 }, chain = { "chest", "hips", "root" }, q = { 0, 1.0000000000000024, 0, 4.371138828673793e-8 }, w = 0.6229999999999929, h = 0.655, order = 12 },
     { name = "marlow_rod", image = "marlow_rod", bone = "arm_L", x = -0.590894873002676, y = -0.19497704699429788, z = 1.5873414302257204e-8, knot = { -0.590894873002676, -0.19497704699429788, 1.5873414302257204e-8 }, chain = { "arm_L", "chest", "hips", "root" }, q = { -0.9570919871330297, 0.28978425264358665, 1.2855362330530382e-8, -3.892283837639111e-9 }, w = 0.28300021023893174, h = 1.3400001169044637, order = 12 },
     { name = "marlow_hat", image = "marlow_hat", bone = "head", x = 0.021517258178752295, y = 0.7718999893220029, z = 4.213950854523128e-9, knot = { 0.021517258178752295, 0.7718999893220029, 4.213950854523128e-9 }, chain = { "head", "chest", "hips", "root" }, q = { -0.03502312675118476, 0.9993865489959718, -3.4294746110329002e-9, 9.786020636039763e-8 }, w = 1.1330000672715528, h = 0.7430000441154222, order = 12 },
   },
-  -- The fishing view draws the angler as a baked standing frame (assets/pond/angler-<kind>.png), so its
-  -- costume pieces are drawn over it as flat sprites. These are each costume part's rest-pose rectangle
-  -- in the otter's 1640x2180 layer canvas (x/y = centre, rot = the image's turn on screen, positive is
-  -- clockwise), measured from the rig's own vertices and UVs; main/characters/otter.atlas holds the PNGs.
+
   layers = {
     ["costume_blue-cap_bow"] = { image = "blue-cap_bow", x = 831, y = 708, w = 758, h = 532, rot = 0 },
     ["costume_blue-floral_body"] = { image = "blue-floral_body", x = 979, y = 1594.5, w = 1032, h = 785, rot = 0 },

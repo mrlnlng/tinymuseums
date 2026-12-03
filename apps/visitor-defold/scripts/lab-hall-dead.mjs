@@ -35,6 +35,13 @@ for (const vp of SIZES) {
   // Web: the same press on the DOM button, timed to the address changing.
   {
     const P = await open(b, 'web', vp, { settle: 9000 })
+    // The dev server compiles /museum/home on its first request (about 5 s here); a production build is
+    // built ahead, so that wait is the server's, not the web's press. Visit the page once, un-timed, and
+    // come back with a fresh document, letting it hydrate like open()'s settle, so the control times the
+    // press and not the dev server's first compile.
+    await P.page.goto(WEB + '/museum/home', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {})
+    await P.page.goto(WEB + '/museum', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {})
+    await P.page.waitForTimeout(9000)
     const btn = await P.page.$('.chrome-button[aria-label="My room"]')
     check(Boolean(btn), `${vp} web has the house button`)
     if (btn) {

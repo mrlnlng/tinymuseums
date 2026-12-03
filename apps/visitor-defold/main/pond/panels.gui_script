@@ -253,6 +253,7 @@ end
 local function enter_kind(self, kind)
   self.m.kind = kind
   self.scroll = 0
+  self.probed_rects = nil
   if kind == "bounties" and not self.m.bounties.status then load_bounties(self)
   elseif kind == "leaderboard" and not self.m.board.status then load_board(self)
   elseif kind == "fishdex" and not self.m.dex.status then load_dex(self) end
@@ -412,6 +413,16 @@ function update(self, dt)
           probe(("TM_PANEL rect %s %s %.1f %.1f %.1f %.1f"):format(h.id, tostring(h.data or "-"), h.r.x, h.r.y, h.r.w, h.r.h))
         end
       end
+      -- Layout details a screenshot cannot name: the guest journal's inline link and the board's
+      -- divider/pink box (P2-14, P2-15). CSS px, y down.
+      for _, key in ipairs({ "journal_signin", "journal_link", "journal_tail", "board_signin", "board_divider" }) do
+        local r = self.L.meta and self.L.meta[key]
+        if r then probe(("TM_PANEL meta %s %.1f %.1f %.1f %.1f"):format(key, r.x, r.y, r.w, r.h or r.px or 0)) end
+      end
+      if self.L.meta and self.L.meta.footer_y then probe(("TM_PANEL footer %.1f"):format(self.L.meta.footer_y)) end
+      if self.L.card then probe(("TM_PANEL card %.1f %.1f %.1f %.1f"):format(self.L.card.x, self.L.card.y, self.L.card.w, self.L.card.h)) end
+      -- The layout-to-window mapping (CSS px + bottom-left origin -> the screenshot's top-left CSS px).
+      probe(("TM_PANEL screen %.2f %.2f %.4f %.2f %.2f"):format(self.ox, self.oy, self.scale, self.H, self.W))
     end
   end
   focus_stops(self)

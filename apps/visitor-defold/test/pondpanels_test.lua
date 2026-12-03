@@ -197,3 +197,58 @@ test("pondpanels: guests see the sign-in footer and notes", function()
   local G = P.layout(model("bounties", { member = false, bounties = { status = "guest" } }), 390, 844, measure)
   ok(text_op(G, "Sign in to take on today's bounties. Guests can still fish with the free worm."))
 end)
+
+test("pondpanels: the guest journal's Sign in is an inline 14 px link, the wrap returns left", function()
+  local L = P.layout(model("fishdex", { member = false, dex = { status = "guest" } }), 390, 844, measure)
+  local link = text_op(L, "Sign in")
+  ok(link, "the link is drawn")
+  eq(link.px, 14, "web .pond-journal-notice font-size 14")
+  eq(link.pivot, "nw")
+  ok(link.underline, "the link is underlined (ops draws it under the baseline)")
+  ok(text_op(L, "Sign in to keep a fish journal. Guests can fish the pond, but the book stays empty.") == nil,
+    "the old run-together single node is gone")
+  local first = text_op(L, "to keep a fish journal. Guests")
+  ok(first, "the text after the link starts on the link's line")
+  ok(first.x > link.x + link.px, "the first line is pushed past the link")
+  local tail = find(L, function(op) return op.k == "text" and op.s and op.s:find("^can fish") end)
+  ok(tail, "the wrapped remainder is its own node")
+  eq(tail.x, L.meta.journal_signin.x + 12, "the second line is left-aligned, not indented under the link")
+  ok(tail.y > first.y, "and sits on the next line")
+  eq(L.meta.journal_link.px, 14)
+end)
+
+test("pondpanels: the guest board's rule is light pink, its divider dashed, its box clear of the footer", function()
+  local L = P.layout(model("leaderboard", { member = false, board = { board = "biggest", period = "week", status = "ready", data = { rows = {} } } }),
+    390, 844, measure)
+  local bar = find(L, function(op) return op.k == "box" and op.r.w == 3 and op.r.h == L.meta.board_signin.h end)
+  ok(bar, "the pink rule is drawn")
+  eq(P.round(bar.color[1] * 255), 0xf9); eq(P.round(bar.color[2] * 255), 0x8a); eq(P.round(bar.color[3] * 255), 0xab,
+    "border-left uses var(--pink-deep) #f98aab, not the deep crimson")
+  local dashes = 0
+  for _, op in ipairs(L.ops) do
+    if op.k == "box" and op.r.h == 2 and op.r.y == L.meta.board_divider.y then dashes = dashes + 1 end
+  end
+  ok(dashes >= 10, "the rule above the box is a dashed border (" .. dashes .. " segments)")
+  local box = L.meta.board_signin
+  eq(L.meta.footer_y - (box.y + box.h), 6, "the box ends 6 px above the footer's dashed line")
+  ok(box.y > L.meta.board_divider.y + 2, "and below the divider's 10 px padding")
+end)
+
+test("pondpanels: the panel cards carry a soft shadow, not the baked strip", function()
+  local L = P.layout(model("fishmonger"), 390, 844, measure)
+  local shadows = {}
+  for _, op in ipairs(L.ops) do if op.k == "image" and op.anim == "card-shadow" then shadows[#shadows + 1] = op end end
+  eq(#shadows, 2, "the web's 0 22px 54px shadow is laid in two soft layers")
+  eq(shadows[1].art_scale, 3, "the sheets' 3x gaussian")
+  eq(shadows[1].slice[1], 210, "70 CSS px of soft border")
+  local chrome = find(L, function(op) return op.k == "image" and op.anim == "card-shop" end)
+  ok(chrome, "the card chrome is drawn")
+  eq(chrome.r.x, L.card.x, "the baked 6 px shadow is cropped off (no outset)")
+  eq(chrome.r.y, L.card.y)
+  eq(chrome.r.w, L.card.w); eq(chrome.r.h, L.card.h)
+  eq(chrome.slice[1], 60, "the slice starts at the card edge, 12 image px in")
+  local J = P.layout(model("fishdex", { member = false, dex = { status = "guest" } }), 390, 844, measure)
+  local js = 0
+  for _, op in ipairs(J.ops) do if op.k == "image" and op.anim == "card-shadow" then js = js + 1 end end
+  ok(js >= 1, "the journal card gets the same soft shadow")
+end)

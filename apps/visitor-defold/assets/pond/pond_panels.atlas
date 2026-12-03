@@ -25,6 +25,9 @@ images {
 images {
   image: "/assets/pond/card-journal.png"
 }
+images {
+  image: "/assets/sheets/card-shadow.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

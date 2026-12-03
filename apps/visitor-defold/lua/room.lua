@@ -247,6 +247,21 @@ function M.sign_tint(dark)
   return b, b * (1 - 0.07 * s), b * (1 - 0.22 * s)
 end
 
+-- personal/room.ts shade(): const dark = shadeAt(traversal.x, 0.1);
+-- ctx.character.setShade(1 - dark * 0.72, lit.gloom > 0 ? 0.12 + dark * 0.35 : dark * 0.3).
+-- character.ts setShade writes the CSS filter `brightness(b) sepia(w)` on the visitor, which the web
+-- draws over the room; here the visitor is drawn over the room too, so the same dark must be a tint.
+-- A tint multiplies, so b is exact. The sepia matrix's gains on the visitor's light (cream) paint are
+-- the row sums, clamped as the browser clamps them: r 1 + 0.351(1-w), g 1 + 0.203(1-w), b 1 - 0.063(1-w).
+-- This returns the bright rim's tint (r, g, bl); the bunny is nearly white, so that carries its warmth.
+function M.character_shade(light, right, x)
+  local dark = M.darkness(light, right, x, 0.1)
+  local b = 1 - dark * 0.72
+  local w = light.gloom > 0 and 0.12 + dark * 0.35 or dark * 0.3
+  local m = 1 - w
+  return math.min(1, b * (1 + 0.351 * m)), math.min(1, b * (1 + 0.203 * m)), math.min(1, b * (1 - 0.063 * m)), dark
+end
+
 -- A CSS cubic-bezier(x1, y1, x2, y2) timing function: progress at time t (0..1).
 function M.bezier(x1, y1, x2, y2, t)
   if t <= 0 then return 0 elseif t >= 1 then return 1 end
@@ -272,7 +287,12 @@ end
 M.CLEAR = { 0xf6 / 255, 0xe7 / 255, 0xcf / 255, 1 }
 
 -- cozy.ts paintShade: the dark as a grid of alphas (row 0 at the top), and where it lies.
-M.SHADE = { columns = 320, rows = 112, margin = 12, bottom = -3, top = 7, z = 3 }
+-- R2-9: while Decorate's lowered view eases back, main/room/decor.lua extends the floor by two tiles
+-- below the room (-2.6 - 5.2 = -7.8) so the frame under the floor stays floor, not clear cream. The
+-- web's shade stops at -3 because its camera never shows below the floor; here it must cover that
+-- floor too or the last frame of the ease shows a lit strip along the bottom. Keep the web's texel
+-- height (10 units / 112 rows) over the taller 15-unit plane.
+M.SHADE = { columns = 320, rows = 168, margin = 12, bottom = -8, top = 7, z = 3 }
 -- DOM signs sit above the canvas shade in the web room; their own tint supplies all of their darkening.
 M.SIGN_Z = M.SHADE.z + 0.05
 function M.shade(light, right)

@@ -641,6 +641,7 @@ local function enter(self, mode)
   self.entering = true
   mode = mode or "decorate"
   local slug = self.view.slug
+  if Session.hooks then probe("TM_DECOR enter " .. mode .. " " .. tostring(slug)) end
   self.net:request({ path = "api/rooms/" .. slug, done = function(r)
     local body = r.outcome == "ok" and decode(r.body) or nil
     if type(body) ~= "table" then

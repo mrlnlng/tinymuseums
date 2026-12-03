@@ -76,6 +76,11 @@ for (const vp of SIZES) {
     const most = Math.max(1, wb[k] ?? 0)
     check((db[k] ?? 0) <= most, `${vp} ${k} is asked at most ${most === 1 ? 'once' : most + ' times'} (web ${wb[k] ?? 0})`, `web=${wb[k] ?? 0} defold=${db[k] ?? 0}`)
   }
+  // H2-31: the player has no server-rendered page, so the member (/api/me), the live doors
+  // (/api/bootstrap) and the live first hall slice (/api/hall) cannot be dropped without losing what
+  // the web's page carries in its HTML. They are listed so a reader can tell them from a duplicate.
+  const only = Object.keys(db).filter((k) => !(wb[k] > 0))
+  if (only.length) console.log(`note ${vp} player-only boot requests (no server page): ${only.join(', ')}`)
 }
 await b.close()
 console.log(`\n${total - failed}/${total} checks passed`)

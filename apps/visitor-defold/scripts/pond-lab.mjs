@@ -164,7 +164,7 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
 // GPU, as the other pond labs: SwiftShader cannot keep the 1.25 s bite window on a loaded host.
-const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] })
+const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] })
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
 const lines = [], everLines = []
 const watchers = []

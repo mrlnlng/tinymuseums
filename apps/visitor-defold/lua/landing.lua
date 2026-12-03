@@ -138,4 +138,9 @@ function M.rise_at(t, at, seconds, drop)
   return k, drop * (1 - k)
 end
 
+-- Start Visit: the web's .landing-body fades out over 0.45 s while the museum's route loads, and the
+-- hall's curtain replaces it there (measured at about 400 ms; H2-33). The landing dims to black over
+-- the same time, then rooms.script swaps under the already-shown curtain.
+M.LEAVE_SECONDS = 0.45
+
 return M

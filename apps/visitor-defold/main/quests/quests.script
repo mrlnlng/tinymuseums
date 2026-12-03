@@ -15,14 +15,17 @@ local function probe(line)
 end
 
 local function load_member(self)
-  local gen = Session.gen
+  -- A room change is not a reason to drop the account answer: this recorder lives in the bootstrap
+  -- collection and serves every room (a direct ?room= load or the house moved Session.gen before
+  -- /api/me answered, so the letters never loaded). Only an account switch makes the answer stale.
+  local version = Account.version
   self.account_version = Account.version
   self.net:set_member(nil, Account.token)
   -- One /api/me for every script that asks at boot (main/session.lua Session.me, H2-31).
   Session.me(Account.version, function(reply)
     self.net:request({ path = "api/me", done = reply })
   end, function(r)
-    if gen ~= Session.gen then return end -- answered after this quest recorder was left
+    if version ~= Account.version then return end -- answered after an account switch
     local ok, me = pcall(json.decode, r.body or "")
     local id = r.outcome == "ok" and ok and type(me) == "table" and type(me.member) == "table" and me.member.id or nil
     if type(id) ~= "string" then id = nil end

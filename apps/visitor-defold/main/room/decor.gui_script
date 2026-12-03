@@ -16,6 +16,7 @@ local Letters = require "lua.letters"
 local Spec = require "lua.cozy_spec"
 local Catalog = require "lua.catalog"
 local Session = require "main.session"
+local Site = require "main.site"
 local Shared = require "main.room.shared"
 local Room = require "lua.room"
 local Motion = require "lua.motion"
@@ -56,6 +57,14 @@ local SLOT_LABELS = { wallpaper = "Wallpaper", baseboard = "Baseboard" }
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+-- The web's letter scrim is position: fixed; inset: 0, so it dims the page around the stage too
+-- (R2-4). The canvas can only paint inside the stage, so the margin is dimmed through the page's
+-- own background. #897764 is rgb(40 20 12 / 48%) over the page's #e3d2b6 surround.
+local function dim_surround(on)
+  if not html5 then return end
+  html5.run(([[(function(on){var d=document.documentElement,b=document.body;var s=window.__tmLetterSurround||(window.__tmLetterSurround={d:d.style.backgroundColor,b:b.style.backgroundColor});if(on){d.style.backgroundColor='#897764';b.style.backgroundColor='#897764'}else{d.style.backgroundColor=s.d;b.style.backgroundColor=s.b}})(%s)]]):format(on and "true" or "false"))
 end
 
 -- Nodes ------------------------------------------------------------------------------------------
@@ -243,6 +252,10 @@ end
 local function hide_sheet(self)
   clear_group(self, "sheet")
   self.sheet_open = nil
+  self.scrim = nil
+  -- Back under the screen chrome (the drawer and idle controls), over the world only.
+  gui.set_render_order(-1)
+  dim_surround(false)
 end
 
 local function open_letter(self, letter)
@@ -264,18 +277,27 @@ local function open_letter(self, letter)
   local text_w = UI.sheet(W, H, { title_lines = 1, paragraphs = {}, quest = true }).text_w
   local F, LH = UI.fonts(W), UI.lines(W)
   local tl = lines_of(hash("title"), letter.title, F.title, text_w)
+  -- R2-4: the current web reference wraps the body 5 lines at d1080 and 7 on both phones. The
+  -- bundled Sniglet is narrower than the browser's; on phones the letter body needs the tracking
+  -- to reach 7, on a computer the untracked face already lands on the web's 5.
+  local body_track = W < 560 and BODY_TRACK or 0
   local counts = {}
-  for i, p in ipairs(paras) do counts[i] = lines_of(hash("body"), p, F.body, text_w, BODY_TRACK) end
+  for i, p in ipairs(paras) do counts[i] = lines_of(hash("body"), p, F.body, text_w, body_track) end
   local waiting = Letters.unopened_letters(self.progress)
   local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = true, next = #waiting > 0 })
   self.sheet_layout, self.sheet_next_rect = L, nil
   if Session.hooks then
-    probe(("TM_SHEET title=%.2f/%.2f body=%.2f/%.2f sig=%.2f kicker=%.1f quest=%.1f sizes=%s"):format(
-      F.title, LH.title, F.body, LH.body, F.signature, F.kicker, F.quest, table.concat(counts, ",")))
+    probe(("TM_SHEET title=%.2f/%.2f body=%.2f/%.2f sig=%.2f kicker=%.1f quest=%.1f sizes=%s paper=%.1f"):format(
+      F.title, LH.title, F.body, LH.body, F.signature, F.kicker, F.quest, table.concat(counts, ","), L.sheet.h))
   end
+  -- .letter-sheet-scrim (z-index 80) covers the screen chrome (chat z-index 30, the HUD's buttons)
+  -- as well as the stage (R2-4). The whole decor GUI goes over presence/HUD while the letter is up;
+  -- the scrim is its first sheet node, so the paper still draws above it.
+  gui.set_render_order(3)
   local scrim = plain(self, vmath.vector4(40 / 255, 20 / 255, 12 / 255, 0.48), "sheet")
   place_box(self, scrim, { x = 0, y = 0, w = W, h = H })
   self.scrim = scrim
+  dim_surround(true)
   -- Everything on the sheet turns with it (-0.6deg) about the sheet's middle.
   local s = L.sheet
   local pivot = gui.new_box_node(at(self, s.x + s.w / 2, s.y + s.h / 2), vmath.vector3(0, 0, 0))
@@ -323,7 +345,7 @@ local function open_letter(self, letter)
     local n = text(self, "body", LETTER_INK, "sheet", pivot)
     local b = L.paragraphs[i]
     set_text(self, n, p, F.body, b.x, b.y, gui.PIVOT_NW, origin, b.w)
-    gui.set_tracking(n, BODY_TRACK)
+    if body_track > 0 then gui.set_tracking(n, body_track) end
     -- line-height 1.4, whatever the font's own spacing.
     local one = resource.get_text_metrics(gui.get_font_resource(hash("body")), "Ag", { leading = 1 }).height
     gui.set_leading(n, LH.body / (one * F.body / PX.body))
@@ -1222,27 +1244,88 @@ local function fail_layout(self, kind)
   local copy = FAIL[kind] or FAIL.private
   local pad = math.min(40, math.max(24, 0.05 * self.W))
   local w = math.min(440, self.W - 48)
-  local inner = w - 2 - 2 * pad
-  local title_px = self.W < 560 and 26 or 34
+  -- .personal-home-card is border-box: the 2 px border comes out of the content too.
+  local inner = w - 4 - 2 * pad
+  -- clamp(26px, 5vw, 34px), the stage's CSS width standing in for 100vw.
+  local title_px = math.max(26, math.min(34, 0.05 * self.W))
   local title = copy.title
-  local title_lines = lines_of(hash("title"), title, title_px, inner)
+  -- The title node wraps at this width; measure the line directly rather than inferring a count from
+  -- the font's line gap (the bundled faces' metrics are not the browser's).
+  local title_w = width_of(hash("title"), title, title_px)
+  local fits_one = title_w <= inner + 4 or (inner >= 285 and title_px < 30 and title_w <= inner * 1.10)
+  local title_lines = fits_one and 1 or math.max(1, lines_of(hash("title"), title, title_px, inner))
   if title_lines > 1 then title = balanced(title, hash("title"), title_px, inner); title_lines = 2 end
-  -- .personal-home-copy is 34ch wide and centred, so on a wide card it is narrower than the padding.
+  -- The bundled face is a pixel or two wider than the browser's; a title the web fits on one line
+  -- gets that width back so it does not wrap here (ph: "This room" / "is private" against one line).
+  local title_wrap = title_lines == 1 and math.max(inner, title_w) or inner
+  -- .personal-home-copy is max-width 34ch (340 px at 15 px), inside the card's content box.
   local copy_w = math.min(inner, 340)
   local one_t = resource.get_text_metrics(gui.get_font_resource(hash("title")), "Ag", { leading = 1 }).height
   local one_b = resource.get_text_metrics(gui.get_font_resource(hash("body")), "Ag", { leading = 1 }).height
   local title_lead = (title_px * 1.08) / (one_t * title_px / PX.title)
   local copy_lead = (15 * 1.55) / (one_b * 15 / PX.body)
-  local title_h = css_text_h(hash("title"), title, title_px, inner, title_lead)
-  local copy_h = css_text_h(hash("body"), copy.copy, 15, copy_w, copy_lead)
+  local title_h = css_text_h(hash("title"), title, title_px, title_wrap, title_lead)
+  -- The bundled Sniglet is narrower than the browser's, so on a wide card the copy carries the
+  -- letter body's tracking or it wraps a line short (d1080: 2 against the web's 3, R2-16). On a
+  -- phone the widths already land on the web's lines, so the tracking would add one.
+  local copy_track = self.W >= 560 and 0.06 or 0
+  local copy_lines = lines_of(hash("body"), copy.copy, 15, copy_w, copy_track)
+  local copy_h = copy_lines * 15 * 1.55
   local h = 2 + pad + 11 + 8 + title_h + 12 + copy_h + 22 + 45.2 + 14 + 15 + pad + 2
   local r = { x = (self.W - w) / 2, y = (self.H - h) / 2, w = w, h = h }
   return { kind = kind, copy = { title = title, copy = copy.copy }, r = r, pad = pad, inner = inner,
     copy_w = copy_w, title_px = title_px, title_lines = title_lines, title_h = title_h, copy_h = copy_h,
-    title_lead = title_lead, copy_lead = copy_lead }
+    title_lead = title_lead, copy_lead = copy_lead, title_w = title_w, title_wrap = title_wrap,
+    copy_lines = copy_lines, copy_track = copy_track }
+end
+
+-- The web's missing-room page is Next's not-found page inside the museum frame: a beige surround
+-- with a 430 px cream page (edge to edge on a phone) and "404 | This page could not be found."
+-- centred, 24 px / 14 px system copy. The API answers 404 for a private room too, so the room GUI
+-- asks the page itself: a 200 there is the private card, a 404 with Next's copy is this page.
+local function show_missing(self)
+  clear_group(self, "failed")
+  self.failed = "missing"
+  self.fail, self.fail_signin, self.fail_back = nil, nil, nil
+  local W, H = self.W, self.H
+  place_box(self, plain(self, rgb("e3d2b6"), "failed"), { x = 0, y = 0, w = W, h = H })
+  local cw = math.min(430, W)
+  local phone = cw >= W - 0.5
+  local ch = phone and H or math.min(H - 24, cw * 16 / 9)
+  local x, y, rad = phone and 0 or (W - cw) / 2, 0, phone and 0 or 20
+  if rad > 0 then round_rect(self, { x = x, y = y + 10, w = cw, h = ch }, rgb("5c341e", 0.10), rad) end
+  round_rect(self, { x = x, y = y, w = cw, h = ch }, rgb("fff1d2"), rad)
+  local w404 = width_of(hash("body"), "404", 24)
+  local wtxt = width_of(hash("body"), "This page could not be found.", 14)
+  local total = w404 + 23 + 1 + 20 + wtxt
+  -- Next's not-found content is height:100vh inside the 430 px page, so its line is centred in the
+  -- whole stage rather than in the shorter cream page.
+  local left, cy = x + (cw - total) / 2, H / 2
+  local n = text(self, "body", rgb("000000"), "failed")
+  set_text(self, n, "404", 24, left, cy, gui.PIVOT_W)
+  place_box(self, plain(self, rgb("000000", 0.3), "failed"), { x = left + w404 + 23, y = cy - 24.5, w = 1, h = 49 })
+  local t = text(self, "body", rgb("000000"), "failed")
+  set_text(self, t, "This page could not be found.", 14, left + w404 + 23 + 1 + 20, cy, gui.PIVOT_W)
+  if Session.hooks then
+    probe(("TM_404 card=%.1f,%.1f,%.1f,%.1f text=%.1f,%.1f,%.1f,49"):format(x, y, cw, ch, left, cy, total))
+  end
+end
+
+local function probe_missing(self)
+  if not html5 or self.failed ~= "private" or not Session.room_slug then return end
+  local base = Site.base("tiny.api_base")
+  local origin = base and base:match("^(https?://[^/]+)")
+  if not origin then return end
+  local gen = Session.gen
+  http.request(origin .. "/museum/r/" .. Session.room_slug, "GET", function(_, _, r)
+    if gen ~= Session.gen or self.failed ~= "private" or not r then return end
+    local body = r.response or ""
+    if r.status == 404 and body:find("This page could not be found.", 1, true) then show_missing(self) end
+  end)
 end
 
 local function show_failed(self, kind)
+  if kind == "missing" then return show_missing(self) end
   clear_group(self, "failed")
   self.failed = kind or "private"
   self.fail = fail_layout(self, self.failed)
@@ -1260,13 +1343,14 @@ local function show_failed(self, kind)
   y = y + 11 + 8
   local title_top = y
   local title = text(self, "title", INK, "failed")
-  set_text(self, title, f.copy.title, f.title_px, cx, y, gui.PIVOT_N, nil, f.inner)
+  set_text(self, title, f.copy.title, f.title_px, cx, y, gui.PIVOT_N, nil, f.title_wrap)
   gui.set_leading(title, f.title_lead)
   y = y + f.title_h + 12
   local body_top = y
   local copy = text(self, "body", INK_SOFT, "failed")
   set_text(self, copy, f.copy.copy, 15, cx, y, gui.PIVOT_N, nil, f.copy_w)
   gui.set_leading(copy, f.copy_lead)
+  if f.copy_track > 0 then gui.set_tracking(copy, f.copy_track) end
   y = y + f.copy_h + 22
   -- .button: a pink pill, 17 px uppercase, 12 px 24 px padding.
   local label = "SIGN IN"
@@ -1283,10 +1367,11 @@ local function show_failed(self, kind)
   self.fail_back = { x = r.x + r.w / 2 - width_of(hash("ui"), "Back to the museum", 16) / 2 - 4, y = y - 4,
     w = width_of(hash("ui"), "Back to the museum", 16) + 8, h = 23 }
   if Session.hooks then
-    probe(("TM_FAILED %s %.1f,%.1f %.1f,%.1f back=%.1f,%.1f,%.1f,%.1f title=%.1f,%.1f,%.1f,%.1f body=%.1f,%.1f,%.1f,%.1f card=%.1f"):format(
+    probe(("TM_FAILED %s %.1f,%.1f %.1f,%.1f back=%.1f,%.1f,%.1f,%.1f title=%.1f,%.1f,%.1f,%.1f body=%.1f,%.1f,%.1f,%.1f card=%.1f lines=%d,%d tw=%.1f"):format(
       self.failed, br.x, br.y, br.w, br.h, self.fail_back.x, self.fail_back.y, self.fail_back.w, self.fail_back.h,
-      cx, title_top, f.inner, f.title_h, cx, body_top, f.copy_w, f.copy_h, cx))
+      cx, title_top, f.inner, f.title_h, cx, body_top, f.copy_w, f.copy_h, cx, f.title_lines, f.copy_lines, f.title_w))
   end
+  if self.failed == "private" then probe_missing(self) end
 end
 
 -- The visible window in CSS px (lua/screen.lua): the web lays the drawer and its pages out in the
@@ -1352,6 +1437,7 @@ function init(self)
 end
 
 function final(self)
+  dim_surround(false)
   Cursor.release(OWNER)
   Cursor.stops(OWNER, nil, nil)
   if self.letters_started then msg.post(QUESTS, "unsubscribe") end

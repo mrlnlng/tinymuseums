@@ -72,6 +72,16 @@ test("net: answers and retries from before a sign-out or account switch are drop
   eq(seen, 0); eq(n.dropped, 1); eq(#calls, 2)
 end)
 
+test("net: retry = false answers a 500 at once, like the web's own fetch (R2-19)", function()
+  local calls, t = fake()
+  local n = Net.new(t, "")
+  local result
+  n:request({ path = "/api/rooms/r-lab", retry = false, done = function(r) result = r end })
+  calls[1].done(500, "")
+  n:update(60)
+  eq(#calls, 1); eq(result.outcome, "failed"); eq(result.status, 500); eq(result.attempts, 1)
+end)
+
 test("net: a safe request gives up after four attempts with the last status", function()
   local calls, t = fake()
   local n = Net.new(t, "")

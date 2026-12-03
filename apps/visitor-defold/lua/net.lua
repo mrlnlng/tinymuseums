@@ -80,7 +80,10 @@ end
 -- have happened: reload the state it touches before offering the action again.
 function M:request(opts)
   local job = { method = opts.method or "GET", path = opts.path, body = opts.body, done = opts.done, gen = self.gen,
-    rule = opts.key and "safe" or M.rule(opts.method or "GET", opts.path), attempts = 0, member = self.member, token = self.token, key = opts.key,
+    -- retry = false is the web's own single fetch: a page that fails answers at once instead of
+    -- backing off four times (R2-19: the decorate open's notice is shown within 0.8 s).
+    rule = opts.retry == false and "never" or (opts.key and "safe" or M.rule(opts.method or "GET", opts.path)),
+    attempts = 0, member = self.member, token = self.token, key = opts.key,
     content_type = opts.content_type }
   job.write = job.member ~= nil and job.method ~= "GET"
   self:send(job)

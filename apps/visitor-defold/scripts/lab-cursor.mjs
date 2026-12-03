@@ -51,6 +51,13 @@ const cursorAt = (P, x, y) => P.page.evaluate(([x, y]) => {
   const c = e ? getComputedStyle(e).cursor : 'none'
   return c === 'default' ? 'auto' : c
 }, [x, y])
+// The element under a point, for the cases where another of the web's elements can sit over the
+// target (a remote visitor's button over the character the player is standing on).
+const cursorInfo = (P, x, y) => P.page.evaluate(([x, y]) => {
+  const els = document.elementsFromPoint(x, y)
+  const css = (e) => { const c = e ? getComputedStyle(e).cursor : 'none'; return c === 'default' ? 'auto' : c }
+  return { cursor: css(els[0]), cls: String(els[0]?.className ?? ''), under: css(els.slice(1).find((e) => e.tagName === 'CANVAS')) }
+}, [x, y])
 // On the web: whether the point is the screen chrome (Home, Settings, Chat, the minimap: other scripts'
 // in the player, not checked here) rather than the stage or the hall's own elements over it.
 const chromeAt = (P, x, y) => P.side === 'web' && P.page.evaluate(([x, y]) => {
@@ -75,14 +82,22 @@ const defold = async (vp) => {
   prog(`defold ${vp} ready`)
   return P
 }
-const where = async (P) => {
+const where = async (P, ms = 6000) => {
   const from = P.lines.length
   await P.page.evaluate(() => { window.__tmHook = 'where' })
-  await P.page.waitForTimeout(800)
+  // The probe answers a frame or two later, and under a heavy render its console lines can trail by
+  // seconds: wait for them, then read every one (the targets are discovered, not assumed).
   const at = {}
-  for (const t of lines(P).slice(from)) {
-    const m = /^TM_WHERE (\S+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)/.exec(t)
-    if (m) at[m[1]] = { x: +m[2], y: +m[3], w: +m[4], h: +m[5] }
+  const read = () => {
+    for (const t of lines(P).slice(from)) {
+      const m = /^TM_WHERE (\S+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)/.exec(t)
+      if (m) at[m[1]] = { x: +m[2], y: +m[3], w: +m[4], h: +m[5] }
+    }
+  }
+  for (const end = Date.now() + ms; Date.now() < end;) {
+    await P.page.waitForTimeout(150)
+    read()
+    if (Object.keys(at).length) { await P.page.waitForTimeout(500); read(); break }
   }
   return at
 }
@@ -108,7 +123,13 @@ if (PARTS.includes('cursor') && SIZES.includes('d1080')) {
       await P.page.mouse.move(s.x - 20, s.y)
       await P.page.mouse.move(s.x, s.y, { steps: 3 })
       await settle(P)
-      got[P.side] = await cursorAt(P, s.x, s.y)
+      const info = await cursorInfo(P, s.x, s.y)
+      // The character is the player's own drawing on the hall canvas. The other page joins the same
+      // presence room, so a remote visitor's button (.visitor-hit, cursor: pointer) can cover that
+      // exact point on the web: that is another target, not the canvas cursor the lab compares.
+      const visitor = P.side === 'web' && /(^|\s)visitor-hit(\s|$)/.test(info.cls)
+      got[P.side] = name === 'character' && visitor ? info.under : info.cursor
+      if (name === 'character' && visitor) prog(`  the web's visitor button covers the character point; the canvas under it is ${info.under}`)
     }
     rows.push(`${name}: web=${got.web} defold=${got.defold}`)
     if (got.web === 'off' || got.defold === 'off') continue
@@ -208,6 +229,13 @@ if (PARTS.includes('focus')) {
     // The cafe and the gift shop load as the camera nears them: walk (hook) until both are reported.
     let at = await where(D)
     for (let i = 0; i < 9 && !(at.c4 && at.g6); i++) { await D.goto(i < 8 ? 8 + i * 12 : 400); at = { ...at, ...(await where(D)) } }
+    // The cue is spawned shortly after the camera arrives (and its console line can trail): ask again
+    // from where the walk stopped before calling either target missing.
+    for (let i = 0; i < 3 && !(at.c4 && at.g6); i++) {
+      await D.page.waitForTimeout(2000)
+      at = { ...at, ...(await where(D)) }
+      if (!(at.c4 && at.g6) && i === 1) { await D.goto(400); at = { ...at, ...(await where(D)) } }
+    }
     prog(`focus ${vp} at ${Object.keys(at).join(' ')}`)
     for (const [label, target] of [['the lobby', { x: 0 }], ['the cafe', at.c4], ['the gift shop', at.g6]]) {
       prog(`focus ${vp} ${label} x=${target?.x}`)

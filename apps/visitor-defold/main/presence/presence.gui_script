@@ -6,6 +6,7 @@ local Chat = require "main.presence.chat"
 local Card = require "main.presence.card"
 local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
+local Session = require "main.session"
 
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
 local FONT_PX = 32 -- ui.font and body.font sizes; text nodes scale down from them
@@ -79,7 +80,7 @@ local function inside(x, width, left, right)
 end
 
 -- Lays out a bubble saying `text`, its bottom `bottom` px (CSS, down) from the top, pointing at x.
-local function show_bubble(self, e, text, at, x, bottom)
+local function show_bubble(self, e, text, at, x, bottom, key)
   local age = (Here.clock or 0) - at
   local life = bubble_seconds(text)
   if age >= life then gui.set_enabled(e.bubble, false) return end
@@ -110,6 +111,10 @@ local function show_bubble(self, e, text, at, x, bottom)
   -- The tail's centre sits on the bubble's bottom edge, pointing at the speaker.
   local tail = math.max(14 - e.w / 2, math.min(e.w / 2 - 14, x - cx))
   gui.set_position(e.tail, vmath.vector3(tail * 3, -e.h * 3 / 2, 0))
+  if Session.hooks and e.probe_at ~= at then
+    e.probe_at = at
+    probe(("TM_BUBBLE %s x=%.1f bottom=%.1f w=%.1f h=%.1f"):format(key or "?", cx, bottom, e.w, e.h))
+  end
 end
 
 -- The chat's own things the web has as elements, in its document order (D2-10/H2-24): the chat
@@ -245,11 +250,23 @@ function update(self, dt)
         hits[#hits + 1] = { pid = v.pid, label = v.label, home = v.home, x = x, y = sy_css(v.center), w = stand * 0.62, h = stand }
       end
       if on_screen and not v.behind and v.pid == Card.shown_for(self.card) then card_at = { x = x, head = head } end
-      if v.said and on_screen and not Chat.muted(self.chat, v.pid) then show_bubble(self, e, v.said, v.said_at, x, head - 34)
+      if v.said and on_screen and not Chat.muted(self.chat, v.pid) then show_bubble(self, e, v.said, v.said_at, x, head - 34, v.pid)
       else gui.set_enabled(e.bubble, false) end
     end
     local me, b = Here.self, Here.figure
-    if Here.own and me and b then show_bubble(self, self.own, Here.own.text, Here.own.at, sx(me.x), sy_css(b.centerY + b.height / 2) - 34)
+    if Here.own and me and b then
+      local per = self.H / cam.height
+      local head_top = sy_css(b.centerY + b.height / 2)
+      -- remote-visitors.ts placeOwn: the local bubble's bottom is the figure's drawn top plus 8 % of
+      -- the drawn height (its rig canvas has ~9 % padding over the head, and is 1.157x tall), so it
+      -- sits just over the bunny's head, beside a neighbour's name tag — not 34 px above like a
+      -- visitor bubble with a tail (H2-38).
+      local own_bottom = head_top - 0.012 * b.height * per
+      if Session.hooks and Here.own.at ~= self.own_probe_at then
+        self.own_probe_at = Here.own.at
+        probe(("TM_OWN feet=%.1f head=%.1f h=%.1f bottom=%.1f"):format(sy_css(b.centerY - b.height / 2), head_top, b.height * per, own_bottom))
+      end
+      show_bubble(self, self.own, Here.own.text, Here.own.at, sx(me.x), own_bottom, "own")
     else gui.set_enabled(self.own.bubble, false) end
   end
   for pid, e in pairs(self.entries) do

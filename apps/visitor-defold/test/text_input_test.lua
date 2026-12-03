@@ -29,7 +29,7 @@ test("text input: the page's fields are made once per group and id, laid over th
   has(js, "e.maxLength=280;"); has(js, 'e.placeholder="Write your note…"'); has(js, 'e.autocomplete="name"')
   has(js, "at(e,[1.00,2.00,3.00,4.00,16.00,\"1.2\",\"#000\",\"400\"])")
   has(js, "e.value='';"); has(js, "e.focus();")
-  has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:inherit;opacity:.4}')
+  has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:#757575;opacity:1}')
   -- The boxes (and the font size and a px line-height) are GUI design units; the page converts
   -- them through the frame's window and adds the canvas's own page offset. A unitless line-height
   -- and "normal" scale with the font and are left alone.

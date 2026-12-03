@@ -68,8 +68,10 @@ function M.place_js(group, fields, boxes, reset, focus)
   out[#out + 1] = "if(!window.__tmFieldLay){window.__tmFieldLay=function(){for(var g in window.__tmFields){var t=window.__tmFields[g];for(var k in t.boxes)if(t.els[k]&&t.els[k].style.display!=='none')at(t.els[k],t.boxes[k])}};window.addEventListener('resize',function(){window.__tmFieldLay()},false)}"
   out[#out + 1] = "window.__tmFieldLay();"
   local style = group .. "-style"
+  -- The web leaves ::placeholder alone, so the browser's own grey (rgb(117, 117, 117)) applies; inherit
+  -- plus .4 made the cream card show a much paler brown than the web (H2-38).
   out[#out + 1] = ("if(!document.getElementById(%s)){var s=document.createElement('style');s.id=%s;s.textContent=%s;document.head.appendChild(s)}"):format(
-    q(style), q(style), q(table.concat(css, ",") .. "{color:inherit;opacity:.4}"))
+    q(style), q(style), q(table.concat(css, ",") .. "{color:#757575;opacity:1}"))
   out[#out + 1] = "})()"
   return table.concat(out)
 end

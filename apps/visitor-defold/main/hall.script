@@ -1268,6 +1268,7 @@ function update(self, dt)
 
   local velocity = dt > 0 and (t.x - self.last_x) / dt or 0
   self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
+  if self.hooks and self.facing ~= self.face_probe then self.face_probe = self.facing; probe("TM_FACE " .. (self.facing < 0 and "left" or "right")) end
   self.last_x = t.x
   local pose = t:jump_pose()
   local walking = Audio.walking(velocity, pose.airborne)

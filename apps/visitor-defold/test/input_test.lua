@@ -1,6 +1,7 @@
 local Pointer = require "lua.pointer"
 local Clock = require "lua.clock"
 local Traversal = require "lua.traversal"
+local HallInput = require "lua.hall_input"
 
 test("pointer: a press that stays inside the slop is a tap; one that wanders is a drag, even back home", function()
   local p = Pointer.new()
@@ -62,4 +63,16 @@ test("pointer + traversal: a resize mid-drag carries the drag into the new pixel
   ok(math.abs(t.camera_x - x) < 1e-9, "the rescaled finger at rest moved the camera")
   eq(Pointer.move(p, 400 * 2 / 3, 200, 12), "drag")
   eq(Pointer.release(p, 600 * 2 / 3, 300 * 2 / 3, 8), "release")
+end)
+
+test("hall input: the pond door's box is inside the visitor's, so a tap on it from close by jumps the visitor", function()
+  -- assets/hall-pages/epoch-33/doors.json hall-pond-1: x 17.3, scale 0.3 -> 0.84 tall, foot -0.26, so
+  -- its middle y is 0.16; the visitor's box is config.character: feet 0.12, height 1.36, and
+  -- HallInput.under reaches 1.36 * 0.45 up and 1.36 * 0.28 aside. The door is inset behind the
+  -- visitor, so only standing clear of it leaves the door tappable (stage.ts handleClick jumps the
+  -- character ahead of what stands behind it).
+  local function figure_at(x) return { x = x, y = 0.12, height = 1.36 } end
+  ok(HallInput.under(figure_at(17.3 - 0.37), 17.3, 0.16), "0.37 away: the visitor takes the tap")
+  ok(not HallInput.under(figure_at(17.3 - 0.4), 17.3, 0.16), "0.4 away: clear, but only by 1.36 * 0.28 - 0.4")
+  ok(not HallInput.under(figure_at(17.3 - 1.4), 17.3, 0.16), "1.4 away: clear with room to spare")
 end)

@@ -211,14 +211,15 @@ end
 
 -- Who is signed in: the installed app's token or the page's cookie; nil for no one.
 local function load_member(self)
-  local gen = Session.gen
-  self.account_version = Account.version
+  local version = Account.version
+  self.account_version = version
   self.net:set_member(nil, Account.token)
   -- One /api/me for every script that asks at boot (main/session.lua Session.me, H2-31).
   Session.me(Account.version, function(reply)
     self.net:request({ path = "api/me", done = reply })
   end, function(r)
-    if gen ~= Session.gen then return end -- answered after this economy was left
+    -- The economy lives in bootstrap and outlives rooms: only a newer account makes the answer stale.
+    if version ~= self.account_version then return end
     local ok, me = pcall(json.decode, r.body or "")
     local id = r.outcome == "ok" and ok and type(me) == "table" and type(me.member) == "table" and me.member.id or nil
     if type(id) ~= "string" then id = nil end

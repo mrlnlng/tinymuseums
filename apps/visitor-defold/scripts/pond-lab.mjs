@@ -237,12 +237,6 @@ const end = Date.now() + 30000
 while (camera() < doorX - 3 && Date.now() < end) await page.waitForTimeout(100)
 await page.keyboard.up('ArrowRight')
 await page.waitForTimeout(1500)
-// TM_STATS comes about once a second, so the walk above can stop short of the door's view: nudge on
-// until the camera is at the door, so the tap's screen x is not thrown off by the camera's leash.
-for (let i = 0; i < 12 && camera() < doorX - 0.4; i++) {
-  await page.keyboard.down('ArrowRight'); await page.waitForTimeout(300); await page.keyboard.up('ArrowRight')
-  await page.waitForTimeout(1300)
-}
 lines.length = 0
 await page.waitForTimeout(1100)
 // Ask the hall where the forest door stands (world x/y), then tap it once. The visitor walks to the
@@ -255,11 +249,16 @@ for (let i = 0; i < 3 && !doorAt; i++) {
 let door
 if (doorAt) {
   const [, , dx, dy] = doorAt.split(' ')
-  let cx = await settleCamera()
-  for (let i = 0; i < 4 && cx < doorX - 0.4; i++) {
-    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(250); await page.keyboard.up('ArrowRight')
-    cx = await settleCamera()
-  }
+  // Stand the visitor well left of the door before tapping it. The pond door is scaled to 0.84 tall and
+  // inset behind the frame, so its whole box sits inside the visitor's tap box (hall_input.lua's
+  // height * 0.45 above the feet); hall.script gives the character the tap ahead of a door behind it, as
+  // stage.ts handleClick does. The old nudge stopped at doorX - 0.4, only 0.019 world outside the
+  // character's 1.36 * 0.28 half-width, and the visitor can settle up to followStartDistance behind the
+  // camera: a tap then jumped the visitor (TM_PICK character) instead of opening the door. Place both
+  // exactly with the hall's goto hook, a clear 1.4 units back, so the door's screen x is also in view.
+  await page.evaluate((x) => { window.__tmHook = 'goto:' + x }, Number(dx) - 1.4)
+  await page.waitForTimeout(1300)
+  const cx = await settleCamera()
   const sx = W / 2 + (Number(dx) - cx) * H / fh
   const sy = H / 2 - (Number(dy) - cameraY) * H / fh
   let attempts = 0

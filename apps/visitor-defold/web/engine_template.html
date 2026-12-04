@@ -16,15 +16,16 @@
 		// already has a <base> (a host page or a lab) keeps it. lua/route.lua's pushStates move the
 		// address later; window.__tmBundleBase is what Site.base reads, never the moved document URL.
 		// Only the routed deep links below /museum get one (M1): exactly the addresses lua/route.lua
-		// writes below it (/museum/r/<slug>, /museum/atelier, /museum/pond), at the origin's /museum as the
-		// TM ROUTE block routes it. Any other page (a bundle served from a museum/ folder at /museum/,
-		// /x/museum/..., the root) resolves its URLs where it is, as before. A host <base> that comes later
-		// in the page than this script would lose to ours (the first <base> wins), so ours steps aside
-		// once the page is parsed if one is there, and the bundle base follows the host's.
+		// writes below it (/museum/r/<slug>, /museum/atelier, /museum/pond, /museum/studio), at the
+		// origin's /museum as the TM ROUTE block routes it. Any other page (a bundle served from a
+		// museum/ folder at /museum/, /x/museum/..., the root) resolves its URLs where it is, as before.
+		// A host <base> that comes later in the page than this script would lose to ours (the first
+		// <base> wins), so ours steps aside once the page is parsed if one is there, and the bundle base
+		// follows the host's.
 		(function () {
 			var path = window.location.pathname;
 			var ours = null;
-			if (/^\/museum\/(r\/[^/?#]+|atelier|pond)\/?$/.test(path) && !document.querySelector('base[href]')) {
+			if (/^\/museum\/(r\/[^/?#]+|atelier|pond|studio)\/?$/.test(path) && !document.querySelector('base[href]')) {
 				ours = document.createElement('base');
 				ours.href = '/';
 				document.head.appendChild(ours);

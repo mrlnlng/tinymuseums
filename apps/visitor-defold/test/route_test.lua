@@ -19,6 +19,15 @@ test("atelier and pond addresses", function()
   eq(Route.path_for({ room = "pond" }), "/museum/pond")
 end)
 
+test("the Studio address (SA-02)", function()
+  eq(Route.parse("/museum/studio", "").room, "studio")
+  eq(Route.parse("/museum/studio/", "?tm=1").room, "studio")
+  eq(Route.path_for({ room = "studio" }), "/museum/studio")
+  -- It is not a door room: ?from= is dropped, like a member room.
+  eq(Route.parse("/museum/studio", "?from=atelier").from, nil)
+  eq(Route.path_for({ room = "studio", from = "atelier" }), "/museum/studio")
+end)
+
 test("a member room address carries its slug", function()
   local place = Route.parse("/museum/r/r-cozy", "")
   eq(place.room, "personal")

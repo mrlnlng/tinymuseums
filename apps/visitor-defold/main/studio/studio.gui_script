@@ -1,0 +1,382 @@
+-- The game Studio (SA-02): the web Studio's shell, its overview, and the artist sign-in, over
+-- /api/studio/*. Layout and copy: lua/studio.lua (pure, test/studio_test.lua). Paint: the shared
+-- GUI ops painter used by the pond panels; requests: lua/net.lua, same-origin so the artist cookie
+-- travels with them. A member change must not drop a Studio answer, so every request is keep = true.
+local Studio = require "lua.studio"
+local Ops = require "main.pond.ops"
+local Net = require "lua.net"
+local Site = require "main.site"
+local Session = require "main.session"
+local Screen = require "lua.screen"
+local TextInput = require "lua.text_input"
+local Wheel = require "lua.wheel"
+
+local Cursor = require "lua.cursor"
+
+local PRESS, BACK, TAB, ENTER = hash("press"), hash("back"), hash("tab"), hash("enter")
+local TEXT, BACKSPACE = hash("text"), hash("backspace")
+local FIELDS = {
+  { id = "email", tag = "input", max = 320, placeholder = "Email", label = "Email", autocomplete = "email" },
+  { id = "password", tag = "input", max = 128, placeholder = "Password", label = "Password", password = true, autocomplete = "current-password" },
+}
+local GROUP = "tm-studio"
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function decode(body)
+  local ok, value = pcall(json.decode, body or "")
+  return ok and value or nil
+end
+
+-- Answers arrive in whichever script's update sent the request; queue them for this GUI's update.
+local function later(self, fn)
+  local gen = self.gen
+  return function(r) self.inbox[#self.inbox + 1] = function() if gen == self.gen then fn(r) end end end
+end
+
+local function dirty(self) self.dirty = true end
+
+local function now() return socket.gettime() end
+
+local function measure(font, s, px)
+  return Ops.measure(font, s, px)
+end
+
+local function css_point(self, action)
+  local gx, gy = Screen.press(action, self.S)
+  return (gx - self.S.left) / self.S.css, self.H - (gy - self.S.bottom) / self.S.css
+end
+
+local function clamp_scrolls(self)
+  if not self.L then return end
+  self.content_scroll = math.max(0, math.min(Studio.max_scroll(self.L, self.W, self.H), self.content_scroll or 0))
+  self.nav_scroll = math.max(0, math.min(Studio.max_nav_scroll(self.L, self.W), self.nav_scroll or 0))
+end
+
+local function apply_scroll(self)
+  clamp_scrolls(self)
+  if not self.L then return end
+  if self.content_cv.scroll then
+    gui.set_position(self.content_cv.scroll, self.content_cv.scroll_base + vmath.vector3(0, self.content_scroll * self.S.css, 0))
+  end
+  if self.nav_cv.scroll then
+    gui.set_position(self.nav_cv.scroll, self.nav_cv.scroll_base + vmath.vector3(-self.nav_scroll * self.S.css, 0, 0))
+  end
+end
+
+-- HTML5 text fields ---------------------------------------------------------------------------------
+
+local function hide_fields(self)
+  if not html5 then return end
+  html5.run(TextInput.hide_js(GROUP, FIELDS))
+  html5.run(TextInput.escape_js(GROUP, false))
+  self.fields_shown = false
+end
+
+local function place_fields(self, reset)
+  if not html5 then return end
+  local boxes = self.L and self.L.content.fields
+  if not boxes then return end
+  local S = self.S
+  local function box(css, px)
+    -- lua/text_input.lua maps (x, 844 - y) through the frame: x is the design x, y is down from the
+    -- 844-tall design card's top (css * css_scale - oy/k), as the guest board places its own.
+    return { x = S.left + css.x * S.css, y = css.y * S.css - S.oy / S.k,
+      w = css.w * S.css, h = css.h * S.css, px = px * S.css, line_height = "1.2", color = "#6d402e", weight = "400" }
+  end
+  local e, p = boxes.email, boxes.password
+  html5.run(TextInput.place_js(GROUP, FIELDS, {
+    email = box(e, 16),
+    password = box(p, 16),
+  }, reset, self.focus_field))
+  html5.run(TextInput.escape_js(GROUP, true))
+  self.fields_shown = true
+end
+
+local function read_fields(self)
+  if not html5 then return nil end
+  local ok, v = pcall(json.decode, html5.run(TextInput.read_js(GROUP, FIELDS)) or "")
+  return TextInput.parse_read(FIELDS, ok and v or nil)
+end
+
+-- Requests ------------------------------------------------------------------------------------------
+
+local function refresh_overview(self, keep_view)
+  if not self.net then return end
+  if not keep_view then self.view = "loading" end
+  dirty(self)
+  self.net:request({ path = "api/studio/overview", keep = true, done = later(self, function(r)
+    self.busy = false
+    local body = decode(r.body)
+    if r.status == 200 and type(body) == "table" then
+      self.overview, self.view = body, "overview"
+      self.section = "overview"
+      self.error = nil
+      -- A refresh after Publish all keeps the action's own message (its failure is why we reloaded).
+      if not keep_view then self.notice, self.notice_bad = nil, nil end
+      probe("TM_STUDIO overview " .. tostring(body.waiting and body.waiting.total or 0))
+    elseif r.status == 401 then
+      self.view, self.overview = "signin", nil
+      self.signin_reset = true
+    elseif r.status == 403 then
+      self.view, self.overview = "forbidden", nil
+    elseif not keep_view then
+      self.view = "unavailable"
+    else
+      self.notice, self.notice_bad = "Could not refresh the overview.", true
+    end
+    dirty(self)
+  end) })
+end
+
+local function load_session(self)
+  self.view = "loading"
+  dirty(self)
+  self.net:request({ path = "api/studio/session", keep = true, done = later(self, function(r)
+    local body = decode(r.body)
+    if r.status == 200 and type(body) == "table" and type(body.artist) == "table" then
+      self.artist = body.artist
+      refresh_overview(self, false)
+    else
+      self.view, self.artist = Studio.session_state(r.status), nil
+      if self.view == "signin" then self.signin_reset = true end
+      dirty(self)
+    end
+  end) })
+end
+
+local function sign_in(self)
+  if self.busy or not self.net then return end
+  local values = read_fields(self)
+  if not values then return end
+  local email, password = values.email or "", values.password or ""
+  if email == "" or password == "" then
+    self.error = "Enter your email and password."
+    dirty(self)
+    return
+  end
+  self.busy, self.error, self.signin_reset = true, nil, false
+  dirty(self)
+  self.net:request({ method = "POST", path = "api/studio/sign-in", keep = true,
+    body = json.encode({ email = email, password = password }),
+    done = later(self, function(r)
+      self.busy = false
+      local body = decode(r.body)
+      if r.status == 200 then
+        hide_fields(self)
+        refresh_overview(self, false)
+        return
+      end
+      self.error = r.status == 401 and "That email and password do not match"
+        or r.status == 429 and "Too many attempts. Try again in a few minutes."
+        or r.status == 403 and "This account can't use the Studio"
+        or (type(body) == "table" and type(body.error) == "string" and body.error)
+        or "That didn't work just now."
+      if r.status == 403 then self.view, self.overview = "forbidden", nil end
+      dirty(self)
+    end) })
+end
+
+local function sign_out(self)
+  if self.busy or not self.net then return end
+  self.busy = true
+  dirty(self)
+  self.net:request({ method = "POST", path = "api/studio/sign-out", keep = true, done = later(self, function()
+    self.busy, self.overview, self.view = false, nil, "signin"
+    self.signin_reset = true
+    dirty(self)
+  end) })
+end
+
+local function publish_all(self)
+  if self.busy or not self.net or not self.overview then return end
+  self.busy, self.notice, self.notice_bad = true, nil, nil
+  dirty(self)
+  self.net:request({ method = "POST", path = "api/studio/publish-all", keep = true, done = later(self, function(r)
+    self.busy = false
+    local body = decode(r.body)
+    if r.status == 200 then
+      self.notice, self.notice_bad = "Everything is live.", false
+      refresh_overview(self, true)
+    else
+      self.notice = type(body) == "table" and type(body.error) == "string" and body.error or "That didn't work just now."
+      self.notice_bad = true
+      refresh_overview(self, true)
+    end
+    dirty(self)
+  end) })
+end
+
+local function act(self, h)
+  if not h or h.enabled == false then return end
+  local id = h.id
+  if id == "section" then
+    if not self.overview then return end
+    self.section = h.data
+    self.view = h.data == "overview" and "overview" or "soon"
+    self.content_scroll = 0
+    self.notice, self.notice_bad = nil, nil
+    dirty(self)
+  elseif id == "close" or id == "open_museum" then
+    hide_fields(self)
+    Session.enter("hall")
+  elseif id == "signin_submit" then
+    sign_in(self)
+  elseif id == "sign_out" then
+    sign_out(self)
+  elseif id == "publish_all" then
+    publish_all(self)
+  elseif id == "retry" then
+    if self.overview then refresh_overview(self, false) else load_session(self) end
+  end
+end
+
+-- Paint ---------------------------------------------------------------------------------------------
+
+local function rebuild(self)
+  local S = Screen.live()
+  local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  if sig ~= self.sig then
+    if self.nav_cv then Ops.clear(self.nav_cv); Ops.clear(self.content_cv) end
+    self.sig, self.S = sig, S
+    self.W, self.H = S.css_w, S.css_h
+    self.nav_cv = Ops.canvas(self.W, self.H, S.css, S.left, S.bottom)
+    self.content_cv = Ops.canvas(self.W, self.H, S.css, S.left, S.bottom)
+    self.L = nil
+  end
+  local state = {
+    view = self.view,
+    section = self.section,
+    overview = self.overview,
+    error = self.error,
+    notice = self.notice,
+    notice_bad = self.notice_bad,
+    busy = self.busy,
+  }
+  self.L = Studio.layout(state, self.W, self.H, measure)
+  Ops.paint(self.nav_cv, self.L.nav)
+  Ops.paint(self.content_cv, self.L.content)
+  clamp_scrolls(self)
+  apply_scroll(self)
+  if self.view == "signin" then
+    place_fields(self, self.signin_reset)
+    self.signin_reset = false
+  elseif self.fields_shown then
+    hide_fields(self)
+  end
+  -- Test builds: the screens the screenshot lab navigates by.
+  if Session.hooks then
+    probe(("TM_STUDIO view %s section %s w=%d h=%d"):format(self.view, self.section or "-", self.W, self.H))
+    if self.overview and self.overview.waiting then probe("TM_STUDIO waiting " .. tostring(self.overview.waiting.total)) end
+  end
+  self.dirty = false
+end
+
+function init(self)
+  msg.post(".", "acquire_input_focus")
+  gui.set_render_order(1)
+  self.view, self.section = "loading", "overview"
+  self.gen, self.inbox = 0, {}
+  self.content_scroll, self.nav_scroll = 0, 0
+  self.busy, self.dirty = false, true
+  self.signin_reset = true
+  self.base = Site.base("tiny.api_base")
+  if not self.base then
+    self.view = "unavailable"
+  else
+    local gen = Session.gen
+    self.net = Net.new(function(method, url, headers, body, done)
+      http.request(url, method, function(_, _, r)
+        if gen == Session.gen then done(r.status, r.response, r.headers) end
+      end, headers, body)
+    end, self.base)
+    load_session(self)
+  end
+  Wheel.live("studio", true)
+  -- The Studio is a full page, as on the web: the hall's chrome does not sit over it.
+  msg.post("bootstrap:/hud#hud", "cover", { on = true })
+  rebuild(self)
+end
+
+function final(self)
+  self.gen = self.gen + 1
+  hide_fields(self)
+  Wheel.live("studio", false)
+  msg.post("bootstrap:/hud#hud", "cover", { on = false })
+  Cursor.release("studio")
+end
+
+function update(self, dt)
+  local inbox = self.inbox
+  self.inbox = {}
+  for _, fn in ipairs(inbox) do fn() end
+  if self.net then self.net:update(dt) end
+  -- Test builds: window.__tmStudio = "section:hall" | "publish" | "signin" | "close", so a lab can
+  -- exercise the screen without a mouse. Read even while loading so a queued command is not lost.
+  if html5 and Session.hooks then
+    local cmd = html5.run("var r=window.__tmStudio||'';window.__tmStudio='';r")
+    local section = cmd:match("^section:(.+)$")
+    if section then act(self, { id = "section", data = section, enabled = true })
+    elseif cmd == "publish" then publish_all(self)
+    elseif cmd == "signin" then self.view, self.section = "signin", "overview"; dirty(self)
+    elseif cmd == "close" then act(self, { id = "close", enabled = true }) end
+  end
+  if self.view == "signin" and html5 then
+    local values, key = read_fields(self)
+    self.signin_values = values
+    if key == "submit" then sign_in(self)
+    elseif key == "escape" then act(self, { id = "close", enabled = true }) end
+  end
+  local wheel = Wheel.read_y()
+  if wheel ~= 0 then
+    self.content_scroll = (self.content_scroll or 0) + wheel
+    apply_scroll(self)
+  end
+  if self.dirty then rebuild(self) end
+end
+
+function on_input(self, action_id, action)
+  if not self.L then return false end
+  if action_id == BACK and action.pressed then
+    act(self, { id = "close", enabled = true })
+    return true
+  end
+  if action_id == hash("wheel_up") then
+    if not html5 then self.content_scroll = (self.content_scroll or 0) - 40; apply_scroll(self) end
+    return true
+  end
+  if action_id == hash("wheel_down") then
+    if not html5 then self.content_scroll = (self.content_scroll or 0) + 40; apply_scroll(self) end
+    return true
+  end
+  if action_id == nil and self.press then
+    local x, y = css_point(self, action)
+    if math.abs(x - self.press.x) + math.abs(y - self.press.y) > 6 then self.press.dragged = true end
+    if self.press.dragged then
+      if self.press.region == "nav" then
+        self.nav_scroll = (self.press.nav or 0) - (x - self.press.x)
+      else
+        self.content_scroll = (self.press.scroll or 0) - (y - self.press.y)
+      end
+      apply_scroll(self)
+    end
+    return true
+  end
+  if action_id ~= PRESS then return false end
+  local x, y = css_point(self, action)
+  if action.pressed then
+    local region = "content"
+    if (self.L.wide and x < 240) or (not self.L.wide and y < (self.L.nav.top_h or 0)) then region = "nav" end
+    self.press = { x = x, y = y, scroll = self.content_scroll or 0, nav = self.nav_scroll or 0, region = region }
+  elseif action.released then
+    local press = self.press
+    self.press = nil
+    if press and not press.dragged then
+      local hit = Studio.hit_at(self.L, x, y, self.content_scroll, self.nav_scroll)
+      if hit then act(self, hit) end
+    end
+  end
+  return true
+end

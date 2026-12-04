@@ -41,6 +41,10 @@ function fakeCore(overrides: Partial<Record<keyof Core, unknown>> = {}): Core {
     publishDoors: async () => {},
     discardDoors: async () => {},
     doorsState: async () => ({ draft: [], published: [], unpublished: false }),
+    getGallery: async () => ({ arranged: [], storage: [] }),
+    piecesById: async () => [],
+    analyticsFor: async () => ({ displayViews: 0, pieceViews: 0, inquiries: 0, followers: 0, scansByPlacement: [], topPieces: [] }),
+    countOpenBugReports: async () => 0,
   }
   return { ...base, ...overrides } as unknown as Core
 }
@@ -264,4 +268,85 @@ test('session returns the artist shape the Studio shell reads', () => {
     email: 'owner@example.com',
     status: 'live',
   })
+})
+
+test('overview composes the web overview counts, drafts, status and links', async () => {
+  const piece = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    title: id.toUpperCase(),
+    description: 'A long enough description for the wall.',
+    orderIndex: 1,
+    shopUrl: 'https://shop.example/' + id,
+    wallpaperUrl: null,
+    status: 'ready',
+    error: null,
+    imageUrl: 'https://media.example/' + id + '.png',
+    aspect: 0.75,
+    framed: true,
+    ...extra,
+  })
+  const service = make({
+    getGallery: async () => ({
+      arranged: [piece('p1'), piece('p2', { shopUrl: null, description: 'Too short' })],
+      storage: [piece('p3')],
+    }),
+    locationStates: async () => [
+      { id: 'hall', label: 'The hall', kind: 'row', spots: [], row: ['p1'], liveRow: [], unpublished: true },
+      {
+        id: 'atelier',
+        label: 'The fashion area',
+        kind: 'spots',
+        spots: [
+          { id: 'bruce.left', label: 'Bruce’s Chronicles · left frame', pieceId: 'p2', livePieceId: null },
+          { id: 'bruce.right', label: 'Bruce’s Chronicles · right frame', pieceId: null, livePieceId: null },
+        ],
+        row: [],
+        liveRow: [],
+        unpublished: false,
+      },
+    ],
+    doorsState: async () => ({
+      draft: [{ room: 'hall' }, { room: 'pond' }],
+      published: [],
+      unpublished: true,
+    }),
+    analyticsFor: async () => ({ displayViews: 42, pieceViews: 7, inquiries: 1, followers: 2, scansByPlacement: [], topPieces: [] }),
+    countOpenBugReports: async () => 3,
+  })
+
+  const overview = await service.overview(OWNER)
+  assert.equal(overview.hidden, false)
+  assert.deepEqual(overview.counts, {
+    paintings: 3,
+    hanging: 2,
+    storage: 1,
+    emptyFrames: 1,
+    missingDetails: 1,
+    wallViews: 42,
+    openBugs: 3,
+  })
+  assert.equal(overview.waiting.total, 2)
+  assert.deepEqual(overview.waiting.locations, [{ id: 'hall', label: 'The hall', href: '/studio/hang?room=hall' }])
+  assert.equal(overview.waiting.doors, true)
+  assert.deepEqual(overview.rooms.map((room) => [room.id, room.paintings, room.frames, room.emptyFrames, room.doors]), [
+    ['hall', 1, 0, 0, 1],
+    ['atelier', 1, 2, 1, 0],
+    ['pond', 0, 0, 0, 1],
+  ])
+  assert.deepEqual(overview.rooms[0].preview.map((work) => work.id), ['p1'])
+  assert.deepEqual(overview.rooms[1].preview.map((work) => work.spotId), ['bruce.left', 'bruce.right'])
+  assert.equal(overview.rooms[1].preview[1].id, null)
+  assert.deepEqual(overview.needsLook.emptyFrames.map((frame) => frame.spotId), ['bruce.right'])
+  assert.deepEqual(overview.needsLook.paintings.map((work) => [work.id, work.problems]), [
+    ['p2', ['no shop link', 'description too short']],
+    ['p3', ['in storage']],
+  ])
+  assert.equal(overview.links.upload, '/studio/paintings?id=new')
+  assert.equal(overview.links.analytics, '/studio/analytics')
+})
+
+test('overview hides the artist wall until the artist is live', async () => {
+  const overview = await make().overview({ ...OWNER, status: 'draft' })
+  assert.equal(overview.hidden, true)
+  assert.equal(overview.counts.paintings, 0)
 })

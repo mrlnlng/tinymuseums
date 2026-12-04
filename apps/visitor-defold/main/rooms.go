@@ -27,6 +27,12 @@ embedded_components {
   ""
 }
 embedded_components {
+  id: "studio"
+  type: "collectionproxy"
+  data: "collection: \"/main/studio/studio.collection\"\n"
+  ""
+}
+embedded_components {
   id: "landing"
   type: "collectionproxy"
   data: "collection: \"/main/landing/landing.collection\"\n"

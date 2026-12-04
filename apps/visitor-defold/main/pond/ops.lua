@@ -48,15 +48,16 @@ local function box(cv, op, parent, py)
   local s = cv.scale
   local r, radius = op.r, op.radius or 0
   local n
+  local texture = cv.texture or "fish"
   if radius > 0.5 then
     local k = math.max(0.02, math.min(radius, r.w / 2, r.h / 2) * s) / 48
     n = gui.new_box_node(pos(cv, r, py), vmath.vector3(math.max(96, r.w * s / k), math.max(96, r.h * s / k), 0))
-    gui.set_texture(n, "fish"); gui.play_flipbook(n, "round")
+    gui.set_texture(n, texture); gui.play_flipbook(n, "round")
     gui.set_slice9(n, vmath.vector4(48, 48, 48, 48))
     gui.set_scale(n, vmath.vector3(k, k, 1))
   else
     n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
-    gui.set_texture(n, "fish"); gui.play_flipbook(n, "white")
+    gui.set_texture(n, texture); gui.play_flipbook(n, "white")
   end
   gui.set_color(n, v4(op.color))
   if parent then gui.set_parent(n, parent) end

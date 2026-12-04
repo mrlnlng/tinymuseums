@@ -66,3 +66,6 @@ amplify_outputs.json
 # Cloudflare (apps/presence)
 .wrangler/
 .dev.vars*
+
+# The game bundle, copied in by the Amplify build (amplify.yml).
+apps/web/public/__defold/

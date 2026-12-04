@@ -17,6 +17,9 @@ const config: NextConfig = {
   serverExternalPackages: ['pg', '@aws-sdk/client-s3', '@aws-sdk/s3-request-presigner'],
   eslint: { ignoreDuringBuilds: true },
   poweredByHeader: false,
+  // The game's page (defold-bundle.ts) is read from disk at request time; on Amplify the bundle is copied to
+  // public/__defold, which is not part of the server bundle unless traced in.
+  outputFileTracingIncludes: { '/**': ['./public/__defold/index.html'] },
   expireTime: 3600,
   async rewrites() {
     // The game's API base is /__defold/ (its page's <base>), so its api/ calls arrive here.

@@ -497,8 +497,8 @@ local function build(self)
   self.variant_pill = rounded(self, rgb(0xffe9a8))
   self.variant = text(self, "ui", rgb(0x8a5b06))
   self.catch_size = text(self, "body", rgb(0x6d5a3f))
-  -- The trophy crown after the size (RevealCard's ♛), drawn as the sunken-crown art since the fonts lack it.
-  self.crown = node(self, "fish", "catch-sunken-crown")
+  -- The trophy crown after the size (RevealCard's ♛), drawn as its own art since the fonts lack it.
+  self.crown = node(self, "fish", "trophy-crown")
   -- .pond-reveal-flash.is-legendary: the gold burst under the card on the first frames.
   self.flash = node(self, "fish", "white")
   -- .pond-confetti: 26 falling pieces on a legendary reveal.
@@ -1629,7 +1629,7 @@ local function layout_card(self)
   self.crown_rect = nil
   if v.trophy then
     local tw = width_of(self, self.catch_size)
-    local cw = place_art(self, self.crown, "catch-sunken-crown", W / 2 + tw / 2 + 9, Y(size_y) + 9.4, 12, 16)
+    local cw = place_art(self, self.crown, "trophy-crown", W / 2 + tw / 2 + 9, Y(size_y) + 9.4, 12, 16)
     self.crown_rect = { x = W / 2 + tw / 2 + 9 - cw / 2, y = Y(size_y) + 9.4 - 6, w = cw, h = 12 }
     gui.set_color(self.crown, rgb(0xc99528))
   end

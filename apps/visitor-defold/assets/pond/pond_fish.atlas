@@ -50,13 +50,13 @@ images {
   image: "/assets/pond/catch-crab.png"
 }
 images {
-  image: "/assets/pond/catch-deep-fine.png"
+  image: "/assets/pond/catch-lionfish.png"
 }
 images {
-  image: "/assets/pond/catch-deep-masterpiece.png"
+  image: "/assets/pond/catch-mona-lisa-cat.png"
 }
 images {
-  image: "/assets/pond/catch-deep-sashimi.png"
+  image: "/assets/pond/catch-octopus.png"
 }
 images {
   image: "/assets/pond/catch-hermit-crab.png"
@@ -83,19 +83,22 @@ images {
   image: "/assets/pond/catch-starry-goldfish.png"
 }
 images {
-  image: "/assets/pond/catch-sunken-crown.png"
+  image: "/assets/pond/catch-disco-ball.png"
 }
 images {
   image: "/assets/pond/catch-tempura-shrimp.png"
 }
 images {
-  image: "/assets/pond/catch-treasure-chest.png"
+  image: "/assets/pond/catch-pearl-bear.png"
 }
 images {
-  image: "/assets/pond/catch-treasure-sashimi.png"
+  image: "/assets/pond/catch-cowboy-boots.png"
 }
 images {
   image: "/assets/pond/catch-venus-cat.png"
+}
+images {
+  image: "/assets/pond/trophy-crown.png"
 }
 images {
   image: "/assets/pond/white.png"

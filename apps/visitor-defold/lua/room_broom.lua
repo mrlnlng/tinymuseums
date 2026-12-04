@@ -70,6 +70,16 @@ function M.hit(box, x, y, pad)
   return math.abs(x - box.x) <= box.w / 2 + pad and math.abs(y - box.y) <= box.h / 2 + pad
 end
 
+-- What one pointer event does in play mode. `kind` is "press", "drag" or "release"; `sweeping` is
+-- true from the broom tap until the brush stops. Returns "toggle" (start or stop), "click" (a
+-- visitor's tap on the broom), "rub", "eat" (the room must not walk or pan) or "pass".
+function M.pointer(kind, sweeping, can, on_broom, on_spot)
+  if kind == "press" and on_broom then return can and "toggle" or "click" end
+  if not (sweeping and can) then return "pass" end
+  if on_spot and kind ~= "release" then return "rub" end
+  return "eat"
+end
+
 -- The broom's glint: a slow gold breath, brighter while sweeping.
 function M.glint(clock, sweeping, dust)
   if not dust then return 0 end

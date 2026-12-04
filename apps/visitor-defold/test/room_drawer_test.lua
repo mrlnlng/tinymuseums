@@ -209,6 +209,17 @@ test("room_drawer: the Decorate button becomes Done above the drawer", function(
   eq(done.y, L.panel.y - 12 - 64)
 end)
 
+test("room_drawer: the idle Decorate button clears the chat button in the same corner", function()
+  -- main/presence/chat.lua: 16 px from the right, 18 from the bottom, 56 px (computer) or 40 (phone)
+  for _, s in ipairs({ { 1366, 768, 56 }, { 390, 844, 40 } }) do
+    local W, H, B = s[1], s[2], s[3]
+    local r = D.action(W, H, nil, {}, false)
+    local chat = { x = W - 16 - B, y = H - 18 - B }
+    ok(r.x >= 0 and r.y >= 0 and r.x + r.w <= W and r.y + r.h <= H)
+    ok(r.y + r.h <= chat.y or r.x + r.w <= chat.x, W .. "x" .. H .. " overlaps the chat button")
+  end
+end)
+
 test("room_drawer: four picture themes exist, with real art", function()
   eq(#D.THEMES, 4)
   local names = {}

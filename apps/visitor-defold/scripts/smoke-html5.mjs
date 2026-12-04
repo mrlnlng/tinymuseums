@@ -1,6 +1,8 @@
 // Serves an HTML5 bundle, opens it in headless Chromium as a phone held upright (390x844 CSS px at
 // devicePixelRatio 3), and checks it end to end:
-//   - taps the door, then (after walking right) the cat through the booth's window and a painted
+//   - opens on the landing page (the site root), presses Start Visit and expects the hall;
+//   - taps the door (which returns to the landing page) and Enter (which enters the hall again),
+//     then (after walking right) the cat through the booth's window and a painted
 //     part of the booth over the cat, expecting the TM_PICK lines hall.script logs for each tap;
 //   - walks on to the first painting, taps it (TM_PICK piece-<id>) and screenshots it, then checks the
 //     painting viewer opens on it (TM_VIEWER: its picture and the artist's wall) and closes on Escape;
@@ -70,8 +72,12 @@ local remotes, remote_x = {}, {}
 for _, i in ipairs(fixture.items) do
   if i.remote then remotes[#remotes + 1] = '"' .. i.name .. '"'; remote_x[#remote_x + 1] = i.x end
 end
+-- The landing page's Start Visit button, from lua/landing.lua's own layout at this stage size.
+local Landing = require "lua.landing"
+local B = Landing.boxes(${W}, ${H})
+local start = string.format('{"x":%.4f,"y":%.4f}', B.start.x + B.start.w / 2, B.start.y + B.start.h / 2)
 io.write('{"piece":', find(piece.name, piece.name), ',"pieceName":"', piece.name, '","remotes":[', table.concat(remotes, ","), '],"remoteX":[', table.concat(remote_x, ","), '],"door":', find("door", "door"), ',"cat":', find("help-cat-1", "help-cat-1"),
-  ',"booth":', find("help-cat-1", "none"), ',"startX":', fixture.world.start_x, '}')
+  ',"booth":', find("help-cat-1", "none"), ',"start":', start, ',"startX":', fixture.world.start_x, '}')
 `], { encoding: 'utf8' }))
 
 // lua/camera.lua, in CSS pixels: the view is 3.6 units wide on this portrait screen.
@@ -152,17 +158,18 @@ const notOnDisk = (url) => {
 }
 
 const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
-let page, errors, picks, taps, art, artFail, outfits, rigs, viewer, npcs, sheets
+let page, errors, picks, taps, art, artFail, outfits, rigs, viewer, npcs, sheets, landing
 const boots = []
 let expect404 = false
 
 async function open() {
   page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
-  errors = []; picks = []; taps = []; art = {}; artFail = {}; outfits = []; rigs = []; viewer = []; npcs = []; sheets = []
+  errors = []; picks = []; taps = []; art = {}; artFail = {}; outfits = []; rigs = []; viewer = []; npcs = []; sheets = []; landing = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => {
     const text = m.text().trim()
     const [tag, a, b] = text.split(' ')
+    if (process.env.SMOKE_DEBUG) console.log(text)
     if (tag === 'TM_PICK') picks.push(text)
     else if (tag === 'TM_TAP') taps.push([Number(a), Number(b)])
     else if (tag === 'TM_ART') art[a] = Number(b)
@@ -173,6 +180,7 @@ async function open() {
     else if (tag === 'TM_NPC' || tag === 'TM_NPC_FAIL') npcs.push(text)
     else if (tag === 'TM_SHEET') sheets.push(text)
     else if (tag === 'TM_VIEWER') viewer.push(text)
+    else if (tag === 'TM_LANDING') landing.push(text)
     else if (/Failed to load resource: the server responded with a status of 404/.test(text) && (expect404 || notOnDisk(m.location().url) || m.location().url.endsWith('/api/presence/ticket'))) return
     // Defold 1.14.1 logs this once per resource.create_atlas call although the atlas is created and
     // draws (checked by the TM_ART markers, the gallery screenshot and the painting tap).
@@ -243,6 +251,17 @@ async function tap(name, point, cameraX, want) {
   return check(got === `TM_PICK ${want}`, `${name} at css (${x.toFixed(1)}, ${y.toFixed(1)}): ${got}`)
 }
 
+// The bundle opens at the site root on the landing page (apps/web/src/app/page.tsx and
+// main/landing/); Start Visit is the only way into the hall from there. The button's centre comes from
+// lua/landing.lua's own layout, so this follows the page instead of guessing a hall tap.
+async function enterHall() {
+  if (!(await waitFor(() => landing.includes('TM_LANDING open'), 15000))) throw new Error('the landing page did not open')
+  await page.waitForTimeout(1000) // the page's own rise-in has settled before its buttons take a press
+  await press(points.start.x, points.start.y)
+  if (!(await waitFor(() => landing.includes('TM_LANDING start'), 5000))) throw new Error('Start Visit did not enter the hall')
+  await page.waitForTimeout(4500)
+}
+
 const artWait = 15000 + artDelay
 let passed = true
 
@@ -251,9 +270,13 @@ pieceMap = mapAll()
 await open()
 await page.waitForTimeout(4000)
 await page.screenshot({ path: `${out}/html5-portrait.png` })
+passed = check(landing.includes('TM_LANDING open'), `the landing page opens: ${landing.join(' | ') || '(no TM_LANDING)'}`) && passed
+await enterHall()
 passed = (await tap('door', points.door, points.startX, 'door')) && passed
-// The front door leads to the landing page (main/landing/); Enter there goes back into the hall.
+// The front door leads back to the landing page (main/landing/); Enter there goes back into the hall.
+const opens = landing.filter((l) => l === 'TM_LANDING open').length
 await page.waitForTimeout(2000)
+passed = check(await waitFor(() => landing.filter((l) => l === 'TM_LANDING open').length > opens, 5000), 'the front door returns to the landing page') && passed
 await page.keyboard.down('Enter'); await frames(2); await page.keyboard.up('Enter')
 await page.waitForTimeout(4500)
 
@@ -305,8 +328,10 @@ expect404 = true
 if (errors.length) console.error('run 1 errors:\n' + errors.join('\n'))
 const run1Errors = errors.length
 await open()
-// Paintings load as the camera nears them, so walk to the missing one before judging.
+// The bundle opens on the landing page; Start Visit leads into the hall.
 await page.waitForTimeout(4000)
+await enterHall()
+// Paintings load as the camera nears them, so walk to the missing one before judging.
 await walkTo(points.remoteX[1], 0.5)
 const others = points.remotes.filter((n) => n !== missing)
 const settled = await waitFor(() => missing in artFail && others.every((n) => n in art), artWait + 4000)
@@ -322,6 +347,7 @@ expect404 = false
 pieceMap = mapAll()
 const run2Errors = errors.length
 await open()
+await enterHall()
 const dressed = await waitFor(() => outfits.some((line) => line === 'TM_RIG outfit kiki kiki -'), artWait)
 passed = check(boots.includes('TM_BOOT doors=2'), `the live hall doors arrive: ${boots.join(' | ') || '(no TM_BOOT)'}`) && passed
 passed = check(dressed, `the member's outfit is worn: ${outfits.join(' | ') || '(no TM_RIG outfit)'}`) && passed
@@ -334,6 +360,7 @@ await page.close()
 for (const [character, costume, bow] of [['cat', 'tutu', 'flower-crown'], ['otter', 'gold-cape', 'hibiscus-pink'], ['bruce', 'cardigan-red', 'blue-cap']]) {
   wearing = { character, costume, bow, top: null }
   await open()
+  await enterHall()
   const line = `TM_RIG outfit ${costume} ${bow} -`
   const worn = await waitFor(() => rigs.includes(character) && outfits.includes(line), artWait)
   passed = check(worn, `a member wearing the ${character}: rigs ${rigs.join(', ') || '(none)'}; ${outfits.join(' | ') || '(no TM_RIG outfit)'}`) && passed

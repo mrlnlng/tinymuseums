@@ -560,6 +560,14 @@ local function frame(p, m, c)
     p:box({ x = chip.x + chip_h * 0.22, y = chip.y + (chip_h - sq) / 2, w = sq, h = sq }, hex(0xf7b8cf), 3,
       { border = 2, edge = hex(0x4a2e22) })
     p:text(label, chip.x + chip_h * 0.22 + sq + 8, chip.y + chip_h / 2, chip_px, { color = hex(0x4a2c22) })
+    -- The tabs ride in the title row on a wide card (there is room between the title and the balance
+    -- chip); a phone keeps them under Marlow's box. They must not push the cards below the mock's row.
+    local th = wide and 34 or 28
+    local tw = wide and 92 or 74
+    local tab_px = wide and 13 or 11
+    local tab_y = chip.y + (chip_h - th) / 2
+    local tab_x = chip.x - 12 - (2 * tw + 8)
+    local inline = wide and (chip.x - left) > 620
     -- Marlow's speech box.
     local sp_x = left
     local sp_w = c.w - 2 * (wide and 44 or 32)
@@ -567,22 +575,20 @@ local function frame(p, m, c)
     local sp_h = wide and 70 or 76
     p:box({ x = sp_x, y = sp_y, w = sp_w, h = sp_h }, hex(0xfffaf0), wide and 14 or 10, { border = 3, edge = hex(0x4a2e22) })
     local pad = wide and 84 or 26
-    p:text("MARLOW", sp_x + pad, sp_y + (wide and 14 or 13), wide and 13 or 11, { font = "ui", color = hex(0x5f9e98) })
-    p:text("Pick a bait! Each one helps you catch something different.", sp_x + pad, sp_y + (wide and 30 or 30),
+    p:text("MARLOW", sp_x + pad, sp_y + (wide and 19 or 17), wide and 16 or 13, { font = "ui", color = hex(0x5f9e98) })
+    p:text("Pick a bait! Each one helps you catch something different.", sp_x + pad, sp_y + 30,
       wide and 17 or 12.5, { pivot = "nw", wrap = sp_w - pad - 14, color = hex(0x4a2c22) })
-    -- Bait / Tools tabs in the mock's pill style, under the speech box.
-    local ty = sp_y + sp_h + 8
-    local th = wide and 34 or 28
-    local tw = wide and 92 or 74
-    local tab_px = wide and 13 or 11
+    -- Bait / Tools tabs in the mock's pill style.
+    local ty = inline and tab_y or (sp_y + sp_h + 8)
+    local tx = inline and tab_x or left
     for i, t in ipairs(M.SHOP_TABS) do
       local on = ((m.shop and m.shop.tab) or "bait") == t.id
-      local r = { x = left + (i - 1) * (tw + 8), y = ty, w = tw, h = th }
+      local r = { x = tx + (i - 1) * (tw + 8), y = ty, w = tw, h = th }
       p:box(r, on and hex(0x4f8f8c) or hex(0xfff6e6), th / 2, { border = 2, edge = hex(0x4a2e22) })
       p:text(t.label, r.x + tw / 2, r.y + th / 2, tab_px, { font = "ui", pivot = "c", color = on and C.cream or hex(0x4a2c22) })
       p:hit("shop_tab", r, t.id)
     end
-    local top = ty + th + 10
+    local top = inline and (sp_y + sp_h + 14) or (ty + th + 10)
     local clip = { x = c.x + inset, y = top, w = c.w - 2 * inset, h = page.y + page.h - top }
     return clip, c.x + (wide and 52 or 32), top, c.w - 2 * (wide and 52 or 32)
   end
@@ -830,7 +836,8 @@ end
 local SHOP_ART = { ["bait-worm"] = 96 / 77, ["bait-shrimp"] = 80 / 96, ["bait-berry"] = 88 / 96,
   ["bait-cupcake"] = 66 / 96, ["bait-net"] = 160 / 101 }
 local function shop_art(p, r, u, anim, ray)
-  local cx, cy = r.x + r.w / 2, r.y + 55 * u
+  local v = r.h / 296
+  local cx, cy = r.x + r.w / 2, r.y + 55 * v
   local sb = 104 * u
   p:image("fish", "bait-sunburst", { x = cx - sb / 2, y = cy - sb / 2, w = sb, h = sb }, { color = hex(ray, 0.8) })
   local bw, bh = 76 * u, 64 * u
@@ -842,29 +849,35 @@ end
 local function shop_card_text(p, r, u, name, family, family_color, rarity, rarity_face, price, o)
   o = o or {}
   local cx = r.x + r.w / 2
-  p:text(name, cx, r.y + 121 * u, math.max(17, 22 * u), { font = "ui", pivot = "c", color = hex(0x4a2c22) })
-  p:text("Best for", cx, r.y + 157 * u, math.max(8, 9.5 * u), { font = "ui", pivot = "c", color = hex(0x8a5a42) })
-  local pr = { x = r.x + 16 * u, y = r.y + 169 * u, w = r.w - 32 * u, h = 27 * u }
+  local v = r.h / 296
+  p:text(name, cx, r.y + 121 * v, math.max(19, 22 * u), { font = "ui", pivot = "c", color = hex(0x4a2c22) })
+  p:text("Best for", cx, r.y + 157 * v, math.max(10, 12.5 * u), { font = "ui", pivot = "c", color = hex(0x8a5a42) })
+  local pr = { x = r.x + 16 * u, y = r.y + 169 * v, w = r.w - 32 * u, h = 27 * u }
   p:box(pr, hex(family_color), pr.h / 2)
-  p:text(family, cx, pr.y + pr.h / 2, math.max(9, 11.5 * u), { font = "ui", pivot = "c", color = C.cream })
+  p:text(family, cx, pr.y + pr.h / 2, math.max(10.5, 13 * u), { font = "ui", pivot = "c", color = C.cream })
   local label = rarity
-  local small_px = math.max(8.5, 9 * u)
+  local small_px = math.max(9.5, 11.5 * u)
   local rw = math.min(r.w - 40 * u, p:width(label, small_px, "ui") + 24 * u)
-  local rr = { x = cx - rw / 2, y = r.y + 202 * u, w = rw, h = 21 * u }
+  local rh = math.max(18, 20 * u)
+  local rr = { x = cx - rw / 2, y = r.y + 202 * v, w = rw, h = rh }
   p:box(rr, rarity_face, rr.h / 2, { border = 2, edge = hex(0x4a2e22) })
   p:text(label, cx, rr.y + rr.h / 2, small_px, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
-  p:text(price, cx, r.y + 238 * u, math.max(12, 15 * u), { pivot = "c", color = hex(0x4a2c22) })
+  p:text(price, cx, r.y + 238 * v, math.max(13.5, 17.5 * u), { pivot = "c", color = hex(0x4a2c22) })
   if o.free then
-    p:text("NEVER RUNS OUT!", cx, r.y + 274 * u, math.max(10, 12.5 * u), { font = "ui", pivot = "c", color = hex(0x4b8f55) })
+    p:text("NEVER RUNS OUT!", cx, r.y + 274 * v, math.max(11, 14 * u), { font = "ui", pivot = "c", color = hex(0x4b8f55) })
   end
   return rr
 end
 
 local function shop_buy_button(p, id, label, r, u, disabled, data)
-  local bw = math.min(100 * u, r.w - 40 * u)
-  local br = { x = r.x + (r.w - bw) / 2, y = r.y + 246 * u, w = bw, h = 30 * u }
+  local bw = math.min(108 * u, r.w - 32 * u)
+  local bh = math.max(30, 40 * u)
+  local v = r.h / 296
+  -- The mock's button is a big 108x40 block with a clear gap under the price and the card's bottom edge.
+  local by = r.y + math.max(250 * v, r.h - 10 * v - bh)
+  local br = { x = r.x + (r.w - bw) / 2, y = by, w = bw, h = bh }
   button(p, id, label, br, hex(0x4f8f8c), hex(0x4a2e22), C.cream,
-    { px = math.max(10, 13 * u), shadow = hex(0x4a2e22, 0.18), disabled = disabled, data = data })
+    { px = math.max(12, 16 * u), shadow = hex(0x4a2e22, 0.18), disabled = disabled, data = data })
 end
 
 local function shop_bait_card(p, s, b, r, u)
@@ -873,11 +886,11 @@ local function shop_bait_card(p, s, b, r, u)
   shop_card_text(p, r, u, b.name, b.family, b.family_color, b.rarity, SHOP_TIER[b.rarity],
     b.free and "Free" or ("%d for %d stamps"):format(b.pack, b.price), { free = b.free })
   if b.free then
-    -- The green FREE tab is clipped to the card's top-right corner, exactly as the mock's.
-    local tw, th = 58 * u, 23 * u
-    local tab = { x = r.x + r.w - tw - 6 * u, y = r.y - 11 * u, w = tw, h = th }
+    -- The mock's green FREE tab: 74x28, straddling the card's top-right corner.
+    local tw, th = 74 * u, 28 * u
+    local tab = { x = r.x + r.w - 67 * u, y = r.y - 10 * (r.h / 296), w = tw, h = th }
     p:box(tab, hex(0x5d9a46), th / 2, { border = 2, edge = hex(0x4a2e22) })
-    p:text("Free", tab.x + tw / 2, tab.y + th / 2, math.max(9, 11 * u), { font = "ui", pivot = "c", color = C.cream })
+    p:text("Free", tab.x + tw / 2, tab.y + th / 2, math.max(11, 14 * u), { font = "ui", pivot = "c", color = C.cream })
   else
     local busy = s.busy == b.id
     shop_buy_button(p, "bait", busy and "Buying…" or "Buy", r, u, s.busy ~= nil or s.net_busy, b.id)
@@ -890,7 +903,8 @@ local function shop_net_card(p, s, st, r, u)
   shop_card_text(p, r, u, "Fishing net", "Tools", 0x38347a, "one-time", hex(0xfff8ea),
     M.int(M.NET_COST) .. " stamps")
   if st and st.ownsNet then
-    p:text("OWNED", r.x + r.w / 2, r.y + 246 * u + 15 * u, math.max(11, 13 * u), { font = "ui", pivot = "c", color = hex(0x3f7a52) })
+    local v = r.h / 296
+    p:text("OWNED", r.x + r.w / 2, r.y + math.max(250 * v, r.h - 10 * v - math.max(30, 40 * u)) + math.max(15, 20 * u), math.max(13, 16 * u), { font = "ui", pivot = "c", color = hex(0x3f7a52) })
   else
     local busy = s.net_busy
     shop_buy_button(p, "net", busy and "Buying…" or "Buy", r, u, s.busy ~= nil or s.net_busy)
@@ -905,8 +919,10 @@ local function shop_cards(p, m, x, y, w, bottom, tab)
   local gap = wide and 18 or 10
   local cw = (w - (cols - 1) * gap) / cols
   local rows = tab == "bait" and math.ceil(#M.BAIT / cols) or 1
-  local avail = math.max(0, bottom - y - 6)
-  local ch = math.min(wide and 296 or 296, (avail - (rows - 1) * gap) / rows)
+  -- Fill the body, keeping the mock's bottom padding (46 px under a 796 px-wide card body).
+  local pad = math.max(10, math.min(46, w * 0.057))
+  local avail = math.max(0, bottom - y - pad)
+  local ch = tab == "bait" and (avail - (rows - 1) * gap) / rows or math.min(avail, wide and 310 or 240)
   ch = math.max(176, ch)
   local u = math.min(ch / 296, cw / 184)
   if tab == "tools" then

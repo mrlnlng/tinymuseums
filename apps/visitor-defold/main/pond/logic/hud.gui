@@ -1,0 +1,2 @@
+script: "/main/pond/hud.gui_script"
+material: "/builtins/materials/gui.material"

@@ -9,6 +9,7 @@ const TYPES: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.wasm': 'application/wasm',
   '.json': 'application/json',
+  '.zip': 'application/zip',
   '.png': 'image/png',
   '.ogg': 'audio/ogg',
   '.css': 'text/css; charset=utf-8',

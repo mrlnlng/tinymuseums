@@ -279,6 +279,23 @@ end
 -- A member-room slug, or nil: anything outside the web's [a-z0-9-] is rejected, never rewritten.
 M.slug_of = slug_of
 
+-- Whether a browser Back/Forward is waiting for the 10 Hz poll. A pack that finishes while one is
+-- pending must not enter its room ahead of the address the visitor already moved to.
+function M.pop_pending() return pop_waiting() end
+
+-- The address as path_for writes it (no harness query), for callers that need to know whether the
+-- visitor is still on the room they asked for after a long download.
+function M.here() return here() end
+
+-- The place the browser address names right now (the same rules as Route.poll, without consuming the
+-- popstate flag). A long download that finds the address moved can hand this place to the controller.
+function M.current(allow_rooms)
+  if not enabled or not html5 then return nil end
+  local loc = decode(run("JSON.stringify({path:location.pathname,search:location.search})"))
+  if type(loc) ~= "table" then return nil end
+  return entrance(M.parse(loc.path, loc.search), allow_rooms) or { room = "hall" }
+end
+
 -- Test seam: the plain rules without a browser.
 M._slug_of = slug_of
 M._query_value = query_value

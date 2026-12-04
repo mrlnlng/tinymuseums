@@ -9,6 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 toolchain/fetch-bob.sh >/dev/null
+. toolchain/versions.sh
 
 case "${1:-}" in
   html5)   platform=wasm-web ;;
@@ -18,8 +19,22 @@ case "${1:-}" in
   *) echo "usage: $0 <html5|windows|android|ios> [out-dir]" >&2; exit 2 ;;
 esac
 native=()
+web=()
+live=()
 if [ "$1" = html5 ]; then
   native=(--settings settings/web.settings --exclude-build-folder tmsecure)
+  # Line A: the browser build gets a generated rooms component with the pond proxy excluded and a
+  # non-loaded pond_logic proxy that keeps its scripts and Lua modules in the first download. The
+  # checked-in main/rooms.go and every native build are untouched.
+  node scripts/gen-web-input.mjs
+  web=(--settings web-input/bootstrap.settings)
+  # Bob publishes the excluded resources into build/liveupdate; the bundle step below moves the zip
+  # beside index.html and writes packs/manifest.json for the client.
+  rm -rf build/liveupdate
+  mkdir -p build/liveupdate
+  printf '[liveupdate]\nmode = Zip\nzip-filepath = %s\n' "$(pwd)/build/liveupdate" > liveupdate.settings
+  trap 'rm -f liveupdate.settings' EXIT
+  live=(--liveupdate yes)
 else
   native=(--build-server "${BUILD_SERVER:-https://build.defold.com}")
 fi
@@ -44,7 +59,8 @@ set -x
 bob() {
   toolchain/java -jar toolchain/bob.jar --platform "$platform" --variant "${VARIANT:-release}" --archive \
     --output "build/$platform" \
-    "${native[@]}" ${SETTINGS:+--settings "$SETTINGS"} ${TEST_SWITCHES:+--settings settings/test-switches.settings} \
+    "${native[@]}" "${web[@]}" "${live[@]}" \
+    ${SETTINGS:+--settings "$SETTINGS"} ${TEST_SWITCHES:+--settings settings/test-switches.settings} \
     --bundle-output "$out" "$@"
 }
 if [ "$1" != android ]; then
@@ -52,6 +68,16 @@ if [ "$1" != android ]; then
   # The rooms' music and the pond Ipod's song are page audio on html5, kept out of the archive so the
   # first download does not grow (tools/export-audio.mjs writes them; native plays no room tracks yet).
   if [ "$1" = html5 ]; then
+    # Line A: the excluded pond resources, served beside index.html. Bob names the zip after the
+    # build; rename it to the stable packs/<name>.zip the manifest names, then write the manifest
+    # (bytes, digest, engine marker) that the client reads before it downloads anything.
+    packs="$out/TinyMuseums/packs"
+    rm -rf "$packs"
+    mkdir -p "$packs"
+    pack="$(find build/liveupdate -maxdepth 1 -name '*.zip' -print -quit)"
+    [ -n "$pack" ] || { echo "bob published no liveupdate pack" >&2; exit 2; }
+    cp -f "$pack" "$packs/pond.zip"
+    node scripts/liveupdate-manifest.mjs "$packs/pond.zip" pond "$DEFOLD_VERSION" "$packs/manifest.json"
     # Beside index.html (bob writes the bundle into $out/TinyMuseums), as the page asks for audio/music/<name>.ogg.
     music="$out/TinyMuseums/audio/music"
     mkdir -p "$music"

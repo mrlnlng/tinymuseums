@@ -138,7 +138,8 @@ function M.paint(cv, L)
   local scroll_node
   for _, op in ipairs(L.ops) do
     local parent
-    if op.layer == "scroll" and L.clip then
+    local scroll_local = op.layer == "scroll" and L.clip ~= nil
+    if scroll_local then
       if not scroll_node then
         -- Made at the first scrolled op: root nodes draw in creation order, so the card behind comes first.
         local c = L.clip
@@ -158,19 +159,25 @@ function M.paint(cv, L)
     if g then
       cv.groups = cv.groups or {}
       local holder = cv.groups[g.id]
+      -- A group inside the scroll node speaks the same screen-local coordinates as its siblings (no
+      -- left/bottom offset); a root group keeps the canvas offsets. The old absolute position put every
+      -- turned bounty card far outside the board's clip (the blank bounties panel).
+      local scrolled = parent == scroll_node
+      local cx = scrolled and g.cx * s or cv.left + g.cx * s
+      local cy = scrolled and (cv.H - g.cy) * s or cv.bottom + (cv.H - g.cy) * s
+      at = vmath.vector3(cx, cy, 0)
       if not holder then
-        at = vmath.vector3(cv.left + g.cx * s, cv.bottom + (cv.H - g.cy) * s, 0)
         holder = track(cv, gui.new_box_node(at, vmath.vector3(0, 0, 0)))
         gui.set_rotation(holder, vmath.vector3(0, 0, -g.rot))
         if parent then gui.set_parent(holder, parent) end
         cv.groups[g.id] = holder
       end
-      parent, at = holder, vmath.vector3(cv.left + g.cx * s, cv.bottom + (cv.H - g.cy) * s, 0)
+      parent = holder
     end
     local n
     -- Scroll children hang from the origin node and keep screen-local coordinates; root and group
     -- children are absolute (a group's holder subtracts its own centre afterwards).
-    local local_y = scroll_node and parent == scroll_node and cv.H or nil
+    local local_y = scroll_local and cv.H or nil
     if op.k == "box" then n = box(cv, op, parent, local_y)
     elseif op.k == "image" then n = image(cv, op, parent, local_y)
     elseif op.k == "text" then n = text(cv, op, parent, local_y) end

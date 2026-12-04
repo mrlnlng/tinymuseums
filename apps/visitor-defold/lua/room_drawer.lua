@@ -343,7 +343,10 @@ function M.action(W, H, L, safe, edit)
     end
     return { x = W - 16 - d - (safe.right or 0), y = L.panel.y - 12 - d, w = d, h = d }
   end
-  return { x = W - 16 - d - (safe.right or 0), y = H - 16 - d - (safe.bottom or 0), w = d, h = d }
+  return { x = W - 16 - d - (safe.right or 0), y = H - M.CHAT_CLEAR - d - (safe.bottom or 0), w = d, h = d }
 end
+-- The chat button (main/presence/chat.lua: up to 56 px, 18 px off the bottom) owns the corner and is
+-- drawn over this GUI, so the idle button sits 12 px above it.
+M.CHAT_CLEAR = 18 + 56 + 12
 
 return M

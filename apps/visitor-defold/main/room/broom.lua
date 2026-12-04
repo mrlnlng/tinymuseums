@@ -384,45 +384,29 @@ end
 
 function M.on_input(self, action_id, action)
   if self.decor or not self.broom_art then return false end
-  local PRESS = hash("press")
-  if action_id ~= nil and action_id ~= PRESS then return false end
-  if not action.screen_x then return self.broom_brush ~= nil and action_id == PRESS end
-  local wx, wy = world_at(self, action)
-  if not wx then return false end
-  if action_id == PRESS and action.pressed then
-    local box = self.broom_art.box
-    if Broom.hit(box, wx, wy, 0.08) then
-      -- Every visitor may tap the broom, but only the owner's tap does anything: it never falls
-      -- through to the door's own hit area behind it.
-      if not self.broom_can then play("click"); return true end
-      if self.broom_brush then M.stop(self) else M.start(self) end
-      return true
-    end
-    if not self.broom_can then return false end
-    if self.broom_brush and not self.broom_brush.finished then
-      local spot = spot_at(self, wx, wy)
-      if spot then
-        rub(self, spot)
-        return true
-      end
-    end
-    return false
-  end
-  if not self.broom_can then return false end
-  -- A rub is a drag over a spot too: children scrub rather than tap (mouse or touch).
-  if action_id == nil and action.screen_x and self.broom_brush and not self.broom_brush.finished then
-    local spot = spot_at(self, wx, wy)
-    if spot then
-      local now = self.broom_clock or 0
-      self.broom_rub_at = self.broom_rub_at or {}
-      if now - (self.broom_rub_at[spot.id] or -1) > 0.14 then
-        self.broom_rub_at[spot.id] = now
-        rub(self, spot)
-        return true
-      end
+  if action_id ~= nil and action_id ~= hash("press") then return false end
+  local kind = action_id == nil and "drag" or action.pressed and "press" or action.released and "release" or "hold"
+  local wx, wy
+  if action.screen_x then wx, wy = world_at(self, action) end
+  local brush = self.broom_brush
+  local on_broom = wx ~= nil and Broom.hit(self.broom_art.box, wx, wy, 0.08)
+  local spot = wx and brush and not brush.finished and spot_at(self, wx, wy) or nil
+  local what = Broom.pointer(kind, brush ~= nil, self.broom_can, on_broom, spot ~= nil)
+  if what == "pass" then return false end
+  -- Every visitor may tap the broom, but only the owner's tap does anything: it never falls
+  -- through to the door's own hit area behind it.
+  if what == "click" then play("click")
+  elseif what == "toggle" then if brush then M.stop(self) else M.start(self) end
+  elseif what == "rub" then
+    -- A rub is a drag over a spot too: children scrub rather than tap (mouse or touch).
+    local now = self.broom_clock or 0
+    self.broom_rub_at = self.broom_rub_at or {}
+    if kind == "press" or now - (self.broom_rub_at[spot.id] or -1) > 0.14 then
+      self.broom_rub_at[spot.id] = now
+      rub(self, spot)
     end
   end
-  return self.broom_brush ~= nil and action_id == PRESS
+  return true
 end
 
 return M

@@ -443,7 +443,14 @@ local function render_help(self)
   -- .help-guide padding-inline and --stage-col = 60 % of the stage's height), while the scrim dims
   -- the whole stage. Phones have no such column (D2-4/H2-29).
   local hw = W
-  if not (self.screen.phone or self.screen.mode == "phone_landscape") and W > 460 then hw = math.min(W, Hh * 0.6) end
+  if self.screen.mode == "phone_landscape" then
+    -- A sideways phone is only Hh tall: the web's 60 %-of-the-height column keeps the booth the same
+    -- share of the screen as on a computer. Using the full 844-932 px width made the booth 1.4x the
+    -- screen (the help sign alone filled a phone); a height-derived column is the computer's share.
+    hw = math.min(W, Help.landscape_width(Hh))
+  elseif not self.screen.phone and W > 460 then
+    hw = math.min(W, Hh * 0.6)
+  end
   local xoff = (W - hw) / 2
   local L = Help.layout(hw, Hh, raw, function(text, px, width)
     local _, n = wrap_hyphens(self, text, px, width)

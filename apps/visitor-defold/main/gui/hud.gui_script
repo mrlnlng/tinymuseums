@@ -92,7 +92,7 @@ local focus_stops, activate_stop -- the keyboard focus, defined below
 
 -- The panel's height: no Entrance row on the landing page, plus the admin section where it is shown.
 local function panel_h(self)
-  return PANEL_H - (Session.landing == true and ROW_H or 0) + (self.admin_h or 0)
+  return PANEL_H - (Session.landing == true and ROW_H or 0) + (self.admin_side and 0 or (self.admin_h or 0))
 end
 
 local function layout(self)
@@ -118,6 +118,9 @@ local function layout(self)
       pl + TRACK_X, pt + Settings.ROW.volume + Settings.VOLUME_MID, TRACK_W))
   end
   local cs = S.css
+  local side = ADMIN and S.mode == "phone_landscape"
+  local changed_side = self.admin_side ~= side
+  self.admin_side = side
   local size_css = Screen.corner_px(S, COMPUTER_SIZE, PHONE_SIZE)
   local size = size_css * cs
   local margin = MARGIN * cs
@@ -146,6 +149,15 @@ local function layout(self)
     S.top - panel_top_css * cs, 0))
   gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, panel_h(self) * 3, 0))
   gui.set_scale(self.panel, vmath.vector3(cs / 3, cs / 3, 1))
+  -- Gamma/dev Admin tools sit under the panel on a computer; a sideways phone has no height for them
+  -- (the panel would run 100 px off the bottom), so the same block gets its own panel to the left.
+  if self.admin_panel then
+    self.admin_left_css = self.panel_left_css - PANEL_W - 8
+    gui.set_enabled(self.admin_panel, side)
+    gui.set_size(self.admin_panel, vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
+    gui.set_position(self.admin_panel, vmath.vector3(-(PANEL_W + 8) * 3, 0, 0))
+  end
+  if changed_side then draw_admin(self) end
   -- The room change's floor cover now covers the whole visible window, not the design column. Its
   -- pivot is NW, so it hangs from the top-left corner (at S.bottom it would extend off-screen).
   gui.set_position(self.passage, vmath.vector3(S.left, S.top, 0))
@@ -189,6 +201,15 @@ function init(self)
   gui.play_flipbook(self.panel, "panel")
   gui.set_slice9(self.panel, vmath.vector4(54, 54, 54, 54))
   gui.set_pivot(self.panel, gui.PIVOT_N) -- hung from its top, so it can drop a row on the landing page
+  -- The Admin tools' own panel on a sideways phone (see layout); a child of the settings panel so it
+  -- follows its position, scale and enabled state without a second set of show/hide calls.
+  self.admin_panel = gui.new_box_node(vmath.vector3(-(PANEL_W + 8) * 3, 0, 0), vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
+  gui.set_texture(self.admin_panel, "ui")
+  gui.play_flipbook(self.admin_panel, "panel")
+  gui.set_slice9(self.admin_panel, vmath.vector4(54, 54, 54, 54))
+  gui.set_pivot(self.admin_panel, gui.PIVOT_N)
+  gui.set_parent(self.admin_panel, self.panel)
+  gui.set_enabled(self.admin_panel, false)
   -- Children are placed in the panel's 3x space; y down from the panel's top.
   local left, top = -PANEL_W * 3 / 2, 0
   text(self, "Settings", left + 23 * 3, top - 21.5 * 3, 18 * 3, gui.PIVOT_W, self.panel)
@@ -515,7 +536,8 @@ function focus_stops(self)
     if ADMIN then
       for _, r in ipairs(self.admin_rects or {}) do
         if not r.disabled then
-          list[#list + 1] = { id = "admin-" .. r.id, kind = "button", action = "admin:" .. r.id, x = pl + r.x, y = pt + r.y - shift,
+          local ax = (self.admin_side and self.admin_left_css or pl) + r.x
+          list[#list + 1] = { id = "admin-" .. r.id, kind = "button", action = "admin:" .. r.id, x = ax, y = pt + r.y - shift,
             w = r.w, h = r.h, ring = RING }
         end
       end
@@ -600,9 +622,14 @@ function draw_admin(self)
   for _, n in ipairs(self.admin_nodes or {}) do gui.delete_node(n) end
   self.admin_nodes = {}
   local a = self.admin
+  local side = self.admin_side == true
   local rows, note = Admin.rows(a, Session.wallet and Session.wallet.is_member == true)
   local x0 = -PANEL_W * 3 / 2
-  local function add(n) gui.set_parent(n, self.audio_block); self.admin_nodes[#self.admin_nodes + 1] = n; return n end
+  -- On the side panel the same block starts 10 px from the panel's top instead of under the audio
+  -- rows; the shared parent is the side panel then, and its CSS top is the settings panel's top.
+  local dy = side and (10 - A.top) or 0
+  local parent = side and self.admin_panel or self.audio_block
+  local function add(n) gui.set_parent(n, parent); self.admin_nodes[#self.admin_nodes + 1] = n; return n end
   local function label(str, x, y, px, pivot, color)
     local n = add(gui.new_text_node(vmath.vector3(x, y, 0), str))
     gui.set_font(n, "ui"); gui.set_color(n, color or PINK); gui.set_pivot(n, pivot)
@@ -610,9 +637,9 @@ function draw_admin(self)
     return n
   end
   -- .settings-admin: a 1 px dashed rose rule (drawn solid here) across the content box.
-  local rule = add(gui.new_box_node(vmath.vector3(0, -(A.top + 0.5) * 3, 0), vmath.vector3((PANEL_W - 26) * 3, 3, 0)))
+  local rule = add(gui.new_box_node(vmath.vector3(0, -(A.top + dy + 0.5) * 3, 0), vmath.vector3((PANEL_W - 26) * 3, 3, 0)))
   gui.set_color(rule, vmath.vector4(194 / 255, 34 / 255, 82 / 255, 0.3))
-  local head_y = -(A.head + A.head_h / 2) * 3
+  local head_y = -(A.head + dy + A.head_h / 2) * 3
   label("Admin mode", x0 + 23 * 3, head_y, 14, gui.PIVOT_W)
   local state = a.off and "off" or "gamma"
   local px0 = 23 + ui_width("Admin mode", 14) + 8
@@ -621,7 +648,7 @@ function draw_admin(self)
   gui.set_texture(pill, "firstvisit"); gui.play_flipbook(pill, "pill"); gui.set_slice9(pill, vmath.vector4(24, 24, 24, 24))
   label(state, x0 + (px0 + pw / 2) * 3, head_y, 12, gui.PIVOT_CENTER)
   self.admin_rects = {}
-  local y = A.btn
+  local y = A.btn + dy
   for _, b in ipairs(rows) do
     local bg = add(gui.new_box_node(vmath.vector3(0, -(y + A.btn_h / 2) * 3, 0), vmath.vector3((PANEL_W - 26) * 3, A.btn_h * 3, 0)))
     gui.set_texture(bg, "firstvisit")
@@ -640,7 +667,7 @@ function draw_admin(self)
   local lines = note_lines(note)
   for i, line in ipairs(lines) do label(line, x0 + 23 * 3, -(y + (i - 0.5) * A.note_lh) * 3, 11, gui.PIVOT_W, SOFT) end
   y = y + #lines * A.note_lh
-  self.admin_h = y + A.tail - PANEL_H
+  self.admin_h = side and 0 or (y + A.tail - PANEL_H)
   probe(("TM_HUD admin %s note %q"):format(state, note))
   gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, panel_h(self) * 3, 0))
 end
@@ -648,7 +675,7 @@ end
 -- The row under a CSS point given relative to the panel's left and the (non-landing) panel top.
 function admin_at(self, css_x, y)
   if not self.admin_rects then return nil end
-  local x = css_x - self.panel_left_css
+  local x = css_x - (self.admin_side and self.admin_left_css or self.panel_left_css)
   for _, r in ipairs(self.admin_rects) do
     if x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then return r end
   end

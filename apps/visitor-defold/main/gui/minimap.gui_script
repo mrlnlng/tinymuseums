@@ -18,7 +18,6 @@ local OWNER = "minimap"
 local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
 local KEY = "tiny-museum:minimap-collapsed"
 local MARGIN = 40 -- map-board.png's shadow margin
-local WELL_H = 90
 local TILE = { entrance = 0xf9cfdb, gallery = 0xfff3d6, cafe = 0xd3e6c1, giftShop = 0xeadaf3, atelierEntrance = 0x6e1616, collection = 0x962531 }
 local WALL, DOOR, DOOR_EDGE = 0xd9a441, 0xf39bb3, 0xfff1d2
 local ICON = { hall = { 0x6d402e, 0.85, 0xe2557f }, atelier = { 0xfbd99a, 0.75, 0xfff4dc } }
@@ -123,14 +122,14 @@ local function layout(self)
   local S = Screen.ui_live()
   self.S, self.cs = S, S.css
   local cs = S.css
-  local w = math.max(168, math.min(250, 0.44 * S.css_w))
   local folded = self.collapsed
-  local bw, bh = folded and 118 or w, folded and 40.83 or 137.83
+  local B = Map.board(S.css_w, S.css_h, S.mode == "phone_landscape", folded)
+  local bw, bh, head_h, well_h, well_y = B.w, B.h, B.head, B.well, B.well_y
   gui.set_scale(self.board, vmath.vector3(cs / 3, cs / 3, 1))
   screen(self, self.board, 10 - MARGIN, 10 - MARGIN, bw + 2 * MARGIN, bh + 2 * MARGIN)
   local inner = bw - 18 -- .minimap-window: the 1.5 px border plus the 8 px padding on each side
-  self.head = { x = 19, y = 13, w = inner, h = 34.83 }
-  self.head_hit = { x = S.left + 19 * cs, y = S.top - (13 + 34.83) * cs, w = inner * cs, h = 34.83 * cs }
+  self.head = { x = 19, y = 13, w = inner, h = head_h }
+  self.head_hit = { x = S.left + 19 * cs, y = S.top - (13 + head_h) * cs, w = inner * cs, h = head_h * cs }
   gui.set_scale(self.title, vmath.vector3(14 * cs / 48, 14 * cs / 48, 1))
   gui.set_scale(self.here, vmath.vector3(9.5 * cs / 32, 9.5 * cs / 32, 1))
   gui.set_position(self.title, vmath.vector3(S.left + 21 * cs, S.top - (17 + 15.39 / 2) * cs, 0))
@@ -141,8 +140,8 @@ local function layout(self)
   local fx = 19 + inner - 14
   gui.set_scale(self.fold, vmath.vector3(cs / 3, cs / 3, 1))
   gui.set_size(self.fold, vmath.vector3(36, 36, 0))
-  gui.set_position(self.fold, vmath.vector3(S.left + (fx + 6) * cs, S.top - (24.41 + 6) * cs, 0))
-  self.win = { x = 19, y = 48.83, w = inner, h = WELL_H }
+  gui.set_position(self.fold, vmath.vector3(S.left + (fx + 6) * cs, S.top - (13 + head_h / 2) * cs, 0))
+  self.win = { x = 19, y = well_y, w = inner, h = well_h }
   gui.set_scale(self.well, vmath.vector3(cs / 3, cs / 3, 1))
   screen(self, self.well, self.win.x, self.win.y, self.win.w, self.win.h)
   gui.set_position(self.window, vmath.vector3(S.left + self.win.x * cs, S.top - self.win.y * cs, 0))
@@ -158,9 +157,9 @@ local function layout(self)
   if sig ~= self.rect_sig then
     self.rect_sig = sig
     probe(("TM_MAP rect board %.1f %.1f %.1f %.1f head %.1f %.1f %.1f %.1f fold %.1f %.1f"):format(
-      10, 10, bw, bh, 19, 13, inner, 34.83, bw - 13, 24.41))
+      10, 10, bw, bh, 19, 13, inner, head_h, bw - 13, 13))
     probe(("TM_MAP box panel %.1f %.1f %.1f %.1f title %.1f %.1f %.1f %.1f fold %.1f %.1f %.1f %.1f well %.1f %.1f %.1f %.1f"):format(
-      10, 10, bw, bh, 21, 17, 0, 15.39, fx, 24.41, 12, 12, 19, 48.83, inner, WELL_H))
+      10, 10, bw, bh, 21, 17, 0, 15.39, fx, 13 + head_h / 2, 12, 12, 19, well_y, inner, well_h))
     local place = Map.PLACES[self.place]
     local m = resource.get_text_metrics(gui.get_font_resource("title"), place and place.title or "", { leading = 1 })
     probe(("TM_MAP text title %.2f"):format(m.width * 14 / 48))
@@ -172,7 +171,7 @@ local function layout(self)
     Cursor.stops(OWNER, nil, nil)
   else
     local color = self.place == "atelier" and "fbd99a" or "f3d9a4"
-    Cursor.stops(OWNER, 5, { { id = "fold", kind = "button", x = 19, y = 13, w = inner, h = 34.83,
+    Cursor.stops(OWNER, 5, { { id = "fold", kind = "button", x = 19, y = 13, w = inner, h = head_h,
       ring = { width = 2, offset = 1, color = color } } })
   end
 end

@@ -111,6 +111,18 @@ end
 
 local base = Site.base -- nil: no network art or API
 
+-- The page's devicePixelRatio, which is the phone's real ratio from the first frame. The engine's
+-- display scale (Screen.live().dpr) can still be 1 while the canvas settles, and landscape starts
+-- heavier than portrait; reading the page keeps the 640-first preview on a DPR 3 phone either way.
+local function page_dpr()
+  if html5 then
+    local ok, v = pcall(html5.run, "window.devicePixelRatio||1")
+    local n = ok and tonumber(v)
+    if n and n > 0 then return n end
+  end
+  return Screen.live().dpr
+end
+
 local function load_json(path)
   local data = sys.load_resource(path)
   return data and json.decode(data)
@@ -118,11 +130,19 @@ end
 
 -- Art: fetch, then decode and upload in later frames (lua/art.lua decides which and when) --------------
 
+-- Releasing one texture (a slot leaving, or the old tier after an upgrade switched the sprite): the
+-- hall's counter and the queue's resident total move together so stats.texture_bytes stays exact.
+local function drop_texture(self, tex)
+  if not tex then return end
+  resource.release(tex.atlas)
+  resource.release(tex.path)
+  self.stats.texture_bytes = self.stats.texture_bytes - tex.bytes
+  if self.art then self.art:released(tex.bytes) end
+end
+
 local function release_art(self, slot)
   if slot.texture then
-    resource.release(slot.texture.atlas)
-    resource.release(slot.texture.path)
-    self.stats.texture_bytes = self.stats.texture_bytes - slot.texture.bytes
+    drop_texture(self, slot.texture)
     slot.texture = nil
   end
 end
@@ -156,26 +176,41 @@ local function art_step(self, job)
   else
     local img, it = job.img, job.it
     job.img = nil
-    local ok, err = pcall(function()
-      local path = "/pieces/" .. it.name .. ".texturec"
+    -- Tier-qualified, per-round resource paths: a preview and its upgrade never share a path, so the
+    -- old atlas keeps drawing until the sprite has switched to the new one (atomic upgrade).
+    local stem = ("/pieces/%s@%d-%d"):format(it.name, Art.CONFIG.tiers[job.tier], job.uid or 0)
+    local path, atlas_path = stem .. ".texturec", stem .. ".texturesetc"
+    local new, ok, err
+    ok, err = pcall(function()
       local rgb = img.type == image.TYPE_RGB
       resource.create_texture(path, {
         width = img.width, height = img.height, type = graphics.TEXTURE_TYPE_2D,
         format = rgb and graphics.TEXTURE_FORMAT_RGB or graphics.TEXTURE_FORMAT_RGBA,
       }, img.buffer)
-      local atlas = resource.create_atlas("/pieces/" .. it.name .. ".texturesetc", Art.atlas(it.name, path, img.width, img.height))
-      slot.texture = { path = path, atlas = "/pieces/" .. it.name .. ".texturesetc", bytes = img.width * img.height * (rgb and 3 or 4) }
-      self.stats.texture_bytes = self.stats.texture_bytes + slot.texture.bytes
+      new = { path = path, atlas = atlas_path, bytes = img.width * img.height * (rgb and 3 or 4), tier = Art.CONFIG.tiers[job.tier] }
+      local atlas = resource.create_atlas(atlas_path, Art.atlas(it.name, path, img.width, img.height))
       go.set(slot.url, "image", atlas)
       sprite.play_flipbook(slot.url, it.name)
       if not (it.cat_frame and it.cat_frame > 1) then msg.post(slot.url, "enable") end
       -- Its soft frame edge would show the placeholder's edge through it.
       if slot.placeholder_url then msg.post(slot.placeholder_url, "disable") end
     end)
-    self.art:uploaded(job, job.gen, self.clock.now(), ok, ms(t0, self.clock.now()), ok and nil or tostring(err))
+    local old = slot.texture
     if ok then
+      slot.texture = new
+      self.stats.texture_bytes = self.stats.texture_bytes + new.bytes
+      -- Report the new texture while the old one is still resident, so the queue's peak sees both,
+      -- then release the old tier now that the sprite draws the new atlas.
+      self.art:uploaded(job, job.gen, self.clock.now(), true, ms(t0, self.clock.now()), new.bytes)
+      drop_texture(self, old)
       job.size = img.width .. "x" .. img.height
       self.shown[#self.shown + 1] = job -- logged from the next update, the frame it is first drawn in
+    else
+      if new then
+        resource.release(new.atlas)
+        resource.release(new.path)
+      end
+      self.art:uploaded(job, job.gen, self.clock.now(), false, ms(t0, self.clock.now()), nil, tostring(err))
     end
   end
   if job.state == "failed" then probe("TM_ART_FAIL " .. job.name .. " " .. job.why) end
@@ -422,11 +457,15 @@ local function sync_window(self, cx)
     -- adding the job only at spawn time left those paintings empty frames for the whole visit.
     local slot = self.spawned[key]
     if slot and it.remote and not slot.job and not slot.art_failed and self.art_base and source_ready then
+      local dpr = page_dpr()
       slot.job = self.art:add({ key = key, name = it.name, x = it.x, it = it,
-        need_px = math.max(it.w, it.h) * px_per_unit, aspect = math.min(it.w, it.h) / math.max(it.w, it.h) }, self.clock.now())
+        need_px = math.max(it.w, it.h) * px_per_unit, aspect = math.min(it.w, it.h) / math.max(it.w, it.h) },
+        self.clock.now(), dpr)
       if not slot.job then
         slot.art_failed = true
         probe("TM_ART_FAIL " .. it.name .. " no tier fits the caps")
+      elseif slot.job.preview then
+        probe(("TM_ART_PREVIEW %s dpr=%.2f target=%d"):format(it.name, dpr, slot.job.target_tier))
       end
     end
   end
@@ -1228,8 +1267,15 @@ function update(self, dt)
   if self.net and self.account_version ~= Account.version then load_member(self) end
   for i = #self.shown, 1, -1 do
     local j = table.remove(self.shown, i)
-    probe(("TM_ART %s %d fetch=%d decode=%d upload=%d present=%d tier=%d size=%s queued=%d"):format(j.name, ms(j.added, now),
-      ms(j.requested, j.responded), j.decode_ms, j.upload_ms, ms(j.ended, now), Art.CONFIG.tiers[j.tier], j.size, ms(j.added, j.requested)))
+    probe(("TM_ART %s %d fetch=%d decode=%d upload=%d present=%d tier=%d size=%s queued=%d placeholder=%d"):format(j.name, ms(j.added, now),
+      ms(j.requested, j.responded), j.decode_ms, j.upload_ms, ms(j.ended, now), Art.CONFIG.tiers[j.tier], j.size, ms(j.added, j.requested), j.placeholder_ms or -1))
+  end
+  -- One line a second in every build (the handoff's release bundle has no test hooks): resident and
+  -- peak texture bytes and the longest placeholder seen, for the first-swipe lab.
+  if now - (self.art_stats_at or 0) >= 1 then
+    self.art_stats_at = now
+    probe(("TM_ART_STATS texture_bytes=%d peak_texture_bytes=%d resident=%d longest_placeholder_ms=%d queue=%d"):format(
+      self.stats.texture_bytes, self.art.peak, self.art.resident, self.art.longest_placeholder, #self.art.jobs))
   end
   if self.quality then self.quality.sample(dt * 1000, self.age > SETTLE_SECONDS) end
   -- A new ratio waits for the finger to lift: the engine takes up the new canvas size a frame late, and a
@@ -1342,12 +1388,23 @@ function update(self, dt)
     local sig = A11y.signature(entries)
     if sig ~= self.a11y_sig then self.a11y_sig = sig; msg.post(A11Y_URL, "items", { entries = entries }) end
     sync_backdrop(self, cx)
-    local work = self.art:frame(now, cx, self.pressed)
+    -- A finger down (pointer.down survives the whole touch) or a genuinely fast fling: hold the
+    -- decode/upload steps so the scroll is never behind one. The queue's fairness cap still steps a
+    -- slot whose placeholder has waited too long, and fetches always keep starting. Only the top half
+    -- of the release fling's speed (C.move.maxScrollSpeed) counts: the hold ends ~0.1 s after the
+    -- finger lifts and the 640 previews below can decode one per frame. Rest is 0.35 s of
+    -- traversal.ts idle_seconds and gates only the 1024 upgrade.
+    local busy = self.pointer.down or math.abs(self.t.velocity) > C.move.maxScrollSpeed * 0.5
+    local rest = self.t.idle_seconds >= 0.35
+    if busy ~= self.art_busy then
+      self.art_busy = busy
+      probe(("TM_ART_BUSY %d down=%d fling=%.1f"):format(busy and 1 or 0, self.pointer.down and 1 or 0, math.abs(self.t.velocity)))
+    end
+    local work = self.art:frame(now, cx, busy, rest, self.pointer.down)
     for _, job in ipairs(work.timed_out) do probe("TM_ART_FAIL " .. job.name .. " timeout") end
     for _, job in ipairs(work.fetch) do fetch(self, job) end
     for _, job in ipairs(work.step) do art_step(self, job) end
   end
-  self.pressed = false
 
   local velocity = dt > 0 and (t.x - self.last_x) / dt or 0
   self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
@@ -1537,7 +1594,6 @@ function on_input(self, action_id, action)
   elseif action_id == PRESS then
     local slop = TAP_PX * Screen.display_scale()
     if action.pressed then
-      self.pressed = true
       Pointer.press(self.pointer, action.screen_x, action.screen_y)
       t:press(action.screen_x)
       press_started(self, action)

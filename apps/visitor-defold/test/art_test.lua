@@ -127,3 +127,165 @@ test("queue: cancelling one job leaves the others running and drops its late rep
   eq(q:fetched(j[2], q.gen, 0.2, 200, 10), true)
   ok(not q:cancel(j[1], 0.3))
 end)
+
+-- Line B: a touch down or a fast fling holds decode/upload, but fetching keeps going, and fairness
+-- lets a placeholder wait no longer than max_placeholder of an ongoing drag.
+local HOLD = {
+  tiers = { 640, 1024 }, max_inflight = 2, jobs_per_frame = 1, max_job_bytes = 1000,
+  max_job_pixels = 800000, timeout = 5, preview_dpr = 3, max_placeholder = 2.0,
+  max_total_bytes = 10000000,
+}
+
+test("queue: a held touch does not decode or upload, but new fetches still start", function()
+  local q = Art.queue(HOLD)
+  local j = jobs(q, { 1, 2 })
+  local f = q:frame(0, 0, true)
+  eq(#f.fetch, 2); eq(#f.step, 0)
+  q:fetched(j[1], q.gen, 0.1, 200, 10)
+  eq(#q:frame(0.2, 0, true).step, 0)
+  local s = q:frame(0.3, 0, false).step
+  eq(#s, 1); eq(s[1], j[1]); eq(j[1].state, "decoding")
+end)
+
+test("queue: a fast fling holds steps until it ends, and fetches keep starting", function()
+  local cfg = setmetatable({ max_inflight = 1 }, { __index = HOLD })
+  local q = Art.queue(cfg)
+  local j = jobs(q, { 1, 2 })
+  eq(#q:frame(0, 0, true).fetch, 1) -- one slot in flight, a fling does not stop it
+  q:fetched(j[1], q.gen, 0.1, 200, 10)
+  local f = q:frame(0.2, 0, true)
+  eq(#f.fetch, 1); eq(f.fetch[1], j[2]); eq(#f.step, 0)
+  eq(#q:frame(0.3, 0, false).step, 1)
+end)
+
+test("queue: fairness bounds a held painting's placeholder on a long slow drag", function()
+  local q = Art.queue(HOLD)
+  local j = jobs(q, { 1 })[1]
+  q:frame(0, 0, false)
+  q:fetched(j, q.gen, 0.05, 200, 10)
+  local t = 0
+  -- A held painting that has already waited before the drag (fetch held) is not rushed on frame one:
+  -- the fairness clock is this gesture's continuous busy time, not the job's age.
+  eq(#q:frame(0.001, 0, true).step, 0)
+  while j.state ~= "uploaded" and t < 6 do
+    t = t + 1 / 60
+    for _, job in ipairs(q:frame(t, 0, true).step) do
+      if job.state == "decoding" then q:decoded(job, q.gen, t, true, 10)
+      else q:uploaded(job, q.gen, t, true, 10, 1146880) end
+    end
+  end
+  ok(j.state == "uploaded", "still " .. tostring(j.state) .. " after 6 s")
+  ok(j.placeholder_ms <= 2200, "placeholder " .. tostring(j.placeholder_ms) .. " ms")
+  ok(q.longest_placeholder <= 2200, "longest placeholder " .. tostring(q.longest_placeholder) .. " ms")
+  ok(j.placeholder_ms >= 1500, "the first swipe frames stayed free of the decode: " .. tostring(j.placeholder_ms) .. " ms")
+end)
+
+-- Walks one job's current round to its upload. `t` is advanced a frame per returned step.
+local function walk_round(q, j, t)
+  q:frame(t, 0, false, false)
+  q:fetched(j, q.gen, t + 0.1, 200, 10)
+  local s = q:frame(t + 0.2, 0, false, false).step
+  eq(#s, 1); eq(s[1], j); eq(j.state, "decoding")
+  q:decoded(j, q.gen, t + 0.2, true, 5)
+  s = q:frame(t + 0.3, 0, false, false).step
+  eq(#s, 1); eq(s[1], j); eq(j.state, "uploading")
+  return t + 0.3
+end
+
+test("queue: at DPR 3 a slot previews 640 and upgrades to 1024 only when the hall is at rest", function()
+  local q = Art.queue(HOLD)
+  local j = q:add({ name = "p", x = 1, need_px = 900, aspect = 0.7 }, 0, 3)
+  eq(j.tier, 1); eq(j.target_tier, 2); eq(j.round, 1); eq(j.preview, true)
+  walk_round(q, j, 0)
+  q:uploaded(j, q.gen, 0.4, true, 2, 1146880)
+  eq(j.state, "uploaded"); eq(j.display_tier, 1)
+  ok(not q:settled(), "a preview with a pending upgrade is not settled")
+  -- Not at rest: the preview stays, no upgrade request.
+  eq(#q:frame(0.5, 0, false, false).fetch, 0); eq(j.state, "uploaded")
+  -- At rest: the target tier is queued as round 2.
+  q:frame(0.6, 0, false, true)
+  eq(j.state, "queued"); eq(j.tier, 2); eq(j.round, 2)
+  local t = walk_round(q, j, 0.6)
+  q:uploaded(j, q.gen, t + 0.1, true, 2, 2969600)
+  eq(j.display_tier, 2); eq(j.target_tier, 2); eq(j.tier, 2)
+  ok(q:settled(), "the upgraded slot is settled")
+  eq(q.resident, 1146880 + 2969600)
+  q:released(1146880)
+  eq(q.resident, 2969600); eq(q.peak, 1146880 + 2969600)
+end)
+
+test("queue: a late 640 report never replaces the 1024 upgrade", function()
+  local q = Art.queue(HOLD)
+  local j = q:add({ name = "p", x = 1, need_px = 900, aspect = 0.7 }, 0, 3)
+  walk_round(q, j, 0)
+  q:uploaded(j, q.gen, 0.4, true, 2, 1146880)
+  q:frame(0.5, 0, false, true) -- upgrade queued
+  eq(j.round, 2); eq(j.tier, 2)
+  q:frame(0.6, 0, false, false) -- upgrade fetch in flight
+  local gen = j.gen
+  -- Reports from the preview round arrive after the sprite is still on 640.
+  eq(q:decoded(j, gen, 0.7, true, 999), false)
+  eq(q:uploaded(j, gen, 0.7, true, 999, 1146880), false)
+  eq(j.display_tier, 1); eq(j.state, "fetching")
+  -- Finish the upgrade; an older generation's report and a late preview upload are both dropped.
+  q:fetched(j, gen, 0.8, 200, 10)
+  q:frame(0.9, 0, false, false)
+  q:decoded(j, gen, 0.9, true, 5)
+  local s = q:frame(1.0, 0, false, false).step
+  eq(s[1], j)
+  q:uploaded(j, gen, 1.0, true, 2, 2969600)
+  eq(j.display_tier, 2); eq(j.state, "uploaded")
+  eq(q:uploaded(j, gen - 1, 1.1, true, 1, 1146880), false)
+  eq(q:uploaded(j, gen, 1.1, true, 1, 1146880), false)
+  eq(j.display_tier, 2); eq(j.texture_bytes, 2969600)
+end)
+
+test("queue: total resident texture bytes are capped; an upload waits for a release", function()
+  local cfg = setmetatable({ max_total_bytes = 1500000 }, { __index = HOLD })
+  local q = Art.queue(cfg)
+  -- Two 640 previews (1,146,880 texture bytes each): one fits the cap, the second must wait.
+  local j1 = q:add({ name = "p1", x = 1, need_px = 500, aspect = 0.7 }, 0)
+  local j2 = q:add({ name = "p2", x = 2, need_px = 500, aspect = 0.7 }, 0)
+  eq(j1.tier, 1); eq(j2.tier, 1)
+  eq(#q:frame(0, 0, false).fetch, 2)
+  q:fetched(j1, q.gen, 0.1, 200, 10)
+  q:fetched(j2, q.gen, 0.1, 200, 10)
+  local s = q:frame(0.2, 0, false).step -- nearest first: j1 decodes
+  eq(s[1], j1); q:decoded(j1, q.gen, 0.2, true, 5)
+  s = q:frame(0.3, 0, false).step -- j1 uploads
+  eq(s[1], j1); q:uploaded(j1, q.gen, 0.3, true, 2, 1146880)
+  eq(q.resident, 1146880)
+  s = q:frame(0.4, 0, false).step -- j2 decodes
+  eq(s[1], j2); q:decoded(j2, q.gen, 0.4, true, 5)
+  -- Its texture would take resident past the cap: no upload step until something is released.
+  eq(#q:frame(0.5, 0, false).step, 0)
+  eq(q.resident, 1146880)
+  q:released(1146880)
+  s = q:frame(0.6, 0, false).step
+  eq(s[1], j2); q:uploaded(j2, q.gen, 0.6, true, 2, 1146880)
+  eq(q.resident, 1146880)
+  ok(q.peak >= 1146880 and q.peak <= cfg.max_total_bytes, "peak " .. tostring(q.peak))
+  ok(q:settled())
+end)
+
+test("queue: after release a fling decodes 640 previews at once, full-size work still waits", function()
+  local q = Art.queue(HOLD)
+  local p = q:add({ name = "preview", x = 1, need_px = 900, aspect = 0.7 }, 0, 3)
+  local f = q:add({ name = "full", x = 2, need_px = 900, aspect = 0.7 }, 0, 1)
+  eq(p.tier, 1); eq(p.preview, true); eq(f.tier, 2); eq(f.preview, false)
+  q:frame(0, 0, false)
+  q:fetched(p, q.gen, 0.1, 200, 10)
+  q:fetched(f, q.gen, 0.1, 200, 10)
+  -- A finger still down holds both.
+  eq(#q:frame(0.2, 0, true, false, true).step, 0)
+  -- Finger up with a fast fling: the 640 preview decodes, the full-size job stays fetched.
+  local s = q:frame(0.3, 0, true, false, false).step
+  eq(#s, 1); eq(s[1], p); eq(p.state, "decoding"); eq(f.state, "fetched")
+  q:decoded(p, q.gen, 0.3, true, 5)
+  s = q:frame(0.4, 0, true, false, false).step
+  eq(#s, 1); eq(s[1], p); q:uploaded(p, q.gen, 0.4, true, 2, 1146880)
+  -- The full-size job still waits for the fling to end.
+  eq(#q:frame(0.5, 0, true, false, false).step, 0)
+  s = q:frame(0.6, 0, false).step
+  eq(#s, 1); eq(s[1], f)
+end)

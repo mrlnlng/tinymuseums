@@ -98,6 +98,10 @@ The binary upload flow is unchanged and lives outside this transport:
 2. `PUT <presigned URL>` with the returned headers
 3. `POST /api/studio/pieces` — `{ contentType, digest, title, description?, shopUrl?, wallpaperUrl? }`
 
+Both upload calls run through `apps/web/src/features/studio/upload-service.ts` behind the same
+artist/owner gate and same-origin JSON guard as the other mutations. The game's HTML5 Studio
+picks the file, hashes it with `crypto.subtle`, and PUTs it from the page; native has no picker.
+
 ### QR codes
 
 | Method | Path | Body | Success | Other |
@@ -158,8 +162,10 @@ painting can only hang in one location; placing it removes it from the others' d
 `days` defaults to `7`; any other value is the same default, matching the web page's range links.
 `VisitSummary` is everything `/studio/visits` renders (totals, reach, paintings, features, days,
 landing pages). `AnalyticsSummary` is `/studio/analytics` ("Who came by"): wall and work views,
-enquiries, followers, scans by placement and the most-looked-at works. Both pages and both routes
-read `apps/web/src/features/studio/visits-service.ts`.
+enquiries, followers, scans by placement and the most-looked-at works. The visits and analytics
+pages and their routes read `apps/web/src/features/studio/visits-service.ts`; the performance
+page and route read `apps/web/src/features/studio/performance-service.ts`. The performance report
+is the web's one; the game sends no Core Web Vitals, so it shows whatever the website measured.
 
 ### Doors
 

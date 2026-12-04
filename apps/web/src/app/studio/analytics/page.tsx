@@ -1,11 +1,11 @@
-import { analyticsFor } from '@tiny/core'
+import { visitsService } from '@/features/studio/visits-service'
 import { requireArtist } from '@/shared/lib/session'
 
 export const dynamic = 'force-dynamic'
 
 export default async function AnalyticsPage() {
   const artist = await requireArtist()
-  const stats = await analyticsFor(artist.id)
+  const stats = await visitsService.analytics(artist.id)
 
   return (
     <>

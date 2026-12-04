@@ -1,8 +1,8 @@
 import Link from 'next/link'
-import { listGuestNotes } from '@tiny/core'
 import Message from '@/shared/components/Message'
 import { requireHallOwner } from '@/shared/lib/session'
 import { deleteGuestNoteAction } from '@/features/studio/actions'
+import { listStudioGuestNotes } from '@/features/studio/guestboard-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +16,7 @@ export default async function GuestBoardPage({
   const { m, k, cursor } = await searchParams
   await requireHallOwner()
 
-  const { notes, nextCursor } = await listGuestNotes({ limit: 50, cursor })
+  const { notes, nextCursor } = await listStudioGuestNotes({ cursor })
 
   return (
     <>

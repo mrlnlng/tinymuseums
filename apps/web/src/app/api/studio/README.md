@@ -111,8 +111,12 @@ The public link is `{PUBLIC_BASE_URL}/q/{token}`.
 
 | Method | Path | Body | Success | Other |
 | --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/guestboard?cursor=` | — | `200 { "notes": GuestNote[], "nextCursor": string \| null }` | `401`, `403` |
 | `DELETE` | `/api/studio/guestboard/[id]` | — | `200 { "ok": true }` | `401`, `403` |
 | `POST` | `/api/studio/bugs/[id]/resolved` | `{ "resolved": boolean }` | `200 { "ok": true }` | `400` body is not a boolean, `401`, `403` |
+
+The guest-board list is the web page's own read: newest first, 50 per page, `cursor` from the
+previous answer's `nextCursor`. No cursor (or an empty one) is the first page.
 
 Hiding a guest note is a soft hide. The public `GET /api/guestboard` is cached for 10 s
 (`stale-while-revalidate=60`), so a hidden note can linger in that cache window.
@@ -135,6 +139,19 @@ Hiding a guest note is a soft hide. The public `GET /api/guestboard` is cached f
 
 Placing changes drafts only. Publish the location (or `publish-all`) to make it live. A
 painting can only hang in one location; placing it removes it from the others' drafts.
+
+### Reports
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/visits?days=1\|7\|30` | — | `200 VisitSummary` | `401`, `403` |
+| `GET` | `/api/studio/analytics` | — | `200 AnalyticsSummary` | `401`, `403` |
+
+`days` defaults to `7`; any other value is the same default, matching the web page's range links.
+`VisitSummary` is everything `/studio/visits` renders (totals, reach, paintings, features, days,
+landing pages). `AnalyticsSummary` is `/studio/analytics` ("Who came by"): wall and work views,
+enquiries, followers, scans by placement and the most-looked-at works. Both pages and both routes
+read `apps/web/src/features/studio/visits-service.ts`.
 
 ### Doors
 

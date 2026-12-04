@@ -1,4 +1,5 @@
-import type { AuthedArtist, MuseumDoor } from '@tiny/core'
+import type { AuthedArtist, GuestNotePageDto, MuseumDoor } from '@tiny/core'
+import { studioGuestNotes } from './guestboard-service.ts'
 
 /**
  * The one place the Studio's business rules live. The Next server actions and the REST
@@ -147,6 +148,7 @@ export interface StudioService {
   unpublish(artist: AuthedArtist): Promise<StudioOk>
   createCode(artist: AuthedArtist, placement: string): Promise<StudioOk<{ token: string }> | StudioFailure>
   deleteCode(artist: AuthedArtist, token: string): Promise<StudioOk>
+  listGuestNotes(options?: { cursor?: string | null }): Promise<GuestNotePageDto>
   hideGuestNote(id: string): Promise<StudioOk>
   setBugReportResolved(id: string, resolved: boolean): Promise<StudioOk>
   placePainting(pieceId: string, target: string): Promise<StudioOk<{ label?: string }> | StudioFailure>
@@ -439,6 +441,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
       await core.revokeQrToken(artist.id, token)
       return { ok: true }
     },
+    listGuestNotes: studioGuestNotes(core.listGuestNotes),
     async hideGuestNote(id: string): Promise<StudioOk> {
       await core.hideGuestNote(id)
       return { ok: true }

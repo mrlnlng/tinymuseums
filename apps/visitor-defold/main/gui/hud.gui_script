@@ -5,6 +5,7 @@
 -- them; drags that start on it are consumed too (D2-7). Controls act on release, cancelled by dragging
 -- off (D2-11), as the web's buttons do.
 local Settings = require "lua.hud_settings"
+local Admin = require "lua.admin_tools"
 local Audio = require "lua.audio"
 local Screen = require "lua.screen"
 local Session = require "main.session"
@@ -21,8 +22,6 @@ local TEXT = 32 -- ui.font size; text nodes scale down from it
 local PANEL_W, PANEL_H, ROW_H, HEAD = Settings.PANEL_W, Settings.PANEL_H, Settings.ROW_H, Settings.HEAD
 local TRACK_X, TRACK_W = Settings.TRACK_X, Settings.TRACK_W
 local HASH = { PRESS = hash("press"), BACK = hash("back"), ENTER = hash("enter"), JUMP = hash("jump") }
-local ADMIN_STAMPS = 1000 -- apps/web/src/shared/lib/admin-mode.ts ADMIN_STAMPS
-local ADMIN_STAMPS_TEXT = string.format("%d,%03d", math.floor(ADMIN_STAMPS / 1000), ADMIN_STAMPS % 1000)
 -- AdminTools.tsx under the audio block, in gamma and dev builds only (admin-mode.ts ADMIN_MODE): the
 -- tiny.test_switches key (game.project, off; on in bench/defold/test-hooks.settings or TEST_SWITCHES=1).
 -- The server enforces its own flag on /api/wallet/admin and /api/rooms/closet. Offsets are CSS px from
@@ -31,7 +30,6 @@ local ADMIN = sys.get_config_int("tiny.test_switches", 0) == 1
 local A = { top = 292, head = 301, head_h = 20, btn = 325, btn_h = 40, gap = 6, note_gap = 4, note_lh = 14.3, note_w = 204, tail = 15 }
 local SOFT = vmath.vector4(0x9a / 255, 0x73 / 255, 0x61 / 255, 1) -- --ink-soft
 local WHITE = vmath.vector4(1, 1, 1, 1)
-local OFF_KEY = "tm_admin_off" -- AdminTools.tsx: the browser's own switch, shared with the web page
 
 local function probe(line)
   if not Session.hooks then return end
@@ -268,17 +266,17 @@ function init(self)
 
   if ADMIN then
     local base = Site.base("tiny.api_base")
-    self.admin = { state = "idle", closet = "idle", leaving = "idle",
-      net = base and Net.new(function(method, url, headers, body, done)
-        http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-      end, base) }
+    self.admin = Admin.new()
+    self.admin.net = base and Net.new(function(method, url, headers, body, done)
+      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+    end, base)
     self.admin.saved_off = function(on)
       if on ~= nil then
-        if html5 then html5.run("localStorage.setItem('" .. OFF_KEY .. "','" .. (on and "1" or "0") .. "')")
+        if html5 then html5.run("localStorage.setItem('" .. Admin.OFF_KEY .. "','" .. (on and "1" or "0") .. "')")
         else sys.save(sys.get_save_file("tinymuseums", "admin"), { off = on }) end
         return on
       end
-      if html5 then return html5.run("localStorage.getItem('" .. OFF_KEY .. "')||''") == "1" end
+      if html5 then return html5.run("localStorage.getItem('" .. Admin.OFF_KEY .. "')||''") == "1" end
       return sys.load(sys.get_save_file("tinymuseums", "admin")).off == true
     end
     self.admin.off = self.admin.saved_off()
@@ -582,24 +580,6 @@ end
 
 -- Admin mode ------------------------------------------------------------------------------------------
 
--- AdminTools.tsx's rows for the state it is in: labels, disabled and the two-tap confirm, and the note.
-local function admin_rows(a, member)
-  if a.off then return { { id = "on", label = "Turn admin mode back on" } }, "You are playing as anyone else would." end
-  local note = a.leaving == "confirm" and "Takes back everything unlocked and the admin stamps, and starts your room over in the closet."
-    or not member and "Sign in first; everything is added to your account."
-    or a.state == "done" and "Everything is yours. Find it in Decorate and the wardrobe."
-    or a.state == "error" and "That did not work just now."
-    or "Every room item, wallpaper, costume and character, free. Spend the stamps knocking your room through."
-  local again = { working = "Starting over…", confirm = "Tap again: your room resets", error = "That did not work; try again" }
-  local leave = { working = "Turning off…", confirm = "Tap again: unlocks and room reset", error = "That did not work; try again" }
-  return {
-    { id = "studio", label = "Open the studio" },
-    { id = "unlock", label = a.state == "working" and "Unlocking…" or "Unlock everything + " .. ADMIN_STAMPS_TEXT .. " stamps", disabled = not member or a.state == "working" },
-    { id = "closet", label = again[a.closet] or "Start over in the closet", disabled = not member or a.closet == "working", confirming = a.closet == "confirm" },
-    { id = "leave", label = leave[a.leaving] or "Turn off admin mode", disabled = a.leaving == "working", confirming = a.leaving == "confirm" },
-  }, note
-end
-
 local function ui_width(label, px)
   return resource.get_text_metrics(gui.get_font_resource("ui"), label).width * px / TEXT
 end
@@ -620,7 +600,7 @@ function draw_admin(self)
   for _, n in ipairs(self.admin_nodes or {}) do gui.delete_node(n) end
   self.admin_nodes = {}
   local a = self.admin
-  local rows, note = admin_rows(a, Session.wallet and Session.wallet.is_member == true)
+  local rows, note = Admin.rows(a, Session.wallet and Session.wallet.is_member == true)
   local x0 = -PANEL_W * 3 / 2
   local function add(n) gui.set_parent(n, self.audio_block); self.admin_nodes[#self.admin_nodes + 1] = n; return n end
   local function label(str, x, y, px, pivot, color)
@@ -675,16 +655,22 @@ function admin_at(self, css_x, y)
 end
 
 -- A member request with the X-TM-Member header the web sends (store.ts), after asking who is signed in.
+-- keep: an account change while either call is in flight must still answer the caller, or the row sits
+-- on "working" forever (Net drops a stale generation's answers); version then reports the change as the
+-- web's memberId check does.
 local function as_member(self, method, path, done)
   local net = self.admin.net
   if not net then return done(nil) end
+  local version = Account.version
   net:set_member(nil, Account.token)
-  net:request({ path = "api/me", done = function(me)
+  net:request({ path = "api/me", keep = true, done = function(me)
+    if version ~= Account.version then return done(nil) end
     local ok, body = pcall(json.decode, me.body or "")
     local id = me.outcome == "ok" and ok and type(body) == "table" and type(body.member) == "table" and body.member.id or nil
     if type(id) ~= "string" then return done(nil) end
     net:set_member(id, Account.token)
-    net:request({ method = method, path = path, done = function(r)
+    net:request({ method = method, path = path, keep = true, done = function(r)
+      if version ~= Account.version then return done(nil) end
       local okb, reply = pcall(json.decode, r.body or "")
       done(r.outcome == "ok" and okb and type(reply) == "table" and reply or nil)
     end })
@@ -697,7 +683,9 @@ end
 
 -- AdminTools.tsx startOverInCloset: a new closet; its slug, or nil.
 local function start_over(self, done)
-  as_member(self, "POST", "api/rooms/closet", function(r) done(r and type(r.slug) == "string" and r.slug or nil) end)
+  as_member(self, Admin.REQ.closet.method, Admin.REQ.closet.path, function(r)
+    done(Admin.closet_reply(r))
+  end)
 end
 
 function act_admin(self, id)
@@ -708,6 +696,8 @@ function act_admin(self, id)
   if not row or row.disabled then return end
   play("click")
   probe("TM_HUD admin press " .. id)
+  -- The panel's mount: an answer asked for before a close and reopen must not relabel the fresh panel.
+  local view = a.view
   if id == "studio" then
     -- The game Studio at /museum/studio (SA-02); its session check opens sign-in or the overview.
     -- An installed app has no artist cookie, so it keeps opening the website's Studio.
@@ -715,10 +705,15 @@ function act_admin(self, id)
     else local base = Site.base("tiny.api_base"); if base then sys.open_url(base .. "studio") end end
   elseif id == "unlock" then
     a.state = "working"
-    as_member(self, "POST", "api/wallet/admin", function(r)
-      a.state = r and type(r.balance) == "number" and "done" or "error"
-      if a.state == "done" then msg.post(ECONOMY, "refresh") end
-      probe("TM_HUD admin unlock " .. a.state)
+    as_member(self, Admin.REQ.unlock.method, Admin.REQ.unlock.path, function(r)
+      local ok = Admin.wallet_reply(r)
+      if view == a.view then
+        a.state = ok and "done" or "error"
+        probe("TM_HUD admin unlock " .. a.state)
+      else
+        probe("TM_HUD admin unlock stale " .. (ok and "done" or "error"))
+      end
+      if ok then msg.post(ECONOMY, "refresh") end
       admin_changed(self)
     end)
   elseif id == "closet" then
@@ -727,7 +722,10 @@ function act_admin(self, id)
       a.closet = "working"
       start_over(self, function(slug)
         probe("TM_HUD admin closet " .. tostring(slug))
-        if not slug then a.closet = "error"; return admin_changed(self) end
+        if not slug then
+          if view == a.view then a.closet = "error" end
+          return admin_changed(self)
+        end
         a.closet = "idle"
         gui.set_enabled(self.panel, false)
         Session.visit(slug) -- window.location.assign(`/museum/r/${slug}`)
@@ -739,9 +737,17 @@ function act_admin(self, id)
     else
       a.leaving = "working"
       start_over(self, function(slug)
-        if not slug then a.leaving = "error"; probe("TM_HUD admin leave error"); return admin_changed(self) end
-        as_member(self, "DELETE", "api/wallet/admin", function(r)
-          if not (r and type(r.balance) == "number") then a.leaving = "error"; probe("TM_HUD admin leave error"); return admin_changed(self) end
+        if not slug then
+          if view == a.view then a.leaving = "error" end
+          probe("TM_HUD admin leave error")
+          return admin_changed(self)
+        end
+        as_member(self, Admin.REQ.undo.method, Admin.REQ.undo.path, function(r)
+          if not Admin.wallet_reply(r) then
+            if view == a.view then a.leaving = "error" end
+            probe("TM_HUD admin leave error")
+            return admin_changed(self)
+          end
           a.saved_off(true)
           a.off, a.leaving = true, "idle"
           msg.post(ECONOMY, "refresh")
@@ -767,7 +773,13 @@ function toggle_panel(self)
   local landing = Session.landing == true
   gui.set_enabled(self.entrance_row, not landing)
   gui.set_position(self.audio_block, vmath.vector3(0, landing and ROW_H * 3 or 0, 0))
-  if not open and ADMIN then self.admin.off = self.admin.saved_off(); draw_admin(self) end
+  if not open and ADMIN then
+    -- AdminTools unmounts when the panel closes on the web, so a confirmation or a "done"/error note
+    -- must not carry over into the next opening.
+    Admin.reopen(self.admin)
+    self.admin.off = self.admin.saved_off()
+    draw_admin(self)
+  end
   gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, panel_h(self) * 3, 0))
   probe("TM_HUD panel " .. (open and "closed" or "opened"))
 end

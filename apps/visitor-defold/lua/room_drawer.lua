@@ -182,7 +182,9 @@ function M.layout(W, H, o)
     if L.mode == "side" then
       local w = 76
       L.panel = { x = W - w - (safe.right or 0), y = 0, w = w, h = H }
-      L.basket = { x = L.panel.x + (w - 64) / 2, y = H - 64 - 12 - (safe.bottom or 0), w = 64, h = 64 }
+      -- The strip's basket sits in the same corner as the chat button (main/presence/chat.lua:
+      -- ~48 CSS px, ~15 off the bottom). Lift it clear so the drop target is never under chat.
+      L.basket = { x = L.panel.x + (w - 64) / 2, y = H - 64 - 12 - M.CHAT_LIFT - (safe.bottom or 0), w = 64, h = 64 }
     else
       local h = 64 + (safe.bottom or 0)
       L.panel = { x = 0, y = H - h, w = W, h = h }
@@ -199,7 +201,8 @@ function M.layout(W, H, o)
     L.panel = { x = W - w - (safe.right or 0), y = 0, w = w, h = H }
     local top = 8
     local rail = 64
-    local tabs_w = 58
+    -- A thumb's target: 58 was 40.6 CSS px on an 844x390 phone after the panel boost. 64 is 44.8.
+    local tabs_w = 64
     L.tab_area = { x = L.panel.x + 6, y = top, w = tabs_w, h = H - 2 * top - (safe.bottom or 0) }
     L.tab_cols, L.tab_w = 1, tabs_w
     L.tab_gap = 5
@@ -212,14 +215,16 @@ function M.layout(W, H, o)
     local gw = L.panel.x + w - 10 - gx
     L.tile = math.min(84, math.floor((gw - L.gap) / 2), math.floor((L.tab_area.h - 2 * L.gap) / 3))
     L.basket = { x = L.panel.x + (w - rail) / 2, y = H - 64 - 20 - (safe.bottom or 0), w = rail, h = 64 }
-    L.themes = { x = L.basket.x, y = L.basket.y - 8 - 52, w = rail, h = 52 }
+    -- Themes is a button too: 52 was 36.4 CSS px on an 844x390 phone. 64 is 44.8.
+    L.themes = { x = L.basket.x, y = L.basket.y - 8 - 64, w = rail, h = 64 }
     -- Keep the three-row grid only when it fits above the Themes + basket rail (a short sideways
     -- phone drops to two rows rather than drawing the rail over the tiles).
     local room_for_rows = H - (top + 22) - 150 - (safe.bottom or 0)
     L.rows = math.max(2, math.min(3, math.floor((room_for_rows + L.gap) / (L.tile + L.gap))))
     L.grid = { x = gx, y = top + 22, w = L.tile * 2 + L.gap, h = L.rows * L.tile + (L.rows - 1) * L.gap }
     L.header = { x = gx, y = top, w = L.panel.x + w - 10 - gx, h = 20 }
-    L.dot = { x = L.panel.x + w - 22, y = top + 6, w = 10, h = 10 }
+    -- The save dot keeps clear of the top-right chrome (the house/gear sit over the drawer's corner).
+    L.dot = { x = L.panel.x + w - 100, y = top + 6, w = 10, h = 10 }
     L.status = { x = L.panel.x + 10, y = top + 6, w = w - 36 }
     L.basket_label = { x = L.basket.x + rail / 2, y = L.basket.y + rail + 2 }
     L.themes_label = { x = L.themes.x + rail / 2, y = L.themes.y + L.themes.h + 1 }
@@ -348,5 +353,8 @@ end
 -- The chat button (main/presence/chat.lua: up to 56 px, 18 px off the bottom) owns the corner and is
 -- drawn over this GUI, so the idle button sits 12 px above it.
 M.CHAT_CLEAR = 18 + 56 + 12
+-- On a sideways phone the chat disc's own corner (the drawer's duck strip) needs the same clearance
+-- in the 600-tall layout: chat is ~48 CSS px tall with ~15 below it, about 78 layout px at s = 0.65.
+M.CHAT_LIFT = 78
 
 return M

@@ -169,6 +169,38 @@ test("room_drawer: upright phone: about 30% high, scrolling tab column, 2 cm til
   ok(scrolled.y + scrolled.h <= L.tab_area.y + L.tab_area.h + 0.01)
 end)
 
+test("room_drawer: a sideways phone's boosted layout keeps thumb-sized tabs and themes", function()
+  -- What main/room/decor.gui_script passes after Screen.panel_live on an 844x390 phone: 1205x557
+  -- layout px, so 64 layout px is 44.8 CSS px.
+  local L = D.layout(1205, 557, { phone = false, side = true, safe = SAFE })
+  eq(L.mode, "side")
+  ok(L.tab_w >= 63, "tab target " .. L.tab_w)
+  ok(L.tab_h >= 63, "tab height " .. L.tab_h)
+  ok(L.themes.h >= 63, "themes target " .. L.themes.h)
+  ok(L.basket.h >= 63, "basket target " .. L.basket.h)
+  ok(L.tile >= 76, "tile " .. L.tile)
+  -- The Themes rail clears the basket, not drawn over it.
+  ok(L.themes.y + L.themes.h <= L.basket.y, ("themes %s..%s basket %s"):format(L.themes.y, L.themes.y + L.themes.h, L.basket.y))
+  local c, r = D.visible(L)
+  eq(c, 2); eq(r, 3) -- the 557-tall boosted layout has room for three rows
+end)
+
+test("room_drawer: the duck strip keeps the basket clear of the chat corner", function()
+  local side = D.layout(1205, 557, { side = true, duck = true, safe = SAFE })
+  eq(side.panel.w, 76)
+  eq(side.grid, nil)
+  -- chat: ~48 CSS px high with ~15 below = ~78 layout px of clearance at this scale.
+  ok(side.basket.y + side.basket.h <= 557 - D.CHAT_LIFT + 8,
+    ("basket ends %s, chat starts %s"):format(side.basket.y + side.basket.h, 557 - D.CHAT_LIFT))
+end)
+
+test("room_drawer: the side drawer respects the notch and home-bar insets", function()
+  local safe = { left = 47, right = 47, bottom = 21 }
+  local L = D.layout(1205, 557, { phone = false, side = true, safe = safe })
+  ok(L.panel.x + L.panel.w <= 1205 - 47 + 0.01, "panel right " .. (L.panel.x + L.panel.w))
+  ok(L.basket.y + L.basket.h <= 557 - 21 + 0.01, "basket bottom " .. (L.basket.y + L.basket.h))
+end)
+
 test("room_drawer: landscape/short phone puts the drawer on the right side", function()
   local L = D.layout(844, 390, { phone = true, side = true, safe = SAFE })
   eq(L.mode, "side")

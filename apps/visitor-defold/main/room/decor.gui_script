@@ -485,7 +485,7 @@ layout_action = function(self)
     local ck = picture(self, "check", "action")
     place_picture(self, ck, "check", { x = r.x + r.w / 2 - 14, y = r.y + 12, w = 28, h = 27 })
     local t = text(self, "ui", vmath.vector4(1, 1, 1, 1), "action")
-    set_text(self, t, "DONE", 9, r.x + r.w / 2, r.y + r.h - 11, gui.PIVOT_CENTER)
+    set_text(self, t, "DONE", 10.5, r.x + r.w / 2, r.y + r.h - 12, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.04)
   else
     disc({ x = r.x - 3, y = r.y - 3, w = r.w + 6, h = r.h + 6 }, rgb("4a2e22"))
@@ -493,7 +493,7 @@ layout_action = function(self)
     local roll = picture(self, "roller", "action")
     place_picture(self, roll, "roller", { x = r.x + r.w / 2 - 19, y = r.y + 9, w = 38, h = 38 })
     local t = text(self, "ui", rgb("6d402e"), "action")
-    set_text(self, t, "DECORATE", 8.5, r.x + r.w / 2, r.y + r.h - 9, gui.PIVOT_CENTER)
+    set_text(self, t, "DECORATE", 10, r.x + r.w / 2, r.y + r.h - 11, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.03)
   end
   self.action_hit = hit_area(self, r, "action")
@@ -665,7 +665,7 @@ layout_drawer = function(self)
   if L.header then
     local tab = Drawer.tab(self.tab)
     local title = text(self, "title", SCRIPT, "drawer")
-    set_text(self, title, tab and tab.label or "All", self.phone and 15 or 17, L.header.x, L.header.y + 8, gui.PIVOT_W)
+    set_text(self, title, tab and tab.label or "All", self.phone and 15 or (L.mode == "side" and 19 or 17), L.header.x, L.header.y + 8, gui.PIVOT_W)
     local state = RoomUI.save_state(on)
     local dot = plain(self, DOTS[state] or DOTS.saved, "drawer")
     gui.set_texture(dot, "decor"); gui.play_flipbook(dot, "dot")
@@ -690,8 +690,14 @@ layout_drawer = function(self)
     end
   end
   if L.duck then
-    local hint = text(self, "ui", INK_SOFT, "drawer")
-    set_text(self, hint, "Drag it here to put it away", 12, L.panel.x + 12, L.panel.y + L.panel.h / 2, gui.PIVOT_W)
+    local hint = text(self, "ui", INK, "drawer")
+    -- The side strip is only 76 px wide; put the words in the room to its left, right-aligned, so
+    -- they are neither clipped by the screen edge nor drawn over the basket.
+    if L.mode == "side" then
+      set_text(self, hint, "Drag it here to put it away", 14, L.panel.x - 8, L.panel.y + L.panel.h / 2, gui.PIVOT_E)
+    else
+      set_text(self, hint, "Drag it here to put it away", 13, L.panel.x + 12, L.panel.y + L.panel.h / 2, gui.PIVOT_W)
+    end
   else
     build_tabs(self)
     build_tiles(self)
@@ -703,7 +709,7 @@ layout_drawer = function(self)
     self.themes_btn = th
     self.themes_hit = hit_area(self, L.themes, "drawer")
     local tl = text(self, "ui", INK, "drawer")
-    set_text(self, tl, "Themes", 9.5, L.themes_label.x, L.themes_label.y + 5, gui.PIVOT_CENTER)
+    set_text(self, tl, "Themes", 11.5, L.themes_label.x, L.themes_label.y + 5, gui.PIVOT_CENTER)
   end
   if L.basket then
     local b = self.catch == "over" and "basket-pink" or "basket"
@@ -714,7 +720,7 @@ layout_drawer = function(self)
     self.basket_btn = bn
     self.basket_rect = L.basket
     local bl = text(self, "ui", INK, "drawer")
-    set_text(self, bl, "put away", 9.5, L.basket_label.x, L.basket_label.y + 5, gui.PIVOT_CENTER)
+    set_text(self, bl, "put away", 11.5, L.basket_label.x, L.basket_label.y + 5, gui.PIVOT_CENTER)
   end
   self.drawer_scroll_sig = nil
   drawer_scroll(self)
@@ -780,24 +786,38 @@ show_keep = function(self)
   if not (k and self.mode == "edit") then return end
   local W, H = self.W, self.H
   local label = ("Keep it? %d"):format(k.price or 0)
-  local tw = width_of(hash("ui"), label, 14)
-  local w = math.max(190, tw + 112)
-  local r = { x = W / 2 - w / 2, y = (self.L and self.L.panel.y or H - 80) - 54, w = w, h = 44 }
+  local tw = width_of(hash("ui"), label, 18)
+  -- A 64 px bar: on a sideways phone the boosted layout draws 64 as 44.8 CSS px, so both answers are
+  -- a thumb's target. On the side drawer the bar sits over the room above DONE, never under it.
+  local bh, bw = 64, 64
+  local w = math.max(236, tw + 16 + 8 + bw + 8 + bw + 16)
+  local side = self.L and self.L.mode == "side"
+  local right = side and self.L.panel.x or (W - (self.safe.right or 0))
+  local x, y
+  if side then
+    x = right / 2 - w / 2
+    y = H - 16 - 64 - 10 - bh - (self.safe.bottom or 0)
+  else
+    x = W / 2 - w / 2
+    y = self.L and (self.L.panel.y - 10 - bh) or (H - 18 - 56 - 10 - bh - (self.safe.bottom or 0))
+  end
+  x = RoomUI.clamp(x, 6 + (self.safe.left or 0), right - 6 - w)
+  y = math.max(6 + (self.safe.top or 0), y)
+  local r = { x = x, y = y, w = w, h = bh }
   local pill = picture(self, "bought", "keep")
   place_picture(self, pill, "bought", r)
   local t = text(self, "ui", INK, "keep")
-  set_text(self, t, label, 14, r.x + 16, r.y + r.h / 2, gui.PIVOT_W)
-  local y = r.y + 7
-  self.keep_yes = { x = r.x + w - 34 - 42, y = y, w = 34, h = 30 }
-  self.keep_no = { x = r.x + w - 34 - 8, y = y, w = 34, h = 30 }
+  set_text(self, t, label, 18, r.x + 16, r.y + r.h / 2, gui.PIVOT_W)
+  self.keep_yes = { x = r.x + w - 16 - bw, y = r.y, w = bw, h = bh }
+  self.keep_no = { x = self.keep_yes.x - 8 - bw, y = r.y, w = bw, h = bh }
   local yes = picture(self, "icon-btn", "keep")
-  place_picture(self, yes, "icon-btn", { x = self.keep_yes.x, y = self.keep_yes.y + 1, w = 30, h = 30 })
+  place_picture(self, yes, "icon-btn", { x = self.keep_yes.x, y = self.keep_yes.y, w = bw, h = bh })
   local yck = picture(self, "check", "keep")
-  place_picture(self, yck, "check", { x = self.keep_yes.x + 8, y = self.keep_yes.y + 8, w = 15, h = 15 })
+  place_picture(self, yck, "check", { x = self.keep_yes.x + (bw - 22) / 2, y = self.keep_yes.y + (bh - 21) / 2, w = 22, h = 21 })
   local no = picture(self, "icon-btn", "keep")
-  place_picture(self, no, "icon-btn", { x = self.keep_no.x, y = self.keep_no.y + 1, w = 30, h = 30 })
+  place_picture(self, no, "icon-btn", { x = self.keep_no.x, y = self.keep_no.y, w = bw, h = bh })
   local cur = picture(self, "undo", "keep")
-  place_picture(self, cur, "undo", { x = self.keep_no.x + 8, y = self.keep_no.y + 4, w = 13, h = 20 })
+  place_picture(self, cur, "undo", { x = self.keep_no.x + (bw - 20) / 2, y = self.keep_no.y + (bh - 30) / 2, w = 20, h = 30 })
   self.keep_yes_hit = hit_area(self, self.keep_yes, "keep")
   self.keep_no_hit = hit_area(self, self.keep_no, "keep")
   if Session.hooks then
@@ -835,7 +855,7 @@ local function theme_picture(self, t, r, group)
     gui.set_size(n, vmath.vector3(w * self.u, h * self.u, 0))
   end
   local label = text(self, "title", INK, group, holder)
-  set_text(self, label, t.label, 17, r.x + r.w / 2, r.y + r.h - 18, gui.PIVOT_CENTER, origin)
+  set_text(self, label, t.label, 19, r.x + r.w / 2, r.y + r.h - 18, gui.PIVOT_CENTER, origin)
   return hit_area(self, r, group, holder, origin)
 end
 
@@ -853,8 +873,22 @@ show_themes = function(self)
   local rows = math.ceil(#Drawer.THEMES / cols)
   local cw = (pw - 32 - (cols - 1) * 10) / cols
   local ch = math.min(phone and 176 or 210, cw * 1.12)
-  local ph = 54 + rows * (ch + 10) + 24
-  local px, py = W / 2 - pw / 2, math.max(10, H / 2 - ph / 2)
+  -- Both answers are 64 px: 44.8 CSS px in the boosted sideways-phone layout. On the confirm page the
+  -- picture keeps its room and the panel grows around it instead of pushing the buttons off the bottom.
+  local bh = 64
+  local bw = math.min(180, math.max(130, (pw - 52) / 2))
+  local ph, py, card
+  if self.theme_choice then
+    local card_w = math.min(380, pw - 40)
+    local card_h = math.min(240, math.max(120, H - 300))
+    ph = 54 + card_h + 30 + bh + 24
+    py = math.max(10, H / 2 - ph / 2)
+    card = { x = W / 2 - card_w / 2, y = py + 54, w = card_w, h = card_h }
+  else
+    ph = 64 + rows * (ch + 10) + 24
+    py = math.max(10, H / 2 - ph / 2)
+  end
+  local px = W / 2 - pw / 2
   local panel = picture(self, "sheet", "themes")
   place_picture(self, panel, "sheet", { x = px, y = py, w = pw, h = ph })
   self.theme_panel = { x = px, y = py, w = pw, h = ph }
@@ -862,23 +896,21 @@ show_themes = function(self)
     local t
     for _, v in ipairs(Drawer.THEMES) do if v.id == self.theme_choice then t = v end end
     t = t or Drawer.THEMES[1]
-    local card = { x = W / 2 - math.min(190, pw / 2), y = py + 54, w = math.min(380, pw - 40), h = math.min(230, ph - 120) }
     theme_picture(self, t, card, "themes")
     local q = text(self, "title", SCRIPT, "themes")
-    set_text(self, q, "Use " .. t.label .. "?", 20, W / 2, py + 30, gui.PIVOT_CENTER)
+    set_text(self, q, "Use " .. t.label .. "?", 22, W / 2, py + 30, gui.PIVOT_CENTER)
     local note = text(self, "ui", INK_SOFT, "themes")
-    set_text(self, note, "Your things go back in the drawer. Nothing is lost.", 11, W / 2, card.y + card.h + 12, gui.PIVOT_CENTER)
-    local bw = 122
-    local yes = { x = W / 2 - bw - 6, y = py + ph - 46, w = bw, h = 34 }
-    local no = { x = W / 2 + 6, y = py + ph - 46, w = bw, h = 34 }
+    set_text(self, note, "Your things go back in the drawer. Nothing is lost.", 12, W / 2, card.y + card.h + 12, gui.PIVOT_CENTER)
+    local yes = { x = W / 2 - bw - 6, y = py + ph - 24 - bh, w = bw, h = bh }
+    local no = { x = W / 2 + 6, y = py + ph - 24 - bh, w = bw, h = bh }
     local yb = picture(self, "done", "themes")
     place_picture(self, yb, "done", yes)
     local yt = text(self, "ui", vmath.vector4(1, 1, 1, 1), "themes")
-    set_text(self, yt, "Use it", 13, yes.x + yes.w / 2, yes.y + yes.h / 2, gui.PIVOT_CENTER)
+    set_text(self, yt, "Use it", 16, yes.x + yes.w / 2, yes.y + yes.h / 2, gui.PIVOT_CENTER)
     local nb = picture(self, "chip", "themes")
     place_picture(self, nb, "chip", no)
     local nt = text(self, "ui", INK, "themes")
-    set_text(self, nt, "Not now", 12, no.x + no.w / 2, no.y + no.h / 2, gui.PIVOT_CENTER)
+    set_text(self, nt, "Not now", 15, no.x + no.w / 2, no.y + no.h / 2, gui.PIVOT_CENTER)
     self.theme_yes_hit = hit_area(self, yes, "themes")
     self.theme_no_hit = hit_area(self, no, "themes")
     self.theme_yes, self.theme_no = yes, no
@@ -886,16 +918,16 @@ show_themes = function(self)
     if Session.hooks then probe("TM_THEME_CONFIRM " .. t.id) end
   else
     local title = text(self, "title", SCRIPT, "themes")
-    set_text(self, title, "Start from a theme", 20, W / 2, py + 30, gui.PIVOT_CENTER)
+    set_text(self, title, "Start from a theme", 22, W / 2, py + 32, gui.PIVOT_CENTER)
     for i, t in ipairs(Drawer.THEMES) do
       local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-      local r = { x = px + 16 + col * (cw + 10), y = py + 54 + row * (ch + 10), w = cw, h = ch }
+      local r = { x = px + 16 + col * (cw + 10), y = py + 64 + row * (ch + 10), w = cw, h = ch }
       local hit = theme_picture(self, t, r, "themes")
       self.theme_rects[i] = { node = hit, id = t.id, r = r }
     end
-    local close = { x = px + pw - 34, y = py + 10, w = 24, h = 24 }
+    local close = { x = px + pw - 8 - 60, y = py + 8, w = 60, h = 60 }
     local c = text(self, "ui", INK_SOFT, "themes")
-    set_text(self, c, "×", 20, close.x + 12, close.y + 10, gui.PIVOT_CENTER)
+    set_text(self, c, "×", 28, close.x + 30, close.y + 28, gui.PIVOT_CENTER)
     self.theme_close = hit_area(self, close, "themes")
     self.theme_close_rect = close
   end
@@ -999,13 +1031,16 @@ local function draw_fx(self)
     set_text(self, t, ring.left .. "s", 11, ring.x, ring.y - 19, gui.PIVOT_CENTER)
   end
   if self.mode == "edit" and fx.edges then
+    local area_right = (self.L and self.L.mode == "side") and (self.L.panel.x - 10) or (self.W - 10 - (self.safe.right or 0))
     for _, side in ipairs({ "left", "right" }) do
       local n = fx.edges[side]
       if n > 0 then
         local num = (side == "left" and " " or "") .. n .. (side == "right" and " " or "")
-        local tw = 5.5 + width_of(hash("body"), num:gsub(" ", ""), 12) + 3.5
-        local w, h = 24 + tw, 28.5
-        local r = { x = side == "left" and 10 or self.W - 10 - w, y = self.H * 0.38, w = w, h = h }
+        local tw = 5.5 + width_of(hash("body"), num:gsub(" ", ""), 14) + 3.5
+        -- A 44-tall pill: 44 * 0.7 = 30.8 CSS px is the icon's visual box, while the whole strip is a
+        -- generous target. The right one moves left of the side drawer instead of under it.
+        local w, h = math.max(52, 24 + tw), 44
+        local r = { x = side == "left" and (10 + (self.safe.left or 0)) or (area_right - w), y = self.H * 0.38, w = w, h = h }
         local pill = picture(self, "edge", "fx")
         place_picture(self, pill, "edge", r)
         local gx = side == "left" and r.x + 12 or r.x + w - 12 - 5.5
@@ -1013,8 +1048,8 @@ local function draw_fx(self)
         place_picture(self, g, "edge-" .. side, { x = gx, y = r.y + h / 2 - 5, w = ART["edge-" .. side].w, h = 10 })
         local t = text(self, "body", INK, "fx")
         local digits = tostring(n)
-        if side == "left" then set_text(self, t, digits, 12, r.x + 12 + 5.5 + 3.5, r.y + h / 2, gui.PIVOT_W)
-        else set_text(self, t, digits, 12, r.x + w - 12 - 5.5 - 3.5, r.y + h / 2, gui.PIVOT_E) end
+        if side == "left" then set_text(self, t, digits, 14, r.x + 12 + 5.5 + 4, r.y + h / 2, gui.PIVOT_W)
+        else set_text(self, t, digits, 14, r.x + w - 12 - 5.5 - 4, r.y + h / 2, gui.PIVOT_E) end
         self.edge_btns[side] = hit_area(self, r, "fx")
         self.edge_rects = self.edge_rects or {}
         self.edge_rects[side] = r
@@ -1053,9 +1088,18 @@ local function show_toolbar(self, x, y)
   local gap, pad = 8, 8
   local w = n * btn + (n - 1) * gap + 2 * pad
   local h = btn + 2 * pad
-  local tx = RoomUI.clamp(x - w / 2, 6, self.W - 6 - w)
+  local left = 6 + (self.safe.left or 0)
+  -- In the side layout the drawer owns the right edge; the toolbar floats over the room only.
+  local right = (self.L and self.L.mode == "side") and (self.L.panel.x - 6) or (self.W - 6 - (self.safe.right or 0))
+  local tx = RoomUI.clamp(x - w / 2, left, math.max(left, right - w))
   local bottom = (self.L and self.L.mode ~= "side") and self.L.panel.y or self.H
-  local ty = RoomUI.clamp(y - h - 14, 6, bottom - h - 8)
+  local ty = RoomUI.clamp(y - h - 14, 6 + (self.safe.top or 0), bottom - h - 8 - (self.safe.bottom or 0))
+  -- DONE sits in the side layout's bottom-right corner of the room; slide the toolbar off it rather
+  -- than covering the only way out of the editor.
+  if self.L and self.L.mode == "side" then
+    local done = { x = self.L.panel.x - 12 - 64, y = self.H - 16 - 64 - (self.safe.bottom or 0) }
+    if ty + h > done.y - 6 and tx + w > done.x - 6 then tx = math.max(left, done.x - 6 - w) end
+  end
   local t = { x = tx, y = ty, w = w, h = h }
   t.flip = { x = tx + pad, y = ty + pad, w = btn, h = btn }
   t.minus = { x = t.flip.x + btn + gap, y = t.flip.y, w = btn, h = btn }
@@ -1072,14 +1116,14 @@ local function show_toolbar(self, x, y)
   -- Flip: a mirror arrow.
   local flip = picture(self, "flip", "toolbar")
   place_picture(self, flip, "flip", { x = t.flip.x + (btn - 24) / 2, y = t.flip.y + (btn - 38) / 2, w = 24, h = 38 })
-  gui.set_color(flip, vmath.vector4(1, 1, 1, can_flip and 1 or 0.3))
+  gui.set_color(flip, vmath.vector4(1, 1, 1, can_flip and 1 or 0.45))
   -- Smaller and bigger: Sniglet's own signs, so no new glyph art.
   local minus = text(self, "ui", INK, "toolbar")
   set_text(self, minus, "-", 40, t.minus.x + t.minus.w / 2, t.minus.y + t.minus.h / 2, gui.PIVOT_CENTER)
-  if not can_shrink then gui.set_color(minus, vmath.vector4(1, 1, 1, 0.3)) end
+  if not can_shrink then gui.set_color(minus, vmath.vector4(1, 1, 1, 0.45)) end
   local plus = text(self, "ui", INK, "toolbar")
   set_text(self, plus, "+", 40, t.plus.x + t.plus.w / 2, t.plus.y + t.plus.h / 2, gui.PIVOT_CENTER)
-  if not can_grow then gui.set_color(plus, vmath.vector4(1, 1, 1, 0.3)) end
+  if not can_grow then gui.set_color(plus, vmath.vector4(1, 1, 1, 0.45)) end
   local step = RoomUI.size_index((self.view and self.view.size) or 1)
   -- Put away: the basket.
   local away = picture(self, "basket", "toolbar")
@@ -1402,6 +1446,24 @@ end
 -- The visible window in CSS px (lua/screen.lua): the web lays the drawer and its pages out in the
 -- stage's CSS pixels, and the GUI scales a 390x844 design into it. self.u is one CSS px in design
 -- units, and (self.ox, self.oy) is the stage's top left in the GUI's design space.
+-- The page's notch/home-bar insets, in CSS px. The canvas is edge to edge, so a control drawn at x = 0
+-- sits under the notch on a landscape phone unless the layout is told. env() is only readable from
+-- the page, so measure it there.
+local function safe_css()
+  if not html5 then return nil end
+  local js = "(function(){var d=document.createElement('div');"
+    .. "d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;"
+    .. "padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';"
+    .. "document.body.appendChild(d);var s=getComputedStyle(d),o={top:parseFloat(s.paddingTop)||0,"
+    .. "right:parseFloat(s.paddingRight)||0,bottom:parseFloat(s.paddingBottom)||0,left:parseFloat(s.paddingLeft)||0};"
+    .. "d.parentNode.removeChild(d);return JSON.stringify(o)})()"
+  local ok, v = pcall(html5.run, js)
+  if not ok or type(v) ~= "string" or v == "" then return nil end
+  local okj, o = pcall(json.decode, v)
+  if not okj or type(o) ~= "table" then return nil end
+  return o
+end
+
 local function set_screen(self)
   local S = Screen.panel_live()
   local sig = ("%d:%d:%.4f:%.2f:%.2f:%.4f:%s"):format(S.w, S.h, S.dpr, S.left, S.top, S.css, tostring(S.phone))
@@ -1412,9 +1474,19 @@ local function set_screen(self)
   self.ox, self.oy, self.u = S.left, S.top, S.css
   self.phone = S.phone
   -- F12: a phone on its side, or any short screen, keeps the room's full height and puts the drawer
-  -- on the right instead of underneath.
-  self.side = (S.css_w >= 600 and S.css_h <= 520) or (S.phone and S.css_w > S.css_h)
-  if Session.hooks then probe(("TM_DECOR screen %.0fx%.0f css=%.4f fit=%.4f phone=%s"):format(S.css_w, S.css_h, S.css, S.k, tostring(S.phone))) end
+  -- on the right instead of underneath. screen_scale's phone_landscape is the sideways phone: the
+  -- boosted layout is 557-600 tall (not <= 520), so ask the mode too.
+  self.side = S.mode == "phone_landscape" or (S.css_w >= 600 and S.css_h <= 520) or (S.phone and S.css_w > S.css_h)
+  -- One layout px in CSS px: design units scale by k into window pixels, then by page_dpr to CSS.
+  local unit_css = S.css * S.k / (S.page_dpr or 1)
+  local safe = safe_css()
+  if safe and unit_css > 0 then
+    self.safe = { top = (safe.top or 0) / unit_css, right = (safe.right or 0) / unit_css,
+      bottom = (safe.bottom or 0) / unit_css, left = (safe.left or 0) / unit_css }
+  end
+  if Session.hooks then probe(("TM_DECOR screen %.0fx%.0f css=%.4f fit=%.4f phone=%s side=%s safe=%.0f,%.0f,%.0f,%.0f"):format(
+    S.css_w, S.css_h, S.css, S.k, tostring(S.phone), tostring(self.side),
+    self.safe.left or 0, self.safe.right or 0, self.safe.top or 0, self.safe.bottom or 0)) end
   return true
 end
 
@@ -1439,8 +1511,8 @@ function init(self)
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   self.motion_poll = 0
   self.groups = { cover = {}, idle = {}, drawer = {}, tabs = {}, cards = {}, toolbar = {}, toast = {}, sheet = {}, fx = {}, notice = {}, arrival = {}, failed = {}, catch = {}, action = {}, keep = {}, themes = {}, hold = {}, wipe = {} }
-  set_screen(self)
   self.safe = { top = 0, right = 0, bottom = 0, left = 0 }
+  set_screen(self)
   self.tab = "all"
   self.sparkled = {}
   -- R2-16: the world can draw a frame or two before the room is built (and keep drawing behind a

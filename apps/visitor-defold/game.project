@@ -49,6 +49,9 @@ shared_state = 1
 [sprite]
 max_count = 512
 
+[collection_proxy]
+max_count = 16
+
 [engine]
 max_time_step = 0.25
 

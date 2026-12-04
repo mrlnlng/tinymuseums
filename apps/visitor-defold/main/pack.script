@@ -1,30 +1,95 @@
--- Line A: mounts an excluded room's live-update pack before main/rooms.script asks its proxy to load.
--- Native builds report no excluded files, so Pack.enabled is false and this script does nothing there.
+-- Line A: mounts an excluded room's live-update pack before main/rooms.script asks its proxy to load,
+-- and prefetches the likely next pack once the hall is idle. Native builds report no excluded files, so
+-- Pack.enabled is false and this script does nothing there.
 local Pack = require "lua.pack"
 local Driver = require "main.pack_driver"
 local Session = require "main.session"
+local Here = require "main.presence.here"
+
+-- The hall is idle for the prefetch when no pointer/key/wheel event has happened for INPUT seconds, the
+-- streamed art has been quiet for ART seconds, the hall has been shown for HALL seconds, and its camera
+-- has not moved for REST seconds. The prefetch only downloads: mounting waits for the room's entry.
+local INPUT_IDLE = 1.5
+local ART_IDLE = 0.8
+local HALL_IDLE = 2.0
+local CAMERA_REST = 0.75
+local IDLE_STEP = 0.5
 
 function init(self)
   Pack.configure(Driver)
   Pack.set_enabled(Driver.excluded())
   -- A Retry that succeeds re-enters the room the visitor asked for. On the first, successful entry the
-  -- rooms controller's own waiter does that, so this fires only for a user retry.
-  Pack.on_ready = function(name)
-    if Session.rooms and Session.rooms[name] then Session.enter(name) end
+  -- rooms controller's own waiter does that, so this fires only for a user retry. e.room carries the
+  -- room (the rooms pack serves three), not just the pack name.
+  Pack.on_ready = function(room)
+    -- A Retry the visitor backed out of (or a room change made while it downloaded) must not pull them
+    -- into the room when it lands: Session.gen moves on every place change.
+    if self.retry_gen and Session.gen ~= self.retry_gen then return end
+    if Session.rooms and Session.rooms[room] then Session.enter(room) end
   end
   Pack.init()
+  Driver.watch_activity()
+  self.acc, self.idle_acc = 0, 0
+  self.room, self.gen, self.room_since = Session.room, Session.gen, 0
+  self.cam_x, self.cam_still = nil, 0
 end
 
 function update(self, dt)
   if not html5 or not Pack.enabled then return end
   -- The DOM buttons only set flags; a 10 Hz poll is enough and keeps html5.run off the render path.
-  self.acc = (self.acc or 0) + dt
-  if self.acc < 0.1 then return end
-  self.acc = 0
-  local retry = Driver.poll_retry()
-  if retry ~= "" and Pack.PACKED[retry] then Pack.retry(retry) end
-  if Driver.poll_back() then
-    Pack.dismiss()
-    Session.enter("hall")
+  self.acc = self.acc + dt
+  if self.acc >= 0.1 then
+    self.acc = 0
+    local retry = Driver.poll_retry()
+    -- The overlay names the pack (pond, rooms); a room name is accepted too.
+    if retry ~= "" and Pack.pack_for(retry) then
+      self.retry_gen = Session.gen
+      Pack.retry(retry)
+    end
+    if Driver.poll_back() then
+      Pack.dismiss()
+      Session.enter("hall")
+    end
+  end
+
+  -- Only the hall, on the same session generation it was entered on, may prefetch. A room change (even
+  -- while the hall is still unloading) resets every rest timer.
+  self.idle_acc = self.idle_acc + dt
+  if self.idle_acc < IDLE_STEP then return end
+  local step = self.idle_acc
+  self.idle_acc = 0
+  if Session.gen ~= self.gen or Session.room ~= self.room then
+    self.gen, self.room, self.room_since = Session.gen, Session.room, 0
+    self.cam_x, self.cam_still = nil, 0
+  end
+  self.room_since = self.room_since + step
+  if self.room ~= "hall" or self.room_since < HALL_IDLE then
+    self.cam_x, self.cam_still = nil, 0
+    return
+  end
+  local activity = Driver.activity()
+  if not activity or activity.hidden == 1 or activity.input < INPUT_IDLE * 1000
+    or activity.art < ART_IDLE * 1000 then
+    self.cam_x, self.cam_still = nil, 0
+    return
+  end
+  local camera = Here.camera
+  if not camera or type(camera.x) ~= "number" then
+    self.cam_x, self.cam_still = nil, 0
+    return
+  end
+  if self.cam_x and math.abs(camera.x - self.cam_x) <= 0.02 then
+    self.cam_still = self.cam_still + step
+  else
+    self.cam_still = 0
+  end
+  self.cam_x = camera.x
+  if self.cam_still < CAMERA_REST then return end
+  -- One pack per idle window: pond first, then the rooms pack. can_prefetch skips mounted/fetched ones.
+  for _, pack in ipairs(Pack.PACK_ORDER) do
+    if Pack.can_prefetch(pack) then
+      Pack.prefetch(pack)
+      return
+    end
   end
 end

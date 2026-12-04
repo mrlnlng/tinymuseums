@@ -1,2 +1,2 @@
 script: "/main/pond/fishing.gui_script"
-material: "/builtins/materials/gui.material"
+material: "/main/materials/gui_front_text.material"

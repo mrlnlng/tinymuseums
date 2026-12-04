@@ -245,6 +245,7 @@ local function take_hall(self, sender, was)
   end
   self.room, self.room_slug, self.loading = was.room, was.slug, nil
   self.enable_hall = { sender, was }
+  Session.room = was.room
 end
 
 local function enable_loaded(self)
@@ -292,6 +293,8 @@ function on_message(self, message_id, message, sender)
     msg.post(sender, "enable")
     -- Still busy until the next frame: a "disable" sent before the "enable" lands is refused.
     self.loading, self.room, self.room_slug, self.settling = nil, was.room, was.slug, true
+    -- The idle prefetcher reads this (main/pack.script): only the hall at rest may fetch a pack.
+    Session.room = was.room
     -- Wheel turned since the last room that reads it (a member room, the atelier, the landing page, the
     -- passage, the boot) is not this room's to apply (R6-3): the hall and the pond panels start from 0.
     Wheel.drain()
@@ -323,6 +326,7 @@ function on_message(self, message_id, message, sender)
     end
     probe("TM_ROOM left " .. self.room .. " " .. Session.gen)
     self.room, self.room_slug = nil, nil
+    Session.room = nil
     self.cycles = self.cycles + 1
     local nxt = self.next_room
     self.next_room = nil

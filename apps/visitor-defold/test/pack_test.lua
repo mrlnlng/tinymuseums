@@ -276,3 +276,172 @@ test("nothing happens when the build has no excluded files", function()
   eq(Pack.status("pond"), "idle")
   eq(d.downloads, 0)
 end)
+
+-- The rooms pack serves three rooms: one download, one mount, and every waiting room is released.
+local rooms = {
+  format = 1,
+  engine = ENGINE,
+  packs = {
+    pond = { file = "packs/pond.zip", bytes = #body, digest = "murmur2a64-nul1:abcd" },
+    rooms = { file = "packs/rooms.zip", bytes = #body, digest = "murmur2a64-nul1:abcd" },
+  },
+}
+
+local function two(d)
+  Pack.reset()
+  Pack.configure(d)
+  Pack.set_enabled(true)
+  Pack.manifest, Pack.manifest_status = rooms, "ready"
+end
+
+test("one rooms pack is downloaded and mounted once for atelier, studio and the member room", function()
+  local d = fake()
+  two(d)
+  local calls = {}
+  Pack.ensure("atelier", function(ok) calls[#calls + 1] = { "atelier", ok } end)
+  Pack.ensure("studio", function(ok) calls[#calls + 1] = { "studio", ok } end)
+  Pack.ensure("personal", function(ok) calls[#calls + 1] = { "personal", ok } end)
+  eq(d.downloads, 1, "one download for the shared pack")
+  eq(d.download_path, "rooms.zip")
+  d.files[d.download_path] = body
+  d.download_cb(true)
+  eq(d.mounts_done, 1, "one mount for the shared pack")
+  eq(Pack.status("atelier"), "ready")
+  eq(Pack.status("studio"), "ready")
+  eq(Pack.status("personal"), "ready")
+  eq(#calls, 3)
+  for _, c in ipairs(calls) do eq(c[2], true) end
+end)
+
+test("prefetch downloads and verifies without mounting, then the entry mounts it", function()
+  local d = fake()
+  two(d)
+  eq(Pack.prefetch("pond"), true)
+  eq(Pack.status("pond"), "fetch")
+  eq(d.mounts_done, 0, "prefetch never mounts")
+  eq(d.errors, 0)
+  d.files[d.download_path] = body
+  d.download_cb(true)
+  eq(Pack.status("pond"), "fetched")
+  eq(d.mounts_done, 0, "a verified prefetch stays unmounted")
+  local ok
+  Pack.ensure("pond", function(v) ok = v end)
+  eq(ok, true)
+  eq(d.downloads, 1, "the entry does not download again")
+  eq(d.mounts_done, 1, "the entry mounts")
+end)
+
+test("a room opened during a prefetch waits for it and then mounts, with no second download", function()
+  local d = fake()
+  two(d)
+  Pack.prefetch("pond")
+  local ok
+  Pack.ensure("pond", function(v) ok = v end)
+  eq(d.downloads, 1)
+  eq(Pack.status("pond"), "fetch")
+  d.files[d.download_path] = body
+  d.download_cb(true)
+  eq(ok, true)
+  eq(d.mounts_done, 1)
+  eq(Pack.status("pond"), "ready")
+end)
+
+test("a failed prefetch is silent and leaves the pack idle for a later entry", function()
+  local d = fake()
+  two(d)
+  Pack.prefetch("pond")
+  d.download_cb(false, "HTTP 500")
+  eq(Pack.status("pond"), "idle")
+  eq(d.errors, 0, "a background failure shows no overlay")
+  eq(d.files["pond.zip"], nil, "the bad file is removed")
+end)
+
+test("a prefetched valid file is reused by the entry without a request", function()
+  local d = fake()
+  two(d)
+  d.files["pond.zip"] = body
+  eq(Pack.prefetch("pond"), false)
+  eq(Pack.status("pond"), "fetched")
+  local ok
+  Pack.ensure("pond", function(v) ok = v end)
+  eq(ok, true)
+  eq(d.downloads, 0)
+  eq(d.mounts_done, 1)
+end)
+
+test("Retry by pack name re-enters the room that first asked", function()
+  local d = fake()
+  two(d)
+  local ready_room
+  Pack.on_ready = function(room) ready_room = room end
+  Pack.ensure("atelier", function() end)
+  d.download_cb(false, "HTTP 404")
+  eq(Pack.status("atelier"), "failed")
+  eq(Pack.retry("rooms"), true)
+  d.files[d.download_path] = body
+  d.download_cb(true)
+  eq(Pack.status("rooms"), "ready")
+  eq(ready_room, "atelier")
+end)
+
+test("Retry after a digest mismatch drops the manifest and fetches it again", function()
+  local d = fake()
+  two(d)
+  Pack.ensure("pond", function() end)
+  d.digest = "dead"
+  d.files[d.download_path] = body
+  d.download_cb(true)
+  eq(Pack.status("pond"), "failed")
+  d.digest = "abcd"
+  Pack.manifest, Pack.manifest_status = rooms, "ready"
+  d.document = rooms
+  eq(Pack.retry("pond"), true)
+  eq(Pack.manifest_status, "loading")
+  eq(Pack.manifest, nil, "the stale manifest body is dropped")
+  d.manifest_cb("raw")
+  eq(Pack.manifest_status, "ready")
+  eq(d.downloads, 2, "the fresh manifest's pack is downloaded again")
+end)
+
+test("an existing verified rooms file is reused after a reload", function()
+  local d = fake()
+  two(d)
+  d.logs = {}
+  d.log = function(line) d.logs[#d.logs + 1] = line; d.last_log = line end
+  d.files["rooms.zip"] = body
+  local loaded
+  Pack.ensure("personal", function(v) loaded = v end)
+  eq(loaded, true)
+  eq(d.downloads, 0)
+  eq(d.mounts_done, 1)
+  local reused = false
+  for _, line in ipairs(d.logs) do if line:find("TM_PACK reuse rooms") then reused = true end end
+  ok(reused, table.concat(d.logs, " | "))
+end)
+
+test("a prefetch that fails after a room opened tells that room's waiter", function()
+  local d = fake()
+  two(d)
+  Pack.prefetch("pond")
+  local loaded, why
+  Pack.ensure("pond", function(v, e) loaded, why = v, e end)
+  eq(Pack.status("pond"), "fetch", "the entry joins the running prefetch")
+  d.download_cb(false, "HTTP 500")
+  eq(loaded, false)
+  ok(why and why:find("500") ~= nil, tostring(why))
+  eq(Pack.status("pond"), "failed")
+  eq(d.errors, 1, "the failure is shown because a room asked for it")
+end)
+
+test("a prefetch with a bad digest after a room opened tells that room's waiter", function()
+  local d = fake()
+  two(d)
+  Pack.prefetch("pond")
+  local loaded
+  Pack.ensure("pond", function(v) loaded = v end)
+  d.files[d.download_path] = body
+  d.digest = "dead"
+  d.download_cb(true)
+  eq(loaded, false)
+  eq(Pack.status("pond"), "failed")
+end)

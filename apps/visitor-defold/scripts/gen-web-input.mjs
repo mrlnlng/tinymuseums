@@ -2,26 +2,22 @@
 // main/rooms.go stays the single source of truth, and scripts/build.sh points the web build at the
 // generated bootstrap collection in web-input/.
 //
-// The generated rooms component is main/rooms.go with `exclude: true` on the pack room's proxy and a
-// non-loaded `pond_logic` proxy beside it. The logic proxy keeps every script, GUI script and Lua
-// module of the room in the main archive while its art and GUIs are shipped in the pack (a resource
-// that is only reachable through an excluded proxy would otherwise be deferred too).
+// The generated rooms component is main/rooms.go with `exclude: true` on every pack room's proxy and a
+// non-loaded logic proxy beside each room. A logic proxy keeps that room's scripts, GUI scripts and Lua
+// modules in the main archive while its art and GUIs are shipped in the pack (a resource only reachable
+// through an excluded proxy would otherwise be deferred too). scripts/pack-shape.mjs names the rooms
+// and the pack each one belongs to.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PACKS } from './pack-shape.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const out = join(app, 'web-input')
 
-// One entry per room that gets a pack. The collection is the proxy target; the logic collection holds
-// the room's executable resources and must never be loaded (a collection proxy is only a reference).
-export const PACKS = {
-  pond: {
-    collection: '/main/pond/pond.collection',
-    logic: '/main/pond/pond_logic.collection',
-    proxy: 'pond_logic',
-  },
-}
+// One entry per room that gets a pack (scripts/pack-shape.mjs): the collection is the proxy target; the
+// logic collection holds the room's executable resources and must never be loaded (a collection proxy is
+// only a reference). Several rooms may share one pack.
 
 const dataLine = (collection, exclude) =>
   `  data: "collection: \\"${collection}\\"\\n${exclude ? 'exclude: true\\n' : ''}"\n`
@@ -62,4 +58,4 @@ writeFileSync(join(out, 'bootstrap.collection'), bootstrap.replace('/main/rooms.
 writeFileSync(join(out, 'bootstrap.settings'), '[bootstrap]\nmain_collection = /web-input/bootstrap.collectionc\n')
 
 const names = Object.keys(PACKS)
-console.log(`web input: ${names.join(', ')} excluded; logic proxies kept`)
+console.log(`web input: ${names.join(', ')} excluded (packs: ${[...new Set(names.map((n) => PACKS[n].pack))].join(', ')}); logic proxies kept`)

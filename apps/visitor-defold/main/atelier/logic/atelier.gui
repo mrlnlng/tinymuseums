@@ -1,0 +1,2 @@
+script: "/main/atelier/atelier.gui_script"
+material: "/main/materials/gui_front_text.material"

@@ -2,16 +2,17 @@
 -- Decorate loads the draft (GET /api/rooms/<slug>; the wallet is Session.wallet), the view lowers so the floor clears
 -- the drawer, things are placed from the drawer, picked up and carried (a soft shadow shows the spot they
 -- slide to), resized, flipped, packed and put away; the draft saves itself (lua/decor_draft.lua) and
--- Done publishes it. There is no undo. The drawer and its buttons are main/room/decor.gui_script
+-- Done publishes it. The drawer and its buttons are main/room/decor.gui_script
 -- ("controls#decor", its own game object, so a press it takes never reaches the room).
 -- Messages from the GUI: decorate, tidy, place, carry, flip, size, pack, away, focus, finish, preview,
--- bought, done, edge, drawer (no undo). To the GUI: draft, toolbar, catch, toast, show, boop, returned,
+-- bought, seen, done, edge, drawer. To the GUI: draft, toolbar, catch, toast, show, boop, returned,
 -- pack_applied.
 local Decorate = require "lua.decorate"
 local Draft = require "lua.decor_draft"
 local Room = require "lua.room"
 local Layout = require "lua.room_layout"
 local RoomPacks = require "lua.room_packs"
+local RoomUI = require "lua.room_ui"
 local Camera = require "lua.camera"
 local Shared = require "main.room.shared"
 local Session = require "main.session"
@@ -85,9 +86,9 @@ local function set_seen(self, ref, on)
 end
 local function new_refs(self)
   load_seen(self)
-  local out = {}
-  for _, ref in ipairs(Decorate.trayPropIds(owned_items(), {})) do if not self.seen[ref] then out[ref] = true end end
-  return out
+  local refs, changed = RoomUI.new_refs(Decorate.trayPropIds(owned_items(), {}), self.seen)
+  if changed then pcall(sys.save, seen_path(), self.seen) end
+  return refs
 end
 
 local function send_view(self)
@@ -526,8 +527,6 @@ finish_job = function(self, job, completed)
   for _, p in ipairs(s.draft) do if p.id ~= job.id then next[#next + 1] = p end end
   local last = true
   for _, p in ipairs(next) do if p.kind == "mess" then last = false end end
-  -- It was paid for, so it stays gone.
-  Draft.forget(s, job.id)
   Draft.replace(s, next)
   if box then Shared.puffs[#Shared.puffs + 1] = { x = box.left, y = (box.top + box.bottom) / 2, big = last or job.celebrate == true } end
   probe(("TM_DECOR cleaned %s last=%s"):format(job.id, tostring(last)))
@@ -921,6 +920,9 @@ function M.on_message(self, message_id, message)
     probe("TM_DECOR preview " .. tostring(message.ref))
   elseif message_id == hash("bought") then
     set_seen(self, message.ref, false)
+  elseif message_id == hash("seen") then
+    for _, ref in ipairs(message.refs or {}) do set_seen(self, ref, true) end
+    return true
   elseif message_id == hash("done") then
     if self.paying then
       s.notice = "Hold on, still paying for that."

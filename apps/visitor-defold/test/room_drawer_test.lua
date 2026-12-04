@@ -2,6 +2,7 @@
 local D = require "lua.room_drawer"
 local UI = require "lua.room_ui"
 local Spec = require "lua.cozy_spec"
+local Decorate = require "lua.decorate"
 
 D.use_spec(Spec)
 local SAFE = { left = 0, right = 0, bottom = 0 }
@@ -49,8 +50,8 @@ test("room_drawer: things group by what they are", function()
 end)
 
 test("room_drawer: props with words are never flippable", function()
-  eq(D.WORDS["opening-night-invite"], true)
-  eq(D.WORDS["armchair"], nil)
+  eq(Decorate.canFlip("opening-night-invite"), false)
+  eq(Decorate.canFlip("armchair"), true)
 end)
 
 test("room_drawer: owned, in-room, new and all-out badges", function()
@@ -105,8 +106,19 @@ test("room_drawer: wallpaper, wainscot and floors are finish cards with a curren
   eq(find(walls, "baseboard-short").current, true)
   eq(find(walls, "wallpaper-cream").kind, "finish")
   local floors = D.cards(v, "floors", { spec = Spec })
-  ok(#floors >= 1)
-  eq(floors[1].kind, "floor")
+  eq(#floors, 6)
+  local oak = find(floors, "floor-oak")
+  eq(oak.kind, "floor"); eq(oak.zone, "flooring"); eq(oak.current, true)
+  eq(oak.owned, true); eq(oak.price, nil); eq(oak.art, "floor"); eq(oak.texture, "room")
+  local honey = find(floors, "floor-honey")
+  eq(honey.current, false); eq(honey.owned, false); eq(honey.price, 60)
+  eq(honey.art, "floor-honey"); eq(honey.texture, "room")
+  local chosen = D.cards(view({
+    items = { "finish:floor-honey" },
+    placements = { { id = "f", kind = "finish", zone = "flooring", ref = "floor-honey", x = 0 } },
+  }), "floors", { spec = Spec })
+  eq(find(chosen, "floor-honey").current, true)
+  eq(find(chosen, "floor-oak").current, false)
 end)
 
 test("room_drawer: desktop drawer: tabs 5x2 on the left, two rows, basket right", function()

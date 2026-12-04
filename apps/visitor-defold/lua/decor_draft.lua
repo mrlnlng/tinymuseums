@@ -1,9 +1,8 @@
 -- The room's draft while its owner decorates (PersonalRoom.tsx apply, sendDraft, saveNow, saveSoon,
 -- done): changes are saved 0.7 s after the last one with the draft's version, retried with backoff
--- while offline, and published on Done once nothing is left to save. There is no undo (owner decision
--- F10). The caller moves time on with update(dt) and does the requests: `send(placements, version,
--- reply)` and `publish(version, reply)`, where reply(status, body) takes the HTTP status (0 offline)
--- and the decoded body. No Defold calls.
+-- while offline, and published on Done once nothing is left to save. The caller moves time on with
+-- update(dt) and does the requests: `send(placements, version, reply)` and `publish(version, reply)`,
+-- where reply(status, body) takes the HTTP status (0 offline) and the decoded body. No Defold calls.
 local Decorate = require "lua.decorate"
 
 local M = {}
@@ -40,9 +39,6 @@ function M.replace(s, next)
     schedule(s, AUTOSAVE)
   end
 end
-
--- Kept as a no-op: another lane still calls it (the paid-for clean forgets nothing now).
-function M.forget(s, id) end
 
 -- Back online (the page's `online` event): save at once instead of waiting out the backoff.
 function M.online(s)

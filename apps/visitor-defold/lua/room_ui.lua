@@ -92,6 +92,22 @@ function M.counts(items)
   return out
 end
 
+-- Which owned things the drawer has not shown yet. The first run marks everything seen and sparkles
+-- nothing; after that, new refs are the ones the saved `seen` table has not recorded.
+function M.new_refs(refs, seen)
+  seen = seen or {}
+  local out = {}
+  if seen.__baseline ~= true then
+    for _, ref in ipairs(refs or {}) do seen[ref] = true end
+    seen.__baseline = true
+    return out, true
+  end
+  for _, ref in ipairs(refs or {}) do
+    if seen[ref] ~= true then out[ref] = true end
+  end
+  return out, false
+end
+
 -- A saved-state dot's colour key: saved / saving / unsaved / offline (the old drawer's DOTS table).
 function M.save_state(view)
   if not view then return "saving" end

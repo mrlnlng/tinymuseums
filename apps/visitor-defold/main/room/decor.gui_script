@@ -7,9 +7,10 @@
 --   show { mode = "idle" | "edit" | "none", name }, draft (its view in main/room/shared.lua),
 --   toolbar { x, y, id?, ref?, size? } (CSS px of the selected thing's top middle) or { hide = true },
 --   hold { x, y, p } / { off = true }, toast { text }
--- and hears decorate, decorate { id } (a hold), place { ref }, carry { ref, x, y }, size { delta },
--- theme { id }, done, flip, away, focus { id }, finish { zone, ref }, preview { zone, ref },
--- drawer { top, height }. The letters are main/quests/quests.script's (Session.letters).
+-- and hears decorate, decorate { id } (a hold), place { ref }, carry { ref, x, y }, size { dir },
+-- pack { id }, done, flip, away, focus { id }, finish { zone, ref }, preview { zone, ref },
+-- drawer { top, height }, seen { refs }. It answers with pack_applied { id, skipped }, returned { ref }
+-- and boop { id }. The letters are main/quests/quests.script's (Session.letters).
 local UI = require "lua.decor_ui"
 local ART = require "lua.decor_art"
 local Drawer = require "lua.room_drawer"
@@ -51,8 +52,6 @@ local RADIUS = { drawer = 21, chip = 15, ["chip-on"] = 15, count = 5.5, ["count-
   enter = 19, done = 15.4, ["icon-btn"] = 17, ["bar-track"] = 4, ["bar-fill"] = 4, mailbox = 20, badge = 10,
   sheet = 10, ["sheet-close"] = 17, quest = 14, ["quest-done"] = 14, next = 17, toolbar = 20, toast = 17, edge = 14, plaque = 6, catch = 14, ["teal-ring"] = 20, basket = 0, house = 0, roller = 0, themes = 0 }
 Drawer.use_spec(Spec)
--- Props with words are never mirrored (F4-A): the flip button is greyed for them.
-local WORDS = Drawer.WORDS
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local function probe(line)
@@ -422,6 +421,8 @@ local function finish_ref(ref)
   return ref:match("^wallpaper%-") ~= nil or ref:match("^baseboard%-") ~= nil or ref:match("^floor%-") ~= nil
 end
 
+local function is_floor_zone(zone) return zone == "floor" or zone == "flooring" end
+
 local function label_for(ref)
   if ref == "floor" then return "Wood floor" end
   if finish_ref(ref) then return Decorate.finishLabel(ref) end
@@ -465,9 +466,9 @@ end
 -- The big round Decorate button that becomes Done (F2-A/B).
 layout_action = function(self)
   clear_group(self, "action")
-  if self.mode ~= "idle" and self.mode ~= "edit" then return end
+  if self.mode ~= "idle" and self.mode ~= "edit" and self.mode ~= "tidy" then return end
   local L = self.L
-  local edit = self.mode == "edit"
+  local edit = self.mode == "edit" or self.mode == "tidy"
   local r = Drawer.action(self.W, self.H, L, self.safe, edit)
   self.action_rect = r
   local function disc(box, color)
@@ -518,7 +519,7 @@ local function tile_badges(self, c, r, origin, parent)
     pic("teal-ring", { x = r.x, y = r.y, w = r.w, h = r.h })
     pic("house", { x = r.x + 4, y = r.y + 4, w = 18, h = 18 })
   end
-  if c.new then
+  if (c.new or (self.sparkled and self.sparkled[c.ref])) and not (c.placed and c.placed > 0) then
     pic("sparkle", { x = r.x + r.w - 22, y = r.y + 3, w = 19, h = 18 })
   end
   if c.allout then
@@ -588,8 +589,14 @@ local function build_tiles(self)
   local holder, origin = clip_holder(self, L.grid, "cards")
   self.cards_holder, self.cards_origin = holder, origin
   self.cards = {}
+  self.sparkled = self.sparkled or {}
   local list = self.card_list or {}
+  local seen_refs = {}
   for i, c in ipairs(list) do
+    if c.new and c.ref then
+      if not self.sparkled[c.ref] then seen_refs[#seen_refs + 1] = c.ref end
+      self.sparkled[c.ref] = true
+    end
     local r = Drawer.tile_rect(L, i, 0)
     local frame = (c.current or c.allout) and "card-trying" or "card"
     local card = picture(self, frame, "cards", holder)
@@ -604,8 +611,9 @@ local function build_tiles(self)
       art_node(self, c.art, { x = a.x + (a.w - w) / 2, y = a.y + (a.h - h) / 2, w = w, h = h }, origin, holder, "decor")
     end
     tile_badges(self, c, r, origin, holder)
-    self.cards[#self.cards + 1] = { node = hit_area(self, r, "cards", holder, origin), card = c, r = r }
+    self.cards[#self.cards + 1] = { node = hit_area(self, r, "cards", holder, origin), ref = c.ref, card = c, tile = card, r = r }
   end
+  if #seen_refs > 0 then msg.post(ROOM, "seen", { refs = seen_refs }) end
   self.cards_max = Drawer.scroll_max(L, #list)
   self.cards_scroll = math.max(0, math.min(self.cards_scroll or 0, self.cards_max))
   -- Test builds: where every tile is drawn, so the room lab can tap one.
@@ -949,48 +957,6 @@ local function stop_keep(self)
   clear_group(self, "keep")
 end
 
--- The broom (PersonalRoom.tsx room-broom): beside Decorate while there is mess, with a spark until the
--- first tidy-up; lit while tidying, where tapping it again puts it away.
-local function show_broom(self, kind)
-  clear_group(self, "broom")
-  self.broom_kind, self.broom_btn, self.spark, self.broom_halo = kind, nil, nil, nil
-  if not kind then return end
-  local x = kind == "tidy" and self.W - 86 - self.safe.right - 56 or self.enter_x - 14 - 56
-  local y = self.H - 18 - self.safe.bottom - 56
-  local r = { x = x, y = y, w = 56, h = 56 }
-  self.broom_rect = r
-  local pivot = gui.new_box_node(at(self, x + 28, y + 28 + (kind == "tidy" and 2 or 0)), vmath.vector3(0, 0, 0))
-  gui.set_color(pivot, vmath.vector4(1, 1, 1, 0))
-  track(self, pivot, "broom")
-  local origin = { x = x + 28, y = y + 28 }
-  if kind == "idle" then
-    -- room-broom-pulse's gold shadow, behind the button and its broom drawing.
-    local halo = gui.new_box_node(at(self, x + 28, y + 28, origin), vmath.vector3(UI.BROOM_HALO * self.u, UI.BROOM_HALO * self.u, 0))
-    gui.set_texture(halo, "room"); gui.play_flipbook(halo, "soft")
-    gui.set_parent(halo, pivot)
-    gui.set_color(halo, rgb("ffd66e", 0))
-    track(self, halo, "broom")
-    self.broom_halo = halo
-  end
-  local btn = picture(self, kind == "tidy" and "broom-on" or "broom", "broom", pivot)
-  place_picture(self, btn, kind == "tidy" and "broom-on" or "broom", r, origin)
-  local img = gui.new_box_node(at(self, x + 28, y + 28, origin), vmath.vector3(36 * self.u, 48 * self.u, 0))
-  gui.set_texture(img, "decor"); gui.play_flipbook(img, "prop-broom")
-  gui.set_parent(img, pivot)
-  gui.set_rotation(img, vmath.quat_rotation_z(math.rad(kind == "tidy" and 24 or 6)))
-  track(self, img, "broom")
-  if kind == "tidy" and self.view and self.view.saving then gui.set_color(btn, vmath.vector4(0.7, 0.7, 0.7, 0.7)) end
-  self.broom_btn, self.broom_pivot = btn, pivot
-  self.broom_hit = hit_area(self, r, "broom", pivot, origin)
-  -- Test builds: the broom's CSS rect, so the room lab can tap where it is drawn.
-  if Session.hooks then probe(("TM_BROOM %s %.1f %.1f %.1f %.1f"):format(tostring(kind), r.x, r.y, r.w, r.h)) end
-  if kind == "idle" and not self.first_clean then
-    local sp = picture(self, "spark", "broom")
-    place_picture(self, sp, "spark", { x = x + 59 - 14, y = y - 8 + 3 + 3, w = 14, h = 14 })
-    self.spark = sp
-  end
-end
-
 -- The overlays the room asks for each frame (Shared.fx), redrawn every frame: edge markers, work
 -- rings, sparkles over the messes, repair badges.
 local WORK = { build = rgb("f4a7bf"), clean = rgb("f2c75c") }
@@ -1074,18 +1040,17 @@ local function puff(self, p)
   end
 end
 
--- F4-A/F5-A: one floating toolbar over the picked thing: flip (greyed for words), smaller,
--- bigger, put away. The three dots under it show the size step.
+-- F4-A/F5-A: one floating toolbar over the picked thing: flip (greyed when it cannot be mirrored),
+-- smaller, bigger, put away. The three dots under it show the size step.
 local function show_toolbar(self, x, y)
   clear_group(self, "toolbar")
   if not x then
-    self.tool = nil
+    self.tool, self.tool_rects, self.toolbar_dim = nil, nil, nil
     return
   end
   local n = 4
-  local btn = self.W < 460 and 38 or 42
-  local gap = self.W < 460 and 4 or 6
-  local pad = 7
+  local btn = self.W < 460 and 56 or 64
+  local gap, pad = 8, 8
   local w = n * btn + (n - 1) * gap + 2 * pad
   local h = btn + 2 * pad
   local tx = RoomUI.clamp(x - w / 2, 6, self.W - 6 - w)
@@ -1101,40 +1066,41 @@ local function show_toolbar(self, x, y)
   local bar = picture(self, "toolbar", "toolbar")
   place_picture(self, bar, "toolbar", t)
   self.toolbar = bar
-  local words = self.tool_ref and WORDS[self.tool_ref] or false
-  local dim = words and 0.35 or 1
+  local can_flip = not (self.view and self.view.can_flip == false)
+  local can_shrink = not (self.view and self.view.can_shrink == false)
+  local can_grow = not (self.view and self.view.can_grow == false)
   -- Flip: a mirror arrow.
   local flip = picture(self, "flip", "toolbar")
-  place_picture(self, flip, "flip", { x = t.flip.x + t.flip.w / 2 - 7, y = t.flip.y + 5, w = 14, h = 22 })
-  gui.set_color(flip, vmath.vector4(1, 1, 1, dim))
+  place_picture(self, flip, "flip", { x = t.flip.x + (btn - 24) / 2, y = t.flip.y + (btn - 38) / 2, w = 24, h = 38 })
+  gui.set_color(flip, vmath.vector4(1, 1, 1, can_flip and 1 or 0.3))
   -- Smaller and bigger: Sniglet's own signs, so no new glyph art.
   local minus = text(self, "ui", INK, "toolbar")
-  set_text(self, minus, "-", 24, t.minus.x + t.minus.w / 2, t.minus.y + t.minus.h / 2, gui.PIVOT_CENTER)
+  set_text(self, minus, "-", 40, t.minus.x + t.minus.w / 2, t.minus.y + t.minus.h / 2, gui.PIVOT_CENTER)
+  if not can_shrink then gui.set_color(minus, vmath.vector4(1, 1, 1, 0.3)) end
   local plus = text(self, "ui", INK, "toolbar")
-  set_text(self, plus, "+", 24, t.plus.x + t.plus.w / 2, t.plus.y + t.plus.h / 2, gui.PIVOT_CENTER)
-  local step = RoomUI.size_index(self.tool_size or 1)
-  if step == 1 then gui.set_color(minus, vmath.vector4(1, 1, 1, 0.3)) end
-  if step == #RoomUI.SIZE_STEPS then gui.set_color(plus, vmath.vector4(1, 1, 1, 0.3)) end
+  set_text(self, plus, "+", 40, t.plus.x + t.plus.w / 2, t.plus.y + t.plus.h / 2, gui.PIVOT_CENTER)
+  if not can_grow then gui.set_color(plus, vmath.vector4(1, 1, 1, 0.3)) end
+  local step = RoomUI.size_index((self.view and self.view.size) or 1)
   -- Put away: the basket.
   local away = picture(self, "basket", "toolbar")
-  place_picture(self, away, "basket", { x = t.away.x + t.away.w / 2 - 12, y = t.away.y + 5, w = 24, h = 24 })
+  place_picture(self, away, "basket", { x = t.away.x + (btn - 40) / 2, y = t.away.y + (btn - 40) / 2, w = 40, h = 40 })
   -- The size dots.
   local dm = t.x + t.w / 2
   for i = 1, #RoomUI.SIZE_STEPS do
     local d = plain(self, i == step and rgb("ec7096") or rgb("e2cfa8"), "toolbar")
     gui.set_texture(d, "decor"); gui.play_flipbook(d, "dot")
-    place_box(self, d, { x = dm + (i - 2) * 9 - 3, y = t.y + t.h + 2, w = 6, h = 6 })
+    place_box(self, d, { x = dm + (i - 2) * 11 - 3, y = t.y + t.h + 2, w = 6, h = 6 })
   end
   self.toolbar_hit = hit_area(self, t, "toolbar")
   self.flip_hit = hit_area(self, t.flip, "toolbar")
   self.minus_hit = hit_area(self, t.minus, "toolbar")
   self.plus_hit = hit_area(self, t.plus, "toolbar")
   self.away_hit = hit_area(self, t.away, "toolbar")
-  self.toolbar_dim = words
+  self.toolbar_dim = not can_flip
   if Session.hooks then
-    probe(("TM_TOOLBAR_RECT %.1f,%.1f %.1f,%.1f flip=%.1f,%.1f,%.1f,%.1f minus=%.1f,%.1f,%.1f,%.1f plus=%.1f,%.1f,%.1f,%.1f away=%.1f,%.1f,%.1f,%.1f step=%d words=%s"):format(
+    probe(("TM_TOOLBAR_RECT %.1f,%.1f %.1f,%.1f flip=%.1f,%.1f,%.1f,%.1f minus=%.1f,%.1f,%.1f,%.1f plus=%.1f,%.1f,%.1f,%.1f away=%.1f,%.1f,%.1f,%.1f step=%d canflip=%s"):format(
       t.x, t.y, t.w, t.h, t.flip.x, t.flip.y, t.flip.w, t.flip.h, t.minus.x, t.minus.y, t.minus.w, t.minus.h,
-      t.plus.x, t.plus.y, t.plus.w, t.plus.h, t.away.x, t.away.y, t.away.w, t.away.h, step, tostring(words)))
+      t.plus.x, t.plus.y, t.plus.w, t.plus.h, t.away.x, t.away.y, t.away.w, t.away.h, step, tostring(can_flip)))
   end
 end
 
@@ -1164,7 +1130,6 @@ local function set_mode(self, mode)
   self.mode = mode
   show_group(self, "idle", mode == "idle")
   if mode == "idle" then layout_idle(self); letters_changed(self) end
-  if mode == "edit" then layout_action(self) end
   if mode ~= "edit" then
     self.pending, self.buying, self.just_bought, self.shop_note, self.bobs = nil, nil, nil, nil, nil
     clear_group(self, "drawer"); clear_group(self, "tabs"); clear_group(self, "cards")
@@ -1174,21 +1139,23 @@ local function set_mode(self, mode)
     show_toolbar(self, nil)
     self.drawer_top, self.drawer_h, self.duck = nil, nil, false
     self.L = nil
+    self.sparkled = {}
   end
+  if mode == "edit" or mode == "tidy" then layout_action(self) end
   if mode ~= "idle" then hide_sheet(self) end
-  local fx = Shared.fx
-  show_broom(self, mode == "tidy" and "tidy" or mode == "idle" and fx and fx.dirty > 0 and "idle" or nil)
   if mode ~= "tidy" then clear_group(self, "notice") end
 end
 
--- .room-tidy-notice: what went wrong while tidying, just above the broom (the web's sits on it).
+-- .room-tidy-notice: what went wrong while tidying, just above the DONE button.
 local function show_tidy_notice(self, s)
   clear_group(self, "notice")
   if not s then return end
   local tw = width_of(hash("ui"), s, UI.FONT.toast)
   local r = UI.toast(self.W, tw)
-  -- Above the button row (the broom's top is 18 + 56 px up), not over the broom, the only way out.
-  r.y = self.H - 18 - self.safe.bottom - 56 - 10 - r.h
+  -- Above the action button, not over DONE, the only way out.
+  local a = self.action_rect
+  local top = a and a.y or (self.H - 18 - self.safe.bottom - 56)
+  r.y = top - 10 - r.h
   local pill = picture(self, "toast", "notice")
   place_picture(self, pill, "toast", r)
   local t = text(self, "ui", rgb("a33a3a"), "notice")
@@ -1453,25 +1420,29 @@ end
 
 local function relayout(self)
   if self.failed then return show_failed(self, self.failed) end
-  if self.mode == "idle" then layout_idle(self); letters_changed(self); return show_broom(self, self.broom_kind) end
+  if self.mode == "idle" then layout_idle(self); letters_changed(self); return end
   if self.mode == "edit" and self.view then
     layout_drawer(self)
     if self.toolbar_css then show_toolbar(self, self.toolbar_css[1], self.toolbar_css[2]) end
     if self.toast_text then show_toast(self, self.toast_text, self.toast_error) end
     return
   end
-  if self.mode == "tidy" then show_broom(self, "tidy") end
+  if self.mode == "tidy" then
+    layout_action(self)
+    show_tidy_notice(self, self.view and self.view.notice)
+  end
 end
 
 function init(self)
-  -- museum.css prefers-reduced-motion: no broom pulse, spark, sparkles, New! bob or puffs; a short iris.
+  -- museum.css prefers-reduced-motion: no sparkles, New! bob or puffs; a short iris.
   self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   self.motion_poll = 0
-  self.groups = { cover = {}, idle = {}, drawer = {}, tabs = {}, cards = {}, toolbar = {}, toast = {}, sheet = {}, broom = {}, fx = {}, notice = {}, arrival = {}, failed = {}, catch = {}, action = {}, keep = {}, themes = {}, hold = {}, wipe = {} }
+  self.groups = { cover = {}, idle = {}, drawer = {}, tabs = {}, cards = {}, toolbar = {}, toast = {}, sheet = {}, fx = {}, notice = {}, arrival = {}, failed = {}, catch = {}, action = {}, keep = {}, themes = {}, hold = {}, wipe = {} }
   set_screen(self)
   self.safe = { top = 0, right = 0, bottom = 0, left = 0 }
   self.tab = "all"
+  self.sparkled = {}
   -- R2-16: the world can draw a frame or two before the room is built (and keep drawing behind a
   -- failed load). An opaque cover in the museum's cream hides it until the room is ready.
   self.cover = plain(self, rgb("fff1d2"), "cover")
@@ -1500,8 +1471,8 @@ local function inside(r, x, y)
 end
 
 -- The decor controls the web has as buttons, in document order: the failed card's sign-in and back,
--- the letter sheet's close and next, the idle Decorate and LETTERS buttons, the tidy broom, and the
--- drawer's Undo and Done, its kind chips, its cards, the toolbar's flip/away and the edge pills.
+-- the letter sheet's close and next, the idle Decorate and LETTERS buttons, the tidy and edit DONE,
+-- and the drawer's chips, cards, toolbar's flip/away and the edge pills.
 local function switch_tab(self, id)
   if id == self.tab or not Drawer.tab(id) then return end
   probe("TM_SWITCH " .. id)
@@ -1510,6 +1481,21 @@ local function switch_tab(self, id)
   self.cards_scroll = 0
   play("select")
   layout_drawer(self)
+end
+
+-- A drawer tile bounces once, so a thing coming back from the room reads as floating down to it.
+local function pulse_tile(self, ref)
+  for _, e in ipairs(self.cards or {}) do
+    if e.ref == ref then
+      local n = e.tile or e.node
+      local base = gui.get_scale(n)
+      local big = vmath.vector3(base.x * 1.15, base.y * 1.15, base.z)
+      gui.animate(n, "scale", big, gui.EASING_OUTQUAD, 0.12, 0, function()
+        pcall(gui.animate, n, "scale", base, gui.EASING_INOUTQUAD, 0.12)
+      end)
+      return
+    end
+  end
 end
 
 -- A drawer tile: an owned prop goes into the room, a finish rolls on, an unowned one is bought or
@@ -1524,7 +1510,8 @@ local function tap_card(self, c)
         msg.post(ROOM, "bought", { ref = c.ref })
       end)
     else
-      apply_finish(self, c.zone, c.ref, false)
+      local zone = is_floor_zone(c.zone) and "flooring" or c.zone
+      apply_finish(self, zone, c.ref, false)
     end
     return
   end
@@ -1541,19 +1528,21 @@ local function tap_card(self, c)
     end
     msg.post(ROOM, "place", { ref = c.ref })
   elseif c.kind == "finish" or c.kind == "floor" then
-    if c.ref == "floor" or c.current then return end
-    apply_finish(self, c.zone, c.ref, c.owned and c.price == nil)
+    if c.current then return end
+    local zone = is_floor_zone(c.zone) and "flooring" or c.zone
+    apply_finish(self, zone, c.ref, c.owned and c.price == nil)
   end
 end
 
 local function buy_keep(self)
   local k = self.keep
   if not k or self.buying then return end
+  local zone = is_floor_zone(k.zone) and "flooring" or k.zone
   -- Keep the chip and the try-on up while the purchase is in flight; a failure leaves them there.
-  purchase(self, k.item, { name = label_for(k.ref), where = k.zone == "floor" and "Floors" or "Wallpaper" }, function()
+  purchase(self, k.item, { name = label_for(k.ref), where = is_floor_zone(k.zone) and "Floors" or "Wallpaper" }, function()
     self.keep = nil
     clear_group(self, "keep")
-    msg.post(ROOM, "finish", { zone = k.zone, ref = k.ref })
+    msg.post(ROOM, "finish", { zone = zone, ref = k.ref })
   end)
 end
 
@@ -1582,10 +1571,9 @@ end
 local function confirm_theme(self)
   local id = self.theme_choice
   if not id then return end
-  msg.post(ROOM, "theme", { id = id })
+  msg.post(ROOM, "pack", { id = id })
   play("click")
   close_themes(self)
-  show_toast(self, "A fresh room, and all your things are safe.")
   if Session.hooks then probe("TM_THEME " .. id) end
 end
 
@@ -1610,11 +1598,10 @@ function focus_stops(self)
       add("theme-close", self.theme_close_rect, "link")
     end
   elseif self.mode == "idle" then
-    if self.broom_kind == "idle" and self.broom_rect then add("broom", self.broom_rect) end
     add("decorate", self.enter_rect)
     add("letters", self.mailbox_rect)
   elseif self.mode == "tidy" then
-    add("broom", self.broom_rect)
+    add("done", self.action_rect)
   elseif self.mode == "edit" and self.L then
     add("done", self.action_rect)
     if self.keep then
@@ -1665,9 +1652,6 @@ function activate_focus(self, id)
     play("click"); msg.post(ROOM, "decorate")
   elseif id == "letters" then
     if self.progress then open_letter(self, self.waiting[1] or latest_letter(self)) end
-  elseif id == "broom" then
-    if self.broom_kind == "idle" then play("click"); msg.post(ROOM, "tidy")
-    elseif not (self.view and self.view.saving) then msg.post(ROOM, "done") end
   elseif id == "done" then
     if self.view and not self.view.saving then play("click"); msg.post(ROOM, "done") end
   elseif id == "themes" then
@@ -1683,13 +1667,12 @@ function activate_focus(self, id)
   elseif id == "keep-no" then
     stop_keep(self); play("close")
   elseif id == "tool-flip" then
-    if not (self.tool_ref and WORDS[self.tool_ref]) then msg.post(ROOM, "flip"); play("click") end
+    if not (self.view and self.view.can_flip == false) then msg.post(ROOM, "flip"); play("click") end
   elseif id == "tool-minus" or id == "tool-plus" then
-    local delta = id == "tool-minus" and -1 or 1
-    self.tool_size = RoomUI.size_step(self.tool_size or 1, delta)
-    msg.post(ROOM, "size", { delta = delta })
-    play("click")
-    if self.toolbar_css then show_toolbar(self, self.toolbar_css[1], self.toolbar_css[2]) end
+    local dir = id == "tool-minus" and -1 or 1
+    local ok = dir == -1 and not (self.view and self.view.can_shrink == false)
+      or dir == 1 and not (self.view and self.view.can_grow == false)
+    if ok then msg.post(ROOM, "size", { dir = dir }); play("click") end
   elseif id == "tool-away" then
     msg.post(ROOM, "away")
   elseif id == "edge-left" then
@@ -1736,7 +1719,7 @@ local function draw_wipe(self, dt)
   local p, done = RoomUI.wipe(self.wipe.t)
   if done then self.wipe = nil; return end
   local bottom = (self.L and self.L.mode ~= "side") and self.L.panel.y or self.H
-  local top = self.wipe.zone == "floor" and bottom * 0.79 or 0
+  local top = is_floor_zone(self.wipe.zone) and bottom * 0.79 or 0
   local lead = p * (self.W + 70)
   local band = plain(self, rgb("ec7096", 0.17), "wipe")
   place_box(self, band, { x = 0, y = top, w = lead, h = bottom - top })
@@ -1776,7 +1759,7 @@ function update(self, dt)
       gui.set_position(n, vmath.vector3(base.x, base.y - dy * self.u, 0))
     end
   end
-  -- The room's overlays, the broom as the mess comes and goes, and the puffs it asked for.
+  -- The room's overlays and the puffs it asked for.
   draw_fx(self)
   draw_wipe(self, dt)
   -- The saved dot breathes while the draft is in flight (F2-B: a small saved dot).
@@ -1810,28 +1793,6 @@ function update(self, dt)
     for _, n in ipairs(self.groups[group]) do gui.move_above(n, nil) end
   end
   step_arrival(self, dt)
-  local fx = Shared.fx
-  if fx and self.mode == "idle" then
-    local want = fx.dirty > 0 and "idle" or nil
-    if want ~= self.broom_kind or (want and (fx.first_clean == true) ~= (self.first_clean == true)) then
-      self.first_clean = fx.first_clean
-      show_broom(self, want)
-    end
-  end
-  if self.broom_kind == "idle" and self.broom_pivot then
-    -- room-broom-pulse 2.4 s; room-spark 1.9 s.
-    local k, halo_alpha = 1, 0
-    if not still then k, halo_alpha = UI.broom_pulse(self.clock) end
-    gui.set_scale(self.broom_pivot, vmath.vector3(k, k, 1))
-    if self.broom_halo then gui.set_color(self.broom_halo, rgb("ffd66e", halo_alpha)) end
-    if self.spark then
-      local w = 0.5 - 0.5 * math.cos(self.clock / 1.9 * 2 * math.pi)
-      local a, s = 0.35 + 0.65 * w, 0.8 + 0.35 * w
-      if still then a, s = 1, 1 end
-      gui.set_color(self.spark, vmath.vector4(1, 1, 1, a))
-      gui.set_scale(self.spark, vmath.vector3(s * self.u / 3, s * self.u / 3, 1))
-    end
-  end
   if Shared.puffs then
     if not still then for _, p in ipairs(Shared.puffs) do puff(self, p) end end
     Shared.puffs = {}
@@ -1869,27 +1830,21 @@ function on_message(self, message_id, message)
     set_mode(self, message.mode)
   elseif message_id == hash("draft") then
     self.view = Shared.view
-    if self.mode == "edit" then layout_drawer(self) end
-    if self.mode == "tidy" then
-      show_tidy_notice(self, self.view.notice)
-      if self.broom_btn then gui.set_color(self.broom_btn, self.view.saving and vmath.vector4(0.7, 0.7, 0.7, 0.7) or vmath.vector4(1, 1, 1, 1)) end
+    if self.mode == "edit" then
+      layout_drawer(self)
+      if self.toolbar_css then show_toolbar(self, self.toolbar_css[1], self.toolbar_css[2]) end
+      if self.returned_ref then pulse_tile(self, self.returned_ref); self.returned_ref = nil end
     end
+    if self.mode == "tidy" then show_tidy_notice(self, self.view.notice) end
   elseif message_id == hash("toolbar") then
     self.toolbar_css = not message.hide and { message.x, message.y } or nil
-    self.tool_ref = message.ref
-    self.tool_size = message.size
-    if message.id and not self.tool_ref then
-      for _, p in ipairs((self.view and self.view.placements) or {}) do
-        if p.id == message.id then self.tool_ref = p.ref end
-      end
-    end
     self.room_dragging = message.hide == true and self.press_down == true
     if message.hide then show_toolbar(self, nil) else show_toolbar(self, message.x, message.y) end
   elseif message_id == hash("hold") then
     show_hold(self, message)
   elseif message_id == hash("zone") then
     -- The model lane may tell the drawer which part of the room was tapped (F6-C).
-    if self.mode == "edit" then switch_tab(self, message.part == "floor" and "floors" or "wallpaper") end
+    if self.mode == "edit" then switch_tab(self, is_floor_zone(message.part) and "floors" or "wallpaper") end
   elseif message_id == hash("toast") then
     self.toast_text, self.toast_error = message.text, message.error
     show_toast(self, message.text, message.error)
@@ -1903,6 +1858,19 @@ function on_message(self, message_id, message)
     self.progress = Session.letters
     letters_changed(self)
     if self.progress then probe("TM_LETTERS waiting=" .. #self.waiting) end
+  elseif message_id == hash("pack_applied") then
+    local text = "A fresh room, and all your things are safe."
+    if (message.skipped or 0) > 0 then text = text .. " Some things are still in the drawer." end
+    show_toast(self, text)
+  elseif message_id == hash("returned") then
+    if self.mode == "edit" then
+      self.returned_ref = message.ref
+      switch_tab(self, Decorate.tabOf(message.ref))
+      pulse_tile(self, message.ref)
+    end
+  elseif message_id == hash("boop") then
+    -- The room boops a carried thing away; the drawer has nothing to add.
+    return true
   end
 end
 
@@ -2006,14 +1974,7 @@ function on_input(self, action_id, action)
   end
   -- Keys are the room's (decor.lua on_key); the controls only take the pointer.
   if action_id ~= nil and action_id ~= PRESS then return false end
-  if self.broom_hit and action_id == PRESS and hit(self.broom_hit, action) then
-    if action.released then
-      if self.broom_kind == "idle" then play("click"); msg.post(ROOM, "tidy")
-      elseif not (self.view and self.view.saving) then msg.post(ROOM, "done") end
-    end
-    return true
-  end
-  if action_id == PRESS and (self.mode == "idle" or self.mode == "edit") and hit(self.action_hit, action) then
+  if action_id == PRESS and (self.mode == "idle" or self.mode == "edit" or self.mode == "tidy") and hit(self.action_hit, action) then
     if action.released then
       if self.mode == "idle" then play("click"); msg.post(ROOM, "decorate")
       elseif self.view and not self.view.saving then play("click"); msg.post(ROOM, "done") end
@@ -2061,13 +2022,12 @@ function on_input(self, action_id, action)
     if name then
       if action.released then
         if name == "flip" then
-          if not (self.tool_ref and WORDS[self.tool_ref]) then msg.post(ROOM, "flip"); play("click") end
+          if not (self.view and self.view.can_flip == false) then msg.post(ROOM, "flip"); play("click") end
         elseif name == "minus" or name == "plus" then
-          local delta = name == "minus" and -1 or 1
-          self.tool_size = RoomUI.size_step(self.tool_size or 1, delta)
-          msg.post(ROOM, "size", { delta = delta })
-          play("click")
-          if self.toolbar_css then show_toolbar(self, self.toolbar_css[1], self.toolbar_css[2]) end
+          local dir = name == "minus" and -1 or 1
+          local ok = dir == -1 and not (self.view and self.view.can_shrink == false)
+            or dir == 1 and not (self.view and self.view.can_grow == false)
+          if ok then msg.post(ROOM, "size", { dir = dir }); play("click") end
         elseif name == "away" then
           msg.post(ROOM, "away"); play("click")
         end
@@ -2091,7 +2051,7 @@ function on_input(self, action_id, action)
     elseif action_id == PRESS and action.released then
       if not self.room_moved and not self.toolbar_css then
         local part = RoomUI.part_at(py, self.H)
-        self.pending_zone = { tab = part == "floor" and "floors" or "wallpaper", t = 0.16 }
+        self.pending_zone = { tab = is_floor_zone(part) and "floors" or "wallpaper", t = 0.16 }
       end
       self.room_press, self.room_start, self.room_moved = nil, nil, nil
       self.room_dragging = false

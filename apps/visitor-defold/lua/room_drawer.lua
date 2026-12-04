@@ -30,18 +30,6 @@ M.TABS = {
 M.TAB_BY_ID = {}
 for i, tab in ipairs(M.TABS) do M.TAB_BY_ID[tab.id] = tab; tab.index = i end
 
--- The rugs and carpets that are movable objects (F7-A); the rest is furniture. Carpets are also
--- whole-floor finishes in the Floors tab once the model lane ships them.
-M.RUGS = {
-  carpet = true, rug = true, ["patchwork-mat"] = true, ["gallery-runner"] = true,
-  ["moonwake-rug"] = true, ["lily-stitch-rug"] = true, ["studio-stripe-carpet"] = true,
-  ["faded-floral-carpet"] = true,
-}
-M.PLANTS = { plant = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
--- Things with words are never mirrored (F4-A): the toolbar greys the flip button for these.
-M.WORDS = { ["opening-night-invite"] = true, ["storeroom-letter"] = true, ["midnight-study"] = true }
-M.LIGHTS = { ["bare-bulb"] = true, ["reading-lamp"] = true }
-
 -- The four starter themes (F10-B): a picture card each, drawn from real art. The model lane applies
 -- them (the GUI only chooses and confirms).
 M.THEMES = {
@@ -52,24 +40,13 @@ M.THEMES = {
 }
 
 local function is_prop(ref) return Catalog.ITEMS["prop:" .. ref] ~= nil end
-local function is_fish(ref) return ref:sub(1, 5) == "fish-" end
 
 -- Which tab a prop belongs to. Grouped by what it is, not by room (Toca, F1).
 function M.tab_of(ref)
-  if is_fish(ref) then return "trophies" end
-  if M.LIGHTS[ref] then return "lights" end
-  if M.PLANTS[ref] then return "plants" end
-  if M.RUGS[ref] then return "rugs" end
-  local spec = M.spec and M.spec.props[ref]
-  if spec then
-    if spec.floorCovering then return "rugs" end
-    if spec.rests then return "small" end
-    if spec.zones and spec.zones[1] == "wall" then return "wall" end
-  end
-  return "furniture"
+  return require("lua.decorate").tabOf(ref)
 end
 
--- The GUI hands the generated spec in once (lua/cozy_spec.lua); tab_of uses it when present.
+-- The GUI hands the generated spec in once (lua/cozy_spec.lua); cards use it when present.
 function M.use_spec(spec) M.spec = spec end
 
 function M.tab(id) return M.TAB_BY_ID[id] end
@@ -128,7 +105,7 @@ function M.cards(view, tab, o)
     local current = finish_at[zone] == ref
     if not owned and not (member and Catalog.ITEMS["finish:" .. ref]) then return end
     out[#out + 1] = {
-      kind = "finish", zone = zone, ref = ref, item = "finish:" .. ref, tab = zone == "floor" and "floors" or "wallpaper",
+      kind = "finish", zone = zone, ref = ref, item = "finish:" .. ref, tab = zone == "flooring" and "floors" or "wallpaper",
       label = label(ref), owned = owned or current, count = counts["finish:" .. ref] or 0,
       placed = current and 1 or 0, current = current, allout = false,
       price = owned and nil or price("finish:" .. ref),
@@ -136,13 +113,18 @@ function M.cards(view, tab, o)
     }
   end
   local function add_floor(ref)
-    local owned = (counts["finish:" .. ref] or 0) > 0
-    local current = finish_at.floor == ref
+    local zoneSpec = spec.finishes and spec.finishes.flooring
+    local default = zoneSpec and zoneSpec.default or "floor-oak"
+    local owned = ref == "floor-oak" or (counts["finish:" .. ref] or 0) > 0
+    local current = finish_at.flooring == ref or (finish_at.flooring == nil and ref == default)
+    owned = owned or current
+    local cost
+    if not owned then cost = price("finish:" .. ref) end
     out[#out + 1] = {
-      kind = "floor", zone = "floor", ref = ref, item = "finish:" .. ref, tab = "floors", label = label(ref),
-      owned = owned or current, count = counts["finish:" .. ref] or 0, placed = current and 1 or 0,
-      current = current, allout = false, price = owned and nil or price("finish:" .. ref),
-      art = "swatch-" .. ref, texture = "decor",
+      kind = "floor", zone = "flooring", ref = ref, item = "finish:" .. ref, tab = "floors", label = label(ref),
+      owned = owned, count = counts["finish:" .. ref] or 0, placed = current and 1 or 0,
+      current = current, allout = false, price = cost,
+      art = ref == "floor-oak" and "floor" or ref, texture = "room",
     }
   end
 
@@ -152,15 +134,8 @@ function M.cards(view, tab, o)
       for _, ref in ipairs(zoneSpec and zoneSpec.ids or {}) do add_finish(zone, ref) end
     end
   elseif tab == "floors" then
-    local zoneSpec = spec.finishes and spec.finishes.floor
-    local ids = zoneSpec and zoneSpec.ids or {}
-    for _, ref in ipairs(ids) do add_floor(ref) end
-    if #ids == 0 then
-      -- Before the model lane's floor finishes land, the Floors tab still shows the room's own floor
-      -- as the current one rather than an empty drawer.
-      out[#out + 1] = { kind = "floor", zone = "floor", ref = "floor", tab = "floors", label = "Wood floor",
-        owned = true, count = 0, placed = 1, current = true, allout = false, art = "floor", texture = "room" }
-    end
+    local zoneSpec = spec.finishes and spec.finishes.flooring
+    for _, ref in ipairs(zoneSpec and zoneSpec.ids or {}) do add_floor(ref) end
   else
     local refs = o.refs
     if not refs then

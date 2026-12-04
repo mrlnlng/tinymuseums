@@ -12,7 +12,7 @@ local function harness()
   return h
 end
 
-test("decor_draft: a change saves 0.7 s later with the version, and keeps no undo", function()
+test("decor_draft: a change saves 0.7 s later with the version", function()
   local s, h = Draft.new(A, 3), harness()
   Draft.apply(s, B)
   eq(s.state, "unsaved")
@@ -20,9 +20,6 @@ test("decor_draft: a change saves 0.7 s later with the version, and keeps no und
   Draft.update(s, 0.3, h.send, h.publish); eq(#h.sends, 1); eq(h.sends[1].v, 3); eq(s.state, "saving")
   h.sends[1].reply(200, { ok = true, version = 4 })
   eq(s.state, "saved"); eq(s.version, 4); ok(not Draft.dirty(s))
-  eq(s.history, nil)
-  eq(Draft.undo, nil)
-  eq(Draft.HISTORY_LIMIT, nil)
 end)
 
 test("decor_draft: a change made while saving is saved next, offline retries back off", function()
@@ -52,7 +49,7 @@ test("decor_draft: a conflict shows the server's draft, unless it is our own sav
   Draft.apply(s, C)
   Draft.update(s, 1, h.send, h.publish)
   h.sends[2].reply(409, { error = "conflict", version = 7, draft = A })
-  eq(s.draft, A); eq(s.history, nil); eq(s.notice, Draft.CHANGED_ELSEWHERE)
+  eq(s.draft, A); eq(s.notice, Draft.CHANGED_ELSEWHERE)
   Draft.apply(s, B)
   Draft.update(s, 1, h.send, h.publish)
   h.sends[3].reply(409, { error = "member_mismatch" })
@@ -94,14 +91,12 @@ test("decor_draft: the draft is sent as JSON with an empty list as []", function
     '{"placements":[{"id":"v","kind":"prop","ref":"mug","zone":"top","x":2,"y":0.7,"on":"t","flip":false,"d":0.4,"size":1.25,"s":1,"o":0.25}]}')
 end)
 
-test("decor_draft: forget is a no-op and quiet publishes queue one after another", function()
+test("decor_draft: quiet publishes queue one after another", function()
   local M1 = { id = "m", kind = "mess", ref = "cobweb", zone = "wall", x = 1 }
   local s, h = Draft.new({ M1 }, 1), harness()
   Draft.apply(s, { M1, A[1] })
   Draft.replace(s, { A[1] })
-  Draft.forget(s, "m")
   eq(#s.draft, 1); ok(s.draft[1] == A[1])
-  eq(s.history, nil)
   Draft.replace(s, { A[1] })
   Draft.finish(s, true)
   Draft.finish(s, true)

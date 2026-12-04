@@ -84,6 +84,41 @@ local function text(font, color)
   return n
 end
 
+-- The heading's :focus-visible outline (D2-10): 2 px in the place's title colour, 1 px out. The
+-- bootstrap GUI draws the same ring for every owner, but with the computer card open it drops to
+-- render order 0, the minimap's own order, and draws under this panel: a folded header is narrower
+-- than its board, so the ring disappeared. Draw it here, above the panel, so the card's scrim dims
+-- it exactly as the web's z-6 map (under .sketch-guess z 40) does.
+local function draw_ring(self)
+  local f = Cursor.focused()
+  local r = f and f.owner == OWNER and Cursor.ring() or nil
+  if not self.ring then
+    if not r then return end
+    self.ring = {}
+    for i = 1, 4 do
+      local n = gui.new_box_node(vmath.vector3(), vmath.vector3())
+      gui.set_pivot(n, gui.PIVOT_NW)
+      self.ring[i] = n
+    end
+  end
+  for _, n in ipairs(self.ring) do gui.set_enabled(n, r ~= nil) end
+  if not r then
+    if self.ring_sig ~= "none" then self.ring_sig = "none"; probe("TM_MAP ring none") end
+    return
+  end
+  local S = Screen.live()
+  local c = rgb(tonumber(r.color, 16))
+  local x, y, w, h, t = S.left + r.x * S.css, S.top - r.y * S.css, r.w * S.css, r.h * S.css, r.width * S.css
+  local sides = { { x, y, w, t }, { x, y - h + t, w, t }, { x, y, t, h }, { x + w - t, y, t, h } }
+  for i, b in ipairs(sides) do
+    gui.set_position(self.ring[i], vmath.vector3(b[1], b[2], 0))
+    gui.set_size(self.ring[i], vmath.vector3(b[3], b[4], 0))
+    gui.set_color(self.ring[i], c)
+  end
+  local sig = ("%.1f %.1f %.1f %.1f %d %s"):format(r.x, r.y, r.w, r.h, r.width, r.color)
+  if sig ~= self.ring_sig then self.ring_sig = sig; probe("TM_MAP ring " .. sig) end
+end
+
 local function layout(self)
   local S = Screen.live()
   self.S, self.cs = S, S.css
@@ -96,13 +131,14 @@ local function layout(self)
   local inner = bw - 18 -- .minimap-window: the 1.5 px border plus the 8 px padding on each side
   self.head = { x = 19, y = 13, w = inner, h = 34.83 }
   self.head_hit = { x = S.left + 19 * cs, y = S.top - (13 + 34.83) * cs, w = inner * cs, h = 34.83 * cs }
-  gui.set_scale(self.title, vmath.vector3(14 / 48, 14 / 48, 1))
-  gui.set_scale(self.here, vmath.vector3(9.5 / 32, 9.5 / 32, 1))
+  gui.set_scale(self.title, vmath.vector3(14 * cs / 48, 14 * cs / 48, 1))
+  gui.set_scale(self.here, vmath.vector3(9.5 * cs / 32, 9.5 * cs / 32, 1))
   gui.set_position(self.title, vmath.vector3(S.left + 21 * cs, S.top - (17 + 15.39 / 2) * cs, 0))
   gui.set_position(self.here, vmath.vector3(S.left + 21 * cs, S.top - (33.39 + 10.44 / 2) * cs, 0))
-  -- .minimap-place's padding-right 2 and the 12 px chevron: its right edge is 11 px in from the
-  -- panel border, not sitting on it.
-  local fx = 19 + inner - 24
+  -- .minimap-place is a flex row: the names on the left, then the 12 px chevron 8 px after them at
+  -- the row's right padding edge. The chevron's right edge is 11 px in from the panel border (2 px
+  -- heading padding + the 1.5 px border and 8 px window padding), so it never touches the title.
+  local fx = 19 + inner - 14
   gui.set_scale(self.fold, vmath.vector3(cs / 3, cs / 3, 1))
   gui.set_size(self.fold, vmath.vector3(36, 36, 0))
   gui.set_position(self.fold, vmath.vector3(S.left + (fx + 6) * cs, S.top - (24.41 + 6) * cs, 0))
@@ -124,7 +160,10 @@ local function layout(self)
     probe(("TM_MAP rect board %.1f %.1f %.1f %.1f head %.1f %.1f %.1f %.1f fold %.1f %.1f"):format(
       10, 10, bw, bh, 19, 13, inner, 34.83, bw - 13, 24.41))
     probe(("TM_MAP box panel %.1f %.1f %.1f %.1f title %.1f %.1f %.1f %.1f fold %.1f %.1f %.1f %.1f well %.1f %.1f %.1f %.1f"):format(
-      10, 10, bw, bh, 21, 17, 0, 15.39, 10 + fx, 24.41, 12, 12, 19, 48.83, inner, WELL_H))
+      10, 10, bw, bh, 21, 17, 0, 15.39, fx, 24.41, 12, 12, 19, 48.83, inner, WELL_H))
+    local place = Map.PLACES[self.place]
+    local m = resource.get_text_metrics(gui.get_font_resource("title"), place and place.title or "", { leading = 1 })
+    probe(("TM_MAP text title %.2f"):format(m.width * 14 / 48))
   end
   -- The map's heading is a button on the web (.minimap-place, aria-expanded): pointer and one focus
   -- stop, its 2 px outline 1 px out in the place's title colour. The web's .minimap sits before the
@@ -299,6 +338,7 @@ function update(self, dt)
     self.layout_sig = sig
     layout(self)
   end
+  draw_ring(self)
   if self.covered then Cursor.release(OWNER); Cursor.stops(OWNER, nil, nil); return end
   local entered = Cursor.poll(OWNER)
   if entered then
@@ -356,6 +396,9 @@ function update(self, dt)
     gui.set_text(self.here, (label:upper():gsub("é", "É")))
     probe("TM_MAP here " .. label)
     probe("TM_MAP herekey " .. tostring(key))
+    if Session.hooks and room then
+      probe(("TM_MAP room %.3f %.3f %.3f %s"):format(x, room.startX, room.endX, room.key))
+    end
   end
 end
 

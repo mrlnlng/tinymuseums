@@ -29,6 +29,7 @@ local function hex(s, a)
   return vmath.vector4(tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, a or 1)
 end
 local INK, SOFT, SCRIPT, PINK, ORANGE = hex("6d402e"), hex("9a7361"), hex("c22252"), hex("ffa1bd"), hex("ffc483")
+local PINK_DEEP = hex("f98aab") -- globals.css --pink-deep: .gamedesktop-app:hover's border
 local WHITE, GOLD, OK, BAD = hex("ffffff"), hex("f2b233"), hex("4f8a63"), hex("c0533a")
 local EDGE = function(a) return vmath.vector4(139 / 255, 86 / 255, 65 / 255, a) end
 
@@ -215,19 +216,54 @@ end
 
 local open_view
 
+-- The last mouse point in the canvas's CSS space (the space Book.desktop and the hit rects use).
+local function read_pointer(self)
+  if not html5 then return end
+  if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then self.pointer_x, self.pointer_y = nil, nil; return end
+  local v = html5.run("(function(){var c=document.getElementById('canvas'),p=window.__tmPointerXY;" ..
+    "if(!c||!p||p[0]<0)return '';var r=c.getBoundingClientRect();return (p[0]-r.left)+' '+(p[1]-r.top)})()")
+  local x, y = v:match("^([%d%.%-]+) ([%d%.%-]+)$")
+  if x then self.pointer_x, self.pointer_y = tonumber(x), tonumber(y) end
+end
+
+-- .gamedesktop-app:hover: the pointer stays on the computer's bay when the card opens, so the row
+-- under it must be pink without waiting for a mouse move (the replay's evidence).
+local function pointer_row(self)
+  local x, y = self.pointer_x, self.pointer_y
+  if not x or not self.apps_list then return nil end
+  for i, a in ipairs(self.apps_list) do
+    local r = a.box
+    if x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then return MINIGAMES[i].id end
+  end
+  return nil
+end
+
+-- .gamedesktop-app-blurb has letter-spacing: normal; the ui font's own tracking compensation would
+-- make the pond's 38-character line 243 px at 12.5 px, past the web's 236 px column, and wrap it to
+-- two lines. Take 0.013 of that compensation out so it is 235.8 px, one line like the web's 233.5.
+local BLURB_TRACK = -0.013
+
 local function draw_desktop(self)
+  read_pointer(self)
   local lines = {}
-  for i, g in ipairs(MINIGAMES) do lines[i] = measure(self, "ui", 12.5, g.blurb, 234) end
+  for i, g in ipairs(MINIGAMES) do lines[i] = measure(self, "ui", 12.5, g.blurb, 236, BLURB_TRACK) end
   local L = Book.desktop(self.W, self.H, lines)
+  self.apps_list = L.apps_list
+  local hover = pointer_row(self)
+  self.hover_id = hover
   frame(self, L, ORANGE, hex("f7ead2"), function() play("close"); open_view(self, nil) end)
   text(self, "Tiny museum computer", L.title, { px = 14, tracking = 0.03 })
   text(self, "Pick something to play.", L.greeting, { font = "body", px = 14, color = SOFT })
   for i, g in ipairs(MINIGAMES) do
-    local a = L.apps_list[i]
-    framed(self, a.box, hex("fffdf7"), EDGE(0.18), 2, 14)
+    local a, over = L.apps_list[i], hover == MINIGAMES[i].id
+    framed(self, a.box, over and WHITE or hex("fffdf7"), over and PINK_DEEP or EDGE(0.18), 2, 14)
     img(self, "icon-" .. g.id, a.icon)
     text(self, g.title, a.name, { px = 15, upper = true, tracking = 0.03 })
-    text(self, g.blurb, a.blurb, { px = 12.5, color = SOFT, wrap = true, lh = 16.25 })
+    text(self, g.blurb, a.blurb, { px = 12.5, color = SOFT, wrap = true, lh = 16.25, tracking = BLURB_TRACK })
+    if Session.hooks then
+      local _, natural = measure(self, "ui", 12.5, g.blurb, nil, BLURB_TRACK)
+      probe(("TM_MG_APP %s hover %d h %.1f blurb %d natural %.2f"):format(g.id, over and 1 or 0, a.box.h, lines[i], natural))
+    end
     hit(self, a.box, function()
       if g.id == "pond" then
         if Session.rooms and Session.rooms.pond then open_view(self, nil); Session.enter("pond") end
@@ -977,6 +1013,7 @@ local function hover(self, action)
   if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
   local x = (action.x or 0) * self.S.css_w / 390
   local y = self.S.css_h - (action.y or 0) * self.S.css_h / 844
+  self.pointer_x, self.pointer_y = x, y
   local over, inside = false, false
   for i = #self.hits, 1, -1 do
     local h = self.hits[i]
@@ -986,6 +1023,11 @@ local function hover(self, action)
       over = h.label ~= nil or (r.w >= self.W - 0.5 and r.h >= self.H - 0.5)
       break
     end
+  end
+  -- The desktop rows' :hover is a pink border and a white fill (museum.css .gamedesktop-app:hover).
+  if self.view == "desktop" then
+    local id = pointer_row(self)
+    if id ~= self.hover_id then self.hover_id = id; self.dirty = true end
   end
   if over then Cursor.set("minigames", "pointer", Cursor.P.modal)
   elseif inside then Cursor.set("minigames", "default", Cursor.P.modal)
@@ -1069,6 +1111,13 @@ function init(self)
   gui.set_inherit_alpha(self.card, true)
   gui.set_enabled(self.sheet, false)
   sync(self)
+  -- The browser's :hover follows the pointer even when the card appears under it and no further move
+  -- arrives (the computer's bay is where the visitor tapped). Remember the last mouse point so the
+  -- row's hover can be settled on the open itself.
+  if html5 then
+    html5.run("if(!window.__tmPointerXY){window.__tmPointerXY=[-1,-1];" ..
+      "window.addEventListener('pointermove',function(e){if(e.pointerType==='mouse')window.__tmPointerXY=[e.clientX,e.clientY]},true)}")
+  end
   -- Each font's one-line height and line advance, as the engine lays it out at leading 1.
   self.fonts = {}
   for font in pairs(SIZE) do

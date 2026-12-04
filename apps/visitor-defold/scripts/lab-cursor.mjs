@@ -250,11 +250,26 @@ if (PARTS.includes('focus')) {
         started = true
         if (webName(a)) web.push({ ...a, cam: await camera(W) })
       }
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 30; i++) {
         const from = D.lines.length
         await key(D, 'Tab')
-        const m = await waitLine(D, FOCUS, 3000, from)
-        if (!m || m[1] === 'none') break
+        // The web's loop above skips the screen chrome (the minimap, Home, Settings, Chat); Defold's
+        // shared probe names them too, so skip the same stops instead of stopping at the first one.
+        let line = null
+        for (let w = 0; w < 30 && !line; w++) {
+          await D.page.waitForTimeout(100)
+          const seen = lines(D).slice(from).filter((t) => t.startsWith('TM_FOCUS '))
+          if (seen.length) line = seen[seen.length - 1]
+        }
+        if (!line || line === 'TM_FOCUS none') break
+        const m = FOCUS.exec(line)
+        if (!m) {
+          if (/^TM_FOCUS (minimap|hud) /.test(line)) continue
+          break
+        }
+        // The web's loop skips the clipped nav.hall-index links (webName is null there); Defold's
+        // stops for the four artists and Studio are the same clipped links.
+        if (/^artist-\d+$/.test(m[2]) || m[2] === 'studio') continue
         def.push({ cam: D.cam, cls: defName(m), ring: m.slice(8, 12).map(Number), width: +m[12], color: m[13] })
       }
       const wn = web.map(webName), dn = def.map((d) => d.cls)

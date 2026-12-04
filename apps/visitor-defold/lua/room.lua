@@ -293,8 +293,13 @@ M.CLEAR = { 0xf6 / 255, 0xe7 / 255, 0xcf / 255, 1 }
 -- floor too or the last frame of the ease shows a lit strip along the bottom. Keep the web's texel
 -- height (10 units / 112 rows) over the taller 15-unit plane.
 M.SHADE = { columns = 320, rows = 168, margin = 12, bottom = -8, top = 7, z = 3 }
--- DOM signs sit above the canvas shade in the web room; their own tint supplies all of their darkening.
+-- The web's character and NPCs are HTML over the canvas shade; the room's signs and lamplight are not.
+-- Keep the shade above the scene but under the room's canvas atmosphere, its NPCs and its visitor.
 M.SIGN_Z = M.SHADE.z + 0.05
+M.GLOW_Z = M.SHADE.z + 0.004 -- additive lamp/mess halos: canvas, under NPCs and the visitor
+M.MOTE_Z = M.SHADE.z + 0.005 -- air motes: canvas, under NPCs and the visitor
+M.NPC_LAYERS = { shadow = M.SHADE.z + 0.01, body = M.SHADE.z + 0.02, badge = M.SHADE.z + 0.04 }
+M.CHARACTER_Z = M.SHADE.z + 0.06
 function M.shade(light, right)
   local S = M.SHADE
   local min_x, max_x = -S.margin, right + S.margin

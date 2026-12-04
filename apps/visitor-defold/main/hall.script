@@ -40,6 +40,7 @@ local HallState = require "lua.hall_state"
 local Blur = require "lua.blur"
 local Cursor = require "lua.cursor"
 local Screen = require "lua.screen"
+local Layers = require "lua.layers"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -1405,11 +1406,14 @@ function update(self, dt)
       -- The scene's numbers for scripts/lab-hall-world.mjs: the camera bounds, the lobby's props, the
       -- door signs, the garland and the cafe's draw order.
       probe(("TM_WORLD camera %.4f %.4f %.4f %.4f %.4f"):format(self.camera_min_x, self.min_x, self.camera_max_x or self.max_x, self.camera_y + fh / 2, t.x))
+      local maxz, maxname = -math.huge, "-"
       for _, it in ipairs(self.items or {}) do
+        if (it.z or 0) > maxz then maxz, maxname = it.z, (it.key or it.name or "-") end
         if it.key == "pl" or it.key == "pc" or it.key == "c1" or it.key == "c3" or it.key == "c6" or it.name == "door" then
           probe(("TM_WORLD item %s %s %.4f %.4f %.4f %.4f %.4f"):format(it.key or "-", it.name or "-", it.x, it.y, it.w, it.h, it.z))
         end
       end
+      probe(("TM_WORLD scene_max %.4f %s"):format(maxz, maxname))
       local set = Signs.doors(self.hall.door_defs)
       for _, p in ipairs(set.plaques) do probe(("TM_WORLD sign %.4f %.4f %.4f %.4f %.4f"):format(p.x, p.y, p.w, p.h, p.z)) end
       for _, l in ipairs(set.labels) do probe(("TM_WORLD signlabel %s %.4f %.4f %.4f"):format(l.text, l.x, l.y, l.em)) end
@@ -1420,6 +1424,7 @@ function update(self, dt)
       end
       if first then probe(("TM_WORLD garland %d %.4f %.4f %.4f %.4f %.4f"):format(count, first.x, first.y, first.w, first.h, GARLAND.z)) end
       probe(("TM_WORLD character %.4f"):format(t.x))
+      probe(("TM_WORLD depth player %.4f guide %.4f npc %.4f ambience %.4f"):format(Layers.PLAYER, Layers.GUIDE.body, Layers.NPC.body, Layers.AMBIENCE))
       probe(("TM_WORLD origin %s"):format(tostring(self.origin or "-")))
       for _, p in ipairs(self.pins or {}) do
         probe(("TM_WORLD pin %s %d %.5f %.5f %.5f"):format(p.name, p.order or 0, go.get_position(p.id).z, b.z, self.rig_k or 1))

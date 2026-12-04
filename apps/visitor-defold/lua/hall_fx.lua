@@ -2,6 +2,8 @@
 -- the edge shade (ambience.ts), petals at the pond door (petals.ts), contact shadows under props
 -- (shadow.ts), the tree's topper glow (lobby.ts), the statue's rising notes (pedestal.ts createNotes), the
 -- coin's wiggle and spin away (coin.ts) and the cats' frame loops (cafe.ts, lobby.ts). No Defold calls.
+local Layers = require "lua.layers"
+
 local M = {}
 
 local TAU = math.pi * 2
@@ -13,7 +15,8 @@ M.DUST = { count = 14, minSize = 0.02, maxSize = 0.05, minBrightness = 0.06, max
   rise = 0.03, wander = 0.04, z = -0.24, color = { 0xff / 255, 0xe6 / 255, 0xc0 / 255 }, life = { 5, 11 } }
 M.PUFF = { blobs = 4, capacity = 18, offset = 0.3, speedMin = 0.9, speedMax = 2.2, rise = 0.14, startSize = 0.1, endSize = 0.26,
   seconds = 0.5, startOpacity = 0.38, z = -0.35, color = { 0xf0 / 255, 0xd6 / 255, 0xbe / 255 } }
-M.VIGNETTE = { scale = 1.04, z = 8 }
+-- The web draws the vignette in the canvas (render order 999), under the character host.
+M.VIGNETTE = { scale = 1.04, z = Layers.AMBIENCE }
 M.PETAL = { count = 7, z = 0.36, fall_margin = 0.35, opacity = 0.92 }
 M.SHADOW_Z = -0.36
 M.TREE = { topper = { 0.49, 0.063 }, glow = 0.45, min = 0.22, max = 0.34, color = { 0xff / 255, 0xd8 / 255, 0xa0 / 255 } }

@@ -23,7 +23,20 @@ M.BACKDROP_ART = {
   { anim = "viewer-backdrop", url = "pieces/scenery-viewer-backdrop@2x.png" },
   { anim = "viewer-backdrop-wide", url = "pieces/scenery-viewer-backdrop-wide@2x.png" },
 }
-M.BACKDROP_LAZY_AFTER = 4.0
+-- The hall's own art queue is still busy well past the first few seconds (26 wall pieces at 4 in
+-- flight), so 4 s was not "settled": the 1.4 MB fetch competed with the paintings the visitor was
+-- walking past. Wait until the hall is quiet; if the viewer opens first, show() starts it after the
+-- open painting and the neighbours instead.
+M.BACKDROP_LAZY_AFTER = 15.0
+
+-- The 2x backdrop is a convenience, not a gate: request it only once the open painting's own request
+-- and its neighbours' prefetches have been issued (browsers queue connections in issue order). An idle
+-- hall has no painting to wait for, so its timer may fetch at once. The GUI script passes whether a
+-- viewer is open and the two request milestones.
+function M.art_ready(open, painting_started, neighbours_started)
+  if not open then return true end
+  return painting_started == true and neighbours_started == true
+end
 
 -- The sideways phone's viewer (globals.css html.is-scaled .screen .wt): the painting fills the middle
 -- of the screen's height, its arrows flank it, and the title, plaque and buttons stand in the right

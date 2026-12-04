@@ -174,3 +174,14 @@ test("viewer: the 2x backdrops stay out of the bootstrap atlas", function()
   eq(Viewer.BACKDROP_ART[2].url, "pieces/scenery-viewer-backdrop-wide@2x.png")
   ok(Viewer.BACKDROP_LAZY_AFTER >= 3, "give the hall time to settle before the lazy fetch")
 end)
+
+test("viewer: the 2x backdrop request waits for the painting and its neighbours", function()
+  -- a7491e3 fetched the 1.4 MB backdrop at open, before the wall answer, so its connection could
+  -- delay the open painting and the neighbours' prefetch. The request order is: the open painting,
+  -- then the neighbours, then the backdrop. An idle hall has no painting to wait for.
+  eq(Viewer.art_ready(false, false, false), true)
+  eq(Viewer.art_ready(nil, false, false), true)
+  eq(Viewer.art_ready(true, false, false), false)
+  eq(Viewer.art_ready(true, true, false), false, "the neighbours come before the backdrop")
+  eq(Viewer.art_ready(true, true, true), true)
+end)

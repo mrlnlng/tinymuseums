@@ -29,3 +29,23 @@ test("minimap: joined rooms of one kind draw as one; a plan smaller than the win
   local r = Map.brighter(249 / 255, 207 / 255, 219 / 255)
   eq(r, 1)
 end)
+
+test("minimap: the board keeps a computer's share of a sideways phone, not its 250 px clamp", function()
+  local Map = require "lua.hall_minimap"
+  -- Desktop and a tablet stay the web's size.
+  local d = Map.board(1366, 768, false, false)
+  eq(d.w, 250); eq(d.h, 137.83); eq(d.head, 34.83); eq(d.well, 90); eq(d.well_y, 48.83)
+  eq(Map.board(1366, 768, false, true).w, 118)
+  -- 844x390 and 932x430: under a quarter of both dimensions, heading still a 44 px target.
+  for _, s in ipairs({ { 844, 390 }, { 932, 430 } }) do
+    local b = Map.board(s[1], s[2], true, false)
+    ok(b.w <= 0.25 * s[1], ("%dx%d width %s"):format(s[1], s[2], b.w))
+    ok(b.h <= 0.25 * s[2], ("%dx%d height %s"):format(s[1], s[2], b.h))
+    eq(b.head, 44)
+    ok(b.well >= 30, ("%dx%d well %s"):format(s[1], s[2], b.well))
+    local f = Map.board(s[1], s[2], true, true)
+    eq(f.head, 44); ok(f.h <= 0.17 * s[2]); eq(f.well, 30)
+  end
+  -- The folded board is the heading plus the board's padding.
+  eq(Map.board(844, 390, true, true).h, 60)
+end)

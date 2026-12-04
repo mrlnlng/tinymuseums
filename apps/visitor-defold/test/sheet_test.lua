@@ -289,4 +289,14 @@ test("help guide: on a 390x844 phone the booth stands where the web's does", fun
     ok(short.scale < 1 and short.scale >= 0.75 - 1e-9)
     ok(fits or math.abs(short.scale - 0.75) < 1e-9, ("%d: scale %s"):format(h, short.scale))
   end
+  -- A sideways phone (390-430 tall) uses a height-derived column, so the booth keeps the computer's
+  -- share of the screen instead of the full landscape width (the S1 help sign filled the phone).
+  for _, h in ipairs({ 390, 430 }) do
+    local w = Help.landscape_width(h)
+    ok(w < 300, ("%d: column %s is under the landscape width"):format(h, w))
+    local L = Help.layout(w, h, Help.TOUCH_STEPS, function() return 3 end)
+    local drawn = L.booth.w * L.scale
+    ok(drawn >= 250 and drawn < 0.45 * 900, ("%d: booth %s is a card, not the screen"):format(h, drawn))
+    ok(L.scale >= Help.MIN_SCALE - 1e-9, ("%d: text keeps the web's minimum scale"):format(h))
+  end
 end)

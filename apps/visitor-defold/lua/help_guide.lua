@@ -20,6 +20,12 @@ M.REPORT = "Something not working? Tell us"
 
 local function clamp(lo, v, hi) return math.max(lo, math.min(hi, v)) end
 
+-- A sideways phone lays the guide in a column derived from the screen's height, the way a computer
+-- keeps it in the stage's 60 %-of-the-height column. Using the full landscape width made the booth
+-- larger than the screen (its sign alone filled a phone); a height-derived column keeps its share.
+M.PHONE_LANDSCAPE_COLUMN = 0.62
+function M.landscape_width(screen_h) return screen_h * M.PHONE_LANDSCAPE_COLUMN end
+
 function M.fit_width(scale) return math.max(M.BOOTH_WIDTH, M.COVER_WIDTH / scale) end
 
 -- The booth at one scale, unscaled (its own px). lines(text, font_px, width_px) -> wrapped line count.

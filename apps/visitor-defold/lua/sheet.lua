@@ -69,6 +69,9 @@ function M.layout(items, screen_w, safe_top, screen_h)
   local C = M.CARD
   local top, pad_top, pad_bottom, gap, pad_x = C.top, C.pad_top, C.pad_bottom, C.gap, C.pad_x
   if screen_h and screen_h < 520 then top, pad_top, pad_bottom, gap, pad_x = 8, 10, 10, 6, 16 end
+  -- A sideways phone (390-430 CSS px tall) is the 520 rule's tightest case: the sign-in card's own
+  -- content plus 10 px padding above and below exactly filled the height. Keep the card off both edges.
+  if screen_h and screen_h < 440 then top, pad_top, pad_bottom, gap = 6, 6, 6, 5 end
   local w = math.min(screen_w - 2 * C.side, C.max_w)
   local x = (screen_w - w) / 2
   local y = top + (safe_top or 0)

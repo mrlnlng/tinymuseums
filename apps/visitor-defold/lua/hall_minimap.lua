@@ -4,6 +4,24 @@
 local M = {}
 
 M.SCALE, M.DEPTH, M.ROW_GAP, M.PASSAGE, M.WALL = 5, 30, 14, 10, 3
+
+-- The map's board in CSS px (museum.css .minimap). A computer keeps the web's 44 %-of-the-stage width
+-- clamped to 168..250; a sideways phone is only 390-430 tall, where that clamp is 30 % of the width and
+-- 35 % of the height (the owner's too-big map). There the board takes the computer's ~18-23 % share:
+-- a 44 px heading (a real tap target) and a shallow window that follows the visitor's row.
+function M.board(css_w, css_h, phone, folded)
+  if phone then
+    local w = math.max(170, math.min(210, 0.225 * css_w))
+    local head = 44
+    if folded then return { w = w, h = head + 16, head = head, well = 30, well_y = 13 + head + 3 } end
+    local well = math.max(30, math.min(44, 0.235 * css_h - head - 16))
+    local well_y = 13 + head + 3
+    return { w = w, h = well_y + well - 2, head = head, well = well, well_y = well_y }
+  end
+  local w = math.max(168, math.min(250, 0.44 * css_w))
+  if folded then return { w = 118, h = 40.83, head = 34.83, well = 90, well_y = 48.83 } end
+  return { w = w, h = 137.83, head = 34.83, well = 90, well_y = 48.83 }
+end
 local CLEAR = 0.85 -- rooms/doors.ts: how far in from a door a visitor coming through it stops
 
 M.PLACES = {

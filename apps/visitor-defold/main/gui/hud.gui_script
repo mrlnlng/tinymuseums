@@ -702,7 +702,10 @@ function act_admin(self, id)
     -- The game Studio at /museum/studio (SA-02); its session check opens sign-in or the overview.
     -- An installed app has no artist cookie, so it keeps opening the website's Studio.
     if html5 then Session.enter("studio")
-    else local base = Site.base("tiny.api_base"); if base then sys.open_url(base .. "studio") end end
+    else
+      local url = Admin.studio_url(Site.base("tiny.api_base"))
+      if url then sys.open_url(url) end
+    end
   elseif id == "unlock" then
     a.state = "working"
     as_member(self, Admin.REQ.unlock.method, Admin.REQ.unlock.path, function(r)

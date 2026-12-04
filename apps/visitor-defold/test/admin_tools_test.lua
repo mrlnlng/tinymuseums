@@ -147,6 +147,15 @@ test("admin tools: the three calls are the web's routes", function()
   eq(Admin.LABEL_UNLOCK, "Unlock everything + 1,000 stamps")
 end)
 
+test("admin tools: an installed app opens the web Studio with one slash", function()
+  eq(Admin.studio_url("https://museum.example"), "https://museum.example/studio")
+  eq(Admin.studio_url("https://museum.example/"), "https://museum.example/studio")
+  eq(Admin.studio_url("https://museum.example///"), "https://museum.example/studio")
+  eq(Admin.studio_url("http://localhost:3000"), "http://localhost:3000/studio")
+  eq(Admin.studio_url(nil), nil)
+  eq(Admin.studio_url(""), nil)
+end)
+
 local function read(path)
   local f = assert(io.open(path, "rb"), path)
   local s = f:read("*a")
@@ -161,4 +170,28 @@ test("admin tools: the HUD wires the reopen, reply checks and routes", function(
   ok(src:find("Admin.closet_reply(r)", 1, true), "the closet does not check the slug")
   ok(src:find("Admin.REQ.unlock", 1, true) and src:find("Admin.REQ.undo", 1, true), "admin routes are not the module's")
   ok(src:find('path = "api/wallet/admin"', 1, true) == nil, "the HUD still hard-codes an admin path")
+end)
+
+test("admin tools: Open the studio reaches the owner gate", function()
+  local src = read("main/gui/hud.gui_script")
+  -- The game Studio's own session check opens its sign-in at /museum/studio.
+  ok(src:find('if html5 then Session.enter("studio")', 1, true), "the game Studio is not entered at /museum/studio")
+  -- An installed app opens the web /studio, whose page redirects to the owner sign-in.
+  ok(src:find("Admin.studio_url(Site.base(\"tiny.api_base\"))", 1, true), "the web Studio URL is not built from the site base")
+  ok(src:find('base .. "studio"', 1, true) == nil, "the HUD still joins the Studio URL without a slash")
+end)
+
+test("admin tools: the test switch is opt-in and the gamma build turns it on", function()
+  -- AdminTools appears only in a build whose project has tiny.test_switches = 1.
+  ok(read("game.project"):find("test_switches = 0", 1, true), "a plain release build would show Admin mode")
+  ok(read("settings/test-switches.settings"):find("test_switches = 1", 1, true), "the test-switch overlay does not turn it on")
+  -- build.sh adds that overlay only when TEST_SWITCHES is set ...
+  ok(read("scripts/build.sh"):find("TEST_SWITCHES:+--settings settings/test-switches.settings", 1, true),
+    "build.sh does not add the test-switch overlay")
+  -- ... and Amplify sets it on the gamma branch only, like the web's NEXT_PUBLIC_TEST_SWITCHES.
+  local amplify = read("../../amplify.yml")
+  ok(amplify:find('TEST_SWITCHES=$([ "$AWS_BRANCH" = gamma ] && echo 1) bash scripts/build.sh html5', 1, true),
+    "the deployed game build is not tied to the gamma branch")
+  ok(read("../web/next.config.ts"):find("process.env.AWS_BRANCH === 'gamma' ? 'on' : ''", 1, true),
+    "the server's ADMIN_MODE build flag is not tied to the gamma branch")
 end)

@@ -23,6 +23,15 @@ M.NOTE_DEFAULT = "Every room item, wallpaper, costume and character, free. Spend
 
 M.LABEL_UNLOCK = "Unlock everything + " .. M.STAMPS_TEXT .. " stamps"
 
+-- AdminTools.tsx's "Open the studio" anchor is `/studio`, whose page applies the owner check. The game
+-- Studio is /museum/studio and needs the artist cookie; an installed app has none, so it opens the web
+-- page instead. Join the site base with exactly one slash: a configured base such as
+-- http://localhost:3000 has no trailing one.
+function M.studio_url(base)
+  if type(base) ~= "string" or base == "" then return nil end
+  return (base:gsub("/+$", "")) .. "/studio"
+end
+
 function M.new()
   return { state = "idle", closet = "idle", leaving = "idle", view = 0, off = false }
 end

@@ -78,6 +78,12 @@ export function createStudioHttp(deps: StudioHttpDeps) {
     return json({ artist: deps.service.session(guard.artist) })
   }
 
+  const overview: StudioRouteHandler = async () => {
+    const guard = await actor()
+    if (!guard.ok) return guard.response
+    return json(await deps.service.overview(guard.artist))
+  }
+
   const signIn: StudioRouteHandler = async (request) => {
     const blocked = denied(request, true)
     if (blocked) return blocked
@@ -273,6 +279,7 @@ export function createStudioHttp(deps: StudioHttpDeps) {
 
   return {
     session,
+    overview,
     signIn,
     signOut,
     updatePiece,

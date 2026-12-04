@@ -1,0 +1,6 @@
+name: "studio"
+instances {
+  id: "studio"
+  prototype: "/main/studio/studio.go"
+}
+scale_along_z: 0

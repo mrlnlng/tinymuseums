@@ -3,6 +3,7 @@
 --   /museum/r/<slug>        one member's room
 --   /museum/atelier         the Costume Atelier
 --   /museum/pond            the Moonlit Pond
+--   /museum/studio          the owner's Studio (SA-02)
 -- The landing page is "/" on the web, a page of its own this player cannot be reloaded into: it is not
 -- an address here (entering it writes nothing, M11).
 -- A place change after the first one is a history.pushState; the first place on load replaces the
@@ -123,6 +124,7 @@ function M.parse(path, search)
     return slug and { room = "personal", slug = slug } or { room = "hall" }
   end
   local from = door_of(query_value(search, "from"))
+  if path == "/museum/studio" then return { room = "studio" } end
   if path == "/museum/atelier" then return { room = "atelier", from = from } end
   if path == "/museum/pond" then return { room = "pond", from = from } end
   if path == "/museum" then
@@ -142,6 +144,7 @@ function M.path_for(place, slug)
     return s and ("/museum/r/" .. s) or "/museum"
   end
   if place.room == "landing" then return nil end
+  if place.room == "studio" then return "/museum/studio" end
   local from = door_of(place.from)
   local q = from and ("?from=" .. from) or ""
   if place.room == "atelier" then return "/museum/atelier" .. q end

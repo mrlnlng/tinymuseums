@@ -47,6 +47,81 @@ export interface StudioArtist {
   status: string
 }
 
+/** A painting as the overview previews it, without the editing fields nobody reads there. */
+export interface OverviewPiece {
+  /** Null for an empty fixed frame. */
+  id: string | null
+  title: string
+  imageUrl: string | null
+  aspect: number | null
+  /** The fixed frame this preview stands in, when the room has spots rather than a row. */
+  spotId: string | null
+}
+
+export interface OverviewRoom {
+  id: string
+  label: string
+  kind: 'row' | 'spots' | 'doors'
+  /** Paintings in the draft (a row's length, or how many spots hold one). */
+  paintings: number
+  /** Fixed frames in the room (0 for a row). */
+  frames: number
+  emptyFrames: number
+  doors: number
+  unpublished: boolean
+  href: string
+  preview: OverviewPiece[]
+}
+
+export interface OverviewWaiting {
+  id: string
+  label: string
+  href: string
+}
+
+export interface OverviewEmptyFrame {
+  locationId: string
+  locationLabel: string
+  spotId: string
+  label: string
+  href: string
+}
+
+export interface OverviewProblemPiece {
+  id: string
+  title: string
+  imageUrl: string | null
+  problems: string[]
+  href: string
+}
+
+/** Everything `/studio` shows, composed once for both the web page and the REST route. */
+export interface StudioOverview {
+  artist: StudioArtist
+  /** The artist wall is not live yet: visitors do not see these paintings in the hall. */
+  hidden: boolean
+  waiting: {
+    total: number
+    locations: OverviewWaiting[]
+    doors: boolean
+  }
+  counts: {
+    paintings: number
+    hanging: number
+    storage: number
+    emptyFrames: number
+    missingDetails: number
+    wallViews: number
+    openBugs: number
+  }
+  rooms: OverviewRoom[]
+  needsLook: {
+    emptyFrames: OverviewEmptyFrame[]
+    paintings: OverviewProblemPiece[]
+  }
+  links: Record<'overview' | 'upload' | 'hang' | 'doors' | 'paintings' | 'visits' | 'analytics' | 'guestboard' | 'bugs' | 'performance' | 'museum' | 'webStudio', string>
+}
+
 export interface SignInInput {
   email: string
   password: string
@@ -63,6 +138,7 @@ export interface PieceUpdate {
 
 export interface StudioService {
   session(artist: AuthedArtist): StudioArtist
+  overview(artist: AuthedArtist): Promise<StudioOverview>
   signIn(input: SignInInput): Promise<StudioOk<{ token: string; expiresAt: Date; artist: AuthedArtist }> | StudioFailure>
   signOut(token: string): Promise<void>
   updatePiece(artist: AuthedArtist, input: PieceUpdate): Promise<StudioOk | StudioFailure>
@@ -109,6 +185,134 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
       slug: artist.slug,
       email: artist.email,
       status: artist.status,
+    }
+  }
+
+  /**
+   * The overview's counts, status and links. The web page and `GET /api/studio/overview` read this
+   * same object, so a change to what "waiting" or "needs a look" means happens in one place.
+   */
+  async function overview(artist: AuthedArtist): Promise<StudioOverview> {
+    const [gallery, states, doors, stats, openBugs] = await Promise.all([
+      core.getGallery(artist.id),
+      core.locationStates(),
+      core.doorsState(),
+      core.analyticsFor(artist.id),
+      core.countOpenBugReports(),
+    ])
+
+    const works = [...gallery.arranged, ...gallery.storage]
+    const hungIds = states.flatMap((state) => [...state.row, ...state.spots.flatMap((spot) => (spot.pieceId ? [spot.pieceId] : []))])
+    const others = await core.piecesById(hungIds.filter((id) => !works.some((work) => work.id === id)))
+    const byId = new Map([...works, ...others].map((work) => [work.id, work]))
+    const ready = works.filter((work) => work.status === 'ready')
+    const hung = new Set(states.flatMap((state) => [...state.row, ...state.spots.map((spot) => spot.pieceId)]))
+    const stored = ready.filter((work) => !hung.has(work.id))
+    const emptyFrames = states.flatMap((state) =>
+      state.spots.filter((spot) => !spot.pieceId).map((spot) => ({ state, spot })),
+    )
+    const problems = (work: (typeof works)[number]) => [
+      !work.shopUrl ? 'no shop link' : null,
+      work.description.trim().length < 20 ? 'description too short' : null,
+      !hung.has(work.id) ? 'in storage' : null,
+    ].filter((problem): problem is string => problem !== null)
+    const needLook = ready.filter((work) => problems(work).length > 0)
+    const waitingLocations = states.filter((state) => state.unpublished)
+    const doorCount = (room: string) => doors.draft.filter((door) => door.room === room).length
+    const preview = (id: string): OverviewPiece | null => {
+      const work = byId.get(id)
+      if (!work) return null
+      return { id: work.id, title: work.title, imageUrl: work.imageUrl, aspect: work.aspect, spotId: null }
+    }
+
+    const rooms: OverviewRoom[] = states.map((state) => ({
+      id: state.id,
+      label: state.label,
+      kind: state.kind,
+      paintings: state.kind === 'row' ? state.row.length : state.spots.filter((spot) => spot.pieceId).length,
+      frames: state.kind === 'spots' ? state.spots.length : 0,
+      emptyFrames: state.kind === 'spots' ? state.spots.filter((spot) => !spot.pieceId).length : 0,
+      doors: doorCount(state.id),
+      unpublished: state.unpublished,
+      href: `/studio/hang?room=${state.id}`,
+      preview: state.kind === 'row'
+        ? state.row.slice(0, 4).flatMap((id) => {
+            const piece = preview(id)
+            return piece ? [piece] : []
+          })
+        : state.spots.map((spot) => {
+            const piece = spot.pieceId ? preview(spot.pieceId) : null
+            return piece
+              ? { ...piece, spotId: spot.id }
+              : { id: null, title: 'Empty frame', imageUrl: null, aspect: null, spotId: spot.id }
+          }),
+    }))
+    // The pond has no frames, only doors; it is still one of the overview's rooms.
+    const pond: OverviewRoom = {
+      id: 'pond',
+      label: 'The pond',
+      kind: 'doors',
+      paintings: 0,
+      frames: 0,
+      emptyFrames: 0,
+      doors: doorCount('pond'),
+      unpublished: false,
+      href: '/studio/doors?room=pond',
+      preview: [],
+    }
+
+    return {
+      artist: session(artist),
+      hidden: artist.status !== 'live',
+      waiting: {
+        total: waitingLocations.length + (doors.unpublished ? 1 : 0),
+        locations: waitingLocations.map((state) => ({
+          id: state.id,
+          label: state.label,
+          href: `/studio/hang?room=${state.id}`,
+        })),
+        doors: doors.unpublished,
+      },
+      counts: {
+        paintings: ready.length,
+        hanging: ready.length - stored.length,
+        storage: stored.length,
+        emptyFrames: emptyFrames.length,
+        missingDetails: ready.filter((work) => !work.shopUrl || work.description.trim().length < 20).length,
+        wallViews: stats.displayViews,
+        openBugs,
+      },
+      rooms: [...rooms, pond],
+      needsLook: {
+        emptyFrames: emptyFrames.map(({ state, spot }) => ({
+          locationId: state.id,
+          locationLabel: state.label,
+          spotId: spot.id,
+          label: spot.label,
+          href: `/studio/hang?room=${state.id}`,
+        })),
+        paintings: needLook.map((work) => ({
+          id: work.id,
+          title: work.title,
+          imageUrl: work.imageUrl,
+          problems: problems(work),
+          href: `/studio/paintings?id=${work.id}`,
+        })),
+      },
+      links: {
+        overview: '/studio',
+        upload: '/studio/paintings?id=new',
+        hang: '/studio/hang',
+        doors: '/studio/doors',
+        paintings: '/studio/paintings',
+        visits: '/studio/visits',
+        analytics: '/studio/analytics',
+        guestboard: '/studio/guestboard',
+        bugs: '/studio/bugs',
+        performance: '/studio/performance',
+        museum: '/museum',
+        webStudio: '/studio',
+      },
     }
   }
 
@@ -208,6 +412,7 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
 
   return {
     session,
+    overview,
     signIn,
     async signOut(token: string): Promise<void> {
       await core.destroySession(token)

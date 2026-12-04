@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AuthedArtist } from '@tiny/core'
 import { createStudioHttp, type StudioRouteContext } from './http.ts'
-import type { StudioService } from './service.ts'
+import type { StudioOverview, StudioService } from './service.ts'
 
 const OWNER: AuthedArtist = {
   id: 'artist-1',
@@ -14,11 +14,35 @@ const OWNER: AuthedArtist = {
 const STRANGER: AuthedArtist = { ...OWNER, id: 'artist-2', email: 'other@example.com' }
 const ORIGIN = 'https://museum.example'
 
+const OVERVIEW: StudioOverview = {
+  artist: { id: OWNER.id, name: OWNER.displayName, slug: OWNER.slug, email: OWNER.email, status: OWNER.status },
+  hidden: false,
+  waiting: { total: 0, locations: [], doors: false },
+  counts: { paintings: 0, hanging: 0, storage: 0, emptyFrames: 0, missingDetails: 0, wallViews: 0, openBugs: 0 },
+  rooms: [],
+  needsLook: { emptyFrames: [], paintings: [] },
+  links: {
+    overview: '/studio',
+    upload: '/studio/paintings?id=new',
+    hang: '/studio/hang',
+    doors: '/studio/doors',
+    paintings: '/studio/paintings',
+    visits: '/studio/visits',
+    analytics: '/studio/analytics',
+    guestboard: '/studio/guestboard',
+    bugs: '/studio/bugs',
+    performance: '/studio/performance',
+    museum: '/museum',
+    webStudio: '/studio',
+  },
+}
+
 const ok = async () => ({ ok: true as const })
 
 function fakeService(overrides: Partial<StudioService> = {}): StudioService {
   const service: StudioService = {
     session: (artist) => ({ id: artist.id, name: artist.displayName, slug: artist.slug, email: artist.email, status: artist.status }),
+    overview: async () => OVERVIEW,
     signIn: async () => ({ ok: true, token: 'token', expiresAt: new Date(), artist: OWNER }),
     signOut: async () => {},
     updatePiece: ok,
@@ -89,6 +113,7 @@ function context(params: Record<string, string>): StudioRouteContext {
 function protectedRoutes(h: Harness): Array<{ name: string; status?: number; call: () => Promise<Response> }> {
   return [
     { name: 'session', call: () => h.http.session(request('GET', '/api/studio/session')) },
+    { name: 'overview', call: () => h.http.overview(request('GET', '/api/studio/overview')) },
     { name: 'updatePiece', call: () => h.http.updatePiece(request('PUT', '/api/studio/pieces/p1', { title: 'x' }), context({ id: 'p1' })) },
     { name: 'deletePiece', call: () => h.http.deletePiece(request('DELETE', '/api/studio/pieces/p1'), context({ id: 'p1' })) },
     { name: 'publish', call: () => h.http.publish(request('POST', '/api/studio/publish')) },
@@ -138,6 +163,15 @@ test('GET /api/studio/session returns the artist, not the session token', async 
   assert.deepEqual(await response.json(), {
     artist: { id: 'artist-1', name: 'The Owner', slug: 'owner', email: 'owner@example.com', status: 'live' },
   })
+})
+
+test('GET /api/studio/overview returns the shared overview and its links', async () => {
+  const response = await make(OWNER).http.overview(request('GET', '/api/studio/overview'))
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.artist.name, 'The Owner')
+  assert.equal(body.counts.paintings, 0)
+  assert.equal(body.links.upload, '/studio/paintings?id=new')
 })
 
 test('sign-in sets the session cookie and returns the artist', async () => {

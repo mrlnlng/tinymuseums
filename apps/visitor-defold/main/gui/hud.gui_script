@@ -709,8 +709,9 @@ function act_admin(self, id)
   play("click")
   probe("TM_HUD admin press " .. id)
   if id == "studio" then
-    -- An <a href="/studio">: the same tab, on the site's own origin.
-    if html5 then html5.run("window.location.assign('/studio')")
+    -- The game Studio at /museum/studio (SA-02); its session check opens sign-in or the overview.
+    -- An installed app has no artist cookie, so it keeps opening the website's Studio.
+    if html5 then Session.enter("studio")
     else local base = Site.base("tiny.api_base"); if base then sys.open_url(base .. "studio") end end
   elseif id == "unlock" then
     a.state = "working"

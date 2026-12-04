@@ -38,6 +38,18 @@ same service, so the rules do not drift.
 
 `name` is the artist's display name. Use this at startup to decide whether the Studio can open.
 
+### Overview
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/overview` | — | `200 StudioOverview` | `401`, `403` |
+
+`StudioOverview` is the same object the web `/studio` page renders (`studioService.overview`): the
+artist, whether the wall is hidden, counts (paintings, hanging/storage, empty frames, missing
+details, wall views, open bugs), the waiting locations and doors, each room with its door and
+preview counts, the empty frames and paintings that need a look, and the Studio's links. The web
+page and this route read the one function, so their counting rules cannot drift.
+
 ### Sign-in / sign-out
 
 | Method | Path | Body | Success | Other |

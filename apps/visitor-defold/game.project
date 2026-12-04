@@ -28,6 +28,7 @@ show_fullscreen_button = 0
 show_made_with_defold = 0
 htmlfile = /web/engine_template.html
 cssfile = /web/page.css
+wasm_streaming = 1
 
 [ios]
 bundle_identifier = com.inspiratiq.tinymuseums

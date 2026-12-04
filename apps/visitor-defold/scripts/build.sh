@@ -56,6 +56,15 @@ if [ "$1" != android ]; then
     music="$out/TinyMuseums/audio/music"
     mkdir -p "$music"
     for name in atelier pond room pond-song; do cp -f "assets/audio/music/$name.ogg" "$music/"; done
+    # The hall streams its NPC sheets and scenery art by page-relative URL (main/npcs/npcs.script,
+    # lua/hall.lua): /pieces/npc-<id>-<walk|idle>.png and /pieces/scenery-<name>@<tier>.png. bob only
+    # bundles referenced resources, so these unreferenced PNGs never reached the release bundle and
+    # every NPC/door/scenery request 404ed (the labs mapped /pieces to assets/pieces and hid it). The
+    # paintings stay on the live media route (image.pngUrls); only the page-served art is copied here.
+    pieces="$out/TinyMuseums/pieces"
+    mkdir -p "$pieces"
+    cp -f assets/pieces/npc-*.png "$pieces/"
+    cp -f assets/pieces/scenery-*.png "$pieces/"
   fi
   exit
 fi

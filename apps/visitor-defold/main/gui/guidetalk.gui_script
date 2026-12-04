@@ -6,8 +6,7 @@ local G = require "lua.guide_talk"
 local Cast = require "lua.npc_cast"
 local View = require "lua.hall_view"
 local Overlays = require "lua.overlays"
-local Art = require "lua.art"
-local Site = require "main.site"
+local NpcPortrait = require "lua.npc_portrait"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 
@@ -58,29 +57,18 @@ local function put(n, x, y, w, h, three, S)
   gui.set_size(n, vmath.vector3(w * S.css * (three and 3 or 1), h * S.css * (three and 3 or 1), 0))
 end
 
--- The face: cel 0 of the guide's idle sheet (or its walk sheet), streamed as the NPCs' are.
-local function load_face(self, npc)
-  if self.faces[npc] ~= nil then return end
-  self.faces[npc] = false
-  local base = Site.base("tiny.art_base")
-  if not base then return end
-  local function try(sheet, fallback)
-    http.request(Art.url(base, ("pieces/npc-%s-%s.png"):format(npc, sheet)), "GET", function(_, _, r)
-      -- gui.new_texture reads the image's top row first, unlike the sprite textures (resource.create_texture
-      -- with flip_vertically): the viewer and guest board upload GUI textures unflipped too. Flipping here
-      -- drew Moss's portrait upside down (H2-8).
-      local img = r.status == 200 and image.load(r.response, { premultiply_alpha = true })
-      if not img then if fallback then try(fallback) end return end
-      local cw, rows = Cast.FRAME.width * 4, {}
-      for y = 0, img.height - 1 do rows[#rows + 1] = img.buffer:sub(y * img.width * 4 + 1, y * img.width * 4 + cw) end
-      local name = "face-" .. npc
-      if gui.new_texture(name, Cast.FRAME.width, img.height, "rgba", table.concat(rows)) then
-        self.faces[npc] = name
-        if self.talk and self.talk.npc == npc then gui.set_texture(self.face, name) gui.set_enabled(self.face, true) end
-      end
-    end)
-  end
-  try("idle", "walk")
+-- The face: the guide's whole first cel, baked into main/npcs/faces.atlas by tools/export-npcs.mjs
+-- (lua/npc_portrait.lua). It used to be fetched from pieces/npc-<id>-idle.png, decoded and copied row by
+-- row into a runtime GUI texture; now opening the card only swaps in an archived image. A missing image
+-- leaves the card's face node disabled, as the old fetch failure did.
+local function apply_face(self, npc)
+  local image = NpcPortrait.guide_image(npc)
+  if not image then gui.set_enabled(self.face, false); return false end
+  gui.set_texture(self.face, NpcPortrait.ATLAS)
+  local ok = pcall(gui.play_flipbook, self.face, image)
+  gui.set_enabled(self.face, ok)
+  if ok and Session.hooks then probe(("TM_FACE guidetalk %s 0.0"):format(npc)) end
+  return ok
 end
 
 local function close(self, sound)
@@ -117,6 +105,13 @@ local function show_line(self)
   put(self.card, c.x - margin, c.y - margin, c.w + 2 * margin, c.h + 2 * margin, true, S)
   put(self.card_hit, c.x, c.y, c.w, c.h, false, S)
   put(self.face, L.face.x, L.face.y, L.face.w, L.face.h, false, S)
+  if Session.hooks then
+    local sz = gui.get_size(self.face)
+    local ww, wh = window.get_size()
+    local d = window.get_display_scale()
+    local fit = math.min(ww / 390, wh / 844)
+    probe(("TM_FACE size guidetalk %s node %.2f %.2f win %d %d dpr %.2f px %.2f %.2f"):format(talk.npc, sz.x, sz.y, ww, wh, d, sz.x * fit, sz.y * fit))
+  end
   local member = Cast.member(talk.npc) or { name = talk.npc, role = "" }
   gui.set_text(self.name, member.name)
   gui.set_text(self.role, member.role)
@@ -151,8 +146,17 @@ local function show_line(self)
   msg.post(AUDIO, "announce", { text = talk.lines[talk.at] })
 end
 
+local function open_talk(self, npc, lines, to)
+  self.talk = { npc = npc, lines = lines, to = to, at = 1 }
+  gui.set_enabled(self.root, true)
+  gui.set_alpha(self.root, 1)
+  Overlays.set("guidetalk", true)
+  msg.post(".", "acquire_input_focus")
+  apply_face(self, npc)
+  show_line(self)
+end
+
 function init(self)
-  self.faces = {}
   self.root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
   self.scrim = box(self.root)
   gui.set_color(self.scrim, vmath.vector4(G.SCRIM[1], G.SCRIM[2], G.SCRIM[3], G.SCRIM[4]))
@@ -192,14 +196,27 @@ function init(self)
   gui.set_parent(self.dots, self.hint)
   gui.set_enabled(self.hint, false)
   gui.set_render_order(3)
+  self.hook_at = 0
 end
 
 function final(self)
   Overlays.set("guidetalk", false)
-  for _, name in pairs(self.faces) do if name then gui.delete_texture(name) end end
 end
 
 function update(self, dt)
+  -- Test builds: ?guide=<id> opens a guide card, the guidetalk twin of npctalk's ?talk=<id>, so labs can
+  -- open one without studio door data. The card's real faces are full first cels, not head crops.
+  if not self.hooks_done and Session.hooks and html5 then
+    self.hook_at = self.hook_at + dt
+    if self.hook_at >= 0.4 then
+      self.hooks_done = true
+      local id = html5.run("new URLSearchParams(location.search).get('guide')||''")
+      if id ~= "" then
+        local ok, member = pcall(Cast.member, id)
+        if ok and member then open_talk(self, id, { "The pond is just through here." }, "pond") end
+      end
+    end
+  end
   -- The "…" over a guide the visitor has come near, while nothing covers the hall.
   local cam, near = View.camera, nil
   if cam and self.spots and View.player_x and not Overlays.any() then
@@ -229,18 +246,8 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("guides") then
     self.spots = message.spots
-    for _, s in ipairs(self.spots or {}) do load_face(self, s.npc) end
   elseif message_id == hash("open") then
-    self.talk = { npc = message.npc, lines = message.lines, to = message.to, at = 1 }
-    load_face(self, message.npc)
-    local face = self.faces[message.npc]
-    gui.set_enabled(self.face, face and true or false)
-    if face then gui.set_texture(self.face, face) end
-    gui.set_enabled(self.root, true)
-    gui.set_alpha(self.root, 1)
-    Overlays.set("guidetalk", true)
-    msg.post(".", "acquire_input_focus")
-    show_line(self)
+    open_talk(self, message.npc, message.lines, message.to)
   end
 end
 

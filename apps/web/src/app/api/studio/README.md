@@ -111,9 +111,15 @@ The public link is `{PUBLIC_BASE_URL}/q/{token}`.
 
 | Method | Path | Body | Success | Other |
 | --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/bugs?resolved=` | — | `200 { "resolved", "reports", "open" }` | `401`, `403` |
 | `GET` | `/api/studio/guestboard?cursor=` | — | `200 { "notes": GuestNote[], "nextCursor": string \| null }` | `401`, `403` |
 | `DELETE` | `/api/studio/guestboard/[id]` | — | `200 { "ok": true }` | `401`, `403` |
 | `POST` | `/api/studio/bugs/[id]/resolved` | `{ "resolved": boolean }` | `200 { "ok": true }` | `400` body is not a boolean, `401`, `403` |
+
+Bug reports: `resolved=true` is the fixed list, anything else is open; reports are newest first
+(core limit 200) with their stored `message`, `contact`, `page`, typed `context`, `createdAt` and
+`resolvedAt`. `open` is the open count, so the tabs can show it on either list. The web page reads
+the same `bugsService.list`, so its filter cannot drift from this route.
 
 The guest-board list is the web page's own read: newest first, 50 per page, `cursor` from the
 previous answer's `nextCursor`. No cursor (or an empty one) is the first page.

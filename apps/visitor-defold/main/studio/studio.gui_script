@@ -6,6 +6,7 @@ local Studio = require "lua.studio"
 local Paintings = require "lua.studio_paintings"
 local Guestboard = require "main.studio.guestboard"
 local Visits = require "lua.studio_visits"
+local Bugs = require "lua.studio_bugs"
 local Ops = require "main.pond.ops"
 local Net = require "lua.net"
 local Site = require "main.site"
@@ -517,7 +518,11 @@ local function act(self, h)
       self.section = h.data
       self.content_scroll = 0
       self.notice, self.notice_bad = nil, nil
-      if Visits.is_section(h.data) then
+      if h.data == "bugs" then
+        self.view = "bugs"
+        self.report, self.report_error = nil, nil
+        Bugs.load(self, false, later, decode)
+      elseif Visits.is_section(h.data) then
         self.days = self.days or Visits.DEFAULT_DAYS
         load_report(self)
       else
@@ -547,6 +552,8 @@ local function act(self, h)
   elseif id == "qr_soon" then
     self.notice, self.notice_bad = Paintings.QR_SOON, false
     dirty(self)
+  elseif Bugs.act(self, h, later, decode) then
+    -- A bug-report tab, Details toggle or resolve/reopen. Its own module owns the state and request.
   elseif id == "close" or id == "open_museum" then
     hide_fields(self)
     Session.enter("hall")
@@ -590,6 +597,7 @@ local function rebuild(self)
     notice = self.notice,
     notice_bad = self.notice_bad,
     busy = self.busy,
+    bugs = self.bugs,
     days = self.days,
     report = self.report,
     report_days = self.report_days,
@@ -631,6 +639,7 @@ function init(self)
   self.content_scroll, self.nav_scroll = 0, 0
   self.busy, self.dirty = false, true
   self.signin_reset = true
+  self.bugs = Bugs.new()
   self.thumbs, self.thumb_nodes = {}, {}
   self.painting_reset, self.painting_fields_shown = true, false
   self.paintings, self.selected, self.detail, self.form = nil, nil, nil, nil
@@ -683,7 +692,8 @@ function update(self, dt)
     elseif cmd == "upload" then act(self, { id = "upload_soon", enabled = true })
     elseif cmd == "qr" then act(self, { id = "qr_soon", enabled = true })
     elseif cmd == "signin" then self.view, self.section = "signin", "overview"; dirty(self)
-    elseif cmd == "close" then act(self, { id = "close", enabled = true }) end
+    elseif cmd == "close" then act(self, { id = "close", enabled = true })
+    else Bugs.command(self, cmd) end
     local days = cmd:match("^days:(%d+)$")
     if days then act(self, { id = "range", data = days, enabled = true }) end
   end

@@ -121,6 +121,13 @@ test("room_drawer: wallpaper, wainscot and floors are finish cards with a curren
   eq(find(chosen, "floor-oak").current, false)
 end)
 
+test("room_drawer: the Keep it? chip drops the price of a free finish", function()
+  eq(D.keep_label(0), "Keep it?")
+  eq(D.keep_label(nil), "Keep it?")
+  eq(D.keep_label(90), "Keep it? 90")
+  eq(D.keep_label(120), "Keep it? 120")
+end)
+
 test("room_drawer: desktop drawer: tabs 5x2 on the left, two rows, basket right", function()
   local L = D.layout(1280, 720, { phone = false, side = false, safe = SAFE })
   eq(L.mode, "bottom")

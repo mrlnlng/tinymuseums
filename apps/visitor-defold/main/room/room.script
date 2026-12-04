@@ -610,6 +610,63 @@ local function turn_sign(self)
   end })
 end
 
+-- F2-B: hold any of the owner's things for 0.6 s to jump into decorating with it selected. The ring
+-- is drawn by decor.gui_script; this only tracks the finger and the item under it.
+local function item_under(self, wx, wy)
+  local best
+  for _, it in ipairs(self.items or {}) do
+    if not it.cover and it.go and it.placement and it.placement.kind == "prop"
+      and math.abs(wx - it.x) <= it.w / 2 and math.abs(wy - it.y) <= it.h / 2
+      and (not best or it.z > best.z) then best = it end
+  end
+  return best
+end
+
+local function hold_start(self, action)
+  if not (self.can_edit and not self.decor and self.ready and self.camera_y) then return end
+  local ww, wh = window.get_size()
+  local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.t.camera_x, self.camera_y)
+  local it = item_under(self, wx, wy)
+  if not it then return end
+  local S = Screen.live()
+  local gx, gy = Screen.press(action, S)
+  local cx, cy = (gx - S.left) / S.css, (S.top - gy) / S.css
+  self.hold = { id = it.id, ref = it.placement.ref, x = cx, y = cy, sx = action.screen_x, sy = action.screen_y, t = 0, sent = 0 }
+  self.t:release()
+end
+
+local function hold_cancel(self)
+  if not self.hold then return end
+  self.hold = nil
+  msg.post("controls#decor", "hold", { off = true })
+end
+
+local function hold_begin(self)
+  local h = self.hold
+  if not h then return end
+  self.hold = nil
+  msg.post("controls#decor", "hold", { off = true })
+  if Decor.on_message(self, hash("decorate"), {}) then
+    self.t:release()
+    self.pending_focus = h.id
+    self.bob = { t = 0 }
+    play("click")
+    probe("TM_HOLD decorate " .. h.id)
+  end
+end
+
+-- F2-B: things bob once on entering decorate mode, so the room says they can be moved.
+local function bob_items(self, dt)
+  if not self.bob then return end
+  self.bob.t = self.bob.t + dt
+  local k = self.bob.t / 0.55
+  local dy = k < 1 and math.sin(k * math.pi) * 0.07 or 0
+  for _, it in ipairs(self.items or {}) do
+    if it.go and not it.cover then go.set_position(vmath.vector3(it.x, it.y + dy, it.z), it.go) end
+  end
+  if k >= 1 then self.bob = nil end
+end
+
 function init(self)
   msg.post(AUDIO, "music", { track = "room" }) -- SoundProvider.tsx ROOM_TRACK; silent until it ships
   msg.post(".", "acquire_input_focus")
@@ -709,6 +766,25 @@ function update(self, dt)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
   self.cam = { cx = cx, cy = self.camera_y }
+  if self.hold then
+    if not self.pointer.down or self.decor then
+      hold_cancel(self)
+    else
+      self.hold.t = self.hold.t + dt
+      self.hold.sent = self.hold.sent + dt
+      if self.hold.sent >= 0.035 then
+        self.hold.sent = 0
+        msg.post("controls#decor", "hold", { x = self.hold.x, y = self.hold.y, p = self.hold.t })
+      end
+      if self.hold.t >= 0.6 then hold_begin(self) end
+    end
+  end
+  if self.pending_focus and self.decor then
+    local id = self.pending_focus
+    self.pending_focus = nil
+    Decor.on_message(self, hash("focus"), { id = id })
+  end
+  bob_items(self, dt)
   focus_stops(self)
   local entered = Cursor.poll("room")
   if entered then
@@ -777,7 +853,11 @@ local function inside(box, x, y) return math.abs(x - box.x) <= box.w / 2 and mat
 
 function on_message(self, message_id, message)
   if message_id == hash("back") then return Session.enter("hall") end
-  if Decor.on_message(self, message_id, message) and message_id == hash("decorate") then self.t:release() end
+  if Decor.on_message(self, message_id, message) and message_id == hash("decorate") then
+    self.t:release()
+    self.bob = { t = 0 }
+    if message.id then self.pending_focus = message.id end
+  end
 end
 
 function activate_focus(self)
@@ -820,7 +900,9 @@ function on_input(self, action_id, action)
     if action.pressed then
       Pointer.press(self.pointer, action.screen_x, action.screen_y)
       t:press(action.screen_x)
+      hold_start(self, action)
     elseif action.released then
+      hold_cancel(self)
       local what = Pointer.release(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale())
       if what then t:release() end
       if what == "tap" and self.ready then
@@ -843,6 +925,9 @@ function on_input(self, action_id, action)
       end
     end
   elseif action_id == nil then
+    if self.hold and math.abs(action.screen_x - self.hold.sx) + math.abs(action.screen_y - self.hold.sy) > 10 * window.get_display_scale() then
+      hold_cancel(self)
+    end
     if html5 and action.screen_x and self.cam and self.can_edit and html5.run("window.__tmPointerType||'mouse'") == "mouse" then
       local S = Room.SIGNS.open
       local ww, wh = window.get_size()

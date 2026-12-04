@@ -85,32 +85,32 @@ local function layout(S)
   local x = (S.css_w - w) / 2
   local y = S.css_h - bottom - h
   local pad = phone and 12 or 30
-  local card_w = phone and 98 or 160
-  local card_h = phone and math.min(h - 24, 160) or h - 52
+  local card_w = phone and 98 or 152
+  local card_h = phone and math.min(h - 24, 160) or 188
   local card = { x = x + pad, y = y + (h - card_h) / 2, w = card_w, h = card_h }
-  local div_x = card.x + card.w + (phone and 8 or 40)
-  local tx = div_x + (phone and 10 or 18)
+  local div_x = card.x + card.w + (phone and 8 or 44)
+  local tx = div_x + (phone and 10 or 28)
   local tw = x + w - (phone and 14 or 24) - tx
   local top = y + (phone and 12 or 16)
-  local name_px = phone and 21 or 30
-  local sub_px = phone and 11 or 14
+  local name_px = phone and 22 or 40
+  local sub_px = phone and 12.5 or 20
   local sub_y = top + name_px * 1.06 + (phone and 1 or 3)
-  local rule_y = sub_y + sub_px * 1.45 + (phone and 4 or 6)
-  local line_px = phone and 14.5 or 21
+  local rule_y = sub_y + sub_px * 0.85 + (phone and 4 or 6)
+  local line_px = phone and 15.5 or 27
   local line_y = rule_y + (phone and 8 or 11)
   local dot = phone and 8 or 10
-  local dots_y = y + h - (phone and 16 or 22)
+  local dots_y = y + h - (phone and 16 or 46)
   return {
     phone = phone, box = { x = x, y = y, w = w, h = h }, card = card,
     divider = { x = div_x, y = y + (phone and 12 or 18), w = 1, h = h - (phone and 24 or 36) },
-    clip = { w = phone and 20 or 26, h = phone and 14 or 18 },
-    header = { x = card.x + (phone and 5 or 7), y = card.y + (phone and 7 or 9), w = card.w - (phone and 10 or 14), h = phone and 13 or 16 },
+    clip = { w = phone and 22 or 30, h = phone and 16 or 22 },
+    header = { x = card.x + (phone and 5 or 7), y = card.y + (phone and 7 or 9), w = card.w - (phone and 10 or 14), h = phone and 13 or 20 },
     name = { x = tx, y = top, px = name_px },
     sub = { x = tx, y = sub_y, px = sub_px, w = tw },
     rule = { x = tx, y = rule_y, w = tw, h = 1 },
-    line = { x = tx, y = line_y, px = line_px, w = tw, sparkle = phone and 2 or 3 },
+    line = { x = tx, y = line_y, px = line_px, w = phone and tw or math.min(tw, 520), sparkle = phone and 2 or 3 },
     dots = { x = tx, y = dots_y, size = dot, gap = phone and 13 or 18 },
-    tap = { x = x + w - (phone and 14 or 24), y = dots_y - (phone and 4 or 5), px = phone and 11 or 15 },
+    tap = { x = x + w - (phone and 14 or 24), y = dots_y - (phone and 3 or 5), px = phone and 12 or 20 },
   }
 end
 
@@ -119,27 +119,27 @@ local function card_layout(S, L, kind)
   local card, hd = L.card, L.header
   local phone = L.phone
   local clip = { x = card.x + card.w / 2 - L.clip.w / 2, y = card.y - L.clip.h * 0.45, w = L.clip.w, h = L.clip.h }
-  local star = phone and 11 or 13
+  local star = phone and 11 or 14
   local out = { clip = clip, star = star }
   local head_bottom = hd.y + hd.h
   if kind == "staff" then
-    local size = math.min(card.w - 30, card.h - 100)
-    out.portrait = { x = card.x + (card.w - size) / 2, y = head_bottom + (phone and 4 or 6), w = size, h = size }
-    out.name_y = out.portrait.y + size + (phone and 2 or 4)
-    out.name_px = phone and 13 or 18
-    out.pill = { x = card.x + (phone and 8 or 10), y = out.name_y + out.name_px * 1.18 + 2, w = card.w - (phone and 16 or 20), h = phone and 10 or 14 }
-    out.pill_px = phone and 6.5 or 8
-    out.barcode = { x = card.x + (phone and 8 or 10), y = card.y + card.h - (phone and 14 or 17), w = card.w - (phone and 16 or 20), h = phone and 6 or 8 }
+    local size = math.min(card.w - 34, card.h - 100)
+    out.portrait = { x = card.x + (card.w - size) / 2, y = head_bottom + (phone and 4 or 4), w = size, h = size }
+    out.name_y = out.portrait.y + size + (phone and 2 or 3)
+    out.name_px = phone and 14 or 24
+    out.pill = { x = card.x + (phone and 8 or 10), y = out.name_y + out.name_px * 1.05 + 2, w = card.w - (phone and 16 or 20), h = phone and 10 or 17 }
+    out.pill_px = phone and 6.5 or 9.5
+    out.barcode = { x = card.x + (phone and 8 or 10), y = card.y + card.h - (phone and 12 or 16), w = card.w - (phone and 16 or 20), h = phone and 6 or 8 }
   else
-    local size = math.min(card.w - 30, card.h * 0.38)
+    local size = math.min(card.w - 34, card.h * 0.40)
     out.ring = { x = card.x + (card.w - size) / 2, y = head_bottom + (phone and 4 or 5), w = size, h = size }
-    out.name_y = out.ring.y + size + (phone and 2 or 3)
-    out.name_px = phone and 13 or 18
-    out.admit_y = out.name_y + out.name_px * 1.2 + (phone and 1 or 2)
-    out.admit_px = phone and 6.5 or 8
-    out.perf_y = card.y + card.h * (phone and 0.81 or 0.80)
+    out.name_y = out.ring.y + size + (phone and 4 or 6)
+    out.name_px = phone and 14 or 24
+    out.admit_y = out.name_y + out.name_px * 1.05 + (phone and 1 or 2)
+    out.admit_px = phone and 6.5 or 10
+    out.perf_y = card.y + card.h * (phone and 0.82 or 0.84)
     out.stub_y = out.perf_y + (phone and 4 or 6)
-    out.stub_px = phone and 6.5 or 8.5
+    out.stub_px = phone and 6.5 or 10.5
   end
   return out
 end
@@ -148,6 +148,7 @@ end
 -- painted centre (all the cels are 256 px wide, the figure near the middle). Visitors get a circular
 -- alpha mask so the white ring shows around them; staff keep the square pale-pink well.
 local FACE = 176
+local STAFF_FACE_W, STAFF_FACE_H = 144, 120
 local function load_face(self, npc, kind)
   if self.faces[npc] ~= nil then return end
   self.faces[npc] = false
@@ -169,14 +170,17 @@ local function load_face(self, npc, kind)
         end
       end
       minx, maxx = minx or 40, maxx or 216
-      local size = math.min(FACE, w)
-      local x0 = math.max(0, math.min(w - size, math.floor((minx + maxx) / 2 - size / 2)))
+      local tw = kind == "staff" and STAFF_FACE_W or FACE
+      local th = kind == "staff" and STAFF_FACE_H or FACE
+      tw = math.min(tw, w)
+      local x0 = math.max(0, math.min(w - tw, math.floor((minx + maxx) / 2 - tw / 2)))
+      local y0 = kind == "staff" and 4 or 0
       local rows = {}
-      local c = (size - 1) / 2
-      for yy = 0, size - 1 do
+      local c = (tw - 1) / 2
+      for yy = 0, th - 1 do
         local row = {}
-        for xx = 0, size - 1 do
-          local at = (yy * w + x0 + xx) * 4
+        for xx = 0, tw - 1 do
+          local at = ((y0 + yy) * w + x0 + xx) * 4
           local R, G, B, A = img.buffer:byte(at + 1, at + 4)
           if kind == "visitor" then
             local d = math.sqrt((xx - c) ^ 2 + (yy - c) ^ 2)
@@ -189,7 +193,7 @@ local function load_face(self, npc, kind)
         rows[yy + 1] = table.concat(row)
       end
       local name = "npctalk-" .. npc
-      if gui.new_texture(name, size, size, "rgba", table.concat(rows)) then
+      if gui.new_texture(name, tw, th, "rgba", table.concat(rows)) then
         self.faces[npc] = name
         if self.talk and self.talk.npc == npc then
           gui.set_texture(self.portrait, name)
@@ -287,7 +291,7 @@ local function open(self, npc)
   put(self.star, L.header.x + (phone and 6 or 8), L.header.y + L.header.h / 2 - C.star / 2, C.star, C.star, false, S)
   gui.set_color(self.star, rgb(0xf4d27a))
 
-  set_text(self.head, kind == "staff" and "TINY MUSEUM" or "VISITOR PASS", phone and 6.5 or 8.5, S)
+  set_text(self.head, kind == "staff" and "TINY MUSEUM" or "VISITOR PASS", phone and 6.5 or 11, S)
   gui.set_color(self.head, rgb(0xfffaf0))
   gui.set_position(self.head, vmath.vector3(S.left + (L.header.x + L.header.w / 2 + (phone and 2 or 3)) * S.css, S.top - (L.header.y + L.header.h / 2) * S.css, 0))
   gui.set_pivot(self.head, gui.PIVOT_CENTER)
@@ -295,12 +299,12 @@ local function open(self, npc)
   if kind == "staff" then
     local p = C.portrait
     put(self.frame, p.x, p.y, p.w, p.h, true, S)
-    local inset = p.w * 0.055
+    local inset = p.w * 0.025
     put(self.portrait, p.x + inset, p.y + inset, p.w - 2 * inset, p.h - 2 * inset, false, S)
     set_text(self.card_name, member.name:upper(), C.name_px, S)
     gui.set_color(self.card_name, rgb(RASPBERRY))
     gui.set_pivot(self.card_name, gui.PIVOT_CENTER)
-    gui.set_position(self.card_name, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - C.name_y * S.css, 0))
+    gui.set_position(self.card_name, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.name_y + C.name_px * 0.55) * S.css, 0))
     put(self.pill, C.pill.x, C.pill.y, C.pill.w, C.pill.h, true, S)
     set_text(self.pill_text, ("STAFF · %s"):format(member.role:upper()), C.pill_px, S)
     gui.set_color(self.pill_text, rgb(RASPBERRY))
@@ -315,11 +319,11 @@ local function open(self, npc)
     set_text(self.card_name, member.name:upper(), C.name_px, S)
     gui.set_color(self.card_name, rgb(TEAL))
     gui.set_pivot(self.card_name, gui.PIVOT_CENTER)
-    gui.set_position(self.card_name, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - C.name_y * S.css, 0))
+    gui.set_position(self.card_name, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.name_y + C.name_px * 0.55) * S.css, 0))
     set_text(self.admit, "ADMIT ONE · " .. Talk.date(), C.admit_px, S)
     gui.set_color(self.admit, rgb(TEAL))
     gui.set_pivot(self.admit, gui.PIVOT_CENTER)
-    gui.set_position(self.admit, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - C.admit_y * S.css, 0))
+    gui.set_position(self.admit, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.admit_y + C.admit_px * 0.55) * S.css, 0))
     -- The perforation: a dashed tan rule with a cream notch bitten out of each edge.
     local count = #self.dashes
     local left, right = L.card.x + (phone and 7 or 9), L.card.x + L.card.w - (phone and 7 or 9)
@@ -328,7 +332,7 @@ local function open(self, npc)
       put(d, left + (i - 1) * span, C.perf_y, span * 0.55, 1, false, S)
       gui.set_color(d, rgb(TAN))
     end
-    local nd = phone and 10 or 12
+    local nd = phone and 11 or 14
     for _, n in ipairs(self.notches) do
       gui.set_size(n, vmath.vector3(nd * S.css, nd * S.css, 0))
       gui.set_color(n, rgb(CREAM))
@@ -338,7 +342,7 @@ local function open(self, npc)
     set_text(self.stub, "No. " .. Talk.number(npc), C.stub_px, S)
     gui.set_color(self.stub, rgb(TEAL))
     gui.set_pivot(self.stub, gui.PIVOT_CENTER)
-    gui.set_position(self.stub, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - C.stub_y * S.css, 0))
+    gui.set_position(self.stub, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.stub_y + C.stub_px * 0.55) * S.css, 0))
   end
   gui.set_color(self.card_name, rgb(kind == "staff" and RASPBERRY or TEAL))
 

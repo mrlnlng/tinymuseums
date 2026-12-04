@@ -33,10 +33,10 @@ await svg('panel', `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="
 
 // The ID cards: white staff card and mint visitor ticket, both plain rounded stock (text is GUI text).
 await svg('card-staff', `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="600" viewBox="0 0 160 200">
-  <rect x="1" y="1" width="158" height="198" rx="11" fill="#fffdf5" stroke="#e3d2b8" stroke-width="2"/>
+  <rect x="1" y="1" width="158" height="198" rx="11" fill="#fffdf5" stroke="#8b6351" stroke-width="2.5"/>
 </svg>`, 480, 600, 'staff ID card stock')
 await svg('card-visitor', `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="600" viewBox="0 0 160 200">
-  <rect x="1" y="1" width="158" height="198" rx="11" fill="#d6eee4" stroke="#2e6e78" stroke-width="2"/>
+  <rect x="1" y="1" width="158" height="198" rx="11" fill="#d6eee4" stroke="#2e6e78" stroke-width="2.5"/>
 </svg>`, 480, 600, 'visitor ticket stock')
 
 // Raspbery and teal header bands, pink role pill, and the pale-pink portrait well with its gold rim.
@@ -58,8 +58,8 @@ await svg('ring', `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="3
 
 // A clip for the card's top edge, a barcode, and the small marks: page dot, star, tap triangle.
 await svg('clip', `<svg xmlns="http://www.w3.org/2000/svg" width="90" height="66" viewBox="0 0 30 22">
-  <rect x="1" y="1" width="28" height="20" rx="4" fill="#f7e6c8" stroke="#d6a448" stroke-width="2"/>
-  <rect x="9" y="1" width="12" height="7" rx="3" fill="#fffdf5" stroke="#d6a448" stroke-width="1.5"/>
+  <rect x="1.25" y="1.25" width="27.5" height="19.5" rx="4" fill="#f7e6c8" stroke="#8b6351" stroke-width="2.5"/>
+  <rect x="9" y="1.5" width="12" height="7" rx="3" fill="#fffdf5" stroke="#8b6351" stroke-width="1.5"/>
 </svg>`, 90, 66, 'ID card clip')
 {
   let bars = ''

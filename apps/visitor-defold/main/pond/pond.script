@@ -769,7 +769,8 @@ function update(self, dt)
   if self.hooks then
     if self.clock - (self.stats_at or 0) >= 1 then
       self.stats_at = self.clock
-      probe(("TM_POND at %.2f %.3f camera=%.2f"):format(w:x(), w:depth(), cx))
+      -- camera is the bounded draw position; raw is the camera's own x before the wide view's clamp.
+      probe(("TM_POND at %.2f %.3f camera=%.2f raw=%.2f"):format(w:x(), w:depth(), cx, self.camera_x))
       local mb = self.marlow_box
       if mb and not busy(self) then probe(("TM_POND marlow box %.1f %.1f %.1f %.1f edge=%.1f shop=%.1f"):format(mb.x, mb.y, mb.w, mb.h,
         self.marlow_edge_px or 0, self.marlow_shop_px or 0)) end

@@ -5,7 +5,7 @@ import { mulberry32 } from '../infra/random.ts'
 import { parsePlacements, validatePlacements, type Placement, type PlacementOwnership } from '../rooms/placements.ts'
 import { FULL_ROOM_WIDTH, roomSizeFor, sizedTheme } from '../rooms/sizes.ts'
 import { THEMES, type ThemeId } from '../rooms/themes.ts'
-import { CLOSET_MESSES, cleanItemId } from '../rooms/work.ts'
+import { CLOSET_MESSES, cleanItemId, dustSpotsFor, isRepair, isSweepId, sweptPlacements, withoutFreeMesses, type DustSpot } from '../rooms/work.ts'
 import { nameOf } from './members.ts'
 import { sealEpoch } from './epoch.ts'
 
@@ -23,6 +23,8 @@ export interface RoomRow {
   draftVersion: number
   published: Placement[]
   publishedAt: Date | null
+  /** When the broom last finished; dust grows from here. */
+  lastSweptAt: Date | null
 }
 
 export interface RoomAccess {
@@ -45,11 +47,12 @@ interface RoomDbRow {
   draftVersion: number
   published: unknown
   publishedAt: Date | null
+  lastSweptAt: Date | null
 }
 
 const ROOM_COLUMNS = `slug, theme, kind,
   owner_member_id as "ownerMemberId", visibility, draft, draft_version as "draftVersion", published,
-  published_at as "publishedAt"`
+  published_at as "publishedAt", last_swept_at as "lastSweptAt"`
 
 const SLUG_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
@@ -64,6 +67,7 @@ function toRoom(row: RoomDbRow): RoomRow {
     draftVersion: row.draftVersion,
     published: parsePlacements(row.published) ?? [],
     publishedAt: row.publishedAt,
+    lastSweptAt: row.lastSweptAt,
   }
 }
 
@@ -92,6 +96,45 @@ export async function getRoom(slug: string): Promise<RoomRow | null> {
   return row ? toRoom(row) : null
 }
 
+export type SweepResult =
+  | { ok: true; swept: string[]; version: number }
+  | { ok: false; reason: 'not_found' | 'forbidden' | 'nothing_to_sweep' }
+
+/**
+ * The broom's write: removes the swept free junk from the draft and the published room, and records
+ * the sweep time dust grows from. It never charges anything; paid damage is untouched.
+ */
+export async function sweepRoom(
+  slug: string,
+  ids: readonly string[],
+  can: RoomAccess,
+  now: Date = new Date(),
+): Promise<SweepResult> {
+  const room = await getRoom(slug)
+  if (!room) return { ok: false, reason: 'not_found' }
+  if (!canEdit(room, can)) return { ok: false, reason: 'forbidden' }
+
+  const swept = [...new Set(ids)].filter(isSweepId)
+  if (swept.length === 0) return { ok: false, reason: 'nothing_to_sweep' }
+
+  const drop = new Set(swept)
+  const row = await queryOne<{ draftVersion: number }>(
+    `update rooms
+        set draft = $2::jsonb, published = $3::jsonb, draft_version = draft_version + 1,
+            last_swept_at = $4, updated_at = now()
+      where slug = $1
+      returning draft_version as "draftVersion"`,
+    [
+      slug,
+      JSON.stringify(sweptPlacements(room.draft, drop)),
+      JSON.stringify(sweptPlacements(room.published, drop)),
+      now,
+    ],
+  )
+  if (!row) return { ok: false, reason: 'not_found' }
+  return { ok: true, swept, version: row.draftVersion }
+}
+
 /**
  * For trying the closet on a test deployment: the member's room goes back to a new closet. Things
  * they own stay owned; only the room's size and arrangement reset. Callers must refuse this outside
@@ -118,7 +161,7 @@ export async function restartInCloset(memberId: string): Promise<RoomRow> {
     const updated = await client.query<RoomDbRow>(
       `update rooms
           set draft = $2::jsonb, published = $2::jsonb, draft_version = draft_version + 1,
-              published_at = now(), updated_at = now()
+              published_at = now(), last_swept_at = now(), updated_at = now()
         where slug = $1
         returning ${ROOM_COLUMNS}`,
       [room.slug, placements],
@@ -160,8 +203,8 @@ export async function personalRoomFor(memberId: string): Promise<RoomRow> {
     let row: RoomDbRow | undefined
     for (let attempt = 0; attempt < 10 && !row; attempt++) {
       const inserted = await client.query<RoomDbRow>(
-        `insert into rooms (slug, theme, kind, owner_member_id, draft, published, published_at)
-         values ($1, 'cozy', 'personal', $2, $3::jsonb, $3::jsonb, now())
+        `insert into rooms (slug, theme, kind, owner_member_id, draft, published, published_at, last_swept_at)
+         values ($1, 'cozy', 'personal', $2, $3::jsonb, $3::jsonb, now(), now())
          on conflict (slug) do nothing
          returning ${ROOM_COLUMNS}`,
         [roomSlug(), memberId, placements],
@@ -239,9 +282,15 @@ export async function saveDraft(
   const ownership = await ownershipFor(room)
   const result = validatePlacements(sizedTheme(theme, ownership.width), parsed, ownership)
   if (!result.ok) return result
-  // Junk only goes once it has been paid for.
+  // Big damage only goes once it has been paid for; everyday junk and the broom's dust are free.
   const kept = new Set(parsed.map((placement) => placement.id))
-  const unpaid = room.draft.find((placement) => placement.kind === 'mess' && !kept.has(placement.id) && !ownership.cleaned(placement.id))
+  const unpaid = room.draft.find(
+    (placement) =>
+      placement.kind === 'mess' &&
+      isRepair(placement.ref) &&
+      !kept.has(placement.id) &&
+      !ownership.cleaned(placement.id),
+  )
   if (unpaid) return { ok: false, reason: 'not_cleaned', id: unpaid.id }
 
   const row = await queryOne<{ draftVersion: number }>(
@@ -302,6 +351,8 @@ export interface RoomPageView {
   open: boolean
   /** The room's length; a personal room grows from the closet as it is knocked through. */
   width: number
+  /** Dust and cobwebs drawn over the room; free to sweep, and never part of the saved arrangement. */
+  dust: DustSpot[]
 }
 
 /**
@@ -322,8 +373,9 @@ export async function roomPageView(
     display_name: string | null
     name_seed: number | null
     sizes: string[] | null
+    lastSweptAt: Date | null
   }>(
-    `select r.slug, r.theme, r.published,
+    `select r.slug, r.theme, r.published, r.last_swept_at as "lastSweptAt",
             (r.kind = 'shared'
               or ($2::uuid is not null and r.owner_member_id = $2::uuid)
               or r.visibility = 'open') as "canView",
@@ -339,14 +391,17 @@ export async function roomPageView(
     [slug, access.memberId ?? null, access.isOwnerArtist === true],
   )
   if (!row) return null
+  const width = row.theme === 'cozy' ? roomSizeFor(row.sizes ?? []).width : FULL_ROOM_WIDTH
+  const saved = parsePlacements(row.published) ?? []
   return {
     slug: row.slug,
     theme: row.theme as ThemeId,
     canView: row.canView,
     canEdit: row.canEdit,
-    published: row.canView ? parsePlacements(row.published) ?? [] : [],
+    published: row.canView ? withoutFreeMesses(saved) : [],
     ownerName: row.canView && (row.display_name !== null || row.name_seed !== null) ? nameOf(row).name : null,
     open: row.open,
-    width: row.theme === 'cozy' ? roomSizeFor(row.sizes ?? []).width : FULL_ROOM_WIDTH,
+    width,
+    dust: row.canView && row.theme === 'cozy' ? dustSpotsFor(row.slug, saved, row.lastSweptAt, new Date(), width) : [],
   }
 }

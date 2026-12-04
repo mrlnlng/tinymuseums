@@ -1,0 +1,72 @@
+-- lua/room_broom.lua: the broom's pure geometry and words, held to the server's dust model
+-- (packages/core/src/rooms/work.ts) and the room's own mess rules (lua/room.lua).
+local B = require "lua.room_broom"
+local COZY = require "lua.cozy_spec"
+local Room = require "lua.room"
+
+test("the broom takes two or three rubs, alternating, and its six-spot cap is the server's", function()
+  eq(B.MAX_SPOTS, 6)
+  eq(B.rubs_for(1), 2)
+  eq(B.rubs_for(2), 3)
+  eq(B.rubs_for(3), 2)
+  eq(B.rubs_for(6), 3)
+  eq(B.spots_label(3), "3 spots left")
+  eq(B.spots_label(1), "1 spot left")
+  eq(B.spots_label(0), "All clean!")
+  eq(B.count({ {}, {}, {} }), 3)
+end)
+
+test("dust sinks like the room's own dust; cobwebs keep to the wall's top corners", function()
+  local dust = B.layout({ id = "dust-1", ref = "dust", zone = "floor", x = 4 }, 12)
+  ok(dust)
+  eq(dust.image, "prop-dust")
+  near(dust.w, COZY.messes.dust.width)
+  near(dust.x, 4)
+  near(dust.y - dust.h / 2, COZY.floorY - 0.35 * dust.h)
+
+  local web = B.layout({ id = "dust-2", ref = "cobweb", zone = "wall", x = 0.1 }, 12)
+  near(web.x, web.w / 2)
+  near(web.y + web.h / 2, Room.CEILING)
+  eq(web.flip, false)
+  local right = B.layout({ id = "dust-2", ref = "cobweb", zone = "wall", x = 11.9 }, 12)
+  near(right.x, 12 - right.w / 2)
+  eq(right.flip, true)
+end)
+
+test("a spot is clamped inside the room, and a wall thing uses the server's bottom edge", function()
+  local left = B.layout({ id = "dust-3", ref = "old-canvases", zone = "floor", x = -3 }, 12)
+  near(left.x, left.w / 2)
+  local wall = B.layout({ id = "dust-4", ref = "stain", zone = "wall", x = 5, y = 1.25 }, 12)
+  near(wall.y - wall.h / 2, 1.25)
+end)
+
+test("the broom leans by the door and its hit area is generous", function()
+  local box = B.broom_layout()
+  near(box.x, B.BROOM.x)
+  near(box.y - box.h / 2, COZY.floorY - 0.02, 1e-9)
+  ok(box.w > 0.5 and box.h > 1)
+  ok(B.hit(box, box.x + box.w / 2 + 0.1, box.y, 0.2))
+  ok(not B.hit(box, box.x + box.w / 2 + 0.4, box.y, 0.2))
+end)
+
+test("the broom glints only while there is dust, and a sweep makes it brighter", function()
+  eq(B.glint(0, false, false), 0)
+  local idle = B.glint(0, false, true)
+  local sweeping = B.glint(0.35, true, true)
+  ok(idle > 0 and idle < 1)
+  ok(sweeping > idle)
+end)
+
+test("the sparkle wave spreads out and fades", function()
+  local start = B.wave(0, { x = 4, y = 1 }, 12)
+  local end_wave = B.wave(B.WAVE_SECONDS, { x = 4, y = 1 }, 12)
+  eq(#start, 14)
+  ok(math.abs(start[1].x - 4) < 1.2)
+  ok(end_wave[1].alpha < 0.05)
+  ok(end_wave[1].x > start[1].x + 1)
+end)
+
+test("the cursor is the owner's broom, a data URI the page can use", function()
+  local css = B.cursor_css()
+  ok(css:match("^url%(data:image/png;base64,[A-Za-z0-9+/=]+%) 4 4, pointer$"))
+end)

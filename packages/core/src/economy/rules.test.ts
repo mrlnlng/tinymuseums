@@ -102,6 +102,17 @@ test('a guest note pays 5 once per local day', () => {
   })
 })
 
+test('sweeping pays 5 once per local day, from the server only', () => {
+  assert.deepEqual(at({ source: 'sweep', tzOffsetMinutes: 0 }), {
+    source: 'sweep',
+    claimKey: 'sweep:2026-11-01',
+    day: '2026-11-01',
+    requested: 5,
+    dailyCap: 5,
+  })
+  assert.equal(at({ source: 'sweep', tzOffsetMinutes: 840 })?.day, '2026-11-02')
+})
+
 test('malformed requests and unknown sources are invalid', () => {
   for (const request of [null, undefined, [], 'welcome', 7, {}, { source: 'bogus' }, { source: 7 }]) {
     assert.equal(at(request), null)

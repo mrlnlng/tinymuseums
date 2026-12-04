@@ -11,11 +11,13 @@ import {
   restartInCloset,
   saveDraft,
   setOpen,
+  sweepRoom,
 } from '../src/domain/rooms.ts'
 import { signUp } from '../src/domain/members.ts'
 import { STARTER_PROPS } from '../src/economy/catalog.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
 import type { Placement } from '../src/rooms/placements.ts'
+import { isFreeMess, withoutFreeMesses } from '../src/rooms/work.ts'
 
 after(() => closePool())
 
@@ -72,11 +74,12 @@ test('a personal room is created once, grants the starter props, and starts arra
   assert.equal(first.kind, 'personal')
   assert.equal(first.ownerMemberId, memberId)
   assert.equal(first.visibility, 'private')
-  assert.equal(first.draft.length, 16)
-  assert.equal(first.draft.filter((placement) => placement.kind === 'mess').length, 10)
+  assert.equal(first.draft.length, 13)
+  assert.equal(first.draft.filter((placement) => placement.kind === 'mess').length, 7)
   assert.deepEqual(second.draft, first.draft)
   assert.deepEqual(first.published, first.draft)
   assert.ok(first.publishedAt)
+  assert.ok(first.lastSweptAt)
 
   const items = await query<{ item_id: string; price: number }>(
     `select item_id, price from wallet_items where member_id = $1 order by item_id`,
@@ -121,27 +124,64 @@ test('starting over puts a full-size room back to a new closet and keeps what th
 
   const reset = await restartInCloset(owner)
   assert.equal(reset.slug, room.slug)
-  assert.equal(reset.draft.filter((placement) => placement.kind === 'mess').length, 10)
+  assert.equal(reset.draft.filter((placement) => placement.kind === 'mess').length, 7)
   assert.deepEqual(reset.published, reset.draft)
-  assert.equal((await roomPageView(room.slug, { memberId: owner }))?.width, 6)
+  assert.equal((await roomPageView(room.slug, { memberId: owner }))?.width, 12)
   const owned = await query<{ item_id: string }>(`select item_id from wallet_items where member_id = $1`, [owner])
   assert.ok(owned.some((row) => row.item_id === 'prop:mirror'))
   assert.deepEqual(owned.filter((row) => row.item_id.startsWith('room:')).map((row) => row.item_id), ['room:closet'])
 })
 
-test('junk only leaves a saved draft once it has been paid for', async () => {
+test('everyday junk goes free; big damage still has to be paid for', async () => {
   const owner = await member()
   const room = await personalRoomFor(owner)
   const actor = { memberId: owner, isOwnerArtist: false }
-  const withoutStain = room.draft.filter((placement) => placement.id !== 'mess-stain')
+  const withoutFree = room.draft.filter((placement) => !(placement.kind === 'mess' && isFreeMess(placement.ref)))
 
+  assert.deepEqual(await saveDraft(room.slug, withoutFree, actor), { ok: true, version: room.draftVersion + 1 })
+  // Gone from the saved draft, the free junk stays gone without paying again.
+  assert.equal((await saveDraft(room.slug, withoutFree, actor)).ok, true)
+  const withoutStain = withoutFree.filter((placement) => placement.id !== 'mess-stain')
   assert.deepEqual(await saveDraft(room.slug, withoutStain, actor), { ok: false, reason: 'not_cleaned', id: 'mess-stain' })
   await query(`insert into wallet_items (member_id, item_id, price) values ($1, 'clean:mess-stain', 15)`, [owner])
   assert.equal((await saveDraft(room.slug, withoutStain, actor)).ok, true)
-  // Gone from the saved draft, it stays gone without paying again; other junk still needs paying for.
-  assert.equal((await saveDraft(room.slug, withoutStain, actor)).ok, true)
-  const withoutDust = withoutStain.filter((placement) => placement.id !== 'mess-dust')
-  assert.deepEqual(await saveDraft(room.slug, withoutDust, actor), { ok: false, reason: 'not_cleaned', id: 'mess-dust' })
+})
+
+test('an old room shows its free junk as dust; the broom sweeps it and records the sweep', async () => {
+  const owner = await member()
+  const room = await personalRoomFor(owner)
+  const actor = { memberId: owner, isOwnerArtist: false }
+
+  const before = await roomPageView(room.slug, { memberId: owner })
+  assert.ok(before)
+  assert.deepEqual(before.dust.map((spot) => spot.id), ['legacy-mess-canvases', 'legacy-mess-paint'])
+  assert.ok(!before.published.some((placement) => placement.id === 'mess-canvases'))
+  assert.ok(before.published.some((placement) => placement.id === 'mess-stain'))
+
+  const swept = await sweepRoom(room.slug, ['legacy-mess-canvases', 'legacy-mess-paint'], actor)
+  assert.deepEqual(swept.ok && swept.swept, ['legacy-mess-canvases', 'legacy-mess-paint'])
+  const after = await getRoom(room.slug)
+  assert.ok(after)
+  assert.ok(!after.draft.some((placement) => placement.id === 'mess-canvases'))
+  assert.ok(!after.published.some((placement) => placement.id === 'mess-paint'))
+  assert.ok(after.draft.some((placement) => placement.id === 'mess-stain'))
+  assert.ok(after.lastSweptAt)
+
+  const clean = await roomPageView(room.slug, { memberId: owner })
+  assert.deepEqual(clean?.dust, [])
+  // A grown spot has an id the route accepts; a paid repair id does not sweep anything.
+  assert.equal((await sweepRoom(room.slug, ['dust-1'], actor)).ok, true)
+  assert.equal((await sweepRoom(room.slug, ['mess-stain'], actor)).ok, false)
+})
+
+test('only the owner may sweep a room', async () => {
+  const owner = await member()
+  const stranger = await member()
+  const room = await personalRoomFor(owner)
+  assert.deepEqual(await sweepRoom(room.slug, ['legacy-mess-canvases'], { memberId: stranger }), {
+    ok: false,
+    reason: 'forbidden',
+  })
 })
 
 test('starting over refunds paid cleaning and knocked-through walls', async () => {
@@ -276,7 +316,8 @@ test('a room page view decides access by the Open sign without handing out the o
   assert.ok(mine)
   assert.equal(mine.canView, true)
   assert.equal(mine.canEdit, true)
-  assert.deepEqual(mine.published, room.published)
+  assert.deepEqual(mine.published, withoutFreeMesses(room.published))
+  assert.deepEqual(mine.dust.map((spot) => spot.id), ['legacy-mess-canvases', 'legacy-mess-paint'])
   assert.equal(mine.open, true)
   assert.ok(!('ownerMemberId' in mine))
 

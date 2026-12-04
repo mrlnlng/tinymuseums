@@ -49,6 +49,7 @@ export async function GET(request: Request) {
     open: view.open,
     canEdit: view.canEdit,
     width: view.width,
+    dust: view.dust,
   }
   return json(body)
 }

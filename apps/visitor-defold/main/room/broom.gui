@@ -1,0 +1,20 @@
+script: "/main/room/broom.gui_script"
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+textures {
+  name: "room"
+  texture: "/main/room/room.atlas"
+}
+material: "/main/materials/gui_over.material"
+materials {
+  name: "over_text"
+  material: "/main/materials/gui_over_text.material"
+}
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 32

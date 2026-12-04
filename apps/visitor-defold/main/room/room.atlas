@@ -5,6 +5,15 @@ images {
   image: "/assets/room/baseboard-tall.png"
 }
 images {
+  image: "/assets/room/broom.png"
+}
+images {
+  image: "/assets/room/broom-chip.png"
+}
+images {
+  image: "/assets/room/broom-spark.png"
+}
+images {
   image: "/assets/room/ceiling.png"
 }
 images {

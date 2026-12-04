@@ -189,13 +189,18 @@ test("studio_upload: cancel, remove and the hit routing keep one state model", f
 end)
 
 test("studio_upload: the HTML5 picker hashes the File and the PUT reports progress", function()
-  local place = Upload.place_js({ x = 300, y = 120, w = 600, h = 128 }, { x = 1000, y = 200, w = 160, h = 200 })
+  local place = Upload.place_js({ x = 300, y = 120, w = 600, h = 128 })
   ok(place:find("type='file'", 1, true), "a real file input")
   ok(place:find(Upload.ACCEPT, 1, true), "the accepted image types")
   ok(place:find("crypto.subtle.digest('SHA-256'", 1, true), "SHA-256 in the page")
   ok(place:find("arrayBuffer", 1, true), "the File's bytes")
   ok(place:find("tm-studio-upload-file", 1, true), "the input id")
-  ok(place:find("tm-studio-upload-preview", 1, true), "the preview image")
+  ok(place:find("toDataURL('image/jpeg'", 1, true), "the page hands the picture over as a small JPEG")
+  ok(place:find("/Math.max(w,h,1)", 1, true) and place:find(tostring(Upload.PREVIEW_MAX), 1, true), "scaled to PREVIEW_MAX")
+  ok(not place:find("<img", 1, true) and not place:find("createElement('img')", 1, true), "no page image over the canvas")
+  ok(Upload.thumb_js():find("__tmUploadThumb=null", 1, true), "the JPEG is taken once")
+  ok(Upload.reset_js():find("__tmUploadThumb=null", 1, true), "a reset drops it")
+  ok(Upload.pick_js():find("tm-studio-upload-file", 1, true) and Upload.pick_js():find(".click()", 1, true), "the keyboard opens the chooser")
   ok(place:find("opacity:0", 1, true), "the input is invisible over the drop card")
   ok(place:find("300.00", 1, true), "the drop box position is passed through")
 
@@ -225,6 +230,7 @@ test("studio_upload: desktop shows the picker, form, preview, checks and progres
   local empty = Studio.layout({ view = "upload", section = "paintings", upload = state() }, 1366, 768, measure)
   ok(texts(empty):find("Choose the painting", 1, true), "the empty picker")
   ok(texts(empty):find("JPEG, PNG, WebP, AVIF or TIFF", 1, true), "the file hint")
+  eq(#empty.content.images, 0, "nothing to draw before a file is chosen")
   ok(body:find("What visitors see", 1, true), "preview")
   ok(body:find("Ready to upload?", 1, true), "checks")
   ok(body:find("Has an image", 1, true))
@@ -244,6 +250,10 @@ test("studio_upload: desktop shows the picker, form, preview, checks and progres
   eq(L.content.fields.description.tag, "textarea")
   ok(L.content.file_box and L.content.file_box.w > 0, "the input overlay rect")
   ok(L.content.preview_box and L.content.preview_box.w > 0, "the preview image rect")
+  -- The chosen picture is drawn by the game over the drop card's thumb and the preview frame.
+  eq(#L.content.images, 2)
+  for _, im in ipairs(L.content.images) do eq(im.id, Upload.PREVIEW_ID); ok(im.r.w > 0 and im.r.h > 0) end
+  eq(L.content.images[2].r.x, L.content.preview_box.x)
 
   -- The progress line and bar.
   s.phase, s.busy, s.loaded, s.total, s.progress = "uploading", true, 5, 10, 0.5
@@ -300,4 +310,14 @@ test("studio_upload: the shell dispatches the upload view under Paintings and ke
   local upload_hit
   for _, h in ipairs(library.content.hits) do if h.id == "upload" then upload_hit = h end end
   ok(upload_hit, "the library's Upload new row is a live hit")
+end)
+
+test("SA-16: the upload form has a complete, stable Tab order with labelled fields", function()
+  local Focus = require "lua.studio_focus"
+  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
+    for _, s in ipairs({ state(), ready_state() }) do
+      local L = Studio.layout({ view = "upload", section = "paintings", upload = s }, size[1], size[2], measure)
+      eq(table.concat(Focus.audit(L, "upload"), "; "), "", "upload " .. size[1])
+    end
+  end
 end)

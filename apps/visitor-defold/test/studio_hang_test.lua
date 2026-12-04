@@ -212,3 +212,18 @@ test("hang: the Studio shell registers the Hang section's view", function()
   ok(L.content.hits ~= nil)
   ok(#L.content.hits > 0)
 end)
+
+test("SA-16: the Hang board has a complete, stable Tab order", function()
+  local Focus = require "lua.studio_focus"
+  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
+    for _, sel in ipairs({ false, true }) do
+      local board = H.from(body())
+      local hs = { board = board }
+      local t = board.tray[1]
+      if sel then hs.selected = type(t) == "table" and t.id or t end
+      local L = Studio.layout({ view = "hang", section = "hang", hang = hs }, size[1], size[2], measure)
+      eq(table.concat(Focus.audit(L, "hang"), "; "), "", "hang " .. size[1])
+      for _, e in ipairs(Focus.order(L, "hang")) do ok(e.hit.id ~= "hang_noop", "a bare drop slot is not a stop") end
+    end
+  end
+end)

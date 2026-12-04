@@ -160,6 +160,15 @@ end
 
 function M.clear() focus = nil; sync() end
 
+-- Puts the focus on an owner's stop by id (a page field handing Tab back to the canvas); nil when the
+-- owner has no such stop.
+function M.focus(owner, id)
+  focus = { owner = tostring(owner), id = id }
+  if not M.focused() then focus = nil end
+  sync()
+  return M.focused()
+end
+
 -- Once a frame, by each owner of stops: true when Enter was pressed on this owner's focused stop since
 -- the last call (the page kept it from the engine, so on_input never sees it on html5). A press
 -- anywhere since then drops the focus instead, as a click does on the web; the second result says so.

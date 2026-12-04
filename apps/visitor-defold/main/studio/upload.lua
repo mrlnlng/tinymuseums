@@ -4,6 +4,7 @@
 -- part that touches Defold and the page. main/studio/studio.gui_script calls open/place/update/act.
 local Upload = require "lua.studio_upload"
 local TextInput = require "lua.text_input"
+local Photo = require "lua.pondphoto"
 
 local M = {}
 
@@ -28,6 +29,29 @@ local function signed_out(self, status)
     self.view, self.overview, self.upload = "forbidden", nil, Upload.new()
   end
   dirty(self)
+end
+
+-- The chosen picture's texture (studio.gui_script's paint_thumbs draws self.thumbs over the layout's
+-- `images`): the page decodes the File and hands a small JPEG over, as base64, which Defold can load.
+local function drop_preview(self)
+  local t = self.thumbs and self.thumbs[Upload.PREVIEW_ID]
+  if self.thumbs then self.thumbs[Upload.PREVIEW_ID] = nil end
+  if type(t) == "table" then pcall(gui.delete_texture, t.name) end
+  dirty(self)
+end
+
+local function load_preview(self, data)
+  local bytes = Photo.base64_decode(data)
+  if not bytes or not self.thumbs then return end
+  local ok, im = pcall(image.load, bytes)
+  if not ok or not im then return end
+  drop_preview(self)
+  self.preview_n = (self.preview_n or 0) + 1
+  local name = "sa07-preview-" .. self.preview_n
+  local kind = #im.buffer == im.width * im.height * 4 and "rgba" or "rgb"
+  if gui.new_texture(name, im.width, im.height, kind, im.buffer, false) then
+    self.thumbs[Upload.PREVIEW_ID] = { name = name, w = im.width, h = im.height }
+  end
 end
 
 local function read_form(self)
@@ -108,7 +132,7 @@ function M.open(self)
   self.report_error = nil
   self.upload = Upload.new()
   self.upload_reset, self.upload_reset_fields = true, true
-  dirty(self)
+  drop_preview(self)
 end
 
 -- Leaving the view also drops the page's File and aborts a PUT in flight.
@@ -121,10 +145,11 @@ function M.hide(self)
   end
   html5.run(Upload.reset_js())
   self.upload_reset = true
+  drop_preview(self)
 end
 
--- The page overlay: the invisible <input type=file> over the drop card, the chosen image over the
--- preview's art rect, and the four real form fields over the canvas boxes. Runs on every rebuild
+-- The page overlay: the invisible <input type=file> over the drop card and the four real form fields
+-- over the canvas boxes. Runs on every rebuild
 -- so scrolling and resizing keep everything aligned; only the first call seeds the field values.
 function M.place(self)
   if not html5 then return end
@@ -155,7 +180,7 @@ function M.place(self)
     self.upload_reset = false
     self.upload_reset_fields = true
   end
-  html5.run(Upload.place_js(dom_css(content.file_box), content.preview_box and dom_css(content.preview_box) or nil))
+  html5.run(Upload.place_js(dom_css(content.file_box)))
   local specs = {}
   for _, fd in ipairs(Upload.FIELDS) do
     local b = content.fields and content.fields[fd.id]
@@ -194,6 +219,10 @@ function M.update(self, dt)
   self.upload_poll_at = (self.upload_poll_at or 0) - dt
   if self.upload_poll_at > 0 then return end
   self.upload_poll_at = 0.15
+  if self.upload.file and self.thumbs and not self.thumbs[Upload.PREVIEW_ID] then
+    local data = html5.run(Upload.thumb_js())
+    if data ~= "" then load_preview(self, data) end
+  end
   local ok, info = pcall(json.decode, html5.run(Upload.read_js()) or "")
   if not ok or type(info) ~= "table" then return end
   local phase = info.phase
@@ -203,6 +232,7 @@ function M.update(self, dt)
 
   if phase == "reading" and self.upload.phase ~= "reading" and self.upload.phase ~= "presigning" then
     self.upload.phase, self.upload.busy = "reading", false
+    drop_preview(self)
     dirty(self)
   elseif phase == "ready" and (self.upload.phase == "reading" or self.upload.phase == "idle") then
     Upload.file_ready(self.upload, info)
@@ -239,7 +269,7 @@ function M.act(self, h)
     self.view, self.section = "paintings", "paintings"
     self.upload = Upload.new()
     self.upload_reset, self.upload_reset_fields = true, true
-    dirty(self)
+    drop_preview(self)
   elseif action == "start" then
     start(self)
   elseif action == "cancel" then
@@ -255,8 +285,11 @@ function M.act(self, h)
     if html5 then html5.run(Upload.reset_js()) end
     Upload.remove_file(self.upload)
     self.upload.seen = ""
+    drop_preview(self)
     dirty(self)
   elseif action == "pick" then
+    -- A press lands on the page's file input itself; Enter or Space on the focused card opens it here.
+    if html5 and h.key then html5.run(Upload.pick_js()) end
     if not html5 then
       self.upload.notice, self.upload.notice_bad = Upload.NATIVE_HINT, false
       dirty(self)

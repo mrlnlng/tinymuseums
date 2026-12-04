@@ -187,3 +187,14 @@ test("the shell dispatches section guestboard to this layout", function()
   ok(texts(L):find("Guest board", 1, true), "the section heading")
   eq(find_hit(L, "section", "guestboard").data, "guestboard")
 end)
+
+test("SA-16: the guest board has a complete, stable Tab order", function()
+  local Focus = require "lua.studio_focus"
+  local g = Guestboard.new()
+  local notes = {}
+  for i = 1, 5 do notes[i] = note(i) end
+  Guestboard.received(g, 200, { notes = notes, nextCursor = "cursor-2" })
+  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
+    eq(table.concat(Focus.audit(Studio.layout(view({ guestboard = g }), size[1], size[2], measure), "guestboard"), "; "), "", "guestboard " .. size[1])
+  end
+end)

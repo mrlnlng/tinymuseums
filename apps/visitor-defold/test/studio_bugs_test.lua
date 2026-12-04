@@ -251,3 +251,10 @@ test("bugs: the details test command expands the first report only", function()
   eq(host.bugs.expanded.b2, nil)
   eq(Bugs.command(host, "publish"), false)
 end)
+
+test("SA-16: the bug reports have a complete, stable Tab order", function()
+  local Focus = require "lua.studio_focus"
+  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
+    eq(table.concat(Focus.audit(Studio.layout(view(), size[1], size[2], measure), "bugs"), "; "), "", "bugs " .. size[1])
+  end
+end)

@@ -13,6 +13,9 @@ M.GROUP = "tm-studio-upload"
 M.MAX_BYTES = 25 * 1024 * 1024
 M.MAX_EDGE = 1200
 M.ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/tiff"
+M.PREVIEW_ID = "upload-preview"
+-- The longest side of the preview texture the page hands over (the preview frame is ~210 CSS px).
+M.PREVIEW_MAX = 480
 M.HINT = "JPEG, PNG, WebP, AVIF or TIFF, at least 1200px on the long edge, up to 25MB."
 M.SAVE_OK = "Uploaded. The museum is making its copies; it can hang in a minute or two."
 M.NATIVE_HINT = "The file picker needs the browser: open the game at /museum/studio."
@@ -272,8 +275,8 @@ function M.act(state, hit)
   return nil
 end
 
--- The page's document element: one <input type=file> over the drop card and an <img> over the
--- preview's art rect. `box`/`preview` are CSS px inside the canvas (the GUI converts them).
+-- The page's document element: one <input type=file> over the drop card. `box` is CSS px inside the
+-- canvas. The chosen picture is not a page element: the game draws it (thumb_js, `images`).
 local function q(s) return (string.format("%q", tostring(s)):gsub("\\\n", "\\n")) end
 
 local function box_js(r)
@@ -284,7 +287,7 @@ end
 
 -- Creates the picker once, then repositions it on every scroll/resize. Choosing a file starts the
 -- SHA-256 immediately; window.__tmUpload is the state the Studio polls.
-function M.place_js(box, preview)
+function M.place_js(box)
   local out = {
     "(function(){",
     "function at(e,b){var c=document.getElementById('canvas').getBoundingClientRect();",
@@ -298,11 +301,14 @@ function M.place_js(box, preview)
     "var file=e.files&&e.files[0];if(!file){return}",
     "window.__tmUploadFile=file;window.__tmUploadDigest=null;",
     "window.__tmUpload={phase:'reading',name:file.name,type:file.type,size:file.size,loaded:0,total:file.size};",
-    "var url=URL.createObjectURL(file);var img=document.getElementById('tm-studio-upload-preview');",
-    "if(img){img.src=url;img.style.display='block'}",
+    "var url=URL.createObjectURL(file);window.__tmUploadThumb=null;",
+    -- The browser decodes every accepted type; a small JPEG of it is what the game can load as a texture.
     "var dims=new Promise(function(resolve){var probe=new Image();",
-    "probe.onload=function(){resolve({width:probe.naturalWidth,height:probe.naturalHeight})};",
-    "probe.onerror=function(){resolve({})};probe.src=url});",
+    "probe.onload=function(){var w=probe.naturalWidth,h=probe.naturalHeight,k=Math.min(1,", tostring(M.PREVIEW_MAX), "/Math.max(w,h,1));",
+    "try{var c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));",
+    "c.getContext('2d').drawImage(probe,0,0,c.width,c.height);if(window.__tmUploadFile===file)window.__tmUploadThumb=c.toDataURL('image/jpeg',0.85)}catch(x){}",
+    "URL.revokeObjectURL(url);resolve({width:w,height:h})};",
+    "probe.onerror=function(){URL.revokeObjectURL(url);resolve({})};probe.src=url});",
     "Promise.all([file.arrayBuffer(),dims]).then(function(rs){return crypto.subtle.digest('SHA-256',rs[0]).then(function(d){",
     "var h='',a=new Uint8Array(d);for(var i=0;i<a.length;i++){h+=('0'+a[i].toString(16)).slice(-2)}",
     "var p=rs[1]||{};window.__tmUploadDigest=h;",
@@ -311,14 +317,18 @@ function M.place_js(box, preview)
     "});document.body.appendChild(e);return e}",
     "var e=make();e.style.display='block';at(e,", box_js(box), ");",
   }
-  if preview then
-    out[#out + 1] = ("(function(){var img=document.getElementById('tm-studio-upload-preview');"):format()
-    out[#out + 1] = "if(!img){img=document.createElement('img');img.id='tm-studio-upload-preview';img.alt='';"
-    out[#out + 1] = "img.style.cssText='position:fixed;object-fit:contain;pointer-events:none;z-index:9;margin:0;padding:0;border:0;';document.body.appendChild(img)}"
-    out[#out + 1] = ("at(img," .. box_js(preview) .. ");img.style.display=window.__tmUploadFile?'block':'none';})();")
-  end
   out[#out + 1] = "})()"
   return table.concat(out)
+end
+
+-- The chosen picture as a base64 JPEG (data: URL), taken once; "" until the page has made it.
+function M.thumb_js()
+  return "(function(){var t=window.__tmUploadThumb||'';window.__tmUploadThumb=null;return t})()"
+end
+
+-- Enter or Space on the focused drop card opens the browser's file chooser, as the web's button does.
+function M.pick_js()
+  return "(function(){var e=document.getElementById('tm-studio-upload-file');if(e)e.click()})()"
 end
 
 -- The polled page state as JSON, or the empty string when nothing was chosen.
@@ -352,11 +362,11 @@ end
 
 -- Puts the picker and preview away and forgets the chosen File. Called when the view closes.
 function M.reset_js()
-  return "(function(){if(window.__tmUploadXhr){try{window.__tmUploadXhr.abort()}catch(e){}window.__tmUploadXhr=null}window.__tmUploadFile=null;window.__tmUploadDigest=null;window.__tmUpload=null;var e=document.getElementById('tm-studio-upload-file');if(e){e.value='';e.style.display='none'}var i=document.getElementById('tm-studio-upload-preview');if(i){i.style.display='none';i.removeAttribute('src')}})()"
+  return "(function(){if(window.__tmUploadXhr){try{window.__tmUploadXhr.abort()}catch(e){}window.__tmUploadXhr=null}window.__tmUploadFile=null;window.__tmUploadDigest=null;window.__tmUpload=null;window.__tmUploadThumb=null;var e=document.getElementById('tm-studio-upload-file');if(e){e.value='';e.style.display='none'}})()"
 end
 
 function M.hide_js()
-  return "(function(){var e=document.getElementById('tm-studio-upload-file');if(e)e.style.display='none';var i=document.getElementById('tm-studio-upload-preview');if(i)i.style.display='none'})()"
+  return "(function(){var e=document.getElementById('tm-studio-upload-file');if(e)e.style.display='none'})()"
 end
 
 -- Layout ----------------------------------------------------------------------------------------------
@@ -591,7 +601,7 @@ function M.layout(view, W, H, measure, clip, theme)
 
   local drop_end
   local drop = { x = x0, y = y, w = left_w }
-  drop_card(state, drop.x, drop.y, drop.w, measure, ops, hits)
+  local _, thumb_box = drop_card(state, drop.x, drop.y, drop.w, measure, ops, hits)
   drop.h = 128
   file_box = { x = drop.x, y = drop.y, w = drop.w, h = drop.h }
   drop_end = drop.y + drop.h + 16
@@ -670,7 +680,13 @@ function M.layout(view, W, H, measure, clip, theme)
   end
   local content_end = math.max(form_end, preview_end) + 24
   for _, op in ipairs(ops) do op.layer = op.layer or "scroll" end
-  return { ops = ops, hits = hits, clip = clip, fields = fields, file_box = file_box, preview_box = preview_box, content = content_end }
+  -- The chosen picture, drawn by the GUI over the drop card's thumb and the preview frame once loaded.
+  local images = {}
+  if state.file then
+    images[1] = { id = M.PREVIEW_ID, r = thumb_box }
+    images[2] = { id = M.PREVIEW_ID, r = preview_box }
+  end
+  return { ops = ops, hits = hits, clip = clip, fields = fields, file_box = file_box, preview_box = preview_box, images = images, content = content_end }
 end
 
 return M

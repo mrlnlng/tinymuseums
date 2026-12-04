@@ -179,3 +179,10 @@ test("studio_performance: loading and failure panels keep the ranges and offer a
   ok(texts(failed):find("Could not read the performance report.", 1, true))
   eq(find_hit(failed, "report_retry") ~= nil, true)
 end)
+
+test("SA-16: the performance report has a complete, stable Tab order", function()
+  local Focus = require "lua.studio_focus"
+  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
+    eq(table.concat(Focus.audit(Studio.layout(view(), size[1], size[2], measure), "performance"), "; "), "", "performance " .. size[1])
+  end
+end)

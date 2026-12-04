@@ -34,4 +34,8 @@ instances {
   id: "plaque"
   prototype: "/main/atelier/plaque.go"
 }
+instances {
+  id: "npctalk"
+  prototype: "/main/gui/npctalk.go"
+}
 scale_along_z: 0

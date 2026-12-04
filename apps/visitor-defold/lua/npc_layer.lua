@@ -119,6 +119,7 @@ end
 -- Returns the NPCs to draw: { id, x, facing, sheet = "walk"|"idle", cel, emote }.
 function M:update(f)
   local now, info, player_x, guides = f.now, f.info, f.player_x, f.guides or {}
+  local talk = f.talk
   local hall = self.room == "hall"
   local shown = {}
   for _, s in ipairs(Schedule.residents_at(f.clock, { room = self.room, info = info })) do
@@ -161,15 +162,22 @@ function M:update(f)
   for i = 1, resident_limit do
     local s = shown[i]
     local v = view_of(self.residents, s.id)
-    local near = math.abs(player_x - s.x) <= PLAYER_FOCUS
+    if s.id == talk then
+      -- Talking holds a resident where the visitor found them, turned to the visitor.
+      if v.last_x then s.x = v.last_x end
+      s.walk, s.emote, s.meetingWith = nil, nil, nil
+      s.facing = player_x > s.x and 1 or -1
+    end
+    local near = s.id ~= talk and math.abs(player_x - s.x) <= PLAYER_FOCUS
     if near and not v.was_near and not s.walk and not s.meetingWith and now >= v.wave_ready then
       v.wave_until, v.wave_ready = now + WAVE_MS, now + WAVE_COOLDOWN_MS
     end
     v.was_near = near
     local facing = s.facing
     if s.walk and math.abs(s.walk.to.x - s.walk.from.x) > 1e-6 then facing = s.walk.to.x > s.walk.from.x and 1 or -1 end
-    local waving = now < v.wave_until
-    if waving and player_x ~= s.x then facing = player_x > s.x and 1 or -1 end
+    local waving = s.id ~= talk and now < v.wave_until
+    if s.id == talk then facing = player_x > s.x and 1 or -1
+    elseif waving and player_x ~= s.x then facing = player_x > s.x and 1 or -1 end
     v.last_x, v.last_facing = s.x, facing
     local d = info.ground and (s.d or 0) or 0
     local place = info.ground and info.ground.place(d) or FLAT
@@ -205,14 +213,22 @@ function M:update(f)
   for _, view in ipairs(self.wanderers) do
     local w = view.wanderer
     if w.mode ~= "gone" then
-      local others = {}
-      for _, o in ipairs(self.wanderers) do
-        if o ~= view and o.wanderer.mode ~= "gone" then
-          others[#others + 1] = { id = o.wanderer.id, x = o.wanderer.x, canMeet = Wander.wants_to_meet(o.wanderer), stopX = o.wanderer.stopX }
+      if w.id == talk then
+        -- The face being talked to stops, drops any walk or greeting, and stays put.
+        if w.mode == "walk" or w.mode == "leave" or w.mode == "greet" or w.mode == "meet" then
+          w.mode, w.walk, w.walkRoute, w.walkTime, w.stopX, w.partner = "idle", nil, {}, 0, nil, nil
         end
+        if player_x ~= w.x then w.facing = player_x > w.x and 1 or -1 end
+      else
+        local others = {}
+        for _, o in ipairs(self.wanderers) do
+          if o ~= view and o.wanderer.mode ~= "gone" then
+            others[#others + 1] = { id = o.wanderer.id, x = o.wanderer.x, canMeet = Wander.wants_to_meet(o.wanderer), stopX = o.wanderer.stopX }
+          end
+        end
+        for _, n in ipairs(neighbours) do others[#others + 1] = n end
+        Wander.step(w, f.dt, { info = info, playerX = player_x, others = others, speed = Cast.NPC_WALK_SPEED, rand = self.rand, stay = hall })
       end
-      for _, n in ipairs(neighbours) do others[#others + 1] = n end
-      Wander.step(w, f.dt, { info = info, playerX = player_x, others = others, speed = Cast.NPC_WALK_SPEED, rand = self.rand, stay = hall })
     end
   end
 
@@ -220,10 +236,10 @@ function M:update(f)
   local paired = {}
   for i = 1, #self.wanderers do
     local a = self.wanderers[i].wanderer
-    if not paired[a.id] and a.mode ~= "gone" and Wander.wants_to_meet(a) then
+    if not paired[a.id] and a.id ~= talk and a.mode ~= "gone" and Wander.wants_to_meet(a) then
       for j = i + 1, #self.wanderers do
         local b = self.wanderers[j].wanderer
-        if not paired[b.id] and b.mode ~= "gone" and Wander.wants_to_meet(b) and math.abs(a.x - b.x) <= MEET_DISTANCE then
+        if not paired[b.id] and b.id ~= talk and b.mode ~= "gone" and Wander.wants_to_meet(b) and math.abs(a.x - b.x) <= MEET_DISTANCE then
           Wander.start_meeting(a, b, self.rand)
           paired[a.id], paired[b.id] = true, true
           break
@@ -237,15 +253,16 @@ function M:update(f)
     local w = view.wanderer
     local gone = w.mode == "gone"
     if (not gone and i <= wanderer_limit) or (gone and view.fading) then
-      local walk = (w.mode == "walk" or w.mode == "leave") and w.walk or nil
-      local facing = w.facing
+      local frozen = w.id == talk
+      local walk = not frozen and (w.mode == "walk" or w.mode == "leave") and w.walk or nil
+      local facing = frozen and (player_x > w.x and 1 or -1) or w.facing
       if walk and math.abs(walk.to.x - walk.from.x) > 1e-6 then facing = walk.to.x > walk.from.x and 1 or -1 end
       local d = info.ground and (w.d or 0) or 0
       local place = info.ground and info.ground.place(d) or FLAT
       local scale = place.scale or 1
       local sheet, cel = M.cel(view, walk, now, gone and true or f.still, scale)
       if not gone then view.last_x, view.last_facing = w.x, facing end
-      out[#out + 1] = { id = w.id, x = w.x, facing = facing, sheet = sheet, cel = cel, emote = w.emote,
+      out[#out + 1] = { id = w.id, x = w.x, facing = facing, sheet = sheet, cel = cel, emote = frozen and nil or w.emote,
         d = d, scale = scale, lift = place.lift or 0, front = info.ground and d < (f.player_d or 0) or nil,
         opacity = gone and view.opacity or fade_in(view, now, hall) }
     end

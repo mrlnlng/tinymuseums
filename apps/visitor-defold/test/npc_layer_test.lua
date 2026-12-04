@@ -57,3 +57,22 @@ test("npc layer: a side room fades a face in over 250 ms; the hall draws it at o
   local hout = hall:update({ dt = 1 / 4, now = 0, clock = clock, info = hall_info(), player_x = 2 })
   for _, d in ipairs(hout) do eq(d.opacity, 1) end
 end)
+
+test("npc layer: a talked-to face stops walking and turns to the player", function()
+  local seq = 0
+  local layer = Layer.new("hall", function() seq = (seq * 9301 + 49297) % 233280; return seq / 233280 end)
+  local info = hall_info()
+  local clock = 1795000000000
+  local first = layer:update({ dt = 0.1, now = 0, clock = clock, info = info, player_x = 20 })
+  local id = first[1].id
+  local x = first[1].x
+  for i = 1, 30 do
+    local out = layer:update({ dt = 0.1, now = i * 100, clock = clock + i * 100, info = info, player_x = -20, talk = id })
+    local found
+    for _, d in ipairs(out) do if d.id == id then found = d end end
+    ok(found, id .. " kept drawing while talking")
+    near(found.x, x, 1e-9, id .. " stayed put while talking")
+    eq(found.facing, -1, id .. " faces the visitor on its left")
+    eq(found.emote, nil, id .. " does not wave while talking")
+  end
+end)

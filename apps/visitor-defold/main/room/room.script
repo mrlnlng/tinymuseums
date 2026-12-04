@@ -4,6 +4,9 @@
 -- Open sign.
 local Camera = require "lua.camera"
 local Cursor = require "lua.cursor"
+local Overlays = require "lua.overlays"
+local Screen = require "lua.screen"
+local NpcHit = require "lua.npc_hit"
 local Traversal = require "lua.traversal"
 local Pointer = require "lua.pointer"
 local Rig = require "lua.rig"
@@ -791,6 +794,7 @@ local function focus_probe()
 end
 
 function on_input(self, action_id, action)
+  if Overlays.open.npctalk then return false end
   local t = self.t
   if Decor.on_input(self, action_id, action) then return true end
   if action_id == TAB and action.pressed then
@@ -821,6 +825,12 @@ function on_input(self, action_id, action)
       if what then t:release() end
       if what == "tap" and self.ready then
         local ww, wh = window.get_size()
+        local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())
+        if npc then
+          play("chat")
+          msg.post("npctalk#npctalk", "open", { npc = npc })
+          return probe("TM_TALK npc " .. npc)
+        end
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
         local S = Room.SIGNS.open
         if self.can_edit and inside({ x = S.x, y = S.y, w = S.width, h = S.height }, wx, wy) then

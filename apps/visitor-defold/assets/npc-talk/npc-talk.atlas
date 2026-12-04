@@ -1,0 +1,42 @@
+images {
+  image: "/assets/npc-talk/panel.png"
+}
+images {
+  image: "/assets/npc-talk/card-staff.png"
+}
+images {
+  image: "/assets/npc-talk/card-visitor.png"
+}
+images {
+  image: "/assets/npc-talk/head-rasp.png"
+}
+images {
+  image: "/assets/npc-talk/head-teal.png"
+}
+images {
+  image: "/assets/npc-talk/pill.png"
+}
+images {
+  image: "/assets/npc-talk/frame.png"
+}
+images {
+  image: "/assets/npc-talk/ring.png"
+}
+images {
+  image: "/assets/npc-talk/clip.png"
+}
+images {
+  image: "/assets/npc-talk/barcode.png"
+}
+images {
+  image: "/assets/npc-talk/dot.png"
+}
+images {
+  image: "/assets/npc-talk/star.png"
+}
+images {
+  image: "/assets/npc-talk/triangle.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

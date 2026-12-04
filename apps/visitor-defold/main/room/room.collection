@@ -141,4 +141,8 @@ embedded_instances {
   "}\n"
   ""
 }
+instances {
+  id: "npctalk"
+  prototype: "/main/gui/npctalk.go"
+}
 scale_along_z: 0

@@ -26,6 +26,9 @@ local Announce = require "lua.announce"
 local Audio = require "lua.audio"
 local Blur = require "lua.blur"
 local Cursor = require "lua.cursor"
+local Overlays = require "lua.overlays"
+local Screen = require "lua.screen"
+local NpcHit = require "lua.npc_hit"
 local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, JUMP, TAB, ENTER = hash("press"), hash("left"), hash("right"), hash("jump"), hash("tab"), hash("enter")
@@ -765,7 +768,7 @@ local function focus_probe()
 end
 
 function on_input(self, action_id, action)
-  if self.stage or self.leaving then return false end
+  if self.stage or self.leaving or Overlays.open.npctalk then return false end
   local t = self.t
   -- Keyboard focus (D2-10/H2-24): Tab walks every open owner's stops (the room's buttons, the keep
   -- stamps, the chrome); Enter presses the focused one and Space a focused button.
@@ -798,6 +801,12 @@ function on_input(self, action_id, action)
       if what then t:release() end
       if what == "tap" and self.view then
         local ww, wh = window.get_size()
+        local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())
+        if npc then
+          play("chat")
+          msg.post("npctalk#npctalk", "open", { npc = npc })
+          return probe("TM_TALK npc " .. npc)
+        end
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.view.cx, self.view.cy)
         local tap = Atelier.tap(self.items, wx, wy)
         probe(("TM_TAP %.4f %.4f %s"):format(wx, wy, tap or "none"))

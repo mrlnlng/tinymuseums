@@ -102,8 +102,12 @@ The public link is `{PUBLIC_BASE_URL}/q/{token}`.
 
 | Method | Path | Body | Success | Other |
 | --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/guestboard?cursor=` | — | `200 { "notes": GuestNote[], "nextCursor": string \| null }` | `401`, `403` |
 | `DELETE` | `/api/studio/guestboard/[id]` | — | `200 { "ok": true }` | `401`, `403` |
 | `POST` | `/api/studio/bugs/[id]/resolved` | `{ "resolved": boolean }` | `200 { "ok": true }` | `400` body is not a boolean, `401`, `403` |
+
+The guest-board list is the web page's own read: newest first, 50 per page, `cursor` from the
+previous answer's `nextCursor`. No cursor (or an empty one) is the first page.
 
 Hiding a guest note is a soft hide. The public `GET /api/guestboard` is cached for 10 s
 (`stale-while-revalidate=60`), so a hidden note can linger in that cache window.

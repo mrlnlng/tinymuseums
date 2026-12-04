@@ -183,6 +183,12 @@ export function createStudioHttp(deps: StudioHttpDeps) {
     return json(await deps.service.deleteCode(guard.artist, await paramValue(context, 'token')))
   }
 
+  const listGuestNotes: StudioRouteHandler = async (request) => {
+    const guard = await actor()
+    if (!guard.ok) return guard.response
+    return json(await deps.service.listGuestNotes({ cursor: new URL(request.url).searchParams.get('cursor') }))
+  }
+
   const deleteGuestNote: StudioRouteHandler = async (request, context) => {
     const guard = await actor()
     if (!guard.ok) return guard.response
@@ -289,6 +295,7 @@ export function createStudioHttp(deps: StudioHttpDeps) {
     publishAll,
     createCode,
     deleteCode,
+    listGuestNotes,
     deleteGuestNote,
     setBugResolved,
     place,

@@ -3,6 +3,7 @@
 -- GUI ops painter used by the pond panels; requests: lua/net.lua, same-origin so the artist cookie
 -- travels with them. A member change must not drop a Studio answer, so every request is keep = true.
 local Studio = require "lua.studio"
+local Guestboard = require "main.studio.guestboard"
 local Ops = require "main.pond.ops"
 local Net = require "lua.net"
 local Site = require "main.site"
@@ -211,14 +212,18 @@ end
 
 local function act(self, h)
   if not h or h.enabled == false then return end
+  -- SA-12's guest-board hits (Delete, Older/Newest, Try again); every other hit returns false here.
+  if Guestboard.act(self, h, later) then return end
   local id = h.id
   if id == "section" then
     if not self.overview then return end
+    self.guestboard = nil
     self.section = h.data
     self.view = h.data == "overview" and "overview" or "soon"
     self.content_scroll = 0
     self.notice, self.notice_bad = nil, nil
     dirty(self)
+    if h.data == "guestboard" then Guestboard.open(self, nil, later) end
   elseif id == "close" or id == "open_museum" then
     hide_fields(self)
     Session.enter("hall")
@@ -250,6 +255,7 @@ local function rebuild(self)
     view = self.view,
     section = self.section,
     overview = self.overview,
+    guestboard = self.guestboard,
     error = self.error,
     notice = self.notice,
     notice_bad = self.notice_bad,

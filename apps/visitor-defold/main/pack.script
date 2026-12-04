@@ -1,0 +1,30 @@
+-- Line A: mounts an excluded room's live-update pack before main/rooms.script asks its proxy to load.
+-- Native builds report no excluded files, so Pack.enabled is false and this script does nothing there.
+local Pack = require "lua.pack"
+local Driver = require "main.pack_driver"
+local Session = require "main.session"
+
+function init(self)
+  Pack.configure(Driver)
+  Pack.set_enabled(Driver.excluded())
+  -- A Retry that succeeds re-enters the room the visitor asked for. On the first, successful entry the
+  -- rooms controller's own waiter does that, so this fires only for a user retry.
+  Pack.on_ready = function(name)
+    if Session.rooms and Session.rooms[name] then Session.enter(name) end
+  end
+  Pack.init()
+end
+
+function update(self, dt)
+  if not html5 or not Pack.enabled then return end
+  -- The DOM buttons only set flags; a 10 Hz poll is enough and keeps html5.run off the render path.
+  self.acc = (self.acc or 0) + dt
+  if self.acc < 0.1 then return end
+  self.acc = 0
+  local retry = Driver.poll_retry()
+  if retry ~= "" and Pack.PACKED[retry] then Pack.retry(retry) end
+  if Driver.poll_back() then
+    Pack.dismiss()
+    Session.enter("hall")
+  end
+end

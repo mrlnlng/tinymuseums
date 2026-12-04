@@ -1,0 +1,10 @@
+name: "pond_logic"
+instances {
+  id: "script"
+  prototype: "/main/pond/logic/pond_script.go"
+}
+instances {
+  id: "gui"
+  prototype: "/main/pond/logic/pond_gui.go"
+}
+scale_along_z: 0

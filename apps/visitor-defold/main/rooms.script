@@ -7,6 +7,8 @@
 local Session = require "main.session"
 local Route = require "lua.route"
 local Wheel = require "lua.wheel"
+local Pack = require "lua.pack"
+local PackDriver = require "main.pack_driver"
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -35,15 +37,84 @@ end
 -- house) must not change which member's data it shows. A queued a->b change loads b's data, not a's.
 -- Session.from (where main/hall.script and main/pond/pond.script place the arrival) is the request's
 -- too: the leaving room's value as it asked, or the room behind an address's ?from= door.
+local step
+
+-- A pack that landed after the visitor moved the address must not pull them back into the room.
+-- Consume a pending pop (or take the address's current place), clear the trip, and hand it to the
+-- controller; the pack overlay goes away with the change.
+local function abandon_for_route(self)
+  local now
+  if Route.pop_pending() then now = Route.poll(1, Session.hooks) end
+  if not now then now = Route.current(Session.hooks) end
+  now = now or { room = "hall" }
+  self.loading, self.busy, self.target = nil, false, nil
+  if self.cover then
+    self.cover = nil
+    msg.post(HUD, "passage", { on = false })
+  end
+  Pack.dismiss()
+  Session.enter(now.room, "pop", now.slug, now.from)
+  step(self)
+end
+
 local function start_load(self, want)
+  self.pack_failed = nil
   if want.room == "personal" then Session.room_slug = want.slug end
   if want.from then Session.from = Route.from_room(want.room, want.from) else Session.from = want.via end
   self.loading = want
-  msg.post("#" .. want.room, "async_load")
+  self.load_token = (self.load_token or 0) + 1
+  local token = self.load_token
+  if not Pack.needs(want.room) then
+    msg.post("#" .. want.room, "async_load")
+    return
+  end
+  -- Line A: an excluded room may not be loaded until its pack is verified and mounted. The callback
+  -- carries this trip's token and the Session.gen of the request: a late answer from a room the visitor
+  -- left (or from an older retry) changes nothing, and a failure puts them back in the hall, where the
+  -- pack overlay offers Retry.
+  local gen = Session.gen
+  -- If the address already named this room when the load began (a deep link or a pushed address, not
+  -- a door), a Back during the download must win: the address no longer names it when the pack lands.
+  local address_path = Route.path_for({ room = want.room, slug = want.slug })
+  local by_address = address_path ~= nil and Route.here() == address_path
+  Pack.ensure(want.room, function(ok, err)
+    if token ~= self.load_token or Session.gen ~= gen or self.loading ~= want then return end
+    if ok then
+      -- Back to the rooms script, which owns the proxy posts: inside this callback msg.post's sender
+      -- is the pack script, so a proxy's proxy_loaded would be delivered to pack instead of here.
+      -- The 14 MB body is written and hashed on the main thread, which can queue a Back pressed
+      -- during the download; give that event a frame, then re-check before entering the room.
+      timer.delay(0.05, false, function()
+        if token ~= self.load_token or Session.gen ~= gen or self.loading ~= want then return end
+        -- The visitor moved the address while the body was being written/hashed. A pending Back is
+        -- consumed here; a Back whose popstate has not arrived yet is caught by the address check.
+        if Route.pop_pending() or (by_address and Route.here() ~= address_path) then
+          return abandon_for_route(self)
+        end
+        msg.post("bootstrap:/rooms#rooms", "pack_ready",
+          { room = want.room, token = token, gen = gen })
+      end)
+      return
+    end
+    probe("TM_PACK fallback " .. tostring(want.room) .. " " .. tostring(err))
+    if self.cover then
+      self.cover = nil
+      msg.post(HUD, "passage", { on = false })
+    end
+    if self.curtain_hold or self.curtain_after or self.deferred then
+      self.curtain_hold, self.curtain_loaded, self.curtain_after = nil, nil, nil
+      msg.post("bootstrap:/curtain#curtain", "ready")
+    end
+    self.loading, self.busy, self.target, self.pack_failed = nil, false, nil, true
+    Session.enter("hall")
+    step(self)
+  end)
 end
 
 local function go_to(self, want)
   Session.gen = Session.gen + 1
+  -- A failed pack keeps its Retry overlay over the hall it falls back to; every other change hides it.
+  if not self.pack_failed then Pack.dismiss() end
   if self.room then
     self.next_room = want
     msg.post("#" .. self.room, "disable")
@@ -54,7 +125,7 @@ local function go_to(self, want)
   end
 end
 
-local function step(self)
+step = function(self)
   if self.busy or #self.pending == 0 then return end
   local want = table.remove(self.pending, 1)
   if want == false and not self.room then return step(self) end
@@ -128,7 +199,13 @@ end
 function init(self)
   msg.post(".", "acquire_input_focus")
   self.pending, self.room, self.room_slug = {}, nil, nil
-  self.cycles = 0
+  self.cycles, self.load_token = 0, 0
+  -- Configure the pack machine before the first place is entered: a direct /museum/pond link on a
+  -- cold cache must wait for the manifest rather than ask the excluded proxy to load. main/pack.script
+  -- also configures it, but instance init order is not a contract here.
+  Pack.configure(PackDriver)
+  Pack.set_enabled(PackDriver.excluded())
+  Pack.init()
   -- The rooms this build has (a collection proxy each in main/rooms.go); a door to any other stays shut.
   Session.rooms = { hall = true, atelier = true }
   Session.rooms.personal = true -- a member's room, named by Session.room_slug (main/room/room.script)
@@ -183,6 +260,15 @@ local function enable_loaded(self)
 end
 
 function on_message(self, message_id, message, sender)
+  if message_id == hash("pack_ready") then
+    -- main/pack_driver's mount callback runs in the pack script; ask the proxy from this script's own
+    -- message context so proxy_loaded comes back here. A stale token/gen is a room already left.
+    if not self.loading or self.loading.room ~= message.room or self.load_token ~= message.token
+      or Session.gen ~= message.gen then return end
+    if Route.pop_pending() then return abandon_for_route(self) end
+    msg.post("#" .. message.room, "async_load")
+    return
+  end
   if message_id == hash("enter") then
     local want = message.room and { room = message.room, slug = message.slug, source = message.source,
       from = message.from, via = message.via } or false

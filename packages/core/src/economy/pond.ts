@@ -24,12 +24,12 @@ export const POND_BAIT = {
 
 export type PondBaitId = keyof typeof POND_BAIT
 
-/** Stamp prices: ceil(pearl price / 10), so shrimp was 20 pearls and is now 2 stamps. */
+/** Stamp prices: 20 stamps for a pack of 5 shrimp or berries, 40 for 3 cupcakes; the worm is free. */
 export const POND_BAIT_COST = {
   worm: { pack: 0, cost: 0 },
-  shrimp: { pack: 5, cost: 2 },
-  berry: { pack: 5, cost: 2 },
-  cupcake: { pack: 3, cost: 4 },
+  shrimp: { pack: 5, cost: 20 },
+  berry: { pack: 5, cost: 20 },
+  cupcake: { pack: 3, cost: 40 },
 } as const satisfies Record<PondBaitId, { pack: number; cost: number }>
 
 export function isPondBait(value: unknown): value is PondBaitId {

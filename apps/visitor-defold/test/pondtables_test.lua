@@ -61,7 +61,7 @@ test("pondtables: the client net price matches POND_NET_COST", function()
 end)
 
 test("pondtables: the client bait table matches POND_BAIT_COST and POND_BAIT boosts", function()
-  local expected = { { "worm", 0, 0 }, { "shrimp", 5, 2 }, { "berry", 5, 2 }, { "cupcake", 3, 4 } }
+  local expected = { { "worm", 0, 0 }, { "shrimp", 5, 20 }, { "berry", 5, 20 }, { "cupcake", 3, 40 } }
   eq(#T.BAIT, #expected)
   for i, row in ipairs(expected) do
     eq(T.BAIT[i].id, row[1]); eq(T.BAIT[i].pack, row[2]); eq(T.BAIT[i].cost, row[3])
@@ -198,7 +198,7 @@ test("pondtables: shadows, nibbles and treasure follow the contract distribution
   local charm = T.treasure_loot(function() return 0.99 end, function() return 0 end)
   eq(charm.kind, "charm"); eq(charm.casts, 5)
   eq(T.SPECIES_BY_ID.puffer.fight, 2)
-  eq(T.BAIT_BY_ID.cupcake.cost, 4)
+  eq(T.BAIT_BY_ID.cupcake.cost, 40)
   eq(T.VARIANT_BY_ID.prismatic.multiplier, 25)
 end)
 

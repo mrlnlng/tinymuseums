@@ -3,6 +3,7 @@
 -- GUI ops painter used by the pond panels; requests: lua/net.lua, same-origin so the artist cookie
 -- travels with them. A member change must not drop a Studio answer, so every request is keep = true.
 local Studio = require "lua.studio"
+local Bugs = require "lua.studio_bugs"
 local Ops = require "main.pond.ops"
 local Net = require "lua.net"
 local Site = require "main.site"
@@ -215,10 +216,17 @@ local function act(self, h)
   if id == "section" then
     if not self.overview then return end
     self.section = h.data
-    self.view = h.data == "overview" and "overview" or "soon"
+    if h.data == "bugs" then
+      self.view = "bugs"
+      Bugs.load(self, false, later, decode)
+    else
+      self.view = h.data == "overview" and "overview" or "soon"
+    end
     self.content_scroll = 0
     self.notice, self.notice_bad = nil, nil
     dirty(self)
+  elseif Bugs.act(self, h, later, decode) then
+    -- A bug-report tab, Details toggle or resolve/reopen. Its own module owns the state and request.
   elseif id == "close" or id == "open_museum" then
     hide_fields(self)
     Session.enter("hall")
@@ -254,6 +262,7 @@ local function rebuild(self)
     notice = self.notice,
     notice_bad = self.notice_bad,
     busy = self.busy,
+    bugs = self.bugs,
   }
   self.L = Studio.layout(state, self.W, self.H, measure)
   Ops.paint(self.nav_cv, self.L.nav)
@@ -282,6 +291,7 @@ function init(self)
   self.content_scroll, self.nav_scroll = 0, 0
   self.busy, self.dirty = false, true
   self.signin_reset = true
+  self.bugs = Bugs.new()
   self.base = Site.base("tiny.api_base")
   if not self.base then
     self.view = "unavailable"
@@ -321,7 +331,8 @@ function update(self, dt)
     if section then act(self, { id = "section", data = section, enabled = true })
     elseif cmd == "publish" then publish_all(self)
     elseif cmd == "signin" then self.view, self.section = "signin", "overview"; dirty(self)
-    elseif cmd == "close" then act(self, { id = "close", enabled = true }) end
+    elseif cmd == "close" then act(self, { id = "close", enabled = true })
+    else Bugs.command(self, cmd) end
   end
   if self.view == "signin" and html5 then
     local values, key = read_fields(self)

@@ -102,8 +102,14 @@ The public link is `{PUBLIC_BASE_URL}/q/{token}`.
 
 | Method | Path | Body | Success | Other |
 | --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/bugs?resolved=` | — | `200 { "resolved", "reports", "open" }` | `401`, `403` |
 | `DELETE` | `/api/studio/guestboard/[id]` | — | `200 { "ok": true }` | `401`, `403` |
 | `POST` | `/api/studio/bugs/[id]/resolved` | `{ "resolved": boolean }` | `200 { "ok": true }` | `400` body is not a boolean, `401`, `403` |
+
+Bug reports: `resolved=true` is the fixed list, anything else is open; reports are newest first
+(core limit 200) with their stored `message`, `contact`, `page`, typed `context`, `createdAt` and
+`resolvedAt`. `open` is the open count, so the tabs can show it on either list. The web page reads
+the same `bugsService.list`, so its filter cannot drift from this route.
 
 Hiding a guest note is a soft hide. The public `GET /api/guestboard` is cached for 10 s
 (`stale-while-revalidate=60`), so a hidden note can linger in that cache window.

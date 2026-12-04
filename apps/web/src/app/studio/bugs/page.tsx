@@ -1,8 +1,9 @@
 import Link from 'next/link'
-import { listBugReports, type BugContext } from '@tiny/core'
+import { type BugContext } from '@tiny/core'
 import Message from '@/shared/components/Message'
 import { requireHallOwner } from '@/shared/lib/session'
 import { setBugReportResolvedAction } from '@/features/studio/actions'
+import { bugsService } from '@/features/studio/bugs-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,7 @@ export default async function BugReportsPage({
   await requireHallOwner()
 
   const resolved = show === 'fixed'
-  const reports = await listBugReports({ resolved })
+  const { reports } = await bugsService.list(resolved)
 
   return (
     <>

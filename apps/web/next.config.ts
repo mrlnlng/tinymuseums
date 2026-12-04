@@ -17,9 +17,15 @@ const config: NextConfig = {
   serverExternalPackages: ['pg', '@aws-sdk/client-s3', '@aws-sdk/s3-request-presigner'],
   eslint: { ignoreDuringBuilds: true },
   poweredByHeader: false,
-  // The game's page (defold-bundle.ts) is read from disk at request time; on Amplify the bundle is copied to
-  // public/__defold, which is not part of the server bundle unless traced in.
-  outputFileTracingIncludes: { '/**': ['./public/__defold/index.html'] },
+  // Shared server code builds paths at run time (repoRoot from process.cwd()), so the tracer copies whole
+  // folders into every route: public/ art and the game's sources took the server bundle past Amplify's
+  // 220 MB limit. The server never reads them (public/ is served as static files), so leave them out.
+  // The game's page (defold-bundle.ts) is the one file read at request time: amplify.yml copies its
+  // index.html to defold-page/ (DEFOLD_BUNDLE_DIR), and the rest of the bundle to public/__defold.
+  outputFileTracingIncludes: { '/**': ['./defold-page/index.html'] },
+  outputFileTracingExcludes: {
+    '/**': ['./public/**', '../visitor-defold/**', '../../node_modules/@img/sharp-libvips-linuxmusl-x64/**'],
+  },
   expireTime: 3600,
   async rewrites() {
     // The game's API base is /__defold/ (its page's <base>), so its api/ calls arrive here.

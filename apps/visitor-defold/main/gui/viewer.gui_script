@@ -241,9 +241,15 @@ local function request_backdrop(self, anim)
   local entry = backdrop_entry(anim)
   if not entry or self.art_requested[anim] then return end
   self.art_requested[anim] = true
+  local gen = (self.art_gen or 0) + 1
+  self.art_gen = gen
+  self.art_inflight[anim] = gen
   probe("TM_VIEWER art request " .. anim)
   local t0 = socket.gettime()
   http.request(entry.url, "GET", function(_, _, r)
+    -- A request cancelled when the visitor opened the viewer must not land under a newer one.
+    if self.art_inflight[anim] ~= gen then return end
+    self.art_inflight[anim] = nil
     local body = r.status == 200 and r.response or nil
     local img = body and image.load(body, { premultiply_alpha = true }) or nil
     if not img then
@@ -262,10 +268,35 @@ local function request_backdrop(self, anim)
   end)
 end
 
-local function start_lazy_art(self)
+-- An idle-hall fetch may still be on the wire when the visitor opens the dialog. Abort it so its
+-- connection cannot sit ahead of the wall answer, the open painting or the neighbours; show() starts
+-- it again once those requests have been issued.
+local function pause_lazy_art(self)
+  for anim in pairs(self.art_inflight or {}) do
+    local entry = backdrop_entry(anim)
+    if entry then pcall(http.cancel, entry.url) end
+    self.art_inflight[anim] = nil
+    self.art_requested[anim] = nil
+  end
+  self.art_started = false
+end
+
+-- Arm the lazy fetch; do not spend a connection on it yet. While the viewer is opening, the open
+-- painting's request and then its neighbours' prefetches go first (the browser queues in issue order),
+-- and only once both have been started may the 1.4 MB backdrop take a slot. An idle hall has no
+-- painting waiting, so the timer may fetch it at once. Viewer.art_ready() is the unit-tested rule.
+local function arm_lazy_art(self)
+  if not self.art_armed then
+    self.art_armed = true
+    probe("TM_VIEWER art start")
+  end
+end
+
+local function maybe_request_art(self)
   if not html5 or self.art_started then return end
+  if not self.art_armed then return end
+  if not Viewer.art_ready(self.open, self.painting_started, self.neighbours_started) then return end
   self.art_started = true
-  probe("TM_VIEWER art start")
   local S = Screen.ui_live()
   -- Fetch the backdrop this window would draw first; layout() asks for the other if it changes shape.
   request_backdrop(self, (S.phone or S.mode == "phone_landscape") and "viewer-backdrop" or "viewer-backdrop-wide")
@@ -708,8 +739,8 @@ end
 -- frame PNG: the frame ornament is drawn separately, so the bytes and timing match .
 local function prefetch(self)
   if not (self.wall and self.index and #self.wall > 1) then return end
-  -- The picture on screen gets the network first; update() comes back to this once its request ends.
-  if self.image_url then return end
+  -- show() calls this only after it has issued the open piece's own request, so the browser queue is
+  -- painting, then neighbours, then (later) the optional 2x backdrop.
   local ids = {}
   for _, i in ipairs(Viewer.around(self.index, #self.wall)) do
     local p = self.wall[i]
@@ -895,8 +926,13 @@ local function show(self, p, dir)
   if p.resource then show_image(self, gen, sys.load_resource(p.resource), self.slot) end
   report(self, p)
   -- Walkthrough.tsx:130 starts the neighbours' fetches as soon as the piece and index mount; there is
-  -- no delay. A step right after the open still starts on a painted frame (H2-39).
-  self.prefetch_pending, self.prefetch_at = true, socket.gettime()
+  -- no delay. Issue them only now, after the open piece's own request above, and only then let the 2x
+  -- backdrop (a 1.4 MB convenience, never a gate) take a connection. A step right after the open still
+  -- starts on a painted frame (H2-39).
+  self.painting_started = true
+  prefetch(self)
+  self.neighbours_started = true
+  maybe_request_art(self)
   announce(self, Viewer.announcement(p))
   if Session.hooks then probe(("TM_VIEWER frame ornament=%d"):format(self.ornament and 1 or 0)) end
   probe("TM_VIEWER show " .. tostring(p.id))
@@ -989,9 +1025,11 @@ end
 
 local function open(self, m)
   self.open, self.wall, self.index, self.loading, self.works = true, nil, nil, false, false
-  -- A painting tapped within a second of arrival opens on the 1x art now; its 2x backdrop starts
-  -- loading in parallel and swaps in when it lands.
-  start_lazy_art(self)
+  -- A painting tapped within a second of arrival opens on the 1x art now; the 2x backdrop is armed but
+  -- waits until show() has issued the open painting and its neighbours.
+  self.painting_started, self.neighbours_started = false, false
+  pause_lazy_art(self)
+  arm_lazy_art(self)
   self.reported_id, self.closing = nil, false
   -- A press from before this open must not close the new one.
   if html5 then self.close_down = tonumber(html5.run("window.__tmViewerCloseDown||0")) or 0 end
@@ -1061,7 +1099,6 @@ function close(self)
   Cursor.stops("viewer", nil, nil)
   self.gen = (self.gen or 0) + 1
   if self.old_slot then finish_slide(self) end
-  self.prefetch_pending = false
   -- The web's exit: opacity 1 -> 0 and scale 1 -> 1.05 over the same 0.4 s spring; the pieces are
   -- released only once it has finished.
   self.anim_t, self.anim_dur, self.anim_close = 0, 0.4, true
@@ -1087,6 +1124,9 @@ function init(self)
   self.textures = {}
   self.backdrop_art = {}
   self.art_requested = {}
+  self.art_inflight = {}
+  self.art_armed, self.art_started = false, false
+  self.painting_started, self.neighbours_started = false, false
   self.art_at = socket.gettime() + LAZY_AFTER
   self.walls = {}
   self.prefetches = {}
@@ -1204,24 +1244,20 @@ end
 
 function update(self, dt)
   update_anim(self, dt)
-  -- After the hall has had time to settle (or on the first open, below), the web pulls the 2x
-  -- backdrops in behind the visitor's back; the viewer never waits for them.
-  if not self.art_started and socket.gettime() >= (self.art_at or 0) then start_lazy_art(self) end
-  if not self.open then return end
+  -- After the hall has had time to settle, the web pulls the 2x backdrops in behind the visitor's
+  -- back; the viewer never waits for them. While the viewer is open, show() starts the request only
+  -- after the open painting and its neighbours, so the timer must not jump that queue.
+  if not self.open then
+    if not self.art_armed and socket.gettime() >= (self.art_at or 0) then arm_lazy_art(self) end
+    maybe_request_art(self)
+    return
+  end
   -- A sheet opened from the settings corner is drawn over the viewer: tell the page's close hook.
   local covered = Overlays.open.sheet == true
   if html5 and covered ~= self.covered then html5.run("window.__tmViewerCovered=" .. (covered and 1 or 0)) end
   self.covered = covered
   -- The Escape that closes a sheet above may be released after the sheet has let go of the input.
   if covered then self.back_swallow = true end
-  if self.prefetch_pending and socket.gettime() >= self.prefetch_at then
-    -- The open piece's own request goes first; once it has answered (or been served from a preload)
-    -- the neighbours may use the network. A pending prefetch stays pending until then.
-    if not self.image_url then
-      self.prefetch_pending = false
-      prefetch(self)
-    end
-  end
   local S = Screen.ui_live()
   if S.css_w ~= self.W or S.css_h ~= self.H or S.css ~= self.cs then layout(self) end
   focus_stops(self)

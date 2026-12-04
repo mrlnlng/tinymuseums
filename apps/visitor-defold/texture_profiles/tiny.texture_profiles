@@ -1,0 +1,207 @@
+# Tiny Museums texture profiles (Line A step 9 trial).
+#
+# Path rules are first-match, most specific first. Compression is only applied by bob when
+# --texture-compression is passed; without it these profiles still set size/mipmap/alpha rules, which
+# are deliberately the same as the built-in default (no resize, no mipmaps, premultiply alpha).
+#
+# Lossless set: paintings/artwork, the two scene atlases that contain paintings or portraits, the
+# viewer frame atlas, the home sheet (its title is baked text), fonts and masks. Everything else is
+# either scenery (large photographic/painted scene art) or UI (panels, icons, overlays, effects).
+#
+# Web/Android/desktop get Basis Universal (transcoded by the engine to the GPU's format at load).
+# iOS gets ASTC directly: 6x6 for scenery (3.56 bpp) and 4x4 for UI (8 bpp, closer to lossless on
+# thin lines and small type). The lossless profile matches every other platform/path with RGBA.
+path_settings { path: "/assets/pieces/**" profile: "Lossless" }
+path_settings { path: "/assets/atelier/*painting*.png" profile: "Lossless" }
+path_settings { path: "/main/atelier/atelier.atlas" profile: "Lossless" }
+path_settings { path: "/main/room/room.atlas" profile: "Lossless" }
+path_settings { path: "/main/gui/viewer.atlas" profile: "Lossless" }
+path_settings { path: "/main/sheets/sheets.atlas" profile: "Lossless" }
+path_settings { path: "/**/*.font" profile: "Lossless" }
+path_settings { path: "/assets/masks/**" profile: "Lossless" }
+
+path_settings { path: "/main/gui/**" profile: "UI" }
+path_settings { path: "/main/presence/**" profile: "UI" }
+path_settings { path: "/main/room/decor.atlas" profile: "UI" }
+path_settings { path: "/main/room/arranger.atlas" profile: "UI" }
+path_settings { path: "/assets/hall-fx/**" profile: "UI" }
+path_settings { path: "/assets/npc-talk/**" profile: "UI" }
+path_settings { path: "/assets/ui/**" profile: "UI" }
+path_settings { path: "/assets/economy/**" profile: "UI" }
+path_settings { path: "/assets/firstvisit/**" profile: "UI" }
+path_settings { path: "/assets/minigames/**" profile: "UI" }
+path_settings { path: "/assets/decor/**" profile: "UI" }
+path_settings { path: "/assets/presence/**" profile: "UI" }
+path_settings { path: "/assets/sheets/**" profile: "UI" }
+
+path_settings { path: "/assets/**" profile: "Scenery" }
+path_settings { path: "/main/**" profile: "Scenery" }
+path_settings { path: "**" profile: "Lossless" }
+
+profiles {
+  name: "Lossless"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "Uncompressed"
+      compressor_preset: "UNCOMPRESSED"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+}
+
+profiles {
+  name: "Scenery"
+  platforms {
+    os: OS_ID_WEB
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "BasisU"
+      compressor_preset: "BASISU_MEDIUM"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+  platforms {
+    os: OS_ID_ANDROID
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "BasisU"
+      compressor_preset: "BASISU_MEDIUM"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+  platforms {
+    os: OS_ID_WINDOWS
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "BasisU"
+      compressor_preset: "BASISU_MEDIUM"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+  platforms {
+    os: OS_ID_OSX
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "BasisU"
+      compressor_preset: "BASISU_MEDIUM"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+  platforms {
+    os: OS_ID_LINUX
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "BasisU"
+      compressor_preset: "BASISU_MEDIUM"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+  platforms {
+    os: OS_ID_IOS
+    formats {
+      format: TEXTURE_FORMAT_RGBA_ASTC_6X6
+      compression_level: BEST
+      compressor: "ASTC"
+      compressor_preset: "ASTC_QUALITY_60"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+}
+
+profiles {
+  name: "UI"
+  platforms {
+    os: OS_ID_WEB
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "BasisU"
+      compressor_preset: "BASISU_MEDIUM"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+  platforms {
+    os: OS_ID_ANDROID
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "BasisU"
+      compressor_preset: "BASISU_MEDIUM"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+  platforms {
+    os: OS_ID_WINDOWS
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "BasisU"
+      compressor_preset: "BASISU_MEDIUM"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+  platforms {
+    os: OS_ID_OSX
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "BasisU"
+      compressor_preset: "BASISU_MEDIUM"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+  platforms {
+    os: OS_ID_LINUX
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "BasisU"
+      compressor_preset: "BASISU_MEDIUM"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+  platforms {
+    os: OS_ID_IOS
+    formats {
+      format: TEXTURE_FORMAT_RGBA_ASTC_4X4
+      compression_level: BEST
+      compressor: "ASTC"
+      compressor_preset: "ASTC_QUALITY_60"
+    }
+    mipmaps: false
+    premultiply_alpha: true
+    max_texture_size: 0
+  }
+}

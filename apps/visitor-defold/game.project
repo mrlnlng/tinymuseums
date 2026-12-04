@@ -17,6 +17,9 @@ width = 390
 height = 844
 high_dpi = 1
 
+[graphics]
+texture_profiles = /texture_profiles/tiny.texture_profiles
+
 [render]
 clear_color_red = 0.4549
 clear_color_green = 0.0863

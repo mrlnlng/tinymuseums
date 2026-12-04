@@ -344,11 +344,14 @@ end
 -- mirror-reflection.ts: a second rig copies the visitor's every step into the entrance mirror's glass,
 -- standing as far behind the wall's foot (y = 0) as the visitor stands before it, a little smaller.
 local DEPTH_SCALE = 0.92
-local REFLECTION_ALPHA = 0.8 -- museum.css .mirror-reflection opacity
--- The reflection is one figure behind the glass, so every part of it has to stay under the sheen: with
--- the rig's 0.0118 deepest mesh the old 0.33 sheen cut between its head (nearer) and torso (farther).
-local SHEEN_Z = 0.34
-local REFLECTION_Z = SHEEN_Z - 0.02
+-- The web paints the reflection into its own canvas and then its glass sheen over it. In Defold the
+-- reflection is a tile-drawn model: at 0.32 it sorted under the mirror's painted glass (and its glints
+-- reach 0.45), which washed it pale, so it draws after all of them. It stays opaque: the old 0.8 tint
+-- faded its colours twice (premultiplied tint x alpha blend) and read as a ghost.
+local REFLECTION_ALPHA = 1
+local SHEEN_ALPHA = 0.35 -- museum.css .mirror-reflection::after: a highlight, not a white wash
+local REFLECTION_Z = 0.5
+local SHEEN_Z = 0.52
 local function pose_reflection(self, dt, t, velocity, jump)
   local b, g, v = fixture.bunny, self.glass, self.view
   local h = b.height * DEPTH_SCALE
@@ -372,8 +375,8 @@ local function pose_reflection(self, dt, t, velocity, jump)
   end
   if on ~= self.reflection.visible then
     self.reflection:show(on)
-    -- .mirror-reflection::after: the glass's sheen and blue wash show with the reflection, at its 0.8.
-    go.set(self.sheen.url, "tint.w", on and REFLECTION_ALPHA or 0)
+    -- .mirror-reflection::after: the glass's sheen shows with the reflection, faint over its colours.
+    go.set(self.sheen.url, "tint.w", on and SHEEN_ALPHA or 0)
     probe("TM_REFLECTION " .. (on and "on" or "off"))
   end
 end

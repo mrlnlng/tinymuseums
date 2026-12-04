@@ -31,9 +31,9 @@ for _, row in ipairs(M.VARIANTS) do M.VARIANT_BY_ID[row.id] = row end
 
 M.BAIT = {
   { id = "worm", name = "Worm", glyph = "\240\159\170\177", pack = 0, cost = 0, boost = {} },
-  { id = "shrimp", name = "Shrimp", glyph = "\240\159\166\144", pack = 5, cost = 2, boost = { crab = 3 } },
-  { id = "berry", name = "Berry", glyph = "\240\159\171\144", pack = 5, cost = 2, boost = { puffer = 3 } },
-  { id = "cupcake", name = "Cupcake", glyph = "\240\159\167\129", pack = 3, cost = 4, boost = { blobfish = 4 } },
+  { id = "shrimp", name = "Shrimp", glyph = "\240\159\166\144", pack = 5, cost = 20, boost = { crab = 3 } },
+  { id = "berry", name = "Berry", glyph = "\240\159\171\144", pack = 5, cost = 20, boost = { puffer = 3 } },
+  { id = "cupcake", name = "Cupcake", glyph = "\240\159\167\129", pack = 3, cost = 40, boost = { blobfish = 4 } },
 }
 M.BAIT_BY_ID = {}
 for _, row in ipairs(M.BAIT) do M.BAIT_BY_ID[row.id] = row end

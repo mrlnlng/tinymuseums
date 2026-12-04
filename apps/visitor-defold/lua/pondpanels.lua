@@ -26,23 +26,15 @@ M.RULES = {
 M.RULE_TOPS = { 95.9, 128.6, 161.2, 193.9 } -- the step numbers' tops on the 366 px sign
 M.BOARDS = { { id = "biggest", label = "Biggest catch" }, { id = "haul", label = "Stamp haul" }, { id = "rarest", label = "Rarest catch" } }
 M.PERIODS = { { id = "week", label = "This week" }, { id = "all", label = "All time" } }
-M.SHOP_TABS = { { id = "bait", label = "Bait" }, { id = "odds", label = "Fishing odds" } }
+M.SHOP_TABS = { { id = "bait", label = "Bait" }, { id = "tools", label = "Tools" } }
+-- The mock's four bait cards. The family pill colours and the rarity pills reuse the journal's palette.
 M.BAIT = {
-  { id = "shrimp", name = "Shrimp", favours = "Shellfish love shrimp", pack = 5, price = 2 },
-  { id = "berry", name = "Berry", favours = "Berries turn up sunken treasure", pack = 5, price = 2 },
-  { id = "cupcake", name = "Cupcake", favours = "Deep sea creatures love cupcakes", pack = 3, price = 4 },
+  { id = "worm", name = "Worm", family = "Fish", family_color = 0x5d9a46, rarity = "common", pack = 0, price = 0, art = "bait-worm", ray = 0xf7c9c4, free = true },
+  { id = "shrimp", name = "Shrimp", family = "Shellfish", family_color = 0xd45023, rarity = "uncommon", pack = 5, price = 20, art = "bait-shrimp", ray = 0xf7c9c4 },
+  { id = "berry", name = "Berry", family = "Sunken treasures", family_color = 0x38347a, rarity = "rare", pack = 5, price = 20, art = "bait-berry", ray = 0xc9d8f2 },
+  { id = "cupcake", name = "Cupcake", family = "Deep sea creatures", family_color = 0x237182, rarity = "legendary", pack = 3, price = 40, art = "bait-cupcake", ray = 0xf7c9c4 },
 }
-M.ODDS_BAIT = { { id = "worm", name = "Worm" }, { id = "shrimp", name = "Shrimp" }, { id = "berry", name = "Berry" }, { id = "cupcake", name = "Cupcake" } }
-M.VARIANT_ODDS = {
-  { id = "shiny", label = "Fine", odds = 40, full_moon = 40, multiplier = 2 },
-  { id = "golden", label = "Premium", odds = 200, full_moon = 200, multiplier = 5 },
-  { id = "moonlit", label = "Masterpiece", odds = 600, full_moon = 150, multiplier = 10 },
-  { id = "prismatic", label = "Sashimi grade", odds = 2500, full_moon = 2500, multiplier = 25 },
-}
-M.TIERS = { "common", "uncommon", "rare", "legendary" }
 M.NET_COST = 10
-M.WAGER_CAP = 20
-M.PITY_SOFT, M.PITY_CERTAIN = 60, 120
 
 M.GRADES = {
   { variant = "normal", label = "Basic" }, { variant = "shiny", label = "Fine" }, { variant = "golden", label = "Premium" },
@@ -475,8 +467,13 @@ end
 -- The panel's card: notice board (wood header), bait shop (brown frame) or journal.
 function M.card(W, H, kind)
   if kind == "fishmonger" then
-    local w, h = math.min(W - 16, 560), math.min(720, H - 24)
-    return { x = math.floor((W - w) / 2), y = math.floor((H - h) / 2), w = w, h = h }
+    -- The mock's brown card, with room above it for the awning's scallops.
+    local w = math.min(W - 24, 900)
+    local over = math.max(12, w * 0.0467)
+    local extra = (w + 2 * over) * 381 / 1968 * 0.73
+    local h = w >= 700 and math.min(572, H - extra - 36) or math.min(720, H - extra - 24)
+    local total = h + extra
+    return { x = math.floor((W - w) / 2), y = math.floor((H - total) / 2 + extra), w = w, h = h }
   elseif kind == "fishdex" then
     -- .pond-room-panel .pond-journal-card: width min(100%, 1100px), height from its content, capped by
     -- the window. A phone-sized journal keeps its design scale; wide ones grow part of the way (the web
@@ -523,53 +520,102 @@ local function frame(p, m, c)
   local kind = m.kind
   local shop = kind == "fishmonger"
   local title = M.TITLES[kind]
-  chrome(p, c, shop and "shop" or "notice")
   local close
   if shop then
-    p:text(M.POND_NAME, c.x + 20, c.y + 20 + 8.4, 14, { font = "title", color = hex(0x8a2048) })
-    p:text(title, c.x + 20, c.y + 39.8 + 12, 24, { font = "ui", color = C.ink2 })
-    p:text(M.SUBTITLES[kind], c.x + 20, c.y + 66.8 + 9.1, 13, { color = C.ink2 })
-    -- .is-fishmonger .pond-room-panel-close: a cream button ringed in dark brown round the carved disc and
-    -- its white cross, and the focus ring the panel opens with (closeRef.focus, outline 3px #662f14 at 2px).
-    close = { x = c.x + c.w - 20 - 44, y = c.y + 30.5, w = 44, h = 44 }
-    p:image("fish", "ring", { x = close.x - 5, y = close.y - 5, w = 54, h = 54 }, { color = hex(0x662f14) })
-    p:box(close, hex(0xfff6e5), 22, { border = 3, edge = hex(0x432d20) })
-    p:box({ x = close.x + 10, y = close.y + 10, w = 24, h = 24 }, hex(0x6e3b1c), 12)
-    cross(p, close.x + 22, close.y + 22, 12, hex(0xffffff))
-  else
-    p:text(M.POND_NAME, c.x + 25, c.y + 19 + 6, 10, { font = "ui", color = hex(0x7a4520) })
-    p:text(title, c.x + 25, c.y + 34 + 16, 26, { font = "title", color = hex(0x6e3b1c) })
-    p:text(M.SUBTITLES[kind], c.x + 25, c.y + 65.6 + 9.1, 13, { color = hex(0x6a3d1f) })
-    close = { x = c.x + c.w - 21 - 42, y = c.y + 30.4, w = 42, h = 42 }
-    p:box(close, hex(0xfff7e6), 21, { border = 2, edge = C.line, shadow = hex(0x50291d, 0.4), dy = 3 })
-    p:box({ x = close.x + 7, y = close.y + 7, w = 28, h = 28 }, hex(0x5a3524), 14)
-    cross(p, close.x + 21, close.y + 21, 15, C.cream)
-  end
-  p:hit("close", close)
-  local top = c.y + (shop and 101 or 95.8)
-  if not shop then
-    -- The board's tabs: Today's bounties / Pond records.
-    local tw = (c.w - 48 - 8) / 2
-    for i, t in ipairs(M.BOARD_TABS) do
-      local r = { x = c.x + 24 + (i - 1) * (tw + 8), y = c.y + 109.8, w = tw, h = 44 }
-      local on = m.kind == t.kind
-      p:box(r, on and C.teal or C.tab_off, 12, { border = 2, edge = on and C.line or C.tab_off_edge })
-      if on then p:box({ x = r.x + 2, y = r.y + r.h - 5, w = r.w - 4, h = 3 }, C.teal_in, 1) end
-      local lw = p:width(t.label, 13, "ui")
-      local x0 = r.x + r.w / 2 - (lw + 32) / 2
-      p:image("fish", "disc", { x = x0, y = r.y + 11, w = 22, h = 22 }, { color = on and C.cream or C.teal })
-      p:image("panels", "icon-" .. t.icon, { x = x0 + 2, y = r.y + 13, w = 18, h = 18 }, { color = on and C.teal or C.cream })
-      p:text(t.label, x0 + 32, r.y + r.h / 2, 13, { font = "ui", color = on and C.cream or C.ink })
-      p:hit("tab", r, t.kind)
+    -- The mock's card: a brown frame round a cream page, an awning hanging over its top edge, then the
+    -- title, the visitor's live stamp balance, the close disc, Marlow's box and the Bait/Tools tabs.
+    card_shadow(p, c, 22)
+    local w = c.w
+    local inset = math.max(12, 20 * w / 900)
+    p:box(c, hex(0x8a5a3b), math.max(14, 22 * w / 900), { border = math.max(3, 4 * w / 900), edge = hex(0x4a2e22) })
+    local page = { x = c.x + inset, y = c.y + inset, w = c.w - 2 * inset, h = c.h - 2 * inset }
+    p:box(page, hex(0xfff6e6), math.max(10, 16 * w / 900), { border = 3, edge = hex(0x4a2e22) })
+    -- The awning is drawn after the page so its scallops cover the page's top edge, as in the mock.
+    local over = math.max(12, w * 0.0467)
+    local aw = w + 2 * over
+    local ah = aw * 381 / 1968
+    p:image("fish", "bait-awning", { x = c.x - over, y = c.y - ah * 0.73, w = aw, h = ah })
+    local wide = w >= 700
+    local left = c.x + (wide and 44 or 32)
+    local right = c.x + c.w - (wide and 44 or 32)
+    local title_px = wide and 40 or 26
+    p:text("MARLOW’S BAIT SHOP", left, c.y + (wide and 76 or 38), title_px, { font = "ui", color = hex(0x4a2c22) })
+    -- The close disc straddles the card's right edge, over the awning's last scallop.
+    local cs = wide and 36 or 30
+    local cx = c.x + c.w - 1
+    local cy = c.y + (wide and 38 or 30)
+    close = { x = cx - cs / 2, y = cy - cs / 2, w = cs, h = cs }
+    p:box(close, hex(0xf7b8cf), cs / 2, { border = 3, edge = hex(0x4a2e22) })
+    cross(p, cx, cy, cs * 0.34, hex(0x4a2e22))
+    p:hit("close", { x = close.x - 6, y = close.y - 6, w = cs + 12, h = cs + 12 })
+    -- The balance chip: a pink stamp square and the visitor's live balance.
+    local chip_px = wide and 18 or 13
+    local chip_h = wide and 36 or 27
+    local stamps = m.pond and tonumber(m.pond.stamps) or 0
+    local label = M.int(stamps) .. " stamps"
+    local chip_w = p:width(label, chip_px) + chip_h * 1.5 + 18
+    local chip = { x = right - chip_w, y = c.y + (wide and 74 or 70) - chip_h / 2, w = chip_w, h = chip_h }
+    p:box(chip, hex(0xfffaf0), chip_h / 2, { border = 2, edge = hex(0x4a2e22) })
+    local sq = chip_h * 0.52
+    p:box({ x = chip.x + chip_h * 0.22, y = chip.y + (chip_h - sq) / 2, w = sq, h = sq }, hex(0xf7b8cf), 3,
+      { border = 2, edge = hex(0x4a2e22) })
+    p:text(label, chip.x + chip_h * 0.22 + sq + 8, chip.y + chip_h / 2, chip_px, { color = hex(0x4a2c22) })
+    -- Marlow's speech box.
+    local sp_x = left
+    local sp_w = c.w - 2 * (wide and 44 or 32)
+    local sp_y = c.y + (wide and 112 or 108)
+    local sp_h = wide and 70 or 76
+    p:box({ x = sp_x, y = sp_y, w = sp_w, h = sp_h }, hex(0xfffaf0), wide and 14 or 10, { border = 3, edge = hex(0x4a2e22) })
+    local pad = wide and 84 or 26
+    p:text("MARLOW", sp_x + pad, sp_y + (wide and 14 or 13), wide and 13 or 11, { font = "ui", color = hex(0x5f9e98) })
+    p:text("Pick a bait! Each one helps you catch something different.", sp_x + pad, sp_y + (wide and 30 or 30),
+      wide and 17 or 12.5, { pivot = "nw", wrap = sp_w - pad - 14, color = hex(0x4a2c22) })
+    -- Bait / Tools tabs in the mock's pill style, under the speech box.
+    local ty = sp_y + sp_h + 8
+    local th = wide and 34 or 28
+    local tw = wide and 92 or 74
+    local tab_px = wide and 13 or 11
+    for i, t in ipairs(M.SHOP_TABS) do
+      local on = ((m.shop and m.shop.tab) or "bait") == t.id
+      local r = { x = left + (i - 1) * (tw + 8), y = ty, w = tw, h = th }
+      p:box(r, on and hex(0x4f8f8c) or hex(0xfff6e6), th / 2, { border = 2, edge = hex(0x4a2e22) })
+      p:text(t.label, r.x + tw / 2, r.y + th / 2, tab_px, { font = "ui", pivot = "c", color = on and C.cream or hex(0x4a2c22) })
+      p:hit("shop_tab", r, t.id)
     end
-    top = c.y + 153.8
+    local top = ty + th + 10
+    local clip = { x = c.x + inset, y = top, w = c.w - 2 * inset, h = page.y + page.h - top }
+    return clip, c.x + (wide and 52 or 32), top, c.w - 2 * (wide and 52 or 32)
   end
+  chrome(p, c, "notice")
+  p:text(M.POND_NAME, c.x + 25, c.y + 19 + 6, 10, { font = "ui", color = hex(0x7a4520) })
+  p:text(title, c.x + 25, c.y + 34 + 16, 26, { font = "title", color = hex(0x6e3b1c) })
+  p:text(M.SUBTITLES[kind], c.x + 25, c.y + 65.6 + 9.1, 13, { color = hex(0x6a3d1f) })
+  close = { x = c.x + c.w - 21 - 42, y = c.y + 30.4, w = 42, h = 42 }
+  p:box(close, hex(0xfff7e6), 21, { border = 2, edge = C.line, shadow = hex(0x50291d, 0.4), dy = 3 })
+  p:box({ x = close.x + 7, y = close.y + 7, w = 28, h = 28 }, hex(0x5a3524), 14)
+  cross(p, close.x + 21, close.y + 21, 15, C.cream)
+  p:hit("close", close)
+  -- The board's tabs: Today's bounties / Pond records.
+  local tw = (c.w - 48 - 8) / 2
+  for i, t in ipairs(M.BOARD_TABS) do
+    local r = { x = c.x + 24 + (i - 1) * (tw + 8), y = c.y + 109.8, w = tw, h = 44 }
+    local on = m.kind == t.kind
+    p:box(r, on and C.teal or C.tab_off, 12, { border = 2, edge = on and C.line or C.tab_off_edge })
+    if on then p:box({ x = r.x + 2, y = r.y + r.h - 5, w = r.w - 4, h = 3 }, C.teal_in, 1) end
+    local lw = p:width(t.label, 13, "ui")
+    local x0 = r.x + r.w / 2 - (lw + 32) / 2
+    p:image("fish", "disc", { x = x0, y = r.y + 11, w = 22, h = 22 }, { color = on and C.cream or C.teal })
+    p:image("panels", "icon-" .. t.icon, { x = x0 + 2, y = r.y + 13, w = 18, h = 18 }, { color = on and C.teal or C.cream })
+    p:text(t.label, x0 + 32, r.y + r.h / 2, 13, { font = "ui", color = on and C.cream or C.ink })
+    p:hit("tab", r, t.kind)
+  end
+  local top = c.y + 153.8
   -- Footer: "Keep exploring", and the guest's sign-in.
-  local foot = c.y + c.h - (shop and 88 or 78)
-  local bx, by = c.x + (shop and 26 or 24), foot + (shop and 18 or 12)
+  local foot = c.y + c.h - 78
+  local bx, by = c.x + 24, foot + 12
   local lw = p:width("Keep exploring", 12, "ui")
   local br = { x = bx, y = by, w = lw + 24 + 18, h = 44 }
-  p:box(br, shop and hex(0xfff6e5) or hex(0xfcedd4), 22, { border = 2, edge = hex(0xb98a5e) })
+  p:box(br, hex(0xfcedd4), 22, { border = 2, edge = hex(0xb98a5e) })
   -- The web's left-arrow glyph: a shaft and the two strokes of its head.
   p:image("fish", "white", { x = bx + 13, y = by + 21.3, w = 11, h = 1.5 }, { color = C.ink })
   p:image("fish", "white", { x = bx + 12, y = by + 19.2, w = 5.5, h = 1.5 }, { color = C.ink, rotation = 40 })
@@ -577,16 +623,15 @@ local function frame(p, m, c)
   p:text("Keep exploring", bx + 30, by + 22, 12, { font = "ui", color = C.ink })
   p:hit("close", br)
   if m.ready and not m.member then
-    -- .pond-room-signin: an underlined teal text link, not a button.
     local label = "Sign in to save catches"
     local sw = p:width(label, 12)
-    local sr = { x = c.x + c.w - (shop and 26 or 24) - sw - 4, y = by, w = sw + 4, h = 44 }
+    local sr = { x = c.x + c.w - 24 - sw - 4, y = by, w = sw + 4, h = 44 }
     p:text(label, sr.x + 2, by + 22, 12, { color = C.teal_in })
     p:box({ x = sr.x + 2, y = by + 22 + 8, w = sw, h = 1 }, C.teal_in, 0)
     p:hit("signin", sr)
   end
   local clip = { x = c.x + 8, y = top, w = c.w - 16, h = foot - top }
-  return clip, c.x + (shop and 20 or 24), top + (shop and 9 or 14), c.w - (shop and 40 or 46)
+  return clip, c.x + 24, top + 14, c.w - 46
 end
 
 local PIN = { hex(0xe0564f), hex(0x4f8f8c), hex(0xf2c75b) }
@@ -772,198 +817,132 @@ function M.leaderboard(p, m, x, y, w, body)
   return content, rows_clip
 end
 
--- The bait shop's three tabs.
-local function shop_item(p, x, y, w, o)
-  local text_w = w - 57 - (o.right_w or 0) - 22
-  local fh = p:height(o.favours, 12, "body", text_w)
-  local mh = p:height(o.meta, 11, "body", text_w)
-  local h = math.max(38, 18 + 4 + fh + 3 + mh) + 22
-  local r = { x = x, y = y, w = w, h = h }
-  p:box(r, o.free and hex(0xf4fbf3) or hex(0xfffdf7), 12, { border = 3, edge = o.free and hex(0xa9cfb2) or hex(0xd8b892), shadow = hex(0x4a2e22, 0.12), dy = 3 })
-  local er = { x = x + 11, y = y + h / 2 - 19, w = 38, h = 38 }
-  p:box(er, hex(0xf5ecdb), 12, { border = 2, edge = hex(0xd8b892) })
-  p:image(o.texture or "fish", o.icon, { x = er.x + 6, y = er.y + 6, w = 26, h = 26 }, { fit = true })
-  p:text(o.name, x + 57, y + 11 + 9, 18, { font = "ui", color = C.ink2 })
-  p:text(o.favours, x + 57, y + 33, 12, { pivot = "nw", wrap = text_w, color = hex(0x6a3d1f) })
-  if o.meta_parts then
-    p:rich(o.meta_parts, x + 57, y + 36 + fh + 11 * 0.6, 11, { color = hex(0x8a5a42) })
-  else
-    p:text(o.meta, x + 57, y + 36 + fh, 11, { pivot = "nw", wrap = text_w, color = hex(0x8a5a42) })
-  end
-  return r
+-- The bait shop's cards (the mock at 1366x768: four across; 2x2 on a phone).
+local SHOP_TIER = { common = hex(0xfff8ea), uncommon = hex(0xdff0d4), rare = hex(0xd6ecf4), legendary = hex(0xfbe3a0) }
+
+local function shop_card_base(p, r, u, free)
+  p:box(r, hex(0xfffdf7), 16 * u, { border = 3, edge = free and hex(0x5d9a46) or hex(0x4a2e22),
+    shadow = hex(0x4a2e22, 0.12), dy = 3 * u })
 end
 
-function M.shop_bait(p, m, x, y, w)
+-- The soft sunburst and the bait art share a centre in the card's top third. The art's own pixel aspect
+-- keeps worms long and cupcakes tall, as the mock's do.
+local SHOP_ART = { ["bait-worm"] = 96 / 77, ["bait-shrimp"] = 80 / 96, ["bait-berry"] = 88 / 96,
+  ["bait-cupcake"] = 66 / 96, ["bait-net"] = 160 / 101 }
+local function shop_art(p, r, u, anim, ray)
+  local cx, cy = r.x + r.w / 2, r.y + 55 * u
+  local sb = 104 * u
+  p:image("fish", "bait-sunburst", { x = cx - sb / 2, y = cy - sb / 2, w = sb, h = sb }, { color = hex(ray, 0.8) })
+  local bw, bh = 76 * u, 64 * u
+  local aw, ah = bw, bw / SHOP_ART[anim]
+  if ah > bh then ah, aw = bh, bh * SHOP_ART[anim] end
+  p:image("fish", anim, { x = cx - aw / 2, y = cy - ah / 2, w = aw, h = ah })
+end
+
+local function shop_card_text(p, r, u, name, family, family_color, rarity, rarity_face, price, o)
+  o = o or {}
+  local cx = r.x + r.w / 2
+  p:text(name, cx, r.y + 121 * u, math.max(17, 22 * u), { font = "ui", pivot = "c", color = hex(0x4a2c22) })
+  p:text("Best for", cx, r.y + 157 * u, math.max(8, 9.5 * u), { font = "ui", pivot = "c", color = hex(0x8a5a42) })
+  local pr = { x = r.x + 16 * u, y = r.y + 169 * u, w = r.w - 32 * u, h = 27 * u }
+  p:box(pr, hex(family_color), pr.h / 2)
+  p:text(family, cx, pr.y + pr.h / 2, math.max(9, 11.5 * u), { font = "ui", pivot = "c", color = C.cream })
+  local label = rarity
+  local small_px = math.max(8.5, 9 * u)
+  local rw = math.min(r.w - 40 * u, p:width(label, small_px, "ui") + 24 * u)
+  local rr = { x = cx - rw / 2, y = r.y + 202 * u, w = rw, h = 21 * u }
+  p:box(rr, rarity_face, rr.h / 2, { border = 2, edge = hex(0x4a2e22) })
+  p:text(label, cx, rr.y + rr.h / 2, small_px, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
+  p:text(price, cx, r.y + 238 * u, math.max(12, 15 * u), { pivot = "c", color = hex(0x4a2c22) })
+  if o.free then
+    p:text("NEVER RUNS OUT!", cx, r.y + 274 * u, math.max(10, 12.5 * u), { font = "ui", pivot = "c", color = hex(0x4b8f55) })
+  end
+  return rr
+end
+
+local function shop_buy_button(p, id, label, r, u, disabled, data)
+  local bw = math.min(100 * u, r.w - 40 * u)
+  local br = { x = r.x + (r.w - bw) / 2, y = r.y + 246 * u, w = bw, h = 30 * u }
+  button(p, id, label, br, hex(0x4f8f8c), hex(0x4a2e22), C.cream,
+    { px = math.max(10, 13 * u), shadow = hex(0x4a2e22, 0.18), disabled = disabled, data = data })
+end
+
+local function shop_bait_card(p, s, b, r, u)
+  shop_card_base(p, r, u, b.free)
+  shop_art(p, r, u, b.art, b.ray)
+  shop_card_text(p, r, u, b.name, b.family, b.family_color, b.rarity, SHOP_TIER[b.rarity],
+    b.free and "Free" or ("%d for %d stamps"):format(b.pack, b.price), { free = b.free })
+  if b.free then
+    -- The green FREE tab is clipped to the card's top-right corner, exactly as the mock's.
+    local tw, th = 58 * u, 23 * u
+    local tab = { x = r.x + r.w - tw - 6 * u, y = r.y - 11 * u, w = tw, h = th }
+    p:box(tab, hex(0x5d9a46), th / 2, { border = 2, edge = hex(0x4a2e22) })
+    p:text("Free", tab.x + tw / 2, tab.y + th / 2, math.max(9, 11 * u), { font = "ui", pivot = "c", color = C.cream })
+  else
+    local busy = s.busy == b.id
+    shop_buy_button(p, "bait", busy and "Buying…" or "Buy", r, u, s.busy ~= nil or s.net_busy, b.id)
+  end
+end
+
+local function shop_net_card(p, s, st, r, u)
+  shop_card_base(p, r, u, false)
+  shop_art(p, r, u, "bait-net", 0xc9d8f2)
+  shop_card_text(p, r, u, "Fishing net", "Tools", 0x38347a, "one-time", hex(0xfff8ea),
+    M.int(M.NET_COST) .. " stamps")
+  if st and st.ownsNet then
+    p:text("OWNED", r.x + r.w / 2, r.y + 246 * u + 15 * u, math.max(11, 13 * u), { font = "ui", pivot = "c", color = hex(0x3f7a52) })
+  else
+    local busy = s.net_busy
+    shop_buy_button(p, "net", busy and "Buying…" or "Buy", r, u, s.busy ~= nil or s.net_busy)
+  end
+end
+
+local function shop_cards(p, m, x, y, w, bottom, tab)
   local s = m.shop or {}
   local st = m.pond
-  local stamps = st and st.stamps or 0
-  if not m.member then y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) end
-  y = notice_box(p, s.notice, x, y, w)
-  -- The worm's row is a card like the rest; its badge a dashed green pill (free-pill.png).
-  local r = shop_item(p, x, y, w, { name = "Worm", favours = "Any fish might bite", meta = "Always free · never runs out", icon = "emoji-worm", right_w = 55 })
-  p:image("fish", "free-pill", { x = r.x + r.w - 11 - 55, y = r.y + r.h / 2 - 16, w = 55, h = 32 })
-  p:text("Free", r.x + r.w - 11 - 27.5, r.y + r.h / 2, 13, { pivot = "c", color = hex(0x3f7a52) })
-  y = y + r.h + 10
-  local owned_net = st and st.ownsNet
-  local net_short = m.member and st ~= nil and stamps < M.NET_COST
-  r = shop_item(p, x, y, w, { name = "Fishing net", favours = "Scoop the small fish that swim along the bank",
-    meta = ("One-time buy · %s stamps · %s"):format(M.int(M.NET_COST), owned_net and "Owned" or "A gentler way to fish"), icon = "fish-net", right_w = 74 })
-  local function buy_button(id, label, rr, disabled, data)
-    button(p, id, label, rr, disabled and hex(0xf3e0e6) or C.pink, disabled and hex(0x4a2e22, 0.45) or C.ink2, disabled and hex(0x4a2e22, 0.55) or C.ink2,
-      { shadow = not disabled and hex(0x4a2e22, 0.2) or nil, disabled = disabled, data = data })
+  local wide = w >= 700
+  local cols = (tab == "bait" and wide) and 4 or 2
+  local gap = wide and 18 or 10
+  local cw = (w - (cols - 1) * gap) / cols
+  local rows = tab == "bait" and math.ceil(#M.BAIT / cols) or 1
+  local avail = math.max(0, bottom - y - 6)
+  local ch = math.min(wide and 296 or 296, (avail - (rows - 1) * gap) / rows)
+  ch = math.max(176, ch)
+  local u = math.min(ch / 296, cw / 184)
+  if tab == "tools" then
+    local r = { x = x + (w - cw) / 2, y = y, w = cw, h = ch }
+    shop_net_card(p, s, st, r, u)
+    return y + ch
   end
-  if owned_net then
-    p:text("Owned", r.x + r.w - 11 - 37, r.y + r.h / 2, 13, { pivot = "c", color = hex(0x3f7a52) })
-  else
-    local label = s.net_busy and "Buying…" or net_short and ("Need " .. M.int(M.NET_COST - stamps) .. " more") or "Buy"
-    local bw = math.max(74, p:width(label, 12, "ui") + 26)
-    -- A guest's Buy stays live, as the web's: the shop answers that it needs a sign-in.
-    buy_button("net", label, { x = r.x + r.w - 11 - bw, y = r.y + r.h / 2 - 22, w = bw, h = 44 }, s.net_busy or s.busy ~= nil or net_short)
+  for i, b in ipairs(M.BAIT) do
+    local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+    local r = { x = x + col * (cw + gap), y = y + row * (ch + gap), w = cw, h = ch }
+    shop_bait_card(p, s, b, r, u)
   end
-  y = y + r.h + 10
-  for _, b in ipairs(M.BAIT) do
-    local owned = st and st.bait and tonumber(st.bait[b.id]) or 0
-    local short = m.member and st ~= nil and stamps < b.price
-    r = shop_item(p, x, y, w, { name = b.name, favours = b.favours, meta = ("Pack of %d · %s stamps · %d owned"):format(b.pack, M.int(b.price), owned),
-      meta_parts = { ("Pack of %d · %s stamps · "):format(b.pack, M.int(b.price)), { tostring(owned) }, " owned" },
-      icon = "emoji-" .. b.id, right_w = 74 })
-    local label = s.busy == b.id and "Buying…" or short and ("Need " .. M.int(b.price - stamps) .. " more") or "Buy"
-    local bw = math.max(74, p:width(label, 12, "ui") + 26)
-    buy_button("bait", label, { x = r.x + r.w - 11 - bw, y = r.y + r.h / 2 - 22, w = bw, h = 44 }, s.busy ~= nil or s.net_busy or short, b.id)
-    y = y + r.h + 10
-  end
-  local fp = "Packs go straight into your bait tin. Stamps come from catches and the rest of the museum, never from the shop."
-  p:text(fp, x, y, 11, { pivot = "nw", wrap = w, color = C.soft2 })
-  return y + p:height(fp, 11, "body", w) + 8
+  return y + rows * ch + (rows - 1) * gap
 end
 
-local TIER_EDGE = { common = hex(0x9fb5b0), uncommon = hex(0x6fa77e), rare = hex(0x6a8fc8), legendary = hex(0xd99a3b) }
-
-function M.shop_odds(p, m, x, y, w)
-  local o = (m.shop or {}).odds or {}
-  local st = m.pond or {}
-  local view = o.view or {}
-  p:text("Tier odds", x, y + 20, 18, { font = "title", color = hex(0x6e3b1c) })
-  y = y + 46
-  local bx = x
-  for _, b in ipairs(M.ODDS_BAIT) do
-    local on = (o.bait or "worm") == b.id
-    local bw = p:width(b.name, 10 * 1.2) + 20
-    local r = { x = bx, y = y, w = bw, h = 22 }
-    p:box(r, on and C.teal or C.tab_off, 11, { border = 1, edge = on and C.line or C.tab_off_edge })
-    p:text(b.name, r.x + bw / 2, r.y + 11, 10 * 1.2, { pivot = "c", color = on and C.cream or C.ink })
-    p:hit("odds_bait", r, b.id)
-    bx = bx + bw + 4
-  end
-  y = y + 32
-  if not m.member then y = note(p, "Sign in to see the live tier odds for the bait in your tin.", x, y, w) end
-  if o.status == "loading" and m.member then p:text("Reading the water…", x + w / 2, y + 12, 13, { pivot = "c", color = C.soft2 }); y = y + 30 end
-  if o.status == "error" then y = notice_box(p, { tone = "warn", text = "The odds could not be fetched just now." }, x, y, w) end
-  local tiers = view.odds and view.odds.tiers
-  if type(tiers) == "table" then
-    local tw = (w - 6) / 2
-    for i, t in ipairs(M.TIERS) do
-      local r = { x = x + ((i - 1) % 2) * (tw + 6), y = y + math.floor((i - 1) / 2) * 39, w = tw, h = 33 }
-      p:box(r, hex(0xf8ebdb), 9)
-      p:box({ x = r.x, y = r.y, w = 4, h = r.h }, TIER_EDGE[t], 2)
-      p:text(M.variant_label(t):upper(), r.x + 14, r.y + 16.5, 11 * 1.15, { color = hex(0x7a5a48) })
-      p:text(M.percent(tonumber(tiers[t]) or 0), r.x + r.w - 10, r.y + 16.5, 14, { font = "ui", pivot = "e", color = C.ink2 })
-    end
-    y = y + 78 + 10
-  end
-  local moon = view.moon or st.moon or "other"
-  local pity = view.pity or st.pity or 0
-  local wagered = view.wageredToday or st.wageredToday or 0
-  local lucky = view.lucky or st.lucky or 0
-  -- Grades, legendary pity and the daily wager cap, each in its own box: measured first (dry), so the box
-  -- is painted under its words.
-  local function section(build)
-    local top = y
-    local h = build(x + 11, y + 14, w - 22, true) - top + 12
-    p:box({ x = x, y = top, w = w, h = h }, hex(0xfffdf7), 12, { border = 2, edge = hex(0xf0dcc4) })
-    build(x + 11, y + 14, w - 22, false)
-    y = top + h + 10
-  end
-  local function heading(s, hx, hy) p:text(s, hx, hy + 9, 17, { font = "title", color = hex(0x6e3b1c) }) end
-  local function grades(gx, gy, gw, dry)
-    local yy = gy + 26.7
-    if not dry then heading("Grades", gx, gy) end
-    for i, v in ipairs(M.VARIANT_ODDS) do
-      local full = v.id == "moonlit" and moon == "full"
-      if not dry then
-        p:image("fish", "disc", { x = gx, y = yy + 4, w = 30, h = 30 }, { color = hex(0xf3e6d5) })
-        p:image("fish", M.catch_art("star-snapper", v.id), { x = gx + 2, y = yy + 6, w = 26, h = 26 }, { fit = true })
-        -- pond-only.css at phone width: name 11 px, odds 10 px, note 9.5 px.
-        p:text(v.label, gx + 40, yy + 19, 11, { color = C.ink2 })
-        p:text("1 in " .. M.int(full and v.full_moon or v.odds), gx + gw, yy + 19, 10, { pivot = "e", color = C.ink2 })
-        local n = v.id == "moonlit" and (full and "Full moon today" or "1 in 150 on full-moon days") or ("×" .. v.multiplier .. " stamps")
-        p:text(n, gx + 40, yy + 41, 9.5, { color = C.soft })
-        if i < #M.VARIANT_ODDS then p:image("fish", "white", { x = gx, y = yy + 57, w = gw, h = 1 }, { color = hex(0x8b5641, 0.18) }) end
-      end
-      yy = yy + 60.4
-    end
-    local line = M.moon_line(moon, lucky)
-    if not dry then p:text(line, gx, yy + 4, 11, { pivot = "nw", wrap = gw, color = C.soft2 }) end
-    return yy + 4 + p:height(line, 11, "body", gw)
-  end
-  local function pity_section(gx, gy, gw, dry)
-    local copy = ("A legendary is guaranteed by your %dth cast without one. You are at %d. From cast %d the chance grows with every cast."):format(M.PITY_CERTAIN, pity, M.PITY_SOFT)
-    local ch = p:height(copy, 11.5, "body", gw)
-    if not dry then
-      heading("Legendary pity", gx, gy)
-      p:text(copy, gx, gy + 26.7, 11.5, { pivot = "nw", wrap = gw, color = hex(0x7d5a48) })
-      local mr = { x = gx, y = gy + 32 + ch, w = gw, h = 9 }
-      p:box(mr, hex(0xf0dfc9), 4.5)
-      local pct = math.min(100, round(pity / M.PITY_CERTAIN * 100))
-      if pct > 0 then p:box({ x = mr.x, y = mr.y, w = math.max(9, gw * pct / 100), h = 9 }, hex(0x7db779), 4.5) end
-    end
-    local yy = gy + 32 + ch + 9
-    if pity >= M.PITY_CERTAIN then
-      if not dry then notice_box(p, { tone = "ok", text = "Your next cast is guaranteed a legendary." }, gx, yy + 8, gw) end
-      yy = yy + 8 + p:height("Your next cast is guaranteed a legendary.", 13, "body", gw - 20) + 16
-    end
-    return yy
-  end
-  local function wager_section(gx, gy, gw, dry)
-    local copy = m.member and ("%s of %d stamps staked today (UTC)."):format(M.int(wagered), M.WAGER_CAP) or ("Members can stake up to %d stamps a day."):format(M.WAGER_CAP)
-    local ch = p:height(copy, 11.5, "body", gw)
-    if not dry then
-      heading("Daily wager cap", gx, gy)
-      p:text(copy, gx, gy + 26.7, 11.5, { pivot = "nw", wrap = gw, color = hex(0x7d5a48) })
-      local mr = { x = gx, y = gy + 32 + ch, w = gw, h = 9 }
-      p:box(mr, hex(0xf0dfc9), 4.5)
-      local pct = math.min(100, round(wagered / M.WAGER_CAP * 100))
-      if pct > 0 then p:box({ x = mr.x, y = mr.y, w = math.max(9, gw * pct / 100), h = 9 }, hex(0xe0892f), 4.5) end
-    end
-    return gy + 32 + ch + 9
-  end
-  section(grades)
-  section(pity_section)
-  section(wager_section)
-  return y
-end
-
-function M.fishmonger(p, m, x, y, w)
+function M.shop_bait(p, m, x, y, w, bottom)
   local s = m.shop or {}
-  local quote = "“Evening, friend. Worms are on the house. Fancy trying a different bait?”"
-  local qh = p:height(quote, 13, "body", w - 28)
-  local wr = { x = x, y = y, w = w, h = 12 + 26 + qh + 12 }
-  p:box(wr, hex(0xfffaf0), 4, { border = 2, edge = hex(0xd8b892), shadow = hex(0x4a2e22, 0.12), dy = 3 })
-  p:text(M.SHOPKEEPER, x + 16, y + 12 + 12, 20, { font = "title", color = hex(0x8a2048) })
-  p:text(quote, x + 16, y + 38, 13, { pivot = "nw", wrap = w - 28, color = C.ink })
-  y = y + wr.h + 12
-  local tw = (w - 12) / 3
-  for i, t in ipairs(M.SHOP_TABS) do
-    local on = (s.tab or "bait") == t.id
-    local r = { x = x + (i - 1) * (tw + 6), y = y, w = tw, h = 42 }
-    p:box(r, on and C.pink or hex(0xf5ecdb), 10, { border = 2, edge = C.ink2 })
-    if on then p:box({ x = r.x + 2, y = r.y + r.h - 5, w = r.w - 4, h = 3 }, C.teal_in, 1) end
-    p:text(t.label, r.x + r.w / 2, r.y + 21, 12, { font = "ui", pivot = "c", color = C.ink2 })
-    p:hit("shop_tab", r, t.id)
+  if not m.member then
+    y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) + 4
   end
-  y = y + 62
-  if (s.tab or "bait") == "bait" then return M.shop_bait(p, m, x, y, w) end
-  return M.shop_odds(p, m, x, y, w)
+  y = notice_box(p, s.notice, x, y, w) + 4
+  return shop_cards(p, m, x, y, w, bottom, "bait") + 6
+end
+
+function M.shop_tools(p, m, x, y, w, bottom)
+  local s = m.shop or {}
+  if not m.member then
+    y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) + 4
+  end
+  y = notice_box(p, s.notice, x, y, w) + 4
+  return shop_cards(p, m, x, y, w, bottom, "tools") + 6
+end
+
+function M.fishmonger(p, m, x, y, w, bottom)
+  if ((m.shop and m.shop.tab) or "bait") == "tools" then return M.shop_tools(p, m, x, y, w, bottom) end
+  return M.shop_bait(p, m, x, y, w, bottom)
 end
 
 -- The journal card (FishdexPanel.tsx + FishJournal.tsx).
@@ -1197,7 +1176,7 @@ function M.layout(m, W, H, measure)
   p:scroll(clip)
   local bottom
   if m.kind == "bounties" then bottom = M.bounties(p, m, x, y, w)
-  else bottom = M.fishmonger(p, m, x, y, w) end
+  else bottom = M.fishmonger(p, m, x, y, w, clip.y + clip.h) end
   p:fixed()
   return { ops = p.ops, hits = p.hits, clip = clip, content = bottom + 6 - clip.y, card = c, meta = p.meta }
 end

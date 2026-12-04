@@ -77,11 +77,20 @@ for the first one that stopped.
 
 | Method | Path | Body | Success | Other |
 | --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/paintings` | — | `200 { "paintings": StudioPainting[] }` | `401`, `403` |
+| `GET` | `/api/studio/paintings/[id]` | — | `200 { "painting": StudioPainting, "placement": PlacementInfo }` | `401`, `403`, `404` not your painting |
 | `PUT` | `/api/studio/pieces/[id]` | `{ "title", "description"?, "shopUrl"?, "wallpaperUrl"? }` | `200 { "ok": true }` | `400` bad title/link, `404` not your painting |
 | `DELETE` | `/api/studio/pieces/[id]` | — | `200 { "ok": true }` | `401`, `403` |
 
 `shopUrl` and `wallpaperUrl` must start with `http://` or `https://`; send `null` or `""` to
 clear one. The id is the painting's `pieces.id` (the `id` from the existing painting lists).
+
+`GET /api/studio/paintings` is the library, including processing and rejected pieces the room
+route omits. `StudioPainting` carries the editor fields (`id,title,description,shopUrl,
+wallpaperUrl,imageUrl,aspect,status,error`), the web's list `tag`/`tagKind`, `hungAt`, and the
+`placementTarget` string the place route takes. `placement` is `{ current, where, options }`,
+where each option is `{ target, label, current }`. This is the same composition the web
+`/studio/paintings` page renders (`paintingsService.library`).
 
 The binary upload flow is unchanged and lives outside this transport:
 

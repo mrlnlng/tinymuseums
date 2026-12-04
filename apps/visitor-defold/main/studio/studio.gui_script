@@ -3,6 +3,7 @@
 -- GUI ops painter used by the pond panels; requests: lua/net.lua, same-origin so the artist cookie
 -- travels with them. A member change must not drop a Studio answer, so every request is keep = true.
 local Studio = require "lua.studio"
+local Paintings = require "lua.studio_paintings"
 local Ops = require "main.pond.ops"
 local Net = require "lua.net"
 local Site = require "main.site"
@@ -19,7 +20,14 @@ local FIELDS = {
   { id = "email", tag = "input", max = 320, placeholder = "Email", label = "Email", autocomplete = "email" },
   { id = "password", tag = "input", max = 128, placeholder = "Password", label = "Password", password = true, autocomplete = "current-password" },
 }
+local PAINTING_FIELDS = {
+  { id = "title", tag = "input", max = 120, placeholder = "Title", label = "Title" },
+  { id = "description", tag = "textarea", max = 4000, placeholder = "The story behind it, in your words. Shown on the plaque.", label = "Description" },
+  { id = "shopUrl", tag = "input", max = 2048, placeholder = "https://…", label = "Buy a print" },
+  { id = "wallpaperUrl", tag = "input", max = 2048, placeholder = "https://…", label = "Wallpaper download" },
+}
 local GROUP = "tm-studio"
+local PAINTING_GROUP = "tm-studio-paintings"
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -55,6 +63,8 @@ local function clamp_scrolls(self)
   self.nav_scroll = math.max(0, math.min(Studio.max_nav_scroll(self.L, self.W), self.nav_scroll or 0))
 end
 
+local place_painting_fields
+
 local function apply_scroll(self)
   clamp_scrolls(self)
   if not self.L then return end
@@ -64,6 +74,8 @@ local function apply_scroll(self)
   if self.nav_cv.scroll then
     gui.set_position(self.nav_cv.scroll, self.nav_cv.scroll_base + vmath.vector3(-self.nav_scroll * self.S.css, 0, 0))
   end
+  -- The HTML fields are page elements, not GUI nodes: move them with the content scroller.
+  if self.painting_fields_shown and place_painting_fields then place_painting_fields(self, false) end
 end
 
 -- HTML5 text fields ---------------------------------------------------------------------------------
@@ -99,6 +111,92 @@ local function read_fields(self)
   if not html5 then return nil end
   local ok, v = pcall(json.decode, html5.run(TextInput.read_js(GROUP, FIELDS)) or "")
   return TextInput.parse_read(FIELDS, ok and v or nil)
+end
+
+-- The painting editor's four fields, over the scrolling content canvas. --------------------------------
+
+local function hide_painting_fields(self)
+  if not html5 then return end
+  html5.run(TextInput.hide_js(PAINTING_GROUP, PAINTING_FIELDS))
+  html5.run(TextInput.escape_js(PAINTING_GROUP, false))
+  self.painting_fields_shown = false
+end
+
+place_painting_fields = function(self, reset)
+  if not html5 then return end
+  local boxes = self.L and self.L.content.fields
+  if not boxes then return end
+  local S = self.S
+  local function box(css, px)
+    return { x = S.left + css.x * S.css, y = (css.y - (self.content_scroll or 0)) * S.css - S.oy / S.k,
+      w = css.w * S.css, h = css.h * S.css, px = px * S.css, line_height = "1.2", color = "#6d402e", weight = "400" }
+  end
+  local specs, fields = {}, {}
+  for _, fd in ipairs(PAINTING_FIELDS) do
+    local b = boxes[fd.id]
+    local f = { id = fd.id, tag = fd.tag, max = fd.max, placeholder = fd.placeholder, label = fd.label }
+    if reset and self.form then f.value = self.form[fd.id] or "" end
+    fields[#fields + 1] = f
+    if b then specs[fd.id] = box(b, b.px) end
+  end
+  html5.run(TextInput.place_js(PAINTING_GROUP, fields, specs, reset, self.focus_field))
+  html5.run(TextInput.escape_js(PAINTING_GROUP, true))
+  self.painting_fields_shown = true
+end
+
+local function read_painting_fields(self)
+  if not html5 then return nil end
+  local ok, v = pcall(json.decode, html5.run(TextInput.read_js(PAINTING_GROUP, PAINTING_FIELDS)) or "")
+  return TextInput.parse_read(PAINTING_FIELDS, ok and v or nil)
+end
+
+-- Runtime thumbnails: fetch, decode, upload a GUI texture (the arranger's pattern). --------------------
+
+local function load_thumb(self, painting)
+  if type(painting) ~= "table" or type(painting.imageUrl) ~= "string" or painting.imageUrl == "" then return end
+  if self.thumbs[painting.id] ~= nil then return end
+  self.thumbs[painting.id] = false
+  local url = painting.imageUrl:match("^https?://") and painting.imageUrl or (self.base .. painting.imageUrl:gsub("^/", ""))
+  http.request(url, "GET", function(_, _, r)
+    if not self.thumbs or self.thumbs[painting.id] ~= false or r.status ~= 200 then return end
+    local ok, im = pcall(image.load, r.response or "")
+    if not ok or not im then return end
+    local name = "sa06-thumb-" .. painting.id
+    local kind = #im.buffer == im.width * im.height * 4 and "rgba" or "rgb"
+    if gui.new_texture(name, im.width, im.height, kind, im.buffer, false) then
+      self.thumbs[painting.id] = { name = name, w = im.width, h = im.height }
+      self.dirty = true
+    end
+  end)
+end
+
+local function clear_thumbs(self)
+  for _, n in ipairs(self.thumb_nodes or {}) do gui.delete_node(n) end
+  self.thumb_nodes = {}
+end
+
+-- The layout reports image rects; draw the cached textures over them, inside the content scroller.
+local function paint_thumbs(self)
+  clear_thumbs(self)
+  if not self.L or self.view ~= "paintings" then return end
+  local cv = self.content_cv
+  local s = self.S.css
+  for _, im in ipairs(self.L.content.images or {}) do
+    local t = self.thumbs[im.id]
+    if t and t.w > 0 and t.h > 0 then
+      local r = im.r
+      -- Contain, not cover: the ops painter has no per-node clip here, and a cover texture would spill
+      -- over the row's title. The mat behind it keeps the letterbox quiet.
+      local k = math.min(r.w / t.w, r.h / t.h)
+      local n = gui.new_box_node(
+        vmath.vector3((r.x + r.w / 2) * s, (cv.H - (r.y + r.h / 2)) * s, 0),
+        vmath.vector3(t.w * k * s, t.h * k * s, 0))
+      gui.set_texture(n, t.name)
+      gui.set_color(n, vmath.vector4(1, 1, 1, 1))
+      if cv.scroll then gui.set_parent(n, cv.scroll) end
+      self.thumb_nodes[#self.thumb_nodes + 1] = n
+    end
+  end
 end
 
 -- Requests ------------------------------------------------------------------------------------------
@@ -209,15 +307,205 @@ local function publish_all(self)
   end) })
 end
 
+local load_detail
+
+local function load_paintings(self)
+  if not self.net then return end
+  if not self.paintings then self.view = "loading" end
+  self.busy, self.notice, self.notice_bad = true, nil, nil
+  dirty(self)
+  self.net:request({ path = "api/studio/paintings", keep = true, done = later(self, function(r)
+    self.busy = false
+    local body = decode(r.body)
+    if r.status == 200 and type(body) == "table" and type(body.paintings) == "table" then
+      self.paintings, self.view, self.section = body.paintings, "paintings", "paintings"
+      for _, p in ipairs(self.paintings) do load_thumb(self, p) end
+      local keep = self.selected
+      local chosen = nil
+      for _, p in ipairs(self.paintings) do
+        if p.id == keep then chosen = keep end
+      end
+      chosen = chosen or (self.paintings[1] and self.paintings[1].id)
+      self.selected = chosen
+      if chosen then
+        load_detail(self, chosen, true)
+      else
+        self.detail, self.form, self.painting_reset = nil, nil, true
+        dirty(self)
+      end
+      if Session.hooks then probe("TM_STUDIO paintings " .. tostring(#self.paintings)) end
+    elseif r.status == 401 then
+      self.view, self.overview, self.paintings = "signin", nil, nil
+      self.signin_reset = true
+      dirty(self)
+    elseif r.status == 403 then
+      self.view, self.overview, self.paintings = "forbidden", nil, nil
+      dirty(self)
+    else
+      self.notice = type(body) == "table" and type(body.error) == "string" and body.error or "Could not open your paintings."
+      self.notice_bad = true
+      self.view = self.paintings and "paintings" or "unavailable"
+      dirty(self)
+    end
+  end) })
+end
+
+load_detail = function(self, id, reset)
+  if not self.net or not id then return end
+  local gen = (self.detail_gen or 0) + 1
+  self.detail_gen = gen
+  self.net:request({ path = "api/studio/paintings/" .. id, keep = true, done = later(self, function(r)
+    if gen ~= self.detail_gen then return end
+    local body = decode(r.body)
+    if r.status == 200 and type(body) == "table" and type(body.painting) == "table" then
+      self.detail = body
+      self.form = Paintings.form_from(body.painting)
+      if reset then self.painting_reset = true end
+      self.confirm_delete = false
+      load_thumb(self, body.painting)
+      dirty(self)
+    elseif r.status == 401 then
+      self.view, self.overview = "signin", nil
+      self.signin_reset = true
+      dirty(self)
+    elseif r.status == 403 then
+      self.view, self.overview = "forbidden", nil
+      dirty(self)
+    else
+      self.notice = type(body) == "table" and type(body.error) == "string" and body.error or "Could not open that painting."
+      self.notice_bad = true
+      dirty(self)
+    end
+  end) })
+end
+
+local function select_painting(self, id)
+  if not id then return end
+  self.selected, self.confirm_delete = id, false
+  self.notice, self.notice_bad = nil, nil
+  load_detail(self, id, true)
+  self.content_scroll = 0
+  apply_scroll(self)
+  dirty(self)
+end
+
+local function open_paintings(self)
+  self.section = "paintings"
+  if self.paintings then
+    self.view = "paintings"
+    self.content_scroll = 0
+    self.notice, self.notice_bad = nil, nil
+    if self.selected then load_detail(self, self.selected, true) end
+    dirty(self)
+  else
+    load_paintings(self)
+  end
+end
+
+local function save_painting(self)
+  if self.busy or not self.net or type(self.detail) ~= "table" then return end
+  local values = read_painting_fields(self) or self.form
+  if not values then return end
+  local form = {
+    title = values.title or "",
+    description = values.description or "",
+    shopUrl = values.shopUrl or "",
+    wallpaperUrl = values.wallpaperUrl or "",
+  }
+  if Paintings.trim(form.title) == "" then
+    self.notice, self.notice_bad = "Give the work a title", true
+    dirty(self)
+    return
+  end
+  if form.shopUrl ~= "" and not Paintings.is_link(form.shopUrl) then
+    self.notice, self.notice_bad = "The shop link must start with http:// or https://", true
+    dirty(self)
+    return
+  end
+  if form.wallpaperUrl ~= "" and not Paintings.is_link(form.wallpaperUrl) then
+    self.notice, self.notice_bad = "The wallpaper link must start with http:// or https://", true
+    dirty(self)
+    return
+  end
+  local id = self.detail.painting.id
+  self.busy, self.notice, self.notice_bad = true, nil, nil
+  dirty(self)
+  self.net:request({ method = "PUT", path = "api/studio/pieces/" .. id, keep = true,
+    body = json.encode({ title = form.title, description = form.description, shopUrl = form.shopUrl, wallpaperUrl = form.wallpaperUrl }),
+    done = later(self, function(r)
+      self.busy = false
+      local body = decode(r.body)
+      if r.status >= 200 and r.status < 300 and self.detail and self.detail.painting.id == id then
+        self.form = form
+        local updated = Paintings.apply_form(self.detail.painting, form)
+        self.detail.painting = updated
+        self.paintings = Paintings.replace_painting(self.paintings, updated)
+        self.notice, self.notice_bad = Paintings.SAVE_OK, false
+      else
+        self.notice = type(body) == "table" and type(body.error) == "string" and body.error or "Could not save the painting."
+        self.notice_bad = true
+      end
+      dirty(self)
+    end) })
+end
+
+local function delete_painting(self)
+  if self.busy or not self.net or type(self.detail) ~= "table" then return end
+  local id = self.detail.painting.id
+  self.busy, self.confirm_delete, self.notice, self.notice_bad = true, false, nil, nil
+  dirty(self)
+  self.net:request({ method = "DELETE", path = "api/studio/pieces/" .. id, keep = true, done = later(self, function(r)
+    self.busy = false
+    local body = decode(r.body)
+    if (r.status >= 200 and r.status < 300) or r.status == 404 then
+      self.paintings = Paintings.remove_painting(self.paintings, id)
+      local next_id = Paintings.next_selection(self.paintings, id)
+      self.selected, self.detail, self.form = next_id, nil, nil
+      self.notice, self.notice_bad = Paintings.DELETE_OK, false
+      if next_id then load_detail(self, next_id, true) else self.painting_reset = true end
+    else
+      self.notice = type(body) == "table" and type(body.error) == "string" and body.error or "Could not delete the painting."
+      self.notice_bad = true
+    end
+    dirty(self)
+  end) })
+end
+
 local function act(self, h)
   if not h or h.enabled == false then return end
   local id = h.id
   if id == "section" then
-    if not self.overview then return end
-    self.section = h.data
-    self.view = h.data == "overview" and "overview" or "soon"
-    self.content_scroll = 0
-    self.notice, self.notice_bad = nil, nil
+    if h.data == "overview" then
+      if not self.overview then return end
+      self.section, self.view = "overview", "overview"
+      self.content_scroll = 0
+      self.notice, self.notice_bad = nil, nil
+      dirty(self)
+    elseif h.data == "paintings" then
+      open_paintings(self)
+    else
+      self.section = h.data
+      self.view = "soon"
+      self.content_scroll = 0
+      self.notice, self.notice_bad = nil, nil
+      dirty(self)
+    end
+  elseif id == "select" then
+    select_painting(self, h.data)
+  elseif id == "save" then
+    save_painting(self)
+  elseif id == "delete" then
+    if self.detail then self.confirm_delete = true; dirty(self) end
+  elseif id == "delete_confirm" then
+    delete_painting(self)
+  elseif id == "delete_cancel" then
+    self.confirm_delete = false
+    dirty(self)
+  elseif id == "upload_soon" then
+    self.notice, self.notice_bad = Paintings.UPLOAD_SOON, false
+    dirty(self)
+  elseif id == "qr_soon" then
+    self.notice, self.notice_bad = Paintings.QR_SOON, false
     dirty(self)
   elseif id == "close" or id == "open_museum" then
     hide_fields(self)
@@ -250,6 +538,11 @@ local function rebuild(self)
     view = self.view,
     section = self.section,
     overview = self.overview,
+    paintings = self.paintings,
+    selected = self.selected,
+    detail = self.detail,
+    form = self.form,
+    confirm_delete = self.confirm_delete,
     error = self.error,
     notice = self.notice,
     notice_bad = self.notice_bad,
@@ -258,13 +551,21 @@ local function rebuild(self)
   self.L = Studio.layout(state, self.W, self.H, measure)
   Ops.paint(self.nav_cv, self.L.nav)
   Ops.paint(self.content_cv, self.L.content)
+  paint_thumbs(self)
   clamp_scrolls(self)
   apply_scroll(self)
   if self.view == "signin" then
+    hide_painting_fields(self)
     place_fields(self, self.signin_reset)
     self.signin_reset = false
-  elseif self.fields_shown then
-    hide_fields(self)
+  else
+    if self.fields_shown then hide_fields(self) end
+    if self.view == "paintings" then
+      place_painting_fields(self, self.painting_reset)
+      self.painting_reset = false
+    else
+      hide_painting_fields(self)
+    end
   end
   -- Test builds: the screens the screenshot lab navigates by.
   if Session.hooks then
@@ -282,6 +583,10 @@ function init(self)
   self.content_scroll, self.nav_scroll = 0, 0
   self.busy, self.dirty = false, true
   self.signin_reset = true
+  self.thumbs, self.thumb_nodes = {}, {}
+  self.painting_reset, self.painting_fields_shown = true, false
+  self.paintings, self.selected, self.detail, self.form = nil, nil, nil, nil
+  self.confirm_delete, self.paint_read_at = false, 0
   self.base = Site.base("tiny.api_base")
   if not self.base then
     self.view = "unavailable"
@@ -303,6 +608,8 @@ end
 function final(self)
   self.gen = self.gen + 1
   hide_fields(self)
+  hide_painting_fields(self)
+  clear_thumbs(self)
   Wheel.live("studio", false)
   msg.post("bootstrap:/hud#hud", "cover", { on = false })
   Cursor.release("studio")
@@ -318,8 +625,15 @@ function update(self, dt)
   if html5 and Session.hooks then
     local cmd = html5.run("var r=window.__tmStudio||'';window.__tmStudio='';r")
     local section = cmd:match("^section:(.+)$")
+    local choose = cmd:match("^select:(.+)$")
     if section then act(self, { id = "section", data = section, enabled = true })
+    elseif choose then act(self, { id = "select", data = choose, enabled = true })
     elseif cmd == "publish" then publish_all(self)
+    elseif cmd == "save" then save_painting(self)
+    elseif cmd == "delete" then act(self, { id = "delete", enabled = true })
+    elseif cmd == "delete_confirm" then act(self, { id = "delete_confirm", enabled = true })
+    elseif cmd == "upload" then act(self, { id = "upload_soon", enabled = true })
+    elseif cmd == "qr" then act(self, { id = "qr_soon", enabled = true })
     elseif cmd == "signin" then self.view, self.section = "signin", "overview"; dirty(self)
     elseif cmd == "close" then act(self, { id = "close", enabled = true }) end
   end
@@ -328,6 +642,22 @@ function update(self, dt)
     self.signin_values = values
     if key == "submit" then sign_in(self)
     elseif key == "escape" then act(self, { id = "close", enabled = true }) end
+  end
+  -- The plaque preview is live: read the page inputs a few times a second, not every frame.
+  if self.view == "paintings" and html5 and self.painting_fields_shown and self.detail then
+    self.paint_read_at = (self.paint_read_at or 0) - dt
+    if self.paint_read_at <= 0 then
+      self.paint_read_at = 0.2
+      local values = read_painting_fields(self)
+      if values then
+        local f = self.form or {}
+        if values.title ~= f.title or values.description ~= f.description
+          or values.shopUrl ~= f.shopUrl or values.wallpaperUrl ~= f.wallpaperUrl then
+          self.form = values
+          dirty(self)
+        end
+      end
+    end
   end
   local wheel = Wheel.read_y()
   if wheel ~= 0 then

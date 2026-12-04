@@ -3,6 +3,7 @@
 -- main/studio/studio.gui_script paints the ops with main/pond/ops.lua (a generic GUI painter) and
 -- routes /api/studio/* through lua/net.lua. CSS pixels, y down from the top, like the web.
 local M = {}
+local Paintings = require "lua.studio_paintings"
 
 local function hex(s)
   return { tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, 1 }
@@ -188,7 +189,7 @@ local function nav_layout(view, W, H, measure)
   local badges = M.badges(view.overview)
   local label_y = wide and 26 or 10
   text_op(ops, wide and 24 or 16, label_y, wide and "Tiny Museum\nStudio" or "Tiny Museum Studio", "title", wide and 24 or 20, M.C.hall_ink, "nw")
-  local signed_in = view.view == "overview" or view.view == "soon"
+  local signed_in = view.view == "overview" or view.view == "soon" or view.view == "paintings"
   if wide and not signed_in then
     -- The web's signed-out Studio shows only the brand and a way back; there are no sections to open.
     button(measure, ops, hits, 18, 104, 204, 40, "Back to the hall", "quiet", "close", nil, true)
@@ -500,6 +501,7 @@ function M.layout(view, W, H, measure)
   local content_clip = wide and { x = 240, y = 0, w = W - 240, h = H } or { x = 0, y = nav.top_h or 102, w = W, h = H - (nav.top_h or 102) }
   local body
   if view.view == "overview" then body = overview_layout(view, W, H, measure, content_clip)
+  elseif view.view == "paintings" then body = Paintings.layout(view, W, H, measure, content_clip)
   elseif view.view == "signin" then body = signin_layout(view, W, H, measure, content_clip)
   elseif view.view == "forbidden" then body = forbidden_layout(view, W, H, measure, content_clip)
   elseif view.view == "soon" then body = soon_layout(view, W, H, measure, content_clip)

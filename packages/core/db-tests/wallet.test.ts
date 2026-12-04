@@ -19,6 +19,7 @@ import {
 import { closePool, query, queryOne } from '../src/infra/db.ts'
 import { ITEMS, STARTER_PROPS } from '../src/economy/catalog.ts'
 import { localDay } from '../src/economy/day.ts'
+import { POND_BAIT_COST } from '../src/economy/pond.ts'
 import { SECRET_FEATURES } from '../src/economy/rules.ts'
 
 after(() => closePool())
@@ -314,18 +315,19 @@ test('turning admin mode off takes back the unlocks, their stamps and what those
 
 test('buying bait spends stamps and stacks the pack count', async () => {
   const id = await member()
+  const baitCost = POND_BAIT_COST.shrimp.cost
   await grantPearls(id, 50)
   const first = await buyBait(id, 'shrimp')
   assert.ok('state' in first)
-  assert.equal(first.state.stamps, 48)
+  assert.equal(first.state.stamps, 50 - baitCost)
   assert.deepEqual(first.state.bait, { shrimp: 5 })
   const second = await buyBait(id, 'shrimp')
   assert.ok('state' in second)
-  assert.equal(second.state.stamps, 46)
+  assert.equal(second.state.stamps, 50 - 2 * baitCost)
   assert.deepEqual(second.state.bait, { shrimp: 10 })
   assert.deepEqual(await buyBait(id, 'worm'), { error: 'unknown_bait' })
   assert.deepEqual(await buyBait(id, 'nope'), { error: 'unknown_bait' })
-  assert.equal((await getWallet(id, today)).balance, 0)
+  assert.equal((await getWallet(id, today)).balance, 50 - 2 * baitCost)
 })
 
 test('buying bait is refused when stamps are short', async () => {
@@ -338,7 +340,7 @@ test('buying bait is refused when stamps are short', async () => {
 
 test('the account export includes bait stock', async () => {
   const id = await member()
-  await grantPearls(id, 40)
+  await grantPearls(id, POND_BAIT_COST.cupcake.cost)
   await buyBait(id, 'cupcake')
   assert.deepEqual((await exportWallet(id)).bait, [{ bait_id: 'cupcake', count: 3 }])
 })

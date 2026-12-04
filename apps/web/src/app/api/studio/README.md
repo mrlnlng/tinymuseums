@@ -133,6 +133,7 @@ Hiding a guest note is a soft hide. The public `GET /api/guestboard` is cached f
 
 | Method | Path | Body | Success | Other |
 | --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/hang?room=` | — | `200 HangBoard` | `401`, `403`, `404` no locations |
 | `POST` | `/api/studio/locations/place` | `{ "id": paintingId, "target": string }` | `200 { "ok": true, "label"?: string }` | `400` unknown painting/spot/location, `404` room gone |
 | `POST` | `/api/studio/locations/nudge` | `{ "location", "id", "by": "up" \| "down" }` | `200 { "ok": true }` | `400`, `404` |
 | `POST` | `/api/studio/locations/publish` | `{ "location": string }` | `200 { "ok": true, "label": string }` | `400` could not publish, `404` unknown location |
@@ -147,6 +148,14 @@ Hiding a guest note is a soft hide. The public `GET /api/guestboard` is cached f
 
 Placing changes drafts only. Publish the location (or `publish-all`) to make it live. A
 painting can only hang in one location; placing it removes it from the others' drafts.
+
+`GET /api/studio/hang` is the board's read model: `{ states, state, works, tray }`. `states` is
+every location's `LocationState` (room tabs, spots or row, live copies, `unpublished`); `state` is
+`?room=` or the first location; `works` maps every painting the wall or tray can show to
+`{ id, title, imageUrl, aspect, elsewhere }`; `tray` is the finished works not on this wall, storage
+first then paintings hanging elsewhere. The web `/studio/hang` page reads the same
+`hangService.board`, so the two boards cannot drift. Each move is one request (a cross-room move is a
+single `place`, never two draft writes), and publish/discard act on one location at a time.
 
 ### Reports
 

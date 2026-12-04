@@ -358,6 +358,27 @@ local function load_paintings(self)
         load_thumb(self, p)
       end
     end
+    -- The web's startingRow: a hall that was never arranged starts from the floor's order.
+    if self.never_arranged and self.framed then self.order = A.starting_order(self.paintings, self.framed) end
+    self.dirty = true
+  end })
+end
+
+-- The set of paintings a fixed frame already holds, for the fresh hall's starting row. The room
+-- route gives the owner its working copy; a failed read just means "nothing framed".
+local function load_framed(self)
+  self.framed = {}
+  self.net:request({ path = "api/rooms/atelier", done = function(r)
+    local body = r.outcome == "ok" and decode(r.body) or nil
+    if type(body) == "table" then
+      local version = tonumber(body.draftVersion) or 0
+      local placements = version > 0 and type(body.draft) == "table" and body.draft
+        or (type(body.published) == "table" and body.published or {})
+      for _, p in ipairs(placements) do
+        if type(p) == "table" and p.kind == "painting" and type(p.ref) == "string" then self.framed[p.ref] = true end
+      end
+    end
+    if self.never_arranged and self.paintings then self.order = A.starting_order(self.paintings, self.framed) end
     self.dirty = true
   end })
 end
@@ -398,9 +419,13 @@ function init(self)
     probe("TM_ARRANGER hall " .. tostring(r.status) .. " canEdit=" .. tostring(type(body) == "table" and body.canEdit == true))
     if type(body) ~= "table" or body.canEdit ~= true or type(body.slug) ~= "string" then return end
     self.room = body
-    self.order = A.current_order(type(body.draft) == "table" and body.draft or {}, type(body.published) == "table" and body.published or {})
+    local draft = type(body.draft) == "table" and body.draft or {}
+    local published = type(body.published) == "table" and body.published or {}
+    self.order = A.current_order(draft, published, body.draftVersion)
+    self.never_arranged = (tonumber(body.draftVersion) or 0) == 0 and #published == 0
     msg.post(".", "acquire_input_focus")
     load_paintings(self)
+    load_framed(self)
     self.dirty = true
   end })
 end

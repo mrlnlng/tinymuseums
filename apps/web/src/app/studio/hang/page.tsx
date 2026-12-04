@@ -1,8 +1,9 @@
 import Link from 'next/link'
-import { getGallery, locationStates, piecesById, whereHung } from '@tiny/core'
+import { notFound } from 'next/navigation'
 import Message from '@/shared/components/Message'
-import HangBoard, { type HangWork } from '@/features/studio/components/HangBoard'
+import HangBoard from '@/features/studio/components/HangBoard'
 import { discardLocationAction, publishLocationAction } from '@/features/studio/actions'
+import { hangService } from '@/features/studio/hang-service-instance'
 import { requireHallOwner } from '@/shared/lib/session'
 
 export const dynamic = 'force-dynamic'
@@ -10,28 +11,11 @@ export const dynamic = 'force-dynamic'
 export default async function HangPage({ searchParams }: { searchParams: Promise<{ room?: string; m?: string; k?: string }> }) {
   const { room, m, k } = await searchParams
   const artist = await requireHallOwner()
-  const [{ arranged, storage }, states] = await Promise.all([getGallery(artist.id), locationStates()])
-  const state = states.find((s) => s.id === room) ?? states[0]
-  const here = new Set([...state.row, ...state.spots.map((spot) => spot.pieceId)])
-  const own = [...arranged, ...storage]
-  const hung = states.flatMap((s) => [...s.row, ...s.spots.flatMap((spot) => (spot.pieceId ? [spot.pieceId] : []))])
-  const others = await piecesById(hung.filter((id) => !own.some((work) => work.id === id)))
-  // Whatever already hangs is shown, even without a finished image; only finished ones can be newly hung.
-  const ready = [...own, ...others].filter((work) => work.status === 'ready' || here.has(work.id))
-  const works: Record<string, HangWork> = {}
-  for (const work of ready) {
-    const where = whereHung(states, work.id)
-    works[work.id] = {
-      id: work.id,
-      title: work.title,
-      imageUrl: work.imageUrl,
-      aspect: work.aspect,
-      elsewhere: where && !here.has(work.id) ? where.split(' · ')[0] : null,
-    }
-  }
-  // Paintings in storage first, then the ones hanging in other rooms, which would move here.
-  const finished = new Set(ready.filter((work) => work.status === 'ready').map((work) => work.id))
-  const tray = Object.values(works).filter((work) => !here.has(work.id) && finished.has(work.id)).sort((a, b) => Number(!!a.elsewhere) - Number(!!b.elsewhere))
+  // The board's read model lives in the service so GET /api/studio/hang shows the same rooms,
+  // wall, tray and elsewhere labels as this page.
+  const board = await hangService.board(artist, room)
+  if (!board) notFound()
+  const { states, state, works, tray } = board
 
   return (
     <>

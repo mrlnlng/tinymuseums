@@ -5,6 +5,7 @@
 local Studio = require "lua.studio"
 local Codes = require "lua.studio_codes"
 local Paintings = require "lua.studio_paintings"
+local Hang = require "lua.studio_hang"
 local Guestboard = require "main.studio.guestboard"
 local Visits = require "lua.studio_visits"
 local Bugs = require "lua.studio_bugs"
@@ -266,7 +267,7 @@ end
 -- The layout reports image rects; draw the cached textures over them, inside the content scroller.
 local function paint_thumbs(self)
   clear_thumbs(self)
-  if not self.L or self.view ~= "paintings" then return end
+  if not self.L or (self.view ~= "paintings" and self.view ~= "hang") then return end
   local cv = self.content_cv
   local s = self.S.css
   for _, im in ipairs(self.L.content.images or {}) do
@@ -716,6 +717,76 @@ local function door_mark(self)
   dirty(self)
 end
 
+-- The Hang board (SA-04/05): GET /api/studio/hang for the room, then one POST per action through
+-- the SA-01 location routes. A cross-room drop is that one place request, never two draft writes.
+local function load_hang(self, room)
+  if not self.net then return end
+  local hs = self.hang_state
+  hs.loading, hs.error = true, nil
+  dirty(self)
+  local path = "api/studio/hang"
+  if type(room) == "string" and room ~= "" then path = path .. "?room=" .. room end
+  self.net:request({ path = path, keep = true, done = later(self, function(r)
+    hs.loading = false
+    local body = decode(r.body)
+    if r.status == 200 and type(body) == "table" then
+      local board = Hang.from(body)
+      hs.board, hs.reload, hs.error = board, false, nil
+      hs.selected = nil
+      if not board then
+        hs.error = Hang.LOAD_FAILED
+      else
+        self.hang_room = board.state.id
+        for _, work in pairs(board.works) do load_thumb(self, work) end
+      end
+      probe("TM_STUDIO hang " .. tostring(self.hang_room) .. " tray=" .. tostring(board and #board.tray or 0))
+    elseif r.status == 401 then
+      self.view, self.overview = "signin", nil
+      self.signin_reset = true
+    elseif r.status == 403 then
+      self.view, self.overview = "forbidden", nil
+    else
+      hs.board = nil
+      hs.error = type(body) == "table" and type(body.error) == "string" and body.error or Hang.LOAD_FAILED
+    end
+    dirty(self)
+  end) })
+end
+
+local function open_hang(self, room)
+  self.section = "hang"
+  self.view = "hang"
+  self.content_scroll = 0
+  self.hang_state.notice, self.hang_state.notice_bad = nil, nil
+  self.hang_state.dragging, self.hang_state.over = nil, nil
+  load_hang(self, room or self.hang_room)
+  dirty(self)
+end
+
+local function send_hang(self, h)
+  if self.hang_state.busy or not self.net then return end
+  local req = Hang.request(self.hang_state.board, h)
+  if not req then return end
+  self.hang_state.busy = true
+  dirty(self)
+  self.net:request({ method = req.method, path = req.path, keep = true, body = json.encode(req.body),
+    done = later(self, function(r)
+      Hang.receive(self.hang_state, req.kind, r.status, decode(r.body))
+      if self.hang_state.reload then load_hang(self, self.hang_room) end
+      dirty(self)
+    end) })
+end
+
+local function hang_drop(self, dragged, drop)
+  local target = Hang.target(self.hang_state.board, dragged, drop)
+  self.hang_state.dragging, self.hang_state.over = nil, nil
+  if not target then
+    dirty(self)
+    return
+  end
+  send_hang(self, { id = "hang_place", piece = dragged, target = target })
+end
+
 local function act(self, h)
   if not h or h.enabled == false then return end
   -- SA-12's guest-board hits (Delete, Older/Newest, Try again); every other hit returns false here.
@@ -731,6 +802,8 @@ local function act(self, h)
   if id == "section" then
     if h.data == "paintings" then
       open_paintings(self)
+    elseif h.data == "hang" then
+      open_hang(self, self.hang_room)
     else
       if not self.overview then return end
       self.guestboard = nil
@@ -782,6 +855,18 @@ local function act(self, h)
     copy_code(self, h.data)
   elseif id == "codes_retry" then
     load_codes(self, false)
+  elseif id == "hang_room" then
+    open_hang(self, h.data)
+  elseif id == "hang_retry" then
+    load_hang(self, self.hang_room)
+  elseif id == "hang_select" then
+    self.hang_state.selected = h.data
+    dirty(self)
+  elseif id == "hang_upload" then
+    self.hang_state.notice, self.hang_state.notice_bad = Paintings.UPLOAD_SOON, false
+    dirty(self)
+  elseif id == "hang_place" or id == "hang_nudge" or id == "hang_publish" or id == "hang_discard" then
+    send_hang(self, h)
   elseif Bugs.act(self, h, later, decode) then
     -- A bug-report tab, Details toggle or resolve/reopen. Its own module owns the state and request.
   elseif id == "close" or id == "open_museum" then
@@ -835,6 +920,7 @@ local function rebuild(self)
     report_error = self.report_error,
     codes = self.codes,
     doors = self.doors,
+    hang = self.hang_state,
   }
   self.L = Studio.layout(state, self.W, self.H, measure)
   Ops.paint(self.nav_cv, self.L.nav)
@@ -894,6 +980,8 @@ function init(self)
   self.doors = Doors.new()
   self.door_reset, self.door_fields_shown = false, false
   self.door_read_at = 0
+  self.hang_state = { board = nil, selected = nil, busy = false, notice = nil, notice_bad = false }
+  self.hang_room = nil
   self.base = Site.base("tiny.api_base")
   if not self.base then
     self.view = "unavailable"
@@ -940,9 +1028,17 @@ function update(self, dt)
     local cmd = html5.run("var r=window.__tmStudio||'';window.__tmStudio='';r")
     local section = cmd:match("^section:(.+)$")
     local choose = cmd:match("^select:(.+)$")
+    local hang_room = cmd:match("^hang:room:(.+)$")
+    local hang_select = cmd:match("^hang:select:(.+)$")
+    local hang_drag, hang_drop_on = cmd:match("^hang:drag:(.-):(.+)$")
     local copy_token = cmd:match("^codes:copy:(.+)$")
     local remove_token = cmd:match("^codes:remove:(.+)$")
     if section then act(self, { id = "section", data = section, enabled = true })
+    elseif hang_room then open_hang(self, hang_room)
+    elseif hang_select then act(self, { id = "hang_select", data = hang_select, enabled = true })
+    elseif hang_drag then hang_drop(self, hang_drag, hang_drop_on)
+    elseif cmd == "hang:publish" then act(self, { id = "hang_publish", enabled = true })
+    elseif cmd == "hang:discard" then act(self, { id = "hang_discard", enabled = true })
     elseif choose then act(self, { id = "select", data = choose, enabled = true })
     elseif cmd == "publish" then publish_all(self)
     elseif cmd == "save" then save_painting(self)
@@ -1053,7 +1149,12 @@ function on_input(self, action_id, action)
       if Doors.pointer_move(self.doors, x) then dirty(self) end
       return true
     end
-    if self.press.dragged then
+    if self.press.dragged and self.press.drag_id then
+      -- A Hang-board drag highlights the drop target instead of scrolling the page.
+      local hit = Studio.hit_at(self.L, x, y, self.content_scroll, self.nav_scroll)
+      local over = hit and hit.drop or nil
+      if over ~= self.hang_state.over then self.hang_state.over = over; dirty(self) end
+    elseif self.press.dragged then
       if self.press.region == "nav" then
         self.nav_scroll = (self.press.nav or 0) - (x - self.press.x)
       else
@@ -1068,7 +1169,16 @@ function on_input(self, action_id, action)
   if action.pressed then
     local region = "content"
     if (self.L.wide and x < 240) or (not self.L.wide and y < (self.L.nav.top_h or 0)) then region = "nav" end
-    self.press = { x = x, y = y, scroll = self.content_scroll or 0, nav = self.nav_scroll or 0, region = region }
+    local dragged
+    if self.view == "hang" and region == "content" then
+      local hit = Studio.hit_at(self.L, x, y, self.content_scroll, self.nav_scroll)
+      dragged = hit and hit.drag or nil
+      if dragged then
+        self.hang_state.dragging = dragged
+        dirty(self)
+      end
+    end
+    self.press = { x = x, y = y, scroll = self.content_scroll or 0, nav = self.nav_scroll or 0, region = region, drag_id = dragged }
     if self.view == "doors" and region == "content" and self.doors and self.doors.status == "ready" then
       local hit = Studio.hit_at(self.L, x, y, self.content_scroll, self.nav_scroll)
       if hit and hit.id == "door_pick" then
@@ -1079,12 +1189,18 @@ function on_input(self, action_id, action)
   elseif action.released then
     local press = self.press
     self.press = nil
+    local hit = Studio.hit_at(self.L, x, y, self.content_scroll, self.nav_scroll)
     if press and press.dragging_door then
       send_door(self, Doors.pointer_up(self.doors))
       dirty(self)
+    elseif press and press.dragged and press.drag_id then
+      hang_drop(self, press.drag_id, hit and hit.drop or nil)
     elseif press and not press.dragged then
-      local hit = Studio.hit_at(self.L, x, y, self.content_scroll, self.nav_scroll)
       if hit then act(self, hit) end
+    end
+    if self.hang_state.dragging or self.hang_state.over then
+      self.hang_state.dragging, self.hang_state.over = nil, nil
+      dirty(self)
     end
   end
   return true

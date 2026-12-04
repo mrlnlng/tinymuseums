@@ -25,8 +25,9 @@ await mkdir(out, { recursive: true })
 const SIZES = process.env.ONLY?.split(',') ?? ['d1080', 'se', 'ph']
 const VP = {
   d1080: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
-  se: { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
-  ph: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
+  // The game plays landscape on phones now (lua/screen_scale.lua): the phone cases are sideways.
+  se: { viewport: { width: 667, height: 375 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
+  ph: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
 }
 const TOUCH = { d1080: false, se: true, ph: true }
 const WEB = 'http://localhost:3000'
@@ -47,6 +48,7 @@ const outfit = (costume) => ({ version: 3, doc: { character: { v: 'bunny', at: 1
 const stored = outfit('kiki')
 const wallet = { balance: 300, items: [] }
 const asks = []
+const mediaAsks = []
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
   let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '')
@@ -60,6 +62,7 @@ const server = createServer(async (req, res) => {
   if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
   if (path.startsWith('/api/')) return res.writeHead(404).end()
   if (path.startsWith('/assets/atelier/')) { asks.push(path); return res.writeHead(404).end() }
+  if (path.startsWith('/media/')) { mediaAsks.push(path); return res.writeHead(404).end() }
   if (path.startsWith('/pieces/')) {
     const file = pieceFile(path)
     if (!file) return res.writeHead(404).end()
@@ -201,45 +204,54 @@ const close = (a, b, tol) => Math.abs(a - b) <= tol
 
 const report = {}
 for (const vp of SIZES) {
-  // --- the web reference --------------------------------------------------------------------------
+  // --- the web reference (optional) ---------------------------------------------------------------
+  // The web visitor UI that drew .wt was removed (cc33e40); its pages now serve the Defold game, so
+  // window.__tmPerf is gone. Skip the comparison honestly and keep the Defold checks below.
   const web = await openPage(vp, 'web')
-  await web.page.waitForSelector('.atelier-loading', { timeout: 15000 }).catch(() => {})
-  await web.page.waitForFunction(() => !document.querySelector('.atelier-loading'), null, { timeout: 30000 }).catch(() => {})
-  await web.page.waitForTimeout(1600)
-  console.log(`stage ${vp} web walk`)
-  await webWalkToBooth(web)
-  console.log(`stage ${vp} web booth`)
-  const wr = await rectOf(web)
-  const ws = worldScreen(wr, BOOTH_X, BOOTH_Y, await webCam(web))
-  if (TOUCH[vp]) await touchTap(web, ws.x, ws.y); else { await web.page.mouse.move(ws.x, ws.y); await web.page.mouse.down(); await web.page.waitForTimeout(120); await web.page.mouse.up() }
-  const wt0 = Date.now()
-  const curve = []
-  for (let i = 0; i < 24; i++) {
-    const o = await web.page.evaluate(() => { const e = document.querySelector('.wt'); return e ? Number(getComputedStyle(e).opacity) : null })
-    curve.push([Date.now() - wt0, o])
-    await web.page.waitForTimeout(30)
-  }
-  const webShown = await web.page.waitForSelector('.wt-frame', { timeout: 4000 }).then(() => true).catch(() => false)
-  check(webShown, `${vp} A2-10 the web's booth viewer opens for comparison`)
-  await web.page.waitForTimeout(1800)
-  const webFinal = await web.page.evaluate(() => {
-    const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height } }
-    return { frame: r('.wt-frame'), art: r('.wt-artwork'), artImg: (document.querySelector('.wt-frame-art')?.getAttribute('src') ?? null) }
-  })
-  await web.page.screenshot({ path: `${out}/${vp}-A2-10-web.png`, scale: 'css' })
-  let wMount = null, wFull = null
-  for (const [t, o] of curve) {
-    if (o !== null && wMount === null) wMount = t
-    if (wMount !== null && o >= 0.99 && wFull === null) wFull = t
-  }
-  check(Boolean(webFinal.frame), `${vp} A2-10 the web draws the framed viewer (${fmt(webFinal.frame)})`)
-  if (webFinal.frame) {
-    const wp = await patch(web.page, webFinal.frame.x + webFinal.frame.w / 2, webFinal.frame.y + webFinal.frame.h * 0.035)
-    check(gold(wp), `${vp} A2-10 the web's frame is gold at its top ornament`, `rgb(${wp.map((n) => n.toFixed(0)).join(',')})`)
+  const webLive = await web.page.evaluate(() => Boolean(window.__tmPerf)).catch(() => false)
+  let wMount = null, wFull = null, webFinal = { frame: null, art: null, artImg: null }, curve = [], wr = null
+  if (webLive) {
+    await web.page.waitForSelector('.atelier-loading', { timeout: 15000 }).catch(() => {})
+    await web.page.waitForFunction(() => !document.querySelector('.atelier-loading'), null, { timeout: 30000 }).catch(() => {})
+    await web.page.waitForTimeout(1600)
+    console.log(`stage ${vp} web walk`)
+    await webWalkToBooth(web)
+    console.log(`stage ${vp} web booth`)
+    const webRect = await rectOf(web)
+    wr = webRect
+    const ws = worldScreen(webRect, BOOTH_X, BOOTH_Y, await webCam(web))
+    if (TOUCH[vp]) await touchTap(web, ws.x, ws.y); else { await web.page.mouse.move(ws.x, ws.y); await web.page.mouse.down(); await web.page.waitForTimeout(120); await web.page.mouse.up() }
+    const wt0 = Date.now()
+    for (let i = 0; i < 24; i++) {
+      const o = await web.page.evaluate(() => { const e = document.querySelector('.wt'); return e ? Number(getComputedStyle(e).opacity) : null })
+      curve.push([Date.now() - wt0, o])
+      await web.page.waitForTimeout(30)
+    }
+    const webShown = await web.page.waitForSelector('.wt-frame', { timeout: 4000 }).then(() => true).catch(() => false)
+    check(webShown, `${vp} A2-10 the web's booth viewer opens for comparison`)
+    await web.page.waitForTimeout(1800)
+    webFinal = await web.page.evaluate(() => {
+      const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height } }
+      return { frame: r('.wt-frame'), art: r('.wt-artwork'), artImg: (document.querySelector('.wt-frame-art')?.getAttribute('src') ?? null) }
+    })
+    await web.page.screenshot({ path: `${out}/${vp}-A2-10-web.png`, scale: 'css' })
+    for (const [t, o] of curve) {
+      if (o !== null && wMount === null) wMount = t
+      if (wMount !== null && o >= 0.99 && wFull === null) wFull = t
+    }
+    check(Boolean(webFinal.frame), `${vp} A2-10 the web draws the framed viewer (${fmt(webFinal.frame)})`)
+    if (webFinal.frame) {
+      const wp = await patch(web.page, webFinal.frame.x + webFinal.frame.w / 2, webFinal.frame.y + webFinal.frame.h * 0.035)
+      check(gold(wp), `${vp} A2-10 the web's frame is gold at its top ornament`, `rgb(${wp.map((n) => n.toFixed(0)).join(',')})`)
+    }
+  } else {
+    console.log(`stage ${vp} web reference skipped: window.__tmPerf is gone (the web visitor UI was removed)`)
+    await web.ctx.close().catch(() => {})
   }
 
   // --- Defold -------------------------------------------------------------------------------------
   const def = await openPage(vp, 'defold')
+  const mediaMark = mediaAsks.length
   console.log(`stage ${vp} defold enter`)
   const entered = await enterAtelier(def)
   console.log(`stage ${vp} defold entered`)
@@ -255,6 +267,8 @@ for (const vp of SIZES) {
   check(shown, `${vp} A2-10 the viewer shows atelier:bruce.right`)
   const image = await waitSince(def, dm, /^TM_VIEWER image atelier:bruce\.right (\d+)x(\d+)/, 8000) && lastSince(def, dm, /^TM_VIEWER image atelier:bruce\.right (\d+)x(\d+)/)
   check(Boolean(image), `${vp} A2-10 the framed painting loads from the bundle`, image ? `${image[1]}x${image[2]}` : `no image line; /assets/atelier asks: ${asks.join(', ') || 'none'}`)
+  check(mediaAsks.length === mediaMark, `${vp} A2-10 the atelier still opens the bundled framed texture (no sized derivative request)`,
+    mediaAsks.slice(mediaMark).join(', ') || 'none')
   check(!lastSince(def, dm, /^TM_VIEWER awaiting image/), `${vp} A2-10 painting and frame arrive in one texture, so nothing pops in later`)
   const anim = await waitSince(def, dm, /^TM_VIEWER anim open done ([0-9.]+)/, 3000) && lastSince(def, dm, /^TM_VIEWER anim open done ([0-9.]+)/)
   await def.page.waitForTimeout(1200)
@@ -282,9 +296,11 @@ for (const vp of SIZES) {
   }
   // The web mounts .wt after its state update; at 300 ms the sample is before the dialog, not mid-fade.
   const webFade = wMount !== null && wFull !== null ? wFull - wMount : null
-  check(webFade !== null && webFade <= 500, `${vp} A2-10 the web's fade from its first paint is ~0.4 s`, `${webFade} ms`)
+  if (webLive) {
+    check(webFade !== null && webFade <= 500, `${vp} A2-10 the web's fade from its first paint is ~0.4 s`, `${webFade} ms`)
+    check(wMount !== null && wMount > 120, `${vp} A2-10 the web's 300 ms sample is its mount delay (${wMount} ms), not a slower fade`)
+  }
   check(Boolean(anim) && Number(anim[1]) <= 0.5, `${vp} A2-10 Defold's fade matches the web's ~0.4 s`, anim ? `${(Number(anim[1]) * 1000).toFixed(0)} ms` : 'no anim line')
-  check(wMount !== null && wMount > 120, `${vp} A2-10 the web's 300 ms sample is its mount delay (${wMount} ms), not a slower fade`)
   report[vp] = { webFrame: webFinal.frame, defFrame, defCanvas: dr, webCanvas: wr, webMount: wMount, webFade, defFade: anim ? Number(anim[1]) * 1000 : null, curve }
   await web.ctx.close().catch(() => {})
   await def.ctx.close().catch(() => {})

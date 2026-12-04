@@ -63,6 +63,14 @@ export interface StableHallSliceDto {
   totalSlots: number
 }
 
+/** One unframed JPEG tier the viewer may fetch instead of the wide `imageUrl`. */
+export interface PieceImageVariant {
+  width: number
+  height: number
+  bytes: number
+  url: string
+}
+
 export interface PieceDto {
   id: string
   title: string
@@ -71,7 +79,10 @@ export interface PieceDto {
   year: number | null
   dimensions: string | null
   orderIndex: number
+  /** The wide default, unchanged for older clients. */
   imageUrl: string | null
+  /** Every unframed JPEG tier, smallest first, beside imageUrl (additive). */
+  imageVariants: PieceImageVariant[]
   shopUrl: string | null
   wallpaperUrl: string | null
   frameUrl: string | null

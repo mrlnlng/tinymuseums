@@ -7,6 +7,15 @@ local M = {}
 
 local function clamp(lo, v, hi) return math.max(lo, math.min(v, hi)) end
 
+-- The web's frame ornament (public/assets/manifest.json frame.window / frameLandscape.window): the
+-- transparent opening the painting shows through, as fractions of the frame's own box. The GUI script
+-- lays the raw painting into it with cover, scaled 1.1 (painting_rect), as the web does.
+M.FRAME_WINDOW = {
+  portrait = { x = 0.1993, y = 0.1554, w = 0.5899, h = 0.659 },
+  landscape = { x = 0.1856, y = 0.1993, w = 0.659, h = 0.5899 },
+}
+M.PAINTING_SCALE = 1.1
+
 -- The sideways phone's viewer (globals.css html.is-scaled .screen .wt): the painting fills the middle
 -- of the screen's height, its arrows flank it, and the title, plaque and buttons stand in the right
 -- column. W x H are the real CSS window (not the 600-tall scene). Returns the grid's measurements.
@@ -167,6 +176,42 @@ function M.around(index, n)
   out[1] = next_i
   if prev_i ~= next_i then out[2] = prev_i end
   return out
+end
+
+-- The painting's size in device pixels: the raw image covers the frame's window (as painting_rect
+-- draws it), 1.1 times larger, and the screen's real pixel ratio makes that many source pixels.
+-- frame: the viewer's frame rect in CSS px; aspect: the framed work's w/h; image_aspect: the raw
+-- work's w/h from its smallest derivative. Returns needed width, height.
+function M.image_device_size(frame, aspect, image_aspect, dpr)
+  local win = (aspect or 1) > 1 and M.FRAME_WINDOW.landscape or M.FRAME_WINDOW.portrait
+  local w, h = frame.w * win.w, frame.h * win.h
+  local a = image_aspect or (w / h)
+  if a > w / h then w = h * a else h = w / a end
+  local scale = M.PAINTING_SCALE * (dpr or 1)
+  return w * scale, h * scale
+end
+
+-- The smallest JPEG the wall offers that covers the displayed painting in device pixels; the largest
+-- when none does. nil when the wall has no imageVariants (an older server), so the caller keeps the
+-- wide imageUrl. Variants are { width, height, bytes, url }, as PieceDto.imageVariants.
+function M.image_choice(variants, frame, aspect, dpr)
+  if type(variants) ~= "table" or type(frame) ~= "table" or not frame.w or not frame.h then return nil end
+  local largest, largest_w, first_w, first_h
+  for _, v in ipairs(variants) do
+    local w, h = tonumber(v.width), tonumber(v.height)
+    if w and h and w > 0 and h > 0 then
+      if not largest or w > largest_w then largest, largest_w = v, w end
+      if not first_w then first_w, first_h = w, h end
+    end
+  end
+  if not largest then return nil end
+  local need_w, need_h = M.image_device_size(frame, aspect, first_w / first_h, dpr)
+  local best
+  for _, v in ipairs(variants) do
+    local w, h = tonumber(v.width), tonumber(v.height)
+    if w and h and w >= need_w and h >= need_h and (not best or w < tonumber(best.width)) then best = v end
+  end
+  return best or largest
 end
 
 local function sign(v) return v > 0 and 1 or (v < 0 and -1 or 0) end

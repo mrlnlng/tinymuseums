@@ -1,5 +1,12 @@
 import type { Derivative } from '../types.ts'
 
+/** The unframed JPEG tiers an artist wall can offer, smallest first (imageUrl picks from these). */
+export function imageVariants(derivatives: Derivative[]): Derivative[] {
+  return derivatives
+    .filter((derivative) => derivative.format === 'jpg')
+    .sort((a, b) => a.width - b.width)
+}
+
 export function pickDerivative(
   derivatives: Derivative[],
   minWidth: number,

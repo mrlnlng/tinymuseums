@@ -1,5 +1,5 @@
 import { query, queryOne } from '../infra/db.ts'
-import { pickDerivative } from '../media/derivatives.ts'
+import { imageVariants, pickDerivative } from '../media/derivatives.ts'
 import { framePngUrls } from '../media/collage.ts'
 import { getStorage } from '../media/storage.ts'
 import type { ArtistPageDto, Derivative, PieceDto } from '../types.ts'
@@ -32,6 +32,16 @@ function pieceImageUrl(derivatives: Derivative[] | null): string | null {
   return chosen ? getStorage().urlFor(chosen.key) : null
 }
 
+/** The same JPEG derivatives imageUrl is chosen from, offered by width so a viewer can fit the screen. */
+function pieceImageVariants(derivatives: Derivative[] | null): PieceDto['imageVariants'] {
+  return imageVariants(derivatives ?? []).map((derivative) => ({
+    width: derivative.width,
+    height: derivative.height,
+    bytes: derivative.bytes,
+    url: getStorage().urlFor(derivative.key),
+  }))
+}
+
 function toPieceDto(row: PieceRow): PieceDto {
   return {
     id: row.id,
@@ -42,6 +52,7 @@ function toPieceDto(row: PieceRow): PieceDto {
     dimensions: row.dimensions,
     orderIndex: row.order_index,
     imageUrl: pieceImageUrl(row.derivatives),
+    imageVariants: pieceImageVariants(row.derivatives),
     shopUrl: row.shop_url,
     wallpaperUrl: row.wallpaper_url,
     frameUrl: row.flattened_key ? getStorage().urlFor(row.flattened_key) : null,

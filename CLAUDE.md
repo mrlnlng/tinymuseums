@@ -83,6 +83,75 @@ costs a full brief plus a verification round-trip; below that it is pure overhea
 - If a worker fails twice on the same task, stop delegating it: shrink the task,
   sharpen the spec, or do the first step yourself and delegate the rest.
 
+## Invoking DeepSeek workers in Tiny Museum
+
+Use DeepSeek workers to complete well-scoped tasks efficiently. Follow the
+repo's AGENTS.md and preserve the tests and review each task needs.
+
+### Before launching a worker
+
+- Give the worker one clear objective, the relevant files or entry points,
+  the constraints, and the expected deliverable. Include the verification
+  that will show the work is complete.
+- Pass only the history needed to make the next decision. Summarize prior
+  findings and point to the source files, diffs, or logs. For a failure,
+  include the command, the failing assertion or a short excerpt, and where
+  to find the full output.
+- Follow the repo's graphify-first workflow. Give the worker relevant
+  graphify findings when available, and let it inspect additional source
+  or run targeted checks as needed.
+- Use one worker when a single investigation can resolve the task. Use
+  parallel workers when they can investigate distinct failures or own
+  separate components. Give each worker a clear scope and identify any
+  shared files. Request independent review once there is a concrete
+  finding or diff to evaluate.
+
+### During the task
+
+- Keep the same session while its history helps the worker resolve the
+  current problem. Start a fresh session for an unrelated task. If a long
+  session has accumulated substantial logs or resolved threads, continue
+  from a short handoff when the current state can be captured reliably.
+- In a handoff, include the objective, decisions and constraints, changed
+  files, checks already run and their results, and remaining questions.
+  Point to evidence the next worker can open if needed.
+- If a worker stalls or repeats an approach, send a focused follow-up with
+  the new evidence or a narrower question. If the evidence is insufficient,
+  let the worker inspect more context or run the checks it needs.
+
+### Before calling the task complete
+
+- Confirm the requested outcome through the normal entry point and run
+  the relevant tests. Follow the repo's graph update requirement after
+  code changes (`graphify update .`).
+- When usage metrics are available, track requests, input and output
+  tokens, and rework per verified task. Use those results to decide where
+  to shorten handoffs or reduce duplicate calls. Treat token targets as
+  evaluation metrics and give workers the context they need for a
+  correct, verified result.
+
+### Browser labs under DSH use the GPU
+
+DSH runs worker commands in bwrap with a fresh `/dev` that has no
+`/dev/nvidia*`, so headless Chrome in a worker silently falls back to
+SwiftShader software WebGL (several CPU cores per browser). Launch workers
+with the GPU profile patch, which passes the GPU devices into the sandbox and
+changes nothing else:
+
+```bash
+dsh --profile headless --patch .omc/handoffs/parity-2/run/flash-gpu.yml --json "<task>"
+```
+
+- `run/bwrap-gpu.sh` is the runner it uses: it adds `--dev-bind` for
+  `/dev/nvidia*` and `/dev/dri` after DSH's own `--dev /dev`.
+- Every browser lab goes through the shared gate,
+  `.omc/gate/gate.sh node <script> [args]` (8 slots). The gate exports
+  `TM_GPU=1`, which makes labs launch Chrome with `--use-angle=gl-egl`.
+  Replace `gate.sh` with `mv`, never edit it in place: waiting processes are
+  running it.
+- To check a lab is on the GPU, look at its Chrome `--type=gpu-process`:
+  `use-angle=gl-egl` is the GPU, `swiftshader-webgl` is software.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

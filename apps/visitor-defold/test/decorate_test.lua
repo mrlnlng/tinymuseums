@@ -319,7 +319,9 @@ test("a wall shelf lifts what rests on it", function()
   local shelf = { id = "shelf-1", kind = "prop", ref = "wall-shelf", zone = "wall", x = 6, y = 1.4 }
   local vase = { id = "vase-1", kind = "prop", ref = "tulip-vase", zone = "top", x = 6, y = 1.58, on = "shelf-1" }
   local moved = M.moveWithRiders({ shelf, vase }, { id = "shelf-1", kind = "prop", ref = "wall-shelf", zone = "wall", x = 6, y = 2 })
-  eq(moved[2].y, 2.18)
+  eq(moved[2].y, M.surfacesIn({ { id = "shelf-1", kind = "prop", ref = "wall-shelf", zone = "wall", x = 6, y = 2 } })[1].y)
+  eq(moved[2].s, 1)
+  near(moved[2].o, 0.5, 1e-9)
 end)
 
 test("putting furniture away drops what rested on it to the floor", function()
@@ -342,9 +344,10 @@ test("wall things stay on the wall", function()
 end)
 
 test("finishes: one per slot, the default when none is chosen", function()
-  eq(#M.FINISH_SLOTS, 2)
+  eq(#M.FINISH_SLOTS, 3)
   eq(M.FINISH_SLOTS[1], "wallpaper")
   eq(M.FINISH_SLOTS[2], "baseboard")
+  eq(M.FINISH_SLOTS[3], "flooring")
   eq(M.finishOf({}, "wallpaper"), "wallpaper-cream")
   eq(M.finishOf({}, "baseboard"), "baseboard-tall")
   local papered = M.withFinish(M.withFinish({}, "wallpaper", "wallpaper-ornate"), "wallpaper", "wallpaper-pink-stripes")
@@ -484,4 +487,245 @@ test("keyboard nudges: floor things slide, wall things also rise, resting things
   local moved = M.nudged(theme, { tbl, mug }, mug, "x", 5)
   near(moved.x, s.maxX - 0.12, 1e-3)
   eq(M.nudged(theme, { tbl, mug }, mug, "y", 0.1), nil)
+end)
+
+test("nudgedDepth moves a floor thing back and forward, clamped, keeping size", function()
+  local p = { id = "f", kind = "prop", ref = "cubby", zone = "floor", x = 5, d = 0.5, size = 1.25 }
+  local back = M.nudgedDepth(COZY, { p }, p, -0.1)
+  near(back.d, 0.4, 1e-9)
+  near(back.x, 5, 1e-9)
+  eq(back.size, 1.25)
+  local edge = { id = "e", kind = "prop", ref = "cubby", zone = "floor", x = 0, d = 0.05 }
+  near(M.nudgedDepth(COZY, { edge }, edge, -0.1).d, 0, 1e-9)
+  near(M.nudgedDepth(COZY, { edge }, edge, 2).d, 1.1, 1e-9)
+  local legacy = { id = "l", kind = "prop", ref = "cubby", zone = "floor", x = 5 }
+  near(M.nudgedDepth(COZY, { legacy }, legacy, 0.1).d, 0.1, 1e-9)
+  eq(M.nudgedDepth(COZY, { p }, { id = "w", kind = "prop", ref = "shelf", zone = "wall", x = 4 }, 0.1), nil)
+end)
+
+-- Placement v2: scaled sizes, depth, surfaces with s/o, sizes, landing and the picture tabs.
+
+local L = M.Layout
+
+test("zoneAt picks the ceiling near it for props that allow the ceiling", function()
+  eq(M.zoneAt(COZY, "bare-bulb", 4.0), "ceiling")
+  eq(M.zoneAt(COZY, "bare-bulb", 3.79), "wall")
+  eq(M.zoneAt(COZY, "bare-bulb", 2.0), "wall")
+  eq(M.zoneAt(COZY, "shelf", 4.0), "wall")
+end)
+
+test("clampX scales by size and depth", function()
+  local half = 1.07 * 1.25 / 2
+  near(M.clampX(COZY, "cubby", "floor", 0, 1.25, 0), 0.3 + half, 1e-3)
+  local dHalf = 1.07 * 1.25 * L.depthScale(1.1) / 2
+  near(M.clampX(COZY, "cubby", "floor", 99, 1.25, 1.1), 19.7 - dHalf, 1e-3)
+  eq(M.clampX(COZY, "cubby", "floor", 0), 0.835)
+end)
+
+test("surfacesIn scales a parent's size, depth and clearance", function()
+  local cubby = { id = "cubby-v2", kind = "prop", ref = "cubby", zone = "floor", x = 5, d = 0.5, size = 1.25 }
+  local surfaces = M.surfacesIn({ cubby })
+  local s = surfaces[1]
+  local k, ds = 1.25, L.depthScale(0.5)
+  near(s.maxX - s.minX, (0.96 - 0.04) * 1.07 * k * ds, 1e-9)
+  near(s.y, -0.05 - 0.5 + 0.97 * 1.36 * k * ds, 1e-3)
+  near(surfaces[2].clearance, 0.36 * k * ds, 1e-9)
+  eq(L.riderPos(s, { ref = "mug", size = 1 }, COZY).on, "cubby-v2")
+end)
+
+test("a rider's s/o follow a moved, resized and flipped parent", function()
+  local parent = { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 5, d = 0.3, size = 1.25 }
+  local surface = M.surfacesIn({ parent })[1]
+  local rider = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.25 }
+  local pos = L.riderPos(surface, rider, COZY)
+  rider.x, rider.y = pos.x, pos.y
+  local moved = M.moveWithRiders({ parent, rider },
+    { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 7, d = 0.3, size = 1.25 })
+  local movedSurface = M.surfacesIn({ moved[1] })[1]
+  eq(moved[2].s, 1)
+  near(moved[2].o, 0.25, 1e-9)
+  near(moved[2].x, L.riderPos(movedSurface, moved[2], COZY).x, 1e-9)
+  local flipped = M.moveWithRiders({ parent, rider },
+    { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 5, d = 0.3, size = 1.25, flip = true })
+  near(flipped[2].o, 0.75, 1e-9)
+  near(flipped[2].x, L.riderPos(M.surfacesIn({ flipped[1] })[1], flipped[2], COZY).x, 1e-9)
+end)
+
+test("withSize steps 75/100/125, keeps a wall thing's centre, and carries riders", function()
+  local table = { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 5, d = 0.3 }
+  local surface = M.surfacesIn({ table })[1]
+  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.3 }
+  local pos = L.riderPos(surface, mug, COZY)
+  mug.x, mug.y = pos.x, pos.y
+  local grown = M.withSize({ table, mug }, "t", 1)
+  ok(grown)
+  eq(grown[1].size, 1.25)
+  eq(grown[2].s, 1)
+  near(grown[2].o, 0.3, 1e-9)
+  near(grown[2].x, L.riderPos(M.surfacesIn({ grown[1] })[1], grown[2], COZY).x, 1e-9)
+  eq(M.withSize(grown, "t", 1), nil)
+
+  local mirror = { id = "m", kind = "prop", ref = "mirror", zone = "wall", x = 5 }
+  local bigger = M.withSize({ mirror }, "m", 1)
+  eq(bigger[1].size, 1.25)
+  near(bigger[1].y + 2.25 * 1.25 / 2, 2.3, 1e-3)
+  local low = { id = "m2", kind = "prop", ref = "mirror", zone = "wall", x = 5, y = 1.5 }
+  eq(M.withSize({ low }, "m2", 1), nil)
+  eq(M.withSize({ { id = "s", kind = "prop", ref = "mug", zone = "floor", x = 5, size = 0.75 } }, "s", -1), nil)
+end)
+
+test("floor things get a depth when they are placed or resized", function()
+  local chair = { id = "c", kind = "prop", ref = "chair", zone = "floor", x = 5, d = 0.4 }
+  local grown = M.withSize({ chair }, "c", 1)
+  eq(grown[1].size, 1.25)
+  eq(grown[1].d, 0.4)
+  local legacy = { id = "l", kind = "prop", ref = "chair", zone = "floor", x = 5 }
+  eq(M.withSize({ legacy }, "l", 1)[1].d, 0)
+end)
+
+test("placeNew uses the new depths, finds a free spot, and returns nil when nothing fits", function()
+  local chair = M.placeNew("chair", {}, 5, nil, "new-c")
+  eq(chair.zone, "floor")
+  eq(chair.d, L.LAYOUT.newFloorD)
+  eq(chair.x, 5)
+  local rug = M.placeNew("rug", {}, 5, nil, "new-r")
+  eq(rug.d, L.LAYOUT.newRugD)
+  local shelf = M.placeNew("shelf", {}, 5, nil, "new-s")
+  eq(shelf.zone, "wall")
+  eq(shelf.y, 2.2)
+  local noRoom = {
+    floorY = COZY.floorY, layout = L.LAYOUT, messes = COZY.messes,
+    zones = { floor = { minX = 0.3, maxX = 1 }, wall = COZY.zones.wall },
+    props = {
+      chair = COZY.props.chair,
+      blocker = { zones = { "floor" }, width = 20, height = 1, footDepth = 3 },
+    },
+  }
+  local blocked = { { id = "b", kind = "prop", ref = "blocker", zone = "floor", x = 0.65, d = 1.1 } }
+  eq(M.placeNew("chair", blocked, 0.65, nil, "new-x", noRoom), nil)
+end)
+
+test("landing reports blockers, the free spot it would slide to, and validity", function()
+  local table = { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 5 }
+  local surface = M.surfacesIn({ table })[1]
+  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.5 }
+  local pos = L.riderPos(surface, mug, COZY)
+  mug.x, mug.y = pos.x, pos.y
+  local ghost = { id = "g", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.5, x = mug.x, y = mug.y }
+  local landing = M.landing(COZY, { table, mug }, ghost)
+  eq(landing.valid, false)
+  eq(#landing.blocked, 1)
+  eq(landing.blocked[1], "u")
+  ok(landing.placement)
+  eq(#L.blockersAt(COZY, { table, mug }, landing.placement), 0)
+
+  local free = { id = "g2", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.15, x = 0, y = 0 }
+  local freePos = L.riderPos(surface, free, COZY)
+  free.x, free.y = freePos.x, freePos.y
+  local good = M.landing(COZY, { table, mug }, free)
+  eq(good.valid, true)
+  eq(#good.blocked, 0)
+  ok(good.placement)
+end)
+
+test("putAwayWithRiders drops a rider at the new floor depth without its s/o", function()
+  local surface = M.surfacesIn({ table })[1]
+  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "table-1", s = 1, o = 0.4, y = surface.y }
+  local pos = L.riderPos(surface, mug, COZY)
+  mug.x = pos.x
+  local away = M.putAwayWithRiders({ table, mug }, "table-1")
+  eq(#away, 1)
+  eq(away[1].zone, "floor")
+  eq(away[1].d, L.LAYOUT.newFloorD)
+  eq(away[1].on, nil)
+  eq(away[1].s, nil)
+  eq(away[1].o, nil)
+  eq(away[1].y, nil)
+end)
+
+test("nudged keeps a scaled thing in bounds and updates a rider's o", function()
+  local cubby = { id = "c", kind = "prop", ref = "cubby", zone = "floor", x = 5, d = 0.5, size = 1.25 }
+  local moved = M.nudged(COZY, { cubby }, cubby, "x", 0.05)
+  near(moved.x, 5.05, 1e-9)
+  eq(M.nudged(COZY, { cubby }, cubby, "y", 0.05), nil)
+  local wall = { id = "w", kind = "prop", ref = "mirror", zone = "wall", x = 5, y = 1.2, size = 1.25 }
+  near(M.nudged(COZY, { wall }, wall, "y", 0.05).y, M.clampY("mirror", 1.25, 1.25), 1e-9)
+  local surface = M.surfacesIn({ table })[1]
+  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "table-1", s = 1, o = 0.5 }
+  local pos = L.riderPos(surface, mug, COZY)
+  mug.x, mug.y = pos.x, pos.y
+  local nudged = M.nudged(COZY, { table, mug }, mug, "x", 0.05)
+  eq(nudged.s, 1)
+  ok(nudged.o > mug.o)
+  near(nudged.x, L.riderPos(surface, nudged, COZY).x, 1e-9)
+end)
+
+test("canFlip stops the things with words", function()
+  eq(M.canFlip("mirror"), true)
+  eq(M.canFlip("opening-night-invite"), false)
+  eq(M.canFlip("storeroom-letter"), false)
+end)
+
+test("the picture tabs group plants, lights, rugs and trophies", function()
+  eq(M.tabOf("cabinet"), "furniture")
+  eq(M.tabOf("cat"), "furniture")
+  eq(M.tabOf("gold-frame"), "wall")
+  eq(M.tabOf("mirror"), "wall")
+  eq(M.tabOf("mug"), "small")
+  eq(M.tabOf("jewelry-box"), "small")
+  eq(M.tabOf("plant"), "plants")
+  eq(M.tabOf("tulip-vase"), "plants")
+  eq(M.tabOf("pressed-fern"), "plants")
+  eq(M.tabOf("reading-lamp"), "lights")
+  eq(M.tabOf("bare-bulb"), "lights")
+  eq(M.tabOf("rug"), "rugs")
+  eq(M.tabOf("gallery-runner"), "rugs")
+  eq(M.tabOf("fish-star-snapper"), "trophies")
+  -- categoryOf keeps its old buckets for the other drawer.
+  eq(M.categoryOf("plant"), "small")
+  eq(M.categoryOf("reading-lamp"), "small")
+  eq(M.categoryOf("plant"), "small")
+end)
+
+test("v2 finish slots and labels", function()
+  eq(M.finishOf({}, "flooring"), "floor-oak")
+  eq(M.finishLabel("floor-oak"), "Oak")
+  eq(M.finishLabel("floor-honey"), "Honey")
+  eq(M.finishLabel("floor-walnut"), "Walnut")
+  eq(M.finishLabel("floor-slate"), "Slate")
+  eq(M.finishLabel("carpet-rose"), "Rose carpet")
+  eq(M.finishLabel("carpet-sage"), "Sage carpet")
+  eq(M.slotOf("carpet-rose"), "flooring")
+  local floored = M.withFinish({}, "flooring", "carpet-sage")
+  eq(M.finishOf(floored, "flooring"), "carpet-sage")
+  eq(M.cozyLevel(floored).score, 3)
+  eq(M.cozyLevel(M.withFinish({}, "flooring", "floor-oak")).score, 0)
+end)
+
+test("samePlacements compares d, size, s and o", function()
+  local a = { { id = "a", kind = "prop", ref = "mug", zone = "top", x = 2, y = 0.8, on = "t", s = 1, o = 0.5, d = 0.3, size = 1.25 } }
+  local b = { { id = "a", kind = "prop", ref = "mug", zone = "top", x = 2, y = 0.8, on = "t", s = 1, o = 0.5, d = 0.3, size = 1.25 } }
+  eq(M.samePlacements(a, b), true)
+  eq(M.samePlacements(a, { { id = "a", kind = "prop", ref = "mug", zone = "top", x = 2, y = 0.8, on = "t", s = 1, o = 0.5, d = 0.4, size = 1.25 } }), false)
+  eq(M.samePlacements(a, { { id = "a", kind = "prop", ref = "mug", zone = "top", x = 2, y = 0.8, on = "t", s = 1, o = 0.5, d = 0.3, size = 0.75 } }), false)
+  eq(M.samePlacements(a, { { id = "a", kind = "prop", ref = "mug", zone = "top", x = 2, y = 0.8, on = "t", s = 1, o = 0.6, d = 0.3, size = 1.25 } }), false)
+  eq(M.samePlacements(a, { { id = "a", kind = "prop", ref = "mug", zone = "top", x = 2, y = 0.8, on = "t", s = 2, o = 0.5, d = 0.3, size = 1.25 } }), false)
+  eq(M.samePlacements({ { id = "n", kind = "prop", ref = "mug", zone = "floor", x = 2, size = 1 } },
+    { { id = "n", kind = "prop", ref = "mug", zone = "floor", x = 2 } }), true)
+  eq(M.samePlacements({ { id = "n", kind = "prop", ref = "mug", zone = "floor", x = 2, d = 0 } },
+    { { id = "n", kind = "prop", ref = "mug", zone = "floor", x = 2 } }), false)
+end)
+
+test("reasonLabel explains overlap, no_flip and bad_size", function()
+  eq(M.reasonLabel("overlap"), "Something is already there.")
+  eq(M.reasonLabel("no_flip"), "That has writing on it, so it cannot be flipped.")
+  eq(M.reasonLabel("bad_size"), "That size does not fit here.")
+end)
+
+test("restInView says which surface a rider landed on", function()
+  local spot = M.restInView("tulip-vase", 2, 8, 5, { table })
+  ok(spot)
+  eq(spot.s, 1)
+  ok(spot.o >= 0 and spot.o <= 1)
+  eq(spot.on, "table-1")
 end)

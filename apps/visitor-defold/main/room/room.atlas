@@ -244,6 +244,21 @@ images {
 images {
   image: "/assets/room/halo-prop-boards.png"
 }
+images {
+  image: "/assets/room/floor-honey.png"
+}
+images {
+  image: "/assets/room/floor-walnut.png"
+}
+images {
+  image: "/assets/room/floor-slate.png"
+}
+images {
+  image: "/assets/room/carpet-rose.png"
+}
+images {
+  image: "/assets/room/carpet-sage.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

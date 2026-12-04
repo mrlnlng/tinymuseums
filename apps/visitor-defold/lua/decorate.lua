@@ -4,7 +4,8 @@
 -- Placements are plain tables with the web's field names: id, kind, ref, zone, x, y, flip, on.
 local COZY = require "lua.cozy_spec"
 local Catalog = require "lua.catalog"
-local M = { COZY = COZY }
+local Layout = require "lua.room_layout"
+local M = { COZY = COZY, Layout = Layout }
 
 local ID_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
@@ -24,6 +25,12 @@ end
 local function copy(list)
   local out = {}
   for index, entry in ipairs(list) do out[index] = entry end
+  return out
+end
+
+local function copyRecord(p)
+  local out = {}
+  for key, value in pairs(p) do out[key] = value end
   return out
 end
 
@@ -51,17 +58,23 @@ function M.zoneAt(theme, ref, worldY)
   local prop = theme.props[ref]
   local zones = prop and prop.zones or {}
   if #zones <= 1 then return zones[1] end
+  local wall = theme.zones.wall or {}
+  local nearCeiling = worldY >= (wall.maxY or Layout.CEILING_Y)
+  if nearCeiling and contains(zones, "ceiling") then return "ceiling" end
   local wanted = worldY >= WALL_FROM_Y and "wall" or "floor"
   if contains(zones, wanted) then return wanted end
   return zones[1]
 end
 
-function M.clampX(theme, ref, zone, x)
+function M.clampX(theme, ref, zone, x, size, d)
   local prop = theme.props[ref]
   local band = theme.zones[zone]
   if not prop or not band then return x end
-  local min = band.minX + prop.width / 2
-  local max = band.maxX - prop.width / 2
+  local k = size or 1
+  local ds = (zone == "floor" and d ~= nil) and Layout.depthScale(d) or 1
+  local half = prop.width * k * ds / 2
+  local min = band.minX + half
+  local max = band.maxX - half
   if min > max then return tidy((band.minX + band.maxX) / 2) end
   return tidy(math.min(max, math.max(min, x)))
 end
@@ -85,29 +98,33 @@ function M.withoutRejected(draft, saved, rejectedId)
   return out
 end
 
-function M.freeX(theme, ref, zone, placements, preferred)
+function M.freeX(theme, ref, zone, placements, preferred, size, d)
   local prop = theme.props[ref]
-  local start = M.clampX(theme, ref, zone, preferred)
+  local start = M.clampX(theme, ref, zone, preferred, size, d)
   if not prop or prop.floorCovering then return start end
+  local k = size or 1
+  local ds = (zone == "floor" and d ~= nil) and Layout.depthScale(d) or 1
   local others = {}
   for _, placement in ipairs(placements) do
     if placement.zone == zone then
       local other = theme.props[placement.ref]
       if not (other and other.floorCovering) then
-        others[#others + 1] = { x = placement.x, half = (other and other.width or 0) / 2 }
+        local otherK, otherDs = Layout.scaleOf(theme, placement, placements)
+        others[#others + 1] = { x = placement.x, half = (other and other.width or 0) * otherK * otherDs / 2 }
       end
     end
   end
+  local half = prop.width * k * ds / 2
   local function fits(x)
     for _, other in ipairs(others) do
-      if math.abs(other.x - x) < other.half + prop.width / 2 + 0.05 then return false end
+      if math.abs(other.x - x) < other.half + half + 0.05 then return false end
     end
     return true
   end
   for step = 0, 400 do
     local signs = step == 0 and { 1 } or { 1, -1 }
     for _, sign in ipairs(signs) do
-      local x = M.clampX(theme, ref, zone, start + sign * step * 0.1)
+      local x = M.clampX(theme, ref, zone, start + sign * step * 0.1, size, d)
       if fits(x) then return x end
     end
   end
@@ -156,7 +173,9 @@ function M.samePlacements(a, b)
     local other = b[index]
     if placement.id ~= other.id or placement.kind ~= other.kind or placement.ref ~= other.ref
       or placement.zone ~= other.zone or placement.x ~= other.x or placement.y ~= other.y
-      or placement.on ~= other.on or (placement.flip or false) ~= (other.flip or false) then
+      or placement.on ~= other.on or (placement.flip or false) ~= (other.flip or false)
+      or placement.d ~= other.d or (placement.size or 1) ~= (other.size or 1)
+      or placement.s ~= other.s or placement.o ~= other.o then
       return false
     end
   end
@@ -182,6 +201,9 @@ local REASONS = {
   unknown_theme = "This room has an unknown theme.",
   unknown_finish = "That wallpaper is not available.",
   invalid_rest = "That has nothing to rest on there.",
+  overlap = "Something is already there.",
+  no_flip = "That has writing on it, so it cannot be flipped.",
+  bad_size = "That size does not fit here.",
 }
 
 local MESS_NAMES = {
@@ -282,6 +304,12 @@ local FINISH_NAMES = {
   ["wallpaper-ornate"] = "Ornate",
   ["baseboard-tall"] = "Panelled",
   ["baseboard-short"] = "Skirting only",
+  ["floor-oak"] = "Oak",
+  ["floor-honey"] = "Honey",
+  ["floor-walnut"] = "Walnut",
+  ["floor-slate"] = "Slate",
+  ["carpet-rose"] = "Rose carpet",
+  ["carpet-sage"] = "Sage carpet",
 }
 
 function M.finishLabel(ref)
@@ -297,6 +325,27 @@ function M.categoryOf(ref)
   if prop and prop.zones[1] == "wall" then return "wall" end
   if prop and prop.rests then return "small" end
   return "furniture"
+end
+
+local PLANTS = { plant = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
+local LIGHTS = { ["reading-lamp"] = true, ["bare-bulb"] = true }
+
+-- The picture-tab drawer's tab for a prop (plants, lights and trophies win over their zone).
+function M.tabOf(ref)
+  if PLANTS[ref] then return "plants" end
+  if LIGHTS[ref] then return "lights" end
+  if startsWith(ref, "fish-") then return "trophies" end
+  local prop = COZY.props[ref]
+  if prop and prop.floorCovering then return "rugs" end
+  local category = M.categoryOf(ref)
+  if category == "wall" then return "wall" end
+  if category == "small" then return "small" end
+  return "furniture"
+end
+
+function M.canFlip(ref)
+  local prop = COZY.props[ref]
+  return not (prop and prop.words)
 end
 
 local WORTH = {
@@ -392,31 +441,8 @@ function M.baseOf(placement)
   return COZY.floorY
 end
 
-function M.surfacesIn(placements, exclude)
-  exclude = exclude or {}
-  local surfaces = {}
-  for _, placement in ipairs(placements) do
-    if placement.kind == "prop" and not exclude[placement.id] then
-      local prop = COZY.props[placement.ref]
-      if prop and prop.surfaces then
-        local left = placement.x - prop.width / 2
-        local base = M.baseOf(placement)
-        for _, surface in ipairs(prop.surfaces) do
-          local from = placement.flip and (1 - surface.to) or surface.from
-          local to = placement.flip and (1 - surface.from) or surface.to
-          local entry = {
-            parentId = placement.id,
-            y = tidy(base + surface.y * prop.height),
-            minX = left + from * prop.width,
-            maxX = left + to * prop.width,
-          }
-          if surface.clearance ~= nil then entry.clearance = surface.clearance end
-          surfaces[#surfaces + 1] = entry
-        end
-      end
-    end
-  end
-  return surfaces
+function M.surfacesIn(placements, exclude, theme)
+  return Layout.surfaces(theme or COZY, placements, exclude)
 end
 
 local function intoSpan(surface, half, x)
@@ -429,45 +455,57 @@ end
 local REST_BELOW = 0.25
 local REST_ABOVE = 0.45
 
-function M.restAt(ref, x, y, placements, exclude)
+local function riderSpan(surface, ref, size)
   local prop = COZY.props[ref]
+  local k = size or 1
+  return prop.width * k * surface.ds / 2, prop.height * k * surface.ds
+end
+
+function M.restAt(ref, x, y, placements, exclude, theme, size)
+  theme = theme or COZY
+  local prop = theme.props[ref]
   if not prop or not prop.rests then return nil end
   local best
-  for _, surface in ipairs(M.surfacesIn(placements, exclude)) do
+  for _, surface in ipairs(M.surfacesIn(placements, exclude, theme)) do
+    local half, height = riderSpan(surface, ref, size)
     if x >= surface.minX and x <= surface.maxX
-      and y >= surface.y - REST_BELOW and y <= surface.y + prop.height + REST_ABOVE
-      and not (surface.clearance ~= nil and prop.height > surface.clearance + 1e-9) then
-      local distance = math.abs(y - (surface.y + prop.height / 2))
-      if not best or distance < best.distance then best = { surface = surface, distance = distance } end
+      and y >= surface.y - REST_BELOW and y <= surface.y + height + REST_ABOVE
+      and not (surface.clearance ~= nil and height > surface.clearance + 1e-9) then
+      local distance = math.abs(y - (surface.y + height / 2))
+      if not best or distance < best.distance then best = { surface = surface, distance = distance, half = half } end
     end
   end
   if not best then return nil end
   return {
     on = best.surface.parentId,
+    s = best.surface.s,
     y = best.surface.y,
-    x = intoSpan(best.surface, prop.width / 2, x),
+    x = intoSpan(best.surface, best.half, x),
   }
 end
 
-function M.restInView(ref, left, right, center, placements)
-  local prop = COZY.props[ref]
+function M.restInView(ref, left, right, center, placements, theme, size)
+  theme = theme or COZY
+  local prop = theme.props[ref]
   if not prop or not prop.rests then return nil end
-  local half = prop.width / 2
   local resting = {}
   for _, placement in ipairs(placements) do
     if placement.zone == "top" then resting[#resting + 1] = placement end
   end
   local options = {}
   local order = 0
-  for _, surface in ipairs(M.surfacesIn(placements)) do
-    local wide = surface.maxX - surface.minX >= prop.width * 0.8
-    local clears = surface.clearance == nil or prop.height <= surface.clearance + 1e-9
+  for _, surface in ipairs(M.surfacesIn(placements, nil, theme)) do
+    local half, height = riderSpan(surface, ref, size)
+    local wide = surface.maxX - surface.minX >= (prop.width * (size or 1) * surface.ds) * 0.8
+    local clears = surface.clearance == nil or height <= surface.clearance + 1e-9
     if surface.maxX > left and surface.minX < right and clears and wide then
       local others = {}
       for _, other in ipairs(resting) do
-        if other.on == surface.parentId and math.abs((other.y or 0) - surface.y) < 0.01 then
-          local otherProp = COZY.props[other.ref]
-          others[#others + 1] = { x = other.x, half = (otherProp and otherProp.width or 0) / 2 }
+        if other.on == surface.parentId
+          and (other.s == surface.s or (other.s == nil and math.abs((other.y or 0) - surface.y) < 0.01)) then
+          local otherProp = theme.props[other.ref]
+          local otherK = (other.size or 1) * surface.ds
+          others[#others + 1] = { x = other.x, half = (otherProp and otherProp.width or 0) * otherK / 2 }
         end
       end
       local function fits(x)
@@ -500,12 +538,20 @@ function M.restInView(ref, left, right, center, placements)
   end)
   local pick = options[1]
   if not pick then return nil end
-  return { on = pick.surface.parentId, y = pick.surface.y, x = pick.x }
+  local surface = pick.surface
+  local o
+  local span = surface.maxX - surface.minX
+  local half = riderSpan(surface, ref, size)
+  if span <= 2 * half then o = 0.5
+  else o = math.min(1, math.max(0, (pick.x - (surface.minX + half)) / (span - 2 * half))) end
+  return {
+    on = surface.parentId, s = surface.s, y = surface.y, x = pick.x, o = tidy(o),
+  }
 end
 
-function M.clampY(ref, y)
-  local wall = COZY.zones.wall
-  local height = M.propHeight(ref)
+function M.clampY(ref, y, size, theme)
+  local wall = (theme or COZY).zones.wall
+  local height = M.propHeight(ref) * (size or 1)
   local min = wall.minY or 0
   local max = (wall.maxY or (min + height)) - height
   return tidy(math.min(math.max(min, max), math.max(min, y)))
@@ -519,29 +565,70 @@ function M.ridersOf(id, placements)
   return out
 end
 
-function M.ridersAfter(before, after, placements)
-  local dx = after.x - before.x
-  local dy = (before.zone == "wall" and after.zone == "wall") and (M.baseOf(after) - M.baseOf(before)) or 0
+-- Where a rider sits along an edge, as 0..1: its o, or found from its saved x (legacy saves).
+local function riderOffset(surface, ref, size, x)
+  local prop = COZY.props[ref]
+  local k = size or 1
+  local half = (prop and prop.width or 0) * k * surface.ds / 2
+  local span = surface.maxX - surface.minX
+  if span <= 2 * half then return 0.5 end
+  return math.min(1, math.max(0, (x - (surface.minX + half)) / (span - 2 * half)))
+end
+
+-- Which surface of a parent a rider is on: its s, or the surface whose y it matches (legacy saves).
+local function riderSurface(theme, parent, rider)
+  local surfaces = Layout.surfaces(theme, { parent })
+  local s = rider.s
+  if s ~= nil then
+    for _, surface in ipairs(surfaces) do if surface.s == s then return surface, surfaces end end
+  end
+  for _, surface in ipairs(surfaces) do
+    if math.abs(surface.y - (rider.y or 0)) < 0.01 then return surface, surfaces end
+  end
+  return nil, surfaces
+end
+
+function M.ridersAfter(before, after, placements, theme)
+  theme = theme or COZY
   local flipped = (before.flip or false) ~= (after.flip or false)
   local out = {}
   for _, rider in ipairs(M.ridersOf(before.id, placements)) do
-    local moved = {}
-    for key, value in pairs(rider) do moved[key] = value end
-    moved.x = tidy(flipped and (2 * after.x - (rider.x + dx)) or (rider.x + dx))
-    moved.y = tidy((rider.y or 0) + dy)
+    local moved = copyRecord(rider)
+    local oldSurface = riderSurface(theme, before, rider)
+    local s = rider.s
+    if s == nil and oldSurface then s = oldSurface.s end
+    local newSurface
+    if s ~= nil then
+      for _, surface in ipairs(Layout.surfaces(theme, { after })) do
+        if surface.s == s then newSurface = surface end
+      end
+    end
+    if oldSurface and newSurface then
+      local o = rider.o
+      if o == nil then o = riderOffset(oldSurface, rider.ref, rider.size, rider.x) end
+      if flipped then o = 1 - o end
+      moved.o, moved.s, moved.on = tidy(o), s, after.id
+      local pos = Layout.riderPos(newSurface, moved, theme)
+      moved.x, moved.y = pos.x, pos.y
+    else
+      local dx = after.x - before.x
+      local dy = (before.zone == "wall" and after.zone == "wall") and (M.baseOf(after) - M.baseOf(before)) or 0
+      moved.x = tidy(flipped and (2 * after.x - (rider.x + dx)) or (rider.x + dx))
+      moved.y = tidy((rider.y or 0) + dy)
+    end
     out[#out + 1] = moved
   end
   return out
 end
 
-function M.moveWithRiders(placements, nextPlacement)
+function M.moveWithRiders(placements, nextPlacement, theme)
   local before
   for _, placement in ipairs(placements) do
     if placement.id == nextPlacement.id then before = placement break end
   end
   if not before then return copy(placements) end
   local moved = {}
-  for _, rider in ipairs(M.ridersAfter(before, nextPlacement, placements)) do moved[rider.id] = rider end
+  for _, rider in ipairs(M.ridersAfter(before, nextPlacement, placements, theme)) do moved[rider.id] = rider end
   local out = {}
   for _, placement in ipairs(placements) do
     if placement.id == nextPlacement.id then
@@ -553,17 +640,20 @@ function M.moveWithRiders(placements, nextPlacement)
   return out
 end
 
-function M.putAwayWithRiders(placements, id)
+function M.putAwayWithRiders(placements, id, theme)
+  theme = theme or COZY
+  local layout = theme.layout or Layout.LAYOUT
   local out = {}
   for _, placement in ipairs(placements) do
     if placement.id ~= id then
       if placement.zone == "top" and placement.on == id then
         local dropped = {}
         for key, value in pairs(placement) do
-          if key ~= "y" and key ~= "on" then dropped[key] = value end
+          if key ~= "y" and key ~= "on" and key ~= "s" and key ~= "o" then dropped[key] = value end
         end
         dropped.zone = "floor"
-        dropped.x = M.clampX(COZY, placement.ref, "floor", placement.x)
+        dropped.d = layout.newFloorD
+        dropped.x = M.clampX(theme, placement.ref, "floor", placement.x, dropped.size, dropped.d)
         out[#out + 1] = dropped
       else
         out[#out + 1] = placement
@@ -573,7 +663,7 @@ function M.putAwayWithRiders(placements, id)
   return out
 end
 
-M.FINISH_SLOTS = { "wallpaper", "baseboard" }
+M.FINISH_SLOTS = { "wallpaper", "baseboard", "flooring" }
 
 function M.finishOf(placements, zone)
   local chosen
@@ -645,17 +735,79 @@ function M.placeNew(ref, placements, center, view, id, theme)
   theme = theme or COZY
   local zone = M.zoneFor(theme, ref)
   if not zone or not M.canPlaceNew(ref, placements) then return nil end
-  local rest = view and M.restInView(ref, view.left, view.right, center, placements) or nil
+  local rest = view and M.restInView(ref, view.left, view.right, center, placements, theme) or nil
   id = id or M.newPlacementId()
   if rest then
-    return { id = id, kind = "prop", ref = ref, zone = "top", x = rest.x, y = rest.y, on = rest.on }
+    return { id = id, kind = "prop", ref = ref, zone = "top", x = rest.x, y = rest.y,
+      on = rest.on, s = rest.s, o = rest.o }
   end
-  local x = M.freeX(theme, ref, zone, placements, center)
-  if zone == "wall" then
-    return { id = id, kind = "prop", ref = ref, zone = zone, x = x,
-      y = M.clampY(ref, 2.3 - M.propHeight(ref) / 2) }
+  local prop = theme.props[ref]
+  local layout = theme.layout or Layout.LAYOUT
+  local trial = { id = id, kind = "prop", ref = ref, zone = zone, x = center }
+  if zone == "floor" then
+    local d = (prop and prop.floorCovering) and layout.newRugD or layout.newFloorD
+    trial.d = d
+    trial.x = M.clampX(theme, ref, zone, center, trial.size, d)
+  elseif zone == "wall" then
+    trial.x = M.clampX(theme, ref, zone, center, trial.size)
+    trial.y = M.clampY(ref, 2.3 - M.propHeight(ref) / 2, trial.size, theme)
+  elseif zone == "ceiling" then
+    trial.x = M.clampX(theme, ref, zone, center, trial.size)
+  else
+    return nil
   end
-  return { id = id, kind = "prop", ref = ref, zone = zone, x = x }
+  return Layout.nearestFree(theme, placements, trial)
+end
+
+-- Whether a placement can take the next size step with the riders following; nil when it cannot.
+function M.canGrow(theme, placements, placement, dir)
+  return Layout.canGrow(theme or COZY, placements, placement, dir)
+end
+
+function M.withSize(placements, id, dir, theme)
+  theme = theme or COZY
+  local before
+  for _, placement in ipairs(placements) do if placement.id == id then before = placement break end end
+  if not before then return nil end
+  if not Layout.canGrow(theme, placements, before, dir) then return nil end
+  local nextSize = Layout.sizeStep(before.size, dir)
+  if not nextSize then return nil end
+  local after = copyRecord(before)
+  after.size = nextSize
+  local prop = theme.props[before.ref]
+  if before.zone == "floor" then
+    after.d = before.d or Layout.effectiveDepth(theme, before)
+    after.x = M.clampX(theme, before.ref, "floor", before.x, nextSize, after.d)
+  elseif before.zone == "wall" then
+    local oldH = M.propHeight(before.ref) * (before.size or 1)
+    local center = Layout.baseOf(theme, before, placements) + oldH / 2
+    local newH = M.propHeight(before.ref) * nextSize
+    after.y = M.clampY(before.ref, center - newH / 2, nextSize, theme)
+    after.x = M.clampX(theme, before.ref, "wall", before.x, nextSize)
+  elseif before.zone == "ceiling" then
+    after.x = M.clampX(theme, before.ref, "ceiling", before.x, nextSize)
+  elseif before.zone == "top" then
+    local s = before.s
+    if s == nil then s = Layout.surfaceIndex(theme, placements, before.on, before.y) end
+    local surface = Layout.surfaceFor(theme, placements, before.on, s)
+    if surface then
+      local o = before.o
+      if o == nil then o = riderOffset(surface, before.ref, before.size, before.x) end
+      after.s, after.o = surface.s, o
+      local pos = Layout.riderPos(surface, after, theme)
+      after.x, after.y = pos.x, pos.y
+    end
+  end
+  return M.moveWithRiders(placements, after, theme)
+end
+
+-- What a carried placement would do where it is now: the free spot it would slide to, the ids it
+-- blocks, and whether the spot under the pointer is already free.
+function M.landing(theme, placements, p)
+  theme = theme or COZY
+  local blocked = Layout.blockersAt(theme, placements, p)
+  local placement = Layout.nearestFree(theme, placements, p)
+  return { placement = placement, blocked = blocked, valid = placement ~= nil and #blocked == 0 }
 end
 
 M.ROOM_SIZES = {
@@ -760,25 +912,48 @@ end
 
 -- PersonalRoom.nudged: a placement moved one keyboard step; a resting thing stays on its surface.
 function M.nudged(theme, placements, placement, axis, step)
+  theme = theme or COZY
   local out = {}
   for k, v in pairs(placement) do out[k] = v end
   if placement.zone == "top" then
     if axis == "y" or placement.y == nil then return nil end
-    local surface
-    for _, s in ipairs(M.surfacesIn(placements, { [placement.id] = true })) do
-      if s.parentId == placement.on and s.y == placement.y then surface = s end
+    local surface = placement.s ~= nil and
+      Layout.surfaceFor(theme, placements, placement.on, placement.s, { [placement.id] = true }) or nil
+    if not surface then
+      for _, s in ipairs(M.surfacesIn(placements, { [placement.id] = true }, theme)) do
+        if s.parentId == placement.on and s.y == placement.y then surface = s end
+      end
     end
     if not surface then return nil end
-    local half = (COZY.props[placement.ref] and COZY.props[placement.ref].width or 0) / 2
-    out.x = round(math.min(surface.maxX - half, math.max(surface.minX + half, placement.x + step)) * 1000) / 1000
+    local half = (COZY.props[placement.ref] and COZY.props[placement.ref].width or 0) * (placement.size or 1) * surface.ds / 2
+    local x = intoSpan(surface, half, placement.x + step)
+    out.x, out.y, out.s = x, surface.y, surface.s
+    out.o = tidy(riderOffset(surface, placement.ref, placement.size, x))
+    return out
+  end
+  if placement.zone == "ceiling" then
+    if axis ~= "x" then return nil end
+    out.x = M.clampX(theme, placement.ref, "ceiling", placement.x + step, placement.size)
     return out
   end
   if axis == "y" then
     if placement.zone ~= "wall" then return nil end
-    out.y = M.clampY(placement.ref, (placement.y or 2.3 - M.propHeight(placement.ref) / 2) + step)
+    out.y = M.clampY(placement.ref, (placement.y or 2.3 - M.propHeight(placement.ref) / 2) + step, placement.size, theme)
     return out
   end
-  out.x = M.clampX(theme, placement.ref, placement.zone, placement.x + step)
+  out.x = M.clampX(theme, placement.ref, placement.zone, placement.x + step, placement.size, placement.d)
+  return out
+end
+
+-- Arrow up/down on a floor thing: one depth step, clamped to the floor's range, x re-clamped at the
+-- new depth (MODEL-V2 §2). Size and flip stay.
+function M.nudgedDepth(theme, placements, placement, step)
+  theme = theme or COZY
+  if not placement or placement.zone ~= "floor" then return nil end
+  local layout = theme.layout or Layout.LAYOUT
+  local out = copyRecord(placement)
+  out.d = tidy(math.max(0, math.min(layout.depthMax, (placement.d or Layout.effectiveDepth(theme, placement) or 0) + (step or 0))))
+  out.x = M.clampX(theme, placement.ref, "floor", placement.x, placement.size, out.d)
   return out
 end
 

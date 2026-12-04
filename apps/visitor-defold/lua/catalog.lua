@@ -33,6 +33,12 @@ M.ITEMS = {
   ["costume:tutu"] = { price = 120, kind = "piece", collection = "dress" },
   ["finish:baseboard-short"] = { price = 0, kind = "finish", collection = "baseboard", starter = true },
   ["finish:baseboard-tall"] = { price = 0, kind = "finish", collection = "baseboard", starter = true },
+  ["finish:carpet-rose"] = { price = 100, kind = "finish", collection = "flooring" },
+  ["finish:carpet-sage"] = { price = 100, kind = "finish", collection = "flooring" },
+  ["finish:floor-honey"] = { price = 60, kind = "finish", collection = "flooring" },
+  ["finish:floor-oak"] = { price = 0, kind = "finish", collection = "flooring", starter = true },
+  ["finish:floor-slate"] = { price = 90, kind = "finish", collection = "flooring" },
+  ["finish:floor-walnut"] = { price = 80, kind = "finish", collection = "flooring" },
   ["finish:wallpaper-blue-floral"] = { price = 120, kind = "finish", collection = "wallpaper" },
   ["finish:wallpaper-cream"] = { price = 0, kind = "finish", collection = "wallpaper", starter = true },
   ["finish:wallpaper-ornate"] = { price = 120, kind = "finish", collection = "wallpaper" },
@@ -188,6 +194,12 @@ M.ORDER = {
   "finish:wallpaper-ornate",
   "finish:baseboard-tall",
   "finish:baseboard-short",
+  "finish:floor-oak",
+  "finish:floor-honey",
+  "finish:floor-walnut",
+  "finish:floor-slate",
+  "finish:carpet-rose",
+  "finish:carpet-sage",
   "room:closet",
   "room:storeroom",
   "room:backroom",
@@ -204,7 +216,7 @@ M.ORDER = {
   "clean:mess-floor-wear",
 }
 
-M.STARTER_PROPS = { "prop:carpet", "prop:pillow-red", "prop:shelf", "prop:window", "prop:wall-hooks", "prop:wall-shelf", "prop:cubby", "prop:round-table", "prop:tulip-vase", "prop:bare-bulb", "prop:attic-window", "finish:wallpaper-cream", "finish:wallpaper-plaster", "finish:wallpaper-peach-stripes", "finish:baseboard-tall", "finish:baseboard-short" }
+M.STARTER_PROPS = { "prop:carpet", "prop:pillow-red", "prop:shelf", "prop:window", "prop:wall-hooks", "prop:wall-shelf", "prop:cubby", "prop:round-table", "prop:tulip-vase", "prop:bare-bulb", "prop:attic-window", "finish:wallpaper-cream", "finish:wallpaper-plaster", "finish:wallpaper-peach-stripes", "finish:baseboard-tall", "finish:baseboard-short", "finish:floor-oak" }
 
 function M.price_of(id) local item = M.ITEMS[id] return item and item.price or nil end
 

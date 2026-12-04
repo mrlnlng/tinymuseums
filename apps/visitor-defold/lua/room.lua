@@ -3,7 +3,8 @@
 -- World units as the web room: y up, the floor's back edge at y = 0. No Defold calls.
 local SPEC = require "lua.cozy_spec"
 local C = require "lua.config"
-local M = { SPEC = SPEC }
+local Layout = require "lua.room_layout"
+local M = { SPEC = SPEC, Layout = Layout }
 
 local FEET_Y = C.character.centerY - C.character.height / 2
 local WALL_FOOT = SPEC.floorY
@@ -53,10 +54,16 @@ function M.spec_of(p)
   if p.kind == "mess" then return SPEC.messes[p.ref] end
 end
 
--- cozy.ts cozyPlacementBase: world y of a placement's bottom edge.
+-- cozy.ts cozyPlacementBase: world y of a placement's bottom edge. V2 floor things stand on their
+-- depth's feet line (floorY - d); ceiling things hang from ceilingY - hang.
 function M.base_y(p, height)
   if p.zone == "wall" then return p.y or WALL_Y - height / 2 end
+  if p.zone == "ceiling" then
+    local prop = SPEC.props[p.ref]
+    return Layout.CEILING_Y - ((prop and prop.hang) or 0) - height
+  end
   if p.zone == "top" then return p.y or WALL_FOOT end
+  if p.d ~= nil then return Layout.FLOOR_Y - p.d end
   local prop = SPEC.props[p.ref]
   if prop and prop.floorCovering then return FEET_Y - CARPET_SINK * height end
   if p.ref == "dust" then return FEET_Y - 0.35 * height end
@@ -69,15 +76,32 @@ local function floor_depth(ref, width)
   return 0.16 + math.max(0, math.min(0.36, (3 - width) * 0.09))
 end
 
--- cozyTheme.depth: the z of a placement among the others.
+local function is_v2(p)
+  return p.d ~= nil or p.size ~= nil or p.s ~= nil or p.o ~= nil or p.zone == "ceiling"
+end
+
+-- cozyTheme.depth: the z of a placement among the others (MODEL-V2 §6).
 function M.depth(p, width, all)
+  if p.zone == "ceiling" then return 0.11 end
   if p.zone == "wall" then return p.kind == "mess" and 0.03 or 0.05 end
   if p.zone == "top" then
     local parent
     for _, e in ipairs(all) do if e.id == p.on then parent = e end end
     local pspec = parent and SPEC.props[parent.ref]
     if not pspec then return floor_depth(p.ref, width) end
-    return (parent.zone == "wall" and 0.05 or floor_depth(parent.ref, pspec.width)) + 0.04
+    local parentZ
+    if parent.zone == "wall" then parentZ = 0.05
+    else parentZ = (parent.zone == "floor" and parent.d ~= nil) and M.depth(parent, width, all)
+      or floor_depth(parent.ref, pspec.width) end
+    if p.s ~= nil or is_v2(parent) then return parentZ + 0.004 end
+    return parentZ + 0.04
+  end
+  local prop = SPEC.props[p.ref]
+  if p.d ~= nil and prop then
+    if prop.floorCovering then return 0.08 + 0.05 * p.d / Layout.LAYOUT.depthMax end
+    local playerD, depthMax = Layout.LAYOUT.playerD, Layout.LAYOUT.depthMax
+    if p.d <= playerD then return 0.42 + 0.5 * p.d / depthMax end
+    return 3.07 + 0.02 * (p.d - playerD) / (depthMax - playerD)
   end
   return floor_depth(p.ref, width)
 end
@@ -106,19 +130,48 @@ function M.items(placements, room_width)
       out[#out + 1] = { id = p.id, placement = p, cover = true, image = p.ref, x0 = 0, x1 = room_width, bottom = bottom, top = top,
         tile_w = surface == "wall" and WALL_WEAR_TILE or FLOOR_TILE, z = surface == "wall" and -0.46 or -0.39 }
     elseif spec and aspect then
-      local w = spec.width
-      local h = w / aspect
-      local px, pbase, pflip = M.pose(p, w, h, room_width)
-      local base = pbase or M.base_y(p, h)
+      local w, h, base, px, pflip
+      if is_v2(p) then
+        local k = p.size or 1
+        local ds = (p.zone == "floor" and p.d ~= nil) and Layout.depthScale(p.d) or 1
+        if p.zone == "top" then
+          local parent
+          for _, e in ipairs(placements) do if e.id == p.on then parent = e end end
+          local s = p.s
+          if s == nil then s = Layout.surfaceIndex(SPEC, placements, p.on, p.y) end
+          local surface = Layout.surfaceFor(SPEC, placements, p.on, s)
+          local pos = surface and Layout.riderPos(surface, p, SPEC)
+          if surface then ds = surface.ds end
+          w = spec.width * k * ds
+          h = w / aspect
+          px = (pos and pos.x) or p.x
+          base = (pos and pos.y) or M.base_y(p, h)
+        else
+          w = spec.width * k * ds
+          h = w / aspect
+          px = p.x
+          base = M.base_y(p, h)
+        end
+      else
+        w = spec.width
+        h = w / aspect
+        local poseX, poseBase
+        px, poseBase, pflip = M.pose(p, w, h, room_width)
+        base = poseBase or M.base_y(p, h)
+      end
       local flip = (pflip == nil) and p.flip == true or pflip
       local it = { id = p.id, placement = p, image = "prop-" .. p.ref, x = px or p.x, y = base + h / 2,
         z = M.depth(p, w, placements) + (index - 1) * 0.0005, w = w, h = h, flip = flip }
       if p.ref == "bare-bulb" then
-        local reach = math.max(0, M.CEILING + 0.05 - (base + h))
-        it.cord = { x = it.x, y = base + h + reach / 2, w = 0.012, h = reach }
+        local top = base + h
+        local reach
+        if p.zone == "ceiling" then reach = math.max(0, Layout.CEILING_Y - top)
+        else reach = math.max(0, M.CEILING + 0.05 - top) end
+        it.cord = { x = it.x, y = top + reach / 2, w = 0.012, h = reach }
       elseif p.zone == "wall" then
         if p.kind == "prop" then it.silhouette = { dx = 0.05, dy = -0.07, alpha = 0.3 } end
-      elseif not (p.ref == "dust" or (SPEC.props[p.ref] and SPEC.props[p.ref].floorCovering)) then
+      elseif p.zone ~= "ceiling"
+        and not (p.ref == "dust" or (SPEC.props[p.ref] and SPEC.props[p.ref].floorCovering)) then
         it.silhouette = { dx = 0.07, dy = -0.03, alpha = p.zone == "top" and 0.14 or 0.2 }
         it.contact = { x = it.x, y = base + 0.02, w = w * 1.08, h = math.min(0.24, 0.1 + w * 0.05) }
       end
@@ -160,10 +213,12 @@ function M.backdrop(placements, room_width, size)
   local paper = M.finish_in(placements, "wallpaper")
   local pw, ph = size(paper)
   local paper_h = VERTICAL_WALLPAPER[paper] and WALL_HEIGHT or TILE_W[paper] * ph / pw
+  local flooring = M.finish_in(placements, "flooring")
+  local floor_image = (flooring == "floor-oak" or flooring == "") and "floor" or flooring
   local strips = {
     { image = paper, bottom = 0, top = WALL_HEIGHT, tile_w = TILE_W[paper], tile_h = paper_h, z = -0.5 },
     { image = "baseboard-short", bottom = SKIRTING.bottom, top = SKIRTING.top, tile_w = SKIRTING.tile, z = -0.47 },
-    { image = "floor", bottom = -FLOOR_HEIGHT, top = 0, tile_w = FLOOR_TILE, z = -0.4 },
+    { image = floor_image, bottom = -FLOOR_HEIGHT, top = 0, tile_w = FLOOR_TILE, z = -0.4 },
     -- In front of anything hung on the wall, so a bulb's cord vanishes into it.
     { image = "ceiling", bottom = M.CEILING, top = WALL_HEIGHT, tile_w = 2.2, z = 0.12 },
   }

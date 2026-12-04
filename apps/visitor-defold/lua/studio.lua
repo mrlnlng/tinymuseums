@@ -7,6 +7,9 @@ local Paintings = require "lua.studio_paintings"
 local Guestboard = require "lua.studio_guestboard"
 local Bugs = require "lua.studio_bugs"
 
+-- The QR codes tab of Paintings (SA-08), kept in its own module.
+local Codes = require "lua.studio_codes"
+
 local function hex(s)
   return { tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, 1 }
 end
@@ -191,9 +194,9 @@ local function nav_layout(view, W, H, measure)
   local badges = M.badges(view.overview)
   local label_y = wide and 26 or 10
   text_op(ops, wide and 24 or 16, label_y, wide and "Tiny Museum\nStudio" or "Tiny Museum Studio", "title", wide and 24 or 20, M.C.hall_ink, "nw")
-  local signed_in = view.view == "overview" or view.view == "soon" or view.view == "guestboard"
-    or view.view == "visits" or view.view == "analytics" or view.view == "paintings"
-    or view.view == "bugs"
+  local signed_in = view.view == "overview" or view.view == "soon" or view.view == "codes"
+    or view.view == "guestboard" or view.view == "visits" or view.view == "analytics"
+    or view.view == "paintings" or view.view == "bugs"
   if wide and not signed_in then
     -- The web's signed-out Studio shows only the brand and a way back; there are no sections to open.
     button(measure, ops, hits, 18, 104, 204, 40, "Back to the hall", "quiet", "close", nil, true)
@@ -331,19 +334,24 @@ local function overview_layout(view, W, H, measure, clip)
   end
   y = y + (math.ceil(#stats / cols)) * 144 + 4
 
-  -- The museum's rooms.
+  -- The museum's rooms. The cards stay inside the panel: three across only while they fit, otherwise
+  -- they wrap to a new row (at 1366x768 the third card used to spill 20 px past the panel's edge).
   local room_gap = 12
-  local rw = wide and ((content_w - room_gap * 2) / 3) or content_w
+  local room_pad = 20
+  local inner_w = content_w - room_pad * 2
+  local min_card = 200
+  local cols = wide and math.max(1, math.min(3, math.floor((inner_w + room_gap) / (min_card + room_gap)))) or 1
+  local rw = wide and ((inner_w - room_gap * (cols - 1)) / cols) or inner_w
   local rh = wide and 172 or 88
   local rooms = type(o.rooms) == "table" and o.rooms or {}
-  local rows = wide and 1 or #rooms
+  local rows = math.max(1, math.ceil(#rooms / cols))
   local card_h = 84 + rows * (rh + 10) + 8
   card(ops, { x = x0, y = y, w = content_w, h = card_h }, "scroll")
   heading(ops, x0 + 20, y + 14, "The museum", 26, "scroll")
   text_op(ops, x0 + 20, y + 66, "Open a room to hang paintings or move its doors", "body", 13, M.C.soft, "nw")
   for i, room in ipairs(rooms) do
-    local rx = x0 + 20 + (wide and ((i - 1) * (rw + room_gap)) or 0)
-    local ry = y + 84 + (wide and 0 or ((i - 1) * (rh + 10)))
+    local rx = x0 + room_pad + ((i - 1) % cols) * (rw + room_gap)
+    local ry = y + 84 + math.floor((i - 1) / cols) * (rh + 10)
     local bg = room.id == "hall" and M.C.hall_wall or room.id == "atelier" and M.C.atelier or M.C.pond
     local fg = room.id == "pond" and M.C.pond_ink or M.C.hall_ink
     box_op(ops, { x = rx, y = ry, w = rw, h = rh }, bg, 18, "scroll")
@@ -351,8 +359,13 @@ local function overview_layout(view, W, H, measure, clip)
     local foot = room.id == "pond" and ("No frames · " .. M.plural(room.doors, "door"))
       or (M.plural(room.paintings, "painting") .. " · " .. M.plural(room.doors, "door"))
     text_op(ops, rx + 14, ry + rh - 26, foot, "ui", 13, fg, "nw")
-    if room.unpublished then tag(measure, ops, rx + rw - 84, ry + 12, "changes", M.C.ink, M.C.pill, "scroll")
-    elseif room.emptyFrames and room.emptyFrames > 0 then tag(measure, ops, rx + rw - 86, ry + 12, "empty frame", M.C.warn_ink, M.C.warn, "scroll") end
+    local badge_label = room.unpublished and "changes" or (room.emptyFrames and room.emptyFrames > 0 and "empty frame" or nil)
+    if badge_label then
+      local badge_w = math.max(44, text_width(measure, "ui", badge_label, 12) + 20)
+      local badge_bg = room.unpublished and M.C.pill or M.C.warn
+      local badge_fg = room.unpublished and M.C.ink or M.C.warn_ink
+      tag(measure, ops, rx + rw - 14 - badge_w, ry + 12, badge_label, badge_fg, badge_bg, "scroll")
+    end
     hit(hits, { id = "section", data = room.id == "atelier" and "hang" or (room.id == "pond" and "doors" or "hang"), r = { x = rx, y = ry, w = rw, h = rh }, layer = "scroll" })
   end
   y = y + card_h + 16
@@ -506,6 +519,7 @@ function M.layout(view, W, H, measure)
   local content_clip = wide and { x = 240, y = 0, w = W - 240, h = H } or { x = 0, y = nav.top_h or 102, w = W, h = H - (nav.top_h or 102) }
   local body
   if view.view == "overview" then body = overview_layout(view, W, H, measure, content_clip)
+  elseif view.view == "codes" then body = Codes.layout(view, W, H, measure, content_clip, M.C)
   elseif view.view == "paintings" then body = Paintings.layout(view, W, H, measure, content_clip)
   elseif view.view == "guestboard" then body = Guestboard.layout(view, W, H, measure, content_clip, M)
   elseif view.view == "signin" then body = signin_layout(view, W, H, measure, content_clip)

@@ -155,7 +155,7 @@ test("desktop: list, editor, live plaque preview, placement and the QR/upload sl
   ok(find_hit(L, "save"), "save")
   ok(find_hit(L, "delete"), "delete")
   ok(find_hit(L, "section", "hang"), "link to Hang paintings")
-  ok(find_hit(L, "qr_soon"), "QR slot is a link")
+  ok(find_hit(L, "qr"), "the QR codes tab opens the codes view")
   local upload = find_hit(L, "upload_soon")
   ok(upload, "the upload hit exists")
   eq(upload.enabled, true)

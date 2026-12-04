@@ -102,10 +102,12 @@ The binary upload flow is unchanged and lives outside this transport:
 
 | Method | Path | Body | Success | Other |
 | --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/codes` | — | `200 { "baseUrl": string, "codes": [{ "token", "placement", "scans", "link" }] }` | `401`, `403` |
 | `POST` | `/api/studio/codes` | `{ "placement": string }` | `201 { "ok": true, "token": string }` | `400` empty placement, `409` a live code already exists for that placement |
 | `DELETE` | `/api/studio/codes/[token]` | — | `200 { "ok": true }` | `401`, `403` |
 
-The public link is `{PUBLIC_BASE_URL}/q/{token}`.
+The public link is `{PUBLIC_BASE_URL}/q/{token}`. `GET` returns only live codes (a revoked code
+is omitted) and the same `baseUrl` the web page prints; the game uses it to copy the link.
 
 ### Moderation
 

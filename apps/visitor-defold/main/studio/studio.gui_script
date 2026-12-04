@@ -3,6 +3,7 @@
 -- GUI ops painter used by the pond panels; requests: lua/net.lua, same-origin so the artist cookie
 -- travels with them. A member change must not drop a Studio answer, so every request is keep = true.
 local Studio = require "lua.studio"
+local Codes = require "lua.studio_codes"
 local Paintings = require "lua.studio_paintings"
 local Guestboard = require "main.studio.guestboard"
 local Visits = require "lua.studio_visits"
@@ -30,6 +31,7 @@ local PAINTING_FIELDS = {
   { id = "wallpaperUrl", tag = "input", max = 2048, placeholder = "https://…", label = "Wallpaper download" },
 }
 local GROUP = "tm-studio"
+local CODE_GROUP = Codes.GROUP
 local PAINTING_GROUP = "tm-studio-paintings"
 
 local function probe(line)
@@ -114,6 +116,40 @@ local function read_fields(self)
   if not html5 then return nil end
   local ok, v = pcall(json.decode, html5.run(TextInput.read_js(GROUP, FIELDS)) or "")
   return TextInput.parse_read(FIELDS, ok and v or nil)
+end
+
+-- The QR codes placement field (SA-08), the same HTML5 overlay as the sign-in and painting fields.
+local function hide_code_field(self)
+  if not html5 then return end
+  html5.run(TextInput.hide_js(CODE_GROUP, Codes.FIELDS))
+  html5.run(TextInput.escape_js(CODE_GROUP, false))
+  self.code_fields_shown = false
+end
+
+local function place_code_field(self, reset)
+  if not html5 then return end
+  local box = self.L and self.L.content.fields and self.L.content.fields.placement
+  if not box then return end
+  local S = self.S
+  local css = {
+    x = S.left + box.x * S.css,
+    y = (box.y - (self.content_scroll or 0)) * S.css - S.oy / S.k,
+    w = box.w * S.css,
+    h = box.h * S.css,
+    px = (box.px or 16) * S.css,
+    line_height = "1.2",
+    color = "#6d402e",
+    weight = "400",
+  }
+  html5.run(TextInput.place_js(CODE_GROUP, Codes.FIELDS, { placement = css }, reset, self.focus_field))
+  html5.run(TextInput.escape_js(CODE_GROUP, true))
+  self.code_fields_shown = true
+end
+
+local function read_code_field(self)
+  if not html5 then return nil end
+  local ok, v = pcall(json.decode, html5.run(TextInput.read_js(CODE_GROUP, Codes.FIELDS)) or "")
+  return TextInput.parse_read(Codes.FIELDS, ok and v or nil)
 end
 
 -- The painting editor's four fields, over the scrolling content canvas. --------------------------------
@@ -504,6 +540,80 @@ local function load_report(self)
   end) })
 end
 
+-- QR codes (SA-08), the QR codes tab of Paintings. ---------------------------------------------------
+
+local function load_codes(self, quiet)
+  if not self.net then return end
+  self.codes.loading = not quiet
+  if not quiet then self.codes.error = nil end
+  dirty(self)
+  self.net:request({ path = "api/studio/codes", keep = true, done = later(self, function(r)
+    Codes.receive(self.codes, "load", r.status, decode(r.body))
+    dirty(self)
+  end) })
+end
+
+local function create_code(self)
+  if self.codes.busy or not self.net then return end
+  local values = read_code_field(self)
+  if values then self.codes.placement = values.placement or "" end
+  local req, err = Codes.request(self.codes, { id = "codes_create" })
+  if not req then
+    self.codes.notice, self.codes.notice_bad = err, true
+    dirty(self)
+    return
+  end
+  self.codes.busy = true
+  dirty(self)
+  self.net:request({ method = req.method, path = req.path, keep = true, body = json.encode(req.body),
+    done = later(self, function(r)
+      Codes.receive(self.codes, req.kind, r.status, decode(r.body))
+      if r.status == 200 or r.status == 201 then
+        self.code_reset = true
+        load_codes(self, true)
+      end
+      dirty(self)
+    end) })
+end
+
+local function revoke_code(self, token)
+  if self.codes.busy or not self.net then return end
+  local req = Codes.request(self.codes, { id = "codes_revoke", data = token })
+  if not req then return end
+  self.codes.busy = true
+  dirty(self)
+  self.net:request({ method = req.method, path = req.path, keep = true, done = later(self, function(r)
+    Codes.receive(self.codes, req.kind, r.status, decode(r.body))
+    if r.status == 200 then load_codes(self, true) end
+    dirty(self)
+  end) })
+end
+
+local function copy_code(self, token)
+  local req = Codes.request(self.codes, { id = "codes_copy", data = token })
+  if not req then return end
+  if html5 then
+    html5.run(Codes.copy_js(req.link))
+    Codes.copied(self.codes, token, false)
+  elseif clipboard then
+    clipboard.copy(req.link)
+    Codes.copied(self.codes, token, false)
+  else
+    Codes.copied(self.codes, token, true)
+  end
+  dirty(self)
+end
+
+local function open_codes(self)
+  self.section = "paintings"
+  self.view = "codes"
+  self.content_scroll = 0
+  self.notice, self.notice_bad = nil, nil
+  self.codes.error = nil
+  load_codes(self, self.codes.loaded)
+  dirty(self)
+end
+
 local function act(self, h)
   if not h or h.enabled == false then return end
   -- SA-12's guest-board hits (Delete, Older/Newest, Try again); every other hit returns false here.
@@ -549,13 +659,23 @@ local function act(self, h)
   elseif id == "upload_soon" then
     self.notice, self.notice_bad = Paintings.UPLOAD_SOON, false
     dirty(self)
-  elseif id == "qr_soon" then
-    self.notice, self.notice_bad = Paintings.QR_SOON, false
-    dirty(self)
+  elseif id == "qr" then
+    open_codes(self)
+  elseif id == "codes_tab" then
+    if h.data == "paintings" then open_paintings(self) end
+  elseif id == "codes_create" then
+    create_code(self)
+  elseif id == "codes_revoke" then
+    revoke_code(self, h.data)
+  elseif id == "codes_copy" then
+    copy_code(self, h.data)
+  elseif id == "codes_retry" then
+    load_codes(self, false)
   elseif Bugs.act(self, h, later, decode) then
     -- A bug-report tab, Details toggle or resolve/reopen. Its own module owns the state and request.
   elseif id == "close" or id == "open_museum" then
     hide_fields(self)
+    hide_code_field(self)
     Session.enter("hall")
   elseif id == "signin_submit" then
     sign_in(self)
@@ -602,6 +722,7 @@ local function rebuild(self)
     report = self.report,
     report_days = self.report_days,
     report_error = self.report_error,
+    codes = self.codes,
   }
   self.L = Studio.layout(state, self.W, self.H, measure)
   Ops.paint(self.nav_cv, self.L.nav)
@@ -621,6 +742,12 @@ local function rebuild(self)
     else
       hide_painting_fields(self)
     end
+  end
+  if self.view == "codes" then
+    place_code_field(self, self.code_reset)
+    self.code_reset = false
+  elseif self.code_fields_shown then
+    hide_code_field(self)
   end
   -- Test builds: the screens the screenshot lab navigates by.
   if Session.hooks then
@@ -644,6 +771,8 @@ function init(self)
   self.painting_reset, self.painting_fields_shown = true, false
   self.paintings, self.selected, self.detail, self.form = nil, nil, nil, nil
   self.confirm_delete, self.paint_read_at = false, 0
+  self.codes = Codes.new()
+  self.code_reset, self.code_fields_shown = true, false
   self.base = Site.base("tiny.api_base")
   if not self.base then
     self.view = "unavailable"
@@ -665,6 +794,7 @@ end
 function final(self)
   self.gen = self.gen + 1
   hide_fields(self)
+  hide_code_field(self)
   hide_painting_fields(self)
   clear_thumbs(self)
   Wheel.live("studio", false)
@@ -677,12 +807,15 @@ function update(self, dt)
   self.inbox = {}
   for _, fn in ipairs(inbox) do fn() end
   if self.net then self.net:update(dt) end
-  -- Test builds: window.__tmStudio = "section:hall" | "publish" | "signin" | "close", so a lab can
-  -- exercise the screen without a mouse. Read even while loading so a queued command is not lost.
+  -- Test builds: window.__tmStudio = "section:hall" | "publish" | "signin" | "close" | "codes:*",
+  -- so a lab can exercise the screen without a mouse. Read even while loading so a queued command is
+  -- not lost.
   if html5 and Session.hooks then
     local cmd = html5.run("var r=window.__tmStudio||'';window.__tmStudio='';r")
     local section = cmd:match("^section:(.+)$")
     local choose = cmd:match("^select:(.+)$")
+    local copy_token = cmd:match("^codes:copy:(.+)$")
+    local remove_token = cmd:match("^codes:remove:(.+)$")
     if section then act(self, { id = "section", data = section, enabled = true })
     elseif choose then act(self, { id = "select", data = choose, enabled = true })
     elseif cmd == "publish" then publish_all(self)
@@ -690,7 +823,11 @@ function update(self, dt)
     elseif cmd == "delete" then act(self, { id = "delete", enabled = true })
     elseif cmd == "delete_confirm" then act(self, { id = "delete_confirm", enabled = true })
     elseif cmd == "upload" then act(self, { id = "upload_soon", enabled = true })
-    elseif cmd == "qr" then act(self, { id = "qr_soon", enabled = true })
+    elseif cmd == "qr" then act(self, { id = "qr", enabled = true })
+    elseif cmd == "codes:create" then create_code(self)
+    elseif cmd == "codes:retry" then load_codes(self, false)
+    elseif copy_token then copy_code(self, copy_token)
+    elseif remove_token then revoke_code(self, remove_token)
     elseif cmd == "signin" then self.view, self.section = "signin", "overview"; dirty(self)
     elseif cmd == "close" then act(self, { id = "close", enabled = true })
     else Bugs.command(self, cmd) end
@@ -702,6 +839,10 @@ function update(self, dt)
     self.signin_values = values
     if key == "submit" then sign_in(self)
     elseif key == "escape" then act(self, { id = "close", enabled = true }) end
+  elseif self.view == "codes" and html5 and not self.code_reset then
+    local values, key = read_code_field(self)
+    if values then self.codes.placement = values.placement or "" end
+    if key == "submit" then create_code(self) end
   end
   -- The plaque preview is live: read the page inputs a few times a second, not every frame.
   if self.view == "paintings" and html5 and self.painting_fields_shown and self.detail then

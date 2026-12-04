@@ -3,8 +3,8 @@
 -- test/studio_paintings_test.lua runs it under LuaJIT. main/studio/studio.gui_script paints the
 -- ops with main/pond/ops.lua and routes the Studio's painting endpoints.
 --
--- Upload (SA-07) and QR codes (SA-08) are not built here. The upload row and the QR tab are
--- deliberate "coming soon" slots.
+-- Upload (SA-07) is not built here, so the upload row is a deliberate "coming soon" slot. The QR
+-- codes tab opens the SA-08 view (lua/studio_codes.lua) instead of a placeholder.
 local M = {}
 
 local function hex(s)
@@ -33,7 +33,6 @@ M.C = {
 }
 
 M.UPLOAD_SOON = "Upload a new painting is coming soon in the game Studio."
-M.QR_SOON = "QR codes are coming soon in the game Studio."
 M.SAVE_OK = "Saved."
 M.DELETE_OK = "Painting deleted."
 
@@ -472,17 +471,16 @@ function M.layout(view, W, H, measure, clip)
   text_op(ops, x0, y, sub, "body", wide and 16 or 14, M.C.soft, "nw")
   y = y + (select(2, sub:gsub("\n", "\n")) + 1) * (wide and 22 or 20) + 14
 
-  -- Tabs: the library now, QR codes as the SA-08 slot.
+  -- Tabs: the library now, QR codes opens the SA-08 view.
   local tab_h = 34
   local tw = text_width(measure, "ui", "Library", 14) + 30
   box_op(ops, { x = x0, y = y, w = tw, h = tab_h }, M.C.pill, 17, "scroll")
   text_op(ops, x0 + tw / 2, y + tab_h / 2, "Library", "ui", 14, M.C.ink, "c")
   local qx = x0 + tw + 8
-  local qw = text_width(measure, "ui", "QR codes", 14) + 74
+  local qw = text_width(measure, "ui", "QR codes", 14) + 30
   box_op(ops, { x = qx, y = y, w = qw, h = tab_h }, M.C.card, 17, "scroll")
-  text_op(ops, qx + 14, y + tab_h / 2, "QR codes", "ui", 14, M.C.soft, "w")
-  tag(measure, ops, hits, qx + qw - 52, y + 7, "soon", M.C.ink, M.C.pill, "qr_soon", "scroll")
-  hits[#hits + 1] = { id = "qr_soon", r = { x = qx, y = y, w = qw, h = tab_h }, layer = "scroll" }
+  text_op(ops, qx + qw / 2, y + tab_h / 2, "QR codes", "ui", 14, M.C.soft, "c")
+  hits[#hits + 1] = { id = "qr", r = { x = qx, y = y, w = qw, h = tab_h }, layer = "scroll" }
   y = y + tab_h + 18
 
   if view.notice and view.notice ~= "" and (type(view.detail) ~= "table") then

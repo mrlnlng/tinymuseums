@@ -175,3 +175,30 @@ test("a hidden wall and a failed publish are told on the overview", function()
   ok(texts(L):find("Could not publish The Hall", 1, true), "the error is shown")
   eq(find_hit(L, "publish_all").enabled, true)
 end)
+
+test("the room cards fit inside the museum panel, wrapping when they cannot", function()
+  local function room_cards(L)
+    local cards = {}
+    for _, op in ipairs(L.content.ops) do
+      if op.k == "box" and op.r.h == 172 and op.r.w > 80 then cards[#cards + 1] = op.r end
+    end
+    return cards
+  end
+  -- 1366x768: the three rooms are one row and the third card no longer spills 20 px past the panel.
+  local L = Studio.layout(view(), 1366, 768, measure)
+  local cards = room_cards(L)
+  ok(#cards >= 3, "three room cards")
+  local panel_right = 280 + (1366 - 280 - 40)
+  for i = 1, 3 do
+    ok(cards[i].x >= 280 + 20, "room " .. i .. " starts inside the panel's padding")
+    ok(cards[i].x + cards[i].w <= panel_right - 20 + 0.01, "room " .. i .. " ends inside the panel")
+  end
+  eq(cards[1].y, cards[2].y)
+  eq(cards[1].y, cards[3].y)
+
+  -- 800 px is still the desktop sidebar, but only two 200 px cards fit; the third wraps to a new row.
+  local N = Studio.layout(view(), 800, 768, measure)
+  local wrapped = room_cards(N)
+  ok(wrapped[3].y > wrapped[1].y + 100, "the third room wraps below the first two")
+  for _, r in ipairs(wrapped) do ok(r.x + r.w <= 280 + (800 - 280 - 40) - 20 + 0.01, "a wrapped room stays inside") end
+end)

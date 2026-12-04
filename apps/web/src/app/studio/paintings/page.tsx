@@ -1,7 +1,8 @@
 import Link from 'next/link'
-import { env, getGallery, listQrTokens, locationStates, whereHung } from '@tiny/core'
+import { getGallery, locationStates, whereHung } from '@tiny/core'
 import Message from '@/shared/components/Message'
 import CodesSection from '@/features/studio/components/CodesSection'
+import { codesView } from '@/features/studio/codes-service'
 import PaintingEditor from '@/features/studio/components/PaintingEditor'
 import PlacePicker from '@/features/studio/components/PlacePicker'
 import { deletePieceAction } from '@/features/studio/actions'
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic'
 export default async function PaintingsPage({ searchParams }: { searchParams: Promise<{ id?: string; m?: string; k?: string }> }) {
   const { id, m, k } = await searchParams
   const artist = await requireArtist()
-  const [{ arranged, storage }, states, codes] = await Promise.all([getGallery(artist.id), locationStates(), listQrTokens(artist.id)])
+  const [{ arranged, storage }, states, codes] = await Promise.all([getGallery(artist.id), locationStates(), codesView(artist.id)])
   const works = [...arranged, ...storage]
   const titles = new Map(works.map((work) => [work.id, work.title]))
   const chosen = id === 'new' ? null : works.find((work) => work.id === id) ?? (id ? null : works[0] ?? null)
@@ -72,7 +73,7 @@ export default async function PaintingsPage({ searchParams }: { searchParams: Pr
         </section>
       ) : null}
 
-      <CodesSection codes={codes.filter((code) => !code.revoked).map(({ token, placement, scans }) => ({ token, placement, scans }))} baseUrl={env.publicBaseUrl} />
+      <CodesSection codes={codes.codes} baseUrl={codes.baseUrl} />
     </>
   )
 }

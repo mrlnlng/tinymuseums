@@ -7,11 +7,14 @@ local M = {}
 
 -- rig.ts SPECS: the fixed frame in the 1668 x 2388 layer canvas. The standing character spans
 -- spriteTop to feet; centerX is the body's middle.
+-- aspect: the web rig canvas's width / height (rig.ts SPECS frame); w_per_h: canvas width per character
+-- height, which sizes the entrance mirror's reflection and decides when it is in the glass
+-- (mirror-reflection.ts uses canvasHeight * rig.aspect).
 M.SPECS = {
-  bunny = { frame = { spriteTop = 248, feet = 2162, centerX = 872 }, squashY = 2143, shadow = { x = 900, y = 2128, width = 820, height = 110 } },
-  cat = { frame = { spriteTop = 225, feet = 2145, centerX = 840 }, squashY = 2125, shadow = { x = 935, y = 2128, width = 860, height = 110 } },
-  otter = { frame = { spriteTop = 266, feet = 2170, centerX = 800 }, squashY = 2150, shadow = { x = 900, y = 2150, width = 880, height = 110 } },
-  bruce = { frame = { spriteTop = 250, feet = 2162, centerX = 834 }, squashY = 2143, shadow = { x = 910, y = 2140, width = 880, height = 110 } },
+  bunny = { aspect = 1520 / (2262 - 48), w_per_h = 1520 / (2162 - 248), frame = { spriteTop = 248, feet = 2162, centerX = 872 }, squashY = 2143, shadow = { x = 900, y = 2128, width = 820, height = 110 } },
+  cat = { aspect = 1740 / (2245 - 100), w_per_h = 1740 / (2145 - 225), frame = { spriteTop = 225, feet = 2145, centerX = 840 }, squashY = 2125, shadow = { x = 935, y = 2128, width = 860, height = 110 } },
+  otter = { aspect = 1640 / (2280 - 100), w_per_h = 1640 / (2170 - 266), frame = { spriteTop = 266, feet = 2170, centerX = 800 }, squashY = 2150, shadow = { x = 900, y = 2150, width = 880, height = 110 } },
+  bruce = { aspect = 1740 / (2262 - 100), w_per_h = 1740 / (2162 - 250), frame = { spriteTop = 250, feet = 2162, centerX = 834 }, squashY = 2143, shadow = { x = 910, y = 2140, width = 880, height = 110 } },
 }
 
 -- rig.ts canvasToModel: model units are canvas px / 1000 from (834, 1194), y up.

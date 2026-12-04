@@ -18,15 +18,32 @@ local NO_CLIP = vmath.vector4(-1e5, -1e5, 1e5, 1e5)
 
 -- look: { kind, costume, bow, top }; ready(figure) once the rig stands, failed() if it cannot load.
 function M.new(look, ready, failed)
-  local f = setmetatable({ rig = Rig.state("right"), bow = Rig.bow_state(), pins = {}, ready = ready, failed = failed, visible = true }, M)
+  local f = setmetatable({ rig = Rig.state("right"), bow = Rig.bow_state(), pins = {}, mesh_on = {}, ready = ready, failed = failed, visible = true }, M)
   f:wear(look)
   return f
 end
 
+-- Enabling a mesh appends it to the model's draw list, so a costume toggled from a `pairs` walk can
+-- land behind the body it belongs over. Toggle in ascending draw order, once per change: the last
+-- enabled layer is the one the web paints last, and equal orders break by node name (not by hash).
 local function dress(f)
   if not f.model then return end
-  local enabled = Rig.costumes(RIGS[f.kind].parts, f.look.costume, f.look.bow, f.look.top)
-  for node, on in pairs(enabled) do pcall(model.set_mesh_enabled, f.model, node, on) end
+  local parts = RIGS[f.kind].parts
+  local enabled = Rig.costumes(parts, f.look.costume, f.look.bow, f.look.top)
+  local rank = {}
+  for _, p in ipairs(parts) do rank[p.node] = p.order or 0 end
+  local nodes = {}
+  for node, on in pairs(enabled) do nodes[#nodes + 1] = { node = node, on = on, order = rank[node] or 0 } end
+  table.sort(nodes, function(a, b)
+    if a.order ~= b.order then return a.order < b.order end
+    return a.node < b.node
+  end)
+  for _, n in ipairs(nodes) do
+    if f.mesh_on[n.node] ~= n.on then
+      pcall(model.set_mesh_enabled, f.model, n.node, n.on)
+      f.mesh_on[n.node] = n.on
+    end
+  end
   for _, p in ipairs(f.pins) do p.hidden = enabled[p.name] == false end
   f:show(f.visible)
 end
@@ -166,7 +183,8 @@ function M:pose(o)
     local q = go.get_world_rotation(p.bone) * vmath.quat_rotation_z(turn) * p.q
     local ws = go.get_world_scale(p.bone)
     if sx < 0 then at.x = 2 * ox - at.x; q = vmath.quat(q.x, -q.y, -q.z, q.w) end
-    go.set_position(vmath.vector3(at.x, at.y, o.z + k * Rig.depth(p.order)), p.id)
+    -- A hair above a model mesh of the same order: the web paints attachments after the body.
+    go.set_position(vmath.vector3(at.x, at.y, o.z + k * (Rig.depth(p.order) + 0.0001)), p.id)
     go.set_rotation(q, p.id)
     go.set_scale(vmath.vector3(math.abs(ws.x), math.abs(ws.y), 1), p.id)
     sprite.set_hflip(p.url, sx < 0)

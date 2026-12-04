@@ -161,7 +161,12 @@ function setMeshDepths(json) {
     const worldZ = world[2] * tx + world[6] * ty + world[10] * tz + world[14]
     const scaleZ = world[10]
     if (Math.abs(scaleZ) < 1e-9) throw new Error(`${node.name || i} has no z axis to place its draw order on`)
-    const dz = (Z_PER_ORDER * Number(node.extras?.draw_order ?? 0) - worldZ) / scaleZ
+    // Two parts can share a draw order (kiki's body is 9, exactly the bunny eye's 9). Three.js
+    // breaks that tie by object id, i.e. the later scene node wins; Defold's tile sort has no such
+    // tie-break and can flip equal-z meshes between frames. Give every node a step far below one
+    // draw order (max 50 nodes x 1e-6 < the 5e-4 gap between the closest distinct orders).
+    const target = Z_PER_ORDER * Number(node.extras?.draw_order ?? 0) + i * 1e-6
+    const dz = (target - worldZ) / scaleZ
     if (node.matrix) node.matrix[14] = tz + dz
     else node.translation = [tx, ty, tz + dz]
   })

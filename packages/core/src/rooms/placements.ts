@@ -1,3 +1,4 @@
+import { collides, footprintOf, surfacesOf, GEOMETRY_SLACK } from './layout.ts'
 import type { PlacementKind, ThemeSpec } from './themes.ts'
 
 export interface Placement {
@@ -12,6 +13,14 @@ export interface Placement {
   on?: string
   /** Drawn mirrored; absent means as painted. */
   flip?: boolean
+  /** Floor things: distance forward from the back wall, 0 ≤ d ≤ layout.depthMax. */
+  d?: number
+  /** Size step, one of layout.sizes; absent means 1. */
+  size?: number
+  /** Riders (zone 'top'): index into the parent's surfaces. */
+  s?: number
+  /** Riders (zone 'top'): position along that edge, 0 ≤ o ≤ 1. */
+  o?: number
 }
 
 export interface PlacementOwnership {
@@ -23,9 +32,10 @@ export interface PlacementOwnership {
 
 const ID = /^[A-Za-z0-9_-]{4,40}$/
 /** Room for floating-point noise when a prop sits flush against a zone's edge. */
-const EDGE_SLACK = 1e-6
+const EDGE_SLACK = GEOMETRY_SLACK
 const MAX_REF = 80
 const GAMES = new Set(['sketch', 'color', 'pond'])
+const SIZES = new Set([0.75, 1, 1.25])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -33,7 +43,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function placementOf(value: unknown): Placement | null {
   if (!isRecord(value)) return null
-  const { id, kind, ref, zone, x, y, on, flip } = value
+  const { id, kind, ref, zone, x, y, on, flip, d, size, s, o } = value
   if (typeof id !== 'string' || !ID.test(id)) return null
   if (typeof kind !== 'string' || !['prop', 'painting', 'game', 'finish', 'mess'].includes(kind)) return null
   if (typeof ref !== 'string' || ref.length > MAX_REF) return null
@@ -42,6 +52,10 @@ function placementOf(value: unknown): Placement | null {
   if (y !== undefined && (typeof y !== 'number' || !Number.isFinite(y))) return null
   if (on !== undefined && (typeof on !== 'string' || !ID.test(on))) return null
   if (flip !== undefined && typeof flip !== 'boolean') return null
+  if (d !== undefined && (typeof d !== 'number' || !Number.isFinite(d))) return null
+  if (size !== undefined && (typeof size !== 'number' || !SIZES.has(size))) return null
+  if (s !== undefined && (typeof s !== 'number' || !Number.isInteger(s) || s < 0)) return null
+  if (o !== undefined && (typeof o !== 'number' || !Number.isFinite(o) || o < 0 || o > 1)) return null
   return {
     id,
     kind: kind as PlacementKind,
@@ -51,6 +65,11 @@ function placementOf(value: unknown): Placement | null {
     ...(y !== undefined ? { y } : {}),
     ...(on !== undefined ? { on } : {}),
     ...(flip ? { flip: true } : {}),
+    ...(d !== undefined ? { d } : {}),
+    // 1 is the default step; encoders leave it out.
+    ...(size !== undefined && size !== 1 ? { size } : {}),
+    ...(s !== undefined ? { s } : {}),
+    ...(o !== undefined ? { o } : {}),
   }
 }
 
@@ -67,10 +86,28 @@ export function parsePlacements(raw: unknown): Placement[] | null {
   return placements
 }
 
+function samePlacement(before: Placement | undefined, after: Placement): boolean {
+  if (!before) return false
+  return (
+    before.kind === after.kind &&
+    before.ref === after.ref &&
+    before.zone === after.zone &&
+    before.x === after.x &&
+    before.y === after.y &&
+    before.on === after.on &&
+    before.flip === after.flip &&
+    before.d === after.d &&
+    before.size === after.size &&
+    before.s === after.s &&
+    before.o === after.o
+  )
+}
+
 export function validatePlacements(
   theme: ThemeSpec,
   placements: Placement[],
   can: PlacementOwnership,
+  previous?: Placement[],
 ): { ok: true } | { ok: false; reason: string; id?: string } {
   if (placements.length > theme.maxPlacements) return { ok: false, reason: 'too_many' }
 
@@ -78,6 +115,12 @@ export function validatePlacements(
   const props = new Set<string>()
   const filled = new Map<string, number>()
   const byId = new Map(placements.map((placement) => [placement.id, placement]))
+  const previousById = new Map((previous ?? []).map((placement) => [placement.id, placement]))
+  // Collisions and flips only fire for a pair with something new or moved: old rooms keep saving.
+  const changed = placements.map(
+    (placement) => previous === undefined || !samePlacement(previousById.get(placement.id), placement),
+  )
+
   for (const placement of placements) {
     const fail = (reason: string) => ({ ok: false as const, reason, id: placement.id })
     const zone = theme.zones[placement.zone]
@@ -91,30 +134,103 @@ export function validatePlacements(
       const prop = theme.props[placement.ref]
       if (!prop) return fail('unknown_prop')
       if (!prop.zones.includes(placement.zone)) return fail('wrong_zone')
-      const half = prop.width / 2
-      if (placement.x - half < zone.minX - EDGE_SLACK || placement.x + half > zone.maxX + EDGE_SLACK) {
-        return fail('out_of_bounds')
+      if (placement.size !== undefined) {
+        const sizes = theme.layout?.sizes
+        if (!sizes || !sizes.includes(placement.size)) return fail('bad_size')
       }
-      if (
-        placement.y !== undefined &&
-        zone.minY !== undefined &&
-        zone.maxY !== undefined &&
-        (placement.y < zone.minY - EDGE_SLACK || placement.y + prop.height > zone.maxY + EDGE_SLACK)
-      ) {
-        return fail('out_of_bounds')
-      }
-      if (placement.zone === 'top') {
-        if (placement.y === undefined || placement.on === undefined) return fail('invalid_rest')
-        const parent = byId.get(placement.on)
-        if (!parent || parent.id === placement.id) return fail('invalid_rest')
-        const parentProp = parent.kind === 'prop' ? theme.props[parent.ref] : undefined
-        if (!parentProp?.surfaces?.length) return fail('invalid_rest')
-        const wall = theme.zones.wall
-        const wallTop = wall?.maxY ?? theme.floorY
-        if (placement.y < theme.floorY - EDGE_SLACK || placement.y > wallTop + EDGE_SLACK) {
+      if (placement.zone === 'floor' && placement.d !== undefined) {
+        const depthMax = theme.layout?.depthMax
+        if (
+          depthMax === undefined ||
+          !Number.isFinite(placement.d) ||
+          placement.d < 0 ||
+          placement.d > depthMax + EDGE_SLACK
+        ) {
           return fail('out_of_bounds')
         }
       }
+
+      if (placement.zone === 'top') {
+        if (placement.s !== undefined || placement.o !== undefined) {
+          if (
+            placement.on === undefined ||
+            placement.s === undefined ||
+            !Number.isInteger(placement.s) ||
+            placement.s < 0 ||
+            (placement.o !== undefined &&
+              (!Number.isFinite(placement.o) || placement.o < 0 || placement.o > 1))
+          ) {
+            return fail('invalid_rest')
+          }
+          const parent = byId.get(placement.on)
+          if (!parent || parent.id === placement.id) return fail('invalid_rest')
+          const parentProp = parent.kind === 'prop' ? theme.props[parent.ref] : undefined
+          if (!parentProp?.surfaces?.length || placement.s >= parentProp.surfaces.length) {
+            return fail('invalid_rest')
+          }
+          const surface = surfacesOf(theme, placements).find(
+            (edge) => edge.parentId === placement.on && edge.s === placement.s,
+          )
+          if (!surface) return fail('invalid_rest')
+          const footprint = footprintOf(theme, placements, placement)
+          if (!footprint || footprint.minY === undefined || footprint.maxY === undefined) {
+            return fail('invalid_rest')
+          }
+          if (
+            surface.clearance !== undefined &&
+            footprint.maxY - footprint.minY > surface.clearance + EDGE_SLACK
+          ) {
+            return fail('invalid_rest')
+          }
+          if (
+            footprint.minX < zone.minX - EDGE_SLACK ||
+            footprint.maxX > zone.maxX + EDGE_SLACK
+          ) {
+            return fail('out_of_bounds')
+          }
+        } else {
+          if (placement.y === undefined || placement.on === undefined) return fail('invalid_rest')
+          const parent = byId.get(placement.on)
+          if (!parent || parent.id === placement.id) return fail('invalid_rest')
+          const parentProp = parent.kind === 'prop' ? theme.props[parent.ref] : undefined
+          if (!parentProp?.surfaces?.length) return fail('invalid_rest')
+          const wall = theme.zones.wall
+          const wallTop = wall?.maxY ?? theme.floorY
+          if (placement.y < theme.floorY - EDGE_SLACK || placement.y > wallTop + EDGE_SLACK) {
+            return fail('out_of_bounds')
+          }
+          const footprint = footprintOf(theme, placements, placement)
+          if (
+            !footprint ||
+            footprint.minX < zone.minX - EDGE_SLACK ||
+            footprint.maxX > zone.maxX + EDGE_SLACK
+          ) {
+            return fail('out_of_bounds')
+          }
+        }
+      } else {
+        const footprint = footprintOf(theme, placements, placement)
+        if (
+          !footprint ||
+          footprint.minX < zone.minX - EDGE_SLACK ||
+          footprint.maxX > zone.maxX + EDGE_SLACK
+        ) {
+          return fail('out_of_bounds')
+        }
+        if (
+          placement.zone === 'wall' &&
+          placement.y !== undefined &&
+          zone.minY !== undefined &&
+          zone.maxY !== undefined &&
+          (footprint.minY === undefined ||
+            footprint.maxY === undefined ||
+            footprint.minY < zone.minY - EDGE_SLACK ||
+            footprint.maxY > zone.maxY + EDGE_SLACK)
+        ) {
+          return fail('out_of_bounds')
+        }
+      }
+
       if (!can.ownsProp(placement.ref)) return fail('not_owned')
       // Each prop is owned once, so it can stand in only one spot.
       if (props.has(placement.ref)) return fail('duplicate_prop')
@@ -131,9 +247,30 @@ export function validatePlacements(
     } else if (placement.kind === 'finish') {
       const slot = theme.finishes?.[placement.zone]
       if (!slot || !slot.ids.includes(placement.ref)) return fail('unknown_finish')
-      if (!can.ownsFinish?.(placement.ref)) return fail('not_owned')
+      // A slot's default is always free, even if the member has not bought it.
+      if (placement.ref !== slot.default && !can.ownsFinish?.(placement.ref)) return fail('not_owned')
     } else if (!GAMES.has(placement.ref)) {
       return fail('unknown_game')
+    }
+  }
+
+  // Writing is never mirrored, but only the placement that changed can be blamed for it.
+  for (let index = 0; index < placements.length; index++) {
+    if (!changed[index]) continue
+    const placement = placements[index]
+    const prop = placement.kind === 'prop' ? theme.props[placement.ref] : undefined
+    if (prop?.words && placement.flip) return { ok: false, reason: 'no_flip', id: placement.id }
+  }
+
+  for (let first = 0; first < placements.length; first++) {
+    for (let second = first + 1; second < placements.length; second++) {
+      if (!changed[first] && !changed[second]) continue
+      if (!collides(theme, placements, placements[first], placements[second])) continue
+      return {
+        ok: false,
+        reason: 'overlap',
+        id: changed[first] ? placements[first].id : placements[second].id,
+      }
     }
   }
 

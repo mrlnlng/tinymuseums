@@ -147,3 +147,151 @@ test("a vertical-stripe paper is one tall tile per column, not a stack of square
   ok(blue.tile_h < 3, "blue floral keeps its 2.05-unit tile height")
   ok(#Room.tiles(blue, -9, 9) > 18, "blue floral needs more than one row")
 end)
+
+-- Placement v2 drawing: scaled sizes, feet lines, draw order, ceiling hanging and floor finishes.
+
+local Layout = Room.Layout
+local SPEC = Room.SPEC
+
+test("legacy placements still draw exactly as before", function()
+  local fixture = {
+    { id = "wall-1", kind = "prop", ref = "mirror", zone = "wall", x = 2.2, y = 1.2 },
+    { id = "paper-1", kind = "finish", ref = "wallpaper-cream", zone = "wallpaper", x = 0 },
+    { id = "base-1", kind = "finish", ref = "baseboard-tall", zone = "baseboard", x = 0 },
+    { id = "floor-1", kind = "prop", ref = "cubby", zone = "floor", x = 3 },
+    { id = "rug-1", kind = "prop", ref = "rug", zone = "floor", x = 5 },
+    { id = "table-1", kind = "prop", ref = "round-table", zone = "floor", x = 7 },
+    { id = "mug-1", kind = "prop", ref = "mug", zone = "top", x = 7.1, y = 0.7498, on = "table-1" },
+    { id = "mess-1", kind = "mess", ref = "cobweb", zone = "wall", x = 0.6, y = 2.85 },
+    { id = "mess-2", kind = "mess", ref = "dust", zone = "floor", x = 9 },
+    { id = "mess-3", kind = "mess", ref = "wall-wear", zone = "wall", x = 6, y = 1 },
+  }
+  local items = Room.items(fixture, 12)
+  eq(#items, 8)
+  local expected = {
+    ["wall-1"] = { x = 2.2, y = 2.322632, z = 0.05, w = 0.9, h = 2.245263 },
+    ["floor-1"] = { x = 3, y = 0.629869, z = 0.3352, w = 1.07, h = 1.359739 },
+    ["rug-1"] = { x = 5, y = -0.710066, z = 0.082, w = 2.3, h = 0.750328 },
+    ["table-1"] = { x = 7, y = 0.412771, z = 0.3083, w = 1.38, h = 0.925542 },
+    ["mug-1"] = { x = 7.1, y = 0.84678, z = 0.3488, w = 0.24, h = 0.193959 },
+    ["mess-1"] = { x = 0.55, y = 4.075, z = 0.0335, w = 1.1, h = 0.95 },
+    ["mess-2"] = { x = 9, y = -0.517813, z = 0.084, w = 0.75, h = 0.28125 },
+  }
+  for _, item in ipairs(items) do
+    if item.cover then
+      eq(item.id, "mess-3")
+      eq(item.x0, 0); eq(item.x1, 12); eq(item.bottom, 0.18); eq(item.top, 4.55); eq(item.z, -0.46)
+    else
+      local e = expected[item.id]
+      ok(e, item.id)
+      near(item.x, e.x, 1e-6, item.id .. " x")
+      near(item.y, e.y, 1e-6, item.id .. " y")
+      near(item.z, e.z, 1e-6, item.id .. " z")
+      near(item.w, e.w, 1e-6, item.id .. " w")
+      near(item.h, e.h, 1e-6, item.id .. " h")
+    end
+  end
+  eq(items[6].flip, false)
+end)
+
+test("a v2 floor thing grows from its feet line and keeps its depth in z", function()
+  local p = { id = "chair", kind = "prop", ref = "chair", zone = "floor", x = 5, d = 0.8, size = 1.25 }
+  local it = Room.items({ p }, 12)[1]
+  local ds = Layout.depthScale(0.8)
+  local w = 0.78 * 1.25 * ds
+  local h = w / SPEC.aspect.chair
+  near(it.w, w, 1e-9)
+  near(it.h, h, 1e-9)
+  near(it.y, -0.05 - 0.8 + h / 2, 1e-9)
+  near(it.y - it.h / 2, -0.85, 1e-9)
+  near(it.z, 3.07 + 0.02 * (0.8 - 0.51) / (1.1 - 0.51), 1e-9)
+  ok(it.silhouette and it.contact)
+end)
+
+test("a v2 rug sits at its depth and stays under the furniture", function()
+  local p = { id = "rug", kind = "prop", ref = "rug", zone = "floor", x = 5, d = 0.8, size = 1.25 }
+  local it = Room.items({ p }, 12)[1]
+  local ds = Layout.depthScale(0.8)
+  near(it.w, 2.3 * 1.25 * ds, 1e-9)
+  near(it.y - it.h / 2, -0.05 - 0.8, 1e-9)
+  near(it.z, 0.08 + 0.05 * 0.8 / 1.1, 1e-9)
+  eq(it.silhouette, nil)
+  eq(it.contact, nil)
+
+  local nearChair = { id = "chair", kind = "prop", ref = "chair", zone = "floor", x = 5, d = 0.8 }
+  eq(Room.items({ p, nearChair }, 12)[1].z < Room.items({ p, nearChair }, 12)[2].z, true)
+end)
+
+test("the walker's depth line splits the floor: things in front draw over it", function()
+  local behind = Room.items({ { id = "b", kind = "prop", ref = "chair", zone = "floor", x = 5, d = 0.3 } }, 12)[1]
+  local front = Room.items({ { id = "f", kind = "prop", ref = "chair", zone = "floor", x = 6, d = 1.0 } }, 12)[1]
+  near(behind.z, 0.42 + 0.5 * 0.3 / 1.1, 1e-9)
+  near(front.z, 3.07 + 0.02 * (1.0 - 0.51) / (1.1 - 0.51), 1e-9)
+  ok(front.z > Room.CHARACTER_Z)
+  ok(behind.z < Room.CHARACTER_Z)
+end)
+
+test("a scaled wall thing stays centred on the wall", function()
+  local p = { id = "mirror", kind = "prop", ref = "mirror", zone = "wall", x = 5, size = 0.75 }
+  local it = Room.items({ p }, 12)[1]
+  near(it.w, 0.9 * 0.75, 1e-9)
+  near(it.y, 2.3, 1e-9)
+  eq(it.z, 0.05)
+end)
+
+test("a ceiling bulb hangs from ceilingY - hang with a cord into the ceiling", function()
+  local p = { id = "bulb", kind = "prop", ref = "bare-bulb", zone = "ceiling", x = 5 }
+  local it = Room.items({ p }, 12)[1]
+  local h = 0.42 / SPEC.aspect["bare-bulb"]
+  near(it.w, 0.42, 1e-9)
+  near(it.h, h, 1e-9)
+  near(it.y + h / 2, 4.55 - 0.4, 1e-9)
+  eq(it.z, 0.11)
+  ok(it.cord)
+  near(it.cord.h, 0.4, 1e-9)
+  near(it.cord.y + it.cord.h / 2, 4.55, 1e-9)
+end)
+
+test("v2 riders take their x/y from s/o and draw just over the parent", function()
+  local table = { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 5, d = 0.3 }
+  local surface = Layout.surfaces(SPEC, { table })[1]
+  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.25 }
+  local pos = Layout.riderPos(surface, mug, SPEC)
+  mug.x, mug.y = pos.x, pos.y
+  local items = Room.items({ table, mug }, 12)
+  local parent, rider = items[1], items[2]
+  near(rider.x, pos.x, 1e-9)
+  near(rider.y - rider.h / 2, surface.y, 1e-9)
+  near(rider.z, parent.z + 0.004 + 0.0005, 1e-9)
+  eq(rider.silhouette.alpha, 0.14)
+end)
+
+test("the floor strip uses the flooring finish's picture", function()
+  local size = function() return 100, 100 end
+  local names = {
+    ["floor-oak"] = "floor", ["floor-honey"] = "floor-honey", ["floor-walnut"] = "floor-walnut",
+    ["floor-slate"] = "floor-slate", ["carpet-rose"] = "carpet-rose", ["carpet-sage"] = "carpet-sage",
+  }
+  for ref, image in pairs(names) do
+    local strips = Room.backdrop({ { kind = "finish", zone = "flooring", ref = ref } }, 12, size)
+    local floor
+    for _, strip in ipairs(strips) do if strip.z == -0.4 then floor = strip end end
+    ok(floor, ref)
+    eq(floor.image, image, ref)
+    eq(floor.tile_w, 6)
+    eq(floor.bottom, -2.6)
+  end
+  local plain
+  for _, strip in ipairs(Room.backdrop({}, 12, size)) do if strip.z == -0.4 then plain = strip end end
+  eq(plain.image, "floor")
+end)
+
+test("base_y and depth know v2 floor and ceiling placements", function()
+  eq(Room.base_y({ zone = "floor", ref = "chair", d = 0.4 }, 1), -0.45)
+  eq(Room.base_y({ zone = "floor", ref = "rug", d = 0.4 }, 0.5), -0.45)
+  local h = 1.5
+  near(Room.base_y({ zone = "ceiling", ref = "bare-bulb" }, h), 4.55 - 0.4 - h, 1e-9)
+  eq(Room.depth({ zone = "floor", ref = "chair", d = 0.2 }, 1, {}), 0.42 + 0.5 * 0.2 / 1.1)
+  eq(Room.depth({ zone = "ceiling", ref = "bare-bulb" }, 1, {}), 0.11)
+  eq(Room.depth({ zone = "floor", ref = "rug", d = 0.8 }, 1, {}), 0.08 + 0.05 * 0.8 / 1.1)
+end)

@@ -32,6 +32,27 @@ export interface PropSpec {
   rests?: boolean
   /** Sits beneath furniture and may overlap its footprint. */
   floorCovering?: boolean
+  /** Floor footprint depth at size 1; default: a rug's height, else clamp(0.3 * width, 0.15, 0.5). */
+  footDepth?: number
+  /** Has writing on it, so it is never mirrored. */
+  words?: boolean
+  /** Ceiling things: gap from the ceiling to the thing's top. */
+  hang?: number
+}
+
+/** Placement model v2 numbers, shared with lua/room_layout.lua through lua/cozy_spec.lua. */
+export interface LayoutSpec {
+  depthMax: number
+  playerD: number
+  backScale: number
+  frontScale: number
+  sizes: number[]
+  ceilingY: number
+  slideStepX: number
+  slideStepD: number
+  slideStepY: number
+  newFloorD: number
+  newRugD: number
 }
 
 export interface ThemeSpec {
@@ -45,6 +66,7 @@ export interface ThemeSpec {
   finishes?: Partial<Record<string, { ids: string[]; default: string }>>
   /** Dirt a new room starts with; it is cleaned away, never placed. */
   messes?: Record<string, PropSpec>
+  layout?: LayoutSpec
 }
 
 export type ThemeId = 'hall' | 'cozy' | 'atelier'
@@ -70,21 +92,21 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'midnight-study': prop(['wall'], 0.7, 0.403),
   hanger: prop(['wall'], 0.6, 0.34),
   // Hangs from the top of the wall on a long cord.
-  'bare-bulb': prop(['wall'], 0.42, 1.5),
+  'bare-bulb': prop(['wall', 'ceiling'], 0.42, 1.5, { hang: 0.4 }),
   // A small grimy window set high in the closet wall; the room's sunlight comes through it.
   'attic-window': prop(['wall'], 1.05, 1.3),
 
   // Floor things.
-  cabinet: prop(['floor'], 1.3, 0.91, { surfaces: [{ y: 0.84, from: 0.04, to: 0.96 }] }),
+  cabinet: prop(['floor'], 1.3, 0.91, { footDepth: 0.4, surfaces: [{ y: 0.84, from: 0.04, to: 0.96 }] }),
   carpet: prop(['floor'], 2.4, 0.49, { floorCovering: true }),
   'pillow-blue': prop(['floor', 'top'], 0.8, 0.42, { rests: true }),
   'pillow-red': prop(['floor', 'top'], 0.8, 0.42, { rests: true }),
-  column: prop(['floor'], 0.7, 0.8, { surfaces: [{ y: 0.98, from: 0.3, to: 0.7 }] }),
+  column: prop(['floor'], 0.7, 0.8, { footDepth: 0.35, surfaces: [{ y: 0.98, from: 0.3, to: 0.7 }] }),
   'jewelry-box': prop(['floor', 'top'], 0.6, 0.38, { rests: true }),
   perfume: prop(['floor', 'top'], 0.4, 0.4, { rests: true }),
-  broom: prop(['floor'], 0.6, 1.11),
-  cat: prop(['floor'], 1.0, 1.37),
-  cubby: prop(['floor'], 1.07, 1.36, {
+  broom: prop(['floor'], 0.6, 1.11, { footDepth: 0.2 }),
+  cat: prop(['floor'], 1.0, 1.37, { footDepth: 0.3 }),
+  cubby: prop(['floor'], 1.07, 1.36, { footDepth: 0.35,
     surfaces: [
       { y: 0.97, from: 0.04, to: 0.96 },
       { y: 0.68, from: 0.13, to: 0.87, clearance: 0.36 },
@@ -92,10 +114,10 @@ const COZY_PROPS: Record<string, PropSpec> = {
       { y: 0.07, from: 0.13, to: 0.87, clearance: 0.36 },
     ],
   }),
-  'round-table': prop(['floor'], 1.38, 0.93, { surfaces: [{ y: 0.86, from: 0.14, to: 0.86 }] }),
-  'side-table': prop(['floor'], 0.72, 1.01, { surfaces: [{ y: 0.93, from: 0.12, to: 0.88 }] }),
-  chair: prop(['floor'], 0.78, 1.22, { surfaces: [{ y: 0.53, from: 0.1, to: 0.9 }] }),
-  armchair: prop(['floor'], 1.4, 1.39, { surfaces: [{ y: 0.44, from: 0.22, to: 0.8 }] }),
+  'round-table': prop(['floor'], 1.38, 0.93, { footDepth: 0.5, surfaces: [{ y: 0.86, from: 0.14, to: 0.86 }] }),
+  'side-table': prop(['floor'], 0.72, 1.01, { footDepth: 0.35, surfaces: [{ y: 0.93, from: 0.12, to: 0.88 }] }),
+  chair: prop(['floor'], 0.78, 1.22, { footDepth: 0.4, surfaces: [{ y: 0.53, from: 0.1, to: 0.9 }] }),
+  armchair: prop(['floor'], 1.4, 1.39, { footDepth: 0.5, surfaces: [{ y: 0.44, from: 0.22, to: 0.8 }] }),
   rug: prop(['floor'], 2.3, 0.75, { floorCovering: true }),
   'patchwork-mat': prop(['floor'], 1.45, 0.279, { floorCovering: true }),
   'gallery-runner': prop(['floor'], 2.95, 0.396, { floorCovering: true }),
@@ -103,15 +125,15 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'lily-stitch-rug': prop(['floor'], 1.55, 0.421, { floorCovering: true }),
   'studio-stripe-carpet': prop(['floor'], 2.55, 0.462, { floorCovering: true }),
   'faded-floral-carpet': prop(['floor'], 2.3, 0.5, { floorCovering: true }),
-  plant: prop(['floor', 'top'], 0.85, 1.2, { rests: true }),
+  plant: prop(['floor', 'top'], 0.85, 1.2, { footDepth: 0.3, rests: true }),
   mug: prop(['floor', 'top'], 0.24, 0.19, { rests: true }),
   'tulip-vase': prop(['floor', 'top'], 0.34, 0.45, { rests: true }),
   'reading-lamp': prop(['floor', 'top'], 0.37, 0.515, { rests: true }),
   sketchbooks: prop(['floor', 'top'], 0.45, 0.204, { rests: true }),
   'ammonite-display': prop(['floor', 'top'], 0.32, 0.34, { rests: true }),
-  'opening-night-invite': prop(['floor', 'top'], 0.36, 0.184, { rests: true }),
+  'opening-night-invite': prop(['floor', 'top'], 0.36, 0.184, { rests: true, words: true }),
   'paint-stained-palette': prop(['floor', 'top'], 0.43, 0.225, { rests: true }),
-  'storeroom-letter': prop(['floor', 'top'], 0.29, 0.187, { rests: true }),
+  'storeroom-letter': prop(['floor', 'top'], 0.29, 0.187, { rests: true, words: true }),
 
   // Fish trophies are plaques: they hang on the wall, or lean on the floor.
   'fish-minnow': prop(['wall', 'floor'], 0.7, 0.53),
@@ -151,13 +173,28 @@ export const THEMES: Record<ThemeId, ThemeSpec> = {
       wall: { minX: 0.3, maxX: 19.7, minY: 0.25, maxY: 3.8, accepts: ['prop', 'mess'] },
       floor: { minX: 0.3, maxX: 19.7, accepts: ['prop', 'mess'] },
       top: { minX: 0.3, maxX: 19.7, accepts: ['prop'] },
+      ceiling: { minX: 0.3, maxX: 19.7, accepts: ['prop'] },
       wallpaper: { minX: 0, maxX: 0, accepts: ['finish'], capacity: 1 },
       baseboard: { minX: 0, maxX: 0, accepts: ['finish'], capacity: 1 },
+      flooring: { minX: 0, maxX: 0, accepts: ['finish'], capacity: 1 },
     },
     props: COZY_PROPS,
     floorY: -0.05,
-    // 40 things, two finishes and the closet's dirt.
-    maxPlacements: 50,
+    // 40 things, three finishes, the closet's dirt and one spare.
+    maxPlacements: 54,
+    layout: {
+      depthMax: 1.1,
+      playerD: 0.51,
+      backScale: 1,
+      frontScale: 1.15,
+      sizes: [0.75, 1, 1.25],
+      ceilingY: 4.55,
+      slideStepX: 0.05,
+      slideStepD: 0.1,
+      slideStepY: 0.05,
+      newFloorD: 0.3,
+      newRugD: 0.8,
+    },
     finishes: {
       wallpaper: {
         ids: [
@@ -173,6 +210,11 @@ export const THEMES: Record<ThemeId, ThemeSpec> = {
       baseboard: {
         ids: ['baseboard-tall', 'baseboard-short'],
         default: 'baseboard-tall',
+      },
+      // Placeholder tints of the floor picture until real floor and carpet art exists.
+      flooring: {
+        ids: ['floor-oak', 'floor-honey', 'floor-walnut', 'floor-slate', 'carpet-rose', 'carpet-sage'],
+        default: 'floor-oak',
       },
     },
     messes: {

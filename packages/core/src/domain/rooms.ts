@@ -280,7 +280,7 @@ export async function saveDraft(
   if (!theme) return { ok: false, reason: 'unknown_theme' }
 
   const ownership = await ownershipFor(room)
-  const result = validatePlacements(sizedTheme(theme, ownership.width), parsed, ownership)
+  const result = validatePlacements(sizedTheme(theme, ownership.width), parsed, ownership, room.draft)
   if (!result.ok) return result
   // Big damage only goes once it has been paid for; everyday junk and the broom's dust are free.
   const kept = new Set(parsed.map((placement) => placement.id))

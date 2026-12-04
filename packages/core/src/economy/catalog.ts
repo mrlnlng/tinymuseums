@@ -105,6 +105,12 @@ export const ITEMS: Record<string, CatalogItem> = {
   'finish:wallpaper-ornate': { price: 120, kind: 'finish', collection: 'wallpaper' },
   'finish:baseboard-tall': { price: 0, kind: 'finish', collection: 'baseboard', starter: true },
   'finish:baseboard-short': { price: 0, kind: 'finish', collection: 'baseboard', starter: true },
+  'finish:floor-oak': { price: 0, kind: 'finish', collection: 'flooring', starter: true },
+  'finish:floor-honey': { price: 60, kind: 'finish', collection: 'flooring' },
+  'finish:floor-walnut': { price: 80, kind: 'finish', collection: 'flooring' },
+  'finish:floor-slate': { price: 90, kind: 'finish', collection: 'flooring' },
+  'finish:carpet-rose': { price: 100, kind: 'finish', collection: 'flooring' },
+  'finish:carpet-sage': { price: 100, kind: 'finish', collection: 'flooring' },
 
   // Knocking the closet through to a bigger room, one step at a time (see rooms/sizes.ts).
   'room:closet': { price: 0, kind: 'room', collection: 'room' },
@@ -136,6 +142,7 @@ export const STARTER_PROPS = [
   'finish:wallpaper-peach-stripes',
   'finish:baseboard-tall',
   'finish:baseboard-short',
+  'finish:floor-oak',
 ] as const
 
 export const FREE_CHARACTERS = ['bunny', 'cat'] as const

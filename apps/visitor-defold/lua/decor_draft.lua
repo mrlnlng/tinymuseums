@@ -1,19 +1,19 @@
--- The room's draft while its owner decorates (PersonalRoom.tsx apply, undo, sendDraft, saveNow,
--- saveSoon, done): every change is kept for undo, saved 0.7 s after the last one with the draft's
--- version, retried with backoff while offline, and published on Done once nothing is left to save.
--- The caller moves time on with update(dt) and does the requests: `send(placements, version, reply)`
--- and `publish(version, reply)`, where reply(status, body) takes the HTTP status (0 offline) and the
--- decoded body. No Defold calls.
+-- The room's draft while its owner decorates (PersonalRoom.tsx apply, sendDraft, saveNow, saveSoon,
+-- done): changes are saved 0.7 s after the last one with the draft's version, retried with backoff
+-- while offline, and published on Done once nothing is left to save. There is no undo (owner decision
+-- F10). The caller moves time on with update(dt) and does the requests: `send(placements, version,
+-- reply)` and `publish(version, reply)`, where reply(status, body) takes the HTTP status (0 offline)
+-- and the decoded body. No Defold calls.
 local Decorate = require "lua.decorate"
 
 local M = {}
-local HISTORY_LIMIT, AUTOSAVE, RETRY = 40, 0.7, { 2, 4, 8, 15, 30 }
+local AUTOSAVE, RETRY = 0.7, { 2, 4, 8, 15, 30 }
 M.LABELS = { saved = "Saved", saving = "Saving...", unsaved = "Not saved yet", offline = "Offline, will retry" }
 M.SIGNED_ELSEWHERE = "You signed in as someone else in another tab. Reload this page to keep decorating."
 M.CHANGED_ELSEWHERE = "Your room was changed in another tab, so this shows the newest version."
 
 function M.new(draft, version)
-  return { draft = draft, saved = draft, version = version, history = {}, state = "saved", attempt = 0 }
+  return { draft = draft, saved = draft, version = version, state = "saved", attempt = 0 }
 end
 
 function M.dirty(s) return not Decorate.samePlacements(s.draft, s.saved) end
@@ -21,8 +21,6 @@ function M.dirty(s) return not Decorate.samePlacements(s.draft, s.saved) end
 local function schedule(s, delay) s.timer = delay end
 
 function M.apply(s, next)
-  s.history[#s.history + 1] = s.draft
-  if #s.history > HISTORY_LIMIT then table.remove(s.history, 1) end
   s.draft = next
   s.changed = true
   if M.dirty(s) then
@@ -32,7 +30,7 @@ function M.apply(s, next)
   end
 end
 
--- A change that is not undone (another tab's draft, a mess cleaned away); saved like any other.
+-- A change from another lane (another tab's draft, a mess cleaned away); saved like any other.
 function M.replace(s, next)
   s.draft = next
   s.changed = true
@@ -43,22 +41,8 @@ function M.replace(s, next)
   end
 end
 
--- A paid-for clean: undo never brings the thing back.
-function M.forget(s, id)
-  for i, entry in ipairs(s.history) do
-    local kept = {}
-    for _, p in ipairs(entry) do if p.id ~= id then kept[#kept + 1] = p end end
-    s.history[i] = kept
-  end
-end
-
-function M.undo(s)
-  if #s.history == 0 then return false end
-  s.draft = table.remove(s.history)
-  s.changed = true
-  if M.dirty(s) then schedule(s, AUTOSAVE) end
-  return true
-end
+-- Kept as a no-op: another lane still calls it (the paid-for clean forgets nothing now).
+function M.forget(s, id) end
 
 -- Back online (the page's `online` event): save at once instead of waiting out the backoff.
 function M.online(s)
@@ -82,7 +66,7 @@ function M.saved(s, sent, status, body)
       s.state = Decorate.samePlacements(s.draft, sent) and "saved" or "unsaved"
       return "saved"
     end
-    s.draft, s.history, s.changed = body.draft, {}, true
+    s.draft, s.changed = body.draft, true
     s.state, s.notice = "saved", M.CHANGED_ELSEWHERE
     return "conflict"
   end
@@ -170,7 +154,7 @@ function M.update(s, dt, send, publish)
 end
 
 -- The draft as JSON for PUT /api/rooms/<slug>/draft (Defold's json.encode writes an empty list as {}).
-local FIELDS = { "id", "kind", "ref", "zone", "x", "y", "on", "flip" }
+local FIELDS = { "id", "kind", "ref", "zone", "x", "y", "on", "flip", "d", "size", "s", "o" }
 local function value(v)
   if type(v) == "number" then return (string.format("%.10g", v)) end
   if type(v) == "boolean" then return tostring(v) end

@@ -19,6 +19,14 @@ embedded_instances {
   "}\n"
   ""
 }
+embedded_instances {
+  id: "broom"
+  data: "components {\n"
+  "  id: \"broom\"\n"
+  "  component: \"/main/room/broom.gui\"\n"
+  "}\n"
+  ""
+}
 instances {
   id: "camera"
   prototype: "/main/camera.go"

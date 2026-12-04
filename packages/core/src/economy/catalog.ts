@@ -1,5 +1,5 @@
 export type ItemSlot = 'bow' | 'costume' | 'character'
-import { CLOSET_MESSES, cleanItemId, cleanupFor } from '../rooms/work.ts'
+import { CLEANABLE_MESSES, cleanItemId, cleanupFor } from '../rooms/work.ts'
 
 export type CatalogKind = 'piece' | 'character' | 'prop' | 'finish' | 'room' | 'clean' | 'keepsake'
 
@@ -112,9 +112,10 @@ export const ITEMS: Record<string, CatalogItem> = {
   'room:backroom': { price: 250, kind: 'room', collection: 'room' },
   'room:studio': { price: 450, kind: 'room', collection: 'room' },
 
-  // Clearing each piece of the closet's junk (see rooms/work.ts).
+  // Repairing each piece of the closet's big starting damage (see rooms/work.ts). Everyday dust is
+  // free to sweep, so it has no catalog item.
   ...Object.fromEntries(
-    CLOSET_MESSES.map((mess) => [cleanItemId(mess.id), { price: cleanupFor(mess.ref).price, kind: 'clean', collection: 'clean' } as const]),
+    CLEANABLE_MESSES.map((mess) => [cleanItemId(mess.id), { price: cleanupFor(mess.ref).price, kind: 'clean', collection: 'clean' } as const]),
   ),
 }
 

@@ -312,6 +312,15 @@ export async function grantNote(
   return claim(memberId, { source: 'note', tzOffset }, now)
 }
 
+/** The broom's finishing reward, one five-stamp claim per local day. */
+export async function grantSweep(
+  memberId: string,
+  now: Date,
+  tzOffset: number,
+): Promise<ClaimOutcome> {
+  return claim(memberId, { source: 'sweep', tzOffset }, now)
+}
+
 export async function exportWallet(memberId: string): Promise<WalletExport> {
   const wallet = await queryOne<{ balance: number }>(
     `select balance from wallets where member_id = $1`,

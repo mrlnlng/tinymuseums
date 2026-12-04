@@ -1,0 +1,105 @@
+-- The broom's screen furniture: the "N spots left" chip while sweeping and the "+5 stamps" reward
+-- after the last spot. The broom and dust are drawn in the room (main/room/broom.lua); this only
+-- speaks to the player in the house palette.
+local M = {}
+
+local INK = vmath.vector4(0x4a / 255, 0x2e / 255, 0x22 / 255, 1)
+local GOLD = vmath.vector4(0x7a / 255, 0x4e / 255, 0x12 / 255, 1)
+local BODY = 32
+local PX = 22
+local CHIP_H = 60
+
+local function text(parent, font, color, size)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_material(n, "over_text")
+  gui.set_font(n, hash(font))
+  gui.set_color(n, color)
+  gui.set_scale(n, vmath.vector3(size / BODY, size / BODY, 1))
+  gui.set_parent(n, parent)
+  return n
+end
+
+local function width_of(s)
+  local ok, m = pcall(resource.get_text_metrics, gui.get_font_resource(hash("body")), s)
+  local w = ok and m and m.width or (#s * BODY * 0.55)
+  return w * PX / BODY
+end
+
+local function pill(self, id, color)
+  local box = gui.new_box_node(vmath.vector3(), vmath.vector3(120, CHIP_H, 0))
+  gui.set_texture(box, "room")
+  gui.play_flipbook(box, "broom-chip")
+  gui.set_slice9(box, vmath.vector4(40, 22, 40, 22))
+  gui.set_color(box, color or vmath.vector4(1, 1, 1, 1))
+  gui.set_enabled(box, false)
+  local label = text(box, "body", INK, PX)
+  self[id] = { box = box, label = label }
+  return self[id]
+end
+
+local function show(self, id, words)
+  local n = self[id]
+  local w = math.max(96, math.min(300, width_of(words) + 34))
+  gui.set_size(n.box, vmath.vector3(w, CHIP_H, 0))
+  gui.set_position(n.box, vmath.vector3(0, id == "reward" and -54 or 0, 0))
+  gui.set_text(n.label, words)
+  gui.set_enabled(n.box, true)
+  gui.set_alpha(n.box, 0)
+  gui.animate(n.box, "color.w", 1, gui.EASING_OUTQUAD, 0.16)
+end
+
+local function hide(self, id)
+  local n = self[id]
+  gui.set_enabled(n.box, false)
+  self[id .. "_left"] = nil
+end
+
+function init(self)
+  local W, H = gui.get_width(), gui.get_height()
+  self.root = gui.new_box_node(vmath.vector3(W / 2, H * 0.44, 0), vmath.vector3(0, 0, 0))
+  pill(self, "chip")
+  gui.set_parent(self.chip.box, self.root)
+  pill(self, "reward")
+  gui.set_parent(self.reward.box, self.root)
+  gui.set_color(self.reward.box, vmath.vector4(1, 0.93, 0.72, 1))
+  gui.set_color(self.reward.label, GOLD)
+  self.clock = 0
+  self.reward_left = 0
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("chip") then
+    local left = math.max(0, tonumber(message.left) or 0)
+    if left > 0 then
+      show(self, "chip", left == 1 and "1 spot left" or (left .. " spots left"))
+    else
+      hide(self, "chip")
+    end
+    return true
+  end
+  if message_id == hash("reward") then
+    local granted = math.max(0, tonumber(message.granted) or 0)
+    if granted > 0 then
+      show(self, "reward", "+" .. granted .. " stamps")
+      self.reward_left = 2.2
+    end
+    return true
+  end
+  if message_id == hash("stop") then
+    hide(self, "chip")
+    hide(self, "reward")
+    self.reward_left = 0
+    return true
+  end
+  return false
+end
+
+function update(self, dt)
+  self.clock = self.clock + dt
+  if self.reward_left > 0 then
+    self.reward_left = self.reward_left - dt
+    if self.reward_left <= 0 then hide(self, "reward") end
+  end
+end
+
+return M

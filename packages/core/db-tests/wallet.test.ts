@@ -10,6 +10,7 @@ import {
   exportWallet,
   getWallet,
   grantNote,
+  grantSweep,
   grantWelcome,
   undoAdminUnlock,
   unlockEverything,
@@ -154,6 +155,20 @@ test('grantNote pays once per local day', async () => {
   })
   assert.deepEqual((await getWallet(id, today)).today, { coin: 0, games: 0, note: 5 })
   assert.equal((await grantNote(id, new Date('2026-11-02T12:00:00Z'), 0) as ClaimResult).granted, 5)
+  await assertInvariant(id)
+})
+
+test('the broom pays five stamps once per local day', async () => {
+  const id = await member()
+  assert.deepEqual(await grantSweep(id, now, 0), { granted: 5, balance: 5, capped: false })
+  assert.deepEqual(await grantSweep(id, now, 0), {
+    granted: 0,
+    balance: 5,
+    capped: false,
+    already: true,
+  })
+  // Sweeping again after midnight is a new day's reward, not another five today.
+  assert.equal((await grantSweep(id, new Date('2026-11-02T12:00:00Z'), 0) as ClaimResult).granted, 5)
   await assertInvariant(id)
 })
 

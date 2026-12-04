@@ -7,6 +7,8 @@ export const SOURCES = {
   art: { amount: 5, limit: 'once' },
   game: { perScore: true, limit: 'daily', cap: 25 },
   note: { amount: 5, limit: 'daily' },
+  // The broom's finishing reward: five stamps, once per local day, however many times the room is swept.
+  sweep: { amount: 5, limit: 'daily' },
   // Pond earnings land in the same wallet. Caps follow the game/note pattern: a daily ceiling on
   // what one member can earn from each kind of pond reward.
   pondCatch: { limit: 'daily', cap: 50 },
@@ -130,6 +132,19 @@ export function validateClaim(request: unknown, now: Date): ParsedClaim | null {
       day,
       requested: SOURCES.note.amount,
       dailyCap: SOURCES.note.amount,
+    }
+  }
+
+  // The broom's reward is claimed by the sweep route after the last spot; the client never sends an
+  // amount. It is one five-stamp claim per local day.
+  if (source === 'sweep') {
+    const day = localDay(offsetOf(request), now)
+    return {
+      source,
+      claimKey: `sweep:${day}`,
+      day,
+      requested: SOURCES.sweep.amount,
+      dailyCap: SOURCES.sweep.amount,
     }
   }
 

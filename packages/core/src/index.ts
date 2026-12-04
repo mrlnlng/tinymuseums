@@ -108,6 +108,7 @@ export {
   exportWallet,
   getWallet,
   grantNote,
+  grantSweep,
   grantWelcome,
   undoAdminUnlock,
   unlockEverything,
@@ -253,12 +254,14 @@ export {
   publish,
   saveDraft,
   setOpen,
+  sweepRoom,
   homeSlugOf,
   type RoomAccess,
   type RoomKind,
   type RoomRow,
   type RoomVisibility,
   type SaveDraftResult,
+  type SweepResult,
 } from './domain/rooms.ts'
 export {
   discardLocation,

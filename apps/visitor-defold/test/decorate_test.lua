@@ -443,12 +443,15 @@ test("sizedTheme moves the room's right wall to the size", function()
   eq(M.sizedTheme(shared, 12), shared)
 end)
 
-test("work: cleanup prices match the catalogue's clean items, and build times run 2 to 8 s", function()
+test("work: repair prices match the catalogue's clean items, and build times run 2 to 8 s", function()
   local Catalog = require "lua.catalog"
-  local closet = { { "mess-cobweb-door", "cobweb" }, { "mess-peeling", "peeling-paper" }, { "mess-stain", "stain" },
-    { "mess-canvases", "old-canvases" }, { "mess-paint", "old-paint" }, { "mess-dust", "dust" }, { "mess-boards", "boards" },
+  -- Everyday junk is free to sweep now (core rooms/work.ts isFreeMess): only the big starting damage
+  -- has a paid clean item.
+  local closet = { { "mess-peeling", "peeling-paper" }, { "mess-stain", "stain" }, { "mess-boards", "boards" },
     { "mess-wall-wear", "wall-wear" }, { "mess-floor-wear", "floor-wear" } }
   for _, m in ipairs(closet) do eq(M.cleanupFor(m[2]).price, Catalog.price_of(M.cleanItemId(m[1])), m[2]) end
+  ok(Catalog.price_of(M.cleanItemId("mess-dust")) == nil)
+  ok(Catalog.price_of(M.cleanItemId("mess-cobweb-door")) == nil)
   eq(M.cleanupFor("cobweb").seconds, 9)
   eq(M.cleanupFor("dust").seconds, 4)
   eq(M.cleanupFor("boards").seconds, 16)

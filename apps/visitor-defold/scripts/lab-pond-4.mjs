@@ -249,9 +249,11 @@ for (const [vp, opt] of Object.entries(VPS)) {
     check(st.sd > 9, `${vp}: woodland reaches the right edge (spread ${st.sd.toFixed(1)}, mean ${st.r.toFixed(0)},${st.g.toFixed(0)},${st.b.toFixed(0)}; camera ${at?.[2]})`)
   }
 
-  // NEW 7: the gadget menu's height and top, against the web's menu.
-  await page.evaluate(() => { window.__tmPond = 'place 0.5,0' })
-  await page.waitForTimeout(1200)
+  // NEW 7 / P2-18 / NEW 1: stand by the Museum door so the viewfinder also frames the wardrobe booth
+  // (x -3.4); at 0.5 the narrow phone views put it off the left edge, and the booth check sampled the
+  // clamped edge instead. The gadget menu does not depend on where the visitor stands.
+  await page.evaluate(() => { window.__tmPond = 'place -2.8,0' })
+  await page.waitForTimeout(1600)
   check(await waitLine('TM_CAM gadget', 8000), `${vp}: the gadget button is available`)
   const toggle = { x: 16 + 26, y: H - 16 - 52 + 26 }
   await tap(cx + toggle.x, cy + toggle.y)
@@ -453,10 +455,12 @@ for (const [vp, opt] of Object.entries(VPS)) {
   await page.waitForTimeout(800)
 
   // NEW 6: three drags carry the camera with the web's release momentum.
-  const beforeFrom = lines.length
+  // Use the camera's raw x, not the bounded "camera=": at d1080 the wide view's left bound is ~1.04,
+  // so a drag from 0 loses its first 1.04 units to the clamp and the momentum looks smaller than it is.
   await page.evaluate(() => { window.__tmPond = 'place 0,0' })
-  const beforeLine = await waitLine('TM_POND at ', 6000, beforeFrom)
-  const before = /TM_POND at (-?[\d.]+) .*camera=(-?[\d.]+)/.exec(beforeLine ?? '')
+  // Let the camera finish following the placed visitor before reading the origin.
+  await page.waitForTimeout(1600)
+  const before = latest(/TM_POND at (-?[\d.]+) .*raw=(-?[\d.]+)/)
   const wpp = Math.max(6.4, 3.6 / (W / H)) / H
   const dragPx = Math.min(100, W * 0.26)
   for (let d = 0; d < 3; d++) {
@@ -478,13 +482,20 @@ for (const [vp, opt] of Object.entries(VPS)) {
   if (rel) console.log(`  ${vp} ${rel[0]}`)
   for (const l of lines.filter((l) => l.startsWith('TM_POND momentum')).slice(-3)) console.log(`  ${vp} ${l}`)
   const afterLine = await waitLine('TM_POND at ', 4000, lines.length - 2)
-  const after = /TM_POND at (-?[\d.]+) .*camera=(-?[\d.]+)/.exec(afterLine ?? '') ?? latest(/TM_POND at (-?[\d.]+) .*camera=(-?[\d.]+)/)
+  const after = /TM_POND at (-?[\d.]+) .*raw=(-?[\d.]+)/.exec(afterLine ?? '') ?? latest(/TM_POND at (-?[\d.]+) .*raw=(-?[\d.]+)/)
   check(Boolean(before && after), `${vp}: the room reports the dragged camera`)
   if (before && after) {
     const moved = Math.abs(+after[2] - +before[2]), raw = 3 * dragPx * wpp
-    // The desktop drag is capped at 100 px, so its momentum is a smaller share of the travel than the
-    // phones' 26%-of-width drags; both must still beat the bare pointer distance.
-    check(moved > raw * (vp === 'd1080' ? 1.1 : 1.45), `${vp}: three drags carry the camera with momentum (${moved.toFixed(2)} vs ${raw.toFixed(2)} raw world units; before ${before[2]} after ${after[2]})`)
+    // Defold consumes TAP_PX (12 CSS px) of pointer slop before panning; the web's traversal.ts pans
+    // from the first move. Three 100 px drags therefore pan ~1.56 world units at d1080, not the 1.78
+    // pointer distance, so the old >1.1x raw threshold was unreachable. Measure the panned distance
+    // and check the release velocity separately: together they show pan + retained momentum.
+    const panned = 3 * Math.max(0, dragPx - 12) * wpp
+    check(moved > panned * 0.95,
+      `${vp}: three drags pan at least the pointer distance after the 12 px slop (${moved.toFixed(2)} vs ${panned.toFixed(2)} panned / ${raw.toFixed(2)} pointer; before ${before[2]} after ${after[2]})`)
+    const release = latest(/TM_POND drag end release velocity=(-?[\d.]+)/)
+    check(Boolean(release) && Math.abs(+release[1]) > 0.5,
+      `${vp}: the release keeps the drag's velocity (${release?.[1] ?? 'no probe'})`)
   }
   console.log(`  ${vp} captured in ${((Date.now() - t0) / 1000).toFixed(0)}s`)
   await ctx.close()

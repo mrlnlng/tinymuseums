@@ -89,8 +89,16 @@ test('a rendered frame also gets lossless PNG tiers, named by the hall and the a
   await handleRenderDisplay(artist.id)
 
   const page = await getArtistPage(`png-${tag}`)
-  const urls = page?.pieces.find((p) => p.id === piece.id)?.framePngUrls
+  const pieceDto = page?.pieces.find((p) => p.id === piece.id)
+  const urls = pieceDto?.framePngUrls
   assert.ok(urls, 'the artist page names the PNG tiers')
+  // The unframed JPEG widths ride beside the unchanged wide imageUrl: 900 px source -> 320 and 640.
+  assert.deepEqual(pieceDto?.imageVariants.map((v) => v.width), [320, 640])
+  assert.equal(pieceDto?.imageUrl, pieceDto?.imageVariants.at(-1)?.url)
+  for (const variant of pieceDto?.imageVariants ?? []) {
+    assert.ok(variant.url.endsWith(`w${variant.width}.jpg`))
+    assert.ok(variant.height > 0 && variant.bytes > 0)
+  }
   const [row] = await query<{ flattened_key: string; flattened_width: number; flattened_height: number }>(
     `select flattened_key, flattened_width, flattened_height from pieces where id = $1`,
     [piece.id],

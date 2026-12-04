@@ -71,6 +71,53 @@ test("viewer: the loading line sits in the middle of the content box", function(
   eq(Viewer.announcement({}), "Artwork")
 end)
 
+-- The viewer picks the smallest offered JPEG covering the painting's real device pixels: the frame
+-- window's cover box, 1.1 as the web draws it, times the page's canvas/CSS ratio.
+local function variants(...)
+  local out = {}
+  for i, w in ipairs({ ... }) do out[i] = { width = w, height = math.floor(w * 1.4125), url = "w" .. w } end
+  return out
+end
+
+test("viewer: a portrait painting at DPR 3 asks for 640, at DPR 1 for 320", function()
+  local frame = { x = 50.8, y = 196.1, w = 288.5, h = 407.6 }
+  local aspect = 288.5 / 407.6
+  local list = variants(320, 640, 1080, 1600, 2400)
+  local image_aspect = 320 / list[1].height
+  local need_w, need_h = Viewer.image_device_size(frame, aspect, image_aspect, 3)
+  ok(need_w > 600 and need_w < 640, ("a 390x844 DPR 3 phone needs %.1f device px"):format(need_w))
+  ok(need_h < 904)
+  eq(Viewer.image_choice(list, frame, aspect, 3).width, 640)
+  eq(Viewer.image_choice(list, frame, aspect, 1).width, 320)
+end)
+
+test("viewer: a landscape painting asks for 1080 on the same phone, and the largest when nothing covers", function()
+  local L = Viewer.layout(390, 844, 0, 1160 / 821)
+  local list = variants(320, 640, 1080, 1600)
+  eq(Viewer.image_choice(list, L.frame, 1160 / 821, 3).width, 1080)
+  eq(Viewer.image_choice(variants(320, 640), L.frame, 1160 / 821, 3).width, 640) -- fallback: the largest
+  eq(Viewer.image_choice(variants(320), L.frame, 1160 / 821, 8).width, 320)
+end)
+
+test("viewer: a sideways phone (844x390 DPR 3) measures its stage in real device pixels", function()
+  -- The sideways grid's stage is 405 x 287 CSS px here; the landscape window needs ~881 device px.
+  local L = Viewer.layout(844, 390, 0, 1160 / 821, 30, { sideways = true, actions_h = 0 })
+  local list = {
+    { width = 320, height = 226, url = "w320" }, { width = 640, height = 453, url = "w640" },
+    { width = 1080, height = 764, url = "w1080" }, { width = 1600, height = 1132, url = "w1600" },
+  }
+  eq(Viewer.image_choice(list, L.frame, 1160 / 821, 3).width, 1080)
+  eq(Viewer.image_choice(list, L.frame, 1160 / 821, 1).width, 320)
+end)
+
+test("viewer: no metadata, no variants and a zero-width list keep imageUrl", function()
+  local frame = { x = 0, y = 0, w = 288.5, h = 407.6 }
+  eq(Viewer.image_choice(nil, frame, 0.71, 3), nil)
+  eq(Viewer.image_choice({}, frame, 0.71, 3), nil)
+  eq(Viewer.image_choice({ { width = 0, height = 0 } }, frame, 0.71, 3), nil)
+  eq(Viewer.image_choice(variants(320, 640), nil, 0.71, 3), nil)
+end)
+
 test("viewer: on a 1920x1080 frame the content keeps the web's portrait column", function()
   -- --stage-col = 60% of the 1056 px frame, 92% of it is the content; the column is centred.
   local C = 0.6 * 1056

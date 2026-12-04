@@ -26,12 +26,9 @@ local SHADOW_LAYERS = {
   { dy = 14, spread = 0.12, alpha = 0.08 },
   { dy = 20, spread = 0.18, alpha = 0.05 },
 }
--- The web's frame ornament (public/assets/manifest.json frame.window / frameLandscape.window): the
--- transparent opening the painting shows through, as fractions of the frame's own box.
-local FRAME_WINDOW = {
-  portrait = { x = 0.1993, y = 0.1554, w = 0.5899, h = 0.659 },
-  landscape = { x = 0.1856, y = 0.1993, w = 0.659, h = 0.5899 },
-}
+-- The web's frame ornament window (lua/viewer.lua Viewer.FRAME_WINDOW) and the 1.1 cover scale the
+-- web's .wt-artwork[data-waiting] uses; the painting box below follows both.
+local FRAME_WINDOW = Viewer.FRAME_WINDOW
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -133,7 +130,7 @@ local function painting_rect(self, r)
   local w, h = r.w * win.w, r.h * win.h
   local aspect = self.image_aspect or (w / h)
   if aspect > w / h then w = h * aspect else h = w / aspect end
-  w, h = w * 1.1, h * 1.1
+  w, h = w * Viewer.PAINTING_SCALE, h * Viewer.PAINTING_SCALE
   return { x = cx - w / 2, y = cy - h / 2, w = w, h = h }
 end
 
@@ -229,6 +226,9 @@ local function layout(self)
   local S = Screen.ui_live()
   self.S, self.cs = S, S.css
   self.W, self.H = S.css_w, S.css_h
+  -- Real canvas pixels per CSS px. On a sideways phone ui_live's units are the page's CSS px, so
+  -- S.dpr (the 600-tall scene's ratio) is not it; page_dpr is the shell's window/CSS ratio.
+  self.device_dpr = S.page_dpr or S.dpr or 1
   local safe_top = 0
   local ok, safe = pcall(window.get_safe_area)
   if ok and type(safe) == "table" and safe.top then safe_top = safe.top / Screen.display_scale() end
@@ -535,12 +535,89 @@ local function show_image(self, gen, body, slot)
     if self.awaiting_image then reveal_content(self) end
     return probe("TM_VIEWER image failed")
   end
+  local t0 = socket.gettime()
   local img = image.load(body, { premultiply_alpha = true })
   if not img then
     if self.awaiting_image then reveal_content(self) end
     return probe("TM_VIEWER image failed")
   end
+  probe(("TM_VIEWER decode %s %dx%d %.2fms %d bytes"):format(
+    self.piece and self.piece.id or "?", img.width, img.height, (socket.gettime() - t0) * 1000, #body))
   upload_image(self, gen, img, slot)
+end
+
+-- The framed work's width / height. The wall stores frameWidth/frameHeight; a piece the room handed
+-- over (or an already-normalised one) carries aspect. A wall entry must not be measured as nil.
+local function aspect_of(p)
+  local aspect = tonumber(p.aspect)
+  if aspect and aspect > 0 then return aspect end
+  local w, h = tonumber(p.frameWidth), tonumber(p.frameHeight)
+  if w and h and h > 0 then return w / h end
+  return 821 / 1160
+end
+
+-- A neighbour's frame on this screen. The open piece's title height and links stand in for the
+-- neighbour's: the frame's width is set by the layout and its aspect, and only a height-capped stage
+-- moves by a line of title. This is what lets a prefetch ask for the tier the piece will want when it
+-- opens, instead of measuring a landscape work in the portrait work's frame.
+local function frame_for(self, p)
+  if self.L and self.L.frame and self.W and self.H then
+    local bs = self.bs or Viewer.button_style(self.H, self.sideways)
+    local links = #(self.links or {})
+    local L = Viewer.layout(self.W, self.H, self.safe_top or 0, aspect_of(p),
+      self.L.title and self.L.title.h or nil,
+      { x0 = self.col_x or 0, links = links, button_h = bs.h, button_rows = 1,
+        close_face = (self.close_size or 40) - 6, sideways = self.sideways,
+        actions_h = links > 0 and bs.h or 0 })
+    return L and L.frame
+  end
+  return self.L and self.L.frame
+end
+
+-- The URL the viewer fetches for a piece. An artist wall offers sized JPEGs beside imageUrl:
+-- choose the smallest covering the painting in the frame's real device pixels. A wall with no
+-- metadata keeps imageUrl (an older server); the atelier's fixed works keep their own url; the
+-- flattened PNG is still the last fallback for a piece with no raw derivative.
+local function piece_url(self, p, frame)
+  local url = p.url or p.imageUrl
+  if not p.url and type(p.imageVariants) == "table" and (frame or self.L) then
+    local chosen = Viewer.image_choice(p.imageVariants, frame or self.L.frame, aspect_of(p), self.device_dpr or 1)
+    if chosen and type(chosen.url) == "string" and chosen.url ~= "" then url = chosen.url end
+  end
+  if not url and type(p.framePngUrls) == "table" then
+    url = p.framePngUrls["1024"] or p.framePngUrls["640"]
+  end
+  return Site.media_url(url, self.base)
+end
+
+-- Decoded neighbours are kept for a same-frame step, as the browser's image cache would. Keep that
+-- cache bounded: three 1080-wide paintings are ~2.2 MP (~9 MB of RGBA) and the open piece still holds
+-- its own texture. Oldest preload is released first; the current piece is never evicted by a neighbour.
+local PRELOAD_BYTES = 4 * 1024 * 1024
+local PRELOAD_PIXELS = 3 * 1024 * 1024 -- 12 MB of RGBA pixels
+
+local function take_preload(self, url)
+  local item = self.preloaded[url]
+  if not item then return nil end
+  self.preloaded[url] = nil
+  self.preload_bytes = (self.preload_bytes or 0) - (item.bytes or 0)
+  self.preload_pixels = (self.preload_pixels or 0) - (item.pixels or 0)
+  for i, u in ipairs(self.preload_order) do
+    if u == url then table.remove(self.preload_order, i); break end
+  end
+  return item
+end
+
+local function release_preload(self, url)
+  local item = take_preload(self, url)
+  if item and image.release then pcall(image.release, item.img) end
+end
+
+local function trim_preloads(self)
+  while #self.preload_order > 0
+    and ((self.preload_bytes or 0) > PRELOAD_BYTES or (self.preload_pixels or 0) > PRELOAD_PIXELS) do
+    release_preload(self, self.preload_order[1])
+  end
 end
 
 -- A request the viewer started but no longer needs (the wall or a picture) is cancelled on close: a
@@ -549,10 +626,9 @@ local function cancel_requests(self)
   for url in pairs(self.prefetches or {}) do pcall(http.cancel, url) end
   self.prefetches = {}
   if self.image_url then pcall(http.cancel, self.image_url); self.image_url = nil end
-  for url, img in pairs(self.preloaded or {}) do
-    if image.release then pcall(image.release, img) end
-    self.preloaded[url] = nil
-  end
+  while #(self.preload_order or {}) > 0 do release_preload(self, self.preload_order[1]) end
+  self.preloaded, self.preload_order = {}, {}
+  self.preload_bytes, self.preload_pixels = 0, 0
 end
 
 -- Walkthrough.tsx:130: the pieces either side, next then previous, wrapping, fetched as soon as the
@@ -563,22 +639,33 @@ end
 -- frame PNG: the frame ornament is drawn separately, so the bytes and timing match .
 local function prefetch(self)
   if not (self.wall and self.index and #self.wall > 1) then return end
+  -- The picture on screen gets the network first; update() comes back to this once its request ends.
+  if self.image_url then return end
   local ids = {}
   for _, i in ipairs(Viewer.around(self.index, #self.wall)) do
     local p = self.wall[i]
-    -- An artist's wall serves imageUrl; the atelier's fixed works (A2-10) carry their own url.
-    local url = p and (p.url or p.imageUrl
-      or (type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"])))
-    url = Site.media_url(url, self.base)
-    if url and not self.preloaded[url] then
+    -- An artist's wall serves imageUrl (or a sized tier of it); the atelier's fixed works (A2-10)
+    -- carry their own url. A neighbour is measured in its own frame, not the open piece's.
+    local url = piece_url(self, p, frame_for(self, p))
+    -- Already in flight, already decoded, or the picture being shown: never request it twice.
+    if url and not self.prefetches[url] and not self.preloaded[url] and url ~= self.image_url then
       local gen = self.gen
       self.prefetches[url] = true
       http.request(url, "GET", function(_, _, r)
         self.prefetches[url] = nil
         if gen ~= self.gen or not self.open or r.status ~= 200 or not r.response then return end
         if self.preloaded[url] then return end
+        local t0 = socket.gettime()
         local img = image.load(r.response, { premultiply_alpha = true })
-        if img then self.preloaded[url] = img end
+        if img then
+          probe(("TM_VIEWER decode %s %dx%d %.2fms %d bytes prefetch"):format(p.id or "?",
+            img.width, img.height, (socket.gettime() - t0) * 1000, #r.response))
+          self.preloaded[url] = { img = img, bytes = #r.response, pixels = img.width * img.height }
+          self.preload_order[#self.preload_order + 1] = url
+          self.preload_bytes = (self.preload_bytes or 0) + #r.response
+          self.preload_pixels = (self.preload_pixels or 0) + img.width * img.height
+          trim_preloads(self)
+        end
       end)
       ids[#ids + 1] = p.id
     end
@@ -693,18 +780,21 @@ local function show(self, p, dir)
   probe(("TM_VIEWER shadow frame=1 column=%d layers=%d alpha=%.2f"):format(self.L.column and 1 or 0,
     #SHADOW_LAYERS, SHADOW_LAYERS[1].alpha))
   local gen = self.gen
-  if p.url then
+  local url = piece_url(self, p)
+  if url then
     local slot = self.slot
-    local url = Site.media_url(p.url, self.base)
     if Session.hooks then probe("TM_VIEWER image source " .. url) end
-    local pre = self.preloaded and self.preloaded[url]
+    local pre = take_preload(self, url)
     if pre then
       -- The prefetch decoded this neighbour after the previous piece appeared: upload it before the
       -- slide, as the web's image cache has it (NEW 9).
-      self.preloaded[url] = nil
-      upload_image(self, gen, pre, slot)
-      if image.release then pcall(image.release, pre) end
+      upload_image(self, gen, pre.img, slot)
+      if image.release then pcall(image.release, pre.img) end
     else
+      -- One request per picture: a prefetch that is still in flight for the piece now on screen is
+      -- replaced by this one, and a request for the previous piece is cancelled before it can land.
+      if self.image_url then pcall(http.cancel, self.image_url) end
+      if self.prefetches[url] then pcall(http.cancel, url); self.prefetches[url] = nil end
       self.image_url = url
       http.request(url, "GET", function(_, _, r)
         if self.image_url == url then self.image_url = nil end
@@ -745,11 +835,14 @@ end
 
 local function from_api(p, artist_id)
   local w, h = tonumber(p.frameWidth), tonumber(p.frameHeight)
-  local flat = type(p.framePngUrls) == "table" and (p.framePngUrls["1024"] or p.framePngUrls["640"]) or nil
   local raw = type(p.imageUrl) == "string" and p.imageUrl ~= "" and p.imageUrl or nil
   -- The web's painting is the piece's imageUrl and its frame is the separate ornament; the flattened
-  -- PNG is only a fallback for a piece the media store has no raw derivative for.
-  return { id = p.id, title = p.title, description = p.description, url = raw or flat, ornament = raw ~= nil,
+  -- PNG is only a fallback for a piece the media store has no raw derivative for. imageVariants lets
+  -- piece_url fit the screen; p.url stays nil so the sized choice below still applies.
+  return { id = p.id, title = p.title, description = p.description, url = nil, imageUrl = raw,
+    imageVariants = type(p.imageVariants) == "table" and p.imageVariants or nil,
+    framePngUrls = type(p.framePngUrls) == "table" and p.framePngUrls or nil,
+    ornament = raw ~= nil,
     aspect = (w and h and h > 0) and w / h or 821 / 1160, shopUrl = p.shopUrl, wallpaperUrl = p.wallpaperUrl, artist_id = artist_id }
 end
 
@@ -923,6 +1016,8 @@ function init(self)
   self.walls = {}
   self.prefetches = {}
   self.preloaded = {}
+  self.preload_order = {}
+  self.preload_bytes, self.preload_pixels = 0, 0
   self.slot = 1
   -- The sheet holds every node in CSS pixels: one local unit is one CSS pixel (Screen.css at layout).
   -- A node with no texture draws the engine's white placeholder quad at its pivot when it repaints,
@@ -1040,8 +1135,12 @@ function update(self, dt)
   -- The Escape that closes a sheet above may be released after the sheet has let go of the input.
   if covered then self.back_swallow = true end
   if self.prefetch_pending and socket.gettime() >= self.prefetch_at then
-    self.prefetch_pending = false
-    prefetch(self)
+    -- The open piece's own request goes first; once it has answered (or been served from a preload)
+    -- the neighbours may use the network. A pending prefetch stays pending until then.
+    if not self.image_url then
+      self.prefetch_pending = false
+      prefetch(self)
+    end
   end
   local S = Screen.ui_live()
   if S.css_w ~= self.W or S.css_h ~= self.H or S.css ~= self.cs then layout(self) end

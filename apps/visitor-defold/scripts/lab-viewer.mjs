@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
-import { artistPieces, bootstrap, fixtureLua, hallPage } from './fixture-hall.mjs'
+import { artistPieces, bootstrap, fixtureLua, hallPage, pieceFile } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
@@ -54,10 +54,45 @@ for _, i in ipairs(fixture.items) do
   if i.name:match("^piece%-") and (not piece or i.x < piece.x) then piece = i end
 end
 local p = find(piece.name)
-io.write('{"piece":{"x":', string.format("%.4f", p.x), ',"y":', string.format("%.4f", p.y), '},"pieceName":"', piece.name, '","startX":', fixture.world.start_x, '}')
+-- The landing page's Start Visit button, from lua/landing.lua's own layout at this stage size.
+local Landing = require "lua.landing"
+local B = Landing.boxes(${W}, ${H})
+local start = string.format('{"x":%.4f,"y":%.4f}', B.start.x + B.start.w / 2, B.start.y + B.start.h / 2)
+io.write('{"piece":{"x":', string.format("%.4f", p.x), ',"y":', string.format("%.4f", p.y), '},"pieceName":"', piece.name, '","start":', start, ',"startX":', fixture.world.start_x, '}')
 `], { encoding: 'utf8' }))
 
 const wall = JSON.parse(artistPieces('test-artist'))
+// The wall's raw paintings, as the route's imageUrl/imageVariants would name them. The checkout has
+// only the first four framed PNGs, so keep those pieces: a five-swipe run then wraps around them and
+// never asks for a missing fifth painting. The raw crop is the frame ornament's window of the
+// flattened PNG, resized to the production tiers; the tier bytes and decode times are what this lab
+// measures, and the framed PNG remains the fallback for an older server.
+const FRAME_WINDOW = {
+  portrait: { x: 0.1993, y: 0.1554, w: 0.5899, h: 0.659 },
+  landscape: { x: 0.1856, y: 0.1993, w: 0.659, h: 0.5899 },
+}
+const RAW_WIDTHS = [320, 640, 1080, 1600, 2400]
+const rawMedia = new Map()
+wall.pieces = wall.pieces.filter((p) => pieceFile(`/pieces/piece-${p.id.slice(0, 8)}.png`))
+for (const p of wall.pieces) {
+  const file = pieceFile(`/pieces/piece-${p.id.slice(0, 8)}.png`)
+  const meta = await sharp(file).metadata()
+  const win = meta.width / meta.height > 1 ? FRAME_WINDOW.landscape : FRAME_WINDOW.portrait
+  const crop = await sharp(file).extract({
+    left: Math.round(win.x * meta.width), top: Math.round(win.y * meta.height),
+    width: Math.round(win.w * meta.width), height: Math.round(win.h * meta.height),
+  }).toBuffer()
+  const variants = []
+  for (const width of RAW_WIDTHS) {
+    const jpg = await sharp(crop).resize({ width }).jpeg({ quality: 82 }).toBuffer()
+    const info = await sharp(jpg).metadata()
+    const path = `/media/raw/${p.id.slice(0, 8)}@${width}.jpg`
+    rawMedia.set(path, jpg)
+    variants.push({ width: info.width, height: info.height, bytes: jpg.length, url: path })
+  }
+  p.imageUrl = (variants.find((v) => v.width === 1600) ?? variants.at(-1)).url
+  p.imageVariants = variants
+}
 const pieceIndex = wall.pieces.findIndex((p) => p.id.startsWith(points.pieceName.replace(/^piece-/, '')))
 if (pieceIndex < 0) throw new Error(`the tapped ${points.pieceName} is not in the fixture wall`)
 const titleAt = (i) => wall.pieces[(i + wall.pieces.length) % wall.pieces.length].title
@@ -76,6 +111,7 @@ const pieceDirs = [join(app, 'assets/pieces'), join(app, 'out/fixture-media/piec
 const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 let wallDelay = 1400
 const requests = []
+const served = []
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
@@ -93,16 +129,26 @@ const server = createServer(async (req, res) => {
   }
   const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
   if (artist) {
-    const body = artistPieces(decodeURIComponent(artist[1]))
+    const slug = decodeURIComponent(artist[1])
+    // The wall this lab enriched with imageUrl/imageVariants (the fixture route itself has only the
+    // flattened PNG tiers, as the committed fixture files do).
+    const body = slug === 'test-artist' ? JSON.stringify(wall) : artistPieces(slug)
     if (!body) return res.writeHead(404).end()
     if (wallDelay) await new Promise((r) => setTimeout(r, wallDelay))
     return res.writeHead(200, { 'content-type': 'application/json' }).end(body)
+  }
+  if (path.startsWith('/media/raw/')) {
+    const body = rawMedia.get(path)
+    if (!body) return res.writeHead(404).end()
+    served.push({ path, bytes: body.length })
+    return res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': body.length }).end(body)
   }
   if (path.startsWith('/pieces/')) requests.push(path)
   try {
     const file = path.startsWith('/pieces/') ? pieceMap[path] : join(root, path)
     if (!file) throw new Error('not mapped')
     const data = await readFile(file)
+    if (path.startsWith('/pieces/')) served.push({ path, bytes: data.length })
     res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(data)
   } catch { res.writeHead(404).end() }
 })
@@ -130,6 +176,18 @@ const has = (re, from = 0) => lines.slice(from).find((l) => re.test(l))
 const count = (re) => lines.filter((l) => re.test(l)).length
 let passed = true
 const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); passed &&= !!ok; return ok }
+// Bytes and decode time of an opened piece: the viewer logs every image.load, the server every body.
+// The hall's own /pieces/ requests are wall art, not the viewer's painting, so only /media/ counts.
+const mediaFor = (id) => served.filter((s) => id && s.path.startsWith('/media/') && s.path.includes(String(id).slice(0, 8)))
+const decodeOf = (id) => [...lines].reverse().find((l) => l.startsWith(`TM_VIEWER decode ${id} `))
+const measure = (label, id) => {
+  const media = mediaFor(id)
+  const loaded = [...lines].reverse().find((l) => l.startsWith(`TM_VIEWER image ${id} `))
+  console.log(`MEASURE ${label} id=${String(id).slice(0, 8)} ` +
+    `urls=${media.map((s) => `${s.path}:${s.bytes}`).join(',') || 'none'} ` +
+    `${decodeOf(id) ?? 'decode=none'} ${loaded ?? 'image=none'}`)
+}
+const lastShowId = () => [...lines].reverse().find((l) => l.startsWith('TM_VIEWER show '))?.slice('TM_VIEWER show '.length)
 async function press(x, y, x2 = x, y2 = y, hold = 100) {
   await page.mouse.move(x, y); await page.mouse.down(); await frames(2)
   if (x2 !== x || y2 !== y) { await page.mouse.move(x2, y2, { steps: 6 }); await frames(2) } else await page.waitForTimeout(hold)
@@ -158,6 +216,12 @@ async function walkTo(x, slack) {
 
 // Open on the first painting, with the wall held back so the loading line can be seen.
 await page.goto(`http://127.0.0.1:${server.address().port}/`)
+// The bundle opens on the landing page; Start Visit is the only way into the hall (smoke-html5).
+if (!(await waitFor(() => has(/^TM_LANDING open/), 15000))) throw new Error('the landing page did not open')
+await page.waitForTimeout(1000)
+await press(points.start.x, points.start.y)
+if (!(await waitFor(() => has(/^TM_LANDING start/), 5000))) throw new Error('Start Visit did not enter the hall')
+await page.waitForTimeout(4500)
 await waitFor(() => has(/^TM_BOOT/), 20000)
 const at = await walkTo(points.piece.x, 0.5)
 const tapAt = toScreen(points.piece, at)
@@ -245,10 +309,15 @@ check(count(new RegExp(`^TM_QUEST view-artwork ${idAt(pieceIndex)}$`)) === 1, 'v
 const wantPrefetch = around(pieceIndex).map(idAt).join(' ')
 check(Boolean(has(new RegExp(`^TM_VIEWER prefetch ${wantPrefetch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))),
   `the neighbours are prefetched: ${has(/^TM_VIEWER prefetch/) ?? '(none)'} (expected ${wantPrefetch})`)
+// Either the wide imageUrl (an older viewer) or one of the sized tiers counts as the neighbour's
+// picture; the bytes and width are reported below rather than pinned to one revision.
+const offered = (p) => [p.imageUrl, ...(p.imageVariants ?? []).map((v) => v.url), p.framePngUrls?.['1024'], p.framePngUrls?.['640']]
+  .filter(Boolean).map((u) => new URL(u, 'http://x').pathname)
 check(wantPrefetch.split(' ').every((id) => {
   const p = wall.pieces.find((x) => x.id === id)
-  return requests.includes(new URL(p.framePngUrls['1024'], 'http://x').pathname)
-}), `their 1024 PNGs were requested: ${requests.slice(-6).join(', ')}`)
+  return offered(p).some((url) => requests.includes(url))
+}), `the neighbours' pictures were requested: ${requests.slice(-6).join(', ')}`)
+measure('open', idAt(pieceIndex))
 
 // A step: click, slide, new piece read out and counted.
 const beforeStep = lines.length
@@ -284,6 +353,36 @@ for (let i = 1; i <= 6; i++) { await page.mouse.move(230 - i * 3, 470); await pa
 await page.mouse.up(); await frames(2); await page.waitForTimeout(400)
 check(Boolean(has(/^TM_VIEWER swipe none/, beforeShort)), `a short drag does not step: ${has(/^TM_VIEWER swipe none/, beforeShort) ?? '(none)'}`)
 check(count(/^TM_VIEWER show/) === showsShort, 'the short drag showed no new piece')
+
+// Five swipes: the request list and the bytes/decode of each piece that comes on screen. The wall is
+// the four pieces this checkout has art for, so the run wraps and every opened piece can paint.
+const swipeRequests = []
+const repeatedInStep = []
+for (let i = 1; i <= 5; i++) {
+  const shows = count(/^TM_VIEWER show/)
+  const reqMark = served.length
+  await page.mouse.move(300, 470); await page.mouse.down(); await frames(2)
+  await page.mouse.move(100, 470, { steps: 6 }); await frames(2)
+  await page.mouse.up(); await frames(2)
+  const stepped = await waitFor(() => count(/^TM_VIEWER show/) > shows, 3000)
+  await page.waitForTimeout(1100)
+  const id = lastShowId()
+  // Only the viewer's pictures: the hall also streams NPC sheets through /pieces/ while the
+  // visitor stands there, and those are not this dialog's requests.
+  const reqs = served.slice(reqMark).filter((s) => s.path.startsWith('/media/'))
+  swipeRequests.push(...reqs)
+  const seen = new Set()
+  for (const r of reqs) { if (seen.has(r.path)) repeatedInStep.push(r.path); seen.add(r.path) }
+  const loaded = [...lines].reverse().find((l) => l.startsWith(`TM_VIEWER image ${id} `))
+  check(stepped, `five-swipe run: swipe ${i} steps on (${id?.slice(0, 8) ?? 'none'})`)
+  console.log(`MEASURE swipe${i} id=${String(id).slice(0, 8)} ` +
+    `requests=${reqs.map((s) => `${s.path}:${s.bytes}`).join(',') || 'none'} ` +
+    `${decodeOf(id) ?? 'decode=none'} ${loaded ?? 'image=none'}`)
+}
+check(repeatedInStep.length === 0,
+  `five-swipe run: a URL is never requested twice in one step (${repeatedInStep.join(',') || 'none'})`)
+const widths = swipeRequests.filter((s) => s.path.startsWith('/media/raw/')).map((s) => Number(/@(\d+)\.jpg$/.exec(s.path)?.[1]))
+console.log(`MEASURE five-swipe requests=${swipeRequests.map((s) => `${s.path}:${s.bytes}`).join(',') || 'none'} widths=${widths.join(',') || 'none'}`)
 
 // A zero-hold tap on the close button (a real mouse down+up with no frame between, D2-2) must close:
 // the shell replays the release on the next frame, and the viewer reads the recorded down point.

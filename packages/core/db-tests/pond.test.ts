@@ -21,7 +21,7 @@ import {
   type PondCastResult,
 } from '../src/index.ts'
 import { buyPondBait } from '../src/domain/pond.ts'
-import { POND_SPECIAL_STAMPS, pondSpecialFor } from '../src/economy/pond.ts'
+import { POND_BAIT_COST, POND_SPECIAL_STAMPS, pondSpecialFor } from '../src/economy/pond.ts'
 import { signUp } from '../src/domain/members.ts'
 import { nameFromSeed } from '../src/presence/names.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
@@ -249,7 +249,7 @@ test('the wager cap is per UTC day and resets with the day', async () => {
 
 test('buying bait spends stamps and refuses when they are short', async () => {
   const id = await member()
-  await grantPearls(id, 20)
+  await grantPearls(id, POND_BAIT_COST.shrimp.cost)
   const bought = await buyPondBait(id, 'shrimp')
   assert.ok('state' in bought)
   assert.equal(bought.state.stamps, 0)

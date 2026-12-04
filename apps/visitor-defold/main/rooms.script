@@ -146,10 +146,11 @@ function init(self)
     msg.post(me, "enter", { room = room, slug = slug, source = source, from = from, via = via })
   end
   Session.leave = function() msg.post(me, "enter", {}) end
-  -- A direct room address is the hall in a release build; only a test-hook build may open a room
-  -- from the address (the room labs and the replay harness load rooms that way). Doors and the house
-  -- still enter a room: they call Session.enter after the visitor clicks.
-  local place = Route.initial(Session.hooks)
+  -- A release build at the site root starts on the landing page (the Entrance); /museum and its
+  -- sub-addresses keep their routes, and a direct room address is the hall. Only a test-hook build
+  -- may open a room from the address (the room labs and the replay harness load rooms that way).
+  -- Doors and the house still enter a room: they call Session.enter after the visitor clicks.
+  local place = Route.initial(Session.hooks, not Session.hooks)
   Session.enter(place.room, nil, place.slug, place.from)
 end
 

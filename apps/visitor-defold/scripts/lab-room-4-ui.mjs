@@ -229,9 +229,9 @@ async function releaseDirectRoom() {
     console.log(`\n-- release skip (no ${join(releaseRoot, 'index.html')})`)
     return
   }
-  console.log('\n-- release direct room URL')
-  const html = (await readFile(join(releaseRoot, 'index.html'), 'utf8'))
-    .replace('<head>', '<head>\n\t<base href="/__defold/">')
+  console.log('\n-- release root and direct room URL')
+  const index = await readFile(join(releaseRoot, 'index.html'), 'utf8')
+  const html = index.replace('<head>', '<head>\n\t<base href="/__defold/">')
   let roomBoots = 0
   const rel = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
@@ -242,6 +242,7 @@ async function releaseDirectRoom() {
       return json(res, 200, { v: 1, doors: [] })
     }
     if (path.startsWith('/api/')) return json(res, 200, {})
+    if (path === '/' || path === '/index.html') return res.writeHead(200, { 'content-type': 'text/html' }).end(index)
     if (path === '/museum' || path.startsWith('/museum/')) return res.writeHead(200, { 'content-type': 'text/html' }).end(html)
     const file = join(releaseRoot, path)
     try {
@@ -254,17 +255,55 @@ async function releaseDirectRoom() {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   const p = await ctx.newPage()
   const seen = []
-  p.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_ROOM')) seen.push(t) })
+  p.on('console', (m) => {
+    const t = m.text().trim()
+    if (t.startsWith('TM_ROOM') || t.startsWith('TM_LANDING')) seen.push(t)
+  })
+  const until = async (re, ms = 90000) => {
+    const end = Date.now() + ms
+    while (Date.now() < end && !seen.some((t) => re.test(t))) await p.waitForTimeout(250)
+    return seen.find((t) => re.test(t)) ?? null
+  }
   try {
+    // A direct room URL is still the hall in a release build.
     await p.goto(`${base}/museum/r/r-owner?tm=1`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-    const end = Date.now() + 90000
-    while (Date.now() < end && !seen.some((t) => /^TM_ROOM enter hall/.test(t))) await p.waitForTimeout(250)
+    const entered = await until(/^TM_ROOM enter hall/)
     await p.waitForTimeout(700)
     const addr = await p.evaluate(() => location.pathname + location.search)
-    const entered = seen.find((t) => /^TM_ROOM enter hall/.test(t))
     check(Boolean(entered), `release: a direct room URL lands in the hall (${entered ?? seen[0] ?? 'no TM_ROOM enter'})`)
     check(addr === '/museum' || addr.startsWith('/museum?'), `release: the room URL is replaced with the hall and keeps the harness switches (${addr})`)
     check(roomBoots === 0, `release: a direct room URL asks for no member room (${roomBoots} room boot${roomBoots === 1 ? '' : 's'})`)
+
+    // The site root is the landing page; a reload keeps it, and Start visit (Enter) reaches the hall
+    // through the same entrance fade. The preview is an unrouted plain bundle, so it keeps "/"; its
+    // hall is not a separate browser entry and Back leaves the player rather than showing a room.
+    seen.length = 0
+    await p.goto(`${base}/`, { waitUntil: 'domcontentloaded', timeout: 120000 })
+    const landing = await until(/^TM_LANDING open/)
+    await p.waitForTimeout(500)
+    const landAddr = await p.evaluate(() => location.pathname + location.search)
+    check(Boolean(landing), `release: the site root starts on the landing page (${landing ?? seen[0] ?? 'no TM_LANDING open'})`)
+    check(landAddr === '/', `release: the plain bundle keeps the root address on the landing (${landAddr})`)
+    seen.length = 0
+    await p.reload({ waitUntil: 'domcontentloaded', timeout: 120000 })
+    const again = await until(/^TM_LANDING open/)
+    check(Boolean(again), `release: a reload on the landing page shows it again (${again ?? seen[0] ?? 'no TM_LANDING open'})`)
+    const history = await p.evaluate(() => history.length)
+    await p.keyboard.down('Enter'); await p.waitForTimeout(40); await p.keyboard.up('Enter')
+    const hall = await until(/^TM_ROOM enter hall/)
+    const started = seen.some((t) => /^TM_LANDING start/.test(t))
+    await p.waitForTimeout(700)
+    const hallAddr = await p.evaluate(() => location.pathname + location.search)
+    check(Boolean(started) && Boolean(hall), `release: Start visit from the landing reaches the hall (${hall ?? seen[0] ?? 'no TM_ROOM enter'})`)
+    check(hallAddr === '/', `release: the plain bundle keeps "/" in the hall (${hallAddr})`)
+    const historyAfter = await p.evaluate(() => history.length)
+    check(historyAfter === history, `release: Start visit adds no history entry in the plain bundle (${history} -> ${historyAfter})`)
+    await p.goBack({ waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {})
+    await p.waitForTimeout(400)
+    const back = p.url()
+    const backPath = back === 'about:blank' ? back : new URL(back).pathname
+    check(backPath === 'about:blank' || backPath === '/' || backPath === '/museum',
+      `release: Back from the unrouted hall returns to the landing/previous hall or leaves the player, never a room (${back})`)
   } finally {
     await ctx.close().catch(() => {})
     rel.close()

@@ -183,19 +183,30 @@ if (want(7)) {
   await shot(web, 'part7/web-landing.png')
   await web.close()
   const page = await openDefold()
+  // Owner QA: the release site root is the landing page, not the hall.
+  let wait = Date.now() + 15000
+  while (!page.lines.some((l) => /^TM_LANDING open/.test(l)) && Date.now() < wait) await page.waitForTimeout(100)
+  check(page.lines.some((l) => /^TM_LANDING open/.test(l)), 'opening the site root shows the landing page first')
+  check(new URL(page.url()).pathname === '/', `the release root keeps its / address on the landing (${new URL(page.url()).pathname})`)
+  let from = page.lines.length
+  await key(page, 'Enter') // Start visit
+  wait = Date.now() + 20000
+  while (!page.lines.slice(from).some((l) => /^TM_ROOM enter hall/.test(l)) && Date.now() < wait) await page.waitForTimeout(100)
+  check(page.lines.slice(from).some((l) => /^TM_LANDING start/.test(l)) && page.lines.slice(from).some((l) => /^TM_ROOM enter hall/.test(l)), 'Start visit on the landing reaches the hall')
   const intro = Date.now() + 8000
   while (!page.lines.some((l) => /^TM_INTRO done/.test(l)) && Date.now() < intro) await page.waitForTimeout(100)
   await press(page, 300, 500, 340, 500) // past the swipe hint
   await page.waitForTimeout(400)
+  from = page.lines.length
   await press(page, 185, 529) // the front door
   const open = Date.now() + 6000
-  while (!page.lines.some((l) => /^TM_LANDING open/.test(l)) && Date.now() < open) await page.waitForTimeout(100)
-  check(page.lines.some((l) => /^TM_DOOR leave/.test(l)) && page.lines.some((l) => /^TM_ROOM enter landing/.test(l)), 'the front door leads to the landing page')
+  while (!page.lines.slice(from).some((l) => /^TM_LANDING open/.test(l)) && Date.now() < open) await page.waitForTimeout(100)
+  check(page.lines.slice(from).some((l) => /^TM_DOOR leave/.test(l)) && page.lines.slice(from).some((l) => /^TM_ROOM enter landing/.test(l)), 'the front door leads to the landing page')
   await page.waitForTimeout(1100) // the otter rests 1.3 s at the edge; shoot before it walks
   await page.screenshot({ path: join(out, 'part7/defold-landing-otter.png') })
   await page.waitForTimeout(6000) // then it has walked off
   await shot(page, 'part7/defold-landing.png')
-  let from = page.lines.length
+  from = page.lines.length
   await press(page, 195, 493) // Create your account
   await page.waitForTimeout(900)
   check(page.lines.slice(from).some((l) => /^TM_LANDING account create/.test(l)) && page.lines.slice(from).some((l) => /^TM_SHEET open account/.test(l)), 'Create your account opens the account card')

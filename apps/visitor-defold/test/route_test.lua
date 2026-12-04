@@ -326,3 +326,62 @@ test("a direct room address is the hall unless a test-hook build allows rooms", 
   Route.initial()
   html5 = had_html5
 end)
+
+-- Owner QA: a release build opened at the site root starts on the landing page. /museum keeps its
+-- routes, and a lab page (Session.hooks, ?tm=1, /__defold/) starts where it did.
+test("a release build starts at the site root on the landing page", function()
+  local had_html5, had_json = html5, json
+  local current, loc, writes = "/", { path = "/", search = "", enabled = false }, {}
+  json = {
+    decode = function(raw) if raw == "INIT" then return loc end return nil end,
+    encode = function(value) return '"' .. tostring(value) .. '"' end,
+  }
+  html5 = {
+    run = function(js)
+      if js:find("__tmRoute&&window.__tmRoute.initial", 1, true) then return "INIT" end
+      if js:find("__tmRoute.take", 1, true) then return "" end
+      if js:find("location.pathname", 1, true) then return current end
+      if js:find("__tmRoute.write", 1, true) then
+        local path, mode = js:match('write%("([^"]+)",%s*"([^"]+)"%)')
+        writes[#writes + 1] = (path or "?") .. " " .. (mode or "?")
+        if path then current = path end
+        return ""
+      end
+      return ""
+    end,
+  }
+  -- A plain bundle at "/" (the preview): landing, and no address is written under it.
+  eq(Route.initial(false, true).room, "landing")
+  eq(Route.enabled(), false)
+  -- The labs' pages and switches keep the old start.
+  eq(Route.initial(true, false).room, "hall")
+  loc = { path = "/", search = "?tm=1", enabled = false }
+  eq(Route.initial(false, true).room, "hall")
+  loc = { path = "/__defold/", search = "", enabled = false }
+  eq(Route.initial(false, true).room, "hall")
+  -- /museum is unchanged.
+  loc = { path = "/museum", search = "", enabled = true }
+  eq(Route.initial(false, true).room, "hall")
+  eq(Route.enabled(), true)
+  -- A routed root is the landing too; the hall is a push over it and Back can return.
+  current, loc, writes = "/", { path = "/", search = "", enabled = true }, {}
+  eq(Route.initial(false, true).room, "landing")
+  eq(Route.enabled(), true)
+  Route.entered("landing", nil)
+  eq(current, "/")
+  eq(#writes, 0)
+  Route.entered("hall", nil)
+  eq(current, "/museum")
+  eq(writes[1], "/museum push")
+  -- A reload on the landing page lands on the landing page again.
+  loc = { path = "/", search = "", enabled = true }
+  eq(Route.initial(false, true).room, "landing")
+  -- A native release app has no address; it opens at the same front door.
+  html5 = nil
+  eq(Route.initial(false, true).room, "landing")
+  eq(Route.initial(true, false).room, "hall")
+  html5, json = had_html5, had_json
+  html5 = nil
+  Route.initial()
+  html5 = had_html5
+end)

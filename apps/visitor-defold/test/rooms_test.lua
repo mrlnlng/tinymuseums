@@ -12,7 +12,8 @@ local function with_controller(fn)
     package.loaded[name] = nil
   end
   -- main/session.lua reads sys.get_config_int at load; only gen and hooks are used by the controller.
-  package.loaded["main.session"] = { gen = 0, hooks = false }
+  -- A test-hook build starts on the hall (a release native app now starts on the landing page).
+  package.loaded["main.session"] = { gen = 0, hooks = true }
   local session = package.loaded["main.session"]
 
   local posts = {}

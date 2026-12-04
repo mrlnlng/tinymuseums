@@ -162,16 +162,34 @@ local function entrance(place, allow_rooms)
   return place
 end
 
--- The place this page was opened on: the hall, or a room in a test-hook build. A page outside /museum
--- (a plain bundle's "/", a test harness's /__defold/, any other host page) keeps the old behaviour:
--- the hall, and no addresses written under a page that is not the museum's.
-function M.initial(allow_rooms)
+-- A lab page or a harness switch is not the site's front door (the labs and replay harness start where
+-- they always did). `?tm=1` is the harness switch the page is opened with, and /__defold/ is the lab's
+-- asset root; neither may turn a release preview into the landing page.
+local function test_page(path, search)
+  path = path_of(path)
+  if path == "/__defold" or path:match("^/__defold/") then return true end
+  return query_value(search, "tm") == "1"
+end
+
+local function site_root(path, search)
+  return path_of(path) == "/" and not test_page(path, search)
+end
+
+-- The place this page was opened on. A release build opened at the site root starts on the landing
+-- page (the Entrance); /museum and its sub-addresses keep their routes. A test-hook build or a lab
+-- page keeps the old start (the hall, or a room from its address). A page outside /museum writes no
+-- addresses; only a routed root can name the hall after the landing.
+function M.initial(allow_rooms, start_landing)
   first, poll_acc, pop_place, last_place, under_landing = true, 0, nil, nil, nil
   if not html5 then
     enabled = false
-    return { room = "hall" }
+    return start_landing and { room = "landing" } or { room = "hall" }
   end
   local loc = decode(run("JSON.stringify(window.__tmRoute&&window.__tmRoute.initial||null)"))
+  if start_landing and type(loc) == "table" and site_root(loc.path, loc.search) then
+    enabled = loc.enabled ~= false
+    return { room = "landing" }
+  end
   if type(loc) ~= "table" or loc.enabled == false or not routeable(loc.path) then
     enabled = false
     return { room = "hall" }

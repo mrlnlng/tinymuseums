@@ -7,6 +7,7 @@ local Traversal = require "lua.traversal"
 local Quality = require "lua.quality"
 local Art = require "lua.art"
 local Hall = require "lua.hall"
+local Window = require "lua.hall_window"
 local Pointer = require "lua.pointer"
 local Clock = require "lua.clock"
 local Taps = require "lua.hall_taps"
@@ -89,6 +90,17 @@ end
 local function hprobe(self, line) if self.hooks then probe(line) end end
 
 local function ms(from, to) return math.floor((to - from) * 1000 + 0.5) end
+
+-- One place for every refresh reason: a real window-bound crossing (sync_window sees it itself), a page
+-- or layout change, an epoch reset, an overlay opening/closing, a resize, and an art state change.
+-- Focus stops and the screen-reader list depend on the same window, so they are invalidated with it
+-- except for art: a painting's pixels change, its place in the list does not.
+local function invalidate(self, reason)
+  Window.invalidate(self.invalid, reason)
+  if reason ~= "art" then self.focus_dirty = true end
+  if reason == "page" or reason == "epoch" or reason == "resize" then self.a11y_dirty = true end
+end
+
 
 -- Sprites are SIZE_MODE_MANUAL, so their size is set in world units and the @2x art's pixels never matter.
 -- image nil: the sprite starts hidden (a streamed painting, over its placeholder). Returns id, sprite url.
@@ -202,6 +214,9 @@ local function art_step(self, job)
       -- Report the new texture while the old one is still resident, so the queue's peak sees both,
       -- then release the old tier now that the sprite draws the new atlas.
       self.art:uploaded(job, job.gen, self.clock.now(), true, ms(t0, self.clock.now()), new.bytes)
+      -- Placeholder -> preview -> ready while the camera is still: the pixels changed even though no
+      -- window bound was crossed, so the slot is refreshed (and the sprite is already switched above).
+      invalidate(self, "art")
       drop_texture(self, old)
       job.size = img.width .. "x" .. img.height
       self.shown[#self.shown + 1] = job -- logged from the next update, the frame it is first drawn in
@@ -219,6 +234,7 @@ end
 -- Pages --------------------------------------------------------------------------------------------
 
 local function rebuild(self)
+  invalidate(self, "page")
   self.layout, self.gallery = Hall.build(self.hall)
   self.max_x = self.layout.totalLength
   self.camera_max_x = Hall.camera_max_x(self.layout)
@@ -424,7 +440,11 @@ local function despawn(self, key)
   self.spawned[key] = nil
 end
 
-local function sync_window(self, cx)
+-- Recompute the window's membership, spawns and tap list. Expensive (a scan and a sort), so only
+-- sync_window's triggers call it; a moving camera between real bounds just redraws what is here.
+local function refresh_window(self, cx)
+  self.cost.scans = self.cost.scans + 1
+  self.cost.rebuilds = self.cost.rebuilds + 1
   -- A reset to another epoch replaces every slot, even one whose piece keeps its key and size.
   if self.epoch_reset then
     for key in pairs(self.spawned) do despawn(self, key) end
@@ -475,19 +495,46 @@ local function sync_window(self, cx)
   for _, slot in pairs(self.spawned) do items[#items + 1] = slot.it end
   for _, it in pairs(want) do if it.pick_only then items[#items + 1] = it end end
   table.sort(items, function(a, b) if a.z ~= b.z then return a.z < b.z end return a.x < b.x end)
+  self.cost.sorts = self.cost.sorts + 1
   self.items = items
+  -- The real camera-x span over which this set, and the tap list it sorts, stay the same.
+  self.window_lo, self.window_hi = Window.bounds(self.gallery, cx, RADIUS)
+end
+
+-- The per-frame entry: positions and hit rectangles follow the camera continuously, but membership,
+-- sorting and rebuilds wait for a real bound crossing or one of invalidate()'s reasons.
+local function sync_window(self, cx)
+  local crossed = Window.stale(self.window_lo, self.window_hi, cx)
+  if not crossed and not self.epoch_reset and not Window.pending(self.invalid) then return end
+  local structural = self.epoch_reset or crossed or self.invalid.page or self.invalid.epoch
+    or self.invalid.overlay or self.invalid.resize or self.invalid.window
+  Window.clear(self.invalid)
+  refresh_window(self, cx)
+  -- Art alone changed the pixels: the art step has already switched the sprite, so only the window's
+  -- own list is refreshed. Anything structural also re-lists the focus stops and the screen reader.
+  if structural then self.focus_dirty, self.a11y_dirty = true, true end
 end
 
 -- Backdrop strips repeat every tile_w (anchored at pattern_origin_x, as backdrop.ts anchors its
 -- textures); only the columns within the window exist.
 local function sync_backdrop(self, cx)
   local origin = fixture.backdrop.pattern_origin_x
+  -- Each strip's columns are a real range: only a crossing of one of its edges changes membership.
+  local firsts, lasts = {}, {}
+  local same = self.backdrop_first ~= nil
+  for s, strip in ipairs(fixture.backdrop) do
+    local first = math.floor((cx - RADIUS - origin) / strip.tile_w)
+    local last = math.floor((cx + RADIUS - origin) / strip.tile_w)
+    firsts[s], lasts[s] = first, last
+    if same and (first ~= self.backdrop_first[s] or last ~= self.backdrop_last[s]) then same = false end
+  end
+  if same then return end
+  self.cost.backdrop = self.cost.backdrop + 1
   local keep = {}
   for s, strip in ipairs(fixture.backdrop) do
     local tile_h = strip.tile_h or strip.h
     local bottom = strip.y - strip.h / 2
-    local first = math.floor((cx - RADIUS - origin) / strip.tile_w)
-    local last = math.floor((cx + RADIUS - origin) / strip.tile_w)
+    local first, last = firsts[s], lasts[s]
     for col = first, last do
       for row = 0, math.ceil(strip.h / tile_h) - 1 do
         local key = s .. ":" .. col .. ":" .. row
@@ -501,6 +548,7 @@ local function sync_backdrop(self, cx)
   for key, id in pairs(self.tiles) do
     if not keep[key] then go.delete(id); self.tiles[key] = nil end
   end
+  self.backdrop_first, self.backdrop_last = firsts, lasts
 end
 
 -- The Christmas garland: one baked loop (tools/export-garland.mjs), repeated whole loops anchored at
@@ -511,6 +559,11 @@ local function sync_garland(self, cx, vw, fh)
   local top = Camera.center_y(fh) + fh / 2
   local first = math.floor((cx - span / 2 - G.origin) / G.loop) - 1
   local last = math.ceil((cx + span / 2 - G.origin) / G.loop) + 1
+  -- A loop's x is anchored at G.origin (never follows the camera), and its y follows only the view's
+  -- top edge, which changes on resize. Nothing to place while the range and top are the same.
+  if self.garland_first == first and self.garland_last == last and self.garland_top == top then return end
+  self.cost.garland = self.cost.garland + 1
+  self.garland_first, self.garland_last, self.garland_top = first, last, top
   local keep = {}
   for k = first, last do
     keep[k] = true
@@ -739,6 +792,7 @@ local function leave_door(self, to, door_x)
   play("click")
   Visit.track("stairs")
   self.passage = { phase = "approach", to = to, x = door_x }
+  invalidate(self, "overlay") -- the passage hides the focus stops until it ends
   self.t:hold(door_x, true)
   hprobe(self, ("TM_PASSAGE approach %s %.2f %.2f"):format(to, door_x, self.t.x))
   return true
@@ -761,6 +815,7 @@ local function passage_step(self, dt)
     if not t.following then
       self.passage = nil
       t:hold(nil)
+      invalidate(self, "overlay")
       return hprobe(self, "TM_PASSAGE cancel")
     end
     if t:is_held() then
@@ -1005,6 +1060,14 @@ local function start(self)
   self.last_x = self.t.x
   self.pointer = Pointer.new()
   self.stats = { texture_bytes = 0, cancelled = 0 }
+  -- Hooks-only poll counts: what the hall recomputes each frame (Line E). Reset by the cost? hook.
+  self.cost = { scans = 0, sorts = 0, rebuilds = 0, focus = 0, a11y = 0, backdrop = 0, garland = 0 }
+  self.cost_frames = 0
+  -- What must be recomputed and not merely redrawn: the window's membership and tap list, the focus
+  -- stops and the screen-reader list. Filled by invalidate(); sync_window also notices a real crossing.
+  self.invalid = Window.new()
+  self.focus_dirty, self.a11y_dirty = true, true
+  self.quiet = nil
   self.page_failures = 0
 
   for _, it in ipairs(fixture.items) do
@@ -1070,6 +1133,7 @@ local function start(self)
       self.size = { data.width, data.height }
       -- A real resize changes the CSS height; the governor's ratio change does not (both cancel here).
       self.css_h = data.height / window.get_display_scale()
+      invalidate(self, "resize")
     end
   end)
 end
@@ -1090,9 +1154,17 @@ local FOCUS_RANK = 10 -- the stage's overlays come before the screen chrome in t
 local RINGS = { cue = { width = 2, offset = 5, color = "f7a8c4" }, link = { width = 3, offset = 3, color = "c22252" },
   guide = { width = 2, offset = 2, color = "f7a8c4" } }
 local HIDDEN_RING = { width = 0, offset = 0, color = "c22252" } -- nav.hall-index's clip path: nothing draws
-local function focus_stops(self, ww, wh, fh, cx)
-  local list, locked = {}, {}
-  if not Overlays.any() and not self.passage and self.hall then
+-- The stop list's membership (which doors and pressables the web shows now) changes only when the
+-- camera crosses a real bound, a page or epoch changes, an overlay/passage opens or closes, or the
+-- canvas resizes. Rebuild that here; focus_stops below only places the cached stops every frame, so
+-- their boxes and rings keep following the camera.
+local function focus_spec(self, ww, wh, fh, cx)
+  self.cost.focus = self.cost.focus + 1
+  local spec = {}
+  local view_half = fh * ww / wh / 2
+  local shown = not Overlays.any() and not self.passage and self.hall
+  self.focus_hidden = not shown
+  if shown then
     local S = Screen.live()
     local per_px = fh / wh
     local k = S.css_w / ww
@@ -1100,27 +1172,19 @@ local function focus_stops(self, ww, wh, fh, cx)
       local sx, sy = ww / 2 + (x - cx) / per_px, wh / 2 + (y - self.camera_y) / per_px
       return (sx - w / per_px / 2) * k, (wh - sy - h / per_px / 2) * k, w / per_px * k, h / per_px * k
     end
-    local above = Signs.SIGN.centerY - (Signs.DOOR_FOOT + Signs.DOOR_HEIGHT)
     for i, d in ipairs(self.hall.door_defs or {}) do
       local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"
-      if d.to and type(d.x) == "number" and math.abs(d.x - cx) <= 1.7 * (fh * ww / wh) / 2 then
-        local h = Signs.DOOR_HEIGHT * (type(d.scale) == "number" and d.scale or 1)
-        local signed = type(d.label) == "string" and d.label ~= ""
-        local y = signed and Signs.DOOR_FOOT + h + above or Signs.DOOR_FOOT + h / 2
-        local x0, y0, w0 = rect(d.x, y, Signs.SIGN.width * 0.76, 0)
-        local hc = math.max(8, w0 * 0.12) * 1.1 -- font-size (placeLabel, ratio 0.12) at line-height 1.1
-        local cue = { id = "cue-" .. i, kind = "button", door = d, x = x0, y = y0 - hc / 2, w = w0, h = hc, ring = RINGS.cue }
-        -- A guided door's cue is disabled and out of the Tab order (tabIndex -1) but still the web's
-        -- button with cursor: pointer over the door: a hover target, not a stop.
-        if guided then locked[#locked + 1] = cue else list[#list + 1] = cue end
+      if d.to and type(d.x) == "number" and math.abs(d.x - cx) <= 1.7 * view_half then
+        local sp = { door = d, guided = guided, i = i }
+        spec[#spec + 1] = sp
       end
     end
     for _, it in ipairs(self.items or {}) do
       local kind = it.url and "link" or (it.name == "door-guide" and it.guide) and "guide" or nil
       if kind then
-        local x, y, w, h = rect(it.x, it.y, it.w, it.h)
-        if x + w > 0 and x < S.css_w and y + h > 0 and y < S.css_h then
-          list[#list + 1] = { id = it.key, item = it, kind = kind == "link" and "link" or "button", x = x, y = y, w = w, h = h, ring = RINGS[kind] }
+        local _, y, _, h = rect(it.x, it.y, it.w, it.h) -- y is camera-x independent
+        if y + h > 0 and y < S.css_h then
+          spec[#spec + 1] = { item = it, kind = kind == "link" and "link" or "button", ring = RINGS[kind] }
         end
       end
     end
@@ -1130,15 +1194,79 @@ local function focus_stops(self, ww, wh, fh, cx)
     for i = 1, math.min(4, #known) do
       local d = known[i] and known[i].display
       if d and type(d.slug) == "string" and type(d.artistName) == "string" then
-        list[#list + 1] = { id = "artist-" .. i, kind = "link", x = 0, y = 0, w = 1, h = 1, ring = HIDDEN_RING,
+        spec[#spec + 1] = { hidden = true, id = "artist-" .. i, kind = "link", ring = HIDDEN_RING,
           item = { key = "artist-" .. i, href = "/a/" .. d.slug, artist = d.artistName } }
       end
     end
-    list[#list + 1] = { id = "studio", kind = "link", x = 0, y = 0, w = 1, h = 1, ring = HIDDEN_RING,
+    spec[#spec + 1] = { hidden = true, id = "studio", kind = "link", ring = HIDDEN_RING,
       item = { key = "studio", href = "/studio" } }
+    -- The safe span: an item's or cue's real edge, not a movement step.
+    local lo, hi = Window.bounds(self.items or {}, cx, view_half)
+    local cues = {}
+    for _, d in ipairs(self.hall.door_defs or {}) do
+      if d.to and type(d.x) == "number" then cues[#cues + 1] = { x = d.x, w = 0 } end
+    end
+    local clo, chi = Window.bounds(cues, cx, 1.7 * view_half)
+    self.focus_lo, self.focus_hi = math.max(lo, clo), math.min(hi, chi)
+  else
+    self.focus_lo, self.focus_hi = nil, nil
+  end
+  self.focus_spec = spec
+  self.focus_dirty = false
+end
+
+local function focus_stops(self, ww, wh, fh, cx)
+  if self.focus_dirty or (not self.focus_hidden and Window.stale(self.focus_lo, self.focus_hi, cx)) then
+    focus_spec(self, ww, wh, fh, cx)
+  end
+  local list, locked = {}, {}
+  local spec = self.focus_spec or {}
+  if #spec > 0 then
+    local S = Screen.live()
+    local per_px = fh / wh
+    local k = S.css_w / ww
+    local function rect(x, y, w, h) -- world centre and size to the canvas's CSS px, top-left origin
+      local sx, sy = ww / 2 + (x - cx) / per_px, wh / 2 + (y - self.camera_y) / per_px
+      return (sx - w / per_px / 2) * k, (wh - sy - h / per_px / 2) * k, w / per_px * k, h / per_px * k
+    end
+    local above = Signs.SIGN.centerY - (Signs.DOOR_FOOT + Signs.DOOR_HEIGHT)
+    for _, sp in ipairs(spec) do
+      local cue
+      if sp.door then
+        local d = sp.door
+        local h = Signs.DOOR_HEIGHT * (type(d.scale) == "number" and d.scale or 1)
+        local signed = type(d.label) == "string" and d.label ~= ""
+        local y = signed and Signs.DOOR_FOOT + h + above or Signs.DOOR_FOOT + h / 2
+        local x0, y0, w0 = rect(d.x, y, Signs.SIGN.width * 0.76, 0)
+        local hc = math.max(8, w0 * 0.12) * 1.1 -- font-size (placeLabel, ratio 0.12) at line-height 1.1
+        cue = { id = "cue-" .. sp.i, kind = "button", door = d, x = x0, y = y0 - hc / 2, w = w0, h = hc, ring = RINGS.cue }
+        -- A guided door's cue is disabled and out of the Tab order (tabIndex -1) but still the web's
+        -- button with cursor: pointer over the door: a hover target, not a stop.
+      elseif sp.hidden then
+        cue = { id = sp.id, kind = sp.kind, item = sp.item, x = 0, y = 0, w = 1, h = 1, ring = sp.ring }
+      else
+        local x, y, w, h = rect(sp.item.x, sp.item.y, sp.item.w, sp.item.h)
+        cue = { id = sp.item.key, item = sp.item, kind = sp.kind, x = x, y = y, w = w, h = h, ring = sp.ring }
+      end
+      if sp.guided then locked[#locked + 1] = cue else list[#list + 1] = cue end
+    end
   end
   self.focus_list, self.locked_cues = list, locked
   Cursor.stops("hall", FOCUS_RANK, list)
+end
+
+-- The screen reader's list: its membership is the same camera window (half a view), so it is rebuilt
+-- only when that window's real bounds are crossed, a page/epoch changes or the canvas resizes. The
+-- signature still changes exactly when the list does, so the page is rewritten only then.
+local function a11y_step(self, cx, vw)
+  if not self.a11y_dirty and not Window.stale(self.a11y_lo, self.a11y_hi, cx) then return end
+  self.cost.a11y = self.cost.a11y + 1
+  local gallery, half = self.gallery or {}, vw / 2
+  local entries = A11y.entries(gallery, cx, half)
+  local sig = A11y.signature(entries)
+  if sig ~= self.a11y_sig then self.a11y_sig = sig; msg.post(A11Y_URL, "items", { entries = entries }) end
+  self.a11y_lo, self.a11y_hi = Window.bounds(gallery, cx, half)
+  self.a11y_dirty = false
 end
 
 -- Enter on a focused link or button, Space on a focused button: what a tap on it does.
@@ -1250,6 +1378,7 @@ function update(self, dt)
   local now = self.clock.now()
   self.age = self.age + dt
   self.frames = (self.frames or 0) + 1
+  self.cost_frames = self.cost_frames + 1
   -- Art and pages start once the lobby has drawn its first frame, so they never delay it.
   if self.frames == 2 then
     self.art_base = base("tiny.art_base")
@@ -1297,6 +1426,7 @@ function update(self, dt)
   -- Museum.tsx isSuspended: no walking under the viewer, CoinFound, the board, a sheet or the games.
   local quiet = Overlays.any()
   if quiet ~= t.suspended then t:set_suspended(quiet) end
+  if quiet ~= self.quiet then self.quiet = quiet; invalidate(self, "overlay") end
   -- TM WHEEL (D2-5/H2-25): this frame's wheel in CSS px, each event's axis picked as traversal.ts picks
   -- it (R6-6). traversal.ts maps CSS px (worldPerPixel is world/CSS px); t:wheel takes screen pixels, so
   -- scale by the display ratio exactly as the old wheel action did. Applying the frame's total keeps the
@@ -1384,9 +1514,7 @@ function update(self, dt)
         end
       end
     end
-    local entries = A11y.entries(self.gallery or {}, cx, vw / 2)
-    local sig = A11y.signature(entries)
-    if sig ~= self.a11y_sig then self.a11y_sig = sig; msg.post(A11Y_URL, "items", { entries = entries }) end
+    a11y_step(self, cx, vw)
     sync_backdrop(self, cx)
     -- A finger down (pointer.down survives the whole touch) or a genuinely fast fling: hold the
     -- decode/upload steps so the scroll is never behind one. The queue's fairness cap still steps a
@@ -1527,6 +1655,13 @@ function update(self, dt)
     elseif hook == "blur?" then
       -- Test builds only: whoever still holds the backdrop blur (a room left with a panel up must not).
       probe("TM_BLUR active " .. tostring(Blur.active() or "none"))
+    elseif hook == "cost?" then
+      -- Hooks only: poll counts since the last cost? (scripts/lab-hall-cost.mjs).
+      local c = self.cost
+      probe(("TM_HALL_COST frames=%d scans=%d sorts=%d rebuilds=%d focus=%d a11y=%d backdrop=%d garland=%d"):format(
+        self.cost_frames, c.scans, c.sorts, c.rebuilds, c.focus, c.a11y, c.backdrop, c.garland))
+      for k in pairs(c) do c[k] = 0 end
+      self.cost_frames = 0
     elseif hook:sub(1, 5) == "goto:" then
       t:reset(tonumber(hook:sub(6)) or t.x)
     end

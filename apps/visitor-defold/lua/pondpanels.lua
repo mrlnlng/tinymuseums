@@ -468,7 +468,11 @@ end
 function M.card(W, H, kind, phone)
   if kind == "fishmonger" then
     if phone then
-      local w = math.min(W - 24, 820)
+      -- A sideways phone is 844-932 px wide, so the desktop card's 900 px is 66% of the window there but
+      -- 97% here, and its awning's overhang was clipped by both screen edges. Cap the card at 1.3x the
+      -- desktop share (0.66 x 1.3 = 0.857 of the width): the awning then hangs inside the margins, the
+      -- four bait cards still fit a row, and the shop does not read as the whole screen.
+      local w = math.floor(math.min(W - 24, 820, W * 0.857))
       return { x = math.floor((W - w) / 2), y = 8, w = w, h = H - 16 }
     end
     -- The mock's brown card, with room above it for the awning's scallops.
@@ -1026,7 +1030,10 @@ end
 local function shop_cards(p, m, x, y, w, bottom, tab, compact)
   local s = m.shop or {}
   local st = m.pond
-  local wide = w >= 700
+  -- `w` is the body inside the card's 52 px side padding. A sideways phone's capped card leaves 619
+  -- px of body at 844 wide; four 141 px cards still hold every word and the 44 px Buy, and a 2x2 grid
+  -- would push a row under the card's foot, so keep the mock's four across from 560 px.
+  local wide = w >= 560
   local cols = (tab == "bait" and wide) and 4 or 2
   local gap = wide and 18 or 10
   local cw = (w - (cols - 1) * gap) / cols

@@ -104,7 +104,10 @@ end
 -- its head, the count, and the photos in a grid of columns at least 180 px wide (one on a phone), each a
 -- polaroid: 8 px of paper, a 4:3 picture and a caption. scroll moves the photos up.
 function M.album(W, H, count, scroll)
-  local card_w = math.min(W - 32, 760)
+  -- A landscape window caps the card at 1.3x its desktop share (0.56 x 1.3 = 0.723 of the width): at
+  -- 844 px the 760 px card's corner sat over the chat button. An upright phone keeps the full width.
+  local cap = W > H and W * 0.723 or W
+  local card_w = math.min(W - 32, 760, cap)
   local body_w = card_w - 32
   local cols = math.max(1, math.floor((body_w + 18) / (180 + 18)))
   local cell_w = (body_w - (cols - 1) * 18) / cols

@@ -779,13 +779,13 @@ local function scroll_drawer(self, dx, dy)
   drawer_scroll(self)
 end
 
--- F6-A: "Keep it? <price>" after an unowned swatch rolls onto the wall or floor.
+-- F6-A: "Keep it?" after an unowned swatch rolls onto the wall or floor; paid finishes add the price.
 show_keep = function(self)
   clear_group(self, "keep")
   local k = self.keep
   if not (k and self.mode == "edit") then return end
   local W, H = self.W, self.H
-  local label = ("Keep it? %d"):format(k.price or 0)
+  local label = Drawer.keep_label(k.price)
   local tw = width_of(hash("ui"), label, 18)
   -- A 64 px bar: on a sideways phone the boosted layout draws 64 as 44.8 CSS px, so both answers are
   -- a thumb's target. On the side drawer the bar sits over the room above DONE, never under it.
@@ -964,7 +964,7 @@ local function bought(self, item, outcome)
 end
 
 -- F6-A: tap a swatch and the wall or floor rolls over. An owned finish applies at once; an unowned
--- one is a free try-on with the "Keep it? <price>" chip.
+-- one is a free try-on with the "Keep it?" chip (paid ones add their price).
 local function apply_finish(self, zone, ref, owned)
   if self.keep then self.keep = nil; clear_group(self, "keep") end
   self.wipe = { t = 0, zone = zone }

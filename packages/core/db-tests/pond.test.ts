@@ -15,6 +15,7 @@ import {
   getPondFeed,
   getPondLeaderboard,
   isoWeek,
+  issuePondTicket,
   pondBountiesFor,
   reelPond,
   scoopPond,
@@ -207,7 +208,28 @@ test('a won wager pays its locked multiplier, and a wrong tier loses the stake',
   )
   assert.ok('catch' in won)
   assert.equal(won.catch.species, 'blobfish')
-  assert.equal(won.wagerWon, 60)
+  // Pity 120 guarantees the legendary, so this cast locks the fair 0.9x on a certainty, not the
+  // species' base 30x. The reel must pay that locked rate: round(2 * 0.9) = 2.
+  assert.equal(wonCast.wager?.multiplier, 0.9)
+  assert.equal(won.wagerWon, Math.round(2 * 0.9))
+
+  // At base odds the legendary lock is 30x, so a 2-stamp call pays 60. Issue the ticket directly:
+  // the cast path above already proves the lock, this proves the payout multiplies it.
+  const baseAt = new Date(reelTime(wonAt).getTime() + 1_000)
+  const baseTicket = issuePondTicket(SECRET, winner, baseAt.getTime(), 'worm', {
+    nonce: randomId(),
+    species: 'blobfish',
+    wager: { tier: 'legendary', stake: 2, multiplier: 30 },
+  })
+  const baseWon = await reelPond(
+    winner,
+    { ticket: baseTicket, landed: true, perfectCast: false, perfectHook: false, treasureGrabbed: false },
+    SECRET,
+    reelTime(baseAt),
+  )
+  assert.ok('catch' in baseWon)
+  assert.equal(baseWon.catch.species, 'blobfish')
+  assert.equal(baseWon.wagerWon, 60)
 
   const loser = await member()
   await grantPearls(loser, 200)

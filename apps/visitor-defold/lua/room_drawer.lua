@@ -56,6 +56,13 @@ function M.label(ref)
   return name:sub(1, 1):upper() .. name:sub(2)
 end
 
+-- The Keep it? chip's title. A free finish is still a try-on, but it has no price to show.
+function M.keep_label(price)
+  local p = tonumber(price)
+  if not p or p <= 0 then return "Keep it?" end
+  return ("Keep it? %d"):format(p)
+end
+
 -- The art a tile draws: the real prop picture, a finish swatch, or the floor itself.
 function M.art_for(kind, ref)
   if kind == "floor" or kind == "prop" then return "prop-" .. ref, "room" end

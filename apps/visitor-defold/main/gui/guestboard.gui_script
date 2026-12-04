@@ -250,6 +250,9 @@ local function sync(self)
   local sig = ("%.2f %.2f %.4f"):format(S.css_w, S.css_h, S.css)
   if sig == self.screen_sig then return false end
   self.screen_sig, self.S, self.cs, self.W, self.H = sig, S, S.css, S.css_w, S.css_h
+  -- A sideways phone draws the board at 65% of the page's CSS size: its buttons still need 44 real CSS
+  -- px. Stated in layout units, that is ~68 on an 844x390 phone.
+  self.tap = S.mode == "phone_landscape" and 44 * S.css_h / (S.h / S.page_dpr) or nil
   if Session.hooks then probe(("TM_GB screen %.1fx%.1f css=%.4f"):format(S.css_w, S.css_h, S.css)) end
   return true
 end
@@ -267,7 +270,7 @@ end
 
 local function layout(self)
   local S = self.S
-  self.L = G.layout(self.W, self.H)
+  self.L = G.layout(self.W, self.H, { tap = self.tap })
   -- The root is the frame's top-left, scaled so one local unit is one CSS pixel: the board fills the
   -- frame (its 9:16 stage centred in it) instead of a phone column over the live hall (D2-4).
   gui.set_scale(self.root, vmath.vector3(self.cs, self.cs, 1))

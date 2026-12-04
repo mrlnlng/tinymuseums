@@ -33,15 +33,23 @@ end
 
 local function save_path() return sys.get_save_file("TinyMuseums", "minimap") end
 
+-- The visitor's fold choice: true/false when they have made one, nil when never set (so a sideways
+-- phone can start folded without writing a preference the visitor did not choose).
 local function read_collapsed()
-  if html5 then return html5.run("(function(){try{return localStorage.getItem('" .. KEY .. "')||''}catch(e){return ''}})()") == "1" end
+  if html5 then
+    local v = html5.run("(function(){try{return localStorage.getItem('" .. KEY .. "')||''}catch(e){return ''}})()")
+    if v == "1" then return true end
+    if v == "0" then return false end
+    return nil
+  end
   local ok, t = pcall(sys.load, save_path())
-  return ok and t and t.collapsed == true or false
+  if ok and t then return t.collapsed == true end
+  return nil
 end
 
 local function write_collapsed(on)
   if html5 then
-    html5.run("(function(){try{" .. (on and "localStorage.setItem('" .. KEY .. "','1')" or "localStorage.removeItem('" .. KEY .. "')") .. "}catch(e){}})()")
+    html5.run("(function(){try{localStorage.setItem('" .. KEY .. "','" .. (on and "1" or "0") .. "')}catch(e){}})()")
   else
     pcall(sys.save, save_path(), { collapsed = on })
   end
@@ -130,7 +138,9 @@ local function layout(self)
   screen(self, self.board, 10 - MARGIN, 10 - MARGIN, bw + 2 * MARGIN, bh + 2 * MARGIN)
   local inner = bw - 18 -- .minimap-window: the 1.5 px border plus the 8 px padding on each side
   self.head = { x = 19, y = 13, w = inner, h = 34.83 }
-  self.head_hit = { x = S.left + 19 * cs, y = S.top - (13 + 34.83) * cs, w = inner * cs, h = 34.83 * cs }
+  -- A thumb's 44 px target for the heading, though the art keeps its 34.83 px row.
+  local head_hit = S.mode == "phone_landscape" and 44 or 34.83
+  self.head_hit = { x = S.left + 19 * cs, y = S.top - (13 + head_hit) * cs, w = inner * cs, h = head_hit * cs }
   gui.set_scale(self.title, vmath.vector3(14 * cs / 48, 14 * cs / 48, 1))
   gui.set_scale(self.here, vmath.vector3(9.5 * cs / 32, 9.5 * cs / 32, 1))
   gui.set_position(self.title, vmath.vector3(S.left + 21 * cs, S.top - (17 + 15.39 / 2) * cs, 0))
@@ -172,7 +182,7 @@ local function layout(self)
     Cursor.stops(OWNER, nil, nil)
   else
     local color = self.place == "atelier" and "fbd99a" or "f3d9a4"
-    Cursor.stops(OWNER, 5, { { id = "fold", kind = "button", x = 19, y = 13, w = inner, h = 34.83,
+    Cursor.stops(OWNER, 5, { { id = "fold", kind = "button", x = 19, y = 13, w = inner, h = head_hit,
       ring = { width = 2, offset = 1, color = color } } })
   end
 end
@@ -321,7 +331,11 @@ function init(self)
   self.pin_y = 0
   self.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true"
   self.age = 0
-  self.collapsed = read_collapsed()
+  -- On a sideways phone the expanded map took a third of the width and height (the owner's "the mini
+  -- map is too big"): start folded there. A saved choice always wins.
+  local pref = read_collapsed()
+  self.collapsed = pref
+  if pref == nil then self.collapsed = Screen.live().mode == "phone_landscape" end
   self.place = "hall"
   gui.set_euler(self.fold, vmath.vector3(0, 0, self.collapsed and 90 or 0))
   layout(self)

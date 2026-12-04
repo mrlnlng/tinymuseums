@@ -199,7 +199,9 @@ function M.layout(W, H, o)
     local w = math.min(300, math.max(238, math.floor(W * 0.34)))
     w = math.min(w, W - 220)
     L.panel = { x = W - w - (safe.right or 0), y = 0, w = w, h = H }
-    local top = 8
+    -- A sideways phone keeps the house and gear over the room's top-right corner: the drawer's own
+    -- content starts below them, so the title, save dot and first cards are never under the gear.
+    local top = 8 + (o.top_inset or 0)
     local rail = 64
     -- A thumb's target: 58 was 40.6 CSS px on an 844x390 phone after the panel boost. 64 is 44.8.
     local tabs_w = 64

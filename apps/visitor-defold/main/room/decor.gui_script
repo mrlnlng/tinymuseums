@@ -653,7 +653,7 @@ local drawer_scroll
 layout_drawer = function(self)
   local v = self.view
   if not v then return end
-  local L = Drawer.layout(self.W, self.H, { phone = self.phone, side = self.side, duck = self.duck, safe = self.safe })
+  local L = Drawer.layout(self.W, self.H, { phone = self.phone, side = self.side, duck = self.duck, safe = self.safe, top_inset = self.side_top })
   self.L = L
   self.card_list = drawer_cards(self)
   clear_group(self, "drawer"); clear_group(self, "tabs"); clear_group(self, "cards")
@@ -1477,6 +1477,9 @@ local function set_screen(self)
   -- on the right instead of underneath. screen_scale's phone_landscape is the sideways phone: the
   -- boosted layout is 557-600 tall (not <= 520), so ask the mode too.
   self.side = S.mode == "phone_landscape" or (S.css_w >= 600 and S.css_h <= 520) or (S.phone and S.css_w > S.css_h)
+  -- The house and gear sit over the drawer's top-right corner on a sideways phone; keep their 56 CSS px
+  -- band clear of the drawer's content. 80 layout px is 56 CSS px after the panel boost.
+  self.side_top = S.mode == "phone_landscape" and 80 or 0
   -- One layout px in CSS px: design units scale by k into window pixels, then by page_dpr to CSS.
   local unit_css = S.css * S.k / (S.page_dpr or 1)
   local safe = safe_css()

@@ -69,7 +69,10 @@ function M.note(r, stage_w, length, dpr)
 end
 
 -- W, H: the screen. Returns every screen's rects.
-function M.layout(W, H)
+-- o.tap: the controls' real CSS size in layout units (a sideways phone's board is drawn at 65%, so
+-- 44 CSS px is about 68 layout px). Without it the 390x844 design's sizes are kept.
+function M.layout(W, H, o)
+  o = o or {}
   local sw = math.min(W, 0.5625 * H)
   local sh = sw * 1920 / 1080
   local sx, sy = (W - sw) / 2, (H - sh) / 2
@@ -95,6 +98,17 @@ function M.layout(W, H)
   local aw = 0.1056 * sw
   L.prev = at(0.0194, 0.5307, aw, aw * 65 / 114)
   L.next = at(0.8472, 0.5307, aw, aw * 65 / 114)
+  if o.tap then
+    local function grown(r, w, h)
+      return { x = r.x + (r.w - w) / 2, y = r.y + (r.h - h) / 2, w = w, h = h }
+    end
+    L.add = grown(L.add, math.max(L.add.w, 2.6 * o.tap), o.tap)
+    L.foot = grown(L.foot, math.max(L.foot.w, 2.6 * o.tap), o.tap)
+    L.prev = grown(L.prev, o.tap, o.tap)
+    L.next = grown(L.next, o.tap, o.tap)
+    L.prev.x = math.max(sx + 6, L.prev.x)
+    L.next.x = math.min(sx + sw - 6 - L.next.w, L.next.x)
+  end
   L.pins = M.pins(L.board_whole)
   return L
 end

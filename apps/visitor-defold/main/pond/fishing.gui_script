@@ -358,10 +358,10 @@ local function build(self)
   self.pop = text(self, "body", rgb(0x6d402e))
   self.chest = node(self, "fish", "chest")
 
-  -- The HUD (Hud.tsx): the pearl purse, the chips, the settings gear and the close button.
-  self.pearls = plate(self, CRIMSON, CREAM, PLATE)
-  self.pearls_icon = node(self, "fish", "pearl-ui")
-  self.pearls_count = text(self, "body", INK2, gui.PIVOT_W)
+  -- The HUD (Hud.tsx): the stamp purse, the chips, the settings gear and the close button.
+  self.stamps = plate(self, CRIMSON, CREAM, PLATE)
+  self.stamps_icon = node(self, "fish", "stamp")
+  self.stamps_count = text(self, "body", INK2, gui.PIVOT_W)
   self.chips = {}
   for i = 1, 4 do
     self.chips[i] = { plate = plate(self, INK2, CREAM, PLATE), icon = node(self, "fish", "emoji-fire"), label = text(self, "body", INK2, gui.PIVOT_W) }
@@ -444,7 +444,7 @@ local function build(self)
   for i = 1, 4 do
     self.tiles[i] = { halo = rounded(self, rgb(0x9ccc65, 0.38)), plate = plate(self, rgb(0x9ccc65), rgb(0xffffff)), glyph = node(self, "fish", "emoji-worm"),
       name = text(self, "body", INK2), badge = rounded(self, INK2), badge_text = text(self, "body", rgb(0xffffff)),
-      badge_icon = node(self, "fish", "pearl-ui"), badge_inf = node(self, "fish", "emoji-infinity"), dashes = {} }
+      badge_icon = node(self, "fish", "stamp"), badge_inf = node(self, "fish", "emoji-infinity"), dashes = {} }
     -- .pond-bait-tile.is-empty: the border dashed (straight runs between the rounded corners).
     for k = 1, 28 do self.tiles[i].dashes[k] = node(self) end
   end
@@ -466,7 +466,7 @@ local function build(self)
   self.stake_box = rounded(self, rgb(0xf6eedb))
   self.steps = {}
   for i = 1, 2 do self.steps[i] = { plate = plate(self, rgb(0xb98c54), rgb(0xfffdf7)), label = text(self, "body", rgb(0x6b3f24)) } end
-  self.stake_icon = node(self, "fish", "pearl-ui")
+  self.stake_icon = node(self, "fish", "stamp")
   self.stake_value = text(self, "ui", INK2, gui.PIVOT_W)
   self.stake_word = text(self, "body", INK2, gui.PIVOT_W)
   self.stake_left = text(self, "body", SOFT2, gui.PIVOT_E)
@@ -516,7 +516,7 @@ local function build(self)
   end
   self.pearl_pill_edge = rounded(self, rgb(0xe2d3b4))
   self.pearl_pill = rounded(self, rgb(0xfff8ea))
-  self.pearl = node(self, "fish", "pearl")
+  self.pearl = node(self, "fish", "stamp")
   self.pearl_plus = text(self, "body", rgb(0x4a2c1c), gui.PIVOT_W)
   self.pearl_count = text(self, "ui", rgb(0x4a2c1c), gui.PIVOT_W)
   self.pearl_word = text(self, "body", rgb(0x4a2c1c), gui.PIVOT_W)
@@ -930,7 +930,7 @@ local function layout_water(self)
   end
 end
 
--- The HUD (Hud.tsx): pearls and chips for a member, the gear and the close button for everyone.
+-- The HUD (Hud.tsx): stamps and chips for a member, the gear and the close button for everyone.
 local function chip_specs(self)
   local st = pond(self)
   if not st then return {} end
@@ -957,16 +957,16 @@ local function layout_hud(self)
     widths[i] = 38 + width_of(self, n)
   end
   local st = pond(self)
-  local count = st and tostring(st.pearls) or "..."
-  put_text(self, self.pearls_count, count, 0, 0, 15)
-  local pw = 2.5 + 5 + 18 + 6 + width_of(self, self.pearls_count) + 12 + 2.5
+  local count = st and tostring(st.stamps) or "..."
+  put_text(self, self.stamps_count, count, 0, 0, 15)
+  local pw = 2.5 + 5 + 18 + 6 + width_of(self, self.stamps_count) + 12 + 2.5
   local h = V.hud(self.W, m, pw, widths)
-  for _, n in ipairs(plate_nodes(self.pearls)) do show(n, false) end
-  show(self.pearls_icon, m); show(self.pearls_count, m)
+  for _, n in ipairs(plate_nodes(self.stamps)) do show(n, false) end
+  show(self.stamps_icon, m); show(self.stamps_count, m)
   if m then
-    place_plate(self, self.pearls, h.pearls, 16, 2.5)
-    place(self, self.pearls_icon, { x = h.pearls.x + 7.5, y = h.pearls.y + 7, w = 18, h = 18 })
-    put_text(self, self.pearls_count, count, h.pearls.x + 7.5 + 18 + 6, h.pearls.y + 16, 15)
+    place_plate(self, self.stamps, h.stamps, 16, 2.5)
+    place(self, self.stamps_icon, { x = h.stamps.x + 7.5, y = h.stamps.y + 7, w = 18, h = 18 })
+    put_text(self, self.stamps_count, count, h.stamps.x + 7.5 + 18 + 6, h.stamps.y + 16, 15)
   end
   for i, c in ipairs(self.chips) do
     local spec, r = specs[i], h.chips[i]
@@ -1257,7 +1257,7 @@ local function layout_options(self)
   show(self.options.shadow, true)
   place_plate(self, { edge = self.options.edge, fill = self.options.fill }, c.options, 12, 2)
   local st = pond(self)
-  local pearls = st and st.pearls or nil
+  local stamps = st and st.stamps or nil
   self.boxes.tiles = {}
   for i, row in ipairs(T.BAIT) do
     local t, r = self.tiles[i], c.tiles[i]
@@ -1291,7 +1291,7 @@ local function layout_options(self)
     place_art(self, t.glyph, "emoji-" .. row.id, r.x + r.w / 2, r.y + 6 + 12, 22, 30)
     put_text(self, t.name, row.name, r.x + r.w / 2, r.y + 36 + 6, 12)
     -- The badge: the count, or the pack's price when the bait is out.
-    local afford = pearls ~= nil and pearls >= row.cost
+    local afford = stamps ~= nil and stamps >= row.cost
     local label = count == math.huge and "" or empty and tostring(row.cost) or "x" .. count
     put_text(self, t.badge_text, label, 0, 0, 11)
     local bw = math.max(26, 12 + width_of(self, t.badge_text) + (empty and 13 or 0) + (count == math.huge and 10 or 0))
@@ -1363,7 +1363,7 @@ local function layout_picker(self)
     put_text(self, n.payout, R.format_payout(row.payout), rr.x + rr.w - 10, rr.y + 13, 11)
     put_text(self, n.prob, R.format_percent(row.probability), rr.x + rr.w - 10 - 56, rr.y + 13, 10)
   end
-  local limits = R.wager_limits(st.pearls, st.wageredToday)
+  local limits = R.wager_limits(st.stamps, st.wageredToday)
   local sb = { x = x0, y = y0 + 177, w = r.w - 28, h = 40 }
   place_round(self, self.stake_box, sb, 10); show(self.stake_box, true)
   b.steps = {}
@@ -1385,7 +1385,7 @@ local function layout_picker(self)
   put_text(self, self.stake_left, limits.left_today .. " left today", sb.x + sb.w - 7, sb.y + 20, 9.5)
   local payout = type(st.odds) == "table" and type(st.odds.payouts) == "table" and st.odds.payouts[self.picker_tier] or 0
   local can_lock = limits.max_stake >= R.WAGER_MIN and self.picker_stake >= R.WAGER_MIN and payout > 0
-  local lock_text = limits.max_stake < R.WAGER_MIN and (limits.left_today < R.WAGER_MIN and "Daily cap reached" or "Not enough pearls") or "Lock in " .. self.picker_stake
+  local lock_text = limits.max_stake < R.WAGER_MIN and (limits.left_today < R.WAGER_MIN and "Daily cap reached" or "Not enough stamps") or "Lock in " .. self.picker_stake
   put_text(self, self.lock_label, lock_text, 0, 0, 11)
   put_text(self, self.cancel_label, "Cancel", 0, 0, 11)
   local lw, cw = width_of(self, self.lock_label) + 26, width_of(self, self.cancel_label) + 26
@@ -1539,7 +1539,7 @@ local function layout_card(self)
   local settled = self.settled
   local chain = chain_of(self)
   local can_chain = V.can_chain(v, chain.level, settled)
-  local offer = R.chain_offer(chain.level or 0, chain.pot or 0, v.pearls)
+  local offer = R.chain_offer(chain.level or 0, chain.pot or 0, v.stamps)
   local wager = v.wager
   local y = 17
   local function at(dy) local top = y; y = y + dy; return top end
@@ -1696,11 +1696,11 @@ local function layout_card(self)
   end
   -- The count runs up over 1.1 s, or jumps to the total once the card settles.
   local t = math.min(1, (self.clock - self.reveal_at) / 1.1)
-  local count = settled and v.pearls or math.floor(v.pearls * (1 - (1 - t) ^ 3) + 0.5)
+  local count = settled and v.stamps or math.floor(v.stamps * (1 - (1 - t) ^ 3) + 0.5)
   -- Inspiratiq has no "+": the web falls back to Sniglet for it.
   put_text(self, self.pearl_plus, "+", 0, 0, 26)
   put_text(self, self.pearl_count, tostring(count), 0, 0, 24)
-  put_text(self, self.pearl_word, "pearls", 0, 0, 16)
+  put_text(self, self.pearl_word, "stamps", 0, 0, 16)
   local plus = width_of(self, self.pearl_plus)
   local cwid = plus + width_of(self, self.pearl_count)
   local pw2 = 14 + 18.4 + 6 + cwid + 6 + width_of(self, self.pearl_word) + 14
@@ -1710,7 +1710,7 @@ local function layout_card(self)
   place(self, self.pearl, { x = pr.x + 14, y = pr.y + 14.8, w = 18.4, h = 18.4 })
   put_text(self, self.pearl_plus, "+", pr.x + 14 + 18.4 + 6, pr.y + 23, 26)
   put_text(self, self.pearl_count, tostring(count), pr.x + 14 + 18.4 + 6 + plus, pr.y + 24, 24)
-  put_text(self, self.pearl_word, "pearls", pr.x + 14 + 18.4 + 6 + cwid + 6, pr.y + 25, 16)
+  put_text(self, self.pearl_word, "stamps", pr.x + 14 + 18.4 + 6 + cwid + 6, pr.y + 25, 16)
   local bd = v.breakdown or {}
   -- "How it adds up" opens to the sum on a tap (a <details> on the web).
   if self.breakdown_open then
@@ -1730,7 +1730,7 @@ local function layout_card(self)
     local kk = 0.6 + 0.4 * (1 - (1 - pop) ^ 3)
     place_plate(self, self.wager_burst, { x = r.x + r.w * (1 - kk) / 2, y = r.y + r.h * (1 - kk) / 2, w = r.w * kk, h = r.h * kk }, 14, 2, 6)
     local scale = math.max(1, math.min(2.4, 1 + math.log(math.max(1, wager.won / math.max(1, wager.stake))) / math.log(2)))
-    put_text(self, self.wager_burst_big, "+" .. wager.won .. " pearls!", W / 2, r.y + 7 + 17, math.max(18, math.min(30, 14 * scale)) * kk)
+    put_text(self, self.wager_burst_big, "+" .. wager.won .. " stamps!", W / 2, r.y + 7 + 17, math.max(18, math.min(30, 14 * scale)) * kk)
     put_text(self, self.wager_burst_small, "CALL LANDED", W / 2, r.y + r.h - 7 - 8, 9 * kk)
   end
   if chain_y then
@@ -1753,7 +1753,7 @@ local function layout_card(self)
     put_text(self, self.room_line, "New for your room: " .. (sp and sp.name or v.species) .. " trophy", W / 2, Y(room_y) + 6 + 5 + 7, 10.5)
   end
   if guest_y then
-    put_text(self, self.guest_note, "Guest catch — pearls and trophies are kept for members.", W / 2, Y(guest_y) + 16.2, 12, iw)
+    put_text(self, self.guest_note, "Guest catch — stamps and trophies are kept for members.", W / 2, Y(guest_y) + 16.2, 12, iw)
     gui.set_pivot(self.guest_note, gui.PIVOT_CENTER)
   end
   if actions_y then
@@ -1881,7 +1881,7 @@ local function layout_found(self)
   if f.kind == "special" then
     local c = V.catch_of(f.species, f.variant)
     kicker, art, title, button = "Today’s special fish!", c.id, c.name, "Hooray!"
-    body = ("You landed today’s special. +%d pearls — a new special swims in tomorrow."):format(f.pearls)
+    body = ("You landed today’s special. +%d stamps — a new special swims in tomorrow."):format(f.stamps)
   else
     local k = V.KEEPSAKE[f.keepsake] or V.KEEPSAKE.camera
     kicker, art, title, button = "Something tangled on your line!", k.art, k.name, "Lovely!"
@@ -1889,7 +1889,7 @@ local function layout_found(self)
   end
   local cw = math.min(W - 32, 358)
   local iw = cw - 46
-  local parts = f.kind == "special" and { "You landed today’s special.", { ("+%d pearls"):format(f.pearls) }, "— a new special swims in tomorrow." } or nil
+  local parts = f.kind == "special" and { "You landed today’s special.", { ("+%d stamps"):format(f.stamps) }, "— a new special swims in tomorrow." } or nil
   local text_lines = parts and rich_paragraph(self, self.found_runs, parts, W / 2, nil, 13, iw, 16) or lines_of(self, self.found_text, body, 13, iw)
   local h = 3 + 22 + 15 + 3 + 116 + 10 + 24 + 8 + 16 * text_lines + 8 + 44 + 22 + 3
   local r = { x = (W - cw) / 2, y = (self.H - h) / 2, w = cw, h = h }
@@ -1970,7 +1970,7 @@ local function reveal(self, view, found)
     if view.treasure then play("pond-treasure") elseif view.variant ~= "normal" then play("pond-coin") end
   end)
   msg.post("bootstrap:/quests#quests", "quest", { kind = "finish-minigame" }) -- FishingView: a fish revealed
-  probe(("TM_FISH reveal %s %s %.1f %d%s"):format(view.species, view.variant, view.size_cm, view.pearls, view.guest and " guest" or ""))
+  probe(("TM_FISH reveal %s %s %.1f %d%s"):format(view.species, view.variant, view.size_cm, view.stamps, view.guest and " guest" or ""))
 end
 
 local function decode(body) return PondNet.decode(body) end
@@ -1988,7 +1988,7 @@ end
 -- A server catch (reel or scoop) and the cards after it.
 local function found_after(self, reply, k)
   local out = {}
-  if type(reply.special) == "table" then out[#out + 1] = { kind = "special", species = k.species, variant = k.variant, pearls = reply.special.pearls or 0 } end
+  if type(reply.special) == "table" then out[#out + 1] = { kind = "special", species = k.species, variant = k.variant, stamps = reply.special.stamps or 0 } end
   if type(reply.keepsake) == "string" then
     out[#out + 1] = { kind = "keepsake", keepsake = reply.keepsake }
     msg.post("bootstrap:/economy#economy", "refresh")
@@ -2070,7 +2070,7 @@ local function finish_reel(self, final, landed)
   local key = roll.species .. ":" .. roll.variant
   local best = self.guest_best[roll.species] or 0
   local view = { id = "guest-" .. self.serial, species = roll.species, tier = roll.tier, variant = roll.variant, size_cm = roll.size_cm,
-    trophy = roll.trophy, pearls = roll.pearls, breakdown = roll.breakdown, is_new_species = not self.guest_species[roll.species],
+    trophy = roll.trophy, stamps = roll.stamps, breakdown = roll.breakdown, is_new_species = not self.guest_species[roll.species],
     is_new_variant = not self.guest_variants[key], personal_best = roll.size_cm > best,
     treasure = final.reel and final.reel.treasure_grabbed and roll.treasure and T.guest_treasure() or nil, guest = true }
   self.guest_species[roll.species], self.guest_variants[key] = true, true
@@ -2191,7 +2191,7 @@ local function buy_bait(self, id)
     local reply = r.outcome == "ok" and decode(r.body) or nil
     if type(reply) ~= "table" or type(reply.state) ~= "table" then
       play("error")
-      notify(self, error_of(r) == "insufficient" and "Not enough pearls for that pack." or "That pack could not be bought just now.")
+      notify(self, error_of(r) == "insufficient" and "Not enough stamps for that pack." or "That pack could not be bought just now.")
       probe("TM_FISH buy_failed " .. error_of(r))
       return
     end
@@ -2374,7 +2374,7 @@ local function open_picker(self)
   self.settings_open, self.pouch_open = false, false
   self.picker_open = true
   self.picker_tier = self.locked_wager and self.locked_wager.tier or "common"
-  self.picker_stake = R.clamp_stake(self.locked_wager and self.locked_wager.stake or 20, st.pearls, st.wageredToday)
+  self.picker_stake = R.clamp_stake(self.locked_wager and self.locked_wager.stake or 2, st.stamps, st.wageredToday)
   play("open")
   probe("TM_FISH picker")
 end
@@ -2406,7 +2406,7 @@ local function tap_ui(self, x, y)
         local st = pond(self) or {}
         play("select")
         self.picker_tier = row.tier
-        if self.picker_stake < 5 then self.picker_stake = R.clamp_stake(20, st.pearls, st.wageredToday) end
+        if self.picker_stake < R.WAGER_MIN then self.picker_stake = R.clamp_stake(2, st.stamps, st.wageredToday) end
         return true
       end
     end
@@ -2414,7 +2414,7 @@ local function tap_ui(self, x, y)
       if inside(sr, x, y) then
         local st = pond(self) or {}
         play("select")
-        self.picker_stake = R.step_stake(self.picker_stake, i == 1 and -1 or 1, st.pearls, st.wageredToday)
+        self.picker_stake = R.step_stake(self.picker_stake, i == 1 and -1 or 1, st.stamps, st.wageredToday)
         return true
       end
     end

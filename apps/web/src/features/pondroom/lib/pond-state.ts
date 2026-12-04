@@ -3,7 +3,7 @@ import { fetchPondState, type PondStateView } from './pond-api'
 
 /**
  * The pond's own little store, in the same subscribe/refresh shape as the economy store.
- * Panels and the room HUD read the same pearls, and the fishing view can adopt it later.
+ * Panels and the room HUD read the same stamp wallet, and the fishing view can adopt it later.
  */
 
 export interface PondStateSnapshot {

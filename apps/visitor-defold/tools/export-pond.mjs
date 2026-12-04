@@ -313,7 +313,7 @@ atlas('pond_props.atlas', ['edge-right', 'edge-left', 'ground-fill', 'forest-doo
 atlas('pond_fish.atlas', ['fish-pond-sign', 'fish-score-sign', 'fish-bucket', 'fish-float', 'fish-float-hook', 'fish-rod',
   'fish-fishing-hat', 'fish-splash', 'fish-net', 'species-star-snapper', 'species-crab', 'species-puffer', 'species-blobfish',
   ...catches.map((c) => `catch-${c}`), 'white', 'round', 'disc', 'icon-rod', 'pearl', 'rays', 'icon-tool', 'icon-album', 'icon-camera', 'icon-close', 'ring',
-  ...Object.keys(EMOJI).map((e) => `emoji-${e}`), 'icon-gear', 'icon-target', 'icon-rod-disc', 'icon-close-disc', 'pearl-ui', 'fish-shadow', 'reel-fish', 'reel-goal',
+  ...Object.keys(EMOJI).map((e) => `emoji-${e}`), 'icon-gear', 'icon-target', 'icon-rod-disc', 'icon-close-disc', 'pearl-ui', 'stamp', 'fish-shadow', 'reel-fish', 'reel-goal',
   'check', 'bubble', 'scoop-spot', 'chest', 'reveal-dim', 'focus', 'medal-gold', 'medal-silver', 'medal-bronze', 'medal-plain', 'free-pill', 'stripes-gold', 'stripes-danger', 'bar-bounty'])
 
 // The room's panels (pondroom PondPanels.tsx and its panels): the rules board, the three cards' painted chrome

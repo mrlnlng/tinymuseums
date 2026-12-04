@@ -103,7 +103,6 @@ async function applyClaim(
     return { granted: 0, balance, capped: false, already: true }
   }
 
-  if (claim.source === 'exchange') return { error: 'invalid' }
   if (claim.source === 'art' && !(await pieceIsPublished(client, claim.claimKey.slice(4)))) {
     return { error: 'invalid' }
   }

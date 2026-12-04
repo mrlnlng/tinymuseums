@@ -14,7 +14,7 @@ import {
   issuePondTicket,
   pondBountiesFor,
   pondBountyProgress,
-  pondCatchPearls,
+  pondCatchStamps,
   pondChainPayout,
   pondMoon,
   pondNetSpeciesFor,
@@ -34,7 +34,7 @@ import {
   pondKeepsakeFor,
   type PondKeepsake,
   pondSpecialFor,
-  POND_SPECIAL_PEARLS,
+  POND_SPECIAL_STAMPS,
   pondVariantFor,
   pondVariantOdds,
   readPondTicket,
@@ -48,12 +48,11 @@ import {
   type PondVariant,
   type PondWager,
 } from '../economy/pond.ts'
-import { EXCHANGE_DAILY_STAMPS, validateClaim } from '../economy/rules.ts'
+import { SOURCES } from '../economy/rules.ts'
 import { hit } from '../infra/rate-limit.ts'
 import { transaction } from '../infra/db.ts'
 
 export interface PondState {
-  pearls: number
   streak: number
   pity: number
   lucky: number
@@ -67,7 +66,8 @@ export interface PondState {
 }
 
 export interface PondStateView {
-  pearls: number
+  /** The member's museum stamp balance, the same wallet the rest of the app uses. */
+  stamps: number
   bait: Record<string, number>
   streak: number
   chain: { level: number; pot: number }
@@ -80,7 +80,6 @@ export interface PondStateView {
 }
 
 interface PondStateRow {
-  pearls: number
   streak: number
   pity: number
   lucky: number
@@ -103,9 +102,87 @@ function utcDay(now: Date): string {
   return now.toISOString().slice(0, 10)
 }
 
+type PondEarnSource = 'pondCatch' | 'pondTreasure' | 'pondBounty' | 'pondSpecial'
+
+const POND_SOURCE_CAP: Record<PondEarnSource, number> = {
+  pondCatch: SOURCES.pondCatch.cap,
+  pondTreasure: SOURCES.pondTreasure.cap,
+  pondBounty: SOURCES.pondBounty.cap,
+  pondSpecial: SOURCES.pondSpecial.cap,
+}
+
+async function walletBalance(client: PoolClient, memberId: string): Promise<number> {
+  await client.query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
+  const { rows } = await client.query<{ balance: number }>(
+    `select balance from wallets where member_id = $1`,
+    [memberId],
+  )
+  return rows[0]?.balance ?? 0
+}
+
+async function lockWalletBalance(client: PoolClient, memberId: string): Promise<number> {
+  await client.query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
+  const { rows } = await client.query<{ balance: number }>(
+    `select balance from wallets where member_id = $1 for update`,
+    [memberId],
+  )
+  return rows[0]?.balance ?? 0
+}
+
+async function addStamps(client: PoolClient, memberId: string, amount: number): Promise<number> {
+  if (amount <= 0) return walletBalance(client, memberId)
+  const { rows } = await client.query<{ balance: number }>(
+    `update wallets set balance = balance + $2 where member_id = $1 returning balance`,
+    [memberId, amount],
+  )
+  return rows[0]?.balance ?? 0
+}
+
+async function spendStamps(client: PoolClient, memberId: string, amount: number): Promise<boolean> {
+  if (amount <= 0) return true
+  const { rows } = await client.query(
+    `update wallets set balance = balance - $2 where member_id = $1 and balance >= $2 returning balance`,
+    [memberId, amount],
+  )
+  return rows.length > 0
+}
+
+/**
+ * Credits a pond reward into the shared wallet and records it in coin_claims, the same ledger the
+ * rest of the economy uses. Each source has a daily ceiling following the game/note pattern.
+ */
+async function creditPond(
+  client: PoolClient,
+  memberId: string,
+  source: PondEarnSource,
+  claimKey: string,
+  day: string,
+  amount: number,
+): Promise<number> {
+  if (!Number.isFinite(amount) || amount <= 0) return 0
+  const used = await client.query<{ total: number }>(
+    `select coalesce(sum(amount), 0)::int as total
+       from coin_claims
+      where member_id = $1 and source = $2 and day = $3`,
+    [memberId, source, day],
+  )
+  const remaining = Math.max(0, POND_SOURCE_CAP[source] - used.rows[0].total)
+  const granted = Math.min(Math.floor(amount), remaining)
+  if (granted <= 0) return 0
+  const inserted = await client.query(
+    `insert into coin_claims (member_id, claim_key, source, day, amount)
+     values ($1, $2, $3, $4, $5)
+     on conflict do nothing
+     returning claim_key`,
+    [memberId, claimKey, source, day, granted],
+  )
+  if (inserted.rows.length === 0) return 0
+  await addStamps(client, memberId, granted)
+  return granted
+}
+
 function stateOf(row: PondStateRow): PondState {
   return {
-    pearls: row.pearls,
     streak: row.streak,
     pity: row.pity,
     lucky: row.lucky,
@@ -122,7 +199,7 @@ function stateOf(row: PondStateRow): PondState {
 async function readPondState(client: PoolClient, memberId: string): Promise<PondState> {
   await client.query(`insert into pond_state (member_id) values ($1) on conflict do nothing`, [memberId])
   const { rows } = await client.query<PondStateRow>(
-    `select pearls, streak, pity, lucky, chain_level, chain_pot, chain_catch,
+    `select streak, pity, lucky, chain_level, chain_pot, chain_catch,
             wagered_day::text as wagered_day, wagered_today, owns_net, last_scoop_at
        from pond_state where member_id = $1`,
     [memberId],
@@ -133,7 +210,7 @@ async function readPondState(client: PoolClient, memberId: string): Promise<Pond
 async function lockPondState(client: PoolClient, memberId: string): Promise<PondState> {
   await client.query(`insert into pond_state (member_id) values ($1) on conflict do nothing`, [memberId])
   const { rows } = await client.query<PondStateRow>(
-    `select pearls, streak, pity, lucky, chain_level, chain_pot, chain_catch,
+    `select streak, pity, lucky, chain_level, chain_pot, chain_catch,
             wagered_day::text as wagered_day, wagered_today, owns_net, last_scoop_at
        from pond_state where member_id = $1 for update`,
     [memberId],
@@ -144,14 +221,13 @@ async function lockPondState(client: PoolClient, memberId: string): Promise<Pond
 async function savePondState(client: PoolClient, memberId: string, state: PondState): Promise<void> {
   await client.query(
     `update pond_state
-        set pearls = $2, streak = $3, pity = $4, lucky = $5,
-            chain_level = $6, chain_pot = $7, chain_catch = $8,
-            wagered_day = $9, wagered_today = $10, owns_net = $11, last_scoop_at = $12,
+        set streak = $2, pity = $3, lucky = $4,
+            chain_level = $5, chain_pot = $6, chain_catch = $7,
+            wagered_day = $8, wagered_today = $9, owns_net = $10, last_scoop_at = $11,
             updated_at = now()
       where member_id = $1`,
     [
       memberId,
-      state.pearls,
       state.streak,
       state.pity,
       state.lucky,
@@ -187,7 +263,7 @@ async function stateView(
   const chainLevel = options.chain ? Math.max(1, state.chainLevel) : 0
   const wageredToday = state.wageredDay === utcDay(now) ? state.wageredToday : 0
   return {
-    pearls: state.pearls,
+    stamps: await walletBalance(client, memberId),
     bait: await baitOf(client, memberId),
     streak: state.streak,
     chain: { level: state.chainLevel, pot: state.chainPot },
@@ -218,15 +294,16 @@ export async function buyPondBait(memberId: string, baitId: string): Promise<Pon
   const { pack, cost } = POND_BAIT_COST[baitId]
   return transaction(async (client) => {
     const state = await lockPondState(client, memberId)
-    if (state.pearls < cost) return { error: 'insufficient' }
+    const balance = await lockWalletBalance(client, memberId)
+    if (balance < cost) return { error: 'insufficient' }
+    await spendStamps(client, memberId, cost)
     await client.query(
       `insert into wallet_bait (member_id, bait_id, count) values ($1, $2, $3)
        on conflict (member_id, bait_id) do update set count = wallet_bait.count + excluded.count`,
       [memberId, baitId, pack],
     )
-    const next = { ...state, pearls: state.pearls - cost }
-    await savePondState(client, memberId, next)
-    return { state: await stateView(client, memberId, next, new Date()) }
+    await savePondState(client, memberId, state)
+    return { state: await stateView(client, memberId, state, new Date()) }
   })
 }
 
@@ -235,9 +312,11 @@ export type PondNetResult = { state: PondStateView } | { error: 'insufficient' |
 export async function buyPondNet(memberId: string): Promise<PondNetResult> {
   return transaction(async (client) => {
     const state = await lockPondState(client, memberId)
+    const balance = await lockWalletBalance(client, memberId)
     if (state.ownsNet) return { error: 'owned' as const }
-    if (state.pearls < POND_NET_COST) return { error: 'insufficient' as const }
-    const next = { ...state, pearls: state.pearls - POND_NET_COST, ownsNet: true }
+    if (balance < POND_NET_COST) return { error: 'insufficient' as const }
+    await spendStamps(client, memberId, POND_NET_COST)
+    const next = { ...state, ownsNet: true }
     await savePondState(client, memberId, next)
     return { state: await stateView(client, memberId, next, new Date()) }
   })
@@ -296,13 +375,14 @@ export async function castPond(
 
   return transaction(async (client) => {
     const state = await lockPondState(client, memberId)
+    const balance = await lockWalletBalance(client, memberId)
     const day = utcDay(now)
     const wagered = state.wageredDay === day ? state.wageredToday : 0
 
     if (chain && state.chainLevel <= 0) return { error: 'no_chain' as const }
     if (wanted) {
       if (wagered + wanted.stake > POND_WAGER_DAILY_CAP) return { error: 'wager_cap' as const }
-      if (state.pearls < wanted.stake) return { error: 'insufficient' as const }
+      if (balance < wanted.stake) return { error: 'insufficient' as const }
     }
 
     const config = { bait, chainLevel: chain ? state.chainLevel : 0, pity: state.pity }
@@ -326,9 +406,9 @@ export async function castPond(
       ? { ...wanted, multiplier: odds.payouts[wanted.tier] }
       : null
 
+    if (wanted) await spendStamps(client, memberId, wanted.stake)
     const next: PondState = {
       ...state,
-      pearls: state.pearls - (wanted?.stake ?? 0),
       pity: fish.tier === 'legendary' ? state.pity : state.pity + 1,
       lucky: lucky ? state.lucky - 1 : state.lucky,
       wageredDay: day,
@@ -370,7 +450,7 @@ export interface PondCatch {
   variant: PondVariant
   sizeCm: number
   trophy: boolean
-  pearls: number
+  stamps: number
   breakdown: { base: number; size: number; variant: number; streak: number }
   isNewSpecies: boolean
   isNewVariant: boolean
@@ -381,8 +461,8 @@ export type PondReelResult =
   | {
       catch: PondCatch
       treasure: PondTreasure | null
-      /** Pearls for landing today's special fish, the first time today. */
-      special: { pearls: number } | null
+      /** Stamps for landing today's special fish, the first time today. */
+      special: { stamps: number } | null
       /** A gadget handed over by this catch, the first time it is landed. */
       keepsake: PondKeepsake | null
       wagerWon: number | null
@@ -405,7 +485,7 @@ interface LandedCatchInput {
   species: PondSpecies
   variant: PondVariant
   size: { sizeCm: number; trophy: boolean }
-  pearls: number
+  stamps: number
   breakdown: PondCatch['breakdown']
   odds: number
   score: number
@@ -413,7 +493,7 @@ interface LandedCatchInput {
 
 interface LandedCatchResult {
   catch: PondCatch
-  special: { pearls: number } | null
+  special: { stamps: number } | null
   keepsake: PondKeepsake | null
   trophyCollected: boolean
 }
@@ -449,7 +529,7 @@ async function recordLandedCatch(
       species.tier,
       variant,
       size.sizeCm,
-      caught.pearls,
+      caught.stamps,
       caught.odds,
       isoWeek(now),
       now,
@@ -481,13 +561,13 @@ async function recordLandedCatch(
   }
 
   const today = pondSpecialFor(utcDay(now))
-  let specialPearls = 0
+  let specialStamps = 0
   if (today.species === species.id && today.variant === variant) {
     const won = await client.query(
       `insert into pond_special_claims (member_id, day) values ($1, $2) on conflict do nothing returning day`,
       [memberId, utcDay(now)],
     )
-    if (won.rows.length > 0) specialPearls = POND_SPECIAL_PEARLS
+    if (won.rows.length > 0) specialStamps = POND_SPECIAL_STAMPS
   }
 
   return {
@@ -498,13 +578,13 @@ async function recordLandedCatch(
       variant,
       sizeCm: size.sizeCm,
       trophy: size.trophy,
-      pearls: caught.pearls,
+      stamps: caught.stamps,
       breakdown: caught.breakdown,
       isNewSpecies,
       isNewVariant,
       personalBest,
     },
-    special: specialPearls > 0 ? { pearls: specialPearls } : null,
+    special: specialStamps > 0 ? { stamps: specialStamps } : null,
     keepsake,
     trophyCollected: collected.rows.length > 0,
   }
@@ -532,6 +612,7 @@ export async function reelPond(
 
   return transaction(async (client) => {
     const state = await lockPondState(client, memberId)
+    await lockWalletBalance(client, memberId)
     const species = pondSpeciesById(check.species)
 
     if (!landed) {
@@ -551,8 +632,8 @@ export async function reelPond(
     const size = pondSizeFor(pondRoll(secret, 'size', check.nonce), species.id, perfectCast)
     const variant = pondVariantFor(pondRoll(secret, 'variant', check.nonce), check.lucky, moon === 'full')
     const streak = state.streak + 1
-    const { pearls: catchPearls, breakdown } = pondCatchPearls(species.id, size.sizeCm, variant, streak)
-    const { pearls: score } = pondCatchPearls(species.id, size.sizeCm, variant, 1)
+    const { stamps: catchStamps, breakdown } = pondCatchStamps(species.id, size.sizeCm, variant, streak)
+    const { stamps: score } = pondCatchStamps(species.id, size.sizeCm, variant, 1)
 
     const castPity =
       species.tier === 'legendary' ? state.pity : Math.max(0, state.pity - 1)
@@ -571,14 +652,14 @@ export async function reelPond(
     const chainPaid = check.chainLevel > 0 ? pondChainPayout(check.chainPot, check.chainLevel) : null
 
     let treasure: PondTreasure | null = null
-    let treasurePearls = 0
+    let treasureStamps = 0
     let lucky = state.lucky
     if (check.treasure && treasureGrabbed) {
       treasure = pondTreasureLoot(
         pondRoll(secret, 'loot', check.nonce),
         pondRoll(secret, 'loot-detail', check.nonce),
       )
-      if (treasure.kind === 'pearls') treasurePearls = treasure.pearls
+      if (treasure.kind === 'stamps') treasureStamps = treasure.stamps
       else if (treasure.kind === 'bait') await addBait(client, memberId, treasure.bait, treasure.count)
       else if (treasure.kind === 'charm') lucky = treasure.casts
     }
@@ -590,7 +671,7 @@ export async function reelPond(
         species,
         variant,
         size,
-        pearls: catchPearls,
+        stamps: catchStamps,
         breakdown,
         odds: speciesOdds * variantOdds,
         score,
@@ -598,15 +679,19 @@ export async function reelPond(
       now,
     )
 
+    const day = utcDay(now)
+    await creditPond(client, memberId, 'pondCatch', `pond-catch:${recorded.catch.id}`, day, recorded.catch.stamps)
+    if (treasureStamps > 0) {
+      await creditPond(client, memberId, 'pondTreasure', `pond-treasure:${check.nonce}`, day, treasureStamps)
+    }
+    if (recorded.special) {
+      await creditPond(client, memberId, 'pondSpecial', `pond-special:${day}`, day, recorded.special.stamps)
+    }
+    // A won wager returns the stake plus the fishmonger's cut; the chain returns its pot.
+    await addStamps(client, memberId, (wagerWon ?? 0) + (chainPaid ?? 0))
+
     const next: PondState = {
       ...state,
-      pearls:
-        state.pearls +
-        catchPearls +
-        (wagerWon ?? 0) +
-        (chainPaid ?? 0) +
-        treasurePearls +
-        (recorded.special?.pearls ?? 0),
       streak,
       pity: species.tier === 'legendary' ? 0 : state.pity,
       lucky,
@@ -635,7 +720,7 @@ export type PondScoopResult =
   | {
       catch: PondCatch
       treasure: null
-      special: { pearls: number } | null
+      special: { stamps: number } | null
       keepsake: PondKeepsake | null
       wagerWon: null
       chainPaid: null
@@ -651,6 +736,7 @@ export async function scoopPond(
 ): Promise<PondScoopResult> {
   return transaction(async (client) => {
     const state = await lockPondState(client, memberId)
+    await lockWalletBalance(client, memberId)
     if (!state.ownsNet) return { error: 'no_net' as const }
     if (state.lastScoopAt !== null && now.getTime() - state.lastScoopAt.getTime() < POND_SCOOP_GAP_MS) {
       return { error: 'too_soon' as const }
@@ -661,8 +747,8 @@ export async function scoopPond(
     const variant = 'normal' as const
     const size = pondSizeFor(pondRoll(secret, 'size', nonce), species.id)
     const streak = state.streak + 1
-    const { pearls: catchPearls, breakdown } = pondCatchPearls(species.id, size.sizeCm, variant, streak)
-    const { pearls: score } = pondCatchPearls(species.id, size.sizeCm, variant, 1)
+    const { stamps: catchStamps, breakdown } = pondCatchStamps(species.id, size.sizeCm, variant, streak)
+    const { stamps: score } = pondCatchStamps(species.id, size.sizeCm, variant, 1)
 
     const recorded = await recordLandedCatch(
       client,
@@ -671,7 +757,7 @@ export async function scoopPond(
         species,
         variant,
         size,
-        pearls: catchPearls,
+        stamps: catchStamps,
         breakdown,
         odds: pondNetSpeciesProbability(species.id),
         score,
@@ -679,10 +765,15 @@ export async function scoopPond(
       now,
     )
 
+    const day = utcDay(now)
+    await creditPond(client, memberId, 'pondCatch', `pond-catch:${recorded.catch.id}`, day, recorded.catch.stamps)
+    if (recorded.special) {
+      await creditPond(client, memberId, 'pondSpecial', `pond-special:${day}`, day, recorded.special.stamps)
+    }
+
     // Scooping leaves pity, lucky and the chain alone; it is a small catch, not a cast.
     const next: PondState = {
       ...state,
-      pearls: state.pearls + catchPearls + (recorded.special?.pearls ?? 0),
       streak,
       lastScoopAt: now,
     }
@@ -713,8 +804,8 @@ export async function chainPondBait(
     const state = await lockPondState(client, memberId)
     if (state.chainLevel >= POND_CHAIN_MAX) return { error: 'not_chainable' as const }
 
-    const { rows } = await client.query<{ id: string; tier: string; pearls: number; chained: boolean }>(
-      `select id, tier, pearls, chained
+    const { rows } = await client.query<{ id: string; tier: string; stamps: number; chained: boolean }>(
+      `select id, tier, pearls as stamps, chained
          from pond_catches where member_id = $1
         order by at desc, id desc
         limit 1`,
@@ -728,78 +819,13 @@ export async function chainPondBait(
     const next: PondState = {
       ...state,
       chainLevel: state.chainLevel + 1,
-      chainPot: state.chainPot + last.pearls,
+      chainPot: state.chainPot + last.stamps,
       chainCatch: catchId,
     }
     await savePondState(client, memberId, next)
     return { state: await stateView(client, memberId, next, now) }
   })
 }
-
-export type PondExchangeResult =
-  | { state: PondStateView; balance: number; granted: number; capped: boolean }
-  | { error: 'invalid' | 'insufficient' }
-
-export async function exchangePearls(
-  memberId: string,
-  request: unknown,
-  now = new Date(),
-  tzOffset = 0,
-): Promise<PondExchangeResult> {
-  const body = isRecord(request) ? request : {}
-  const parsed = validateClaim(
-    { ...body, source: 'exchange', claimId: pondNonce(), tzOffsetMinutes: tzOffset },
-    now,
-  )
-  if (!parsed || parsed.source !== 'exchange') return { error: 'invalid' }
-  const requested = parsed.requested
-  const day = parsed.day ?? utcDay(now)
-
-  return transaction(async (client) => {
-    const state = await lockPondState(client, memberId)
-    await client.query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
-    const wallet = await client.query<{ balance: number }>(
-      `select balance from wallets where member_id = $1 for update`,
-      [memberId],
-    )
-    let balance = wallet.rows[0]?.balance ?? 0
-    if (state.pearls < requested * 10) return { error: 'insufficient' as const }
-
-    const used = await client.query<{ total: number }>(
-      `select coalesce(sum(amount), 0)::int as total
-         from coin_claims
-        where member_id = $1 and source = 'exchange' and day = $2`,
-      [memberId, day],
-    )
-    const remaining = Math.max(0, EXCHANGE_DAILY_STAMPS - used.rows[0].total)
-    if (remaining <= 0) {
-      return { state: await stateView(client, memberId, state, now), balance, granted: 0, capped: true }
-    }
-
-    const granted = Math.min(requested, remaining)
-    await client.query(
-      `insert into coin_claims (member_id, claim_key, source, day, amount)
-       values ($1, $2, 'exchange', $3, $4)`,
-      [memberId, parsed.claimKey, day, granted],
-    )
-    const updated = await client.query<{ balance: number }>(
-      `update wallets set balance = balance + $2 where member_id = $1 returning balance`,
-      [memberId, granted],
-    )
-    balance = updated.rows[0].balance
-
-    const next = { ...state, pearls: state.pearls - granted * 10 }
-    await savePondState(client, memberId, next)
-    return {
-      state: await stateView(client, memberId, next, now),
-      balance,
-      granted,
-      capped: granted < requested,
-    }
-  })
-}
-
-
 
 export interface PondBountyView {
   id: string
@@ -826,7 +852,7 @@ interface BountyCatchRow {
   variant: string
   size_cm: number
   trophy: boolean
-  pearls: number
+  stamps: number
 }
 
 async function bountyCatches(
@@ -837,7 +863,7 @@ async function bountyCatches(
   const start = new Date(`${day}T00:00:00.000Z`)
   const end = new Date(start.getTime() + 86_400_000)
   const { rows } = await client.query<BountyCatchRow>(
-    `select species, tier, variant, size_cm, trophy, pearls
+    `select species, tier, variant, size_cm, trophy, pearls as stamps
        from pond_catches
       where member_id = $1 and at >= $2 and at < $3`,
     [memberId, start, end],
@@ -848,7 +874,7 @@ async function bountyCatches(
     variant: row.variant as PondVariant,
     sizeCm: row.size_cm,
     trophy: row.trophy,
-    pearls: row.pearls,
+    stamps: row.stamps,
   }))
 }
 
@@ -896,6 +922,7 @@ export async function claimPondBounty(
   if (typeof bountyId !== 'string') return { error: 'invalid' }
   return transaction(async (client) => {
     const state = await lockPondState(client, memberId)
+    await lockWalletBalance(client, memberId)
     const day = utcDay(now)
     const bounty = pondBountiesFor(day).find((entry) => entry.id === bountyId)
     if (!bounty) return { error: 'invalid' as const }
@@ -914,10 +941,16 @@ export async function claimPondBounty(
     )
     if (inserted.rows.length === 0) return { error: 'already_claimed' as const }
 
-    const next = { ...state, pearls: state.pearls + bounty.reward }
-    await savePondState(client, memberId, next)
+    await creditPond(
+      client,
+      memberId,
+      'pondBounty',
+      `pond-bounty:${day}:${bounty.id}`,
+      day,
+      bounty.reward,
+    )
     return {
-      state: await stateView(client, memberId, next, now),
+      state: await stateView(client, memberId, state, now),
       bounties: await bountyViews(client, memberId, now),
     }
   })

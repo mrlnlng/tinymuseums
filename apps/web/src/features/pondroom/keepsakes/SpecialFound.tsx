@@ -9,12 +9,12 @@ import { catchArt, journalCatch } from '../lib/journal'
 export default function SpecialFound({
   species,
   variant,
-  pearls,
+  stamps,
   onClose,
 }: {
   species: string
   variant: string
-  pearls: number
+  stamps: number
   onClose(): void
 }) {
   const ref = useModalFocus()
@@ -39,7 +39,7 @@ export default function SpecialFound({
         <img src={catchArt(item)} alt="" />
         <h2 id="pond-special-found-title">{item.name}</h2>
         <p>
-          You landed today’s special. <strong>+{pearls} pearls</strong> — a new special swims in tomorrow.
+          You landed today’s special. <strong>+{stamps} {stamps === 1 ? 'stamp' : 'stamps'}</strong> — a new special swims in tomorrow.
         </p>
         <button type="button" className="pond-keepsake-button" onClick={close}>
           Hooray!

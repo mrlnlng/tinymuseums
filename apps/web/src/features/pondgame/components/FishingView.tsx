@@ -86,11 +86,11 @@ const LOST: Record<Exclude<LostReason, null>, Toast> = {
 
 const CAST_ERRORS: Record<string, string> = {
   no_bait: 'You’re out of that bait.',
-  insufficient: 'Not enough pearls for that.',
+  insufficient: 'Not enough stamps for that.',
   wager_cap: 'That wager is over today’s cap.',
   no_chain: 'There is no live-bait chain to use.',
   invalid_bait: 'That bait is not available.',
-  signed_out: 'Sign in again to fish with pond pearls.',
+  signed_out: 'Sign in again to fish with museum stamps.',
   offline: 'The pond could not be reached.',
 }
 
@@ -151,7 +151,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
     if (reveal) reportQuestEvent('finish-minigame')
   }, [reveal])
   // Cards that follow the catch card: today's special, then any keepsake.
-  type Found = { kind: 'special'; species: string; variant: string; pearls: number } | { kind: 'keepsake'; keepsake: KeepsakeId }
+  type Found = { kind: 'special'; species: string; variant: string; stamps: number } | { kind: 'keepsake'; keepsake: KeepsakeId }
   const [found, setFound] = useState<Found[]>([])
   const pendingFoundRef = useRef<Found[]>([])
   const [buying, setBuying] = useState<BaitId | null>(null)
@@ -369,7 +369,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
       if (!result.ok) {
         play('error')
         showToast(
-          result.error === 'insufficient' ? 'Not enough pearls for that pack.' : 'That pack could not be bought just now.',
+          result.error === 'insufficient' ? 'Not enough stamps for that pack.' : 'That pack could not be bought just now.',
         )
         return
       }
@@ -443,7 +443,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
           variant: caught.variant,
           sizeCm: caught.sizeCm,
           trophy: caught.trophy,
-          pearls: caught.pearls,
+          stamps: caught.stamps,
           breakdown: caught.breakdown,
           isNewSpecies: caught.isNewSpecies,
           isNewVariant: caught.isNewVariant,
@@ -458,7 +458,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
         commit({ ...stateRef.current, phase: 'reveal' })
         setReveal(view)
         const pending: Found[] = []
-        if (reply.special) pending.push({ kind: 'special', species: caught.species, variant: caught.variant, pearls: reply.special.pearls })
+        if (reply.special) pending.push({ kind: 'special', species: caught.species, variant: caught.variant, stamps: reply.special.stamps })
         if (reply.keepsake) {
           pending.push({ kind: 'keepsake', keepsake: reply.keepsake })
           void refreshWalletNow()
@@ -567,7 +567,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
             variant: caught.variant,
             sizeCm: caught.sizeCm,
             trophy: caught.trophy,
-            pearls: caught.pearls,
+            stamps: caught.stamps,
             breakdown: caught.breakdown,
             isNewSpecies: caught.isNewSpecies,
             isNewVariant: caught.isNewVariant,
@@ -587,7 +587,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
           commit({ ...stateRef.current, phase: 'reveal' })
           setReveal(view)
           const pending: Found[] = []
-          if (reply.special) pending.push({ kind: 'special', species: caught.species, variant: caught.variant, pearls: reply.special.pearls })
+          if (reply.special) pending.push({ kind: 'special', species: caught.species, variant: caught.variant, stamps: reply.special.stamps })
           if (reply.keepsake) {
             pending.push({ kind: 'keepsake', keepsake: reply.keepsake })
             void refreshWalletNow()
@@ -620,7 +620,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
         variant: roll.variant,
         sizeCm: roll.sizeCm,
         trophy: roll.trophy,
-        pearls: roll.pearls,
+        stamps: roll.stamps,
         breakdown: roll.breakdown,
         isNewSpecies,
         isNewVariant,
@@ -1024,7 +1024,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
       return { label: 'Scoop', sub: 'When a shadow passes' }
     }
     if (phase === 'idle') {
-      if (mustBuy) return { label: `Buy ${selected.pack}`, sub: `${selected.cost} pearls` }
+      if (mustBuy) return { label: `Buy ${selected.pack}`, sub: `${selected.cost} ${selected.cost === 1 ? 'stamp' : 'stamps'}` }
       return idlePrompt(touch, castStage)
     }
     if (phase === 'charging') return tapCast ? { label: 'Tap!', sub: 'In the gold zone' } : { label: 'Let go!', sub: 'In the gold zone' }
@@ -1045,7 +1045,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
       return 'Tap Scoop when a fish shadow crosses the ring'
     }
     if (phase === 'idle') {
-      if (mustBuy) return `Out of ${selected.name.toLowerCase()} — tap it to buy ${selected.pack} for ${selected.cost} pearls`
+      if (mustBuy) return `Out of ${selected.name.toLowerCase()} — tap it to buy ${selected.pack} for ${selected.cost} ${selected.cost === 1 ? 'stamp' : 'stamps'}`
       return idleHint(touch, castStage)
     }
     if (phase === 'charging') return 'A Perfect cast hooks bigger fish'
@@ -1098,7 +1098,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
       />
 
       <Hud
-        pearls={member ? pondState?.pearls ?? null : null}
+        stamps={member ? pondState?.stamps ?? null : null}
         lucky={member ? pondState?.lucky ?? 0 : 0}
         streak={hudStreak}
         streakFresh={streakFresh}
@@ -1117,7 +1117,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
         <WagerPicker
           open={pickerOpen}
           odds={pondState?.odds ?? null}
-          pearls={pondState?.pearls ?? 0}
+          stamps={pondState?.stamps ?? 0}
           wageredToday={pondState?.wageredToday ?? 0}
           locked={lockedWager ? { tier: lockedWager.tier, stake: lockedWager.stake } : null}
           onLock={lockWager}
@@ -1140,7 +1140,7 @@ export default function FishingView({ onClose, onCatch, spotUnavailable = false 
           counts={pondState?.bait ?? {}}
           selected={selectedBait}
           isMember={member}
-          pearls={pondState?.pearls ?? null}
+          stamps={pondState?.stamps ?? null}
           disabled={spotUnavailable || baitDisabled || buying !== null}
           buying={buying}
           onSelect={selectBait}

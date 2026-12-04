@@ -3,30 +3,30 @@
 local T = require "lua.pondtables"
 local M = {}
 
-M.WAGER_MIN, M.WAGER_MAX, M.WAGER_STEP, M.WAGER_DAILY_CAP = 5, 100, 5, 200
+M.WAGER_MIN, M.WAGER_MAX, M.WAGER_STEP, M.WAGER_DAILY_CAP = 1, 10, 1, 20
 M.WAGER_TIERS = { "common", "uncommon", "rare", "legendary" }
 
 local function whole(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge and math.max(0, math.floor(v)) or 0 end
 local function round(x) return math.floor(x + 0.5) end
 
-function M.wager_limits(pearls, wagered_today)
+function M.wager_limits(stamps, wagered_today)
   local left = math.max(0, M.WAGER_DAILY_CAP - whole(wagered_today))
-  local affordable = math.min(whole(pearls), M.WAGER_MAX, left)
+  local affordable = math.min(whole(stamps), M.WAGER_MAX, left)
   local max_stake = affordable < M.WAGER_MIN and 0 or math.floor(affordable / M.WAGER_STEP) * M.WAGER_STEP
   return { left_today = left, max_stake = max_stake }
 end
 
-function M.clamp_stake(stake, pearls, wagered_today)
-  local max_stake = M.wager_limits(pearls, wagered_today).max_stake
+function M.clamp_stake(stake, stamps, wagered_today)
+  local max_stake = M.wager_limits(stamps, wagered_today).max_stake
   if max_stake < M.WAGER_MIN then return 0 end
   local stepped = round((type(stake) == "number" and stake or M.WAGER_MIN) / M.WAGER_STEP) * M.WAGER_STEP
   return math.max(M.WAGER_MIN, math.min(max_stake, stepped))
 end
 
-function M.step_stake(stake, direction, pearls, wagered_today)
-  local max_stake = M.wager_limits(pearls, wagered_today).max_stake
+function M.step_stake(stake, direction, stamps, wagered_today)
+  local max_stake = M.wager_limits(stamps, wagered_today).max_stake
   if max_stake < M.WAGER_MIN then return 0 end
-  local nxt = M.clamp_stake(stake, pearls, wagered_today) + (direction < 0 and -M.WAGER_STEP or M.WAGER_STEP)
+  local nxt = M.clamp_stake(stake, stamps, wagered_today) + (direction < 0 and -M.WAGER_STEP or M.WAGER_STEP)
   return math.max(M.WAGER_MIN, math.min(max_stake, nxt))
 end
 
@@ -68,13 +68,13 @@ function M.streak_chip(streak)
 end
 
 -- The honest line under "Use as live bait".
-function M.chain_offer(level, pot, catch_pearls)
+function M.chain_offer(level, pot, catch_stamps)
   local next_level = math.min(2, math.max(1, level + 1))
   local rare, payout = next_level >= 2 and "×3" or "×2", next_level >= 2 and "×2" or "×1.5"
-  local total = math.max(0, pot) + math.max(0, catch_pearls)
-  local pearls = total == 1 and "1 pearl" or (total .. " pearls")
+  local total = math.max(0, pot) + math.max(0, catch_stamps)
+  local stamps = total == 1 and "1 stamp" or (total .. " stamps")
   return { next_level = next_level, rare_odds = rare, payout = payout, pot = total,
-    line = ("Live bait gives rare odds %s on your next cast. Your %s ride along: land it for %s, lose it and they swim off."):format(rare, pearls, payout) }
+    line = ("Live bait gives rare odds %s on your next cast. Your %s ride along: land it for %s, lose it and they swim off."):format(rare, stamps, payout) }
 end
 
 function M.miss_label(stake) return ("Missed the call (−%d)"):format(stake) end

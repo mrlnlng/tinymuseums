@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { catchArt, journalCatch } from '@/features/pondroom/lib/journal'
+import Stamp from '@/features/economy/components/Stamp'
 import { useModalFocus } from '@/shared/hooks/useModalFocus'
 import type { CatchView } from '../lib/guest.ts'
 import { catchSfx, type PondSfx } from '../lib/sfx.ts'
@@ -101,9 +102,9 @@ export default function RevealCard({
   const variant = VARIANT_BY_ID[caught.variant]
   const found = journalCatch(caught.species, caught.variant)
   const art = catchArt(found)
-  const pearlCount = useCountUp(caught.pearls, reduced ? 200 : 1100, settled)
+  const stampCount = useCountUp(caught.stamps, reduced ? 200 : 1100, settled)
   const confetti = useMemo(() => (caught.tier === 'legendary' && !reduced ? makeConfetti() : []), [caught.tier, reduced])
-  const offer = chainOffer(chainLevel, chainPot, caught.pearls)
+  const offer = chainOffer(chainLevel, chainPot, caught.stamps)
   const canChain =
     !caught.guest &&
     !caught.net &&
@@ -287,9 +288,9 @@ export default function RevealCard({
         ) : null}
 
         <div className="pond-reveal-pearls" aria-live="polite">
-          <span className="pond-pearl-icon" aria-hidden="true" />
-          <strong>+{pearlCount}</strong>
-          <span>pearls</span>
+          <Stamp className="pond-stamp-icon" />
+          <strong>+{stampCount}</strong>
+          <span>stamp{stampCount === 1 ? '' : 's'}</span>
         </div>
         <details className="pond-reveal-breakdown" onClick={(event) => event.stopPropagation()}>
           <summary>How it adds up</summary>
@@ -308,7 +309,7 @@ export default function RevealCard({
                 <span key={index} style={{ '--coin-index': index } as CSSProperties} />
               ))}
             </span>
-            <strong>+{wager.won} pearls!</strong>
+            <strong>+{wager.won} {wager.won === 1 ? 'stamp' : 'stamps'}!</strong>
             <span>Call landed</span>
           </div>
         ) : null}
@@ -328,7 +329,7 @@ export default function RevealCard({
         {caught.trophyCollected ? (
           <p className="pond-reveal-room">New for your room: {species.name} trophy</p>
         ) : null}
-        {caught.guest ? <p className="pond-reveal-guest">Guest catch — pearls and trophies are kept for members.</p> : null}
+        {caught.guest ? <p className="pond-reveal-guest">Guest catch — stamps and trophies are kept for members.</p> : null}
 
         {canChain ? (
           <div className="pond-reveal-actions">

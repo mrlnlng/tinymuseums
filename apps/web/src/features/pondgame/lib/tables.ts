@@ -16,7 +16,7 @@ export type FishVariant = 'normal' | 'shiny' | 'golden' | 'moonlit' | 'prismatic
 export type ShadowSize = 'tiny' | 'small' | 'big' | 'huge'
 
 export type PondTreasure =
-  | { kind: 'pearls'; pearls: number }
+  | { kind: 'stamps'; stamps: number }
   | { kind: 'bait'; bait: BaitId; count: number }
   | { kind: 'charm'; casts: number }
 
@@ -26,7 +26,8 @@ export interface Species {
   art: AssetName
   tier: FishTier
   weight: number
-  pearls: number
+  /** Legacy pearl value, converted to stamps by catchStamps. */
+  base: number
   medianCm: number
   minCm: number
   maxCm: number
@@ -40,7 +41,7 @@ export const SPECIES: readonly Species[] = [
     art: 'pond/fish-star-snapper',
     tier: 'common',
     weight: 63,
-    pearls: 2,
+    base: 2,
     medianCm: 22,
     minCm: 14,
     maxCm: 40,
@@ -52,7 +53,7 @@ export const SPECIES: readonly Species[] = [
     art: 'pond/fish-crab',
     tier: 'uncommon',
     weight: 28,
-    pearls: 4,
+    base: 4,
     medianCm: 18,
     minCm: 10,
     maxCm: 34,
@@ -64,7 +65,7 @@ export const SPECIES: readonly Species[] = [
     art: 'pond/fish-puffer',
     tier: 'rare',
     weight: 6,
-    pearls: 8,
+    base: 8,
     medianCm: 26,
     minCm: 15,
     maxCm: 45,
@@ -76,7 +77,7 @@ export const SPECIES: readonly Species[] = [
     art: 'pond/fish-blobfish',
     tier: 'legendary',
     weight: 3,
-    pearls: 40,
+    base: 40,
     medianCm: 35,
     minCm: 22,
     maxCm: 60,
@@ -141,9 +142,9 @@ export interface Bait {
 
 export const BAIT: readonly Bait[] = [
   { id: 'worm', name: 'Worm', glyph: '🪱', pack: 0, cost: 0, boost: {} },
-  { id: 'shrimp', name: 'Shrimp', glyph: '🦐', pack: 5, cost: 20, boost: { crab: 3 } },
-  { id: 'berry', name: 'Berry', glyph: '🫐', pack: 5, cost: 20, boost: { puffer: 3 } },
-  { id: 'cupcake', name: 'Cupcake', glyph: '🧁', pack: 3, cost: 40, boost: { blobfish: 4 } },
+  { id: 'shrimp', name: 'Shrimp', glyph: '🦐', pack: 5, cost: 2, boost: { crab: 3 } },
+  { id: 'berry', name: 'Berry', glyph: '🫐', pack: 5, cost: 2, boost: { puffer: 3 } },
+  { id: 'cupcake', name: 'Cupcake', glyph: '🧁', pack: 3, cost: 4, boost: { blobfish: 4 } },
 ]
 
 export const BAIT_BY_ID: Record<BaitId, Bait> = Object.fromEntries(
@@ -151,7 +152,7 @@ export const BAIT_BY_ID: Record<BaitId, Bait> = Object.fromEntries(
 ) as Record<BaitId, Bait>
 
 /** The fishing net is a one-time buy, mirrored from core's POND_NET_COST (tables.test.ts checks). */
-export const POND_NET_COST = 100
+export const POND_NET_COST = 10
 
 export interface VariantOddsRow {
   variant: FishVariant
@@ -236,25 +237,29 @@ export function streakMultiplier(streak: number): number {
   return 1
 }
 
-export interface PearlBreakdown {
+export interface StampBreakdown {
   base: number
   size: number
   variant: number
   streak: number
 }
 
-export function catchPearls(
+/** floor(legacy pearls / 10), never below one, matching core's pondCatchStamps. */
+export function catchStamps(
   speciesId: FishId,
   sizeCm: number,
   variant: FishVariant,
   streak: number,
-): { pearls: number; breakdown: PearlBreakdown } {
+): { stamps: number; breakdown: StampBreakdown } {
   const species = SPECIES_BY_ID[speciesId]
   const size = (sizeCm / species.medianCm) ** 2
   const variantFactor = VARIANT_BY_ID[variant].multiplier
   const streakFactor = streakMultiplier(streak)
-  const pearls = Math.max(1, Math.round(species.pearls * size * variantFactor * streakFactor))
-  return { pearls, breakdown: { base: species.pearls, size, variant: variantFactor, streak: streakFactor } }
+  const legacyPearls = Math.round(species.base * size * variantFactor * streakFactor)
+  return {
+    stamps: Math.max(1, Math.floor(legacyPearls / 10)),
+    breakdown: { base: species.base, size, variant: variantFactor, streak: streakFactor },
+  }
 }
 
 const SHADOWS: Record<FishTier, readonly (readonly [number, ShadowSize])[]> = {
@@ -292,7 +297,8 @@ export function treasureFor(random: () => number): boolean {
 export function treasureLoot(random: () => number, detail: () => number): PondTreasure {
   const bucket = Math.max(0, Math.min(0.999999, random()))
   if (bucket < 0.8) {
-    return { kind: 'pearls', pearls: 10 + Math.floor(Math.max(0, Math.min(0.999999, detail())) * 31) }
+    const legacyPearls = 10 + Math.floor(Math.max(0, Math.min(0.999999, detail())) * 31)
+    return { kind: 'stamps', stamps: Math.max(1, Math.floor(legacyPearls / 10)) }
   }
   if (bucket < 0.95) {
     const bait: BaitId = detail() < 0.5 ? 'shrimp' : 'berry'
@@ -303,7 +309,7 @@ export function treasureLoot(random: () => number, detail: () => number): PondTr
 
 export function treasureLabel(treasure: PondTreasure | null | undefined): string | null {
   if (!treasure) return null
-  if (treasure.kind === 'pearls') return `${treasure.pearls} pearls`
+  if (treasure.kind === 'stamps') return `${treasure.stamps} ${treasure.stamps === 1 ? 'stamp' : 'stamps'}`
   if (treasure.kind === 'bait') return `${treasure.count} ${BAIT_BY_ID[treasure.bait].name.toLowerCase()}`
   return `Lucky charm (${treasure.casts} casts)`
 }

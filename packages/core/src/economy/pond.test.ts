@@ -16,7 +16,7 @@ import {
   issuePondTicket,
   pondBountiesFor,
   pondBountyProgress,
-  pondCatchPearls,
+  pondCatchStamps,
   pondChainPayout,
   pondFishFor,
   pondMoon,
@@ -110,7 +110,7 @@ test('fish odds follow the base weights', () => {
 })
 
 test('the net only scoops net fish at their base weights', () => {
-  assert.equal(POND_NET_COST, 100)
+  assert.equal(POND_NET_COST, 10)
   assert.deepEqual(POND_NET_SPECIES, ['star-snapper', 'crab'])
   assert.equal(POND_SCOOP_GAP_MS, 2500)
   assert.equal(pondNetSpeciesFor(0), 'star-snapper')
@@ -153,9 +153,9 @@ test('fish odds follow the bait weights', () => {
 })
 
 
-test('the build-contract species table carries tiers, pearls and sizes', () => {
+test('the build-contract species table carries tiers, base values and sizes', () => {
   assert.deepEqual(
-    POND_SPECIES.map((fish) => [fish.id, fish.tier, fish.weight, fish.pearls, fish.medianCm, fish.minCm, fish.maxCm, fish.fight]),
+    POND_SPECIES.map((fish) => [fish.id, fish.tier, fish.weight, fish.base, fish.medianCm, fish.minCm, fish.maxCm, fish.fight]),
     [
       ['star-snapper', 'common', 63, 2, 22, 14, 40, 0],
       ['crab', 'uncommon', 28, 4, 18, 10, 34, 1],
@@ -165,9 +165,9 @@ test('the build-contract species table carries tiers, pearls and sizes', () => {
   )
   assert.deepEqual(POND_BAIT_COST, {
     worm: { pack: 0, cost: 0 },
-    shrimp: { pack: 5, cost: 20 },
-    berry: { pack: 5, cost: 20 },
-    cupcake: { pack: 3, cost: 40 },
+    shrimp: { pack: 5, cost: 2 },
+    berry: { pack: 5, cost: 2 },
+    cupcake: { pack: 3, cost: 4 },
   })
 })
 
@@ -240,16 +240,16 @@ test('streak multipliers rise to a x3 cap', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(pondStreakMultiplier), [1, 1, 1.25, 1.5, 2, 3, 3])
 })
 
-test('catch pearls combine base, size, variant and streak with a floor of one', () => {
-  const catchResult = pondCatchPearls('star-snapper', 22, 'normal', 1)
-  assert.equal(catchResult.pearls, 2)
+test('catch stamps convert base, size, variant and streak at 10 pearls to 1, floor of one', () => {
+  const catchResult = pondCatchStamps('star-snapper', 22, 'normal', 1)
+  assert.equal(catchResult.stamps, 1)
   assert.deepEqual(catchResult.breakdown, { base: 2, size: 1, variant: 1, streak: 1 })
-  const big = pondCatchPearls('blobfish', 60, 'prismatic', 5)
-  assert.ok(big.pearls > 40 * 25 * 3)
-  assert.equal(pondCatchPearls('blobfish', 1, 'normal', 1).pearls, 1)
+  const big = pondCatchStamps('blobfish', 60, 'prismatic', 5)
+  assert.ok(big.stamps > 800)
+  assert.equal(pondCatchStamps('blobfish', 1, 'normal', 1).stamps, 1)
 })
 
-test('chain payouts pay 1.5x or 2x the pot and round to pearls', () => {
+test('chain payouts pay 1.5x or 2x the pot and round to stamps', () => {
   assert.equal(pondChainPayout(10, 1), 15)
   assert.equal(pondChainPayout(10, 2), 20)
   assert.equal(pondChainPayout(7, 1), 11)
@@ -266,12 +266,12 @@ test('full moon days sit within a day of the synodic full moon', () => {
 })
 
 test('a ticket carries the locked species, wager, chain and lucky flag', () => {
-  const wager = { tier: 'rare' as const, stake: 25, multiplier: 6.4 }
+  const wager = { tier: 'rare' as const, stake: 5, multiplier: 6.4 }
   const ticket = issuePondTicket(SECRET, 'member-a', 1_000, 'berry', {
     species: 'puffer',
     wager,
     chainLevel: 2,
-    chainPot: 13,
+    chainPot: 3,
     lucky: true,
     treasure: true,
   })
@@ -281,7 +281,7 @@ test('a ticket carries the locked species, wager, chain and lucky flag', () => {
   assert.equal(result.fish, 'puffer')
   assert.deepEqual(result.wager, wager)
   assert.equal(result.chainLevel, 2)
-  assert.equal(result.chainPot, 13)
+  assert.equal(result.chainPot, 3)
   assert.equal(result.lucky, true)
   assert.equal(result.treasure, true)
   assert.ok(ticket.length <= 300)
@@ -303,10 +303,10 @@ test('daily bounties are deterministic, distinct and valid', () => {
   assert.equal(first.length, 3)
   assert.equal(new Set(first.map((bounty) => bounty.id)).size, 3)
   for (const bounty of first) {
-    assert.ok(['fish', 'crab', 'puffer', 'variant', 'trophy', 'species', 'pearls'].includes(bounty.kind))
+    assert.ok(['fish', 'crab', 'puffer', 'variant', 'trophy', 'species', 'stamps'].includes(bounty.kind))
     assert.ok(bounty.text.length > 0)
     assert.ok(bounty.target > 0)
-    assert.ok(bounty.reward >= 15 && bounty.reward <= 60)
+    assert.ok(bounty.reward >= 1 && bounty.reward <= 6)
     if (bounty.kind === 'fish') assert.ok(bounty.target >= 5 && bounty.target <= 15)
   }
   const boards = new Set(
@@ -321,9 +321,9 @@ test('daily bounties are deterministic, distinct and valid', () => {
 
 test('bounty progress follows the catches of the day', () => {
   const catches = [
-    { species: 'star-snapper', tier: 'common', variant: 'normal', sizeCm: 30, trophy: false, pearls: 3 },
-    { species: 'crab', tier: 'uncommon', variant: 'shiny', sizeCm: 27, trophy: false, pearls: 9 },
-    { species: 'puffer', tier: 'rare', variant: 'normal', sizeCm: 40, trophy: true, pearls: 12 },
+    { species: 'star-snapper', tier: 'common', variant: 'normal', sizeCm: 30, trophy: false, stamps: 3 },
+    { species: 'crab', tier: 'uncommon', variant: 'shiny', sizeCm: 27, trophy: false, stamps: 9 },
+    { species: 'puffer', tier: 'rare', variant: 'normal', sizeCm: 40, trophy: true, stamps: 12 },
   ] as const
   assert.equal(pondBountyProgress({ kind: 'fish', target: 5 }, catches), 3)
   assert.equal(pondBountyProgress({ kind: 'crab', target: 1 }, catches), 1)
@@ -331,7 +331,8 @@ test('bounty progress follows the catches of the day', () => {
   assert.equal(pondBountyProgress({ kind: 'variant', target: 1 }, catches), 1)
   assert.equal(pondBountyProgress({ kind: 'trophy', target: 1 }, catches), 1)
   assert.equal(pondBountyProgress({ kind: 'species', target: 3 }, catches), 3)
-  assert.equal(pondBountyProgress({ kind: 'pearls', target: 60 }, catches), 24)
+  assert.equal(pondBountyProgress({ kind: 'stamps', target: 20 }, catches), 20)
+  assert.equal(pondBountyProgress({ kind: 'stamps', target: 60 }, catches), 24)
   assert.equal(pondBountyProgress({ kind: 'species', target: 3 }, []), 0)
 })
 
@@ -342,8 +343,8 @@ test('the Basic and Fine sunken treasures are the gadgets', () => {
   assert.equal(pondKeepsakeFor('crab', 'normal'), null)
 })
 
-test('treasure loot is pearls, bait or a charm', () => {
-  assert.equal(pondTreasureLoot(0.5, 0).kind, 'pearls')
+test('treasure loot is stamps, bait or a charm', () => {
+  assert.equal(pondTreasureLoot(0.5, 0).kind, 'stamps')
   assert.equal(pondTreasureLoot(0.9, 0).kind, 'bait')
   assert.equal(pondTreasureLoot(0.99, 0).kind, 'charm')
 })

@@ -5,16 +5,16 @@ const ODDS = { tiers: { common: 0.6, uncommon: 0.3, rare: 0.07, legendary: 0.03 
 function day() { return new Date().toISOString().slice(0, 10) }
 
 export const FIX = {
-  state: (over = {}) => ({ pearls: 230, bait: { worm: 0, shrimp: 3, berry: 0, cupcake: 1 }, streak: 3, chain: { level: 0, pot: 0 }, lucky: 2, pity: 42,
+  state: (over = {}) => ({ stamps: 230, bait: { worm: 0, shrimp: 3, berry: 0, cupcake: 1 }, streak: 3, chain: { level: 0, pot: 0 }, lucky: 2, pity: 42,
     wageredToday: 20, moon: 'other', ownsNet: false, odds: ODDS, ...over }),
   bounties: () => ({ day: day(), bounties: [
-    { id: 'b-catch', text: 'Catch 5 fish', progress: 5, target: 5, reward: 15, done: true, claimed: false },
-    { id: 'b-shell', text: 'Land 2 shellfish', progress: 1, target: 2, reward: 20, done: false, claimed: false },
-    { id: 'b-pearls', text: 'Earn 60 pearls from catches', progress: 60, target: 60, reward: 25, done: true, claimed: true },
+    { id: 'b-catch', text: 'Catch 5 fish', progress: 5, target: 5, reward: 3, done: true, claimed: false },
+    { id: 'b-shell', text: 'Land 2 shellfish', progress: 1, target: 2, reward: 4, done: false, claimed: false },
+    { id: 'b-stamps', text: 'Earn 6 stamps from catches', progress: 6, target: 6, reward: 5, done: true, claimed: true },
   ] }),
   claim(b, state) {
     const bounties = { ...b, bounties: b.bounties.map((x) => (x.id === 'b-catch' ? { ...x, claimed: true } : x)) }
-    return { bounties, state: { ...state, pearls: state.pearls + 15 } }
+    return { bounties, state: { ...state, stamps: state.stamps + 3 } }
   },
   leaderboard(board, period, member) {
     const v = (n) => (board === 'rarest' ? [0.0004, 0.002, 0.005, 0.0125, 0.025][n] : board === 'haul' ? [940, 610, 402, 230, 88][n] : [182, 141, 96, 77, 40][n])
@@ -27,7 +27,7 @@ export const FIX = {
   },
   dex: { entries: { 'star-snapper': { normal: { count: 12, bestCm: 30.1 }, shiny: { count: 1, bestCm: 21 } }, crab: { normal: { count: 4, bestCm: 19 } },
     puffer: { shiny: { count: 1, bestCm: 26 } } }, totals: { found: 4, possible: 20 } },
-  special: { day: day(), species: 'crab', variant: 'golden', pearls: 30 },
+  special: { day: day(), species: 'crab', variant: 'golden', stamps: 10 },
   feed: (recent = false) => [
     { id: 'f-1', name: 'Lotte', species: 'blobfish', variant: 'golden', sizeCm: 41.2, trophy: true, at: new Date(Date.now() - (recent ? 60_000 : 3_600_000)).toISOString() },
     { id: 'f-2', name: 'Bram', species: 'crab', variant: 'normal', sizeCm: 17.5, trophy: false, at: new Date(Date.now() - 7_200_000).toISOString() },

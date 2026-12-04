@@ -4,7 +4,7 @@ import type { BaitId, FishId, FishTier, FishVariant, PondTreasure } from './tabl
 /** Typed fetchers for the pond API. The server is the source of every roll. */
 
 export interface PondStateView {
-  pearls: number
+  stamps: number
   bait: Record<string, number>
   streak: number
   chain: { level: number; pot: number }
@@ -43,7 +43,7 @@ export interface PondCatch {
   variant: FishVariant
   sizeCm: number
   trophy: boolean
-  pearls: number
+  stamps: number
   breakdown: { base: number; size: number; variant: number; streak: number }
   isNewSpecies: boolean
   isNewVariant: boolean
@@ -54,7 +54,7 @@ export interface PondCatch {
 export interface PondCatchReply {
   catch: PondCatch
   treasure: PondTreasure | null
-  special?: { pearls: number } | null
+  special?: { stamps: number } | null
   keepsake?: 'mp3-player' | 'camera' | null
   wagerWon: number | null
   chainPaid: number | null
@@ -104,7 +104,7 @@ export async function fetchPondState(
     const query = new URLSearchParams({ bait })
     if (chain) query.set('chain', '1')
     const { response, body } = await requestJson(`/api/pond/state?${query}`)
-    if (!response.ok || !isRecord(body) || typeof body.pearls !== 'number') return null
+    if (!response.ok || !isRecord(body) || typeof body.stamps !== 'number') return null
     return body as unknown as PondStateView
   } catch {
     return null

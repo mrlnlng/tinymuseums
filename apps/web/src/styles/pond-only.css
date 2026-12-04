@@ -2881,16 +2881,10 @@
 
 .pond-reveal-breakdown[open] summary { display: none; }
 
-.pond-pearl-icon {
-  display: inline-block;
-  flex: none;
-  width: 1.15em;
-  height: 1.15em;
-  border: 1.5px solid #8f6a4c;
-  border-radius: 50%;
-  background: radial-gradient(circle at 36% 32%, #fff 0 18%, #f3ead8 45%, #cdbb9c 100%);
-  vertical-align: -0.2em;
-}
+.pond-stamp-icon { display: inline-block; flex: none; width: 18px; height: 20px; object-fit: contain; vertical-align: -0.2em; }
+.pond-room-stamp-icon { display: inline-block; flex: none; width: 22px; height: 25px; object-fit: contain; }
+.pond-bait-stamp { display: inline-block; width: 10px; height: 12px; object-fit: contain; vertical-align: -1px; }
+.pond-bounty-stamp { display: inline-block; width: 15px; height: 17px; object-fit: contain; }
 
 .pond-reveal-pearls { gap: 6px; font-size: 20px; }
 

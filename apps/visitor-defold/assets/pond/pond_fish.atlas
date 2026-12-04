@@ -185,6 +185,9 @@ images {
   image: "/assets/pond/pearl-ui.png"
 }
 images {
+  image: "/assets/pond/stamp.png"
+}
+images {
   image: "/assets/pond/fish-shadow.png"
 }
 images {

@@ -85,7 +85,7 @@ export default function PondRoom({ callbacks: overrides, from = null }: PondRoom
   const closeFishing = useCallback(() => {
     controlRef.current.release()
     setFishingSpot(null)
-    // Pearls and streaks change while fishing; the room HUD catches up when the overlay leaves.
+    // Stamps and streaks change while fishing; the room HUD catches up when the overlay leaves.
     void refreshPondState()
   }, [])
 

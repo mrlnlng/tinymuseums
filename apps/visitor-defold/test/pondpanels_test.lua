@@ -46,11 +46,11 @@ end)
 
 test("pondpanels: the leaderboard's values and pass line", function()
   eq(P.primary_value("biggest", { value = 182 }), "182 pts")
-  eq(P.primary_value("haul", { value = 1940 }), "1,940 pearls")
+  eq(P.primary_value("haul", { value = 1940 }), "1,940 stamps")
   eq(P.primary_value("rarest", { value = 0.0004 }), "1 in 2,500")
   local above = { { rank = 2, name = "Bram", value = 141 }, { rank = 3, name = "Juno", value = 96 } }
   eq(P.pass_line("biggest", { rank = 4, value = 77, above = above }), "19 points to pass Juno")
-  eq(P.pass_line("haul", { rank = 4, value = 95, above = above }), "1 pearl to pass Juno")
+  eq(P.pass_line("haul", { rank = 4, value = 95, above = above }), "1 stamp to pass Juno")
   eq(P.pass_line("haul", { rank = 4, value = 96, above = above }), "You are tied with Juno.")
   eq(P.pass_line("rarest", { rank = 4, value = 0.01, above = { { rank = 3, name = "Juno", value = 0.005 } } }), "Catch rarer than 1 in 200 to pass Juno")
   eq(P.pass_line("biggest", { rank = 1, value = 1, above = {} }), "You are #1 on this board.")
@@ -60,18 +60,11 @@ end)
 test("pondpanels: bounty, shop and exchange notices", function()
   eq(P.bounty_ready({ bounties = { { done = true, claimed = true }, { done = true, claimed = false } } }), true)
   eq(P.bounty_ready({ bounties = { { done = false } } }), false)
-  eq(P.claim_notice(true, nil, 15).text, "Bounty claimed — 15 pearls.")
+  eq(P.claim_notice(true, nil, 15).text, "Bounty claimed — 15 stamps.")
   eq(P.claim_notice(false, "already_claimed").text, "That bounty was already claimed today.")
-  eq(P.bait_notice(true, nil, 200, P.BAIT[1], 0).text, "Bought 5 shrimps for 20 pearls.")
-  eq(P.bait_notice(false, "insufficient", 402, P.BAIT[3], 12).text, "Not enough pearls — that pack costs 40 and you have 12.")
+  eq(P.bait_notice(true, nil, 200, P.BAIT[1], 0).text, "Bought 5 shrimps for 2 stamps.")
+  eq(P.bait_notice(false, "insufficient", 402, P.BAIT[3], 12).text, "Not enough stamps — that pack costs 4 and you have 12.")
   eq(P.net_notice(false, "owned", 409, 0).owned, true)
-  eq(P.exchange_max(245, 20), 200)
-  eq(P.exchange_max(125, 20), 120)
-  eq(P.exchange_max(245, 3), 30)
-  eq(P.exchange_clamp(60, 30), 30)
-  eq(P.exchange_clamp(10, 0), 10)
-  eq(P.exchange_notice(true, nil, 200, 2, false).text, "Exchanged 20 pearls for 2 stamps.")
-  eq(P.exchange_notice(true, nil, 200, 0, true).text, "The stamp allowance for today is used up. Pearls stay in the pond.")
   eq(P.moon_line("other", 1), "The moon is not full today. A lucky charm triples every grade chance for 1 more cast.")
 end)
 
@@ -104,14 +97,14 @@ end
 local function text_op(L, s) return find(L, function(op) return op.k == "text" and op.s == s end) end
 
 local function model(kind, extra)
-  local m = { kind = kind, member = true, ready = true, now = NOW, pond = { pearls = 230, bait = { shrimp = 3 }, ownsNet = false, moon = "other", pity = 42, wageredToday = 20, lucky = 2,
-    odds = { tiers = { common = 0.6, uncommon = 0.3, rare = 0.07, legendary = 0.03 } } }, wallet_balance = 5,
+  local m = { kind = kind, member = true, ready = true, now = NOW, pond = { stamps = 230, bait = { shrimp = 3 }, ownsNet = false, moon = "other", pity = 42, wageredToday = 20, lucky = 2,
+    odds = { tiers = { common = 0.6, uncommon = 0.3, rare = 0.07, legendary = 0.03 } } },
     bounties = { status = "ready", data = { day = "2026-11-29", bounties = {
       { id = "b1", text = "Catch 5 fish", progress = 5, target = 5, reward = 15, done = true, claimed = false },
       { id = "b2", text = "Land 2 shellfish", progress = 1, target = 2, reward = 20, done = false, claimed = false } } } },
     board = { board = "biggest", period = "week", status = "ready", data = { rows = { { rank = 1, name = "Lotte", value = 182, species = "blobfish", variant = "golden", sizeCm = 41.2 } },
       me = { rank = 4, name = "Pim", value = 77, above = { { rank = 3, name = "Juno", value = 96 } } } } },
-    shop = { tab = "bait", ex = { amount = 10, remaining = 20 }, odds = { bait = "worm", status = "ready", view = {} } },
+    shop = { tab = "bait", odds = { bait = "worm", status = "ready", view = {} } },
     dex = { status = "ready", data = { entries = {} } }, special = { species = "crab", variant = "golden" } }
   for k, v in pairs(extra or {}) do m[k] = v end
   return m
@@ -163,13 +156,10 @@ test("pondpanels: the board, the shop and the journal lay out", function()
   local S = P.layout(model("fishmonger"), 390, 844, measure)
   eq(S.card.y, 62); eq(S.card.h, 720)
   ok(text_op(S, "BAIT SHOP"))
-  ok(text_op(S, "Pack of 5 · 20 pearls · ") and text_op(S, "3") and text_op(S, " owned"), "the owned count in bold")
-  local ex = P.layout(model("fishmonger", { shop = { tab = "exchange", ex = { amount = 10, remaining = 20 } } }), 390, 844, measure)
-  ok(text_op(ex, "10") and text_op(ex, " PEARLS") and text_op(ex, " STAMP"), "the stepper readout: big numbers, small units")
-  ok(text_op(ex, "Pond pearls ") and text_op(ex, "230") and text_op(ex, " stamps"), "the wallet line, its numbers bold")
+  ok(text_op(S, "Pack of 5 · 2 stamps · ") and text_op(S, "3") and text_op(S, " owned"), "the owned count in bold")
   local od = P.layout(model("fishmonger", { shop = { tab = "odds", odds = { bait = "worm", status = "ready", view = { odds = { tiers = { common = 0.6, uncommon = 0.3, rare = 0.07, legendary = 0.03 } } } } } }), 390, 844, measure)
   ok(text_op(od, "60.0") and text_op(od, "%").font == "body", "the percent sign falls back to the body font")
-  ok(text_op(od, "20 of 200 pearls staked today (UTC)."))
+  ok(text_op(od, "20 of 20 stamps staked today (UTC)."))
   local J = P.layout(model("fishdex"), 390, 844, measure)
   ok(text_op(J, "4 / 20 found") == nil and text_op(J, "0 / 20 found"), "found count")
   ok(text_op(J, "TODAY"), "today's special is starred")

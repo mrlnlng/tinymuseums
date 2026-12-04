@@ -2,19 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import { useSound } from '@/features/sound/components/SoundProvider'
-import { refreshWalletNow, useWallet } from '@/features/economy'
+import { refreshWalletNow } from '@/features/economy'
 import { assetUrl } from '@/shared/lib/assets'
 import { buyPondNet } from '../../pondgame/lib/api'
 import { POND_NET_COST } from '../../pondgame/lib/tables'
+import { buyPondBait, fetchPondState, type PondStateView } from '../lib/pond-api'
 import {
-  buyPondBait,
-  exchangePondPearls,
-  fetchPondState,
-  type PondStateView,
-} from '../lib/pond-api'
-import {
-  EXCHANGE_DAILY_STAMPS,
-  EXCHANGE_PEARLS_PER_STAMP,
   ODDS_BAIT,
   POND_BAIT,
   POND_PITY_CERTAIN,
@@ -32,11 +25,10 @@ import {
 import { setPondState } from '../lib/pond-state'
 import { usePondState } from '../lib/use-pond-state'
 
-type Tab = 'bait' | 'exchange' | 'odds'
+type Tab = 'bait' | 'odds'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'bait', label: 'Bait' },
-  { id: 'exchange', label: 'Pearl exchange' },
   { id: 'odds', label: 'Fishing odds' },
 ]
 
@@ -48,10 +40,10 @@ function BaitShop() {
   const [busy, setBusy] = useState<PondShopBaitId | null>(null)
   const [netBusy, setNetBusy] = useState(false)
   const [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(null)
-  const pearls = snapshot.state?.pearls ?? 0
+  const stamps = snapshot.state?.stamps ?? 0
   // pond-api predates the net, so read the new field without widening its shared type here.
   const netOwned = Boolean((snapshot.state as (PondStateView & { ownsNet?: boolean }) | null)?.ownsNet)
-  const netShort = snapshot.isMember && snapshot.state !== null && pearls < POND_NET_COST
+  const netShort = snapshot.isMember && snapshot.state !== null && stamps < POND_NET_COST
 
   async function buy(bait: PondShopBaitId, price: number, pack: number): Promise<void> {
     if (busy !== null) return
@@ -66,7 +58,7 @@ function BaitShop() {
       } else if (result.error === 'insufficient') {
         setNotice({
           tone: 'warn',
-          text: `Not enough pearls — that pack costs ${formatInteger(price)} and you have ${formatInteger(pearls)}.`,
+          text: `Not enough stamps — that pack costs ${formatInteger(price)} and you have ${formatInteger(stamps)}.`,
         })
       } else {
         setNotice({ tone: 'warn', text: 'The fishmonger could not wrap that up just now.' })
@@ -77,7 +69,7 @@ function BaitShop() {
     setPondState(result.value)
     setNotice({
       tone: 'ok',
-      text: `Bought ${pack} ${bait}${pack === 1 ? '' : 's'} for ${formatInteger(price)} pearls.`,
+      text: `Bought ${pack} ${bait}${pack === 1 ? '' : 's'} for ${formatInteger(price)} ${price === 1 ? 'stamp' : 'stamps'}.`,
     })
     void refreshWalletNow()
   }
@@ -95,7 +87,7 @@ function BaitShop() {
       } else if (result.status === 402 || result.error === 'insufficient') {
         setNotice({
           tone: 'warn',
-          text: `Not enough pearls — the net costs ${formatInteger(POND_NET_COST)} and you have ${formatInteger(pearls)}.`,
+          text: `Not enough stamps — the net costs ${formatInteger(POND_NET_COST)} and you have ${formatInteger(stamps)}.`,
         })
       } else if (result.status === 409 || result.error === 'owned') {
         setNotice({ tone: 'ok', text: 'You already own the fishing net.' })
@@ -109,14 +101,14 @@ function BaitShop() {
     }
     play('purchase')
     setPondState(result.value)
-    setNotice({ tone: 'ok', text: `Bought the fishing net for ${formatInteger(POND_NET_COST)} pearls.` })
+    setNotice({ tone: 'ok', text: `Bought the fishing net for ${formatInteger(POND_NET_COST)} stamps.` })
     void refreshWalletNow()
   }
 
   return (
     <div className="pond-room-shop">
       {!snapshot.isMember ? (
-        <p className="pond-room-note">Sign in to buy bait and the fishing net, and keep your pearls between visits.</p>
+        <p className="pond-room-note">Sign in to buy bait and the fishing net, and keep your stamps between visits.</p>
       ) : null}
       {notice ? (
         <p className={`pond-room-notice is-${notice.tone}`} role="status">
@@ -140,7 +132,7 @@ function BaitShop() {
           <h3 className="pond-room-bait-name">Fishing net</h3>
           <p className="pond-room-bait-favours">Scoop the small fish that swim along the bank</p>
           <p className="pond-room-bait-meta">
-            One-time buy · {formatInteger(POND_NET_COST)} pearls · {netOwned ? 'Owned' : 'A gentler way to fish'}
+            One-time buy · {formatInteger(POND_NET_COST)} stamps · {netOwned ? 'Owned' : 'A gentler way to fish'}
           </p>
         </div>
         {netOwned ? (
@@ -151,15 +143,15 @@ function BaitShop() {
             className="pond-room-button pond-room-bait-buy"
             onClick={() => void buyNet()}
             disabled={!snapshot.isMember || netBusy || busy !== null || netShort}
-            title={!snapshot.isMember ? 'Sign in to buy the net' : netShort ? 'You need more pearls for the net' : undefined}
+            title={!snapshot.isMember ? 'Sign in to buy the net' : netShort ? 'You need more stamps for the net' : undefined}
           >
-            {netBusy ? 'Buying…' : netShort ? `Need ${formatInteger(POND_NET_COST - pearls)} more` : 'Buy'}
+            {netBusy ? 'Buying…' : netShort ? `Need ${formatInteger(POND_NET_COST - stamps)} more` : 'Buy'}
           </button>
         )}
       </article>
       {POND_BAIT.map((bait) => {
         const owned = snapshot.state?.bait[bait.id] ?? 0
-        const short = snapshot.isMember && snapshot.state !== null && pearls < bait.price
+        const short = snapshot.isMember && snapshot.state !== null && stamps < bait.price
         return (
           <article className={`pond-room-bait${short ? ' is-short' : ''}`} key={bait.id}>
             <span className="pond-room-bait-emoji" aria-hidden="true">
@@ -169,7 +161,7 @@ function BaitShop() {
               <h3 className="pond-room-bait-name">{bait.name}</h3>
               <p className="pond-room-bait-favours">{bait.favours}</p>
               <p className="pond-room-bait-meta">
-                Pack of {bait.pack} · {formatInteger(bait.price)} pearls · <strong>{owned}</strong> owned
+                Pack of {bait.pack} · {formatInteger(bait.price)} stamps · <strong>{owned}</strong> owned
               </p>
             </div>
             <button
@@ -177,151 +169,16 @@ function BaitShop() {
               className="pond-room-button pond-room-bait-buy"
               onClick={() => void buy(bait.id, bait.price, bait.pack)}
               disabled={!snapshot.isMember || busy !== null || short}
-              title={!snapshot.isMember ? 'Sign in to buy bait' : short ? 'You need more pearls for this pack' : undefined}
+              title={!snapshot.isMember ? 'Sign in to buy bait' : short ? 'You need more stamps for this pack' : undefined}
             >
-              {busy === bait.id ? 'Buying…' : short ? `Need ${formatInteger(bait.price - pearls)} more` : 'Buy'}
+              {busy === bait.id ? 'Buying…' : short ? `Need ${formatInteger(bait.price - stamps)} more` : 'Buy'}
             </button>
           </article>
         )
       })}
       <p className="pond-room-fineprint">
-        Packs go straight into your bait tin. Pearls come from catches, never from the shop.
+        Packs go straight into your bait tin. Stamps come from catches and the rest of the museum, never from the shop.
       </p>
-    </div>
-  )
-}
-
-function Exchange() {
-  const snapshot = usePondState()
-  const { play } = useSound()
-  const wallet = useWallet()
-  const [amount, setAmount] = useState(EXCHANGE_PEARLS_PER_STAMP)
-  const [remaining, setRemaining] = useState(EXCHANGE_DAILY_STAMPS)
-  const [confirmed, setConfirmed] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(null)
-
-  const pearls = snapshot.state?.pearls ?? 0
-  const byPearls = Math.floor(pearls / EXCHANGE_PEARLS_PER_STAMP) * EXCHANGE_PEARLS_PER_STAMP
-  const max = Math.max(0, Math.min(byPearls, remaining * EXCHANGE_PEARLS_PER_STAMP))
-  const stamps = amount / EXCHANGE_PEARLS_PER_STAMP
-  const canExchange = snapshot.isMember && !busy && amount >= EXCHANGE_PEARLS_PER_STAMP && amount <= max
-
-  useEffect(() => {
-    setAmount((current) => {
-      const stepped = Math.max(EXCHANGE_PEARLS_PER_STAMP, Math.round(current / EXCHANGE_PEARLS_PER_STAMP) * 10)
-      return Math.min(stepped, Math.max(EXCHANGE_PEARLS_PER_STAMP, max))
-    })
-  }, [max])
-
-  async function exchange(): Promise<void> {
-    if (!canExchange) return
-    setBusy(true)
-    setNotice(null)
-    const result = await exchangePondPearls(amount)
-    setBusy(false)
-    if (!result.ok) {
-      play('error')
-      if (result.status === 401 || result.error === 'signed_out') {
-        setNotice({ tone: 'warn', text: 'Sign in to exchange pearls for stamps.' })
-      } else if (result.error === 'insufficient') {
-        setNotice({ tone: 'warn', text: 'Not enough pearls for that many stamps.' })
-      } else {
-        setNotice({ tone: 'warn', text: 'That exchange did not go through just now.' })
-      }
-      return
-    }
-
-    play('purchase')
-    const { state, granted, capped } = result.value
-    setRemaining((current) => (capped ? 0 : Math.max(0, current - granted)))
-    setConfirmed(true)
-    setAmount(EXCHANGE_PEARLS_PER_STAMP)
-    setNotice({
-      tone: capped && granted === 0 ? 'warn' : 'ok',
-      text:
-        granted === 0
-          ? 'The stamp allowance for today is used up. Pearls stay in the pond.'
-          : `Exchanged ${formatInteger(granted * EXCHANGE_PEARLS_PER_STAMP)} pearls for ${granted} stamp${
-              granted === 1 ? '' : 's'
-            }.${capped ? ' The daily stamp allowance is now used up.' : ''}`,
-    })
-    setPondState(state)
-    await refreshWalletNow()
-  }
-
-  return (
-    <div className="pond-room-exchange">
-      <div className="pond-room-exchange-head">
-        <span className="pond-room-pearl-icon" aria-hidden="true" />
-        <span>
-          {EXCHANGE_PEARLS_PER_STAMP} pearls <span aria-hidden="true">→</span> 1 stamp
-        </span>
-      </div>
-      <p className="pond-room-exchange-balance">
-        Pond pearls <strong>{formatInteger(pearls)}</strong>
-        <span aria-hidden="true"> · </span>
-        Museum wallet <strong>{formatInteger(wallet.balance ?? 0)}</strong> stamps
-      </p>
-
-      {!snapshot.isMember ? (
-        <p className="pond-room-note">Sign in to turn pond pearls into museum stamps.</p>
-      ) : null}
-      {notice ? (
-        <p className={`pond-room-notice is-${notice.tone}`} role="status">
-          {notice.text}
-        </p>
-      ) : null}
-
-      <div className="pond-room-stepper">
-        <button
-          type="button"
-          className="pond-room-stepper-button"
-          onClick={() => {
-            play('select')
-            setAmount((current) => Math.max(EXCHANGE_PEARLS_PER_STAMP, current - EXCHANGE_PEARLS_PER_STAMP))
-          }}
-          disabled={!snapshot.isMember || busy || amount <= EXCHANGE_PEARLS_PER_STAMP}
-          aria-label={`${EXCHANGE_PEARLS_PER_STAMP} fewer pearls`}
-        >
-          −
-        </button>
-        <div className="pond-room-stepper-readout">
-          <span className="pond-room-stepper-pearls">{formatInteger(amount)}</span>
-          <span className="pond-room-stepper-label">pearls</span>
-          <span className="pond-room-stepper-arrow" aria-hidden="true">
-            →
-          </span>
-          <span className="pond-room-stepper-stamps">{stamps}</span>
-          <span className="pond-room-stepper-label">stamp{stamps === 1 ? '' : 's'}</span>
-        </div>
-        <button
-          type="button"
-          className="pond-room-stepper-button"
-          onClick={() => {
-            play('select')
-            setAmount((current) => Math.min(max, current + EXCHANGE_PEARLS_PER_STAMP))
-          }}
-          disabled={!snapshot.isMember || busy || amount >= max}
-          aria-label={`${EXCHANGE_PEARLS_PER_STAMP} more pearls`}
-        >
-          +
-        </button>
-      </div>
-
-      <div className="pond-room-exchange-actions">
-        <button type="button" className="pond-room-button" onClick={() => void exchange()} disabled={!canExchange}>
-          {busy ? 'Exchanging…' : `Exchange for ${stamps} stamp${stamps === 1 ? '' : 's'}`}
-        </button>
-        <span className="pond-room-fineprint">
-          {confirmed
-            ? `${remaining} of ${EXCHANGE_DAILY_STAMPS} stamps left today`
-            : `Up to ${EXCHANGE_DAILY_STAMPS} stamps a day`}
-        </span>
-      </div>
-      {snapshot.isMember && pearls < EXCHANGE_PEARLS_PER_STAMP ? (
-        <p className="pond-room-fineprint">You need at least {EXCHANGE_PEARLS_PER_STAMP} pearls to make a stamp.</p>
-      ) : null}
     </div>
   )
 }
@@ -427,7 +284,7 @@ function Odds() {
                     ? fullMoon
                       ? 'Full moon today'
                       : '1 in 150 on full-moon days'
-                    : `×${variant.multiplier} pearls`}
+                    : `×${variant.multiplier} stamps`}
                 </span>
               </li>
             )
@@ -468,8 +325,8 @@ function Odds() {
         </h3>
         <p className="pond-room-odds-copy">
           {snapshot.isMember
-            ? `${formatInteger(wagered)} of ${POND_WAGER_DAILY_CAP} pearls staked today (UTC).`
-            : `Members can stake up to ${POND_WAGER_DAILY_CAP} pearls a day.`}
+            ? `${formatInteger(wagered)} of ${POND_WAGER_DAILY_CAP} stamps staked today (UTC).`
+            : `Members can stake up to ${POND_WAGER_DAILY_CAP} stamps a day.`}
         </p>
         <div
           className="pond-room-meter is-wager"
@@ -477,7 +334,7 @@ function Odds() {
           aria-valuemin={0}
           aria-valuemax={POND_WAGER_DAILY_CAP}
           aria-valuenow={Math.min(POND_WAGER_DAILY_CAP, wagered)}
-          aria-label="Pearls wagered today"
+          aria-label="Stamps wagered today"
         >
           <span style={{ width: `${wagerPercent}%` }} />
         </div>
@@ -510,7 +367,6 @@ export default function FishmongerPanel() {
         ))}
       </div>
       {tab === 'bait' ? <BaitShop /> : null}
-      {tab === 'exchange' ? <Exchange /> : null}
       {tab === 'odds' ? <Odds /> : null}
     </div>
   )

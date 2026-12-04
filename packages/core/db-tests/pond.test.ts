@@ -10,12 +10,10 @@ import {
   castPond,
   chainPondBait,
   claimPondBounty,
-  exchangePearls,
   getPondBounties,
   getPondDex,
   getPondFeed,
   getPondLeaderboard,
-  getPondState,
   isoWeek,
   pondBountiesFor,
   reelPond,
@@ -23,7 +21,7 @@ import {
   type PondCastResult,
 } from '../src/index.ts'
 import { buyPondBait } from '../src/domain/pond.ts'
-import { POND_SPECIAL_PEARLS, pondSpecialFor } from '../src/economy/pond.ts'
+import { POND_SPECIAL_STAMPS, pondSpecialFor } from '../src/economy/pond.ts'
 import { signUp } from '../src/domain/members.ts'
 import { nameFromSeed } from '../src/presence/names.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
@@ -44,7 +42,6 @@ async function member(): Promise<string> {
 }
 
 interface StatePatch {
-  pearls?: number
   streak?: number
   pity?: number
   lucky?: number
@@ -58,7 +55,6 @@ interface StatePatch {
 }
 
 const COLUMNS: Record<keyof StatePatch, string> = {
-  pearls: 'pearls',
   streak: 'streak',
   pity: 'pity',
   lucky: 'lucky',
@@ -89,11 +85,8 @@ async function clearCatches(): Promise<void> {
 }
 
 async function grantPearls(memberId: string, amount: number): Promise<void> {
-  await query(
-    `insert into pond_state (member_id, pearls) values ($1, $2)
-     on conflict (member_id) do update set pearls = pond_state.pearls + excluded.pearls`,
-    [memberId, amount],
-  )
+  await query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
+  await query(`update wallets set balance = balance + $2 where member_id = $1`, [memberId, amount])
 }
 
 interface CatchExtra {
@@ -159,7 +152,7 @@ function ticketSpecies(ticket: string): string {
   return (JSON.parse(Buffer.from(payload, 'base64url').toString()) as { k: string }).k
 }
 
-test('a landed cast records a catch, credits pearls and collects the species trophy', async () => {
+test('a landed cast records a catch, credits stamps and collects the species trophy', async () => {
   const id = await member()
   const castAt = new Date()
   const cast = castResult(await castPond(id, { bait: 'worm' }, SECRET, castAt))
@@ -170,8 +163,8 @@ test('a landed cast records a catch, credits pearls and collects the species tro
     reelTime(castAt),
   )
   assert.ok('catch' in reel, JSON.stringify(reel))
-  assert.ok(reel.catch.pearls >= 1)
-  assert.equal(reel.state.pearls, reel.catch.pearls)
+  assert.ok(reel.catch.stamps >= 1)
+  assert.equal(reel.state.stamps, reel.catch.stamps)
   assert.equal(reel.trophyCollected, true)
 
   const rows = await query(
@@ -200,10 +193,11 @@ test('a lost fish resets the streak and empties the chain pot', async () => {
 
 test('a won wager pays its locked multiplier, and a wrong tier loses the stake', async () => {
   const winner = await member()
-  await setState(winner, { pity: 120, pearls: 100 })
+  await grantPearls(winner, 100)
+  await setState(winner, { pity: 120 })
   const wonAt = new Date()
   const wonCast = castResult(
-    await castPond(winner, { bait: 'worm', wager: { tier: 'legendary', stake: 5 } }, SECRET, wonAt),
+    await castPond(winner, { bait: 'worm', wager: { tier: 'legendary', stake: 2 } }, SECRET, wonAt),
   )
   const won = await reelPond(
     winner,
@@ -213,17 +207,17 @@ test('a won wager pays its locked multiplier, and a wrong tier loses the stake',
   )
   assert.ok('catch' in won)
   assert.equal(won.catch.species, 'blobfish')
-  assert.equal(won.wagerWon, 5)
+  assert.equal(won.wagerWon, 60)
 
   const loser = await member()
-  await setState(loser, { pearls: 200 })
+  await grantPearls(loser, 200)
   const lostAt = new Date()
   let lostCast = castResult(
-    await castPond(loser, { bait: 'worm', wager: { tier: 'common', stake: 5 } }, SECRET, lostAt),
+    await castPond(loser, { bait: 'worm', wager: { tier: 'common', stake: 2 } }, SECRET, lostAt),
   )
   for (let attempt = 0; attempt < 20 && ticketSpecies(lostCast.ticket) === 'star-snapper'; attempt++) {
     lostCast = castResult(
-      await castPond(loser, { bait: 'worm', wager: { tier: 'common', stake: 5 } }, SECRET, lostAt),
+      await castPond(loser, { bait: 'worm', wager: { tier: 'common', stake: 2 } }, SECRET, lostAt),
     )
   }
   assert.notEqual(ticketSpecies(lostCast.ticket), 'star-snapper')
@@ -240,24 +234,25 @@ test('a won wager pays its locked multiplier, and a wrong tier loses the stake',
 test('the wager cap is per UTC day and resets with the day', async () => {
   const id = await member()
   const now = new Date()
-  await setState(id, { pearls: 100, wageredDay: now.toISOString().slice(0, 10), wageredToday: 195 })
-  const capped = await castPond(id, { bait: 'worm', wager: { tier: 'common', stake: 10 } }, SECRET, now)
+  await grantPearls(id, 100)
+  await setState(id, { wageredDay: now.toISOString().slice(0, 10), wageredToday: 19 })
+  const capped = await castPond(id, { bait: 'worm', wager: { tier: 'common', stake: 2 } }, SECRET, now)
   assert.deepEqual(capped, { error: 'wager_cap' })
 
-  await setState(id, { wageredDay: '2026-01-01', wageredToday: 200 })
+  await setState(id, { wageredDay: '2026-01-01', wageredToday: 20 })
   const nextDay = castResult(
-    await castPond(id, { bait: 'worm', wager: { tier: 'common', stake: 5 } }, SECRET, now),
+    await castPond(id, { bait: 'worm', wager: { tier: 'common', stake: 2 } }, SECRET, now),
   )
-  assert.equal(nextDay.wager?.stake, 5)
-  assert.equal(nextDay.state.wageredToday, 5)
+  assert.equal(nextDay.wager?.stake, 2)
+  assert.equal(nextDay.state.wageredToday, 2)
 })
 
-test('buying bait spends pearls and refuses when they are short', async () => {
+test('buying bait spends stamps and refuses when they are short', async () => {
   const id = await member()
   await grantPearls(id, 20)
   const bought = await buyPondBait(id, 'shrimp')
   assert.ok('state' in bought)
-  assert.equal(bought.state.pearls, 0)
+  assert.equal(bought.state.stamps, 0)
   assert.deepEqual(bought.state.bait, { shrimp: 5 })
   assert.deepEqual(await buyPondBait(id, 'cupcake'), { error: 'insufficient' })
 })
@@ -268,7 +263,7 @@ test('the net is bought once, then scoops net fish on a cooldown', async () => {
   const bought = await buyPondNet(id)
   assert.ok('state' in bought)
   assert.equal(bought.state.ownsNet, true)
-  assert.equal(bought.state.pearls, 5)
+  assert.equal(bought.state.stamps, 5)
   assert.deepEqual(await buyPondNet(id), { error: 'owned' })
 
   const poor = await member()
@@ -288,7 +283,7 @@ test('the net is bought once, then scoops net fish on a cooldown', async () => {
   assert.equal(first.state.pity, 4)
   assert.equal(first.state.lucky, 1)
   assert.deepEqual(first.state.chain, { level: 1, pot: 3 })
-  assert.equal(first.state.pearls, 5 + first.catch.pearls + (first.special?.pearls ?? 0))
+  assert.equal(first.state.stamps, 5 + first.catch.stamps + (first.special?.stamps ?? 0))
 
   const rows = await query(`select species, variant from pond_catches where member_id = $1`, [id])
   assert.equal(rows.length, 1)
@@ -325,39 +320,6 @@ test('only the last landed common or uncommon can become chain bait', async () =
   const rare = await insertCatch(other, 'rare', 8, new Date())
   assert.deepEqual(await chainPondBait(other, common), { error: 'not_chainable' })
   assert.ok(rare)
-})
-
-test('exchange turns ten pearls into a stamp and stops at twenty stamps a day', async () => {
-  const id = await member()
-  await grantPearls(id, 250)
-  const now = new Date('2026-11-01T12:00:00Z')
-
-  const first = await exchangePearls(id, { pearls: 100 }, now, 0)
-  assert.ok('granted' in first)
-  assert.equal(first.granted, 10)
-  assert.equal(first.balance, 10)
-  assert.equal(first.capped, false)
-  assert.equal(first.state.pearls, 150)
-
-  const second = await exchangePearls(id, { pearls: 150 }, now, 0)
-  assert.ok('granted' in second)
-  assert.equal(second.granted, 10)
-  assert.equal(second.balance, 20)
-  assert.equal(second.capped, true)
-  assert.equal(second.state.pearls, 50)
-
-  const third = await exchangePearls(id, { pearls: 50 }, now, 0)
-  assert.ok('granted' in third)
-  assert.equal(third.granted, 0)
-  assert.equal(third.capped, true)
-  assert.equal(third.state.pearls, 50)
-  assert.equal(third.balance, 20)
-
-  const poor = await member()
-  await grantPearls(poor, 5)
-  assert.deepEqual(await exchangePearls(poor, { pearls: 20 }, now, 0), { error: 'insufficient' })
-  const state = await getPondState(id, now)
-  assert.equal(state.pearls, 50)
 })
 
 test('a ticket cannot be reeled twice', async () => {
@@ -427,7 +389,7 @@ test('weekly boards filter by ISO week while all-time does not', async () => {
   assert.equal(all.rows[0]?.name, 'Old Best')
 })
 
-test('haul sums catch pearls and rarest breaks equal odds by size', async () => {
+test('haul sums catch stamps and rarest breaks equal odds by size', async () => {
   await clearCatches()
   const now = new Date()
   const first = await namedMember('Haul A')
@@ -527,13 +489,13 @@ test('bounties progress from today catches and a claim pays once', async () => {
     assert.equal(bounty.done, true)
     assert.equal(bounty.claimed, false)
     assert.ok(bounty.progress >= bounty.target)
-    assert.ok(bounty.reward >= 15 && bounty.reward <= 60)
+    assert.ok(bounty.reward >= 1 && bounty.reward <= 6)
   }
 
   const first = board.bounties[0]
   const claimed = await claimPondBounty(id, first.id, noon)
   assert.ok('state' in claimed)
-  assert.equal(claimed.state.pearls, first.reward)
+  assert.equal(claimed.state.stamps, first.reward)
   assert.equal(claimed.bounties.bounties.find((bounty) => bounty.id === first.id)?.claimed, true)
   assert.deepEqual(await claimPondBounty(id, first.id, noon), { error: 'already_claimed' })
 
@@ -564,10 +526,10 @@ test('today\'s special fish pays once per member per day', async () => {
       reelTime(castAt),
     )
     assert.ok('catch' in reel, JSON.stringify(reel))
-    if (reel.catch.species === 'star-snapper' && reel.catch.variant === 'normal') paid.push(reel.special?.pearls ?? 0)
+    if (reel.catch.species === 'star-snapper' && reel.catch.variant === 'normal') paid.push(reel.special?.stamps ?? 0)
     else assert.equal(reel.special, null)
   }
-  assert.deepEqual(paid, [POND_SPECIAL_PEARLS, 0])
+  assert.deepEqual(paid, [POND_SPECIAL_STAMPS, 0])
 })
 
 test('a photo upload retried with the same Idempotency-Key saves one photo; other keys save their own', async () => {

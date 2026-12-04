@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { PearlIcon } from './lib/icons'
+import Stamp from '../economy/components/Stamp'
 import { fetchPondBounties } from './lib/pond-api'
 import { formatInteger } from './lib/pond-format'
 import { usePondState } from './lib/use-pond-state'
@@ -28,13 +28,13 @@ export default function PondHud({ onBountyReady, refreshKey = 0 }: PondHudProps)
     return () => { live = false }
   }, [snapshot.isMember, refreshKey, onBountyReady])
 
-  const pearls = snapshot.isMember && snapshot.state ? formatInteger(snapshot.state.pearls) : null
-  if (pearls === null) return null
+  const stamps = snapshot.isMember && snapshot.state ? formatInteger(snapshot.state.stamps) : null
+  if (stamps === null) return null
 
   return (
-    <div className="pond-room-pearls" role="status" aria-label={`${pearls} pearls`}>
-      <PearlIcon size={18} />
-      <span className="pond-room-pearls-count">{pearls}</span>
+    <div className="pond-room-pearls" role="status" aria-label={`${stamps} stamps`}>
+      <Stamp className="pond-room-stamp-icon" />
+      <span className="pond-room-pearls-count">{stamps}</span>
     </div>
   )
 }

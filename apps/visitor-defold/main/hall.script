@@ -408,7 +408,13 @@ local function sync_window(self, cx)
       if it.placeholder then slot.placeholder_id, slot.placeholder_url = spawn(it.placeholder, it.x, it.y, it.z - 0.001, it.w, it.h) end
       slot.id, slot.url = spawn(not it.remote and it.name or nil, it.x, it.y, it.z, it.w, it.h)
       if it.interactive and it.mask ~= false then hit.load(it.name) end
-      if it.remote and self.art_base then
+      -- A live hall page names each tier's PNG (GET /api/hall image.pngUrls); the bundled epoch names
+      -- only the webp and has no shipped piece files. While the live first page is in flight, do not
+      -- ask for the bundled guess (pieces/piece-<id>@640.png): it 404s and only delays the real art.
+      -- Scenery has no urls either; it is page-served from the bundle, so load it once the first page
+      -- has answered (or when there is no API to wait for). This is the 404 detour the preview caught.
+      local source_ready = not self.api_base or self.first_page == "live" or it.urls ~= nil
+      if it.remote and self.art_base and source_ready then
         slot.job = self.art:add({ key = key, name = it.name, x = it.x, it = it,
           need_px = math.max(it.w, it.h) * px_per_unit, aspect = math.min(it.w, it.h) / math.max(it.w, it.h) }, self.clock.now())
         if not slot.job then probe("TM_ART_FAIL " .. it.name .. " no tier fits the caps") end
@@ -592,6 +598,11 @@ local function load_member(self)
     if self.web_doors then merge_web_doors(self, self.web_doors) end
     rebuild(self)
     probe(("TM_BOOT doors=%d"):format(#boot.doors))
+    -- The live payload replaced the bundled doors above; the positions prove which table the hall now
+    -- draws (the preview's /api/bootstrap answers the same geometry as the bundled epoch, H2-31).
+    local at = {}
+    for i, d in ipairs(boot.doors) do at[i] = ("%s@%.2f"):format(tostring(d.id or i), d.x or 0) end
+    probe("TM_BOOT live " .. table.concat(at, ","))
   end })
   -- One /api/me for every script that asks at boot (main/session.lua Session.me, H2-31).
   Session.me(version, function(reply) self.net:request({ path = "api/me", done = reply }) end, function(me)

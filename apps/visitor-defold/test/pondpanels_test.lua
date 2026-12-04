@@ -184,6 +184,29 @@ test("pondpanels: the board, the shop and the journal lay out", function()
   ok(text_op(R, "STARRY CRAB"), "today's special on the sign")
 end)
 
+test("pondpanels: a sideways phone's bait shop fits the screen and keeps four cards", function()
+  for _, wh in ipairs({ { 844, 390 }, { 932, 430 } }) do
+    local m = model("fishmonger")
+    m.phone = true
+    local L = P.layout(m, wh[1], wh[2], measure)
+    eq(L.card.y, 8)
+    eq(L.card.h, wh[2] - 16)
+    ok(L.card.w <= wh[1] * 0.858, "the shop is no wider than 1.3x its desktop share (" .. L.card.w .. ")")
+    ok(L.card.x >= 11, "and keeps its margin")
+    ok(L.card.x + L.card.w <= wh[1] - 11, "on both sides")
+    local awning = find(L, function(op) return op.k == "image" and op.anim == "bait-awning" end)
+    ok(awning.r.x >= 0 and awning.r.x + awning.r.w <= wh[1], "the awning overhang is not cut off")
+    ok(text_op(L, "WORM") and text_op(L, "SHRIMP") and text_op(L, "BERRY") and text_op(L, "CUPCAKE"), "four bait cards")
+    eq(count_hits(L, "bait"), 3, "three BUY buttons")
+    for _, hit in ipairs(L.hits) do
+      if hit.id == "bait" then
+        ok(hit.r.x >= L.card.x and hit.r.x + hit.r.w <= L.card.x + L.card.w, "a Buy button stays on the card")
+        ok(hit.r.h >= 44, "Buy is a finger target")
+      end
+    end
+  end
+end)
+
 test("pondpanels: a character a font lacks falls back, as the browser does", function()
   eq(P.ascii("a · b → c", "body"), "a · b -> c")
   eq(P.ascii("Wait… — it’s ×2 −1", "body"), "Wait… — it’s ×2 −1")

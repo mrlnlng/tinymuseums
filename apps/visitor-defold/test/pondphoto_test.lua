@@ -64,6 +64,17 @@ test("pondphoto: the album on a phone is one column of 4:3 polaroids", function(
   eq(P.album(390, 844, 10, 0).card.h, 844 - 32)
 end)
 
+test("pondphoto: a sideways phone's album keeps its share and clears the corner controls", function()
+  for _, wh in ipairs({ { 844, 390 }, { 932, 430 } }) do
+    local a = P.album(wh[1], wh[2], 1, 0)
+    ok(a.card.w <= wh[1] * 0.724, "no wider than 1.3x the desktop card's share (" .. a.card.w .. ")")
+    ok(a.card.x >= 16, "and keeps a margin")
+    ok(a.card.x + a.card.w <= wh[1] - 52, "clear of the chat button's 40 px corner")
+    eq(#a.cells, 2, "one photo plus Take a photo")
+  end
+  eq(P.album(1366, 768, 1, 0).card.w, 760, "the desktop card is unchanged")
+end)
+
 test("pondphoto: the viewfinder and polaroid fit the screen", function()
   local v = P.viewfinder(390, 844)
   eq(v.inset, 14)

@@ -620,7 +620,12 @@ function update(self, dt)
   show_cursor(self)
   Here.camera = { x = cx, y = self.view_y, height = fh }
   go.set_position(vmath.vector3(cx, self.view_y, CAMERA_Z), "camera")
-  go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
+  -- The pond's world zoom follows the same canvas CSS height as every GUI (Screen.live): on a sideways
+  -- phone that is the 600 px virtual layout times the 0.65 shrink = the real 390/430 px. Reading
+  -- window.get_display_scale() here could disagree with the canvas for a frame (a quality-governor ratio
+  -- step, hall.script's note) and flash the scene zoomed in or out; the canvas box is the frame's truth.
+  local S = Screen.live()
+  go.set("camera#camera", "orthographic_zoom", Camera.zoom(S.css_h * (S.shrink or 1), fh))
 
   -- The visitor, shrunk and raised with depth (room.ts stance()).
   local b = fixture.bunny

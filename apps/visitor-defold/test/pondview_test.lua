@@ -182,3 +182,11 @@ test("pond view: petals fall and turn, the score springs back, the line shakes o
   eq(V.line_shake(1, false), 0); eq(V.line_shake(1, true, true), 0)
   near(V.line_shake(0.055, true), 1.6, 1e-6)
 end)
+
+
+test("pondview: touch is a coarse pointer or a window no wider than tall", function()
+  eq(V.touch_screen(1280, 720, false), false) -- mouse, landscape: press-hold-release / two quick clicks
+  eq(V.touch_screen(390, 844, false), true)   -- narrow window: two taps, as the web's narrow
+  eq(V.touch_screen(1280, 720, true), true)   -- a touch screen whatever its shape
+  eq(V.touch_screen(390, 844, true), true)
+end)

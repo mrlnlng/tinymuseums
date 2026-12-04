@@ -15,6 +15,11 @@ M.LILY = { x = 0.5499165275459098, y = 0.671280276816609, w = 0.1959933222036728
 M.SPARKLES = { x = 0.05876460767946578, y = 0.3440434997528423, w = 0.73889816360601, h = 0.2624814631735047 }
 M.BUCKET = { x = 0.9, bottom = 0.865, height = 0.2, aspect = 777 / 774 }
 M.CONTROLS = 124
+
+-- FishingView.tsx: a touch screen is a coarse pointer, or a window no wider than it is tall. The view
+-- re-reads it on resize, as the web's matchMedia listeners do; its cast model is two taps on touch and
+-- press-hold-release on a mouse (or two quick mouse clicks, the web's TAP_CAST_SECONDS).
+function M.touch_screen(css_w, css_h, coarse) return coarse or css_w <= css_h end
 -- Water.tsx SIGN_STYLE / SCORE_STYLE: the pond's name hangs over the bridge, the tally staked beside it.
 local SIGN_W, SIGN_ASPECT, SCORE_W, SCORE_ASPECT = 0.25, 1366 / 1156, 0.14, 922 / 1070
 M.SIGN = { x = M.BRIDGE.x + M.BRIDGE.w / 2 - SIGN_W / 2, w = SIGN_W, h = SIGN_W / SIGN_ASPECT * M.ASPECT }

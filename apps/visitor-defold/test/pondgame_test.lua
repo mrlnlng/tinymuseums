@@ -145,3 +145,15 @@ test("pondgame: late tells only in the last 20%, scaled with the fight", functio
     eq(reel.late_tell, fight >= 3 and "gold" or (fight == 2 and "blue" or "none"))
   end
 end)
+
+
+test("pondgame: a release throws at once and the reply arms the waiting line", function()
+  local s = G.release_cast(G.start_charge(G.new()))
+  eq(s.phase, "flying") -- the web applies releaseCast before awaiting /api/pond/cast
+  s = G.tick(s, G.FLIGHT_SECONDS + 0.01)
+  eq(s.phase, "waiting"); eq(s.armed, false)
+  -- A second tap while the reply is pending must not reset or cancel the cast.
+  eq(G.tap(s), s)
+  s = G.arm(s, { shadow = "big", nibbles = 1, fight = 1, treasure = false }, function() return 0 end)
+  eq(s.armed, true); ok(s.nibble_in > 0)
+end)

@@ -113,6 +113,14 @@ local function coarse_pointer()
   return ok and v == "1"
 end
 
+-- FishingView.tsx: touch is a coarse pointer or a screen no wider than it is tall. It is read again on a
+-- resize/orientation change, as the web's matchMedia listeners do; a stale flag left a wide window on
+-- the two-tap path (or a phone on the hold-release path) after the player resized the preview.
+local function touch_screen(self)
+  local coarse = coarse_pointer() or (not html5 and self.H > self.W)
+  return V.touch_screen(self.W, self.H, coarse)
+end
+
 -- Nodes ------------------------------------------------------------------------------------------------
 
 local function node(self, texture, anim, parent)
@@ -1997,7 +2005,10 @@ local function report(self, landed, final, attempt, ctx, ticket, serial)
   local body = json.encode({ ticket = ticket, landed = landed, perfectCast = final.perfect_cast == true,
     perfectHook = final.perfect_hook == true, treasureGrabbed = final.reel and final.reel.treasure_grabbed == true or false })
   probe("TM_FISH reel " .. (landed and "landed" or "lost"))
-  PondNet.request({ method = "POST", path = "api/pond/reel", body = body, done = function(r)
+  -- keep: this report belongs to the cast on screen, not to whichever /api/me answer arrives next.
+  -- lua/net.lua otherwise drops a reply when set_member bumps the generation, leaving the line in
+  -- landing forever (the web's fetch for this view is never aborted by sign-in).
+  PondNet.request({ method = "POST", path = "api/pond/reel", body = body, keep = true, done = function(r)
     if serial ~= self.serial then return end
     if r.outcome ~= "ok" then
       local err = error_of(r)
@@ -2144,7 +2155,9 @@ local function release_charge(self)
     if self.locked_wager then payload.wager = { tier = self.locked_wager.tier, stake = self.locked_wager.stake } end
     if self.chain_at_cast > 0 then payload.chain = true end
     probe("TM_FISH cast_body " .. json.encode(payload))
-    PondNet.request({ method = "POST", path = "api/pond/cast", body = json.encode(payload), done = function(r)
+    -- keep: the line was thrown for the visitor on screen; a late /api/me set_member must not drop
+    -- the cast reply and leave the float waiting unarmed (the web's fetch is not aborted either).
+    PondNet.request({ method = "POST", path = "api/pond/cast", body = json.encode(payload), keep = true, done = function(r)
       if serial ~= self.serial then return end
       if r.outcome ~= "ok" then self.active_wager, self.chain_at_cast = nil, 0; return cast_error(self, error_of(r)) end
       local reply = decode(r.body)
@@ -2215,7 +2228,8 @@ local function scoop(self)
   probe("TM_FISH scoop " .. (hit and "hit" or "miss"))
   if not hit then notify(self, "Missed!"); return end
   local serial = self.serial
-  PondNet.request({ method = "POST", path = "api/pond/scoop", done = function(r)
+  -- keep: the scoop is this view's action too; a sign-in generation bump must not swallow its catch.
+  PondNet.request({ method = "POST", path = "api/pond/scoop", keep = true, done = function(r)
     if serial ~= self.serial then return end
     local reply = r.outcome == "ok" and decode(r.body) or nil
     if type(reply) ~= "table" or type(reply.catch) ~= "table" then
@@ -2299,7 +2313,8 @@ local function use_as_bait(self)
   self.chaining = true
   local id = self.reveal.id
   probe("TM_FISH chain " .. tostring(id))
-  PondNet.request({ method = "POST", path = "api/pond/bait-chain", body = json.encode({ catchId = id }), done = function(r)
+  -- keep: the reveal card's own action; a sign-in reset must not leave "Hooking it up…" forever.
+  PondNet.request({ method = "POST", path = "api/pond/bait-chain", body = json.encode({ catchId = id }), keep = true, done = function(r)
     local reply = r.outcome == "ok" and decode(r.body) or nil
     if type(reply) ~= "table" or type(reply.state) ~= "table" then
       self.chaining = false
@@ -2460,6 +2475,11 @@ end
 
 function init(self)
   msg.post(".", "acquire_input_focus")
+  -- FishingView.tsx window blur / visibilitychange: let go of the line. Without this a tab switch while
+  -- reeling kept holding in the game and the tension snapped the line (the web only loses the hold).
+  window.set_listener(function(_, event)
+    if event == window.WINDOW_EVENT_FOCUS_LOST or event == window.WINDOW_EVENT_ICONFIED then self.holding = false end
+  end)
   self.room = msg.url(nil, "/pond", "pond")
   self.clock, self.serial, self.reveal_serial = 0, 0, 0
   self.timers, self.kept, self.splashes, self.found, self.boxes = {}, {}, {}, {}, {}
@@ -2535,6 +2555,7 @@ function update(self, dt)
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   if sig ~= self.sig then
     self.sig, self.W, self.H, self.scale, self.ox, self.oy = sig, S.css_w, S.css_h, S.css, S.left, S.bottom
+    self.touch = touch_screen(self)
     layout_world(self)
   end
   -- Losing the net (a sign-out, a stale state) puts the rod back in the paw.
@@ -2640,10 +2661,9 @@ function on_message(self, message_id, message)
     self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
     -- FishingView.tsx: touch is a coarse pointer or a screen no wider than it is tall; a coarse pointer
     -- reels easy unless chosen otherwise (initialEasyReel). Native: a portrait screen stands in for touch.
-    local coarse = coarse_pointer() or (not html5 and self.H > self.W)
-    self.touch = coarse or self.W <= self.H
+    self.touch = touch_screen(self)
     self.prefs = load_prefs()
-    if self.prefs.reel then self.easy = self.prefs.reel == "easy" else self.easy = coarse end
+    if self.prefs.reel then self.easy = self.prefs.reel == "easy" else self.easy = (coarse_pointer() or (not html5 and self.H > self.W)) end
     self.stage = "first"
     self.notice_until, self.pop_msg, self.unavailable = 0, nil, false
     self.settings_open, self.picker_open, self.pouch_open = false, false, false

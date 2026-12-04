@@ -45,8 +45,25 @@ function M.boxes(w, h)
     local create = { x = start.x, y = start.y + 5.77 * u, w = start.w, h = start.h }
     local login = { x = cx - 1.662 * u, y = create.y + 5.49 * u, w = 3.324 * u, h = 1.69 * u }
     local walker = { x = 0, y = h - 1.96 * u - 17.95 * u, w = 16 * u, h = 17.95 * u }
+    local button_px, login_px = 1.38 * u, 1.3 * u
+    -- A sideways phone's composition is only 390 px tall, which leaves the web's buttons 32 px and
+    -- "Log in" 12 px: grow the pill art about its centre and re-stack, and give Log in a 44 px tap box.
+    if h < 520 then
+      local f = 1.38
+      local scx, scy = start.x + start.w / 2, start.y + start.h / 2
+      start.w, start.h = start.w * f, start.h * f
+      start.x, start.y = scx - start.w / 2, scy - start.h / 2
+      local ccx = create.x + create.w / 2
+      create.w, create.h = create.w * f, create.h * f
+      local ccy = scy + start.h / 2 + 7 + create.h / 2
+      create.x, create.y = ccx - create.w / 2, ccy - create.h / 2
+      login.w, login.h = math.max(44, login.w * f), 44
+      login.x = ccx - login.w / 2
+      login.y = create.y + create.h + 6
+      button_px, login_px = 13.2, 13.5
+    end
     return { wide = true, u = u, start = start, create = create, login = login, walker = walker,
-      button_px = 1.38 * u, login_px = 1.3 * u }
+      button_px = button_px, login_px = login_px }
   end
   local u = math.min(w / 100, h * 0.005618)
   local slack = math.max(0, h - 178 * u)

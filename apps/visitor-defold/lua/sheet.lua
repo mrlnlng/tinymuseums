@@ -62,17 +62,21 @@ local function place(item, x, y, w)
   return h
 end
 
--- items: the card's rows. Returns the card { x, y, w, h } and sets each item's box.
-function M.layout(items, screen_w, safe_top)
+-- items: the card's rows. Returns the card { x, y, w, h } and sets each item's box. On a short screen
+-- (a sideways phone's 390/430 px height) the card is compact (top 8, 10 px padding, 6 px gaps) so a
+-- sign-in card with its note and Walk alone row still ends above the bottom edge.
+function M.layout(items, screen_w, safe_top, screen_h)
   local C = M.CARD
+  local top, pad_top, pad_bottom, gap, pad_x = C.top, C.pad_top, C.pad_bottom, C.gap, C.pad_x
+  if screen_h and screen_h < 520 then top, pad_top, pad_bottom, gap, pad_x = 8, 10, 10, 6, 16 end
   local w = math.min(screen_w - 2 * C.side, C.max_w)
   local x = (screen_w - w) / 2
-  local y = C.top + (safe_top or 0)
-  local cy = y + C.pad_top
+  local y = top + (safe_top or 0)
+  local cy = y + pad_top
   for i, item in ipairs(items) do
-    cy = cy + place(item, x + C.pad_x, cy, w - 2 * C.pad_x) + (i < #items and C.gap or 0)
+    cy = cy + place(item, x + pad_x, cy, w - 2 * pad_x) + (i < #items and gap or 0)
   end
-  return { x = x, y = y, w = w, h = cy + C.pad_bottom - y }
+  return { x = x, y = y, w = w, h = cy + pad_bottom - y }
 end
 
 -- A field's text, as UTF-8. max: characters (the web's maxLength counts UTF-16 units, the same for the

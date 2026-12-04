@@ -1,10 +1,10 @@
 local P = require "lua.hall_placards"
 
-test("placards: sizes as overlay.ts gives them at 390 px (plaque 7 px floor, title 15 px)", function()
+test("placards: sizes as overlay.ts gives them at 390 px (8 px plaque floor, title 15 px)", function()
   local vw = 7.7907 * 390 / 844
   local s = P.sizes(vw, 390)
   near(s.plaque.width, 0.86 * 0.78)
-  near(s.plaque.em, 7 * vw / 390, 1e-9)
+  near(s.plaque.em, 8 * vw / 390, 1e-9)
   near(s.title.em, 2.02 * 0.069, 1e-9)
   near(P.title_y({ x = 0, y = 2, h = 3 }, 0.2, 10, s.per_px), 3.57, 1e-9)
   -- A tall title on a short view stays under the top.

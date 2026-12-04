@@ -106,7 +106,7 @@ local function draw_ring(self)
     if self.ring_sig ~= "none" then self.ring_sig = "none"; probe("TM_MAP ring none") end
     return
   end
-  local S = Screen.live()
+  local S = Screen.ui_live()
   local c = rgb(tonumber(r.color, 16))
   local x, y, w, h, t = S.left + r.x * S.css, S.top - r.y * S.css, r.w * S.css, r.h * S.css, r.width * S.css
   local sides = { { x, y, w, t }, { x, y - h + t, w, t }, { x, y, t, h }, { x + w - t, y, t, h } }
@@ -120,7 +120,7 @@ local function draw_ring(self)
 end
 
 local function layout(self)
-  local S = Screen.live()
+  local S = Screen.ui_live()
   self.S, self.cs = S, S.css
   local cs = S.css
   local w = math.max(168, math.min(250, 0.44 * S.css_w))
@@ -332,7 +332,7 @@ function update(self, dt)
   if not self.focused then msg.post(".", "acquire_input_focus"); self.focused = true end -- after the hall's own
   -- Re-place the map when the window (or the quality governor's CSS size) changes; it is laid out
   -- from the visible edges in CSS px now, not from the design column's fixed coordinates.
-  local now = Screen.live()
+  local now = Screen.ui_live()
   local sig = ("%.1f %.1f %.4f"):format(now.css_w, now.css_h, now.css)
   if sig ~= self.layout_sig then
     self.layout_sig = sig

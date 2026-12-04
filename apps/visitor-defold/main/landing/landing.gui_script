@@ -53,7 +53,7 @@ end
 -- stage is portrait, the wide computer composition when it is landscape. One root carries the stage's
 -- offset and scale so the live nodes and the picture keep the web's sizes at every window (D2-4).
 local function layout(self)
-  local S = Screen.live()
+  local S = Screen.ui_live()
   self.S = S
   local w, h = S.css_w, S.css_h
   self.w, self.h = w, h
@@ -235,7 +235,7 @@ function on_input(self, action_id, action)
   if action_id ~= PRESS or not action.pressed then return true end
   -- The boxes are CSS px in the root: convert the press once through lua/screen.lua (H2-1), then into
   -- the root's coordinates (the stage's top-left and CSS scale).
-  local S = self.S or Screen.live()
+  local S = self.S or Screen.ui_live()
   local gx, gy = Screen.press(action, S)
   local x, y = (gx - S.left) / S.css, (S.top - gy) / S.css
   local B = self.B or Landing.boxes(S.css_w, S.css_h)

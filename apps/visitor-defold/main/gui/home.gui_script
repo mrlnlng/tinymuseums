@@ -12,7 +12,7 @@ local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
 local Overlays = require "lua.overlays"
 
-local PHONE_SIZE, COMPUTER_SIZE, MARGIN, GAP = 40, 32, 12, 8
+local PHONE_SIZE, COMPUTER_SIZE, MARGIN, GAP = 44, 32, 12, 8
 local AUDIO = "bootstrap:/audio#audio"
 
 local function probe(line)
@@ -21,12 +21,14 @@ local function probe(line)
 end
 
 local function layout(self)
-  local S = Screen.tap_live()
+  local S = Screen.ui_live()
   self.S = S
   local cs = S.css
-  local css_size = S.phone and PHONE_SIZE or COMPUTER_SIZE
+  local css_size = Screen.corner_px(S, COMPUTER_SIZE, PHONE_SIZE)
   local size = css_size * cs
-  local margin, gap = MARGIN * cs, GAP * cs
+  -- A finger-sized gap on phones: the pulsing rings of 8 px apart buttons touch.
+  local gap_css = Screen.corner_px(S, GAP, 14)
+  local margin, gap = MARGIN * cs, gap_css * cs
   -- .chrome-button (globals.css:1243,1578,2163): the 32 px image, a 3 px var(--wall) box-shadow ring
   -- (6 px wider), a rest pulse 1 -> 1.035 over 2.4 s, :hover frozen at scale 1 + 1 px up +
   -- brightness(1.08), :active scale(.92). The house art's disc is the wall colour, so drawing it at
@@ -49,13 +51,13 @@ local function layout(self)
   -- The house's focus stop (lua/cursor.lua): the web's Tab reaches "My room" after the stage's own
   -- things; .chrome-button:focus-visible is 3 px #fdebc8 at 3 px (round on the web, square here).
   local shown = gui.is_enabled(self.button) and not self.dimmed and not self.under
-  Cursor.stops("home", 20, shown and { { id = "home", kind = "button", x = S.css_w - MARGIN - css_size * 2 - GAP, y = MARGIN,
+  Cursor.stops("home", 20, shown and { { id = "home", kind = "button", x = S.css_w - MARGIN - css_size * 2 - gap_css, y = MARGIN,
     w = css_size, h = css_size, ring = { width = 3, offset = 3, color = "fdebc8" } } } or nil)
   local sig = ("%.1f %.1f %.2f"):format(S.css_w, S.css_h, cs)
   if sig ~= self.screen_sig then
     self.screen_sig = sig
     probe(("TM_HOME rect %.1f %.1f %.1f %.1f"):format(
-      S.css_w - MARGIN - css_size * 1.5 - GAP - css_size / 2, MARGIN, css_size, css_size))
+      S.css_w - MARGIN - css_size * 1.5 - gap_css - css_size / 2, MARGIN, css_size, css_size))
   end
 end
 
@@ -129,7 +131,7 @@ local function draw_ring(self)
   end
   for _, n in ipairs(self.ring) do gui.set_enabled(n, r ~= nil) end
   if not r then return end
-  local S, c = Screen.tap_live(), hex(r.color)
+  local S, c = Screen.ui_live(), hex(r.color)
   local x, y, w, h, t = S.left + r.x * S.css, S.top - r.y * S.css, r.w * S.css, r.h * S.css, r.width * S.css
   local sides = { { x, y, w, t }, { x, y - h + t, w, t }, { x, y, t, h }, { x + w - t, y, t, h } }
   for i, b in ipairs(sides) do

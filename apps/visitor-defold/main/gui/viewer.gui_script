@@ -226,27 +226,31 @@ local function apply_sheet(self)
 end
 
 local function layout(self)
-  local S = Screen.live()
+  local S = Screen.ui_live()
   self.S, self.cs = S, S.css
   self.W, self.H = S.css_w, S.css_h
   local safe_top = 0
   local ok, safe = pcall(window.get_safe_area)
   if ok and type(safe) == "table" and safe.top then safe_top = safe.top / Screen.display_scale() end
   self.safe_top = safe_top
+  local sideways = S.mode == "phone_landscape"
+  self.sideways = sideways
+  local phone_like = S.phone or sideways
   -- The web's desktop viewer keeps a portrait content column (--stage-col: 60% of the frame's height,
-  -- at most the frame's width) centred in the frame; on a phone the column is the whole frame.
-  local C = math.min(self.W, 0.6 * self.H)
+  -- at most the frame's width) centred in the frame; on a phone the column is the whole frame. A
+  -- sideways phone is a phone: it gets the full width and the is-scaled side-by-side layout.
+  local C = phone_like and self.W or math.min(self.W, 0.6 * self.H)
   self.column_w, self.col_x = C, (self.W - C) / 2
   -- The web keeps the 390 and 375 phone backdrops (a 92% beam) and caps a computer's beam at 560 px.
   local anim = "viewer-backdrop-wide"
-  if S.phone then anim = "viewer-backdrop" end
+  if phone_like then anim = "viewer-backdrop" end
   if anim ~= self.backdrop_anim then
     gui.play_flipbook(self.backdrop, anim)
     self.backdrop_anim = anim
   end
   -- museum.css .wt-icon: a 34 px pink face in a 3 px cream ring at 12,12 (globals.css:114 makes it
   -- 40 px on phones, where the ring still sits outside it). The node draws the face plus its ring.
-  local face = S.phone and 40 or 34
+  local face = phone_like and 40 or 34
   self.close_size = face + 6
   apply_sheet(self)
   if self.loading then
@@ -263,7 +267,8 @@ local function layout(self)
   if not p then return end
   local title_text = self.title_text or collapse(p.title)
   -- The title wraps in its box first, so the frame below knows where to start.
-  local L0 = Viewer.layout(C, self.H, safe_top, p.aspect, nil, { x0 = self.col_x })
+  local Mx = sideways and Viewer.sideways_metrics(C, self.H, p.aspect) or nil
+  local L0 = Viewer.layout(C, self.H, safe_top, p.aspect, nil, { x0 = self.col_x, sideways = sideways })
   local k = L0.font / TITLE_PX
   gui.set_scale(self.title, vmath.vector3(k, k, 1))
   -- globals.css balances headings: "Totoro's / Starry Night", not the greedy "Totoro's Starry / Night".
@@ -281,7 +286,7 @@ local function layout(self)
   local th = lines * 1.2 * L0.font
   self.title_lines = lines
   -- Shop print and Get wallpaper, measured at the web's CSS px, so the stage can make room (flex).
-  local bs = Viewer.button_style(self.H)
+  local bs = Viewer.button_style(self.H, sideways)
   local widths, total = {}, -bs.gap
   for i, link in ipairs(self.links) do
     local label = link.label:upper()
@@ -292,16 +297,20 @@ local function layout(self)
   end
   local rows = 1
   if #widths > 0 then
-    local avail, used, row = C - 2 * 0.04 * C, 0, 1
+    -- Sideways: the action column is one button wide, each label on its own row (the web's column is
+    -- 32% of the screen, too narrow for two 19 px buttons side by side).
+    local avail, used, row = sideways and Mx.right_w or (C - 2 * 0.04 * C), 0, 1
     for i = 1, #widths do
-      if used > 0 and used + bs.gap + widths[i] > avail then row = row + 1; used = widths[i]
+      if sideways then row = math.max(row, i)
+      elseif used > 0 and used + bs.gap + widths[i] > avail then row = row + 1; used = widths[i]
       else used = used + (used > 0 and bs.gap or 0) + widths[i] end
     end
     rows = row
   end
   local L = Viewer.layout(C, self.H, safe_top, p.aspect, th,
-    { x0 = self.col_x, links = #self.links, button_h = bs.h, button_rows = rows, close_face = face })
-  self.L, self.bs = L, bs
+    { x0 = self.col_x, links = #self.links, button_h = bs.h, button_rows = rows, close_face = face,
+      sideways = sideways, actions_h = #self.links > 0 and (rows * bs.h + (rows - 1) * bs.gap) or 0 })
+  self.L, self.bs, self.grid = L, bs, Mx
   place(self, self.backdrop, { x = 0, y = 0, w = self.W, h = self.H })
   gui.set_position(self.title, vmath.vector3(L.title.x + L.title.w / 2, -(L.title.y + L.title.h / 2), 0))
   place_frame(self, self.slot)
@@ -320,10 +329,12 @@ local function layout(self)
   if L.column then place(self, self.column, L.column) end
   -- .wt-rope: the wide frame's velvet rope (::before, 80.37% of the rope's width, aspect 1.2427).
   local rr = L.rope
-  local rw = rr.w * 0.8037
-  local wide = p.aspect > 1
+  local wide = p.aspect > 1 and not sideways
   gui.set_enabled(self.rope, shown and wide)
-  if wide then place(self, self.rope, { x = rr.x + (rr.w - rw) / 2, y = rr.y, w = rw, h = rw / 1.2427 }) end
+  if wide then
+    local rw = rr.w * 0.8037
+    place(self, self.rope, { x = rr.x + (rr.w - rw) / 2, y = rr.y, w = rw, h = rw / 1.2427 })
+  end
   -- The plaque's text scrolls inside a clipping box (.wt-plaque p overflow-y: auto).
   place(self, self.clip, L.text)
   local b = L.body_font / BODY_PX
@@ -350,7 +361,15 @@ local function layout(self)
     local on = i <= #self.links
     gui.set_enabled(b.group, shown and on)
     if on then
-      local r = { x = bx, y = L.actions_y, w = widths[i], h = bs.h }
+      local r
+      if sideways then
+        -- Each action button centred in the right column, on its own row.
+        r = { x = L.title.x + (L.title.w - widths[i]) / 2, y = L.actions_y + (i - 1) * (bs.h + bs.gap),
+          w = widths[i], h = bs.h }
+      else
+        r = { x = bx, y = L.actions_y, w = widths[i], h = bs.h }
+        bx = bx + r.w + bs.gap
+      end
       b.rect = r
       gui.set_position(b.group, vmath.vector3(r.x + r.w / 2, -(r.y + r.h / 2), 0))
       gui.set_size(b.pill, vmath.vector3(r.w * 3, r.h * 3, 0))
@@ -373,7 +392,6 @@ local function layout(self)
       gui.set_position(b.label, vmath.vector3(x0 + tw / 2, 0, 0))
       local key = self.links[i].hit or (label == "SHOP PRINT" and "shop" or "wallpaper")
       hits[#hits + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(key, r.x, r.y, r.w, r.h)
-      bx = bx + r.w + bs.gap
     end
   end
   -- The per-layout probes are for test builds: a plaque drag calls layout() every frame, and a
@@ -816,7 +834,7 @@ local function open(self, m)
   self.anim_t, self.anim_dur, self.anim_close = 0, 0.4, false
   self.anim_from_scale, self.anim_from_alpha = 0.95, 0
   self.anim_scale, self.anim_alpha = 0.95, 0
-  local S = Screen.live()
+  local S = Screen.ui_live()
   self.S, self.cs, self.W, self.H = S, S.css, S.css_w, S.css_h
   gui.set_enabled(self.sheet, true)
   apply_sheet(self)
@@ -1025,7 +1043,7 @@ function update(self, dt)
     self.prefetch_pending = false
     prefetch(self)
   end
-  local S = Screen.live()
+  local S = Screen.ui_live()
   if S.css_w ~= self.W or S.css_h ~= self.H or S.css ~= self.cs then layout(self) end
   focus_stops(self)
   local entered = Cursor.poll("viewer")

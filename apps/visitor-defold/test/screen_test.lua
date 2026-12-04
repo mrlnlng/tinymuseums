@@ -167,3 +167,13 @@ test("screen: live() uses the canvas CSS box while a new ratio leads the backing
   _G.html5, _G.window, _G.socket = had_html5, had_window, had_socket
   if not ok then error(err, 0) end
 end)
+
+test("screen: corner_px keeps a finger's CSS size under tap_live and ui_live", function()
+  eq(S.corner_px({ mode = "desktop", phone = false }, 32, 44), 32)
+  eq(S.corner_px({ mode = "phone_portrait", phone = true }, 32, 44), 44)
+  local boost = 0.85 / 0.65
+  -- tap_live's layout px are 0.65 * boost real CSS px, so the phone size is divided back out.
+  near(S.corner_px({ mode = "phone_landscape", shrink = 0.65, boost = boost }, 32, 44), 44 / (0.65 * boost), 1e-9)
+  -- ui_live already draws 1:1 CSS px, so the same helper must not divide the boost out again.
+  eq(S.corner_px({ ui = true, mode = "phone_landscape", phone = false }, 32, 44), 44)
+end)

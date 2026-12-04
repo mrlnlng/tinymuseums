@@ -13,14 +13,17 @@ M.INSET = 0.12           -- share of the view's width a title must be inside bef
 M.PLAQUE_INK = { 0x6d / 255, 0x40 / 255, 0x2e / 255 } -- --plaque-ink
 M.HALL_INK = { 0xfd / 255, 0xeb / 255, 0xc8 / 255 }   -- --hall-ink
 
--- Sizes for a view `view_w` world units across, shown `css_w` CSS pixels wide.
-function M.sizes(view_w, css_w)
+-- Sizes for a view `view_w` world units across, shown `css_w` CSS pixels wide. shrink: the sideways
+-- phone's scene shrink (1 elsewhere), so the web's 8/12 px floors stay real CSS px on the phone
+-- instead of shrinking to 4.5/7.8 px with the scene.
+function M.sizes(view_w, css_w, shrink)
   local per_px = view_w / css_w
+  local fit = 1 / (shrink or 1)
   local plaque_px = M.PLAQUE_W / per_px
   local title_px = M.TITLE_W / per_px
   return {
-    plaque = { width = M.PLAQUE_W * 0.78, em = math.max(7, plaque_px * 0.058) * per_px },
-    title = { width = M.TITLE_W, em = math.max(12, title_px * 0.069) * per_px },
+    plaque = { width = M.PLAQUE_W * 0.78, em = math.max(8 * fit, plaque_px * 0.058) * per_px },
+    title = { width = M.TITLE_W, em = math.max(12 * fit, title_px * 0.069) * per_px },
     per_px = per_px,
   }
 end

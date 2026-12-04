@@ -471,7 +471,7 @@ function M.layout(view, W, H, measure, clip)
   y = y + (select(2, sub:gsub("\n", "\n")) + 1) * (wide and 22 or 20) + 14
 
   -- Tabs: the library now, QR codes opens the SA-08 view.
-  local tab_h = 34
+  local tab_h = 44
   local tw = text_width(measure, "ui", "Library", 14) + 30
   box_op(ops, { x = x0, y = y, w = tw, h = tab_h }, M.C.pill, 17, "scroll")
   text_op(ops, x0 + tw / 2, y + tab_h / 2, "Library", "ui", 14, M.C.ink, "c")
@@ -480,7 +480,7 @@ function M.layout(view, W, H, measure, clip)
   box_op(ops, { x = qx, y = y, w = qw, h = tab_h }, M.C.card, 17, "scroll")
   text_op(ops, qx + qw / 2, y + tab_h / 2, "QR codes", "ui", 14, M.C.soft, "c")
   hits[#hits + 1] = { id = "qr", r = { x = qx, y = y, w = qw, h = tab_h }, layer = "scroll" }
-  y = y + tab_h + 18
+  y = y + tab_h + 16
 
   if view.notice and view.notice ~= "" and (type(view.detail) ~= "table") then
     text_op(ops, x0, y, wrapped(measure, "body", view.notice, 14, content_w), "body", 14, view.notice_bad and M.C.bad or M.C.live_ink, "nw")

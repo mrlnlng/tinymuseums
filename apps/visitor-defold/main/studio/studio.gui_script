@@ -67,6 +67,7 @@ end
 
 local place_painting_fields
 local place_door_fields
+local place_fields, place_code_field
 
 local function apply_scroll(self)
   clamp_scrolls(self)
@@ -77,9 +78,12 @@ local function apply_scroll(self)
   if self.nav_cv.scroll then
     gui.set_position(self.nav_cv.scroll, self.nav_cv.scroll_base + vmath.vector3(-self.nav_scroll * self.S.css, 0, 0))
   end
-  -- The HTML fields are page elements, not GUI nodes: move them with the content scroller.
-  if self.painting_fields_shown and place_painting_fields then place_painting_fields(self, false) end
-  if self.door_fields_shown and place_door_fields then place_door_fields(self, false) end
+  -- The HTML fields are page elements, not GUI nodes: move them with the content scroller. Only the
+  -- active view's fields are placed; a group left from another view would sit over this screen.
+  if self.view == "signin" and self.fields_shown then place_fields(self, false) end
+  if self.view == "paintings" and self.painting_fields_shown and place_painting_fields then place_painting_fields(self, false) end
+  if self.view == "codes" and self.code_fields_shown then place_code_field(self, false) end
+  if self.view == "doors" and self.door_fields_shown and place_door_fields then place_door_fields(self, false) end
   if self.view == "upload" and self.upload_fields_shown then Upload.place(self) end
 end
 
@@ -92,7 +96,7 @@ local function hide_fields(self)
   self.fields_shown = false
 end
 
-local function place_fields(self, reset)
+place_fields = function(self, reset)
   if not html5 then return end
   local boxes = self.L and self.L.content.fields
   if not boxes then return end
@@ -100,7 +104,7 @@ local function place_fields(self, reset)
   local function box(css, px)
     -- lua/text_input.lua maps (x, 844 - y) through the frame: x is the design x, y is down from the
     -- 844-tall design card's top (css * css_scale - oy/k), as the guest board places its own.
-    return { x = S.left + css.x * S.css, y = css.y * S.css - S.oy / S.k,
+    return { x = S.left + css.x * S.css, y = (css.y - (self.content_scroll or 0)) * S.css - S.oy / S.k,
       w = css.w * S.css, h = css.h * S.css, px = px * S.css, line_height = "1.2", color = "#6d402e", weight = "400" }
   end
   local e, p = boxes.email, boxes.password
@@ -126,7 +130,7 @@ local function hide_code_field(self)
   self.code_fields_shown = false
 end
 
-local function place_code_field(self, reset)
+place_code_field = function(self, reset)
   if not html5 then return end
   local box = self.L and self.L.content.fields and self.L.content.fields.placement
   if not box then return end
@@ -978,6 +982,18 @@ end
 
 -- Paint ---------------------------------------------------------------------------------------------
 
+-- Leaving a view must take its page fields with it: the inputs are DOM elements, not canvas paint, so
+-- clearing the canvas does not hide them. Do this before apply_scroll, which only places the active
+-- view's group, and again if a late answer rebuilds another view.
+local function hide_inactive_fields(self)
+  if not html5 then return end
+  if self.view ~= "signin" and self.fields_shown then hide_fields(self) end
+  if self.view ~= "paintings" and self.painting_fields_shown then hide_painting_fields(self) end
+  if self.view ~= "codes" and self.code_fields_shown then hide_code_field(self) end
+  if self.view ~= "doors" and self.door_fields_shown then hide_door_fields(self) end
+  if self.view ~= "upload" and self.upload_fields_shown then Upload.hide(self) end
+end
+
 local function rebuild(self)
   local S = Screen.live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
@@ -1015,6 +1031,7 @@ local function rebuild(self)
     doors = self.doors,
     hang = self.hang_state,
   }
+  hide_inactive_fields(self)
   self.L = Studio.layout(state, self.W, self.H, measure)
   Ops.paint(self.nav_cv, self.L.nav)
   Ops.paint(self.content_cv, self.L.content)

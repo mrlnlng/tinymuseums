@@ -146,7 +146,7 @@ local function note_card(S, ops, hits, x, y, w, note, measure, busy, C, layer)
     text_op(ops, x + 18, y + 44 + (i - 1) * 20, line, "body", 14, C.ink, "nw")
   end
   local label = busy == note.id and "Deleting…" or "Delete"
-  button(measure, ops, hits, x + w - 96, y + 14, 78, 34, label, "quiet", "hide", note.id, busy == nil, layer, C)
+  button(measure, ops, hits, x + w - 100, y + 14, 82, 40, label, "quiet", "hide", note.id, busy == nil, layer, C)
   return h
 end
 
@@ -198,13 +198,13 @@ function M.layout(view, W, H, measure, clip, Studio)
   if state.cursor or state.nextCursor then
     y = y + 4
     local x = x0
-    local bw = button_width(measure, M.NEWEST, 38)
+    local bw = button_width(measure, M.NEWEST, 44)
     if state.cursor then
-      button(measure, ops, hits, x, y, bw, 38, M.NEWEST, "quiet", "newest", nil, true, "scroll", C)
+      button(measure, ops, hits, x, y, bw, 44, M.NEWEST, "quiet", "newest", nil, true, "scroll", C)
       x = x + bw + 10
     end
     if state.nextCursor then
-      button(measure, ops, hits, x, y, button_width(measure, M.OLDER, 38), 38, M.OLDER, "normal", "older", nil, true, "scroll", C)
+      button(measure, ops, hits, x, y, button_width(measure, M.OLDER, 44), 44, M.OLDER, "normal", "older", nil, true, "scroll", C)
     end
     y = y + 50
   end

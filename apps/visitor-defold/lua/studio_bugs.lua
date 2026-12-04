@@ -373,10 +373,10 @@ end
 local function tab(measure, ops, hits, x, y, label, active, data)
   local C = base().C
   local w = text_width(measure, "ui", label, 14) + 36
-  box_op(ops, { x = x - 2, y = y - 2, w = w + 4, h = 42 }, C.border, 21)
-  box_op(ops, { x = x, y = y, w = w, h = 38 }, active and C.hall_wall or C.card, 19)
-  text_op(ops, x + w / 2, y + 19, label, "ui", 14, active and C.hall_ink or C.ink, "c")
-  hit(hits, { id = "bugs_tab", data = data, r = { x = x, y = y, w = w, h = 38 } })
+  box_op(ops, { x = x - 2, y = y - 2, w = w + 4, h = 48 }, C.border, 24)
+  box_op(ops, { x = x, y = y, w = w, h = 44 }, active and C.hall_wall or C.card, 22)
+  text_op(ops, x + w / 2, y + 22, label, "ui", 14, active and C.hall_ink or C.ink, "c")
+  hit(hits, { id = "bugs_tab", data = data, r = { x = x, y = y, w = w, h = 44 } })
   return w
 end
 
@@ -409,7 +409,7 @@ function M.layout(view, W, H, measure, clip, studio)
   local tx = x0
   tx = tx + tab(measure, ops, hits, tx, y, open_label, not state.resolved, "open") + 8
   tab(measure, ops, hits, tx, y, "Fixed", state.resolved, "fixed")
-  y = y + 52
+  y = y + 58
 
   if state.error then
     for _, line in ipairs(lines_of(measure, "body", state.error, 14, content_w)) do

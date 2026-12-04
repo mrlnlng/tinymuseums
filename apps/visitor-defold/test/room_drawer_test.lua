@@ -1,0 +1,232 @@
+-- lua/room_drawer.lua: the ten picture tabs, the item badges and the desktop/phone/landscape layouts.
+local D = require "lua.room_drawer"
+local UI = require "lua.room_ui"
+local Spec = require "lua.cozy_spec"
+
+D.use_spec(Spec)
+local SAFE = { left = 0, right = 0, bottom = 0 }
+
+local function view(over)
+  local v = { items = {}, placements = {}, new_refs = {}, is_member = true, balance = 1000, width = 12 }
+  for k, x in pairs(over or {}) do v[k] = x end
+  return v
+end
+
+local function find(list, ref)
+  for _, c in ipairs(list) do if c.ref == ref then return c end end
+end
+
+test("room_drawer: ten picture-only tabs with real prop art", function()
+  eq(#D.TABS, 10)
+  local seen = {}
+  for _, tab in ipairs(D.TABS) do
+    ok(not seen[tab.id], "duplicate tab " .. tab.id)
+    seen[tab.id] = true
+    ok(tab.icon and tab.texture, tab.id .. " needs an icon")
+  end
+  for _, want in ipairs({ "all", "furniture", "wall", "small", "plants", "rugs", "lights", "wallpaper", "floors", "trophies" }) do
+    ok(seen[want], "missing tab " .. want)
+  end
+  for _, tab in ipairs(D.TABS) do
+    if tab.texture == "room" and tab.icon:sub(1, 5) == "prop-" then
+      local ref = tab.icon:sub(6)
+      ok(Spec.aspect[ref] or Spec.finishes, "tab " .. tab.id .. " has no art for " .. ref)
+    end
+  end
+end)
+
+test("room_drawer: things group by what they are", function()
+  eq(D.tab_of("armchair"), "furniture")
+  eq(D.tab_of("portrait-otter"), "wall")
+  eq(D.tab_of("mug"), "small")
+  eq(D.tab_of("plant"), "plants")
+  eq(D.tab_of("tulip-vase"), "plants")
+  eq(D.tab_of("rug"), "rugs")
+  eq(D.tab_of("studio-stripe-carpet"), "rugs")
+  eq(D.tab_of("reading-lamp"), "lights")
+  eq(D.tab_of("bare-bulb"), "lights")
+  eq(D.tab_of("fish-star-snapper"), "trophies")
+end)
+
+test("room_drawer: props with words are never flippable", function()
+  eq(D.WORDS["opening-night-invite"], true)
+  eq(D.WORDS["armchair"], nil)
+end)
+
+test("room_drawer: owned, in-room, new and all-out badges", function()
+  local v = view({
+    items = { "prop:armchair", "prop:armchair", "prop:mug", "prop:chair" },
+    placements = { { id = "a", kind = "prop", ref = "armchair", zone = "floor", x = 2 }, { id = "c", kind = "prop", ref = "chair", zone = "floor", x = 4 } },
+    new_refs = { mug = true },
+  })
+  local all = D.cards(v, "all", { spec = Spec })
+  local chair = find(all, "armchair")
+  eq(chair.owned, true); eq(chair.count, 2); eq(chair.placed, 1); eq(chair.allout, false); eq(chair.new, false)
+  eq(find(all, "mug").new, true)
+  local out = find(all, "chair")
+  eq(out.owned, true); eq(out.allout, true); eq(out.count, 1); eq(out.placed, 1)
+  eq(find(all, "mug").tab, "small")
+  -- Owned first, then the rest; no unowned prop of the same kind ahead of an owned one.
+  eq(all[1].owned, true)
+end)
+
+test("room_drawer: an unowned prop shows its stamp price, and members can buy it", function()
+  local v = view({ items = { "prop:mug" }, is_member = true })
+  local f = D.cards(v, "furniture", { spec = Spec })
+  local armchair = find(f, "armchair")
+  eq(armchair.owned, false)
+  eq(armchair.price, 120)
+  local no = D.cards(view({ items = {}, is_member = false }), "furniture", { spec = Spec })
+  eq(#no, 0)
+  -- Earned fish are not shop stock: only the trophy the member owns shows.
+  local fish = D.cards(view({ items = { "prop:fish-crab" } }), "trophies", { spec = Spec })
+  eq(#fish, 1); eq(fish[1].ref, "fish-crab")
+end)
+
+test("room_drawer: the rug, light and trophy tabs each hold their own things", function()
+  local v = view({ items = { "prop:rug", "prop:reading-lamp", "prop:fish-crab" } })
+  ok(find(D.cards(v, "rugs", { spec = Spec }), "rug"))
+  ok(find(D.cards(v, "lights", { spec = Spec }), "reading-lamp"))
+  ok(find(D.cards(v, "trophies", { spec = Spec }), "fish-crab"))
+  ok(not find(D.cards(v, "trophies", { spec = Spec }), "rug"))
+end)
+
+test("room_drawer: wallpaper, wainscot and floors are finish cards with a current tick", function()
+  local v = view({
+    items = { "finish:wallpaper-cream", "finish:wallpaper-ornate", "finish:baseboard-short" },
+    placements = {
+      { id = "w", kind = "finish", zone = "wallpaper", ref = "wallpaper-cream", x = 0 },
+      { id = "b", kind = "finish", zone = "baseboard", ref = "baseboard-short", x = 0 },
+    },
+  })
+  local walls = D.cards(v, "wallpaper", { spec = Spec })
+  eq(find(walls, "wallpaper-cream").current, true)
+  eq(find(walls, "wallpaper-ornate").owned, true)
+  eq(find(walls, "baseboard-short").current, true)
+  eq(find(walls, "wallpaper-cream").kind, "finish")
+  local floors = D.cards(v, "floors", { spec = Spec })
+  ok(#floors >= 1)
+  eq(floors[1].kind, "floor")
+end)
+
+test("room_drawer: desktop drawer: tabs 5x2 on the left, two rows, basket right", function()
+  local L = D.layout(1280, 720, { phone = false, side = false, safe = SAFE })
+  eq(L.mode, "bottom")
+  eq(L.panel.x, 0); eq(L.panel.w, 1280)
+  ok(L.panel.y > 480 and L.panel.y < 540, "drawer starts at " .. L.panel.y)
+  eq(L.tab_cols, 5); eq(L.tab_rows, 2)
+  for i = 1, 10 do ok(D.tab_rect(L, i), "tab " .. i) end
+  local c, r = D.visible(L)
+  eq(r, 2)
+  ok(c >= 8, "desktop shows " .. c .. " columns")
+  ok(L.tile >= 76, "desktop tile " .. L.tile)
+  -- The basket sits at the right end, inside the panel, not over the tiles.
+  ok(L.basket.x > 1100, "basket x " .. L.basket.x)
+  ok(L.basket.x + L.basket.w <= 1280)
+  ok(L.grid.x + L.grid.w <= L.basket.x)
+  -- Tab 1 top-left, tab 6 the second row's first tab.
+  eq(D.tab_rect(L, 1).x, L.tab_area.x)
+  eq(D.tab_rect(L, 6).x, L.tab_area.x)
+  ok(D.tab_rect(L, 6).y > D.tab_rect(L, 1).y)
+  -- Tiles run down each column, then scroll sideways.
+  eq(D.tile_rect(L, 1).y, L.grid.y)
+  ok(D.tile_rect(L, 3).x > D.tile_rect(L, 1).x)
+  eq(D.tile_rect(L, 3).y, L.grid.y)
+  eq(D.scroll_max(L, 0), 0)
+  ok(D.scroll_max(L, 60) > 0)
+end)
+
+test("room_drawer: upright phone: about 30% high, scrolling tab column, 2 cm tiles", function()
+  local L = D.layout(390, 844, { phone = true, side = false, safe = SAFE })
+  eq(L.mode, "bottom")
+  near(L.panel.y / 844, 0.68, 0.04) -- the drawer is about 32% of the screen
+  ok(L.panel.h >= 236 and L.panel.h <= 290, "height " .. L.panel.h)
+  eq(L.tab_cols, 1)
+  ok(L.tab_rows >= 3, "visible tabs " .. L.tab_rows)
+  ok(L.tab_scroll_max > 0, "the tab column scrolls")
+  ok(L.tab_w >= 64, "tab target " .. L.tab_w)
+  eq(D.visible(L), 2)
+  ok(L.tile >= 76, "phone tile " .. L.tile)
+  -- The basket is a thumb's reach away, on the right rail; the grid stops before it.
+  ok(L.basket.x > 300)
+  ok(L.grid.x + L.grid.w <= L.basket.x)
+  -- Tabs scroll vertically: tab 1 is at the top, tab 10 far below the area until scrolled.
+  ok(D.tab_rect(L, 1).y >= L.tab_area.y - 0.01)
+  ok(D.tab_rect(L, 10).y > L.tab_area.y + L.tab_area.h)
+  local scrolled = D.tab_rect(L, 10, L.tab_scroll_max)
+  ok(scrolled.y + scrolled.h <= L.tab_area.y + L.tab_area.h + 0.01)
+end)
+
+test("room_drawer: landscape/short phone puts the drawer on the right side", function()
+  local L = D.layout(844, 390, { phone = true, side = true, safe = SAFE })
+  eq(L.mode, "side")
+  eq(L.panel.y, 0); eq(L.panel.h, 390)
+  ok(L.panel.x >= 500 and L.panel.w >= 238, ("side panel %s/%s"):format(L.panel.x, L.panel.w))
+  eq(L.cols, 2); eq(L.rows, 2) -- a 390-tall stage leaves room for the Themes + basket rail
+  ok(L.tile >= 76, "landscape tile " .. L.tile)
+  ok(L.basket.y > 280, "basket at the bottom " .. L.basket.y)
+  local c, r = D.visible(L)
+  eq(c, 2); eq(r, 2)
+  -- Tiles run across two columns, then down.
+  eq(D.tile_rect(L, 1).y, L.grid.y)
+  ok(D.tile_rect(L, 2).x > D.tile_rect(L, 1).x)
+  ok(D.tile_rect(L, 3).y > D.tile_rect(L, 1).y)
+  eq(D.visible(L), 2, 2)
+  ok(D.scroll_max(L, 40) > 0)
+end)
+
+test("room_drawer: while dragging, the drawer ducks and the basket stays", function()
+  local bottom = D.layout(390, 844, { phone = true, duck = true, safe = SAFE })
+  eq(bottom.duck, true)
+  eq(bottom.panel.h, 64)
+  eq(bottom.grid, nil); eq(bottom.tab_area, nil)
+  ok(bottom.basket.y >= 844 - 64 and bottom.basket.y + bottom.basket.h <= 844)
+  local side = D.layout(844, 390, { phone = true, side = true, duck = true, safe = SAFE })
+  eq(side.panel.w, 76)
+  eq(side.grid, nil)
+  ok(side.basket.y + side.basket.h <= 390)
+end)
+
+test("room_drawer: the Decorate button becomes Done above the drawer", function()
+  local L = D.layout(390, 844, { phone = true, safe = SAFE })
+  local idle = D.action(390, 844, L, SAFE, false)
+  eq(idle.w, 64); eq(idle.h, 64)
+  ok(idle.x + idle.w <= 390 and idle.y + idle.h <= 844)
+  local done = D.action(390, 844, L, SAFE, true)
+  eq(done.w, 64)
+  eq(done.y, L.panel.y - 12 - 64)
+end)
+
+test("room_drawer: four picture themes exist, with real art", function()
+  eq(#D.THEMES, 4)
+  local names = {}
+  for _, t in ipairs(D.THEMES) do
+    names[t.id] = true
+    ok(Spec.finishes.wallpaper.ids and (#Spec.sizes[t.wallpaper] > 0 or Spec.aspect[t.wallpaper]), t.id .. " wallpaper art")
+    for _, ref in ipairs(t.props) do ok(Spec.aspect[ref], t.id .. " prop " .. ref) end
+  end
+  ok(names.cozy and names.ocean and names.garden and names.museum)
+end)
+
+test("room_drawer: the dashboard never overlaps itself on any layout", function()
+  for _, c in ipairs({
+    { 1280, 720, { phone = false } },
+    { 390, 844, { phone = true } },
+    { 844, 390, { phone = true, side = true } },
+    { 1280, 720, { phone = false, duck = true } },
+  }) do
+    local L = D.layout(c[1], c[2], c[3])
+    ok(UI.inside({ x = 0, y = 0, w = c[1], h = c[2] }, L.panel.x, L.panel.y), "panel inside screen")
+    ok(L.panel.x + L.panel.w <= c[1] + 0.01)
+    ok(L.panel.y + L.panel.h <= c[2] + 0.01)
+    if L.grid then
+      ok(L.grid.y >= L.panel.y, "grid below the panel top")
+      ok(L.grid.x + L.grid.w <= L.panel.x + L.panel.w + 0.01)
+    end
+    if L.basket then
+      ok(UI.inside(L.panel, L.basket.x, L.basket.y), "basket inside")
+      ok(L.basket.x + L.basket.w <= L.panel.x + L.panel.w + 0.01)
+      ok(L.basket.y + L.basket.h <= L.panel.y + L.panel.h + 0.01)
+    end
+  end
+end)

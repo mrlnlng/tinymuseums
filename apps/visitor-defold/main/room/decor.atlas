@@ -211,6 +211,21 @@ images {
 images {
   image: "/assets/room/prop-broom.png"
 }
+images {
+  image: "/assets/decor/basket.png"
+}
+images {
+  image: "/assets/decor/house.png"
+}
+images {
+  image: "/assets/decor/roller.png"
+}
+images {
+  image: "/assets/decor/themes.png"
+}
+images {
+  image: "/assets/decor/teal-ring.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

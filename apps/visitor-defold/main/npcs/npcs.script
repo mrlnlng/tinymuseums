@@ -309,6 +309,14 @@ function update(self, dt)
       facing = player_x < s.x and -1 or 1, guide = true }, cam_x, cam_y, vw, ppu, S)
   end
   for _, v in pairs(self.views) do if not v.drawn then hide(v) end end
+  -- Test builds: the clickable box of every drawn face in CSS px from the canvas's top-left, so a lab can
+  -- tap it exactly (lua/npc_hit.lua). Twice a second, after the boxes are this frame's.
+  if Session.hooks and now - (self.face_probe_at or 0) >= 500 then
+    self.face_probe_at = now
+    for _, f in ipairs(NpcHit.faces) do
+      probe(("TM_NPC face %s %.1f %.1f %.1f %.1f"):format(f.id, f.x, f.y, f.w, f.h))
+    end
+  end
 end
 
 -- The hover cue over a face (the web's cursor: pointer over its NPC buttons). Rooms handle the tap

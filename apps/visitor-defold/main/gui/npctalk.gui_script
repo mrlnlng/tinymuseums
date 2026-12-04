@@ -9,8 +9,7 @@ local Cursor = require "lua.cursor"
 local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local Session = require "main.session"
-local Art = require "lua.art"
-local Site = require "main.site"
+local NpcPortrait = require "lua.npc_portrait"
 
 local AUDIO = "bootstrap:/audio#audio"
 local FONT_PX = 32
@@ -144,66 +143,20 @@ local function card_layout(S, L, kind)
   return out
 end
 
--- The portrait: cel 0 of the idle sheet, cropped to a head-and-shoulders square around the figure's
--- painted centre (all the cels are 256 px wide, the figure near the middle). Visitors get a circular
--- alpha mask so the white ring shows around them; staff keep the square pale-pink well.
-local FACE = 176
-local STAFF_FACE_W, STAFF_FACE_H = 144, 120
-local function load_face(self, npc, kind)
-  if self.faces[npc] ~= nil then return end
-  self.faces[npc] = false
-  local base = Site.base("tiny.art_base")
-  if not base then return end
-  local function try(sheet, fallback)
-    http.request(Art.url(base, ("pieces/npc-%s-%s.png"):format(npc, sheet)), "GET", function(_, _, r)
-      if not self.faces or self.faces[npc] ~= false then return end
-      local img = r.status == 200 and image.load(r.response, { premultiply_alpha = true })
-      if not img then if fallback then try(fallback) end return end
-      local w = img.width
-      -- Painted bounds of the first cel (alpha > 8), for a crop centred on the head and shoulders.
-      local minx, maxx
-      for yy = 0, math.min(130, img.height - 1) do
-        for xx = 0, math.min(255, w - 1) do
-          if img.buffer:byte(yy * w * 4 + xx * 4 + 4) > 8 then
-            minx = math.min(minx or xx, xx); maxx = math.max(maxx or xx, xx)
-          end
-        end
-      end
-      minx, maxx = minx or 40, maxx or 216
-      local tw = kind == "staff" and STAFF_FACE_W or FACE
-      local th = kind == "staff" and STAFF_FACE_H or FACE
-      tw = math.min(tw, w)
-      local x0 = math.max(0, math.min(w - tw, math.floor((minx + maxx) / 2 - tw / 2)))
-      local y0 = kind == "staff" and 4 or 0
-      local rows = {}
-      local c = (tw - 1) / 2
-      for yy = 0, th - 1 do
-        local row = {}
-        for xx = 0, tw - 1 do
-          local at = ((y0 + yy) * w + x0 + xx) * 4
-          local R, G, B, A = img.buffer:byte(at + 1, at + 4)
-          if kind == "visitor" then
-            local d = math.sqrt((xx - c) ^ 2 + (yy - c) ^ 2)
-            local cover = math.max(0, math.min(1, (c - d) / 1.6))
-            if cover <= 0 then R, G, B, A = 0, 0, 0, 0
-            else R, G, B, A = R * cover, G * cover, B * cover, A * cover end
-          end
-          row[xx + 1] = string.char(R, G, B, A)
-        end
-        rows[yy + 1] = table.concat(row)
-      end
-      local name = "npctalk-" .. npc
-      if gui.new_texture(name, tw, th, "rgba", table.concat(rows)) then
-        self.faces[npc] = name
-        if self.talk and self.talk.npc == npc then
-          gui.set_texture(self.portrait, name)
-          gui.set_color(self.portrait, rgb(0xffffff))
-          gui.set_enabled(self.portrait, true)
-        end
-      end
-    end)
-  end
-  try("idle", "walk")
+-- The portrait: a face baked into main/npcs/faces.atlas (lua/npc_portrait.lua, tools/export-npcs.mjs)
+-- from cel 0 of the idle sheet: a 176 px visitor circle around the figure's painted centre, or the
+-- staff card's 144x120 crop from y = 4. The sheet is part of the base archive, so opening a talk is a
+-- texture swap; the old path fetched pieces/npc-<id>-<sheet>.png, scanned its alpha, cropped and masked
+-- it in Lua, and uploaded a runtime texture. A missing image leaves the pink placeholder showing.
+local function apply_face(self, npc, kind)
+  local image = NpcPortrait.talk_image(npc, kind)
+  if not image then return false end
+  gui.set_texture(self.portrait, NpcPortrait.ATLAS)
+  local ok = pcall(gui.play_flipbook, self.portrait, image)
+  if not ok then return false end
+  gui.set_color(self.portrait, rgb(0xffffff))
+  if Session.hooks then probe(("TM_FACE npctalk %s 0.0"):format(npc)) end
+  return true
 end
 
 local function set_text(n, s, px, S, max_w) label(n, s or "", px, S, max_w) end
@@ -274,11 +227,6 @@ local function open(self, npc)
   for _, n in ipairs(self.notches) do gui.set_enabled(n, kind == "visitor") end
   gui.set_enabled(self.portrait, true)
   gui.set_color(self.portrait, rgb(0xf4d4da))
-  local face = self.faces[npc]
-  if face then
-    gui.set_texture(self.portrait, face)
-    gui.set_color(self.portrait, rgb(0xffffff))
-  end
 
   put(self.panel, L.box.x - PANEL_MARGIN, L.box.y - PANEL_MARGIN, L.box.w + 2 * PANEL_MARGIN, L.box.h + 2 * PANEL_MARGIN, true, S)
   put(self.card, L.card.x, L.card.y, L.card.w, L.card.h, true, S)
@@ -344,6 +292,13 @@ local function open(self, npc)
     gui.set_pivot(self.stub, gui.PIVOT_CENTER)
     gui.set_position(self.stub, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.stub_y + C.stub_px * 0.55) * S.css, 0))
   end
+  if Session.hooks then
+    local sz = gui.get_size(self.portrait)
+    local ww, wh = window.get_size()
+    local d = window.get_display_scale()
+    local fit = math.min(ww / 390, wh / 844)
+    probe(("TM_FACE size npctalk %s node %.2f %.2f win %d %d dpr %.2f px %.2f %.2f"):format(npc, sz.x, sz.y, ww, wh, d, sz.x * fit, sz.y * fit))
+  end
   gui.set_color(self.card_name, rgb(kind == "staff" and RASPBERRY or TEAL))
 
   -- The right column: name, subtitle, rule, line, dots and tap.
@@ -370,7 +325,7 @@ local function open(self, npc)
   Overlays.set("npctalk", true)
   msg.post(".", "acquire_input_focus")
   msg.post("npcs#npcs", "talk", { npc = npc })
-  load_face(self, npc, kind)
+  apply_face(self, npc, kind)
   show_line(self)
   if Session.hooks then
     local b, c = L.box, L.card
@@ -415,7 +370,6 @@ local function make(self)
 end
 
 function init(self)
-  self.faces = {}
   self.screen = Screen.live()
   make(self)
   gui.set_render_order(3) -- above the HUD (2), below the settings and help sheets (6)
@@ -424,7 +378,6 @@ end
 
 function final(self)
   Overlays.set("npctalk", false)
-  for _, name in pairs(self.faces) do if name then gui.delete_texture(name) end end
 end
 
 function update(self, dt)

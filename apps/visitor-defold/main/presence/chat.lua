@@ -26,7 +26,7 @@ local PLAQUE = vmath.vector4(243 / 255, 221 / 255, 186 / 255, 1)
 local SURROUND = vmath.vector4(227 / 255, 210 / 255, 182 / 255, 1)
 local PLACEHOLDER = vmath.vector4(117 / 255, 117 / 255, 117 / 255, 1) -- the browser's own ::placeholder grey
 local CLEAR = vmath.vector4(1, 1, 1, 0)
-local PHONE_BUTTON, COMPUTER_BUTTON, RIGHT, BOTTOM = 40, 56, 16, 18 -- globals.css:115/:2163, .chat-dock
+local PHONE_BUTTON, COMPUTER_BUTTON, RIGHT, BOTTOM = 44, 56, 16, 18 -- globals.css:115/:2163, .chat-dock
 local PANEL_W, HISTORY_MAX = 300, 154
 local FORM_H, FORM_GAP = 44, 6
 local GROUP = "tm-chat"
@@ -115,9 +115,9 @@ end
 
 function M.new()
   local saved = sys.load(SAVE)
-  local S = Screen.tap_live()
+  local S = Screen.ui_live()
   local c = { open = false, chat_muted = saved.chat_muted == true, muted = {}, lines = {}, people = {}, people_pids = {},
-    value = "", marked = "", S = S, cs = S.css, button_size = S.phone and PHONE_BUTTON or COMPUTER_BUTTON,
+    value = "", marked = "", S = S, cs = S.css, button_size = Screen.corner_px(S, COMPUTER_BUTTON, PHONE_BUTTON),
     art_nodes = {}, text_nodes = {} }
   Here.alone = saved.alone == true
   c.button = art(c, "chat")
@@ -476,8 +476,8 @@ local function read_field(c)
 end
 
 function M.update(c, W, H)
-  local S = Screen.tap_live()
-  c.S, c.cs, c.button_size = S, S.css, S.phone and PHONE_BUTTON or COMPUTER_BUTTON
+  local S = Screen.ui_live()
+  c.S, c.cs, c.button_size = S, S.css, Screen.corner_px(S, COMPUTER_BUTTON, PHONE_BUTTON)
   -- The web lays the HUD out in CSS px of the visible window; the GUI design units are derived.
   W, H = S.css_w, S.css_h
   c.W, c.H = W, H

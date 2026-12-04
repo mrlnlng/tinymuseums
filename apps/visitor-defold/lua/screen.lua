@@ -216,9 +216,31 @@ function M.boosted(S, factor)
   return b
 end
 
+-- A corner button's size in an S's layout px: with ui_live (S.ui) that is the phone's finger size in
+-- real CSS px; with tap_live a sideways phone's boost is taken back out.
+function M.corner_px(S, computer_px, phone_px)
+  if S.ui then return (S.phone or S.mode == "phone_landscape") and phone_px or computer_px end
+  if S.mode == "phone_landscape" then return phone_px / (S.shrink * S.boost) end
+  return S.phone and phone_px or computer_px
+end
+
 -- live() for corner controls and the HUD (boost), and for panels and drawers (panel_boost).
 function M.tap_live() local S = M.live(); return M.boosted(S, S.boost) end
 function M.panel_live() local S = M.live(); return M.boosted(S, S.panel_boost) end
+
+-- live() for cards, sheets, the viewer and the HUD's panel: their layout is the web's own CSS layout at
+-- the window's real CSS size. A sideways phone keeps its 600-tall scene, but these overlays are drawn
+-- at the page's 390-tall CSS sizes (a 16 px input stays 16 px, so Safari does not zoom it), not shrunk
+-- with the scene. On every other window it is live().
+function M.ui_live()
+  local S = M.live()
+  if S.mode == "phone_landscape" and S.shrink and S.shrink > 0 then
+    S = M.boosted(S, 1 / S.shrink)
+    -- One ui_live CSS px is one real CSS px: the shared size helpers must not boost it again.
+    S.ui = true
+  end
+  return S
+end
 
 -- A pointer event's canvas and its point in GUI design units, recorded by the HTML5 shell
 -- (web/engine_template.html, noteInput) from the canvas that event was converted with. down=true is

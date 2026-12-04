@@ -123,13 +123,14 @@ end
 function update(self, dt)
   local cam, items = View.camera, View.items
   if not cam or not items then return end
+  local S = Screen.live()
   local ww = window.get_size()
   local css_w = ww / Screen.display_scale()
-  local sig = ("%.4f %.1f"):format(cam.w, css_w)
+  local sig = ("%.4f %.1f %.3f"):format(cam.w, css_w, S.shrink or 1)
   if sig ~= self.sizes_for then
     -- A new view width resizes every word: build them again.
     for key, c in pairs(self.cards) do drop(c); self.cards[key] = nil end
-    self.sizes_for, self.sizes = sig, P.sizes(cam.w, css_w)
+    self.sizes_for, self.sizes = sig, P.sizes(cam.w, css_w, S.shrink)
   end
   local plaques, seen = {}, {}
   for _, it in ipairs(items) do

@@ -7,13 +7,72 @@ local M = {}
 
 local function clamp(lo, v, hi) return math.max(lo, math.min(v, hi)) end
 
+-- The sideways phone's viewer (globals.css html.is-scaled .screen .wt): the painting fills the middle
+-- of the screen's height, its arrows flank it, and the title, plaque and buttons stand in the right
+-- column. W x H are the real CSS window (not the 600-tall scene). Returns the grid's measurements.
+function M.sideways_metrics(W, H, aspect)
+  local gap = 0.012 * W
+  local arrow_w, arrow_h = 56, 82
+  local stage_w = math.min(0.48 * W, 0.90 * H * (aspect or 1))
+  -- The right column's title must clear the 44 px chrome buttons 12 px into the corner: the title
+  -- starts at 64 px (CHROME_BOTTOM), and the shorter action buttons and plaque keep the column in.
+  local pad = { top = 0.06 * H, right = 0.03 * W, bottom = 8, left = 0 }
+  local free = W - pad.right - 2 * arrow_w - stage_w - 4 * gap
+  local right_w = math.min(free, math.max(free / 2, 0.32 * W))
+  local left_w = math.max(0, free - right_w)
+  local stage_x = pad.left + left_w + gap + arrow_w + gap
+  return {
+    W = W, H = H, gap = gap, row_gap = 12, pad = pad, chrome_bottom = 64,
+    arrow_w = arrow_w, arrow_h = arrow_h, stage_w = stage_w,
+    left_w = left_w, right_w = right_w,
+    prev_x = pad.left + left_w + gap, stage_x = stage_x,
+    next_x = stage_x + stage_w + gap, right_x = stage_x + stage_w + gap + arrow_w + gap,
+    title_font = 30, body_font = 16, plaque_w = math.min(right_w, 240),
+    plaque_pad = 16,
+  }
+end
+
+local function sideways(W, H, safe_top, aspect, title_h, opts)
+  local Mx = M.sideways_metrics(W, H, aspect)
+  local gap, pad = Mx.row_gap, Mx.pad
+  local plaque_h = Mx.plaque_w / 2.0267
+  local actions_h = opts.actions_h or 0
+  local content = title_h + gap + plaque_h + (actions_h > 0 and gap + actions_h or 0)
+  local extra = math.max(0, (H - pad.top - pad.bottom - content) / 2)
+  local ty = math.max(Mx.chrome_bottom, pad.top + extra)
+  local py = ty + title_h + gap
+  local ay = py + plaque_h + gap
+  local fh = Mx.stage_w / (aspect or 1)
+  local L = {
+    font = Mx.title_font, body_font = Mx.body_font, sideways = true,
+    title = { x = Mx.right_x, y = ty, w = Mx.right_w, h = title_h },
+    frame = { x = Mx.stage_x, y = (H - fh) / 2, w = Mx.stage_w, h = fh },
+    plaque = { x = Mx.right_x + (Mx.right_w - Mx.plaque_w) / 2, y = py, w = Mx.plaque_w, h = plaque_h },
+    text = { x = Mx.right_x + (Mx.right_w - Mx.plaque_w) / 2 + Mx.plaque_pad,
+      y = py + Mx.plaque_pad, w = Mx.plaque_w - 2 * Mx.plaque_pad, h = plaque_h - 2 * Mx.plaque_pad },
+    actions_y = ay,
+    prev = { x = Mx.prev_x, y = (H - Mx.arrow_h) / 2, w = Mx.arrow_w, h = Mx.arrow_h },
+    next = { x = Mx.next_x, y = (H - Mx.arrow_h) / 2, w = Mx.arrow_w, h = Mx.arrow_h },
+    close = { x = 12 - 3, y = 12 - 3 + (safe_top or 0), w = (opts.close_face or 40) + 6, h = (opts.close_face or 40) + 6 },
+    right_x = Mx.right_x, right_w = Mx.right_w,
+  }
+  local np = clamp(22, 0.072 * Mx.stage_w, 40)
+  L.no_photos = { x = L.frame.x + L.frame.w + clamp(2, 0.008 * Mx.stage_w, 6) - np,
+    y = L.frame.y + L.frame.h + clamp(8, 0.03 * Mx.stage_w, 20) - np, w = np, h = np }
+  -- .wt-column: the pillar at the left edge, standing on the floor.
+  local cw = 0.11 * W
+  L.column = { x = 0.03 * W, y = H - cw * 527 / 269, w = cw, h = cw * 527 / 269 }
+  return L
+end
+
 -- W, H: the viewer's content column and the screen in CSS px; safe_top: the notch; aspect: the framed
 -- piece's width / height; title_h: the title's laid-out height (its min-height is 2.3 lines). The web's
 -- .wt is a flex column: the stage shrinks when the title, plaque, action buttons and rope do not fit
 -- (so on a wide desktop the stage is shorter than 95.5cqi). opts: x0 (the column's left edge), links,
--- button_h, button_rows, close_face. Returns rects { x, y, w, h }.
+-- button_h, button_rows, close_face, sideways. Returns rects { x, y, w, h }.
 function M.layout(W, H, safe_top, aspect, title_h, opts)
   opts = opts or {}
+  if opts.sideways then return sideways(W, H, safe_top, aspect, title_h or 2.3 * 34, opts) end
   local x0 = opts.x0 or 0
   local pad = 0.04 * W
   local cqi = W - 2 * pad                      -- content width
@@ -134,8 +193,10 @@ function M.slide(dir)
 end
 
 -- .wt-actions .button (museum.css:583): the font is clamp(12, 2.1cqh, 16) with clamp(8, 1.8cqh, 12)
--- above and below and 20 px at the sides; line-height 1.2.
-function M.button_style(H)
+-- above and below and 20 px at the sides; line-height 1.2. The sideways phone uses the web's
+-- html.is-scaled 19 px / 13 x 24 px buttons, tall enough for a finger.
+function M.button_style(H, sideways)
+  if sideways then return { font = 17, pad_x = 22, pad_y = 11.8, h = 17 * 1.2 + 2 * 11.8, gap = 10 } end
   local cqh = H - clamp(8, 0.02 * H, 18)
   local font = clamp(12, 0.021 * cqh, 16)
   local pad_y = clamp(8, 0.018 * cqh, 12)

@@ -19,6 +19,7 @@ local Here = require "main.presence.here"
 local Site = require "main.site"
 local Account = require "main.account"
 local Figure = require "main.figure"
+local Rig = require "lua.rig"
 local OutfitStore = require "main.outfit_store"
 local Motion = require "lua.motion"
 local Announce = require "lua.announce"
@@ -351,21 +352,30 @@ local REFLECTION_Z = SHEEN_Z - 0.02
 local function pose_reflection(self, dt, t, velocity, jump)
   local b, g, v = fixture.bunny, self.glass, self.view
   local h = b.height * DEPTH_SCALE
-  local on = not self.stage and t.x + h > g.x - g.w / 2 and t.x - h < g.x + g.w / 2
+  -- mirror-reflection.ts sizes its canvas by the rig's own aspect and hides it unless that canvas
+  -- overlaps the glass. Using the visitor's height as a half-width (the old check) showed a clipped
+  -- sliver of a figure (and lit the sheen) when the visitor stood beside the mirror.
+  local spec = Rig.SPECS[self.look.kind] or Rig.SPECS.bunny
+  local w = h * spec.w_per_h
+  local left = t.x - w / 2
+  local on = not self.stage and left < g.x + g.w / 2 and left + w > g.x - g.w / 2
+  local scale = window.get_display_scale()
+  local function fx(x) return (v.W / 2 + (x - v.cx) / v.k) * scale end
+  local function fy(y) return (v.H / 2 + (y - v.cy) / v.k) * scale end
+  if on then
+    -- Pose before showing: the figure used to be enabled on the frame before its first transform, so
+    -- the glass flashed a full-size rig at the world origin.
+    self.reflection:pose({ dt = dt, x = t.x, base = math.max(0, -(b.centerY - b.height / 2)), rise = t.height * DEPTH_SCALE,
+      height = h, z = REFLECTION_Z, moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
+      speed = math.abs(velocity) / C.move.maxSpeed, jump = jump, shadow = false, alpha = REFLECTION_ALPHA,
+      clip = { fx(g.x - g.w / 2), fy(g.y - g.h / 2), fx(g.x + g.w / 2), fy(g.y + g.h / 2) } })
+  end
   if on ~= self.reflection.visible then
     self.reflection:show(on)
     -- .mirror-reflection::after: the glass's sheen and blue wash show with the reflection, at its 0.8.
     go.set(self.sheen.url, "tint.w", on and REFLECTION_ALPHA or 0)
     probe("TM_REFLECTION " .. (on and "on" or "off"))
   end
-  if not on then return end
-  local scale = window.get_display_scale()
-  local function fx(x) return (v.W / 2 + (x - v.cx) / v.k) * scale end
-  local function fy(y) return (v.H / 2 + (y - v.cy) / v.k) * scale end
-  self.reflection:pose({ dt = dt, x = t.x, base = math.max(0, -(b.centerY - b.height / 2)), rise = t.height * DEPTH_SCALE,
-    height = h, z = REFLECTION_Z, moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
-    speed = math.abs(velocity) / C.move.maxSpeed, jump = jump, shadow = false, alpha = REFLECTION_ALPHA,
-    clip = { fx(g.x - g.w / 2), fy(g.y - g.h / 2), fx(g.x + g.w / 2), fy(g.y + g.h / 2) } })
 end
 
 function init(self)
@@ -390,6 +400,7 @@ function init(self)
   self.visitor = Figure.new(self.look, function() msg.post(LOADING, "ready"); probe("TM_RIG ready atelier") end,
     function() msg.post(LOADING, "failed") end)
   self.reflection = Figure.new(self.look)
+  self.reflection:show(false)
   msg.post(KEEPS, "look", self.look)
 
   local ww, wh = window.get_size()

@@ -22,6 +22,7 @@ local Owned = require "lua.owned"
 local Amb = require "lua.pondambience"
 local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
+local Layers = require "lua.layers"
 
 -- room.ts followOutfit + subscribeWallet: the outfit as saved now, with only what the wallet keeps worn.
 local function current_look()
@@ -136,12 +137,12 @@ local function build(self)
       local id, url = prop(name, s.water_x, cy, 0.8, rw, rh)
       r.arcs[k] = { id = id, url = url, delay = -(i - 1) * 0.85 - ({ 0, 0.9, 1.7 })[k] }
     end
-    r.bobber_id, r.bobber_url = prop("ripple-bobber", s.water_x, cy, 0.81, rw, rh)
+    r.bobber_id, r.bobber_url = prop("ripple-bobber", s.water_x, cy, Layers.AMBIENCE, rw, rh)
     r.y = cy
     self.ripples[i] = r
   end
   -- The ring in the grass where a tap sent the visitor (room.ts markAt), over the scene like the web's overlay.
-  self.mark_id, self.mark_url = prop("step-mark", 0, 0, 0.9, 1, 1)
+  self.mark_id, self.mark_url = prop("step-mark", 0, 0, Layers.AMBIENCE, 1, 1)
   go.set(self.mark_url, "tint.w", 0)
 end
 
@@ -226,7 +227,7 @@ local function animate_ripples(self, now, near, hover, px)
       local down, deg = tug((now % 1.1) / 1.1)
       y, turn = r.y - down * (px or 0.01), -deg
     end
-    go.set_position(vmath.vector3(r.spot.water_x, y, 0.81), r.bobber_id)
+    go.set_position(vmath.vector3(r.spot.water_x, y, Layers.AMBIENCE), r.bobber_id)
     go.set_rotation(vmath.quat_rotation_z(math.rad(turn)), r.bobber_id)
     go.set(r.bobber_url, "tint.w", shown and 1 or 0)
   end
@@ -743,7 +744,7 @@ function update(self, dt)
   if m and m.age < 0.7 and w:walking() then
     local sc = W.scale_at(m.depth)
     local mw = 0.55 * sc * 1.19 -- the art carries 8/84 of glow each side
-    go.set_position(vmath.vector3(m.x, W.GROUND_Y + W.lift_at(m.depth), 0.9), self.mark_id)
+    go.set_position(vmath.vector3(m.x, W.GROUND_Y + W.lift_at(m.depth), Layers.AMBIENCE), self.mark_id)
     go.set(self.mark_url, "size", vmath.vector3(mw, mw / 2.17, 0))
     go.set(self.mark_url, "tint.w", 0.85 * (1 - m.age / 0.7))
   elseif m then
@@ -767,6 +768,10 @@ function update(self, dt)
   end
 
   if self.hooks then
+    if not self.depth_probe then
+      self.depth_probe = true
+      probe(("TM_POND depth player %.4f ambience %.4f landmark %.4f"):format(fixture.bunny.z, Layers.AMBIENCE, -0.2))
+    end
     if self.clock - (self.stats_at or 0) >= 1 then
       self.stats_at = self.clock
       -- camera is the bounded draw position; raw is the camera's own x before the wide view's clamp.

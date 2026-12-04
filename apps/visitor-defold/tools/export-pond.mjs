@@ -43,7 +43,7 @@ await save('scene-left', sharp(x2('scene-left')))
 // Props, sized for their drawn width in world units (landmarks.ts, shrunk at PROP_DEPTH 0.5 by depth.ts).
 const PROP = 1 / (1 + (1 / 0.72 - 1) * 0.5)
 const props = [
-  ['forest-door', 1.95], ['notice-sign', 2.05 * PROP], ['bait-shop', 3.7 * PROP], ['forest-journal-signed', 2.8 * PROP],
+  ['forest-door', 1.95], ['notice-sign', 2.05 * PROP], ['bait-shop', 3.7 * PROP],
   ['bridge', layout.bridge.w * SCE_W()], ['lily', layout.lily.w * SCE_W()], ['sparkles', 1100 / PX_PER_UNIT],
   ['stone-path-baked', 2.4], ['forest-door-sign', (400 / 920) * 1.95],
 ]
@@ -306,7 +306,7 @@ writeFileSync(join(out, 'edge-right.json'), JSON.stringify({ units: (keep / cw) 
 const atlas = (file, ids) => writeFileSync(join(out, file), ids.map((id) => `images {\n  image: "/assets/pond/${id}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
 atlas('pond_scene.atlas', ['scene'])
 atlas('pond_left.atlas', ['scene-left'])
-atlas('pond_props.atlas', ['edge-right', 'edge-left', 'ground-fill', 'forest-door', 'forest-door-sign', 'notice-sign', 'bait-shop', 'forest-journal-signed', 'bridge', 'lily',
+atlas('pond_props.atlas', ['edge-right', 'edge-left', 'ground-fill', 'forest-door', 'forest-door-sign', 'notice-sign', 'bait-shop', 'forest-journal-stump', 'bridge', 'lily',
   'sparkles', 'stone-path-baked', 'ripple-a', 'ripple-b', 'ripple-c', 'ripple-bobber', 'step-mark', 'white',
   // Placed-door art, copied in by hand (commit 5bb353c), not cut by this script.
   'gallery-door', 'front-door'])

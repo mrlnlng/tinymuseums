@@ -165,9 +165,9 @@ test('the build-contract species table carries tiers, base values and sizes', ()
   )
   assert.deepEqual(POND_BAIT_COST, {
     worm: { pack: 0, cost: 0 },
-    shrimp: { pack: 5, cost: 2 },
-    berry: { pack: 5, cost: 2 },
-    cupcake: { pack: 3, cost: 4 },
+    shrimp: { pack: 5, cost: 20 },
+    berry: { pack: 5, cost: 20 },
+    cupcake: { pack: 3, cost: 40 },
   })
 })
 

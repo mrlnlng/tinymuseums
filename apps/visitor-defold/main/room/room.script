@@ -241,7 +241,7 @@ local function show_arrangement(self)
   -- The furniture that gives an NPC somewhere to sit or work (personalRoomInfo), kept live as the room
   -- is decorated.
   if self.width then
-    msg.post("npcs#npcs", "npc_room", { room = "personal", info = Places.personal_info({
+    msg.post("npcs#npcs", "npc_room", { room = "personal", layers = Room.NPC_LAYERS, info = Places.personal_info({
       doors = { hall = { x = Room.DOOR_X } }, placements = self.arrangement,
       min_x = Room.MIN_X, max_x = self.width - Room.WALK_GAP }) })
   end
@@ -264,14 +264,14 @@ build_atmosphere = function(self)
   for _, lamp in ipairs(light.lamps) do
     for _, part in ipairs({ { w = Room.BULB.halo, h = Room.BULB.halo, base = 0.05 + 0.07 * dirty },
       { w = Room.BULB.core_w, h = Room.BULB.core_h, base = 0.35 } }) do
-      want("soft", lamp.x, lamp.y, Room.SHADE.z + 0.05, part.w, part.h,
+      want("soft", lamp.x, lamp.y, Room.GLOW_Z, part.w, part.h,
         vmath.vector4(color[1], color[2], color[3], part.base), { bulb = { base = part.base, phase = random() * 6.28 } })
     end
   end
   if dirty > 0.01 then
     local c = Room.MOTE_COLOR
     for _, drift in ipairs(self.mote_drift or {}) do
-      want("soft", 0, -100, Room.SHADE.z + 0.1, 0.025, 0.025,
+      want("soft", 0, -100, Room.MOTE_Z, 0.025, 0.025,
         vmath.vector4(c[1], c[2], c[3], 0.32 * dirty), { mote = drift })
     end
   end
@@ -349,7 +349,7 @@ local function step_atmosphere(self, dt)
     local size = 2.5 * Camera.frustum_height(ww, wh) / wh * window.get_display_scale()
     for _, mote in ipairs(self.motes) do
       local x, y = Room.mote_at(mote.drift, self.width, now)
-      go.set_position(vmath.vector3(x, y, Room.SHADE.z + 0.1), mote.id)
+      go.set_position(vmath.vector3(x, y, Room.MOTE_Z), mote.id)
       go.set(mote.url, "size", vmath.vector3(size, size, 0))
     end
   end
@@ -716,6 +716,10 @@ function update(self, dt)
   if self.ready then
     sync_tiles(self, cx)
     step_atmosphere(self, dt)
+    if Session.hooks and not self.depth_probe then
+      self.depth_probe = true
+      probe(("TM_ROOM depth player %.4f shade %.4f motes %.4f npc %.4f"):format(Room.CHARACTER_Z, Room.SHADE.z, Room.MOTE_Z, Room.NPC_LAYERS.body))
+    end
   end
   step_flip(self, dt)
 
@@ -730,7 +734,7 @@ function update(self, dt)
   -- The web draws the visitor in a layer over the room, so the shade plane never dims it; its own
   -- character.setShade does instead (personal/room.ts shade()). The body sits above the shade plane,
   -- as the room's signs do, and takes that same dark as a tint.
-  local body = { z = math.max(b.z, Room.SHADE.z + 0.06) }
+  local body = { z = math.max(b.z, Room.CHARACTER_Z) }
   body.centerY, body.height = b.centerY, b.height
   go.set_position(vmath.vector3(t.x, b.centerY + t.height, body.z), "bunny")
   if self.rig_go then

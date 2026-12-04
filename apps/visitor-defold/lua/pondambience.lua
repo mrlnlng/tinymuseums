@@ -1,7 +1,7 @@
 -- The pond's living layer, ported from apps/web/src/features/rooms/pond/ambience.ts: light on the water, fish
 -- under it and a koi leaping, rings, pads riding the water, ~110 tufts and wildflowers and three reed beds
 -- leaning with the breeze, sun rays, pollen, falling petals, the gate's twinkling stars, glow and motes, the
--- journal lantern's flame, butterflies, the vignette and two rows of near grass sliding past.
+-- journal book's glow, butterflies, the vignette and two rows of near grass sliding past.
 -- Same seed (20241110) and the same order of draws as the web, so everything stands where it does there.
 -- No Defold calls: M.new builds { items }, M.update moves them; main/pond/pond.script draws each item as a
 -- sprite (img in assets/pond/pond_ambience.atlas, add = additive, water = the glints material).
@@ -154,6 +154,16 @@ function M.new(still, ground)
 
   -- Grass, wildflowers and reeds that lean with the breeze; plants gather in drifts with open lawn between.
   local TUFTS = { "amb-tuft-0", "amb-tuft-1", "amb-tuft-2", "amb-tuft-3", "amb-tuft-4", "amb-tuft-5", "amb-tuft-6" }
+  -- The owner's three hand-drawn blooms replace the painted ones, on the same stems and at the same spots.
+  -- {x, y, width} in the 256 px tuft art; the blossoms are their own sprites so the breeze can turn them.
+  local FLOWER_SLOTS = {
+    ["amb-tuft-2"] = { { 87, 134, 34 } },
+    ["amb-tuft-3"] = { { 63.5, 135, 47 }, { 186, 140.5, 48 } },
+    ["amb-tuft-4"] = { { 98.5, 109, 37 }, { 148, 152, 46 }, { 165, 145, 40 } },
+    ["amb-tuft-6"] = { { 86.5, 123.5, 50 } },
+  }
+  local FLOWERS = { { img = "flower-pink", aspect = 96 / 89 }, { img = "flower-blue", aspect = 96 / 89 },
+    { img = "flower-lilac", aspect = 96 / 84 } }
   local drifts = {}
   for i = 1, 26 do
     drifts[i] = { x = ground.min_x - 1.4 + random() * (ground.max_x - ground.min_x + 2.6), depth = -0.2 + math.pow(random(), 0.8) * 1.25,
@@ -193,7 +203,20 @@ function M.new(still, ground)
     local width = spot.size * s * (random() < 0.5 and -1 or 1)
     mesh.w, mesh.h = width, math.abs(width) * (spot.reed and M.CATTAIL_ASPECT or 1)
     mesh.x, mesh.y = spot.x, groundY + W.lift_at(spot.depth) - 0.03 * s
-    plants[#plants + 1] = { mesh = mesh, phase = random() * math.pi * 2, bend = spot.reed and 0.05 or 0.075, x = spot.x, depth = spot.depth }
+    local flowers = {}
+    for k, slot in ipairs(FLOWER_SLOTS[spot.map] or {}) do
+      local art = FLOWERS[(index + k) % #FLOWERS + 1]
+      local bloom = item(art.img, { z = mesh.z + 0.0001 })
+      local fw = slot[3] / 256 * math.abs(width) * 1.06
+      bloom.w, bloom.h = fw, fw / art.aspect
+      -- The bloom rides its stem: a local offset turned by the plant's own lean.
+      bloom.lx = (slot[1] / 256 - 0.5) * width
+      bloom.ly = (1 - slot[2] / 256) * math.abs(width)
+      bloom.x, bloom.y = mesh.x + bloom.lx, mesh.y + bloom.ly
+      flowers[k] = bloom
+    end
+    plants[#plants + 1] = { mesh = mesh, phase = random() * math.pi * 2, bend = spot.reed and 0.05 or 0.075, x = spot.x, depth = spot.depth,
+      flowers = flowers }
   end
 
   -- Sun through the canopy.
@@ -266,12 +289,12 @@ function M.new(still, ground)
       x = 0, y = 0, land = 0, phase = random() * 6, wait = random() * 6, size = 0.06 + random() * 0.04, drift = 0 }
   end
 
-  -- The journal's lantern burns with a small unsteady flame.
+  -- The open book on the stump glows warm; the unsteady flame sits over its page.
   local journal
   for _, lm in ipairs(LMS) do if lm.kind == "fishdex" then journal = lm end end
   local jw = journal.width * W.scale_at(journal.depth)
-  local lx = journal.x + (1128 / 1380 - 0.5) * jw
-  local ly = groundY + W.lift_at(journal.depth) + (1 - 195 / 770) * (jw / journal.aspect)
+  local lx = journal.x
+  local ly = groundY + W.lift_at(journal.depth) + (1 - 0.32) * (jw / journal.aspect)
   local lantern = item("amb-glow", { add = true, colour = "#ffc45e", a = 0.5, z = -0.19 })
   local flame = item("amb-glow", { add = true, colour = "#fff2b0", a = 0.7, z = -0.189 })
   lantern.x, lantern.y, flame.x, flame.y = lx, ly, lx, ly
@@ -390,6 +413,12 @@ function M.update(A, now, dt, view)
   for _, p in ipairs(A.plants) do
     local gust = math.sin(p.x * 0.45 - t * 0.7) * 0.5 + 0.5
     p.mesh.rot = (math.sin(t * 1.5 + p.phase) * 0.45 + gust * gust * 0.9 - 0.2) * p.bend
+    local c, s = math.cos(p.mesh.rot), math.sin(p.mesh.rot)
+    for _, bloom in ipairs(p.flowers) do
+      bloom.x = p.mesh.x + bloom.lx * c - bloom.ly * s
+      bloom.y = p.mesh.y + bloom.lx * s + bloom.ly * c
+      bloom.rot = p.mesh.rot
+    end
   end
   for _, ray in ipairs(A.rays) do
     ray.mesh.a = ray.strength * (0.62 + 0.38 * math.sin(t * 0.32 + ray.phase))
@@ -433,9 +462,9 @@ function M.update(A, now, dt, view)
   end
   A.door_glow.a = 0.16 + 0.1 * math.sin(t * 0.8)
   local flicker = still and 0.6 or 0.55 + 0.25 * math.sin(t * 7.3) * math.sin(t * 3.1 + 1) + 0.2 * math.sin(t * 1.3)
-  local ls = A.jw * (0.3 + 0.08 * flicker)
-  A.lantern.w, A.lantern.h, A.lantern.a = ls, ls, 0.3 + 0.3 * flicker
-  A.flame.w, A.flame.h, A.flame.a = A.jw * 0.07, A.jw * (0.09 + 0.03 * flicker), 0.45 + 0.4 * flicker
+  local ls = A.jw * (0.22 + 0.05 * flicker)
+  A.lantern.w, A.lantern.h, A.lantern.a = ls, ls, 0.16 + 0.16 * flicker
+  A.flame.w, A.flame.h, A.flame.a = A.jw * 0.05, A.jw * (0.06 + 0.02 * flicker), 0.28 + 0.25 * flicker
   for _, m in ipairs(A.gate_motes) do
     m.t = (m.t + m.speed * step) % 1
     m.mesh.x, m.mesh.y = A.gate_at(m.px + math.sin(clock * 0.9 + m.phase) * 26, 1300 - m.t * 760)

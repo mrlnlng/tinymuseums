@@ -1,7 +1,6 @@
 -- The pond's prop panels (pondroom PondPanels.tsx): the rules sign by the gate (with "Start fishing" and the
 -- way to the noticeboard), the noticeboard (today's bounties, claimed with POST /api/pond/bounties/claim, and
--- the pond records), the fish journal (GET /api/pond/dex) and Marlow's bait shop (bait packs, the net, the
--- and the fishing odds). Layout and copy: lua/pondpanels.lua; nodes: main/pond/ops.lua.
+-- the pond records), the fish journal (GET /api/pond/dex) and Marlow's bait shop (bait packs, the net, the Bait/Tools tabs). Layout and copy: lua/pondpanels.lua; nodes: main/pond/ops.lua.
 -- In: "open" { kind } from pond.script. Out to the room: "panel_closed", "start_fishing".
 local P = require "lua.pondpanels"
 local Ops = require "main.pond.ops"
@@ -144,19 +143,6 @@ local function load_dex(self)
   dirty(self)
 end
 
-local function load_odds(self)
-  local o = self.m.shop.odds
-  if not PondNet.member then o.status, o.view = "idle", nil; return dirty(self) end
-  o.status, o.view = "loading", nil
-  local bait = o.bait
-  PondNet.request({ path = "api/pond/state?bait=" .. bait, done = later(self, function(r)
-    if o.bait ~= bait then return end
-    local body = PondNet.decode(r.body)
-    if r.outcome == "ok" and type(body) == "table" and type(body.odds) == "table" then o.view, o.status = body, "ready" else o.status = "error" end
-    dirty(self)
-  end) })
-  dirty(self)
-end
 
 -- Actions --------------------------------------------------------------------------------------------------
 
@@ -262,7 +248,7 @@ end
 
 local function fresh_model(kind)
   return { kind = kind, now = now(), bounties = {}, board = { board = "biggest", period = "week" }, dex = {},
-    shop = { tab = "bait", odds = { bait = "worm", status = "idle" } } }
+    shop = { tab = "bait" } }
 end
 
 local function enter_kind(self, kind)
@@ -332,10 +318,8 @@ local function act(self, h)
     play("select")
     if Session.hooks then probe("TM_PANEL tab " .. tostring(h.data)) end
     m.shop.tab, self.scroll = h.data, 0
-    if h.data == "odds" then load_odds(self) end
   elseif id == "bait" then buy_bait(self, h.data)
-  elseif id == "net" then buy_net(self)
-  elseif id == "odds_bait" then play("select"); m.shop.odds.bait = h.data; load_odds(self) end
+  elseif id == "net" then buy_net(self) end
   dirty(self)
 end
 

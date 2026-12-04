@@ -15,12 +15,13 @@ local Floor = require "lua.floor"
 local Session = require "main.session"
 local Site = require "main.site"
 local Here = require "main.presence.here"
+local Layers = require "lua.layers"
 local emotes = require "main.npcs.emotes"
 
 local WPP = Cast.WORLD_PER_PX
 local CEL_W, CEL_H = Cast.FRAME.width * WPP, Cast.FRAME.height * WPP
 local FLOOR_Y = 0.12 - 1.36 / 2 -- config.ts character.centerY - height / 2: where the visitor's feet stand
-local Z = { shadow = 0.58, body = 0.6, badge = 0.66 } -- the visitor stands at 0.7
+local Z = Layers.NPC -- the visitor stands at Layers.PLAYER
 local BADGE_PAD = 10 -- emotes.lua: the badge image's shadow margin, CSS px
 local GALLERY_DOOR_X = -3.6 -- gallery-door.ts lobbyX, when the doors name no atelier door
 
@@ -91,6 +92,17 @@ local function hide(v)
   v.emote = nil
 end
 
+-- A reused npcs component may already hold views when a room names another set of layers; move the
+-- parts now. draw() sets body/shadow every frame anyway, but a hidden view would keep its old z.
+local function relayer(self)
+  for _, v in pairs(self.views or {}) do
+    for _, key in ipairs({ "shadow", "body", "badge" }) do
+      local p = go.get_position(v[key].id)
+      go.set_position(vmath.vector3(p.x, p.y, self.z_layers[key]), v[key].id)
+    end
+  end
+end
+
 local function draw(self, d, cam_x, vw, ppu)
   local v = view_of(self, d.id)
   v.drawn = true
@@ -116,8 +128,9 @@ local function draw(self, d, cam_x, vw, ppu)
   go.set(v.body.url, "size", vmath.vector3(cel_w, cel_h, 0))
   -- The sheet's anchor (feet) stands at x; mirroring about the cel's centre moves it, so move back.
   local floor = (d.floor_y or FLOOR_Y) + (d.lift or 0)
-  local front = d.front
-  local z_body, z_shadow = front and 0.72 or Z.body, front and 0.71 or Z.shadow
+  -- A guide is an HTML button over the canvas on the web: above the scene, below NPCs and the visitor.
+  local z = d.guide and Layers.GUIDE or (self.z_layers or Z)
+  local z_body, z_shadow = z.body, z.shadow
   go.set_position(vmath.vector3(d.x + d.facing * anchor_dx, floor + (Cast.FRAME.height / 2 - (Cast.FRAME.height - Cast.FRAME.anchorY)) * WPP * scale, z_body), v.body.id)
   go.set_position(vmath.vector3(d.x, floor, z_shadow), v.shadow.id)
   go.set(v.shadow.url, "size", vmath.vector3(cel_w * 0.6, cel_w * 0.18, 0))
@@ -154,7 +167,7 @@ local function draw(self, d, cam_x, vw, ppu)
   local bx = d.x + d.facing * (cel_w * 0.3 + bw / 2)
   local margin = 8 / ppu + bw / 2
   bx = vw < 2 * margin and cam_x or math.min(cam_x + vw / 2 - margin, math.max(cam_x - vw / 2 + margin, bx))
-  go.set_position(vmath.vector3(bx, floor + cel_h * 0.72, front and 0.73 or Z.badge), v.badge.id)
+  go.set_position(vmath.vector3(bx, floor + cel_h * 0.72, z.badge), v.badge.id)
   show(v.badge, true)
   local _ = bh
 end
@@ -183,6 +196,7 @@ end
 
 function init(self)
   self.views = {}
+  self.z_layers = Z
   self.room = "hall"
   self.layer = Layer.new("hall")
   self.age = 0
@@ -215,6 +229,7 @@ function on_message(self, message_id, message)
     end
     self.room = "hall"
     self.layer.room = "hall"
+    self.z_layers = Z
     self.info = Places.hall_info(message.layout, atelier_x)
     self.guides = guides
   elseif message_id == hash("npc_room") then
@@ -222,6 +237,9 @@ function on_message(self, message_id, message)
     -- passes the furniture it actually stands (rooms/*/room.ts npc info).
     self.room = message.room
     self.layer.room = self.room
+    -- A room may stand above a shade plane (the personal room does); its NPCs use that room's layers.
+    self.z_layers = message.layers or Z
+    relayer(self)
     if self.room == "atelier" then self.info = Places.atelier_info(Atelier.DOOR.x, Atelier.FLOOR.max)
     elseif self.room == "pond" then self.info = pond_info()
     else self.info = message.info end
@@ -264,10 +282,10 @@ function update(self, dt)
   for _, v in pairs(self.views) do v.drawn = false end
   for _, d in ipairs(out) do draw(self, d, cam_x, vw, ppu) end
   for _, s in ipairs(self.guide_spots or {}) do
-    -- door-guide.ts draws the guide as a DOM button over the canvas, in front of the visitor and the
-    -- wandering NPCs; a guide at an NPC's z could be hidden behind the bunny standing at the same spot.
+    -- door-guide.ts is an HTML button in the overlay, so the visitor's DOM layer covers it; keep the
+    -- guide above the scenery and below the NPC layer and the visitor.
     draw(self, { id = s.npc, x = s.x, floor_y = s.floor_y, sheet = "idle", cel = Motion.still(self.motion) and 0 or Cast.idle_cel(now - self.age_start),
-      facing = player_x < s.x and -1 or 1, front = true }, cam_x, vw, ppu)
+      facing = player_x < s.x and -1 or 1, guide = true }, cam_x, vw, ppu)
   end
   for _, v in pairs(self.views) do if not v.drawn then hide(v) end end
 end

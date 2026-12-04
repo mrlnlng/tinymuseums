@@ -380,10 +380,10 @@ M.JOURNAL = {
     c("starry-goldfish", "Starry Night Fish"), c("salmon-nigiri", "Sashimi Bao") },
   crab = { c("painter-shrimp", "Shrimp Artist"), c("hermit-crab", "Hermit Palette"), c("crab", "Starry Crab"),
     c("venus-cat", "The Birth of Venus"), c("tempura-shrimp", "Tempura Bao") },
-  puffer = { c("mp3-player", "Ipod"), c("camera", "Digi-Cam"), c("sunken-crown", "Sunken crown"),
-    c("treasure-chest", "Treasure chest"), c("treasure-sashimi", "Golden sashimi") },
-  blobfish = { c("anglerfish", "Anglerfish"), c("deep-fine", "Lantern eel"), c("blobfish", "Sir Blobfish"),
-    c("deep-masterpiece", "Abyssal muse"), c("deep-sashimi", "Midnight sashimi") },
+  puffer = { c("mp3-player", "Ipod"), c("camera", "Digi-Cam"), c("disco-ball", "Disco ball"),
+    c("pearl-bear", "Girl with a Pearl Bear"), c("cowboy-boots", "Cowboy boots") },
+  blobfish = { c("anglerfish", "Anglerfish"), c("lionfish", "Lionfish"), c("blobfish", "Sir Blobfish"),
+    c("mona-lisa-cat", "Mona Lisa Cat"), c("octopus", "Octopus") },
 }
 function M.catch_of(species, variant)
   local family = M.JOURNAL[species] or M.JOURNAL["star-snapper"]

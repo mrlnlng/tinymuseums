@@ -142,9 +142,9 @@ export interface Bait {
 
 export const BAIT: readonly Bait[] = [
   { id: 'worm', name: 'Worm', glyph: '🪱', pack: 0, cost: 0, boost: {} },
-  { id: 'shrimp', name: 'Shrimp', glyph: '🦐', pack: 5, cost: 2, boost: { crab: 3 } },
-  { id: 'berry', name: 'Berry', glyph: '🫐', pack: 5, cost: 2, boost: { puffer: 3 } },
-  { id: 'cupcake', name: 'Cupcake', glyph: '🧁', pack: 3, cost: 4, boost: { blobfish: 4 } },
+  { id: 'shrimp', name: 'Shrimp', glyph: '🦐', pack: 5, cost: 20, boost: { crab: 3 } },
+  { id: 'berry', name: 'Berry', glyph: '🫐', pack: 5, cost: 20, boost: { puffer: 3 } },
+  { id: 'cupcake', name: 'Cupcake', glyph: '🧁', pack: 3, cost: 40, boost: { blobfish: 4 } },
 ]
 
 export const BAIT_BY_ID: Record<BaitId, Bait> = Object.fromEntries(

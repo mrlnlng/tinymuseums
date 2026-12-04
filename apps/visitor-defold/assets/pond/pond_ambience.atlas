@@ -20,6 +20,15 @@ images {
   image: "/assets/pond/amb-tuft-6.png"
 }
 images {
+  image: "/assets/pond/flower-pink.png"
+}
+images {
+  image: "/assets/pond/flower-blue.png"
+}
+images {
+  image: "/assets/pond/flower-lilac.png"
+}
+images {
   image: "/assets/pond/amb-glow.png"
 }
 images {

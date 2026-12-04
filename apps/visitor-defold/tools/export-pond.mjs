@@ -43,12 +43,20 @@ await save('scene-left', sharp(x2('scene-left')))
 // Props, sized for their drawn width in world units (landmarks.ts, shrunk at PROP_DEPTH 0.5 by depth.ts).
 const PROP = 1 / (1 + (1 / 0.72 - 1) * 0.5)
 const props = [
-  ['forest-door', 1.95], ['notice-sign', 2.05 * PROP], ['bait-shop', 3.7 * PROP],
+  ['forest-door', 2.35], ['notice-sign', 2.05 * PROP], ['bait-shop', 3.7 * PROP],
   ['bridge', layout.bridge.w * SCE_W()], ['lily', layout.lily.w * SCE_W()], ['sparkles', 1100 / PX_PER_UNIT],
-  ['stone-path-baked', 2.4], ['forest-door-sign', (400 / 920) * 1.95],
+  ['stone-path-baked', 2.4], ['forest-door-sign', 0.9],
 ]
 function SCE_W() { return SCENE_W }
-for (const [name, units] of props) await save(name, sharp(x2(name)), units * PX_PER_UNIT)
+// The forest door is the owner's hand-drawn arch, cut from out/pond-door/new-door.png: alpha-trimmed to
+// 585x764, then 611x798 (2.35 units at PX_PER_UNIT) so its opening is as tall as the old gate's. The web
+// manifest still holds the old painted door, so a re-export must leave this PNG alone (like the owner's
+// flower tufts in export-pond-ambience.mjs).
+const OWNER_ART = new Set(['forest-door'])
+for (const [name, units] of props) {
+  if (OWNER_ART.has(name)) { console.log(`${name}.png (owner art, kept)`); continue }
+  await save(name, sharp(x2(name)), units * PX_PER_UNIT)
+}
 
 // The fishing view (pondgame Water.tsx): drawn at most ~1.3 screen widths, so 1x-of-@3x sizes suffice.
 for (const [name, w] of [['pond-sign', 330], ['score-sign', 180], ['bucket', 180], ['float', 60], ['float-hook', 60],

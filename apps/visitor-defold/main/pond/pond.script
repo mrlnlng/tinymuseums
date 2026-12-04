@@ -121,11 +121,13 @@ local function build(self)
   -- The gate's "Museum" sign hangs from its arch and swings a little (ambience.ts signSwing).
   for _, lm in ipairs(W.LANDMARKS) do
     if lm.kind == "exit" then
-      local px = lm.width / 920
+      local art = W.GATE_ART
       local height = lm.width / lm.aspect
-      local w, h = 400 * px, 296 * px
-      local id = prop("forest-door-sign", lm.x, 0, -0.19, w, h)
-      self.sign = { id = id, x = lm.x, y = W.GROUND_Y + (1 - 222 / 1369) * height, h = h }
+      local h = art.sign_height * height
+      local w = h * 220 / 163 -- forest-door-sign.png's own aspect
+      local x = lm.x + (art.sign_x - 0.5) * lm.width
+      local id = prop("forest-door-sign", x, 0, -0.19, w, h)
+      self.sign = { id = id, x = x, y = W.GROUND_Y + (1 - art.sign_top) * height, h = h }
     end
   end
   -- The ripples: three arcs swelling out of the water and a bobbing float (pond-only.css), 1.15 units wide.

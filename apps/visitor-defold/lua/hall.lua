@@ -35,7 +35,9 @@ local function sign(items, key, x, y, w, h, z)
   items[#items + 1] = { key = key .. "r", name = "plaque-r", x = left + ends + mid + ends / 2, y = y, w = ends, h = h, z = z, interactive = false }
 end
 -- door-art.ts doorArtUrl: forest -> pond/forest-door, front -> the entrance door, else the gallery door.
-local DOOR_ART = { forest = { "pond-forest-door", 1169 / 1740 }, front = { nil, 633 / 858 } }
+-- The owner redrew the forest door (the same art the pond uses), so its streamed tiers are 490x640 and
+-- 785x1024 now; the aspect is the trimmed PNG's (611x798), not the web's old 1169/1740 painted door.
+local DOOR_ART = { forest = { "pond-forest-door", 611 / 798 }, front = { nil, 633 / 858 } }
 -- The lobby arch is fixed scenery: draw it from the hall atlas, not a runtime-streamed texture, so a
 -- pooled sprite or a late texture upload can never leave it turned or mirrored.
 local GALLERY_DOOR_ART = { false, 1112 / 1590 }
@@ -277,7 +279,9 @@ function M:build()
   for i, d in ipairs(self.door_defs) do -- lobby-gallery-door.ts createHallDoors; gallery-door.ts
     local art = DOOR_ART[d.style] or GALLERY_DOOR_ART
     local h = (d.height or 2.8 * (d.scale or 1))
-    local w = d.width or h * art[2]
+    -- The owner's redrawn pond door keeps its own wider aspect even when the web's bootstrap sends the
+    -- old painted door's width.
+    local w = art[1] == "pond-forest-door" and h * art[2] or (d.width or h * art[2])
     local y, z = Layout.HALL_DOOR_FOOT + h / 2, d.under and -0.42 or 0.2 -- INSET_DOOR_Z sits behind the floor
     -- A door kept by a guide does not open: its guide is the way through (lobby-gallery-door.ts locked).
     local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"

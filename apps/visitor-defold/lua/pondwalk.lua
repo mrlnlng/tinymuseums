@@ -64,8 +64,14 @@ M.STAND_DEPTH = M.PROP_DEPTH * 0.86
 M.BANK_DEPTH = 0.1
 M.KEY_SPEED = 3
 
+-- The owner's hand-drawn forest door (assets/pond/forest-door.png, 611x798 at the props' 260 px per unit).
+-- Trimmed tight to its glow: the stone step sits on the ground line, and the arch opening is as tall as
+-- the old gate's, which makes the chunky new frame 2.35 units wide instead of 1.95. The MUSEUM sign hangs
+-- from the arch below the flowers: fractions of the sprite's width/height (see main/pond/pond.script).
+M.GATE_ART = { width = 611, height = 798, sign_x = 296 / 611, sign_top = 213 / 798, sign_height = 173 / 798 }
+
 M.LANDMARKS = {
-  { kind = "exit", x = M.FOREST_GATE.x, depth = 0, width = 1.95, aspect = 920 / 1369, image = "forest-door",
+  { kind = "exit", x = M.FOREST_GATE.x, depth = 0, width = 2.35, aspect = 611 / 798, image = "forest-door",
     title = "Back to the museum", description = "The forest gate" },
   { kind = "bounties", x = -2.7, depth = M.PROP_DEPTH, width = 2.05, aspect = 1304 / 1266, image = "notice-sign",
     path = { foot = -1.55, end_x = -2.7, sway = 0.28, width = 0.95 }, stand_x = -1.8,
@@ -80,7 +86,7 @@ M.LANDMARKS = {
 
 -- Doors placed from the studio (GET /api/bootstrap?pond=1 pond.doors) stand on the bank like the gate
 -- (room.ts placedDoors): replaced in M.LANDMARKS on each room load. door-art.ts: forest is the gate's picture.
-local DOOR_ART = { forest = { "forest-door", 920 / 1369 }, front = { "front-door", 633 / 858 } }
+local DOOR_ART = { forest = { "forest-door", 611 / 798 }, front = { "front-door", 633 / 858 } }
 local GALLERY_ART = { "gallery-door", 448 / 640 }
 M.DOOR_CLEAR = 0.85
 function M.set_doors(doors)

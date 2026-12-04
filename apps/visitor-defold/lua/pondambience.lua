@@ -265,23 +265,25 @@ function M.new(still, ground)
   local gate
   for _, lm in ipairs(LMS) do if lm.kind == "exit" then gate = lm end end
   local gate_h = gate.width / gate.aspect
-  local function gate_at(px, py) return gate.x + (px / 920 - 0.5) * gate.width, groundY + (1 - py / 1369) * gate_h end
-  local gate_px = gate.width / 920
+  -- Fractions of the door's sprite, so the glow and sparkles follow the owner's wider redraw.
+  local function gate_at(fx, fy) return gate.x + (fx - 0.5) * gate.width, groundY + (1 - fy) * gate_h end
   local door_glow = item("amb-glow", { add = true, colour = "#8d86ff", a = 0.2, z = -0.195 })
-  door_glow.x, door_glow.y = gate_at(460, 1010)
-  door_glow.w, door_glow.h = 470 * gate_px, 900 * gate_px
+  door_glow.x, door_glow.y = gate_at(0.5, 1010 / 1369)
+  door_glow.w, door_glow.h = (470 / 920) * gate.width, (900 / 1369) * gate_h
   local stars = {}
   for index, s in ipairs({ { 326, 668, 26 }, { 582, 808, 34 }, { 352, 1018, 22 }, { 562, 1098, 16 }, { 482, 598, 14 }, { 300, 880, 12 },
     { 600, 610, 10 }, { 532, 648, 5 }, { 310, 858, 5 }, { 442, 918, 4 }, { 612, 968, 5 }, { 392, 1168, 4 }, { 520, 1230, 5 }, { 330, 1250, 4 } }) do
     local big = s[3] > 8
     local mesh = big and item("amb-star", { z = -0.19 }) or item("amb-glow", { colour = "#fff3d2", z = -0.19 })
-    mesh.x, mesh.y = gate_at(s[1], s[2])
-    stars[#stars + 1] = { mesh = mesh, size = s[3] * (big and 2 or 3.2) * gate_px, phase = (index - 1) * 2.4, speed = 0.9 + ((index - 1) % 4) * 0.35 }
+    mesh.x, mesh.y = gate_at(s[1] / 920, s[2] / 1369)
+    stars[#stars + 1] = { mesh = mesh, size = (s[3] / 920) * (big and 2 or 3.2) * gate.width, phase = (index - 1) * 2.4,
+      speed = 0.9 + ((index - 1) % 4) * 0.35 }
   end
   local gate_motes = {}
   for _ = 1, still and 0 or 7 do
-    gate_motes[#gate_motes + 1] = { mesh = item("amb-glow", { add = true, colour = "#cfc8ff", a = 0, z = -0.188 }), px = 250 + random() * 420,
-      t = random(), speed = 0.05 + random() * 0.06, phase = random() * 6, size = (16 + random() * 16) * gate_px }
+    gate_motes[#gate_motes + 1] = { mesh = item("amb-glow", { add = true, colour = "#cfc8ff", a = 0, z = -0.188 }),
+      px = (250 + random() * 420) / 920, t = random(), speed = 0.05 + random() * 0.06, phase = random() * 6,
+      size = ((16 + random() * 16) / 920) * gate.width }
   end
   local gate_petals = {}
   for _ = 1, still and 0 or 6 do
@@ -467,7 +469,7 @@ function M.update(A, now, dt, view)
   A.flame.w, A.flame.h, A.flame.a = A.jw * 0.05, A.jw * (0.06 + 0.02 * flicker), 0.28 + 0.25 * flicker
   for _, m in ipairs(A.gate_motes) do
     m.t = (m.t + m.speed * step) % 1
-    m.mesh.x, m.mesh.y = A.gate_at(m.px + math.sin(clock * 0.9 + m.phase) * 26, 1300 - m.t * 760)
+    m.mesh.x, m.mesh.y = A.gate_at(m.px + math.sin(clock * 0.9 + m.phase) * 26 / 920, 1300 / 1369 - m.t * 760 / 1369)
     m.mesh.w, m.mesh.h = m.size, m.size
     m.mesh.a = 0.75 * math.sin(m.t * math.pi)
   end
@@ -476,7 +478,7 @@ function M.update(A, now, dt, view)
       p.wait = p.wait - step
       p.mesh.a = 0
       if p.wait <= 0 then
-        p.x, p.y = A.gate_at(60 + random() * 800, 120 + random() * 380)
+        p.x, p.y = A.gate_at((60 + random() * 800) / 920, (120 + random() * 380) / 1369)
         p.land = groundY - 0.15 + random() * 0.3
         p.drift = (random() - 0.3) * 0.3
       end

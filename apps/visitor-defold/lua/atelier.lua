@@ -227,13 +227,20 @@ end
 
 -- The closet (.closet-view). W, H: the screen; safe: { top, bottom }. Rects { x, y, w, h }.
 M.SPACING = 92
-function M.closet(W, H, safe)
+function M.closet(W, H, safe, o)
   safe = safe or {}
+  o = o or {}
   local L = {}
+  -- o.tap: the close-up's controls' real CSS size in layout units (a sideways phone's scene is drawn
+  -- at 65%, so 44 CSS px is 68 layout px). Without it the 390x844 design's own sizes are kept.
+  local tap = o.tap
+  local tab_h = tap and math.max(42, tap) or 42
+  local done_w = tap and math.max(60, tap) or 60
+  local shuffle_w = tap and math.max(48, tap) or 48
   local top, bottom = 14 + (safe.top or 0), 16 + (safe.bottom or 0)
   local gap = clamp(6, 0.016 * H, 14)
   local inner = W - 24
-  local stage_h = math.max(0, math.min(H - top - bottom - (42 + 128 + 24 + 60) - 4 * gap, 0.54 * H))
+  local stage_h = math.max(0, math.min(H - top - bottom - (tab_h + 128 + 24 + done_w) - 4 * gap, 0.54 * H))
   local stage_w = math.min(inner, 420)
   L.stage = { x = (W - stage_w) / 2, y = top, w = stage_w, h = stage_h }
   local pw = math.min(0.62 * W, 250, 0.3 * H)
@@ -246,8 +253,10 @@ function M.closet(W, H, safe)
   -- The figure stands most of the stage tall (0.74 of it, as drawn on the web).
   L.figure_h = stage_h * 0.724
   local y = stage_bottom + gap
-  L.tabs = { { x = W / 2 - 70, y = y, w = 64, h = 42 }, { x = W / 2 + 6, y = y, w = 64, h = 42 } }
-  y = y + 42 + gap
+  local tab_w = tap and math.max(64, tap) or 64
+  local tabs_x = tap and (W / 2 - tab_w - 6) or (W / 2 - 70)
+  L.tabs = { { x = tabs_x, y = y, w = tab_w, h = tab_h }, { x = tabs_x + tab_w + 12, y = y, w = tab_w, h = tab_h } }
+  y = y + tab_h + gap
   local wheel_w = math.min(inner, 440)
   L.wheel = { x = (W - wheel_w) / 2, y = y, w = wheel_w, h = 128 }
   y = y + 128 + gap
@@ -255,9 +264,10 @@ function M.closet(W, H, safe)
   y = y + 24 + gap
   local aw = math.min(inner, 420)
   local ax = (W - aw) / 2
-  L.shuffle = { x = ax, y = y + 6, w = 48, h = 48 }
-  L.done = { x = ax + aw - 60, y = y, w = 60, h = 60 }
-  L.close = { x = W - 12 - 44, y = 12 + (safe.top or 0), w = 44, h = 44 }
+  L.shuffle = { x = ax, y = y + (done_w - shuffle_w) / 2, w = shuffle_w, h = shuffle_w }
+  L.done = { x = ax + aw - done_w, y = y, w = done_w, h = done_w }
+  local close = tap and math.max(44, tap) or 44
+  L.close = { x = W - 12 - close, y = 12 + (safe.top or 0), w = close, h = close }
   return L
 end
 
@@ -273,9 +283,13 @@ function M.bubble(wheel, t)
 end
 
 -- The mirror (.mirror-view).
-function M.mirror(W, H, safe)
+function M.mirror(W, H, safe, o)
   safe = safe or {}
+  o = o or {}
   local L = {}
+  -- o.tap: the close-up's controls' real CSS size in layout units (see M.closet).
+  local tap = o.tap
+  local arrow = tap and math.max(44, tap) or 44
   local gap = clamp(6, 0.02 * W, 24)
   local fh = math.min(0.86 * H, 680, (W - 116) * 474 / 190)
   local fw = fh * 190 / 474
@@ -283,8 +297,8 @@ function M.mirror(W, H, safe)
   local avail = H - top - 12 - (safe.bottom or 0)
   L.frame = { x = (W - fw) / 2, y = top + (avail - fh) / 2, w = fw, h = fh }
   local f = L.frame
-  L.prev = { x = f.x - gap - 44, y = f.y + fh / 2 - 22, w = 44, h = 44 }
-  L.next = { x = f.x + fw + gap, y = L.prev.y, w = 44, h = 44 }
+  L.prev = { x = f.x - gap - arrow, y = f.y + fh / 2 - arrow / 2, w = arrow, h = arrow }
+  L.next = { x = f.x + fw + gap, y = L.prev.y, w = arrow, h = arrow }
   L.glass = { x = f.x + 0.142 * fw, y = f.y + 0.186 * fh, w = 0.732 * fw, h = 0.711 * fh }
   local g = L.glass
   L.reflection = { x = g.x + 0.15 * g.w, y = g.y + 0.08 * g.h, w = 0.7 * g.w, h = 0.87 * g.h }
@@ -298,7 +312,7 @@ function M.mirror(W, H, safe)
   for i = 0, 3 do
     L.gems[i + 1] = { x = f.x + (fw - gw) / 2 + i * (gw - d) / 3, y = f.y + 0.158 * fh - d / 2, w = d, h = d }
   end
-  L.close = { x = W - 12 - 44, y = 12 + (safe.top or 0), w = 44, h = 44 }
+  L.close = { x = W - 12 - arrow, y = 12 + (safe.top or 0), w = arrow, h = arrow }
   return L
 end
 

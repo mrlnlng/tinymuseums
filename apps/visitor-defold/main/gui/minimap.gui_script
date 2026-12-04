@@ -32,15 +32,23 @@ end
 
 local function save_path() return sys.get_save_file("TinyMuseums", "minimap") end
 
+-- The visitor's fold choice: true/false when they have made one, nil when never set (so a sideways
+-- phone can start folded without writing a preference the visitor did not choose).
 local function read_collapsed()
-  if html5 then return html5.run("(function(){try{return localStorage.getItem('" .. KEY .. "')||''}catch(e){return ''}})()") == "1" end
+  if html5 then
+    local v = html5.run("(function(){try{return localStorage.getItem('" .. KEY .. "')||''}catch(e){return ''}})()")
+    if v == "1" then return true end
+    if v == "0" then return false end
+    return nil
+  end
   local ok, t = pcall(sys.load, save_path())
-  return ok and t and t.collapsed == true or false
+  if ok and t then return t.collapsed == true end
+  return nil
 end
 
 local function write_collapsed(on)
   if html5 then
-    html5.run("(function(){try{" .. (on and "localStorage.setItem('" .. KEY .. "','1')" or "localStorage.removeItem('" .. KEY .. "')") .. "}catch(e){}})()")
+    html5.run("(function(){try{localStorage.setItem('" .. KEY .. "','" .. (on and "1" or "0") .. "')}catch(e){}})()")
   else
     pcall(sys.save, save_path(), { collapsed = on })
   end
@@ -320,7 +328,11 @@ function init(self)
   self.pin_y = 0
   self.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true"
   self.age = 0
-  self.collapsed = read_collapsed()
+  -- On a sideways phone the expanded map took a third of the width and height (the owner's "the mini
+  -- map is too big"): start folded there. A saved choice always wins.
+  local pref = read_collapsed()
+  self.collapsed = pref
+  if pref == nil then self.collapsed = Screen.live().mode == "phone_landscape" end
   self.place = "hall"
   gui.set_euler(self.fold, vmath.vector3(0, 0, self.collapsed and 90 or 0))
   layout(self)

@@ -101,6 +101,13 @@ local function draft(self)
   return { costume = w.costume, top = w.top, bow = Wardrobe.choice_at(Wardrobe.HEADPIECES, self.position.bow) }
 end
 
+-- A sideways phone draws the close-up at 65% of the page's CSS size; its buttons must still be 44
+-- real CSS px. nil keeps the 390x844 design's own sizes.
+local function closeup_opts(S)
+  if S.mode ~= "phone_landscape" or not S.page_dpr or S.page_dpr <= 0 then return nil end
+  return { tap = 44 * S.css_h / (S.h / S.page_dpr) }
+end
+
 local function show_closet(self)
   local L, d = self.L, draft(self)
   msg.post(ROOM, "stage", { mode = "closet", kind = self.kind, costume = d.costume, bow = d.bow, top = d.top })
@@ -158,7 +165,7 @@ local function show_closet(self)
 end
 
 local function open_closet(self, look)
-  local L = Atelier.closet(self.S.css_w, self.S.css_h)
+  local L = Atelier.closet(self.S.css_w, self.S.css_h, nil, closeup_opts(self.S))
   self.L = L
   self.slot = "costume"
   self.position = { costume = Wardrobe.position_of(Wardrobe.OUTFITS, look.costume or look.top),
@@ -171,7 +178,7 @@ local function open_closet(self, look)
     self.tabs[i] = node(self, "tab-off"); place(self, self.tabs[i], L.tabs[i])
     local t = L.tabs[i]
     self.tab_icons[i] = node(self, "icon-outfits-off")
-    place(self, self.tab_icons[i], { x = t.x + 19, y = t.y + 8, w = 26, h = 26 })
+    place(self, self.tab_icons[i], { x = t.x + (t.w - 26) / 2, y = t.y + (t.h - 26) / 2, w = 26, h = 26 })
   end
   self.bubbles = {}
   for _, offset in ipairs(OFFSETS) do
@@ -260,7 +267,7 @@ local function show_mirror(self)
 end
 
 local function open_mirror(self, look)
-  local L = Atelier.mirror(self.S.css_w, self.S.css_h)
+  local L = Atelier.mirror(self.S.css_w, self.S.css_h, nil, closeup_opts(self.S))
   self.L = L
   self.look = look
   self.position = Wardrobe.position_of(Wardrobe.MIRROR_KINDS, look.kind)
@@ -291,14 +298,14 @@ end
 
 -- A window resize while a close-up is open: the web reflows it, so lay the controls out again.
 local function relayout(self)
-  local L = self.mode == "closet" and Atelier.closet(self.W, self.H) or Atelier.mirror(self.W, self.H)
+  local L = self.mode == "closet" and Atelier.closet(self.W, self.H, nil, closeup_opts(self.S)) or Atelier.mirror(self.W, self.H, nil, closeup_opts(self.S))
   self.L = L
   place(self, self.close, L.close)
   if self.mode == "closet" then
     for i = 1, 2 do
       place(self, self.tabs[i], L.tabs[i])
       local t = L.tabs[i]
-      place(self, self.tab_icons[i], { x = t.x + 19, y = t.y + 8, w = 26, h = 26 })
+      place(self, self.tab_icons[i], { x = t.x + (t.w - 26) / 2, y = t.y + (t.h - 26) / 2, w = 26, h = 26 })
     end
     place(self, self.shuffle, L.shuffle)
     place(self, self.done, L.done)

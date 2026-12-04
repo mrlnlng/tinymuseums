@@ -48,6 +48,14 @@ local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
+-- A sideways phone draws the room at 65% of the page's CSS size, so the close-ups' buttons need
+-- 44 real CSS px expressed in layout px (about 68 at 844x390). nil keeps the 390x844 design sizes.
+local function closeup_opts()
+  local S = Screen.live()
+  if S.mode ~= "phone_landscape" or not S.page_dpr or S.page_dpr <= 0 then return nil end
+  return { tap = 44 * S.css_h / (S.h / S.page_dpr) }
+end
+
 local function spawn(it, source)
   local id = factory.create(source or "#items", vmath.vector3(it.x or 0, it.y or 0, it.z or 0))
   local url = msg.url(nil, id, "sprite")
@@ -328,8 +336,9 @@ local function build_stage(self)
   self.dim_alpha = st.mode == "closet" and 0.8 or 0.74 -- rgb(30 4 4 / 0.8), / 0.74
   self.dim_sprite = add(stage_rect(self, { x = -2, y = -2, w = W + 4, h = H + 4 }, 0, "white", { 30 / 255, 4 / 255, 4 / 255, self.dim_alpha }))
   local L
+  local opts = closeup_opts()
   if st.mode == "closet" then
-    L = Atelier.closet(W, H)
+    L = Atelier.closet(W, H, nil, opts)
     add(stage_rect(self, L.spotlight, 0.01, "spotlight", { 1, 1, 1, 0.6 }))
     add(stage_rect(self, L.podium, 0.02, "platform-blue"))
     local g = L.stage
@@ -338,7 +347,7 @@ local function build_stage(self)
     self.stage_sprites[#self.stage_sprites + 1] = self.pop
     self.pop_key, self.pop_t = nil, nil
   else
-    L = Atelier.mirror(W, H)
+    L = Atelier.mirror(W, H, nil, opts)
     add(stage_rect(self, L.frame, 0.01, "mirror"))
   end
   self.stage_layout = L

@@ -54,9 +54,9 @@ M.FAMILIES = {
   { species = "crab", label = "Shellfish", rarity = "uncommon", catches = {
     { "painter-shrimp", "Shrimp Artist" }, { "hermit-crab", "Hermit Palette" }, { "crab", "Starry Crab" }, { "venus-cat", "The Birth of Venus" }, { "tempura-shrimp", "Tempura Bao" } } },
   { species = "puffer", label = "Sunken treasures", rarity = "rare", catches = {
-    { "mp3-player", "Ipod" }, { "camera", "Digi-Cam" }, { "sunken-crown", "Sunken crown" }, { "treasure-chest", "Treasure chest" }, { "treasure-sashimi", "Golden sashimi" } } },
+    { "mp3-player", "Ipod" }, { "camera", "Digi-Cam" }, { "disco-ball", "Disco ball" }, { "pearl-bear", "Girl with a Pearl Bear" }, { "cowboy-boots", "Cowboy boots" } } },
   { species = "blobfish", label = "Deep sea creatures", rarity = "legendary", catches = {
-    { "anglerfish", "Anglerfish" }, { "deep-fine", "Lantern eel" }, { "blobfish", "Sir Blobfish" }, { "deep-masterpiece", "Abyssal muse" }, { "deep-sashimi", "Midnight sashimi" } } },
+    { "anglerfish", "Anglerfish" }, { "lionfish", "Lionfish" }, { "blobfish", "Sir Blobfish" }, { "mona-lisa-cat", "Mona Lisa Cat" }, { "octopus", "Octopus" } } },
 }
 M.JOURNAL_SIZE = 20
 local SPECIES_TIER = { ["star-snapper"] = "common", crab = "uncommon", puffer = "rare", blobfish = "legendary" }

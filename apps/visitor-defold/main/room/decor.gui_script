@@ -16,7 +16,6 @@ local Letters = require "lua.letters"
 local Spec = require "lua.cozy_spec"
 local Catalog = require "lua.catalog"
 local Session = require "main.session"
-local Site = require "main.site"
 local Shared = require "main.room.shared"
 local Room = require "lua.room"
 local Motion = require "lua.motion"
@@ -1209,9 +1208,10 @@ local function surround(self)
   track(self, glow, "failed")
 end
 
--- R2-16: what the web shows when a room cannot be opened. Its /museum/r/<slug> page puts the
--- "This room is private" card in the page's surround (HomeSignIn.tsx); a server error gets a
--- centred card of the same shape rather than the bare line at the foot (PersonalRoom.tsx error).
+-- R2-16: what the web shows when a clicked room cannot be opened. Its /museum/r/<slug> page puts the
+-- "This room is private" card in the page's surround (HomeSignIn.tsx); a server error gets a centred
+-- card of the same shape rather than the bare line at the foot (PersonalRoom.tsx error). A missing
+-- room cannot happen on the click path, so the API's 404 is the private card and there is no 404 page.
 local FAIL = {
   private = {
     title = "This room is private",
@@ -1288,63 +1288,7 @@ local function fail_layout(self, kind)
     copy_lines = copy_lines, copy_track = copy_track }
 end
 
--- The web's missing-room page is Next's not-found page inside the museum frame: the white page outside
--- a 430 px cream .screen (globals.css body #fff, .screen --cream with 20 px corners), whose CSS
--- box-shadow is 0 18px 60px rgba(70,45,25,.3). A GUI box node cannot blur, so stacked discs from
--- -60 px (under the card) to +60 px approximate the shadow's linear Gaussian profile: half the total
--- alpha lands on the edge, fading to none a blur radius out (R2-16).
-local SHADOW_404 = { blur = 60, dy = 18, alpha = 0.32 }
-local function soft_shadow(self, r, radius)
-  local n = 16
-  for i = 1, n do
-    local e = ((i - 0.5) / n * 2 - 1) * SHADOW_404.blur
-    round_rect(self, { x = r.x - e, y = r.y + SHADOW_404.dy - e, w = r.w + 2 * e, h = r.h + 2 * e },
-      rgb("462d19", SHADOW_404.alpha / n), math.max(0.5, radius - e))
-  end
-end
-local function show_missing(self)
-  clear_group(self, "failed")
-  self.failed = "missing"
-  self.fail, self.fail_signin, self.fail_back = nil, nil, nil
-  local W, H = self.W, self.H
-  place_box(self, plain(self, rgb("ffffff"), "failed"), { x = 0, y = 0, w = W, h = H })
-  local cw = math.min(430, W)
-  local phone = cw >= W - 0.5
-  local ch = phone and H or math.min(H - 24, cw * 16 / 9)
-  local x, y, rad = phone and 0 or (W - cw) / 2, 0, phone and 0 or 20
-  if rad > 0 then soft_shadow(self, { x = x, y = y, w = cw, h = ch }, rad) end
-  round_rect(self, { x = x, y = y, w = cw, h = ch }, rgb("fff1d2"), rad)
-  local w404 = width_of(hash("body"), "404", 24)
-  local wtxt = width_of(hash("body"), "This page could not be found.", 14)
-  local total = w404 + 23 + 1 + 20 + wtxt
-  -- Next's not-found content is height:100vh inside the 430 px page, so its line is centred in the
-  -- whole stage rather than in the shorter cream page.
-  local left, cy = x + (cw - total) / 2, H / 2
-  local n = text(self, "body", rgb("000000"), "failed")
-  set_text(self, n, "404", 24, left, cy, gui.PIVOT_W)
-  place_box(self, plain(self, rgb("000000", 0.3), "failed"), { x = left + w404 + 23, y = cy - 24.5, w = 1, h = 49 })
-  local t = text(self, "body", rgb("000000"), "failed")
-  set_text(self, t, "This page could not be found.", 14, left + w404 + 23 + 1 + 20, cy, gui.PIVOT_W)
-  if Session.hooks then
-    probe(("TM_404 card=%.1f,%.1f,%.1f,%.1f text=%.1f,%.1f,%.1f,49"):format(x, y, cw, ch, left, cy, total))
-  end
-end
-
-local function probe_missing(self)
-  if not html5 or self.failed ~= "private" or not Session.room_slug then return end
-  local base = Site.base("tiny.api_base")
-  local origin = base and base:match("^(https?://[^/]+)")
-  if not origin then return end
-  local gen = Session.gen
-  http.request(origin .. "/museum/r/" .. Session.room_slug, "GET", function(_, _, r)
-    if gen ~= Session.gen or self.failed ~= "private" or not r then return end
-    local body = r.response or ""
-    if r.status == 404 and body:find("This page could not be found.", 1, true) then show_missing(self) end
-  end)
-end
-
 local function show_failed(self, kind)
-  if kind == "missing" then return show_missing(self) end
   clear_group(self, "failed")
   self.failed = kind or "private"
   self.fail = fail_layout(self, self.failed)
@@ -1391,7 +1335,6 @@ local function show_failed(self, kind)
       cx, title_top, f.inner, f.title_h, cx, body_top, f.copy_w, f.copy_h, cx, r.x, r.y, r.w, r.h,
       f.title_lines, f.copy_lines, f.title_w))
   end
-  if self.failed == "private" then probe_missing(self) end
 end
 
 -- The visible window in CSS px (lua/screen.lua): the web lays the drawer and its pages out in the

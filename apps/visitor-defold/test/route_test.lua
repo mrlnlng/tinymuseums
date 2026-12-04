@@ -279,3 +279,50 @@ test("the first place never writes over a Back/Forward", function()
   Route.initial()
   html5 = had_html5
 end)
+
+-- R2-16: a direct member-room address is not an entrance outside a test-hook build. A release build
+-- lands in the hall and replaces the room URL; a Back to a room entry does the same.
+test("a direct room address is the hall unless a test-hook build allows rooms", function()
+  local had_html5, had_json = html5, json
+  local current = "/museum/r/r-cozy"
+  local initial = '{"path":"/museum/r/r-cozy","search":"?tm=1","enabled":true}'
+  local pop = '{"path":"/museum/r/r-cozy","search":""}'
+  local taken = ""
+  json = {
+    decode = function(raw)
+      if raw == initial then return { path = "/museum/r/r-cozy", search = "?tm=1", enabled = true } end
+      if raw == taken and taken ~= "" then return { path = "/museum/r/r-cozy", search = "" } end
+      return nil
+    end,
+    encode = function(value) return '"' .. tostring(value) .. '"' end,
+  }
+  html5 = {
+    run = function(js)
+      if js:find("__tmRoute&&window.__tmRoute.initial", 1, true) then return initial end
+      if js:find("__tmRoute.take", 1, true) then taken = pop; pop = ""; return taken end
+      if js:find("location.pathname", 1, true) then return current end
+      if js:find("__tmRoute.write", 1, true) then
+        local path = js:match('write%("([^"]+)"')
+        if path then current = path end
+        return ""
+      end
+      return ""
+    end,
+  }
+  -- The hook build still opens the room from the address (the room labs and replay harness).
+  eq(Route.initial(true).room, "personal")
+  eq(Route.initial(true).slug, "r-cozy")
+  -- A release build is the hall and writes the hall URL over the room entry.
+  eq(Route.initial(false).room, "hall")
+  Route.entered("hall", nil)
+  eq(current, "/museum")
+  -- A Back to a room entry is the hall too, on the replaced entry.
+  current = "/museum/r/r-cozy"
+  local place = Route.poll(0.11, false)
+  eq(place.room, "hall")
+  eq(current, "/museum")
+  html5, json = had_html5, had_json
+  html5 = nil
+  Route.initial()
+  html5 = had_html5
+end)

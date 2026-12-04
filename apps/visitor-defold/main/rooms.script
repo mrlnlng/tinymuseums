@@ -146,8 +146,10 @@ function init(self)
     msg.post(me, "enter", { room = room, slug = slug, source = source, from = from, via = via })
   end
   Session.leave = function() msg.post(me, "enter", {}) end
-  -- A deep link starts in its own place (and door); otherwise the hall, as before.
-  local place = Route.initial()
+  -- A direct room address is the hall in a release build; only a test-hook build may open a room
+  -- from the address (the room labs and the replay harness load rooms that way). Doors and the house
+  -- still enter a room: they call Session.enter after the visitor clicks.
+  local place = Route.initial(Session.hooks)
   Session.enter(place.room, nil, place.slug, place.from)
 end
 
@@ -303,9 +305,10 @@ function update(self, dt)
     elseif member then Session.enter("personal", nil, Route.slug_of(member))
     elseif cmd ~= "" and Session.rooms[cmd] then Session.enter(cmd) end
   end
-  -- Browser Back/Forward moved the address (html5 only; Route.poll is silent on a native build).
+  -- Browser Back/Forward moved the address (html5 only; Route.poll is silent on a native build). A
+  -- member-room entry is the hall outside a test-hook build, and Route.poll replaces that URL.
   if Route.enabled() then
-    local place = Route.poll(dt)
+    local place = Route.poll(dt, Session.hooks)
     if place then enter_place(self, place) end
   end
 end

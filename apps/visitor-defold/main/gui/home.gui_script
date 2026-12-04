@@ -155,9 +155,10 @@ function update(self, dt)
   end
   -- /museum/r/<slug> on a routed html5 page is lua/route.lua's job (Route.initial already opened it);
   -- this hook only serves pages where routing is off (a bare bundle at /, a test harness). It runs once.
+  -- It is a test hook too: a release build opened at ?room=<slug> is the hall, not that room.
   if not self.room_hook then
     self.room_hook = true
-    if not Route.enabled() then
+    if not Route.enabled() and Session.hooks then
       -- Only a real slug names a room: R-Cozy is rejected, not stripped into "-ozy" (R6-13).
       local slug = html5 and Route.slug_of(html5.run("new URLSearchParams(location.search).get('room')||''")) or nil
       if slug and Session.enter then Session.visit(slug) end

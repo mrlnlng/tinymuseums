@@ -566,8 +566,8 @@ local function load_room(self)
     if type(boot) ~= "table" or type(boot.room) ~= "table" then
       probe("TM_PERSONAL fail " .. slug .. " " .. tostring(r.status))
       play("error")
-      -- The API answers 404 for a private room too, so a private room and a missing one look the
-      -- same from here: the web's "This room is private" card (R2-16).
+      -- A clicked room the API refuses with 404 is the web's "This room is private" card (R2-16);
+      -- any other failed load gets the plain error card. A missing room cannot happen on this path.
       return msg.post("controls#decor", "failed", { kind = r.status == 404 and "private" or "error" })
     end
     if boot.room.ownerName == json.null then boot.room.ownerName = nil end

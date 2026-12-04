@@ -1,28 +1,31 @@
-// R2-4 (letter), R2-8 (broom cursor), R2-16 (private / missing / server-error card), R2-19 (failed
-// Decorate notice) and the NEW drawer tab row and bunny fade, at 1920x1080, 375x667 and 390x844, held
-// against the web's own components and CSS measured in the same run.
+// R2-4 (letter), R2-8 (broom cursor), R2-16 (private / server-error card, and a direct room URL in the
+// release build), R2-19 (failed Decorate notice) and the NEW drawer tab row and bunny fade, at
+// 1920x1080, 375x667 and 390x844, held against the web's own components and CSS measured in the same
+// run.
 //   - the letter's paper height and body line count match the web, and its scrim dims the page
 //     surround and the chat button;
 //   - the broom is a pointer and the idle row's first focus stop, as the web's button is;
 //   - the computer drawer's Shop tab is at the far right (margin-left:auto), the phone's overflows;
-//   - the private card's title, copy and box height/top match the web;
-//   - a missing room shows the web's 404 page on the web's white body, with the same column shadow;
+//   - a private room's card (via the test-hook direct-room path; the release build cannot open one
+//     from the address) has the web's title, copy and box height/top;
 //   - a 500 still shows the centred error card (the web's 500 is not comparable: the page is
 //     server-rendered, so the API failure does not reach it), and a failed Decorate open says so
-//     within the web's 0.8 s instead of after the retry backoff.
+//     within the web's 0.8 s instead of after the retry backoff;
+//   - the release bundle at /museum/r/<slug> lands in the hall and writes /museum (RELEASE=<dir>).
 // Usage: node scripts/lab-room-4-ui.mjs [bundle-dir] [out-dir]   (default: dist/html5-hooks/TinyMuseums)
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
-import { openRoomPage, ORIGIN } from '../tools/room-web.mjs'
+import { openRoomPage } from '../tools/room-web.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-room-4')
+const releaseRoot = process.env.RELEASE ?? join(app, 'dist/html5/TinyMuseums')
 mkdirSync(out, { recursive: true })
 const OWNER = '11111111-1111-4111-8111-111111111111'
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg' }
@@ -38,18 +41,12 @@ const state = { member: null, draft: structuredClone(placements), version: 1, wr
 const view = (slug = 'r-owner', ownerName = 'Lab Owner') => ({ slug, theme: 'cozy', width: 12, ownerName, open: true, canEdit: state.member === OWNER, placements: structuredClone(state.draft) })
 const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 const readBody = (req) => new Promise((ok) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => ok(s)) })
-const MISSING_HTML = '<!doctype html><html><body><h1 class="next-error-h1">404</h1><div>This page could not be found.</div></body></html>'
-const PRIVATE_HTML = '<!doctype html><html><body><h1>This room is private</h1></body></html>'
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
   let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
   state.requests.push(path)
-  if (path.startsWith('/museum/r/')) {
-    if (path === '/museum/r/r-missing') return res.writeHead(404, { 'content-type': 'text/html' }).end(MISSING_HTML)
-    return res.writeHead(200, { 'content-type': 'text/html' }).end(PRIVATE_HTML)
-  }
   if (path === '/api/bootstrap') {
     const slug = url.searchParams.get('room')
     if (state.bootstrapFail) return json(res, 500, { error: 'boom' })
@@ -171,20 +168,7 @@ async function webRef(vp) {
   }, { stage: v.stage })
   await page.screenshot({ path: join(out, `web-private-${vp}.png`), scale: 'css' })
   await page.context().close()
-  // The real not-found page at the web origin.
-  const p2 = await browser.newPage({ viewport: { width: v.viewport.width, height: v.viewport.height }, deviceScaleFactor: v.deviceScaleFactor })
-  await p2.goto(`${ORIGIN}/museum/r/r-missing-${Date.now()}`, { waitUntil: 'domcontentloaded' })
-  await p2.waitForTimeout(900)
-  const notFound = await p2.evaluate(() => {
-    const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } }
-    const screen = document.querySelector('.screen')
-    const h1 = document.querySelector('.next-error-h1')
-    const line = h1 ? h1.parentElement : null
-    return { screen: box(screen), h1: box(h1), line: box(line), text: document.body.innerText.trim() }
-  })
-  await p2.screenshot({ path: join(out, `web-404-${vp}.png`), scale: 'css' })
-  await p2.close()
-  return { before, after, chat, chatBefore, chatAfter, letter, private: priv, notFound, broom, drawer, vp }
+  return { before, after, chat, chatBefore, chatAfter, letter, private: priv, broom, drawer, vp }
 }
 const mean = async (page, png, r) => page.evaluate(async ({ src, r }) => {
   const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + src)).blob())
@@ -197,10 +181,9 @@ const mean = async (page, png, r) => page.evaluate(async ({ src, r }) => {
   return n ? s / n : 0
 }, { src: png.toString('base64'), r })
 
-// A screenshot as CSS-pixel RGB triples, for the 404's surround and column shadow.
+// A screenshot as CSS-pixel RGB triples, for the private card's drawn glyph rows.
 const shot = async (file) => { const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true }); return { data, info } }
 const rgbAt = (img, x, y) => { const i = (Math.round(y) * img.info.width + Math.round(x)) * img.info.channels; return [img.data[i], img.data[i + 1], img.data[i + 2]] }
-const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 // ---- Defold ------------------------------------------------------------------------------------
 let page, lines, cdp, mobile
@@ -236,6 +219,56 @@ const sheetH = (line) => {
   if (m) return +m[1]
   // The body/paper height is not on the old probe; derive it from the paragraph count.
   return null
+}
+
+// R2-16 release rule: a direct member-room URL is the hall. The hooks bundle may still open the room
+// from the address (the room labs and replay harness do), so this serves the release bundle at the
+// museum's own paths with the template's <base> and checks the address and the room boot count.
+async function releaseDirectRoom() {
+  if (!existsSync(join(releaseRoot, 'index.html'))) {
+    console.log(`\n-- release skip (no ${join(releaseRoot, 'index.html')})`)
+    return
+  }
+  console.log('\n-- release direct room URL')
+  const html = (await readFile(join(releaseRoot, 'index.html'), 'utf8'))
+    .replace('<head>', '<head>\n\t<base href="/__defold/">')
+  let roomBoots = 0
+  const rel = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x')
+    const raw = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '')
+    const path = raw.replace(/^\/__defold/, '') || '/'
+    if (path === '/api/bootstrap') {
+      if (url.searchParams.get('room') !== null) roomBoots++
+      return json(res, 200, { v: 1, doors: [] })
+    }
+    if (path.startsWith('/api/')) return json(res, 200, {})
+    if (path === '/museum' || path.startsWith('/museum/')) return res.writeHead(200, { 'content-type': 'text/html' }).end(html)
+    const file = join(releaseRoot, path)
+    try {
+      const body = await readFile(file)
+      res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(body)
+    } catch { res.writeHead(404).end() }
+  })
+  await new Promise((ok) => rel.listen(0, '127.0.0.1', ok))
+  const base = `http://127.0.0.1:${rel.address().port}`
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  const p = await ctx.newPage()
+  const seen = []
+  p.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_ROOM')) seen.push(t) })
+  try {
+    await p.goto(`${base}/museum/r/r-owner?tm=1`, { waitUntil: 'domcontentloaded', timeout: 120000 })
+    const end = Date.now() + 90000
+    while (Date.now() < end && !seen.some((t) => /^TM_ROOM enter hall/.test(t))) await p.waitForTimeout(250)
+    await p.waitForTimeout(700)
+    const addr = await p.evaluate(() => location.pathname + location.search)
+    const entered = seen.find((t) => /^TM_ROOM enter hall/.test(t))
+    check(Boolean(entered), `release: a direct room URL lands in the hall (${entered ?? seen[0] ?? 'no TM_ROOM enter'})`)
+    check(addr === '/museum' || addr.startsWith('/museum?'), `release: the room URL is replaced with the hall and keeps the harness switches (${addr})`)
+    check(roomBoots === 0, `release: a direct room URL asks for no member room (${roomBoots} room boot${roomBoots === 1 ? '' : 's'})`)
+  } finally {
+    await ctx.close().catch(() => {})
+    rel.close()
+  }
 }
 
 try {
@@ -326,7 +359,9 @@ try {
     if (vp === 'd1080') check(Math.abs(shopRight - (S.w - pad)) <= 2, `the computer drawer puts Shop at the far right (${shopRight.toFixed(1)} ~ ${(S.w - pad).toFixed(1)})`)
     else check(shopRight > S.w - 1 && chips.shop && chips.room && chips.shop.cx > chips.room.cx, `the phone drawer keeps Shop after In room as the web's overflow row does (${shopRight.toFixed(0)} > ${S.w})`)
 
-    // R2-16: the private card's title and copy wrap like the web.
+    // R2-16: the private card's title and copy wrap like the web. This is the test-hook path: a
+    // release build opened at the room address is the hall (checked at the end), and the labs load
+    // rooms directly. A clicked private room reaches the same API 404 -> "private" card.
     await open('r-private', vp, { member: null })
     const pf = await wait(/TM_FAILED private/, 30000)
     const pm = /title=([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+) body=([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+) card=([-\d.]+) rect=([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+) lines=(\d+),(\d+)/.exec(pf ?? '')
@@ -371,36 +406,6 @@ try {
         `the private card's title clears its body (${titleBottom} -> ${bodyTop}, ${bodyTop - titleBottom} px)`)
     }
 
-    // A missing room shows the 404 page, not the private card.
-    await open('r-missing', vp, { member: null })
-    const nf = await wait(/TM_404 /, 30000)
-    const nm = /card=([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+) text=([-\d.]+),([-\d.]+),([\d.]+),49/.exec(nf ?? '')
-    check(Boolean(nm), 'a missing room shows the web\'s 404 page')
-    if (nm && w.notFound.screen && w.notFound.screen.w > 0) {
-      const near = (a, b, tol) => Math.abs(a - b) <= tol
-      check(near(+nm[1], w.notFound.screen.x - S.x, 2) && near(+nm[2], w.notFound.screen.y - S.y, 2) && near(+nm[3], w.notFound.screen.w, 2),
-        `the 404 page is the web's box (${+nm[1]},${+nm[2]} ${+nm[3]}~${w.notFound.screen.w})`)
-      check(near(+nm[6], w.notFound.h1.y + w.notFound.h1.h / 2 - S.y, 16), `the 404 text sits on the web line (${+nm[6]} ~ ${(w.notFound.h1.y + w.notFound.h1.h / 2 - S.y).toFixed(1)})`)
-    }
-    await page.waitForTimeout(2200)
-    await page.screenshot({ path: join(out, `defold-404-${vp}.png`), scale: 'css' })
-    // R2-16: the web's 404 is white body (globals.css) with the cream .screen column and its
-    // box-shadow 0 18px 60px rgba(70,45,25,.3). On a phone the column is edge to edge and the shadow
-    // falls outside the stage, so only the desktop surround is comparable.
-    if (vp === 'd1080' && w.notFound.screen && w.notFound.screen.w < S.w - 1) {
-      const webShot = await shot(join(out, `web-404-${vp}.png`))
-      const defShot = await shot(join(out, `defold-404-${vp}.png`))
-      const bx = Math.round(w.notFound.screen.x - 150), by = Math.round(w.notFound.screen.y + w.notFound.screen.h / 2)
-      const backW = lum(rgbAt(webShot, bx, by)), backD = lum(rgbAt(defShot, bx, by))
-      check(backW > 245 && backD > 245, `the 404 surround is the web's white, not tan (${backD.toFixed(0)} ~ ${backW.toFixed(0)})`)
-      for (const d of [10, 40]) {
-        const sx = Math.round(w.notFound.screen.x + w.notFound.screen.w + d)
-        const sy = Math.round(w.notFound.screen.y + w.notFound.screen.h / 2)
-        const sw = lum(rgbAt(webShot, sx, sy)), sd = lum(rgbAt(defShot, sx, sy))
-        check(Math.abs(sd - sw) <= 14, `the 404 column shadow is the web's at +${d}px (${sd.toFixed(0)} ~ ${sw.toFixed(0)})`)
-      }
-    }
-
     // A 500: the centred error card (the web's page is server-rendered, so not comparable).
     state.bootstrapFail = true
     await open('r-owner', vp)
@@ -436,6 +441,7 @@ try {
     await page.screenshot({ path: join(out, `defold-toast-10s-${vp}.png`), scale: 'css' })
     state.decorFail = false
   }
+  await releaseDirectRoom()
 } finally {
   if (page) await page.context().close().catch(() => {})
   await browser.close()

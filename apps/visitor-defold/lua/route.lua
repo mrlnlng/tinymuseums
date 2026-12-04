@@ -154,10 +154,18 @@ local function routeable(path)
   return path == "/museum" or path:match("^/museum/") ~= nil
 end
 
--- The place this page was opened on: a room deep link starts there. A page outside /museum (a plain
--- bundle's "/", a test harness's /__defold/, any other host page) keeps the old behaviour: the hall,
--- and no addresses written under a page that is not the museum's.
-function M.initial()
+-- A direct member-room address is not an entrance: only a test-hook build may open one on load (the
+-- room labs and the replay harness do). `allow_rooms` is Session.hooks; a release build lands in the
+-- hall and Route.entered then replaces the room URL with /museum.
+local function entrance(place, allow_rooms)
+  if allow_rooms == false and place and place.room == "personal" then return { room = "hall" } end
+  return place
+end
+
+-- The place this page was opened on: the hall, or a room in a test-hook build. A page outside /museum
+-- (a plain bundle's "/", a test harness's /__defold/, any other host page) keeps the old behaviour:
+-- the hall, and no addresses written under a page that is not the museum's.
+function M.initial(allow_rooms)
   first, poll_acc, pop_place, last_place, under_landing = true, 0, nil, nil, nil
   if not html5 then
     enabled = false
@@ -169,8 +177,7 @@ function M.initial()
     return { room = "hall" }
   end
   enabled = true
-  local place = M.parse(loc.path, loc.search)
-  return place or { room = "hall" }
+  return entrance(M.parse(loc.path, loc.search), allow_rooms) or { room = "hall" }
 end
 
 function M.enabled() return enabled end
@@ -232,15 +239,16 @@ end
 
 -- A popstate moved the address; hand the place back to the controller. The entry is replaced, never
 -- pushed, so Back/Forward stays one entry per place visited. Poll at about 10 Hz; a browser Back is
--- still under a tenth of a second behind the address bar.
-function M.poll(dt)
+-- still under a tenth of a second behind the address bar. A member-room entry outside a test-hook
+-- build is the hall, and is replaced with /museum, so Back cannot open a room a click did not.
+function M.poll(dt, allow_rooms)
   if not enabled or not html5 then return nil end
   poll_acc = poll_acc + (dt or 0)
   if poll_acc < 0.1 then return nil end
   poll_acc = 0
   local loc = decode(run("window.__tmRoute&&window.__tmRoute.take?window.__tmRoute.take():''"))
   if type(loc) ~= "table" then return nil end
-  local place = M.parse(loc.path, loc.search) or { room = "hall" }
+  local place = entrance(M.parse(loc.path, loc.search), allow_rooms) or { room = "hall" }
   pop_place = place
   local path = M.path_for(place)
   if path and here() ~= path then write(path, "replace") end

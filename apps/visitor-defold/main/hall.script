@@ -934,8 +934,12 @@ local function start(self)
   -- finds the beanbag taken and does nothing, as the web does for a second visitor (lab-perch failed
   -- that way). No hooks lab checks another page's hall presence; lab-presence runs the release build
   -- against its own room server, so the shared room is still exercised there.
+  -- The room must pass validRoomBase: hall-e + at most 9 digits (packages/core/src/presence/protocol.ts).
+  -- Beyond that the ticket route answers 400 and the presence client retries the ticket with backoff
+  -- (H2-31's boot lab counted 4-5 POSTs), which also leaves Here.status not "open" and breaks Enter on a
+  -- focused link (it then opens the link instead of the chat).
   local room = "hall-e0"
-  if Session.hooks then room = "hall-e" .. math.random(1, 2147483646) end
+  if Session.hooks then room = "hall-e" .. math.random(1, 999999999) end
   msg.post("presence#presence", "join", { room = room })
   self.t = Traversal.new()
   self.t:reset(fixture.world.start_x)

@@ -1,0 +1,13 @@
+material: "/builtins/materials/gui.material"
+textures {
+  name: "pond_fish"
+  texture: "/assets/pond/pond_fish.atlas"
+}
+materials {
+  name: "gui_front"
+  material: "/main/materials/gui_front.material"
+}
+materials {
+  name: "gui_front_text"
+  material: "/main/materials/gui_front_text.material"
+}

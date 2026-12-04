@@ -1,0 +1,10 @@
+name: "atelier_logic"
+instances {
+  id: "script"
+  prototype: "/main/atelier/logic/atelier_script.go"
+}
+instances {
+  id: "gui"
+  prototype: "/main/atelier/logic/atelier_gui.go"
+}
+scale_along_z: 0

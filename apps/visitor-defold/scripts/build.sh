@@ -23,13 +23,22 @@ web=()
 live=()
 if [ "$1" = html5 ]; then
   native=(--settings settings/web.settings --exclude-build-folder tmsecure)
-  # Line A: the browser build gets a generated rooms component with the pond proxy excluded and a
-  # non-loaded pond_logic proxy that keeps its scripts and Lua modules in the first download. The
-  # checked-in main/rooms.go and every native build are untouched.
+  # Line A: the browser build gets a generated rooms component with the pond, atelier, member room and
+  # studio proxies excluded and non-loaded logic proxies that keep every script, GUI script and Lua
+  # module in the first download. The checked-in main/rooms.go and every native build are untouched.
   node scripts/gen-web-input.mjs
   web=(--settings web-input/bootstrap.settings)
   # Bob publishes the excluded resources into build/liveupdate; the bundle step below moves the zip
-  # beside index.html and writes packs/manifest.json for the client.
+  # beside index.html and writes packs/manifest.json for the client. Bob writes that zip only when the
+  # archive changes, so keep the previous one for the no-op incremental build (same inputs, same zip).
+  previous_pack=""
+  if [ -d build/liveupdate ]; then
+    previous_pack="$(find build/liveupdate -maxdepth 1 -name '*.zip' -print -quit)"
+    if [ -n "$previous_pack" ]; then
+      cp -f "$previous_pack" build/liveupdate-previous.zip
+      previous_pack="$(pwd)/build/liveupdate-previous.zip"
+    fi
+  fi
   rm -rf build/liveupdate
   mkdir -p build/liveupdate
   printf '[liveupdate]\nmode = Zip\nzip-filepath = %s\n' "$(pwd)/build/liveupdate" > liveupdate.settings
@@ -68,16 +77,25 @@ if [ "$1" != android ]; then
   # The rooms' music and the pond Ipod's song are page audio on html5, kept out of the archive so the
   # first download does not grow (tools/export-audio.mjs writes them; native plays no room tracks yet).
   if [ "$1" = html5 ]; then
-    # Line A: the excluded pond resources, served beside index.html. Bob names the zip after the
-    # build; rename it to the stable packs/<name>.zip the manifest names, then write the manifest
-    # (bytes, digest, engine marker) that the client reads before it downloads anything.
+    # Line A: the excluded room resources, served beside index.html. The split writes the stable
+    # packs/<name>.zip names, then the manifest (bytes, digest, engine marker) the client reads before
+    # it downloads anything.
     packs="$out/TinyMuseums/packs"
     rm -rf "$packs"
     mkdir -p "$packs"
     pack="$(find build/liveupdate -maxdepth 1 -name '*.zip' -print -quit)"
+    if [ -z "$pack" ] && [ -n "$previous_pack" ] && [ -f "$previous_pack" ]; then
+      pack="$previous_pack"
+      echo "bob republished no liveupdate zip (no resource change); reusing $pack"
+    fi
     [ -n "$pack" ] || { echo "bob published no liveupdate pack" >&2; exit 2; }
-    cp -f "$pack" "$packs/pond.zip"
+    # Line A: Bob publishes one zip for the whole split. game.graph.json says which deferred resource
+    # belongs to which room, so split it into the pond pack and one pack for the other three rooms (no
+    # shared bytes, no inter-pack dependency; scripts/pack-shape.mjs documents the choice).
+    node scripts/split-liveupdate-pack.mjs "$pack" "build/$platform/game.graph.json" "$packs"
+    rm -f build/liveupdate-previous.zip
     node scripts/liveupdate-manifest.mjs "$packs/pond.zip" pond "$DEFOLD_VERSION" "$packs/manifest.json"
+    node scripts/liveupdate-manifest.mjs "$packs/rooms.zip" rooms "$DEFOLD_VERSION" "$packs/manifest.json"
     # Beside index.html (bob writes the bundle into $out/TinyMuseums), as the page asks for audio/music/<name>.ogg.
     music="$out/TinyMuseums/audio/music"
     mkdir -p "$music"

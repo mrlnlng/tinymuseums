@@ -1,0 +1,6 @@
+name: "studio_logic"
+instances {
+  id: "gui"
+  prototype: "/main/studio/logic/studio_gui.go"
+}
+scale_along_z: 0

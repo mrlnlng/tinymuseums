@@ -56,10 +56,10 @@ end
 function M.log(line) probe(line) end
 
 function M.fetch_manifest(url, cb)
-  -- The page's <base> makes these relative to the bundle, not the museum address. A cache-buster keeps
-  -- a redeployed manifest from returning a body-less 304 (the engine has no cached-body path here).
-  local sep = url:find("?", 1, true) and "&" or "?"
-  http.request(url .. sep .. "t=" .. tostring(os.time()), "GET", function(_, _, response)
+  -- The page's <base> makes these relative to the bundle, not the museum address. lua/pack.lua already
+  -- cache-busted the URL (a redeployed manifest must not return a body-less 304; the engine has no
+  -- cached-body path here), so request it exactly as given.
+  http.request(url, "GET", function(_, _, response)
     if response.status == 200 and response.response then
       cb(response.response)
     elseif response.status == 304 then
@@ -162,13 +162,14 @@ end
 
 function M.ui_error(name, err)
   last_ui[name] = nil
+  local what = name == "pond" and "The pond" or "The room"
   overlay(
     "var d=document.getElementById('tm-pack');" ..
     "if(!d){d=document.createElement('div');d.id='tm-pack';d.setAttribute('role','alert');" ..
     "d.style.cssText=" .. text(STYLE) .. ";document.body.appendChild(d);}" ..
     "d.textContent='';" ..
     "var p=document.createElement('div');p.textContent=" ..
-      text("The pond could not be loaded. " .. tostring(err or "")) .. ";d.appendChild(p);" ..
+      text(what .. " could not be loaded. " .. tostring(err or "")) .. ";d.appendChild(p);" ..
     "var row=document.createElement('div');row.style.cssText='margin-top:10px;display:flex;gap:10px;justify-content:center';" ..
     "var r=document.createElement('button');r.textContent='Retry';r.style.cssText='font:inherit;padding:6px 14px;border-radius:8px;border:0;cursor:pointer';" ..
     "r.onclick=function(){" .. RETRY_FLAG .. "=" .. text(name) .. "};" ..
@@ -190,6 +191,27 @@ end
 
 function M.poll_back()
   return js("(function(){var b=" .. BACK_FLAG .. ";" .. BACK_FLAG .. "=false;return b?'1':''})()") == "1"
+end
+
+-- Idle detection for the prefetch (lua/pack.lua never mounts during input). The page records the last
+-- pointer/key/wheel event; the art quiet time comes from the Resource Timing entries for /pieces/,
+-- which the hall streams. Both are read at a few Hz, never per frame.
+function M.watch_activity()
+  js("(function(){if(window.__tmIdle)return 1;var s=window.__tmIdle={last:Date.now()};" ..
+    "var bump=function(){s.last=Date.now()};" ..
+    "['pointerdown','pointermove','touchstart','touchmove','keydown','wheel'].forEach(function(e){" ..
+    "window.addEventListener(e,bump,{passive:true,capture:true})});" ..
+    "document.addEventListener('visibilitychange',bump);return 1})()")
+end
+
+function M.activity()
+  local raw = js("(function(){var s=window.__tmIdle;if(!s)return '';" ..
+    "var now=Date.now(),art=0,es=performance.getEntriesByType('resource');" ..
+    "for(var i=0;i<es.length;i++){var e=es[i];if(e.name.indexOf('/pieces/')>=0){var t=e.responseEnd||0;if(t>art)art=t;}}" ..
+    "return JSON.stringify({input:now-s.last,art:art?now-art:999999,hidden:document.hidden?1:0})})()")
+  local ok, value = pcall(json.decode, raw)
+  if not ok or type(value) ~= "table" then return nil end
+  return value
 end
 
 return M

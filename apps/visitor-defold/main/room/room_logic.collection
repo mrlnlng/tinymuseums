@@ -1,0 +1,10 @@
+name: "room_logic"
+instances {
+  id: "script"
+  prototype: "/main/room/logic/room_script.go"
+}
+instances {
+  id: "gui"
+  prototype: "/main/room/logic/room_gui.go"
+}
+scale_along_z: 0

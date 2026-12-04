@@ -242,7 +242,7 @@ function M.layout(view, W, H, measure, clip, C)
 
   -- The tab row. The QR codes tab is the one this view owns; SA-06's library sits beside it later.
   local tx = x0
-  local tab_h = 36
+  local tab_h = 44
   for _, tab in ipairs(M.TABS) do
     local tw = measure("ui", tab.label, 14) + 34
     local active = state.tab == tab.id or (state.tab == nil and tab.id == M.TAB)
@@ -271,8 +271,8 @@ function M.layout(view, W, H, measure, clip, C)
 
   -- Form: label, input, button. On a phone the button takes its own row.
   local form_h
-  local copy_w = button_width(measure, "Copy link", wide and 34 or 40)
-  local remove_w = button_width(measure, "Remove", wide and 34 or 40)
+  local copy_w = button_width(measure, "Copy link", wide and 40 or 44)
+  local remove_w = button_width(measure, "Remove", wide and 40 or 44)
   local actions_w = copy_w + remove_w + 8
   if wide then
     form_h = 22 + 44
@@ -298,7 +298,7 @@ function M.layout(view, W, H, measure, clip, C)
       local link_lines = M.wrap(measure, "body", link, wide and 13 or 12, link_w)
       local row_h
       if wide then
-        row_h = math.max(48, math.max(#placement_lines, #link_lines) * 19 + 22)
+        row_h = math.max(54, math.max(#placement_lines, #link_lines) * 19 + 24)
       else
         row_h = 14 + #placement_lines * 21 + 4 + #link_lines * 17 + 4 + 16 + 8 + 40 + 14
       end
@@ -382,10 +382,10 @@ function M.layout(view, W, H, measure, clip, C)
         local link_y = cy + math.max(0, (row.h - #row.link * 19) / 2)
         text_op(ops, r.x + padding + row.placement_w + 16, link_y, joined(row.link), "body", 13, C.soft)
         text_op(ops, r.x + r.w - padding - actions_w - 12, cy + row.h / 2, tostring(code.scans or 0), "ui", 13, C.ink, "e")
-        local by = cy + (row.h - 34) / 2
-        button(measure, ops, hits, r.x + r.w - padding - actions_w, by, copy_w, 34,
+        local by = cy + (row.h - 40) / 2
+        button(measure, ops, hits, r.x + r.w - padding - actions_w, by, copy_w, 40,
           state.copied == code.token and "Copied" or "Copy link", "normal", "codes_copy", code.token, not state.busy, C)
-        button(measure, ops, hits, r.x + r.w - padding - remove_w, by, remove_w, 34,
+        button(measure, ops, hits, r.x + r.w - padding - remove_w, by, remove_w, 40,
           "Remove", "danger", "codes_revoke", code.token, not state.busy, C)
         box_op(ops, { x = r.x + padding, y = cy + row.h - 1, w = inner, h = 1 }, C.border, 0)
       else

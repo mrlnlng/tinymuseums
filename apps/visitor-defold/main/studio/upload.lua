@@ -156,10 +156,12 @@ function M.place(self)
   local content = self.L and self.L.content
   if not content or not content.file_box then return end
   local S = self.S
-  -- The picker and preview are position:fixed page elements: their box is CSS px from the canvas's
-  -- top-left (at() adds the canvas rect). Layout x/y are already those CSS px, so no Screen scale.
+  -- The picker is a position:fixed page element: page CSS px from the canvas's top-left (at() adds
+  -- the canvas rect). Layout x/y are the Studio's CSS px at S.css design units each, so a sideways
+  -- phone (screen_scale's 600-tall virtual window) shrinks them by S.css * S.k / page_dpr.
+  local shrink = S.css * S.k / S.page_dpr
   local function dom_css(r)
-    return { x = r.x, y = r.y - (self.content_scroll or 0), w = r.w, h = r.h }
+    return { x = r.x * shrink, y = (r.y - (self.content_scroll or 0)) * shrink, w = r.w * shrink, h = r.h * shrink }
   end
   -- The text fields go through TextInput.place_js, which expects GUI units: Screen's left/oy keep
   -- them on the 390x844 design card at any window shape (the paintings editor's path).

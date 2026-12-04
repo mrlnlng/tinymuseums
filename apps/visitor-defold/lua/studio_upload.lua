@@ -577,14 +577,14 @@ function M.layout(view, W, H, measure, clip, theme)
   heading(ops, x0, y, "Upload a painting", wide and 40 or 32)
   local back_w = 130
   if wide then
-    button(measure, ops, hits, x0 + content_w - back_w, y + 2, back_w, 38, "Back to library", "quiet", "upload_back", true, "scroll")
+    button(measure, ops, hits, x0 + content_w - back_w, y + 2, back_w, 44, "Back to library", "quiet", "upload_back", true, "scroll")
   end
   y = y + (wide and 74 or 72)
   local sub = wrapped(measure, "body", "A painting from your computer. The museum makes its own copies after you upload.", wide and 15 or 14, content_w)
   text_op(ops, x0, y, sub, "body", wide and 15 or 14, M.C.soft, "nw")
   y = y + (select(2, sub:gsub("\n", "\n")) + 1) * (wide and 21 or 20) + 14
   if not wide then
-    button(measure, ops, hits, x0, y, back_w, 34, "Back to library", "quiet", "upload_back", true, "scroll")
+    button(measure, ops, hits, x0, y, back_w, 40, "Back to library", "quiet", "upload_back", true, "scroll")
     y = y + 46
   end
 

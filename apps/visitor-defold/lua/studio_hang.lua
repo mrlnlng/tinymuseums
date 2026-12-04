@@ -451,18 +451,18 @@ function M.layout(view, W, H, measure, clip)
     local tw = math.max(70, measure("ui", room.label, 14) + 36)
     if tx > x0 and tx + tw > x0 + content_w then tx = x0; tabs_y = tabs_y + 46 end
     local current = room.id == state.id
-    box_op(ops, { x = tx, y = tabs_y, w = tw, h = 38 }, current and M.C.hall_wall or M.C.border, 19)
+    box_op(ops, { x = tx, y = tabs_y, w = tw, h = 44 }, current and M.C.hall_wall or M.C.border, 22)
     if not current then
-      box_op(ops, { x = tx + 2, y = tabs_y + 2, w = tw - 4, h = 34 }, M.C.card, 17)
+      box_op(ops, { x = tx + 2, y = tabs_y + 2, w = tw - 4, h = 40 }, M.C.card, 20)
     end
-    text_op(ops, tx + tw / 2, tabs_y + 19, room.label, "ui", 14, current and M.C.hall_ink or M.C.ink, "c")
+    text_op(ops, tx + tw / 2, tabs_y + 22, room.label, "ui", 14, current and M.C.hall_ink or M.C.ink, "c")
     if room.unpublished then
       box_op(ops, { x = tx + tw - 16, y = tabs_y + 14, w = 9, h = 9 }, M.C.pill, 5)
     end
     hits[#hits + 1] = { id = "hang_room", data = room.id, r = { x = tx, y = tabs_y, w = tw, h = 38 } }
     tx = tx + tw + 8
   end
-  y = tabs_y + 38 + 14
+  y = tabs_y + 44 + 14
 
   local notice, notice_bad = view.hang.notice, view.hang.notice_bad
   if notice and notice ~= "" then

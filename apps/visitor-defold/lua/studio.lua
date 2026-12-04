@@ -191,24 +191,30 @@ end
 local function nav_layout(view, W, H, measure)
   local ops, hits = {}, {}
   local wide = W > 760
+  -- A sideways phone is a 600 px-tall computer window (lua/screen_scale.lua): the sidebar fits, but
+  -- only with a compact pitch. Below 680 px the rows and the footer become one 44 px-pitch column.
+  local compact = wide and H < 680
   local top_h = wide and H or 102
   box_op(ops, { x = 0, y = 0, w = wide and 240 or W, h = top_h }, M.C.hall_wall, 0)
   local badges = M.badges(view.overview)
-  local label_y = wide and 26 or 10
-  text_op(ops, wide and 24 or 16, label_y, wide and "Tiny Museum\nStudio" or "Tiny Museum Studio", "title", wide and 24 or 20, M.C.hall_ink, "nw")
+  local label_y = wide and (compact and 14 or 26) or 10
+  text_op(ops, wide and 24 or 16, label_y, wide and "Tiny Museum\nStudio" or "Tiny Museum Studio", "title", wide and (compact and 20 or 24) or 20, M.C.hall_ink, "nw")
   local signed_in = view.view == "overview" or view.view == "soon" or view.view == "codes"
     or view.view == "guestboard" or view.view == "visits" or view.view == "analytics"
     or view.view == "paintings" or view.view == "bugs" or view.view == "doors" or view.view == "hang"
     or view.view == "performance" or view.view == "upload"
   if wide and not signed_in then
     -- The web's signed-out Studio shows only the brand and a way back; there are no sections to open.
-    button(measure, ops, hits, 18, 104, 204, 40, "Back to the hall", "quiet", "close", nil, true)
+    -- The button sits below the two-line brand, never over it.
+    button(measure, ops, hits, 18, compact and 104 or 112, 204, 44, "Back to the hall", "quiet", "close", nil, true)
     return { ops = ops, hits = hits, clip = nil, content = top_h }
   end
   if wide then
-    local y = 136
+    local y = compact and 100 or 136
     local first = { "overview", "hang", "doors", "paintings" }
     local minor = { "visits", "analytics", "guestboard", "bugs", "performance" }
+    local main_h, main_step = compact and 44 or 46, compact and 44 or 50
+    local minor_h, minor_step = compact and 44 or 38, compact and 44 or 40
     local function row(id, y, height, font)
       local s = M.section(id)
       local current = (view.section or "overview") == id
@@ -226,14 +232,20 @@ local function nav_layout(view, W, H, measure)
       end
       hit(hits, { id = "section", data = id, r = { x = 0, y = y, w = 240, h = height } })
     end
-    for _, id in ipairs(first) do row(id, y, 46, 16); y = y + 50 end
-    y = y + 8
+    for _, id in ipairs(first) do row(id, y, main_h, 16); y = y + main_step end
+    y = y + 4
     box_op(ops, { x = 18, y = y, w = 204, h = 1 }, { 0.99, 0.92, 0.78, 0.25 }, 0)
-    y = y + 14
-    for _, id in ipairs(minor) do row(id, y, 38, 14); y = y + 40 end
-    -- The web nav's own links at the end.
-    button(measure, ops, hits, 18, H - 100, 204, 38, "Open the museum", "quiet", "open_museum", nil, true)
-    button(measure, ops, hits, 18, H - 54, 204, 38, "Sign out", "quiet", "sign_out", nil, true)
+    y = y + (compact and 9 or 14)
+    for _, id in ipairs(minor) do row(id, y, minor_h, 14); y = y + minor_step end
+    -- The web nav's own links at the end: pinned to the bottom on a tall window, and below the rows
+    -- on a short one (where a bottom anchor would sit over the last sections).
+    if compact then
+      button(measure, ops, hits, 18, y + 2, 204, 40, "Open the museum", "quiet", "open_museum", nil, true)
+      button(measure, ops, hits, 18, y + 44, 204, 40, "Sign out", "quiet", "sign_out", nil, true)
+    else
+      button(measure, ops, hits, 18, H - 100, 204, 38, "Open the museum", "quiet", "open_museum", nil, true)
+      button(measure, ops, hits, 18, H - 54, 204, 38, "Sign out", "quiet", "sign_out", nil, true)
+    end
     return { ops = ops, hits = hits, clip = nil, content = top_h }
   end
   -- Phone: a close control on the brand row, then one scroller of section pills.
@@ -419,9 +431,10 @@ local function overview_layout(view, W, H, measure, clip)
   return { ops = ops, hits = hits, clip = clip, content = y }
 end
 
-local function centered_card(W, H, wide_w, height)
-  local w = math.min(W - 32, wide_w)
-  local x = (W - w) / 2
+local function centered_card(W, H, wide_w, height, left)
+  left = left or 0
+  local w = math.min(W - left - 32, wide_w)
+  local x = left + (W - left - w) / 2
   local y = math.max(24, (H - height) / 2 - 40)
   return { x = x, y = y, w = w, h = height }
 end
@@ -430,7 +443,7 @@ local function signin_layout(view, W, H, measure, clip)
   local ops, hits = {}, {}
   box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0, "root")
   local wide = W > 760
-  local r = centered_card(W, H, 430, 430)
+  local r = centered_card(W, H, 430, 430, wide and 240 or 0)
   card(ops, r)
   heading(ops, r.x + 24, r.y + 22, "Studio sign-in", 32)
   local intro = wrapped(measure, "body", "Use your artist email and password. This is the same Studio account the website uses.", 14, r.w - 48)
@@ -465,7 +478,7 @@ end
 local function forbidden_layout(view, W, H, measure, clip)
   local ops, hits = {}, {}
   box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0, "root")
-  local r = centered_card(W, H, 430, 270)
+  local r = centered_card(W, H, 430, 270, W > 760 and 240 or 0)
   card(ops, r)
   heading(ops, r.x + 24, r.y + 22, "This account can't use the Studio", 28)
   local body = wrapped(measure, "body", "The Studio belongs to the museum owner's artist account. Sign out and sign in with that account, or come back to the hall.", 14, r.w - 48)
@@ -503,7 +516,7 @@ local function message_layout(view, W, H, measure, clip)
   box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0, "root")
   local title = view.view == "loading" and "Opening the Studio…" or "The Studio can't open"
   local body = view.view == "loading" and "One moment." or "Check your connection and try again."
-  local r = centered_card(W, H, 430, 200)
+  local r = centered_card(W, H, 430, 200, W > 760 and 240 or 0)
   card(ops, r)
   heading(ops, r.x + 24, r.y + 24, title, 28)
   text_op(ops, r.x + 24, r.y + 86, wrapped(measure, "body", body, 14, r.w - 48), "body", 14, M.C.soft, "nw")

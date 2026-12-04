@@ -655,7 +655,7 @@ local function wall_layout(state, x0, y, w, measure, C, ops, hits)
     or room == "pond" and "The bank of the pond, the forest gate at the left end."
     or "The fashion area, door end on the left."
   local hint_color = room == "pond" and C.pond_ink or C.hall_ink
-  local pan_w, pan_h = 32, 28
+  local pan_w, pan_h = 44, 40
   local hint_lines = wrap(measure, "ui", hint, 13, w - pan_w * 2 - 60)
   if #hint_lines > 2 then hint_lines = { hint_lines[1], hint_lines[2] } end
   local hint_h = #hint_lines * 17
@@ -1124,7 +1124,7 @@ function M.layout(view, W, H, measure, clip, C)
 
   -- Room tabs, with a dot when that room has changes waiting.
   local tx = x0
-  local tab_h = 36
+  local tab_h = 44
   for _, spec in ipairs(state.rooms) do
     local label = spec.label
     local tw = measure("ui", label, 14) + 34 + (M.room_changed(state, spec.id) and 14 or 0)

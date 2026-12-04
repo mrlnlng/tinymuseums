@@ -253,13 +253,13 @@ local function ranges(measure, ops, hits, x, y, active)
     local label = range.label
     local w = measure("ui", label, px) + 30
     local current = range.days == active
-    box(ops, { x = x, y = y, w = w, h = 34 }, current and M.C.pill or M.C.card, 17)
+    box(ops, { x = x, y = y, w = w, h = 40 }, current and M.C.pill or M.C.card, 20)
     if not current then box(ops, { x = x, y = y, w = w, h = 1 }, M.C.border, 0) end
-    text(ops, x + w / 2, y + 17, label, "ui", px, current and M.C.ink or M.C.soft, "c")
-    hit(hits, { id = "range", data = tostring(range.days), r = { x = x, y = y, w = w, h = 34 } })
+    text(ops, x + w / 2, y + 20, label, "ui", px, current and M.C.ink or M.C.soft, "c")
+    hit(hits, { id = "range", data = tostring(range.days), r = { x = x, y = y, w = w, h = 40 } })
     x = x + w + 8
   end
-  return y + 46
+  return y + 52
 end
 
 -- The stat cards, as the web's .grid.two (auto-fit minmax(230px, 1fr)): up to four across on a wide

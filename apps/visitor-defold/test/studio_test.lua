@@ -216,3 +216,45 @@ test("SA-16: the overview, sign-in and message screens have a complete, stable T
   for _, e in ipairs(signin) do ids[#ids + 1] = e.id end
   ok(table.concat(ids, " "):find("field:email field:password signin_submit", 1, true), "email, password, then Sign in")
 end)
+
+test("sideways phone: the 600 px sidebar keeps every section and the footer apart", function()
+  -- screen_scale lays an 844x390 phone out as a 1298x600 computer window. The desktop sidebar does not
+  -- fit at that height with its old rows: every section and the two footer links must stay inside
+  -- 600 px, at least 44 px of tap pitch, and never overlap.
+  local L = Studio.layout(view(), 1298, 600, measure)
+  eq(L.wide, true)
+  local seen, rows = {}, {}
+  for _, h in ipairs(L.nav.hits) do
+    if h.id == "section" then
+      seen[h.data] = true
+      rows[#rows + 1] = h
+    elseif h.id == "open_museum" or h.id == "sign_out" then
+      rows[#rows + 1] = h
+    end
+  end
+  for _, id in ipairs({ "overview", "hang", "doors", "paintings", "visits", "analytics", "guestboard", "bugs", "performance" }) do
+    ok(seen[id], "section " .. id .. " is in the short sidebar")
+  end
+  table.sort(rows, function(a, b) return a.r.y < b.r.y end)
+  for i, h in ipairs(rows) do
+    ok(h.r.y >= 0 and h.r.y + h.r.h <= 600, "row inside 600 px")
+    if i > 1 then
+      local prev = rows[i - 1]
+      ok(h.r.y >= prev.r.y + prev.r.h, "rows do not overlap")
+    end
+    if h.id == "section" then ok(h.r.h >= 44, "a 44 px section row") end
+  end
+  -- The brand keeps its own space above the first row.
+  ok(rows[1].r.y >= 96, "the brand row is clear of the first section")
+end)
+
+test("desktop: the tall sidebar still pins its footer to the bottom", function()
+  local L = Studio.layout(view(), 1366, 768, measure)
+  local open, signout
+  for _, h in ipairs(L.nav.hits) do
+    if h.id == "open_museum" then open = h elseif h.id == "sign_out" then signout = h end
+  end
+  ok(open and signout)
+  eq(open.r.y, 668)
+  eq(signout.r.y, 714)
+end)

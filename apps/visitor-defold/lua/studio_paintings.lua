@@ -419,15 +419,14 @@ local function list_layout(view, x, y, w, measure)
   text_op(ops, ix, iy + 42, counts.total .. " total · " .. counts.storage .. " in storage", "body", 12, M.C.soft, "nw")
   iy = iy + 66
 
-  -- The upload row: SA-07, shown disabled with the coming-soon tag.
+  -- The upload row: opens the SA-07 file picker view (lua/studio_upload.lua).
   local up = { x = ix, y = iy, w = w - pad * 2, h = 62 }
   box_op(ops, up, M.C.mat, 14)
   box_op(ops, { x = up.x + 10, y = up.y + 10, w = 42, h = 42 }, M.C.card, 21)
   text_op(ops, up.x + 31, up.y + 22, "+", "title", 26, M.C.script, "c")
   text_op(ops, up.x + 62, up.y + 10, "Upload new", "ui", 15, M.C.ink, "nw")
-  text_op(ops, up.x + 62, up.y + 32, "Coming soon in the game", "body", 12, M.C.soft, "nw")
-  tag(measure, ops, hits, up.x + up.w - 66, up.y + 20, "soon", M.C.ink, M.C.pill, nil, "scroll")
-  hits[#hits + 1] = { id = "upload_soon", enabled = true, r = up, layer = "scroll" }
+  text_op(ops, up.x + 62, up.y + 32, "a painting from your computer", "body", 12, M.C.soft, "nw")
+  hits[#hits + 1] = { id = "upload", enabled = true, r = up, layer = "scroll" }
   iy = iy + 74
 
   local paintings = view.paintings or {}

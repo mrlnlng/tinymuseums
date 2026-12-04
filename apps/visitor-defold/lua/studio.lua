@@ -199,6 +199,7 @@ local function nav_layout(view, W, H, measure)
   local signed_in = view.view == "overview" or view.view == "soon" or view.view == "codes"
     or view.view == "guestboard" or view.view == "visits" or view.view == "analytics"
     or view.view == "paintings" or view.view == "bugs" or view.view == "doors" or view.view == "hang"
+    or view.view == "performance" or view.view == "upload"
   if wide and not signed_in then
     -- The web's signed-out Studio shows only the brand and a way back; there are no sections to open.
     button(measure, ops, hits, 18, 104, 204, 40, "Back to the hall", "quiet", "close", nil, true)
@@ -524,6 +525,8 @@ function M.layout(view, W, H, measure)
   elseif view.view == "codes" then body = Codes.layout(view, W, H, measure, content_clip, M.C)
   elseif view.view == "paintings" then body = Paintings.layout(view, W, H, measure, content_clip)
   elseif view.view == "hang" then body = Hang.layout(view, W, H, measure, content_clip)
+  elseif view.view == "upload" then body = require("lua.studio_upload").layout(view, W, H, measure, content_clip, M)
+  elseif view.view == "performance" then body = require("lua.studio_performance").layout(view, W, H, measure, content_clip, M)
   elseif view.view == "guestboard" then body = Guestboard.layout(view, W, H, measure, content_clip, M)
   elseif view.view == "signin" then body = signin_layout(view, W, H, measure, content_clip)
   elseif view.view == "forbidden" then body = forbidden_layout(view, W, H, measure, content_clip)

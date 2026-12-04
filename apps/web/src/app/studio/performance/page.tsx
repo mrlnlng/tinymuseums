@@ -1,44 +1,17 @@
 import Link from 'next/link'
-import { summarizeVitals, type VitalSummary } from '@tiny/core'
+import type { VitalSummary } from '@tiny/core'
+import {
+  formatVital,
+  gradeVital,
+  PERFORMANCE_RANGES,
+  performanceDays,
+  performanceService,
+  VITAL_METRICS,
+  VITAL_PAGES,
+} from '@/features/studio/performance-service'
 import { requireHallOwner } from '@/shared/lib/session'
 
 export const dynamic = 'force-dynamic'
-
-const RANGES = [
-  { days: 1, label: '24 hours' },
-  { days: 7, label: '7 days' },
-  { days: 30, label: '30 days' },
-]
-
-const PAGES: Record<string, string> = {
-  '/': 'Landing',
-  '/museum': 'Museum',
-  '/a/[slug]': 'Artist walls',
-  '/studio': 'Studio',
-  other: 'Other',
-}
-
-// Google's published good / poor boundaries for each Core Web Vital.
-// Google's published good / poor boundaries for each Core Web Vital.
-const METRICS: { name: string; label: string; short?: string; good?: number; poor?: number }[] = [
-  { name: 'first_painting', label: 'First painting' },
-  { name: 'LCP', label: 'Largest paint', short: 'LCP', good: 2500, poor: 4000 },
-  { name: 'FCP', label: 'First paint', short: 'FCP', good: 1800, poor: 3000 },
-  { name: 'INP', label: 'Tap response', short: 'INP', good: 200, poor: 500 },
-  { name: 'CLS', label: 'Layout shift', short: 'CLS', good: 0.1, poor: 0.25 },
-  { name: 'TTFB', label: 'Server response', short: 'TTFB', good: 800, poor: 1800 },
-]
-
-function format(metric: string, value: number): string {
-  if (metric === 'CLS') return value.toFixed(3)
-  return value < 1000 ? `${Math.round(value)} ms` : `${(value / 1000).toFixed(2)} s`
-}
-
-function grade(metric: (typeof METRICS)[number], value: number): string | undefined {
-  if (metric.good === undefined || metric.poor === undefined) return undefined
-  if (value <= metric.good) return 'vital-good'
-  return value > metric.poor ? 'vital-poor' : 'vital-fair'
-}
 
 export default async function PerformancePage({
   searchParams,
@@ -47,8 +20,8 @@ export default async function PerformancePage({
 }) {
   await requireHallOwner()
   const { days: daysParam } = await searchParams
-  const days = RANGES.find((range) => String(range.days) === daysParam)?.days ?? 7
-  const rows = await summarizeVitals(days)
+  const days = performanceDays(daysParam)
+  const rows = await performanceService.summary(days)
 
   const byPage = new Map<string, VitalSummary[]>()
   for (const row of rows) byPage.set(row.page, [...(byPage.get(row.page) ?? []), row])
@@ -61,7 +34,7 @@ export default async function PerformancePage({
       </p>
 
       <p className="small">
-        {RANGES.map((range, i) => (
+        {PERFORMANCE_RANGES.map((range, i) => (
           <span key={range.days}>
             {i > 0 ? ' · ' : null}
             {range.days === days ? (
@@ -77,7 +50,7 @@ export default async function PerformancePage({
 
       {[...byPage].map(([page, pageRows]) => (
         <section key={page}>
-          <h2 className="stat-section">{PAGES[page] ?? page}</h2>
+          <h2 className="stat-section">{VITAL_PAGES[page] ?? page}</h2>
           <table className="data vitals">
             <thead>
               <tr>
@@ -90,7 +63,7 @@ export default async function PerformancePage({
               </tr>
             </thead>
             <tbody>
-              {METRICS.flatMap((metric) => {
+              {VITAL_METRICS.flatMap((metric) => {
                 const metricRows = pageRows.filter((row) => row.metric === metric.name)
                 return metricRows.map((row, i) => (
                   <tr key={`${row.metric}-${row.device}`}>
@@ -101,8 +74,8 @@ export default async function PerformancePage({
                       </td>
                     ) : null}
                     <td>{row.device === 'mobile' ? 'Phone' : 'Desktop'}</td>
-                    <td className={`num ${grade(metric, row.p50) ?? ''}`}>{format(row.metric, row.p50)}</td>
-                    <td className={`num ${grade(metric, row.p75) ?? ''}`}>{format(row.metric, row.p75)}</td>
+                    <td className={`num ${gradeVital(metric.name, row.p50) ?? ''}`}>{formatVital(row.metric, row.p50)}</td>
+                    <td className={`num ${gradeVital(metric.name, row.p75) ?? ''}`}>{formatVital(row.metric, row.p75)}</td>
                     <td className="num">
                       {row.goodShare === null ? '—' : `${Math.round(row.goodShare * 100)}%`}
                     </td>

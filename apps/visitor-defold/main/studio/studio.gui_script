@@ -7,7 +7,9 @@ local Codes = require "lua.studio_codes"
 local Paintings = require "lua.studio_paintings"
 local Hang = require "lua.studio_hang"
 local Guestboard = require "main.studio.guestboard"
+local Upload = require "main.studio.upload"
 local Visits = require "lua.studio_visits"
+local Performance = require "lua.studio_performance"
 local Bugs = require "lua.studio_bugs"
 local Doors = require "lua.studio_doors"
 local Ops = require "main.pond.ops"
@@ -86,6 +88,7 @@ local function apply_scroll(self)
   -- The HTML fields are page elements, not GUI nodes: move them with the content scroller.
   if self.painting_fields_shown and place_painting_fields then place_painting_fields(self, false) end
   if self.door_fields_shown and place_door_fields then place_door_fields(self, false) end
+  if self.view == "upload" and self.upload_fields_shown then Upload.place(self) end
 end
 
 -- HTML5 text fields ---------------------------------------------------------------------------------
@@ -798,6 +801,8 @@ local function act(self, h)
     door_mark(self)
     return
   end
+  -- SA-07's upload hits (open, back, start, cancel, retry, remove, pick).
+  if Upload.act(self, h) then return end
   local id = h.id
   if id == "section" then
     if h.data == "paintings" then
@@ -816,6 +821,9 @@ local function act(self, h)
         self.view = "bugs"
         self.report, self.report_error = nil, nil
         Bugs.load(self, false, later, decode)
+      elseif Performance.is_section(h.data) then
+        self.performance_days = self.performance_days or Performance.DEFAULT_DAYS
+        Performance.load(self, later, decode)
       elseif Visits.is_section(h.data) then
         self.days = self.days or Visits.DEFAULT_DAYS
         load_report(self)
@@ -827,8 +835,13 @@ local function act(self, h)
       if h.data == "guestboard" then Guestboard.open(self, nil, later) end
     end
   elseif id == "range" then
-    self.days = Visits.range(h.data)
-    load_report(self)
+    if self.view == "performance" then
+      self.performance_days = Performance.range(h.data)
+      Performance.load(self, later, decode)
+    else
+      self.days = Visits.range(h.data)
+      load_report(self)
+    end
   elseif id == "select" then
     select_painting(self, h.data)
   elseif id == "save" then
@@ -880,7 +893,7 @@ local function act(self, h)
   elseif id == "publish_all" then
     publish_all(self)
   elseif id == "report_retry" then
-    load_report(self)
+    if self.view == "performance" then Performance.load(self, later, decode) else load_report(self) end
   elseif id == "retry" then
     if self.overview then refresh_overview(self, false) else load_session(self) end
   end
@@ -918,6 +931,9 @@ local function rebuild(self)
     report = self.report,
     report_days = self.report_days,
     report_error = self.report_error,
+    performance = self.performance,
+    performance_days = self.performance_days,
+    upload = self.upload,
     codes = self.codes,
     doors = self.doors,
     hang = self.hang_state,
@@ -937,9 +953,13 @@ local function rebuild(self)
     if self.view == "paintings" then
       place_painting_fields(self, self.painting_reset)
       self.painting_reset = false
+    elseif self.view == "upload" then
+      hide_painting_fields(self)
+      Upload.place(self)
     else
       hide_painting_fields(self)
     end
+    if self.view ~= "upload" and self.upload_fields_shown then Upload.hide(self) end
   end
   if self.view == "codes" then
     place_code_field(self, self.code_reset)
@@ -966,6 +986,7 @@ function init(self)
   gui.set_render_order(1)
   self.view, self.section = "loading", "overview"
   self.days = Visits.DEFAULT_DAYS
+  self.performance_days = Performance.DEFAULT_DAYS
   self.gen, self.inbox = 0, {}
   self.content_scroll, self.nav_scroll = 0, 0
   self.busy, self.dirty = false, true
@@ -982,6 +1003,16 @@ function init(self)
   self.door_read_at = 0
   self.hang_state = { board = nil, selected = nil, busy = false, notice = nil, notice_bad = false }
   self.hang_room = nil
+  self.upload = Upload.new()
+  self.upload_reset, self.upload_reset_fields = true, true
+  self.upload_done = function(piece_id)
+    if piece_id then self.selected = piece_id end
+    self.paintings = nil
+    load_paintings(self)
+    -- load_paintings clears the action notices; the upload's own message is set afterwards.
+    self.notice, self.notice_bad = Upload.SAVE_OK, false
+    dirty(self)
+  end
   self.base = Site.base("tiny.api_base")
   if not self.base then
     self.view = "unavailable"
@@ -1006,6 +1037,7 @@ function final(self)
   hide_code_field(self)
   hide_painting_fields(self)
   hide_door_fields(self)
+  Upload.hide(self)
   clear_thumbs(self)
   Wheel.live("studio", false)
   msg.post("bootstrap:/hud#hud", "cover", { on = false })
@@ -1044,7 +1076,9 @@ function update(self, dt)
     elseif cmd == "save" then save_painting(self)
     elseif cmd == "delete" then act(self, { id = "delete", enabled = true })
     elseif cmd == "delete_confirm" then act(self, { id = "delete_confirm", enabled = true })
-    elseif cmd == "upload" then act(self, { id = "upload_soon", enabled = true })
+    elseif cmd == "upload" then Upload.act(self, { id = "upload", enabled = true })
+    elseif cmd == "upload:start" then Upload.act(self, { id = "upload_start", enabled = true })
+    elseif cmd == "upload:cancel" then Upload.act(self, { id = "upload_cancel", enabled = true })
     elseif cmd == "qr" then act(self, { id = "qr", enabled = true })
     elseif cmd == "codes:create" then create_code(self)
     elseif cmd == "codes:retry" then load_codes(self, false)
@@ -1097,6 +1131,8 @@ function update(self, dt)
       end
     end
   end
+  -- The upload's SHA-256/PUT poll and its live form.
+  Upload.update(self, dt)
   -- The plaque preview is live: read the page inputs a few times a second, not every frame.
   if self.view == "paintings" and html5 and self.painting_fields_shown and self.detail then
     self.paint_read_at = (self.paint_read_at or 0) - dt

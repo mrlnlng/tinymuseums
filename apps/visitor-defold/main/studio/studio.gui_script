@@ -4,6 +4,7 @@
 -- travels with them. A member change must not drop a Studio answer, so every request is keep = true.
 local Studio = require "lua.studio"
 local Guestboard = require "main.studio.guestboard"
+local Visits = require "lua.studio_visits"
 local Ops = require "main.pond.ops"
 local Net = require "lua.net"
 local Site = require "main.site"
@@ -210,6 +211,36 @@ local function publish_all(self)
   end) })
 end
 
+-- The two report reads (lua/studio_visits.lua): one request per section/range, keeping the previous
+-- report while a new one loads would show the wrong range, so it is cleared first.
+local function load_report(self)
+  local section, days = self.section, Visits.range(self.days)
+  local path = Visits.path(section, days)
+  if not path or not self.net then return end
+  local want = section .. ":" .. days
+  self.view, self.report, self.report_error = section, nil, nil
+  dirty(self)
+  self.net:request({ path = path, keep = true, done = later(self, function(r)
+    -- A range or section change while this was in flight makes the answer stale.
+    if (self.section .. ":" .. Visits.range(self.days)) ~= want then return end
+    local body = decode(r.body)
+    if r.status == 200 and type(body) == "table" then
+      self.report, self.report_days, self.report_error = body, days, nil
+      self.view = section
+    elseif r.status == 401 then
+      self.view, self.overview = "signin", nil
+      self.signin_reset = true
+    elseif r.status == 403 then
+      self.view, self.overview = "forbidden", nil
+    else
+      self.report_error = type(body) == "table" and type(body.error) == "string" and body.error
+        or "Check your connection and try again."
+      self.view = section
+    end
+    dirty(self)
+  end) })
+end
+
 local function act(self, h)
   if not h or h.enabled == false then return end
   -- SA-12's guest-board hits (Delete, Older/Newest, Try again); every other hit returns false here.
@@ -219,11 +250,20 @@ local function act(self, h)
     if not self.overview then return end
     self.guestboard = nil
     self.section = h.data
-    self.view = h.data == "overview" and "overview" or "soon"
     self.content_scroll = 0
     self.notice, self.notice_bad = nil, nil
+    if Visits.is_section(h.data) then
+      self.days = self.days or Visits.DEFAULT_DAYS
+      load_report(self)
+    else
+      self.view = h.data == "overview" and "overview" or "soon"
+      self.report, self.report_error = nil, nil
+    end
     dirty(self)
     if h.data == "guestboard" then Guestboard.open(self, nil, later) end
+  elseif id == "range" then
+    self.days = Visits.range(h.data)
+    load_report(self)
   elseif id == "close" or id == "open_museum" then
     hide_fields(self)
     Session.enter("hall")
@@ -233,6 +273,8 @@ local function act(self, h)
     sign_out(self)
   elseif id == "publish_all" then
     publish_all(self)
+  elseif id == "report_retry" then
+    load_report(self)
   elseif id == "retry" then
     if self.overview then refresh_overview(self, false) else load_session(self) end
   end
@@ -260,6 +302,10 @@ local function rebuild(self)
     notice = self.notice,
     notice_bad = self.notice_bad,
     busy = self.busy,
+    days = self.days,
+    report = self.report,
+    report_days = self.report_days,
+    report_error = self.report_error,
   }
   self.L = Studio.layout(state, self.W, self.H, measure)
   Ops.paint(self.nav_cv, self.L.nav)
@@ -284,6 +330,7 @@ function init(self)
   msg.post(".", "acquire_input_focus")
   gui.set_render_order(1)
   self.view, self.section = "loading", "overview"
+  self.days = Visits.DEFAULT_DAYS
   self.gen, self.inbox = 0, {}
   self.content_scroll, self.nav_scroll = 0, 0
   self.busy, self.dirty = false, true
@@ -328,6 +375,8 @@ function update(self, dt)
     elseif cmd == "publish" then publish_all(self)
     elseif cmd == "signin" then self.view, self.section = "signin", "overview"; dirty(self)
     elseif cmd == "close" then act(self, { id = "close", enabled = true }) end
+    local days = cmd:match("^days:(%d+)$")
+    if days then act(self, { id = "range", data = days, enabled = true }) end
   end
   if self.view == "signin" and html5 then
     local values, key = read_fields(self)

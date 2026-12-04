@@ -29,10 +29,14 @@ end
 -- The rule for a method and path; [slug] and [id] stand for one path segment.
 function M.rule(method, path)
   if method == "GET" then return "safe" end
-  local key = method .. " " .. path:gsub("%?.*$", "")
+  -- Callers spell a path both ways: the pond's client takes "api/pond/reel" (its base ends in "/"), the
+  -- hall's "api/bootstrap" and route tables "/api/...". Normalise the one separator after the method so
+  -- the same route cannot be "safe" when written one way and "never" the other.
+  local function norm(s) return (s:gsub("^([A-Z]+) /", "%1 ")) end
+  local key = norm(method .. " " .. path:gsub("%?.*$", ""))
   if M.RULES[key] then return M.RULES[key] end
   for pattern, rule in pairs(M.RULES) do
-    local lua = "^" .. pattern:gsub("([%^%$%(%)%%%.%+%-%*%?])", "%%%1"):gsub("%[%a+%]", "[^/]+") .. "$"
+    local lua = "^" .. norm(pattern):gsub("([%^%$%(%)%%%.%+%-%*%?])", "%%%1"):gsub("%[%a+%]", "[^/]+") .. "$"
     if key:match(lua) then return rule end
   end
   return "never"
@@ -70,7 +74,14 @@ function M:set_member(id, token)
   self.member = id
   self.token = token
   self.gen = self.gen + 1
-  self.pending = {}
+  -- A keep request is the current view's own action (a cast, a reel report, a scoop): the web's fetch is
+  -- not aborted by sign-in either. Let a pending retry run under the new generation instead of clearing
+  -- it with the old visitor's work.
+  local kept = {}
+  for _, job in ipairs(self.pending) do
+    if job.keep then job.gen = self.gen; kept[#kept + 1] = job end
+  end
+  self.pending = kept
   self.inflight_write = 0
 end
 

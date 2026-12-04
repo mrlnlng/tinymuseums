@@ -6,8 +6,8 @@ local M = {}
 local INK = vmath.vector4(0x4a / 255, 0x2e / 255, 0x22 / 255, 1)
 local GOLD = vmath.vector4(0x7a / 255, 0x4e / 255, 0x12 / 255, 1)
 local BODY = 32
-local PX = 22
-local CHIP_H = 60
+local PX = 26 -- a sideways phone shrinks the 390x844 design to 0.46, so 22 was ~10 CSS px
+local CHIP_H = 72
 
 local function text(parent, font, color, size)
   local n = gui.new_text_node(vmath.vector3(), "")

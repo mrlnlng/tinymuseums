@@ -21,19 +21,11 @@ local TextInput = require "lua.text_input"
 local Wheel = require "lua.wheel"
 
 local Cursor = require "lua.cursor"
+local Focus = require "lua.studio_focus"
 
-local PRESS, BACK, TAB, ENTER = hash("press"), hash("back"), hash("tab"), hash("enter")
-local TEXT, BACKSPACE = hash("text"), hash("backspace")
-local FIELDS = {
-  { id = "email", tag = "input", max = 320, placeholder = "Email", label = "Email", autocomplete = "email" },
-  { id = "password", tag = "input", max = 128, placeholder = "Password", label = "Password", password = true, autocomplete = "current-password" },
-}
-local PAINTING_FIELDS = {
-  { id = "title", tag = "input", max = 120, placeholder = "Title", label = "Title" },
-  { id = "description", tag = "textarea", max = 4000, placeholder = "The story behind it, in your words. Shown on the plaque.", label = "Description" },
-  { id = "shopUrl", tag = "input", max = 2048, placeholder = "https://…", label = "Buy a print" },
-  { id = "wallpaperUrl", tag = "input", max = 2048, placeholder = "https://…", label = "Wallpaper download" },
-}
+local PRESS, BACK, TAB, ENTER, JUMP = hash("press"), hash("back"), hash("tab"), hash("enter"), hash("jump")
+local FIELDS = Focus.SIGNIN_FIELDS
+local PAINTING_FIELDS = Focus.PAINTING_FIELDS
 local GROUP = "tm-studio"
 local CODE_GROUP = Codes.GROUP
 local PAINTING_GROUP = "tm-studio-paintings"
@@ -270,7 +262,7 @@ end
 -- The layout reports image rects; draw the cached textures over them, inside the content scroller.
 local function paint_thumbs(self)
   clear_thumbs(self)
-  if not self.L or (self.view ~= "paintings" and self.view ~= "hang") then return end
+  if not self.L or (self.view ~= "paintings" and self.view ~= "hang" and self.view ~= "upload") then return end
   local cv = self.content_cv
   local s = self.S.css
   for _, im in ipairs(self.L.content.images or {}) do
@@ -899,6 +891,91 @@ local function act(self, h)
   end
 end
 
+-- Keyboard (SA-16): the Tab order (lua/studio_focus.lua) through canvas controls and page fields ---------
+
+local function reveal(self, e)
+  self.content_scroll, self.nav_scroll = Focus.reveal(self.L, e, self.content_scroll, self.nav_scroll)
+  apply_scroll(self)
+end
+
+-- Moves the keyboard to an entry of the order: a page field takes the page's focus, a control the
+-- canvas's ring. nil leaves the Studio's controls, as Tab past the last element leaves the web page.
+local function go_to(self, e)
+  if not e then
+    Cursor.clear()
+    if html5 and self.field_active then html5.run(TextInput.blur_js()) end
+    return
+  end
+  if e.field then
+    Cursor.clear()
+    if html5 then html5.run(TextInput.focus_js(e.dom)) end
+  else
+    if html5 and self.field_active then html5.run(TextInput.blur_js()) end
+    self.field_active = nil
+    Cursor.focus(Focus.OWNER, e.id)
+  end
+  reveal(self, e)
+end
+
+local function focus_stops(self)
+  self.order = self.L and Focus.order(self.L, self.view) or {}
+  Cursor.stops(Focus.OWNER, Cursor.P.sheet, Focus.stops(self.order, self.content_scroll, self.nav_scroll))
+end
+
+-- Enter or Space on the focused control: the same act a tap runs.
+local function activate(self, id)
+  local e = Focus.find(self.order or {}, id)
+  if not e then return end
+  if e.field then return go_to(self, e) end
+  local h = e.hit
+  -- The file input takes a tap itself; a key on the card asks the page to open the chooser.
+  if h.id == "upload_pick" then h = { id = h.id, data = h.data, r = h.r, key = true } end
+  act(self, h)
+end
+
+local function escape(self)
+  local what = Focus.escape({ view = self.view, confirm_delete = self.confirm_delete, doors = self.doors })
+  if what == "door_unarm" then
+    self.doors.removing = false
+    dirty(self)
+  else
+    act(self, { id = what, enabled = true })
+  end
+end
+
+local function draw_ring(self)
+  local f = Cursor.focused()
+  local r
+  if f and f.owner == Focus.OWNER then
+    r = Cursor.ring()
+  elseif self.field_active then
+    local e = Focus.find(self.order or {}, self.field_active)
+    r = e and Focus.ring(Focus.stops({ e }, self.content_scroll, self.nav_scroll)[1]) or nil
+  end
+  if not self.ring then
+    if not r then return end
+    self.ring = {}
+    for i = 1, 4 do
+      local n = gui.new_box_node(vmath.vector3(), vmath.vector3())
+      gui.set_pivot(n, gui.PIVOT_NW)
+      self.ring[i] = n
+    end
+  end
+  for _, n in ipairs(self.ring) do gui.set_enabled(n, r ~= nil) end
+  if not r then return end
+  local S = self.S
+  local c = r.color
+  local colour = vmath.vector4(tonumber(c:sub(1, 2), 16) / 255, tonumber(c:sub(3, 4), 16) / 255, tonumber(c:sub(5, 6), 16) / 255, 1)
+  local x, y, w, h, t = S.left + r.x * S.css, S.top - r.y * S.css, r.w * S.css, r.h * S.css, r.width * S.css
+  local sides = { { x, y, w, t }, { x, y - h + t, w, t }, { x, y, t, h }, { x + w - t, y, t, h } }
+  for i, b in ipairs(sides) do
+    gui.set_position(self.ring[i], vmath.vector3(b[1], b[2], 0))
+    gui.set_size(self.ring[i], vmath.vector3(b[3], b[4], 0))
+    gui.set_color(self.ring[i], colour)
+    gui.move_above(self.ring[i], nil)
+  end
+end
+
 -- Paint ---------------------------------------------------------------------------------------------
 
 local function rebuild(self)
@@ -1026,6 +1103,7 @@ function init(self)
     load_session(self)
   end
   Wheel.live("studio", true)
+  if html5 then html5.run(TextInput.tab_js(true)) end
   -- The Studio is a full page, as on the web: the hall's chrome does not sit over it.
   msg.post("bootstrap:/hud#hud", "cover", { on = true })
   rebuild(self)
@@ -1042,6 +1120,8 @@ function final(self)
   Wheel.live("studio", false)
   msg.post("bootstrap:/hud#hud", "cover", { on = false })
   Cursor.release("studio")
+  Cursor.stops(Focus.OWNER, nil, nil)
+  if html5 then html5.run(TextInput.tab_js(false)) end
 end
 
 function update(self, dt)
@@ -1155,13 +1235,44 @@ function update(self, dt)
     apply_scroll(self)
   end
   if self.dirty then rebuild(self) end
+  focus_stops(self)
+  if html5 then
+    local taken = html5.run(TextInput.take_tab_js()) or ""
+    local tab, active = taken:match("^(.-)|(.*)$")
+    self.field_active = active and active ~= "" and Focus.find(self.order, active) and active or nil
+    if tab and tab ~= "" and Focus.find(self.order, tab:sub(2)) then
+      go_to(self, Focus.next(self.order, tab:sub(2), tab:sub(1, 1) == "-"))
+    end
+  end
+  local entered = Cursor.poll(Focus.OWNER)
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == Focus.OWNER then activate(self, f.id) end
+  end
+  if self.L then draw_ring(self) end
 end
 
 function on_input(self, action_id, action)
   if not self.L then return false end
   if action_id == BACK and action.pressed then
-    act(self, { id = "close", enabled = true })
+    escape(self)
     return true
+  end
+  if action_id == TAB and action.pressed then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    local f = Cursor.focused()
+    local order = self.order or {}
+    if f and f.owner == Focus.OWNER then go_to(self, Focus.next(order, f.id, back))
+    else go_to(self, back and order[#order] or order[1]) end
+    return true
+  end
+  local focused = Cursor.focused()
+  if focused and focused.owner == Focus.OWNER then
+    if action_id == ENTER and action.pressed then activate(self, focused.id); return true end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate(self, focused.id) end
+      return true
+    end
   end
   if action_id == hash("wheel_up") then
     if not html5 then self.content_scroll = (self.content_scroll or 0) - 40; apply_scroll(self) end
@@ -1203,6 +1314,8 @@ function on_input(self, action_id, action)
   if action_id ~= PRESS then return false end
   local x, y = css_point(self, action)
   if action.pressed then
+    -- A click drops the keyboard focus, as on the web (html5 tells Cursor.poll; this is native's).
+    if not html5 then Cursor.clear() end
     local region = "content"
     if (self.L.wide and x < 240) or (not self.L.wide and y < (self.L.nav.top_h or 0)) then region = "nav" end
     local dragged

@@ -376,3 +376,18 @@ test("doors: the shell's nav opens the Doors screen, not the coming-soon panel",
   for _, op in ipairs(L.content.ops) do if op.k == "text" then body[#body + 1] = op.s end end
   ok(table.concat(body, "\n"):find("Every door", 1, true))
 end)
+
+test("SA-16: the Doors editor has a complete, stable Tab order, its fields in the form", function()
+  local Focus = require "lua.studio_focus"
+  local s = state()
+  D.act(s, { id = "door_pick", data = "atelier", enabled = true })
+  D.act(s, { id = "door_guide_next", enabled = true })
+  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
+    for _, st in ipairs({ state(), s }) do
+      local L = Studio.layout({ view = "doors", section = "doors", overview = { waiting = { total = 0, locations = {} } }, doors = st }, size[1], size[2], measure)
+      eq(table.concat(Focus.audit(L, "doors"), "; "), "", "doors " .. size[1])
+    end
+  end
+  s.removing = true
+  eq(Focus.escape({ view = "doors", doors = s }), "door_unarm", "Escape takes back the armed Remove first")
+end)

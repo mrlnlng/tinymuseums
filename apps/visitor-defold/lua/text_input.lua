@@ -23,6 +23,7 @@ function M.place_js(group, fields, boxes, reset, focus)
     "e.style.cssText='position:fixed;margin:0;padding:0;border:0;background:transparent;outline:none;resize:none;z-index:10;'+",
     "'font-family:\"Sniglet\",ui-rounded,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;';",
     "e.addEventListener('keydown',function(ev){ev.stopPropagation();if(ev.key==='Escape'){window.__tmKey[", q(group), "]='escape'}",
+    "else if(ev.key==='Tab'&&window.__tmFieldTabOn){ev.preventDefault();window.__tmFieldTab=(ev.shiftKey?'-':'+')+e.id}",
     "else if(ev.key==='Enter'&&e.tagName==='INPUT'){ev.preventDefault();window.__tmKey[", q(group), "]='submit'}});",
     "e.addEventListener('keyup',function(ev){ev.stopPropagation()});e.addEventListener('keypress',function(ev){ev.stopPropagation()});",
     "document.body.appendChild(e)}return e}",
@@ -117,6 +118,27 @@ function M.escape_js(group, open)
     .. "document.addEventListener('keydown',function(ev){if(ev.key!=='Escape')return;for(var g in window.__tmOpen)"
     .. "if(window.__tmOpen[g]&&!window.__tmKey[g])window.__tmKey[g]='escape'},true)}window.__tmOpen[%s]=%s;window.__tmKey[%s]=''"):format(
     q(group), open and "true" or "false", q(group))
+end
+
+-- A screen that walks its own Tab order through canvas controls and page fields (the Studio) turns this
+-- on: Tab in a field then stays in the page's field and is noted as "+<element id>" ("-" with Shift),
+-- for take_tab_js, instead of the browser moving the focus in the page's own element order.
+function M.tab_js(on)
+  return "window.__tmFieldTabOn=" .. (on and "true" or "false") .. ";window.__tmFieldTab=''"
+end
+
+-- "<tab>|<id of the focused page element>", the Tab taken (cleared) by reading it.
+function M.take_tab_js()
+  return "(function(){var t=window.__tmFieldTab||'';window.__tmFieldTab='';var a=document.activeElement;return t+'|'+(a&&a.id||'')})()"
+end
+
+function M.focus_js(id)
+  return ("(function(){var e=document.getElementById(%s);if(e)e.focus()})()"):format(q(id))
+end
+
+-- Gives the keys back to the game: the field loses the focus and the canvas takes it.
+function M.blur_js()
+  return "(function(){var a=document.activeElement;if(a&&a.id!=='canvas'&&a.blur)a.blur();var c=document.getElementById('canvas');if(c)c.focus()})()"
 end
 
 -- A field's characters, a cursor (1 = before the first, #chars + 1 = after the last) and the editing

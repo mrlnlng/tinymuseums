@@ -223,3 +223,12 @@ test("the Studio shell dispatches the paintings view and keeps the nav current",
   local nav_hit = Studio.hit_at(L, draw_x + 2, found.r.y + 2, 0, nav_scroll)
   ok(nav_hit and nav_hit.data == "paintings", "the Paintings pill is tappable")
 end)
+
+test("SA-16: the painting library and editor have a complete, stable Tab order", function()
+  local Focus = require "lua.studio_focus"
+  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
+    for _, v in ipairs({ view(), view({ confirm_delete = true }) }) do
+      eq(table.concat(Focus.audit(Studio.layout(v, size[1], size[2], measure), "paintings"), "; "), "", "paintings " .. size[1])
+    end
+  end
+end)

@@ -202,3 +202,17 @@ test("the room cards fit inside the museum panel, wrapping when they cannot", fu
   ok(wrapped[3].y > wrapped[1].y + 100, "the third room wraps below the first two")
   for _, r in ipairs(wrapped) do ok(r.x + r.w <= 280 + (800 - 280 - 40) - 20 + 0.01, "a wrapped room stays inside") end
 end)
+
+test("SA-16: the overview, sign-in and message screens have a complete, stable Tab order", function()
+  local Focus = require "lua.studio_focus"
+  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
+    for _, v in ipairs({ view(), view({ view = "signin" }), view({ view = "forbidden" }), view({ view = "unavailable" }), view({ view = "soon", section = "hang" }) }) do
+      local L = Studio.layout(v, size[1], size[2], measure)
+      eq(table.concat(Focus.audit(L, v.view), "; "), "", v.view .. " " .. size[1])
+    end
+  end
+  local signin = Focus.order(Studio.layout(view({ view = "signin" }), 1366, 768, measure), "signin")
+  local ids = {}
+  for _, e in ipairs(signin) do ids[#ids + 1] = e.id end
+  ok(table.concat(ids, " "):find("field:email field:password signin_submit", 1, true), "email, password, then Sign in")
+end)

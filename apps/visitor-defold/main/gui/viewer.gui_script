@@ -651,6 +651,9 @@ local function show(self, p, dir)
   self.awaiting_image = false
   gui.set_enabled(self.loading_text, false)
   set_content(self, true)
+  -- H2-15: the web's `!piece` branch ends here (title, plaque, frame, arrows and buttons), before the
+  -- painting's own image; the picture paints into the opening when it arrives.
+  if Session.hooks then probe("TM_VIEWER content shown") end
   -- The page collapses runs of white space, line breaks included (white-space: normal).
   local function collapse(s) return (tostring(s or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
   self.title_text = collapse(p.title)

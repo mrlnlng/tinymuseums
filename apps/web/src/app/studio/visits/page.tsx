@@ -1,14 +1,9 @@
 import Link from 'next/link'
-import { VISIT_FEATURES, summarizeVisits, type VisitLandmark } from '@tiny/core'
+import { VISIT_FEATURES, type VisitLandmark } from '@tiny/core'
+import { VISIT_RANGES, visitDays, visitsService } from '@/features/studio/visits-service'
 import { requireHallOwner } from '@/shared/lib/session'
 
 export const dynamic = 'force-dynamic'
-
-const RANGES = [
-  { days: 1, label: '24 hours' },
-  { days: 7, label: '7 days' },
-  { days: 30, label: '30 days' },
-]
 
 const PAGES: Record<string, string> = {
   '/': 'Landing',
@@ -42,8 +37,8 @@ function share(part: number, whole: number): string {
 export default async function VisitsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   await requireHallOwner()
   const { days: daysParam } = await searchParams
-  const days = RANGES.find((range) => String(range.days) === daysParam)?.days ?? 7
-  const stats = await summarizeVisits(days)
+  const days = visitDays(daysParam)
+  const stats = await visitsService.visits(days)
 
   return (
     <>
@@ -56,7 +51,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
       </p>
 
       <p className="small">
-        {RANGES.map((range, i) => (
+        {VISIT_RANGES.map((range, i) => (
           <span key={range.days}>
             {i > 0 ? ' · ' : null}
             {range.days === days ? (

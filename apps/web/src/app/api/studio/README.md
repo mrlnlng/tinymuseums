@@ -127,6 +127,19 @@ Hiding a guest note is a soft hide. The public `GET /api/guestboard` is cached f
 Placing changes drafts only. Publish the location (or `publish-all`) to make it live. A
 painting can only hang in one location; placing it removes it from the others' drafts.
 
+### Reports
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/visits?days=1\|7\|30` | — | `200 VisitSummary` | `401`, `403` |
+| `GET` | `/api/studio/analytics` | — | `200 AnalyticsSummary` | `401`, `403` |
+
+`days` defaults to `7`; any other value is the same default, matching the web page's range links.
+`VisitSummary` is everything `/studio/visits` renders (totals, reach, paintings, features, days,
+landing pages). `AnalyticsSummary` is `/studio/analytics` ("Who came by"): wall and work views,
+enquiries, followers, scans by placement and the most-looked-at works. Both pages and both routes
+read `apps/web/src/features/studio/visits-service.ts`.
+
 ### Doors
 
 | Method | Path | Body | Success | Other |

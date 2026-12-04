@@ -165,9 +165,17 @@ read `apps/web/src/features/studio/visits-service.ts`.
 
 | Method | Path | Body | Success | Other |
 | --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/doors` | — | `200 DoorsEditorData` | `401`, `403` |
 | `PUT` | `/api/studio/doors` | `{ "doors": MuseumDoor[] }` | `200 { "ok": true }` | `400` the whole set was rejected |
 | `POST` | `/api/studio/doors/publish` | — | `200 { "ok": true }` | `401`, `403` |
 | `POST` | `/api/studio/doors/discard` | — | `200 { "ok": true }` | `401`, `403` |
+
+`DoorsEditorData` is everything the web page renders and the game editor needs:
+`{ draft, published, unpublished, paintings, rooms, styles, limits }`. `paintings` are the
+hall's published paintings in walking order (`title`, `imageUrl`, `w`, `h`); `rooms` and
+`styles` are the core's `DOOR_ROOMS` / `DOOR_STYLES`; `limits` carries the scale, label,
+guide and door-count limits. The page and this route read one `doorsService.state()`, so the
+wall the game draws cannot drift from the web page.
 
 The editor owns its copy and saves the whole set; the server re-checks it with the same
 `checkDoors` rules before keeping it. `MuseumDoor` is defined in
@@ -176,7 +184,11 @@ The editor owns its copy and saves the whole set; the server re-checks it with t
 ## Code map
 
 - `apps/web/src/features/studio/service.ts` — the shared business logic (validation, core calls,
-  status mapping). Both the actions and these routes call it.
+  status mapping). Both the actions and these routes call it; its `saveDoors` / `publishDoors` /
+  `discardDoors` delegate to `doors-service.ts`.
+- `apps/web/src/features/studio/doors-service.ts` — the Doors editor's read composition (draft,
+  live copy, hall paintings, room/style/limit metadata) and its three writes, shared by the web
+  page, the server actions and the game routes. `doors-http.ts` is their route shell.
 - `apps/web/src/features/studio/http.ts` — the HTTP shell: 401/403 session gate, origin/JSON
   guard, body parsing, result-to-status mapping.
 - `apps/web/src/app/api/studio/_lib/studio.ts` — production wiring of the shell.

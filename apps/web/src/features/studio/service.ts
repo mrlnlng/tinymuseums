@@ -1,4 +1,5 @@
 import type { AuthedArtist, GuestNotePageDto, MuseumDoor } from '@tiny/core'
+import { createDoorsService } from './doors-service.ts'
 import { studioGuestNotes } from './guestboard-service.ts'
 
 /**
@@ -178,6 +179,8 @@ function placeFailure(reason: string): StudioFailure {
 
 export function createStudioService(deps: StudioServiceDeps): StudioService {
   const { core } = deps
+  // The doors' read composition and writes live in doors-service.ts, shared with the game routes.
+  const doors = createDoorsService({ core })
 
   /** The shape both the session endpoint and sign-in hand back. */
   function session(artist: AuthedArtist): StudioArtist {
@@ -469,18 +472,9 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
       if (result.ok) return { ok: true }
       return result.reason === 'not_found' ? failure(404, 'That location no longer exists') : failure(400, `Could not discard (${result.reason})`)
     },
-    async saveDoors(doors: MuseumDoor[] | unknown): Promise<StudioOk | StudioFailure> {
-      if (!Array.isArray(doors)) return failure(400, 'Send the doors as a list')
-      return (await core.saveDoorsDraft(doors)) ? { ok: true } : failure(400, 'The doors could not be saved')
-    },
-    async publishDoors(): Promise<StudioOk> {
-      await core.publishDoors()
-      return { ok: true }
-    },
-    async discardDoors(): Promise<StudioOk> {
-      await core.discardDoors()
-      return { ok: true }
-    },
+    saveDoors: doors.save,
+    publishDoors: doors.publish,
+    discardDoors: doors.discard,
     /** Mirrors the web's non-atomic "publish all": each waiting location, then the doors. */
     async publishAll(): Promise<StudioOk | StudioFailure> {
       for (const state of await core.locationStates()) {

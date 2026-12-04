@@ -329,7 +329,7 @@ function init(self)
   msg.post(".", "acquire_input_focus")
   gui.set_render_order(2) -- over the room's HUD (main/pond/hud.gui_script, order 1)
   self.room = msg.url(nil, "/pond", "pond")
-  local S = Screen.live()
+  local S = Screen.panel_live()
   self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
   self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
   -- panels.gui paints in the gui_front pass (crisp over the blurred chrome); its words need that material.
@@ -385,7 +385,7 @@ function update(self, dt)
   if self.special_pending and now() - (self.special_pending_at or 0) > 10 then self.special_pending = false end
   if PondNet.ready and not self.special_cache and not self.special_pending and now() - (self.special_try or -math.huge) >= 5 then load_special(self) end
   if not self.open then return end
-  local S = Screen.live()
+  local S = Screen.panel_live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   if sig ~= self.sig then
     self.sig, self.W, self.H, self.scale, self.ox, self.oy = sig, S.css_w, S.css_h, S.css, S.left, S.bottom

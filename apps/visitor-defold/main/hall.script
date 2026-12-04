@@ -1257,7 +1257,7 @@ function update(self, dt)
   -- distance. Wheel turned before this room loaded was drained by main/rooms.script (R6-3).
   -- wheel_up/down carry no delta and are ignored on html5 (on_input), so nothing counts twice.
   local wheel = Wheel.read()
-  if wheel ~= 0 then t:wheel(wheel * window.get_display_scale()) end
+  if wheel ~= 0 then t:wheel(wheel * Screen.display_scale()) end
   -- traversal.ts's wheel handler preventDefaults only when not locked; a wheel event ends the intro
   -- before that test, so only a suspend counts here (M2).
   Wheel.live("hall", not t.suspended)
@@ -1493,7 +1493,7 @@ end
 local function flicked(self, action)
   local p = self.press_from
   if not (p and p.on_character) or Overlays.any() then return false end
-  local scale = window.get_display_scale()
+  local scale = Screen.display_scale()
   local dx, dy = (action.screen_x - p.x) / scale, -(action.screen_y - p.y) / scale
   if not Input.is_upward_flick(dx, dy, (socket.gettime() - p.at) * 1000) then return false end
   Pointer.interrupt(self.pointer)
@@ -1535,7 +1535,7 @@ function on_input(self, action_id, action)
   elseif action_id == JUMP then
     if action.pressed then t:jump() end
   elseif action_id == PRESS then
-    local slop = TAP_PX * window.get_display_scale()
+    local slop = TAP_PX * Screen.display_scale()
     if action.pressed then
       self.pressed = true
       Pointer.press(self.pointer, action.screen_x, action.screen_y)
@@ -1621,10 +1621,10 @@ function on_input(self, action_id, action)
     end
   elseif action_id == WHEEL_UP or action_id == WHEEL_DOWN then
     -- On html5 the TM WHEEL accumulator above is the delta; this action is only the native fallback.
-    if not html5 and action.pressed then t:wheel((action_id == WHEEL_DOWN and 1 or -1) * Input.WHEEL_PX * window.get_display_scale()) end
+    if not html5 and action.pressed then t:wheel((action_id == WHEEL_DOWN and 1 or -1) * Input.WHEEL_PX * Screen.display_scale()) end
   elseif action_id == nil then
     if not self.pointer.down then hover(self, action) end
-    if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then
+    if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * Screen.display_scale()) then
       -- %.0f: an epoch in ms overflows %d, which is 32-bit in HTML5 Lua.
       if self.hooks then probe(("TM_IN %.0f"):format(socket.gettime() * 1000)) end
       t:drag(action.screen_x)

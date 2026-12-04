@@ -352,7 +352,7 @@ local function step_atmosphere(self, dt)
   end
   if #(self.motes or {}) > 0 then
     local ww, wh = window.get_size()
-    local size = 2.5 * Camera.frustum_height(ww, wh) / wh * window.get_display_scale()
+    local size = 2.5 * Camera.frustum_height(ww, wh) / wh * Screen.display_scale()
     for _, mote in ipairs(self.motes) do
       local x, y = Room.mote_at(mote.drift, self.width, now)
       go.set_position(vmath.vector3(x, y, Room.MOTE_Z), mote.id)
@@ -727,7 +727,7 @@ function focus_stops(self)
   if not (self.can_edit and v) then Cursor.stops("room", nil, nil); return end
   local S = Room.SIGNS.open
   local ww, wh = window.get_size()
-  local css_w, css_h = ww / window.get_display_scale(), wh / window.get_display_scale()
+  local css_w, css_h = ww / Screen.display_scale(), wh / Screen.display_scale()
   local fh = Camera.frustum_height(ww, wh)
   local k = fh / css_h
   local sx, sy = css_w / 2 + (S.x - v.cx) / k, css_h / 2 - (S.y - v.cy) / k
@@ -911,7 +911,7 @@ function on_input(self, action_id, action)
       hold_start(self, action)
     elseif action.released then
       hold_cancel(self)
-      local what = Pointer.release(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale())
+      local what = Pointer.release(self.pointer, action.screen_x, action.screen_y, TAP_PX * Screen.display_scale())
       if what then t:release() end
       if what == "tap" and self.ready then
         local ww, wh = window.get_size()
@@ -933,7 +933,7 @@ function on_input(self, action_id, action)
       end
     end
   elseif action_id == nil then
-    if self.hold and math.abs(action.screen_x - self.hold.sx) + math.abs(action.screen_y - self.hold.sy) > 10 * window.get_display_scale() then
+    if self.hold and math.abs(action.screen_x - self.hold.sx) + math.abs(action.screen_y - self.hold.sy) > 10 * Screen.display_scale() then
       hold_cancel(self)
     end
     if html5 and action.screen_x and self.cam and self.can_edit and html5.run("window.__tmPointerType||'mouse'") == "mouse" then
@@ -942,6 +942,6 @@ function on_input(self, action_id, action)
       local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.cam.cx, self.cam.cy)
       self.hover_sign = math.abs(wx - S.x) <= S.width / 2 and math.abs(wy - S.y) <= S.height / 2
     end
-    if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then t:drag(action.screen_x) end
+    if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * Screen.display_scale()) then t:drag(action.screen_x) end
   end
 end

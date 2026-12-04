@@ -53,12 +53,12 @@ local function show_toast(self, t)
   -- CoinToast.module.css is in CSS px; the economy GUI is the 390x844 design card, so its toast root
   -- is scaled to one CSS px per unit. Without this the card's fit scale shrank the toast (~0.79 at
   -- 375x667) while the web's stays at its 13 px type (H2-32 se).
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local W = S.css_w
   self.toast_css = S.css
   local safe_top = 0
   local ok, safe = pcall(window.get_safe_area)
-  if ok and type(safe) == "table" and safe.top then safe_top = safe.top / window.get_display_scale() end
+  if ok and type(safe) == "table" and safe.top then safe_top = safe.top / Screen.display_scale() end
   local lw, jw = text_width(self.label, gui.get_text(self.label)), invite and text_width(self.join, Economy.INVITE_JOIN) or 0
   local max_w = math.min(0.86 * W, 340)
   local coin = t.kind == "earned" and 26 + 8 or 0
@@ -169,7 +169,7 @@ local FOCUS_RANK = 40
 local RING = { width = 2, offset = 2, color = "c22252" }
 local function node_rect(self, n)
   if not n or not gui.is_enabled(n) then return nil end
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local p, size, scale = gui.get_position(n), gui.get_size(n), gui.get_scale(n)
   -- The toast root is scaled so its local units are CSS px; children add their offset through it.
   local k = n == self.toast and 1 or (self.toast_css or 1)
@@ -180,7 +180,7 @@ local function node_rect(self, n)
     rx, ry = root.x + p.x * k, root.y + p.y * k
   end
   local w, h = size.x * scale.x, size.y * scale.y
-  local x, y = Screen.gui_to_css(rx, ry, S.w, S.h, S.dpr)
+  local x, y = Screen.gui_to_css(rx, ry, S.w, S.h, S.page_dpr)
   return { x = x - w / 2, y = y - h / 2, w = w, h = h }
 end
 

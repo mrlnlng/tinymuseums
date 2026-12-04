@@ -305,7 +305,7 @@ end
 -- cubic-bezier(0.22, 1, 0.36, 1) is the ease-out quint; a drag moves them with no transition.
 local function pose_slides(self, dt, css_w, css_h)
   local L, k, st, v = self.stage_layout, self.view.k, self.stage, self.view
-  local scale = window.get_display_scale()
+  local scale = Screen.display_scale()
   local g = L.glass
   local clip = { g.x * scale, (css_h - g.y - g.h) * scale, (g.x + g.w) * scale, (css_h - g.y) * scale }
   local centre = L.reflection.x + L.reflection.w / 2
@@ -365,7 +365,7 @@ local function pose_reflection(self, dt, t, velocity, jump)
   local w = h * spec.w_per_h
   local left = t.x - w / 2
   local on = not self.stage and left < g.x + g.w / 2 and left + w > g.x - g.w / 2
-  local scale = window.get_display_scale()
+  local scale = Screen.display_scale()
   local function fx(x) return (v.W / 2 + (x - v.cx) / v.k) * scale end
   local function fy(y) return (v.H / 2 + (y - v.cy) / v.k) * scale end
   if on then
@@ -539,9 +539,9 @@ function update(self, dt)
   local cx = Camera.bounded_x(t.camera_x, vw, self.lo, self.hi)
   local cy = Camera.center_y(fh)
   go.set_position(vmath.vector3(cx, cy, fixture.world.camera_z), "camera")
-  local scale = window.get_display_scale()
+  local scale = Screen.display_scale()
   local css_w, css_h = ww / scale, wh / scale
-  go.set("camera#camera", "orthographic_zoom", Camera.zoom(css_h, fh))
+  go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
   self.view = { cx = cx, cy = cy, k = fh / css_h, W = css_w, H = css_h }
   focus_stops(self)
   local entered = Cursor.poll("atelier")
@@ -792,7 +792,7 @@ function on_input(self, action_id, action)
   elseif action_id == JUMP then
     if action.pressed then t:jump() end
   elseif action_id == PRESS then
-    local slop = TAP_PX * window.get_display_scale()
+    local slop = TAP_PX * Screen.display_scale()
     if action.pressed then
       Pointer.press(self.pointer, action.screen_x, action.screen_y)
       t:press(action.screen_x)
@@ -834,7 +834,7 @@ function on_input(self, action_id, action)
       local tap = Atelier.tap(self.items, wx, wy)
       self.hover_element = tap ~= nil and tap ~= "door"
     end
-    if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * window.get_display_scale()) then
+    if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * Screen.display_scale()) then
       t:drag(action.screen_x)
     end
   end

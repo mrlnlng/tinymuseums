@@ -128,7 +128,7 @@ local function paint(self)
 end
 
 function init(self)
-  local S = Screen.live()
+  local S = Screen.tap_live()
   self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
@@ -155,7 +155,7 @@ end
 
 function update(self, dt)
   self.clock = self.clock + dt
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   if sig ~= self.sig then
     self.sig, self.W, self.H, self.scale, self.ox, self.oy = sig, S.css_w, S.css_h, S.css, S.left, S.bottom

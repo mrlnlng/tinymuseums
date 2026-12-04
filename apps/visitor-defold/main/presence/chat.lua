@@ -115,7 +115,7 @@ end
 
 function M.new()
   local saved = sys.load(SAVE)
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local c = { open = false, chat_muted = saved.chat_muted == true, muted = {}, lines = {}, people = {}, people_pids = {},
     value = "", marked = "", S = S, cs = S.css, button_size = S.phone and PHONE_BUTTON or COMPUTER_BUTTON,
     art_nodes = {}, text_nodes = {} }
@@ -246,7 +246,7 @@ local function layout_form(c, x0, top, cw)
       h = (FORM_H - 3) * c.cs, px = 16 * c.cs, line_height = "normal", color = "#6d402e", weight = "400" }
     local sig = ("%.2f %.2f %.2f %.2f %.2f"):format(box.x, box.y, box.w, c.cs, c.H)
     if sig ~= c.field_box or c.want_focus then
-      local fx, fy = Screen.gui_to_css(box.x, 844 - box.y, c.S.w, c.S.h, c.S.dpr)
+      local fx, fy = Screen.gui_to_css(box.x, 844 - box.y, c.S.w, c.S.h, c.S.page_dpr)
       -- Test builds: the field's drawn size in CSS px, for scripts/lab-screen.mjs.
       if Session.hooks then
         probe(("TM_CHAT field_css %.1f %.1f %.1f %.1f %.2f"):format(fx, fy, box.w / c.cs, box.h / c.cs, box.px / c.cs))
@@ -476,7 +476,7 @@ local function read_field(c)
 end
 
 function M.update(c, W, H)
-  local S = Screen.live()
+  local S = Screen.tap_live()
   c.S, c.cs, c.button_size = S, S.css, S.phone and PHONE_BUTTON or COMPUTER_BUTTON
   -- The web lays the HUD out in CSS px of the visible window; the GUI design units are derived.
   W, H = S.css_w, S.css_h

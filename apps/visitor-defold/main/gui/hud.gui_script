@@ -96,7 +96,7 @@ local function panel_h(self)
 end
 
 local function layout(self)
-  local S = Screen.live()
+  local S = Screen.tap_live()
   self.screen = S
   local sig = ("%d %d %.3f %s"):format(S.w, S.h, S.dpr, tostring(S.phone))
   if sig ~= self.screen_sig then
@@ -169,7 +169,7 @@ end
 
 function init(self)
   self.volume = saved_volume()
-  self.screen = Screen.live()
+  self.screen = Screen.tap_live()
   self.text_nodes = {}
   self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_texture(self.button, "ui")
@@ -302,7 +302,7 @@ local function draw_ring(self)
     if self.ring_sig ~= "none" then self.ring_sig = "none"; probe("TM_HUD ring none") end
     return
   end
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local cx, cy = f.x + f.w / 2, f.y + f.h / 2
   local outer, inner = f.w / 2 + r.offset + r.stroke, f.w / 2 + r.offset
   gui.set_position(self.ring, vmath.vector3(S.left + cx * S.css, S.top - cy * S.css, 0))
@@ -462,7 +462,7 @@ end
 -- A press or drag on the slider: set the volume from the finger's place on the track (GUI design
 -- coordinates converted to the web's CSS px, the units Settings.volume_at measures).
 local function on_volume(self, gx)
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local css_x = (gx - S.left) / S.css
   local v = Settings.volume_at(css_x, self.panel_left_css)
   self.volume = v
@@ -491,7 +491,7 @@ local RING = { width = 2, offset = 2, color = "c22252" }
 -- hud.gui_script's pie annulus draws.
 local GEAR_RING = { width = 0, offset = 3, stroke = 3, round = true, color = "fdebc8" }
 function focus_stops(self)
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local size = S.phone and PHONE_SIZE or COMPUTER_SIZE
   local list = {}
   -- A cover (the closet, a sheet) is modal on the web: Tab stays inside it, off the chrome under it.
@@ -540,7 +540,7 @@ end
 local function hover(self, action)
   if not html5 or action.screen_x == nil then return end
   if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local gx, gy = Screen.press(action, S)
   local x, y = (gx - S.left) / S.css, (S.top - gy) / S.css
   local over, gear = false, false
@@ -572,7 +572,7 @@ end
 -- check compares it with the point that was actually tapped).
 local function probe_pointer(self, action)
   if not Session.hooks then return end
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local gx, gy = Screen.press(action, S)
   probe(("TM_HUD pointer %s gx=%.2f gy=%.2f css=%.2f,%.2f w=%d h=%d dpr=%.3f"):format(
     action.pressed and "down" or "up", gx, gy, (gx - S.left) / S.css, (S.top - gy) / S.css, S.w, S.h, S.dpr))
@@ -864,7 +864,7 @@ function on_input(self, action_id, action)
     -- A press that has not wandered is still that control's, even if a quality-governor resize moved
     -- the node under it between press and release; a real drag off cancels (D2-11). Both ends are
     -- measured with the live basis, so a ratio step cannot change the answer.
-    local S = Screen.live()
+    local S = Screen.tap_live()
     local gx, gy = Screen.press(action, S)
     local slop = 14 * S.css
     local stayed = (gx - p.x) ^ 2 + (gy - p.y) ^ 2 <= slop ^ 2

@@ -211,8 +211,29 @@
 					(coarse && window.matchMedia('(max-height: 500px)').matches);
 			}
 
+			// A sideways phone (lua/screen_scale.lua phone_landscape) fills the window too, less the notch side.
+			function sideways() {
+				return window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 599.98px)').matches;
+			}
+
+			var insetProbe;
+			function insets() {
+				if (!insetProbe) {
+					insetProbe = document.createElement('div');
+					insetProbe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;' +
+						'padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)';
+					document.body.appendChild(insetProbe);
+				}
+				var cs = getComputedStyle(insetProbe);
+				return { l: parseFloat(cs.paddingLeft) || 0, r: parseFloat(cs.paddingRight) || 0 };
+			}
+
 			function stage() {
 				var vw = window.innerWidth, vh = window.innerHeight;
+				if (sideways()) {
+					var i = insets();
+					return { x: i.l, y: 0, w: vw - i.l - i.r, h: vh, r: 0, shadow: false };
+				}
 				if (phone()) return { x: 0, y: 0, w: vw, h: vh, r: 0, shadow: false };
 				var base = Math.min(BASE_W, vw - 2 * MARGIN, (vh - 2 * MARGIN) * 9 / 16);
 				var w = Math.max(base, Math.min(vw - 2 * MARGIN, (vh - 2 * MARGIN) * MAX_RATIO));
@@ -370,6 +391,22 @@
 			})();
 			window.__tmStage = stage;
 			window.__tmApply = apply;
+			// apps/web shared/lib/fullscreen.ts: where a page may go full screen (Android, iPad), the first
+			// tap does and holds the screen sideways, so the landscape game gets the browser bars' height.
+			// shortcut: no iPhone fold-the-bar swipe (the page is position: fixed); port it if iPhones need the height.
+			(function () {
+				var root = document.documentElement;
+				if (!window.matchMedia('(pointer: coarse)').matches || /iPhone|iPod/.test(navigator.userAgent)) return;
+				if (typeof root.requestFullscreen !== 'function' || !document.fullscreenEnabled) return;
+				var asked = false;
+				window.addEventListener('pointerup', function () {
+					if (asked || document.fullscreenElement) return;
+					asked = true;
+					root.requestFullscreen({ navigationUI: 'hide' }).then(function () {
+						if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {});
+					}).catch(function () {});
+				}, true);
+			})();
 			// Test hook (labs only, ?tm=1): the same assignment the quality governor makes, through the
 			// guard above, so a lab can straddle a resolution step on a machine that never steps.
 			if (window.location.search.indexOf('tm=1') >= 0) {

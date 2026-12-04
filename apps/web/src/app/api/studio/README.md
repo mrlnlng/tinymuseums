@@ -1,0 +1,137 @@
+# Studio REST API
+
+The Defold Studio talks to the same core functions as the web Studio's server actions. Every
+route here goes through `apps/web/src/features/studio/service.ts`; the web actions call the
+same service, so the rules do not drift.
+
+## Auth and transport
+
+- **Artist session only.** Every route except `POST /api/studio/sign-in` and
+  `POST /api/studio/sign-out` requires the `HttpOnly` `tm_session` artist cookie. The
+  signed-in artist must also be the hall owner (`HALL_OWNER_EMAIL`). This is the same check
+  as `requireArtist` / `isHallOwner` in `apps/web/src/shared/lib/session.ts`.
+  - no session → `401 { "error": "unauthorized" }`
+  - a valid artist session that is not the owner → `403 { "error": "forbidden" }`
+- `POST /api/studio/sign-out` is cookie-only, like `signOutAction`: it needs no live session,
+  destroys the token when one is present and always clears the cookie. It still needs the
+  same-origin guard.
+- **Never send the member credential.** `tm_member` and the native member bearer are a
+  different account system and are not accepted as an artist session.
+- The game is served same-origin at `/` and `/__defold`, so its `fetch` calls carry the
+  cookie. Do not copy the cookie into a header.
+- **Mutations** (`POST`, `PUT`, `DELETE`) must come from this site's origin
+  (`PUBLIC_BASE_URL`; loopback matching the request `Host` is accepted outside production)
+  and, when there is a body, use `Content-Type: application/json`. Otherwise
+  `403 { "error": "forbidden" }`.
+- **Responses** are JSON. Errors use `{ "error": "<message>" }` plus a `4xx` status.
+  `POST /api/studio/publish` also returns `checks` on failure.
+- Sign-in sets `tm_session`; sign-out deletes it. Both are cookie-only, so no token is ever
+  returned in the body.
+
+## Routes
+
+### Session
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/studio/session` | — | `200 { "artist": { "id", "name", "slug", "email", "status" } }` | `401`, `403` |
+
+`name` is the artist's display name. Use this at startup to decide whether the Studio can open.
+
+### Sign-in / sign-out
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/studio/sign-in` | `{ "email": string, "password": string }` | `200 { "artist": {...} }`, sets `tm_session` | `400`, `401` bad credentials, `403` not the owner, `429` rate limited |
+| `POST` | `/api/studio/sign-out` | — | `200 { "ok": true }`, clears `tm_session` | `403` cross-origin only; no live session needed |
+
+Sign-in is rate limited per IP (`10 / 15 min`) and per email (`10 / 15 min`).
+
+### Artist wall
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/studio/publish` | — | `200 { "ok": true, "checks": PublishCheck[] }` | `400` with `{ "error", "checks" }` when the checklist fails |
+| `POST` | `/api/studio/unpublish` | — | `200 { "ok": true }` | `401`, `403` |
+| `POST` | `/api/studio/publish-all` | — | `200 { "ok": true }` | `400 { "error" }` on the first location that cannot publish |
+
+`publish-all` mirrors the web: it publishes each waiting location in turn and then the doors.
+It is **not atomic**; a failure halfway leaves earlier locations live and returns the error
+for the first one that stopped.
+
+`PublishCheck` is `{ code, label, ok, detail }`.
+
+### Paintings
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `PUT` | `/api/studio/pieces/[id]` | `{ "title", "description"?, "shopUrl"?, "wallpaperUrl"? }` | `200 { "ok": true }` | `400` bad title/link, `404` not your painting |
+| `DELETE` | `/api/studio/pieces/[id]` | — | `200 { "ok": true }` | `401`, `403` |
+
+`shopUrl` and `wallpaperUrl` must start with `http://` or `https://`; send `null` or `""` to
+clear one. The id is the painting's `pieces.id` (the `id` from the existing painting lists).
+
+The binary upload flow is unchanged and lives outside this transport:
+
+1. `POST /api/studio/uploads/presign` — `{ contentType, digest, bytes }`
+2. `PUT <presigned URL>` with the returned headers
+3. `POST /api/studio/pieces` — `{ contentType, digest, title, description?, shopUrl?, wallpaperUrl? }`
+
+### QR codes
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/studio/codes` | `{ "placement": string }` | `201 { "ok": true, "token": string }` | `400` empty placement, `409` a live code already exists for that placement |
+| `DELETE` | `/api/studio/codes/[token]` | — | `200 { "ok": true }` | `401`, `403` |
+
+The public link is `{PUBLIC_BASE_URL}/q/{token}`.
+
+### Moderation
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `DELETE` | `/api/studio/guestboard/[id]` | — | `200 { "ok": true }` | `401`, `403` |
+| `POST` | `/api/studio/bugs/[id]/resolved` | `{ "resolved": boolean }` | `200 { "ok": true }` | `400` body is not a boolean, `401`, `403` |
+
+Hiding a guest note is a soft hide. The public `GET /api/guestboard` is cached for 10 s
+(`stale-while-revalidate=60`), so a hidden note can linger in that cache window.
+
+### Hang board (locations / room drafts)
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/studio/locations/place` | `{ "id": paintingId, "target": string }` | `200 { "ok": true, "label"?: string }` | `400` unknown painting/spot/location, `404` room gone |
+| `POST` | `/api/studio/locations/nudge` | `{ "location", "id", "by": "up" \| "down" }` | `200 { "ok": true }` | `400`, `404` |
+| `POST` | `/api/studio/locations/publish` | `{ "location": string }` | `200 { "ok": true, "label": string }` | `400` could not publish, `404` unknown location |
+| `POST` | `/api/studio/locations/discard` | `{ "location": string }` | `200 { "ok": true }` | `400`, `404` |
+
+`target` is the same string the web Hang board uses:
+
+- `"none"` — take the painting down (draft only)
+- `"<location>|end"` — put it at the end of a row
+- `"<location>|<paintingId>"` — put it after that painting in a row
+- `"<location>|<spot>"` — put it in a fixed frame (for example `"atelier|bruce.left"`)
+
+Placing changes drafts only. Publish the location (or `publish-all`) to make it live. A
+painting can only hang in one location; placing it removes it from the others' drafts.
+
+### Doors
+
+| Method | Path | Body | Success | Other |
+| --- | --- | --- | --- | --- |
+| `PUT` | `/api/studio/doors` | `{ "doors": MuseumDoor[] }` | `200 { "ok": true }` | `400` the whole set was rejected |
+| `POST` | `/api/studio/doors/publish` | — | `200 { "ok": true }` | `401`, `403` |
+| `POST` | `/api/studio/doors/discard` | — | `200 { "ok": true }` | `401`, `403` |
+
+The editor owns its copy and saves the whole set; the server re-checks it with the same
+`checkDoors` rules before keeping it. `MuseumDoor` is defined in
+`packages/core/src/rooms/doors.ts`.
+
+## Code map
+
+- `apps/web/src/features/studio/service.ts` — the shared business logic (validation, core calls,
+  status mapping). Both the actions and these routes call it.
+- `apps/web/src/features/studio/http.ts` — the HTTP shell: 401/403 session gate, origin/JSON
+  guard, body parsing, result-to-status mapping.
+- `apps/web/src/app/api/studio/_lib/studio.ts` — production wiring of the shell.
+- `apps/web/src/features/studio/actions.ts` — the existing Next server actions (same service).

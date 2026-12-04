@@ -12,8 +12,13 @@ export async function currentArtist(): Promise<AuthedArtist | null> {
 /** The studio is the hall owner's admin page; any other artist session is sent to sign in. */
 export async function requireArtist(): Promise<AuthedArtist> {
   const artist = await currentArtist()
-  if (!artist || !isHallOwner(artist)) redirect('/studio/sign-in')
+  if (!mayUseStudio(artist)) redirect('/studio/sign-in')
   return artist
+}
+
+/** The non-redirecting form of the Studio check: the REST routes use it to answer 401/403. */
+export function mayUseStudio(artist: AuthedArtist | null): artist is AuthedArtist {
+  return artist !== null && isHallOwner(artist)
 }
 
 export function isHallOwner(artist: AuthedArtist): boolean {

@@ -8,6 +8,7 @@ local Paintings = require "lua.studio_paintings"
 local Guestboard = require "main.studio.guestboard"
 local Visits = require "lua.studio_visits"
 local Bugs = require "lua.studio_bugs"
+local Doors = require "lua.studio_doors"
 local Ops = require "main.pond.ops"
 local Net = require "lua.net"
 local Site = require "main.site"
@@ -33,6 +34,7 @@ local PAINTING_FIELDS = {
 local GROUP = "tm-studio"
 local CODE_GROUP = Codes.GROUP
 local PAINTING_GROUP = "tm-studio-paintings"
+local DOOR_GROUP = Doors.GROUP
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -69,6 +71,7 @@ local function clamp_scrolls(self)
 end
 
 local place_painting_fields
+local place_door_fields
 
 local function apply_scroll(self)
   clamp_scrolls(self)
@@ -81,6 +84,7 @@ local function apply_scroll(self)
   end
   -- The HTML fields are page elements, not GUI nodes: move them with the content scroller.
   if self.painting_fields_shown and place_painting_fields then place_painting_fields(self, false) end
+  if self.door_fields_shown and place_door_fields then place_door_fields(self, false) end
 end
 
 -- HTML5 text fields ---------------------------------------------------------------------------------
@@ -187,6 +191,51 @@ local function read_painting_fields(self)
   if not html5 then return nil end
   local ok, v = pcall(json.decode, html5.run(TextInput.read_js(PAINTING_GROUP, PAINTING_FIELDS)) or "")
   return TextInput.parse_read(PAINTING_FIELDS, ok and v or nil)
+end
+
+-- The Doors editor's sign and guide-lines fields, over the scrolling content canvas. ---------------
+
+local function hide_door_fields(self)
+  if not html5 then return end
+  html5.run(TextInput.hide_js(DOOR_GROUP, Doors.FIELDS))
+  html5.run(TextInput.escape_js(DOOR_GROUP, false))
+  self.door_fields_shown = false
+end
+
+place_door_fields = function(self, reset)
+  if not html5 then return end
+  local boxes = self.L and self.L.content.fields
+  if not boxes or not self.doors then return end
+  local S = self.S
+  local door = self.doors.selected and Doors.find(self.doors, self.doors.selected) or nil
+  local function box(css, px)
+    return { x = S.left + css.x * S.css, y = (css.y - (self.content_scroll or 0)) * S.css - S.oy / S.k,
+      w = css.w * S.css, h = css.h * S.css, px = px * S.css, line_height = "1.2", color = "#6d402e", weight = "400" }
+  end
+  local specs, fields = {}, {}
+  for _, fd in ipairs(Doors.field_specs(self.doors)) do
+    local b = boxes[fd.id]
+    if b then
+      local f = { id = fd.id, tag = fd.tag, max = fd.max, placeholder = fd.placeholder, label = fd.label }
+      if reset and door then
+        if fd.id == "label" then f.value = door.label or ""
+        elseif fd.id == "lines" and door.guide then f.value = table.concat(door.guide.lines or {}, "\n") end
+      end
+      fields[#fields + 1] = f
+      specs[fd.id] = box(b, b.px)
+    end
+  end
+  if #fields == 0 then return hide_door_fields(self) end
+  html5.run(TextInput.place_js(DOOR_GROUP, fields, specs, reset, self.focus_field))
+  html5.run(TextInput.escape_js(DOOR_GROUP, true))
+  self.door_fields_shown = true
+end
+
+local function read_door_fields(self)
+  if not html5 or not self.doors then return nil end
+  local specs = Doors.field_specs(self.doors)
+  local ok, v = pcall(json.decode, html5.run(TextInput.read_js(DOOR_GROUP, specs)) or "")
+  return TextInput.parse_read(specs, ok and v or nil)
 end
 
 -- Runtime thumbnails: fetch, decode, upload a GUI texture (the arranger's pattern). --------------------
@@ -614,10 +663,70 @@ local function open_codes(self)
   dirty(self)
 end
 
+-- Doors (SA-09/10/11) ------------------------------------------------------------------------------
+
+local send_door
+
+send_door = function(self, req)
+  if not req or not self.net then return end
+  if req.kind == "load" then
+    self.doors.status, self.doors.error = "loading", nil
+    self.view, self.section = "doors", "doors"
+    self.content_scroll = 0
+    dirty(self)
+  end
+  local options = { method = req.method or "GET", path = req.path, keep = true, done = later(self, function(r)
+    local body = decode(r.body)
+    local next_req = Doors.receive(self.doors, req.kind, r.status, body)
+    if r.status == 401 then
+      self.view, self.overview = "signin", nil
+      self.signin_reset = true
+    elseif r.status == 403 then
+      self.view, self.overview = "forbidden", nil
+    end
+    if req.kind == "load" then
+      if r.status == 200 then
+        self.view = "doors"
+        self.doors.status = "ready"
+        self.door_reset = true
+        if Session.hooks then probe("TM_STUDIO doors " .. tostring(#self.doors.doors)) end
+      else
+        self.view = "doors"
+      end
+    end
+    if next_req then send_door(self, next_req) end
+    dirty(self)
+  end) }
+  if req.body then options.body = json.encode(req.body) end
+  self.net:request(options)
+end
+
+local function open_doors(self)
+  if not self.overview then return end
+  self.section, self.view = "doors", "doors"
+  self.content_scroll = 0
+  self.notice, self.notice_bad = nil, nil
+  if not self.doors then self.doors = Doors.new(nil, "hall") end
+  self.doors.room = self.doors.room or "hall"
+  send_door(self, { kind = "load", method = "GET", path = "api/studio/doors" })
+  dirty(self)
+end
+
+local function door_mark(self)
+  dirty(self)
+end
+
 local function act(self, h)
   if not h or h.enabled == false then return end
   -- SA-12's guest-board hits (Delete, Older/Newest, Try again); every other hit returns false here.
   if Guestboard.act(self, h, later) then return end
+  -- SA-09/10/11's Doors hits: tabs, wall picks and drags, fields, add/remove, publish/discard.
+  if self.view == "doors" and type(h.id) == "string" and h.id:sub(1, 5) == "door_" then
+    local req = Doors.act(self.doors, h)
+    send_door(self, req)
+    door_mark(self)
+    return
+  end
   local id = h.id
   if id == "section" then
     if h.data == "paintings" then
@@ -628,7 +737,9 @@ local function act(self, h)
       self.section = h.data
       self.content_scroll = 0
       self.notice, self.notice_bad = nil, nil
-      if h.data == "bugs" then
+      if h.data == "doors" then
+        open_doors(self)
+      elseif h.data == "bugs" then
         self.view = "bugs"
         self.report, self.report_error = nil, nil
         Bugs.load(self, false, later, decode)
@@ -723,6 +834,7 @@ local function rebuild(self)
     report_days = self.report_days,
     report_error = self.report_error,
     codes = self.codes,
+    doors = self.doors,
   }
   self.L = Studio.layout(state, self.W, self.H, measure)
   Ops.paint(self.nav_cv, self.L.nav)
@@ -749,6 +861,12 @@ local function rebuild(self)
   elseif self.code_fields_shown then
     hide_code_field(self)
   end
+  if self.view == "doors" then
+    place_door_fields(self, self.door_reset)
+    self.door_reset = false
+  elseif self.door_fields_shown then
+    hide_door_fields(self)
+  end
   -- Test builds: the screens the screenshot lab navigates by.
   if Session.hooks then
     probe(("TM_STUDIO view %s section %s w=%d h=%d"):format(self.view, self.section or "-", self.W, self.H))
@@ -773,6 +891,9 @@ function init(self)
   self.confirm_delete, self.paint_read_at = false, 0
   self.codes = Codes.new()
   self.code_reset, self.code_fields_shown = true, false
+  self.doors = Doors.new()
+  self.door_reset, self.door_fields_shown = false, false
+  self.door_read_at = 0
   self.base = Site.base("tiny.api_base")
   if not self.base then
     self.view = "unavailable"
@@ -796,6 +917,7 @@ function final(self)
   hide_fields(self)
   hide_code_field(self)
   hide_painting_fields(self)
+  hide_door_fields(self)
   clear_thumbs(self)
   Wheel.live("studio", false)
   msg.post("bootstrap:/hud#hud", "cover", { on = false })
@@ -807,6 +929,10 @@ function update(self, dt)
   self.inbox = {}
   for _, fn in ipairs(inbox) do fn() end
   if self.net then self.net:update(dt) end
+  if self.doors then
+    local req = Doors.tick(self.doors, dt)
+    if req then send_door(self, req) end
+  end
   -- Test builds: window.__tmStudio = "section:hall" | "publish" | "signin" | "close" | "codes:*",
   -- so a lab can exercise the screen without a mouse. Read even while loading so a queued command is
   -- not lost.
@@ -830,6 +956,25 @@ function update(self, dt)
     elseif remove_token then revoke_code(self, remove_token)
     elseif cmd == "signin" then self.view, self.section = "signin", "overview"; dirty(self)
     elseif cmd == "close" then act(self, { id = "close", enabled = true })
+    elseif cmd:match("^doors:") then
+      act(self, { id = "section", data = "doors", enabled = true })
+      local room = cmd:match("^doors:tab:(.+)$")
+      local pick = cmd:match("^doors:select:(.+)$")
+      local style = cmd:match("^doors:style:(.+)$")
+      if room then act(self, { id = "door_tab", data = room, enabled = true })
+      elseif pick then act(self, { id = "door_pick", data = pick, enabled = true })
+      elseif style then act(self, { id = "door_style", data = style, enabled = true })
+      elseif cmd == "doors:add" then act(self, { id = "door_add", enabled = true })
+      elseif cmd == "doors:remove" then act(self, { id = "door_remove", enabled = true })
+      elseif cmd == "doors:under" then act(self, { id = "door_under", enabled = true })
+      elseif cmd == "doors:publish" then act(self, { id = "door_publish", enabled = true })
+      elseif cmd == "doors:discard" then act(self, { id = "door_discard", enabled = true })
+      elseif cmd == "doors:x:left" then act(self, { id = "door_x_down", enabled = true })
+      elseif cmd == "doors:x:right" then act(self, { id = "door_x_up", enabled = true })
+      elseif cmd == "doors:scale:up" then act(self, { id = "door_scale_up", enabled = true })
+      elseif cmd == "doors:scale:down" then act(self, { id = "door_scale_down", enabled = true })
+      elseif cmd == "doors:guide:next" then act(self, { id = "door_guide_next", enabled = true })
+      elseif cmd == "doors:guide:prev" then act(self, { id = "door_guide_prev", enabled = true }) end
     else Bugs.command(self, cmd) end
     local days = cmd:match("^days:(%d+)$")
     if days then act(self, { id = "range", data = days, enabled = true }) end
@@ -843,6 +988,18 @@ function update(self, dt)
     local values, key = read_code_field(self)
     if values then self.codes.placement = values.placement or "" end
     if key == "submit" then create_code(self) end
+  end
+  -- The door fields save on leaving them: read the page inputs a few times a second, and commit on Enter.
+  if self.view == "doors" and html5 and self.door_fields_shown and self.doors then
+    self.door_read_at = (self.door_read_at or 0) - dt
+    if self.door_read_at <= 0 then
+      self.door_read_at = 0.2
+      local values, key = read_door_fields(self)
+      if values then
+        Doors.fields(self.doors, values)
+        if key == "submit" then act(self, { id = "door_field_commit", enabled = true }) end
+      end
+    end
   end
   -- The plaque preview is live: read the page inputs a few times a second, not every frame.
   if self.view == "paintings" and html5 and self.painting_fields_shown and self.detail then
@@ -882,9 +1039,20 @@ function on_input(self, action_id, action)
     if not html5 then self.content_scroll = (self.content_scroll or 0) + 40; apply_scroll(self) end
     return true
   end
+  -- The Doors editor's keyboard arrows move the chosen door, as the web's onKeyDown does.
+  if self.view == "doors" and self.doors and self.doors.status == "ready" and action.pressed
+    and (action_id == hash("left") or action_id == hash("right")) then
+    local req = Doors.nudge(self.doors, self.doors.selected, action_id == hash("left") and "left" or "right")
+    if req then send_door(self, req); dirty(self) end
+    return true
+  end
   if action_id == nil and self.press then
     local x, y = css_point(self, action)
     if math.abs(x - self.press.x) + math.abs(y - self.press.y) > 6 then self.press.dragged = true end
+    if self.press.dragging_door then
+      if Doors.pointer_move(self.doors, x) then dirty(self) end
+      return true
+    end
     if self.press.dragged then
       if self.press.region == "nav" then
         self.nav_scroll = (self.press.nav or 0) - (x - self.press.x)
@@ -901,10 +1069,20 @@ function on_input(self, action_id, action)
     local region = "content"
     if (self.L.wide and x < 240) or (not self.L.wide and y < (self.L.nav.top_h or 0)) then region = "nav" end
     self.press = { x = x, y = y, scroll = self.content_scroll or 0, nav = self.nav_scroll or 0, region = region }
+    if self.view == "doors" and region == "content" and self.doors and self.doors.status == "ready" then
+      local hit = Studio.hit_at(self.L, x, y, self.content_scroll, self.nav_scroll)
+      if hit and hit.id == "door_pick" then
+        self.press.dragging_door = Doors.pointer_down(self.doors, hit.data)
+        dirty(self)
+      end
+    end
   elseif action.released then
     local press = self.press
     self.press = nil
-    if press and not press.dragged then
+    if press and press.dragging_door then
+      send_door(self, Doors.pointer_up(self.doors))
+      dirty(self)
+    elseif press and not press.dragged then
       local hit = Studio.hit_at(self.L, x, y, self.content_scroll, self.nav_scroll)
       if hit then act(self, hit) end
     end

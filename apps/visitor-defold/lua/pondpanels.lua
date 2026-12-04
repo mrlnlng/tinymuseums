@@ -465,8 +465,12 @@ local function note(p, s, x, y, w)
 end
 
 -- The panel's card: notice board (wood header), bait shop (brown frame) or journal.
-function M.card(W, H, kind)
+function M.card(W, H, kind, phone)
   if kind == "fishmonger" then
+    if phone then
+      local w = math.min(W - 24, 820)
+      return { x = math.floor((W - w) / 2), y = 8, w = w, h = H - 16 }
+    end
     -- The mock's brown card, with room above it for the awning's scallops.
     local w = math.min(W - 24, 900)
     local over = math.max(12, w * 0.0467)
@@ -479,11 +483,12 @@ function M.card(W, H, kind)
     -- the window. A phone-sized journal keeps its design scale; wide ones grow part of the way (the web
     -- caps its type sizes), so the card is not a 560 px strip on a desktop (P2-1).
     local w = math.min(W - 16, 1100)
-    local h = math.min(H - 24, 700)
-    return { x = math.floor((W - w) / 2), y = math.floor((H - h) / 2), w = w, h = h }
+    local h = phone and (H - 16) or math.min(H - 24, 700)
+    return { x = math.floor((W - w) / 2), y = phone and 8 or math.floor((H - h) / 2), w = w, h = h }
   end
-  local w, h = math.min(W - 16, 470), math.min(700, H - 24)
-  return { x = math.floor((W - w) / 2), y = math.floor((H - h) / 2), w = w, h = h }
+  local w = phone and math.min(W - 16, 560) or math.min(W - 16, 470)
+  local h = phone and (H - 16) or math.min(700, H - 24)
+  return { x = math.floor((W - w) / 2), y = phone and 8 or math.floor((H - h) / 2), w = w, h = h }
 end
 
 -- The card chrome images are baked at 2x with 6 CSS px of the web's box-shadow around the card. The
@@ -521,6 +526,71 @@ local function frame(p, m, c)
   local shop = kind == "fishmonger"
   local title = M.TITLES[kind]
   local close
+  if m.phone then
+    -- Physical-phone header: 44 px controls and a body that keeps the 390/430 px card whole.
+    if shop then
+      card_shadow(p, c, 14)
+      local inset = 12
+      p:box(c, hex(0x8a5a3b), 16, { border = 3, edge = hex(0x4a2e22) })
+      local page = { x = c.x + inset, y = c.y + inset, w = c.w - 2 * inset, h = c.h - 2 * inset }
+      p:box(page, hex(0xfff6e6), 12, { border = 3, edge = hex(0x4a2e22) })
+      p:image("fish", "bait-awning", { x = c.x + 6, y = c.y + 4, w = c.w - 12, h = 52 })
+      local left, right = c.x + 22, c.x + c.w - 22
+      p:text("MARLOW’S BAIT SHOP", left, c.y + 78, 28, { font = "ui", color = hex(0x4a2c22) })
+      close = { x = right - 44, y = c.y + 14, w = 44, h = 44 }
+      p:box(close, hex(0xf7b8cf), 22, { border = 3, edge = hex(0x4a2e22) })
+      cross(p, close.x + 22, close.y + 22, 16, hex(0x4a2e22))
+      p:hit("close", close)
+      -- Bait / Tools tabs, 44 px, under the title.
+      local th, tw = 44, 106
+      for i, t in ipairs(M.SHOP_TABS) do
+        local on = ((m.shop and m.shop.tab) or "bait") == t.id
+        local r = { x = left + (i - 1) * (tw + 8), y = c.y + 98, w = tw, h = th }
+        p:box(r, on and hex(0x4f8f8c) or hex(0xfff6e6), th / 2, { border = 2, edge = hex(0x4a2e22) })
+        p:text(t.label, r.x + tw / 2, r.y + th / 2, 14, { font = "ui", pivot = "c", color = on and C.cream or hex(0x4a2c22) })
+        p:hit("shop_tab", r, t.id)
+      end
+      local stamps = m.pond and tonumber(m.pond.stamps) or 0
+      local label = M.int(stamps) .. " stamps"
+      local chip_h = 44
+      local chip_w = p:width(label, 15) + chip_h * 1.5 + 18
+      local chip = { x = right - chip_w, y = c.y + 98, w = chip_w, h = chip_h }
+      p:box(chip, hex(0xfffaf0), chip_h / 2, { border = 2, edge = hex(0x4a2e22) })
+      local sq = 20
+      p:box({ x = chip.x + 10, y = chip.y + (chip_h - sq) / 2, w = sq, h = sq }, hex(0xf7b8cf), 3,
+        { border = 2, edge = hex(0x4a2e22) })
+      p:text(label, chip.x + 10 + sq + 8, chip.y + chip_h / 2, 15, { color = hex(0x4a2c22) })
+      p:text("Pick a bait! Each one helps you catch something different.", left, c.y + 158, 13, { color = hex(0x4a2c22) })
+      local top = c.y + 172
+      local clip = { x = c.x + 16, y = top, w = c.w - 32, h = page.y + page.h - 14 - top }
+      return clip, c.x + 24, top + 2, c.w - 48
+    end
+    chrome(p, c, "notice")
+    p:text(title, c.x + 20, c.y + 25, 26, { font = "title", color = hex(0x6e3b1c) })
+    close = { x = c.x + c.w - 16 - 44, y = c.y + 12, w = 44, h = 44 }
+    p:box(close, hex(0xfff7e6), 22, { border = 2, edge = C.line, shadow = hex(0x50291d, 0.4), dy = 3 })
+    p:box({ x = close.x + 9, y = close.y + 9, w = 26, h = 26 }, hex(0x5a3524), 13)
+    cross(p, close.x + 22, close.y + 22, 16, C.cream)
+    p:hit("close", close)
+    local tw = (c.w - 32 - 8) / 2
+    for i, t in ipairs(M.BOARD_TABS) do
+      local r = { x = c.x + 16 + (i - 1) * (tw + 8), y = c.y + 48, w = tw, h = 44 }
+      local on = m.kind == t.kind
+      p:box(r, on and C.teal or C.tab_off, 12, { border = 2, edge = on and C.line or C.tab_off_edge })
+      if on then p:box({ x = r.x + 2, y = r.y + r.h - 5, w = r.w - 4, h = 3 }, C.teal_in, 1) end
+      local lw = p:width(t.label, 13, "ui")
+      local x0 = r.x + r.w / 2 - (lw + 32) / 2
+      p:image("fish", "disc", { x = x0, y = r.y + 11, w = 22, h = 22 }, { color = on and C.cream or C.teal })
+      p:image("panels", "icon-" .. t.icon, { x = x0 + 2, y = r.y + 13, w = 18, h = 18 }, { color = on and C.teal or C.cream })
+      p:text(t.label, x0 + 32, r.y + r.h / 2, 13, { font = "ui", color = on and C.cream or C.ink })
+      p:hit("tab", r, t.kind)
+    end
+    local top = c.y + 100
+    -- The 44 px close is the way out; the web's redundant "Keep exploring" footer would cost the body
+    -- 54 px (a whole bounty row), so on a sideways phone the scroll area runs to the card's foot.
+    local foot = c.y + c.h - 10
+    return { x = c.x + 8, y = top, w = c.w - 16, h = foot - top }, c.x + 18, top + 12, c.w - 36
+  end
   if shop then
     -- The mock's card: a brown frame round a cream page, an awning hanging over its top edge, then the
     -- title, the visitor's live stamp balance, the close disc, Marlow's box and the Bait/Tools tabs.
@@ -536,10 +606,14 @@ local function frame(p, m, c)
     local ah = aw * 381 / 1968
     p:image("fish", "bait-awning", { x = c.x - over, y = c.y - ah * 0.73, w = aw, h = ah })
     local wide = w >= 700
+    -- A sideways phone's virtual screen is wide but only ~557-600 px tall: the desktop header would
+    -- leave the body 166 px, less than one row of cards, so its bottom row (with Buy) fell under the
+    -- clip. A compact wide header keeps the four-card row whole in short windows.
+    local tight = wide and c.h < 430
     local left = c.x + (wide and 44 or 32)
     local right = c.x + c.w - (wide and 44 or 32)
     local title_px = wide and 40 or 26
-    p:text("MARLOW’S BAIT SHOP", left, c.y + (wide and 76 or 38), title_px, { font = "ui", color = hex(0x4a2c22) })
+    p:text("MARLOW’S BAIT SHOP", left, c.y + (wide and (tight and 70 or 76) or 38), title_px, { font = "ui", color = hex(0x4a2c22) })
     -- The close disc straddles the card's right edge, over the awning's last scallop.
     local cs = wide and 36 or 30
     local cx = c.x + c.w - 1
@@ -554,7 +628,7 @@ local function frame(p, m, c)
     local stamps = m.pond and tonumber(m.pond.stamps) or 0
     local label = M.int(stamps) .. " stamps"
     local chip_w = p:width(label, chip_px) + chip_h * 1.5 + 18
-    local chip = { x = right - chip_w, y = c.y + (wide and 74 or 70) - chip_h / 2, w = chip_w, h = chip_h }
+    local chip = { x = right - chip_w, y = c.y + (wide and (tight and 68 or 74) or 70) - chip_h / 2, w = chip_w, h = chip_h }
     p:box(chip, hex(0xfffaf0), chip_h / 2, { border = 2, edge = hex(0x4a2e22) })
     local sq = chip_h * 0.52
     p:box({ x = chip.x + chip_h * 0.22, y = chip.y + (chip_h - sq) / 2, w = sq, h = sq }, hex(0xf7b8cf), 3,
@@ -571,12 +645,12 @@ local function frame(p, m, c)
     -- Marlow's speech box.
     local sp_x = left
     local sp_w = c.w - 2 * (wide and 44 or 32)
-    local sp_y = c.y + (wide and 112 or 108)
-    local sp_h = wide and 70 or 76
+    local sp_y = c.y + (wide and (tight and 100 or 112) or 108)
+    local sp_h = wide and (tight and 58 or 70) or 76
     p:box({ x = sp_x, y = sp_y, w = sp_w, h = sp_h }, hex(0xfffaf0), wide and 14 or 10, { border = 3, edge = hex(0x4a2e22) })
-    local pad = wide and 84 or 26
-    p:text("MARLOW", sp_x + pad, sp_y + (wide and 19 or 17), wide and 16 or 13, { font = "ui", color = hex(0x5f9e98) })
-    p:text("Pick a bait! Each one helps you catch something different.", sp_x + pad, sp_y + 30,
+    local pad = wide and (tight and 30 or 84) or 26
+    p:text("MARLOW", sp_x + pad, sp_y + (wide and (tight and 15 or 19) or 17), wide and 16 or 13, { font = "ui", color = hex(0x5f9e98) })
+    p:text("Pick a bait! Each one helps you catch something different.", sp_x + pad, sp_y + (tight and 27 or 30),
       wide and 17 or 12.5, { pivot = "nw", wrap = sp_w - pad - 14, color = hex(0x4a2c22) })
     -- Bait / Tools tabs in the mock's pill style.
     local ty = inline and tab_y or (sp_y + sp_h + 8)
@@ -660,7 +734,7 @@ function M.bounties(p, m, x, y, w)
   if b.status == "guest" then return note(p, "Sign in to take on today's bounties. Guests can still fish with the free worm.", x, y, w) end
   if b.status == "error" then
     p:text("The bounty board could not be fetched just now.", x + w / 2, y + 16, 13, { pivot = "c", color = C.soft2 })
-    button(p, "retry", "Try again", { x = x + w / 2 - 50, y = y + 34, w = 100, h = 40 }, nil, hex(0xb98a5e), C.ink)
+    button(p, "retry", "Try again", { x = x + w / 2 - 50, y = y + 34, w = 100, h = phone and 44 or 40 }, nil, hex(0xb98a5e), C.ink)
     return y + 84
   end
   y = notice_box(p, b.notice, x, y, w)
@@ -716,29 +790,31 @@ end
 
 function M.leaderboard(p, m, x, y, w, body)
   local L = m.board or {}
+  local phone = m.phone
+  local bh = phone and 44 or 34
   local bw = (w - 12) / 3
   for i, b in ipairs(M.BOARDS) do
     local on = L.board == b.id
-    local r = { x = x + (i - 1) * (bw + 6), y = y, w = bw, h = 34 }
-    p:box(r, on and C.teal or C.tab_off, 17, { border = 2, edge = on and C.line or C.tab_off_edge })
-    p:text(b.label, r.x + r.w / 2, r.y + 17, 12, { font = "ui", pivot = "c", color = on and C.cream or C.ink })
+    local r = { x = x + (i - 1) * (bw + 6), y = y, w = bw, h = bh }
+    p:box(r, on and C.teal or C.tab_off, bh / 2, { border = 2, edge = on and C.line or C.tab_off_edge })
+    p:text(b.label, r.x + r.w / 2, r.y + bh / 2, 12, { font = "ui", pivot = "c", color = on and C.cream or C.ink })
     p:hit("board", r, b.id)
   end
-  y = y + 44
+  y = y + bh + 10
   local px = x
+  local ph = phone and 44 or 36
   for _, pe in ipairs(M.PERIODS) do
     local on = L.period == pe.id
     local pw = p:width(pe.label, 12, "ui") + 22
-    local r = { x = px, y = y, w = pw, h = 36 }
-    p:box(r, on and hex(0xfff3d6) or hex(0xf3e5d4), 18, on and { border = 2, edge = C.line } or nil)
-    p:text(pe.label, r.x + pw / 2, r.y + 18, 12, { font = "ui", pivot = "c", color = on and C.ink or hex(0x8a5a42) })
+    local r = { x = px, y = y, w = pw, h = ph }
+    p:box(r, on and hex(0xfff3d6) or hex(0xf3e5d4), ph / 2, on and { border = 2, edge = C.line } or nil)
+    p:text(pe.label, r.x + pw / 2, r.y + ph / 2, 12, { font = "ui", pivot = "c", color = on and C.ink or hex(0x8a5a42) })
     p:hit("period", r, pe.id)
     px = px + pw + 6
   end
-  y = y + 42
+  y = y + ph + 8
   local reset = L.period == "all" and "Every catch since the pond opened" or ("Resets Monday · " .. M.countdown(M.next_monday(m.now) - m.now))
-  p:text(reset, x, y + 6.5, 10.5 * 1.15, { color = C.soft2 })
-  y = y + 21
+  if not phone then p:text(reset, x, y + 6.5, 10.5 * 1.15, { color = C.soft2 }); y = y + 21 end
 
   local data = L.data
   local above = data and data.me and type(data.me.above) == "table" and data.me.above or {}
@@ -747,7 +823,7 @@ function M.leaderboard(p, m, x, y, w, body)
   local guest_h = p:height(guest, 11.5, "body", w - 23) + 18
   -- .pond-room-board-you is margin-top 4 + a 2 px dashed rule + 10 px padding above the box, and the
   -- body keeps 6 px below it; the box therefore ends 6 px clear of the footer's dashed line (P2-14).
-  local pinned_h = data and data.me and (88 + 15 * #above) or data and (guest_h + 20) or 0
+  local pinned_h = phone and (data and data.me and 50 or (data and (guest_h + 8) or 0)) or (data and data.me and (88 + 15 * #above) or data and (guest_h + 20) or 0)
   local rows_clip = { x = body.x, y = y, w = body.w, h = math.max(0, body.y + body.h - pinned_h - y) }
   p:scroll(rows_clip)
   local content = 0
@@ -803,13 +879,15 @@ function M.leaderboard(p, m, x, y, w, body)
       p:text(me.name or "", r.x + 78, r.y + 21, 14, { color = hex(0x6d402e) })
       p:text(M.primary_value(L.board, me), r.x + r.w - 9, r.y + 21, 11, { pivot = "e", color = hex(0x6d402e) })
       y = y + 48
-      for _, a in ipairs(above) do
-        p:text("#" .. tostring(a.rank), x + 4, y + 6.5, 10 * 1.15, { color = C.soft2 })
-        p:text(a.name or "", x + 48, y + 6.5, 10 * 1.15, { color = C.soft2 })
-        p:text(M.primary_value(L.board, a), x + w - 4, y + 6.5, 10 * 1.15, { pivot = "e", color = C.soft2 })
-        y = y + 15
+      if not phone then
+        for _, a in ipairs(above) do
+          p:text("#" .. tostring(a.rank), x + 4, y + 6.5, 10 * 1.15, { color = C.soft2 })
+          p:text(a.name or "", x + 48, y + 6.5, 10 * 1.15, { color = C.soft2 })
+          p:text(M.primary_value(L.board, a), x + w - 4, y + 6.5, 10 * 1.15, { pivot = "e", color = C.soft2 })
+          y = y + 15
+        end
+        p:text(M.pass_line(L.board, me), x + 2, y + 13.4, 11 * 1.1, { color = hex(0x7a4a34) })
       end
-      p:text(M.pass_line(L.board, me), x + 2, y + 13.4, 11 * 1.1, { color = hex(0x7a4a34) })
     else
       -- .pond-room-board-signin: a pink box with the web's light-pink rule down its left (border-left:
       -- 3px solid var(--pink-deep) = #f98aab).
@@ -849,6 +927,22 @@ end
 local function shop_card_text(p, r, u, name, family, family_color, rarity, rarity_face, price, o)
   o = o or {}
   local cx = r.x + r.w / 2
+  if o.compact then
+    -- Physical-phone card: a 32 px art strip, then name / family / rarity / price, with the 44 px Buy
+    -- owning the bottom 52 px. Nothing touches its neighbour at either phone height.
+    local oy = r.y + math.max(0, (r.h - 176) / 2)
+    p:image("fish", "bait-sunburst", { x = cx - 34, y = oy + 2, w = 68, h = 68 }, { color = hex(0xffffff, 0.55) })
+    p:text(name, cx, oy + 48, 16, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
+    local pr = { x = r.x + 12, y = oy + 58, w = r.w - 24, h = 20 }
+    p:box(pr, hex(family_color), 10)
+    p:text(family, cx, pr.y + 10, 11.5, { font = "ui", pivot = "c", color = C.cream })
+    local rw = math.min(r.w - 24, p:width(rarity, 11, "ui") + 20)
+    local rr = { x = cx - rw / 2, y = oy + 82, w = rw, h = 20 }
+    p:box(rr, rarity_face, 10, { border = 2, edge = hex(0x4a2e22) })
+    p:text(rarity, cx, rr.y + 10, 11, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
+    p:text(price, cx, oy + 112, 13.5, { pivot = "c", color = hex(0x4a2c22) })
+    return rr
+  end
   local v = r.h / 296
   p:text(name, cx, r.y + 121 * v, math.max(19, 22 * u), { font = "ui", pivot = "c", color = hex(0x4a2c22) })
   p:text("Best for", cx, r.y + 157 * v, math.max(10, 12.5 * u), { font = "ui", pivot = "c", color = hex(0x8a5a42) })
@@ -869,7 +963,15 @@ local function shop_card_text(p, r, u, name, family, family_color, rarity, rarit
   return rr
 end
 
-local function shop_buy_button(p, id, label, r, u, disabled, data)
+local function shop_buy_button(p, id, label, r, u, disabled, data, compact)
+  if compact then
+    local bw = math.min(130, r.w - 24)
+    local bh = 44
+    local br = { x = r.x + (r.w - bw) / 2, y = r.y + r.h - bh - 8, w = bw, h = bh }
+    button(p, id, label, br, hex(0x4f8f8c), hex(0x4a2e22), C.cream,
+      { px = 14, shadow = hex(0x4a2e22, 0.18), disabled = disabled, data = data })
+    return
+  end
   local bw = math.min(108 * u, r.w - 32 * u)
   local bh = math.max(30, 40 * u)
   local v = r.h / 296
@@ -880,38 +982,48 @@ local function shop_buy_button(p, id, label, r, u, disabled, data)
     { px = math.max(12, 16 * u), shadow = hex(0x4a2e22, 0.18), disabled = disabled, data = data })
 end
 
-local function shop_bait_card(p, s, b, r, u)
+local function shop_bait_card(p, s, b, r, u, compact)
   shop_card_base(p, r, u, b.free)
-  shop_art(p, r, u, b.art, b.ray)
+  if compact then
+    local oy = r.y + math.max(0, (r.h - 176) / 2)
+    p:image("fish", b.art, { x = r.x + r.w / 2 - 18, y = oy + 4, w = 36, h = 36 })
+  else
+    shop_art(p, r, u, b.art, b.ray)
+  end
   shop_card_text(p, r, u, b.name, b.family, b.family_color, b.rarity, SHOP_TIER[b.rarity],
-    b.free and "Free" or ("%d for %d stamps"):format(b.pack, b.price), { free = b.free })
+    b.free and "Free" or ("%d for %d stamps"):format(b.pack, b.price), { free = b.free, compact = compact })
   if b.free then
     -- The mock's green FREE tab: 74x28, straddling the card's top-right corner.
-    local tw, th = 74 * u, 28 * u
+    local tw, th = compact and 52 or 74 * u, compact and 22 or 28 * u
     local tab = { x = r.x + r.w - 67 * u, y = r.y - 10 * (r.h / 296), w = tw, h = th }
     p:box(tab, hex(0x5d9a46), th / 2, { border = 2, edge = hex(0x4a2e22) })
-    p:text("Free", tab.x + tw / 2, tab.y + th / 2, math.max(11, 14 * u), { font = "ui", pivot = "c", color = C.cream })
+    p:text("Free", tab.x + tw / 2, tab.y + th / 2, compact and 12 or math.max(11, 14 * u), { font = "ui", pivot = "c", color = C.cream })
   else
     local busy = s.busy == b.id
-    shop_buy_button(p, "bait", busy and "Buying…" or "Buy", r, u, s.busy ~= nil or s.net_busy, b.id)
+    shop_buy_button(p, "bait", busy and "Buying…" or "Buy", r, u, s.busy ~= nil or s.net_busy, b.id, compact)
   end
 end
 
-local function shop_net_card(p, s, st, r, u)
+local function shop_net_card(p, s, st, r, u, compact)
   shop_card_base(p, r, u, false)
-  shop_art(p, r, u, "bait-net", 0xc9d8f2)
+  if compact then
+    local oy = r.y + math.max(0, (r.h - 176) / 2)
+    p:image("fish", "bait-net", { x = r.x + r.w / 2 - 26, y = oy + 8, w = 52, h = 33 })
+  else
+    shop_art(p, r, u, "bait-net", 0xc9d8f2)
+  end
   shop_card_text(p, r, u, "Fishing net", "Tools", 0x38347a, "one-time", hex(0xfff8ea),
-    M.int(M.NET_COST) .. " stamps")
+    M.int(M.NET_COST) .. " stamps", { compact = compact })
   if st and st.ownsNet then
     local v = r.h / 296
     p:text("OWNED", r.x + r.w / 2, r.y + math.max(250 * v, r.h - 10 * v - math.max(30, 40 * u)) + math.max(15, 20 * u), math.max(13, 16 * u), { font = "ui", pivot = "c", color = hex(0x3f7a52) })
   else
     local busy = s.net_busy
-    shop_buy_button(p, "net", busy and "Buying…" or "Buy", r, u, s.busy ~= nil or s.net_busy)
+    shop_buy_button(p, "net", busy and "Buying…" or "Buy", r, u, s.busy ~= nil or s.net_busy, nil, compact)
   end
 end
 
-local function shop_cards(p, m, x, y, w, bottom, tab)
+local function shop_cards(p, m, x, y, w, bottom, tab, compact)
   local s = m.shop or {}
   local st = m.pond
   local wide = w >= 700
@@ -920,20 +1032,20 @@ local function shop_cards(p, m, x, y, w, bottom, tab)
   local cw = (w - (cols - 1) * gap) / cols
   local rows = tab == "bait" and math.ceil(#M.BAIT / cols) or 1
   -- Fill the body, keeping the mock's bottom padding (46 px under a 796 px-wide card body).
-  local pad = math.max(10, math.min(46, w * 0.057))
+  local pad = compact and 8 or (wide and (bottom - y) < 220 and 12 or math.max(10, math.min(46, w * 0.057)))
   local avail = math.max(0, bottom - y - pad)
   local ch = tab == "bait" and (avail - (rows - 1) * gap) / rows or math.min(avail, wide and 310 or 240)
   ch = math.max(176, ch)
   local u = math.min(ch / 296, cw / 184)
   if tab == "tools" then
     local r = { x = x + (w - cw) / 2, y = y, w = cw, h = ch }
-    shop_net_card(p, s, st, r, u)
+    shop_net_card(p, s, st, r, u, compact)
     return y + ch
   end
   for i, b in ipairs(M.BAIT) do
     local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
     local r = { x = x + col * (cw + gap), y = y + row * (ch + gap), w = cw, h = ch }
-    shop_bait_card(p, s, b, r, u)
+    shop_bait_card(p, s, b, r, u, compact)
   end
   return y + rows * ch + (rows - 1) * gap
 end
@@ -944,7 +1056,7 @@ function M.shop_bait(p, m, x, y, w, bottom)
     y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) + 4
   end
   y = notice_box(p, s.notice, x, y, w) + 4
-  return shop_cards(p, m, x, y, w, bottom, "bait") + 6
+  return shop_cards(p, m, x, y, w, bottom, "bait", m.phone) + 6
 end
 
 function M.shop_tools(p, m, x, y, w, bottom)
@@ -953,7 +1065,7 @@ function M.shop_tools(p, m, x, y, w, bottom)
     y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) + 4
   end
   y = notice_box(p, s.notice, x, y, w) + 4
-  return shop_cards(p, m, x, y, w, bottom, "tools") + 6
+  return shop_cards(p, m, x, y, w, bottom, "tools", m.phone) + 6
 end
 
 function M.fishmonger(p, m, x, y, w, bottom)
@@ -975,6 +1087,7 @@ function M.journal(p, m, c)
   -- 374 (phone design) to 1040 (the web's 1100 card less its paper): the web's type stops growing at
   -- about 1.5x, and a short window takes less so the content still fits.
   local k = c.w <= 600 and c.w / 374 or math.max(1, math.min(1.55, c.w / 700, (p.H - 190) / 560))
+  local phone = m.phone
   local d = m.dex or {}
   local entries = d.data and d.data.entries or {}
   local found = M.journal_found(entries)
@@ -983,30 +1096,37 @@ function M.journal(p, m, c)
   local wide = c.w > 600
   local pad = math.min(32, math.max(16, 0.03 * p.W))
   local x = c.x + 17 + pad
-  local close_size = math.min(56, math.max(40, 0.05 * p.W))
-  local close_y = c.y + (wide and 37 or 29)
+  local close_size = phone and 44 or math.min(56, math.max(40, 0.05 * p.W))
+  local close_y = phone and (c.y + 12) or (c.y + (wide and 37 or 29))
   local close = { x = c.x + c.w - 17 - pad - close_size, y = close_y, w = close_size, h = close_size }
   p:box(close, hex(0xfff6e5), close_size / 2, { border = 3, edge = hex(0x432d20) })
   cross(p, close.x + close_size / 2, close.y + close_size / 2, 13, hex(0x432d20))
   p:hit("close", close)
-  p:text(M.SIGN_NAME, x, c.y + 29 + 9, wide and 18 or 13, { font = "title", color = hex(0x8a2048) })
-  p:text("Fish journal", x, c.y + 62 + 12, wide and 36 or 24, { font = "ui", color = C.ink2 })
-  p:text("Every fish you’ve collected so far", x, c.y + 88 + 8, wide and 17 or 13, { color = C.ink2 })
-  local progress_y = c.y + (wide and 37 or 116)
+  if phone then
+    p:text(M.SIGN_NAME, x, c.y + 22, 11, { font = "title", color = hex(0x8a2048) })
+    p:text("Fish journal", x, c.y + 46, 27, { font = "ui", color = C.ink2 })
+  else
+    p:text(M.SIGN_NAME, x, c.y + 29 + 9, wide and 18 or 13, { font = "title", color = hex(0x8a2048) })
+    p:text("Fish journal", x, c.y + 62 + 12, wide and 36 or 24, { font = "ui", color = C.ink2 })
+    p:text("Every fish you’ve collected so far", x, c.y + 88 + 8, wide and 17 or 13, { color = C.ink2 })
+  end
+  local progress_y = phone and (c.y + 70) or (c.y + (wide and 37 or 116))
   local progress_px = wide and 20 or 14
   local count = (d.status == "loading" and "…" or tostring(found)) .. " / " .. M.JOURNAL_SIZE .. " found"
   local bar_w, bar_h = wide and 200 or 160, wide and 20 or 16
   local progress_x = wide and (close.x - 48 - bar_w) or x
   p:text(count, wide and (progress_x + bar_w) or progress_x, progress_y, progress_px,
     { color = C.ink2, pivot = wide and "e" or nil })
-  local bar = { x = progress_x, y = progress_y + progress_px + 6, w = bar_w, h = bar_h }
-  p:box(bar, hex(0xfffdf7), bar_h / 2, { border = 3, edge = hex(0x3d2f14) })
-  if found > 0 then p:box({ x = bar.x + 3, y = bar.y + 3, w = math.max(10, (bar.w - 6) * found / M.JOURNAL_SIZE), h = bar.h - 6 }, hex(0x7bb64a), (bar.h - 6) / 2) end
+  if not phone then
+    local bar = { x = progress_x, y = progress_y + progress_px + 6, w = bar_w, h = bar_h }
+    p:box(bar, hex(0xfffdf7), bar_h / 2, { border = 3, edge = hex(0x3d2f14) })
+    if found > 0 then p:box({ x = bar.x + 3, y = bar.y + 3, w = math.max(10, (bar.w - 6) * found / M.JOURNAL_SIZE), h = bar.h - 6 }, hex(0x7bb64a), (bar.h - 6) / 2) end
+  end
   -- The body between its two bands; the grid inside.
   local bx, bw = c.x + 30 * k, c.w - 60 * k
-  local band_top = c.y + 165
+  local band_top = phone and (c.y + 78) or (c.y + 165)
   p:box({ x = bx, y = band_top, w = bw, h = 8 }, hex(0xd8b892), 0)
-  local y = band_top + 18
+  local y = band_top + (phone and 10 or 18)
   if d.status == "guest" or d.status == "error" then
     -- .pond-journal-notice: 14 px body text, 8px 12px padding. The link is inline, so the first line
     -- starts after it while the wrapped lines return to the left edge (P2-15).
@@ -1036,13 +1156,13 @@ function M.journal(p, m, c)
         p:text(table.concat(words, " ", from), bx + pad, y + 8 + line_h, px, { pivot = "nw", wrap = full_w, color = C.ink })
       end
       p.meta = p.meta or {}
-      p.meta.journal_signin = { x = bx, y = y, w = bw, h = h }
+      p.meta.journal_signin = { x = bx, y = y, w = bw, h = math.max(44, h) }
       p.meta.journal_link = { x = bx + pad, y = y + 8, w = link_w, px = px }
       p.meta.journal_tail = { x = bx + pad, y = y + 8 + line_h, w = 0, h = 0 }
     else
       p:text(rest, bx + pad, y + 8, px, { pivot = "nw", wrap = full_w, color = C.ink })
     end
-    p:hit(d.status == "guest" and "signin" or "retry", { x = bx, y = y, w = bw, h = h })
+    p:hit(d.status == "guest" and "signin" or "retry", { x = bx, y = y, w = bw, h = math.max(44, h) })
     y = y + h + 8
   end
   -- .pond-journal-grid: minmax(60px, 1.15fr) + five 1fr, gaps clamp(4, 1.4vw, 12); under 520 px the
@@ -1065,7 +1185,7 @@ function M.journal(p, m, c)
     cw = (bw - 5 * gap - label_w) / 5
   end
   -- .pond-journal-cell: aspect 1.75 on wide screens, 1 / 1.1 on phones.
-  local ch = wide and cw / 1.75 or cw * 1.1
+  local ch = phone and math.max(34, math.min(58, (c.h - 220) / 4)) or (wide and cw / 1.75 or cw * 1.1)
   local pill_h = pill_px * 1.1 + 14
   for i, g in ipairs(M.GRADES) do
     local r = { x = bx + label_w + gap + (i - 1) * (cw + gap), y = y + 3.6, w = cw, h = pill_h }
@@ -1108,6 +1228,11 @@ function M.journal(p, m, c)
   end
   y = y + 6
   p:box({ x = bx, y = y, w = bw, h = 8 }, hex(0xd8b892), 0)
+  if phone then
+    -- The phone journal uses the 44 px close at the top instead of a second Back button: four families
+    -- need the room, and the two ways out would say the same thing.
+    return c.h
+  end
   local back = { x = bx + bw - 153.4, y = y + 18, w = 153.4, h = 48 }
   p:box(back, hex(0xf4b9d0), 24, { border = 4, edge = hex(0x512429) })
   p:text("Back to the pond", back.x + back.w / 2, back.y + 24, 13, { font = "ui", pivot = "c", color = hex(0x512429) })
@@ -1119,6 +1244,34 @@ end
 -- the noticeboard link under it; the place name plate up top.
 function M.rules(p, m)
   local W, H = p.W, p.H
+  if m.phone then
+    -- Physical-phone rules card: the sign art does not fit 390 px with 44 px buttons, so the same words
+    -- sit on a plain cream page that does.
+    local w = math.min(W - 24, 640)
+    local x, y = (W - w) / 2, 8
+    local h = H - 16
+    p:box({ x = x, y = y, w = w, h = h }, hex(0xf7ead1), 18, { border = 3, edge = hex(0x6b4530), shadow = hex(0x2b1a0f, 0.3), dy = 4 })
+    p:text(M.SIGN_NAME, x + 20, y + 22, 12, { font = "title", color = hex(0x8a2048) })
+    p:text("Pond rules", x + 20, y + 46, 25, { font = "ui", color = hex(0x6b4530) })
+    local ry = y + 70
+    for i, rule in ipairs(M.RULES) do
+      p:box({ x = x + 20, y = ry, w = 24, h = 24 }, hex(0xf3bec8), 12, { border = 1, edge = hex(0x4b271b) })
+      p:text(tostring(i), x + 32, ry + 12, 12, { font = "ui", pivot = "c", color = hex(0x4b271b) })
+      p:text(table.concat(rule, " "), x + 54, ry - 3, 14, { pivot = "nw", wrap = w - 78, color = hex(0x3f2c1e) })
+      ry = ry + 37
+    end
+    p:text("Catch today’s special fish to win a prize!", x + w / 2, ry + 4, 13, { font = "ui", pivot = "c", color = hex(0x72202c) })
+    local by = y + h - 112
+    local bw = (w - 60) / 3
+    button(p, "journal", "Fish journal", { x = x + 18, y = by, w = bw, h = 44 }, hex(0xfff3e9), hex(0x3f2c1e), hex(0x3f2c1e), { px = 13 })
+    button(p, "start", "Start fishing", { x = x + 30 + bw, y = by, w = bw, h = 44 }, hex(0xf7b7cf), hex(0x4b221e), hex(0x4b221e), { px = 13 })
+    local nw = math.min(w - 36, p:width("Bounties & pond records", 13, "ui") + 36)
+    local nr = { x = x + (w - nw) / 2, y = by + 52, w = nw, h = 44 }
+    p:box(nr, hex(0xfff3e9, 0.92), 22, { border = 2, edge = hex(0x8a5a42) })
+    p:text("Bounties & pond records", nr.x + nw / 2, nr.y + 22, 13, { font = "ui", pivot = "c", color = hex(0x4b221e), underline = true })
+    p:hit("notice", nr)
+    return
+  end
   local aw = math.min(W - 24, 440)
   local s = aw / 366
   local ah = aw * 1266 / 1304
@@ -1174,7 +1327,7 @@ function M.layout(m, W, H, measure)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
   if m.kind == "rules" then M.rules(p, m); return { ops = p.ops, hits = p.hits, meta = p.meta } end
   if m.kind == "fishdex" then
-    local c = M.card(W, H, "fishdex")
+    local c = M.card(W, H, "fishdex", m.phone)
     local need = M.journal(M.painter(W, H, measure), m, c)
     c.h = math.min(H - 24, need)
     c.y = math.floor((H - c.h) / 2)
@@ -1182,7 +1335,7 @@ function M.layout(m, W, H, measure)
     M.journal(p, m, c)
     return { ops = p.ops, hits = p.hits, card = c, meta = p.meta }
   end
-  local c = M.card(W, H, m.kind)
+  local c = M.card(W, H, m.kind, m.phone)
   p:hit("card", c)
   local clip, x, y, w = frame(p, m, c)
   if m.kind == "leaderboard" then

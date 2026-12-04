@@ -34,19 +34,20 @@ function M.bucket_box()
 end
 
 -- .pond-world: a phone held upright (pointer: coarse, portrait) crops to the action; elsewhere the frame
--- fits the screen above the controls.
-function M.world(W, H, portrait_touch)
+-- fits the screen above the controls. controls is the bottom clear space; a sideways phone's is scaled by
+-- the web's panel boost (globals.css html.is-scaled .pond-fishing .pond-world --pond-controls).
+function M.world(W, H, portrait_touch, controls)
   local a = M.ASPECT
   local frame_w, shift
   if portrait_touch then
     frame_w = W / 0.94 * 1.2
     shift = frame_w / 1.2 * -0.02
   else
-    frame_w = math.min(W, H * 1.2 * a, (H - M.CONTROLS) / 0.8 * 1.2 * a)
+    frame_w = math.min(W, H * 1.2 * a, (H - (controls or M.CONTROLS)) / 0.8 * 1.2 * a)
     shift = frame_w / 1.2 * 0.11
   end
   local frame_h = frame_w / (1.2 * a)
-  local frame_top = math.min((H - frame_h) * 0.5, H - M.CONTROLS - frame_h * 0.8)
+  local frame_top = math.min((H - frame_h) * 0.5, H - (controls or M.CONTROLS) - frame_h * 0.8)
   local w = frame_w / 1.2
   return { x = W - w - shift, y = frame_top - frame_h * 0.07, w = w, h = w / a }
 end
@@ -225,7 +226,9 @@ function M.tray(W, H, meter, o)
   local hidden = o.bar_hidden == true
   local bh = hidden and 0 or (o.bar_h or 34.2)
   local border = hidden and 2 or 0
-  local content_h = math.max(73, o.action_h or 73)
+  local content_h = math.max(o.big and 78 or 73, o.action_h or 73)
+  local tool_h = o.big and 63 or 30
+  local toggle_h = o.big and (tool_h + 8) or 38
   local body_h = content_h + 23
   local out = {}
   out.body = { x = px, y = bottom - body_h - border, w = pw, h = body_h + border }
@@ -235,19 +238,21 @@ function M.tray(W, H, meter, o)
   out.summary = { x = px + 12, y = top, w = o.summary_w or 119.1, h = content_h }
   local x = out.summary.x + out.summary.w + 10
   if o.owns_net then
-    out.toggle = { x = x, y = top, w = 139, h = 38 }
-    out.tools = { { x = x + 4, y = top + 4, w = 64, h = 30 }, { x = x + 71, y = top + 4, w = 64, h = 30 } }
+    out.toggle = { x = x, y = top, w = 139, h = toggle_h }
+    out.tools = { { x = x + 4, y = top + 4, w = 64, h = tool_h }, { x = x + 71, y = top + 4, w = 64, h = tool_h } }
     x = x + 139 + 10
   end
   out.action = { x = x, y = top, w = px + pw - 12 - x, h = content_h }
   -- The pouch's options open above it: four tiles and the call-your-shot button.
   local ow = math.min(360, W - 48)
-  out.options = { x = out.summary.x - 10, y = top - 15 - 136, w = ow, h = 136 }
+  local tile_h, shot_h = o.big and 63 or 62, o.big and 63 or 40
+  local options_h = o.big and 158 or 136
+  out.options = { x = out.summary.x - 10, y = top - 15 - options_h, w = ow, h = options_h }
   local o2 = out.options
   local tw = (ow - 24 - 18) / 4
   out.tiles = {}
-  for i = 1, 4 do out.tiles[i] = { x = o2.x + 12 + (i - 1) * (tw + 6), y = o2.y + 12, w = tw, h = 62 } end
-  out.shot = { x = o2.x + 12, y = o2.y + 84, w = ow - 24, h = 40 }
+  for i = 1, 4 do out.tiles[i] = { x = o2.x + 12 + (i - 1) * (tw + 6), y = o2.y + 12, w = tw, h = tile_h } end
+  out.shot = { x = o2.x + 12, y = o2.y + (o.big and (12 + tile_h + 8) or 84), w = ow - 24, h = shot_h }
   local m_top = out.panel.y - 8
   if meter == "cast" then out.meter = { x = px, y = m_top - 70.8, w = pw, h = 70.8 }
   elseif meter == "reel" then out.meter = { x = px, y = m_top - 99.8, w = pw, h = 99.8 } end
@@ -258,7 +263,13 @@ function M.tray(W, H, meter, o)
     out.haul = { x = m.x + 20, y = m.y + 75.8, w = m.w - 64, h = 6 }
   end
   -- The wager picker sits above the panel (WagerPicker.tsx).
-  out.picker = { x = px, y = out.panel.y - 8 - 275, w = pw, h = 275 }
+  if o.big then
+    local big_w = math.min(680, W - 32)
+    local big_h = math.min(510, H - 32)
+    out.picker = { x = (W - big_w) / 2, y = (H - big_h) / 2, w = big_w, h = big_h }
+  else
+    out.picker = { x = px, y = out.panel.y - 8 - 275, w = pw, h = 275 }
+  end
   return out
 end
 
@@ -267,11 +278,12 @@ end
 -- .pond-hud inset is 10 px at or below 560 px wide (its max-width:560px rule) and 12 px above it; each
 -- .pond-icon-button is a 44 px target with a 32 px PondIcon centred in it (pond-only.css .pond-fishing
 -- .pond-icon-button, > svg). Measured live on http://localhost:3000 at 1920x1080, 375x667 and 390x844.
-function M.hud(W, member, stamp_w, chips)
+function M.hud(W, member, stamp_w, chips, target)
+  target = target or 44
   local inset = W <= 560 and 10 or 12
-  local left, max_w = 10, W - 20 - 96 - 8
-  local out = { chips = {}, gear = { x = W - inset - 96, y = inset, w = 44, h = 44 },
-    close = { x = W - inset - 44, y = inset, w = 44, h = 44 } }
+  local left, max_w = 10, W - 20 - 2 * target - 8 - 8
+  local close = { x = W - inset - target, y = inset, w = target, h = target }
+  local out = { chips = {}, gear = { x = close.x - target - 8, y = inset, w = target, h = target }, close = close }
   local x, y, row_w = left, member and 50 or 10, 0
   for i, w in ipairs(chips) do
     -- A wrapped row stretches the column to its full width, as a wrapping flex box does.
@@ -284,7 +296,7 @@ function M.hud(W, member, stamp_w, chips)
     local col = math.max(row_w, stamp_w)
     out.stamps = { x = left + col / 2 - stamp_w / 2, y = 10, w = stamp_w, h = 32 }
   end
-  out.settings = { x = out.gear.x + 44 - 232, y = 62, w = 232, h = 112.7 }
+  out.settings = { x = out.gear.x + target - 232, y = target > 44 and (inset + target + 8) or 62, w = 232, h = 112.7 }
   return out
 end
 

@@ -463,6 +463,11 @@ local function layout(self)
 
   if self.view == "camera" and not (self.capturing and self.capture_step < 3) then
     local v = P.viewfinder(W, H)
+    if self.phone then
+      -- The viewfinder is a tap-boosted overlay: 52 layout px = 44 real px on the sideways phone.
+      local function grow(r, n) local cx, cy = r.x + r.w / 2, r.y + r.h / 2; return { x = cx - n / 2, y = cy - n / 2, w = n, h = n } end
+      v.close, v.album = grow(v.close, 52), grow(v.album, 52)
+    end
     local i = v.inset
     if Session.hooks and self.viewfinder_inset ~= i then
       self.viewfinder_inset = i
@@ -509,7 +514,7 @@ local function layout(self)
   end
 
   if self.view == "camera" and self.shot then
-    local p = P.polaroid(W, H)
+    local p = P.polaroid(W, H, self.phone and 63 or 44)
     place(self, self.dim, { x = 0, y = 0, w = W, h = H })
     local pp = p.paper
     place(self, self.paper, pp)
@@ -529,8 +534,9 @@ local function layout(self)
     put(self, self.retake.label, "RETAKE", 0, 0, 13); local w1 = width_of(self, self.retake.label) + 40
     put(self, self.keep.label, self.saving and "SAVING…" or "KEEP IN ALBUM", 0, 0, 13); local w2 = width_of(self, self.keep.label) + 40
     local x = W / 2 - (w1 + 10 + w2) / 2
-    self.hits.retake = place_pill(self, self.retake, "Retake", x, by, 44)
-    self.hits.keep = place_pill(self, self.keep, self.saving and "Saving…" or "Keep in album", x + w1 + 10, by, 44)
+    local bh = self.phone and 63 or 44
+    self.hits.retake = place_pill(self, self.retake, "Retake", x, by, bh)
+    self.hits.keep = place_pill(self, self.keep, self.saving and "Saving…" or "Keep in album", x + w1 + 10, by, bh)
     if self.photo_error_text then put(self, self.photo_error, self.photo_error_text, W / 2, pp.y - 30, 13, nil, W - 48) end
   end
 
@@ -575,26 +581,28 @@ local function layout(self)
         -- .pond-album-confirm: two pills, centred 34 px above the card's foot.
         local function pill_at(ring, face, label, word, x)
           put(self, label, word, 0, 0, 12, o)
-          local w = width_of(self, label) + 24
-          local pr = { x = x, y = r.y + r.h - 34 - 32, w = w, h = 32 }
-          place_round(self, ring, pr, 16, o)
-          place_round(self, face, { x = pr.x + 2, y = pr.y + 2, w = pr.w - 4, h = pr.h - 4 }, 14, o)
-          put(self, label, word, pr.x + w / 2, pr.y + 16, 12, o)
+          local ph = self.phone and 44 or 32
+          local w = width_of(self, label) + (self.phone and 32 or 24)
+          local pr = { x = x, y = r.y + r.h - 34 - ph, w = w, h = ph }
+          place_round(self, ring, pr, ph / 2, o)
+          place_round(self, face, { x = pr.x + 2, y = pr.y + 2, w = pr.w - 4, h = pr.h - 4 }, ph / 2 - 2, o)
+          put(self, label, word, pr.x + w / 2, pr.y + ph / 2, self.phone and 13 or 12, o)
           return pr
         end
         put(self, c.yes_label, "DELETE", 0, 0, 12, o)
-        local yw = width_of(self, c.yes_label) + 24
+        local yw = width_of(self, c.yes_label) + (self.phone and 32 or 24)
         put(self, c.no_label, "KEEP", 0, 0, 12, o)
-        local nw = width_of(self, c.no_label) + 24
+        local nw = width_of(self, c.no_label) + (self.phone and 32 or 24)
         local x0 = r.x + r.w / 2 - (yw + 6 + nw) / 2
         hit.yes = pill_at(c.yes_ring, c.yes_face, c.yes_label, "DELETE", x0)
         hit.no = pill_at(c.no_ring, c.no_face, c.no_label, "KEEP", x0 + yw + 6)
       else
-        local d = { x = r.x + r.w - 20, y = r.y - 8, w = 28, h = 28 }
+        local ds = self.phone and 44 or 28
+        local d = { x = r.x + r.w - ds + 8, y = r.y - ds + 20, w = ds, h = ds }
         at(c.del_ring, d)
-        at(c.del_face, { x = d.x + 2, y = d.y + 2, w = 24, h = 24 })
-        at(c.del_a, { x = d.x + 9, y = d.y + 13.25, w = 10, h = 1.5 })
-        at(c.del_b, { x = d.x + 9, y = d.y + 13.25, w = 10, h = 1.5 })
+        at(c.del_face, { x = d.x + 2, y = d.y + 2, w = ds - 4, h = ds - 4 })
+        at(c.del_a, { x = d.x + ds / 2 - 8, y = d.y + ds / 2 - 0.75, w = 16, h = 1.5 })
+        at(c.del_b, { x = d.x + ds / 2 - 8, y = d.y + ds / 2 - 0.75, w = 16, h = 1.5 })
         hit.del = d
       end
       self.hits.cells = self.hits.cells or {}
@@ -622,7 +630,7 @@ end
 local function step_capture(self)
   self.capture_step = self.capture_step + 1
   if self.capture_step == 2 then
-    html5.run(("window.__tmCam.capture(%d)"):format(math.floor(P.polaroid(self.W, self.H).pic.w * 3)))
+    html5.run(("window.__tmCam.capture(%d)"):format(math.floor(P.polaroid(self.W, self.H, self.phone and 63 or 44).pic.w * 3)))
   elseif self.capture_step >= 3 then
     local got = html5.run("window.__tmCam.shot")
     if got == "" then return end
@@ -645,14 +653,29 @@ local function step_capture(self)
   end
 end
 
+-- One layout at a time: the gadget button and the viewfinder are corner controls (the web's tap boost);
+-- the album and the polaroid are panels (its panel boost). Both are 1 on a computer.
+local function set_base(self, S)
+  self.screen_base = S
+  self.hud_view = Screen.boosted(S, S.boost)
+  self.panel_view = Screen.boosted(S, S.panel_boost)
+  self.physical_view = Screen.boosted(S, 1 / (S.shrink or 1))
+  self.phone = S.mode == "phone_landscape"
+  self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+end
+local function use_view(self, S)
+  self.active_view = S
+  self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
+end
+
 function init(self)
   msg.post(".", "acquire_input_focus")
   self.room = msg.url(nil, "/pond", "pond")
   self.clock, self.gen = 0, 1
   self.thumbs, self.inbox = {}, {}
   local S = Screen.live()
-  self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
-  self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  set_base(self, S)
+  use_view(self, self.hud_view)
   math.randomseed(os.time() + math.floor(os.clock() * 1e6))
   -- Where this page's own API lives: album pictures are named on the API's host and are fetched from here.
   self.base = Site.base("tiny.api_base")
@@ -688,7 +711,11 @@ function update(self, dt)
   self.clock = self.clock + dt
   local S = Screen.live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
-  if sig ~= self.sig then self.sig, self.W, self.H, self.scale, self.ox, self.oy = sig, S.css_w, S.css_h, S.css, S.left, S.bottom end
+  if sig ~= self.sig then set_base(self, S) end
+  -- The polaroid is tall (it only fits at the panel boost); the album and the viewfinder are full-screen
+  -- overlays whose 44 px buttons should stay finger-sized, so they follow the tap boost.
+  local want = self.shot ~= nil and self.panel_view or (self.view == "album" and self.physical_view or self.hud_view)
+  if want ~= self.active_view then use_view(self, want) end
   local inbox = self.inbox
   self.inbox = {}
   for _, fn in ipairs(inbox) do fn() end

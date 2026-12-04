@@ -147,11 +147,12 @@ end
 
 -- The polaroid (museum.css .pond-keepsake-photo): a 4:3 picture min(78vw, 560) wide on 12 px of paper, its
 -- caption below and the two buttons under it, all centred in the screen.
-function M.polaroid(W, H)
+function M.polaroid(W, H, button_h)
+  button_h = button_h or 44
   local pw = math.min(0.78 * W, 560)
   local ph = pw * 3 / 4
   local paper = { w = pw + 24, h = 12 + ph + 8 + 26 + 4 + 6 }
-  local total = paper.h + 14 + 44
+  local total = paper.h + 14 + button_h
   paper.x, paper.y = (W - paper.w) / 2, (H - total) / 2
   local pic = { x = paper.x + 12, y = paper.y + 12, w = pw, h = ph }
   local by = paper.y + paper.h + 14

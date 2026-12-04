@@ -31,6 +31,7 @@ function fakeCore(overrides: Partial<Record<keyof Core, unknown>> = {}): Core {
     ensureQrToken: async () => 'qr-token',
     revokeQrToken: async () => {},
     hideGuestNote: async () => {},
+    listGuestNotes: async () => ({ notes: [], nextCursor: null }),
     setBugReportResolved: async () => {},
     placePainting: async () => ({ ok: true }),
     locationStates: async () => [],
@@ -72,6 +73,18 @@ test('sign-in accepts the hall owner and never returns the password hash', async
   assert.equal(result.token, 'new-token')
   assert.deepEqual(result.artist, OWNER)
   assert.equal('password_hash' in result.artist, false)
+})
+
+test('the Studio guest-board read keeps the web page’s 50-per-page cursor query', async () => {
+  let seen: { limit: number; cursor: string | null } | undefined
+  const service = make({
+    listGuestNotes: async (options: { limit: number; cursor: string | null }) => {
+      seen = options
+      return { notes: [], nextCursor: null }
+    },
+  })
+  await service.listGuestNotes({ cursor: 'cursor-1' })
+  assert.deepEqual(seen, { limit: 50, cursor: 'cursor-1' })
 })
 
 test('sign-in refuses a wrong password (401) and a non-owner artist (403)', async () => {

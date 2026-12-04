@@ -1,8 +1,9 @@
 // Hall motion parity, web against Defold at the three audit shapes (1920x1080, 375x667, 390x844):
-//   H2-15 a first viewer open fetches the tapped picture after the artist's wall. The web has the
-//         picture cached, so its title, stage, plaque, arrows and buttons paint with the picture;
-//         Defold must not reveal any of them (an empty frame hole) before the texture is in. The
-//         test-hooks probe order is: TM_VIEWER awaiting image -> TM_VIEWER image -> content ready.
+//   H2-15 a first viewer open shows the dialog on the wall answer and paints the tapped picture into
+//         its frame when the image arrives. Measured on the live web with the painting's response held
+//         800 ms: .wt-title/.wt-plaque are up while the image is still in flight (Walkthrough only gates
+//         .wt-artwork on the preloaded frame ornament). Defold must do the same: content shown, then
+//         TM_VIEWER image.
 //   H2-33 the web fades the Entrance out for ~0.4 s (its body's 0.45 s opacity) while the museum's
 //         route loads, then the hall's curtain takes over and opens over 1.15 s once the hall is
 //         ready. Defold loads the hall behind the landing and shows the curtain after the same fade;
@@ -12,11 +13,13 @@
 //         key on both sides and must not show the hint again.
 // Usage: node scripts/lab-hall-motion.mjs [hooks-bundle] [out-dir]   (ONLY=d1080,se,ph)
 import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import sharp from 'sharp'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
-const bundle = process.argv[2] ?? app + 'dist/html5-hooks/TinyMuseums'
+// verify-lib treats a non-absolute bundle as a name under its own audit directory.
+const bundle = resolve(process.argv[2] ?? app + 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? app + 'out/lab-hall-motion'
 mkdirSync(out, { recursive: true })
 process.env.OUT = out
@@ -106,35 +109,56 @@ for (const vp of SIZES) {
   const def = SIDES.defold = await open(browser, 'defold', vp, { bundle, settle: 14000 })
   const stage = { web: await stageRect(web), defold: await stageRect(def) }
 
-  // --- H2-15: the viewer's chrome and its picture appear together ---------------------------------
+  // --- H2-15: the wall answer shows the dialog; the picture fills its frame when it arrives ----------
   await web.goto(PAINTING.x)
   await def.goto(PAINTING.x)
   const webMark = web.lines.length, defMark = def.lines.length
-  const openWebViewer = async () => {
-    await web.tapWorld(PAINTING.x, PAINTING.y)
-    return waitFor(async () => Boolean(await webRect(web.page, '.wt-frame')), 5000)
-  }
+  // Measure the live web with the painting's response held 800 ms, so the order is visible even on a
+  // fast local server: title/plaque/frame are up while the image is still in flight.
+  const DERIV = /\/api\/media\/artists\/.*\/derivatives\//
+  const webPaint = { title: null, reqs: [], fins: [] }
+  let webT0 = Date.now()
+  const onPaintReq = (r) => { if (DERIV.test(r.url())) webPaint.reqs.push({ url: r.url(), t: Date.now() - webT0 }) }
+  const onPaintFin = (r) => { if (DERIV.test(r.url())) webPaint.fins.push({ url: r.url(), t: Date.now() - webT0 }) }
+  web.page.on('request', onPaintReq)
+  web.page.on('requestfinished', onPaintFin)
+  await web.page.route('**/api/media/artists/**/derivatives/**', async (route) => { await sleep(800); route.continue() })
+  webT0 = Date.now()
   await web.tapWorld(PAINTING.x, PAINTING.y)
+  const webTitle = await waitFor(() => web.page.evaluate(() => Boolean(document.querySelector('.wt-title'))), 6000)
+  if (webTitle) webPaint.title = Date.now() - webT0
+  // The neighbours are prefetched at the same time; compare the one the dialog actually draws.
+  const webArt = await web.page.evaluate(() => {
+    const e = document.querySelector('.wt-artwork')
+    return e ? (getComputedStyle(e).backgroundImage.match(/url\(["']?(.*?)["']?\)/)?.[1] ?? null) : null
+  })
+  const webImageDone = await waitFor(() => webPaint.fins.some((x) => x.url === webArt), 8000)
+  const webReq = webPaint.reqs.find((x) => x.url === webArt)
+  const webFin = webPaint.fins.find((x) => x.url === webArt)
+  await web.page.unroute('**/api/media/artists/**/derivatives/**')
+  web.page.off('request', onPaintReq)
+  web.page.off('requestfinished', onPaintFin)
+  check(webTitle && webImageDone && webFin && webPaint.title < webFin.t,
+    `${vp} H2-15 the web shows the dialog while its painting is still loading`,
+    `web title ${webPaint.title}ms, painting request ${webReq?.t}ms, picture ${webFin?.t}ms`)
+
   await def.tapWorld(PAINTING.x, PAINTING.y)
-  let opened = await waitFor(() => has(def, /^TM_VIEWER show /, defMark), 10000)
+  let opened = await waitFor(() => has(def, /^TM_VIEWER content shown/, defMark), 10000)
   if (!opened) {
     // The Defold camera settles a frame after the hook; a tap measured on the old camera can miss.
     await def.goto(PAINTING.x)
     await def.tapWorld(PAINTING.x, PAINTING.y)
-    opened = await waitFor(() => has(def, /^TM_VIEWER show /, defMark), 10000)
+    opened = await waitFor(() => has(def, /^TM_VIEWER content shown/, defMark), 10000)
   }
-  check(opened, `${vp} H2-15 Defold opens the painting viewer`)
-  const awaiting = opened && await waitFor(() => has(def, /^TM_VIEWER awaiting image/, defMark), 8000)
-  check(Boolean(awaiting), `${vp} H2-15 the picture is fetched before the dialog content is shown`)
-  const ready = opened && await waitFor(() => has(def, /^TM_VIEWER content ready/, defMark), 10000)
-  check(Boolean(ready), `${vp} H2-15 the dialog content is revealed once the picture is ready`)
+  check(opened, `${vp} H2-15 Defold opens the painting viewer on the wall answer`)
+  const picture = opened && await waitFor(() => has(def, /^TM_VIEWER image \S+ \d+x\d+ \d+ms/, defMark), 10000)
+  check(Boolean(picture), `${vp} H2-15 the picture arrives into the already-shown frame`)
   {
     const seq = text(def, defMark)
-    const a = seq.findIndex((l) => /^TM_VIEWER awaiting image/.test(l))
-    const i = seq.findIndex((l) => /^TM_VIEWER image /.test(l))
-    const c = seq.findIndex((l) => /^TM_VIEWER content ready/.test(l))
-    check(a >= 0 && i > a && c > i, `${vp} H2-15 no content before the picture (awaiting ${a}, image ${i}, content ${c})`,
-      seq.filter((l) => /^TM_VIEWER (awaiting|image |content)/.test(l)).join(' | '))
+    const c = seq.findIndex((l) => /^TM_VIEWER content shown/.test(l))
+    const i = seq.findIndex((l) => /^TM_VIEWER image \S+ \d+x\d+ \d+ms/.test(l))
+    check(c >= 0 && i > c, `${vp} H2-15 content before the picture, as the web's (content ${c}, image ${i})`,
+      seq.filter((l) => /^TM_VIEWER (content shown|image source|image \S+ \d+x\d+)/.test(l)).join(' | '))
   }
   // The web's own dialog paints the title, plaque and framed picture; compare the final state.
   // A tap that lands a hair off the canvas painting is retried once from a step to the side.

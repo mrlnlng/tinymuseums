@@ -344,7 +344,7 @@ async function timingChecks(browser, vp) {
     const from = D.lines.length
     const t0 = Date.now()
     await D.tapWorld(PAINTING.x, PAINTING.y)
-    if (check(await waitSince(D, from, /^TM_VIEWER show /, 10000), `${vp} j: the wall answer opens the viewer`)) defContent = lineAt(D, from, /^TM_VIEWER show /) - t0
+    if (check(await waitSince(D, from, /^TM_VIEWER content shown/, 10000), `${vp} j: the wall answer draws the dialog`)) defContent = lineAt(D, from, /^TM_VIEWER content shown/) - t0
     source = lastSince(D, from, /^TM_VIEWER image source (\S+)/)?.[1] ?? null
     if (await waitSince(D, from, /^TM_VIEWER image \S+ \d+x\d+ \d+ms/, 8000)) defImage = lineAt(D, from, /^TM_VIEWER image \S+ \d+x\d+ \d+ms/) - t0
     // H2-39: the next piece's picture is decoded before its slide, with no fixed prefetch delay.
@@ -362,24 +362,39 @@ async function timingChecks(browser, vp) {
   try {
     await W.page.bringToFront()
     await W.goto(PAINTING.x)
-    const t0 = Date.now()
+    // Hold the painting's response so the order is visible on a fast local server: the web's dialog
+    // content comes from the wall answer; the image fills .wt-artwork later.
+    const DERIV = /\/api\/media\/artists\/.*\/derivatives\//
+    const reqs = [], fins = []
+    let t0 = Date.now()
+    const onReq = (r) => { if (DERIV.test(r.url())) reqs.push({ url: r.url(), t: Date.now() - t0 }) }
+    const onFin = (r) => { if (DERIV.test(r.url())) fins.push({ url: r.url(), t: Date.now() - t0 }) }
+    W.page.on('request', onReq)
+    W.page.on('requestfinished', onFin)
+    await W.page.route('**/api/media/artists/**/derivatives/**', async (route) => { await sleep(800); route.continue() })
+    t0 = Date.now()
     await W.tapWorld(PAINTING.x, PAINTING.y)
     await W.page.waitForSelector('.wt-title', { timeout: 10000 })
     webContent = Date.now() - t0
-    await W.page.waitForFunction(() => {
-      const el = document.querySelector('.wt-artwork')
-      const u = el && getComputedStyle(el).backgroundImage.match(/url\(["']?(.*?)["']?\)/)?.[1]
-      if (!u) return false
-      const im = (window.__tmLabArt = window.__tmLabArt || new Image())
-      if (im.src !== u) im.src = u
-      return im.complete && im.naturalWidth > 0
-    }, { timeout: 10000 })
-    webImage = Date.now() - t0
+    // The neighbours are prefetched too; measure the URL the dialog draws.
+    const art = await W.page.evaluate(() => {
+      const e = document.querySelector('.wt-artwork')
+      return e ? (getComputedStyle(e).backgroundImage.match(/url\(["']?(.*?)["']?\)/)?.[1] ?? null) : null
+    })
+    const end = Date.now() + 10000
+    while (Date.now() < end && !fins.some((x) => x.url === art)) await sleep(20)
+    webImage = fins.find((x) => x.url === art)?.t ?? null
+    await W.page.unroute('**/api/media/artists/**/derivatives/**')
+    W.page.off('request', onReq)
+    W.page.off('requestfinished', onFin)
   } finally { await W.ctx.close() }
   if (check(defContent !== null && webContent !== null, `${vp} j: both sides reach the viewer`, `defold ${defContent}ms, web ${webContent}ms`))
     check(defContent <= 1500 && defContent <= webContent + 400, `${vp} j: Defold leaves "Fetching" in the web's time (H2-32)`, `defold ${defContent}ms, web ${webContent}ms`)
-  if (check(defImage !== null && webImage !== null, `${vp} j: both sides show the painting`, `defold ${defImage}ms, web ${webImage}ms`))
+  if (check(defImage !== null && webImage !== null, `${vp} j: both sides show the painting`, `defold ${defImage}ms, web ${webImage}ms`)) {
+    check(webContent < webImage, `${vp} j: the web shows title/plaque before its painting (H2-15)`, `content ${webContent}ms, picture ${webImage}ms`)
+    check(defContent < defImage, `${vp} j: Defold shows the dialog before its painting, as the web (H2-15)`, `content ${defContent}ms, picture ${defImage}ms`)
     check(defImage <= 2500 && defImage <= webImage + 600, `${vp} j: Defold shows the painting in the web's time (H2-32)`, `defold ${defImage}ms, web ${webImage}ms`)
+  }
 }
 
 // ---- k: H2-32 se, the guest stamp toast's CSS box ----

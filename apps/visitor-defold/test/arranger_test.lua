@@ -13,6 +13,16 @@ test("arranger: the order comes from the draft, else the published hall, by x th
   eq(table.concat(A.current_order({ { id = "b", kind = "painting", ref = "B", x = 0 }, { id = "a", kind = "painting", ref = "A", x = 0 } }, {}), ","), "A,B")
 end)
 
+test("arranger: a saved empty draft wins over the published hall, and a fresh hall starts from the floor order", function()
+  -- draftVersion > 0 means a draft exists even when every painting was taken down.
+  eq(#A.current_order({}, { { id = "z", kind = "painting", ref = "pub", x = 0 } }, 3), 0)
+  eq(table.concat(A.current_order({}, { { id = "z", kind = "painting", ref = "pub", x = 0 } }, 0), ","), "pub")
+  eq(table.concat(A.starting_order({ { id = "one" }, { id = "two" }, { title = "no id" } }), ","), "one,two")
+  -- A painting already in a fixed frame hangs there, not in the fresh hall's row.
+  eq(table.concat(A.starting_order({ { id = "one" }, { id = "two" } }, { two = true }), ","), "one")
+  eq(#A.starting_order(nil), 0)
+end)
+
 test("arranger: placements every 10 along the wall, ids from the piece", function()
   local p = A.placements({ "a1b2c3d4-0001-4000-8000-000000000001", "x" })
   eq(p[1].id, "p-a1b2c3d40001"); eq(p[1].x, 0); eq(p[2].x, 10); eq(p[2].zone, "wall")

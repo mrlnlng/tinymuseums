@@ -4,16 +4,10 @@ import Link from 'next/link'
 import { useState, useTransition, type DragEvent } from 'react'
 import type { LocationState } from '@tiny/core'
 import { nudgeInRowAction, placePaintingAction } from '@/features/studio/actions'
+import { storageHint, type HangWork } from '@/features/studio/hang-service'
 import Frame, { AtelierFrame } from './Frame'
 
-export interface HangWork {
-  id: string
-  title: string
-  imageUrl: string | null
-  aspect: number | null
-  /** Where it hangs now, if somewhere other than this room. */
-  elsewhere: string | null
-}
+export type { HangWork }
 
 const form = (entries: Record<string, string>) => {
   const data = new FormData()
@@ -67,7 +61,6 @@ export default function HangBoard({ state, works, tray }: { state: LocationState
   const inRow = selected ? state.row.indexOf(selected) : -1
   const inSpot = state.spots.find((spot) => spot.pieceId === selected)
   const fromTray = tray.some((work) => work.id === selected)
-  const emptySpot = state.spots.find((spot) => !spot.pieceId)
 
   return (
     <div className="st-hang" aria-busy={pending}>
@@ -154,7 +147,7 @@ export default function HangBoard({ state, works, tray }: { state: LocationState
         <section className="st-card">
           <h2>In storage</h2>
           <p className="st-small st-muted" style={{ margin: '2px 0 0' }}>
-            {state.kind === 'row' ? 'Drag one onto the wall, or click it and hang it.' : emptySpot ? 'Drag one onto a frame, or click it and choose a frame.' : 'Drag one onto a frame to swap it in.'}
+            {storageHint(state)}
           </p>
           <div className="st-tray">
             {tray.map((work) => (

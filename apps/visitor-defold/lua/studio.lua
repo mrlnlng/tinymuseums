@@ -6,6 +6,7 @@ local M = {}
 local Paintings = require "lua.studio_paintings"
 local Guestboard = require "lua.studio_guestboard"
 local Bugs = require "lua.studio_bugs"
+local Hang = require "lua.studio_hang"
 
 -- The QR codes tab of Paintings (SA-08), kept in its own module.
 local Codes = require "lua.studio_codes"
@@ -196,7 +197,7 @@ local function nav_layout(view, W, H, measure)
   text_op(ops, wide and 24 or 16, label_y, wide and "Tiny Museum\nStudio" or "Tiny Museum Studio", "title", wide and 24 or 20, M.C.hall_ink, "nw")
   local signed_in = view.view == "overview" or view.view == "soon" or view.view == "codes"
     or view.view == "guestboard" or view.view == "visits" or view.view == "analytics"
-    or view.view == "paintings" or view.view == "bugs"
+    or view.view == "paintings" or view.view == "bugs" or view.view == "hang"
   if wide and not signed_in then
     -- The web's signed-out Studio shows only the brand and a way back; there are no sections to open.
     button(measure, ops, hits, 18, 104, 204, 40, "Back to the hall", "quiet", "close", nil, true)
@@ -521,6 +522,7 @@ function M.layout(view, W, H, measure)
   if view.view == "overview" then body = overview_layout(view, W, H, measure, content_clip)
   elseif view.view == "codes" then body = Codes.layout(view, W, H, measure, content_clip, M.C)
   elseif view.view == "paintings" then body = Paintings.layout(view, W, H, measure, content_clip)
+  elseif view.view == "hang" then body = Hang.layout(view, W, H, measure, content_clip)
   elseif view.view == "guestboard" then body = Guestboard.layout(view, W, H, measure, content_clip, M)
   elseif view.view == "signin" then body = signin_layout(view, W, H, measure, content_clip)
   elseif view.view == "forbidden" then body = forbidden_layout(view, W, H, measure, content_clip)

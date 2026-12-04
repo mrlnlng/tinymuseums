@@ -5,9 +5,14 @@
 -- boxes at 390x844 (test/arranger_test.lua). No Defold calls.
 local M = {}
 
--- logic.ts paintingOrder / currentHallOrder: the paintings by x (then id), from the draft if it has any.
-function M.current_order(draft, published)
-  local source = (type(draft) == "table" and #draft > 0) and draft or (type(published) == "table" and published or {})
+-- logic.ts paintingOrder / currentHallOrder: the paintings by x (then id). The working copy is
+-- the draft once one was saved (draftVersion > 0), even when that draft is empty: taking every
+-- painting down must not fall back to the published hall. Without a version, an empty draft means
+-- "never saved", as the older callers assumed.
+function M.current_order(draft, published, draftVersion)
+  local version = tonumber(draftVersion)
+  local use_draft = version ~= nil and version > 0 or version == nil and type(draft) == "table" and #draft > 0
+  local source = use_draft and (type(draft) == "table" and draft or {}) or (type(published) == "table" and published or {})
   local list = {}
   for _, p in ipairs(source) do if p.kind == "painting" then list[#list + 1] = p end end
   table.sort(list, function(a, b)
@@ -16,6 +21,21 @@ function M.current_order(draft, published)
   end)
   local order = {}
   for i, p in ipairs(list) do order[i] = p.ref end
+  return order
+end
+
+-- core locations.ts startingRow: a hall that was never arranged (no saved draft, nothing
+-- published) shows the studio floor's order, not an empty hall. /api/rooms/paintings already
+-- returns the artist's flattened paintings in that order, so the first save adds to the hall
+-- instead of leaving only the painting just placed. `framed` is the set of piece ids a fixed frame
+-- already holds: those hang elsewhere, not here (the web's startingRow excludes them too).
+function M.starting_order(paintings, framed)
+  local order = {}
+  for _, p in ipairs(type(paintings) == "table" and paintings or {}) do
+    if type(p) == "table" and type(p.id) == "string" and not (framed and framed[p.id]) then
+      order[#order + 1] = p.id
+    end
+  end
   return order
 end
 

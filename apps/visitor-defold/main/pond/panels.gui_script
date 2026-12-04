@@ -56,11 +56,48 @@ end
 
 -- Fetches -------------------------------------------------------------------------------------------------
 
+-- /api/pond/special answers the same fish all UTC day with cache-control max-age<=300, so the web's browser
+-- serves a repeat open from its HTTP cache. The game's http.request has no cache: the rules board used to
+-- start this request only when the panel opened, and drew no "Today:" fish until it came back (a second or
+-- more on a real network). Fetch it once when the room starts and keep it for the web's cache lifetime, so
+-- opening the sign shows the fish on the first frame (P2-QA fishing 1).
+local SPECIAL_TTL = 300
+local function special_fresh(self)
+  return self.special_cache ~= nil and self.special_at ~= nil and now() - self.special_at < SPECIAL_TTL
+end
+
 local function load_special(self)
+  if self.special_pending then return end
+  -- The member's /api/me answer calls net:set_member again, which drops requests still in flight; a lost
+  -- answer must not leave special_pending true forever.
+  self.special_pending, self.special_pending_at, self.special_try = true, now(), now()
+  self.special_member = PondNet.member
+  probe("TM_PANEL special fetch")
   PondNet.request({ path = "api/pond/special", done = later(self, function(r)
+    self.special_pending = false
     local body = PondNet.decode(r.body)
-    if r.outcome == "ok" and type(body) == "table" and type(body.species) == "string" then self.m.special = body; dirty(self) end
+    if r.outcome == "ok" and type(body) == "table" and type(body.species) == "string" then
+      self.special_cache, self.special_at = body, now()
+      probe(("TM_PANEL special ready %s %s %s"):format(tostring(body.day or "-"), body.species, body.variant))
+      if self.open and self.m then self.m.special = body; dirty(self) end
+    else
+      probe("TM_PANEL special failed " .. tostring(r.status or 0))
+    end
   end) })
+end
+
+-- The fish already known (fresh cache), or start the one fetch. Not fresh and not pending: ask again.
+local function ensure_special(self, want)
+  -- The member's /api/me set_member drops requests still in flight; retry at once for the new member.
+  if self.special_pending and PondNet.member ~= self.special_member then self.special_pending, self.special_try = false, 0 end
+  if self.special_pending and now() - (self.special_pending_at or 0) > 10 then self.special_pending = false end
+  if special_fresh(self) then
+    if want and self.m then self.m.special = self.special_cache; dirty(self) end
+    if want then probe(("TM_PANEL special hit %s %s %s"):format(tostring(self.special_cache.day or "-"), self.special_cache.species, self.special_cache.variant)) end
+    return
+  end
+  if PondNet.ready and not self.special_pending and now() - (self.special_try or -math.huge) >= 5 then load_special(self) end
+  if want and self.m and self.special_cache then self.m.special = self.special_cache end
 end
 
 local function load_bounties(self)
@@ -281,7 +318,7 @@ local function open(self, kind)
   -- The web's blurred scrim takes the whole window, so the museum's own HUD goes under it.
   msg.post(HUD, "cover", { on = true })
   play("open")
-  load_special(self)
+  ensure_special(self, true)
   enter_kind(self, kind == "bounties" and "rules" or kind)
 end
 
@@ -351,6 +388,7 @@ function init(self)
   -- panels.gui paints in the gui_front pass (crisp over the blurred chrome); its words need that material.
   self.cv.text_material = "front_text"
   self.gen, self.inbox, self.scroll, self.clock = 0, {}, 0, 0
+  self.special_cache, self.special_at, self.special_pending, self.special_pending_at, self.special_try, self.special_member = nil, nil, false, nil, nil, nil
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
 end
 
@@ -397,6 +435,12 @@ function update(self, dt)
   -- a native vertical scroller: deltaY moves the content that far, clamped below, with no easing, and a
   -- sideways deltaX does not scroll it (R6-7).
   local wheel = Wheel.read_y()
+  -- Fetch today's fish while the room is still loading (through the curtain), not when the sign is tapped.
+  -- PondNet.ready is set after /api/me (and a member's set_member) so the prefetch cannot be dropped by
+  -- the sign-in reset. The pending timeout above retries a request the net dropped anyway.
+  if self.special_pending and PondNet.member ~= self.special_member then self.special_pending, self.special_try = false, 0 end
+  if self.special_pending and now() - (self.special_pending_at or 0) > 10 then self.special_pending = false end
+  if PondNet.ready and not self.special_cache and not self.special_pending and now() - (self.special_try or -math.huge) >= 5 then load_special(self) end
   if not self.open then return end
   local S = Screen.live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)

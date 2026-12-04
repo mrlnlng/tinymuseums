@@ -20,7 +20,7 @@ images {
   image: "/assets/pond/bait-shop.png"
 }
 images {
-  image: "/assets/pond/forest-journal-signed.png"
+  image: "/assets/pond/forest-journal-stump.png"
 }
 images {
   image: "/assets/pond/bridge.png"

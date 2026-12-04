@@ -86,7 +86,11 @@ await browser.close()
 const ids = []
 // The tufts stand at most 0.8 units tall (~260 px on a 3x phone): 256 px keeps the atlas one 2048 page.
 const WIDTH = { 'amb-petal': 64, 'amb-star': 96, 'amb-wing': 128, 'amb-ring': 256, 'amb-fish': 256, 'amb-koi': 256 }
+// The flower tufts are hand-edited to remove the painted blooms; their owner-drawn blooms are separate sprites
+// (flower-pink/blue/lilac), so leave these four PNGs as they are and add the blooms to the page.
+const OWNER_BLOOMS = new Set(['amb-tuft-2', 'amb-tuft-3', 'amb-tuft-4', 'amb-tuft-6'])
 for (const [id, data] of Object.entries(baked)) {
+  if (OWNER_BLOOMS.has(id)) { ids.push(id); continue }
   let img = sharp(Buffer.from(data.split(',')[1], 'base64'))
   const width = id.startsWith('amb-tuft') ? 256 : WIDTH[id]
   if (width) img = img.resize({ width })
@@ -94,6 +98,7 @@ for (const [id, data] of Object.entries(baked)) {
   console.log(`${id}.png ${info.width}x${info.height}`)
   ids.push(id)
 }
+ids.push('flower-pink', 'flower-blue', 'flower-lilac')
 // The cattail clump is painted art (art.ts loadTexture 'pond/cattail'), at the @2x tier.
 const cattailArt = manifest.images['pond/cattail']
 const cattail = await sharp(join(web, 'public/immutable', (cattailArt.x3 ?? cattailArt.x2).src)).png().toFile(join(out, 'amb-cattail.png'))

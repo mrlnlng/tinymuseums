@@ -9,10 +9,10 @@
 //   - as a member who has found the camera: the gadget button, the viewfinder, a shot of the room, keeping it
 //     (POST /api/pond/photos, image/jpeg; the fixture loses the first answer, so the retry must carry the
 //     same Idempotency-Key and get the photo already saved), and the album listing it with its picture.
-//   - the room's interface (P2b): the loading curtain, the error page, the pearl purse, the big-catch ticker,
+//   - the room's interface (P2b): the loading curtain, the error page, the stamp purse, the big-catch ticker,
 //     the bounty mark, and every prop panel against scripts/pond-fixture.mjs (the web shots' answers):
 //     the rules sign, the noticeboard (claiming a bounty), the records, the journal and Marlow's shop (bait,
-//     the net, the pearl exchange refreshing the wallet, the odds), as a member and as a guest; screenshots
+//     the net and the odds), as a member and as a guest; screenshots
 //     beside tools/pond-room-web-shots.mjs's in out/p2b/defold.
 // Usage: node scripts/pond-lab.mjs [bundle-dir] [out-dir]
 import { createServer } from 'node:http'
@@ -34,15 +34,15 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 let member = null
 const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 // The fixture pond: one member, one ticket at a time.
-const pondState = () => ({ pearls: 40 + kept * 3, bait: { worm: 0 }, streak: 0, chain: { level: 0, pot: 0 }, lucky: 0, pity: 0, wageredToday: 0,
+const pondState = () => ({ stamps: 40 + kept, bait: { worm: 0 }, streak: 0, chain: { level: 0, pot: 0 }, lucky: 0, pity: 0, wageredToday: 0,
   moon: 'other', ownsNet: false, odds: { tiers: {}, payouts: {} } })
 let kept = 0, ticket = null, castAt = 0
 const pondCalls = []
 const photos = [], photoPosts = []
 let hasCamera = false, hasIpod = false
 // The P2b pass answers from the web shots' fixture.
-let fix = null, walletCalls = 0, walletAfterExchange = 0
-const newFix = () => ({ state: FIX.state(), bounties: FIX.bounties(), wallet: 5, remaining: 20, recent: true })
+let fix = null, walletCalls = 0
+const newFix = () => ({ state: FIX.state(), bounties: FIX.bounties(), wallet: 5, recent: true })
 async function fixPond(req, res, path, query, body) {
   const f = fix
   if (path === '/api/pond/special') return json(res, 200, FIX.special)
@@ -61,25 +61,17 @@ async function fixPond(req, res, path, query, body) {
   }
   if (path === '/api/pond/dex') return json(res, 200, FIX.dex)
   if (path === '/api/pond/bait') {
-    const price = { shrimp: 20, berry: 20, cupcake: 40 }[body?.bait], pack = body?.bait === 'cupcake' ? 3 : 5
+    const price = { shrimp: 2, berry: 2, cupcake: 4 }[body?.bait], pack = body?.bait === 'cupcake' ? 3 : 5
     if (!price) return json(res, 400, { error: 'invalid' })
-    if (f.state.pearls < price) return json(res, 402, { error: 'insufficient' })
-    f.state = { ...f.state, pearls: f.state.pearls - price, bait: { ...f.state.bait, [body.bait]: (f.state.bait[body.bait] ?? 0) + pack } }
+    if (f.state.stamps < price) return json(res, 402, { error: 'insufficient' })
+    f.state = { ...f.state, stamps: f.state.stamps - price, bait: { ...f.state.bait, [body.bait]: (f.state.bait[body.bait] ?? 0) + pack } }
     return json(res, 200, { state: f.state })
   }
   if (path === '/api/pond/net') {
     if (f.state.ownsNet) return json(res, 409, { error: 'owned' })
-    if (f.state.pearls < 100) return json(res, 402, { error: 'insufficient' })
-    f.state = { ...f.state, pearls: f.state.pearls - 100, ownsNet: true }
+    if (f.state.stamps < 10) return json(res, 402, { error: 'insufficient' })
+    f.state = { ...f.state, stamps: f.state.stamps - 10, ownsNet: true }
     return json(res, 200, { state: f.state })
-  }
-  if (path === '/api/pond/exchange') {
-    const pearls = Number(body?.pearls)
-    if (!Number.isInteger(pearls) || pearls < 10 || pearls % 10 || pearls > f.state.pearls) return json(res, 400, { error: 'invalid' })
-    const granted = Math.min(pearls / 10, f.remaining)
-    f.remaining -= granted; f.wallet += granted
-    f.state = { ...f.state, pearls: f.state.pearls - granted * 10 }
-    return json(res, 200, { state: f.state, balance: f.wallet, granted, capped: f.remaining === 0 })
   }
   return json(res, 404, { error: 'not_found' })
 }
@@ -122,7 +114,7 @@ async function pond(req, res, path) {
     ticket = null
     if (!body.landed) return json(res, 200, { lost: true, state: pondState() })
     kept++
-    return json(res, 200, { catch: { id: `c-${kept}`, species: 'crab', tier: 'uncommon', variant: 'shiny', sizeCm: 9.4, trophy: false, pearls: 7,
+    return json(res, 200, { catch: { id: `c-${kept}`, species: 'crab', tier: 'uncommon', variant: 'shiny', sizeCm: 9.4, trophy: false, stamps: 1,
       breakdown: { base: 6, size: 1.1, variant: 1, streak: 1 }, isNewSpecies: true, isNewVariant: true, personalBest: true },
       treasure: null, wagerWon: null, chainPaid: null, trophyCollected: false, state: pondState() })
   }
@@ -140,7 +132,7 @@ const server = createServer(async (req, res) => {
   if (path === '/api/hall') return res.writeHead(200, { 'content-type': 'application/json' }).end(hallPage(req.url))
   if (path === '/api/me') return json(res, 200, { member: member ? { id: member } : null })
   if (path === '/api/events') return res.writeHead(204).end()
-  if (path === '/api/wallet') { walletCalls++; if (fix?.wallet > 5) walletAfterExchange++ }
+  if (path === '/api/wallet') walletCalls++
   if (path === '/api/wallet') return member ? json(res, 200, { balance: fix ? fix.wallet : 5, items: [...(hasCamera ? ['keepsake:camera'] : []), ...(hasIpod ? ['keepsake:mp3-player'] : [])], bait: {}, today: {} }) : json(res, 401, { error: 'signed_out' })
   const media = path.match(/^\/api\/media\/(p-\d+)$/)
   if (media) {
@@ -524,7 +516,7 @@ check(await waitLine('TM_PANEL show rules', 20000), 'p2b: the noticeboard prop o
 await page.waitForTimeout(900)
 await pshot('member-rules')
 check(await panel('notice', 'TM_PANEL bounties ready', 'member-bounties'), 'p2b: the rules lead to today\'s bounties')
-check(await panel('claim b-catch', 'TM_PANEL claimed b-catch 245', 'member-claimed'), 'p2b: claiming pays the reward (POST /api/pond/bounties/claim)')
+check(await panel('claim b-catch', 'TM_PANEL claimed b-catch 233', 'member-claimed'), 'p2b: claiming pays the reward (POST /api/pond/bounties/claim)')
 check(await panel('tab leaderboard', 'TM_PANEL board biggest/week ready', 'member-leaderboard'), 'p2b: the pond records tab')
 check(await panel('board rarest', 'TM_PANEL board rarest/week ready', 'member-rarest'), 'p2b: the rarest board')
 lines.length = 0
@@ -556,15 +548,8 @@ await hook('__tmPond', 'panel fishmonger')
 check(await waitLine('TM_PANEL show fishmonger', 20000), 'p2b: Marlow\'s shop opens')
 await page.waitForTimeout(900)
 await pshot('member-shop')
-check(await panel('bait shrimp', 'TM_PANEL bought shrimp 225', 'member-bought'), 'p2b: a shrimp pack (POST /api/pond/bait)')
+check(await panel('bait shrimp', 'TM_PANEL bought shrimp 231', 'member-bought'), 'p2b: a shrimp pack (POST /api/pond/bait)')
 check(await panel('net', 'TM_PANEL net bought'), 'p2b: the net (POST /api/pond/net)')
-await panel('shop_tab exchange', null, 'member-exchange')
-await panel('plus', null)
-lines.length = 0
-check(await panel('exchange', 'TM_PANEL exchanged 2 7', 'member-exchanged'), 'p2b: 20 pearls for 2 stamps (POST /api/pond/exchange)')
-const walletBefore = walletCalls
-await page.waitForTimeout(1500)
-check(walletCalls > walletBefore || walletAfterExchange > 0, `p2b: the exchange refreshes the museum wallet (GET /api/wallet x${walletAfterExchange})`)
 await panel('shop_tab odds', null, 'member-odds')
 lines.length = 0
 await hook('__tmPanel', 'close')

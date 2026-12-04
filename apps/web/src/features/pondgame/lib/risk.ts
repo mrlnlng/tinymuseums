@@ -5,10 +5,10 @@ import { TIER_LABEL, streakMultiplier, type FishTier } from './tables.ts'
  * the live-bait chip and the call-your-shot picker. No React, no DOM.
  */
 
-export const WAGER_MIN = 5
-export const WAGER_MAX = 100
-export const WAGER_STEP = 5
-export const WAGER_DAILY_CAP = 200
+export const WAGER_MIN = 1
+export const WAGER_MAX = 10
+export const WAGER_STEP = 1
+export const WAGER_DAILY_CAP = 20
 
 export interface WagerLimits {
   /** The daily allowance still unspent. */
@@ -17,18 +17,18 @@ export interface WagerLimits {
   maxStake: number
 }
 
-export function wagerLimits(pearls: number, wageredToday: number): WagerLimits {
+export function wagerLimits(stamps: number, wageredToday: number): WagerLimits {
   const spent = Number.isFinite(wageredToday) ? Math.max(0, Math.floor(wageredToday)) : 0
   const leftToday = Math.max(0, WAGER_DAILY_CAP - spent)
-  const purse = Number.isFinite(pearls) ? Math.max(0, Math.floor(pearls)) : 0
+  const purse = Number.isFinite(stamps) ? Math.max(0, Math.floor(stamps)) : 0
   const affordable = Math.min(purse, WAGER_MAX, leftToday)
   const maxStake = affordable < WAGER_MIN ? 0 : Math.floor(affordable / WAGER_STEP) * WAGER_STEP
   return { leftToday, maxStake }
 }
 
-/** Snap a stake to the 5-pearl grid and keep it inside the purse and daily cap. */
-export function clampWagerStake(stake: number, pearls: number, wageredToday: number): number {
-  const { maxStake } = wagerLimits(pearls, wageredToday)
+/** Snap a stake to the 1-stamp grid and keep it inside the purse and daily cap. */
+export function clampWagerStake(stake: number, stamps: number, wageredToday: number): number {
+  const { maxStake } = wagerLimits(stamps, wageredToday)
   if (maxStake < WAGER_MIN) return 0
   const stepped = Math.round((Number.isFinite(stake) ? stake : WAGER_MIN) / WAGER_STEP) * WAGER_STEP
   return Math.max(WAGER_MIN, Math.min(maxStake, stepped))
@@ -38,12 +38,12 @@ export function clampWagerStake(stake: number, pearls: number, wageredToday: num
 export function stepWagerStake(
   stake: number,
   direction: number,
-  pearls: number,
+  stamps: number,
   wageredToday: number,
 ): number {
-  const { maxStake } = wagerLimits(pearls, wageredToday)
+  const { maxStake } = wagerLimits(stamps, wageredToday)
   if (maxStake < WAGER_MIN) return 0
-  const current = clampWagerStake(stake, pearls, wageredToday)
+  const current = clampWagerStake(stake, stamps, wageredToday)
   const next = current + (direction < 0 ? -WAGER_STEP : WAGER_STEP)
   return Math.max(WAGER_MIN, Math.min(maxStake, next))
 }
@@ -84,7 +84,7 @@ export function wagerRows(odds: WagerOdds | null | undefined): WagerRow[] {
 }
 
 export function wagerChipLabel(tier: FishTier, payout: number, stake: number): string {
-  return `🎯 ${TIER_LABEL[tier]} ${formatPayout(payout)} · ${stake} pearls`
+  return `🎯 ${TIER_LABEL[tier]} ${formatPayout(payout)} · ${stake} ${stake === 1 ? 'stamp' : 'stamps'}`
 }
 
 export function formatMultiplier(multiplier: number): string {
@@ -123,18 +123,18 @@ export interface ChainOffer {
 }
 
 /** The honest line under "Use as live bait". */
-export function chainOffer(level: number, pot: number, catchPearls: number): ChainOffer {
+export function chainOffer(level: number, pot: number, catchStamps: number): ChainOffer {
   const nextLevel = Math.min(2, Math.max(1, level + 1))
   const rareOdds = nextLevel >= 2 ? '×3' : '×2'
   const payout = nextLevel >= 2 ? '×2' : '×1.5'
-  const totalPot = Math.max(0, pot) + Math.max(0, catchPearls)
-  const pearlLabel = totalPot === 1 ? '1 pearl' : `${totalPot} pearls`
+  const totalPot = Math.max(0, pot) + Math.max(0, catchStamps)
+  const stampLabel = totalPot === 1 ? '1 stamp' : `${totalPot} stamps`
   return {
     nextLevel,
     rareOdds,
     payout,
     pot: totalPot,
-    line: `Live bait gives rare odds ${rareOdds} on your next cast. Your ${pearlLabel} ride along: land it for ${payout}, lose it and they swim off.`,
+    line: `Live bait gives rare odds ${rareOdds} on your next cast. Your ${stampLabel} ride along: land it for ${payout}, lose it and they swim off.`,
   }
 }
 

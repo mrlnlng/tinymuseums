@@ -8,7 +8,7 @@ import {
   SPECIES_BY_ID,
   VARIANTS,
   VARIANT_BY_ID,
-  catchPearls,
+  catchStamps,
   nibblesFor,
   pickSpecies,
   rollSize,
@@ -33,21 +33,21 @@ function seeded(seed: number): () => number {
 test('the client species table matches core POND_SPECIES exactly', async () => {
   const core = await import('../../../../../../packages/core/src/economy/pond.ts')
   assert.deepEqual(
-    SPECIES.map(({ id, tier, weight, pearls, medianCm, minCm, maxCm, fight }) => ({
+    SPECIES.map(({ id, tier, weight, base, medianCm, minCm, maxCm, fight }) => ({
       id,
       tier,
       weight,
-      pearls,
+      base,
       medianCm,
       minCm,
       maxCm,
       fight,
     })),
-    core.POND_SPECIES.map(({ id, tier, weight, pearls, medianCm, minCm, maxCm, fight }) => ({
+    core.POND_SPECIES.map(({ id, tier, weight, base, medianCm, minCm, maxCm, fight }) => ({
       id,
       tier,
       weight,
-      pearls,
+      base,
       medianCm,
       minCm,
       maxCm,
@@ -128,15 +128,15 @@ test('sizes stay inside the species clamp and perfect casts raise them', () => {
   assert.ok(perfect.sizeCm > plain.sizeCm)
 })
 
-test('catch pearls match core for the four rolls', async () => {
+test('catch stamps match core for the four rolls', async () => {
   const core = await import('../../../../../../packages/core/src/economy/pond.ts')
   for (const species of SPECIES) {
     for (const variant of VARIANTS) {
       for (const streak of [0, 1, 2, 3, 4, 5, 8]) {
         const sizeCm = species.medianCm * 1.12
         assert.deepEqual(
-          catchPearls(species.id, sizeCm, variant.id, streak),
-          core.pondCatchPearls(species.id, sizeCm, variant.id, streak),
+          catchStamps(species.id, sizeCm, variant.id, streak),
+          core.pondCatchStamps(species.id, sizeCm, variant.id, streak),
           `${species.id} ${variant.id} ${streak}`,
         )
       }
@@ -157,10 +157,10 @@ test('shadows, nibbles and treasure follow the contract distributions', async ()
   assert.deepEqual([0, 0.25, 0.5, 0.75, 0.99].map((roll) => nibblesFor(() => roll)), [0, 1, 2, 3, 3])
   assert.equal(treasureFor(() => 0.19), true)
   assert.equal(treasureFor(() => 0.2), false)
-  assert.deepEqual(treasureLoot(() => 0.1, () => 0.5), { kind: 'pearls', pearls: 25 })
+  assert.deepEqual(treasureLoot(() => 0.1, () => 0.5), { kind: 'stamps', stamps: 2 })
   assert.deepEqual(treasureLoot(() => 0.9, () => 0.9), { kind: 'bait', bait: 'berry', count: 5 })
   assert.deepEqual(treasureLoot(() => 0.99, () => 0), { kind: 'charm', casts: 5 })
   assert.equal(SPECIES_BY_ID.puffer.fight, 2)
-  assert.equal(BAIT_BY_ID.cupcake.cost, 40)
+  assert.equal(BAIT_BY_ID.cupcake.cost, 4)
   assert.equal(VARIANT_BY_ID.prismatic.multiplier, 25)
 })

@@ -1,6 +1,6 @@
 import {
   SPECIES_BY_ID,
-  catchPearls,
+  catchStamps,
   nibblesFor,
   pickSpecies,
   pickVariant,
@@ -12,7 +12,7 @@ import {
   type FishId,
   type FishTier,
   type FishVariant,
-  type PearlBreakdown,
+  type StampBreakdown,
   type PondTreasure,
   type ShadowSize,
 } from './tables.ts'
@@ -32,8 +32,8 @@ export interface CatchView {
   variant: FishVariant
   sizeCm: number
   trophy: boolean
-  pearls: number
-  breakdown: PearlBreakdown
+  stamps: number
+  breakdown: StampBreakdown
   isNewSpecies: boolean
   isNewVariant: boolean
   personalBest: boolean
@@ -56,8 +56,8 @@ export interface GuestRoll {
   shadow: ShadowSize
   nibbles: number
   treasure: boolean
-  pearls: number
-  breakdown: PearlBreakdown
+  stamps: number
+  breakdown: StampBreakdown
 }
 
 export interface GuestRollOptions {
@@ -117,11 +117,11 @@ export function debugVisuals(tokens: ReadonlySet<string>): DebugVisuals {
     const chainMatch = /^chain(\d+)$/.exec(token)
     if (chainMatch) {
       const level = Math.max(1, Math.min(2, Number(chainMatch[1])))
-      chain = { level, pot: level === 1 ? 12 : 30 }
+      chain = { level, pot: level === 1 ? 2 : 5 }
     }
-    if (token === 'chain') chain = { level: 1, pot: 12 }
-    if (token === 'wager' || token === 'wagerwin') wager = { tier: 'legendary', stake: 20, multiplier: 30 }
-    if (token === 'wagercommon') wager = { tier: 'common', stake: 20, multiplier: 1.6 }
+    if (token === 'chain') chain = { level: 1, pot: 2 }
+    if (token === 'wager' || token === 'wagerwin') wager = { tier: 'legendary', stake: 2, multiplier: 30 }
+    if (token === 'wagercommon') wager = { tier: 'common', stake: 2, multiplier: 1.6 }
   }
   return { streak, chain, wager }
 }
@@ -138,7 +138,7 @@ export function rollGuest({
   const variant = debugVariant(debug) ?? pickVariant(random, false, false)
   let size = rollSize(speciesId, perfectCast, random)
   if (debug.has('trophy')) size = { ...size, trophy: true, sizeCm: Math.round(species.medianCm * 1.7 * 10) / 10 }
-  const { pearls, breakdown } = catchPearls(speciesId, size.sizeCm, variant, streak + 1)
+  const { stamps, breakdown } = catchStamps(speciesId, size.sizeCm, variant, streak + 1)
   return {
     species: speciesId,
     tier: species.tier,
@@ -149,7 +149,7 @@ export function rollGuest({
     shadow: shadowFor(random, species.tier),
     nibbles: nibblesFor(random),
     treasure: treasureFor(random),
-    pearls,
+    stamps,
     breakdown,
   }
 }

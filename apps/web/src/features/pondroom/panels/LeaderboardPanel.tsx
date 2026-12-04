@@ -21,7 +21,7 @@ import { useCountdown } from '../lib/use-countdown'
 
 const BOARDS: { id: PondBoardId; label: string }[] = [
   { id: 'biggest', label: 'Biggest catch' },
-  { id: 'haul', label: 'Pearl haul' },
+  { id: 'haul', label: 'Stamp haul' },
   { id: 'rarest', label: 'Rarest catch' },
 ]
 
@@ -39,7 +39,7 @@ function medalClass(rank: number): string {
 
 function primaryValue(board: PondBoardId, row: PondBoardRow): string {
   if (board === 'rarest') return formatOdds(row.value)
-  if (board === 'haul') return `${formatInteger(row.value)} pearls`
+  if (board === 'haul') return `${formatInteger(row.value)} ${row.value === 1 ? 'stamp' : 'stamps'}`
   return `${formatInteger(row.value)} pts`
 }
 
@@ -53,7 +53,7 @@ function passLine(board: PondBoardId, me: PondLeaderboard['me']): string {
   }
   const gap = Math.max(0, next.value - me.value)
   if (gap === 0) return `You are tied with ${next.name}.`
-  if (board === 'haul') return `${formatInteger(gap)} ${gap === 1 ? 'pearl' : 'pearls'} to pass ${next.name}`
+  if (board === 'haul') return `${formatInteger(gap)} ${gap === 1 ? 'stamp' : 'stamps'} to pass ${next.name}`
   return `${formatInteger(gap)} ${gap === 1 ? 'point' : 'points'} to pass ${next.name}`
 }
 
@@ -200,7 +200,7 @@ export default function LeaderboardPanel() {
             </>
           ) : (
             <p className="pond-room-board-signin">
-              Sign in to join the leaderboard. Guests can fish the pond, but the boards keep pearls for members.
+              Sign in to join the leaderboard. Guests can fish the pond, but the boards keep stamps for members.
             </p>
           )}
         </div>

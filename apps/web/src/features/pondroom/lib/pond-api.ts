@@ -4,7 +4,7 @@ import type { PondBaitId, PondShopBaitId, PondTier } from './pond-format'
 /** Typed fetchers for every pond route the room's panels touch. */
 
 export interface PondStateView {
-  pearls: number
+  stamps: number
   bait: Record<string, number>
   streak: number
   chain: { level: number; pot: number }
@@ -76,13 +76,6 @@ export interface PondBountyClaim {
   bounties: PondBounties
 }
 
-export interface PondExchangeResult {
-  state: PondStateView
-  balance: number
-  granted: number
-  capped: boolean
-}
-
 export type PondResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: string; status: number }
@@ -107,7 +100,7 @@ function errorOf(body: unknown, fallback: string): string {
 function isStateView(value: unknown): value is PondStateView {
   return (
     isRecord(value) &&
-    typeof value.pearls === 'number' &&
+    typeof value.stamps === 'number' &&
     isRecord(value.bait) &&
     isRecord(value.odds) &&
     isRecord(value.odds.tiers)
@@ -196,24 +189,6 @@ export function buyPondBait(bait: PondShopBaitId): Promise<PondResult<PondStateV
   )
 }
 
-export function exchangePondPearls(pearls: number): Promise<PondResult<PondExchangeResult>> {
-  const headers = mutationHeaders()
-  if (headers === null) return Promise.resolve({ ok: false, error: 'signed_out', status: 401 })
-  const tz = -new Date().getTimezoneOffset()
-  return request(
-    `/api/pond/exchange?tz=${encodeURIComponent(String(tz))}`,
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ pearls, tzOffset: tz }),
-    },
-    (body) => {
-      if (!isRecord(body) || !isStateView(body.state) || typeof body.balance !== 'number') return null
-      return body as unknown as PondExchangeResult
-    },
-  )
-}
-
 export function claimPondBounty(id: string): Promise<PondResult<PondBountyClaim>> {
   const headers = mutationHeaders()
   if (headers === null) return Promise.resolve({ ok: false, error: 'signed_out', status: 401 })
@@ -264,7 +239,7 @@ export interface PondSpecialToday {
   day: string
   species: string
   variant: string
-  pearls: number
+  stamps: number
 }
 
 export function fetchPondSpecial(): Promise<PondResult<PondSpecialToday>> {

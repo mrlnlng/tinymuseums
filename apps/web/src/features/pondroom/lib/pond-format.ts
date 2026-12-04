@@ -21,7 +21,7 @@ export const POND_BAIT = [
     emoji: '🦐',
     favours: 'Shellfish love shrimp',
     pack: 5,
-    price: 20,
+    price: 2,
   },
   {
     id: 'berry',
@@ -29,7 +29,7 @@ export const POND_BAIT = [
     emoji: '🫐',
     favours: 'Berries turn up sunken treasure',
     pack: 5,
-    price: 20,
+    price: 2,
   },
   {
     id: 'cupcake',
@@ -37,7 +37,7 @@ export const POND_BAIT = [
     emoji: '🧁',
     favours: 'Deep sea creatures love cupcakes',
     pack: 3,
-    price: 40,
+    price: 4,
   },
 ] as const
 
@@ -58,9 +58,7 @@ export const VARIANT_ODDS = [
 
 export const TIERS: readonly PondTier[] = ['common', 'uncommon', 'rare', 'legendary']
 
-export const EXCHANGE_PEARLS_PER_STAMP = 10
-export const EXCHANGE_DAILY_STAMPS = 20
-export const POND_WAGER_DAILY_CAP = 200
+export const POND_WAGER_DAILY_CAP = 20
 export const POND_PITY_SOFT = 60
 export const POND_PITY_CERTAIN = 120
 

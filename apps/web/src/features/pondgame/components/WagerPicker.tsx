@@ -13,11 +13,12 @@ import {
   type WagerOdds,
 } from '../lib/risk.ts'
 import { type FishTier } from '../lib/tables.ts'
+import Stamp from '@/features/economy/components/Stamp'
 
 export interface WagerPickerProps {
   open: boolean
   odds: WagerOdds | null
-  pearls: number
+  stamps: number
   wageredToday: number
   locked: { tier: FishTier; stake: number } | null
   onLock: (wager: { tier: FishTier; stake: number }) => void
@@ -28,7 +29,7 @@ export interface WagerPickerProps {
 function WagerPicker({
   open,
   odds,
-  pearls,
+  stamps,
   wageredToday,
   locked,
   onLock,
@@ -37,14 +38,14 @@ function WagerPicker({
   const { play } = useSound()
   const [tier, setTier] = useState<FishTier>('common')
   const [stake, setStake] = useState(0)
-  const limits = wagerLimits(pearls, wageredToday)
+  const limits = wagerLimits(stamps, wageredToday)
   const rows = wagerRows(odds)
 
   useEffect(() => {
     if (!open) return
     setTier(locked?.tier ?? 'common')
-    setStake(clampWagerStake(locked?.stake ?? 20, pearls, wageredToday))
-  }, [open, locked?.tier, locked?.stake, pearls, wageredToday])
+    setStake(clampWagerStake(locked?.stake ?? 2, stamps, wageredToday))
+  }, [open, locked?.tier, locked?.stake, stamps, wageredToday])
 
   if (!open) return null
 
@@ -55,12 +56,12 @@ function WagerPicker({
   function chooseTier(next: FishTier): void {
     play('select')
     setTier(next)
-    if (stake < 5) setStake(clampWagerStake(20, pearls, wageredToday))
+    if (stake < WAGER_MIN) setStake(clampWagerStake(2, stamps, wageredToday))
   }
 
   function stepStake(direction: 1 | -1): void {
     play('select')
-    setStake(stepWagerStake(stake, direction, pearls, wageredToday))
+    setStake(stepWagerStake(stake, direction, stamps, wageredToday))
   }
 
   return (
@@ -105,7 +106,7 @@ function WagerPicker({
           −
         </button>
         <div className="pond-wager-stake-value">
-          <span className="pond-pearl-icon" aria-hidden="true" />
+          <Stamp className="pond-stamp-icon" />
           <strong>{stake}</strong>
           <span>stake</span>
         </div>
@@ -135,7 +136,7 @@ function WagerPicker({
           {limits.maxStake < WAGER_MIN
             ? capBlocked
               ? 'Daily cap reached'
-              : 'Not enough pearls'
+              : 'Not enough stamps'
             : `Lock in ${stake}`}
         </button>
       </div>

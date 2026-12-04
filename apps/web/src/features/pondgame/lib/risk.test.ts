@@ -15,23 +15,23 @@ import {
 } from './risk.ts'
 
 test('wager limits respect purse, max stake and the daily cap', () => {
-  assert.deepEqual(wagerLimits(155, 45), { leftToday: 155, maxStake: 100 })
-  assert.deepEqual(wagerLimits(12, 0), { leftToday: 200, maxStake: 10 })
-  assert.deepEqual(wagerLimits(500, 198), { leftToday: 2, maxStake: 0 })
-  assert.deepEqual(wagerLimits(500, 195), { leftToday: 5, maxStake: 5 })
-  assert.deepEqual(wagerLimits(3, 0), { leftToday: 200, maxStake: 0 })
+  assert.deepEqual(wagerLimits(15, 5), { leftToday: 15, maxStake: 10 })
+  assert.deepEqual(wagerLimits(3, 0), { leftToday: 20, maxStake: 3 })
+  assert.deepEqual(wagerLimits(500, 18), { leftToday: 2, maxStake: 2 })
+  assert.deepEqual(wagerLimits(500, 15), { leftToday: 5, maxStake: 5 })
+  assert.deepEqual(wagerLimits(0, 0), { leftToday: 20, maxStake: 0 })
 })
 
-test('wager stakes snap to 5 and stay within the limits', () => {
-  assert.equal(clampWagerStake(37, 100, 0), 35)
-  assert.equal(clampWagerStake(120, 100, 0), 100)
-  assert.equal(clampWagerStake(3, 100, 0), 5)
-  assert.equal(clampWagerStake(50, 8, 0), 5)
-  assert.equal(clampWagerStake(50, 4, 0), 0)
-  assert.equal(stepWagerStake(100, 1, 100, 0), 100)
-  assert.equal(stepWagerStake(5, -1, 100, 0), 5)
-  assert.equal(stepWagerStake(20, 1, 22, 0), 20)
-  assert.equal(stepWagerStake(20, 1, 25, 0), 25)
+test('wager stakes snap to 1 and stay within the limits', () => {
+  assert.equal(clampWagerStake(7, 10, 0), 7)
+  assert.equal(clampWagerStake(12, 10, 0), 10)
+  assert.equal(clampWagerStake(0, 10, 0), 1)
+  assert.equal(clampWagerStake(50, 8, 0), 8)
+  assert.equal(clampWagerStake(50, 0, 0), 0)
+  assert.equal(stepWagerStake(10, 1, 10, 0), 10)
+  assert.equal(stepWagerStake(1, -1, 10, 0), 1)
+  assert.equal(stepWagerStake(2, 1, 2, 0), 2)
+  assert.equal(stepWagerStake(2, 1, 5, 0), 3)
 })
 
 test('payout and probability formatting is honest', () => {
@@ -68,9 +68,9 @@ test('streak chip grows by tier and hints at the next multiplier', () => {
 })
 
 test('chip and danger copy', () => {
-  assert.equal(wagerChipLabel('legendary', 30, 20), '🎯 Legendary ×30.0 · 20 pearls')
+  assert.equal(wagerChipLabel('legendary', 30, 2), '🎯 Legendary ×30.0 · 2 stamps')
   assert.equal(chainChipLabel(1, 12), '🪝 Chain 1 · pot 12')
-  assert.equal(missWagerLabel(20), 'Missed the call (−20)')
+  assert.equal(missWagerLabel(2), 'Missed the call (−2)')
 })
 
 test('chain offer doubles rare odds then triples on the second link', () => {
@@ -80,11 +80,11 @@ test('chain offer doubles rare odds then triples on the second link', () => {
   assert.equal(first.payout, '×1.5')
   assert.equal(first.pot, 12)
   assert.match(first.line, /rare odds ×2/)
-  assert.match(first.line, /12 pearls/)
+  assert.match(first.line, /12 stamps/)
   const second = chainOffer(1, 24, 8)
   assert.equal(second.nextLevel, 2)
   assert.equal(second.rareOdds, '×3')
   assert.equal(second.payout, '×2')
   assert.equal(second.pot, 32)
-  assert.match(chainOffer(0, 0, 1).line, /1 pearl ride along/)
+  assert.match(chainOffer(0, 0, 1).line, /1 stamp ride along/)
 })

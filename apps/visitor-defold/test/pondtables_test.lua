@@ -49,7 +49,7 @@ test("pondtables: the client species table matches core POND_SPECIES exactly", f
   for i, row in ipairs(expected) do
     local species = T.SPECIES[i]
     eq(species.id, row[1]); eq(species.tier, row[2]); eq(species.weight, row[3])
-    eq(species.pearls, row[4]); eq(species.median_cm, row[5]); eq(species.min_cm, row[6])
+    eq(species.base, row[4]); eq(species.median_cm, row[5]); eq(species.min_cm, row[6])
     eq(species.max_cm, row[7]); eq(species.fight, row[8])
   end
   local names = { "Star snapper", "Crab", "Pufferfish", "Sir Blobfish" }
@@ -57,11 +57,11 @@ test("pondtables: the client species table matches core POND_SPECIES exactly", f
 end)
 
 test("pondtables: the client net price matches POND_NET_COST", function()
-  eq(T.POND_NET_COST, 100)
+  eq(T.POND_NET_COST, 10)
 end)
 
 test("pondtables: the client bait table matches POND_BAIT_COST and POND_BAIT boosts", function()
-  local expected = { { "worm", 0, 0 }, { "shrimp", 5, 20 }, { "berry", 5, 20 }, { "cupcake", 3, 40 } }
+  local expected = { { "worm", 0, 0 }, { "shrimp", 5, 2 }, { "berry", 5, 2 }, { "cupcake", 3, 4 } }
   eq(#T.BAIT, #expected)
   for i, row in ipairs(expected) do
     eq(T.BAIT[i].id, row[1]); eq(T.BAIT[i].pack, row[2]); eq(T.BAIT[i].cost, row[3])
@@ -129,7 +129,7 @@ test("pondtables: sizes stay inside the species clamp and perfect casts raise th
   ok(perfect.size_cm > plain.size_cm)
 end)
 
-test("pondtables: catch pearls match core for the four rolls", function()
+test("pondtables: catch stamps match core for the four rolls", function()
   local expected = {
     ["star-snapper"] = {
       normal = { 3, 3, 3, 4, 5, 8, 8 },
@@ -165,9 +165,10 @@ test("pondtables: catch pearls match core for the four rolls", function()
     local size_cm = species.median_cm * 1.12
     for _, variant in ipairs(T.VARIANTS) do
       for i, streak in ipairs(streaks) do
-        local result = T.catch_pearls(species.id, size_cm, variant.id, streak)
-        eq(result.pearls, expected[species.id][variant.id][i], species.id .. " " .. variant.id .. " " .. streak)
-        eq(result.breakdown.base, species.pearls)
+        local result = T.catch_stamps(species.id, size_cm, variant.id, streak)
+        local legacy = expected[species.id][variant.id][i]
+        eq(result.stamps, math.max(1, math.floor(legacy / 10)), species.id .. " " .. variant.id .. " " .. streak)
+        eq(result.breakdown.base, species.base)
         eq(result.breakdown.variant, variant.multiplier)
         eq(result.breakdown.streak, T.streak_multiplier(streak))
         near(result.breakdown.size, (size_cm / species.median_cm) ^ 2, 1e-15)
@@ -190,20 +191,20 @@ test("pondtables: shadows, nibbles and treasure follow the contract distribution
   for i, roll in ipairs(nibbles) do eq(T.nibbles_for(function() return roll end), expected_nibbles[i]) end
   eq(T.treasure_for(function() return 0.19 end), true)
   eq(T.treasure_for(function() return 0.2 end), false)
-  local pearls = T.treasure_loot(function() return 0.1 end, function() return 0.5 end)
-  eq(pearls.kind, "pearls"); eq(pearls.pearls, 25)
+  local stamps = T.treasure_loot(function() return 0.1 end, function() return 0.5 end)
+  eq(stamps.kind, "stamps"); eq(stamps.stamps, 2)
   local bait = T.treasure_loot(function() return 0.9 end, function() return 0.9 end)
   eq(bait.kind, "bait"); eq(bait.bait, "berry"); eq(bait.count, 5)
   local charm = T.treasure_loot(function() return 0.99 end, function() return 0 end)
   eq(charm.kind, "charm"); eq(charm.casts, 5)
   eq(T.SPECIES_BY_ID.puffer.fight, 2)
-  eq(T.BAIT_BY_ID.cupcake.cost, 40)
+  eq(T.BAIT_BY_ID.cupcake.cost, 4)
   eq(T.VARIANT_BY_ID.prismatic.multiplier, 25)
 end)
 
 test("pondtables: labels and id guards cover the rest of the table exports", function()
   eq(T.treasure_label(nil), nil)
-  eq(T.treasure_label({ kind = "pearls", pearls = 25 }), "25 pearls")
+  eq(T.treasure_label({ kind = "stamps", stamps = 2 }), "2 stamps")
   eq(T.treasure_label({ kind = "bait", bait = "berry", count = 5 }), "5 berry")
   eq(T.treasure_label({ kind = "charm", casts = 5 }), "Lucky charm (5 casts)")
   ok(T.is_fish_id("puffer")); ok(not T.is_fish_id("nope")); ok(not T.is_fish_id(nil))
@@ -226,7 +227,7 @@ test("pondtables: a guest roll uses bait, the streak, and the returned fields", 
   local roll = T.roll_guest({ bait = "cupcake", perfect_cast = true, streak = 3, random = seeded(2) })
   local species = T.SPECIES_BY_ID[roll.species]
   eq(roll.tier, species.tier); eq(roll.fight, species.fight)
-  eq(roll.breakdown.base, species.pearls); eq(roll.breakdown.streak, 2)
+  eq(roll.breakdown.base, species.base); eq(roll.breakdown.streak, 2)
   ok(roll.size_cm >= species.min_cm and roll.size_cm <= species.max_cm)
   ok(roll.shadow == "tiny" or roll.shadow == "small" or roll.shadow == "big" or roll.shadow == "huge")
   ok(roll.nibbles >= 0 and roll.nibbles <= 3)

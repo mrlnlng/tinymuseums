@@ -257,12 +257,12 @@ function M.tray(W, H, meter, o)
   return out
 end
 
--- The top HUD (Hud.tsx at 390 wide): the chips wrap within the left column, the pearls sit centred over it.
--- chips: widths in order. Returns the pearl pill, each chip's box and the gear and close buttons. The web's
+-- The top HUD (Hud.tsx at 390 wide): the chips wrap within the left column, the stamp purse sits centred over it.
+-- chips: widths in order. Returns the stamp purse, each chip's box and the gear and close buttons. The web's
 -- .pond-hud inset is 10 px at or below 560 px wide (its max-width:560px rule) and 12 px above it; each
 -- .pond-icon-button is a 44 px target with a 32 px PondIcon centred in it (pond-only.css .pond-fishing
 -- .pond-icon-button, > svg). Measured live on http://localhost:3000 at 1920x1080, 375x667 and 390x844.
-function M.hud(W, member, pearl_w, chips)
+function M.hud(W, member, stamp_w, chips)
   local inset = W <= 560 and 10 or 12
   local left, max_w = 10, W - 20 - 96 - 8
   local out = { chips = {}, gear = { x = W - inset - 96, y = inset, w = 44, h = 44 },
@@ -276,8 +276,8 @@ function M.hud(W, member, pearl_w, chips)
     x = x + w + 6
   end
   if member then
-    local col = math.max(row_w, pearl_w)
-    out.pearls = { x = left + col / 2 - pearl_w / 2, y = 10, w = pearl_w, h = 32 }
+    local col = math.max(row_w, stamp_w)
+    out.stamps = { x = left + col / 2 - stamp_w / 2, y = 10, w = stamp_w, h = 32 }
   end
   out.settings = { x = out.gear.x + 44 - 232, y = 62, w = 232, h = 112.7 }
   return out
@@ -306,7 +306,7 @@ function M.words(s, stage, o)
   end
   if p == "idle" then
     local b = o.must_buy
-    if b then return "Buy " .. b.pack, b.cost .. " pearls", ("Out of %s — tap it to buy %d for %d pearls"):format(b.name:lower(), b.pack, b.cost) end
+    if b then return "Buy " .. b.pack, b.cost .. " stamps", ("Out of %s — tap it to buy %d for %d stamps"):format(b.name:lower(), b.pack, b.cost) end
     return idle(touch, stage or "first")
   end
   if p == "charging" then return (o.tap_cast ~= false and touch) and "Tap!" or "Let go!", "In the gold zone", "A Perfect cast hooks bigger fish" end
@@ -361,9 +361,9 @@ M.LOST = {
 }
 
 M.CAST_ERRORS = {
-  no_bait = "You’re out of that bait.", insufficient = "Not enough pearls for that.", wager_cap = "That wager is over today’s cap.",
+  no_bait = "You’re out of that bait.", insufficient = "Not enough stamps for that.", wager_cap = "That wager is over today’s cap.",
   no_chain = "There is no live-bait chain to use.", invalid_bait = "That bait is not available.",
-  signed_out = "Sign in again to fish with pond pearls.", offline = "The pond could not be reached.",
+  signed_out = "Sign in again to fish with museum stamps.", offline = "The pond could not be reached.",
 }
 
 -- pondroom/lib/journal.ts: a catch is one cell of family (species) by grade (variant); its art is catch-<id>.
@@ -398,7 +398,7 @@ end
 function M.catch_view(reply)
   local k = reply.catch
   return { id = k.id, species = k.species, tier = k.tier, variant = k.variant, size_cm = k.sizeCm, trophy = k.trophy == true,
-    pearls = k.pearls, breakdown = k.breakdown, is_new_species = k.isNewSpecies == true, is_new_variant = k.isNewVariant == true,
+    stamps = k.stamps, breakdown = k.breakdown, is_new_species = k.isNewSpecies == true, is_new_variant = k.isNewVariant == true,
     personal_best = k.personalBest == true, treasure = type(reply.treasure) == "table" and reply.treasure or nil,
     trophy_collected = reply.trophyCollected == true, guest = false }
 end

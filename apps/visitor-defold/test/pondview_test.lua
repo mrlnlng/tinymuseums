@@ -99,11 +99,11 @@ test("pondview: a member's tray at 390x844 (BaitTray.tsx in the compact panel)",
   box_near(V.tray(390, 844, "reel", { owns_net = true, action_h = 73 }).panel, { 12, 705.8, 366, 130.2 }, 0.05, "desktop reeling panel")
 end)
 
-test("pondview: the HUD chips wrap under the pearls (Hud.tsx)", function()
+test("pondview: the HUD chips wrap under the stamps (Hud.tsx)", function()
   local h = V.hud(390, true, 72, { 55, 122, 81 })
-  box_near(h.pearls, { 107, 10, 72, 32 }, 0.05, "pearls"); box_near(h.chips[2], { 71, 50, 122, 24 }, 0.05, "wager chip")
+  box_near(h.stamps, { 107, 10, 72, 32 }, 0.05, "stamps"); box_near(h.chips[2], { 71, 50, 122, 24 }, 0.05, "wager chip")
   box_near(h.chips[3], { 10, 80, 81, 24 }, 0.05, "lucky chip wraps"); box_near(h.settings, { 96, 62, 232, 112.7 }, 0.05, "settings")
-  box_near(V.hud(390, true, 72, { 55, 81 }).pearls, { 45, 10, 72, 32 }, 0.05, "pearls over two chips")
+  box_near(V.hud(390, true, 72, { 55, 81 }).stamps, { 45, 10, 72, 32 }, 0.05, "stamps over two chips")
   -- The web's .pond-icon-button is a 44 px target with a 32 px disc inside; the phone inset is 10 px and
   -- the desktop inset 12 px (pond-only.css .pond-fishing .pond-icon-button, @media max-width:560px).
   box_near(h.gear, { 284, 10, 44, 44 }, 0.05, "gear target"); box_near(h.close, { 336, 10, 44, 44 }, 0.05, "close target")
@@ -113,9 +113,9 @@ test("pondview: the HUD chips wrap under the pearls (Hud.tsx)", function()
 end)
 
 test("pondview: words for a member, the net and a lost spot", function()
-  local shrimp = { name = "Shrimp", pack = 5, cost = 20 }
+  local shrimp = { name = "Shrimp", pack = 5, cost = 2 }
   local l, s, h = V.words({ phase = "idle" }, "first", { must_buy = shrimp })
-  eq(l .. "|" .. s .. "|" .. h, "Buy 5|20 pearls|Out of shrimp — tap it to buy 5 for 20 pearls")
+  eq(l .. "|" .. s .. "|" .. h, "Buy 5|2 stamps|Out of shrimp — tap it to buy 5 for 2 stamps")
   eq(select(2, V.words({ phase = "idle" }, "first", { net = { cooling = true } })), "Let the water settle")
   eq((V.words({ phase = "idle" }, "caught")), "Keep fishing")
   eq(select(3, V.words({ phase = "idle" }, "first", { unavailable = true })), "Another visitor is fishing here now.")

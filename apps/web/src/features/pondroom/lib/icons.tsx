@@ -77,19 +77,4 @@ export function PondIcon({
   )
 }
 
-/** A pearl, for counters and prices: a soft cream sphere with a highlight. */
-export function PearlIcon({ size = 18 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
-      <defs>
-        <radialGradient id="pond-pearl-shade" cx="38%" cy="34%" r="70%">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="0.55" stopColor="#f3ead8" />
-          <stop offset="1" stopColor="#cdbb9c" />
-        </radialGradient>
-      </defs>
-      <circle cx="10" cy="10" r="8.4" fill="url(#pond-pearl-shade)" stroke="#8f6a4c" strokeWidth="1.2" />
-      <ellipse cx="7.4" cy="6.8" rx="2.2" ry="1.4" fill="#fff" opacity="0.9" />
-    </svg>
-  )
-}
+

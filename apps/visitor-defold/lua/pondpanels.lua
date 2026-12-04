@@ -1,5 +1,5 @@
 -- The pond room's panels (pondroom PondPanels.tsx, panels/*.tsx, lib/pond-format.ts, lib/journal.ts), its
--- pearl purse (PondHud.tsx) and big-catch ticker (PondTicker.tsx): copy, formatting, rules, and a layout
+-- stamp purse (PondHud.tsx) and big-catch ticker (PondTicker.tsx): copy, formatting, rules, and a layout
 -- that paints each panel as a list of draw ops (boxes, pictures, words, hit areas) in CSS pixels with y down,
 -- measured from the web's DOM at 390x844 (tools/pond-room-web-shots.mjs). main/pond/panels.gui_script turns
 -- the ops into GUI nodes; nothing here touches the engine, so test/pondpanels_test.lua runs it under LuaJIT.
@@ -12,7 +12,7 @@ M.SHOPKEEPER = "Marlow"
 M.TITLES = { leaderboard = "Noticeboard", bounties = "Noticeboard", fishmonger = "Bait shop", fishdex = "Fish journal", rules = "Pond rules" }
 M.SUBTITLES = {
   leaderboard = "The pond’s biggest and rarest catches",
-  bounties = "A few small goals, rewarded with pearls",
+  bounties = "A few small goals, rewarded with stamps",
   fishmonger = "A little bait, a little friendly advice",
   fishdex = "Every fish you’ve collected so far",
 }
@@ -24,13 +24,13 @@ M.RULES = {
   { "Every fish has 5 varieties, from Basic to Sashimi.", "Can you catch them all?" },
 }
 M.RULE_TOPS = { 95.9, 128.6, 161.2, 193.9 } -- the step numbers' tops on the 366 px sign
-M.BOARDS = { { id = "biggest", label = "Biggest catch" }, { id = "haul", label = "Pearl haul" }, { id = "rarest", label = "Rarest catch" } }
+M.BOARDS = { { id = "biggest", label = "Biggest catch" }, { id = "haul", label = "Stamp haul" }, { id = "rarest", label = "Rarest catch" } }
 M.PERIODS = { { id = "week", label = "This week" }, { id = "all", label = "All time" } }
-M.SHOP_TABS = { { id = "bait", label = "Bait" }, { id = "exchange", label = "Pearl exchange" }, { id = "odds", label = "Fishing odds" } }
+M.SHOP_TABS = { { id = "bait", label = "Bait" }, { id = "odds", label = "Fishing odds" } }
 M.BAIT = {
-  { id = "shrimp", name = "Shrimp", favours = "Shellfish love shrimp", pack = 5, price = 20 },
-  { id = "berry", name = "Berry", favours = "Berries turn up sunken treasure", pack = 5, price = 20 },
-  { id = "cupcake", name = "Cupcake", favours = "Deep sea creatures love cupcakes", pack = 3, price = 40 },
+  { id = "shrimp", name = "Shrimp", favours = "Shellfish love shrimp", pack = 5, price = 2 },
+  { id = "berry", name = "Berry", favours = "Berries turn up sunken treasure", pack = 5, price = 2 },
+  { id = "cupcake", name = "Cupcake", favours = "Deep sea creatures love cupcakes", pack = 3, price = 4 },
 }
 M.ODDS_BAIT = { { id = "worm", name = "Worm" }, { id = "shrimp", name = "Shrimp" }, { id = "berry", name = "Berry" }, { id = "cupcake", name = "Cupcake" } }
 M.VARIANT_ODDS = {
@@ -40,10 +40,8 @@ M.VARIANT_ODDS = {
   { id = "prismatic", label = "Sashimi grade", odds = 2500, full_moon = 2500, multiplier = 25 },
 }
 M.TIERS = { "common", "uncommon", "rare", "legendary" }
-M.NET_COST = 100
-M.EXCHANGE_PEARLS = 10
-M.EXCHANGE_DAILY = 20
-M.WAGER_CAP = 200
+M.NET_COST = 10
+M.WAGER_CAP = 20
 M.PITY_SOFT, M.PITY_CERTAIN = 60, 120
 
 M.GRADES = {
@@ -204,7 +202,7 @@ end
 
 function M.primary_value(board, row)
   if board == "rarest" then return M.odds(row.value) end
-  if board == "haul" then return M.int(row.value) .. " pearls" end
+  if board == "haul" then return M.int(row.value) .. " stamps" end
   return M.int(row.value) .. " pts"
 end
 
@@ -217,7 +215,7 @@ function M.pass_line(board, me)
   if board == "rarest" then return ("Catch rarer than %s to pass %s"):format(M.odds(next_row.value), next_row.name) end
   local gap = math.max(0, next_row.value - me.value)
   if gap == 0 then return ("You are tied with %s."):format(next_row.name) end
-  if board == "haul" then return ("%s %s to pass %s"):format(M.int(gap), gap == 1 and "pearl" or "pearls", next_row.name) end
+  if board == "haul" then return ("%s %s to pass %s"):format(M.int(gap), gap == 1 and "stamp" or "stamps", next_row.name) end
   return ("%s %s to pass %s"):format(M.int(gap), gap == 1 and "point" or "points", next_row.name)
 end
 
@@ -228,7 +226,7 @@ function M.bounty_ready(data)
 end
 
 function M.claim_notice(ok, err, reward)
-  if ok then return { tone = "ok", text = "Bounty claimed" .. (reward and (" — " .. M.int(reward) .. " pearls") or "") .. "." } end
+  if ok then return { tone = "ok", text = "Bounty claimed" .. (reward and (" — " .. M.int(reward) .. " stamps") or "") .. "." } end
   if err == "already_claimed" then return { tone = "warn", text = "That bounty was already claimed today." } end
   if err == "not_done" then return { tone = "warn", text = "That bounty is not finished yet." } end
   return { tone = "warn", text = "The bounty could not be claimed just now." }
@@ -236,43 +234,23 @@ end
 
 -- Fishmonger ------------------------------------------------------------------------------------------
 
-function M.bait_notice(ok, err, status, bait, pearls)
-  if ok then return { tone = "ok", text = ("Bought %d %s%s for %s pearls."):format(bait.pack, bait.id, bait.pack == 1 and "" or "s", M.int(bait.price)) } end
+function M.bait_notice(ok, err, status, bait, stamps)
+  if ok then return { tone = "ok", text = ("Bought %d %s%s for %s stamps."):format(bait.pack, bait.id, bait.pack == 1 and "" or "s", M.int(bait.price)) } end
   if status == 401 or err == "signed_out" then return { tone = "warn", text = "Sign in to buy bait. Guests fish with the free worm." } end
   if err == "insufficient" then
-    return { tone = "warn", text = ("Not enough pearls — that pack costs %s and you have %s."):format(M.int(bait.price), M.int(pearls)) }
+    return { tone = "warn", text = ("Not enough stamps — that pack costs %s and you have %s."):format(M.int(bait.price), M.int(stamps)) }
   end
   return { tone = "warn", text = "The fishmonger could not wrap that up just now." }
 end
 
-function M.net_notice(ok, err, status, pearls)
-  if ok then return { tone = "ok", text = ("Bought the fishing net for %s pearls."):format(M.int(M.NET_COST)) } end
+function M.net_notice(ok, err, status, stamps)
+  if ok then return { tone = "ok", text = ("Bought the fishing net for %s stamps."):format(M.int(M.NET_COST)) } end
   if status == 401 or err == "signed_out" then return { tone = "warn", text = "Sign in to buy the fishing net." } end
   if status == 402 or err == "insufficient" then
-    return { tone = "warn", text = ("Not enough pearls — the net costs %s and you have %s."):format(M.int(M.NET_COST), M.int(pearls)) }
+    return { tone = "warn", text = ("Not enough stamps — the net costs %s and you have %s."):format(M.int(M.NET_COST), M.int(stamps)) }
   end
   if status == 409 or err == "owned" then return { tone = "ok", text = "You already own the fishing net.", owned = true } end
   return { tone = "warn", text = "The fishmonger could not find the net just now." }
-end
-
--- The exchange's stepper limit: whole stamps the pearls buy, within what is left of today's allowance.
-function M.exchange_max(pearls, remaining)
-  local by_pearls = math.floor((pearls or 0) / M.EXCHANGE_PEARLS) * M.EXCHANGE_PEARLS
-  return math.max(0, math.min(by_pearls, remaining * M.EXCHANGE_PEARLS))
-end
-function M.exchange_clamp(amount, max)
-  local stepped = math.max(M.EXCHANGE_PEARLS, round(amount / M.EXCHANGE_PEARLS) * M.EXCHANGE_PEARLS)
-  return math.min(stepped, math.max(M.EXCHANGE_PEARLS, max))
-end
-function M.exchange_notice(ok, err, status, granted, capped)
-  if not ok then
-    if status == 401 or err == "signed_out" then return { tone = "warn", text = "Sign in to exchange pearls for stamps." } end
-    if err == "insufficient" then return { tone = "warn", text = "Not enough pearls for that many stamps." } end
-    return { tone = "warn", text = "That exchange did not go through just now." }
-  end
-  if granted == 0 then return { tone = capped and "warn" or "ok", text = "The stamp allowance for today is used up. Pearls stay in the pond." } end
-  return { tone = "ok", text = ("Exchanged %s pearls for %d stamp%s.%s"):format(M.int(granted * M.EXCHANGE_PEARLS), granted, granted == 1 and "" or "s",
-    capped and " The daily stamp allowance is now used up." or "") }
 end
 
 function M.moon_line(moon, lucky)
@@ -650,7 +628,7 @@ function M.bounties(p, m, x, y, w)
     local rw = p:width(M.int(bo.reward or 0), 13) + 34
     local rr = { x = r.x + r.w - 17 - rw, y = r.y + 18, w = rw, h = 24.5 }
     p:box(rr, hex(0xfff3d6), 12, { border = 1, edge = hex(0xe2c48f) })
-    p:image("fish", "pearl-ui", { x = rr.x + 5, y = rr.y + 4.5, w = 15, h = 15 })
+    p:image("fish", "stamp", { x = rr.x + 5, y = rr.y + 4.5, w = 14, h = 16 })
     p:text(M.int(bo.reward or 0), rr.x + 24, rr.y + 12.5, 13, { color = hex(0x6e4a1c) })
     local target = math.max(1, tonumber(bo.target) or 1)
     local progress = math.min(target, tonumber(bo.progress) or 0)
@@ -713,7 +691,7 @@ function M.leaderboard(p, m, x, y, w, body)
 
   local data = L.data
   local above = data and data.me and type(data.me.above) == "table" and data.me.above or {}
-  local guest = "Sign in to join the leaderboard. Guests can fish the pond, but the boards keep pearls for members."
+  local guest = "Sign in to join the leaderboard. Guests can fish the pond, but the boards keep stamps for members."
   -- .pond-room-board-scroll owns only the rows; .pond-room-board-you is its pinned sibling.
   local guest_h = p:height(guest, 11.5, "body", w - 23) + 18
   -- .pond-room-board-you is margin-top 4 + a 2 px dashed rule + 10 px padding above the box, and the
@@ -818,8 +796,8 @@ end
 function M.shop_bait(p, m, x, y, w)
   local s = m.shop or {}
   local st = m.pond
-  local pearls = st and st.pearls or 0
-  if not m.member then y = note(p, "Sign in to buy bait and the fishing net, and keep your pearls between visits.", x, y, w) end
+  local stamps = st and st.stamps or 0
+  if not m.member then y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) end
   y = notice_box(p, s.notice, x, y, w)
   -- The worm's row is a card like the rest; its badge a dashed green pill (free-pill.png).
   local r = shop_item(p, x, y, w, { name = "Worm", favours = "Any fish might bite", meta = "Always free · never runs out", icon = "emoji-worm", right_w = 55 })
@@ -827,9 +805,9 @@ function M.shop_bait(p, m, x, y, w)
   p:text("Free", r.x + r.w - 11 - 27.5, r.y + r.h / 2, 13, { pivot = "c", color = hex(0x3f7a52) })
   y = y + r.h + 10
   local owned_net = st and st.ownsNet
-  local net_short = m.member and st ~= nil and pearls < M.NET_COST
+  local net_short = m.member and st ~= nil and stamps < M.NET_COST
   r = shop_item(p, x, y, w, { name = "Fishing net", favours = "Scoop the small fish that swim along the bank",
-    meta = ("One-time buy · %s pearls · %s"):format(M.int(M.NET_COST), owned_net and "Owned" or "A gentler way to fish"), icon = "fish-net", right_w = 74 })
+    meta = ("One-time buy · %s stamps · %s"):format(M.int(M.NET_COST), owned_net and "Owned" or "A gentler way to fish"), icon = "fish-net", right_w = 74 })
   local function buy_button(id, label, rr, disabled, data)
     button(p, id, label, rr, disabled and hex(0xf3e0e6) or C.pink, disabled and hex(0x4a2e22, 0.45) or C.ink2, disabled and hex(0x4a2e22, 0.55) or C.ink2,
       { shadow = not disabled and hex(0x4a2e22, 0.2) or nil, disabled = disabled, data = data })
@@ -837,7 +815,7 @@ function M.shop_bait(p, m, x, y, w)
   if owned_net then
     p:text("Owned", r.x + r.w - 11 - 37, r.y + r.h / 2, 13, { pivot = "c", color = hex(0x3f7a52) })
   else
-    local label = s.net_busy and "Buying…" or net_short and ("Need " .. M.int(M.NET_COST - pearls) .. " more") or "Buy"
+    local label = s.net_busy and "Buying…" or net_short and ("Need " .. M.int(M.NET_COST - stamps) .. " more") or "Buy"
     local bw = math.max(74, p:width(label, 12, "ui") + 26)
     -- A guest's Buy stays live, as the web's: the shop answers that it needs a sign-in.
     buy_button("net", label, { x = r.x + r.w - 11 - bw, y = r.y + r.h / 2 - 22, w = bw, h = 44 }, s.net_busy or s.busy ~= nil or net_short)
@@ -845,75 +823,18 @@ function M.shop_bait(p, m, x, y, w)
   y = y + r.h + 10
   for _, b in ipairs(M.BAIT) do
     local owned = st and st.bait and tonumber(st.bait[b.id]) or 0
-    local short = m.member and st ~= nil and pearls < b.price
-    r = shop_item(p, x, y, w, { name = b.name, favours = b.favours, meta = ("Pack of %d · %s pearls · %d owned"):format(b.pack, M.int(b.price), owned),
-      meta_parts = { ("Pack of %d · %s pearls · "):format(b.pack, M.int(b.price)), { tostring(owned) }, " owned" },
+    local short = m.member and st ~= nil and stamps < b.price
+    r = shop_item(p, x, y, w, { name = b.name, favours = b.favours, meta = ("Pack of %d · %s stamps · %d owned"):format(b.pack, M.int(b.price), owned),
+      meta_parts = { ("Pack of %d · %s stamps · "):format(b.pack, M.int(b.price)), { tostring(owned) }, " owned" },
       icon = "emoji-" .. b.id, right_w = 74 })
-    local label = s.busy == b.id and "Buying…" or short and ("Need " .. M.int(b.price - pearls) .. " more") or "Buy"
+    local label = s.busy == b.id and "Buying…" or short and ("Need " .. M.int(b.price - stamps) .. " more") or "Buy"
     local bw = math.max(74, p:width(label, 12, "ui") + 26)
     buy_button("bait", label, { x = r.x + r.w - 11 - bw, y = r.y + r.h / 2 - 22, w = bw, h = 44 }, s.busy ~= nil or s.net_busy or short, b.id)
     y = y + r.h + 10
   end
-  local fp = "Packs go straight into your bait tin. Pearls come from catches, never from the shop."
+  local fp = "Packs go straight into your bait tin. Stamps come from catches and the rest of the museum, never from the shop."
   p:text(fp, x, y, 11, { pivot = "nw", wrap = w, color = C.soft2 })
   return y + p:height(fp, 11, "body", w) + 8
-end
-
-function M.shop_exchange(p, m, x, y, w)
-  local e = (m.shop or {}).ex or {}
-  local pearls = m.pond and m.pond.pearls or 0
-  local max = M.exchange_max(pearls, e.remaining or M.EXCHANGE_DAILY)
-  local amount = e.amount or M.EXCHANGE_PEARLS
-  local stamps = math.floor(amount / M.EXCHANGE_PEARLS)
-  -- .pond-room-exchange-head: a dashed pill with the rate alone, centred.
-  local head = { x = x, y = y, w = w, h = 40 }
-  p:box(head, hex(0xfff9ef), 12, { border = 2, edge = hex(0xd9b99c), dashed = true })
-  p:text("10 pearls → 1 stamp", x + w / 2, y + 20, 14, { font = "ui", pivot = "c", color = hex(0x6e3b1c) })
-  y = y + 50
-  p:rich({ "Pond pearls ", { M.int(pearls) }, " · Museum wallet ", { M.int(m.wallet_balance or 0) }, " stamps" }, x + w / 2, y + 7.7, 11,
-    { pivot = "c", color = hex(0x8a5a42) })
-  y = y + 25.4
-  if not m.member then y = note(p, "Sign in to turn pond pearls into museum stamps.", x, y, w) end
-  y = notice_box(p, e.notice, x, y, w)
-  local st = { x = x, y = y, w = w, h = 54 }
-  p:box(st, hex(0xfffdf6), 14, { border = 2, edge = hex(0xe5ccb4) })
-  local minus_off = not m.member or e.busy or amount <= M.EXCHANGE_PEARLS
-  local plus_off = not m.member or e.busy or amount >= max
-  for i, b in ipairs({ { "minus", "-", x + 10, minus_off }, { "plus", "+", x + w - 44, plus_off } }) do
-    local r = { x = b[3], y = y + 10, w = 34, h = 34 }
-    p:box(r, b[4] and hex(0xffc483, 0.45) or hex(0xffc483), 17, { shadow = hex(0x6d402e, 0.2), dy = 2 })
-    p:text(b[2], r.x + 17, r.y + 16, 20, { pivot = "c", color = b[4] and hex(0x6d402e, 0.45) or hex(0x6d402e) })
-    if not b[4] then p:hit(b[1], r) end
-  end
-  -- The readout: big numbers with small capital units, pearls in ink and stamps in teal.
-  do
-    local unit_p, unit_s = "PEARLS", stamps == 1 and "STAMP" or "STAMPS"
-    local n1, n2 = M.int(amount), tostring(stamps)
-    local parts = { { n1, 19, hex(0x6d402e) }, { " " .. unit_p, 10.5, hex(0x8a5a42) }, { "   →   ", 13, hex(0x8a5a42) },
-      { n2, 19, C.teal }, { " " .. unit_s, 10.5, hex(0x8a5a42) } }
-    local total = 0
-    for _, part in ipairs(parts) do total = total + p:width(part[1], part[2]) end
-    local at = x + w / 2 - total / 2
-    for _, part in ipairs(parts) do
-      p:text(part[1], at, y + 27 + (part[2] < 15 and 2 or 0), part[2], { color = part[3] })
-      at = at + p:width(part[1], part[2])
-    end
-  end
-  y = y + 64
-  local can = m.member and not e.busy and amount >= M.EXCHANGE_PEARLS and amount <= max
-  local label = e.busy and "Exchanging…" or ("Exchange for %d stamp%s"):format(stamps, stamps == 1 and "" or "s")
-  local bw = p:width(label, 10, "ui") + 26
-  -- .pond-room-panel .pond-room-button:disabled: faded tan, no shadow (P2-16).
-  button(p, "exchange", label, { x = x, y = y, w = bw, h = 30 }, can and C.teal or hex(0xe7d6bd), can and C.line or hex(0xb89a80),
-    can and C.cream or hex(0x8a6249), { px = 10, shadow = can and hex(0x50291d, 0.45) or nil, disabled = not can })
-  p:text(e.confirmed and ("%d of %d stamps left today"):format(e.remaining, M.EXCHANGE_DAILY) or ("Up to %d stamps a day"):format(M.EXCHANGE_DAILY),
-    x + bw + 10, y + 15, 11, { color = C.soft2 })
-  y = y + 40
-  if m.member and pearls < M.EXCHANGE_PEARLS then
-    p:text(("You need at least %d pearls to make a stamp."):format(M.EXCHANGE_PEARLS), x, y + 8, 11, { color = C.soft2 })
-    y = y + 24
-  end
-  return y
 end
 
 local TIER_EDGE = { common = hex(0x9fb5b0), uncommon = hex(0x6fa77e), rare = hex(0x6a8fc8), legendary = hex(0xd99a3b) }
@@ -975,7 +896,7 @@ function M.shop_odds(p, m, x, y, w)
         -- pond-only.css at phone width: name 11 px, odds 10 px, note 9.5 px.
         p:text(v.label, gx + 40, yy + 19, 11, { color = C.ink2 })
         p:text("1 in " .. M.int(full and v.full_moon or v.odds), gx + gw, yy + 19, 10, { pivot = "e", color = C.ink2 })
-        local n = v.id == "moonlit" and (full and "Full moon today" or "1 in 150 on full-moon days") or ("×" .. v.multiplier .. " pearls")
+        local n = v.id == "moonlit" and (full and "Full moon today" or "1 in 150 on full-moon days") or ("×" .. v.multiplier .. " stamps")
         p:text(n, gx + 40, yy + 41, 9.5, { color = C.soft })
         if i < #M.VARIANT_ODDS then p:image("fish", "white", { x = gx, y = yy + 57, w = gw, h = 1 }, { color = hex(0x8b5641, 0.18) }) end
       end
@@ -1004,7 +925,7 @@ function M.shop_odds(p, m, x, y, w)
     return yy
   end
   local function wager_section(gx, gy, gw, dry)
-    local copy = m.member and ("%s of %d pearls staked today (UTC)."):format(M.int(wagered), M.WAGER_CAP) or ("Members can stake up to %d pearls a day."):format(M.WAGER_CAP)
+    local copy = m.member and ("%s of %d stamps staked today (UTC)."):format(M.int(wagered), M.WAGER_CAP) or ("Members can stake up to %d stamps a day."):format(M.WAGER_CAP)
     local ch = p:height(copy, 11.5, "body", gw)
     if not dry then
       heading("Daily wager cap", gx, gy)
@@ -1042,7 +963,6 @@ function M.fishmonger(p, m, x, y, w)
   end
   y = y + 62
   if (s.tab or "bait") == "bait" then return M.shop_bait(p, m, x, y, w) end
-  if s.tab == "exchange" then return M.shop_exchange(p, m, x, y, w) end
   return M.shop_odds(p, m, x, y, w)
 end
 

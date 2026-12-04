@@ -1,6 +1,6 @@
 'use client'
 
-import { PearlIcon } from '../lib/icons'
+import Stamp from '@/features/economy/components/Stamp'
 import { useEffect, useState } from 'react'
 import { useSound } from '@/features/sound/components/SoundProvider'
 import { claimPondBounty, fetchPondBounties, type PondBounties } from '../lib/pond-api'
@@ -64,7 +64,7 @@ export default function BountyPanel() {
     const claimed = result.value.bounties.bounties.find((bounty) => bounty.id === id)
     setNotice({
       tone: 'ok',
-      text: `Bounty claimed${claimed ? ` — ${formatInteger(claimed.reward)} pearls` : ''}.`,
+      text: `Bounty claimed${claimed ? ` — ${formatInteger(claimed.reward)} ${claimed.reward === 1 ? 'stamp' : 'stamps'}` : ''}.`,
     })
   }
 
@@ -108,7 +108,7 @@ export default function BountyPanel() {
                 <div className="pond-room-bounty-head">
                   <h3 className="pond-room-bounty-text">{bounty.text}</h3>
                   <span className="pond-room-bounty-reward">
-                    <PearlIcon size={15} />
+                    <Stamp className="pond-bounty-stamp" />
                     {formatInteger(bounty.reward)}
                   </span>
                 </div>

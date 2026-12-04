@@ -62,7 +62,7 @@ export const POND_LANDMARKS: readonly PondLandmark[] = [
     path: { foot: 1.9, end: 0.6, sway: 0.24, width: 0.95 },
     standX: 2.25,
     title: 'Bait shop',
-    description: 'Buy bait & trade pearls',
+    description: 'Buy bait & spend stamps',
     image: 'pond/bait-shop',
   },
   {

@@ -28,7 +28,7 @@ const TITLES: Record<PondOverlayKind, string> = {
 
 const SUBTITLES: Record<PondOverlayKind, string> = {
   leaderboard: 'The pond’s biggest and rarest catches',
-  bounties: 'A few small goals, rewarded with pearls',
+  bounties: 'A few small goals, rewarded with stamps',
   fishmonger: 'A little bait, a little friendly advice',
   fishdex: 'Every fish you’ve collected so far',
 }

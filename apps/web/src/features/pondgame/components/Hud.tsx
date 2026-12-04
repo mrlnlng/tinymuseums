@@ -1,7 +1,8 @@
 'use client'
 
 import { memo } from 'react'
-import { PearlIcon, PondIcon } from '@/features/pondroom/lib/icons'
+import Stamp from '@/features/economy/components/Stamp'
+import { PondIcon } from '@/features/pondroom/lib/icons'
 import { EASY_REEL_NOTE } from '../lib/copy.ts'
 import { formatPayout, streakChip } from '../lib/risk.ts'
 import { TIER_LABEL, type FishTier } from '../lib/tables.ts'
@@ -13,7 +14,7 @@ export interface HudWagerChip {
 }
 
 export interface HudProps {
-  pearls: number | null
+  stamps: number | null
   lucky: number
   streak: number
   streakFresh: boolean
@@ -29,7 +30,7 @@ export interface HudProps {
 }
 
 function Hud({
-  pearls,
+  stamps,
   lucky,
   streak,
   streakFresh,
@@ -50,11 +51,11 @@ function Hud({
       <div className="pond-hud-left">
         {isMember ? <div
           className={isMember ? 'pond-pearls' : 'pond-pearls is-guest'}
-          aria-label={isMember && pearls !== null ? `${pearls} pearls` : 'Pearls'}
-          title={isMember ? 'Pearls' : 'Sign in to collect pearls'}
+          aria-label={isMember && stamps !== null ? `${stamps} stamps` : 'Stamps'}
+          title={isMember ? 'Stamps' : 'Sign in to collect stamps'}
         >
-          <PearlIcon size={18} />
-          <span className="pond-pearls-count">{isMember ? (pearls !== null ? pearls.toLocaleString() : '…') : 'Sign in'}</span>
+          <Stamp className="pond-stamp-icon" />
+          <span className="pond-pearls-count">{isMember ? (stamps !== null ? stamps.toLocaleString() : '…') : 'Sign in'}</span>
         </div> : null}
         <div className="pond-chips" aria-live="polite">
           {streakLost ? (

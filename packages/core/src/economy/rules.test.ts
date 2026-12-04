@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GAME_DAILY_CAP, GAMES, SECRET_FEATURES, validateClaim } from './rules.ts'
+import {
+  GAME_DAILY_CAP,
+  GAMES,
+  SECRET_FEATURES,
+  stampCostForPearls,
+  stampsForPearls,
+  validateClaim,
+} from './rules.ts'
 
 const now = new Date('2026-11-01T12:00:00Z')
 const at = (request: unknown) => validateClaim(request, now)
@@ -101,19 +108,23 @@ test('malformed requests and unknown sources are invalid', () => {
   }
 })
 
-test('the exchange source turns a multiple of ten pearls into stamps, capped daily', () => {
-  assert.deepEqual(
-    at({ source: 'exchange', pearls: 30, claimId: 'exchange-1', tzOffsetMinutes: 0 }),
-    {
-      source: 'exchange',
-      claimKey: 'exchange:2026-11-01:exchange-1',
-      day: '2026-11-01',
-      requested: 3,
-      dailyCap: 20,
-    },
-  )
-  assert.equal(at({ source: 'exchange', pearls: 30 })?.requested, 3)
-  for (const pearls of [0, -10, 15, 10.5, Number.NaN, '20', null]) {
-    assert.equal(at({ source: 'exchange', pearls }), null)
+test('ten pond pearls become one stamp: rewards floor with a minimum of one, prices ceil', () => {
+  assert.equal(stampsForPearls(0), 1)
+  assert.equal(stampsForPearls(9), 1)
+  assert.equal(stampsForPearls(10), 1)
+  assert.equal(stampsForPearls(19), 1)
+  assert.equal(stampsForPearls(20), 2)
+  assert.equal(stampsForPearls(100), 10)
+  assert.equal(stampCostForPearls(0), 0)
+  assert.equal(stampCostForPearls(1), 1)
+  assert.equal(stampCostForPearls(10), 1)
+  assert.equal(stampCostForPearls(11), 2)
+  assert.equal(stampCostForPearls(100), 10)
+})
+
+test('pond sources are server-internal and cannot be claimed by a client', () => {
+  for (const source of ['pondCatch', 'pondTreasure', 'pondBounty', 'pondSpecial']) {
+    assert.equal(at({ source }), null, source)
+    assert.equal(at({ source, amount: 10, claimKey: 'x', day: '2026-11-01' }), null, source)
   }
 })

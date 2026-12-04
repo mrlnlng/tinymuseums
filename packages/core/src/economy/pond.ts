@@ -11,7 +11,7 @@ export const POND_FISH = [
 
 export type PondFishId = (typeof POND_FISH)[number]['id']
 
-/** Legacy bait table; POND_BAIT_COST carries the pearl prices. */
+/** Legacy bait table; POND_BAIT_COST carries the stamp prices. */
 export const POND_BAIT = {
   worm: { pack: 0, price: 0, boost: {} },
   shrimp: { pack: 5, price: 5, boost: { crab: 3 } },
@@ -24,11 +24,12 @@ export const POND_BAIT = {
 
 export type PondBaitId = keyof typeof POND_BAIT
 
+/** Stamp prices: ceil(pearl price / 10), so shrimp was 20 pearls and is now 2 stamps. */
 export const POND_BAIT_COST = {
   worm: { pack: 0, cost: 0 },
-  shrimp: { pack: 5, cost: 20 },
-  berry: { pack: 5, cost: 20 },
-  cupcake: { pack: 3, cost: 40 },
+  shrimp: { pack: 5, cost: 2 },
+  berry: { pack: 5, cost: 2 },
+  cupcake: { pack: 3, cost: 4 },
 } as const satisfies Record<PondBaitId, { pack: number; cost: number }>
 
 export function isPondBait(value: unknown): value is PondBaitId {
@@ -41,7 +42,8 @@ export interface PondSpecies {
   id: PondFishId
   tier: PondTier
   weight: number
-  pearls: number
+  /** Legacy pearl value the species carried before the stamp conversion. */
+  base: number
   medianCm: number
   minCm: number
   maxCm: number
@@ -49,15 +51,15 @@ export interface PondSpecies {
 }
 
 export const POND_SPECIES = [
-  { id: 'star-snapper', tier: 'common', weight: 63, pearls: 2, medianCm: 22, minCm: 14, maxCm: 40, fight: 0 },
-  { id: 'crab', tier: 'uncommon', weight: 28, pearls: 4, medianCm: 18, minCm: 10, maxCm: 34, fight: 1 },
+  { id: 'star-snapper', tier: 'common', weight: 63, base: 2, medianCm: 22, minCm: 14, maxCm: 40, fight: 0 },
+  { id: 'crab', tier: 'uncommon', weight: 28, base: 4, medianCm: 18, minCm: 10, maxCm: 34, fight: 1 },
   // Sunken treasures hold the gadgets, so they turn up less often than the fish around them.
-  { id: 'puffer', tier: 'rare', weight: 6, pearls: 8, medianCm: 26, minCm: 15, maxCm: 45, fight: 2 },
-  { id: 'blobfish', tier: 'legendary', weight: 3, pearls: 40, medianCm: 35, minCm: 22, maxCm: 60, fight: 3 },
+  { id: 'puffer', tier: 'rare', weight: 6, base: 8, medianCm: 26, minCm: 15, maxCm: 45, fight: 2 },
+  { id: 'blobfish', tier: 'legendary', weight: 3, base: 40, medianCm: 35, minCm: 22, maxCm: 60, fight: 3 },
 ] as const satisfies readonly PondSpecies[]
 
 /** A net is bought once and then replaces the cast-and-reel loop with a short scoop. */
-export const POND_NET_COST = 100
+export const POND_NET_COST = 10
 export const POND_NET_SPECIES = ['star-snapper', 'crab'] as const
 export const POND_SCOOP_GAP_MS = 2500
 
@@ -67,9 +69,9 @@ export const POND_PITY_SOFT = 60
 export const POND_PITY_CERTAIN = 120
 export const POND_PITY_STEP = 3
 export const POND_CHAIN_MAX = 2
-export const POND_WAGER_MIN = 5
-export const POND_WAGER_MAX = 100
-export const POND_WAGER_DAILY_CAP = 200
+export const POND_WAGER_MIN = 1
+export const POND_WAGER_MAX = 10
+export const POND_WAGER_DAILY_CAP = 20
 export const POND_TREASURE_CHANCE = 0.2
 export const POND_LUCKY_CASTS = 5
 
@@ -292,21 +294,22 @@ export function pondSizeFor(
   return { sizeCm, z, trophy: z > POND_TROPHY_Z }
 }
 
-export function pondCatchPearls(
+/** A landed catch's stamp reward: floor(legacy pearls / 10), never below one. */
+export function pondCatchStamps(
   speciesId: PondFishId,
   sizeCm: number,
   variant: PondVariant,
   streak: number,
-): { pearls: number; breakdown: { base: number; size: number; variant: number; streak: number } } {
+): { stamps: number; breakdown: { base: number; size: number; variant: number; streak: number } } {
   const species = pondSpeciesById(speciesId)
   const size = (sizeCm / species.medianCm) ** 2
   const variantFactor = POND_VARIANT_MULTIPLIER[variant]
   const streakFactor = pondStreakMultiplier(streak)
-  const pearls = Math.max(
-    1,
-    Math.round(species.pearls * size * variantFactor * streakFactor),
-  )
-  return { pearls, breakdown: { base: species.pearls, size, variant: variantFactor, streak: streakFactor } }
+  const legacyPearls = Math.round(species.base * size * variantFactor * streakFactor)
+  return {
+    stamps: Math.max(1, Math.floor(legacyPearls / 10)),
+    breakdown: { base: species.base, size, variant: variantFactor, streak: streakFactor },
+  }
 }
 
 export function pondChainPayout(pot: number, level: number): number {
@@ -319,7 +322,7 @@ export const POND_KEEPSAKES = ['mp3-player', 'camera'] as const
 export type PondKeepsake = (typeof POND_KEEPSAKES)[number]
 
 export type PondTreasure =
-  | { kind: 'pearls'; pearls: number }
+  | { kind: 'stamps'; stamps: number }
   | { kind: 'bait'; bait: PondBaitId; count: number }
   | { kind: 'charm'; casts: number }
 
@@ -333,14 +336,15 @@ export function pondKeepsakeItem(keepsake: PondKeepsake): string {
   return `keepsake:${keepsake}`
 }
 
-/** Treasure pearls, also paid in place of a keepsake the member already has. */
-export function pondTreasurePearls(detail: number): number {
-  return 10 + Math.floor(Math.max(0, Math.min(0.999999, detail)) * 31)
+/** Treasure stamps, also paid in place of a keepsake the member already has. */
+export function pondTreasureStamps(detail: number): number {
+  const legacyPearls = 10 + Math.floor(Math.max(0, Math.min(0.999999, detail)) * 31)
+  return Math.max(1, Math.floor(legacyPearls / 10))
 }
 
 export function pondTreasureLoot(roll: number, detail: number): PondTreasure {
   const bucket = Math.max(0, Math.min(0.999999, roll))
-  if (bucket < 0.8) return { kind: 'pearls', pearls: pondTreasurePearls(detail) }
+  if (bucket < 0.8) return { kind: 'stamps', stamps: pondTreasureStamps(detail) }
   if (bucket < 0.95) {
     const baitId = detail < 0.5 ? 'shrimp' : 'berry'
     return { kind: 'bait', bait: baitId, count: POND_BAIT_COST[baitId].pack }
@@ -348,7 +352,7 @@ export function pondTreasureLoot(roll: number, detail: number): PondTreasure {
   return { kind: 'charm', casts: POND_LUCKY_CASTS }
 }
 
-export type PondBountyKind = 'fish' | 'crab' | 'puffer' | 'variant' | 'trophy' | 'species' | 'pearls'
+export type PondBountyKind = 'fish' | 'crab' | 'puffer' | 'variant' | 'trophy' | 'species' | 'stamps'
 
 export interface PondBounty {
   id: string
@@ -364,7 +368,7 @@ export interface PondBountyCatch {
   variant: PondVariant
   sizeCm: number
   trophy: boolean
-  pearls: number
+  stamps: number
 }
 
 interface BountyTemplate {
@@ -379,16 +383,16 @@ const BOUNTY_POOL: readonly BountyTemplate[] = [
   {
     kind: 'fish',
     target: [5, 15],
-    reward: (target) => 15 + Math.round(((target - 5) / 10) * 45),
+    reward: (target) => Math.max(1, Math.floor((15 + Math.round(((target - 5) / 10) * 45)) / 10)),
     text: (target) => `Land ${target} fish`,
     id: (target) => `fish-${target}`,
   },
-  { kind: 'crab', target: 1, reward: 25, text: () => 'Land a shellfish at least 25 cm', id: () => 'crab-25' },
-  { kind: 'puffer', target: 1, reward: 30, text: () => 'Land a sunken treasure', id: () => 'puffer' },
-  { kind: 'variant', target: 1, reward: 45, text: () => 'Land a Fine grade or better', id: () => 'variant-shiny' },
-  { kind: 'trophy', target: 1, reward: 40, text: () => 'Land a trophy-size fish', id: () => 'trophy' },
-  { kind: 'species', target: 3, reward: 35, text: () => 'Land catches from 3 families', id: () => 'species-3' },
-  { kind: 'pearls', target: 60, reward: 50, text: () => 'Earn 60 pearls from catches', id: () => 'pearls-60' },
+  { kind: 'crab', target: 1, reward: 2, text: () => 'Land a shellfish at least 25 cm', id: () => 'crab-25' },
+  { kind: 'puffer', target: 1, reward: 3, text: () => 'Land a sunken treasure', id: () => 'puffer' },
+  { kind: 'variant', target: 1, reward: 4, text: () => 'Land a Fine grade or better', id: () => 'variant-shiny' },
+  { kind: 'trophy', target: 1, reward: 4, text: () => 'Land a trophy-size fish', id: () => 'trophy' },
+  { kind: 'species', target: 3, reward: 3, text: () => 'Land catches from 3 families', id: () => 'species-3' },
+  { kind: 'stamps', target: 6, reward: 5, text: () => 'Earn 6 stamps from catches', id: () => 'stamps-6' },
 ]
 
 function bountySeed(day: string): number {
@@ -401,7 +405,7 @@ function bountySeed(day: string): number {
 }
 
 /** Three distinct goals seeded by the UTC day, so every visitor sees the same board. */
-export const POND_SPECIAL_PEARLS = 100
+export const POND_SPECIAL_STAMPS = 10
 
 // Only cells a visitor can reasonably land in a day: every family's Basic, and the commoner Fines.
 const SPECIAL_POOL = [
@@ -471,8 +475,8 @@ export function pondBountyProgress(
     case 'species':
       progress = new Set(catches.map((fish) => fish.species)).size
       break
-    case 'pearls':
-      progress = catches.reduce((sum, fish) => sum + fish.pearls, 0)
+    case 'stamps':
+      progress = catches.reduce((sum, fish) => sum + fish.stamps, 0)
       break
   }
   return Math.max(0, Math.min(bounty.target, progress))

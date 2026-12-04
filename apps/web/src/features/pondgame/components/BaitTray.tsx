@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useSound } from '@/features/sound/components/SoundProvider'
-import { PearlIcon } from '@/features/pondroom/lib/icons'
+import Stamp from '@/features/economy/components/Stamp'
 import { BAIT, type BaitId } from '../lib/tables.ts'
 
 export interface BaitTrayProps {
   counts: Record<string, number>
   selected: BaitId
   isMember: boolean
-  pearls: number | null
+  stamps: number | null
   disabled: boolean
   buying: BaitId | null
   onSelect: (bait: BaitId) => void
@@ -28,7 +28,7 @@ export default function BaitTray({
   counts,
   selected,
   isMember,
-  pearls,
+  stamps,
   disabled,
   buying,
   onSelect,
@@ -70,7 +70,7 @@ export default function BaitTray({
             const locked = !isMember && bait.id !== 'worm'
             const count = bait.id === 'worm' ? Infinity : counts[bait.id] ?? 0
             const empty = isMember && bait.id !== 'worm' && count <= 0
-            const affordable = pearls !== null && pearls >= bait.cost
+            const affordable = stamps !== null && stamps >= bait.cost
             const isSelected = bait.id === selected
             const isBuying = buying === bait.id
             return (
@@ -92,10 +92,10 @@ export default function BaitTray({
                   locked
                     ? `${bait.name}, sign in to use`
                     : empty
-                      ? `Buy ${bait.pack} ${bait.name.toLowerCase()} for ${bait.cost} pearls`
+                      ? `Buy ${bait.pack} ${bait.name.toLowerCase()} for ${bait.cost} ${bait.cost === 1 ? 'stamp' : 'stamps'}`
                       : `${bait.name}, ${count === Infinity ? 'unlimited' : `${count} left`}`
                 }
-                title={locked ? 'Sign in to use bait' : empty && !affordable ? 'Not enough pearls yet' : bait.name}
+                title={locked ? 'Sign in to use bait' : empty && !affordable ? 'Not enough stamps yet' : bait.name}
                 onClick={() => {
                   if (empty) onBuy(bait.id)
                   else onSelect(bait.id)
@@ -116,7 +116,7 @@ export default function BaitTray({
                 ) : empty ? (
                   <span className={affordable ? 'pond-bait-badge is-buy' : 'pond-bait-badge is-buy is-poor'}>
                     {bait.cost}
-                    <PearlIcon size={11} />
+                    <Stamp className="pond-bait-stamp" />
                   </span>
                 ) : (
                   <span className="pond-bait-badge">{count === Infinity ? '∞' : `x${count}`}</span>

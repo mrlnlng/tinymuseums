@@ -38,11 +38,8 @@ async function member(): Promise<string> {
 
 
 async function grantPearls(memberId: string, amount: number): Promise<void> {
-  await query(
-    `insert into pond_state (member_id, pearls) values ($1, $2)
-     on conflict (member_id) do update set pearls = pond_state.pearls + excluded.pearls`,
-    [memberId, amount],
-  )
+  await query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
+  await query(`update wallets set balance = balance + $2 where member_id = $1`, [memberId, amount])
 }
 
 function gameRequest(game: 'colorrecall' | 'sketch', score: number, runId = `run-${randomId()}`) {
@@ -300,23 +297,23 @@ test('turning admin mode off takes back the unlocks, their stamps and what those
   assert.deepEqual(await undoAdminUnlock(id), after)
 })
 
-test('buying bait spends pearls and stacks the pack count', async () => {
+test('buying bait spends stamps and stacks the pack count', async () => {
   const id = await member()
   await grantPearls(id, 50)
   const first = await buyBait(id, 'shrimp')
   assert.ok('state' in first)
-  assert.equal(first.state.pearls, 30)
+  assert.equal(first.state.stamps, 48)
   assert.deepEqual(first.state.bait, { shrimp: 5 })
   const second = await buyBait(id, 'shrimp')
   assert.ok('state' in second)
-  assert.equal(second.state.pearls, 10)
+  assert.equal(second.state.stamps, 46)
   assert.deepEqual(second.state.bait, { shrimp: 10 })
   assert.deepEqual(await buyBait(id, 'worm'), { error: 'unknown_bait' })
   assert.deepEqual(await buyBait(id, 'nope'), { error: 'unknown_bait' })
   assert.equal((await getWallet(id, today)).balance, 0)
 })
 
-test('buying bait is refused when pearls are short', async () => {
+test('buying bait is refused when stamps are short', async () => {
   const id = await member()
   assert.deepEqual(await buyBait(id, 'cupcake'), { error: 'insufficient' })
   const wallet = await getWallet(id, today)

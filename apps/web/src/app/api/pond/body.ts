@@ -8,7 +8,3 @@ export function catchIdOf(body: unknown): string | null {
   if (!isRecord(body)) return null
   return typeof body.catchId === 'string' && body.catchId.length > 0 ? body.catchId : null
 }
-
-export function pearlsOf(body: unknown): unknown {
-  return isRecord(body) ? body.pearls : undefined
-}

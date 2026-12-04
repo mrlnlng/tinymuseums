@@ -1,7 +1,7 @@
 -- The pond's prop panels (pondroom PondPanels.tsx): the rules sign by the gate (with "Start fishing" and the
 -- way to the noticeboard), the noticeboard (today's bounties, claimed with POST /api/pond/bounties/claim, and
 -- the pond records), the fish journal (GET /api/pond/dex) and Marlow's bait shop (bait packs, the net, the
--- pearl exchange and the fishing odds). Layout and copy: lua/pondpanels.lua; nodes: main/pond/ops.lua.
+-- and the fishing odds). Layout and copy: lua/pondpanels.lua; nodes: main/pond/ops.lua.
 -- In: "open" { kind } from pond.script. Out to the room: "panel_closed", "start_fishing".
 local P = require "lua.pondpanels"
 local Ops = require "main.pond.ops"
@@ -143,7 +143,7 @@ local function claim(self, id)
     local reward
     for _, x in ipairs(body.bounties.bounties or {}) do if x.id == id then reward = x.reward end end
     b.notice = P.claim_notice(true, nil, reward)
-    probe("TM_PANEL claimed " .. id .. " " .. tostring(body.state.pearls))
+    probe("TM_PANEL claimed " .. id .. " " .. tostring(body.state.stamps))
     dirty(self)
   end) })
   dirty(self)
@@ -155,19 +155,19 @@ local function buy_bait(self, id)
   local bait
   for _, b in ipairs(P.BAIT) do if b.id == id then bait = b end end
   s.busy, s.notice = id, nil
-  local pearls = PondNet.state and PondNet.state.pearls or 0
+  local stamps = PondNet.state and PondNet.state.stamps or 0
   PondNet.request({ method = "POST", path = "api/pond/bait", body = json.encode({ bait = id }), done = later(self, function(r)
     s.busy = nil
     local err, body = err_of(r)
     if r.outcome == "ok" and type(body) == "table" and type(body.state) == "table" then
       play("purchase")
       adopt_state(body.state)
-      s.notice = P.bait_notice(true, nil, r.status, bait, pearls)
+      s.notice = P.bait_notice(true, nil, r.status, bait, stamps)
       msg.post(ECONOMY, "refresh")
-      probe("TM_PANEL bought " .. id .. " " .. tostring(body.state.pearls))
+      probe("TM_PANEL bought " .. id .. " " .. tostring(body.state.stamps))
     else
       play("error")
-      s.notice = P.bait_notice(false, err, r.status, bait, pearls)
+      s.notice = P.bait_notice(false, err, r.status, bait, stamps)
       probe("TM_PANEL buy_failed " .. tostring(err))
     end
     dirty(self)
@@ -179,7 +179,7 @@ local function buy_net(self)
   local s = self.m.shop
   if s.busy or s.net_busy then return end
   s.net_busy, s.notice = true, nil
-  local pearls = PondNet.state and PondNet.state.pearls or 0
+  local stamps = PondNet.state and PondNet.state.stamps or 0
   PondNet.request({ method = "POST", path = "api/pond/net", done = later(self, function(r)
     s.net_busy = false
     local err, body = err_of(r)
@@ -191,7 +191,7 @@ local function buy_net(self)
       probe("TM_PANEL net bought")
     else
       play("error")
-      s.notice = P.net_notice(false, err, r.status, pearls)
+      s.notice = P.net_notice(false, err, r.status, stamps)
       if s.notice.owned then PondNet.refresh() end
       probe("TM_PANEL net_failed " .. tostring(err))
     end
@@ -200,37 +200,6 @@ local function buy_net(self)
   dirty(self)
 end
 
-local function exchange(self)
-  local e = self.m.shop.ex
-  local pearls = PondNet.state and PondNet.state.pearls or 0
-  local max = P.exchange_max(pearls, e.remaining)
-  if not PondNet.member or e.busy or e.amount < P.EXCHANGE_PEARLS or e.amount > max then return end
-  e.busy, e.notice = true, nil
-  local tz = tz_offset()
-  probe("TM_PANEL exchange " .. e.amount)
-  PondNet.request({ method = "POST", path = "api/pond/exchange?tz=" .. tz, body = json.encode({ pearls = e.amount, tzOffset = tz }), done = later(self, function(r)
-    e.busy = false
-    local err, body = err_of(r)
-    if r.outcome ~= "ok" or type(body) ~= "table" or type(body.state) ~= "table" or type(body.balance) ~= "number" then
-      play("error")
-      e.notice = P.exchange_notice(false, err, r.status)
-      probe("TM_PANEL exchange_failed " .. tostring(err))
-      return dirty(self)
-    end
-    play("purchase")
-    local granted = tonumber(body.granted) or 0
-    e.remaining = body.capped and 0 or math.max(0, e.remaining - granted)
-    e.confirmed, e.amount = true, P.EXCHANGE_PEARLS
-    e.notice = P.exchange_notice(true, nil, r.status, granted, body.capped)
-    adopt_state(body.state)
-    self.m.wallet_balance = body.balance
-    -- The museum wallet (Session.wallet) learns the new balance from the economy service.
-    msg.post(ECONOMY, "refresh")
-    probe(("TM_PANEL exchanged %d %d"):format(granted, body.balance))
-    dirty(self)
-  end) })
-  dirty(self)
-end
 
 -- Open / close ----------------------------------------------------------------------------------------------
 
@@ -245,7 +214,7 @@ local function blur(self, kind)
   if owner then
     chrome = Blur.on(owner) == true
     -- The web's .pond-room-panel-scrim (z 70) has backdrop-filter: blur(2px) over ScreenChrome (z 30) as
-    -- well as the room, so the chrome (HUD, house, pearls, chat) is drawn into the blurred target too and
+    -- well as the room, so the chrome (HUD, house, stamps, chat) is drawn into the blurred target too and
     -- dimmed by this GUI's crisp scrim on top (P2-17). The render script's "chrome" path does that.
     if chrome then msg.post("@render:", "blur_keep", { chrome = true }) end
   else
@@ -256,7 +225,7 @@ end
 
 local function fresh_model(kind)
   return { kind = kind, now = now(), bounties = {}, board = { board = "biggest", period = "week" }, dex = {},
-    shop = { tab = "bait", ex = { amount = P.EXCHANGE_PEARLS, remaining = P.EXCHANGE_DAILY }, odds = { bait = "worm", status = "idle" } } }
+    shop = { tab = "bait", odds = { bait = "worm", status = "idle" } } }
 end
 
 local function enter_kind(self, kind)
@@ -329,12 +298,6 @@ local function act(self, h)
     if h.data == "odds" then load_odds(self) end
   elseif id == "bait" then buy_bait(self, h.data)
   elseif id == "net" then buy_net(self)
-  elseif id == "minus" or id == "plus" then
-    play("select")
-    local e = m.shop.ex
-    local max = P.exchange_max(PondNet.state and PondNet.state.pearls or 0, e.remaining)
-    e.amount = id == "minus" and math.max(P.EXCHANGE_PEARLS, e.amount - P.EXCHANGE_PEARLS) or math.min(max, e.amount + P.EXCHANGE_PEARLS)
-  elseif id == "exchange" then exchange(self)
   elseif id == "odds_bait" then play("select"); m.shop.odds.bait = h.data; load_odds(self) end
   dirty(self)
 end
@@ -358,10 +321,6 @@ local function sync(self)
   local m = self.m
   local st = PondNet.state
   m.member, m.ready, m.pond = PondNet.member ~= nil, PondNet.ready, st
-  m.wallet_balance = m.wallet_balance or (Session.wallet and Session.wallet.balance) or (PondNet.wallet and PondNet.wallet.balance) or 0
-  -- The exchange's amount follows its limit as pearls change (Exchange's effect on max).
-  local e = m.shop.ex
-  e.amount = P.exchange_clamp(e.amount, P.exchange_max(st and st.pearls or 0, e.remaining))
 end
 
 -- The panel's focusable controls (PondPanels.tsx buttons) in document order: every hit except the

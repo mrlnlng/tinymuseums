@@ -3,15 +3,15 @@
 -- random() is math.random unless given.
 local M = {}
 
-M.POND_NET_COST = 100
+M.POND_NET_COST = 10
 M.POND_SIGMA = 0.18
 M.POND_TROPHY_Z = 2.326
 
 M.SPECIES = {
-  { id = "star-snapper", name = "Star snapper", art = "pond/fish-star-snapper", tier = "common", weight = 63, pearls = 2, median_cm = 22, min_cm = 14, max_cm = 40, fight = 0 },
-  { id = "crab", name = "Crab", art = "pond/fish-crab", tier = "uncommon", weight = 28, pearls = 4, median_cm = 18, min_cm = 10, max_cm = 34, fight = 1 },
-  { id = "puffer", name = "Pufferfish", art = "pond/fish-puffer", tier = "rare", weight = 6, pearls = 8, median_cm = 26, min_cm = 15, max_cm = 45, fight = 2 },
-  { id = "blobfish", name = "Sir Blobfish", art = "pond/fish-blobfish", tier = "legendary", weight = 3, pearls = 40, median_cm = 35, min_cm = 22, max_cm = 60, fight = 3 },
+  { id = "star-snapper", name = "Star snapper", art = "pond/fish-star-snapper", tier = "common", weight = 63, base = 2, median_cm = 22, min_cm = 14, max_cm = 40, fight = 0 },
+  { id = "crab", name = "Crab", art = "pond/fish-crab", tier = "uncommon", weight = 28, base = 4, median_cm = 18, min_cm = 10, max_cm = 34, fight = 1 },
+  { id = "puffer", name = "Pufferfish", art = "pond/fish-puffer", tier = "rare", weight = 6, base = 8, median_cm = 26, min_cm = 15, max_cm = 45, fight = 2 },
+  { id = "blobfish", name = "Sir Blobfish", art = "pond/fish-blobfish", tier = "legendary", weight = 3, base = 40, median_cm = 35, min_cm = 22, max_cm = 60, fight = 3 },
 }
 M.SPECIES_BY_ID = {}
 for _, row in ipairs(M.SPECIES) do M.SPECIES_BY_ID[row.id] = row end
@@ -31,9 +31,9 @@ for _, row in ipairs(M.VARIANTS) do M.VARIANT_BY_ID[row.id] = row end
 
 M.BAIT = {
   { id = "worm", name = "Worm", glyph = "\240\159\170\177", pack = 0, cost = 0, boost = {} },
-  { id = "shrimp", name = "Shrimp", glyph = "\240\159\166\144", pack = 5, cost = 20, boost = { crab = 3 } },
-  { id = "berry", name = "Berry", glyph = "\240\159\171\144", pack = 5, cost = 20, boost = { puffer = 3 } },
-  { id = "cupcake", name = "Cupcake", glyph = "\240\159\167\129", pack = 3, cost = 40, boost = { blobfish = 4 } },
+  { id = "shrimp", name = "Shrimp", glyph = "\240\159\166\144", pack = 5, cost = 2, boost = { crab = 3 } },
+  { id = "berry", name = "Berry", glyph = "\240\159\171\144", pack = 5, cost = 2, boost = { puffer = 3 } },
+  { id = "cupcake", name = "Cupcake", glyph = "\240\159\167\129", pack = 3, cost = 4, boost = { blobfish = 4 } },
 }
 M.BAIT_BY_ID = {}
 for _, row in ipairs(M.BAIT) do M.BAIT_BY_ID[row.id] = row end
@@ -111,14 +111,14 @@ function M.streak_multiplier(streak)
   return 1
 end
 
-function M.catch_pearls(species_id, size_cm, variant, streak)
+function M.catch_stamps(species_id, size_cm, variant, streak)
   local species = M.SPECIES_BY_ID[species_id]
   local size = (size_cm / species.median_cm) ^ 2
   local variant_factor = M.VARIANT_BY_ID[variant].multiplier
   local streak_factor = M.streak_multiplier(streak or 0)
-  local pearls = math.max(1, round(species.pearls * size * variant_factor * streak_factor))
-  return { pearls = pearls, breakdown = { base = species.pearls, size = size, variant = variant_factor,
-    streak = streak_factor } }
+  local legacy_pearls = round(species.base * size * variant_factor * streak_factor)
+  return { stamps = math.max(1, math.floor(legacy_pearls / 10)), breakdown = { base = species.base, size = size,
+    variant = variant_factor, streak = streak_factor } }
 end
 
 local SHADOWS = {
@@ -148,7 +148,8 @@ function M.treasure_loot(random, detail)
   local r, d = random or math.random, detail or math.random
   local bucket = clamp01(r())
   if bucket < 0.8 then
-    return { kind = "pearls", pearls = 10 + math.floor(clamp01(d()) * 31) }
+    local legacy_pearls = 10 + math.floor(clamp01(d()) * 31)
+    return { kind = "stamps", stamps = math.max(1, math.floor(legacy_pearls / 10)) }
   end
   if bucket < 0.95 then
     local bait = d() < 0.5 and "shrimp" or "berry"
@@ -159,7 +160,7 @@ end
 
 function M.treasure_label(treasure)
   if not treasure then return nil end
-  if treasure.kind == "pearls" then return treasure.pearls .. " pearls" end
+  if treasure.kind == "stamps" then return treasure.stamps .. (treasure.stamps == 1 and " stamp" or " stamps") end
   if treasure.kind == "bait" then
     return treasure.count .. " " .. string.lower(M.BAIT_BY_ID[treasure.bait].name)
   end
@@ -207,10 +208,10 @@ function M.roll_guest(opts)
   if debug_has(o.debug, "trophy") then
     size = { size_cm = round(species.median_cm * 1.7 * 10) / 10, z = size.z, trophy = true }
   end
-  local catch = M.catch_pearls(species_id, size.size_cm, variant, (o.streak or 0) + 1)
+  local catch = M.catch_stamps(species_id, size.size_cm, variant, (o.streak or 0) + 1)
   return { species = species_id, tier = species.tier, variant = variant, size_cm = size.size_cm,
     trophy = size.trophy, fight = species.fight, shadow = M.shadow_for(random, species.tier),
-    nibbles = M.nibbles_for(random), treasure = M.treasure_for(random), pearls = catch.pearls,
+    nibbles = M.nibbles_for(random), treasure = M.treasure_for(random), stamps = catch.stamps,
     breakdown = catch.breakdown }
 end
 

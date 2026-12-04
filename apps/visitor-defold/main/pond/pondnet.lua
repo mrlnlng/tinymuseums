@@ -20,7 +20,7 @@ end
 
 -- A new pond state (GET /api/pond/state, or the state field of a cast, reel or purchase answer).
 function M.set_state(state)
-  if type(state) ~= "table" or type(state.pearls) ~= "number" then return end
+  if type(state) ~= "table" or type(state.stamps) ~= "number" then return end
   M.state = state
   M.version = M.version + 1
 end
@@ -73,7 +73,7 @@ function M.start()
       if r.outcome == "ok" then M.set_state(M.decode(r.body)) end
       M.ready = true
       M.version = M.version + 1
-      probe("TM_POND state " .. (M.state and tostring(M.state.pearls) or "none"))
+      probe("TM_POND state " .. (M.state and tostring(M.state.stamps) or "none"))
     end })
   end })
 end

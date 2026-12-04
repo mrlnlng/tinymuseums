@@ -7,7 +7,12 @@ export const SOURCES = {
   art: { amount: 5, limit: 'once' },
   game: { perScore: true, limit: 'daily', cap: 25 },
   note: { amount: 5, limit: 'daily' },
-  exchange: { amount: 1, limit: 'daily', cap: 20 },
+  // Pond earnings land in the same wallet. Caps follow the game/note pattern: a daily ceiling on
+  // what one member can earn from each kind of pond reward.
+  pondCatch: { limit: 'daily', cap: 50 },
+  pondTreasure: { limit: 'daily', cap: 20 },
+  pondBounty: { limit: 'daily', cap: 20 },
+  pondSpecial: { limit: 'daily', cap: 10 },
 } as const
 
 export type SourceId = keyof typeof SOURCES
@@ -30,14 +35,18 @@ export const GAMES = ['colorrecall', 'sketch', 'pond'] as const
 export type GameId = (typeof GAMES)[number]
 
 export const GAME_DAILY_CAP = SOURCES.game.cap
-export const EXCHANGE_PEARLS_PER_STAMP = 10
-export const EXCHANGE_DAILY_STAMPS = SOURCES.exchange.cap
 
-let exchangeSeq = 0
+/** The owner's one-off rate: ten pond pearls were worth one museum stamp. */
+export const PEARLS_PER_STAMP = 10
 
-function exchangeClaimKey(now: Date): string {
-  exchangeSeq += 1
-  return `${now.getTime().toString(36)}-${exchangeSeq.toString(36)}`
+/** Rewards round down but never disappear: a catch is worth at least one stamp. */
+export function stampsForPearls(pearls: number): number {
+  return Math.max(1, Math.floor(pearls / PEARLS_PER_STAMP))
+}
+
+/** Prices round up, so a shop item is never free after the conversion. */
+export function stampCostForPearls(pearls: number): number {
+  return Math.max(0, Math.ceil(pearls / PEARLS_PER_STAMP))
 }
 
 const RUN_ID = /^[A-Za-z0-9_-]{8,40}$/
@@ -113,31 +122,17 @@ export function validateClaim(request: unknown, now: Date): ParsedClaim | null {
     }
   }
 
-  if (source === 'exchange') {
-    const pearls = request.pearls
-    if (!Number.isSafeInteger(pearls) || (pearls as number) <= 0) return null
-    if ((pearls as number) % EXCHANGE_PEARLS_PER_STAMP !== 0) return null
+  if (source === 'note') {
     const day = localDay(offsetOf(request), now)
-    const claimId = request.claimId
-    const key =
-      typeof claimId === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(claimId)
-        ? claimId
-        : exchangeClaimKey(now)
     return {
       source,
-      claimKey: `exchange:${day}:${key}`,
+      claimKey: `note:${day}`,
       day,
-      requested: (pearls as number) / EXCHANGE_PEARLS_PER_STAMP,
-      dailyCap: EXCHANGE_DAILY_STAMPS,
+      requested: SOURCES.note.amount,
+      dailyCap: SOURCES.note.amount,
     }
   }
 
-  const day = localDay(offsetOf(request), now)
-  return {
-    source: 'note',
-    claimKey: `note:${day}`,
-    day,
-    requested: SOURCES.note.amount,
-    dailyCap: SOURCES.note.amount,
-  }
+  // Pond sources are server-internal: a client never claims them directly.
+  return null
 }

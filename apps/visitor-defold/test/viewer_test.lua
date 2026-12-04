@@ -155,3 +155,22 @@ test("viewer: a heading is balanced like text-wrap: balance, not greedily", func
   eq(Viewer.balanced("Wide", 100, width), "Wide")
   eq(Viewer.balanced("Totoro's Starry Night", 400, width, 2), "Totoro's\nStarry Night")
 end)
+
+test("viewer: the 2x backdrops stay out of the bootstrap atlas", function()
+  -- Line A step 8: the first download carries the 1x copies; the 2x originals are page-served art
+  -- fetched lazily by main/gui/viewer.gui_script. Returning either 2x source to viewer.atlas would
+  -- silently add ~4 MB to the first download again.
+  local f = assert(io.open("main/gui/viewer.atlas", "rb"), "no viewer.atlas")
+  local atlas = f:read("*a"); f:close()
+  ok(atlas:find("/main/viewer/viewer-backdrop.png", 1, true), "the 1x portrait backdrop is missing")
+  ok(atlas:find("/main/viewer/viewer-backdrop-wide.png", 1, true), "the 1x wide backdrop is missing")
+  ok(not atlas:find("assets/ui/viewer-backdrop.png", 1, true), "the 2x portrait backdrop is back in bootstrap")
+  ok(not atlas:find("assets/ui/viewer-backdrop-wide.png", 1, true), "the 2x wide backdrop is back in bootstrap")
+  ok(not atlas:find("frame-shadow-ring", 1, true), "the unused frame-shadow-ring is back in bootstrap")
+  eq(#Viewer.BACKDROP_ART, 2)
+  eq(Viewer.BACKDROP_ART[1].anim, "viewer-backdrop")
+  eq(Viewer.BACKDROP_ART[1].url, "pieces/scenery-viewer-backdrop@2x.png")
+  eq(Viewer.BACKDROP_ART[2].anim, "viewer-backdrop-wide")
+  eq(Viewer.BACKDROP_ART[2].url, "pieces/scenery-viewer-backdrop-wide@2x.png")
+  ok(Viewer.BACKDROP_LAZY_AFTER >= 3, "give the hall time to settle before the lazy fetch")
+end)

@@ -16,6 +16,15 @@ M.FRAME_WINDOW = {
 }
 M.PAINTING_SCALE = 1.1
 
+-- The viewer's two backdrop animations. The bootstrap atlas carries the 1x copies (main/viewer/) so a
+-- first visit downloads a quarter of the 2x pixels; these page-served 2x PNGs are fetched lazily after
+-- the hall has settled (or on the first open) and swapped in. They must never return to viewer.atlas.
+M.BACKDROP_ART = {
+  { anim = "viewer-backdrop", url = "pieces/scenery-viewer-backdrop@2x.png" },
+  { anim = "viewer-backdrop-wide", url = "pieces/scenery-viewer-backdrop-wide@2x.png" },
+}
+M.BACKDROP_LAZY_AFTER = 4.0
+
 -- The sideways phone's viewer (globals.css html.is-scaled .screen .wt): the painting fills the middle
 -- of the screen's height, its arrows flank it, and the title, plaque and buttons stand in the right
 -- column. W x H are the real CSS window (not the 600-tall scene). Returns the grid's measurements.

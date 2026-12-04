@@ -204,6 +204,73 @@ local function release_texture(self, slot)
   if name then gui.delete_texture(name); self.textures[slot] = nil end
 end
 
+-- The 2x viewer backdrops are page-served art (pieces/scenery-viewer-backdrop*.png), not bootstrap
+-- resources: a first visit downloads only the 1x atlas copies. The web fetches the 2x versions once the
+-- hall has had time to settle (or as soon as the viewer opens), uploads them into this GUI scene and
+-- swaps the open backdrop in place. A tap before they land still opens at once on the 1x art; a native
+-- build has no page and keeps the 1x art offline.
+local LAZY_BACKDROPS = Viewer.BACKDROP_ART
+local LAZY_AFTER = Viewer.BACKDROP_LAZY_AFTER
+
+local function apply_backdrop(self)
+  local anim = self.backdrop_anim
+  if not anim then return end
+  local hi = self.backdrop_art and self.backdrop_art[anim]
+  if hi then
+    if self.backdrop_shown ~= anim then
+      self.backdrop_shown = anim
+      probe("TM_VIEWER backdrop 2x " .. anim)
+    end
+    gui.set_texture(self.backdrop, hi)
+  else
+    self.backdrop_shown = nil
+    gui.set_texture(self.backdrop, "backdrop")
+    gui.play_flipbook(self.backdrop, anim)
+  end
+end
+
+local function backdrop_entry(anim)
+  for _, entry in ipairs(LAZY_BACKDROPS) do
+    if entry.anim == anim then return entry end
+  end
+end
+
+-- One request per animation, on demand: a phone fetches the portrait backdrop only, a desktop the
+-- wide one, and a window that changes its phone/desktop shape fetches the other when layout asks.
+local function request_backdrop(self, anim)
+  local entry = backdrop_entry(anim)
+  if not entry or self.art_requested[anim] then return end
+  self.art_requested[anim] = true
+  probe("TM_VIEWER art request " .. anim)
+  local t0 = socket.gettime()
+  http.request(entry.url, "GET", function(_, _, r)
+    local body = r.status == 200 and r.response or nil
+    local img = body and image.load(body, { premultiply_alpha = true }) or nil
+    if not img then
+      probe("TM_VIEWER art failed " .. anim .. " " .. tostring(r.status))
+    else
+      local name = "viewer-art-" .. anim
+      if gui.new_texture(name, img.width, img.height, img.type, img.buffer, false) then
+        self.backdrop_art[anim] = name
+        if self.backdrop_anim == anim then apply_backdrop(self) end
+        probe(("TM_VIEWER art ready %s %dx%d %.0fms"):format(anim, img.width, img.height,
+          (socket.gettime() - t0) * 1000))
+      else
+        probe("TM_VIEWER art texture failed " .. anim)
+      end
+    end
+  end)
+end
+
+local function start_lazy_art(self)
+  if not html5 or self.art_started then return end
+  self.art_started = true
+  probe("TM_VIEWER art start")
+  local S = Screen.ui_live()
+  -- Fetch the backdrop this window would draw first; layout() asks for the other if it changes shape.
+  request_backdrop(self, (S.phone or S.mode == "phone_landscape") and "viewer-backdrop" or "viewer-backdrop-wide")
+end
+
 -- The web's .wt-actions .button: font clamp(12, 2.1cqh, 16), 20 px sides and clamp(8, 1.8cqh, 12)
 -- above and below, 1.2 line height, 10 px between buttons (museum.css:583).
 local TRACK = 0.026 + 1.5 * 0.04
@@ -245,9 +312,11 @@ local function layout(self)
   local anim = "viewer-backdrop-wide"
   if phone_like then anim = "viewer-backdrop" end
   if anim ~= self.backdrop_anim then
-    gui.play_flipbook(self.backdrop, anim)
     self.backdrop_anim = anim
+    apply_backdrop(self)
   end
+  -- A resize from phone to desktop changes the animation; the other 2x backdrop is fetched then.
+  if self.art_started then request_backdrop(self, anim) end
   -- museum.css .wt-icon: a 34 px pink face in a 3 px cream ring at 12,12 (globals.css:114 makes it
   -- 40 px on phones, where the ring still sits outside it). The node draws the face plus its ring.
   local face = phone_like and 40 or 34
@@ -920,6 +989,9 @@ end
 
 local function open(self, m)
   self.open, self.wall, self.index, self.loading, self.works = true, nil, nil, false, false
+  -- A painting tapped within a second of arrival opens on the 1x art now; its 2x backdrop starts
+  -- loading in parallel and swaps in when it lands.
+  start_lazy_art(self)
   self.reported_id, self.closing = nil, false
   -- A press from before this open must not close the new one.
   if html5 then self.close_down = tonumber(html5.run("window.__tmViewerCloseDown||0")) or 0 end
@@ -1013,6 +1085,9 @@ function init(self)
   self.base = Site.base("tiny.api_base")
   self.nodes = {}
   self.textures = {}
+  self.backdrop_art = {}
+  self.art_requested = {}
+  self.art_at = socket.gettime() + LAZY_AFTER
   self.walls = {}
   self.prefetches = {}
   self.preloaded = {}
@@ -1121,12 +1196,17 @@ end
 
 function final(self)
   for i = 1, 2 do release_texture(self, i) end
+  for _, name in pairs(self.backdrop_art or {}) do pcall(gui.delete_texture, name) end
+  self.backdrop_art = {}
   Cursor.release("viewer")
   Cursor.stops("viewer", nil, nil)
 end
 
 function update(self, dt)
   update_anim(self, dt)
+  -- After the hall has had time to settle (or on the first open, below), the web pulls the 2x
+  -- backdrops in behind the visitor's back; the viewer never waits for them.
+  if not self.art_started and socket.gettime() >= (self.art_at or 0) then start_lazy_art(self) end
   if not self.open then return end
   -- A sheet opened from the settings corner is drawn over the viewer: tell the page's close hook.
   local covered = Overlays.open.sheet == true

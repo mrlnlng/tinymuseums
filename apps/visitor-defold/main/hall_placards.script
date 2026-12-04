@@ -1,6 +1,7 @@
 -- The words with each painting near the camera (lua/hall_placards.lua): the artist's line on its plaque
 -- and its title in script above it, written in once the painting is well inside the view. Reads the
 -- paintings and the camera from lua/hall_view.lua.
+local Screen = require "lua.screen"
 local P = require "lua.hall_placards"
 local View = require "lua.hall_view"
 
@@ -123,7 +124,7 @@ function update(self, dt)
   local cam, items = View.camera, View.items
   if not cam or not items then return end
   local ww = window.get_size()
-  local css_w = ww / window.get_display_scale()
+  local css_w = ww / Screen.display_scale()
   local sig = ("%.4f %.1f"):format(cam.w, css_w)
   if sig ~= self.sizes_for then
     -- A new view width resizes every word: build them again.

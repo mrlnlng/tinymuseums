@@ -32,10 +32,12 @@ wasm_streaming = 1
 
 [ios]
 bundle_identifier = com.inspiratiq.tinymuseums
+infoplist = /manifests/ios/Info.plist
 url_schemes = com.inspiratiq.tinymuseums
 
 [android]
 package = com.inspiratiq.tinymuseums
+manifest = /manifests/android/AndroidManifest.xml
 minimum_sdk_version = 23
 
 [osx]

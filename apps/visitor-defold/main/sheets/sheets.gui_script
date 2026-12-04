@@ -188,7 +188,7 @@ end
 
 local function safe_top()
   local ok, safe = pcall(window.get_safe_area)
-  if ok and type(safe) == "table" and safe.top then return safe.top / window.get_display_scale() end
+  if ok and type(safe) == "table" and safe.top then return safe.top / Screen.display_scale() end
   return 0
 end
 
@@ -765,7 +765,7 @@ end
 local function bug_context()
   local info = sys.get_sys_info()
   local ww, wh = window.get_size()
-  local scale = window.get_display_scale()
+  local scale = Screen.display_scale()
   local ctx = {
     userAgent = info.user_agent ~= "" and info.user_agent or ("TinyMuseums %s; %s %s; %s"):format(sys.get_config_string("project.version", ""), info.system_name, info.system_version, info.device_model),
     viewport = ("%dx%d"):format(math.floor(ww / scale + 0.5), math.floor(wh / scale + 0.5)),

@@ -14,6 +14,7 @@
 -- size from the canvas element, so during a quality-governor ratio step (announced ratio new, backing
 -- still old) css_w/css_h stay the frame's real CSS size and dpr is the ratio the canvas actually has.
 -- No Defold calls except live() and press(), both guarded, so the pure functions run under test/run.lua.
+local ScreenScale = require "lua.screen_scale"
 local M = {}
 
 M.DESIGN_W, M.DESIGN_H = 390, 844
@@ -78,6 +79,9 @@ function M.coarse()
     if html5 then
       local ok, v = pcall(html5.run, "matchMedia('(pointer: coarse)').matches?'1':''")
       coarse_cache = ok and v == "1" or false
+    elseif sys and sys.get_sys_info then
+      local name = sys.get_sys_info().system_name
+      coarse_cache = name == "iPhone OS" or name == "Android"
     end
   end
   return coarse_cache
@@ -175,16 +179,46 @@ function M.live()
     effective = w / css_w
   end
   local shell = published_phone(w, h)
+  local coarse = M.coarse()
+  local ss = ScreenScale.decide(css_w, css_h, coarse)
+  local page_dpr = dpr
+  local phone = shell == nil and M.phone(css_w, css_h, coarse) or shell
+  if ss.mode == "phone_landscape" then
+    -- Laid out as a computer window ss.h tall: one layout px is ss.s CSS px.
+    css_w, css_h, effective, dpr, phone = ss.w, ss.h, effective * ss.s, dpr * ss.s, false
+  end
   return {
+    mode = ss.mode, shrink = ss.s, boost = ss.boost, panel_boost = ss.panel_boost,
+    page_dpr = page_dpr, -- window pixels per page CSS px, for DOM overlays (gui_to_css)
     w = w, h = h, dpr = dpr, k = k, ox = ox, oy = oy,
     css_w = css_w, css_h = css_h,
     left = left, right = right, bottom = bottom, top = top,
     scale = math.min(effective / k, w / (M.DESIGN_W * k), h / (M.DESIGN_H * k)), -- 390x844 card
     css = effective / k, -- exact: layout and sizes use this so the web's CSS px match
     -- The shell's answer when it publishes one; the pure rule is the test/installed-app fallback.
-    phone = shell == nil and M.phone(css_w, css_h, M.coarse()) or shell,
+    phone = phone,
   }
 end
+
+-- Window pixels per layout px: window.get_display_scale() on computers, times the shrink on a
+-- sideways phone. Scripts converting window pixels to CSS px use this so they see the 600-tall layout.
+function M.display_scale()
+  return M.live().dpr
+end
+
+-- S drawn `factor` times larger, still filling the window: the web's `scale: var(--tap-boost)` on an
+-- edge-anchored layer. Anything placed from S.left/right/top/bottom keeps its edge and grows.
+function M.boosted(S, factor)
+  local b = {}
+  for key, v in pairs(S) do b[key] = v end
+  b.css, b.scale = S.css * factor, S.scale * factor
+  b.css_w, b.css_h = S.css_w / factor, S.css_h / factor
+  return b
+end
+
+-- live() for corner controls and the HUD (boost), and for panels and drawers (panel_boost).
+function M.tap_live() local S = M.live(); return M.boosted(S, S.boost) end
+function M.panel_live() local S = M.live(); return M.boosted(S, S.panel_boost) end
 
 -- A pointer event's canvas and its point in GUI design units, recorded by the HTML5 shell
 -- (web/engine_template.html, noteInput) from the canvas that event was converted with. down=true is

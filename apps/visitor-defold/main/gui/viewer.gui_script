@@ -231,7 +231,7 @@ local function layout(self)
   self.W, self.H = S.css_w, S.css_h
   local safe_top = 0
   local ok, safe = pcall(window.get_safe_area)
-  if ok and type(safe) == "table" and safe.top then safe_top = safe.top / window.get_display_scale() end
+  if ok and type(safe) == "table" and safe.top then safe_top = safe.top / Screen.display_scale() end
   self.safe_top = safe_top
   -- The web's desktop viewer keeps a portrait content column (--stage-col: 60% of the frame's height,
   -- at most the frame's width) centred in the frame; on a phone the column is the whole frame.

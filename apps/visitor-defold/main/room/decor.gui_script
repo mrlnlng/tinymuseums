@@ -1403,7 +1403,7 @@ end
 -- stage's CSS pixels, and the GUI scales a 390x844 design into it. self.u is one CSS px in design
 -- units, and (self.ox, self.oy) is the stage's top left in the GUI's design space.
 local function set_screen(self)
-  local S = Screen.live()
+  local S = Screen.panel_live()
   local sig = ("%d:%d:%.4f:%.2f:%.2f:%.4f:%s"):format(S.w, S.h, S.dpr, S.left, S.top, S.css, tostring(S.phone))
   if sig == self.screen_sig then return false end
   self.screen_sig = sig

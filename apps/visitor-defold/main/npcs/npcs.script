@@ -291,7 +291,7 @@ function update(self, dt)
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)
   local vw = fh * ww / wh
-  local ppu = wh / window.get_display_scale() / fh -- CSS px per world unit
+  local ppu = wh / Screen.display_scale() / fh -- CSS px per world unit
   local cam = go.get_position("/camera")
   local cam_x, cam_y = cam.x, cam.y
   local now = socket.gettime() * 1000

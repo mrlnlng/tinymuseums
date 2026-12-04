@@ -21,7 +21,7 @@ local function probe(line)
 end
 
 local function layout(self)
-  local S = Screen.live()
+  local S = Screen.tap_live()
   self.S = S
   local cs = S.css
   local css_size = S.phone and PHONE_SIZE or COMPUTER_SIZE
@@ -129,7 +129,7 @@ local function draw_ring(self)
   end
   for _, n in ipairs(self.ring) do gui.set_enabled(n, r ~= nil) end
   if not r then return end
-  local S, c = Screen.live(), hex(r.color)
+  local S, c = Screen.tap_live(), hex(r.color)
   local x, y, w, h, t = S.left + r.x * S.css, S.top - r.y * S.css, r.w * S.css, r.h * S.css, r.width * S.css
   local sides = { { x, y, w, t }, { x, y - h + t, w, t }, { x, y, t, h }, { x + w - t, y, t, h } }
   for i, b in ipairs(sides) do

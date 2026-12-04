@@ -123,10 +123,10 @@ local FOCUS_RANK = 30
 local RING = { width = 2, offset = 2, color = "c22252" }
 local function node_rect(n)
   if not n or not gui.is_enabled(n) then return nil end
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local p, size, scale = gui.get_position(n), gui.get_size(n), gui.get_scale(n)
   local w, h = size.x * scale.x / S.css, size.y * scale.y / S.css
-  local x, y = Screen.gui_to_css(p.x, p.y, S.w, S.h, S.dpr)
+  local x, y = Screen.gui_to_css(p.x, p.y, S.w, S.h, S.page_dpr)
   return { x = x - w / 2, y = y - h / 2, w = w, h = h }
 end
 
@@ -161,7 +161,7 @@ local function hover(self, action)
     if gui.pick_node(self.chat.button, action.x, action.y) and st.id == "chat-toggle" then over = true end
   end
   -- The stops' CSS boxes are the reliable test for the panel's nodes (they are scaled art).
-  local S = Screen.live()
+  local S = Screen.tap_live()
   local gx, gy = Screen.press(action, S)
   local x, y = (gx - S.left) / S.css, (S.top - gy) / S.css
   for _, st in ipairs(self.focus_list or {}) do
@@ -220,7 +220,7 @@ function update(self, dt)
   self.W, self.H = gui.get_width(), gui.get_height()
   local cam = Here.camera
   local keep, hits, card_at = {}, {}, nil
-  local S = Screen.live()
+  local S = Screen.tap_live()
   self.left, self.right = S.left, S.right
   if cam then
     local per = self.H / cam.height

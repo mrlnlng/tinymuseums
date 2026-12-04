@@ -1077,7 +1077,7 @@ end
 
 local function carry_move(self, c, sx, sy)
   local dt = 1 / 60
-  local velocity = (sx - c.lx) / window.get_display_scale() / (dt * 1000)
+  local velocity = (sx - c.lx) / Screen.display_scale() / (dt * 1000)
   c.tilt = c.tilt + (math.max(-MAX_TILT, math.min(MAX_TILT, -velocity * 0.12)) - c.tilt) * 0.35
   c.lx = sx
   local over = over_drawer(self, sy)
@@ -1196,7 +1196,7 @@ function M.on_input(self, action_id, action)
   local c = self.carry
   if c then
     if action_id == nil or (action_id == PRESS and not action.released) then
-      if not c.moved and math.abs(action.screen_x - c.sx) + math.abs(action.screen_y - c.sy) >= DRAG_PX * window.get_display_scale() then
+      if not c.moved and math.abs(action.screen_x - c.sx) + math.abs(action.screen_y - c.sy) >= DRAG_PX * Screen.display_scale() then
         c.moved = true
         local hide = { [c.placement.id] = true }
         for _, r in ipairs(Decorate.ridersOf(c.placement.id, self.decor.draft)) do hide[r.id] = true end

@@ -10,6 +10,12 @@ M.CONFIG = {
   jobs_per_frame = 1,        -- decode or upload steps per frame; each step is one call that cannot be split
   max_job_bytes = 1200000,   -- encoded bytes one decode may take; a bigger response drops to a smaller tier
   max_job_pixels = 1048576,  -- pixels one decode or texture may hold
+  -- The 15-unit window holds at most ~8 pieces (3.8 units apart); 8 full 1024 textures are ~23.8 MB,
+  -- plus one preview still resident while its upgrade is created (~1.2 MB). 28 MiB bounds that peak
+  -- and still lets every visible piece reach 1024 at rest.
+  max_total_bytes = 29360128, -- resident texture bytes (RGBA) the queue will keep uploaded; uploads wait past this
+  preview_dpr = 3,           -- at or above this devicePixelRatio a slot previews the smallest tier...
+  max_placeholder = 2.0,     -- ...and no visible slot waits longer than this (s) of an ongoing drag/fling for its first picture
   timeout = 20,              -- seconds from first request to a terminal state
 }
 
@@ -51,27 +57,62 @@ function M.atlas(name, texture_path, w, h)
   }
 end
 
+-- RGBA bytes a tier/aspect texture will hold. The estimate is an upper bound (an RGB PNG is 3/4 of
+-- it), used before the actual image dimensions are known to keep the resident total under the cap.
+local function estimate(cfg, tier, aspect)
+  local long = cfg.tiers[tier]
+  local short = math.max(1, math.floor(long * aspect + 0.5))
+  return long * short * 4
+end
+
 -- The art queue. A job walks queued -> fetching -> fetched -> decoded -> uploaded, or ends failed or
 -- cancelled. The caller does the work each `frame` returns and reports back; every report carries the
 -- generation the job started in, and a report from an older generation is dropped.
+--
+-- At a high DPR a job first fetches the smallest tier ("preview") and draws it; once the hall is at
+-- rest the queue queues the needed tier as a second round (round == 2) with a fresh resource path and
+-- uid. The old texture stays until the caller has switched the sprite and reported the new one, then it
+-- is released (released bytes are reported back with Queue:released). A late report from the preview
+-- round is dropped by gen/state, so it can never replace the upgrade.
 local Queue = {}
 Queue.__index = Queue
 
 function M.queue(cfg)
-  return setmetatable({ cfg = cfg, gen = 1, jobs = {} }, Queue)
+  return setmetatable({ cfg = cfg, gen = 1, jobs = {}, uid = 0, resident = 0, peak = 0, longest_placeholder = 0 }, Queue)
 end
 
--- job: { name, x, need_px, aspect }. Returns the job, or nil when no tier fits the caps.
-function Queue:add(job, now)
-  job.tier = M.tier(job.need_px, job.aspect, self.cfg)
-  if not job.tier then return nil end
+-- job: { name, x, need_px, aspect }. `dpr` (optional) turns on the 640-first preview at the config's
+-- preview_dpr. Returns the job, or nil when no tier fits the caps.
+function Queue:add(job, now, dpr)
+  job.target_tier = M.tier(job.need_px, job.aspect, self.cfg)
+  if not job.target_tier then return nil end
+  job.tier = job.target_tier
+  if dpr and self.cfg.preview_dpr and dpr >= self.cfg.preview_dpr and job.target_tier > 1 then job.tier = 1 end
+  job.preview = job.tier < job.target_tier
+  job.round = 1
+  job.displayed = false
   job.gen, job.state, job.added = self.gen, "queued", now
+  job.est_bytes = estimate(self.cfg, job.tier, job.aspect)
+  self.uid = self.uid + 1
+  job.uid = self.uid
   self.jobs[#self.jobs + 1] = job
   return job
 end
 
+local function upgrade_pending(job)
+  return job.state == "uploaded" and job.display_tier and job.target_tier and job.display_tier < job.target_tier
+end
+
 local function live(job)
-  return job.state ~= "uploaded" and job.state ~= "failed" and job.state ~= "cancelled"
+  if job.state == "failed" or job.state == "cancelled" then return false end
+  if job.state == "uploaded" then return upgrade_pending(job) end
+  return true
+end
+
+-- Only a call that is actually holding the main thread times out; a decoded job waiting for room
+-- under the total cap is not halfway through a request.
+local function in_flight(job)
+  return job.state == "fetching" or job.state == "decoding" or job.state == "uploading"
 end
 
 local function fail(job, why, now)
@@ -100,18 +141,73 @@ function Queue:cancel_all(now)
   return cancelled
 end
 
-local function nearest(jobs, state, x)
+-- The caller released a texture it had reported: resident bytes go down. Peak keeps the high-water mark.
+function Queue:released(bytes)
+  if type(bytes) == "number" and bytes > 0 then
+    self.resident = math.max(0, self.resident - bytes)
+  end
+end
+
+-- True when this step's estimated texture still fits the total cap. The old tier of an upgrade is
+-- still resident while the new one is created (the sprite switches atomically, then the old goes), so
+-- both count toward the cap: the peak is strictly bounded. The hall reports the new upload before it
+-- releases the old bytes.
+local function fits(self, job)
+  local cap = self.cfg.max_total_bytes
+  if not cap then return true end
+  local bytes = job.est_bytes or 0
+  return bytes <= cap and (self.resident or 0) + bytes <= cap
+end
+
+local function pick(jobs, state, x, oldest, ok)
   local best
   for _, job in ipairs(jobs) do
-    if job.state == state and (not best or math.abs(job.x - x) < math.abs(best.x - x)) then best = job end
+    if job.state == state and (not ok or ok(job)) then
+      if not best or (oldest and job.added < best.added)
+        or (not oldest and math.abs(job.x - x) < math.abs(best.x - x)) then best = job end
+    end
+  end
+  return best
+end
+
+local function nearest(jobs, state, x) return pick(jobs, state, x, false) end
+
+-- A preview step is the cheap first 640 texture: `job.preview` was set at add() and it has not drawn yet.
+local function is_preview(job)
+  return job.preview and not job.displayed and (job.round or 1) == 1
+end
+
+-- Uploads first (a decoded image is held in memory until its texture exists), else the next decode.
+-- The total cap gates only the upload (creating the texture); a decode below it is cheap and lets the
+-- slot be ready the moment resident bytes fall. `oldest` makes the fairness path serve the slot that
+-- has waited longest instead of the nearest one. `preview_only` is the post-release fling path: the
+-- 640 preview may go, every full-size/upgrade step waits.
+local function step_job(self, x, oldest, preview_only)
+  local ok = preview_only and is_preview or nil
+  local job = pick(self.jobs, "decoded", x, oldest, ok)
+  if job and not fits(self, job) then job = nil end
+  if not job then job = pick(self.jobs, "fetched", x, oldest, ok) end
+  return job
+end
+
+local function nearest_upgrade(jobs, x)
+  local best
+  for _, job in ipairs(jobs) do
+    if upgrade_pending(job) and (not best or math.abs(job.x - x) < math.abs(best.x - x)) then best = job end
   end
   return best
 end
 
 -- One frame's work, nearest the camera first: { fetch = {...}, step = {...}, timed_out = {...} }.
--- `step` jobs are "fetched" (decode them) or "decoded" (upload them). On a frame with a new press the
--- decode and upload steps wait, so the press is never behind a stall; fetches still start.
-function Queue:frame(now, camera_x, pressed)
+-- `step` jobs are "fetched" (decode them) or "decoded" (upload them).
+-- busy (a touch is down or a fling is fast): decode and upload wait, but fetches keep starting. Under
+-- the finger (touch=true) the exception is fairness: once a slot has shown its placeholder through
+-- cfg.max_placeholder seconds of *this* gesture, one step a frame goes to the slot that waited longest,
+-- so a long slow drag cannot starve it. Once the finger is up (touch=false) the cheap 640 previews
+-- decode at once even while a fling still runs; full-size work and upgrades keep waiting.
+-- rest (finger up, camera still for a while): a displayed preview queues its target tier.
+function Queue:frame(now, camera_x, busy, rest, touch)
+  if touch == nil then touch = busy end
   local out = { fetch = {}, step = {}, timed_out = {} }
   -- Finished jobs leave the queue; their reports would be dropped as stale anyway.
   for i = #self.jobs, 1, -1 do
@@ -119,7 +215,7 @@ function Queue:frame(now, camera_x, pressed)
   end
   local inflight = 0
   for _, job in ipairs(self.jobs) do
-    if live(job) and now - job.added > self.cfg.timeout then
+    if live(job) and in_flight(job) and now - (job.requested or job.added) > self.cfg.timeout then
       fail(job, "timeout", now)
       out.timed_out[#out.timed_out + 1] = job
     elseif job.state == "fetching" then
@@ -133,10 +229,40 @@ function Queue:frame(now, camera_x, pressed)
     out.fetch[#out.fetch + 1] = job
     inflight = inflight + 1
   end
-  if not pressed then
+  -- Preview first: upgrade only once every visible picture has its first texture, and one upgrade at
+  -- a time, so the 1024 decodes that follow do not land in one burst on an otherwise still hall.
+  if rest then
+    local waiting_first, upgrading = false, false
+    for _, job in ipairs(self.jobs) do
+      if live(job) then
+        if not job.displayed then waiting_first = true end
+        if (job.round or 1) > 1 then upgrading = true end
+      end
+    end
+    local job = not waiting_first and not upgrading and nearest_upgrade(self.jobs, camera_x) or nil
+    if job then
+      job.state, job.round, job.tier = "queued", (job.round or 1) + 1, job.target_tier
+      job.est_bytes, job.requested = estimate(self.cfg, job.tier, job.aspect), nil
+      self.uid = self.uid + 1
+      job.uid = self.uid
+    end
+  end
+  -- A forced step during a drag only exists for slots still showing their placeholder, never for an
+  -- upgrade (its preview is already on screen and can wait for the finger to lift).
+  if busy then self.busy_since = self.busy_since or now else self.busy_since = nil end
+  local forced = false
+  if busy and touch and now - self.busy_since >= (self.cfg.max_placeholder or math.huge) then
+    for _, job in ipairs(self.jobs) do
+      if (job.state == "fetched" or job.state == "decoded") and not job.displayed then
+        forced = true
+        break
+      end
+    end
+  end
+  local preview_only = busy and not touch
+  if not busy or forced or preview_only then
     for _ = 1, self.cfg.jobs_per_frame do
-      -- Uploads first: a decoded image is held in memory until its texture exists.
-      local job = nearest(self.jobs, "decoded", camera_x) or nearest(self.jobs, "fetched", camera_x)
+      local job = step_job(self, camera_x, forced, preview_only)
       if not job then break end
       out.step[#out.step + 1] = job
       job.state = job.state == "decoded" and "uploading" or "decoding"
@@ -157,7 +283,10 @@ function Queue:fetched(job, gen, now, status, bytes)
     fail(job, "http " .. tostring(status), now)
   elseif bytes > self.cfg.max_job_bytes then
     if job.tier > 1 then
+      -- Dropping below the target also drops the target, so a too-big upgrade is not retried forever.
+      if job.target_tier and job.tier >= job.target_tier then job.target_tier = job.tier - 1 end
       job.tier, job.state = job.tier - 1, "queued"
+      job.est_bytes = estimate(self.cfg, job.tier, job.aspect)
     else
       fail(job, "too big", now)
     end
@@ -174,10 +303,27 @@ function Queue:decoded(job, gen, now, ok, ms)
   return true
 end
 
-function Queue:uploaded(job, gen, now, ok, ms, why)
+-- `bytes` is the actual RGBA texture size the caller created (nil for tests that only walk states).
+-- A successful upload of a preview keeps the job live (upgrade_pending) until its target tier is drawn.
+function Queue:uploaded(job, gen, now, ok, ms, bytes, why)
   if not current(self, job, gen, "uploading") then return false end
   job.upload_ms = ms
-  if ok then job.state, job.ended = "uploaded", now else fail(job, why or "upload", now) end
+  if not ok then
+    fail(job, why or "upload", now)
+    return true
+  end
+  if type(bytes) == "number" and bytes > 0 then
+    job.texture_bytes = bytes
+    self.resident = self.resident + bytes
+    if self.resident > self.peak then self.peak = self.resident end
+  end
+  job.display_tier = job.tier
+  job.state, job.ended = "uploaded", now
+  if not job.displayed then
+    job.displayed = true
+    job.placeholder_ms = math.floor((now - job.added) * 1000 + 0.5)
+    if job.placeholder_ms > self.longest_placeholder then self.longest_placeholder = job.placeholder_ms end
+  end
   return true
 end
 

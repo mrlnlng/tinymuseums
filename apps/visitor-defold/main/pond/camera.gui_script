@@ -10,6 +10,7 @@ local PondNet = require "main.pond.pondnet"
 local Panels = require "lua.pondpanels"
 local Session = require "main.session"
 local Screen = require "lua.screen"
+local Site = require "main.site"
 
 -- The web's pointer cursor over a control (P2-11).
 local function set_cursor(self, over)
@@ -369,8 +370,13 @@ local function open_album(self)
       probe("TM_CAM album " .. #body.photos)
       local w = math.floor(P.album(self.W, self.H, 0, 0).cells[1].pic.w * 2.5)
       for _, p in ipairs(body.photos) do
-        if html5 and type(p.url) == "string" and type(p.id) == "string" then
-          html5.run(("window.__tmCam.thumb(%q,%q,%d)"):format(p.id, p.url, w))
+        -- The API names the picture by absolute URL on its own host; the page may be served from another
+        -- (the preview, a lab), where that fetch is cross-origin and carries no session cookie (the media
+        -- route answers someone else's private file as 404). Move it onto this page's own API base, as the
+        -- hall and the viewer do (Site.media_url).
+        local url = Site.media_url(p.url, self.base)
+        if html5 and type(url) == "string" and type(p.id) == "string" then
+          html5.run(("window.__tmCam.thumb(%q,%q,%d)"):format(p.id, url, w))
         end
       end
     else
@@ -648,6 +654,8 @@ function init(self)
   self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   math.randomseed(os.time() + math.floor(os.clock() * 1e6))
+  -- Where this page's own API lives: album pictures are named on the API's host and are fetched from here.
+  self.base = Site.base("tiny.api_base")
   if html5 then html5.run(JS) end
   build(self)
   -- Every node this view made, to hide in one pass.

@@ -1,6 +1,7 @@
 local Hall = require "lua.hall"
 local Taps = require "lua.hall_taps"
 local hit = require "main.hit"
+local Window = require "lua.hall_window"
 
 hit.loader = function(path)
   local f = io.open("assets" .. path:gsub("^/assets", ""), "rb")
@@ -70,6 +71,29 @@ test("hall coin: behind the next pedestal when there is one, and gone once found
   _, after = h:build()
   ok(not by_key(after).k and not by_key(after).kh)
   eq(#layout.pedestalX > 0, true)
+end)
+
+test("hall taps: a safe camera move keeps the tap order; crossing a real bound adds the slot", function()
+  local h = Hall.new({})
+  h.random = function() return 0.99 end
+  h:add_page(page(8, 8))
+  local _, items = h:build()
+  local function taps(cx, half)
+    local out = {}
+    for _, it in ipairs(Hall.near(items, cx, half)) do out[#out + 1] = it end
+    table.sort(out, function(a, b) if a.z ~= b.z then return a.z < b.z end return a.x < b.x end)
+    local keys = {}
+    for i, it in ipairs(out) do keys[i] = it.key end
+    return table.concat(keys, ","), #out
+  end
+  local lo, hi = Window.bounds(items, 0, 6)
+  local before, n = taps(0, 6)
+  -- The pure helper says these are the same set, and the tap order (z then x) is identical.
+  eq(taps((lo + hi) / 2, 6), before)
+  ok(not Window.stale(lo, hi, hi))
+  local after, m = taps(hi + 0.01, 6)
+  ok(m > n and after ~= before)
+  ok(Window.stale(lo, hi, hi + 0.01))
 end)
 
 test("hall taps: what each item earns, sounds and opens (room.ts tap)", function()

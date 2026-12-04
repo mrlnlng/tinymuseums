@@ -1,5 +1,6 @@
 local Hall = require "lua.hall"
 local Layout = require "lua.layout"
+local Window = require "lua.hall_window"
 
 local function page(epoch, from, n, next_index)
   local slots = {}
@@ -116,6 +117,47 @@ test("hall: a withdrawn slot never framed takes the usual portrait size", functi
   h:add_page({ epochId = 33, nextIndex = nil, slots = { { index = 0, withdrawn = true, canvas = nil } } })
   local l, items = h:build()
   eq(#l.centerX, 1); ok(items[1].h > items[1].w)
+end)
+
+test("hall window: the safe camera span ends at the items' real edges, not at a movement step", function()
+  local items = { { x = 0, w = 2 }, { x = 10, w = 4 }, { x = -10, w = 2 } }
+  -- Window [cx - 5, cx + 5]: only the centre item overlaps at cx 0. The next edge to cross moving
+  -- right is the wide item's left edge (8): cx = 3 touches it, 3.01 does not; moving left the small
+  -- item's right edge (-9) is reached at cx = -4.
+  local lo, hi = Window.bounds(items, 0, 5)
+  near(lo, -4, 1e-9); near(hi, 3, 1e-9)
+  ok(not Window.stale(lo, hi, 0))
+  ok(not Window.stale(lo, hi, 2.99))
+  ok(not Window.stale(lo, hi, -3.99))
+  ok(Window.stale(lo, hi, 3.01))
+  ok(Window.stale(lo, hi, -4.01))
+  -- The bounds agree with Hall.near: a touch past either real edge adds the item. The edge itself is
+  -- treated as safe (the camera never rests exactly on it; the next frame past it refreshes).
+  eq(#Hall.near(items, 0, 5), 1)
+  ok(not Window.stale(lo, hi, hi))
+  eq(#Hall.near(items, hi + 0.01, 5), 2)
+  ok(not Window.stale(lo, hi, lo))
+  eq(#Hall.near(items, lo - 0.01, 5), 2)
+  -- A narrow item between two wide ones crops at its own edge, not at a fixed threshold.
+  local narrow = { { x = 0, w = 0 }, { x = 6, w = 0 } }
+  local lo2, hi2 = Window.bounds(narrow, 0, 5)
+  near(hi2, 1, 1e-9) -- the item ahead enters at its own left edge
+  near(lo2, -5, 1e-9) -- there is nothing behind, so the current item leaves at its own right edge
+end)
+
+test("hall window: every invalidation trigger is pending until taken", function()
+  local s = Window.new()
+  ok(not Window.pending(s))
+  for _, reason in ipairs({ "page", "epoch", "overlay", "resize", "art", "window" }) do
+    Window.invalidate(s, reason)
+    ok(Window.pending(s))
+    ok(Window.take(s))
+    ok(not Window.pending(s))
+  end
+  -- A painting going placeholder -> preview -> ready is the art trigger even when no bound is crossed.
+  Window.invalidate(s, "art")
+  ok(s.art and Window.pending(s))
+  ok(not pcall(Window.invalidate, s, "nope"))
 end)
 
 test("hall: near() keeps items overlapping the window", function()

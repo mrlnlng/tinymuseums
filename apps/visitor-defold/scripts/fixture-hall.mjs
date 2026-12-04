@@ -7,7 +7,13 @@ import { fileURLToPath } from 'node:url'
 const app = fileURLToPath(new URL('..', import.meta.url))
 const dir = join(app, 'assets/hall-pages/epoch-33')
 const pages = readdirSync(dir).filter((f) => f.startsWith('after-')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')))
-const slots = pages.flatMap((p) => p.slots).sort((a, b) => a.index - b.index)
+const baseSlots = pages.flatMap((p) => p.slots).sort((a, b) => a.index - b.index)
+// HALL_SLOTS=N repeats the fixture's slots to N, so a lab can walk a long hall that pages in as the
+// camera goes (scripts/lab-hall-cost.mjs). The default serves exactly the fixture epoch's 26 slots.
+const wanted = Number(process.env.HALL_SLOTS ?? 0)
+const slots = Number.isSafeInteger(wanted) && wanted > baseSlots.length
+  ? Array.from({ length: wanted }, (_, i) => ({ ...baseSlots[i % baseSlots.length], index: i }))
+  : baseSlots
 const epochId = pages[0].epochId
 
 // Body for GET /api/bootstrap (v1: the hall's doors), from the fixture's published doors.

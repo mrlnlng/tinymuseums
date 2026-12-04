@@ -20,6 +20,10 @@ instances {
   id: "signs"
   prototype: "/main/signs/signs.go"
 }
+instances {
+  id: "npctalk"
+  prototype: "/main/gui/npctalk.go"
+}
 scale_along_z: 0
 instances {
   id: "presence"

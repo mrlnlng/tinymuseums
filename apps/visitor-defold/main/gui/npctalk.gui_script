@@ -1,0 +1,466 @@
+-- The NPC talk box (out/npc-talk/mock.png): a cream, gold-rimmed panel across the bottom of the room,
+-- with an ID card on the left (staff badge or visitor pass), a thin divider, and the face's name,
+-- subtitle, one line at a time and page dots on the right. main/npcs/npcs.script holds the talked-to
+-- face still; this card only shows data from lua/npc_talk.lua. The box is above the HUD and under the
+-- settings menu (gui render order 3; the HUD's settings/help sheets rise to 6).
+local Talk = require "lua.npc_talk"
+local Cast = require "lua.npc_cast"
+local Cursor = require "lua.cursor"
+local Overlays = require "lua.overlays"
+local Screen = require "lua.screen"
+local Session = require "main.session"
+local Art = require "lua.art"
+local Site = require "main.site"
+
+local AUDIO = "bootstrap:/audio#audio"
+local FONT_PX = 32
+local RASPBERRY, TEAL = 0x7a1c3c, 0x2e6e78
+local INK, TAN, TAN_SOFT = 0x6d402e, 0x8b6351, 0xd9bc96
+local PINK, PINK_CARD, CREAM = 0xc74072, 0xf1bccb, 0xfffaf0
+local GOLD = 0xd6a448
+
+-- The panel sheet's visible box starts 12 px in from its edge (its shadow margin); the GUI's 9-slice
+-- is 34 px, so the 22 px corners keep their shape at any width.
+local PANEL_MARGIN, PANEL_SLICE = 12, 34
+local CARD_SLICE, HEAD_SLICE, PILL_SLICE, FRAME_SLICE = 11, 8, 9, 6
+
+local function probe(line)
+  if not Session.hooks then return end
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function rgb(hex, a)
+  return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
+end
+
+local function box(parent, anim, slice)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  if anim then
+    gui.set_texture(n, "talk")
+    gui.play_flipbook(n, anim)
+    if slice then gui.set_slice9(n, vmath.vector4(slice * 3, slice * 3, slice * 3, slice * 3)); gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1)) end
+  end
+  if parent then gui.set_parent(n, parent) end
+  return n
+end
+
+local function text(parent, font, color, px, pivot)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font)
+  gui.set_color(n, rgb(color))
+  gui.set_pivot(n, pivot or gui.PIVOT_NW)
+  gui.set_scale(n, vmath.vector3(px / FONT_PX, px / FONT_PX, 1))
+  gui.set_parent(n, parent)
+  return n
+end
+
+-- A CSS box (y down) as a design-space node. `three` is the 9-slice's third: the node is sized 3x and
+-- scaled back down, as guidetalk.gui_script does.
+local function put(n, x, y, w, h, three, S)
+  S = S or Screen.live()
+  gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * S.css, S.top - (y + h / 2) * S.css, 0))
+  gui.set_size(n, vmath.vector3(w * S.css * (three and 3 or 1), h * S.css * (three and 3 or 1), 0))
+end
+
+local function put_text(n, x, y, px, S)
+  S = S or Screen.live()
+  local p = px * S.css
+  gui.set_position(n, vmath.vector3(S.left + x * S.css, S.top - y * S.css, 0))
+  gui.set_scale(n, vmath.vector3(p / FONT_PX, p / FONT_PX, 1))
+end
+
+local function label(n, s, px, S, max_w)
+  gui.set_text(n, s)
+  gui.set_scale(n, vmath.vector3(px * (S or Screen.live()).css / FONT_PX, px * (S or Screen.live()).css / FONT_PX, 1))
+  if max_w then gui.set_size(n, vmath.vector3(max_w * FONT_PX / math.max(px, 1), 0, 0)) end
+end
+
+-- The panel, card and right column, in the web's CSS pixels, y down. Phones lose the wide margins and
+-- the card shrinks, but the type stays readable and the box never leaves the window.
+local function layout(S)
+  local phone = S.phone
+  local w = math.min(980, S.css_w - (phone and 24 or 48))
+  local h = phone and 220 or 245
+  local bottom = phone and 16 or 18
+  local x = (S.css_w - w) / 2
+  local y = S.css_h - bottom - h
+  local pad = phone and 12 or 30
+  local card_w = phone and 98 or 160
+  local card_h = phone and math.min(h - 24, 160) or h - 52
+  local card = { x = x + pad, y = y + (h - card_h) / 2, w = card_w, h = card_h }
+  local div_x = card.x + card.w + (phone and 8 or 40)
+  local tx = div_x + (phone and 10 or 18)
+  local tw = x + w - (phone and 14 or 24) - tx
+  local top = y + (phone and 12 or 16)
+  local name_px = phone and 21 or 30
+  local sub_px = phone and 11 or 14
+  local sub_y = top + name_px * 1.06 + (phone and 1 or 3)
+  local rule_y = sub_y + sub_px * 1.45 + (phone and 4 or 6)
+  local line_px = phone and 14.5 or 21
+  local line_y = rule_y + (phone and 8 or 11)
+  local dot = phone and 8 or 10
+  local dots_y = y + h - (phone and 16 or 22)
+  return {
+    phone = phone, box = { x = x, y = y, w = w, h = h }, card = card,
+    divider = { x = div_x, y = y + (phone and 12 or 18), w = 1, h = h - (phone and 24 or 36) },
+    clip = { w = phone and 20 or 26, h = phone and 14 or 18 },
+    header = { x = card.x + (phone and 5 or 7), y = card.y + (phone and 7 or 9), w = card.w - (phone and 10 or 14), h = phone and 13 or 16 },
+    name = { x = tx, y = top, px = name_px },
+    sub = { x = tx, y = sub_y, px = sub_px, w = tw },
+    rule = { x = tx, y = rule_y, w = tw, h = 1 },
+    line = { x = tx, y = line_y, px = line_px, w = tw, sparkle = phone and 2 or 3 },
+    dots = { x = tx, y = dots_y, size = dot, gap = phone and 13 or 18 },
+    tap = { x = x + w - (phone and 14 or 24), y = dots_y - (phone and 4 or 5), px = phone and 11 or 15 },
+  }
+end
+
+-- The card's inner column: clip, header, portrait, name, role/admit, perforation and stub.
+local function card_layout(S, L, kind)
+  local card, hd = L.card, L.header
+  local phone = L.phone
+  local clip = { x = card.x + card.w / 2 - L.clip.w / 2, y = card.y - L.clip.h * 0.45, w = L.clip.w, h = L.clip.h }
+  local star = phone and 11 or 13
+  local out = { clip = clip, star = star }
+  local head_bottom = hd.y + hd.h
+  if kind == "staff" then
+    local size = math.min(card.w - 30, card.h - 100)
+    out.portrait = { x = card.x + (card.w - size) / 2, y = head_bottom + (phone and 4 or 6), w = size, h = size }
+    out.name_y = out.portrait.y + size + (phone and 2 or 4)
+    out.name_px = phone and 13 or 18
+    out.pill = { x = card.x + (phone and 8 or 10), y = out.name_y + out.name_px * 1.18 + 2, w = card.w - (phone and 16 or 20), h = phone and 10 or 14 }
+    out.pill_px = phone and 6.5 or 8
+    out.barcode = { x = card.x + (phone and 8 or 10), y = card.y + card.h - (phone and 14 or 17), w = card.w - (phone and 16 or 20), h = phone and 6 or 8 }
+  else
+    local size = math.min(card.w - 30, card.h * 0.38)
+    out.ring = { x = card.x + (card.w - size) / 2, y = head_bottom + (phone and 4 or 5), w = size, h = size }
+    out.name_y = out.ring.y + size + (phone and 2 or 3)
+    out.name_px = phone and 13 or 18
+    out.admit_y = out.name_y + out.name_px * 1.2 + (phone and 1 or 2)
+    out.admit_px = phone and 6.5 or 8
+    out.perf_y = card.y + card.h * (phone and 0.81 or 0.80)
+    out.stub_y = out.perf_y + (phone and 4 or 6)
+    out.stub_px = phone and 6.5 or 8.5
+  end
+  return out
+end
+
+-- The portrait: cel 0 of the idle sheet, cropped to a head-and-shoulders square around the figure's
+-- painted centre (all the cels are 256 px wide, the figure near the middle). Visitors get a circular
+-- alpha mask so the white ring shows around them; staff keep the square pale-pink well.
+local FACE = 176
+local function load_face(self, npc, kind)
+  if self.faces[npc] ~= nil then return end
+  self.faces[npc] = false
+  local base = Site.base("tiny.art_base")
+  if not base then return end
+  local function try(sheet, fallback)
+    http.request(Art.url(base, ("pieces/npc-%s-%s.png"):format(npc, sheet)), "GET", function(_, _, r)
+      if not self.faces or self.faces[npc] ~= false then return end
+      local img = r.status == 200 and image.load(r.response, { premultiply_alpha = true })
+      if not img then if fallback then try(fallback) end return end
+      local w = img.width
+      -- Painted bounds of the first cel (alpha > 8), for a crop centred on the head and shoulders.
+      local minx, maxx
+      for yy = 0, math.min(130, img.height - 1) do
+        for xx = 0, math.min(255, w - 1) do
+          if img.buffer:byte(yy * w * 4 + xx * 4 + 4) > 8 then
+            minx = math.min(minx or xx, xx); maxx = math.max(maxx or xx, xx)
+          end
+        end
+      end
+      minx, maxx = minx or 40, maxx or 216
+      local size = math.min(FACE, w)
+      local x0 = math.max(0, math.min(w - size, math.floor((minx + maxx) / 2 - size / 2)))
+      local rows = {}
+      local c = (size - 1) / 2
+      for yy = 0, size - 1 do
+        local row = {}
+        for xx = 0, size - 1 do
+          local at = (yy * w + x0 + xx) * 4
+          local R, G, B, A = img.buffer:byte(at + 1, at + 4)
+          if kind == "visitor" then
+            local d = math.sqrt((xx - c) ^ 2 + (yy - c) ^ 2)
+            local cover = math.max(0, math.min(1, (c - d) / 1.6))
+            if cover <= 0 then R, G, B, A = 0, 0, 0, 0
+            else R, G, B, A = R * cover, G * cover, B * cover, A * cover end
+          end
+          row[xx + 1] = string.char(R, G, B, A)
+        end
+        rows[yy + 1] = table.concat(row)
+      end
+      local name = "npctalk-" .. npc
+      if gui.new_texture(name, size, size, "rgba", table.concat(rows)) then
+        self.faces[npc] = name
+        if self.talk and self.talk.npc == npc then
+          gui.set_texture(self.portrait, name)
+          gui.set_color(self.portrait, rgb(0xffffff))
+          gui.set_enabled(self.portrait, true)
+        end
+      end
+    end)
+  end
+  try("idle", "walk")
+end
+
+local function set_text(n, s, px, S, max_w) label(n, s or "", px, S, max_w) end
+
+local function show_line(self)
+  local talk = self.talk
+  local L = self.layout
+  local S = self.screen
+  set_text(self.line, talk.lines[talk.at], L.line.px, S, L.line.w)
+  local m = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")
+  gui.set_leading(self.line, 1.38 * FONT_PX / (m.max_ascent + m.max_descent))
+  put_text(self.line, L.line.x, L.line.y, L.line.px, S)
+  for i, d in ipairs(self.dots) do
+    local on = i == talk.at
+    gui.set_enabled(d, i <= #talk.lines)
+    gui.set_color(d, rgb(on and PINK or TAN_SOFT))
+  end
+  if Session.hooks then
+    local c = L.box
+    probe(("TM_TALK box %.1f %.1f %.1f %.1f line %d/%d %s"):format(c.x, c.y, c.w, c.h, talk.at, #talk.lines, talk.lines[talk.at]))
+  end
+end
+
+local function close(self, sound)
+  if not self.talk then return end
+  if sound then msg.post(AUDIO, "play", { name = "close" }) end
+  self.talk = nil
+  gui.set_enabled(self.root, false)
+  Overlays.set("npctalk", false)
+  Cursor.release("talk-box")
+  msg.post(".", "release_input_focus")
+  msg.post("npcs#npcs", "talk", { npc = nil })
+  probe("TM_TALK closed")
+end
+
+local function next_line(self)
+  local talk = self.talk
+  if talk.at >= #talk.lines then return close(self, true) end
+  talk.at = talk.at + 1
+  msg.post(AUDIO, "play", { name = "blip" })
+  show_line(self)
+end
+
+local function open(self, npc)
+  if not Talk.TALK[npc] then return end
+  local kind, reason = Talk.card(npc)
+  local lines = Talk.pick(npc)
+  self.talk = { npc = npc, kind = kind, reason = reason, lines = lines, at = 1 }
+  self.layout = layout(self.screen)
+  local L = self.layout
+  local C = card_layout(self.screen, L, kind)
+  self.card_layout = C
+  local member = Cast.member(npc)
+  local phone = L.phone
+  local S = self.screen
+
+  -- The card stock, header and portrait well or guest ring.
+  gui.play_flipbook(self.card, kind == "staff" and "card-staff" or "card-visitor")
+  gui.play_flipbook(self.header, kind == "staff" and "head-rasp" or "head-teal")
+  gui.set_enabled(self.star, kind == "staff")
+  gui.set_enabled(self.frame, kind == "staff")
+  gui.set_enabled(self.ring, kind == "visitor")
+  gui.set_enabled(self.pill, kind == "staff")
+  gui.set_enabled(self.barcode, kind == "staff")
+  gui.set_enabled(self.admit, kind == "visitor")
+  gui.set_enabled(self.stub, kind == "visitor")
+  for _, d in ipairs(self.dashes) do gui.set_enabled(d, kind == "visitor") end
+  for _, n in ipairs(self.notches) do gui.set_enabled(n, kind == "visitor") end
+  gui.set_enabled(self.portrait, true)
+  gui.set_color(self.portrait, rgb(0xf4d4da))
+  local face = self.faces[npc]
+  if face then
+    gui.set_texture(self.portrait, face)
+    gui.set_color(self.portrait, rgb(0xffffff))
+  end
+
+  put(self.panel, L.box.x - PANEL_MARGIN, L.box.y - PANEL_MARGIN, L.box.w + 2 * PANEL_MARGIN, L.box.h + 2 * PANEL_MARGIN, true, S)
+  put(self.card, L.card.x, L.card.y, L.card.w, L.card.h, true, S)
+  put(self.header, L.header.x, L.header.y, L.header.w, L.header.h, true, S)
+  put(self.clip, C.clip.x, C.clip.y, C.clip.w, C.clip.h, false, S)
+  put(self.divider, L.divider.x, L.divider.y, L.divider.w, L.divider.h, false, S)
+  put(self.rule, L.rule.x, L.rule.y, L.rule.w, L.rule.h, false, S)
+  gui.set_color(self.divider, rgb(TAN_SOFT))
+  gui.set_color(self.rule, rgb(TAN_SOFT))
+  put(self.star, L.header.x + (phone and 6 or 8), L.header.y + L.header.h / 2 - C.star / 2, C.star, C.star, false, S)
+  gui.set_color(self.star, rgb(0xf4d27a))
+
+  set_text(self.head, kind == "staff" and "TINY MUSEUM" or "VISITOR PASS", phone and 6.5 or 8.5, S)
+  gui.set_color(self.head, rgb(0xfffaf0))
+  gui.set_position(self.head, vmath.vector3(S.left + (L.header.x + L.header.w / 2 + (phone and 2 or 3)) * S.css, S.top - (L.header.y + L.header.h / 2) * S.css, 0))
+  gui.set_pivot(self.head, gui.PIVOT_CENTER)
+
+  if kind == "staff" then
+    local p = C.portrait
+    put(self.frame, p.x, p.y, p.w, p.h, true, S)
+    local inset = p.w * 0.055
+    put(self.portrait, p.x + inset, p.y + inset, p.w - 2 * inset, p.h - 2 * inset, false, S)
+    set_text(self.card_name, member.name:upper(), C.name_px, S)
+    gui.set_color(self.card_name, rgb(RASPBERRY))
+    gui.set_pivot(self.card_name, gui.PIVOT_CENTER)
+    gui.set_position(self.card_name, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - C.name_y * S.css, 0))
+    put(self.pill, C.pill.x, C.pill.y, C.pill.w, C.pill.h, true, S)
+    set_text(self.pill_text, ("STAFF · %s"):format(member.role:upper()), C.pill_px, S)
+    gui.set_color(self.pill_text, rgb(RASPBERRY))
+    gui.set_pivot(self.pill_text, gui.PIVOT_CENTER)
+    gui.set_position(self.pill_text, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.pill.y + C.pill.h / 2) * S.css, 0))
+    put(self.barcode, C.barcode.x, C.barcode.y, C.barcode.w, C.barcode.h, false, S)
+  else
+    local r = C.ring
+    put(self.ring, r.x, r.y, r.w, r.h, false, S)
+    local stroke = math.max(2, r.w * 5 / 120)
+    put(self.portrait, r.x + stroke, r.y + stroke, r.w - 2 * stroke, r.h - 2 * stroke, false, S)
+    set_text(self.card_name, member.name:upper(), C.name_px, S)
+    gui.set_color(self.card_name, rgb(TEAL))
+    gui.set_pivot(self.card_name, gui.PIVOT_CENTER)
+    gui.set_position(self.card_name, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - C.name_y * S.css, 0))
+    set_text(self.admit, "ADMIT ONE · " .. Talk.date(), C.admit_px, S)
+    gui.set_color(self.admit, rgb(TEAL))
+    gui.set_pivot(self.admit, gui.PIVOT_CENTER)
+    gui.set_position(self.admit, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - C.admit_y * S.css, 0))
+    -- The perforation: a dashed tan rule with a cream notch bitten out of each edge.
+    local count = #self.dashes
+    local left, right = L.card.x + (phone and 7 or 9), L.card.x + L.card.w - (phone and 7 or 9)
+    local span = (right - left) / count
+    for i, d in ipairs(self.dashes) do
+      put(d, left + (i - 1) * span, C.perf_y, span * 0.55, 1, false, S)
+      gui.set_color(d, rgb(TAN))
+    end
+    local nd = phone and 10 or 12
+    for _, n in ipairs(self.notches) do
+      gui.set_size(n, vmath.vector3(nd * S.css, nd * S.css, 0))
+      gui.set_color(n, rgb(CREAM))
+    end
+    gui.set_position(self.notches[1], vmath.vector3(S.left + L.card.x * S.css, S.top - C.perf_y * S.css, 0))
+    gui.set_position(self.notches[2], vmath.vector3(S.left + (L.card.x + L.card.w) * S.css, S.top - C.perf_y * S.css, 0))
+    set_text(self.stub, "No. " .. Talk.number(npc), C.stub_px, S)
+    gui.set_color(self.stub, rgb(TEAL))
+    gui.set_pivot(self.stub, gui.PIVOT_CENTER)
+    gui.set_position(self.stub, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - C.stub_y * S.css, 0))
+  end
+  gui.set_color(self.card_name, rgb(kind == "staff" and RASPBERRY or TEAL))
+
+  -- The right column: name, subtitle, rule, line, dots and tap.
+  local sub = kind == "staff" and ("%s · Tiny Museum staff"):format(member.role) or ("Visitor · %s"):format(self.talk.reason)
+  set_text(self.name, member.name:upper(), L.name.px, S)
+  put_text(self.name, L.name.x, L.name.y, L.name.px, S)
+  gui.set_color(self.name, rgb(kind == "staff" and RASPBERRY or TEAL))
+  set_text(self.sub, sub, L.sub.px, S, L.sub.w)
+  put_text(self.sub, L.sub.x, L.sub.y, L.sub.px, S)
+  gui.set_color(self.sub, rgb(TAN))
+  for i, d in ipairs(self.dots) do
+    put(d, L.dots.x + (i - 1) * L.dots.gap, L.dots.y - L.dots.size / 2, L.dots.size, L.dots.size, false, S)
+  end
+  set_text(self.tap, "tap", L.tap.px, S)
+  gui.set_color(self.tap, rgb(PINK))
+  gui.set_pivot(self.tap, gui.PIVOT_E)
+  gui.set_position(self.tap, vmath.vector3(S.left + L.tap.x * S.css, S.top - L.tap.y * S.css, 0))
+  local tri = L.tap.px * 0.62
+  put(self.triangle, L.tap.x + L.tap.px * 0.22, L.tap.y - tri * 0.5, tri, tri, false, S)
+  gui.set_color(self.triangle, rgb(PINK))
+
+  gui.set_enabled(self.root, true)
+  gui.set_alpha(self.root, 1)
+  Overlays.set("npctalk", true)
+  msg.post(".", "acquire_input_focus")
+  msg.post("npcs#npcs", "talk", { npc = npc })
+  load_face(self, npc, kind)
+  show_line(self)
+  if Session.hooks then
+    local b, c = L.box, L.card
+    probe(("TM_TALK open %s %s %.1f %.1f %.1f %.1f card %.1f %.1f %.1f %.1f"):format(npc, kind, b.x, b.y, b.w, b.h, c.x, c.y, c.w, c.h))
+    probe(("TM_TALK subtitle %s"):format(sub))
+  end
+end
+
+local function make(self)
+  self.root = box(nil)
+  gui.set_enabled(self.root, false)
+  self.panel = box(self.root, "panel", PANEL_SLICE)
+  self.divider = box(self.root)
+  self.rule = box(self.root)
+  self.card = box(self.root, "card-staff", CARD_SLICE)
+  self.clip = box(self.root, "clip")
+  self.header = box(self.root, "head-rasp", HEAD_SLICE)
+  self.star = box(self.root, "star")
+  self.frame = box(self.root, "frame", FRAME_SLICE)
+  self.ring = box(self.root, "ring")
+  self.portrait = box(self.root)
+  self.barcode = box(self.root, "barcode")
+  self.pill = box(self.root, "pill", PILL_SLICE)
+  self.pill_text = text(self.root, "ui", RASPBERRY, 6.5, gui.PIVOT_CENTER)
+  self.card_name = text(self.root, "ui", RASPBERRY, 18, gui.PIVOT_CENTER)
+  self.head = text(self.root, "ui", 0xfffaf0, 7.5, gui.PIVOT_CENTER)
+  self.admit = text(self.root, "ui", TEAL, 7, gui.PIVOT_CENTER)
+  self.stub = text(self.root, "ui", TEAL, 7.5, gui.PIVOT_CENTER)
+  self.name = text(self.root, "ui", RASPBERRY, 30)
+  self.sub = text(self.root, "body", TAN, 14)
+  self.line = text(self.root, "body", INK, 21)
+  gui.set_line_break(self.line, true)
+  self.tap = text(self.root, "body", PINK, 15, gui.PIVOT_E)
+  self.triangle = box(self.root, "triangle")
+  self.dots = {}
+  for i = 1, 3 do self.dots[i] = box(self.root, "dot") end
+  self.dashes = {}
+  for i = 1, 10 do self.dashes[i] = box(self.root) end
+  self.notches = { box(self.root, "dot"), box(self.root, "dot") }
+  -- Creation order is draw order: the notches must sit over the ticket's edges and its dashed rule.
+  for _, n in ipairs(self.notches) do gui.set_parent(n, self.root) end
+end
+
+function init(self)
+  self.faces = {}
+  self.screen = Screen.live()
+  make(self)
+  gui.set_render_order(3) -- above the HUD (2), below the settings and help sheets (6)
+  self.hook_at = 0
+end
+
+function final(self)
+  Overlays.set("npctalk", false)
+  for _, name in pairs(self.faces) do if name then gui.delete_texture(name) end end
+end
+
+function update(self, dt)
+  -- Test builds: ?talk=<id> opens one face's box, for scripts/lab-npc-talk-style labs.
+  if self.hooks_done or not Session.hooks or not html5 then return end
+  self.hook_at = self.hook_at + dt
+  if self.hook_at < 0.4 then return end
+  self.hooks_done = true
+  local id = html5.run("new URLSearchParams(location.search).get('talk')||''")
+  if id ~= "" and Talk.TALK[id] then open(self, id) end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("open") then open(self, message.npc)
+  elseif message_id == hash("close") then close(self, false) end
+end
+
+function on_input(self, action_id, action)
+  if not self.talk then return false end
+  if action_id == hash("back") and action.pressed then close(self, true) return true end
+  if (action_id == hash("enter") or action_id == hash("use")) and action.pressed then
+    next_line(self)
+    return true
+  end
+  if action_id == hash("jump") and action.pressed then
+    -- Space advances; W and Up are the same jump action in the hall, and they may advance too.
+    next_line(self)
+    return true
+  end
+  if action_id == hash("press") and action.released then
+    local S = Screen.live()
+    local ww, wh = window.get_size()
+    local x, y = action.screen_x * S.css_w / ww, S.css_h - action.screen_y * S.css_h / wh
+    local b = self.layout.box
+    if x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then
+      next_line(self)
+    else
+      close(self, true)
+    end
+    return true
+  end
+  return true
+end

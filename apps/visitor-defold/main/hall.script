@@ -39,6 +39,7 @@ local Opening = require "lua.hall_opening"
 local HallState = require "lua.hall_state"
 local Blur = require "lua.blur"
 local Cursor = require "lua.cursor"
+local NpcHit = require "lua.npc_hit"
 local Screen = require "lua.screen"
 local Layers = require "lua.layers"
 
@@ -997,6 +998,8 @@ local function start(self)
   self.spawned, self.tiles, self.shown = {}, {}, {}
   self.art = Art.queue(Art.CONFIG)
   self.hooks = html5 and Session.hooks
+  -- A screenshot can keep the probes but hide the debug read-out the test build paints over the scene.
+  self.no_debug_text = self.hooks and html5 and html5.run("new URLSearchParams(location.search).has('nodebug')?'1':''") == "1"
   View.hooks = self.hooks
   View.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true" or false
 
@@ -1382,8 +1385,10 @@ function update(self, dt)
       probe(("TM_STATS texture_bytes=%d queue=%d cancelled=%d spawned=%d tiles=%d slots=%d camera=%.2f heap=%s"):format(self.stats.texture_bytes,
         #self.art.jobs, self.stats.cancelled, spawned, tiles, #self.hall:known(), cx, html5.run("Module.HEAP8.length")))
     end
-    msg.post("@render:", "draw_debug_text", { text = ("tex %.1f MB  queue %d  cancelled %d  slots %d"):format(self.stats.texture_bytes / 1e6,
-      #self.art.jobs, self.stats.cancelled, #self.hall:known()), position = vmath.vector3(20, 60, 0), color = vmath.vector4(1, 1, 1, 1) })
+    if not self.no_debug_text then
+      msg.post("@render:", "draw_debug_text", { text = ("tex %.1f MB  queue %d  cancelled %d  slots %d"):format(self.stats.texture_bytes / 1e6,
+        #self.art.jobs, self.stats.cancelled, #self.hall:known()), position = vmath.vector3(20, 60, 0), color = vmath.vector4(1, 1, 1, 1) })
+    end
     local hook = html5.run("var h=window.__tmHook||'';window.__tmHook='';h")
     if hook == "leave" then
       for _, job in ipairs(self.art:cancel_all(now)) do probe("TM_ART_CANCEL " .. job.name) end
@@ -1499,6 +1504,7 @@ function on_input(self, action_id, action)
   local t = self.t
   -- Keyboard focus (D2-10/H2-24): Tab and Shift+Tab walk the stops, Enter presses the focused one and
   -- Space a focused button. Space on a focused link does nothing, as traversal.ts leaves a jump to it.
+  if Overlays.open.npctalk then return false end
   if action_id == TAB and action.pressed and not Overlays.any() then
     local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
     focus_probe(self, Cursor.tab(back))
@@ -1536,6 +1542,13 @@ function on_input(self, action_id, action)
       if what == "tap" then
         local ww, wh = window.get_size()
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
+        -- A face first: clicking an NPC talks, even when its sprite covers a door or a painting behind it.
+        local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())
+        if npc then
+          play("chat")
+          msg.post("npctalk#npctalk", "open", { npc = npc })
+          return probe("TM_TALK npc " .. npc)
+        end
         local item = hit.pick(self.items or fixture.items, wx, wy)
         -- stage.ts handleClick: a tap on the character itself jumps, ahead of whatever stands behind it
         -- (but not a door's guide: on the web that is a button over the canvas).

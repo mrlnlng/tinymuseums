@@ -66,6 +66,29 @@ test("room_ui: counts reads a list or a map of owned things", function()
   eq(next(UI.counts(nil)), nil)
 end)
 
+test("room_ui: a first run marks refs seen and sparkles nothing", function()
+  local seen = {}
+  local set, changed = UI.new_refs({ "mug", "chair" }, seen)
+  eq(next(set), nil)
+  eq(changed, true)
+  eq(seen.__baseline, true)
+  eq(seen.mug, true); eq(seen.chair, true)
+end)
+
+test("room_ui: later runs return only refs not seen yet", function()
+  local seen = { __baseline = true, mug = true }
+  local set, changed = UI.new_refs({ "mug", "chair" }, seen)
+  eq(set.mug, nil); eq(set.chair, true)
+  eq(changed, false)
+end)
+
+test("room_ui: a seen ref is not new", function()
+  local seen = { __baseline = true, mug = true }
+  local set, changed = UI.new_refs({ "mug" }, seen)
+  eq(next(set), nil)
+  eq(changed, false)
+end)
+
 test("room_ui: the save dot follows the draft state", function()
   eq(UI.save_state({ state = "saved", saving = false }), "saved")
   eq(UI.save_state({ state = "offline" }), "offline")

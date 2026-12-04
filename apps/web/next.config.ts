@@ -18,6 +18,10 @@ const config: NextConfig = {
   eslint: { ignoreDuringBuilds: true },
   poweredByHeader: false,
   expireTime: 3600,
+  async rewrites() {
+    // The game's API base is /__defold/ (its page's <base>), so its api/ calls arrive here.
+    return { beforeFiles: [{ source: '/__defold/api/:path*', destination: '/api/:path*' }], afterFiles: [], fallback: [] }
+  },
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }]
   },

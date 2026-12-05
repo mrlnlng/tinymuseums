@@ -16,7 +16,11 @@ function M.board(css_w, css_h, phone, folded)
     local w = folded and math.max(140, math.min(190, 0.17 * css_w)) or math.max(170, math.min(210, 0.225 * css_w))
     local head = 44
     if folded then return { w = w, h = head + 16, head = head, well = 30, well_y = 13 + head + 3 } end
-    local well = math.max(30, math.min(44, 0.235 * css_h - head - 16))
+    -- The open well must clear both map rows (hall + fashion area: 2 * DEPTH + ROW_GAP = 74 px)
+    -- plus their walls. At 30 px it was exactly one row tall: the plan showed a single pink current
+    -- room and nothing else (the owner's "almost empty bar"). 78 fits under half of a 283 px
+    -- short phone, and the card starts folded.
+    local well = math.max(30, math.min(78, css_h - (13 + head + 3) - 12))
     local well_y = 13 + head + 3
     return { w = w, h = well_y + well - 2, head = head, well = well, well_y = well_y }
   end

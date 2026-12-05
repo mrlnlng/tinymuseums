@@ -58,7 +58,9 @@ function M.sideways_metrics(W, H, aspect)
     left_w = left_w, right_w = right_w,
     prev_x = pad.left + left_w + gap, stage_x = stage_x,
     next_x = stage_x + stage_w + gap, right_x = stage_x + stage_w + gap + arrow_w + gap,
-    title_font = 30, body_font = 16, plaque_w = math.min(right_w, 240),
+    -- globals.css html.is-scaled .wt-plaque: width min(100%, 460px) of the 32%+ right column, so
+    -- the description gets the whole column and needs fewer lines before it clamps.
+    title_font = 30, body_font = 16, plaque_w = math.min(right_w, 460),
     plaque_pad = 16,
   }
 end

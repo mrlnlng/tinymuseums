@@ -445,6 +445,8 @@ local function layout_panel(c, in_room)
   local ph = s.height() + 2 * pad
   local ptop = c.sheet and (6 + safe_top) or c.H - BOTTOM - safe_bottom - c.button_size - 12 - ph
   place(c, c.panel, px, ptop, pw, ph)
+  -- The room's broom chip reads this to stay out of the sheet; CSS px from the visible top-left.
+  Here.chat_panel = { x = px, y = ptop, w = pw, h = ph }
   local psig = ("%.1f %.1f %.1f %.1f"):format(px, ptop, pw, ph)
   if psig ~= c.panel_sig then
     c.panel_sig = psig
@@ -571,6 +573,10 @@ end
 function M.set_open(c, open, quiet)
   if c.open == open then return end
   c.open = open
+  -- The room's broom chip watches this shared flag: "N spots left" sat over the sheet's VISIT
+  -- ALONE row on a phone (main/room/broom.gui_script hides itself only when the panel covers it).
+  Here.chat_open = open
+  if not open then Here.chat_panel = nil end
   if open then
     c.sheet = not html5 or html5.run("matchMedia('(pointer: coarse)').matches?'1':''") == "1"
     if html5 then html5.run(TextInput.escape_js(GROUP, true)) end

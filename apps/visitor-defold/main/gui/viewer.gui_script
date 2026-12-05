@@ -30,6 +30,8 @@ local SHADOW_LAYERS = {
 -- web's .wt-artwork[data-waiting] uses; the painting box below follows both.
 local FRAME_WINDOW = Viewer.FRAME_WINDOW
 
+local function clamp(lo, v, hi) return math.max(lo, math.min(v, hi)) end
+
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
@@ -441,8 +443,9 @@ local function layout(self)
     local rw = rr.w * 0.8037
     place(self, self.rope, { x = rr.x + (rr.w - rw) / 2, y = rr.y, w = rw, h = rw / 1.2427 })
   end
-  -- The plaque's text scrolls inside a clipping box (.wt-plaque p overflow-y: auto).
-  place(self, self.clip, L.text)
+  -- The plaque's text scrolls inside a clipping box (.wt-plaque p overflow-y: auto). When it does
+  -- not fit, a berry MORE pill says so and scrolls one card-page per tap. The clip ends on a whole
+  -- line above the pill, so a long description is never sliced through a line of letters.
   local b = L.body_font / BODY_PX
   gui.set_scale(self.body, vmath.vector3(b, b, 1))
   gui.set_size(self.body, vmath.vector3(L.text.w / b, 0, 0))
@@ -450,14 +453,30 @@ local function layout(self)
   local body_lines = wrap_lines(gui.get_text(self.body), L.text.w / b, measure_body)
   self.body_lines = body_lines
   self.body_h = body_lines * 1.4 * L.body_font
-  self.scroll = math.max(0, math.min(self.scroll or 0, self.body_h - L.text.h))
+  local line_h = 1.4 * L.body_font
+  local overflow = self.body_h > L.text.h + 2
+  local pill_w, pill_h = clamp(48, 0.24 * L.plaque.w, 68), 16
+  local vis_h = L.text.h
+  if overflow then
+    local fit_lines = math.max(1, math.floor((L.text.h - pill_h - 4) / line_h))
+    vis_h = math.min(L.text.h, fit_lines * line_h)
+  end
+  self.max_scroll = math.max(0, self.body_h - vis_h)
+  self.scroll = math.max(0, math.min(self.scroll or 0, self.max_scroll))
   -- Short text sits in the middle of the plaque (place-items: center); long text starts at the top.
-  local y = self.body_h <= L.text.h and -(L.text.h - self.body_h) / 2 or self.scroll
+  local y = self.body_h <= vis_h and -(vis_h - self.body_h) / 2 or self.scroll
   gui.set_position(self.body, vmath.vector3(L.text.w / 2, y, 0))
-  local more_on = self.body_h - L.text.h - self.scroll > 2
+  place(self, self.clip, { x = L.text.x, y = L.text.y, w = L.text.w, h = vis_h })
+  local more_on = self.body_h - vis_h - self.scroll > 2
   gui.set_enabled(self.more, shown and more_on)
-  local mw = math.max(16, math.min(0.054 * self.W, 27))
-  place(self, self.more, { x = L.plaque.x + L.plaque.w * (1 - 0.095) - mw, y = L.plaque.y + L.plaque.h * 0.95 - mw * 55 / 81, w = mw, h = mw * 55 / 81 })
+  gui.set_enabled(self.more_text, shown and more_on)
+  local pill_x = L.plaque.x + L.plaque.w - 12 - pill_w
+  local pill_y = L.text.y + vis_h + math.max(0, (L.text.h - vis_h - pill_h) / 2)
+  self.more_rect = more_on and { x = pill_x, y = pill_y, w = pill_w, h = pill_h } or nil
+  place(self, self.more, { x = pill_x, y = pill_y, w = pill_w, h = pill_h })
+  local ms = 9.5 / UI_PX
+  gui.set_scale(self.more_text, vmath.vector3(ms, ms, 1))
+  gui.set_position(self.more_text, vmath.vector3(pill_x + pill_w / 2, -(pill_y + pill_h / 2), 0))
   -- .wt-actions: centred in the content box, 10 px apart; each button pulses to 103.5% (button-pulse).
   local bx = self.col_x + (C - total) / 2
   local hits = { ("close:%.1f,%.1f,%.1f,%.1f"):format(L.close.x, L.close.y, L.close.w, L.close.h),
@@ -504,9 +523,10 @@ local function layout(self)
   -- release build must not log on that path.
   if Session.hooks then
     probe(("TM_VIEWER title lines=%d text=%q"):format(self.title_lines, (gui.get_text(self.title):gsub("\n", "\\n"))))
-    probe(("TM_VIEWER hits frame=%.1f,%.1f,%.1f,%.1f plaque=%.1f,%.1f,%.1f,%.1f column=%d %s"):format(
+    probe(("TM_VIEWER hits frame=%.1f,%.1f,%.1f,%.1f plaque=%.1f,%.1f,%.1f,%.1f column=%d more=%.1f,%.1f,%.1f,%.1f %s"):format(
       L.frame.x, L.frame.y, L.frame.w, L.frame.h, L.plaque.x, L.plaque.y, L.plaque.w, L.plaque.h,
-      L.column and 1 or 0, table.concat(hits, " ")))
+      L.column and 1 or 0, self.more_rect and self.more_rect.x or 0, self.more_rect and self.more_rect.y or 0,
+      self.more_rect and self.more_rect.w or 0, self.more_rect and self.more_rect.h or 0, table.concat(hits, " ")))
     -- While the dialog waits on its picture the web shows only the loading line and the close: the
     -- column, the rope and the action buttons must be off (H2-32).
     local chrome = (gui.is_enabled(self.column) and 1 or 0) .. (gui.is_enabled(self.rope) and 1 or 0)
@@ -1184,7 +1204,13 @@ function init(self)
   self.body = text(self, "viewer-body", INK, self.clip)
   gui.set_pivot(self.body, gui.PIVOT_N)
   gui.set_alpha(self.body, 1)
-  self.more = box(self, "ui", "more")
+  -- The overflow affordance: a berry pill labelled MORE, over the plaque's free bottom corner.
+  self.more = box(self)
+  gui.set_color(self.more, PINK)
+  self.more_text = text(self, "ui", CREAM)
+  gui.set_pivot(self.more_text, gui.PIVOT_CENTER)
+  gui.set_line_break(self.more_text, false)
+  gui.set_text(self.more_text, "MORE")
   self.title = text(self, "title", CREAM)
   -- Line spacing as the web sets it (line-height 1.2 on the title, 1.4 on the plaque), measured from
   -- one line of each font as the engine lays it out.
@@ -1213,8 +1239,8 @@ function init(self)
   self.prev = box(self, "ui", "arrow-left")
   self.next = box(self, "ui", "arrow")
   self.close = box(self, "ui", "close")
-  self.content = { self.title, self.no_photos, self.plaque, self.clip, self.body, self.more, self.prev, self.next,
-    self.column, self.rope }
+  self.content = { self.title, self.no_photos, self.plaque, self.clip, self.body, self.more, self.more_text,
+    self.prev, self.next, self.column, self.rope }
   -- .wt-actions buttons: an invisible pulse group, the pill ground (sliced 20 px corners), the basket
   -- and the label, as the web's .button.secondary / .button.
   self.buttons = {}
@@ -1345,11 +1371,18 @@ function on_input(self, action_id, action)
     if action.pressed then
       self.back_swallow = nil -- a new gesture: a later lone Escape release is this viewer's again
       self.swipe_from = nil
-      self.drag_y = y
+      self.drag_y = in_rect(self.L.text, x, y) and y or nil
       self.press_on = nil
       if in_rect(self.L.close, x, y) then self.press_on = "close"; close(self)
       elseif in_rect(self.L.prev, x, y) then self.press_on = "prev"; step(self, -1)
       elseif in_rect(self.L.next, x, y) then self.press_on = "next"; step(self, 1)
+      elseif self.more_rect and in_rect(self.more_rect, x, y) then
+        -- The MORE pill scrolls one card-page; dragging still scrolls smoothly.
+        self.press_on, self.drag_y = "more", nil
+        local page = math.max(1, (self.L.text.h or 0) - 6)
+        self.scroll = math.min(self.max_scroll or 0, (self.scroll or 0) + page)
+        layout(self)
+        probe(("TM_VIEWER more scroll=%.1f of %.1f"):format(self.scroll, self.max_scroll or 0))
       else
         local opened = false
         for i, b in ipairs(self.buttons) do
@@ -1379,11 +1412,14 @@ function on_input(self, action_id, action)
         end
       end
     end
-  elseif action_id == nil and self.drag_y and self.L and gui.pick_node(self.clip, action.x, action.y) then
-    -- Dragging the plaque scrolls its text (CSS px).
-    local y = self.S.css_h - (action.y or 0) * self.S.css_h / 844
-    self.scroll = (self.scroll or 0) + (y - self.drag_y)
-    self.drag_y = y
+  elseif action_id == nil and self.drag_y and self.L then
+    -- Dragging the plaque scrolls its text, in the same CSS points the layout uses. The old test
+    -- compared the engine's stretched 390x844 action.x with the clip's CSS-pixel node, so on a
+    -- sideways phone (a 828 px-wide page) the drag never hit the card and the clipped text could
+    -- not be reached by finger at all.
+    local _, cy = css_point(self, action)
+    self.scroll = math.max(0, math.min(self.max_scroll or 0, (self.scroll or 0) + (cy - self.drag_y)))
+    self.drag_y = cy
     layout(self)
   end
   return true

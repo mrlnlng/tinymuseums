@@ -25,6 +25,7 @@ mkdirSync(out, { recursive: true })
 
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null
 const PACK_ONLY = process.env.PACK_ONLY === '1'
+const PROGRESS_ONLY = process.env.PROGRESS_ONLY === '1'
 const PART = process.env.PART || ''
 const TOAST_ONLY = process.env.TOAST_ONLY === '1'
 const SHEETS_ONLY = process.env.SHEETS_ONLY === '1'
@@ -45,6 +46,7 @@ const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/piec
 const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 
 let blockManifest = false
+let slowPack = false
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
@@ -70,6 +72,7 @@ const server = createServer(async (req, res) => {
     return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end()
   }
   if (blockManifest && /\/packs\/manifest\.json/.test(path)) return res.writeHead(500).end('lab: pack manifest blocked')
+  if (slowPack && /\/packs\/pond\.zip(?:\?|$)/.test(path)) await new Promise((r) => setTimeout(r, 8000))
   const file = pieceMap[path] ?? join(serveRoot, path)
   try {
     const body = await readFile(file)
@@ -261,12 +264,40 @@ for (const size of SIZES) {
       console.log(size.label + ' ' + JSON.stringify(report))
       continue
     }
+    if (PROGRESS_ONLY) {
+      // Capture the download card while it is on screen (a slow pond zip keeps it there).
+      if (size.portrait) continue
+      slowPack = true
+      const pl = []
+      const K = await makePage(size, `?tm=1&nodebug=1${forced}`, pl)
+      // Hold the idle prefetch off (the pack script yields while the viewer is busy), so entering the
+      // pond is the request that shows the download card.
+      await K.page.evaluate(() => { window.__tmViewerBusy = 1 })
+      await waitFor(K, /TM_STATS/, 45000)
+      await sleep(1000)
+      await K.page.evaluate(() => { window.__tmRoom = 'pond' })
+      const shown = await K.page.waitForFunction(() => {
+        const d = document.getElementById('tm-pack')
+        // The new card marks itself; the old one was just a text div (and no buttons either).
+        return !!d && (d.getAttribute('data-mode') === 'progress' || !d.querySelector('button'))
+      }, null, { timeout: 25000 }).then(() => true).catch(() => false)
+      report.packProgress = shown
+      if (shown) { await sleep(600); await take(K, '19-pack-progress') }
+      slowPack = false
+      await K.ctx.close()
+      summary.push(report)
+      console.log(size.label + ' ' + JSON.stringify(report))
+      continue
+    }
     if (PACK_ONLY) {
       // Re-shoot only the pack overlay into an existing run (the contact sheets below still use all
       // the existing screenshots).
       const pl = []
       blockManifest = true
       const K = await makePage(size, `?tm=1&nodebug=1${forced}`, pl)
+      // Hold the idle prefetch off (the pack script yields while the viewer is busy), so entering the
+      // pond is the request that shows the download card.
+      await K.page.evaluate(() => { window.__tmViewerBusy = 1 })
       await waitFor(K, /TM_STATS/, 45000)
       await sleep(1000)
       await K.page.evaluate(() => { window.__tmRoom = 'pond' })
@@ -275,7 +306,7 @@ for (const size of SIZES) {
       if (shown) {
         await take(K, '17-pack-error')
         blockManifest = false
-        await K.page.evaluate(() => { const b = [...document.querySelectorAll('#tm-pack button')].find((e) => e.textContent === 'Retry'); b && b.click() })
+        await K.page.evaluate(() => { const b = [...document.querySelectorAll('#tm-pack button')].find((e) => e.textContent === 'Try again'); b && b.click() })
         await sleep(2500)
         await take(K, '18-pack-retry')
       }
@@ -420,6 +451,21 @@ for (const size of SIZES) {
     report.viewerPortrait = !!(await waitFor(P, /TM_VIEWER show/, 12000))
     await sleep(2200)
     await take(P, '12-viewer-portrait')
+    // The info card's MORE pill: the description clamps with a clear affordance and the pill scrolls
+    // a page of text per tap, so the whole description is reachable on a short screen.
+    const more = last(P, /TM_VIEWER hits .* more=([\d.-]+),([\d.-]+),([\d.-]+),([\d.-]+)/)
+    report.viewerMore = more ? { x: num(more, 1), y: num(more, 2), w: num(more, 3), h: num(more, 4) } : null
+    if (more && num(more, 3) > 0) {
+      let taps = 0
+      for (; taps < 4; taps++) {
+        const m = last(P, /TM_VIEWER hits .* more=([\d.-]+),([\d.-]+),([\d.-]+),([\d.-]+)/)
+        if (!m || num(m, 3) <= 0) break
+        await press(P, rect.x + num(m, 1) + num(m, 3) / 2, rect.y + num(m, 2) + num(m, 4) / 2)
+        if (taps === 0) await take(P, '12b-viewer-portrait-more')
+      }
+      report.viewerMoreTaps = taps
+      await take(P, '12c-viewer-portrait-more-end')
+    }
     await drag(P, rect.x + rect.w * 0.7, rect.y + rect.h * 0.5, rect.x + rect.w * 0.3, rect.y + rect.h * 0.5)
     report.viewerSwipe = !!(await waitFor(P, /TM_VIEWER swipe/, 5000))
     await take(P, '13-viewer-swipe')
@@ -456,6 +502,9 @@ for (const size of SIZES) {
       const pl = []
       blockManifest = true
       const K = await makePage(size, `?tm=1&nodebug=1${forced}`, pl)
+      // Hold the idle prefetch off (the pack script yields while the viewer is busy), so entering the
+      // pond is the request that shows the download card.
+      await K.page.evaluate(() => { window.__tmViewerBusy = 1 })
       await waitFor(K, /TM_STATS/, 45000)
       await sleep(1000)
       await K.page.evaluate(() => { window.__tmRoom = 'pond' })
@@ -464,7 +513,7 @@ for (const size of SIZES) {
       if (shown) {
         await take(K, '17-pack-error')
         blockManifest = false
-        await K.page.evaluate(() => { const b = [...document.querySelectorAll('#tm-pack button')].find((e) => e.textContent === 'Retry'); b && b.click() })
+        await K.page.evaluate(() => { const b = [...document.querySelectorAll('#tm-pack button')].find((e) => e.textContent === 'Try again'); b && b.click() })
         await sleep(2500)
         await take(K, '18-pack-retry')
       }

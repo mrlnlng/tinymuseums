@@ -224,10 +224,10 @@ await run(async (page, ctx, logs, pageLog) => {
   await wait(logs, /^TM_ROOM enter hall /, 120000)
   check(server.pack404 && server.packRequests === 1, 'pack 404 reaches the server and fails the download', `pack404=${server.pack404} requests=${server.packRequests}`)
   check(await page.locator('#tm-pack').count() === 1, 'pack 404 shows the overlay')
-  check(await page.getByRole('button', { name: 'Retry' }).count() === 1, 'pack 404 offers Retry')
+  check(await page.getByRole('button', { name: 'Try again' }).count() === 1, 'pack 404 offers Retry')
   server.mode = 'normal'
   server.packRequests = 0
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await wait(logs, /^TM_PACK ready pond$/, 120000)
   await wait(logs, /^TM_ROOM enter pond /, 120000)
   check(server.packRequests === 1, 'Retry downloads the pack once', `requests=${server.packRequests} paths=${server.requests.filter((p) => /pond\.zip/.test(p)).join(',')} pack=${logs.filter((l) => /^TM_PACK/.test(l)).join(' | ')}`)
@@ -340,7 +340,7 @@ await run(async (page, ctx, logs) => {
   check((server.packsRequested.rooms ?? 0) === 1, 'a rooms pack 404 reaches the server and fails once', JSON.stringify(server.packsRequested))
   server.mode = 'normal'
   server.packsRequested = {}
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await wait(logs, /^TM_PACK ready rooms$/, 120000)
   await wait(logs, /^TM_ROOM enter atelier /, 120000)
   check((server.packsRequested.rooms ?? 0) === 1, 'Retry downloads the rooms pack once', JSON.stringify(server.packsRequested))
@@ -356,7 +356,7 @@ await run(async (page, ctx, logs) => {
   const firstManifests = server.manifestRequests
   server.mode = 'normal'
   server.packsRequested = {}
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await wait(logs, /^TM_PACK ready pond$/, 120000)
   await wait(logs, /^TM_ROOM enter pond /, 120000)
   check(server.manifestRequests > firstManifests, 'Retry after a stale manifest fetches the manifest again', `manifest requests=${server.manifestRequests}`)
@@ -375,7 +375,7 @@ await run(async (page, ctx, logs) => {
   await waitCount(logs, /^TM_ROOM enter hall /, 2, 120000)
   check(await page.locator('#tm-pack').count() === 1, 'offline shows the pack fallback')
   await ctx.setOffline(false)
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await wait(logs, /^TM_PACK ready rooms$/, 120000)
   await wait(logs, /^TM_ROOM enter atelier /, 120000)
 })

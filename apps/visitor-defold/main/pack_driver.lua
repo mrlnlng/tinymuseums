@@ -26,30 +26,26 @@ local function overlay(jsBody)
   js("(function(){" .. jsBody .. "})()")
 end
 
-local STYLE = "position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483647;" ..
-  "max-width:min(420px,calc(100vw - 40px));padding:12px 16px;border-radius:12px;" ..
-  "background:rgba(58,7,7,.94);color:#fdebcf;font:15px/1.4 system-ui,sans-serif;" ..
-  "box-shadow:0 8px 30px rgba(0,0,0,.35);text-align:center"
--- A phone keeps the overlay inside the visible height and safe area, with 44 px buttons; a computer
--- keeps the web's original pill exactly as it was (the owner's tablet/desktop rule).
-local STYLE_PHONE = "position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2147483647;" ..
-  "max-width:min(420px,calc(100vw - 24px));padding:12px 16px;border-radius:12px;" ..
-  "background:rgba(58,7,7,.94);color:#fdebcf;font:16px/1.4 system-ui,sans-serif;" ..
-  "box-shadow:0 8px 30px rgba(0,0,0,.35);text-align:center"
-local BUTTON = "font:inherit;padding:6px 14px;border-radius:8px;border:0;cursor:pointer"
-local BUTTON_PHONE = "font:inherit;min-height:44px;min-width:96px;padding:10px 18px;border-radius:8px;border:0;cursor:pointer"
-
-local function coarse()
-  -- A sideways phone is the 600-tall scene: headless Chromium can report a fine pointer even with a
-  -- touch context, so also take the shell's own phone shape.
-  return js("(function(){return (matchMedia('(pointer: coarse)').matches||(innerWidth>innerHeight&&innerHeight<600))?'1':''})()") == "1"
-end
-local function style()
-  return coarse() and STYLE_PHONE or STYLE
-end
-local function button_style()
-  return coarse() and BUTTON_PHONE or BUTTON
-end
+-- The page overlay is in the museum's own palette: a cream card in the game's faces, with a 44 px
+-- berry primary and a quiet secondary. It is plain DOM on purpose (no Defold GUI resource in the first
+-- download), but it must still look like the museum, not like a browser error.
+local CARD = "position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));" ..
+  "transform:translateX(-50%);z-index:2147483647;box-sizing:border-box;" ..
+  "width:min(360px,calc(100vw - 24px));padding:16px 18px;border-radius:18px;" ..
+  "background:#fff1d2;color:#6d402e;border:2px solid #f3ddba;" ..
+  "box-shadow:0 12px 32px rgba(58,7,7,.30);text-align:center;" ..
+  "font:16px/1.35 'Sniglet',ui-rounded,system-ui,sans-serif;-webkit-tap-highlight-color:transparent"
+local HEADING = "font:700 18px/1.2 'Inspiratiq','Sniglet',ui-rounded,system-ui,sans-serif;color:#c22252;margin:0 0 6px"
+local BODY = "margin:0;color:#6d402e"
+local TRACK = "height:8px;border-radius:999px;background:#f3ddba;margin-top:12px;overflow:hidden"
+local FILL = "height:100%;width:0%;border-radius:999px;background:#c22252;transition:width .18s ease"
+local ROW = "margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center"
+local PRIMARY = "font:15px/1 'Inspiratiq','Sniglet',ui-rounded,system-ui,sans-serif;text-transform:uppercase;" ..
+  "letter-spacing:.04em;min-height:44px;min-width:120px;padding:0 20px;border-radius:999px;border:0;" ..
+  "cursor:pointer;background:#c22252;color:#fff1d2;box-shadow:0 3px 0 #8f183c"
+local SECONDARY = "font:15px/1 'Inspiratiq','Sniglet',ui-rounded,system-ui,sans-serif;text-transform:uppercase;" ..
+  "letter-spacing:.04em;min-height:44px;min-width:120px;padding:0 18px;border-radius:999px;" ..
+  "border:2px solid #e3bd8f;cursor:pointer;background:transparent;color:#6d402e"
 
 local function text(value)
   return string.format("%q", tostring(value or ""))
@@ -191,29 +187,46 @@ function M.ui_progress(name, received, total, label)
   local key = message
   if last_ui[name] == key then return end
   last_ui[name] = key
+  local width = pct and (tostring(pct) .. "%") or "0%"
   overlay(
     "var d=document.getElementById('tm-pack');" ..
-    "if(!d){d=document.createElement('div');d.id='tm-pack';d.setAttribute('role','status');" ..
-    "d.style.cssText=" .. text(style()) .. ";document.body.appendChild(d);}" ..
-    "d.textContent=" .. text(message) .. ";"
+    "if(!d){d=document.createElement('div');d.id='tm-pack';document.body.appendChild(d);}" ..
+    "if(d.getAttribute('data-mode')!=='progress'){" ..
+      "d.setAttribute('data-mode','progress');d.setAttribute('role','status');" ..
+      "d.setAttribute('aria-live','polite');d.style.cssText=" .. text(CARD) .. ";d.textContent='';" ..
+      "var t=document.createElement('div');t.id='tm-pack-text';t.style.cssText=" .. text(BODY) .. ";d.appendChild(t);" ..
+      "var k=document.createElement('div');k.style.cssText=" .. text(TRACK) .. ";" ..
+      "var f=document.createElement('div');f.id='tm-pack-fill';f.style.cssText=" .. text(FILL) .. ";" ..
+      "k.appendChild(f);d.appendChild(k);" ..
+    "}" ..
+    "var t=document.getElementById('tm-pack-text');if(t)t.textContent=" .. text(message) .. ";" ..
+    "var f=document.getElementById('tm-pack-fill');if(f){f.style.width=" .. text(width) .. ";" ..
+      "f.style.opacity=" .. text(pct and "1" or "0.35") .. ";}"
   )
 end
 
 function M.ui_error(name, err)
   last_ui[name] = nil
-  local what = name == "pond" and "The pond" or "The room"
+  -- err is already in the TM_PACK fail console line; the card never shows technical detail.
+  local what = name == "pond" and "The pond" or "That room"
+  local heading = what .. " couldn't open just yet"
+  local body = "The museum is still getting things ready. Try again, or wander back to the hall."
   overlay(
     "var d=document.getElementById('tm-pack');" ..
-    "if(!d){d=document.createElement('div');d.id='tm-pack';d.setAttribute('role','alert');" ..
-    "d.style.cssText=" .. text(style()) .. ";document.body.appendChild(d);}" ..
-    "d.textContent='';" ..
-    "var p=document.createElement('div');p.textContent=" ..
-      text(what .. " could not be loaded. " .. tostring(err or "")) .. ";d.appendChild(p);" ..
-    "var row=document.createElement('div');row.style.cssText='margin-top:10px;display:flex;gap:10px;justify-content:center';" ..
-    "var r=document.createElement('button');r.textContent='Retry';r.style.cssText=" .. text(button_style()) .. ";" ..
-    "r.onclick=function(){" .. RETRY_FLAG .. "=" .. text(name) .. "};" ..
-    "var b=document.createElement('button');b.textContent='Back to the hall';b.style.cssText=" .. text(button_style()) .. ";" ..
-    "b.onclick=function(){" .. BACK_FLAG .. "=true};" ..
+    "if(!d){d=document.createElement('div');d.id='tm-pack';document.body.appendChild(d);}" ..
+    "d.setAttribute('data-mode','error');d.setAttribute('role','alert');" ..
+    "d.setAttribute('aria-live','assertive');d.style.cssText=" .. text(CARD) .. ";d.textContent='';" ..
+    "var h=document.createElement('div');h.style.cssText=" .. text(HEADING) .. ";" ..
+      "h.textContent=" .. text(heading) .. ";d.appendChild(h);" ..
+    "var p=document.createElement('p');p.style.cssText=" .. text(BODY) .. ";" ..
+      "p.textContent=" .. text(body) .. ";d.appendChild(p);" ..
+    "var row=document.createElement('div');row.style.cssText=" .. text(ROW) .. ";" ..
+    "var r=document.createElement('button');r.type='button';r.textContent='Try again';" ..
+      "r.style.cssText=" .. text(PRIMARY) .. ";" ..
+      "r.onclick=function(){" .. RETRY_FLAG .. "=" .. text(name) .. "};" ..
+    "var b=document.createElement('button');b.type='button';b.textContent='Back to the hall';" ..
+      "b.style.cssText=" .. text(SECONDARY) .. ";" ..
+      "b.onclick=function(){" .. BACK_FLAG .. "=true};" ..
     "row.appendChild(r);row.appendChild(b);d.appendChild(row);"
   )
 end

@@ -2,6 +2,7 @@
 -- after the last spot. The broom and dust are drawn in the room (main/room/broom.lua); this only
 -- speaks to the player in the house palette.
 local Screen = require "lua.screen"
+local Here = require "main.presence.here"
 
 local M = {}
 
@@ -75,7 +76,10 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("chip") then
     local left = math.max(0, tonumber(message.left) or 0)
-    if left > 0 then
+    self.spots_left = left
+    -- The room's chat sheet opens over the top of the room on a phone; its VISIT ALONE row sits
+    -- where the chip floats. Keep the sweep count for when the sheet closes, but do not draw over it.
+    if left > 0 and not Here.chat_open then
       show(self, "chip", left == 1 and "1 spot left" or (left .. " spots left"))
     else
       hide(self, "chip")
@@ -91,6 +95,7 @@ function on_message(self, message_id, message)
     return true
   end
   if message_id == hash("stop") then
+    self.spots_left = 0
     hide(self, "chip")
     hide(self, "reward")
     self.reward_left = 0
@@ -99,8 +104,33 @@ function on_message(self, message_id, message)
   return false
 end
 
+-- Does the open chat panel cover the chip? The chip is at the screen's middle, 44% up the 390x844
+-- design; the chat reports its panel in CSS px. Only hide when they actually overlap, so a tablet's
+-- panel above the room leaves the sweep count alone.
+local function chat_covers_chip()
+  if Here.chat_open ~= true then return false end
+  local r = Here.chat_panel
+  if not r then return true end
+  local S = Screen.live()
+  local gx, gy = Screen.gui_to_css(195, 844 * 0.44, S.w, S.h, S.page_dpr)
+  local pad_x, pad_y = 48, 14
+  return gx >= r.x - pad_x and gx <= r.x + r.w + pad_x and gy >= r.y - pad_y and gy <= r.y + r.h + pad_y
+end
+
 function update(self, dt)
   self.clock = self.clock + dt
+  -- Chat opened or closed under a running sweep: hide the chip while the panel covers it, then put
+  -- the remaining count back when it closes (unless the sweep ended in the meantime).
+  local covered = chat_covers_chip()
+  if covered ~= self.chat_hidden then
+    self.chat_hidden = covered
+    if covered then
+      hide(self, "chip")
+    elseif (self.spots_left or 0) > 0 then
+      local left = self.spots_left
+      show(self, "chip", left == 1 and "1 spot left" or (left .. " spots left"))
+    end
+  end
   if self.reward_left > 0 then
     self.reward_left = self.reward_left - dt
     if self.reward_left <= 0 then hide(self, "reward") end

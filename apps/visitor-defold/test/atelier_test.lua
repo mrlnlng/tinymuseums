@@ -103,3 +103,24 @@ test("atelier: the loading curtain lays out as the web's at 390x844, the needle 
   local x2, y2 = A.seam_at(1); near(x2, 96, 1e-6); near(y2, 74, 1e-6)
   local bx, by = A.seam_at(0.5); ok(by > 230 and bx > 120) -- halfway round, along the hem
 end)
+
+test("atelier: a phone's safe-area inset keeps the close-up's close button clear", function()
+  -- 44 real CSS px on a 828x309 phone is 85.4 layout px (the close-up is drawn at 309/600).
+  local safe = { top = 0, right = 44 * 600 / 309, bottom = 0, left = 44 * 600 / 309 }
+  local tap = 44 * 600 / 309
+  local closet = A.closet(1608, 600, safe, { tap = tap })
+  near(closet.close.x + closet.close.w, 1608 - 12 - safe.right, 0.6, "closet close clears the notch")
+  local mirror = A.mirror(1608, 600, safe, { tap = tap })
+  near(mirror.close.x + mirror.close.w, 1608 - 12 - safe.right, 0.6, "mirror close clears the notch")
+  ok(mirror.close.x + mirror.close.w <= 1608 - safe.right, "mirror close inside the safe area")
+end)
+
+test("atelier: a sideways phone's loading curtain gets readable type and a larger dress form", function()
+  local L = A.loading(1608, 600, { phone = true })
+  ok(L.type_scale and L.type_scale > 1.4, "the phone lifts the type above the web's 13 px")
+  ok(L.art.w >= 290, "a larger dress form")
+  ok(L.art.y >= 0 and L.note.y + L.note.h <= 600, "the whole block still fits the 600-tall layout")
+  local W = A.loading(390, 844)
+  eq(W.type_scale, 1)
+  near(W.art.w, 202.8, 0.01)
+end)

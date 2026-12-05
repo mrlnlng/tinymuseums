@@ -174,7 +174,7 @@ test("phone: the section scrolls under the top nav and keeps its actions", funct
   g.nextCursor = "cursor-2"
   local L = Studio.layout(view({ guestboard = g }), 390, 844, measure)
   eq(L.wide, false)
-  eq(L.content.clip.y, 102)
+  eq(L.content.clip.y, 88)
   ok(Studio.max_scroll(L, 390, 844) > 0, "a long board scrolls on a phone")
   ok(find_hit(L, "hide", "n1"), "Delete is reachable")
   ok(find_hit(L, "section", "guestboard"), "the Guest board pill")

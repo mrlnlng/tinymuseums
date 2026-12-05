@@ -35,12 +35,18 @@ function M.lines(W)
 end
 
 -- .room-actions (right 16 + 56 + 14, bottom 18, 56 tall) with the Decorate button, and the mailbox.
-function M.idle(W, H, safe, enter_text_w)
+function M.idle(W, H, safe, enter_text_w, o)
+  o = o or {}
   local L = {}
   local ew = enter_text_w + 40
   L.enter = { x = W - 86 - safe.right - ew, y = H - 18 - safe.bottom - 56 + (56 - 38) / 2, w = ew, h = 38 }
   local mb = { x = 12 + safe.left, y = 12 + safe.top, w = 62.67, h = 55 }
   L.mailbox = mb
+  -- A phone draws the room's controls through the panel boost, so the web's 62.67x55 mailbox would be
+  -- a 43.9x38.5 tap target. The art keeps its box; the touch area around it reaches 44 CSS px, and
+  -- the caption under it grows from 9.5 to 13 layout px (9.1 CSS px).
+  L.mailbox_hit = o.phone and { x = mb.x - 2, y = mb.y - 2, w = mb.w + 4, h = mb.h + 10 } or mb
+  L.label_font = o.phone and 13 or M.FONT.mailbox_label
   L.envelope = { x = mb.x + 13.33, y = mb.y + 9, w = 36, h = 28 }
   L.label_y = mb.y + 38 + 4.5 -- the label's middle
   L.badge = { x = mb.x + mb.w - 3 + 7 - 20, y = mb.y + 3 - 7, w = 20, h = 20 }

@@ -995,7 +995,10 @@ local function hide_inactive_fields(self)
 end
 
 local function rebuild(self)
-  local S = Screen.live()
+  -- The Studio's text is the web's CSS size. On a sideways phone live() would lay it out in the
+  -- 600-tall scene and draw 14-16 px labels at 7-10 CSS px, so ask for the page's real CSS size and
+  -- let the short-window rule in lua/studio.lua use its phone branch.
+  local S = Screen.ui_live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   if sig ~= self.sig then
     if self.nav_cv then Ops.clear(self.nav_cv); Ops.clear(self.content_cv) end

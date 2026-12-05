@@ -226,7 +226,7 @@ function M.layout(view, W, H, measure, clip, C)
   C = C or M.C
   local state = type(view) == "table" and type(view.codes) == "table" and view.codes or M.new()
   local ops, hits = {}, {}
-  local wide = W > 760
+  local wide = (W > 760 and H > 480)
   local x0 = wide and 280 or 16
   local content_w = wide and (W - x0 - 40) or (W - 32)
   local y = wide and 32 or (clip.y + 16)

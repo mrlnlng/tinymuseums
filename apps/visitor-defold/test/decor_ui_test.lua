@@ -18,6 +18,18 @@ test("decor_ui: the Decorate button and the mailbox sit where the web puts them"
   box("badge", L.badge, 58.7, 8, 20, 20)
 end)
 
+test("decor_ui: a phone's mailbox gets a 44 px touch area and a readable caption", function()
+  local L = UI.idle(1183, 441, SAFE, 0, { phone = true })
+  box("mailbox art", L.mailbox, 12, 12, 62.7, 55)
+  ok(L.mailbox_hit.w >= L.mailbox.w and L.mailbox_hit.h >= L.mailbox.h, "the touch area covers the art")
+  -- One layout px is 0.7 page px in the side drawer: 65 x 0.7 is 45.5 CSS px tall.
+  ok(L.mailbox_hit.h * 0.7 >= 44, "the tongue's target is at least 44 CSS px")
+  eq(L.label_font, 13)
+  local C = UI.idle(390, 844, SAFE, 85.4)
+  eq(C.mailbox_hit, C.mailbox, "a computer keeps the web's own box")
+  eq(C.label_font, UI.FONT.mailbox_label)
+end)
+
 test("decor_ui: the drawer, its head, chips, hint and cards match the web drawer", function()
   local L = UI.drawer(390, 844, { caption_lines = 2, done_text_w = 49.4, hint = true })
   box("drawer", L.drawer, 0, 574.7, 390, 269.3)

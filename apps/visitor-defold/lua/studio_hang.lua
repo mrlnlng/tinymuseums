@@ -400,7 +400,7 @@ function M.layout(view, W, H, measure, clip)
   local ops, hits, images = {}, {}, {}
   box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0)
   ops[#ops].layer = "root"
-  local wide = W > 760
+  local wide = (W > 760 and H > 480)
   local x0 = wide and 280 or 16
   local content_w = wide and (W - x0 - 40) or (W - 32)
   local y = wide and 32 or (clip.y + 16)

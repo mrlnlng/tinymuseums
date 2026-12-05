@@ -267,7 +267,8 @@ function M.closet(W, H, safe, o)
   L.shuffle = { x = ax, y = y + (done_w - shuffle_w) / 2, w = shuffle_w, h = shuffle_w }
   L.done = { x = ax + aw - done_w, y = y, w = done_w, h = done_w }
   local close = tap and math.max(44, tap) or 44
-  L.close = { x = W - 12 - close, y = 12 + (safe.top or 0), w = close, h = close }
+  -- Clear of the notch/rounded corner as well as the edge.
+  L.close = { x = W - 12 - (safe.right or 0) - close, y = 12 + (safe.top or 0), w = close, h = close }
   return L
 end
 
@@ -312,7 +313,7 @@ function M.mirror(W, H, safe, o)
   for i = 0, 3 do
     L.gems[i + 1] = { x = f.x + (fw - gw) / 2 + i * (gw - d) / 3, y = f.y + 0.158 * fh - d / 2, w = d, h = d }
   end
-  L.close = { x = W - 12 - arrow, y = 12 + (safe.top or 0), w = arrow, h = arrow }
+  L.close = { x = W - 12 - (safe.right or 0) - arrow, y = 12 + (safe.top or 0), w = arrow, h = arrow }
   return L
 end
 
@@ -369,14 +370,21 @@ end
 -- The curtain's boxes in CSS px at W x H, measured from the web's DOM at 390 x 844 (flex column, centred,
 -- gap 0.4em): the art (52% wide up to 220 px, 240 x 300), the title (Beth Ellen 29.28 px, a 65 px line)
 -- and the note (13.18 px capitals, a 12 px line).
-function M.loading(W, H)
-  local aw = math.min(0.52 * W, 220)
+function M.loading(W, H, o)
+  o = o or {}
+  -- A sideways phone draws this 600-tall screen at 0.5-0.65: the web's 220 px art and 13 px note would
+  -- arrive tiny, so the phone gets a larger art block and type (still the same centred column).
+  local phone = o.phone == true
+  local ts = phone and 1.6 or 1
+  local aw = math.min((phone and 0.62 or 0.52) * W, phone and 300 or 220)
   local ah = aw * 300 / 240
-  local block = ah + 6.4 + 5.856 + 65 + 6.4 + 12 -- art, gap, title's top margin, title, gap, note
+  local title_h, note_h = 65 * ts, 12 * ts
+  local block = ah + 6.4 + 5.856 + title_h + 6.4 + note_h -- art, gap, title's top margin, title, gap, note
   local top = (H - block) / 2
   local art = { x = (W - aw) / 2, y = top, w = aw, h = ah }
-  local title = { x = 0, y = top + ah + 6.4 + 5.856, w = W, h = 65 }
-  return { art = art, title = title, note = { x = 0, y = title.y + 65 + 6.4, w = W, h = 12 }, unit = aw / 240 }
+  local title = { x = 0, y = top + ah + 6.4 + 5.856, w = W, h = title_h }
+  return { art = art, title = title, note = { x = 0, y = title.y + title_h + 6.4, w = W, h = note_h },
+    unit = aw / 240, type_scale = ts }
 end
 
 return M

@@ -399,16 +399,17 @@ end
 local layout_action, show_keep, show_themes, layout_drawer
 
 local function layout_idle(self)
-  local L = UI.idle(self.W, self.H, self.safe, 0)
-  self.mailbox_rect = L.mailbox
+  local L = UI.idle(self.W, self.H, self.safe, 0, { phone = self.screen and self.screen.mode == "phone_landscape" })
+  local mhit = L.mailbox_hit or L.mailbox
+  self.mailbox_rect = mhit
   layout_action(self)
   self.enter_rect = self.action_rect
   self.enter_x = self.action_rect.x
   place_picture(self, self.mailbox, "mailbox", L.mailbox)
-  if not self.mailbox_hit then self.mailbox_hit = hit_area(self, L.mailbox, "idle") end
-  place_box(self, self.mailbox_hit, L.mailbox)
+  if not self.mailbox_hit then self.mailbox_hit = hit_area(self, mhit, "idle") end
+  place_box(self, self.mailbox_hit, mhit)
   place_picture(self, self.envelope, "envelope", L.envelope)
-  set_text(self, self.mail_label, "LETTERS", UI.FONT.mailbox_label, L.mailbox.x + L.mailbox.w / 2, L.label_y, gui.PIVOT_CENTER)
+  set_text(self, self.mail_label, "LETTERS", L.label_font or UI.FONT.mailbox_label, L.mailbox.x + L.mailbox.w / 2, L.label_y, gui.PIVOT_CENTER)
   gui.set_tracking(self.mail_label, 0.04)
   place_picture(self, self.badge, "badge", L.badge)
   set_text(self, self.badge_text, self.badge_text and gui.get_text(self.badge_text) or "", UI.FONT.badge, L.badge.x + 10, L.badge.y + 10, gui.PIVOT_CENTER)
@@ -485,7 +486,7 @@ layout_action = function(self)
     local ck = picture(self, "check", "action")
     place_picture(self, ck, "check", { x = r.x + r.w / 2 - 14, y = r.y + 12, w = 28, h = 27 })
     local t = text(self, "ui", vmath.vector4(1, 1, 1, 1), "action")
-    set_text(self, t, "DONE", 10.5, r.x + r.w / 2, r.y + r.h - 12, gui.PIVOT_CENTER)
+    set_text(self, t, "DONE", 13, r.x + r.w / 2, r.y + r.h - 12, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.04)
   else
     disc({ x = r.x - 3, y = r.y - 3, w = r.w + 6, h = r.h + 6 }, rgb("4a2e22"))
@@ -493,7 +494,7 @@ layout_action = function(self)
     local roll = picture(self, "roller", "action")
     place_picture(self, roll, "roller", { x = r.x + r.w / 2 - 19, y = r.y + 9, w = 38, h = 38 })
     local t = text(self, "ui", rgb("6d402e"), "action")
-    set_text(self, t, "DECORATE", 10, r.x + r.w / 2, r.y + r.h - 11, gui.PIVOT_CENTER)
+    set_text(self, t, "DECORATE", 13, r.x + r.w / 2, r.y + r.h - 12, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.03)
   end
   self.action_hit = hit_area(self, r, "action")
@@ -527,7 +528,7 @@ local function tile_badges(self, c, r, origin, parent)
     place_box(self, veil, { x = r.x + 1, y = r.y + 1, w = r.w - 2, h = r.h - 2 }, origin)
     local pill = pic("done", { x = r.x + r.w / 2 - 25, y = r.y + r.h / 2 - 10, w = 50, h = 20 })
     gui.set_color(pill, vmath.vector4(0.62, 0.60, 0.58, 1))
-    label("all out", 9, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER, vmath.vector4(1, 1, 1, 1))
+    label("all out", 13, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER, vmath.vector4(1, 1, 1, 1))
   end
   if c.count and c.count > 1 and not c.allout then
     local n = pic("count", { x = r.x + r.w - 37, y = r.y + r.h - 17, w = 34, h = 15 })
@@ -665,7 +666,7 @@ layout_drawer = function(self)
   if L.header then
     local tab = Drawer.tab(self.tab)
     local title = text(self, "title", SCRIPT, "drawer")
-    set_text(self, title, tab and tab.label or "All", self.phone and 15 or (L.mode == "side" and 19 or 17), L.header.x, L.header.y + 8, gui.PIVOT_W)
+    set_text(self, title, tab and tab.label or "All", self.phone and 17 or (L.mode == "side" and 19 or 17), L.header.x, L.header.y + 8, gui.PIVOT_W)
     local state = RoomUI.save_state(on)
     local dot = plain(self, DOTS[state] or DOTS.saved, "drawer")
     gui.set_texture(dot, "decor"); gui.play_flipbook(dot, "dot")
@@ -673,7 +674,7 @@ layout_drawer = function(self)
     self.dot_node = dot
     if state == "offline" then
       local st = text(self, "ui", rgb("b2453a"), "drawer")
-      set_text(self, st, Draft.LABELS.offline, 10.5, L.dot.x - 5, L.dot.y + 5, gui.PIVOT_E)
+      set_text(self, st, Draft.LABELS.offline, 12, L.dot.x - 5, L.dot.y + 5, gui.PIVOT_E)
     elseif state == "saving" then
       local st = text(self, "ui", INK_SOFT, "drawer")
       set_text(self, st, "saving", 10, L.dot.x - 5, L.dot.y + 5, gui.PIVOT_E)
@@ -709,7 +710,7 @@ layout_drawer = function(self)
     self.themes_btn = th
     self.themes_hit = hit_area(self, L.themes, "drawer")
     local tl = text(self, "ui", INK, "drawer")
-    set_text(self, tl, "Themes", 11.5, L.themes_label.x, L.themes_label.y + 5, gui.PIVOT_CENTER)
+    set_text(self, tl, "Themes", 13, L.themes_label.x, L.themes_label.y + 5, gui.PIVOT_CENTER)
   end
   if L.basket then
     local b = self.catch == "over" and "basket-pink" or "basket"
@@ -720,7 +721,7 @@ layout_drawer = function(self)
     self.basket_btn = bn
     self.basket_rect = L.basket
     local bl = text(self, "ui", INK, "drawer")
-    set_text(self, bl, "put away", 11.5, L.basket_label.x, L.basket_label.y + 5, gui.PIVOT_CENTER)
+    set_text(self, bl, "put away", 13, L.basket_label.x, L.basket_label.y + 5, gui.PIVOT_CENTER)
   end
   self.drawer_scroll_sig = nil
   drawer_scroll(self)

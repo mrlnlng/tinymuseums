@@ -86,8 +86,9 @@ function init(self)
   gui.set_render_order(1)
   -- Input focus belongs to the "ui" object, shared with the closet's and keeps' GUIs: never released here.
   msg.post(".", "acquire_input_focus")
-  local L = Atelier.loading(self.W, self.H)
+  local L = Atelier.loading(self.W, self.H, { phone = self.S.mode == "phone_landscape" })
   local u, a = L.unit, L.art
+  self.ts = L.type_scale or 1
   -- The window's own edges, so nothing of the room shows beside the 390-wide design column.
   box(self, "ground", { x = 0, y = 0, w = self.W, h = self.H })
   box(self, "form", a)
@@ -95,8 +96,8 @@ function init(self)
   self.bow = box(self, "bow", { x = a.x + 120 * u, y = a.y + 62 * u, w = 60 * u, h = 30 * u }, gui.PIVOT_CENTER)
   self.needle = box(self, "needle", { x = 0, y = 0, w = 32 * u, h = 8 * u }, gui.PIVOT_CENTER)
   self.L = L
-  text(self, "title", TITLE_PX, 29.28, "The Costume Atelier", rgb("f7a8c4"), L.title.y + L.title.h / 2)
-  local note = text(self, "ui", UI_PX, 13.176, ("Threading the needle"):upper(), rgb("e9c9b8", 0.85), L.note.y + L.note.h / 2)
+  text(self, "title", TITLE_PX, 29.28 * self.ts, "The Costume Atelier", rgb("f7a8c4"), L.title.y + L.title.h / 2)
+  local note = text(self, "ui", UI_PX, 13.176 * self.ts, ("Threading the needle"):upper(), rgb("e9c9b8", 0.85), L.note.y + L.note.h / 2)
   gui.set_tracking(note, 0.08)
   msg.post(KEEPS, "cover", { on = true })
   -- Not a cover of the chrome: hud.gui_script reads a "cover" from the "loading" fragment as `top`
@@ -164,7 +165,7 @@ function on_message(self, message_id, message)
     local page = gui.new_box_node(vmath.vector3(self.W / 2, self.H / 2, 0), vmath.vector3(self.W, self.H, 0))
     gui.set_color(page, rgb("fff1d2")) -- the screen's --wall
     self.nodes[#self.nodes + 1] = page
-    self.error = text(self, "ui", UI_PX, 16, "The atelier could not open. Back to the museum", rgb("c22252"), self.H - 24 - 10)
+    self.error = text(self, "ui", UI_PX, 16 * (self.ts or 1), "The atelier could not open. Back to the museum", rgb("c22252"), self.H - 24 - 10)
     probe("TM_ATELIER error")
   end
 end

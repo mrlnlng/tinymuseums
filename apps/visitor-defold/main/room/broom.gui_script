@@ -1,12 +1,16 @@
 -- The broom's screen furniture: the "N spots left" chip while sweeping and the "+5 stamps" reward
 -- after the last spot. The broom and dust are drawn in the room (main/room/broom.lua); this only
 -- speaks to the player in the house palette.
+local Screen = require "lua.screen"
+
 local M = {}
 
 local INK = vmath.vector4(0x4a / 255, 0x2e / 255, 0x22 / 255, 1)
 local GOLD = vmath.vector4(0x7a / 255, 0x4e / 255, 0x12 / 255, 1)
 local BODY = 32
-local PX = 26 -- a sideways phone shrinks the 390x844 design to 0.46, so 22 was ~10 CSS px
+-- A sideways phone shrinks the 390x844 design to 0.37-0.46, so the web's 26 design px would be ~10-12
+-- CSS px; 30 keeps the chip at 11-14. Every other window keeps the web's 26.
+local PX, PX_PHONE = 26, 30
 local CHIP_H = 72
 
 local function text(parent, font, color, size)
@@ -55,6 +59,7 @@ local function hide(self, id)
 end
 
 function init(self)
+  PX = Screen.live().mode == "phone_landscape" and PX_PHONE or 26
   local W, H = gui.get_width(), gui.get_height()
   self.root = gui.new_box_node(vmath.vector3(W / 2, H * 0.44, 0), vmath.vector3(0, 0, 0))
   pill(self, "chip")

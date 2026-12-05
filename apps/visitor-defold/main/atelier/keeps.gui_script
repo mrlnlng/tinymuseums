@@ -154,8 +154,23 @@ local function build(self)
   probe("TM_KEEPS " .. (self.built == "" and "none" or self.built))
 end
 
+-- The room posts the visitor's drawn box in its own layout px; on a sideways phone that is the
+-- 600-tall scene, so bring it to the real CSS page the keeps live in.
+local function page_box(self)
+  local box = self.box
+  if self.S.mode == "phone_landscape" and box and self.S.shrink then
+    local sh = self.S.shrink
+    box = { x = box.x * sh, y = box.y * sh, w = box.w * sh, h = box.h * sh }
+  end
+  return box
+end
+
 local function layout(self)
-  self.S = Screen.live()
+  -- A sideways phone draws the atelier at 0.5-0.65, so a 52 px stamp would be a 27 px target. Lay the
+  -- keeps out at the page's real CSS size instead (the room's drawn box converts below), so the stamp,
+  -- its price and the purse text keep their 44-52 px / 13 px sizes on a phone. Every other window is
+  -- live().
+  self.S = Screen.ui_live()
   self.W, self.H = self.S.css_w, self.S.css_h
   local covered = self.covered or not self.box
   for _, n in ipairs(self.nodes) do gui.set_enabled(n, not covered) end
@@ -173,7 +188,12 @@ local function layout(self)
     gui.set_position(self.purse.text, vmath.vector3(gx(self, r.x + 13 + 20 + 5), gy(self, r.y + r.h / 2), 0))
   end
   if #self.faces == 0 then Cursor.stops(OWNER, nil, nil); return end
-  local x, y, width = Keeps.column(self.box, self.stamps, self.W)
+  local box = page_box(self)
+  local x, y, width = Keeps.column(box, self.stamps, self.W)
+  -- Keep the whole column above the bottom edge (with real CSS sizes two or three stamps can be
+  -- taller than the visitor's remaining room).
+  local colh = #self.faces * (Keeps.FACE + Keeps.GAP + Keeps.PRICE_H + Keeps.STEP) - Keeps.STEP
+  y = math.min(y, math.max(8, self.H - 8 - colh))
   for i, f in ipairs(self.faces) do
     local face, price = Keeps.stamp_rects(x, y, width, i, f.st.price)
     f.rect = face
@@ -268,7 +288,7 @@ end
 -- 0.45 and fading to 0.2 on the way.
 local FLY_PATH, EASE_IN = Keeps.bezier(0.5, 0, 0.25, 1), Keeps.bezier(0.42, 0, 1, 1)
 local function fly(self, things)
-  local b = self.box
+  local b = page_box(self)
   if not b then return end
   self.flights = self.flights or {}
   for i, st in ipairs(things) do
@@ -300,7 +320,7 @@ end
 -- 0.12 s, each to its own reach (0.45-0.65 of the figure's height), turning 40 degrees as they fade.
 local SPARKLE_EASE = Keeps.bezier(0, 0, 0.58, 1)
 local function sparkle(self)
-  local b = self.box
+  local b = page_box(self)
   if not b then return end
   self.sparkles = self.sparkles or {}
   local x, y = b.x + b.w / 2, b.y + b.h * 0.45

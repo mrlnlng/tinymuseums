@@ -50,6 +50,11 @@ function update(self, dt)
       Pack.dismiss()
       Session.enter("hall")
     end
+    -- The viewer owns the connection while it is open (the wall, its painting and then the neighbours).
+    -- Drop a background pack fetch at once; the idle loop below starts it again after the close.
+    if Driver.viewer_busy() then
+      for _, pack in ipairs(Pack.PACK_ORDER) do Pack.yield_prefetch(pack) end
+    end
   end
 
   -- Only the hall, on the same session generation it was entered on, may prefetch. A room change (even
@@ -64,6 +69,11 @@ function update(self, dt)
   end
   self.room_since = self.room_since + step
   if self.room ~= "hall" or self.room_since < HALL_IDLE then
+    self.cam_x, self.cam_still = nil, 0
+    return
+  end
+  -- While the dialog is open, its own requests come first; no prefetch starts behind them.
+  if Driver.viewer_busy() then
     self.cam_x, self.cam_still = nil, 0
     return
   end

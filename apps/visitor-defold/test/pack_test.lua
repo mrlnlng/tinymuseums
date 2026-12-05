@@ -356,6 +356,45 @@ test("a failed prefetch is silent and leaves the pack idle for a later entry", f
   eq(d.files["pond.zip"], nil, "the bad file is removed")
 end)
 
+test("a prefetch yields to the viewer, drops its bytes and downloads again later", function()
+  local d = fake()
+  two(d)
+  Pack.prefetch("pond")
+  local url = d.download_url
+  local cancelled
+  d.cancel = function(u) cancelled = u end
+  eq(Pack.yield_prefetch("pond"), true)
+  eq(cancelled, url, "the in-flight request is cancelled")
+  eq(Pack.status("pond"), "idle")
+  eq(d.files["pond.zip"], nil, "the partial file is dropped, not reused")
+  eq(d.errors, 0, "yielding is not a failure")
+  -- A late answer from the cancelled attempt must not revive it (its body may still land).
+  d.files[d.download_path] = body
+  d.download_cb(true)
+  eq(Pack.status("pond"), "idle")
+  eq(d.files["pond.zip"], nil, "a late body is removed")
+  eq(Pack.prefetch("pond"), true)
+  eq(d.downloads, 2, "the next idle window downloads again")
+end)
+
+test("the idle prefetcher downloads one pack at a time, pond first", function()
+  local d = fake()
+  two(d)
+  eq(Pack.can_prefetch("pond"), true)
+  eq(Pack.prefetch("pond"), true)
+  eq(Pack.any_pending(), true)
+  eq(Pack.can_prefetch("rooms"), false, "the rooms pack waits for the pond")
+  eq(Pack.prefetch("rooms"), false, "a second prefetch does not start beside it")
+  eq(d.downloads, 1)
+  d.files[d.download_path] = body
+  d.download_cb(true)
+  eq(Pack.status("pond"), "fetched")
+  eq(Pack.any_pending(), false)
+  eq(Pack.can_prefetch("rooms"), true)
+  eq(Pack.prefetch("rooms"), true, "the rooms pack starts once the pond has landed")
+  eq(d.downloads, 2)
+end)
+
 test("a prefetched valid file is reused by the entry without a request", function()
   local d = fake()
   two(d)

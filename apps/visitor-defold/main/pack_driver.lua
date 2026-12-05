@@ -55,6 +55,19 @@ end
 
 function M.log(line) probe(line) end
 
+-- Whether the viewer owns the connection now: main/gui/viewer.gui_script sets this flag when it opens
+-- (before the open painting and its neighbours are requested) and clears it on close. The idle pack
+-- prefetch polls it so paintings go first.
+function M.viewer_busy()
+  return js("(function(){return window.__tmViewerBusy?1:0})()") == "1"
+end
+
+function M.cancel(url)
+  if not url or not http or not http.cancel then return false end
+  local ok = pcall(http.cancel, url)
+  return ok
+end
+
 function M.fetch_manifest(url, cb)
   -- The page's <base> makes these relative to the bundle, not the museum address. lua/pack.lua already
   -- cache-busted the URL (a redeployed manifest must not return a body-less 304; the engine has no
@@ -102,6 +115,7 @@ function M.download(url, path, progress, cb)
     cb(ok, err)
   end
   local ok, err = pcall(http.request, url, "GET", function(_, _, response)
+    if done then return end
     -- report_progress calls back while the body arrives; those answers carry byte counts and no final
     -- status. The final answer carries the body, which is written to the (HTML5 virtual) file system.
     if response.status == 200 and response.response then
@@ -111,12 +125,17 @@ function M.download(url, path, progress, cb)
       f:close()
       return finish(true)
     end
-    if response.bytes_total and response.bytes_total > 0 and not done then
-      progress(response.bytes_received or 0, response.bytes_total)
+    if response.error then return finish(false, response.error) end
+    if response.status and response.status >= 400 then return finish(false, "HTTP " .. tostring(response.status)) end
+    -- A server that streams with chunked transfer encoding sends no Content-Length, so Defold reports
+    -- total 0 on every progress answer. The byte count, not the total, says this is progress: treating
+    -- it as a network error failed the pack while the body was still arriving (and the final answer
+    -- then wrote it after the state was already failed).
+    if (response.status == nil or response.status == 0) and response.response == nil
+      and (response.bytes_received ~= nil or response.bytes_total ~= nil) then
+      progress(response.bytes_received or 0, response.bytes_total or 0)
       return
     end
-    if response.status and response.status >= 400 then return finish(false, "HTTP " .. tostring(response.status)) end
-    if response.error then return finish(false, response.error) end
     finish(false, "HTTP " .. tostring(response.status or "network error"))
   end, nil, nil, { timeout = 60, report_progress = true })
   if not ok then finish(false, tostring(err)) end

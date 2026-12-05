@@ -268,6 +268,13 @@ local function request_backdrop(self, anim)
   end)
 end
 
+-- The page flag the background pack prefetch polls (main/pack.script, main/pack_driver.lua): an open
+-- viewer owns the connection, so an idle pack download must yield instead of competing with the wall,
+-- the open painting and the neighbours.
+local function set_page_busy(self)
+  if html5 then html5.run("window.__tmViewerBusy=" .. (self.open and "1" or "0")) end
+end
+
 -- An idle-hall fetch may still be on the wire when the visitor opens the dialog. Abort it so its
 -- connection cannot sit ahead of the wall answer, the open painting or the neighbours; show() starts
 -- it again once those requests have been issued.
@@ -1025,6 +1032,7 @@ end
 
 local function open(self, m)
   self.open, self.wall, self.index, self.loading, self.works = true, nil, nil, false, false
+  set_page_busy(self)
   -- A painting tapped within a second of arrival opens on the 1x art now; the 2x backdrop is armed but
   -- waits until show() has issued the open painting and its neighbours.
   self.painting_started, self.neighbours_started = false, false
@@ -1095,6 +1103,7 @@ function close(self)
   if self.closing or not self.open then return end
   cancel_requests(self)
   self.open, self.closing = false, true
+  set_page_busy(self)
   Cursor.release("viewer")
   Cursor.stops("viewer", nil, nil)
   self.gen = (self.gen or 0) + 1
@@ -1120,6 +1129,8 @@ end
 
 function init(self)
   self.base = Site.base("tiny.api_base")
+  self.open = false
+  set_page_busy(self)
   self.nodes = {}
   self.textures = {}
   self.backdrop_art = {}

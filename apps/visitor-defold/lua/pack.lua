@@ -205,7 +205,8 @@ local function start(name)
   M.driver.download(url, e.file, function(received, total)
     if e.token ~= token or e.status ~= "download" then return end
     e.received = received or e.received
-    e.total = total or e.total
+    -- A chunked response reports total 0: keep the manifest size as the denominator.
+    if total and total > 0 then e.total = total end
     if M.driver.ui_progress then M.driver.ui_progress(name, e.received, e.total, "Downloading " .. label(name) .. "…") end
   end, function(ok, err)
     if e.token ~= token or e.status ~= "download" then return end
@@ -224,6 +225,17 @@ local function start(name)
   end)
 end
 
+-- Whether a pack is using the network now: a room's real download or a background fetch (verify and
+-- mount are local). The idle loop starts the next pack only after the previous one has landed, so the
+-- pond is not still streaming 14 MB while the rooms pack adds 8 MB beside it.
+function M.any_pending()
+  for _, pack in ipairs(M.PACK_ORDER) do
+    local s = entry(pack).status
+    if s == "fetch" or s == "download" or s == "verify" or s == "mount" then return true end
+  end
+  return false
+end
+
 -- Fetch a pack while the hall is idle: no mount, no UI, no decode. A valid file left by an earlier
 -- session is marked fetched without a request. If a room asks for the pack mid-fetch, its waiter is
 -- mounted as soon as the bytes verify; otherwise the file waits on disk for the entry.
@@ -232,6 +244,7 @@ function M.prefetch(name)
   if not pack or not M.enabled or not M.manifest then return false end
   local p = M.manifest.packs[pack]
   if not p then return false end
+  if M.any_pending() then return false end
   local e = entry(pack)
   if e.status ~= "idle" then return false end
   e.pack, e.file = p, M.driver.save_path(pack)
@@ -249,12 +262,21 @@ function M.prefetch(name)
   e.status, e.received, e.total, e.err = "fetch", 0, p.bytes, nil
   tell("TM_PACK prefetch " .. pack .. " " .. tostring(p.bytes))
   local url = p.file .. (p.file:find("?", 1, true) and "&" or "?") .. "t=" .. tostring(os.time()) .. "-" .. tostring(token)
+  e.url = url
   local ok, err = pcall(M.driver.download, url, e.file, function(received, total)
     if e.token ~= token or e.status ~= "fetch" then return end
     e.received = received or e.received
-    e.total = total or e.total
+    -- A chunked response reports total 0: keep the manifest size as the denominator.
+    if total and total > 0 then e.total = total end
   end, function(done, why)
-    if e.token ~= token or e.status ~= "fetch" then return end
+    if e.token ~= token or e.status ~= "fetch" then
+      -- The prefetch was yielded (a viewer/painting needs the connection): the driver may still have
+      -- written the final body after the cancel, so do not leave it behind for a later reuse. A late
+      -- duplicate answer after a real success keeps its verified file.
+      if e.token ~= token and e.status == "idle" and e.file and M.driver.remove then M.driver.remove(e.file) end
+      return
+    end
+    e.url = nil
     -- A room may have opened while the background fetch ran: then this is that room's download, and its
     -- waiter must be told about a failure instead of waiting forever.
     local waiting = #(M.waiters[pack] or {}) > 0
@@ -279,6 +301,7 @@ function M.prefetch(name)
     end
   end)
   if not ok then
+    e.url = nil
     M.driver.remove(e.file)
     if #(M.waiters[pack] or {}) > 0 then return fail(pack, tostring(err)) end
     e.status = "idle"
@@ -288,11 +311,32 @@ function M.prefetch(name)
   return true
 end
 
+-- Stop a background fetch because the visitor needs the connection now (the viewer is open, or its
+-- painting/neighbours are still arriving). The bytes are dropped, not kept as a partial pack: the next
+-- idle window after the viewer closes starts it again. A room already waiting on this pack is a real
+-- entry, not idle prefetch, so it is never interrupted (the viewer cannot be open in that case anyway).
+function M.yield_prefetch(name)
+  local pack = M.pack_for(name)
+  if not pack then return false end
+  local e = entry(pack)
+  if e.status ~= "fetch" or #(M.waiters[pack] or {}) > 0 then return false end
+  local url = e.url
+  -- Move the state before cancelling: a cancel that answers synchronously must see a stale token, not a
+  -- fetch that can still fail or finish.
+  e.token = e.token + 1
+  e.url, e.status, e.received, e.total = nil, "idle", 0, 0
+  if url and M.driver and M.driver.cancel then pcall(M.driver.cancel, url) end
+  if e.file and M.driver and M.driver.remove then M.driver.remove(e.file) end
+  tell("TM_PACK prefetch-yield " .. pack)
+  return true
+end
+
 -- What the idle prefetcher may start now (manifest ready, pack untouched, not already on disk).
 function M.can_prefetch(name)
   local pack = M.pack_for(name)
   if not pack or not M.enabled or not M.manifest then return false end
   if not M.manifest.packs[pack] then return false end
+  if M.any_pending() then return false end
   return entry(pack).status == "idle"
 end
 

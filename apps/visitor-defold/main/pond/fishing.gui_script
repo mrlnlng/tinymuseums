@@ -975,7 +975,7 @@ local function layout_hud(self)
   local count = st and tostring(st.stamps) or "..."
   put_text(self, self.stamps_count, count, 0, 0, 15)
   local pw = 2.5 + 5 + 18 + 6 + width_of(self, self.stamps_count) + 12 + 2.5
-  local h = V.hud(self.W, m, pw, widths, self.phone and 52 or 44)
+  local h = V.hud(self.W, m, pw, widths, self.phone and 52 or 44, self.safe_layout)
   for _, n in ipairs(plate_nodes(self.stamps)) do show(n, false) end
   show(self.stamps_icon, m); show(self.stamps_count, m)
   if m then
@@ -2589,10 +2589,19 @@ end
 local function set_screen(self, S)
   self.base = S
   self.hud_view = Screen.boosted(S, S.boost)
-  self.panel_view = Screen.boosted(S, S.panel_boost)
-  self.boost, self.panel_boost = S.boost, S.panel_boost
+  -- Fixed-size cards: the shared cap keeps the web's panel boost only while a 600-tall card fits.
+  local panel = Screen.panel_card_live(S)
+  self.panel_view = panel
+  self.boost, self.panel_boost = S.boost, panel.panel_boost
   self.phone = S.mode == "phone_landscape"
   self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
+  -- Real CSS safe insets in this view's layout px (the HUD table is in layout px).
+  local safe = S.safe or {}
+  local vw, vh = S.visible_w or S.css_w, S.visible_h or S.css_h
+  self.safe_layout = {
+    left = (safe.left or 0) * S.css_w / vw, right = (safe.right or 0) * S.css_w / vw,
+    top = (safe.top or 0) * S.css_h / vh, bottom = (safe.bottom or 0) * S.css_h / vh,
+  }
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
 end
 
@@ -2672,6 +2681,11 @@ function update(self, dt)
   end
   for i = #due, 1, -1 do due[i].fn() end
   if not self.open then return end
+  -- Test builds: window.__tmFishClose = "1" closes the view so the lab can return to the pond.
+  if Session.hooks and html5 and html5.run("window.__tmFishClose||''") == "1" then
+    html5.run("window.__tmFishClose=''")
+    close(self)
+  end
   local S = Screen.live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   if sig ~= self.sig then

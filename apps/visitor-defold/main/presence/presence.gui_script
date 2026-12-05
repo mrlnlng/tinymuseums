@@ -285,6 +285,20 @@ function update(self, dt)
     for _, h in ipairs(hits) do probe(("TM_PRESENCE hit %s at %.0f %.0f"):format(h.label, h.x, h.y)) end
   end
   self.hits = hits
+  -- Test builds (window.__tmChat = "open" | "close"): the lab opens the chat drawer without a room
+  -- server. A real join would set the same Here fields and post the same open/close path.
+  if Session.hooks and html5 then
+    -- The flag stays set while the lab wants the drawer up: presence.script answers "off" without a
+    -- room server and would reset Here every frame, closing it again.
+    local cmd = html5.run("window.__tmChat||''")
+    if cmd == "open" then
+      Here.status, Here.joined = "open", true
+      if not self.chat.open then Chat.set_open(self.chat, true) end
+    elseif cmd == "close" then
+      Chat.set_open(self.chat, false)
+      html5.run("window.__tmChat=''")
+    end
+  end
   Card.update(self.card, dt, card_at, self.left, self.right, self.H, self.clock)
   Chat.update(self.chat, self.W, self.H)
   if self.was_chat_open and not self.chat.open then Cursor.release("presence") end

@@ -177,3 +177,32 @@ test("screen: corner_px keeps a finger's CSS size under tap_live and ui_live", f
   -- ui_live already draws 1:1 CSS px, so the same helper must not divide the boost out again.
   eq(S.corner_px({ ui = true, mode = "phone_landscape", phone = false }, 32, 44), 44)
 end)
+
+test("screen: a real CSS length and the safe-area insets convert to design units", function()
+  -- 3 window px per page CSS px, 1.5 window px per design unit: one CSS px is two design units.
+  local S3 = { page_dpr = 3, k = 1.5, safe = { top = 8, right = 44, bottom = 21, left = 44 } }
+  near(S.css_units(S3, 1), 2, 1e-9)
+  near(S.safe_units(S3, "left"), 88, 1e-9)
+  near(S.safe_units(S3, "right"), 88, 1e-9)
+  near(S.safe_units(S3, "top"), 16, 1e-9)
+  near(S.safe_units(S3, "bottom"), 42, 1e-9)
+  near(S.safe_units(S3, "left"), S.css_units(S3, 44), 1e-9)
+  -- No page or no published insets: the corner sits at the edge, as before.
+  near(S.safe_units({ page_dpr = 1, k = 1 }, "left"), 0, 1e-9)
+end)
+
+test("screen: a short phone's corner size is capped by its visible height", function()
+  -- tap_live on 828x309: the target is 44-46 px, not the nominal 56 of a computer disc.
+  local S5 = { mode = "phone_landscape", shrink = 309 / 600, boost = 0.85 / (309 / 600), visible_h = 309 }
+  local px = S.corner_px(S5, 56, 48)
+  near(px * (S5.shrink * S5.boost), 46.35, 1e-6)
+  -- ui_live returns the same size in real CSS px.
+  local U = { ui = true, mode = "phone_landscape", phone = false, visible_h = 309 }
+  near(S.corner_px(U, 56, 48), 46.35, 1e-6)
+end)
+
+test("screen: the small gap between corner controls is not clamped to a touch target", function()
+  local U = { ui = true, mode = "phone_landscape", phone = false, visible_h = 309 }
+  eq(S.corner_px(U, 8, 14), 14)
+  eq(S.corner_px(U, 32, 48), 46.35)
+end)

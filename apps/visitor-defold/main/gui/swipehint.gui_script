@@ -107,9 +107,7 @@ function update(self, dt)
     end
   end
   local pose = FirstVisit.hint_pose(self.shown_for, self.leaving_for)
-  local top = 0
-  local ok, safe = pcall(window.get_safe_area)
-  if ok and type(safe) == "table" and safe.top then top = safe.top / Screen.display_scale() end
+  local top = (S.safe and S.safe.top) or 0
   -- CSS px in the stage: top 8%, centred, then the entrance's 8 px drop.
   local cx, cy = S.css_w / 2, top + S.css_h * TOP + self.h / 2 + pose.dy
   gui.set_position(self.card, vmath.vector3(S.left + cx * S.css, S.top - cy * S.css, 0))

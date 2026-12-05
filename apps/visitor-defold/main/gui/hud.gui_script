@@ -8,6 +8,7 @@ local Settings = require "lua.hud_settings"
 local Admin = require "lua.admin_tools"
 local Audio = require "lua.audio"
 local Screen = require "lua.screen"
+local ScreenScale = require "lua.screen_scale"
 local Session = require "main.session"
 local Net = require "lua.net"
 local Site = require "main.site"
@@ -16,7 +17,7 @@ local Cursor = require "lua.cursor"
 local Overlays = require "lua.overlays"
 local AUDIO, SHEETS, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets", "bootstrap:/economy#economy"
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
-local PHONE_SIZE, COMPUTER_SIZE = 44, 32 -- .chrome-button in globals.css:115 and :1243
+local PHONE_SIZE, COMPUTER_SIZE = 48, 32 -- .chrome-button in globals.css:115 and :1243; 44-52 on phones
 local MARGIN, GAP = 12, 8 -- .screen-chrome top/right and gap
 local TEXT = 32 -- ui.font size; text nodes scale down from it
 local PANEL_W, PANEL_H, ROW_H, HEAD = Settings.PANEL_W, Settings.PANEL_H, Settings.ROW_H, Settings.HEAD
@@ -103,9 +104,11 @@ local function layout(self)
     self.screen_sig = sig
     probe(("TM_HUD screen %dx%d dpr=%.2f fit=%.4f scale=%.4f css=%.4f phone=%s"):format(S.w, S.h, S.dpr, S.k, S.scale, S.css, tostring(S.phone)))
     local size_css = Screen.corner_px(S, COMPUTER_SIZE, PHONE_SIZE)
-    local pl, pt = S.css_w - MARGIN - PANEL_W, MARGIN + size_css + 14
+    local sr, st = (S.safe and S.safe.right) or 0, (S.safe and S.safe.top) or 0
+    local vw = S.visible_w or S.css_w
+    local pl, pt = vw - ScreenScale.PANEL_MARGIN - sr - PANEL_W, MARGIN + size_css + 14 + st
     probe(("TM_HUD rect gear %.1f %.1f %.1f %.1f panel %.1f %.1f %.1f %.1f"):format(
-      S.css_w - MARGIN - size_css, MARGIN, size_css, size_css, pl, pt, PANEL_W, PANEL_H))
+      vw - sr - MARGIN - size_css, st + MARGIN, size_css, size_css, pl, pt, PANEL_W, PANEL_H))
     probe(("TM_HUD rows account %.1f %.1f %.1f %.1f bug %.1f %.1f %.1f %.1f"):format(
       pl + 13, pt + Settings.ROW.account, PANEL_W - 26, ROW_H,
       pl + 13, pt + Settings.ROW.bug, PANEL_W - 26, ROW_H))
@@ -124,8 +127,10 @@ local function layout(self)
   local size_css = Screen.corner_px(S, COMPUTER_SIZE, PHONE_SIZE)
   local size = size_css * cs
   local margin = MARGIN * cs
+  -- Keep the chrome inside the phone's notch/home-bar safe area. The scene still draws under it.
+  local safe_right = Screen.safe_units(S, "right")
+  local safe_top = Screen.safe_units(S, "top")
   self.gear_size = size
-  self.panel_left_css = S.css_w - MARGIN - PANEL_W
   -- .chrome-button's 32 px icon + its 3 px `box-shadow: 0 0 0 3px var(--wall)` ring: the art's cream
   -- disc is the wall colour, so the element is drawn at the web's 38 px visual size (40+6 on a phone).
   -- button-pulse is 1 -> 1.035 over 2.4 s; :hover freezes it at 1 and lifts 1 px, :active is 0.92.
@@ -134,25 +139,40 @@ local function layout(self)
   local pulse = 1 + 0.035 * (0.5 - 0.5 * math.cos(2 * math.pi * (socket.gettime() % 2.4) / 2.4))
   local k = pressed and 0.92 or hover and 1 or pulse
   local visual = (size_css + 6) * k
-  gui.set_position(self.button, vmath.vector3(S.right - margin - size / 2,
-    S.top - margin - size / 2 + (hover and cs or 0), 0))
+  gui.set_position(self.button, vmath.vector3(S.right - safe_right - margin - size / 2,
+    S.top - safe_top - margin - size / 2 + (hover and cs or 0), 0))
   gui.set_size(self.button, vmath.vector3(visual * cs, visual * cs, 0))
   local state = pressed and "press" or hover and "hover" or "rest"
   if state ~= self.gear_state then
     self.gear_state = state
     probe(("TM_HUD gear visual %.2f state=%s"):format(visual, state))
   end
-  -- .settings-panel: right:0 under the gear, top: calc(100% + 14px).
-  local panel_top_css = MARGIN + Screen.corner_px(S, COMPUTER_SIZE, PHONE_SIZE) + 14
+  -- .settings-panel: right:0 under the gear, top: calc(100% + 14px). On a short screen the web gives
+  -- it max-height + overflow-y:auto; a one-piece GUI panel instead shrinks by the shared fit rule, so
+  -- it never runs past the window (the rows keep 44 px hit targets below).
+  local safe_top_css = (S.safe and S.safe.top) or 0
+  local safe_right_css = (S.safe and S.safe.right) or 0
+  local visible_w, visible_h = S.visible_w or S.css_w, S.visible_h or S.css_h
+  local panel_top_css = MARGIN + size_css + 14 + safe_top_css
+  local fit = ScreenScale.fit(PANEL_W, panel_h(self), visible_w, visible_h, ScreenScale.PANEL_MARGIN)
+  local panel_h_css = panel_h(self) * fit
+  if panel_top_css + panel_h_css > visible_h - ScreenScale.PANEL_MARGIN then
+    panel_top_css = math.max(ScreenScale.PANEL_MARGIN, visible_h - panel_h_css - ScreenScale.PANEL_MARGIN)
+  end
+  self.panel_fit = fit
   self.panel_top_css = panel_top_css
-  gui.set_position(self.panel, vmath.vector3(S.left + (self.panel_left_css + PANEL_W / 2) * cs,
+  -- Computers keep the web's 12 px panel margin; a sideways phone keeps PANEL_MARGIN clear of the
+  -- visible edge, then inside the notch.
+  local panel_margin = S.mode == "phone_landscape" and ScreenScale.PANEL_MARGIN or MARGIN
+  self.panel_left_css = visible_w - panel_margin - safe_right_css - PANEL_W * fit
+  gui.set_position(self.panel, vmath.vector3(S.left + (self.panel_left_css + PANEL_W * fit / 2) * cs,
     S.top - panel_top_css * cs, 0))
   gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, panel_h(self) * 3, 0))
-  gui.set_scale(self.panel, vmath.vector3(cs / 3, cs / 3, 1))
+  gui.set_scale(self.panel, vmath.vector3(cs * fit / 3, cs * fit / 3, 1))
   -- Gamma/dev Admin tools sit under the panel on a computer; a sideways phone has no height for them
   -- (the panel would run 100 px off the bottom), so the same block gets its own panel to the left.
   if self.admin_panel then
-    self.admin_left_css = self.panel_left_css - PANEL_W - 8
+    self.admin_left_css = self.panel_left_css - PANEL_W * fit - 8
     gui.set_enabled(self.admin_panel, side)
     gui.set_size(self.admin_panel, vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
     gui.set_position(self.admin_panel, vmath.vector3(-(PANEL_W + 8) * 3, 0, 0))
@@ -485,7 +505,7 @@ end
 local function on_volume(self, gx)
   local S = Screen.ui_live()
   local css_x = (gx - S.left) / S.css
-  local v = Settings.volume_at(css_x, self.panel_left_css)
+  local v = Settings.volume_at((css_x - self.panel_left_css) / (self.panel_fit or 1), 0)
   self.volume = v
   msg.post(AUDIO, "set_volume", { volume = v })
   -- useBackgroundMusic.ts setVolume: above zero turns the sound on, zero turns it off.
@@ -514,19 +534,25 @@ local GEAR_RING = { width = 0, offset = 3, stroke = 3, round = true, color = "fd
 function focus_stops(self)
   local S = Screen.ui_live()
   local size = Screen.corner_px(S, COMPUTER_SIZE, PHONE_SIZE)
+  local safe_right = (S.safe and S.safe.right) or 0
+  local safe_top = (S.safe and S.safe.top) or 0
   local list = {}
   -- A cover (the closet, a sheet) is modal on the web: Tab stays inside it, off the chrome under it.
   if gui.is_enabled(self.button) and not self.hidden and not self.covered and not self.chat_hidden and not self.under then
-    list[#list + 1] = { id = "settings-toggle", kind = "button", action = "gear", x = S.css_w - MARGIN - size, y = MARGIN,
+    list[#list + 1] = { id = "settings-toggle", kind = "button", action = "gear",
+      x = (S.visible_w or S.css_w) - safe_right - MARGIN - size, y = safe_top + MARGIN,
       w = size, h = size, ring = GEAR_RING }
   end
   self.focus_actions = {}
   if gui.is_enabled(self.panel) and not self.covered and not self.under then
     local pl, pt = self.panel_left_css, self.panel_top_css
+    local f = self.panel_fit or 1
     local landing = Session.landing == true
     local shift = landing and ROW_H or 0
+    -- Rows keep a 44 px touch target even when the whole panel had to shrink.
     local function row(offset, h, id, action, kind)
-      list[#list + 1] = { id = id, kind = kind or "button", action = action, x = pl + 13, y = pt + offset, w = PANEL_W - 26, h = h, ring = RING }
+      list[#list + 1] = { id = id, kind = kind or "button", action = action, x = pl + 13 * f, y = pt + offset * f,
+        w = (PANEL_W - 26) * f, h = math.max(44, h * f), ring = RING }
     end
     row(Settings.ROW.account, ROW_H, "account", "account")
     row(Settings.ROW.bug, ROW_H, "bug", "bug")
@@ -536,9 +562,9 @@ function focus_stops(self)
     if ADMIN then
       for _, r in ipairs(self.admin_rects or {}) do
         if not r.disabled then
-          local ax = (self.admin_side and self.admin_left_css or pl) + r.x
-          list[#list + 1] = { id = "admin-" .. r.id, kind = "button", action = "admin:" .. r.id, x = ax, y = pt + r.y - shift,
-            w = r.w, h = r.h, ring = RING }
+          local ax = (self.admin_side and self.admin_left_css or pl) + r.x * f
+          list[#list + 1] = { id = "admin-" .. r.id, kind = "button", action = "admin:" .. r.id, x = ax,
+            y = pt + (r.y - shift) * f, w = r.w * f, h = math.max(44, r.h * f), ring = RING }
         end
       end
     end
@@ -574,7 +600,8 @@ local function hover(self, action)
   end
   -- Only a mouse hover restyles the gear (the pointerType test above); a touch must not leave it lifted.
   self.hover_gear = gear and not self.hidden and not self.covered and not self.under
-  local inside = gui.is_enabled(self.panel) and in_css({ x = self.panel_left_css, y = self.panel_top_css, w = PANEL_W, h = panel_h(self) }, x, y)
+  local f = self.panel_fit or 1
+  local inside = gui.is_enabled(self.panel) and in_css({ x = self.panel_left_css, y = self.panel_top_css, w = PANEL_W * f, h = panel_h(self) * f }, x, y)
   local kind = over and "pointer" or inside and "default" or nil
   if kind then Cursor.set("hud", kind, Cursor.P.hud) else Cursor.release("hud") end
 end
@@ -672,10 +699,9 @@ function draw_admin(self)
   gui.set_size(self.panel, vmath.vector3(PANEL_W * 3, panel_h(self) * 3, 0))
 end
 
--- The row under a CSS point given relative to the panel's left and the (non-landing) panel top.
-function admin_at(self, css_x, y)
+-- The row under a panel-local CSS point (x from the panel's left, y from its top, before panel_fit).
+function admin_at(self, x, y)
   if not self.admin_rects then return nil end
-  local x = css_x - (self.admin_side and self.admin_left_css or self.panel_left_css)
   for _, r in ipairs(self.admin_rects) do
     if x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then return r end
   end
@@ -921,17 +947,19 @@ function on_input(self, action_id, action)
     local css_x = (gx - S.left) / S.css
     local css_y = (S.top - gy) / S.css
     local pl, pt = self.panel_left_css, self.panel_top_css
+    local f = self.panel_fit or 1
     local landing = Session.landing == true
-    local function row(offset) return { x = pl + 13, y = pt + offset, w = PANEL_W - 26, h = ROW_H } end
-    local volume = { x = pl + 13, y = pt + Settings.ROW.volume - (landing and ROW_H or 0), w = PANEL_W - 26, h = Settings.VOLUME_H }
-    local track_left = self.panel_left_css + TRACK_X
-    if in_css(volume, css_x, css_y) and css_x >= track_left and css_x <= track_left + TRACK_W then
+    local shift = landing and ROW_H or 0
+    local function row(offset) return { x = pl + 13 * f, y = pt + offset * f, w = (PANEL_W - 26) * f, h = math.max(44, ROW_H * f) } end
+    local volume = { x = pl + 13 * f, y = pt + (Settings.ROW.volume - shift) * f, w = (PANEL_W - 26) * f, h = math.max(44, Settings.VOLUME_H * f) }
+    local track_left = self.panel_left_css + TRACK_X * f
+    if in_css(volume, css_x, css_y) and css_x >= track_left and css_x <= track_left + TRACK_W * f then
       -- .settings-volume input is only 147 px wide; the Volume label beside it does nothing.
       self.dragging_volume = true
       self.press = { kind = "volume", x = gx, y = gy }
       on_volume(self, gx)
       return true
-    elseif in_css(row(Settings.ROW.audio - (landing and ROW_H or 0)), css_x, css_y) then
+    elseif in_css(row(Settings.ROW.audio - shift), css_x, css_y) then
       self.press = { kind = "row", id = "audio", node = self.audio_row, x = gx, y = gy }
       return true
     elseif in_css(row(Settings.ROW.account), css_x, css_y) then
@@ -943,11 +971,12 @@ function on_input(self, action_id, action)
     elseif not landing and in_css(row(Settings.ROW.entrance), css_x, css_y) and gui.is_enabled(self.entrance_row) then
       self.press = { kind = "row", id = "entrance", node = self.entrance_row, x = gx, y = gy }
       return true
-    elseif ADMIN and admin_at(self, css_x, css_y - pt + (landing and ROW_H or 0)) then
-      local b = admin_at(self, css_x, css_y - pt + (landing and ROW_H or 0))
+    elseif ADMIN and admin_at(self, (css_x - (self.admin_side and self.admin_left_css or pl)) / f,
+        (css_y - pt) / f + shift) then
+      local b = admin_at(self, (css_x - (self.admin_side and self.admin_left_css or pl)) / f, (css_y - pt) / f + shift)
       self.press = { kind = "admin", id = b.id, x = gx, y = gy }
       return true
-    elseif in_css({ x = pl, y = pt, w = PANEL_W, h = panel_h(self) }, css_x, css_y) then
+    elseif in_css({ x = pl, y = pt, w = PANEL_W * f, h = panel_h(self) * f }, css_x, css_y) then
       self.press = { kind = "panel", x = gx, y = gy }
       return true
     end

@@ -131,28 +131,30 @@ local function layout(self)
   self.S, self.cs = S, S.css
   local cs = S.css
   local folded = self.collapsed
+  local safe_l = (S.safe and S.safe.left) or 0
+  local safe_t = (S.safe and S.safe.top) or 0
   local B = Map.board(S.css_w, S.css_h, S.mode == "phone_landscape", folded)
   local bw, bh, head_h, well_h, well_y = B.w, B.h, B.head, B.well, B.well_y
   gui.set_scale(self.board, vmath.vector3(cs / 3, cs / 3, 1))
-  screen(self, self.board, 10 - MARGIN, 10 - MARGIN, bw + 2 * MARGIN, bh + 2 * MARGIN)
+  screen(self, self.board, safe_l + 10 - MARGIN, safe_t + 10 - MARGIN, bw + 2 * MARGIN, bh + 2 * MARGIN)
   local inner = bw - 18 -- .minimap-window: the 1.5 px border plus the 8 px padding on each side
   self.head = { x = 19, y = 13, w = inner, h = head_h }
-  self.head_hit = { x = S.left + 19 * cs, y = S.top - (13 + head_h) * cs, w = inner * cs, h = head_h * cs }
+  self.head_hit = { x = S.left + (safe_l + 19) * cs, y = S.top - (safe_t + 13 + head_h) * cs, w = inner * cs, h = head_h * cs }
   gui.set_scale(self.title, vmath.vector3(14 * cs / 48, 14 * cs / 48, 1))
   gui.set_scale(self.here, vmath.vector3(9.5 * cs / 32, 9.5 * cs / 32, 1))
-  gui.set_position(self.title, vmath.vector3(S.left + 21 * cs, S.top - (17 + 15.39 / 2) * cs, 0))
-  gui.set_position(self.here, vmath.vector3(S.left + 21 * cs, S.top - (33.39 + 10.44 / 2) * cs, 0))
+  gui.set_position(self.title, vmath.vector3(S.left + (safe_l + 21) * cs, S.top - (safe_t + 17 + 15.39 / 2) * cs, 0))
+  gui.set_position(self.here, vmath.vector3(S.left + (safe_l + 21) * cs, S.top - (safe_t + 33.39 + 10.44 / 2) * cs, 0))
   -- .minimap-place is a flex row: the names on the left, then the 12 px chevron 8 px after them at
   -- the row's right padding edge. The chevron's right edge is 11 px in from the panel border (2 px
   -- heading padding + the 1.5 px border and 8 px window padding), so it never touches the title.
   local fx = 19 + inner - 14
   gui.set_scale(self.fold, vmath.vector3(cs / 3, cs / 3, 1))
   gui.set_size(self.fold, vmath.vector3(36, 36, 0))
-  gui.set_position(self.fold, vmath.vector3(S.left + (fx + 6) * cs, S.top - (13 + head_h / 2) * cs, 0))
+  gui.set_position(self.fold, vmath.vector3(S.left + (safe_l + fx + 6) * cs, S.top - (safe_t + 13 + head_h / 2) * cs, 0))
   self.win = { x = 19, y = well_y, w = inner, h = well_h }
   gui.set_scale(self.well, vmath.vector3(cs / 3, cs / 3, 1))
-  screen(self, self.well, self.win.x, self.win.y, self.win.w, self.win.h)
-  gui.set_position(self.window, vmath.vector3(S.left + self.win.x * cs, S.top - self.win.y * cs, 0))
+  screen(self, self.well, safe_l + self.win.x, safe_t + self.win.y, self.win.w, self.win.h)
+  gui.set_position(self.window, vmath.vector3(S.left + (safe_l + self.win.x) * cs, S.top - (safe_t + self.win.y) * cs, 0))
   gui.set_size(self.window, vmath.vector3(self.win.w * cs, self.win.h * cs, 0))
   gui.set_scale(self.layer, vmath.vector3(cs, cs, 1))
   gui.set_scale(self.pin, vmath.vector3(cs / 3, cs / 3, 1))
@@ -179,7 +181,7 @@ local function layout(self)
     Cursor.stops(OWNER, nil, nil)
   else
     local color = self.place == "atelier" and "fbd99a" or "f3d9a4"
-    Cursor.stops(OWNER, 5, { { id = "fold", kind = "button", x = 19, y = 13, w = inner, h = head_h,
+    Cursor.stops(OWNER, 5, { { id = "fold", kind = "button", x = safe_l + 19, y = safe_t + 13, w = inner, h = head_h,
       ring = { width = 2, offset = 1, color = color } } })
   end
 end

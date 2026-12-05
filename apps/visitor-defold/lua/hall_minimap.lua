@@ -11,7 +11,9 @@ M.SCALE, M.DEPTH, M.ROW_GAP, M.PASSAGE, M.WALL = 5, 30, 14, 10, 3
 -- a 44 px heading (a real tap target) and a shallow window that follows the visitor's row.
 function M.board(css_w, css_h, phone, folded)
   if phone then
-    local w = math.max(170, math.min(210, 0.225 * css_w))
+    -- The folded card is only the place's name and the current room, so it takes the owner's
+    -- narrower share of the width; the open map needs a readable plan and keeps the larger share.
+    local w = folded and math.max(140, math.min(190, 0.17 * css_w)) or math.max(170, math.min(210, 0.225 * css_w))
     local head = 44
     if folded then return { w = w, h = head + 16, head = head, well = 30, well_y = 13 + head + 3 } end
     local well = math.max(30, math.min(44, 0.235 * css_h - head - 16))

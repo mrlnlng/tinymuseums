@@ -151,6 +151,27 @@ local function published_phone(w, h)
   return shell_phone
 end
 
+-- The page's safe-area insets (notch, rounded corners, home bar), real CSS px. The shell publishes
+-- them with __tmScreen on every resize; the scene still draws edge to edge, and only tappable chrome
+-- is offset by these. Cached per canvas size like published_phone.
+local shell_safe, shell_safe_sig
+local function published_safe(w, h)
+  if not html5 then return nil end
+  local sig = w .. "x" .. h
+  if sig ~= shell_safe_sig or shell_safe == nil then
+    local ok, v = pcall(html5.run, "(function(){var s=window.__tmScreen&&window.__tmScreen.insets;return s?(s.top+' '+s.right+' '+s.bottom+' '+s.left):''})()")
+    if ok and type(v) == "string" then
+      local t, r, b, l = v:match("^(-?[%d%.]+) (-?[%d%.]+) (-?[%d%.]+) (-?[%d%.]+)$")
+      if t then
+        shell_safe = { top = tonumber(t) or 0, right = tonumber(r) or 0,
+          bottom = tonumber(b) or 0, left = tonumber(l) or 0 }
+        shell_safe_sig = sig
+      end
+    end
+  end
+  return shell_safe
+end
+
 -- The live window: physical size, DPR, fit/offset, CSS size, design edges, CSS scale and the
 -- web's phone bucket. Reads the canvas element and Defold's window API; the fallback is the design
 -- size at DPR 1.
@@ -179,8 +200,10 @@ function M.live()
     effective = w / css_w
   end
   local shell = published_phone(w, h)
+  local safe = published_safe(w, h)
   local coarse = M.coarse()
   local ss = ScreenScale.decide(css_w, css_h, coarse)
+  local visible_css_w, visible_css_h = css_w, css_h
   local page_dpr = dpr
   local phone = shell == nil and M.phone(css_w, css_h, coarse) or shell
   if ss.mode == "phone_landscape" then
@@ -192,6 +215,10 @@ function M.live()
     page_dpr = page_dpr, -- window pixels per page CSS px, for DOM overlays (gui_to_css)
     w = w, h = h, dpr = dpr, k = k, ox = ox, oy = oy,
     css_w = css_w, css_h = css_h,
+    -- The real browser CSS box, before the 600-tall phone layout is substituted.
+    visible_w = visible_css_w, visible_h = visible_css_h,
+    -- Safe-area insets, real CSS px (the scene draws under them; chrome does not).
+    safe = safe,
     left = left, right = right, bottom = bottom, top = top,
     scale = math.min(effective / k, w / (M.DESIGN_W * k), h / (M.DESIGN_H * k)), -- 390x844 card
     css = effective / k, -- exact: layout and sizes use this so the web's CSS px match
@@ -217,16 +244,71 @@ function M.boosted(S, factor)
 end
 
 -- A corner button's size in an S's layout px: with ui_live (S.ui) that is the phone's finger size in
--- real CSS px; with tap_live a sideways phone's boost is taken back out.
+-- real CSS px; with tap_live a sideways phone's boost is taken back out. The phone size is capped by
+-- screen_scale.corner_css from the real visible height, so it stays 44-52 px on a short screen.
 function M.corner_px(S, computer_px, phone_px)
-  if S.ui then return (S.phone or S.mode == "phone_landscape") and phone_px or computer_px end
-  if S.mode == "phone_landscape" then return phone_px / (S.shrink * S.boost) end
-  return S.phone and phone_px or computer_px
+  local want = phone_px or ScreenScale.CORNER_PHONE
+  local height = S.visible_h or S.css_h
+  -- Only a touch target is clamped to 44-52; small layout values (the 14 px gap between the house
+  -- and the gear) must keep their web size.
+  if height and want >= ScreenScale.CORNER_MIN then want = ScreenScale.corner_css(height, want) end
+  if S.ui then return (S.phone or S.mode == "phone_landscape") and want or computer_px end
+  if S.mode == "phone_landscape" then return want / (S.shrink * S.boost) end
+  return S.phone and want or computer_px
+end
+
+-- A real CSS length (an env(safe-area-inset-*) or a panel size) in S's GUI design units.
+function M.css_units(S, css_px)
+  return (css_px or 0) * (S.page_dpr or 1) / (S.k or 1)
+end
+
+-- The safe-area inset `side` ("left", "right", "top", "bottom") in S's design units.
+function M.safe_units(S, side)
+  return M.css_units(S, (S.safe and S.safe[side]) or 0)
+end
+
+-- Does a panel drawn at w x h real CSS px still fit the visible window? Returns the factor a panel
+-- should shrink by (1 when it fits). The shared fit rule, in real CSS px.
+function M.panel_fit(S, w, h, margin)
+  return ScreenScale.fit(w, h, S.visible_w or S.css_w, S.visible_h or S.css_h, margin)
 end
 
 -- live() for corner controls and the HUD (boost), and for panels and drawers (panel_boost).
 function M.tap_live() local S = M.live(); return M.boosted(S, S.boost) end
 function M.panel_live() local S = M.live(); return M.boosted(S, S.panel_boost) end
+
+-- A panel that lays itself out from css_w/css_h and scrolls its own content (the pond's shop and
+-- journal, the decor drawer): on a sideways phone draw it at the real CSS size, one layout px = one
+-- screen px, so 44 px controls stay 44 px and the card is measured against the real 309/390 px
+-- height. Everywhere else this is panel_live(). The web's boost stays the target only for panels
+-- with a fixed size; those shrink with panel_fit instead of clipping.
+function M.panel_fit_live()
+  local S = M.live()
+  if S.mode == "phone_landscape" and S.shrink and S.shrink > 0 then
+    S = M.boosted(S, 1 / S.shrink)
+    S.ui = true
+  else
+    S = M.boosted(S, S.panel_boost)
+  end
+  return S
+end
+
+-- A fixed-size panel/card laid out against the 600-tall computer stage (the fishing HUD's bottom
+-- panel, the camera's album): keep the web's panel boost while a VIRTUAL_HEIGHT-tall card at that
+-- boost still fits the visible window, then shrink it by the shared fit rule. The returned view also
+-- carries the capped `panel_boost` the caller must use for its own f * size arithmetic.
+function M.panel_card_live(S)
+  S = S or M.live()
+  local b = S.panel_boost
+  if S.mode == "phone_landscape" then
+    local real = ScreenScale.VIRTUAL_HEIGHT * (S.shrink or 1) * b
+    local f = ScreenScale.fit(real, real, S.visible_w or S.css_w, S.visible_h or S.css_h, ScreenScale.PANEL_MARGIN)
+    b = b * f
+  end
+  local V = M.boosted(S, b)
+  V.panel_boost = b
+  return V
+end
 
 -- live() for cards, sheets, the viewer and the HUD's panel: their layout is the web's own CSS layout at
 -- the window's real CSS size. A sideways phone keeps its 600-tall scene, but these overlays are drawn

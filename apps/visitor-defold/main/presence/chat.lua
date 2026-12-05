@@ -26,7 +26,7 @@ local PLAQUE = vmath.vector4(243 / 255, 221 / 255, 186 / 255, 1)
 local SURROUND = vmath.vector4(227 / 255, 210 / 255, 182 / 255, 1)
 local PLACEHOLDER = vmath.vector4(117 / 255, 117 / 255, 117 / 255, 1) -- the browser's own ::placeholder grey
 local CLEAR = vmath.vector4(1, 1, 1, 0)
-local PHONE_BUTTON, COMPUTER_BUTTON, RIGHT, BOTTOM = 44, 56, 16, 18 -- globals.css:115/:2163, .chat-dock
+local PHONE_BUTTON, COMPUTER_BUTTON, RIGHT, BOTTOM = 48, 56, 16, 18 -- globals.css:115/:2163, .chat-dock
 local PANEL_W, HISTORY_MAX = 300, 154
 local FORM_H, FORM_GAP = 44, 6
 local GROUP = "tm-chat"
@@ -410,7 +410,9 @@ local function layout_panel(c, in_room)
   -- The sheet: 10 px from each side, 6 from the top, padding 8 (5 while typing); else 300 px over the button.
   local pad = (c.sheet and (typing and 5 or 8) or 10) + 2
   local pw = c.sheet and math.min(560, c.W - 20) or math.min(PANEL_W, c.W - 32)
-  local px = c.sheet and (c.W - pw) / 2 or c.W - RIGHT - pw
+  local safe = c.S and c.S.safe or {}
+  local safe_right, safe_bottom, safe_top = safe.right or 0, safe.bottom or 0, safe.top or 0
+  local px = c.sheet and (c.W - pw) / 2 or c.W - RIGHT - safe_right - pw
   local x0, cw = px + pad, pw - 2 * pad
   local s = sections(c, in_room, x0, cw)
   if not in_room then
@@ -438,7 +440,7 @@ local function layout_panel(c, in_room)
     s.alone()
   end
   local ph = s.height() + 2 * pad
-  local ptop = c.sheet and 6 or c.H - BOTTOM - c.button_size - 12 - ph
+  local ptop = c.sheet and (6 + safe_top) or c.H - BOTTOM - safe_bottom - c.button_size - 12 - ph
   place(c, c.panel, px, ptop, pw, ph)
   local psig = ("%.1f %.1f %.1f %.1f"):format(px, ptop, pw, ph)
   if psig ~= c.panel_sig then
@@ -508,11 +510,13 @@ function M.update(c, W, H)
   local B = c.button_size
   local visual = B + 6
   local lift = hover and 1 or 0
-  local cx, cy = W - RIGHT - B / 2, BOTTOM + B / 2
+  local safe = S.safe or {}
+  local safe_right, safe_bottom = safe.right or 0, safe.bottom or 0
+  local cx, cy = W - RIGHT - safe_right - B / 2, BOTTOM + safe_bottom + B / 2
   local rect_sig = ("%.1f %.1f %.2f %d"):format(W, H, c.cs, B)
   if rect_sig ~= c.rect_sig then
     c.rect_sig = rect_sig
-    probe(("TM_CHAT rect button %.1f %.1f %.1f %.1f"):format(W - RIGHT - B, H - BOTTOM - B, B, B))
+    probe(("TM_CHAT rect button %.1f %.1f %.1f %.1f"):format(W - RIGHT - safe_right - B, H - BOTTOM - safe_bottom - B, B, B))
   end
   gui.set_enabled(c.button, true)
   local canvas = 92 * visual / 56 -- the art's disc is 56 of its 92 px

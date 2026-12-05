@@ -327,19 +327,18 @@ end
 
 -- On a sideways phone the web's panel boost still leaves a 42 px close as 29 real px. Pond panels lay out at
 -- the physical CSS size instead (one layout px = one screen px): 44 px controls stay 44 px, and the card is
--- measured against the real 390/430 px height. Computers keep the core panel_live layout.
-local function panel_view(S)
-  if S.mode == "phone_landscape" then return Screen.boosted(S, 1 / (S.shrink or 1)) end
-  return Screen.panel_live()
-end
+-- measured against the real 390/430 px height. Computers keep the core panel_boost layout. The shared rule is
+-- Screen.panel_fit_live (lua/screen.lua), so every panel that lays itself out from the window follows it.
+local function panel_view() return Screen.panel_fit_live() end
 
 function init(self)
   msg.post(".", "acquire_input_focus")
   gui.set_render_order(2) -- over the room's HUD (main/pond/hud.gui_script, order 1)
   self.room = msg.url(nil, "/pond", "pond")
-  local S = panel_view(Screen.live())
+  local S = panel_view()
   self.phone = S.mode == "phone_landscape"
   self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
+  self.safe = S.safe
   self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
   -- panels.gui paints in the gui_front pass (crisp over the blurred chrome); its words need that material.
   self.cv.text_material = "front_text"
@@ -394,7 +393,8 @@ function update(self, dt)
   if self.special_pending and now() - (self.special_pending_at or 0) > 10 then self.special_pending = false end
   if PondNet.ready and not self.special_cache and not self.special_pending and now() - (self.special_try or -math.huge) >= 5 then load_special(self) end
   if not self.open then return end
-  local S = panel_view(Screen.live())
+  local S = panel_view()
+  self.safe = S.safe
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   if sig ~= self.sig then
     self.sig, self.W, self.H, self.scale, self.ox, self.oy, self.phone = sig, S.css_w, S.css_h, S.css, S.left, S.bottom, S.mode == "phone_landscape"
@@ -412,7 +412,11 @@ function update(self, dt)
     self.m.phone = self.phone
     sync(self)
     Ops.clear(self.cv)
-    self.L = P.layout(self.m, self.W, self.H, Ops.measure)
+    self.L = P.layout(self.m, self.W, self.H, Ops.measure, self.safe)
+    if Session.hooks and self.L.clip and self.L.content then
+      probe(("TM_PANEL scrollbox %.1f %.1f %.1f %.1f content %.1f"):format(
+        self.L.clip.x, self.L.clip.y, self.L.clip.w, self.L.clip.h, self.L.content))
+    end
     Ops.paint(self.cv, self.L)
     -- Test builds: the hit rects as drawn (CSS px), so a lab can press their centres and edges.
     if Session.hooks and html5 and not self.probed_rects then

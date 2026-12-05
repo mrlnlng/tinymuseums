@@ -464,16 +464,21 @@ local function note(p, s, x, y, w)
   return y + h + 10
 end
 
--- The panel's card: notice board (wood header), bait shop (brown frame) or journal.
-function M.card(W, H, kind, phone)
+-- The panel's card: notice board (wood header), bait shop (brown frame) or journal. `safe` is the
+-- page's notch/home-bar inset in CSS px (lua/screen.lua); the scrim still covers the whole window,
+-- the card and its close button stay inside the tappable area.
+function M.card(W, H, kind, phone, safe)
+  local sl, sr, st, sb = 0, 0, 0, 0
+  if safe then sl, sr, st, sb = safe.left or 0, safe.right or 0, safe.top or 0, safe.bottom or 0 end
+  local aw, ah = W - sl - sr, H - st - sb
   if kind == "fishmonger" then
     if phone then
       -- A sideways phone is 844-932 px wide, so the desktop card's 900 px is 66% of the window there but
       -- 97% here, and its awning's overhang was clipped by both screen edges. Cap the card at 1.3x the
       -- desktop share (0.66 x 1.3 = 0.857 of the width): the awning then hangs inside the margins, the
       -- four bait cards still fit a row, and the shop does not read as the whole screen.
-      local w = math.floor(math.min(W - 24, 820, W * 0.857))
-      return { x = math.floor((W - w) / 2), y = 8, w = w, h = H - 16 }
+      local w = math.floor(math.min(aw - 24, 820, aw * 0.857))
+      return { x = math.floor(sl + (aw - w) / 2), y = math.floor(st + 8), w = w, h = math.floor(ah - 16) }
     end
     -- The mock's brown card, with room above it for the awning's scallops.
     local w = math.min(W - 24, 900)
@@ -486,13 +491,13 @@ function M.card(W, H, kind, phone)
     -- .pond-room-panel .pond-journal-card: width min(100%, 1100px), height from its content, capped by
     -- the window. A phone-sized journal keeps its design scale; wide ones grow part of the way (the web
     -- caps its type sizes), so the card is not a 560 px strip on a desktop (P2-1).
-    local w = math.min(W - 16, 1100)
-    local h = phone and (H - 16) or math.min(H - 24, 700)
-    return { x = math.floor((W - w) / 2), y = phone and 8 or math.floor((H - h) / 2), w = w, h = h }
+    local w = math.min(aw - 16, 1100)
+    local h = phone and (ah - 16) or math.min(H - 24, 700)
+    return { x = math.floor(sl + (aw - w) / 2), y = phone and math.floor(st + 8) or math.floor((H - h) / 2), w = w, h = h }
   end
-  local w = phone and math.min(W - 16, 560) or math.min(W - 16, 470)
-  local h = phone and (H - 16) or math.min(700, H - 24)
-  return { x = math.floor((W - w) / 2), y = phone and 8 or math.floor((H - h) / 2), w = w, h = h }
+  local w = phone and math.min(aw - 16, 560) or math.min(W - 16, 470)
+  local h = phone and (ah - 16) or math.min(700, H - 24)
+  return { x = math.floor(sl + (aw - w) / 2), y = phone and math.floor(st + 8) or math.floor((H - h) / 2), w = w, h = h }
 end
 
 -- The card chrome images are baked at 2x with 6 CSS px of the web's box-shadow around the card. The
@@ -564,8 +569,9 @@ local function frame(p, m, c)
       p:box({ x = chip.x + 10, y = chip.y + (chip_h - sq) / 2, w = sq, h = sq }, hex(0xf7b8cf), 3,
         { border = 2, edge = hex(0x4a2e22) })
       p:text(label, chip.x + 10 + sq + 8, chip.y + chip_h / 2, 15, { color = hex(0x4a2c22) })
-      p:text("Pick a bait! Each one helps you catch something different.", left, c.y + 158, 13, { color = hex(0x4a2c22) })
-      local top = c.y + 172
+      -- The tagline scrolls with the body (below): keeping it fixed here leaves the phone's body
+      -- only 50-74 px tall, too short to show a card's price line and Buy button together.
+      local top = c.y + 146
       local clip = { x = c.x + 16, y = top, w = c.w - 32, h = page.y + page.h - 14 - top }
       return clip, c.x + 24, top + 2, c.w - 48
     end
@@ -1043,6 +1049,9 @@ local function shop_cards(p, m, x, y, w, bottom, tab, compact)
   local avail = math.max(0, bottom - y - pad)
   local ch = tab == "bait" and (avail - (rows - 1) * gap) / rows or math.min(avail, wide and 310 or 240)
   ch = math.max(176, ch)
+  -- The compact card is drawn at a 176 px design height; a taller one moves its price line above
+  -- the short phone body's clip even at full scroll (the Tools tab's single card did this).
+  if compact then ch = math.min(ch, 176) end
   local u = math.min(ch / 296, cw / 184)
   if tab == "tools" then
     local r = { x = x + (w - cw) / 2, y = y, w = cw, h = ch }
@@ -1059,20 +1068,30 @@ end
 
 function M.shop_bait(p, m, x, y, w, bottom)
   local s = m.shop or {}
+  if m.phone then
+    p:text("Pick a bait! Each one helps you catch something different.", x, y, 13, { color = hex(0x4a2c22) })
+    y = y + 18
+  end
   if not m.member then
     y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) + 4
   end
   y = notice_box(p, s.notice, x, y, w) + 4
-  return shop_cards(p, m, x, y, w, bottom, "bait", m.phone) + 6
+  return shop_cards(p, m, x, y, w, bottom, "bait", m.phone) + 2
 end
 
 function M.shop_tools(p, m, x, y, w, bottom)
   local s = m.shop or {}
+  if m.phone then
+    p:text("Pick a bait! Each one helps you catch something different.", x, y, 13, { color = hex(0x4a2c22) })
+    y = y + 18
+  end
   if not m.member then
     y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) + 4
   end
   y = notice_box(p, s.notice, x, y, w) + 4
-  return shop_cards(p, m, x, y, w, bottom, "tools", m.phone) + 6
+  -- The single Tools card is 176 px tall in a 74 px body; stop the scroll six px past the card's
+  -- bottom so its price line (not just Buy) is inside the stencil at the shortest phone.
+  return shop_cards(p, m, x, y, w, bottom, "tools", m.phone) - 12
 end
 
 function M.fishmonger(p, m, x, y, w, bottom)
@@ -1091,6 +1110,11 @@ function M.journal(p, m, c)
   card_shadow(p, c, 18) -- .pond-journal-card box-shadow 0 18px 50px rgb(9 13 24 / 45%)
   p:box({ x = c.x, y = c.y, w = c.w, h = c.h }, hex(0x8c5a37), 22, { border = 4, edge = hex(0x542d1c) })
   p:box({ x = c.x + 10, y = c.y + 10, w = c.w - 20, h = c.h - 20 }, hex(0xfff6e5), 16, { border = 3, edge = hex(0x4a2e22) })
+  -- The page scrolls: on a 309/283 px tall phone the five grades and four families are taller than
+  -- the card. The frame stays fixed; the header and grid scroll under a stencil clip (Ops.paint),
+  -- and the close button is drawn again on the fixed layer at the end so it never scrolls away.
+  local clip = { x = c.x + 10, y = c.y + 10, w = c.w - 20, h = c.h - 20 }
+  p:scroll(clip)
   -- 374 (phone design) to 1040 (the web's 1100 card less its paper): the web's type stops growing at
   -- about 1.5x, and a short window takes less so the content still fits.
   local k = c.w <= 600 and c.w / 374 or math.max(1, math.min(1.55, c.w / 700, (p.H - 190) / 560))
@@ -1235,16 +1259,24 @@ function M.journal(p, m, c)
   end
   y = y + 6
   p:box({ x = bx, y = y, w = bw, h = 8 }, hex(0xd8b892), 0)
+  local content
   if phone then
     -- The phone journal uses the 44 px close at the top instead of a second Back button: four families
     -- need the room, and the two ways out would say the same thing.
-    return c.h
+    content = y + 8 - clip.y + 4
+  else
+    local back = { x = bx + bw - 153.4, y = y + 18, w = 153.4, h = 48 }
+    p:box(back, hex(0xf4b9d0), 24, { border = 4, edge = hex(0x512429) })
+    p:text("Back to the pond", back.x + back.w / 2, back.y + 24, 13, { font = "ui", pivot = "c", color = hex(0x512429) })
+    p:hit("close", back)
+    content = back.y + back.h + 18 - c.y
   end
-  local back = { x = bx + bw - 153.4, y = y + 18, w = 153.4, h = 48 }
-  p:box(back, hex(0xf4b9d0), 24, { border = 4, edge = hex(0x512429) })
-  p:text("Back to the pond", back.x + back.w / 2, back.y + 24, 13, { font = "ui", pivot = "c", color = hex(0x512429) })
-  p:hit("close", back)
-  return back.y + back.h + 18 - c.y
+  -- The close is fixed over the scrolling page (the first copy scrolled with the content above).
+  p:fixed()
+  p:box(close, hex(0xfff6e5), close_size / 2, { border = 3, edge = hex(0x432d20) })
+  cross(p, close.x + close_size / 2, close.y + close_size / 2, 13, hex(0x432d20))
+  p:hit("close", close)
+  return { clip = clip, content = content }
 end
 
 -- The pond rules sign (PondRules.tsx): the board art over the bottom of the screen, its words, buttons and
@@ -1328,21 +1360,28 @@ function M.rules(p, m)
 end
 
 -- The whole panel for model m at W x H: { ops, hits, clip, content } (content: the scrolled height).
-function M.layout(m, W, H, measure)
+function M.layout(m, W, H, measure, safe)
   local p = M.painter(W, H, measure)
   p:box({ x = 0, y = 0, w = W, h = H }, m.kind == "rules" and hex(0x182216, 0.22) or C.scrim, 0)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
   if m.kind == "rules" then M.rules(p, m); return { ops = p.ops, hits = p.hits, meta = p.meta } end
+  local st = safe and safe.top or 0
+  local sb = safe and safe.bottom or 0
+  local avail_h = H - st - sb
   if m.kind == "fishdex" then
-    local c = M.card(W, H, "fishdex", m.phone)
-    local need = M.journal(M.painter(W, H, measure), m, c)
-    c.h = math.min(H - 24, need)
-    c.y = math.floor((H - c.h) / 2)
+    local c = M.card(W, H, "fishdex", m.phone, safe)
+    local measured = M.journal(M.painter(W, H, measure), m, c)
+    c.h = math.min(avail_h - 24, measured.content)
+    c.y = math.floor(st + (avail_h - c.h) / 2)
     p:hit("card", c)
-    M.journal(p, m, c)
+    local L = M.journal(p, m, c)
+    -- Only the phone's short card needs the scroller; a computer keeps its old one-piece card.
+    if m.phone then
+      return { ops = p.ops, hits = p.hits, card = c, clip = L.clip, content = L.content, meta = p.meta }
+    end
     return { ops = p.ops, hits = p.hits, card = c, meta = p.meta }
   end
-  local c = M.card(W, H, m.kind, m.phone)
+  local c = M.card(W, H, m.kind, m.phone, safe)
   p:hit("card", c)
   local clip, x, y, w = frame(p, m, c)
   if m.kind == "leaderboard" then

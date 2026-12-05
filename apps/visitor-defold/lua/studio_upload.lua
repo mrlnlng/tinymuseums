@@ -567,7 +567,7 @@ function M.layout(view, W, H, measure, clip, theme)
   M.C.mat = M.C.mat or { 0.965, 0.91, 0.80, 1 }
   M.C.thumb = M.C.thumb or { 0.953, 0.867, 0.729, 1 }
   local state = type(view) == "table" and type(view.upload) == "table" and view.upload or M.new()
-  local wide = W > 760
+  local wide = (W > 760 and H > 480)
   local x0 = wide and 280 or 16
   local content_w = wide and (W - x0 - 40) or (W - 32)
   local y = wide and 32 or (clip.y + 16)

@@ -299,7 +299,7 @@ function M.layout(view, W, H, measure, clip, theme)
   -- require each other: that cycle fails the Defold build.
   if theme and theme.C then M.C = theme.C end
   local ops, hits = {}, {}
-  local wide = W > 760
+  local wide = (W > 760 and H > 480)
   local x0 = wide and 280 or 16
   local w = wide and (W - x0 - 40) or (W - 32)
   local y = wide and 32 or ((clip and clip.y or 102) + 16)

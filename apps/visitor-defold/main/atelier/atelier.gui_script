@@ -105,7 +105,12 @@ end
 -- real CSS px. nil keeps the 390x844 design's own sizes.
 local function closeup_opts(S)
   if S.mode ~= "phone_landscape" or not S.page_dpr or S.page_dpr <= 0 then return nil end
-  return { tap = 44 * S.css_h / (S.h / S.page_dpr) }
+  -- One real CSS px in the close-up's layout px (the visible window is S.h / page_dpr CSS px tall).
+  local unit = S.css_h / (S.visible_h or S.css_h)
+  local safe = S.safe or {}
+  return { tap = 44 * unit,
+    safe = { top = (safe.top or 0) * unit, right = (safe.right or 0) * unit,
+      bottom = (safe.bottom or 0) * unit, left = (safe.left or 0) * unit } }
 end
 
 local function show_closet(self)

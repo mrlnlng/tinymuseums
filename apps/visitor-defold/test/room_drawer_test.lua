@@ -292,3 +292,12 @@ test("room_drawer: the dashboard never overlaps itself on any layout", function(
     end
   end
 end)
+
+test("room_drawer: a short sideways phone keeps 44 px tab targets and scrolls the rail", function()
+  -- 1081x404 is what Screen.panel_live gives a 757x283 phone (the visible window times 0.7/s).
+  local L = D.layout(1081, 404, { phone = true, side = true, top_inset = 80 })
+  eq(L.tab_h, 64)
+  ok(L.tab_rows >= 1)
+  ok(L.tab_scroll_max > 0, "ten tabs do not fit, so the rail scrolls")
+  eq(L.tab_area.w, 64)
+end)

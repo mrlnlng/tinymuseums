@@ -270,7 +270,7 @@ test("studio_upload: phone stacks the form, keeps every field inside the width, 
   s.phase, s.error, s.notice, s.notice_bad = "error", "That file is not a JPEG, PNG, WebP, AVIF or TIFF image.", "That file is not a JPEG, PNG, WebP, AVIF or TIFF image.", true
   local L = Studio.layout({ view = "upload", section = "paintings", upload = s }, 390, 844, measure)
   eq(L.wide, false)
-  eq(L.content.clip.y, 102)
+  eq(L.content.clip.y, 88)
   local body = texts(L)
   ok(body:find("Upload a painting", 1, true))
   ok(body:find("Back to library", 1, true))

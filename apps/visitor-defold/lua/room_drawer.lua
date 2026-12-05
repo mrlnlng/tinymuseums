@@ -215,7 +215,9 @@ function M.layout(W, H, o)
     L.tab_area = { x = L.panel.x + 6, y = top, w = tabs_w, h = H - 2 * top - (safe.bottom or 0) }
     L.tab_cols, L.tab_w = 1, tabs_w
     L.tab_gap = 5
-    L.tab_h = math.min(64, math.floor((L.tab_area.h - 4 * L.tab_gap) / 4))
+    -- A thumb's target on every short phone: 64 layout px is 44.8 CSS px after the panel boost. The
+    -- rail scrolls (tab_scroll_max) when four of those do not fit in the drawer's height.
+    L.tab_h = 64
     L.tab_rows = math.max(1, math.floor((L.tab_area.h + L.tab_gap) / (L.tab_h + L.tab_gap)))
     L.tab_scroll_max = math.max(0, 10 * (L.tab_h + L.tab_gap) - L.tab_gap - L.tab_area.h)
     local gx = L.tab_area.x + tabs_w + 8

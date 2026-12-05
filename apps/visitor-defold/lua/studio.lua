@@ -190,7 +190,7 @@ end
 -- separately from the content so each can scroll on its own axis.
 local function nav_layout(view, W, H, measure)
   local ops, hits = {}, {}
-  local wide = W > 760
+  local wide = (W > 760 and H > 480)
   -- A sideways phone is a 600 px-tall computer window (lua/screen_scale.lua): the sidebar fits, but
   -- only with a compact pitch. Below 680 px the rows and the footer become one 44 px-pitch column.
   local compact = wide and H < 680
@@ -248,11 +248,12 @@ local function nav_layout(view, W, H, measure)
     end
     return { ops = ops, hits = hits, clip = nil, content = top_h }
   end
-  -- Phone: a close control on the brand row, then one scroller of section pills.
-  local close_w = 66
-  button(measure, ops, hits, W - close_w - 12, 8, close_w, 30, "Close", "dark", "close", nil, true)
-  if not signed_in then return { ops = ops, hits = hits, clip = nil, content = top_h } end
-  local clip = { x = 12, y = 50, w = W - 24, h = 40 }
+  -- Phone: a close control on the brand row, then one scroller of section pills. The close control
+  -- and the pills are 44 tall: a phone's easy tap target (they were 30 and 34).
+  local close_w, close_h = 72, 44
+  button(measure, ops, hits, W - close_w - 12, 0, close_w, close_h, "Close", "dark", "close", nil, true)
+  if not signed_in then return { ops = ops, hits = hits, clip = nil, content = 0 } end
+  local clip = { x = 12, y = 44, w = W - 24, h = 44 }
   local x = clip.x
   local total = x
   for _, s in ipairs(M.SECTIONS) do
@@ -260,14 +261,14 @@ local function nav_layout(view, W, H, measure)
     local label = s.label .. ((count and count > 0) and (" " .. count) or "")
     local w = text_width(measure, "ui", label, 14) + 26
     local current = (view.section or "overview") == s.id
-    box_op(ops, { x = x, y = clip.y, w = w, h = 34 }, current and M.C.hall_ink or { 0.99, 0.92, 0.78, 0.14 }, 17, "scroll")
-    text_op(ops, x + w / 2, clip.y + 17, label, "ui", 14, current and M.C.hall_wall or M.C.hall_ink, "c")
+    box_op(ops, { x = x, y = clip.y, w = w, h = 44 }, current and M.C.hall_ink or { 0.99, 0.92, 0.78, 0.14 }, 22, "scroll")
+    text_op(ops, x + w / 2, clip.y + 22, label, "ui", 14, current and M.C.hall_wall or M.C.hall_ink, "c")
     ops[#ops].layer = "scroll" -- the pill and its label must travel together in the phone scroller
-    hit(hits, { id = "section", data = s.id, r = { x = x, y = clip.y, w = w, h = 34 }, scroll = "nav" })
+    hit(hits, { id = "section", data = s.id, r = { x = x, y = clip.y, w = w, h = 44 }, scroll = "nav" })
     x = x + w + 8
     total = x
   end
-  return { ops = ops, hits = hits, clip = clip, content = total, top_h = 102 }
+  return { ops = ops, hits = hits, clip = clip, content = total, top_h = 88 }
 end
 
 local function push_list_item(measure, ops, hits, x, y, w, item, layer)
@@ -289,7 +290,7 @@ local function overview_layout(view, W, H, measure, clip)
   local o = view.overview or {}
   local ops, hits = {}, {}
   box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0, "root")
-  local wide = W > 760
+  local wide = (W > 760 and H > 480)
   local x0 = wide and 280 or 16
   local content_w = wide and (W - x0 - 40) or (W - 32)
   local y = wide and 32 or (clip.y + 16)
@@ -314,9 +315,9 @@ local function overview_layout(view, W, H, measure, clip)
     button(measure, ops, hits, ax, y - top_h - 4, up_w, 44, "+ Upload painting", "normal", "section", "paintings", true, "scroll")
     button(measure, ops, hits, ax + up_w + 10, y - top_h - 4, pub_w, 44, "Publish all  " .. waiting, "primary", "publish_all", nil, waiting > 0, "scroll")
   else
-    button(measure, ops, hits, x0, y, up_w, 42, "+ Upload painting", "normal", "section", "paintings", true, "scroll")
-    button(measure, ops, hits, x0 + up_w + 8, y, pub_w, 42, "Publish all  " .. waiting, "primary", "publish_all", nil, waiting > 0, "scroll")
-    y = y + 56
+    button(measure, ops, hits, x0, y, up_w, 44, "+ Upload painting", "normal", "section", "paintings", true, "scroll")
+    button(measure, ops, hits, x0 + up_w + 8, y, pub_w, 44, "Publish all  " .. waiting, "primary", "publish_all", nil, waiting > 0, "scroll")
+    y = y + 58
   end
 
   if view.notice and view.notice ~= "" then
@@ -442,7 +443,7 @@ end
 local function signin_layout(view, W, H, measure, clip)
   local ops, hits = {}, {}
   box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0, "root")
-  local wide = W > 760
+  local wide = (W > 760 and H > 480)
   local r = centered_card(W, H, 430, 430, wide and 240 or 0)
   card(ops, r)
   heading(ops, r.x + 24, r.y + 22, "Studio sign-in", 32)
@@ -478,7 +479,7 @@ end
 local function forbidden_layout(view, W, H, measure, clip)
   local ops, hits = {}, {}
   box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0, "root")
-  local r = centered_card(W, H, 430, 270, W > 760 and 240 or 0)
+  local r = centered_card(W, H, 430, 270, (W > 760 and H > 480) and 240 or 0)
   card(ops, r)
   heading(ops, r.x + 24, r.y + 22, "This account can't use the Studio", 28)
   local body = wrapped(measure, "body", "The Studio belongs to the museum owner's artist account. Sign out and sign in with that account, or come back to the hall.", 14, r.w - 48)
@@ -493,10 +494,10 @@ local function soon_layout(view, W, H, measure, clip)
   local ops, hits = {}, {}
   box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0, "root")
   local s = M.section(view.section)
-  local x0 = W > 760 and 280 or 16
-  local w = W > 760 and (W - x0 - 40) or (W - 32)
-  local y = W > 760 and 32 or (clip.y + 16)
-  heading(ops, x0, y, s.label, W > 760 and 44 or 34)
+  local x0 = (W > 760 and H > 480) and 280 or 16
+  local w = (W > 760 and H > 480) and (W - x0 - 40) or (W - 32)
+  local y = (W > 760 and H > 480) and 32 or (clip.y + 16)
+  heading(ops, x0, y, s.label, (W > 760 and H > 480) and 44 or 34)
   local r = { x = x0, y = y + 64, w = w, h = 220 }
   card(ops, r)
   heading(ops, r.x + 20, r.y + 18, "Coming soon in the game Studio", 26)
@@ -516,7 +517,7 @@ local function message_layout(view, W, H, measure, clip)
   box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0, "root")
   local title = view.view == "loading" and "Opening the Studio…" or "The Studio can't open"
   local body = view.view == "loading" and "One moment." or "Check your connection and try again."
-  local r = centered_card(W, H, 430, 200, W > 760 and 240 or 0)
+  local r = centered_card(W, H, 430, 200, (W > 760 and H > 480) and 240 or 0)
   card(ops, r)
   heading(ops, r.x + 24, r.y + 24, title, 28)
   text_op(ops, r.x + 24, r.y + 86, wrapped(measure, "body", body, 14, r.w - 48), "body", 14, M.C.soft, "nw")
@@ -530,9 +531,9 @@ end
 -- The whole screen: a nav canvas (sidebar or phone top scroller) and a content canvas with its own
 -- vertical scroller. `view` is { view, section, overview, error, notice, busy }.
 function M.layout(view, W, H, measure)
-  local wide = W > 760
+  local wide = (W > 760 and H > 480)
   local nav = nav_layout(view, W, H, measure)
-  local content_clip = wide and { x = 240, y = 0, w = W - 240, h = H } or { x = 0, y = nav.top_h or 102, w = W, h = H - (nav.top_h or 102) }
+  local content_clip = wide and { x = 240, y = 0, w = W - 240, h = H } or { x = 0, y = nav.top_h or 88, w = W, h = H - (nav.top_h or 88) }
   local body
   if view.view == "overview" then body = overview_layout(view, W, H, measure, content_clip)
   elseif view.view == "codes" then body = Codes.layout(view, W, H, measure, content_clip, M.C)

@@ -456,7 +456,7 @@ end
 -- The whole section. `view` is { paintings, selected, detail, form, notice, notice_bad, busy,
 -- confirm_delete }. The GUI script keeps the form values, so the plaque preview is live.
 function M.layout(view, W, H, measure, clip)
-  local wide = W > 760
+  local wide = (W > 760 and H > 480)
   local x0 = wide and 280 or 16
   local content_w = wide and (W - x0 - 40) or (W - 32)
   local y = wide and 32 or (clip.y + 16)

@@ -315,8 +315,10 @@ const offered = (p) => [p.imageUrl, ...(p.imageVariants ?? []).map((v) => v.url)
   .filter(Boolean).map((u) => new URL(u, 'http://x').pathname)
 check(wantPrefetch.split(' ').every((id) => {
   const p = wall.pieces.find((x) => x.id === id)
-  return offered(p).some((url) => requests.includes(url))
-}), `the neighbours' pictures were requested: ${requests.slice(-6).join(', ')}`)
+  // The viewer's sized tiers are served from /media/raw/ (logged in served), hall frames from /pieces/.
+  const asked = [...requests, ...served.map((s) => s.path)]
+  return offered(p).some((url) => asked.includes(url))
+}), `the neighbours' pictures were requested: ${[...requests, ...served.map((s) => s.path)].slice(-6).join(', ')}`)
 measure('open', idAt(pieceIndex))
 
 // A step: click, slide, new piece read out and counted.

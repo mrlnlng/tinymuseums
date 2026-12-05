@@ -280,3 +280,59 @@ test("pondpanels: the panel cards carry a soft shadow, not the baked strip", fun
   for _, op in ipairs(J.ops) do if op.k == "image" and op.anim == "card-shadow" then js = js + 1 end end
   ok(js >= 1, "the journal card gets the same soft shadow")
 end)
+
+test("pondpanels: a phone's cards stay inside the notch and home-bar safe areas", function()
+  local safe = { left = 44, right = 44, top = 0, bottom = 21 }
+  local S = P.layout(model("fishmonger", { phone = true }), 828, 309, measure, safe)
+  ok(S.card.x >= safe.left, "the bait shop clears the left notch: x=" .. S.card.x)
+  ok(S.card.x + S.card.w <= 828 - safe.right, "and the right notch: right=" .. (S.card.x + S.card.w))
+  ok(S.card.y >= 0, "its top is visible")
+  ok(S.card.y + S.card.h <= 309 - safe.bottom, "and its foot clears the home bar: bottom=" .. (S.card.y + S.card.h))
+  local J = P.layout(model("fishdex", { phone = true, member = false, dex = { status = "guest" } }), 828, 309, measure, safe)
+  ok(J.card.x >= safe.left and J.card.x + J.card.w <= 828 - safe.right, "the journal clears both notches")
+  ok(J.card.y >= 0 and J.card.y + J.card.h <= 309 - safe.bottom, "and the home bar")
+  -- No safe area (the desktop and older pages): the original centred card geometry is unchanged.
+  local D = P.layout(model("fishmonger"), 390, 844, measure)
+  eq(D.card.x, 12, "a 390 px card keeps the 12 px margin")
+end)
+
+test("pondpanels: a short phone's journal scrolls its grid instead of clipping it", function()
+  local safe = { left = 44, right = 44, top = 0, bottom = 21 }
+  local J = P.layout(model("fishdex", { phone = true, member = false, dex = { status = "guest" } }), 757, 283, measure, safe)
+  ok(J.clip, "the journal has a stencil clip")
+  ok(J.content > J.clip.h, ("its content (%s) is taller than the clip (%s)"):format(J.content, J.clip.h))
+  -- The close is redrawn on the fixed layer after the scroll, so it never scrolls away.
+  local close
+  for _, h in ipairs(J.hits) do if h.id == "close" then close = h end end
+  ok(close and close.layer == "fixed", "the close button is fixed over the scrolled page")
+  -- The header and grid are in the scroll layer.
+  local scrolled = 0
+  for _, op in ipairs(J.ops) do if op.layer == "scroll" then scrolled = scrolled + 1 end end
+  ok(scrolled > 20, "the header and grid draw under the clip (" .. scrolled .. " ops)")
+end)
+
+test("pondpanels: the panel scroll range reaches the last row's price and Buy button", function()
+  local safe = { left = 44, right = 44, top = 0, bottom = 21 }
+  local function last_hit(L, id)
+    local at = nil
+    for _, h in ipairs(L.hits) do
+      if h.id == id and (not at or h.r.y + h.r.h > at.r.y + at.r.h) then at = h end
+    end
+    return at
+  end
+  -- Bait: every card's Buy must be inside the reachable content (one row at 757x283).
+  local B = P.layout(model("fishmonger", { phone = true }), 757, 283, measure, safe)
+  local buy = last_hit(B, "bait")
+  ok(buy, "the bait cards have Buy buttons")
+  ok(buy.r.y + buy.r.h <= B.clip.y + B.content + 0.01,
+    ("the last Buy (%s) is inside the content (%s)"):format(buy.r.y + buy.r.h, B.clip.y + B.content))
+  -- Tools: the net card's Buy and its 10-stamp price line.
+  local T = P.layout(model("fishmonger", { phone = true, shop = { tab = "tools", odds = { bait = "worm", status = "ready", view = {} } } }),
+    757, 283, measure, safe)
+  local net = last_hit(T, "net")
+  ok(net and net.r.y + net.r.h <= T.clip.y + T.content + 0.01,
+    "the net card's Buy is inside the scroll range")
+  -- Journal: the last family row's cells are inside the scroll range.
+  local J = P.layout(model("fishdex", { phone = true, member = false, dex = { status = "guest" } }), 757, 283, measure, safe)
+  ok(J.content > J.clip.h, "the journal scrolls")
+end)

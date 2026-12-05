@@ -56,9 +56,7 @@ local function show_toast(self, t)
   local S = Screen.tap_live()
   local W = S.css_w
   self.toast_css = S.css
-  local safe_top = 0
-  local ok, safe = pcall(window.get_safe_area)
-  if ok and type(safe) == "table" and safe.top then safe_top = safe.top / Screen.display_scale() end
+  local safe_top = (S.safe and S.safe.top) or 0
   local lw, jw = text_width(self.label, gui.get_text(self.label)), invite and text_width(self.join, Economy.INVITE_JOIN) or 0
   local max_w = math.min(0.86 * W, 340)
   local coin = t.kind == "earned" and 26 + 8 or 0

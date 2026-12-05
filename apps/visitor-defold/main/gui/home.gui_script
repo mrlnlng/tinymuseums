@@ -12,7 +12,7 @@ local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
 local Overlays = require "lua.overlays"
 
-local PHONE_SIZE, COMPUTER_SIZE, MARGIN, GAP = 44, 32, 12, 8
+local PHONE_SIZE, COMPUTER_SIZE, MARGIN, GAP = 48, 32, 12, 8
 local AUDIO = "bootstrap:/audio#audio"
 
 local function probe(line)
@@ -29,6 +29,9 @@ local function layout(self)
   -- A finger-sized gap on phones: the pulsing rings of 8 px apart buttons touch.
   local gap_css = Screen.corner_px(S, GAP, 14)
   local margin, gap = MARGIN * cs, gap_css * cs
+  -- The notch/home bar: the scene draws under it, the house must not. A real CSS inset in design units.
+  local safe_right = Screen.safe_units(S, "right")
+  local safe_top = Screen.safe_units(S, "top")
   -- .chrome-button (globals.css:1243,1578,2163): the 32 px image, a 3 px var(--wall) box-shadow ring
   -- (6 px wider), a rest pulse 1 -> 1.035 over 2.4 s, :hover frozen at scale 1 + 1 px up +
   -- brightness(1.08), :active scale(.92). The house art's disc is the wall colour, so drawing it at
@@ -41,8 +44,8 @@ local function layout(self)
   local visual = (css_size + 6) * k
   gui.set_size(self.button, vmath.vector3(visual * cs, visual * cs, 0))
   gui.set_color(self.button, vmath.vector4(shine, shine, shine, 1))
-  gui.set_position(self.button, vmath.vector3(S.right - margin - size * 1.5 - gap,
-    S.top - margin - size / 2 + (hover and cs or 0), 0))
+  gui.set_position(self.button, vmath.vector3(S.right - safe_right - margin - size * 1.5 - gap,
+    S.top - safe_top - margin - size / 2 + (hover and cs or 0), 0))
   local state = pressed and "press" or hover and "hover" or "rest"
   if state ~= self.visual_state then
     self.visual_state = state
@@ -51,13 +54,16 @@ local function layout(self)
   -- The house's focus stop (lua/cursor.lua): the web's Tab reaches "My room" after the stage's own
   -- things; .chrome-button:focus-visible is 3 px #fdebc8 at 3 px (round on the web, square here).
   local shown = gui.is_enabled(self.button) and not self.dimmed and not self.under
-  Cursor.stops("home", 20, shown and { { id = "home", kind = "button", x = S.css_w - MARGIN - css_size * 2 - gap_css, y = MARGIN,
+  local safe_r = (S.safe and S.safe.right) or 0
+  local safe_t = (S.safe and S.safe.top) or 0
+  local vw = S.visible_w or S.css_w
+  Cursor.stops("home", 20, shown and { { id = "home", kind = "button", x = vw - safe_r - MARGIN - css_size * 2 - gap_css, y = safe_t + MARGIN,
     w = css_size, h = css_size, ring = { width = 3, offset = 3, color = "fdebc8" } } } or nil)
   local sig = ("%.1f %.1f %.2f"):format(S.css_w, S.css_h, cs)
   if sig ~= self.screen_sig then
     self.screen_sig = sig
     probe(("TM_HOME rect %.1f %.1f %.1f %.1f"):format(
-      S.css_w - MARGIN - css_size * 1.5 - gap_css - css_size / 2, MARGIN, css_size, css_size))
+      vw - safe_r - MARGIN - css_size * 1.5 - gap_css - css_size / 2, safe_t + MARGIN, css_size, css_size))
   end
 end
 

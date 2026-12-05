@@ -658,7 +658,8 @@ end
 local function set_base(self, S)
   self.screen_base = S
   self.hud_view = Screen.boosted(S, S.boost)
-  self.panel_view = Screen.boosted(S, S.panel_boost)
+  -- The album/polaroid cards use the shared capped panel boost (fit, not clip).
+  self.panel_view = Screen.panel_card_live(S)
   self.physical_view = Screen.boosted(S, 1 / (S.shrink or 1))
   self.phone = S.mode == "phone_landscape"
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
@@ -709,6 +710,14 @@ local act -- below, with the input
 
 function update(self, dt)
   self.clock = self.clock + dt
+  -- Test builds: window.__tmCamView = "camera" | "album" | "close" opens the same views the gadget
+  -- menu does, so the scale lab can check them without hunting for the corner button.
+  if Session.hooks and html5 then
+    local cmd = html5.run("var r=window.__tmCamView||'';window.__tmCamView='';r")
+    if cmd == "camera" then set_view(self, "camera"); probe("TM_CAM open")
+    elseif cmd == "album" then open_album(self); probe("TM_CAM album open")
+    elseif cmd == "close" then set_view(self, nil) end
+  end
   local S = Screen.live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   if sig ~= self.sig then set_base(self, S) end

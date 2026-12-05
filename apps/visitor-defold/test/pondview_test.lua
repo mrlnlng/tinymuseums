@@ -209,3 +209,15 @@ test("pondview: touch is a coarse pointer or a window no wider than tall", funct
   eq(V.touch_screen(1280, 720, true), true)   -- a touch screen whatever its shape
   eq(V.touch_screen(390, 844, true), true)
 end)
+
+test("pondview: the fishing HUD's tappable corners sit inside the safe area", function()
+  local safe = { left = 85.4, right = 85.4, top = 0 }
+  local h = V.hud(1205, true, 72, { 55, 122 }, 52, safe)
+  near(h.close.x, 1205 - 12 - 52 - 85.4, 1e-9, "close clears the right notch")
+  near(h.gear.x, h.close.x - 52 - 8, 1e-9, "gear follows the close")
+  ok(h.stamps.x >= 10 + 85.4, "stamps clear the left notch")
+  -- No safe area (desktop): the original insets.
+  local d = V.hud(1920, true, 72, { 55, 81 })
+  near(d.close.x, 1920 - 12 - 44, 1e-9)
+  near(d.stamps.x, 45, 1e-9)
+end)

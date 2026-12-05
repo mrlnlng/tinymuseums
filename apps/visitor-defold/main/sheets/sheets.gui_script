@@ -187,9 +187,8 @@ local function hit(self, r, action, extra)
 end
 
 local function safe_top()
-  local ok, safe = pcall(window.get_safe_area)
-  if ok and type(safe) == "table" and safe.top then return safe.top / Screen.display_scale() end
-  return 0
+  local S = Screen.live()
+  return (S.safe and S.safe.top) or 0
 end
 
 -- Measures what sheet.layout needs: wrapped line counts and button and link label widths.

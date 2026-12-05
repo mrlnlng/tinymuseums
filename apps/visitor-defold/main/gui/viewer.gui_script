@@ -334,10 +334,9 @@ local function layout(self)
   -- Real canvas pixels per CSS px. On a sideways phone ui_live's units are the page's CSS px, so
   -- S.dpr (the 600-tall scene's ratio) is not it; page_dpr is the shell's window/CSS ratio.
   self.device_dpr = S.page_dpr or S.dpr or 1
-  local safe_top = 0
-  local ok, safe = pcall(window.get_safe_area)
-  if ok and type(safe) == "table" and safe.top then safe_top = safe.top / Screen.display_scale() end
-  self.safe_top = safe_top
+  -- The page's published notch inset, real CSS px (the scene draws under it, the viewer does not).
+  self.safe_top = (S.safe and S.safe.top) or 0
+  local safe_top = self.safe_top
   local sideways = S.mode == "phone_landscape"
   self.sideways = sideways
   local phone_like = S.phone or sideways

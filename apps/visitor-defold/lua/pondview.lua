@@ -278,13 +278,15 @@ end
 -- .pond-hud inset is 10 px at or below 560 px wide (its max-width:560px rule) and 12 px above it; each
 -- .pond-icon-button is a 44 px target with a 32 px PondIcon centred in it (pond-only.css .pond-fishing
 -- .pond-icon-button, > svg). Measured live on http://localhost:3000 at 1920x1080, 375x667 and 390x844.
-function M.hud(W, member, stamp_w, chips, target)
+function M.hud(W, member, stamp_w, chips, target, safe)
   target = target or 44
+  safe = safe or {}
+  local sl, sr, st = safe.left or 0, safe.right or 0, safe.top or 0
   local inset = W <= 560 and 10 or 12
-  local left, max_w = 10, W - 20 - 2 * target - 8 - 8
-  local close = { x = W - inset - target, y = inset, w = target, h = target }
-  local out = { chips = {}, gear = { x = close.x - target - 8, y = inset, w = target, h = target }, close = close }
-  local x, y, row_w = left, member and 50 or 10, 0
+  local left, max_w = 10 + sl, W - 20 - 2 * target - 8 - 8 - sl - sr
+  local close = { x = W - inset - target - sr, y = inset + st, w = target, h = target }
+  local out = { chips = {}, gear = { x = close.x - target - 8, y = inset + st, w = target, h = target }, close = close }
+  local x, y, row_w = left, (member and 50 or 10) + st, 0
   for i, w in ipairs(chips) do
     -- A wrapped row stretches the column to its full width, as a wrapping flex box does.
     if x > left and x + w > left + max_w then x, y, row_w = left, y + 30, max_w end
@@ -294,7 +296,7 @@ function M.hud(W, member, stamp_w, chips, target)
   end
   if member then
     local col = math.max(row_w, stamp_w)
-    out.stamps = { x = left + col / 2 - stamp_w / 2, y = 10, w = stamp_w, h = 32 }
+    out.stamps = { x = left + col / 2 - stamp_w / 2, y = 10 + st, w = stamp_w, h = 32 }
   end
   out.settings = { x = out.gear.x + target - 232, y = target > 44 and (inset + target + 8) or 62, w = 232, h = 112.7 }
   return out

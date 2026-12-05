@@ -15,9 +15,15 @@ test("placards: the artist's line is clamped to five lines with an ellipsis", fu
   local lines_of = function(t) return math.ceil(#t / 10) end
   eq(P.clamp("short", lines_of), "short")
   local long = ("word "):rep(20)
-  local c = P.clamp(long, lines_of)
+  local c = P.clamp(long, lines_of, 5)
   ok(lines_of(c) <= 5 and c:sub(-3) == "…", c)
   eq(P.clamp(nil, lines_of), "")
+  -- The plaque's own clamp: on a sideways phone the 8 px floor makes five lines taller than the
+  -- plaque, so sizes() lowers M.LINES and clamp cuts the artist's line to what fits.
+  local short = P.sizes(17.15, 1608, 0.515)
+  ok(P.LINES < 5, "a sideways phone fits fewer than five lines: " .. P.LINES)
+  local fitted = P.clamp(long, lines_of)
+  ok(lines_of(fitted) <= P.LINES and fitted:sub(-3) == "…", fitted)
 end)
 
 test("placards: titles break as the web's text-wrap: balance does", function()

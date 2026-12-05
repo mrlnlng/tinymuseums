@@ -88,13 +88,17 @@ local function show_line(self)
   -- The web lays the card out in CSS px; GUI coordinates are design units, so measure in CSS px and
   -- multiply every box by Screen's css (design units per CSS px). Without that the card was 26 px narrow
   -- and its 15/16 px body drew at 12 design px on a phone (H2-8).
-  local S = Screen.live()
+  -- Laid out in the real visible window (one CSS px per CSS px), not the 600-tall sideways-phone
+  -- scene: the card's 44 px buttons and 15/16 px lines must stay that size on a 309/283 px screen
+  -- instead of shrinking with the scene to ~23/8 px.
+  local S = Screen.ui_live()
   local css = S.css
-  local L = G.layout(S.css_w, S.css_h, talk.lines[talk.at], labels, measure)
+  local W, H = S.visible_w or S.css_w, S.visible_h or S.css_h
+  local L = G.layout(W, H, talk.lines[talk.at], labels, measure)
   local c = L.card
   -- Test hooks: the card's CSS box and wrapped line box, for scripts/lab-hall-art's H2-8 checks.
   if Session.hooks then
-    probe(("TM_GUIDE card %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %d"):format(S.css_w, S.css_h,
+    probe(("TM_GUIDE card %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %d"):format(W, H,
       c.x, c.y, c.w, c.h, L.line.px, L.line.h, L.line.w, L.line.lines))
     probe(("TM_GUIDE scrim %.1f %.1f %.1f %.1f %.4f"):format(S.left, S.right, S.bottom, S.top, S.css))
   end

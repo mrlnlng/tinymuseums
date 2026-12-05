@@ -6,7 +6,7 @@ local M = {}
 M.PLAQUE_W = 0.86        -- config.ts plaque.width
 M.TITLE_W = 2.02         -- config.ts plaque.titleWidth
 M.TITLE_GAP = 0.07       -- config.ts displayTitleGap
-M.LINES = 5              -- .placard line-clamp
+M.LINES = 5              -- .placard line-clamp; sizes() lowers it on a screen where five do not fit
 M.LEADING = { plaque = 1.25, title = 1.15 }
 M.REVEAL = 0.9           -- seconds (.placard-title-ink transition)
 M.INSET = 0.12           -- share of the view's width a title must be inside before it is written
@@ -21,8 +21,18 @@ function M.sizes(view_w, css_w, shrink)
   local fit = 1 / (shrink or 1)
   local plaque_px = M.PLAQUE_W / per_px
   local title_px = M.TITLE_W / per_px
+  local plaque_em = math.max(8 * fit, plaque_px * 0.058) * per_px
+  local plaque_h = M.PLAQUE_W / (811 / 400) -- PLAQUE.aspect, lua/hall.lua
+  -- A sideways phone draws the 0.86-unit plaque only ~20-26 CSS px tall, while the 8 px text floor is
+  -- a real CSS px; five 1.25em lines then stand far below the board and spill over the floor. Fit the
+  -- words to the plaque instead: clamp/ellipsise to the lines that fit. Desktops already fit five, so
+  -- their line clamp is unchanged.
+  -- Only the sideways phone's 600-tall scene shrinks the plaque this far; tablets and computers keep
+  -- the web's five-line clamp exactly as they were.
+  M.LINES = (shrink and shrink < 1)
+    and math.max(1, math.min(5, math.floor(plaque_h / (M.LEADING.plaque * plaque_em) + 1e-6))) or 5
   return {
-    plaque = { width = M.PLAQUE_W * 0.78, em = math.max(8 * fit, plaque_px * 0.058) * per_px },
+    plaque = { width = M.PLAQUE_W * 0.78, em = plaque_em },
     title = { width = M.TITLE_W, em = math.max(12 * fit, title_px * 0.069) * per_px },
     per_px = per_px,
   }
@@ -35,15 +45,16 @@ function M.title_y(p, title_h, view_top, per_px)
 end
 
 -- text clamped to M.LINES lines as measured by lines_of(text) -> count, ending in an ellipsis when cut.
-function M.clamp(text, lines_of)
+function M.clamp(text, lines_of, limit)
   text = text or ""
-  if lines_of(text) <= M.LINES then return text end
+  limit = limit or M.LINES
+  if lines_of(text) <= limit then return text end
   local words = {}
   for w in text:gmatch("%S+") do words[#words + 1] = w end
   local lo, hi = 0, #words
   while lo < hi do
     local mid = math.floor((lo + hi + 1) / 2)
-    if lines_of(table.concat(words, " ", 1, mid) .. "…") <= M.LINES then lo = mid else hi = mid - 1 end
+    if lines_of(table.concat(words, " ", 1, mid) .. "…") <= limit then lo = mid else hi = mid - 1 end
   end
   return table.concat(words, " ", 1, lo) .. "…"
 end

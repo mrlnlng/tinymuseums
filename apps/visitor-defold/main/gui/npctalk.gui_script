@@ -77,12 +77,17 @@ end
 -- The panel, card and right column, in the web's CSS pixels, y down. Phones lose the wide margins and
 -- the card shrinks, but the type stays readable and the box never leaves the window.
 local function layout(S)
-  local phone = S.phone
-  local w = math.min(980, S.css_w - (phone and 24 or 48))
-  local h = phone and 220 or 245
+  -- The card is an overlay on the real window: lay it out in real CSS px, not the 600-tall
+  -- sideways-phone scene, so its 15.5 px line and whole-card tap stay readable on a 309/283 px screen.
+  local phone = S.phone or S.mode == "phone_landscape"
+  local W, H = S.visible_w or S.css_w, S.visible_h or S.css_h
+  local w = math.min(980, W - (phone and 24 or 48))
+  -- The web's 220 px phone box is a quarter of an 844 px tall phone, but 78 % of a 283 px sideways
+  -- one; a short screen gets a shorter card (its content still fits), not a wall of empty cream.
+  local h = phone and math.min(220, math.max(150, math.floor(H * 0.58))) or 245
   local bottom = phone and 16 or 18
-  local x = (S.css_w - w) / 2
-  local y = S.css_h - bottom - h
+  local x = (W - w) / 2
+  local y = H - bottom - h
   local pad = phone and 12 or 30
   local card_w = phone and 98 or 152
   local card_h = phone and math.min(h - 24, 160) or 188
@@ -202,6 +207,7 @@ end
 
 local function open(self, npc)
   if not Talk.TALK[npc] then return end
+  self.screen = Screen.ui_live()
   local kind, reason = Talk.card(npc)
   local lines = Talk.pick(npc)
   self.talk = { npc = npc, kind = kind, reason = reason, lines = lines, at = 1 }
@@ -408,9 +414,9 @@ function on_input(self, action_id, action)
     return true
   end
   if action_id == hash("press") and action.released then
-    local S = Screen.live()
+    local S = Screen.ui_live()
     local ww, wh = window.get_size()
-    local x, y = action.screen_x * S.css_w / ww, S.css_h - action.screen_y * S.css_h / wh
+    local x, y = action.screen_x * (S.visible_w or S.css_w) / ww, (S.visible_h or S.css_h) - action.screen_y * (S.visible_h or S.css_h) / wh
     local b = self.layout.box
     if x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then
       next_line(self)

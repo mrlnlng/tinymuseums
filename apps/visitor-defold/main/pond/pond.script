@@ -832,6 +832,12 @@ function on_message(self, message_id, message)
     self.panel_open = false
     msg.post(CAMERA, "room_busy", { busy = false })
     msg.post(HUD, "covered", { on = false })
+  elseif message_id == hash("open_panel_kind") then
+    -- The fishing view's bait pouch / catch card hands over to the pond's own shop or journal. It posts
+    -- this after "fishing_closed", so the spot is already released when the panel opens.
+    for _, lm in ipairs(W.LANDMARKS) do
+      if lm.kind == message.kind then open_panel(self, lm); break end
+    end
   elseif message_id == hash("start_fishing") then
     -- PondPanels startFishing: the free ripple nearest the visitor, as tapping it would.
     local i = Panels.nearest_free(W.SPOTS, self.walker:x(), function(n) return spot_free(self, n) end)

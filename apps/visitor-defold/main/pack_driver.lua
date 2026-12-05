@@ -30,6 +30,26 @@ local STYLE = "position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-
   "max-width:min(420px,calc(100vw - 40px));padding:12px 16px;border-radius:12px;" ..
   "background:rgba(58,7,7,.94);color:#fdebcf;font:15px/1.4 system-ui,sans-serif;" ..
   "box-shadow:0 8px 30px rgba(0,0,0,.35);text-align:center"
+-- A phone keeps the overlay inside the visible height and safe area, with 44 px buttons; a computer
+-- keeps the web's original pill exactly as it was (the owner's tablet/desktop rule).
+local STYLE_PHONE = "position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2147483647;" ..
+  "max-width:min(420px,calc(100vw - 24px));padding:12px 16px;border-radius:12px;" ..
+  "background:rgba(58,7,7,.94);color:#fdebcf;font:16px/1.4 system-ui,sans-serif;" ..
+  "box-shadow:0 8px 30px rgba(0,0,0,.35);text-align:center"
+local BUTTON = "font:inherit;padding:6px 14px;border-radius:8px;border:0;cursor:pointer"
+local BUTTON_PHONE = "font:inherit;min-height:44px;min-width:96px;padding:10px 18px;border-radius:8px;border:0;cursor:pointer"
+
+local function coarse()
+  -- A sideways phone is the 600-tall scene: headless Chromium can report a fine pointer even with a
+  -- touch context, so also take the shell's own phone shape.
+  return js("(function(){return (matchMedia('(pointer: coarse)').matches||(innerWidth>innerHeight&&innerHeight<600))?'1':''})()") == "1"
+end
+local function style()
+  return coarse() and STYLE_PHONE or STYLE
+end
+local function button_style()
+  return coarse() and BUTTON_PHONE or BUTTON
+end
 
 local function text(value)
   return string.format("%q", tostring(value or ""))
@@ -174,7 +194,7 @@ function M.ui_progress(name, received, total, label)
   overlay(
     "var d=document.getElementById('tm-pack');" ..
     "if(!d){d=document.createElement('div');d.id='tm-pack';d.setAttribute('role','status');" ..
-    "d.style.cssText=" .. text(STYLE) .. ";document.body.appendChild(d);}" ..
+    "d.style.cssText=" .. text(style()) .. ";document.body.appendChild(d);}" ..
     "d.textContent=" .. text(message) .. ";"
   )
 end
@@ -185,14 +205,14 @@ function M.ui_error(name, err)
   overlay(
     "var d=document.getElementById('tm-pack');" ..
     "if(!d){d=document.createElement('div');d.id='tm-pack';d.setAttribute('role','alert');" ..
-    "d.style.cssText=" .. text(STYLE) .. ";document.body.appendChild(d);}" ..
+    "d.style.cssText=" .. text(style()) .. ";document.body.appendChild(d);}" ..
     "d.textContent='';" ..
     "var p=document.createElement('div');p.textContent=" ..
       text(what .. " could not be loaded. " .. tostring(err or "")) .. ";d.appendChild(p);" ..
     "var row=document.createElement('div');row.style.cssText='margin-top:10px;display:flex;gap:10px;justify-content:center';" ..
-    "var r=document.createElement('button');r.textContent='Retry';r.style.cssText='font:inherit;padding:6px 14px;border-radius:8px;border:0;cursor:pointer';" ..
+    "var r=document.createElement('button');r.textContent='Retry';r.style.cssText=" .. text(button_style()) .. ";" ..
     "r.onclick=function(){" .. RETRY_FLAG .. "=" .. text(name) .. "};" ..
-    "var b=document.createElement('button');b.textContent='Back to the hall';b.style.cssText=r.style.cssText;" ..
+    "var b=document.createElement('button');b.textContent='Back to the hall';b.style.cssText=" .. text(button_style()) .. ";" ..
     "b.onclick=function(){" .. BACK_FLAG .. "=true};" ..
     "row.appendChild(r);row.appendChild(b);d.appendChild(row);"
   )

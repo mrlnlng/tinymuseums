@@ -90,9 +90,13 @@ local function sideways(W, H, safe_top, aspect, title_h, opts)
   local np = clamp(22, 0.072 * Mx.stage_w, 40)
   L.no_photos = { x = L.frame.x + L.frame.w + clamp(2, 0.008 * Mx.stage_w, 6) - np,
     y = L.frame.y + L.frame.h + clamp(8, 0.03 * Mx.stage_w, 20) - np, w = np, h = np }
-  -- .wt-column: the pillar at the left edge, standing on the floor.
+  -- .wt-column: the pillar at the left edge, standing on the floor. On the widest, shortest phones
+  -- (828x309) the stage takes all of the free width (left_w = 0), so the pillar lands on the Previous
+  -- arrow; the decoration goes rather than covering a control.
   local cw = 0.11 * W
-  L.column = { x = 0.03 * W, y = H - cw * 527 / 269, w = cw, h = cw * 527 / 269 }
+  if Mx.prev_x >= 0.03 * W + cw then
+    L.column = { x = 0.03 * W, y = H - cw * 527 / 269, w = cw, h = cw * 527 / 269 }
+  end
   return L
 end
 

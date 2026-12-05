@@ -289,11 +289,13 @@ local function sections(c, in_room, x0, cw)
     gui.set_color(c.mute_all_text, c.chat_muted and INK_SOFT or SCRIPT)
     gui.play_flipbook(c.mute_all, c.chat_muted and "field" or "outline")
     gui.set_color(c.mute_all, c.chat_muted and SURROUND or vmath.vector4(1))
+    -- A sideways phone gets the 44 px touch target; the computer keeps the web's 36 px pill.
+    local bh = c.S and c.S.mode == "phone_landscape" and 44 or 36
     row(function(top)
-      at(c, c.here, x0 + 2, top + 18)
-      place(c, c.mute_all, x0 + cw - 2 - mw, top, mw, 36)
-      at(c, c.mute_all_text, x0 + cw - 2 - mw / 2, top + 18)
-    end, 36 + 8)
+      at(c, c.here, x0 + 2, top + bh / 2)
+      place(c, c.mute_all, x0 + cw - 2 - mw, top, mw, bh)
+      at(c, c.mute_all_text, x0 + cw - 2 - mw / 2, top + bh / 2)
+    end, bh + 8)
   end
   function s.history()
     local history = ChatRules.shown(Here.room and History.read(Here.room, History.now()) or {}, c.chat_muted, c.muted)
@@ -361,11 +363,12 @@ local function sections(c, in_room, x0, cw)
       gui.set_color(p.button, muted and SURROUND or vmath.vector4(1))
       local bw = width(c, p.label, label) + 23
       c.people_pids[i] = person.pid
+      local bh = c.S and c.S.mode == "phone_landscape" and 44 or 36
       row(function(top)
-        at(c, p.name, x0 + 4, top + 18)
-        place(c, p.button, x0 + cw - bw, top, bw, 36)
-        at(c, p.label, x0 + cw - bw / 2, top + 18)
-      end, 36 + (i < #people and 2 or 0))
+        at(c, p.name, x0 + 4, top + bh / 2)
+        place(c, p.button, x0 + cw - bw, top, bw, bh)
+        at(c, p.label, x0 + cw - bw / 2, top + bh / 2)
+      end, bh + (i < #people and 2 or 0))
     end
     hide_from(c.people, #people + 1)
   end

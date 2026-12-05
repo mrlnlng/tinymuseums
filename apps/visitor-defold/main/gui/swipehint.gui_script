@@ -18,7 +18,10 @@ end
 -- The web's font: clamp(13px, calc(var(--screen-width) * 0.04), 17px), --screen-width being the
 -- phone mock's width (min(430, vw - 24, (vh - 24) * 9/16)), not the full stage on a computer.
 local function font_px(S)
-  local screen_w = math.min(430, S.css_w - 24, (S.css_h - 24) * 9 / 16)
+  -- Real visible CSS px: the hint is an overlay, not part of the 600-tall sideways scene, so its
+  -- 13 px minimum stays 13 CSS px instead of shrinking to ~9.
+  local w, h = S.visible_w or S.css_w, S.visible_h or S.css_h
+  local screen_w = math.min(430, w - 24, (h - 24) * 9 / 16)
   return math.max(13, math.min(17, screen_w * 0.04))
 end
 
@@ -46,7 +49,8 @@ local function layout(self, S, text)
   local w = math.max(8.1 * px + 2.4 * px + 6, tw + 2.4 * px + 6)
   local h = 6.275 * px + 6
   self.w, self.h = w, h
-  probe(("TM_HINT rect %.1f %.1f %.1f %.1f"):format(S.css_w / 2 - w / 2, S.css_h * TOP, w, h))
+  local sw, sh = S.visible_w or S.css_w, S.visible_h or S.css_h
+  probe(("TM_HINT rect %.1f %.1f %.1f %.1f"):format(sw / 2 - w / 2, sh * TOP, w, h))
   -- The card's local units are 3x CSS px; S.css/3 makes one of them a CSS px on screen at any window.
   gui.set_scale(self.card, vmath.vector3(S.css / 3, S.css / 3, 1))
   gui.set_size(self.card, vmath.vector3(w * 3, h * 3, 0))
@@ -89,12 +93,13 @@ function init(self)
   gui.set_inherit_alpha(self.label, true)
   gui.set_enabled(self.card, false)
   gui.set_render_order(0) -- under the minimap and the HUD, as the web's z-index 3 is
-  layout(self, Screen.live())
+  layout(self, Screen.ui_live())
 end
 
 function update(self, dt)
-  local S = Screen.live()
-  local sig = ("%.1f %.1f %s"):format(S.css_w, S.css_h, tostring(S.phone))
+  local S = Screen.ui_live()
+  local sw, sh = S.visible_w or S.css_w, S.visible_h or S.css_h
+  local sig = ("%.1f %.1f %s"):format(sw, sh, tostring(S.mode))
   if sig ~= self.sig then self.sig = sig; layout(self, S) end
   if not self.shown_for then return end
   self.shown_for = self.shown_for + dt
@@ -109,7 +114,7 @@ function update(self, dt)
   local pose = FirstVisit.hint_pose(self.shown_for, self.leaving_for)
   local top = (S.safe and S.safe.top) or 0
   -- CSS px in the stage: top 8%, centred, then the entrance's 8 px drop.
-  local cx, cy = S.css_w / 2, top + S.css_h * TOP + self.h / 2 + pose.dy
+  local cx, cy = sw / 2, top + sh * TOP + self.h / 2 + pose.dy
   gui.set_position(self.card, vmath.vector3(S.left + cx * S.css, S.top - cy * S.css, 0))
   local sway = pose.hand * 1.45 * self.px -- the hand sweeps -45%..45% of its width (2.9em)
   gui.set_position(self.hand, vmath.vector3(sway * 3, gui.get_position(self.hand).y, 0))

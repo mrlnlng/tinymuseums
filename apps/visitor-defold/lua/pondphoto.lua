@@ -109,22 +109,30 @@ function M.album(W, H, count, scroll)
   local cap = W > H and W * 0.723 or W
   local card_w = math.min(W - 32, 760, cap)
   local body_w = card_w - 32
-  local cols = math.max(1, math.floor((body_w + 18) / (180 + 18)))
+  -- A sideways phone is 309/283-390 px tall. Two 180 px columns made a 216 px polaroid, taller than the
+  -- album body, so the caption sat below the card and only a drag revealed it. Three columns fit one
+  -- whole polaroid (143-159 px) and its caption in the 153-191 px body at every phone height; tablets
+  -- and computers keep the web's 180 px minimum (two or more columns by width).
+  local short_landscape = W > H and H < 430
+  local cols = short_landscape and 3 or math.max(1, math.floor((body_w + 18) / (180 + 18)))
   local cell_w = (body_w - (cols - 1) * 18) / cols
   local pic_h = (cell_w - 16) * 3 / 4
   local cell_h = 8 + pic_h + 4 + 24
   local rows = math.ceil((count + 1) / cols)
-  local content_h = 20 + 12 + rows * cell_h + (rows - 1) * 18
+  -- The 66 px head and 12 px count gap leave the 283-390 px phone's body 9-10 px short of a full
+  -- polaroid. A 56 px head (the 44 px close ends at 55) and a 6 px gap make one whole row fit.
+  local head_h, top_gap = short_landscape and 56 or 66, short_landscape and 6 or 12
+  local content_h = 20 + top_gap + rows * cell_h + (rows - 1) * 18
   -- The "Take a photo" tile is 150 px tall; alone on its row it sets that row's height.
   if count % cols == 0 then content_h = content_h - cell_h + 150 end
   -- The card fits its content, up to the screen less 16 px a side, and stands in the middle.
-  local card_h = math.min(H - 32, 66 + 14 + content_h + 18)
+  local card_h = math.min(H - 32, head_h + 14 + content_h + 18)
   local card = { x = (W - card_w) / 2, y = (H - card_h) / 2, w = card_w, h = card_h }
-  local head = { x = card.x, y = card.y, w = card.w, h = 66 }
+  local head = { x = card.x, y = card.y, w = card.w, h = head_h }
   local body = { x = card.x + 16, y = head.y + head.h + 14, w = body_w }
   body.h = card.y + card.h - 18 - body.y
   local count_line = { x = body.x, y = body.y, w = body.w, h = 20 }
-  local top = body.y + 20 + 12 - (scroll or 0)
+  local top = body.y + 20 + top_gap - (scroll or 0)
   local cells = {}
   for i = 1, count + 1 do
     local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
@@ -150,9 +158,11 @@ end
 
 -- The polaroid (museum.css .pond-keepsake-photo): a 4:3 picture min(78vw, 560) wide on 12 px of paper, its
 -- caption below and the two buttons under it, all centred in the screen.
-function M.polaroid(W, H, button_h)
+function M.polaroid(W, H, button_h, compact)
   button_h = button_h or 44
-  local pw = math.min(0.78 * W, 560)
+  -- A sideways phone fits the paper by height (camera.gui_script's polaroid_view): 42% of the width
+  -- leaves the 63 px buttons their finger size. Computers and upright phones keep the web's 78%.
+  local pw = compact and math.min(0.42 * W, 340) or math.min(0.78 * W, 560)
   local ph = pw * 3 / 4
   local paper = { w = pw + 24, h = 12 + ph + 8 + 26 + 4 + 6 }
   local total = paper.h + 14 + button_h

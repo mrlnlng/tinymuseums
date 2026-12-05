@@ -514,7 +514,7 @@ local function layout(self)
   end
 
   if self.view == "camera" and self.shot then
-    local p = P.polaroid(W, H, self.phone and 63 or 44)
+    local p = P.polaroid(W, H, self.phone and 63 or 44, self.polaroid_compact)
     place(self, self.dim, { x = 0, y = 0, w = W, h = H })
     local pp = p.paper
     place(self, self.paper, pp)
@@ -630,7 +630,7 @@ end
 local function step_capture(self)
   self.capture_step = self.capture_step + 1
   if self.capture_step == 2 then
-    html5.run(("window.__tmCam.capture(%d)"):format(math.floor(P.polaroid(self.W, self.H, self.phone and 63 or 44).pic.w * 3)))
+    html5.run(("window.__tmCam.capture(%d)"):format(math.floor(P.polaroid(self.W, self.H, self.phone and 63 or 44, self.polaroid_compact).pic.w * 3)))
   elseif self.capture_step >= 3 then
     local got = html5.run("window.__tmCam.shot")
     if got == "" then return end
@@ -662,6 +662,17 @@ local function set_base(self, S)
   self.panel_view = Screen.panel_card_live(S)
   self.physical_view = Screen.boosted(S, 1 / (S.shrink or 1))
   self.phone = S.mode == "phone_landscape"
+  -- The polaroid is tall; on a sideways phone fit it to the visible height with the compact paper
+  -- (lua/pondphoto.lua M.polaroid), so its 63 px Keep/Retake pills stay ~44 real px at 283 px tall.
+  self.polaroid_view, self.polaroid_compact = self.panel_view, false
+  if self.phone and S.shrink and S.shrink > 0 then
+    local vw, vh = S.visible_w or S.css_w, S.visible_h or S.css_h
+    local pw = math.min(0.42 * vw, 340)
+    local total = 12 + pw * 3 / 4 + 8 + 26 + 4 + 6 + 14 + 63
+    local css = math.min(1, (vh - 24) / total)
+    local b = css / S.shrink
+    self.polaroid_view, self.polaroid_compact = Screen.boosted(S, b), true
+  end
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
 end
 local function use_view(self, S)
@@ -723,7 +734,7 @@ function update(self, dt)
   if sig ~= self.sig then set_base(self, S) end
   -- The polaroid is tall (it only fits at the panel boost); the album and the viewfinder are full-screen
   -- overlays whose 44 px buttons should stay finger-sized, so they follow the tap boost.
-  local want = self.shot ~= nil and self.panel_view or (self.view == "album" and self.physical_view or self.hud_view)
+  local want = self.shot ~= nil and self.polaroid_view or (self.view == "album" and self.physical_view or self.hud_view)
   if want ~= self.active_view then use_view(self, want) end
   local inbox = self.inbox
   self.inbox = {}

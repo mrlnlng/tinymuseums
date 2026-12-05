@@ -543,18 +543,25 @@ local function frame(p, m, c)
       p:box(c, hex(0x8a5a3b), 16, { border = 3, edge = hex(0x4a2e22) })
       local page = { x = c.x + inset, y = c.y + inset, w = c.w - 2 * inset, h = c.h - 2 * inset }
       p:box(page, hex(0xfff6e6), 12, { border = 3, edge = hex(0x4a2e22) })
-      p:image("fish", "bait-awning", { x = c.x + 6, y = c.y + 4, w = c.w - 12, h = 52 })
+      -- A 309/283 px phone leaves a 293/267 px card: the 52 px awning plus the title row took 146 px,
+      -- more than half the card, and left the body 74-100 px (less than a card). Flatten the awning and
+      -- put the title, close, tabs and stamp chip on the same rows so the body keeps 131-145 px.
+      local short = c.h < 340
+      local awning = short and 26 or 52
+      p:image("fish", "bait-awning", { x = c.x + 6, y = c.y + 4, w = c.w - 12, h = awning })
       local left, right = c.x + 22, c.x + c.w - 22
-      p:text("MARLOW’S BAIT SHOP", left, c.y + 78, 28, { font = "ui", color = hex(0x4a2c22) })
-      close = { x = right - 44, y = c.y + 14, w = 44, h = 44 }
+      local title_y = c.y + (short and 46 or 78)
+      p:text("MARLOW’S BAIT SHOP", left, title_y, short and 20 or 28, { font = "ui", color = hex(0x4a2c22) })
+      close = { x = right - 44, y = c.y + (short and 8 or 14), w = 44, h = 44 }
       p:box(close, hex(0xf7b8cf), 22, { border = 3, edge = hex(0x4a2e22) })
       cross(p, close.x + 22, close.y + 22, 16, hex(0x4a2e22))
       p:hit("close", close)
-      -- Bait / Tools tabs, 44 px, under the title.
+      -- Bait / Tools tabs, 44 px, under the title (same row as the stamp chip on a short card).
       local th, tw = 44, 106
+      local tab_y = c.y + (short and 62 or 98)
       for i, t in ipairs(M.SHOP_TABS) do
         local on = ((m.shop and m.shop.tab) or "bait") == t.id
-        local r = { x = left + (i - 1) * (tw + 8), y = c.y + 98, w = tw, h = th }
+        local r = { x = left + (i - 1) * (tw + 8), y = tab_y, w = tw, h = th }
         p:box(r, on and hex(0x4f8f8c) or hex(0xfff6e6), th / 2, { border = 2, edge = hex(0x4a2e22) })
         p:text(t.label, r.x + tw / 2, r.y + th / 2, 14, { font = "ui", pivot = "c", color = on and C.cream or hex(0x4a2c22) })
         p:hit("shop_tab", r, t.id)
@@ -563,7 +570,7 @@ local function frame(p, m, c)
       local label = M.int(stamps) .. " stamps"
       local chip_h = 44
       local chip_w = p:width(label, 15) + chip_h * 1.5 + 18
-      local chip = { x = right - chip_w, y = c.y + 98, w = chip_w, h = chip_h }
+      local chip = { x = right - chip_w, y = tab_y, w = chip_w, h = chip_h }
       p:box(chip, hex(0xfffaf0), chip_h / 2, { border = 2, edge = hex(0x4a2e22) })
       local sq = 20
       p:box({ x = chip.x + 10, y = chip.y + (chip_h - sq) / 2, w = sq, h = sq }, hex(0xf7b8cf), 3,
@@ -571,7 +578,7 @@ local function frame(p, m, c)
       p:text(label, chip.x + 10 + sq + 8, chip.y + chip_h / 2, 15, { color = hex(0x4a2c22) })
       -- The tagline scrolls with the body (below): keeping it fixed here leaves the phone's body
       -- only 50-74 px tall, too short to show a card's price line and Buy button together.
-      local top = c.y + 146
+      local top = c.y + (short and 106 or 146)
       local clip = { x = c.x + 16, y = top, w = c.w - 32, h = page.y + page.h - 14 - top }
       return clip, c.x + 24, top + 2, c.w - 48
     end
@@ -595,7 +602,10 @@ local function frame(p, m, c)
       p:text(t.label, x0 + 32, r.y + r.h / 2, 13, { font = "ui", color = on and C.cream or C.ink })
       p:hit("tab", r, t.kind)
     end
-    local top = c.y + 100
+    -- A 309/283 px phone's card is 272/246 px tall: the title row and the two 44 px tabs take 100 px,
+    -- leaving 162/136 px for the board. Four px is enough clear air under the tabs, so a short card
+    -- starts its body at 96 px (the tabs still end at 92).
+    local top = c.y + (c.h < 300 and 96 or 100)
     -- The 44 px close is the way out; the web's redundant "Keep exploring" footer would cost the body
     -- 54 px (a whole bounty row), so on a sideways phone the scroll area runs to the card's foot.
     local foot = c.y + c.h - 10
@@ -801,28 +811,62 @@ end
 function M.leaderboard(p, m, x, y, w, body)
   local L = m.board or {}
   local phone = m.phone
+  -- On a 283/309 px phone the clip is 136/162 px, and the two 44 px tab rows plus the pinned "You" box
+  -- left the records' rows a zero-height stencil. Tighten the gaps and put the You box at the end of
+  -- the scroll instead of pinning it, so the rows are visible and everything stays reachable.
+  local compact = phone and body.h < 200
   local bh = phone and 44 or 34
-  local bw = (w - 12) / 3
-  for i, b in ipairs(M.BOARDS) do
-    local on = L.board == b.id
-    local r = { x = x + (i - 1) * (bw + 6), y = y, w = bw, h = bh }
-    p:box(r, on and C.teal or C.tab_off, bh / 2, { border = 2, edge = on and C.line or C.tab_off_edge })
-    p:text(b.label, r.x + r.w / 2, r.y + bh / 2, 12, { font = "ui", pivot = "c", color = on and C.cream or C.ink })
-    p:hit("board", r, b.id)
+  if compact then
+    -- A 283/309 px card leaves a 136/162 px body: the board's three filter pills and the two period
+    -- pills in separate 44 px rows took 100 of it and left the rows a zero-height stencil. Both fit on
+    -- one 44 px row at this body width (544 px), so the rows get 50 px back while every target stays 44.
+    local bw = (w * 0.55 - 12) / 3
+    for i, b in ipairs(M.BOARDS) do
+      local on = L.board == b.id
+      local r = { x = x + (i - 1) * (bw + 6), y = y, w = bw, h = bh }
+      p:box(r, on and C.teal or C.tab_off, bh / 2, { border = 2, edge = on and C.line or C.tab_off_edge })
+      p:text(b.label, r.x + r.w / 2, r.y + bh / 2, 11, { font = "ui", pivot = "c", color = on and C.cream or C.ink })
+      p:hit("board", r, b.id)
+    end
+    local widths, total = {}, 0
+    for i, pe in ipairs(M.PERIODS) do
+      widths[i] = p:width(pe.label, 11, "ui") + 20
+      total = total + widths[i] + (i > 1 and 6 or 0)
+    end
+    local px = x + w - total
+    for i, pe in ipairs(M.PERIODS) do
+      local on = L.period == pe.id
+      local pw = widths[i]
+      local r = { x = px, y = y, w = pw, h = bh }
+      p:box(r, on and hex(0xfff3d6) or hex(0xf3e5d4), bh / 2, on and { border = 2, edge = C.line } or nil)
+      p:text(pe.label, r.x + pw / 2, r.y + bh / 2, 11, { font = "ui", pivot = "c", color = on and C.ink or hex(0x8a5a42) })
+      p:hit("period", r, pe.id)
+      px = px + pw + 6
+    end
+    y = y + bh + 6
+  else
+    local bw = (w - 12) / 3
+    for i, b in ipairs(M.BOARDS) do
+      local on = L.board == b.id
+      local r = { x = x + (i - 1) * (bw + 6), y = y, w = bw, h = bh }
+      p:box(r, on and C.teal or C.tab_off, bh / 2, { border = 2, edge = on and C.line or C.tab_off_edge })
+      p:text(b.label, r.x + r.w / 2, r.y + bh / 2, 12, { font = "ui", pivot = "c", color = on and C.cream or C.ink })
+      p:hit("board", r, b.id)
+    end
+    y = y + bh + 10
+    local px = x
+    local ph = phone and 44 or 36
+    for _, pe in ipairs(M.PERIODS) do
+      local on = L.period == pe.id
+      local pw = p:width(pe.label, 12, "ui") + 22
+      local r = { x = px, y = y, w = pw, h = ph }
+      p:box(r, on and hex(0xfff3d6) or hex(0xf3e5d4), ph / 2, on and { border = 2, edge = C.line } or nil)
+      p:text(pe.label, r.x + pw / 2, r.y + ph / 2, 12, { font = "ui", pivot = "c", color = on and C.ink or hex(0x8a5a42) })
+      p:hit("period", r, pe.id)
+      px = px + pw + 6
+    end
+    y = y + ph + 8
   end
-  y = y + bh + 10
-  local px = x
-  local ph = phone and 44 or 36
-  for _, pe in ipairs(M.PERIODS) do
-    local on = L.period == pe.id
-    local pw = p:width(pe.label, 12, "ui") + 22
-    local r = { x = px, y = y, w = pw, h = ph }
-    p:box(r, on and hex(0xfff3d6) or hex(0xf3e5d4), ph / 2, on and { border = 2, edge = C.line } or nil)
-    p:text(pe.label, r.x + pw / 2, r.y + ph / 2, 12, { font = "ui", pivot = "c", color = on and C.ink or hex(0x8a5a42) })
-    p:hit("period", r, pe.id)
-    px = px + pw + 6
-  end
-  y = y + ph + 8
   local reset = L.period == "all" and "Every catch since the pond opened" or ("Resets Monday · " .. M.countdown(M.next_monday(m.now) - m.now))
   if not phone then p:text(reset, x, y + 6.5, 10.5 * 1.15, { color = C.soft2 }); y = y + 21 end
 
@@ -833,7 +877,8 @@ function M.leaderboard(p, m, x, y, w, body)
   local guest_h = p:height(guest, 11.5, "body", w - 23) + 18
   -- .pond-room-board-you is margin-top 4 + a 2 px dashed rule + 10 px padding above the box, and the
   -- body keeps 6 px below it; the box therefore ends 6 px clear of the footer's dashed line (P2-14).
-  local pinned_h = phone and (data and data.me and 50 or (data and (guest_h + 8) or 0)) or (data and data.me and (88 + 15 * #above) or data and (guest_h + 20) or 0)
+  local pinned = not compact
+  local pinned_h = not pinned and 0 or phone and (data and data.me and 50 or (data and (guest_h + 8) or 0)) or (data and data.me and (88 + 15 * #above) or data and (guest_h + 20) or 0)
   local rows_clip = { x = body.x, y = y, w = body.w, h = math.max(0, body.y + body.h - pinned_h - y) }
   p:scroll(rows_clip)
   local content = 0
@@ -866,9 +911,9 @@ function M.leaderboard(p, m, x, y, w, body)
     if #rows > 0 then content = y - rows_clip.y + 6 end
   end
 
-  p:fixed()
+  if pinned then p:fixed() end
   if data then
-    y = rows_clip.y + rows_clip.h + 2
+    y = pinned and (rows_clip.y + rows_clip.h + 2) or (y + 2)
     -- .pond-room-board-you border-top: 2px dashed rgb(139 86 65 / 25%).
     local at = 0
     while at < w - 0.01 do
@@ -908,6 +953,7 @@ function M.leaderboard(p, m, x, y, w, body)
       p.meta.board_signin = { x = x, y = y, w = w, h = guest_h }
     end
   end
+  if not pinned then content = y - rows_clip.y + 6 end
   return content, rows_clip
 end
 
@@ -1290,17 +1336,30 @@ function M.rules(p, m)
     local x, y = (W - w) / 2, 8
     local h = H - 16
     p:box({ x = x, y = y, w = w, h = h }, hex(0xf7ead1), 18, { border = 3, edge = hex(0x6b4530), shadow = hex(0x2b1a0f, 0.3), dy = 4 })
-    p:text(M.SIGN_NAME, x + 20, y + 22, 12, { font = "title", color = hex(0x8a2048) })
-    p:text("Pond rules", x + 20, y + 46, 25, { font = "ui", color = hex(0x6b4530) })
-    local ry = y + 70
+    -- A 309/283 px phone leaves a 293/267 px card; the 25 px title and 37 px rule steps then ran the
+    -- fourth rule and the special line under the 44 px buttons. Tighten the type and the step on short
+    -- cards (the panel is physical CSS px here), keeping every line and 44 px control inside.
+    local short = h < 360
+    p:text(M.SIGN_NAME, x + 20, y + (short and 14 or 22), short and 11 or 12, { font = "title", color = hex(0x8a2048) })
+    p:text("Pond rules", x + 20, y + (short and 34 or 46), short and 21 or 25, { font = "ui", color = hex(0x6b4530) })
+    local ry = y + (short and 50 or 70)
+    local step = short and math.min(37, math.max(24, (h - 172) / #M.RULES)) or 37
+    local num = short and 22 or 24
     for i, rule in ipairs(M.RULES) do
-      p:box({ x = x + 20, y = ry, w = 24, h = 24 }, hex(0xf3bec8), 12, { border = 1, edge = hex(0x4b271b) })
-      p:text(tostring(i), x + 32, ry + 12, 12, { font = "ui", pivot = "c", color = hex(0x4b271b) })
-      p:text(table.concat(rule, " "), x + 54, ry - 3, 14, { pivot = "nw", wrap = w - 78, color = hex(0x3f2c1e) })
-      ry = ry + 37
+      p:box({ x = x + 20, y = ry + (short and 1 or 0), w = num, h = num }, hex(0xf3bec8), num / 2, { border = 1, edge = hex(0x4b271b) })
+      p:text(tostring(i), x + 20 + num / 2, ry + num / 2, short and 11 or 12, { font = "ui", pivot = "c", color = hex(0x4b271b) })
+      p:text(table.concat(rule, " "), x + 54, ry - 3, short and 12 or 14, { pivot = "nw", wrap = w - 78, color = hex(0x3f2c1e) })
+      ry = ry + step
     end
-    p:text("Catch today’s special fish to win a prize!", x + w / 2, ry + 4, 13, { font = "ui", pivot = "c", color = hex(0x72202c) })
-    local by = y + h - 112
+    -- Today's special fish with its grade, where the tall card only had the invitation (P2 pond special).
+    local special = m.special
+    local line = "Catch today’s special fish to win a prize!"
+    if special then
+      local c = M.catch(special.species, special.variant)
+      line = ("Today: %s · %s %s"):format(c.name, M.grade_label(special.variant), M.family(special.species).label:lower())
+    end
+    p:text(line, x + w / 2, ry + (short and 4 or 4), 13, { font = "ui", pivot = "c", color = hex(0x72202c) })
+    local by = y + h - (short and 100 or 112)
     local bw = (w - 60) / 3
     button(p, "journal", "Fish journal", { x = x + 18, y = by, w = bw, h = 44 }, hex(0xfff3e9), hex(0x3f2c1e), hex(0x3f2c1e), { px = 13 })
     button(p, "start", "Start fishing", { x = x + 30 + bw, y = by, w = bw, h = 44 }, hex(0xf7b7cf), hex(0x4b221e), hex(0x4b221e), { px = 13 })

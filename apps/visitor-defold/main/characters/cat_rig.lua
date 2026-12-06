@@ -26,9 +26,19 @@ return {
     { node = "costume_gold-cape_cape__under_top", costume = "gold-cape", part = "cape", hides = "cat_ribbon", order = 3.404, under_of = "costume_gold-cape_cape" },
     { node = "costume_tutu__skirt__under_top", costume = "tutu", part = "skirt", hides = "cat_ribbon", order = 3.4059999999999997, under_of = "costume_tutu__skirt" },
     { node = "costume_tutu__top__under_top", costume = "tutu", part = "top", hides = "cat_ribbon", order = 3.405, under_of = "costume_tutu__top" },
+    { node = "shirt_yellow_body", costume = "shirt-yellow", part = "body", hides = "cat_ribbon", order = 3.5 },
+    { node = "shirt_yellow_sleeve_a", costume = "shirt-yellow", part = "sleeve_L", hides = "", order = 4.5 },
+    { node = "shirt_yellow_sleeve_b", costume = "shirt-yellow", part = "sleeve_R", hides = "", order = 4.4 },
+    { node = "scarf_purple", costume = "scarf-purple", part = "scarf", hides = "cat_ribbon", order = 4.8 },
+    { node = "bow_purple", costume = "bow-purple", part = "bow", hides = "", order = 18 },
   },
   pins = {
 
+    { name = "shirt_yellow_body", image = "shirt_yellow_body", bone = "chest", x = 0.08629999991059298, y = 0.09259998831748956, z = 0, knot = { 0.08629999991059298, 0.09259998831748956, 0 }, chain = { "chest", "hips", "root" }, q = { 0, 0, 0, 1 }, w = 0.957, h = 0.661, order = 3.5, rigid = true },
+    { name = "shirt_yellow_sleeve_a", image = "shirt_yellow_sleeve_a", bone = "arm_L", x = 0.020491969318523047, y = 0.008216195766972911, z = -0.014255288548298144, knot = { 0.020491969318523047, 0.008216195766972911, -0.014255288548298144 }, chain = { "arm_L", "chest", "hips", "root" }, q = { 0.9104525446891785, -0.2855323255062103, -0.28553229570388794, 0.08954742550849915 }, w = 0.2909999673651361, h = 0.28699997710377334, order = 4.5, rigid = true },
+    { name = "shirt_yellow_sleeve_b", image = "shirt_yellow_sleeve_b", bone = "arm_R", x = -0.007884002552484337, y = 0.029980017095553646, z = -0.010512003579184484, knot = { -0.007884002552484337, 0.029980017095553646, -0.010512003579184484 }, chain = { "arm_R", "chest", "hips", "root" }, q = { 0.7999999523162842, 0.40000006556510925, 0.40000006556510925, 0.20000004768371582 }, w = 0.24899999240111884, h = 0.29499997749328316, order = 4.4, rigid = true },
+    { name = "scarf_purple", image = "scarf_purple", bone = "chest", x = 0.05059999991059305, y = 0.1552999883174896, z = 0, knot = { 0.05059999991059305, 0.1552999883174896, 0 }, chain = { "chest", "hips", "root" }, q = { 0, 0, 0, 1 }, w = 0.217, h = 0.312, order = 4.8, rigid = true },
+    { name = "bow_purple", image = "bow_purple", bone = "head", x = -0.16400000187754632, y = 0.7411000002384186, z = 0, knot = { -0.16400000187754632, 0.7411000002384186, 0 }, chain = { "head", "chest", "hips", "root" }, q = { 0, 0, 0, 1 }, w = 0.459, h = 0.503, order = 18, rigid = true },
   },
 
   feet = {

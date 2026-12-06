@@ -15,7 +15,7 @@ export interface Outfit {
 
 /** Pieces worn over the dress rather than in place of it. */
 export function isTopPiece(id: string | null): boolean {
-  return id !== null && id.startsWith('cardigan-')
+  return id !== null && (id.startsWith('cardigan-') || id.startsWith('shirt-'))
 }
 
 /** Outerwear of its own: it takes a top off, and a top takes it off, instead of stacking. */

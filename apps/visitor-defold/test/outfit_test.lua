@@ -61,6 +61,11 @@ test("outfit: version two outfits move a worn cardigan onto the top layer over n
   eq(O.upgrade(4, O.empty()), nil)
 end)
 
+test("outfit: a shirt is a top layer like a cardigan, a scarf is not", function()
+  ok(O.is_top("shirt-yellow")); ok(O.is_top("cardigan-red"))
+  ok(not O.is_top("scarf-purple")); ok(not O.is_top("bow-purple")); ok(not O.is_top(nil))
+end)
+
 test("outfit: what the rig wears", function()
   local c, dress, bow, top = O.worn({ character = { v = "otter", at = 4 }, costume = { v = "blue-floral", at = 6 }, bow = { v = N, at = 0 }, top = { v = "cardigan-red", at = 7 } })
   eq(c, "otter"); eq(dress, "blue-floral"); eq(bow, nil); eq(top, "cardigan-red")

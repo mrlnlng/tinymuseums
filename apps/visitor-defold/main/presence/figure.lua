@@ -28,7 +28,7 @@ function M.new(kind, ids, facing)
     for i, name in ipairs(pin.chain) do chain[i] = model.get_go(f.model, name) end
     f.pins[#f.pins + 1] = { name = pin.name, id = id, url = url, bone = model.get_go(f.model, pin.bone), chain = chain,
       q = vmath.quat(pin.q[1], pin.q[2], pin.q[3], pin.q[4]), at = vmath.vector3(pin.x, pin.y, pin.z), order = pin.order,
-      knot = vmath.vector3(pin.knot[1], pin.knot[2], pin.knot[3]) }
+      knot = vmath.vector3(pin.knot[1], pin.knot[2], pin.knot[3]), rigid = pin.rigid }
   end
   return f
 end
@@ -72,7 +72,7 @@ function M.pose(f, dt, v, b, z, hop)
   for _, p in ipairs(f.pins) do
     local chain = {}
     for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end
-    local turn = Rig.bow(f.bow, dt, Rig.plane_angle(chain), r.speed, sx < 0 and -1 or 1, 1 - w, not p.hidden)
+    local turn = p.rigid and 0 or Rig.bow(f.bow, dt, Rig.plane_angle(chain), r.speed, sx < 0 and -1 or 1, 1 - w, not p.hidden)
     local c, s = math.cos(turn), math.sin(turn)
     local dx, dy = p.at.x - p.knot.x, p.at.y - p.knot.y
     local at = go.get_world_transform(p.bone) * vmath.vector4(p.knot.x + c * dx - s * dy, p.knot.y + s * dx + c * dy, p.at.z, 1)

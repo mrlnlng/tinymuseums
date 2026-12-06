@@ -4,6 +4,7 @@
 // and .mirror-view-* at 3x. Writes assets/atelier/*.png and main/atelier/atelier.atlas.
 // Run from anywhere: node apps/visitor-defold/tools/export-atelier.mjs
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -230,3 +231,7 @@ writeFileSync(join(app, 'main/atelier/loading.atlas'),
   loadingNames.filter((n) => !n.startsWith('stitch-')).map((n) => `images {\n  image: "/assets/atelier/loading/${n}.png"\n}\n`).join('') +
   `animations {\n  id: "stitches"\n${Array.from({ length: 13 }, (_, i) => `  images {\n    image: "/assets/atelier/loading/stitch-${i}.png"\n  }\n`).join('')}  playback: PLAYBACK_LOOP_FORWARD\n  fps: 9\n}\n`)
 console.log(`wrote the loading curtain's ${loadingNames.length} images and main/atelier/loading.atlas`)
+
+// The owner's closet pieces (assets/closet) are added to the rigs and the atelier atlas by
+// tools/export-closet-pieces.mjs, which needs the rig exports above; run it after them.
+if (!process.env.NO_CLOSET_PIECES) execFileSync(process.execPath, [join(app, 'tools/export-closet-pieces.mjs')], { stdio: 'inherit' })

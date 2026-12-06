@@ -241,6 +241,15 @@ images {
 images {
   image: "/assets/atelier/stamp.png"
 }
+images {
+  image: "/assets/atelier/hanger-shirt-yellow.png"
+}
+images {
+  image: "/assets/atelier/hanger-scarf-purple.png"
+}
+images {
+  image: "/assets/atelier/head-bow-purple.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

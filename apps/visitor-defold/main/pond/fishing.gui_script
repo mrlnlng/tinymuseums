@@ -8,6 +8,7 @@
 local G = require "lua.pondgame"
 local V = require "lua.pondview"
 local P = require "lua.pondthumb"
+local Castbar = require "lua.castbar"
 local T = require "lua.pondtables"
 local R = require "lua.pondrisk"
 local PondNet = require "main.pond.pondnet"
@@ -1750,6 +1751,16 @@ local function layout_controls2(self)
     end
   end
 
+  -- The page owns the cast button on a sideways phone: hide the in-scene one (and its ring gauge) so
+  -- there is exactly one button, and drop its hit box so a touch where it used to be cannot target it.
+  if self.dom_cast then
+    hide(self.gauge_pivots); hide(self.gauge_arcs)
+    show(self.gauge_knob_edge, false); show(self.gauge_knob, false)
+    hide({ self.d_button_shadow, self.d_button_edge, self.d_button, self.d_button_icon,
+      self.d_button_label, self.d_button_sub })
+    self.boxes.action = nil
+  end
+
   if Session.hooks then
     local key = ("%s %s %s"):format(s.phase, tostring(net), tostring(self.touch))
     if key ~= self.thumb_key then
@@ -3283,6 +3294,76 @@ local function release_press(self)
   release_charge(self)
 end
 
+-- The DOM cast button (web/engine_template.html #tm-cast, lua/castbar.lua). One html5.run per frame on a
+-- sideways phone writes the draw state and reads the page's press/release queue; exactly the handlers
+-- above run, so charging and the release-in-gold timing are the in-scene button's. Off a sideways phone
+-- nothing is called at all, so tablets, computers and upright phones stay pixel-identical.
+local function cast_draw_state(self)
+  local s = self.s
+  local row = T.BAIT_BY_ID[self.bait]
+  return Castbar.action({
+    phase = s.phase, power = s.power, reel = s.reel, easy = self.easy, holding = self.holding,
+    unavailable = self.unavailable, reveal = self.reveal, net = net_mode(self), cooling = cooling(self),
+    net_busy = s.phase ~= "idle", must_buy = must_buy(self), buy_cost = row and row.cost,
+    nibble = s.nibble_active, picker_open = self.picker_open,
+    found = self.found and self.found[1] and true or false,
+  })
+end
+
+local function publish_dom_cast(self)
+  if not (html5 and self.base and self.base.sideways) then
+    if self.cast_published then
+      pcall(html5.run, Castbar.close_script())
+      self.cast_published, self.dom_cast = false, false
+      if Session.hooks then probe("TM_FISH dom off") end
+    end
+    self.dom_cast_poll = 0
+    return
+  end
+  -- When the page says it is not showing the button (the bar is too narrow), poll instead of paying a
+  -- call every frame. The page keeps the last state, so showing it again needs no extra write.
+  if (self.dom_cast_poll or 0) > 0 then self.dom_cast_poll = self.dom_cast_poll - 1; return end
+  local ok, reply = pcall(html5.run, Castbar.script(cast_draw_state(self), P.RING))
+  if not ok then return end
+  local on, down_seq, up_seq, down, up = Castbar.parse_reply(reply)
+  self.cast_published = true
+  local was = self.dom_cast
+  if not on then
+    self.dom_cast = false
+    -- Give a just-opened view a short grace of fast polls (the page may still be deciding), then back
+    -- off so a sideways phone whose bar is too narrow is not paying a call every frame.
+    self.dom_cast_off = (self.dom_cast_off or 0) + 1
+    self.dom_cast_poll = self.dom_cast_off < 24 and 1 or 10
+    if was and Session.hooks then probe("TM_FISH dom off") end
+    return
+  end
+  self.dom_cast_off = 0
+  self.dom_cast = true
+  if not was and Session.hooks then probe("TM_FISH dom on") end
+  local down_new = down_seq ~= (self.dom_cast_down_seq or 0)
+  local up_new = up_seq ~= (self.dom_cast_up_seq or 0)
+  if down_new then self.dom_cast_down_seq = down_seq end
+  if up_new then self.dom_cast_up_seq = up_seq end
+  -- A down/up pair from the page is an explicit hold: unlike a touchscreen tap-to-start press (which
+  -- leaves tap_cast set), a release after TAP_CAST_SECONDS must be the cast the hint promises.
+  local held = down > 0 and up > 0 and (up - down) >= G.TAP_CAST_SECONDS * 1000
+  local function dom_down()
+    press(self)
+    if held and self.s.phase == "charging" then self.tap_cast = false end
+  end
+  local function dom_up()
+    if not self.open then return end
+    if held and self.s.phase == "charging" then self.tap_cast = false end
+    release_press(self)
+  end
+  if down_new and up_new then
+    -- Both events landed between frames. Preserve their real order: an up stamped before this down
+    -- ends the previous press; an up stamped after it belongs to this one.
+    if up >= down then dom_down(); dom_up() else dom_up(); dom_down() end
+  elseif down_new then dom_down()
+  elseif up_new then dom_up() end
+end
+
 local function dismiss_reveal(self)
   if not self.reveal then return end
   self.kept[#self.kept + 1] = { species = self.reveal.species, variant = self.reveal.variant }
@@ -3343,6 +3424,13 @@ end
 local function set_open(self, on)
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
   self.open = on
+  -- The page's big cast button lives only while this view is up. Hiding it here also covers closing
+  -- before the first frame of the next visit had a chance to publish a state.
+  if not on and html5 and self.cast_published then
+    pcall(html5.run, Castbar.close_script())
+    self.cast_published, self.dom_cast, self.dom_cast_poll, self.dom_cast_off = false, false, 0, 0
+  end
+  if on then self.dom_cast, self.dom_cast_down_seq, self.dom_cast_up_seq, self.dom_cast_poll, self.dom_cast_off = false, 0, 0, 0, 0 end
   msg.post(HUD, "cover", { on = on })
   if not on then return end
   for _, n in ipairs({ self.backdrop, self.scene, self.right, self.grass, self.bridge, self.sign, self.score, self.score_count,
@@ -3478,6 +3566,8 @@ end
 function final(self)
   Cursor.release(OWNER)
   Cursor.stops(OWNER, nil, nil)
+  if html5 and self.cast_published then pcall(html5.run, Castbar.close_script()) end
+  self.cast_published, self.dom_cast = false, false
   if self.open then msg.post(HUD, "cover", { on = false }) end
 end
 
@@ -3518,6 +3608,7 @@ function init(self)
   self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   self.bait, self.tool, self.net_started = "worm", "rod", 0
+  self.dom_cast, self.dom_cast_down_seq, self.dom_cast_up_seq, self.dom_cast_poll, self.dom_cast_off, self.cast_published = false, 0, 0, 0, 0, false
   self.s = G.new("worm")
   self.close_view = function() close(self) end
   -- FishingView spotUnavailable: drop any reply in flight, and the next press goes back to the bank.
@@ -3599,6 +3690,9 @@ function update(self, dt)
     self.touch = touch_screen(self)
     layout_world(self)
   end
+  -- Read the page's press/release queue before the clock advances, then publish this frame's draw state
+  -- in the same one html5.run. A held DOM press is an explicit hold, so it casts on release.
+  publish_dom_cast(self)
   -- Losing the net (a sign-out, a stale state) puts the rod back in the paw.
   if self.tool == "net" and not owns_net(self) then self.tool = "rod" end
   local s = self.s

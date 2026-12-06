@@ -299,6 +299,23 @@
 		pointer-events: none;
 	}
 
+	/* --- the big cast button (right bar, fishing view) ---------------------------------- */
+	/* Two times the in-scene ring's on-screen size, centred in the bar's usable width and low enough for
+	   the thumb. It is a canvas so the ring, disc, words and marker stay sharp at 3x; the page draws the
+	   state lua/castbar.lua publishes and records the press/release queue it reads back. */
+	#tm-cast {
+		position: fixed;
+		display: none;
+		box-sizing: border-box;
+		pointer-events: auto;
+		touch-action: none;
+		z-index: 2;
+		-webkit-tap-highlight-color: transparent;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+	#tm-cast.tm-on { display: block; }
+
 	{{{DEFOLD_CUSTOM_CSS_INLINE}}}
 	</style>
 </head>
@@ -359,6 +376,7 @@
 			<div id="tm-joy-knob"></div>
 			<span id="tm-joy-label">Move</span>
 		</div>
+		<canvas id="tm-cast" role="button" aria-label="Cast" width="216" height="216"></canvas>
 	</div>
 	<!-- -->
 	<script>
@@ -718,8 +736,9 @@
 			var base = document.getElementById('tm-joy-base');
 			var knob = document.getElementById('tm-joy-knob');
 			var zone = document.getElementById('tm-joy-zone');
+			var cast = document.getElementById('tm-cast');
 			var app = document.getElementById('app-container');
-			if (!card || !base || !knob || !zone || !app) return;
+			if (!card || !base || !knob || !zone || !cast || !app) return;
 
 			// The same phone bucket the stage uses (web/engine_template.html stage(), lua/screen_scale.lua):
 			// a coarse pointer held sideways with less than 600 CSS px of height. Tablets (1024x768,
@@ -733,6 +752,18 @@
 			window.__tmButtons = [];
 			// The viewer fills the page (stage() above); the viewer's GUI script sets this.
 			window.__tmViewerFull = false;
+			// The cast button's one-frame exchange: lua/castbar.lua writes __tmCast and reads this queue
+			// in the same html5.run. seq makes a down/up pair consumable exactly once, even when both land
+			// between two frames; upAt is recorded even when the finger lifts off the button.
+			window.__tmCastOpen = false;
+			window.__tmCastOn = false;
+			window.__tmCast = null;
+			window.__tmCastRing = 108;
+			window.__tmCastInput = { downSeq: 0, upSeq: 0, downAt: 0, upAt: 0 };
+			var castOn = false;
+			var castCss = 0;
+			var castUnit = 1;
+			var castPointer = null;
 			var pointerId = null;
 			var joyOn = false;
 			var geo = { cx: 0, cy: 0, base: 96, knob: 44, travel: 1 };
@@ -786,6 +817,208 @@
 				if (window.__tmWalkable !== true) return false;
 				var at = +window.__tmWalkableAt || 0;
 				return performance.now() - at < 700;
+			}
+
+			// --- the big cast button (fishing view) --------------------------------------------------
+			// Lua publishes the whole picture (label, sub-label, colours, ring segments with alpha, marker
+			// angle, pressed/disabled) and reads the press/release queue in the same call. The page only
+			// paints and records: no game state lives here.
+			function castQueue() {
+				var q = window.__tmCastInput;
+				if (!q) { q = { downSeq: 0, upSeq: 0, downAt: 0, upAt: 0 }; window.__tmCastInput = q; }
+				return q;
+			}
+			function castCancel() {
+				if (castPointer === null) return;
+				var q = castQueue();
+				q.upSeq = (q.upSeq | 0) + 1;
+				q.upAt = performance.now();
+				try { cast.releasePointerCapture(castPointer); } catch (e) {}
+				castPointer = null;
+			}
+			function castDown(e) {
+				if (!castOn || castPointer !== null) return;
+				if (e.pointerType === 'mouse' && e.button !== 0) return;
+				castPointer = e.pointerId;
+				try { cast.setPointerCapture(castPointer); } catch (err) {}
+				var q = castQueue();
+				// Do not clear upAt: if an earlier up was not consumed yet, its timestamp must stay
+				// before this down so lua can end that press before starting this one.
+				q.downSeq = (q.downSeq | 0) + 1;
+				q.downAt = performance.now();
+				e.preventDefault();
+				e.stopPropagation();
+			}
+			function castUp(e) {
+				if (castPointer === null || e.pointerId !== castPointer) return;
+				var q = castQueue();
+				q.upSeq = (q.upSeq | 0) + 1;
+				q.upAt = performance.now();
+				try { cast.releasePointerCapture(castPointer); } catch (err) {}
+				castPointer = null;
+			}
+			cast.addEventListener('pointerdown', castDown);
+			// Capture phase on the window: a finger that slides or lifts outside the canvas still ends
+			// the same press, exactly as the in-scene button's release does.
+			window.addEventListener('pointerup', castUp, true);
+			window.addEventListener('pointercancel', castUp, true);
+
+			function castColour(n, a) {
+				n = n | 0;
+				return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+			}
+			function castCircle(ctx, x, y, r, fill) {
+				ctx.beginPath(); ctx.arc(x, y, Math.max(0.01, r), 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
+			}
+			// The rod and net silhouettes from the in-scene atlas, small enough (about 22 CSS px) that a
+			// clean vector reads the same at 3x without shipping the atlas page to the DOM.
+			function castIcon(ctx, kind, cx, cy, s, colour, alpha) {
+				ctx.save();
+				ctx.strokeStyle = castColour(colour, alpha);
+				ctx.fillStyle = castColour(colour, alpha);
+				ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+				if (kind === 'fish-net') {
+					ctx.lineWidth = 0.10 * s;
+					ctx.beginPath(); ctx.moveTo(cx - 0.42 * s, cy + 0.40 * s); ctx.lineTo(cx + 0.08 * s, cy + 0.01 * s); ctx.stroke();
+					ctx.lineWidth = 0.07 * s;
+					ctx.beginPath(); ctx.ellipse(cx + 0.20 * s, cy - 0.13 * s, 0.25 * s, 0.20 * s, -0.32, 0, Math.PI * 2); ctx.stroke();
+					ctx.lineWidth = 0.035 * s;
+					ctx.beginPath();
+					ctx.moveTo(cx + 0.03 * s, cy - 0.10 * s); ctx.lineTo(cx + 0.35 * s, cy - 0.18 * s);
+					ctx.moveTo(cx + 0.10 * s, cy - 0.26 * s); ctx.lineTo(cx + 0.27 * s, cy + 0.03 * s);
+					ctx.stroke();
+				} else {
+					ctx.lineWidth = 0.14 * s;
+					ctx.beginPath(); ctx.moveTo(cx - 0.34 * s, cy + 0.34 * s); ctx.lineTo(cx + 0.34 * s, cy - 0.34 * s); ctx.stroke();
+					ctx.lineWidth = 0.05 * s;
+					ctx.beginPath(); ctx.moveTo(cx + 0.31 * s, cy - 0.31 * s); ctx.lineTo(cx + 0.35 * s, cy + 0.31 * s); ctx.stroke();
+					ctx.lineWidth = 0.05 * s;
+					ctx.beginPath(); ctx.arc(cx - 0.21 * s, cy + 0.21 * s, 0.075 * s, 0, Math.PI * 2); ctx.stroke();
+				}
+				ctx.restore();
+			}
+			function drawCast(st) {
+				if (!st || !castCss) return;
+				if (st.label) cast.setAttribute('aria-label', st.label + (st.sub ? ' ' + st.sub : ''));
+				var ctx = cast.getContext('2d');
+				if (!ctx) return;
+				var backing = cast.width;
+				var S = castCss, u = castUnit, cx = S / 2, cy = S / 2;
+				ctx.setTransform(1, 0, 0, 1, 0, 0);
+				ctx.clearRect(0, 0, backing, backing);
+				ctx.setTransform(backing / S, 0, 0, backing / S, 0, 0);
+
+				// The ring: one annulus, cut into the track and the gauge's exact intervals. 0.25 is the
+				// 3 o'clock start of a Defold pie, which is also canvas's zero angle (y down); 1.0 is top.
+				var rMid = 49 * u, line = 9 * u;
+				ctx.lineCap = 'butt';
+				ctx.lineWidth = line;
+				var segs = st.segments || [];
+				for (var i = 0; i < segs.length; i++) {
+					var seg = segs[i];
+					var a = (seg[0] - 0.25) * Math.PI * 2;
+					var b = (seg[1] - 0.25) * Math.PI * 2;
+					ctx.beginPath();
+					ctx.arc(cx, cy, rMid, a, b, false);
+					ctx.strokeStyle = castColour(seg[2], seg[3]);
+					ctx.stroke();
+				}
+				// The marker dot where the charge/tension is (the same P.arc_point the GUI uses: 0 = top).
+				if (st.marker >= 0) {
+					var ma = -Math.PI / 2 + st.marker * Math.PI * 2;
+					var mx = cx + Math.cos(ma) * rMid, my = cy + Math.sin(ma) * rMid;
+					castCircle(ctx, mx, my, 7 * u, castColour(0x4a1622, 1));
+					castCircle(ctx, mx, my, 4.5 * u, castColour(0xfff8ee, 1));
+				}
+
+				// The disc: shadow (berry-low), edge, face, with the pressed 3 px drop of the GUI.
+				var dy = st.pressed ? 3 * u : 0;
+				var drop = st.pressed ? 1 * u : 4 * u;
+				var aDisc = +st.alpha || 0;
+				castCircle(ctx, cx, cy + drop, 42 * u, castColour(st.low, 0.9 * aDisc));
+				castCircle(ctx, cx, cy + dy, 42 * u, castColour(st.edge, aDisc));
+				castCircle(ctx, cx, cy + dy + 3 * u, 39 * u, castColour(st.face, aDisc));
+
+				var hasIcon = !!st.icon;
+				var hasSub = !!st.sub;
+				var stack = (hasIcon ? 26 : 0) * u + 16 * u + (hasSub ? 13 : 0) * u;
+				var y = cy + dy - stack / 2;
+				if (hasIcon) { castIcon(ctx, st.icon, cx, y + 12 * u, 24 * u, st.ink, aDisc); y += 26 * u; }
+				var family = 'Sniglet, Inspiratiq, ui-rounded, system-ui, sans-serif';
+				ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+				ctx.fillStyle = castColour(st.ink, aDisc);
+				var lpx = (st.label && st.label.length > 5 ? 13 : 16) * u;
+				ctx.font = '600 ' + lpx + 'px ' + family;
+				ctx.fillText(st.label || '', cx, y + 8 * u);
+				if (hasSub) {
+					ctx.fillStyle = castColour(st.ink, 0.9 * aDisc);
+					ctx.font = '400 ' + 11 * u + 'px ' + family;
+					ctx.fillText(st.sub, cx, y + 23.5 * u);
+				}
+			}
+			// Called by lua/castbar.lua inside the one html5.run of the frame; render() also calls it on
+			// a resize or after the page becomes visible, so the button never shows a stale picture.
+			window.__tmCastDraw = function () {
+				var st = window.__tmCast;
+				// First state of a visit: let the page's own render decide eligibility now instead of at
+				// the next 120 ms poll, so the in-scene button is hidden on lua's next frame.
+				if (window.__tmCastOpen && !castOn) queueRender();
+				if (castOn && st) {
+					if (st.hidden) castCancel();
+					cast.classList.toggle('tm-on', !st.hidden);
+				}
+				drawCast(st);
+			};
+			window.__tmCastHide = function () {
+				castCancel();
+				castOn = false;
+				cast.classList.remove('tm-on');
+			};
+			if (document.fonts && document.fonts.load) {
+				document.fonts.load('16px Sniglet').then(function () { if (castOn) drawCast(window.__tmCast); })
+					.catch(function () {});
+			}
+			// 2x the in-scene ring (P.RING design px, drawn at the shell's shrink in real CSS px).
+			function castSize() {
+				var shrink = (window.__tmScreen && window.__tmScreen.shrink) || 1;
+				var ring = +window.__tmCastRing || 108;
+				return 2 * ring * shrink;
+			}
+			function renderCast(vp, r, safe, rightBar) {
+				var size = castSize();
+				var st = window.__tmCast;
+				var usableH = vp.h - safe.top - safe.bottom;
+				if (window.__tmCastOpen !== true || window.__tmViewerFull || !(rightBar >= size + 16) || !(usableH >= size + 16)) {
+					castCancel();
+					castOn = false;
+					window.__tmCastOn = false;
+					cast.classList.remove('tm-on');
+					return;
+				}
+				var half = size / 2;
+				var minCx = r.right + 8 + half, maxCx = vp.w - safe.right - 8 - half;
+				var cx = r.right + rightBar / 2;
+				if (minCx <= maxCx) cx = Math.max(minCx, Math.min(maxCx, cx));
+				var minCy = safe.top + 8 + half, maxCy = vp.h - safe.bottom - 8 - half;
+				// Lower-middle, thumb reach: the mock's centre is about 71% down the page.
+				var cy = Math.max(minCy, Math.min(maxCy, vp.h * 0.71));
+				var dpr = window.devicePixelRatio || 1;
+				var px = Math.max(1, Math.round(size * dpr));
+				if (cast.width !== px) { cast.width = px; cast.height = px; }
+				cast.style.width = (px / dpr) + 'px';
+				cast.style.height = (px / dpr) + 'px';
+				cast.style.left = (cx - half) + 'px';
+				cast.style.top = (cy - half) + 'px';
+				castCss = px / dpr;
+				castUnit = castCss / 108;
+				// Ownership is the page's answer to lua: while it is true the in-scene button stays hidden
+				// even if a modal card makes this canvas invisible for a moment.
+				window.__tmCastOn = true;
+				castOn = true;
+				var visible = !!st && !st.hidden;
+				if (!visible) castCancel();
+				cast.classList.toggle('tm-on', visible);
+				drawCast(st);
 			}
 
 			// --- joystick ---------------------------------------------------------------------------
@@ -854,7 +1087,7 @@
 			// on the game (and from holding a canvas resize). Pointer events, which the joystick itself
 			// uses, are not stopped.
 			function inJoystick(t) {
-				return !!(t && t.closest && (t.closest('#tm-joy-base') || t.closest('#tm-joy-zone')));
+				return !!(t && t.closest && (t.closest('#tm-joy-base') || t.closest('#tm-joy-zone') || t.closest('#tm-cast')));
 			}
 			function shield(e) {
 				if (!inJoystick(e.target)) return;
@@ -916,6 +1149,10 @@
 			function hideAll() {
 				card.classList.remove('tm-on');
 				hideJoy();
+				castCancel();
+				castOn = false;
+				window.__tmCastOn = false;
+				cast.classList.remove('tm-on');
 			}
 
 			function render() {
@@ -927,6 +1164,10 @@
 				var safe = safeArea();
 				var leftBar = Math.max(0, r.left - safe.left);
 				var rightBar = Math.max(0, vp.w - r.right - safe.right);
+
+				// The cast button owns the right bar in the fishing view; it is placed before the
+				// joystick's early return because the joystick hides itself there.
+				renderCast(vp, r, safe, rightBar);
 
 				// The app ad: 131:280, full page height on a sideways phone (the design has no top/bottom
 				// margin), never wider than the bar minus a 5 px gap to the canvas, never left of the

@@ -293,9 +293,24 @@ function update(self, dt)
     local cmd = html5.run("window.__tmChat||''")
     if cmd == "open" then
       Here.status, Here.joined = "open", true
+      -- Without a room server presence answers "closed": a stand-in that reports the send lets a
+      -- lab exercise Send and the panel's close path without a live presence room. The real Here.say
+      -- (a room that answered its ticket) is put back on close.
+      if not self.test_say then
+        self.test_prev_say = Here.say
+        Here.say = function(text)
+          probe("TM_PRESENCE sent " .. text)
+          -- The hook is one command: a real accepted send closes the panel, so let the next frame
+          -- see no "open" and keep it closed.
+          html5.run("window.__tmChat=''")
+          return text
+        end
+        self.test_say = true
+      end
       if not self.chat.open then Chat.set_open(self.chat, true) end
     elseif cmd == "close" then
       Chat.set_open(self.chat, false)
+      if self.test_say then Here.say, self.test_say, self.test_prev_say = self.test_prev_say, nil, nil end
       html5.run("window.__tmChat=''")
     end
   end

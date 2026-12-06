@@ -64,7 +64,7 @@ function M.new(native, mode, seed, alone, home)
     walk_alone = alone == true, home = home == true, from_home = home == true,
     name = nil, busy = false, error = nil, notice = nil, balance = nil, pending = nil, pending_writes = 0,
     fields = {
-      email = field("Email", { keyboard = "email", max = 320 }),
+      email = field("Email", { keyboard = "email", autocomplete = "email", max = 320 }),
       password = field("Password", { secret = true, max = 128 }),
       name = field("Your name in the museum", { max = 40 }),
       current = field("Current password", { secret = true, max = 128 }),

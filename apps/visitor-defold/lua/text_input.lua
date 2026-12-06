@@ -19,7 +19,7 @@ local function q(s) return (string.format("%q", tostring(s)):gsub("\\\n", "\\n")
 -- fields from their design rects. reset empties them; focus names the one to focus.
 function M.place_js(group, fields, boxes, reset, focus)
   local out = { "(function(){window.__tmKey=window.__tmKey||{};window.__tmFields=window.__tmFields||{};",
-    "function f(id,tag){var e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;",
+    "function f(id,tag,group){var e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;e.__tmKbGroup=group;",
     "e.style.cssText='position:fixed;margin:0;padding:0;border:0;background:transparent;outline:none;resize:none;z-index:10;'+",
     "'font-family:\"Sniglet\",ui-rounded,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;';",
     "e.addEventListener('keydown',function(ev){ev.stopPropagation();if(ev.key==='Escape'){window.__tmKey[", q(group), "]='escape'}",
@@ -50,11 +50,12 @@ function M.place_js(group, fields, boxes, reset, focus)
     local line_height = b.line_height or (b.px * 1.2)
     local box = ("[%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s]"):format(b.x, b.y, b.w, b.h, b.px, js_value(line_height),
       q(b.color or "#000"), q(b.weight or "400"))
-    out[#out + 1] = ("(function(){var e=f(%s,%s);e.maxLength=%d;e.placeholder=%s;e.setAttribute('aria-label',%s);"):format(
-      q(id), q(fd.tag or "input"), fd.max or 524288, q(fd.placeholder or ""), q(fd.label or fd.placeholder or fd.id))
+    out[#out + 1] = ("(function(){var e=f(%s,%s,%s);e.maxLength=%d;e.placeholder=%s;e.setAttribute('aria-label',%s);"):format(
+      q(id), q(fd.tag or "input"), q(group), fd.max or 524288, q(fd.placeholder or ""), q(fd.label or fd.placeholder or fd.id))
     if fd.password then out[#out + 1] = "e.type='password';" end
     if fd.autocomplete then out[#out + 1] = ("e.autocomplete=%s;"):format(q(fd.autocomplete)) end
     out[#out + 1] = ("at(e,%s);"):format(box)
+    out[#out + 1] = "if(window.__tmKbPrepare)window.__tmKbPrepare(e);"
     if reset then out[#out + 1] = "e.value='';" end
     if fd.value ~= nil then out[#out + 1] = ("e.value=%s;"):format(q(fd.value)) end
     if focus == fd.id then out[#out + 1] = "e.focus();" end

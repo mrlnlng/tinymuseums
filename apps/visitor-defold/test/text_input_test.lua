@@ -25,9 +25,14 @@ end)
 
 test("text input: the page's fields are made once per group and id, laid over the canvas", function()
   local js = T.place_js("tm-gb", FIELDS, { message = BOX, name = BOX }, true, "message")
-  has(js, 'f("tm-gb-message","textarea")'); has(js, 'f("tm-gb-name","input")')
+  has(js, 'f("tm-gb-message","textarea","tm-gb")'); has(js, 'f("tm-gb-name","input","tm-gb")')
   has(js, "e.maxLength=280;"); has(js, 'e.placeholder="Write your note…"'); has(js, 'e.autocomplete="name"')
   has(js, "at(e,[1.00,2.00,3.00,4.00,16.00,\"1.2\",\"#000\",\"400\"])")
+  -- The page-layer keyboard gets each field after its type/autocomplete are known, before focus.
+  has(js, "if(window.__tmKbPrepare)window.__tmKbPrepare(e);")
+  local prepare = js:find("window.__tmKbPrepare(e);", 1, true)
+  local focus = js:find("e.focus();", 1, true)
+  ok(prepare and focus and prepare < focus, "prepare runs before the field is focused")
   has(js, "e.value='';"); has(js, "e.focus();")
   has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:#757575;opacity:1}')
   -- The boxes (and the font size and a px line-height) are GUI design units; the page converts

@@ -299,6 +299,153 @@
 		pointer-events: none;
 	}
 
+	/* ============================================================================
+	   TM KEYBOARD (owner mock A, "Tray"): a wine-red key tray across the bottom of the
+	   game, the field's cream pill docked just above it, on a sideways touch phone only.
+	   The tray is page DOM above the canvas, so no key can reach Defold; the page sets
+	   inputmode="none" on fields it serves so the system keyboard stays down.
+	   ============================================================================ */
+	#tm-kb-scrim {
+		position: fixed;
+		inset: 0;
+		z-index: 800;
+		display: none;
+		background: rgba(37, 17, 13, 0.15);
+		touch-action: none;
+	}
+	#tm-kb-scrim.tm-on { display: block; }
+	/* Mock A: a wine-red tray across the bottom of the game, keys only. */
+	#tm-kb {
+		position: fixed;
+		z-index: 801;
+		display: none;
+		flex-direction: column;
+		box-sizing: border-box;
+		padding: calc(4px * var(--kbs, 1));
+		overflow: hidden;
+		background: rgba(92, 16, 40, 0.93);
+		border: 2px solid #c4964a;
+		border-radius: calc(12px * var(--kbs, 1));
+		box-shadow: 0 calc(5px * var(--kbs, 1)) calc(16px * var(--kbs, 1)) rgba(42, 19, 12, 0.35),
+			inset 0 0 0 1px rgba(255, 241, 210, 0.18);
+		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, sans-serif;
+		touch-action: none;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+	#tm-kb.tm-on { display: flex; }
+	/* The field's mirror, docked just above the tray. */
+	#tm-kb-pill {
+		position: fixed;
+		z-index: 802;
+		display: none;
+		align-items: center;
+		gap: calc(5px * var(--kbs, 1));
+		box-sizing: border-box;
+		padding: 0 calc(4px * var(--kbs, 1)) 0 calc(11px * var(--kbs, 1));
+		background: #fff1d2;
+		border: 1.5px solid #4a2a1e;
+		border-radius: 999px;
+		box-shadow: 0 calc(2px * var(--kbs, 1)) calc(5px * var(--kbs, 1)) rgba(42, 19, 12, 0.28);
+		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, sans-serif;
+		color: #4a2a1e;
+		touch-action: none;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+	#tm-kb-pill.tm-on { display: flex; }
+	#tm-kb-value {
+		flex: 1 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		white-space: pre;
+		font-size: calc(13px * var(--kbs, 1));
+		line-height: 1;
+	}
+	#tm-kb-value-inner { display: inline-block; white-space: pre; }
+	.tm-kb-caret {
+		display: inline-block;
+		width: 1.5px;
+		height: 1.15em;
+		margin-left: 1px;
+		vertical-align: -0.18em;
+		background: #c22252;
+		animation: tm-kb-blink 1s steps(1, end) infinite;
+	}
+	@keyframes tm-kb-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+	#tm-kb-send {
+		flex: 0 0 auto;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: calc(24px * var(--kbs, 1));
+		height: calc(24px * var(--kbs, 1));
+		box-sizing: border-box;
+		padding: 0;
+		border: 2px solid #a51744;
+		border-radius: 50%;
+		background: #c22252;
+		color: #fff1d2;
+		font: inherit;
+		font-size: calc(13px * var(--kbs, 1));
+		line-height: 1;
+		box-shadow: 0 calc(2px * var(--kbs, 1)) 0 #8d1239, inset 0 1px 0 rgba(255, 255, 255, 0.4);
+		touch-action: none;
+	}
+	#tm-kb-keys { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+	.tm-kb-layer { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: calc(4px * var(--kbs, 1)); }
+	.tm-kb-layer[hidden] { display: none; }
+	.tm-kb-row {
+		flex: 1 1 0;
+		min-height: 26px;
+		display: flex;
+		align-items: stretch;
+		gap: calc(4px * var(--kbs, 1));
+	}
+	.tm-kb-key {
+		flex: 1 1 0;
+		min-width: 0;
+		min-height: 26px;
+		box-sizing: border-box;
+		padding: 0 2px;
+		border: 1.5px solid #4a2a1e;
+		border-radius: calc(7px * var(--kbs, 1));
+		background: #fff2d6;
+		color: #4a2a1e;
+		font-family: inherit;
+		font-size: calc(15px * var(--kbs, 1));
+		line-height: 1;
+		box-shadow: 0 calc(3px * var(--kbs, 1)) 0 #8f5b2b, inset 0 1px 0 #fff;
+		touch-action: none;
+		-webkit-appearance: none;
+		appearance: none;
+	}
+	.tm-kb-key.tm-fn { background: #eccdaa; }
+	.tm-kb-key.tm-down,
+	.tm-kb-key:active {
+		background: #f5d9b0;
+		box-shadow: 0 1px 0 #6b421c, inset 0 1px 2px rgba(74, 42, 30, 0.25);
+		transform: translateY(calc(2px * var(--kbs, 1)));
+	}
+	.tm-kb-key.tm-on { background: #f2cfa4; box-shadow: 0 1px 0 #6b421c, inset 0 1px 0 #fff; }
+	#tm-kb-row-asdf { padding: 0 5%; }
+	#tm-kb-row-zxc .tm-kb-wide { flex: 1.45 1 0; }
+	#tm-kb .tm-kb-space { flex: 4.2 1 0; }
+	#tm-kb .tm-kb-layer-key { flex: 1.35 1 0; }
+	#tm-kb .tm-kb-emoji-key { flex: 1.05 1 0; }
+	#tm-kb .tm-kb-period { flex: 1.05 1 0; }
+	#tm-kb .tm-kb-send-key { flex: 1.4 1 0; }
+	#tm-kb-emoji-grid {
+		flex: 3 1 0;
+		min-height: 0;
+		display: grid;
+		grid-template-columns: repeat(8, 1fr);
+		grid-template-rows: repeat(3, 1fr);
+		gap: calc(4px * var(--kbs, 1));
+	}
+	#tm-kb-emoji-grid .tm-kb-key { font-size: calc(19px * var(--kbs, 1)); }
+	#tm-kb-emoji-row { flex: 1 1 0; }
+
 	{{{DEFOLD_CUSTOM_CSS_INLINE}}}
 	</style>
 </head>
@@ -358,6 +505,110 @@
 		<div id="tm-joy-base" role="application" aria-label="Walk">
 			<div id="tm-joy-knob"></div>
 			<span id="tm-joy-label">Move</span>
+		</div>
+	</div>
+
+	<!-- TM KEYBOARD: the owner's mock A (tray), page DOM over the canvas. Hidden unless a field
+	     with inputmode="none" (a sideways touch phone) has the focus. The pill sits just above
+	     the wine-red tray; the scrim over the scene is what closes it. -->
+	<div id="tm-kb-scrim" aria-hidden="true"></div>
+	<div id="tm-kb-pill">
+		<div id="tm-kb-value"><span id="tm-kb-value-inner"></span></div>
+		<button id="tm-kb-send" type="button" tabindex="-1" aria-label="Send">➤</button>
+	</div>
+	<div id="tm-kb" role="dialog" aria-modal="true" aria-label="Keyboard">
+		<div id="tm-kb-keys">
+			<div id="tm-kb-letters" class="tm-kb-layer">
+				<div class="tm-kb-row" id="tm-kb-row-qwerty">
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="q" data-letter="q">Q</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="w" data-letter="w">W</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="e" data-letter="e">E</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="r" data-letter="r">R</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="t" data-letter="t">T</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="y" data-letter="y">Y</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="u" data-letter="u">U</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="i" data-letter="i">I</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="o" data-letter="o">O</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="p" data-letter="p">P</button>
+				</div>
+				<div class="tm-kb-row" id="tm-kb-row-asdf">
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="a" data-letter="a">A</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="s" data-letter="s">S</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="d" data-letter="d">D</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="f" data-letter="f">F</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="g" data-letter="g">G</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="h" data-letter="h">H</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="j" data-letter="j">J</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="k" data-letter="k">K</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="l" data-letter="l">L</button>
+				</div>
+				<div class="tm-kb-row" id="tm-kb-row-zxc">
+					<button class="tm-kb-key tm-fn tm-kb-wide" type="button" tabindex="-1" data-k="shift" aria-label="Shift" aria-pressed="false">⇧</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="z" data-letter="z">Z</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="x" data-letter="x">X</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="c" data-letter="c">C</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="v" data-letter="v">V</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="b" data-letter="b">B</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="n" data-letter="n">N</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="m" data-letter="m">M</button>
+					<button class="tm-kb-key tm-fn tm-kb-wide" type="button" tabindex="-1" data-k="backspace" aria-label="Backspace">⌫</button>
+				</div>
+				<div class="tm-kb-row" id="tm-kb-row-letters-bottom">
+					<button class="tm-kb-key tm-fn tm-kb-layer-key" type="button" tabindex="-1" data-k="layer">123</button>
+					<button class="tm-kb-key tm-fn tm-kb-emoji-key" type="button" tabindex="-1" data-k="emoji" aria-label="Emoji">☺</button>
+					<button class="tm-kb-key tm-fn tm-kb-space" type="button" tabindex="-1" data-k="space">space</button>
+					<button class="tm-kb-key tm-fn tm-kb-period" type="button" tabindex="-1" data-k=".">.</button>
+					<button class="tm-kb-key tm-fn tm-kb-send-key" type="button" tabindex="-1" data-k="send">Send</button>
+				</div>
+			</div>
+			<div id="tm-kb-symbols" class="tm-kb-layer" hidden>
+				<div class="tm-kb-row">
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="1">1</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="2">2</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="3">3</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="4">4</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="5">5</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="6">6</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="7">7</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="8">8</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="9">9</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="0">0</button>
+				</div>
+				<div class="tm-kb-row">
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="-">-</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="/">/</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k=":">:</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k=";">;</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="(">(</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k=")">)</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="&amp;">&amp;</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="@">@</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="&quot;">"</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k=",">,</button>
+				</div>
+				<div class="tm-kb-row">
+					<button class="tm-kb-key tm-kb-sym-wide" style="flex:2.2 1 0" type="button" tabindex="-1" data-k="?">?</button>
+					<button class="tm-kb-key tm-kb-sym-wide" style="flex:2.2 1 0" type="button" tabindex="-1" data-k="!">!</button>
+					<button class="tm-kb-key tm-kb-sym-wide" style="flex:2.2 1 0" type="button" tabindex="-1" data-k="'">'</button>
+					<button class="tm-kb-key tm-fn tm-kb-wide" style="flex:2.4 1 0" type="button" tabindex="-1" data-k="backspace" aria-label="Backspace">⌫</button>
+				</div>
+				<div class="tm-kb-row">
+					<button class="tm-kb-key tm-fn tm-kb-layer-key" type="button" tabindex="-1" data-k="layer">ABC</button>
+					<button class="tm-kb-key tm-fn tm-kb-emoji-key" type="button" tabindex="-1" data-k="emoji" aria-label="Emoji">☺</button>
+					<button class="tm-kb-key tm-fn tm-kb-space" type="button" tabindex="-1" data-k="space">space</button>
+					<button class="tm-kb-key tm-fn tm-kb-period" type="button" tabindex="-1" data-k=".">.</button>
+					<button class="tm-kb-key tm-fn tm-kb-send-key" type="button" tabindex="-1" data-k="send">Send</button>
+				</div>
+			</div>
+			<div id="tm-kb-emoji" class="tm-kb-layer" hidden>
+				<div id="tm-kb-emoji-grid"></div>
+				<div class="tm-kb-row" id="tm-kb-emoji-row">
+					<button class="tm-kb-key tm-fn tm-kb-layer-key" type="button" tabindex="-1" data-k="layer">ABC</button>
+					<button class="tm-kb-key tm-fn tm-kb-wide" style="flex:1.4 1 0" type="button" tabindex="-1" data-k="backspace" aria-label="Backspace">⌫</button>
+					<button class="tm-kb-key tm-fn tm-kb-space" type="button" tabindex="-1" data-k="space">space</button>
+					<button class="tm-kb-key tm-fn tm-kb-send-key" type="button" tabindex="-1" data-k="send">Send</button>
+				</div>
+			</div>
 		</div>
 	</div>
 	<!-- -->
@@ -644,6 +895,8 @@
 			})();
 			window.__tmStage = stage;
 			window.__tmApply = apply;
+			// The page-layer keyboard and the inputmode decision use the same bucket as the stage.
+			window.__tmSideways = sideways;
 			// Safari fires resize for its bars, but innerHeight can trail visualViewport by a frame.
 			// Queue one apply per frame from either source; apply() reads the smaller of the two.
 			var tmApplyQueued = false;
@@ -895,7 +1148,7 @@
 				return false;
 			}
 			function jumpTap(e) {
-				if (pointerId === null || !joyOn || window.__tmViewerFull || !walkable()) return;
+				if (window.__tmKbOpen || pointerId === null || !joyOn || window.__tmViewerFull || !walkable()) return;
 				var t = (e.changedTouches && e.changedTouches.length) ? e.changedTouches[0] : e;
 				if (!t || t.clientX == null) return;
 				if (inJoystick(e.target) || domButton(e.target)) return;
@@ -950,6 +1203,10 @@
 					card.classList.remove('tm-on');
 				}
 
+				// While the key tray is up the joystick would sit on top of it: hide only the joystick,
+				// and leave the owner's app card exactly as it is.
+				if (window.__tmKbOpen) { hideJoy(); return; }
+
 				// The joystick: shown only while the room says the character can walk. Its base shrinks
 				// with the usable bar to 72 px; below that it sits over the canvas's bottom-right corner
 				// at 60% opacity rather than disappearing.
@@ -1002,8 +1259,417 @@
 			if (window.ResizeObserver) {
 				try { new ResizeObserver(queueRender).observe(app); } catch (e) {}
 			}
-			setInterval(function () { if (sideQuery.matches) render(); }, 120);
+			// The keyboard card hides the bars the moment it opens/closes instead of waiting a poll.
+			window.__tmSidebarsRefresh = queueRender;
+			setInterval(function () { if (sideQuery.matches || window.__tmKbOpen) render(); }, 120);
 			render();
+		})();
+	</script>
+
+	<!-- ============================================================================
+	     TM KEYBOARD (owner mock A): the page's own key tray for a sideways touch phone.
+	     lua/text_input.lua calls __tmKbPrepare when it creates a page field; a field
+	     that is not a password and not one a password manager owns gets
+	     inputmode="none", so iOS/Android keep the system keyboard down. Focusing such
+	     a field opens the tray and its pill, which edit the real element (selection,
+	     maxLength, an input event) and leave the game alone. Off the sideways bucket
+	     nothing is touched.
+	     ============================================================================ -->
+	<script id='tm-keyboard' type='text/javascript'>
+		(function () {
+			var sideQuery = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 599.98px)');
+			var LOCKED = { username: 1, email: 1, 'current-password': 1, 'new-password': 1 };
+			var EMOJI = ['😀', '😄', '😂', '🥰', '😊', '😉', '😎', '😭', '😡', '🤔', '😴', '🎉',
+				'❤️', '✨', '🌟', '🌸', '🍄', '🐰', '🐱', '🦊', '🦋', '🌈', '☕', '🎨'];
+			var tray = document.getElementById('tm-kb');
+			var pill = document.getElementById('tm-kb-pill');
+			var scrim = document.getElementById('tm-kb-scrim');
+			var valueEl = document.getElementById('tm-kb-value');
+			var valueInner = document.getElementById('tm-kb-value-inner');
+			var sendEl = document.getElementById('tm-kb-send');
+			var lettersLayer = document.getElementById('tm-kb-letters');
+			var symbolsLayer = document.getElementById('tm-kb-symbols');
+			var emojiLayer = document.getElementById('tm-kb-emoji');
+			var emojiGrid = document.getElementById('tm-kb-emoji-grid');
+			if (!tray || !pill || !scrim || !valueEl || !valueInner || !sendEl ||
+				!lettersLayer || !symbolsLayer || !emojiLayer || !emojiGrid) return;
+
+			window.__tmKbOpen = false;
+			var activeField = null;
+			var layer = 'letters';
+			var shift = false, caps = false, lastShiftTap = 0;
+			var repeatTimer = 0, repeatInterval = 0;
+
+			function sideways() {
+				return window.__tmSideways ? !!window.__tmSideways() : sideQuery.matches;
+			}
+			function systemKeyboard(el) {
+				if (el.type === 'password') return true;
+				var ac = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/);
+				for (var i = 0; i < ac.length; i++) if (LOCKED[ac[i]]) return true;
+				return false;
+			}
+			// Called by lua/text_input.lua as each field is made. Only a field the keyboard serves is
+			// marked, and only while the sideways bucket matches; everything else is left alone.
+			function prepare(el, group) {
+				if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+				if (group) el.__tmKbGroup = group;
+				if (sideways() && !systemKeyboard(el)) {
+					if (!el.hasAttribute('inputmode')) {
+						el.setAttribute('inputmode', 'none');
+						el.__tmKbOwnInputmode = true;
+					}
+				} else if (el.__tmKbOwnInputmode) {
+					el.removeAttribute('inputmode');
+					el.__tmKbOwnInputmode = false;
+				}
+			}
+			window.__tmKbPrepare = prepare;
+
+			function refreshInputmodes() {
+				var nodes = document.querySelectorAll('input,textarea');
+				for (var i = 0; i < nodes.length; i++) {
+					if (nodes[i].__tmKbGroup || nodes[i].__tmKbOwnInputmode) prepare(nodes[i]);
+				}
+			}
+			function onSideChange() {
+				refreshInputmodes();
+				if (!sideways() && window.__tmKbOpen) hideCard();
+			}
+			if (sideQuery.addEventListener) sideQuery.addEventListener('change', onSideChange);
+			else if (sideQuery.addListener) sideQuery.addListener(onSideChange);
+
+			function groupOf(el) {
+				if (el.__tmKbGroup) return el.__tmKbGroup;
+				var all = window.__tmFields || {};
+				for (var g in all) {
+					if (!all[g] || !all[g].els) continue;
+					for (var k in all[g].els) if (all[g].els[k] === el) return g;
+				}
+				return el.id ? el.id.slice(0, el.id.lastIndexOf('-')) : '';
+			}
+
+			function selection(el) {
+				try {
+					var start = el.selectionStart, end = el.selectionEnd;
+					if (typeof start === 'number' && typeof end === 'number') return [start, end];
+				} catch (e) {}
+				return [el.value.length, el.value.length];
+			}
+			function isHigh(c) { return c >= 0xd800 && c <= 0xdbff; }
+			function isLow(c) { return c >= 0xdc00 && c <= 0xdfff; }
+			// Keep whole code points when fitting text into maxLength (which counts UTF-16 units).
+			function fitCodePoints(text, room) {
+				if (!(room >= 0) || text.length <= room) return text;
+				var out = '', used = 0;
+				for (var i = 0; i < text.length; i++) {
+					var size = 1;
+					if (isHigh(text.charCodeAt(i)) && i + 1 < text.length && isLow(text.charCodeAt(i + 1))) size = 2;
+					if (used + size > room) break;
+					out += text.slice(i, i + size);
+					i += size - 1;
+					used += size;
+				}
+				return out;
+			}
+			function changed(el) {
+				try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+				updateMirror();
+			}
+			function insert(text) {
+				var el = activeField;
+				if (!el || !text) return;
+				var range = selection(el), start = range[0], end = range[1];
+				var max = el.maxLength;
+				var room = max >= 0 ? max - (el.value.length - (end - start)) : Infinity;
+				if (room <= 0) return;
+				var add = fitCodePoints(text, room);
+				if (!add) return;
+				var next = el.value.slice(0, start) + add + el.value.slice(end);
+				if (max >= 0 && next.length > max) next = next.slice(0, max);
+				try {
+					el.value = next;
+					var at = start + add.length;
+					el.setSelectionRange(at, at);
+				} catch (e) { el.value = next; }
+				if (shift && !caps) { shift = false; renderShift(); }
+				changed(el);
+			}
+			function backspace() {
+				var el = activeField;
+				if (!el) return;
+				var range = selection(el), start = range[0], end = range[1];
+				if (start === end) {
+					if (start <= 0) return;
+					start--;
+					if (start > 0 && isLow(el.value.charCodeAt(start)) && isHigh(el.value.charCodeAt(start - 1))) start--;
+				}
+				var next = el.value.slice(0, start) + el.value.slice(end);
+				try {
+					el.value = next;
+					el.setSelectionRange(start, start);
+				} catch (e) { el.value = next; }
+				changed(el);
+			}
+			function send() {
+				var el = activeField;
+				if (!el) return;
+				if (el.tagName === 'TEXTAREA') { insert('\n'); return; }
+				// The field's own keydown handler (written by lua/text_input.lua) turns Enter into
+				// __tmKey[group]="submit"; a synthetic keydown goes through that same path.
+				try {
+					el.dispatchEvent(new KeyboardEvent('keydown', {
+						key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true,
+					}));
+				} catch (e) {
+					if (window.__tmKey) window.__tmKey[groupOf(el)] = 'submit';
+				}
+			}
+			function escapeAndBlur() {
+				var el = activeField;
+				if (!el) { hideCard(); return; }
+				try {
+					el.dispatchEvent(new KeyboardEvent('keydown', {
+						key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true,
+					}));
+				} catch (e) {
+					if (window.__tmKey) window.__tmKey[groupOf(el)] = 'escape';
+				}
+				hideCard();
+				try { el.blur(); } catch (e) {}
+			}
+
+			function updateMirror() {
+				var el = activeField;
+				if (!el) return;
+				var v = el.value || '', range = selection(el), at = range[0];
+				valueInner.textContent = '';
+				if (at > 0) valueInner.appendChild(document.createTextNode(v.slice(0, at)));
+				var caret = document.createElement('span');
+				caret.className = 'tm-kb-caret';
+				valueInner.appendChild(caret);
+				if (at < v.length) valueInner.appendChild(document.createTextNode(v.slice(at)));
+				// Keep the caret in view when the message is longer than the pill.
+				requestAnimationFrame(function () {
+					if (valueEl.scrollWidth > valueEl.clientWidth) valueEl.scrollLeft = Math.max(0, caret.offsetLeft - valueEl.clientWidth + 14);
+					else valueEl.scrollLeft = 0;
+				});
+			}
+			function renderShift() {
+				var up = shift || caps;
+				var letters = lettersLayer.querySelectorAll('[data-letter]');
+				for (var i = 0; i < letters.length; i++) {
+					letters[i].textContent = letters[i].getAttribute('data-letter').toUpperCase();
+				}
+				var keys = tray.querySelectorAll('[data-k="shift"]');
+				for (var j = 0; j < keys.length; j++) {
+					keys[j].classList.toggle('tm-on', up);
+					keys[j].setAttribute('aria-pressed', up ? 'true' : 'false');
+				}
+			}
+			function layerLabel() {
+				var keys = tray.querySelectorAll('[data-k="layer"]');
+				var text = layer === 'letters' ? '123' : 'ABC';
+				for (var i = 0; i < keys.length; i++) keys[i].textContent = text;
+			}
+			function setLayer(next) {
+				layer = next;
+				lettersLayer.hidden = next !== 'letters';
+				symbolsLayer.hidden = next !== 'symbols';
+				emojiLayer.hidden = next !== 'emoji';
+				if (next !== 'letters') { shift = false; caps = false; }
+				renderShift();
+				layerLabel();
+			}
+			function tapShift() {
+				var now = Date.now();
+				if (caps) {
+					caps = false; shift = false; lastShiftTap = 0;
+				} else if (shift && now - lastShiftTap < 360) {
+					caps = true; shift = false; lastShiftTap = 0;
+				} else {
+					shift = true; lastShiftTap = now;
+				}
+				renderShift();
+			}
+			function act(key) {
+				if (key === 'shift') { tapShift(); return; }
+				if (key === 'layer') { setLayer(layer === 'letters' ? 'symbols' : 'letters'); return; }
+				if (key === 'emoji') { setLayer('emoji'); return; }
+				if (key === 'backspace') { backspace(); return; }
+				if (key === 'space') { insert(' '); return; }
+				if (key === 'send') { send(); return; }
+				if (key === '.') { insert('.'); return; }
+				if (!key || key.length !== 1) return;
+				if (key >= 'a' && key <= 'z') insert((shift || caps) ? key.toUpperCase() : key);
+				else insert(key);
+			}
+			function stopRepeat() {
+				if (repeatTimer) { clearTimeout(repeatTimer); repeatTimer = 0; }
+				if (repeatInterval) { clearInterval(repeatInterval); repeatInterval = 0; }
+			}
+			function startBackspaceRepeat() {
+				stopRepeat();
+				backspace();
+				repeatTimer = setTimeout(function () {
+					repeatInterval = setInterval(backspace, 65);
+				}, 360);
+			}
+
+			function setScale(v) {
+				tray.style.setProperty('--kbs', v);
+				pill.style.setProperty('--kbs', v);
+			}
+			function layoutKeyboard() {
+				var canvas = document.getElementById('canvas');
+				if (!canvas) return;
+				var r = canvas.getBoundingClientRect();
+				if (!r.width || !r.height) return;
+				var inset = Math.max(3, Math.min(7, Math.round(r.height * 0.018)));
+				var scale = Math.max(0.85, Math.min(1.25, r.height / 280));
+				// 4 x 26 px keys + 3 gaps + 2 x padding + 2 x border: the least a 26 px tray needs.
+				var needed = 4 * 26 + 3 * 4 * scale + 2 * 4 * scale + 2 * 2 + 0.8;
+				var trayH = Math.max(r.height * 0.40, Math.min(r.height * 0.48, needed));
+				trayH = Math.min(trayH, r.height - 4);
+				var trayW = Math.max(260, r.width - inset * 2);
+				var trayLeft = r.left + (r.width - trayW) / 2;
+				var trayTop = r.bottom - inset - trayH;
+				var pillW = Math.max(220, r.width * 0.60);
+				var pillH = Math.max(28, Math.min(36, Math.round(r.height * 0.11)));
+				var gap = Math.max(4, Math.min(8, Math.round(r.height * 0.022)));
+				var pillLeft = r.left + (r.width - pillW) / 2;
+				var pillTop = trayTop - gap - pillH;
+				trayLeft = Math.max(2, Math.min(trayLeft, window.innerWidth - trayW - 2));
+				trayTop = Math.max(2, Math.min(trayTop, window.innerHeight - trayH - 2));
+				pillLeft = Math.max(2, Math.min(pillLeft, window.innerWidth - pillW - 2));
+				pillTop = Math.max(2, Math.min(pillTop, window.innerHeight - pillH - 2));
+				scrim.style.left = r.left + 'px';
+				scrim.style.top = r.top + 'px';
+				scrim.style.width = r.width + 'px';
+				scrim.style.height = r.height + 'px';
+				tray.style.left = trayLeft + 'px';
+				tray.style.top = trayTop + 'px';
+				tray.style.width = trayW + 'px';
+				tray.style.height = trayH + 'px';
+				pill.style.left = pillLeft + 'px';
+				pill.style.top = pillTop + 'px';
+				pill.style.width = pillW + 'px';
+				pill.style.height = pillH + 'px';
+				setScale(scale.toFixed(3));
+			}
+			function showCard(el) {
+				if (!el) return;
+				activeField = el;
+				if (!window.__tmKbOpen) {
+					layoutKeyboard();
+					shift = false; caps = false; lastShiftTap = 0;
+					setLayer('letters');
+					updateMirror();
+					window.__tmKbOpen = true;
+					scrim.classList.add('tm-on');
+					tray.classList.add('tm-on');
+					pill.classList.add('tm-on');
+					if (window.__tmSidebarsRefresh) window.__tmSidebarsRefresh();
+				} else {
+					updateMirror();
+				}
+			}
+			function hideCard() {
+				stopRepeat();
+				var down = tray.querySelectorAll('.tm-down');
+				for (var i = 0; i < down.length; i++) down[i].classList.remove('tm-down');
+				activeField = null;
+				window.__tmKbOpen = false;
+				scrim.classList.remove('tm-on');
+				tray.classList.remove('tm-on');
+				pill.classList.remove('tm-on');
+				if (window.__tmSidebarsRefresh) window.__tmSidebarsRefresh();
+			}
+
+			document.addEventListener('focusin', function (e) {
+				var el = e.target;
+				if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+				prepare(el);
+				if (sideways() && !systemKeyboard(el) && el.__tmKbGroup) showCard(el);
+				else if (window.__tmKbOpen && activeField !== el) hideCard();
+			}, true);
+			document.addEventListener('focusout', function (e) {
+				if (!activeField || e.target !== activeField) return;
+				setTimeout(function () {
+					if (!activeField) return;
+					if (document.activeElement !== activeField && !tray.contains(document.activeElement) && !pill.contains(document.activeElement)) hideCard();
+				}, 0);
+			}, true);
+
+			tray.addEventListener('pointerdown', function (e) {
+				var key = e.target.closest && e.target.closest('.tm-kb-key');
+				if (!key) return;
+				e.preventDefault();
+				e.stopPropagation();
+				if (activeField) { try { activeField.focus({ preventScroll: true }); } catch (err) { activeField.focus(); } }
+				key.classList.add('tm-down');
+				try { key.setPointerCapture(e.pointerId); } catch (err) {}
+				if (key.dataset.emoji) { insert(key.dataset.emoji); return; }
+				var k = key.getAttribute('data-k');
+				if (k === 'backspace') startBackspaceRepeat();
+				else act(k);
+			});
+			window.addEventListener('pointerup', function () {
+				stopRepeat();
+				var down = tray.querySelectorAll('.tm-down');
+				for (var i = 0; i < down.length; i++) down[i].classList.remove('tm-down');
+			}, true);
+			window.addEventListener('pointercancel', function () {
+				stopRepeat();
+				var down = tray.querySelectorAll('.tm-down');
+				for (var i = 0; i < down.length; i++) down[i].classList.remove('tm-down');
+			}, true);
+			tray.addEventListener('mousedown', function (e) {
+				if (e.target.closest && e.target.closest('.tm-kb-key, #tm-kb-close, #tm-kb-send')) e.preventDefault();
+			});
+			tray.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+			pill.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+			sendEl.addEventListener('mousedown', function (e) { e.preventDefault(); });
+			// A key or the scrim must not scroll/select the page under the tray.
+			['touchstart', 'touchmove', 'touchend'].forEach(function (type) {
+				tray.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
+				pill.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
+				scrim.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
+			});
+			scrim.addEventListener('pointerdown', function (e) {
+				e.preventDefault();
+				e.stopPropagation();
+				escapeAndBlur();
+			});
+			pill.addEventListener('pointerdown', function (e) {
+				if (e.target === sendEl) return;
+				e.preventDefault();
+				e.stopPropagation();
+				if (activeField) { try { activeField.focus({ preventScroll: true }); } catch (err) { activeField.focus(); } }
+			});
+						sendEl.addEventListener('pointerdown', function (e) {
+				e.preventDefault();
+				e.stopPropagation();
+				send();
+			});
+
+			EMOJI.forEach(function (ch) {
+				var b = document.createElement('button');
+				b.type = 'button';
+				b.tabIndex = -1;
+				b.className = 'tm-kb-key';
+				b.setAttribute('data-emoji', ch);
+				b.setAttribute('aria-label', 'Emoji ' + ch);
+				b.textContent = ch;
+				emojiGrid.appendChild(b);
+			});
+			renderShift();
+			layerLabel();
+			window.addEventListener('resize', function () { if (window.__tmKbOpen) layoutKeyboard(); }, { passive: true });
+			if (window.visualViewport) {
+				window.visualViewport.addEventListener('resize', function () { if (window.__tmKbOpen) layoutKeyboard(); }, { passive: true });
+				window.visualViewport.addEventListener('scroll', function () { if (window.__tmKbOpen) layoutKeyboard(); }, { passive: true });
+			}
 		})();
 	</script>
 
@@ -1023,6 +1689,11 @@
 			function isField(t) {
 				return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 			}
+			// The page-layer keyboard's own controls: a touch there must not become a game press or
+			// hold the canvas while the card is up.
+			function inKeyboard(t) {
+				return !!(t && t.closest && t.closest('#tm-kb, #tm-kb-pill, #tm-kb-scrim'));
+			}
 			function onCanvas(t) {
 				return t === document.body || t === document.documentElement || (t && t.id === 'canvas');
 			}
@@ -1034,6 +1705,7 @@
 			// press lands ~25 CSS px off. Screen.press reads these numbers in that one-frame window.
 			// Recorded in the capture phase, before the engine's own listener.
 			function noteInput(e, down) {
+				if (inKeyboard(e && e.target)) return;
 				// A move is the only proof that a held pointer is still alive; it also reveals a release
 				// the page never got (a lost mouseup leaves e.buttons 0 on the next move).
 				if (window.__tmPointerDown) {
@@ -1082,6 +1754,7 @@
 			function pointerDown(e) {
 				// A right/middle press is not a game tap; it must not hold the canvas either.
 				if (e && e.type === 'mousedown' && e.button !== 0) return;
+				if (inKeyboard(e && e.target)) return;
 				window.__tmPointerDown = true
 				window.__tmPointerAt = performance.now()
 				noteInput(e, true)

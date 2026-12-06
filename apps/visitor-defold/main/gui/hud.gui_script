@@ -384,6 +384,15 @@ function update(self, dt)
   -- The sideways phone's joystick hides under the settings panel (lua/joystick.lua). Read the panel's
   -- own state every frame: it also closes when a sheet opens or the chat is shown, not only on a gear tap.
   if menu ~= self.hud_panel_open then self.hud_panel_open = menu; Overlays.set_hud_panel(menu) end
+  -- Test builds (window.__tmHud = "account"): the lab opens the account card without a gear tap, so
+  -- the keyboard's password-field rule can be checked at a short sideways size.
+  if Session.hooks and html5 then
+    local cmd = html5.run("window.__tmHud||''")
+    if cmd == "account" then
+      html5.run("window.__tmHud=''")
+      msg.post(SHEETS, "open", { sheet = "account" })
+    end
+  end
   -- The web times the floor transition with CSS (0.45 s in, 0.22 s out). The engine can stall for a
   -- whole frame while a room loads, and dt would then finish the fade in two frames; wall time keeps
   -- the dip visible at the web's length whatever the frame rate (H2-7).

@@ -383,9 +383,19 @@ local function event_point(down)
   local c = cache[down]
   local now = socket and socket.gettime and socket.gettime() or os.clock()
   if c.t and now - c.t < 0.001 then return c.w, c.h, c.x, c.y end
-  local js = down
-    and "(typeof window.__tmDownGx==='number'?((window.__tmDownW||0)+' '+(window.__tmDownH||0)+' '+window.__tmDownGx+' '+window.__tmDownGy):'')"
-    or "(typeof window.__tmInputGx==='number'?((window.__tmInputW||0)+' '+(window.__tmInputH||0)+' '+window.__tmInputGx+' '+window.__tmInputGy):'')"
+  -- The press is re-converted from its page point with the *current* canvas: a Safari bar change can
+  -- resize the canvas between the DOM press and the frame that samples it. A move already carries the
+  -- canvas it was converted with, so it only needs the engine-size disagreement check below.
+  local js
+  if down then
+    js = "(function(){if(typeof window.__tmDownCx!=='number')return '';var c=document.getElementById('canvas');"
+      .. "if(!c)return '';var r=c.getBoundingClientRect();if(!r.width||!r.height)return '';"
+      .. "var w=c.width,h=c.height;var sx=(window.__tmDownCx-r.left)*w/r.width;"
+      .. "var sy=h-(window.__tmDownCy-r.top)*h/r.height;var k=Math.min(w/390,h/844);"
+      .. "var ox=(w-390*k)/2,oy=(h-844*k)/2;return w+' '+h+' '+((sx-ox)/k)+' '+((sy-oy)/k)})()"
+  else
+    js = "(typeof window.__tmInputGx==='number'?((window.__tmInputW||0)+' '+(window.__tmInputH||0)+' '+window.__tmInputGx+' '+window.__tmInputGy):'')"
+  end
   local ok, v = pcall(html5.run, js)
   if not ok or type(v) ~= "string" then return nil end
   local ew, eh, x, y = v:match("^(%d+) (%d+) (-?[%d.]+) (-?[%d.]+)$")

@@ -248,6 +248,18 @@
 			// sheets/economy HUD's existing window.get_safe_area calls.
 			window.get_safe_area = function () { return insets(); };
 
+			// The space the game may use. Safari's bars change innerHeight; while they animate
+			// innerHeight can lag the visual viewport by a frame, so take the smaller current view.
+			function viewport() {
+				var w = window.innerWidth, h = window.innerHeight;
+				var vv = window.visualViewport;
+				if (vv && vv.width > 0 && vv.height > 0) {
+					w = Math.min(w, vv.width);
+					h = Math.min(h, vv.height);
+				}
+				return { w: w, h: h };
+			}
+
 			// The desktop page's stage in a pw x ph CSS window: the same maths as the web player and
 			// lua/screen_scale.lua stage(). Returns page CSS px.
 			function desktopStage(pw, ph) {
@@ -264,7 +276,8 @@
 			}
 
 			function stage() {
-				var vw = window.innerWidth, vh = window.innerHeight;
+				var vp = viewport();
+				var vw = vp.w, vh = vp.h;
 				if (sideways()) {
 					var s = Math.max(0.45, vh / 600);
 					return shrink(desktopStage(vw / s, vh / s), s);
@@ -301,7 +314,8 @@
 				var widthFit = w / (DESIGN_W * k);
 				var safe = insets();
 				var side = sideways();
-				var pageW = window.innerWidth, pageH = window.innerHeight;
+				var page = viewport();
+				var pageW = page.w, pageH = page.h;
 				window.__tmScreen = {
 					w: w, h: h, cssW: cssW, cssH: cssH, dpr: sx, k: k, ox: ox, oy: oy,
 					scale: scale, clamped: Math.min(scale, widthFit),
@@ -328,6 +342,11 @@
 				var canvas = document.getElementById('canvas');
 				var dpr = (window.Module && Module.getPixelRatio) ? Module.getPixelRatio(true) : (window.devicePixelRatio || 1);
 				if (!canvas) return;
+				// A browser-bar change (or a real window resize) must refit at once, even mid-gesture:
+				// the owner's space below Safari's bars changed. A quality-governor ratio step changes
+				// only dpr and keeps the same frame, so that one still waits for the pointer to lift.
+				var frameKey = [f.x, f.y, f.w, f.h, f.r, f.shadow ? 1 : 0].join(',');
+				var viewportChanged = window.__tmLastFrame !== frameKey;
 				// A gesture must be measured against one canvas: the engine converts each pointer event
 				// with the canvas backing size it has at that instant. A real window resize (a phone's
 				// browser chrome) or a late governor step between the press and its release would change
@@ -337,7 +356,7 @@
 				// must not hold the frame forever, so deferral is capped: after 1.2 s the resize applies.
 				var DEFER_MAX = 1200;
 				var now = (window.performance && performance.now) ? performance.now() : Date.now();
-				if (window.__tmPointerDown || (window.__tmUpAt && now - window.__tmUpAt < 120)) {
+				if (!viewportChanged && (window.__tmPointerDown || (window.__tmUpAt && now - window.__tmUpAt < 120))) {
 					if (!window.__tmDeferAt) window.__tmDeferAt = now;
 					var waited = now - window.__tmDeferAt;
 					// A pointer that keeps producing events is still down however long the drag runs:
@@ -365,6 +384,7 @@
 				canvas.style.height = '100%';
 				canvas.width = Math.max(1, Math.floor(f.w * dpr));
 				canvas.height = Math.max(1, Math.floor(f.h * dpr));
+				window.__tmLastFrame = frameKey;
 				publish(canvas.width, canvas.height, f.w, f.h);
 				// Text fields lay themselves out again from their GUI rects.
 				if (window.__tmFieldLay) window.__tmFieldLay();
@@ -438,6 +458,19 @@
 			})();
 			window.__tmStage = stage;
 			window.__tmApply = apply;
+			// Safari fires resize for its bars, but innerHeight can trail visualViewport by a frame.
+			// Queue one apply per frame from either source; apply() reads the smaller of the two.
+			var tmApplyQueued = false;
+			function queueApply() {
+				if (tmApplyQueued) return;
+				tmApplyQueued = true;
+				requestAnimationFrame(function () { tmApplyQueued = false; apply(); });
+			}
+			window.addEventListener('resize', queueApply, { passive: true });
+			if (window.visualViewport) {
+				window.visualViewport.addEventListener('resize', queueApply, { passive: true });
+				window.visualViewport.addEventListener('scroll', queueApply, { passive: true });
+			}
 			// apps/web shared/lib/fullscreen.ts: where a page may go full screen (Android, iPad), the first
 			// tap does and holds the screen sideways, so the landscape game gets the browser bars' height.
 			// shortcut: no iPhone fold-the-bar swipe (the page is position: fixed); port it if iPhones need the height.
@@ -535,6 +568,10 @@
 					window.__tmDownH = h;
 					window.__tmDownGx = window.__tmInputGx;
 					window.__tmDownGy = window.__tmInputGy;
+					// The page point too: if the canvas is resized mid-press, Lua re-converts this
+					// point with the new canvas instead of trusting the old GUI coordinates.
+					window.__tmDownCx = t.clientX;
+					window.__tmDownCy = t.clientY;
 				}
 			}
 			window.addEventListener('mousemove', noteInput, true);
@@ -553,6 +590,8 @@
 				// back to the engine's action) instead of reusing a right-click's or an old tap's point.
 				window.__tmDownGx = undefined
 				window.__tmDownGy = undefined
+				window.__tmDownCx = undefined
+				window.__tmDownCy = undefined
 				window.__tmUpAt = performance.now()
 				if (!window.__tmApplyPending) return
 				// The engine samples the release on a later frame; only then may the canvas resize.

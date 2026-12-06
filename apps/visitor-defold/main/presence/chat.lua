@@ -12,6 +12,7 @@ local TextInput = require "lua.text_input"
 local Wire = require "lua.presence_wire"
 local Screen = require "lua.screen"
 local Session = require "main.session"
+local Overlays = require "lua.overlays"
 
 local M = {}
 
@@ -576,6 +577,8 @@ function M.set_open(c, open, quiet)
   -- The room's broom chip watches this shared flag: "N spots left" sat over the sheet's VISIT
   -- ALONE row on a phone (main/room/broom.gui_script hides itself only when the panel covers it).
   Here.chat_open = open
+  -- The page's joystick hides while the chat panel or sheet covers the room (lua/joystick.lua).
+  Overlays.set_chat(open)
   if not open then Here.chat_panel = nil end
   if open then
     -- The top sheet is the web's touch layout. A sideways phone is the exact desktop copy, so it uses

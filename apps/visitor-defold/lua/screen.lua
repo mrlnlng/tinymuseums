@@ -144,12 +144,12 @@ local function published_meta(w, h)
     local ok, v = pcall(html5.run,
       "(function(){var s=window.__tmScreen;if(!s)return '';return (s.sideways?'1':'0')+' '+"
       .. "(s.windowW||window.innerWidth)+' '+(s.windowH||window.innerHeight)+' '+"
-      .. "(s.shrink||1)})()")
+      .. "(s.shrink||1)+' '+(s.viewer?'1':'0')})()")
     if ok and type(v) == "string" then
-      local side, ww, wh, sh = v:match("^([01]) ([%d%.]+) ([%d%.]+) ([%d%.]+)$")
+      local side, ww, wh, sh, viewer = v:match("^([01]) ([%d%.]+) ([%d%.]+) ([%d%.]+) ([01])$")
       if side then
         shell_meta = { sideways = side == "1", windowW = tonumber(ww), windowH = tonumber(wh),
-          shrink = tonumber(sh) or 1 }
+          shrink = tonumber(sh) or 1, viewer = viewer == "1" }
         shell_meta_sig = sig
       end
     end
@@ -198,6 +198,10 @@ local function published_safe(w, h)
   return shell_safe
 end
 
+-- The layout window size last published for the page's tap-to-jump button test (lua/joystick.lua
+-- rects are in these units). Only changes are written.
+local published_layout_w, published_layout_h
+
 -- The live window: physical size, DPR, fit/offset, CSS size, design edges, CSS scale and the
 -- web's phone bucket. Reads the canvas element and Defold's window API; the fallback is the design
 -- size at DPR 1.
@@ -242,19 +246,35 @@ function M.live()
   local mode = ss.mode
   local shrink = ss.s
   local sideways = false
+  local viewer = false
   if ss.mode == "phone_landscape" then
-    -- The exact desktop copy: lay the screens out for the desktop stage (ss.w x ss.h) and draw every
-    -- layout px at ss.s real CSS px. The shell hands the engine that stage as the canvas, so all of
-    -- the desktop's CSS sizes, positions and font sizes apply unchanged. Report mode "desktop" so no
-    -- phone-specific layout branch runs; the beige page margins sit outside the canvas.
-    css_w, css_h = ss.w, ss.h
-    visible_css_w, visible_css_h = ss.w, ss.h
-    effective, dpr = effective * ss.s, dpr * ss.s
-    phone, mode, shrink, sideways = false, "desktop", 1, true
-    -- The stage sits in the page's beige margins, and the desktop chrome keeps its desktop insets
-    -- (the side notch is over the beige, not over the stage). The phone's page insets do not move
-    -- the exact copy; see the report's note on the home-bar sliver.
-    safe = { top = 0, right = 0, bottom = 0, left = 0 }
+    if meta and meta.viewer then
+      -- The painting viewer fills the page on a sideways phone (web/engine_template.html
+      -- stage()/__tmViewerFull). The canvas is the whole page window and there is no shrink: one
+      -- layout px is one real CSS px, so the viewer lays out at the page's 844x280 CSS size and its
+      -- plaque sits over real page coordinates. safe keeps the page insets for the close button.
+      css_w, css_h = page_w, page_h
+      visible_css_w, visible_css_h = page_w, page_h
+      effective, dpr = page_dpr, page_dpr
+      phone, mode, shrink, sideways, viewer = false, "desktop", 1, true, true
+    else
+      -- The exact desktop copy: lay the screens out for the desktop stage (ss.w x ss.h) and draw every
+      -- layout px at ss.s real CSS px. The shell hands the engine that stage as the canvas, so all of
+      -- the desktop's CSS sizes, positions and font sizes apply unchanged. Report mode "desktop" so no
+      -- phone-specific layout branch runs; the beige page margins sit outside the canvas.
+      css_w, css_h = ss.w, ss.h
+      visible_css_w, visible_css_h = ss.w, ss.h
+      effective, dpr = effective * ss.s, dpr * ss.s
+      phone, mode, shrink, sideways = false, "desktop", 1, true
+      -- The stage sits in the page's beige margins, and the desktop chrome keeps its desktop insets
+      -- (the side notch is over the beige, not over the stage). The phone's page insets do not move
+      -- the exact copy; see the report's note on the home-bar sliver.
+      safe = { top = 0, right = 0, bottom = 0, left = 0 }
+    end
+  end
+  if html5 and (css_w ~= published_layout_w or css_h ~= published_layout_h) then
+    pcall(html5.run, ("window.__tmLayout={w:%.4f,h:%.4f};''"):format(css_w, css_h))
+    published_layout_w, published_layout_h = css_w, css_h
   end
   return {
     mode = mode, shrink = shrink, boost = ss.boost, panel_boost = ss.panel_boost,
@@ -273,6 +293,8 @@ function M.live()
     -- True only on the sideways phone's exact desktop copy: touch-only overlays (the chat sheet)
     -- must use their desktop layout too, while tablets keep their touch layout.
     sideways = sideways,
+    -- True while the painting viewer fills the page on a sideways phone (real page CSS px above).
+    viewer = viewer,
   }
 end
 

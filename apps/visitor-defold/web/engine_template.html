@@ -480,6 +480,10 @@
 				var vp = viewport();
 				var vw = vp.w, vh = vp.h;
 				if (sideways()) {
+					// The painting viewer fills the page on a sideways phone: no beige bars and no
+					// shrunk 16:9 frame. lua/screen.lua sees __tmScreen.viewer and lays the viewer out
+					// in real page CSS px; every other screen keeps the shrunk desktop stage.
+					if (window.__tmViewerFull) return { x: 0, y: 0, w: vw, h: vh, r: 0, shadow: false };
 					var s = Math.max(0.45, vh / 600);
 					return shrink(desktopStage(vw / s, vh / s), s);
 				}
@@ -531,6 +535,9 @@
 					sideways: side,
 					shrink: side ? Math.max(0.45, pageH / 600) : 1,
 					windowW: pageW, windowH: pageH,
+					// The painting viewer fills a sideways phone's page (stage() above); lua/screen.lua
+					// then lays it out in real page CSS px instead of the shrunk desktop stage.
+					viewer: !!(side && window.__tmViewerFull),
 					// GUI design units (y up from the bottom) to canvas CSS px (y down from the top).
 					toCss: function (gx, gy) {
 						return [(ox + gx * k) / sx, (oy + (DESIGN_H - gy) * k) / sy];
@@ -742,6 +749,12 @@
 			var sideQuery = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 599.98px)');
 
 			window.__tmJoystick = { active: false, x: 0, y: 0 };
+			// Tap-to-jump: the room increments __tmJumpSeq (see jumpTap below); __tmButtons is the
+			// current button list lua/joystick.lua publishes while the joystick is held.
+			window.__tmJumpSeq = 0;
+			window.__tmButtons = [];
+			// The viewer fills the page (stage() above); the viewer's GUI script sets this.
+			window.__tmViewerFull = false;
 			var pointerId = null;
 			var joyOn = false;
 			var geo = { cx: 0, cy: 0, base: 96, knob: 44, travel: 1 };
@@ -873,6 +886,47 @@
 				window.addEventListener(type, shield, true);
 			});
 
+			// --- tap to jump (while the joystick is held) --------------------------------------------
+			// A second thumb on the scene jumps. The page has to decide before the engine sees the
+			// touch: a scene tap must not also become a walk-to or an opened door. lua/joystick.lua
+			// publishes window.__tmButtons, the same rects lua/cursor.lua lists as Tab stops (the HUD's
+			// home/gear, the minimap, chat, paintings, doors, the pond's landmarks); a tap inside one
+			// is a real button and is let through to the game, everything else is swallowed and asks
+			// the room for Traversal's jump through __tmJumpSeq. The list is in layout px on the
+			// canvas, so it maps through the canvas's current CSS box.
+			function domButton(t) {
+				return !!(t && t.closest && t.closest('button,a,input,select,textarea,[role="button"]'));
+			}
+			function gameButton(x, y) {
+				var list = window.__tmButtons;
+				var sc = window.__tmScreen;
+				var c = document.getElementById('canvas');
+				if (!list || !list.length || !sc || !c) return false;
+				var r = c.getBoundingClientRect();
+				if (!r.width || !r.height) return false;
+				// Rect are in the game's layout units: the 1024x576 desktop stage on a phone, or the
+				// real 844x280 page while the viewer fills it. lua/screen.lua publishes that size.
+				var lw = (window.__tmLayout && window.__tmLayout.w) || sc.cssW || r.width;
+				var lh = (window.__tmLayout && window.__tmLayout.h) || sc.cssH || r.height;
+				var lx = (x - r.left) * lw / r.width;
+				var ly = (y - r.top) * lh / r.height;
+				for (var i = 0; i + 3 < list.length; i += 4) {
+					if (lx >= list[i] && lx <= list[i] + list[i + 2] && ly >= list[i + 1] && ly <= list[i + 1] + list[i + 3]) return true;
+				}
+				return false;
+			}
+			function jumpTap(e) {
+				if (pointerId === null || !joyOn || window.__tmViewerFull || !walkable()) return;
+				var t = (e.changedTouches && e.changedTouches.length) ? e.changedTouches[0] : e;
+				if (!t || t.clientX == null) return;
+				if (inJoystick(e.target) || domButton(e.target)) return;
+				if (gameButton(t.clientX, t.clientY)) return;
+				e.stopImmediatePropagation();
+				if (e.cancelable) e.preventDefault();
+				window.__tmJumpSeq = (window.__tmJumpSeq | 0) + 1;
+			}
+			window.addEventListener('touchstart', jumpTap, true);
+
 			// --- show / hide ------------------------------------------------------------------------
 			function hideJoy() {
 				if (pointerId !== null) releaseJoy();
@@ -886,7 +940,7 @@
 			}
 
 			function render() {
-				if (!sideQuery.matches) { hideAll(); return; }
+				if (!sideQuery.matches || window.__tmViewerFull) { hideAll(); return; }
 				var vp = viewport();
 				if (vp.w <= vp.h) { hideAll(); return; }
 				var r = app.getBoundingClientRect();

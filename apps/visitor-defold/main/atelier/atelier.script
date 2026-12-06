@@ -413,7 +413,7 @@ function init(self)
   msg.post(AUDIO, "announce", { text = Announce.loading_text("atelier") }) -- AtelierLoading role=status
   local mine = Session.outfit
   self.look = mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }
-  self.visitor = Figure.new(self.look, function() msg.post(LOADING, "ready"); probe("TM_RIG ready atelier") end,
+  self.visitor = Figure.new(self.look, function() msg.post(LOADING, "ready"); self.rig_ready = true; probe("TM_RIG ready atelier") end,
     function() msg.post(LOADING, "failed") end)
   self.reflection = Figure.new(self.look)
   self.reflection:show(false)
@@ -541,9 +541,10 @@ function update(self, dt)
   end
   msg.post(MINIMAP, "pin", { x = t.x })
   t:set_view(vw / ww, vw)
-  -- The page's joystick: the entrance is walkable; the mirror/wardrobe close-ups and the walk out
-  -- through the door are not.
-  Joystick.apply(t, not Overlays.any() and not Overlays.hud_panel and not self.stage and not self.leaving, Session.hooks)
+  -- The page's joystick: the entrance is walkable; while the rig loads, the mirror/wardrobe close-ups
+  -- and the walk out through the door it is not.
+  Joystick.apply(t, not Overlays.any() and not Overlays.hud_panel and not self.stage and not self.leaving
+    and self.rig_ready == true, Session.hooks)
   if not self.stage then
     local count, step = Traversal.steps(dt)
     for _ = 1, count do t:update(step, Atelier.FLOOR.min, Atelier.FLOOR.max) end

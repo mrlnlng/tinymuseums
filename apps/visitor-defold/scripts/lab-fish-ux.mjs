@@ -20,6 +20,7 @@ const outRoot = join(app, 'out/fish-ux', label)
 
 // The sizes the brief asks for. dpr 3 coarse touch for every phone; tablets are coarse too; desktops are not.
 const SIZES = [
+  { id: '844x280', w: 844, h: 280, dpr: 3, touch: true, insets: '47,47,0,21' }, // the owner's exact game area
   { id: '828x309', w: 828, h: 309, dpr: 3, touch: true },
   { id: '757x283', w: 757, h: 283, dpr: 3, touch: true },
   { id: '844x390', w: 844, h: 390, dpr: 3, touch: true },
@@ -87,6 +88,7 @@ const hook = (name, value) => page.evaluate(([n, v]) => { window[n] = v }, [name
 
 let page
 let failed = 0
+let lastThumb = null
 const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if (!ok) failed++; return ok }
 const rectKey = (line, key) => {
   const m = new RegExp(`${key}=(-?[\\d.]+),(-?[\\d.]+),(-?[\\d.]+),(-?[\\d.]+)`).exec(line ?? '')
@@ -98,7 +100,15 @@ const rectLine = (name) => {
   const m = hit.match(/-?\d+\.\d+/g)
   return m ? { x: +m[0], y: +m[1], w: +m[2], h: +m[3] } : null
 }
-const clickRect = async (r, scale) => { await page.mouse.click((r.x + r.w / 2) * scale, (r.y + r.h / 2) * scale) }
+// CSS position and scale of the stage canvas: the engine lays out at its desktop stage size (1024x576
+// on a shrunk phone) and the page scales that stage into the viewport.
+const canvasOffset = () => page.evaluate(() => {
+  const r = document.getElementById('canvas').getBoundingClientRect()
+  return { x: r.x, y: r.y, w: r.width, h: r.height }
+})
+const clickRect = async (r, off) => {
+  await page.mouse.click(off.x + (r.x + r.w / 2) * off.scale, off.y + (r.y + r.h / 2) * off.scale)
+}
 async function openSize(size) {
   const ctx = await browser.newContext({
     viewport: { width: size.w, height: size.h }, deviceScaleFactor: size.dpr,
@@ -107,14 +117,24 @@ async function openSize(size) {
   page = await ctx.newPage()
   pageErrors = []
   lines = []
+  lastThumb = null
   page.on('pageerror', (e) => pageErrors.push(String(e)))
   page.on('console', (m) => {
     const text = m.text().trim()
     if (process.env.ALL) console.log('  >', text)
     if (text.startsWith('TM_')) lines.push(text)
     else if (/ERROR|SCRIPT|lua/i.test(text)) pageErrors.push(text)
+    if (text.startsWith('TM_FISH thumb ')) lastThumb = text
   })
-  await page.goto(origin)
+  // Test-hook pages open straight into the room; the safe-area override needs ?tm=1 too.
+  const query = '?tm=1&nodebug=1' + (size.insets ? `&insets=${size.insets}` : '')
+  await page.goto(origin + query)
+  // Gamma's bundle opens on the landing page; Enter is the same Start Visit path the smoke test uses.
+  if (await waitLine('TM_LANDING open', 15000)) {
+    await sleep(1000)
+    await page.keyboard.press('Enter')
+    if (!await waitLine('TM_LANDING start', 5000)) throw new Error(`${size.id}: Start Visit did not enter the hall`)
+  }
   if (!await waitLine('TM_ROOM enter hall')) throw new Error(`${size.id}: the hall did not load`)
   await hook('__tmRoom', 'pond')
   if (!await waitLine('TM_POND ready')) throw new Error(`${size.id}: the pond room did not load`)
@@ -189,19 +209,21 @@ const report = []
 // Real input on the new dock, at the smallest phone: the action casts, the bait button opens the pouch,
 // "Bait shop" hands over to the pond's shop, and the catch card's Journal opens the fish journal.
 async function verifyInputs(size) {
-  const thumbLine = () => lines.filter((l) => l.startsWith('TM_FISH thumb')).at(-1)
+  const thumbLine = () => lines.filter((l) => l.startsWith('TM_FISH thumb')).at(-1) || lastThumb
+  const stage = await canvasOffset()
   await force('rod'); await waitLine('TM_FISH thumb', 2500)
   const tl = thumbLine()
-  const shrink = +(/(?:^| )shrink=([\d.]+)/.exec(tl ?? '')?.[1] ?? 1)
+  const layoutW = +(/(?:^| )w=([\d.]+)/.exec([...lines].reverse().find((l) => l.startsWith('TM_FISH layout ')) ?? '')?.[1] ?? stage.w)
+  const off = { x: stage.x, y: stage.y, scale: stage.w / layoutW }
   const button = rectKey(tl, 'button')
   check(!!button, `${size.id}: the action button rect is reported`)
   if (button) {
     lines.length = 0
-    await clickRect(button, shrink)
+    await clickRect(button, off)
     check(!!(await waitLine('TM_FISH phase charging', 3000)), `${size.id}: a real click on the cast button starts the meter`)
     await force('rod'); await waitLine('TM_FISH thumb', 2500)
     lines.length = 0
-    await page.touchscreen.tap((button.x + button.w / 2) * shrink, (button.y + button.h / 2) * shrink)
+    await page.touchscreen.tap(off.x + (button.x + button.w / 2) * off.scale, off.y + (button.y + button.h / 2) * off.scale)
     check(!!(await waitLine('TM_FISH phase charging', 3000)), `${size.id}: a real touch tap on the cast button starts the meter`)
   }
   await force('rod'); await waitLine('TM_FISH thumb', 2500)
@@ -209,28 +231,28 @@ async function verifyInputs(size) {
   check(!!bait, `${size.id}: the bait button rect is reported`)
   if (bait) {
     lines.length = 0
-    await clickRect(bait, shrink)
+    await clickRect(bait, off)
     check(!!(await waitLine('TM_FISH pouch true', 3000)), `${size.id}: the bait button opens the pouch`)
     await sleep(250)
     const shot = rectLine('shot')
     check(!!shot, `${size.id}: the Call your shot link rect is reported`)
     if (shot) {
-      await clickRect(shot, shrink)
+      await clickRect(shot, off)
       check(!!(await waitLine('TM_FISH picker', 3000)), `${size.id}: Call your shot opens the wager picker`)
       await sleep(500)
       await page.screenshot({ path: join(outRoot, size.id, 'wager.png') })
       await page.keyboard.press('Escape')
       await sleep(500)
       lines.length = 0
-      await clickRect(bait, shrink)
+      await clickRect(bait, off)
       await waitLine('TM_FISH pouch true', 3000)
       await sleep(250)
     }
     const shop = rectLine('shop')
     check(!!shop, `${size.id}: the Bait shop link rect is reported`)
     if (shop) {
-      console.log(`  shop rect ${JSON.stringify(shop)} shrink ${shrink} -> click ${(shop.x + shop.w / 2) * shrink},${(shop.y + shop.h / 2) * shrink}`)
-      await clickRect(shop, shrink)
+      console.log(`  shop rect ${JSON.stringify(shop)} scale ${off.scale} -> click ${off.x + (shop.x + shop.w / 2) * off.scale},${off.y + (shop.y + shop.h / 2) * off.scale}`)
+      await clickRect(shop, off)
       const reached = await waitLine('TM_FISH open_panel fishmonger', 4000)
       if (!reached) console.log('  after shop click:', lines.filter((l) => /^TM_FISH (at|tap|pouch|open_panel)/.test(l)).slice(-12).join(' | '))
       check(!!reached, `${size.id}: Bait shop hands over to the pond's shop`)
@@ -246,8 +268,8 @@ async function verifyInputs(size) {
   const journal = rectLine('journal')
   check(!!journal, `${size.id}: the Journal button rect is reported`)
   if (journal) {
-    console.log(`  journal rect ${JSON.stringify(journal)} shrink ${shrink} -> click ${(journal.x + journal.w / 2) * shrink},${(journal.y + journal.h / 2) * shrink}`)
-    await clickRect(journal, shrink)
+    console.log(`  journal rect ${JSON.stringify(journal)} scale ${off.scale} -> click ${off.x + (journal.x + journal.w / 2) * off.scale},${off.y + (journal.y + journal.h / 2) * off.scale}`)
+    await clickRect(journal, off)
     const reached = await waitLine('TM_FISH open_panel fishdex', 4000)
     if (!reached) console.log('  after journal click:', lines.filter((l) => /^TM_FISH (at|tap|open_panel|kept)/.test(l)).slice(-12).join(' | '))
     check(!!reached, `${size.id}: the catch card's Journal hands over to the journal`)

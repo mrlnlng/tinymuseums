@@ -74,6 +74,27 @@ export function readFish(lines) {
   if (rev) out.reveal = { id: rev[1], card: r4([num(rev, 7), num(rev, 8), num(rev, 9), num(rev, 10)]) }
   const bar = last(lines, /TM_FISH bar h=([\d.]+) lines=(\d+) phase=(\S+) x=([-\d.]+) y=([-\d.]+) w=([-\d.]+)/)
   if (bar) out.bar = { h: num(bar, 1), lines: num(bar, 2), phase: bar[3], x: num(bar, 4), y: num(bar, 5), w: num(bar, 6) }
+  const ring = last(lines, /TM_FISH ring (\d+) (\S+)/)
+  if (ring) out.ring = { vertices: num(ring, 1), kind: ring[2] }
+  out.images = []
+  for (const l of lines) {
+    const m = /^TM_FISH image (\S+) (\S+) (\S+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)/.exec(l)
+    if (m) out.images.push({ name: m[1], texture: m[2], image: m[3], rect: r4([num(m, 4), num(m, 5), num(m, 6), num(m, 7)]) })
+  }
+  return out
+}
+
+// The last complete TM_FISH text block (printed once per changed frame by fishing.gui_script's
+// flush_text_probe). Rects are layout px, like TM_FISH rect; runChecks scales them to real CSS px.
+export function readFishTexts(lines) {
+  const begin = lines.lastIndexOf('TM_FISH text_begin')
+  if (begin < 0) return null
+  const out = []
+  for (let i = begin + 1; i < lines.length; i++) {
+    if (lines[i] === 'TM_FISH text_end') break
+    const m = /^TM_FISH text (\S+) "(.*)" (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$/.exec(lines[i])
+    if (m) out.push({ name: m[1], text: m[2], rect: r4([num(m, 3), num(m, 4), num(m, 5), num(m, 6)]), px: num(m, 7) })
+  }
   return out
 }
 
@@ -296,8 +317,8 @@ export function checkFraming({ fish, viewport, dpr }) {
     (actionCss ? ` action ${fmt(actionCss)}` : ''), bad)
 }
 
-// The gauge's arc: lua/pondthumb.lua arc_segments makes it from boxes. Count them for the phase's
-// arcs (idle/waiting: one sweet-zone arc; charging: fill + sweet; reeling: safe + danger).
+// The gauge is a pie annulus with 128 perimeter vertices; every image node the thumb dock exposes is
+// compared with the device pixels it covers.
 export function checkSharpness({ canvas, fish, viewport, dpr, atlasDir, phase = 'idle' }) {
   const bad = [], notes = []
   if (canvas) {
@@ -306,8 +327,8 @@ export function checkSharpness({ canvas, fish, viewport, dpr, atlasDir, phase = 
     // a blurry canvas.
     if (Math.abs(canvas.width - wantW) > 1 || Math.abs(canvas.height - wantH) > 1) bad.push(`canvas backing ${canvas.width}x${canvas.height} != CSS ${canvas.cssW}x${canvas.cssH} x DPR ${dpr} (${wantW}x${wantH})`)
   } else bad.push('canvas backing size not measured')
-  // Angler layers are the only image nodes with a texture hook: the base image is named by
-  // TM_FISH angler (art=angler-bunny), its frame by the same line.
+  // The angler base image (TM_FISH angler) and every image node the thumb dock exposes (TM_FISH image)
+  // are compared with the device pixels they cover.
   if (fish && fish.angler && atlasDir) {
     const path = join(atlasDir, fish.angler.art + '.png')
     if (existsSync(path)) {
@@ -318,21 +339,36 @@ export function checkSharpness({ canvas, fish, viewport, dpr, atlasDir, phase = 
       else notes.push(`angler ${fish.angler.art} texture ${px.w}x${px.h} >= ${needW.toFixed(0)}x${needH.toFixed(0)} device px`)
     } else bad.push(`angler texture ${fish.angler.art}.png not found in ${atlasDir}`)
   } else if (fish) bad.push('angler frame not exposed (TM_FISH angler) — texture comparison skipped')
-  // Gauge ring: 96 segments per turn in main/pond/fishing.gui_script, arc_count from pondthumb.
+  // Gauge ring: the game now draws a pie annulus with 128 perimeter vertices (TM_FISH ring). A texture
+  // ring or a box-segment ring fails.
   if (!fish) return row('sharpness', 'canvas = CSS x DPR; textures >= on-screen device px; rings not box segments', bad.length ? 'FAIL' : 'PASS',
     `canvas ${canvas ? canvas.width + 'x' + canvas.height : '?'} for ${viewport.w}x${viewport.h} @${dpr}x; panel image textures not exposed (${MISSING_HOOKS.image})`, bad)
-  const per = 96
-  let segments = 0
-  if (phase === 'charging') segments = Math.ceil(0.14 * per) + Math.max(1, Math.ceil(0.14 * per)) // power arc + sweet
-  else if (phase === 'reeling' || phase === 'landing') segments = Math.ceil(0.14 * per) + Math.ceil(0.22 * per)
-  else segments = Math.ceil(0.14 * per)
-  if (fish && fish.thumb) {
-    bad.push(`gauge ring ${fmt(fish.thumb.ring)} is drawn from ${segments} rotated box segments (${per}/turn, lua/pondthumb.lua arc_segments), not a smooth texture or 64+ vertex pie; ${MISSING_HOOKS.ring}`)
+  if (!fish.ring) bad.push(`gauge ring not exposed (${MISSING_HOOKS.ring})`)
+  else if (fish.ring.kind !== 'pie' || fish.ring.vertices < 64) {
+    bad.push(`gauge ring ${fmt(fish.thumb && fish.thumb.ring)} is ${fish.ring.vertices}-vertex ${fish.ring.kind} (want a 64+ vertex pie)`)
+  } else notes.push(`gauge ${fish.ring.vertices}-vertex pie`)
+  // Every image node the dock exposes: its atlas image's pixels must cover the screen pixels it draws on.
+  if (!fish.images || !fish.images.length) bad.push(`image rects not exposed (${MISSING_HOOKS.image})`)
+  else if (atlasDir) {
+    const seen = new Set()
+    for (const img of fish.images) {
+      if (seen.has(img.image)) continue
+      seen.add(img.image)
+      const path = join(atlasDir, img.image + '.png')
+      if (!existsSync(path)) { bad.push(`texture image ${img.image}.png not found in ${atlasDir}`); continue }
+      const b = readFileSync(path)
+      const px = { w: b.readUInt32BE(16), h: b.readUInt32BE(20) }
+      for (const used of fish.images.filter((i) => i.image === img.image)) {
+        const needW = used.rect.w * dpr, needH = used.rect.h * dpr
+        if (px.w + 0.5 < needW || px.h + 0.5 < needH) {
+          bad.push(`${used.name} ${img.image} texture ${px.w}x${px.h} < on-screen ${needW.toFixed(0)}x${needH.toFixed(0)} device px`)
+        } else notes.push(`${used.name} ${img.image} ${px.w}x${px.h} >= ${needW.toFixed(0)}x${needH.toFixed(0)}`)
+      }
+    }
   }
   return row('sharpness', 'canvas = CSS x DPR; textures >= on-screen device px; rings not box segments', bad.length ? 'FAIL' : 'PASS',
     `canvas ${canvas ? canvas.width + 'x' + canvas.height : '?'} for ${viewport.w}x${viewport.h} @${dpr}x` +
-    (notes.length ? '; ' + notes.join('; ') : '') +
-    `; gauge ring box segments ${segments}`, bad)
+    (notes.length ? '; ' + notes.join('; ') : ''), bad)
 }
 
 // Run every check for one captured screen.
@@ -340,6 +376,9 @@ export function runChecks({ screen, w, h, dpr, touch = true, lines, canvas, text
   const viewport = { w, h, touch }
   const panel = screen.startsWith('panel:') ? readPanel(lines) : null
   const fish = screen === 'fishing' ? readFish(lines) : null
+  // The fishing text/image blocks are parsed from the same console lines when the caller does not pass
+  // texts explicitly; both are printed in layout px and converted to real CSS px below.
+  const textList = texts && texts.length ? texts : (screen === 'fishing' ? readFishTexts(lines) : texts)
   // Convert fishing layout rects to real CSS px once (the game prints them in the 600-tall base space).
   if (fish && fish.thumb) {
     const s = fish.thumb.shrink
@@ -349,12 +388,14 @@ export function runChecks({ screen, w, h, dpr, touch = true, lines, canvas, text
     for (const k of Object.keys(fish.rects)) fish.rects[k] = { x: fish.rects[k].x * s, y: fish.rects[k].y * s, w: fish.rects[k].w * s, h: fish.rects[k].h * s }
     for (const k of ['ring', 'button', 'bait']) fish.thumb[k] = { x: fish.thumb[k].x * s, y: fish.thumb[k].y * s, w: fish.thumb[k].w * s, h: fish.thumb[k].h * s }
     if (fish.angler) fish.angler.frame = { x: fish.angler.frame.x * s, y: fish.angler.frame.y * s, w: fish.angler.frame.w * s, h: fish.angler.frame.h * s }
+    for (const img of fish.images || []) img.rect = { x: img.rect.x * s, y: img.rect.y * s, w: img.rect.w * s, h: img.rect.h * s }
+    for (const t of textList || []) { t.rect = { x: t.rect.x * s, y: t.rect.y * s, w: t.rect.w * s, h: t.rect.h * s }; t.px = t.px * s }
   }
   const files = [join(atlasDir || '', '../../lua/pondpanels.lua'), join(atlasDir || '', '../../main/pond/fishing.gui_script')]
   const rows = [
-    checkTexts({ texts, viewport }),
-    checkClipped({ screen, panel, fish, viewport, texts }),
-    checkMinText({ texts, files }),
+    checkTexts({ texts: textList, viewport }),
+    checkClipped({ screen, panel, fish, viewport, texts: textList }),
+    checkMinText({ texts: textList, files }),
     checkTargets({ panel, fish, viewport, touch }),
     checkPanelInView({ panel, fish, viewport }),
   ]

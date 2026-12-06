@@ -11,10 +11,7 @@ M.FREE_CHARACTERS = { bunny = true, cat = true }
 M.GUEST = { is_member = false, items = {} }
 
 function M.item_id(slot, id) return slot .. ":" .. id end
--- The owner's closet pieces, until the generated catalog carries them (the entries to add are reported
--- with the art). Catalog.price_of wins as soon as the generated file has them.
-local NEW_PRICES = { ["costume:shirt-yellow"] = 80, ["costume:scarf-purple"] = 60, ["bow:bow-purple"] = 60 }
-function M.price_of(item_id) return Catalog.price_of(item_id) or NEW_PRICES[item_id] end
+M.price_of = Catalog.price_of
 
 function M.owns(s, item_id)
   if not s then return false end

@@ -19,11 +19,14 @@ export const ITEMS: Record<string, CatalogItem> = {
   'bow:hibiscus-pink': { price: 60, kind: 'piece', collection: 'bow' },
   'bow:blue-cap': { price: 60, kind: 'piece', collection: 'bow' },
   'bow:daisy-clip': { price: 60, kind: 'piece', collection: 'bow' },
+  'bow:bow-purple': { price: 60, kind: 'piece', collection: 'bow' },
 
   'costume:cardigan-red': { price: 80, kind: 'piece', collection: 'cardigan' },
   'costume:cardigan-forest-green': { price: 80, kind: 'piece', collection: 'cardigan' },
   'costume:cardigan-navy-blue': { price: 80, kind: 'piece', collection: 'cardigan' },
   'costume:cardigan-butter-yellow': { price: 80, kind: 'piece', collection: 'cardigan' },
+  'costume:shirt-yellow': { price: 80, kind: 'piece', collection: 'cardigan' },
+  'costume:scarf-purple': { price: 60, kind: 'piece', collection: 'accessory' },
 
   'costume:kiki': { price: 120, kind: 'piece', collection: 'dress' },
   'costume:blue-floral': { price: 120, kind: 'piece', collection: 'dress' },
@@ -50,6 +53,7 @@ export const ITEMS: Record<string, CatalogItem> = {
   'prop:midnight-study': { price: 50, kind: 'prop', collection: 'wall' },
   'prop:hanger': { price: 25, kind: 'prop', collection: 'wall' },
   'prop:bare-bulb': { price: 0, kind: 'prop', collection: 'wall', starter: true },
+  'prop:arch-window': { price: 0, kind: 'prop', collection: 'wall' },
   'prop:attic-window': { price: 0, kind: 'prop', collection: 'wall', starter: true },
 
   'prop:cabinet': { price: 110, kind: 'prop', collection: 'furniture' },

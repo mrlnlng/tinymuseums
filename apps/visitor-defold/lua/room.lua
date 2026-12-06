@@ -20,6 +20,37 @@ M.CEILING = 4.55
 -- The backdrop runs this far past each end, so a wide view shows more wall rather than a void.
 local OVERHANG = 14
 
+-- The owner's window is three pictures on one 1395x1257 canvas (tools/export-room.mjs used to bake
+-- them into one drawing): the sky and hills behind, the clouds in the middle, the frame and curtains in
+-- front. Each layer's rectangle is a fraction of the placed window, x from its left, y from its bottom,
+-- measured from the exported alpha boxes (sky 157,617-1471,1632; clouds full width, y 400-783 in the
+-- crop). The clouds tile at the window's full width, so two copies scroll one after the other.
+M.WINDOW_ART = {
+  frame = "prop-window-frame",
+  sky = { image = "prop-window-sky", x0 = 41 / 768, y0 = 76 / 692, x1 = 764 / 768, y1 = 635 / 692 },
+  clouds = { image = "prop-window-clouds", x0 = 0, y0 = 474 / 1257, x1 = 1, y1 = 857 / 1257 },
+  glass = { x0 = 41 / 768, y0 = 76 / 692, x1 = 764 / 768, y1 = 635 / 692 },
+  period = 48, -- seconds for one cloud tile to cross the window
+}
+-- The arched window's extra night sparkle: the bright star cores from window-arch-night.png, as a
+-- fraction of the placed arch window (the source crop is 1259x1316).
+M.ARCH_STARS = { image = "prop-arch-window-stars", x0 = 280 / 1259, y0 = 666 / 1316, x1 = 1006 / 1259, y1 = 1020 / 1316 }
+M.NIGHT_FROM, M.NIGHT_TO = 19, 6
+
+-- The player's local hour decides the arched window: 19:00-06:00 is night (the game has no other
+-- day/night notion; the web player has no such prop yet).
+function M.is_night(hour)
+  hour = tonumber(hour) or 12
+  return hour >= M.NIGHT_FROM or hour < M.NIGHT_TO
+end
+
+-- Where the cloud tile starts, 0 to 1, after `clock` seconds.
+function M.cloud_offset(clock, period)
+  period = tonumber(period) or M.WINDOW_ART.period
+  if period <= 0 then return 0 end
+  return ((tonumber(clock) or 0) / period) % 1
+end
+
 -- personal/room.ts: the door back to the hall and where visitors may walk.
 M.DOOR_X, M.DOOR_BASE, M.DOOR_CLEAR, M.DOOR_HEIGHT = 1.0, -0.02, 0.85, 2.8
 M.MIN_X, M.WALK_GAP = 0.6, 0.6
@@ -162,6 +193,22 @@ function M.items(placements, room_width)
       local flip = (pflip == nil) and p.flip == true or pflip
       local it = { id = p.id, placement = p, image = "prop-" .. p.ref, x = px or p.x, y = base + h / 2,
         z = M.depth(p, w, placements) + (index - 1) * 0.0005, w = w, h = h, flip = flip }
+      if p.ref == "window" then
+        -- The drawing is three layers; the frame is the item (its box is also the tap target), the
+        -- sky is painted behind it, and the clouds are two clipped copies room.script scrolls.
+        local A = M.WINDOW_ART
+        local left = it.x - w / 2
+        it.image = A.frame
+        -- A carried/preview ghost uses the composed picture (the frame alone has a transparent glass).
+        it.preview_image = "prop-window"
+        it.layers = { { image = A.sky.image,
+          x = left + (A.sky.x0 + A.sky.x1) / 2 * w, y = base + (A.sky.y0 + A.sky.y1) / 2 * h,
+          z = it.z - 0.0006, w = (A.sky.x1 - A.sky.x0) * w, h = (A.sky.y1 - A.sky.y0) * h } }
+        it.cloud = { image = A.clouds.image, x = left, y = base + (A.clouds.y0 + A.clouds.y1) / 2 * h,
+          z = it.z - 0.0003, w = w, h = (A.clouds.y1 - A.clouds.y0) * h }
+      elseif p.ref == "arch-window" then
+        it.night_image = "prop-arch-window-night"
+      end
       if p.ref == "bare-bulb" then
         local top = base + h
         local reach
@@ -169,7 +216,8 @@ function M.items(placements, room_width)
         else reach = math.max(0, M.CEILING + 0.05 - top) end
         it.cord = { x = it.x, y = top + reach / 2, w = 0.012, h = reach }
       elseif p.zone == "wall" then
-        if p.kind == "prop" then it.silhouette = { dx = 0.05, dy = -0.07, alpha = 0.3 } end
+        -- The window's own layers supply its edges; a second silhouette would show through the glass.
+        if p.kind == "prop" and p.ref ~= "window" then it.silhouette = { dx = 0.05, dy = -0.07, alpha = 0.3 } end
       elseif p.zone ~= "ceiling"
         and not (p.ref == "dust" or (SPEC.props[p.ref] and SPEC.props[p.ref].floorCovering)) then
         it.silhouette = { dx = 0.07, dy = -0.03, alpha = p.zone == "top" and 0.14 or 0.2 }
@@ -257,12 +305,15 @@ function M.is_clean(placements)
 end
 
 -- personal/room.ts lightOf: the attic windows' sun and the bare bulbs.
+-- Every window lets the room's light in. The owner's cloud window and arched window join the attic
+-- window here, so the shade plane does not leave their new art in the dark.
+local SUNS = { ["attic-window"] = true, window = true, ["arch-window"] = true }
 function M.light(placements)
-  local pane = SPEC.props["attic-window"]
   local suns, lamps = {}, {}
   for _, p in ipairs(placements) do
-    if p.kind == "prop" and p.ref == "attic-window" then
-      suns[#suns + 1] = { x = p.x, y = p.y or (2.3 - pane.height / 2), width = pane.width, height = pane.height }
+    local prop = p.kind == "prop" and SPEC.props[p.ref]
+    if prop and SUNS[p.ref] then
+      suns[#suns + 1] = { x = p.x, y = p.y or (2.3 - prop.height / 2), width = prop.width, height = prop.height }
     elseif p.kind == "prop" and p.ref == "bare-bulb" then
       lamps[#lamps + 1] = { x = p.x, y = (p.y or 2.3) + 0.2 }
     end

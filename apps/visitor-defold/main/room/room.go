@@ -15,6 +15,12 @@ embedded_components {
   ""
 }
 embedded_components {
+  id: "clouds"
+  type: "factory"
+  data: "prototype: \"/main/room/cloud.go\"\n"
+  ""
+}
+embedded_components {
   id: "bunny_rig"
   type: "collectionfactory"
   data: "prototype: \"/main/characters/bunny_rig.collection\"\n"

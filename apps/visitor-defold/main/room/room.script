@@ -44,6 +44,18 @@ local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
+-- The player's local hour, for the arched window. The lab sets window.__tmHour to fake the clock;
+-- os.date("*t") is local time (the economy's timezone code uses the same call).
+local function local_hour()
+  if html5 then
+    local ok, value = pcall(html5.run, "window.__tmHour!==undefined?String(window.__tmHour):''")
+    local forced = ok and tonumber(value) or nil
+    if forced then return forced end
+  end
+  local t = os.date("*t")
+  return t and tonumber(t.hour) or 12
+end
+
 -- Tints are straight colour with opacity in w: the sprite material premultiplies them itself.
 local function spawn(image, x, y, z, w, h, flip, tint)
   local id = factory.create("#things", vmath.vector3(x, y, z))
@@ -150,6 +162,77 @@ local function release(self, name, used)
   end
 end
 
+-- The window's moving clouds: two clipped copies of the cloud tile per placed window. The clip is a
+-- framebuffer rectangle taken from the sky layer's share of the window (the glass), so the clouds
+-- never paint outside the frame; the frame sprite itself is drawn on top of them.
+local step_clouds
+local function cloud_clip(self, it)
+  local cam = self.cam
+  if not cam then return nil end
+  local A = Room.WINDOW_ART
+  local ww, wh = window.get_size()
+  local S = Screen.live()
+  if not S.css_h or S.css_h <= 0 then return nil end
+  local per = Camera.frustum_height(ww, wh) / S.css_h -- world units per CSS pixel
+  local scale = Screen.display_scale()
+  local function fx(x) return (S.css_w / 2 + (x - cam.cx) / per) * scale end
+  local function fy(y) return (S.css_h / 2 + (y - cam.cy) / per) * scale end
+  local left, bottom = it.x - it.w / 2, it.y - it.h / 2
+  return vmath.vector4(
+    fx(left + A.glass.x0 * it.w), fy(bottom + A.glass.y0 * it.h),
+    fx(left + A.glass.x1 * it.w), fy(bottom + A.glass.y1 * it.h))
+end
+
+local function build_clouds(self)
+  local slot = 0
+  local function take(...)
+    slot = slot + 1
+    return acquire(self, "cloud_pool", slot, "#clouds", ...)
+  end
+  self.clouds = {}
+  for _, it in ipairs(self.items or {}) do
+    local c = it.cloud
+    if c then
+      for copy = 1, 2 do
+        local e = take(c.image, c.x + (copy - 1) * c.w + c.w / 2, c.y, c.z, c.w, c.h, false, WHITE)
+        if e then
+          self.clouds[#self.clouds + 1] = { id = e.id, url = e.url, it = it, copy = copy, w = c.w, h = c.h, y = c.y, z = c.z }
+        end
+      end
+    end
+  end
+  release(self, "cloud_pool", slot)
+  step_clouds(self, 0)
+  if Session.hooks then probe(("TM_ROOM clouds %d period=%d"):format(#self.clouds, Room.WINDOW_ART.period)) end
+end
+
+step_clouds = function(self, dt)
+  if not self.clouds or #self.clouds == 0 then return end
+  local still = self.motion and Motion.still(self.motion)
+  if not still then self.cloud_time = (self.cloud_time or 0) + (dt or 0) end
+  local phase = Room.cloud_offset(self.cloud_time or 0)
+  local clip_for = {}
+  for _, c in ipairs(self.clouds) do
+    local it = c.it
+    local left = it.x - it.w / 2 - phase * it.w + (c.copy - 1) * it.w
+    go.set_position(vmath.vector3(left + c.w / 2, c.y, c.z), c.id)
+    local clip = clip_for[it]
+    if clip == nil then
+      clip = cloud_clip(self, it) or false
+      clip_for[it] = clip
+    end
+    if clip then go.set(c.url, "clip", clip) end
+  end
+  -- Test builds: the phase the lab compares across five seconds and with reduced motion on.
+  if Session.hooks then
+    self.cloud_probe_t = (self.cloud_probe_t or 0) + (dt or 0)
+    if self.cloud_probe_t >= 2 then
+      self.cloud_probe_t = 0
+      probe(("TM_ROOM cloud %.4f still=%s"):format(phase, tostring(still == true)))
+    end
+  end
+end
+
 -- The pool entry for a game object id, if it has one.
 local function part_of(self, id)
   for _, name in ipairs({ "thing_pool", "glow_pool" }) do
@@ -174,6 +257,7 @@ end
 local function show_arrangement(self)
   self.tile_failed = nil -- a redraw may have freed the sprite slots sync_tiles could not use
   self.light = Room.light(self.arrangement)
+  if Session.hooks then probe(("TM_ROOM light gloom=%.2f suns=%d lamps=%d"):format(self.light.gloom, #self.light.suns, #self.light.lamps)) end
   self.items = Room.items(self.arrangement, self.width)
   self.covers = {}
   local slot = 0
@@ -185,10 +269,17 @@ local function show_arrangement(self)
     if it.cover then
       self.covers[#self.covers + 1] = { id = it.id, strip = { image = it.image, x0 = it.x0, x1 = it.x1, bottom = it.bottom, top = it.top, tile_w = it.tile_w, z = it.z }, tiles = {} }
     else
-      local main = take(it.image, it.x, it.y, it.z, it.w, it.h, it.flip)
+      it.extras = {}
+      -- The window's back layer (sky and hills) under the frame; both use the item's box fractions.
+      for _, layer in ipairs(it.layers or {}) do
+        local e = take(layer.image, layer.x, layer.y, layer.z, layer.w, layer.h, it.flip)
+        if e then it.extras[#it.extras + 1] = e.id end
+      end
+      local image = (self.night and it.night_image) or it.image
+      local main = take(image, it.x, it.y, it.z, it.w, it.h, it.flip)
       if main then
         it.go = main.id
-        it.extras = { main.id }
+        it.extras[#it.extras + 1] = main.id
         if it.silhouette then
           local s = it.silhouette
           local e = take(it.image, it.x + s.dx, it.y + s.dy, it.z - 0.002, it.w, it.h, it.flip, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, s.alpha))
@@ -210,6 +301,7 @@ local function show_arrangement(self)
     end
   end
   release(self, "thing_pool", slot)
+  build_clouds(self)
   -- Test builds: every extra the redraw kept was re-enabled, and every reused main is upright. A
   -- build job disables its item's extras and turns it; the next redraw must restore both.
   if Session.hooks then
@@ -298,8 +390,21 @@ build_atmosphere = function(self)
       end
     end
   end
+  -- The arched window at night: the owner's star cores, additively over the picture and breathing
+  -- slowly (step_atmosphere). The same fractions as the night image's own crop (lua/room.lua).
+  if self.night then
+    local A = Room.ARCH_STARS
+    for _, it in ipairs(self.items or {}) do
+      if not it.cover and it.placement and it.placement.ref == "arch-window" and it.go then
+        local w, h = (A.x1 - A.x0) * it.w, (A.y1 - A.y0) * it.h
+        local x = it.x - it.w / 2 + (A.x0 + A.x1) / 2 * it.w
+        local y = it.y - it.h / 2 + (A.y0 + A.y1) / 2 * it.h
+        want(A.image, x, y, Room.GLOW_Z, w, h, vmath.vector4(1, 0.96, 0.8, 0.3), { star = { phase = random() * 6.28 } })
+      end
+    end
+  end
 
-  self.atmosphere, self.bulbs, self.motes, self.mess_glows = {}, {}, {}, {}
+  self.atmosphere, self.bulbs, self.motes, self.mess_glows, self.stars = {}, {}, {}, {}, {}
   for i, g in ipairs(glows) do
     local e = acquire(self, "glow_pool", i, "#glows", g.image, g.x, g.y, g.z, g.w, g.h, g.flip, g.tint)
     if e then
@@ -307,6 +412,7 @@ build_atmosphere = function(self)
       local extra = g.extra
       if extra.bulb then self.bulbs[#self.bulbs + 1] = { url = e.url, base = extra.bulb.base, phase = extra.bulb.phase } end
       if extra.mote then self.motes[#self.motes + 1] = { id = e.id, url = e.url, drift = extra.mote } end
+      if extra.star then self.stars[#self.stars + 1] = { url = e.url, phase = extra.star.phase } end
       if extra.mess then
         local mess = extra.mess
         mess.halo_url = e.url
@@ -321,8 +427,8 @@ build_atmosphere = function(self)
   -- Test builds: the tidy halos the pool actually drew, so the room lab can tell an absent glow from a
   -- faint one (R2-3).
   if Session.hooks then
-    probe(("TM_ROOM glows want=%d got=%d bulbs=%d motes=%d mess=%d"):format(#glows, #self.atmosphere,
-      #self.bulbs, #self.motes, #self.mess_glows))
+    probe(("TM_ROOM glows want=%d got=%d bulbs=%d motes=%d mess=%d stars=%d"):format(#glows, #self.atmosphere,
+      #self.bulbs, #self.motes, #self.mess_glows, #(self.stars or {})))
     -- Each halo's image and reach: the lab holds it to the web's GLOW_REACH 0.14 either side (R2-3).
     local halos = {}
     for _, m in ipairs(self.mess_glows) do
@@ -337,6 +443,13 @@ local function step_atmosphere(self, dt)
   local now = self.atmosphere_time * 1000
   for _, bulb in ipairs(self.bulbs or {}) do
     go.set(bulb.url, "tint.w", Room.bulb_opacity(bulb.base, bulb.phase, now))
+  end
+  -- The arched window's stars: a slow 5.2 s breath between 0.18 and 0.4 additive, each star field
+  -- offset by its own phase. Reduced motion keeps the glow but stops the breathing.
+  local still = self.motion and Motion.still(self.motion)
+  for _, star in ipairs(self.stars or {}) do
+    local pulse = still and 0.5 or (0.5 + 0.5 * math.sin(now * 0.0012 + star.phase))
+    go.set(star.url, "tint.w", 0.18 + 0.22 * pulse)
   end
   local breath = Room.tidy_breath(now)
   for _, glow in ipairs(self.mess_glows or {}) do
@@ -533,6 +646,11 @@ local function build(self, view)
   self.open = view.open == true
   Session.in_own_room = self.can_edit -- the house hides in your own room
   self.arrangement = Room.kept(type(view.placements) == "table" and view.placements or {})
+  -- The arched window follows the player's own clock (19:00-06:00 is night); checked again while
+  -- the room is open, so it changes across the boundary without a reload.
+  local hour = local_hour()
+  self.night, self.clock_check = Room.is_night(hour), 0
+  if Session.hooks then probe(("TM_ROOM night %s hour=%s"):format(tostring(self.night), tostring(hour))) end
   Broom.load(self, view)
   local door_h = Room.DOOR_HEIGHT
   local dw, dh = image_size("door")
@@ -687,7 +805,10 @@ function init(self)
   self.min_x, self.max_x = Room.MIN_X, 20
   self.shade_n = 0
   self.covers, self.strips = {}, {}
-  self.thing_pool, self.glow_pool = {}, {}
+  self.thing_pool, self.glow_pool, self.cloud_pool = {}, {}, {}
+  self.clouds, self.cloud_time = {}, 0
+  self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   self.tile_live, self.tile_free = {}, {}
   self.mote_drift, self.random_seed = Room.drift(3, Room.AIR_MOTES)
   self.spawn = spawn
@@ -775,6 +896,17 @@ function update(self, dt)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
   self.cam = { cx = cx, cy = self.camera_y }
+  step_clouds(self, dt)
+  -- The arch window's day/night face, checked every 30 s (a clock crossing changes it in place).
+  self.clock_check = (self.clock_check or 0) + dt
+  if self.clock_check >= 30 then
+    self.clock_check = 0
+    local night = Room.is_night(local_hour())
+    if night ~= self.night then
+      self.night = night
+      self.redraw()
+    end
+  end
   Broom.update(self, dt)
   if self.hold then
     if not self.pointer.down or self.decor then

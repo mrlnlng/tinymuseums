@@ -347,7 +347,10 @@ local function show_ghost(self, placement, landing, tilt, surface, over)
   local tint = is_blocked and vmath.vector4(RED.x, RED.y, RED.z, a) or vmath.vector4(1, 1, 1, a)
   local angle = tilt
   if is_blocked then angle = angle + math.sin((self.clock or 0) * math.pi * 2 * WOBBLE_HZ) * WOBBLE end
-  local id = self.spawn(it.image, it.x, it.y + LIFT, 1.5, it.w * 1.06, it.h * 1.06, it.flip, tint)
+  -- A window's frame alone has transparent glass; its carried picture is the composed static art
+  -- (and the arch window follows the room's clock in the preview too).
+  local image = (self.night and it.night_image) or it.preview_image or it.image
+  local id = self.spawn(image, it.x, it.y + LIFT, 1.5, it.w * 1.06, it.h * 1.06, it.flip, tint)
   go.set_rotation(vmath.quat_rotation_z(angle), id)
   self.ghosts[#self.ghosts + 1] = id
   local sa = valid and 0.22 or 0.08

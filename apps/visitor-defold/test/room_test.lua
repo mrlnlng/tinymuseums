@@ -34,11 +34,46 @@ test("gloom counts dirt but not wear, and light finds windows and bulbs", functi
   near(Room.gloom({}) + Room.gloom({ { kind = "mess", ref = "dust" } }), 0.47)
   local l = Room.light({ { kind = "prop", ref = "attic-window", x = 8, y = 2.25 }, { kind = "prop", ref = "bare-bulb", x = 6.2 } })
   eq(#l.suns, 1); eq(l.suns[1].y, 2.25); eq(l.lamps[1].y, 2.5)
+  -- The owner's new windows light their own art, as the attic window does.
+  local w = Room.light({ { kind = "prop", ref = "window", x = 4 }, { kind = "prop", ref = "arch-window", x = 8, y = 1.6 } })
+  eq(#w.suns, 2); near(w.suns[1].width, Room.SPEC.props.window.width); eq(w.suns[2].y, 1.6)
 end)
 
 test("a room is clean once no mess is left, wear included", function()
   ok(Room.is_clean({ { kind = "prop", ref = "mug" } })); ok(Room.is_clean({}))
   ok(not Room.is_clean({ { kind = "mess", ref = "wall-wear" } }))
+end)
+
+test("the window has a still sky, a moving cloud tile, and a glass clip on one box", function()
+  local A = Room.WINDOW_ART
+  eq(A.frame, "prop-window-frame")
+  eq(A.sky.image, "prop-window-sky")
+  eq(A.clouds.image, "prop-window-clouds")
+  ok(A.glass.x0 < A.glass.x1 and A.glass.y0 < A.glass.y1)
+  near(A.clouds.y1 - A.clouds.y0, 383 / 1257, 1e-12)
+  eq(A.period, 48)
+  near(Room.cloud_offset(0), 0)
+  near(Room.cloud_offset(12), 0.25)
+  near(Room.cloud_offset(24), 0.5)
+  near(Room.cloud_offset(48), 0)
+  near(Room.cloud_offset(-12), 0.75)
+  local it = Room.items({ { id = "w", kind = "prop", ref = "window", zone = "wall", x = 5, y = 1.5 } }, 12)[1]
+  eq(it.image, "prop-window-frame")
+  eq(#it.layers, 1)
+  eq(it.layers[1].image, "prop-window-sky")
+  eq(it.cloud.image, "prop-window-clouds")
+  eq(it.preview_image, "prop-window")
+  near(it.cloud.w, it.w)
+  near((it.cloud.h / it.h), 383 / 1257, 1e-12)
+  eq(it.silhouette, nil)
+end)
+
+test("the arched window is night from 19:00 to 06:00, day otherwise", function()
+  ok(Room.is_night(19)); ok(Room.is_night(23.5)); ok(Room.is_night(0)); ok(Room.is_night(5.99))
+  ok(not Room.is_night(6)); ok(not Room.is_night(12)); ok(not Room.is_night(18.99))
+  local it = Room.items({ { id = "a", kind = "prop", ref = "arch-window", zone = "wall", x = 5, y = 1.5 } }, 12)[1]
+  eq(it.image, "prop-arch-window")
+  eq(it.night_image, "prop-arch-window-night")
 end)
 
 test("placements stand where cozy.ts puts them", function()
@@ -175,7 +210,7 @@ test("legacy placements still draw exactly as before", function()
     ["table-1"] = { x = 7, y = 0.412771, z = 0.3083, w = 1.38, h = 0.925542 },
     ["mug-1"] = { x = 7.1, y = 0.84678, z = 0.3488, w = 0.24, h = 0.193959 },
     ["mess-1"] = { x = 0.55, y = 4.075, z = 0.0335, w = 1.1, h = 0.95 },
-    ["mess-2"] = { x = 9, y = -0.517813, z = 0.084, w = 0.75, h = 0.28125 },
+    ["mess-2"] = { x = 9, y = -0.491870, z = 0.084, w = 0.75, h = 0.454198 },
   }
   for _, item in ipairs(items) do
     if item.cover then

@@ -23,6 +23,9 @@ test("dust sinks like the room's own dust; cobwebs keep to the wall's top corner
   near(dust.w, COZY.messes.dust.width)
   near(dust.x, 4)
   near(dust.y - dust.h / 2, COZY.floorY - 0.35 * dust.h)
+  -- The owner's replacement is the tall 393x238 pile, not the old flat 2.67 pile.
+  near(COZY.aspect.dust, 393 / 238, 1e-12)
+  near(COZY.messes.dust.height, COZY.messes.dust.width / COZY.aspect.dust, 1e-12)
 
   local web = B.layout({ id = "dust-2", ref = "cobweb", zone = "wall", x = 0.1 }, 12)
   near(web.x, web.w / 2)
@@ -45,6 +48,8 @@ test("the broom leans by the door and its hit area is generous", function()
   near(box.x, B.BROOM.x)
   near(box.y - box.h / 2, COZY.floorY - 0.02, 1e-9)
   ok(box.w > 0.5 and box.h > 1)
+  near(B.BROOM.w / B.BROOM.h, 286 / 612, 1e-12)
+  near(COZY.aspect.broom, 286 / 612, 1e-12)
   ok(B.hit(box, box.x + box.w / 2 + 0.1, box.y, 0.2))
   ok(not B.hit(box, box.x + box.w / 2 + 0.4, box.y, 0.2))
 end)

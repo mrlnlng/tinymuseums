@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Beth_Ellen, Noto_Sans, Sniglet } from 'next/font/google'
 import localFont from 'next/font/local'
 import { BRAND } from '@tiny/core'
+import { SITE_DESCRIPTION } from '@/shared/lib/site-meta'
 import BugReportHost from '@/features/feedback/components/BugReportHost'
 import AccountHost from '@/features/account/components/AccountHost'
 import ScreenChrome from '@/shared/components/ScreenChrome'
@@ -45,8 +46,7 @@ const notoSans = Noto_Sans({
 
 export const metadata: Metadata = {
   title: BRAND,
-  description:
-    'A tiny museum you can walk through. Every artist gets a wall; every wall is worth stopping at.',
+  description: SITE_DESCRIPTION,
 }
 
 export const viewport: Viewport = {

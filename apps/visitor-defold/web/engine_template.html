@@ -248,14 +248,29 @@
 			// sheets/economy HUD's existing window.get_safe_area calls.
 			window.get_safe_area = function () { return insets(); };
 
+			// The desktop page's stage in a pw x ph CSS window: the same maths as the web player and
+			// lua/screen_scale.lua stage(). Returns page CSS px.
+			function desktopStage(pw, ph) {
+				var base = Math.min(BASE_W, pw - 2 * MARGIN, (ph - 2 * MARGIN) * 9 / 16);
+				var w = Math.max(base, Math.min(pw - 2 * MARGIN, (ph - 2 * MARGIN) * MAX_RATIO));
+				var h = ph - 2 * MARGIN;
+				return { x: (pw - w) / 2, y: MARGIN, w: w, h: h, r: RADIUS, shadow: true };
+			}
+
+			// A sideways phone shows the exact desktop page for a (vw/s) x (vh/s) window, shrunk by s:
+			// the stage (and its radius/shadow) scale, while the body's beige margins stay page CSS.
+			function shrink(f, s) {
+				return { x: f.x * s, y: f.y * s, w: f.w * s, h: f.h * s, r: f.r * s, shadow: f.shadow, scale: s };
+			}
+
 			function stage() {
 				var vw = window.innerWidth, vh = window.innerHeight;
-				if (sideways()) return { x: 0, y: 0, w: vw, h: vh, r: 0, shadow: false };
+				if (sideways()) {
+					var s = Math.max(0.45, vh / 600);
+					return shrink(desktopStage(vw / s, vh / s), s);
+				}
 				if (phone()) return { x: 0, y: 0, w: vw, h: vh, r: 0, shadow: false };
-				var base = Math.min(BASE_W, vw - 2 * MARGIN, (vh - 2 * MARGIN) * 9 / 16);
-				var w = Math.max(base, Math.min(vw - 2 * MARGIN, (vh - 2 * MARGIN) * MAX_RATIO));
-				var h = vh - 2 * MARGIN;
-				return { x: (vw - w) / 2, y: MARGIN, w: w, h: h, r: RADIUS, shadow: true };
+				return desktopStage(vw, vh);
 			}
 
 			// The stage rectangle, before the engine has loaded: the boot curtain and the canvas frame
@@ -269,7 +284,11 @@
 				app.style.width = f.w + 'px';
 				app.style.height = f.h + 'px';
 				app.style.borderRadius = f.r + 'px';
-				app.style.boxShadow = f.shadow ? '0 18px 60px rgba(70,45,25,0.3)' : 'none';
+				// A sideways phone shrinks the whole page, its shadow included.
+				var shadowScale = f.scale || 1;
+				app.style.boxShadow = f.shadow
+					? '0 ' + (18 * shadowScale) + 'px ' + (60 * shadowScale) + 'px rgba(70,45,25,0.3)'
+					: 'none';
 			}
 
 			function publish(w, h, cssW, cssH) {
@@ -281,6 +300,8 @@
 				var scale = sx / k;
 				var widthFit = w / (DESIGN_W * k);
 				var safe = insets();
+				var side = sideways();
+				var pageW = window.innerWidth, pageH = window.innerHeight;
 				window.__tmScreen = {
 					w: w, h: h, cssW: cssW, cssH: cssH, dpr: sx, k: k, ox: ox, oy: oy,
 					scale: scale, clamped: Math.min(scale, widthFit),
@@ -290,6 +311,11 @@
 					// The shell owns the media-query bucket (it sees the browser window, not the framed
 					// canvas); lua/screen.lua reads this instead of re-deriving it from the canvas.
 					phone: phone(),
+					// A sideways phone's canvas is the desktop stage shrunk by `shrink` inside the page
+					// windowW x windowH; lua/screen.lua lays the game out for that desktop stage.
+					sideways: side,
+					shrink: side ? Math.max(0.45, pageH / 600) : 1,
+					windowW: pageW, windowH: pageH,
 					// GUI design units (y up from the bottom) to canvas CSS px (y down from the top).
 					toCss: function (gx, gy) {
 						return [(ox + gx * k) / sx, (oy + (DESIGN_H - gy) * k) / sy];

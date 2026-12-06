@@ -578,7 +578,9 @@ function M.set_open(c, open, quiet)
   Here.chat_open = open
   if not open then Here.chat_panel = nil end
   if open then
-    c.sheet = not html5 or html5.run("matchMedia('(pointer: coarse)').matches?'1':''") == "1"
+    -- The top sheet is the web's touch layout. A sideways phone is the exact desktop copy, so it uses
+    -- the desktop panel; tablets and upright phones keep the sheet.
+    c.sheet = not (c.S and c.S.sideways) and (not html5 or html5.run("matchMedia('(pointer: coarse)').matches?'1':''") == "1")
     if html5 then html5.run(TextInput.escape_js(GROUP, true)) end
     focus_field(c)
   else

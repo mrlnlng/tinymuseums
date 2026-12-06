@@ -131,6 +131,32 @@ local function stable_css(w, h, dpr)
   return stable_w, stable_h
 end
 
+-- The shell's sideways-phone page, published in window.__tmScreen by web/engine_template.html. On a
+-- sideways phone the canvas is the *desktop stage* inside a beige page (the template scales the stage
+-- by s and leaves the page margins), so screen_scale.decide must see the browser window, not the
+-- canvas box. The shell owns that decision; it publishes the window size and the shrink. Asked again
+-- when the canvas size changes.
+local shell_meta, shell_meta_sig
+local function published_meta(w, h)
+  if not html5 then return nil end
+  local sig = w .. "x" .. h
+  if sig ~= shell_meta_sig or shell_meta == nil then
+    local ok, v = pcall(html5.run,
+      "(function(){var s=window.__tmScreen;if(!s)return '';return (s.sideways?'1':'0')+' '+"
+      .. "(s.windowW||window.innerWidth)+' '+(s.windowH||window.innerHeight)+' '+"
+      .. "(s.shrink||1)})()")
+    if ok and type(v) == "string" then
+      local side, ww, wh, sh = v:match("^([01]) ([%d%.]+) ([%d%.]+) ([%d%.]+)$")
+      if side then
+        shell_meta = { sideways = side == "1", windowW = tonumber(ww), windowH = tonumber(wh),
+          shrink = tonumber(sh) or 1 }
+        shell_meta_sig = sig
+      end
+    end
+  end
+  return shell_meta
+end
+
 -- The shell's phone bucket, published in window.__tmScreen by web/engine_template.html. The shell
 -- owns the media-query decision (it sees window.innerWidth/innerHeight, not the framed canvas), so
 -- Lua must not re-derive it from the canvas CSS size. Asked again when the canvas size changes.
@@ -200,22 +226,42 @@ function M.live()
     effective = w / css_w
   end
   local shell = published_phone(w, h)
+  local meta = published_meta(w, h)
   local safe = published_safe(w, h)
   local coarse = M.coarse()
-  local ss = ScreenScale.decide(css_w, css_h, coarse)
+  -- A sideways phone's canvas is the scaled desktop stage: decide() must see the browser window (the
+  -- page), while every other window's canvas box already is its layout window.
+  local page_w, page_h = css_w, css_h
+  if meta and meta.sideways and meta.windowW and meta.windowH then
+    page_w, page_h = meta.windowW, meta.windowH
+  end
+  local ss = ScreenScale.decide(page_w, page_h, coarse)
   local visible_css_w, visible_css_h = css_w, css_h
   local page_dpr = dpr
   local phone = shell == nil and M.phone(css_w, css_h, coarse) or shell
+  local mode = ss.mode
+  local shrink = ss.s
+  local sideways = false
   if ss.mode == "phone_landscape" then
-    -- Laid out as a computer window ss.h tall: one layout px is ss.s CSS px.
-    css_w, css_h, effective, dpr, phone = ss.w, ss.h, effective * ss.s, dpr * ss.s, false
+    -- The exact desktop copy: lay the screens out for the desktop stage (ss.w x ss.h) and draw every
+    -- layout px at ss.s real CSS px. The shell hands the engine that stage as the canvas, so all of
+    -- the desktop's CSS sizes, positions and font sizes apply unchanged. Report mode "desktop" so no
+    -- phone-specific layout branch runs; the beige page margins sit outside the canvas.
+    css_w, css_h = ss.w, ss.h
+    visible_css_w, visible_css_h = ss.w, ss.h
+    effective, dpr = effective * ss.s, dpr * ss.s
+    phone, mode, shrink, sideways = false, "desktop", 1, true
+    -- The stage sits in the page's beige margins, and the desktop chrome keeps its desktop insets
+    -- (the side notch is over the beige, not over the stage). The phone's page insets do not move
+    -- the exact copy; see the report's note on the home-bar sliver.
+    safe = { top = 0, right = 0, bottom = 0, left = 0 }
   end
   return {
-    mode = ss.mode, shrink = ss.s, boost = ss.boost, panel_boost = ss.panel_boost,
+    mode = mode, shrink = shrink, boost = ss.boost, panel_boost = ss.panel_boost,
     page_dpr = page_dpr, -- window pixels per page CSS px, for DOM overlays (gui_to_css)
     w = w, h = h, dpr = dpr, k = k, ox = ox, oy = oy,
     css_w = css_w, css_h = css_h,
-    -- The real browser CSS box, before the 600-tall phone layout is substituted.
+    -- The visible layout window: the desktop stage on a sideways phone, else the canvas box.
     visible_w = visible_css_w, visible_h = visible_css_h,
     -- Safe-area insets, real CSS px (the scene draws under them; chrome does not).
     safe = safe,
@@ -224,6 +270,9 @@ function M.live()
     css = effective / k, -- exact: layout and sizes use this so the web's CSS px match
     -- The shell's answer when it publishes one; the pure rule is the test/installed-app fallback.
     phone = phone,
+    -- True only on the sideways phone's exact desktop copy: touch-only overlays (the chat sheet)
+    -- must use their desktop layout too, while tablets keep their touch layout.
+    sideways = sideways,
   }
 end
 

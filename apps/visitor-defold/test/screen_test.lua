@@ -168,14 +168,11 @@ test("screen: live() uses the canvas CSS box while a new ratio leads the backing
   if not ok then error(err, 0) end
 end)
 
-test("screen: corner_px keeps a finger's CSS size under tap_live and ui_live", function()
+test("screen: corner_px gives a phone its finger size and a computer its desktop size", function()
   eq(S.corner_px({ mode = "desktop", phone = false }, 32, 44), 32)
   eq(S.corner_px({ mode = "phone_portrait", phone = true }, 32, 44), 44)
-  local boost = 0.85 / 0.65
-  -- tap_live's layout px are 0.65 * boost real CSS px, so the phone size is divided back out.
-  near(S.corner_px({ mode = "phone_landscape", shrink = 0.65, boost = boost }, 32, 44), 44 / (0.65 * boost), 1e-9)
-  -- ui_live already draws 1:1 CSS px, so the same helper must not divide the boost out again.
-  eq(S.corner_px({ ui = true, mode = "phone_landscape", phone = false }, 32, 44), 44)
+  -- A sideways phone reports the desktop layout, so its chrome keeps the web's 32 px computer size.
+  eq(S.corner_px({ mode = "desktop", phone = false, shrink = 1, boost = 1 }, 32, 44), 32)
 end)
 
 test("screen: a real CSS length and the safe-area insets convert to design units", function()
@@ -191,18 +188,39 @@ test("screen: a real CSS length and the safe-area insets convert to design units
   near(S.safe_units({ page_dpr = 1, k = 1 }, "left"), 0, 1e-9)
 end)
 
-test("screen: a short phone's corner size is capped by its visible height", function()
-  -- tap_live on 828x309: the target is 44-46 px, not the nominal 56 of a computer disc.
-  local S5 = { mode = "phone_landscape", shrink = 309 / 600, boost = 0.85 / (309 / 600), visible_h = 309 }
-  local px = S.corner_px(S5, 56, 48)
-  near(px * (S5.shrink * S5.boost), 46.35, 1e-6)
-  -- ui_live returns the same size in real CSS px.
-  local U = { ui = true, mode = "phone_landscape", phone = false, visible_h = 309 }
-  near(S.corner_px(U, 56, 48), 46.35, 1e-6)
-end)
-
-test("screen: the small gap between corner controls is not clamped to a touch target", function()
-  local U = { ui = true, mode = "phone_landscape", phone = false, visible_h = 309 }
-  eq(S.corner_px(U, 8, 14), 14)
-  eq(S.corner_px(U, 32, 48), 46.35)
+test("screen: a sideways phone reports the desktop stage, not a boosted phone layout", function()
+  -- The template now hands the engine the scaled desktop stage as its canvas: 478x268.67 CSS at DPR 3
+  -- for a 1024x576 stage, inside the owner's 844x280 page. screen_scale.decide sees the page (844x280)
+  -- and says the layout is the 1024x576 desktop stage; one layout px is 280/600 real CSS px.
+  local had_html5, had_window = rawget(_G, "html5"), rawget(_G, "window")
+  _G.html5 = { run = function(js)
+    if js:find("getBoundingClientRect", 1, true) then return "478 268.6666666667" end
+    if js:find("__tmScreen.phone", 1, true) then return "1" end
+    if js:find("insets", 1, true) then return "47 47 0 21" end
+    if js:find("s.sideways", 1, true) then return "1 844 280 0.4666666667" end
+    if js:find("pointer: coarse", 1, true) then return "1" end
+    return ""
+  end }
+  _G.window = {
+    get_size = function() return 1434, 806 end,
+    get_display_scale = function() return 3 end,
+  }
+  local ok, err = pcall(function()
+    local Fresh = dofile("lua/screen.lua")
+    local S = Fresh.live()
+    eq(S.mode, "desktop", "no phone_landscape layout branch runs")
+    eq(S.shrink, 1, "desktop copy draws at one scale")
+    eq(S.boost, 1); eq(S.panel_boost, 1)
+    eq(S.phone, false)
+    eq(S.sideways, true, "the exact desktop copy flag")
+    near(S.css_w, 1024, 1e-6); near(S.css_h, 576, 1e-6)
+    near(S.visible_w, 1024, 1e-6); near(S.visible_h, 576, 1e-6)
+    near(S.dpr, 1.4, 1e-6); near(S.page_dpr, 3, 1e-6)
+    eq(S.safe.left, 0); eq(S.safe.bottom, 0)
+    -- Desktop chrome sizes and the shared fit rule agree with a 1024x576 computer window.
+    eq(Fresh.corner_px(S, 32, 48), 32)
+    eq(Fresh.panel_fit(S, 250, 299), 1)
+  end)
+  _G.html5, _G.window = had_html5, had_window
+  if not ok then error(err, 0) end
 end)

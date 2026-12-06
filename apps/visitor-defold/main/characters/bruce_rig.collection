@@ -7,4 +7,24 @@ embedded_instances {
   id: "shadow"
   data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"shadow\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
 }
+embedded_instances {
+  id: "shirt_yellow_body"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"shirt_yellow_body\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "shirt_yellow_sleeve_a"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"shirt_yellow_sleeve_a\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "shirt_yellow_sleeve_b"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"shirt_yellow_sleeve_b\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "scarf_purple"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"scarf_purple\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "bow_purple"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"bow_purple\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
 scale_along_z: 0

@@ -47,11 +47,15 @@ test("rig art: every costume part carries its draw order and under-top copies pa
     end
     -- Every dress part above the torso and far arm (and not a bow or the cardigan itself) is stackable.
     for _, p in ipairs(rig.parts) do
-      if not p.under_of and p.part ~= "bow" and not p.costume:match("^cardigan%-") and p.order > DRESS_UNDER_TOP then
+      -- A scarf is a neck piece, not a dress: a top goes over it rather than under it.
+      if not p.under_of and p.part ~= "bow" and p.part ~= "scarf" and not p.costume:match("^cardigan%-") and not p.costume:match("^shirt%-") and p.order > DRESS_UNDER_TOP then
         ok(counts[p.node], kind .. " " .. p.node .. " has no under-top copy")
       end
     end
-    for _, pin in ipairs(rig.pins) do eq(pin.order, 12, kind .. " pin " .. pin.name .. " lost its order") end
+    -- The chest bow and Marlow's pieces sit at 12; the closet's shirt, scarf and bow keep their own orders.
+    for _, pin in ipairs(rig.pins) do
+      ok(type(pin.order) == "number" and pin.order >= 0 and pin.order <= Rig.MAX_ORDER, kind .. " pin " .. pin.name .. " lost its order")
+    end
   end
 end)
 

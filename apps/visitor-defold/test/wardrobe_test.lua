@@ -56,6 +56,21 @@ test("wardrobe: a change restamps only the places that changed, and unknown piec
   eq(W.look_of(c).costume, nil)
 end)
 
+test("wardrobe: the yellow shirt stacks over the purple scarf, and both are known", function()
+  eq(W.layer_of("shirt-yellow"), "top"); eq(W.layer_of("scarf-purple"), "costume")
+  local l = W.put_on({}, "scarf-purple")
+  eq(l.costume, "scarf-purple"); eq(l.top, nil)
+  l = W.put_on(l, "shirt-yellow")
+  eq(l.costume, "scarf-purple"); eq(l.top, "shirt-yellow")
+  eq(W.is_worn(l, "shirt-yellow"), true); eq(W.is_worn(l, "scarf-purple"), true)
+  local look = W.look_of({ character = { v = "bunny", at = 0 }, costume = { v = "scarf-purple", at = 1 },
+    bow = { v = "bow-purple", at = 2 }, top = { v = "shirt-yellow", at = 3 } })
+  look_eq(look, { kind = "bunny", costume = "scarf-purple", bow = "bow-purple", top = "shirt-yellow" })
+  eq(W.position_of(W.OUTFITS, "shirt-yellow") >= 0, true)
+  eq(W.position_of(W.OUTFITS, "scarf-purple") >= 0, true)
+  eq(W.position_of(W.HEADPIECES, "bow-purple") >= 0, true)
+end)
+
 test("wardrobe: the PUT body is the slot route's JSON, with null and big stamps", function()
   local doc = W.dress(O.empty(), { kind = "otter", top = "cardigan-red" }, 1732900000123)
   eq(W.body(doc), '{"version":3,"doc":{"character":{"v":"otter","at":1732900000123},"costume":{"v":null,"at":0},'

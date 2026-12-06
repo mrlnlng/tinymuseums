@@ -32,11 +32,21 @@ return {
     { node = "marlow_apron", costume = "marlow", part = "apron", hides = "", order = 3.1 },
     { node = "marlow_rod", costume = "marlow", part = "rod", hides = "", order = 3.1 },
     { node = "marlow_hat", costume = "marlow", part = "hat", hides = "otter_star", order = 3.1 },
+    { node = "shirt_yellow_body", costume = "shirt-yellow", part = "body", hides = "", order = 3.5 },
+    { node = "shirt_yellow_sleeve_a", costume = "shirt-yellow", part = "sleeve_L", hides = "", order = 4.5 },
+    { node = "shirt_yellow_sleeve_b", costume = "shirt-yellow", part = "sleeve_R", hides = "", order = 4.4 },
+    { node = "scarf_purple", costume = "scarf-purple", part = "scarf", hides = "", order = 4.8 },
+    { node = "bow_purple", costume = "bow-purple", part = "bow", hides = "otter_star", order = 18 },
   },
   pins = {
     { name = "marlow_apron", image = "marlow_apron", bone = "chest", x = -0.041500000357624967, y = 0.07350000023841863, z = -3.6280454840650553e-9, knot = { -0.041500000357624967, 0.07350000023841863, -3.6280454840650553e-9 }, chain = { "chest", "hips", "root" }, q = { 0, 1.0000000000000024, 0, 4.371138828673793e-8 }, w = 0.6229999999999929, h = 0.655, order = 12 },
     { name = "marlow_rod", image = "marlow_rod", bone = "arm_L", x = -0.590894873002676, y = -0.19497704699429788, z = 1.5873414302257204e-8, knot = { -0.590894873002676, -0.19497704699429788, 1.5873414302257204e-8 }, chain = { "arm_L", "chest", "hips", "root" }, q = { -0.9570919871330297, 0.28978425264358665, 1.2855362330530382e-8, -3.892283837639111e-9 }, w = 0.28300021023893174, h = 1.3400001169044637, order = 12 },
     { name = "marlow_hat", image = "marlow_hat", bone = "head", x = 0.021517258178752295, y = 0.7718999893220029, z = 4.213950854523128e-9, knot = { 0.021517258178752295, 0.7718999893220029, 4.213950854523128e-9 }, chain = { "head", "chest", "hips", "root" }, q = { -0.03502312675118476, 0.9993865489959718, -3.4294746110329002e-9, 9.786020636039763e-8 }, w = 1.1330000672715528, h = 0.7430000441154222, order = 12 },
+    { name = "shirt_yellow_body", image = "shirt_yellow_body", bone = "chest", x = -0.06210000035762467, y = 0.12530000023841859, z = -5.428954681478612e-9, knot = { -0.06210000035762467, 0.12530000023841859, -5.428954681478612e-9 }, chain = { "chest", "hips", "root" }, q = { 0, 1.0000000000000024, 0, 4.371138828673793e-8 }, w = 1.0029999999999886, h = 0.693, order = 3.5, rigid = true },
+    { name = "shirt_yellow_sleeve_a", image = "shirt_yellow_sleeve_a", bone = "arm_L", x = 0.010567055775760899, y = 0.06218184797437121, z = -2.8386583705835947e-10, knot = { 0.010567055775760899, 0.06218184797437121, -2.8386583705835947e-10 }, chain = { "arm_L", "chest", "hips", "root" }, q = { -0.9570919871330297, 0.28978425264358665, 1.2855362330530382e-8, -3.892283837639111e-9 }, w = 0.3050002265825943, h = 0.30100002625988326, order = 4.5, rigid = true },
+    { name = "shirt_yellow_sleeve_b", image = "shirt_yellow_sleeve_b", bone = "arm_R", x = -0.005958536563011499, y = 0.1015574142438328, z = 1.5319528904109104e-10, knot = { -0.005958536563011499, 0.1015574142438328, 1.5319528904109104e-10 }, chain = { "arm_R", "chest", "hips", "root" }, q = { 0.8676749467849764, 0.4971319437027002, -1.1154138132632872e-8, -6.39073006169254e-9 }, w = 0.2609999756741775, h = 0.30900000803612837, order = 4.4, rigid = true },
+    { name = "scarf_purple", image = "scarf_purple", bone = "chest", x = -0.024600000357625246, y = 0.19110000023841855, z = -2.1506005599733536e-9, knot = { -0.024600000357625246, 0.19110000023841855, -2.1506005599733536e-9 }, chain = { "chest", "hips", "root" }, q = { 0, 1.0000000000000024, 0, 4.371138828673793e-8 }, w = 0.22699999999999743, h = 0.327, order = 4.8, rigid = true },
+    { name = "bow_purple", image = "bow_purple", bone = "head", x = 0.05186543263694924, y = 0.7465623001483356, z = 1.0157354045926568e-8, knot = { 0.05186543263694924, 0.7465623001483356, 1.0157354045926568e-8 }, chain = { "head", "chest", "hips", "root" }, q = { -0.03502312675118476, 0.9993865489959718, -3.4294746110329002e-9, 9.786020636039763e-8 }, w = 0.30300001799053883, h = 0.3320000197124094, order = 18, rigid = true },
   },
 
   layers = {

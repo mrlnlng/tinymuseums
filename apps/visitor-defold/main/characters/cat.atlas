@@ -1,3 +1,21 @@
 images {
   image: "/assets/characters/cat/shadow.png"
 }
+images {
+  image: "/assets/characters/cat/shirt_yellow_body.png"
+}
+images {
+  image: "/assets/characters/cat/shirt_yellow_sleeve_a.png"
+}
+images {
+  image: "/assets/characters/cat/shirt_yellow_sleeve_b.png"
+}
+images {
+  image: "/assets/characters/cat/scarf_purple.png"
+}
+images {
+  image: "/assets/characters/cat/bow_purple.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

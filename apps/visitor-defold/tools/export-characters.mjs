@@ -4,6 +4,7 @@
 // <kind>_rig.collection (what the hall's collection factory spawns) and <kind>_rig.lua.
 // Run from anywhere: node apps/visitor-defold/tools/export-characters.mjs [bunny cat otter bruce]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -500,3 +501,7 @@ for (const kind of kinds) {
     instance('shadow', sprite('shadow')) + pins.map((p) => instance(p.name, sprite(p.image))).join('') + 'scale_along_z: 0\n')
   console.log(`${kind}: ${j.materials.length} materials (${skinned.size} skinned), ${(bytes / 1e6).toFixed(2)} MB of textures, ${parts.length} costume parts`)
 }
+
+// The owner's closet pieces (assets/closet) are added to the rigs and the atelier atlas by
+// tools/export-closet-pieces.mjs, which needs the rig exports above; run it after them.
+if (!process.env.NO_CLOSET_PIECES) execFileSync(process.execPath, [join(app, 'tools/export-closet-pieces.mjs')], { stdio: 'inherit' })

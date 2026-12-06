@@ -25,12 +25,13 @@ local OFFSETS = { -3, 3, -2, 2, -1, 1, 0 } -- drawn far first, the middle on top
 -- The pictures' width / height (tools/export-atelier.mjs output).
 local PICTURES = {
   costume = { kiki = { "hanger-kiki", 168 / 182 }, ["cardigan-red"] = { "hanger-cardigan-red", 182 / 104 },
+    ["shirt-yellow"] = { "hanger-shirt-yellow", 220 / 156 }, ["scarf-purple"] = { "hanger-scarf-purple", 126 / 182 },
     ["blue-floral"] = { "hanger-blue-floral", 141 / 182 }, ["gold-sequin"] = { "hanger-gold-sequin", 119 / 182 },
     ["gold-cape"] = { "hanger-gold-cape", 154 / 182 }, tutu = { "hanger-tutu", 182 / 174 } },
   bow = { kiki = { "head-kiki", 182 / 164 }, ["flower-crown"] = { "head-flower-crown", 182 / 96 },
     ["hibiscus-blue"] = { "head-hibiscus-blue", 175 / 182 }, ["hibiscus-yellow"] = { "head-hibiscus-yellow", 175 / 182 },
     ["hibiscus-pink"] = { "head-hibiscus-pink", 175 / 182 }, ["blue-cap"] = { "head-blue-cap", 182 / 134 },
-    ["daisy-clip"] = { "head-daisy-clip", 182 / 128 } },
+    ["daisy-clip"] = { "head-daisy-clip", 182 / 128 }, ["bow-purple"] = { "head-bow-purple", 166 / 182 } },
 }
 local LISTS = { costume = Wardrobe.OUTFITS, bow = Wardrobe.HEADPIECES }
 

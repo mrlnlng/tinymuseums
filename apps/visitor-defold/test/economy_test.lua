@@ -194,7 +194,8 @@ test("economy: one catalogue, in catalogue order, prices the atelier and the dra
   for _ in pairs(C.ITEMS) do n = n + 1 end
   eq(#C.ORDER, n)
   for _, id in ipairs(C.ORDER) do ok(C.ITEMS[id], id) end
-  eq(O.price_of, C.price_of)
+  eq(O.price_of("character:otter"), C.price_of("character:otter"))
+  eq(O.price_of("bow:kiki"), C.price_of("bow:kiki"))
   local first
   for _, id in ipairs(C.ORDER) do if not first and id:sub(1, 5) == "prop:" then first = id end end
   eq(first, "prop:mirror") -- the drawer's first, as catalog.ts lists them

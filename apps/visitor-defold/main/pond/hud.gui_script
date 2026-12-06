@@ -158,6 +158,9 @@ function update(self, dt)
   local S = Screen.tap_live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   if sig ~= self.sig then
+    -- A resize replaces the canvas: delete the old size's nodes first, or each bar change stacks
+    -- another copy of the pond HUD.
+    Ops.clear(self.cv)
     self.sig, self.W, self.H, self.scale, self.ox, self.oy = sig, S.css_w, S.css_h, S.css, S.left, S.bottom
     self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
   end

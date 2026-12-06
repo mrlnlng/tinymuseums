@@ -12,6 +12,10 @@
 //
 // Size sheet (CAPTURE=sizes): every screen at the owner's sizes, phones through desktops. Set
 // COMPARE_BEFORE=<dir> to compare tablets/desktops with a before build's captures.
+// Live Safari-bar resize (CAPTURE=resize): 844x280 -> 354 -> 390 -> 280 without reloading, per screen,
+// compared with a fresh load at each size; frame/canvas/viewport checks and a real tap each step, plus
+// a mid-cast hold across the resizes.
+// Tap audit (CAPTURE=taps): a known button at the owner size for every screen in the acceptance list.
 //
 // Engines: Chromium always; WebKit when WEBKIT_WS is set (a Playwright run-server in Docker).
 import { createServer } from 'node:http'
@@ -152,6 +156,14 @@ async function waitFor(P, re, ms = 20000) {
   while (Date.now() < end) { const m = last(P.lines, re); if (m) return m; await sleep(100) }
   return null
 }
+async function waitSince(P, from, re, ms = 3000) {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    for (let i = from; i < P.lines.length; i++) { const m = re.exec(P.lines[i]); if (m) return m }
+    await sleep(80)
+  }
+  return null
+}
 async function frames(P, n) {
   await P.page.evaluate((n) => new Promise((done) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : done()); step() }), n)
 }
@@ -212,6 +224,7 @@ async function openPanel(P, kind, show = kind) {
   return !!shown
 }
 async function closePanel(P) {
+  if (last(P.lines, /TM_PANEL closed/)) return true
   await esc(P)
   let closed = await waitFor(P, /TM_PANEL closed/, 5000)
   if (!closed) {
@@ -220,6 +233,18 @@ async function closePanel(P) {
   }
   await sleep(500)
   return !!closed
+}
+async function closePanelStrict(P) {
+  for (let i = 0; i < 3; i++) {
+    const from = P.lines.length
+    await P.page.keyboard.down('Escape'); await frames(P, 2); await P.page.keyboard.up('Escape')
+    if (await waitSince(P, from, /TM_PANEL closed/, 2500)) { await sleep(400); return true }
+    const from2 = P.lines.length
+    await P.page.evaluate(() => { window.__tmPanel = 'close' })
+    if (await waitSince(P, from2, /TM_PANEL closed/, 2500)) { await sleep(400); return true }
+    await sleep(250)
+  }
+  return false
 }
 async function openFishing(P) {
   P.lines.length = 0
@@ -240,7 +265,8 @@ async function forceWaiting(P) {
 
 // --- screen flow ------------------------------------------------------------------------------------
 
-async function runFlow(P, save) {
+async function runFlow(P, save, opts = {}) {
+  if (opts.tap) { P.rects = {}; P.taps = [] }
   const rect = await pageRect(P)
   const shot = async (name) => {
     await sleep(350)
@@ -256,6 +282,7 @@ async function runFlow(P, save) {
     }
     if (accept && (meta.width !== 2532 || meta.height !== 840)) throw new Error(`${name}: screenshot ${meta.width}x${meta.height}, want 2532x840`)
     await save(name, buf, meta)
+    if (opts.tap) { const r = await tapKnown(P, name); P.taps.push({ screen: name, ...r }) }
   }
 
   // The first-visit swipe/scroll hint is a touch-vs-mouse card that clears itself after 4.5 s; let it
@@ -481,6 +508,372 @@ async function compareBefore() {
   return rows
 }
 
+// --- live Safari-bar resize check ---------------------------------------------------------------
+
+const RESIZE_SCREENS = ['hall-rest', 'pond-rules', 'bait-shop', 'fishing-ready']
+const RESIZE_STEPS = [
+  { label: '280-start', h: 280 },
+  { label: '354', h: 354 },
+  { label: '390', h: 390 },
+  { label: '280-back', h: 280 },
+]
+
+function expectedStage(h) {
+  const s = Math.max(0.45, h / 600)
+  return { s, w: 1024 * s, h: 576 * s, x: (844 - 1024 * s) / 2, y: 12 * s }
+}
+
+async function waitHintGone(P) {
+  await waitFor(P, /TM_SWIPE show/, 10000)
+  await sleep(5200)
+}
+
+async function captureNative(P, file) {
+  mkdirSync(join(file, '..'), { recursive: true })
+  await P.page.screenshot({ path: file, type: 'png' })
+  return sharp(file).metadata()
+}
+
+async function resizeFreshRefs(browser, engine, out) {
+  for (const h of [280, 354, 390]) {
+    const dir = join(out, 'resize', 'fresh', String(h))
+    mkdirSync(dir, { recursive: true })
+    const size = { label: `resize-${h}`, w: 844, h, dpr: 3, touch: true, phone: true, insets: '47,47,0,21' }
+    let P
+    try {
+      P = await makePage(browser, size, `resize-fresh-${h}`)
+      await waitHintGone(P)
+      await captureNative(P, join(dir, 'hall-rest.png'))
+      await P.page.evaluate(() => { window.__tmHook = 'goto:0' })
+      await sleep(1600)
+      await P.page.evaluate(() => { window.__tmRoom = 'pond' })
+      if (!await waitFor(P, /TM_POND ready/, 40000)) throw new Error('pond did not load')
+      await waitFor(P, /TM_PANEL special ready/, 12000)
+      await P.page.evaluate(() => { window.__tmPond = '0 0.1' })
+      await settlePond(P); await sleep(600)
+      if (!await openPanel(P, 'bounties', 'rules')) throw new Error('rules did not open')
+      await settlePond(P); await sleep(500)
+      await captureNative(P, join(dir, 'pond-rules.png'))
+      await closePanel(P)
+      if (!await openPanel(P, 'fishmonger')) throw new Error('bait shop did not open')
+      await settlePond(P); await sleep(500)
+      await captureNative(P, join(dir, 'bait-shop.png'))
+      if (!await closePanelStrict(P)) throw new Error('bait shop did not close')
+      if (!await openFishing(P)) throw new Error('fishing did not open')
+      await sleep(1400)
+      await captureNative(P, join(dir, 'fishing-ready.png'))
+      console.log(`RESIZE REF ${engine} ${h} done`)
+    } catch (e) {
+      console.log(`RESIZE REF ${engine} ${h} FAIL ${String(e && e.message || e)}`)
+      throw e
+    } finally { if (P) await P.ctx.close() }
+  }
+}
+
+async function resizeFrame(P) {
+  return P.page.evaluate(() => {
+    const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom } }
+    const vv = window.visualViewport
+    const s = window.__tmScreen || {}
+    const c = document.getElementById('canvas')
+    return {
+      innerW: window.innerWidth, innerH: window.innerHeight,
+      vvW: vv ? vv.width : null, vvH: vv ? vv.height : null,
+      page: box(document.documentElement), body: box(document.body),
+      app: box(document.getElementById('app-container')), canvas: box(c),
+      backing: { w: c.width, h: c.height },
+      screen: { w: s.w, h: s.h, cssW: s.cssW, cssH: s.cssH, dpr: s.dpr, shrink: s.shrink,
+        windowW: s.windowW, windowH: s.windowH, phone: s.phone, sideways: s.sideways },
+    }
+  })
+}
+
+function frameCheck(info, h) {
+  const e = expectedStage(h)
+  const vpW = Math.min(info.innerW, info.vvW == null ? Infinity : info.vvW)
+  const vpH = Math.min(info.innerH, info.vvH == null ? Infinity : info.vvH)
+  const close = (a, b, tol = 1.5) => Math.abs(a - b) <= tol
+  return {
+    viewport: close(vpW, 844, 0.75) && close(vpH, h, 0.75),
+    page: close(info.page.w, 844, 0.75) && close(info.page.h, h, 0.75),
+    frame: close(info.app.x, e.x) && close(info.app.y, e.y) && close(info.app.w, e.w) && close(info.app.h, e.h)
+      && info.app.x >= -0.5 && info.app.y >= -0.5 && info.app.right <= 844.5 && info.app.bottom <= h + 0.5,
+    canvas: close(info.canvas.x, info.app.x, 0.75) && close(info.canvas.y, info.app.y, 0.75)
+      && close(info.canvas.w, info.app.w, 0.75) && close(info.canvas.h, info.app.h, 0.75),
+    screen: close(info.screen.cssW, e.w, 1.5) && close(info.screen.cssH, e.h, 1.5)
+      && close(info.screen.shrink, e.s, 1e-6) && close(info.screen.windowW, 844, 0.75)
+      && close(info.screen.windowH, h, 0.75),
+    values: { vpW: +vpW.toFixed(2), vpH: +vpH.toFixed(2), app: info.app, canvas: info.canvas,
+      backing: info.backing, screen: info.screen, expected: e },
+  }
+}
+
+async function resizeTo(P, h) {
+  if (P.viewportH === h) { await sleep(350); return { changed: false, from: P.lines.length } }
+  const from = P.lines.length
+  await P.page.setViewportSize({ width: 844, height: h })
+  P.viewportH = h
+  await P.page.waitForFunction((h) => {
+    const vv = window.visualViewport
+    const ih = Math.min(window.innerHeight, vv ? vv.height : Infinity)
+    const s = window.__tmScreen
+    const c = document.getElementById('canvas')
+    if (!s || !c) return false
+    const r = c.getBoundingClientRect()
+    const e = 1024 * Math.max(0.45, h / 600)
+    return Math.abs(ih - h) <= 0.75 && Math.abs(s.windowH - h) <= 0.75
+      && Math.abs(r.width - e) <= 1.5 && Math.abs(s.cssW - e) <= 1.5
+  }, h, { timeout: 15000 })
+  return { changed: true, from }
+}
+
+async function settleResize(P, screen, h, from, changed) {
+  if (!changed) { await sleep(450); return true }
+  const c = await P.page.evaluate(() => ({ w: document.getElementById('canvas').width, h: document.getElementById('canvas').height }))
+  const hud = await waitSince(P, from, new RegExp(`TM_HUD screen ${c.w}x${c.h} `), 8000)
+  if (!hud) return false
+  if (screen === 'pond-rules' || screen === 'bait-shop') await waitSince(P, from, /TM_PANEL screen /, 5000)
+  if (screen === 'fishing-ready') await waitSince(P, from, /TM_FISH (thumb|layout) /, 5000)
+  await sleep(450)
+  return true
+}
+
+function rectOf(m, start) {
+  return { x: num(m, start), y: num(m, start + 1), w: num(m, start + 2), h: num(m, start + 3) }
+}
+// Hit rects are laid out at the fixed desktop-stage size and only probed once per GUI; keep the last
+// one across a panel/fishing reopen so the resize loop can keep tapping it.
+function rectFor(P, key, re, start) {
+  P.rects = P.rects || {}
+  const m = last(P.lines, re)
+  if (m) P.rects[key] = rectOf(m, start)
+  return P.rects[key]
+}
+
+async function pressRect(P, r) {
+  const rect = await pageRect(P)
+  const p = layoutPoint(P, rect, r.x + r.w / 2, r.y + r.h / 2)
+  await press(P, p.x, p.y)
+  return p
+}
+
+async function tapKnown(P, screen) {
+  if (screen === 'hall-rest') {
+    await waitFor(P, /TM_HUD rect gear /, 2500)
+    const r = rectFor(P, 'hall-gear', /TM_HUD rect gear ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)/, 1)
+    if (!r) return { ok: false, what: 'gear rect missing' }
+    const from = P.lines.length
+    const at = await pressRect(P, r)
+    const ok = !!(await waitSince(P, from, /TM_HUD panel opened/, 5000))
+    if (ok) await esc(P)
+    return { ok, what: 'hall gear -> settings', at }
+  }
+  if (screen === 'painting-viewer') {
+    const m = last(P.lines, /TM_VIEWER hits .*close:([\d.-]+),([\d.-]+),([\d.-]+),([\d.-]+)/)
+    if (!m) return { ok: false, what: 'viewer close rect missing' }
+    P.lines.length = 0
+    const at = await pressRect(P, rectOf(m, 1))
+    const ok = !!(await waitFor(P, /TM_VIEWER close/, 6000))
+    return { ok, what: 'viewer close', at }
+  }
+  if (screen === 'fish-journal') {
+    const r = rectFor(P, 'panel-close', /TM_PANEL rect close \S+ ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)/, 1)
+    if (!r) return { ok: false, what: 'journal close rect missing' }
+    P.lines.length = 0
+    const at = await pressRect(P, r)
+    const ok = !!(await waitFor(P, /TM_PANEL closed/, 5000))
+    return { ok, what: 'journal close', at }
+  }
+  if (screen === 'personal-room') {
+    const m = last(P.lines, /TM_DECOR idle decorate=([\d.-]+),([\d.-]+) ([\d.-]+),([\d.-]+)/)
+    if (!m) return { ok: false, what: 'decorate rect missing' }
+    const at = await pressRect(P, { x: num(m, 1), y: num(m, 2), w: num(m, 3), h: num(m, 4) })
+    const ok = !!(await waitFor(P, /TM_DECOR edit/, 6000))
+    return { ok, what: 'decorate', at }
+  }
+  if (screen === 'atelier-entrance') {
+    await waitFor(P, /TM_HUD rect gear /, 2500)
+    const r = rectFor(P, 'hall-gear', /TM_HUD rect gear ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)/, 1)
+    if (!r) return { ok: false, what: 'gear rect missing' }
+    P.lines.length = 0
+    const at = await pressRect(P, r)
+    const ok = !!(await waitFor(P, /TM_HUD panel opened/, 5000))
+    if (ok) await esc(P)
+    return { ok, what: 'atelier gear -> settings', at }
+  }
+  if (screen === 'settings') {
+    // The panel fits under the gear at the desktop stage size, so it has no close X; the gear itself
+    // is the known control that closes it.
+    await waitFor(P, /TM_HUD rect gear /, 2500)
+    const r = rectFor(P, 'hall-gear', /TM_HUD rect gear ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)/, 1)
+    if (!r) return { ok: false, what: 'gear rect missing' }
+    const from = P.lines.length
+    const at = await pressRect(P, r)
+    const ok = !!(await waitSince(P, from, /TM_HUD panel closed/, 5000))
+    return { ok, what: 'settings gear closes', at }
+  }
+  if (screen === 'chat-open') {
+    const m = last(P.lines, /TM_CHAT rect button ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)/)
+    if (!m) return { ok: false, what: 'chat button rect missing' }
+    P.lines.length = 0
+    const at = await pressRect(P, rectOf(m, 1))
+    const ok = !!(await waitFor(P, /TM_CHAT closed/, 5000))
+    return { ok, what: 'chat button closes', at }
+  }
+  if (screen === 'pond-rules') {
+    const r = rectFor(P, 'rules-journal', /TM_PANEL rect journal \S+ ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)/, 1)
+    if (!r) return { ok: false, what: 'journal rect missing' }
+    P.lines.length = 0
+    const at = await pressRect(P, r)
+    const ok = !!(await waitFor(P, /TM_PANEL show fishdex/, 5000))
+    if (ok) { await closePanelStrict(P); if (P.keepPanel) { await openPanel(P, 'bounties', 'rules'); await settlePond(P) } }
+    return { ok, what: 'rules journal -> journal', at }
+  }
+  if (screen === 'bait-shop') {
+    const r = rectFor(P, 'bait-close', /TM_PANEL rect close \S+ ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)/, 1)
+    if (!r) return { ok: false, what: 'close rect missing' }
+    P.lines.length = 0
+    const at = await pressRect(P, r)
+    const ok = !!(await waitFor(P, /TM_PANEL closed/, 5000))
+    if (ok && P.keepPanel) { await openPanel(P, 'fishmonger'); await settlePond(P) }
+    return { ok, what: 'bait shop close', at }
+  }
+  // The fishing view's gear toggles its own settings card; using that proves the tap landed without
+  // closing the view (the flow still needs it open for the waiting state and the close).
+  const r = rectFor(P, 'fish-gear', /TM_FISH rect gear ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)/, 1)
+  if (!r) return { ok: false, what: 'fishing gear rect missing' }
+  P.lines.length = 0
+  let at = await pressRect(P, r)
+  const opened = !!(await waitFor(P, /TM_FISH settings true/, 4000))
+  P.lines.length = 0
+  at = await pressRect(P, r)
+  const closed = !!(await waitFor(P, /TM_FISH settings false/, 4000))
+  return { ok: opened && closed, what: 'fishing gear settings open/close', at }
+}
+
+async function resizeStep(P, screen, step, out, freshDir, current) {
+  const dir = join(out, 'resize', 'live', screen)
+  mkdirSync(dir, { recursive: true })
+  const { changed, from } = await resizeTo(P, step.h)
+  current.h = step.h
+  const settled = await settleResize(P, screen, step.h, from, changed)
+  await sleep(250)
+  const file = join(dir, step.label + '.png')
+  await P.page.screenshot({ path: file, type: 'png' })
+  const info = await resizeFrame(P)
+  const fc = frameCheck(info, step.h)
+  const fresh = join(freshDir, String(step.h), screen + '.png')
+  const liveGray = await gray(await readFile(file))
+  const freshGray = await gray(await readFile(fresh))
+  const diff = mae(liveGray, freshGray)
+  const tap = await tapKnown(P, screen)
+  const row = { screen, step: step.label, h: step.h, mae: +diff.toFixed(3), settled,
+    viewport: fc.viewport, page: fc.page, frame: fc.frame, canvas: fc.canvas, screenFit: fc.screen,
+    tap: tap.ok, tapWhat: tap.what, values: fc.values }
+  const pass = settled && fc.viewport && fc.page && fc.frame && fc.canvas && fc.screen && diff <= 3 && tap.ok
+  row.pass = pass
+  console.log(`RESIZE ${screen} ${step.label} MAE=${row.mae} frame=${fc.frame ? 'PASS' : 'FAIL'} ` +
+    `canvas=${fc.canvas ? 'PASS' : 'FAIL'} viewport=${fc.viewport ? 'PASS' : 'FAIL'} tap=${tap.ok ? 'PASS' : 'FAIL'} ${pass ? 'PASS' : 'FAIL'}` +
+    (tap.ok ? '' : ` (${tap.what})`))
+  return row
+}
+
+async function runResizeLive(browser, engine, out) {
+  const freshDir = join(out, 'resize', 'fresh')
+  const size = { label: 'resize-live', w: 844, h: 280, dpr: 3, touch: true, phone: true, insets: '47,47,0,21' }
+  let P
+  try {
+    P = await makePage(browser, size, 'resize-live')
+    P.viewportH = 280
+    P.rects = {}
+    P.keepPanel = true
+    await waitHintGone(P)
+    const rows = []
+    const current = { h: 280 }
+    for (const step of RESIZE_STEPS) rows.push(await resizeStep(P, 'hall-rest', step, out, freshDir, current))
+    await P.page.evaluate(() => { window.__tmHook = 'goto:0' })
+    await sleep(1600)
+    await P.page.evaluate(() => { window.__tmRoom = 'pond' })
+    if (!await waitFor(P, /TM_POND ready/, 40000)) throw new Error('pond did not load')
+    await waitFor(P, /TM_PANEL special ready/, 12000)
+    await P.page.evaluate(() => { window.__tmPond = '0 0.1' })
+    await settlePond(P); await sleep(600)
+    for (const screen of ['pond-rules', 'bait-shop']) {
+      if (screen === 'pond-rules') { if (!await openPanel(P, 'bounties', 'rules')) throw new Error('rules did not open') }
+      else if (!await openPanel(P, 'fishmonger')) throw new Error('bait shop did not open')
+      await settlePond(P); await sleep(500)
+      for (const step of RESIZE_STEPS) rows.push(await resizeStep(P, screen, step, out, freshDir, current))
+      if (!await closePanelStrict(P)) throw new Error(screen + ' did not close')
+    }
+    if (!await openFishing(P)) throw new Error('fishing did not open')
+    await sleep(1000)
+    for (const step of RESIZE_STEPS) rows.push(await resizeStep(P, 'fishing-ready', step, out, freshDir, current))
+    await P.page.evaluate(() => { window.__tmFishClose = '1' })
+    await waitFor(P, /TM_FISH closed|TM_POND fishing closed/, 8000)
+    await sleep(500)
+    const hold = await holdCastAcrossResize(P, out)
+    rows.push(hold)
+    return rows
+  } finally { if (P) await P.ctx.close() }
+}
+
+async function holdCastAcrossResize(P, out) {
+  if (!await openFishing(P)) return { screen: 'fishing-hold', step: 'mid-cast', pass: false, error: 'fishing did not open' }
+  await sleep(1200)
+  const action = rectFor(P, 'fish-action', /TM_FISH rect action ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)/, 1)
+  if (!action) return { screen: 'fishing-hold', step: 'mid-cast', pass: false, error: 'action rect missing' }
+  const startRect = await pageRect(P)
+  const p = layoutPoint(P, startRect, action.x + action.w / 2, action.y + action.h / 2)
+  P.lines.length = 0
+  await P.page.mouse.move(p.x, p.y)
+  await P.page.mouse.down()
+  await frames(P, 3)
+  await sleep(120)
+  const pressed = !!(await waitFor(P, /TM_FISH press /, 4000))
+  const steps = []
+  for (const h of [354, 390, 280]) {
+    const { changed, from } = await resizeTo(P, h)
+    await settleResize(P, 'fishing-ready', h, from, changed)
+    const r = await pageRect(P)
+    const at = layoutPoint(P, r, action.x + action.w / 2, action.y + action.h / 2)
+    await P.page.mouse.move(at.x, at.y)
+    await frames(P, 2)
+    await sleep(220)
+    const info = await resizeFrame(P)
+    const fc = frameCheck(info, h)
+    steps.push({ h, frame: fc.frame, canvas: fc.canvas, viewport: fc.viewport,
+      at: { x: +at.x.toFixed(1), y: +at.y.toFixed(1) }, app: { w: +info.app.w.toFixed(1), h: +info.app.h.toFixed(1) } })
+  }
+  await P.page.mouse.up()
+  await frames(P, 4)
+  const cast = !!(await waitFor(P, /TM_FISH cast |TM_FISH layout phase=(charging|cast|flying|waiting)/, 6000))
+  const row = { screen: 'fishing-hold', step: 'mid-cast', h: 280, pressed, cast, steps,
+    pass: pressed && cast && steps.every((s) => s.frame && s.canvas && s.viewport) }
+  console.log(`RESIZE fishing-hold mid-cast pressed=${pressed ? 'PASS' : 'FAIL'} cast=${cast ? 'PASS' : 'FAIL'} ` +
+    `frame=${steps.every((s) => s.frame) ? 'PASS' : 'FAIL'} ${row.pass ? 'PASS' : 'FAIL'}`)
+  return row
+}
+
+async function makeResizeSheet(out, screen, rows) {
+  const files = rows.filter((r) => r.screen === screen).map((r) => join(out, 'resize', 'live', screen, r.step + '.png'))
+  const cells = []
+  for (const f of files) if (existsSync(f)) cells.push(await sharp(f).resize(633, 210, { fit: 'fill' }).png().toBuffer())
+  if (!cells.length) return
+  const W = 633, H = 210, gap = 6, top = 20
+  const bg = Buffer.from(`<svg width="${W + 2 * gap}" height="${top + cells.length * (H + gap)}" xmlns="http://www.w3.org/2000/svg">` +
+    `<rect width="100%" height="100%" fill="#16120e"/>` +
+    `<text x="${gap}" y="14" fill="#f8efe2" font-family="system-ui,sans-serif" font-size="11" font-weight="700">${screen} — 844x280 → 354 → 390 → 280</text>` +
+    '</svg>')
+  await sharp(bg).composite(cells.map((input, i) => ({ input, left: gap, top: top + i * (H + gap) }))).png().toFile(join(out, 'resize', screen + '.png'))
+}
+
+async function runResizeMode(browser, engine, out) {
+  if (!process.env.SKIP_REFS) await resizeFreshRefs(browser, engine, out)
+  const rows = await runResizeLive(browser, engine, out)
+  for (const screen of RESIZE_SCREENS) await makeResizeSheet(out, screen, rows)
+  return rows
+}
+
 // --- main -------------------------------------------------------------------------------------------
 
 const engines = []
@@ -495,6 +888,69 @@ if (CAPTURE !== 'sizes') {
 async function launch(engine) {
   if (engine === 'webkit') return webkit.connect(process.env.WEBKIT_WS)
   return chromium.launch({ channel: 'chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+}
+
+if (CAPTURE === 'taps') {
+  const tapRows = []
+  for (const engine of engines) {
+    let browser
+    try {
+      browser = await launch(engine)
+      const size = { label: 'tap-audit', w: 844, h: 280, dpr: 3, touch: true, phone: true, insets: '47,47,0,21' }
+      const P = await makePage(browser, size, 'tap-audit')
+      await runFlow(P, async () => {}, { tap: true })
+      for (const r of P.taps || []) tapRows.push({ engine, ...r })
+    } catch (e) {
+      console.log(`TAPS ${engine} FAIL ${String(e && e.message || e)}`)
+      tapRows.push({ engine, screen: '*', ok: false, what: String(e && e.message || e) })
+    } finally { if (browser) await browser.close() }
+  }
+  server.close()
+  mkdirSync(join(outRoot, 'taps'), { recursive: true })
+  const lines = ['=== tap audit at the owner size 844x280@3x (touch, insets 47,47,0,21) ===',
+    'engine\tscreen\tbutton\tresult',
+    ...tapRows.map((r) => `${r.engine}\t${r.screen}\t${r.what || '-'}\t${r.ok ? 'PASS' : 'FAIL'}`),
+    `tap failures: ${tapRows.filter((r) => !r.ok).length}`]
+  const text = lines.join('\n')
+  console.log(text)
+  await writeFile(join(outRoot, 'taps', 'report.txt'), text, 'utf8')
+  await writeFile(join(outRoot, 'taps', 'report.json'), JSON.stringify(tapRows, null, 2), 'utf8')
+  if (tapRows.some((r) => !r.ok)) process.exitCode = 1
+  process.exit(process.exitCode || 0)
+}
+
+if (CAPTURE === 'resize') {
+  const resizeAll = []
+  for (const engine of engines) {
+    let browser
+    try {
+      browser = await launch(engine)
+      const rows = await runResizeMode(browser, engine, outRoot)
+      for (const r of rows) resizeAll.push({ engine, kind: 'resize', ...r })
+    } catch (e) {
+      console.log(`RESIZE ${engine} FAIL ${String(e && e.message || e)}`)
+      resizeAll.push({ engine, kind: 'resize', screen: '*', step: '*', pass: false, error: String(e && e.message || e) })
+    } finally { if (browser) await browser.close() }
+  }
+  server.close()
+  const lines = ['=== live Safari-bar resize, owner phone 844x280@3x (touch, insets 47,47,0,21) ===',
+    'engine\tscreen\tstep\tMAE/255\tframe\tcanvas\tviewport\ttap\tresult',
+    ...resizeAll.filter((r) => r.screen !== 'fishing-hold').map((r) =>
+      `${r.engine}\t${r.screen}\t${r.step}\t${r.mae ?? '-'}\t${r.frame ? 'PASS' : 'FAIL'}\t${r.canvas ? 'PASS' : 'FAIL'}\t${r.viewport ? 'PASS' : 'FAIL'}\t${r.tap ? 'PASS' : 'FAIL'}\t${r.pass ? 'PASS' : 'FAIL'}`),
+    '',
+    '=== mid-cast hold across the same resizes ===',
+    ...resizeAll.filter((r) => r.screen === 'fishing-hold').map((r) =>
+      `${r.engine}\tmid-cast\t280→354→390→280\t-\t${r.steps && r.steps.every((s) => s.frame) ? 'PASS' : 'FAIL'}\t${r.steps && r.steps.every((s) => s.canvas) ? 'PASS' : 'FAIL'}\t${r.steps && r.steps.every((s) => s.viewport) ? 'PASS' : 'FAIL'}\t${r.cast ? 'PASS' : 'FAIL'}\t${r.pass ? 'PASS' : 'FAIL'}`),
+    '',
+    'canvas is the shrunk desktop stage by the approved exact-copy design; the full viewport is the beige page. ' +
+    'The canvas==stage and page==viewport boxes are both checked; MAE is live vs a fresh load at the same size.',
+  ]
+  const text = lines.join('\n')
+  console.log(text)
+  await writeFile(join(outRoot, 'resize', 'report.txt'), text, 'utf8')
+  await writeFile(join(outRoot, 'resize', 'report.json'), JSON.stringify(resizeAll, null, 2), 'utf8')
+  if (resizeAll.some((r) => !r.pass)) process.exitCode = 1
+  process.exit(process.exitCode || 0)
 }
 
 const all = []

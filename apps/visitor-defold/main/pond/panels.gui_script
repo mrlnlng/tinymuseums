@@ -397,6 +397,9 @@ function update(self, dt)
   self.safe = S.safe
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   if sig ~= self.sig then
+    -- The old canvas's nodes belong to the old size: delete them before replacing it, or every
+    -- Safari-bar resize leaves another panel/HUD copy on screen.
+    Ops.clear(self.cv)
     self.sig, self.W, self.H, self.scale, self.ox, self.oy, self.phone = sig, S.css_w, S.css_h, S.css, S.left, S.bottom, S.mode == "phone_landscape"
     self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
     self.cv.text_material = "front_text"

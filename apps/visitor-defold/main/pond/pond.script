@@ -25,6 +25,7 @@ local Cursor = require "lua.cursor"
 local Overlays = require "lua.overlays"
 local NpcHit = require "lua.npc_hit"
 local Layers = require "lua.layers"
+local Joystick = require "lua.joystick"
 
 -- room.ts followOutfit + subscribeWallet: the outfit as saved now, with only what the wallet keeps worn.
 local function current_look()
@@ -448,11 +449,20 @@ local function move(self, dt)
   if busy(self) then self.walker.stride = 0 return end
   local across = (self.held.right and 1 or 0) - (self.held.left and 1 or 0)
   local into = (self.held.up and 1 or 0) - (self.held.down and 1 or 0)
+  -- The page's joystick is the same horizontal walk as the arrow keys. Its magnitude is the speed,
+  -- as in the hall (lua/joystick.lua -> t.analog_x); key input still wins while it is down.
+  local analog = self.t.analog_x or 0
+  local from_analog = false
+  if across == 0 and into == 0 and math.abs(analog) > 0.02 then
+    across, from_analog = analog, true
+  end
   -- room.ts: a sideways flick-hop walks along the bank like a held arrow key.
   if across == 0 and into == 0 then across = self.t.hop_direction end
   if across ~= 0 or into ~= 0 then
     self.arrival, self.heading, self.following = nil, nil, true
-    self.walker:steer(dt, across, into, W.KEY_SPEED * self.t:jump_speed_multiplier())
+    local speed = W.KEY_SPEED * self.t:jump_speed_multiplier()
+    if from_analog then speed = speed * math.min(1, math.abs(analog)) end
+    self.walker:steer(dt, across, into, speed)
   elseif self.walker:walking() then
     self.walker:step(dt, C.move.walkSpeed * self.t:jump_speed_multiplier())
     if not self.walker:walking() then
@@ -521,6 +531,9 @@ function update(self, dt)
   PondNet.update(dt)
   local t = self.t
   t:set_suspended(busy(self))
+  -- The page's joystick: the walkable bank before/after fishing, hidden in the fishing view, a panel,
+  -- an NPC talk or while the room is still loading its doors. It walks (move() below) and jumps.
+  Joystick.apply(t, not busy(self) and not Overlays.open.npctalk and self.doors_ready == true, Session.hooks)
   if self.jump_press and not self.up_press then t:jump() end
   self.jump_press, self.up_press = false, false
   move(self, dt)

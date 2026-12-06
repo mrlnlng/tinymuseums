@@ -14,4 +14,10 @@ end
 -- sideways-phone joystick reads it to hide while the panel is open.
 function M.set_hud_panel(on) M.hud_panel = on and true or nil end
 
+-- Chrome panels that cover the room without suspending the walk state: the chat sheet. lua/joystick.lua
+-- hides the joystick while it is open (the owner's "any panel/overlay" rule); it does not feed any(),
+-- which would also freeze the room behind it. The minimap is persistent chrome, not a modal panel, so
+-- it keeps the joystick up.
+function M.set_chat(on) M.chat = on and true or nil end
+
 return M

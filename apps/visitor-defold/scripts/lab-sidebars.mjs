@@ -485,6 +485,7 @@ async function runWalk(browser) {
         touches: Array.from(e.touches || []).map((t) => t.identifier) })
       for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(t, rec, true)
     })
+    const multiMark = P.lines.length
     await dispatch(cdp, 'touchStart', [p1])
     await sleep(120)
     await dispatch(cdp, 'touchStart', [p1, p2])
@@ -494,7 +495,7 @@ async function runWalk(browser) {
     await dispatch(cdp, 'touchEnd', [p1])
     await sleep(120)
     await dispatch(cdp, 'touchEnd', [])
-    const openedSettings = !!(await waitFor(P, /TM_HUD panel opened/, 6000))
+    const openedSettings = !!(await waitSince(P, multiMark, /TM_HUD panel opened/, 6000))
     const mx1 = await charX(P)
     const movedWhileTap = x0 !== null && mx1 !== null && mx1 - x0 > 0.2
     const touchLog = await P.page.evaluate(() => window.__touchLog)
@@ -504,10 +505,11 @@ async function runWalk(browser) {
     s = await waitJoy(P, false, 4000)
     rows.push({ where: 'hall', check: 'multi-touch settings hides joystick', joyOn: s.joyOn, pass: !s.joyOn })
     // Tap the gear again with one finger to close the panel, then the joystick comes back.
+    const closeMark = P.lines.length
     await dispatch(cdp, 'touchStart', [touchPoint(gp.x, gp.y, 9)])
     await sleep(160)
     await dispatch(cdp, 'touchEnd', [])
-    await waitFor(P, /TM_HUD panel closed/, 5000)
+    await waitSince(P, closeMark, /TM_HUD panel closed/, 5000)
     await sleep(500)
     s = await waitJoy(P, true, 5000)
     rows.push({ where: 'hall', check: 'joystick returns after settings close', joyOn: s.joyOn, pass: s.joyOn })

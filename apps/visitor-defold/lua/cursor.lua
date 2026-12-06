@@ -118,6 +118,20 @@ function M.stops(owner, rank, list)
   sync()
 end
 
+-- Every current stop as a plain {x,y,w,h} rect, for tap-to-jump's button test (lua/joystick.lua):
+-- a tap inside one is a real button and must keep working; a tap outside is the scene. The same
+-- list Tab walks, so the page's notion of a button cannot drift from the game's.
+function M.rects()
+  local out = {}
+  for _, o in pairs(owners) do
+    for _, s in ipairs(o.list or {}) do
+      local x, y, w, h = tonumber(s.x), tonumber(s.y), tonumber(s.w), tonumber(s.h)
+      if x and y and w and h then out[#out + 1] = { x = x, y = y, w = w, h = h } end
+    end
+  end
+  return out
+end
+
 local function all_stops()
   local order = {}
   for name, o in pairs(owners) do order[#order + 1] = { name = name, rank = o.rank, list = o.list } end

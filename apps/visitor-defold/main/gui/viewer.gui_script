@@ -308,7 +308,7 @@ local function maybe_request_art(self)
   self.art_started = true
   local S = Screen.ui_live()
   -- Fetch the backdrop this window would draw first; layout() asks for the other if it changes shape.
-  request_backdrop(self, (S.phone or S.mode == "phone_landscape") and "viewer-backdrop" or "viewer-backdrop-wide")
+  request_backdrop(self, (S.viewer or S.phone or S.mode == "phone_landscape") and "viewer-backdrop" or "viewer-backdrop-wide")
 end
 
 -- The web's .wt-actions .button: font clamp(12, 2.1cqh, 16), 20 px sides and clamp(8, 1.8cqh, 12)
@@ -339,7 +339,10 @@ local function layout(self)
   -- The page's published notch inset, real CSS px (the scene draws under it, the viewer does not).
   self.safe_top = (S.safe and S.safe.top) or 0
   local safe_top = self.safe_top
-  local sideways = S.mode == "phone_landscape"
+  -- A sideways phone uses the web's phone viewer (painting left, plaque right). While the viewer is
+  -- open it fills the whole page (S.viewer), so W x H are real page CSS px; the exact desktop copy
+  -- before the page refits is still the same sideways layout, just in the old frame.
+  local sideways = S.viewer or S.sideways or S.mode == "phone_landscape"
   self.sideways = sideways
   local phone_like = S.phone or sideways
   -- The web's desktop viewer keeps a portrait content column (--stage-col: 60% of the frame's height,
@@ -1003,6 +1006,14 @@ local function show_loading(self)
   probe("TM_VIEWER loading")
 end
 
+-- Ask the shell to stop shrinking the desktop stage while the viewer is open: on a sideways phone
+-- stage() then fills the page (web/engine_template.html), which is what the viewer lays itself out
+-- for. A no-op for tablets and computers (their stage never has beige bars).
+local function set_page_viewer(on)
+  if not html5 then return end
+  pcall(html5.run, ("window.__tmViewerFull=%s;if(window.__tmApply)window.__tmApply();''"):format(on and "true" or "false"))
+end
+
 -- Walkthrough's motion.div: a spring fade and scale (0.95 -> 1) over 0.4 s, and 1 -> 1.05 out.
 local function finish_close(self)
   self.loading, self.closing, self.awaiting_image = false, false, false
@@ -1020,6 +1031,8 @@ local function finish_close(self)
   apply_sheet(self)
   set_visible(self, false)
   Overlays.set("viewer", false)
+  -- The page shrinks back to the framed desktop stage as the viewer disappears.
+  set_page_viewer(false)
   msg.post(".", "release_input_focus")
   probe("TM_VIEWER close")
 end
@@ -1052,6 +1065,8 @@ end
 local function open(self, m)
   self.open, self.wall, self.index, self.loading, self.works = true, nil, nil, false, false
   set_page_busy(self)
+  -- A sideways phone's viewer fills the page; the next frame lays out at the real page CSS size.
+  set_page_viewer(true)
   -- A painting tapped within a second of arrival opens on the 1x art now; the 2x backdrop is armed but
   -- waits until show() has issued the open painting and its neighbours.
   self.painting_started, self.neighbours_started = false, false

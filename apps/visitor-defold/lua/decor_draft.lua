@@ -1,6 +1,7 @@
 -- The room's draft while its owner decorates (PersonalRoom.tsx apply, sendDraft, saveNow, saveSoon,
 -- done): changes are saved 0.7 s after the last one with the draft's version, retried with backoff
--- while offline, and published on Done once nothing is left to save. The caller moves time on with
+-- while offline, and published on Done once nothing is left to save. The mock A undo/redo buttons
+-- keep up to 40 snapshots of the draft here; the GUI and Ctrl/Cmd+Z drive them. The caller moves time on with
 -- update(dt) and does the requests: `send(placements, version, reply)` and `publish(version, reply)`,
 -- where reply(status, body) takes the HTTP status (0 offline) and the decoded body. No Defold calls.
 local Decorate = require "lua.decorate"
@@ -38,6 +39,62 @@ function M.replace(s, next)
     s.attempt = 0
     schedule(s, AUTOSAVE)
   end
+end
+
+
+-- Undo/redo (the mock A buttons). The history keeps snapshots of the draft, up to 40 steps; the
+-- caller records the draft before a user change and never records an undo/redo itself.
+M.HISTORY_LIMIT = 40
+
+local function snapshot(list)
+  local out = {}
+  for i, p in ipairs(list or {}) do
+    local q = {}
+    for k, v in pairs(p) do q[k] = v end
+    out[i] = q
+  end
+  return out
+end
+
+function M.history(limit)
+  return { undo = {}, redo = {}, limit = limit or M.HISTORY_LIMIT }
+end
+
+function M.record(h, list)
+  if not h then return end
+  h.undo[#h.undo + 1] = snapshot(list)
+  if #h.undo > h.limit then table.remove(h.undo, 1) end
+  h.redo = {}
+end
+
+function M.clear(h)
+  if not h then return end
+  h.undo, h.redo = {}, {}
+end
+
+local function restore(s, next)
+  s.draft = next
+  s.changed = true
+  if M.dirty(s) then
+    if s.state ~= "offline" then s.state = "unsaved" end
+    s.attempt = 0
+    schedule(s, AUTOSAVE)
+  end
+end
+
+function M.undo(s, h)
+  if not h or #h.undo == 0 then return false end
+  h.redo[#h.redo + 1] = snapshot(s.draft)
+  restore(s, table.remove(h.undo))
+  return true
+end
+
+function M.redo(s, h)
+  if not h or #h.redo == 0 then return false end
+  h.undo[#h.undo + 1] = snapshot(s.draft)
+  if #h.undo > h.limit then table.remove(h.undo, 1) end
+  restore(s, table.remove(h.redo))
+  return true
 end
 
 -- Back online (the page's `online` event): save at once instead of waiting out the backoff.

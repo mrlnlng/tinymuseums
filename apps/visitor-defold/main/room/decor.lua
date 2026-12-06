@@ -4,8 +4,9 @@
 -- slide to), resized, flipped, packed and put away; the draft saves itself (lua/decor_draft.lua) and
 -- Done publishes it. The drawer and its buttons are main/room/decor.gui_script
 -- ("controls#decor", its own game object, so a press it takes never reaches the room).
--- Messages from the GUI: decorate, tidy, place, carry, flip, size, pack, away, focus, finish, preview,
--- bought, seen, done, edge, drawer. To the GUI: draft, toolbar, catch, toast, show, boop, returned,
+-- Messages from the GUI: decorate, tidy, place, carry, flip, size, pack, away, undo, redo, focus,
+-- finish, preview, bought, seen, done, edge, drawer. To the GUI: draft, toolbar, catch, toast, show,
+-- boop, returned,
 -- pack_applied.
 local Decorate = require "lua.decorate"
 local Draft = require "lua.decor_draft"
@@ -96,10 +97,14 @@ local function send_view(self)
   if s.notice ~= self.notice_probe then
     self.notice_probe = s.notice
     if s.notice then probe("TM_NOTICE " .. s.notice) end
+    -- Another tab's draft replaced ours; the old undo steps no longer describe this room.
+    if s.notice == Draft.CHANGED_ELSEWHERE then Draft.clear(self.history) end
   end
   local w = Session.wallet or {}
   local view = { placements = s.draft, items = owned_items(), state = s.state,
     saving = s.publishing == true, notice = s.notice,
+    can_undo = self.history ~= nil and #self.history.undo > 0,
+    can_redo = self.history ~= nil and #self.history.redo > 0,
     balance = w.balance or 0, is_member = w.is_member == true, width = self.width, new_refs = new_refs(self) }
   if self.selected then
     local p
@@ -183,6 +188,8 @@ end
 -- Every change goes through here, so the draft saves and the room redraws from one list.
 local function apply(self, next, landed)
   local s = self.decor
+  -- Every user change is one undo step (the mock A undo/redo buttons); undo/redo restore directly.
+  if self.history then Draft.record(self.history, s.draft) end
   local before = {}
   for _, p in ipairs(s.draft) do if p.kind == "prop" then before[p.id] = true end end
   local hearts = Decorate.cozyLevel(next).hearts
@@ -777,6 +784,7 @@ local function enter(self, mode)
     for _, p in ipairs(draft) do if not Decorate.isRemovedProceduralFish(p.ref) then kept[#kept + 1] = p end end
     self.entering = false
     self.decor = Draft.new(kept, type(body.draftVersion) == "number" and body.draftVersion or nil)
+    self.history = Draft.history(40)
     self.mode, self.jobs, self.close_after = mode, {}, nil
     if mode == "tidy" then self.drawer_h = 0 end
     self.best_hearts = Decorate.cozyLevel(kept).hearts
@@ -799,7 +807,7 @@ local function leave(self)
   clear_blinks(self)
   set_hidden(self, nil)
   self.carry, self.pan = nil, nil
-  self.decor = nil
+  self.decor, self.history = nil, nil
   select(self, nil)
   self.drawer_top = nil
   -- The drawer and its lowered view go together. The camera keeps easing back to the floor
@@ -868,6 +876,26 @@ function M.on_message(self, message_id, message)
   local s = self.decor
   if not s then return false end
   if message_id == hash("buy_result") then paid(self, message.item_id, message.outcome)
+  elseif message_id == hash("undo") then
+    if Draft.undo(s, self.history) then
+      if self.selected and not find(s.draft, self.selected) then select(self, nil) end
+      play("click")
+      probe(("TM_DECOR undo %d/%d"):format(#self.history.undo, #self.history.redo))
+      send_view(self)
+    else
+      play("error")
+    end
+    return true
+  elseif message_id == hash("redo") then
+    if Draft.redo(s, self.history) then
+      if self.selected and not find(s.draft, self.selected) then select(self, nil) end
+      play("click")
+      probe(("TM_DECOR redo %d/%d"):format(#self.history.undo, #self.history.redo))
+      send_view(self)
+    else
+      play("error")
+    end
+    return true
   elseif message_id == hash("edge") then pan_toward(self, message.side)
   elseif message_id == hash("place") then place_new(self, message.ref)
   elseif message_id == hash("carry") then
@@ -1042,7 +1070,8 @@ function M.update(self, dt, fh, center_y)
   end
   -- Replies land between frames, so compare with what the drawer was last told.
   if self.decor then
-    local sig = s.state .. tostring(s.notice) .. tostring(s.publishing) .. #self.jobs
+    local hist = self.history and ((#self.history.undo) .. ":" .. (#self.history.redo)) or "0:0"
+    local sig = s.state .. tostring(s.notice) .. tostring(s.publishing) .. #self.jobs .. hist
     if sig ~= self.view_sig then self.view_sig = sig; send_view(self) end
   end
   -- The toolbar rides above the selected thing.
@@ -1168,8 +1197,19 @@ local KEYS = { [hash("left")] = { "x", -0.1 }, [hash("right")] = { "x", 0.1 }, [
 -- PersonalRoom.tsx onKey: with a thing selected, Escape lets go, Delete or Backspace puts it away,
 -- F flips it and the arrows nudge it (up/down also move a floor thing back and forward in depth).
 local function on_key(self, action_id, action)
+  if action_id == hash("ctrl") then self.ctrl = action.pressed; return end
   if not action.pressed then return end
-  if self.mode ~= "decorate" or not self.selected then return end
+  if self.mode ~= "decorate" then return end
+  -- Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes (the page publishes Shift); the tab-line buttons post
+  -- the same two messages.
+  if action_id == hash("undo_key") then
+    if self.ctrl then
+      local shift = html5 and html5.run("window.__tmShift?'1':''") == "1"
+      M.on_message(self, hash(shift and "redo" or "undo"), {})
+    end
+    return
+  end
+  if not self.selected then return end
   if action_id == hash("back") then return select(self, nil) end
   if action_id == hash("delete") or action_id == hash("backspace") then return M.on_message(self, hash("away"), {}) end
   if action_id == hash("flip") then return M.on_message(self, hash("flip"), {}) end

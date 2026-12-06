@@ -77,6 +77,12 @@ images {
   image: "/assets/decor/drawer.png"
 }
 images {
+  image: "/assets/decor/folder-tab.png"
+}
+images {
+  image: "/assets/decor/folder-tab-active.png"
+}
+images {
   image: "/assets/decor/edge.png"
 }
 images {
@@ -117,6 +123,9 @@ images {
 }
 images {
   image: "/assets/decor/quest-done.png"
+}
+images {
+  image: "/assets/decor/redo.png"
 }
 images {
   image: "/assets/decor/repair.png"

@@ -41,6 +41,9 @@ function M.new()
     camera_x = 0, x = 0, velocity = 0, walk_velocity = 0, idle_seconds = 0,
     height = 0, -- how far the bunny is off the floor
     keys = { left = false, right = false },
+    -- The page's virtual joystick, -1..1: a held direction with a magnitude, unlike a key's -1/0/1.
+    -- key_input reads the keyboard first, so a real key still wins while it is down.
+    analog_x = 0,
     dragging = false, last_pointer_x = 0, drag_velocity = 0,
     suspended = false, last_foot_x = 0, walking = false, introducing = false,
     held_at = nil, following = false, -- hold: walked to a spot and kept there (sitting), the camera on it when following
@@ -63,6 +66,14 @@ end
 
 function M:release_keys()
   self.keys.left, self.keys.right = false, false
+  self.analog_x = 0
+end
+
+-- The virtual joystick's horizontal value, -1..1 (0 is centred or inside the dead zone). JS has already
+-- applied the scaled radial dead zone; steer() turns the magnitude into a walk speed.
+function M:analog(value)
+  value = tonumber(value) or 0
+  self.analog_x = clamp(value, -1, 1)
 end
 
 -- Pointer down/move/up, with x in screen pixels.
@@ -146,6 +157,7 @@ function M:reset(x)
   self.crouched_for, self.landed_for = -1, -1
   self.jump_queued, self.jumped, self.flip_jump = false, false, false
   self.flip_direction, self.hop_direction, self.grounded_for = 0, 0, 0
+  self.analog_x = 0
   self.held_at, self.following = nil, false
   self:clear_jump_chain()
 end
@@ -195,6 +207,7 @@ function M:update(dt, min, max, external_velocity)
 
   local resting = not self:locked() and not self.dragging and not self.walking
     and not self.keys.left and not self.keys.right and self.hop_direction == 0
+    and math.abs(self.analog_x) < 0.02
     and self.height == 0 and math.abs(self.velocity) < 0.01
   self.idle_seconds = resting and self.idle_seconds + dt or 0
 end
@@ -315,6 +328,9 @@ end
 function M:key_input()
   local held = (self.keys.right and 1 or 0) - (self.keys.left and 1 or 0)
   if held ~= 0 then return held end
+  -- The joystick is analog: steer() accelerates toward input * walkSpeed, so a small output is a slow
+  -- walk and the dead-zone edge starts from rest (no jump from 0 to full speed).
+  if math.abs(self.analog_x) > 0.02 then return self.analog_x end
   return self.hop_direction
 end
 

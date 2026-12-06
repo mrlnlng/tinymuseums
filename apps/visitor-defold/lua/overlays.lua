@@ -9,4 +9,9 @@ function M.any()
   return next(M.open) ~= nil
 end
 
+-- The HUD's own settings panel (main/gui/hud.gui_script) is chrome, not a full-screen overlay: the web's
+-- isSuspended does not include it, so walking keeps its state and this does not feed any(). The page's
+-- sideways-phone joystick reads it to hide while the panel is open.
+function M.set_hud_panel(on) M.hud_panel = on and true or nil end
+
 return M

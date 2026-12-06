@@ -6,6 +6,7 @@
 -- Session.outfit for the hall, and written to the member's outfit slot (PUT /api/me/slots/outfit).
 local Camera = require "lua.camera"
 local Traversal = require "lua.traversal"
+local Joystick = require "lua.joystick"
 local Pointer = require "lua.pointer"
 local Atelier = require "lua.atelier"
 local Wardrobe = require "lua.wardrobe"
@@ -540,6 +541,9 @@ function update(self, dt)
   end
   msg.post(MINIMAP, "pin", { x = t.x })
   t:set_view(vw / ww, vw)
+  -- The page's joystick: the entrance is walkable; the mirror/wardrobe close-ups and the walk out
+  -- through the door are not.
+  Joystick.apply(t, not Overlays.any() and not Overlays.hud_panel and not self.stage and not self.leaving, Session.hooks)
   if not self.stage then
     local count, step = Traversal.steps(dt)
     for _ = 1, count do t:update(step, Atelier.FLOOR.min, Atelier.FLOOR.max) end

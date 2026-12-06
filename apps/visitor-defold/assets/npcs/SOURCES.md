@@ -14,8 +14,8 @@ draws them (see tools/export-npcs.mjs) and premultiplied by the Defold build (de
 | npc-thimble-idle | `apps/web/public/immutable/npcs-thimble-idle@2x.2f5b4f518a.webp` | `2f5b4f518a7b0f40c486c4619cc912c4e0b2647897ec00a958ab9c2e04507227` | `assets/pieces/npc-thimble-idle.png` 1024x224 | `3bb945c87f53bab942d8e166abfcfa3d2e3f9907010042ef0b476cdbab202fca` |
 | npc-fig-walk | `apps/web/public/immutable/npcs-fig-walk@2x.5d08ddaf27.webp` | `5d08ddaf2785290136233af57d353bda198aa5c7314194892e52ea2c70c4622f` | `assets/pieces/npc-fig-walk.png` 1536x224 | `324dbe6cb22e28a97a751adecaebe811b6eaf5d11a5abc88482da43ff6a885cd` |
 | npc-fig-idle | `apps/web/public/immutable/npcs-fig-idle@2x.76d812b506.webp` | `76d812b5060e0f1dd3f7fb0c59f8cf212fa2052e43dc6e55059a0953dd2f4ec0` | `assets/pieces/npc-fig-idle.png` 1024x224 | `f5c323f764d428ff93576a11ec71484cec41d77a45b242c54556283eca288ce2` |
-| npc-moss-walk | `apps/web/public/immutable/npcs-moss-walk@2x.1a520dc30c.webp` | `1a520dc30cb366061bd28c7c38bc85d9ad665d446ad31d192260f6dd03a05403` | `assets/pieces/npc-moss-walk.png` 1536x224 | `b52fac841f671c6ebc7971ae078993c33c04997c4fffaf9c69dddb3289935f6f` |
-| npc-moss-idle | `apps/web/public/immutable/npcs-moss-idle@2x.da5d66c24c.webp` | `da5d66c24cbeface06c48808880ba3b071869a6c948f5339bed3e32a239c2764` | `assets/pieces/npc-moss-idle.png` 1024x224 | `422f022c41a96b30e00fa8295afee1ce9ef4ce593eea6d110842bd35a8282db6` |
+| npc-moss-walk | `apps/web/public/immutable/npcs-moss-walk@2x.1a520dc30c.webp` | `1a520dc30cb366061bd28c7c38bc85d9ad665d446ad31d192260f6dd03a05403` | `assets/pieces/npc-moss-walk.png` 1536x224 | `98e6b6a8519e25de76c6f7fa3f9a2b08877349688f784ebc01afb6943a16e2ee` |
+| npc-moss-idle | `apps/web/public/immutable/npcs-moss-idle@2x.da5d66c24c.webp` | `da5d66c24cbeface06c48808880ba3b071869a6c948f5339bed3e32a239c2764` | `assets/pieces/npc-moss-idle.png` 1024x224 | `b4c9147de5fb1f7fb1936744f9bee9dd07253f2b44b8d82bdb90ee06ac5e5a9d` |
 | npc-hazel-walk | `apps/web/public/immutable/npcs-hazel-walk@2x.e860a6750d.webp` | `e860a6750dfbb15cc6abb3cf9a7fb0fe5d6f9526fa40e3766f1507868860535b` | `assets/pieces/npc-hazel-walk.png` 1536x224 | `0199b56db217553526b1d504d35cb8ba194b746bcdae0d7ed4ae18d9f46278ce` |
 | npc-hazel-idle | `apps/web/public/immutable/npcs-hazel-idle@2x.763344ba21.webp` | `763344ba2163ff9d76f44ffdf6d3b99c519e732d871fc100168531eeb2b0969a` | `assets/pieces/npc-hazel-idle.png` 1024x224 | `882814fbbe3a7a3fb8bd258ad69f9e2a5830b624508f405383becbd6e0572f57` |
 | npc-percy-walk | `apps/web/public/immutable/npcs-percy-walk@2x.eefc195fdc.webp` | `eefc195fdc7f434d340498a156f30d757d9002eaa67bbbcceb501de351436eea` | `assets/pieces/npc-percy-walk.png` 1536x224 | `0d3bfd6fa385267177c038041806c04fd99f5ec8f584fde0a1e0d8b654245530` |
@@ -39,7 +39,7 @@ draws them (see tools/export-npcs.mjs) and premultiplied by the Defold build (de
 | portrait-bram | `assets/pieces/npc-bram-idle.png` | 144x120 | `069e4d7ef525c9229819140dfd9ec4b37718f8f713794455c04ca39903560869` |
 | portrait-thimble | `assets/pieces/npc-thimble-idle.png` | 128x128 | `4ce490b2f0cca885b9bb83ee4d72c58cd9688ca2828ebe039473f5bc6159defe` |
 | portrait-fig | `assets/pieces/npc-fig-idle.png` | 128x128 | `c1303283406e7767d9c970ec306d2ff1ff14430d6fbc312aa13bd251ea041179` |
-| portrait-moss | `assets/pieces/npc-moss-idle.png` | 128x128 | `3f9fb9f8b5f4da41ae44992103a78c9df13062e2282bc86e2df7c661894f68e6` |
+| portrait-moss | `assets/pieces/npc-moss-idle.png` | 128x128 | `96c55961f7fbd1550d7dc62a5a97c81876f0cc6a744fc733e5f0b1a075e63c84` |
 | portrait-hazel | `assets/pieces/npc-hazel-idle.png` | 128x128 | `53dabcb3e510c15777e9e677e865827ac185664bdc4185ee549c408936c7017b` |
 | portrait-percy | `assets/pieces/npc-percy-idle.png` | 144x120 | `fa46961629515634e8166ef43182530189e9ce3c2305fd73b7ccf62cc65de6a2` |
 | portrait-dot | `assets/pieces/npc-dot-idle.png` | 128x128 | `9ecc1a663f0975a8225dc86afda386fefa172623406c0cceb52b9cae16149d20` |
@@ -48,3 +48,11 @@ draws them (see tools/export-npcs.mjs) and premultiplied by the Defold build (de
 | portrait-nell | `assets/pieces/npc-nell-idle.png` | 128x128 | `aa0e020624ffe669abbd530a8485e0a2628475689bffe915dba85107d63e70d5` |
 | portrait-miso | `assets/pieces/npc-miso-idle.png` | 128x128 | `c561b735fc98e1ebc089f76e0cebdeeb5eb81894d91c69bb73443797a2fbd5f9` |
 | portrait-pearl | `assets/pieces/npc-pearl-idle.png` | 128x128 | `802b462466941f9c96d93da9bd82fe27caa28cd43dbb192fd68dbcd8ef776d6a` |
+
+> **Moss re-art (owner hand-drawn sheet).** `assets/pieces/npc-moss-idle.png`,
+> `assets/pieces/npc-moss-walk.png` and `assets/npcs/faces/portrait-moss.png` were rebuilt from the
+> owner's hand-drawn sheet `moss-new-sheet.png` (sha256
+> `601393e40ef234ce6a7e7366a8a0757a7a69e32f754145575cf62c20394242a5`), not from the web exports
+> named in the table above. The piece rows keep the last web source for provenance; the output hashes
+> are the hand-drawn replacements. The portrait keeps the same visitor 176x176 crop at x=39 and
+> 128x128 bake as before.

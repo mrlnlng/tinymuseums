@@ -31,7 +31,7 @@ M.CAST = {
   { id = "bram", name = "Bram", role = "Bellhop", anchorX = 146, stride = 0.355 },
   { id = "thimble", name = "Thimble", role = "Textile mender", anchorX = 123, stride = 0.497 },
   { id = "fig", name = "Fig", role = "Frame repairer", anchorX = 141, stride = 0.532 },
-  { id = "moss", name = "Moss", role = "Pond sketcher", anchorX = 125, stride = 0.557 },
+  { id = "moss", name = "Moss", role = "Pond sketcher", anchorX = 125, stride = 0.411 },
   { id = "hazel", name = "Hazel", role = "Framer", anchorX = 157, stride = 0.570 },
   { id = "percy", name = "Percy", role = "Post carrier", anchorX = 130, stride = 0.475 },
   { id = "dot", name = "Dot", role = "Gallery registrar", anchorX = 123, stride = 0.491 },

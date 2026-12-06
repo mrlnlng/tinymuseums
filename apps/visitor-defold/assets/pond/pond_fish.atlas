@@ -110,6 +110,15 @@ images {
   image: "/assets/pond/disc.png"
 }
 images {
+  image: "/assets/pond/soft-disc.png"
+}
+images {
+  image: "/assets/pond/soft-capsule.png"
+}
+images {
+  image: "/assets/pond/ring-soft.png"
+}
+images {
   image: "/assets/pond/icon-rod.png"
 }
 images {

@@ -97,7 +97,7 @@ local function build(self)
     return prop(name, (box.x + box.w / 2) * SW, W.y_at(box.y + box.h / 2), z, box.w * SW, box.h * SH)
   end
   overlay("bridge", L.bridge, -0.5)
-  local lily = overlay("lily", L.lily, -0.35)
+  local lily = overlay("lily-large", L.lily, -0.35)
   self.lily = { id = lily, pos = go.get_position(lily) }
   local _, sparkles = overlay("sparkles", L.sparkles, -0.34)
   self.sparkles = sparkles

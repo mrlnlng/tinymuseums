@@ -140,14 +140,20 @@ function M.new(still, ground)
   local leap = { age = 9, from = { x = 0, y = 0 }, way = 1, height = 0.5, wait = 5 + random() * 4 }
 
   -- Smaller pads keep the big lily company (the lily itself is the room's own sprite: see M.lily).
-  local LL = W.LAYOUT.lily
+  -- The owner's two small-pad designs alternate round the big pad, so the cluster and the notched
+  -- single pad take turns; each keeps its own trimmed aspect instead of being stretched to the old art's.
+  local SMALL_PADS = {
+    { img = "lily-small", aspect = 513 / 273 },
+    { img = "lily-variety", aspect = 512 / 270 },
+  }
   local pads = {}
   for index, pad in ipairs({ { x = 0.262, y = 0.772, w = 0.062, flip = -1 }, { x = 0.432, y = 0.702, w = 0.05, flip = 1 },
     { x = 0.468, y = 0.812, w = 0.07, flip = -1 }, { x = 0.762, y = 0.735, w = 0.046, flip = 1 } }) do
-    local mesh = item("lily", { z = -0.36 })
+    local art = SMALL_PADS[(index - 1) % #SMALL_PADS + 1]
+    local mesh = item(art.img, { z = -0.36 })
     mesh.props = true -- drawn from the props atlas
     local width = pad.w * SW
-    mesh.w, mesh.h, mesh.x = width * pad.flip, width * (LL.h * SH) / (LL.w * SW), pad.x * SW
+    mesh.w, mesh.h, mesh.x = width * pad.flip, width / art.aspect, pad.x * SW
     pads[#pads + 1] = { mesh = mesh, y = yAt(pad.y), phase = (index - 1) * 1.7, sway = 0.012 }
   end
   local lily = { y = 0, phase = 4.2, sway = 0.016, dy = 0, rot = 0 }

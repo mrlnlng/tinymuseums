@@ -4,6 +4,7 @@
 -- units; z is the legacy z, so draw order matches the web hall.
 local Camera = require "lua.camera"
 local Traversal = require "lua.traversal"
+local Joystick = require "lua.joystick"
 local Quality = require "lua.quality"
 local Art = require "lua.art"
 local Hall = require "lua.hall"
@@ -1437,6 +1438,10 @@ function update(self, dt)
   -- traversal.ts's wheel handler preventDefaults only when not locked; a wheel event ends the intro
   -- before that test, so only a suspend counts here (M2).
   Wheel.live("hall", not t.suspended)
+  -- The page's joystick (web/engine_template.html): it walks the same Traversal as the arrow keys. The
+  -- page hides it unless this flag says the hall can be walked: not under an overlay, not in the
+  -- opening walk, not in a door passage and not after a load failure.
+  Joystick.apply(t, not quiet and not Overlays.hud_panel and not t:locked() and not self.passage and not self.failed, self.hooks)
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
   if self.intro then

@@ -381,6 +381,9 @@ function update(self, dt)
   -- down so the menu's rows work over a painting, as the web's menu does over its walkthrough.
   local menu = gui.is_enabled(self.panel)
   if menu ~= self.menu_posted then self.menu_posted = menu; msg.post("bootstrap:/viewer#viewer", "menu", { open = menu }) end
+  -- The sideways phone's joystick hides under the settings panel (lua/joystick.lua). Read the panel's
+  -- own state every frame: it also closes when a sheet opens or the chat is shown, not only on a gear tap.
+  if menu ~= self.hud_panel_open then self.hud_panel_open = menu; Overlays.set_hud_panel(menu) end
   -- The web times the floor transition with CSS (0.45 s in, 0.22 s out). The engine can stall for a
   -- whole frame while a room loads, and dt would then finish the fade in two frames; wall time keeps
   -- the dip visible at the web's length whatever the frame rate (H2-7).

@@ -8,6 +8,7 @@ local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local NpcHit = require "lua.npc_hit"
 local Traversal = require "lua.traversal"
+local Joystick = require "lua.joystick"
 local Pointer = require "lua.pointer"
 local Rig = require "lua.rig"
 local Net = require "lua.net"
@@ -757,6 +758,9 @@ function update(self, dt)
   local t = self.t
   t:set_view(vw / ww, vw)
   local held = self.decor and t.camera_x
+  -- The page's joystick: hidden while a sheet, viewer, chat or the HUD settings panel covers the room,
+  -- while the room is still loading and while its owner is decorating.
+  Joystick.apply(t, not Overlays.any() and not Overlays.hud_panel and self.ready and not self.decor, Session.hooks)
   local count, step = Traversal.steps(dt)
   for _ = 1, count do t:update(step, self.min_x, self.max_x) end
   if held then t.camera_x = held end

@@ -140,6 +140,183 @@
 		user-select: none;
 	}
 
+	/* ============================================================================
+	   TM SIDEBARS: a virtual joystick in the right beige bar and a "get the app" card in the left,
+	   on a touch phone held sideways only (the same coarse landscape bucket as the game's stage).
+	   They are page DOM, never inside the canvas, so they stay crisp at any DPR and a touch on them
+	   cannot reach Defold (the engine listens on the canvas only; see the listener shield below).
+	   Colours and faces are the web player's (globals.css): wall #fff1d2, ink #6d402e, script #c22252.
+	   ============================================================================ */
+	#tm-sidebars {
+		position: fixed;
+		inset: 0;
+		z-index: 600;
+		pointer-events: none;
+	}
+	#tm-sidebars .tm-side-ui {
+		font-family: "Inspiratiq", "Sniglet", ui-rounded, system-ui, -apple-system, sans-serif;
+		color: #6d402e;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
+	/* --- the get-the-app card (left bar) ------------------------------------------------ */
+	#tm-app-card {
+		position: fixed;
+		box-sizing: border-box;
+		display: none;
+		flex-direction: column;
+		gap: 5px;
+		padding: 8px;
+		border: 2px solid #6d402e;
+		border-radius: 14px;
+		background: linear-gradient(180deg, #fff7e3 0%, #fff1d2 100%);
+		box-shadow: 0 3px 0 rgba(109, 64, 46, 0.16), 0 8px 18px rgba(70, 45, 25, 0.16);
+		pointer-events: auto;
+		touch-action: manipulation;
+	}
+	#tm-app-card.tm-on { display: flex; }
+	.tm-app-head { display: flex; align-items: center; gap: 5px; min-width: 0; }
+	#tm-app-icon {
+		flex: none;
+		width: 27px;
+		height: 27px;
+		border: 1.5px solid #6d402e;
+		border-radius: 8px;
+		background: #ffa1bd;
+		object-fit: cover;
+	}
+	.tm-app-title { min-width: 0; }
+	.tm-app-name {
+		font-size: 12px;
+		font-weight: 700;
+		line-height: 1.02;
+		letter-spacing: 0.01em;
+		overflow-wrap: anywhere;
+	}
+	.tm-app-kicker {
+		margin-top: 2px;
+		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, sans-serif;
+		font-size: 9.5px;
+		line-height: 1;
+		color: #9a7361;
+	}
+	.tm-app-btn {
+		-webkit-appearance: none;
+		appearance: none;
+		box-sizing: border-box;
+		width: 100%;
+		height: 25px;
+		margin: 0;
+		padding: 0 4px;
+		border: 1.5px solid #6d402e;
+		border-radius: 8px;
+		background: #fdebc8;
+		color: #6d402e;
+		font: inherit;
+		font-size: 10.5px;
+		line-height: 1;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		box-shadow: 0 1.5px 0 rgba(109, 64, 46, 0.24);
+		cursor: pointer;
+	}
+	.tm-app-btn:active { transform: translateY(1px); box-shadow: none; }
+	.tm-app-btn[disabled] {
+		background: #f3e3c6;
+		color: #9a7361;
+		box-shadow: none;
+		cursor: default;
+		opacity: 0.65;
+	}
+	.tm-app-soon {
+		display: none;
+		margin-top: -2px;
+		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, sans-serif;
+		font-size: 8.5px;
+		line-height: 1;
+		text-align: center;
+		color: #9a7361;
+	}
+	.tm-app-soon.tm-on { display: block; }
+
+	/* --- the joystick (right bar) ------------------------------------------------------- */
+	/* The activation zone is the whole usable right bar; the base itself is fixed and the knob
+	   follows the thumb, clamped to the travel radius. */
+	#tm-joy-zone {
+		position: fixed;
+		display: none;
+		background: transparent;
+		pointer-events: auto;
+		touch-action: none;
+	}
+	#tm-joy-zone.tm-on { display: block; }
+	#tm-joy-base {
+		position: fixed;
+		box-sizing: border-box;
+		display: none;
+		border: 2px solid rgba(109, 64, 46, 0.55);
+		border-radius: 50%;
+		background:
+			radial-gradient(circle at 50% 42%,
+				rgba(255, 246, 224, 0.88) 0%,
+				rgba(255, 241, 210, 0.72) 64%,
+				rgba(251, 235, 192, 0.58) 100%);
+		box-shadow: 0 2px 10px rgba(70, 45, 25, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+		pointer-events: auto;
+		touch-action: none;
+		transition: opacity 0.18s ease;
+		z-index: 2;
+	}
+	#tm-joy-base.tm-on { display: block; }
+	#tm-joy-base.tm-overlap { opacity: 0.6; }
+	/* Over the game art the label would sit on top of a sign; the base and knob are enough there. */
+	#tm-joy-base.tm-overlap #tm-joy-label { display: none; }
+	#tm-joy-base::before {
+		content: "";
+		position: absolute;
+		inset: 13%;
+		border: 1px dashed rgba(109, 64, 46, 0.22);
+		border-radius: 50%;
+	}
+	#tm-joy-knob {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		box-sizing: border-box;
+		width: 44px;
+		height: 44px;
+		border: 2px solid #6d402e;
+		border-radius: 50%;
+		background: radial-gradient(circle at 40% 32%, #e4527f 0%, #c22252 62%, #a51744 100%);
+		box-shadow: 0 2px 6px rgba(70, 45, 25, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.3);
+		transform: translate(-50%, -50%);
+		pointer-events: none;
+		will-change: transform;
+	}
+	#tm-joy-knob::after {
+		content: "";
+		position: absolute;
+		inset: 31%;
+		border-radius: 50%;
+		background: rgba(255, 241, 210, 0.78);
+	}
+	#tm-joy-label {
+		position: absolute;
+		left: 50%;
+		top: -14px;
+		transform: translateX(-50%);
+		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, sans-serif;
+		font-size: 9px;
+		line-height: 1;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: rgba(109, 64, 46, 0.64);
+		white-space: nowrap;
+		pointer-events: none;
+	}
+
 	{{{DEFOLD_CUSTOM_CSS_INLINE}}}
 	</style>
 </head>
@@ -179,6 +356,30 @@
 {{#html5.show_made_with_defold}}
 			<div class="link">Made with <a href="https://defold.com/" target="_blank">Defold</a></div>
 {{/html5.show_made_with_defold}}
+		</div>
+	</div>
+
+	<!-- TM SIDEBARS: page controls in the beige bars of a sideways phone. Hidden by script unless the
+	     pointer is coarse, the window is landscape and the left/right bar is wide enough; never shown
+	     on tablets or computers, so those pages are pixel-for-pixel the same as before. -->
+	<div id="tm-sidebars">
+		<aside id="tm-app-card" class="tm-side-ui" aria-label="Get the Tiny Museum app">
+			<div class="tm-app-head">
+				<img id="tm-app-icon" alt="" width="28" height="28" src="data:image/png;base64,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">
+				<div class="tm-app-title">
+					<div class="tm-app-name">Tiny Museum</div>
+					<div class="tm-app-kicker">Get the app</div>
+				</div>
+			</div>
+			<button type="button" id="tm-app-ios" class="tm-app-btn" disabled>App Store</button>
+			<div class="tm-app-soon tm-on" id="tm-app-ios-soon">Coming soon</div>
+			<button type="button" id="tm-app-android" class="tm-app-btn" disabled>Google Play</button>
+			<div class="tm-app-soon tm-on" id="tm-app-android-soon">Coming soon</div>
+		</aside>
+		<div id="tm-joy-zone" aria-hidden="true"></div>
+		<div id="tm-joy-base" role="application" aria-label="Walk">
+			<div id="tm-joy-knob"></div>
+			<span id="tm-joy-label">Move</span>
 		</div>
 	</div>
 	<!-- -->
@@ -501,6 +702,269 @@
 			CUSTOM_PARAMETERS.resize_window_callback = apply;
 			// Put the frame in place now, so the boot curtain paints at the stage's size.
 			window.__tmFrame();
+		})();
+	</script>
+
+	<!-- ============================================================================
+	     TM SIDEBARS (2026-12-05): the right-bar joystick and the left-bar app card.
+	     - The joystick publishes an analog horizontal value in window.__tmJoystick. lua/joystick.lua
+	       reads it once a frame and hands it to the same lua/traversal.lua the arrow keys drive, so it
+	       is a real analog walk (magnitude = speed), not synthetic keyboard events. The engine never
+	       sees a touch on these elements (they are outside the canvas and the touch/mouse listeners
+	       on the joystick are stopped before Defold's), so a joystick drag cannot become a game tap.
+	     - lua/joystick.lua publishes window.__tmWalkable + a timestamp while a room may be walked;
+	       the joystick is shown only while that heartbeat is fresh, so it disappears in the pond's
+	       fishing view, under overlays/sheets/settings, and on screens no room drives.
+	     - The app card is shown only when the left bar's usable width is at least ~110 px.
+	     - Both are display:none on tablets and computers (the media query below), so those pages are
+	       pixel-identical to the build without them.
+	     ============================================================================ -->
+	<script id='tm-sidebars-script' type='text/javascript'>
+		(function () {
+			// ---------------------------------------------------------------------------------------
+			// TM APP LINKS: the ONE place the app's store links live. Paste the App Store and Google
+			// Play URLs here when the apps are live. While a string is empty its button is disabled
+			// and says "Coming soon" under it; with a URL it opens in a new tab. No Apple/Google
+			// logos or badges are drawn here, just our own plain-text buttons.
+			const TM_APP_LINKS = { ios: '', android: '' };
+			// ---------------------------------------------------------------------------------------
+
+			var card = document.getElementById('tm-app-card');
+			var base = document.getElementById('tm-joy-base');
+			var knob = document.getElementById('tm-joy-knob');
+			var zone = document.getElementById('tm-joy-zone');
+			var app = document.getElementById('app-container');
+			if (!card || !base || !knob || !zone || !app) return;
+
+			// The same phone bucket the stage uses (web/engine_template.html stage(), lua/screen_scale.lua):
+			// a coarse pointer held sideways with less than 600 CSS px of height. Tablets (1024x768,
+			// 1180x820) and every computer fail it, so nothing is shown there.
+			var sideQuery = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 599.98px)');
+
+			window.__tmJoystick = { active: false, x: 0, y: 0 };
+			var pointerId = null;
+			var joyOn = false;
+			var geo = { cx: 0, cy: 0, base: 96, knob: 44, travel: 1 };
+
+			// --- store buttons ---------------------------------------------------------------------
+			function applyLink(kind, buttonId, soonId) {
+				var url = kind === 'ios' ? TM_APP_LINKS.ios : TM_APP_LINKS.android;
+				var button = document.getElementById(buttonId);
+				var soon = document.getElementById(soonId);
+				if (!button || !soon) return;
+				if (!url) {
+					button.disabled = true;
+					button.setAttribute('aria-disabled', 'true');
+					soon.classList.add('tm-on');
+					return;
+				}
+				button.disabled = false;
+				button.removeAttribute('aria-disabled');
+				soon.classList.remove('tm-on');
+				button.addEventListener('click', function (e) {
+					e.preventDefault();
+					e.stopPropagation();
+					window.open(url, '_blank', 'noopener');
+				});
+			}
+			applyLink('ios', 'tm-app-ios', 'tm-app-ios-soon');
+			applyLink('android', 'tm-app-android', 'tm-app-android-soon');
+
+			// --- geometry ---------------------------------------------------------------------------
+			function viewport() {
+				var w = window.innerWidth, h = window.innerHeight;
+				var vv = window.visualViewport;
+				if (vv && vv.width > 0 && vv.height > 0) {
+					w = Math.min(w, vv.width);
+					h = Math.min(h, vv.height);
+				}
+				return { w: w, h: h };
+			}
+			function safeArea() {
+				var s = window.get_safe_area ? window.get_safe_area() : null;
+				if (!s) return { top: 0, right: 0, bottom: 0, left: 0 };
+				return {
+					top: +s.top || 0, right: +s.right || 0,
+					bottom: +s.bottom || 0, left: +s.left || 0,
+				};
+			}
+			// lua/joystick.lua republishes this four times a second while the room can be walked. A room
+			// that stops running (the pond, a landing screen) stops refreshing it, so it goes stale here.
+			function walkable() {
+				if (window.__tmWalkable !== true) return false;
+				var at = +window.__tmWalkableAt || 0;
+				return performance.now() - at < 700;
+			}
+
+			// --- joystick ---------------------------------------------------------------------------
+			function setKnob(dx, dy, animate) {
+				knob.style.transition = animate ? 'transform 0.16s cubic-bezier(0.2, 0.8, 0.3, 1)' : 'none';
+				knob.style.transform = 'translate(-50%, -50%) translate(' + dx.toFixed(2) + 'px, ' + dy.toFixed(2) + 'px)';
+			}
+			// Scaled radial dead zone: 12% of the travel radius. Output is 0 at the zone's edge and grows
+			// smoothly to 1 at the rim (no jump as the thumb leaves the dead zone).
+			function publish(dx, dy) {
+				var r = Math.sqrt(dx * dx + dy * dy);
+				var dead = geo.travel * 0.12;
+				var x = 0, y = 0;
+				if (r > dead) {
+					var out = Math.min(1, (r - dead) / Math.max(1, geo.travel - dead));
+					x = (dx / r) * out;
+					y = (dy / r) * out;
+				}
+				window.__tmJoystick = { active: pointerId !== null, x: x, y: y };
+			}
+			function moveTo(clientX, clientY) {
+				var dx = clientX - geo.cx, dy = clientY - geo.cy;
+				var r = Math.sqrt(dx * dx + dy * dy);
+				if (r > geo.travel) {
+					dx = (dx / r) * geo.travel;
+					dy = (dy / r) * geo.travel;
+				}
+				setKnob(dx, dy, false);
+				publish(dx, dy);
+			}
+			function releaseJoy() {
+				if (pointerId !== null) {
+					try { base.releasePointerCapture(pointerId); } catch (e) {}
+					try { zone.releasePointerCapture(pointerId); } catch (e) {}
+				}
+				pointerId = null;
+				setKnob(0, 0, true);
+				window.__tmJoystick = { active: false, x: 0, y: 0 };
+			}
+			function startJoy(e) {
+				if (!joyOn || pointerId !== null) return;
+				if (e.pointerType === 'mouse' && e.button !== 0) return;
+				pointerId = e.pointerId;
+				try { e.currentTarget.setPointerCapture(pointerId); } catch (err) {}
+				e.preventDefault();
+				e.stopPropagation();
+				moveTo(e.clientX, e.clientY);
+			}
+			function moveJoy(e) {
+				if (e.pointerId !== pointerId) return;
+				e.preventDefault();
+				moveTo(e.clientX, e.clientY);
+			}
+			function endJoy(e) {
+				if (e.pointerId !== pointerId) return;
+				releaseJoy();
+			}
+			base.addEventListener('pointerdown', startJoy);
+			zone.addEventListener('pointerdown', startJoy);
+			window.addEventListener('pointermove', moveJoy, { passive: false, capture: true });
+			window.addEventListener('pointerup', endJoy, true);
+			window.addEventListener('pointercancel', endJoy, true);
+			// A touch on the joystick must never also be a game tap or a page gesture. The engine only
+			// listens on the canvas, and the joystick elements are above it, but this shield also keeps
+			// the template's window-level touch/mouse bookkeeping from treating the joystick as a press
+			// on the game (and from holding a canvas resize). Pointer events, which the joystick itself
+			// uses, are not stopped.
+			function inJoystick(t) {
+				return !!(t && t.closest && (t.closest('#tm-joy-base') || t.closest('#tm-joy-zone')));
+			}
+			function shield(e) {
+				if (!inJoystick(e.target)) return;
+				e.stopImmediatePropagation();
+				if (e.cancelable) e.preventDefault();
+			}
+			['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mouseup', 'click'].forEach(function (type) {
+				window.addEventListener(type, shield, true);
+			});
+
+			// --- show / hide ------------------------------------------------------------------------
+			function hideJoy() {
+				if (pointerId !== null) releaseJoy();
+				joyOn = false;
+				base.classList.remove('tm-on');
+				zone.classList.remove('tm-on');
+			}
+			function hideAll() {
+				card.classList.remove('tm-on');
+				hideJoy();
+			}
+
+			function render() {
+				if (!sideQuery.matches) { hideAll(); return; }
+				var vp = viewport();
+				if (vp.w <= vp.h) { hideAll(); return; }
+				var r = app.getBoundingClientRect();
+				if (!r.width || !r.height) { hideAll(); return; }
+				var safe = safeArea();
+				var leftBar = Math.max(0, r.left - safe.left);
+				var rightBar = Math.max(0, vp.w - r.right - safe.right);
+
+				// The app card: only when the left bar's usable width is at least 110 CSS px.
+				if (leftBar >= 110) {
+					var cardW = Math.max(96, Math.min(134, Math.floor(leftBar - 6)));
+					card.style.width = cardW + 'px';
+					card.style.left = Math.round(safe.left + (leftBar - cardW) / 2) + 'px';
+					card.classList.add('tm-on');
+					var cardH = card.offsetHeight;
+					var top = safe.top + Math.max(6, (vp.h - safe.top - safe.bottom - cardH) / 2);
+					var maxTop = vp.h - safe.bottom - cardH - 6;
+					if (top > maxTop) top = maxTop;
+					if (top < safe.top + 4) top = safe.top + 4;
+					card.style.top = Math.round(top) + 'px';
+				} else {
+					card.classList.remove('tm-on');
+				}
+
+				// The joystick: shown only while the room says the character can walk. Its base shrinks
+				// with the usable bar to 72 px; below that it sits over the canvas's bottom-right corner
+				// at 60% opacity rather than disappearing.
+				if (!walkable()) { hideJoy(); return; }
+				var overlap = rightBar < 72;
+				var size = overlap ? 72 : Math.min(96, Math.max(72, Math.floor(rightBar - 6)));
+				var knobSize = Math.max(28, Math.round(size * 0.46));
+				var cx = overlap ? vp.w - safe.right - 8 - size / 2 : r.right + rightBar / 2;
+				var cy = vp.h - safe.bottom - 10 - size / 2;
+				if (cy < vp.h * 0.62) cy = vp.h * 0.62;
+				if (cy + size / 2 > vp.h - safe.bottom - 4) cy = vp.h - safe.bottom - 4 - size / 2;
+				if (cx + size / 2 > vp.w - 2) cx = vp.w - 2 - size / 2;
+				if (cx - size / 2 < 2) cx = 2 + size / 2;
+				geo = { cx: cx, cy: cy, base: size, knob: knobSize,
+					travel: Math.max(1, size / 2 - knobSize / 2 - 2) };
+				base.style.width = size + 'px';
+				base.style.height = size + 'px';
+				base.style.left = (cx - size / 2) + 'px';
+				base.style.top = (cy - size / 2) + 'px';
+				knob.style.width = knobSize + 'px';
+				knob.style.height = knobSize + 'px';
+				base.classList.toggle('tm-overlap', overlap);
+				base.classList.add('tm-on');
+				zone.style.left = Math.max(0, r.right) + 'px';
+				zone.style.width = Math.max(0, vp.w - safe.right - r.right) + 'px';
+				zone.style.top = safe.top + 'px';
+				zone.style.height = Math.max(0, vp.h - safe.top - safe.bottom) + 'px';
+				zone.classList.add('tm-on');
+				if (!joyOn) {
+					joyOn = true;
+					setKnob(0, 0, false);
+					window.__tmJoystick = { active: false, x: 0, y: 0 };
+				}
+			}
+
+			// Re-fit on every bar change (Safari hiding its bars, rotation) and poll the walkable
+			// heartbeat; the stage itself already refits live.
+			var queued = false;
+			function queueRender() {
+				if (queued) return;
+				queued = true;
+				requestAnimationFrame(function () { queued = false; render(); });
+			}
+			window.addEventListener('resize', queueRender, { passive: true });
+			window.addEventListener('orientationchange', queueRender, { passive: true });
+			if (window.visualViewport) {
+				window.visualViewport.addEventListener('resize', queueRender, { passive: true });
+				window.visualViewport.addEventListener('scroll', queueRender, { passive: true });
+			}
+			if (window.ResizeObserver) {
+				try { new ResizeObserver(queueRender).observe(app); } catch (e) {}
+			}
+			setInterval(function () { if (sideQuery.matches) render(); }, 120);
+			render();
 		})();
 	</script>
 

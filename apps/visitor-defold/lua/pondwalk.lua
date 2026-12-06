@@ -19,7 +19,9 @@ M.LAYOUT = {
   rippleY = 0.75,
   bridge = { x = 0.335559265442404, y = 0.32427088482451805, w = 0.38697829716193655, h = 0.2540781018289669 },
   sparkles = { x = 0.05876460767946578, y = 0.3440434997528423, w = 0.73889816360601, h = 0.2624814631735047 },
-  lily = { x = 0.5499165275459098, y = 0.671280276816609, w = 0.1959933222036728, h = 0.17993079584775087 },
+  -- The owner's big lily (assets/pond/lily-large.png, 800x316): a wider, flatter pad than the old
+  -- two-pad drawing. It keeps its centre on the water, so y moved down as h shrank.
+  lily = { x = 0.5499165275459098, y = 0.7039384577360356, w = 0.1959933222036728, h = 0.11461443400889768 },
   path_centre = { 0.282, 0.328, 0.4, 0.502, 0.625, 0.679, 0.592, 0.496, 0.399, 0.391, 0.563, 0.714, 0.823 },
 }
 local L = M.LAYOUT
@@ -76,7 +78,7 @@ M.LANDMARKS = {
   { kind = "bounties", x = -2.7, depth = M.PROP_DEPTH, width = 2.05, aspect = 1304 / 1266, image = "notice-sign",
     path = { foot = -1.55, end_x = -2.7, sway = 0.28, width = 0.95 }, stand_x = -1.8,
     title = "Noticeboard", description = "Today's bounties & pond records" },
-  { kind = "fishmonger", x = 0.6, depth = M.PROP_DEPTH, width = 3.7, aspect = 1747 / 1388, image = "bait-shop",
+  { kind = "fishmonger", x = 0.6, depth = M.PROP_DEPTH, width = 3.7, aspect = 805 / 641, image = "bait-shop",
     path = { foot = 1.9, end_x = 0.6, sway = 0.24, width = 0.95 }, stand_x = 2.25,
     title = "Bait shop", description = "Buy bait & spend stamps" },
   { kind = "fishdex", x = 12.6, depth = M.PROP_DEPTH, width = 2.8, aspect = 708 / 581, image = "forest-journal-stump",

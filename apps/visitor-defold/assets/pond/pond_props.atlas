@@ -29,6 +29,15 @@ images {
   image: "/assets/pond/lily.png"
 }
 images {
+  image: "/assets/pond/lily-small.png"
+}
+images {
+  image: "/assets/pond/lily-variety.png"
+}
+images {
+  image: "/assets/pond/lily-large.png"
+}
+images {
   image: "/assets/pond/sparkles.png"
 }
 images {

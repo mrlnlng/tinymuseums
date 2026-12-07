@@ -9,7 +9,8 @@
 //     guide card 249.60 x 218.40 (phone), 127.98 x 111.98 (desktop)
 //   so DRAW below is the phone maximum, floored, capped by the source crop (never upscale the bake). The
 //   staff crop is 144x120 in the sheet, so it stays 144x120 although the card draws it 163 px wide; the
-//   visitor bakes at 128 so the 13 talk faces fit a 512x512 page (95% of the drawn 134.42 px, never more).
+//   visitor bakes at 128 (95% of the drawn 134.42 px, never more). Ten staff plus one visitor fit the
+//   512x512 page.
 //   profile premultiplies it at build time, as the old runtime image.load did;
 // - the emote badges (museum.css .npc-emote: Sniglet 15 px in a cream pill) rendered by Chromium at 3x,
 //   and the floor shadow (.hall-floor-shadow's radial gradient), into main/npcs/npcs.atlas (the atlas the
@@ -28,7 +29,7 @@ import sharp from 'sharp'
 const app = join(dirname(fileURLToPath(import.meta.url)), '..')
 const repo = join(app, '../..')
 const sha = (buf) => createHash('sha256').update(buf).digest('hex')
-const IDS = ['pip', 'bram', 'thimble', 'fig', 'moss', 'hazel', 'percy', 'dot', 'mabel', 'clove', 'nell', 'miso', 'pearl']
+const IDS = ['pip', 'bram', 'moss', 'percy', 'tuck', 'bun', 'sprig', 'button', 'kip', 'sorrel', 'opal']
 // Every job emote and meet (features/npcs/jobs.ts) and the greeting wave, as lua/npc_cast.lua emotes().
 const EMOTES = ['📮', '😊', '🧳', '🎩', '🧵', '✂️', '🔨', '🔧', '✏️', '🎨', '🖼️', '📏', '✉️', '📬', '📋', '✅', '🔦', '👋',
   '👉', '📜', '📚', '📦', '🙂', '✨']
@@ -59,7 +60,7 @@ function staffIds() {
   const m = /M\.STAFF = \{([^}]*)\}/.exec(talk)
   if (!m) throw new Error('lua/npc_talk.lua: M.STAFF not found')
   const ids = [...m[1].matchAll(/(\w+) = true/g)].map((x) => x[1]).sort()
-  if (ids.join(',') !== 'bram,percy,pip') throw new Error(`unexpected staff set: ${ids.join(',')}`)
+  if (ids.join(',') !== 'bram,bun,button,kip,opal,percy,pip,sorrel,sprig,tuck') throw new Error(`unexpected staff set: ${ids.join(',')}`)
   return new Set(ids)
 }
 

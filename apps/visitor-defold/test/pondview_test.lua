@@ -34,7 +34,7 @@ end)
 test("pondview: the scenery on the world", function()
   local w = V.world(390, 844, true)
   box_near(V.box(w, V.BRIDGE), { 122.6, 353.1, 160.5, 71.2 }, 0.1, "bridge")
-  box_near(V.box(w, V.LILY), { 211.6, 459.5, 81.3, 32.1 }, 0.3, "lily") -- it bobs
+  box_near(V.box(w, V.LILY), { 211.6, 454.2, 81.3, 42.9 }, 0.3, "lily") -- it bobs
   -- The sign sways from its top, which widens its measured box by a pixel.
   local sign = V.box(w, V.SIGN)
   near(sign.x + sign.w / 2, 150.0 + 104.7 / 2, 0.6, "sign centre"); near(sign.y, 267.6, 0.6, "sign top")

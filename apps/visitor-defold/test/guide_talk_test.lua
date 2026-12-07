@@ -3,7 +3,7 @@ local G = require "lua.guide_talk"
 test("guide talk: the guide by the door, the invite a guest hears, the offer (door-guide.ts, room.ts, GuideTalk.tsx)", function()
   local s = G.spot({ x = 10, under = true, guide = { npc = "percy", lines = { "a" } } }, 1.2)
   near(s.x, 10.82); eq(s.floor_y, -0.08); eq(s.npc, "percy")
-  eq(G.spot({ x = 0, guide = { npc = "dot" } }, 2).floor_y, -0.26)
+  eq(G.spot({ x = 0, guide = { npc = "moss" } }, 2).floor_y, -0.26)
   local b = G.box(s)
   near(b.w, 256 * 0.68 / 192); ok(b.hint_y < b.y + b.h / 2 and b.hint_y > b.y)
   eq(G.near(s, 9.3), true); eq(G.near(s, 9.2), false)

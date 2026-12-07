@@ -31,22 +31,52 @@
       }
     },
     {
-      "id": "thimble",
-      "name": "Thimble",
-      "role": "Textile mender",
-      "asset": "npcs/thimble-walk",
+      "id": "tuck",
+      "name": "Tuck",
+      "role": "Night bellhop",
+      "asset": "npcs/tuck-walk",
       "anchor": {
-        "x": 123,
+        "x": 146,
         "y": 208
       }
     },
     {
-      "id": "fig",
-      "name": "Fig",
-      "role": "Frame repairer",
-      "asset": "npcs/fig-walk",
+      "id": "bun",
+      "name": "Bun",
+      "role": "Luggage porter",
+      "asset": "npcs/bun-walk",
       "anchor": {
-        "x": 141,
+        "x": 146,
+        "y": 208
+      }
+    },
+    {
+      "id": "sprig",
+      "name": "Sprig",
+      "role": "Coat check",
+      "asset": "npcs/sprig-walk",
+      "anchor": {
+        "x": 146,
+        "y": 208
+      }
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "role": "Lift attendant",
+      "asset": "npcs/button-walk",
+      "anchor": {
+        "x": 146,
+        "y": 208
+      }
+    },
+    {
+      "id": "kip",
+      "name": "Kip",
+      "role": "Doorman",
+      "asset": "npcs/kip-walk",
+      "anchor": {
+        "x": 146,
         "y": 208
       }
     },
@@ -61,16 +91,6 @@
       }
     },
     {
-      "id": "hazel",
-      "name": "Hazel",
-      "role": "Framer",
-      "asset": "npcs/hazel-walk",
-      "anchor": {
-        "x": 157,
-        "y": 208
-      }
-    },
-    {
       "id": "percy",
       "name": "Percy",
       "role": "Post carrier",
@@ -81,62 +101,22 @@
       }
     },
     {
-      "id": "dot",
-      "name": "Dot",
-      "role": "Gallery registrar",
-      "asset": "npcs/dot-walk",
+      "id": "sorrel",
+      "name": "Sorrel",
+      "role": "Parcel courier",
+      "asset": "npcs/sorrel-walk",
       "anchor": {
-        "x": 123,
+        "x": 130,
         "y": 208
       }
     },
     {
-      "id": "mabel",
-      "name": "Mabel",
-      "role": "Night guard",
-      "asset": "npcs/mabel-walk",
+      "id": "opal",
+      "name": "Opal",
+      "role": "Telegram dove",
+      "asset": "npcs/opal-walk",
       "anchor": {
-        "x": 124,
-        "y": 208
-      }
-    },
-    {
-      "id": "clove",
-      "name": "Clove",
-      "role": "Gallery guide",
-      "asset": "npcs/clove-walk",
-      "anchor": {
-        "x": 123,
-        "y": 208
-      }
-    },
-    {
-      "id": "nell",
-      "name": "Nell",
-      "role": "Archivist",
-      "asset": "npcs/nell-walk",
-      "anchor": {
-        "x": 120,
-        "y": 208
-      }
-    },
-    {
-      "id": "miso",
-      "name": "Miso",
-      "role": "Storeroom keeper",
-      "asset": "npcs/miso-walk",
-      "anchor": {
-        "x": 132,
-        "y": 208
-      }
-    },
-    {
-      "id": "pearl",
-      "name": "Pearl",
-      "role": "Painting caretaker",
-      "asset": "npcs/pearl-walk",
-      "anchor": {
-        "x": 135,
+        "x": 130,
         "y": 208
       }
     }

@@ -32,17 +32,17 @@ test('the preview tags are complete and absolute', () => {
     `<meta property="og:description" content="${DESCRIPTION}">`,
     `<meta property="og:url" content="${PAGE}">`,
     `<meta property="og:image" content="${IMAGE}">`,
-    `<meta property="og:image:width" content="1200">`,
-    `<meta property="og:image:height" content="630">`,
-    '<meta property="og:image:alt" content="The white bunny skipping toward a starry painting in a gold frame on the red museum wall.">',
+    `<meta property="og:image:width" content="1050">`,
+    `<meta property="og:image:height" content="600">`,
+    '<meta property="og:image:alt" content="A black cat as the Mona Lisa in a gold frame on the red museum wall, beside a curtained doorway, a flower arch and a rule book on a pillar.">',
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${TITLE}">`,
     `<meta name="twitter:description" content="${DESCRIPTION}">`,
     `<meta name="twitter:image" content="${IMAGE}">`,
   ]
   for (const tag of want) assert.ok(tags.includes(tag), `missing ${tag}`)
-  assert.equal(SHARE_IMAGE_WIDTH, 1200)
-  assert.equal(SHARE_IMAGE_HEIGHT, 630)
+  assert.equal(SHARE_IMAGE_WIDTH, 1050)
+  assert.equal(SHARE_IMAGE_HEIGHT, 600)
   assert.equal(SHARE_IMAGE_PATH, '/og/preview.jpg')
 })
 

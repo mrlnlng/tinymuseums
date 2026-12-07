@@ -1,4 +1,4 @@
--- lua/npc_talk.lua: every face has editable talk data, the staff is exactly the mice and the pigeon,
+-- lua/npc_talk.lua: every face has editable talk data, the staff is exactly the ten who work here,
 -- and each talk rotates through three lines.
 local Talk = require "lua.npc_talk"
 local Cast = require "lua.npc_cast"
@@ -20,13 +20,15 @@ test("npc talk: every CAST id has a kind and enough short lines", function()
   end
 end)
 
-test("npc talk: the staff ids are exactly pip, bram and percy", function()
+test("npc talk: the staff ids are exactly the ten who work here", function()
   local staff = {}
   for id, t in pairs(Talk.TALK) do if t.kind == "staff" then staff[#staff + 1] = id end end
   table.sort(staff)
-  eq(table.concat(staff, ","), "bram,percy,pip")
+  eq(table.concat(staff, ","), "bram,bun,button,kip,opal,percy,pip,sorrel,sprig,tuck")
   ok(Talk.staff("pip") and Talk.staff("bram") and Talk.staff("percy"))
-  ok(not Talk.staff("moss") and not Talk.staff("pearl"))
+  ok(Talk.staff("tuck") and Talk.staff("bun") and Talk.staff("sprig") and Talk.staff("button"))
+  ok(Talk.staff("kip") and Talk.staff("sorrel") and Talk.staff("opal"))
+  ok(not Talk.staff("moss"))
 end)
 
 test("npc talk: three lines per talk, rotating without repeats until every line is heard", function()

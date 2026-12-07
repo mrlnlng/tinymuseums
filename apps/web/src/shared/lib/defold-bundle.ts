@@ -6,12 +6,12 @@ import { SITE_DESCRIPTION } from './site-meta.ts'
 // Relative to apps/web, where next runs.
 const ROOT = resolve(process.env.DEFOLD_BUNDLE_DIR || '../visitor-defold/dist/html5/TinyMuseums')
 
-// public/og/preview.jpg: 1200x630. Amplify serves public/ as static files; amplify.yml uploads only
+// public/og/preview.jpg: 1050x600, the owner's art at its own size. Amplify serves public/ as static files; amplify.yml uploads only
 // audio/ and immutable/ to the CDN and removes them, so this stays at /og/preview.jpg.
 export const SHARE_IMAGE_PATH = '/og/preview.jpg'
-export const SHARE_IMAGE_WIDTH = 1200
-export const SHARE_IMAGE_HEIGHT = 630
-export const SHARE_IMAGE_ALT = 'The white bunny skipping toward a starry painting in a gold frame on the red museum wall.'
+export const SHARE_IMAGE_WIDTH = 1050
+export const SHARE_IMAGE_HEIGHT = 600
+export const SHARE_IMAGE_ALT = 'A black cat as the Mona Lisa in a gold frame on the red museum wall, beside a curtained doorway, a flower arch and a rule book on a pillar.'
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

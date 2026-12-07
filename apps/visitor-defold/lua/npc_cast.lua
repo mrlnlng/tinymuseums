@@ -29,22 +29,20 @@ M.WORLD_PER_PX = 0.68 / 192
 M.CAST = {
   { id = "pip", name = "Pip", role = "Stamp clerk", anchorX = 146, stride = 0.355 },
   { id = "bram", name = "Bram", role = "Bellhop", anchorX = 146, stride = 0.355 },
-  { id = "thimble", name = "Thimble", role = "Textile mender", anchorX = 123, stride = 0.497 },
-  { id = "fig", name = "Fig", role = "Frame repairer", anchorX = 141, stride = 0.532 },
   { id = "moss", name = "Moss", role = "Pond sketcher", anchorX = 125, stride = 0.411 },
-  { id = "hazel", name = "Hazel", role = "Framer", anchorX = 157, stride = 0.570 },
   { id = "percy", name = "Percy", role = "Post carrier", anchorX = 130, stride = 0.475 },
-  { id = "dot", name = "Dot", role = "Gallery registrar", anchorX = 123, stride = 0.491 },
-  { id = "mabel", name = "Mabel", role = "Night guard", anchorX = 124, stride = 0.519 },
-  { id = "clove", name = "Clove", role = "Gallery guide", anchorX = 123, stride = 0.360 },
-  { id = "nell", name = "Nell", role = "Archivist", anchorX = 120, stride = 0.542 },
-  { id = "miso", name = "Miso", role = "Storeroom keeper", anchorX = 132, stride = 0.481 },
-  { id = "pearl", name = "Pearl", role = "Painting caretaker", anchorX = 135, stride = 0.583 },
+  { id = "tuck", name = "Tuck", role = "Night bellhop", anchorX = 146, stride = 0.355 },
+  { id = "bun", name = "Bun", role = "Luggage porter", anchorX = 146, stride = 0.355 },
+  { id = "sprig", name = "Sprig", role = "Coat check", anchorX = 146, stride = 0.355 },
+  { id = "button", name = "Button", role = "Lift attendant", anchorX = 146, stride = 0.355 },
+  { id = "kip", name = "Kip", role = "Doorman", anchorX = 146, stride = 0.355 },
+  { id = "sorrel", name = "Sorrel", role = "Parcel courier", anchorX = 130, stride = 0.475 },
+  { id = "opal", name = "Opal", role = "Telegram dove", anchorX = 130, stride = 0.475 },
 }
 
--- The six residents follow one shared schedule; the seven wanderers stay local to each device.
-M.RESIDENT_IDS = { "clove", "mabel", "pearl", "nell", "percy", "hazel" }
-M.WANDERER_IDS = { "pip", "bram", "thimble", "fig", "moss", "dot", "miso" }
+-- The six residents follow one shared schedule; the five wanderers stay local to each device.
+M.RESIDENT_IDS = { "opal", "tuck", "sprig", "sorrel", "percy", "kip" }
+M.WANDERER_IDS = { "pip", "bram", "moss", "bun", "button" }
 
 -- The mean painted gait across the walk sheets.
 M.NPC_WALK_SPEED = 0.55
@@ -65,19 +63,17 @@ local function job(visits, order, dmin, dmax, emote, meet, stand, roam)
   return { visits = visits, order = order, dwell = { dmin, dmax }, emote = emote, meet = meet, stand = stand, roam = roam }
 end
 M.JOBS = {
-  clove = job({ "painting", "plinth" }, "tour", 8, 12, "👉", "😊", 0.75, 0.1),
-  mabel = job({ "door", "end" }, "tour", 4, 7, "🔦", "👋", 0.4, 0.25),
-  pearl = job({ "painting", "plinth" }, "errand", 8, 12, "✨", "🖼️", -0.75, 0.1),
-  nell = job({ "board", "desk", "painting" }, "errand", 7, 11, "📜", "📚", -0.35, 0.15),
   percy = job({ "desk", "door", "board" }, "errand", 4, 6, "✉️", "📬", 0.3, 0.25),
-  hazel = job({ "painting" }, "errand", 8, 12, "🖼️", "📏", 0.35, 0.15),
+  opal = job({ "board", "painting", "desk" }, "errand", 5, 8, "📜", "✨", -0.3, 0.2),
+  tuck = job({ "door", "seat" }, "errand", 5, 8, "🔦", "🙂", 0.3, 0.2),
+  sprig = job({ "desk", "rail" }, "errand", 5, 8, "📋", "✅", 0.3, 0.15),
+  sorrel = job({ "desk", "door", "board" }, "errand", 4, 6, "📦", "📬", 0.3, 0.25),
+  kip = job({ "door" }, "errand", 6, 10, "🎩", "👋", 0.35, 0.15),
   pip = job({ "desk", "board" }, "errand", 5, 8, "📮", "😊", -0.3, 0.15),
   bram = job({ "door", "desk", "seat" }, "errand", 4, 7, "🧳", "🎩", 0.3, 0.25),
-  thimble = job({ "rail", "seat" }, "errand", 8, 12, "🧵", "✂️", 0.3, 0.2),
-  fig = job({ "painting" }, "errand", 8, 12, "🔨", "🔧", -0.35, 0.15),
   moss = job({ "water", "painting", "seat" }, "errand", 10, 16, "✏️", "🎨", 0.5, 0.15),
-  dot = job({ "painting", "plinth" }, "tour", 4, 6, "📋", "✅", 0.05, 0.15),
-  miso = job({ "door", "rail", "desk" }, "errand", 4, 6, "📦", "🙂", -0.5, 0.25),
+  bun = job({ "door", "desk" }, "errand", 4, 7, "🧳", "📦", -0.3, 0.25),
+  button = job({ "door", "board" }, "errand", 4, 6, "👉", "😊", -0.3, 0.2),
 }
 
 -- The place kinds each room builds; a resident takes a room only when one of its job kinds is here.

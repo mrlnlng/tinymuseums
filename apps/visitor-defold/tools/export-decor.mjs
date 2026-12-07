@@ -42,7 +42,6 @@ const SPECIMENS = {
     <circle cx="38" cy="8" r="7" fill="#c22252" stroke="#fff6e5" stroke-width="2" />
     <path d="M38 4.5v4M38 11.2v.6" stroke="#fff6e5" stroke-width="2" stroke-linecap="round" /></svg><span class="letter-mailbox-label" style="HIDE">Letters</span></button>`, '.letter-mailbox svg', 0],
   badge: ['<button class="letter-mailbox" style="position:absolute;left:60px;top:300px;animation:none"><span class="letter-mailbox-badge" style="HIDE">1</span></button>', '.letter-mailbox-badge', 0],
-  sheet: ['<style>.letter-sheet::before{display:none}</style><article class="letter-sheet" style="position:absolute;left:30px;top:0;width:200px;height:200px;transform:none;background:#fffaf0"></article>', '.letter-sheet', 70],
   tape: ['<div class="tm-tape" style="position:absolute;left:100px;top:300px;width:92px;height:22px;background:rgb(255 243 201 / 88%);box-shadow:0 1px 4px rgb(80 41 29 / 16%)"></div>', '.tm-tape', 6],
   'sheet-close': ['<article class="letter-sheet" style="position:absolute;left:40px;top:150px;width:300px;height:200px;transform:none;background:none;border-color:transparent;box-shadow:none"><style>.letter-sheet::before{display:none}</style><button class="letter-sheet-close" style="HIDE">×</button></article>', '.letter-sheet-close', 0],
   quest: ['<article class="letter-sheet" style="position:absolute;left:-30px;top:0;width:358px;transform:none;background:none;border-color:transparent;box-shadow:none"><style>.letter-sheet::before{display:none} .letter-quest *{visibility:hidden}</style><p class="letter-quest" style="HIDE"><span class="letter-quest-label">Quest</span><span class="letter-quest-text">Clean up your room</span></p></article>', '.letter-quest', 0],
@@ -123,6 +122,9 @@ for (const name of HAND_DRAWN) {
 for (const [name, [markup, selector, pad, bare]] of Object.entries(SPECIMENS)) await capture(name, markup, selector, pad, bare)
 for (const [name, markup] of Object.entries(GLYPHS)) await capture(name, markup, markup.includes('class="g"') ? '.g' : 'span > span', 1)
 await browser.close()
+// The letter paper is the owner's torn sheet (assets/decor/sheet.png, 3x), slice-9'd by RADIUS.sheet.
+if (!existsSync(join(out, 'sheet.png'))) throw new Error('hand-drawn sheet.png is missing')
+sizes.sheet = { w: 270, h: 357.33, pad: [0, 0, 0, 0] }
 
 const names = Object.keys(sizes).sort()
 const images = [

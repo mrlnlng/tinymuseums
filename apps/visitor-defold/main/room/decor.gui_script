@@ -51,7 +51,7 @@ local DOTS = { saved = rgb("8fbf7a"), saving = rgb("e6b64a"), unsaved = rgb("e6b
 local RADIUS = { drawer = 21, chip = 15, ["chip-on"] = 15, count = 5.5, ["count-full"] = 5.5, ["new-badge"] = 6.5, card = 18,
   ["folder-tab"] = 16, ["folder-tab-active"] = 16,
   enter = 19, done = 15.4, ["icon-btn"] = 17, ["bar-track"] = 4, ["bar-fill"] = 4, mailbox = 20, badge = 10,
-  sheet = 10, ["sheet-close"] = 17, quest = 14, ["quest-done"] = 14, next = 17, toolbar = 20, toast = 17, edge = 14, plaque = 6, catch = 14, ["teal-ring"] = 20, basket = 0, house = 0, roller = 0, themes = 0 }
+  sheet = 24, ["sheet-close"] = 17, quest = 14, ["quest-done"] = 14, next = 17, toolbar = 20, toast = 17, edge = 14, plaque = 6, catch = 14, ["teal-ring"] = 20, basket = 0, house = 0, roller = 0, themes = 0 }
 Drawer.use_spec(Spec)
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
@@ -314,15 +314,6 @@ local function open_letter(self, letter)
   local paper = picture(self, "sheet", "sheet", pivot)
   place_picture(self, paper, "sheet", s, origin)
   self.paper = paper
-  -- The ruled lines (27 px paper, 1 px line) and the margin's pink rule 30 px in.
-  local y = s.y + 2 + 27
-  while y < s.y + s.h - 3 do
-    local line = plain(self, rgb("efe2ce"), "sheet", pivot)
-    place_box(self, line, { x = s.x + 3, y = y, w = s.w - 6, h = 1 }, origin)
-    y = y + 28
-  end
-  local rule = plain(self, vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 0.16), "sheet", pivot)
-  place_box(self, rule, { x = s.x + 2 + 30, y = s.y + 2, w = 1, h = s.h - 4 }, origin)
   local tape = picture(self, "tape", "sheet", pivot)
   -- .letter-sheet::before sits 10 px above the sheet, but the sheet scrolls (overflow-y: auto), which
   -- clips it to inside the 2 px border: only its lower 10 px show, on the paper.

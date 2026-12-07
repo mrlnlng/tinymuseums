@@ -37,22 +37,20 @@ export const WORLD_PER_PX = 0.68 / 192
 export const CAST: readonly NpcCharacter[] = [
   { id: 'pip', name: 'Pip', role: 'Stamp clerk', asset: 'npcs/pip-walk', anchorX: 146, stride: 0.355 },
   { id: 'bram', name: 'Bram', role: 'Bellhop', asset: 'npcs/bram-walk', anchorX: 146, stride: 0.355 },
-  { id: 'thimble', name: 'Thimble', role: 'Textile mender', asset: 'npcs/thimble-walk', anchorX: 123, stride: 0.497 },
-  { id: 'fig', name: 'Fig', role: 'Frame repairer', asset: 'npcs/fig-walk', anchorX: 141, stride: 0.532 },
   { id: 'moss', name: 'Moss', role: 'Pond sketcher', asset: 'npcs/moss-walk', anchorX: 125, stride: 0.557 },
-  { id: 'hazel', name: 'Hazel', role: 'Framer', asset: 'npcs/hazel-walk', anchorX: 157, stride: 0.570 },
   { id: 'percy', name: 'Percy', role: 'Post carrier', asset: 'npcs/percy-walk', anchorX: 130, stride: 0.475 },
-  { id: 'dot', name: 'Dot', role: 'Gallery registrar', asset: 'npcs/dot-walk', anchorX: 123, stride: 0.491 },
-  { id: 'mabel', name: 'Mabel', role: 'Night guard', asset: 'npcs/mabel-walk', anchorX: 124, stride: 0.519 },
-  { id: 'clove', name: 'Clove', role: 'Gallery guide', asset: 'npcs/clove-walk', anchorX: 123, stride: 0.360 },
-  { id: 'nell', name: 'Nell', role: 'Archivist', asset: 'npcs/nell-walk', anchorX: 120, stride: 0.542 },
-  { id: 'miso', name: 'Miso', role: 'Storeroom keeper', asset: 'npcs/miso-walk', anchorX: 132, stride: 0.481 },
-  { id: 'pearl', name: 'Pearl', role: 'Painting caretaker', asset: 'npcs/pearl-walk', anchorX: 135, stride: 0.583 },
+  { id: 'tuck', name: 'Tuck', role: 'Night bellhop', asset: 'npcs/tuck-walk', anchorX: 146, stride: 0.355 },
+  { id: 'bun', name: 'Bun', role: 'Luggage porter', asset: 'npcs/bun-walk', anchorX: 146, stride: 0.355 },
+  { id: 'sprig', name: 'Sprig', role: 'Coat check', asset: 'npcs/sprig-walk', anchorX: 146, stride: 0.355 },
+  { id: 'button', name: 'Button', role: 'Lift attendant', asset: 'npcs/button-walk', anchorX: 146, stride: 0.355 },
+  { id: 'kip', name: 'Kip', role: 'Doorman', asset: 'npcs/kip-walk', anchorX: 146, stride: 0.355 },
+  { id: 'sorrel', name: 'Sorrel', role: 'Parcel courier', asset: 'npcs/sorrel-walk', anchorX: 130, stride: 0.475 },
+  { id: 'opal', name: 'Opal', role: 'Telegram dove', asset: 'npcs/opal-walk', anchorX: 130, stride: 0.475 },
 ]
 
-// The six residents follow one shared schedule; the seven wanderers stay local to each browser.
-export const RESIDENT_IDS = ['clove', 'mabel', 'pearl', 'nell', 'percy', 'hazel'] as const
-export const WANDERER_IDS = ['pip', 'bram', 'thimble', 'fig', 'moss', 'dot', 'miso'] as const
+// The six residents follow one shared schedule; the five wanderers stay local to each browser.
+export const RESIDENT_IDS = ['opal', 'tuck', 'sprig', 'sorrel', 'percy', 'kip'] as const
+export const WANDERER_IDS = ['pip', 'bram', 'moss', 'bun', 'button'] as const
 
 // The mean painted gait across the walk sheets (see stride on each cast member).
 export const NPC_WALK_SPEED = 0.55

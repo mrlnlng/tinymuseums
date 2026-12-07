@@ -77,11 +77,14 @@ local function departed_recently(self, id, now)
 end
 
 local function pick_wanderer(self, now, guides)
+  local eligible = {}
   for _, id in ipairs(Cast.WANDERER_IDS) do
     local taken = false
     for _, w in ipairs(self.wanderers) do if w.wanderer.id == id then taken = true end end
-    if not guides[id] and not taken and not departed_recently(self, id, now) then return id end
+    if not guides[id] and not taken and not departed_recently(self, id, now) then eligible[#eligible + 1] = id end
   end
+  if #eligible == 0 then return nil end
+  return eligible[math.floor(self.rand() * #eligible) + 1]
 end
 
 local function spawn(self, id, x)

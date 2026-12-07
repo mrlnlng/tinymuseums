@@ -147,11 +147,11 @@ async function measure(P) {
   return P.page.evaluate(() => {
     const rect = (el) => { const r = el.getBoundingClientRect(); return { x: +r.x.toFixed(2), y: +r.y.toFixed(2), w: +r.width.toFixed(2), h: +r.height.toFixed(2), right: +r.right.toFixed(2), bottom: +r.bottom.toFixed(2) } }
     const card = document.getElementById('tm-app-card')
-    const art = document.getElementById('tm-app-art')
+    const art = card && card.querySelector('.tm-app-art.tm-shown')
     const ios = document.getElementById('tm-app-ios')
     const goo = document.getElementById('tm-app-android')
-    const iosImg = ios && ios.querySelector('img')
-    const gooImg = goo && goo.querySelector('img')
+    const iosImg = ios // the badges are painted in the art now; the links are its hit boxes
+    const gooImg = goo
     const canvas = document.getElementById('canvas')
     const app = document.getElementById('app-container')
     if (!card || !art || !ios || !goo || !iosImg || !gooImg || !canvas || !app) return { absent: true }

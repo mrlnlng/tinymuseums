@@ -308,7 +308,7 @@ local function maybe_request_art(self)
   self.art_started = true
   local S = Screen.ui_live()
   -- Fetch the backdrop this window would draw first; layout() asks for the other if it changes shape.
-  request_backdrop(self, (S.phone or S.mode == "phone_landscape") and "viewer-backdrop" or "viewer-backdrop-wide")
+  request_backdrop(self, S.css_h > S.css_w and "viewer-backdrop" or "viewer-backdrop-wide")
 end
 
 -- The web's .wt-actions .button: font clamp(12, 2.1cqh, 16), 20 px sides and clamp(8, 1.8cqh, 12)
@@ -349,8 +349,8 @@ local function layout(self)
   local C = phone_like and self.W or math.min(self.W, 0.6 * self.H)
   self.column_w, self.col_x = C, (self.W - C) / 2
   -- The web keeps the 390 and 375 phone backdrops (a 92% beam) and caps a computer's beam at 560 px.
-  local anim = "viewer-backdrop-wide"
-  if phone_like then anim = "viewer-backdrop" end
+  -- The backdrop follows the window's shape: a sideways phone's framed stage is wide, so it gets the wide art.
+  local anim = self.H > self.W and "viewer-backdrop" or "viewer-backdrop-wide"
   if anim ~= self.backdrop_anim then
     self.backdrop_anim = anim
     apply_backdrop(self)

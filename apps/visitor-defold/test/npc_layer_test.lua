@@ -1,6 +1,10 @@
 -- lua/npc_layer.lua: the hall's cast stays small and stable, walk cels follow distance.
 local Layer = require "lua.npc_layer"
 local Places = require "lua.npc_places"
+local Cast = require "lua.npc_cast"
+
+local WANDERERS = {}
+for _, id in ipairs(Cast.WANDERER_IDS) do WANDERERS[id] = true end
 
 local function hall_info()
   return Places.hall_info({ centerX = { 8, 11, 14, 17, 20, 23 }, pedestalX = { 9.5, 15.5 }, totalLength = 26, cafeX = 25 }, -3.6)
@@ -20,13 +24,13 @@ test("npc layer: the hall draws at most four NPCs, the residents nearest the ent
       ok(d.facing == 1 or d.facing == -1)
       ok((d.sheet == "walk" and d.cel >= 0 and d.cel < 6) or (d.sheet == "idle" and d.cel >= 0 and d.cel < 4))
       ids_seen[d.id] = true
-      if d.id == "pip" or d.id == "bram" then saw_wanderer = true end
+      if WANDERERS[d.id] then saw_wanderer = true end
     end
   end
   ok(saw_wanderer, "the hall's one local wanderer was drawn")
   -- A door's guide is never drawn walking about.
-  local out = layer:update({ dt = 0.1, now = 1e7, clock = clock, info = info, player_x = 2, guides = { clove = true, pip = true } })
-  for _, d in ipairs(out) do ok(d.id ~= "clove" and d.id ~= "pip") end
+  local out = layer:update({ dt = 0.1, now = 1e7, clock = clock, info = info, player_x = 2, guides = { opal = true, pip = true } })
+  for _, d in ipairs(out) do ok(d.id ~= "opal" and d.id ~= "pip") end
 end)
 
 test("npc layer: a walk lands on cel 0 at each loop; standing runs the idle timeline from the stop", function()

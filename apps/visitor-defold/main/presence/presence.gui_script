@@ -4,6 +4,7 @@
 local Here = require "main.presence.here"
 local Chat = require "main.presence.chat"
 local Card = require "main.presence.card"
+local History = require "main.presence.history"
 local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
 local Session = require "main.session"
@@ -213,6 +214,28 @@ function final(self)
   Cursor.stops("presence", nil, nil)
 end
 
+-- Test builds only: stand in for the room server's say() so the panel and the strip can be exercised
+-- without a presence ticket. The real Here.say (a room that answered its ticket) is put back after.
+local function install_test_say(self)
+  if self.test_say then return end
+  self.test_prev_say = Here.say
+  Here.say = function(text)
+    probe("TM_PRESENCE sent " .. text)
+    if Here.room then
+      local now = History.now()
+      History.append(Here.room, { pid = "self", name = "You", text = text, at = now }, now)
+    end
+    html5.run("window.__tmChat=''")
+    return text
+  end
+  self.test_say = true
+end
+
+local function drop_test_say(self)
+  if not self.test_say then return end
+  Here.say, self.test_say, self.test_prev_say = self.test_prev_say, nil, nil
+end
+
 function update(self, dt)
   self.clock = self.clock + dt
   -- Input focus after the room's own, so a press reaches the chat first.
@@ -285,37 +308,48 @@ function update(self, dt)
     for _, h in ipairs(hits) do probe(("TM_PRESENCE hit %s at %.0f %.0f"):format(h.label, h.x, h.y)) end
   end
   self.hits = hits
-  -- Test builds (window.__tmChat = "open" | "close"): the lab opens the chat drawer without a room
-  -- server. A real join would set the same Here fields and post the same open/close path.
+  -- Test builds: window.__tmChat = "open" | "close" opens the panel; __tmChatStripTest keeps a fake
+  -- joined room up and can hold "ready", "muted", "alone" or "connecting" (or "1" for ready).
   if Session.hooks and html5 then
     -- The flag stays set while the lab wants the drawer up: presence.script answers "off" without a
     -- room server and would reset Here every frame, closing it again.
-    local cmd = html5.run("window.__tmChat||''")
-    if cmd == "open" then
-      Here.status, Here.joined = "open", true
-      -- Without a room server presence answers "closed": a stand-in that reports the send lets a
-      -- lab exercise Send and the panel's close path without a live presence room. The real Here.say
-      -- (a room that answered its ticket) is put back on close.
-      if not self.test_say then
-        self.test_prev_say = Here.say
-        Here.say = function(text)
-          probe("TM_PRESENCE sent " .. text)
-          -- The hook is one command: a real accepted send closes the panel, so let the next frame
-          -- see no "open" and keep it closed.
-          html5.run("window.__tmChat=''")
-          return text
-        end
-        self.test_say = true
+    local cmd = html5.run("(window.__tmChat||'')+'|'+(window.__tmChatStripTest||'')")
+    local chat_cmd, strip_cmd = (cmd or ""):match("^(.-)|(.*)$")
+    chat_cmd, strip_cmd = chat_cmd or "", strip_cmd or ""
+    if strip_cmd == "1" then strip_cmd = "ready" end
+    local strip_active = strip_cmd ~= ""
+    if strip_active then
+      if not self.strip_test then
+        self.strip_test = true
+        self.strip_prev = { alone = Here.alone, muted = self.chat.chat_muted }
       end
+      Here.joined, Here.room = true, Here.room or "hall"
+      Here.status = strip_cmd == "connecting" and "waiting" or "open"
+      Here.alone = strip_cmd == "alone"
+      self.chat.chat_muted = strip_cmd == "muted"
+      if strip_cmd ~= "connecting" then install_test_say(self) end
+    elseif self.strip_test then
+      self.strip_test = nil
+      if self.strip_prev then
+        Here.alone, self.chat.chat_muted = self.strip_prev.alone, self.strip_prev.muted
+        self.strip_prev = nil
+      end
+    end
+    if chat_cmd == "open" then
+      Here.status, Here.joined = "open", true
+      install_test_say(self)
       if not self.chat.open then Chat.set_open(self.chat, true) end
-    elseif cmd == "close" then
+    elseif chat_cmd == "close" then
       Chat.set_open(self.chat, false)
-      if self.test_say then Here.say, self.test_say, self.test_prev_say = self.test_prev_say, nil, nil end
+      if not strip_active then drop_test_say(self) end
       html5.run("window.__tmChat=''")
+    elseif not strip_active then
+      drop_test_say(self)
     end
   end
   Card.update(self.card, dt, card_at, self.left, self.right, self.H, self.clock)
   Chat.update(self.chat, self.W, self.H)
+  Chat.update_strip(self.chat)
   if self.was_chat_open and not self.chat.open then Cursor.release("presence") end
   self.was_chat_open = self.chat.open
   if Here.covered then Cursor.release("presence") end

@@ -35,7 +35,7 @@ test("npc portrait: every cast member has the talk face its card kind draws", fu
     local other = kind == "staff" and "visitor" or "staff"
     eq(P.talk_image(c.id, other), nil, c.id .. " must not bake the " .. other .. " card")
   end
-  eq(staff, 3, "the museum's three staff")
+  eq(staff, 10, "the museum's ten staff")
   local count = 0
   for _ in pairs(Faces) do count = count + 1 end
   eq(count, #Cast.CAST, "one entry per cast member")

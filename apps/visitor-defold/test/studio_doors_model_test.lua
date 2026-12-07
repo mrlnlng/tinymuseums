@@ -95,11 +95,11 @@ test("doors model: a sign over 40 letters, a size out of range and a guide outsi
   eq(select(2, M.check(s, huge)), "bad_door")
 
   local guided = base()
-  guided[2].guide = { npc = "clove", lines = { "hello" } }
+  guided[2].guide = { npc = "opal", lines = { "hello" } }
   eq(select(2, M.check(s, guided)), "bad_door")
 
   local hall_guide = base()
-  hall_guide[1].guide = { npc = "clove", lines = { " hello ", " again " } }
+  hall_guide[1].guide = { npc = "opal", lines = { " hello ", " again " } }
   local checked = M.check(s, hall_guide)
   ok(checked)
 end)

@@ -58,18 +58,16 @@ export interface Job {
 
 export const JOBS: Record<string, Job> = {
   // Shared residents
-  clove: { visits: ['painting', 'plinth'], order: 'tour', dwell: [8, 12], emote: '👉', meet: '😊', stand: 0.75, roam: 0.1 }, // gallery guide leads a tour
-  mabel: { visits: ['door', 'end'], order: 'tour', dwell: [4, 7], emote: '🔦', meet: '👋', stand: 0.4, roam: 0.25 }, // night guard patrols
-  pearl: { visits: ['painting', 'plinth'], order: 'errand', dwell: [8, 12], emote: '✨', meet: '🖼️', stand: -0.75, roam: 0.1 }, // caretaker dusts
-  nell: { visits: ['board', 'desk', 'painting'], order: 'errand', dwell: [7, 11], emote: '📜', meet: '📚', stand: -0.35, roam: 0.15 }, // archivist takes notes
   percy: { visits: ['desk', 'door', 'board'], order: 'errand', dwell: [4, 6], emote: '✉️', meet: '📬', stand: 0.3, roam: 0.25 }, // post carrier
-  hazel: { visits: ['painting'], order: 'errand', dwell: [8, 12], emote: '🖼️', meet: '📏', stand: 0.35, roam: 0.15 }, // framer
+  opal: { visits: ['board', 'painting', 'desk'], order: 'errand', dwell: [5, 8], emote: '📜', meet: '✨', stand: -0.3, roam: 0.2 }, // telegram dove
+  tuck: { visits: ['door', 'seat'], order: 'errand', dwell: [5, 8], emote: '🔦', meet: '🙂', stand: 0.3, roam: 0.2 }, // night bellhop
+  sprig: { visits: ['desk', 'rail'], order: 'errand', dwell: [5, 8], emote: '📋', meet: '✅', stand: 0.3, roam: 0.15 }, // coat check
+  sorrel: { visits: ['desk', 'door', 'board'], order: 'errand', dwell: [4, 6], emote: '📦', meet: '📬', stand: 0.3, roam: 0.25 }, // parcel courier
+  kip: { visits: ['door'], order: 'errand', dwell: [6, 10], emote: '🎩', meet: '👋', stand: 0.35, roam: 0.15 }, // doorman
   // Local wanderers
   pip: { visits: ['desk', 'board'], order: 'errand', dwell: [5, 8], emote: '📮', meet: '😊', stand: -0.3, roam: 0.15 }, // stamp clerk
   bram: { visits: ['door', 'desk', 'seat'], order: 'errand', dwell: [4, 7], emote: '🧳', meet: '🎩', stand: 0.3, roam: 0.25 }, // bellhop
-  thimble: { visits: ['rail', 'seat'], order: 'errand', dwell: [8, 12], emote: '🧵', meet: '✂️', stand: 0.3, roam: 0.2 }, // textile mender
-  fig: { visits: ['painting'], order: 'errand', dwell: [8, 12], emote: '🔨', meet: '🔧', stand: -0.35, roam: 0.15 }, // frame repairer
   moss: { visits: ['water', 'painting', 'seat'], order: 'errand', dwell: [10, 16], emote: '✏️', meet: '🎨', stand: 0.5, roam: 0.15 }, // pond sketcher
-  dot: { visits: ['painting', 'plinth'], order: 'tour', dwell: [4, 6], emote: '📋', meet: '✅', stand: 0.05, roam: 0.15 }, // registrar
-  miso: { visits: ['door', 'rail', 'desk'], order: 'errand', dwell: [4, 6], emote: '📦', meet: '🙂', stand: -0.5, roam: 0.25 }, // storeroom keeper
+  bun: { visits: ['door', 'desk'], order: 'errand', dwell: [4, 7], emote: '🧳', meet: '📦', stand: -0.3, roam: 0.25 }, // luggage porter
+  button: { visits: ['door', 'board'], order: 'errand', dwell: [4, 6], emote: '👉', meet: '😊', stand: -0.3, roam: 0.2 }, // lift attendant
 }

@@ -457,7 +457,7 @@ test('a tour visits matching places in floor order and turns back at the ends', 
     { x: 4, kind: 'painting' },
     { x: 8, kind: 'seat' },
   ]
-  const w = createWanderer('dot', 0, rand, job({
+  const w = createWanderer('a', 0, rand, job({
     visits: ['painting'],
     order: 'tour',
     dwell: [0.5, 0.5],

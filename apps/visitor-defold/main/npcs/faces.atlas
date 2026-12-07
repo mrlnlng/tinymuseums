@@ -5,35 +5,29 @@ images {
   image: "/assets/npcs/faces/portrait-bram.png"
 }
 images {
-  image: "/assets/npcs/faces/portrait-thimble.png"
-}
-images {
-  image: "/assets/npcs/faces/portrait-fig.png"
-}
-images {
   image: "/assets/npcs/faces/portrait-moss.png"
-}
-images {
-  image: "/assets/npcs/faces/portrait-hazel.png"
 }
 images {
   image: "/assets/npcs/faces/portrait-percy.png"
 }
 images {
-  image: "/assets/npcs/faces/portrait-dot.png"
+  image: "/assets/npcs/faces/portrait-tuck.png"
 }
 images {
-  image: "/assets/npcs/faces/portrait-mabel.png"
+  image: "/assets/npcs/faces/portrait-bun.png"
 }
 images {
-  image: "/assets/npcs/faces/portrait-clove.png"
+  image: "/assets/npcs/faces/portrait-sprig.png"
 }
 images {
-  image: "/assets/npcs/faces/portrait-nell.png"
+  image: "/assets/npcs/faces/portrait-button.png"
 }
 images {
-  image: "/assets/npcs/faces/portrait-miso.png"
+  image: "/assets/npcs/faces/portrait-kip.png"
 }
 images {
-  image: "/assets/npcs/faces/portrait-pearl.png"
+  image: "/assets/npcs/faces/portrait-sorrel.png"
+}
+images {
+  image: "/assets/npcs/faces/portrait-opal.png"
 }

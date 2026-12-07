@@ -104,7 +104,8 @@ end
 
 local function unload(f)
   if f.ids then go.delete(f.ids) end
-  f.ids, f.go, f.model, f.pins = nil, nil, nil, {}
+  -- A new model starts with every mesh on, so what the old one had hidden must be hidden again.
+  f.ids, f.go, f.model, f.pins, f.mesh_on = nil, nil, nil, {}, {}
 end
 
 -- A new body loads its rig (the old one stands until then); the same body only changes clothes.

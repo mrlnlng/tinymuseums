@@ -247,14 +247,14 @@ function roomOffers(id: string, room: NpcRoom): boolean {
 // A side group is exactly half the cast, so the hall keeps three residents and each side room one
 // or two. Groups swap whole visits, which keeps every move a side-room <-> hall move.
 const SIDE_A: readonly (readonly [string, NpcRoom])[] = [
-  ['clove', 'atelier'],
-  ['pearl', 'atelier'],
-  ['mabel', 'pond'],
+  ['opal', 'atelier'],
+  ['sprig', 'atelier'],
+  ['tuck', 'pond'],
 ]
 
 const SIDE_B_OPTIONS: readonly (readonly (readonly [string, NpcRoom])[])[] = [
-  [['nell', 'atelier'], ['percy', 'pond'], ['hazel', 'atelier']],
-  [['nell', 'pond'], ['percy', 'pond'], ['hazel', 'atelier']],
+  [['sorrel', 'atelier'], ['percy', 'pond'], ['kip', 'atelier']],
+  [['sorrel', 'pond'], ['percy', 'pond'], ['kip', 'atelier']],
 ]
 
 const SIDE_B = SIDE_B_OPTIONS.filter((option) => option.every(([id, room]) => roomOffers(id, room)))

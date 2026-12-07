@@ -1,12 +1,13 @@
 -- What each NPC says when the visitor talks to them (out/npc-talk/mock.png): a talk box along the bottom
 -- with an ID card, three short lines and page dots. Every face in npc_cast.lua's CAST has an entry:
--- kind "staff" (the three who work here) or "visitor" (everyone else, with a reason for the pass), and
+-- kind "staff" (the ten who work here) or "visitor" (everyone else, with a reason for the pass), and
 -- nine short, plain-data lines the owner can edit. No Defold calls.
 local M = {}
 
--- The staff: the mice and the pigeon. Everyone else visits. The cast's role stays in npc_cast.lua for
--- npc-layer jobs; a visitor's card and subtitle use the reason below.
-M.STAFF = { pip = true, bram = true, percy = true }
+-- The staff: everyone who works here, from the bellhops to the telegram dove. Everyone else visits.
+-- The cast's role stays in npc_cast.lua for npc-layer jobs; a visitor's card and subtitle use the
+-- reason below.
+M.STAFF = { pip = true, bram = true, percy = true, tuck = true, bun = true, sprig = true, button = true, kip = true, sorrel = true, opal = true }
 
 M.TALK = {
   pip = {
@@ -51,35 +52,105 @@ M.TALK = {
       "I walk the same route every day. It still surprises me.",
     },
   },
+  tuck = {
+    kind = "staff",
+    lines = {
+      "Evening welcome. The lamps are lit and the halls have gone quiet.",
+      "A night bellhop mostly carries quiet things. Coats, keys, sleepy guests.",
+      "The hall keeps a night-light by the desk. It makes the paintings look brave.",
+      "I know every creaky board between the door and the seats.",
+      "If you are here late, you are welcome. Late visitors are the calm ones.",
+      "The pond is silver after dark. The frogs keep their voices down.",
+      "I fold the day's programs and leave them neat for the morning.",
+      "The atelier lights stay on sometimes. I leave them a little longer.",
+      "A good night is when nothing needs carrying and everyone is home.",
+    },
+  },
+  bun = {
+    kind = "staff",
+    lines = {
+      "Need a hand with that bag? I can take it as far as the desk.",
+      "Every bag has a story. Most of them are about souvenirs.",
+      "I stack them light on top, heavy at the bottom. Like a good cake.",
+      "The hall steps are gentle. It is the front step that bites.",
+      "I once carried a hatbox that turned out to be full of postcards.",
+      "The desk keeps a neat row of labels. I like a tidy arrival.",
+      "If your case is heavy, we can sit a moment. The bench is right there.",
+      "The pond path is no place for wheels. I learned that kindly.",
+      "I always check the handles twice. Then I check them again.",
+    },
+  },
+  sprig = {
+    kind = "staff",
+    lines = {
+      "Coats here, please. I keep them warm and sorted by colour.",
+      "A good coat check is quiet. You hand it over, I give you a ticket.",
+      "The rail gets crowded on rainy days. Everyone brings the weather in.",
+      "I found a forgotten glove once. It waited by the desk for a week.",
+      "The atelier rail is my favourite. So many interesting sleeves.",
+      "Your ticket is the little card. Please keep it dry.",
+      "I match umbrellas to owners by the way they shake them out.",
+      "The hall desk has a drawer of spare buttons. I contribute.",
+      "At closing I count the hangers. It is a calm sort of arithmetic.",
+    },
+  },
+  button = {
+    kind = "staff",
+    lines = {
+      "Going up? The lift is small but it knows every floor.",
+      "I press the button, you watch the doors. We make a good team.",
+      "The board by the lift lists the day's rooms. I keep it tidy.",
+      "The doors close slowly on purpose. No one likes a rushed arrival.",
+      "I have ridden this lift more times than I can count. It never complains.",
+      "Between floors there is a little quiet. I like that part.",
+      "The old brass button is warm in the afternoon. Sun through the glass.",
+      "If the lift is busy, the stairs are lovely. Just slower.",
+      "I say good morning to everyone. Some of them even answer.",
+    },
+  },
+  kip = {
+    kind = "staff",
+    lines = {
+      "Welcome to the museum. The door is heavy, so let me help.",
+      "I stand here most days. You see a lot of good coats go by.",
+      "The door sticks in the rain. A firm, polite push does it.",
+      "I keep an eye on the step. It is older than both of us.",
+      "People arrive in a hurry and leave unhurried. That is the job.",
+      "The hall looks best from the doorway, just before you go in.",
+      "I know the regulars by their umbrellas.",
+      "If the door is shut, knock. I am probably right here.",
+      "A good door should feel like an invitation. This one does.",
+    },
+  },
+  sorrel = {
+    kind = "staff",
+    lines = {
+      "Parcel for the museum! I will leave it at the desk.",
+      "Courier rule one: the address matters more than the hurry.",
+      "The hall desk has a shelf for deliveries. I keep it straight.",
+      "The board by the door lists where things go. Very useful.",
+      "I once walked a parcel to the wrong wing. The paintings forgave me.",
+      "The atelier orders arrive soft and squishy. Fabric, usually.",
+      "The pond parcels are light. Fishing line and very small boots.",
+      "I tie my knots twice. The first one is a draft.",
+      "If a parcel is for you, I will find you. That is the pleasure.",
+    },
+  },
+  opal = {
+    kind = "staff",
+    lines = {
+      "Telegram! Short and sweet, that is how I like them.",
+      "I carry the little papers in a satchel by the board.",
+      "The hall board is where messages gather. I keep them dry.",
+      "A telegram should arrive like a friendly tap on the shoulder.",
+      "The painting wing is my favourite stop. Good light for reading.",
+      "The desk keeps a tray for notes. I never miss it.",
+      "I fly the long way round the pond. It is worth the view.",
+      "If the message is good, I wait a moment to see the smile.",
+      "Words travel better when they are carried gently.",
+    },
+  },
 
-  thimble = {
-    kind = "visitor", reason = "here for the costume atelier",
-    lines = {
-      "That velvet cape in the atelier! I would mend its hem for free.",
-      "I came to see the costumes up close. The stitching is so brave.",
-      "A loose thread is not a flaw. It is a little invitation to mend.",
-      "I always carry a needle. Museum benches have the roughest seams.",
-      "The exhibition banners are beautiful. Who shortened them? Perfectly done.",
-      "I am not working today. I am just admiring everyone's elbows.",
-      "The gift shop has a tiny sewing kit. I bought three. For friends.",
-      "Pond water and good linen do not agree. I keep my skirt well back.",
-      "One day I will sit in the hall and quilt the whole afternoon away.",
-    },
-  },
-  fig = {
-    kind = "visitor", reason = "adores a good frame",
-    lines = {
-      "Look at that corner joint. Whoever framed this cared a great deal.",
-      "A frame is a painting's coat. It should fit at the shoulders.",
-      "I came for the exhibition frames, honestly. The art is a bonus.",
-      "That gold leaf is applied by someone with very steady hands.",
-      "The hall frames are older than they look. You can hear the wood settle.",
-      "I am not here to fix anything. I am here to appreciate. Mostly.",
-      "The pond painting needs a wider frame. All that sky wants room.",
-      "My tea at home has gold flecks in it. Old habit. No regrets.",
-      "If a frame creaks, it is usually just settling in. Or complaining.",
-    },
-  },
   moss = {
     kind = "visitor", reason = "here for the lily pond",
     lines = {
@@ -92,104 +163,6 @@ M.TALK = {
       "There is a heron who visits. We have an understanding.",
       "The hall is lovely, but the lily pads have more to say.",
       "If you find a green pencil by the bench, it is probably mine.",
-    },
-  },
-  hazel = {
-    kind = "visitor", reason = "loves a good frame",
-    lines = {
-      "I measure twice and frame once. Today I am only measuring.",
-      "A good frame should disappear. Like a good host, it just holds the room.",
-      "The exhibition walls are a little shy. They need art to lean on.",
-      "I keep offcuts in a basket at home. They become bookmarks, mostly.",
-      "The pond painting looks damp. I hope they let it breathe a day first.",
-      "Gift shop frames are small, but they still deserve proper corners.",
-      "The atelier mirror has a frame too. It is very vain about it.",
-      "If you see a crooked frame, tell me gently. I will hear it anyway.",
-      "My ruler has a name. Do not ask. It is a private ruler.",
-    },
-  },
-  dot = {
-    kind = "visitor", reason = "reads every label",
-    lines = {
-      "I read every label in the exhibition. Twice, if the artist is funny.",
-      "The gallery registrar would love this place. I would too, if I worked here.",
-      "I keep a little notebook of titles. It is getting wonderfully long.",
-      "The hall's ledger has a page for lost buttons. I want to know more.",
-      "The atelier inventory must be wild. Sequins by weight, I imagine.",
-      "The pond show has a guest book. I signed it for the frogs.",
-      "If a painting is shy, I give it a nicer entry in my notebook.",
-      "I label my own bookshelves at home. Future me is very grateful.",
-      "The gift shop postcards are a good way to remember a visit.",
-    },
-  },
-  mabel = {
-    kind = "visitor", reason = "night-owl regular",
-    lines = {
-      "I visit after dark, when the museum is a different place entirely.",
-      "The paintings whisper a bit at closing time. It is mostly the radiators.",
-      "The hall at midnight feels like a held breath. A good one.",
-      "I check the doors twice and the pond once. The pond checks me back.",
-      "The atelier mannequins are excellent company. They never interrupt.",
-      "The exhibition gets eerie at night. Beautiful eerie, mostly.",
-      "I bring a flask of cocoa and a very serious torch.",
-      "The gift shop window at night looks like a tiny, cosy planet.",
-      "If you ever get locked in, knock three times. I will hear you.",
-    },
-  },
-  clove = {
-    kind = "visitor", reason = "gives her friends tours",
-    lines = {
-      "I bring my friends here and give them the tour. They love it, mostly.",
-      "The hall has a flow. Follow it and you will end up somewhere good.",
-      "First tip: look up. The frames are as good as the paintings.",
-      "The atelier is for trying things on. I tell my friends: be twirly.",
-      "The pond is out back. Take the path and leave a little time.",
-      "The exhibition changes, but the bench stays. Good bench.",
-      "I have a three-stop tour and one very good joke. Ask me later.",
-      "If you get lost, find a window. Windows never lie about the pond.",
-      "My friends keep coming back, so I must be doing something right.",
-    },
-  },
-  nell = {
-    kind = "visitor", reason = "reads every plaque",
-    lines = {
-      "I read every plaque in this museum. Even the tiny ones by the doors.",
-      "The hall ledger goes back years. Some pages smell like the pond.",
-      "The exhibition has a file of every label ever printed. I want to see it.",
-      "I take notes on paper, in pencil. Ink is too sure of itself.",
-      "The atelier fabric samples must be filed by colour and nerve.",
-      "The pond log has weather, fish, and one very dramatic swan.",
-      "I mend my own books with wheat paste and patience. Mostly patience.",
-      "If you write a letter to the museum, it might outlive us both.",
-      "Quiet rooms have the loudest histories. That is my theory.",
-    },
-  },
-  miso = {
-    kind = "visitor", reason = "here for the gift shop",
-    lines = {
-      "I came for the gift shop postcards. I collect one from every visit.",
-      "The storeroom keeper here must be a genius. Everything has a shelf.",
-      "The hall decorations live in boxes, I am told. Box 27 is mysterious.",
-      "The exhibition crates arrive smelling of elsewhere. I love that.",
-      "The atelier has more ribbon than any one museum should. Wonderful.",
-      "Gift shop restocks are a little puzzle. Stickers go by the moon.",
-      "The pond gear is in the blue crate. The blue crate is in the other room.",
-      "I label my shelves at home in pencil. Ink is too sure of itself.",
-      "Ask me for anything. I will say 'probably' and then find it.",
-    },
-  },
-  pearl = {
-    kind = "visitor", reason = "visits her favourite painting",
-    lines = {
-      "I come to visit my favourite painting. We have a standing appointment.",
-      "The hall's big piece likes a cool wall and a wide audience.",
-      "The exhibition paintings get a rest between shows. We all do.",
-      "The atelier's costume portraits are surprisingly heavy. All that silk.",
-      "Dust is the enemy, but a soft brush is the friend. Go gently.",
-      "The pond paintings get a little blue in winter. I tell them stories.",
-      "Gift shop prints are copies, but the looking is the same.",
-      "If you stand very still in front of a painting, it opens a door.",
-      "I have looked at the same painting for years. It still has more.",
     },
   },
 }

@@ -240,7 +240,7 @@ end)
 
 test("npc wander: a tour visits places in floor order and turns back at the ends", function()
   local rand = mulberry32(70)
-  local w = W.create("dot", 0, rand, job({ visits = { "painting" }, order = "tour", dwell = { 0.5, 0.5 }, emote = "📋" }))
+  local w = W.create("a", 0, rand, job({ visits = { "painting" }, order = "tour", dwell = { 0.5, 0.5 }, emote = "📋" }))
   local ctx = context({ rand = rand, info = room({ places = { P(6, "painting"), P(2, "painting"), P(4, "painting"), P(8, "seat") } }) })
   local visited = {}
   start_idle(w)

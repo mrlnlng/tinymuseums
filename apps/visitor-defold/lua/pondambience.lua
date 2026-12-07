@@ -140,10 +140,8 @@ function M.new(still, ground)
   local leap = { age = 9, from = { x = 0, y = 0 }, way = 1, height = 0.5, wait = 5 + random() * 4 }
 
   -- Smaller pads keep the big lily company (the lily itself is the room's own sprite: see M.lily).
-  -- The owner's two small-pad designs alternate round the big pad, so the cluster and the notched
-  -- single pad take turns; each keeps its own trimmed aspect instead of being stretched to the old art's.
+  -- Each is the owner's plain lily pad (the flowered cluster art is a room rug), flipped and sized apart.
   local SMALL_PADS = {
-    { img = "lily-small", aspect = 513 / 273 },
     { img = "lily-variety", aspect = 512 / 270 },
   }
   local pads = {}

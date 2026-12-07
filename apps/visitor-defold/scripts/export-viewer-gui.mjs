@@ -17,16 +17,19 @@ const dataUri = async (file) => `data:image/png;base64,${(await sharp(file).png(
 // 64%, polygon 41/59% at the top to the full width at the bottom. The warm glow's CSS "ellipse 72% 40%"
 // gives radii, so the SVG gradient is r=100% scaled by 0.72 x 0.4 (r=50% drew it half size).
 const wall = await sharp(immutable('hall/wallpaper')).metadata()
-const curtain = await sharp(immutable('hall/curtain')).metadata()
+// The viewer's own swags (the owner's art), not the hall's curtain strip.
+const curtainFile = join(app, 'assets/ui/viewer-curtain.png')
+const curtain = await sharp(curtainFile).metadata()
 async function backdrop(W, H, scale = 1) {
   const tileH = 240 * wall.height / wall.width
-  const valH = Math.min(118, Math.max(60, 0.13 * H))
+  // Twice the web's .wt-valance (13cqh, 60-118 px): the owner's swags read better large.
+  const valH = Math.min(236, Math.max(120, 0.26 * H))
   const valW = valH * curtain.width / curtain.height
   const beamW = Math.min(0.92 * W, 560), beamH = 0.64 * H, beamX = (W - beamW) / 2
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W * scale}" height="${H * scale}" viewBox="0 0 ${W} ${H}">
   <defs>
     <pattern id="wall" width="240" height="${tileH}" patternUnits="userSpaceOnUse"><image width="240" height="${tileH}" xlink:href="${await dataUri(immutable('hall/wallpaper'))}"/></pattern>
-    <pattern id="val" x="${(W - valW) / 2}" width="${valW}" height="${valH}" patternUnits="userSpaceOnUse"><image width="${valW}" height="${valH}" xlink:href="${await dataUri(immutable('hall/curtain'))}"/></pattern>
+    <pattern id="val" x="${(W - valW) / 2}" width="${valW}" height="${valH}" patternUnits="userSpaceOnUse"><image width="${valW}" height="${valH}" xlink:href="${await dataUri(curtainFile)}"/></pattern>
     <radialGradient id="vig" cx="50%" cy="45%" r="70.7%"><stop offset="58%" stop-color="#16020a" stop-opacity="0"/><stop offset="100%" stop-color="#16020a" stop-opacity="0.42"/></radialGradient>
     <radialGradient id="warm" cx="50%" cy="46%" r="100%" gradientTransform="translate(0.5 0.46) scale(0.72 0.4) translate(-0.5 -0.46)"><stop offset="0" stop-color="#ffce8c" stop-opacity="0.22"/><stop offset="70%" stop-color="#ffce8c" stop-opacity="0"/></radialGradient>
     <linearGradient id="top" x2="0" y2="1"><stop offset="0" stop-color="#ffc480" stop-opacity="0.12"/><stop offset="0.4" stop-color="#ffc480" stop-opacity="0"/></linearGradient>

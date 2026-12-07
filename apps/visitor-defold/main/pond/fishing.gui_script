@@ -397,7 +397,7 @@ local function build(self)
   self.net_shadows = {}
   for i = 1, 3 do self.net_shadows[i] = node(self, "fish", "fish-shadow"); gui.set_color(self.net_shadows[i], rgb(0x124e76, 0.4 * 0.9)) end
   self.target = node(self, "fish", "fish-shadow"); gui.set_color(self.target, rgb(0x0c365c, 0.56 * 0.92))
-  self.lily = node(self, "props", "lily-large")
+  self.lily = node(self, "props", "lily-variety")
   self.scoop_spot = node(self, "fish", "scoop-spot")
   self.splash_nodes = {}
   for i = 1, 4 do self.splash_nodes[i] = node(self, "fish", "fish-splash") end
@@ -2291,8 +2291,8 @@ local function layout_tackle(self)
   local bob, rest = V.bobber(s, rod.tip, self.clock, still(self))
   if s.phase == "landing" then bob = { x = rod.tip.x - 0.01, y = rod.tip.y + 0.04 } end
   local bx, by = V.point(w, bob)
-  local fw = 14
-  local fh = fw * (s.phase == "flying" and 165 or 107) / 60
+  local fw = 18
+  local fh = fw * (s.phase == "flying" and 124 or 80) / 84
   gui.play_flipbook(self.bobber, s.phase == "flying" and "fish-float-hook" or "fish-float")
   place(self, self.bobber, { x = bx - fw / 2, y = by - fh * 0.42, w = fw, h = fh })
   if gold then
@@ -3311,7 +3311,8 @@ local function cast_draw_state(self)
 end
 
 local function publish_dom_cast(self)
-  if not (html5 and self.base and self.base.sideways) then
+  -- A close earlier in this update must not re-show the page's cast button over the joystick.
+  if not self.open or not (html5 and self.base and self.base.sideways) then
     if self.cast_published then
       pcall(html5.run, Castbar.close_script())
       self.cast_published, self.dom_cast = false, false

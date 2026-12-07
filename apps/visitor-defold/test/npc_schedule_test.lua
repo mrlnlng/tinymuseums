@@ -189,7 +189,7 @@ test("npc schedule: meetings pair two standing residents 0.6 apart, one pair per
 end)
 
 test("npc schedule: the 32-bit hashes match Math.imul arithmetic", function()
-  eq(S._fnv1a("clove"), 1002741466) -- node: fnv1a("clove")
+  eq(S._fnv1a("opal"), 3512059719) -- node: fnv1a("opal")
   eq(S._mix32(0), 1684164658)
 end)
 

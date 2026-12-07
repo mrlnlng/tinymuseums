@@ -8,4 +8,15 @@
 --   covered = true while a full-screen close-up hides the room (optional)
 -- presence.script adds visitors = { { pid, label, x, head (world y over their head), said, said_at } }
 -- for the interface (presence.gui_script), and say(text) for its chat box.
-return { self = nil, camera = nil, figure = nil, visitors = {} }
+-- A full-screen close-up disables the presence GUI, so its last strip frame would stay on the page;
+-- publish the cover flag directly for the page's strip (html5 only, one call per change).
+local data = { self = nil, camera = nil, figure = nil, visitors = {} }
+return setmetatable({}, {
+  __index = data,
+  __newindex = function(_, k, v)
+    data[k] = v
+    if k == "covered" and html5 and html5.run then
+      pcall(html5.run, ("window.__tmChatStripCovered=%s;''"):format(v == true and "true" or "false"))
+    end
+  end,
+})

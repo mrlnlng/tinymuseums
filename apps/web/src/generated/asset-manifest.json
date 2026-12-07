@@ -1286,26 +1286,6 @@
         "avif": "npcs-pip-walk@2x.f3120bc3ee.avif"
       }
     },
-    "npcs/thimble-walk": {
-      "w": 1536,
-      "h": 224,
-      "x2": {
-        "w": 1536,
-        "h": 224,
-        "src": "npcs-thimble-walk@2x.a66a01dfd1.webp",
-        "avif": "npcs-thimble-walk@2x.663dffc9c8.avif"
-      }
-    },
-    "npcs/fig-walk": {
-      "w": 1536,
-      "h": 224,
-      "x2": {
-        "w": 1536,
-        "h": 224,
-        "src": "npcs-fig-walk@2x.5d08ddaf27.webp",
-        "avif": "npcs-fig-walk@2x.af9974ce47.avif"
-      }
-    },
     "npcs/moss-walk": {
       "w": 1536,
       "h": 224,
@@ -1314,16 +1294,6 @@
         "h": 224,
         "src": "npcs-moss-walk@2x.1a520dc30c.webp",
         "avif": "npcs-moss-walk@2x.2a57753ab5.avif"
-      }
-    },
-    "npcs/hazel-walk": {
-      "w": 1536,
-      "h": 224,
-      "x2": {
-        "w": 1536,
-        "h": 224,
-        "src": "npcs-hazel-walk@2x.e860a6750d.webp",
-        "avif": "npcs-hazel-walk@2x.13bc13c0eb.avif"
       }
     },
     "npcs/percy-walk": {
@@ -1336,66 +1306,6 @@
         "avif": "npcs-percy-walk@2x.588b650bd8.avif"
       }
     },
-    "npcs/dot-walk": {
-      "w": 1536,
-      "h": 224,
-      "x2": {
-        "w": 1536,
-        "h": 224,
-        "src": "npcs-dot-walk@2x.909d59d6e8.webp",
-        "avif": "npcs-dot-walk@2x.e6444bb732.avif"
-      }
-    },
-    "npcs/mabel-walk": {
-      "w": 1536,
-      "h": 224,
-      "x2": {
-        "w": 1536,
-        "h": 224,
-        "src": "npcs-mabel-walk@2x.f2176900e3.webp",
-        "avif": "npcs-mabel-walk@2x.032a04803d.avif"
-      }
-    },
-    "npcs/clove-walk": {
-      "w": 1536,
-      "h": 224,
-      "x2": {
-        "w": 1536,
-        "h": 224,
-        "src": "npcs-clove-walk@2x.dd27a891b3.webp",
-        "avif": "npcs-clove-walk@2x.bcef3d29c6.avif"
-      }
-    },
-    "npcs/nell-walk": {
-      "w": 1536,
-      "h": 224,
-      "x2": {
-        "w": 1536,
-        "h": 224,
-        "src": "npcs-nell-walk@2x.088e52b25f.webp",
-        "avif": "npcs-nell-walk@2x.53b1c4cfd6.avif"
-      }
-    },
-    "npcs/miso-walk": {
-      "w": 1536,
-      "h": 224,
-      "x2": {
-        "w": 1536,
-        "h": 224,
-        "src": "npcs-miso-walk@2x.3ec0599374.webp",
-        "avif": "npcs-miso-walk@2x.474d6cac25.avif"
-      }
-    },
-    "npcs/pearl-walk": {
-      "w": 1536,
-      "h": 224,
-      "x2": {
-        "w": 1536,
-        "h": 224,
-        "src": "npcs-pearl-walk@2x.6c25874879.webp",
-        "avif": "npcs-pearl-walk@2x.66306ca30c.avif"
-      }
-    },
     "npcs/pip-idle": {
       "w": 1024,
       "h": 224,
@@ -1404,24 +1314,6 @@
         "h": 224,
         "src": "npcs-pip-idle@2x.1b2ace3f05.webp",
         "avif": "npcs-pip-idle@2x.ebea487b5e.avif"
-      }
-    },
-    "npcs/thimble-idle": {
-      "w": 1024,
-      "h": 224,
-      "x2": {
-        "w": 1024,
-        "h": 224,
-        "src": "npcs-thimble-idle@2x.2f5b4f518a.webp"
-      }
-    },
-    "npcs/fig-idle": {
-      "w": 1024,
-      "h": 224,
-      "x2": {
-        "w": 1024,
-        "h": 224,
-        "src": "npcs-fig-idle@2x.76d812b506.webp"
       }
     },
     "npcs/moss-idle": {
@@ -1433,15 +1325,6 @@
         "src": "npcs-moss-idle@2x.da5d66c24c.webp"
       }
     },
-    "npcs/hazel-idle": {
-      "w": 1024,
-      "h": 224,
-      "x2": {
-        "w": 1024,
-        "h": 224,
-        "src": "npcs-hazel-idle@2x.763344ba21.webp"
-      }
-    },
     "npcs/percy-idle": {
       "w": 1024,
       "h": 224,
@@ -1449,60 +1332,6 @@
         "w": 1024,
         "h": 224,
         "src": "npcs-percy-idle@2x.66a36fa1c7.webp"
-      }
-    },
-    "npcs/dot-idle": {
-      "w": 1024,
-      "h": 224,
-      "x2": {
-        "w": 1024,
-        "h": 224,
-        "src": "npcs-dot-idle@2x.2d752e8664.webp"
-      }
-    },
-    "npcs/mabel-idle": {
-      "w": 1024,
-      "h": 224,
-      "x2": {
-        "w": 1024,
-        "h": 224,
-        "src": "npcs-mabel-idle@2x.1ed0e01a01.webp"
-      }
-    },
-    "npcs/clove-idle": {
-      "w": 1024,
-      "h": 224,
-      "x2": {
-        "w": 1024,
-        "h": 224,
-        "src": "npcs-clove-idle@2x.5d20534f87.webp"
-      }
-    },
-    "npcs/nell-idle": {
-      "w": 1024,
-      "h": 224,
-      "x2": {
-        "w": 1024,
-        "h": 224,
-        "src": "npcs-nell-idle@2x.2f1000f93d.webp"
-      }
-    },
-    "npcs/miso-idle": {
-      "w": 1024,
-      "h": 224,
-      "x2": {
-        "w": 1024,
-        "h": 224,
-        "src": "npcs-miso-idle@2x.e8b40f1bc4.webp"
-      }
-    },
-    "npcs/pearl-idle": {
-      "w": 1024,
-      "h": 224,
-      "x2": {
-        "w": 1024,
-        "h": 224,
-        "src": "npcs-pearl-idle@2x.84591dbce4.webp"
       }
     },
     "home/old-paint": {
@@ -1587,6 +1416,146 @@
         "w": 849,
         "h": 866,
         "src": "pond-net@3x.59a75452af.webp"
+      }
+    },
+    "npcs/tuck-walk": {
+      "w": 1536,
+      "h": 224,
+      "x2": {
+        "w": 1536,
+        "h": 224,
+        "src": "npcs-tuck-walk.f048e7fa37.webp",
+        "avif": "npcs-tuck-walk.d9082111f2.avif"
+      }
+    },
+    "npcs/tuck-idle": {
+      "w": 1024,
+      "h": 224,
+      "x2": {
+        "w": 1024,
+        "h": 224,
+        "src": "npcs-tuck-idle.a6ed5b3632.webp",
+        "avif": "npcs-tuck-idle.1afca65189.avif"
+      }
+    },
+    "npcs/bun-walk": {
+      "w": 1536,
+      "h": 224,
+      "x2": {
+        "w": 1536,
+        "h": 224,
+        "src": "npcs-bun-walk.c008e843ac.webp",
+        "avif": "npcs-bun-walk.b5e221b2d3.avif"
+      }
+    },
+    "npcs/bun-idle": {
+      "w": 1024,
+      "h": 224,
+      "x2": {
+        "w": 1024,
+        "h": 224,
+        "src": "npcs-bun-idle.4b9ef5bfb5.webp",
+        "avif": "npcs-bun-idle.23a1be574a.avif"
+      }
+    },
+    "npcs/sprig-walk": {
+      "w": 1536,
+      "h": 224,
+      "x2": {
+        "w": 1536,
+        "h": 224,
+        "src": "npcs-sprig-walk.59a6f7a219.webp",
+        "avif": "npcs-sprig-walk.bcacc2748f.avif"
+      }
+    },
+    "npcs/sprig-idle": {
+      "w": 1024,
+      "h": 224,
+      "x2": {
+        "w": 1024,
+        "h": 224,
+        "src": "npcs-sprig-idle.1c66875ae5.webp",
+        "avif": "npcs-sprig-idle.314992f52e.avif"
+      }
+    },
+    "npcs/button-walk": {
+      "w": 1536,
+      "h": 224,
+      "x2": {
+        "w": 1536,
+        "h": 224,
+        "src": "npcs-button-walk.2e3b52c612.webp",
+        "avif": "npcs-button-walk.2c02f06125.avif"
+      }
+    },
+    "npcs/button-idle": {
+      "w": 1024,
+      "h": 224,
+      "x2": {
+        "w": 1024,
+        "h": 224,
+        "src": "npcs-button-idle.2a0f2493e4.webp",
+        "avif": "npcs-button-idle.d116bff692.avif"
+      }
+    },
+    "npcs/kip-walk": {
+      "w": 1536,
+      "h": 224,
+      "x2": {
+        "w": 1536,
+        "h": 224,
+        "src": "npcs-kip-walk.dea724369b.webp",
+        "avif": "npcs-kip-walk.dfdbc901f7.avif"
+      }
+    },
+    "npcs/kip-idle": {
+      "w": 1024,
+      "h": 224,
+      "x2": {
+        "w": 1024,
+        "h": 224,
+        "src": "npcs-kip-idle.697d424e4d.webp",
+        "avif": "npcs-kip-idle.beb5733548.avif"
+      }
+    },
+    "npcs/sorrel-walk": {
+      "w": 1536,
+      "h": 224,
+      "x2": {
+        "w": 1536,
+        "h": 224,
+        "src": "npcs-sorrel-walk.d7d40ff2cb.webp",
+        "avif": "npcs-sorrel-walk.a37ab3f9b8.avif"
+      }
+    },
+    "npcs/sorrel-idle": {
+      "w": 1024,
+      "h": 224,
+      "x2": {
+        "w": 1024,
+        "h": 224,
+        "src": "npcs-sorrel-idle.a772ced8b2.webp",
+        "avif": "npcs-sorrel-idle.f429adf9e5.avif"
+      }
+    },
+    "npcs/opal-walk": {
+      "w": 1536,
+      "h": 224,
+      "x2": {
+        "w": 1536,
+        "h": 224,
+        "src": "npcs-opal-walk.5107552288.webp",
+        "avif": "npcs-opal-walk.04c6708368.avif"
+      }
+    },
+    "npcs/opal-idle": {
+      "w": 1024,
+      "h": 224,
+      "x2": {
+        "w": 1024,
+        "h": 224,
+        "src": "npcs-opal-idle.0bfabd42ae.webp",
+        "avif": "npcs-opal-idle.bc40bcea24.avif"
       }
     }
   },

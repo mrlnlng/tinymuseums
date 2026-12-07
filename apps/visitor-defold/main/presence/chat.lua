@@ -8,6 +8,7 @@
 local Here = require "main.presence.here"
 local History = require "main.presence.history"
 local ChatRules = require "lua.presence_chat"
+local ChatStrip = require "lua.chatstrip"
 local TextInput = require "lua.text_input"
 local Wire = require "lua.presence_wire"
 local Screen = require "lua.screen"
@@ -119,7 +120,10 @@ function M.new()
   local S = Screen.ui_live()
   local c = { open = false, chat_muted = saved.chat_muted == true, muted = {}, lines = {}, people = {}, people_pids = {},
     value = "", marked = "", S = S, cs = S.css, button_size = Screen.corner_px(S, COMPUTER_BUTTON, PHONE_BUTTON),
-    art_nodes = {}, text_nodes = {} }
+    art_nodes = {}, text_nodes = {},
+    -- The chat strip's page exchange: the last successful/refused send event id and its note.
+    strip_expanded = false, strip_focus = false, strip_ack = 0, strip_note_id = 0,
+    strip_page_on = false, strip_button_probe = nil }
   Here.alone = saved.alone == true
   c.button = art(c, "chat")
   c.count = art(c, "count", 31)
@@ -494,6 +498,23 @@ function M.update(c, W, H)
   local joined = Here.status ~= nil and Here.status ~= "off" and (Here.joined == true)
   local in_room = Here.status == "open"
   c.in_room = in_room
+  -- The page owns the strip only when it actually fits (viewer, cast button, bar and keyboard checks).
+  -- While it does, the in-scene chat button stands down; on a narrow bar/native it stays as today.
+  local strip_owns = joined and c.strip_page_on == true and not c.open
+  if strip_owns ~= c.strip_button_probe then
+    c.strip_button_probe = strip_owns
+    probe("TM_CHAT button " .. (strip_owns and "hidden" or "shown"))
+  end
+  if strip_owns then
+    c.hover = false
+    gui.set_enabled(c.button, false)
+    gui.set_enabled(c.count, false)
+    gui.set_enabled(c.count_text, false)
+    for _, n in ipairs(c.panel_nodes) do gui.set_enabled(n, false) end
+    hide_from(c.lines, 1)
+    hide_from(c.people, 1)
+    return
+  end
   if not joined then
     if c.open then M.set_open(c, false, true) end
     c.hover = false
@@ -608,19 +629,70 @@ function M.open_chat(c)
   return true
 end
 
--- Send: the tidied message goes out and the panel closes, or it stays open saying why not.
-function M.submit(c)
+-- The one send path for the panel and the strip: the room's own length/contact rules (Wire.tidy through
+-- Here.say), the confirm/error sound and the refusal note. `true` means the room took it.
+local function say(c, text)
   local said, why
-  if Here.say then said, why = Here.say(c.value) else why = "closed" end
+  if Here.say then said, why = Here.say(text) else why = "closed" end
   if said then
     play(c, "confirm")
     c.value, c.marked, c.said_note = "", "", nil
     if html5 then c.reset = true end
-    M.set_open(c, false, true)
-  else
-    play(c, "error")
-    c.said_note = ChatRules.NOTES[why]
-    probe("TM_CHAT note " .. tostring(c.said_note))
+    return true, said
+  end
+  play(c, "error")
+  c.said_note = ChatRules.NOTES[why]
+  probe("TM_CHAT note " .. tostring(c.said_note))
+  return false, why
+end
+
+-- Send: the tidied message goes out and the panel closes, or it stays open saying why not.
+function M.submit(c)
+  if say(c, c.value) then M.set_open(c, false, true) end
+end
+
+-- The strip's one html5.run per frame: write the room lines and eligibility, read the page's queue,
+-- then send/expand/collapse/focus. Sends go through say() above, the panel's own path.
+function M.update_strip(c)
+  if not html5 then return end
+  local history = {}
+  if Here.joined == true and Here.room then history = History.read(Here.room, History.now()) end
+  local st = ChatStrip.build({
+    web = true, joined = Here.joined, status = Here.status, alone = Here.alone,
+    chat_muted = c.chat_muted, covered = Here.covered, panel_open = c.open,
+    room = Here.room, history = history, muted = c.muted, here = Here.here,
+    ack = c.strip_ack, refused = c.strip_note_id,
+    note = c.strip_note_id > 0 and c.said_note or "",
+  })
+  local q = ChatStrip.parse_reply(html5.run(ChatStrip.script(st)))
+  c.strip_page_on = q.shown == true
+  for _, ev in ipairs(q.events) do
+    if ev.kind == "s" then
+      if st.on and st.ready then
+        local ok = say(c, ev.text)
+        if ok then
+          c.strip_ack, c.strip_note_id = ev.id, 0
+        else
+          c.strip_note_id = ev.id
+        end
+        probe(("TM_CHAT strip send %d %s"):format(ev.id, ok and "ok" or "refused"))
+      end
+    elseif ev.kind == "e" then
+      c.strip_expanded = true
+      probe("TM_CHAT strip expand")
+    elseif ev.kind == "c" then
+      c.strip_expanded = false
+      probe("TM_CHAT strip collapse")
+    elseif ev.kind == "f" then
+      c.strip_focus = ev.focus == true
+      probe("TM_CHAT strip focus " .. (ev.focus and "on" or "off"))
+    elseif ev.kind == "o" then
+      -- The strip's people/settings control opens the existing panel, where mute and Visit alone live.
+      if Here.joined == true and not c.open then
+        M.set_open(c, true)
+        probe("TM_CHAT strip settings")
+      end
+    end
   end
 end
 

@@ -155,10 +155,10 @@ end
 
 -- A side group is exactly half the cast, so the hall keeps three residents and each side room one
 -- or two. Groups swap whole visits, which keeps every move a side-room <-> hall move.
-local SIDE_A = { { "clove", "atelier" }, { "pearl", "atelier" }, { "mabel", "pond" } }
+local SIDE_A = { { "opal", "atelier" }, { "sprig", "atelier" }, { "tuck", "pond" } }
 local SIDE_B_OPTIONS = {
-  { { "nell", "atelier" }, { "percy", "pond" }, { "hazel", "atelier" } },
-  { { "nell", "pond" }, { "percy", "pond" }, { "hazel", "atelier" } },
+  { { "sorrel", "atelier" }, { "percy", "pond" }, { "kip", "atelier" } },
+  { { "sorrel", "pond" }, { "percy", "pond" }, { "kip", "atelier" } },
 }
 local SIDE_B = {}
 for _, option in ipairs(SIDE_B_OPTIONS) do

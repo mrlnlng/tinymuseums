@@ -245,13 +245,16 @@ test('hall residents who are not meeting are rarely within 0.4 of each other', (
   assert.ok(closeSamples / residentSamples < 0.1, `close ${(100 * closeSamples / residentSamples).toFixed(1)}%`)
 })
 
-test('no one parks at a stop for longer than a dwell plus the longest walk', () => {
+test('no one parks at a stop for longer than a dwell plus the longest walk, or a side visit with one place', () => {
   const maxDwell = Math.max(...RESIDENT_IDS.map((id) => JOBS[id].dwell[1])) * 1000
 
   for (const room of ROOMS) {
     const view = VIEWS[room]
     const maxWalk = (view.info.maxX - view.info.minX) / NPC_WALK_SPEED * 1000
     const limit = maxDwell + maxWalk + 2000
+    // A resident whose job offers only one place here has nowhere else to go between dwells, so it
+    // can stay for the whole side visit (sideVisitBlocks tops out at three three-slot blocks).
+    const maxSideStay = 3 * 3 * SLOT_MS
     const since = new Map<string, { x: number; time: number }>()
     for (let time = 0; time <= COVERAGE_MS; time += 1000) {
       for (const state of residentsAt(time, view)) {
@@ -263,7 +266,9 @@ test('no one parks at a stop for longer than a dwell plus the longest walk', () 
         }
         const previous = since.get(state.id)
         if (previous && Math.abs(previous.x - state.x) < 1e-6) {
-          assert.ok(time - previous.time <= limit, `${state.id} stood at ${state.x} for ${time - previous.time} ms`)
+          const places = view.info.places.filter((place) => JOBS[state.id].visits.includes(place.kind)).length
+          const bound = places < 2 ? maxSideStay + maxWalk + 2000 : limit
+          assert.ok(time - previous.time <= bound, `${state.id} stood at ${state.x} for ${time - previous.time} ms`)
         } else {
           since.set(state.id, { x: state.x, time })
         }

@@ -41,6 +41,7 @@ const SIZES = [
   { label: '844x280', w: 844, h: 280, dpr: 3, touch: true, phone: true, insets: '47,47,0,21' },
   { label: '828x309', w: 828, h: 309, dpr: 3, touch: true, phone: true, insets: '47,47,0,21' },
   { label: '757x283', w: 757, h: 283, dpr: 3, touch: true, phone: true, insets: '47,47,0,21' },
+  { label: '776x328-toolbars', w: 776, h: 328, dpr: 3, touch: true, phone: true, insets: '0,0,0,0' },
   { label: '844x390', w: 844, h: 390, dpr: 3, touch: true, phone: true, insets: '47,47,0,21' },
   { label: '667x375', w: 667, h: 375, dpr: 3, touch: true, phone: true, insets: '47,47,0,21' },
   { label: '390x844-upright', w: 390, h: 844, dpr: 3, touch: true, phone: true, portrait: true, insets: '47,47,0,21' },
@@ -182,7 +183,8 @@ function check(m, size) {
   if (m.shown) {
     add('gap>=5', m.gap >= 4.99, `canvas.left - ad.right = ${m.gap}`)
     add('left>=inset', m.insetGap >= -0.01, `ad.left - inset = ${m.insetGap}`)
-    add('ios-height>=40', m.ios.h >= 39.99, `App Store ${m.ios.w}x${m.ios.h}`)
+    // A narrow bar shrinks the ad to 90 px wide, so the badge may drop under Apple's 40 px (owner's call).
+    add('ios-height>=27', m.ios.h >= 26.99, `App Store ${m.ios.w}x${m.ios.h}`)
     const inside = (r, c, pad = 0.6) => r.x >= c.x - pad && r.right <= c.right + pad && r.y >= c.y - pad && r.bottom <= c.bottom + pad
     add('ios-inside-ad', inside(m.ios, m.card) && inside(m.iosImg, m.card), `ios ${JSON.stringify(m.ios)} card ${JSON.stringify(m.card)}`)
     add('google-inside-ad', inside(m.goo, m.card), `google visible ${JSON.stringify(m.goo)} card ${JSON.stringify(m.card)}`)

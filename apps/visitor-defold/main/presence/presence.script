@@ -75,7 +75,8 @@ function init(self)
   self.rigs, self.shown, self.clock, self.t0 = {}, {}, 0, socket.gettime()
   self.dressed = {}
   self.arrivals = { last = 0, at = -math.huge }
-  Here.visitors, Here.here, Here.status = {}, 1, "idle"
+  -- Here.own.at is on the old room's clock; kept, its negative age pops the bubble's tail up huge.
+  Here.visitors, Here.here, Here.status, Here.own, Here.bounced = {}, 1, "idle", nil, nil
   Page.install()
 end
 

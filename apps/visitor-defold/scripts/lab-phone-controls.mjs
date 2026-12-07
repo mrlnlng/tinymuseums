@@ -109,7 +109,7 @@ async function pageState(P) {
       joy: !!b && b.classList.contains('tm-on'), card: !!document.getElementById('tm-app-card')?.classList.contains('tm-on'),
       walkable: window.__tmWalkable === true, walk: window.__tmWalk || null,
       joyState: window.__tmJoystick || null, seq: window.__tmJumpSeq | 0,
-      screen: window.__tmScreen ? { viewer: window.__tmScreen.viewer === true, cssW: window.__tmScreen.cssW, cssH: window.__tmScreen.cssH } : null,
+      screen: window.__tmScreen ? { cssW: window.__tmScreen.cssW, cssH: window.__tmScreen.cssH } : null, layout: window.__tmLayout || null,
       app: { x: a.x, y: a.y, w: a.width, h: a.height }, canvas: { x: c.x, y: c.y, w: c.width, h: c.height },
     }
   })
@@ -441,18 +441,20 @@ async function runEngine(engine) {
           await sleep(1200)
           const s = await pageState(V)
           const vp = await V.page.evaluate(() => ({ iw: window.innerWidth, ih: window.innerHeight }))
-          const full = Math.abs(s.app.w - vp.iw) < 1 && Math.abs(s.app.h - vp.ih) < 1
-          add(`viewer ${size.label}`, 'fills the page (no beige bars)', full, { app: s.app, viewport: vp })
-          add(`viewer ${size.label}`, 'viewer flag and no sidebars', s.screen?.viewer === true && !s.joy && !s.card)
+          const framed = s.app.w < vp.iw - 1 && s.app.x > 0
+          add(`viewer ${size.label}`, 'stays in the framed stage', framed, { app: s.app, viewport: vp })
+          add(`viewer ${size.label}`, 'no joystick or card', !s.joy && !s.card)
           const hits = last(V.lines, /TM_VIEWER hits frame=([\d.-]+),([\d.-]+),([\d.-]+),([\d.-]+) plaque=([\d.-]+),([\d.-]+),([\d.-]+),([\d.-]+)/)
           const frameW = hits ? num(hits, 3) : 0, frameH = hits ? num(hits, 4) : 0
           const px = hits ? num(hits, 5) : 0, pw = hits ? num(hits, 7) : 0
-          add(`viewer ${size.label}`, 'painting large, plaque right', !!hits && frameH >= vp.ih * 0.7 && px > (hits ? num(hits, 1) : 0) + frameW,
+          add(`viewer ${size.label}`, 'painting large, plaque right', !!hits && frameH >= (s.layout?.h ?? 0) * 0.7 && px > (hits ? num(hits, 1) : 0) + frameW,
             { frame: hits && [frameW, frameH], plaqueX: px, plaqueW: pw })
           const more = last(V.lines, /TM_VIEWER hits .* more=([\d.-]+),([\d.-]+),([\d.-]+),([\d.-]+)/)
-          add(`viewer ${size.label}`, 'MORE pill present', !!more && num(more, 3) > 0, { more: more && { x: num(more, 1), y: num(more, 2), w: num(more, 3), h: num(more, 4) } })
+          // The framed stage often fits the whole plaque, so MORE is only tried when the body overflows.
+          add(`viewer ${size.label}`, 'hit line logged', !!more, { more: more && { x: num(more, 1), y: num(more, 2), w: num(more, 3), h: num(more, 4) } })
           if (more && num(more, 3) > 0) {
-            const mx = s.canvas.x + num(more, 1) + num(more, 3) / 2, my = s.canvas.y + num(more, 2) + num(more, 4) / 2
+            const u = s.canvas.w / (s.layout?.w || s.canvas.w)
+            const mx = s.canvas.x + (num(more, 1) + num(more, 3) / 2) * u, my = s.canvas.y + (num(more, 2) + num(more, 4) / 2) * u
             const mark = V.lines.length
             await tapTouch(V, vcdp, mx, my)
             add(`viewer ${size.label}`, 'MORE scrolls the plaque', !!(await waitWalk(V, mark, /TM_VIEWER more scroll=/, 4000)))
@@ -463,8 +465,8 @@ async function runEngine(engine) {
           await V.page.screenshot({ path: file })
           await esc(V); await sleep(1400)
           const closed = await pageState(V)
-          add(`viewer ${size.label}`, 'close returns to the framed view', !closed.screen?.viewer && closed.app.w < vp.iw - 1 && closed.app.x > 0 && closed.joy,
-            { app: closed.app, viewer: closed.screen?.viewer, joy: closed.joy })
+          add(`viewer ${size.label}`, 'close returns to the framed view', closed.app.w < vp.iw - 1 && closed.app.x > 0 && closed.joy,
+            { app: closed.app, joy: closed.joy })
         }
         await V.ctx.close()
       }
@@ -478,13 +480,13 @@ async function runEngine(engine) {
         await sleep(1200)
         const s = await pageState(V)
         const vp = await V.page.evaluate(() => ({ iw: window.innerWidth, ih: window.innerHeight }))
-        add('viewer 844x280 webkit', 'fills the page', Math.abs(s.app.w - vp.iw) < 1 && Math.abs(s.app.h - vp.ih) < 1, { app: s.app })
-        add('viewer 844x280 webkit', 'viewer flag and no sidebars', s.screen?.viewer === true && !s.joy && !s.card)
+        add('viewer 844x280 webkit', 'stays in the framed stage', s.app.w < vp.iw - 1 && s.app.x > 0, { app: s.app })
+        add('viewer 844x280 webkit', 'no joystick or card', !s.joy && !s.card)
         mkdirSync(join(app, 'out/phone-controls'), { recursive: true })
         await V.page.screenshot({ path: join(app, 'out/phone-controls/viewer-844x280-webkit.png') })
         await esc(V); await sleep(1400)
         const closed = await pageState(V)
-        add('viewer 844x280 webkit', 'close returns to the framed view', !closed.screen?.viewer && closed.app.w < vp.iw - 1 && closed.app.x > 0 && closed.joy, { app: closed.app })
+        add('viewer 844x280 webkit', 'close returns to the framed view', closed.app.w < vp.iw - 1 && closed.app.x > 0 && closed.joy, { app: closed.app })
       }
       await V.ctx.close()
     }

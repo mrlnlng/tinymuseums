@@ -727,10 +727,6 @@
 				var vp = viewport();
 				var vw = vp.w, vh = vp.h;
 				if (sideways()) {
-					// The painting viewer fills the page on a sideways phone: no beige bars and no
-					// shrunk 16:9 frame. lua/screen.lua sees __tmScreen.viewer and lays the viewer out
-					// in real page CSS px; every other screen keeps the shrunk desktop stage.
-					if (window.__tmViewerFull) return { x: 0, y: 0, w: vw, h: vh, r: 0, shadow: false };
 					var s = Math.max(0.45, vh / 600);
 					return shrink(desktopStage(vw / s, vh / s), s);
 				}
@@ -782,9 +778,6 @@
 					sideways: side,
 					shrink: side ? Math.max(0.45, pageH / 600) : 1,
 					windowW: pageW, windowH: pageH,
-					// The painting viewer fills a sideways phone's page (stage() above); lua/screen.lua
-					// then lays it out in real page CSS px instead of the shrunk desktop stage.
-					viewer: !!(side && window.__tmViewerFull),
 					// GUI design units (y up from the bottom) to canvas CSS px (y down from the top).
 					toCss: function (gx, gy) {
 						return [(ox + gx * k) / sx, (oy + (DESIGN_H - gy) * k) / sy];
@@ -1003,7 +996,7 @@
 			// current button list lua/joystick.lua publishes while the joystick is held.
 			window.__tmJumpSeq = 0;
 			window.__tmButtons = [];
-			// The viewer fills the page (stage() above); the viewer's GUI script sets this.
+			// True while the painting viewer is open (main/gui/viewer.gui_script): the side controls hide.
 			window.__tmViewerFull = false;
 			// The cast button's one-frame exchange: lua/castbar.lua writes __tmCast and reads this queue
 			// in the same html5.run. seq makes a down/up pair consumable exactly once, even when both land
@@ -1425,12 +1418,12 @@
 				// The app ad: 131:280, full page height on a sideways phone (the design has no top/bottom
 				// margin), never wider than the bar minus a 5 px gap to the canvas, never left of the
 				// notch inset. It centres in the bar when the bar is wide enough; on the owner's phone
-				// the height gives 131 px, which leaves exactly the 5 px gap at the inset. Apple's badge
-				// is 40 CSS px tall at 131 px, so a narrower bar hides the ad (the brief's 120 px floor is the
-				// same guard: 131 px is what the 120x40 badge needs).
-				var adH = vp.h;
-				var adW = Math.min(adH * 131 / 280, leftBar - 5);
-				if (adW >= 120 && adW * 120 / 393 >= 40) {
+				// the height gives 131 px, which leaves exactly the 5 px gap at the inset. Browsers whose
+				// toolbars eat the page (a narrower bar) get a smaller ad, down to 90 px wide; the owner
+				// chose that over hiding it, though the badges then drop under Apple's 40 px minimum.
+				var adW = Math.min(vp.h * 131 / 280, leftBar - 5);
+				var adH = adW * 280 / 131;
+				if (adW >= 90) {
 					var adLeft = safe.left + (leftBar - adW) / 2;
 					var adMax = r.left - 5 - adW;
 					if (adLeft > adMax) adLeft = adMax;
@@ -1438,7 +1431,7 @@
 					card.style.width = adW + 'px';
 					card.style.height = adH + 'px';
 					card.style.left = adLeft + 'px';
-					card.style.top = '0px';
+					card.style.top = (vp.h - adH) / 2 + 'px';
 					card.classList.add('tm-on');
 				} else {
 					card.classList.remove('tm-on');

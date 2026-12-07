@@ -197,7 +197,7 @@ test("screen: a sideways phone reports the desktop stage, not a boosted phone la
     if js:find("getBoundingClientRect", 1, true) then return "478 268.6666666667" end
     if js:find("__tmScreen.phone", 1, true) then return "1" end
     if js:find("insets", 1, true) then return "47 47 0 21" end
-    if js:find("s.sideways", 1, true) then return "1 844 280 0.4666666667 0" end
+    if js:find("s.sideways", 1, true) then return "1 844 280 0.4666666667" end
     if js:find("pointer: coarse", 1, true) then return "1" end
     return ""
   end }
@@ -225,33 +225,3 @@ test("screen: a sideways phone reports the desktop stage, not a boosted phone la
   if not ok then error(err, 0) end
 end)
 
-test("screen: the painting viewer fills a sideways phone's page in real CSS px", function()
-  -- While the viewer is open the template makes the page itself the canvas (844x280 CSS at DPR 3)
-  -- and publishes viewer=true: no shrink, one layout px per real CSS px, safe insets kept.
-  local had_html5, had_window = rawget(_G, "html5"), rawget(_G, "window")
-  _G.html5 = { run = function(js)
-    if js:find("getBoundingClientRect", 1, true) then return "844 280" end
-    if js:find("__tmScreen.phone", 1, true) then return "1" end
-    if js:find("insets", 1, true) then return "0 47 21 47" end
-    if js:find("s.sideways", 1, true) then return "1 844 280 0.4666666667 1" end
-    if js:find("pointer: coarse", 1, true) then return "1" end
-    return ""
-  end }
-  _G.window = {
-    get_size = function() return 2532, 840 end,
-    get_display_scale = function() return 3 end,
-  }
-  local ok, err = pcall(function()
-    local Fresh = dofile("lua/screen.lua")
-    local S = Fresh.live()
-    eq(S.mode, "desktop"); eq(S.shrink, 1); eq(S.phone, false)
-    eq(S.sideways, true); eq(S.viewer, true)
-    near(S.css_w, 844, 1e-6); near(S.css_h, 280, 1e-6)
-    near(S.visible_w, 844, 1e-6); near(S.visible_h, 280, 1e-6)
-    eq(S.page_dpr, 3)
-    near(S.css, 3 / math.min(2532 / 390, 840 / 844), 1e-6)
-    near(S.safe.left, 47, 1e-6); near(S.safe.bottom, 21, 1e-6)
-  end)
-  _G.html5, _G.window = had_html5, had_window
-  if not ok then error(err, 0) end
-end)

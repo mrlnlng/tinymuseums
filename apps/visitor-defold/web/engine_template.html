@@ -2709,19 +2709,26 @@
 				var isShort = r.height < 520;
 				if (isNarrow !== narrow) { narrow = isNarrow; bar.classList.toggle('tm-narrow', narrow); mail.classList.toggle('tm-narrow', narrow); bar.classList.toggle('tm-chat', expanded && narrow); }
 				bar.classList.toggle('tm-short', isShort);
-				var margin = 12;
+				// Small frames (a sideways phone in Safari is about 480x270) shrink the bar and Percy with
+				// the frame, so they keep about the share of the screen they have on a laptop.
+				var sc = Math.max(0.6, Math.min(1, r.height / 420, r.width / 640));
+				var margin = 12 * sc;
 				var left = r.left + margin;
-				var width = Math.max(240, r.width - 2 * margin);
-				var bottom = Math.max(0, vp.h - r.bottom + 9);
+				var width = Math.max(240 * sc, r.width - 2 * margin);
+				var bottom = Math.max(0, vp.h - r.bottom + 9 * sc);
 				var key = [r.left.toFixed(1), r.top.toFixed(1), r.width.toFixed(1), r.height.toFixed(1),
 					left.toFixed(1), width.toFixed(1), bottom.toFixed(1), narrow, expanded, settingsOpen].join('|');
 				if (!force && key === lastLayout) return;
 				lastLayout = key;
 				bar.style.left = left + 'px';
-				bar.style.width = width + 'px';
+				bar.style.width = (width / sc) + 'px';
 				bar.style.bottom = bottom + 'px';
-				mail.style.left = (r.left + 8) + 'px';
-				mail.style.top = (r.top + 8) + 'px';
+				bar.style.transformOrigin = '0 100%';
+				bar.style.scale = sc < 1 ? String(sc) : '';
+				mail.style.left = (r.left + 8 * sc) + 'px';
+				mail.style.top = (r.top + 8 * sc) + 'px';
+				mail.style.transformOrigin = '0 0';
+				mail.style.scale = sc < 1 ? String(sc) : '';
 				var br = bar.getBoundingClientRect();
 				var prev = window.__tmToolbarRect;
 				window.__tmToolbarRect = { left: br.left, top: br.top, right: br.right, bottom: br.bottom, w: br.width, h: br.height };

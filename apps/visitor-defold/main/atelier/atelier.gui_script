@@ -25,6 +25,7 @@ local OFFSETS = { -3, 3, -2, 2, -1, 1, 0 } -- drawn far first, the middle on top
 -- The pictures' width / height (tools/export-atelier.mjs output).
 local PICTURES = {
   costume = { kiki = { "hanger-kiki", 168 / 182 }, ["cardigan-red"] = { "hanger-cardigan-red", 182 / 104 },
+    ["sweater-carrot"] = { "hanger-sweater-carrot", 220 / 156 }, ["sweater-bear"] = { "hanger-sweater-bear", 220 / 161 },
     ["shirt-yellow"] = { "hanger-shirt-yellow", 220 / 156 }, ["scarf-purple"] = { "hanger-scarf-purple", 126 / 182 },
     ["blue-floral"] = { "hanger-blue-floral", 141 / 182 }, ["gold-sequin"] = { "hanger-gold-sequin", 119 / 182 },
     ["gold-cape"] = { "hanger-gold-cape", 154 / 182 }, tutu = { "hanger-tutu", 182 / 174 } },

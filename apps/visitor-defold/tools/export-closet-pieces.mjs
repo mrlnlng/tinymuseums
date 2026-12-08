@@ -37,6 +37,22 @@ const HIDES = {
   scarf: { bunny: 'bowtie', cat: 'cat_ribbon', otter: '', bruce: '' },
   bow: { bunny: '', cat: '', otter: 'otter_star', bruce: '' },
 }
+// The two sweaters the owner drew on the cardigan's layer canvas (2026-12-07). Each is one 1604 x 2296
+// master per part, registered like the cardigan's source layers; the trimmed part fills the cardigan
+// part's texture box, and its pin uses that part's fitted box, so it registers like cardigan-red.
+const SWEATERS = {
+  'sweater-carrot': { name: 'sweater_carrot', body: 'sweater-body.png', sleeve_L: 'sweater-sleeve-a.png', sleeve_R: 'sweater-sleeve-b.png' },
+  'sweater-bear': { name: 'sweater_bear', body: 'sweater2-body.png', sleeve_L: 'sweater2-sleeve-a.png', sleeve_R: 'sweater2-sleeve-b.png' },
+}
+const SWEATER_PARTS = {
+  body: { cardigan: 'body', part: 'body', bone: 'chest', order: 3.5 },
+  sleeve_L: { cardigan: 'left', part: 'sleeve_L', bone: 'arm_L', order: 3.7 },
+  sleeve_R: { cardigan: 'right', part: 'sleeve_R', bone: 'arm_R', order: 4.5 },
+}
+// Every cardigan texture in assets/characters (all four bodies) is one of these three sizes.
+const SWEATER_OUT = { body: [447, 314], sleeve_L: [169, 147], sleeve_R: [168, 161] }
+// cardigan-red hides the bunny's chest ribbon; the others leave their own neckwear visible.
+const SWEATER_HIDES = { bunny: 'bowtie', cat: '', otter: '', bruce: '' }
 
 // --- glTF helpers, as tools/export-characters.mjs uses them -------------------------------------
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 }
@@ -151,6 +167,28 @@ async function piecesFor(kind) {
   return out
 }
 
+// The sweaters, one pin per cardigan part. The source layer is trimmed, then stretched to the cardigan
+// part texture's own output size; the pin box is the cardigan part's fitted box from the rig glb, so the
+// body and sleeves register exactly like cardigan-red on every body.
+async function sweatersFor(kind) {
+  const out = []
+  for (const [costume, set] of Object.entries(SWEATERS)) {
+    for (const [key, spec] of Object.entries(SWEATER_PARTS)) {
+      const source = await master(set[key])
+      out.push({ costume, name: `${set.name}_${key}`, key, spec, source, box: CARDIGAN[kind][spec.cardigan] })
+    }
+  }
+  return out
+}
+
+async function sweaterTexture(kind, p) {
+  const [outW, outH] = SWEATER_OUT[p.key]
+  mkdirSync(join(app, 'assets/characters', kind), { recursive: true })
+  await sharp(p.source.data).resize(outW, outH, { fit: 'fill', kernel: 'lanczos3' })
+    .png({ compressionLevel: 9, adaptiveFiltering: true }).toFile(join(app, 'assets/characters', kind, `${p.name}.png`))
+  return { x: Math.round(p.box.x * 10) / 10, y: Math.round(p.box.y * 10) / 10, w: p.box.w, h: p.box.h }
+}
+
 // --- writing a pin texture ------------------------------------------------------------------------
 async function texture(kind, spec, box, source) {
   const w = Math.max(1, Math.round(box.w)), h = Math.max(1, Math.round(box.h))
@@ -254,12 +292,30 @@ async function wardrobeArt() {
     .composite([{ input: hanger, left: 0, top: 0 }, ...layers]).png({ compressionLevel: 9 }).toBuffer()
   const shirtTrim = await sharp(shirtPng).trim().toBuffer({ resolveWithObject: true })
   writeFileSync(join(out, 'hanger-shirt-yellow.png'), shirtTrim.data)
+  // The sweater hangers use the same three-layer registration: body first, then its two sleeves.
+  for (const [id, set] of Object.entries(SWEATERS)) {
+    const parts = [await master(set.body), await master(set.sleeve_L), await master(set.sleeve_R)]
+    const x0 = Math.min(...parts.map((p) => p.bbox.x)), y0 = Math.min(...parts.map((p) => p.bbox.y))
+    const w = Math.max(...parts.map((p) => p.bbox.x + p.bbox.w)) - x0
+    const h = Math.max(...parts.map((p) => p.bbox.y + p.bbox.h)) - y0
+    const k = Math.min(220 / w, 220 / h)
+    const sw = Math.round(w * k), sh = Math.round(h * k)
+    const ox = Math.round((240 - sw) / 2), oy = Math.round(190 - sh)
+    const layers = []
+    for (const p of parts) {
+      layers.push({ input: await sharp(p.data).resize(Math.max(1, Math.round(p.bbox.w * k)), Math.max(1, Math.round(p.bbox.h * k)), { kernel: 'lanczos3' }).png().toBuffer(),
+        left: Math.round(ox + (p.bbox.x - x0) * k), top: Math.round(oy + (p.bbox.y - y0) * k) })
+    }
+    const png = await sharp({ create: { width: 240, height: 240, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: hanger, left: 0, top: 0 }, ...layers]).png({ compressionLevel: 9 }).toBuffer()
+    writeFileSync(join(out, `hanger-${id}.png`), (await sharp(png).trim().toBuffer({ resolveWithObject: true })).data)
+  }
   for (const [name, file] of [['hanger-scarf-purple', 'scarf.png'], ['head-bow-purple', 'bow-purple.png']]) {
     const p = await master(file)
     await sharp(p.data).resize({ width: 182, height: 182, fit: 'inside', kernel: 'lanczos3' }).png({ compressionLevel: 9 }).toFile(join(out, `${name}.png`))
   }
   const meta = {}
-  for (const n of ['hanger-shirt-yellow', 'hanger-scarf-purple', 'head-bow-purple']) meta[n] = await sharp(join(out, `${n}.png`)).metadata()
+  for (const n of ['hanger-shirt-yellow', 'hanger-scarf-purple', 'head-bow-purple', ...Object.keys(SWEATERS).map((id) => `hanger-${id}`)]) meta[n] = await sharp(join(out, `${n}.png`)).metadata()
   // main/atelier/atelier.atlas
   const file = join(app, 'main/atelier/atelier.atlas')
   let text = readFileSync(file, 'utf8')
@@ -281,6 +337,10 @@ for (const kind of KINDS) {
     const box = await texture(kind, p.spec, p.box, p.source)
     const hides = p.key.startsWith('sleeve') ? '' : (HIDES[p.key]?.[kind] ?? '')
     pins.push(pinFor(kind, { ...p.spec, costume: COSTUME[p.key], hides }, box))
+  }
+  for (const s of await sweatersFor(kind)) {
+    const box = await sweaterTexture(kind, s)
+    pins.push(pinFor(kind, { name: s.name, costume: s.costume, part: s.spec.part, bone: s.spec.bone, order: s.spec.order, hides: SWEATER_HIDES[kind] }, box))
   }
   updateLua(kind, pins)
   updateAtlas(kind, pins.map((p) => p.name))

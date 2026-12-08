@@ -35,6 +35,9 @@ images {
   image: "/assets/pond/lily-variety.png"
 }
 images {
+  image: "/assets/pond/lily-pad.png"
+}
+images {
   image: "/assets/pond/lily-large.png"
 }
 images {

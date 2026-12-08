@@ -11,7 +11,7 @@ local PAW = { x = 350, y = 238 }
 M.POSE = { right = 0.207, bottom = 0.82, height = 0.3, rod_length = 640 }
 M.ROD = { w = 1510, h = 862, grip = { x = 0.11258278145695365, y = 0.7888631090487239 }, tip = { x = 0.9973509933774835, y = 0.04524361948955916 } }
 M.BRIDGE = { x = 0.335559265442404, y = 0.32427088482451805, w = 0.38697829716193655, h = 0.2540781018289669 }
-M.LILY = { x = 0.5499165275459098, y = 0.684738, w = 0.1959933222036728, h = 0.153016 }
+M.LILY = { x = 0.5499165275459098, y = 0.668631040586712, w = 0.1959933222036728, h = 0.18522991882657613 }
 M.SPARKLES = { x = 0.05876460767946578, y = 0.3440434997528423, w = 0.73889816360601, h = 0.2624814631735047 }
 M.BUCKET = { x = 0.9, bottom = 0.865, height = 0.2, aspect = 777 / 774 }
 M.CONTROLS = 124
@@ -274,18 +274,22 @@ function M.tray(W, H, meter, o)
 end
 
 -- The top HUD (Hud.tsx at 390 wide): the chips wrap within the left column, the stamp purse sits centred over it.
--- chips: widths in order. Returns the stamp purse, each chip's box and the gear and close buttons. The web's
--- .pond-hud inset is 10 px at or below 560 px wide (its max-width:560px rule) and 12 px above it; each
--- .pond-icon-button is a 44 px target with a 32 px PondIcon centred in it (pond-only.css .pond-fishing
--- .pond-icon-button, > svg). Measured live on http://localhost:3000 at 1920x1080, 375x667 and 390x844.
+-- chips: widths in order. Returns the stamp purse, each chip's box and the gear and close buttons. The
+-- walked pond's own chrome (main/gui/hud.gui_script and home.gui_script) is the model: a 32 px image
+-- on computers and 48 px on phones, 12 px in from the visible corner, 8 px apart (14 on phones), drawn
+-- 6 px wider so the art's cream ring shows. The gear keeps the corner the walk's gear does; the close
+-- X takes the house's slot beside it.
 function M.hud(W, member, stamp_w, chips, target, safe)
-  target = target or 44
+  target = target or 32
   safe = safe or {}
   local sl, sr, st = safe.left or 0, safe.right or 0, safe.top or 0
-  local inset = W <= 560 and 10 or 12
-  local left, max_w = 10 + sl, W - 20 - 2 * target - 8 - 8 - sl - sr
-  local close = { x = W - inset - target - sr, y = inset + st, w = target, h = target }
-  local out = { chips = {}, gear = { x = close.x - target - 8, y = inset + st, w = target, h = target }, close = close }
+  local inset = 12
+  local gap = target >= 44 and 14 or 8
+  local left = 10 + sl
+  local max_w = W - 20 - 2 * target - gap - sl - sr
+  local gear = { x = W - inset - target - sr, y = inset + st, w = target, h = target }
+  local close = { x = gear.x - gap - target, y = gear.y, w = target, h = target }
+  local out = { chips = {}, gear = gear, close = close }
   local x, y, row_w = left, (member and 50 or 10) + st, 0
   for i, w in ipairs(chips) do
     -- A wrapped row stretches the column to its full width, as a wrapping flex box does.
@@ -298,7 +302,7 @@ function M.hud(W, member, stamp_w, chips, target, safe)
     local col = math.max(row_w, stamp_w)
     out.stamps = { x = left + col / 2 - stamp_w / 2, y = 10 + st, w = stamp_w, h = 32 }
   end
-  out.settings = { x = out.gear.x + target - 232, y = target > 44 and (inset + target + 8) or 62, w = 232, h = 112.7 }
+  out.settings = { x = gear.x + target - 232, y = gear.y + target + 14, w = 232, h = 112.7 }
   return out
 end
 

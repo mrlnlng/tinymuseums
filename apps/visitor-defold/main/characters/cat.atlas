@@ -16,6 +16,24 @@ images {
 images {
   image: "/assets/characters/cat/bow_purple.png"
 }
+images {
+  image: "/assets/characters/cat/sweater_carrot_body.png"
+}
+images {
+  image: "/assets/characters/cat/sweater_carrot_sleeve_L.png"
+}
+images {
+  image: "/assets/characters/cat/sweater_carrot_sleeve_R.png"
+}
+images {
+  image: "/assets/characters/cat/sweater_bear_body.png"
+}
+images {
+  image: "/assets/characters/cat/sweater_bear_sleeve_L.png"
+}
+images {
+  image: "/assets/characters/cat/sweater_bear_sleeve_R.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

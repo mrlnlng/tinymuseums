@@ -1,8 +1,8 @@
 // The always-visible room chat strip: page DOM over the game. Serves a test-hooks bundle and checks
-// the computer placement, the sideways-phone column (with and without safe insets), the chip states,
-// the settings control opening the existing panel, sending without walking, the scrollable history,
-// and the strip hiding under the viewer/cover. The in-scene chat button must stand down only while the
-// page strip is actually up.
+// the computer placement, the sideways-phone column (with and without safe insets), the opaque chip
+// states, the in-strip settings card (mute all, visitor mute, visit alone), sending without walking,
+// the scrollable history, and the strip hiding under the viewer/cover. The in-scene chat button must
+// stand down only while the page strip is actually up.
 //
 //   flock apps/visitor-defold/build/.build.lock env SETTINGS=bench/defold/test-hooks.settings VARIANT=debug \
 //     bash scripts/build.sh html5 dist/html5-hooks-chat
@@ -151,12 +151,20 @@ async function stripState(P) {
     const send = document.getElementById('tm-chat-strip-send')
     const notice = list.querySelector('.tm-chat-strip-notice')
     const first = list.querySelector('.tm-chat-strip-chip')
+    const settingsEl = document.getElementById('tm-chat-strip-settings')
+    const settingsHere = document.getElementById('tm-chat-strip-settings-here')
+    const settingsState = document.getElementById('tm-chat-strip-settings-state')
+    const mute = document.getElementById('tm-chat-strip-mute')
+    const muteValue = document.getElementById('tm-chat-strip-mute-value')
+    const alone = document.getElementById('tm-chat-strip-alone')
+    const aloneHint = document.getElementById('tm-chat-strip-alone-hint')
     const joy = document.getElementById('tm-joy-base')
     const app = document.getElementById('app-container')
     const canvas = document.getElementById('canvas')
     const r = strip.getBoundingClientRect(), a = app.getBoundingClientRect(), j = joy.getBoundingClientRect(), c = canvas.getBoundingClientRect()
     const fr = form.getBoundingClientRect(), sr = send.getBoundingClientRect(), pr = people.getBoundingClientRect()
     const fs = first ? getComputedStyle(first) : getComputedStyle(form)
+    const ls = getComputedStyle(list), ss = getComputedStyle(strip), gs = getComputedStyle(settingsEl)
     const safe = window.get_safe_area ? window.get_safe_area() : { top: 0, right: 0, bottom: 0, left: 0 }
     return {
       on: strip.classList.contains('tm-on'), expanded: strip.classList.contains('tm-expanded'), phone: strip.classList.contains('tm-phone'),
@@ -180,6 +188,24 @@ async function stripState(P) {
       kbInputmode: input.getAttribute('inputmode'),
       active: document.activeElement && document.activeElement.id,
       chips: [...list.querySelectorAll('.tm-chat-strip-chip')].map((n) => ({ name: n.querySelector('b')?.textContent || '', text: n.textContent })),
+      listMask: ls.maskImage || ls.webkitMaskImage || 'none',
+      chipOpacity: first ? fs.opacity : null,
+      noticeOpacity: notice ? getComputedStyle(notice).opacity : null,
+      settings: {
+        shown: settingsEl.hidden === false && gs.display !== 'none',
+        font: gs.fontFamily,
+        radius: gs.borderRadius,
+        bg: gs.backgroundColor,
+        here: settingsHere.textContent,
+        state: settingsState.hidden ? '' : settingsState.textContent,
+        mute: { pressed: mute.getAttribute('aria-pressed'), value: muteValue.textContent },
+        alone: { checked: alone.getAttribute('aria-checked'), on: alone.classList.contains('tm-on'), hint: aloneHint.textContent },
+        people: [...document.querySelectorAll('#tm-chat-strip-people-list button[data-pid]')].map((n) => ({
+          pid: n.getAttribute('data-pid'), name: n.querySelector('.tm-chat-strip-setting-label')?.textContent || '',
+          action: n.querySelector('.tm-chat-strip-setting-value')?.textContent || '', pressed: n.getAttribute('aria-pressed'),
+        })),
+      },
+      stripFont: ss.fontFamily,
     }
   })
 }
@@ -278,16 +304,73 @@ async function typingDoesNotWalk(P) {
 }
 
 async function openSettings(P) {
+  const before = await stripState(P)
   await P.page.locator('#tm-chat-strip-people').click()
-  const opened = await waitFor(P, /TM_CHAT open/, 8000)
-  const hidden = await waitValue(async () => !(await stripState(P)).on, 4000)
-  check(P.size.id, !!opened && hidden, 'the settings control opens the existing chat panel and stands the strip down', opened ? opened[0] : 'no TM_CHAT open')
+  const opened = await waitValue(async () => {
+    const s = await stripState(P)
+    return s.on && s.settings.shown
+  }, 6000)
+  const s = await stripState(P)
+  check(P.size.id, opened, 'the settings control opens the in-strip settings card', JSON.stringify({ on: s.on, shown: s.settings.shown }))
+  check(P.size.id, s.on, 'the strip stays up while its settings are open')
+  check(P.size.id, !last(P.lines, /TM_CHAT open/), 'the old in-scene chat panel does not open', last(P.lines, /TM_CHAT open/)?.[0] || 'no TM_CHAT open')
+  check(P.size.id, s.settings.font === s.stripFont, 'settings use the strip font', `${s.settings.font} vs ${s.stripFont}`)
+  check(P.size.id, s.settings.bg !== 'rgba(0, 0, 0, 0)', 'settings card uses the strip panel colour', s.settings.bg)
+  check(P.size.id, s.settings.mute.pressed === 'false' && s.settings.alone.checked === 'false',
+    'settings show the current mute and visit-alone state', JSON.stringify({ mute: s.settings.mute, alone: s.settings.alone }))
+  check(P.size.id, s.settings.people.length === 2 && s.settings.people[0].name === 'Ada' && s.settings.people[1].name === 'Bo',
+    'settings list the other visitors with a mute control', JSON.stringify(s.settings.people))
+  check(P.size.id, s.settings.here === '3 here', 'settings show how many are here', s.settings.here)
   await shot(P, 'settings')
-  await P.page.evaluate(() => { window.__tmChat = 'close' })
-  const closed = await waitFor(P, /TM_CHAT closed/, 8000)
-  const back = await waitValue(async () => (await stripState(P)).on, 6000)
-  check(P.size.id, !!closed && back, 'the strip returns when the settings panel closes', closed ? closed[0] : 'no TM_CHAT closed')
-  if (back) await waitButton(P, 'hidden', 6000)
+
+  await P.page.locator('#tm-chat-strip-people-list button[data-pid="pid-ada"]').click()
+  const person = await waitValue(async () => {
+    const x = await stripState(P)
+    const row = x.settings.people.find((p) => p.pid === 'pid-ada')
+    return row && row.pressed === 'true' && row.action === 'Unmute' && !x.chips.some((c) => c.name === 'Ada')
+  }, 6000)
+  check(P.size.id, person, 'a visitor can be muted from the strip settings and their lines leave the strip')
+  check(P.size.id, !!(await waitFor(P, /TM_CHAT strip person pid-ada muted/, 3000)), 'the visitor mute goes through Lua')
+
+  await P.page.locator('#tm-chat-strip-mute').click()
+  const muted = await waitValue(async () => {
+    const x = await stripState(P)
+    return x.settings.mute.pressed === 'true' && x.settings.mute.value === 'Muted' && x.notice === 'Chat is muted'
+      && x.settings.state === 'Chat is muted' && x.inputDisabled
+  }, 6000)
+  check(P.size.id, muted, 'Mute chat works from the strip settings and updates the notice')
+  check(P.size.id, !!(await waitFor(P, /TM_CHAT strip mute on/, 3000)), 'the mute setting is saved through Lua')
+
+  await P.page.locator('#tm-chat-strip-alone').click()
+  const alone = await waitValue(async () => {
+    const x = await stripState(P)
+    return x.settings.alone.checked === 'true' && x.settings.alone.on && x.notice === 'Visiting alone'
+      && x.settings.state === 'Visiting alone' && x.inputDisabled && /won't see other visitors/.test(x.settings.alone.hint)
+  }, 6000)
+  check(P.size.id, alone, 'Visit alone works from the strip settings and updates the notice')
+  check(P.size.id, !!(await waitFor(P, /TM_CHAT strip alone on/, 3000)), 'the visit-alone setting is saved through Lua')
+  if (alone) await shot(P, 'settings-alone')
+
+  // Put the room back in its ready state for the rest of the run.
+  await P.page.locator('#tm-chat-strip-alone').click()
+  await waitValue(async () => (await stripState(P)).settings.alone.checked === 'false', 5000)
+  await P.page.locator('#tm-chat-strip-people-list button[data-pid="pid-ada"]').click()
+  await waitValue(async () => (await stripState(P)).settings.people.find((p) => p.pid === 'pid-ada')?.pressed === 'false', 5000)
+  await P.page.locator('#tm-chat-strip-mute').click()
+  await waitValue(async () => {
+    const x = await stripState(P)
+    return x.settings.mute.pressed === 'false' && x.notice === '' && !x.inputDisabled
+  }, 5000)
+
+  await P.page.locator('#tm-chat-strip-settings-close').click()
+  const closed = await waitValue(async () => {
+    const x = await stripState(P)
+    return !x.settings.shown && x.on && x.formShown
+  }, 4000)
+  check(P.size.id, closed, 'closing the strip settings returns the message pill')
+  const after = await stripState(P)
+  check(P.size.id, after.chips.length === 3 && after.chips.some((c) => c.name === 'Ada'),
+    'the chat lines are back after settings close', `${before.chips.length} -> ${after.chips.length}`)
 }
 
 async function expandDesktop(P) {
@@ -369,21 +452,33 @@ async function checkModes(P) {
     return s.notice === 'Chat is muted' && s.inputDisabled && s.sendDisabled
   }, 5000)
   check(P.size.id, muted, 'the muted state shows its chip and disables the input')
-  if (muted) await shot(P, 'muted')
+  if (muted) {
+    const s = await stripState(P)
+    check(P.size.id, s.noticeOpacity === '1', 'the muted notice is fully opaque', `opacity=${s.noticeOpacity}`)
+    await shot(P, 'muted')
+  }
   await setMode(P, 'alone')
   const alone = await waitValue(async () => {
     const s = await stripState(P)
     return s.notice === 'Visiting alone' && s.inputDisabled && s.sendDisabled
   }, 5000)
   check(P.size.id, alone, 'the visiting-alone state shows its chip and disables the input')
-  if (alone) await shot(P, 'alone')
+  if (alone) {
+    const s = await stripState(P)
+    check(P.size.id, s.noticeOpacity === '1', 'the visiting-alone notice is fully opaque', `opacity=${s.noticeOpacity}`)
+    await shot(P, 'alone')
+  }
   await setMode(P, 'connecting')
   const connecting = await waitValue(async () => {
     const s = await stripState(P)
     return s.notice === 'Finding the other visitors…' && s.inputDisabled && s.sendDisabled
   }, 5000)
-  check(P.size.id, connecting, 'the connecting/closed state shows its faint chip and disables the input')
-  if (connecting) await shot(P, 'connecting')
+  check(P.size.id, connecting, 'the connecting/closed state shows its notice and disables the input')
+  if (connecting) {
+    const s = await stripState(P)
+    check(P.size.id, s.noticeOpacity === '1', 'the connecting notice is fully opaque', `opacity=${s.noticeOpacity}`)
+    await shot(P, 'connecting')
+  }
   await setMode(P, 'ready')
   const ready = await waitValue(async () => {
     const s = await stripState(P)
@@ -469,8 +564,10 @@ async function runDesktop(browser) {
     check(size.id, near(s.rect.w, 280, 3), 'about 280 px wide', `${s.rect.w.toFixed(1)}px`)
     check(size.id, s.phone === false, 'the computer uses the cream chip styling')
     check(size.id, s.chips.length === 3, 'the folded strip shows the last 3 lines', `chips=${s.chips.length}`)
+    check(size.id, s.listMask === 'none', 'the chat list has no top fade mask', s.listMask)
+    check(size.id, s.chipOpacity === '1.0000' || s.chipOpacity === '1', 'every visible chat line is fully opaque', `opacity=${s.chipOpacity}`)
     check(size.id, s.placeholder === 'Say hi… (Enter)', 'the computer placeholder names Enter', JSON.stringify(s.placeholder))
-    check(size.id, s.people.count === '1' && s.people.aria === 'Chat settings and people here', 'the people/settings control shows the count and its label', JSON.stringify(s.people))
+    check(size.id, s.people.count === '3' && s.people.aria === 'Chat settings and people here', 'the people/settings control shows the count and its label', JSON.stringify(s.people))
     check(size.id, await waitButton(P, 'hidden'), 'the in-scene chat button is hidden while the strip is up')
     await shot(P, 'collapsed')
     await typingDoesNotWalk(P)
@@ -534,9 +631,11 @@ async function runPhone(browser, size) {
     check(size.id, s.send.w <= 16, 'the send button is shrunk for the narrow column', `${s.send.w.toFixed(1)}px`)
     check(size.id, s.chip && s.chip.whiteSpace === 'normal' && s.chip.height >= s.chip.lineHeight * 1.6, 'the narrow chips wrap to more than one line', JSON.stringify(s.chip))
     check(size.id, s.chips.length === 3, 'the folded strip shows the last 3 lines', `chips=${s.chips.length}`)
+    check(size.id, s.listMask === 'none', 'the chat list has no top fade mask', s.listMask)
+    check(size.id, s.chipOpacity === '1.0000' || s.chipOpacity === '1', 'every visible chat line is fully opaque', `opacity=${s.chipOpacity}`)
     check(size.id, s.placeholder === 'Say hi…', 'the phone placeholder is "Say hi…"', JSON.stringify(s.placeholder))
     check(size.id, s.hideText === 'Hide', 'the phone Hide chip says "Hide"', JSON.stringify(s.hideText))
-    check(size.id, s.people.count === '1' && s.people.aria === 'Chat settings and people here', 'the phone people/settings control shows the count and its label', JSON.stringify(s.people))
+    check(size.id, s.people.count === '3' && s.people.aria === 'Chat settings and people here', 'the phone people/settings control shows the count and its label', JSON.stringify(s.people))
     check(size.id, await waitButton(P, 'hidden'), 'the in-scene chat button is hidden while the strip is up')
     await shot(P, 'collapsed')
     await openSettings(P)

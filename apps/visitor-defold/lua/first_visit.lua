@@ -54,7 +54,13 @@ function M.hint_pose(shown_for, leaving_for)
 end
 
 -- The turn card: a phone held upright (screen_scale's phone_portrait) is asked to turn sideways.
-function M.upright(w, h, coarse) return ScreenScale.decide(w, h, coarse).mode == "phone_portrait" end
+-- suppress lets a full-screen sheet laid out for portrait (the help desk) stand in front of the turn
+-- card; it is off unless that sheet is open.
+M.suppress = false
+function M.upright(w, h, coarse)
+  if M.suppress then return false end
+  return ScreenScale.decide(w, h, coarse).mode == "phone_portrait"
+end
 
 -- Over 2.4 s: upright (0deg) until 25%, ease-in-out to -90deg (sideways) by 55%, held to 85%,
 -- back upright at 100%. Degrees.

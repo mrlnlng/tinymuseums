@@ -59,13 +59,18 @@ test("chatstrip: own lines are 'You' in the self colour; the room's muting still
   eq(#C.lines(nil, false, {}), 0, "no history is an empty list")
 end)
 
-test("chatstrip: the build carries the lines, state, count, room and ack/refusal", function()
+test("chatstrip: the build carries the lines, state, count, room, settings, people and ack/refusal", function()
   local st = C.build({ joined = true, status = "open", room = "hall", here = 4,
     history = { line("pid-a", "Ada", "hello"), line("self", "Me", "hi") },
+    people = { { pid = "pid-a", name = "Ada" }, { pid = "pid-b", name = "Bo" } },
+    muted = { ["pid-b"] = true }, chat_muted = false, alone = false,
     ack = 4, refused = 2, note = "Type something first." })
   ok(st.on)
   eq(st.room, "hall"); eq(st.state, "ready"); eq(st.here, 4)
   eq(#st.lines, 2)
+  eq(st.chat_muted, false); eq(st.alone, false)
+  eq(#st.people, 2); eq(st.people[1].pid, "pid-a"); eq(st.people[1].muted, false)
+  eq(st.people[2].pid, "pid-b"); eq(st.people[2].muted, true)
   eq(st.ack, 4); eq(st.refused, 2); eq(st.note, "Type something first.")
   local json = C.json(st)
   ok(json:find('"on":true', 1, true))
@@ -73,6 +78,9 @@ test("chatstrip: the build carries the lines, state, count, room and ack/refusal
   ok(json:find('"state":"ready"', 1, true))
   ok(json:find('"ready":true', 1, true))
   ok(json:find('"here":4', 1, true))
+  ok(json:find('"chat_muted":false', 1, true))
+  ok(json:find('"alone":false', 1, true))
+  ok(json:find('"people":[{"pid":"pid-a","name":"Ada","muted":false},{"pid":"pid-b","name":"Bo","muted":true}]', 1, true))
   ok(json:find('"name":"You"', 1, true))
   ok(json:find('"colour":' .. C.SELF, 1, true), "the self colour is an integer")
   ok(json:find('"me":true', 1, true))
@@ -80,6 +88,9 @@ test("chatstrip: the build carries the lines, state, count, room and ack/refusal
   ok(json:find('"refused":2', 1, true))
   ok(json:find('"note":"Type something first."', 1, true))
   ok(json:find('"sig":"', 1, true))
+  local visiting = C.build({ joined = true, status = "open", alone = true })
+  eq(visiting.alone, true); eq(visiting.state, "alone"); eq(visiting.ready, false)
+  ok(C.json(visiting):find('"alone":true', 1, true))
 end)
 
 test("chatstrip: the signature changes with every drawn change and is stable otherwise", function()
@@ -100,6 +111,18 @@ test("chatstrip: the signature changes with every drawn change and is stable oth
   o.here = 3
   ok(C.build(o).sig ~= a.sig, "people count change")
   o.here = 2
+  o.people = { { pid = "pid-a", name = "Ada" } }
+  local people_sig = C.build(o).sig
+  ok(people_sig ~= a.sig, "the people list is drawn")
+  o.muted = { ["pid-a"] = true }
+  ok(C.build(o).sig ~= people_sig, "a visitor's mute changes the settings rows")
+  o.muted = nil
+  o.people[1].name = "Adeline"
+  ok(C.build(o).sig ~= people_sig, "a visitor's name changes the settings rows")
+  o.people[1].name = "Ada"
+  o.alone = true
+  ok(C.build(o).sig ~= people_sig, "visit alone changes the settings switch")
+  o.alone = false
   o.chat_muted = true
   ok(C.build(o).sig ~= a.sig, "state notice change")
   ok(not C.build({ joined = false, status = "open", history = {} }).on)
@@ -111,6 +134,8 @@ test("chatstrip: strings are JSON-escaped", function()
   local st = C.build({ joined = true, status = "open", room = "r", history = { line("pid-a", 'A"B', "x\\y") } })
   ok(C.json(st):find('"name":"A\\"B"', 1, true))
   ok(C.json(st):find('"text":"x\\\\y"', 1, true))
+  local p = C.build({ joined = true, status = "open", room = "r", people = { { pid = 'p"1', name = "A\\B" } } })
+  ok(C.json(p):find('"people":[{"pid":"p\\"1","name":"A\\\\B","muted":false}]', 1, true))
 end)
 
 test("chatstrip: one script writes the state once, paints inside the call and reads the queue", function()
@@ -123,15 +148,18 @@ test("chatstrip: one script writes the state once, paints inside the call and re
 end)
 
 test("chatstrip: the queue parser reads sends, expand/collapse, focus, settings and ownership", function()
-  local q = C.parse_reply("7|1|3:s:hi%20there%20%7C%202%21|4:e|5:c|6:f:1|8:f:0|9:o")
+  local q = C.parse_reply("7|1|3:s:hi%20there%20%7C%202%21|4:e|5:c|6:f:1|8:f:0|9:o|10:m|11:a|12:p:pid%2Dada")
   eq(q.seq, 7); eq(q.shown, true)
-  eq(#q.events, 6)
+  eq(#q.events, 9)
   eq(q.events[1].id, 3); eq(q.events[1].kind, "s"); eq(q.events[1].text, "hi there | 2!")
   eq(q.events[2].kind, "e")
   eq(q.events[3].kind, "c")
   eq(q.events[4].kind, "f"); eq(q.events[4].focus, true)
   eq(q.events[5].focus, false)
   eq(q.events[6].kind, "o")
+  eq(q.events[7].kind, "m")
+  eq(q.events[8].kind, "a")
+  eq(q.events[9].kind, "p"); eq(q.events[9].pid, "pid-ada")
   eq(C.parse_reply("7|0|").shown, false, "the page did not take the strip")
   eq(#C.parse_reply("7|1|").events, 0, "an empty queue")
   eq(#C.parse_reply("garbage").events, 0)

@@ -15,7 +15,7 @@ local function is_null(v) return v == nil or v == M.NULL end
 
 -- Pieces worn over the dress rather than in place of it.
 function M.is_top(id)
-  return type(id) == "string" and (id:sub(1, 9) == "cardigan-" or id:sub(1, 6) == "shirt-")
+  return type(id) == "string" and (id:sub(1, 9) == "cardigan-" or id:sub(1, 8) == "sweater-" or id:sub(1, 6) == "shirt-")
 end
 
 local function is_id(v) return type(v) == "string" and #v <= 32 and v:match("^[a-z][a-z0-9-]*$") ~= nil end

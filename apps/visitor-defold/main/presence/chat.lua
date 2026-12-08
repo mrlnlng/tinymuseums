@@ -660,7 +660,7 @@ function M.update_strip(c)
   local st = ChatStrip.build({
     web = true, joined = Here.joined, status = Here.status, alone = Here.alone,
     chat_muted = c.chat_muted, covered = Here.covered, panel_open = c.open,
-    room = Here.room, history = history, muted = c.muted, here = Here.here,
+    room = Here.room, history = history, muted = c.muted, here = Here.here, people = Here.people or {},
     ack = c.strip_ack, refused = c.strip_note_id,
     note = c.strip_note_id > 0 and c.said_note or "",
   })
@@ -686,11 +686,19 @@ function M.update_strip(c)
     elseif ev.kind == "f" then
       c.strip_focus = ev.focus == true
       probe("TM_CHAT strip focus " .. (ev.focus and "on" or "off"))
-    elseif ev.kind == "o" then
-      -- The strip's people/settings control opens the existing panel, where mute and Visit alone live.
-      if Here.joined == true and not c.open then
-        M.set_open(c, true)
-        probe("TM_CHAT strip settings")
+    elseif ev.kind == "m" then
+      c.chat_muted = not c.chat_muted
+      save(c)
+      probe("TM_CHAT strip mute " .. (c.chat_muted and "on" or "off"))
+    elseif ev.kind == "a" then
+      Here.alone = not Here.alone
+      save(c)
+      probe("TM_CHAT strip alone " .. (Here.alone and "on" or "off"))
+    elseif ev.kind == "p" then
+      local pid = ev.pid
+      if pid and pid ~= "" then
+        c.muted[pid] = not c.muted[pid] or nil
+        probe("TM_CHAT strip person " .. pid .. (c.muted[pid] and " muted" or " unmuted"))
       end
     end
   end

@@ -3,7 +3,7 @@
 // the room's signs. esbuild bundles cozy.ts with its private canvas functions exported; Playwright runs it
 // on the dev server's origin (read-only: it only fetches /immutable assets), and sharp sizes the PNGs.
 // Run from the repo root, with the web dev server up: node apps/visitor-defold/tools/export-room.mjs
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -117,8 +117,14 @@ const manifest = JSON.parse((await import('node:fs')).readFileSync(join(repo, 'a
 const icon = await sharp(join(repo, 'apps/web/public/immutable', manifest.images['icon-home'].x2.src)).resize(122, 122).png().toBuffer()
 const disc = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><circle cx="72" cy="72" r="72" fill="#fff1d2"/></svg>')
 writeFileSync(join(app, 'assets/ui/icon-home.png'), await sharp(disc).composite([{ input: icon, left: 11, top: 11 }]).png().toBuffer())
+const atlasPath = join(app, 'main/room/room.atlas')
+// Keep hand-supplied art the exporter does not draw itself (the owner's broom, the window layers).
+const kept = existsSync(atlasPath)
+  ? [...readFileSync(atlasPath, 'utf8').matchAll(/image: "\/assets\/room\/([^"]+)\.png"/g)].map((m) => m[1])
+  : []
 const names = Object.keys(images).sort()
-writeFileSync(join(app, 'main/room/room.atlas'), names.map((n) => `images {\n  image: "/assets/room/${n}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
+for (const name of kept) if (!images[name]) names.push(name)
+writeFileSync(atlasPath, names.map((n) => `images {\n  image: "/assets/room/${n}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
 // The theme's numbers (packages/core/src/rooms/themes.ts) and each picture's aspect, for lua/room.lua.
 const lua = (v) => Array.isArray(v) ? `{ ${v.map(lua).join(', ')} }`
   : v && typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `[${JSON.stringify(k)}] = ${lua(x)}`).join(', ')} }`

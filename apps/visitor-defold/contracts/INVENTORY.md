@@ -106,6 +106,7 @@ Also on `GET /api/bootstrap` (still `v: 1`, fields only added):
 | `DELETE /api/pond/photos/[id]` | member + origin; 60/min | uuid | `{ ok: true }` | `404 not_found` | repeat is 404; safe |
 | `POST /api/pond/bait` | member + origin + JSON; 20/min | bait id | wallet / bait counts | `400 unknown_bait`, `402 insufficient` | unverified (core `buyPondBait` adds to a count, so likely not protected) |
 | `POST /api/pond/bait-chain` | member + origin + JSON; 30/min | `catchId` | chain bait | `400 not_chainable`, ... | unverified |
+| `POST /api/pond/trade` | member + origin + JSON; 20/min | `junk` (`boot`, `tin-can`, `old-tire`) | `{ stamps, balance, junk, item, state }`; boot pays 8 stamps, tin-can 5, old-tire grants `prop:tire-swing` or pays 15 if already owned | `400 unknown_junk`, `409 no_junk` | **refused**: the junk row is removed in the same transaction, so a retry is `409 no_junk`; safe |
 | `POST /api/pond/exchange` | member + origin + JSON; 20/min | pearls, `tz` | wallet | `400 invalid`, `402 insufficient` | unverified (daily stamp limit server-side) |
 | `GET /api/pond/bounties` | cookie; 120/min | - | bounties | 401 | read |
 | `POST /api/pond/bounties/claim` | member + origin + JSON; 30/min | `id` | claim result | `400 invalid`, ... | unverified |
@@ -269,7 +270,8 @@ Member routes, X-TM-Member header: GET /api/pond/state; POST /api/pond/bait `{ba
 insufficient, 400 unknown_bait); POST /api/pond/cast `{bait, wager?:{tier,stake}, chain?:true}` ->
 `{ticket, shadow, nibbles, fight, treasure, wager, state}`; POST /api/pond/reel `{ticket, landed}`; POST
 /api/pond/bait-chain `{catchId}` -> `{state}`; POST /api/pond/scoop -> `{catch, treasure, wagerWon,
-chainPaid, trophyCollected, state}`. Guests make no pond calls (local rolls only).
+chainPaid, trophyCollected, state}`; POST /api/pond/trade `{junk}` -> `{stamps, balance, junk, item, state}`
+(400 unknown_junk, 409 no_junk). Guests make no pond calls (local rolls only).
 
 ### Hall arranger from the game (rooms part 2)
 

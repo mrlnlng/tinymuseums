@@ -25,6 +25,8 @@ const expected: Record<string, number> = {
   'costume:cardigan-forest-green': 80,
   'costume:cardigan-navy-blue': 80,
   'costume:cardigan-butter-yellow': 80,
+  'costume:sweater-carrot': 80,
+  'costume:sweater-bear': 80,
   'costume:shirt-yellow': 80,
   'costume:scarf-purple': 60,
   'costume:kiki': 120,
@@ -71,6 +73,10 @@ const expected: Record<string, number> = {
   'prop:gallery-runner': 40,
   'prop:moonwake-rug': 50,
   'prop:lily-stitch-rug': 30,
+  'prop:lily-pond-rug': 30,
+  'prop:lily-patch-rug': 30,
+  'prop:lily-pad-rug': 30,
+  'prop:apple-rug': 30,
   'prop:studio-stripe-carpet': 45,
   'prop:faded-floral-carpet': 55,
   'prop:plant': 55,
@@ -82,6 +88,7 @@ const expected: Record<string, number> = {
   'prop:opening-night-invite': 15,
   'prop:paint-stained-palette': 25,
   'prop:storeroom-letter': 15,
+  'prop:tire-swing': 0,
   'prop:fish-minnow': 0,
   'prop:fish-perch': 0,
   'prop:fish-carp': 0,
@@ -186,9 +193,10 @@ test('every cozy finish has a finish catalog item', () => {
   }
 })
 
-test('pond keepsakes are earned at the pond and cannot be bought', () => {
-  for (const itemId of ['keepsake:mp3-player', 'keepsake:camera']) {
+test('pond keepsakes and the tire swing are earned at the pond and cannot be bought', () => {
+  for (const itemId of ['keepsake:mp3-player', 'keepsake:camera', 'prop:tire-swing']) {
     assert.equal(ITEMS[itemId].earnedBy, 'pond')
+    assert.equal(ITEMS[itemId].price, 0)
     assert.equal(isBuyable(itemId), false)
   }
 })
@@ -202,8 +210,8 @@ test('fish are collectible props that cannot be bought', () => {
     assert.equal(item.earnedBy, 'pond')
     assert.equal(isBuyable(itemId), false)
   }
-  for (const itemId of Object.keys(ITEMS)) {
-    if (!itemId.startsWith('prop:fish-') && !itemId.startsWith('keepsake:')) assert.equal(isBuyable(itemId), true)
+  for (const [itemId, item] of Object.entries(ITEMS)) {
+    if (item.earnedBy === undefined) assert.equal(isBuyable(itemId), true, itemId)
   }
 })
 

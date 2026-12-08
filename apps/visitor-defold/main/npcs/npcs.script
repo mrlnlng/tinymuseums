@@ -134,7 +134,10 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   local floor = (d.floor_y or FLOOR_Y) + (d.lift or 0)
   -- A guide is an HTML button over the canvas on the web: above the scene, below NPCs and the visitor.
   local z = d.guide and Layers.GUIDE or (self.z_layers or Z)
-  local z_body, z_shadow = z.body, z.shadow
+  -- A room with depth (the pond) sorts an NPC by its ground depth against the visitor's, as the web's
+  -- NPC layer does (playerD): one nearer the front draws over the visitor, one further back under them.
+  -- Flat rooms have no front and keep the visitor above every NPC.
+  local z_body, z_shadow = d.front and Layers.PLAYER + 0.02 or z.body, d.front and Layers.PLAYER + 0.01 or z.shadow
   local body_y = floor + (Cast.FRAME.height / 2 - (Cast.FRAME.height - Cast.FRAME.anchorY)) * WPP * scale
   go.set_position(vmath.vector3(d.x + d.facing * anchor_dx, body_y, z_body), v.body.id)
   -- The face's clickable box in CSS px, for the room's press handler (lua/npc_hit.lua).
@@ -176,7 +179,7 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   local bx = d.x + d.facing * (cel_w * 0.3 + bw / 2)
   local margin = 8 / ppu + bw / 2
   bx = vw < 2 * margin and cam_x or math.min(cam_x + vw / 2 - margin, math.max(cam_x - vw / 2 + margin, bx))
-  go.set_position(vmath.vector3(bx, floor + cel_h * 0.72, z.badge), v.badge.id)
+  go.set_position(vmath.vector3(bx, floor + cel_h * 0.72, d.front and Layers.PLAYER + 0.03 or z.badge), v.badge.id)
   show(v.badge, true)
   local _ = bh
 end

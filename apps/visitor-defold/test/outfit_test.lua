@@ -62,7 +62,7 @@ test("outfit: version two outfits move a worn cardigan onto the top layer over n
 end)
 
 test("outfit: a shirt is a top layer like a cardigan, a scarf is not", function()
-  ok(O.is_top("shirt-yellow")); ok(O.is_top("cardigan-red"))
+  ok(O.is_top("shirt-yellow")); ok(O.is_top("cardigan-red")); ok(O.is_top("sweater-carrot")); ok(O.is_top("sweater-bear"))
   ok(not O.is_top("scarf-purple")); ok(not O.is_top("bow-purple")); ok(not O.is_top(nil))
 end)
 

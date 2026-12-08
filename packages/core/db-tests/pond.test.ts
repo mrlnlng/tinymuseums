@@ -14,15 +14,24 @@ import {
   getPondDex,
   getPondFeed,
   getPondLeaderboard,
+  getPondState,
   isoWeek,
   issuePondTicket,
   pondBountiesFor,
   reelPond,
   scoopPond,
+  tradePondJunk,
+  POND_TIRE_SWING_ITEM,
   type PondCastResult,
 } from '../src/index.ts'
 import { buyPondBait } from '../src/domain/pond.ts'
-import { POND_BAIT_COST, POND_SPECIAL_STAMPS, pondSpecialFor } from '../src/economy/pond.ts'
+import {
+  POND_BAIT_COST,
+  POND_SPECIAL_STAMPS,
+  pondRoll,
+  pondSpecialFor,
+  pondTreasureLoot,
+} from '../src/economy/pond.ts'
 import { signUp } from '../src/domain/members.ts'
 import { nameFromSeed } from '../src/presence/names.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
@@ -571,4 +580,100 @@ test('a photo upload retried with the same Idempotency-Key saves one photo; othe
   const keyless = await addPondPhoto(id, jpeg)
   assert.ok(other.ok && !other.repeated && keyless.ok && !keyless.repeated)
   assert.equal((await listPondPhotos(id)).length, 3)
+})
+
+test('a landed junk treasure is kept in the bucket and appears in pond state', async () => {
+  const id = await member()
+  let nonce = ''
+  let expectedJunk: string | null = null
+  for (let attempt = 0; attempt < 500 && expectedJunk === null; attempt++) {
+    const candidate = `junk-${randomId()}-${attempt}`
+    const loot = pondTreasureLoot(
+      pondRoll(SECRET, 'loot', candidate),
+      pondRoll(SECRET, 'loot-detail', candidate),
+    )
+    if (loot.kind === 'junk') {
+      nonce = candidate
+      expectedJunk = loot.junk
+    }
+  }
+  assert.ok(expectedJunk, 'no junk roll found')
+
+  const at = new Date()
+  const ticket = issuePondTicket(SECRET, id, at.getTime(), 'worm', {
+    nonce,
+    species: 'puffer',
+    treasure: true,
+  })
+  const reel = await reelPond(
+    id,
+    { ticket, landed: true, perfectCast: false, perfectHook: false, treasureGrabbed: true },
+    SECRET,
+    reelTime(at),
+  )
+  assert.ok('catch' in reel, JSON.stringify(reel))
+  const treasure = reel.treasure
+  assert.ok(treasure && treasure.kind === 'junk')
+  assert.equal(treasure.junk, expectedJunk)
+  assert.deepEqual(reel.state.junk, { [expectedJunk]: 1 })
+  assert.deepEqual((await getPondState(id)).junk, { [expectedJunk]: 1 })
+})
+
+test('Wade prices junk in stamps and turns the first old tire into a tire swing', async () => {
+  const id = await member()
+  await query(
+    `insert into pond_junk (member_id, junk_id, count)
+     values ($1, 'boot', 2), ($1, 'tin-can', 1), ($1, 'old-tire', 1)`,
+    [id],
+  )
+  assert.deepEqual((await getPondState(id)).junk, { boot: 2, 'tin-can': 1, 'old-tire': 1 })
+
+  const boots = await tradePondJunk(id, 'boot')
+  assert.ok('stamps' in boots)
+  assert.equal(boots.stamps, 8)
+  assert.equal(boots.balance, 8)
+  assert.equal(boots.item, null)
+  assert.deepEqual(boots.junk, { boot: 1, 'tin-can': 1, 'old-tire': 1 })
+
+  const tin = await tradePondJunk(id, 'tin-can')
+  assert.ok('stamps' in tin)
+  assert.equal(tin.stamps, 13)
+  assert.deepEqual(tin.junk, { boot: 1, 'old-tire': 1 })
+
+  const tire = await tradePondJunk(id, 'old-tire')
+  assert.ok('stamps' in tire)
+  assert.equal(tire.stamps, 13)
+  assert.equal(tire.item, POND_TIRE_SWING_ITEM)
+  assert.deepEqual(tire.junk, { boot: 1 })
+  const owned = await queryOne<{ price: number }>(
+    `select price from wallet_items where member_id = $1 and item_id = $2`,
+    [id, POND_TIRE_SWING_ITEM],
+  )
+  assert.equal(owned?.price, 0)
+
+  // A second old tire is paid for in stamps, not handed over as a second swing.
+  await query(`insert into pond_junk (member_id, junk_id, count) values ($1, 'old-tire', 1)`, [id])
+  const spare = await tradePondJunk(id, 'old-tire')
+  assert.ok('stamps' in spare)
+  assert.equal(spare.stamps, 28)
+  assert.equal(spare.item, null)
+
+  const lastBoot = await tradePondJunk(id, 'boot')
+  assert.ok('stamps' in lastBoot)
+  assert.equal(lastBoot.stamps, 36)
+  assert.deepEqual(lastBoot.junk, {})
+  assert.deepEqual(await tradePondJunk(id, 'boot'), { error: 'no_junk' })
+  assert.deepEqual(await tradePondJunk(id, 'pearl'), { error: 'unknown_junk' })
+  assert.deepEqual((await getPondState(id)).junk, {})
+
+  // One claim per trade: the repeat 409 above did not add another.
+  const claims = await query<{ amount: number }>(
+    `select amount from coin_claims where member_id = $1 and source = 'pondJunk'`,
+    [id],
+  )
+  assert.deepEqual(
+    claims.map((row) => row.amount).sort((a, b) => a - b),
+    [5, 8, 8, 15],
+  )
+  assert.equal((await getPondState(id)).stamps, 36)
 })

@@ -1,14 +1,19 @@
+import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { isCatalogItem } from '../economy/catalog.ts'
 import {
   POND_BAIT_COST,
   POND_CHAIN_MAX,
+  POND_JUNK_STAMPS,
   POND_NET_COST,
+  POND_TIRE_SWING_ITEM,
   POND_SCOOP_GAP_MS,
+  POND_TIRE_STAMPS,
   POND_WAGER_DAILY_CAP,
   POND_WAGER_MAX,
   POND_WAGER_MIN,
   isPondBait,
+  isPondJunk,
   isPondTier,
   isoWeek,
   issuePondTicket,
@@ -33,6 +38,7 @@ import {
   pondKeepsakeItem,
   pondKeepsakeFor,
   type PondKeepsake,
+  type PondJunkId,
   pondSpecialFor,
   POND_SPECIAL_STAMPS,
   pondVariantFor,
@@ -69,6 +75,8 @@ export interface PondStateView {
   /** The member's museum stamp balance, the same wallet the rest of the app uses. */
   stamps: number
   bait: Record<string, number>
+  /** Junk the member is holding for Wade, by junk id; ids with no count are left out. */
+  junk: Record<string, number>
   streak: number
   chain: { level: number; pot: number }
   lucky: number
@@ -102,13 +110,14 @@ function utcDay(now: Date): string {
   return now.toISOString().slice(0, 10)
 }
 
-type PondEarnSource = 'pondCatch' | 'pondTreasure' | 'pondBounty' | 'pondSpecial'
+type PondEarnSource = 'pondCatch' | 'pondTreasure' | 'pondBounty' | 'pondSpecial' | 'pondJunk'
 
 const POND_SOURCE_CAP: Record<PondEarnSource, number> = {
   pondCatch: SOURCES.pondCatch.cap,
   pondTreasure: SOURCES.pondTreasure.cap,
   pondBounty: SOURCES.pondBounty.cap,
   pondSpecial: SOURCES.pondSpecial.cap,
+  pondJunk: SOURCES.pondJunk.cap,
 }
 
 async function walletBalance(client: PoolClient, memberId: string): Promise<number> {
@@ -252,6 +261,15 @@ export async function baitOf(client: PoolClient, memberId: string): Promise<Reco
   return Object.fromEntries(rows.map((row) => [row.bait_id, row.count]))
 }
 
+/** The junk a member is holding, by id; empty rows are never stored. */
+export async function junkOf(client: PoolClient, memberId: string): Promise<Record<string, number>> {
+  const { rows } = await client.query<{ junk_id: string; count: number }>(
+    `select junk_id, count from pond_junk where member_id = $1 order by junk_id`,
+    [memberId],
+  )
+  return Object.fromEntries(rows.map((row) => [row.junk_id, row.count]))
+}
+
 async function stateView(
   client: PoolClient,
   memberId: string,
@@ -265,6 +283,7 @@ async function stateView(
   return {
     stamps: await walletBalance(client, memberId),
     bait: await baitOf(client, memberId),
+    junk: await junkOf(client, memberId),
     streak: state.streak,
     chain: { level: state.chainLevel, pot: state.chainPot },
     lucky: state.lucky,
@@ -481,6 +500,14 @@ async function addBait(client: PoolClient, memberId: string, baitId: PondBaitId,
   )
 }
 
+async function addJunk(client: PoolClient, memberId: string, junkId: PondJunkId, count: number): Promise<void> {
+  await client.query(
+    `insert into pond_junk (member_id, junk_id, count) values ($1, $2, $3)
+     on conflict (member_id, junk_id) do update set count = pond_junk.count + excluded.count`,
+    [memberId, junkId, count],
+  )
+}
+
 interface LandedCatchInput {
   species: PondSpecies
   variant: PondVariant
@@ -662,6 +689,7 @@ export async function reelPond(
       if (treasure.kind === 'stamps') treasureStamps = treasure.stamps
       else if (treasure.kind === 'bait') await addBait(client, memberId, treasure.bait, treasure.count)
       else if (treasure.kind === 'charm') lucky = treasure.casts
+      else if (treasure.kind === 'junk') await addJunk(client, memberId, treasure.junk, 1)
     }
 
     const recorded = await recordLandedCatch(
@@ -952,6 +980,89 @@ export async function claimPondBounty(
     return {
       state: await stateView(client, memberId, state, now),
       bounties: await bountyViews(client, memberId, now),
+    }
+  })
+}
+
+export type PondJunkTradeError = 'unknown_junk' | 'no_junk'
+
+export type PondJunkTradeResult =
+  | {
+      /** The wallet balance after the trade, the same number as `state.stamps`. */
+      stamps: number
+      balance: number
+      junk: Record<string, number>
+      /** The item handed over, if this trade granted one. */
+      item: string | null
+      state: PondStateView
+    }
+  | { error: PondJunkTradeError }
+
+/**
+ * Wade's junk trade, priced by the server. One piece leaves the member's bucket, then either stamps
+ * are credited through the same ledger as pond catches, or an old tire becomes the tire swing. The
+ * claim key is fresh per trade; the junk row is removed in the same transaction, so a retry finds
+ * nothing (409) and cannot credit twice.
+ */
+export async function tradePondJunk(
+  memberId: string,
+  junkId: unknown,
+  now = new Date(),
+): Promise<PondJunkTradeResult> {
+  if (!isPondJunk(junkId)) return { error: 'unknown_junk' }
+
+  return transaction(async (client) => {
+    const state = await lockPondState(client, memberId)
+    await lockWalletBalance(client, memberId)
+
+    const held = await client.query<{ count: number }>(
+      `select count from pond_junk where member_id = $1 and junk_id = $2 for update`,
+      [memberId, junkId],
+    )
+    if ((held.rows[0]?.count ?? 0) <= 0) return { error: 'no_junk' as const }
+
+    if (held.rows[0].count === 1) {
+      await client.query(`delete from pond_junk where member_id = $1 and junk_id = $2`, [
+        memberId,
+        junkId,
+      ])
+    } else {
+      await client.query(
+        `update pond_junk set count = count - 1 where member_id = $1 and junk_id = $2`,
+        [memberId, junkId],
+      )
+    }
+
+    const day = utcDay(now)
+    const claimKey = `pond-junk:${randomUUID()}`
+    let item: string | null = null
+
+    if (junkId === 'old-tire') {
+      const owned = await client.query(
+        `select 1 from wallet_items where member_id = $1 and item_id = $2`,
+        [memberId, POND_TIRE_SWING_ITEM],
+      )
+      if (owned.rows.length === 0) {
+        await client.query(
+          `insert into wallet_items (member_id, item_id, price) values ($1, $2, 0)
+           on conflict do nothing`,
+          [memberId, POND_TIRE_SWING_ITEM],
+        )
+        item = POND_TIRE_SWING_ITEM
+      } else {
+        await creditPond(client, memberId, 'pondJunk', claimKey, day, POND_TIRE_STAMPS)
+      }
+    } else {
+      await creditPond(client, memberId, 'pondJunk', claimKey, day, POND_JUNK_STAMPS[junkId])
+    }
+
+    const view = await stateView(client, memberId, state, now)
+    return {
+      stamps: view.stamps,
+      balance: view.stamps,
+      junk: view.junk,
+      item,
+      state: view,
     }
   })
 }

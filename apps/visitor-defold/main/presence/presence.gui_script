@@ -321,17 +321,30 @@ function update(self, dt)
     if strip_active then
       if not self.strip_test then
         self.strip_test = true
-        self.strip_prev = { alone = Here.alone, muted = self.chat.chat_muted }
+        self.strip_prev = { alone = Here.alone, muted = self.chat.chat_muted, here = Here.here, people = Here.people }
       end
       Here.joined, Here.room = true, Here.room or "hall"
       Here.status = strip_cmd == "connecting" and "waiting" or "open"
-      Here.alone = strip_cmd == "alone"
-      self.chat.chat_muted = strip_cmd == "muted"
+      -- Only a mode change resets the settings, so the lab can toggle mute/alone and see them stick.
+      if strip_cmd ~= self.strip_cmd then
+        self.strip_cmd = strip_cmd
+        Here.alone = strip_cmd == "alone"
+        self.chat.chat_muted = strip_cmd == "muted"
+      end
+      -- Two other visitors for the settings' people rows (the settings mutes one by pid). Rewritten
+      -- every frame so the room's own presence update cannot clear the fake list before the strip draws.
+      if not self.strip_people then
+        self.strip_people = { { pid = "pid-ada", name = "Ada" }, { pid = "pid-bo", name = "Bo" } }
+        probe("TM_CHAT strip people " .. #self.strip_people)
+      end
+      Here.people = self.strip_people
+      Here.here = 3
       if strip_cmd ~= "connecting" then install_test_say(self) end
     elseif self.strip_test then
-      self.strip_test = nil
+      self.strip_test, self.strip_cmd, self.strip_people = nil, nil, nil
       if self.strip_prev then
         Here.alone, self.chat.chat_muted = self.strip_prev.alone, self.strip_prev.muted
+        Here.here, Here.people = self.strip_prev.here, self.strip_prev.people
         self.strip_prev = nil
       end
     end

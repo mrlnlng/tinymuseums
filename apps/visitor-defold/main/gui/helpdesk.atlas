@@ -1,0 +1,13 @@
+images {
+  image: "/assets/hall/helpdesk-stage.png"
+}
+images {
+  image: "/assets/landing/scene.png"
+}
+images {
+  image: "/assets/hall/help-center.png"
+}
+images {
+  image: "/assets/hall/help-cat-1.png"
+}
+extrude_borders: 2

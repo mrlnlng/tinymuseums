@@ -75,6 +75,12 @@ function M.signature(st)
   h = mix(h, st.notice or "")
   h = mix(h, st.here or 1)
   h = mix(h, st.ready and "1" or "0")
+  h = mix(h, st.chat_muted and "1" or "0")
+  h = mix(h, st.alone and "1" or "0")
+  h = mix(h, #(st.people or {}))
+  for _, p in ipairs(st.people or {}) do
+    h = mix(h, p.pid); h = mix(h, p.name or ""); h = mix(h, p.muted and "1" or "0")
+  end
   h = mix(h, st.ack or 0)
   h = mix(h, st.refused or 0)
   h = mix(h, st.note or "")
@@ -89,9 +95,17 @@ end
 function M.build(o)
   o = o or {}
   local state, notice = M.state(o)
+  local muted = o.muted or {}
+  local people = {}
+  for i, p in ipairs(o.people or {}) do
+    if type(p) == "table" and p.pid ~= nil then
+      people[i] = { pid = tostring(p.pid), name = tostring(p.name or ""), muted = muted[p.pid] == true }
+    end
+  end
   local st = {
     on = M.visible(o), room = o.room or "", state = state, notice = notice,
     ready = state == "ready", here = math.max(1, math.floor(tonumber(o.here) or 1)),
+    chat_muted = o.chat_muted == true, alone = o.alone == true, people = people,
     lines = M.lines(o.history, o.chat_muted, o.muted),
     ack = o.ack or 0, refused = o.refused or 0, note = o.note or "",
   }
@@ -105,10 +119,17 @@ function M.json(st)
     lines[i] = ('{"pid":%s,"name":%s,"text":%s,"colour":%d,"me":%s,"at":%d}'):format(
       jstr(l.pid), jstr(l.name), jstr(l.text), l.colour, l.me and "true" or "false", math.floor(l.at or 0))
   end
+  local people = {}
+  for i, p in ipairs(st.people or {}) do
+    people[i] = ('{"pid":%s,"name":%s,"muted":%s}'):format(
+      jstr(p.pid), jstr(p.name), p.muted and "true" or "false")
+  end
   return ('{"on":%s,"room":%s,"sig":%s,"state":%s,"ready":%s,"notice":%s,"here":%d,'
+    .. '"chat_muted":%s,"alone":%s,"people":[%s],'
     .. '"self":%d,"ack":%d,"refused":%d,"note":%s,"lines":[%s]}'):format(
     st.on and "true" or "false", jstr(st.room), jstr(st.sig), jstr(st.state), st.ready and "true" or "false",
-    jstr(st.notice), st.here or 1, M.SELF, st.ack or 0, st.refused or 0, jstr(st.note), table.concat(lines, ","))
+    jstr(st.notice), st.here or 1, st.chat_muted and "true" or "false", st.alone and "true" or "false",
+    table.concat(people, ","), M.SELF, st.ack or 0, st.refused or 0, jstr(st.note), table.concat(lines, ","))
 end
 
 -- The ONE html5.run of a frame: write the draw state, let the page repaint if the signature changed,
@@ -127,8 +148,10 @@ function M.unescape(s)
   return (tostring(s or ""):gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
 end
 
--- The page reply as { seq, shown, events = { { id, kind, text?, focus? }, ... } }; kinds are
--- s/e/c/f/o (send, expand, collapse, focus, open the settings panel).
+-- The page reply as { seq, shown, events = { { id, kind, text?, focus?, pid? }, ... } }. Kinds are
+-- s/e/c/f (send, expand, collapse, focus) and the settings controls: m (mute all), a (visit alone),
+-- p (mute/unmute one visitor, its pid in the argument). `o` is the old page's "open the panel" control,
+-- still parsed so an older page bundle cannot break the queue.
 function M.parse_reply(reply)
   local out = { seq = 0, shown = false, events = {} }
   if type(reply) ~= "string" then return out end
@@ -141,7 +164,8 @@ function M.parse_reply(reply)
     if id then
       local ev = { id = tonumber(id), kind = kind }
       if kind == "s" then ev.text = M.unescape(arg)
-      elseif kind == "f" then ev.focus = arg == "1" end
+      elseif kind == "f" then ev.focus = arg == "1"
+      elseif kind == "p" then ev.pid = M.unescape(arg) end
       out.events[#out.events + 1] = ev
     end
   end

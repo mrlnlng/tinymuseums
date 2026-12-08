@@ -1,4 +1,4 @@
--- lua/npc_talk.lua: every face has editable talk data, the staff is exactly the ten who work here,
+-- lua/npc_talk.lua: every face has editable talk data, the staff is exactly the eleven who work here,
 -- and each talk rotates through three lines.
 local Talk = require "lua.npc_talk"
 local Cast = require "lua.npc_cast"
@@ -20,15 +20,32 @@ test("npc talk: every CAST id has a kind and enough short lines", function()
   end
 end)
 
-test("npc talk: the staff ids are exactly the ten who work here", function()
+test("npc talk: the staff ids are exactly the eleven who work here", function()
   local staff = {}
   for id, t in pairs(Talk.TALK) do if t.kind == "staff" then staff[#staff + 1] = id end end
   table.sort(staff)
-  eq(table.concat(staff, ","), "bram,bun,button,kip,opal,percy,pip,sorrel,sprig,tuck")
+  eq(table.concat(staff, ","), "bram,bun,button,kip,moss,opal,percy,pip,sorrel,sprig,tuck")
   ok(Talk.staff("pip") and Talk.staff("bram") and Talk.staff("percy"))
   ok(Talk.staff("tuck") and Talk.staff("bun") and Talk.staff("sprig") and Talk.staff("button"))
-  ok(Talk.staff("kip") and Talk.staff("sorrel") and Talk.staff("opal"))
-  ok(not Talk.staff("moss"))
+  ok(Talk.staff("kip") and Talk.staff("sorrel") and Talk.staff("opal") and Talk.staff("moss"))
+end)
+
+test("npc talk: the new staff keep their names and the spec's idle lines", function()
+  eq(Cast.member("bram").name, "Gus"); eq(Cast.member("bram").role, "Head bellhop")
+  eq(Cast.member("bun").name, "Ned"); eq(Cast.member("bun").role, "Bellhop crew")
+  eq(Cast.member("button").name, "Juno"); eq(Cast.member("button").role, "Bellhop crew")
+  eq(Cast.member("moss").name, "Wade"); eq(Cast.member("moss").role, "Pond keeper")
+  local function has(id, line)
+    for _, text in ipairs(Talk.TALK[id].lines) do if text == line then return true end end
+    return false
+  end
+  ok(has("bram", "Welcome to Tiny Museum! Please, make yourself at home."))
+  ok(has("bram", "Five-star service, coming right up!"))
+  ok(has("bun", "I carried a whole button today. By myself. Small but mighty!"))
+  ok(has("button", "Tricky knot? Tiny screw? Leave it to Juno!"))
+  ok(has("moss", "Step right up! Today's special: a boot. Slightly used. Very rare."))
+  ok(has("moss", "Got fish? I've got stamps. Let's make a trade!"))
+  ok(has("percy", "Signed, sealed, and only slightly pecked."))
 end)
 
 test("npc talk: three lines per talk, rotating without repeats until every line is heard", function()
@@ -65,8 +82,8 @@ test("npc talk: the card and stub match the cast", function()
   eq(kind, "staff")
   eq(reason, nil)
   kind, reason = Talk.card("moss")
-  eq(kind, "visitor")
-  eq(reason, "here for the lily pond")
+  eq(kind, "staff")
+  eq(reason, nil)
   for _, c in ipairs(Cast.CAST) do
     local n = Talk.number(c.id)
     eq(#n, 4, c.id .. " stub number")

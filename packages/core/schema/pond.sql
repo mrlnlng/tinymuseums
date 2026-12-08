@@ -78,6 +78,14 @@ create table if not exists pond_special_claims (
   primary key (member_id, day)
 );
 
+-- Pond junk is kept per member until Wade trades for it: one row and a count per junk id.
+create table if not exists pond_junk (
+  member_id uuid not null references members(id) on delete cascade,
+  junk_id   text not null,
+  count     integer not null check (count > 0),
+  primary key (member_id, junk_id)
+);
+
 -- Gadgets come from landing the Basic and Fine sunken treasures; members who already had those catches get them too.
 insert into wallet_items (member_id, item_id, price)
 select distinct member_id, 'keepsake:mp3-player', 0 from pond_catches where species = 'puffer' and variant = 'normal'

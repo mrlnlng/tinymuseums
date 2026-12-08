@@ -134,7 +134,7 @@ test('ten pond pearls become one stamp: rewards floor with a minimum of one, pri
 })
 
 test('pond sources are server-internal and cannot be claimed by a client', () => {
-  for (const source of ['pondCatch', 'pondTreasure', 'pondBounty', 'pondSpecial']) {
+  for (const source of ['pondCatch', 'pondTreasure', 'pondBounty', 'pondSpecial', 'pondJunk']) {
     assert.equal(at({ source }), null, source)
     assert.equal(at({ source, amount: 10, claimKey: 'x', day: '2026-11-01' }), null, source)
   }

@@ -300,3 +300,114 @@ test("help guide: on a 390x844 phone the booth stands where the web's does", fun
     ok(L.scale >= Help.MIN_SCALE - 1e-9, ("%d: text keeps the web's minimum scale"):format(h))
   end
 end)
+
+test("help desk: page one is the owner's welcome, then the help guide's own tips", function()
+  local Help = require "lua.help_guide"
+  local p = Help.pages(true)
+  eq(#p, 3)
+  eq(p[1].paragraphs[1], "Hi! Welcome to Tiny Museum! I'm Peanut, the visitor guide.")
+  eq(p[1].paragraphs[2]:sub(1, 30), "Tiny museum is a place full of")
+  eq(p[1].paragraphs[3]:sub(1, 20), "Go ahead and visit t")
+  eq(p[2].paragraphs[1], Help.TOUCH_STEPS[1])
+  eq(p[2].paragraphs[2], Help.TOUCH_STEPS[2])
+  eq(p[3].paragraphs[1], Help.TOUCH_STEPS[3])
+  eq(p[3].report, true)
+  local q = Help.pages(false)
+  eq(q[2].paragraphs[1], Help.POINTER_STEPS[1])
+  eq(q[2].paragraphs[2], Help.POINTER_STEPS[2])
+end)
+
+test("help desk: the page streams at 30-40 characters a second, with a sentence pause", function()
+  local Help = require "lua.help_guide"
+  eq(Help.pause("."), Help.SENTENCE_PAUSE)
+  eq(Help.pause("!"), Help.SENTENCE_PAUSE)
+  eq(Help.pause(","), Help.CLAUSE_PAUSE)
+  eq(Help.pause("a"), 0)
+  eq(Help.visible("Hé😀", 2), "Hé")
+  eq(Help.visible("Hé😀", 0), "")
+  local p = Help.pages(true)[1]
+  local text = Help.page_text(p)
+  local d = Help.duration(p.paragraphs)
+  ok(d > #text / 40 and d < #text / 30, ("%d chars in %.2f s"):format(#text, d))
+  local counts, done = Help.reveal(p.paragraphs, 0)
+  eq(counts[1], 0); eq(counts[2], 0); eq(counts[3], 0); eq(done, false)
+  counts, done = Help.reveal(p.paragraphs, 1 / Help.SPEED + 1e-6)
+  eq(counts[1], 1); eq(done, false)
+  counts, done = Help.reveal(p.paragraphs, d)
+  eq(counts[1], #Help.chars(p.paragraphs[1]))
+  eq(counts[2], #Help.chars(p.paragraphs[2]))
+  eq(counts[3], #Help.chars(p.paragraphs[3]))
+  eq(done, true)
+  -- A tap while it streams asks for the whole page, and reduced motion asks for it at once.
+  counts, done = Help.reveal(p.paragraphs, d)
+  eq(done, true)
+  counts, done = Help.reveal(p.paragraphs, 0, { instant = true })
+  eq(counts[1], #Help.chars(p.paragraphs[1])); eq(done, true)
+end)
+
+test("help desk: the 1366x768 mock's card, panel, copy and pills", function()
+  local Help = require "lua.help_guide"
+  local L = Help.card_layout(1366, 768, Help.pages(false)[1], function() return 3 end)
+  eq(L.mode, "landscape")
+  box(L.card, 68.3, 122.88, 1229.4, 552.96)
+  box(L.panel, 80.3, 134.88, 411.85, 528.96)
+  ok(math.abs(L.text.x - 538.15) < 0.6)
+  ok(math.abs(L.text.w - 698.4) < 1)
+  ok(L.panel.x + L.panel.w < L.text.x)
+  -- EXIT sits at the card's top-right and NEXT at its bottom-right, as the mock shows.
+  ok(L.exit.x + L.exit.w <= L.card.x + L.card.w - 13)
+  ok(math.abs(L.exit.y - 142.88) < 0.6)
+  ok(math.abs(L.next.y + L.next.h - (L.card.y + L.card.h - 28)) < 0.6)
+  eq(L.exit.label, "EXIT CHAT"); eq(L.next.label, "NEXT >")
+  -- The booth keeps its 811:1039 aspect, the guide sits inside its transparent window, the pink label
+  -- under it, all inside the darker panel.
+  ok(math.abs(L.booth.w / L.booth.h - 811 / 1039) < 1e-9)
+  ok(L.booth.x >= L.panel.x and L.booth.x + L.booth.w <= L.panel.x + L.panel.w)
+  ok(L.guide.x >= L.booth.x and L.guide.x + L.guide.w <= L.booth.x + L.booth.w)
+  ok(L.label.y > L.booth.y + L.booth.h * 0.95)
+  ok(L.label.x + L.label.w <= L.panel.x + L.panel.w + 1e-6)
+  eq(L.label.text, Help.PEANUT)
+  -- The page's three paragraphs are measured once and stacked inside the copy column.
+  eq(#L.paragraphs, 3)
+  for i, b in ipairs(L.paragraphs) do
+    ok(b.x == L.text.x and b.w == L.text.w)
+    if i > 1 then ok(b.y >= L.paragraphs[i - 1].y + L.paragraphs[i - 1].h + L.paragraph_gap - 1e-6) end
+  end
+  local last = L.paragraphs[#L.paragraphs]
+  ok(last.y + last.h <= L.text.y + L.text.h + 1e-6)
+end)
+
+test("help desk: sideways 844x390 and portrait 390x844, stacked on portrait", function()
+  local Help = require "lua.help_guide"
+  local page = Help.pages(true)[1]
+  local S = Help.card_layout(844, 390, page, function() return 3 end)
+  eq(S.mode, "landscape")
+  ok(S.card.x > 8 and S.card.y > 8)
+  ok(S.card.w > 800 and S.card.h > 350 and S.card.h < 380)
+  ok(S.panel.x < S.text.x and S.panel.y == S.card.y + 8)
+  ok(S.exit.h <= 30 and S.exit.w <= 100 and S.next.h <= 32)
+  ok(S.text.x + S.text.w < S.card.x + S.card.w)
+  ok(S.paragraphs[#S.paragraphs].y + S.paragraphs[#S.paragraphs].h <= S.text.y + S.text.h + 1e-6)
+  local P = Help.card_layout(390, 844, page, function() return 3 end)
+  eq(P.mode, "portrait")
+  ok(P.card.x > 8 and P.card.w > 350 and P.card.h > 780)
+  -- The booth panel is above the copy, not beside it.
+  ok(P.panel.y + P.panel.h < P.text.y)
+  ok(P.panel.w > P.card.w - 25)
+  ok(P.exit.y < P.panel.y and P.next.y > P.panel.y + P.panel.h)
+  ok(P.label.y + P.label.h <= P.panel.y + P.panel.h)
+  ok(P.paragraphs[#P.paragraphs].y + P.paragraphs[#P.paragraphs].h <= P.text.y + P.text.h + 1e-6)
+  -- A tall phone's copy column is narrower than a desktop's but still a readable card.
+  ok(P.text.w > 290 and P.text.w < 340)
+  ok(P.font_px >= 14 and P.font_px <= 20)
+end)
+
+test("help desk: the portrait turn card yields while the desk is open", function()
+  local FirstVisit = require "lua.first_visit"
+  FirstVisit.suppress = false
+  eq(FirstVisit.upright(390, 844, true), true)
+  FirstVisit.suppress = true
+  eq(FirstVisit.upright(390, 844, true), false)
+  FirstVisit.suppress = false
+  eq(FirstVisit.upright(390, 844, true), true)
+end)

@@ -27,4 +27,28 @@ embedded_instances {
   id: "bow_purple"
   data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"bow_purple\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
 }
+embedded_instances {
+  id: "sweater_carrot_body"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"sweater_carrot_body\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "sweater_carrot_sleeve_L"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"sweater_carrot_sleeve_L\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "sweater_carrot_sleeve_R"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"sweater_carrot_sleeve_R\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "sweater_bear_body"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"sweater_bear_body\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "sweater_bear_sleeve_L"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"sweater_bear_sleeve_L\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "sweater_bear_sleeve_R"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"sweater_bear_sleeve_R\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
 scale_along_z: 0

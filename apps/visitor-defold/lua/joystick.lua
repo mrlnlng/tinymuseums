@@ -1,9 +1,11 @@
--- The page's virtual joystick, for the rooms a sideways phone can walk in (web/engine_template.html).
+-- The page's virtual joystick, for the rooms a touch device can walk in (web/engine_template.html).
 --
--- The joystick is a DOM control in the beige bar beside the canvas, so its touch never reaches the
--- engine (Defold only listens on the canvas). It publishes an analog horizontal value in
--- window.__tmJoystick; this module reads that value into lua/traversal.lua once a frame. No synthetic
--- key events: the same Traversal that reads KEY_LEFT/KEY_RIGHT takes the analog value.
+-- On a sideways phone the joystick is a DOM control in the beige bar beside the canvas; on a
+-- tablet/iPad/native shell (coarse pointer, short viewport side >= 600 CSS px) the same control is
+-- overlaid in the game's bottom-right. It is page DOM outside the canvas either way, so its touch
+-- never reaches the engine (Defold only listens on the canvas). It publishes an analog horizontal
+-- value in window.__tmJoystick; this module reads that value into lua/traversal.lua once a frame.
+-- No synthetic key events: the same Traversal that reads KEY_LEFT/KEY_RIGHT takes the analog value.
 --
 -- The page cannot know when the character may walk (an overlay opening, a room change, the fishing
 -- view), so each walkable room publishes window.__tmWalkable here, with a heartbeat: a room that stops

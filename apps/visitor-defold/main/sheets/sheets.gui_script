@@ -15,6 +15,8 @@ local Overlays = require "lua.overlays"
 local TextInput = require "lua.text_input"
 local Here = require "main.presence.here"
 local Cursor = require "lua.cursor"
+local Motion = require "lua.motion"
+local FirstVisit = require "lua.first_visit"
 
 local AUDIO, ACCOUNT, HUD = "bootstrap:/audio#audio", "bootstrap:/account#account", "bootstrap:/hud#hud"
 local ECONOMY = "bootstrap:/economy#economy"
@@ -24,10 +26,18 @@ local INK = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1)
 local INK_SOFT = vmath.vector4(154 / 255, 115 / 255, 97 / 255, 1)
 local SCRIPT = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local BAD = vmath.vector4(192 / 255, 83 / 255, 58 / 255, 1)
-local WALL = vmath.vector4(1, 241 / 255, 210 / 255, 1)
 local PLACEHOLDER = vmath.vector4(117 / 255, 117 / 255, 117 / 255, 1)
 local SCRIM = vmath.vector4(70 / 255, 45 / 255, 25 / 255, 0.35)
-local HELP_SCRIM = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.24)
+-- The help desk (helpdesk mock): the cream card and darker panel are the sheets' home-card tinted,
+-- the crimson pills are pill-pink tinted. No new art is drawn.
+local HELP_CREAM = vmath.vector4(246 / 255, 236 / 249, 219 / 237, 1)
+local HELP_PANEL = vmath.vector4(237 / 255, 219 / 249, 190 / 237, 1)
+local HELP_BROWN = vmath.vector4(109 / 255, 64 / 249, 46 / 237, 1)
+local HELP_TEXT = vmath.vector4(132 / 255, 13 / 255, 49 / 255, 1)
+local HELP_CRIMSON = vmath.vector4(181 / 255, 48 / 161, 79 / 189, 1)
+local HELP_LABEL_PINK = vmath.vector4(231 / 255, 1, 1, 1)
+local HELP_LABEL_TEXT = vmath.vector4(184 / 255, 51 / 255, 84 / 255, 1)
+local HELP_BUTTON_TEXT = vmath.vector4(253 / 255, 242 / 255, 223 / 255, 1)
 local SAVE = sys.get_save_file("TinyMuseums", "presence") -- main/presence/presence.script keeps the name seed
 local H = {
   PRESS = hash("press"), TEXT = hash("text"), MARKED = hash("marked_text"), BACKSPACE = hash("backspace"),
@@ -146,6 +156,16 @@ local function rect(self, r, anim, color)
   gui.set_pivot(n, gui.PIVOT_NW)
   gui.set_texture(n, "sheets")
   gui.play_flipbook(n, anim or "dot")
+  if color then gui.set_color(n, color) end
+  return n
+end
+
+-- A picture from another atlas (the help desk's theatre, booth and guide live in main/gui/helpdesk.atlas).
+local function picture(self, r, texture, anim, color)
+  local n = track(self, gui.new_box_node(vmath.vector3(r.x, -r.y, 0), vmath.vector3(r.w, r.h, 0)))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_texture(n, texture)
+  gui.play_flipbook(n, anim)
   if color then gui.set_color(n, color) end
   return n
 end
@@ -435,63 +455,140 @@ local function render_card(self)
   if html5 then place_page_fields(self) end
 end
 
+local function help_pages(self) return Help.pages(self.touch) end
+
+local function help_current(self)
+  local pages = help_pages(self)
+  local at = math.max(1, math.min(self.help_page or 1, #pages))
+  self.help_page = at
+  return pages[at], pages
+end
+
+-- The reduced-motion setting the rest of the game reads: the page's media query on html5, the native
+-- config on an installed build. Under reduced motion the page is shown complete at once.
+local function help_still()
+  local fallback = Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))
+  if html5 then
+    local ok, value = pcall(html5.run, Motion.WEB_QUERY)
+    if ok then return Motion.from_web(value, fallback) end
+  end
+  return fallback
+end
+
+-- Only the page's text nodes are rewritten while it streams: the card's boxes stay put.
+local function help_update_text(self)
+  local page = help_current(self)
+  local counts, done = Help.reveal(page.paragraphs, self.help_elapsed or 0, { instant = self.help_still == true })
+  for i, node in ipairs(self.help_text_nodes or {}) do
+    gui.set_text(node, Help.visible(page.paragraphs[i], counts[i] or 0))
+  end
+  if done and self.help_streaming then
+    self.help_streaming = false
+    probe(("TM_SHEET help complete page=%d/%d"):format(self.help_page, #help_pages(self)))
+  end
+  return done
+end
+
+local function help_complete(self)
+  local page = help_current(self)
+  self.help_elapsed = Help.duration(page.paragraphs)
+  self.help_streaming = false
+  for i, node in ipairs(self.help_text_nodes or {}) do gui.set_text(node, page.paragraphs[i]) end
+  probe(("TM_SHEET help complete page=%d/%d tap"):format(self.help_page, #help_pages(self)))
+end
+
+local function help_first_line(self, text, px, width)
+  local line = ""
+  for word in (text or ""):gmatch("%S+") do
+    local candidate = line == "" and word or line .. " " .. word
+    if line ~= "" and text_width(self, "body", candidate, px) > width then break end
+    line = candidate
+  end
+  return line
+end
+
+-- The help desk card: the existing theatre capture behind it, the help-center booth with the hall's
+-- help-cat portrait in its window, the cream panel and pills from the sheets' own shapes, and the
+-- page's copy. The mock's geometry is in lua/help_guide.lua (M.card_layout).
 local function render_help(self)
   local W, Hh = self.W, self.H
-  local raw = self.touch and Help.TOUCH_STEPS or Help.POINTER_STEPS
-  -- On a computer the web keeps the help booth in the stage's central column (globals.css: the
-  -- .help-guide padding-inline and --stage-col = 60 % of the stage's height), while the scrim dims
-  -- the whole stage. Phones have no such column (D2-4/H2-29).
-  local hw = W
-  if self.screen.mode == "phone_landscape" then
-    -- A sideways phone is only Hh tall: the web's 60 %-of-the-height column keeps the booth the same
-    -- share of the screen as on a computer. Using the full 844-932 px width made the booth 1.4x the
-    -- screen (the help sign alone filled a phone); a height-derived column is the computer's share.
-    hw = math.min(W, Help.landscape_width(Hh))
-  elseif not self.screen.phone and W > 460 then
-    hw = math.min(W, Hh * 0.6)
-  end
-  local xoff = (W - hw) / 2
-  local L = Help.layout(hw, Hh, raw, function(text, px, width)
-    local _, n = wrap_hyphens(self, text, px, width)
-    return n
-  end)
-  local b, k = L.booth, L.scale
-  -- Re-wrap at the chosen booth's own font and width; these are the lines the labels draw.
-  local lines = {}
-  for i, step in ipairs(raw) do lines[i] = wrap_hyphens(self, step, b.font, b.steps[i].w) end
-  -- The drop-in: the scrim fades in over 0.22 s, the booth springs down from 28 px above, fading in.
-  local t = self.help_t or Help.SPRING.duration
-  local p = Help.spring(t)
-  local dy = Help.SPRING.from_y * (1 - p) * k
-  local function at(r) return { x = xoff + L.x + r.x * k, y = L.y + dy + r.y * k, w = r.w * k, h = r.h * k } end
-  local scrim = rect(self, { x = 0, y = 0, w = W, h = Hh }, "dot", HELP_SCRIM)
-  gui.set_alpha(scrim, HELP_SCRIM.w * math.min(1, t / 0.22))
+  local page, pages = help_current(self)
+  local L = Help.card_layout(W, Hh, page, function(text, px, width)
+    return line_count(self, "body", text, px, width)
+  end, { safe_top = safe_top() })
+  local card = L.card
+  -- The landing's theatre curtain, cover-cropped: the wide capture on desktop/sideways, the tall one
+  -- on a portrait phone. Both already exist under assets/landing/.
+  local bg = L.mode == "portrait" and "scene" or "helpdesk-stage"
+  local bw, bh = bg == "scene" and 780 or 1557, bg == "scene" and 1688 or 876 -- helpdesk-stage: scene-wide with its props painted out
+  local k = math.max(W / bw, Hh / bh)
+  picture(self, { x = (W - bw * k) / 2, y = (Hh - bh * k) / 2, w = bw * k, h = bh * k }, "helpdesk", bg)
+  -- A brown card behind a cream one: the 3 px edge is the mock's outline.
+  sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
+  sliced(self, card, "home-card", 30, HELP_BROWN)
+  sliced(self, { x = card.x + 3, y = card.y + 3, w = card.w - 6, h = card.h - 6 }, "home-card", 30, HELP_CREAM)
   hit(self, { x = 0, y = 0, w = W, h = Hh }, "close")
-  local first = #self.nodes + 1
-  -- The panel's cream (--panel-fill) behind the middle band, from 13.9% to 88.1% of the booth's width.
-  rect(self, at({ x = 0.139 * b.w, y = b.middle.y, w = 0.742 * b.w, h = b.middle.h }), "dot", WALL)
-  rect(self, at({ x = 0.139 * b.w, y = b.awning.h * 0.74, w = 0.742 * b.w, h = b.awning.h * 0.26 }), "dot", WALL)
-  rect(self, at({ x = 0, y = 0, w = b.w, h = b.awning.h }), "help-awning")
-  rect(self, at({ x = 0, y = b.middle.y, w = b.w, h = b.middle.h }), "help-middle")
-  rect(self, at({ x = 0, y = b.counter.y, w = b.w, h = b.counter.h }), "help-counter")
-  for i, s in ipairs(b.steps) do
-    local r = at(s)
-    label(self, lines[i], "body", b.font * k, INK, r.x, r.y, gui.PIVOT_NW, r.w, 1.4 * b.font * k)
-    label(self, i .. ".", "ui", b.font * k, SCRIPT, xoff + L.x + (s.marker_x - 0.25 * b.font) * k, r.y + 0.7 * b.font * k, gui.PIVOT_E)
+  hit(self, card, "help_tap")
+  sliced(self, L.panel, "home-card", 30, HELP_PANEL)
+  -- The booth's window is transparent, so the guide is drawn first and the booth over it.
+  picture(self, L.guide, "helpdesk", "help-cat-1")
+  picture(self, L.booth, "helpdesk", "help-center")
+  sliced(self, L.label, "pill-pink", L.label.h / 2, HELP_LABEL_PINK)
+  -- The display face draws "·" and ">" blank, so those two come from the body face, inline.
+  local function mixed(text, px, color, cx, cy, tracking)
+    local parts = {}
+    local at = 1
+    while at <= #text do
+      local i, j = text:find("·", at, true)
+      local k = text:find(">", at, true)
+      if k and (not i or k < i) then i, j = k, k end
+      if not i then parts[#parts + 1] = { text:sub(at), "ui" }; break end
+      if i > at then parts[#parts + 1] = { text:sub(at, i - 1), "ui" } end
+      parts[#parts + 1] = { text:sub(i, j), "body" }
+      at = j + 1
+    end
+    local total = 0
+    for _, p in ipairs(parts) do p.w = text_width(self, p[2], p[1], px, tracking); total = total + p.w end
+    local x = cx - total / 2
+    for _, p in ipairs(parts) do
+      gui.set_tracking(label(self, p[1], p[2], px, color, x, cy, gui.PIVOT_W), tracking)
+      x = x + p.w
+    end
   end
-  local rr = at(b.report)
-  local rw = text_width(self, "body", Help.REPORT, b.report_font * k)
-  label(self, Help.REPORT, "body", b.report_font * k, SCRIPT, rr.x + rr.w / 2, rr.y + rr.h / 2)
-  rect(self, { x = rr.x + (rr.w - rw) / 2, y = rr.y + rr.h / 2 + 0.5 * b.report_font * k + 3, w = rw, h = 1 }, "dot", SCRIPT)
-  hit(self, { x = rr.x + (rr.w - rw) / 2 - 6, y = rr.y - 6, w = rw + 12, h = rr.h + 12 }, "report")
-  for i = first, #self.nodes do gui.set_alpha(self.nodes[i], gui.get_alpha(self.nodes[i]) * math.min(1, p)) end
-  if p == 1 then
-    local counts = {}
-    for i, s in ipairs(b.steps) do counts[i] = s.lines end
-    probe(("TM_SHEET help scale=%.2f booth=%.1f,%.1f,%.1f,%.1f lines=%s"):format(k, xoff + L.x, L.y, b.w * k, b.h * k, table.concat(counts, ",")))
-    -- H2-29: the first tip's first rendered line, so the lab can compare it with the browser's line.
-    probe("TM_SHEET help first " .. lines[1]:match("^[^\n]*"))
+  mixed(L.label.text, L.label_font, HELP_LABEL_TEXT, L.label.x + L.label.w / 2, L.label.y + L.label.h / 2, 0.06)
+  local function pill(r, text, font, action)
+    sliced(self, r, "pill-pink", r.h / 2, HELP_CRIMSON)
+    mixed(text, font, HELP_BUTTON_TEXT, r.x + r.w / 2, r.y + r.h / 2, 0.08)
+    hit(self, r, action)
   end
+  pill(L.exit, L.exit.label, L.button_font, "close")
+  pill(L.next, L.next.label, L.button_font, "help_next")
+  probe(("TM_SHEET help buttons exit=%.1f,%.1f,%.1f,%.1f next=%.1f,%.1f,%.1f,%.1f"):format(
+    L.exit.x, L.exit.y, L.exit.w, L.exit.h, L.next.x, L.next.y, L.next.w, L.next.h))
+  if L.report then
+    local r = L.report
+    label(self, r.text, "body", r.font, HELP_TEXT, r.x, r.y, gui.PIVOT_NW)
+    local tw = text_width(self, "body", r.text, r.font)
+    rect(self, { x = r.x, y = r.y + r.h + 1, w = tw, h = 1 }, "dot", HELP_TEXT)
+    hit(self, { x = r.x - 6, y = r.y - 6, w = tw + 12, h = r.h + 12 }, "report")
+  end
+  -- The boxes are already the full page's, so a growing paragraph never moves the one below it.
+  self.help_text_nodes = {}
+  local counts = Help.reveal(page.paragraphs, self.help_elapsed or 0, { instant = self.help_still == true })
+  for i, box in ipairs(L.paragraphs) do
+    local n = label(self, Help.visible(box.text, counts[i] or 0), "body", L.font_px, HELP_TEXT, box.x, box.y,
+      gui.PIVOT_NW, box.w, L.line_px)
+    gui.set_line_break(n, true)
+    self.help_text_nodes[i] = n
+  end
+  local lines = {}
+  for i, box in ipairs(L.paragraphs) do lines[i] = box.lines end
+  probe(("TM_SHEET help page=%d/%d %s card=%.1f,%.1f,%.1f,%.1f text=%.1f,%.1f,%.1f,%.1f lines=%s"):format(
+    self.help_page, #pages, L.mode, card.x, card.y, card.w, card.h, L.text.x, L.text.y, L.text.w, L.text.h,
+    table.concat(lines, ",")))
+  -- H2-29 kept: the first rendered line of the first paragraph, for the old compare lab.
+  probe("TM_SHEET help first " .. help_first_line(self, page.paragraphs[1] or "", L.font_px, L.text.w))
+  if self.help_still then probe(("TM_SHEET help still page=%d/%d"):format(self.help_page, #pages)) end
 end
 
 -- HomeSignIn.tsx /museum/home on a computer or /museum/home on a phone: the cream page with the
@@ -595,7 +692,7 @@ local focus, act -- defined below
 function focus_stops(self)
   local list = {}
   for i, h in ipairs(self.hits) do
-    if h.action then
+    if h.action and h.action ~= "help_tap" then
       list[#list + 1] = { id = ("%d-%s"):format(i, tostring(h.action)), kind = h.action == "focus" and "input" or "button",
         action = h.action, field = h.field, x = h.x, y = h.y, w = h.w, h = h.h, ring = RING }
     end
@@ -621,6 +718,7 @@ local function hover(self, action)
     if x >= h.x and x <= h.x + h.w and y >= h.y and y <= h.y + h.h then
       inside = true
       if h.action == "focus" then kind = "text"
+      elseif h.action == "help_tap" then kind = "default"
       elseif h.action then kind = "pointer"
       else kind = "default" end
       break
@@ -656,6 +754,8 @@ local function close(self, quiet)
   if not quiet then play("close") end
   if self.sheet == "account" then msg.post(ECONOMY, "unsubscribe") end
   if self.sheet == "home" then msg.post(HUD, "top", { on = false }) end
+  -- The portrait turn card may come back once the desk is closed.
+  if self.sheet == "help" then FirstVisit.suppress = false end
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus = nil, nil
   Cursor.release("sheets")
@@ -666,6 +766,25 @@ local function close(self, quiet)
   msg.post(HUD, "sheet", { on = false })
   msg.post(".", "release_input_focus")
   probe("TM_SHEET close")
+end
+
+-- NEXT: while a page streams it completes it; once complete it turns the page, and on the last page
+-- (whose pill says DONE) it closes the desk.
+local function help_next(self)
+  if self.help_streaming then
+    help_complete(self)
+    return
+  end
+  local pages = help_pages(self)
+  if (self.help_page or 1) < #pages then
+    self.help_page = (self.help_page or 1) + 1
+    self.help_elapsed = self.help_still and 1e9 or 0
+    self.help_streaming = not self.help_still
+    play("blip")
+    probe(("TM_SHEET help next page=%d/%d"):format(self.help_page, #pages))
+    return render(self)
+  end
+  return close(self, true)
 end
 
 local function net(self)
@@ -840,6 +959,7 @@ local function open(self, m)
   local sheet = m.sheet
   if self.sheet == sheet then return end
   if self.sheet == "home" and sheet ~= "home" then msg.post(HUD, "top", { on = false }) end
+  if self.sheet == "help" and sheet ~= "help" then FirstVisit.suppress = false end
   if self.sheet then clear(self) end
   if html5 then html5.run(TextInput.hide_group_js(GROUP)); html5.run(TextInput.escape_js(GROUP, false)) end
   self.sheet = sheet
@@ -855,7 +975,15 @@ local function open(self, m)
     msg.post(ECONOMY, "subscribe")
     load_member(self)
   elseif sheet == "help" then
-    self.help_t = 0
+    -- The desk's first page is the mock's welcome; a reduced-motion visitor sees it complete at once.
+    self.help_page = 1
+    self.help_still = help_still()
+    self.help_streaming = not self.help_still
+    self.help_elapsed = self.help_still and 1e9 or 0
+    self.help_text_nodes = {}
+    -- The portrait phone's "turn sideways" card is over every sheet. The owner asked for a portrait
+    -- help desk, so the desk suppresses it while open; close brings it back.
+    FirstVisit.suppress = true
   elseif sheet == "bug" then
     self.bug = Bug.new()
     self.focus = self.bug.fields.message
@@ -900,10 +1028,22 @@ local read_page_fields
 
 function update(self, dt)
   if self.net then self.net:update(dt) end
+  -- Test builds: ?help=1 opens the desk so a lab can shoot it without walking the hall to Peanut.
+  if not self.help_hook and Session.hooks and html5 then
+    self.help_hook_at = (self.help_hook_at or 0) + dt
+    if self.help_hook_at >= 0.4 then
+      self.help_hook = true
+      if html5.run("new URLSearchParams(location.search).get('help')||''") ~= "" then open(self, { sheet = "help" }) end
+    end
+  end
   if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" then read_page_fields(self) end
-  if self.sheet == "help" and self.help_t and self.help_t < Help.SPRING.duration then
-    self.help_t = self.help_t + dt
-    render(self)
+  if self.sheet == "help" then
+    local S = Screen.ui_live()
+    if S.css_w ~= self.W or S.css_h ~= self.H then render(self) end
+    if self.help_streaming then
+      self.help_elapsed = (self.help_elapsed or 0) + dt
+      help_update_text(self)
+    end
   elseif self.sheet then
     local S = Screen.ui_live()
     if S.css_w ~= self.W or S.css_h ~= self.H then render(self) end
@@ -953,6 +1093,11 @@ end
 
 function act(self, action)
   if action == "close" then return close(self) end
+  if action == "help_next" then return help_next(self) end
+  if action == "help_tap" then
+    if self.help_streaming then help_complete(self) end
+    return
+  end
   if action == "report" then
     close(self, true)
     return open(self, { sheet = "bug" })

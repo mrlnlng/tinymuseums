@@ -4,7 +4,7 @@
 return {
   pip = { kind = "staff", talk = "portrait-pip", talk_size = { 144, 120 }, bounds = { 60, 210 }, size = { 1024, 224 }, crop = { staff = { 63, 4, 144, 120 }, visitor = { 47, 0, 176, 176 }, guide = { 0, 0, 256, 224 } } },
   bram = { kind = "staff", talk = "portrait-bram", talk_size = { 144, 120 }, bounds = { 60, 210 }, size = { 1024, 224 }, crop = { staff = { 63, 4, 144, 120 }, visitor = { 47, 0, 176, 176 }, guide = { 0, 0, 256, 224 } } },
-  moss = { kind = "visitor", talk = "portrait-moss", talk_size = { 128, 128 }, bounds = { 49, 205 }, size = { 1024, 224 }, crop = { staff = { 55, 4, 144, 120 }, visitor = { 39, 0, 176, 176 }, guide = { 0, 0, 256, 224 } } },
+  moss = { kind = "staff", talk = "portrait-moss", talk_size = { 144, 120 }, bounds = { 44, 194 }, size = { 1024, 224 }, crop = { staff = { 47, 4, 144, 120 }, visitor = { 31, 0, 176, 176 }, guide = { 0, 0, 256, 224 } } },
   percy = { kind = "staff", talk = "portrait-percy", talk_size = { 144, 120 }, bounds = { 59, 194 }, size = { 1024, 224 }, crop = { staff = { 54, 4, 144, 120 }, visitor = { 38, 0, 176, 176 }, guide = { 0, 0, 256, 224 } } },
   tuck = { kind = "staff", talk = "portrait-tuck", talk_size = { 144, 120 }, bounds = { 60, 210 }, size = { 1024, 224 }, crop = { staff = { 63, 4, 144, 120 }, visitor = { 47, 0, 176, 176 }, guide = { 0, 0, 256, 224 } } },
   bun = { kind = "staff", talk = "portrait-bun", talk_size = { 144, 120 }, bounds = { 60, 210 }, size = { 1024, 224 }, crop = { staff = { 63, 4, 144, 120 }, visitor = { 47, 0, 176, 176 }, guide = { 0, 0, 256, 224 } } },

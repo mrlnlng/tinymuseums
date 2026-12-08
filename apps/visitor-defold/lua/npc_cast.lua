@@ -28,13 +28,13 @@ M.WORLD_PER_PX = 0.68 / 192
 -- stride: world units the painted feet cover in one six-cel walk loop, measured from the sheet.
 M.CAST = {
   { id = "pip", name = "Pip", role = "Stamp clerk", anchorX = 146, stride = 0.355 },
-  { id = "bram", name = "Bram", role = "Bellhop", anchorX = 146, stride = 0.355 },
-  { id = "moss", name = "Moss", role = "Pond sketcher", anchorX = 125, stride = 0.411 },
+  { id = "bram", name = "Gus", role = "Head bellhop", anchorX = 146, stride = 0.355 },
+  { id = "moss", name = "Wade", role = "Pond keeper", anchorX = 125, stride = 0.411 },
   { id = "percy", name = "Percy", role = "Post carrier", anchorX = 130, stride = 0.475 },
   { id = "tuck", name = "Tuck", role = "Night bellhop", anchorX = 146, stride = 0.355 },
-  { id = "bun", name = "Bun", role = "Luggage porter", anchorX = 146, stride = 0.355 },
+  { id = "bun", name = "Ned", role = "Bellhop crew", anchorX = 146, stride = 0.355 },
   { id = "sprig", name = "Sprig", role = "Coat check", anchorX = 146, stride = 0.355 },
-  { id = "button", name = "Button", role = "Lift attendant", anchorX = 146, stride = 0.355 },
+  { id = "button", name = "Juno", role = "Bellhop crew", anchorX = 146, stride = 0.355 },
   { id = "kip", name = "Kip", role = "Doorman", anchorX = 146, stride = 0.355 },
   { id = "sorrel", name = "Sorrel", role = "Parcel courier", anchorX = 130, stride = 0.475 },
   { id = "opal", name = "Opal", role = "Telegram dove", anchorX = 130, stride = 0.475 },

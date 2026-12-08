@@ -9,8 +9,8 @@
 //     guide card 249.60 x 218.40 (phone), 127.98 x 111.98 (desktop)
 //   so DRAW below is the phone maximum, floored, capped by the source crop (never upscale the bake). The
 //   staff crop is 144x120 in the sheet, so it stays 144x120 although the card draws it 163 px wide; the
-//   visitor bakes at 128 (95% of the drawn 134.42 px, never more). Ten staff plus one visitor fit the
-//   512x512 page.
+//   visitor bakes at 128 (95% of the drawn 134.42 px, never more). The eleven staff fit the 512x512
+//   page; a visitor card crop is still supported for a future visitor.
 //   profile premultiplies it at build time, as the old runtime image.load did;
 // - the emote badges (museum.css .npc-emote: Sniglet 15 px in a cream pill) rendered by Chromium at 3x,
 //   and the floor shadow (.hall-floor-shadow's radial gradient), into main/npcs/npcs.atlas (the atlas the
@@ -30,6 +30,12 @@ const app = join(dirname(fileURLToPath(import.meta.url)), '..')
 const repo = join(app, '../..')
 const sha = (buf) => createHash('sha256').update(buf).digest('hex')
 const IDS = ['pip', 'bram', 'moss', 'percy', 'tuck', 'bun', 'sprig', 'button', 'kip', 'sorrel', 'opal']
+// The owner's hand-drawn replacements: these two pieces are checked in as the source of truth (the
+// web exports are the older Moss art), so a re-bake keeps them and crops the face from the local idle
+// sheet. The table rows still name the web file for provenance; the output hash is the hand-drawn one.
+const HAND_DRAWN = {
+  moss: '601393e40ef234ce6a7e7366a8a0757a7a69e32f754145575cf62c20394242a5',
+}
 // Every job emote and meet (features/npcs/jobs.ts) and the greeting wave, as lua/npc_cast.lua emotes().
 const EMOTES = ['📮', '😊', '🧳', '🎩', '🧵', '✂️', '🔨', '🔧', '✏️', '🎨', '🖼️', '📏', '✉️', '📬', '📋', '✅', '🔦', '👋',
   '👉', '📜', '📚', '📦', '🙂', '✨']
@@ -60,7 +66,7 @@ function staffIds() {
   const m = /M\.STAFF = \{([^}]*)\}/.exec(talk)
   if (!m) throw new Error('lua/npc_talk.lua: M.STAFF not found')
   const ids = [...m[1].matchAll(/(\w+) = true/g)].map((x) => x[1]).sort()
-  if (ids.join(',') !== 'bram,bun,button,kip,opal,percy,pip,sorrel,sprig,tuck') throw new Error(`unexpected staff set: ${ids.join(',')}`)
+  if (ids.join(',') !== 'bram,bun,button,kip,moss,opal,percy,pip,sorrel,sprig,tuck') throw new Error(`unexpected staff set: ${ids.join(',')}`)
   return new Set(ids)
 }
 
@@ -279,7 +285,7 @@ for (const id of IDS) {
     const src = manifest.images[`npcs/${id}-${kind}`].x2.src
     const input = readFileSync(join(repo, 'apps/web/public/immutable', src))
     const out = join(app, `assets/pieces/npc-${id}-${kind}.png`)
-    await sharp(input).png({ compressionLevel: 9 }).toFile(out)
+    if (!HAND_DRAWN[id]) await sharp(input).png({ compressionLevel: 9 }).toFile(out)
     const meta = await sharp(out).metadata()
     rows.push(`| npc-${id}-${kind} | \`apps/web/public/immutable/${src}\` | \`${sha(input)}\` | \`assets/pieces/npc-${id}-${kind}.png\` ${meta.width}x${meta.height} | \`${sha(readFileSync(out))}\` |`)
   }
@@ -335,5 +341,11 @@ writeFileSync(join(app, 'assets/npcs/SOURCES.md'), `# NPC sheets and faces\n\nGe
   `the talk faces are in \`assets/npcs/faces/\`, cropped from the sheets below, baked at the size their card\n` +
   `draws them (see tools/export-npcs.mjs) and premultiplied by the Defold build (default texture profile).\n\n` +
   `| Id | Source | Source sha256 | Output | Output sha256 |\n| --- | --- | --- | --- | --- |\n${rows.join('\n')}\n\n` +
-  `| Face | Source | Size | Output sha256 |\n| --- | --- | --- | --- |\n${faceRows.join('\n')}\n`)
+  `| Face | Source | Size | Output sha256 |\n| --- | --- | --- | --- |\n${faceRows.join('\n')}\n\n` +
+  `> **Moss re-art (owner hand-drawn sheet).** \`assets/pieces/npc-moss-idle.png\`, ` +
+  `\`assets/pieces/npc-moss-walk.png\` and \`assets/npcs/faces/portrait-moss.png\` come from the ` +
+  `owner's hand-drawn sheet \`moss-new-sheet.png\` (sha256 ` +
+  `\`${HAND_DRAWN.moss}\`), not from the web exports named in the table above. The piece rows keep ` +
+  `the last web source for provenance; the output hashes are the hand-drawn replacements. The ` +
+  `portrait is now a staff 144x120 crop from y = 4 of the hand-drawn idle sheet.\n`)
 console.log(`${rows.length} sheets, ${EMOTES.length} emotes, ${baked.length} faces`)

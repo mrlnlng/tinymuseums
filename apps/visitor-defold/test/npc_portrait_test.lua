@@ -24,18 +24,19 @@ test("npc portrait: every cast member has the talk face its card kind draws", fu
     local e = Faces[c.id]
     ok(e, "no baked face for " .. c.id)
     local kind = Talk.card(c.id)
-    eq(e.kind, kind, c.id .. " baked kind")
     if kind == "staff" then staff = staff + 1 end
     ok(type(e.talk) == "string" and #e.talk > 0, c.id .. " has no talk face")
     ok(not names[e.talk], "duplicate face " .. e.talk)
     names[e.talk] = true
     eq(e.size[1], Cast.FRAME.width * 4); eq(e.size[2], Cast.FRAME.height)
+    eq(e.kind, kind, c.id .. " baked kind")
     -- One face per character: the kind it is never drawn as has no image.
     eq(P.talk_image(c.id, kind), e.talk, c.id .. " talk image")
     local other = kind == "staff" and "visitor" or "staff"
     eq(P.talk_image(c.id, other), nil, c.id .. " must not bake the " .. other .. " card")
   end
-  eq(staff, 10, "the museum's ten staff")
+  eq(staff, 11, "the museum's eleven staff")
+  eq(P.talk_image("moss", "staff"), "portrait-moss", "Wade's staff face is baked")
   local count = 0
   for _ in pairs(Faces) do count = count + 1 end
   eq(count, #Cast.CAST, "one entry per cast member")

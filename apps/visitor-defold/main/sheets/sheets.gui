@@ -31,6 +31,10 @@ textures {
   name: "economy"
   texture: "/main/gui/economy.atlas"
 }
+textures {
+  name: "helpdesk"
+  texture: "/main/gui/helpdesk.atlas"
+}
 material: "/main/materials/gui_over.material"
 materials {
   name: "over_text"

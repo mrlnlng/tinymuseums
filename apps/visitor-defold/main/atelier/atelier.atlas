@@ -250,6 +250,12 @@ images {
 images {
   image: "/assets/atelier/head-bow-purple.png"
 }
+images {
+  image: "/assets/atelier/hanger-sweater-carrot.png"
+}
+images {
+  image: "/assets/atelier/hanger-sweater-bear.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

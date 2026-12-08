@@ -5,15 +5,6 @@ images {
   image: "/assets/room/baseboard-tall.png"
 }
 images {
-  image: "/assets/room/broom.png"
-}
-images {
-  image: "/assets/room/broom-chip.png"
-}
-images {
-  image: "/assets/room/broom-spark.png"
-}
-images {
   image: "/assets/room/ceiling.png"
 }
 images {
@@ -36,6 +27,9 @@ images {
 }
 images {
   image: "/assets/room/prop-ammonite-display.png"
+}
+images {
+  image: "/assets/room/prop-apple-rug.png"
 }
 images {
   image: "/assets/room/prop-armchair.png"
@@ -102,6 +96,15 @@ images {
 }
 images {
   image: "/assets/room/prop-jewelry-box.png"
+}
+images {
+  image: "/assets/room/prop-lily-pad-rug.png"
+}
+images {
+  image: "/assets/room/prop-lily-patch-rug.png"
+}
+images {
+  image: "/assets/room/prop-lily-pond-rug.png"
 }
 images {
   image: "/assets/room/prop-lily-stitch-rug.png"
@@ -231,6 +234,15 @@ images {
 }
 images {
   image: "/assets/room/white.png"
+}
+images {
+  image: "/assets/room/broom.png"
+}
+images {
+  image: "/assets/room/broom-chip.png"
+}
+images {
+  image: "/assets/room/broom-spark.png"
 }
 images {
   image: "/assets/room/halo-prop-cobweb.png"

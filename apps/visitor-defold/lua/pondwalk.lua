@@ -19,9 +19,10 @@ M.LAYOUT = {
   rippleY = 0.75,
   bridge = { x = 0.335559265442404, y = 0.32427088482451805, w = 0.38697829716193655, h = 0.2540781018289669 },
   sparkles = { x = 0.05876460767946578, y = 0.3440434997528423, w = 0.73889816360601, h = 0.2624814631735047 },
-  -- The big pad is the owner's plain lily pad (assets/pond/lily-variety.png, 512x270), centred where
-  -- the flowered rug art used to float (lily-large is a room rug, not a pad).
-  lily = { x = 0.5499165275459098, y = 0.684738, w = 0.1959933222036728, h = 0.153016 },
+  -- The big pad is the owner's lotus lily pad (assets/pond/lily-pad.png, 318x203), centred where the
+  -- flowered rug art used to float; its centre stays put as the new art's taller 318:203 aspect
+  -- replaces the plain pad's 512:270.
+  lily = { x = 0.5499165275459098, y = 0.668631040586712, w = 0.1959933222036728, h = 0.18522991882657613 },
   path_centre = { 0.282, 0.328, 0.4, 0.502, 0.625, 0.679, 0.592, 0.496, 0.399, 0.391, 0.563, 0.714, 0.823 },
 }
 local L = M.LAYOUT

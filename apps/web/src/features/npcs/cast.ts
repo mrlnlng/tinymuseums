@@ -36,13 +36,13 @@ export const WORLD_PER_PX = 0.68 / 192
 
 export const CAST: readonly NpcCharacter[] = [
   { id: 'pip', name: 'Pip', role: 'Stamp clerk', asset: 'npcs/pip-walk', anchorX: 146, stride: 0.355 },
-  { id: 'bram', name: 'Bram', role: 'Bellhop', asset: 'npcs/bram-walk', anchorX: 146, stride: 0.355 },
-  { id: 'moss', name: 'Moss', role: 'Pond sketcher', asset: 'npcs/moss-walk', anchorX: 125, stride: 0.557 },
+  { id: 'bram', name: 'Gus', role: 'Head bellhop', asset: 'npcs/bram-walk', anchorX: 146, stride: 0.355 },
+  { id: 'moss', name: 'Wade', role: 'Pond keeper', asset: 'npcs/moss-walk', anchorX: 125, stride: 0.557 },
   { id: 'percy', name: 'Percy', role: 'Post carrier', asset: 'npcs/percy-walk', anchorX: 130, stride: 0.475 },
   { id: 'tuck', name: 'Tuck', role: 'Night bellhop', asset: 'npcs/tuck-walk', anchorX: 146, stride: 0.355 },
-  { id: 'bun', name: 'Bun', role: 'Luggage porter', asset: 'npcs/bun-walk', anchorX: 146, stride: 0.355 },
+  { id: 'bun', name: 'Ned', role: 'Bellhop crew', asset: 'npcs/bun-walk', anchorX: 146, stride: 0.355 },
   { id: 'sprig', name: 'Sprig', role: 'Coat check', asset: 'npcs/sprig-walk', anchorX: 146, stride: 0.355 },
-  { id: 'button', name: 'Button', role: 'Lift attendant', asset: 'npcs/button-walk', anchorX: 146, stride: 0.355 },
+  { id: 'button', name: 'Juno', role: 'Bellhop crew', asset: 'npcs/button-walk', anchorX: 146, stride: 0.355 },
   { id: 'kip', name: 'Kip', role: 'Doorman', asset: 'npcs/kip-walk', anchorX: 146, stride: 0.355 },
   { id: 'sorrel', name: 'Sorrel', role: 'Parcel courier', asset: 'npcs/sorrel-walk', anchorX: 130, stride: 0.475 },
   { id: 'opal', name: 'Opal', role: 'Telegram dove', asset: 'npcs/opal-walk', anchorX: 130, stride: 0.475 },

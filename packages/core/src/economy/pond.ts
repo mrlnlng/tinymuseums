@@ -321,10 +321,31 @@ export const POND_KEEPSAKES = ['mp3-player', 'camera'] as const
 
 export type PondKeepsake = (typeof POND_KEEPSAKES)[number]
 
+/** What a sunken treasure can bring up instead of stamps, bait or a charm. */
+export const POND_JUNK = ['boot', 'tin-can', 'old-tire'] as const
+
+export type PondJunkId = (typeof POND_JUNK)[number]
+
+export function isPondJunk(value: unknown): value is PondJunkId {
+  return typeof value === 'string' && (POND_JUNK as readonly string[]).includes(value)
+}
+
+/** The server prices junk: Wade buys the common pieces for stamps. */
+export const POND_JUNK_STAMPS = { boot: 8, 'tin-can': 5 } as const
+
+export type PondSellableJunk = keyof typeof POND_JUNK_STAMPS
+
+/** Paid for an old tire once the member already owns the tire swing it becomes. */
+export const POND_TIRE_STAMPS = 15
+
+/** An old tire becomes this earned prop, not a purchase. */
+export const POND_TIRE_SWING_ITEM = 'prop:tire-swing'
+
 export type PondTreasure =
   | { kind: 'stamps'; stamps: number }
   | { kind: 'bait'; bait: PondBaitId; count: number }
   | { kind: 'charm'; casts: number }
+  | { kind: 'junk'; junk: PondJunkId }
 
 /** The Basic and Fine sunken treasures are gadgets the member keeps once landed. */
 export function pondKeepsakeFor(species: string, variant: string): PondKeepsake | null {
@@ -342,8 +363,18 @@ export function pondTreasureStamps(detail: number): number {
   return Math.max(1, Math.floor(legacyPearls / 10))
 }
 
+/**
+ * Junk takes the first tenth of the loot rolls, so the older treasures keep most of their odds:
+ * stamps 70% (was 80%), bait 15% and charm 5% are unchanged. Within that tenth, detail < 0.1
+ * is the rare old tire (about one junk in ten), then boot below 0.55 and tin-can the rest.
+ */
 export function pondTreasureLoot(roll: number, detail: number): PondTreasure {
   const bucket = Math.max(0, Math.min(0.999999, roll))
+  const flavor = Math.max(0, Math.min(0.999999, detail))
+  if (bucket < 0.1) {
+    if (flavor < 0.1) return { kind: 'junk', junk: 'old-tire' }
+    return { kind: 'junk', junk: flavor < 0.55 ? 'boot' : 'tin-can' }
+  }
   if (bucket < 0.8) return { kind: 'stamps', stamps: pondTreasureStamps(detail) }
   if (bucket < 0.95) {
     const baitId = detail < 0.5 ? 'shrimp' : 'berry'

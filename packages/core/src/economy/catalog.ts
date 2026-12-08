@@ -25,6 +25,8 @@ export const ITEMS: Record<string, CatalogItem> = {
   'costume:cardigan-forest-green': { price: 80, kind: 'piece', collection: 'cardigan' },
   'costume:cardigan-navy-blue': { price: 80, kind: 'piece', collection: 'cardigan' },
   'costume:cardigan-butter-yellow': { price: 80, kind: 'piece', collection: 'cardigan' },
+  'costume:sweater-carrot': { price: 80, kind: 'piece', collection: 'cardigan' },
+  'costume:sweater-bear': { price: 80, kind: 'piece', collection: 'cardigan' },
   'costume:shirt-yellow': { price: 80, kind: 'piece', collection: 'cardigan' },
   'costume:scarf-purple': { price: 60, kind: 'piece', collection: 'accessory' },
 
@@ -75,6 +77,10 @@ export const ITEMS: Record<string, CatalogItem> = {
   'prop:gallery-runner': { price: 40, kind: 'prop', collection: 'furniture' },
   'prop:moonwake-rug': { price: 50, kind: 'prop', collection: 'furniture' },
   'prop:lily-stitch-rug': { price: 30, kind: 'prop', collection: 'furniture' },
+  'prop:lily-pond-rug': { price: 30, kind: 'prop', collection: 'furniture' },
+  'prop:lily-patch-rug': { price: 30, kind: 'prop', collection: 'furniture' },
+  'prop:lily-pad-rug': { price: 30, kind: 'prop', collection: 'furniture' },
+  'prop:apple-rug': { price: 30, kind: 'prop', collection: 'furniture' },
   'prop:studio-stripe-carpet': { price: 45, kind: 'prop', collection: 'furniture' },
   'prop:faded-floral-carpet': { price: 55, kind: 'prop', collection: 'furniture' },
 
@@ -87,6 +93,9 @@ export const ITEMS: Record<string, CatalogItem> = {
   'prop:opening-night-invite': { price: 15, kind: 'prop', collection: 'decor' },
   'prop:paint-stained-palette': { price: 25, kind: 'prop', collection: 'decor' },
   'prop:storeroom-letter': { price: 15, kind: 'prop', collection: 'decor' },
+
+  // Earned from Wade's old-tire trade, never sold in the shop.
+  'prop:tire-swing': { price: 0, kind: 'prop', collection: 'decor', earnedBy: 'pond' },
 
   'prop:fish-minnow': { price: 0, kind: 'prop', collection: 'fish', earnedBy: 'pond' },
   'prop:fish-perch': { price: 0, kind: 'prop', collection: 'fish', earnedBy: 'pond' },

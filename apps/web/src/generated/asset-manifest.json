@@ -1557,6 +1557,42 @@
         "src": "npcs-opal-idle.0bfabd42ae.webp",
         "avif": "npcs-opal-idle.bc40bcea24.avif"
       }
+    },
+    "home/lily-pond-rug": {
+      "w": 640,
+      "h": 253,
+      "x2": {
+        "w": 640,
+        "h": 253,
+        "src": "home-lily-pond-rug@2x.936cc07561.webp"
+      }
+    },
+    "home/lily-patch-rug": {
+      "w": 513,
+      "h": 273,
+      "x2": {
+        "w": 513,
+        "h": 273,
+        "src": "home-lily-patch-rug@2x.d76fff0f9a.webp"
+      }
+    },
+    "home/lily-pad-rug": {
+      "w": 512,
+      "h": 270,
+      "x2": {
+        "w": 512,
+        "h": 270,
+        "src": "home-lily-pad-rug@2x.8af15daadb.webp"
+      }
+    },
+    "home/apple-rug": {
+      "w": 640,
+      "h": 304,
+      "x2": {
+        "w": 640,
+        "h": 304,
+        "src": "home-apple-rug@2x.d79569bb86.webp"
+      }
     }
   },
   "atlases": {

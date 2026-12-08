@@ -6,10 +6,10 @@ local Outfit = require "lua.outfit"
 
 local M = {}
 
-M.COSTUMES = { "kiki", "cardigan-red", "shirt-yellow", "scarf-purple", "blue-floral", "flower-crown", "gold-sequin", "gold-cape",
-  "hibiscus-blue", "hibiscus-yellow", "hibiscus-pink", "blue-cap", "daisy-clip", "bow-purple", "tutu" }
+M.COSTUMES = { "kiki", "cardigan-red", "sweater-carrot", "sweater-bear", "shirt-yellow", "scarf-purple", "blue-floral", "flower-crown",
+  "gold-sequin", "gold-cape", "hibiscus-blue", "hibiscus-yellow", "hibiscus-pink", "blue-cap", "daisy-clip", "bow-purple", "tutu" }
 -- false stands for nothing worn in that place (a Lua list cannot hold nil).
-M.OUTFITS = { false, "kiki", "cardigan-red", "shirt-yellow", "scarf-purple", "blue-floral", "gold-sequin", "gold-cape", "tutu" }
+M.OUTFITS = { false, "kiki", "cardigan-red", "sweater-carrot", "sweater-bear", "shirt-yellow", "scarf-purple", "blue-floral", "gold-sequin", "gold-cape", "tutu" }
 M.HEADPIECES = { false, "kiki", "flower-crown", "hibiscus-blue", "hibiscus-yellow", "hibiscus-pink", "blue-cap", "daisy-clip", "bow-purple" }
 M.MIRROR_KINDS = { "bunny", "cat", "otter", "bruce" }
 M.CHARACTER_NAMES = { bunny = "the bunny", cat = "Jiji", otter = "the otter", bruce = "Bruce" }

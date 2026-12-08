@@ -33,7 +33,7 @@ draws them (see tools/export-npcs.mjs) and premultiplied by the Defold build (de
 | --- | --- | --- | --- |
 | portrait-pip | `assets/pieces/npc-pip-idle.png` | 144x120 | `3fc24cbc426816cfb1c1dc7a9360a47b7d444a23873ddfde55fbe424c28ebfa3` |
 | portrait-bram | `assets/pieces/npc-bram-idle.png` | 144x120 | `069e4d7ef525c9229819140dfd9ec4b37718f8f713794455c04ca39903560869` |
-| portrait-moss | `assets/pieces/npc-moss-idle.png` | 128x128 | `96c55961f7fbd1550d7dc62a5a97c81876f0cc6a744fc733e5f0b1a075e63c84` |
+| portrait-moss | `assets/pieces/npc-moss-idle.png` | 144x120 | `05f3f558176b85fb10ef21ef53b7ba2d58507019ec7982bb9915fe001a6f2840` |
 | portrait-percy | `assets/pieces/npc-percy-idle.png` | 144x120 | `fa46961629515634e8166ef43182530189e9ce3c2305fd73b7ccf62cc65de6a2` |
 | portrait-tuck | `assets/pieces/npc-tuck-idle.png` | 144x120 | `3ca6f1e7125ca0608d9a95cfe82648df406945f31f9fd3a08249dd04a41107ab` |
 | portrait-bun | `assets/pieces/npc-bun-idle.png` | 144x120 | `c14f1945b434e24ca05f1e105be4603ebac9a88c3eb025f4b2127c59acd7b3f4` |
@@ -43,10 +43,4 @@ draws them (see tools/export-npcs.mjs) and premultiplied by the Defold build (de
 | portrait-sorrel | `assets/pieces/npc-sorrel-idle.png` | 144x120 | `1625a08dad5f748f15053b4961ce2a560b49e0c32c93370db1b5e89e72a01746` |
 | portrait-opal | `assets/pieces/npc-opal-idle.png` | 144x120 | `ddf68ef6ab611fb7cc335f6e6c42245d4a5dc3be1348e0872f9ca57789ef2a53` |
 
-> **Moss re-art (owner hand-drawn sheet).** `assets/pieces/npc-moss-idle.png`,
-> `assets/pieces/npc-moss-walk.png` and `assets/npcs/faces/portrait-moss.png` were rebuilt from the
-> owner's hand-drawn sheet `moss-new-sheet.png` (sha256
-> `601393e40ef234ce6a7e7366a8a0757a7a69e32f754145575cf62c20394242a5`), not from the web exports
-> named in the table above. The piece rows keep the last web source for provenance; the output hashes
-> are the hand-drawn replacements. The portrait keeps the same visitor 176x176 crop at x=39 and
-> 128x128 bake as before.
+> **Moss re-art (owner hand-drawn sheet).** `assets/pieces/npc-moss-idle.png`, `assets/pieces/npc-moss-walk.png` and `assets/npcs/faces/portrait-moss.png` come from the owner's hand-drawn sheet `moss-new-sheet.png` (sha256 `601393e40ef234ce6a7e7366a8a0757a7a69e32f754145575cf62c20394242a5`), not from the web exports named in the table above. The piece rows keep the last web source for provenance; the output hashes are the hand-drawn replacements. The portrait is now a staff 144x120 crop from y = 4 of the hand-drawn idle sheet.

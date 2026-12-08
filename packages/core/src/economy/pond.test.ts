@@ -6,12 +6,17 @@ import {
   POND_BAIT,
   POND_BAIT_COST,
   POND_FISH,
+  POND_JUNK,
+  POND_JUNK_STAMPS,
   POND_MAX_REEL_MS,
   POND_MIN_REEL_MS,
   POND_NET_COST,
   POND_NET_SPECIES,
   POND_SCOOP_GAP_MS,
   POND_SPECIES,
+  POND_TIRE_STAMPS,
+  POND_TIRE_SWING_ITEM,
+  isPondJunk,
   isoWeek,
   issuePondTicket,
   pondBountiesFor,
@@ -343,10 +348,39 @@ test('the Basic and Fine sunken treasures are the gadgets', () => {
   assert.equal(pondKeepsakeFor('crab', 'normal'), null)
 })
 
-test('treasure loot is stamps, bait or a charm', () => {
+test('treasure loot is junk, stamps, bait or a charm', () => {
+  assert.deepEqual(POND_JUNK, ['boot', 'tin-can', 'old-tire'])
+  assert.deepEqual(POND_JUNK_STAMPS, { boot: 8, 'tin-can': 5 })
+  assert.equal(POND_TIRE_STAMPS, 15)
+  assert.equal(POND_TIRE_SWING_ITEM, 'prop:tire-swing')
+  assert.equal(isPondJunk('boot'), true)
+  assert.equal(isPondJunk('old-tire'), true)
+  assert.equal(isPondJunk('pearl'), false)
+
+  assert.deepEqual(pondTreasureLoot(0, 0.5), { kind: 'junk', junk: 'boot' })
+  assert.deepEqual(pondTreasureLoot(0.099, 0.55), { kind: 'junk', junk: 'tin-can' })
+  assert.deepEqual(pondTreasureLoot(0.05, 0.099), { kind: 'junk', junk: 'old-tire' })
+  assert.equal(pondTreasureLoot(0.1, 0).kind, 'stamps')
   assert.equal(pondTreasureLoot(0.5, 0).kind, 'stamps')
+  assert.equal(pondTreasureLoot(0.799, 0).kind, 'stamps')
+  assert.equal(pondTreasureLoot(0.8, 0).kind, 'bait')
   assert.equal(pondTreasureLoot(0.9, 0).kind, 'bait')
+  assert.equal(pondTreasureLoot(0.949, 0).kind, 'bait')
+  assert.equal(pondTreasureLoot(0.95, 0).kind, 'charm')
   assert.equal(pondTreasureLoot(0.99, 0).kind, 'charm')
+
+  // Over the whole roll: junk 10%, old tire 1%, so one junk in ten is an old tire.
+  let junk = 0
+  let tires = 0
+  for (let index = 0; index < 10_000; index++) {
+    const detail = ((index * 7_919) % 10_000) / 10_000
+    const loot = pondTreasureLoot(index / 10_000, detail)
+    if (loot.kind !== 'junk') continue
+    junk++
+    if (loot.junk === 'old-tire') tires++
+  }
+  assert.equal(junk, 1_000)
+  assert.ok(tires >= 80 && tires <= 120, `old tires: ${tires}`)
 })
 
 test('the special fish is one reachable journal cell, the same all day and varied across days', () => {

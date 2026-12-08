@@ -34,7 +34,7 @@ end)
 test("pondview: the scenery on the world", function()
   local w = V.world(390, 844, true)
   box_near(V.box(w, V.BRIDGE), { 122.6, 353.1, 160.5, 71.2 }, 0.1, "bridge")
-  box_near(V.box(w, V.LILY), { 211.6, 454.2, 81.3, 42.9 }, 0.3, "lily") -- it bobs
+  box_near(V.box(w, V.LILY), { 211.6, 449.6, 81.3, 51.9 }, 0.3, "lily") -- it bobs
   -- The sign sways from its top, which widens its measured box by a pixel.
   local sign = V.box(w, V.SIGN)
   near(sign.x + sign.w / 2, 150.0 + 104.7 / 2, 0.6, "sign centre"); near(sign.y, 267.6, 0.6, "sign top")
@@ -112,21 +112,21 @@ test("pondview: a member's tray at 390x844 (BaitTray.tsx in the compact panel)",
 end)
 
 test("pondview: the HUD chips wrap under the stamps (Hud.tsx)", function()
-  local h = V.hud(390, true, 72, { 55, 122, 81 })
-  box_near(h.stamps, { 107, 10, 72, 32 }, 0.05, "stamps"); box_near(h.chips[2], { 71, 50, 122, 24 }, 0.05, "wager chip")
-  box_near(h.chips[3], { 10, 80, 81, 24 }, 0.05, "lucky chip wraps"); box_near(h.settings, { 96, 62, 232, 112.7 }, 0.05, "settings")
+  local h = V.hud(390, true, 72, { 55, 122, 81 }, 48)
+  box_near(h.stamps, { 104, 10, 72, 32 }, 0.05, "stamps"); box_near(h.chips[2], { 71, 50, 122, 24 }, 0.05, "wager chip")
+  box_near(h.chips[3], { 10, 80, 81, 24 }, 0.05, "lucky chip wraps"); box_near(h.settings, { 146, 74, 232, 112.7 }, 0.05, "settings")
   box_near(V.hud(390, true, 72, { 55, 81 }).stamps, { 45, 10, 72, 32 }, 0.05, "stamps over two chips")
-  -- The web's .pond-icon-button is a 44 px target with a 32 px disc inside; the phone inset is 10 px and
-  -- the desktop inset 12 px (pond-only.css .pond-fishing .pond-icon-button, @media max-width:560px).
-  box_near(h.gear, { 284, 10, 44, 44 }, 0.05, "gear target"); box_near(h.close, { 336, 10, 44, 44 }, 0.05, "close target")
+  -- The walked pond's chrome: a 32 px target on computers, 48 px on phones, 12 px in from the visible
+  -- corner and 8 px apart (14 on phones), the gear at the corner and the close X beside it.
+  box_near(h.gear, { 330, 12, 48, 48 }, 0.05, "gear target"); box_near(h.close, { 268, 12, 48, 48 }, 0.05, "close target")
   local big = V.hud(1920, true, 72, { 55, 81 })
-  box_near(big.gear, { 1812, 12, 44, 44 }, 0.05, "desktop gear target")
-  box_near(big.close, { 1864, 12, 44, 44 }, 0.05, "desktop close target")
+  box_near(big.gear, { 1876, 12, 32, 32 }, 0.05, "desktop gear target")
+  box_near(big.close, { 1836, 12, 32, 32 }, 0.05, "desktop close target")
 end)
 
 test("pondview: a sideways phone keeps finger-sized targets", function()
-  local h = V.hud(1205, true, 72, { 55, 122 }, 52)
-  eq(h.gear.w, 52); eq(h.close.w, 52); near(h.settings.y, 72, 1e-9)
+  local h = V.hud(1205, true, 72, { 55, 122 }, 48)
+  eq(h.gear.w, 48); eq(h.close.w, 48); near(h.settings.y, 74, 1e-9)
   local t = V.tray(1205, 557, nil, { owns_net = true, summary_w = 119.1, action_h = 95, big = true })
   eq(t.tools[1].h, 63); eq(t.tiles[1].h, 63); eq(t.shot.h, 63); eq(t.options.h, 158)
 end)
@@ -212,12 +212,12 @@ end)
 
 test("pondview: the fishing HUD's tappable corners sit inside the safe area", function()
   local safe = { left = 85.4, right = 85.4, top = 0 }
-  local h = V.hud(1205, true, 72, { 55, 122 }, 52, safe)
-  near(h.close.x, 1205 - 12 - 52 - 85.4, 1e-9, "close clears the right notch")
-  near(h.gear.x, h.close.x - 52 - 8, 1e-9, "gear follows the close")
+  local h = V.hud(1205, true, 72, { 55, 122 }, 48, safe)
+  near(h.gear.x, 1205 - 12 - 48 - 85.4, 1e-9, "gear clears the right notch")
+  near(h.close.x, h.gear.x - 48 - 14, 1e-9, "close follows the gear")
   ok(h.stamps.x >= 10 + 85.4, "stamps clear the left notch")
   -- No safe area (desktop): the original insets.
   local d = V.hud(1920, true, 72, { 55, 81 })
-  near(d.close.x, 1920 - 12 - 44, 1e-9)
+  near(d.gear.x, 1920 - 12 - 32, 1e-9)
   near(d.stamps.x, 45, 1e-9)
 end)

@@ -1,13 +1,13 @@
 -- What each NPC says when the visitor talks to them (out/npc-talk/mock.png): a talk box along the bottom
 -- with an ID card, three short lines and page dots. Every face in npc_cast.lua's CAST has an entry:
--- kind "staff" (the ten who work here) or "visitor" (everyone else, with a reason for the pass), and
+-- kind "staff" (the eleven who work here) or "visitor" (everyone else, with a reason for the pass), and
 -- nine short, plain-data lines the owner can edit. No Defold calls.
 local M = {}
 
 -- The staff: everyone who works here, from the bellhops to the telegram dove. Everyone else visits.
 -- The cast's role stays in npc_cast.lua for npc-layer jobs; a visitor's card and subtitle use the
 -- reason below.
-M.STAFF = { pip = true, bram = true, percy = true, tuck = true, bun = true, sprig = true, button = true, kip = true, sorrel = true, opal = true }
+M.STAFF = { pip = true, bram = true, percy = true, tuck = true, bun = true, sprig = true, button = true, kip = true, sorrel = true, opal = true, moss = true }
 
 M.TALK = {
   pip = {
@@ -27,29 +27,29 @@ M.TALK = {
   bram = {
     kind = "staff",
     lines = {
-      "Welcome in! Mind the tree. It is very proud of its ornaments.",
-      "Bellhop rule one: carry gently, greet warmly, never rush a guest.",
-      "The hall looks grand, but the best bits are the small ones. Look low.",
-      "I once carried a whole exhibition upstairs in one afternoon. Do not tell.",
-      "The pond path is muddy past the second bench. Wear the good boots.",
-      "If a door looks closed, it is probably just being shy. Try the handle.",
-      "The gift shop has a bell. Please ring it. It makes the shopkeeper smile.",
-      "Atelier fittings run long because everyone wants one more twirl.",
-      "I keep a spare umbrella by the desk. It has been borrowed forty times.",
+      "Welcome to Tiny Museum! Please, make yourself at home.",
+      "Need a hand with that? Allow me.",
+      "Not quite right? Just say the word, and we'll fix it in a jiffy.",
+      "Five-star service, coming right up!",
+      "A bellhop's work is mostly little things, done with great care.",
+      "Ned and Juno keep the crew in fine spirits. I just keep the brass polished.",
+      "If you need anything carried, mended, or politely lifted, I'm your bellhop.",
+      "The best rooms are the ones someone has made their own. Take your time with yours.",
+      "No task is too small here. A tidy corner can change a whole afternoon.",
     },
   },
   percy = {
     kind = "staff",
     lines = {
-      "Post for the museum! Mostly bills, but sometimes a lovely card.",
+      "Special delivery! Well, all deliveries are special. But this one is *very* special.",
+      "You remind me of Wally, you know. Same spark.",
+      "Signed, sealed, and only slightly pecked.",
       "The hall desk has a little tray for letters. I check it twice.",
       "The pond gets the best post. Fishermen write very patient letters.",
       "I once delivered a letter to the wrong painting. It was very apologetic.",
       "The atelier orders fabric by the roll. My bag is mostly string now.",
       "The exhibition invites are my favourite. They smell like possibility.",
-      "Gift shop orders are small and cheerful. Stickers, mostly.",
       "If a letter is for you, I will find you. That is the whole job.",
-      "I walk the same route every day. It still surprises me.",
     },
   },
   tuck = {
@@ -69,15 +69,15 @@ M.TALK = {
   bun = {
     kind = "staff",
     lines = {
-      "Need a hand with that bag? I can take it as far as the desk.",
-      "Every bag has a story. Most of them are about souvenirs.",
-      "I stack them light on top, heavy at the bottom. Like a good cake.",
-      "The hall steps are gentle. It is the front step that bites.",
-      "I once carried a hatbox that turned out to be full of postcards.",
-      "The desk keeps a neat row of labels. I like a tidy arrival.",
-      "If your case is heavy, we can sit a moment. The bench is right there.",
-      "The pond path is no place for wheels. I learned that kindly.",
-      "I always check the handles twice. Then I check them again.",
+      "I carried a whole button today. By myself. Small but mighty!",
+      "Gus says a bellhop's first job is noticing. I'm working on noticing everything.",
+      "Juno can fix anything with a bit of string. I mostly fetch the string.",
+      "I've got a system for the luggage. It's mostly 'lift with your knees'.",
+      "Every guest gets a hello from me. Even the shy ones. Especially the shy ones.",
+      "One time I carried a hatbox all the way to the pond. Wrong pond, but a good walk.",
+      "The little bell on the desk is my favourite sound. It means someone's arrived.",
+      "I keep spare buttons in my pocket. You never know when a button emergency will strike.",
+      "If a bag looks too heavy, ask me. I'll pretend it's light and carry it anyway.",
     },
   },
   sprig = {
@@ -97,15 +97,15 @@ M.TALK = {
   button = {
     kind = "staff",
     lines = {
-      "Going up? The lift is small but it knows every floor.",
-      "I press the button, you watch the doors. We make a good team.",
-      "The board by the lift lists the day's rooms. I keep it tidy.",
-      "The doors close slowly on purpose. No one likes a rushed arrival.",
-      "I have ridden this lift more times than I can count. It never complains.",
-      "Between floors there is a little quiet. I like that part.",
-      "The old brass button is warm in the afternoon. Sun through the glass.",
-      "If the lift is busy, the stairs are lovely. Just slower.",
-      "I say good morning to everyone. Some of them even answer.",
+      "Tricky knot? Tiny screw? Leave it to Juno!",
+      "I keep a kit in my apron: string, screws, a biscuit, and one mystery key.",
+      "If it wobbles, creaks, or sticks, I can probably persuade it to behave.",
+      "Ned carries the heavy things. I make sure the handles stay on.",
+      "The lift is older than both of us, but it has excellent manners.",
+      "A loose hinge is just a door asking for a friend.",
+      "I fixed the hall clock once. It kept perfect time for a whole afternoon.",
+      "There's a knack to opening a stuck drawer. Mostly patience, then a firm wiggle.",
+      "Gus says five-star care. I say bring a screwdriver and a snack.",
     },
   },
   kip = {
@@ -152,17 +152,17 @@ M.TALK = {
   },
 
   moss = {
-    kind = "visitor", reason = "here for the lily pond",
+    kind = "staff",
     lines = {
-      "I come every Thursday to sketch the lilies. They never hold still.",
-      "The pond is quiet in the morning. The frogs are the loud ones.",
-      "I brought the wrong pencil today. Soft when I wanted sharp.",
-      "Have you seen the pond out back? The light there is worth the walk.",
-      "The exhibition has a painting of a pond. It is almost right.",
-      "I sit on the third bench and draw until my tea goes cold.",
-      "There is a heron who visits. We have an understanding.",
-      "The hall is lovely, but the lily pads have more to say.",
-      "If you find a green pencil by the bench, it is probably mine.",
+      "Step right up! Today's special: a boot. Slightly used. Very rare.",
+      "Got fish? I've got stamps. Let's make a trade!",
+      "It was THIS big. No, bigger. You had to be there.",
+      "The pond keeps its secrets. Mostly old boots, but secrets all the same.",
+      "Fish are like guests. Some want to chat, some just want the quiet.",
+      "If you hook something that isn't a fish, bring it over. I collect the strange ones.",
+      "The big golden one's been down there for years. We have an arrangement.",
+      "A full bucket is a good day. An empty one is still a day at the pond.",
+      "Take your time. The water isn't going anywhere, and neither am I.",
     },
   },
 }

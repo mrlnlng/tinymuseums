@@ -109,6 +109,11 @@ if [ "$1" != android ]; then
     mkdir -p "$pieces"
     cp -f assets/pieces/npc-*.png "$pieces/"
     cp -f assets/pieces/scenery-*.png "$pieces/"
+    # The toolbar's page-served art: the owner's SVGs, their rasterized copies, the ui atlas home/
+    # settings art, the stamp and Percy's idle frame. web/engine_template.html asks for toolbar/.
+    toolbar="$out/TinyMuseums/toolbar"
+    mkdir -p "$toolbar"
+    cp -f assets/toolbar/*.png assets/toolbar/*.svg "$toolbar/"
   fi
   exit
 fi

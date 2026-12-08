@@ -23,6 +23,10 @@ textures {
   name: "ui"
   texture: "/main/gui/ui.atlas"
 }
+textures {
+  name: "economy"
+  texture: "/main/gui/economy.atlas"
+}
 material: "/main/materials/gui_front.material"
 materials {
   name: "front_text"

@@ -1,6 +1,13 @@
 -- lua/signs.lua: the lobby's sign text where the web's overlay puts it, and a plaque over each labelled door.
 local Signs = require "lua.signs"
+local Layers = require "lua.layers"
 local function near(a, b) ok(math.abs(a - b) < 1e-3, ("%s ~= %s"):format(a, b)) end
+
+test("signs: the labels sit in the hall's overlay, under the visitor it must not hide", function()
+  ok(Signs.LABEL_Z < Layers.PLAYER - 0.02, "the visitor and its floor shadow draw over the sign text and arrow")
+  ok(Signs.LABEL_Z > Layers.NPC.badge, "the overlay text still draws over the NPC layer")
+  ok(Signs.LABEL_Z > Signs.SIGN.z, "and over its plaques")
+end)
 
 test("signs: Visitor Center on the lobby plaque and To Exhibition on the post, sized as placeLabel sizes them", function()
   local s = Signs.lobby()

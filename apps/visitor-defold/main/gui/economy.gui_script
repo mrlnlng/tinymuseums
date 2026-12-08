@@ -429,6 +429,8 @@ function on_message(self, message_id, message, sender)
     open_coin(self)
   elseif message_id == hash("refresh") then
     self.economy:refresh()
+  elseif message_id == hash("set_balance") then
+    if type(message.balance) == "number" then self.economy:set_balance(message.balance) end
   end
 end
 

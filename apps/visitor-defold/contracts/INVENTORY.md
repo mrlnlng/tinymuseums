@@ -95,7 +95,7 @@ Also on `GET /api/bootstrap` (still `v: 1`, fields only added):
 
 | Route | Guard | Fields | Answers | Errors | Duplicates, retry |
 | --- | --- | --- | --- | --- | --- |
-| `GET /api/pond/state` | cookie; 120/min | `bait` (default worm), `chain=1` | pond state | `401 signed_out`, `400 unknown_bait` | read |
+| `GET /api/pond/state` | cookie; 120/min | `bait` (default worm), `chain=1` | pond state, including `bucket` (`{[itemId]: count}` fish and junk), `junk` (the junk slice, kept for older clients), and `prices` (`{[itemId]: stamps}` for every fish and junk id) | `401 signed_out`, `400 unknown_bait` | read |
 | `POST /api/pond/cast` | member + origin (JSON not required); 40/min | optional body (bait, wager, chain) | a signed cast ticket | `402 no_bait` / `insufficient`, `400 wager_cap` / `no_chain` / `invalid_bait` / `invalid_wager` | not protected: a repeat casts again (and may spend bait); after an unknown outcome reload `pond/state` |
 | `POST /api/pond/reel` | member + origin + JSON; 120/min | the cast ticket | the catch | `400 expired`, `400 used_ticket`, ... | **refused**: a reused ticket is `used_ticket`; retry safe, then read the journal |
 | `POST /api/pond/net` | member + origin; 20/min | - | wallet / pond | `402 insufficient`, `409 owned` | repeat is `409 owned`; safe |
@@ -106,13 +106,55 @@ Also on `GET /api/bootstrap` (still `v: 1`, fields only added):
 | `DELETE /api/pond/photos/[id]` | member + origin; 60/min | uuid | `{ ok: true }` | `404 not_found` | repeat is 404; safe |
 | `POST /api/pond/bait` | member + origin + JSON; 20/min | bait id | wallet / bait counts | `400 unknown_bait`, `402 insufficient` | unverified (core `buyPondBait` adds to a count, so likely not protected) |
 | `POST /api/pond/bait-chain` | member + origin + JSON; 30/min | `catchId` | chain bait | `400 not_chainable`, ... | unverified |
-| `POST /api/pond/trade` | member + origin + JSON; 20/min | `junk` (`boot`, `tin-can`, `old-tire`) | `{ stamps, balance, junk, item, state }`; boot pays 8 stamps, tin-can 5, old-tire grants `prop:tire-swing` or pays 15 if already owned | `400 unknown_junk`, `409 no_junk` | **refused**: the junk row is removed in the same transaction, so a retry is `409 no_junk`; safe |
+| `POST /api/pond/trade` | member + origin + JSON; 20/min | `item` (a fish id or junk id), optional `count` (integer, default 1); the old `junk` one-item body still works | `{ stamps, balance, bucket, junk, item, sold: { item, count, price, stamps }, state }`; fish pay the server's listed price (one landed-fish value), boot 8, tin-can 5, old-tire grants `prop:tire-swing` once or pays 15 after; `item` is the granted prop or null | `400 unknown_item` (legacy `unknown_junk`), `400 invalid_count`, `409 no_item` (legacy `no_junk`) | **refused**: the bucket rows are removed in the same transaction as the credit, so a retry is `409 no_item`; safe. Because the atomic transaction can still have an unknown outcome, read `pond/state` before retrying |
 | `POST /api/pond/exchange` | member + origin + JSON; 20/min | pearls, `tz` | wallet | `400 invalid`, `402 insufficient` | unverified (daily stamp limit server-side) |
 | `GET /api/pond/bounties` | cookie; 120/min | - | bounties | 401 | read |
 | `POST /api/pond/bounties/claim` | member + origin + JSON; 30/min | `id` | claim result | `400 invalid`, ... | unverified |
 | `GET /api/pond/feed` | anyone; 120/min per IP | - | 20 recent catches; cache 15 s | 429 | read |
 | `GET /api/pond/leaderboard` | anyone (cookie optional); 120/min per IP | `board` (biggest, haul, rarest), `period` (week, all) | board; private when signed in | `400 invalid_board` / `invalid_period` | read |
 | `GET /api/pond/special` | anyone | - | `{ day, ..., pearls }`; cache to midnight UTC (max 300 s) | - | read |
+
+### Fish bucket and Wade's trade (server-authoritative)
+
+Landing a fish adds it to the member's bucket instead of paying catch stamps; sunken-treasure
+stamps, the daily special, bounties, wagers and the chain still pay on landing. The journal row keeps
+the catch-time value as `pearls`, so the `haul` board and the stamp bounty are unchanged. The bucket
+and prices are read from the server, never computed by the client:
+
+```json
+GET /api/pond/state
+{
+  "stamps": 12,
+  "bucket": { "star-snapper": 2, "blobfish": 1, "boot": 1 },
+  "junk": { "boot": 1 },
+  "prices": { "star-snapper": 1, "crab": 1, "puffer": 1, "blobfish": 4, "boot": 8, "tin-can": 5, "old-tire": 15 },
+  "bait": {}, "streak": 2, "chain": { "level": 0, "pot": 0 }, "lucky": 0, "pity": 3,
+  "wageredToday": 0, "ownsNet": false, "moon": "other",
+  "odds": { "tiers": { "common": 0.63, "uncommon": 0.28, "rare": 0.06, "legendary": 0.03 },
+            "payouts": { "common": 1.4, "uncommon": 3.2, "rare": 15, "legendary": 30 } }
+}
+```
+
+`POST /api/pond/reel` and `POST /api/pond/scoop` carry the same `state`, and their `catch` adds
+`tradePrice` (the server price for that fish) beside the catch-time `stamps` value.
+
+```json
+POST /api/pond/trade        {"item": "blobfish", "count": 1}
+POST /api/pond/trade        {"item": "boot", "count": 2}
+POST /api/pond/trade        {"junk": "boot"}          // old one-item body
+{
+  "stamps": 20, "balance": 20,
+  "bucket": { "star-snapper": 2, "boot": 1 },
+  "junk": { "boot": 1 },
+  "item": null,
+  "sold": { "item": "blobfish", "count": 1, "price": 4, "stamps": 4 },
+  "state": { "...": "same shape as GET /api/pond/state" }
+}
+```
+`400 unknown_item` (legacy `unknown_junk`), `400 invalid_count`, `409 no_item` (legacy `no_junk`).
+A retry after an unknown outcome is safe but returns the 409 because the bucket rows are already gone;
+read `pond/state` to confirm. The first old tire still grants `prop:tire-swing` (then `item` is that
+prop and `sold.stamps` is 0 for it); later tires pay 15 each.
 
 ## Rooms
 
@@ -202,7 +244,7 @@ review by someone other than the author before this ships.
 - Writes carry the X-TM-Member header. Installed apps do not handle `/museum/r/<slug>` deep links yet.
 
 ### The pond from the game (pond stream)
-- `GET /api/wallet` (keepsakes, for the camera), `GET /api/pond/state`.
+- `GET /api/wallet` (keepsakes, for the camera), `GET /api/pond/state` (`bucket` counts and `prices`; the client never computes a trade price).
 - `POST /api/pond/cast {bait}`: never retried.
 - `POST /api/pond/reel`: sent at least 1.9 s after the cast reply; a landed fish is retried up to twice on
   `too_soon`, network or 5xx; `used_ticket` on a retry means it was kept.
@@ -270,8 +312,8 @@ Member routes, X-TM-Member header: GET /api/pond/state; POST /api/pond/bait `{ba
 insufficient, 400 unknown_bait); POST /api/pond/cast `{bait, wager?:{tier,stake}, chain?:true}` ->
 `{ticket, shadow, nibbles, fight, treasure, wager, state}`; POST /api/pond/reel `{ticket, landed}`; POST
 /api/pond/bait-chain `{catchId}` -> `{state}`; POST /api/pond/scoop -> `{catch, treasure, wagerWon,
-chainPaid, trophyCollected, state}`; POST /api/pond/trade `{junk}` -> `{stamps, balance, junk, item, state}`
-(400 unknown_junk, 409 no_junk). Guests make no pond calls (local rolls only).
+chainPaid, trophyCollected, state}`; POST /api/pond/trade `{item, count?}` (or `{junk}`) -> `{stamps, balance, bucket, junk, item, sold, state}`
+(400 unknown_item or legacy unknown_junk, 400 invalid_count, 409 no_item or legacy no_junk). Guests make no pond calls (local rolls only).
 
 ### Hall arranger from the game (rooms part 2)
 

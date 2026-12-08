@@ -33,6 +33,25 @@ function M.request(opts)
   return M.net:request(opts)
 end
 
+-- POST /api/pond/trade through the shared net path; the answer's state replaces the client's bucket.
+function M.trade(item, count, done)
+  if not M.member then
+    if done then done({ status = 401, outcome = "failed", body = "" }, nil) end
+    return
+  end
+  M.request({ method = "POST", path = "api/pond/trade", body = json.encode({ item = item, count = count or 1 }), done = function(r)
+    local body = r.outcome == "ok" and M.decode(r.body) or nil
+    if type(body) == "table" and type(body.state) == "table" then M.set_state(body.state) end
+    -- A granted prop (the tire swing) is owned now; keep the room's wallet copy in step for the shop.
+    if type(body) == "table" and type(body.item) == "string" and type(M.wallet) == "table" then
+      local items, found = M.wallet.items or {}, false
+      for _, id in ipairs(items) do if id == body.item then found = true end end
+      if not found then items[#items + 1] = body.item; M.wallet.items = items end
+    end
+    if done then done(r, body) end
+  end })
+end
+
 function M.refresh(bait, chain)
   if not M.member then return end
   local q = "api/pond/state?bait=" .. (bait or "worm") .. (chain and "&chain=1" or "")

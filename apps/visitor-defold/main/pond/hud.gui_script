@@ -1,7 +1,7 @@
 -- The pond room's own interface over the garden (pondroom PondRoom.tsx, PondLoading.tsx, PondHud.tsx,
 -- PondTicker.tsx): the loading curtain until the room says "ready" (0.45 s fade), the room's error page
--- ("failed"), the member's stamp purse, the bounty-ready mark on the noticeboard and the big-catch toasts
--- (GET /api/pond/feed every 15 s). The purse and toasts hide while the fishing view or a panel is up
+-- ("failed"), the bounty-ready mark on the noticeboard and the big-catch toasts
+-- (GET /api/pond/feed every 15 s). The stamp purse is the toolbar's now; the toasts hide while the fishing view or a panel is up
 -- ("covered" from pond.script). Copy and the ticker's rules: lua/pondpanels.lua.
 local P = require "lua.pondpanels"
 local Ops = require "main.pond.ops"
@@ -70,17 +70,7 @@ local function paint(self)
     if not self.fade then return p end
   end
   if self.covered then return p end
-  -- The purse: a quiet balance beside the house button (members only).
-  local st = PondNet.state
-  if PondNet.member and st then
-    local s = P.int(st.stamps)
-    local tw = p:width(s, 15)
-    local w = 2 + 5 + 18 + 6 + tw + 12 + 2
-    local r = { x = W - 96 - w, y = 12, w = w, h = 32 }
-    p:box(r, hex(0xfff8ea), 16, { border = 2, edge = hex(0xc22252), shadow = hex(0x2b1a0f, 0.22), dy = 3 })
-    p:image("fish", "stamp", { x = r.x + 7, y = r.y + 6, w = 15, h = 18 })
-    p:text(s, r.x + 31, r.y + 16, 15, { color = hex(0x6d402e) })
-  end
+  -- The stamp purse now lives in the toolbar over every room.
   -- The noticeboard's "!" (pond-only.css .pond-landmark.has-reward::after), over the prop where the room draws it.
   local mark = PondNet.marks and PondNet.marks.bounties
   if self.ready_dot and mark then

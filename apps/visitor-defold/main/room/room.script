@@ -27,6 +27,7 @@ local Account = require "main.account"
 local fixture = require "main.fixture"
 local Walker = require "main.room.walker"
 local Decor = require "main.room.decor"
+local Decorate = require "lua.decorate"
 local Broom = require "main.room.broom"
 
 local TAP_PX = 12
@@ -338,7 +339,7 @@ local function show_arrangement(self)
   -- The furniture that gives an NPC somewhere to sit or work (personalRoomInfo), kept live as the room
   -- is decorated.
   if self.width then
-    msg.post("npcs#npcs", "npc_room", { room = "personal", layers = Room.NPC_LAYERS, info = Places.personal_info({
+    msg.post("npcs#npcs", "npc_room", { room = "personal", layers = Room.NPC_LAYERS, staff = self.can_edit == true, info = Places.personal_info({
       doors = { hall = { x = Room.DOOR_X } }, placements = self.arrangement,
       min_x = Room.MIN_X, max_x = self.width - Room.WALK_GAP }) })
   end
@@ -871,6 +872,17 @@ function show_cursor(self)
   end
 end
 
+-- Gus's [Build furniture] opens Decorate on the furniture tab. The drawer closes after a purchase
+-- with the built line, or without one with the held line; the talk box reopens with that node.
+local function finish_staff_shop(self)
+  local shop = self.staff_shop
+  if not shop then return end
+  self.staff_shop = nil
+  local label = shop.bought
+  msg.post("npctalk#npctalk", "shop_done", { purchased = label })
+  probe("TM_TALK shop_done " .. tostring(label))
+end
+
 function update(self, dt)
   if self.net then self.net:update(dt) end
   local ww, wh = window.get_size()
@@ -893,6 +905,19 @@ function update(self, dt)
   if cx ~= t.camera_x then t.velocity = 0 end
   t.camera_x = cx
   self.camera_y = Camera.center_y(fh) + Decor.update(self, dt, fh, Camera.center_y(fh))
+  -- The staff shop: wait for the drawer to open, then for it to close, and tell the talk box which
+  -- line Gus says. A failed open gives up after a few seconds instead of leaving the box waiting.
+  local shop = self.staff_shop
+  if shop then
+    if self.decor then
+      shop.opened, shop.wait = true, nil
+    elseif shop.opened then
+      finish_staff_shop(self)
+    elseif shop.wait then
+      shop.wait = shop.wait - dt
+      if shop.wait <= 0 then finish_staff_shop(self) end
+    end
+  end
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
   self.cam = { cx = cx, cy = self.camera_y }
@@ -939,7 +964,10 @@ function update(self, dt)
     step_atmosphere(self, dt)
     if Session.hooks and not self.depth_probe then
       self.depth_probe = true
-      probe(("TM_ROOM depth player %.4f shade %.4f motes %.4f npc %.4f"):format(Room.CHARACTER_Z, Room.SHADE.z, Room.MOTE_Z, Room.NPC_LAYERS.body))
+      local maxz = Room.SIGN_Z
+      for _, it in ipairs(self.items or {}) do if (it.z or 0) > maxz then maxz = it.z end end
+      probe(("TM_ROOM depth player %.4f shade %.4f motes %.4f npc %.4f scene_max %.4f x %.4f"):format(
+        Room.CHARACTER_Z, Room.SHADE.z, Room.MOTE_Z, Room.NPC_LAYERS.body, maxz, t.x))
     end
   end
   step_flip(self, dt)
@@ -994,6 +1022,24 @@ end
 local function inside(box, x, y) return math.abs(x - box.x) <= box.w / 2 and math.abs(y - box.y) <= box.h / 2 end
 
 function on_message(self, message_id, message)
+  if message_id == hash("shop") then
+    -- Gus's [Build furniture]: the same Decorate drawer, opened on the furniture shop. The talk box
+    -- has closed; the shop's close reopens it with the build or hold line.
+    if self.can_edit and self.ready and not self.decor then
+      self.staff_shop = { wait = 8, opened = false }
+      self.t:release()
+      self.bob = { t = 0 }
+      probe("TM_DECOR staff_shop")
+      Decor.on_message(self, hash("decorate"), { tab = "furniture" })
+    else
+      msg.post("npctalk#npctalk", "shop_done", { purchased = nil })
+    end
+    return
+  end
+  -- A prop bought while the staff shop is open names the furniture in Gus's build line.
+  if self.staff_shop and message_id == hash("bought") and message.ref then
+    self.staff_shop.bought = Decorate.propLabel(message.ref)
+  end
   if message_id == hash("back") then return Session.enter("hall") end
   if Decor.on_message(self, message_id, message) and message_id == hash("decorate") then
     self.t:release()

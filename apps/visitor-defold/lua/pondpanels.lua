@@ -9,12 +9,13 @@ M.POND_NAME = "Monets Lily Pond"
 M.SIGN_NAME = "Monet’s Lily Pond"
 M.SHOPKEEPER = "Marlow"
 
-M.TITLES = { leaderboard = "Noticeboard", bounties = "Noticeboard", fishmonger = "Bait shop", fishdex = "Fish journal", rules = "Pond rules" }
+M.TITLES = { leaderboard = "Noticeboard", bounties = "Noticeboard", fishmonger = "Bait shop", fishdex = "Fish journal", rules = "Pond rules", trade = "Wade’s trade" }
 M.SUBTITLES = {
   leaderboard = "The pond’s biggest and rarest catches",
   bounties = "A few small goals, rewarded with stamps",
   fishmonger = "A little bait, a little friendly advice",
   fishdex = "Every fish you’ve collected so far",
+  trade = "Fish and pond junk, weighed fair",
 }
 M.BOARD_TABS = { { kind = "bounties", label = "Today’s bounties", icon = "scroll" }, { kind = "leaderboard", label = "Pond records", icon = "trophy" } }
 M.RULES = {
@@ -35,6 +36,32 @@ M.BAIT = {
   { id = "cupcake", name = "Cupcake", family = "Deep sea creatures", family_color = 0x237182, rarity = "legendary", pack = 3, price = 40, art = "bait-cupcake", ray = 0xf7c9c4 },
 }
 M.NET_COST = 10
+
+-- Wade's counter: the server prices every row; the client only draws those numbers.
+M.TRADE_SUCCESS = "Pleasure doing business! Here are your stamps."
+M.TRADE_EMPTY = "No worries. Come back when your bucket's full!"
+M.TRADE_TIRE = "Whoa… is that a tire? (looks around) Shh. I know just the thing. (hands over a tire swing) Don't tell anyone where you got it!"
+M.TRADE_ITEMS = {
+  { id = "star-snapper", label = "Star snapper", art = "species-star-snapper" },
+  { id = "crab", label = "Crab", art = "species-crab" },
+  { id = "puffer", label = "Pufferfish", art = "species-puffer" },
+  { id = "blobfish", label = "Sir Blobfish", art = "species-blobfish" },
+  { id = "boot", label = "Old boot", art = "junk-boot" },
+  { id = "tin-can", label = "Tin can", art = "junk-tin-can" },
+  { id = "old-tire", label = "Old tire", art = "junk-old-tire" },
+}
+function M.trade_rows(bucket, prices)
+  local out = {}
+  for _, row in ipairs(M.TRADE_ITEMS) do
+    local count = bucket and tonumber(bucket[row.id]) or 0
+    -- The old tire is Wade's secret: its [Trade old tire] pill lives in his dialogue, not this list.
+    if row.id ~= "old-tire" and count and count > 0 then
+      out[#out + 1] = { id = row.id, label = row.label, art = row.art, count = count,
+        price = tonumber(prices and prices[row.id]) or 0, tire = row.id == "old-tire" }
+    end
+  end
+  return out
+end
 
 M.GRADES = {
   { variant = "normal", label = "Basic" }, { variant = "shiny", label = "Fine" }, { variant = "golden", label = "Premium" },
@@ -529,6 +556,14 @@ local function cross(p, cx, cy, size, color)
   end
 end
 
+-- Marlow's face in the shop header: the otter rig's painted head, eyes, muzzle and shopkeeper hat,
+-- baked into a circle (assets/pond/marlow-face.png, pond_panels.atlas) with a cream ring and brown rim.
+local function marlow_avatar(p, x, y, size)
+  p:image("fish", "disc", { x = x - 2, y = y - 2, w = size + 4, h = size + 4 }, { color = hex(0x4a2e22) })
+  p:image("fish", "disc", { x = x, y = y, w = size, h = size }, { color = hex(0xfff6e6) })
+  p:image("panels", "marlow-face", { x = x + 3, y = y + 3, w = size - 6, h = size - 6 })
+end
+
 -- Header and footer of the notice board and bait shop; returns the body's clip rect and content origin.
 local function frame(p, m, c)
   local kind = m.kind
@@ -537,6 +572,17 @@ local function frame(p, m, c)
   local close
   if m.phone then
     -- Physical-phone header: 44 px controls and a body that keeps the 390/430 px card whole.
+    if kind == "trade" then
+      chrome(p, c, "notice")
+      p:text(M.TITLES.trade, c.x + 20, c.y + 24, 24, { font = "title", color = hex(0x6e3b1c) })
+      close = { x = c.x + c.w - 16 - 44, y = c.y + 12, w = 44, h = 44 }
+      p:box(close, hex(0xfff7e6), 22, { border = 2, edge = C.line, shadow = hex(0x50291d, 0.4), dy = 3 })
+      p:box({ x = close.x + 9, y = close.y + 9, w = 26, h = 26 }, hex(0x5a3524), 13)
+      cross(p, close.x + 22, close.y + 22, 16, C.cream)
+      p:hit("close", close)
+      local top = c.y + 74
+      return { x = c.x + 12, y = top, w = c.w - 24, h = c.y + c.h - 14 - top }, c.x + 22, top + 8, c.w - 44
+    end
     if shop then
       card_shadow(p, c, 14)
       local inset = 12
@@ -573,8 +619,7 @@ local function frame(p, m, c)
       local chip = { x = right - chip_w, y = tab_y, w = chip_w, h = chip_h }
       p:box(chip, hex(0xfffaf0), chip_h / 2, { border = 2, edge = hex(0x4a2e22) })
       local sq = 20
-      p:box({ x = chip.x + 10, y = chip.y + (chip_h - sq) / 2, w = sq, h = sq }, hex(0xf7b8cf), 3,
-        { border = 2, edge = hex(0x4a2e22) })
+      p:image("economy", "stamp", { x = chip.x + 10, y = chip.y + (chip_h - sq * 78 / 68) / 2, w = sq, h = sq * 78 / 68 })
       p:text(label, chip.x + 10 + sq + 8, chip.y + chip_h / 2, 15, { color = hex(0x4a2c22) })
       -- The tagline scrolls with the body (below): keeping it fixed here leaves the phone's body
       -- only 50-74 px tall, too short to show a card's price line and Buy button together.
@@ -610,6 +655,19 @@ local function frame(p, m, c)
     -- 54 px (a whole bounty row), so on a sideways phone the scroll area runs to the card's foot.
     local foot = c.y + c.h - 10
     return { x = c.x + 8, y = top, w = c.w - 16, h = foot - top }, c.x + 18, top + 12, c.w - 36
+  end
+  if kind == "trade" then
+    chrome(p, c, "notice")
+    p:text(M.POND_NAME, c.x + 25, c.y + 19 + 6, 10, { font = "ui", color = hex(0x7a4520) })
+    p:text(M.TITLES.trade, c.x + 25, c.y + 34 + 16, 26, { font = "title", color = hex(0x6e3b1c) })
+    p:text(M.SUBTITLES.trade, c.x + 25, c.y + 65.6 + 9.1, 13, { color = hex(0x6a3d1f) })
+    close = { x = c.x + c.w - 21 - 42, y = c.y + 30.4, w = 42, h = 42 }
+    p:box(close, hex(0xfff7e6), 21, { border = 2, edge = C.line, shadow = hex(0x50291d, 0.4), dy = 3 })
+    p:box({ x = close.x + 7, y = close.y + 7, w = 28, h = 28 }, hex(0x5a3524), 14)
+    cross(p, close.x + 21, close.y + 21, 15, C.cream)
+    p:hit("close", close)
+    local top = c.y + 92
+    return { x = c.x + 14, y = top, w = c.w - 28, h = c.y + c.h - 16 - top }, c.x + 26, top + 8, c.w - 52
   end
   if shop then
     -- The mock's card: a brown frame round a cream page, an awning hanging over its top edge, then the
@@ -651,8 +709,7 @@ local function frame(p, m, c)
     local chip = { x = right - chip_w, y = c.y + (wide and (tight and 68 or 74) or 70) - chip_h / 2, w = chip_w, h = chip_h }
     p:box(chip, hex(0xfffaf0), chip_h / 2, { border = 2, edge = hex(0x4a2e22) })
     local sq = chip_h * 0.52
-    p:box({ x = chip.x + chip_h * 0.22, y = chip.y + (chip_h - sq) / 2, w = sq, h = sq }, hex(0xf7b8cf), 3,
-      { border = 2, edge = hex(0x4a2e22) })
+    p:image("economy", "stamp", { x = chip.x + chip_h * 0.22, y = chip.y + (chip_h - sq * 78 / 68) / 2, w = sq, h = sq * 78 / 68 })
     p:text(label, chip.x + chip_h * 0.22 + sq + 8, chip.y + chip_h / 2, chip_px, { color = hex(0x4a2c22) })
     -- The tabs ride in the title row on a wide card (there is room between the title and the balance
     -- chip); a phone keeps them under Marlow's box. They must not push the cards below the mock's row.
@@ -668,7 +725,9 @@ local function frame(p, m, c)
     local sp_y = c.y + (wide and (tight and 100 or 112) or 108)
     local sp_h = wide and (tight and 58 or 70) or 76
     p:box({ x = sp_x, y = sp_y, w = sp_w, h = sp_h }, hex(0xfffaf0), wide and 14 or 10, { border = 3, edge = hex(0x4a2e22) })
-    local pad = wide and (tight and 30 or 84) or 26
+    local av = wide and (tight and 38 or 52) or 34
+    marlow_avatar(p, sp_x + (wide and 12 or 8), sp_y + (sp_h - av) / 2, av)
+    local pad = wide and (tight and 58 or 84) or 48
     p:text("MARLOW", sp_x + pad, sp_y + (wide and (tight and 15 or 19) or 17), wide and 16 or 13, { font = "ui", color = hex(0x5f9e98) })
     p:text("Pick a bait! Each one helps you catch something different.", sp_x + pad, sp_y + (tight and 27 or 30),
       wide and 17 or 12.5, { pivot = "nw", wrap = sp_w - pad - 14, color = hex(0x4a2c22) })
@@ -773,7 +832,7 @@ function M.bounties(p, m, x, y, w)
     local rw = p:width(M.int(bo.reward or 0), 13) + 34
     local rr = { x = r.x + r.w - 17 - rw, y = r.y + 18, w = rw, h = 24.5 }
     p:box(rr, hex(0xfff3d6), 12, { border = 1, edge = hex(0xe2c48f) })
-    p:image("fish", "stamp", { x = rr.x + 5, y = rr.y + 4.5, w = 14, h = 16 })
+    p:image("economy", "stamp", { x = rr.x + 4, y = rr.y + 4, w = 14, h = 16 })
     p:text(M.int(bo.reward or 0), rr.x + 24, rr.y + 12.5, 13, { color = hex(0x6e4a1c) })
     local target = math.max(1, tonumber(bo.target) or 1)
     local progress = math.min(target, tonumber(bo.progress) or 0)
@@ -980,6 +1039,17 @@ local function shop_art(p, r, u, anim, ray)
   p:image("fish", anim, { x = cx - aw / 2, y = cy - ah / 2, w = aw, h = ah })
 end
 
+-- The price line keeps its centred number words and puts the real stamp art to their left.
+local function shop_price(p, cx, y, price, px)
+  p:text(price, cx, y, px, { pivot = "c", color = hex(0x4a2c22) })
+  if not price:find("stamps") then return end
+  local tw = p:width(price, px)
+  local ih = math.max(10, px * 0.95)
+  local iw = ih * 68 / 78
+  local gap = math.max(3, px * 0.28)
+  p:image("economy", "stamp", { x = cx - tw / 2 - gap - iw, y = y - ih / 2, w = iw, h = ih })
+end
+
 local function shop_card_text(p, r, u, name, family, family_color, rarity, rarity_face, price, o)
   o = o or {}
   local cx = r.x + r.w / 2
@@ -996,7 +1066,7 @@ local function shop_card_text(p, r, u, name, family, family_color, rarity, rarit
     local rr = { x = cx - rw / 2, y = oy + 82, w = rw, h = 20 }
     p:box(rr, rarity_face, 10, { border = 2, edge = hex(0x4a2e22) })
     p:text(rarity, cx, rr.y + 10, 11, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
-    p:text(price, cx, oy + 112, 13.5, { pivot = "c", color = hex(0x4a2c22) })
+    shop_price(p, cx, oy + 112, price, 13.5)
     return rr
   end
   local v = r.h / 296
@@ -1012,7 +1082,7 @@ local function shop_card_text(p, r, u, name, family, family_color, rarity, rarit
   local rr = { x = cx - rw / 2, y = r.y + 202 * v, w = rw, h = rh }
   p:box(rr, rarity_face, rr.h / 2, { border = 2, edge = hex(0x4a2e22) })
   p:text(label, cx, rr.y + rr.h / 2, small_px, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
-  p:text(price, cx, r.y + 238 * v, math.max(13.5, 17.5 * u), { pivot = "c", color = hex(0x4a2c22) })
+  shop_price(p, cx, r.y + 238 * v, price, math.max(13.5, 17.5 * u))
   if o.free then
     p:text("NEVER RUNS OUT!", cx, r.y + 274 * v, math.max(11, 14 * u), { font = "ui", pivot = "c", color = hex(0x4b8f55) })
   end
@@ -1090,8 +1160,9 @@ local function shop_cards(p, m, x, y, w, bottom, tab, compact)
   local gap = wide and 18 or 10
   local cw = (w - (cols - 1) * gap) / cols
   local rows = tab == "bait" and math.ceil(#M.BAIT / cols) or 1
-  -- Fill the body, keeping the mock's bottom padding (46 px under a 796 px-wide card body).
-  local pad = compact and 8 or (wide and (bottom - y) < 220 and 12 or math.max(10, math.min(46, w * 0.057)))
+  -- Fill the body, keeping the mock's bottom padding (46 px under a 796 px-wide card body) plus
+  -- 10 px of clear air under the buy row.
+  local pad = 10 + (compact and 8 or (wide and (bottom - y) < 220 and 12 or math.max(10, math.min(46, w * 0.057))))
   local avail = math.max(0, bottom - y - pad)
   local ch = tab == "bait" and (avail - (rows - 1) * gap) / rows or math.min(avail, wide and 310 or 240)
   ch = math.max(176, ch)
@@ -1115,21 +1186,25 @@ end
 function M.shop_bait(p, m, x, y, w, bottom)
   local s = m.shop or {}
   if m.phone then
-    p:text("Pick a bait! Each one helps you catch something different.", x, y, 13, { color = hex(0x4a2c22) })
-    y = y + 18
+    marlow_avatar(p, x, y - 2, 34)
+    p:text("Pick a bait! Each one helps you catch something different.", x + 44, y + 2, 13,
+      { pivot = "nw", wrap = w - 44, color = hex(0x4a2c22) })
+    y = y + 36
   end
   if not m.member then
     y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) + 4
   end
   y = notice_box(p, s.notice, x, y, w) + 4
-  return shop_cards(p, m, x, y, w, bottom, "bait", m.phone) + 2
+  return shop_cards(p, m, x, y, w, bottom, "bait", m.phone) + 12
 end
 
 function M.shop_tools(p, m, x, y, w, bottom)
   local s = m.shop or {}
   if m.phone then
-    p:text("Pick a bait! Each one helps you catch something different.", x, y, 13, { color = hex(0x4a2c22) })
-    y = y + 18
+    marlow_avatar(p, x, y - 2, 34)
+    p:text("Pick a bait! Each one helps you catch something different.", x + 44, y + 2, 13,
+      { pivot = "nw", wrap = w - 44, color = hex(0x4a2c22) })
+    y = y + 36
   end
   if not m.member then
     y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) + 4
@@ -1418,6 +1493,36 @@ function M.rules(p, m)
   p:hit("notice", nr)
 end
 
+-- Wade's rows: art, name, count and the server's stamps per item; one Trade per row, then Trade all.
+function M.trade(p, m, x, y, w, bottom)
+  local trade = m.trade or {}
+  local phone = m.phone
+  if trade.notice then y = notice_box(p, { text = trade.notice, tone = trade.tone }, x, y, w) end
+  local items = M.trade_rows(m.pond and m.pond.bucket, m.pond and m.pond.prices)
+  if #items == 0 then
+    p:text(M.TRADE_EMPTY, x, y + 10, phone and 15 or 16, { pivot = "nw", wrap = w, color = C.ink })
+    return y + 22 + p:height(M.TRADE_EMPTY, phone and 15 or 16, "body", w)
+  end
+  for _, it in ipairs(items) do
+    local h = phone and 68 or 76
+    local icon = phone and 40 or 46
+    p:box({ x = x, y = y, w = w, h = h }, hex(0xfffbf2), 10, { border = 2, edge = hex(0xd9bc96) })
+    p:image("fish", it.art, { x = x + 8, y = y + (h - icon) / 2, w = icon, h = icon })
+    p:text(it.label, x + 16 + icon, y + h / 2 - 9, phone and 14 or 15, { color = C.ink2 })
+    local each = M.int(it.price) .. (it.price == 1 and " stamp each" or " stamps each")
+    local amount = it.tire and (m.tire_owned and (M.int(it.price) .. " stamps") or "Tire swing") or each
+    p:text(("x%d · %s"):format(it.count, amount), x + 16 + icon, y + h / 2 + 10, phone and 11 or 12, { color = C.soft })
+    local bw = phone and 82 or 92
+    button(p, "trade_item", "Trade", { x = x + w - bw - 8, y = y + (h - 34) / 2, w = bw, h = 34 },
+      hex(0x4f8f8c), C.line, C.cream, { px = 12, data = it.id, disabled = trade.busy ~= nil })
+    y = y + h + 8
+  end
+  local all = { x = x, y = y + 4, w = w, h = 44 }
+  button(p, "trade_all", trade.busy and "Trading…" or "Trade all", all, hex(0x8a2048), C.line, C.cream,
+    { px = 13, disabled = trade.busy ~= nil })
+  return all.y + all.h + 12
+end
+
 -- The whole panel for model m at W x H: { ops, hits, clip, content } (content: the scrolled height).
 function M.layout(m, W, H, measure, safe)
   local p = M.painter(W, H, measure)
@@ -1436,6 +1541,15 @@ function M.layout(m, W, H, measure, safe)
     local L = M.journal(p, m, c)
     -- Every size scrolls once the page outgrows its card (a short browser window clipped it otherwise).
     return { ops = p.ops, hits = p.hits, card = c, clip = L.clip, content = L.content, meta = p.meta }
+  end
+  if m.kind == "trade" then
+    local c = M.card(W, H, m.kind, m.phone, safe)
+    p:hit("card", c)
+    local clip, x, y, w = frame(p, m, c)
+    p:scroll(clip)
+    local content = M.trade(p, m, x, y, w, clip.y + clip.h)
+    p:fixed()
+    return { ops = p.ops, hits = p.hits, clip = clip, content = content + 6 - clip.y, card = c, meta = p.meta }
   end
   local c = M.card(W, H, m.kind, m.phone, safe)
   p:hit("card", c)

@@ -5,6 +5,9 @@ images {
   image: "/assets/pond/fish-score-sign.png"
 }
 images {
+  image: "/assets/pond/fish-count-sign.png"
+}
+images {
   image: "/assets/pond/fish-bucket.png"
 }
 images {
@@ -270,6 +273,15 @@ images {
 }
 images {
   image: "/assets/pond/bait-sunburst.png"
+}
+images {
+  image: "/assets/pond/junk-boot.png"
+}
+images {
+  image: "/assets/pond/junk-tin-can.png"
+}
+images {
+  image: "/assets/pond/junk-old-tire.png"
 }
 margin: 0
 extrude_borders: 2

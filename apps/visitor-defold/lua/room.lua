@@ -405,7 +405,10 @@ M.SIGN_Z = M.SHADE.z + 0.05
 M.GLOW_Z = M.SHADE.z + 0.004 -- additive lamp/mess halos: canvas, under NPCs and the visitor
 M.MOTE_Z = M.SHADE.z + 0.005 -- air motes: canvas, under NPCs and the visitor
 M.NPC_LAYERS = { shadow = M.SHADE.z + 0.01, body = M.SHADE.z + 0.02, badge = M.SHADE.z + 0.04 }
-M.CHARACTER_Z = M.SHADE.z + 0.06
+-- The web draws the local visitor in its own layer over the canvas, so no furniture can cover it. The
+-- deepest floor placements reach z 3.09, plus their drawn rider/order offsets (under 0.03); 3.20 clears
+-- even the visitor's floor shadow (0.02 below the body) while the GUI, a separate layer, stays above.
+M.CHARACTER_Z = M.SHADE.z + 0.2
 function M.shade(light, right)
   local S = M.SHADE
   local min_x, max_x = -S.margin, right + S.margin

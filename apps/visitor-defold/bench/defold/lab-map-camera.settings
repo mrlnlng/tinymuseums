@@ -1,0 +1,6 @@
+[bootstrap]
+main_collection = /web-input/lab_bootstrap.collectionc
+
+[tiny]
+test_hooks = 1
+test_switches = 1

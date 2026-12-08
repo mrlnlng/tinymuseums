@@ -257,13 +257,24 @@ test("a v2 rug sits at its depth and stays under the furniture", function()
   eq(Room.items({ p, nearChair }, 12)[1].z < Room.items({ p, nearChair }, 12)[2].z, true)
 end)
 
-test("the walker's depth line splits the floor: things in front draw over it", function()
+test("the walker's depth line still sorts the floor, but every thing stays under the visitor", function()
   local behind = Room.items({ { id = "b", kind = "prop", ref = "chair", zone = "floor", x = 5, d = 0.3 } }, 12)[1]
   local front = Room.items({ { id = "f", kind = "prop", ref = "chair", zone = "floor", x = 6, d = 1.0 } }, 12)[1]
   near(behind.z, 0.42 + 0.5 * 0.3 / 1.1, 1e-9)
   near(front.z, 3.07 + 0.02 * (1.0 - 0.51) / (1.1 - 0.51), 1e-9)
-  ok(front.z > Room.CHARACTER_Z)
-  ok(behind.z < Room.CHARACTER_Z)
+  ok(front.z > behind.z, "a front thing still draws over a thing behind it")
+  ok(front.z < Room.CHARACTER_Z, "but not over the visitor")
+  ok(Room.CHARACTER_Z - 0.02 > front.z, "nor over the visitor's floor shadow")
+
+  -- Worst case: every allowed placement stands at the deepest floor depth and is drawn last, so the
+  -- order tiebreak is at its largest; a rider on one adds its small depth offset too.
+  local many = {}
+  for i = 1, Room.SPEC.maxPlacements do
+    many[i] = { id = "f" .. i, kind = "prop", ref = "chair", zone = "floor", x = 5, d = 1.1 }
+  end
+  local max = -math.huge
+  for _, it in ipairs(Room.items(many, 12)) do max = math.max(max, it.z) end
+  ok(max < Room.CHARACTER_Z - 0.02, ("the deepest allowed scene thing z=%s clears the visitor's shadow"):format(max))
 end)
 
 test("a scaled wall thing stays centred on the wall", function()

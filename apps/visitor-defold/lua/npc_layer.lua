@@ -92,14 +92,20 @@ local function spawn(self, id, x)
     wave_until = -math.huge, wave_ready = -math.huge }
 end
 
-local function start_wanderers(self, min_x, max_x, player_x, now, guides)
+local function start_wanderers(self, min_x, max_x, player_x, now, taken)
   self.started = true
   -- The hall already has its residents; one local face keeps the cast small and stable.
   self.cap = self.room == "hall" and 1 or 1 + math.floor(self.rand() * 2)
   -- Spawning across the whole floor can put every local face off screen; gather them by the visitor.
   local base = math.min(max_x - 0.5, math.max(min_x + 0.5, player_x))
+  if self.room == "pond" then
+    self.cap = 1
+    if not taken.moss and not departed_recently(self, "moss", now) then spawn(self, "moss", base) end
+    self.next_spawn = math.huge
+    return
+  end
   for i = 0, self.cap - 1 do
-    local id = pick_wanderer(self, now, guides)
+    local id = pick_wanderer(self, now, taken)
     if not id then break end
     local offset = (i - (self.cap - 1) / 2) * 1.3 + (self.rand() - 0.5) * 0.6
     spawn(self, id, math.min(max_x - 0.5, math.max(min_x + 0.5, base + offset)))
@@ -107,9 +113,9 @@ local function start_wanderers(self, min_x, max_x, player_x, now, guides)
   self.next_spawn = now + SPAWN_MIN_MS + self.rand() * SPAWN_SPAN_MS
 end
 
-local function spawn_at_door(self, info, now, guides)
-  if #self.wanderers >= self.cap then return end
-  local id = pick_wanderer(self, now, guides)
+local function spawn_at_door(self, info, now, taken)
+  if self.room == "pond" or #self.wanderers >= self.cap then return end
+  local id = pick_wanderer(self, now, taken)
   if not id then return end
   local doors = {}
   for _, p in ipairs(info.places) do if p.kind == "door" then doors[#doors + 1] = p.x end end
@@ -126,7 +132,22 @@ function M:update(f)
   local hall = self.room == "hall"
   local shown = {}
   for _, s in ipairs(Schedule.residents_at(f.clock, { room = self.room, info = info })) do
-    if s.room == self.room and s.x and not guides[s.id] then shown[#shown + 1] = s end
+    -- The pond has one face, Wade; every other scheduled resident is a hall/atelier one.
+    if s.room == self.room and s.x and not guides[s.id] and (self.room ~= "pond" or s.id == "moss") then shown[#shown + 1] = s end
+  end
+  -- The personal room's staff (Gus, Ned, Juno and a waiting Percy) are fixed faces, not residents:
+  -- lua/npc_places.personal_staff says where; they stand on the front line and never wander.
+  for _, s in ipairs(f.staff or {}) do
+    if not guides[s.id] then
+      shown[#shown + 1] = { id = s.id, room = self.room, x = s.x, facing = s.facing or 1, staff = true }
+    end
+  end
+  -- A local wanderer never doubles a fixed staff face; the room already has that character.
+  local taken = guides
+  if #(f.staff or {}) > 0 then
+    taken = {}
+    for id in pairs(guides) do taken[id] = true end
+    for _, s in ipairs(f.staff) do taken[s.id] = true end
   end
   if hall then
     -- The hall keeps the faces it has shown: when the shared schedule walks a resident away, they stay
@@ -207,10 +228,10 @@ function M:update(f)
   end
 
   local width = info.maxX - info.minX
-  if not self.started and width >= MIN_FLOOR_WIDTH then start_wanderers(self, info.minX, info.maxX, player_x, now, guides) end
+  if not self.started and width >= MIN_FLOOR_WIDTH then start_wanderers(self, info.minX, info.maxX, player_x, now, taken) end
   if self.started and now >= self.next_spawn then
     self.next_spawn = now + SPAWN_MIN_MS + self.rand() * SPAWN_SPAN_MS
-    if width >= MIN_FLOOR_WIDTH then spawn_at_door(self, info, now, guides) end
+    if width >= MIN_FLOOR_WIDTH then spawn_at_door(self, info, now, taken) end
   end
 
   for _, view in ipairs(self.wanderers) do
@@ -230,7 +251,7 @@ function M:update(f)
           end
         end
         for _, n in ipairs(neighbours) do others[#others + 1] = n end
-        Wander.step(w, f.dt, { info = info, playerX = player_x, others = others, speed = Cast.NPC_WALK_SPEED, rand = self.rand, stay = hall })
+        Wander.step(w, f.dt, { info = info, playerX = player_x, others = others, speed = Cast.NPC_WALK_SPEED, rand = self.rand, stay = hall or self.room == "pond" })
       end
     end
   end

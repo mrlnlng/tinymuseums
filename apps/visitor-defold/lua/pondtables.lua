@@ -144,18 +144,36 @@ function M.treasure_for(random)
   return clamp01((random or math.random)()) < 0.2
 end
 
+M.TREASURE_JUNK = {
+  boot = { label = "Old boot", art = "junk-boot" },
+  ["tin-can"] = { label = "Tin can", art = "junk-tin-can" },
+  ["old-tire"] = { label = "Old tire", art = "junk-old-tire" },
+}
+
 function M.treasure_loot(random, detail)
   local r, d = random or math.random, detail or math.random
-  local bucket = clamp01(r())
+  local bucket, flavor = clamp01(r()), clamp01(d())
+  if bucket < 0.1 then
+    local junk = flavor < 0.1 and "old-tire" or flavor < 0.55 and "boot" or "tin-can"
+    return { kind = "junk", junk = junk }
+  end
   if bucket < 0.8 then
-    local legacy_pearls = 10 + math.floor(clamp01(d()) * 31)
+    local legacy_pearls = 10 + math.floor(flavor * 31)
     return { kind = "stamps", stamps = math.max(1, math.floor(legacy_pearls / 10)) }
   end
   if bucket < 0.95 then
-    local bait = d() < 0.5 and "shrimp" or "berry"
+    local bait = flavor < 0.5 and "shrimp" or "berry"
     return { kind = "bait", bait = bait, count = M.BAIT_BY_ID[bait].pack }
   end
   return { kind = "charm", casts = 5 }
+end
+
+function M.treasure_art(treasure)
+  if treasure and treasure.kind == "junk" then
+    local row = M.TREASURE_JUNK[treasure.junk]
+    return row and row.art or "junk-old-tire"
+  end
+  return "emoji-toolbox"
 end
 
 function M.treasure_label(treasure)
@@ -163,6 +181,10 @@ function M.treasure_label(treasure)
   if treasure.kind == "stamps" then return treasure.stamps .. (treasure.stamps == 1 and " stamp" or " stamps") end
   if treasure.kind == "bait" then
     return treasure.count .. " " .. string.lower(M.BAIT_BY_ID[treasure.bait].name)
+  end
+  if treasure.kind == "junk" then
+    local row = M.TREASURE_JUNK[treasure.junk]
+    return row and row.label or "Old junk"
   end
   return "Lucky charm (" .. treasure.casts .. " casts)"
 end

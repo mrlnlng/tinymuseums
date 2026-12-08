@@ -69,9 +69,8 @@ function M.atelier_info(door_x, max_x)
   return M.room_places(door_x, max_x, places)
 end
 
--- The bank spots, Marlow's counter, the noticeboards and the gate (pondRoomInfo). Landmarks come from
--- lua/pondwalk.lua with their stand_x; a depth keeps a desk a little back from the front line.
-local POND_DEPTH = 0.5 * 0.86
+-- The bank spots and the gate (pondRoomInfo). Only Wade works the pond; the visitor's shop counter
+-- and boards are not NPC places, and Marlow's stall is drawn by the room itself.
 local function pond_place(data, place)
   if not data.area then return place end
   local at = data.to_floor(place.x, place.d or 0)
@@ -81,13 +80,10 @@ local function pond_place(data, place)
   return place
 end
 function M.pond_info(data)
+  -- Wade is the pond's only NPC: its places are the gate and the ripples he works, not the
+  -- visitor's bait-shop counter or noticeboards (Marlow stands at his stall separately).
   local places = { pond_place(data, { x = data.door_x, kind = "door", name = "hall", d = 0 }) }
   for _, spot in ipairs(data.spots or {}) do places[#places + 1] = pond_place(data, { x = spot.x, kind = "water", d = 0 }) end
-  for _, lm in ipairs(data.landmarks or {}) do
-    local x = lm.stand_x or lm.x
-    if lm.kind == "fishmonger" then places[#places + 1] = pond_place(data, { x = x, kind = "desk", d = POND_DEPTH })
-    elseif lm.kind == "bounties" or lm.kind == "fishdex" then places[#places + 1] = pond_place(data, { x = x, kind = "board", d = POND_DEPTH }) end
-  end
   local info = M.room_places(data.min_x, data.max_x, places)
   if data.ground then info.ground = data.ground end
   return info
@@ -99,6 +95,23 @@ local PERSONAL_FURNITURE = {
   ["round-table"] = "desk", ["side-table"] = "desk", cabinet = "desk", cubby = "desk",
   mirror = "board", shelf = "board", ["wall-shelf"] = "board", ["wall-hooks"] = "board",
 }
+
+-- The staff who stand in the owner's personal room (docs/staff-storyline.md): Gus by the Decorate/
+-- shop end, Ned and Juno beside him, and Percy on the mailbox side, clear of the door and the broom
+-- by it (the broom stands at x = 2.25 and must keep its tap). The three are one cel apart so each has
+-- its own tap; Percy is only drawn when a letter waits (the caller decides that from lua/letters.lua).
+local STAFF_GAP = 1.1
+function M.personal_staff(info)
+  local min_x, max_x = info.minX, info.maxX
+  local right = max_x - 1.6
+  local percy = math.min(max_x - 1.0, min_x + 2.6)
+  return {
+    { id = "bram", x = right },
+    { id = "bun", x = right - STAFF_GAP },
+    { id = "button", x = right - 2 * STAFF_GAP },
+    { id = "percy", x = percy },
+  }
+end
 
 -- A personal room's doors and the furniture that gives an NPC somewhere to sit or work (personalRoomInfo).
 function M.personal_info(data)

@@ -80,3 +80,36 @@ test("npc layer: a talked-to face stops walking and turns to the player", functi
     eq(found.emote, nil, id .. " does not wave while talking")
   end
 end)
+
+test("npc layer: a personal room draws its fixed staff, and holds the one being talked to", function()
+  local info = Places.personal_info({ doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = 11.4 })
+  local staff = {}
+  for _, s in ipairs(Places.personal_staff(info)) do if s.id ~= "percy" then staff[#staff + 1] = s end end
+  local layer = Layer.new("personal", function() return 0.5 end)
+  local clock = 1795000000000
+  local out = layer:update({ dt = 0.1, now = 0, clock = clock, info = info, player_x = 1.85, staff = staff })
+  local ids = {}
+  for _, d in ipairs(out) do ids[d.id] = { x = d.x, sheet = d.sheet } end
+  near(ids.bram.x, 9.8); near(ids.bun.x, 8.7); near(ids.button.x, 7.6)
+  eq(ids.bram.sheet, "idle")
+  local held = layer:update({ dt = 0.1, now = 100, clock = clock + 100, info = info, player_x = 2.0, staff = staff, talk = "bun" })
+  local bun
+  for _, d in ipairs(held) do if d.id == "bun" then bun = d end end
+  ok(bun, "Ned kept drawing while talking")
+  eq(bun.facing, -1, "Ned turns to the visitor on his left")
+end)
+
+test("npc layer: the pond draws only Wade", function()
+  local info = Places.room_places(-5, 13, { { x = 0, kind = "door" }, { x = 3, kind = "water" }, { x = 9, kind = "water" } })
+  local layer = Layer.new("pond", function() return 0.5 end)
+  local clock = 1795000000000
+  local seen = {}
+  for i = 0, 300 do
+    local out = layer:update({ dt = 0.1, now = i * 100, clock = clock + i * 100, info = info, player_x = 2 })
+    for _, d in ipairs(out) do
+      eq(d.id, "moss", "no other NPC at the pond")
+      seen[d.id] = true
+    end
+  end
+  ok(seen.moss, "Wade walks the pond")
+end)

@@ -1,7 +1,7 @@
--- The always-visible room chat strip (web/engine_template.html #tm-chat-strip): the last few lines of
--- the room's chat plus a slim input, drawn by the page over the game. This module is pure (no Defold
--- calls): it turns presence state into the JSON the page paints, and parses the page's one-frame queue
--- (sends, expand/collapse, focus). main/presence/chat.lua makes the single html5.run per frame.
+-- The room chat's state rules, now painted by the one bottom toolbar (web/engine_template.html
+-- #tm-toolbar): lines, people, muting, visiting alone and the connecting notice. This module is pure
+-- (no Defold calls): it turns presence state into the JSON lua/toolbar.lua nests in the bar, and parses
+-- the page's one-frame chat queue. main/presence/chat.lua makes the single html5.run per frame.
 local ChatRules = require "lua.presence_chat"
 
 local M = {}

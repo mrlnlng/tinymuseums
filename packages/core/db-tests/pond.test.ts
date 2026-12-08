@@ -22,6 +22,8 @@ import {
   scoopPond,
   tradePondJunk,
   POND_TIRE_SWING_ITEM,
+  pondFishTradeStamps,
+  tradePondItem,
   type PondCastResult,
 } from '../src/index.ts'
 import { buyPondBait } from '../src/domain/pond.ts'
@@ -162,7 +164,7 @@ function ticketSpecies(ticket: string): string {
   return (JSON.parse(Buffer.from(payload, 'base64url').toString()) as { k: string }).k
 }
 
-test('a landed cast records a catch, credits stamps and collects the species trophy', async () => {
+test('a landed cast records a catch, buckets the fish and collects the species trophy', async () => {
   const id = await member()
   const castAt = new Date()
   const cast = castResult(await castPond(id, { bait: 'worm' }, SECRET, castAt))
@@ -174,8 +176,16 @@ test('a landed cast records a catch, credits stamps and collects the species tro
   )
   assert.ok('catch' in reel, JSON.stringify(reel))
   assert.ok(reel.catch.stamps >= 1)
-  assert.equal(reel.state.stamps, reel.catch.stamps)
+  assert.equal(reel.catch.tradePrice, pondFishTradeStamps(reel.catch.species))
+  assert.equal(reel.state.stamps, reel.special?.stamps ?? 0)
+  assert.deepEqual(reel.state.bucket, { [reel.catch.species]: 1 })
+  assert.deepEqual(reel.state.junk, {})
   assert.equal(reel.trophyCollected, true)
+  const catchCredits = await query(
+    `select 1 from coin_claims where member_id = $1 and source = 'pondCatch'`,
+    [id],
+  )
+  assert.equal(catchCredits.length, 0)
 
   const rows = await query(
     `select species, tier, variant, size_cm, pearls, week from pond_catches where member_id = $1`,
@@ -314,7 +324,8 @@ test('the net is bought once, then scoops net fish on a cooldown', async () => {
   assert.equal(first.state.pity, 4)
   assert.equal(first.state.lucky, 1)
   assert.deepEqual(first.state.chain, { level: 1, pot: 3 })
-  assert.equal(first.state.stamps, 5 + first.catch.stamps + (first.special?.stamps ?? 0))
+  assert.equal(first.state.stamps, 5 + (first.special?.stamps ?? 0))
+  assert.deepEqual(first.state.bucket, { [first.catch.species]: 1 })
 
   const rows = await query(`select species, variant from pond_catches where member_id = $1`, [id])
   assert.equal(rows.length, 1)
@@ -616,17 +627,20 @@ test('a landed junk treasure is kept in the bucket and appears in pond state', a
   assert.ok(treasure && treasure.kind === 'junk')
   assert.equal(treasure.junk, expectedJunk)
   assert.deepEqual(reel.state.junk, { [expectedJunk]: 1 })
+  assert.deepEqual(reel.state.bucket, { puffer: 1, [expectedJunk]: 1 })
   assert.deepEqual((await getPondState(id)).junk, { [expectedJunk]: 1 })
+  assert.deepEqual((await getPondState(id)).bucket, { puffer: 1, [expectedJunk]: 1 })
 })
 
 test('Wade prices junk in stamps and turns the first old tire into a tire swing', async () => {
   const id = await member()
   await query(
-    `insert into pond_junk (member_id, junk_id, count)
+    `insert into pond_bucket (member_id, item_id, count)
      values ($1, 'boot', 2), ($1, 'tin-can', 1), ($1, 'old-tire', 1)`,
     [id],
   )
   assert.deepEqual((await getPondState(id)).junk, { boot: 2, 'tin-can': 1, 'old-tire': 1 })
+  assert.deepEqual((await getPondState(id)).bucket, { boot: 2, 'tin-can': 1, 'old-tire': 1 })
 
   const boots = await tradePondJunk(id, 'boot')
   assert.ok('stamps' in boots)
@@ -652,7 +666,7 @@ test('Wade prices junk in stamps and turns the first old tire into a tire swing'
   assert.equal(owned?.price, 0)
 
   // A second old tire is paid for in stamps, not handed over as a second swing.
-  await query(`insert into pond_junk (member_id, junk_id, count) values ($1, 'old-tire', 1)`, [id])
+  await query(`insert into pond_bucket (member_id, item_id, count) values ($1, 'old-tire', 1)`, [id])
   const spare = await tradePondJunk(id, 'old-tire')
   assert.ok('stamps' in spare)
   assert.equal(spare.stamps, 28)
@@ -665,6 +679,7 @@ test('Wade prices junk in stamps and turns the first old tire into a tire swing'
   assert.deepEqual(await tradePondJunk(id, 'boot'), { error: 'no_junk' })
   assert.deepEqual(await tradePondJunk(id, 'pearl'), { error: 'unknown_junk' })
   assert.deepEqual((await getPondState(id)).junk, {})
+  assert.deepEqual((await getPondState(id)).bucket, {})
 
   // One claim per trade: the repeat 409 above did not add another.
   const claims = await query<{ amount: number }>(
@@ -676,4 +691,47 @@ test('Wade prices junk in stamps and turns the first old tire into a tire swing'
     [5, 8, 8, 15],
   )
   assert.equal((await getPondState(id)).stamps, 36)
+})
+
+test('Wade buys bucket fish at the listed price and a count sells several at once', async () => {
+  const id = await member()
+  await query(
+    `insert into pond_bucket (member_id, item_id, count)
+     values ($1, 'blobfish', 2), ($1, 'boot', 3)`,
+    [id],
+  )
+  const state = await getPondState(id)
+  assert.equal(state.prices.blobfish, pondFishTradeStamps('blobfish'))
+  assert.equal(state.prices.boot, 8)
+  assert.equal(state.prices['old-tire'], 15)
+
+  const fish = await tradePondItem(id, 'blobfish', 2)
+  assert.ok('sold' in fish, JSON.stringify(fish))
+  assert.deepEqual(fish.sold, {
+    item: 'blobfish',
+    count: 2,
+    price: pondFishTradeStamps('blobfish'),
+    stamps: pondFishTradeStamps('blobfish') * 2,
+  })
+  assert.equal(fish.stamps, fish.sold.stamps)
+  assert.deepEqual(fish.bucket, { boot: 3 })
+
+  const boots = await tradePondItem(id, 'boot', 2)
+  assert.ok('sold' in boots)
+  assert.equal(boots.sold.stamps, 16)
+  assert.deepEqual(boots.bucket, { boot: 1 })
+  assert.deepEqual(await tradePondItem(id, 'boot', 2), { error: 'no_item' })
+  assert.deepEqual(await tradePondItem(id, 'pearl'), { error: 'unknown_item' })
+  assert.deepEqual(await tradePondItem(id, 'boot', 0), { error: 'invalid_count' })
+  assert.deepEqual(await tradePondItem(id, 'boot', 1.5), { error: 'invalid_count' })
+
+  assert.equal((await getPondState(id)).stamps, fish.sold.stamps + 16)
+  const claims = await query<{ amount: number }>(
+    `select amount from coin_claims where member_id = $1 and source = 'pondJunk'`,
+    [id],
+  )
+  assert.deepEqual(
+    claims.map((row) => row.amount).sort((a, b) => a - b),
+    [8, 16],
+  )
 })

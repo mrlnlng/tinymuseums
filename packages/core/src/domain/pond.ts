@@ -4,23 +4,24 @@ import { isCatalogItem } from '../economy/catalog.ts'
 import {
   POND_BAIT_COST,
   POND_CHAIN_MAX,
-  POND_JUNK_STAMPS,
   POND_NET_COST,
   POND_TIRE_SWING_ITEM,
   POND_SCOOP_GAP_MS,
-  POND_TIRE_STAMPS,
+  POND_TRADE_MAX,
   POND_WAGER_DAILY_CAP,
   POND_WAGER_MAX,
   POND_WAGER_MIN,
   isPondBait,
   isPondJunk,
   isPondTier,
+  isPondTradeItem,
   isoWeek,
   issuePondTicket,
   pondBountiesFor,
   pondBountyProgress,
   pondCatchStamps,
   pondChainPayout,
+  pondFishTradeStamps,
   pondMoon,
   pondNetSpeciesFor,
   pondNetSpeciesProbability,
@@ -35,10 +36,12 @@ import {
   pondSpeciesProbability,
   pondTreasureFor,
   pondTreasureLoot,
+  pondTradePrice,
+  pondTradePrices,
   pondKeepsakeItem,
   pondKeepsakeFor,
   type PondKeepsake,
-  type PondJunkId,
+  type PondBucketItemId,
   pondSpecialFor,
   POND_SPECIAL_STAMPS,
   pondVariantFor,
@@ -75,8 +78,12 @@ export interface PondStateView {
   /** The member's museum stamp balance, the same wallet the rest of the app uses. */
   stamps: number
   bait: Record<string, number>
-  /** Junk the member is holding for Wade, by junk id; ids with no count are left out. */
+  /** Everything in the member's bucket, by fish id or junk id; ids with no count are left out. */
+  bucket: Record<string, number>
+  /** The junk slice of the bucket, kept for older clients; new clients should read `bucket`. */
   junk: Record<string, number>
+  /** Wade's server-set stamp price for every fish and junk id; never computed by the client. */
+  prices: Record<string, number>
   streak: number
   chain: { level: number; pot: number }
   lucky: number
@@ -261,13 +268,23 @@ export async function baitOf(client: PoolClient, memberId: string): Promise<Reco
   return Object.fromEntries(rows.map((row) => [row.bait_id, row.count]))
 }
 
-/** The junk a member is holding, by id; empty rows are never stored. */
-export async function junkOf(client: PoolClient, memberId: string): Promise<Record<string, number>> {
-  const { rows } = await client.query<{ junk_id: string; count: number }>(
-    `select junk_id, count from pond_junk where member_id = $1 order by junk_id`,
+/** Everything a member is holding for Wade, by fish or junk id; empty rows are never stored. */
+export async function bucketOf(client: PoolClient, memberId: string): Promise<Record<string, number>> {
+  const { rows } = await client.query<{ item_id: string; count: number }>(
+    `select item_id, count from pond_bucket where member_id = $1 order by item_id`,
     [memberId],
   )
-  return Object.fromEntries(rows.map((row) => [row.junk_id, row.count]))
+  return Object.fromEntries(rows.map((row) => [row.item_id, row.count]))
+}
+
+/** The junk slice of the bucket, kept for clients that still read `state.junk`. */
+export async function junkOf(client: PoolClient, memberId: string): Promise<Record<string, number>> {
+  const bucket = await bucketOf(client, memberId)
+  return Object.fromEntries(Object.entries(bucket).filter(([itemId]) => isPondJunk(itemId)))
+}
+
+function junkFromBucket(bucket: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(bucket).filter(([itemId]) => isPondJunk(itemId)))
 }
 
 async function stateView(
@@ -280,10 +297,13 @@ async function stateView(
   const bait = options.bait ?? 'worm'
   const chainLevel = options.chain ? Math.max(1, state.chainLevel) : 0
   const wageredToday = state.wageredDay === utcDay(now) ? state.wageredToday : 0
+  const bucket = await bucketOf(client, memberId)
   return {
     stamps: await walletBalance(client, memberId),
     bait: await baitOf(client, memberId),
-    junk: await junkOf(client, memberId),
+    bucket,
+    junk: junkFromBucket(bucket),
+    prices: pondTradePrices(),
     streak: state.streak,
     chain: { level: state.chainLevel, pot: state.chainPot },
     lucky: state.lucky,
@@ -469,7 +489,10 @@ export interface PondCatch {
   variant: PondVariant
   sizeCm: number
   trophy: boolean
+  /** The catch-time value used by the haul board and stamp bounties; it is not paid on landing. */
   stamps: number
+  /** Wade's server-set price for the fish once it is sold from the bucket. */
+  tradePrice: number
   breakdown: { base: number; size: number; variant: number; streak: number }
   isNewSpecies: boolean
   isNewVariant: boolean
@@ -500,11 +523,16 @@ async function addBait(client: PoolClient, memberId: string, baitId: PondBaitId,
   )
 }
 
-async function addJunk(client: PoolClient, memberId: string, junkId: PondJunkId, count: number): Promise<void> {
+async function addBucket(
+  client: PoolClient,
+  memberId: string,
+  itemId: PondBucketItemId,
+  count: number,
+): Promise<void> {
   await client.query(
-    `insert into pond_junk (member_id, junk_id, count) values ($1, $2, $3)
-     on conflict (member_id, junk_id) do update set count = pond_junk.count + excluded.count`,
-    [memberId, junkId, count],
+    `insert into pond_bucket (member_id, item_id, count) values ($1, $2, $3)
+     on conflict (member_id, item_id) do update set count = pond_bucket.count + excluded.count`,
+    [memberId, itemId, count],
   )
 }
 
@@ -566,6 +594,9 @@ async function recordLandedCatch(
   )
   const catchId = inserted.rows[0].id
 
+  // The fish itself goes to Wade's bucket; only the catch-time value stays on the journal row.
+  await addBucket(client, memberId, species.id, 1)
+
   const itemId = `prop:fish-${species.id}`
   const collected = isCatalogItem(itemId)
     ? await client.query(
@@ -606,6 +637,7 @@ async function recordLandedCatch(
       sizeCm: size.sizeCm,
       trophy: size.trophy,
       stamps: caught.stamps,
+      tradePrice: pondFishTradeStamps(species.id),
       breakdown: caught.breakdown,
       isNewSpecies,
       isNewVariant,
@@ -689,7 +721,7 @@ export async function reelPond(
       if (treasure.kind === 'stamps') treasureStamps = treasure.stamps
       else if (treasure.kind === 'bait') await addBait(client, memberId, treasure.bait, treasure.count)
       else if (treasure.kind === 'charm') lucky = treasure.casts
-      else if (treasure.kind === 'junk') await addJunk(client, memberId, treasure.junk, 1)
+      else if (treasure.kind === 'junk') await addBucket(client, memberId, treasure.junk, 1)
     }
 
     const recorded = await recordLandedCatch(
@@ -708,7 +740,6 @@ export async function reelPond(
     )
 
     const day = utcDay(now)
-    await creditPond(client, memberId, 'pondCatch', `pond-catch:${recorded.catch.id}`, day, recorded.catch.stamps)
     if (treasureStamps > 0) {
       await creditPond(client, memberId, 'pondTreasure', `pond-treasure:${check.nonce}`, day, treasureStamps)
     }
@@ -794,7 +825,6 @@ export async function scoopPond(
     )
 
     const day = utcDay(now)
-    await creditPond(client, memberId, 'pondCatch', `pond-catch:${recorded.catch.id}`, day, recorded.catch.stamps)
     if (recorded.special) {
       await creditPond(client, memberId, 'pondSpecial', `pond-special:${day}`, day, recorded.special.stamps)
     }
@@ -984,6 +1014,108 @@ export async function claimPondBounty(
   })
 }
 
+export type PondTradeError = 'unknown_item' | 'no_item' | 'invalid_count'
+
+export interface PondTraded {
+  item: string
+  count: number
+  /** The advertised stamp price for one item. */
+  price: number
+  /** Stamps actually credited; the first old tire becomes a tire swing instead. */
+  stamps: number
+}
+
+export type PondTradeResult =
+  | {
+      /** The wallet balance after the trade, the same number as `state.stamps`. */
+      stamps: number
+      balance: number
+      bucket: Record<string, number>
+      /** The junk slice of the bucket, kept for older clients. */
+      junk: Record<string, number>
+      /** The item handed over, if this trade granted one (the first old tire's swing). */
+      item: string | null
+      sold: PondTraded
+      state: PondStateView
+    }
+  | { error: PondTradeError }
+
+/**
+ * Wade's trade, priced by the server. The requested number of items leaves the bucket in the same
+ * transaction that credits stamps. A fresh claim key means a retry after an unknown outcome cannot
+ * pay twice: the bucket row is already gone, so it gets `no_item` (409).
+ */
+export async function tradePondItem(
+  memberId: string,
+  itemId: unknown,
+  count: unknown = 1,
+  now = new Date(),
+): Promise<PondTradeResult> {
+  if (!isPondTradeItem(itemId)) return { error: 'unknown_item' }
+  const quantity = count as number
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > POND_TRADE_MAX) {
+    return { error: 'invalid_count' }
+  }
+
+  return transaction(async (client) => {
+    const state = await lockPondState(client, memberId)
+    await lockWalletBalance(client, memberId)
+
+    const held = await client.query<{ count: number }>(
+      `select count from pond_bucket where member_id = $1 and item_id = $2 for update`,
+      [memberId, itemId],
+    )
+    const have = held.rows[0]?.count ?? 0
+    if (have < quantity) return { error: 'no_item' as const }
+
+    if (have === quantity) {
+      await client.query(`delete from pond_bucket where member_id = $1 and item_id = $2`, [
+        memberId,
+        itemId,
+      ])
+    } else {
+      await client.query(
+        `update pond_bucket set count = count - $3 where member_id = $1 and item_id = $2`,
+        [memberId, itemId, quantity],
+      )
+    }
+
+    const day = utcDay(now)
+    const claimKey = `pond-junk:${randomUUID()}`
+    const price = pondTradePrice(itemId)
+    let total = price * quantity
+    let item: string | null = null
+
+    if (itemId === 'old-tire') {
+      const owned = await client.query(
+        `select 1 from wallet_items where member_id = $1 and item_id = $2`,
+        [memberId, POND_TIRE_SWING_ITEM],
+      )
+      if (owned.rows.length === 0) {
+        await client.query(
+          `insert into wallet_items (member_id, item_id, price) values ($1, $2, 0)
+           on conflict do nothing`,
+          [memberId, POND_TIRE_SWING_ITEM],
+        )
+        item = POND_TIRE_SWING_ITEM
+        total = price * (quantity - 1)
+      }
+    }
+
+    const granted = total > 0 ? await creditPond(client, memberId, 'pondJunk', claimKey, day, total) : 0
+    const view = await stateView(client, memberId, state, now)
+    return {
+      stamps: view.stamps,
+      balance: view.stamps,
+      bucket: view.bucket,
+      junk: view.junk,
+      item,
+      sold: { item: itemId, count: quantity, price, stamps: granted },
+      state: view,
+    }
+  })
+}
+
 export type PondJunkTradeError = 'unknown_junk' | 'no_junk'
 
 export type PondJunkTradeResult =
@@ -998,71 +1130,16 @@ export type PondJunkTradeResult =
     }
   | { error: PondJunkTradeError }
 
-/**
- * Wade's junk trade, priced by the server. One piece leaves the member's bucket, then either stamps
- * are credited through the same ledger as pond catches, or an old tire becomes the tire swing. The
- * claim key is fresh per trade; the junk row is removed in the same transaction, so a retry finds
- * nothing (409) and cannot credit twice.
- */
+/** The one-junk call old clients and routes still use; it is `tradePondItem(item, 1)`. */
 export async function tradePondJunk(
   memberId: string,
   junkId: unknown,
   now = new Date(),
 ): Promise<PondJunkTradeResult> {
   if (!isPondJunk(junkId)) return { error: 'unknown_junk' }
-
-  return transaction(async (client) => {
-    const state = await lockPondState(client, memberId)
-    await lockWalletBalance(client, memberId)
-
-    const held = await client.query<{ count: number }>(
-      `select count from pond_junk where member_id = $1 and junk_id = $2 for update`,
-      [memberId, junkId],
-    )
-    if ((held.rows[0]?.count ?? 0) <= 0) return { error: 'no_junk' as const }
-
-    if (held.rows[0].count === 1) {
-      await client.query(`delete from pond_junk where member_id = $1 and junk_id = $2`, [
-        memberId,
-        junkId,
-      ])
-    } else {
-      await client.query(
-        `update pond_junk set count = count - 1 where member_id = $1 and junk_id = $2`,
-        [memberId, junkId],
-      )
-    }
-
-    const day = utcDay(now)
-    const claimKey = `pond-junk:${randomUUID()}`
-    let item: string | null = null
-
-    if (junkId === 'old-tire') {
-      const owned = await client.query(
-        `select 1 from wallet_items where member_id = $1 and item_id = $2`,
-        [memberId, POND_TIRE_SWING_ITEM],
-      )
-      if (owned.rows.length === 0) {
-        await client.query(
-          `insert into wallet_items (member_id, item_id, price) values ($1, $2, 0)
-           on conflict do nothing`,
-          [memberId, POND_TIRE_SWING_ITEM],
-        )
-        item = POND_TIRE_SWING_ITEM
-      } else {
-        await creditPond(client, memberId, 'pondJunk', claimKey, day, POND_TIRE_STAMPS)
-      }
-    } else {
-      await creditPond(client, memberId, 'pondJunk', claimKey, day, POND_JUNK_STAMPS[junkId])
-    }
-
-    const view = await stateView(client, memberId, state, now)
-    return {
-      stamps: view.stamps,
-      balance: view.stamps,
-      junk: view.junk,
-      item,
-      state: view,
-    }
-  })
+  const result = await tradePondItem(memberId, junkId, 1, now)
+  if ('error' in result) {
+    return { error: result.error === 'no_item' ? 'no_junk' : 'unknown_junk' }
+  }
+  return result
 }

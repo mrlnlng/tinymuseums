@@ -1,0 +1,367 @@
+-- The toolbar's Backpack Inventory (owner mock toolbar-mock.png): Objects, Outfits and Characters in a
+-- green-capped cream card at the window's top right. Layout and item lists: lua/backpack.lua; ops: main/gui/backpack_ops.lua.
+-- Opened by the toolbar's "toolbar_backpack" game message; also "open" { tab } for tests. Closes with the X,
+-- a scrim tap or Escape. Taps route to Decorate, the atelier, or the existing character/outfit slot.
+local B = require "lua.backpack"
+local Ops = require "main.gui.backpack_ops"
+local Session = require "main.session"
+local Account = require "main.account"
+local Site = require "main.site"
+local Net = require "lua.net"
+local Screen = require "lua.screen"
+local Wheel = require "lua.wheel"
+local Overlays = require "lua.overlays"
+local Outfit = require "lua.outfit"
+local Wardrobe = require "lua.wardrobe"
+local OutfitStore = require "main.outfit_store"
+local FirstVisit = require "lua.first_visit"
+
+local AUDIO, HUD, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/economy#economy"
+local PRESS, BACK = hash("press"), hash("back")
+
+local function probe(line)
+  if not Session.hooks then return end
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+
+local function current_kind()
+  local doc = Session.outfit and Session.outfit.doc
+  if not doc then return "bunny" end
+  local ok, look = pcall(Wardrobe.look_of, doc)
+  return ok and look and look.kind or "bunny"
+end
+
+local function panel_view() return Screen.panel_fit_live() end
+
+local function draw(self)
+  local S = panel_view()
+  local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  self.S, self.W, self.H, self.scale, self.ox, self.oy = S, S.css_w, S.css_h, S.css, S.left, S.bottom
+  if sig ~= self.sig then
+    Ops.clear(self.cv)
+    self.sig = sig
+    self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
+  end
+  self.m = B.model(self.wallet, self.tab, current_kind())
+  self.L = B.layout(self.m, self.W, self.H, Ops.measure, S.safe)
+  self.scroll = B.clamp_scroll(self.scroll, self.L)
+  Ops.paint(self.cv, self.L)
+  Ops.set_scroll(self.cv, self.scroll)
+  local card, clip = self.L.card, self.L.clip
+  probe(("TM_BACKPACK model %s %s %d %d %d"):format(self.m.status, self.m.tab,
+    #self.m.objects, #self.m.outfits, #self.m.characters))
+  local SS = self.S
+  probe(("TM_BACKPACK screen %.2f %.2f %.4f %.2f %.2f w=%d h=%d css_w=%.2f css_h=%.2f mode=%s shrink=%.4f panel_boost=%.4f k=%.4f"):format(
+    self.ox, self.oy, self.scale, self.H, self.W, SS.w, SS.h, SS.css_w, SS.css_h, tostring(SS.mode),
+    SS.shrink or 1, SS.panel_boost or 1, SS.k or 1))
+  probe(("TM_BACKPACK card %.1f %.1f %.1f %.1f"):format(card.x, card.y, card.w, card.h))
+  if clip then
+    probe(("TM_BACKPACK scrollbox %.1f %.1f %.1f %.1f content %.1f"):format(
+      clip.x, clip.y, clip.w, clip.h, self.L.content or 0))
+  end
+  if self.L.meta and self.L.meta.signin then
+    local r = self.L.meta.signin
+    probe(("TM_BACKPACK meta signin %.1f %.1f %.1f %.1f"):format(r.x, r.y, r.w, r.h))
+    local l = self.L.meta.signin_link
+    probe(("TM_BACKPACK meta signin_link %.1f %.1f %.1f %.1f"):format(l.x, l.y, l.w, l.px or 0))
+  end
+  for _, h in ipairs(self.L.hits) do
+    if h.id ~= "scrim" and h.id ~= "card" then
+      local data = type(h.data) == "table" and (h.data.id or h.data.kind) or h.data
+      probe(("TM_BACKPACK rect %s %s %.1f %.1f %.1f %.1f"):format(h.id, tostring(data or "-"),
+        h.r.x, h.r.y, h.r.w, h.r.h))
+    end
+  end
+  if self.L.meta and self.L.meta.signin then
+    probe("TM_BACKPACK guest")
+  end
+end
+
+local function open(self, tab)
+  if self.open then
+    if tab and tab ~= self.tab then
+      self.tab, self.scroll = tab, 0
+      draw(self)
+      probe("TM_BACKPACK tab " .. tab)
+    end
+    return
+  end
+  self.open = true
+  self.tab = tab or self.tab or "objects"
+  self.scroll = 0
+  self.press = nil
+  self.pending_enter = nil
+  self.wallet = Session.wallet
+  if self.net then self.net:set_member(Account.member and Account.member.id or nil, Account.token) end
+  msg.post(".", "acquire_input_focus")
+  msg.post(HUD, "cover", { on = true })
+  msg.post(ECONOMY, "subscribe")
+  Overlays.set("backpack", true)
+  -- Test builds: the portrait lab has to see the card, not the upright-phone turn card over it.
+  if Session.hooks then FirstVisit.suppress = true end
+  play("open")
+  probe("TM_BACKPACK open " .. self.tab)
+  draw(self)
+end
+
+local function close(self, quiet)
+  if not self.open then return end
+  self.open = false
+  self.pending_enter = nil
+  Ops.clear(self.cv)
+  self.L = nil
+  self.press = nil
+  msg.post(".", "release_input_focus")
+  msg.post(HUD, "cover", { on = false })
+  msg.post(ECONOMY, "unsubscribe")
+  Overlays.set("backpack", false)
+  if not quiet then play("close") end
+  probe("TM_BACKPACK closed")
+end
+
+local function known_tab(tab)
+  for _, t in ipairs(B.TABS) do if t.id == tab then return true end end
+  return false
+end
+
+local function set_tab(self, tab)
+  if not self.open or not known_tab(tab) or tab == self.tab then return end
+  self.tab, self.scroll = tab, 0
+  draw(self)
+  play("select")
+  probe("TM_BACKPACK tab " .. tab)
+end
+
+local function sign_in(self)
+  close(self, true)
+  if html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+  else msg.post("bootstrap:/account#account", "sign_in") end
+end
+
+-- Object: find the item's placement in the member's own room, enter it, and post the same "decorate"
+-- message the hold path sends to the room (room.script turns its id into the selected thing).
+local function find_placement(body, ref)
+  local draft = type(body) == "table" and type(body.draft) == "table" and body.draft
+    or type(body) == "table" and type(body.published) == "table" and body.published or {}
+  for _, p in ipairs(draft) do
+    if p.kind == "prop" and p.ref == ref then return p.id end
+  end
+  return nil
+end
+
+local function send_decorate(self)
+  local p = self.pending_enter
+  if not p then return end
+  self.pending_enter = nil
+  p.sent = true
+  probe(("TM_BACKPACK decorate %s %s"):format(tostring(p.placement or "-"), p.ref))
+  msg.post("personal:/room#room", "decorate", p.placement and { id = p.placement } or {})
+end
+
+local function enter_personal(self, slug, placement, ref)
+  probe("TM_BACKPACK home " .. slug)
+  self.pending_enter = { slug = slug, placement = placement, ref = ref }
+  if Session.room == "personal" and Session.room_slug == slug then return send_decorate(self) end
+  Session.enter("personal", nil, slug)
+end
+
+local function object_route(self, item)
+  if not self.net then return probe("TM_BACKPACK no net") end
+  local function fetched(slug)
+    self.home_slug = slug
+    self.net:request({ path = "api/rooms/" .. slug, retry = false, done = function(r)
+      local body
+      if r.outcome == "ok" then
+        local ok, value = pcall(json.decode, r.body or "")
+        body = ok and value or nil
+      end
+      if type(body) ~= "table" then body = nil end
+      enter_personal(self, slug, find_placement(body, item.ref), item.ref)
+    end })
+  end
+  if self.home_slug then return fetched(self.home_slug) end
+  self.net:request({ method = "POST", path = "api/rooms/home", done = function(r)
+    local body
+    if r.outcome == "ok" then
+      local ok, value = pcall(json.decode, r.body or "")
+      body = ok and value or nil
+    end
+    local slug = type(body) == "table" and type(body.slug) == "string" and body.slug or nil
+    if not slug then
+      probe("TM_BACKPACK home failed " .. tostring(r.status))
+      if r.status == 401 then sign_in(self) end
+      return
+    end
+    fetched(slug)
+  end })
+end
+
+local function switch_character(self, kind)
+  local doc = Session.outfit and Session.outfit.doc or Outfit.empty()
+  local look = Wardrobe.look_of(doc)
+  if look.kind == kind then
+    probe("TM_BACKPACK switch " .. kind .. " current")
+    return
+  end
+  look.kind = kind
+  local next = Wardrobe.dress(doc, look, socket.gettime() * 1000)
+  local member = Account.member and Account.member.id or nil
+  Session.outfit = { member = member, doc = next }
+  probe("TM_BACKPACK switch " .. kind)
+  if Session.room == "atelier" then msg.post("atelier:/atelier#atelier", "become", { kind = kind }) end
+  -- The atelier's own save (main/atelier/atelier.script wear): a member's slot on the server, a guest's
+  -- kept on the device. The web identifies a member by cookie, not by Account.member.
+  if self.wallet and self.wallet.is_member ~= false and self.net then
+    self.net:request({ method = "PUT", path = "api/me/slots/outfit", body = Wardrobe.body(next), done = function(r)
+      probe(("TM_BACKPACK save %d %s"):format(r.status or 0, r.outcome or "?"))
+    end })
+  else
+    OutfitStore.save(next)
+    probe("TM_BACKPACK save device")
+  end
+end
+
+local function act(self, h)
+  if h.id == "close" or h.id == "scrim" then return close(self) end
+  if h.id == "card" then return end
+  if h.id == "tab" then return set_tab(self, h.data) end
+  if h.id == "signin" then return sign_in(self) end
+  if h.id ~= "item" or type(h.data) ~= "table" then return end
+  local item = h.data
+  if item.kind == "object" then
+    probe("TM_BACKPACK tap object " .. item.id)
+    close(self, true)
+    object_route(self, item)
+  elseif item.kind == "outfit" then
+    probe("TM_BACKPACK tap outfit " .. item.id)
+    close(self, true)
+    probe("TM_BACKPACK go atelier")
+    Session.enter("atelier")
+  elseif item.kind == "character" then
+    probe("TM_BACKPACK tap character " .. item.id)
+    close(self, true)
+    switch_character(self, item.character)
+  end
+end
+
+local function hook(self)
+  if not (Session.hooks and html5) then return end
+  local cmd = html5.run("var r=window.__tmBackpack||'';window.__tmBackpack='';r")
+  if cmd == "" then return end
+  local tab = cmd:match("^open%s+(%S+)$")
+  if cmd == "open" or tab then
+    if self.open then close(self) else open(self, tab) end
+  elseif cmd == "close" then close(self)
+  elseif cmd:match("^tab%s+") then
+    set_tab(self, cmd:match("^tab%s+(%S+)$"))
+  elseif cmd:match("^scroll%s+") then
+    local y = tonumber(cmd:match("^scroll%s+(-?[%d%.]+)$"))
+    if y and self.L then
+      self.scroll = B.clamp_scroll(y, self.L)
+      Ops.set_scroll(self.cv, self.scroll)
+      probe(("TM_BACKPACK scroll %.1f"):format(self.scroll))
+    end
+  end
+end
+
+function init(self)
+  self.net = Net.new(function(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+  end, Site.base("tiny.api_base"))
+  self.open = false
+  self.tab = "objects"
+  self.scroll = 0
+  self.sig = ""
+  local S = panel_view()
+  self.S, self.W, self.H, self.scale, self.ox, self.oy = S, S.css_w, S.css_h, S.css, S.left, S.bottom
+  self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
+  self.wallet = Session.wallet
+  gui.set_render_order(4) -- above the room chrome in bootstrap; sheets (5) and the turn card (15) stay above
+end
+
+function final(self)
+  Overlays.set("backpack", false)
+  Ops.clear(self.cv)
+end
+
+function update(self, dt)
+  if self.net then self.net:update(dt) end
+  -- Read the wheel every frame, even closed, so a turn made elsewhere does not jump the panel on open.
+  local wheel = Wheel.read_y()
+  hook(self)
+  local p = self.pending_enter
+  if p and Session.room == "personal" and Session.room_slug == p.slug then
+    -- The room reports Session.room at proxy_loaded, before its /api/bootstrap answer has built
+    -- view/decors: a decorate message sent then hits decor.lua with view nil. Give the load a beat.
+    p.at = p.at or (socket.gettime() + 1.0)
+    if socket.gettime() >= p.at then send_decorate(self) end
+  end
+  if not self.open then return end
+  self.wallet = self.wallet or Session.wallet
+  local S = panel_view()
+  local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  if sig ~= self.sig then draw(self) end
+  if wheel ~= 0 and self.L and self.L.clip then
+    self.scroll = B.clamp_scroll(self.scroll + wheel, self.L)
+    Ops.set_scroll(self.cv, self.scroll)
+    probe(("TM_BACKPACK scroll %.1f"):format(self.scroll))
+  end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("toolbar_backpack") then
+    if self.open then close(self) else open(self, "objects") end
+  elseif message_id == hash("open") then
+    open(self, message and message.tab)
+  elseif message_id == hash("close") then
+    close(self)
+  elseif message_id == hash("wallet") then
+    if self.open then
+      self.wallet = message
+      draw(self)
+    end
+  end
+end
+
+-- CSS px from the engine's stretched action point (lua/screen.lua), then into the panel's layout.
+local function layout_point(self, action)
+  local gx, gy = Screen.press(action, self.S)
+  return (gx - self.ox) / self.scale, self.H - (gy - self.oy) / self.scale
+end
+
+function on_input(self, action_id, action)
+  if not self.open then return false end
+  if action_id == BACK and action.pressed then close(self); return true end
+  if action_id == hash("wheel_up") or action_id == hash("wheel_down") then
+    if not html5 and self.L then
+      self.scroll = B.clamp_scroll(self.scroll + (action_id == hash("wheel_down") and 40 or -40), self.L)
+      Ops.set_scroll(self.cv, self.scroll)
+    end
+    return true
+  end
+  if action_id == nil and self.press then
+    local _, y = layout_point(self, action)
+    if math.abs(y - self.press.last) > 6 then
+      self.press.dragged = true
+      self.scroll = B.clamp_scroll(self.scroll + (self.press.last - y), self.L)
+    end
+    self.press.last = y
+    if self.press.dragged and self.L then Ops.set_scroll(self.cv, self.scroll) end
+    return true
+  end
+  if action_id ~= PRESS then return true end
+  local x, y = layout_point(self, action)
+  if action.pressed then
+    self.press = { x = x, y = y, last = y, dragged = false }
+  elseif action.released then
+    local press = self.press
+    self.press = nil
+    if press and not press.dragged and self.L then
+      local h = B.hit_at(self.L, x, y, self.scroll)
+      if h then act(self, h) end
+    end
+  end
+  return true
+end

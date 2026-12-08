@@ -2,6 +2,8 @@
 -- "Visitor Center" on the lobby plaque, "To Exhibition" on the signpost, and each labelled door's name on
 -- a plaque over it. In world units; a label's em is the mark's width times the web's font ratio
 -- (placeLabel: font-size = width px * ratio), so it holds at any screen size. No Defold calls.
+local Layers = require "lua.layers"
+
 local M = {}
 
 M.SIGN = { x = 0.165, centerY = 3.007, width = 1.977, height = 0.427, z = 0.2 } -- config.ts lobby.sign
@@ -12,7 +14,10 @@ M.DOOR_HEIGHT, M.DOOR_FOOT = 2.8, -0.26 -- gallery-door.ts GALLERY_DOOR, layout 
 M.PLAQUE_ASPECT = 811 / 400
 M.INK = { 109 / 255, 64 / 255, 46 / 255 }   -- --ink
 M.FLOOR = { 98 / 255, 51 / 255, 32 / 255 }  -- --floor
-M.LABEL_Z = 0.9 -- in front of the visitor (0.7): the web lays this text over the canvas
+-- The web paints these labels in the hall's overlay (under the character host), and its NPC layer under
+-- that: above the plaques, below the visitor and its floor shadow (PLAYER - 0.02). The visitor must cover
+-- a label it walks in front of.
+M.LABEL_Z = Layers.PLAYER - 0.03
 
 -- board.ts stretchedBoard: the plaque stretched across its middle third only (CUTS 0.28 / 0.72).
 function M.plaque(x, y, w, h, z)

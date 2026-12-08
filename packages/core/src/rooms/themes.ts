@@ -132,6 +132,8 @@ const COZY_PROPS: Record<string, PropSpec> = {
   plant: prop(['floor', 'top'], 0.85, 1.2, { footDepth: 0.3, rests: true }),
   mug: prop(['floor', 'top'], 0.24, 0.19, { rests: true }),
   'tulip-vase': prop(['floor', 'top'], 0.34, 0.45, { rests: true }),
+  // Earned from Wade at the pond; a hand-drawn stand-in until the owner's art arrives.
+  'tire-swing': prop(['floor'], 1.1, 1.05, { footDepth: 0.28 }),
   'reading-lamp': prop(['floor', 'top'], 0.37, 0.515, { rests: true }),
   sketchbooks: prop(['floor', 'top'], 0.45, 0.204, { rests: true }),
   'ammonite-display': prop(['floor', 'top'], 0.32, 0.34, { rests: true }),

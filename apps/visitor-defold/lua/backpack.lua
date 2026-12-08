@@ -1,0 +1,376 @@
+-- The toolbar's Backpack Inventory: what the member owns, in three tabs (Objects, Outfits,
+-- Characters), laid out as draw ops in CSS px (y down) for main/gui/backpack.gui_script. The item lists
+-- come from the same wallet snapshot Decorate and the atelier read (Session.wallet), so the backpack is
+-- only a view. Nothing here touches the engine: test/backpack_test.lua runs it under LuaJIT.
+local Catalog = require "lua.catalog"
+local Owned = require "lua.owned"
+local Wardrobe = require "lua.wardrobe"
+local Decorate = require "lua.decorate"
+local Spec = require "lua.cozy_spec"
+
+local M = {}
+
+M.TABS = {
+  { id = "objects", label = "OBJECTS" },
+  { id = "outfits", label = "OUTFITS" },
+  { id = "characters", label = "CHARACTERS" },
+}
+M.COLS = 4
+M.MIN_SLOTS = 12
+
+local function hex(h, a)
+  return { math.floor(h / 65536) / 255, math.floor(h / 256) % 256 / 255, h % 256 / 255, a or 1 }
+end
+M.hex = hex
+local C = {
+  scrim = hex(0x0d121e, 0.58),
+  green = hex(0x6f9a3f), green_dark = hex(0x3f5f24), green_deep = hex(0x2d4518),
+  band = hex(0xe9f0cd), cream = hex(0xfff6e5), page = hex(0xfff7e2),
+  pink = hex(0xf3b8d2), pink_edge = hex(0xb56a8a), pink_pale = hex(0xfff3f6),
+  slot = hex(0xf8e5a0), slot_edge = hex(0xd7b05a), slot_light = hex(0xfcefbe),
+  ink = hex(0x4a2e22), crimson = hex(0x8a2048), white = hex(0xffffff),
+  shadow = hex(0x1b1208, 0.22),
+}
+M.C = C
+
+-- The closet's pictures (lua/atelier.lua PICTURES) and the characters' portraits. aspect is width/height.
+M.COSTUME_ART = {
+  kiki = { "hanger-kiki", 168 / 182 }, ["cardigan-red"] = { "hanger-cardigan-red", 182 / 104 },
+  ["sweater-carrot"] = { "hanger-sweater-carrot", 220 / 156 }, ["sweater-bear"] = { "hanger-sweater-bear", 220 / 161 },
+  ["shirt-yellow"] = { "hanger-shirt-yellow", 220 / 156 }, ["scarf-purple"] = { "hanger-scarf-purple", 126 / 182 },
+  ["blue-floral"] = { "hanger-blue-floral", 141 / 182 }, ["gold-sequin"] = { "hanger-gold-sequin", 119 / 182 },
+  ["gold-cape"] = { "hanger-gold-cape", 154 / 182 }, tutu = { "hanger-tutu", 182 / 174 },
+}
+M.BOW_ART = {
+  kiki = { "head-kiki", 182 / 164 }, ["flower-crown"] = { "head-flower-crown", 182 / 96 },
+  ["hibiscus-blue"] = { "head-hibiscus-blue", 175 / 182 }, ["hibiscus-yellow"] = { "head-hibiscus-yellow", 175 / 182 },
+  ["hibiscus-pink"] = { "head-hibiscus-pink", 175 / 182 }, ["blue-cap"] = { "head-blue-cap", 182 / 134 },
+  ["daisy-clip"] = { "head-daisy-clip", 182 / 128 }, ["bow-purple"] = { "head-bow-purple", 166 / 182 },
+}
+M.CHARACTER_ART = {
+  bunny = { "room", "prop-portrait-bunny", 1 },
+  cat = { "atelier", "portrait-jiji", 100 / 98 },
+  otter = { "atelier", "portrait-otter", 100 / 98 },
+  bruce = { "atelier", "portrait-bruce", 100 / 93 },
+}
+M.CHARACTER_LABELS = { bunny = "Bunny", cat = "Jiji", otter = "Otter", bruce = "Bruce" }
+local OUTFIT_LABELS = {
+  kiki = "Kiki", ["cardigan-red"] = "Red cardigan", ["sweater-carrot"] = "Carrot sweater",
+  ["sweater-bear"] = "Bear sweater", ["shirt-yellow"] = "Yellow shirt", ["scarf-purple"] = "Purple scarf",
+  ["blue-floral"] = "Blue floral", ["gold-sequin"] = "Gold sequin", ["gold-cape"] = "Gold cape", tutu = "Tutu",
+  ["flower-crown"] = "Flower crown", ["hibiscus-blue"] = "Blue hibiscus", ["hibiscus-yellow"] = "Yellow hibiscus",
+  ["hibiscus-pink"] = "Pink hibiscus", ["blue-cap"] = "Blue cap", ["daisy-clip"] = "Daisy clip", ["bow-purple"] = "Purple bow",
+}
+
+-- What the panel shows: guest, opening, or the wallet's things. A guest has nothing to show; a member's
+-- wallet is ready once its balance has arrived (lua/owned.lua M.ready).
+function M.status(w)
+  if not w then return "loading" end
+  if w.is_member == false then return "guest" end
+  if not Owned.ready(w) then return "loading" end
+  return "ready"
+end
+
+local function owned_set(w)
+  local set = {}
+  for _, id in ipairs(w and w.items or {}) do set[id] = true end
+  return set
+end
+
+local function object_item(ref)
+  local art = Spec.aspect[ref]
+  if not art then return nil end
+  return { kind = "object", id = "prop:" .. ref, ref = ref, label = Decorate.propLabel(ref),
+    texture = "room", anim = "prop-" .. ref, aspect = art }
+end
+
+function M.objects(w)
+  if not w or w.is_member == false then return {} end
+  local owned, out, seen = owned_set(w), {}, {}
+  local function add(ref)
+    if seen[ref] then return end
+    local item = object_item(ref)
+    if item and owned[item.id] then seen[ref] = true; out[#out + 1] = item end
+  end
+  for _, id in ipairs(Catalog.ORDER) do
+    local ref = id:match("^prop:(.+)$")
+    if ref then add(ref) end
+  end
+  -- An owned prop the catalogue order does not name still belongs in the bag; keep the list stable.
+  local extra = {}
+  for id in pairs(owned) do
+    local ref = id:match("^prop:(.+)$")
+    if ref and not seen[ref] then extra[#extra + 1] = ref end
+  end
+  table.sort(extra)
+  for _, ref in ipairs(extra) do add(ref) end
+  return out
+end
+
+local function outfit_item(slot, ref, art)
+  local item = { kind = "outfit", id = slot .. ":" .. ref, slot = slot, ref = ref,
+    label = OUTFIT_LABELS[ref] or (ref:gsub("-", " ")), texture = "atelier", anim = art[1], aspect = art[2] }
+  return item
+end
+
+function M.outfits(w)
+  if not w or w.is_member == false then return {} end
+  local owned, out = owned_set(w), {}
+  for _, ref in ipairs(Wardrobe.OUTFITS) do
+    if ref and owned["costume:" .. ref] and M.COSTUME_ART[ref] then out[#out + 1] = outfit_item("costume", ref, M.COSTUME_ART[ref]) end
+  end
+  for _, ref in ipairs(Wardrobe.HEADPIECES) do
+    if ref and owned["bow:" .. ref] and M.BOW_ART[ref] then out[#out + 1] = outfit_item("bow", ref, M.BOW_ART[ref]) end
+  end
+  return out
+end
+
+function M.characters(w)
+  if not w or w.is_member == false then return {} end
+  local out = {}
+  for _, kind in ipairs(Wardrobe.MIRROR_KINDS) do
+    if Owned.allowed_character(w, kind) then
+      local art = M.CHARACTER_ART[kind]
+      out[#out + 1] = { kind = "character", id = "character:" .. kind, character = kind,
+        label = M.CHARACTER_LABELS[kind] or kind, texture = art[1], anim = art[2], aspect = art[3] }
+    end
+  end
+  return out
+end
+
+-- The whole model for one open: lists, current tab and the character that is worn now.
+function M.model(w, tab, current)
+  local status = M.status(w)
+  local lists = status == "guest" and { objects = {}, outfits = {}, characters = {} }
+    or { objects = M.objects(w), outfits = M.outfits(w), characters = M.characters(w) }
+  local ids = {}
+  for _, t in ipairs(M.TABS) do ids[t.id] = #lists[t.id] end
+  return { status = status, tab = tab or "objects", objects = lists.objects, outfits = lists.outfits,
+    characters = lists.characters, counts = ids, current = current or "bunny" }
+end
+
+function M.tab_index(id)
+  for i, t in ipairs(M.TABS) do if t.id == id then return i end end
+  return 1
+end
+
+function M.tab_id(index)
+  local t = M.TABS[index]
+  return t and t.id or "objects"
+end
+
+function M.count(m, tab) return (m.counts and m.counts[tab]) or #(m[tab] or {}) end
+
+-- Layout ----------------------------------------------------------------------------------------------
+
+local Painter = {}
+Painter.__index = Painter
+
+function M.painter(W, H, measure)
+  return setmetatable({ W = W, H = H, ops = {}, hits = {}, measure = measure, layer = "fixed" }, Painter)
+end
+
+function Painter:box(r, color, radius, o)
+  o = o or {}
+  if o.shadow then
+    self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = { x = r.x, y = r.y + (o.dy or 3), w = r.w, h = r.h },
+      color = o.shadow, radius = radius, round = radius > 0.5, rotation = o.rotation }
+  end
+  local b = o.border or 0
+  if b > 0 then
+    self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = o.edge, radius = radius,
+      round = radius > 0.5, rotation = o.rotation }
+    if color then
+      self.ops[#self.ops + 1] = { k = "box", layer = self.layer,
+        r = { x = r.x + b, y = r.y + b, w = r.w - 2 * b, h = r.h - 2 * b }, color = color,
+        radius = math.max(0, radius - b), round = radius > 0.5, rotation = o.rotation }
+    end
+  elseif color then
+    self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = color, radius = radius,
+      round = radius > 0.5, rotation = o.rotation }
+  end
+end
+
+function Painter:image(texture, anim, r, o)
+  o = o or {}
+  self.ops[#self.ops + 1] = { k = "image", layer = self.layer, texture = texture, anim = anim, r = r,
+    color = o.color, rotation = o.rotation }
+end
+
+function Painter:text(s, x, y, px, o)
+  o = o or {}
+  local font = o.font or "body"
+  if font == "ui" then s = s:upper() end
+  local w, h = self.measure(font, s, px, o.wrap)
+  self.ops[#self.ops + 1] = { k = "text", layer = self.layer, s = s, x = x, y = y, px = px, font = font,
+    color = o.color or C.ink, pivot = o.pivot or "w", wrap = o.wrap, underline = o.underline }
+  return w, h
+end
+
+function Painter:width(s, px, font)
+  font = font or "body"
+  if font == "ui" then s = s:upper() end
+  return self.measure(font, s, px)
+end
+
+function Painter:height(s, px, font, wrap)
+  font = font or "body"
+  if font == "ui" then s = s:upper() end
+  local _, h = self.measure(font, s, px, wrap)
+  return h
+end
+
+function Painter:hit(id, r, data) self.hits[#self.hits + 1] = { id = id, r = r, data = data, layer = self.layer } end
+function Painter:scroll(clip) self.layer = "scroll"; self.clip = clip end
+function Painter:fixed() self.layer = "fixed" end
+
+local function cross(p, cx, cy, size, color)
+  p:box({ x = cx - size / 2, y = cy - 1.5, w = size, h = 3 }, color, 1.5, { rotation = 45 })
+  p:box({ x = cx - size / 2, y = cy - 1.5, w = size, h = 3 }, color, 1.5, { rotation = -45 })
+end
+
+local function card_rect(W, H, safe, count, extra)
+  local s = safe or {}
+  local sl, sr, st = s.left or 0, s.right or 0, s.top or 0
+  local avail_w = W - sl - sr
+  local margin = 12
+  local w = math.min(374, avail_w - 2 * margin)
+  local gap, pad = 10, 12
+  -- The 4-column grid sits inside the cream page, which is inset 8 from the green card.
+  local inner_w = w - 16 - 2 * pad
+  local slot_w = (inner_w - (M.COLS - 1) * gap) / M.COLS
+  local slot_h = slot_w * 1.2
+  local rows = math.max(3, math.ceil(math.max(count or 0, M.MIN_SLOTS) / M.COLS))
+  local content = rows * slot_h + (rows - 1) * gap
+  local desired = 96 + 2 * pad + content + 8 + (extra or 0)
+  local max_h = H - st - (s.bottom or 0) - 2 * margin
+  local h = math.min(math.max(desired, 456), max_h)
+  if h < 220 then h = math.max(120, max_h) end
+  local x = W - sr - margin - w
+  if x < sl + margin then x = sl + margin end
+  return { x = x, y = st + margin, w = w, h = h, gap = gap, pad = pad, slot_w = slot_w, slot_h = slot_h,
+    rows = rows, content = content, margin = margin }
+end
+
+-- The sign-in line, laid out like the fish journal's notice (lua/pondpanels.lua M.journal): the link
+-- comes first and the wrapped copy continues from the left edge on the next line.
+local function guest_notice(p, x, y, w, status)
+  local px, pad, line_h = 13, 12, 0
+  if status == "loading" then
+    local text = "Opening your backpack…"
+    local h = p:height(text, px, "body", w - 2 * pad) + 16
+    p:box({ x = x, y = y, w = w, h = h }, C.pink_pale, 8)
+    p:box({ x = x, y = y, w = 3, h = h }, C.green, 0)
+    p:text(text, x + pad, y + 8, px, { pivot = "nw", wrap = w - 2 * pad, color = C.ink })
+    return h
+  end
+  local link = "Sign in"
+  local rest = " to keep a backpack. Guests can look, but the shelves stay empty."
+  line_h = p:height("Ag", px, "body")
+  local full_w = w - 2 * pad
+  local h = p:height(link .. rest, px, "body", full_w) + 16
+  p:box({ x = x, y = y, w = w, h = h }, C.pink_pale, 8)
+  p:box({ x = x, y = y, w = 3, h = h }, C.crimson, 0)
+  local link_w, space_w = p:width(link, px), p:width(" ", px)
+  local first_w = full_w - link_w - space_w
+  local words, first, from = {}, "", 1
+  for word in rest:gmatch("%S+") do words[#words + 1] = word end
+  while from <= #words do
+    local cand = first == "" and words[from] or (first .. " " .. words[from])
+    if first ~= "" and p:width(cand, px) > first_w then break end
+    first, from = cand, from + 1
+  end
+  p:text(link, x + pad, y + 8, px, { pivot = "nw", color = C.crimson, underline = true })
+  p:text(first, x + pad + link_w + space_w, y + 8, px, { pivot = "nw", color = C.ink })
+  if from <= #words then
+    p:text(table.concat(words, " ", from), x + pad, y + 8 + line_h, px, { pivot = "nw", wrap = full_w, color = C.ink })
+  end
+  p:hit("signin", { x = x, y = y, w = w, h = math.max(44, h) })
+  p.meta = p.meta or {}
+  p.meta.signin = { x = x, y = y, w = w, h = math.max(44, h) }
+  p.meta.signin_link = { x = x + pad, y = y + 8, w = link_w, px = px }
+  return h
+end
+
+local function slot_image(p, item, r)
+  local inner = { x = r.x + 8, y = r.y + 8, w = r.w - 16, h = r.h - 16 }
+  local ar = item.aspect or 1
+  local iw = math.min(inner.w, inner.h * ar)
+  local ih = iw / ar
+  p:image(item.texture, item.anim, { x = inner.x + (inner.w - iw) / 2, y = inner.y + (inner.h - ih) / 2, w = iw, h = ih })
+end
+
+-- The panel for model m at W x H. Returns { ops, hits, card, clip, content, meta } as CSS px, y down.
+function M.layout(m, W, H, measure, safe)
+  local count = M.count(m, m.tab)
+  -- A guest/loading notice sits above the grid: give it room so three rows still fit on a tall card.
+  local c = card_rect(W, H, safe, count, m.status ~= "ready" and 80 or 0)
+  local p = M.painter(W, H, measure)
+  p:box({ x = 0, y = 0, w = W, h = H }, C.scrim, 0)
+  p:hit("scrim", { x = 0, y = 0, w = W, h = H })
+
+  -- Card: green frame, title band, tab band, cream page.
+  p:box({ x = c.x, y = c.y, w = c.w, h = c.h }, C.green, 18, { shadow = C.shadow, dy = 5, border = 3, edge = C.green_deep })
+  p:box({ x = c.x + 6, y = c.y + 50, w = c.w - 12, h = 44 }, C.band, 8)
+  local page = { x = c.x + 8, y = c.y + 96, w = c.w - 16, h = c.h - 104 }
+  p:box(page, C.page, 10, { border = 2, edge = C.green_dark })
+  p:hit("card", c)
+  p:text("BACKPACK INVENTORY", c.x + c.w / 2, c.y + 26, 18, { font = "ui", color = C.cream, pivot = "c" })
+
+  -- Close: a 44 px target round a 28 px cream disc, inside the green title bar.
+  local close_cx, close_cy = c.x + c.w - 28, c.y + 26
+  p:box({ x = close_cx - 14, y = close_cy - 14, w = 28, h = 28 }, C.cream, 14, { border = 2, edge = C.green_deep })
+  cross(p, close_cx, close_cy, 12, C.green_deep)
+  p:hit("close", { x = close_cx - 22, y = close_cy - 22, w = 44, h = 44 })
+
+  local tab_gap, tab_x, tab_y = 6, c.x + 10, c.y + 58
+  local tab_w = (c.w - 20 - 2 * tab_gap) / 3
+  for i, t in ipairs(M.TABS) do
+    local on = t.id == m.tab
+    local r = { x = tab_x + (i - 1) * (tab_w + tab_gap), y = tab_y, w = tab_w, h = 32 }
+    p:box(r, on and C.green or C.pink, 8, { border = 2, edge = on and C.green_dark or C.pink_edge })
+    p:text(t.label, r.x + r.w / 2, r.y + r.h / 2, 12, { font = "ui", color = on and C.cream or C.ink, pivot = "c" })
+    p:hit("tab", r, t.id)
+  end
+
+  local clip = { x = page.x + 12, y = page.y + 12, w = page.w - 24, h = page.h - 24 }
+  if m.status ~= "ready" then
+    local h = guest_notice(p, clip.x, clip.y, clip.w, m.status)
+    clip = { x = clip.x, y = clip.y + h + 10, w = clip.w, h = math.max(60, clip.h - h - 10) }
+  end
+
+  local items = m[m.tab] or {}
+  local slots = math.max(M.MIN_SLOTS, math.ceil(#items / M.COLS) * M.COLS)
+  p:scroll(clip)
+  for i = 1, slots do
+    local col, row = (i - 1) % M.COLS, math.floor((i - 1) / M.COLS)
+    local r = { x = clip.x + col * (c.slot_w + c.gap), y = clip.y + row * (c.slot_h + c.gap), w = c.slot_w, h = c.slot_h }
+    p:box(r, C.slot, 12, { border = 2, edge = C.slot_edge })
+    p:box({ x = r.x + 5, y = r.y + 5, w = r.w - 10, h = 7 }, C.slot_light, 4)
+    local item = items[i]
+    if item then
+      slot_image(p, item, r)
+      p:hit("item", r, item)
+    end
+  end
+  p:fixed()
+  local content = c.rows * c.slot_h + (c.rows - 1) * c.gap
+  return { ops = p.ops, hits = p.hits, card = c, clip = clip, content = content, meta = p.meta }
+end
+
+-- The hit under x, y (CSS px), scrolled hits offset by scroll and kept inside the clip; the last wins.
+function M.hit_at(L, x, y, scroll)
+  for i = #L.hits, 1, -1 do
+    local h = L.hits[i]
+    local r = h.r
+    local yy = h.layer == "scroll" and y + (scroll or 0) or y
+    local in_clip = h.layer ~= "scroll"
+      or (L.clip and x >= L.clip.x and x <= L.clip.x + L.clip.w and y >= L.clip.y and y <= L.clip.y + L.clip.h)
+    if in_clip and x >= r.x and x <= r.x + r.w and yy >= r.y and yy <= r.y + r.h then return h end
+  end
+end
+
+function M.max_scroll(L) return L and L.clip and math.max(0, (L.content or 0) - L.clip.h) or 0 end
+function M.clamp_scroll(y, L) return math.max(0, math.min(M.max_scroll(L), y or 0)) end
+
+return M

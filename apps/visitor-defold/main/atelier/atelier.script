@@ -30,6 +30,7 @@ local Cursor = require "lua.cursor"
 local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local NpcHit = require "lua.npc_hit"
+local Layers = require "lua.layers"
 local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, JUMP, TAB, ENTER = hash("press"), hash("left"), hash("right"), hash("jump"), hash("tab"), hash("enter")
@@ -586,6 +587,12 @@ function update(self, dt)
   self.visitor:pose({ dt = dt, x = t.x, base = b.centerY - b.height / 2, rise = t.height, height = b.height, z = b.z,
     moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
     speed = math.abs(velocity) / C.move.maxSpeed, jump = jump })
+  if Session.hooks and not self.depth_probe then
+    self.depth_probe = true
+    local maxz = -math.huge
+    for _, it in ipairs(self.items or {}) do if (it.z or 0) > maxz then maxz = it.z end end
+    probe(("TM_ATELIER depth player %.4f scene_max %.4f npc %.4f"):format(b.z, maxz, Layers.NPC.body))
+  end
 
   pose_reflection(self, dt, t, velocity, jump)
   local l = self.look or {}

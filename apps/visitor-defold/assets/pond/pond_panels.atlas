@@ -28,6 +28,9 @@ images {
 images {
   image: "/assets/sheets/card-shadow.png"
 }
+images {
+  image: "/assets/pond/marlow-face.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

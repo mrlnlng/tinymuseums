@@ -20,7 +20,7 @@ M.CONTROLS = 124
 -- re-reads it on resize, as the web's matchMedia listeners do; its cast model is two taps on touch and
 -- press-hold-release on a mouse (or two quick mouse clicks, the web's TAP_CAST_SECONDS).
 function M.touch_screen(css_w, css_h, coarse) return coarse or css_w <= css_h end
--- Water.tsx SIGN_STYLE / SCORE_STYLE: the pond's name hangs over the bridge, the tally staked beside it.
+-- Water.tsx SIGN_STYLE / SCORE_STYLE: the pond's name hangs over the bridge, the fish count staked beside it.
 local SIGN_W, SIGN_ASPECT, SCORE_W, SCORE_ASPECT = 0.25, 1366 / 1156, 0.14, 922 / 1070
 M.SIGN = { x = M.BRIDGE.x + M.BRIDGE.w / 2 - SIGN_W / 2, w = SIGN_W, h = SIGN_W / SIGN_ASPECT * M.ASPECT }
 M.SIGN.y = M.BRIDGE.y + 0.01 - M.SIGN.h
@@ -408,6 +408,21 @@ function M.catch_of(species, variant)
   return family[M.GRADES[variant] or 1]
 end
 
+-- The bait shop's art for the bait on the line (lua/pondpanels.lua M.BAIT); nil keeps the generic float,
+-- which is the old drawing when no bait is selected.
+function M.bait_art(id, rows)
+  if not id then return nil end
+  for _, row in ipairs(rows or {}) do if row.id == id then return row.art end end
+  return nil
+end
+
+-- The catch card's fish cutout: the mock's 14 px radius, scaled with the compact card and clamped to half
+-- the plate so it stays a rounded card at every size.
+M.REVEAL_CUTOUT = 14
+function M.reveal_cutout_radius(side, scale)
+  return math.min(M.REVEAL_CUTOUT * (scale or 1), (side or 0) / 2)
+end
+
 -- RevealCard.tsx badges.
 function M.badges(view)
   local out = {}
@@ -420,9 +435,11 @@ end
 -- A reel reply's catch (POST /api/pond/reel, camelCase) as the reveal card reads it.
 function M.catch_view(reply)
   local k = reply.catch
+  local state = type(reply.state) == "table" and reply.state or nil
   return { id = k.id, species = k.species, tier = k.tier, variant = k.variant, size_cm = k.sizeCm, trophy = k.trophy == true,
-    stamps = k.stamps, breakdown = k.breakdown, is_new_species = k.isNewSpecies == true, is_new_variant = k.isNewVariant == true,
-    personal_best = k.personalBest == true, treasure = type(reply.treasure) == "table" and reply.treasure or nil,
+    stamps = k.stamps, trade_price = k.tradePrice, breakdown = k.breakdown, is_new_species = k.isNewSpecies == true,
+    is_new_variant = k.isNewVariant == true, personal_best = k.personalBest == true,
+    treasure = type(reply.treasure) == "table" and reply.treasure or nil, bucket = state and state.bucket or nil,
     trophy_collected = reply.trophyCollected == true, guest = false }
 end
 

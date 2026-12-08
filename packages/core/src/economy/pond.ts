@@ -294,7 +294,7 @@ export function pondSizeFor(
   return { sizeCm, z, trophy: z > POND_TROPHY_Z }
 }
 
-/** A landed catch's stamp reward: floor(legacy pearls / 10), never below one. */
+/** A catch's catch-time value: floor(legacy pearls / 10), never below one. Haul and bounties use it. */
 export function pondCatchStamps(
   speciesId: PondFishId,
   sizeCm: number,
@@ -340,6 +340,41 @@ export const POND_TIRE_STAMPS = 15
 
 /** An old tire becomes this earned prop, not a purchase. */
 export const POND_TIRE_SWING_ITEM = 'prop:tire-swing'
+
+/** Most bucket items one Wade trade may sell at once. */
+export const POND_TRADE_MAX = 1000
+
+/** A bucket item: either a landed fish, keyed by species, or a piece of pond junk. */
+export type PondBucketItemId = PondFishId | PondJunkId
+
+export function isPondTradeItem(value: unknown): value is PondBucketItemId {
+  return isPondFish(value) || isPondJunk(value)
+}
+
+/**
+ * Wade's price for one landed fish. The bucket keeps only the species, so the server prices it as
+ * the pre-bucket catch reward for a normal, median-size fish at streak one.
+ */
+export function pondFishTradeStamps(speciesId: PondFishId): number {
+  const species = pondSpeciesById(speciesId)
+  return pondCatchStamps(speciesId, species.medianCm, 'normal', 1).stamps
+}
+
+/** The listed stamp price for one bucket item. An old tire is worth the tire-swing fallback. */
+export function pondTradePrice(itemId: PondBucketItemId): number {
+  if (isPondFish(itemId)) return pondFishTradeStamps(itemId)
+  return itemId === 'old-tire' ? POND_TIRE_STAMPS : POND_JUNK_STAMPS[itemId]
+}
+
+/** Every item Wade will buy, priced by the server. The client reads these and never computes them. */
+export function pondTradePrices(): Record<PondBucketItemId, number> {
+  const prices = {} as Record<PondBucketItemId, number>
+  for (const species of POND_SPECIES) prices[species.id] = pondFishTradeStamps(species.id)
+  prices.boot = POND_JUNK_STAMPS.boot
+  prices['tin-can'] = POND_JUNK_STAMPS['tin-can']
+  prices['old-tire'] = POND_TIRE_STAMPS
+  return prices
+}
 
 export type PondTreasure =
   | { kind: 'stamps'; stamps: number }

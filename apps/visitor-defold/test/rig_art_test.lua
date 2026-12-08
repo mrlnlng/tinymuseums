@@ -52,11 +52,35 @@ test("rig art: every costume part carries its draw order and under-top copies pa
         ok(counts[p.node], kind .. " " .. p.node .. " has no under-top copy")
       end
     end
-    -- The chest bow and Marlow's pieces sit at 12; the closet's shirt, scarf and bow keep their own orders.
+    -- Pins carry an order too (the chest bow at 12; Marlow's body clothing is checked below).
     for _, pin in ipairs(rig.pins) do
       ok(type(pin.order) == "number" and pin.order >= 0 and pin.order <= Rig.MAX_ORDER, kind .. " pin " .. pin.name .. " lost its order")
     end
   end
+end)
+
+-- otter.glb's painted mesh draw orders: torso 3, far arm 3.2, near arm 4, head 8, eyes 9-10, mouth 11.
+-- Marlow's apron and rod are body clothing, so they draw under the head and face at every pose; only
+-- his hat draws above them. These are pond/shopkeeper.ts's orders, which the exporter keeps.
+local OTTER_HEAD, OTTER_MOUTH = 8, 11
+local PLAYER_PIN_ORDERS = {
+  shirt_yellow_body = 3.5, shirt_yellow_sleeve_a = 4.5, shirt_yellow_sleeve_b = 4.4,
+  scarf_purple = 4.8, bow_purple = 18,
+  sweater_carrot_body = 3.5, sweater_carrot_sleeve_L = 3.7, sweater_carrot_sleeve_R = 4.5,
+  sweater_bear_body = 3.5, sweater_bear_sleeve_L = 3.7, sweater_bear_sleeve_R = 4.5,
+}
+
+test("rig art: Marlow's body clothing stays under the otter's head and face", function()
+  local otter = require "main.characters.otter_rig"
+  local order = {}
+  for _, pin in ipairs(otter.pins) do order[pin.name] = pin.order end
+  eq(order.marlow_apron, 3.1)
+  eq(order.marlow_rod, 3.9)
+  eq(order.marlow_hat, 12)
+  ok(order.marlow_apron < OTTER_HEAD, "Marlow's apron draws over his head")
+  ok(order.marlow_rod < OTTER_HEAD, "Marlow's rod draws over his head")
+  ok(order.marlow_hat > OTTER_MOUTH, "Marlow's hat must cover his face")
+  for name, want in pairs(PLAYER_PIN_ORDERS) do eq(order[name], want, "the player's " .. name .. " layer moved") end
 end)
 
 test("rig art: the exported textures are raw PNGs, not ICC-converted", function()

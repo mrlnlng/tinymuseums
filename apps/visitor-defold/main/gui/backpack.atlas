@@ -1,0 +1,6 @@
+images {
+  image: "/assets/room/white.png"
+}
+images {
+  image: "/assets/minigames/round.png"
+}

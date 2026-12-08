@@ -15,9 +15,9 @@ export const SOURCES = {
   pondTreasure: { limit: 'daily', cap: 20 },
   pondBounty: { limit: 'daily', cap: 20 },
   pondSpecial: { limit: 'daily', cap: 10 },
-  // Wade's junk trade is a conversion of held junk, not new earnings: the ceiling is high enough
-  // that the server's listed price is always paid.
-  pondJunk: { limit: 'daily', cap: 1_000 },
+  // Wade's trade is a conversion of held bucket items, not new earnings: the ceiling is high enough
+  // that the server's listed price is always paid, even for a full batch.
+  pondJunk: { limit: 'daily', cap: 100_000 },
 } as const
 
 export type SourceId = keyof typeof SOURCES

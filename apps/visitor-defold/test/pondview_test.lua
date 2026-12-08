@@ -76,6 +76,22 @@ test("pondview: a catch is its family's cell for the grade", function()
   eq(V.catch_of("nobody", "nothing").id, "star-snapper")
 end)
 
+test("pondview: the bait on the line uses the shop's art, and no bait keeps the float", function()
+  local rows = { { id = "worm", art = "bait-worm" }, { id = "shrimp", art = "bait-shrimp" } }
+  eq(V.bait_art("shrimp", rows), "bait-shrimp")
+  eq(V.bait_art("worm", rows), "bait-worm")
+  eq(V.bait_art(nil, rows), nil)
+  eq(V.bait_art("cupcake", rows), nil)
+  eq(V.bait_art("shrimp", nil), nil)
+end)
+
+test("pondview: the reveal's fish cutout stays rounded at every card size", function()
+  eq(V.reveal_cutout_radius(120, 1), 14)
+  near(V.reveal_cutout_radius(120, 1.28), 17.92, 1e-9)
+  eq(V.reveal_cutout_radius(20, 2), 10) -- never past half the plate
+  eq(V.reveal_cutout_radius(0, 1), 0)
+end)
+
 test("pondview: reel reports wait out the window and retry like reel-report.ts", function()
   near(V.report_delay(10, 10.5), 1.4, 1e-9)
   eq(V.report_delay(10, 13), 0)

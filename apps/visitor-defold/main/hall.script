@@ -1626,6 +1626,7 @@ function update(self, dt)
         end
       end
       probe(("TM_WORLD scene_max %.4f %s"):format(maxz, maxname))
+      probe(("TM_WORLD label_z %.4f"):format(Signs.LABEL_Z))
       local set = Signs.doors(self.hall.door_defs)
       for _, p in ipairs(set.plaques) do probe(("TM_WORLD sign %.4f %.4f %.4f %.4f %.4f"):format(p.x, p.y, p.w, p.h, p.z)) end
       for _, l in ipairs(set.labels) do probe(("TM_WORLD signlabel %s %.4f %.4f %.4f"):format(l.text, l.x, l.y, l.em)) end

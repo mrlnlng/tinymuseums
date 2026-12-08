@@ -13,6 +13,7 @@ local Atelier = require "lua.atelier"
 local W = require "lua.pondwalk"
 local Floor = require "lua.floor"
 local Session = require "main.session"
+local Letters = require "lua.letters"
 local Site = require "main.site"
 local Here = require "main.presence.here"
 local Layers = require "lua.layers"
@@ -137,7 +138,7 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   -- A room with depth (the pond) sorts an NPC by its ground depth against the visitor's, as the web's
   -- NPC layer does (playerD): one nearer the front draws over the visitor, one further back under them.
   -- Flat rooms have no front and keep the visitor above every NPC.
-  local z_body, z_shadow = d.front and Layers.PLAYER + 0.02 or z.body, d.front and Layers.PLAYER + 0.01 or z.shadow
+  local z_body, z_shadow = d.front and Layers.NPC_FRONT.body or z.body, d.front and Layers.NPC_FRONT.shadow or z.shadow
   local body_y = floor + (Cast.FRAME.height / 2 - (Cast.FRAME.height - Cast.FRAME.anchorY)) * WPP * scale
   go.set_position(vmath.vector3(d.x + d.facing * anchor_dx, body_y, z_body), v.body.id)
   -- The face's clickable box in CSS px, for the room's press handler (lua/npc_hit.lua).
@@ -179,7 +180,7 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   local bx = d.x + d.facing * (cel_w * 0.3 + bw / 2)
   local margin = 8 / ppu + bw / 2
   bx = vw < 2 * margin and cam_x or math.min(cam_x + vw / 2 - margin, math.max(cam_x - vw / 2 + margin, bx))
-  go.set_position(vmath.vector3(bx, floor + cel_h * 0.72, d.front and Layers.PLAYER + 0.03 or z.badge), v.badge.id)
+  go.set_position(vmath.vector3(bx, floor + cel_h * 0.72, d.front and Layers.NPC_FRONT.badge or z.badge), v.badge.id)
   show(v.badge, true)
   local _ = bh
 end
@@ -248,6 +249,7 @@ function on_message(self, message_id, message)
     self.z_layers = Z
     self.info = Places.hall_info(message.layout, atelier_x)
     self.guides = guides
+    self.staff_base, self.staff_draw = nil, nil
   elseif message_id == hash("npc_room") then
     -- A side room says which room it is; atelier and pond build their places here, a personal room
     -- passes the furniture it actually stands (rooms/*/room.ts npc info).
@@ -255,10 +257,14 @@ function on_message(self, message_id, message)
     self.layer.room = self.room
     -- A room may stand above a shade plane (the personal room does); its NPCs use that room's layers.
     self.z_layers = message.layers or Z
+    -- The owner's room keeps its staff; a visitor looking round someone else's room does not.
+    self.staff_enabled = message.staff == true
     relayer(self)
     if self.room == "atelier" then self.info = Places.atelier_info(Atelier.DOOR.x, Atelier.FLOOR.max)
     elseif self.room == "pond" then self.info = pond_info()
     else self.info = message.info end
+    self.staff_base = self.room == "personal" and self.staff_enabled and Places.personal_staff(self.info) or nil
+    self.staff_draw, self.staff_progress = nil, nil
     probe("TM_NPC room " .. tostring(self.room))
   elseif message_id == hash("talk") then
     -- The talk box opened or closed: hold that face still, turned to the visitor, until it closes.
@@ -300,7 +306,20 @@ function update(self, dt)
   local now = socket.gettime() * 1000
   local player_x = Here.self and Here.self.x or 0
   local S = Screen.live()
+  -- The personal room's staff (docs/staff-storyline.md): Gus, Ned and Juno always; Percy only while
+  -- one of Wally's letters is still waiting in the mailbox. They are the owner's staff, not a guest's.
+  local staff = self.staff_draw
+  if self.staff_base and (not staff or Session.letters ~= self.staff_progress) then
+    self.staff_progress = Session.letters
+    local waiting = Session.letters and Letters.unopened_letters(Session.letters) or {}
+    staff = {}
+    for _, s in ipairs(self.staff_base) do
+      if s.id ~= "percy" or #waiting > 0 then staff[#staff + 1] = s end
+    end
+    self.staff_draw = staff
+  end
   local out = self.layer:update({ dt = dt, now = now, clock = now, info = self.info, player_x = player_x,
+    staff = staff,
     player_d = Here.self and Here.self.d or 0, guides = self.guides, talk = self.talking,
     still = Motion.still(self.motion) })
   for _, v in pairs(self.views) do v.drawn = false end

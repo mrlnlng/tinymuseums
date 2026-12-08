@@ -248,7 +248,7 @@ end
 
 local function fresh_model(kind)
   return { kind = kind, now = now(), bounties = {}, board = { board = "biggest", period = "week" }, dex = {},
-    shop = { tab = "bait" } }
+    shop = { tab = "bait" }, trade = {} }
 end
 
 local function enter_kind(self, kind)
@@ -270,6 +270,7 @@ local function open(self, kind)
   self.m = fresh_model(kind)
   self.probed_rects = nil
   self.open = true
+  if kind == "trade" then PondNet.refresh() end
   -- The web's blurred scrim takes the whole window, so the museum's own HUD goes under it.
   msg.post(HUD, "cover", { on = true })
   play("open")
@@ -279,6 +280,7 @@ end
 
 local function close(self, quiet, then_msg)
   if not self.open then return end
+  local trade = self.m and self.m.kind == "trade" and self.m.trade or nil
   self.open = false
   self.gen = self.gen + 1
   Ops.clear(self.cv)
@@ -289,6 +291,9 @@ local function close(self, quiet, then_msg)
   blur(self, nil)
   msg.post(HUD, "cover", { on = false })
   msg.post(self.room, "panel_closed")
+  if trade then
+    msg.post("npctalk#npctalk", "trade_closed", { traded = trade.traded == true, tire = trade.tire == true })
+  end
   if then_msg then msg.post(self.room, then_msg) end
   probe("TM_PANEL closed")
 end
@@ -296,6 +301,70 @@ end
 local function sign_in(self)
   close(self, true)
   if html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" }) else msg.post("bootstrap:/account#account", "sign_in") end
+end
+
+local function trade_one(self, id, done)
+  local t = self.m.trade
+  if not t or t.busy then return end
+  t.busy = id
+  local gen = self.gen
+  PondNet.trade(id, 1, function(r, body)
+    self.inbox[#self.inbox + 1] = function()
+      if gen ~= self.gen then return end
+      t.busy = nil
+      if r.outcome == "ok" and type(body) == "table" then
+        play("purchase")
+        t.traded = true
+        if body.item == "prop:tire-swing" then
+          t.tire, self.m.tire_owned = true, true
+          t.notice, t.tone = P.TRADE_TIRE, "ok"
+        else
+          t.notice, t.tone = P.TRADE_SUCCESS, "ok"
+        end
+        if type(body.balance) == "number" then msg.post(ECONOMY, "set_balance", { balance = body.balance }) end
+        if body.item then msg.post(ECONOMY, "refresh") end
+        probe("TM_PANEL trade " .. id .. " " .. tostring(body.balance) .. " tire=" .. tostring(body.item == "prop:tire-swing"))
+        if done then done(true) end
+      else
+        play("error")
+        local err = err_of(r)
+        if r.status == 409 or err == "no_item" or err == "no_junk" then
+          t.notice, t.tone = P.TRADE_EMPTY, "warn"
+          PondNet.refresh()
+        elseif r.status == 401 or err == "signed_out" then
+          t.notice, t.tone = "Sign in to trade with Wade.", "warn"
+        else
+          t.notice, t.tone = "The trade could not be made just now.", "warn"
+        end
+        probe("TM_PANEL trade_failed " .. id .. " " .. tostring(err))
+        if done then done(false) end
+      end
+      self.probed_rects = nil
+      dirty(self)
+    end
+  end)
+  dirty(self)
+end
+
+local function trade_all(self)
+  local t = self.m.trade
+  if not t or t.busy then return end
+  local items = P.trade_rows(self.m.pond and self.m.pond.bucket, self.m.pond and self.m.pond.prices)
+  if #items == 0 then t.notice, t.tone = P.TRADE_EMPTY, "warn"; return dirty(self) end
+  local any, i = false, 0
+  local function step()
+    i = i + 1
+    local it = items[i]
+    if not it then
+      if any then t.notice, t.tone = t.tire and P.TRADE_TIRE or P.TRADE_SUCCESS, "ok" end
+      return dirty(self)
+    end
+    trade_one(self, it.id, function(ok)
+      if ok then any = true end
+      step()
+    end)
+  end
+  step()
 end
 
 local function act(self, h)
@@ -319,7 +388,9 @@ local function act(self, h)
     if Session.hooks then probe("TM_PANEL tab " .. tostring(h.data)) end
     m.shop.tab, self.scroll = h.data, 0
   elseif id == "bait" then buy_bait(self, h.data)
-  elseif id == "net" then buy_net(self) end
+  elseif id == "net" then buy_net(self)
+  elseif id == "trade_item" then trade_one(self, h.data)
+  elseif id == "trade_all" then trade_all(self) end
   dirty(self)
 end
 
@@ -351,6 +422,11 @@ local function sync(self)
   local m = self.m
   local st = PondNet.state
   m.member, m.ready, m.pond = PondNet.member ~= nil, PondNet.ready, st
+  m.tire_owned = false
+  for _, id in ipairs(type(PondNet.wallet) == "table" and PondNet.wallet.items or {}) do
+    if id == "prop:tire-swing" then m.tire_owned = true end
+  end
+  if m.trade and m.trade.tire then m.tire_owned = true end
 end
 
 -- The panel's focusable controls (PondPanels.tsx buttons) in document order: every hit except the

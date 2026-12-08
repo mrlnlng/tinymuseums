@@ -1,4 +1,4 @@
--- The atelier's keep stamps and purse (AtelierKeeps.tsx), laid out by lua/keeps.lua in CSS px. The room
+-- The atelier's keep stamps (AtelierKeeps.tsx), laid out by lua/keeps.lua in CSS px. The room
 -- posts "visitor" { x, y, w, h } (the visitor's drawn box), "look" (what is worn), "wallet" (Session.wallet
 -- changed), "cover" { on } (a close-up is up) and "kept" { item_id, outcome }. A stamp held to the end posts
 -- "keep" { item_id } to the room, which buys it.
@@ -27,7 +27,7 @@ local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
--- The keep stamps and purse are fixed to the window in CSS px (AtelierKeeps.tsx), so their boxes are
+-- The keep stamps are fixed to the window in CSS px (AtelierKeeps.tsx), so their boxes are
 -- mapped through lua/screen.lua: on a wide window they run outside the 390x844 design column.
 local function gx(self, x) return self.S.left + x * self.S.css end
 local function gy(self, y) return self.S.top - y * self.S.css end
@@ -87,13 +87,10 @@ local function key_of(stamps)
   return table.concat(parts, " ")
 end
 
--- The stamps and the purse, made again whenever what to keep changes.
+-- The stamps, made again whenever what to keep changes.
 local function build(self)
   clear(self)
-  local s = Session.wallet
-  if s and s.is_member and s.balance then
-    self.purse = { pill = pill(self, "purse-pill", 17), stamp = box(self, "stamp"), text = text(self, "body", 13, GOLD_TEXT) }
-  end
+  -- The stamp purse now lives in the toolbar over every room.
   local born = self.born or {}
   self.born = {}
   for i, st in ipairs(self.stamps) do
@@ -168,25 +165,14 @@ end
 local function layout(self)
   -- A sideways phone draws the atelier at 0.5-0.65, so a 52 px stamp would be a 27 px target. Lay the
   -- keeps out at the page's real CSS size instead (the room's drawn box converts below), so the stamp,
-  -- its price and the purse text keep their 44-52 px / 13 px sizes on a phone. Every other window is
+  -- its price keeps its 44-52 px / 13 px size on a phone. Every other window is
   -- live().
   self.S = Screen.ui_live()
   self.W, self.H = self.S.css_w, self.S.css_h
   local covered = self.covered or not self.box
   for _, n in ipairs(self.nodes) do gui.set_enabled(n, not covered) end
   if covered then Cursor.stops(OWNER, nil, nil); return end
-  local s = Session.wallet
   local now = self.clock
-  if self.purse then
-    local shown = Keeps.shown(s.balance, self.hold and self.hold.st, self.hold and self.hold.fill or 0)
-    gui.set_text(self.purse.text, tostring(shown))
-    local r = Keeps.purse(width_of(self.purse.text, 13))
-    r.x = r.x + Keeps.shake(now - (self.purse_t0 or -10)) -- .atelier-purse.is-shaking
-    gui.set_scale(self.purse.text, vmath.vector3(13 * self.S.css / 32, 13 * self.S.css / 32, 1))
-    place(self, self.purse.pill, r, true)
-    place(self, self.purse.stamp, { x = r.x + 13, y = r.y + 7, w = 20, h = 20 })
-    gui.set_position(self.purse.text, vmath.vector3(gx(self, r.x + 13 + 20 + 5), gy(self, r.y + r.h / 2), 0))
-  end
   if #self.faces == 0 then Cursor.stops(OWNER, nil, nil); return end
   local box = page_box(self)
   local x, y, width = Keeps.column(box, self.stamps, self.W)
@@ -376,7 +362,7 @@ local function refresh(self)
     self.hint_t0 = self.clock
     probe("TM_KEEPS hint")
   end
-  if key_of(self.stamps) ~= self.built or (self.purse == nil) ~= not (Session.wallet and Session.wallet.is_member and Session.wallet.balance) then
+  if key_of(self.stamps) ~= self.built then
     build(self)
   end
   layout(self)

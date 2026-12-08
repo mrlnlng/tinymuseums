@@ -1,0 +1,39 @@
+images {
+  image: "/assets/map/museum-map@2x.png"
+}
+images {
+  image: "/assets/hall-fx/map-pin.png"
+}
+images {
+  image: "/assets/atelier/keep-lock.png"
+}
+images {
+  image: "/assets/ui/close.png"
+}
+animations {
+  id: "museum-map"
+  images {
+    image: "/assets/map/museum-map@2x.png"
+  }
+}
+animations {
+  id: "pin"
+  images {
+    image: "/assets/hall-fx/map-pin.png"
+  }
+}
+animations {
+  id: "lock"
+  images {
+    image: "/assets/atelier/keep-lock.png"
+  }
+}
+animations {
+  id: "close"
+  images {
+    image: "/assets/ui/close.png"
+  }
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

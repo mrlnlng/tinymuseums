@@ -14,11 +14,13 @@ export type BaitId = 'worm' | 'shrimp' | 'berry' | 'cupcake'
 export type FishTier = 'common' | 'uncommon' | 'rare' | 'legendary'
 export type FishVariant = 'normal' | 'shiny' | 'golden' | 'moonlit' | 'prismatic'
 export type ShadowSize = 'tiny' | 'small' | 'big' | 'huge'
+export type JunkId = 'boot' | 'tin-can' | 'old-tire'
 
 export type PondTreasure =
   | { kind: 'stamps'; stamps: number }
   | { kind: 'bait'; bait: BaitId; count: number }
   | { kind: 'charm'; casts: number }
+  | { kind: 'junk'; junk: JunkId }
 
 export interface Species {
   id: FishId
@@ -294,14 +296,25 @@ export function treasureFor(random: () => number): boolean {
   return Math.max(0, Math.min(0.999999, random())) < 0.2
 }
 
+export const JUNK_LABEL: Record<JunkId, string> = {
+  boot: 'Old boot',
+  'tin-can': 'Tin can',
+  'old-tire': 'Old tire',
+}
+
 export function treasureLoot(random: () => number, detail: () => number): PondTreasure {
   const bucket = Math.max(0, Math.min(0.999999, random()))
+  const flavor = Math.max(0, Math.min(0.999999, detail()))
+  if (bucket < 0.1) {
+    const junk: JunkId = flavor < 0.1 ? 'old-tire' : flavor < 0.55 ? 'boot' : 'tin-can'
+    return { kind: 'junk', junk }
+  }
   if (bucket < 0.8) {
-    const legacyPearls = 10 + Math.floor(Math.max(0, Math.min(0.999999, detail())) * 31)
+    const legacyPearls = 10 + Math.floor(flavor * 31)
     return { kind: 'stamps', stamps: Math.max(1, Math.floor(legacyPearls / 10)) }
   }
   if (bucket < 0.95) {
-    const bait: BaitId = detail() < 0.5 ? 'shrimp' : 'berry'
+    const bait: BaitId = flavor < 0.5 ? 'shrimp' : 'berry'
     return { kind: 'bait', bait, count: BAIT_BY_ID[bait].pack }
   }
   return { kind: 'charm', casts: 5 }
@@ -311,6 +324,7 @@ export function treasureLabel(treasure: PondTreasure | null | undefined): string
   if (!treasure) return null
   if (treasure.kind === 'stamps') return `${treasure.stamps} ${treasure.stamps === 1 ? 'stamp' : 'stamps'}`
   if (treasure.kind === 'bait') return `${treasure.count} ${BAIT_BY_ID[treasure.bait].name.toLowerCase()}`
+  if (treasure.kind === 'junk') return JUNK_LABEL[treasure.junk]
   return `Lucky charm (${treasure.casts} casts)`
 }
 

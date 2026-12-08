@@ -108,7 +108,7 @@ local NODES = {
     text = WADE_WELCOME,
     choices = {
       { label = "Fish", action = "open_fishing", next = "wade_fish" },
-      { label = "Trade", next = "wade_trade" },
+      { label = "Trade", action = "open_trade", next = "wade_trade" },
       { label = "Bye", next = "wade_bye" },
     },
   },
@@ -258,6 +258,12 @@ end
 function M.gus_held()
   return render("gus_held", {})
 end
+
+-- Wade's trade-panel outcomes, also used when the panel hands back to his talk box.
+function M.wade_empty() return render("wade_empty", {}) end
+function M.wade_traded() return render("wade_traded", {}) end
+function M.wade_tire() return render("wade_tire", {}) end
+function M.wade_trade(ctx) return render("wade_trade", ctx or {}) end
 
 M.PERCY = PERCY
 

@@ -102,6 +102,7 @@ test("staff dialogue: Wade fishes, trades junk, and hides the old-tire branch", 
   eq(start.text, "Well hey there, friend! Come to fish, or come to trade?")
   eq(labels(start), "Fish|Trade|Bye")
   eq(start.choices[1].action, "open_fishing")
+  eq(start.choices[2].action, "open_trade")
   local fish = D.choose(start, 1, ctx)
   eq(fish.text, "Grab a rod! Oh, and if you see a big golden fish down there… that one's mine.")
   eq(#fish.choices, 0)
@@ -133,6 +134,9 @@ test("staff dialogue: Wade fishes, trades junk, and hides the old-tire branch", 
   local plain = D.start("wade", { junk = {}, has_tire = false })
   eq(#D.choose(plain, 2, { junk = {}, has_tire = false }).choices, 0, "no tire, no secret")
   eq(D.choose(plain, 3, {}).text, "See ya, friend! Don't let the big one get away.")
+  eq(D.wade_empty().text, "No worries. Come back when your bucket's full!")
+  eq(D.wade_traded().text, "Pleasure doing business! Here are your stamps.")
+  ok(D.wade_tire().text:find("tire swing", 1, true) ~= nil)
 end)
 
 test("staff dialogue: every node is speaker, filled text and choices; bad ids are data bugs", function()

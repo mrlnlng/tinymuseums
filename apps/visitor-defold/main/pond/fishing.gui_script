@@ -20,6 +20,10 @@ local Amb = require "lua.pondambience"
 local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
 local OTTER = require "main.characters.otter_rig"
+-- The bait shop's atlas art per bait (lua/pondpanels.lua M.BAIT): the float in the water draws the same
+-- image the shop card does, so a shrimp on the line is the shop's shrimp.
+local BAIT_ART = {}
+for _, row in ipairs(Panels.BAIT or {}) do BAIT_ART[row.id] = row.art end
 local function still(self) return Motion.still(self.motion) end
 
 -- The web's cursor (lua/cursor.lua): pointer over one of the view's buttons, the view's own default
@@ -353,7 +357,7 @@ local function place_art(self, n, anim, cx, cy, h, max_w)
     place(self, n, { x = cx - w / 2, y = cy - fh / 2, w = w, h = fh })
     gui.play_flipbook(n, anim)
     show(n, true)
-    return w
+    return w, fh
   end
   gui.set_size_mode(n, gui.SIZE_MODE_AUTO)
   gui.play_flipbook(n, anim)
@@ -364,7 +368,7 @@ local function place_art(self, n, anim, cx, cy, h, max_w)
   local w = nat.x * k
   place(self, n, { x = cx - w / 2, y = cy - nat.y * k / 2, w = w, h = nat.y * k })
   show(n, true)
-  return w
+  return w, nat.y * k
 end
 
 -- Building ---------------------------------------------------------------------------------------------
@@ -385,7 +389,7 @@ local function build(self)
   self.bridge = node(self, "props", "bridge")
   self.sign = node(self, "fish", "fish-pond-sign")
   gui.set_pivot(self.sign, gui.PIVOT_N)
-  self.score = node(self, "fish", "fish-score-sign")
+  self.score = node(self, "fish", "fish-count-sign")
   self.score_count = text(self, "ui", rgb(0x6b3a22))
   self.sparkles = node(self, "props", "sparkles")
   -- The water (Water.tsx .pond-water): drifting shadows, the hooked fish's shadow, the net's shadows.
@@ -874,6 +878,7 @@ local function layout_world(self)
   gui.set_size(self.sign, vmath.vector3(sign.w * self.scale, sign.h * self.scale, 0))
   local score = V.box(w, V.SCORE)
   place(self, self.score, score)
+  probe_image(self, "count.sign", "fish-count-sign", score)
   put_text(self, self.score_count, tostring(#self.kept), score.x + score.w * 0.52, score.y + score.h * 0.31, score.w * 0.34)
   gui.set_rotation(self.score_count, vmath.vector3(0, 0, -5.9))
   place(self, self.sparkles, V.box(w, V.SPARKLES))
@@ -2286,14 +2291,31 @@ local function layout_tackle(self)
   show(self.bang, s.phase == "bite"); show(self.bang_mark, s.phase == "bite")
   local gold = s.reel and s.reel.treasure_revealed and not s.reel.treasure_grabbed
   show(self.bubble, cast and gold)
-  if not cast then return end
+  if not cast then self.float_key = nil; return end
   local bob, rest = V.bobber(s, rod.tip, self.clock, still(self))
   if s.phase == "landing" then bob = { x = rod.tip.x - 0.01, y = rod.tip.y + 0.04 } end
   local bx, by = V.point(w, bob)
-  local fw = 18
-  local fh = fw * (s.phase == "flying" and 124 or 80) / 84
-  gui.play_flipbook(self.bobber, s.phase == "flying" and "fish-float-hook" or "fish-float")
-  place(self, self.bobber, { x = bx - fw / 2, y = by - fh * 0.42, w = fw, h = fh })
+  local bait_art = self.bait and BAIT_ART[self.bait]
+  local float_art = s.phase == "flying" and "fish-float-hook" or "fish-float"
+  local fx, fy, fw, fh
+  if bait_art then
+    -- The shop's bait icon sits where the float was, at the float's width; its lower edge is on the water.
+    local bw, bh = place_art(self, self.bobber, bait_art, bx, by + 1, 21, 30)
+    fx, fy, fw, fh = bx - bw / 2, by + 1 - bh / 2, bw, bh
+  else
+    -- No bait selected: keep the float drawing, including the taller hooked float in flight.
+    fw = 18
+    fh = fw * (s.phase == "flying" and 124 or 80) / 84
+    gui.play_flipbook(self.bobber, float_art)
+    place(self, self.bobber, { x = bx - fw / 2, y = by - fh * 0.42, w = fw, h = fh })
+    fx, fy = bx - fw / 2, by - fh * 0.42
+  end
+  -- The float bobs every frame; the probe is for what is drawn and how big, not the bob.
+  local float_key = (bait_art or float_art) .. (" %.1f %.1f"):format(fw, fh)
+  if self.float_key ~= float_key then
+    self.float_key = float_key
+    probe_image(self, "float", bait_art or float_art, { x = fx, y = fy, w = fw, h = fh })
+  end
   if gold then
     local gx, gy = V.point(w, { x = bob.x + 0.03, y = bob.y - 0.04 })
     local rise = math.min(1, (self.clock - (self.gold_at or self.clock)) / 1.4)
@@ -2384,8 +2406,8 @@ local function layout_card(self)
   local size_y = at(26.7)
   local badges = V.badges(v)
   local badge_y = #badges > 0 and at(34) or nil
-  local pearl_y = at(54)
-  local breakdown_y = at(27.6)
+  local in_bucket = not v.guest
+  local pearl_y = in_bucket and at(54) or nil
   local wager_y = wager and wager.won > 0 and at(8 + 62.5) or nil
   local chain_y = (v.chain_paid or 0) > 0 and at(8 + 46.8) or nil
   local missed_y = wager and wager.won == 0 and at(8 + 16.9) or nil
@@ -2530,36 +2552,23 @@ local function layout_card(self)
       x = x + widths[i] + 6
     end
   end
-  -- The count runs up over 1.1 s, or jumps to the total once the card settles.
-  local t = math.min(1, (self.clock - self.reveal_at) / 1.1)
-  local count = settled and v.stamps or math.floor(v.stamps * (1 - (1 - t) ^ 3) + 0.5)
-  -- Inspiratiq has no "+": the web falls back to Sniglet for it.
-  put_text(self, self.pearl_plus, "+", 0, 0, 26)
-  put_text(self, self.pearl_count, tostring(count), 0, 0, 24)
-  put_text(self, self.pearl_word, "stamps", 0, 0, 16)
-  local plus = width_of(self, self.pearl_plus)
-  local cwid = plus + width_of(self, self.pearl_count)
-  local pw2 = 14 + 18.4 + 6 + cwid + 6 + width_of(self, self.pearl_word) + 14
-  local pr = { x = W / 2 - pw2 / 2, y = Y(pearl_y), w = pw2, h = 48 }
-  place_round(self, self.pearl_pill_edge, pr, 24)
-  place_round(self, self.pearl_pill, { x = pr.x + 2, y = pr.y + 2, w = pr.w - 4, h = pr.h - 4 }, 22)
-  place(self, self.pearl, { x = pr.x + 14, y = pr.y + 14.8, w = 18.4, h = 18.4 })
-  put_text(self, self.pearl_plus, "+", pr.x + 14 + 18.4 + 6, pr.y + 23, 26)
-  put_text(self, self.pearl_count, tostring(count), pr.x + 14 + 18.4 + 6 + plus, pr.y + 24, 24)
-  put_text(self, self.pearl_word, "stamps", pr.x + 14 + 18.4 + 6 + cwid + 6, pr.y + 25, 16)
-  local bd = v.breakdown or {}
-  -- "How it adds up" opens to the sum on a tap (a <details> on the web).
-  if self.breakdown_open then
-    put_text(self, self.breakdown, ("base %s × size %.2f × variant %s × streak %s"):format(tostring(bd.base or 0), bd.size or 1,
-      tostring(bd.variant or 1), tostring(bd.streak or 1)), W / 2, Y(breakdown_y) + 9.8, self.phone and 15 or 12)
-    show(self.breakdown_line, false)
+  -- A landed fish no longer pays stamps: the card says where it went. Guests keep nothing.
+  if in_bucket then
+    put_text(self, self.pearl_word, "In your bucket", 0, 0, 16)
+    local pw2 = 14 + 18.4 + 8 + width_of(self, self.pearl_word) + 14
+    local pr = { x = W / 2 - pw2 / 2, y = Y(pearl_y), w = pw2, h = 48 }
+    place_round(self, self.pearl_pill_edge, pr, 24)
+    place_round(self, self.pearl_pill, { x = pr.x + 2, y = pr.y + 2, w = pr.w - 4, h = pr.h - 4 }, 22)
+    gui.play_flipbook(self.pearl, "fish-bucket")
+    place(self, self.pearl, { x = pr.x + 14, y = pr.y + 14.8, w = 18.4, h = 18.4 })
+    put_text(self, self.pearl_word, "In your bucket", pr.x + 14 + 18.4 + 8, pr.y + 25, 16)
+    show(self.pearl_pill_edge, true); show(self.pearl_pill, true); show(self.pearl, true); show(self.pearl_word, true)
+    show(self.pearl_plus, false); show(self.pearl_count, false)
   else
-    put_text(self, self.breakdown, "How it adds up", W / 2, Y(breakdown_y) + 9.8, self.phone and 15 or 12)
-    show(self.breakdown_line, true)
-    local bw2 = width_of(self, self.breakdown)
-    place(self, self.breakdown_line, { x = W / 2 - bw2 / 2, y = Y(breakdown_y) + 17, w = bw2, h = 1 })
+    for _, n in ipairs({ self.pearl_pill_edge, self.pearl_pill, self.pearl, self.pearl_plus, self.pearl_count, self.pearl_word }) do show(n, false) end
   end
-  self.boxes.breakdown = { x = W / 2 - 100, y = Y(breakdown_y) - (self.phone and 20 or 4), w = self.phone and 200 or 160, h = self.phone and 63 or 28 }
+  show(self.breakdown, false); show(self.breakdown_line, false)
+  self.boxes.breakdown = nil
   if wager_y then
     local r = { x = W / 2 - 110, y = Y(wager_y) + 8, w = 220, h = 62.5 }
     local pop = still(self) and 1 or math.min(1, (self.clock - self.reveal_at) / 0.55)
@@ -2580,7 +2589,7 @@ local function layout_card(self)
     local s = "Treasure: " .. T.treasure_label(v.treasure)
     put_text(self, self.treasure_line, s, 0, 0, 13)
     local tw = 16 + 4 + width_of(self, self.treasure_line)
-    place_art(self, self.treasure_icon, "emoji-toolbox", W / 2 - tw / 2 + 8, Y(treasure_y) + 8 + 8.5, 13, 16)
+    place_art(self, self.treasure_icon, T.treasure_art(v.treasure), W / 2 - tw / 2 + 6, Y(treasure_y) + 8 + 8.5, 16, 16)
     put_text(self, self.treasure_line, s, W / 2 - tw / 2 + 20, Y(treasure_y) + 8 + 8.5, 13)
   end
   if room_y then
@@ -2589,7 +2598,7 @@ local function layout_card(self)
     put_text(self, self.room_line, "New for your room: " .. (sp and sp.name or v.species) .. " trophy", W / 2, Y(room_y) + 6 + 5 + 7, 10.5)
   end
   if guest_y then
-    put_text(self, self.guest_note, "Guest catch — stamps and trophies are kept for members.", W / 2, Y(guest_y) + 16.2, 12, iw)
+    put_text(self, self.guest_note, "Guest catch — the bucket is kept for members.", W / 2, Y(guest_y) + 16.2, 12, iw)
     gui.set_pivot(self.guest_note, gui.PIVOT_CENTER)
   end
   if actions_y then
@@ -2707,9 +2716,11 @@ local function layout_card2(self)
     if v.trophy_collected then extras[#extras + 1] = "New trophy for your room" end
     if v.tier == "legendary" then extras[#extras + 1] = "Legendary catch" end
     if #badges > 0 then extras[#extras + 1] = table.concat(badges, " · ") end
-    if v.guest then extras[#extras + 1] = "Guest catch · stamps and trophies are for members" end
+    if v.guest then extras[#extras + 1] = "Guest catch · the bucket is kept for members" end
   end
   local extra_text = table.concat(extras, " · ")
+  local treasure_icon = v.treasure and v.treasure.kind == "junk"
+  local icon_w = treasure_icon and 16 * pu or 0
   local extra_lines = extra_text ~= "" and lines_of(self, self.breakdown, extra_text, 12, 252) or 0
   local pu = P.card_scale(u, self.H, self.W, extra_lines, false)
   local cw = P.CARD_W * pu
@@ -2729,7 +2740,7 @@ local function layout_card2(self)
   local anim = "catch-" .. art.id
   local ab = P.CARD_ART * pu
   local ax, ay = cx + P.CARD_PAD * pu, cy + (ch - ab) / 2
-  place_round(self, self.card_art_box, { x = ax, y = ay, w = ab, h = ab }, 12 * pu)
+  place_round(self, self.card_art_box, { x = ax, y = ay, w = ab, h = ab }, V.reveal_cutout_radius(ab, pu))
   gui.set_color(self.card_art_box, rgb(0xf7e6c4)); show(self.card_art_box, true)
   place_art(self, self.catch_art, anim, ax + ab / 2, ay + ab / 2, 92 * pu, 92 * pu)
   if v.variant == "golden" then
@@ -2770,21 +2781,12 @@ local function layout_card2(self)
   end
   chip(self.variant_pill, variant_label, self.variant, rgb(0xf7d97a), rgb(0x3a2418))
   chip(self.tier_pill, tier_label, self.tier, rgb(0xd8ecd0), rgb(0x2f4a1f))
-  local stamps = tonumber(v.stamps) or 0
-  chip(self.pearl_pill, "+" .. stamps .. " stamps", self.pearl_count, rgb(0xf3c2d6), rgb(0x5a1a28))
+  if not v.guest then chip(self.pearl_pill, "In your bucket", self.pearl_count, rgb(0xf3c2d6), rgb(0x5a1a28)) end
 
   if extra_text ~= "" then
-    put_text(self, self.breakdown, extra_text, rx, cy + 112 * pu, 12 * pu, rw)
+    if treasure_icon then place_art(self, self.treasure_icon, T.treasure_art(v.treasure), rx + 8 * pu, cy + 112 * pu + 6 * pu, 12 * pu, 12 * pu) end
+    put_text(self, self.breakdown, extra_text, rx + icon_w, cy + 112 * pu, 12 * pu, rw - icon_w)
     gui.set_pivot(self.breakdown, gui.PIVOT_NW); gui.set_color(self.breakdown, rgb(0x8a6a50)); show(self.breakdown, true)
-  end
-  -- "How it adds up" toggles the compact line into the full breakdown.
-  if v.breakdown then
-    put_text(self, self.card_hint, "How it adds up", cx + cw - 16 * pu, cy + 20 * pu, 10 * pu)
-    gui.set_pivot(self.card_hint, gui.PIVOT_E); gui.set_color(self.card_hint, rgb(0x9a7361)); show(self.card_hint, true)
-    local hw = width_of(self, self.card_hint)
-    place(self, self.breakdown_line, { x = cx + cw - 16 * pu - hw, y = cy + 30 * pu, w = hw, h = 1 * pu })
-    gui.set_color(self.breakdown_line, rgb(0x9a7361)); show(self.breakdown_line, true)
-    self.boxes.breakdown = { x = cx + cw - 126 * pu, y = cy + 4 * pu, w = 118 * pu, h = 44 * pu }
   end
   -- The live-bait offer is a compact right-aligned link beside the size line, so the card keeps the mock's
   -- two-button shape; its hit target is still 44 px high on a phone.
@@ -2811,6 +2813,7 @@ local function layout_card2(self)
   end
   if Session.hooks and self.card_rect_probe ~= v then
     self.card_rect_probe = v
+    probe(("TM_FISH cutout %.1f %.1f %.1f %.1f radius=%.1f"):format(ax, ay, ab, ab, V.reveal_cutout_radius(ab, pu)))
     for _, name in ipairs({ "bank", "journal", "use_bait", "breakdown" }) do
       local r = self.boxes[name]
       if r then probe(("TM_FISH rect %s %.1f %.1f %.1f %.1f"):format(name, r.x, r.y, r.w, r.h)) end

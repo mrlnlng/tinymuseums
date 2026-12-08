@@ -69,7 +69,7 @@ test("npc places: the atelier has its gallery door, wardrobe rail and Bruce's th
   near(px[3], (2057 + 336 - 297) / 198, 1e-9)
 end)
 
-test("npc places: the pond lists its gate, ripples, counter and boards, and carries the ground", function()
+test("npc places: the pond lists only its gate and ripples, and carries the ground", function()
   local data = {
     min_x = -5.6, max_x = 13, door_x = -5.6,
     spots = { { x = 3 }, { x = 5 } },
@@ -83,24 +83,21 @@ test("npc places: the pond lists its gate, ripples, counter and boards, and carr
   }
   local info = Places.pond_info(data)
   eq(xs(info, "door"), "-5.6"); eq(xs(info, "water"), "3,5")
-  eq(xs(info, "desk"), "2.25"); eq(xs(info, "board"), "-1.8,11.3")
+  eq(xs(info, "desk"), ""); eq(xs(info, "board"), "")
   ok(info.ground ~= nil)
 end)
 
-test("npc places: pond work spots are nudged back onto the walkable bank", function()
+test("npc places: pond ripples are nudged back onto the walkable bank", function()
   local area = { outline = { { x = 0, d = 0 }, { x = 10, d = 0 }, { x = 10, d = 0.4 }, { x = 0, d = 0.4 } } }
   local info = Places.pond_info({
-    min_x = -1, max_x = 11, door_x = -1, spots = { { x = 3 } },
-    landmarks = { { kind = "fishmonger", x = 12, stand_x = 12 } }, area = area,
+    min_x = -1, max_x = 11, door_x = -1, spots = { { x = 3 }, { x = 12 } }, area = area,
     to_floor = function(x, d) return { x = x, d = d } end,
     depth_of = function(p) return p.d end,
   })
   local door = info.places[1]
   eq(door.kind, "door"); near(door.x, 0, 0.001); near(door.d, 0, 0.001)
-  local desk = xs(info, "desk")
-  ok(tonumber(desk) <= 10, desk)
   for _, p in ipairs(info.places) do
-    if p.kind == "desk" then near(p.d, 0.4, 0.001) end
+    if p.kind == "water" then ok(p.x <= 10, p.x) end
   end
 end)
 
@@ -116,4 +113,23 @@ test("npc places: a personal room lists its hall door and only the seats, desks 
   eq(xs(info, "door"), "1"); eq(xs(info, "seat"), "4"); eq(xs(info, "desk"), "8"); eq(xs(info, "board"), "12")
   eq(xs(info, "end"), "18.8")
   eq(#info.places, 5)
+end)
+
+test("npc places: the personal room's staff stand inside it, apart, and off the door", function()
+  for _, width in ipairs({ 12, 15, 17.5, 20 }) do
+    local info = Places.personal_info({ doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = width - 0.6 })
+    local staff = Places.personal_staff(info)
+    eq(#staff, 4)
+    local ids, xs_ = {}, {}
+    for i, s in ipairs(staff) do
+      ids[i] = s.id; xs_[i] = s.x
+      ok(s.x > info.minX and s.x < info.maxX, s.id .. " inside " .. width)
+      if s.id ~= "percy" then ok(math.abs(s.x - 1.0) > 1.0, s.id .. " clear of the door") end
+      if i > 1 then ok(s.x < xs_[i - 1], s.id .. " stands left of the face before it") end
+    end
+    eq(table.concat(ids, ","), "bram,bun,button,percy")
+    near(xs_[1] - xs_[2], 1.1, 1e-9); near(xs_[2] - xs_[3], 1.1, 1e-9)
+    near(xs_[4], 3.2, 1e-9, "Percy by the mailbox side of the door")
+    ok(math.abs(xs_[4] - 2.25) > 0.9, "Percy stays clear of the broom at 2.25")
+  end
 end)

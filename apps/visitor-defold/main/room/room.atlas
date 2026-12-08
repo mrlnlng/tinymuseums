@@ -197,6 +197,9 @@ images {
   image: "/assets/room/prop-studio-stripe-carpet.png"
 }
 images {
+  image: "/assets/room/prop-tire-swing.png"
+}
+images {
   image: "/assets/room/prop-tulip-vase.png"
 }
 images {

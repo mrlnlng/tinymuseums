@@ -23,6 +23,9 @@ import {
   pondBountyProgress,
   pondCatchStamps,
   pondChainPayout,
+  pondFishTradeStamps,
+  pondTradePrice,
+  pondTradePrices,
   pondFishFor,
   pondMoon,
   pondNetSpeciesFor,
@@ -346,6 +349,20 @@ test('the Basic and Fine sunken treasures are the gadgets', () => {
   assert.equal(pondKeepsakeFor('puffer', 'shiny'), 'camera')
   assert.equal(pondKeepsakeFor('puffer', 'golden'), null)
   assert.equal(pondKeepsakeFor('crab', 'normal'), null)
+})
+
+test('the server prices every bucket item, fish at a median normal catch', () => {
+  for (const species of POND_SPECIES) {
+    const price = pondFishTradeStamps(species.id)
+    assert.equal(price, pondCatchStamps(species.id, species.medianCm, 'normal', 1).stamps)
+    assert.equal(pondTradePrice(species.id), price)
+  }
+  assert.equal(pondTradePrice('boot'), 8)
+  assert.equal(pondTradePrice('tin-can'), 5)
+  assert.equal(pondTradePrice('old-tire'), 15)
+  const prices = pondTradePrices()
+  for (const species of POND_SPECIES) assert.equal(prices[species.id], pondFishTradeStamps(species.id))
+  for (const junk of POND_JUNK) assert.equal(prices[junk], pondTradePrice(junk))
 })
 
 test('treasure loot is junk, stamps, bait or a charm', () => {

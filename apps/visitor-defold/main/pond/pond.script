@@ -139,7 +139,8 @@ local function build(self)
     local cy = s.water_y + 3 * 1.15 / 120
     local r = { spot = s, index = i, arcs = {} }
     for k, name in ipairs({ "ripple-a", "ripple-b", "ripple-c" }) do
-      local id, url = prop(name, s.water_x, cy, 0.8, rw, rh)
+      -- The web's ripple rings are canvas scenery, under its character host: keep the visitor over them.
+      local id, url = prop(name, s.water_x, cy, Layers.POND_RIPPLE, rw, rh)
       r.arcs[k] = { id = id, url = url, delay = -(i - 1) * 0.85 - ({ 0, 0.9, 1.7 })[k] }
     end
     r.bobber_id, r.bobber_url = prop("ripple-bobber", s.water_x, cy, Layers.AMBIENCE, rw, rh)
@@ -794,12 +795,15 @@ function update(self, dt)
   if self.hooks then
     if not self.depth_probe then
       self.depth_probe = true
-      probe(("TM_POND depth player %.4f ambience %.4f landmark %.4f"):format(fixture.bunny.z, Layers.AMBIENCE, -0.2))
+      probe(("TM_POND depth player %.4f ambience %.4f landmark %.4f ripple %.4f npc %.4f"):format(
+        fixture.bunny.z, Layers.AMBIENCE, -0.2, Layers.POND_RIPPLE, Layers.NPC.body))
     end
     if self.clock - (self.stats_at or 0) >= 1 then
       self.stats_at = self.clock
       -- camera is the bounded draw position; raw is the camera's own x before the wide view's clamp.
       probe(("TM_POND at %.2f %.3f camera=%.2f raw=%.2f"):format(w:x(), w:depth(), cx, self.camera_x))
+      probe(("TM_POND z player %.4f ambience %.4f landmark %.4f ripple %.4f npc %.4f"):format(
+        fixture.bunny.z, Layers.AMBIENCE, -0.2, Layers.POND_RIPPLE, Layers.NPC.body))
       local mb = self.marlow_box
       if mb and not busy(self) then probe(("TM_POND marlow box %.1f %.1f %.1f %.1f edge=%.1f shop=%.1f"):format(mb.x, mb.y, mb.w, mb.h,
         self.marlow_edge_px or 0, self.marlow_shop_px or 0)) end

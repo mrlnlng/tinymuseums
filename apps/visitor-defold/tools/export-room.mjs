@@ -88,6 +88,8 @@ const cozy = THEMES.cozy
 for (const fish of ['minnow', 'perch', 'carp', 'koi', 'golden-koi']) delete images[`prop-fish-${fish}`]
 mkdirSync(out, { recursive: true })
 const aspect = {}
+// Hand-drawn props the web art loader does not produce (Wade's earned tire swing) keep their aspect.
+const KEPT_ASPECT = { 'tire-swing': 1 }
 const sizes = {} // the other pictures, for the door's width and the wallpaper's tile height
 for (const [name, uri] of Object.entries(images)) {
   if (name === 'glow') continue
@@ -103,6 +105,7 @@ for (const [name, uri] of Object.entries(images)) {
   writeFileSync(join(out, `${name}.png`), await img.png({ compressionLevel: 9 }).toBuffer())
   console.log(name, meta.width, meta.height)
 }
+for (const [ref, ratio] of Object.entries(KEPT_ASPECT)) if (aspect[ref] == null) aspect[ref] = ratio
 // A white square (cords and flat shapes, tinted) and the glow as white with its light as alpha
 // (cozy.ts uses the glow as an alpha map: contact shadows and the bulbs' halo).
 writeFileSync(join(out, 'white.png'), await sharp({ create: { width: 8, height: 8, channels: 4, background: '#ffffff' } }).png().toBuffer())

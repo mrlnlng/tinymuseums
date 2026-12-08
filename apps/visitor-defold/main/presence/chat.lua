@@ -1,14 +1,13 @@
--- The chat button and its panel (ChatButton.tsx, WalkAlone.tsx; globals.css .chat-*, .walk-alone-*), for
--- presence.gui_script: the button with how many are here, and a panel with the room's recent messages, a
--- text box and Send (the note when a message is turned down), muting (all chat, or one visitor) and
--- visiting alone. On a touch screen the panel opens along the top as the web's sheet does, text box
--- first, and only the text box shows while typing. The text box is lua/text_input.lua: the page's own
--- <input> over the canvas on the web build, Defold's text input with the system keyboard elsewhere.
--- Layout in CSS pixels as measured from the web at 390x844 (tools/presence-web-ref.mjs).
+-- The room chat behind the one bottom toolbar (web/engine_template.html #tm-toolbar): the room's
+-- recent messages, the text box and Send (with the note when a message is turned down), muting (all
+-- chat, or one visitor) and visiting alone. On the web the bar owns the input; the old in-scene chat
+-- button/panel stay for native builds. Layout in CSS pixels as measured from the web at 390x844
+-- (tools/presence-web-ref.mjs).
 local Here = require "main.presence.here"
 local History = require "main.presence.history"
 local ChatRules = require "lua.presence_chat"
-local ChatStrip = require "lua.chatstrip"
+local Toolbar = require "lua.toolbar"
+local Letters = require "lua.letters"
 local TextInput = require "lua.text_input"
 local Wire = require "lua.presence_wire"
 local Screen = require "lua.screen"
@@ -500,7 +499,7 @@ function M.update(c, W, H)
   c.in_room = in_room
   -- The page owns the strip only when it actually fits (viewer, cast button, bar and keyboard checks).
   -- While it does, the in-scene chat button stands down; on a narrow bar/native it stays as today.
-  local strip_owns = joined and c.strip_page_on == true and not c.open
+  local strip_owns = html5 and joined and not c.open
   if strip_owns ~= c.strip_button_probe then
     c.strip_button_probe = strip_owns
     probe("TM_CHAT button " .. (strip_owns and "hidden" or "shown"))
@@ -651,54 +650,110 @@ function M.submit(c)
   if say(c, c.value) then M.set_open(c, false, true) end
 end
 
--- The strip's one html5.run per frame: write the room lines and eligibility, read the page's queue,
--- then send/expand/collapse/focus. Sends go through say() above, the panel's own path.
+-- A panel or full-screen view owns the stage: the bar stands down rather than covering its controls.
+-- The settings panel is top-right and only collides on a short window, where it is hidden.
+local function toolbar_hidden()
+  if Here.covered == true then return true end
+  local o = Overlays.open
+  if o.sheet or o.npctalk or o.guidetalk or o.arranger or o.coin or o.guestboard then return true end
+  local S = Screen.ui_live()
+  local h = S.visible_h or S.css_h or 0
+  -- The computer card leaves the bottom clear on a tall frame; on a short one its controls reach the
+  -- bar. The viewer's plaque and actions reach the bottom edge at every shape, so it always stands down.
+  if o.viewer then return true end
+  if o.minigames and h < 620 then return true end
+  if o.hud_panel and h < 620 then return true end
+  return false
+end
+
+-- The toolbar's one html5.run per frame: write the room lines, stamps, mail and chat state, then read
+-- the page's queue. Sends and chat settings go through the same paths as the old strip/panel.
 function M.update_strip(c)
   if not html5 then return end
   local history = {}
-  if Here.joined == true and Here.room then history = History.read(Here.room, History.now()) end
-  local st = ChatStrip.build({
+  local last_at = 0
+  if Here.joined == true and Here.room then
+    history = History.read(Here.room, History.now())
+    for _, m in ipairs(history) do last_at = math.max(last_at, tonumber(m.at) or 0) end
+  end
+  if c.chat_seen_at == nil or last_at < c.chat_seen_at then c.chat_seen_at = last_at end
+  if c.chat_expanded == true or c.chat_focused == true then c.chat_seen_at = last_at end
+  local unread = 0
+  for _, m in ipairs(history) do
+    if (tonumber(m.at) or 0) > c.chat_seen_at then unread = unread + 1 end
+  end
+  local waiting = Session.letters and Letters.unopened_letters(Session.letters) or {}
+  local st = Toolbar.build({
     web = true, joined = Here.joined, status = Here.status, alone = Here.alone,
-    chat_muted = c.chat_muted, covered = Here.covered, panel_open = c.open,
-    room = Here.room, history = history, muted = c.muted, here = Here.here, people = Here.people or {},
+    chat_muted = c.chat_muted, room = Here.room, scene = Session.room_slug,
+    history = history, muted = c.muted, here = Here.here, people = Here.people or {},
     ack = c.strip_ack, refused = c.strip_note_id,
     note = c.strip_note_id > 0 and c.said_note or "",
+    balance = Session.wallet and Session.wallet.balance,
+    unopened = #waiting,
+    hidden = toolbar_hidden(),
+    expanded = c.chat_expanded == true, focused = c.chat_focused == true,
+    unread = unread,
   })
-  local q = ChatStrip.parse_reply(html5.run(ChatStrip.script(st)))
+  local q = Toolbar.parse_reply(html5.run(Toolbar.script(st)))
   c.strip_page_on = q.shown == true
   for _, ev in ipairs(q.events) do
     if ev.kind == "s" then
-      if st.on and st.ready then
-        local ok = say(c, ev.text)
+      if st.on and st.chat.ready then
+        local ok = say(c, ev.arg)
         if ok then
           c.strip_ack, c.strip_note_id = ev.id, 0
+          c.chat_seen_at = last_at
         else
           c.strip_note_id = ev.id
         end
-        probe(("TM_CHAT strip send %d %s"):format(ev.id, ok and "ok" or "refused"))
+        probe(("TM_TOOLBAR send %d %s"):format(ev.id, ok and "ok" or "refused"))
+      end
+    elseif ev.kind == "b" then
+      local id = ev.arg or ""
+      probe("TM_TOOLBAR press " .. id)
+      if id == "home" then
+        -- The old house did nothing in the visitor's own room; the bar keeps that rule.
+        if Session.in_own_room ~= true then msg.post(HOME, "go_home") end
+      elseif id == "settings" then
+        msg.post(HUD, "toolbar_settings")
+      elseif id == "mail" then
+        if Session.in_own_room == true then
+          msg.post("controls#decor", "letter", {})
+        else
+          -- The letters view lives in the owner's room; the bar's Percy takes the visitor there and
+          -- the room opens its mailbox on arrival (Session.mail_pending, read by decor.gui_script).
+          Session.mail_pending = true
+          msg.post(HOME, "go_home")
+        end
+      elseif id == "map" or id == "backpack" or id == "camera" then
+        -- Later briefs handle these. Publish the event now so a room can opt in without touching
+        -- the toolbar; for today it is a probe line only.
+        pcall(msg.post, "bootstrap:/rooms#rooms", "toolbar_" .. id, { id = id })
       end
     elseif ev.kind == "e" then
-      c.strip_expanded = true
-      probe("TM_CHAT strip expand")
+      c.chat_expanded = true
+      probe("TM_TOOLBAR chat expand")
     elseif ev.kind == "c" then
-      c.strip_expanded = false
-      probe("TM_CHAT strip collapse")
+      c.chat_expanded = false
+      probe("TM_TOOLBAR chat collapse")
     elseif ev.kind == "f" then
-      c.strip_focus = ev.focus == true
-      probe("TM_CHAT strip focus " .. (ev.focus and "on" or "off"))
+      c.chat_focused = ev.focus == true
+      Overlays.set_chat(c.chat_focused or c.chat_expanded)
+      probe("TM_TOOLBAR chat focus " .. (ev.focus and "on" or "off"))
     elseif ev.kind == "m" then
       c.chat_muted = not c.chat_muted
       save(c)
-      probe("TM_CHAT strip mute " .. (c.chat_muted and "on" or "off"))
+      probe("TM_TOOLBAR chat mute " .. (c.chat_muted and "on" or "off"))
     elseif ev.kind == "a" then
       Here.alone = not Here.alone
       save(c)
-      probe("TM_CHAT strip alone " .. (Here.alone and "on" or "off"))
+      probe("TM_TOOLBAR chat alone " .. (Here.alone and "on" or "off"))
     elseif ev.kind == "p" then
-      local pid = ev.pid
+      local pid = ev.arg
       if pid and pid ~= "" then
         c.muted[pid] = not c.muted[pid] or nil
-        probe("TM_CHAT strip person " .. pid .. (c.muted[pid] and " muted" or " unmuted"))
+        probe("TM_TOOLBAR chat person " .. pid .. (c.muted[pid] and " muted" or " unmuted"))
       end
     end
   end

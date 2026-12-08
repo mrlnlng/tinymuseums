@@ -763,7 +763,7 @@ end
 
 -- Messages -------------------------------------------------------------------------------------
 
-local function enter(self, mode)
+local function enter(self, mode, tab)
   if self.decor or self.entering then return end
   self.entering = true
   mode = mode or "decorate"
@@ -790,7 +790,7 @@ local function enter(self, mode)
     self.best_hearts = Decorate.cozyLevel(kept).hearts
     self.peek, self.edit_x = 0, self.t.camera_x
     redraw(self)
-    msg.post(GUI, "show", { mode = mode == "tidy" and "tidy" or "edit" })
+    msg.post(GUI, "show", { mode = mode == "tidy" and "tidy" or "edit", tab = tab })
     send_view(self)
     dim(self, 0.3)
     play("open")
@@ -865,7 +865,7 @@ local function wallet_changed(self)
 end
 
 function M.on_message(self, message_id, message)
-  if message_id == hash("decorate") then enter(self); return true end
+  if message_id == hash("decorate") then enter(self, nil, message.tab); return true end
   if message_id == hash("tidy") then enter(self, "tidy"); return true end
   if message_id == hash("wallet") then
     if self.can_edit then wallet_changed(self) end

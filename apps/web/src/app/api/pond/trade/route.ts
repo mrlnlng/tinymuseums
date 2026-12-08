@@ -1,6 +1,6 @@
-import { hit, tradePondJunk } from '@tiny/core'
+import { hit, tradePondItem } from '@tiny/core'
 import { json, limited, memberMutation, readMemberBody } from '@/shared/lib/member-route'
-import { MAX_POND_BODY_BYTES, junkIdOf } from '../body.ts'
+import { MAX_POND_BODY_BYTES, tradeOf } from '../body.ts'
 
 const PER_MEMBER = { limit: 20, windowSeconds: 60 }
 
@@ -14,12 +14,19 @@ export async function POST(request: Request) {
   const body = await readMemberBody(request, MAX_POND_BODY_BYTES)
   if (!body.ok) return body.response
 
-  const junk = junkIdOf(body.body)
-  if (junk === null) return json({ error: 'unknown_junk' }, 400)
+  const trade = tradeOf(body.body)
+  if (!trade.ok) return json({ error: trade.error }, 400)
 
-  const result = await tradePondJunk(guard.member.id, junk)
+  const result = await tradePondItem(guard.member.id, trade.item, trade.count)
   if ('error' in result) {
-    return json({ error: result.error }, result.error === 'no_junk' ? 409 : 400)
+    const error = trade.legacy
+      ? result.error === 'no_item'
+        ? 'no_junk'
+        : result.error === 'unknown_item'
+          ? 'unknown_junk'
+          : result.error
+      : result.error
+    return json({ error }, error === 'no_junk' || result.error === 'no_item' ? 409 : 400)
   }
   return json(result)
 }

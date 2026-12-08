@@ -1,0 +1,10 @@
+{
+  "size": [1600, 1000],
+  "note": "Tap areas in the 1600x1000 art (x, y, w, h; y down), each room's box plus its label. The pin's spot is the room's anchor. Swap the art and these together.",
+  "rooms": {
+    "atelier": { "label": "Atelier", "rect": [236, 286, 748, 190], "anchor": [490, 357] },
+    "hall": { "label": "The hall", "rect": [236, 526, 988, 244], "anchor": [452, 598] },
+    "pond": { "label": "Lily Pond", "rect": [1316, 462, 188, 340], "anchor": [1410, 590] },
+    "personal": { "label": "Your Room", "rect": [1166, 258, 308, 202], "anchor": [1380, 320] }
+  }
+}

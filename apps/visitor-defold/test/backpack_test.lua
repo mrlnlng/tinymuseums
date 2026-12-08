@@ -1,0 +1,145 @@
+-- lua/backpack.lua: the toolbar's Backpack Inventory. The item lists read the same wallet snapshot as
+-- Decorate and the atelier; the layout is checked at the mock's desktop shape and the short/sideways
+-- windows where the four-column grid has to scroll.
+local B = require "lua.backpack"
+
+-- About Sniglet's advance at 1 px, with real wrapping height.
+local function measure(font, s, px, wrap)
+  local w = #s * px * (font == "ui" and 0.62 or 0.5)
+  if not wrap then return w, px * 1.3 end
+  local lines = math.max(1, math.ceil(w / wrap))
+  return math.min(w, wrap), lines * px * 1.3
+end
+
+local function wallet(items, is_member)
+  return { is_member = is_member ~= false, balance = is_member == false and nil or 100, items = items or {} }
+end
+
+local ITEMS = {
+  "prop:cubby", "prop:mug", "prop:plant", "prop:window", "prop:fish-minnow",
+  "finish:wallpaper-cream", "costume:tutu", "costume:cardigan-red", "costume:cardigan-forest-green",
+  "bow:kiki", "character:otter", "character:bruce",
+}
+
+test("backpack: guests and opening members get the sign-in/loading line", function()
+  local guest = B.model(wallet(ITEMS, false), "objects", "bunny")
+  eq(guest.status, "guest")
+  eq(#guest.objects, 0); eq(#guest.outfits, 0); eq(#guest.characters, 0)
+  local opening = B.model({ is_member = true, balance = nil, items = ITEMS }, "objects", "bunny")
+  eq(opening.status, "loading")
+  eq(B.status(nil), "loading")
+  eq(B.status(wallet(ITEMS)), "ready")
+end)
+
+test("backpack: objects are owned drawable props the Decorate drawer can show", function()
+  local m = B.model(wallet(ITEMS), "objects", "bunny")
+  local ids = {}
+  for _, item in ipairs(m.objects) do ids[item.id] = true end
+  eq(m.counts.objects, 4)
+  ok(ids["prop:cubby"], "starter cubby")
+  ok(ids["prop:mug"], "bought mug")
+  ok(ids["prop:window"], "starter window")
+  ok(not ids["prop:fish-minnow"], "a prop with no Decorate art is not a thumbnail")
+  ok(not ids["finish:wallpaper-cream"], "finishes are not objects")
+  eq(m.objects[1].texture, "room")
+  eq(m.objects[1].anim:sub(1, 5), "prop-")
+end)
+
+test("backpack: outfits are the closet's owned lists, not every catalog costume", function()
+  local m = B.model(wallet(ITEMS), "outfits", "bunny")
+  local ids = {}
+  for _, item in ipairs(m.outfits) do ids[item.id] = true end
+  eq(m.counts.outfits, 3)
+  ok(ids["costume:tutu"] and ids["costume:cardigan-red"] and ids["bow:kiki"])
+  ok(not ids["costume:cardigan-forest-green"], "the closet has no such wheel entry")
+  for _, item in ipairs(m.outfits) do
+    eq(item.texture, "atelier")
+    ok(item.anim:match("^hanger%-") or item.anim:match("^head%-"), item.anim)
+    ok(item.aspect > 0)
+  end
+end)
+
+test("backpack: characters are the free pair plus owned character items", function()
+  local m = B.model(wallet(ITEMS), "characters", "cat")
+  eq(m.counts.characters, 4)
+  eq(m.characters[1].character, "bunny")
+  eq(m.characters[2].character, "cat")
+  eq(m.current, "cat")
+  local kinds = {}
+  for _, item in ipairs(m.characters) do kinds[item.character] = true end
+  ok(kinds.otter and kinds.bruce)
+  local bare = B.model(wallet({}), "characters", "bunny")
+  eq(bare.counts.characters, 2)
+  eq(bare.characters[1].anim, "prop-portrait-bunny")
+end)
+
+test("backpack: the desktop card sits top-right at the mock's size, with twelve slots", function()
+  local m = B.model(wallet(ITEMS), "objects", "bunny")
+  local L = B.layout(m, 1366, 768, measure, {})
+  eq(L.card.w, 374)
+  ok(L.card.h >= 456 and L.card.h <= 732, "card keeps the mock's proportions")
+  ok(L.card.x > 1366 / 2 and L.card.y <= 20, "top-right")
+  ok(L.hits and #L.hits >= 10)
+  local close, tabs, items = nil, 0, 0
+  for _, h in ipairs(L.hits) do
+    if h.id == "close" then close = h end
+    if h.id == "tab" then tabs = tabs + 1 end
+    if h.id == "item" then items = items + 1 end
+  end
+  ok(close, "the close X")
+  eq(tabs, 3)
+  eq(items, 4)
+  eq(L.content <= L.clip.h, true, "four things fit the page")
+  eq(B.max_scroll(L), 0)
+end)
+
+test("backpack: a short window scrolls the grid and keeps the header fixed", function()
+  local items = {}
+  for _, id in ipairs(require("lua.catalog").ORDER) do
+    local ref = id:match("^prop:(.+)$")
+    if ref and require("lua.cozy_spec").aspect[ref] then items[#items + 1] = id end
+    if #items >= 20 then break end
+  end
+  eq(#items, 20)
+  local m = B.model(wallet(items), "objects", "bunny")
+  local L = B.layout(m, 1266, 420, measure, {})
+  ok(L.content > L.clip.h, "more slots than the page can show")
+  ok(B.max_scroll(L) > 100)
+  -- The third row is below the clip until scrolled, then its first slot answers the tap.
+  local row3
+  for _, h in ipairs(L.hits) do
+    if h.id == "item" and h.r.y > L.clip.y + L.clip.h then row3 = h; break end
+  end
+  ok(row3, "a scrolled item")
+  eq(B.hit_at(L, row3.r.x + 5, row3.r.y + 5, 0), nil, "below the page before scrolling")
+  local hit = B.hit_at(L, row3.r.x + 5, row3.r.y + 5 - B.max_scroll(L), B.max_scroll(L))
+  ok(hit and hit.id == "item" and hit.data.id == row3.data.id, "scrolled hit")
+  eq(B.clamp_scroll(999999, L), B.max_scroll(L))
+  eq(B.clamp_scroll(-10, L), 0)
+end)
+
+test("backpack: a guest sees the journal's sign-in line and plain empty slots", function()
+  local m = B.model(wallet(ITEMS, false), "objects", "bunny")
+  local L = B.layout(m, 390, 844, measure, { top = 20, right = 0, bottom = 0, left = 0 })
+  ok(L.meta and L.meta.signin and L.meta.signin_link, "the sign-in line")
+  ok(L.card.y >= 20, "clear of the notch")
+  ok(L.card.x + L.card.w <= 390 - 12 + 0.01, "clear of the right edge")
+  local signin, items = false, 0
+  for _, h in ipairs(L.hits) do
+    if h.id == "signin" then signin = true end
+    if h.id == "item" then items = items + 1 end
+  end
+  eq(signin, true)
+  eq(items, 0)
+end)
+
+test("backpack: every thumbnail names a real atlas animation and keeps its aspect", function()
+  local m = B.model(wallet(ITEMS), "objects", "bunny")
+  for _, tab in ipairs({ "objects", "outfits", "characters" }) do
+    local mm = B.model(wallet(ITEMS), tab, "bunny")
+    for _, item in ipairs(mm[tab]) do
+      ok(type(item.texture) == "string" and type(item.anim) == "string")
+      ok(type(item.aspect) == "number" and item.aspect > 0)
+    end
+  end
+end)

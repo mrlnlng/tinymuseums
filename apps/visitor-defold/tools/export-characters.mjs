@@ -39,10 +39,11 @@ const PINS = {
   bunny: [{ name: 'bowtie', image: 'bowtie', bone: 'chest', x: 809, y: 1146, width: 469, height: 581, knotX: 1005, knotY: 1262, drawOrder: 12 }],
   // Marlow's shopkeeper pieces (pond/shopkeeper.ts), pinned to the otter as rig.ts attachments. The
   // PNGs are in assets/characters/otter and are already half-size; the exporter includes them as-is so
-  // a re-export reproduces the atlas instead of shrinking them again.
+  // a re-export reproduces the atlas instead of shrinking them again. The draw orders match the web:
+  // the apron and rod are body clothing under the otter's head (8) and face (mouth 11); the hat is above.
   otter: [
-    { name: 'marlow_apron', image: 'marlow_apron', bone: 'chest', x: 630, y: 1249, width: 623, height: 655, knotX: 941.5, knotY: 1576.5, drawOrder: 12 },
-    { name: 'marlow_rod', image: 'marlow_rod', bone: 'arm_L', x: 85, y: 290, width: 283, height: 1340, knotX: 226.5, knotY: 960, drawOrder: 12 },
+    { name: 'marlow_apron', image: 'marlow_apron', bone: 'chest', x: 630, y: 1249, width: 623, height: 655, knotX: 941.5, knotY: 1576.5, drawOrder: 3.1 },
+    { name: 'marlow_rod', image: 'marlow_rod', bone: 'arm_L', x: 85, y: 290, width: 283, height: 1340, knotX: 226.5, knotY: 960, drawOrder: 3.9 },
     { name: 'marlow_hat', image: 'marlow_hat', bone: 'head', x: 218, y: 250, width: 1133, height: 743, knotX: 784.5, knotY: 621.5, drawOrder: 12 },
   ],
 }

@@ -1,0 +1,28 @@
+script: "/main/gui/backpack.gui_script"
+fonts {
+  name: "title"
+  font: "/main/gui/title.font"
+}
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+textures {
+  name: "backpack"
+  texture: "/main/gui/backpack.atlas"
+}
+textures {
+  name: "room"
+  texture: "/main/room/room.atlas"
+}
+textures {
+  name: "atelier"
+  texture: "/main/atelier/atelier.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 512

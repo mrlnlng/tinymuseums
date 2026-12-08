@@ -1,5 +1,6 @@
--- The interface over every room (plan 3.5), in the bootstrap collection: the settings button in the top
--- right corner, as the web player's ScreenChrome draws it, and its panel with the audio switch and volume.
+-- The interface over every room (plan 3.5), in the bootstrap collection: the settings panel with the
+-- audio switch, volume, account/bug/help rows and Admin tools. The old top-right gear is retired; the
+-- toolbar's settings button posts "toolbar_settings" to open this panel.
 -- Drawn from the visible window's edges (lua/screen.lua), at the web's CSS sizes: 32 px on computers,
 -- 40 px on phones, 12 px in from the corners. Taps on it are consumed, so the room under it never sees
 -- them; drags that start on it are consumed too (D2-7). Controls act on release, cancelled by dragging
@@ -203,6 +204,9 @@ local function layout(self)
     local s = t.px / TEXT
     gui.set_scale(t.node, vmath.vector3(s, s, 1))
   end
+  -- The toolbar's settings button is the only gear now; the old corner widget stays built (its panel
+  -- uses the same screen math) but never draws or takes a press.
+  gui.set_enabled(self.button, false)
 end
 
 -- The pink fill and knob of the volume slider, in the panel's 3x space.
@@ -351,29 +355,10 @@ function init(self)
   msg.post(AUDIO, "get_state")
 end
 
--- The web's .chrome-button:focus-visible: a 3 px #fdebc8 outline at 3 px on a 50% radius. The flat
--- four-box ring lua/cursor.lua draws for the other stops cannot round its corners, so the gear's stop
--- sets width 0 (the flat ring draws nothing) and this scene draws the annulus itself.
+-- The old gear's :focus-visible annulus is retired with the button; the toolbar settings control owns
+-- the settings panel now.
 local function draw_ring(self)
-  local f = Cursor.focused()
-  local r = Cursor.ring()
-  local shown = f ~= nil and f.owner == "hud" and r ~= nil and r.round == true
-  gui.set_enabled(self.ring, shown)
-  if not shown then
-    if self.ring_sig ~= "none" then self.ring_sig = "none"; probe("TM_HUD ring none") end
-    return
-  end
-  local S = Screen.ui_live()
-  local cx, cy = f.x + f.w / 2, f.y + f.h / 2
-  local outer, inner = f.w / 2 + r.offset + r.stroke, f.w / 2 + r.offset
-  gui.set_position(self.ring, vmath.vector3(S.left + cx * S.css, S.top - cy * S.css, 0))
-  gui.set_size(self.ring, vmath.vector3(2 * outer * S.css, 2 * outer * S.css, 0))
-  gui.set_inner_radius(self.ring, inner * S.css)
-  local c = r.color
-  gui.set_color(self.ring, vmath.vector4(tonumber(c:sub(1, 2), 16) / 255, tonumber(c:sub(3, 4), 16) / 255,
-    tonumber(c:sub(5, 6), 16) / 255, 1))
-  local sig = ("%s outer=%.1f inner=%.1f width=%d"):format(f.owner .. ":" .. f.id, outer, inner, r.stroke)
-  if sig ~= self.ring_sig then self.ring_sig = sig; probe("TM_HUD ring " .. sig) end
+  gui.set_enabled(self.ring, false)
 end
 
 function update(self, dt)
@@ -417,7 +402,9 @@ function update(self, dt)
   -- D2-4: the computer's full-window card (the minigames GUI's scrim at render order 1) draws over
   -- the chrome, dims it and takes its presses, as the web's .sketch-guess z-index 40 does over
   -- .screen-chrome's 30.
-  local under = Overlays.open.minigames == true
+  -- The toolbar's settings button can open the panel over the computer card: while it is open the
+  -- HUD rises above the card (the old corner gear was the only settings reachable there).
+  local under = Overlays.open.minigames == true and not gui.is_enabled(self.panel)
   if under ~= self.under then
     self.under = under
     if under then
@@ -489,6 +476,8 @@ function on_message(self, message_id, message, sender)
     msg.post("bootstrap:/home#home", "cover", { on = message.on, dim = dim or blur, top = top })
     if message.on then gui.set_enabled(self.panel, false) end
     probe("TM_HUD cover " .. (not message.on and "off" or dim and "dim" or blur and "blur" or top and "top" or "hidden"))
+  elseif message_id == hash("toolbar_settings") then
+    if not self.covered then toggle_panel(self) end
   elseif message_id == hash("top") then
     -- The guest home page is a full cream page under the chrome (the web keeps the gear over it,
     -- z-index 30 over 20, H2-19); the HUD rises over the sheet for as long as it is up, and takes
@@ -570,11 +559,7 @@ function focus_stops(self)
   local safe_top = (S.safe and S.safe.top) or 0
   local list = {}
   -- A cover (the closet, a sheet) is modal on the web: Tab stays inside it, off the chrome under it.
-  if gui.is_enabled(self.button) and not self.hidden and not self.covered and not self.chat_hidden and not self.under then
-    list[#list + 1] = { id = "settings-toggle", kind = "button", action = "gear",
-      x = (S.visible_w or S.css_w) - safe_right - MARGIN - size, y = safe_top + MARGIN,
-      w = size, h = size, ring = GEAR_RING }
-  end
+  -- The toolbar's settings button replaces the old focus stop.
   self.focus_actions = {}
   if gui.is_enabled(self.panel) and not self.covered and not self.under then
     local pl, pt = self.panel_left_css, self.panel_top_css
@@ -647,10 +632,7 @@ end
 -- a canvas resize has moved that basis by one frame the press can miss a node its release is measured
 -- against, which is how a gear drag could be lost instead of cancelled (D2-11).
 local function over_gear(self, action)
-  if not gui.is_enabled(self.button) then return false end
-  local gx, gy = Screen.press(action)
-  local p, size = gui.get_position(self.button), gui.get_size(self.button)
-  return math.abs(gx - p.x) <= size.x / 2 and math.abs(gy - p.y) <= size.y / 2
+  return false
 end
 
 -- Test hook: the CSS point the input pipeline mapped this press/release to (lab-chrome's governor

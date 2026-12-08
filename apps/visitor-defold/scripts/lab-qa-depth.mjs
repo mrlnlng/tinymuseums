@@ -15,6 +15,9 @@ const app = fileURLToPath(new URL('..', import.meta.url))
 const bundle = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-qa-depth')
 const only = process.argv[4]?.split(',')
+// The Defold half is self-contained; the web half needs the Next dev app on :3000 (a preview build there
+// is the game, not the web player). LAB_SKIP_WEB=1 runs the draw-order checks against Defold alone.
+const skipWeb = process.env.LAB_SKIP_WEB === '1'
 const WEB = 'http://localhost:3000'
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg', '.ttf': 'font/ttf', '.css': 'text/css' }
 const VP = {
@@ -171,11 +174,15 @@ async function webPond(P) {
 
 // A private personal room exists only in the fixture: the live web page has no public r-cozy to read.
 // Defold still proves its own order; the web rule is the hall's character layer (same MuseumStage).
+// The extra deepest-floor chair is the fixture's stand-in for the owner's front-row furniture: it is
+// drawn at z ~3.09, so before the visitor layer rose to 3.20 it covered the visitor's legs.
+const FRONT = { id: 'lab-front-chair', kind: 'prop', ref: 'chair', zone: 'floor', x: 5.9, d: 1.05, size: 1 }
+const ROOM_PLACEMENTS = [...ROOM.placements, FRONT]
 const roomRoutes = (page) => page.route('**/api/**', async (route) => {
   const u = new URL(route.request().url()), p = u.pathname
   const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-  if (p === '/api/bootstrap') return json(200, { v: 1, doors: [], room: { ...ROOM, placements: ROOM.placements, open: true, canEdit: false } })
-  if (p === `/api/rooms/${ROOM.slug}`) return json(200, { slug: ROOM.slug, theme: 'cozy', kind: 'personal', published: ROOM.placements, canEdit: false, open: true })
+  if (p === '/api/bootstrap') return json(200, { v: 1, doors: [], room: { ...ROOM, placements: ROOM_PLACEMENTS, open: true, canEdit: false } })
+  if (p === `/api/rooms/${ROOM.slug}`) return json(200, { slug: ROOM.slug, theme: 'cozy', kind: 'personal', published: ROOM_PLACEMENTS, canEdit: false, open: true })
   if (p === '/api/me') return json(200, { member: null })
   if (p === '/api/wallet') return json(401, { error: 'signed_out' })
   if (p === '/api/events' || p === '/api/visit') return route.fulfill({ status: 204, body: '' })
@@ -186,17 +193,19 @@ const roomRoutes = (page) => page.route('**/api/**', async (route) => {
 const browser = await launch()
 for (const vp of Object.keys(VP).filter(v => !only || only.includes(v))) {
   // Web: hall + pond. The room is private, so its rule is read from the same character host.
-  const W = await open(browser, 'web', vp, '/museum')
-  await W.page.waitForFunction(() => /THE ENTRANCE|VISITOR CENTER/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {})
-  await W.page.waitForTimeout(4000)
-  const wb = await webHallGuide(W)
-  if (wb) check(wb.z.character === '2' && wb.z.npc === '-1', `${vp} web hall: character z=${wb.z.character} over canvas z=${wb.z.canvas}, overlay z=${wb.z.overlay}, NPC z=${wb.z.npc}`)
-  await W.ctx.close()
+  if (!skipWeb) {
+    const W = await open(browser, 'web', vp, '/museum')
+    await W.page.waitForFunction(() => /THE ENTRANCE|VISITOR CENTER/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {})
+    await W.page.waitForTimeout(4000)
+    const wb = await webHallGuide(W)
+    if (wb) check(wb.z.character === '2' && wb.z.npc === '-1', `${vp} web hall: character z=${wb.z.character} over canvas z=${wb.z.canvas}, overlay z=${wb.z.overlay}, NPC z=${wb.z.npc}`)
+    await W.ctx.close()
 
-  const WP = await open(browser, 'web', vp, '/museum/pond')
-  await WP.page.waitForFunction(() => /THE POND|POND|Noticeboard|Bait shop/i.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {})
-  await webPond(WP)
-  await WP.ctx.close()
+    const WP = await open(browser, 'web', vp, '/museum/pond')
+    await WP.page.waitForFunction(() => /THE POND|POND|Noticeboard|Bait shop/i.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {})
+    await webPond(WP)
+    await WP.ctx.close()
+  }
 
   // Defold: hall.
   const D = await open(browser, 'defold', vp, '')
@@ -211,14 +220,43 @@ for (const vp of Object.keys(VP).filter(v => !only || only.includes(v))) {
   const world = await D.world()
   const depth = nums(at(/^TM_WORLD depth /, world) ?? '')
   const sceneMax = nums(at(/^TM_WORLD scene_max /, world) ?? '')
+  const labelZ = nums(at(/^TM_WORLD label_z /, world) ?? '')
   const [playerZ, guideZ, npcZ, ambienceZ] = depth
   await D.shot('hall-guide')
-  check(!!char && !!guide && playerZ > guideZ, `${vp} defold hall: visitor z=${playerZ} over the guide z=${guideZ} at the overlap (character ${char ? char.x : 'none'}, guide ${guide ? guide.x : 'none'}; pages ${D.lines.filter(l => /^TM_PAGE/.test(l)).slice(-1)})`)
+  // A hall page need not keep a guided door; when it has one, the visitor must cover it (z below 0.70).
+  check(!guide || (!!char && playerZ > guideZ), `${vp} defold hall: ${guide ? `visitor z=${playerZ} over the guide z=${guideZ} at the overlap` : 'no guided door on this page (the guide layer is checked by layers/signs tests)'} (character ${char ? char.x : 'none'}; pages ${D.lines.filter(l => /^TM_PAGE/.test(l)).slice(-1)})`)
   check(playerZ > sceneMax[0], `${vp} defold hall: visitor z=${playerZ} over every scene item (max z=${sceneMax[0]}, ${at(/^TM_WORLD scene_max /, world)?.split(' ').pop()})`)
   check(playerZ > npcZ, `${vp} defold hall: visitor z=${playerZ} over the NPC layer z=${npcZ}`)
+  check(playerZ - 0.02 > labelZ[0], `${vp} defold hall: visitor z=${playerZ} (shadow ${(playerZ - 0.02).toFixed(2)}) over the sign overlay z=${labelZ[0]}`)
+  // Stand on the signpost/"To Exhibition" arrow, the overlay that used to cover the visitor's legs.
+  await D.hook('goto:6.1', 2200)
+  await D.shot('hall-signpost')
   await D.hook('goto:57', 2500)
   await D.shot('hall-props')
   await D.ctx.close()
+
+  // Defold: atelier. The entrance's scenery tops out at 0.5, below the visitor's 0.70; the close-up
+  // stage (z 2) is the full-screen overlay the owner keeps above the visitor.
+  const DA = await open(browser, 'defold', vp, '')
+  await waitFor(DA, /^TM_BOOT/, 0, 30000)
+  await waitFor(DA, /^TM_INTRO done/, 0, 20000)
+  await waitFor(DA, /^TM_PAGE 0 /, 0, 20000)
+  await DA.page.waitForTimeout(3000)
+  await DA.page.evaluate(() => { window.__tmRoom = 'atelier' })
+  await waitFor(DA, /^TM_ROOM enter atelier/, 0, 15000)
+  const ad = await waitFor(DA, /^TM_ATELIER depth /, 0, 20000)
+  await DA.page.waitForTimeout(2500)
+  await DA.shot('atelier')
+  await DA.page.focus('canvas')
+  await DA.page.keyboard.down('ArrowRight'); await DA.page.waitForTimeout(900); await DA.page.keyboard.up('ArrowRight')
+  await DA.page.waitForTimeout(700)
+  await DA.shot('atelier-prop')
+  if (ad) {
+    const [ap, ascene, anpc] = nums(ad)
+    check(ap > ascene, `${vp} defold atelier: visitor z=${ap} over every entrance thing (max z=${ascene})`)
+    check(ap > anpc, `${vp} defold atelier: visitor z=${ap} over the NPC layer z=${anpc}`)
+  } else check(false, `${vp} defold atelier: depth probe answered`)
+  await DA.ctx.close()
 
   // Defold: pond (the room's own markers and landed props). ?room= is a member-room slug on the web
   // and in Route.parse, so the test hook asks the room controller for the pond, as pond-lab does.
@@ -232,14 +270,23 @@ for (const vp of Object.keys(VP).filter(v => !only || only.includes(v))) {
     await DP.page.evaluate(() => { window.__tmRoom = 'pond' })
     await waitFor(DP, /^TM_ROOM enter pond/, 0, 15000)
   }
-  await waitFor(DP, /^TM_POND ready/, 0, 45000)
-  const pd = at(/^TM_POND depth /, DP.lines)
+  if (!await waitFor(DP, /^TM_POND ready/, 0, 45000)) {
+    // A slow bootstrap can leave the room waiting on its doors; asking again mounts it cleanly.
+    await DP.page.evaluate(() => { window.__tmRoom = 'pond' })
+    await waitFor(DP, /^TM_POND ready/, 0, 30000)
+  }
+  const pd = await waitFor(DP, /^TM_POND z /, 0, 10000) || at(/^TM_POND depth /, DP.lines)
   await DP.page.waitForTimeout(3500)
   await DP.shot('pond')
   if (pd) {
-    const [pp, pa, pl] = nums(pd)
+    const [pp, pa, pl, pr] = nums(pd)
     check(pp > pa && pp > pl, `${vp} defold pond: visitor z=${pp} over the step mark/bobber z=${pa} and landmarks z=${pl}`)
+    check(pp > pr, `${vp} defold pond: visitor z=${pp} over the ripple rings z=${pr} (the water scenery that used to cover it)`)
   } else check(false, `${vp} defold pond: depth probe answered (${DP.lines.filter(l => /TM_POND|TM_ROOM enter/.test(l)).slice(-3).join(' | ')})`)
+  // Stand in the ripples by the first fishing spot: rings are scenery and must not cover the visitor.
+  await DP.page.evaluate(() => { window.__tmPond = 'place 4.3,0.1' })
+  await DP.page.waitForTimeout(1200)
+  await DP.shot('pond-ripple')
   await DP.ctx.close()
 
   // Defold: a personal room, with the same fixture the room lab serves.
@@ -256,9 +303,14 @@ for (const vp of Object.keys(VP).filter(v => !only || only.includes(v))) {
   await DR.page.waitForTimeout(3500)
   await DR.shot('room')
   if (rd) {
-    const [rp, shade, motes, npc] = nums(rd)
-    check(shade < motes && motes < npc && npc < rp, `${vp} defold room: shade ${shade} < motes ${motes} < NPC ${npc} < visitor ${rp}`)
+    const [rp, shade, motes, npc, rscene, rx] = nums(rd)
+    check(shade < motes && motes < npc && npc < rp, `${vp} defold room: shade ${shade} < motes ${motes} < NPC ${npc} < visitor ${rp} (visitor x=${rx})`)
+    check(rp > rscene, `${vp} defold room: visitor z=${rp} over the deepest front-row thing z=${rscene}`)
+    check(rp - 0.02 > rscene, `${vp} defold room: the visitor's floor shadow z=${(rp - 0.02).toFixed(3)} clears it too`)
   } else check(false, `${vp} defold room: depth probe answered`)
+  // The fixture puts the deepest chair where the visitor arrives (x 1.8): before the fix its z ~3.09
+  // painted over the visitor at the door.
+  await DR.shot('room-front-chair')
   await DR.ctx.close()
 }
 await browser.close()

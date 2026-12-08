@@ -1,17 +1,24 @@
 -- The NPC talk box (out/npc-talk/mock.png): a cream, gold-rimmed panel across the bottom of the room,
 -- with an ID card on the left (staff badge or visitor pass), a thin divider, and the face's name,
--- subtitle, one line at a time and page dots on the right. main/npcs/npcs.script holds the talked-to
--- face still; this card only shows data from lua/npc_talk.lua. The box is above the HUD and under the
--- settings menu (gui render order 3; the HUD's settings/help sheets rise to 6).
+-- subtitle and line. Staff with a storyline (docs/staff-storyline.md) drive the box from
+-- lua/staff_dialogue.lua: their node's text plus its choices as tappable pills inside the box. Every
+-- other face keeps the three rotating lines of lua/npc_talk.lua.
+-- main/npcs/npcs.script holds the talked-to face still; this card only shows data. The box is above
+-- the HUD and under the settings menu (gui render order 3; the HUD's settings/help sheets rise to 6).
 local Talk = require "lua.npc_talk"
+local Staff = require "lua.staff_dialogue"
+local Letters = require "lua.letters"
+local QuestRoute = require "lua.quest_route"
 local Cast = require "lua.npc_cast"
 local Cursor = require "lua.cursor"
 local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 local NpcPortrait = require "lua.npc_portrait"
+local PondNet = require "main.pond.pondnet"
 
 local AUDIO = "bootstrap:/audio#audio"
+local ECONOMY = "bootstrap:/economy#economy"
 local FONT_PX = 32
 local RASPBERRY, TEAL = 0x7a1c3c, 0x2e6e78
 local INK, TAN, TAN_SOFT = 0x6d402e, 0x8b6351, 0xd9bc96
@@ -22,6 +29,9 @@ local GOLD = 0xd6a448
 -- is 34 px, so the 22 px corners keep their shape at any width.
 local PANEL_MARGIN, PANEL_SLICE = 12, 34
 local CARD_SLICE, HEAD_SLICE, PILL_SLICE, FRAME_SLICE = 11, 8, 9, 6
+
+-- The cast ids whose story the tree tells: Bram is Gus, Bun Ned, Button Juno, Moss Wade.
+local STAFF = { percy = "percy", bram = "gus", bun = "ned", button = "juno", moss = "wade" }
 
 local function probe(line)
   if not Session.hooks then return end
@@ -74,17 +84,24 @@ local function label(n, s, px, S, max_w)
   if max_w then gui.set_size(n, vmath.vector3(max_w * FONT_PX / math.max(px, 1), 0, 0)) end
 end
 
+local function measure(font, px, s)
+  local m = resource.get_text_metrics(gui.get_font_resource(font), s)
+  return m.width * px / FONT_PX
+end
+
+-- How many lines a wrapped body string takes at `px` in a `w` CSS-px box.
+local function text_lines(s, px, w)
+  local res = gui.get_font_resource("body")
+  local one = resource.get_text_metrics(res, "Ag")
+  local m = resource.get_text_metrics(res, s, { width = w * FONT_PX / math.max(px, 1), line_break = true, leading = 1 })
+  return math.max(1, math.floor(m.height / math.max(1, one.height) + 0.5))
+end
+
 -- The panel, card and right column, in the web's CSS pixels, y down. Phones lose the wide margins and
 -- the card shrinks, but the type stays readable and the box never leaves the window.
-local function layout(S)
-  -- The card is an overlay on the real window: lay it out in real CSS px, not the 600-tall
-  -- sideways-phone scene, so its 15.5 px line and whole-card tap stay readable on a 309/283 px screen.
-  local phone = S.phone or S.mode == "phone_landscape"
+local function base_layout(S, phone, h)
   local W, H = S.visible_w or S.css_w, S.visible_h or S.css_h
   local w = math.min(980, W - (phone and 24 or 48))
-  -- The web's 220 px phone box is a quarter of an 844 px tall phone, but 78 % of a 283 px sideways
-  -- one; a short screen gets a shorter card (its content still fits), not a wall of empty cream.
-  local h = phone and math.min(220, math.max(150, math.floor(H * 0.58))) or 245
   local bottom = phone and 16 or 18
   local x = (W - w) / 2
   local y = H - bottom - h
@@ -116,6 +133,61 @@ local function layout(S)
     dots = { x = tx, y = dots_y, size = dot, gap = phone and 13 or 18 },
     tap = { x = x + w - (phone and 14 or 24), y = dots_y - (phone and 3 or 5), px = phone and 12 or 20 },
   }
+end
+
+local function choice_rows(choices, max_w, px, pill_h, gap, pad)
+  local rows, row, row_w = {}, {}, 0
+  for _, c in ipairs(choices) do
+    local w = math.min(max_w, math.max(72, measure("ui", px, c.label) + 2 * pad))
+    if #row > 0 and row_w + gap + w > max_w then
+      rows[#rows + 1] = row
+      row, row_w = {}, 0
+    end
+    if #row > 0 then row_w = row_w + gap end
+    row[#row + 1] = { label = c.label, w = w }
+    row_w = row_w + w
+  end
+  if #row > 0 then rows[#rows + 1] = row end
+  return rows
+end
+
+-- The dialogue variant grows the box upward until the wrapped line and its pills fit. Nodes without
+-- choices keep today's 245 px card and its dots.
+local function layout(S, node)
+  local phone = S.phone or S.mode == "phone_landscape"
+  local H = S.visible_h or S.css_h
+  local base_h = phone and math.min(220, math.max(150, math.floor(H * 0.58))) or 245
+  local L = base_layout(S, phone, base_h)
+  if not (node and #node.choices > 0) then return L end
+
+  local px = phone and 12.5 or 16
+  local pill_h = phone and 30 or 38
+  local gap = phone and 6 or 8
+  local pad = phone and 12 or 18
+  local line_h = text_lines(node.text, L.line.px, L.line.w) * L.line.px * 1.38
+  local rows = choice_rows(node.choices, L.line.w, px, pill_h, gap, pad)
+  local choices_h = #rows * pill_h + math.max(0, #rows - 1) * gap
+  -- The line's offset from the box's top is independent of the box's height, so the grown box is
+  -- exactly as tall as the card's top, the wrapped line, the pill rows and a small bottom pad.
+  local needed = (L.line.y - L.box.y) + line_h + 12 + choices_h + (phone and 12 or 16)
+  local max_h = math.max(base_h, math.min(420, H - (phone and 100 or 120)))
+  if needed > L.box.h then
+    L = base_layout(S, phone, math.min(max_h, needed))
+    line_h = text_lines(node.text, L.line.px, L.line.w) * L.line.px * 1.38
+    rows = choice_rows(node.choices, L.line.w, px, pill_h, gap, pad)
+  end
+  L.choices, L.choice_px = {}, px
+  local cy = L.line.y + line_h + (phone and 8 or 12)
+  for _, row in ipairs(rows) do
+    local cx = L.line.x
+    for _, c in ipairs(row) do
+      L.choices[#L.choices + 1] = { label = c.label, x = cx, y = cy, w = c.w, h = pill_h }
+      cx = cx + c.w + gap
+    end
+    cy = cy + pill_h + gap
+  end
+  L.line_h = line_h
+  return L
 end
 
 -- The card's inner column: clip, header, portrait, name, role/admit, perforation and stub.
@@ -151,8 +223,7 @@ end
 -- The portrait: a face baked into main/npcs/faces.atlas (lua/npc_portrait.lua, tools/export-npcs.mjs)
 -- from cel 0 of the idle sheet: a 176 px visitor circle around the figure's painted centre, or the
 -- staff card's 144x120 crop from y = 4. The sheet is part of the base archive, so opening a talk is a
--- texture swap; the old path fetched pieces/npc-<id>-<sheet>.png, scanned its alpha, cropped and masked
--- it in Lua, and uploaded a runtime texture. A missing image leaves the pink placeholder showing.
+-- texture swap. A missing image leaves the pink placeholder showing.
 local function apply_face(self, npc, kind)
   local image = NpcPortrait.talk_image(npc, kind)
   if not image then return false end
@@ -166,10 +237,257 @@ end
 
 local function set_text(n, s, px, S, max_w) label(n, s or "", px, S, max_w) end
 
+local function speaker_name(npc)
+  local ok, member = pcall(Cast.member, npc)
+  return ok and member.name or npc
+end
+
+local function current_letter()
+  return Session.letters and Letters.current_letter(Session.letters) or nil
+end
+
+local function letter_ctx(letter)
+  return {
+    letter_id = letter and letter.id or nil,
+    quest_label = letter and (Letters.QUEST_LABEL[letter.condition.kind] or letter.title) or nil,
+  }
+end
+
+-- Wade's trade context: the server's bucket counts, never a guess. Old tire is his secret branch.
+local WADE_JUNK = { { id = "boot", label = "a boot" }, { id = "tin-can", label = "a tin can" } }
+local function wade_ctx()
+  local st = PondNet.state
+  local counts = type(st) == "table" and (type(st.junk) == "table" and st.junk or type(st.bucket) == "table" and st.bucket) or {}
+  local junk = {}
+  for _, row in ipairs(WADE_JUNK) do
+    local n = tonumber(counts[row.id]) or 0
+    if n > 0 then junk[#junk + 1] = { id = row.id, label = row.label, count = n } end
+  end
+  return { junk = junk, has_tire = (tonumber(counts["old-tire"]) or 0) > 0 }
+end
+
+local function context_for(npc, ctx)
+  local out = {}
+  for k, v in pairs(ctx or {}) do out[k] = v end
+  if npc == "moss" then
+    for k, v in pairs(wade_ctx()) do out[k] = v end
+  end
+  return out
+end
+
+-- The dialogue node a face opens with, or nil for the three rotating idle lines. Percy only has a
+-- delivery while a letter is waiting; without one he keeps his idle lines.
+local function dialogue_for(npc)
+  local d_id = STAFF[npc]
+  if not d_id then return nil end
+  local progress = Session.letters
+  if npc == "percy" then
+    local waiting = progress and Letters.unopened_letters(progress) or {}
+    local letter = waiting[1]
+    if not letter then return nil end
+    local ctx = letter_ctx(letter)
+    return Staff.start(d_id, ctx), ctx
+  end
+  local ctx = context_for(npc, letter_ctx(progress and Letters.current_letter(progress) or nil))
+  return Staff.start(d_id, ctx), ctx
+end
+
+local function stop_ring()
+  Cursor.stops("npctalk", 3, nil)
+end
+
+local function close(self, sound)
+  if not self.talk then return end
+  if sound then msg.post(AUDIO, "play", { name = "close" }) end
+  self.talk = nil
+  self.route_pending = nil
+  self.pending_fishing = nil
+  self.trading = false
+  gui.set_enabled(self.root, false)
+  Overlays.set("npctalk", false)
+  Cursor.release("talk-box")
+  stop_ring()
+  msg.post(".", "release_input_focus")
+  msg.post("npcs#npcs", "talk", { npc = nil })
+  probe("TM_TALK closed")
+end
+
+local open_card
+
+-- A clicked pill. The node's actions are the owning room's messages: open_letter hands the letter view
+-- to the personal room's controls, open_shop asks the room for its Decorate drawer, route_quest walks
+-- the visitor to the letter's room, and close (or a plain transition) ends the talk.
+local function choose(self, index)
+  local talk = self.talk
+  if not (talk and talk.dialogue) then return end
+  local choice = talk.dialogue.choices[index]
+  if not choice then return end
+  local next_node = Staff.choose(talk.dialogue, index, talk.ctx or {})
+  local action = choice.action
+  probe(("TM_TALK choose %d %s %s"):format(index, tostring(choice.label), tostring(action)))
+  if action == "open_letter" then
+    local ctx = talk.ctx or {}
+    self.pending_after, self.pending_npc, self.pending_ctx = next_node, talk.npc, ctx
+    close(self, true)
+    if ctx.letter_id ~= nil then
+      msg.post("controls#decor", "letter", { id = ctx.letter_id })
+    else
+      probe("TM_TALK open_letter no letter")
+    end
+  elseif action == "open_shop" then
+    self.pending_shop = talk.npc
+    close(self, true)
+    msg.post("room#room", "shop", { npc = talk.npc })
+  elseif action == "route_quest" then
+    local letter = talk.ctx and talk.ctx.letter_id and Letters.letter_by_id(talk.ctx.letter_id) or current_letter()
+    local room, quest = QuestRoute.route(letter)
+    if room == nil then
+      -- No clean way: the quest label becomes this speaker's line, as the spec asks.
+      if next_node then
+        open_card(self, talk.npc, next_node, talk.ctx)
+      else
+        open_card(self, talk.npc, { speaker = speaker_name(talk.npc), text = quest or "I'm not sure where to send you just now.", choices = {} }, talk.ctx)
+      end
+      probe("TM_TALK route none " .. tostring(quest))
+    elseif next_node then
+      -- Gus's "Right this way! ..." is read first; the next tap walks the visitor there.
+      open_card(self, talk.npc, next_node, talk.ctx)
+      self.route_pending = room
+    else
+      close(self, true)
+      probe("TM_TALK route " .. tostring(room))
+      if room ~= Session.room then Session.enter(room) end
+    end
+  elseif action == "close" then
+    close(self, true)
+  elseif action == "open_fishing" then
+    self.pending_fishing = true
+    if next_node then open_card(self, talk.npc, next_node, talk.ctx) else finish_dialogue(self) end
+  elseif action == "open_trade" then
+    local ctx = context_for(talk.npc, talk.ctx)
+    local start = Staff.start("wade", ctx)
+    local trade = Staff.choose(start, 2, ctx) or Staff.wade_empty()
+    local st = PondNet.state
+    local bucket = type(st) == "table" and (type(st.bucket) == "table" and st.bucket or type(st.junk) == "table" and st.junk) or {}
+    -- The old tire is not in the panel; Wade's secret pill stays in the trade dialogue.
+    local any = false
+    for _, id in ipairs({ "star-snapper", "crab", "puffer", "blobfish", "boot", "tin-can" }) do
+      if (tonumber(bucket[id]) or 0) > 0 then any = true end
+    end
+    if not PondNet.member or not any then
+      open_card(self, talk.npc, trade, ctx)
+    else
+      self.pending_trade = { npc = talk.npc, ctx = ctx }
+      close(self, true)
+      probe("TM_TALK trade panel")
+      msg.post("gui#panels", "open", { kind = "trade" })
+    end
+  elseif action and (action:match("^trade_junk:") or action == "trade_tire") then
+    local id = action == "trade_tire" and "old-tire" or action:match("^trade_junk:(.+)$")
+    if self.trading then return end
+    self.trading = true
+    local npc, ctx, gen = talk.npc, context_for(talk.npc, talk.ctx), Session.gen
+    probe("TM_TALK trade " .. tostring(id))
+    PondNet.trade(id, 1, function(r, body)
+      self.inbox[#self.inbox + 1] = function()
+        if gen ~= Session.gen then return end
+        self.trading = false
+        if not self.talk then return end
+        if r.outcome == "ok" and type(body) == "table" then
+          if type(body.balance) == "number" then msg.post(ECONOMY, "set_balance", { balance = body.balance }) end
+          if body.item then msg.post(ECONOMY, "refresh") end
+          local now_ctx = context_for(npc, ctx)
+          local node = body.item == "prop:tire-swing" and Staff.wade_tire() or Staff.wade_traded()
+          open_card(self, npc, node, now_ctx)
+          probe("TM_TALK traded " .. tostring(id) .. " " .. tostring(body.balance))
+        else
+          open_card(self, npc, Staff.wade_empty(), context_for(npc, ctx))
+          probe("TM_TALK trade_failed " .. tostring(id))
+        end
+      end
+    end)
+  else
+    -- A later task owns these (Wade's pond trade/fishing): say what was asked and move on.
+    if action then probe("TM_TALK action " .. action) end
+    if next_node then open_card(self, talk.npc, next_node, talk.ctx) else close(self, true) end
+  end
+end
+
+local function activate_focus(self, id)
+  local index = tonumber(tostring(id):match("^choice:(%d+)$") or "")
+  if index then choose(self, index) end
+end
+
+-- A no-choice node closes on tap. Gus's "Right this way!" is the one that routes as it closes.
+local function finish_dialogue(self)
+  if self.pending_fishing then
+    self.pending_fishing = nil
+    close(self, true)
+    probe("TM_TALK fishing")
+    msg.post("pond#pond", "start_fishing")
+    return
+  end
+  local room = self.route_pending
+  if room then
+    self.route_pending = nil
+    close(self, true)
+    probe("TM_TALK route " .. tostring(room))
+    if room ~= Session.room then Session.enter(room) end
+  else
+    close(self, true)
+  end
+end
+
+local function show_dialogue(self)
+  local talk, node, L, S = self.talk, self.talk.dialogue, self.layout, self.screen
+  set_text(self.line, node.text, L.line.px, S, L.line.w)
+  local m = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")
+  gui.set_leading(self.line, 1.38 * FONT_PX / (m.max_ascent + m.max_descent))
+  put_text(self.line, L.line.x, L.line.y, L.line.px, S)
+  for _, d in ipairs(self.dots) do gui.set_enabled(d, false) end
+  local has_choices = #node.choices > 0
+  gui.set_enabled(self.tap, not has_choices)
+  gui.set_enabled(self.triangle, not has_choices)
+  local stops = {}
+  if Session.hooks then probe(("TM_TALK node %s %d %s"):format(talk.npc, #node.choices, node.speaker)) end
+  for i, b in ipairs(self.choices) do
+    local spec = L.choices and L.choices[i]
+    gui.set_enabled(b.node, spec ~= nil)
+    gui.set_enabled(b.label, spec ~= nil)
+    if spec then
+      put(b.node, spec.x, spec.y, spec.w, spec.h, true, S)
+      gui.set_color(b.node, rgb(PINK))
+      set_text(b.label, spec.label, L.choice_px, S)
+      gui.set_color(b.label, rgb(CREAM))
+      gui.set_pivot(b.label, gui.PIVOT_CENTER)
+      gui.set_position(b.label, vmath.vector3(S.left + (spec.x + spec.w / 2) * S.css, S.top - (spec.y + spec.h / 2) * S.css, 0))
+      stops[#stops + 1] = { id = "choice:" .. i, kind = "button", x = spec.x, y = spec.y, w = spec.w, h = spec.h,
+        ring = { width = 2, offset = 2, color = "c22252" } }
+      if Session.hooks then
+        probe(("TM_TALK choice %d %.1f %.1f %.1f %.1f %s"):format(i, spec.x, spec.y, spec.w, spec.h, spec.label))
+      end
+    end
+  end
+  Cursor.stops("npctalk", 3, stops)
+  if Session.hooks then
+    local c = L.box
+    probe(("TM_TALK box %.1f %.1f %.1f %.1f dialogue %s choices %d"):format(c.x, c.y, c.w, c.h, node.speaker, #node.choices))
+  end
+  -- npc_talk's live region: the line, then the answers a reader can choose.
+  local spoken = node.text
+  if has_choices then
+    local labels = {}
+    for i, c in ipairs(node.choices) do labels[i] = c.label end
+    spoken = spoken .. " " .. table.concat(labels, ", ")
+  end
+  msg.post(AUDIO, "announce", { text = spoken })
+end
+
 local function show_line(self)
   local talk = self.talk
   local L = self.layout
   local S = self.screen
+  if talk.dialogue then return show_dialogue(self) end
   set_text(self.line, talk.lines[talk.at], L.line.px, S, L.line.w)
   local m = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")
   gui.set_leading(self.line, 1.38 * FONT_PX / (m.max_ascent + m.max_descent))
@@ -179,39 +497,35 @@ local function show_line(self)
     gui.set_enabled(d, i <= #talk.lines)
     gui.set_color(d, rgb(on and PINK or TAN_SOFT))
   end
+  gui.set_enabled(self.tap, true)
+  gui.set_enabled(self.triangle, true)
+  for _, b in ipairs(self.choices) do gui.set_enabled(b.node, false); gui.set_enabled(b.label, false) end
+  Cursor.stops("npctalk", 3, nil)
   if Session.hooks then
     local c = L.box
     probe(("TM_TALK box %.1f %.1f %.1f %.1f line %d/%d %s"):format(c.x, c.y, c.w, c.h, talk.at, #talk.lines, talk.lines[talk.at]))
   end
 end
 
-local function close(self, sound)
-  if not self.talk then return end
-  if sound then msg.post(AUDIO, "play", { name = "close" }) end
-  self.talk = nil
-  gui.set_enabled(self.root, false)
-  Overlays.set("npctalk", false)
-  Cursor.release("talk-box")
-  msg.post(".", "release_input_focus")
-  msg.post("npcs#npcs", "talk", { npc = nil })
-  probe("TM_TALK closed")
-end
-
 local function next_line(self)
   local talk = self.talk
+  if talk.dialogue then
+    if #talk.dialogue.choices == 0 then finish_dialogue(self) end
+    return
+  end
   if talk.at >= #talk.lines then return close(self, true) end
   talk.at = talk.at + 1
   msg.post(AUDIO, "play", { name = "blip" })
   show_line(self)
 end
 
-local function open(self, npc)
+open_card = function(self, npc, node, ctx)
   if not Talk.TALK[npc] then return end
   self.screen = Screen.ui_live()
   local kind, reason = Talk.card(npc)
-  local lines = Talk.pick(npc)
-  self.talk = { npc = npc, kind = kind, reason = reason, lines = lines, at = 1 }
-  self.layout = layout(self.screen)
+  local lines = node == nil and Talk.pick(npc) or nil
+  self.talk = { npc = npc, kind = kind, reason = reason, lines = lines, at = 1, dialogue = node, ctx = ctx or {} }
+  self.layout = layout(self.screen, node)
   local L = self.layout
   local C = card_layout(self.screen, L, kind)
   self.card_layout = C
@@ -307,7 +621,7 @@ local function open(self, npc)
   end
   gui.set_color(self.card_name, rgb(kind == "staff" and RASPBERRY or TEAL))
 
-  -- The right column: name, subtitle, rule, line, dots and tap.
+  -- The right column: name, subtitle, rule, line, dots and tap (or the dialogue's pills).
   local sub = kind == "staff" and ("%s · Tiny Museum staff"):format(member.role) or ("Visitor · %s"):format(self.talk.reason)
   set_text(self.name, member.name:upper(), L.name.px, S)
   put_text(self.name, L.name.x, L.name.y, L.name.px, S)
@@ -337,6 +651,37 @@ local function open(self, npc)
     local b, c = L.box, L.card
     probe(("TM_TALK open %s %s %.1f %.1f %.1f %.1f card %.1f %.1f %.1f %.1f"):format(npc, kind, b.x, b.y, b.w, b.h, c.x, c.y, c.w, c.h))
     probe(("TM_TALK subtitle %s"):format(sub))
+  end
+end
+
+local function open(self, npc)
+  local node, ctx = dialogue_for(npc)
+  open_card(self, npc, node, ctx)
+end
+
+-- The keyboard focus ring (lua/cursor.lua): drawn here because the talk box is render order 3, above
+-- the bootstrap GUI's ring. Four flat boxes, as home.gui_script draws them.
+local function hex(c) return vmath.vector4(tonumber(c:sub(1, 2), 16) / 255, tonumber(c:sub(3, 4), 16) / 255, tonumber(c:sub(5, 6), 16) / 255, 1) end
+local function draw_ring(self)
+  local r = Cursor.ring()
+  if not self.focus_ring then
+    if not r then return end
+    self.focus_ring = {}
+    for i = 1, 4 do
+      local n = gui.new_box_node(vmath.vector3(), vmath.vector3())
+      gui.set_pivot(n, gui.PIVOT_NW)
+      self.focus_ring[i] = n
+    end
+  end
+  for _, n in ipairs(self.focus_ring) do gui.set_enabled(n, r ~= nil) end
+  if not r then return end
+  local S, c = Screen.ui_live(), hex(r.color)
+  local x, y, w, h, t = S.left + r.x * S.css, S.top - r.y * S.css, r.w * S.css, r.h * S.css, r.width * S.css
+  local sides = { { x, y, w, t }, { x, y - h + t, w, t }, { x, y, t, h }, { x + w - t, y, t, h } }
+  for i, b in ipairs(sides) do
+    gui.set_position(self.focus_ring[i], vmath.vector3(b[1], b[2], 0))
+    gui.set_size(self.focus_ring[i], vmath.vector3(b[3], b[4], 0))
+    gui.set_color(self.focus_ring[i], c)
   end
 end
 
@@ -371,6 +716,16 @@ local function make(self)
   self.dashes = {}
   for i = 1, 10 do self.dashes[i] = box(self.root) end
   self.notches = { box(self.root, "dot"), box(self.root, "dot") }
+  -- Up to eight pills cover Gus's three answers and Wade's junk trades with room to spare.
+  self.choices = {}
+  for i = 1, 8 do
+    local n = box(self.root, "pill", PILL_SLICE)
+    gui.set_color(n, rgb(PINK))
+    gui.set_enabled(n, false)
+    local l = text(self.root, "ui", CREAM, 16, gui.PIVOT_CENTER)
+    gui.set_enabled(l, false)
+    self.choices[i] = { node = n, label = l }
+  end
   -- Creation order is draw order: the notches must sit over the ticket's edges and its dashed rule.
   for _, n in ipairs(self.notches) do gui.set_parent(n, self.root) end
 end
@@ -380,37 +735,98 @@ function init(self)
   make(self)
   gui.set_render_order(3) -- above the HUD (2), below the settings and help sheets (6)
   self.hook_at = 0
+  self.inbox = {}
 end
 
 function final(self)
   Overlays.set("npctalk", false)
+  stop_ring()
 end
 
 function update(self, dt)
+  local inbox = self.inbox
+  self.inbox = {}
+  for _, fn in ipairs(inbox) do fn() end
   -- Test builds: ?talk=<id> opens one face's box, for scripts/lab-npc-talk-style labs.
-  if self.hooks_done or not Session.hooks or not html5 then return end
-  self.hook_at = self.hook_at + dt
-  if self.hook_at < 0.4 then return end
-  self.hooks_done = true
-  local id = html5.run("new URLSearchParams(location.search).get('talk')||''")
-  if id ~= "" and Talk.TALK[id] then open(self, id) end
+  if not self.hooks_done and Session.hooks and html5 then
+    self.hook_at = self.hook_at + dt
+    if self.hook_at >= 0.4 then
+      self.hooks_done = true
+      local id = html5.run("new URLSearchParams(location.search).get('talk')||''")
+      if id ~= "" and Talk.TALK[id] then open(self, id) end
+    end
+  end
+  local entered = Cursor.poll("npctalk")
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == "npctalk" then activate_focus(self, f.id) end
+  end
+  -- Test builds: where Tab has put the keyboard focus, for scripts/lab-staff.mjs.
+  local f = Cursor.focused()
+  local id = f and f.owner == "npctalk" and f.id or nil
+  if id ~= self.focus_id then
+    self.focus_id = id
+    if Session.hooks and id then probe("TM_TALK focus " .. id) end
+  end
+  draw_ring(self)
 end
 
 function on_message(self, message_id, message)
   if message_id == hash("open") then open(self, message.npc)
-  elseif message_id == hash("close") then close(self, false) end
+  elseif message_id == hash("close") then close(self, false)
+  elseif message_id == hash("letter_closed") then
+    -- The envelope has been read and its sheet closed: Percy says his after-reading line.
+    if self.pending_after then
+      local node, npc, ctx = self.pending_after, self.pending_npc, self.pending_ctx
+      self.pending_after, self.pending_npc, self.pending_ctx = nil, nil, nil
+      open_card(self, npc, node, ctx)
+    end
+  elseif message_id == hash("trade_closed") then
+    local pending = self.pending_trade
+    if pending then
+      self.pending_trade = nil
+      local ctx = context_for(pending.npc, pending.ctx)
+      local start = Staff.start("wade", ctx)
+      -- The panel already showed his line; back in the talk box, keep the tire secret reachable.
+      local node = Staff.choose(start, 2, ctx) or Staff.wade_empty()
+      probe("TM_TALK trade_closed " .. tostring(message.traded) .. " " .. tostring(message.tire))
+      open_card(self, pending.npc, node, ctx)
+    end
+  elseif message_id == hash("shop_done") then
+    -- The Decorate drawer closed after Gus's [Build furniture]: the build line or the hold line.
+    local npc = self.pending_shop
+    if npc then
+      self.pending_shop = nil
+      local node = message.purchased and Staff.gus_built(message.purchased) or Staff.gus_held()
+      probe("TM_TALK gus " .. (message.purchased and ("built " .. message.purchased) or "held"))
+      open_card(self, npc, node, {})
+    end
+  end
 end
 
 function on_input(self, action_id, action)
   if not self.talk then return false end
   if action_id == hash("back") and action.pressed then close(self, true) return true end
+  if action_id == hash("tab") and action.pressed then
+    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+    Cursor.tab(back)
+    return true
+  end
+  local focused = Cursor.focused()
+  if focused and focused.owner == "npctalk" then
+    if action_id == hash("enter") and action.pressed then activate_focus(self, focused.id); return true end
+    if action_id == hash("jump") then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate_focus(self, focused.id) end
+      return true
+    end
+  end
   if (action_id == hash("enter") or action_id == hash("use")) and action.pressed then
-    next_line(self)
+    if not self.talk.dialogue or #self.talk.dialogue.choices == 0 then next_line(self) end
     return true
   end
   if action_id == hash("jump") and action.pressed then
     -- Space advances; W and Up are the same jump action in the hall, and they may advance too.
-    next_line(self)
+    if not self.talk.dialogue or #self.talk.dialogue.choices == 0 then next_line(self) end
     return true
   end
   if action_id == hash("press") and action.released then
@@ -418,6 +834,21 @@ function on_input(self, action_id, action)
     local ww, wh = window.get_size()
     local x, y = action.screen_x * (S.visible_w or S.css_w) / ww, (S.visible_h or S.css_h) - action.screen_y * (S.visible_h or S.css_h) / wh
     local b = self.layout.box
+    local talk = self.talk
+    if talk.dialogue then
+      for i, spec in ipairs(self.layout.choices or {}) do
+        if x >= spec.x and x <= spec.x + spec.w and y >= spec.y and y <= spec.y + spec.h then
+          choose(self, i)
+          return true
+        end
+      end
+      if x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then
+        if #talk.dialogue.choices == 0 then finish_dialogue(self) end
+      else
+        close(self, true)
+      end
+      return true
+    end
     if x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then
       next_line(self)
     else

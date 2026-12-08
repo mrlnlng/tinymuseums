@@ -1,0 +1,215 @@
+-- The toolbar camera: a snapshot of the game view (the toolbar/HUD and the hall minimap hidden for the
+-- frame), a white shutter flash, and the pond camera's sign-in line for a guest. It deliberately does
+-- not write to /api/pond/photos: that store is the pond's keepsake album (a no_camera gate and
+-- pond_photos rows), so a hall or atelier photo there would be mislabelled. See the report for the
+-- general photo route this needs.
+local P = require "lua.pondphoto"
+local Screen = require "lua.screen"
+local Session = require "main.session"
+local Account = require "main.account"
+
+local HUD, AUDIO, TURN = "bootstrap:/hud#hud", "bootstrap:/audio#audio", "bootstrap:/turn#turn"
+local FLASH = 0.24
+local INK, CREAM = 0x4a2e22, 0xfff6e5
+
+local function rgb(hex, a)
+  return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
+end
+
+local function probe(line)
+  if not Session.hooks then return end
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function guest()
+  return Session.guest(Account.version) == true
+end
+
+-- In portrait the upright-phone notice draws its dark card over the whole canvas. Keep it covered from
+-- the shutter through the flash and any note, so both are seen; the map card does the same while open.
+local function set_turn(self, on)
+  if not html5 then return end
+  if self.turn_covered == on then return end
+  self.turn_covered = on
+  msg.post(TURN, "cover", { on = on })
+end
+
+local function place(self, n, x, y, w, h)
+  local S, cs = self.S, self.cs
+  gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * cs, S.top - (y + h / 2) * cs, 0))
+  gui.set_size(n, vmath.vector3(w * cs, h * cs, 0))
+end
+
+-- The page grabs the canvas after the next draw. Only the JPEG is needed: the pond camera saves its
+-- own 4:3 preview, but this card has no album view.
+local JS = [[
+window.__tmShot = window.__tmShot || { shot: '',
+  capture: function (maxW, maxBytes) {
+    var self = this; self.shot = ''
+    Promise.resolve().then(function () {
+      try {
+        var cv = document.getElementById('canvas')
+        if (!cv) { self.shot = 'error'; return }
+        var k = Math.min(1, maxW / cv.width)
+        var c = document.createElement('canvas')
+        c.width = Math.max(1, Math.round(cv.width * k))
+        c.height = Math.max(1, Math.round(cv.height * k))
+        var g = c.getContext('2d')
+        g.drawImage(cv, 0, 0, c.width, c.height)
+        for (var q = 0.9; q > 0.3; q -= 0.1) {
+          var u = c.toDataURL('image/jpeg', q)
+          if (u.length * 0.75 < maxBytes) { self.shot = u; return }
+        }
+        self.shot = 'error'
+      } catch (e) { self.shot = 'error' }
+    })
+  }
+}
+]]
+
+local function set_hidden(self, on)
+  if self.hidden == on then return end
+  self.hidden = on
+  -- The HUD owns the toolbar and the corner chrome; the hall/atelier minimap is a room component.
+  msg.post(HUD, "cover", { on = on })
+  local room = Session.room
+  if room == "hall" or room == "atelier" then msg.post(room .. ":/minimap#minimap", "cover", { on = on }) end
+  -- The pond's own HUD paints its marks and toasts into a texture; "covered" is its hide switch.
+  if room == "pond" then
+    msg.post("pond:/gui#hud", "covered", { on = on })
+    msg.post("pond:/gui#camera", "cover", { on = on })
+  end
+  probe("TM_CAMTOOL hidden " .. (on and "1" or "0"))
+end
+
+local function layout(self)
+  local S = Screen.ui_live()
+  self.S, self.cs = S, S.css
+  local cs = S.css
+  local vw, vh = S.visible_w or S.css_w, S.visible_h or S.css_h
+  place(self, self.flash, 0, 0, vw, vh)
+  gui.set_color(self.flash, vmath.vector4(1, 1, 1, self.flash_alpha or 0))
+  gui.set_enabled(self.flash, (self.flash_alpha or 0) > 0)
+  if not self.toast then
+    gui.set_enabled(self.toast_bg, false)
+    gui.set_enabled(self.toast_text, false)
+    return
+  end
+  local px = 14
+  local m = resource.get_text_metrics(gui.get_font_resource("ui"), self.toast, { leading = 1 })
+  local w = m.width * px / 32 + 32
+  local h = 34
+  local safe = S.safe or {}
+  local x = (vw - w) / 2
+  -- Above the page's bottom toolbar (a canvas-drawn note cannot be above the DOM bar).
+  local y = vh - (safe.bottom or 0) - 150
+  place(self, self.toast_bg, x, y, w, h)
+  gui.set_enabled(self.toast_bg, true)
+  local k = px * cs / 32
+  gui.set_text(self.toast_text, self.toast)
+  gui.set_scale(self.toast_text, vmath.vector3(k, k, 1))
+  gui.set_position(self.toast_text, vmath.vector3(S.left + (x + w / 2) * cs, S.top - (y + h / 2) * cs, 0))
+  gui.set_enabled(self.toast_text, true)
+end
+
+local function toast(self, text, seconds)
+  set_turn(self, true)
+  self.toast, self.toast_until = text, self.clock + (seconds or 2.8)
+  layout(self)
+end
+
+local function snap(self)
+  if self.capturing then return end
+  self.capturing, self.capture_step = true, 0
+  self.toast, self.flash_alpha = nil, 0
+  -- The card is a modal of its own; a camera press from under it must not photograph the map.
+  msg.post("bootstrap:/museum_map#museum_map", "toolbar_camera")
+  set_turn(self, true)
+  set_hidden(self, true)
+  msg.post(AUDIO, "play", { name = "click" })
+  probe("TM_CAMTOOL snap")
+end
+
+function init(self)
+  self.clock, self.capturing, self.capture_step, self.turn_covered = 0, false, 0, false
+  self.flash_alpha, self.toast, self.flash_at = 0, nil, nil
+  self.flash = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_color(self.flash, vmath.vector4(1, 1, 1, 1))
+  gui.set_pivot(self.flash, gui.PIVOT_CENTER)
+  gui.set_enabled(self.flash, false)
+  self.toast_bg = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_color(self.toast_bg, rgb(CREAM, 0.97))
+  gui.set_pivot(self.toast_bg, gui.PIVOT_CENTER)
+  gui.set_enabled(self.toast_bg, false)
+  self.toast_text = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(self.toast_text, "ui")
+  gui.set_color(self.toast_text, rgb(INK))
+  gui.set_pivot(self.toast_text, gui.PIVOT_CENTER)
+  gui.set_shadow(self.toast_text, vmath.vector4(0, 0, 0, 0))
+  gui.set_outline(self.toast_text, vmath.vector4(0, 0, 0, 0))
+  gui.set_enabled(self.toast_text, false)
+  gui.set_render_order(20)
+  if html5 then html5.run(JS) end
+  layout(self)
+end
+
+local function step_capture(self)
+  self.capture_step = self.capture_step + 1
+  if self.capture_step == 1 then
+    html5.run("window.__tmShot.capture(1600,1450000)")
+  elseif self.capture_step >= 2 then
+    local got = html5.run("window.__tmShot.shot")
+    if got == "" then return end
+    self.capturing = false
+    set_hidden(self, false)
+    local bytes = P.base64_decode(got)
+    if not (bytes and P.is_jpeg(bytes)) then
+      probe("TM_CAMTOOL failed")
+      toast(self, "The camera could not focus. Try again.")
+      return
+    end
+    self.flash_at, self.flash_alpha = self.clock, 1
+    probe(("TM_CAMTOOL shot %d"):format(#bytes))
+    probe("TM_CAMTOOL flash")
+  end
+end
+
+local function read_cmd()
+  if not (Session.hooks and html5) then return "" end
+  return html5.run("var r=window.__tmCameraCmd||'';window.__tmCameraCmd='';r")
+end
+
+function update(self, dt)
+  self.clock = self.clock + dt
+  local cmd = read_cmd()
+  if cmd == "snap" then msg.post(".", "toolbar_camera")
+  elseif cmd == "close" then self.toast, self.flash_at, self.flash_alpha = nil, nil, 0 end
+  if self.capturing then step_capture(self) end
+  if self.flash_at then
+    local t = self.clock - self.flash_at
+    if t < FLASH then self.flash_alpha = 1 - t / FLASH else self.flash_at, self.flash_alpha = nil, 0 end
+  end
+  if self.toast and self.clock > (self.toast_until or 0) then self.toast = nil end
+  if not self.capturing and not self.flash_at and not self.toast then set_turn(self, false) end
+  layout(self)
+end
+
+function final(self)
+  set_turn(self, false)
+end
+
+function on_message(self, message_id, message)
+  if message_id ~= hash("toolbar_camera") then return end
+  probe("TM_CAMTOOL message toolbar_camera")
+  if self.capturing then return end
+  if guest() then
+    probe("TM_CAMTOOL guest")
+    toast(self, P.ERRORS.signed_out)
+    return
+  end
+  if not html5 then
+    toast(self, "The camera works in the web player for now.")
+    return
+  end
+  snap(self)
+end

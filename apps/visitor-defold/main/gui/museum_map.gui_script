@@ -1,0 +1,324 @@
+-- The museum map card, opened by the toolbar's "toolbar_map" message: the map art from assets/map (a
+-- 16:10 card at every size), the rooms' tap areas and pin anchors from lua/museum_map.lua, the hall
+-- minimap's pink bob pin, and a warm highlight on the room under the pointer. A tap travels by
+-- Session.enter, the door path; Your Room asks the house (bootstrap:/home) and, for a guest, says the
+-- sign-in line instead. X, the scrim and Escape close it.
+local Map = require "lua.museum_map"
+local Screen = require "lua.screen"
+local Session = require "main.session"
+local Account = require "main.account"
+
+local PRESS, BACK = hash("press"), hash("back")
+local HUD, AUDIO, HOME = "bootstrap:/hud#hud", "bootstrap:/audio#audio", "bootstrap:/home#home"
+local CREAM, PINK, INK = 0xfdebc8, 0xf07a9a, 0x4a2e22
+local SCRIM = 0x2a0710
+local SIGN_IN = "Sign in to get your own room"
+
+local function rgb(hex, a)
+  return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
+end
+
+local function probe(line)
+  if not Session.hooks then return end
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function is_guest()
+  return Session.guest(Account.version) == true
+end
+
+local function inside(r, x, y)
+  return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+end
+
+-- Screen.press is in GUI design units; the card is laid out in the web's CSS px.
+local function press_css(self, action)
+  local gx, gy = Screen.press(action, self.S)
+  return (gx - self.S.left) / self.cs, (self.S.top - gy) / self.cs
+end
+
+-- A box or image at a CSS-px rect from the visible window's top-left.
+local function place(self, n, x, y, w, h)
+  local S, cs = self.S, self.cs
+  gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * cs, S.top - (y + h / 2) * cs, 0))
+  gui.set_size(n, vmath.vector3(w * cs, h * cs, 0))
+end
+
+local function text(font, color, pivot)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font)
+  gui.set_pivot(n, pivot or gui.PIVOT_CENTER)
+  gui.set_color(n, rgb(color))
+  gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
+  gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
+  return n
+end
+
+local function load_text_at(self, n, s, x, y, px, font_px)
+  gui.set_text(n, s)
+  local k = px * self.cs / font_px
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_position(n, vmath.vector3(self.S.left + x * self.cs, self.S.top - y * self.cs, 0))
+end
+
+local function image(anim)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_texture(n, "map")
+  gui.play_flipbook(n, anim)
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_enabled(n, false)
+  return n
+end
+
+local function box(color)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_color(n, color)
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_enabled(n, false)
+  return n
+end
+
+-- The highlight is the hall minimap's .map-room.is-current: a warmer, brighter floor. The art is one
+-- PNG, so a warm wash over the room's tile stands in for the per-room brightness()/saturate().
+local function highlight(self)
+  local room = self.hover_room or self.current
+  local r = room and Map.ROOMS[room]
+  if not r or not self.open then
+    gui.set_enabled(self.hl_edge, false)
+    gui.set_enabled(self.hl_fill, false)
+    return
+  end
+  local x, y, w, h = Map.rect(r, self.card)
+  place(self, self.hl_edge, x - 2, y - 2, w + 4, h + 4)
+  place(self, self.hl_fill, x, y, w, h)
+  gui.set_enabled(self.hl_edge, true)
+  gui.set_enabled(self.hl_fill, true)
+end
+
+local function place_pin(self)
+  local room = self.current
+  if not room or not self.open then
+    gui.set_enabled(self.pin, false)
+    return
+  end
+  local ax, ay = Map.anchor(room, self.card)
+  local p = self.pin_px
+  local bob = self.still and 0 or -(1 - math.cos(self.age / 1.4 * 2 * math.pi)) -- minimap-bob: 0 -> -2px -> 0
+  place(self, self.pin, ax - p / 2, ay - p + bob, p, p)
+  gui.set_enabled(self.pin, true)
+  local sig = ("%s %.1f %.1f %.1f"):format(room, ax, ay, p)
+  if sig ~= self.pin_sig then
+    self.pin_sig = sig
+    probe(("TM_MAPCARD pin %s %.1f %.1f"):format(room, ax, ay + bob))
+  end
+end
+
+local function layout(self)
+  local S = Screen.ui_live()
+  local now = S
+  self.S, self.cs = S, S.css
+  local cs = S.css
+  local vw, vh = S.visible_w or S.css_w, S.visible_h or S.css_h
+  local safe = S.safe or {}
+  local sl, sr, st, sb = safe.left or 0, safe.right or 0, safe.top or 0, safe.bottom or 0
+  -- The page's bottom toolbar is DOM above the canvas; leave it a band of its own on every
+  -- non-sideways layout so the card's legend and sign-in line are not behind it.
+  local band = S.sideways and 0 or 120
+  local card = Map.fit(vw - sl - sr, vh - st - sb - band, 16)
+  card.x, card.y = card.x + sl, card.y + st
+  self.card = card
+  self.card_sig = ("%.1f %.1f %.1f %.1f"):format(card.x, card.y, card.w, card.h)
+
+  place(self, self.scrim, 0, 0, vw, vh)
+  place(self, self.shadow, card.x + 3, card.y + 8, card.w, card.h)
+  place(self, self.card_img, card.x, card.y, card.w, card.h)
+  for _, n in ipairs({ self.scrim, self.shadow, self.card_img }) do gui.set_enabled(n, self.open) end
+
+  local close_px = Screen.corner_px(S, 36, 44)
+  local cm = math.max(8, close_px * 0.16)
+  self.close_hit = { x = card.x + card.w - close_px - cm, y = card.y + cm, w = close_px, h = close_px }
+  place(self, self.close, self.close_hit.x, self.close_hit.y, close_px, close_px)
+  gui.set_enabled(self.close, self.open)
+
+  self.pin_px = math.max(18, math.min(30, card.w * 0.035))
+  self.pin_sig = nil
+  self.pin_room = nil
+
+  local guest = is_guest()
+  local lock_px = math.max(18, math.min(26, card.w * 0.028))
+  local lx, ly, lw = Map.rect("personal", card)
+  place(self, self.lock, lx + lw - lock_px * 0.7 - 6, ly + lock_px * 0.7 + 6, lock_px, lock_px)
+  gui.set_enabled(self.lock, self.open and guest)
+
+  self.signin_y = card.y + card.h + 22
+  if self.signin_y + 10 > vh - sb - band then self.signin_y = card.y - 18 end
+  load_text_at(self, self.signin, SIGN_IN, vw / 2, self.signin_y, 14, 32)
+  gui.set_enabled(self.signin, self.open and guest)
+
+  -- The art already carries the museum name; this is the card's own script heading, where there is room
+  -- for it above the fitted art (a computer's full-height card has none).
+  local show_title = card.y - st >= 34
+  self.title_y = card.y - 18
+  load_text_at(self, self.title, "The museum map", vw / 2, self.title_y, 22, 48)
+  gui.set_enabled(self.title, self.open and show_title)
+
+  highlight(self)
+  place_pin(self)
+  self.layout_sig = ("%.1f %.1f %.4f"):format(now.css_w, now.css_h, now.css)
+
+  if self.open and Session.hooks then
+    probe(("TM_MAPCARD card %.1f %.1f %.1f %.1f"):format(card.x, card.y, card.w, card.h))
+    probe(("TM_MAPCARD guest %d"):format(guest and 1 or 0))
+    probe(("TM_MAPCARD close %.1f %.1f %.1f %.1f"):format(self.close_hit.x, self.close_hit.y, self.close_hit.w, self.close_hit.h))
+    for _, id in ipairs(Map.ORDER) do
+      local x, y, w, h = Map.rect(id, card)
+      probe(("TM_MAPCARD room %s %.1f %.1f %.1f %.1f"):format(id, x, y, w, h))
+      local ax, ay = Map.anchor(id, card)
+      probe(("TM_MAPCARD anchor %s %.1f %.1f"):format(id, ax, ay))
+    end
+  end
+end
+
+local function open(self)
+  if self.open then return end
+  self.open, self.age, self.hover_room = true, 0, nil
+  self.current = Map.place(Session.room)
+  gui.set_render_order(20)
+  -- The upright-phone notice is a full-screen card above the room; a map must come over it.
+  msg.post("bootstrap:/turn#turn", "cover", { on = true })
+  layout(self)
+  msg.post(".", "acquire_input_focus")
+  probe(("TM_MAPCARD open current=%s guest=%d"):format(tostring(self.current), is_guest() and 1 or 0))
+end
+
+local function close(self)
+  if not self.open then return end
+  self.open, self.press, self.hover_room = false, nil, nil
+  for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
+  gui.set_render_order(0)
+  -- A camera press closes this card to photograph the room: leave the phone notice covered for it.
+  msg.post("bootstrap:/turn#turn", "cover", { on = self.keep_turn == true })
+  probe("TM_MAPCARD close")
+end
+
+local function travel(self, room)
+  if not room then return end
+  probe("TM_MAPCARD tap " .. room)
+  if Map.locked(room, is_guest()) then
+    probe("TM_MAPCARD signin")
+    msg.post(AUDIO, "play", { name = "warning" })
+    return
+  end
+  close(self)
+  if room == "personal" then
+    probe("TM_MAPCARD travel personal")
+    msg.post(HOME, "go_home")
+  elseif Session.rooms and Session.rooms[room] and Session.enter then
+    probe("TM_MAPCARD travel " .. room)
+    Session.enter(room)
+  else
+    probe("TM_MAPCARD travel_unavailable " .. room)
+  end
+end
+
+local function tap_at(self, x, y)
+  if inside(self.close_hit, x, y) then close(self); return end
+  if not inside(self.card, x, y) then close(self); return end
+  travel(self, Map.room_at(self.card, x, y))
+end
+
+function init(self)
+  self.open, self.age, self.press, self.all = false, 0, nil, {}
+  self.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true" or false
+  self.current = Map.place(Session.room)
+  self.scrim = box(rgb(SCRIM, 0.66))
+  self.shadow = box(rgb(SCRIM, 0.4))
+  self.card_img = image("museum-map")
+  self.hl_edge = box(rgb(PINK, 0.55))
+  self.hl_fill = box(rgb(0xfff4dc, 0.17))
+  self.pin = image("pin")
+  self.lock = image("lock")
+  self.close = image("close")
+  self.title = text("title", CREAM)
+  self.signin = text("ui", CREAM)
+  self.all = { self.scrim, self.shadow, self.card_img, self.hl_edge, self.hl_fill, self.pin, self.lock, self.close, self.title, self.signin }
+  for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
+  gui.set_render_order(0)
+  layout(self)
+end
+
+local function read_cmd()
+  if not (Session.hooks and html5) then return "" end
+  return html5.run("var r=window.__tmMapCmd||'';window.__tmMapCmd='';r")
+end
+
+function update(self, dt)
+  local cmd = read_cmd()
+  if cmd == "open" then
+    msg.post(".", "toolbar_map")
+  elseif cmd == "close" or cmd == "escape" then
+    close(self)
+  elseif cmd == "scrim" then
+    close(self)
+  elseif cmd:match("^tap:") then
+    local x, y, w, h = Map.rect(cmd:sub(5), self.card)
+    tap_at(self, x + w / 2, y + h / 2)
+  elseif cmd ~= "" and Map.ROOMS[cmd] then
+    travel(self, cmd)
+  end
+  if not self.open then return end
+  self.age = self.age + dt
+  local now = Screen.ui_live()
+  local sig = ("%.1f %.1f %.4f"):format(now.css_w, now.css_h, now.css)
+  if sig ~= self.layout_sig then
+    self.layout_sig = sig
+    layout(self)
+  end
+  local room = Map.place(Session.room)
+  if room ~= self.current then
+    self.current = room
+    layout(self)
+  end
+  place_pin(self)
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("toolbar_map") then
+    probe("TM_MAPCARD message toolbar_map")
+    if self.open then close(self) else open(self) end
+  elseif message_id == hash("toolbar_camera") then
+    self.keep_turn = true
+    if self.open then close(self) end
+    self.keep_turn = false
+  end
+end
+
+function on_input(self, action_id, action)
+  if not self.open then return false end
+  if action_id == BACK then
+    if action.pressed then close(self) end
+    return true
+  end
+  if action_id == nil then
+    if action.screen_x then
+      local x, y = press_css(self, action)
+      local room = Map.room_at(self.card, x, y)
+      if room ~= self.hover_room then
+        self.hover_room = room
+        highlight(self)
+        probe("TM_MAPCARD hover " .. tostring(room))
+      end
+    end
+    return true
+  end
+  if action_id ~= PRESS then return true end
+  local x, y = press_css(self, action)
+  if action.pressed then
+    self.press = true
+    return true
+  end
+  if not action.released then return self.press == true end
+  self.press = nil
+  tap_at(self, x, y)
+  return true
+end

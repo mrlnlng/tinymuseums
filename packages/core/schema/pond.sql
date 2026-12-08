@@ -78,13 +78,24 @@ create table if not exists pond_special_claims (
   primary key (member_id, day)
 );
 
--- Pond junk is kept per member until Wade trades for it: one row and a count per junk id.
-create table if not exists pond_junk (
+-- Wade's bucket: landed fish and pond junk are kept per member until traded, one row per item id.
+create table if not exists pond_bucket (
   member_id uuid not null references members(id) on delete cascade,
-  junk_id   text not null,
+  item_id   text not null,
   count     integer not null check (count > 0),
-  primary key (member_id, junk_id)
+  primary key (member_id, item_id)
 );
+
+-- Move existing junk counts once, then retire the junk-only table. Safe to re-run.
+do $$
+begin
+  if to_regclass('pond_junk') is not null then
+    insert into pond_bucket (member_id, item_id, count)
+    select member_id, junk_id, count from pond_junk
+    on conflict (member_id, item_id) do update set count = pond_bucket.count + excluded.count;
+    drop table pond_junk;
+  end if;
+end $$;
 
 -- Gadgets come from landing the Basic and Fine sunken treasures; members who already had those catches get them too.
 insert into wallet_items (member_id, item_id, price)

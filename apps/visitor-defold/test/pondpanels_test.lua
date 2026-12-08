@@ -168,6 +168,20 @@ test("pondpanels: the board, the shop and the journal lay out", function()
   ok(text_op(S, "WORM") and text_op(S, "SHRIMP") and text_op(S, "BERRY") and text_op(S, "CUPCAKE"), "four bait cards")
   ok(text_op(S, "5 for 20 stamps") and text_op(S, "3 for 40 stamps") and text_op(S, "Free"), "the owner's prices")
   eq(count_hits(S, "bait"), 3, "three BUY buttons; the worm is free")
+  local avatar = find(S, function(op) return op.k == "image" and op.texture == "panels" and op.anim == "marlow-face" end)
+  ok(avatar, "Marlow's face sits in the shop header")
+  ok(avatar.r.x >= S.card.x and avatar.r.x + avatar.r.w <= S.card.x + S.card.w, "and stays on the card")
+  local stamps = 0
+  for _, op in ipairs(S.ops) do if op.k == "image" and op.texture == "economy" and op.anim == "stamp" then stamps = stamps + 1 end end
+  eq(stamps, 4, "the balance chip and the three paid bait prices use the economy stamp")
+  local last_card = 0
+  for _, op in ipairs(S.ops) do
+    if op.k == "box" and op.color and op.color[1] == 1 and math.abs(op.color[2] - 253 / 255) < 0.001 and math.abs(op.color[3] - 247 / 255) < 0.001 then
+      last_card = math.max(last_card, op.r.y + op.r.h + 3)
+    end
+  end
+  ok(last_card > 0, "the bait cards are drawn")
+  near(S.clip.y + S.content - last_card, 18, 0.01, "the buy area clears the scroll bottom by 18 px")
   local T = P.layout(model("fishmonger", { shop = { tab = "tools" }, pond = { stamps = 230, ownsNet = false } }), 390, 844, measure)
   ok(text_op(T, "FISHING NET") and text_op(T, "10 stamps"), "the net card")
   eq(count_hits(T, "net"), 1, "the net is buyable")
@@ -196,6 +210,9 @@ test("pondpanels: a sideways phone's bait shop fits the screen and keeps four ca
     ok(L.card.x + L.card.w <= wh[1] - 11, "on both sides")
     local awning = find(L, function(op) return op.k == "image" and op.anim == "bait-awning" end)
     ok(awning.r.x >= 0 and awning.r.x + awning.r.w <= wh[1], "the awning overhang is not cut off")
+    local avatar = find(L, function(op) return op.k == "image" and op.texture == "panels" and op.anim == "marlow-face" end)
+    ok(avatar, "the phone shop header draws Marlow's face")
+    ok(avatar.r.x >= L.card.x and avatar.r.x + avatar.r.w <= L.card.x + L.card.w, "and keeps it on the card")
     ok(text_op(L, "WORM") and text_op(L, "SHRIMP") and text_op(L, "BERRY") and text_op(L, "CUPCAKE"), "four bait cards")
     eq(count_hits(L, "bait"), 3, "three BUY buttons")
     for _, hit in ipairs(L.hits) do
@@ -335,4 +352,20 @@ test("pondpanels: the panel scroll range reaches the last row's price and Buy bu
   -- Journal: the last family row's cells are inside the scroll range.
   local J = P.layout(model("fishdex", { phone = true, member = false, dex = { status = "guest" } }), 757, 283, measure, safe)
   ok(J.content > J.clip.h, "the journal scrolls")
+end)
+
+test("pondpanels: Wade's trade panel lists the bucket at the server's prices", function()
+  local m = model("trade", { pond = { stamps = 40, bucket = { ["star-snapper"] = 2, boot = 1, ["old-tire"] = 1 },
+    prices = { ["star-snapper"] = 1, boot = 8, ["old-tire"] = 15 } } })
+  local L = P.layout(m, 390, 844, measure)
+  ok(text_op(L, "Star snapper") and text_op(L, "Old boot"), "the bucket's fish and junk")
+  ok(text_op(L, "Old tire") == nil, "the old tire keeps to Wade's dialogue")
+  ok(text_op(L, "x2 · 1 stamp each"), "count and the server's unit price")
+  ok(text_op(L, "x1 · 8 stamps each"))
+  ok(text_op(L, "TRADE ALL"), "trade all")
+  eq(count_hits(L, "trade_item"), 2)
+  eq(count_hits(L, "trade_all"), 1)
+  local E = P.layout(model("trade", { pond = { stamps = 40, bucket = {}, prices = {} } }), 390, 844, measure)
+  ok(text_op(E, P.TRADE_EMPTY), "the empty bucket line")
+  eq(count_hits(E, "trade_all"), 0)
 end)

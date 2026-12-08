@@ -1383,7 +1383,7 @@
 
 	<!-- ============================================================================
 	     TM SIDEBARS (2026-12-05; overlay joystick added for touch tablets, iPads and native shells).
-	     - The joystick publishes an analog horizontal value in window.__tmJoystick. lua/joystick.lua
+	     - The joystick publishes analog x and y in window.__tmJoystick (y walks depth where a room has it). lua/joystick.lua
 	       reads it once a frame and hands it to the same lua/traversal.lua the arrow keys drive, so it
 	       is a real analog walk (magnitude = speed), not synthetic keyboard events. The engine never
 	       sees a touch on these elements (they are outside the canvas and the touch/mouse listeners

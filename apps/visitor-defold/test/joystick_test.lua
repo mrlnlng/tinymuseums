@@ -40,6 +40,18 @@ test("joystick: read parses the analog value, the held flag and the jump counter
   ok(state.calls[1]:find("__tmJoystick", 1, true), "reads the page's shared joystick object")
 end)
 
+test("joystick: read and apply carry the vertical axis for rooms with depth", function()
+  local _, had = stub("0.250 1 2 -0.750")
+  local x, active, seq, y = J.read()
+  eq(x, 0.25); eq(active, true); eq(seq, 2); eq(y, -0.75, "y (screen down positive)")
+  local t = traversal()
+  J.apply(t, true)
+  near(t.analog_y, -0.75, 1e-9, "apply stores y for the pond's depth walk")
+  J.apply(t, false)
+  eq(t.analog_y, 0, "not walkable stops the depth walk too")
+  restore(had)
+end)
+
 test("joystick: read rejects a missing/malformed page value instead of walking", function()
   local had = html5
   html5 = nil

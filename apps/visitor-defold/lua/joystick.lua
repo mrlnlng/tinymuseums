@@ -33,17 +33,19 @@ local function wall_time()
   return socket and socket.gettime and socket.gettime() or os.clock()
 end
 
--- x in -1..1 (0 when centred or the page has none), whether the thumb is still on the joystick, and
--- the page's tap-to-jump counter. One JS call a frame.
+-- x in -1..1 (0 when centred or the page has none), whether the thumb is still on the joystick, the
+-- page's tap-to-jump counter, and y in -1..1 (screen down positive; the pond walks depth with it).
+-- One JS call a frame.
 function M.read()
-  if not html5 then return 0, false, 0 end
+  if not html5 then return 0, false, 0, 0 end
   local ok, v = pcall(html5.run,
     "(function(){var j=window.__tmJoystick;var s=window.__tmJumpSeq|0;" ..
-    "if(!j||!j.active)return '0 0 '+s;var x=+j.x;if(!isFinite(x))x=0;return x.toFixed(3)+' 1 '+s})()")
-  if not ok or type(v) ~= "string" then return 0, false, 0 end
-  local x, active, seq = v:match("^(-?[%d.]+) ([01]) (%d+)$")
-  if not x then return 0, false, 0 end
-  return tonumber(x) or 0, active == "1", tonumber(seq) or 0
+    "if(!j||!j.active)return '0 0 '+s;var x=+j.x,y=+j.y;if(!isFinite(x))x=0;if(!isFinite(y))y=0;" ..
+    "return x.toFixed(3)+' 1 '+s+' '+y.toFixed(3)})()")
+  if not ok or type(v) ~= "string" then return 0, false, 0, 0 end
+  local x, active, seq, y = v:match("^(-?[%d.]+) ([01]) (%d+) ?(-?[%d.]*)$")
+  if not x then return 0, false, 0, 0 end
+  return tonumber(x) or 0, active == "1", tonumber(seq) or 0, tonumber(y) or 0
 end
 
 -- The current Tab stops (lua/cursor.lua) in the scene's layout px, as a flat [x,y,w,h,...] list for
@@ -92,9 +94,10 @@ function M.apply(t, walkable, hooks)
   -- Chat is a chrome panel over the room: keep the walkable rule here too, so a call site that forgets
   -- it cannot leave the joystick up over the chat sheet.
   if Overlays.chat then walkable = false end
-  local x, active, seq = M.read()
-  if not walkable then x, active = 0, false end
+  local x, active, seq, y = M.read()
+  if not walkable then x, y, active = 0, 0, false end
   t:analog(x)
+  t.analog_y = y
   M.publish(walkable and true or false, hooks, t, active)
   -- One queued jump per page tap. t:jump() refuses in mid-air / while held, as Space does.
   if active and walkable and seq ~= last_jump then t:jump() end

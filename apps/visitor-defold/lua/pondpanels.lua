@@ -1434,11 +1434,8 @@ function M.layout(m, W, H, measure, safe)
     c.y = math.floor(st + (avail_h - c.h) / 2)
     p:hit("card", c)
     local L = M.journal(p, m, c)
-    -- Only the phone's short card needs the scroller; a computer keeps its old one-piece card.
-    if m.phone then
-      return { ops = p.ops, hits = p.hits, card = c, clip = L.clip, content = L.content, meta = p.meta }
-    end
-    return { ops = p.ops, hits = p.hits, card = c, meta = p.meta }
+    -- Every size scrolls once the page outgrows its card (a short browser window clipped it otherwise).
+    return { ops = p.ops, hits = p.hits, card = c, clip = L.clip, content = L.content, meta = p.meta }
   end
   local c = M.card(W, H, m.kind, m.phone, safe)
   p:hit("card", c)

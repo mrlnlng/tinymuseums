@@ -449,19 +449,19 @@ local function move(self, dt)
   if busy(self) then self.walker.stride = 0 return end
   local across = (self.held.right and 1 or 0) - (self.held.left and 1 or 0)
   local into = (self.held.up and 1 or 0) - (self.held.down and 1 or 0)
-  -- The page's joystick is the same horizontal walk as the arrow keys. Its magnitude is the speed,
-  -- as in the hall (lua/joystick.lua -> t.analog_x); key input still wins while it is down.
-  local analog = self.t.analog_x or 0
+  -- The page's joystick walks like the arrow keys, depth included: up the screen is into the bank
+  -- (lua/joystick.lua -> t.analog_x / t.analog_y). Its magnitude is the speed; keys win while down.
+  local analog, analog_into = self.t.analog_x or 0, -(self.t.analog_y or 0)
   local from_analog = false
-  if across == 0 and into == 0 and math.abs(analog) > 0.02 then
-    across, from_analog = analog, true
+  if across == 0 and into == 0 and (math.abs(analog) > 0.02 or math.abs(analog_into) > 0.02) then
+    across, into, from_analog = analog, analog_into, true
   end
   -- room.ts: a sideways flick-hop walks along the bank like a held arrow key.
   if across == 0 and into == 0 then across = self.t.hop_direction end
   if across ~= 0 or into ~= 0 then
     self.arrival, self.heading, self.following = nil, nil, true
     local speed = W.KEY_SPEED * self.t:jump_speed_multiplier()
-    if from_analog then speed = speed * math.min(1, math.abs(analog)) end
+    if from_analog then speed = speed * math.min(1, math.sqrt(analog * analog + analog_into * analog_into)) end
     self.walker:steer(dt, across, into, speed)
   elseif self.walker:walking() then
     self.walker:step(dt, C.move.walkSpeed * self.t:jump_speed_multiplier())

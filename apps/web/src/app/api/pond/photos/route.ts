@@ -1,4 +1,4 @@
-import { POND_PHOTO_MAX_BYTES, addPondPhoto, hit, listPondPhotos } from '@tiny/core'
+import { POND_PHOTO_MAX_BYTES, addPondPhoto, hit, listPondPhotos, resolvePondPhotoPlace } from '@tiny/core'
 import { currentMember, setMemberCookie } from '@/shared/lib/member-session'
 import { empty, json, limited, memberMutation } from '@/shared/lib/member-route'
 
@@ -38,6 +38,11 @@ async function readCapped(request: Request): Promise<Buffer | null> {
 }
 
 export async function POST(request: Request) {
+  // Optional: ?place=hall|atelier|pond|personal. Absent keeps the old pond-only route.
+  const raw = new URL(request.url).searchParams.get('place')
+  const place = raw === null ? null : resolvePondPhotoPlace(raw)
+  if (raw !== null && place === null) return json({ error: 'invalid' }, 400)
+
   const guard = await memberMutation(request, false)
   if (!guard.ok) return guard.response
   if ((request.headers.get('content-type') ?? '').split(';')[0].trim() !== 'image/jpeg') return json({ error: 'invalid' }, 415)
@@ -51,7 +56,7 @@ export async function POST(request: Request) {
   const body = await readCapped(request)
   if (body === null) return empty(413)
 
-  const result = await addPondPhoto(guard.member.id, body, requestKey)
+  const result = await addPondPhoto(guard.member.id, body, requestKey, place)
   if (!result.ok) {
     const status = { no_camera: 403, invalid: 400, too_large: 413, album_full: 409 }[result.error]
     return json({ error: result.error }, status)

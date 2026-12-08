@@ -80,6 +80,32 @@ end
 
 function M.is_jpeg(bytes) return type(bytes) == "string" and #bytes > 3 and bytes:byte(1) == 0xff and bytes:byte(2) == 0xd8 and bytes:byte(3) == 0xff end
 
+-- pond_photos.place: the rooms a photo may be taken in. An absent place is the pond (the old route).
+M.PLACES = { hall = true, atelier = true, pond = true, personal = true }
+function M.place(value)
+  if value == nil then return "pond" end
+  return M.PLACES[value] and value or nil
+end
+
+-- The upload's target: the toolbar camera names its room; the pond keepsake camera (no place) keeps its old URL.
+function M.upload_path(place)
+  return place and "api/pond/photos?place=" .. place or "api/pond/photos"
+end
+
+-- The request both cameras send: the JPEG, its Idempotency-Key and the room it was taken in.
+function M.upload_opts(bytes, key, place)
+  return { method = "POST", path = M.upload_path(place), body = bytes, content_type = "image/jpeg", key = key }
+end
+
+-- The route's answer as the photo it saved or the error the copy names. decode is PondNet.decode.
+function M.upload_result(r, decode)
+  local body = decode and decode(r and r.body) or nil
+  if r and r.outcome == "ok" and type(body) == "table" and type(body.photo) == "table" then
+    return { ok = true, photo = body.photo, status = r.status }
+  end
+  return { ok = false, error = type(body) == "table" and body.error or nil, status = r and r.status }
+end
+
 -- PondCamera.tsx ERRORS, plus the route's other refusals.
 M.ERRORS = {
   album_full = "Your album is full. Delete a photo in the journal to make room.",
@@ -88,6 +114,7 @@ M.ERRORS = {
   no_camera = "Find the camera in the pond to take photos.",
 }
 function M.error_text(err, status)
+  if status == 401 then return M.ERRORS.signed_out end
   if status == 429 then return M.ERRORS.rate_limited end
   return M.ERRORS[err] or "The photo could not be saved just now."
 end

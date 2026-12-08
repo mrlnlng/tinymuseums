@@ -67,4 +67,16 @@ instances {
   id: "blur_quad"
   prototype: "/main/materials/blur/quad.go"
 }
+instances {
+  id: "backpack"
+  prototype: "/main/gui/backpack.go"
+}
+instances {
+  id: "museum_map"
+  prototype: "/main/gui/museum_map.go"
+}
+instances {
+  id: "museum_camera"
+  prototype: "/main/gui/museum_camera.go"
+}
 scale_along_z: 0

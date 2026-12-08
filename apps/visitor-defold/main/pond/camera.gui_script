@@ -316,24 +316,24 @@ local function keep(self)
   self.saving, self.photo_error_text = true, nil
   local gen = self.gen
   probe(("TM_CAM upload %d"):format(#self.shot.bytes))
-  PondNet.request({ method = "POST", path = "api/pond/photos", body = self.shot.bytes, content_type = "image/jpeg", key = self.shot.key,
-    done = later(self, function(r)
-      if gen ~= self.gen or not self.shot then return end
-      self.saving = false
-      local body = PondNet.decode(r.body)
-      if r.outcome == "ok" and type(body) == "table" and type(body.photo) == "table" then
-        play("confirm")
-        probe("TM_CAM kept " .. tostring(body.photo.id) .. " " .. r.status)
-        release_photo(self)
-        self.photos = nil
-        note(self, "Kept in your album ✓")
-      else
-        play("error")
-        local err = type(body) == "table" and body.error or nil
-        self.photo_error_text = P.error_text(err, r.status)
-        probe("TM_CAM upload_failed " .. tostring(err or r.status))
-      end
-    end) })
+  local req = P.upload_opts(self.shot.bytes, self.shot.key)
+  req.done = later(self, function(r)
+    if gen ~= self.gen or not self.shot then return end
+    self.saving = false
+    local result = P.upload_result(r, PondNet.decode)
+    if result.ok then
+      play("confirm")
+      probe("TM_CAM kept " .. tostring(result.photo.id) .. " " .. r.status)
+      release_photo(self)
+      self.photos = nil
+      note(self, "Kept in your album ✓")
+    else
+      play("error")
+      self.photo_error_text = P.error_text(result.error, result.status)
+      probe("TM_CAM upload_failed " .. tostring(result.error or r.status))
+    end
+  end)
+  PondNet.request(req)
 end
 
 -- AlbumPanel remove: DELETE /api/pond/photos/<id>; the photo leaves the album when the server agrees.

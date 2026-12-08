@@ -339,6 +339,9 @@ function init(self)
   gui.set_euler(self.fold, vmath.vector3(0, 0, self.collapsed and 90 or 0))
   layout(self)
   self.layout_sig = ("%.1f %.1f %.4f"):format(self.S.css_w, self.S.css_h, self.S.css)
+  -- On the web the toolbar's map button and Percy's mail own this corner (the owner's toolbar mock).
+  self.retired = html5 ~= nil
+  if self.retired then msg.post("#", "cover", { on = true }) end
 end
 
 function update(self, dt)
@@ -434,7 +437,7 @@ function on_message(self, message_id, message)
     -- The atelier's close-ups cover the room. The closet's blurred backdrop keeps the map drawn
     -- under it (the web's .minimap sits behind .closet-view); the mirror, which has no blur, hides
     -- it behind the dim as before. Neither takes taps.
-    self.covered = message.on == true
+    self.covered = message.on == true or self.retired == true
     self.covered_blur = self.covered and message.blur == true
     local shown = not self.covered or self.covered_blur
     for _, n in ipairs({ self.board, self.title, self.here, self.fold }) do gui.set_enabled(n, shown) end

@@ -7,6 +7,7 @@ local Map = require "lua.museum_map"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 local Account = require "main.account"
+local Overlays = require "lua.overlays"
 
 local PRESS, BACK = hash("press"), hash("back")
 local HUD, AUDIO, HOME = "bootstrap:/hud#hud", "bootstrap:/audio#audio", "bootstrap:/home#home"
@@ -187,6 +188,7 @@ local function open(self)
   -- The upright-phone notice is a full-screen card above the room; a map must come over it.
   msg.post("bootstrap:/turn#turn", "cover", { on = true })
   layout(self)
+  Overlays.set("museum_map", true)
   msg.post(".", "acquire_input_focus")
   probe(("TM_MAPCARD open current=%s guest=%d"):format(tostring(self.current), is_guest() and 1 or 0))
 end
@@ -196,6 +198,7 @@ local function close(self)
   self.open, self.press, self.hover_room = false, nil, nil
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
   gui.set_render_order(0)
+  Overlays.set("museum_map", false)
   -- A camera press closes this card to photograph the room: leave the phone notice covered for it.
   msg.post("bootstrap:/turn#turn", "cover", { on = self.keep_turn == true })
   probe("TM_MAPCARD close")

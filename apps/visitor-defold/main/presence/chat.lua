@@ -655,7 +655,7 @@ end
 local function toolbar_hidden()
   if Here.covered == true then return true end
   local o = Overlays.open
-  if o.sheet or o.npctalk or o.guidetalk or o.arranger or o.coin or o.guestboard then return true end
+  if o.sheet or o.npctalk or o.guidetalk or o.arranger or o.coin or o.guestboard or o.backpack or o.museum_map then return true end
   local S = Screen.ui_live()
   local h = S.visible_h or S.css_h or 0
   -- The computer card leaves the bottom clear on a tall frame; on a short one its controls reach the
@@ -726,10 +726,10 @@ function M.update_strip(c)
           Session.mail_pending = true
           msg.post(HOME, "go_home")
         end
-      elseif id == "map" or id == "backpack" or id == "camera" then
-        -- Later briefs handle these. Publish the event now so a room can opt in without touching
-        -- the toolbar; for today it is a probe line only.
-        pcall(msg.post, "bootstrap:/rooms#rooms", "toolbar_" .. id, { id = id })
+      elseif id == "backpack" then
+        msg.post("bootstrap:/backpack#backpack", "toolbar_backpack")
+      elseif id == "map" or id == "camera" then
+        msg.post("bootstrap:/museum_" .. id .. "#museum_" .. id, "toolbar_" .. id)
       end
     elseif ev.kind == "e" then
       c.chat_expanded = true

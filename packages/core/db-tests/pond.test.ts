@@ -593,6 +593,44 @@ test('a photo upload retried with the same Idempotency-Key saves one photo; othe
   assert.equal((await listPondPhotos(id)).length, 3)
 })
 
+test('the toolbar camera needs no keepsake anywhere; the pond camera route still does', async () => {
+  const { addPondPhoto, listPondPhotos } = await import('../src/domain/pond-photos.ts')
+  const started = await signUp(`place-${randomBytes(6).toString('hex')}@example.test`, 'correct horse')
+  assert.ok('member' in started)
+  const id = started.member.id
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9])
+
+  const hall = await addPondPhoto(id, jpeg, 'hall-key-0123456789', 'hall')
+  assert.ok(hall.ok && !hall.repeated)
+  assert.equal(hall.photo.place, 'hall')
+  const again = await addPondPhoto(id, jpeg, 'hall-key-0123456789', 'hall')
+  assert.ok(again.ok && again.repeated)
+  assert.equal(again.photo.id, hall.photo.id)
+
+  const toolbarPond = await addPondPhoto(id, jpeg, null, 'pond')
+  assert.ok(toolbarPond.ok)
+  assert.equal(toolbarPond.photo.place, 'pond')
+  assert.deepEqual(await addPondPhoto(id, jpeg), { ok: false, error: 'no_camera' })
+
+  // An old row has no place; a new one records the room.
+  const old = await queryOne<{ id: string }>(
+    `insert into pond_photos (member_id, key) values ($1, $2) returning id`,
+    [id, 'members/old/photo.jpg'],
+  )
+  assert.ok(old)
+  const listed = await listPondPhotos(id)
+  assert.equal(listed.find((photo) => photo.id === hall.photo.id)?.place, 'hall')
+  assert.equal(listed.find((photo) => photo.id === old.id)?.place, null)
+
+  await query(`insert into wallet_items (member_id, item_id, price) values ($1, $2, 0)`, [id, 'keepsake:camera'])
+  const pond = await addPondPhoto(id, jpeg)
+  assert.ok(pond.ok)
+  assert.equal(pond.photo.place, 'pond')
+  const personal = await addPondPhoto(id, jpeg, null, 'personal')
+  assert.ok(personal.ok)
+  assert.equal(personal.photo.place, 'personal')
+})
+
 test('a landed junk treasure is kept in the bucket and appears in pond state', async () => {
   const id = await member()
   let nonce = ''

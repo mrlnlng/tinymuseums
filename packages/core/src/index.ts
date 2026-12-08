@@ -307,8 +307,12 @@ export { mulberry32 } from './infra/random.ts'
 export {
   POND_PHOTO_LIMIT,
   POND_PHOTO_MAX_BYTES,
+  POND_PHOTO_PLACES,
   addPondPhoto,
   deletePondPhoto,
+  isPondPhotoPlace,
   listPondPhotos,
+  resolvePondPhotoPlace,
   type PondPhoto,
+  type PondPhotoPlace,
 } from './domain/pond-photos.ts'

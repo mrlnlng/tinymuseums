@@ -4,8 +4,7 @@
 //   - a member travels hall -> atelier -> pond -> hall -> own room -> hall through the map's rooms;
 //   - a guest sees Your Room locked with the sign-in line and does not travel;
 //   - a snapshot in the hall and the pond hides the HUD/minimap, takes a JPEG, and flashes the shutter.
-// The pond photo API is deliberately not called (it is the pond keepsake album), so this lab records any
-// /api/pond/photos traffic and expects none.
+// Each snapshot uploads to the member's album (/api/pond/photos?place=<room>).
 // Usage: bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-map-camera.mjs [bundle] [out]
 import { createServer } from 'node:http'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
@@ -64,7 +63,7 @@ const server = createServer(async (req, res) => {
   if (path === '/api/pond/dex') return json(res, 200, { entries: {}, totals: { found: 0, possible: 20 } })
   if (path === '/api/pond/photos') {
     const body = await readBody(req)
-    if (req.method === 'POST') photoUploads.push({ at: Date.now(), bytes: body.length, headers: req.headers })
+    if (req.method === 'POST') photoUploads.push({ at: Date.now(), bytes: body.length, type: req.headers['content-type'], place: new URL(req.url, 'http://lab').searchParams.get('place') })
     return json(res, req.method === 'POST' ? 201 : 200, req.method === 'POST'
       ? { photo: { id: 'photo-lab', url: '/api/media/lab.jpg', at: new Date().toISOString() } }
       : { photos: [] })
@@ -321,7 +320,8 @@ check(!last(M.lines.slice(camFrom), /^TM_CAMTOOL shot /), 'a guest camera takes 
 await shot(M, 'phone-camera-guest')
 
 // 4. No pond album request: the pond photo store is the pond keepsake album, not a museum-wide one.
-check(photoUploads.length === 0, 'the camera did not POST to the pond-only /api/pond/photos', JSON.stringify(photoUploads))
+check(photoUploads.map((u) => u.place).join(',') === 'hall,pond' && photoUploads.every((u) => u.type === 'image/jpeg' && u.bytes > 1000),
+  'each snapshot saved a JPEG to the album with its room', JSON.stringify(photoUploads))
 check(D.errors.length === 0 && M.errors.length === 0, 'no page errors', [...D.errors, ...M.errors].join(' | '))
 
 // A contact sheet of the map states.

@@ -60,6 +60,7 @@ local function draw(self)
   if clip then
     probe(("TM_BACKPACK scrollbox %.1f %.1f %.1f %.1f content %.1f"):format(
       clip.x, clip.y, clip.w, clip.h, self.L.content or 0))
+    probe(("TM_BACKPACK scroll %.1f"):format(self.scroll))
   end
   if self.L.meta and self.L.meta.signin then
     local r = self.L.meta.signin

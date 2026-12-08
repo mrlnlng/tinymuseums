@@ -261,6 +261,9 @@ async function pressProbes(P, label) {
     const m = P.mark()
     await clickButton(P, id)
     check(await P.waitSince(m, new RegExp(`^TM_TOOLBAR press ${id}$`), 3000), `${label}: ${id} emits TM_TOOLBAR press ${id}`)
+    // Map and backpack open a card over the bar; the camera flashes. Let each finish before the next press.
+    if (id === 'camera') await P.page.waitForTimeout(1500)
+    else { await P.page.waitForTimeout(500); await P.page.keyboard.press('Escape'); await P.page.waitForTimeout(500) }
   }
   let m = P.mark()
   await clickButton(P, 'settings')

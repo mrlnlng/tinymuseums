@@ -2800,6 +2800,9 @@
 				el.addEventListener('click', function (e) {
 					e.preventDefault(); e.stopPropagation();
 					queue('b', id);
+					// The panel it opens listens for Escape on the canvas, not on this button.
+					var cv = document.getElementById('canvas');
+					if (cv) { try { cv.focus({ preventScroll: true }); } catch (err) {} }
 				});
 			});
 			mail.addEventListener('click', function (e) {

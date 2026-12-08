@@ -1,12 +1,12 @@
 -- The toolbar camera: a snapshot of the game view (the toolbar/HUD and the hall minimap hidden for the
--- frame), a white shutter flash, and the pond camera's sign-in line for a guest. It deliberately does
--- not write to /api/pond/photos: that store is the pond's keepsake album (a no_camera gate and
--- pond_photos rows), so a hall or atelier photo there would be mislabelled. See the report for the
--- general photo route this needs.
+-- frame), a white shutter flash, and the pond camera's sign-in line for a guest. The JPEG goes to
+-- /api/pond/photos with the current room's place (pond photo helpers in lua/pondphoto.lua).
 local P = require "lua.pondphoto"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 local Account = require "main.account"
+local Net = require "lua.net"
+local Site = require "main.site"
 
 local HUD, AUDIO, TURN = "bootstrap:/hud#hud", "bootstrap:/audio#audio", "bootstrap:/turn#turn"
 local FLASH = 0.24
@@ -130,9 +130,66 @@ local function snap(self)
   probe("TM_CAMTOOL snap")
 end
 
+local function decode(body)
+  local ok, value = pcall(json.decode, body or "")
+  return ok and value or nil
+end
+
+local upload
+local function start_net(self)
+  self.net, self.member, self.member_known = nil, nil, false
+  local base = Site.base("tiny.api_base")
+  if not base then self.member_known = true; return end
+  self.account_version = Account.version
+  self.net = Net.new(function(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+  end, base)
+  self.net:set_member(nil, Account.token)
+  -- Share the boot's /api/me answer with the hall; a later snapshot gets the member at once.
+  Session.me(Account.version, function(done)
+    self.net:request({ path = "api/me", done = done })
+  end, function(r)
+    self.inbox[#self.inbox + 1] = function()
+      if self.account_version ~= Account.version then return end
+      local body = decode(r.body)
+      self.member = type(body) == "table" and type(body.member) == "table" and body.member.id or nil
+      self.member_known = true
+      if self.member then self.net:set_member(self.member, Account.token) end
+      probe("TM_CAMTOOL member " .. tostring(self.member))
+      local pending = self.pending_upload
+      self.pending_upload = nil
+      if pending then upload(self, pending.bytes, pending.place) end
+    end
+  end)
+end
+
+function upload(self, bytes, place)
+  if not self.net or not self.member then
+    probe("TM_CAMTOOL upload_failed signed_out")
+    toast(self, P.ERRORS.signed_out)
+    return
+  end
+  probe(("TM_CAMTOOL upload %d %s"):format(#bytes, place))
+  local req = P.upload_opts(bytes, P.new_key(), place)
+  req.done = function(r)
+    self.inbox[#self.inbox + 1] = function()
+      local result = P.upload_result(r, decode)
+      if result.ok then
+        probe("TM_CAMTOOL saved " .. tostring(result.photo.id) .. " " .. tostring(result.status))
+        toast(self, "Saved to your album")
+      else
+        probe("TM_CAMTOOL upload_failed " .. tostring(result.error or result.status))
+        toast(self, P.error_text(result.error, result.status))
+      end
+    end
+  end
+  self.net:request(req)
+end
+
 function init(self)
   self.clock, self.capturing, self.capture_step, self.turn_covered = 0, false, 0, false
   self.flash_alpha, self.toast, self.flash_at = 0, nil, nil
+  self.inbox, self.member_known, self.pending_upload = {}, false, nil
   self.flash = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_color(self.flash, vmath.vector4(1, 1, 1, 1))
   gui.set_pivot(self.flash, gui.PIVOT_CENTER)
@@ -150,6 +207,7 @@ function init(self)
   gui.set_enabled(self.toast_text, false)
   gui.set_render_order(20)
   if html5 then html5.run(JS) end
+  if html5 then start_net(self) end
   layout(self)
 end
 
@@ -171,6 +229,13 @@ local function step_capture(self)
     self.flash_at, self.flash_alpha = self.clock, 1
     probe(("TM_CAMTOOL shot %d"):format(#bytes))
     probe("TM_CAMTOOL flash")
+    local place = P.place(Session.room)
+    if not place then
+      probe("TM_CAMTOOL upload_failed place")
+      toast(self, "The photo could not be saved just now.")
+      return
+    end
+    if self.member_known then upload(self, bytes, place) else self.pending_upload = { bytes = bytes, place = place } end
   end
 end
 
@@ -181,6 +246,12 @@ end
 
 function update(self, dt)
   self.clock = self.clock + dt
+  local inbox = self.inbox
+  self.inbox = {}
+  for _, fn in ipairs(inbox) do fn() end
+  if self.net then
+    if self.account_version ~= Account.version then start_net(self) else self.net:update(dt) end
+  end
   local cmd = read_cmd()
   if cmd == "snap" then msg.post(".", "toolbar_camera")
   elseif cmd == "close" then self.toast, self.flash_at, self.flash_alpha = nil, nil, 0 end

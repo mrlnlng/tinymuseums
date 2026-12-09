@@ -87,3 +87,10 @@ test("text input: a sheet email is a lowercase email field, a password stays a p
   has(js, "e.type='password';")
   has(js, 'e.autocomplete="current-password"')
 end)
+
+test("text input: a number field (birth month, year) is marked for the tray's 123 layer", function()
+  local js = T.place_js("tm-sheet", {
+    { id = "month", max = 2, keyboard = "number", placeholder = "Month" },
+  }, { month = BOX }, false, nil)
+  has(js, "e.setAttribute('data-kb','number');e.pattern='[0-9]*';")
+end)

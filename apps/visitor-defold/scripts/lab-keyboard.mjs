@@ -287,8 +287,10 @@ async function accountPassword(P, engine, size) {
       active: document.activeElement.id, kb: document.getElementById('tm-kb').classList.contains('tm-on'),
       label: document.querySelector('#tm-kb-letters [data-k="send"]').textContent,
       shift: document.querySelector('#tm-kb-letters [data-k="shift"]').getAttribute('aria-pressed'),
+      name: (() => { const n = document.getElementById('tm-kb-name'); return n && !n.hidden ? n.textContent : '' })(),
     }
   })
+  check(engine, size.label, email.name.length > 0, 'the docked field shows which field it is', JSON.stringify(email.name))
   check(engine, size.label, email.inputmode === 'none' && email.kb, 'the sign-in email opens our tray, not the system keyboard', `inputmode=${email.inputmode} kb=${email.kb}`)
   check(engine, size.label, email.type === 'email', 'the email is an email field', `type=${email.type}`)
   check(engine, size.label, email.shift === 'false', 'the email starts lowercase (shift off)', `shift=${email.shift}`)
@@ -306,6 +308,26 @@ async function accountPassword(P, engine, size) {
   const typedEmail = await page.$eval('#tm-sheet-email', (e) => e.value)
   check(engine, size.label, typedEmail === 'owner@example.test', 'tray keys type the sign-in email', JSON.stringify(typedEmail))
   await shot(P, size.label + '-email')
+
+  // Tapping beside the tray only puts the keyboard away: the sign-in card stays open with what was typed.
+  const closesBefore = P.lines.filter((l) => /^TM_SHEET close/.test(l)).length
+  const sb = await page.evaluate(() => { const r = document.getElementById('tm-kb-scrim').getBoundingClientRect(); return { x: r.left + 12, y: r.top + 12 } })
+  await page.touchscreen.tap(sb.x, sb.y)
+  await sleep(600)
+  const away = await page.evaluate(() => {
+    const e = document.getElementById('tm-sheet-email')
+    return {
+      kb: document.getElementById('tm-kb').classList.contains('tm-on'),
+      field: !!e && e.getBoundingClientRect().width > 20, value: e ? e.value : null,
+    }
+  })
+  const closesAfter = P.lines.filter((l) => /^TM_SHEET close/.test(l)).length
+  check(engine, size.label, !away.kb, 'a tap beside the tray puts the keyboard away')
+  check(engine, size.label, away.field && away.value === 'owner@example.test' && closesAfter === closesBefore,
+    'the sign-in card stays open after tapping away', JSON.stringify({ ...away, closed: closesAfter - closesBefore }))
+  await page.evaluate(() => document.getElementById('tm-sheet-email').focus())
+  await page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
+  await sleep(300)
 
   await page.locator('#tm-kb-letters [data-k="send"]').tap()
   await sleep(300)

@@ -197,7 +197,7 @@ export default function TermsPage() {
         <section className={styles.section}>
           <h2 className="section-title">Governing law</h2>
           <p>
-            These terms are governed by the laws of Canada and of the province where we are based.
+            These terms are governed by the laws of British Columbia and the federal laws of Canada.
             If you live elsewhere, you keep any protections your local consumer law gives you.
           </p>
         </section>

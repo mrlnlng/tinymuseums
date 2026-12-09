@@ -46,7 +46,7 @@ export default function PrivacyPage() {
           <h2 className="section-title">Who we are</h2>
           <p>
             Tiny Museums (&ldquo;the museum&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) runs
-            tinymuseums.com and the Tiny Museum game. We are based in Canada. We decide how and why your personal
+            tinymuseums.com and the Tiny Museum game. We are based in British Columbia, Canada. We decide how and why your personal
             information is used. You can reach us at{' '}
             <a href="mailto:hello@tinymuseums.com">hello@tinymuseums.com</a>.
           </p>
@@ -274,7 +274,8 @@ export default function PrivacyPage() {
           <p>
             <strong>Canada.</strong> You can ask to see and correct your information and withdraw
             your consent, subject to legal limits. If we cannot resolve your concern, you can
-            contact the Office of the Privacy Commissioner of Canada.
+            contact the Office of the Information and Privacy Commissioner for British Columbia or
+            the Office of the Privacy Commissioner of Canada.
           </p>
         </section>
 

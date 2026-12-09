@@ -10220,9 +10220,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/pondpanels.lua": {
-    "mtime": 1796846105.786854,
-    "seen": 1796846365.2775948,
-    "ast_hash": "8cc87c76b1c18e378791b3269b6c9607",
+    "mtime": 1796849725.1543763,
+    "seen": 1796850063.1033256,
+    "ast_hash": "dfad288a728e4f2f3a96c26d657704dc",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/pond/ops.lua": {
@@ -14546,9 +14546,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pond/marlow-face.png": {
-    "mtime": 1796719365.5561574,
-    "seen": 1796843485.683514,
-    "ast_hash": "47fc2d7dda4e262e63225745831b7d51",
+    "mtime": 1796849725.1543763,
+    "seen": 1796850063.1075008,
+    "ast_hash": "3c4041b2f4b8e811e1c8ad4c2c9dbc4e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/museum_map.lua": {
@@ -25913,6 +25913,12 @@
     "mtime": 1795926869.0697756,
     "seen": 1796843485.68418,
     "ast_hash": "37fb934d0a994a0cca55cbbe369a2177",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/art/gen-marlow-face.mjs": {
+    "mtime": 1796849725.1551962,
+    "seen": 1796850063.1035573,
+    "ast_hash": "a0bd9e0c0ffa7bf7e7bd5921f5e45b7f",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

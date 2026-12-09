@@ -592,6 +592,14 @@
 	}
 	#tm-chat.tm-guest #tm-toolbar-form { display: none; }
 	#tm-chat.tm-guest #tm-toolbar-signin { display: flex; flex: 0 0 auto; margin-top: 4px; }
+	/* On every frame but a sideways phone the form itself sits in the bar, between home and the
+	   backpack. A guest gets the account pill in that same slot. */
+	#tm-toolbar-chat > #tm-toolbar-form { flex: 1 1 auto; min-width: 0; }
+	#tm-toolbar-chat > #tm-toolbar-signin { display: none; flex: 1 1 auto; margin: 0; }
+	#tm-toolbar.tm-mode-strip.tm-guest #tm-toolbar-chat > #tm-toolbar-form { display: none; }
+	#tm-toolbar.tm-mode-strip.tm-guest #tm-toolbar-chat > #tm-toolbar-signin { display: flex; }
+	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-form,
+	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-signin { display: none; }
 	#tm-toolbar-form {
 		display: flex;
 		align-items: center;
@@ -686,20 +694,13 @@
 		text-align: center;
 	}
 	.tm-tb-unread-inline[hidden] { display: none; }
-	#tm-toolbar.tm-narrow #tm-toolbar-form { display: none; }
-	#tm-toolbar.tm-narrow #tm-toolbar-chat-open { display: flex; }
-	#tm-toolbar.tm-narrow #tm-toolbar-chat { flex: 0 0 auto; }
+	#tm-toolbar.tm-narrow.tm-mode-side #tm-toolbar-form { display: none; }
+	#tm-toolbar.tm-narrow.tm-mode-side #tm-toolbar-chat-open { display: flex; }
+	#tm-toolbar.tm-narrow.tm-mode-side #tm-toolbar-chat { flex: 0 0 auto; }
 	#tm-toolbar.tm-narrow #tm-toolbar-backpack { margin-left: auto; }
-	#tm-toolbar.tm-narrow.tm-chat #tm-toolbar-chat { flex: 1 0 100%; order: -1; margin-left: 0; margin-bottom: 2px; }
-	#tm-toolbar.tm-narrow.tm-chat #tm-toolbar-form {
-		display: flex;
-		flex: 1 1 auto;
-	}
-	#tm-toolbar.tm-narrow.tm-chat #tm-toolbar-chat-open { display: none; }
 	#tm-toolbar.tm-narrow #tm-toolbar-signin { display: none; }
-	#tm-toolbar.tm-narrow.tm-guest #tm-toolbar-chat-open { display: flex; }
-	#tm-toolbar.tm-narrow.tm-chat.tm-guest #tm-toolbar-form { display: none; }
-	#tm-toolbar.tm-narrow.tm-chat.tm-guest #tm-toolbar-chat-open { display: flex; }
+	/* The sideways phone card keeps its whole folded-button / open-card behaviour. */
+	#tm-toolbar.tm-narrow.tm-mode-side.tm-chat-open #tm-toolbar-chat-open { display: flex; }
 	/* The small log above the bar while the input is focused or expanded (and while the room is
 	   still finding the other visitors, so the old strip's notice is never lost). */
 	#tm-toolbar-log {
@@ -853,14 +854,12 @@
 	.tm-tb-setting.tm-on .tm-tb-knob { transform: translateX(13px); }
 	#tm-toolbar-align { display: none; }
 
-	/* --- the chat card (owner's W1 / L2 / P5 mocks) ------------------------------------- */
-	/* One cream card in three situations: the wide window's spare right margin (W1), a panel
-	   inside the frame above the bar (L2), and the sideways phone's right bar (P5). The toolbar's
-	   chat button always opens/closes it; the game frame never owns the message list any more.
-	   Everything inside scales from --tmc, set by the toolbar script from the card's width. */
-	#tm-toolbar #tm-toolbar-chat { flex: 0 0 auto; }
+	/* --- the chat card: the sideways phone's right bar (P5) only -------------------------- */
+	/* A sideways phone keeps the owner's cream card in the right bar, with the toolbar's chat
+	   button opening and folding it. Every larger frame uses the light strip below instead. */
+	#tm-toolbar.tm-mode-side #tm-toolbar-chat { flex: 0 0 auto; }
 	#tm-toolbar #tm-toolbar-backpack { margin-left: auto; }
-	#tm-toolbar-chat-open { display: flex; }
+	#tm-toolbar.tm-mode-side #tm-toolbar-chat-open { display: flex; }
 	#tm-toolbar.tm-chat-open #tm-toolbar-chat-open {
 		background: #fde3ea;
 		border-color: #c22252;
@@ -1147,6 +1146,178 @@
 	#tm-chat #tm-toolbar-people-list { gap: calc(4px * var(--tmc, 1)); }
 	#tm-chat #tm-toolbar-people-empty { font-size: calc(11px * var(--tmc, 1)); }
 	#tm-chat #tm-toolbar-alone-hint { margin: 0 calc(2px * var(--tmc, 1)); color: #9b7058; font-size: calc(11px * var(--tmc, 1)); }
+
+	/* --- the light bottom-left chat strip (every frame but a sideways phone) --------------- */
+	/* The toolbar carries the cream input pill between home and the backpack. Recent lines sit
+	   just above the bar, bottom-left, and fade; focusing the pill opens the room history behind
+	   them. Both are page DOM over the game and scale with the bar's `sc` (`--tms`). */
+	#tm-toolbar.tm-mode-strip #tm-toolbar-chat { flex: 1 1 auto; min-width: 0; }
+	#tm-toolbar.tm-mode-strip #tm-toolbar-chat-open { display: none; }
+	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat { flex: 0 0 auto; }
+	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat-open { display: flex; }
+	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-form,
+	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-signin { display: none; }
+	#tm-toolbar.tm-mode-strip.tm-narrow #tm-toolbar-chat > #tm-toolbar-form { display: flex; }
+	#tm-toolbar.tm-mode-strip.tm-narrow.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-form { display: none; }
+	#tm-toolbar.tm-mode-strip.tm-narrow.tm-guest #tm-toolbar-chat > #tm-toolbar-form { display: none; }
+	#tm-toolbar.tm-mode-strip.tm-narrow.tm-guest #tm-toolbar-chat > #tm-toolbar-signin { display: flex; }
+	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-form,
+	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-signin { display: none; }
+	#tm-toolbar.tm-mode-strip.tm-narrow.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-signin { display: none; }
+
+	#tm-chat-idle {
+		position: fixed;
+		z-index: 618;
+		display: none;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 3px;
+		box-sizing: border-box;
+		pointer-events: none;
+		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, -apple-system, sans-serif;
+		--tms: 1;
+	}
+	#tm-chat-idle.tm-on { display: flex; }
+	#tm-chat-idle .tm-tb-idle-line,
+	#tm-chat-history .tm-tb-line {
+		align-self: flex-start;
+		max-width: 100%;
+		box-sizing: border-box;
+		padding: 3px 9px;
+		border: 0;
+		border-radius: 8px;
+		background: rgba(58, 14, 32, 0.52);
+		color: #fff4e2;
+		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, -apple-system, sans-serif;
+		font-size: 13px;
+		line-height: 1.3;
+		text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+	}
+	#tm-chat-idle .tm-tb-idle-line {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		opacity: 1;
+		transition: opacity 2s ease;
+	}
+	#tm-chat-idle .tm-tb-idle-line.tm-fading { opacity: 0; }
+	#tm-chat-idle .tm-tb-idle-line.tm-tb-me,
+	#tm-chat-history .tm-tb-line.tm-tb-me {
+		background: rgba(194, 34, 82, 0.62);
+		color: #fff4e2;
+	}
+	#tm-chat-idle .tm-tb-idle-line b,
+	#tm-chat-history .tm-tb-line b {
+		margin-right: 4px;
+		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, -apple-system, sans-serif;
+		font-weight: 800;
+	}
+	#tm-chat-idle .tm-tb-idle-line.tm-tb-me b,
+	#tm-chat-history .tm-tb-line.tm-tb-me b { color: #fff; }
+	#tm-chat-idle .tm-tb-idle-line.tm-tb-notice,
+	#tm-chat-history .tm-tb-line.tm-tb-notice {
+		color: #f7dfcc;
+		font-style: italic;
+	}
+
+	#tm-chat-history {
+		position: fixed;
+		z-index: 619;
+		display: none;
+		flex-direction: column;
+		box-sizing: border-box;
+		max-height: 52vh;
+		padding: 9px 11px 11px;
+		border: 1px solid rgba(255, 220, 232, 0.18);
+		border-radius: 14px;
+		background: rgba(42, 10, 24, 0.42);
+		-webkit-backdrop-filter: blur(6px);
+		backdrop-filter: blur(6px);
+		color: #fff4e2;
+		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, -apple-system, sans-serif;
+		--tms: 1;
+	}
+	#tm-chat-history.tm-on { display: flex; }
+	#tm-chat-history-head {
+		display: flex;
+		align-items: center;
+		flex: 0 0 auto;
+		gap: 7px;
+		padding: 0 2px 6px;
+		color: #fff4e2;
+		font-size: 12px;
+		font-weight: 800;
+		line-height: 1.2;
+	}
+	#tm-chat-history-title { letter-spacing: 0.02em; }
+	#tm-chat-history-here { color: rgba(255, 244, 226, 0.82); font-weight: 400; white-space: nowrap; }
+	#tm-chat-history-head .tm-tb-mini {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: 0 0 auto;
+		box-sizing: border-box;
+		width: 22px;
+		height: 22px;
+		margin: 0 0 0 2px;
+		padding: 0;
+		border: 1px solid rgba(255, 236, 198, 0.55);
+		border-radius: 50%;
+		background: rgba(255, 248, 230, 0.14);
+		color: #fff8e6;
+		font-family: inherit;
+		font-size: 12px;
+		line-height: 1;
+		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+	#tm-chat-history-head .tm-tb-mini svg { display: block; width: 13px; height: 13px; pointer-events: none; }
+	#tm-chat-history-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
+	#tm-chat-history #tm-toolbar-log-list {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		gap: 3px;
+		min-height: 0;
+		overflow-x: hidden;
+		overflow-y: auto;
+		padding: 1px 2px 2px;
+		scrollbar-width: thin;
+		overscroll-behavior: contain;
+	}
+	#tm-chat-history #tm-toolbar-log-list > .tm-tb-line:first-child { margin-top: auto; }
+	#tm-chat-history .tm-tb-line {
+		flex: none;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+	}
+	#tm-chat-history.tm-settings #tm-toolbar-log-list { display: none; }
+	#tm-chat-history #tm-toolbar-chat-settings {
+		position: static;
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		gap: 5px;
+		min-height: 0;
+		max-height: none;
+		margin: 0;
+		padding: 2px;
+		overflow-y: auto;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		box-shadow: none;
+		color: #fff4e2;
+		scrollbar-width: thin;
+	}
+	#tm-chat-history #tm-toolbar-chat-settings[hidden] { display: none; }
+	#tm-chat-history .tm-tb-settings-head { border-bottom: 1px solid rgba(255, 236, 198, 0.25); }
+	#tm-chat-history #tm-toolbar-chat-title { color: #fff4e2; }
+	#tm-chat-history #tm-toolbar-chat-here { color: rgba(255, 244, 226, 0.72); }
+	#tm-chat-history #tm-toolbar-chat-close { border: 0; }
+	#tm-chat-history #tm-toolbar-chat-state { color: rgba(255, 244, 226, 0.78); }
 	/* Percy's mail, top-left inside the frame. The idle sprite is the existing NPC art; the envelope
 	   is the owner's new_mail_icon.svg; the badge is the unopened count (hidden at zero). */
 	#tm-toolbar-mail {
@@ -1333,6 +1504,21 @@
 			</button>
 			<p id="tm-toolbar-alone-hint">Hide other visitors, and stop showing yourself to them.</p>
 		</div>
+	</div>
+	<!-- TM CHAT STRIP: recent lines bottom-left, and the room history while the bar's input pill
+	     has the focus. Hidden on a sideways phone, which keeps the right-bar card above. -->
+	<div id="tm-chat-idle" role="log" aria-live="polite" aria-hidden="true"></div>
+	<div id="tm-chat-history" role="region" aria-label="Chat history" aria-hidden="true">
+		<div id="tm-chat-history-head">
+			<span id="tm-chat-history-title">Chat</span>
+			<span aria-hidden="true">·</span>
+			<span id="tm-chat-history-here">1 here</span>
+			<span aria-hidden="true">·</span>
+			<button class="tm-tb-mini" id="tm-chat-history-gear" type="button" tabindex="-1" aria-label="Chat settings">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.55-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.74 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.37.29.61.22l2.39-.96c.5.39 1.04.7 1.63.94l.36 2.54c.05.24.25.42.5.42h3.84c.25 0 .45-.18.5-.42l.36-2.54c.59-.24 1.13-.55 1.63-.94l2.39.96c.23.08.49 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/></svg>
+			</button>
+		</div>
+		<div id="tm-chat-history-body"></div>
 	</div>
 	<!-- TM KEYBOARD: the owner's mock A (tray), page DOM over the canvas. Hidden unless a field
 	     with inputmode="none" (a sideways touch phone) has the focus. The pill sits just above
@@ -2871,6 +3057,12 @@
 			var mailBadge = document.getElementById('tm-toolbar-mail-badge');
 			var stampCount = document.getElementById('tm-toolbar-stamp-count');
 			var chatEl = document.getElementById('tm-chat');
+			var stripEl = document.getElementById('tm-chat-idle');
+			var historyEl = document.getElementById('tm-chat-history');
+			var historyBody = document.getElementById('tm-chat-history-body');
+			var historyHere = document.getElementById('tm-chat-history-here');
+			var historyGear = document.getElementById('tm-chat-history-gear');
+			var chatDiv = document.getElementById('tm-toolbar-chat');
 			var logEl = document.getElementById('tm-toolbar-log');
 			var logList = document.getElementById('tm-toolbar-log-list');
 			var hereEl = document.getElementById('tm-toolbar-here');
@@ -2900,7 +3092,8 @@
 				camera: document.getElementById('tm-toolbar-camera'),
 				settings: document.getElementById('tm-toolbar-settings')
 			};
-			if (!bar || !mail || !mailBadge || !stampCount || !chatEl || !logEl || !logList || !hereEl || !peopleEl
+			if (!bar || !mail || !mailBadge || !stampCount || !chatEl || !stripEl || !historyEl || !historyBody
+				|| !historyHere || !historyGear || !chatDiv || !logEl || !logList || !hereEl || !peopleEl
 				|| !logClose || !chatBtn || !unreadEl || !unreadInline || !form || !signin || !input || !sendEl || !settingsEl
 				|| !settingsHere || !settingsState || !settingsClose || !muteEl || !muteValue
 				|| !peopleListEl || !peopleEmpty || !aloneEl || !app) return;
@@ -2912,14 +3105,16 @@
 			window.__tmToolbarOn = window.__tmToolbarOn === true;
 			window.__tmToolbarInput = { seq: 0, events: [] };
 			window.__tmInChatStrip = function (t) {
-				return !!(t && t.closest && t.closest('#tm-toolbar, #tm-toolbar-mail, #tm-chat'));
+				return !!(t && t.closest && t.closest('#tm-toolbar, #tm-toolbar-mail, #tm-chat, #tm-chat-idle, #tm-chat-history'));
 			};
 			window.__tmChatSide = false;
-			window.__tmChatMode = 'panel';
+			window.__tmChatMode = 'strip';
 
+			var mode = 'strip';
 			var expanded = false, focused = false, settingsOpen = false, settingsKey = '';
 			var lastSig = '', lastLayout = '', lastAck = 0, lastRefused = 0, dismissedNote = 0;
-			var pending = null, narrow = false, lastMode = '', columnSeen = false;
+			var pending = null, narrow = false, fallback = false, lastMode = '';
+			var idleItems = [], idleSeen = {}, idleRoom = null, idleNotice = '', idleSeq = 0;
 
 			function queue(kind, arg) {
 				var q = window.__tmToolbarInput;
@@ -2949,6 +3144,94 @@
 				return '#' + h + m + l;
 			}
 
+			// --- the fading bottom-left strips -------------------------------------------------
+			// They are a separate view from the history list: the card/history keeps every line,
+			// while at most four strips sit over the game, each for 8 s then a 2 s fade.
+			function removeIdle(item) {
+				if (!item) return;
+				if (item.timers) {
+					for (var i = 0; i < item.timers.length; i++) clearTimeout(item.timers[i]);
+				}
+				if (item.el && item.el.parentNode) item.el.parentNode.removeChild(item.el);
+				var at = idleItems.indexOf(item);
+				if (at >= 0) idleItems.splice(at, 1);
+			}
+
+			function clearIdle() {
+				while (idleItems.length) removeIdle(idleItems[0]);
+				idleSeen = {};
+				idleRoom = null;
+				idleNotice = '';
+			}
+
+			function addIdleEl(el) {
+				while (idleItems.length >= 4) removeIdle(idleItems[0]);
+				stripEl.appendChild(el);
+				var item = { el: el, timers: [] };
+				item.timers.push(setTimeout(function () { el.classList.add('tm-fading'); }, 8000));
+				item.timers.push(setTimeout(function () { removeIdle(item); }, 10000));
+				idleItems.push(item);
+			}
+
+			function idleLine(l) {
+				l = l || {};
+				var el = document.createElement('div');
+				el.className = 'tm-tb-idle-line' + (l.me === true ? ' tm-tb-me' : '');
+				var name = document.createElement('b');
+				name.textContent = l.me === true ? 'You' : (l.name || 'Visitor');
+				name.style.color = l.me === true ? '#fff' : colour(l.colour);
+				el.appendChild(name);
+				el.appendChild(document.createTextNode(l.text || ''));
+				addIdleEl(el);
+			}
+
+			function idleNoticeLine(text) {
+				var el = document.createElement('div');
+				el.className = 'tm-tb-idle-line tm-tb-notice';
+				el.textContent = text || '';
+				addIdleEl(el);
+			}
+
+			function lineKey(l) {
+				l = l || {};
+				return (l.pid || '') + '|' + (l.at || 0) + '|' + (l.text || '');
+			}
+
+			// Compare each draw with the previous one. On the first draw of a room the lines already
+			// in its history are old news (a quiet room stays quiet); only arrivals after that show.
+			function syncIdle(st) {
+				if (mode !== 'strip') return;
+				var chat = (st && st.chat) || {};
+				var demo = window.__tmChatDemo;
+				var lines = demo ? (demo.lines || []) : (chat.lines || []);
+				var room = demo ? '\u0000demo' : (st && st.room) || '';
+				if (room !== idleRoom) {
+					idleRoom = room;
+					idleSeen = {};
+					idleNotice = '';
+					for (var b = 0; b < lines.length; b++) idleSeen[lineKey(lines[b])] = 1;
+				} else {
+					for (var i = 0; i < lines.length; i++) {
+						var key = lineKey(lines[i]);
+						if (idleSeen[key]) continue;
+						idleSeen[key] = 1;
+						idleLine(lines[i]);
+					}
+				}
+				var notice = demo ? '' : (chat.notice || '');
+				if (notice && notice !== idleNotice) {
+					idleNotice = notice;
+					idleNoticeLine(notice);
+				} else if (!notice) {
+					idleNotice = '';
+				}
+			}
+
+			// While the history is open the strips would only repeat it.
+			function idleVisible() {
+				return mode === 'strip' && window.__tmToolbarOn === true && !expanded;
+			}
+
 			function renderLines(st) {
 				logList.textContent = '';
 				var chat = (st && st.chat) || {};
@@ -2966,17 +3249,20 @@
 					var l = lines[i] || {};
 					var chip = document.createElement('div');
 					chip.className = 'tm-tb-line' + (l.me === true ? ' tm-tb-me' : '');
-					if (l.me !== true && l.name) {
+					// In the strip's history every line is a strip with its speaker named, even your
+					// own ("You" in white). The sideways phone card keeps its right-aligned bubble.
+					if (l.name && (mode === 'strip' || l.me !== true)) {
 						var name = document.createElement('b');
 						name.textContent = l.name;
-						name.style.color = colour(l.colour);
+						name.style.color = (l.me === true && mode === 'strip') ? '#fff' : colour(l.colour);
 						chip.appendChild(name);
 					}
 					chip.appendChild(document.createTextNode(l.text || ''));
 					logList.appendChild(chip);
 				}
+				historyHere.textContent = String((demo && demo.here) || chat.here || 1) + ' here';
 				// Every line is a flex:none item, so the list never squashes the boxes; pin the
-				// newest line to the bottom even when the card was just opened or resized.
+				// newest line to the bottom even when the history was just opened or resized.
 				logList.scrollTop = logList.scrollHeight;
 			}
 
@@ -3044,6 +3330,7 @@
 				settingsOpen = true;
 				settingsEl.hidden = false;
 				chatEl.classList.add('tm-settings');
+				historyEl.classList.add('tm-settings');
 				renderSettings(window.__tmToolbar, true);
 				layout(true);
 			}
@@ -3053,8 +3340,23 @@
 				settingsOpen = false;
 				settingsEl.hidden = true;
 				chatEl.classList.remove('tm-settings');
+				historyEl.classList.remove('tm-settings');
 				settingsKey = '';
 				layout(true);
+			}
+
+			// The one set of chat nodes serves both layouts: the card (sideways phone) owns the
+			// form and list, while the strip puts the form in the toolbar and the list/settings in
+			// the history backdrop. Moving a node keeps every listener and the Lua contract intact.
+			function placeChatNodes(m) {
+				var strip = m !== 'side';
+				var slot = strip ? chatDiv : logEl;
+				if (form.parentNode !== slot) slot.appendChild(form);
+				if (signin.parentNode !== slot) slot.appendChild(signin);
+				var listSlot = strip ? historyBody : logEl;
+				if (logList.parentNode !== listSlot) listSlot.appendChild(logList);
+				var settingsSlot = strip ? historyBody : chatEl;
+				if (settingsEl.parentNode !== settingsSlot) settingsSlot.appendChild(settingsEl);
 			}
 
 			function setExpanded(on, silent, focus) {
@@ -3074,7 +3376,8 @@
 				}
 				chatBtn.setAttribute('aria-pressed', expanded ? 'true' : 'false');
 				chatBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-				chatEl.setAttribute('aria-hidden', expanded ? 'false' : 'true');
+				chatEl.setAttribute('aria-hidden', (expanded && mode === 'side') ? 'false' : 'true');
+				historyEl.setAttribute('aria-hidden', (expanded && mode === 'strip') ? 'false' : 'true');
 			}
 
 			function viewport() {
@@ -3087,9 +3390,8 @@
 			}
 
 			// The bar is inside the game frame (the stage element the engine itself uses), never in the
-			// page margins. The chat card chooses one of the owner's three situations: W1 in the spare
-			// page space to the right of a wide frame, L2 as a panel inside the frame above the bar, or
-			// P5 in a sideways phone's right bar. The toolbar always carries the chat button.
+			// page margins. A sideways phone keeps the owner's P5 right-bar card; every other frame
+			// uses the light strip (input pill in the bar, fading lines bottom-left).
 			function layout(force) {
 				var vp = viewport();
 				var safe = safeArea();
@@ -3112,15 +3414,53 @@
 				var rightMargin = Math.max(0, vp.w - r.right);
 				var sidewaysPhone = sideQuery.matches && vp.w > vp.h;
 				// P5 owns a sideways phone's right bar (the owner's phone is ~139 px; a 844x390 page
-				// leaves 89, still a usable 77 px card). Only a bar too small for a card falls back
-				// to L2 inside the frame. W1 needs a genuine spare page margin; all else is L2.
-				var mode = (sidewaysPhone && rightMargin >= 80) ? 'side' : (rightMargin >= 220 ? 'column' : 'panel');
+				// leaves 89, still a usable 77 px card). Every other frame gets the light strip: the
+				// input pill in the bar and recent lines bottom-left.
+				mode = (sidewaysPhone && rightMargin >= 80) ? 'side' : 'strip';
+				// A narrow bar keeps the pill while it can be at least ~160 px wide; below that the
+				// chat button comes back and opens the history backdrop instead.
+				var barRow = document.getElementById('tm-toolbar-bar');
+				fallback = false;
+				if (mode === 'strip' && narrow && barRow) {
+					var bcs = getComputedStyle(barRow);
+					var gapPx = parseFloat(bcs.columnGap || bcs.gap || '0') || 0;
+					var padL = parseFloat(bcs.paddingLeft || '0') || 0;
+					var padR = parseFloat(bcs.paddingRight || '0') || 0;
+					var bord = (parseFloat(bcs.borderLeftWidth || '0') || 0) + (parseFloat(bcs.borderRightWidth || '0') || 0);
+					var fixed = 0, fixedN = 0;
+					for (var ci = 0; ci < barRow.children.length; ci++) {
+						var child = barRow.children[ci];
+						if (child === chatDiv) continue;
+						fixed += child.offsetWidth;
+						fixedN++;
+					}
+					var available = width / sc - bord - padL - padR - fixed - gapPx * (fixedN + 1);
+					fallback = available < 160;
+				}
+				bar.classList.toggle('tm-mode-side', mode === 'side');
+				bar.classList.toggle('tm-mode-strip', mode === 'strip');
+				bar.classList.toggle('tm-strip-fallback', mode === 'strip' && fallback);
 				var key = [r.left.toFixed(1), r.top.toFixed(1), r.width.toFixed(1), r.height.toFixed(1),
-					left.toFixed(1), width.toFixed(1), bottom.toFixed(1), sc.toFixed(3), narrow,
-					mode, expanded, settingsOpen, window.__tmKbOpen === true, window.__tmToolbarOn === true,
+					left.toFixed(1), width.toFixed(1), bottom.toFixed(1), sc.toFixed(3), narrow, mode, fallback,
+					expanded, settingsOpen, window.__tmKbOpen === true, window.__tmToolbarOn === true,
 					safe.top.toFixed(1), safe.right.toFixed(1), safe.bottom.toFixed(1), safe.left.toFixed(1)].join('|');
 				if (!force && key === lastLayout) return;
 				lastLayout = key;
+				if (mode !== lastMode) {
+					lastMode = mode;
+					if (expanded) {
+						expanded = false;
+						if (settingsOpen) {
+							settingsOpen = false;
+							settingsEl.hidden = true;
+							chatEl.classList.remove('tm-settings');
+							historyEl.classList.remove('tm-settings');
+						}
+					}
+					placeChatNodes(mode);
+				}
+				window.__tmChatMode = mode;
+				chatEl.classList.toggle('tm-mode-side', mode === 'side');
 				bar.style.left = left + 'px';
 				bar.style.width = (width / sc) + 'px';
 				bar.style.bottom = bottom + 'px';
@@ -3132,20 +3472,6 @@
 				mail.style.scale = sc < 1 ? String(sc) : '';
 				var br = bar.getBoundingClientRect();
 
-				var prevMode = lastMode;
-				lastMode = mode;
-				window.__tmChatMode = mode;
-				chatEl.classList.remove('tm-mode-column', 'tm-mode-panel', 'tm-mode-side');
-				chatEl.classList.add('tm-mode-' + mode);
-				if (mode !== prevMode) {
-					if (mode === 'column' && !columnSeen) {
-						columnSeen = true;
-						setExpanded(true, false, false);
-					} else if (mode !== 'column' && prevMode === 'column' && expanded) {
-						setExpanded(false, false, false);
-					}
-				}
-
 				var cardW = 0, cardH = 0, cardL = 0, cardT = 0, tmc = 1;
 				if (mode === 'side') {
 					cardW = Math.max(64, rightMargin - 12);
@@ -3154,31 +3480,6 @@
 					cardH = Math.max(80, vp.h - cardT - Math.max(0, safe.bottom) - 6);
 					if (cardL + cardW > vp.w - 6) cardW = Math.max(64, vp.w - 6 - cardL);
 					tmc = Math.max(0.62, Math.min(1, cardW / 220));
-					// A very narrow bar (844x390 leaves ~77 px): drop the "N here" count so close still fits.
-				} else if (mode === 'column') {
-					cardW = Math.max(200, Math.min(240, rightMargin - 12));
-					cardW = Math.min(cardW, Math.max(140, rightMargin - 4));
-					var gap = Math.max(4, (rightMargin - cardW) / 2);
-					cardL = r.right + gap;
-					cardT = r.top;
-					cardH = r.height;
-					tmc = Math.max(0.78, Math.min(1, cardW / 220));
-				} else {
-					var insetR = 12 * sc;
-					cardW = Math.min(320 * sc, Math.max(160 * sc, r.width - 24 * sc));
-					cardL = r.right - insetR - cardW;
-					cardT = r.top + 12 * sc;
-					var cardB = br.top - 10 * sc;
-					// On a sideways phone that fell back to L2 (the right bar is too narrow) the
-					// tray keyboard crosses the frame: keep the card above its pill, not behind it.
-					if (window.__tmKbOpen) {
-						var pillEl = document.getElementById('tm-kb-pill');
-						var pr = pillEl && pillEl.getBoundingClientRect();
-						if (pr && pr.height > 0) cardB = Math.min(cardB, pr.top - 6 * sc);
-					}
-					if (!(cardB > cardT + 80)) cardB = r.bottom - 12 * sc;
-					cardH = Math.max(120, cardB - cardT);
-					tmc = Math.max(0.62, Math.min(1, cardW / 320));
 				}
 				chatEl.classList.toggle('tm-tight', mode === 'side' && cardW < 110);
 				chatEl.style.left = cardL.toFixed(1) + 'px';
@@ -3187,11 +3488,28 @@
 				chatEl.style.height = cardH.toFixed(1) + 'px';
 				chatEl.style.setProperty('--tmc', tmc.toFixed(3));
 				chatEl.classList.toggle('tm-typing', window.__tmKbOpen === true);
-				chatEl.classList.toggle('tm-on', expanded && window.__tmToolbarOn === true);
+				chatEl.classList.toggle('tm-on', mode === 'side' && expanded && window.__tmToolbarOn === true);
+				// The strip sits 6 px above the bar, aligned with its left edge, and no wider than 440.
+				var lift = vp.h - br.top + 6 * sc;
+				var stripW = Math.min(440 * sc, br.width);
+				historyEl.style.left = br.left.toFixed(1) + 'px';
+				historyEl.style.width = stripW.toFixed(1) + 'px';
+				historyEl.style.bottom = lift.toFixed(1) + 'px';
+				historyEl.style.setProperty('--tms', sc.toFixed(3));
+				stripEl.style.left = br.left.toFixed(1) + 'px';
+				stripEl.style.maxWidth = stripW.toFixed(1) + 'px';
+				stripEl.style.bottom = lift.toFixed(1) + 'px';
+				stripEl.style.setProperty('--tms', sc.toFixed(3));
+				var showHistory = mode === 'strip' && expanded && window.__tmToolbarOn === true;
+				historyEl.classList.toggle('tm-on', showHistory);
+				historyEl.setAttribute('aria-hidden', showHistory ? 'false' : 'true');
+				var showIdle = idleVisible();
+				stripEl.classList.toggle('tm-on', showIdle);
+				stripEl.setAttribute('aria-hidden', showIdle ? 'false' : 'true');
 				bar.classList.toggle('tm-chat-open', expanded);
 				chatBtn.setAttribute('aria-pressed', expanded ? 'true' : 'false');
 				chatBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-				chatEl.setAttribute('aria-hidden', expanded ? 'false' : 'true');
+				chatEl.setAttribute('aria-hidden', (mode === 'side' && expanded) ? 'false' : 'true');
 
 				var wasSide = window.__tmChatSide === true;
 				window.__tmChatSide = mode === 'side' && expanded && window.__tmToolbarOn === true;
@@ -3233,8 +3551,8 @@
 					return;
 				}
 				// Coming back from a sheet or close-up that hid the bar: the layout pass below is cached
-				// on geometry, so ask it to run again and put the open card (and the joystick rule) back.
-				if (expanded !== chatEl.classList.contains('tm-on')) lastLayout = '';
+				// on geometry, so ask it to run again and put the open card/history (and joystick) back.
+				if (expanded !== (mode === 'side' ? chatEl.classList.contains('tm-on') : historyEl.classList.contains('tm-on'))) lastLayout = '';
 				stampCount.textContent = st.stamps || '...';
 				var count = st.mail && st.mail.count ? st.mail.count : 0;
 				mailBadge.textContent = String(count);
@@ -3242,9 +3560,9 @@
 				var chat = st.chat || {};
 				var demo = window.__tmChatDemo;
 				var ready = demo ? true : chat.ready === true;
-				// Guests read the room but cannot send (the owner's accounts plan): in the card the
-				// input becomes the "Sign in to chat" button, which opens the account sheet.
-				var guest = !demo && chat.guest === true;
+				// Guests read the room but cannot send (the owner's accounts plan): in the card, and in
+				// the bar's slot, the input becomes the "Sign in to chat" button (account sheet).
+				var guest = window.__tmChatGuest === true || (!demo && chat.guest === true);
 				bar.classList.toggle('tm-guest', guest);
 				chatEl.classList.toggle('tm-guest', guest);
 				if (guest && focused) { focused = false; try { input.blur(); } catch (err) {} }
@@ -3253,6 +3571,7 @@
 				form.classList.toggle('tm-disabled', !ready);
 				input.placeholder = ready ? 'Say hi…' : (chat.notice || 'Say hi…');
 				hereEl.textContent = String(demo ? demo.here : (chat.here || 1)) + ' here';
+				historyHere.textContent = String(demo ? demo.here : (chat.here || 1)) + ' here';
 				var unread = demo ? 0 : (chat.unread | 0);
 				var unreadText = unread > 9 ? '9+' : String(unread);
 				unreadEl.textContent = unreadText;
@@ -3273,15 +3592,13 @@
 				if (chat.refused > lastRefused) {
 					lastRefused = chat.refused;
 					if (pending && pending.id === chat.refused) pending = null;
-					if (chat.note) {
-						setExpanded(true, false, false);
-						renderLines(st);
-					}
+					if (chat.note) idleNoticeLine(chat.note);
 				}
-				// The "Finding the other visitors…" notice shows in the log while the bar itself stays
-				// folded on a narrow frame; the chat button only expands when the visitor asks it to.
+				// The "Finding the other visitors…" notice and refusal notes show as fading bottom-left
+				// strips, never by forcing the history open.
 				if (settingsOpen) renderSettings(st, false);
 				layout(false);
+				syncIdle(st);
 				var br = bar.getBoundingClientRect(), ar = app.getBoundingClientRect();
 				window.__tmToolbarStageTop = Math.max(0, br.top - ar.top);
 				// Percy's corner as fractions of the frame, so a scene can keep its own top-left chips
@@ -3316,6 +3633,9 @@
 			});
 			chatBtn.addEventListener('click', function (e) {
 				e.preventDefault(); e.stopPropagation();
+				// In the strip this button only exists on a frame too narrow for the pill; it opens
+				// the history backdrop. The card keeps its original open/fold behaviour.
+				if (mode === 'strip') { setExpanded(!expanded, false, false); return; }
 				var chat = window.__tmToolbar && window.__tmToolbar.chat;
 				setExpanded(!expanded, false, !(chat && chat.guest === true));
 			});
@@ -3331,6 +3651,10 @@
 				try { input.blur(); } catch (err) {}
 			});
 			peopleEl.addEventListener('click', function (e) {
+				e.preventDefault(); e.stopPropagation();
+				if (settingsOpen) closeSettings(); else openSettings();
+			});
+			historyGear.addEventListener('click', function (e) {
 				e.preventDefault(); e.stopPropagation();
 				if (settingsOpen) closeSettings(); else openSettings();
 			});
@@ -3357,14 +3681,19 @@
 				focused = true;
 				if (window.__tmKbPrepare) window.__tmKbPrepare(input, GROUP);
 				queue('f', true);
-				// Focusing never folds the card again (the owner asked for a stable chat surface); it
-				// only makes sure the card is open when a field somehow got focus while closed.
+				// Focusing never folds the surface again (the owner asked for a stable chat surface); it
+				// only makes sure the history is open when the field somehow got focus while closed.
 				if (!expanded) setExpanded(true, false, false);
 				else layout(true);
 			});
 			input.addEventListener('blur', function () {
 				focused = false;
 				queue('f', false);
+				// In the strip, blur (Escape, the game, or anything outside) folds the history away.
+				// A deferred check lets the settings buttons keep focus.
+				if (mode === 'strip') setTimeout(function () {
+					if (!focused && expanded && !settingsOpen) setExpanded(false, false, false);
+				}, 0);
 			});
 			input.addEventListener('input', function () {
 				if (lastRefused > dismissedNote) dismissedNote = lastRefused;
@@ -3401,25 +3730,90 @@
 				setExpanded(false, false, false);
 			}, true);
 
+			// Enter or T on the canvas opens the bar's field (the strip only; P5 keeps its card).
+			function plainFieldFocused() {
+				var a = document.activeElement;
+				if (!a) return false;
+				if (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable) return true;
+				return !!(a.closest && a.closest('#tm-sheet, #tm-toolbar-mail, #tm-chat-history'));
+			}
+			function focusStrip() {
+				if (window.__tmToolbarOn !== true || mode === 'side') return;
+				if (fallback || window.__tmChatGuest === true || input.disabled) {
+					setExpanded(true, false, false);
+					return;
+				}
+				// The engine can re-focus the canvas from its own key handler in the same event; move
+				// the focus after it has finished with this press.
+				setTimeout(function () {
+					if (mode === 'side' || focused) return;
+					try { input.focus({ preventScroll: true }); } catch (err) { try { input.focus(); } catch (e) {} }
+				}, 0);
+			}
+			window.addEventListener('keydown', function (e) {
+				if (mode === 'side' || e.defaultPrevented) return;
+				if (e.key !== 'Enter' && e.key !== 't' && e.key !== 'T') return;
+				if (e.ctrlKey || e.metaKey || e.altKey) return;
+				if (plainFieldFocused()) return;
+				var t = e.target;
+				var onCanvas = !!t && (t === document.body || t === document.documentElement || t.id === 'canvas'
+					|| (t.closest && t.closest('#app-container')));
+				if (!onCanvas) return;
+				e.preventDefault();
+				e.stopPropagation();
+				focusStrip();
+			}, true);
+
+			// Clicking the game (anything outside the chat surfaces) folds the history and drops focus.
+			document.addEventListener('pointerdown', function (e) {
+				if (mode !== 'strip' || !expanded) return;
+				if (e.target && e.target.closest && e.target.closest('#tm-chat-history, #tm-chat-idle, #tm-toolbar, #tm-toolbar-mail, #tm-chat')) return;
+				setExpanded(false, false, false);
+			}, true);
+			// Buttons inside the history (gear, close, mute rows) must not blur the field first.
+			historyEl.addEventListener('pointerdown', function (e) {
+				if (e.target && e.target.closest && e.target.closest('button')) e.preventDefault();
+				e.stopPropagation();
+			});
+
 			['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointermove', 'mousedown', 'mouseup'].forEach(function (type) {
 				bar.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
 				mail.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
 				chatEl.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
+				historyEl.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
 			});
 			bar.addEventListener('wheel', function (e) { e.stopPropagation(); }, { passive: true });
 			chatEl.addEventListener('wheel', function (e) { e.stopPropagation(); }, { passive: true });
+			historyEl.addEventListener('wheel', function (e) { e.stopPropagation(); }, { passive: true });
 
 			// The tray keyboard tells the card when it opens/closes so P5 hides its own input row
 			// immediately rather than at the next room frame.
 			window.__tmChatRefresh = function () { lastLayout = ''; layout(true); };
-			// Lab-only (?tm=1): paint a sample room history in the card (the live room is empty in
-			// the screenshots). Passing null restores the real lines on the next toolbar draw.
+			// Lab-only (?tm=1): paint a sample room history in the card/strip (the live room is empty
+			// in the screenshots) and show its last four lines as fresh bottom-left strips. Passing
+			// null restores the real lines on the next toolbar draw.
 			if (LAB) window.__tmChatPreview = function (lines, here) {
 				window.__tmChatDemo = Array.isArray(lines) ? { lines: lines, here: here | 0 || 3 } : null;
 				lastSig = '';
 				renderLines(window.__tmToolbar);
+				removeAllIdle();
+				if (Array.isArray(lines) && mode === 'strip') {
+					idleRoom = '\u0000demo';
+					idleSeen = {};
+					for (var i = 0; i < lines.length; i++) idleSeen[lineKey(lines[i])] = 1;
+					var from = Math.max(0, lines.length - 4);
+					for (var j = from; j < lines.length; j++) idleLine(lines[j]);
+				}
 				layout(true);
 			};
+			if (LAB) window.__tmChatGuestPreview = function (on) {
+				window.__tmChatGuest = on === true;
+				window.__tmToolbarDraw();
+				lastLayout = '';
+				layout(true);
+			};
+			// Same clear, under the name the preview uses above.
+			function removeAllIdle() { clearIdle(); }
 
 			window.addEventListener('resize', function () { lastLayout = ''; layout(true); }, { passive: true });
 			if (window.visualViewport) {
@@ -3448,7 +3842,7 @@
 			// The page-layer keyboard's own controls: a touch there must not become a game press or
 			// hold the canvas while the card is up.
 			function inKeyboard(t) {
-				return !!(t && t.closest && t.closest('#tm-kb, #tm-kb-pill, #tm-kb-scrim, #tm-toolbar, #tm-toolbar-mail, #tm-chat'));
+				return !!(t && t.closest && t.closest('#tm-kb, #tm-kb-pill, #tm-kb-scrim, #tm-toolbar, #tm-toolbar-mail, #tm-chat, #tm-chat-idle, #tm-chat-history'));
 			}
 			function onCanvas(t) {
 				return t === document.body || t === document.documentElement || (t && t.id === 'canvas');

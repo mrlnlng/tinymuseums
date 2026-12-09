@@ -101,9 +101,16 @@ async function newPage(browser, engine, size, mobile) {
 }
 
 async function openChat(P) {
-  await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-open'); if (b) b.click() })
-  await P.page.waitForSelector('#tm-chat.tm-on', { timeout: 8000 })
+  const mode = await P.page.evaluate(() => window.__tmChatMode)
+  if (mode === 'side') {
+    await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-open'); if (b) b.click() })
+    await P.page.waitForSelector('#tm-chat.tm-on', { timeout: 8000 })
+  } else {
+    // A phone whose right bar is too narrow for the P5 card now uses the light strip.
+    await P.page.waitForSelector('#tm-toolbar-text', { state: 'visible', timeout: 8000 })
+  }
   await P.page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus({ preventScroll: true }) })
+  if (mode !== 'side') await P.page.waitForSelector('#tm-chat-history.tm-on', { timeout: 8000 })
   await P.page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
   await sleep(250)
 }
@@ -148,8 +155,12 @@ async function sendAndClose(P) {
   await P.page.waitForFunction(() => !document.getElementById('tm-kb').classList.contains('tm-on'), null, { timeout: 5000 }).catch(() => {})
   const cardOn = await P.page.$eval('#tm-kb', (e) => e.classList.contains('tm-on'))
   check(P.engine, P.size.label, !cardOn, 'the keyboard card is closed after Send')
-  const chatOn = await P.page.$eval('#tm-chat', (e) => e.classList.contains('tm-on'))
-  check(P.engine, P.size.label, chatOn, 'the right-bar chat card stays open after Send')
+  const mode = await P.page.evaluate(() => window.__tmChatMode)
+  const surfaceOn = mode === 'side'
+    ? await P.page.$eval('#tm-chat', (e) => e.classList.contains('tm-on'))
+    : await P.page.$eval('#tm-chat-history', (e) => e.classList.contains('tm-on'))
+  check(P.engine, P.size.label, mode === 'side' ? surfaceOn : !surfaceOn,
+    mode === 'side' ? 'the right-bar chat card stays open after Send' : 'Send closes the strip history with the tray')
 }
 
 async function runPhone(browser, engine, size) {
@@ -169,13 +180,14 @@ async function runPhone(browser, engine, size) {
       joystick: document.getElementById('tm-joy-base').classList.contains('tm-on'),
       app: document.getElementById('tm-app-card').classList.contains('tm-on'),
       chat: document.getElementById('tm-chat').classList.contains('tm-on'),
+      history: document.getElementById('tm-chat-history').classList.contains('tm-on'),
       chatSide: window.__tmChatSide === true,
       mode: window.__tmChatMode,
     }))
     check(engine, size.label, state.inputmode === 'none', 'the chat field gets inputmode="none"', `inputmode=${state.inputmode}`)
     check(engine, size.label, state.active === 'tm-toolbar-text', 'the real field keeps the focus', `active=${state.active}`)
     check(engine, size.label, state.card, 'focusing the field opens the card')
-    check(engine, size.label, state.chat && (state.mode !== 'side' || state.chatSide), 'the chat card stays open while typing', `chat=${state.chat} mode=${state.mode} side=${state.chatSide}`)
+    check(engine, size.label, state.mode === 'side' ? (state.chat && state.chatSide) : state.history, 'the chat surface stays open while typing', `chat=${state.chat} history=${state.history} mode=${state.mode} side=${state.chatSide}`)
     check(engine, size.label, !state.joystick, 'the joystick hides while typing', `joystick=${state.joystick}`)
     check(engine, size.label, state.app === appBefore, 'the left app card is left as it was', `before=${appBefore} after=${state.app}`)
     const geo = await P.page.evaluate(() => {
@@ -239,18 +251,20 @@ async function runDesktop(browser, engine) {
   try {
     P = await newPage(browser, engine, size, false)
     await P.page.evaluate((lines) => window.__tmChatPreview && window.__tmChatPreview(lines, 3), PREVIEW)
-    await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-open'); if (b) b.click() })
-    await P.page.waitForSelector('#tm-chat.tm-on', { timeout: 8000 })
+    await sleep(250)
     await P.page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus() })
+    await P.page.waitForSelector('#tm-chat-history.tm-on', { timeout: 8000 })
     await sleep(300)
     const st = await P.page.evaluate(() => ({
       inputmode: document.getElementById('tm-toolbar-text').getAttribute('inputmode'),
       card: document.getElementById('tm-kb').classList.contains('tm-on'),
+      history: document.getElementById('tm-chat-history').classList.contains('tm-on'),
     }))
     check(engine, 'desktop-1366x768', st.inputmode !== 'none', 'desktop leaves inputmode alone', `inputmode=${st.inputmode}`)
     check(engine, 'desktop-1366x768', !st.card, 'desktop never shows the card')
+    check(engine, 'desktop-1366x768', st.history, 'desktop focuses the bar field and opens the history')
     await shot(P, 'desktop-1366x768')
-    await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-log-close'); if (b) b.click() })
+    await P.page.keyboard.press('Escape')
   } catch (e) {
     check(engine, 'desktop-1366x768', false, 'desktop run completed', String(e && e.message || e))
   } finally { if (P) await P.ctx.close() }

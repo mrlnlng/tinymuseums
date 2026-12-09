@@ -44,6 +44,7 @@ const LAB_SECRET = 'lab-toolbar-secret'
 let guestMode = false
 let signedInMember = false
 let ticketRequests = 0
+const wsClients = new Set()
 
 // A tiny presence room for the guest case: enough of the wire to join and hear one line, so the
 // screenshots prove the log stays readable while the input is replaced.
@@ -63,6 +64,8 @@ const labPeer = { pid: 'memberAda01', name: 'Ada', x: 2, vx: 0, facing: 1, look:
 function acceptWebSocket(req, socket) {
   const key = req.headers['sec-websocket-key']
   if (!key) { socket.destroy(); return }
+  wsClients.add(socket)
+  socket.on('close', () => wsClients.delete(socket))
   const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
   socket.on('data', () => {})
@@ -125,6 +128,12 @@ const server = createServer(async (req, res) => {
     return json(res, 200, { ticket, exp, url: `ws://127.0.0.1:${server.address().port}` })
   }
   if (path === '/api/guestboard') return json(res, 200, { notes: [], pins: [], nextCursor: null })
+  if (path === '/api/lab/say') {
+    const pid = query.get('pid') || labPeer.pid
+    const text = query.get('text') || 'a lab line'
+    for (const socket of wsClients) wsSend(socket, { t: 'said', pid, text })
+    return json(res, 200, { ok: true })
+  }
   if (path === '/api/events' || path === '/api/visit') return res.writeHead(204).end()
   if (path === '/api/atelier' || path === '/api/atelier/keeps') return json(res, 200, { stamps: [], kept: 0, purse: 0 })
   if (path === '/api/pond/special') return json(res, 200, GUEST_SPECIAL)
@@ -251,8 +260,6 @@ function snapshot(P) {
       history: rect(hist), historyOn: !!hist && hist.classList.contains('tm-on'),
       idle: idle ? [...idle.querySelectorAll('.tm-tb-idle-line')].map((el) => rect(el)) : [],
       idleOn: !!idle && idle.classList.contains('tm-on'),
-      chatSettings: rect(document.getElementById('tm-toolbar-chat-settings')),
-      chatSettingsHidden: document.getElementById('tm-toolbar-chat-settings')?.hidden !== false,
       mailBadge: (() => { const e = document.getElementById('tm-toolbar-mail-badge'); return e && !e.hidden ? e.textContent : null })(),
       stamps: document.getElementById('tm-toolbar-stamp-count')?.textContent ?? null,
       unread: (() => { const e = document.getElementById('tm-toolbar-unread'); return e && !e.hidden ? e.textContent : null })(),
@@ -299,6 +306,10 @@ async function clickButton(P, id) {
   return s
 }
 async function closePanel(P) {
+  // The sub-panel's own Escape can already have closed the whole settings panel; tapping the gear
+  // then would reopen it and the caller's "closed" check would never see the event.
+  const last = P.last(/^TM_HUD panel (opened|closed)$/)
+  if (!last || last.endsWith('closed')) return
   const s = await snapshot(P)
   if (s.on) { await clickButton(P, 'settings'); await sleep(500); return }
   const r = await P.canvas()
@@ -367,9 +378,143 @@ async function pressProbes(P, label) {
   }
   let m = P.mark()
   await clickButton(P, 'settings')
-  check(await P.waitSince(m, /^TM_HUD panel opened$/, 4000), `${label}: settings opens the existing settings panel`)
+  const opened = await P.waitSince(m, /^TM_HUD panel opened$/, 4000)
+  check(opened, `${label}: settings opens the existing settings panel`)
+  // The panel fits itself on the frame after it opens on a short screen; tap only once it settled.
+  await P.page.waitForTimeout(450)
+  await settingsProbes(P, label)
   await closePanel(P)
   check(await P.waitSince(m, /^TM_HUD panel closed$/, 4000), `${label}: Escape closes the settings panel`)
+}
+
+// The Settings panel's Chat block, its Mute someone sub-panel and the close path. The visitor mute
+// itself is exercised in the guest run, where a real peer and a new line exist.
+async function focusStop(P, id, max = 18) {
+  const re = /^TM_HUD focus (\S+)$/
+  await P.page.evaluate(() => { const c = document.getElementById('canvas'); if (c) c.focus({ preventScroll: true }) })
+  const m = P.mark()
+  for (let i = 0; i < max; i++) {
+    await P.page.keyboard.press('Tab')
+    await P.page.waitForTimeout(90)
+    const line = P.since(m).filter((l) => re.test(l)).pop()
+    if (line === `TM_HUD focus ${id}` || line === `TM_HUD focus hud:${id}`) return true
+  }
+  return false
+}
+
+// The Settings panel's Chat block, its Mute someone sub-panel and the close path. The rows are
+// reached with the HUD's own Tab stops so the check is the same at every scale (the tap geometry is
+// covered by the slider/row checks elsewhere). The visitor mute itself is exercised in the guest run,
+// where a real peer and a new line exist.
+async function settingsProbes(P, label) {
+  const rowRe = /^TM_HUD rows chat mute ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) people ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)$/
+  const rowLine = P.last(rowRe)
+  const rows = rowLine && rowRe.exec(rowLine)
+  const mute = rows && { x: +rows[1], y: +rows[2], w: +rows[3], h: +rows[4],
+    right: +rows[1] + +rows[3], bottom: +rows[2] + +rows[4] }
+  const people = rows && { x: +rows[5], y: +rows[6], w: +rows[7], h: +rows[8],
+    right: +rows[5] + +rows[7], bottom: +rows[6] + +rows[8] }
+  const screen = { x: 0, y: 0, right: P.size.w, bottom: P.size.h }
+  // TM_HUD's row probes are in the app's design-stage px; map them through the canvas offset and
+  // the stage's real shrink for the on-screen check.
+  const cv = await P.canvas()
+  const scale = await P.page.evaluate(() => (window.__tmScreen && window.__tmScreen.shrink) || 1)
+  const at = (r) => ({ ...r, x: cv.x + r.x * scale, y: cv.y + r.y * scale,
+    right: cv.x + r.right * scale, bottom: cv.y + r.bottom * scale })
+  const muteAt = mute && at(mute)
+  const peopleAt = people && at(people)
+  check(!!muteAt && !!peopleAt && inside(muteAt, screen, 1) && inside(peopleAt, screen, 1),
+    `${label}: the Chat block's rows are on screen`)
+  if (!muteAt || !peopleAt) return
+  await P.shot('settings-chat')
+
+  check(await focusStop(P, 'mute'), `${label}: Tab reaches Mute chat`)
+  let m = P.mark()
+  await P.page.keyboard.press('Enter')
+  check(await P.waitSince(m, /^TM_CHAT mute on$/, 3000), `${label}: Mute chat turns on`)
+  m = P.mark()
+  await P.page.keyboard.press('Enter')
+  check(await P.waitSince(m, /^TM_CHAT mute off$/, 3000), `${label}: Mute chat turns off`)
+
+  check(await focusStop(P, 'people'), `${label}: Tab reaches Mute someone`)
+  m = P.mark()
+  await P.page.keyboard.press('Enter')
+  check(await P.waitSince(m, /^TM_HUD chat people opened$/, 3000), `${label}: Mute someone opens its sub-panel`)
+  check(await P.waitSince(m, /^TM_HUD chat people 0$/, 3000), `${label}: an empty room says no one else is here`)
+  const subRe = /^TM_HUD chat panel (side|over) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)$/
+  const subLine = P.last(subRe)
+  const sub = subLine && subRe.exec(subLine)
+  check(!!sub && cv.x + +sub[2] * scale >= 0 && cv.x + (+sub[2] + +sub[4]) * scale <= P.size.w + 1,
+    `${label}: the Mute someone sub-panel fits on screen (${sub ? sub[1] : 'none'})`)
+  await P.shot('settings-people')
+
+  const closing = P.mark()
+  await P.page.keyboard.press('Escape')
+  check(await P.waitSince(closing, /^TM_HUD chat people closed$/, 3000), `${label}: Escape closes Mute someone`)
+  const lastPanel = P.last(/^TM_HUD panel (opened|closed)$/)
+  check(!!lastPanel && lastPanel.endsWith('opened'), `${label}: closing the sub-panel leaves Settings open`)
+}
+
+// A live room (the guest websocket has Ada in it) proves the Chat block's mute really hides a new
+// line, and Mute someone really hides that visitor's next line.
+async function guestSettings(P, size) {
+  const tag = `${size.id} guest`
+  const say = (text, pid = 'memberAda01') => P.page.evaluate(([p, t]) =>
+    fetch('/api/lab/say?pid=' + encodeURIComponent(p) + '&text=' + encodeURIComponent(t)), [pid, text])
+  const hasLine = (text, want = true, timeout = 5000) => P.page.waitForFunction(([t, w]) => {
+    const lines = (((window.__tmToolbar || {}).chat || {}).lines) || []
+    return lines.some((l) => l.text === t) === w
+  }, [text, want], { timeout }).then(() => true, () => false)
+
+  let m = P.mark()
+  await clickButton(P, 'settings')
+  check(await P.waitSince(m, /^TM_HUD panel opened$/, 4000), `${tag}: Settings opens the Chat block`)
+  check(await focusStop(P, 'mute'), `${tag}: Tab reaches Mute chat`)
+  m = P.mark()
+  await P.page.keyboard.press('Enter')
+  check(await P.waitSince(m, /^TM_CHAT mute on$/, 3000), `${tag}: Mute chat turns on`)
+
+  const hidden = `muted at ${Date.now()}`
+  await say(hidden)
+  check(await hasLine(hidden, false, 1800), `${tag}: a new line stays hidden while chat is muted`)
+  m = P.mark()
+  await P.page.keyboard.press('Enter')
+  check(await P.waitSince(m, /^TM_CHAT mute off$/, 3000), `${tag}: Mute chat turns off`)
+  check(await hasLine(hidden, true), `${tag}: unmuting shows the line that arrived while muted`)
+  const visible = `visible at ${Date.now()}`
+  await say(visible)
+  check(await hasLine(visible, true), `${tag}: a new line shows again after unmuting`)
+
+  check(await focusStop(P, 'people'), `${tag}: Tab reaches Mute someone`)
+  m = P.mark()
+  await P.page.keyboard.press('Enter')
+  check(await P.waitSince(m, /^TM_HUD chat people opened$/, 3000), `${tag}: Mute someone opens its sub-panel`)
+  const personRe = /^TM_HUD chat person 1 (\S+) /
+  const person = P.since(m).map((l) => personRe.exec(l)).filter(Boolean).pop()
+  check(!!person, `${tag}: the sub-panel lists the visitor in the room`)
+  if (!person) { await P.page.keyboard.press('Escape'); return }
+  const pid = person[1]
+  check(await focusStop(P, 'chat-person-1'), `${tag}: Tab reaches the visitor's pill`)
+  m = P.mark()
+  await P.page.keyboard.press('Enter')
+  check(await P.waitSince(m, new RegExp(`^TM_CHAT person ${pid} muted$`), 3000), `${tag}: the visitor's pill mutes them`)
+  await P.shot('guest-settings-people')
+  const theirLine = `Ada muted at ${Date.now()}`
+  await say(theirLine, pid)
+  check(await hasLine(theirLine, false, 1800), `${tag}: the muted visitor's new line stays hidden`)
+  m = P.mark()
+  await P.page.keyboard.press('Enter')
+  check(await P.waitSince(m, new RegExp(`^TM_CHAT person ${pid} unmuted$`), 3000), `${tag}: the pill unmutes them`)
+  check(await hasLine(theirLine, true), `${tag}: unmuting the visitor shows their line`)
+
+  m = P.mark()
+  await P.page.keyboard.press('Escape')
+  check(await P.waitSince(m, /^TM_HUD chat people closed$/, 3000), `${tag}: Escape closes Mute someone`)
+  await sleep(350) // let the sub-panel's Escape release land before the next press
+  m = P.mark()
+  await P.page.keyboard.press('Escape')
+  check(await P.waitSince(m, /^TM_HUD panel closed$/, 3000), `${tag}: Escape closes Settings`)
+  await sleep(300)
 }
 
 async function shotScene(P, name) {
@@ -716,7 +861,7 @@ async function runGuest(size) {
     // On a sideways phone a guest opens the card to read the room; on a large frame the input
     // slot itself is the sign-in pill, so the bar is all they need.
     if (s.chatMode === 'side' && !s.chatOpen) { await clickButton(P, 'chat-open'); await sleep(500) }
-    const g = await snapshot(P)
+    let g = await snapshot(P)
     if (g.chatMode === 'side') {
       const cardText = await P.page.evaluate(() => (document.getElementById('tm-chat')?.textContent || '').replace(/\s+/g, ' '))
       check(g.chatOpen && cardText.includes('Hello from the gallery!'), `${size.id} guest: the chat card stays readable (${cardText.slice(0, 80)})`)
@@ -725,12 +870,27 @@ async function runGuest(size) {
     }
     const { file, state } = await shotScene(P, 'guest-hall')
     results.push({ size: size.id, scene: 'guest-hall', file, ...state })
+    if (size.id === 'desktop-1366x768' || size.id === 'phone-844x390') await guestSettings(P, size)
+    if (size.id === 'phone-844x390') {
+      // Opening the HUD panel stands the toolbar down, which folds the P5 card; put it back before
+      // the sign-in flow below uses its button.
+      const after = await snapshot(P)
+      if (after.chatMode === 'side' && !after.chatOpen) { await clickButton(P, 'chat-open'); await sleep(400) }
+      g = await snapshot(P)
+    }
 
     const m = P.mark()
     check(g.signin && g.signin.w > 40, `${size.id} guest: the input slot is the sign-in button`)
     check(!g.form || g.form.w < 8, `${size.id} guest: the text input is gone`)
+    await sleep(250)
     if (g.signin) await P.tap(g.signin.x + g.signin.w / 2, g.signin.y + g.signin.h / 2)
-    check(await P.waitSince(m, /^TM_TOOLBAR press signin$/, 4000), `${size.id} guest: the chat control asks to sign in`)
+    let pressed = await P.waitSince(m, /^TM_TOOLBAR press signin$/, 4000)
+    if (!pressed && g.signin) {
+      await sleep(300)
+      await P.tap(g.signin.x + g.signin.w / 2, g.signin.y + g.signin.h / 2)
+      pressed = await P.waitSince(m, /^TM_TOOLBAR press signin$/, 4000)
+    }
+    check(pressed, `${size.id} guest: the chat control asks to sign in`)
     check(await P.waitSince(m, /^TM_SHEET account /, 6000), `${size.id} guest: the account sheet opens`)
     await sleep(600)
     const sheet = await shotScene(P, 'guest-signin')
@@ -741,6 +901,10 @@ async function runGuest(size) {
     await P.page.waitForSelector('#tm-sheet-email', { timeout: 5000 })
     await P.page.fill('#tm-sheet-email', 'returning@example.test')
     await P.page.fill('#tm-sheet-password', 'good-password-1')
+    // Both fills focus a page field, which raises the tray on this touch build; drop focus so the
+    // tray closes and the card's submit hit is not covered by it.
+    await P.page.evaluate(() => { const a = document.activeElement; if (a && a.blur) a.blur() })
+    await sleep(250)
     const submit = await ensure('submit')
     check(!!submit, `${size.id} guest: the sign-in button is on the card`)
     const signed = P.mark()
@@ -794,7 +958,63 @@ for (const size of SIZES.filter((s) => s.id === 'desktop-1366x768' || s.id === '
   check(s.on && !overlap(s.bar, s.joy, 2), `${size.id}: the bar clears the overlay joystick`)
   await P.ctx.close()
 }
-await writeFile(join(out, 'report.json'), JSON.stringify({ sizes: SIZES, scenes: all.map(({ file, ...s }) => ({ file: file.replace(out + '/', ''), ...s })) }, null, 2))
+
+// The owner's short sideways phones: the toolbar must carry the stamp count and the input pill
+// (or, only when even 110 px cannot fit, an icon-bearing chat button). This is a focused pass,
+// not the full scene matrix, so these sizes stay cheap.
+const NARROW_PHONES = [
+  { id: 'phone-667x221', w: 667, h: 221, dpr: 3 },
+  { id: 'phone-667x308', w: 667, h: 308, dpr: 3 },
+  { id: 'phone-667x375', w: 667, h: 375, dpr: 3 },
+  { id: 'phone-740x260', w: 740, h: 260, dpr: 3 },
+]
+async function runNarrowPhone(size) {
+  const P = await open({ ...size, touch: true }, '?tm=1&insets=47,47,0,21')
+  try {
+    await P.wait(/^TM_STATS /, 90000)
+    await sleep(1200)
+    await P.page.evaluate(() => window.__tmChatPreview && window.__tmChatPreview([], 3))
+    await sleep(150)
+    const s = await snapshot(P)
+    check(s.on, `${size.id}: the bar is up`)
+    check(s.chatMode === 'strip', `${size.id}: a small phone keeps the light strip (${s.chatMode})`)
+    check(s.stamps !== null && /^\d+$/.test(s.stamps), `${size.id}: the stamp pill shows the number (${s.stamps})`)
+    if (!s.fallback) {
+      check(!!s.form && s.form.w >= 109 && inside(s.form, s.bar), `${size.id}: the input pill is in the toolbar (${s.form ? s.form.w.toFixed(1) : 'none'} px)`)
+      check(!!s.input && inside(s.input, s.bar), `${size.id}: the input is usable`)
+    } else {
+      check(!!s.buttons['chat-open'] && s.buttons['chat-open'].w >= 14, `${size.id}: the fallback chat button is present`)
+      check(await P.page.$eval('#tm-toolbar-chat-open svg', (e) => {
+        const r = e.getBoundingClientRect(); return r.width >= 9 && r.height >= 9
+      }), `${size.id}: the fallback chat button has its icon`)
+    }
+    await P.shot('toolbar')
+    if (!s.fallback) {
+      await P.page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus({ preventScroll: true }) })
+      await P.page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
+      await P.page.waitForFunction(() => document.getElementById('tm-chat-history').classList.contains('tm-on'), null, { timeout: 5000 })
+      for (const ch of ['h', 'i']) {
+        const loc = P.page.locator(`#tm-kb-letters [data-k="${ch}"]`)
+        if (!await loc.count()) throw new Error('missing tray key ' + ch)
+        await loc.tap()
+        await sleep(25)
+      }
+      check(await P.page.$eval('#tm-toolbar-text', (e) => e.value) === 'hi', `${size.id}: the tray types in the pill`)
+      check(await P.page.$eval('#tm-toolbar-text', (e) => e.getAttribute('inputmode')) === 'none', `${size.id}: the pill raises no system keyboard`)
+      await P.shot('chat-tray')
+      await P.page.keyboard.press('Escape')
+      await sleep(200)
+    }
+    check(P.errors.length === 0, `${size.id}: no page errors${P.errors.length ? ' (' + P.errors.slice(0, 2).join(' | ') + ')' : ''}`)
+  } catch (err) {
+    check(false, `${size.id}: narrow phone lab failed (${err && err.stack ? err.stack.split('\n')[0] : err})`)
+  } finally {
+    await P.ctx.close().catch(() => {})
+  }
+}
+for (const size of NARROW_PHONES) await runNarrowPhone(size)
+
+await writeFile(join(out, 'report.json'), JSON.stringify({ sizes: SIZES, narrowPhones: NARROW_PHONES, scenes: all.map(({ file, ...s }) => ({ file: file.replace(out + '/', ''), ...s })) }, null, 2))
 
 // Contact sheet: each scene row at its size, trimmed into a labelled grid.
 async function tile(src, w, h, label) {

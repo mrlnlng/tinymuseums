@@ -1015,7 +1015,7 @@ local function page_fields(self)
           -- Only text the card itself changed is pushed: a redraw must not undo typing it has not read yet.
           value = f.text ~= f.page_text and f.text or nil,
           max = f.max, placeholder = f.placeholder, label = it.label or f.placeholder,
-          password = f.secret, autocomplete = f.autocomplete }
+          password = f.secret, autocomplete = f.autocomplete, keyboard = f.keyboard }
         -- lua/text_input.lua takes a field's rect in GUI design units (x from the design's left, y
         -- down from its top), then maps it through the frame. The card is laid out in CSS px here.
         local S = self.screen

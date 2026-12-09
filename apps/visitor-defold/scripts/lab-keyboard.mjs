@@ -1,12 +1,12 @@
-// The in-game keyboard tray (owner mock A) on a sideways touch phone: inputmode="none", the tray,
-// keys editing the real page field, Send/Escape, the joystick hiding and the app card staying, a
-// password field that keeps the system keyboard, and a desktop page that never grows the tray.
+// The in-game keyboard tray (owner mock A) on touch phones: inputmode="none", the tray, keys editing
+// the real page field, Send/Escape, the joystick hiding and the app card staying, every sheet field
+// (email, password) typing through the tray, and a desktop page that never grows the tray.
 //
 //   SETTINGS=bench/defold/test-hooks.settings bash scripts/build.sh html5 dist/html5-hooks
-//   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-keyboard.mjs \
+//   ENGINES=chromium,webkit bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-keyboard.mjs \
 //     dist/html5-hooks/TinyMuseums
 //
-// Output: out/keyboard/<engine>/<size>-card.png and -emoji.png, plus out/keyboard/sheet.png.
+// Output: out/keyboard/<engine>/<size>-card.png, -symbols.png, -email.png, -password.png, plus sheet.png.
 import { createServer } from 'node:http'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
@@ -27,7 +27,10 @@ const SIZES = [
   { label: '828x309', w: 828, h: 309, insets: '47,47,0,21' },
   { label: '757x283', w: 757, h: 283, insets: '47,47,0,21' },
   { label: '844x390', w: 844, h: 390, insets: '47,47,0,21' },
+  { label: '740x260', w: 740, h: 260, insets: '47,47,0,21' },
   { label: '667x375', w: 667, h: 375, insets: '47,47,0,21' },
+  { label: '667x308', w: 667, h: 308, insets: '47,47,0,21' },
+  { label: '667x221', w: 667, h: 221, insets: '47,47,0,21' },
 ].filter((s) => !ONLY || ONLY.split(',').includes(s.label))
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg' }
@@ -35,6 +38,7 @@ const pieces = join(app, 'assets/pieces')
 const fixtureMedia = join(app, 'out/fixture-media/pieces')
 const pieceMap = Object.fromEntries([fixtureMedia, pieces].flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+let signinBody = null
 const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
@@ -44,6 +48,12 @@ const server = createServer(async (req, res) => {
   if (path === '/api/events' || path === '/api/visit') return res.writeHead(204).end()
   if (path === '/api/guestboard') return json(res, 200, { notes: [], nextCursor: null })
   if (path === '/api/rooms/hall') return json(res, 200, { slug: 'hall', kind: 'hall', published: [], canEdit: false, open: true })
+  if (path === '/api/me/sign-in') {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    signinBody = body
+    return json(res, 200, { member: { id: 'lab-member-01', email: 'owner@example.test' } })
+  }
   if (path === '/api/presence/ticket') return json(res, 404, { error: 'off' })
   if (path === '/api/wallet') return json(res, 200, { is_member: false, balance: 0, items: [], bait: {}, today: { coin: 0, games: 0, note: 0 } })
   const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
@@ -106,8 +116,15 @@ async function openChat(P) {
     await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-open'); if (b) b.click() })
     await P.page.waitForSelector('#tm-chat.tm-on', { timeout: 8000 })
   } else {
-    // A phone whose right bar is too narrow for the P5 card now uses the light strip.
-    await P.page.waitForSelector('#tm-toolbar-text', { state: 'visible', timeout: 8000 })
+    // A phone whose right bar is too narrow for the P5 card now uses the light strip. A bar too
+    // narrow even for the ~110 px pill opens the history (with the form docked inside) instead.
+    const fallback = await P.page.evaluate(() => document.getElementById('tm-toolbar').classList.contains('tm-strip-fallback'))
+    if (fallback) {
+      await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-open'); if (b) b.click() })
+      await P.page.waitForSelector('#tm-chat-history.tm-on', { timeout: 8000 })
+    } else {
+      await P.page.waitForSelector('#tm-toolbar-text', { state: 'visible', timeout: 8000 })
+    }
   }
   await P.page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus({ preventScroll: true }) })
   if (mode !== 'side') await P.page.waitForSelector('#tm-chat-history.tm-on', { timeout: 8000 })
@@ -135,22 +152,32 @@ async function typeMessage(P) {
   for (const ch of ['t', 'h', 'e', 'r', 'e']) await key(P, 'letters', ch)
   await key(P, 'letters', 'space')
   await key(P, 'letters', 'layer') // 123
+  // Every character an email, password, code, name or chat line can need is on the 123 layer.
+  const have = await P.page.$$eval('#tm-kb-symbols .tm-kb-key', (ns) => ns.map((n) => n.getAttribute('data-k')))
+  const want = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '@', '.', '_', '-', '+', '!', '?', "'",
+    '"', '#', '$', '%', '&', '*', '(', ')', '/', ':', ';', ',']
+  const missing = want.filter((k) => !have.includes(k))
+  check(P.engine, P.size.label, missing.length === 0, 'the 123 layer carries every symbol', missing.join(''))
+  await shot(P, sizeLabel(P) + '-symbols')
   await key(P, 'symbols', '2')
   await key(P, 'symbols', '!')
+  await key(P, 'symbols', '@')
   await key(P, 'symbols', 'layer') // ABC
   const value = await P.page.$eval('#tm-toolbar-text', (e) => e.value)
-  check(P.engine, P.size.label, value === 'Hi there 2!', 'keys type "Hi there 2!"', JSON.stringify(value))
+  check(P.engine, P.size.label, value === 'Hi there 2!@', 'keys type "Hi there 2!@"', JSON.stringify(value))
 }
+
+function sizeLabel(P) { return P.size.label }
 
 async function sendAndClose(P) {
   const before = await P.page.$eval('#tm-toolbar-text', (e) => e.value)
   await key(P, 'letters', 'backspace')
   const after = await P.page.$eval('#tm-toolbar-text', (e) => e.value)
-  check(P.engine, P.size.label, before === 'Hi there 2!' && after === 'Hi there 2', 'backspace removes one character', JSON.stringify(after))
+  check(P.engine, P.size.label, before === 'Hi there 2!@' && after === 'Hi there 2!', 'backspace removes one character', JSON.stringify(after))
   await P.page.evaluate(() => { window.__tmToolbarEventLog = [] })
   await P.page.locator('#tm-kb-letters [data-k="send"]').tap()
   await sleep(250)
-  const sent = await P.page.evaluate(() => (window.__tmToolbarEventLog || []).find((ev) => /:s:Hi%20there%202$/.test(ev)) || null)
+  const sent = await P.page.evaluate(() => (window.__tmToolbarEventLog || []).find((ev) => /:s:Hi%20there%202!$/.test(ev)) || null)
   check(P.engine, P.size.label, !!sent, 'Send queues the typed message', String(sent || (await P.page.evaluate(() => window.__tmToolbarLastEvent))))
   await P.page.waitForFunction(() => !document.getElementById('tm-kb').classList.contains('tm-on'), null, { timeout: 5000 }).catch(() => {})
   const cardOn = await P.page.$eval('#tm-kb', (e) => e.classList.contains('tm-on'))
@@ -198,7 +225,11 @@ async function runPhone(browser, engine, size) {
         pill: { x: p.x, y: p.y, w: p.width, h: p.height } }
     })
     const trayFrac = geo.tray.h / geo.canvas.h
-    check(engine, size.label, trayFrac >= 0.395 && trayFrac <= 0.481, 'the tray is ~40% of the canvas (up to 48% for 26 px keys)',
+    // A 210 px canvas cannot hold four 26 px rows in 48%; there the tray may grow to 62% so the
+    // bottom row is never clipped. Larger canvases stay at the 40-48% design share.
+    const maxFrac = geo.canvas.h < 260 ? 0.63 : 0.481
+    check(engine, size.label, trayFrac >= 0.395 && trayFrac <= maxFrac,
+      `the tray is ~40% of the canvas (up to ${(maxFrac * 100).toFixed(0)}% on a short one)`,
       `tray=${geo.tray.h.toFixed(1)}px canvas=${geo.canvas.h.toFixed(1)}px (${(trayFrac * 100).toFixed(1)}%)`)
     check(engine, size.label, geo.pill.y + geo.pill.h <= geo.tray.y + 0.5, 'the pill docks above the tray',
       `pillBottom=${(geo.pill.y + geo.pill.h).toFixed(1)} trayTop=${geo.tray.y.toFixed(1)}`)
@@ -223,25 +254,91 @@ async function runPhone(browser, engine, size) {
   } finally { if (P) await P.ctx.close() }
 }
 
+// Sign in through the tray: open the account card from the toolbar's real sign-in control (the
+// test-hooks build returns no member), then type the email and password with tray keys and submit
+// with the return key. No system keyboard may be raised at any step.
 async function accountPassword(P, engine, size) {
-  // Test build hook: the HUD opens the account card directly, so no fragile gear/row geometry.
-  await P.page.evaluate(() => { window.__tmHud = 'account' })
-  if (!await waitFor(P, /TM_SHEET open account/, 10000)) {
-    console.log('DEBUG ACCOUNT sheet | ' + P.lines.filter((l) => /TM_HUD|TM_SHEET/.test(l)).slice(-8).join(' | '))
-    check(engine, size.label, false, 'the account sheet opens')
+  const { page } = P
+  signinBody = null
+  await page.evaluate(() => window.__tmChatGuestPreview && window.__tmChatGuestPreview(true))
+  await sleep(350)
+  const mode = await page.evaluate(() => window.__tmChatMode)
+  if (mode === 'side' && !await page.evaluate(() => document.getElementById('tm-chat').classList.contains('tm-on'))) {
+    await page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-open'); if (b) b.click() })
+    await sleep(350)
+  }
+  await page.evaluate(() => {
+    const b = document.getElementById('tm-toolbar-signin')
+    if (b && getComputedStyle(b).display !== 'none') b.click()
+  })
+  const opened = await page.waitForSelector('#tm-sheet-email', { timeout: 10000 }).then(() => true, () => false)
+  check(engine, size.label, opened, 'the sign-in email field opens')
+  if (!opened) {
+    console.log('DEBUG ACCOUNT sheet | ' + P.lines.filter((l) => /TM_SHEET|TM_TOOLBAR/.test(l)).slice(-8).join(' | '))
     return
   }
-  await P.page.waitForSelector('#tm-sheet-password', { timeout: 8000 })
-  await P.page.evaluate(() => { const e = document.getElementById('tm-sheet-password'); if (e) e.focus() })
-  await sleep(250)
-  const st = await P.page.evaluate(() => ({
-    inputmode: document.getElementById('tm-sheet-password').getAttribute('inputmode'),
-    card: document.getElementById('tm-kb').classList.contains('tm-on'),
+  await page.evaluate(() => document.getElementById('tm-sheet-email').focus())
+  await page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
+  await sleep(350)
+  const email = await page.evaluate(() => {
+    const e = document.getElementById('tm-sheet-email')
+    return {
+      inputmode: e.getAttribute('inputmode'), type: e.type, autocapitalize: e.getAttribute('autocapitalize'),
+      active: document.activeElement.id, kb: document.getElementById('tm-kb').classList.contains('tm-on'),
+      label: document.querySelector('#tm-kb-letters [data-k="send"]').textContent,
+      shift: document.querySelector('#tm-kb-letters [data-k="shift"]').getAttribute('aria-pressed'),
+    }
+  })
+  check(engine, size.label, email.inputmode === 'none' && email.kb, 'the sign-in email opens our tray, not the system keyboard', `inputmode=${email.inputmode} kb=${email.kb}`)
+  check(engine, size.label, email.type === 'email', 'the email is an email field', `type=${email.type}`)
+  check(engine, size.label, email.shift === 'false', 'the email starts lowercase (shift off)', `shift=${email.shift}`)
+  check(engine, size.label, email.label === 'Next', 'the first sheet field says Next', `label=${email.label}`)
+
+  for (const ch of ['o', 'w', 'n', 'e', 'r']) await key(P, 'letters', ch)
+  await key(P, 'letters', 'layer')
+  await key(P, 'symbols', '@')
+  await key(P, 'symbols', 'layer')
+  for (const ch of ['e', 'x', 'a', 'm', 'p', 'l', 'e']) await key(P, 'letters', ch)
+  await key(P, 'letters', 'layer')
+  await key(P, 'symbols', '.')
+  await key(P, 'symbols', 'layer')
+  for (const ch of ['t', 'e', 's', 't']) await key(P, 'letters', ch)
+  const typedEmail = await page.$eval('#tm-sheet-email', (e) => e.value)
+  check(engine, size.label, typedEmail === 'owner@example.test', 'tray keys type the sign-in email', JSON.stringify(typedEmail))
+  await shot(P, size.label + '-email')
+
+  await page.locator('#tm-kb-letters [data-k="send"]').tap()
+  await sleep(300)
+  const next = await page.evaluate(() => ({
+    active: document.activeElement && document.activeElement.id,
+    label: document.querySelector('#tm-kb-letters [data-k="send"]').textContent,
+    kb: document.getElementById('tm-kb').classList.contains('tm-on'),
   }))
-  check(engine, size.label, st.inputmode !== 'none', 'a password field keeps the system keyboard', `inputmode=${st.inputmode}`)
-  check(engine, size.label, !st.card, 'a password field does not open our tray')
-  await shot(P, size.label + '-account')
-  await P.page.keyboard.press('Escape')
+  check(engine, size.label, next.active === 'tm-sheet-password' && next.kb, 'Next moves to the password field', `active=${next.active}`)
+  check(engine, size.label, next.label === 'Go', 'the last sheet field says Go', `label=${next.label}`)
+
+  for (const ch of ['a', 'b', 'c']) await key(P, 'letters', ch)
+  await key(P, 'letters', 'layer')
+  for (const ch of ['1', '2', '3']) await key(P, 'symbols', ch)
+  await key(P, 'symbols', 'layer')
+  const pass = await page.evaluate(() => ({
+    value: document.getElementById('tm-sheet-password').value,
+    type: document.getElementById('tm-sheet-password').type,
+    mirror: document.getElementById('tm-kb-value-inner').textContent,
+    inputmode: document.getElementById('tm-sheet-password').getAttribute('inputmode'),
+  }))
+  check(engine, size.label, pass.value === 'abc123' && pass.type === 'password', 'tray keys type the password', JSON.stringify(pass.value))
+  check(engine, size.label, pass.inputmode === 'none', 'the password never raises the system keyboard', `inputmode=${pass.inputmode}`)
+  check(engine, size.label, /^•+$/.test(pass.mirror) && !/abc/.test(pass.mirror), 'the password preview shows dots only', JSON.stringify(pass.mirror))
+  await shot(P, size.label + '-password')
+
+  await page.locator('#tm-kb-letters [data-k="send"]').tap()
+  const end = Date.now() + 8000
+  while (!signinBody && Date.now() < end) await sleep(100)
+  const body = signinBody || ''
+  check(engine, size.label, /"email":"owner@example\.test"/.test(body) && /"password":"abc123"/.test(body),
+    'Go submits the sign-in form', body.slice(0, 120))
+  await page.keyboard.press('Escape')
   await sleep(300)
 }
 

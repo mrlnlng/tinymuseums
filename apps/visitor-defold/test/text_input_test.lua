@@ -76,3 +76,14 @@ test("text input: an installed app types up to the limit, backspaces a whole cha
   eq(v, "hi\n"); eq(submit, false)
   eq((T.edit("abc", "enter", nil, 3, true)), "abc")
 end)
+
+test("text input: a sheet email is a lowercase email field, a password stays a password", function()
+  local js = T.place_js("tm-sheet", {
+    { id = "email", max = 320, autocomplete = "email", keyboard = "email" },
+    { id = "password", max = 128, password = true, autocomplete = "current-password" },
+  }, { email = BOX, password = BOX }, false, nil)
+  has(js, "e.type='email';e.spellcheck=false;")
+  has(js, 'e.autocomplete="email"')
+  has(js, "e.type='password';")
+  has(js, 'e.autocomplete="current-password"')
+end)

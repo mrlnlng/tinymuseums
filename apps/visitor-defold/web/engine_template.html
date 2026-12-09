@@ -1182,10 +1182,11 @@
 	#tm-toolbar-mail.tm-narrow { width: 78px; height: 52px; }
 	#tm-toolbar-mail:active { transform: translateY(1px) scale(0.97); }
 	#tm-toolbar-mail:focus-visible { outline: 3px solid #fdebc8; outline-offset: 3px; border-radius: 16px; }
-	#tm-toolbar-mail .tm-mail-percy { position: absolute; left: 0; bottom: 0; width: 78px; height: 68px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(42, 19, 12, 0.3)); }
-	#tm-toolbar-mail .tm-mail-envelope { position: absolute; left: 46px; top: 0; width: 62px; height: 52px; object-fit: contain; pointer-events: none; transform: rotate(7deg); filter: drop-shadow(0 2px 2px rgba(42, 19, 12, 0.3)); }
+	#tm-toolbar-mail .tm-mail-percy { position: absolute; left: 0; bottom: 0; z-index: 1; width: 78px; height: 68px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(42, 19, 12, 0.3)); }
+	#tm-toolbar-mail .tm-mail-envelope { position: absolute; left: 46px; top: 0; z-index: 0; width: 62px; height: 52px; object-fit: contain; pointer-events: none; transform: rotate(7deg); filter: drop-shadow(0 2px 2px rgba(42, 19, 12, 0.3)); }
 	#tm-toolbar-mail .tm-mail-badge {
 		position: absolute;
+		z-index: 2;
 		right: 0;
 		top: 0;
 		box-sizing: border-box;

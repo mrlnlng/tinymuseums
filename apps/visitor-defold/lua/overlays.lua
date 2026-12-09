@@ -24,4 +24,10 @@ function M.set_chat(on) M.chat = on and true or nil end
 -- so it does not feed any(); the toolbar stands down while it is open (main/presence/chat.lua).
 function M.set_decor(on) M.decor = on and true or nil end
 
+-- The pond: the fishing view's modal cards (wager picker, catch card, keepsake) and the pond's full-screen
+-- sheets (bait shop, fish journal, trade, rules) cover the stage down to the bottom edge, so the toolbar
+-- stands down under them (main/presence/chat.lua). The open fishing view itself keeps the bar.
+function M.set_pond_fish_modal(on) M.pond_fish_modal = on and true or nil end
+function M.set_pond_panel(on) M.pond_panel = on and true or nil end
+
 return M

@@ -654,7 +654,7 @@ end
 -- The settings panel is top-right and only collides on a short window, where it is hidden.
 local function toolbar_hidden()
   if Here.covered == true then return true end
-  if Overlays.decor then return true end
+  if Overlays.decor or Overlays.pond_fish_modal or Overlays.pond_panel then return true end
   local o = Overlays.open
   if o.sheet or o.npctalk or o.guidetalk or o.arranger or o.coin or o.guestboard or o.backpack or o.museum_map then return true end
   local S = Screen.ui_live()

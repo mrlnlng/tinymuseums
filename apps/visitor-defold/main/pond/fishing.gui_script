@@ -18,6 +18,7 @@ local Motion = require "lua.motion"
 local Art = require "lua.pondart"
 local Amb = require "lua.pondambience"
 local Screen = require "lua.screen"
+local Overlays = require "lua.overlays"
 local Cursor = require "lua.cursor"
 local OTTER = require "main.characters.otter_rig"
 -- The bait shop's atlas art per bait (lua/pondpanels.lua M.BAIT): the float in the water draws the same
@@ -1141,7 +1142,15 @@ local function layout_hud(self)
   local count = st and tostring(st.stamps) or "..."
   put_text(self, self.stamps_count, count, 0, 0, 15)
   local pw = 2.5 + 5 + 18 + 6 + width_of(self, self.stamps_count) + 12 + 2.5
-  local h = V.hud(self.W, m, pw, widths, self.phone and 48 or 32, self.safe_layout)
+  -- Percy (the toolbar's mail, top-left of the frame) owns that corner: the plate and chips start
+  -- just right of him.
+  local safe = self.safe_layout
+  local mail_r = Screen.toolbar_mail()
+  if mail_r then
+    local sl = math.max((safe and safe.left) or 0, mail_r * self.W - 4)
+    safe = { left = sl, right = safe and safe.right or 0, top = safe and safe.top or 0, bottom = safe and safe.bottom or 0 }
+  end
+  local h = V.hud(self.W, m, pw, widths, self.phone and 48 or 32, safe)
   for _, n in ipairs(plate_nodes(self.stamps)) do show(n, false) end
   show(self.stamps_icon, m); show(self.stamps_count, m)
   if m then
@@ -1432,8 +1441,10 @@ local function layout_controls2(self)
   local m = member(self)
   local net = net_mode(self)
   local u = P.unit(self.W, self.H, self.phone, self.base and self.base.shrink)
+  -- The shared bar owns the bottom of the frame: the dock's discs and reel end 8 px above its top.
   local c = P.layout(self.W, self.H, { u = u, safe = self.safe_layout, phase = s.phase, owns_net = owns_net(self),
-    member = m, reel = s.reel, easy = self.easy, power = s.power })
+    member = m, reel = s.reel, easy = self.easy, power = s.power,
+    bar_top = Screen.toolbar_top(self.base) })
   self.layout = c
 
   -- The old tray, meter and picker-of-the-tray never draw in the thumb dock.
@@ -3450,6 +3461,7 @@ function close(self)
   set_open(self, false)
   self.serial = self.serial + 1
   self.reveal, self.found = nil, {}
+  if self.bar_modal then self.bar_modal = false; Overlays.set_pond_fish_modal(false) end
   play("close")
   msg.post(self.room, "fishing_closed")
   probe("TM_FISH closed")
@@ -3572,6 +3584,7 @@ function final(self)
   if html5 and self.cast_published then pcall(html5.run, Castbar.close_script()) end
   self.cast_published, self.dom_cast = false, false
   if self.open then msg.post(HUD, "cover", { on = false }) end
+  Overlays.set_pond_fish_modal(false)
 end
 
 -- The base window, plus the two boosted layouts the fishing view draws: the top HUD at the web's
@@ -3685,6 +3698,14 @@ function update(self, dt)
   if Session.hooks and html5 then
     local cmd = html5.run("var r=window.__tmFishForce||'';window.__tmFishForce='';r")
     if cmd ~= "" then force_state(self, cmd) end
+  end
+  -- A modal card (the wager picker, the catch card, a keepsake) owns the whole stage: the shared bar
+  -- stands down under it rather than clipping its buttons. The open fishing view itself keeps the bar
+  -- and only lifts its dock above it (layout_controls2).
+  local modal = self.picker_open or self.reveal ~= nil or self.found[1] ~= nil
+  if modal ~= self.bar_modal then
+    self.bar_modal = modal
+    Overlays.set_pond_fish_modal(modal)
   end
   local S = Screen.live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)

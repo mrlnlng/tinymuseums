@@ -2771,11 +2771,11 @@
 			// Called by lua/toolbar.lua inside the one html5.run of the frame.
 			window.__tmToolbarDraw = function () {
 				var st = window.__tmToolbar;
-				if (!st) { bar.classList.remove('tm-on'); mail.classList.remove('tm-on'); window.__tmToolbarOn = false; window.__tmToolbarStageTop = 0; return; }
+				if (!st) { bar.classList.remove('tm-on'); mail.classList.remove('tm-on'); window.__tmToolbarOn = false; window.__tmToolbarStageTop = 0; window.__tmToolbarMailBox = ''; return; }
 				bar.classList.toggle('tm-on', st.on === true);
 				mail.classList.toggle('tm-on', st.on === true);
 				window.__tmToolbarOn = st.on === true;
-				if (st.on !== true) { window.__tmToolbarStageTop = 0; if (settingsOpen) closeSettings(); return; }
+				if (st.on !== true) { window.__tmToolbarStageTop = 0; window.__tmToolbarMailBox = ''; if (settingsOpen) closeSettings(); return; }
 				stampCount.textContent = st.stamps || '...';
 				var count = st.mail && st.mail.count ? st.mail.count : 0;
 				mailBadge.textContent = String(count);
@@ -2822,6 +2822,11 @@
 				layout(false);
 				var br = bar.getBoundingClientRect(), ar = app.getBoundingClientRect();
 				window.__tmToolbarStageTop = Math.max(0, br.top - ar.top);
+				// Percy's corner as fractions of the frame, so a scene can keep its own top-left chips
+				// clear of him in whatever units it lays out in (main/pond/fishing.gui_script).
+				var mr = mail.getBoundingClientRect();
+				window.__tmToolbarMailBox = (mr.width > 0 && ar.width > 0)
+					? ((mr.right - ar.left) / ar.width).toFixed(4) + ' ' + ((mr.bottom - ar.top) / ar.height).toFixed(4) : '';
 			};
 
 			function send() {

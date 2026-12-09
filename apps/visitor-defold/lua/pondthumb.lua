@@ -59,12 +59,18 @@ function M.unit(W, H, phone_landscape, shrink)
 end
 
 -- The dock's rects in the fishing view's layout px (y down from the top). o: safe {left,right,top,bottom}
--- in the same layout px, phase, owns_net, member, reel, easy, power, u.
+-- in the same layout px, phase, owns_net, member, reel, easy, power, u, bar_top. `bar_top` is the shared
+-- toolbar's top in the same layout px; the dock then ends 8 real CSS px above it (8 * u layout px) rather
+-- than under it. It is absent from the pure tests, which keep the safe-area-only layout.
 function M.layout(W, H, o)
   o = o or {}
   local u = o.u or M.unit(W, H, o.phone, o.shrink)
   local safe = o.safe or {}
   local sl, sr, st, sb = safe.left or 0, safe.right or 0, safe.top or 0, safe.bottom or 0
+  if o.bar_top and o.bar_top > 0 then
+    -- A bottom margin measured up from H: the bar's top less the 8 px gap.
+    sb = math.max(sb, H - (o.bar_top - 8 * u))
+  end
   local out = { u = u }
 
   local ring = { x = W - sr - M.RIGHT * u - M.RING * u, y = H - sb - M.ACTION_BOTTOM * u - M.RING * u,

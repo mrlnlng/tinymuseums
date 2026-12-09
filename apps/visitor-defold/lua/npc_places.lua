@@ -1,6 +1,7 @@
 -- What a room tells the NPCs about its floor, built from the same layout the room draws
 -- (apps/web/src/features/npcs/room-places.ts: roomPlaces, hallRoomInfo). No Defold calls.
 local Floor = require "lua.floor"
+local Cast = require "lua.npc_cast"
 local M = {}
 
 -- How far inside the floor each end place stands; an end this close to a door would leave the NPC
@@ -96,34 +97,65 @@ local PERSONAL_FURNITURE = {
   mirror = "board", shelf = "board", ["wall-shelf"] = "board", ["wall-hooks"] = "board",
 }
 
--- The staff who stand in the owner's personal room (docs/staff-storyline.md): Gus by the Decorate/
--- shop end, Ned and Juno beside him, and Percy on the mailbox side, clear of the door and the broom
--- by it (the broom stands at x = 2.25 and must keep its tap). The three are one cel apart so each has
--- its own tap; Percy is only drawn when a letter waits (the caller decides that from lua/letters.lua).
+-- The staff who wander the owner's personal room (docs/staff-storyline.md): Gus, Ned and Juno pick a
+-- seat, desk or board to work at, or stroll into the open, and Percy stays by the mailbox side. The
+-- three start one cel apart so each has its own tap, and keep that spacing as they walk. Percy is only
+-- drawn when a letter waits (the caller decides that from lua/letters.lua).
 local STAFF_GAP = 1.1
+local function staff_job(id, visits, stroll)
+  local base = Cast.JOBS[id]
+  -- roam = 0: a staff face never heads for the door. stroll is the chance to choose open floor over
+  -- furniture, so a stop is sometimes a seat/desk/board and sometimes just a spot to idle on.
+  return { visits = visits, order = "errand", dwell = base.dwell, emote = base.emote, meet = base.meet,
+    stand = base.stand, roam = 0, stroll = stroll, keep_out = true, gap = 0.75, staff = true }
+end
+local STAFF_JOBS = {
+  bram = staff_job("bram", { "desk", "board", "seat" }, 0.35),
+  bun = staff_job("bun", { "seat", "desk" }, 0.4),
+  button = staff_job("button", { "board", "seat" }, 0.4),
+}
 function M.personal_staff(info)
   local min_x, max_x = info.minX, info.maxX
-  local right = max_x - 1.6
+  local right = info.staffMaxX or (max_x - 1.6)
   local percy = math.min(max_x - 1.0, min_x + 2.6)
   return {
-    { id = "bram", x = right },
-    { id = "bun", x = right - STAFF_GAP },
-    { id = "button", x = right - 2 * STAFF_GAP },
+    { id = "bram", x = right, job = STAFF_JOBS.bram, wanders = true },
+    { id = "bun", x = right - STAFF_GAP, job = STAFF_JOBS.bun, wanders = true },
+    { id = "button", x = right - 2 * STAFF_GAP, job = STAFF_JOBS.button, wanders = true },
     { id = "percy", x = percy },
   }
 end
 
+-- The broom leans just inside the owner's door (lua/room_broom.lua M.BROOM.x), where staff must not
+-- park: its tap belongs to the broom. Kept here so a personal room's NPC info carries its own
+-- no-standing spots without the NPC layer knowing about the broom.
+local BROOM_X, BROOM_CLEARANCE, DOOR_CLEARANCE = 2.25, 0.7, 0.9
+
 -- A personal room's doors and the furniture that gives an NPC somewhere to sit or work (personalRoomInfo).
 function M.personal_info(data)
   local places = {}
-  for name, door in pairs(data.doors or {}) do places[#places + 1] = { x = door.x, kind = "door", name = name } end
+  local keep_out = {}
+  for name, door in pairs(data.doors or {}) do
+    places[#places + 1] = { x = door.x, kind = "door", name = name }
+    if door.x >= data.min_x and door.x <= data.max_x then
+      keep_out[#keep_out + 1] = { x = door.x, r = DOOR_CLEARANCE, what = name }
+    end
+  end
   for _, p in ipairs(data.placements or {}) do
     if p.kind == "prop" then
       local kind = PERSONAL_FURNITURE[p.ref]
       if kind then places[#places + 1] = { x = p.x, kind = kind } end
     end
   end
-  return M.room_places(data.min_x, data.max_x, places)
+  local info = M.room_places(data.min_x, data.max_x, places)
+  -- Keep the staff's wandering on the room side of the Decorate/chat corner; the original fixed row
+  -- ended here, and a face walking further right sits under the owner's controls on a narrow desktop.
+  info.staffMaxX = data.max_x - 1.6
+  if BROOM_X >= data.min_x and BROOM_X <= data.max_x then
+    keep_out[#keep_out + 1] = { x = BROOM_X, r = BROOM_CLEARANCE, what = "broom" }
+  end
+  info.keepOut = keep_out
+  return info
 end
 
 return M

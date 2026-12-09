@@ -1064,7 +1064,8 @@ end
 function on_input(self, action_id, action)
   if Overlays.open.npctalk then return false end
   local t = self.t
-  -- Play-mode sweeping takes the pointer before decorating and walking (tap the broom, rub the dust).
+  -- Play-mode sweeping: only the stand tap and an off-screen arrow are the broom's; everything
+  -- else walks the character as usual (Broom.on_input).
   if Broom.on_input(self, action_id, action) then return true end
   if Decor.on_input(self, action_id, action) then return true end
   if action_id == TAB and action.pressed then

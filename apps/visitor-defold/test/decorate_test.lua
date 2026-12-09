@@ -607,27 +607,56 @@ test("placeNew uses the new depths, finds a free spot, and returns nil when noth
   eq(M.placeNew("chair", blocked, 0.65, nil, "new-x", noRoom), nil)
 end)
 
-test("landing reports blockers, the free spot it would slide to, and validity", function()
+test("landing: floor and wall drops stay exactly where they are, surfaces still slide", function()
+  -- A taken floor spot is not slid aside: landing keeps the ghost where it is, so drop can return it.
+  local chair = { id = "c", kind = "prop", ref = "chair", zone = "floor", x = 5, d = 0.5 }
+  local ghost = { id = "g", kind = "prop", ref = "chair", zone = "floor", x = 5, d = 0.5 }
+  local landing = M.landing(COZY, { chair }, ghost)
+  eq(landing.valid, false)
+  eq(#landing.blocked, 1)
+  eq(landing.blocked[1], "c")
+  eq(landing.placement.x, ghost.x)
+  eq(landing.placement.d, ghost.d)
+  eq(#L.blockersAt(COZY, { chair }, landing.placement), 1)
+  ok(L.nearestFree(COZY, { chair }, ghost), "nearestFree can still find a free spot")
+  eq(M.drop(COZY, { chair }, ghost, "new").action, "drawer")
+  eq(M.drop(COZY, { chair }, ghost, "move").action, "stay")
+
+  -- An empty floor spot lands exactly where it was dropped.
+  local free = { id = "f", kind = "prop", ref = "chair", zone = "floor", x = 9, d = 0.8 }
+  local good = M.landing(COZY, { chair }, free)
+  eq(good.valid, true)
+  eq(#good.blocked, 0)
+  eq(good.placement.x, free.x)
+  eq(good.placement.d, free.d)
+  local drop = M.drop(COZY, { chair }, free, "new")
+  eq(drop.action, "place")
+  eq(drop.placement.x, free.x)
+  eq(drop.placement.d, free.d)
+
+  -- A wall thing lands where it hangs, not at the nearest free spot.
+  local mirror = { id = "m", kind = "prop", ref = "mirror", zone = "wall", x = 5, y = 1.5 }
+  local wallGhost = { id = "wg", kind = "prop", ref = "mirror", zone = "wall", x = 5, y = 1.5 }
+  local wall = M.landing(COZY, { mirror }, wallGhost)
+  eq(wall.valid, false)
+  eq(wall.placement.x, wallGhost.x)
+  eq(wall.placement.y, wallGhost.y)
+  eq(M.drop(COZY, { mirror }, wallGhost, "move").action, "stay")
+
+  -- A surface thing keeps F9: the edge finds the nearest free gap.
   local table = { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 5 }
   local surface = M.surfacesIn({ table })[1]
   local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.5 }
   local pos = L.riderPos(surface, mug, COZY)
   mug.x, mug.y = pos.x, pos.y
-  local ghost = { id = "g", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.5, x = mug.x, y = mug.y }
-  local landing = M.landing(COZY, { table, mug }, ghost)
-  eq(landing.valid, false)
-  eq(#landing.blocked, 1)
-  eq(landing.blocked[1], "u")
-  ok(landing.placement)
-  eq(#L.blockersAt(COZY, { table, mug }, landing.placement), 0)
-
-  local free = { id = "g2", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.15, x = 0, y = 0 }
-  local freePos = L.riderPos(surface, free, COZY)
-  free.x, free.y = freePos.x, freePos.y
-  local good = M.landing(COZY, { table, mug }, free)
-  eq(good.valid, true)
-  eq(#good.blocked, 0)
-  ok(good.placement)
+  local topGhost = { id = "g2", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.5, x = mug.x, y = mug.y }
+  local top = M.landing(COZY, { table, mug }, topGhost)
+  eq(top.valid, true)
+  eq(#top.blocked, 1)
+  eq(top.blocked[1], "u")
+  ok(top.placement)
+  eq(#L.blockersAt(COZY, { table, mug }, top.placement), 0)
+  eq(M.drop(COZY, { table, mug }, topGhost, "new").action, "place")
 end)
 
 test("putAwayWithRiders drops a rider at the new floor depth without its s/o", function()

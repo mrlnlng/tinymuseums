@@ -810,13 +810,30 @@ function M.withSize(placements, id, dir, theme)
   return M.moveWithRiders(placements, after, theme)
 end
 
--- What a carried placement would do where it is now: the free spot it would slide to, the ids it
--- blocks, and whether the spot under the pointer is already free.
+-- What a carried placement would do where it is now: the spot it would land on, the ids it blocks,
+-- and whether letting go would place it. A floor, wall or ceiling thing lands exactly where it is
+-- dropped and is never slid aside (the owner's new rule); a surface thing still slides along its
+-- edge to the nearest free gap on that edge (F9, "surfaces as today").
 function M.landing(theme, placements, p)
   theme = theme or COZY
   local blocked = Layout.blockersAt(theme, placements, p)
-  local placement = Layout.nearestFree(theme, placements, p)
-  return { placement = placement, blocked = blocked, valid = placement ~= nil and #blocked == 0 }
+  if p.zone == "top" then
+    local placement = Layout.nearestFree(theme, placements, p)
+    return { placement = placement, blocked = blocked, valid = placement ~= nil }
+  end
+  return { placement = p, blocked = blocked, valid = #blocked == 0 }
+end
+
+-- Letting go: place exactly where the thing is, or send it back. `source` is "move" for a thing that
+-- was already in the room (it goes back to where it was) and "new" for one from the drawer (it goes
+-- back to the drawer).
+function M.drop(theme, placements, p, source)
+  local landing = M.landing(theme, placements, p)
+  return {
+    action = landing.valid and "place" or (source == "move" and "stay" or "drawer"),
+    placement = landing.placement,
+    blocked = landing.blocked,
+  }
 end
 
 M.ROOM_SIZES = {

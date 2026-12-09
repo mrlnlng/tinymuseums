@@ -1,7 +1,7 @@
 -- Decorating the owner's room, for main/room/room.script (PersonalRoom.tsx and decorate/controller.ts):
 -- Decorate loads the draft (GET /api/rooms/<slug>; the wallet is Session.wallet), the view lowers so the floor clears
--- the drawer, things are placed from the drawer, picked up and carried (a soft shadow shows the spot they
--- slide to), resized, flipped, packed and put away; the draft saves itself (lua/decor_draft.lua) and
+-- the drawer, things are placed from the drawer, picked up and carried (a soft floor cue shows exactly
+-- where they will land), resized, flipped, packed and put away; the draft saves itself (lua/decor_draft.lua) and
 -- Done publishes it. The drawer and its buttons are main/room/decor.gui_script
 -- ("controls#decor", its own game object, so a press it takes never reaches the room).
 -- Messages from the GUI: decorate, tidy, place, carry, flip, size, pack, away, undo, redo, focus,
@@ -24,12 +24,12 @@ local GUI = "controls#decor"
 local AUDIO = "bootstrap:/audio#audio"
 local FLOOR_FRONT_Y, GAP_ABOVE_DRAWER = -0.95, 0.05
 local DRAG_PX, MAX_TILT, LIFT = 6, 0.2, 0.16
-local SHADOW = vmath.vector4(0x3a / 255, 0x1d / 255, 0x12 / 255, 1)
-local RED = vmath.vector4(0xe0 / 255, 0x70 / 255, 0x5b / 255, 1)
+-- The floor/landing cue is light, not a shadow: warm cream-gold where a thing may stand, a muted
+-- dusty rose where it may not (never red, never flashing).
+local ROSE = vmath.vector4(0xc9 / 255, 0x7f / 255, 0x88 / 255, 1)
 local CREAM = vmath.vector4(0xf7 / 255, 0xe2 / 255, 0xa8 / 255, 1)
 local GOLD = vmath.vector4(0xe9 / 255, 0xc4 / 255, 0x6a / 255, 1)
-local WOBBLE_HZ, WOBBLE = 8, math.rad(4)
-local BLINK = 0.25
+local FLOOR_GLOW, WALL_GLOW, TAKEN_GLOW = 0.95, 0.24, 0.9
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
@@ -271,8 +271,8 @@ local function carried_to(self, carry, wx, wy)
   return out
 end
 
--- cozy.ts highlight: the band a thing lands in (or a surface's edge), warm cream/gold when it may,
--- red when not. A surface edge is a soft feathered glow, not a hard line.
+-- The surface edge a top thing lands on: soft feathery cream-gold, or dusty rose when no gap is
+-- free. The faint pulse is the F9 cue the owner liked, not a warning flash.
 show_band = function(self, zone, valid, surface)
   if self.band then go.delete(self.band.id); self.band = nil end
   local image, minX, maxX, bottom, top, z, tone
@@ -289,59 +289,65 @@ show_band = function(self, zone, valid, surface)
     else bottom, top, z = Decorate.COZY.floorY - 0.35, Decorate.COZY.floorY + 0.85, 0.02 end
   end
   local c = valid and vmath.vector4(tone.x, tone.y, tone.z, 1)
-    or vmath.vector4(RED.x, RED.y, RED.z, 1)
+    or vmath.vector4(ROSE.x, ROSE.y, ROSE.z, 1)
   c.w = Room.band_opacity(surface ~= nil, (self.clock or 0) * 1000)
   local id, url = self.spawn(image, (minX + maxX) / 2, (bottom + top) / 2, z, maxX - minX, top - bottom, false, c)
-  self.band = { id = id, url = url, surface = surface ~= nil }
+  self.band = { id = id, url = url, surface = surface ~= nil, pulse = valid }
+end
+
+-- The exact patch the carried thing would stand on: an ellipse the size of its floor footprint, in
+-- the house's warm cream-gold, or dusty rose when that footprint is taken. Wall/ceiling things get
+-- the same soft glow around where they would hang, never a shadow.
+local function clear_spot(self)
+  for _, id in ipairs(self.spot or {}) do go.delete(id) end
+  self.spot = nil
+end
+
+local function show_spot(self, placement, it, valid)
+  clear_spot(self)
+  if not placement or not it then return end
+  local tone = valid and GOLD or ROSE
+  local th = theme(self)
+  local id
+  if placement.zone == "floor" then
+    local f = Layout.footprint(th, placement, self.decor.draft)
+    if not f then return end
+    local half = math.max(0.09, ((f.d1 or 0) - (f.d0 or 0)) / 2)
+    local d = Layout.effectiveDepth(th, placement) or 0
+    local floor = th.floorY or Layout.FLOOR_Y
+    -- Centre the patch on the feet line, where the owner is pointing, so it reads under the thing
+    -- rather than hiding inside its footprint. At the very back the ellipse is nudged forward so
+    -- the whole patch stays on the floor instead of climbing the wall. The brush fades at its rim;
+    -- widening it keeps the bright core on the footprint.
+    local y = math.max(floor - d, floor - half)
+    id = self.spawn("spot-oval", (f.x0 + f.x1) / 2, y, 1.48,
+      math.max(0.12, f.x1 - f.x0) * 1.12, math.max(0.12, half * 2) * 1.3, false,
+      vmath.vector4(tone.x, tone.y, tone.z, valid and FLOOR_GLOW or TAKEN_GLOW))
+  elseif placement.zone == "wall" or placement.zone == "ceiling" then
+    id = self.spawn("soft", it.x, it.y, it.z + 0.006, it.w * 1.16, it.h * 1.16, false,
+      vmath.vector4(tone.x, tone.y, tone.z, WALL_GLOW))
+  end
+  if id then
+    self.spot = { id }
+    if Session.hooks then
+      local sig = ("%s:%s:%.2f:%.2f"):format(valid and "free" or "taken", placement.zone, it.x, it.y)
+      if sig ~= self.spot_probe then
+        self.spot_probe = sig
+        probe(("TM_DECOR spot %s %s %.3f %.3f"):format(valid and "free" or "taken", placement.zone, it.x, it.y))
+      end
+    end
+  end
 end
 
 local function drop_ghost(self)
   for _, id in ipairs(self.ghosts or {}) do go.delete(id) end
   self.ghosts = {}
+  clear_spot(self)
   show_band(self, nil)
 end
 
--- The blocker's one short alpha dip (F8), restored exactly afterwards.
-local function clear_blinks(self)
-  for _, b in pairs(self.blinks or {}) do
-    if b.url and b.tint then pcall(go.set, b.url, "tint", b.tint) end
-  end
-  self.blinks, self.blocked_prev = {}, nil
-end
-
-local function start_blinks(self, blocked)
-  local now = {}
-  for _, id in ipairs(blocked or {}) do now[id] = true end
-  local prev = self.blocked_prev or {}
-  self.blinks = self.blinks or {}
-  for id in pairs(now) do
-    if not prev[id] and not self.blinks[id] then
-      local it = item_of(self, id)
-      if it and it.go then
-        local url = msg.url(nil, it.go, "sprite")
-        local ok, tint = pcall(go.get, url, "tint")
-        if ok and tint then self.blinks[id] = { t = 0, url = url, tint = tint } end
-      end
-    end
-  end
-  self.blocked_prev = now
-end
-
-local function tick_blinks(self, dt)
-  for id, b in pairs(self.blinks or {}) do
-    b.t = b.t + dt
-    if b.t >= BLINK then
-      if b.tint then pcall(go.set, b.url, "tint", b.tint) end
-      self.blinks[id] = nil
-    elseif b.tint then
-      local dip = math.sin(math.pi * (b.t / BLINK))
-      pcall(go.set, b.url, "tint", vmath.vector4(b.tint.x, b.tint.y, b.tint.z, b.tint.w * (1 - 0.65 * dip)))
-    end
-  end
-end
-
--- The carried thing, lifted and tilting, its landing shadow and the band it lands in (cozy.ts ghost,
--- highlight). Blocked: the ghost is red and wobbles, each new blocker blinks once.
+-- The carried thing, lifted and tilting (never red, never wobbling), the patch it will land on and
+-- the surface edge it will slide along (cozy.ts ghost, highlight).
 local function show_ghost(self, placement, landing, tilt, surface, over)
   drop_ghost(self)
   local all = { placement }
@@ -350,43 +356,18 @@ local function show_ghost(self, placement, landing, tilt, surface, over)
   local it
   for _, i in ipairs(items) do if i.id == placement.id then it = i end end
   if not it then return end
-  local blocked = (landing and landing.blocked) or {}
-  local is_blocked = #blocked > 0 and not over
   local valid = landing ~= nil and landing.valid and not over
-  local a = valid and 0.96 or (is_blocked and 0.82 or 0.42)
+  local a = (landing ~= nil and not over) and 0.96 or 0.42
   -- The sprite material premultiplies the tint itself: colours go in straight, opacity in w.
-  local tint = is_blocked and vmath.vector4(RED.x, RED.y, RED.z, a) or vmath.vector4(1, 1, 1, a)
-  local angle = tilt
-  if is_blocked then angle = angle + math.sin((self.clock or 0) * math.pi * 2 * WOBBLE_HZ) * WOBBLE end
+  local tint = vmath.vector4(1, 1, 1, a)
   -- A window's frame alone has transparent glass; its carried picture is the composed static art
   -- (and the arch window follows the room's clock in the preview too).
   local image = (self.night and it.night_image) or it.preview_image or it.image
   local id = self.spawn(image, it.x, it.y + LIFT, 1.5, it.w * 1.06, it.h * 1.06, it.flip, tint)
-  go.set_rotation(vmath.quat_rotation_z(angle), id)
+  go.set_rotation(vmath.quat_rotation_z(tilt), id)
   self.ghosts[#self.ghosts + 1] = id
-  local sa = valid and 0.22 or 0.08
-  local shadow = vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, sa)
-  local spot = landing and landing.placement
-  if spot and spot.zone == "floor" and not over then
-    -- The soft floor shadow sits exactly on the free spot the thing will slide to.
-    local sit = Room.items({ spot }, self.width)[1]
-    if sit then
-      self.ghosts[#self.ghosts + 1] = self.spawn("soft", sit.x, sit.y - sit.h / 2 + 0.02, 1.48,
-        sit.w * 0.9 * 1.6, 0.22 * 1.6, false, shadow)
-    end
-  elseif placement.zone == "wall" then
-    self.ghosts[#self.ghosts + 1] = self.spawn("soft", placement.x + 0.06, it.y - 0.06, 1.48,
-      it.w * 0.9 * 1.6, it.h * 0.9 * 1.6, false, shadow)
-  elseif placement.zone == "ceiling" then
-    self.ghosts[#self.ghosts + 1] = self.spawn("soft", placement.x, it.y - it.h / 2 + 0.02, 1.48,
-      it.w * 0.9 * 1.6, 0.22 * 1.6, false, shadow)
-  end
-  if surface and placement.zone == "top" then
-    self.ghosts[#self.ghosts + 1] = self.spawn("soft", placement.x, surface.y - 0.02, 1.47, it.w * 1.1, 0.12, false,
-      vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, valid and 0.16 or 0.06))
-  end
-  start_blinks(self, is_blocked and blocked or {})
-  show_band(self, (surface and "top") or placement.zone, valid, surface)
+  show_spot(self, placement, it, valid)
+  if surface and placement.zone == "top" then show_band(self, "top", valid, surface) end
 end
 
 local function set_hidden(self, ids)
@@ -808,7 +789,6 @@ local function leave(self)
   self.preview, self.jobs, self.mode, self.close_after, self.paying = nil, {}, nil, nil, nil
   dim(self, 1)
   drop_ghost(self)
-  clear_blinks(self)
   set_hidden(self, nil)
   self.carry, self.pan = nil, nil
   self.decor, self.history = nil, nil
@@ -1013,8 +993,9 @@ function M.update(self, dt, fh, center_y)
   self.bounces, self.puff_wait, self.jobs = self.bounces or {}, self.puff_wait or {}, self.jobs or {}
   Shared.puffs = Shared.puffs or {}
   show_bounces(self, dt)
-  tick_blinks(self, dt)
-  if self.band then go.set(self.band.url, "tint.w", Room.band_opacity(self.band.surface, self.clock * 1000)) end
+  if self.band then
+    go.set(self.band.url, "tint.w", self.band.pulse and Room.band_opacity(self.band.surface, self.clock * 1000) or 0.42)
+  end
   if self.can_edit and self.camera_y then update_fx(self) end
   if not s then return self.rise end
   tick_jobs(self)
@@ -1131,7 +1112,6 @@ local function carry_end(self, c, sy)
   self.carry = nil
   if c.kind == "move" and c.moved then msg.post(GUI, "catch", {}) end
   drop_ghost(self)
-  clear_blinks(self)
   set_hidden(self, nil)
   local s = self.decor
   local placement = c.placement
@@ -1149,24 +1129,31 @@ local function carry_end(self, c, sy)
     return
   end
   local th = theme(self)
-  local landing = Decorate.landing(th, s.draft, placement)
-  local spot = landing.placement
-  local blocked = landing.blocked or {}
-  local size = ("%.2f"):format(spot and (spot.size or 1) or (placement.size or 1))
-  if not spot then
-    -- No room anywhere: it floats back to the drawer (a moved thing is put away with its riders).
-    probe("TM_DECOR returned " .. placement.ref)
-    msg.post(GUI, "returned", { ref = placement.ref })
-    play("close")
-    if c.kind == "move" then
-      apply(self, Decorate.putAwayWithRiders(s.draft, placement.id, th))
-      select(self, nil)
+  local outcome = Decorate.drop(th, s.draft, placement, c.kind)
+  local spot = outcome.placement
+  local blocked = outcome.blocked or {}
+  if outcome.action ~= "place" then
+    -- The spot under the pointer is taken: no red, no wobble, no slide. A thing already in the room
+    -- goes back to where it was; a thing from the drawer goes back to the drawer.
+    if outcome.action == "drawer" then
+      probe("TM_DECOR returned " .. placement.ref)
+      msg.post(GUI, "returned", { ref = placement.ref })
+      play("close")
+    else
+      probe("TM_DECOR stay " .. placement.id)
+      select(self, placement.id)
+      play("blip")
     end
     return
   end
+  local size = ("%.2f"):format(spot.size or 1)
   local d = ("%.2f"):format(spot.d or 0)
   if #blocked > 0 then probe(("TM_DECOR blocked %s %s"):format(spot.id, table.concat(blocked, " "))) end
-  local slid = #blocked > 0
+  -- Only a surface thing still slides along its edge to a free gap (F9); floor/wall/ceiling drops
+  -- land exactly where they are let go.
+  local slid = placement.zone == "top" and spot.zone == "top"
+    and (math.abs((spot.x or 0) - (placement.x or 0)) > 1e-6
+      or math.abs((spot.y or 0) - (placement.y or 0)) > 1e-6)
   local function slide_probe()
     probe(("TM_DECOR slid %s %.3f %.2f"):format(spot.id, spot.x, spot.d or 0))
     play("blip")

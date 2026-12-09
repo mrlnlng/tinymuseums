@@ -6,6 +6,23 @@ local Cast = require "lua.npc_cast"
 local WANDERERS = {}
 for _, id in ipairs(Cast.WANDERER_IDS) do WANDERERS[id] = true end
 
+local function lcg(seed)
+  local state = seed
+  return function()
+    state = (state * 9301 + 49297) % 233280
+    return state / 233280
+  end
+end
+
+local function personal_staff()
+  local info = Places.personal_info({ doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = 13.4,
+    placements = { { kind = "prop", ref = "chair", x = 4 }, { kind = "prop", ref = "round-table", x = 8 },
+      { kind = "prop", ref = "mirror", x = 11 } } })
+  local staff = {}
+  for _, s in ipairs(Places.personal_staff(info)) do if s.id ~= "percy" then staff[#staff + 1] = s end end
+  return info, staff
+end
+
 local function hall_info()
   return Places.hall_info({ centerX = { 8, 11, 14, 17, 20, 23 }, pedestalX = { 9.5, 15.5 }, totalLength = 26, cafeX = 25 }, -3.6)
 end
@@ -81,22 +98,52 @@ test("npc layer: a talked-to face stops walking and turns to the player", functi
   end
 end)
 
-test("npc layer: a personal room draws its fixed staff, and holds the one being talked to", function()
-  local info = Places.personal_info({ doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = 11.4 })
-  local staff = {}
-  for _, s in ipairs(Places.personal_staff(info)) do if s.id ~= "percy" then staff[#staff + 1] = s end end
+test("npc layer: personal staff start in their row and a talked-to face stops", function()
+  local info, staff = personal_staff()
   local layer = Layer.new("personal", function() return 0.5 end)
   local clock = 1795000000000
   local out = layer:update({ dt = 0.1, now = 0, clock = clock, info = info, player_x = 1.85, staff = staff })
   local ids = {}
   for _, d in ipairs(out) do ids[d.id] = { x = d.x, sheet = d.sheet } end
-  near(ids.bram.x, 9.8); near(ids.bun.x, 8.7); near(ids.button.x, 7.6)
+  near(ids.bram.x, 11.8); near(ids.bun.x, 10.7); near(ids.button.x, 9.6)
   eq(ids.bram.sheet, "idle")
   local held = layer:update({ dt = 0.1, now = 100, clock = clock + 100, info = info, player_x = 2.0, staff = staff, talk = "bun" })
   local bun
   for _, d in ipairs(held) do if d.id == "bun" then bun = d end end
   ok(bun, "Ned kept drawing while talking")
   eq(bun.facing, -1, "Ned turns to the visitor on his left")
+end)
+
+test("npc layer: the owner's staff wander inside, and reduced motion holds their spots", function()
+  local info, staff = personal_staff()
+  local clock = 1795000000000
+  local still = Layer.new("personal", function() return 0.5 end)
+  local first = still:update({ dt = 0, now = 0, clock = clock, info = info, player_x = 3, staff = staff, still = true })
+  local start = {}
+  for _, d in ipairs(first) do if d.staff then start[d.id] = d.x end end
+  for i = 1, 160 do
+    local out = still:update({ dt = 0.25, now = i * 250, clock = clock + i * 250, info = info, player_x = 3, staff = staff, still = true })
+    for _, d in ipairs(out) do if d.staff then near(d.x, start[d.id], 1e-9, d.id .. " moved under reduced motion") end end
+  end
+
+  local rand = lcg(4242)
+  local moving = Layer.new("personal", rand)
+  local seen, low, high = {}, {}, {}
+  for i = 0, 160 do
+    local out = moving:update({ dt = 0.25, now = i * 250, clock = clock + i * 250, info = info, player_x = 3, staff = staff })
+    for _, d in ipairs(out) do
+      if d.staff then
+        seen[d.id] = true
+        low[d.id] = math.min(low[d.id] or d.x, d.x)
+        high[d.id] = math.max(high[d.id] or d.x, d.x)
+        ok(d.x >= info.minX and d.x <= info.maxX, d.id .. " left the floor")
+      end
+    end
+  end
+  for _, id in ipairs({ "bram", "bun", "button" }) do
+    ok(seen[id], id .. " was drawn")
+    ok(high[id] - low[id] > 0.4, id .. " stayed put for 40 s")
+  end
 end)
 
 test("npc layer: the pond draws only Wade", function()

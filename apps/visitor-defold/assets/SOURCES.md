@@ -180,3 +180,16 @@ Characters that peek over the top of the account cards, copied from existing gam
 - `sheets/peek-cat.png` (419x460): `hall/help-cat-1.png`, the Help Center cat. sha256 9ce928e52ce862c6
 - `sheets/peek-percy.png` (139x188): the first frame of `pieces/npc-percy-idle.png`, trimmed. sha256 855949938715affc
 - `sheets/edit-pencil.png`: the minigames pencil (`minigames/pencil.png`) turned 135° for the museum pass rename button.
+
+## The owner's broom and dustpan (2026-12-09)
+
+The owner's broom-and-dustpan drawing from the room handoff, kept as two room pictures: the whole stand
+by the door (`broom-stand`) and the dustpan alone (`broom-dustpan`), so the broom can leave its spot and
+come back. The held broom reuses `prop-broom.png`, the single brush crop already in the room atlas.
+
+| Id | Source | Source size | Source sha256 | Output | Output sha256 |
+| --- | --- | --- | --- | --- | --- |
+| broom-stand | `/home/shan/tiny-museum/.omc/handoffs/room/broom.png` | 507x615 | `e0b96b7c7dc3ab0ab9126c677dffed81c0fca674ad8541511f51e90b44cc0589` | `apps/visitor-defold/assets/room/broom-stand.png` 507x615 | `f0579c68ba29317cb0d2a1f7d1b3a7d97df54c23f103d41e1151cd6d70bd38dc` |
+| broom-dustpan | same drawing, cropped x 252-507 | 255x615 | `e0b96b7c7dc3ab0ab9126c677dffed81c0fca674ad8541511f51e90b44cc0589` | `apps/visitor-defold/assets/room/broom-dustpan.png` 255x615 | `01293750f5410a039eff99fbf624ade4a7076e99fd76945eb3d2bef0dadde33c` |
+| broom-arrow | drawn for the off-screen sweep arrow (cream disc, house brown outline and chevron) | 96x96 | - | `apps/visitor-defold/assets/room/broom-arrow.png` 96x96 | `ae9f8821096c647cc69b6b46d4b13ff969291410b34ada0088fa125450509cdc` |
+- `room/spot-oval.png`: drawn in code (2026-12-09), a white oval with a soft fill and rim, tinted gold or rose for where a carried floor thing will stand.

@@ -22,7 +22,7 @@ local FADE_MS = 250 -- npc-layer.ts FADE_MS: side rooms fade a face in and out; 
 
 function M.new(room, rand)
   return setmetatable({ room = room, rand = rand or math.random, residents = {}, wanderers = {}, departed = {},
-    started = false, cap = 0, next_spawn = math.huge }, { __index = M })
+    started = false, cap = 0, next_spawn = math.huge, staff_signature = "" }, { __index = M })
 end
 
 local function view_of(views, id)
@@ -87,9 +87,41 @@ local function pick_wanderer(self, now, guides)
   return eligible[math.floor(self.rand() * #eligible) + 1]
 end
 
-local function spawn(self, id, x)
-  self.wanderers[#self.wanderers + 1] = { id = id, wanderer = Wander.create(id, x, self.rand, Cast.JOBS[id]),
+local function spawn(self, id, x, job, staff)
+  self.wanderers[#self.wanderers + 1] = { id = id, staff = staff or false,
+    wanderer = Wander.create(id, x, self.rand, job or Cast.JOBS[id]),
     wave_until = -math.huge, wave_ready = -math.huge }
+end
+
+-- The personal room's staff are local wanderers, like the hall's: Gus, Ned and Juno keep walking and
+-- working, while Percy stays the fixed mailbox face. Rebuild them only when the room sends a new set
+-- (a redraw), not every frame, so their walk carries on through ordinary updates. A local face that
+-- already has a staff id is dropped rather than drawn twice.
+local function staff_signature(staff)
+  local ids = {}
+  for _, s in ipairs(staff or {}) do if s.wanders then ids[#ids + 1] = s.id .. "@" .. tostring(s.x) end end
+  table.sort(ids)
+  return table.concat(ids, ",")
+end
+
+local function sync_staff(self, staff)
+  local signature = staff_signature(staff)
+  if signature == self.staff_signature then return end
+  self.staff_signature = signature
+  for i = #self.wanderers, 1, -1 do
+    if self.wanderers[i].staff then table.remove(self.wanderers, i) end
+  end
+  -- The owner's room is the staff's room: a hall face already walking there does not join them (it
+  -- is the same character as one of the staff, or an extra face the room never had). A visitor's
+  -- room sends no staff and keeps its local wanderers unchanged.
+  local owner = false
+  for _, s in ipairs(staff or {}) do if s.wanders then owner = true end end
+  for i = #self.wanderers, 1, -1 do
+    if owner then table.remove(self.wanderers, i) end
+  end
+  for _, s in ipairs(staff or {}) do
+    if s.wanders then spawn(self, s.id, s.x, s.job, true) end
+  end
 end
 
 local function start_wanderers(self, min_x, max_x, player_x, now, taken)
@@ -130,15 +162,18 @@ function M:update(f)
   local now, info, player_x, guides = f.now, f.info, f.player_x, f.guides or {}
   local talk = f.talk
   local hall = self.room == "hall"
+  -- The owner's room sends its staff: Gus, Ned and Juno join the local wanderers, while Percy (when a
+  -- letter waits) stays the fixed mailbox face. A visitor's room sends none and is unchanged.
+  sync_staff(self, self.room == "personal" and f.staff or nil)
   local shown = {}
   for _, s in ipairs(Schedule.residents_at(f.clock, { room = self.room, info = info })) do
     -- The pond has one face, Wade; every other scheduled resident is a hall/atelier one.
     if s.room == self.room and s.x and not guides[s.id] and (self.room ~= "pond" or s.id == "moss") then shown[#shown + 1] = s end
   end
-  -- The personal room's staff (Gus, Ned, Juno and a waiting Percy) are fixed faces, not residents:
-  -- lua/npc_places.personal_staff says where; they stand on the front line and never wander.
+  -- Fixed staff faces (Percy) stay where lua/npc_places.personal_staff puts them; the other three are
+  -- wanderers above and are drawn with the room's other local faces.
   for _, s in ipairs(f.staff or {}) do
-    if not guides[s.id] then
+    if not s.wanders and not guides[s.id] then
       shown[#shown + 1] = { id = s.id, room = self.room, x = s.x, facing = s.facing or 1, staff = true }
     end
   end
@@ -227,9 +262,11 @@ function M:update(f)
     end
   end
 
+  local owner = false
+  for _, s in ipairs(f.staff or {}) do if s.wanders then owner = true end end
   local width = info.maxX - info.minX
-  if not self.started and width >= MIN_FLOOR_WIDTH then start_wanderers(self, info.minX, info.maxX, player_x, now, taken) end
-  if self.started and now >= self.next_spawn then
+  if not self.started and not owner and width >= MIN_FLOOR_WIDTH then start_wanderers(self, info.minX, info.maxX, player_x, now, taken) end
+  if self.started and not owner and now >= self.next_spawn then
     self.next_spawn = now + SPAWN_MIN_MS + self.rand() * SPAWN_SPAN_MS
     if width >= MIN_FLOOR_WIDTH then spawn_at_door(self, info, now, taken) end
   end
@@ -251,7 +288,12 @@ function M:update(f)
           end
         end
         for _, n in ipairs(neighbours) do others[#others + 1] = n end
-        Wander.step(w, f.dt, { info = info, playerX = player_x, others = others, speed = Cast.NPC_WALK_SPEED, rand = self.rand, stay = hall or self.room == "pond" })
+        -- Staff stay in the owner's room and, under reduced motion, hold their spread-out spots.
+        local stay = view.staff or hall or self.room == "pond"
+        if not (view.staff and f.still) then
+          Wander.step(w, f.dt, { info = info, playerX = player_x, others = others, speed = Cast.NPC_WALK_SPEED,
+            rand = self.rand, stay = stay })
+        end
       end
     end
   end
@@ -259,11 +301,13 @@ function M:update(f)
   -- step can stall when two meetable wanderers stand within reach; pair them here.
   local paired = {}
   for i = 1, #self.wanderers do
-    local a = self.wanderers[i].wanderer
-    if not paired[a.id] and a.id ~= talk and a.mode ~= "gone" and Wander.wants_to_meet(a) then
+    local a_view, a = self.wanderers[i], self.wanderers[i].wanderer
+    -- Staff keep working rather than stopping for a long NPC-to-NPC meeting; their talk is the
+    -- visitor's, as before.
+    if not a_view.staff and not paired[a.id] and a.id ~= talk and a.mode ~= "gone" and Wander.wants_to_meet(a) then
       for j = i + 1, #self.wanderers do
-        local b = self.wanderers[j].wanderer
-        if not paired[b.id] and b.id ~= talk and b.mode ~= "gone" and Wander.wants_to_meet(b) and math.abs(a.x - b.x) <= MEET_DISTANCE then
+        local b_view, b = self.wanderers[j], self.wanderers[j].wanderer
+        if not b_view.staff and not paired[b.id] and b.id ~= talk and b.mode ~= "gone" and Wander.wants_to_meet(b) and math.abs(a.x - b.x) <= MEET_DISTANCE then
           Wander.start_meeting(a, b, self.rand)
           paired[a.id], paired[b.id] = true, true
           break
@@ -276,7 +320,8 @@ function M:update(f)
   for i, view in ipairs(self.wanderers) do
     local w = view.wanderer
     local gone = w.mode == "gone"
-    if (not gone and i <= wanderer_limit) or (gone and view.fading) then
+    -- Staff always draw: the owner's room must not lose a face to the local-wanderer cap.
+    if (not gone and (i <= wanderer_limit or view.staff)) or (gone and view.fading) then
       local frozen = w.id == talk
       local walk = not frozen and (w.mode == "walk" or w.mode == "leave") and w.walk or nil
       local facing = frozen and (player_x > w.x and 1 or -1) or w.facing
@@ -288,7 +333,7 @@ function M:update(f)
       if not gone then view.last_x, view.last_facing = w.x, facing end
       out[#out + 1] = { id = w.id, x = w.x, facing = facing, sheet = sheet, cel = cel, emote = frozen and nil or w.emote,
         d = d, scale = scale, lift = place.lift or 0, front = info.ground and d < (f.player_d or 0) or nil,
-        opacity = gone and view.opacity or fade_in(view, now, hall) }
+        staff = view.staff or nil, mode = w.mode, opacity = gone and view.opacity or fade_in(view, now, hall) }
     end
   end
   return out

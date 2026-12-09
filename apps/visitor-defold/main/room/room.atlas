@@ -218,6 +218,9 @@ images {
   image: "/assets/room/soft.png"
 }
 images {
+  image: "/assets/room/spot-oval.png"
+}
+images {
   image: "/assets/room/wall-wear.png"
 }
 images {
@@ -243,6 +246,15 @@ images {
 }
 images {
   image: "/assets/room/broom.png"
+}
+images {
+  image: "/assets/room/broom-stand.png"
+}
+images {
+  image: "/assets/room/broom-dustpan.png"
+}
+images {
+  image: "/assets/room/broom-arrow.png"
 }
 images {
   image: "/assets/room/broom-chip.png"

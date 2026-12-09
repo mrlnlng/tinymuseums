@@ -338,6 +338,11 @@ function update(self, dt)
     for _, f in ipairs(NpcHit.faces) do
       probe(("TM_NPC face %s %.1f %.1f %.1f %.1f"):format(f.id, f.x, f.y, f.w, f.h))
     end
+    -- The personal room's staff walk; their world x and sheet let a lab check they move, stay inside
+    -- and hold still while talking without reading screen pixels.
+    for _, d in ipairs(out) do
+      if d.staff then probe(("TM_NPC staff %s %.3f %s %s"):format(d.id, d.x, d.sheet, d.mode)) end
+    end
   end
 end
 

@@ -57,7 +57,8 @@ end
 
 -- Where an NPC stands for a place, kept off the floor edges.
 function M.stand_x(place, job, info)
-  local lo, hi = info.minX + EDGE_MARGIN, info.maxX - EDGE_MARGIN
+  local max_x = (job.staff and info.staffMaxX) or info.maxX
+  local lo, hi = info.minX + EDGE_MARGIN, max_x - EDGE_MARGIN
   if lo <= hi then return clamp(place.x + job.stand, lo, hi) end
   -- Room narrower than two margins: stay inside the floor rather than outside it.
   return clamp(place.x + job.stand, info.minX, info.maxX)
@@ -83,10 +84,18 @@ end
 local function blocked_at(x, w, ctx)
   -- shortcut: reserves resting spots only, not paths; upgrade if walkers need right-of-way.
   if ctx.playerX and math.abs(ctx.playerX - x) < PLAYER_CLEARANCE then return true end
+  local gap = w.job.gap or NEIGHBOUR_CLEARANCE
   for _, o in ipairs(ctx.others or {}) do
     if o.id ~= w.id then
-      if math.abs(o.x - x) < NEIGHBOUR_CLEARANCE then return true end
-      if o.stopX and math.abs(o.stopX - x) < NEIGHBOUR_CLEARANCE then return true end
+      if math.abs(o.x - x) < gap then return true end
+      if o.stopX and math.abs(o.stopX - x) < gap then return true end
+    end
+  end
+  -- A room can name spots that belong to something else (the personal room's door and broom); only
+  -- the owner's staff jobs reserve them, so a visitor's room keeps its old wanderers.
+  if w.job.keep_out then
+    for _, b in ipairs(ctx.info.keepOut or {}) do
+      if math.abs(b.x - x) < b.r then return true end
     end
   end
   return false
@@ -105,7 +114,8 @@ local function wait(w, ctx)
 end
 
 local function stroll_target(w, ctx)
-  local lo, hi = ctx.info.minX + EDGE_MARGIN, ctx.info.maxX - EDGE_MARGIN
+  local max_x = (w.job.staff and ctx.info.staffMaxX) or ctx.info.maxX
+  local lo, hi = ctx.info.minX + EDGE_MARGIN, max_x - EDGE_MARGIN
   if lo > hi then return nil end
   local dirs = ctx.rand() < 0.5 and { 1, -1 } or { -1, 1 }
   for _, dir in ipairs(dirs) do
@@ -150,7 +160,10 @@ local function choose_stop(w, ctx)
   if #matching == 0 then return nil end
   local sorted = Cast.sorted_by_x(matching)
   local free = {}
-  for _, p in ipairs(sorted) do if not blocked_at(M.stand_x(p, w.job, ctx.info), w, ctx) then free[#free + 1] = p end end
+  for _, p in ipairs(sorted) do
+    local x = M.stand_x(p, w.job, ctx.info)
+    if not blocked_at(x, w, ctx) then free[#free + 1] = p end
+  end
   if #free == 0 then return nil end
 
   if w.job.order == "errand" then
@@ -158,7 +171,8 @@ local function choose_stop(w, ctx)
     if w.stop then
       local different = {}
       for _, p in ipairs(free) do if not same_place(p, w.stop) then different[#different + 1] = p end end
-      if #different > 0 then choices = different end
+      if #different > 0 then choices = different
+      elseif w.job.stroll then return nil end -- staff move on rather than work one spot forever
     end
     return choices[math.min(#choices - 1, math.floor(ctx.rand() * #choices)) + 1]
   end
@@ -218,9 +232,26 @@ local function begin_next(w, ctx)
     return
   end
 
+  -- Staff sometimes choose open floor instead of a seat/desk/board, then idle there before moving on.
+  if w.job.stroll and ctx.rand() < w.job.stroll then
+    local stroll = stroll_target(w, ctx)
+    if stroll then
+      w.stop, w.stopX = nil, nil
+      return start_walk(w, stroll, "walk", nil, ctx)
+    end
+  end
+
   local nxt = choose_stop(w, ctx)
-  -- Every place of its kinds is taken or too close to the player; try again shortly.
-  if not nxt then return wait(w, ctx) end
+  -- Every place of its kinds is taken or too close to the player. A staff face takes an open-floor
+  -- stroll instead of idling forever behind its neighbours; a resident still waits a moment.
+  if not nxt then
+    local stroll = w.job.stroll and stroll_target(w, ctx)
+    if stroll then
+      w.stop, w.stopX = nil, nil
+      return start_walk(w, stroll, "walk", nil, ctx)
+    end
+    return wait(w, ctx)
+  end
 
   if not ctx.stay and #doors_in(ctx.info) > 0 and ctx.rand() < w.job.roam then
     w.stop, w.stopX = nil, nil

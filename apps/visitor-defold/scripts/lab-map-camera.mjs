@@ -30,6 +30,7 @@ const GUEST_STATE = FIX.state({ stamps: 0, bait: { worm: 8, shrimp: 0, berry: 0,
 const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 const readBody = (req) => new Promise((ok) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => ok(s)) })
 let photoUploads = []
+let walletItems = ['keepsake:camera']
 let homePosts = []
 
 const server = createServer(async (req, res) => {
@@ -53,7 +54,7 @@ const server = createServer(async (req, res) => {
   if (path === '/api/rooms/hall') return json(res, 200, { slug: 'hall', kind: 'hall', published: [], canEdit: false, open: true })
   if (path === '/api/rooms/paintings') return json(res, 401, { error: 'unauthorized' })
   if (path === '/api/presence/ticket') return json(res, 404, { error: 'off' })
-  if (path === '/api/wallet') return json(res, 200, { is_member: !!member, balance: 500, items: ['keepsake:camera'], bait: {}, today: { coin: 0, games: 0, note: 0 } })
+  if (path === '/api/wallet') return json(res, 200, { is_member: !!member, balance: 500, items: walletItems, bait: {}, today: { coin: 0, games: 0, note: 0 } })
   if (path === '/api/atelier/keeps' || path === '/api/atelier') return json(res, 200, { stamps: [], kept: 0, purse: 0 })
   if (path === '/api/pond/special') return json(res, 200, { day: new Date().toISOString().slice(0, 10), species: 'blobfish', variant: 'normal', stamps: 10 })
   if (path === '/api/pond/feed') return json(res, 200, FIX.feed(true))
@@ -288,6 +289,17 @@ await sleep(2000)
 await snap(D, 'pond')
 await shot(D, 'desktop-pond-after-shot')
 
+// Without the pond's camera keepsake the toolbar camera is locked at the pond.
+walletItems = []
+await travel(D, 'hall', 'hall')
+await travel(D, 'pond', 'pond')
+await sleep(2000)
+const lockFrom = D.lines.length
+await D.page.evaluate(() => { window.__tmCameraCmd = 'snap' })
+check(!!(await waitFor(D, /^TM_CAMTOOL locked pond$/, 4000, lockFrom)), 'without the pond camera, the toolbar camera is locked at the pond')
+check(!last(D.lines.slice(lockFrom), /^TM_CAMTOOL shot /), 'a locked camera takes no photo')
+await shot(D, 'desktop-pond-locked')
+
 // 3. Portrait phone 390x844, guest: the map is full card width, Your Room is locked with the sign-in line.
 const M = await makePage(browser, { w: 390, h: 844, dpr: 3, touch: true, member: false })
 await openMap(M)
@@ -319,7 +331,7 @@ check(!!(await waitFor(M, /^TM_CAMTOOL guest/, 3000, camFrom)), 'the phone guest
 check(!last(M.lines.slice(camFrom), /^TM_CAMTOOL shot /), 'a guest camera takes no photo')
 await shot(M, 'phone-camera-guest')
 
-// 4. No pond album request: the pond photo store is the pond keepsake album, not a museum-wide one.
+// 4. The album got one photo per unlocked snapshot.
 check(photoUploads.map((u) => u.place).join(',') === 'hall,pond' && photoUploads.every((u) => u.type === 'image/jpeg' && u.bytes > 1000),
   'each snapshot saved a JPEG to the album with its room', JSON.stringify(photoUploads))
 check(D.errors.length === 0 && M.errors.length === 0, 'no page errors', [...D.errors, ...M.errors].join(' | '))

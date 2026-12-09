@@ -87,8 +87,8 @@ export async function addPondPhoto(
         const again = await client.query<PhotoRow>(REPEAT_SQL, [memberId, requestKey])
         if (again.rows[0]) return { ok: true, photo: view(again.rows[0]), repeated: true }
       }
-      // No place is the pond keepsake camera's own route; the toolbar camera (any room) names its place.
-      if (place === null) {
+      // The pond is photographed only with the pond's camera keepsake; other rooms need only a member.
+      if (resolved === 'pond') {
         const camera = await client.query(`select 1 from wallet_items where member_id = $1 and item_id = $2`, [
           memberId,
           pondKeepsakeItem('camera'),

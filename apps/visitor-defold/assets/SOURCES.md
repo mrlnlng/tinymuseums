@@ -155,16 +155,17 @@ fitted box on every character. The texture is the same file on all four bodies. 
 | sweater-bear sleeve L | `apps/visitor-defold/assets/closet/sweater2-sleeve-a.png` | 1604x2296 | `25b8db61276962a53cacb75ab2a8275343116f0fae19df35d2814d4c361889b6` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_bear_sleeve_L.png` | 169x147 |
 | sweater-bear sleeve R | `apps/visitor-defold/assets/closet/sweater2-sleeve-b.png` | 1604x2296 | `0ad24d974f86ad61616439bd7507b7c163042e7f25556331533889366c8afd73` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_bear_sleeve_R.png` | 168x161 |
 
-## Wade's pond junk and tire swing (2026-12-08, stand-ins)
+## Wade's pond junk and tire swing (2026-12-08; old tire, tire swing and disco ball replaced with the owner's art the same day)
 
 Added by hand while the owner's final art is pending. These are simple flat stand-in icons in the house
 palette (brown outline, cream, teal, raspberry, gold), drawn as 256x256 PNGs; replace them with the
-owner's art and keep the ids. The three junk icons are in `pond_fish.atlas`; the tire swing is a floor
-prop in `room.atlas` and `lua/cozy_spec.lua` (`prop:tire-swing`, zone `floor`).
+owner's art and keep the ids. The three junk icons are in `pond_fish.atlas`. The old tire and the tire swing
+are now the owner's art; the swing's upper rope is repeated so it hangs from the ceiling (`prop:tire-swing`,
+zone `ceiling`, 1.1 x 4.3, in `room.atlas` and `lua/cozy_spec.lua`). The boot and tin can are still stand-ins.
 
 | Id | Output | Output sha256 |
 | --- | --- | --- |
 | junk-boot | `apps/visitor-defold/assets/pond/junk-boot.png` 256x256 | `d527f7ff5071ee560bfe3193f6832969c1226df3359cb2578a7fe8f1bf7d3b6b` |
 | junk-tin-can | `apps/visitor-defold/assets/pond/junk-tin-can.png` 256x256 | `86b7058da649117c3dcbb04e8b27c3ac93432572bb849ab7f223a16114f271d0` |
-| junk-old-tire | `apps/visitor-defold/assets/pond/junk-old-tire.png` 256x256 | `502eac8fc058d74539b223c1e42b4a3fc2c0ba56bec436b27cfa7e04c181b0fc` |
-| prop-tire-swing | `apps/visitor-defold/assets/room/prop-tire-swing.png` 256x256 | `fea98d4740893e63d66c50e22e238b7f6dcf70c9140f22952c9b7b0bf73e0d19` |
+| junk-old-tire | `apps/visitor-defold/assets/pond/junk-old-tire.png` 256x256 | `71e815fe2d7100718377bdf7fcde9912fed2effeee17044a692475bc2fe8b7c7` |
+| prop-tire-swing | `apps/visitor-defold/assets/room/prop-tire-swing.png` 280x1094 | `db1cb6b55e4b3e1d99bcc05a9262a59a74963eed10ca1dfda2bf891f51228839` |

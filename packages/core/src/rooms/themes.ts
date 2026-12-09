@@ -133,7 +133,7 @@ const COZY_PROPS: Record<string, PropSpec> = {
   mug: prop(['floor', 'top'], 0.24, 0.19, { rests: true }),
   'tulip-vase': prop(['floor', 'top'], 0.34, 0.45, { rests: true }),
   // Earned from Wade at the pond; a hand-drawn stand-in until the owner's art arrives.
-  'tire-swing': prop(['floor'], 1.1, 1.05, { footDepth: 0.28 }),
+  'tire-swing': prop(['ceiling'], 1.1, 4.3),
   'reading-lamp': prop(['floor', 'top'], 0.37, 0.515, { rests: true }),
   sketchbooks: prop(['floor', 'top'], 0.45, 0.204, { rests: true }),
   'ammonite-display': prop(['floor', 'top'], 0.32, 0.34, { rests: true }),

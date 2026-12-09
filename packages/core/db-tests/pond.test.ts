@@ -593,7 +593,7 @@ test('a photo upload retried with the same Idempotency-Key saves one photo; othe
   assert.equal((await listPondPhotos(id)).length, 3)
 })
 
-test('the toolbar camera needs no keepsake anywhere; the pond camera route still does', async () => {
+test('a photo outside the pond needs no camera; a pond photo still does', async () => {
   const { addPondPhoto, listPondPhotos } = await import('../src/domain/pond-photos.ts')
   const started = await signUp(`place-${randomBytes(6).toString('hex')}@example.test`, 'correct horse')
   assert.ok('member' in started)
@@ -607,9 +607,7 @@ test('the toolbar camera needs no keepsake anywhere; the pond camera route still
   assert.ok(again.ok && again.repeated)
   assert.equal(again.photo.id, hall.photo.id)
 
-  const toolbarPond = await addPondPhoto(id, jpeg, null, 'pond')
-  assert.ok(toolbarPond.ok)
-  assert.equal(toolbarPond.photo.place, 'pond')
+  assert.deepEqual(await addPondPhoto(id, jpeg, null, 'pond'), { ok: false, error: 'no_camera' })
   assert.deepEqual(await addPondPhoto(id, jpeg), { ok: false, error: 'no_camera' })
 
   // An old row has no place; a new one records the room.

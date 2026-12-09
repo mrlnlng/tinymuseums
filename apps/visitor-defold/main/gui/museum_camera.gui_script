@@ -2,6 +2,7 @@
 -- frame), a white shutter flash, and the pond camera's sign-in line for a guest. The JPEG goes to
 -- /api/pond/photos with the current room's place (pond photo helpers in lua/pondphoto.lua).
 local P = require "lua.pondphoto"
+local PondNet = require "main.pond.pondnet"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 local Account = require "main.account"
@@ -120,6 +121,12 @@ end
 
 local function snap(self)
   if self.capturing then return end
+  -- The pond is photographed only with the pond's own camera (the server says the same, 403 no_camera).
+  if Session.room == "pond" and PondNet.wallet and not P.owns_camera(PondNet.wallet) then
+    probe("TM_CAMTOOL locked pond")
+    toast(self, P.ERRORS.no_camera)
+    return
+  end
   self.capturing, self.capture_step = true, 0
   self.toast, self.flash_alpha = nil, 0
   -- The card is a modal of its own; a camera press from under it must not photograph the map.

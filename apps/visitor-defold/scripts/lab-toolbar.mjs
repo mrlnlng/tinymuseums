@@ -98,6 +98,7 @@ const base = `http://127.0.0.1:${server.address().port}/`
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 
 const SIZES = [
+  { id: 'desktop-2200x1000', w: 2200, h: 1000, dpr: 1, touch: false },
   { id: 'desktop-1366x768', w: 1366, h: 768, dpr: 1, touch: false },
   { id: 'tablet-1266x420', w: 1266, h: 420, dpr: 1, touch: false },
   { id: 'phone-844x390', w: 844, h: 390, dpr: 2, touch: true },
@@ -170,24 +171,30 @@ function snapshot(P) {
     const bar = document.getElementById('tm-toolbar')
     const app = document.getElementById('app-container')
     const joy = document.getElementById('tm-joy-base')
-    const ids = ['stamps', 'map', 'home', 'chat-open', 'send', 'backpack', 'camera', 'settings']
+    const chat = document.getElementById('tm-chat')
+    const ids = ['stamps', 'map', 'home', 'chat-open', 'backpack', 'camera', 'settings']
     const buttons = {}
     for (const id of ids) buttons[id] = rect(document.getElementById('tm-toolbar-' + id))
     return {
       on: !!bar && bar.classList.contains('tm-on'),
       narrow: !!bar && bar.classList.contains('tm-narrow'),
-      chatOpen: !!bar && bar.classList.contains('tm-chat'),
-      log: !!bar && bar.classList.contains('tm-log'),
+      chatOpen: !!chat && chat.classList.contains('tm-on'),
+      chatMode: window.__tmChatMode ?? null,
+      chatSide: window.__tmChatSide === true,
+      log: !!bar && bar.classList.contains('tm-chat-open'),
       bar: rect(bar), app: rect(app), mail: rect(document.getElementById('tm-toolbar-mail')),
+      chat: rect(chat), chatPage: rect(document.getElementById('tm-toolbar-log')),
+      chatSettings: rect(document.getElementById('tm-toolbar-chat-settings')),
+      chatSettingsHidden: document.getElementById('tm-toolbar-chat-settings')?.hidden !== false,
       mailBadge: (() => { const e = document.getElementById('tm-toolbar-mail-badge'); return e && !e.hidden ? e.textContent : null })(),
       stamps: document.getElementById('tm-toolbar-stamp-count')?.textContent ?? null,
       unread: (() => { const e = document.getElementById('tm-toolbar-unread'); return e && !e.hidden ? e.textContent : null })(),
       buttons,
       input: rect(document.getElementById('tm-toolbar-text')),
       form: rect(document.getElementById('tm-toolbar-form')),
-      chatSettings: rect(document.getElementById('tm-toolbar-chat-settings')),
-      chatSettingsHidden: document.getElementById('tm-toolbar-chat-settings')?.hidden !== false,
+      send: rect(document.getElementById('tm-toolbar-send')),
       joy: rect(joy), joyOn: !!joy && joy.classList.contains('tm-on'),
+      vw: innerWidth, vh: innerHeight,
       viewer: window.__tmViewerFull === true,
       text: bar ? bar.textContent.replace(/\s+/g, ' ').trim().slice(0, 160) : '',
     }
@@ -231,7 +238,7 @@ async function closePanel(P) {
 }
 
 async function checkButtons(P, label) {
-  const s = await snapshot(P)
+  let s = await snapshot(P)
   check(s.on, `${label}: the bar is up`)
   check(inside(s.bar, s.app), `${label}: the bar is inside the frame`)
   check(inside(s.mail, s.app), `${label}: Percy's mail is inside the frame`)
@@ -239,19 +246,42 @@ async function checkButtons(P, label) {
   check(bad.length === 0, `${label}: buttons present and clear of each other${bad.length ? ' (' + bad.join(', ') + ')' : ''}`)
   if (s.joyOn) check(!overlap(s.bar, s.joy, 2), `${label}: the bar clears the joystick`)
   check(s.stamps !== null, `${label}: the stamp chip is in the bar (${s.stamps})`)
-  if (s.narrow) {
-    check(s.chatOpen === false, `${label}: chat is folded to its button on a narrow frame`)
-    await clickButton(P, 'chat-open')
-    await sleep(250)
-    const o = await snapshot(P)
-    check(o.chatOpen && o.form && o.form.w > 100, `${label}: the chat button expands into the input`)
-    if (o.chatOpen) {
-      await P.page.keyboard.press('Escape').catch(() => {})
-      await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-log-close'); if (b) b.click() })
-      await sleep(200)
+  check(s.buttons['chat-open'] && s.buttons['chat-open'].w >= 14, `${label}: the toolbar carries the chat button`)
+  if (s.chatMode === 'column') {
+    // W1: the spare margin to the right of the frame holds the open cream column. A previous
+    // scene's Escape may have folded it, so the button has to bring it back here.
+    if (!s.chatOpen) {
+      await clickButton(P, 'chat-open')
+      await sleep(250)
+      s = await snapshot(P)
     }
+    check(s.chatOpen, `${label}: the wide column opens (and opens by default on entry)`)
+    check(!!s.chat && s.chat.w >= 200 && s.chat.w <= 240, `${label}: the W1 column is 200-240 px wide (${s.chat ? s.chat.w.toFixed(1) : 'none'})`)
+    check(!!s.chat && s.chat.x >= s.app.right - 1, `${label}: the W1 column is right of the frame`)
+    check(!!s.chat && s.chat.y <= s.app.y + 2 && s.chat.bottom >= s.app.bottom - 2, `${label}: the W1 column is flush with the frame's top and bottom`)
+    check(!!s.chat && s.chat.x >= 0 && s.chat.right <= s.vw + 0.5 && s.chat.bottom <= s.vh + 0.5, `${label}: the W1 column is on the page`)
+    check(!!s.input && inside(s.input, s.chat), `${label}: the W1 input sits inside the column`)
   } else {
-    check(s.form && s.form.w > 160, `${label}: the chat input is inline on a wide frame`)
+    check(!s.chatOpen, `${label}: chat starts folded to its button (${s.chatMode})`)
+    await clickButton(P, 'chat-open')
+    await sleep(300)
+    const o = await snapshot(P)
+    check(o.chatOpen, `${label}: the chat button opens the card`)
+    check(!!o.chat && o.chat.w >= (o.chatMode === 'side' ? 60 : 150), `${label}: the open card has a usable width (${o.chat ? o.chat.w.toFixed(1) : 'none'})`)
+    if (o.chatMode === 'side') {
+      check(!!o.chat && o.chat.x >= o.app.right - 1, `${label}: P5 card sits in the right bar`)
+      check(!o.joyOn, `${label}: the joystick hides while the P5 card is open`)
+    } else {
+      check(!!o.chat && inside(o.chat, o.app), `${label}: L2 card is inside the frame`)
+      check(!!o.chat && !!o.bar && o.chat.bottom <= o.bar.y + 1, `${label}: L2 card ends above the toolbar`)
+      check(!!o.chat && o.chat.w >= 160 && o.chat.w <= 321, `${label}: L2 card is about 320 px (scaled on small frames)`)
+    }
+    check(!!o.input && !!o.chat && inside(o.input, o.chat), `${label}: the card input sits inside the card`)
+    check(!!o.send && !!o.chat && inside(o.send, o.chat), `${label}: the card send sits inside the card`)
+    await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-log-close'); if (b) b.click() })
+    await sleep(250)
+    const c = await snapshot(P)
+    check(!c.chatOpen, `${label}: the card close button folds it away`)
   }
   return s
 }

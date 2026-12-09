@@ -72,6 +72,11 @@ async function waitFor(P, re, ms = 15000) {
   return null
 }
 async function shot(P, name) { await P.page.screenshot({ path: join(P.dir, name + '.png'), scale: 'css' }) }
+const PREVIEW = [
+  { pid: 'p1', name: 'Mira', text: 'love the new tree!', colour: 0x2f7f8a, me: false, at: 1 },
+  { pid: 'p2', name: 'Theo', text: 'how do I get the pond camera?', colour: 0xb0612a, me: false, at: 2 },
+  { pid: 'self', name: 'You', text: 'find Wade at the pond', colour: 0xc22252, me: true, at: 3 },
+]
 const checks = []
 function check(engine, size, ok, what, detail = '') {
   checks.push({ engine, size, ok: !!ok, what, detail })
@@ -96,9 +101,9 @@ async function newPage(browser, engine, size, mobile) {
 }
 
 async function openChat(P) {
-  await P.page.evaluate(() => { window.__tmChat = 'open' })
-  if (!await waitFor(P, /TM_CHAT open/, 12000)) throw new Error('chat did not open')
-  await P.page.waitForSelector('#tm-chat-text', { timeout: 8000 })
+  await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-open'); if (b) b.click() })
+  await P.page.waitForSelector('#tm-chat.tm-on', { timeout: 8000 })
+  await P.page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus({ preventScroll: true }) })
   await P.page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
   await sleep(250)
 }
@@ -126,24 +131,25 @@ async function typeMessage(P) {
   await key(P, 'symbols', '2')
   await key(P, 'symbols', '!')
   await key(P, 'symbols', 'layer') // ABC
-  const value = await P.page.$eval('#tm-chat-text', (e) => e.value)
+  const value = await P.page.$eval('#tm-toolbar-text', (e) => e.value)
   check(P.engine, P.size.label, value === 'Hi there 2!', 'keys type "Hi there 2!"', JSON.stringify(value))
 }
 
 async function sendAndClose(P) {
-  const before = await P.page.$eval('#tm-chat-text', (e) => e.value)
+  const before = await P.page.$eval('#tm-toolbar-text', (e) => e.value)
   await key(P, 'letters', 'backspace')
-  const after = await P.page.$eval('#tm-chat-text', (e) => e.value)
+  const after = await P.page.$eval('#tm-toolbar-text', (e) => e.value)
   check(P.engine, P.size.label, before === 'Hi there 2!' && after === 'Hi there 2', 'backspace removes one character', JSON.stringify(after))
+  await P.page.evaluate(() => { window.__tmToolbarEventLog = [] })
   await P.page.locator('#tm-kb-letters [data-k="send"]').tap()
-  const sent = await waitFor(P, /TM_PRESENCE sent Hi there 2/, 8000)
-  check(P.engine, P.size.label, !!sent, 'Send sends the message', sent ? sent[0] : 'no TM_PRESENCE sent')
-  const closed = await waitFor(P, /TM_CHAT closed/, 8000)
-  check(P.engine, P.size.label, !!closed, 'Send closes the chat panel', closed ? closed[0] : 'no TM_CHAT closed')
-  if (!sent || !closed) console.log('DEBUG ' + P.engine + ' ' + P.size.label + ' | ' + P.lines.filter((l) => /TM_CHAT|TM_PRESENCE|TM_KEY/.test(l)).slice(-12).join(' | '))
+  await sleep(250)
+  const sent = await P.page.evaluate(() => (window.__tmToolbarEventLog || []).find((ev) => /:s:Hi%20there%202$/.test(ev)) || null)
+  check(P.engine, P.size.label, !!sent, 'Send queues the typed message', String(sent || (await P.page.evaluate(() => window.__tmToolbarLastEvent))))
   await P.page.waitForFunction(() => !document.getElementById('tm-kb').classList.contains('tm-on'), null, { timeout: 5000 }).catch(() => {})
   const cardOn = await P.page.$eval('#tm-kb', (e) => e.classList.contains('tm-on'))
   check(P.engine, P.size.label, !cardOn, 'the keyboard card is closed after Send')
+  const chatOn = await P.page.$eval('#tm-chat', (e) => e.classList.contains('tm-on'))
+  check(P.engine, P.size.label, chatOn, 'the right-bar chat card stays open after Send')
 }
 
 async function runPhone(browser, engine, size) {
@@ -151,18 +157,25 @@ async function runPhone(browser, engine, size) {
   try {
     P = await newPage(browser, engine, size, true)
     await sleep(350)
+    // The fixture has no presence server, so the live field is disabled; a lab preview makes it
+    // writable and gives the card the same few lines the owner's mock shows.
+    await P.page.evaluate((lines) => window.__tmChatPreview && window.__tmChatPreview(lines, 3), PREVIEW)
     const appBefore = await P.page.$eval('#tm-app-card', (e) => e.classList.contains('tm-on'))
     await openChat(P)
     const state = await P.page.evaluate(() => ({
-      inputmode: document.getElementById('tm-chat-text').getAttribute('inputmode'),
+      inputmode: document.getElementById('tm-toolbar-text').getAttribute('inputmode'),
       active: document.activeElement && document.activeElement.id,
       card: document.getElementById('tm-kb').classList.contains('tm-on'),
       joystick: document.getElementById('tm-joy-base').classList.contains('tm-on'),
       app: document.getElementById('tm-app-card').classList.contains('tm-on'),
+      chat: document.getElementById('tm-chat').classList.contains('tm-on'),
+      chatSide: window.__tmChatSide === true,
+      mode: window.__tmChatMode,
     }))
     check(engine, size.label, state.inputmode === 'none', 'the chat field gets inputmode="none"', `inputmode=${state.inputmode}`)
-    check(engine, size.label, state.active === 'tm-chat-text', 'the real field keeps the focus', `active=${state.active}`)
+    check(engine, size.label, state.active === 'tm-toolbar-text', 'the real field keeps the focus', `active=${state.active}`)
     check(engine, size.label, state.card, 'focusing the field opens the card')
+    check(engine, size.label, state.chat && (state.mode !== 'side' || state.chatSide), 'the chat card stays open while typing', `chat=${state.chat} mode=${state.mode} side=${state.chatSide}`)
     check(engine, size.label, !state.joystick, 'the joystick hides while typing', `joystick=${state.joystick}`)
     check(engine, size.label, state.app === appBefore, 'the left app card is left as it was', `before=${appBefore} after=${state.app}`)
     const geo = await P.page.evaluate(() => {
@@ -225,19 +238,19 @@ async function runDesktop(browser, engine) {
   const size = { label: 'desktop-1366x768', w: 1366, h: 768, dpr: 1 }
   try {
     P = await newPage(browser, engine, size, false)
-    await P.page.evaluate(() => { window.__tmChat = 'open' })
-    if (!await waitFor(P, /TM_CHAT open/, 12000)) throw new Error('chat did not open')
-    await P.page.waitForSelector('#tm-chat-text', { timeout: 8000 })
-    await P.page.evaluate(() => { const e = document.getElementById('tm-chat-text'); if (e) e.focus() })
+    await P.page.evaluate((lines) => window.__tmChatPreview && window.__tmChatPreview(lines, 3), PREVIEW)
+    await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-open'); if (b) b.click() })
+    await P.page.waitForSelector('#tm-chat.tm-on', { timeout: 8000 })
+    await P.page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus() })
     await sleep(300)
     const st = await P.page.evaluate(() => ({
-      inputmode: document.getElementById('tm-chat-text').getAttribute('inputmode'),
+      inputmode: document.getElementById('tm-toolbar-text').getAttribute('inputmode'),
       card: document.getElementById('tm-kb').classList.contains('tm-on'),
     }))
     check(engine, 'desktop-1366x768', st.inputmode !== 'none', 'desktop leaves inputmode alone', `inputmode=${st.inputmode}`)
     check(engine, 'desktop-1366x768', !st.card, 'desktop never shows the card')
     await shot(P, 'desktop-1366x768')
-    await P.page.evaluate(() => { window.__tmChat = 'close' })
+    await P.page.evaluate(() => { const b = document.getElementById('tm-toolbar-log-close'); if (b) b.click() })
   } catch (e) {
     check(engine, 'desktop-1366x768', false, 'desktop run completed', String(e && e.message || e))
   } finally { if (P) await P.ctx.close() }

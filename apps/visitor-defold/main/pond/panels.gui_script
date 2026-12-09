@@ -7,6 +7,7 @@ local Ops = require "main.pond.ops"
 local PondNet = require "main.pond.pondnet"
 local Session = require "main.session"
 local Screen = require "lua.screen"
+local Overlays = require "lua.overlays"
 local Wheel = require "lua.wheel"
 local Blur = require "lua.blur"
 
@@ -270,6 +271,7 @@ local function open(self, kind)
   self.m = fresh_model(kind)
   self.probed_rects = nil
   self.open = true
+  Overlays.set_pond_panel(true)
   if kind == "trade" then PondNet.refresh() end
   -- The web's blurred scrim takes the whole window, so the museum's own HUD goes under it.
   msg.post(HUD, "cover", { on = true })
@@ -282,6 +284,7 @@ local function close(self, quiet, then_msg)
   if not self.open then return end
   local trade = self.m and self.m.kind == "trade" and self.m.trade or nil
   self.open = false
+  Overlays.set_pond_panel(false)
   self.gen = self.gen + 1
   Ops.clear(self.cv)
   self.L = nil
@@ -549,6 +552,7 @@ function final(self)
   blur(self, nil)
   set_cursor(self, nil)
   Cursor.stops("pond-panels", nil, nil)
+  Overlays.set_pond_panel(false)
 end
 
 function on_message(self, message_id, message)

@@ -7,6 +7,7 @@ local Wire = require "lua.presence_wire"
 local Socket = require "main.presence.socket"
 local Figure = require "main.presence.figure"
 local Here = require "main.presence.here"
+local Chat = require "main.presence.chat"
 local Session = require "main.session"
 local Site = require "main.site"
 local Account = require "main.account"
@@ -144,6 +145,9 @@ function update(self, dt)
     self.covered = Here.covered == true
     msg.post("#interface", self.covered and "disable" or "enable")
   end
+  -- The disabled GUI stops updating, but the page toolbar (and Percy) still needs its state and its
+  -- presses read every frame: the fishing view keeps the bar, and a close-up must stand it down.
+  if self.covered and Here.strip_chat then Chat.update_strip(Here.strip_chat) end
   local p = self.presence
   if not p then return end
   Page.poll()

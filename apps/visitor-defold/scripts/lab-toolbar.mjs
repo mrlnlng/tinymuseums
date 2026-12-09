@@ -1,9 +1,12 @@
-// The one bottom toolbar in every scene, at the owner's four shapes:
-//   1366x768 desktop, 1266x420 short tablet browser, 844x390 sideways phone, 390x844 portrait phone.
-// Screenshots every scene (hall, atelier, pond walk, personal room, painting viewer, minigames, help
-// desk), checks the bar is inside the frame, its buttons are present and clear of each other and the
-// joystick, and that map/backpack/camera emit TM_TOOLBAR press, settings opens the HUD panel, mail
-// opens the letters view and home asks for the room.
+// The one bottom toolbar in every scene, at the owner's shapes:
+//   828x309 and 757x283 sideways phones, 844x390, 1180x820, 1366x768, 1920x1080, 1266x420 short
+//   tablet browser, 390x844 portrait phone.
+// Screenshots every scene (hall, atelier entrance plus closet and mirror, pond walk plus the fishing
+// dock, bait pouch, wager picker, catch card, bait shop and fish journal, personal room, painting
+// viewer, minigames, help desk), checks the bar is inside the frame, its buttons are present and
+// clear of each other and the joystick, that scene controls end 8 px above the bar, that modal
+// panels stand the bar down, and that map/backpack/camera emit TM_TOOLBAR press, settings opens the
+// HUD panel, mail opens the letters view and home asks for the room.
 // Usage: node scripts/lab-toolbar.mjs [bundle-dir] [out-dir]   (ONLY=hall,atelier,...)
 import { createServer } from 'node:http'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
@@ -98,11 +101,15 @@ const base = `http://127.0.0.1:${server.address().port}/`
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 
 const SIZES = [
-  { id: 'desktop-1366x768', w: 1366, h: 768, dpr: 1, touch: false },
-  { id: 'tablet-1266x420', w: 1266, h: 420, dpr: 1, touch: false },
+  { id: 'phone-828x309', w: 828, h: 309, dpr: 2, touch: true },
+  { id: 'phone-757x283', w: 757, h: 283, dpr: 2, touch: true },
   { id: 'phone-844x390', w: 844, h: 390, dpr: 2, touch: true },
+  { id: 'desktop-1180x820', w: 1180, h: 820, dpr: 1, touch: false },
+  { id: 'desktop-1366x768', w: 1366, h: 768, dpr: 1, touch: false },
+  { id: 'desktop-1920x1080', w: 1920, h: 1080, dpr: 1, touch: false },
+  { id: 'tablet-1266x420', w: 1266, h: 420, dpr: 1, touch: false },
   { id: 'phone-390x844', w: 390, h: 844, dpr: 2, touch: true },
-]
+].filter((s) => !process.env.LAB_SIZES || process.env.LAB_SIZES.split(',').includes(s.id))
 const SCENES = (process.env.ONLY ? process.env.ONLY.split(',') : ['hall', 'atelier', 'pond', 'personal', 'viewer', 'minigames', 'helpdesk'])
 let failures = 0
 const check = (ok, line) => { if (!ok) failures++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); return ok }
@@ -280,6 +287,54 @@ async function shotScene(P, name) {
 
 async function waitScene(P, re, ms = 30000) { return P.wait(re, ms) }
 
+// The page publishes the bar's top in *page* CSS px; a sideways phone draws the scene at
+// __tmScreen.shrink page px per layout px, so the scene's own coordinates are page / shrink.
+async function layoutBarTop(P) {
+  return P.page.evaluate(() => {
+    const top = window.__tmToolbarStageTop || 0
+    const shrink = (window.__tmScreen && window.__tmScreen.shrink) || 1
+    return top / shrink
+  })
+}
+
+// Layout px -> page px for a probe rect: the canvas is the scene's layout box scaled by `s`.
+async function layoutScale(P) {
+  const off = await P.canvas()
+  const m = /(?:^| )w=([\d.]+)/.exec(P.last(/^TM_FISH layout /))
+  const w = m ? +m[1] : off.w
+  return { x: off.x, y: off.y, s: off.w / w }
+}
+
+async function tapLayout(P, r) {
+  const k = await layoutScale(P)
+  await P.tap(k.x + (r.x + r.w / 2) * k.s, k.y + (r.y + r.h / 2) * k.s)
+}
+
+function probeRect(P, name) {
+  const m = new RegExp(`^TM_FISH rect ${name} (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)$`).exec(P.last(new RegExp(`^TM_FISH rect ${name} `)))
+  return m ? { x: +m[1], y: +m[2], w: +m[3], h: +m[4] } : null
+}
+
+// The thumb dock's lowest control (action ring, bait disc, reel bar) must end 8 layout px above the bar.
+async function fishDockClear(P) {
+  const m = /ring=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+).*bait=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/.exec(P.last(/^TM_FISH thumb /))
+  if (!m) return { ok: false, note: 'no TM_FISH thumb probe' }
+  const r = /meter_y=(-?[\d.]+) meter_h=(-?[\d.]+)/.exec(P.last(/^TM_FISH layout /))
+  const bar = await layoutBarTop(P)
+  const bottoms = [+m[2] + +m[4], +m[6] + +m[8]]
+  if (r) bottoms.push(+r[1] + +r[2])
+  const low = Math.max(...bottoms)
+  return { ok: bar > 0 && low <= bar - 8 + 1, note: `lowest=${low.toFixed(1)} barTop=${bar.toFixed(1)}` }
+}
+
+async function forceFish(P, cmd) {
+  const m = P.mark()
+  await P.page.evaluate((c) => { window.__tmFishForce = c }, cmd)
+  const ok = await P.waitSince(m, /^TM_FISH force /, 5000)
+  await sleep(900)
+  return ok
+}
+
 async function runSize(size) {
   letters = EMPTY_LETTERS()
   const dir = join(out, size.id)
@@ -349,6 +404,22 @@ async function runSize(size) {
       const s = await checkButtons(P, `${size.id} atelier`)
       const { file, state } = await shotScene(P, 'atelier')
       results.push({ size: size.id, scene: 'atelier', file, ...state })
+      // The two close-ups are full-screen: their controls run to the bottom, so the bar must stand down.
+      if (!(size.touch && size.w < size.h)) {
+        for (const mode of ['closet', 'mirror']) {
+          const mm = P.mark()
+          await P.page.evaluate((k) => { window.__tmAtelier = k }, mode)
+          const opened = await P.waitSince(mm, new RegExp(`^TM_ATELIER open ${mode}`), 12000)
+          check(opened, `${size.id} atelier ${mode}: the close-up opens`)
+          await sleep(900)
+          const st = await snapshot(P)
+          check(st.on === false, `${size.id} atelier ${mode}: the bar stands down under the close-up`)
+          const shot = await shotScene(P, `atelier-${mode}`)
+          results.push({ size: size.id, scene: `atelier-${mode}`, file: shot.file, ...shot.state })
+          await P.page.keyboard.press('Escape').catch(() => {})
+          await sleep(800)
+        }
+      }
     }
 
     if (SCENES.includes('pond')) {
@@ -360,6 +431,66 @@ async function runSize(size) {
       const s = await checkButtons(P, `${size.id} pond`)
       const { file, state } = await shotScene(P, 'pond')
       results.push({ size: size.id, scene: 'pond', file, ...state })
+      if (!(size.touch && size.w < size.h)) {
+        // The fishing view: the dock (cast ring, bait disc, reel bar) must clear the bar.
+        const fm = P.mark()
+        await P.page.evaluate(() => { window.__tmPond = 'fish 1' })
+        const fOpen = await P.waitSince(fm, /^TM_FISH open /, 25000)
+        check(fOpen, `${size.id} pond fishing: the view opens`)
+        await sleep(1400)
+        if (fOpen) {
+          await forceFish(P, 'idle')
+          const fs = await snapshot(P)
+          if (fs.on) {
+            await checkButtons(P, `${size.id} pond fishing`)
+            const clear = await fishDockClear(P)
+            check(clear.ok, `${size.id} pond fishing: the dock ends above the bar (${clear.note})`)
+          } else console.log(`note ${size.id} pond fishing: bar hidden`)
+          let shot = await shotScene(P, 'pond-fishing')
+          results.push({ size: size.id, scene: 'pond-fishing', file: shot.file, ...shot.state })
+          // The bait pouch sits above the lifted bait disc.
+          await forceFish(P, 'pouch')
+          const pouch = probeRect(P, 'shot')
+          check(!!pouch, `${size.id} pond pouch: the Call your shot link is reported`)
+          await shotScene(P, 'pond-pouch')
+          if (pouch) {
+            const pk = P.mark()
+            await tapLayout(P, pouch)
+            check(await P.waitSince(pk, /^TM_FISH picker/, 5000), `${size.id} pond pouch: the wager picker opens`)
+            await sleep(700)
+            const ps = await snapshot(P)
+            check(ps.on === false, `${size.id} pond wager picker: the bar stands down`)
+            shot = await shotScene(P, 'pond-picker')
+            results.push({ size: size.id, scene: 'pond-picker', file: shot.file, ...shot.state })
+            await P.page.keyboard.press('Escape').catch(() => {})
+            await sleep(600)
+          }
+          // The catch card is modal too.
+          await forceFish(P, 'reveal crab uncommon shiny 14.2 no 7')
+          const cs = await snapshot(P)
+          check(cs.on === false, `${size.id} pond catch card: the bar stands down`)
+          shot = await shotScene(P, 'pond-catch')
+          results.push({ size: size.id, scene: 'pond-catch', file: shot.file, ...shot.state })
+          await P.page.evaluate(() => { window.__tmFishClose = '1' })
+          await P.wait(/^TM_POND fishing closed/, 10000)
+          await sleep(900)
+        }
+        // The bait shop and journal are full-screen sheets: the bar stands down for them as the
+        // decorations drawer does.
+        for (const kind of ['fishmonger', 'fishdex']) {
+          const pm = P.mark()
+          await P.page.evaluate((k) => { window.__tmPond = 'open ' + k }, kind)
+          const pOpen = await P.waitSince(pm, new RegExp(`^TM_POND panel ${kind}`), 15000)
+          check(pOpen, `${size.id} pond ${kind}: the panel opens`)
+          await sleep(1000)
+          const pst = await snapshot(P)
+          check(pst.on === false, `${size.id} pond ${kind}: the bar stands down`)
+          const pshot = await shotScene(P, `pond-${kind}`)
+          results.push({ size: size.id, scene: `pond-${kind}`, file: pshot.file, ...pshot.state })
+          await P.page.keyboard.press('Escape').catch(() => {})
+          await sleep(900)
+        }
+      }
     }
 
     if (SCENES.includes('personal')) {
@@ -454,8 +585,12 @@ async function missing(label) {
   </svg>`
   return sharp(Buffer.from(svg)).png().toBuffer()
 }
+// The panel/card states sit beside their scene in the contact sheet.
+const SHEET_SCENES = [...SCENES]
+if (SCENES.includes('atelier')) SHEET_SCENES.push('atelier-closet', 'atelier-mirror')
+if (SCENES.includes('pond')) SHEET_SCENES.push('pond-fishing', 'pond-pouch', 'pond-picker', 'pond-catch', 'pond-fishmonger', 'pond-fishdex')
 const cells = []
-for (const size of SIZES) for (const scene of SCENES) {
+for (const size of SIZES) for (const scene of SHEET_SCENES) {
   const r = all.find((x) => x.size === size.id && x.scene === scene)
   const file = r?.file ?? join(out, size.id, `${scene}.png`)
   if (existsSync(file)) cells.push(await tile(file, 640, 360, `${size.id} ${scene}${r && r.on === false ? ' (bar hidden)' : ''}`))

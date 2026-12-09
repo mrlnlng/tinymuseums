@@ -225,3 +225,31 @@ test("screen: a sideways phone reports the desktop stage, not a boosted phone la
   if not ok then error(err, 0) end
 end)
 
+
+test("screen: the toolbar's page top converts into the scene's layout px", function()
+  local had_html5 = rawget(_G, "html5")
+  _G.html5 = { run = function() return "388.5" end }
+  local ok, err = pcall(function()
+    near(S.toolbar_top({ shrink = 1 }), 388.5, 1e-9, "desktop: page px are layout px")
+    -- A sideways phone draws the 576-tall layout at 0.515 page px per layout px.
+    near(S.toolbar_top({ shrink = 0.515 }), 388.5 / 0.515, 1e-9, "sideways phone: page px / shrink")
+    _G.html5 = { run = function() return "" end }
+    eq(S.toolbar_top({ shrink = 1 }), 0, "no published bar (or a hidden bar) is 0")
+  end)
+  _G.html5 = had_html5
+  if not ok then error(err, 0) end
+end)
+
+test("screen: Percy's corner comes back as frame fractions, nil while the bar is hidden", function()
+  local had_html5 = rawget(_G, "html5")
+  local ok, err = pcall(function()
+    _G.html5 = { run = function() return "0.0912 0.1033" end }
+    local r, b = S.toolbar_mail()
+    near(r, 0.0912, 1e-9, "right edge fraction")
+    near(b, 0.1033, 1e-9, "bottom edge fraction")
+    _G.html5 = { run = function() return "" end }
+    eq(S.toolbar_mail(), nil, "no box while the bar is off")
+  end)
+  _G.html5 = had_html5
+  if not ok then error(err, 0) end
+end)

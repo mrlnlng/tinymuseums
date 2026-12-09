@@ -177,6 +177,7 @@ export {
   pondTreasureLoot,
   pondKeepsakeItem,
   pondKeepsakeFor,
+  pondDecorFor,
   POND_KEEPSAKES,
   POND_JUNK,
   POND_JUNK_STAMPS,

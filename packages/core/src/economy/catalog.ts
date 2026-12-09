@@ -96,6 +96,7 @@ export const ITEMS: Record<string, CatalogItem> = {
 
   // Earned from Wade's old-tire trade, never sold in the shop.
   'prop:tire-swing': { price: 0, kind: 'prop', collection: 'decor', earnedBy: 'pond' },
+  'prop:disco-ball': { price: 0, kind: 'prop', collection: 'decor', earnedBy: 'pond' },
 
   'prop:fish-minnow': { price: 0, kind: 'prop', collection: 'fish', earnedBy: 'pond' },
   'prop:fish-perch': { price: 0, kind: 'prop', collection: 'fish', earnedBy: 'pond' },

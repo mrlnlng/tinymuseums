@@ -39,6 +39,7 @@ import {
   pondTradePrice,
   pondTradePrices,
   pondKeepsakeItem,
+  pondDecorFor,
   pondKeepsakeFor,
   type PondKeepsake,
   type PondBucketItemId,
@@ -616,6 +617,10 @@ async function recordLandedCatch(
       [memberId, pondKeepsakeItem(gadget)],
     )
     if (added.rows.length > 0) keepsake = gadget
+  }
+  const decor = pondDecorFor(species.id, variant)
+  if (decor) {
+    await client.query(`insert into wallet_items (member_id, item_id, price) values ($1, $2, 0) on conflict do nothing`, [memberId, decor])
   }
 
   const today = pondSpecialFor(utcDay(now))

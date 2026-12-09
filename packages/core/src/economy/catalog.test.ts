@@ -89,6 +89,7 @@ const expected: Record<string, number> = {
   'prop:paint-stained-palette': 25,
   'prop:storeroom-letter': 15,
   'prop:tire-swing': 0,
+  'prop:disco-ball': 0,
   'prop:fish-minnow': 0,
   'prop:fish-perch': 0,
   'prop:fish-carp': 0,
@@ -194,7 +195,7 @@ test('every cozy finish has a finish catalog item', () => {
 })
 
 test('pond keepsakes and the tire swing are earned at the pond and cannot be bought', () => {
-  for (const itemId of ['keepsake:mp3-player', 'keepsake:camera', 'prop:tire-swing']) {
+  for (const itemId of ['keepsake:mp3-player', 'keepsake:camera', 'prop:tire-swing', 'prop:disco-ball']) {
     assert.equal(ITEMS[itemId].earnedBy, 'pond')
     assert.equal(ITEMS[itemId].price, 0)
     assert.equal(isBuyable(itemId), false)

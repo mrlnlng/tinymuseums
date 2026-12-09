@@ -162,6 +162,8 @@ palette (brown outline, cream, teal, raspberry, gold), drawn as 256x256 PNGs; re
 owner's art and keep the ids. The three junk icons are in `pond_fish.atlas`. The old tire and the tire swing
 are now the owner's art; the swing's upper rope is repeated so it hangs from the ceiling (`prop:tire-swing`,
 zone `ceiling`, 1.1 x 4.3, in `room.atlas` and `lua/cozy_spec.lua`). The boot and tin can are still stand-ins.
+The hanging disco ball (`prop:disco-ball`, zone `ceiling`, 1.05 x 1.9, string lengthened the same way) is
+the owner's art, given with the Grand sunken treasure (golden puffer).
 
 | Id | Output | Output sha256 |
 | --- | --- | --- |

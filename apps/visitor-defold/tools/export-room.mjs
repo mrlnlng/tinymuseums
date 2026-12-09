@@ -89,7 +89,7 @@ for (const fish of ['minnow', 'perch', 'carp', 'koi', 'golden-koi']) delete imag
 mkdirSync(out, { recursive: true })
 const aspect = {}
 // Hand-drawn props the web art loader does not produce (Wade's earned tire swing) keep their aspect.
-const KEPT_ASPECT = { 'tire-swing': 280 / 1094 }
+const KEPT_ASPECT = { 'tire-swing': 280 / 1094, 'disco-ball': 300 / 542 }
 const sizes = {} // the other pictures, for the door's width and the wallpaper's tile height
 for (const [name, uri] of Object.entries(images)) {
   if (name === 'glow') continue

@@ -107,3 +107,8 @@ on conflict do nothing;
 insert into wallet_items (member_id, item_id, price)
 select distinct member_id, 'keepsake:camera', 0 from pond_catches where species = 'puffer' and variant = 'shiny'
 on conflict do nothing;
+
+-- Members who landed the Grand sunken treasure before it came with a disco ball for their room.
+insert into wallet_items (member_id, item_id, price)
+select distinct member_id, 'prop:disco-ball', 0 from pond_catches where species = 'puffer' and variant = 'golden'
+on conflict do nothing;

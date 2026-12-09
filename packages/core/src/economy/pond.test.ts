@@ -43,6 +43,7 @@ import {
   pondTreasureLoot,
   pondSpecialFor,
   pondKeepsakeFor,
+  pondDecorFor,
 } from './pond.ts'
 
 const SECRET = 'test-secret'
@@ -347,6 +348,9 @@ test('bounty progress follows the catches of the day', () => {
 test('the Basic and Fine sunken treasures are the gadgets', () => {
   assert.equal(pondKeepsakeFor('puffer', 'normal'), 'mp3-player')
   assert.equal(pondKeepsakeFor('puffer', 'shiny'), 'camera')
+  assert.equal(pondDecorFor('puffer', 'golden'), 'prop:disco-ball')
+  assert.equal(pondDecorFor('puffer', 'shiny'), null)
+  assert.equal(pondDecorFor('crab', 'golden'), null)
   assert.equal(pondKeepsakeFor('puffer', 'golden'), null)
   assert.equal(pondKeepsakeFor('crab', 'normal'), null)
 })

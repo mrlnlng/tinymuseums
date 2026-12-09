@@ -1,6 +1,7 @@
 // The visitor chat on every shape. Large frames use the light strip: the input pill in the
 // toolbar, recent lines fading bottom-left, and the full history while the pill has the focus.
-// Sideways phones keep the owner's P5 right-bar card (open, tray keyboard, Send).
+// A sideways phone also uses the strip whenever the toolbar has room for the pill; only a bar
+// too narrow for it keeps the P5 right-bar card (open, tray keyboard, Send).
 //
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-chat.mjs \
 //     dist/html5-hooks/TinyMuseums out/chat-ui
@@ -74,9 +75,9 @@ const SIZES = [
   { id: '1366x768', w: 1366, h: 768, dpr: 1, touch: false, mode: 'strip' },
   { id: '1180x820', w: 1180, h: 820, dpr: 1, touch: false, mode: 'strip' },
   { id: '1266x420', w: 1266, h: 420, dpr: 1, touch: false, mode: 'strip' },
-  { id: '844x390', w: 844, h: 390, dpr: 3, touch: true, mode: 'side' },
-  { id: '828x309', w: 828, h: 309, dpr: 3, touch: true, mode: 'side', insets: '47,47,0,21' },
-  { id: '757x283', w: 757, h: 283, dpr: 3, touch: true, mode: 'side', insets: '47,47,0,21' },
+  { id: '844x390', w: 844, h: 390, dpr: 3, touch: true, mode: 'strip' },
+  { id: '828x309', w: 828, h: 309, dpr: 3, touch: true, mode: 'strip', insets: '47,47,0,21' },
+  { id: '757x283', w: 757, h: 283, dpr: 3, touch: true, mode: 'strip', insets: '47,47,0,21' },
 ].filter((s) => !ONLY || ONLY.split(',').includes(s.id))
 const NARROW = [
   { id: '700x800', w: 700, h: 800, dpr: 1, touch: false, fallback: false },

@@ -409,6 +409,18 @@ end
 
 local layout_action, show_keep, show_themes, layout_drawer
 
+-- The page toolbar stays up while decorating: the band from the frame's bottom to 6 px above its top,
+-- in layout px (0 when the bar is not up).
+local function toolbar_band(self)
+  if not html5 then return 0 end
+  -- The bar's top as a share of the frame's height, so no unit conversion can drift.
+  local f = tonumber(html5.run("(function(){var a=document.getElementById('app-container');var r=a&&a.getBoundingClientRect();"
+    .. "var t=window.__tmToolbarStageTop||0;return (r&&r.height>0&&t>0)?String(t/r.height):'0'})()")) or 0
+  if f <= 0 or f >= 1 then return 0 end
+  return self.H * (1 - f) + 6
+end
+
+
 local function layout_idle(self)
   local L = UI.idle(self.W, self.H, self.safe, 0, { phone = self.screen and self.screen.mode == "phone_landscape" })
   -- The toolbar's Percy is the mailbox now; the room's own mailbox would be a second, covered control.
@@ -482,15 +494,13 @@ layout_action = function(self)
   local edit = self.mode == "tidy"
   local r = Drawer.action(self.W, self.H, L, self.safe, edit)
   -- The bottom bar owns the bottom of the frame now: keep the disc above it, as the joystick does.
-  if html5 then
-    local top = tonumber(html5.run("window.__tmToolbarStageTop||0")) or 0
-    if top > 0 then r.y = math.min(r.y, top - 8 - r.h) end
-  end
+  local band = toolbar_band(self)
+  if band > 0 then r.y = math.min(r.y, self.H - band - 2 - r.h) end
   self.action_rect = r
   local function disc(box, color)
     local n = plain(self, color, "action")
     gui.set_texture(n, "decor")
-    gui.play_flipbook(n, "dot")
+    gui.play_flipbook(n, "disc-hi")  -- 192 px: a stretched 8 px dot looked pixelated
     place_box(self, n, box)
     return n
   end
@@ -758,8 +768,9 @@ layout_drawer = function(self)
   if not v then return end
   self.card_list = drawer_cards(self)
   local L = Drawer.layout(self.W, self.H, { phone = self.phone, side = self.side, duck = self.duck, safe = self.safe,
-    top_inset = self.side_top, count = #self.card_list })
+    top_inset = self.side_top, count = #self.card_list, bar = toolbar_band(self) })
   self.L = L
+  if Session.hooks then probe(("TM_DECOR band %.1f H=%.1f panel=%.1f+%.1f side=%s"):format(toolbar_band(self), self.H, L.panel.y, L.panel.h, tostring(self.side))) end
   clear_group(self, "drawer"); clear_group(self, "tabs"); clear_group(self, "cards")
   self.tabs_holder, self.cards_holder = nil, nil
   local panel = picture(self, L.mode == "side" and "sheet" or "drawer", "drawer")
@@ -1308,7 +1319,6 @@ end
 local function set_mode(self, mode)
   self.mode = mode
   -- The drawer owns the bottom of the frame while decorating: the toolbar stands down until Done.
-  Overlays.set_decor(mode == "edit")
   show_group(self, "idle", mode == "idle")
   if mode == "idle" then layout_idle(self); letters_changed(self) end
   if mode ~= "edit" then
@@ -1619,6 +1629,7 @@ local function set_screen(self)
   self.side_top = S.mode == "phone_landscape" and 80 or 0
   -- One layout px in CSS px: design units scale by k into window pixels, then by page_dpr to CSS.
   local unit_css = S.css * S.k / (S.page_dpr or 1)
+  self.unit_css = unit_css
   local safe = safe_css()
   if safe and unit_css > 0 then
     self.safe = { top = (safe.top or 0) / unit_css, right = (safe.right or 0) / unit_css,

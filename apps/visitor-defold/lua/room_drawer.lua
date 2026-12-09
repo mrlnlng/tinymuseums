@@ -199,6 +199,12 @@ end
 function M.layout(W, H, o)
   o = o or {}
   local safe = o.safe or {}
+  -- o.bar: the page toolbar's band at the bottom (frame bottom to 6 px above the bar's top). The
+  -- toolbar stays up while decorating, so the drawer sits on top of it rather than under it.
+  local bar = o.bar or 0
+  local lifted = bar > (safe.bottom or 0)
+  if lifted then safe = { left = safe.left, right = safe.right, top = safe.top, bottom = bar } end
+  local below = lifted and bar or 0
   local pad = M.PAD
   local L = { mode = o.side and "side" or "bottom", duck = o.duck == true, phone = o.phone == true, W = W, H = H }
 
@@ -208,13 +214,13 @@ function M.layout(W, H, o)
     local d = M.BASKET_MIN
     if L.mode == "side" then
       local w = d + 12
-      L.panel = { x = W - w - (safe.right or 0), y = 0, w = w, h = H }
+      L.panel = { x = W - w - (safe.right or 0), y = 0, w = w, h = H - below }
       -- The strip's basket sits in the same corner as the chat button (main/presence/chat.lua:
       -- ~48 CSS px, ~15 off the bottom). Lift it clear so the drop target is never under chat.
       L.basket = { x = L.panel.x + (w - d) / 2, y = H - d - 12 - M.CHAT_LIFT - (safe.bottom or 0), w = d, h = d }
     else
       local h = d + 2 * pad + (safe.bottom or 0)
-      L.panel = { x = 0, y = H - h, w = W, h = h }
+      L.panel = { x = 0, y = H - h, w = W, h = h - below }
       L.basket = { x = W - d - pad - (safe.right or 0), y = L.panel.y + pad, w = d, h = d }
     end
     L.tabs, L.tab_area, L.grid = {}, nil, nil
@@ -227,7 +233,7 @@ function M.layout(W, H, o)
     -- they draw the desktop layout above, shrunk (lua/screen_scale.lua).
     local w = math.min(300, math.max(238, math.floor(W * 0.34)))
     w = math.min(w, W - 220)
-    L.panel = { x = W - w - (safe.right or 0), y = 0, w = w, h = H }
+    L.panel = { x = W - w - (safe.right or 0), y = 0, w = w, h = H - below }
     local top = 8 + (o.top_inset or 0)
     local rail = 64
     local tabs_w = 64
@@ -263,7 +269,7 @@ function M.layout(W, H, o)
   local basket_w = math.max(M.BASKET_MIN, tile)
   local grid_h = 2 * tile + gap
   local panel_h = grid_h + 2 * pad
-  L.panel = { x = 0, y = H - panel_h - (safe.bottom or 0), w = W, h = panel_h + (safe.bottom or 0) }
+  L.panel = { x = 0, y = H - panel_h - (safe.bottom or 0), w = W, h = panel_h + (safe.bottom or 0) - below }
   L.tile, L.gap, L.rows = tile, gap, 2
   local right = W - pad - (safe.right or 0)
   local avail = right - basket_w - gap - pad

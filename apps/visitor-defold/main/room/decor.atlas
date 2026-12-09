@@ -233,6 +233,9 @@ images {
   image: "/assets/decor/roller-cream.png"
 }
 images {
+  image: "/assets/decor/disc-hi.png"
+}
+images {
   image: "/assets/decor/themes.png"
 }
 images {

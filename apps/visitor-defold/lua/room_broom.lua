@@ -36,21 +36,12 @@ function M.layout(spot, room_width)
   return { image = "prop-" .. spot.ref, x = x, y = base + h / 2, w = w, h = h, flip = flip }
 end
 
--- The broom and dustpan lean just inside the door together. The owner's drawing is 507x615; the
--- single brush (`prop-broom`, 286x612) is what the character carries. When the broom is in hand the
--- dustpan keeps the spot as the tap target.
-M.STAND = { x = 2.25, h = 1.116, aspect = 507 / 615 }
-M.DUSTPAN = { x0 = 252 / 507, x1 = 1, aspect = 255 / 615 }
+-- The owner's broom stands just inside the door (294x635 drawing). While it is carried the spot stays
+-- empty but still takes the tap that puts it back.
+M.STAND = { x = 2.25, h = 1.116, aspect = 294 / 635 }
 function M.broom_layout(holding)
   local h = M.STAND.h
-  local w = h * M.STAND.aspect
-  if holding then
-    local left = M.STAND.x - w / 2
-    local pw = w * (M.DUSTPAN.x1 - M.DUSTPAN.x0)
-    local px = left + w * (M.DUSTPAN.x0 + M.DUSTPAN.x1) / 2
-    return { image = "broom-dustpan", x = px, y = COZY.floorY + h / 2 - 0.02, w = pw, h = h }
-  end
-  return { image = "broom-stand", x = M.STAND.x, y = COZY.floorY + h / 2 - 0.02, w = w, h = h }
+  return { image = "broom-stand", x = M.STAND.x, y = COZY.floorY + h / 2 - 0.02, w = h * M.STAND.aspect, h = h, hidden = holding }
 end
 
 -- A pointer hit with a generous pad, so a small child's tap reaches a 2–3 cm spot.
@@ -115,8 +106,8 @@ end
 
 -- The broom's glint: a slow gold breath, brighter while it is being carried.
 function M.glint(clock, holding, dust)
-  if not dust then return 0 end
-  local wave = 0.5 - 0.5 * math.cos((clock or 0) / (holding and 0.7 or 1.8) * 2 * math.pi)
+  if not dust or holding then return 0 end
+  local wave = 0.5 - 0.5 * math.cos((clock or 0) / 1.8 * 2 * math.pi)
   return 0.25 + 0.55 * wave
 end
 

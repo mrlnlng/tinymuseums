@@ -122,8 +122,8 @@ async function layoutOf(page) {
 const mapPoint = (L, x, y) => ({ x: L.cx + x * L.cw / L.lw, y: L.cy + y * L.ch / L.lh })
 
 function parseBox(line) {
-  const m = /^TM_BROOM box ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) glint=(\w+)/.exec(line || '')
-  return m ? { x: +m[1], y: +m[2], w: +m[3], h: +m[4], glint: m[5] } : null
+  const m = /^TM_BROOM box ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) glint=(\w+)(?: held=(\w+))?/.exec(line || '')
+  return m ? { x: +m[1], y: +m[2], w: +m[3], h: +m[4], glint: m[5], held: m[6] === 'true' } : null
 }
 function parseArrow(line) {
   const out = {}
@@ -222,7 +222,7 @@ try {
     await tap(idle.x + idle.w / 2, idle.y + idle.h / 2)
     if (!check(Boolean(await waitFor(/^TM_BROOM start spots=6/, 6000)), `${vp} tapping the broom starts the carried sweep`)) continue
     const held = parseBox(await waitNew(/^TM_BROOM box /, boxCount, 3000))
-    check(Boolean(held) && held.w < idle.w * 0.7, `${vp} the broom leaves its spot; only the dustpan stays as the target (${held ? `${held.w.toFixed(1)} px wide vs ${idle.w.toFixed(1)}` : 'none'})`)
+    check(Boolean(held) && held.held && !idle.held, `${vp} the broom leaves its spot by the door`)
     const pickupArrow = await waitFor(/^TM_BROOM arrow .*right=/, 5000)
     check(Boolean(pickupArrow), `${vp} a right-edge arrow points at the first off-screen dust`)
     check(Boolean(pickupArrow) && !/left=/.test(pickupArrow), `${vp} nothing is off the left edge yet`)
@@ -294,7 +294,7 @@ try {
     await ctx.close()
   }
 
-  // Putting it down early: the dustpan keeps the stand as the target; no finishing call goes out.
+  // Putting it down early: tapping the empty spot by the door puts it back; no finishing call goes out.
   tag = '390x844'
   console.log('\n-- put back early at 390x844')
   state.sweeps = []
@@ -305,9 +305,9 @@ try {
   check(Boolean(await waitFor(/^TM_BROOM start spots=6/, 6000)), 'the broom is picked up again')
   const panLine = await waitNew(/^TM_BROOM box /, earlyBoxes, 3000)
   const pan = parseBox(panLine)
-  check(Boolean(pan) && pan.w < early.w * 0.7, 'the dustpan is the only thing left at the stand')
+  check(Boolean(pan) && pan.held, 'the spot by the door is empty while the broom is carried')
   await tap(pan.x + pan.w / 2, pan.y + pan.h / 2)
-  check(Boolean(await waitFor(/^TM_BROOM stop/, 5000)), 'tapping the dustpan puts the broom back')
+  check(Boolean(await waitFor(/^TM_BROOM stop/, 5000)), 'tapping the empty spot puts the broom back')
   await page.waitForTimeout(500)
   const restored = parseBox(last(/^TM_BROOM box /))
   check(Boolean(restored) && Math.abs(restored.w - early.w) < 2, 'the whole stand leans by the door again')

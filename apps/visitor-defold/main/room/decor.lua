@@ -313,13 +313,9 @@ local function show_spot(self, placement, it, valid)
     local f = Layout.footprint(th, placement, self.decor.draft)
     if not f then return end
     local half = math.max(0.09, ((f.d1 or 0) - (f.d0 or 0)) / 2)
-    local d = Layout.effectiveDepth(th, placement) or 0
     local floor = th.floorY or Layout.FLOOR_Y
-    -- Centre the patch on the feet line, where the owner is pointing, so it reads under the thing
-    -- rather than hiding inside its footprint. At the very back the ellipse is nudged forward so
-    -- the whole patch stays on the floor instead of climbing the wall. The brush fades at its rim;
-    -- widening it keeps the bright core on the footprint.
-    local y = math.max(floor - d, floor - half)
+    -- Centred on the drawn thing's feet; at the very back nudged forward so it stays on the floor.
+    local y = math.min(it.y - it.h / 2, floor - half)
     id = self.spawn("spot-oval", (f.x0 + f.x1) / 2, y, 1.48,
       math.max(0.12, f.x1 - f.x0) * 1.12, math.max(0.12, half * 2) * 1.3, false,
       vmath.vector4(tone.x, tone.y, tone.z, valid and FLOOR_GLOW or TAKEN_GLOW))

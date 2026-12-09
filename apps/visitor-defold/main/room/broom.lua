@@ -1,4 +1,4 @@
--- The broom by the door: draws the owner's broom and dustpan in every personal room, the dust and
+-- The broom by the door: draws the owner's broom in every personal room, the dust and
 -- cobwebs the server grows while the owner is away, and the play-mode sweep (the owner taps the broom,
 -- the character carries it, and every spot the feet pass over is swept). Visitors see the dust and the
 -- broom but cannot sweep. The pure rules are lua/room_broom.lua; this file is the Defold half.
@@ -108,26 +108,23 @@ local function report_box(self)
   local fh = Camera.frustum_height(S.w, S.h)
   local per = S.css_h / fh
   local w, h = box.w * per, box.h * per
-  local line = ("TM_BROOM box %.1f %.1f %.1f %.1f glint=%s"):format(
-    x - w / 2, y - h / 2, w, h, tostring(#M.spots(self) > 0))
+  local line = ("TM_BROOM box %.1f %.1f %.1f %.1f glint=%s held=%s"):format(
+    x - w / 2, y - h / 2, w, h, tostring(#M.spots(self) > 0), tostring(box.hidden))
   if line ~= self.broom_box_probe then
     self.broom_box_probe = line
     probe(line)
   end
 end
 
--- The stand: broom and dustpan together at rest, the dustpan alone while the broom is carried.
 local function draw_stand(self)
   local box = broom_box(self)
-  local shade = self.spawn("soft", box.x, Room.SPEC.floorY + 0.02, 0.185, box.w * 0.86, 0.16, false,
-    vmath.vector4(0.25, 0.12, 0.08, 0.32))
-  local id = self.spawn(box.image, box.x, box.y, 0.19, box.w, box.h, false, WHITE)
-  local gx = box.x - box.w * (self.broom_brush and 0.18 or 0.27)
-  local glint = self.spawn("soft", gx, box.y - box.h * 0.24, 0.195, 0.52, 0.52, false,
+  local id = self.spawn(box.image, box.x, box.y, 0.19, box.w, box.h, false, box.hidden and vmath.vector4(1, 1, 1, 0) or WHITE)
+  local gx = box.x - box.w * 0.08
+  local glint = self.spawn("soft", gx, box.y - box.h * 0.3, 0.195, 0.52, 0.52, false,
     vmath.vector4(GOLD[1], GOLD[2], GOLD[3], 0))
   local spark = self.spawn("broom-spark", gx + box.w * 0.06, box.y - box.h * 0.05, 0.2, 0.26, 0.26, false,
     vmath.vector4(1, 1, 1, 0))
-  self.broom_art = { go = id, shadow = shade, glint = glint, spark = spark, box = box }
+  self.broom_art = { go = id, glint = glint, spark = spark, box = box }
 end
 
 local function draw_spots(self)

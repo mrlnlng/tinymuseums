@@ -19,7 +19,6 @@ M.PACKS = {
     { ref = "reading-lamp", zone = "top", x = 7.2, on = 3, o = 0.5 },
     { ref = "mug", zone = "top", x = 4.2, on = 2, o = 0.5 },
     { ref = "pillow-red", zone = "floor", x = 9.2, d = 0.2 },
-    { ref = "cat", zone = "floor", x = 10.4, d = 0.2 },
     { ref = "gold-frame", zone = "wall", x = 8.5, y = 2.3 },
     { ref = "shelf", zone = "wall", x = 3, y = 2.5 },
     { ref = "plant", zone = "floor", x = 1.2, d = 0.3 },

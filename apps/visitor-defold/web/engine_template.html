@@ -194,9 +194,9 @@
 	/* The background never changes: only the painting and its caption fade, the incoming one over the outgoing. */
 	.tm-app-base { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none;
 		-webkit-user-drag: none; filter: drop-shadow(0 2px 4px rgba(50, 20, 15, 0.38)); }
-	/* The ad box matches the game frame's height. The base is drawn as three bands: the curtain
-	   (top 230 rows) and the "Experience" strip with the badges (bottom 189 rows) keep their
-	   proportions, and only the plain wallpaper between them stretches. JS sets the band widths. */
+	/* The ad box matches the game frame's height. The base is drawn as three bands: everything down
+	   to the caption (841 rows) and the "Experience" strip with the badges (179 rows) keep their
+	   proportions; only the plain wallpaper between them stretches. JS sets the band widths. */
 	#tm-app-card .tm-app-base { visibility: hidden; }
 	.tm-app-bg { position: absolute; inset: 0; box-sizing: border-box; pointer-events: none;
 		border-style: solid; border-width: 0; filter: drop-shadow(0 2px 4px rgba(50, 20, 15, 0.38)); }
@@ -1530,8 +1530,10 @@
 			var adBase = card.querySelector('.tm-app-base');
 			var adBg = document.createElement('div');
 			adBg.className = 'tm-app-bg';
-			adBg.style.borderImage = 'url("' + adBase.src + '") 230 0 189 0 fill / 0 stretch';
 			card.insertBefore(adBg, adBase);
+			// Only the plain strip between the caption and "Experience Tiny Museum" (rows 841..870 of 1049)
+			// stretches; everything above it lines up row for row with the picture layers pinned on top.
+			adBg.style.borderImage = 'url("' + adBase.src + '") 841 0 179 0 fill / 0 round';
 			if (ads.length > 1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(function () {
 				if (!document.getElementById('tm-app-card').classList.contains('tm-on')) return;
 				var out = ads[shownAd];
@@ -1946,7 +1948,9 @@
 					if (adW >= 90) {
 						// The box is the frame's height; the picture keeps its 131:280 size and centres in it.
 						var boxH = r.height, boxTop = r.top;
-						if (boxH < adH * 0.88) { adW = boxH / 0.88 * 131 / 280; adH = adW * 280 / 131; }
+						// The picture is pinned to the top. The two fixed bands need 1020 of the art's 1049 rows, so a
+						// shorter box gets a slightly narrower ad.
+						if (boxH < adH * 1020 / 1049) { adW = boxH * 1049 / 1020 * 131 / 280; adH = adW * 280 / 131; }
 						var adLeft = safe.left + (leftBar - adW) / 2;
 						var adMax = r.left - 5 - adW;
 						if (adLeft > adMax) adLeft = adMax;
@@ -1956,10 +1960,10 @@
 						card.style.height = boxH + 'px';
 						card.style.left = adLeft + 'px';
 						card.style.top = boxTop + 'px';
-						adBg.style.borderImageWidth = (230 * px) + 'px 0 ' + (189 * px) + 'px 0';
+						adBg.style.borderImageWidth = (841 * px) + 'px 0 ' + (179 * px) + 'px 0';
 						for (var ai = 0; ai < ads.length; ai++) {
 							ads[ai].style.height = adH + 'px';
-							ads[ai].style.top = ((boxH - adH) / 2) + 'px';
+							ads[ai].style.top = '0px';
 						}
 						for (var bi = 0; bi < adBadges.length; bi++) {
 							adBadges[bi].style.top = 'auto';

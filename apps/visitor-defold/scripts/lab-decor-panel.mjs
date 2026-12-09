@@ -194,9 +194,9 @@ async function newPage(browser, size, context) {
   P.rect = { x: start.x, y: start.y, width: start.width, height: start.height }
   P.layoutW = start.w || start.width
   P.layoutH = start.h || start.height
-  const home = await waitFor(P, /^TM_HOME rect ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/, 30000)
-  if (!home) throw new Error(`${size.label}: the house button never appeared (${lines.slice(-6).join(' | ')})`)
-  await press(P, +home[1] + +home[3] / 2, +home[2] + +home[4] / 2)
+  // The house is the toolbar's home button now (page DOM, web/engine_template.html #tm-toolbar-home).
+  await page.waitForSelector('#tm-toolbar.tm-on #tm-toolbar-home', { state: 'visible', timeout: 30000 })
+  await page.click('#tm-toolbar-home')
   const personal = await waitFor(P, new RegExp(`^TM_PERSONAL ${SLUG} `), 30000)
   if (!personal) throw new Error(`${size.label}: the owner's room did not open (${lines.slice(-20).join(' | ')})`)
   const idle = await waitFor(P, /^TM_DECOR idle decorate=([\d.]+),([\d.]+) ([\d.]+),([\d.]+)/, 30000)

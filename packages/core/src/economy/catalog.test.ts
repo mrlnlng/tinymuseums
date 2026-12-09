@@ -62,7 +62,6 @@ const expected: Record<string, number> = {
   'prop:jewelry-box': 40,
   'prop:perfume': 30,
   'prop:broom': 35,
-  'prop:cat': 80,
   'prop:cubby': 0,
   'prop:round-table': 0,
   'prop:side-table': 70,
@@ -175,9 +174,14 @@ test('the starter props are free and flagged', () => {
   }
 })
 
-test('every cozy prop except the fish has a catalog item', () => {
+test('every cozy prop except the fish and the retired cat has a catalog item', () => {
   for (const propId of Object.keys(THEMES.cozy.props)) {
     if (propId.startsWith('fish-')) continue
+    // The standing cat left the shop on 2026-12-08; its theme entry stays so saved rooms still parse.
+    if (propId === 'cat') {
+      assert.ok(!isCatalogItem('prop:cat'))
+      continue
+    }
     assert.ok(isCatalogItem(`prop:${propId}`), propId)
   }
 })

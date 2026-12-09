@@ -427,6 +427,8 @@ M.REMOVED_PROCEDURAL_FISH = {
   ["fish-carp"] = true,
   ["fish-koi"] = true,
   ["fish-golden-koi"] = true,
+  -- The standing black cat left the furniture on 2026-12-08 (the owner asked).
+  cat = true,
 }
 
 function M.isRemovedProceduralFish(ref)

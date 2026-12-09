@@ -14,6 +14,7 @@
 local UI = require "lua.decor_ui"
 local ART = require "lua.decor_art"
 local Drawer = require "lua.room_drawer"
+local Overlays = require "lua.overlays"
 local RoomUI = require "lua.room_ui"
 local Decorate = require "lua.decorate"
 local Draft = require "lua.decor_draft"
@@ -494,8 +495,8 @@ layout_action = function(self)
     return n
   end
   -- A soft brown shadow and, when idle, a brown rim round the cream roller disc.
-  disc({ x = r.x + 1.5, y = r.y + 3, w = r.w, h = r.h }, vmath.vector4(0x2a / 255, 0x14 / 255, 0x0c / 255, 0.18))
   if edit then
+    disc({ x = r.x + 1.5, y = r.y + 3, w = r.w, h = r.h }, vmath.vector4(0x2a / 255, 0x14 / 255, 0x0c / 255, 0.18))
     disc(r, rgb("ec7096"))
     local ck = picture(self, "check", "action")
     place_picture(self, ck, "check", { x = r.x + r.w / 2 - 14, y = r.y + 12, w = 28, h = 27 })
@@ -503,12 +504,18 @@ layout_action = function(self)
     set_text(self, t, "DONE", 13, r.x + r.w / 2, r.y + r.h - 12, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.04)
   else
-    disc({ x = r.x - 3, y = r.y - 3, w = r.w + 6, h = r.h + 6 }, rgb("4a2e22"))
-    disc(r, rgb("fff8e8"))
+    -- The pink pill the drawer's Done uses, with the roller on a cream badge and the word beside it.
+    local pill = picture(self, "done", "action")
+    place_picture(self, pill, "done", r)
+    local bd = r.h - 14
+    local badge = plain(self, rgb("fff8e8"), "action")
+    gui.set_texture(badge, "decor")
+    gui.play_flipbook(badge, "dot")
+    place_box(self, badge, { x = r.x + 9, y = r.y + (r.h - bd) / 2, w = bd, h = bd })
     local roll = picture(self, "roller", "action")
-    place_picture(self, roll, "roller", { x = r.x + r.w / 2 - 19, y = r.y + 9, w = 38, h = 38 })
-    local t = text(self, "ui", rgb("6d402e"), "action")
-    set_text(self, t, "DECORATE", 13, r.x + r.w / 2, r.y + r.h - 12, gui.PIVOT_CENTER)
+    place_picture(self, roll, "roller", { x = r.x + 9 + (bd - 26) / 2, y = r.y + (r.h - 26) / 2, w = 26, h = 26 })
+    local t = text(self, "ui", rgb("8f1f43"), "action")
+    set_text(self, t, "Decorate", 21, r.x + 9 + bd + (r.w - 9 - bd) / 2 - 2, r.y + r.h / 2, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.03)
   end
   self.action_hit = hit_area(self, r, "action")
@@ -626,8 +633,8 @@ local function build_tabs(self)
     local g = picture(self, glyph, "tabs")
     place_picture(self, g, glyph, { x = rect.x + rect.w / 2 - 11, y = rect.y + rect.h / 2 - 16, w = 22, h = 32 })
     if not enabled then
-      gui.set_color(bg, vmath.vector4(1, 1, 1, 0.5))
-      gui.set_color(g, vmath.vector4(1, 1, 1, 0.38))
+      -- Keep the cream button solid (a washed-out box read as broken); only the arrow fades.
+      gui.set_color(g, vmath.vector4(1, 1, 1, 0.3))
     end
     return hit_area(self, rect, "tabs")
   end
@@ -635,8 +642,8 @@ local function build_tabs(self)
   self.redo_hit = glyph_button(L.redo, "redo", "redo", self.view and self.view.can_redo == true)
   local d = picture(self, "done", "tabs")
   place_picture(self, d, "done", { x = L.done.x, y = L.done.y + (L.done.h - 52) / 2, w = L.done.w, h = 52 })
-  local dt = text(self, "ui", vmath.vector4(1, 1, 1, 1), "tabs")
-  set_text(self, dt, "Done", drawer_text(self), L.done.x + L.done.w / 2 - 9, L.done.y + L.done.h / 2, gui.PIVOT_CENTER)
+  local dt = text(self, "ui", rgb("8f1f43"), "tabs")
+  set_text(self, dt, "Done", math.max(drawer_text(self), 21), L.done.x + L.done.w / 2 - 9, L.done.y + L.done.h / 2, gui.PIVOT_CENTER)
   local ck = picture(self, "check", "tabs")
   place_picture(self, ck, "check", { x = L.done.x + L.done.w - 30, y = L.done.y + L.done.h / 2 - 10, w = 20, h = 19 })
   self.done_hit = hit_area(self, L.done, "tabs")
@@ -1282,6 +1289,8 @@ end
 
 local function set_mode(self, mode)
   self.mode = mode
+  -- The drawer owns the bottom of the frame while decorating: the toolbar stands down until Done.
+  Overlays.set_decor(mode == "edit")
   show_group(self, "idle", mode == "idle")
   if mode == "idle" then layout_idle(self); letters_changed(self) end
   if mode ~= "edit" then
@@ -1645,6 +1654,7 @@ function init(self)
 end
 
 function final(self)
+  Overlays.set_decor(false)
   dim_surround(false)
   Cursor.release(OWNER)
   Cursor.stops(OWNER, nil, nil)

@@ -67,7 +67,7 @@ M.SIGNS = {
 }
 
 -- decorate/logic.ts REMOVED_PROCEDURAL_FISH: no longer shown, and dropped from the draft on the next save.
-M.REMOVED = { ["fish-minnow"] = true, ["fish-perch"] = true, ["fish-carp"] = true, ["fish-koi"] = true, ["fish-golden-koi"] = true }
+M.REMOVED = { ["fish-minnow"] = true, ["fish-perch"] = true, ["fish-carp"] = true, ["fish-koi"] = true, ["fish-golden-koi"] = true, cat = true }
 -- core rooms/work.ts WEAR: wear across a whole surface, drawn over it rather than as a thing in the room.
 M.WEAR = { ["wall-wear"] = "wall", ["floor-wear"] = "floor" }
 

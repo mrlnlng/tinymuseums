@@ -20,4 +20,8 @@ function M.set_hud_panel(on) M.hud_panel = on and true or nil end
 -- it keeps the joystick up.
 function M.set_chat(on) M.chat = on and true or nil end
 
+-- The personal room's decorations drawer: chrome along the bottom (the room keeps running under it),
+-- so it does not feed any(); the toolbar stands down while it is open (main/presence/chat.lua).
+function M.set_decor(on) M.decor = on and true or nil end
+
 return M

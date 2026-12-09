@@ -66,7 +66,6 @@ export const ITEMS: Record<string, CatalogItem> = {
   'prop:jewelry-box': { price: 40, kind: 'prop', collection: 'furniture' },
   'prop:perfume': { price: 30, kind: 'prop', collection: 'furniture' },
   'prop:broom': { price: 35, kind: 'prop', collection: 'furniture' },
-  'prop:cat': { price: 80, kind: 'prop', collection: 'furniture' },
   'prop:cubby': { price: 0, kind: 'prop', collection: 'furniture', starter: true },
   'prop:round-table': { price: 0, kind: 'prop', collection: 'furniture', starter: true },
   'prop:side-table': { price: 70, kind: 'prop', collection: 'furniture' },

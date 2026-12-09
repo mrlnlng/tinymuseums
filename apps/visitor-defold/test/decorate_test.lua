@@ -98,9 +98,8 @@ test("trayPropIds shows owned props that are not placed, once, without removed f
     { id = "pl-2", kind = "prop", ref = "fish-koi", zone = "floor", x = 4 },
   }
   local tray = M.trayPropIds(items, placements)
-  eq(#tray, 2)
+  eq(#tray, 1)
   eq(tray[1], "carpet")
-  eq(tray[2], "cat")
   for ref in pairs(M.REMOVED_PROCEDURAL_FISH) do
     eq(#M.trayPropIds({ "prop:" .. ref }, {}), 0)
   end

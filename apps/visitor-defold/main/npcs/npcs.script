@@ -273,10 +273,20 @@ function on_message(self, message_id, message)
   elseif message_id == hash("guides") then
     -- door-guide.ts: each door's guide standing by it, idling, turned to the visitor (lua/guide_talk.lua spot).
     self.guide_spots = message.spots
+  elseif message_id == hash("clear_parts") then
+    -- Test-only portrait capture: remove every standing NPC and keep the layer from drawing more.
+    if Session.hooks then
+      for _, v in pairs(self.views or {}) do
+        for _, key in ipairs({ "body", "shadow", "badge" }) do pcall(go.delete, v[key].id) end
+      end
+      self.views, self.cleared = {}, true
+      probe("TM_NPC cleared")
+    end
   end
 end
 
 function update(self, dt)
+  if self.cleared then return end
   self.age = self.age + dt
   NpcHit.begin()
   -- As the hall's art: after the first frame, so the lobby never waits on it.

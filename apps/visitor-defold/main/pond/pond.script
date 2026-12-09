@@ -53,6 +53,8 @@ local TAP_PX = 12
 local CAMERA_Z = 24
 local probe = PondNet.probe
 local GUIS = { fishing = true, panels = true }
+-- Test-only portrait capture: every prop this script spawns is deleted again by the `portrait` hook.
+local PROPS = {}
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
 -- Each ripple is a presence item; one another visitor holds cannot be taken (rooms/pond/room.ts spotFree).
@@ -64,6 +66,7 @@ local function want(i, on) if Here.want then Here.want(item(i), on) end end
 -- Sprites are SIZE_MODE_MANUAL: sized in world units. bottom: the y of the sprite's foot.
 local function prop(image, x, y, z, w, h)
   local id = factory.create("#props", vmath.vector3(x, y, z))
+  if Session.hooks then PROPS[#PROPS + 1] = id end
   local url = msg.url(nil, id, "sprite")
   go.set(url, "size", vmath.vector3(w, h, 0))
   sprite.play_flipbook(url, image)
@@ -527,6 +530,35 @@ function show_cursor(self)
   end
 end
 
+-- Test-only portrait capture (window.__tmPond = "portrait"): remove the room's scenery, props, GUI and
+-- the other figures, leaving Marlow over the clear colour so the lab can screenshot his head and hat.
+-- Reachable only while Session.hooks is set, i.e. the test-hooks build.
+local function portrait(self)
+  if self.portrait then return end
+  self.portrait = true
+  for _, id in ipairs(PROPS) do go.delete(id) end
+  for _, sp in ipairs(self.amb_sprites or {}) do go.delete(sp.id) end
+  for _, id in ipairs({ "scene", "left", "bunny", "gui", "npctalk", "presence" }) do pcall(go.delete, id) end
+  pcall(msg.post, "npcs#npcs", "clear_parts")
+  if self.figure then self.figure:show(false) end
+  if self.marlow then
+    -- Freeze the idle clip's first frame so repeated captures hold the same pose.
+    pcall(model.play_anim, self.marlow.model, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = 0, playback_rate = 0 })
+    pcall(msg.post, self.marlow.shadow_url, "disable")
+    -- Keep the painted head, ears, eyes, muzzle and the hat pin; drop the torso and arms so the crop is
+    -- a head-and-hat portrait, not a bust.
+    for _, mesh in ipairs({ "otter_torso", "otter_arm_L", "otter_arm_R" }) do
+      pcall(model.set_mesh_enabled, self.marlow.model, mesh, false)
+    end
+    for _, pin in ipairs(self.marlow.pins) do
+      if pin.name ~= "marlow_hat" then pcall(msg.post, pin.url, "disable") end
+    end
+  end
+  Cursor.release("pond")
+  msg.post("@render:", "clear_color", { color = vmath.vector4(1, 246 / 255, 230 / 255, 1) })
+  probe("TM_POND portrait")
+end
+
 function update(self, dt)
   self.clock = self.clock + dt
   PondNet.update(dt)
@@ -829,6 +861,7 @@ function update(self, dt)
       elseif a == "panel" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then approach(self, lm) end end
       -- Open a panel where the visitor already stands (M2's lab opens Marlow's shop beside him).
       elseif a == "open" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then open_panel(self, lm) end end
+      elseif cmd == "portrait" then portrait(self)
       elseif cmd == "fail" then msg.post(HUD, "failed")
       elseif a == "steal" then self.stolen = tonumber(b2)
       elseif a == "place" then local x, d = b2:match("([^,]+),([^,]+)"); w:place(tonumber(x), tonumber(d))

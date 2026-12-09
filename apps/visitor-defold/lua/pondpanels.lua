@@ -565,11 +565,12 @@ local function cross(p, cx, cy, size, color)
 end
 
 -- Marlow's face in the shop header: the otter rig's painted head, eyes, muzzle and shopkeeper hat,
--- baked into a circle (assets/pond/marlow-face.png, pond_panels.atlas) with a cream ring and brown rim.
+-- baked into a full-bleed cream circle (assets/pond/marlow-face.png, pond_panels.atlas) that meets
+-- the brown rim, so the photo fills the ring instead of floating inside it.
 local function marlow_avatar(p, x, y, size)
   p:image("fish", "disc", { x = x - 2, y = y - 2, w = size + 4, h = size + 4 }, { color = hex(0x4a2e22) })
   p:image("fish", "disc", { x = x, y = y, w = size, h = size }, { color = hex(0xfff6e6) })
-  p:image("panels", "marlow-face", { x = x + 3, y = y + 3, w = size - 6, h = size - 6 })
+  p:image("panels", "marlow-face", { x = x, y = y, w = size, h = size })
 end
 
 -- Header and footer of the notice board and bait shop; returns the body's clip rect and content origin.

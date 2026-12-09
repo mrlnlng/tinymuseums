@@ -361,6 +361,21 @@
 		line-height: 1;
 	}
 	#tm-kb-value-inner { display: inline-block; white-space: pre; }
+	/* The field's name ("Month", "Email") at the pill's left, so the docked field says what it is. */
+	#tm-kb-name {
+		flex: 0 0 auto;
+		margin-right: calc(8px * var(--kbs, 1));
+		padding: calc(3px * var(--kbs, 1)) calc(8px * var(--kbs, 1));
+		border-radius: 999px;
+		background: #f3d9c2;
+		color: #8f1f43;
+		font-size: calc(11px * var(--kbs, 1));
+		font-weight: 700;
+		line-height: 1;
+		white-space: nowrap;
+	}
+	#tm-kb-name[hidden] { display: none; }
+	.tm-kb-hint { color: rgba(109, 64, 46, 0.45); }
 	.tm-kb-caret {
 		display: inline-block;
 		width: 1.5px;
@@ -1343,7 +1358,7 @@
 	     the wine-red tray; the scrim over the scene is what closes it. -->
 	<div id="tm-kb-scrim" aria-hidden="true"></div>
 	<div id="tm-kb-pill">
-		<div id="tm-kb-value"><span id="tm-kb-value-inner"></span></div>
+		<span id="tm-kb-name" hidden></span><div id="tm-kb-value"><span id="tm-kb-value-inner"></span></div>
 		<button id="tm-kb-send" type="button" tabindex="-1" aria-label="Send">➤</button>
 	</div>
 	<div id="tm-kb" role="dialog" aria-modal="true" aria-label="Keyboard">
@@ -2477,6 +2492,7 @@
 			var tray = document.getElementById('tm-kb');
 			var pill = document.getElementById('tm-kb-pill');
 			var scrim = document.getElementById('tm-kb-scrim');
+			var nameEl = document.getElementById('tm-kb-name');
 			var valueEl = document.getElementById('tm-kb-value');
 			var valueInner = document.getElementById('tm-kb-value-inner');
 			var sendEl = document.getElementById('tm-kb-send');
@@ -2500,6 +2516,14 @@
 				return coarseQuery.matches || (navigator.maxTouchPoints || 0) > 0;
 			}
 			function isPassword(el) { return el.type === 'password'; }
+			function isNumber(el) { return el.getAttribute('data-kb') === 'number'; }
+			// The name shown on the docked field: the sheet field's label; the chat field has its own
+			// placeholder ("Say hi…") instead.
+			function fieldName(el) {
+				if (el.id === 'tm-toolbar-text') return '';
+				var n = el.getAttribute('data-kb-name') || el.getAttribute('aria-label') || '';
+				return n.length <= 24 ? n : '';
+			}
 			function isEmail(el) {
 				if (el.type === 'email') return true;
 				var ac = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/);
@@ -2737,6 +2761,12 @@
 				caret.className = 'tm-kb-caret';
 				valueInner.appendChild(caret);
 				if (at < shown.length) valueInner.appendChild(document.createTextNode(shown.slice(at)));
+				if (!v && el.placeholder && el.placeholder !== fieldName(el)) {
+					var hint = document.createElement('span');
+					hint.className = 'tm-kb-hint';
+					hint.textContent = el.placeholder;
+					valueInner.appendChild(hint);
+				}
 				// Keep the caret in view when the message is longer than the pill.
 				requestAnimationFrame(function () {
 					if (valueEl.scrollWidth > valueEl.clientWidth) valueEl.scrollLeft = Math.max(0, caret.offsetLeft - valueEl.clientWidth + 14);
@@ -2856,8 +2886,12 @@
 				// Re-tapping an email field also returns it to lowercase.
 				if (switched || isEmail(el)) {
 					shift = false; caps = false; lastShiftTap = 0;
-					setLayer('letters');
+					// A number field (birth month and year, codes) opens on the 123 layer.
+					setLayer(isNumber(el) ? 'symbols' : 'letters');
 				}
+				var name = fieldName(el);
+				nameEl.textContent = name;
+				nameEl.hidden = !name;
 				setReturnKey();
 				// place_js focuses the first field before it has created the rest of the card, so the
 				// Next chain can be one field short on this first tick. Re-label once it has finished.

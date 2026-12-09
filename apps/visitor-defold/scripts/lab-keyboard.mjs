@@ -287,8 +287,10 @@ async function accountPassword(P, engine, size) {
       active: document.activeElement.id, kb: document.getElementById('tm-kb').classList.contains('tm-on'),
       label: document.querySelector('#tm-kb-letters [data-k="send"]').textContent,
       shift: document.querySelector('#tm-kb-letters [data-k="shift"]').getAttribute('aria-pressed'),
+      name: (() => { const n = document.getElementById('tm-kb-name'); return n && !n.hidden ? n.textContent : '' })(),
     }
   })
+  check(engine, size.label, email.name.length > 0, 'the docked field shows which field it is', JSON.stringify(email.name))
   check(engine, size.label, email.inputmode === 'none' && email.kb, 'the sign-in email opens our tray, not the system keyboard', `inputmode=${email.inputmode} kb=${email.kb}`)
   check(engine, size.label, email.type === 'email', 'the email is an email field', `type=${email.type}`)
   check(engine, size.label, email.shift === 'false', 'the email starts lowercase (shift off)', `shift=${email.shift}`)

@@ -199,6 +199,8 @@ function init(self)
   self.own = new_entry(self)
   gui.set_enabled(self.own.tag, false)
   self.chat = Chat.new()
+  -- presence.script keeps the toolbar running from this state while a close-up disables this GUI.
+  Here.strip_chat = self.chat
   self.card = Card.new()
   gui.move_below(self.card.root, self.chat.button)
   self.hits, self.clock = {}, 0
@@ -209,6 +211,7 @@ function on_message(self, message_id)
 end
 
 function final(self)
+  if Here.strip_chat == self.chat then Here.strip_chat = nil end
   Chat.dispose(self.chat)
   Cursor.release("presence")
   Cursor.stops("presence", nil, nil)

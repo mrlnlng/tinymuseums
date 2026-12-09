@@ -16,7 +16,9 @@ local Site = require "main.site"
 local Account = require "main.account"
 local Cursor = require "lua.cursor"
 local Overlays = require "lua.overlays"
+local Here = require "main.presence.here"
 local AUDIO, SHEETS, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets", "bootstrap:/economy#economy"
+local PRESENCE_SAVE = sys.get_save_file("TinyMuseums", "presence")
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local PHONE_SIZE, COMPUTER_SIZE = 48, 32 -- .chrome-button in globals.css:115 and :1243; 44-52 on phones
 local MARGIN, GAP = 12, 8 -- .screen-chrome top/right and gap
@@ -29,7 +31,7 @@ local HASH = { PRESS = hash("press"), BACK = hash("back"), ENTER = hash("enter")
 -- The server enforces its own flag on /api/wallet/admin and /api/rooms/closet. Offsets are CSS px from
 -- the panel's top, measured from the web at 390x844 (.settings-admin and its rows).
 local ADMIN = sys.get_config_int("tiny.test_switches", 0) == 1
-local A = { top = 292, head = 301, head_h = 20, btn = 325, btn_h = 40, gap = 6, note_gap = 4, note_lh = 14.3, note_w = 204, tail = 15 }
+local A = { top = 340, head = 349, head_h = 20, btn = 373, btn_h = 40, gap = 6, note_gap = 4, note_lh = 14.3, note_w = 204, tail = 15 }
 local SOFT = vmath.vector4(0x9a / 255, 0x73 / 255, 0x61 / 255, 1) -- --ink-soft
 local WHITE = vmath.vector4(1, 1, 1, 1)
 
@@ -122,7 +124,9 @@ local function layout(self)
       pl + TRACK_X, pt + Settings.ROW.volume + Settings.VOLUME_MID, TRACK_W))
   end
   local cs = S.css
-  local side = ADMIN and S.mode == "phone_landscape"
+  -- A short, wide window (a sideways phone on a computer-shaped canvas) has no height for Admin
+  -- tools under the rows; they get the panel beside it, as on a touch sideways phone.
+  local side = ADMIN and (S.mode == "phone_landscape" or ((S.css_h or 0) < 560 and (S.css_w or 0) >= 600))
   local changed_side = self.admin_side ~= side
   self.admin_side = side
   local size_css = Screen.corner_px(S, COMPUTER_SIZE, PHONE_SIZE)
@@ -155,10 +159,13 @@ local function layout(self)
   local safe_right_css = (S.safe and S.safe.right) or 0
   local visible_w, visible_h = S.visible_w or S.css_w, S.visible_h or S.css_h
   local panel_top_css = MARGIN + size_css + 14 + safe_top_css
-  local fit = ScreenScale.fit(PANEL_W, panel_h(self), visible_w, visible_h, ScreenScale.PANEL_MARGIN)
+  -- A sideways phone keeps the bottom toolbar clear: the web lets the panel scroll, the one-piece
+  -- GUI panel fits into the height above the bar instead.
+  local reserve = visible_h < 560 and 58 or 0
+  local fit = ScreenScale.fit(PANEL_W, panel_h(self), visible_w, visible_h - reserve, ScreenScale.PANEL_MARGIN)
   local panel_h_css = panel_h(self) * fit
-  if panel_top_css + panel_h_css > visible_h - ScreenScale.PANEL_MARGIN then
-    panel_top_css = math.max(ScreenScale.PANEL_MARGIN, visible_h - panel_h_css - ScreenScale.PANEL_MARGIN)
+  if panel_top_css + panel_h_css > visible_h - reserve - ScreenScale.PANEL_MARGIN then
+    panel_top_css = math.max(ScreenScale.PANEL_MARGIN, visible_h - reserve - panel_h_css - ScreenScale.PANEL_MARGIN)
   end
   self.panel_fit = fit
   self.panel_top_css = panel_top_css
@@ -219,8 +226,41 @@ local function draw_volume(self)
   gui.set_position(self.volume_knob, vmath.vector3(left + x * 3, row, 0))
 end
 
+-- The landing page has no Entrance row, so the rows below it rise one slot; Walk alone rides with them.
+local function place_walk(self)
+  local dy = Session.landing == true and ROW_H * 3 or 0
+  self.walk_y = self.walk_base_y + dy
+  gui.set_position(self.walk_row, vmath.vector3(0, self.walk_y, 0))
+  gui.set_position(self.walk_label, vmath.vector3(self.walk_label_x, self.walk_y, 0))
+  gui.set_position(self.walk_track, vmath.vector3(self.walk_x, self.walk_y, 0))
+  draw_walk(self)
+end
+
+-- SettingsMenu's Walk alone row: presence reads Here.alone and the same presence save keeps it.
+function draw_walk(self)
+  local on = self.walk_alone == true
+  if self.walk_track then
+    gui.play_flipbook(self.walk_track, on and "track-on" or "track")
+    gui.set_position(self.walk_knob, vmath.vector3(self.walk_x + (on and 9 or -9) * 3, self.walk_y, 0))
+  end
+end
+
+local function set_walk(self, on)
+  Here.alone = on
+  self.walk_alone = on
+  local saved = sys.load(PRESENCE_SAVE)
+  saved.alone = on
+  sys.save(PRESENCE_SAVE, saved)
+  draw_walk(self)
+  probe("TM_WALK " .. (on and "on" or "off"))
+end
+
 function init(self)
   self.volume = saved_volume()
+  local saved_presence = sys.load(PRESENCE_SAVE)
+  self.walk_alone = Here.alone
+  if self.walk_alone == nil then self.walk_alone = saved_presence.alone == true end
+  Here.alone = self.walk_alone
   self.screen = Screen.ui_live()
   self.text_nodes = {}
   self.button = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
@@ -276,6 +316,22 @@ function init(self)
   self.account_row = icon_row(Settings.ROW.account, "icon-account", "Account", "sheets")
   self.bug_row = icon_row(Settings.ROW.bug, "icon-bug", "Bug Report", "sheets")
   self.entrance_row = icon_row(Settings.ROW.entrance, "entrance", "Entrance", "firstvisit")
+  -- The Walk alone row (moved here from the account sheet): no icon, its switch on the right.
+  self.walk_row = row(Settings.ROW.walk)
+  self.walk_label_x = left + 23 * 3
+  self.walk_label = text(self, "Walk alone", self.walk_label_x, top - (Settings.ROW.walk + ROW_H / 2) * 3, 16 * 3, gui.PIVOT_W, self.panel)
+  self.walk_x = left + (PANEL_W - 12 - 10 - 19) * 3
+  self.walk_base_y = top - (Settings.ROW.walk + ROW_H / 2) * 3
+  self.walk_y = self.walk_base_y
+  self.walk_track = gui.new_box_node(vmath.vector3(self.walk_x, self.walk_y, 0), vmath.vector3(114, 66, 0))
+  gui.set_texture(self.walk_track, "presence")
+  gui.play_flipbook(self.walk_track, "track")
+  gui.set_parent(self.walk_track, self.panel)
+  self.walk_knob = gui.new_box_node(vmath.vector3(self.walk_x - 9 * 3, self.walk_y, 0), vmath.vector3(72, 72, 0))
+  gui.set_texture(self.walk_knob, "presence")
+  gui.play_flipbook(self.walk_knob, "knob")
+  gui.set_parent(self.walk_knob, self.panel)
+  draw_walk(self)
 
   -- SoundToggle.tsx's settings-audio block: a divider, then the Audio row, then the volume slider. They
   -- hang from one node that moves up a row where there is no Entrance row (the landing page).
@@ -362,6 +418,7 @@ local function draw_ring(self)
 end
 
 function update(self, dt)
+  if Here.alone ~= nil and Here.alone ~= self.walk_alone then self.walk_alone = Here.alone; draw_walk(self) end
   -- The viewer sits above the HUD on the input stack: while the settings menu is open it hands its input
   -- down so the menu's rows work over a painting, as the web's menu does over its walkthrough.
   local menu = gui.is_enabled(self.panel)
@@ -375,7 +432,13 @@ function update(self, dt)
     local cmd = html5.run("window.__tmHud||''")
     if cmd == "account" then
       html5.run("window.__tmHud=''")
-      msg.post(SHEETS, "open", { sheet = "account" })
+      msg.post(SHEETS, "open", { sheet = "account", mode = "welcome" })
+    elseif cmd == "account-nudge" then
+      html5.run("window.__tmHud=''")
+      msg.post(SHEETS, "open", { sheet = "account", mode = "welcome", nudge = true })
+    elseif cmd == "settings" then
+      html5.run("window.__tmHud=''")
+      if not gui.is_enabled(self.panel) then toggle_panel(self) end
     end
   end
   -- The web times the floor transition with CSS (0.45 s in, 0.22 s out). The engine can stall for a
@@ -578,6 +641,7 @@ function focus_stops(self)
     row(Settings.ROW.account, ROW_H, "account", "account")
     row(Settings.ROW.bug, ROW_H, "bug", "bug")
     if not landing then row(Settings.ROW.entrance, ROW_H, "entrance", "entrance") end
+    row(Settings.ROW.walk - shift, ROW_H, "walk", "walk")
     row(Settings.ROW.audio - shift, ROW_H, "audio", "audio")
     row(Settings.ROW.volume - shift, Settings.VOLUME_H, "volume", "volume", "range")
     if ADMIN then
@@ -847,6 +911,7 @@ function toggle_panel(self)
   local landing = Session.landing == true
   gui.set_enabled(self.entrance_row, not landing)
   gui.set_position(self.audio_block, vmath.vector3(0, landing and ROW_H * 3 or 0, 0))
+  place_walk(self)
   if not open and ADMIN then
     -- AdminTools unmounts when the panel closes on the web, so a confirmation or a "done"/error note
     -- must not carry over into the next opening.
@@ -864,6 +929,8 @@ function act_row(self, id)
   probe("TM_HUD row " .. id)
   if id == "audio" then
     msg.post(AUDIO, "toggle")
+  elseif id == "walk" then
+    set_walk(self, not (self.walk_alone == true))
   elseif id == "account" then
     msg.post(SHEETS, "open", { sheet = "account" }) -- main/sheets/sheets.gui_script
     gui.set_enabled(self.panel, false)
@@ -983,6 +1050,9 @@ function on_input(self, action_id, action)
       return true
     elseif in_css(row(Settings.ROW.audio - shift), css_x, css_y) then
       self.press = { kind = "row", id = "audio", node = self.audio_row, x = gx, y = gy }
+      return true
+    elseif in_css(row(Settings.ROW.walk - shift), css_x, css_y) then
+      self.press = { kind = "row", id = "walk", node = self.walk_row, x = gx, y = gy }
       return true
     elseif in_css(row(Settings.ROW.account), css_x, css_y) then
       self.press = { kind = "row", id = "account", node = self.account_row, x = gx, y = gy }

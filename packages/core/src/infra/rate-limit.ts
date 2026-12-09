@@ -32,7 +32,7 @@ export async function hit(bucket: string, { limit, windowSeconds }: RateLimit): 
   return { allowed: hits <= limit, retryAfterSeconds: row?.retry_after ?? windowSeconds }
 }
 
-// The longest window is one hour, so no live bucket is removed.
+// The longest window is one day (the daily mail cap), so no live bucket is removed.
 export async function purgeRateLimits(): Promise<void> {
   await queryOne(`delete from rate_limits where window_start < now() - interval '1 day'`)
 }

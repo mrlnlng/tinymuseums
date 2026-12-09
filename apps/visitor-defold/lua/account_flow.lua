@@ -1,26 +1,27 @@
--- The account sheet (features/account/components/AccountSheet.tsx): which card shows, its rows, the request
--- each button makes and what each answer does. main/sheets/sheets.gui_script draws the rows and runs the
--- requests. native: an installed app, whose guests sign in and sign up in the system browser (the server
--- keeps sign-in and sign-up browser only: contracts/INVENTORY.md "Installed apps"). No Defold calls.
+-- The account card (docs/account-ui-redesign.md): what each screen shows, the request each button makes
+-- and what each answer does. main/sheets/sheets.gui_script draws the blocks and runs the requests.
+-- native: an installed app, whose guests sign in and up in the system browser (the server keeps those
+-- browser only). No Defold calls.
 local Sheet = require "lua.sheet"
 local M = {}
 
 M.FAILED = "Couldn't do that \226\128\148 try again in a moment."
 M.PASSWORD_FAILED = "That didn't work \226\128\148 check the current password, and make the new one 8\226\128\14772 characters."
-M.WEAK_PASSWORD = "That password is too common \226\128\148 try a longer one."
+M.WEAK_PASSWORD = "That password is too common. Try a longer one."
 M.DELETE_FAILED = "That password doesn't match."
 M.SIGN_IN_FAILED = "That email and password don't match."
-M.EMAIL_TAKEN = "That email already has an account \226\128\148 sign in instead."
-M.SIGN_UP_INVALID = "Use a real email and a password of 8\226\128\14772 characters."
-M.AGE = "You need to be 13 or older to make an account. You can keep exploring as a guest."
+M.EMAIL_TAKEN = "That email already has an account. Sign in instead?"
+M.SIGN_UP_INVALID = "Use a real email and a password of 8 to 72 characters."
+M.AGE = "Accounts are for visitors 13 and up, so we can't make one for you today."
 M.AGE_CHOOSE = "Choose your birth month and year."
-M.FORGOT_SENT = "If that email has an account, a reset link is on its way."
-M.RESEND_SENT = "Confirmation email sent \226\128\148 check your inbox."
+M.FORGOT_SENT = "If that email has an account, a link is on its way. It works for one hour."
+M.RESEND_SENT = "Sent! Give it a minute."
 M.RESEND_LIMITED = "Try again in a bit."
 M.NEWS_UNVERIFIED = "Confirm your email first."
 M.EMAIL_CHANGED = "Check your new inbox."
 M.EMAIL_PASSWORD_FAILED = "That password doesn't match."
 M.EMAIL_INVALID = "Use a real email address."
+M.SPAM = "Not there? Look in spam for a letter from hello@tinymuseums.com."
 M.NAME_ERRORS = {
   length = "Use 2\226\128\14720 characters.",
   characters = "Use letters, numbers, spaces and ' - . _ only.",
@@ -31,9 +32,7 @@ M.NAME_ERRORS = {
 }
 M.IN_BROWSER = "You'll finish in your browser, then come back here."
 M.WARNING = "Some of your saved things haven't reached the server yet \226\128\148 continuing would lose them."
-
--- The rows the newer cards need, in lua/sheet.lua's box heights.
-Sheet.H.check, Sheet.H.toggle, Sheet.H.verify, Sheet.H.row = 22, 34, 20, 44
+M.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }
 
 -- core presence/names.ts: a device's generated name.
 M.ADJECTIVES = {
@@ -67,172 +66,398 @@ local function field(placeholder, opts)
   return f
 end
 
--- seed: this device's name seed (nil until presence makes one). alone: the presence save's Walk alone.
--- home: opened by the house while signed out (HomeSignIn.tsx): the room notice before the sign-in form.
-function M.new(native, mode, seed, alone, home)
-  return {
-    native = native, mode = mode or "sign-in", view = "menu", member = nil, loading = true, seed = seed,
-    walk_alone = alone == true, home = home == true, from_home = home == true,
-    name = nil, busy = false, error = nil, notice = nil, balance = nil, pending = nil, pending_writes = 0,
-    news_opt_in = false,
+-- seed: this device's name seed (nil until presence makes one). alone: the presence save's Walk alone
+-- (now the settings sheet's, kept here so the flow's callers do not change). home: opened by the house
+-- while signed out. opts.nudge: screen 1 with its first sentence (the once-per-device nudge).
+function M.new(native, mode, seed, alone, home, opts)
+  opts = opts or {}
+  local view = "welcome"
+  if home == true then view = "home"
+  elseif mode == "sign-in" then view = "signin"
+  elseif mode == "create" then view = "birthday" end
+  local s = {
+    native = native, mode = mode or "welcome", view = view, form = nil, member = nil, loading = true, seed = seed,
+    walk_alone = alone == true, home = home == true, from_home = home == true, nudge = opts.nudge == true,
+    name = nil, busy = false, error = nil, notice = nil, errors = {}, balance = nil, pending = nil, pending_writes = 0,
+    news_opt_in = false, resend_until = 0, deleted = false,
     fields = {
-      email = field("Email", { keyboard = "email", autocomplete = "email", max = 320 }),
-      password = field("Password", { secret = true, max = 128 }),
+      email = field("you@example.com", { keyboard = "email", autocomplete = "email", max = 320 }),
+      password = field("8 or more characters", { secret = true, autocomplete = "current-password", max = 128 }),
       name = field("Your name in the museum", { max = 40 }),
       current = field("Current password", { secret = true, max = 128 }),
-      next = field("New password", { secret = true, max = 128 }),
+      next = field("8 or more characters", { secret = true, max = 128 }),
       delete = field("Your password", { secret = true, max = 128 }),
       new_email = field("New email", { keyboard = "email", autocomplete = "email", max = 320 }),
-      email_password = field("Your password", { secret = true, max = 128 }),
-      month = field("Birth month (1\226\128\14712)", { keyboard = "number", max = 2 }),
-      year = field("Birth year", { keyboard = "number", max = 4 }),
+      email_password = field("Current password", { secret = true, max = 128 }),
+      month = field("Month", { keyboard = "number", max = 2 }),
+      year = field("Year", { keyboard = "number", max = 4 }),
     },
+  }
+  if view == "signin" then s.fields.password.placeholder = "Your password" end
+  return s
+end
+
+local function title(text, size, fixed) return { kind = "title", text = text, size = size, fixed = fixed } end
+local function note(text, size, align) return { kind = "note", text = text, size = size or 16, align = align or "center" } end
+local function note_runs(runs, size, align) return { kind = "note_runs", runs = runs, size = size or 16, align = align or "center" } end
+local function small(text, align) return { kind = "note", text = text, size = 13, align = align or "center" } end
+local function error(text, align) return { kind = "error", text = text, size = 14, align = align or "center" } end
+local function button(label, action, style, disabled) return { kind = "button", label = label, action = action, style = style or "pink", disabled = disabled } end
+local function link(text, action, opts)
+  local it = { kind = "link", text = text, action = action }
+  for k, v in pairs(opts or {}) do it[k] = v end
+  return it
+end
+local function progress(text, step, fixed) return { kind = "progress", text = text, step = step, fixed = fixed } end
+local function push(list, item) if item then list[#list + 1] = item end end
+
+local function field_item(f, name, label, opts)
+  opts = opts or {}
+  return { kind = "field", field = f, name = name, label = label, placeholder = opts.placeholder or f.placeholder,
+    eye = opts.eye == true, picker = opts.picker == true, error = opts.error, error_link = opts.error_link }
+end
+
+local function email_text(s)
+  if s.member and s.member.email ~= "" then return s.member.email end
+  return Sheet.trim(s.fields.email.text)
+end
+
+local function member_line(s)
+  local parts = {}
+  local since = M.member_since(s.member and s.member.memberSince)
+  if since then parts[#parts + 1] = "Member since " .. since end
+  if type(s.balance) == "number" then
+    parts[#parts + 1] = s.balance == 1 and "1 stamp" or (s.balance .. " stamps")
+  end
+  return #parts > 0 and table.concat(parts, " \194\183 ") or nil
+end
+
+local function pass(s)
+  return { kind = "pass", name = s.name or "Your name", line = member_line(s),
+    confirmed = s.member and s.member.emailVerified == true, action = "view_name" }
+end
+
+local function nudge(s)
+  return { kind = "nudge", title = "Confirm your email", body = "So you can reset your password.",
+    link = "Send again", action = "resend", disabled = s.busy or not M.resend_ready(s) }
+end
+
+local function row(title_text, desc, action)
+  return { kind = "row", title = title_text, desc = desc, action = action }
+end
+
+local function toggle_row(title_text, desc, on, action, disabled)
+  return { kind = "toggle_row", title = title_text, desc = desc, on = on, action = action, disabled = disabled }
+end
+
+local function email_card(s)
+  local status = s.member.emailVerified and "Confirmed" or "Not confirmed yet"
+  return { kind = "cardbox", label = "Email", value = s.member.email, status = status, ok = s.member.emailVerified == true }
+end
+
+local function password_card()
+  return { kind = "cardbox", label = "Password", value = "\226\128\162\226\128\162\226\128\162\226\128\162\226\128\162\226\128\162\226\128\162\226\128\162" }
+end
+
+local function legal()
+  return { kind = "note_runs", size = 13, runs = {
+    { text = "By making an account you agree to our ", font = "body" },
+    { text = "Terms", font = "body", action = "terms" },
+    { text = " and ", font = "body" },
+    { text = "Privacy Policy", font = "body", action = "privacy" },
+    { text = ".", font = "body" },
+  }, legal = true }
+end
+
+-- The signed-out screens -------------------------------------------------------------------------------
+
+local function home_items(s)
+  return {
+    title("Sign in to get your own room", 30, true),
+    note("Your room is a cozy corner of the museum for the things you collect. Sign in or make an account to open it.", 16),
+    button("Open account", "open_account", "pink"),
+    link("Back to the museum", "close"),
   }
 end
 
-local function note(text) return { kind = "note", text = text } end
-local function btn(label, action, style, disabled) return { label = label, action = action, style = style or "pink", disabled = disabled } end
-local function walk(s) return { kind = "walk", text = "Walk alone", alone = s.walk_alone, action = "walk_alone" } end
-
-local function legal()
-  return { kind = "note", legal = true,
-    text = "By making an account you agree to our Privacy and Terms.",
-    runs = {
-      { text = "By making an account you agree to our ", font = "body" },
-      { text = "Privacy", font = "body", action = "privacy" },
-      { text = " and ", font = "body" },
-      { text = "Terms", font = "body", action = "terms" },
-      { text = ".", font = "body" },
-    } }
+local function welcome_items(s)
+  local body = (s.nudge and "You've made something lovely. " or "")
+    .. "Make an account so your room, stamps and photos are waiting for you next time, on any device."
+  return {
+    title("Keep your museum", 30, true),
+    note(body, 16),
+    { kind = "stack", gap = 12, items = {
+      button("Make an account", "begin_create", "pink"),
+      button("I already have one", "sign_in", "quiet"),
+    } },
+    link("Not now, keep exploring", "close"),
+  }
 end
 
-local function name_note(s, guest)
-  local name = guest and s.seed and M.name_from_seed(s.seed) or s.name
-  if not name then return nil end
-  -- AccountSheet draws the name in <strong>, so it is split out and drawn bold.
-  return { kind = "note_name", prefix = "In the museum you're ", name = name,
-    suffix = guest and ". With an account you can choose your own name." or "." }
-end
-
-local function push(list, item) if item then list[#list + 1] = item end end
-
--- The card's rows for sheet.layout, top to bottom. Buttons carry the action they send to M.act.
-function M.items(s)
-  local F, items = s.fields, {}
-  if s.loading then
-    push(items, { kind = "title", text = "Your account" })
-    return items
-  end
-  if s.pending then
-    -- AccountSheet's DIRTY_WARNING card before a sign-out or delete with writes still out.
-    push(items, { kind = "title", text = "Not saved yet" })
-    push(items, note(M.WARNING))
-    push(items, { kind = "actions", buttons = { btn("Cancel", "cancel_pending", "quiet"), btn("Continue anyway", "continue_pending", "pink") } })
-    return items
-  end
-  if not s.member then
-    local create = s.mode == "create"
-    if s.view == "forgot" then
-      push(items, { kind = "title", text = "Reset your password" })
-      push(items, note("Enter the email you signed up with. If it has an account, we'll send a reset link."))
-      push(items, { kind = "input", field = F.email, name = "email" })
-      if s.notice then push(items, note(s.notice)) end
-      if s.error then push(items, { kind = "error", text = s.error }) end
-      push(items, { kind = "actions", buttons = { btn("Cancel", "sign_in", "quiet", s.busy), btn("Send reset link", "submit", "pink", s.busy) } })
-      push(items, { kind = "switch", text = "Back to sign in", action = "sign_in", in_form = true })
-      return items
-    end
-    if s.view == "too_young" then
-      push(items, { kind = "title", text = "You can keep exploring as a guest" })
-      push(items, note("You don't need an account to wander the halls, look at the art or sit by the pond. Your character and name stay on this device."))
-      push(items, { kind = "actions", buttons = { btn("Back to the museum", "close", "pink") } })
-      return items
-    end
-    if s.home and not create then
-      -- HomeSignIn.tsx "home": the room notice, then the sign-in form.
-      push(items, { kind = "title", text = "Sign in to get your own room" })
-      push(items, note("Your room is a cozy corner of the museum for the things you collect. Sign in or make an account to open it."))
-      push(items, { kind = "actions", buttons = { btn("Open account", "open_account", "pink") } })
-      push(items, { kind = "switch", text = "Back to the museum", action = "close" })
-      return items
-    end
-    push(items, { kind = "title", text = create and "Create account" or "Sign in" })
-    push(items, name_note(s, true))
-    -- AccountSheet: sign-in only, and not the browser hand-off an installed app shows.
-    if not create and not s.native then push(items, walk(s)) end
-    if s.native then
-      push(items, note(M.IN_BROWSER))
-    else
-      push(items, { kind = "input", field = F.email, name = "email" })
-      push(items, { kind = "input", field = F.password, name = "password" })
-      if create then
-        push(items, { kind = "row", gap = 10, ratio = { 0.62, 0.38 }, items = {
-          { kind = "input", field = F.month, name = "month" },
-          { kind = "input", field = F.year, name = "year" },
-        } })
-        push(items, { kind = "check", text = "Email me museum news", checked = s.news_opt_in, action = "toggle_news_opt_in" })
-        push(items, legal())
-      end
-    end
-    if s.error then push(items, { kind = "error", text = s.error }) end
-    push(items, { kind = "actions", buttons = { btn("Close", "close", "quiet"), btn(create and "Create account" or "Sign in", "submit", "pink", s.busy) } })
-    if not create and not s.native then push(items, { kind = "switch", text = "Forgot password?", action = "view_forgot", in_form = true }) end
-    -- The card is the web's <form> here, so the switch keeps form > .account-switch's 4 px below.
-    push(items, { kind = "switch", text = create and "Have an account? Sign in" or "New here? Create account", action = "switch_mode", in_form = true })
-    return items
-  end
-  push(items, { kind = "title", text = "Your account" })
-  if s.member.email ~= "" then push(items, { kind = "email", text = s.member.email }) end
-  -- Purse.tsx: a member's stamp balance, when the wallet knows it.
-  if type(s.balance) == "number" then push(items, { kind = "purse", balance = s.balance }) end
-  push(items, name_note(s, false))
-  if s.view == "menu" then push(items, walk(s)) end
-  if s.notice then push(items, note(s.notice)) end
-  if s.error then push(items, { kind = "error", text = s.error }) end
-  local busy = s.busy
-  if s.view == "menu" then
-    if s.member.emailVerified ~= true then
-      push(items, { kind = "verify", text = "Confirm your email", link = "Send again", action = "resend", disabled = busy })
-    end
-    push(items, { kind = "toggle", text = "Museum news emails", on = s.member.news, action = "toggle_news", disabled = busy })
-    push(items, { kind = "stack", items = {
-      { kind = "button", button = btn("Change name", "view_name", "quiet", busy or s.name == nil) },
-      { kind = "button", button = btn("Change password", "view_password", "quiet", busy) },
-      { kind = "button", button = btn("Change email", "view_email", "quiet", busy) },
-      -- Owner decision 2026-11-29: the Defold player adds an export the web does not have.
-      { kind = "button", button = btn("Export my data", "export", "quiet", busy) },
-      { kind = "button", button = btn("Sign out", "sign_out", "quiet", busy) },
-      { kind = "button", button = btn("Delete account", "view_delete", "danger", busy) },
-      { kind = "switch", text = "Close", action = "close" },
-    } })
-  elseif s.view == "name" then
-    push(items, { kind = "form", items = {
-      { kind = "input", field = F.name, name = "name" },
-      note("The name other visitors will see."),
-      { kind = "switch", text = "Pick a name for me", action = "reroll", disabled = busy },
-      { kind = "actions", buttons = { btn("Cancel", "menu", "quiet", busy), btn("Save", "submit", "pink", busy) } },
-    } })
-  elseif s.view == "password" then
-    push(items, { kind = "form", items = {
-      { kind = "input", field = F.current, name = "current" },
-      { kind = "input", field = F.next, name = "next" },
-      { kind = "actions", buttons = { btn("Cancel", "menu", "quiet", busy), btn("Save", "submit", "pink", busy) } },
-    } })
-  elseif s.view == "email" then
-    push(items, { kind = "form", items = {
-      { kind = "input", field = F.new_email, name = "new_email" },
-      { kind = "input", field = F.email_password, name = "email_password" },
-      note("Your current email stays until you confirm the new one."),
-      { kind = "actions", buttons = { btn("Cancel", "menu", "quiet", busy), btn("Change email", "submit", "pink", busy) } },
-    } })
-  else
-    push(items, { kind = "form", items = {
-      note("This permanently deletes your account and everything saved to it. We'll send a confirmation email to your address."),
-      { kind = "input", field = F.delete, name = "delete" },
-      { kind = "actions", buttons = { btn("Cancel", "menu", "quiet", busy), btn("Delete account", "submit", "danger", busy) } },
-    } })
-  end
+local function birthday_items(s)
+  local items = {
+    progress("Step 1 of 2", 1, true),
+    title("When's your birthday?", 26, true),
+    note("Just the month and year.", 16),
+    { kind = "columns", gap = 10, ratio = { 0.5, 0.5 }, items = {
+      field_item(s.fields.month, "month", "Month", { picker = true }),
+      field_item(s.fields.year, "year", "Year", { picker = true }),
+    } },
+  }
+  if s.errors.pickers then items[#items + 1] = error(s.errors.pickers) end
+  items[#items + 1] = button("Next", "birthday_next", "pink", s.busy)
   return items
+end
+
+local function too_young_items()
+  return {
+    title("Explore as a guest", 30, true),
+    note("Accounts are for visitors 13 and up, so we can't make one for you today.", 16),
+    note("You can still wander the halls, look at the art and sit by the pond. Your character stays on this device.", 15, "center"),
+    button("Back to the museum", "close", "pink"),
+  }
+end
+
+local function details_items(s)
+  local items = { progress("Step 2 of 2", 2, true), title("Your email & password", 26, true) }
+  if s.native then
+    items[#items + 1] = note(M.IN_BROWSER, 16)
+    items[#items + 1] = button("Continue in browser", "submit", "pink")
+    return items
+  end
+  local taken = s.errors.email and s.errors.email_link == "signin"
+  items[#items + 1] = field_item(s.fields.email, "email", "Email", {
+    error = s.errors.email, error_link = taken and "Sign in instead?" or nil,
+  })
+  items[#items + 1] = field_item(s.fields.password, "password", "Password", { eye = true, error = s.errors.password })
+  items[#items + 1] = { kind = "check", text = "Email me museum news now and then", checked = s.news_opt_in, action = "toggle_news_opt_in" }
+  items[#items + 1] = button("Make my account", "submit", "pink", s.busy)
+  items[#items + 1] = legal()
+  return items
+end
+
+local function check_mail_items(s)
+  local items = {
+    title("Check your mail", 30, true),
+    note("Percy is flying a letter to", 16),
+    { kind = "email_pill", text = email_text(s) },
+    note("Tap the link inside to confirm it's you. You can keep playing while you wait.", 15),
+    button("Keep playing", "close", "pink"),
+    { kind = "linkrow", links = {
+      link("Send it again", "resend", { disabled = s.busy or not M.resend_ready(s) }),
+      link("Wrong address?", "view_email"),
+    } },
+  }
+  if s.notice then items[#items + 1] = note(s.notice, 13) end
+  if s.error then items[#items + 1] = error(s.error) end
+  items[#items + 1] = small(M.SPAM)
+  return items
+end
+
+local function signin_items(s)
+  local items = { title("Welcome back", 30, true) }
+  if s.native then
+    items[#items + 1] = note(M.IN_BROWSER, 16)
+    items[#items + 1] = button("Continue in browser", "submit", "pink", s.busy)
+  else
+    items[#items + 1] = field_item(s.fields.email, "email", "Email")
+    items[#items + 1] = field_item(s.fields.password, "password", "Password", { eye = true, error = s.errors.password })
+    items[#items + 1] = link("Forgot password?", "view_forgot", { align = "right" })
+    items[#items + 1] = button("Sign in", "submit", "pink", s.busy)
+  end
+  items[#items + 1] = note_runs({
+    { text = "New here? ", font = "body" },
+    { text = "Make an account", font = "body", action = "switch_mode" },
+  }, 15)
+  return items
+end
+
+local function forgot_items(s)
+  return {
+    title("Forgot your password?", 26, true),
+    note("Type your email and Percy will bring you a link to make a new one.", 16),
+    field_item(s.fields.email, "email", "Email"),
+    button("Send me a link", "submit", "pink", s.busy),
+  }
+end
+
+local function forgot_sent_items(s)
+  return {
+    title("Check your mail", 30, true),
+    note_runs({
+      { text = "If ", font = "body" },
+      { text = email_text(s), font = "body" },
+      { text = " has an account, a link is on its way. It works for one hour.", font = "body" },
+    }, 16),
+    button("Back to sign in", "sign_in", "quiet"),
+    small(M.SPAM),
+  }
+end
+
+-- The member's screens ---------------------------------------------------------------------------------
+
+local function menu_items(s)
+  local items = {
+    title("Your account", 28, true),
+    pass(s),
+  }
+  if s.member.emailVerified ~= true then items[#items + 1] = nudge(s) end
+  items[#items + 1] = { kind = "stack", gap = 10, items = {
+    row("Email & password", s.member.email, "open_details"),
+    row("Emails from us", "Museum news is " .. (s.member.news and "on" or "off"), "open_emails"),
+    row("Your data", "Download or delete", "open_data"),
+  } }
+  if s.notice then items[#items + 1] = note(s.notice, 14) end
+  if s.error then items[#items + 1] = error(s.error) end
+  items[#items + 1] = button("Sign out", "sign_out", "quiet", s.busy)
+  return items
+end
+
+local function account_details_items(s)
+  local items = { title("Email & password", 26, true), email_card(s) }
+  if s.form ~= "email" then
+    items[#items + 1] = button("Change email", "change_email", "quiet", s.busy)
+  else
+    items[#items + 1] = field_item(s.fields.new_email, "new_email", "New email", { error = s.errors.new_email })
+    items[#items + 1] = field_item(s.fields.email_password, "email_password", "Current password", { error = s.errors.email_password })
+    items[#items + 1] = { kind = "stack", gap = 10, items = {
+      button("Send confirmation", "submit", "pink", s.busy),
+      button("Cancel", "cancel_form", "quiet", s.busy),
+    } }
+  end
+  items[#items + 1] = password_card()
+  if s.form ~= "password" then
+    items[#items + 1] = button("Change password", "change_password", "quiet", s.busy)
+  else
+    items[#items + 1] = field_item(s.fields.current, "current", "Current password", { error = s.errors.current })
+    items[#items + 1] = field_item(s.fields.next, "next", "New password", { eye = true, error = s.errors.next })
+    items[#items + 1] = { kind = "stack", gap = 10, items = {
+      button("Save password", "submit", "pink", s.busy),
+      button("Cancel", "cancel_form", "quiet", s.busy),
+    } }
+  end
+  if s.notice then items[#items + 1] = note(s.notice, 14) end
+  if s.error then items[#items + 1] = error(s.error) end
+  return items
+end
+
+local function emails_items(s)
+  local items = {
+    title("Emails from us", 26, true),
+    toggle_row("Museum news", "New artists and seasonal events, a few times a year.", s.member.news, "toggle_news", s.busy),
+  }
+  if s.errors.news then items[#items + 1] = error(s.errors.news, "left") end
+  items[#items + 1] = small("Important letters, like password resets, always come. They aren't news, so they don't need a switch.", "left")
+  return items
+end
+
+local function data_items(s)
+  local items = {
+    title("Your data", 26, true),
+    { kind = "stack", gap = 10, items = {
+      row("Download my data", "A copy of everything we keep, as a file", "export"),
+      row("Privacy policy", "What we keep and why", "privacy"),
+    } },
+    { kind = "divider" },
+    button("Delete my account", "view_delete", "quiet_danger", s.busy),
+  }
+  if s.notice then items[#items + 1] = note(s.notice, 14) end
+  if s.error then items[#items + 1] = error(s.error) end
+  return items
+end
+
+local function delete_items(s)
+  local items = {
+    title("Delete your account?", 26, true),
+    note("This takes away, for good:", 15, "left"),
+    { kind = "bullets", items = { "your room and decorations", "your stamps, fish and photos", "your name and email" } },
+    note("It can't be undone. We'll send a goodbye note to " .. email_text(s) .. ".", 14, "left"),
+    field_item(s.fields.delete, "delete", "Type your password to confirm", { eye = true, error = s.errors.delete }),
+    { kind = "actions", gap = 10, buttons = {
+      button("Keep it", "back_data", "quiet", s.busy),
+      button("Delete", "submit", "danger", s.busy),
+    } },
+  }
+  return items
+end
+
+local function deleted_items()
+  return {
+    title("Your account is deleted", 26, true),
+    note("Thanks for visiting. You can keep exploring as a guest any time.", 16),
+    button("Back to the museum", "close", "pink"),
+  }
+end
+
+local function name_items(s)
+  return {
+    title("Your name", 28, true),
+    field_item(s.fields.name, "name", "Your name", { error = s.errors.name }),
+    small("The name other visitors will see."),
+    link("Pick a name for me", "reroll", { disabled = s.busy }),
+    { kind = "actions", gap = 10, buttons = {
+      button("Cancel", "menu", "quiet", s.busy),
+      button("Save", "submit", "pink", s.busy),
+    } },
+  }
+end
+
+-- The card's blocks for sheet.layout_account, top to bottom. Buttons carry the action they send to M.act.
+function M.items(s)
+  if s.loading then return { title("Your account", 28, true) } end
+  if s.pending then
+    return {
+      title("Not saved yet", 28, true),
+      note(M.WARNING, 16),
+      { kind = "stack", gap = 10, items = {
+        button("Continue anyway", "continue_pending", "pink"), button("Cancel", "cancel_pending", "quiet"),
+      } },
+    }
+  end
+  if s.view == "deleted" then return deleted_items() end
+  -- The signed-in "Check your mail" after sign-up is still Percy's card, not the account menu.
+  if s.view == "check_mail" then return check_mail_items(s) end
+  if not s.member then
+    if s.view == "home" then return home_items(s) end
+    if s.view == "birthday" then return birthday_items(s) end
+    if s.view == "too_young" then return too_young_items() end
+    if s.view == "details" then return details_items(s) end
+    if s.view == "check_mail" then return check_mail_items(s) end
+    if s.view == "forgot" then return forgot_items(s) end
+    if s.view == "forgot_sent" then return forgot_sent_items(s) end
+    if s.view == "signin" then return signin_items(s) end
+    return welcome_items(s)
+  end
+  if s.view == "name" then return name_items(s) end
+  if s.view == "account_details" then return account_details_items(s) end
+  if s.view == "emails" then return emails_items(s) end
+  if s.view == "data" then return data_items(s) end
+  if s.view == "delete" then return delete_items(s) end
+  return menu_items(s)
+end
+
+-- The peek over the card and the round buttons in its top corners. back/close are M.act actions.
+function M.chrome(s)
+  if s.loading or s.pending then return { close = true } end
+  if s.view == "deleted" then return { peek = "bunny" } end
+  if s.view == "check_mail" then return { peek = "percy" } end
+  if s.member then
+    if s.view == "delete" then return { back = "back_data" } end
+    if s.view == "account_details" or s.view == "emails" or s.view == "data" or s.view == "name" then
+      return { back = "menu", close = true }
+    end
+    return { close = true }
+  end
+  if s.view == "welcome" then return { peek = "bunny", close = true } end
+  if s.view == "birthday" then return { peek = "cat", back = "back_welcome" } end
+  if s.view == "too_young" then return { peek = "bunny" } end
+  if s.view == "details" then return { peek = "cat", back = "back_birthday" } end
+  if s.view == "check_mail" then return { peek = "percy" } end
+  if s.view == "signin" then return { peek = "cat", close = true } end
+  if s.view == "forgot" then return { peek = "percy", back = "back_to_signin" } end
+  if s.view == "forgot_sent" then return { peek = "percy" } end
+  if s.view == "home" then return { peek = "cat", close = true } end
+  return { close = true }
 end
 
 -- The fields of the card showing, in tab order.
@@ -240,7 +465,7 @@ function M.fields(s)
   local out = {}
   local function walk(list)
     for _, it in ipairs(list) do
-      if it.kind == "input" then out[#out + 1] = it.field end
+      if it.kind == "field" then out[#out + 1] = it.field end
       if it.items then walk(it.items) end
     end
   end
@@ -256,10 +481,13 @@ local function json_string(s)
 end
 M.json_string = json_string
 
-local function clear_message(s) s.error = nil end
+local function clear_message(s) s.error, s.notice, s.errors = nil, nil, {} end
+local function clear_errors(s) s.error, s.errors = nil, {} end
 
 -- The warning only covers saved things still in flight or queued (main/sheets asks Net.pending_writes()).
 function M.set_pending(s, n) s.pending_writes = n or 0 end
+
+function M.resend_ready(s) return os.time() >= (s.resend_until or 0) end
 
 -- Whether a birth month and year make the player under 13 today, or nil when they are not a date.
 -- Only the month is known, so a 13th birthday later this month still counts as under 13.
@@ -273,6 +501,15 @@ function M.age_blocked(month, year, today)
   return false
 end
 
+-- "2026-12-08" -> "December 2026"; nil when the server left it out or it is not a date.
+function M.member_since(iso)
+  if type(iso) ~= "string" then return nil end
+  local y, m = iso:match("^(%d%d%d%d)%-(%d%d)")
+  m = tonumber(m)
+  if not y or not m or m < 1 or m > 12 then return nil end
+  return M.MONTHS[m] .. " " .. y
+end
+
 local function sign_out_request(s)
   if s.native then return { sign_out = true } end
   return { kind = "sign_out", request = { method = "POST", path = "api/me/sign-out", body = "{}" } }
@@ -280,6 +517,11 @@ end
 
 local function delete_request(s)
   return { kind = "delete", request = { method = "POST", path = "api/me/delete", body = ('{"password":%s}'):format(json_string(s.fields.delete.text)) } }
+end
+
+local function set_view(s, view)
+  s.view = view
+  clear_message(s)
 end
 
 -- A button's action. Returns what the sheet must do: nil (redrawn), { close = true }, { link = "/privacy" },
@@ -291,43 +533,66 @@ function M.act(s, action, random_seed)
   if action == "privacy" then return { link = "/privacy" } end
   if action == "terms" then return { link = "/terms" } end
   if s.busy then return nil end
-  if action == "switch_mode" then
-    s.mode = s.mode == "create" and "sign-in" or "create"; clear_message(s); s.notice = nil
-    F.month.text, F.year.text, s.news_opt_in = "", "", false
+
+  if action == "begin_create" then
+    s.mode = "create"; F.password.placeholder = "8 or more characters"; set_view(s, "birthday")
+  elseif action == "sign_in" or action == "back_to_signin" then
+    s.mode = "sign-in"; F.password.placeholder = "Your password"; set_view(s, "signin")
+  elseif action == "switch_mode" then
+    s.nudge = false; set_view(s, "welcome")
+  elseif action == "back_welcome" then
+    set_view(s, "welcome")
+  elseif action == "back_birthday" then
+    set_view(s, "birthday")
   elseif action == "open_account" then
-    s.home = false
-    s.mode = "sign-in"
-    clear_message(s)
-  elseif action == "walk_alone" then
-    s.walk_alone = not s.walk_alone
-    return { alone = s.walk_alone }
-  elseif action == "menu" then
-    s.view = "menu"; clear_message(s)
-  elseif action == "sign_in" then
-    s.view, s.mode = "menu", "sign-in"; clear_message(s); s.notice = nil
+    s.home, s.mode = false, "sign-in"; F.password.placeholder = "Your password"; set_view(s, "signin")
   elseif action == "view_forgot" then
-    s.view = "forgot"; clear_message(s); s.notice = nil
-  elseif action == "view_name" then
-    s.view = "name"; F.name.text = s.name or ""; clear_message(s); s.notice = nil
-  elseif action == "view_password" then
-    s.view = "password"; clear_message(s); s.notice = nil
-  elseif action == "view_email" then
-    s.view = "email"; F.email_password.text = ""; clear_message(s); s.notice = nil
+    set_view(s, "forgot")
+  elseif action == "birthday_next" or (action == "submit" and not s.member and s.view == "birthday") then
+    local blocked = M.age_blocked(Sheet.trim(F.month.text), Sheet.trim(F.year.text))
+    if blocked == nil then s.errors.pickers = M.AGE_CHOOSE; return nil end
+    -- The birth date is only used for this check: it is not kept and not sent.
+    if blocked then
+      s.view, F.month.text, F.year.text = "too_young", "", ""
+      s.errors = {}
+      return nil
+    end
+    F.password.placeholder = "8 or more characters"
+    set_view(s, "details")
+  elseif action == "menu" or action == "back_menu" then
+    set_view(s, "menu")
+  elseif action == "open_details" then
+    s.form = nil; set_view(s, "account_details")
+  elseif action == "open_emails" then
+    s.form = nil; set_view(s, "emails")
+  elseif action == "open_data" then
+    s.form = nil; set_view(s, "data")
+  elseif action == "back_data" then
+    set_view(s, "data")
+  elseif action == "change_email" or action == "view_email" then
+    s.form = "email"; F.email_password.text = ""; set_view(s, "account_details")
+  elseif action == "change_password" or action == "view_password" then
+    s.form = "password"; F.current.text, F.next.text = "", ""; set_view(s, "account_details")
+  elseif action == "cancel_form" then
+    s.form = nil; clear_message(s)
   elseif action == "view_delete" then
-    s.view = "delete"; clear_message(s); s.notice = nil
+    s.form = nil; F.delete.text = ""; set_view(s, "delete")
+  elseif action == "view_name" then
+    s.form = nil; F.name.text = s.name or ""; set_view(s, "name")
   elseif action == "toggle_news_opt_in" then
     s.news_opt_in = not s.news_opt_in
   elseif action == "resend" then
+    if not M.resend_ready(s) then return nil end
     clear_message(s)
-    s.busy, s.notice = true, nil
+    s.busy = true
     return { kind = "resend", request = { method = "POST", path = "api/me/verify/resend" } }
   elseif action == "toggle_news" then
-    clear_message(s)
-    s.busy, s.notice = true, nil
+    clear_errors(s)
+    s.busy = true
     local on = not s.member.news
     return { kind = "news", request = { method = "PUT", path = "api/me/news", body = ('{"on":%s}'):format(on and "true" or "false") } }
   elseif action == "sign_out" then
-    clear_message(s)
+    clear_errors(s)
     if (s.pending_writes or 0) > 0 then s.pending = { kind = "sign_out" }; return nil end
     if not s.native then s.busy = true end
     return sign_out_request(s)
@@ -341,51 +606,48 @@ function M.act(s, action, random_seed)
     if p.kind == "sign_out" then return sign_out_request(s) end
     return delete_request(s)
   elseif action == "export" then
-    clear_message(s)
+    clear_errors(s)
     s.busy = true
-    s.notice = nil
     return { kind = "export", request = { method = "GET", path = "api/me/export" } }
   elseif action == "reroll" then
-    s.busy = true; clear_message(s)
+    s.busy = true; clear_errors(s)
     return { kind = "name", request = { method = "PUT", path = "api/me/name", body = ('{"seed":%d}'):format(random_seed) } }
   elseif action == "submit" then
-    clear_message(s)
+    clear_errors(s)
     if not s.member then
-      if s.native then return { browser = s.mode } end
+      if s.native then return { browser = s.view == "details" and "create" or "sign-in" } end
       if s.view == "forgot" then
         s.busy = true
         return { kind = "forgot", request = { method = "POST", path = "api/me/password/forgot",
           body = ('{"email":%s}'):format(json_string(Sheet.trim(F.email.text))) } }
       end
-      if s.mode == "create" then
-        local blocked = M.age_blocked(Sheet.trim(F.month.text), Sheet.trim(F.year.text))
-        if blocked == nil then s.error = M.AGE_CHOOSE; return nil end
-        -- The birth date is only used for this check: it is not kept and not sent.
-        if blocked then
-          s.view, s.error, s.notice = "too_young", nil, nil
-          F.month.text, F.year.text = "", ""
-          return nil
-        end
+      if s.view == "details" then
         s.busy = true
         local body = ('{"email":%s,"password":%s,"adult":true,"news":%s}'):format(
-          json_string(F.email.text), json_string(F.password.text), s.news_opt_in and "true" or "false")
+          json_string(Sheet.trim(F.email.text)), json_string(F.password.text), s.news_opt_in and "true" or "false")
         return { kind = "sign_up", request = { method = "POST", path = "api/me/sign-up", body = body } }
       end
-      s.busy = true
-      local body = ('{"email":%s,"password":%s}'):format(json_string(F.email.text), json_string(F.password.text))
-      return { kind = "sign_in", request = { method = "POST", path = "api/me/sign-in", body = body } }
+      if s.view == "signin" then
+        s.busy = true
+        local body = ('{"email":%s,"password":%s}'):format(json_string(Sheet.trim(F.email.text)), json_string(F.password.text))
+        return { kind = "sign_in", request = { method = "POST", path = "api/me/sign-in", body = body } }
+      end
+      return nil
     end
-    s.busy = true
     if s.view == "name" then
+      s.busy = true
       return { kind = "name", request = { method = "PUT", path = "api/me/name", body = ('{"name":%s}'):format(json_string(F.name.text)) } }
-    elseif s.view == "password" then
+    elseif s.view == "account_details" and s.form == "password" then
+      s.busy = true
       return { kind = "password", request = { method = "POST", path = "api/me/password",
         body = ('{"current":%s,"next":%s}'):format(json_string(F.current.text), json_string(F.next.text)) } }
-    elseif s.view == "email" then
+    elseif s.view == "account_details" and s.form == "email" then
+      s.busy = true
       return { kind = "email", request = { method = "POST", path = "api/me/email",
         body = ('{"email":%s,"password":%s}'):format(json_string(Sheet.trim(F.new_email.text)), json_string(F.email_password.text)) } }
     elseif s.view == "delete" then
       if (s.pending_writes or 0) > 0 then s.pending = { kind = "delete" }; s.busy = false; return nil end
+      s.busy = true
       return delete_request(s)
     end
     s.busy = false
@@ -393,7 +655,7 @@ function M.act(s, action, random_seed)
   return nil
 end
 
--- The member as GET /api/me answers it ({ member: { id, email, emailVerified, news } | null }); body already decoded.
+-- The member as GET /api/me answers it ({ member: { id, email, emailVerified, news, memberSince } | null }).
 function M.set_member(s, me)
   s.loading = false
   local m = type(me) == "table" and type(me.member) == "table" and me.member or nil
@@ -403,11 +665,18 @@ function M.set_member(s, me)
     email = type(m.email) == "string" and m.email or "",
     emailVerified = m.emailVerified == true,
     news = m.news == true,
+    memberSince = type(m.memberSince) == "string" and m.memberSince or nil,
   } or nil
   if was and not s.member then
-    -- Signed out (here or elsewhere): back to the sign-in card, as the web's sheet does.
-    s.mode, s.view, s.error, s.notice, s.name, s.busy = "sign-in", "menu", nil, nil, nil, false
+    -- Signed out (here or elsewhere), or deleted: the guest sign-in, or the goodbye card.
+    s.mode, s.form, s.error, s.notice, s.errors, s.name, s.busy, s.just_signed_up = "sign-in", nil, nil, nil, {}, nil, false, nil
+    s.view = s.deleted and "deleted" or "signin"
+  elseif not was and s.member then
+    s.busy, s.error, s.errors, s.form = false, nil, {}, nil
+    if s.just_signed_up then s.view, s.just_signed_up = "check_mail", nil
+    else s.mode, s.view = "sign-in", "menu" end
   end
+  if s.member and s.member.emailVerified and s.view == "check_mail" then s.view = "menu" end
 end
 
 -- The body for reading the member's name (PUT /api/me/name { device }).
@@ -429,46 +698,70 @@ function M.answer(s, kind, status, body)
   if status == 0 or status >= 500 then s.error = M.FAILED; return "error" end
   if kind == "sign_in" then
     if status == 200 then F.password.text = ""; return "member_changed" end
-    s.error = M.SIGN_IN_FAILED; return "error"
+    s.errors.password = M.SIGN_IN_FAILED
+    return "error"
   elseif kind == "sign_up" then
-    if status == 200 then F.password.text, F.month.text, F.year.text = "", "", ""; return "member_changed" end
-    s.error = err == "email_taken" and M.EMAIL_TAKEN or err == "weak_password" and M.WEAK_PASSWORD
-      or err == "age" and M.AGE or M.SIGN_UP_INVALID
+    if status == 200 then
+      F.password.text, F.month.text, F.year.text = "", "", ""
+      s.just_signed_up = true
+      return "member_changed"
+    end
+    if err == "email_taken" then s.errors.email, s.errors.email_link = M.EMAIL_TAKEN_BASE, "Sign in instead?"
+    elseif err == "weak_password" then s.errors.password = M.WEAK_PASSWORD
+    elseif err == "age" then s.error = M.AGE
+    else s.errors.email = M.SIGN_UP_INVALID end
     return "error"
   elseif kind == "forgot" then
     s.notice = M.FORGOT_SENT
+    s.view = "forgot_sent"
     return "confirm"
   elseif kind == "resend" then
-    if status == 204 or status == 200 then s.notice = M.RESEND_SENT; return "confirm" end
+    if status == 204 or status == 200 then
+      s.notice, s.resend_until = M.RESEND_SENT, os.time() + 30
+      return "confirm"
+    end
     if status == 429 then s.error = M.RESEND_LIMITED; return "error" end
     if status == 409 then return "refresh" end
     s.error = M.FAILED; return "error"
   elseif kind == "news" then
     if status == 200 and type(body) == "table" then s.member.news = body.news == true; return "confirm" end
-    s.error = status == 409 and M.NEWS_UNVERIFIED or M.FAILED; return "error"
+    s.errors.news = status == 409 and M.NEWS_UNVERIFIED or M.FAILED
+    return "error"
   elseif kind == "email" then
     if status == 202 or status == 200 then
-      s.view, s.notice = "menu", M.EMAIL_CHANGED
+      s.form, s.notice = nil, M.EMAIL_CHANGED
       F.email_password.text, F.new_email.text = "", ""
       return "confirm"
     end
-    s.error = err == "email_taken" and M.EMAIL_TAKEN or err == "bad_credentials" and M.EMAIL_PASSWORD_FAILED
-      or err == "invalid" and M.EMAIL_INVALID or M.FAILED
+    if err == "email_taken" then s.errors.new_email = M.EMAIL_TAKEN
+    elseif err == "bad_credentials" then s.errors.email_password = M.EMAIL_PASSWORD_FAILED
+    elseif err == "invalid" then s.errors.new_email = M.EMAIL_INVALID
+    elseif status == 429 then s.errors.new_email = M.RESEND_LIMITED
+    else s.error = M.FAILED end
     return "error"
   elseif kind == "name" then
     if status == 200 and type(body) == "table" and type(body.name) == "string" then
-      s.name = body.name; s.view = "menu"; s.notice = "Name saved."; return "confirm"
+      s.name, s.view, s.notice = body.name, "menu", "Name saved."
+      return "confirm"
     end
-    s.error = M.NAME_ERRORS[err] or M.FAILED; return "error"
+    s.errors.name = M.NAME_ERRORS[err] or M.FAILED
+    return "error"
   elseif kind == "password" then
     if status == 204 or status == 200 then
-      s.view = "menu"; F.current.text = ""; F.next.text = ""; s.notice = "Password changed."; return "confirm"
+      s.form, s.notice = nil, "Password changed."
+      F.current.text, F.next.text = "", ""
+      return "confirm"
     end
-    s.error = err == "weak_password" and M.WEAK_PASSWORD or M.PASSWORD_FAILED; return "error"
+    if err == "weak_password" then s.errors.next = M.WEAK_PASSWORD else s.errors.current = M.PASSWORD_FAILED end
+    return "error"
   elseif kind == "delete" then
-    if status == 204 or status == 200 then F.delete.text = ""; return "member_changed" end
-    if status == 401 then return "member_changed" end
-    s.error = M.DELETE_FAILED; return "error"
+    if status == 204 or status == 200 then
+      F.delete.text = ""; s.deleted = true
+      return "member_changed"
+    end
+    if status == 401 then s.deleted = true; return "member_changed" end
+    s.errors.delete = M.DELETE_FAILED
+    return "error"
   elseif kind == "sign_out" then
     return "member_changed"
   elseif kind == "export" then

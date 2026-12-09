@@ -4,7 +4,8 @@ import sharp from 'sharp'
 import { FRAME_FORMAT, FRAME_PNG_TIERS, FRAME_VERSION, renderSinglePieceFrame } from './media/collage.ts'
 import { sealEpoch } from './domain/epoch.ts'
 import { ImageRejected, generateDerivatives } from './media/images.ts'
-import { enqueue, type Job } from './infra/jobs.ts'
+import { Deferred, enqueue, type Job } from './infra/jobs.ts'
+import { hit } from './infra/rate-limit.ts'
 import { deliverMail, getMailer, newWorkNotice, type Message } from './infra/mail.ts'
 import { SKETCH_VERSION, renderSketch } from './media/sketch.ts'
 import { frameAvifKey, framePngKey, pieceFrameKey, pieceSketchKey, getStorage, type Storage } from './media/storage.ts'
@@ -156,9 +157,16 @@ export async function handleNotifyFollowers(artistId: string): Promise<void> {
   }
 }
 
+const MAIL_PER_DAY = { limit: 10_000, windowSeconds: 24 * 60 * 60 }
+
 export async function handleSendMail(message: Message): Promise<void> {
   if (typeof message.to !== 'string' || typeof message.subject !== 'string' || typeof message.body !== 'string') {
     throw new Error('Invalid send_mail payload')
+  }
+  const today = await hit('mail-sent:day', MAIL_PER_DAY)
+  if (!today.allowed) {
+    console.error(`[worker] daily email cap of ${MAIL_PER_DAY.limit} reached; holding mail for ${today.retryAfterSeconds}s`)
+    throw new Deferred(today.retryAfterSeconds, 'daily email cap reached')
   }
   await deliverMail(message)
 }

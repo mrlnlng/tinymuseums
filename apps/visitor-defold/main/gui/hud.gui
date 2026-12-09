@@ -15,6 +15,10 @@ textures {
   name: "firstvisit"
   texture: "/main/gui/firstvisit.atlas"
 }
+textures {
+  name: "presence"
+  texture: "/main/presence/presence.atlas"
+}
 material: "/builtins/materials/gui.material"
 materials {
   name: "over"

@@ -99,6 +99,7 @@ export interface ServerMember {
   password: string
   emailVerified?: boolean
   news?: boolean
+  memberSince?: string
 }
 
 export interface ServerRow {
@@ -161,10 +162,17 @@ export class FakeServer {
         password,
         emailVerified: false,
         news: input?.news === true,
+        memberSince: new Date().toISOString(),
       }
       this.members.set(member.id, member)
       this.cookie = member.id
-      return this.json(200, { id: member.id, email: member.email, emailVerified: member.emailVerified, news: member.news })
+      return this.json(200, {
+        id: member.id,
+        email: member.email,
+        emailVerified: member.emailVerified,
+        news: member.news,
+        memberSince: member.memberSince,
+      })
     }
     if (path === '/api/me/sign-in' && method === 'POST') {
       const input = body as { email?: unknown; password?: unknown } | null
@@ -177,6 +185,7 @@ export class FakeServer {
         email: member.email,
         emailVerified: member.emailVerified ?? false,
         news: member.news ?? false,
+        memberSince: member.memberSince ?? '',
       })
     }
     if (path === '/api/me/password' && method === 'POST') {
@@ -268,13 +277,20 @@ export class FakeServer {
     return undefined
   }
 
-  private publicMember(id: string): { id: string; email: string; emailVerified: boolean; news: boolean } {
+  private publicMember(id: string): {
+    id: string
+    email: string
+    emailVerified: boolean
+    news: boolean
+    memberSince: string
+  } {
     const member = this.members.get(id)
     return {
       id,
       email: member?.email ?? '',
       emailVerified: member?.emailVerified ?? false,
       news: member?.news ?? false,
+      memberSince: member?.memberSince ?? '',
     }
   }
 

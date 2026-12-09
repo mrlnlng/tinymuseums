@@ -17,6 +17,7 @@ local Here = require "main.presence.here"
 local Cursor = require "lua.cursor"
 local Motion = require "lua.motion"
 local FirstVisit = require "lua.first_visit"
+local OutfitStore = require "main.outfit_store"
 
 local AUDIO, ACCOUNT, HUD = "bootstrap:/audio#audio", "bootstrap:/account#account", "bootstrap:/hud#hud"
 local ECONOMY = "bootstrap:/economy#economy"
@@ -28,6 +29,7 @@ local SCRIPT = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local BAD = vmath.vector4(192 / 255, 83 / 255, 58 / 255, 1)
 local PLACEHOLDER = vmath.vector4(117 / 255, 117 / 255, 117 / 255, 1)
 local SCRIM = vmath.vector4(70 / 255, 45 / 255, 25 / 255, 0.35)
+local ACCOUNT_SCRIM = vmath.vector4(46 / 255, 8 / 255, 22 / 255, 0.5)
 -- The help desk (helpdesk mock): the cream card and darker panel are the sheets' home-card tinted,
 -- the crimson pills are pill-pink tinted. No new art is drawn.
 local HELP_CREAM = vmath.vector4(246 / 255, 236 / 249, 219 / 237, 1)
@@ -39,6 +41,7 @@ local HELP_LABEL_PINK = vmath.vector4(231 / 255, 1, 1, 1)
 local HELP_LABEL_TEXT = vmath.vector4(184 / 255, 51 / 255, 84 / 255, 1)
 local HELP_BUTTON_TEXT = vmath.vector4(253 / 255, 242 / 255, 223 / 255, 1)
 local SAVE = sys.get_save_file("TinyMuseums", "presence") -- main/presence/presence.script keeps the name seed
+local NUDGE_KEY = "tm.account.nudge" -- the guest nudge is once per device, like the other device settings
 local H = {
   PRESS = hash("press"), TEXT = hash("text"), MARKED = hash("marked_text"), BACKSPACE = hash("backspace"),
   SUBMIT = hash("submit"), TAB = hash("tab"), BACK = hash("back"),
@@ -269,6 +272,525 @@ local function measure(self, items, w)
   end
 end
 
+
+-- The account redesign (docs/account-ui-redesign.md). These helpers keep the card's CSS sizes: titles
+-- in Inspiratiq, body in Sniglet, the pass and the peeks drawn from the sheets atlas.
+local CARD_RING = vmath.vector4(246 / 255, 225 / 255, 189 / 255, 1)
+local CREAM = vmath.vector4(255 / 255, 250 / 255, 240 / 255, 1)
+local SOFT = vmath.vector4(125 / 255, 85 / 255, 68 / 255, 1)
+local BUTTON_INK = vmath.vector4(92 / 255, 52 / 255, 36 / 255, 1)
+local DANGER_INK = vmath.vector4(255 / 255, 246 / 255, 234 / 255, 1)
+local DANGER_DARK = vmath.vector4(168 / 255, 67 / 255, 44 / 255, 1)
+local PINK_SHADOW = vmath.vector4(236 / 255, 136 / 255, 166 / 255, 1)
+local DANGER_SHADOW = vmath.vector4(143 / 255, 58 / 255, 39 / 255, 1)
+local ROW_RING = vmath.vector4(240 / 255, 220 / 255, 188 / 255, 1)
+local NUDGE_TINT = vmath.vector4(255 / 255, 230 / 255, 238 / 255, 1)
+local GREEN = vmath.vector4(47 / 255, 107 / 255, 69 / 255, 1)
+local PROGRESS_BG = vmath.vector4(236 / 255, 213 / 255, 181 / 255, 1)
+local PEEKS = { bunny = { anim = "peek-bunny", h = 112 }, cat = { anim = "peek-cat", h = 120 }, percy = { anim = "peek-percy", h = 128 } }
+
+local function wrap_text(self, font, text, px, w)
+  local lines, line = {}, ""
+  for word in tostring(text):gmatch("%S+") do
+    local try = line == "" and word or line .. " " .. word
+    if line ~= "" and text_width(self, font, try, px) > w then
+      lines[#lines + 1] = line
+      line = word
+    else
+      line = try
+    end
+  end
+  if line ~= "" then lines[#lines + 1] = line end
+  if #lines == 0 then lines[1] = "" end
+  return lines
+end
+
+-- Like Sheet.wrap_runs, but keeps each word's action so the inline links stay tappable.
+local function runs_wrap(self, runs, px, w)
+  local words, space = {}, ""
+  for _, run in ipairs(runs) do
+    local text = space .. run.text
+    for word in text:gmatch("%s*%S+") do words[#words + 1] = { text = word, font = run.font or "body", action = run.action } end
+    space = text:match("%s*$")
+  end
+  local lines, line = {}, nil
+  for _, word in ipairs(words) do
+    local text = line and word.text or word.text:gsub("^%s+", "")
+    local ww = text_width(self, word.font, text, px)
+    if line and #line.segs > 0 and line.w + ww > w and word.text:match("^%s") then
+      text = word.text:gsub("^%s+", ""); ww = text_width(self, word.font, text, px); line = nil
+    end
+    if not line then line = { w = 0, segs = {} }; lines[#lines + 1] = line end
+    local last = line.segs[#line.segs]
+    if last and last.font == word.font and last.action == word.action then
+      last.text = last.text .. text
+      line.w = last.x + text_width(self, word.font, last.text, px)
+    else
+      line.segs[#line.segs + 1] = { text = text, font = word.font, action = word.action, x = line.w }
+      line.w = line.w + ww
+    end
+  end
+  return lines
+end
+
+local function measure_account(self, items, w)
+  for _, it in ipairs(items) do
+    if it.kind == "title" then
+      it.px = self.short and 24 or it.size or 30
+      it.lines = wrap_text(self, "ui", it.text, it.px, w)
+      it.h = #it.lines * it.px * 1.1
+    elseif it.kind == "note" or it.kind == "error" then
+      it.px = it.size or 16
+      it.lines = wrap_text(self, "body", it.text, it.px, w)
+      it.h = #it.lines * it.px * 1.45
+    elseif it.kind == "note_runs" then
+      it.px = it.size or 16
+      it.wrapped = runs_wrap(self, it.runs, it.px, w)
+      it.h = #it.wrapped * it.px * 1.45
+    elseif it.kind == "progress" then
+      it.px = 13
+      it.h = 30
+    elseif it.kind == "field" then
+      it.label_h = 14 * 1.2
+      it.input_h = 50
+      it.error_h = 0
+      if it.error then
+        if it.error_link then
+          it.error_wrapped = runs_wrap(self, {
+            { text = it.error, font = "body" },
+            { text = " " .. it.error_link, font = "body", action = "sign_in" },
+          }, 14, w - 8)
+          it.error_h = #it.error_wrapped * 14 * 1.45
+        else
+          it.error_lines = wrap_text(self, "body", it.error, 14, w - 8)
+          it.error_h = #it.error_lines * 14 * 1.45
+        end
+      end
+      it.h = it.label_h + 6 + it.input_h + (it.error and (8 + it.error_h) or 0)
+    elseif it.kind == "row" or it.kind == "toggle_row" then
+      it.title_h = 17 * 1.2
+      local room = w - 32 - (it.kind == "toggle_row" and 66 or 30)
+      it.desc_lines = wrap_text(self, "body", it.desc, 13, room)
+      it.h = math.max(44, 28 + it.title_h + 2 + #it.desc_lines * 13 * 1.4)
+    elseif it.kind == "cardbox" then
+      it.label_h = 13 * 1.2
+      it.value_h = 17 * 1.2
+      it.status_h = it.status and 13 * 1.2 or 0
+      it.h = 28 + it.label_h + 4 + it.value_h + (it.status and (4 + it.status_h) or 0)
+    elseif it.kind == "pass" then
+      local name_w = math.max(80, w - 32 - 72 - 14 - 24)
+      it.name_lines = wrap_text(self, "ui", it.name, 21, name_w)
+      it.line_lines = it.line and wrap_text(self, "body", it.line, 13, name_w) or {}
+      it.confirmed_h = it.confirmed and 18 or 0
+      local text_h = #it.name_lines * 21 * 1.1 + (#it.line_lines > 0 and (4 + #it.line_lines * 13 * 1.4) or 0) + (it.confirmed and (4 + 17) or 0)
+      it.h = 32 + 16 + math.max(72, text_h) + 16
+    elseif it.kind == "nudge" then
+      it.title_h = 15 * 1.2
+      it.body_lines = wrap_text(self, "body", it.body, 13, math.max(90, w - 24 - 40 - 12 - 12 - text_width(self, "body", it.link, 14)))
+      local text_h = it.title_h + 2 + #it.body_lines * 13 * 1.4
+      it.h = math.max(64, 24 + text_h)
+    elseif it.kind == "bullets" then
+      it.lines, it.h = {}, 0
+      for i, text in ipairs(it.items) do
+        it.lines[i] = wrap_text(self, "body", "\226\128\162 " .. text, 15, w - 4)
+        it.h = it.h + #it.lines[i] * 15 * 1.7
+      end
+    elseif it.kind == "email_pill" then it.h = 40
+    elseif it.kind == "check" then it.h = 22
+    elseif it.kind == "link" or it.kind == "linkrow" then it.h = 22
+    elseif it.kind == "divider" then it.h = 2
+    elseif it.kind == "button" or it.kind == "actions" then it.h = self.short and 46 or 52
+    elseif it.kind == "stack" then
+      local gap = it.gap or 12
+      for i, child in ipairs(it.items) do measure_account(self, { child }, w); it.h = (it.h or 0) + child.h + (i > 1 and gap or 0) end
+      it.h = it.h or 0
+    elseif it.kind == "columns" then
+      local gap = it.gap or 10
+      local room = w - gap * (#it.items - 1)
+      it.h = 0
+      for i, child in ipairs(it.items) do
+        measure_account(self, { child }, it.ratio and room * it.ratio[i] or room / #it.items)
+        it.h = math.max(it.h, child.h)
+      end
+    end
+  end
+end
+
+
+local function draw_text_lines(self, lines, font, px, color, r, line_h, align, pad)
+  local y = r.y
+  for _, text in ipairs(lines) do
+    local w = text_width(self, font, text, px)
+    local x = align == "left" and (r.x + (pad or 0)) or (r.x + (r.w - w) / 2)
+    label(self, text, font, px, color, x, y, gui.PIVOT_NW)
+    y = y + line_h
+  end
+end
+
+local function draw_runs(self, wrapped, px, align, r, line_h, color, link_color)
+  for i, line in ipairs(wrapped) do
+    local x0, y = align == "left" and r.x or (r.x + (r.w - line.w) / 2), r.y + (i - 1) * line_h
+    for _, seg in ipairs(line.segs) do
+      local c = seg.action and link_color or color
+      label(self, seg.text, seg.font or "body", px, c, x0 + seg.x, y, gui.PIVOT_NW)
+      if seg.action then
+        local w = text_width(self, seg.font or "body", seg.text, px)
+        rect(self, { x = x0 + seg.x, y = y + line_h - 4, w = w, h = 1 }, "dot", link_color)
+        hit(self, { x = x0 + seg.x - 2, y = y, w = w + 4, h = line_h }, seg.action)
+      end
+    end
+  end
+end
+
+local function bar(self, cx, cy, w, h, deg, color)
+  local n = track(self, gui.new_box_node(vmath.vector3(cx, -cy, 0), vmath.vector3(w, h, 0)))
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_color(n, color)
+  gui.set_rotation(n, vmath.vector3(0, 0, deg))
+  return n
+end
+
+local function check_mark(self, cx, cy, color, scale)
+  scale = scale or 1
+  bar(self, cx - 3 * scale, cy + 1 * scale, 7 * scale, 2 * scale, 45, color)
+  bar(self, cx + 2 * scale, cy - 1 * scale, 11 * scale, 2 * scale, -45, color)
+end
+
+local function ellipse(self, cx, cy, w, h, color)
+  local n = track(self, gui.new_pie_node(vmath.vector3(cx, -cy, 0), vmath.vector3(w, h, 0)))
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_texture(n, "sheets")
+  gui.play_flipbook(n, "dot")
+  gui.set_color(n, color)
+  return n
+end
+
+local function circle(self, cx, cy, d, color) return ellipse(self, cx, cy, d, d, color) end
+
+local function draw_peek(self, card, name)
+  local P = PEEKS[name]
+  if not P then return end
+  local w = P.h * (name == "bunny" and 320 / 359 or name == "cat" and 419 / 460 or 139 / 188)
+  picture(self, { x = card.x + (card.w - w) / 2, y = card.y - P.h + 18, w = w, h = P.h }, "sheets", P.anim)
+end
+
+local function round_button(self, cx, cy, action, glyph, px)
+  circle(self, cx, cy, 44, ROW_RING)
+  circle(self, cx, cy, 40, CREAM)
+  label(self, glyph, "body", px or 22, INK, cx, cy, gui.PIVOT_CENTER)
+  hit(self, { x = cx - 22, y = cy - 22, w = 44, h = 44 }, action)
+  probe(("TM_SHEET round %s %.1f %.1f"):format(action, cx, cy))
+end
+
+local function draw_eye(self, it, box)
+  local cx, cy = box.x + box.w - 23, box.y + box.h / 2
+  ellipse(self, cx, cy, 22, 14, SOFT)
+  ellipse(self, cx, cy, 14, 8, CREAM)
+  ellipse(self, cx, cy, 5, 5, SOFT)
+  if it.field.secret then bar(self, cx - 9, cy - 7, 3, 20, 45, SOFT) end
+  hit(self, { x = cx - 22, y = cy - 22, w = 44, h = 44 }, "toggle_secret", { field = it.field })
+end
+
+local function draw_field_account(self, it)
+  local r, f = it.box, it.field
+  label(self, it.label, "body", 14, INK, r.x + 4, r.y + it.label_h / 2, gui.PIVOT_W)
+  local box = { x = r.x, y = r.y + it.label_h + 6, w = r.w, h = it.input_h }
+  it.input_box = box
+  self.fields_bottom = math.max(self.fields_bottom or 0, box.y + box.h)
+  self.field_probes[#self.field_probes + 1] = { name = it.name, box = box }
+  local input
+  if it.error then
+    sliced(self, box, "input", 14, BAD)
+    input = sliced(self, { x = box.x + 2, y = box.y + 2, w = box.w - 4, h = box.h - 4 }, "input", 12, CREAM)
+  else
+    input = sliced(self, box, self.focus == f and "input-focus" or "input", 14)
+  end
+  if self.focus == f then self.focus_box = box end
+  gui.set_clipping_mode(input, gui.CLIPPING_MODE_STENCIL)
+  it.inner = box.w - 28 - (it.eye and 40 or 0)
+  local text, placeholder = Sheet.shown(f)
+  if it.placeholder and f.text == "" then text = it.placeholder end
+  -- On the web build the page's own <input> draws the text, its caret and any selection.
+  if not html5 then
+    local color = placeholder and PLACEHOLDER or INK
+    local tw = placeholder and 0 or text_width(self, "body", text, Sheet.FONT.input)
+    local shift = math.min(0, it.inner - 2 - tw)
+    local node = label(self, text, "body", Sheet.FONT.input, color, 0, 0, gui.PIVOT_W)
+    gui.set_parent(node, input)
+    local ih = it.error and (box.h - 4) or box.h
+    gui.set_position(node, vmath.vector3((14 + shift) * 3, -ih / 2 * 3, 0))
+    gui.set_scale(node, vmath.vector3(Sheet.FONT.input / FONT_PX * 3, Sheet.FONT.input / FONT_PX * 3, 1))
+    if self.focus == f then
+      local before = TextInput.prefix(f.text, f.cursor)
+      local cx = box.x + 14 + shift + text_width(self, "body", before, Sheet.FONT.input)
+      rect(self, { x = cx, y = box.y + 12, w = 1.5, h = box.h - 24 }, "dot", INK)
+    end
+  end
+  if it.eye then draw_eye(self, it, box) end
+  if it.picker then label(self, "v", "body", 13, SOFT, box.x + box.w - 18, box.y + box.h / 2, gui.PIVOT_CENTER) end
+  hit(self, box, "focus", { field = f, box = box, inner = it.inner })
+  if it.error then
+    local ey = box.y + box.h + 8
+    if it.error_wrapped then
+      draw_runs(self, it.error_wrapped, 14, "left", { x = r.x + 4, y = ey, w = r.w - 8 }, 14 * 1.45, BAD, SCRIPT)
+    else
+      draw_text_lines(self, it.error_lines, "body", 14, BAD, { x = r.x + 4, y = ey, w = r.w - 8 }, 14 * 1.45, "left")
+    end
+    probe("TM_SHEET error " .. it.error)
+  end
+end
+
+local function draw_button_account(self, r, b)
+  local style = b.style or "pink"
+  local h = r.h
+  if style == "quiet_danger" then
+    sliced(self, r, "pill-quiet-danger", 24)
+  else
+    if style == "pink" then
+      sliced(self, { x = r.x, y = r.y + 4, w = r.w, h = h }, "pill-pink", 24, PINK_SHADOW)
+    elseif style == "danger" then
+      local red = vmath.vector4(192 / 255, 83 / 255, 58 / 255, 1)
+      sliced(self, { x = r.x, y = r.y + 4, w = r.w, h = h }, "pill-pink", 24, DANGER_SHADOW)
+      sliced(self, { x = r.x, y = r.y, w = r.w, h = h }, "pill-pink", 24, red)
+    end
+    if style ~= "danger" and style ~= "quiet_danger" then sliced(self, r, "pill-" .. style, 24) end
+  end
+  local color = style == "danger" and DANGER_INK or style == "quiet_danger" and DANGER_DARK or style == "quiet" and INK or BUTTON_INK
+  local t = label(self, b.label, "ui", 18, color, r.x + r.w / 2, r.y + h / 2, gui.PIVOT_CENTER)
+  gui.set_tracking(t, 0.03)
+  if b.disabled then
+    gui.set_color(t, vmath.vector4(color.x, color.y, color.z, 0.5))
+  else
+    hit(self, r, b.action)
+    probe(("TM_SHEET button %s %.1f,%.1f %.1f,%.1f"):format(tostring(b.action), r.x, r.y, r.w, r.h))
+  end
+end
+
+local function draw_switch(self, x, y, on, w, h)
+  local n = track(self, gui.new_box_node(vmath.vector3(x, -y, 0), vmath.vector3(w * 3, h * 3, 0)))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_texture(n, "presence")
+  gui.play_flipbook(n, on and "track-on" or "track")
+  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
+  local knob = 26
+  local kx = on and x + w - 4 - knob or x + 4
+  local k = track(self, gui.new_box_node(vmath.vector3(kx, -(y + (h - knob) / 2), 0), vmath.vector3(knob * 3, knob * 3, 0)))
+  gui.set_pivot(k, gui.PIVOT_NW)
+  gui.set_texture(k, "presence")
+  gui.play_flipbook(k, "knob")
+  gui.set_scale(k, vmath.vector3(1 / 3, 1 / 3, 1))
+end
+
+local function draw_row_account(self, it, toggle)
+  local r = it.box
+  sliced(self, r, "input", 16)
+  local tx = r.x + 16
+  local ty = r.y + 14
+  label(self, it.title, "body", 17, INK, tx, ty, gui.PIVOT_NW)
+  draw_text_lines(self, it.desc_lines, "body", 13, SOFT, { x = tx, y = ty + it.title_h + 2, w = r.w - 32 }, 13 * 1.4, "left")
+  if toggle then
+    draw_switch(self, r.x + r.w - 16 - 54, r.y + (r.h - 32) / 2, it.on, 54, 32)
+  else
+    label(self, ">", "body", 22, SCRIPT, r.x + r.w - 20, r.y + r.h / 2, gui.PIVOT_CENTER)
+  end
+  if not it.disabled then hit(self, r, it.action) end
+  if Session.hooks then
+    probe(("TM_SHEET row %s%s"):format(tostring(it.action), toggle and (it.on and " on" or " off") or ""))
+  end
+end
+
+local function draw_cardbox(self, it)
+  local r = it.box
+  sliced(self, r, "input", 16)
+  local x, y = r.x + 16, r.y + 14
+  label(self, it.label, "body", 13, SOFT, x, y, gui.PIVOT_NW)
+  label(self, it.value, "body", 17, INK, x, y + it.label_h + 4, gui.PIVOT_NW)
+  if it.status then
+    local sy = y + it.label_h + 4 + it.value_h + 4
+    if it.ok then
+      check_mark(self, x + 5, sy + 6, GREEN, 0.9)
+      label(self, it.status, "body", 13, GREEN, x + 14, sy, gui.PIVOT_NW)
+    else
+      label(self, it.status, "body", 13, SOFT, x, sy, gui.PIVOT_NW)
+    end
+  end
+end
+
+local function draw_pass(self, it)
+  local r = it.box
+  sliced(self, r, "input", 18)
+  sliced(self, { x = r.x + 2, y = r.y + 2, w = r.w - 4, h = 30 }, "pill-pink", 14, SCRIPT)
+  local t = label(self, "MUSEUM PASS", "ui", 15, CREAM, r.x + 16, r.y + 2 + 15, gui.PIVOT_W)
+  gui.set_tracking(t, 0.12)
+  picture(self, { x = r.x + r.w - 16 - 21, y = r.y + 2 + 3, w = 21, h = 24 }, "sheets", "stamp")
+  local cx, cy = r.x + 16 + 36, r.y + 32 + 16 + 36
+  circle(self, cx, cy, 72, vmath.vector4(255 / 255, 227 / 255, 236 / 255, 1))
+  picture(self, { x = cx - 30, y = cy - 30, w = 60, h = 67 }, "sheets", "peek-bunny")
+  local tx = r.x + 16 + 72 + 14
+  local y = r.y + 48
+  draw_text_lines(self, it.name_lines, "ui", 21, INK, { x = tx, y = y, w = r.w - 102 - 24 }, 21 * 1.1, "left")
+  local name_h = #it.name_lines * 21 * 1.1
+  picture(self, { x = r.x + r.w - 38, y = y - 1, w = 22, h = 22 }, "sheets", "edit-pencil")
+  hit(self, { x = r.x + r.w - 48, y = y - 12, w = 44, h = 44 }, it.action)
+  local ly = y + name_h + 4
+  if #it.line_lines > 0 then
+    draw_text_lines(self, it.line_lines, "body", 13, SOFT, { x = tx, y = ly, w = r.w - 102 - 16 }, 13 * 1.4, "left")
+    ly = ly + #it.line_lines * 13 * 1.4 + 4
+  end
+  if it.confirmed then
+    check_mark(self, tx + 5, ly + 7, GREEN, 0.9)
+    label(self, "Email confirmed", "body", 13, GREEN, tx + 14, ly, gui.PIVOT_NW)
+  end
+  if Session.hooks then
+    probe(("TM_SHEET pass %s %s %s"):format(it.name, tostring(it.line), it.confirmed and "confirmed" or "unconfirmed"))
+  end
+end
+
+local function draw_nudge(self, it)
+  local r = it.box
+  sliced(self, r, "input", 16, NUDGE_TINT)
+  picture(self, { x = r.x + 12, y = r.y + (r.h - 31) / 2, w = 40, h = 31 }, "sheets", "envelope")
+  local tx = r.x + 12 + 40 + 12
+  label(self, it.title, "body", 15, INK, tx, r.y + 12, gui.PIVOT_NW)
+  draw_text_lines(self, it.body_lines, "body", 13, SOFT, { x = tx, y = r.y + 12 + it.title_h + 2, w = r.w - (tx - r.x) - 24 - text_width(self, "body", it.link, 14) }, 13 * 1.4, "left")
+  local lw = text_width(self, "body", it.link, 14)
+  label(self, it.link, "body", 14, SCRIPT, r.x + r.w - 12 - lw, r.y + r.h / 2, gui.PIVOT_W)
+  rect(self, { x = r.x + r.w - 12 - lw, y = r.y + r.h / 2 + 9, w = lw, h = 1 }, "dot", SCRIPT)
+  if not it.disabled then hit(self, { x = r.x + r.w - 12 - lw - 4, y = r.y, w = lw + 8, h = r.h }, it.action) end
+  if Session.hooks then probe("TM_SHEET nudge " .. it.title) end
+end
+
+local function draw_progress(self, it)
+  local r = it.box
+  label(self, it.text, "body", 13, SOFT, r.x + r.w / 2, r.y + 7, gui.PIVOT_CENTER)
+  local w, seg = 120, 57
+  local x = r.x + (r.w - w) / 2
+  rect(self, { x = x, y = r.y + 20, w = seg, h = 6 }, "dot", SCRIPT)
+  rect(self, { x = x + seg + 6, y = r.y + 20, w = seg, h = 6 }, "dot", it.step > 1 and SCRIPT or PROGRESS_BG)
+end
+
+local function draw_link_account(self, it, x, w)
+  local color = it.disabled and SOFT or SCRIPT
+  local tw = text_width(self, "body", it.text, 15)
+  local tx = it.align == "right" and (x + w - tw) or (x + (w - tw) / 2)
+  label(self, it.text, "body", 15, color, tx, it.box.y, gui.PIVOT_NW)
+  if not it.disabled then
+    rect(self, { x = tx, y = it.box.y + 20, w = tw, h = 1 }, "dot", color)
+    hit(self, { x = tx - 4, y = it.box.y, w = tw + 8, h = 44 }, it.action)
+  end
+end
+
+local function draw_linkrow(self, it)
+  local r, gap, total = it.box, 18, 0
+  local widths = {}
+  for i, link in ipairs(it.links) do
+    widths[i] = text_width(self, "body", link.text, 15)
+    total = total + widths[i] + (i > 1 and gap or 0)
+  end
+  local x = r.x + (r.w - total) / 2
+  for i, link in ipairs(it.links) do
+    local box = { x = x, y = r.y, w = widths[i], h = 22 }
+    link.box = box
+    draw_link_account(self, link, x, widths[i])
+    x = x + widths[i] + gap
+  end
+end
+
+local function draw_bullets(self, it)
+  local r, y = it.box, it.box.y
+  for _, lines in ipairs(it.lines) do
+    for _, text in ipairs(lines) do
+      label(self, text, "body", 15, INK, r.x, y, gui.PIVOT_NW)
+      y = y + 15 * 1.7
+    end
+  end
+end
+
+local function draw_check_account(self, it)
+  local r, box = it.box, 18
+  local cy = r.y + r.h / 2
+  sliced(self, { x = r.x, y = cy - box / 2, w = box, h = box }, "input", 4)
+  if it.checked then
+    rect(self, { x = r.x + 3, y = cy - box / 2 + 3, w = box - 6, h = box - 6 }, "dot", SCRIPT)
+    check_mark(self, r.x + box / 2, cy, CREAM, 0.85)
+  end
+  label(self, it.text, "body", 15, INK, r.x + box + 10, cy, gui.PIVOT_W)
+  hit(self, { x = r.x - 4, y = r.y, w = r.w + 8, h = 44 }, it.action)
+  if Session.hooks then probe("TM_SHEET check " .. (it.checked and "on" or "off")) end
+end
+
+local function draw_email_pill(self, it)
+  local r = it.box
+  local tw = text_width(self, "body", it.text, 16)
+  local w = math.min(r.w, tw + 32)
+  local x, y = r.x + (r.w - w) / 2, r.y
+  sliced(self, { x = x, y = y, w = w, h = 40 }, "pill-quiet", 20)
+  label(self, it.text, "body", 16, INK, x + w / 2, y + 20, gui.PIVOT_CENTER)
+end
+
+local function draw_account_item(self, it)
+  local r = it.box
+  if it.kind == "title" then
+    local before, after = it.text:match("^(.-)%s*&%s*(.*)$")
+    if before and #it.lines == 1 then
+      -- Inspiratiq leaves "&" blank; the body face draws it, as the help desk mixes its "·" and ">".
+      local parts = { { text = before .. " ", font = "ui" }, { text = "&", font = "body" }, { text = " " .. after, font = "ui" } }
+      local total = 0
+      for _, p in ipairs(parts) do p.w = text_width(self, p.font, p.text, it.px); total = total + p.w end
+      local x, y = r.x + (r.w - total) / 2, r.y + (r.h - it.px * 1.1) / 2
+      for _, p in ipairs(parts) do
+        label(self, p.text, p.font, it.px, SCRIPT, x, y, gui.PIVOT_NW)
+        x = x + p.w
+      end
+    else
+      draw_text_lines(self, it.lines, "ui", it.px, SCRIPT, r, it.px * 1.1, "center")
+    end
+    if Session.hooks then
+      probe("TM_SHEET title " .. it.text)
+      probe("TM_FONT account.title ui")
+    end
+  elseif it.kind == "note" or it.kind == "error" then
+    local color = it.kind == "error" and BAD or (it.px <= 13 and SOFT or INK)
+    draw_text_lines(self, it.lines, "body", it.px, color, r, it.px * 1.45, it.align == "left" and "left" or "center")
+    if Session.hooks then
+      probe("TM_SHEET " .. it.kind .. " " .. it.text)
+      probe("TM_FONT account.body body")
+    end
+  elseif it.kind == "note_runs" then
+    draw_runs(self, it.wrapped, it.px, it.align, r, it.px * 1.45, it.px <= 13 and SOFT or INK, SCRIPT)
+  elseif it.kind == "progress" then
+    draw_progress(self, it)
+  elseif it.kind == "field" then
+    draw_field_account(self, it)
+  elseif it.kind == "row" or it.kind == "toggle_row" then
+    draw_row_account(self, it, it.kind == "toggle_row")
+  elseif it.kind == "cardbox" then
+    draw_cardbox(self, it)
+  elseif it.kind == "pass" then
+    draw_pass(self, it)
+  elseif it.kind == "nudge" then
+    draw_nudge(self, it)
+  elseif it.kind == "email_pill" then
+    draw_email_pill(self, it)
+  elseif it.kind == "check" then
+    draw_check_account(self, it)
+  elseif it.kind == "button" then
+    draw_button_account(self, r, it)
+  elseif it.kind == "actions" then
+    for i, b in ipairs(it.buttons) do draw_button_account(self, it.button_boxes[i], b) end
+  elseif it.kind == "link" then
+    draw_link_account(self, it, r.x, r.w)
+  elseif it.kind == "linkrow" then
+    draw_linkrow(self, it)
+  elseif it.kind == "bullets" then
+    draw_bullets(self, it)
+  elseif it.kind == "divider" then
+    rect(self, { x = r.x, y = r.y, w = r.w, h = 2 }, "dot", PROGRESS_BG)
+  elseif it.kind == "stack" or it.kind == "columns" then
+    for _, child in ipairs(it.items) do draw_account_item(self, child) end
+  end
+end
+
 local function draw_button(self, r, b)
   local style = b.style or "pink"
   local n = sliced(self, r, "pill-" .. style, 21)
@@ -478,13 +1000,22 @@ local function page_fields(self)
   local list, boxes, by_field = {}, {}, {}
   local function walk(items)
     for _, it in ipairs(items) do
-      if (it.kind == "input" or it.kind == "textarea") and it.name then
-        local f, r = it.field, it.box
-        list[#list + 1] = { id = it.name, field = f, tag = it.kind == "textarea" and "textarea" or "input",
+      if (it.kind == "input" or it.kind == "textarea" or it.kind == "field") and it.name then
+        local f = it.field
+        local r = it.kind == "field" and it.input_box or it.box
+        -- The page's <input> cannot be clipped by the card's body stencil: hide it while it is
+        -- scrolled under the fixed header or past the visible body, so it never draws over the title.
+        local body = self.sheet == "account" and self.account_body
+        if body and r and (r.y < body.top - 0.5 or r.y + r.h > body.bottom + 0.5) then r = nil end
+        if r then
+        local textarea = it.kind == "textarea"
+        local eye = it.kind == "field" and it.eye and 40 or 0
+        local tag = textarea and "textarea" or "input"
+        list[#list + 1] = { id = it.name, field = f, tag = tag,
           -- Only text the card itself changed is pushed: a redraw must not undo typing it has not read yet.
           value = f.text ~= f.page_text and f.text or nil,
-          max = f.max, placeholder = f.placeholder, label = f.placeholder, password = f.secret, autocomplete = f.autocomplete }
-        local textarea = it.kind == "textarea"
+          max = f.max, placeholder = f.placeholder, label = it.label or f.placeholder,
+          password = f.secret, autocomplete = f.autocomplete }
         -- lua/text_input.lua takes a field's rect in GUI design units (x from the design's left, y
         -- down from its top), then maps it through the frame. The card is laid out in CSS px here.
         local S = self.screen
@@ -492,10 +1023,11 @@ local function page_fields(self)
         local function dx(x) return S.left + x * S.css end
         local function dy(y) return (y - shift) * S.css - S.oy / S.k end
         boxes[it.name] = { x = dx(r.x + 14), y = dy(r.y + (textarea and 12 or 0)),
-          w = (r.w - 28) * S.css, h = (r.h - (textarea and 24 or 0)) * S.css,
+          w = (r.w - 28 - eye) * S.css, h = (r.h - (textarea and 24 or 0)) * S.css,
           px = Sheet.FONT.input * S.css,
           line_height = textarea and (19.5 * S.css) or (r.h * S.css), color = "#6d402e", weight = "400" }
         by_field[f] = it.name
+        end
       end
       if it.items then walk(it.items) end
     end
@@ -531,6 +1063,7 @@ end
 
 local function find_focus_box(items, focus)
   for _, it in ipairs(items) do
+    if it.kind == "field" and it.field == focus then return it.input_box end
     if (it.kind == "input" or it.kind == "textarea") and it.field == focus then return it.box end
     if it.items then local b = find_focus_box(it.items, focus); if b then return b end end
   end
@@ -553,7 +1086,117 @@ local function card_scroll(self, items, card)
   card.h = visible
 end
 
+
+-- Shifts only the scrolling body; the title and its round buttons stay where they are.
+local function shift_body_account(items, dy)
+  for _, it in ipairs(items) do
+    if not it.fixed then
+      if it.box then it.box.y = it.box.y + dy end
+      if it.input_box then it.input_box.y = it.input_box.y + dy end
+      if it.button_boxes then for _, b in ipairs(it.button_boxes) do b.y = b.y + dy end end
+      if it.items then shift_body_account(it.items, dy) end
+    end
+  end
+end
+
+local function render_account_card(self)
+  local items = card_items(self)
+  self.card_items = items
+  local W = self.W
+  self.short = self.H < 560
+  self.caret, self.fields_bottom, self.actions_bottom, self.focus_box = nil, nil, nil, nil
+  self.field_probes = {}
+  measure_account(self, items, Sheet.account_inner(W))
+  local chrome = Flow.chrome(self.account)
+  if self.short then chrome.peek = nil end
+  local card = Sheet.layout_account(items, W, safe_top(), self.H,
+    { peek = chrome.peek ~= nil, peek_h = chrome.peek and PEEKS[chrome.peek].h or nil,
+      buttons = (chrome.back or chrome.close) ~= nil })
+  local label = self.account.loading and "loading" or self.account.pending and "dirty" or self.account.view
+  if self.card_label ~= label then self.card_label, self.scroll = label, 0 end
+  self.scroll = math.max(0, math.min(self.scroll or 0, card.scroll_max))
+  -- Keep the focused field inside the scrolling body (the page keyboard lifts the whole card too).
+  local box = self.focus and find_focus_box(items, self.focus) or nil
+  if box and card.scroll_max > 0 then
+    local top, bottom = box.y - self.scroll, box.y + box.h - self.scroll
+    if top < card.body_top + 4 then self.scroll = math.max(0, self.scroll - (card.body_top + 4 - top)) end
+    if bottom > card.body_bottom - 4 then self.scroll = math.min(card.scroll_max, self.scroll + bottom - (card.body_bottom - 4)) end
+  end
+  self.scroll_max = card.scroll_max
+  if self.scroll > 0 then shift_body_account(items, -self.scroll) end
+  self.account_body = { top = card.body_top, bottom = card.body_bottom }
+
+  rect(self, { x = 0, y = 0, w = W, h = self.H }, "dot", ACCOUNT_SCRIM)
+  hit(self, { x = 0, y = 0, w = W, h = self.H }, "close")
+  if chrome.peek then draw_peek(self, card, chrome.peek) end
+  sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
+  sliced(self, { x = card.x - 3, y = card.y - 3, w = card.w + 6, h = card.h + 6 }, "card-account", 28, CARD_RING)
+  sliced(self, card, "card-account", 28)
+  hit(self, card, nil) -- taps on the card itself do nothing
+
+  for _, it in ipairs(items) do if it.fixed then draw_account_item(self, it) end end
+  local body_h = card.body_bottom - card.body_top
+  if body_h > 0 then
+    self.clip_node = gui.new_box_node(vmath.vector3(card.x, -card.body_top, 0), vmath.vector3(card.w, body_h, 0))
+    gui.set_pivot(self.clip_node, gui.PIVOT_NW)
+    gui.set_parent(self.clip_node, self.root)
+    gui.set_clipping_mode(self.clip_node, gui.CLIPPING_MODE_STENCIL)
+    gui.set_clipping_visible(self.clip_node, false)
+    gui.set_texture(self.clip_node, "sheets"); gui.play_flipbook(self.clip_node, "dot")
+    self.clip, self.clip_x, self.clip_y = self.clip_node, card.x, -card.body_top
+    for _, it in ipairs(items) do if not it.fixed then draw_account_item(self, it) end end
+    self.clip = nil
+  end
+
+  if chrome.back then round_button(self, card.x + 34, card.y + 34, chrome.back, "<", 22) end
+  if chrome.close then round_button(self, card.x + card.w - 34, card.y + 34, "close", "\195\151", 26) end
+
+  self.card_y = card.y
+  local shift = 0
+  local b = self.focus_box
+  if b then
+    local vh = self.H
+    if html5 then
+      local v = tonumber(html5.run("(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0")) or 0
+      if v > 0 then vh = math.min(vh, v) end
+    end
+    shift = math.max(0, math.max(self.fields_bottom or 0, self.actions_bottom or 0, b.y + b.h) + 12 - vh)
+    shift = math.min(shift, math.max(0, b.y - 8))
+  end
+  self.kb_shift = shift
+  place_root(self)
+  self.card_rect = card
+  probe(("TM_SHEET account %s card=%.1f,%.1f,%.1f,%.1f scroll=%.1f"):format(label, card.x, card.y, card.w, card.h, self.scroll_max))
+  probe(("TM_SHEET body %.1f %.1f"):format(card.body_top, card.body_bottom))
+  for _, f in ipairs(self.field_probes) do
+    probe(("TM_SHEET field %s %.1f %.1f %.1f %.1f"):format(tostring(f.name), f.box.x, f.box.y, f.box.w, f.box.h))
+  end
+  if Session.hooks then
+    probe(("TM_SHEET chrome peek=%s back=%s close=%s"):format(tostring(chrome.peek), tostring(chrome.back), tostring(chrome.close)))
+  end
+  local function find_action(list, action)
+    for _, it in ipairs(list) do
+      if it.kind == "button" and it.action == action then return it end
+      if it.kind == "actions" then
+        for i, btn in ipairs(it.buttons) do if btn.action == action and it.button_boxes then return it.button_boxes[i] end end
+      end
+      if it.items then local b = find_action(it.items, action); if b then return b end end
+    end
+    return nil
+  end
+  if self.account.pending then
+    local a = find_action(items, "cancel_pending")
+    local k = find_action(items, "continue_pending")
+    if a and k then probe(("TM_DIRTY %.1f,%.1f %.1f,%.1f"):format(a.x + a.w / 2, a.y + a.h / 2, k.x + k.w / 2, k.y + k.h / 2)) end
+  elseif self.account.home and not self.account.member and not self.account.loading then
+    local bb = find_action(items, "open_account")
+    if bb then probe(("TM_HOME_SIGNIN %.1f,%.1f"):format(bb.x + bb.w / 2, bb.y + bb.h / 2)) end
+  end
+  if html5 then place_page_fields(self) end
+end
+
 local function render_card(self)
+  if self.sheet == "account" then return render_account_card(self) end
   local items = card_items(self)
   self.card_items = items
   local W = self.W
@@ -1027,15 +1670,6 @@ local function account_act(self, action)
   Flow.set_pending(s, Net.pending_writes(self.net))
   local out = Flow.act(s, action, math.random(0, 2147483646))
   if not out then return end
-  if out.alone ~= nil then
-    -- The chat panel's Visit alone: presence reads Here.alone, chat.lua keeps it in the same save.
-    Here.alone = out.alone
-    local saved = sys.load(SAVE)
-    saved.alone = out.alone
-    sys.save(SAVE, saved)
-    probe("TM_WALK " .. (out.alone and "on" or "off"))
-    return render(self)
-  end
   if out.close then return close(self) end
   if out.link then
     local base = Site.base("tiny.api_base")
@@ -1141,7 +1775,8 @@ local function open(self, m)
   if sheet == "account" then
     local alone = Here.alone
     if alone == nil then alone = sys.load(SAVE).alone == true end
-    self.account = Flow.new(not html5, m.mode, seed(), alone, m.home == true or m.from_home == true)
+    self.account = Flow.new(not html5, m.mode, seed(), alone, m.home == true or m.from_home == true,
+      { nudge = m.nudge == true })
     -- Home's Open account shows the ordinary sign-in form, but signing in there asks the house for the
     -- room (HomeSignIn.tsx's router.refresh on /museum/home): from_home, not the notice card.
     if m.from_home then self.account.home = false end
@@ -1200,7 +1835,41 @@ end
 
 local read_page_fields
 
+-- The nudge (screen 1 with its first sentence) shows once per device, after the stamp toast has had its
+-- 1.6 s, the first time a guest earns a stamp or places a decoration. OutfitStore keeps the flag where
+-- the other device settings live: localStorage on the web, the flags save file on native.
+local function schedule_nudge(self, after)
+  if OutfitStore.flag(NUDGE_KEY) then return probe("TM_NUDGE seen") end
+  if self.nudge_wait or self.nudge_pending then return end
+  self.nudge_wait = math.max(0, after or 0)
+  probe("TM_NUDGE queued")
+end
+
+local function show_nudge(self)
+  if self.sheet then return end
+  if not Session.guest(Account.version) then self.nudge_pending = false; return end
+  self.nudge_pending = false
+  OutfitStore.set_flag(NUDGE_KEY)
+  probe("TM_NUDGE show")
+  open(self, { sheet = "account", mode = "welcome", nudge = true })
+end
+
 function update(self, dt)
+  -- The resend link's 30 s cooldown ends on its own; redraw once so it becomes tappable again.
+  if self.sheet == "account" and self.account and self.account.resend_until and self.account.resend_until > 0
+    and os.time() >= self.account.resend_until then
+    self.account.resend_until = 0
+    render(self)
+  end
+  if self.nudge_wait then
+    self.nudge_wait = self.nudge_wait - dt
+    if self.nudge_wait <= 0 then
+      self.nudge_wait = nil
+      if self.sheet then self.nudge_pending = true else show_nudge(self) end
+    end
+  elseif self.nudge_pending and not self.sheet then
+    show_nudge(self)
+  end
   if self.net then self.net:update(dt) end
   -- Test builds: ?help=1 opens the desk so a lab can shoot it without walking the hall to Peanut.
   if not self.help_hook and Session.hooks and html5 then
@@ -1241,6 +1910,7 @@ end
 
 function on_message(self, message_id, message)
   if message_id == hash("open") then open(self, message)
+  elseif message_id == hash("guest_nudge") then schedule_nudge(self, message.after)
   elseif message_id == hash("account_state") then
     -- Signed in through the browser, or out: the open account sheet follows. A broadcast that says
     -- what the card already shows (the guest card, usually) must not blank it into the loading card:
@@ -1350,6 +2020,9 @@ local function press_hit(self, x, y)
             function(prefix) return text_width(self, "body", prefix, Sheet.FONT.input) end)
         end
         self.blink = 0; render(self)
+      elseif h.action == "toggle_secret" then
+        h.field.secret = not h.field.secret
+        render(self)
       elseif h.action then
         act(self, h.action)
       end

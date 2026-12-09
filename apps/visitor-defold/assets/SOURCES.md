@@ -171,3 +171,12 @@ the owner's art, given with the Grand sunken treasure (golden puffer).
 | junk-tin-can | `apps/visitor-defold/assets/pond/junk-tin-can.png` 256x256 | `86b7058da649117c3dcbb04e8b27c3ac93432572bb849ab7f223a16114f271d0` |
 | junk-old-tire | `apps/visitor-defold/assets/pond/junk-old-tire.png` 256x256 | `71e815fe2d7100718377bdf7fcde9912fed2effeee17044a692475bc2fe8b7c7` |
 | prop-tire-swing | `apps/visitor-defold/assets/room/prop-tire-swing.png` 280x1094 | `db1cb6b55e4b3e1d99bcc05a9262a59a74963eed10ca1dfda2bf891f51228839` |
+
+## Account card peeks (2026-12-08)
+
+Characters that peek over the top of the account cards, copied from existing game art:
+
+- `sheets/peek-bunny.png` (320x359): `landing/peek-bunny.png`. sha256 8c7af9eb284e9179
+- `sheets/peek-cat.png` (419x460): `hall/help-cat-1.png`, the Help Center cat. sha256 9ce928e52ce862c6
+- `sheets/peek-percy.png` (139x188): the first frame of `pieces/npc-percy-idle.png`, trimmed. sha256 855949938715affc
+- `sheets/edit-pencil.png`: the minigames pencil (`minigames/pencil.png`) turned 135° for the museum pass rename button.

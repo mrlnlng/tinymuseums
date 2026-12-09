@@ -2,6 +2,12 @@ images {
   image: "/assets/sheets/card.png"
 }
 images {
+  image: "/assets/sheets/card-account.png"
+}
+images {
+  image: "/assets/sheets/edit-pencil.png"
+}
+images {
   image: "/assets/sheets/home-bg.png"
 }
 images {
@@ -26,6 +32,9 @@ images {
   image: "/assets/sheets/pill-quiet.png"
 }
 images {
+  image: "/assets/sheets/pill-quiet-danger.png"
+}
+images {
   image: "/assets/sheets/pill-danger.png"
 }
 images {
@@ -45,5 +54,20 @@ images {
 }
 images {
   image: "/assets/sheets/help-counter.png"
+}
+images {
+  image: "/assets/sheets/peek-bunny.png"
+}
+images {
+  image: "/assets/sheets/peek-cat.png"
+}
+images {
+  image: "/assets/sheets/peek-percy.png"
+}
+images {
+  image: "/assets/decor/envelope.png"
+}
+images {
+  image: "/assets/economy/stamp.png"
 }
 extrude_borders: 2

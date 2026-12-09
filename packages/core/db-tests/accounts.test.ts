@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto'
 import { after, test } from 'node:test'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
 import type { Message } from '../src/infra/mail.ts'
+import { Deferred, fail } from '../src/infra/jobs.ts'
+import { handleSendMail } from '../src/handlers.ts'
 import {
   changePassword,
   confirmEmailChange,
@@ -147,6 +149,7 @@ test('forgot only mails verified addresses, and reset revokes every session', as
   await verifyAddress(address)
   const second = await signIn(address, PASSWORD)
   assert.ok(second)
+  assert.equal(second.member.memberSince, first.member.memberSince)
 
   assert.equal(await requestPasswordReset(email()), false)
   const unverified = email()
@@ -157,6 +160,7 @@ test('forgot only mails verified addresses, and reset revokes every session', as
   const token = mailToken(await mailTo(address))
   const reset = await resetPassword(token, NEW_PASSWORD)
   assert.ok('token' in reset, `reset failed: ${JSON.stringify(reset)}`)
+  assert.equal(reset.member.memberSince, first.member.memberSince)
 
   assert.equal(await memberForSession(first.token), null)
   assert.equal(await memberForSession(second.token), null)
@@ -211,13 +215,46 @@ test('changing the password rejects common ones and queues a notice', async () =
   assert.match(notice.subject, /password was changed/i)
 })
 
-test('member JSON carries the verification and news flags', async () => {
+test('member JSON carries the verification, news and member-since values', async () => {
   const address = email()
   const { member } = await started(address, { adult: true, news: true })
+  assert.ok(!Number.isNaN(Date.parse(member.memberSince)))
   assert.deepEqual(memberJson(member), {
     id: member.id,
     email: address,
     emailVerified: false,
     news: true,
+    memberSince: member.memberSince,
   })
+})
+
+test('a member can ask for five email changes an hour', async () => {
+  const { member } = await started(email())
+  for (let i = 0; i < 5; i++) assert.equal(await requestEmailChange(member.id, email(), PASSWORD), 'ok')
+  assert.equal(await requestEmailChange(member.id, email(), PASSWORD), 'limited')
+})
+
+test('past the daily email cap, mail waits without spending an attempt', async () => {
+  await query(
+    `insert into rate_limits (bucket, window_start, hits) values ('mail-sent:day', now(), 10000)
+     on conflict (bucket) do update set window_start = now(), hits = 10000`,
+  )
+  try {
+    await assert.rejects(
+      handleSendMail({ to: email(), subject: 'Hello', body: 'Hi', kind: 'transactional' }),
+      (error) => error instanceof Deferred && error.seconds > 0,
+    )
+    const job = await queryOne<{ id: number }>(
+      `insert into jobs (kind, payload, status, attempts) values ('send_mail', '{}'::jsonb, 'running', 2) returning id`,
+    )
+    await fail(job!.id, 2, new Deferred(3600, 'daily email cap reached'))
+    const row = await queryOne<{ status: string; attempts: number; later: boolean }>(
+      `select status, attempts, run_after > now() + interval '59 minutes' as later from jobs where id = $1`,
+      [job!.id],
+    )
+    assert.deepEqual(row, { status: 'pending', attempts: 1, later: true })
+    await query(`delete from jobs where id = $1`, [job!.id])
+  } finally {
+    await query(`delete from rate_limits where bucket = 'mail-sent:day'`)
+  }
 })

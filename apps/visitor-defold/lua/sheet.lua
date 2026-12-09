@@ -145,4 +145,104 @@ end
 
 function M.trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 
+-- The account redesign (docs/account-ui-redesign.md): a cream card centred in the phone, tablet or
+-- computer, with the title and its round back/close buttons held still while a short screen's body
+-- scrolls under them.
+M.ACCOUNT = {
+  side = 24, phone_w = 342, wide_w = 400, wide_at = 600, pad_x = 24, pad_bottom = 26,
+  gap = 16, short_gap = 12, small_h = 560, bottom_reserve = 90, min_margin = 12,
+  top_buttons = 64, top_peek = 44, top_plain = 30, button = 52, short_button = 46,
+}
+
+function M.account_width(screen_w)
+  local A = M.ACCOUNT
+  local w = screen_w >= A.wide_at and A.wide_w or A.phone_w
+  return math.min(w, screen_w - 2 * A.side)
+end
+
+function M.account_inner(screen_w) return M.account_width(screen_w) - 2 * M.ACCOUNT.pad_x end
+
+local function account_height(item, short)
+  local A = M.ACCOUNT
+  if item.kind == "stack" then
+    local h, gap = 0, item.gap or 12
+    for i, child in ipairs(item.items) do h = h + account_height(child, short) + (i > 1 and gap or 0) end
+    return h
+  elseif item.kind == "columns" then
+    local h = 0
+    for _, child in ipairs(item.items) do h = math.max(h, account_height(child, short)) end
+    return h
+  elseif item.kind == "button" or item.kind == "actions" then
+    return short and A.short_button or A.button
+  elseif item.kind == "divider" then return 2
+  elseif item.kind == "check" then return 22
+  elseif item.kind == "link" or item.kind == "linkrow" then return 22
+  elseif item.kind == "email_pill" then return 40
+  end
+  return item.h or 0
+end
+M.account_height = account_height
+
+local function place_account(item, x, y, w, short)
+  local h = account_height(item, short)
+  item.box = { x = x, y = y, w = w, h = h }
+  if item.kind == "stack" then
+    local cy, gap = y, item.gap or 12
+    for _, child in ipairs(item.items) do
+      place_account(child, x, cy, w, short)
+      cy = cy + account_height(child, short) + gap
+    end
+  elseif item.kind == "columns" then
+    local gap = item.gap or 10
+    local room, cx = w - gap * (#item.items - 1), x
+    for i, child in ipairs(item.items) do
+      local cw = item.ratio and room * item.ratio[i] or room / #item.items
+      place_account(child, cx, y, cw, short)
+      cx = cx + cw + gap
+    end
+  elseif item.kind == "actions" then
+    local gap = item.gap or 12
+    local bw = (w - gap * (#item.buttons - 1)) / #item.buttons
+    item.button_boxes = {}
+    for i = 1, #item.buttons do
+      item.button_boxes[i] = { x = x + (i - 1) * (bw + gap), y = y, w = bw, h = h }
+    end
+  end
+  return h
+end
+
+-- items: the account card's blocks, top to bottom. opts.peek / opts.buttons read the card's top edge.
+-- Returns the card and where its fixed header stops and its scrollable body begins.
+function M.layout_account(items, screen_w, safe_top, screen_h, opts)
+  opts = opts or {}
+  local A = M.ACCOUNT
+  local short = (screen_h or 0) < A.small_h
+  local gap = short and A.short_gap or A.gap
+  local w = M.account_width(screen_w)
+  local x = (screen_w - w) / 2
+  local pad_top = opts.buttons and A.top_buttons or opts.peek and A.top_peek or A.top_plain
+  if short and not opts.buttons and not opts.peek then pad_top = 24 end
+  local content_h = 0
+  for i, item in ipairs(items) do content_h = content_h + account_height(item, short) + (i > 1 and gap or 0) end
+  local full_h = pad_top + content_h + A.pad_bottom
+  local avail_h = short and ((screen_h or 0) - 2 * A.min_margin) or ((screen_h or 0) - A.bottom_reserve)
+  local card_h = math.min(full_h, avail_h)
+  local y = (safe_top or 0) + math.max(A.min_margin, (avail_h - card_h) / 2)
+  -- A peek sits above the card: keep its ears on a short phone's screen.
+  if opts.peek_h then y = math.max(y, (safe_top or 0) + opts.peek_h - 18 + 8) end
+  y = math.min(y, (screen_h or 0) - card_h - A.min_margin)
+  local cy, body_top = y + pad_top, nil
+  for i, item in ipairs(items) do
+    place_account(item, x + A.pad_x, cy, w - 2 * A.pad_x, short)
+    if not item.fixed and not body_top then body_top = cy end
+    cy = cy + item.box.h + (i < #items and gap or 0)
+  end
+  body_top = body_top or (y + pad_top)
+  local content_bottom = #items > 0 and cy or body_top
+  local body_bottom = y + card_h - A.pad_bottom
+  return { x = x, y = y, w = w, h = card_h, full_h = full_h, pad_top = pad_top, body_top = body_top,
+    body_bottom = body_bottom, content_bottom = content_bottom,
+    scroll_max = math.max(0, content_bottom - body_bottom) }
+end
+
 return M

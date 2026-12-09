@@ -735,7 +735,7 @@ function M.update_strip(c)
       local id = ev.arg or ""
       probe("TM_TOOLBAR press " .. id)
       if id == "signin" then
-        msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+        msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "sign-in" })
       elseif id == "home" then
         -- The old house did nothing in the visitor's own room; the bar keeps that rule.
         if Session.in_own_room ~= true then msg.post(HOME, "go_home") end
@@ -805,7 +805,7 @@ end
 -- The control under a press, so a release only acts when it is still on the one that was pressed
 -- (dragging off cancels, as the web's buttons do).
 local function open_account()
-  if html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+  if html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "sign-in" })
   else msg.post("bootstrap:/account#account", "sign_in") end
 end
 

@@ -1,6 +1,13 @@
+import type { Metadata } from 'next'
+import { AccountPage } from '../account-page'
 import AccountTokenAction from '../token-action'
 
 export const dynamic = 'force-dynamic'
+
+export const metadata: Metadata = {
+  title: 'Make a new password — Tiny Museum',
+  referrer: 'no-referrer',
+}
 
 export default async function ResetPassword({
   searchParams,
@@ -10,21 +17,17 @@ export default async function ResetPassword({
   const { token } = await searchParams
 
   return (
-    <main className="page">
-      <h1 className="script page-title">Choose a new password</h1>
-      {token ? (
-        <>
-          <p>Pick something you have not used here before. At least 8 characters.</p>
-          <AccountTokenAction
-            token={token}
-            action="reset"
-            label="Save my new password"
-            success="Your password is changed, and you are signed in on this device."
-          />
-        </>
-      ) : (
-        <p>This link is missing its token. Open the link from your email again, or ask for a new one.</p>
-      )}
-    </main>
+    <AccountPage>
+      <AccountTokenAction
+        token={token ?? null}
+        action="reset"
+        title="Make a new password"
+        titleSize="long"
+        label="Save password"
+        successTitle="Password saved"
+        successBody="You're signed in on this device. We've sent a note to your email so you know it changed."
+        successCta="Go to the museum"
+      />
+    </AccountPage>
   )
 }

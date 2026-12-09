@@ -22,6 +22,8 @@ export interface MemberInfo {
   email: string
   emailVerified: boolean
   news: boolean
+  /** ISO 8601 date-time of the account's created_at. Empty until the server answers. */
+  memberSince: string
 }
 
 interface MemberBody {
@@ -29,6 +31,7 @@ interface MemberBody {
   email?: unknown
   emailVerified?: unknown
   news?: unknown
+  memberSince?: unknown
 }
 
 function memberInfo(body: MemberBody | null | undefined): MemberInfo | null {
@@ -38,6 +41,7 @@ function memberInfo(body: MemberBody | null | undefined): MemberInfo | null {
     email: typeof body.email === 'string' ? body.email : '',
     emailVerified: body.emailVerified === true,
     news: body.news === true,
+    memberSince: typeof body.memberSince === 'string' ? body.memberSince : '',
   }
 }
 
@@ -123,7 +127,7 @@ export class SyncStore {
     this.isVisible = env.isVisible ?? (() => true)
     const marker = readStored(this.storage, MEMBER_KEY)
     this.scope = { memberId: marker, prefix: marker ? memberPrefix(marker) : ANON_PREFIX }
-    this.member = marker ? { id: marker, email: '', emailVerified: false, news: false } : null
+    this.member = marker ? { id: marker, email: '', emailVerified: false, news: false, memberSince: '' } : null
     env.events?.addEventListener('storage', this.onStorage)
     env.lifecycle?.addEventListener('visibilitychange', this.onVisibility)
     env.lifecycle?.addEventListener('online', this.onOnline)
@@ -214,7 +218,7 @@ export class SyncStore {
     const markerRead = tryReadStored(this.storage, MEMBER_KEY)
     if (markerRead === null || markerRead.value === this.scope.memberId) return
     this.cancelDebounce()
-    this.adopt(markerRead.value, markerRead.value ? { id: markerRead.value, email: '', emailVerified: false, news: false } : null)
+    this.adopt(markerRead.value, markerRead.value ? { id: markerRead.value, email: '', emailVerified: false, news: false, memberSince: '' } : null)
   }
 
   private signOutTransition(): void {

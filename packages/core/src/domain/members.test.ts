@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { testFixture } from '../slots/test-fixture.ts'
-import { canonicalEmail, hashToken, mergeSlot, validCredentials } from './members.ts'
+import { canonicalEmail, hashToken, memberJson, mergeSlot, validCredentials } from './members.ts'
 
 const memberId = '00000000-0000-0000-0000-000000000000'
 const fixtureRegistry = { 'test-fixture': testFixture }
@@ -35,6 +35,14 @@ test('hashToken stores the sha256 hex of the raw token', () => {
   assert.equal(hashToken('token-abc'), createHash('sha256').update('token-abc').digest('hex'))
   assert.equal(hashToken('token-abc').length, 64)
   assert.notEqual(hashToken('token-abc'), hashToken('token-abd'))
+})
+
+test('memberJson carries the member-since date unchanged', () => {
+  const memberSince = '2026-12-08T10:11:12.000Z'
+  assert.deepEqual(
+    memberJson({ id: 'm1', email: 'a@x.com', emailVerified: true, news: false, memberSince }),
+    { id: 'm1', email: 'a@x.com', emailVerified: true, news: false, memberSince },
+  )
 })
 
 test('mergeSlot rejects unregistered slots through the production registry', async () => {

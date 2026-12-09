@@ -28,24 +28,48 @@ test("sheet: the bug report card matches the web's", function()
   box(items[5].box, 36, 330.8, 318, 42)
 end)
 
-test("sheet: a web guest's sign-in card and its Walk alone switch match the web's", function()
-  local s = Flow.new(false, "sign-in", 3398) -- Mossy Duckling
-  Flow.set_member(s, { member = nil })
-  local items = widths(Flow.items(s), 50)
-  eq(items[2].kind, "note_name"); eq(items[2].name, "Mossy Duckling")
-  eq(items[2].prefix .. items[2].name .. items[2].suffix, "In the museum you're Mossy Duckling. With an account you can choose your own name.")
-  items[2].lines = 2
-  eq(items[3].kind, "walk"); eq(items[3].alone, false)
-  items[#items].width = 160
-  local card = Sheet.layout(items, 390, 0)
-  box(items[4].box, 36, 238.8, 318, 44)
-  box(items[5].box, 36, 294.8, 318, 44)
-  box(items[6].box, 36, 350.8, 318, 42)
-  eq(items[7].text, "Forgot password?")
-  box(items[8].box, 107, 440.8, 176, 20)
-  box(card, 16, 56, 358, 426.8)
-  eq(Flow.act(s, "walk_alone").alone, true); eq(s.walk_alone, true)
-  eq(Flow.items(s)[3].alone, true)
+test("sheet: account cards take the spec's widths and centre on every screen", function()
+  eq(Sheet.account_width(390), 342)
+  eq(Sheet.account_width(360), 312)
+  eq(Sheet.account_width(768), 400)
+  eq(Sheet.account_width(1366), 400)
+  eq(Sheet.account_inner(390), 294)
+  local items = {
+    { kind = "title", text = "Keep your museum", h = 33, fixed = true },
+    { kind = "note", h = 69 },
+    { kind = "stack", gap = 12, items = { { kind = "button" }, { kind = "button" } } },
+    { kind = "link", h = 22 },
+  }
+  local card = Sheet.layout_account(items, 390, 0, 844, { peek = true, buttons = true })
+  eq(card.w, 342); eq(card.x, 24)
+  eq(card.y, 188); eq(card.h, 378)
+  eq(items[1].box.y, 188 + 64)
+  eq(card.body_top, items[2].box.y)
+  eq(items[3].items[1].box.h, 52)
+  eq(items[3].items[2].box.y, items[3].items[1].box.y + 52 + 12)
+  -- 64 px of card above the title when there is a round button, 44 under a peek, 30 plain.
+  local plain = { { kind = "title", h = 33, fixed = true }, { kind = "note", h = 40 } }
+  eq(Sheet.layout_account(plain, 390, 0, 844, { peek = true }).body_top, Sheet.layout_account(plain, 390, 0, 844, { peek = true }).y + 44 + 33 + 16)
+  plain = { { kind = "title", h = 33, fixed = true }, { kind = "note", h = 40 } }
+  eq(Sheet.layout_account(plain, 390, 0, 844, {}).body_top, Sheet.layout_account(plain, 390, 0, 844, {}).y + 30 + 33 + 16)
+end)
+
+test("sheet: a short screen keeps the title fixed and scrolls the body inside the card", function()
+  local items = {
+    { kind = "progress", h = 30, fixed = true },
+    { kind = "title", h = 26, fixed = true },
+    { kind = "note", h = 80 },
+    { kind = "field", h = 74 },
+    { kind = "field", h = 74 },
+    { kind = "button" },
+  }
+  local card = Sheet.layout_account(items, 844, 0, 390, { buttons = true })
+  eq(card.w, 400); eq(card.x, 222)
+  eq(card.h, 366); eq(card.y, 12)
+  ok(card.scroll_max > 0, "the body is taller than the card")
+  ok(card.body_top > card.y + 64, "the fixed header sits above the scrolling body")
+  ok(items[3].box.y >= card.body_top)
+  eq(items[6].box.h, 46)
 end)
 
 test("sheet: a sentence with a bold name wraps by words across the faces, as a <p> with <strong>", function()
@@ -58,59 +82,49 @@ test("sheet: a sentence with a bold name wraps by words across the faces, as a <
   eq(lines[2].segs[2].text, ". With an account"); eq(lines[2].segs[2].x, 16); eq(lines[2].w, 33)
 end)
 
-test("sheet: the member's menu, name, password and delete cards match the web's", function()
-  local s = Flow.new(false, "sign-in", 3398)
-  Flow.set_member(s, { member = { id = "m1", email = "visitor@example.com" } })
+test("sheet: every account screen names its peek and its round buttons", function()
+  local function chrome(s)
+    local c = Flow.chrome(s)
+    return c.peek or "-", c.back or "-", c.close and "close" or "-"
+  end
+  local s = Flow.new(false, "welcome", 7); Flow.set_member(s, { member = nil })
+  eq(chrome(s), "bunny", "-", "close")
+  Flow.act(s, "begin_create"); eq(chrome(s), "cat", "back_welcome", "-")
+  Flow.act(s, "birthday_next"); eq(chrome(s), "cat", "back_birthday", "-")
+  Flow.act(s, "back_birthday"); Flow.act(s, "back_welcome")
+  Flow.act(s, "sign_in"); eq(chrome(s), "cat", "-", "close")
+  Flow.act(s, "view_forgot"); eq(chrome(s), "percy", "back_to_signin", "-")
+  Flow.act(s, "submit"); Flow.answer(s, "forgot", 202, nil); eq(chrome(s), "percy", "-", "-")
+  s = Flow.new(false, "create", 7); Flow.set_member(s, { member = nil })
+  s.fields.month.text, s.fields.year.text = "1", tostring(os.date("*t").year - 5)
+  Flow.act(s, "birthday_next"); eq(chrome(s), "bunny", "-", "-")
+end)
+
+test("sheet: the member's rows, pass and delete card use the redesign's blocks", function()
+  local s = Flow.new(false, "sign-in", 7)
+  Flow.set_member(s, { member = { id = "m1", email = "visitor@example.com", memberSince = "2026-12-08" } })
   Flow.answer(s, "name_read", 200, { name = "Mossy Duckling", chosen = false })
   s.balance = 7
-  local items = widths(Flow.items(s), 50)
-  local card = Sheet.layout(items, 390, 0)
-  box(items[2].box, 36, 113.1, 318, 18)
-  box(items[3].box, 36, 143.1, 318, 20)
-  eq(items[4].kind, "note_name"); eq(items[4].name, "Mossy Duckling")
-  box(items[4].box, 36, 175.1, 318, 16.9)
-  eq(items[5].kind, "walk")
-  eq(items[6].kind, "verify")
-  eq(items[7].kind, "toggle")
-  local stack = items[8]
-  box(stack.items[2].box, 36, 412, 318, 42)
-  box(stack.items[4].box, 36, 512, 318, 42)
-  box(stack.items[5].box, 36, 562, 318, 42)
-  ok(math.abs(stack.items[7].box.y - 662) < 0.6)
-  box(card, 16, 56, 358, 644)
-  eq(stack.items[3].button.action, "view_email")
-
-  Flow.act(s, "view_name")
-  eq(s.fields.name.text, "Mossy Duckling")
-  items = widths(Flow.items(s), 50)
-  items[5].items[3].width = 117
-  card = Sheet.layout(items, 390, 0)
-  box(items[5].items[1].box, 36, 204, 318, 44)
-  box(items[5].items[2].box, 36, 248, 318, 16.9)
-  ok(math.abs(items[5].items[3].box.y - 264.8) < 0.6)
-  box(items[5].items[4].box, 36, 288.8, 318, 42)
-  box(card, 16, 56, 358, 292.8)
-
-  Flow.act(s, "view_password")
-  items = widths(Flow.items(s), 50)
-  card = Sheet.layout(items, 390, 0)
-  box(items[5].items[2].box, 36, 248, 318, 44)
-  box(card, 16, 56, 358, 296)
-
-  Flow.act(s, "view_email")
-  items = widths(Flow.items(s), 50)
-  card = Sheet.layout(items, 390, 0)
-  box(items[5].items[1].box, 36, 204, 318, 44)
-  box(items[5].items[2].box, 36, 248, 318, 44)
-  box(items[5].items[4].box, 36, 308.8, 318, 42)
-  box(card, 16, 56, 358, 312.8)
-
+  local items = Flow.items(s)
+  local pass = items[2]
+  eq(pass.kind, "pass"); eq(pass.name, "Mossy Duckling")
+  eq(pass.line, "Member since December 2026 \194\183 7 stamps")
+  eq(pass.confirmed, false)
+  eq(items[3].kind, "nudge")
+  local rows = items[4]
+  eq(rows.kind, "stack"); eq(#rows.items, 3)
+  eq(rows.items[1].kind, "row"); eq(rows.items[1].title, "Email & password")
+  eq(rows.items[1].desc, "visitor@example.com")
+  eq(rows.items[2].desc, "Museum news is off")
+  eq(Flow.chrome(s).close, true)
+  Flow.act(s, "open_details")
+  eq(Flow.chrome(s).back, "menu"); eq(Flow.chrome(s).close, true)
+  eq(Flow.items(s)[1].text, "Email & password")
+  Flow.act(s, "open_data")
+  eq(Flow.items(s)[1].text, "Your data")
   Flow.act(s, "view_delete")
-  items = widths(Flow.items(s), 50)
-  items[5].items[1].lines = 2
-  card = Sheet.layout(items, 390, 0)
-  box(items[5].items[2].box, 36, 237.7, 318, 44)
-  box(card, 16, 56, 358, 285.7)
+  eq(Flow.chrome(s).back, "back_data"); eq(Flow.chrome(s).close, nil)
+  eq(Flow.items(s)[1].text, "Delete your account?")
 end)
 
 test("sheet: fields take typed text up to their limit, character by character", function()
@@ -126,7 +140,7 @@ test("sheet: fields take typed text up to their limit, character by character", 
 end)
 
 test("account: a web guest signs in and up against the cookie routes, with the web's errors", function()
-  local s = Flow.new(false)
+  local s = Flow.new(false, "sign-in")
   Flow.set_member(s, { member = nil })
   s.fields.email.text, s.fields.password.text = 'a"b@c.d', "pw"
   local r = Flow.act(s, "submit")
@@ -134,27 +148,36 @@ test("account: a web guest signs in and up against the cookie routes, with the w
   eq(r.request.body, '{"email":"a\\"b@c.d","password":"pw"}')
   ok(Flow.act(s, "submit") == nil, "busy: one request at a time")
   eq(Flow.answer(s, "sign_in", 400, { error = "bad_credentials" }), "error")
-  eq(s.error, Flow.SIGN_IN_FAILED)
+  eq(s.errors.password, Flow.SIGN_IN_FAILED)
   Flow.act(s, "switch_mode")
-  ok(s.error == nil); eq(s.mode, "create")
+  eq(s.view, "welcome")
+  Flow.act(s, "begin_create")
+  eq(s.view, "birthday")
   s.fields.month.text, s.fields.year.text = "1", "1990"
+  Flow.act(s, "birthday_next")
+  eq(s.view, "details")
   r = Flow.act(s, "submit")
   eq(r.request.path, "api/me/sign-up")
-  eq(r.request.body, '{"email":"a\\\"b@c.d","password":"pw","adult":true,"news":false}')
-  Flow.answer(s, "sign_up", 400, { error = "email_taken" }); eq(s.error, Flow.EMAIL_TAKEN)
-  Flow.act(s, "submit"); Flow.answer(s, "sign_up", 400, { error = "weak_password" }); eq(s.error, Flow.WEAK_PASSWORD)
-  Flow.act(s, "submit"); Flow.answer(s, "sign_up", 400, { error = "invalid" }); eq(s.error, Flow.SIGN_UP_INVALID)
+  eq(r.request.body, '{"email":"a\\"b@c.d","password":"pw","adult":true,"news":false}')
+  Flow.answer(s, "sign_up", 400, { error = "email_taken" }); eq(s.errors.email, Flow.EMAIL_TAKEN_BASE)
+  Flow.act(s, "submit"); Flow.answer(s, "sign_up", 400, { error = "weak_password" }); eq(s.errors.password, Flow.WEAK_PASSWORD)
+  Flow.act(s, "submit"); Flow.answer(s, "sign_up", 400, { error = "invalid" }); eq(s.errors.email, Flow.SIGN_UP_INVALID)
   Flow.act(s, "submit"); eq(Flow.answer(s, "sign_up", 0, nil), "error"); eq(s.error, Flow.FAILED)
   Flow.act(s, "submit"); eq(Flow.answer(s, "sign_up", 200, { id = "m" }), "member_changed")
   eq(s.fields.password.text, "")
+  Flow.set_member(s, { member = { id = "m", email = "a@b.c" } })
+  eq(s.view, "check_mail")
 end)
 
 test("account: an installed app's guest goes to the browser for both, and its member signs out through the app", function()
-  local s = Flow.new(true)
+  local s = Flow.new(true, "sign-in")
   Flow.set_member(s, { member = nil })
-  for _, it in ipairs(Flow.items(s)) do ok(it.kind ~= "input", "no fields: the browser asks for them") end
+  for _, it in ipairs(Flow.items(s)) do ok(it.kind ~= "field", "no fields: the browser asks for them") end
   eq(Flow.act(s, "submit").browser, "sign-in")
-  Flow.act(s, "switch_mode")
+  Flow.act(s, "begin_create")
+  s.fields.month.text, s.fields.year.text = "1", "1990"
+  Flow.act(s, "birthday_next")
+  for _, it in ipairs(Flow.items(s)) do ok(it.kind ~= "field", "no fields on the browser hand-off") end
   eq(Flow.act(s, "submit").browser, "create")
   Flow.set_member(s, { member = { id = "m1", email = "" } })
   eq(Flow.act(s, "sign_out").sign_out, true)
@@ -169,26 +192,27 @@ test("account: a member changes name, password and deletes the account, as the w
   s.fields.name.text = "Bo"
   local r = Flow.act(s, "submit")
   eq(r.request.method, "PUT"); eq(r.request.body, '{"name":"Bo"}')
-  Flow.answer(s, "name", 400, { error = "reserved" }); eq(s.error, Flow.NAME_ERRORS.reserved); eq(s.view, "name")
+  Flow.answer(s, "name", 400, { error = "reserved" }); eq(s.errors.name, Flow.NAME_ERRORS.reserved); eq(s.view, "name")
   r = Flow.act(s, "reroll", 1234); eq(r.request.body, '{"seed":1234}')
   eq(Flow.answer(s, "name", 200, { name = "Tiny Easel", chosen = false }), "confirm")
   eq(s.view, "menu"); eq(s.notice, "Name saved."); eq(s.name, "Tiny Easel")
 
   Flow.act(s, "view_password")
+  eq(s.view, "account_details"); eq(s.form, "password")
   s.fields.current.text, s.fields.next.text = "old", "short"
   r = Flow.act(s, "submit"); eq(r.request.body, '{"current":"old","next":"short"}')
-  Flow.answer(s, "password", 400, { error = "invalid" }); eq(s.error, Flow.PASSWORD_FAILED)
+  Flow.answer(s, "password", 400, { error = "invalid" }); eq(s.errors.current, Flow.PASSWORD_FAILED)
   Flow.act(s, "submit"); Flow.answer(s, "password", 204, nil)
-  eq(s.notice, "Password changed."); eq(s.fields.next.text, "")
+  eq(s.notice, "Password changed."); eq(s.fields.next.text, ""); eq(s.form, nil)
 
   Flow.act(s, "view_delete")
   s.fields.delete.text = "nope"
   r = Flow.act(s, "submit"); eq(r.request.path, "api/me/delete")
-  Flow.answer(s, "delete", 400, { error = "bad_credentials" }); eq(s.error, Flow.DELETE_FAILED)
+  Flow.answer(s, "delete", 400, { error = "bad_credentials" }); eq(s.errors.delete, Flow.DELETE_FAILED)
   Flow.act(s, "submit"); eq(Flow.answer(s, "delete", 204, nil), "member_changed")
   Flow.set_member(s, { member = nil })
-  eq(s.view, "menu"); eq(s.mode, "sign-in"); ok(s.member == nil)
-  eq(Flow.items(s)[1].text, "Sign in")
+  eq(s.view, "deleted"); eq(s.mode, "sign-in"); ok(s.member == nil)
+  eq(Flow.items(s)[1].text, "Your account is deleted")
 end)
 
 test("account: the unsaved-changes warning guards sign-out and delete", function()
@@ -202,9 +226,9 @@ test("account: the unsaved-changes warning guards sign-out and delete", function
   eq(items[1].text, "Not saved yet")
   eq(items[2].kind, "note")
   ok(items[2].text:find("haven't reached the server", 1, true))
-  eq(items[3].buttons[1].label, "Cancel"); eq(items[3].buttons[2].label, "Continue anyway")
+  eq(items[3].kind, "stack"); eq(items[3].items[1].label, "Continue anyway"); eq(items[3].items[2].label, "Cancel")
   Flow.act(s, "cancel_pending"); ok(s.pending == nil)
-  eq(Flow.items(s)[2].kind, "email")
+  eq(Flow.items(s)[2].kind, "pass")
   Flow.act(s, "sign_out"); eq(s.pending.kind, "sign_out")
   local r = Flow.act(s, "continue_pending")
   eq(r.kind, "sign_out"); eq(r.request.path, "api/me/sign-out")
@@ -234,11 +258,11 @@ test("account: the house's sign-in notice opens the sign-in card", function()
   eq(items[1].text, "Sign in to get your own room")
   eq(items[2].kind, "note")
   ok(items[2].text:match("cozy corner"))
-  eq(items[3].buttons[1].label, "Open account"); eq(items[3].buttons[1].action, "open_account")
+  eq(items[3].kind, "button"); eq(items[3].label, "Open account"); eq(items[3].action, "open_account")
   eq(items[4].text, "Back to the museum"); eq(items[4].action, "close")
   eq(Flow.act(s, "open_account"), nil)
   eq(s.home, false)
-  eq(Flow.items(s)[1].text, "Sign in")
+  eq(Flow.items(s)[1].text, "Welcome back")
 end)
 
 test("account: names from a seed match core's", function()

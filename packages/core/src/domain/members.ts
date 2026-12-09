@@ -28,6 +28,8 @@ export interface Member {
   email: string
   emailVerified: boolean
   news: boolean
+  /** ISO 8601 date-time of the member's created_at. */
+  memberSince: string
 }
 
 export interface MemberJson {
@@ -35,6 +37,7 @@ export interface MemberJson {
   email: string
   emailVerified: boolean
   news: boolean
+  memberSince: string
 }
 
 export function memberJson(member: Member): MemberJson {
@@ -43,6 +46,7 @@ export function memberJson(member: Member): MemberJson {
     email: member.email,
     emailVerified: member.emailVerified,
     news: member.news,
+    memberSince: member.memberSince,
   }
 }
 
@@ -127,14 +131,32 @@ export async function exchangeNativeCode(code: string, verifier: string): Promis
   const expected = Buffer.from(spent.challenge)
   const actual = Buffer.from(createHash('sha256').update(verifier).digest('base64url'))
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null
-  const member = await queryOne<Member>(
+  const member = await queryOne<{
+    id: string
+    email: string
+    emailVerified: boolean
+    news: boolean
+    createdAt: Date
+  }>(
     `select id, email,
             email_verified_at is not null as "emailVerified",
-            news_opt_in as news
+            news_opt_in as news,
+            created_at as "createdAt"
        from members where id = $1`,
     [spent.member_id],
   )
-  return member ? startSession(member, 'native') : null
+  return member
+    ? startSession(
+        {
+          id: member.id,
+          email: member.email,
+          emailVerified: member.emailVerified,
+          news: member.news,
+          memberSince: member.createdAt.toISOString(),
+        },
+        'native',
+      )
+    : null
 }
 
 export interface SignUpOptions {
@@ -161,11 +183,11 @@ export async function signUp(
 
   const news = options.news === true
   const row = await transaction(async (client) => {
-    const inserted = await client.query<{ id: string }>(
+    const inserted = await client.query<{ id: string; createdAt: Date }>(
       `insert into members (email, password_hash, news_opt_in, unsubscribe_token, adult_confirmed_at)
        values ($1, $2, $3, $4, now())
        on conflict (email) do nothing
-       returning id`,
+       returning id, created_at as "createdAt"`,
       [canonical, await hashPassword(password), news, newToken(24)],
     )
     const member = inserted.rows[0]
@@ -181,7 +203,13 @@ export async function signUp(
   })
   if (!row) return { error: 'email_taken' }
 
-  const member: Member = { id: row.id, email: canonical, emailVerified: false, news }
+  const member: Member = {
+    id: row.id,
+    email: canonical,
+    emailVerified: false,
+    news,
+    memberSince: row.createdAt.toISOString(),
+  }
   await queueVerification(member.id, member.email)
   await purgeExpiredSessions()
   return startSession(member)
@@ -195,10 +223,12 @@ export async function signIn(email: string, password: string): Promise<Started |
     password_hash: string
     emailVerified: boolean
     news: boolean
+    createdAt: Date
   }>(
     `select id, email, password_hash,
             email_verified_at is not null as "emailVerified",
-            news_opt_in as news
+            news_opt_in as news,
+            created_at as "createdAt"
        from members where email = $1`,
     [canonical],
   )
@@ -210,6 +240,7 @@ export async function signIn(email: string, password: string): Promise<Started |
     email: member.email,
     emailVerified: member.emailVerified,
     news: member.news,
+    memberSince: member.createdAt.toISOString(),
   })
 }
 
@@ -226,6 +257,7 @@ export async function memberForSession(
     email: string
     emailVerified: boolean
     news: boolean
+    createdAt: Date
     expiresAt: Date
     renewed: boolean
   }>(
@@ -248,6 +280,7 @@ export async function memberForSession(
      select m.id, m.email,
             m.email_verified_at is not null as "emailVerified",
             m.news_opt_in as news,
+            m.created_at as "createdAt",
             coalesce((select expires_at from slid), sess.expires_at) as "expiresAt",
             sess.renew as renewed
        from sess
@@ -261,6 +294,7 @@ export async function memberForSession(
       email: row.email,
       emailVerified: row.emailVerified,
       news: row.news,
+      memberSince: row.createdAt.toISOString(),
     },
     expiresAt: row.expiresAt,
     renewed: row.renewed,
@@ -352,10 +386,17 @@ export async function resetPassword(
   const consumed = await consumeMemberToken(token, 'reset')
   if (typeof consumed === 'string') return { error: consumed }
 
-  const member = await queryOne<Member>(
+  const member = await queryOne<{
+    id: string
+    email: string
+    emailVerified: boolean
+    news: boolean
+    createdAt: Date
+  }>(
     `select id, email,
             email_verified_at is not null as "emailVerified",
-            news_opt_in as news
+            news_opt_in as news,
+            created_at as "createdAt"
        from members where id = $1`,
     [consumed.memberId],
   )
@@ -368,7 +409,13 @@ export async function resetPassword(
     ])
     await client.query(`delete from member_sessions where member_id = $1`, [member.id])
   })
-  const started = await startSession(member)
+  const started = await startSession({
+    id: member.id,
+    email: member.email,
+    emailVerified: member.emailVerified,
+    news: member.news,
+    memberSince: member.createdAt.toISOString(),
+  })
   await getMailer().send({ to: member.email, ...passwordChangedMessage() })
   return started
 }
@@ -377,7 +424,7 @@ export async function requestEmailChange(
   memberId: string,
   email: string,
   password: string,
-): Promise<'ok' | 'bad_credentials' | 'invalid' | 'email_taken'> {
+): Promise<'ok' | 'bad_credentials' | 'invalid' | 'email_taken' | 'limited'> {
   const canonical = canonicalEmail(email)
   if (!validEmail(canonical)) return 'invalid'
 
@@ -391,6 +438,7 @@ export async function requestEmailChange(
   const taken = await queryOne(`select 1 from members where email = $1 and id <> $2`, [canonical, memberId])
   if (taken) return 'email_taken'
 
+  if (!(await hit(`member-email-change:${memberId}`, { limit: 5, windowSeconds: 60 * 60 })).allowed) return 'limited'
   const token = await issueMemberToken(memberId, 'email_change', { newEmail: canonical })
   await getMailer().send({ to: canonical, ...emailChangeConfirmation(token) })
   return 'ok'

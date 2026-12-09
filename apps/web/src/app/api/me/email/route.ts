@@ -19,6 +19,7 @@ export async function POST(request: Request) {
 
   const result = await requestEmailChange(guard.member.id, email, password)
   if (result === 'email_taken') return json({ error: 'email_taken' }, 409)
+  if (result === 'limited') return json({ error: 'rate_limited' }, 429)
   if (result !== 'ok') return json({ error: result }, 400)
 
   return empty(202)

@@ -47,6 +47,7 @@ end
 
 local function show_toast(self, t)
   local invite = t.kind == "invite"
+  if invite then msg.post("bootstrap:/sheets#sheets", "guest_nudge", { after = 2.0 }) end
   gui.set_enabled(self.coin, t.kind == "earned")
   gui.set_text(self.label, invite and Economy.INVITE_TEXT .. " " or t.text)
   gui.set_text(self.join, invite and Economy.INVITE_JOIN or "")

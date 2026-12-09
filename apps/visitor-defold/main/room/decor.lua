@@ -195,7 +195,11 @@ local function apply(self, next, landed)
   local hearts = Decorate.cozyLevel(next).hearts
   Draft.apply(s, next)
   for _, p in ipairs(next) do
-    if p.kind == "prop" and not before[p.id] then msg.post("bootstrap:/quests#quests", "quest", { kind = "place-decoration" }); break end
+    if p.kind == "prop" and not before[p.id] then
+      msg.post("bootstrap:/quests#quests", "quest", { kind = "place-decoration" })
+      msg.post("bootstrap:/sheets#sheets", "guest_nudge", { after = 0.2 })
+      break
+    end
   end
   if landed then
     self.bounces[landed] = 0

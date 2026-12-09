@@ -1,6 +1,13 @@
+import type { Metadata } from 'next'
+import { AccountPage } from '../account-page'
 import UnsubscribeAction from './action'
 
 export const dynamic = 'force-dynamic'
+
+export const metadata: Metadata = {
+  title: 'Museum news — Tiny Museum',
+  referrer: 'no-referrer',
+}
 
 export default async function Unsubscribe({
   searchParams,
@@ -10,19 +17,8 @@ export default async function Unsubscribe({
   const { token } = await searchParams
 
   return (
-    <main className="page">
-      <h1 className="script page-title">Museum news</h1>
-      {token ? (
-        <>
-          <p>
-            One click turns off museum news for this account. Account emails, like password resets,
-            still reach you.
-          </p>
-          <UnsubscribeAction token={token} />
-        </>
-      ) : (
-        <p>This link is missing its token. Open the link from your email again, or change news in account settings.</p>
-      )}
-    </main>
+    <AccountPage peek="percy">
+      <UnsubscribeAction token={token ?? null} />
+    </AccountPage>
   )
 }

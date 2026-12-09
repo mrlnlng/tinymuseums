@@ -51,7 +51,26 @@ export async function complete(id: number): Promise<void> {
   await query(`update jobs set status = 'done', locked_at = null where id = $1`, [id])
 }
 
+/** Thrown by a handler that must wait, not fail: the job runs again later without spending an attempt. */
+export class Deferred extends Error {
+  readonly seconds: number
+  constructor(seconds: number, reason: string) {
+    super(reason)
+    this.seconds = seconds
+  }
+}
+
 export async function fail(id: number, attempts: number, error: unknown): Promise<void> {
+  if (error instanceof Deferred) {
+    await query(
+      `update jobs
+          set status = 'pending', attempts = greatest(attempts - 1, 0), last_error = $2, locked_at = null,
+              run_after = now() + ($3 || ' seconds')::interval
+        where id = $1`,
+      [id, error.message, String(error.seconds)],
+    )
+    return
+  }
   const message = error instanceof Error ? error.message : String(error)
   const exhausted = attempts >= MAX_ATTEMPTS
   const backoffSeconds = Math.min(300, 2 ** attempts * 5)

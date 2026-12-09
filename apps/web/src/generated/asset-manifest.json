@@ -1,6 +1,53 @@
 {
   "base": "/immutable/",
   "images": {
+    "account/envelope": {
+      "w": 108,
+      "h": 84,
+      "x2": {
+        "w": 108,
+        "h": 84,
+        "src": "account-envelope.63dbef46c0.webp"
+      }
+    },
+    "account/peek-bunny": {
+      "w": 320,
+      "h": 359,
+      "x2": {
+        "w": 320,
+        "h": 359,
+        "src": "account-peek-bunny.b9d2b2c7fd.webp",
+        "avif": "account-peek-bunny.eb5ede85b2.avif"
+      }
+    },
+    "account/peek-cat": {
+      "w": 419,
+      "h": 460,
+      "x2": {
+        "w": 419,
+        "h": 460,
+        "src": "account-peek-cat.d720a7b704.webp"
+      }
+    },
+    "account/peek-percy": {
+      "w": 139,
+      "h": 188,
+      "x2": {
+        "w": 139,
+        "h": 188,
+        "src": "account-peek-percy.837a6c2741.webp",
+        "avif": "account-peek-percy.3e00f73b39.avif"
+      }
+    },
+    "account/stamp": {
+      "w": 68,
+      "h": 78,
+      "x2": {
+        "w": 68,
+        "h": 78,
+        "src": "account-stamp.d5c9ae8284.webp"
+      }
+    },
     "bunny": {
       "w": 380,
       "h": 552,

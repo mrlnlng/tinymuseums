@@ -1,6 +1,13 @@
+import type { Metadata } from 'next'
+import { AccountPage } from '../account-page'
 import AccountTokenAction from '../token-action'
 
 export const dynamic = 'force-dynamic'
+
+export const metadata: Metadata = {
+  title: 'Confirm your email — Tiny Museum',
+  referrer: 'no-referrer',
+}
 
 export default async function VerifyEmail({
   searchParams,
@@ -10,21 +17,18 @@ export default async function VerifyEmail({
   const { token } = await searchParams
 
   return (
-    <main className="page">
-      <h1 className="script page-title">Confirm your email</h1>
-      {token ? (
-        <>
-          <p>One click and your email is confirmed, so password resets can reach you.</p>
-          <AccountTokenAction
-            token={token}
-            action="verify"
-            label="Confirm my email"
-            success="Your email is confirmed. Welcome in."
-          />
-        </>
-      ) : (
-        <p>This link is missing its token. Open the link from your email again, or ask for a new one.</p>
-      )}
-    </main>
+    <AccountPage>
+      <AccountTokenAction
+        token={token ?? null}
+        action="verify"
+        title="Confirm your email"
+        body="One tap and you're confirmed."
+        picture="envelope"
+        label="Confirm my email"
+        successTitle="You're all set!"
+        successBody="Your email is confirmed. Your museum is saved to your account, and you can reset your password if you ever forget it."
+        successCta="Back to the museum"
+      />
+    </AccountPage>
   )
 }

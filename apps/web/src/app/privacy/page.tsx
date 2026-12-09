@@ -45,8 +45,8 @@ export default function PrivacyPage() {
         <section className={styles.section}>
           <h2 className="section-title">Who we are</h2>
           <p>
-            {BRAND} (&ldquo;the museum&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) runs
-            tinymuseums.com and the Tiny Museum game. We decide how and why your personal
+            Tiny Museums (&ldquo;the museum&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) runs
+            tinymuseums.com and the Tiny Museum game. We are based in Canada. We decide how and why your personal
             information is used. You can reach us at{' '}
             <a href="mailto:hello@tinymuseums.com">hello@tinymuseums.com</a>.
           </p>

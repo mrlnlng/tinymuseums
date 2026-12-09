@@ -227,6 +227,8 @@ form, which 4 and 8 share: one worker owns it).
 
 ## Decisions
 
+- 2026-12-08: operator name is "Tiny Museums", based in Canada; terms governed by Canadian law. SES production access granted.
+
 Made (owner, 2026-12-08):
 - Provider: Amazon SES.
 - Notification topics: museum news only, opt-in.

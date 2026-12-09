@@ -43,8 +43,8 @@ export default function TermsPage() {
         <section className={styles.section}>
           <h2 className="section-title">Who we are</h2>
           <p>
-            {BRAND} (&ldquo;the museum&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) runs
-            tinymuseums.com and the Tiny Museum game. These terms are between you and us. You can
+            Tiny Museums (&ldquo;the museum&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) runs
+            tinymuseums.com and the Tiny Museum game. We are based in Canada. These terms are between you and us. You can
             reach us at <a href="mailto:hello@tinymuseums.com">hello@tinymuseums.com</a>.
           </p>
           <p>
@@ -191,6 +191,14 @@ export default function TermsPage() {
             data, or lost virtual items. Nothing in these terms limits liability that cannot be
             limited by law, including for death or personal injury caused by negligence, for fraud,
             or for your statutory consumer rights.
+          </p>
+        </section>
+
+        <section className={styles.section}>
+          <h2 className="section-title">Governing law</h2>
+          <p>
+            These terms are governed by the laws of Canada and of the province where we are based.
+            If you live elsewhere, you keep any protections your local consumer law gives you.
           </p>
         </section>
 

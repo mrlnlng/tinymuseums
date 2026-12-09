@@ -148,7 +148,7 @@ end
 
 -- createPlacementLayer.set: one sprite per placement, its height from its picture's aspect. Wear is a
 -- cover over its whole surface. Each entry: id, image, x, y (centre), z, w, h, flip, and the extras the
--- web draws with it (a drop silhouette, a contact shadow on the floor, a bulb's cord).
+-- web draws with it (a bulb's cord; furniture casts no shadows).
 function M.items(placements, room_width)
   local out = {}
   for index, p in ipairs(placements) do
@@ -215,13 +215,6 @@ function M.items(placements, room_width)
         if p.zone == "ceiling" then reach = math.max(0, Layout.CEILING_Y - top)
         else reach = math.max(0, M.CEILING + 0.05 - top) end
         it.cord = { x = it.x, y = top + reach / 2, w = 0.012, h = reach }
-      elseif p.zone == "wall" then
-        -- The window's own layers supply its edges; a second silhouette would show through the glass.
-        if p.kind == "prop" and p.ref ~= "window" then it.silhouette = { dx = 0.05, dy = -0.07, alpha = 0.3 } end
-      elseif p.zone ~= "ceiling"
-        and not (p.ref == "dust" or (SPEC.props[p.ref] and SPEC.props[p.ref].floorCovering)) then
-        it.silhouette = { dx = 0.07, dy = -0.03, alpha = p.zone == "top" and 0.14 or 0.2 }
-        it.contact = { x = it.x, y = base + 0.02, w = w * 1.08, h = math.min(0.24, 0.1 + w * 0.05) }
       end
       out[#out + 1] = it
     end

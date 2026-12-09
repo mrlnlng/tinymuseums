@@ -240,7 +240,7 @@ test("a v2 floor thing grows from its feet line and keeps its depth in z", funct
   near(it.y, -0.05 - 0.8 + h / 2, 1e-9)
   near(it.y - it.h / 2, -0.85, 1e-9)
   near(it.z, 3.07 + 0.02 * (0.8 - 0.51) / (1.1 - 0.51), 1e-9)
-  ok(it.silhouette and it.contact)
+  eq(it.silhouette, nil); eq(it.contact, nil) -- no furniture shadows
 end)
 
 test("a v2 rug sits at its depth and stays under the furniture", function()
@@ -309,7 +309,7 @@ test("v2 riders take their x/y from s/o and draw just over the parent", function
   near(rider.x, pos.x, 1e-9)
   near(rider.y - rider.h / 2, surface.y, 1e-9)
   near(rider.z, parent.z + 0.004 + 0.0005, 1e-9)
-  eq(rider.silhouette.alpha, 0.14)
+  eq(rider.silhouette, nil)
 end)
 
 test("the floor strip uses the flooring finish's picture", function()

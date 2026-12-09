@@ -5,18 +5,26 @@ import { useEscapeKey } from '@/shared/hooks/useEscapeKey'
 import { useEffect, useRef, useState } from 'react'
 import { useMember } from '@/shared/lib/slots'
 import type { AccountMode as Mode } from '@/features/account/lib/account'
+import { MONTHS, birthYears, isAtLeast13 } from '@/features/account/lib/age'
 import { useVisitorName, type NameError } from '@/features/presence/lib/useVisitorName'
 import WalkAlone from '@/features/presence/components/WalkAlone'
 import Purse from '@/features/economy/components/Purse'
 import { useSound } from '@/features/sound/components/SoundProvider'
+import styles from './AccountSheet.module.css'
 
-type View = 'menu' | 'name' | 'password' | 'delete'
+type View = 'menu' | 'name' | 'password' | 'delete' | 'email'
+type AuthView = 'credentials' | 'forgot'
 
 type Pending = { action: 'sign-out' } | { action: 'delete'; password: string }
 
 const FAILED = "Couldn't do that — try again in a moment."
-const PASSWORD_FAILED = "That didn't work — check the current password, and make the new one 8–72 characters."
+const PASSWORD_FAILED =
+  "That didn't work — check the current password, and try a new one of 8–72 characters that isn't easy to guess."
 const DELETE_FAILED = "That password doesn't match."
+const WEAK_PASSWORD = 'That password is too common — try a longer one.'
+const UNDER_13 = "Accounts are for visitors 13 and older, so we can't make one for you. You can keep exploring the museum as a guest!"
+const FORGOT_SENT = 'If that email has an account, a reset link is on its way.'
+const NEWS_UNAVAILABLE = "Museum news emails aren't available yet."
 const NAME_ERRORS: Record<NameError, string> = {
   length: 'Use 2–20 characters.',
   characters: 'Use letters, numbers, spaces and \' - . _ only.',
@@ -38,9 +46,19 @@ export default function AccountSheet({
   const { play } = useSound()
   const { member, refreshMember, signUp, signIn, changePassword, signOut, deleteAccount } = useMember()
   const [mode, setMode] = useState<Mode>(initialMode)
+  const [authView, setAuthView] = useState<AuthView>('credentials')
+  const [forgotSent, setForgotSent] = useState(false)
   const [view, setView] = useState<View>('menu')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [birthMonth, setBirthMonth] = useState('')
+  const [birthYear, setBirthYear] = useState('')
+  const [news, setNews] = useState(false)
+  const [newsOn, setNewsOn] = useState<boolean | null>(null)
+  const [newsBusy, setNewsBusy] = useState(false)
+  const [resendBusy, setResendBusy] = useState(false)
+  const [newEmail, setNewEmail] = useState('')
+  const [emailPassword, setEmailPassword] = useState('')
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [deletePassword, setDeletePassword] = useState('')
@@ -69,20 +87,37 @@ export default function AccountSheet({
     hadMember.current = member !== null
     if (signedOut) {
       setMode('sign-in')
+      setAuthView('credentials')
+      setForgotSent(false)
       setView('menu')
       setPending(null)
       setError(null)
       setNotice(null)
+      setNewsOn(null)
     }
   }, [member])
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    setBusy(true)
     setError(null)
+    setNotice(null)
+
+    if (mode === 'create') {
+      if (birthMonth === '' || birthYear === '') {
+        play('error')
+        setError('Choose your birth month and year.')
+        return
+      }
+      if (!isAtLeast13(Number(birthMonth), Number(birthYear))) {
+        setNotice(UNDER_13)
+        return
+      }
+    }
+
+    setBusy(true)
     try {
       if (mode === 'create') {
-        const result = await signUp(email, password)
+        const result = await signUp(email, password, { adult: true, news })
         if (result === null) {
           setPassword('')
           play('confirm')
@@ -91,7 +126,11 @@ export default function AccountSheet({
           setError(
             result === 'email_taken'
               ? 'That email already has an account — sign in instead.'
-              : 'Use a real email and a password of 8–72 characters.',
+              : result === 'weak_password'
+                ? WEAK_PASSWORD
+                : result === 'age'
+                  ? UNDER_13
+                  : 'Use a real email and a password of 8–72 characters.',
           )
         }
       } else {
@@ -103,6 +142,137 @@ export default function AccountSheet({
           play('error')
           setError("That email and password don't match.")
         }
+      }
+    } catch {
+      play('error')
+      setError(FAILED)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitForgot(event: React.FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      await fetch('/api/me/password/forgot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      })
+    } catch {
+      // The answer is the same whether the address exists or the network hiccups.
+    } finally {
+      setBusy(false)
+      setForgotSent(true)
+      setNotice(FORGOT_SENT)
+    }
+  }
+
+  async function resendVerification() {
+    const currentMember = member
+    if (!currentMember) return
+    setResendBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const res = await fetch('/api/me/verify/resend', {
+        method: 'POST',
+        headers: { 'X-TM-Member': currentMember.id },
+      })
+      if (res.status === 204) {
+        setNotice('Sent — check your inbox.')
+        play('confirm')
+      } else if (res.status === 429) {
+        play('error')
+        setError('Try again in a bit.')
+      } else if (res.status === 409) {
+        await refreshMember()
+        setNotice('Your email is confirmed.')
+        play('confirm')
+      } else {
+        play('error')
+        setError(FAILED)
+      }
+    } catch {
+      play('error')
+      setError(FAILED)
+    } finally {
+      setResendBusy(false)
+    }
+  }
+
+  async function toggleNews(on: boolean) {
+    const currentMember = member
+    if (!currentMember) return
+    setNewsBusy(true)
+    setError(null)
+    setNotice(null)
+    setNewsOn(on)
+    try {
+      const res = await fetch('/api/me/news', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-TM-Member': currentMember.id },
+        body: JSON.stringify({ on }),
+      })
+      if (res.ok) {
+        const body = (await res.json().catch(() => null)) as { news?: unknown } | null
+        setNewsOn(typeof body?.news === 'boolean' ? body.news : on)
+        await refreshMember()
+        setNotice(on ? 'Museum news emails are on.' : 'Museum news emails are off.')
+        play('confirm')
+      } else if (res.status === 409) {
+        setNewsOn(null)
+        play('error')
+        setError('Confirm your email first.')
+      } else if (res.status === 404) {
+        setNewsOn(null)
+        setNotice(NEWS_UNAVAILABLE)
+      } else {
+        setNewsOn(null)
+        play('error')
+        setError(FAILED)
+      }
+    } catch {
+      setNewsOn(null)
+      play('error')
+      setError(FAILED)
+    } finally {
+      setNewsBusy(false)
+    }
+  }
+
+  async function submitEmail(event: React.FormEvent) {
+    event.preventDefault()
+    const currentMember = member
+    if (!currentMember) return
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const res = await fetch('/api/me/email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TM-Member': currentMember.id },
+        body: JSON.stringify({ email: newEmail, password: emailPassword }),
+      })
+      if (res.status === 202) {
+        setView('menu')
+        setNewEmail('')
+        setEmailPassword('')
+        setNotice('Check your new inbox to confirm the change.')
+        play('confirm')
+      } else if (res.status === 409) {
+        play('error')
+        setError('That email already has an account.')
+      } else if (res.status === 400) {
+        const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+        play('error')
+        setError(body?.error === 'bad_credentials' ? "That password doesn't match." : 'Use a real email.')
+      } else {
+        play('error')
+        setError(FAILED)
       }
     } catch {
       play('error')
@@ -210,85 +380,210 @@ export default function AccountSheet({
     else void runDelete(p.password, true)
   }
 
+  function showSignIn() {
+    setMode('sign-in')
+    setAuthView('credentials')
+    setForgotSent(false)
+    setError(null)
+    setNotice(null)
+  }
+
+  function showCreate() {
+    setMode('create')
+    setAuthView('credentials')
+    setForgotSent(false)
+    setError(null)
+    setNotice(null)
+  }
+
+  function showForgot() {
+    setAuthView('forgot')
+    setError(null)
+    setNotice(null)
+    setForgotSent(false)
+  }
+
+  const checkedNews = newsOn ?? member?.news ?? false
+
   return (
     <div ref={dialogRef} className="bug-report" role="dialog" aria-modal="true" aria-labelledby="account-title">
       <button type="button" className="bug-report-scrim" onClick={onClose} aria-label="Close" />
 
       {member === null ? (
-        <form className="bug-report-card" onSubmit={submit}>
+        <div className="bug-report-card">
           <h2 id="account-title" className="script bug-report-title">
-            {mode === 'create' ? 'Create account' : 'Sign in'}
+            {authView === 'forgot' ? 'Reset password' : mode === 'create' ? 'Create account' : 'Sign in'}
           </h2>
 
-          {visitorName.name ? (
-            <p className="bug-report-note">
-              In the museum you&apos;re <strong>{visitorName.name}</strong>. With an account you can
-              choose your own name.
-            </p>
-          ) : null}
-          {mode === 'sign-in' ? <WalkAlone /> : null}
+          {authView === 'forgot' ? (
+            forgotSent ? (
+              <>
+                <p className="bug-report-note" role="status">
+                  {FORGOT_SENT}
+                </p>
+                <div className="bug-report-actions">
+                  <button type="button" className="button" onClick={showSignIn} data-sound>
+                    Back to sign in
+                  </button>
+                </div>
+              </>
+            ) : (
+              <form onSubmit={submitForgot}>
+                <p className="bug-report-note">
+                  Enter the email you signed up with and we&apos;ll send a reset link if it has an
+                  account.
+                </p>
+                <input
+                  ref={emailRef}
+                  className="bug-report-input"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Email"
+                  autoComplete="email"
+                  aria-label="Email"
+                  required
+                />
+                <div className="bug-report-actions">
+                  <button
+                    type="button"
+                    className="button quiet"
+                    disabled={busy}
+                    onClick={showSignIn}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="button" disabled={busy} data-sound>
+                    Send reset link
+                  </button>
+                </div>
+              </form>
+            )
+          ) : (
+            <form onSubmit={submit}>
+              {visitorName.name ? (
+                <p className="bug-report-note">
+                  In the museum you&apos;re <strong>{visitorName.name}</strong>. With an account you can
+                  choose your own name.
+                </p>
+              ) : null}
+              {mode === 'sign-in' ? <WalkAlone /> : null}
 
-          <input
-            ref={emailRef}
-            className="bug-report-input"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email"
-            autoComplete="email"
-            aria-label="Email"
-            required
-          />
-          <input
-            className="bug-report-input"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password"
-            autoComplete={mode === 'create' ? 'new-password' : 'current-password'}
-            aria-label="Password"
-            required
-          />
+              <input
+                ref={emailRef}
+                className="bug-report-input"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Email"
+                autoComplete="email"
+                aria-label="Email"
+                required
+              />
+              <input
+                className="bug-report-input"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                autoComplete={mode === 'create' ? 'new-password' : 'current-password'}
+                aria-label="Password"
+                required
+              />
 
-          {mode === 'create' ? (
-            <>
-              <p className="bug-report-note">
-                There&apos;s no password reset yet — if you forget it, this account can&apos;t be
-                recovered.
-              </p>
-              <p className="bug-report-note">
-                Your email and the things you save here. Other visitors see your character and name
-                while you&apos;re here; where you walk isn&apos;t kept.
-              </p>
-            </>
-          ) : null}
+              {mode === 'sign-in' ? (
+                <button type="button" className={styles.forgot} onClick={showForgot}>
+                  Forgot password?
+                </button>
+              ) : (
+                <>
+                  <div className={styles.ageRow}>
+                    <select
+                      className={styles.select}
+                      value={birthMonth}
+                      onChange={(e) => {
+                        setBirthMonth(e.target.value)
+                        if (notice === UNDER_13) setNotice(null)
+                      }}
+                      aria-label="Birth month"
+                      required
+                    >
+                      <option value="">Birth month</option>
+                      {MONTHS.map((month, index) => (
+                        <option key={month} value={index + 1}>
+                          {month}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      className={styles.select}
+                      value={birthYear}
+                      onChange={(e) => {
+                        setBirthYear(e.target.value)
+                        if (notice === UNDER_13) setNotice(null)
+                      }}
+                      aria-label="Birth year"
+                      required
+                    >
+                      <option value="">Birth year</option>
+                      {birthYears().map((year) => (
+                        <option key={year} value={year}>
+                          {year}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-          {error ? (
-            <p className="bug-report-error" role="alert">
-              {error}
-            </p>
-          ) : null}
+                  <label className={styles.check}>
+                    <input
+                      type="checkbox"
+                      checked={news}
+                      onChange={(e) => setNews(e.target.checked)}
+                    />
+                    Email me museum news
+                  </label>
 
-          <div className="bug-report-actions">
-            <button type="button" className="button quiet" onClick={onClose} data-sound>
-              Close
-            </button>
-            <button type="submit" className="button" disabled={busy} data-sound>
-              {mode === 'create' ? 'Create account' : 'Sign in'}
-            </button>
-          </div>
+                  <p className={styles.legal}>
+                    By creating an account you agree to our <a href="/terms">Terms</a> and{' '}
+                    <a href="/privacy">Privacy Policy</a>.
+                  </p>
+                  <p className="bug-report-note">
+                    Your email and the things you save here. Other visitors see your character and name
+                    while you&apos;re here; where you walk isn&apos;t kept.
+                  </p>
+                </>
+              )}
 
-          <button
-            type="button"
-            className="account-switch"
-            onClick={() => {
-              setMode(mode === 'create' ? 'sign-in' : 'create')
-              setError(null)
-            }}
-          >
-            {mode === 'create' ? 'Have an account? Sign in' : 'New here? Create account'}
-          </button>
-        </form>
+              {error ? (
+                <p className="bug-report-error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              {notice ? (
+                <p className={notice === UNDER_13 ? styles.guest : 'bug-report-note'} role="status">
+                  {notice}
+                </p>
+              ) : null}
+
+              <div className="bug-report-actions">
+                <button type="button" className="button quiet" onClick={onClose} data-sound>
+                  {notice === UNDER_13 ? 'Keep exploring' : 'Close'}
+                </button>
+                <button type="submit" className="button" disabled={busy || notice === UNDER_13} data-sound>
+                  {mode === 'create' ? 'Create account' : 'Sign in'}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="account-switch"
+                onClick={mode === 'create' ? showSignIn : showCreate}
+              >
+                {mode === 'create' ? 'Have an account? Sign in' : 'New here? Create account'}
+              </button>
+            </form>
+          )}
+        </div>
       ) : pending !== null ? (
         <div className="bug-report-card">
           <h2 id="account-title" className="script bug-report-title">
@@ -316,6 +611,21 @@ export default function AccountSheet({
           </h2>
 
           {member.email !== '' ? <p className="account-email">{member.email}</p> : null}
+          {!member.emailVerified ? (
+            <div className={styles.verify}>
+              <p className="bug-report-note">
+                <strong>Confirm your email</strong> to get password resets and museum news.
+              </p>
+              <button
+                type="button"
+                className={styles.verifyButton}
+                disabled={resendBusy}
+                onClick={() => void resendVerification()}
+              >
+                {resendBusy ? 'Sending…' : 'Send again'}
+              </button>
+            </div>
+          ) : null}
           <Purse />
           {visitorName.name ? (
             <p className="bug-report-note">
@@ -323,7 +633,11 @@ export default function AccountSheet({
             </p>
           ) : null}
           {view === 'menu' ? <WalkAlone /> : null}
-          {notice ? <p className="bug-report-note">{notice}</p> : null}
+          {notice ? (
+            <p className="bug-report-note" role="status">
+              {notice}
+            </p>
+          ) : null}
           {error ? (
             <p className="bug-report-error" role="alert">
               {error}
@@ -331,55 +645,85 @@ export default function AccountSheet({
           ) : null}
 
           {view === 'menu' ? (
-            <div className="account-actions">
-              <button
-                type="button"
-                className="button quiet"
-                disabled={busy || visitorName.name === null}
-                onClick={() => {
-                  setView('name')
-                  setNameDraft(visitorName.name ?? '')
-                  setError(null)
-                  setNotice(null)
-                }}
-              >
-                Change name
-              </button>
-              <button
-                type="button"
-                className="button quiet"
-                disabled={busy}
-                onClick={() => {
-                  setView('password')
-                  setError(null)
-                }}
-              >
-                Change password
-              </button>
-              <button
-                type="button"
-                className="button quiet"
-                disabled={busy}
-                onClick={() => void doSignOut(false)}
-                data-sound
-              >
-                Sign out
-              </button>
-              <button
-                type="button"
-                className="button quiet account-danger"
-                disabled={busy}
-                onClick={() => {
-                  setView('delete')
-                  setError(null)
-                }}
-              >
-                Delete account
-              </button>
-              <button type="button" className="account-switch" onClick={onClose}>
-                Close
-              </button>
-            </div>
+            <>
+              <div className={styles.news}>
+                <span className={styles.newsLabel}>Museum news emails</span>
+                <input
+                  className={styles.newsToggle}
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Museum news emails"
+                  checked={checkedNews}
+                  disabled={newsBusy}
+                  onChange={(e) => void toggleNews(e.target.checked)}
+                />
+              </div>
+              <div className="account-actions">
+                <button
+                  type="button"
+                  className="button quiet"
+                  disabled={busy || visitorName.name === null}
+                  onClick={() => {
+                    setView('name')
+                    setNameDraft(visitorName.name ?? '')
+                    setError(null)
+                    setNotice(null)
+                  }}
+                >
+                  Change name
+                </button>
+                <button
+                  type="button"
+                  className="button quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    setView('email')
+                    setNewEmail('')
+                    setEmailPassword('')
+                    setError(null)
+                    setNotice(null)
+                  }}
+                >
+                  Change email
+                </button>
+                <button
+                  type="button"
+                  className="button quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    setView('password')
+                    setError(null)
+                    setNotice(null)
+                  }}
+                >
+                  Change password
+                </button>
+                <button
+                  type="button"
+                  className="button quiet"
+                  disabled={busy}
+                  onClick={() => void doSignOut(false)}
+                  data-sound
+                >
+                  Sign out
+                </button>
+                <button
+                  type="button"
+                  className="button quiet account-danger"
+                  disabled={busy}
+                  onClick={() => {
+                    setView('delete')
+                    setError(null)
+                    setNotice(null)
+                  }}
+                >
+                  Delete account
+                </button>
+                <button type="button" className="account-switch" onClick={onClose}>
+                  Close
+                </button>
+              </div>
+            </>
           ) : view === 'name' ? (
             <form onSubmit={submitName}>
               <input
@@ -415,6 +759,49 @@ export default function AccountSheet({
                 </button>
                 <button type="submit" className="button" disabled={busy} data-sound>
                   Save
+                </button>
+              </div>
+            </form>
+          ) : view === 'email' ? (
+            <form onSubmit={submitEmail}>
+              <input
+                className="bug-report-input"
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="New email"
+                autoComplete="email"
+                aria-label="New email"
+                required
+              />
+              <input
+                className="bug-report-input"
+                type="password"
+                value={emailPassword}
+                onChange={(e) => setEmailPassword(e.target.value)}
+                placeholder="Your password"
+                autoComplete="current-password"
+                aria-label="Your password"
+                required
+              />
+              <p className="bug-report-note">
+                We&apos;ll send a confirmation link to the new address. Your current email stays until
+                you confirm it.
+              </p>
+              <div className="bug-report-actions">
+                <button
+                  type="button"
+                  className="button quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    setView('menu')
+                    setError(null)
+                  }}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="button" disabled={busy} data-sound>
+                  Send confirmation
                 </button>
               </div>
             </form>

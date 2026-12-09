@@ -18,10 +18,13 @@ export function limited(result: { retryAfterSeconds: number }): Response {
   return json({ error: 'rate_limited' }, 429, { 'retry-after': String(result.retryAfterSeconds) })
 }
 
+export function emailRateKey(email: string): string {
+  return createHmac('sha256', env.sessionSecret).update(email).digest('base64url').slice(0, 22)
+}
+
 // Sign-in, password changes, and deletion share one password-attempt budget.
 export async function checkPasswordRateLimit(email: string): Promise<Response | null> {
-  const key = createHmac('sha256', env.sessionSecret).update(email).digest('base64url').slice(0, 22)
-  const result = await hit(`member-sign-in:email:${key}`, { limit: 10, windowSeconds: 15 * 60 })
+  const result = await hit(`member-sign-in:email:${emailRateKey(email)}`, { limit: 10, windowSeconds: 15 * 60 })
   return result.allowed ? null : limited(result)
 }
 

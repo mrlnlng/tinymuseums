@@ -5,10 +5,11 @@ import { FRAME_FORMAT, FRAME_PNG_TIERS, FRAME_VERSION, renderSinglePieceFrame } 
 import { sealEpoch } from './domain/epoch.ts'
 import { ImageRejected, generateDerivatives } from './media/images.ts'
 import { enqueue, type Job } from './infra/jobs.ts'
-import { getMailer, newWorkNotice } from './infra/mail.ts'
+import { deliverMail, getMailer, newWorkNotice, type Message } from './infra/mail.ts'
 import { SKETCH_VERSION, renderSketch } from './media/sketch.ts'
 import { frameAvifKey, framePngKey, pieceFrameKey, pieceSketchKey, getStorage, type Storage } from './media/storage.ts'
 import { confirmedFollowers } from './domain/audience.ts'
+import { runRetention } from './domain/retention.ts'
 import type { Derivative } from './types.ts'
 
 export async function handleDerivatives(assetId: string): Promise<void> {
@@ -155,6 +156,21 @@ export async function handleNotifyFollowers(artistId: string): Promise<void> {
   }
 }
 
+export async function handleSendMail(message: Message): Promise<void> {
+  if (typeof message.to !== 'string' || typeof message.subject !== 'string' || typeof message.body !== 'string') {
+    throw new Error('Invalid send_mail payload')
+  }
+  await deliverMail(message)
+}
+
+export async function handleRetention(): Promise<void> {
+  const result = await runRetention()
+  console.log(
+    `[worker] retention removed ${result.tokens} token(s), ${result.members} idle account(s), ` +
+      `${result.bugReports} resolved bug report(s)`,
+  )
+}
+
 export async function runJob(job: Job): Promise<void> {
   const payload = job.payload as { assetId?: string; artistId?: string }
 
@@ -170,6 +186,12 @@ export async function runJob(job: Job): Promise<void> {
       return
     case 'notify_followers':
       if (payload.artistId) await handleNotifyFollowers(payload.artistId)
+      return
+    case 'send_mail':
+      await handleSendMail(job.payload as unknown as Message)
+      return
+    case 'retention':
+      await handleRetention()
       return
     default:
       throw new Error(`Unknown job kind: ${job.kind}`)

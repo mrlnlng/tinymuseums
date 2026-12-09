@@ -142,15 +142,16 @@ Guests still see others' messages.
   and unsubscribe links land on a page whose button does the work (POST). The only GET-free action
   is the RFC 8058 one-click POST from the mail client.
 - Token pages send `Referrer-Policy: no-referrer`; tokens never appear in logs.
-- **No account enumeration:** sign-up with a taken email answers the same as success and emails the
-  real owner "someone tried to sign up with your address"; forgot-password always answers 202.
+- **Account enumeration:** forgot-password always answers 202. Sign-up keeps its `email_taken`
+  answer (a player must know to sign in instead, and sign-up signs in at once), rate limited per IP;
+  accepted residual risk.
 - **Separate streams:** transactional mail and news use separate SES configuration sets (and a
   `news.` subdomain), so news complaints never hurt password-reset delivery. CloudWatch alarms at 5 %
   bounce and 0.1 % complaint (AWS pauses around 10 % and 0.5 %); Gmail/Yahoo need complaints < 0.3 %.
 - Tests use the SES mailbox simulator (bounce/complaint/success addresses), never real inboxes.
 - **Passwords:** reject the most common passwords and known-breached ones (Have I Been Pwned range
-  API, k-anonymity: only a hash prefix leaves the server). Email the member on password change and on
-  sign-in from a new device.
+  API, k-anonymity: only a hash prefix leaves the server). Email the member on password change (a
+  new-device sign-in notice is deferred).
 
 ## Existing members at launch
 
@@ -180,6 +181,30 @@ Guests still see others' messages.
 - No cookie banner: the only cookie is the sign-in cookie (strictly necessary) and visit counting is
   cookieless. Revisit if an outside analytics or ads service is ever added.
 - Real-money purchases, if ever added, bring consumer law (refunds, receipts, tax): out of scope now.
+
+## API contract (all workers build against this)
+
+Member JSON (`GET /api/me`, sign-in, sign-up) gains `emailVerified: boolean` and `news: boolean`.
+
+| Route | Body | Answers |
+| --- | --- | --- |
+| `POST /api/me/sign-up` | `{email, password, adult: true, news: boolean}` | as today; `400 {error:'age'}` unless `adult === true`; `400 {error:'weak_password'}` for common/breached passwords |
+| `POST /api/me/verify/resend` | none | `204`; `429` when limited; `409 {error:'verified'}` |
+| `POST /api/me/verify` | `{token}` | `204`; `400 {error:'invalid'\|'expired'}` |
+| `POST /api/me/password/forgot` | `{email}` | always `202` |
+| `POST /api/me/password/reset` | `{token, password}` | `204` + member cookie; `400 {error:'invalid'\|'expired'\|'weak_password'}` |
+| `POST /api/me/password` (exists) | as today | also `400 {error:'weak_password'}`; sends the "changed" notice |
+| `POST /api/me/email` | `{email, password}` | `202`; `400 {error:'bad_credentials'\|'invalid'}`; `409 {error:'email_taken'}` |
+| `POST /api/me/email/confirm` | `{token}` | `204`; `400 {error:'invalid'\|'expired'}` |
+| `PUT /api/me/news` | `{on: boolean}` | `200 {news}`; `409 {error:'unverified'}` when turning on unverified |
+| `POST /api/unsubscribe` | `{token}` or RFC 8058 form `List-Unsubscribe=One-Click` with `?token=` | `204` |
+| `GET /api/me/export` (exists) | none | every member table, JSON |
+| `POST /api/me/delete` (exists) | `{password}` | as today, plus the "deleted" email |
+| `POST /api/mail/ses-events` | SNS message | `204` |
+
+Pages (button pages, `Referrer-Policy: no-referrer`): `/account/verify?token=`,
+`/account/reset?token=`, `/account/email?token=`, `/account/unsubscribe?token=`, `/account/delete`,
+`/privacy`, `/terms`. Contact: `hello@tinymuseums.com`.
 
 ## Order and size
 

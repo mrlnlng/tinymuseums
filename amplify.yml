@@ -41,7 +41,7 @@ applications:
                 mkdir -p ../web/defold-page && cp -f dist/html5/TinyMuseums/index.html ../web/defold-page/ || exit 1
               )
             # SSR compute does not receive build-time variables; Next.js loads .env.production at runtime.
-            - (cd ../.. && env | grep -E '^(DATABASE_URL|SESSION_SECRET|MEDIA_BASE_URL|MEDIA_ORIGIN_URL|PUBLIC_BASE_URL|STORAGE_DRIVER|S3_BUCKET|AWS_REGION|MAIL_TRANSPORT|HALL_OWNER_EMAIL|PRESENCE_URL|PRESENCE_SECRET)=' > apps/web/.env.production && echo DEFOLD_BUNDLE_DIR=defold-page >> apps/web/.env.production && npm run build --workspace @tiny/web)
+            - (cd ../.. && env | grep -E '^(DATABASE_URL|SESSION_SECRET|MEDIA_BASE_URL|MEDIA_ORIGIN_URL|PUBLIC_BASE_URL|STORAGE_DRIVER|S3_BUCKET|AWS_REGION|MAIL_TRANSPORT|MAIL_FROM|SES_REGION|SES_CONFIGURATION_SET|MAIL_POSTAL_ADDRESS|SNS_TOPIC_ARN|HALL_OWNER_EMAIL|PRESENCE_URL|PRESENCE_SECRET)=' > apps/web/.env.production && echo DEFOLD_BUNDLE_DIR=defold-page >> apps/web/.env.production && npm run build --workspace @tiny/web)
             # With NEXT_PUBLIC_STATIC_BASE_URL set, the pages reference the CDN, so a failed upload must fail the build.
             - |
               (

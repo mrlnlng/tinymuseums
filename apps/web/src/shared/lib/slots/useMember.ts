@@ -5,7 +5,11 @@ import { defaultStore, type MemberInfo } from './store.ts'
 
 export interface UseMember {
   member: MemberInfo | null
-  signUp(email: string, password: string): Promise<null | 'invalid' | 'email_taken'>
+  signUp(
+    email: string,
+    password: string,
+    options?: { adult?: boolean; news?: boolean },
+  ): Promise<null | 'invalid' | 'email_taken' | 'age' | 'weak_password'>
   signIn(email: string, password: string): Promise<boolean>
   changePassword(current: string, next: string): Promise<boolean>
   signOut(options?: { force?: boolean }): Promise<'ok' | 'dirty'>

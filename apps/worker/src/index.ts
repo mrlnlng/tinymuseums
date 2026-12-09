@@ -1,9 +1,10 @@
-import { claim, complete, closePool, fail, purgeRateLimits, requeueStale } from '@tiny/core'
+import { claim, complete, closePool, ensureRetentionScheduled, fail, purgeRateLimits, requeueStale } from '@tiny/core'
 import { purgeRetiredMedia, repairUnframed, runJob } from '@tiny/core/worker'
 
 const IDLE_DELAY_MS = 750
 const STALE_SWEEP_MS = 60_000
 const FRAME_REPAIR_MS = 30_000
+const RETENTION_CHECK_MS = 60 * 60 * 1000
 
 let running = true
 
@@ -14,6 +15,14 @@ async function sweepStale(): Promise<void> {
     await purgeRateLimits()
   } catch (error) {
     console.error('[worker] stale sweep failed', error)
+  }
+}
+
+async function scheduleRetention(): Promise<void> {
+  try {
+    if (await ensureRetentionScheduled()) console.log('[worker] queued the daily retention job')
+  } catch (error) {
+    console.error('[worker] retention scheduling failed', error)
   }
 }
 
@@ -68,5 +77,8 @@ await repairUnframed().then((n) => {
 })
 setInterval(() => void repairUnframed(), FRAME_REPAIR_MS)
 setInterval(() => void purgeRetiredMedia().catch((error) => console.error('[worker] retired media purge failed', error)), FRAME_REPAIR_MS)
+
+await scheduleRetention()
+setInterval(() => void scheduleRetention(), RETENTION_CHECK_MS)
 
 await loop()

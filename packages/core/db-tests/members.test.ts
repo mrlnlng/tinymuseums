@@ -81,8 +81,8 @@ test('changing the password keeps the current session and revokes the others', a
   const second = await signIn(address, PASSWORD)
   assert.ok(second)
 
-  assert.equal(await changePassword(first.member.id, first.token, 'wrong password', 'new password 1'), false)
-  assert.equal(await changePassword(first.member.id, first.token, PASSWORD, 'new password 1'), true)
+  assert.equal(await changePassword(first.member.id, first.token, 'wrong password', 'new password 1'), 'bad_credentials')
+  assert.equal(await changePassword(first.member.id, first.token, PASSWORD, 'new password 1'), 'ok')
 
   assert.ok(await memberForSession(first.token))
   assert.equal(await memberForSession(second.token), null)

@@ -41,6 +41,11 @@ test("chatstrip: connecting, muted and alone each have their notice and disable 
   eq(C.build({ joined = true, status = "open", chat_muted = true, alone = true }).state, "alone",
     "the alone notice is the more specific one")
   eq(C.build({ joined = true, status = "waiting", here = 0 }).here, 1, "the count is at least the visitor")
+  local guest = C.build({ joined = true, status = "open", guest = true })
+  eq(guest.state, "guest"); eq(guest.notice, ""); eq(guest.ready, false); eq(guest.guest, true)
+  ok(C.json(guest):find('"guest":true', 1, true), "the page can put the sign-in button in the input's place")
+  eq(C.build({ joined = true, status = "open", guest = true, alone = true }).state, "alone",
+    "a guest visiting alone still sees that notice")
 end)
 
 test("chatstrip: own lines are 'You' in the self colour; the room's muting still filters", function()
@@ -125,6 +130,10 @@ test("chatstrip: the signature changes with every drawn change and is stable oth
   o.alone = false
   o.chat_muted = true
   ok(C.build(o).sig ~= a.sig, "state notice change")
+  o.chat_muted = false
+  local member_sig = C.build(o).sig
+  o.guest = true
+  ok(C.build(o).sig ~= member_sig, "guest swaps the input for the sign-in button")
   ok(not C.build({ joined = false, status = "open", history = {} }).on)
 end)
 

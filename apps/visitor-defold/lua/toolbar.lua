@@ -46,7 +46,7 @@ end
 function M.chat(o)
   o = o or {}
   local st = ChatStrip.build({
-    web = true, joined = o.joined, status = o.status, alone = o.alone,
+    web = true, joined = o.joined, status = o.status, alone = o.alone, guest = o.guest,
     chat_muted = o.chat_muted, covered = false, panel_open = false,
     room = o.room, history = o.history, muted = o.muted, here = o.here, people = o.people,
     ack = o.ack, refused = o.refused, note = o.note,
@@ -102,7 +102,8 @@ M.jstr = jstr
 function M.json(st)
   local c = st.chat or {}
   local chat = {
-    on = c.on == true, ready = c.ready == true, state = c.state or "", notice = c.notice or "",
+    on = c.on == true, ready = c.ready == true, guest = c.guest == true,
+    state = c.state or "", notice = c.notice or "",
     here = c.here or 1, unread = c.unread or 0, lines = c.lines or {}, people = c.people or {},
     chat_muted = c.chat_muted == true, alone = c.alone == true, sig = c.sig or "",
     ack = c.ack or 0, refused = c.refused or 0, note = c.note or "",
@@ -119,11 +120,11 @@ function M.json(st)
     people[i] = ('{"pid":%s,"name":%s,"muted":%s}'):format(
       jstr(p.pid), jstr(p.name), p.muted and "true" or "false")
   end
-  local chat_json = ('{"on":%s,"ready":%s,"state":%s,"notice":%s,"here":%d,"unread":%d,'
+  local chat_json = ('{"on":%s,"ready":%s,"guest":%s,"state":%s,"notice":%s,"here":%d,"unread":%d,'
     .. '"chat_muted":%s,"alone":%s,"sig":%s,"ack":%d,"refused":%d,"note":%s,'
     .. '"expanded":%s,"focused":%s,"people":[%s],"lines":[%s]}'):format(
-    chat.on and "true" or "false", chat.ready and "true" or "false", jstr(chat.state),
-    jstr(chat.notice), chat.here, chat.unread, chat.chat_muted and "true" or "false",
+    chat.on and "true" or "false", chat.ready and "true" or "false", chat.guest and "true" or "false",
+    jstr(chat.state), jstr(chat.notice), chat.here, chat.unread, chat.chat_muted and "true" or "false",
     chat.alone and "true" or "false", jstr(chat.sig), chat.ack, chat.refused, jstr(chat.note),
     chat.expanded and "true" or "false", chat.focused and "true" or "false",
     table.concat(people, ","), table.concat(lines, ","))

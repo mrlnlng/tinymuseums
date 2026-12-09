@@ -44,6 +44,18 @@ test("toolbar: chat keeps the strip's status, lines and people", function()
   ok(json:find('"name":"You"', 1, true))
 end)
 
+test("toolbar: a guest keeps the chat log but gets the sign-in state instead of the input", function()
+  local st = T.build({ joined = true, status = "open", guest = true, room = "hall",
+    history = { line("pid-a", "Ada", "hello") }, balance = 3 })
+  eq(st.chat.guest, true); eq(st.chat.state, "guest"); eq(st.chat.notice, ""); eq(st.chat.ready, false)
+  eq(#st.chat.lines, 1, "the room's lines stay readable")
+  local json = T.json(st)
+  ok(json:find('"guest":true', 1, true))
+  ok(json:find('"lines":[{"pid":"pid-a","name":"Ada","text":"hello"', 1, true))
+  ok(T.build({ joined = true, status = "open", guest = true }).sig ~= T.build({ joined = true, status = "open" }).sig,
+    "members and guests paint different chat")
+end)
+
 test("toolbar: the signature changes with the balance, mail and chat unread", function()
   local a = T.build({ joined = true, status = "open", balance = 1, unopened = 0, unread = 0 })
   local b = T.build({ joined = true, status = "open", balance = 2, unopened = 0, unread = 0 })

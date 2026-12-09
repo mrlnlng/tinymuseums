@@ -12,6 +12,7 @@ local TextInput = require "lua.text_input"
 local Wire = require "lua.presence_wire"
 local Screen = require "lua.screen"
 local Session = require "main.session"
+local Account = require "main.account"
 local Overlays = require "lua.overlays"
 
 local M = {}
@@ -143,6 +144,9 @@ function M.new()
   c.send = art(c, "send", 66)
   c.send_text = text(c, "ui", 14, INK, gui.PIVOT_CENTER)
   gui.set_text(c.send_text, "Send")
+  c.signin_button = art(c, "outline", 54)
+  c.signin_text = text(c, "ui", 14, SCRIPT, gui.PIVOT_CENTER)
+  c.signin_nodes = { c.signin_button, c.signin_text }
   c.note = text(c, "body", 12, INK_SOFT, gui.PIVOT_NW)
   c.rule = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1.5, 0))
   gui.set_color(c.rule, PLAQUE)
@@ -156,7 +160,7 @@ function M.new()
   gui.set_color(c.switch, CLEAR)
   c.form_nodes = { c.field, c.ring, c.typed, c.placeholder, c.caret, c.send, c.send_text }
   c.panel_nodes = { c.panel, c.offline, c.here, c.mute_all, c.mute_all_text, c.empty, c.note, c.rule, c.track, c.knob, c.alone_text,
-    c.hint, c.switch, c.field, c.ring, c.typed, c.placeholder, c.caret, c.send, c.send_text }
+    c.hint, c.switch, c.signin_button, c.signin_text, c.field, c.ring, c.typed, c.placeholder, c.caret, c.send, c.send_text }
   -- The room turns a message down after it was sent: the panel says why, as the web's reportSay does.
   Here.refused = function(reason)
     play(c, "error")
@@ -270,6 +274,19 @@ local function layout_form(c, x0, top, cw)
   end
 end
 
+local function is_guest() return Session.guest(Account.version) == true end
+M.guest = is_guest
+
+-- Guests read the panel; the text box becomes the same sign-in pill the web toolbar shows.
+local function layout_signin(c, x0, top, cw)
+  for _, n in ipairs(c.signin_nodes) do gui.set_enabled(n, true) end
+  local label = "Sign in to chat"
+  gui.set_text(c.signin_text, label)
+  local bw = math.min(cw, width(c, c.signin_text, label) + 44)
+  place(c, c.signin_button, x0 + (cw - bw) / 2, top, bw, FORM_H)
+  at(c, c.signin_text, x0 + cw / 2, top + FORM_H / 2)
+end
+
 -- Each section of the panel adds rows: f(top) places it once the panel's top is known, h its height.
 local function sections(c, in_room, x0, cw)
   local rows, y = {}, 0
@@ -340,6 +357,7 @@ local function sections(c, in_room, x0, cw)
     y = y + total + 8
   end
   function s.form() row(function(top) layout_form(c, x0, top, cw) end, FORM_H) end
+  function s.signin() row(function(top) layout_signin(c, x0, top, cw) end, FORM_H) end
   -- .chat-note: margin 6px 4px 0 under the form (the sheet's: 4px 6px 6px).
   function s.note(sheet)
     if not c.said_note then return end
@@ -413,7 +431,8 @@ local function layout_panel(c, in_room)
   for _, n in ipairs(c.panel_nodes) do gui.set_enabled(n, false) end
   gui.set_enabled(c.panel, true)
   if not in_room then hide_from(c.lines, 1); hide_from(c.people, 1) end
-  local typing = c.sheet and in_room and c.typing
+  local guest = is_guest()
+  local typing = c.sheet and in_room and c.typing and not guest
   -- The sheet: 10 px from each side, 6 from the top, padding 8 (5 while typing); else 300 px over the button.
   local pad = (c.sheet and (typing and 5 or 8) or 10) + 2
   local pw = c.sheet and math.min(560, c.W - 20) or math.min(PANEL_W, c.W - 32)
@@ -426,7 +445,7 @@ local function layout_panel(c, in_room)
     s.offline()
     s.alone()
   elseif c.sheet then
-    s.form()
+    if guest then s.signin() else s.form() end
     s.note(true)
     if typing then
       hide_from(c.lines, 1)
@@ -441,7 +460,7 @@ local function layout_panel(c, in_room)
   else
     s.head()
     s.history()
-    s.form()
+    if guest then s.signin() else s.form() end
     s.note(false)
     s.people()
     s.alone()
@@ -605,7 +624,7 @@ function M.set_open(c, open, quiet)
     -- the desktop panel; tablets and upright phones keep the sheet.
     c.sheet = not (c.S and c.S.sideways) and (not html5 or html5.run("matchMedia('(pointer: coarse)').matches?'1':''") == "1")
     if html5 then html5.run(TextInput.escape_js(GROUP, true)) end
-    focus_field(c)
+    if not is_guest() then focus_field(c) end
   else
     hide_field(c)
     c.typing = false
@@ -647,6 +666,7 @@ end
 
 -- Send: the tidied message goes out and the panel closes, or it stays open saying why not.
 function M.submit(c)
+  if is_guest() then return end
   if say(c, c.value) then M.set_open(c, false, true) end
 end
 
@@ -686,6 +706,7 @@ function M.update_strip(c)
   local waiting = Session.letters and Letters.unopened_letters(Session.letters) or {}
   local st = Toolbar.build({
     web = true, joined = Here.joined, status = Here.status, alone = Here.alone,
+    guest = Session.guest(Account.version) == true,
     chat_muted = c.chat_muted, room = Here.room, scene = Session.room_slug,
     history = history, muted = c.muted, here = Here.here, people = Here.people or {},
     ack = c.strip_ack, refused = c.strip_note_id,
@@ -713,7 +734,9 @@ function M.update_strip(c)
     elseif ev.kind == "b" then
       local id = ev.arg or ""
       probe("TM_TOOLBAR press " .. id)
-      if id == "home" then
+      if id == "signin" then
+        msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+      elseif id == "home" then
         -- The old house did nothing in the visitor's own room; the bar keeps that rule.
         if Session.in_own_room ~= true then msg.post(HOME, "go_home") end
       elseif id == "settings" then
@@ -781,7 +804,13 @@ end
 
 -- The control under a press, so a release only acts when it is still on the one that was pressed
 -- (dragging off cancels, as the web's buttons do).
+local function open_account()
+  if html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+  else msg.post("bootstrap:/account#account", "sign_in") end
+end
+
 local function control_at(c, action)
+  if inside(c.signin_button, action) then return { kind = "signin" } end
   if inside(c.send, action) then return { kind = "send" } end
   if inside(c.field, action) then return { kind = "field" } end
   if inside(c.mute_all, action) then return { kind = "mute_all" } end
@@ -795,7 +824,8 @@ end
 
 local function act_control(c, control)
   local kind = control.kind
-  if kind == "send" then M.submit(c)
+  if kind == "signin" then open_account()
+  elseif kind == "send" then M.submit(c)
   elseif kind == "field" then focus_field(c)
   elseif kind == "mute_all" then
     c.chat_muted = not c.chat_muted

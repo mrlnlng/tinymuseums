@@ -20,6 +20,25 @@ import {
 export interface MemberInfo {
   id: string
   email: string
+  emailVerified: boolean
+  news: boolean
+}
+
+interface MemberBody {
+  id?: unknown
+  email?: unknown
+  emailVerified?: unknown
+  news?: unknown
+}
+
+function memberInfo(body: MemberBody | null | undefined): MemberInfo | null {
+  if (typeof body?.id !== 'string') return null
+  return {
+    id: body.id,
+    email: typeof body.email === 'string' ? body.email : '',
+    emailVerified: body.emailVerified === true,
+    news: body.news === true,
+  }
 }
 
 export interface EventLike {
@@ -104,7 +123,7 @@ export class SyncStore {
     this.isVisible = env.isVisible ?? (() => true)
     const marker = readStored(this.storage, MEMBER_KEY)
     this.scope = { memberId: marker, prefix: marker ? memberPrefix(marker) : ANON_PREFIX }
-    this.member = marker ? { id: marker, email: '' } : null
+    this.member = marker ? { id: marker, email: '', emailVerified: false, news: false } : null
     env.events?.addEventListener('storage', this.onStorage)
     env.lifecycle?.addEventListener('visibilitychange', this.onVisibility)
     env.lifecycle?.addEventListener('online', this.onOnline)
@@ -195,7 +214,7 @@ export class SyncStore {
     const markerRead = tryReadStored(this.storage, MEMBER_KEY)
     if (markerRead === null || markerRead.value === this.scope.memberId) return
     this.cancelDebounce()
-    this.adopt(markerRead.value, markerRead.value ? { id: markerRead.value, email: '' } : null)
+    this.adopt(markerRead.value, markerRead.value ? { id: markerRead.value, email: '', emailVerified: false, news: false } : null)
   }
 
   private signOutTransition(): void {
@@ -449,11 +468,11 @@ export class SyncStore {
     }
     if (this.scope !== scope) return
     if (!res.ok) return
-    const body = (await res.json().catch(() => null)) as { member?: { id?: unknown; email?: unknown } | null } | null
+    const body = (await res.json().catch(() => null)) as { member?: MemberBody | null } | null
     if (this.scope !== scope) return
-    const member = body?.member ?? null
-    if (member !== null && typeof member.id === 'string') {
-      this.claim({ id: member.id, email: typeof member.email === 'string' ? member.email : '' })
+    const member = memberInfo(body?.member)
+    if (member !== null) {
+      this.claim(member)
     } else {
       this.handle401()
     }
@@ -479,36 +498,46 @@ export class SyncStore {
     }
     if (this.scope !== scope) return
     if (!res.ok) return
-    const body = (await res.json().catch(() => null)) as { member?: { id?: unknown; email?: unknown } | null } | null
+    const body = (await res.json().catch(() => null)) as { member?: MemberBody | null } | null
     if (this.scope !== scope) return
-    const member = body?.member ?? null
-    if (member !== null && typeof member.id === 'string') {
+    const member = memberInfo(body?.member)
+    if (member !== null) {
       if (member.id === scope.memberId) {
-        this.member = { id: member.id, email: typeof member.email === 'string' ? member.email : '' }
+        this.member = member
         this.notifyMember()
       } else {
-        this.claim({ id: member.id, email: typeof member.email === 'string' ? member.email : '' })
+        this.claim(member)
       }
     } else {
       this.handle401()
     }
   }
 
-  readonly signUp = async (email: string, password: string): Promise<null | 'invalid' | 'email_taken'> => {
+  readonly signUp = async (
+    email: string,
+    password: string,
+    options?: { adult?: boolean; news?: boolean },
+  ): Promise<null | 'invalid' | 'email_taken' | 'age' | 'weak_password'> => {
     const res = await this.fetchFn('/api/me/sign-up', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email,
+        password,
+        adult: options?.adult !== false,
+        news: options?.news === true,
+      }),
     })
     if (res.status === 200) {
-      const body = (await res.json()) as { id?: unknown; email?: unknown }
-      if (typeof body.id !== 'string') return 'invalid'
-      this.claim({ id: body.id, email: typeof body.email === 'string' ? body.email : '' })
+      const member = memberInfo((await res.json()) as MemberBody)
+      if (member === null) return 'invalid'
+      this.claim(member)
       return null
     }
     if (res.status === 400) {
       const body = (await res.json().catch(() => null)) as { error?: unknown } | null
-      return body?.error === 'email_taken' ? 'email_taken' : 'invalid'
+      const error = body?.error
+      return error === 'email_taken' || error === 'age' || error === 'weak_password' ? error : 'invalid'
     }
     throw new Error(`sign-up failed: ${res.status}`)
   }
@@ -520,9 +549,9 @@ export class SyncStore {
       body: JSON.stringify({ email, password }),
     })
     if (res.status === 200) {
-      const body = (await res.json()) as { id?: unknown; email?: unknown }
-      if (typeof body.id !== 'string') return false
-      this.claim({ id: body.id, email: typeof body.email === 'string' ? body.email : '' })
+      const member = memberInfo((await res.json()) as MemberBody)
+      if (member === null) return false
+      this.claim(member)
       return true
     }
     if (res.status === 400) return false

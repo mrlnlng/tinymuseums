@@ -6,7 +6,7 @@ create table if not exists members (
   id           uuid primary key default gen_random_uuid(),
   email        citext not null unique,
   password_hash     text not null,                 -- bcrypt, cost 11
-  email_verified_at timestamptz,                   -- always null until §13
+  email_verified_at timestamptz,                   -- set by the confirm-email link
   created_at   timestamptz not null default now(),
   last_seen_at timestamptz not null default now()   -- updated only when a session slides
 );
@@ -48,3 +48,40 @@ create table if not exists member_slots (
   primary key (member_id, slot),
   check (octet_length(doc::text) <= 131072)         -- backstop only; the real cap is in code (§4)
 );
+
+-- Email accounts (docs/email-accounts-plan.md). Existing members start with news off and unverified.
+alter table members add column if not exists email_status text;              -- 'bounced' | 'complained'
+alter table members add column if not exists news_opt_in boolean not null default false;
+alter table members add column if not exists unsubscribe_token text;
+alter table members add column if not exists adult_confirmed_at timestamptz;
+
+update members
+   set unsubscribe_token = replace(gen_random_uuid()::text, '-', '')
+ where unsubscribe_token is null;
+
+create unique index if not exists members_unsubscribe_token_key on members (unsubscribe_token);
+
+create table if not exists member_consents (
+  id         uuid primary key default gen_random_uuid(),
+  member_id  uuid not null references members(id) on delete cascade,
+  topic      text not null,
+  opted_in   boolean not null,
+  source     text not null,
+  at         timestamptz not null default now()
+);
+create index if not exists member_consents_member on member_consents (member_id);
+
+-- One row per link. Only sha256(token) is stored, and a token is spent by its first use.
+create table if not exists member_tokens (
+  token_hash text primary key,
+  member_id  uuid not null references members(id) on delete cascade,
+  purpose    text not null,
+  new_email  citext,
+  expires_at timestamptz not null,
+  used_at    timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists member_tokens_member on member_tokens (member_id);
+alter table member_tokens drop constraint if exists member_tokens_purpose;
+alter table member_tokens add constraint member_tokens_purpose
+  check (purpose in ('verify', 'reset', 'email_change'));

@@ -8,6 +8,7 @@
 // panels stand the bar down, and that map/backpack/camera emit TM_TOOLBAR press, settings opens the
 // HUD panel, mail opens the letters view and home asks for the room.
 // Usage: node scripts/lab-toolbar.mjs [bundle-dir] [out-dir]   (ONLY=hall,atelier,...)
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
@@ -17,6 +18,7 @@ import { chromium } from 'playwright'
 import sharp from 'sharp'
 import { artistPieces, bootstrap, hallPage, pieceFile } from './fixture-hall.mjs'
 import { FIX } from './pond-fixture.mjs'
+import { signTicket } from '../../../packages/core/src/presence/ticket.ts'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks-toolbar/TinyMuseums')
@@ -38,12 +40,46 @@ const state = { wallet: 500, items: [] }
 const GUEST_STATE = FIX.state({ stamps: state.wallet, bait: { worm: 8, shrimp: 0, berry: 0, cupcake: 0 }, ownsNet: false, wageredToday: 0 })
 const GUEST_DEX = { entries: {}, totals: { found: 0, possible: 20 } }
 const GUEST_SPECIAL = { day: new Date().toISOString().slice(0, 10), species: 'blobfish', variant: 'normal', stamps: 10 }
+const LAB_SECRET = 'lab-toolbar-secret'
+let guestMode = false
+let signedInMember = false
+let ticketRequests = 0
+
+// A tiny presence room for the guest case: enough of the wire to join and hear one line, so the
+// screenshots prove the log stays readable while the input is replaced.
+function wsFrame(text) {
+  const body = Buffer.from(text)
+  if (body.length < 126) return Buffer.concat([Buffer.from([0x81, body.length]), body])
+  const head = Buffer.alloc(4)
+  head[0] = 0x81
+  head[1] = 126
+  head.writeUInt16BE(body.length, 2)
+  return Buffer.concat([head, body])
+}
+function wsSend(socket, message) {
+  try { socket.write(wsFrame(JSON.stringify(message))) } catch {}
+}
+const labPeer = { pid: 'memberAda01', name: 'Ada', x: 2, vx: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false, seq: 1 }
+function acceptWebSocket(req, socket) {
+  const key = req.headers['sec-websocket-key']
+  if (!key) { socket.destroy(); return }
+  const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
+  socket.on('data', () => {})
+  socket.on('error', () => {})
+  setTimeout(() => wsSend(socket, { t: 'welcome', pid: 'lab-member-01', peers: [labPeer], holds: {} }), 120)
+  setTimeout(() => wsSend(socket, { t: 'said', pid: labPeer.pid, text: 'Hello from the gallery!' }), 700)
+}
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
   let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
   const query = url.searchParams
+  if (path === '/index.html') {
+    guestMode = query.get('guest') === '1'
+    signedInMember = !guestMode
+  }
   if (path === '/api/bootstrap') {
     if (query.get('pond')) return json(res, 200, { doors: [] })
     const slug = query.get('room')
@@ -58,8 +94,12 @@ const server = createServer(async (req, res) => {
     const body = hallPage(req.url)
     return res.writeHead(body ? 200 : 400, { 'content-type': 'application/json' }).end(body ?? '{"error":"bad_request"}')
   }
-  if (path === '/api/me') return json(res, 200, { member: { id: OWNER, email: 'owner@example.test' } })
-  if (path === '/api/me/slots') return json(res, 200, { slots: { letters, outfit: null } })
+  if (path === '/api/me/sign-in' && req.method === 'POST') { signedInMember = true; return json(res, 200, {}) }
+  if (path === '/api/me/sign-up' && req.method === 'POST') { signedInMember = true; return json(res, 200, {}) }
+  if (path === '/api/me/sign-out' && req.method === 'POST') { signedInMember = false; return res.writeHead(204).end() }
+  const member = guestMode && !signedInMember ? null : { id: OWNER, email: 'owner@example.test' }
+  if (path === '/api/me') return json(res, 200, { member })
+  if (path === '/api/me/slots') return json(res, 200, { slots: member ? { letters, outfit: null } : {} })
   if (path === '/api/me/slots/letters' && req.method === 'PUT') {
     const body = JSON.parse((await readBody(req)) || '{}')
     if (body.doc) letters = { version: 1, doc: body.doc }
@@ -67,12 +107,23 @@ const server = createServer(async (req, res) => {
   }
   if (path === '/api/me/slots/outfit') return json(res, 200, { slots: {} })
   if (path === '/api/me/slots/outfit' && req.method === 'PUT') return json(res, 200, { version: 1, doc: JSON.parse((await readBody(req)) || '{}').doc ?? {} })
-  if (path === '/api/wallet') return json(res, 200, { is_member: true, balance: state.wallet, items: state.items, bait: {}, today: { coin: 0, games: 0, note: 0 } })
+  if (path === '/api/wallet') return json(res, 200, { is_member: member !== null, balance: member ? state.wallet : 0, items: member ? state.items : [], bait: {}, today: { coin: 0, games: 0, note: 0 } })
   if (path === '/api/rooms/home' && req.method === 'POST') return json(res, 200, { slug: 'r-closet' })
   if (path === '/api/rooms/hall') return json(res, 200, { slug: 'hall', kind: 'hall', published: [], canEdit: false, open: true })
   if (path === '/api/rooms/paintings') return json(res, 401, { error: 'unauthorized' })
   if (path === '/api/rooms/r-closet' || path === '/api/rooms/r-cozy') return json(res, 200, { slug: path.split('/').pop(), canEdit: true, open: true })
-  if (path === '/api/presence/ticket') return json(res, 404, { error: 'off' })
+  if (path === '/api/presence/ticket') {
+    if (!guestMode) return json(res, 404, { error: 'off' })
+    ticketRequests++
+    const body = JSON.parse((await readBody(req)) || '{}')
+    const exp = Date.now() + 10 * 60 * 1000
+    const ticket = await signTicket({
+      pid: member ? 'lab-member-01' : 'lab-guest-01',
+      name: member ? 'Velvet Easel' : 'Sleepy Teacup',
+      room: body.room, exp, ...(member ? { member: true } : {}),
+    }, LAB_SECRET)
+    return json(res, 200, { ticket, exp, url: `ws://127.0.0.1:${server.address().port}` })
+  }
   if (path === '/api/guestboard') return json(res, 200, { notes: [], pins: [], nextCursor: null })
   if (path === '/api/events' || path === '/api/visit') return res.writeHead(204).end()
   if (path === '/api/atelier' || path === '/api/atelier/keeps') return json(res, 200, { stamps: [], kept: 0, purse: 0 })
@@ -96,6 +147,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'access-control-allow-origin': '*' }).end(body)
   } catch { res.writeHead(404).end() }
 })
+server.on('upgrade', acceptWebSocket)
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const base = `http://127.0.0.1:${server.address().port}/`
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
@@ -185,6 +237,7 @@ function snapshot(P) {
       narrow: !!bar && bar.classList.contains('tm-narrow'),
       chatOpen: !!bar && bar.classList.contains('tm-chat'),
       log: !!bar && bar.classList.contains('tm-log'),
+      guest: !!bar && bar.classList.contains('tm-guest'),
       bar: rect(bar), app: rect(app), mail: rect(document.getElementById('tm-toolbar-mail')),
       mailBadge: (() => { const e = document.getElementById('tm-toolbar-mail-badge'); return e && !e.hidden ? e.textContent : null })(),
       stamps: document.getElementById('tm-toolbar-stamp-count')?.textContent ?? null,
@@ -192,6 +245,7 @@ function snapshot(P) {
       buttons,
       input: rect(document.getElementById('tm-toolbar-text')),
       form: rect(document.getElementById('tm-toolbar-form')),
+      signin: rect(document.getElementById('tm-toolbar-signin')),
       chatSettings: rect(document.getElementById('tm-toolbar-chat-settings')),
       chatSettingsHidden: document.getElementById('tm-toolbar-chat-settings')?.hidden !== false,
       joy: rect(joy), joyOn: !!joy && joy.classList.contains('tm-on'),
@@ -548,8 +602,141 @@ async function runSize(size) {
   return results
 }
 
+// A guest still reads the room, but the input is a sign-in pill (wide) or the folded chat button
+// (narrow) that opens the existing account sheet.
+async function runGuest(size) {
+  const dir = join(out, size.id)
+  mkdirSync(dir, { recursive: true })
+  const results = []
+  const P = await open(size, '?tm=1&guest=1')
+  const card = () => {
+    const m = /card=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(P.last(/^TM_SHEET account .* card=/) ?? '')
+    return m && { x: +m[1], y: +m[2], w: +m[3], h: +m[4] }
+  }
+  const stop = (action) => {
+    for (let i = P.lines.length - 1; i >= 0; i--) {
+      const m = /^TM_SHEET stop \S+ (\S+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(P.lines[i])
+      if (m && m[1] === action) return { x: +m[2], y: +m[3], w: +m[4], h: +m[5] }
+    }
+    return null
+  }
+  const stage = async () => ({ rect: await P.canvas(), scale: await P.page.evaluate(() => window.__tmScreen?.shrink || 1) })
+  async function dragCard(dy) {
+    const c = card()
+    if (!c) return
+    const { rect, scale } = await stage()
+    const x = rect.x + (c.x + c.w / 2) * scale, y = rect.y + (c.y + c.h / 2) * scale
+    const d = dy * scale
+    if (size.touch) {
+      const cdp = await P.ctx.newCDPSession(P.page)
+      const at = (yy) => ({ x: Math.round(x), y: Math.round(yy), radiusX: 1, radiusY: 1, force: 1, id: 1 })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(y)] })
+      for (const f of [0.25, 0.5, 0.75, 1]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(y + d * f)] })
+      await sleep(80)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await cdp.detach()
+    } else {
+      await P.page.mouse.move(x, y); await P.page.mouse.down()
+      await P.page.mouse.move(x, y + d, { steps: 8 }); await P.page.mouse.up()
+    }
+    await sleep(300)
+  }
+  async function ensure(action) {
+    let r = stop(action)
+    for (let i = 0; r && i < 10; i++) {
+      const c = card()
+      if (!c || (r.y >= c.y && r.y + r.h <= c.y + c.h)) return r
+      await dragCard(r.y + r.h > c.y + c.h ? -90 : 90)
+      r = stop(action)
+    }
+    return r
+  }
+  // The account card is the same card on every shape; its own lab drives it with the mouse even on a
+  // touch viewport, because the card's fields are page inputs, not the toolbar's touch controls.
+  async function tapCard(r) {
+    const { rect, scale } = await stage()
+    const x = rect.x + (r.x + r.w / 2) * scale, y = rect.y + (r.y + r.h / 2) * scale
+    if (size.touch) return P.tap(x, y)
+    await P.page.mouse.move(x, y)
+    await P.page.mouse.down()
+    await P.page.waitForTimeout(80)
+    await P.page.mouse.up()
+    await P.page.waitForTimeout(250)
+  }
+  try {
+    const started = await waitScene(P, /^TM_STATS /, 90000)
+    check(!!started, `${size.id} guest: the hall starts`)
+    const guestUp = await P.page.waitForFunction(
+      () => document.getElementById('tm-toolbar')?.classList.contains('tm-guest') === true,
+      null, { timeout: 15000 },
+    ).then(() => true, () => false)
+    check(guestUp, `${size.id} guest: the toolbar knows this is a guest`)
+    await sleep(1200)
+    const s = await snapshot(P)
+    check(s.on, `${size.id} guest: the bar is up`)
+    check(s.log && s.text.includes('Hello from the gallery!'), `${size.id} guest: the chat log stays readable (${s.text.slice(0, 80)})`)
+    const { file, state } = await shotScene(P, 'guest-hall')
+    results.push({ size: size.id, scene: 'guest-hall', file, ...state })
+
+    const m = P.mark()
+    if (s.narrow) {
+      check(!s.signin || s.signin.w < 8, `${size.id} guest: the sign-in pill stays folded`)
+      await clickButton(P, 'chat-open')
+    } else {
+      check(s.signin && s.signin.w > 80, `${size.id} guest: the input is replaced by the sign-in button`)
+      check(!s.form || s.form.w < 8, `${size.id} guest: the text input is gone`)
+      await P.tap(s.signin.x + s.signin.w / 2, s.signin.y + s.signin.h / 2)
+    }
+    check(await P.waitSince(m, /^TM_TOOLBAR press signin$/, 4000), `${size.id} guest: the chat control asks to sign in`)
+    check(await P.waitSince(m, /^TM_SHEET account /, 6000), `${size.id} guest: the account sheet opens`)
+    await sleep(600)
+    const sheet = await shotScene(P, 'guest-signin')
+    results.push({ size: size.id, scene: 'guest-signin', file: sheet.file, ...sheet.state })
+
+    // Sign in from the card: the session changes, presence asks for a member ticket and rejoins,
+    // and the text box comes back.
+    await P.page.waitForSelector('#tm-sheet-email', { timeout: 5000 })
+    await P.page.fill('#tm-sheet-email', 'returning@example.test')
+    await P.page.fill('#tm-sheet-password', 'good-password-1')
+    const submit = await ensure('submit')
+    check(!!submit, `${size.id} guest: the sign-in button is on the card`)
+    const signed = P.mark()
+    const beforeTickets = ticketRequests
+    if (submit) await tapCard(submit)
+    check(await P.waitSince(signed, /^TM_PRESENCE reconnect account$/, 8000), `${size.id} guest: signing in reconnects presence`)
+    check(ticketRequests > beforeTickets, `${size.id} guest: a fresh member ticket was requested (${ticketRequests - beforeTickets})`)
+    check(await P.waitSince(signed, /^TM_PRESENCE open lab-member-01$/, 8000), `${size.id} guest: the member joins the room`)
+    const close = await ensure('close')
+    const closed = P.mark()
+    if (close) await tapCard(close)
+    check(await P.waitSince(closed, /^TM_SHEET close$/, 6000), `${size.id} guest: the account card closes`)
+    if (s.narrow) { await clickButton(P, 'chat-open'); await sleep(300) }
+    const inputBack = await P.page.waitForFunction(() => {
+      const b = document.getElementById('tm-toolbar')
+      const f = document.getElementById('tm-toolbar-form')
+      return !!b && !b.classList.contains('tm-guest') && !!f && f.getBoundingClientRect().width > 80
+    }, null, { timeout: 8000 }).then(() => true, () => false)
+    check(inputBack, `${size.id} guest: the chat input is back`)
+    const after = await snapshot(P)
+    check(!after.guest && after.form && after.form.w > 80, `${size.id} guest: the signed-in input is usable`)
+    await P.page.fill('#tm-toolbar-text', 'Hello again')
+    await P.page.press('#tm-toolbar-text', 'Enter')
+    check(await P.waitSince(signed, /^TM_PRESENCE sent Hello again$/, 5000), `${size.id} guest: the new member can chat at once`)
+    const done = await shotScene(P, 'guest-signed-in')
+    results.push({ size: size.id, scene: 'guest-signed-in', file: done.file, ...done.state })
+    check(P.errors.length === 0, `${size.id} guest: no page errors${P.errors.length ? ' (' + P.errors.slice(0, 3).join(' | ') + ')' : ''}`)
+  } catch (err) {
+    check(false, `${size.id} guest: lab failed (${err && err.stack ? err.stack.split('\n')[0] : err})`)
+    console.log(String(err && err.stack ? err.stack : err))
+  } finally {
+    await P.ctx.close().catch(() => {})
+  }
+  return results
+}
+
 const all = []
 for (const size of SIZES) all.push(...await runSize(size))
+for (const size of SIZES.filter((s) => s.id === 'desktop-1366x768' || s.id === 'phone-844x390')) all.push(...await runGuest(size))
 
 // The tablet/iPad overlay joystick is not one of the four screenshot shapes; check its collision rule
 // separately so the bar is proven to lift it rather than cover it.

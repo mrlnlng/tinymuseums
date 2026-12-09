@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   const exp = Date.now() + (native ? NATIVE_TICKET_TTL_MS : TICKET_TTL_MS)
   // A ticket without `own` still passes a room server deployed before ownership existed.
   const ticket = await signTicket(
-    { pid: randomBytes(12).toString('base64url'), name, room, exp, ...(own.length > 0 ? { own } : {}), ...(home ? { home } : {}), ...(native ? { kind: 'native' as const } : {}) },
+    { pid: randomBytes(12).toString('base64url'), name, room, exp, ...(session ? { member: true as const } : {}), ...(own.length > 0 ? { own } : {}), ...(home ? { home } : {}), ...(native ? { kind: 'native' as const } : {}) },
     env.presenceSecret,
   )
   return json({ ticket, exp, url: presenceUrl(request) })

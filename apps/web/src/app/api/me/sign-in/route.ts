@@ -1,4 +1,4 @@
-import { canonicalEmail, hit, hitForVisitor, signIn } from '@tiny/core'
+import { canonicalEmail, hit, hitForVisitor, memberJson, signIn } from '@tiny/core'
 import { clientIp } from '@/shared/lib/client-ip'
 import { setMemberCookie } from '@/shared/lib/member-session'
 import { checkMutation, checkPasswordRateLimit, json, limited, readMemberBody } from '@/shared/lib/member-route'
@@ -30,5 +30,5 @@ export async function POST(request: Request) {
   if (!started) return json({ error: 'bad_credentials' }, 400)
 
   await setMemberCookie(started.token, started.expiresAt)
-  return json({ id: started.member.id, email: started.member.email })
+  return json(memberJson(started.member))
 }

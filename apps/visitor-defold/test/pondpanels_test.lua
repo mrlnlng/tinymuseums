@@ -224,6 +224,73 @@ test("pondpanels: a sideways phone's bait shop fits the screen and keeps four ca
   end
 end)
 
+test("pondpanels: every bait and tools card keeps a clear gap between its sections", function()
+  -- The sizes the game lays out: the sideways phone's 1024x576 desktop stage, the two desktop
+  -- review sizes, and the compact physical-phone card at 828x309 / 757x283.
+  local safe = { left = 44, right = 44, top = 0, bottom = 21 }
+  local shapes = {
+    { name = "sideways stage", W = 1024, H = 576, phone = false, safe = { top = 0, left = 0, right = 0, bottom = 0 }, gap = 13.9 },
+    { name = "1280x720", W = 1280, H = 720, phone = false, safe = nil, gap = 6.9, desktop = true, ribbon = true },
+    { name = "1237x696 stage", W = 1237, H = 696, phone = false, safe = nil, gap = 6.9, ribbon = true },
+    { name = "1920x1080", W = 1920, H = 1080, phone = false, safe = nil, gap = 6.9, desktop = true, ribbon = true },
+    { name = "828x309 compact", W = 828, H = 309, phone = true, safe = safe, gap = 7.9 },
+    { name = "757x283 compact", W = 757, H = 283, phone = true, safe = safe, gap = 7.9 },
+  }
+  for _, sh in ipairs(shapes) do
+    for _, who in ipairs({ "member", "guest" }) do
+      for _, tab in ipairs({ "bait", "tools" }) do
+        local m = model("fishmonger", { phone = sh.phone, member = who == "member", pond = who == "member" and
+          { stamps = 230, bait = {}, ownsNet = false } or nil,
+          shop = { tab = tab, odds = { bait = "worm", status = "ready", view = {} } } })
+        local L = P.layout(m, sh.W, sh.H, measure, sh.safe)
+        local label = ("%s %s %s"):format(sh.name, who, tab)
+        ok(L.meta and #L.meta.cards == (tab == "bait" and 4 or 1), label .. ": the cards are probed")
+        for _, c in ipairs(L.meta and L.meta.cards or {}) do
+          local keys = { "icon", "name" }
+          if not sh.phone then keys[#keys + 1] = "best" end
+          for _, k in ipairs({ "bar", "rarity", "price" }) do keys[#keys + 1] = k end
+          keys[#keys + 1] = c.parts.button and "button" or "note"
+          local prev
+          for _, k in ipairs(keys) do
+            local r = c.parts[k]
+            ok(r, label .. ": " .. c.id .. " has a " .. k)
+            if r then
+              ok(r.x >= c.card.x - 0.01 and r.x + r.w <= c.card.x + c.card.w + 0.01,
+                label .. ": " .. c.id .. "." .. k .. " stays on the card")
+              ok(r.y >= c.card.y - 0.01 and r.y + r.h <= c.card.y + c.card.h + 0.01,
+                label .. ": " .. c.id .. "." .. k .. " stays inside the card")
+              if prev then
+                local gap = r.y - (prev.r.y + prev.r.h)
+                ok(gap >= sh.gap - 0.01, ("%s: %s %s->%s gap %.1f >= %.1f"):format(label, c.id, prev.k, k, gap, sh.gap))
+              end
+            end
+            prev = r and { k = k, r = r }
+          end
+          if sh.ribbon then
+            local tab = c.parts.free_tab
+            if c.free then
+              ok(tab, label .. ": " .. c.id .. " has a FREE ribbon box")
+              if tab then
+                ok(tab.x >= L.clip.x - 0.01 and tab.x + tab.w <= L.clip.x + L.clip.w + 0.01,
+                  label .. ": the FREE ribbon stays inside the grid horizontally")
+                ok(tab.y >= L.clip.y - 0.01 and tab.y + tab.h <= L.clip.y + L.clip.h + 0.01,
+                  label .. ": the FREE ribbon is fully visible in the grid")
+              end
+            end
+          end
+          ok(c.card.y >= L.clip.y - 0.01, label .. ": " .. c.id .. " starts inside the scroll body")
+          ok(c.card.y + c.card.h <= L.clip.y + L.content + 0.01,
+            label .. ": " .. c.id .. " is reachable in the scroll content")
+          if sh.desktop and who == "member" then
+            ok(c.card.y + c.card.h <= L.clip.y + L.clip.h + 0.01,
+              label .. ": " .. c.id .. " is whole in the member's desktop card")
+          end
+        end
+      end
+    end
+  end
+end)
+
 test("pondpanels: a character a font lacks falls back, as the browser does", function()
   eq(P.ascii("a · b → c", "body"), "a · b -> c")
   eq(P.ascii("Wait… — it’s ×2 −1", "body"), "Wait… — it’s ×2 −1")

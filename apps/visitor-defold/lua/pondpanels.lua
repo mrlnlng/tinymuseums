@@ -482,13 +482,17 @@ local function notice_box(p, n, x, y, w)
 end
 
 -- .pond-room-panel .pond-room-note: pale teal, a 3 px teal rule down its left, square on that side.
-local function note(p, s, x, y, w)
-  local h = p:height(s, 13, "body", w - 23) + 16
+local function note(p, s, x, y, w, tight)
+  -- `tight` is the shop's desktop guest note: 6 px padding and no trailing gap, so a 1080-high
+  -- desktop still shows the whole bait row below it. The phone stage keeps the 8/8 note of its
+  -- approved layout.
+  local pad = tight and 6 or 8
+  local h = p:height(s, 13, "body", w - 23) + pad * 2
   p:box({ x = x, y = y, w = w, h = h }, hex(0xe9f3ef), 8)
   p:box({ x = x, y = y, w = 8, h = h }, hex(0xe9f3ef), 0)
   p:box({ x = x, y = y, w = 3, h = h }, C.teal, 0)
-  p:text(s, x + 13, y + 8, 13, { pivot = "nw", wrap = w - 23, color = hex(0x2f5d5b) })
-  return y + h + 10
+  p:text(s, x + 13, y + pad, 13, { pivot = "nw", wrap = w - 23, color = hex(0x2f5d5b) })
+  return y + h + (tight and 0 or 8)
 end
 
 -- The panel's card: notice board (wood header), bait shop (brown frame) or journal. `safe` is the
@@ -511,7 +515,11 @@ function M.card(W, H, kind, phone, safe)
     local w = math.min(W - 24, 900)
     local over = math.max(12, w * 0.0467)
     local extra = (w + 2 * over) * 381 / 1968 * 0.73
-    local h = w >= 700 and math.min(572, H - extra - 36) or math.min(720, H - extra - 24)
+    -- A short desktop card (the 720/768 shape) leaves only 6 px under its frame: the rest of the
+    -- stage's height is the card grid's. The sideways phone's 576 px stage keeps the old margin (its
+    -- panel is the approved phone result), so this only shortens the desktop card's foot gap.
+    local margin = H <= 600 and 24 or 12
+    local h = w >= 700 and math.min(572, H - extra - margin) or math.min(720, H - extra - margin)
     local total = h + extra
     return { x = math.floor((W - w) / 2), y = math.floor((H - total) / 2 + extra), w = w, h = h }
   elseif kind == "fishdex" then
@@ -741,7 +749,10 @@ local function frame(p, m, c)
       p:text(t.label, r.x + tw / 2, r.y + th / 2, tab_px, { font = "ui", pivot = "c", color = on and C.cream or hex(0x4a2c22) })
       p:hit("shop_tab", r, t.id)
     end
-    local top = inline and (sp_y + sp_h + 14) or (ty + th + 10)
+    -- A short card (a 720 px desktop, a sideways phone's 576 px stage) gives the last 8 px of the
+    -- speech gap back to the cards instead of squeezing them: their whole stack must fit or scroll.
+    local body_room = (page.y + page.h) - (sp_y + sp_h)
+    local top = inline and (sp_y + sp_h + (body_room >= 360 and 14 or 6)) or (ty + th + 10)
     local clip = { x = c.x + inset, y = top, w = c.w - 2 * inset, h = page.y + page.h - top }
     return clip, c.x + (wide and 52 or 32), top, c.w - 2 * (wide and 52 or 32)
   end
@@ -1029,11 +1040,12 @@ end
 local SHOP_ART = { ["bait-worm"] = 96 / 77, ["bait-shrimp"] = 80 / 96, ["bait-berry"] = 88 / 96,
   ["bait-cupcake"] = 66 / 96, ["bait-net"] = 160 / 101 }
 local function shop_art(p, r, u, anim, ray)
-  local v = r.h / 296
-  local cx, cy = r.x + r.w / 2, r.y + 55 * v
-  local sb = 104 * u
+  local cx, cy = r.x + r.w / 2, r.y + r.h / 2
+  -- Keep the mock's 104 px art disc inside the icon row: on a narrow card the width caps it.
+  local unit = math.min(u, r.w / 104, r.h / 104)
+  local sb = 104 * unit
   p:image("fish", "bait-sunburst", { x = cx - sb / 2, y = cy - sb / 2, w = sb, h = sb }, { color = hex(ray, 0.8) })
-  local bw, bh = 76 * u, 64 * u
+  local bw, bh = 76 * unit, 64 * unit
   local aw, ah = bw, bw / SHOP_ART[anim]
   if ah > bh then ah, aw = bh, bh * SHOP_ART[anim] end
   p:image("fish", anim, { x = cx - aw / 2, y = cy - ah / 2, w = aw, h = ah })
@@ -1050,102 +1062,145 @@ local function shop_price(p, cx, y, price, px)
   p:image("economy", "stamp", { x = cx - tw / 2 - gap - iw, y = y - ih / 2, w = iw, h = ih })
 end
 
-local function shop_card_text(p, r, u, name, family, family_color, rarity, rarity_face, price, o)
-  o = o or {}
-  local cx = r.x + r.w / 2
-  if o.compact then
-    -- Physical-phone card: a 32 px art strip, then name / family / rarity / price, with the 44 px Buy
-    -- owning the bottom 52 px. Nothing touches its neighbour at either phone height.
-    local oy = r.y + math.max(0, (r.h - 176) / 2)
-    p:image("fish", "bait-sunburst", { x = cx - 34, y = oy + 2, w = 68, h = 68 }, { color = hex(0xffffff, 0.55) })
-    p:text(name, cx, oy + 48, 16, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
-    local pr = { x = r.x + 12, y = oy + 58, w = r.w - 24, h = 20 }
-    p:box(pr, hex(family_color), 10)
-    p:text(family, cx, pr.y + 10, 11.5, { font = "ui", pivot = "c", color = C.cream })
-    local rw = math.min(r.w - 24, p:width(rarity, 11, "ui") + 20)
-    local rr = { x = cx - rw / 2, y = oy + 82, w = rw, h = 20 }
-    p:box(rr, rarity_face, 10, { border = 2, edge = hex(0x4a2e22) })
-    p:text(rarity, cx, rr.y + 10, 11, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
-    shop_price(p, cx, oy + 112, price, 13.5)
-    return rr
+-- The card's type scale and the clear space between its sections. A sideways phone draws the desktop
+-- card inside a 576 px stage, so p.H identifies it: its uniform 14 layout px gap is 6.6-9 real CSS px
+-- after the stage's shrink (the approved phone result). Desktops use the gaps the mock had before the
+-- stack was measured (the name->BEST FOR gap was the widest at ~22 px, the price->Buy one the
+-- tightest at ~1 px) or more, and a card taller than its content spreads the extra air evenly.
+local function shop_metrics(p, u, compact)
+  if compact then
+    return { gap = 8, icon_h = 64, name_px = 16, best_px = 0, family_px = 11.5,
+      bar_h = 20, pill_px = 11, pill_h = 20, price_px = 13.5, buy_px = 14, buy_h = 44,
+      pad_top = 8, pad_bottom = 8, gaps = 6, art_u = 64 / 104 }
   end
-  local v = r.h / 296
-  p:text(name, cx, r.y + 121 * v, math.max(19, 22 * u), { font = "ui", pivot = "c", color = hex(0x4a2c22) })
-  p:text("Best for", cx, r.y + 157 * v, math.max(10, 12.5 * u), { font = "ui", pivot = "c", color = hex(0x8a5a42) })
-  local pr = { x = r.x + 16 * u, y = r.y + 169 * v, w = r.w - 32 * u, h = 27 * u }
-  p:box(pr, hex(family_color), pr.h / 2)
-  p:text(family, cx, pr.y + pr.h / 2, math.max(10.5, 13 * u), { font = "ui", pivot = "c", color = C.cream })
-  local label = rarity
-  local small_px = math.max(9.5, 11.5 * u)
-  local rw = math.min(r.w - 40 * u, p:width(label, small_px, "ui") + 24 * u)
-  local rh = math.max(18, 20 * u)
-  local rr = { x = cx - rw / 2, y = r.y + 202 * v, w = rw, h = rh }
-  p:box(rr, rarity_face, rr.h / 2, { border = 2, edge = hex(0x4a2e22) })
-  p:text(label, cx, rr.y + rr.h / 2, small_px, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
-  shop_price(p, cx, r.y + 238 * v, price, math.max(13.5, 17.5 * u))
-  if o.free then
-    p:text("NEVER RUNS OUT!", cx, r.y + 274 * v, math.max(11, 14 * u), { font = "ui", pivot = "c", color = hex(0x4b8f55) })
+  if p.H > 600 then
+    -- icon->name, name->BEST FOR, BEST FOR->bar, bar->pill, pill->price, price->Buy.
+    return { gap_list = { 8, 22, 8, 8, 8, 8 }, gaps = 6, icon_h = 104 * u,
+      name_px = math.max(19, 22 * u), best_px = math.max(10, 12.5 * u),
+      family_px = math.max(10.5, 13 * u), bar_h = math.max(18, 27 * u),
+      pill_px = math.max(9.5, 11.5 * u), pill_h = math.max(18, 20 * u),
+      price_px = math.max(13.5, 17.5 * u), buy_px = math.max(12, 16 * u),
+      buy_h = math.max(30, 40 * u), pad_top = 3, pad_bottom = 6 }
   end
-  return rr
+  return { gap = 14, icon_h = 104 * u,
+    name_px = math.max(19, 22 * u), best_px = math.max(10, 12.5 * u),
+    family_px = math.max(10.5, 13 * u), bar_h = math.max(18, 27 * u),
+    pill_px = math.max(9.5, 11.5 * u), pill_h = math.max(18, 20 * u),
+    price_px = math.max(13.5, 17.5 * u), buy_px = math.max(12, 16 * u),
+    buy_h = math.max(30, 40 * u), pad_top = 6, pad_bottom = 10, gaps = 7 }
 end
 
-local function shop_buy_button(p, id, label, r, u, disabled, data, compact)
-  if compact then
-    local bw = math.min(130, r.w - 24)
-    local bh = 44
-    local br = { x = r.x + (r.w - bw) / 2, y = r.y + r.h - bh - 8, w = bw, h = bh }
-    button(p, id, label, br, hex(0x4f8f8c), hex(0x4a2e22), C.cream,
-      { px = 14, shadow = hex(0x4a2e22, 0.18), disabled = disabled, data = data })
-    return
+-- Measured heights of one card's sections, and the height a card needs so nothing shrinks into its
+-- neighbour. The card is laid out from this need, never from the height it happens to have.
+local function shop_card_heights(p, m, u, name, family, rarity, price, o)
+  local note_px = o.compact and 12 or math.max(11, 14 * u)
+  local name_h = p:height(name, m.name_px, "ui")
+  local best_h = o.compact and 0 or p:height("Best for", m.best_px, "ui")
+  local bar_h = math.max(m.bar_h, p:height(family, m.family_px, "ui") + 4)
+  local pill_h = math.max(m.pill_h, p:height(rarity, m.pill_px, "ui") + 4)
+  local price_h = p:height(price, m.price_px)
+  local note_h = o.free and p:height("NEVER RUNS OUT!", note_px, "ui") or 0
+  local bottom_h = math.max(m.buy_h, note_h)
+  local gap_sum = 0
+  if m.gap_list then
+    for _, g in ipairs(m.gap_list) do gap_sum = gap_sum + g end
+  else
+    gap_sum = m.gaps * m.gap
   end
-  local bw = math.min(108 * u, r.w - 32 * u)
-  local bh = math.max(30, 40 * u)
-  local v = r.h / 296
-  -- The mock's button is a big 108x40 block with a clear gap under the price and the card's bottom edge.
-  local by = r.y + math.max(250 * v, r.h - 10 * v - bh)
-  local br = { x = r.x + (r.w - bw) / 2, y = by, w = bw, h = bh }
+  local need = m.pad_top + m.icon_h + name_h + best_h + bar_h + pill_h + price_h + bottom_h
+    + gap_sum + m.pad_bottom
+  return { name = name_h, best = best_h, bar = bar_h, pill = pill_h, price = price_h,
+    note = note_h, bottom = bottom_h, note_px = note_px, need = need }
+end
+
+local function shop_card_text(p, r, u, name, family, family_color, rarity, rarity_face, price, o)
+  o = o or {}
+  local compact = o.compact
+  local m = shop_metrics(p, u, compact)
+  local h = shop_card_heights(p, m, u, name, family, rarity, price, o)
+  local extra = math.max(0, r.h - h.need)
+  local spread = extra / m.gaps
+  local gi = 0
+  local function gap()
+    gi = gi + 1
+    return (m.gap_list and m.gap_list[gi] or m.gap) + spread
+  end
+  local cx = r.x + r.w / 2
+  local parts = {}
+  local y = r.y + m.pad_top
+  parts.icon = { x = cx - m.icon_h / 2, y = y, w = m.icon_h, h = m.icon_h }
+  y = y + m.icon_h + gap()
+  parts.name = { x = r.x + 8, y = y, w = r.w - 16, h = h.name }
+  p:text(name, cx, y + h.name / 2, m.name_px, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
+  y = y + h.name + gap()
+  if not compact then
+    parts.best = { x = r.x + 8, y = y, w = r.w - 16, h = h.best }
+    p:text("Best for", cx, y + h.best / 2, m.best_px, { font = "ui", pivot = "c", color = hex(0x8a5a42) })
+    y = y + h.best + gap()
+  end
+  parts.bar = { x = r.x + (compact and 12 or 16 * u), y = y, w = r.w - (compact and 24 or 32 * u), h = h.bar }
+  p:box(parts.bar, hex(family_color), h.bar / 2)
+  p:text(family, cx, y + h.bar / 2, m.family_px, { font = "ui", pivot = "c", color = C.cream })
+  y = y + h.bar + gap()
+  local rw = math.min(r.w - (compact and 24 or 40 * u),
+    p:width(rarity, m.pill_px, "ui") + (compact and 20 or 24 * u))
+  parts.rarity = { x = cx - rw / 2, y = y, w = rw, h = h.pill }
+  p:box(parts.rarity, rarity_face, h.pill / 2, { border = 2, edge = hex(0x4a2e22) })
+  p:text(rarity, cx, y + h.pill / 2, m.pill_px, { font = "ui", pivot = "c", color = hex(0x4a2c22) })
+  y = y + h.pill + gap()
+  parts.price = { x = r.x + 8, y = y, w = r.w - 16, h = h.price }
+  shop_price(p, cx, y + h.price / 2, price, m.price_px)
+  y = y + h.price + gap()
+  if o.free then
+    parts.note = { x = r.x + 8, y = y, w = r.w - 16, h = h.bottom }
+    p:text("NEVER RUNS OUT!", cx, y + h.bottom / 2, h.note_px, { font = "ui", pivot = "c", color = hex(0x4b8f55) })
+  else
+    local bw = compact and math.min(130, r.w - 24) or math.min(108 * u, r.w - 32 * u)
+    parts.button = { x = cx - bw / 2, y = y, w = bw, h = h.bottom }
+  end
+  -- The lab's card-box probes (test builds only; p.meta is otherwise unused).
+  p.meta = p.meta or {}
+  p.meta.cards = p.meta.cards or {}
+  p.meta.cards[#p.meta.cards + 1] = { id = o.id or name,
+    card = { x = r.x, y = r.y, w = r.w, h = r.h }, parts = parts, free = o.free and true or false, need = h.need }
+  return parts
+end
+
+local function shop_buy_button(p, id, label, br, u, disabled, data, compact)
   button(p, id, label, br, hex(0x4f8f8c), hex(0x4a2e22), C.cream,
-    { px = math.max(12, 16 * u), shadow = hex(0x4a2e22, 0.18), disabled = disabled, data = data })
+    { px = compact and 14 or math.max(12, 16 * u), shadow = hex(0x4a2e22, 0.18), disabled = disabled, data = data })
 end
 
 local function shop_bait_card(p, s, b, r, u, compact)
   shop_card_base(p, r, u, b.free)
-  if compact then
-    local oy = r.y + math.max(0, (r.h - 176) / 2)
-    p:image("fish", b.art, { x = r.x + r.w / 2 - 18, y = oy + 4, w = 36, h = 36 })
-  else
-    shop_art(p, r, u, b.art, b.ray)
-  end
-  shop_card_text(p, r, u, b.name, b.family, b.family_color, b.rarity, SHOP_TIER[b.rarity],
-    b.free and "Free" or ("%d for %d stamps"):format(b.pack, b.price), { free = b.free, compact = compact })
+  local parts = shop_card_text(p, r, u, b.name, b.family, b.family_color, b.rarity, SHOP_TIER[b.rarity],
+    b.free and "Free" or ("%d for %d stamps"):format(b.pack, b.price),
+    { id = b.id, free = b.free, compact = compact })
+  shop_art(p, parts.icon, compact and (64 / 104) or u, b.art, b.ray)
   if b.free then
     -- The mock's green FREE tab: 74x28, straddling the card's top-right corner.
     local tw, th = compact and 52 or 74 * u, compact and 22 or 28 * u
-    local tab = { x = r.x + r.w - 67 * u, y = r.y - 10 * (r.h / 296), w = tw, h = th }
+    local tab = { x = r.x + r.w - (compact and 62 or 67 * u), y = r.y - (compact and 8 or 10 * u), w = tw, h = th }
+    parts.free_tab = tab
     p:box(tab, hex(0x5d9a46), th / 2, { border = 2, edge = hex(0x4a2e22) })
     p:text("Free", tab.x + tw / 2, tab.y + th / 2, compact and 12 or math.max(11, 14 * u), { font = "ui", pivot = "c", color = C.cream })
   else
     local busy = s.busy == b.id
-    shop_buy_button(p, "bait", busy and "Buying…" or "Buy", r, u, s.busy ~= nil or s.net_busy, b.id, compact)
+    shop_buy_button(p, "bait", busy and "Buying…" or "Buy", parts.button, u, s.busy ~= nil or s.net_busy, b.id, compact)
   end
 end
 
 local function shop_net_card(p, s, st, r, u, compact)
   shop_card_base(p, r, u, false)
-  if compact then
-    local oy = r.y + math.max(0, (r.h - 176) / 2)
-    p:image("fish", "bait-net", { x = r.x + r.w / 2 - 26, y = oy + 8, w = 52, h = 33 })
-  else
-    shop_art(p, r, u, "bait-net", 0xc9d8f2)
-  end
-  shop_card_text(p, r, u, "Fishing net", "Tools", 0x38347a, "one-time", hex(0xfff8ea),
-    M.int(M.NET_COST) .. " stamps", { compact = compact })
+  local parts = shop_card_text(p, r, u, "Fishing net", "Tools", 0x38347a, "one-time", hex(0xfff8ea),
+    M.int(M.NET_COST) .. " stamps", { id = "net", compact = compact })
+  shop_art(p, parts.icon, compact and (64 / 104) or u, "bait-net", 0xc9d8f2)
   if st and st.ownsNet then
-    local v = r.h / 296
-    p:text("OWNED", r.x + r.w / 2, r.y + math.max(250 * v, r.h - 10 * v - math.max(30, 40 * u)) + math.max(15, 20 * u), math.max(13, 16 * u), { font = "ui", pivot = "c", color = hex(0x3f7a52) })
+    p:text("OWNED", r.x + r.w / 2, parts.button.y + parts.button.h / 2, compact and 14 or math.max(13, 16 * u),
+      { font = "ui", pivot = "c", color = hex(0x3f7a52) })
   else
     local busy = s.net_busy
-    shop_buy_button(p, "net", busy and "Buying…" or "Buy", r, u, s.busy ~= nil or s.net_busy, nil, compact)
+    shop_buy_button(p, "net", busy and "Buying…" or "Buy", parts.button, u, s.busy ~= nil or s.net_busy, nil, compact)
   end
 end
 
@@ -1153,8 +1208,7 @@ local function shop_cards(p, m, x, y, w, bottom, tab, compact)
   local s = m.shop or {}
   local st = m.pond
   -- `w` is the body inside the card's 52 px side padding. A sideways phone's capped card leaves 619
-  -- px of body at 844 wide; four 141 px cards still hold every word and the 44 px Buy, and a 2x2 grid
-  -- would push a row under the card's foot, so keep the mock's four across from 560 px.
+  -- px of body at 844 wide, so keep the mock's four across from 560 px (a 2x2 grid is taller still).
   local wide = w >= 560
   local cols = (tab == "bait" and wide) and 4 or 2
   local gap = wide and 18 or 10
@@ -1163,24 +1217,53 @@ local function shop_cards(p, m, x, y, w, bottom, tab, compact)
   -- Fill the body, keeping the mock's bottom padding (46 px under a 796 px-wide card body) plus
   -- 10 px of clear air under the buy row.
   local pad = 10 + (compact and 8 or (wide and (bottom - y) < 220 and 12 or math.max(10, math.min(46, w * 0.057))))
-  local avail = math.max(0, bottom - y - pad)
-  local ch = tab == "bait" and (avail - (rows - 1) * gap) / rows or math.min(avail, wide and 310 or 240)
-  ch = math.max(176, ch)
-  -- The compact card is drawn at a 176 px design height; a taller one moves its price line above
-  -- the short phone body's clip even at full scroll (the Tools tab's single card did this).
-  if compact then ch = math.min(ch, 176) end
-  local u = math.min(ch / 296, cw / 184)
+  -- The type scale follows the card's width, not its height: a short card must never squeeze its rows
+  -- into each other. Cards that do not fit the body stay whole and the grid scrolls to them.
+  local u = math.min(cw / 184, 1.05)
+  -- The mock's FREE ribbon straddles the card's top edge. A desktop member's grid starts at the
+  -- clip, so drop the bait row by the ribbon's overhang (plus 2 px) to show it whole. A guest's
+  -- sign-in note already starts the row lower, and the phone keeps its approved layout.
+  local shift = (tab == "bait" and not compact and p.H > 600 and m.member) and (10 * u + 2) or 0
+  local top = y + shift
+  local avail = math.max(0, bottom - top - pad)
+  local function need_for(name, family, rarity, price, o)
+    return shop_card_heights(p, shop_metrics(p, u, compact), u, name, family, rarity, price, o).need
+  end
+  local need = 0
   if tab == "tools" then
-    local r = { x = x + (w - cw) / 2, y = y, w = cw, h = ch }
+    need = need_for("Fishing net", "Tools", "one-time", M.int(M.NET_COST) .. " stamps", { compact = compact })
+  else
+    for _, b in ipairs(M.BAIT) do
+      need = math.max(need, need_for(b.name, b.family, b.rarity,
+        b.free and "Free" or ("%d for %d stamps"):format(b.pack, b.price), { free = b.free, compact = compact }))
+    end
+  end
+  local fill = (avail - (rows - 1) * gap) / rows
+  local ch
+  if tab == "tools" then
+    ch = math.max(need, math.min(avail, wide and 310 or 240))
+  else
+    ch = math.max(need, fill)
+  end
+  if tab == "tools" then
+    local r = { x = x + (w - cw) / 2, y = top, w = cw, h = ch }
     shop_net_card(p, s, st, r, u, compact)
-    return y + ch
+    return top + ch
   end
   for i, b in ipairs(M.BAIT) do
     local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-    local r = { x = x + col * (cw + gap), y = y + row * (ch + gap), w = cw, h = ch }
+    local r = { x = x + col * (cw + gap), y = top + row * (ch + gap), w = cw, h = ch }
     shop_bait_card(p, s, b, r, u, compact)
   end
-  return y + rows * ch + (rows - 1) * gap
+  return top + rows * ch + (rows - 1) * gap
+end
+
+-- The grid's scroll should end just past the cards, not in 6-12 px of dead space under a desktop
+-- row that is already whole (the 1280x720 member panel used to scroll a few blank pixels). On a
+-- sideways phone the approved 12 px tail is kept.
+local function shop_tail(p, bottom, card_bottom)
+  if p.H <= 600 or p.W < 560 then return card_bottom + 12 end
+  return card_bottom + math.max(0, math.min(12, bottom - card_bottom - 6))
 end
 
 function M.shop_bait(p, m, x, y, w, bottom)
@@ -1192,10 +1275,10 @@ function M.shop_bait(p, m, x, y, w, bottom)
     y = y + 36
   end
   if not m.member then
-    y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) + 4
+    y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w, p.H > 600)
   end
-  y = notice_box(p, s.notice, x, y, w) + 4
-  return shop_cards(p, m, x, y, w, bottom, "bait", m.phone) + 12
+  y = notice_box(p, s.notice, x, y, w)
+  return shop_tail(p, bottom, shop_cards(p, m, x, y, w, bottom, "bait", m.phone))
 end
 
 function M.shop_tools(p, m, x, y, w, bottom)
@@ -1207,12 +1290,12 @@ function M.shop_tools(p, m, x, y, w, bottom)
     y = y + 36
   end
   if not m.member then
-    y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w) + 4
+    y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w, p.H > 600)
   end
-  y = notice_box(p, s.notice, x, y, w) + 4
-  -- The single Tools card is 176 px tall in a 74 px body; stop the scroll six px past the card's
-  -- bottom so its price line (not just Buy) is inside the stencil at the shortest phone.
-  return shop_cards(p, m, x, y, w, bottom, "tools", m.phone) - 12
+  y = notice_box(p, s.notice, x, y, w)
+  -- The single Tools card scrolls to the same foot as a bait card: its card frame, bottom padding
+  -- and Buy row all sit inside the scroll content at the shortest phone.
+  return shop_tail(p, bottom, shop_cards(p, m, x, y, w, bottom, "tools", m.phone))
 end
 
 function M.fishmonger(p, m, x, y, w, bottom)

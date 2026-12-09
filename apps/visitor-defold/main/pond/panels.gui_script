@@ -389,7 +389,7 @@ local function act(self, h)
   elseif id == "shop_tab" then
     play("select")
     if Session.hooks then probe("TM_PANEL tab " .. tostring(h.data)) end
-    m.shop.tab, self.scroll = h.data, 0
+    m.shop.tab, self.scroll, self.probed_rects = h.data, 0, nil
   elseif id == "bait" then buy_bait(self, h.data)
   elseif id == "net" then buy_net(self)
   elseif id == "trade_item" then trade_one(self, h.data)
@@ -515,6 +515,15 @@ function update(self, dt)
         if r then probe(("TM_PANEL meta %s %.1f %.1f %.1f %.1f"):format(key, r.x, r.y, r.w, r.h or r.px or 0)) end
       end
       if self.L.meta and self.L.meta.footer_y then probe(("TM_PANEL footer %.1f"):format(self.L.meta.footer_y)) end
+      -- The bait/tools cards' own boxes (lua/pondpanels.lua keeps them in meta.cards): the lab checks
+      -- every section's gap and that the whole card is inside the panel or its scroll area.
+      for _, c in ipairs(self.L.meta and self.L.meta.cards or {}) do
+        probe(("TM_PANEL cardrect %s %.1f %.1f %.1f %.1f"):format(c.id, c.card.x, c.card.y, c.card.w, c.card.h))
+        for _, key in ipairs({ "icon", "name", "best", "bar", "rarity", "price", "button", "note", "free_tab" }) do
+          local r = c.parts[key]
+          if r then probe(("TM_PANEL cardbox %s %s %.1f %.1f %.1f %.1f"):format(c.id, key, r.x, r.y, r.w, r.h)) end
+        end
+      end
       if self.L.card then probe(("TM_PANEL card %.1f %.1f %.1f %.1f"):format(self.L.card.x, self.L.card.y, self.L.card.w, self.L.card.h)) end
       -- The layout-to-window mapping (CSS px + bottom-left origin -> the screenshot's top-left CSS px).
       probe(("TM_PANEL screen %.2f %.2f %.4f %.2f %.2f"):format(self.ox, self.oy, self.scale, self.H, self.W))

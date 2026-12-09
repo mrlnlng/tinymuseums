@@ -22,6 +22,10 @@ local function go_home(self)
   -- signing in from that page moves Account.version, and the first answer then asks again for the room.
   if self.asking then self.again = true; return end
   self.asking = true
+  -- The room this press belongs to. The 401 may come back after the visitor has walked into another
+  -- room; that room is not where the guest home page was asked for, so it must not open then (the
+  -- sheet, if it did open at once, closes on the room change in main/sheets).
+  local gen = Session.gen
   self.net:set_member(Account.member and Account.member.id or nil, Account.token)
   -- The hall's /api/me already named no member: this is the web's signed-out cookie, so /museum/home is
   -- the guest page (HomeSignIn) and the web's press shows it at once, whatever the server takes to build
@@ -45,7 +49,7 @@ local function go_home(self)
     -- Signed out: the house's sign-in notice on the web build, the browser's sign-in in an installed app.
     if r.status ~= 401 then msg.post(AUDIO, "play", { name = "error" })
     elseif html5 then
-      if not self.guest_open then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "home" }) end
+      if not self.guest_open and Session.gen == gen then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "home" }) end
     else msg.post("bootstrap:/account#account", "sign_in") end
     self.guest_open = nil
     if again then go_home(self) end

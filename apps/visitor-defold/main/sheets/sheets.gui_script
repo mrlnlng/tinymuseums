@@ -1407,6 +1407,10 @@ local function render_home(self)
   -- HomeSignIn's page is a radial cream gradient, lightest at 50% 18%; a vertical ramp of the same
   -- stops keeps the card standing out on a phone and across the wide stage.
   rect(self, { x = 0, y = 0, w = W, h = H }, "home-bg")
+  -- The cream page outside the card is the sheet's scrim: a tap there goes back to the museum, as
+  -- the account, bug and help cards' scrims do. The card's own hit (registered below) swallows taps
+  -- inside it, and its buttons are registered after that, so they win.
+  hit(self, { x = 0, y = 0, w = W, h = H }, "close")
   local pad = math.max(24, math.min(40, W * 0.05))
   local cw = math.min(440, W - 48)
   local inner = cw - 2 * pad
@@ -1432,6 +1436,7 @@ local function render_home(self)
   sliced(self, { x = x - 50, y = y - 50 + 12, w = cw + 100, h = ch + 100 }, "card-shadow", 70)
   -- HomeSignIn's card is --paper (#fff9ed) with 28 px corners, not the sheets' --wall card.
   sliced(self, { x = x, y = y, w = cw, h = ch }, "home-card", 30)
+  hit(self, { x = x, y = y, w = cw, h = ch }) -- taps on the card itself do nothing
   local cy = y + pad
   local k = label(self, "TINY MUSEUM", "ui", kicker_px, SCRIPT, x + cw / 2, cy + kicker_h / 2)
   gui.set_tracking(k, 0.16)
@@ -1464,11 +1469,23 @@ local function render_home(self)
   if Session.hooks then probe("TM_FONT home.back " .. font_name(back)) end
 end
 
+-- The layout the open sheet was drawn for. The CSS size alone is not enough: a sheet can be opened
+-- in a frame where the browser has already laid the canvas out at its new size but the engine still
+-- reports the old backing size (a Safari bar change), or before the engine has taken its real canvas
+-- size at all. On a sideways phone the desktop stage keeps the same css_w/css_h through a bar change
+-- while the root's scale and offset move, so a draw made on the stale frame would otherwise stay at
+-- the wrong size for the rest of the sheet's life (the owner's small square over the pond).
+local function screen_key(S)
+  return ("%.4f,%.4f,%.4f,%.2f,%.2f,%d,%d,%.4f"):format(
+    S.css, S.left, S.top, S.css_w, S.css_h, S.w, S.h, S.dpr)
+end
+
 -- The root is the visible stage in CSS px: position its top-left at the canvas's top-left and scale
 -- 1 CSS px to S.css design units. Everything the cards draw is then CSS px, y down.
 local function root(self)
   local S = Screen.ui_live()
   self.screen = S
+  self.screen_key = screen_key(S)
   self.W, self.H = S.css_w, S.css_h
   if not self.root then
     self.root = gui.new_box_node(vmath.vector3(), vmath.vector3())
@@ -1477,6 +1494,10 @@ local function root(self)
   end
   gui.set_scale(self.root, vmath.vector3(S.css, S.css, 1))
   place_root(self)
+  if Session.hooks and self.sheet then
+    probe(("TM_SHEET root %.4f %.1f %.1f %g %g %g %g %.4f %s"):format(
+      S.css, S.left, S.top, S.css_w, S.css_h, S.w, S.h, S.dpr, tostring(S.mode)))
+  end
 end
 
 local focus_stops -- the keyboard focus stops, built after each render
@@ -1489,6 +1510,7 @@ local function render(self)
   elseif self.sheet == "home" then render_home(self)
   else render_card(self) end
   focus_stops(self)
+  if Session.hooks then probe(("TM_SHEET nodes %d"):format(#self.nodes + (self.clip_node and 1 or 0))) end
 end
 
 -- The card's buttons and fields as the web's Tab walks them (D2-10/H2-24): self.hits are registered in
@@ -1566,6 +1588,7 @@ local function close(self, quiet)
   if self.sheet == "help" then FirstVisit.suppress = false end
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus, self.drag = nil, nil, nil
+  self.room_gen = nil
   Cursor.release("sheets")
   Cursor.stops("sheets", nil, nil)
   Overlays.set("sheet", false)
@@ -1573,6 +1596,7 @@ local function close(self, quiet)
   clear(self)
   msg.post(HUD, "sheet", { on = false })
   msg.post(".", "release_input_focus")
+  if Session.hooks then probe("TM_SHEET nodes 0") end
   probe("TM_SHEET close")
 end
 
@@ -1799,6 +1823,8 @@ local function open(self, m)
   elseif sheet == "home" then
     -- The web's chrome stays over the guest home page (only the gear shows, z-index 30 over 20).
     msg.post(HUD, "top", { on = true })
+    -- The room this page belongs to: a room change closes it (see update).
+    self.room_gen = Session.gen
   end
   if html5 and sheet ~= "help" then html5.run(TextInput.escape_js(GROUP, true)) end
   -- The hall already played `open` for the help-center cat.
@@ -1855,6 +1881,10 @@ local function show_nudge(self)
 end
 
 function update(self, dt)
+  -- The guest home is the web's /museum/home page, not an overlay on this room: a room change takes
+  -- the page with it, including a change already under way when the sheet was opened. Without this a
+  -- sheet opened during the door fade stayed in front of the room that arrived (the pond).
+  if self.sheet == "home" and self.room_gen and Session.gen ~= self.room_gen then close(self, true) end
   -- The resend link's 30 s cooldown ends on its own; redraw once so it becomes tappable again.
   if self.sheet == "account" and self.account and self.account.resend_until and self.account.resend_until > 0
     and os.time() >= self.account.resend_until then
@@ -1882,14 +1912,16 @@ function update(self, dt)
   if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" then read_page_fields(self) end
   if self.sheet == "help" then
     local S = Screen.ui_live()
-    if S.css_w ~= self.W or S.css_h ~= self.H then render(self) end
+    if screen_key(S) ~= self.screen_key then render(self) end
     if self.help_streaming then
       self.help_elapsed = (self.help_elapsed or 0) + dt
       help_update_text(self)
     end
   elseif self.sheet then
     local S = Screen.ui_live()
-    if S.css_w ~= self.W or S.css_h ~= self.H then render(self) end
+    -- The CSS size, the root's scale/offset and the window behind them: a Safari bar change or the
+    -- engine taking its real canvas size after an early draw must redraw even when css_w is unchanged.
+    if screen_key(S) ~= self.screen_key then render(self) end
     -- The phone keyboard opening or closing only shrinks the visual viewport: re-place the card so
     -- its focused field stays visible, and put it back when the keyboard goes away.
     if html5 and self.focus then

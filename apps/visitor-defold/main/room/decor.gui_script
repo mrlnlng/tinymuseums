@@ -504,18 +504,22 @@ layout_action = function(self)
     set_text(self, t, "DONE", 13, r.x + r.w / 2, r.y + r.h - 12, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.04)
   else
-    -- The pink pill the drawer's Done uses, with the roller on a cream badge and the word beside it.
-    local pill = picture(self, "done", "action")
-    place_picture(self, pill, "done", r)
-    local bd = r.h - 14
-    local badge = plain(self, rgb("fff8e8"), "action")
-    gui.set_texture(badge, "decor")
-    gui.play_flipbook(badge, "dot")
-    place_box(self, badge, { x = r.x + 9, y = r.y + (r.h - bd) / 2, w = bd, h = bd })
-    local roll = picture(self, "roller", "action")
-    place_picture(self, roll, "roller", { x = r.x + 9 + (bd - 26) / 2, y = r.y + (r.h - 26) / 2, w = 26, h = 26 })
+    -- Mock A: a berry disc with a cream ring (the toolbar's buttons) and a cream "Decorate" tag under it.
+    local d = Drawer.DECORATE_DISC
+    local cx = r.x + r.w / 2
+    local dr = { x = cx - d / 2, y = r.y, w = d, h = d }
+    disc({ x = dr.x, y = dr.y + 3, w = d, h = d }, rgb("6d2135"))
+    disc(dr, rgb("ffecc6"))
+    disc({ x = dr.x + 3, y = dr.y + 3, w = d - 6, h = d - 6 }, rgb("982247"))
+    disc({ x = dr.x + 9, y = dr.y + 6, w = d - 26, h = d - 26 }, rgb("b5304f", 0.55))
+    local roll = picture(self, "roller-cream", "action")
+    place_picture(self, roll, "roller-cream", { x = cx - 17, y = dr.y + d / 2 - 17, w = 34, h = 34 })
+    local th = Drawer.DECORATE_TAG
+    local tag = picture(self, "chip", "action")
+    gui.set_color(tag, rgb("fff8e6"))
+    place_picture(self, tag, "chip", { x = r.x, y = r.y + d + 5, w = r.w, h = th })
     local t = text(self, "ui", rgb("8f1f43"), "action")
-    set_text(self, t, "Decorate", 21, r.x + 9 + bd + (r.w - 9 - bd) / 2 - 2, r.y + r.h / 2, gui.PIVOT_CENTER)
+    set_text(self, t, "Decorate", 15, cx, r.y + d + 5 + th / 2, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.03)
   end
   self.action_hit = hit_area(self, r, "action")

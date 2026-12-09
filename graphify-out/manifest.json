@@ -13424,9 +13424,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-decor-panel.mjs": {
-    "mtime": 1796786924.0140104,
-    "seen": 1796787134.9982932,
-    "ast_hash": "5dbb24104d2745ea89653ce6f4bcc556",
+    "mtime": 1796800298.7763276,
+    "seen": 1796800539.9793992,
+    "ast_hash": "656e2de0d7c585178dbf8d5fad086f63",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-first-swipe.mjs": {
@@ -25793,6 +25793,78 @@
     "mtime": 1796799048.1107152,
     "seen": 1796799700.444992,
     "ast_hash": "ab95202ef87eb4f9779dc1167f6dfac4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/art/gen-drawer-a1a.mjs": {
+    "mtime": 1796800298.7755973,
+    "seen": 1796800539.9793694,
+    "ast_hash": "f022ad600c6797445a09cc5e1ad635c7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-corner-bl.png": {
+    "mtime": 1796800298.7751286,
+    "seen": 1796800539.9816284,
+    "ast_hash": "bc7a717d468fac1452061297035bca0b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-corner-br.png": {
+    "mtime": 1796800298.7751286,
+    "seen": 1796800539.9816294,
+    "ast_hash": "6722a5c8ec97ad7cda2bd64444cf5504",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-corner-tl.png": {
+    "mtime": 1796800298.7751286,
+    "seen": 1796800539.9816308,
+    "ast_hash": "f50314d65003d27b470ee101728237c0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-corner-tr.png": {
+    "mtime": 1796800298.7751286,
+    "seen": 1796800539.9816315,
+    "ast_hash": "949ce5b3796bf685ad77001c8eb47dda",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-dots.png": {
+    "mtime": 1796800298.7751286,
+    "seen": 1796800539.981632,
+    "ast_hash": "70ba2b49eacac11ee184410f65f413f4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-page-fill.png": {
+    "mtime": 1796800298.7753398,
+    "seen": 1796800539.9816327,
+    "ast_hash": "d6554605e6282cd8f11cd1d3604031eb",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-page-shadow.png": {
+    "mtime": 1796800298.7754285,
+    "seen": 1796800539.9816334,
+    "ast_hash": "995f520bf5057d6c3fb5d89183b00f12",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-tab-fill-active.png": {
+    "mtime": 1796800298.775512,
+    "seen": 1796800539.9816344,
+    "ast_hash": "0551a2d36778a2f2e340bbd035e3498b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-tab-fill.png": {
+    "mtime": 1796800298.7755532,
+    "seen": 1796800539.981635,
+    "ast_hash": "c582be7c13c4bb2a9995e7b9f6129a07",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-tab-line-active.png": {
+    "mtime": 1796800298.7755973,
+    "seen": 1796800539.9816356,
+    "ast_hash": "d688815b829e56bfadfda4c5de673221",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/decor/drawer-tab-line.png": {
+    "mtime": 1796800298.7755973,
+    "seen": 1796800539.9816365,
+    "ast_hash": "27079714fa13a67c2a158b02d058b439",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

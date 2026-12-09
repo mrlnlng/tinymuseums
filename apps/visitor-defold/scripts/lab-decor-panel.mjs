@@ -162,6 +162,8 @@ const SIZES = [
   { label: '667x375', w: 667, h: 375, dpr: 2, touch: true, insets: '0,0,0,0' },
   { label: '1366x768', w: 1366, h: 768, dpr: 1, touch: false, insets: '0,0,0,0' },
   { label: '1180x820', w: 1180, h: 820, dpr: 1, touch: false, insets: '0,0,0,0' },
+  { label: '2200x1000', w: 2200, h: 1000, dpr: 1, touch: false, insets: '0,0,0,0' },
+  { label: '1266x420', w: 1266, h: 420, dpr: 1, touch: false, insets: '0,0,0,0' },
   { label: '1024x768', w: 1024, h: 768, dpr: 1, touch: false, insets: '0,0,0,0' },
   { label: '1920x1080', w: 1920, h: 1080, dpr: 1, touch: false, insets: '0,0,0,0' },
 ]
@@ -317,6 +319,13 @@ try {
     await switchTo(P, 'all')
     await P.page.waitForTimeout(600)
     shots.push({ size, tab: 'all', path: await shot(P, `all-${size.label}`), rect: P.rect, dpr: size.dpr })
+    // A middle category (Plants): the open tab moves along the page, so the fillets must be shown
+    // away from the first/last slots too.
+    if (size.label === '1366x768' || size.label === '2200x1000') {
+      await switchTo(P, 'plants')
+      await P.page.waitForTimeout(600)
+      shots.push({ size, tab: 'plants', path: await shot(P, `plants-${size.label}`), rect: P.rect, dpr: size.dpr })
+    }
     if (size.label === '1366x768') {
       // Exercise the real pointer path without changing the screenshots: place from a tile.
       await switchTo(P, 'furniture')
@@ -391,7 +400,7 @@ async function fitted(item) {
   return sharp(item.path).extract(crop).resize({ width: cellW, height: cellH, fit: 'inside' }).png().toBuffer()
 }
 const rows = ['furniture', 'all'].map((tab) => ({ tab, imgs: shots.filter((s) => s.tab === tab) }))
-const sheetW = gap + 9 * (cellW + gap)
+const sheetW = gap + Math.max(...rows.map((r) => r.imgs.length)) * (cellW + gap)
 const sheetH = gap + rows.length * (cellH + capH + gap)
 const composites = []
 for (let r = 0; r < rows.length; r++) {

@@ -77,6 +77,39 @@ images {
   image: "/assets/decor/drawer.png"
 }
 images {
+  image: "/assets/decor/drawer-corner-bl.png"
+}
+images {
+  image: "/assets/decor/drawer-corner-br.png"
+}
+images {
+  image: "/assets/decor/drawer-corner-tl.png"
+}
+images {
+  image: "/assets/decor/drawer-corner-tr.png"
+}
+images {
+  image: "/assets/decor/drawer-dots.png"
+}
+images {
+  image: "/assets/decor/drawer-page-fill.png"
+}
+images {
+  image: "/assets/decor/drawer-page-shadow.png"
+}
+images {
+  image: "/assets/decor/drawer-tab-fill.png"
+}
+images {
+  image: "/assets/decor/drawer-tab-fill-active.png"
+}
+images {
+  image: "/assets/decor/drawer-tab-line.png"
+}
+images {
+  image: "/assets/decor/drawer-tab-line-active.png"
+}
+images {
   image: "/assets/decor/folder-tab.png"
 }
 images {

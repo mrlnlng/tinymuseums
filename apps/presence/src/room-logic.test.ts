@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { ClientMessage, Ticket } from '@tiny/core/presence/wire'
+import { signTicket, verifyTicket, type ClientMessage, type Ticket } from '@tiny/core/presence/wire'
 import { GHOST_MS, HELLO_TIMEOUT_MS, MAX_WAITING_PER_IP, admitted, farewell, holdsOf, newAttachment, onMessage, peerOf, roomFull, stale, tooManyWaiting, type Attachment } from './room-logic.ts'
 
-const ticket: Ticket = { pid: 'pid-12345678', name: 'Velvet Easel', room: 'hall-e3', exp: Date.now() + 60_000, own: ['bow:kiki'] }
+const ticket: Ticket = { pid: 'pid-12345678', name: 'Velvet Easel', room: 'hall-e3', exp: Date.now() + 60_000, own: ['bow:kiki'], member: true }
+const guestTicket: Ticket = { ...ticket, pid: 'guest-12345678', name: 'Sleepy Teacup', own: [], member: undefined }
 const look = { kind: 'cat', costume: null, bow: 'kiki' } as const
 const state = (seq: number, x = 1): ClientMessage => ({ t: 'state', x, vx: 0, facing: 1, look, sit: false, helm: false, cup: false, seq })
 
@@ -20,6 +21,8 @@ test('a ticket admits a socket only to its own room base', () => {
   assert.equal(admitted(newAttachment('hall-e4-s0', 0), ticket), null)
   assert.equal(admitted(newAttachment('atelier-s0', 0), ticket), null)
   assert.equal(joined().pid, ticket.pid)
+  assert.equal(joined().member, true)
+  assert.equal(joined(0, guestTicket).member, undefined)
 })
 
 test('nothing but hello is accepted before admission', () => {
@@ -97,6 +100,26 @@ test('a steady 5 Hz never trips the limit', () => {
 test('a message goes to the others, tidied and stamped with the sender', () => {
   const outcome = onMessage(joined(), { t: 'say', text: '  hello   there ', seq: 1 }, 10_000, [])
   assert.deepEqual(outcome.send, { to: 'others', message: { t: 'said', pid: ticket.pid, text: 'hello there' } })
+})
+
+test('a guest hears the room but a say from a guest is refused before it can reach anyone', async () => {
+  const secret = 'test-secret'
+  const member = await verifyTicket(await signTicket(ticket, secret), secret)
+  const guest = await verifyTicket(await signTicket(guestTicket, secret), secret)
+  assert.ok(member && guest)
+  const spoken = { t: 'say', text: '  hello   there ', seq: 1 } as const
+
+  const memberSocket = joined(0, member)
+  const guestSocket = joined(0, guest)
+  assert.equal(memberSocket.member, true)
+  assert.equal(guestSocket.member, undefined)
+
+  assert.deepEqual(onMessage(memberSocket, spoken, 10_000, [guestSocket]).send, {
+    to: 'others', message: { t: 'said', pid: ticket.pid, text: 'hello there' },
+  })
+  const refused = onMessage(guestSocket, spoken, 10_000, [memberSocket])
+  assert.equal(refused.send, undefined)
+  assert.equal(refused.attachment.saidAt, 0, 'the refusal does not use the member speech budget')
 })
 
 test('messages are spaced at least 1.5 s apart; the sender hears why one is held back', () => {
@@ -214,7 +237,7 @@ test('a visitor’s depth reaches the others with their state', () => {
 test('a socket with no browser Origin is admitted only with a native ticket, and a native ticket once', () => {
   const native: Ticket = { ...ticket, kind: 'native' }
   assert.equal(admitted(newAttachment('hall-e3-s1', 0, '', true), ticket), null, 'a browser ticket on a native socket')
-  assert.ok(admitted(newAttachment('hall-e3-s1', 0, '', true), native))
+  assert.equal(admitted(newAttachment('hall-e3-s1', 0, '', true), native)?.member, true, 'a signed-in app too')
   assert.equal(admitted(newAttachment('hall-e3-s1', 0, '', true), native, true), null, 'a spent native ticket')
   // A browser socket (it sent our Origin) may still carry either kind; a native ticket is still once only.
   assert.ok(admitted(newAttachment('hall-e3-s1', 0), ticket))

@@ -1,9 +1,22 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { hashPassword, hashToken, newToken, verifyPassword } from './auth.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
+import { hit } from '../infra/rate-limit.ts'
+import {
+  accountDeletedMessage,
+  emailChangeConfirmation,
+  emailChangedMessage,
+  getMailer,
+  passwordChangedMessage,
+  passwordResetMessage,
+  verifyEmailMessage,
+} from '../infra/mail.ts'
+import { consumeMemberToken, issueMemberToken, type MemberTokenError } from './member-tokens.ts'
+import { isWeakPassword } from './passwords.ts'
 import { checkDisplayName, nameFromSeed, type NameCheck } from '../presence/names.ts'
 import { SLOTS, docBytes, slotDef, upgrade, type SlotDef } from '../slots/index.ts'
-import { removePondPhotoFiles } from './pond-photos.ts'
+import { listPondPhotos, removePondPhotoFiles } from './pond-photos.ts'
+import { exportWallet } from './wallet.ts'
 
 const SESSION_DAYS = 180
 
@@ -13,6 +26,24 @@ const DUMMY_HASH = '$2a$11$1x9yZBLst3sVkTM/tnhhVO4nJG2/S5HWmUpw6wZbgcGqbP3VXgtv.
 export interface Member {
   id: string
   email: string
+  emailVerified: boolean
+  news: boolean
+}
+
+export interface MemberJson {
+  id: string
+  email: string
+  emailVerified: boolean
+  news: boolean
+}
+
+export function memberJson(member: Member): MemberJson {
+  return {
+    id: member.id,
+    email: member.email,
+    emailVerified: member.emailVerified,
+    news: member.news,
+  }
 }
 
 export type Started = { member: Member; token: string; expiresAt: Date }
@@ -34,9 +65,13 @@ function validPassword(password: string): boolean {
   )
 }
 
+function validEmail(email: string): boolean {
+  return email.length <= 254 && email.includes('@')
+}
+
 export function validCredentials(email: string, password: string): boolean {
   const canonical = canonicalEmail(email)
-  return canonical.length <= 254 && canonical.includes('@') && validPassword(password)
+  return validEmail(canonical) && validPassword(password)
 }
 
 async function purgeExpiredSessions(): Promise<void> {
@@ -92,39 +127,90 @@ export async function exchangeNativeCode(code: string, verifier: string): Promis
   const expected = Buffer.from(spent.challenge)
   const actual = Buffer.from(createHash('sha256').update(verifier).digest('base64url'))
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null
-  const member = await queryOne<Member>(`select id, email from members where id = $1`, [spent.member_id])
+  const member = await queryOne<Member>(
+    `select id, email,
+            email_verified_at is not null as "emailVerified",
+            news_opt_in as news
+       from members where id = $1`,
+    [spent.member_id],
+  )
   return member ? startSession(member, 'native') : null
+}
+
+export interface SignUpOptions {
+  adult: boolean
+  news?: boolean
+}
+
+export type SignUpError = { error: 'invalid' | 'email_taken' | 'age' | 'weak_password' }
+
+async function queueVerification(memberId: string, email: string): Promise<void> {
+  const token = await issueMemberToken(memberId, 'verify')
+  await getMailer().send({ to: email, ...verifyEmailMessage(token) })
 }
 
 export async function signUp(
   email: string,
   password: string,
-): Promise<Started | { error: 'invalid' | 'email_taken' }> {
+  options: SignUpOptions = { adult: true },
+): Promise<Started | SignUpError> {
   const canonical = canonicalEmail(email)
   if (!validCredentials(canonical, password)) return { error: 'invalid' }
+  if (options.adult !== true) return { error: 'age' }
+  if (await isWeakPassword(password)) return { error: 'weak_password' }
 
-  const row = await queryOne<{ id: string }>(
-    `insert into members (email, password_hash) values ($1, $2)
-     on conflict (email) do nothing
-     returning id`,
-    [canonical, await hashPassword(password)],
-  )
+  const news = options.news === true
+  const row = await transaction(async (client) => {
+    const inserted = await client.query<{ id: string }>(
+      `insert into members (email, password_hash, news_opt_in, unsubscribe_token, adult_confirmed_at)
+       values ($1, $2, $3, $4, now())
+       on conflict (email) do nothing
+       returning id`,
+      [canonical, await hashPassword(password), news, newToken(24)],
+    )
+    const member = inserted.rows[0]
+    if (!member) return null
+    if (news) {
+      await client.query(
+        `insert into member_consents (member_id, topic, opted_in, source)
+         values ($1, 'news', true, 'signup_checkbox')`,
+        [member.id],
+      )
+    }
+    return member
+  })
   if (!row) return { error: 'email_taken' }
 
+  const member: Member = { id: row.id, email: canonical, emailVerified: false, news }
+  await queueVerification(member.id, member.email)
   await purgeExpiredSessions()
-  return startSession({ id: row.id, email: canonical })
+  return startSession(member)
 }
 
 export async function signIn(email: string, password: string): Promise<Started | null> {
   const canonical = canonicalEmail(email)
-  const member = await queryOne<{ id: string; email: string; password_hash: string }>(
-    `select id, email, password_hash from members where email = $1`,
+  const member = await queryOne<{
+    id: string
+    email: string
+    password_hash: string
+    emailVerified: boolean
+    news: boolean
+  }>(
+    `select id, email, password_hash,
+            email_verified_at is not null as "emailVerified",
+            news_opt_in as news
+       from members where email = $1`,
     [canonical],
   )
   await purgeExpiredSessions()
   const ok = await verifyPassword(password, member ? member.password_hash : DUMMY_HASH)
   if (!member || !ok) return null
-  return startSession({ id: member.id, email: member.email })
+  return startSession({
+    id: member.id,
+    email: member.email,
+    emailVerified: member.emailVerified,
+    news: member.news,
+  })
 }
 
 export async function memberForSession(
@@ -135,7 +221,14 @@ export async function memberForSession(
   // One statement: slide expires_at and last_seen_at together when fewer than 90 days
   // remain. Data-modifying CTEs share one snapshot, so RETURNING carries the slid
   // expiry out and the main select reads the pre-slide values.
-  const row = await queryOne<{ id: string; email: string; expiresAt: Date; renewed: boolean }>(
+  const row = await queryOne<{
+    id: string
+    email: string
+    emailVerified: boolean
+    news: boolean
+    expiresAt: Date
+    renewed: boolean
+  }>(
     `with sess as (
        select member_id, expires_at, (expires_at < now() + interval '90 days') as renew
          from member_sessions
@@ -153,6 +246,8 @@ export async function memberForSession(
         where m.id = sess.member_id and sess.renew
      )
      select m.id, m.email,
+            m.email_verified_at is not null as "emailVerified",
+            m.news_opt_in as news,
             coalesce((select expires_at from slid), sess.expires_at) as "expiresAt",
             sess.renew as renewed
        from sess
@@ -160,26 +255,37 @@ export async function memberForSession(
     [hashToken(token), kind],
   )
   if (!row) return null
-  return { member: { id: row.id, email: row.email }, expiresAt: row.expiresAt, renewed: row.renewed }
+  return {
+    member: {
+      id: row.id,
+      email: row.email,
+      emailVerified: row.emailVerified,
+      news: row.news,
+    },
+    expiresAt: row.expiresAt,
+    renewed: row.renewed,
+  }
 }
 
 export async function signOut(token: string): Promise<void> {
   await query(`delete from member_sessions where token_hash = $1`, [hashToken(token)])
 }
 
+export type ChangePasswordResult = 'ok' | 'bad_credentials' | 'weak_password'
+
 export async function changePassword(
   memberId: string,
   keepToken: string,
   current: string,
   next: string,
-): Promise<boolean> {
-  const member = await queryOne<{ password_hash: string }>(
-    `select password_hash from members where id = $1`,
+): Promise<ChangePasswordResult> {
+  const member = await queryOne<{ email: string; password_hash: string }>(
+    `select email, password_hash from members where id = $1`,
     [memberId],
   )
-  if (!member || !(await verifyPassword(current, member.password_hash)) || !validPassword(next)) {
-    return false
-  }
+  if (!member || !(await verifyPassword(current, member.password_hash))) return 'bad_credentials'
+  if (!validPassword(next) || (await isWeakPassword(next))) return 'weak_password'
+
   await transaction(async (client) => {
     await client.query(`update members set password_hash = $1 where id = $2`, [
       await hashPassword(next),
@@ -190,18 +296,147 @@ export async function changePassword(
       hashToken(keepToken),
     ])
   })
+  await getMailer().send({ to: member.email, ...passwordChangedMessage() })
+  return 'ok'
+}
+
+export type ResendVerificationResult =
+  | { status: 'sent' }
+  | { status: 'verified' }
+  | { status: 'invalid' }
+  | { status: 'limited'; retryAfterSeconds: number }
+
+export async function resendVerification(memberId: string): Promise<ResendVerificationResult> {
+  const member = await queryOne<{ email: string; verified: boolean }>(
+    `select email, email_verified_at is not null as verified from members where id = $1`,
+    [memberId],
+  )
+  if (!member) return { status: 'invalid' }
+  if (member.verified) return { status: 'verified' }
+
+  const limited = await hit(`member-verify-resend:${memberId}`, { limit: 3, windowSeconds: 15 * 60 })
+  if (!limited.allowed) return { status: 'limited', retryAfterSeconds: limited.retryAfterSeconds }
+
+  await queueVerification(memberId, member.email)
+  return { status: 'sent' }
+}
+
+export async function verifyEmail(token: unknown): Promise<'ok' | MemberTokenError> {
+  const consumed = await consumeMemberToken(token, 'verify')
+  if (typeof consumed === 'string') return consumed
+  const row = await queryOne(
+    `update members set email_verified_at = now() where id = $1 returning id`,
+    [consumed.memberId],
+  )
+  return row ? 'ok' : 'invalid'
+}
+
+export async function requestPasswordReset(email: string): Promise<boolean> {
+  const member = await queryOne<{ id: string; email: string }>(
+    `select id, email from members where email = $1 and email_verified_at is not null`,
+    [canonicalEmail(email)],
+  )
+  if (!member) return false
+
+  const token = await issueMemberToken(member.id, 'reset')
+  await getMailer().send({ to: member.email, ...passwordResetMessage(token) })
   return true
 }
 
+export async function resetPassword(
+  token: unknown,
+  password: string,
+): Promise<Started | { error: 'invalid' | 'expired' | 'weak_password' }> {
+  if (!validPassword(password) || (await isWeakPassword(password))) return { error: 'weak_password' }
+
+  const consumed = await consumeMemberToken(token, 'reset')
+  if (typeof consumed === 'string') return { error: consumed }
+
+  const member = await queryOne<Member>(
+    `select id, email,
+            email_verified_at is not null as "emailVerified",
+            news_opt_in as news
+       from members where id = $1`,
+    [consumed.memberId],
+  )
+  if (!member) return { error: 'invalid' }
+
+  await transaction(async (client) => {
+    await client.query(`update members set password_hash = $1 where id = $2`, [
+      await hashPassword(password),
+      member.id,
+    ])
+    await client.query(`delete from member_sessions where member_id = $1`, [member.id])
+  })
+  const started = await startSession(member)
+  await getMailer().send({ to: member.email, ...passwordChangedMessage() })
+  return started
+}
+
+export async function requestEmailChange(
+  memberId: string,
+  email: string,
+  password: string,
+): Promise<'ok' | 'bad_credentials' | 'invalid' | 'email_taken'> {
+  const canonical = canonicalEmail(email)
+  if (!validEmail(canonical)) return 'invalid'
+
+  const member = await queryOne<{ email: string; password_hash: string }>(
+    `select email, password_hash from members where id = $1`,
+    [memberId],
+  )
+  if (!member || !(await verifyPassword(password, member.password_hash))) return 'bad_credentials'
+  if (canonical === member.email) return 'invalid'
+
+  const taken = await queryOne(`select 1 from members where email = $1 and id <> $2`, [canonical, memberId])
+  if (taken) return 'email_taken'
+
+  const token = await issueMemberToken(memberId, 'email_change', { newEmail: canonical })
+  await getMailer().send({ to: canonical, ...emailChangeConfirmation(token) })
+  return 'ok'
+}
+
+export async function confirmEmailChange(token: unknown): Promise<'ok' | MemberTokenError> {
+  const consumed = await consumeMemberToken(token, 'email_change')
+  if (typeof consumed === 'string') return consumed
+  if (!consumed.newEmail) return 'invalid'
+
+  const member = await queryOne<{ email: string }>(`select email from members where id = $1`, [
+    consumed.memberId,
+  ])
+  if (!member) return 'invalid'
+
+  try {
+    await query(`update members set email = $2, email_verified_at = now() where id = $1`, [
+      consumed.memberId,
+      consumed.newEmail,
+    ])
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') return 'invalid'
+    throw error
+  }
+
+  await getMailer().send({ to: member.email, ...emailChangedMessage() })
+  return 'ok'
+}
+
 export async function deleteMember(memberId: string, password: string): Promise<boolean> {
-  const member = await queryOne<{ password_hash: string }>(
-    `select password_hash from members where id = $1`,
+  const member = await queryOne<{ email: string; password_hash: string }>(
+    `select email, password_hash from members where id = $1`,
     [memberId],
   )
   if (!member || !(await verifyPassword(password, member.password_hash))) return false
+
+  // Queue before the row goes: the address is the only place the confirmation can be sent.
+  await getMailer().send({ to: member.email, ...accountDeletedMessage() })
   await removePondPhotoFiles(memberId)
-  // sessions, slots and photo records go with the member via on delete cascade
-  await query(`delete from members where id = $1`, [memberId])
+
+  await transaction(async (client) => {
+    // Artist follows are keyed by email rather than member id.
+    await client.query(`delete from follows where email = $1`, [member.email])
+    // Sessions, slots, consents and photo records go with the member via on delete cascade.
+    await client.query(`delete from members where id = $1`, [memberId])
+  })
   return true
 }
 
@@ -268,21 +503,151 @@ export async function exportMember(memberId: string): Promise<{
   displayName: string | null
   createdAt: string
   slots: Record<string, { version: number; doc: unknown; updatedAt: string }>
+  profile: {
+    id: string
+    emailVerified: boolean
+    news: boolean
+    emailStatus: string | null
+    adultConfirmedAt: string | null
+    lastSeenAt: string
+  }
+  consents: Array<{ topic: string; optedIn: boolean; source: string; at: string }>
+  wallet: Awaited<ReturnType<typeof exportWallet>>
+  pond: {
+    state: Record<string, unknown> | null
+    catches: Array<Record<string, unknown>>
+    bucket: Array<{ itemId: string; count: number }>
+    bountyClaims: Array<{ day: string; bountyId: string; at: string }>
+    specialClaims: Array<{ day: string; at: string }>
+    photos: Array<{ id: string; url: string; at: string; place: string | null }>
+  }
+  room: Record<string, unknown> | null
+  sessions: Array<{ kind: string; createdAt: string }>
 }> {
-  const member = await queryOne<{ email: string; created_at: Date } & NameRow>(
-    `select email, created_at, display_name, name_seed from members where id = $1`,
+  const member = await queryOne<{
+    id: string
+    email: string
+    created_at: Date
+    last_seen_at: Date
+    display_name: string | null
+    name_seed: number | null
+    emailVerified: boolean
+    news: boolean
+    email_status: string | null
+    adult_confirmed_at: Date | null
+  }>(
+    `select id, email, created_at, last_seen_at, display_name, name_seed,
+            email_verified_at is not null as "emailVerified",
+            news_opt_in as news,
+            email_status,
+            adult_confirmed_at
+       from members where id = $1`,
     [memberId],
   )
   if (!member) throw new Error(`no member with id ${memberId}`)
-  const rows = await query<{ slot: string; version: number; doc: unknown; updated_at: Date }>(
-    `select slot, version, doc, updated_at from member_slots where member_id = $1`,
-    [memberId],
-  )
+
+  const [slotRows, consentRows, wallet, pondState, catches, bucket, bountyClaims, specialClaims, photos, room, sessions] =
+    await Promise.all([
+      query<{ slot: string; version: number; doc: unknown; updated_at: Date }>(
+        `select slot, version, doc, updated_at from member_slots where member_id = $1`,
+        [memberId],
+      ),
+      query<{ topic: string; opted_in: boolean; source: string; at: Date }>(
+        `select topic, opted_in, source, at from member_consents where member_id = $1 order by at, id`,
+        [memberId],
+      ),
+      exportWallet(memberId),
+      queryOne<Record<string, unknown>>(
+        `select pearls, streak, pity, lucky, chain_level as "chainLevel", chain_pot as "chainPot",
+                chain_catch as "chainCatch", wagered_day as "wageredDay",
+                wagered_today as "wageredToday", owns_net as "ownsNet",
+                last_scoop_at as "lastScoopAt", updated_at as "updatedAt"
+           from pond_state where member_id = $1`,
+        [memberId],
+      ),
+      query<Record<string, unknown>>(
+        `select id, species, tier, variant, size_cm as "sizeCm", pearls, odds, week, at,
+                chained, score, trophy
+           from pond_catches where member_id = $1 order by at, id`,
+        [memberId],
+      ),
+      query<{ item_id: string; count: number }>(
+        `select item_id, count from pond_bucket where member_id = $1 order by item_id`,
+        [memberId],
+      ),
+      query<{ day: string; bounty_id: string; at: Date }>(
+        `select day, bounty_id, at from pond_bounty_claims where member_id = $1 order by day, bounty_id`,
+        [memberId],
+      ),
+      query<{ day: string; at: Date }>(
+        `select day, at from pond_special_claims where member_id = $1 order by day`,
+        [memberId],
+      ),
+      listPondPhotos(memberId),
+      queryOne<Record<string, unknown>>(
+        `select slug, theme, visibility, draft, published, published_at as "publishedAt",
+                created_at as "createdAt", updated_at as "updatedAt", draft_version as "draftVersion"
+           from rooms where owner_member_id = $1 and kind = 'personal'`,
+        [memberId],
+      ),
+      query<{ kind: string; created_at: Date }>(
+        `select kind, created_at from member_sessions
+          where member_id = $1 and expires_at > now()
+          order by created_at, kind`,
+        [memberId],
+      ),
+    ])
+
   const slots: Record<string, { version: number; doc: unknown; updatedAt: string }> = {}
-  for (const row of rows) {
+  for (const row of slotRows) {
     slots[row.slot] = { version: row.version, doc: row.doc, updatedAt: row.updated_at.toISOString() }
   }
-  return { email: member.email, displayName: nameOf(member).name, createdAt: member.created_at.toISOString(), slots }
+
+  return {
+    email: member.email,
+    displayName: nameOf(member).name,
+    createdAt: member.created_at.toISOString(),
+    slots,
+    profile: {
+      id: member.id,
+      emailVerified: member.emailVerified,
+      news: member.news,
+      emailStatus: member.email_status,
+      adultConfirmedAt: member.adult_confirmed_at?.toISOString() ?? null,
+      lastSeenAt: member.last_seen_at.toISOString(),
+    },
+    consents: consentRows.map((row) => ({
+      topic: row.topic,
+      optedIn: row.opted_in,
+      source: row.source,
+      at: row.at.toISOString(),
+    })),
+    wallet,
+    pond: {
+      state: pondState ? isoDates(pondState) : null,
+      catches: catches.map(isoDates),
+      bucket: bucket.map((row) => ({ itemId: row.item_id, count: row.count })),
+      bountyClaims: bountyClaims.map((row) => ({
+        day: dayOf(row.day),
+        bountyId: row.bounty_id,
+        at: row.at.toISOString(),
+      })),
+      specialClaims: specialClaims.map((row) => ({ day: dayOf(row.day), at: row.at.toISOString() })),
+      photos,
+    },
+    room: room ? isoDates(room) : null,
+    sessions: sessions.map((row) => ({ kind: row.kind, createdAt: row.created_at.toISOString() })),
+  }
+}
+
+function dayOf(value: Date | string): string {
+  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value)
+}
+
+function isoDates(row: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [key, value instanceof Date ? value.toISOString() : value]),
+  )
 }
 
 export type MergeResult =

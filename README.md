@@ -45,14 +45,14 @@ Amplify Hosting builds from `amplify.yml`:
   builds the web app. A failed schema step stops the build, leaving the previous release live.
 
 Branch variables: `DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_BASE_URL`, `MEDIA_BASE_URL`,
-`STORAGE_DRIVER`, `S3_BUCKET`, `AWS_REGION`, `MAIL_TRANSPORT`,
+`STORAGE_DRIVER`, `S3_BUCKET`, `AWS_REGION`, `MAIL_TRANSPORT`, `MAIL_FROM`,
+`SES_REGION`, `SES_CONFIGURATION_SET`, `MAIL_POSTAL_ADDRESS`, `SNS_TOPIC_ARN`,
 `HALL_OWNER_EMAIL`.
 
 ## Known gaps
 
-- **No production mail transport.** Only `console` and `file` exist, so follow confirmations
-  and inquiries are not delivered in production until an SES mailer is added to
-  `packages/core/src/infra/mail.ts`.
+- **Mail delivery needs SES.** Production uses the `ses` transport; without SES production
+  access (phase 0 of the email accounts plan) sends stay queued and retry.
 - **One pool per server process.** `db.ts` opens a `pg.Pool` per instance, which can exhaust
   database connections under many concurrent serverless instances. RDS Proxy fixes it
   without code changes.

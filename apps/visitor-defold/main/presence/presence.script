@@ -7,6 +7,7 @@ local Wire = require "lua.presence_wire"
 local Socket = require "main.presence.socket"
 local Figure = require "main.presence.figure"
 local Here = require "main.presence.here"
+local Chat = require "main.presence.chat"
 local Session = require "main.session"
 local Site = require "main.site"
 local Account = require "main.account"
@@ -111,6 +112,7 @@ local function join(self, room)
     end,
   })
   Here.joined, Here.room = true, room
+  self.account_version = Account.version
   -- Claimable things (the pond's spots): ask for one or let it go, and whether another visitor holds it.
   local p = self.presence
   Here.want = function(item, on) p:want(item, on) end
@@ -144,8 +146,17 @@ function update(self, dt)
     self.covered = Here.covered == true
     msg.post("#interface", self.covered and "disable" or "enable")
   end
+  -- The disabled GUI stops updating, but the page toolbar (and Percy) still needs its state and its
+  -- presses read every frame: the fishing view keeps the bar, and a close-up must stand it down.
+  if self.covered and Here.strip_chat then Chat.update_strip(Here.strip_chat) end
   local p = self.presence
   if not p then return end
+  -- Signing in, up or out while a room is open changes who may chat: one fresh ticket, not the old one.
+  if self.account_version ~= Account.version then
+    self.account_version = Account.version
+    p:reconnect()
+    probe("TM_PRESENCE reconnect account")
+  end
   Page.poll()
   p:tick()
   if p.status ~= self.status then

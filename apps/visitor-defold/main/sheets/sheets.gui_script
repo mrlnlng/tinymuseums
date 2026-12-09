@@ -125,6 +125,35 @@ local function wrap_anywhere(self, text, px, w)
   return table.concat(lines, "\n"), #lines
 end
 
+-- A sentence with inline links (the sign-up consent line): word-wrapped like Sheet.wrap_runs, but a
+-- segment keeps the action its words tap, so links never merge into the plain text around them.
+local function wrap_legal(self, runs, w)
+  local words, space = {}, ""
+  for _, run in ipairs(runs) do
+    local text = space .. run.text
+    for word in text:gmatch("%s*%S+") do words[#words + 1] = { text = word, font = run.font or "body", action = run.action } end
+    space = text:match("%s*$")
+  end
+  local lines, line = {}, nil
+  for _, word in ipairs(words) do
+    local text = line and word.text or word.text:gsub("^%s+", "")
+    local ww = text_width(self, word.font, text, Sheet.FONT.note)
+    if line and #line.segs > 0 and line.w + ww > w and word.text:match("^%s") then
+      text = word.text:gsub("^%s+", ""); ww = text_width(self, word.font, text, Sheet.FONT.note); line = nil
+    end
+    if not line then line = { w = 0, segs = {} }; lines[#lines + 1] = line end
+    local last = line.segs[#line.segs]
+    if last and last.font == word.font and last.action == word.action then
+      last.text = last.text .. text
+      line.w = last.x + text_width(self, word.font, last.text, Sheet.FONT.note)
+    else
+      line.segs[#line.segs + 1] = { text = text, font = word.font, action = word.action, x = line.w }
+      line.w = line.w + ww
+    end
+  end
+  return lines
+end
+
 -- Nodes are rebuilt on every change; a card has a few dozen.
 local FONT_NAMES = { "body", "ui", "bold", "note", "title" }
 local function font_name(n)
@@ -137,7 +166,9 @@ end
 
 local function clear(self)
   for _, n in ipairs(self.nodes) do gui.delete_node(n) end
+  if self.clip_node then gui.delete_node(self.clip_node) end
   self.nodes, self.hits, self.field_nodes, self.caret = {}, {}, {}, nil
+  self.clip, self.clip_node = nil, nil
 end
 
 -- Every sheet node is a child of one root that is moved and scaled to the visible window: the
@@ -146,7 +177,13 @@ end
 -- and makes the scrim cover the whole stage.
 local function track(self, n)
   self.nodes[#self.nodes + 1] = n
-  if self.root then gui.set_parent(n, self.root) end
+  if self.clip then
+    local p = gui.get_position(n)
+    gui.set_position(n, vmath.vector3(p.x - self.clip_x, p.y - self.clip_y, p.z))
+    gui.set_parent(n, self.clip)
+  elseif self.root then
+    gui.set_parent(n, self.root)
+  end
   return n
 end
 
@@ -214,7 +251,9 @@ end
 -- Measures what sheet.layout needs: wrapped line counts and button and link label widths.
 local function measure(self, items, w)
   for _, it in ipairs(items) do
-    if it.kind == "note" or it.kind == "error" then it.lines = line_count(self, "body", it.text, Sheet.FONT.note, w)
+    if it.kind == "note" or it.kind == "error" then
+      if it.legal then it.wrapped = wrap_legal(self, it.runs, w); it.lines = #it.wrapped
+      else it.lines = line_count(self, "body", it.text, Sheet.FONT.note, w) end
     elseif it.kind == "note_name" then
       it.wrapped = Sheet.wrap_runs({ { text = it.prefix, font = "body" }, { text = it.name, font = "bold" }, { text = it.suffix, font = "body" } },
         w, function(font, text) return text_width(self, font, text, Sheet.FONT.note) end)
@@ -302,15 +341,83 @@ local function draw_walk(self, r, it)
   hit(self, { x = sx, y = r.y, w = row, h = 44 }, it.action)
 end
 
-local function draw_item(self, it)
+local function draw_check(self, r, it)
+  local box, cy = 18, r.y + r.h / 2
+  sliced(self, { x = r.x, y = cy - box / 2, w = box, h = box }, "input", 3)
+  if it.checked then rect(self, { x = r.x + 4, y = cy - 5, w = 10, h = 10 }, "dot", SCRIPT) end
+  label(self, it.text, "body", Sheet.FONT.note, INK, r.x + box + 8, cy, gui.PIVOT_W)
+  hit(self, r, it.action)
+  if Session.hooks then probe("TM_SHEET check " .. (it.checked and "on" or "off")) end
+end
+
+local function draw_toggle(self, r, it)
+  local tx, ty = r.x + r.w - 38, r.y + (r.h - 22) / 2
+  local t = sliced(self, { x = tx, y = ty, w = 38, h = 22 }, "pill-pink", 0)
+  gui.set_texture(t, "presence"); gui.play_flipbook(t, it.on and "track-on" or "track")
+  gui.set_slice9(t, vmath.vector4(0, 0, 0, 0))
+  local kx = it.on and tx + 38 - 4 - 7 or tx + 4 + 7
+  local k = track(self, gui.new_box_node(vmath.vector3(kx, -(ty + 11), 0), vmath.vector3(72, 72, 0)))
+  gui.set_texture(k, "presence"); gui.play_flipbook(k, "knob")
+  gui.set_scale(k, vmath.vector3(1 / 3, 1 / 3, 1))
+  label(self, it.text, "body", Sheet.FONT.note, INK, r.x, ty + 11, gui.PIVOT_W)
+  if it.disabled then
+    gui.set_color(t, vmath.vector4(1, 1, 1, 0.5))
+    gui.set_color(k, vmath.vector4(1, 1, 1, 0.5))
+  else
+    hit(self, r, it.action)
+  end
+  if Session.hooks then probe("TM_SHEET news " .. (it.on and "on" or "off")) end
+end
+
+local function draw_verify(self, r, it)
+  label(self, it.text, "body", Sheet.FONT.note, INK_SOFT, r.x, r.y + r.h / 2, gui.PIVOT_W)
+  local w = text_width(self, "body", it.link, Sheet.FONT.note)
+  label(self, it.link, "body", Sheet.FONT.note, SCRIPT, r.x + r.w, r.y + r.h / 2, gui.PIVOT_E)
+  rect(self, { x = r.x + r.w - w, y = r.y + r.h - 4, w = w, h = 1 }, "dot", SCRIPT)
+  if not it.disabled then hit(self, { x = r.x + r.w - w - 6, y = r.y, w = w + 12, h = r.h }, it.action) end
+  if Session.hooks then probe("TM_SHEET verify " .. it.text) end
+end
+
+local draw_item
+
+local function draw_row(self, r, it)
+  local gap = it.gap or 10
+  local room = r.w - gap * (#it.items - 1)
+  local x = r.x
+  for i, child in ipairs(it.items) do
+    local w = it.ratio and room * it.ratio[i] or room / #it.items
+    child.box = { x = x, y = r.y, w = w, h = Sheet.H.input }
+    draw_item(self, child)
+    x = x + w + gap
+  end
+end
+
+function draw_item(self, it)
   local r = it.box
   if it.kind == "title" then
     label(self, it.text, "ui", Sheet.FONT.title, SCRIPT, r.x + r.w / 2, r.y + r.h / 2)
+    if Session.hooks then probe("TM_SHEET title " .. it.text) end
   elseif it.kind == "note" or it.kind == "error" or it.kind == "email" then
-    local px, color = Sheet.FONT[it.kind], it.kind == "error" and BAD or it.kind == "email" and INK or INK_SOFT
-    local n = label(self, it.wrapped_text or it.text, "body", px, color, r.x + r.w / 2, r.y, gui.PIVOT_N, r.w, Sheet.LINE[it.kind])
-    gui.set_line_break(n, true)
-    if it.kind == "email" and Session.hooks then probe("TM_SHEET email lines=" .. it.lines) end
+    if it.legal then
+      for i, line in ipairs(it.wrapped) do
+        local x0, y = r.x + (r.w - line.w) / 2, r.y + (i - 1) * Sheet.LINE.note
+        for _, seg in ipairs(line.segs) do
+          local color = seg.action and SCRIPT or INK_SOFT
+          label(self, seg.text, seg.font, Sheet.FONT.note, color, x0 + seg.x, y, gui.PIVOT_NW)
+          if seg.action then
+            local w = text_width(self, seg.font, seg.text, Sheet.FONT.note)
+            rect(self, { x = x0 + seg.x, y = y + Sheet.LINE.note - 4, w = w, h = 1 }, "dot", SCRIPT)
+            hit(self, { x = x0 + seg.x - 2, y = y, w = w + 4, h = Sheet.LINE.note }, seg.action)
+          end
+        end
+      end
+    else
+      local px, color = Sheet.FONT[it.kind], it.kind == "error" and BAD or it.kind == "email" and INK or INK_SOFT
+      local n = label(self, it.wrapped_text or it.text, "body", px, color, r.x + r.w / 2, r.y, gui.PIVOT_N, r.w, Sheet.LINE[it.kind])
+      gui.set_line_break(n, true)
+      if it.kind == "email" and Session.hooks then probe("TM_SHEET email lines=" .. it.lines) end
+      if it.kind ~= "email" and Session.hooks then probe("TM_SHEET " .. it.kind .. " " .. it.text) end
+    end
   elseif it.kind == "note_name" then
     -- AccountSheet's <strong>: the visitor's name in the bold face, the sentence around it regular.
     for i, line in ipairs(it.wrapped) do
@@ -344,8 +451,16 @@ local function draw_item(self, it)
     if not it.disabled then hit(self, r, it.action) end
   elseif it.kind == "walk" then
     draw_walk(self, r, it)
+  elseif it.kind == "check" then
+    draw_check(self, r, it)
+  elseif it.kind == "toggle" then
+    draw_toggle(self, r, it)
+  elseif it.kind == "verify" then
+    draw_verify(self, r, it)
+  elseif it.kind == "row" then
+    draw_row(self, r, it)
   end
-  if it.items then for _, child in ipairs(it.items) do draw_item(self, child) end end
+  if it.items and it.kind ~= "row" then for _, child in ipairs(it.items) do draw_item(self, child) end end
 end
 
 local function card_items(self)
@@ -405,6 +520,39 @@ local function place_root(self)
   gui.set_position(self.root, vmath.vector3(S.left, S.top + (self.kb_shift or 0) * S.css, 0))
 end
 
+local function shift_items(items, dy)
+  for _, it in ipairs(items) do
+    if it.box then it.box.y = it.box.y + dy end
+    if it.button_boxes then for _, b in ipairs(it.button_boxes) do b.y = b.y + dy end end
+    -- A row's fields are placed from its box when it is drawn; only laid-out children are shifted.
+    if it.items and it.kind ~= "row" then shift_items(it.items, dy) end
+  end
+end
+
+local function find_focus_box(items, focus)
+  for _, it in ipairs(items) do
+    if (it.kind == "input" or it.kind == "textarea") and it.field == focus then return it.box end
+    if it.items then local b = find_focus_box(it.items, focus); if b then return b end end
+  end
+  return nil
+end
+
+-- A short screen (a sideways phone) shows the card's top; the rest is scrolled by dragging, as the
+-- store lists are. The card's rows stay in one column, so the content keeps its web shape.
+local function card_scroll(self, items, card)
+  local visible = math.min(card.h, self.H - card.y - 8)
+  self.scroll_max = math.max(0, card.h - visible)
+  self.scroll = math.max(0, math.min(self.scroll or 0, self.scroll_max))
+  local box = self.focus and find_focus_box(items, self.focus) or nil
+  if box and self.scroll_max > 0 then
+    local top, bottom = box.y - self.scroll, box.y + box.h - self.scroll
+    if top < card.y + 4 then self.scroll = math.max(0, box.y - card.y - 4) end
+    if bottom > card.y + visible - 4 then self.scroll = math.min(self.scroll_max, self.scroll + bottom - (card.y + visible - 4)) end
+  end
+  if self.scroll > 0 then shift_items(items, -self.scroll) end
+  card.h = visible
+end
+
 local function render_card(self)
   local items = card_items(self)
   self.card_items = items
@@ -412,16 +560,33 @@ local function render_card(self)
   local cw = math.min(W - 2 * Sheet.CARD.side, Sheet.CARD.max_w) - 2 * Sheet.CARD.pad_x
   measure(self, items, cw)
   local card = Sheet.layout(items, W, safe_top(), self.H)
+  local label
+  if self.sheet ~= "account" then label = self.bug.status
+  elseif self.account.loading then label = "loading"
+  elseif self.account.pending then label = "dirty"
+  elseif not self.account.member and (self.account.view == "forgot" or self.account.view == "too_young") then label = self.account.view
+  elseif self.account.member then label = self.account.view
+  else label = self.account.mode end
+  if self.card_label ~= label then self.card_label, self.scroll = label, 0 end
+  card_scroll(self, items, card)
   rect(self, { x = 0, y = 0, w = W, h = self.H }, "dot", SCRIM)
   hit(self, { x = 0, y = 0, w = W, h = self.H }, "close")
   sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
   sliced(self, card, "card", 20)
   hit(self, card, nil) -- taps on the card itself do nothing
   self.caret = nil
+  self.clip_node = gui.new_box_node(vmath.vector3(card.x, -card.y, 0), vmath.vector3(card.w, card.h, 0))
+  gui.set_pivot(self.clip_node, gui.PIVOT_NW)
+  gui.set_parent(self.clip_node, self.root)
+  gui.set_clipping_mode(self.clip_node, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(self.clip_node, false)
+  gui.set_texture(self.clip_node, "sheets"); gui.play_flipbook(self.clip_node, "dot")
+  self.clip, self.clip_x, self.clip_y = self.clip_node, card.x, -card.y
   for _, it in ipairs(items) do draw_item(self, it) end
+  self.clip = nil
   -- The on-screen keyboard shrinks the visual viewport without moving the canvas. Lift the card just
-  -- enough for the focused field and its frame to stay above it (the sign-in form's two fields both
-  -- fit at 844x390); the page's input boxes follow through kb_shift in page_fields().
+  -- enough for the focused field and its frame to stay above it (the sign-in form's fields both fit
+  -- at 844x390); the page's input boxes follow through kb_shift in page_fields().
   self.card_y = card.y
   local shift = 0
   local b = self.focus_box
@@ -437,9 +602,8 @@ local function render_card(self)
   end
   self.kb_shift = shift
   place_root(self)
-  probe(("TM_SHEET %s %s card=%.1f,%.1f,%.1f,%.1f"):format(self.sheet,
-    self.sheet == "account" and (self.account.loading and "loading" or self.account.pending and "dirty" or self.account.member and self.account.view or self.account.mode) or self.bug.status,
-    card.x, card.y, card.w, card.h))
+  self.card_rect = card
+  probe(("TM_SHEET %s %s card=%.1f,%.1f,%.1f,%.1f"):format(self.sheet, label, card.x, card.y, card.w, card.h))
   if self.sheet == "account" and self.account.home and not self.account.member and not self.account.loading then
     local a = items[3]
     local bb = a and a.button_boxes and a.button_boxes[1]
@@ -739,7 +903,8 @@ end
 local function show_keyboard(self, f)
   if html5 then return end -- the page's own <input> holds the keyboard, IME and paste
   if not f then return gui.hide_keyboard() end
-  local kind = f.secret and gui.KEYBOARD_TYPE_PASSWORD or f.keyboard == "email" and gui.KEYBOARD_TYPE_EMAIL or gui.KEYBOARD_TYPE_DEFAULT
+  local kind = f.secret and gui.KEYBOARD_TYPE_PASSWORD or f.keyboard == "email" and gui.KEYBOARD_TYPE_EMAIL
+    or f.keyboard == "number" and gui.KEYBOARD_TYPE_NUMBER or gui.KEYBOARD_TYPE_DEFAULT
   gui.show_keyboard(kind, false)
 end
 
@@ -757,7 +922,7 @@ local function close(self, quiet)
   -- The portrait turn card may come back once the desk is closed.
   if self.sheet == "help" then FirstVisit.suppress = false end
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
-  self.sheet, self.focus = nil, nil
+  self.sheet, self.focus, self.drag = nil, nil, nil
   Cursor.release("sheets")
   Cursor.stops("sheets", nil, nil)
   Overlays.set("sheet", false)
@@ -872,6 +1037,14 @@ local function account_act(self, action)
     return render(self)
   end
   if out.close then return close(self) end
+  if out.link then
+    local base = Site.base("tiny.api_base")
+    local url = base and ((base:gsub("/+$", "")) .. out.link) or ("https://tinymuseums.com" .. out.link)
+    if html5 then html5.run(("window.open(%q, '_blank', 'noopener')"):format(url))
+    else sys.open_url(url, { target = "_blank" }) end
+    probe("TM_LINK " .. out.link)
+    return
+  end
   if out.browser then
     msg.post(ACCOUNT, out.browser == "create" and "sign_up" or "sign_in")
     return
@@ -906,6 +1079,7 @@ local function account_act(self, action)
     if self.account ~= s then return end
     local result = Flow.answer(s, out.kind, r.status, decode(r.body))
     if result == "confirm" or result == "error" then play(result) end
+    if result == "refresh" then s.loading = true; return load_member(self) end
     if result == "member_changed" then
       play("confirm")
       if not html5 and out.kind == "delete" then msg.post(ACCOUNT, "expired") return end
@@ -1150,6 +1324,40 @@ read_page_fields = function(self)
   elseif key == "submit" then act(self, "submit") end
 end
 
+local function sheet_point(self, action)
+  -- The card's hits are CSS px from the stage's top-left (the web's coordinates): convert the press
+  -- the one way every other screen does (lua/screen.lua), not raw stretched action.x/y (H2-1).
+  -- Always the live frame: the governor can change the display scale between the sheet's last
+  -- render and the press, and the stored frame would then map the tap to the old pixels.
+  local S = Screen.ui_live()
+  local gx, gy = Screen.press(action, S)
+  return (gx - S.left) / S.css, (S.top - gy) / S.css + (self.kb_shift or 0)
+end
+
+local function press_hit(self, x, y)
+  if Cursor.focused() then Cursor.clear() end
+  local page = html5 and self.sheet ~= "help" and self.sheet ~= "home"
+  for i = #self.hits, 1, -1 do
+    local h = self.hits[i]
+    if x >= h.x and x <= h.x + h.w and y >= h.y and y <= h.y + h.h then
+      if h.action == "focus" then
+        focus(self, h.field)
+        if h.box and not page then
+          local tw = text_width(self, "body", h.field.text, Sheet.FONT.input)
+          local shift = math.min(0, (h.inner or h.box.w) - 2 - tw)
+          local px = x - (h.box.x + 14 + shift)
+          h.field.cursor = TextInput.cursor_at(h.field.text, px,
+            function(prefix) return text_width(self, "body", prefix, Sheet.FONT.input) end)
+        end
+        self.blink = 0; render(self)
+      elseif h.action then
+        act(self, h.action)
+      end
+      break
+    end
+  end
+end
+
 function on_input(self, action_id, action)
   -- The Escape that closed this sheet ends here: its release must not also close the viewer under it.
   if action_id == H.BACK and action.released and self.back_down then self.back_down = nil; return true end
@@ -1186,33 +1394,26 @@ function on_input(self, action_id, action)
       render(self)
     else act(self, "submit") end
   elseif action_id == H.PRESS and action.pressed then
-    if Cursor.focused() then Cursor.clear() end
-    -- The card's hits are CSS px from the stage's top-left (the web's coordinates): convert the press
-    -- the one way every other screen does (lua/screen.lua), not raw stretched action.x/y (H2-1).
-    -- Always the live frame: the governor can change the display scale between the sheet's last
-    -- render and the press, and the stored frame would then map the tap to the old pixels.
-    local S = Screen.ui_live()
-    local gx, gy = Screen.press(action, S)
-    local x, y = (gx - S.left) / S.css, (S.top - gy) / S.css + (self.kb_shift or 0)
-    for i = #self.hits, 1, -1 do
-      local h = self.hits[i]
-      if x >= h.x and x <= h.x + h.w and y >= h.y and y <= h.y + h.h then
-        if h.action == "focus" then
-          focus(self, h.field)
-          if h.box and not page then
-            local tw = text_width(self, "body", h.field.text, Sheet.FONT.input)
-            local shift = math.min(0, (h.inner or h.box.w) - 2 - tw)
-            local px = x - (h.box.x + 14 + shift)
-            h.field.cursor = TextInput.cursor_at(h.field.text, px,
-              function(prefix) return text_width(self, "body", prefix, Sheet.FONT.input) end)
-          end
-          self.blink = 0; render(self)
-        elseif h.action then
-          act(self, h.action)
-        end
-        break
-      end
+    local x, y = sheet_point(self, action)
+    local c = self.card_rect
+    if self.scroll_max and self.scroll_max > 0 and c and x >= c.x and x <= c.x + c.w and y >= c.y and y <= c.y + c.h then
+      self.drag = { x = x, y = y, last = y, moved = false }
+    else
+      press_hit(self, x, y)
     end
+  elseif action_id == nil and self.drag then
+    local _, y = sheet_point(self, action)
+    local d = self.drag
+    if not d.moved and math.abs(y - d.y) > 6 then d.moved = true end
+    if d.moved then
+      self.scroll = math.max(0, math.min(self.scroll_max or 0, (self.scroll or 0) - (y - d.last)))
+      render(self)
+    end
+    d.last = y
+  elseif action_id == H.PRESS and action.released and self.drag then
+    local d = self.drag
+    self.drag = nil
+    if not d.moved then press_hit(self, d.x, d.y) end
   end
   return true
 end

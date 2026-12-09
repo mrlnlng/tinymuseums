@@ -565,6 +565,33 @@
 		flex: 1 1 auto;
 		min-width: 0;
 	}
+	/* A guest's input position: the sign-in button opens the account sheet. */
+	#tm-toolbar-signin {
+		display: none;
+		align-items: center;
+		justify-content: center;
+		flex: 1 1 auto;
+		min-width: 0;
+		box-sizing: border-box;
+		height: 36px;
+		margin: 0;
+		padding: 0 16px;
+		border: 2px solid #f3d9c2;
+		border-radius: 999px;
+		background: #fff8e6;
+		color: #8f1f43;
+		font-family: inherit;
+		font-size: 13px;
+		font-weight: 700;
+		line-height: 1;
+		white-space: nowrap;
+		box-shadow: inset 0 2px 4px rgba(109, 64, 46, 0.12);
+		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-tap-highlight-color: transparent;
+	}
+	#tm-chat.tm-guest #tm-toolbar-form { display: none; }
+	#tm-chat.tm-guest #tm-toolbar-signin { display: flex; flex: 0 0 auto; margin-top: 4px; }
 	#tm-toolbar-form {
 		display: flex;
 		align-items: center;
@@ -669,6 +696,10 @@
 		flex: 1 1 auto;
 	}
 	#tm-toolbar.tm-narrow.tm-chat #tm-toolbar-chat-open { display: none; }
+	#tm-toolbar.tm-narrow #tm-toolbar-signin { display: none; }
+	#tm-toolbar.tm-narrow.tm-guest #tm-toolbar-chat-open { display: flex; }
+	#tm-toolbar.tm-narrow.tm-chat.tm-guest #tm-toolbar-form { display: none; }
+	#tm-toolbar.tm-narrow.tm-chat.tm-guest #tm-toolbar-chat-open { display: flex; }
 	/* The small log above the bar while the input is focused or expanded (and while the room is
 	   still finding the other visitors, so the old strip's notice is never lost). */
 	#tm-toolbar-log {
@@ -1275,6 +1306,7 @@
 				<button class="tm-tb-mini" id="tm-toolbar-log-close" type="button" tabindex="-1" aria-label="Hide chat">×</button>
 			</div>
 			<div id="tm-toolbar-log-list" role="log" aria-live="polite"></div>
+			<button id="tm-toolbar-signin" type="button" tabindex="-1">Sign in to chat</button>
 			<form id="tm-toolbar-form" autocomplete="off">
 				<span class="tm-tb-unread tm-tb-unread-inline" id="tm-toolbar-unread-inline" hidden>0</span>
 				<input id="tm-toolbar-text" type="text" maxlength="100" autocomplete="off"
@@ -2848,6 +2880,7 @@
 			var unreadEl = document.getElementById('tm-toolbar-unread');
 			var unreadInline = document.getElementById('tm-toolbar-unread-inline');
 			var form = document.getElementById('tm-toolbar-form');
+			var signin = document.getElementById('tm-toolbar-signin');
 			var input = document.getElementById('tm-toolbar-text');
 			var sendEl = document.getElementById('tm-toolbar-send');
 			var settingsEl = document.getElementById('tm-toolbar-chat-settings');
@@ -2868,7 +2901,7 @@
 				settings: document.getElementById('tm-toolbar-settings')
 			};
 			if (!bar || !mail || !mailBadge || !stampCount || !chatEl || !logEl || !logList || !hereEl || !peopleEl
-				|| !logClose || !chatBtn || !unreadEl || !unreadInline || !form || !input || !sendEl || !settingsEl
+				|| !logClose || !chatBtn || !unreadEl || !unreadInline || !form || !signin || !input || !sendEl || !settingsEl
 				|| !settingsHere || !settingsState || !settingsClose || !muteEl || !muteValue
 				|| !peopleListEl || !peopleEmpty || !aloneEl || !app) return;
 
@@ -3184,6 +3217,7 @@
 					window.__tmToolbarOn = false;
 					window.__tmChatSide = false;
 					window.__tmToolbarStageTop = 0;
+					window.__tmToolbarMailBox = '';
 					return;
 				}
 				bar.classList.toggle('tm-on', st.on === true);
@@ -3191,6 +3225,7 @@
 				window.__tmToolbarOn = st.on === true;
 				if (st.on !== true) {
 					window.__tmToolbarStageTop = 0;
+					window.__tmToolbarMailBox = '';
 					chatEl.classList.remove('tm-on');
 					window.__tmChatSide = false;
 					if (window.__tmSidebarsRefresh) window.__tmSidebarsRefresh();
@@ -3204,6 +3239,12 @@
 				var chat = st.chat || {};
 				var demo = window.__tmChatDemo;
 				var ready = demo ? true : chat.ready === true;
+				// Guests read the room but cannot send (the owner's accounts plan): in the card the
+				// input becomes the "Sign in to chat" button, which opens the account sheet.
+				var guest = !demo && chat.guest === true;
+				bar.classList.toggle('tm-guest', guest);
+				chatEl.classList.toggle('tm-guest', guest);
+				if (guest && focused) { focused = false; try { input.blur(); } catch (err) {} }
 				input.disabled = !ready;
 				sendEl.disabled = !ready;
 				form.classList.toggle('tm-disabled', !ready);
@@ -3240,6 +3281,11 @@
 				layout(false);
 				var br = bar.getBoundingClientRect(), ar = app.getBoundingClientRect();
 				window.__tmToolbarStageTop = Math.max(0, br.top - ar.top);
+				// Percy's corner as fractions of the frame, so a scene can keep its own top-left chips
+				// clear of him in whatever units it lays out in (main/pond/fishing.gui_script).
+				var mr = mail.getBoundingClientRect();
+				window.__tmToolbarMailBox = (mr.width > 0 && ar.width > 0)
+					? ((mr.right - ar.left) / ar.width).toFixed(4) + ' ' + ((mr.bottom - ar.top) / ar.height).toFixed(4) : '';
 			};
 
 			function send() {
@@ -3267,7 +3313,12 @@
 			});
 			chatBtn.addEventListener('click', function (e) {
 				e.preventDefault(); e.stopPropagation();
-				setExpanded(!expanded, false, true);
+				var chat = window.__tmToolbar && window.__tmToolbar.chat;
+				setExpanded(!expanded, false, !(chat && chat.guest === true));
+			});
+			signin.addEventListener('click', function (e) {
+				e.preventDefault(); e.stopPropagation();
+				queue('b', 'signin');
 			});
 			sendEl.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
 			sendEl.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); send(); });

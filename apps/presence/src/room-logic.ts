@@ -30,6 +30,8 @@ export interface Attachment {
   own: string[]
   /** The visitor's own room, from the ticket. */
   home?: string
+  /** A signed-in member, from the ticket: guests may listen but not speak. */
+  member?: true
   /** Connected with no browser Origin (an installed app): admitted only with a native ticket. */
   native?: true
   tokens: number
@@ -67,7 +69,10 @@ export function admitted(attachment: Attachment, ticket: Ticket | null, spent = 
   if (!ticket || ticket.room !== attachment.room.replace(/-s\d+$/, '')) return null
   if (attachment.native && ticket.kind !== 'native') return null
   if (ticket.kind === 'native' && spent) return null
-  return { ...attachment, pid: ticket.pid, name: ticket.name, own: ticket.own ?? [], ...(ticket.home ? { home: ticket.home } : {}) }
+  return {
+    ...attachment, pid: ticket.pid, name: ticket.name, own: ticket.own ?? [],
+    ...(ticket.home ? { home: ticket.home } : {}), ...(ticket.member ? { member: true as const } : {}),
+  }
 }
 
 export function ownedLook(look: Look, own: readonly string[]): Look {
@@ -145,6 +150,8 @@ export function onMessage(attachment: Attachment, message: ClientMessage | null,
     case 'leave':
       return { attachment: heard, close: { code: 1000, reason: 'left' } }
     case 'say': {
+      // A guest hears the room but never reaches it; no strike, since the client hides the input.
+      if (!attachment.member) return { attachment: heard }
       const paid = spend(heard, now)
       if (!paid) return strike({ ...heard, tokens: 0, refilledAt: now })
       if (now - paid.saidAt < SAY_GAP_MS) return { attachment: paid, send: { to: 'self', message: { t: 'refused', reason: 'too-soon' } } }

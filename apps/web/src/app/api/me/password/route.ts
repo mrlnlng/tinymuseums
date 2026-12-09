@@ -22,7 +22,8 @@ export async function POST(request: Request) {
   if (!validCredentials(guard.member.email, next)) return json({ error: 'invalid' }, 400)
 
   const changed = await changePassword(guard.member.id, guard.token, current, next)
-  if (!changed) return json({ error: 'bad_credentials' }, 400)
+  if (changed === 'weak_password') return json({ error: 'weak_password' }, 400)
+  if (changed !== 'ok') return json({ error: 'bad_credentials' }, 400)
 
   return empty(204)
 }

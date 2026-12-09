@@ -1,4 +1,4 @@
-import { canonicalEmail, grantWelcome, hit, hitForVisitor, signUp } from '@tiny/core'
+import { canonicalEmail, grantWelcome, hit, hitForVisitor, memberJson, signUp } from '@tiny/core'
 import { clientIp } from '@/shared/lib/client-ip'
 import { setMemberCookie } from '@/shared/lib/member-session'
 import { checkMutation, json, limited, readMemberBody } from '@/shared/lib/member-route'
@@ -19,11 +19,14 @@ export async function POST(request: Request) {
   const body = await readMemberBody(request, MAX_BODY_BYTES)
   if (!body.ok) return body.response
 
-  const input = (body.body ?? {}) as { email?: unknown; password?: unknown }
+  const input = (body.body ?? {}) as { email?: unknown; password?: unknown; adult?: unknown; news?: unknown }
   const email = canonicalEmail(typeof input.email === 'string' ? input.email : '')
   const password = typeof input.password === 'string' ? input.password : ''
 
-  const started = await signUp(email, password)
+  const started = await signUp(email, password, {
+    adult: input.adult === true,
+    news: input.news === true,
+  })
   if ('error' in started) return json({ error: started.error }, 400)
 
   try {
@@ -31,5 +34,5 @@ export async function POST(request: Request) {
   } catch {}
 
   await setMemberCookie(started.token, started.expiresAt)
-  return json({ id: started.member.id, email: started.member.email })
+  return json(memberJson(started.member))
 }

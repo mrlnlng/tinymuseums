@@ -98,11 +98,32 @@ const worker = new NodejsFunction(stack, 'Worker', {
     S3_BUCKET: setting('S3_BUCKET', ''),
     MEDIA_BASE_URL: setting('MEDIA_BASE_URL', ''),
     PUBLIC_BASE_URL: setting('PUBLIC_BASE_URL', ''),
-    MAIL_TRANSPORT: setting('MAIL_TRANSPORT', 'console'),
+    MAIL_TRANSPORT: setting('MAIL_TRANSPORT', 'ses'),
+    MAIL_FROM: setting('MAIL_FROM', 'Tiny Museum <hello@tinymuseums.com>'),
+    SES_REGION: setting('SES_REGION', 'us-east-2'),
+    SES_CONFIGURATION_SET: setting('SES_CONFIGURATION_SET', ''),
+    MAIL_POSTAL_ADDRESS: setting('MAIL_POSTAL_ADDRESS', ''),
+    SNS_TOPIC_ARN: setting('SNS_TOPIC_ARN', ''),
     HALL_OWNER_EMAIL: setting('HALL_OWNER_EMAIL', ''),
     NODE_OPTIONS: '--enable-source-maps',
   },
 })
+
+const SES_IDENTITY_ARN = 'arn:aws:ses:us-east-2:038884640650:identity/tinymuseums.com'
+const sesConfigurationSet = setting('SES_CONFIGURATION_SET', '')
+const sesResources = [
+  SES_IDENTITY_ARN,
+  ...(sesConfigurationSet
+    ? [`arn:aws:ses:us-east-2:038884640650:configuration-set/${sesConfigurationSet}`]
+    : []),
+]
+worker.addToRolePolicy(
+  new PolicyStatement({
+    effect: Effect.ALLOW,
+    actions: ['ses:SendEmail'],
+    resources: sesResources,
+  }),
+)
 
 const mediaBucket = setting('S3_BUCKET', '')
 if (mediaBucket) {

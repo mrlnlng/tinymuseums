@@ -1,4 +1,4 @@
-import { claim, complete, fail, purgeRateLimits, requeueStale } from '@tiny/core'
+import { claim, complete, ensureRetentionScheduled, fail, purgeRateLimits, requeueStale } from '@tiny/core'
 import { purgeRetiredMedia, repairUnframed, runJob } from '@tiny/core/worker'
 
 const TIME_BUDGET_MS = 105_000
@@ -25,6 +25,7 @@ export async function handler(): Promise<DrainResult> {
   await purgeRateLimits().catch((error) => console.error('[worker] rate limit purge failed', error))
   await purgeRetiredMedia().catch((error) => console.error('[worker] retired media purge failed', error))
   await repairFrames()
+  await ensureRetentionScheduled().catch((error) => console.error('[worker] retention scheduling failed', error))
 
   while (Date.now() < deadline) {
     const job = await claim()

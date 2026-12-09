@@ -1,6 +1,12 @@
 import { query, transaction } from './db.ts'
 
-export type JobKind = 'derivatives' | 'render_display' | 'seal_epoch' | 'notify_followers'
+export type JobKind =
+  | 'derivatives'
+  | 'render_display'
+  | 'seal_epoch'
+  | 'notify_followers'
+  | 'send_mail'
+  | 'retention'
 
 export interface Job {
   id: number

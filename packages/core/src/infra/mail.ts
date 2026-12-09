@@ -1,22 +1,52 @@
 import { appendFile, mkdir } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
 import { BRAND } from '../brand.ts'
 import { env } from './env.ts'
+import { enqueue } from './jobs.ts'
+
+export type MessageKind = 'transactional' | 'notification'
 
 export interface Message {
   to: string
   subject: string
   body: string
+  html?: string
+  kind: MessageKind
+  headers?: Record<string, string>
 }
 
 export interface Mailer {
   send(message: Message): Promise<void>
 }
 
+function htmlEmail(paragraphs: string[], action?: { href: string; label: string }): string {
+  const text = paragraphs
+    .map((paragraph) => `<p style="margin:0 0 14px">${escapeHtml(paragraph)}</p>`)
+    .join('')
+  const link = action
+    ? `<p style="margin:20px 0"><a href="${escapeHtml(action.href)}" style="color:#c22252;font-weight:bold">${escapeHtml(action.label)}</a></p>`
+    : ''
+  return `<!doctype html><html><body style="margin:0;padding:24px;background:#fff1d2;color:#6d402e;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5"><div style="max-width:520px;margin:0 auto">${text}${link}</div></body></html>`
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
 class ConsoleMailer implements Mailer {
   async send(message: Message): Promise<void> {
+    if (process.env.NODE_ENV === 'production') {
+      console.log(`[mail] ${message.kind} to ${message.to}: ${message.subject}`)
+      return
+    }
     console.log(
-      `\n--- mail ---\nto:      ${message.to}\nsubject: ${message.subject}\n\n${message.body}\n------------\n`,
+      `\n--- mail (${message.kind}) ---\nto:      ${message.to}\nsubject: ${message.subject}\n\n${message.body}\n------------\n`,
     )
   }
 }
@@ -26,23 +56,87 @@ class FileMailer implements Mailer {
 
   async send(message: Message): Promise<void> {
     await mkdir(dirname(this.path), { recursive: true })
+    const body = process.env.NODE_ENV === 'production' ? '[body omitted in production]' : message.body
     await appendFile(
       this.path,
-      `${new Date().toISOString()}\nto: ${message.to}\nsubject: ${message.subject}\n\n${message.body}\n\n---\n\n`,
+      `${new Date().toISOString()}\nkind: ${message.kind}\nto: ${message.to}\nsubject: ${message.subject}\n\n${body}\n\n---\n\n`,
     )
   }
 }
 
-let mailer: Mailer | null = null
+class SesMailer implements Mailer {
+  private client: SESv2Client | null = null
+
+  async send(message: Message): Promise<void> {
+    this.client ??= new SESv2Client({ region: env.sesRegion })
+    const headers = Object.entries(message.headers ?? {}).map(([Name, Value]) => ({ Name, Value }))
+    await this.client.send(
+      new SendEmailCommand({
+        FromEmailAddress: env.mailFrom,
+        Destination: { ToAddresses: [message.to] },
+        ConfigurationSetName: env.sesConfigurationSet || undefined,
+        Content: {
+          Simple: {
+            Subject: { Data: message.subject, Charset: 'UTF-8' },
+            Body: {
+              Text: { Data: message.body, Charset: 'UTF-8' },
+              ...(message.html ? { Html: { Data: message.html, Charset: 'UTF-8' } } : {}),
+            },
+            ...(headers.length > 0 ? { Headers: headers } : {}),
+          },
+        },
+      }),
+    )
+  }
+}
+
+let transport: Mailer | null = null
+
+function getTransport(): Mailer {
+  if (!transport) {
+    transport =
+      env.mailTransport === 'ses'
+        ? new SesMailer()
+        : env.mailTransport === 'file'
+          ? new FileMailer()
+          : new ConsoleMailer()
+  }
+  return transport
+}
+
+// The job handler is the only caller: every other send is queued so a mail outage never fails a request.
+export async function deliverMail(message: Message): Promise<void> {
+  await getTransport().send(message)
+}
+
+class QueueingMailer implements Mailer {
+  async send(message: Message): Promise<void> {
+    await enqueue('send_mail', { ...message })
+  }
+}
+
+const queued: Mailer = new QueueingMailer()
 
 export function getMailer(): Mailer {
-  if (!mailer) mailer = env.mailTransport === 'file' ? new FileMailer() : new ConsoleMailer()
-  return mailer
+  return queued
+}
+
+function accountLink(path: string, token: string): string {
+  return `${env.publicBaseUrl}${path}?token=${encodeURIComponent(token)}`
+}
+
+/** RFC 8058 headers: one names the endpoint, the other says a POST is enough. */
+export function listUnsubscribeHeaders(url: string): Record<string, string> {
+  return {
+    'List-Unsubscribe': `<${url}>`,
+    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  }
 }
 
 export function followConfirmation(artistName: string, confirmToken: string): Omit<Message, 'to'> {
-  const url = `${env.publicBaseUrl}/follow/confirm?token=${confirmToken}`
+  const url = accountLink('/follow/confirm', confirmToken)
   return {
+    kind: 'transactional',
     subject: `Confirm you want to hear from ${artistName}`,
     body: [
       `You asked to be told when ${artistName} hangs new work in ${BRAND}.`,
@@ -51,6 +145,13 @@ export function followConfirmation(artistName: string, confirmToken: string): Om
       '',
       'If this was not you, ignore this and nothing happens.',
     ].join('\n'),
+    html: htmlEmail(
+      [
+        `You asked to be told when ${artistName} hangs new work in ${BRAND}.`,
+        'If this was not you, ignore this email and nothing happens.',
+      ],
+      { href: url, label: 'Confirm' },
+    ),
   }
 }
 
@@ -59,15 +160,27 @@ export function newWorkNotice(
   slug: string,
   unsubscribeToken: string,
 ): Omit<Message, 'to'> {
+  const url = `${env.publicBaseUrl}/a/${slug}`
+  const unsubscribe = accountLink('/follow/unsubscribe', unsubscribeToken)
   return {
+    kind: 'notification',
     subject: `${artistName} has hung new work`,
     body: [
       `${artistName} has put something new on the wall.`,
       '',
-      `Go and look: ${env.publicBaseUrl}/a/${slug}`,
+      `Go and look: ${url}`,
       '',
-      `Stop these emails: ${env.publicBaseUrl}/follow/unsubscribe?token=${unsubscribeToken}`,
+      `You are getting this because you asked to hear when ${artistName} hangs new work.`,
+      `Stop these emails: ${unsubscribe}`,
     ].join('\n'),
+    html: htmlEmail(
+      [
+        `${artistName} has put something new on the wall.`,
+        `You are getting this because you asked to hear when ${artistName} hangs new work.`,
+      ],
+      { href: url, label: 'Go and look' },
+    ),
+    headers: listUnsubscribeHeaders(unsubscribe),
   }
 }
 
@@ -77,6 +190,7 @@ export function inquiryNotice(
   body: string,
 ): Omit<Message, 'to'> {
   return {
+    kind: 'transactional',
     subject: `Someone asked about "${pieceTitle}"`,
     body: [
       `A visitor asked about "${pieceTitle}".`,
@@ -87,5 +201,156 @@ export function inquiryNotice(
       '',
       `Reply to them directly — ${BRAND} is not involved in the sale.`,
     ].join('\n'),
+    html: htmlEmail([
+      `A visitor asked about "${pieceTitle}".`,
+      `From: ${fromEmail}`,
+      body,
+      `Reply to them directly — ${BRAND} is not involved in the sale.`,
+    ]),
+  }
+}
+
+export function verifyEmailMessage(token: string): Omit<Message, 'to'> {
+  const url = accountLink('/account/verify', token)
+  return {
+    kind: 'transactional',
+    subject: 'Confirm your email',
+    body: [
+      `Hello from ${BRAND}.`,
+      '',
+      'Someone made an account with this email address. If that was you, confirm it here:',
+      url,
+      '',
+      'The link works for 24 hours. If this was not you, ignore this email and nothing happens.',
+    ].join('\n'),
+    html: htmlEmail(
+      [
+        `Hello from ${BRAND}.`,
+        'Someone made an account with this email address. If that was you, confirm it below.',
+        'The link works for 24 hours. If this was not you, ignore this email and nothing happens.',
+      ],
+      { href: url, label: 'Confirm my email' },
+    ),
+  }
+}
+
+export function passwordResetMessage(token: string): Omit<Message, 'to'> {
+  const url = accountLink('/account/reset', token)
+  return {
+    kind: 'transactional',
+    subject: 'Reset your password',
+    body: [
+      `Someone asked to reset the password for this ${BRAND} account.`,
+      '',
+      'Choose a new one here:',
+      url,
+      '',
+      'The link works for 1 hour. If this was not you, ignore this email — your password has not changed.',
+    ].join('\n'),
+    html: htmlEmail(
+      [
+        `Someone asked to reset the password for this ${BRAND} account.`,
+        'The link works for 1 hour. If this was not you, ignore this email — your password has not changed.',
+      ],
+      { href: url, label: 'Choose a new password' },
+    ),
+  }
+}
+
+export function passwordChangedMessage(): Omit<Message, 'to'> {
+  return {
+    kind: 'transactional',
+    subject: 'Your password was changed',
+    body: [
+      `The password for your ${BRAND} account was changed just now.`,
+      '',
+      'If this was you, there is nothing to do.',
+      'If it was not you, reply to this email and we will help.',
+    ].join('\n'),
+    html: htmlEmail([
+      `The password for your ${BRAND} account was changed just now.`,
+      'If this was you, there is nothing to do. If it was not you, reply to this email and we will help.',
+    ]),
+  }
+}
+
+export function emailChangeConfirmation(token: string): Omit<Message, 'to'> {
+  const url = accountLink('/account/email', token)
+  return {
+    kind: 'transactional',
+    subject: 'Confirm your new email',
+    body: [
+      `Someone asked to use this email address for a ${BRAND} account.`,
+      '',
+      'Confirm it here:',
+      url,
+      '',
+      'The link works for 24 hours. If this was not you, ignore this email — the account keeps its old address.',
+    ].join('\n'),
+    html: htmlEmail(
+      [
+        `Someone asked to use this email address for a ${BRAND} account.`,
+        'The link works for 24 hours. If this was not you, ignore this email — the account keeps its old address.',
+      ],
+      { href: url, label: 'Confirm this email' },
+    ),
+  }
+}
+
+export function emailChangedMessage(): Omit<Message, 'to'> {
+  return {
+    kind: 'transactional',
+    subject: 'Your email was changed',
+    body: [
+      `The email address for your ${BRAND} account was changed just now.`,
+      '',
+      'This address will not receive account email any more.',
+      'If this was not you, reply to this email and we will help.',
+    ].join('\n'),
+    html: htmlEmail([
+      `The email address for your ${BRAND} account was changed just now.`,
+      'This address will not receive account email any more. If this was not you, reply to this email and we will help.',
+    ]),
+  }
+}
+
+export function accountDeletedMessage(): Omit<Message, 'to'> {
+  return {
+    kind: 'transactional',
+    subject: 'Your account was deleted',
+    body: [
+      `Your ${BRAND} account was deleted, and the data linked to it was removed.`,
+      '',
+      'This is the last email we will send to this address.',
+      'If you did not ask for this, reply to this email or write to hello@tinymuseums.com and we will help.',
+    ].join('\n'),
+    html: htmlEmail([
+      `Your ${BRAND} account was deleted, and the data linked to it was removed.`,
+      'This is the last email we will send to this address. If you did not ask for this, reply to this email or write to hello@tinymuseums.com and we will help.',
+    ]),
+  }
+}
+
+export interface MuseumNews {
+  subject: string
+  body: string
+}
+
+/** A museum-news email: no account content, with the why-line, postal address and one-click opt-out. */
+export function museumNewsMessage(news: MuseumNews, unsubscribeToken: string): Omit<Message, 'to'> {
+  const url = accountLink('/account/unsubscribe', unsubscribeToken)
+  const why = `You are getting this because you asked to hear museum news from ${BRAND}.`
+  const postal = env.mailPostalAddress
+  const paragraphs = news.body
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean)
+
+  return {
+    kind: 'notification',
+    subject: news.subject,
+    body: [...paragraphs, '', why, `Unsubscribe: ${url}`, ...(postal ? ['', postal] : [])].join('\n'),
+    html: htmlEmail([...paragraphs, why, ...(postal ? [postal] : [])], { href: url, label: 'Unsubscribe' }),
+    headers: listUnsubscribeHeaders(url),
   }
 }

@@ -125,8 +125,30 @@ export const env = {
     return required('PUBLIC_BASE_URL', 'http://localhost:3000')
   },
 
-  get mailTransport(): 'console' | 'file' {
-    return setting('MAIL_TRANSPORT', 'console') as 'console' | 'file'
+  get mailTransport(): 'console' | 'file' | 'ses' {
+    return setting('MAIL_TRANSPORT', 'console') as 'console' | 'file' | 'ses'
+  },
+
+  get mailFrom(): string {
+    return setting('MAIL_FROM', 'Tiny Museum <hello@tinymuseums.com>')
+  },
+
+  get sesRegion(): string {
+    return setting('SES_REGION', 'us-east-2')
+  },
+
+  get sesConfigurationSet(): string {
+    return setting('SES_CONFIGURATION_SET', '')
+  },
+
+  /** Commercial email must carry a physical postal address (CAN-SPAM), so news refuses to send without one. */
+  get mailPostalAddress(): string {
+    return setting('MAIL_POSTAL_ADDRESS', '')
+  },
+
+  /** Optional pin: when set, SNS events from any other topic are rejected. */
+  get snsTopicArn(): string {
+    return setting('SNS_TOPIC_ARN', '')
   },
 
   /** The Cloudflare presence Worker, e.g. wss://tiny-museum-presence.example.workers.dev. Empty turns presence off. */

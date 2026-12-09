@@ -37,6 +37,8 @@ function M.state(o)
   o = o or {}
   if o.alone == true then return "alone", "Visiting alone" end
   if o.chat_muted == true then return "muted", "Chat is muted" end
+  -- Guests read; the toolbar shows a sign-in button where the input would be.
+  if o.guest == true then return "guest", "" end
   if o.status ~= "open" then return "connecting", "Finding the other visitors…" end
   return "ready", ""
 end
@@ -75,6 +77,7 @@ function M.signature(st)
   h = mix(h, st.notice or "")
   h = mix(h, st.here or 1)
   h = mix(h, st.ready and "1" or "0")
+  h = mix(h, st.guest and "1" or "0")
   h = mix(h, st.chat_muted and "1" or "0")
   h = mix(h, st.alone and "1" or "0")
   h = mix(h, #(st.people or {}))
@@ -104,7 +107,8 @@ function M.build(o)
   end
   local st = {
     on = M.visible(o), room = o.room or "", state = state, notice = notice,
-    ready = state == "ready", here = math.max(1, math.floor(tonumber(o.here) or 1)),
+    ready = state == "ready", guest = o.guest == true,
+    here = math.max(1, math.floor(tonumber(o.here) or 1)),
     chat_muted = o.chat_muted == true, alone = o.alone == true, people = people,
     lines = M.lines(o.history, o.chat_muted, o.muted),
     ack = o.ack or 0, refused = o.refused or 0, note = o.note or "",
@@ -124,11 +128,12 @@ function M.json(st)
     people[i] = ('{"pid":%s,"name":%s,"muted":%s}'):format(
       jstr(p.pid), jstr(p.name), p.muted and "true" or "false")
   end
-  return ('{"on":%s,"room":%s,"sig":%s,"state":%s,"ready":%s,"notice":%s,"here":%d,'
+  return ('{"on":%s,"room":%s,"sig":%s,"state":%s,"ready":%s,"guest":%s,"notice":%s,"here":%d,'
     .. '"chat_muted":%s,"alone":%s,"people":[%s],'
     .. '"self":%d,"ack":%d,"refused":%d,"note":%s,"lines":[%s]}'):format(
     st.on and "true" or "false", jstr(st.room), jstr(st.sig), jstr(st.state), st.ready and "true" or "false",
-    jstr(st.notice), st.here or 1, st.chat_muted and "true" or "false", st.alone and "true" or "false",
+    st.guest and "true" or "false", jstr(st.notice), st.here or 1,
+    st.chat_muted and "true" or "false", st.alone and "true" or "false",
     table.concat(people, ","), M.SELF, st.ack or 0, st.refused or 0, jstr(st.note), table.concat(lines, ","))
 end
 

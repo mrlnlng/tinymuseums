@@ -38,7 +38,12 @@ for (const file of migrations) {
 }
 await fresh.end()
 
-const childEnv = { ...process.env, DATABASE_URL: url }
+const childEnv = {
+  ...process.env,
+  DATABASE_URL: url,
+  MAIL_TRANSPORT: 'console',
+  PASSWORD_BREACH_CHECK: 'off',
+}
 
 function run(label: string, command: string, args: string[]): void {
   console.log(`[test:db] ${label}`)

@@ -16,6 +16,7 @@ export {
   handleDerivatives,
   handleNotifyFollowers,
   handleRenderDisplay,
+  handleRetention,
   handleSealEpoch,
   repairUnframed,
   runJob,

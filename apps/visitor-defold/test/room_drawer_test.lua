@@ -337,3 +337,12 @@ test("room_drawer: a short sideways phone keeps 44 px tab targets and scrolls th
   ok(L.tab_scroll_max > 0, "ten tabs do not fit, so the rail scrolls")
   eq(L.tab_area.w, 64)
 end)
+
+test("room drawer: with the toolbar up, the drawer sits on the bar instead of under it", function()
+  local L = D.layout(1024, 576, { safe = {}, bar = 70 })
+  assert(math.abs(L.panel.y + L.panel.h - (576 - 70)) < 1e-6, "bottom drawer ends at the bar's band")
+  local S = D.layout(1024, 576, { side = true, safe = {}, bar = 70 })
+  assert(math.abs(S.panel.h - (576 - 70)) < 1e-6, "side drawer stops above the bar")
+  local N = D.layout(1024, 576, { safe = { bottom = 10 } })
+  assert(math.abs(N.panel.y + N.panel.h - 576) < 1e-6, "no bar: the drawer still runs to the bottom")
+end)

@@ -5,7 +5,7 @@ import { ITEMS } from '../economy/catalog.ts'
 import { signTicket, verifyTicket, type Ticket } from './ticket.ts'
 
 const SECRET = 'test-secret'
-const ticket: Ticket = { pid: 'abcdEFGH1234', name: 'Velvet Easel', room: 'hall-e12', exp: Date.now() + 60_000 }
+const ticket: Ticket = { pid: 'abcdEFGH1234', name: 'Velvet Easel', room: 'hall-e12', exp: Date.now() + 60_000, member: true }
 
 test('a signed ticket verifies, and any change to it does not', async () => {
   const token = await signTicket(ticket, SECRET)
@@ -41,6 +41,16 @@ test("a visitor's home room rides in the ticket and reaches the others", async (
   assert.equal(heard?.t === 'state' && heard.home, 'r-abc12345')
   const bad = parseServerMessage(JSON.stringify({ ...state, home: '../admin' }))
   assert.ok(bad?.t === 'state' && !('home' in bad))
+})
+
+test('a ticket says whether its visitor is a signed-in member, and only true counts', async () => {
+  assert.equal((await verifyTicket(await signTicket(ticket, SECRET), SECRET))?.member, true)
+  const guest = { ...ticket, member: undefined }
+  assert.equal((await verifyTicket(await signTicket(guest, SECRET), SECRET))?.member, undefined)
+  for (const member of [false, 'true', 1]) {
+    const forged = await signTicket({ ...ticket, member } as unknown as Ticket, SECRET)
+    assert.equal(await verifyTicket(forged, SECRET), null, String(member))
+  }
 })
 
 test('an expired ticket does not verify', async () => {

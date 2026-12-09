@@ -97,6 +97,8 @@ export interface ServerMember {
   id: string
   email: string
   password: string
+  emailVerified?: boolean
+  news?: boolean
 }
 
 export interface ServerRow {
@@ -147,15 +149,22 @@ export class FakeServer {
   private handle(url: string, method: string, headers: Record<string, string>, body: unknown): Response {
     const path = url.split('?')[0]
     if (path === '/api/me/sign-up' && method === 'POST') {
-      const input = body as { email?: unknown; password?: unknown } | null
+      const input = body as { email?: unknown; password?: unknown; adult?: unknown; news?: unknown } | null
       const email = typeof input?.email === 'string' ? input.email.trim().toLowerCase() : ''
       const password = typeof input?.password === 'string' ? input.password : ''
       if (!email.includes('@') || password === '') return this.json(400, { error: 'invalid' })
+      if (input?.adult !== true) return this.json(400, { error: 'age' })
       if (this.memberByEmail(email)) return this.json(400, { error: 'email_taken' })
-      const member = { id: `m${this.nextId++}`, email, password }
+      const member = {
+        id: `m${this.nextId++}`,
+        email,
+        password,
+        emailVerified: false,
+        news: input?.news === true,
+      }
       this.members.set(member.id, member)
       this.cookie = member.id
-      return this.json(200, { id: member.id, email: member.email })
+      return this.json(200, { id: member.id, email: member.email, emailVerified: member.emailVerified, news: member.news })
     }
     if (path === '/api/me/sign-in' && method === 'POST') {
       const input = body as { email?: unknown; password?: unknown } | null
@@ -163,7 +172,12 @@ export class FakeServer {
       const member = email === '' ? undefined : this.memberByEmail(email)
       if (!member || input?.password !== member.password) return this.json(400, { error: 'bad_credentials' })
       this.cookie = member.id
-      return this.json(200, { id: member.id, email: member.email })
+      return this.json(200, {
+        id: member.id,
+        email: member.email,
+        emailVerified: member.emailVerified ?? false,
+        news: member.news ?? false,
+      })
     }
     if (path === '/api/me/password' && method === 'POST') {
       const auth = this.expectMember(headers)
@@ -254,9 +268,14 @@ export class FakeServer {
     return undefined
   }
 
-  private publicMember(id: string): { id: string; email: string } {
+  private publicMember(id: string): { id: string; email: string; emailVerified: boolean; news: boolean } {
     const member = this.members.get(id)
-    return { id, email: member?.email ?? '' }
+    return {
+      id,
+      email: member?.email ?? '',
+      emailVerified: member?.emailVerified ?? false,
+      news: member?.news ?? false,
+    }
   }
 
   private json(status: number, value: unknown): Response {

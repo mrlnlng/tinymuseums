@@ -412,6 +412,29 @@ local function event_point(down)
   return c.w, c.h, c.x, c.y
 end
 
+-- The page toolbar's top in a scene's layout px (y down from the canvas top), or 0 while it is
+-- hidden. __tmToolbarStageTop is page CSS px from the frame's top; a sideways phone draws one layout
+-- px at S.shrink page px, so the scene's own coordinates are page px / shrink. Scenes that anchor a
+-- control to the bottom keep it 8 layout px above this line (see lua/pondthumb.lua, main/room/decor).
+function M.toolbar_top(S)
+  if not html5 then return 0 end
+  local ok, v = pcall(html5.run, "window.__tmToolbarStageTop||0")
+  local top = ok and tonumber(v) or 0
+  if not top or top <= 0 then return 0 end
+  return top / ((S and S.shrink) or 1)
+end
+
+-- Percy's corner (the toolbar's mail button, top-left of the frame) as fractions of the frame:
+-- right edge / frame width, bottom edge / frame height. nil while the bar is hidden.
+function M.toolbar_mail()
+  if not html5 then return nil end
+  local ok, v = pcall(html5.run, "window.__tmToolbarMailBox||''")
+  if not ok or type(v) ~= "string" then return nil end
+  local r, b = v:match("^([%d.]+) ([%d.]+)$")
+  if not r then return nil end
+  return tonumber(r), tonumber(b)
+end
+
 -- The press in GUI design units, from action.screen_x/screen_y. Falls back to the stretched
 -- action.x/action.y when the engine does not send screen coordinates.
 function M.press(action, screen)

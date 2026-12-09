@@ -1,6 +1,8 @@
 // The one bottom toolbar in every scene, at the owner's shapes:
 //   828x309 and 757x283 sideways phones, 844x390, 1180x820, 1366x768, 1920x1080, 1266x420 short
-//   tablet browser, 390x844 portrait phone.
+//   tablet browser, 390x844 portrait phone. A focused owner pass also covers 932x309, 932x430,
+//   844x309, 828x309, 757x283 and 667x308: the toolbar must carry the input pill (not the folded
+//   chat icon) whenever the on-screen gap between its two button groups is at least ~110 px.
 // Screenshots every scene (hall, atelier entrance plus closet and mirror, pond walk plus the fishing
 // dock, bait pouch, wager picker, catch card, bait shop and fish journal, personal room, painting
 // viewer, minigames, help desk), checks the bar is inside the frame, its buttons are present and
@@ -246,6 +248,17 @@ function snapshot(P) {
     const buttons = {}
     for (const id of ids) buttons[id] = rect(document.getElementById('tm-toolbar-' + id))
     const mode = window.__tmChatMode ?? null
+    // The on-screen space between the left and right button groups, i.e. what a pill in the bar
+    // could occupy once the folded icon gives way to it. The bar is scaled (sideways phones), so
+    // convert its CSS gap to screen px before subtracting the two gaps around the chat slot.
+    const barRow = document.getElementById('tm-toolbar-bar')
+    const bcs = barRow ? getComputedStyle(barRow) : null
+    const barStyleW = barRow ? parseFloat(barRow.style.width) : 0
+    const barScale = barRow && barStyleW > 0 ? barRow.getBoundingClientRect().width / barStyleW : 1
+    const gap = bcs ? (parseFloat(bcs.columnGap || bcs.gap || '0') || 0) * barScale : 0
+    const form = document.getElementById('tm-toolbar-form')
+    const free = buttons.home && buttons.backpack ? buttons.backpack.x - buttons.home.right - 2 * gap : null
+    const formParent = form && form.parentElement ? (form.parentElement.id || form.parentElement.className || '?') : null
     return {
       on: !!bar && bar.classList.contains('tm-on'),
       narrow: !!bar && bar.classList.contains('tm-narrow'),
@@ -266,6 +279,9 @@ function snapshot(P) {
       buttons,
       input: rect(document.getElementById('tm-toolbar-text')),
       form: rect(document.getElementById('tm-toolbar-form')),
+      formParent,
+      icon: rect(document.getElementById('tm-toolbar-chat-open')),
+      free, gap, barScale,
       send: rect(document.getElementById('tm-toolbar-send')),
       signin: rect(document.getElementById('tm-toolbar-signin')),
       joy: rect(joy), joyOn: !!joy && joy.classList.contains('tm-on'),
@@ -1014,7 +1030,88 @@ async function runNarrowPhone(size) {
 }
 for (const size of NARROW_PHONES) await runNarrowPhone(size)
 
-await writeFile(join(out, 'report.json'), JSON.stringify({ sizes: SIZES, narrowPhones: NARROW_PHONES, scenes: all.map(({ file, ...s }) => ({ file: file.replace(out + '/', ''), ...s })) }, null, 2))
+// The owner's sideways phones: when the bar has room between the left group (stamps/map/home) and
+// the right group (backpack/camera/settings), the toolbar carries the input pill, not the folded
+// chat icon. These are the Safari page sizes around the Pro Max / iPhone widths; the game itself
+// is the desktop stage shrunk into the page. The P5 right-bar card is only for a bar with no room.
+const CHAT_PILL_PHONES = [
+  { id: 'phone-932x309', w: 932, h: 309, dpr: 3 },
+  { id: 'phone-932x430', w: 932, h: 430, dpr: 3 },
+  { id: 'phone-844x309', w: 844, h: 309, dpr: 3 },
+  { id: 'phone-828x309', w: 828, h: 309, dpr: 3 },
+  { id: 'phone-757x283', w: 757, h: 283, dpr: 3 },
+  { id: 'phone-667x308', w: 667, h: 308, dpr: 3 },
+]
+const CHAT_PILL_LINES = [
+  { pid: 'p1', name: 'Mira', text: 'love the new tree!', colour: 0x2f7f8a, me: false, at: 1 },
+  { pid: 'p2', name: 'Theo', text: 'how do I get the pond camera?', colour: 0xb0612a, me: false, at: 2 },
+  { pid: 'self', name: 'You', text: 'find Wade at the pond', colour: 0xc22252, me: true, at: 3 },
+  { pid: 'p3', name: 'Juno', text: 'brb, fishing', colour: 0x7a54a8, me: false, at: 4 },
+  { pid: 'p1', name: 'Mira', text: 'see you in my room later?', colour: 0x2f7f8a, me: false, at: 5 },
+]
+const PILL_ONLY = process.env.LAB_PILL ? process.env.LAB_PILL.split(',') : null
+async function runChatPillPhone(size) {
+  const P = await open({ ...size, touch: true }, '?tm=1&insets=47,47,0,21')
+  try {
+    await P.wait(/^TM_STATS /, 90000)
+    await sleep(1200)
+    await P.page.evaluate((lines) => window.__tmChatPreview && window.__tmChatPreview(lines, 3), CHAT_PILL_LINES)
+    await sleep(200)
+    const s = await snapshot(P)
+    const pill = !!(s.form && s.form.w >= 8 && inside(s.form, s.bar))
+    console.log(`TM_CHATPILL ${size.id} mode=${s.chatMode} fallback=${s.fallback} pill=${pill} pillW=${s.form ? s.form.w.toFixed(1) : 'none'} free=${s.free == null ? 'none' : s.free.toFixed(1)} iconW=${s.icon ? s.icon.w.toFixed(1) : 'none'} formParent=${s.formParent}`)
+    check(s.on, `${size.id}: the bar is up`)
+    check(s.chatMode === 'strip', `${size.id}: a roomy sideways phone uses the strip, not the P5 card (${s.chatMode})`)
+    check(s.stamps !== null && /^\d+$/.test(s.stamps), `${size.id}: the stamp pill shows the number (${s.stamps})`)
+    check(s.free != null && s.free >= 109, `${size.id}: the bar has room between its groups (${s.free == null ? 'none' : s.free.toFixed(1)} px on screen)`)
+    check(!s.fallback, `${size.id}: the bar does not fall back to the chat icon`)
+    check(!!s.form && s.form.w >= 109 && inside(s.form, s.bar), `${size.id}: the input pill is in the bar (${s.form ? s.form.w.toFixed(1) : 'none'} px)`)
+    check(!!s.input && inside(s.input, s.bar), `${size.id}: the input is usable`)
+    check(!s.icon || s.icon.w < 8, `${size.id}: the folded chat icon is not shown`)
+    check(!!s.form && !!s.buttons.home && !!s.buttons.backpack && s.form.x >= s.buttons.home.right - 1 && s.form.right <= s.buttons.backpack.x + 1,
+      `${size.id}: the pill sits between home and the backpack`)
+    check(!!s.form && s.free != null && s.form.w >= s.free - 2.5,
+      `${size.id}: the pill fills the gap (${s.form ? s.form.w.toFixed(1) : 'none'} of ${s.free == null ? 'none' : s.free.toFixed(1)} px)`)
+    for (const id of ['stamps', 'map', 'home', 'backpack', 'camera', 'settings']) {
+      if (s.buttons[id] && s.buttons[id].w > 8) check(!overlap(s.form, s.buttons[id], 1), `${size.id}: the pill clears ${id}`)
+    }
+    check(s.idle.length === 4 && s.idle.every((l) => l.x >= s.bar.x - 2) && s.idle[3].bottom <= s.bar.y + 0.5,
+      `${size.id}: recent lines show bottom-left above the bar (${s.idle.length})`)
+    await P.shot('chatpill')
+    // Tapping the pill raises the in-game tray and the bottom-left history, as on desktop.
+    const tapPill = s.input || s.form
+    await P.tap(tapPill.x + tapPill.w / 2, tapPill.y + tapPill.h / 2)
+    await P.page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
+    await P.page.waitForFunction(() => document.getElementById('tm-chat-history').classList.contains('tm-on'), null, { timeout: 5000 })
+    await sleep(150)
+    const t = await snapshot(P)
+    check(t.historyOn, `${size.id}: tapping the pill opens the history`)
+    check(!!t.history && Math.abs(t.history.x - t.bar.x) <= 2 && t.history.bottom <= t.bar.y + 1 && t.history.bottom >= t.bar.y - 14,
+      `${size.id}: the history opens bottom-left above the bar`)
+    check(!t.joyOn, `${size.id}: the joystick steps aside for the tray`)
+    for (const ch of ['h', 'i']) {
+      const loc = P.page.locator(`#tm-kb-letters [data-k="${ch}"]`)
+      if (!await loc.count()) throw new Error('missing tray key ' + ch)
+      await loc.tap()
+      await sleep(25)
+    }
+    check(await P.page.$eval('#tm-toolbar-text', (e) => e.value) === 'hi', `${size.id}: the tray types in the pill`)
+    check(await P.page.$eval('#tm-toolbar-text', (e) => e.getAttribute('inputmode')) === 'none', `${size.id}: the pill raises no system keyboard`)
+    const typed = await snapshot(P)
+    check(typed.historyOn, `${size.id}: the history stays open while the tray types`)
+    await P.shot('chat-tray')
+    await P.page.keyboard.press('Escape')
+    await sleep(150)
+    check(P.errors.length === 0, `${size.id}: no page errors${P.errors.length ? ' (' + P.errors.slice(0, 2).join(' | ') + ')' : ''}`)
+  } catch (err) {
+    check(false, `${size.id}: sideways chat pill lab failed (${err && err.stack ? err.stack.split('\n')[0] : err})`)
+  } finally {
+    await P.ctx.close().catch(() => {})
+  }
+}
+for (const size of CHAT_PILL_PHONES) if (!PILL_ONLY || PILL_ONLY.includes(size.id)) await runChatPillPhone(size)
+
+await writeFile(join(out, 'report.json'), JSON.stringify({ sizes: SIZES, narrowPhones: NARROW_PHONES, chatPillPhones: CHAT_PILL_PHONES, scenes: all.map(({ file, ...s }) => ({ file: file.replace(out + '/', ''), ...s })) }, null, 2))
 
 // Contact sheet: each scene row at its size, trimmed into a labelled grid.
 async function tile(src, w, h, label) {

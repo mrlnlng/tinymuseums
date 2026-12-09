@@ -1036,7 +1036,7 @@
 	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat-open { display: flex; }
 	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-form,
 	#tm-toolbar.tm-mode-strip.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-signin { display: none; }
-	#tm-toolbar.tm-mode-strip.tm-narrow #tm-toolbar-chat > #tm-toolbar-form { display: flex; }
+	#tm-toolbar.tm-mode-strip.tm-narrow #tm-toolbar-chat > #tm-toolbar-form { display: flex; max-width: 520px; }
 	#tm-toolbar.tm-mode-strip.tm-narrow.tm-strip-fallback #tm-toolbar-chat > #tm-toolbar-form { display: none; }
 	#tm-toolbar.tm-mode-strip.tm-narrow.tm-guest #tm-toolbar-chat > #tm-toolbar-form { display: none; }
 	#tm-toolbar.tm-mode-strip.tm-narrow.tm-guest #tm-toolbar-chat > #tm-toolbar-signin { display: flex; }
@@ -3301,16 +3301,14 @@
 				var bottom = Math.max(0, vp.h - r.bottom + 9 * sc);
 				var rightMargin = Math.max(0, vp.w - r.right);
 				var sidewaysPhone = sideQuery.matches && vp.w > vp.h;
-				// P5 owns a larger sideways phone's right bar (844x390, 828x309, 757x283 leave a
-				// usable 125-134 px card). The 667/740 px phones have a narrower page: the card or
-				// its folded button crowds out the pill, so they keep the light strip and its
-				// toolbar pill instead (owner bug: 667x221 fell back to an icon-less button).
-				mode = (sidewaysPhone && rightMargin >= 80 && vp.w >= 750) ? 'side' : 'strip';
-				// A narrow bar keeps the pill while it can be at least ~110 px wide; below that the
-				// chat button comes back and opens the history backdrop instead.
+				// Measure the on-screen room between the left group (stamps/map/home) and the right
+				// group (backpack/camera/settings) before choosing a chat mode. The chat slot is
+				// skipped: the pill replaces the folded icon in that slot. Child offsetWidth is in
+				// the bar's unscaled CSS px, so the fixed groups and the bar's own padding/gaps are
+				// scaled by `sc` before they are subtracted from the on-screen bar width.
 				var barRow = document.getElementById('tm-toolbar-bar');
-				fallback = false;
-				if (mode === 'strip' && narrow && barRow) {
+				var freeOnScreen = null;
+				if (barRow) {
 					var bcs = getComputedStyle(barRow);
 					var gapPx = parseFloat(bcs.columnGap || bcs.gap || '0') || 0;
 					var padL = parseFloat(bcs.paddingLeft || '0') || 0;
@@ -3323,9 +3321,17 @@
 						fixed += child.offsetWidth;
 						fixedN++;
 					}
-					var available = width / sc - bord - padL - padR - fixed - gapPx * (fixedN + 1);
-					fallback = available < 110;
+					var gaps = Math.max(0, fixedN); // six fixed items plus the chat slot = seven items, six gaps
+					freeOnScreen = width - (bord + padL + padR + fixed + gapPx * gaps) * sc;
 				}
+				// A sideways phone's toolbar keeps the input pill whenever the on-screen gap can
+				// hold it (the owner's 932x309 Safari page has ~300 px free). Only a genuinely
+				// narrow bar hands the chat over to the P5 right-bar card and its folded icon; the
+				// old rule sent every page >=750 px wide to P5, which is why the owner saw the icon.
+				// (P5 is now the no-room fallback; see the comment above.)
+				mode = (sidewaysPhone && rightMargin >= 80 && vp.w >= 750
+					&& freeOnScreen !== null && freeOnScreen < 110) ? 'side' : 'strip';
+				fallback = mode === 'strip' && freeOnScreen !== null && freeOnScreen < 110;
 				bar.classList.toggle('tm-mode-side', mode === 'side');
 				bar.classList.toggle('tm-mode-strip', mode === 'strip');
 				bar.classList.toggle('tm-strip-fallback', mode === 'strip' && fallback);
@@ -3549,9 +3555,14 @@
 				focused = false;
 				queue('f', false);
 				// In the strip, blur (Escape, the game, or anything outside) folds the history away.
-				// A deferred check lets the settings buttons keep focus.
+				// A deferred check lets the settings buttons keep focus. Focus that moves into the
+				// in-game keyboard or its field mirror is not leaving the chat: on a real tap the
+				// tray opens under the finger and the touchend lands on a key, so folding here
+				// would hide the history the tap just opened.
 				if (mode === 'strip') setTimeout(function () {
-					if (!focused && expanded) setExpanded(false, false, false);
+					var a = document.activeElement;
+					var inKeyboard = !!(a && a.closest && a.closest('#tm-kb, #tm-kb-pill'));
+					if (!focused && expanded && !inKeyboard) setExpanded(false, false, false);
 				}, 0);
 			});
 			input.addEventListener('input', function () {
@@ -3625,7 +3636,7 @@
 			// Clicking the game (anything outside the chat surfaces) folds the history and drops focus.
 			document.addEventListener('pointerdown', function (e) {
 				if (mode !== 'strip' || !expanded) return;
-				if (e.target && e.target.closest && e.target.closest('#tm-chat-history, #tm-chat-idle, #tm-toolbar, #tm-toolbar-mail, #tm-chat')) return;
+				if (e.target && e.target.closest && e.target.closest('#tm-chat-history, #tm-chat-idle, #tm-toolbar, #tm-toolbar-mail, #tm-chat, #tm-kb, #tm-kb-pill')) return;
 				setExpanded(false, false, false);
 			}, true);
 			// Buttons inside the history (gear, close, mute rows) must not blur the field first.

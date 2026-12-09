@@ -2718,18 +2718,12 @@
 				} catch (e) {}
 				updateMirror();
 			}
-			function escapeAndBlur() {
+			// A tap beside the tray only puts the keyboard away: no Escape, so the sheet or card
+			// the field belongs to stays open (Escape closes a sheet).
+			function dismissKeyboard() {
 				var el = activeField;
-				if (!el) { hideCard(); return; }
-				try {
-					el.dispatchEvent(new KeyboardEvent('keydown', {
-						key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true,
-					}));
-				} catch (e) {
-					if (window.__tmKey) window.__tmKey[groupOf(el)] = 'escape';
-				}
 				hideCard();
-				try { el.blur(); } catch (e) {}
+				if (el) { try { el.blur(); } catch (e) {} }
 			}
 
 			function updateMirror() {
@@ -2962,7 +2956,7 @@
 			scrim.addEventListener('pointerdown', function (e) {
 				e.preventDefault();
 				e.stopPropagation();
-				escapeAndBlur();
+				dismissKeyboard();
 			});
 			pill.addEventListener('pointerdown', function (e) {
 				if (e.target === sendEl) return;

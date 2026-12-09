@@ -1279,7 +1279,7 @@ local function layout_controls(self)
   if m then
     local r = c.summary
     place_plate(self, self.pouch, r, 10, 1.5)
-    local gw = place_art(self, self.pouch_glyph, "emoji-" .. self.bait, r.x + 6.5 + 16.5, r.y + r.h / 2, 26, 33)
+    local gw = place_art(self, self.pouch_glyph, "bait-" .. self.bait, r.x + 6.5 + 16.5, r.y + r.h / 2, 26, 33)
     local tx = r.x + 6.5 + 33 + 7
     put_text(self, self.pouch_name, T.BAIT_BY_ID[self.bait].name, tx, r.y + r.h / 2 - 7, 13)
     local inf = bait_count(self, self.bait) == math.huge
@@ -1655,7 +1655,7 @@ local function layout_controls2(self)
     probe_image(self, "bait.shadow", "soft-disc", { x = br.x, y = br.y + 3 * u, w = br.w, h = br.h })
     probe_image(self, "bait.edge", "soft-disc", br)
     probe_image(self, "bait.face", "soft-disc", { x = br.x + 3 * u, y = br.y + 3 * u, w = br.w - 6 * u, h = br.h - 6 * u })
-    place_art(self, self.d_bait_art, "emoji-" .. self.bait, br.x + br.w / 2, br.y + br.h / 2, 36 * u, 36 * u)
+    place_art(self, self.d_bait_art, "bait-" .. self.bait, br.x + br.w / 2, br.y + br.h / 2, 36 * u, 36 * u)
     paint(self.d_bait_art, 0xffffff); show(self.d_bait_art, true)
     local count = bait_count(self, self.bait)
     local badge = c.badge
@@ -1863,7 +1863,7 @@ local function layout_options(self)
       run(r.x + 10, r.y, r.w - 20, true); run(r.x + 10, r.y + r.h - 3, r.w - 20, true)
       run(r.x, r.y + 10, r.h - 20, false); run(r.x + r.w - 3, r.y + 10, r.h - 20, false)
     end
-    place_art(self, t.glyph, "emoji-" .. row.id, r.x + r.w / 2, r.y + 6 + 12, 22, 30)
+    place_art(self, t.glyph, "bait-" .. row.id, r.x + r.w / 2, r.y + 6 + 12, 22, 30)
     put_text(self, t.name, row.name, r.x + r.w / 2, r.y + 36 + 6, 12)
     -- The badge: the count, or the pack's price when the bait is out.
     local afford = stamps ~= nil and stamps >= row.cost
@@ -1958,7 +1958,7 @@ local function layout_options2(self)
       plate_colors(t.plate, selected and rgb(0x4d8a8c) or rgb(0xc9a98a), rgb(0xfffdf8))
       place_plate(self, t.plate, r, 14 * u, selected and 3 * u or 2 * u)
       for _, n in ipairs(plate_nodes(t.plate)) do local col = gui.get_color(n); col.w = alpha; gui.set_color(n, col) end
-      place_art(self, t.art, "emoji-" .. row.id, r.x + r.w / 2, r.y + 30 * u, 40 * u, 40 * u)
+      place_art(self, t.art, "bait-" .. row.id, r.x + r.w / 2, r.y + 30 * u, 40 * u, 40 * u)
       local art_col = gui.get_color(t.art); art_col.w = alpha; gui.set_color(t.art, art_col)
       put_text(self, t.name, row.name, r.x + r.w / 2, r.y + 64 * u, 14 * u)
       gui.set_pivot(t.name, gui.PIVOT_CENTER)

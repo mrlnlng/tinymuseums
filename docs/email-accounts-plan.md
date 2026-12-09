@@ -44,6 +44,13 @@ promotional content.
 4. A configuration set with an SNS topic for bounce and complaint events, subscribed to our webhook
    (phase 5). Turn on the account-level suppression list.
 
+Status (2026-12-08): done in the console. Region **us-east-2** (the Amplify app's region), domain
+identity `tinymuseums.com` (Easy DKIM 2048, three CNAMEs), custom MAIL FROM `bounce.tinymuseums.com`
+(MX + SPF) and `_dmarc` (`p=none`), all published to Route 53. Pricing plan **Essentials** (no monthly
+fee, 0.16 USD / 1,000 emails). Production access requested as Transactional for https://tinymuseums.com,
+under review. Still to do: the configuration sets and SNS topic (with phase 5). The domain has no MX,
+so `hello@tinymuseums.com` cannot receive mail until forwarding or a mailbox is set up.
+
 ## Phase 1: the SES mailer
 
 - `SesMailer` in `infra/mail.ts` using `@aws-sdk/client-sesv2` `SendEmail`; `MAIL_TRANSPORT=ses`.

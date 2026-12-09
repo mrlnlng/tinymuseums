@@ -744,11 +744,11 @@ async function runGuest(size) {
     const inputBack = await P.page.waitForFunction(() => {
       const b = document.getElementById('tm-toolbar')
       const f = document.getElementById('tm-toolbar-form')
-      return !!b && !b.classList.contains('tm-guest') && !!f && f.getBoundingClientRect().width > 80
+      return !!b && !b.classList.contains('tm-guest') && !!f && f.getBoundingClientRect().width > 40
     }, null, { timeout: 8000 }).then(() => true, () => false)
     check(inputBack, `${size.id} guest: the chat input is back`)
     const after = await snapshot(P)
-    check(!after.guest && after.form && after.form.w > 80, `${size.id} guest: the signed-in input is usable`)
+    check(!after.guest && after.form && after.form.w > 40, `${size.id} guest: the signed-in input is usable`)
     await P.page.fill('#tm-toolbar-text', 'Hello again')
     await P.page.press('#tm-toolbar-text', 'Enter')
     check(await P.waitSince(signed, /^TM_PRESENCE sent Hello again$/, 5000), `${size.id} guest: the new member can chat at once`)

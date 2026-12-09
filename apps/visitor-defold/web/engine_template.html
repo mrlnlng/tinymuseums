@@ -3232,6 +3232,9 @@
 					if (settingsOpen) closeSettings();
 					return;
 				}
+				// Coming back from a sheet or close-up that hid the bar: the layout pass below is cached
+				// on geometry, so ask it to run again and put the open card (and the joystick rule) back.
+				if (expanded !== chatEl.classList.contains('tm-on')) lastLayout = '';
 				stampCount.textContent = st.stamps || '...';
 				var count = st.mail && st.mail.count ? st.mail.count : 0;
 				mailBadge.textContent = String(count);

@@ -597,7 +597,20 @@ local function build_tabs(self)
   local holder, origin = clip_holder(self, L.tab_area, "tabs")
   self.tabs_holder, self.tabs_origin = holder, origin
   self.tab_nodes = {}
-  for i, tab in ipairs(Drawer.TABS) do
+  -- Inactive tabs first, then the drawer's rim across their feet (they stand behind the drawer), then
+  -- the active tab, which runs over the rim into the panel.
+  local order = {}
+  for i, tab in ipairs(Drawer.TABS) do if tab.id ~= self.tab then order[#order + 1] = i end end
+  local rim_after = #order
+  for i, tab in ipairs(Drawer.TABS) do if tab.id == self.tab then order[#order + 1] = i end end
+  local function rim()
+    if not L.panel or (L.tab_axis or "y") ~= "x" then return end
+    local line = plain(self, rgb("f4debd"), "tabs", holder)
+    place_box(self, line, { x = L.tab_area.x, y = L.panel.y, w = #Drawer.TABS * (L.tab_w + L.tab_gap), h = 3 }, origin)
+  end
+  if rim_after == 0 then rim() end
+  for k, i in ipairs(order) do
+    local tab = Drawer.TABS[i]
     local r = Drawer.tab_rect(L, i, 0)
     local on = tab.id == self.tab
     local join = L.line_join or 8
@@ -623,7 +636,8 @@ local function build_tabs(self)
     track(self, n, "tabs")
     gui.set_size(n, vmath.vector3(iw * self.u, ih * self.u, 0))
     gui.set_position(n, at(self, a.x + a.w / 2, a.y + a.h / 2, origin))
-    self.tab_nodes[#self.tab_nodes + 1] = { node = hit_area(self, r, "tabs", holder, origin), id = tab.id, r = r }
+    self.tab_nodes[i] = { node = hit_area(self, r, "tabs", holder, origin), id = tab.id, r = r }
+    if k == rim_after then rim() end
   end
 
   -- Undo and redo: picture buttons on the tab line. Greyed when the history has nothing to give.

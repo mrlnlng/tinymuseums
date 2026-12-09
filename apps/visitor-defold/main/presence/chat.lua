@@ -194,6 +194,39 @@ end
 
 function M.muted(c, pid) return c.chat_muted or c.muted[pid] == true end
 
+-- The HUD settings panel owns the Chat block now. It reaches this one chat instance through
+-- Here.strip_chat (the same shared state the toolbar uses), so the mute state stays in one place.
+local function chat(c) return c or Here.strip_chat end
+
+function M.chat_muted(c)
+  c = chat(c)
+  return c ~= nil and c.chat_muted == true
+end
+
+function M.person_muted(c, pid)
+  c = chat(c)
+  return c ~= nil and pid ~= nil and c.muted[pid] == true
+end
+
+-- The old page event m: toggle all chat and save it in the presence file.
+function M.set_chat_muted(c, on)
+  c = chat(c)
+  if not c then return false end
+  c.chat_muted = on == true
+  save(c)
+  probe("TM_CHAT mute " .. (c.chat_muted and "on" or "off"))
+  return true
+end
+
+-- The old page event p: hide one visitor's lines, for this visit.
+function M.set_person_muted(c, pid, on)
+  c = chat(c)
+  if not c or not pid or pid == "" then return false end
+  c.muted[pid] = on == true or nil
+  probe("TM_CHAT person " .. pid .. (c.muted[pid] and " muted" or " unmuted"))
+  return true
+end
+
 local function line_nodes(c, i)
   local l = c.lines[i]
   if not l then

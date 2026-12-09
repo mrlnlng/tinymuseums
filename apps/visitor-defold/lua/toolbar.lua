@@ -27,10 +27,12 @@ function M.visible(o)
   return true
 end
 
--- The wallet balance, or "..." until the wallet is known. A guest's zero is still a real balance.
+-- The wallet balance, or "..." until the wallet is known. A guest's zero is still a real balance:
+-- the economy service never publishes a wallet for a signed-out visitor, so without this the chip
+-- sat at "..." even though a guest's purse is known to be empty.
 function M.stamps(o)
   o = o or {}
-  if o.balance == nil then return "..." end
+  if o.balance == nil then return o.guest == true and "0" or "..." end
   return tostring(clamp_int(o.balance, 0, 9999999))
 end
 

@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_apps_visitor_defold_main_gui_museum_camera_go", "label": "museum_camera.go", "file_type": "code", "source_file": "apps/visitor-defold/main/gui/museum_camera.go", "source_location": "L1"}], "edges": [], "raw_calls": [], "go_imports": {}, "go_type_table": {"path": "$graphify-root$/apps/visitor-defold/main/gui/museum_camera.go", "table": {}}}

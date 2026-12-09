@@ -52,7 +52,8 @@ function M.place_js(group, fields, boxes, reset, focus)
       q(b.color or "#000"), q(b.weight or "400"))
     out[#out + 1] = ("(function(){var e=f(%s,%s,%s);e.maxLength=%d;e.placeholder=%s;e.setAttribute('aria-label',%s);"):format(
       q(id), q(fd.tag or "input"), q(group), fd.max or 524288, q(fd.placeholder or ""), q(fd.label or fd.placeholder or fd.id))
-    if fd.password then out[#out + 1] = "e.type='password';" end
+    if fd.password then out[#out + 1] = "e.type='password';"
+    elseif fd.keyboard == "email" then out[#out + 1] = "e.type='email';e.spellcheck=false;" end
     if fd.autocomplete then out[#out + 1] = ("e.autocomplete=%s;"):format(q(fd.autocomplete)) end
     out[#out + 1] = ("at(e,%s);"):format(box)
     out[#out + 1] = "if(window.__tmKbPrepare)window.__tmKbPrepare(e);"

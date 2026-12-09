@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_apps_visitor_defold_main_room_logic_room_gui_go", "label": "room_gui.go", "file_type": "code", "source_file": "apps/visitor-defold/main/room/logic/room_gui.go", "source_location": "L1"}], "edges": [], "raw_calls": [], "go_imports": {}, "go_type_table": {"path": "$graphify-root$/apps/visitor-defold/main/room/logic/room_gui.go", "table": {}}}

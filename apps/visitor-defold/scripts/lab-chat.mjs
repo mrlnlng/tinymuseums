@@ -1,6 +1,6 @@
 // The visitor chat on every shape. Large frames use the light strip: the input pill in the
 // toolbar, recent lines fading bottom-left, and the full history while the pill has the focus.
-// Sideways phones keep the owner's P5 right-bar card (open, settings, tray keyboard, Send).
+// Sideways phones keep the owner's P5 right-bar card (open, tray keyboard, Send).
 //
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-chat.mjs \
 //     dist/html5-hooks/TinyMuseums out/chat-ui
@@ -81,6 +81,12 @@ const SIZES = [
 const NARROW = [
   { id: '700x800', w: 700, h: 800, dpr: 1, touch: false, fallback: false },
   { id: '240x600', w: 240, h: 600, dpr: 1, touch: false, fallback: true },
+  // The owner's short sideways phones: the pill and the stamp count must all be there, and the
+  // tray must open from the pill.
+  { id: '667x221', w: 667, h: 221, dpr: 3, touch: true, fallback: false, insets: '47,47,0,21' },
+  { id: '667x308', w: 667, h: 308, dpr: 3, touch: true, fallback: false, insets: '47,47,0,21' },
+  { id: '667x375', w: 667, h: 375, dpr: 3, touch: true, fallback: false, insets: '47,47,0,21' },
+  { id: '740x260', w: 740, h: 260, dpr: 3, touch: true, fallback: false, insets: '47,47,0,21' },
 ].filter((s) => !ONLY || ONLY.split(',').includes(s.id))
 const LINES = [
   { pid: 'p1', name: 'Mira', text: 'love the new tree!', colour: 0x2f7f8a, me: false, at: 1 },
@@ -144,6 +150,7 @@ const snap = (P) => P.page.evaluate(() => {
     side: window.__tmChatSide === true,
     card: rect(card), app, bar,
     input: rect(document.getElementById('tm-toolbar-text')),
+    stamps: document.getElementById('tm-toolbar-stamp-count')?.textContent ?? null,
     form: rect(document.getElementById('tm-toolbar-form')),
     send: rect(document.getElementById('tm-toolbar-send')),
     signin: rect(document.getElementById('tm-toolbar-signin')),
@@ -238,19 +245,6 @@ async function runStrip(engine, size) {
     await page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.value = 'see you there' })
     await shot(P, 'typing')
 
-    await page.evaluate(() => { const b = document.getElementById('tm-chat-history-gear'); if (b) b.click() })
-    await page.waitForFunction(() => !document.getElementById('tm-toolbar-chat-settings').hidden, null, { timeout: 5000 })
-    const settings = await snap(P)
-    check(settings.historyOn, `${tag}: the gear leaves the history open`)
-    check(await page.$eval('#tm-toolbar-chat-settings', (e) => {
-      const r = e.getBoundingClientRect(); const h = document.getElementById('tm-chat-history').getBoundingClientRect()
-      return r.width > 40 && r.height > 40 && r.left >= h.left - 1 && r.right <= h.right + 1
-    }), `${tag}: settings content opens inside the backdrop`)
-    await shot(P, 'settings')
-    await page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-close'); if (b) b.click() })
-    await page.waitForFunction(() => document.getElementById('tm-toolbar-chat-settings').hidden, null, { timeout: 5000 })
-    check((await snap(P)).historyOn, `${tag}: closing settings returns to the history`)
-
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => !document.getElementById('tm-chat-history').classList.contains('tm-on'), null, { timeout: 5000 })
     const closed = await snap(P)
@@ -320,14 +314,6 @@ async function runSide(engine, size) {
     check(s.idle.length === 0, `${tag}: no bottom-left strips while the card is up`)
     await shot(P, 'open')
 
-    await page.evaluate(() => { const b = document.getElementById('tm-toolbar-people'); if (b) b.click() })
-    await page.waitForFunction(() => !document.getElementById('tm-toolbar-chat-settings').hidden, null, { timeout: 5000 })
-    check(await page.$eval('#tm-toolbar-chat-settings', (e) => { const r = e.getBoundingClientRect(); return r.width > 40 && r.height > 40 }), `${tag}: settings content fills the card`)
-    await shot(P, 'settings')
-    await page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-close'); if (b) b.click() })
-    await page.waitForFunction(() => document.getElementById('tm-toolbar-chat-settings').hidden, null, { timeout: 5000 })
-    check(await page.$eval('#tm-chat', (e) => e.classList.contains('tm-on')), `${tag}: closing settings leaves the card open`)
-
     await page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus({ preventScroll: true }) })
     await page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
     await sleep(220)
@@ -365,17 +351,41 @@ async function runNarrow(engine, size) {
     const s = await snap(P)
     check(s.mode === 'strip', `${tag}: narrow frame stays in strip mode`)
     if (size.fallback) {
-      check(s.fallback, `${tag}: a bar too narrow for a 160 px pill falls back to the chat button`)
+      check(s.fallback, `${tag}: a bar too narrow for a 110 px pill falls back to the chat button`)
       check(s.chatOpen && s.chatOpen.w > 14 && inside(s.chatOpen, s.bar), `${tag}: the fallback chat button is in the bar`)
+      check(await page.$eval('#tm-toolbar-chat-open svg', (e) => { const r = e.getBoundingClientRect(); return r.width >= 9 && r.height >= 9 }),
+        `${tag}: the fallback chat button has its icon`)
       check(!s.form || s.form.w < 8, `${tag}: the fallback hides the pill`)
       await page.evaluate(() => { const b = document.getElementById('tm-toolbar-chat-open'); if (b) b.click() })
       check(await page.waitForFunction(() => document.getElementById('tm-chat-history').classList.contains('tm-on'), null, { timeout: 3000 }).then(() => true, () => false),
         `${tag}: the fallback button opens the strip history`)
+      check(await page.$eval('#tm-toolbar-form', (e) => { const r = e.getBoundingClientRect(); return r.width > 40 && getComputedStyle(e).display !== 'none' }),
+        `${tag}: the history opens with its input`)
       await page.keyboard.press('Escape')
     } else {
       check(!s.fallback, `${tag}: the pill shrinks instead of falling back`)
-      check(!!s.form && s.form.w >= 159, `${tag}: the pill never shrinks below ~160 px (${s.form ? s.form.w.toFixed(1) : 'none'})`)
+      check(!!s.form && s.form.w >= 109, `${tag}: the pill never shrinks below ~110 px (${s.form ? s.form.w.toFixed(1) : 'none'})`)
       check(inside(s.form, s.bar), `${tag}: the narrow pill stays inside the bar`)
+    }
+    check(s.stamps !== null && /^\d+$/.test(s.stamps), `${tag}: the stamp pill shows the number (${s.stamps})`)
+    await shot(P, 'pill-stamps')
+    if (size.touch && !size.fallback) {
+      await page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus({ preventScroll: true }) })
+      await page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
+      await page.waitForFunction(() => document.getElementById('tm-chat-history').classList.contains('tm-on'), null, { timeout: 5000 })
+      for (const ch of ['h', 'i']) {
+        const loc = page.locator(`#tm-kb-letters [data-k="${ch}"]`)
+        if (!await loc.count()) throw new Error('missing tray key ' + ch)
+        await loc.tap()
+        await sleep(25)
+      }
+      const typed = await page.$eval('#tm-toolbar-text', (e) => e.value)
+      check(typed === 'hi', `${tag}: the tray types in the pill`, JSON.stringify(typed))
+      check(await page.$eval('#tm-toolbar-text', (e) => e.getAttribute('inputmode')) === 'none',
+        `${tag}: the pill uses inputmode=none on a phone`)
+      await shot(P, 'chat-tray')
+      await page.keyboard.press('Escape')
+      await sleep(200)
     }
     check(P.errors.length === 0, `${tag}: no page errors${P.errors.length ? ' (' + P.errors.slice(0, 2).join(' | ') + ')' : ''}`)
   } catch (e) {

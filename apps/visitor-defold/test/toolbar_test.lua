@@ -17,6 +17,7 @@ test("toolbar: the stamp chip is a real balance or an ellipsis until known", fun
   eq(T.stamps({ balance = 0 }), "0")
   eq(T.stamps({ balance = 3.9 }), "3")
   eq(T.stamps({}), "...")
+  eq(T.stamps({ guest = true }), "0", "a guest's known-empty purse is a number, not an ellipsis")
   eq(T.stamps({ balance = -4 }), "0")
 end)
 

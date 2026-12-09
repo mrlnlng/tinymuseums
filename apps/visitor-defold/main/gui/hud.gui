@@ -25,4 +25,4 @@ materials {
   material: "/main/materials/gui_over.material"
 }
 adjust_reference: ADJUST_REFERENCE_PARENT
-max_nodes: 64
+max_nodes: 96

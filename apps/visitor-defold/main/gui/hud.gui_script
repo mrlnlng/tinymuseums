@@ -17,6 +17,8 @@ local Account = require "main.account"
 local Cursor = require "lua.cursor"
 local Overlays = require "lua.overlays"
 local Here = require "main.presence.here"
+local Chat = require "main.presence.chat"
+local ChatStrip = require "lua.chatstrip"
 local AUDIO, SHEETS, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets", "bootstrap:/economy#economy"
 local PRESENCE_SAVE = sys.get_save_file("TinyMuseums", "presence")
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
@@ -31,7 +33,7 @@ local HASH = { PRESS = hash("press"), BACK = hash("back"), ENTER = hash("enter")
 -- The server enforces its own flag on /api/wallet/admin and /api/rooms/closet. Offsets are CSS px from
 -- the panel's top, measured from the web at 390x844 (.settings-admin and its rows).
 local ADMIN = sys.get_config_int("tiny.test_switches", 0) == 1
-local A = { top = 340, head = 349, head_h = 20, btn = 373, btn_h = 40, gap = 6, note_gap = 4, note_lh = 14.3, note_w = 204, tail = 15 }
+local A = { top = 436, head = 445, head_h = 20, btn = 469, btn_h = 40, gap = 6, note_gap = 4, note_lh = 14.3, note_w = 204, tail = 15 }
 local SOFT = vmath.vector4(0x9a / 255, 0x73 / 255, 0x61 / 255, 1) -- --ink-soft
 local WHITE = vmath.vector4(1, 1, 1, 1)
 
@@ -103,7 +105,8 @@ local function layout(self)
   local S = Screen.ui_live()
   self.screen = S
   local sig = ("%d %d %.3f %s"):format(S.w, S.h, S.dpr, tostring(S.phone))
-  if sig ~= self.screen_sig then
+  local screen_changed = sig ~= self.screen_sig
+  if screen_changed then
     self.screen_sig = sig
     probe(("TM_HUD screen %dx%d dpr=%.2f fit=%.4f scale=%.4f css=%.4f phone=%s"):format(S.w, S.h, S.dpr, S.k, S.scale, S.css, tostring(S.phone)))
     local size_css = Screen.corner_px(S, COMPUTER_SIZE, PHONE_SIZE)
@@ -120,8 +123,12 @@ local function layout(self)
       pl + 13, pt + Settings.ROW.audio, PANEL_W - 26, ROW_H))
     probe(("TM_HUD rows volume %.1f %.1f %.1f %.1f"):format(
       pl + 13, pt + Settings.ROW.volume, PANEL_W - 26, Settings.VOLUME_H))
+    probe(("TM_HUD rows chat mute %.1f %.1f %.1f %.1f people %.1f %.1f %.1f %.1f"):format(
+      pl + 13, pt + Settings.ROW.mute, PANEL_W - 26, ROW_H,
+      pl + 13, pt + Settings.ROW.people, PANEL_W - 26, ROW_H))
     probe(("TM_HUD slider x %.1f y %.1f w %.1f"):format(
       pl + TRACK_X, pt + Settings.ROW.volume + Settings.VOLUME_MID, TRACK_W))
+    self.people_sig = nil
   end
   local cs = S.css
   -- A short, wide window (a sideways phone on a computer-shaped canvas) has no height for Admin
@@ -202,6 +209,27 @@ local function layout(self)
     gui.set_position(self.admin_panel, vmath.vector3(-(PANEL_W + 8) * 3, 0, 0))
   end
   if changed_side then draw_admin(self) end
+  -- Mute someone hangs to the left of the settings panel where there is room (the same place Admin
+  -- tools' sideways panel takes); on a narrow portrait phone it lies over the panel instead.
+  if self.chat_panel then
+    local sub_left = self.panel_left_css - PANEL_W * fit - 8
+    self.chat_side = sub_left >= ScreenScale.PANEL_MARGIN
+    self.sub_left_css = self.chat_side and sub_left or self.panel_left_css
+    gui.set_enabled(self.chat_panel, self.chat_sub == true and gui.is_enabled(self.panel))
+    gui.set_size(self.chat_panel, vmath.vector3(PANEL_W * 3, panel_h(self) * 3, 0))
+    gui.set_position(self.chat_panel, vmath.vector3(self.chat_side and -(PANEL_W + 8) * 3 or 0, 0, 0))
+    self.sub_close_rect = { x = self.sub_left_css + panel_w_css - 44, y = panel_top_css, w = 44, h = 44 }
+    local sub_sig = ("%s %.1f %.1f %.1f"):format(self.chat_side and "side" or "over",
+      self.sub_left_css, panel_top_css, panel_w_css)
+    if sub_sig ~= self.sub_sig then
+      self.sub_sig = sub_sig
+      probe(("TM_HUD chat panel %s %.1f %.1f %.1f %.1f"):format(self.chat_side and "side" or "over",
+        self.sub_left_css, panel_top_css, panel_w_css, panel_h_css))
+      probe(("TM_HUD chat close %.1f %.1f %.1f %.1f"):format(
+        self.sub_close_rect.x, self.sub_close_rect.y, self.sub_close_rect.w, self.sub_close_rect.h))
+      self.people_sig = nil
+    end
+  end
   -- The room change's floor cover now covers the whole visible window, not the design column. Its
   -- pivot is NW, so it hangs from the top-left corner (at S.bottom it would extend off-screen).
   gui.set_position(self.passage, vmath.vector3(S.left, S.top, 0))
@@ -226,14 +254,24 @@ local function draw_volume(self)
   gui.set_position(self.volume_knob, vmath.vector3(left + x * 3, row, 0))
 end
 
--- The landing page has no Entrance row, so the rows below it rise one slot; Walk alone rides with them.
-local function place_walk(self)
+-- The landing page has no Entrance row, so the rows below it rise one slot; Walk alone and the Chat
+-- block ride with them.
+local function place_chat(self)
   local dy = Session.landing == true and ROW_H * 3 or 0
   self.walk_y = self.walk_base_y + dy
   gui.set_position(self.walk_row, vmath.vector3(0, self.walk_y, 0))
   gui.set_position(self.walk_label, vmath.vector3(self.walk_label_x, self.walk_y, 0))
   gui.set_position(self.walk_track, vmath.vector3(self.walk_x, self.walk_y, 0))
+  self.mute_y = self.mute_base_y + dy
+  gui.set_position(self.mute_row, vmath.vector3(0, self.mute_y, 0))
+  gui.set_position(self.mute_label, vmath.vector3(self.mute_label_x, self.mute_y, 0))
+  gui.set_position(self.mute_track, vmath.vector3(self.mute_x, self.mute_y, 0))
+  self.people_y = self.people_base_y + dy
+  gui.set_position(self.people_row, vmath.vector3(0, self.people_y, 0))
+  gui.set_position(self.people_label, vmath.vector3(self.people_label_x, self.people_y, 0))
+  gui.set_position(self.people_chevron, vmath.vector3(self.people_chev_x, self.people_y, 0))
   draw_walk(self)
+  draw_mute(self)
 end
 
 -- SettingsMenu's Walk alone row: presence reads Here.alone and the same presence save keeps it.
@@ -253,6 +291,110 @@ local function set_walk(self, on)
   sys.save(PRESENCE_SAVE, saved)
   draw_walk(self)
   probe("TM_WALK " .. (on and "on" or "off"))
+end
+
+-- The Chat block's Mute chat switch: the retired page event m's state, read and written through
+-- main/presence/chat.lua (Here.strip_chat) so there is still only one copy.
+function draw_mute(self)
+  if not self.mute_track then return end
+  local on = Chat.chat_muted(Here.strip_chat)
+  self.chat_muted = on
+  gui.play_flipbook(self.mute_track, on and "track-on" or "track")
+  gui.set_position(self.mute_knob, vmath.vector3(self.mute_x + (on and 9 or -9) * 3, self.mute_y, 0))
+end
+
+local function set_mute(self, on)
+  if not Chat.set_chat_muted(Here.strip_chat, on) then return end
+  draw_mute(self)
+end
+
+local function rgb(n)
+  n = math.floor(tonumber(n) or 0)
+  return vmath.vector4(math.floor(n / 65536) % 256 / 255,
+    math.floor(n / 256) % 256 / 255, n % 256 / 255, 1)
+end
+
+-- The Mute someone sub-panel (the old page event p): same content rows as Settings, hung off the
+-- panel's left edge where there is room, and over it where there is not (a narrow portrait phone).
+function draw_people(self)
+  if not self.chat_panel then return end
+  local c = Here.strip_chat
+  local people, parts = Here.people or {}, {}
+  for i, p in ipairs(people) do
+    parts[#parts + 1] = tostring(p.pid) .. ":" .. tostring(p.name) .. ":"
+      .. (Chat.person_muted(c, p.pid) and "1" or "0")
+  end
+  local sig = table.concat(parts, "|")
+  if sig == self.people_sig then return end
+  self.people_sig = sig
+  for _, n in ipairs(self.people_nodes or {}) do gui.delete_node(n) end
+  self.people_nodes, self.people_rects = {}, {}
+  local x0 = -(PANEL_W - 24) * 3 / 2
+  local row_w = (PANEL_W - 24) * 3
+  if self.chat_empty then gui.set_enabled(self.chat_empty, #people == 0) end
+  for i, p in ipairs(people) do
+    local offset = Settings.people_row(i)
+    local row = gui.new_box_node(vmath.vector3(0, -(offset + Settings.SUB_ROW_H / 2) * 3, 0),
+      vmath.vector3(row_w, Settings.SUB_ROW_H * 3, 0))
+    gui.set_color(row, vmath.vector4(1, 1, 1, 0))
+    gui.set_parent(row, self.chat_panel)
+    local name = gui.new_text_node(vmath.vector3(x0 + 10 * 3, 0, 0), p.name or "Visitor")
+    gui.set_font(name, "ui")
+    gui.set_color(name, rgb(ChatStrip.colour(p.pid)))
+    gui.set_pivot(name, gui.PIVOT_W)
+    gui.set_scale(name, vmath.vector3(14 * 3 / TEXT, 14 * 3 / TEXT, 1))
+    gui.set_parent(name, row)
+    local muted = Chat.person_muted(c, p.pid)
+    local px = row_w / 2 - (10 + Settings.SUB_PILL_W / 2) * 3
+    local pill = gui.new_box_node(vmath.vector3(px, 0, 0), vmath.vector3(Settings.SUB_PILL_W * 3, 17 * 3, 0))
+    gui.set_texture(pill, "firstvisit")
+    gui.play_flipbook(pill, "pill")
+    gui.set_slice9(pill, vmath.vector4(24, 24, 24, 24))
+    gui.set_parent(pill, row)
+    local label = gui.new_text_node(vmath.vector3(px, 0, 0), muted and "Muted" or "On")
+    gui.set_font(label, "ui")
+    gui.set_color(label, PINK)
+    gui.set_pivot(label, gui.PIVOT_CENTER)
+    gui.set_scale(label, vmath.vector3(12 * 3 / TEXT, 12 * 3 / TEXT, 1))
+    gui.set_parent(label, row)
+    self.people_nodes[#self.people_nodes + 1] = name
+    self.people_nodes[#self.people_nodes + 1] = pill
+    self.people_nodes[#self.people_nodes + 1] = label
+    self.people_nodes[#self.people_nodes + 1] = row
+    self.people_rects[#self.people_rects + 1] = {
+      pid = p.pid, x = 13, y = offset, w = PANEL_W - 26, h = Settings.SUB_ROW_H,
+    }
+  end
+  probe("TM_HUD chat people " .. #people)
+  local f, left, top = self.panel_fit or 1, self.sub_left_css or self.panel_left_css, self.panel_top_css
+  for i, r in ipairs(self.people_rects) do
+    probe(("TM_HUD chat person %d %s %.1f %.1f %.1f %.1f %s"):format(i, tostring(r.pid),
+      left + r.x * f, top + r.y * f, r.w * f, r.h * f,
+      Chat.person_muted(c, r.pid) and "muted" or "on"))
+  end
+end
+
+local function close_chat_people(self, silent)
+  if not self.chat_sub then return end
+  self.chat_sub = false
+  if self.chat_panel then gui.set_enabled(self.chat_panel, false) end
+  if not silent then probe("TM_HUD chat people closed") end
+end
+
+local function open_chat_people(self)
+  self.chat_sub = true
+  self.people_sig = nil
+  draw_people(self)
+  if self.chat_panel then gui.set_enabled(self.chat_panel, true) end
+  probe("TM_HUD chat people opened")
+end
+
+local function toggle_person(self, pid)
+  local c = Here.strip_chat
+  if not c or not pid then return end
+  Chat.set_person_muted(c, pid, not Chat.person_muted(c, pid))
+  self.people_sig = nil
+  draw_people(self)
 end
 
 function init(self)
@@ -333,6 +475,35 @@ function init(self)
   gui.set_parent(self.walk_knob, self.panel)
   draw_walk(self)
 
+  -- The Chat block under Walk alone: the same switch row for Mute chat, then Mute someone with a
+  -- chevron that opens the visitor list as a sub-panel (the old page events m and p's state).
+  self.chat_muted = Chat.chat_muted(Here.strip_chat)
+  self.mute_row = row(Settings.ROW.mute)
+  self.mute_label_x = left + 23 * 3
+  self.mute_label = text(self, "Mute chat", self.mute_label_x, top - (Settings.ROW.mute + ROW_H / 2) * 3, 16 * 3, gui.PIVOT_W, self.panel)
+  self.mute_x = self.walk_x
+  self.mute_base_y = top - (Settings.ROW.mute + ROW_H / 2) * 3
+  self.mute_y = self.mute_base_y
+  self.mute_track = gui.new_box_node(vmath.vector3(self.mute_x, self.mute_y, 0), vmath.vector3(114, 66, 0))
+  gui.set_texture(self.mute_track, "presence")
+  gui.play_flipbook(self.mute_track, "track")
+  gui.set_parent(self.mute_track, self.panel)
+  self.mute_knob = gui.new_box_node(vmath.vector3(self.mute_x - 9 * 3, self.mute_y, 0), vmath.vector3(72, 72, 0))
+  gui.set_texture(self.mute_knob, "presence")
+  gui.play_flipbook(self.mute_knob, "knob")
+  gui.set_parent(self.mute_knob, self.panel)
+  self.people_row = row(Settings.ROW.people)
+  self.people_label_x = left + 23 * 3
+  self.people_label = text(self, "Mute someone", self.people_label_x, top - (Settings.ROW.people + ROW_H / 2) * 3, 16 * 3, gui.PIVOT_W, self.panel)
+  self.people_base_y = top - (Settings.ROW.people + ROW_H / 2) * 3
+  self.people_y = self.people_base_y
+  self.people_chev_x = left + (PANEL_W - 12 - 10 - 6) * 3
+  self.people_chevron = gui.new_box_node(vmath.vector3(self.people_chev_x, self.people_y, 0), vmath.vector3(36, 54, 0))
+  gui.set_texture(self.people_chevron, "firstvisit")
+  gui.play_flipbook(self.people_chevron, "swipe-chevron")
+  gui.set_color(self.people_chevron, PINK)
+  gui.set_parent(self.people_chevron, self.panel)
+
   -- SoundToggle.tsx's settings-audio block: a divider, then the Audio row, then the volume slider. They
   -- hang from one node that moves up a row where there is no Entrance row (the landing page).
   self.audio_block = gui.new_box_node(vmath.vector3(), vmath.vector3())
@@ -375,6 +546,27 @@ function init(self)
   gui.play_flipbook(self.volume_knob, "slider-knob")
   gui.set_parent(self.volume_knob, block)
   draw_volume(self)
+
+  -- The Mute someone sub-panel. It is a child of the settings panel (as Admin tools' sideways panel
+  -- is), so it follows the panel's fit and enabled state; layout puts it beside the panel where there
+  -- is room and over it on a narrow portrait phone. It is built after the settings rows and audio
+  -- block so that, when it lies over the panel, it draws above them (and above Admin tools' rows,
+  -- which are children of the audio block).
+  self.chat_panel = gui.new_box_node(vmath.vector3(), vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
+  gui.set_texture(self.chat_panel, "ui")
+  gui.play_flipbook(self.chat_panel, "panel")
+  gui.set_slice9(self.chat_panel, vmath.vector4(54, 54, 54, 54))
+  gui.set_pivot(self.chat_panel, gui.PIVOT_N)
+  gui.set_parent(self.chat_panel, self.panel)
+  gui.set_enabled(self.chat_panel, false)
+  text(self, "Mute someone", left + 23 * 3, top - 21.5 * 3, 18 * 3, gui.PIVOT_W, self.chat_panel)
+  self.chat_close = text(self, "×", (PANEL_W / 2 - 22) * 3, -18 * 3, 26 * 3, gui.PIVOT_CENTER, self.chat_panel)
+  self.chat_empty = text(self, "No one else here yet.", left + 23 * 3,
+    top - (Settings.SUB_TOP + Settings.SUB_ROW_H / 2) * 3, 13 * 3, gui.PIVOT_W, self.chat_panel)
+  gui.set_color(self.chat_empty, SOFT)
+  self.people_nodes, self.people_rects = {}, {}
+  self.chat_sub = false
+  place_chat(self)
 
   -- The room change's floor cover (room-passage.ts dip: #3a0707), above everything.
   self.passage = gui.new_box_node(vmath.vector3(), vmath.vector3())
@@ -419,9 +611,12 @@ end
 
 function update(self, dt)
   if Here.alone ~= nil and Here.alone ~= self.walk_alone then self.walk_alone = Here.alone; draw_walk(self) end
+  local muted = Chat.chat_muted(Here.strip_chat)
+  if muted ~= self.chat_muted then self.chat_muted = muted; draw_mute(self) end
   -- The viewer sits above the HUD on the input stack: while the settings menu is open it hands its input
   -- down so the menu's rows work over a painting, as the web's menu does over its walkthrough.
   local menu = gui.is_enabled(self.panel)
+  if not menu and self.chat_sub then close_chat_people(self, true); self.people_sig = nil end
   if menu ~= self.menu_posted then self.menu_posted = menu; msg.post("bootstrap:/viewer#viewer", "menu", { open = menu }) end
   -- The sideways phone's joystick hides under the settings panel (lua/joystick.lua). Read the panel's
   -- own state every frame: it also closes when a sheet opens or the chat is shown, not only on a gear tap.
@@ -493,6 +688,7 @@ function update(self, dt)
     msg.post(AUDIO, "acquire_input_focus")
   end
   layout(self)
+  if self.chat_sub then draw_people(self) end
   focus_stops(self)
   draw_ring(self)
   local entered, dropped = Cursor.poll("hud")
@@ -629,27 +825,41 @@ function focus_stops(self)
     local f = self.panel_fit or 1
     local landing = Session.landing == true
     local shift = landing and ROW_H or 0
-    if self.close_shown then
-      list[#list + 1] = { id = "close", kind = "button", action = "close",
-        x = self.close_rect.x, y = self.close_rect.y, w = self.close_rect.w, h = self.close_rect.h, ring = RING }
-    end
-    -- Rows keep a 44 px touch target even when the whole panel had to shrink.
-    local function row(offset, h, id, action, kind)
-      list[#list + 1] = { id = id, kind = kind or "button", action = action, x = pl + 13 * f, y = pt + offset * f,
-        w = (PANEL_W - 26) * f, h = math.max(44, h * f), ring = RING }
-    end
-    row(Settings.ROW.account, ROW_H, "account", "account")
-    row(Settings.ROW.bug, ROW_H, "bug", "bug")
-    if not landing then row(Settings.ROW.entrance, ROW_H, "entrance", "entrance") end
-    row(Settings.ROW.walk - shift, ROW_H, "walk", "walk")
-    row(Settings.ROW.audio - shift, ROW_H, "audio", "audio")
-    row(Settings.ROW.volume - shift, Settings.VOLUME_H, "volume", "volume", "range")
-    if ADMIN then
-      for _, r in ipairs(self.admin_rects or {}) do
-        if not r.disabled then
-          local ax = (self.admin_side and self.admin_left_css or pl) + r.x * f
-          list[#list + 1] = { id = "admin-" .. r.id, kind = "button", action = "admin:" .. r.id, x = ax,
-            y = pt + (r.y - shift) * f, w = r.w * f, h = math.max(44, r.h * f), ring = RING }
+    if self.chat_sub then
+      -- The Mute someone page owns the focus while it is up: its close, then one stop per visitor.
+      local sl = self.sub_left_css or pl
+      list[#list + 1] = { id = "chat-close", kind = "button", action = "chat:close",
+        x = self.sub_close_rect.x, y = self.sub_close_rect.y, w = self.sub_close_rect.w, h = self.sub_close_rect.h, ring = RING }
+      for i, r in ipairs(self.people_rects or {}) do
+        list[#list + 1] = { id = "chat-person-" .. i, kind = "button", action = "chat:person:" .. tostring(r.pid),
+          x = sl + r.x * f, y = pt + r.y * f, w = r.w * f, h = r.h * f, ring = RING }
+      end
+    else
+      if self.close_shown then
+        list[#list + 1] = { id = "close", kind = "button", action = "close",
+          x = self.close_rect.x, y = self.close_rect.y, w = self.close_rect.w, h = self.close_rect.h, ring = RING }
+      end
+      -- Rows are hit at their drawn height: on a shrunk panel they shrink with it, so adjacent rows
+      -- (the Chat block makes the stack longer) cannot steal each other's taps.
+      local function row(offset, h, id, action, kind)
+        list[#list + 1] = { id = id, kind = kind or "button", action = action, x = pl + 13 * f, y = pt + offset * f,
+          w = (PANEL_W - 26) * f, h = h * f, ring = RING }
+      end
+      row(Settings.ROW.account, ROW_H, "account", "account")
+      row(Settings.ROW.bug, ROW_H, "bug", "bug")
+      if not landing then row(Settings.ROW.entrance, ROW_H, "entrance", "entrance") end
+      row(Settings.ROW.walk - shift, ROW_H, "walk", "walk")
+      row(Settings.ROW.mute - shift, ROW_H, "mute", "mute")
+      row(Settings.ROW.people - shift, ROW_H, "people", "people")
+      row(Settings.ROW.audio - shift, ROW_H, "audio", "audio")
+      row(Settings.ROW.volume - shift, Settings.VOLUME_H, "volume", "volume", "range")
+      if ADMIN then
+        for _, r in ipairs(self.admin_rects or {}) do
+          if not r.disabled then
+            local ax = (self.admin_side and self.admin_left_css or pl) + r.x * f
+            list[#list + 1] = { id = "admin-" .. r.id, kind = "button", action = "admin:" .. r.id, x = ax,
+              y = pt + (r.y - shift) * f, w = r.w * f, h = r.h * f, ring = RING }
+          end
         end
       end
     end
@@ -663,6 +873,8 @@ function activate_stop(self, f)
   local action = f and f.action
   if not action then return end
   if action == "gear" or action == "close" then return toggle_panel(self)
+  elseif action == "chat:close" then return close_chat_people(self)
+  elseif action:sub(1, 12) == "chat:person:" then return toggle_person(self, action:sub(13))
   elseif action == "volume" then return
   elseif action:sub(1, 6) == "admin:" then return act_admin(self, action:sub(7)) end
   return act_row(self, action)
@@ -687,6 +899,10 @@ local function hover(self, action)
   self.hover_gear = gear and not self.hidden and not self.covered and not self.under
   local f = self.panel_fit or 1
   local inside = gui.is_enabled(self.panel) and in_css({ x = self.panel_left_css, y = self.panel_top_css, w = PANEL_W * f, h = panel_h(self) * f }, x, y)
+  if self.chat_sub then
+    local sl = self.sub_left_css or self.panel_left_css
+    inside = inside or in_css({ x = sl, y = self.panel_top_css, w = PANEL_W * f, h = panel_h(self) * f }, x, y)
+  end
   local kind = over and "pointer" or inside and "default" or nil
   if kind then Cursor.set("hud", kind, Cursor.P.hud) else Cursor.release("hud") end
 end
@@ -906,12 +1122,16 @@ function toggle_panel(self)
   local open = gui.is_enabled(self.panel)
   play("click")
   gui.set_enabled(self.panel, not open)
-  if open then Cursor.release("hud") end
+  if open then
+    Cursor.release("hud")
+    close_chat_people(self, true)
+    self.people_sig = nil
+  end
   -- ScreenChrome.tsx: no Entrance row on the landing page itself.
   local landing = Session.landing == true
   gui.set_enabled(self.entrance_row, not landing)
   gui.set_position(self.audio_block, vmath.vector3(0, landing and ROW_H * 3 or 0, 0))
-  place_walk(self)
+  place_chat(self)
   if not open and ADMIN then
     -- AdminTools unmounts when the panel closes on the web, so a confirmation or a "done"/error note
     -- must not carry over into the next opening.
@@ -925,12 +1145,18 @@ end
 
 function act_row(self, id)
   if id == "close" then return toggle_panel(self) end
+  if id == "chat-close" then return close_chat_people(self) end
+  if id:sub(1, 12) == "chat:person:" then return toggle_person(self, id:sub(13)) end
   play("click")
   probe("TM_HUD row " .. id)
   if id == "audio" then
     msg.post(AUDIO, "toggle")
   elseif id == "walk" then
     set_walk(self, not (self.walk_alone == true))
+  elseif id == "mute" then
+    set_mute(self, not Chat.chat_muted(Here.strip_chat))
+  elseif id == "people" then
+    open_chat_people(self)
   elseif id == "account" then
     msg.post(SHEETS, "open", { sheet = "account" }) -- main/sheets/sheets.gui_script
     gui.set_enabled(self.panel, false)
@@ -977,9 +1203,11 @@ function on_input(self, action_id, action)
   -- The Escape that closed the menu ends here: its release must not also close a viewer under it.
   if action_id == HASH.BACK and action.released and self.back_down then self.back_down = nil; return true end
   if not press and action_id == HASH.BACK and action.pressed and gui.is_enabled(self.panel) then
-    gui.set_enabled(self.panel, false)
+    if self.chat_sub then close_chat_people(self) else
+      gui.set_enabled(self.panel, false)
+      probe("TM_HUD panel closed")
+    end
     self.back_down = true
-    probe("TM_HUD panel closed")
     return true
   end
   if self.dragging_volume then
@@ -1036,9 +1264,35 @@ function on_input(self, action_id, action)
     local f = self.panel_fit or 1
     local landing = Session.landing == true
     local shift = landing and ROW_H or 0
-    local function row(offset) return { x = pl + 13 * f, y = pt + offset * f, w = (PANEL_W - 26) * f, h = math.max(44, ROW_H * f) } end
-    local volume = { x = pl + 13 * f, y = pt + (Settings.ROW.volume - shift) * f, w = (PANEL_W - 26) * f, h = math.max(44, Settings.VOLUME_H * f) }
+    local function row(offset) return { x = pl + 13 * f, y = pt + offset * f, w = (PANEL_W - 26) * f, h = ROW_H * f } end
+    local volume = { x = pl + 13 * f, y = pt + (Settings.ROW.volume - shift) * f, w = (PANEL_W - 26) * f, h = Settings.VOLUME_H * f }
     local track_left = self.panel_left_css + TRACK_X * f
+    if self.chat_sub then
+      local sl = self.sub_left_css or pl
+      if in_css(self.sub_close_rect, css_x, css_y) then
+        self.press = { kind = "row", id = "chat-close", x = gx, y = gy }
+        return true
+      end
+      for _, r in ipairs(self.people_rects or {}) do
+        local hit = { x = sl + r.x * f, y = pt + r.y * f, w = r.w * f, h = r.h * f }
+        if in_css(hit, css_x, css_y) then
+          self.press = { kind = "row", id = "chat:person:" .. tostring(r.pid), x = gx, y = gy }
+          return true
+        end
+      end
+      -- The sub-panel, and the settings panel it hangs from, hold the press; anything else closes.
+      if in_css({ x = sl, y = pt, w = PANEL_W * f, h = panel_h(self) * f }, css_x, css_y) then
+        self.press = { kind = "panel", x = gx, y = gy }
+        return true
+      end
+      if in_css({ x = pl, y = pt, w = PANEL_W * f, h = panel_h(self) * f }, css_x, css_y) then
+        self.press = { kind = "panel", x = gx, y = gy }
+        return true
+      end
+      gui.set_enabled(self.panel, false)
+      probe("TM_HUD panel closed")
+      return false
+    end
     if self.close_shown and in_css(self.close_rect, css_x, css_y) then
       self.press = { kind = "row", id = "close", x = gx, y = gy }
       return true
@@ -1053,6 +1307,12 @@ function on_input(self, action_id, action)
       return true
     elseif in_css(row(Settings.ROW.walk - shift), css_x, css_y) then
       self.press = { kind = "row", id = "walk", node = self.walk_row, x = gx, y = gy }
+      return true
+    elseif in_css(row(Settings.ROW.mute - shift), css_x, css_y) then
+      self.press = { kind = "row", id = "mute", node = self.mute_row, x = gx, y = gy }
+      return true
+    elseif in_css(row(Settings.ROW.people - shift), css_x, css_y) then
+      self.press = { kind = "row", id = "people", node = self.people_row, x = gx, y = gy }
       return true
     elseif in_css(row(Settings.ROW.account), css_x, css_y) then
       self.press = { kind = "row", id = "account", node = self.account_row, x = gx, y = gy }

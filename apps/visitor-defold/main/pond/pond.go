@@ -27,6 +27,12 @@ embedded_components {
   ""
 }
 embedded_components {
+  id: "fish"
+  type: "factory"
+  data: "prototype: \"/main/pond/fish.go\"\n"
+  ""
+}
+embedded_components {
   id: "bunny_rig"
   type: "collectionfactory"
   data: "prototype: \"/main/characters/bunny_rig.collection\"\n"

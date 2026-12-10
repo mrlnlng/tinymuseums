@@ -11,6 +11,7 @@ local Session = require "main.session"
 local PondNet = require "main.pond.pondnet"
 local fixture = require "main.fixture"
 local Panels = require "lua.pondpanels"
+local PondArt = require "lua.pondart"
 local Figure = require "main.figure"
 local Wardrobe = require "lua.wardrobe"
 local Traversal = require "lua.traversal"
@@ -910,7 +911,29 @@ function update(self, dt)
   end
 end
 
+-- The noticeboard's painted face leaves a gap for today's catch (assets/pond/notice-sign-catch.png,
+-- 900x874: a 340x265 box centred at 450,452). The art keeps its own shape inside that box.
+local function show_special(self, art)
+  local size = PondArt.SIZES[art]
+  if not size then return end
+  for _, lm in ipairs(W.LANDMARKS) do
+    if lm.kind == "bounties" then
+      local p = W.placement(lm)
+      local max_w, max_h = p.width * 340 / 900, p.height * 265 / 874
+      local k = math.min(max_w / size[1], max_h / size[2])
+      if not self.special_art then
+        self.special_art = factory.create("#fish", vmath.vector3(lm.x, p.bottom + p.height * (1 - 452 / 874), -0.19))
+      end
+      local url = msg.url(nil, self.special_art, "sprite")
+      sprite.play_flipbook(url, art)
+      go.set(url, "size", vmath.vector3(size[1] * k, size[2] * k, 0))
+      probe("TM_POND special " .. art)
+    end
+  end
+end
+
 function on_message(self, message_id, message)
+  if message_id == hash("special") then return show_special(self, message.art) end
   if message_id == hash("fishing_closed") then
     release_spot(self)
     msg.post(HUD, "covered", { on = false })

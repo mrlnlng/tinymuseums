@@ -82,6 +82,7 @@ local function load_special(self)
     if r.outcome == "ok" and type(body) == "table" and type(body.species) == "string" then
       self.special_cache, self.special_at = body, now()
       probe(("TM_PANEL special ready %s %s %s"):format(tostring(body.day or "-"), body.species, body.variant))
+      msg.post("pond#pond", "special", { art = P.catch_art(body.species, body.variant) }) -- onto the board
       if self.open and self.m then self.m.special = body; dirty(self) end
     else
       probe("TM_PANEL special failed " .. tostring(r.status or 0))

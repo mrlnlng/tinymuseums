@@ -157,7 +157,7 @@ function M:tick()
     end
     return
   end
-  if self.status == "idle" then self.attempts = 0; return self:start() end
+  if self.status == "idle" then self.attempts, self.denials = 0, 0; return self:start() end
   if self.status == "waiting" and self.retry_at and at >= self.retry_at then self.retry_at = nil; return self:start() end
   if self.status ~= "open" then return end
   self.peers:expire(at)

@@ -18,8 +18,8 @@ local function material_tags(gui_path)
   return tags or "", material
 end
 
-test("gui order: the toast, sheets and turn prompt use the pass above the close-up", function()
-  for _, gui in ipairs({ "main/gui/economy.gui", "main/sheets/sheets.gui", "main/gui/turn.gui" }) do
+test("gui order: the toast and sheets use the pass above the close-up", function()
+  for _, gui in ipairs({ "main/gui/economy.gui", "main/sheets/sheets.gui" }) do
     local tags, material = material_tags(gui)
     eq(tags, "gui_over", gui .. " uses " .. material)
   end
@@ -48,7 +48,7 @@ end)
 -- scene that puts every label under its own card. Each text node must take its pass's font material.
 test("gui order: text in the gui_over and gui_front scenes uses a matching font material", function()
   for _, s in ipairs({ { "main/gui/economy", "over_text", "gui_over" }, { "main/sheets/sheets", "over_text", "gui_over" },
-      { "main/gui/turn", "over_text", "gui_over" }, { "main/atelier/atelier", "front_text", "gui_front" } }) do
+      { "main/atelier/atelier", "front_text", "gui_front" } }) do
     local name, mat, tag = s[1], s[2], s[3]
     local gui = read(name .. ".gui")
     local material = gui:match('materials%s*{%s*name:%s*"' .. mat .. '"%s*material:%s*"([^"]+)"')

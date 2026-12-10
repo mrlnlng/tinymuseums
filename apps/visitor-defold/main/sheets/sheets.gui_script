@@ -1206,18 +1206,16 @@ local function shift_body_account(items, dy)
   end
 end
 
--- How much of the stage is really on screen, in stage px: the tray's top edge while the tray is up,
--- else the page contract's visible rectangle (window.__tmView.visBottom), measured through the canvas.
+-- How much of the stage is really on screen, in stage px: the page contract's visible rectangle
+-- (window.__tmView.visBottom, above the phone's keyboard), measured through the canvas.
 -- The old code compared stage px with the page's CSS height, so a sideways phone always looked
 -- "covered" and the whole card was lifted off screen.
 local function stage_visible_bottom(self)
   if not html5 then return self.H end
   local ok, v = pcall(html5.run, "(function(){var c=document.getElementById('canvas');if(!c)return '';"
-    .. "var r=c.getBoundingClientRect();if(!r.height)return '';var t=document.getElementById('tm-kb');"
-    .. "var kb=t&&t.classList.contains('tm-on');var b;"
-    .. "if(kb){b=t.getBoundingClientRect().top}"
-    .. "else{var view=window.__tmView;if(view&&typeof view.visBottom==='number')b=view.visBottom;else return '';}"
-    .. "return r.top+' '+r.height+' '+b})()")
+    .. "var r=c.getBoundingClientRect();if(!r.height)return '';"
+    .. "var view=window.__tmView;if(!view||typeof view.visBottom!=='number')return '';"
+    .. "return r.top+' '+r.height+' '+view.visBottom})()")
   if not ok or type(v) ~= "string" then return self.H end
   local top, h, bottom = v:match("^(%-?[%d.]+) ([%d.]+) (%-?[%d.]+)$")
   top, h, bottom = tonumber(top), tonumber(h), tonumber(bottom)
@@ -1225,8 +1223,8 @@ local function stage_visible_bottom(self)
   return math.max(0, math.min(self.H, (bottom - top) / h * self.H))
 end
 
--- The first field with an error, so its (inline) message can be scrolled above the tray even when the
--- player is not focused in it (UX: errors are never hidden behind the tray).
+-- The first field with an error, so its (inline) message can be scrolled above the keyboard even when the
+-- player is not focused in it (UX: errors are never hidden behind the keyboard).
 local function error_box(items)
   for _, it in ipairs(items) do
     if it.kind == "field" and it.error and it.box then return it.box end
@@ -1235,9 +1233,8 @@ local function error_box(items)
   return nil
 end
 
--- On a sideways phone the tray card keeps the field being typed in; after a rejection the field with
--- the error has to be that one, or its line would be the field dropped to make the card fit. Focus the
--- first field error so the player is looking at the thing that needs fixing.
+-- After a rejection, focus the first field with an error so the card scrolls to it and the player is
+-- looking at the thing that needs fixing.
 local function focus_error_field(self)
   local s = self.account
   if not s then return false end
@@ -1268,8 +1265,8 @@ local function render_account_card(self)
   measure_account(self, items, Sheet.account_inner(W))
   local chrome = Flow.chrome(self.account)
   if self.short then chrome.peek = nil end
-  -- The visible stage bottom: the tray's top edge while it is up, else the page contract's visible
-  -- rectangle. A sideways phone's stage is taller than the page, so this must be measured through the
+  -- The visible stage bottom: the page contract's visible rectangle, above the phone's keyboard.
+  -- A sideways phone's stage is taller than the page, so this must be measured through the
   -- canvas, not compared with the page height (bug 3). Laying the card out against it caps the card
   -- above the keyboard and makes its body scroll, instead of lifting the fixed header off screen.
   local visible = stage_visible_bottom(self)
@@ -1837,7 +1834,7 @@ local function load_member(self)
       return close(self, true)
     end
     if s.member then read_name(self) else s.name_loading = false end
-    -- Touch opens the tray only from a field tap, never on entering a view with fields.
+    -- Touch opens the keyboard only from a field tap, never on entering a view with fields.
     self.focus = (not self.touch) and Flow.fields(s)[1] or nil
     render(self)
   end })
@@ -1886,7 +1883,7 @@ local function export_save(body)
 end
 
 -- A card that changed view (details -> code, code -> menu) must not keep the old field's focus:
--- touch then drops the tray, and a computer focuses the new view's first field.
+-- touch then drops the keyboard, and a computer focuses the new view's first field.
 local function sync_focus(self)
   if self.sheet ~= "account" then return end
   local list = card_fields(self)
@@ -2077,6 +2074,11 @@ function init(self)
 end
 
 local read_page_fields
+-- Deleting an account is never sent by Enter: only the Delete button sends the code.
+local function delete_step(self)
+  return self.sheet == "account" and self.account ~= nil and self.account.view == "delete"
+end
+
 local copy_page_fields
 
 -- The nudge (screen 1 with its first sentence) shows once per device, after the stamp toast has had its
@@ -2207,12 +2209,9 @@ end
 
 function act(self, action)
   if action == "close" then return close(self) end
-  -- On touch the pointerdown that reaches this control also dismissed the tray; do not let the
-  -- redraw re-focus the old page input and pop the keyboard straight back up.
-  if html5 and self.touch and self.focus and self.sheet == "account" then
-    local ok, v = pcall(html5.run, "window.__tmKbOpen?'1':''")
-    if ok and v ~= "1" then self.skip_focus = true end
-  end
+  -- On touch a tap on a control has already blurred the page input; the redraw must not re-focus it
+  -- and pop the phone's keyboard straight back up.
+  if html5 and self.touch and self.focus and self.sheet == "account" then self.skip_focus = true end
   if action == "help_next" then return help_next(self) end
   if action == "help_tap" then
     if self.help_streaming then help_complete(self) end
@@ -2225,7 +2224,7 @@ function act(self, action)
   if action == "open_account" then return open(self, { sheet = "account", from_home = true }) end
   if self.sheet == "account" then account_act(self, action) else bug_act(self, action) end
   -- A field that went away (another card) loses the focus. On touch the next view does not focus its
-  -- first field by itself: the tray opens only when the player taps a field.
+  -- first field by itself: the keyboard opens only when the player taps a field.
   sync_focus(self)
   render(self)
 end
@@ -2246,7 +2245,7 @@ copy_page_fields = function(self)
     end
   end
   -- A tap on the page's own <input> (it sits over the canvas) focuses it without a canvas press:
-  -- the caller redraws once so the card lifts the field clear of the tray it just opened.
+  -- the caller redraws once so the card scrolls the field clear of the keyboard it just opened.
   if focus_changed then return nil, true end
   -- The press that changed the card hands focus back to the canvas when it ends: refocus until that is over.
   if self.refocus_n and self.refocus_n > 0 then
@@ -2283,7 +2282,7 @@ copy_page_fields = function(self)
         GROUP .. "-" .. fd.id, Flow.json_string(value)))
     end
   end
-  -- The sixth digit is the submit event: typed, tapped on the tray or pasted, the card checks the code
+  -- The sixth digit is the submit event: typed, autofilled or pasted, the card checks the code
   -- without asking for another tap (the code view's auto-submit).
   local s = self.account
   local code_ready = self.sheet == "account" and s and not s.busy and s.view == "code"
@@ -2295,7 +2294,7 @@ end
 read_page_fields = function(self)
   local key, focus_changed, cleared = copy_page_fields(self)
   -- A tap on the page's own <input> (it sits over the canvas) focuses it without a canvas press:
-  -- redraw once so the card lifts the field clear of the tray it just opened.
+  -- redraw once so the card scrolls the field clear of the keyboard it just opened.
   if focus_changed then
     render(self)
     return
@@ -2313,7 +2312,7 @@ read_page_fields = function(self)
     end
   end
   if key == "escape" then close(self)
-  elseif key == "submit" then act(self, "submit")
+  elseif key == "submit" and not delete_step(self) then act(self, "submit")
   elseif key == "code-complete" then act(self, "submit") end
 end
 
@@ -2436,7 +2435,7 @@ function on_input(self, action_id, action)
     if f and f.multiline then
       f.text, f.cursor = TextInput.insert(f.text, f.cursor, "\n", f.max)
       render(self)
-    else act(self, "submit") end
+    elseif not delete_step(self) then act(self, "submit") end
   elseif action_id == H.PRESS and action.pressed then
     local x, y = sheet_point(self, action)
     local c = self.card_rect

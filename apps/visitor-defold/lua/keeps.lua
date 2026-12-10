@@ -10,7 +10,9 @@ M.FACE = 52           -- .keep-stamp-face
 M.PRICE_H = 20        -- .keep-stamp-price: 14 px stamp, 2 px padding, 1 px border
 M.GAP, M.STEP = 3, 10 -- face to price; one stamp to the next
 
--- keepStamps: { item_id, part, id, price, state ("locked" | "ready" | "short"), progress }.
+-- keepStamps: { item_id, part, id, price, state ("locked" | "ready" | "short"), signin, progress }.
+-- signin is false while the visitor is still in the demo before letter 4: the stamp stays locked, but
+-- the UI does not offer a sign-up yet.
 function M.stamps(look, s)
   if not Owned.ready(s) then return {} end
   local balance = s.balance or 0
@@ -21,7 +23,7 @@ function M.stamps(look, s)
     if not price then return end
     local state = not s.is_member and "locked" or (balance >= price and "ready" or "short")
     out[#out + 1] = { item_id = item, part = part, id = id, price = price, state = state,
-      progress = price == 0 and 1 or math.min(1, balance / price) }
+      signin = s.account_ask ~= false, progress = price == 0 and 1 or math.min(1, balance / price) }
   end
   if not Owned.allowed_character(s, look.kind) then add("character", look.kind) end
   if look.costume and not Owned.owns(s, Owned.item_id("costume", look.costume)) then add("costume", look.costume) end

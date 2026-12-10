@@ -60,6 +60,14 @@ instances {
   prototype: "/main/quests/quests.go"
 }
 instances {
+  id: "letters"
+  prototype: "/main/gui/letter.go"
+}
+instances {
+  id: "seasonal"
+  prototype: "/main/gui/seasonal.go"
+}
+instances {
   id: "blur_quad"
   prototype: "/main/materials/blur/quad.go"
 }

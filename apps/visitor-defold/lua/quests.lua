@@ -1,15 +1,23 @@
 -- The one quest recorder (features/letters events.ts + progress.ts over the member's `letters` slot):
 -- every feature reports `quest {kind, detail}` here, anywhere in the museum. A member's progress is
 -- read from GET /api/me/slots, changed by lua/letters.lua and written back merged (PUT
--- /api/me/slots/letters); the server's merge is adopted. Reports made before the slot arrives wait and
--- are recorded then. A guest's progress is not kept (n/a-native: only owners ever see the mailbox).
+-- /api/me/slots/letters); the server's merge is adopted. A guest's demo progress (letters 0-4) stays in
+-- memory, is merged into the account slot on sign-in/sign-up, and is never saved on its own.
 -- deps: request(method, path, body_string, done(status, decoded)), on_change(progress), probe(line).
 local Letters = require "lua.letters"
 
 local M = {}
 
 function M.new(deps)
-  return setmetatable({ deps = deps, member = nil, doc = nil, progress = nil, pending = {} }, { __index = M })
+  return setmetatable({
+    deps = deps,
+    known = false,
+    member = nil,
+    doc = nil,
+    progress = nil,
+    guest = Letters.empty_progress(),
+    pending = {},
+  }, { __index = M })
 end
 
 local function probe(self, line) if self.deps.probe then self.deps.probe(line) end end
@@ -33,31 +41,54 @@ function M:save()
   end)
 end
 
--- Applies fn to the progress, saving and announcing it when it changed; queued until the member and
--- their slot are known.
+-- Applies fn to the progress, saving and announcing it when it changed; queued until the account
+-- state (and, for a member, their slot) is known.
 local function apply(self, fn)
-  if self.known and not self.member then return end
+  if self.known and not self.member then
+    -- A guest: letters 0-4 live only in this recorder for this visit.
+    local before = Letters.encode_slot(Letters.to_slot(self.progress or self.guest))
+    self.progress = fn(self.progress or self.guest)
+    self.guest = self.progress
+    if Letters.encode_slot(Letters.to_slot(self.progress)) ~= before then changed(self) end
+    return
+  end
   if not self.progress then self.pending[#self.pending + 1] = fn; return end
   local before = Letters.encode_slot(Letters.to_slot(self.progress))
   self.progress = fn(self.progress)
   if Letters.encode_slot(Letters.to_slot(self.progress)) ~= before then changed(self); self:save() end
 end
 
--- Who is signed in (nil for no one): a change drops the old progress and reads the new member's slot.
+-- Who is signed in (nil for no one): a change drops the old member progress, reads the new member's
+-- slot and merges the guest's demo progress into it.
 function M:set_member(id)
   if self.known and id == self.member then return end
   local waiting = self.known and {} or self.pending -- reports made before anyone was known wait for them
-  self.known, self.member, self.doc, self.progress, self.pending = true, id, nil, nil, id and waiting or {}
+  self.known, self.member, self.doc, self.progress = true, id, nil, nil
+  self.pending = id and waiting or {}
+  if not id then
+    local guest = self.guest or Letters.empty_progress()
+    for _, fn in ipairs(waiting) do guest = fn(guest) end
+    self.guest, self.progress = guest, guest
+    changed(self)
+    return
+  end
   changed(self)
-  if not id then return end
   self.deps.request("GET", "api/me/slots", nil, function(status, body)
     if id ~= self.member then return end
     local stored = status == 200 and type(body) == "table" and type(body.slots) == "table" and body.slots.letters or nil
     self.doc = type(stored) == "table" and Letters.parse_slot(stored.doc) or Letters.empty_slot()
-    self.progress = Letters.settle(Letters.from_slot(self.doc))
-    local waiting = self.pending
+    local progress = Letters.from_slot(self.doc) -- account letters may follow
+    if self.guest then
+      -- What the guest did in the demo joins the account, so nothing they finished is lost.
+      progress = Letters.from_slot(Letters.merge_slot(Letters.to_slot(progress), Letters.to_slot(self.guest)))
+      self.guest = Letters.empty_progress()
+    end
+    local waiting_fns = self.pending
     self.pending = {}
-    for _, fn in ipairs(waiting) do self.progress = fn(self.progress) end
+    for _, fn in ipairs(waiting_fns) do progress = fn(progress) end
+    -- Being signed in is the account: letter 4 completes here, whichever screen made it (recorded once).
+    progress = Letters.record_event(progress, "account-created")
+    self.progress = Letters.settle(progress)
     changed(self)
     local merged = Letters.merge_slot(self.doc, Letters.to_slot(self.progress))
     if Letters.encode_slot(merged) ~= Letters.encode_slot(self.doc) then self:save() end
@@ -66,19 +97,22 @@ end
 
 -- progress.ts recordQuestEvent.
 function M:report(kind, detail)
-  if not Letters.QUEST_LABEL[kind] then return end
+  if not Letters.EVENTS[kind] then return end
   probe(self, "TM_QUEST " .. kind .. (detail and " " .. tostring(detail) or ""))
   apply(self, function(p) return Letters.record_event(p, kind, detail) end)
 end
 
--- ensureLettersStarted: the owner's first visit to their room delivers letter 0.
+-- The old room-visit `start` message: letter 0 now waits for the welcome event, so this only settles.
 function M:start()
-  apply(self, function(p) -- merged, so what was recorded before the start survives it
-    return Letters.settle(Letters.from_slot(Letters.merge_slot(Letters.to_slot(p), Letters.to_slot(Letters.ensure_started(p)))))
-  end)
+  apply(self, function(p) return Letters.settle(p) end)
 end
 
 -- markLetterOpened.
 function M:open(id) apply(self, function(p) return Letters.open_letter_progress(p, id) end) end
+
+-- Is room cleaning free right now (true while letter 5 is the active quest)?
+function M:room_cleaning_free()
+  return self.progress ~= nil and Letters.room_cleaning_free(self.progress)
+end
 
 return M

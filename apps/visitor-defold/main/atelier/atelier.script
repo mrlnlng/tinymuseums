@@ -13,6 +13,7 @@ local Wardrobe = require "lua.wardrobe"
 local Outfit = require "lua.outfit"
 local Owned = require "lua.owned"
 local Keeps = require "lua.keeps"
+local Seasonal = require "lua.seasonal"
 local Net = require "lua.net"
 local C = require "lua.config"
 local Session = require "main.session"
@@ -423,6 +424,9 @@ function init(self)
   local ww, wh = window.get_size()
   local half = Camera.view_width(ww, wh) / 2
   self.items = Atelier.entrance(half)
+  -- Wally's hidden little tree in the Costume Gallery (lua/seasonal.lua).
+  self.seasonal_items = Seasonal.ATELIER
+  msg.post("bootstrap:/seasonal#seasonal", "items", { room = "atelier", items = self.seasonal_items })
   self.sprites = {}
   for _, it in ipairs(Atelier.backdrop(self.lo - 1, self.hi + half + 1, 8)) do spawn(it) end
   self.pieces = {}
@@ -554,6 +558,14 @@ function update(self, dt)
   local cx = Camera.bounded_x(t.camera_x, vw, self.lo, self.hi)
   local cy = Camera.center_y(fh)
   go.set_position(vmath.vector3(cx, cy, fixture.world.camera_z), "camera")
+  self.seasonal_rects = Seasonal.rects(self.seasonal_items or {}, Screen.live(), { x = cx, y = cy }, fh)
+  msg.post("bootstrap:/seasonal#seasonal", "frame", { items = self.seasonal_rects })
+  if Session.hooks and socket.gettime() - (self.seasonal_probe or 0) >= 0.5 then
+    self.seasonal_probe = socket.gettime()
+    for _, r in ipairs(self.seasonal_rects) do
+      probe(("TM_SEASONAL box %s %.1f %.1f %.1f %.1f world %.2f %.2f"):format(r.id, r.x, r.y, r.w, r.h, r.world.x, r.world.y))
+    end
+  end
   local scale = Screen.display_scale()
   local css_w, css_h = ww / scale, wh / scale
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
@@ -568,7 +580,10 @@ function update(self, dt)
   -- Test builds (scripts/lab-cursor-world.mjs): open a close-up directly.
   if Session.hooks and html5 then
     local cmd = html5.run("var r=window.__tmAtelier||'';window.__tmAtelier='';r")
-    if cmd == "closet" or cmd == "mirror" then
+    if cmd:match("^warp ") then
+      t:reset(tonumber(cmd:match("^warp%s+([%d%.%-]+)")) or t.x)
+      probe(("TM_ATELIER warp %.2f"):format(t.x))
+    elseif cmd == "closet" or cmd == "mirror" then
       if cmd == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
       else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end
       local l = self.look
@@ -822,6 +837,18 @@ function on_input(self, action_id, action)
       if what then t:release() end
       if what == "tap" and self.view then
         local ww, wh = window.get_size()
+        local S = Screen.live()
+        local css_w, css_h = S.visible_w or S.css_w, S.visible_h or S.css_h
+        local css_x = action.screen_x * css_w / ww
+        local css_y = css_h - action.screen_y * css_h / wh
+        local found = Seasonal.pick(self.seasonal_rects or {}, css_x, css_y)
+        if found and Seasonal.take(found.id) then
+          msg.post("bootstrap:/seasonal#seasonal", "found", { id = found.id })
+          msg.post("bootstrap:/quests#quests", "quest", { kind = "seasonal-item", detail = found.id })
+          play("harp")
+          probe("TM_SEASONAL found " .. found.id)
+          return true
+        end
         local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())
         if npc then
           play("chat")

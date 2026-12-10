@@ -1,5 +1,19 @@
--- The Curator Letters ported from apps/web/src/features/letters: data, pure progress rules,
--- slot conversion/merge and JSON encoding. No Defold calls.
+-- Wally's nine letters (docs/storyline/01 Quest Flow.md): data, pure progress rules, slot
+-- conversion/merge and JSON encoding. No Defold calls.
+--
+-- Event kinds a feature reports through lua/quests.lua. Counted kinds need a detail (a distinct
+-- artwork or seasonal-item id). `color-recall` carries the run's score and only counts once the
+-- configured {score} is reached; `fish-caught` carries the species and only counts the configured
+-- {fish of the day}. Emitted today:
+--   view-artwork      main/gui/viewer.gui_script:807
+--   change-outfit     main/atelier/atelier.script:684, :689
+--   room-clean        main/room/decor.lua:527, main/room/room.script:674
+--   place-decoration  main/room/decor.lua:199
+--   welcome           main/gui/guidetalk.gui_script, after Peanut's first-visit welcome
+--   color-recall      lua/colorgame.lua's run result, with the run's score
+--   seasonal-item     main/gui/seasonal.gui_script, with the item's id
+--   fish-caught       main/pond/fishing.gui_script, with the fish species
+--   account-created   lua/quests.lua, when a member's letters slot is read
 local M = {}
 
 M.VERSION = 1
@@ -9,148 +23,166 @@ M.MAX_KINDS = 16
 M.MAX_SEEN_KINDS = 4
 M.SEEN_CAP = 16
 
+-- Wally's numbers, kept here as named values so the letter text can stay final copy.
+M.VALUES = {
+  score = 5,
+  ["fish of the day"] = "crab",
+}
+M.VALUES.fish_of_the_day = M.VALUES["fish of the day"] -- the same value, easier to read in code
+
 M.QUEST_LABEL = {
   ["room-clean"] = "Clean up your room",
   ["place-decoration"] = "Put out a decoration",
   ["view-artwork"] = "Visit the paintings",
-  ["finish-minigame"] = "Play a mini-game",
+  ["color-recall"] = "Play a mini-game",
   ["change-outfit"] = "Try on an outfit",
-  ["seasonal-items"] = "Find the seasonal things",
-  ["calendar-claim"] = "Open the daily calendar",
-  ["email-signup"] = "Leave Wally somewhere to write",
+  ["seasonal-item"] = "Find the seasonal things",
+  ["account-created"] = "Make an account",
+  ["fish-caught"] = "Catch the fish of the day",
+}
+
+-- Every kind record_event accepts. `welcome` is a trigger, never a completion.
+M.EVENTS = {
+  ["welcome"] = {},
+  ["view-artwork"] = { counted = true },
+  ["color-recall"] = { scored = true },
+  ["change-outfit"] = {},
+  ["seasonal-item"] = { counted = true },
+  ["account-created"] = {},
+  ["room-clean"] = {},
+  ["place-decoration"] = {},
+  ["fish-caught"] = { fish = true },
 }
 
 M.LETTERS = {
   {
     id = 0,
-    title = "Clean up your room",
+    title = "Visit the Permanent Collection",
+    version = "demo",
     body = [[Dear [Name],
-I heard you bought my museum! I honestly didn't think anyone would, so you've made my whole week. The room upstairs is all yours now and I'm sorry it's such a mess, I kept meaning to clear out those boxes and just never got around to it. Give it a good clean and I promise it'll start feeling like home.
+I heard you bought my museum! I honestly didn't think anyone would, so you've made my whole week. Why don't you start by visiting the Permanent Collection in the main hall? I had to close it down a while back once the visitors stopped trickling in, but all the paintings are still in there and I think they'd love to have someone visit again.
 Wally]],
-    trigger = { kind = "game-start" },
-    condition = { kind = "room-clean" },
+    trigger = { kind = "welcome" },
+    condition = { kind = "view-artwork", count = 3 },
     reward = { kind = "none" },
     next = 1,
-    available = true,
   },
   {
     id = 1,
-    title = "Make it yours",
+    title = "Play a mini-game",
+    version = "demo",
     body = [[Dear [Name],
-Now that the room's cleaned up you should put a few of your own things out, because a room doesn't really feel like yours until you do. I lived with bare walls for three years when I first moved in and my sister still teases me about it! I left you a little something to get you started, so go have a look.
+Now that you've said hello to the paintings, it's time for something fun! Head over to the Fun Zone. Visitors used to love playing the games in there, and I think you will too. See if you can beat my best score of {score}!
 Wally]],
     trigger = { kind = "letter-complete", letter = 0 },
-    condition = { kind = "place-decoration" },
-    reward = { kind = "starter-decoration", itemId = "prop:plant", label = "a potted plant" },
+    condition = { kind = "color-recall", min_score = M.VALUES.score },
+    reward = { kind = "none" },
     next = 2,
-    available = true,
   },
   {
     id = 2,
-    title = "The east gallery",
+    title = "Try on an outfit or character",
+    version = "demo",
     body = [[Dear [Name],
-Okay, now for the fun part! Head downstairs and take a look at the east gallery. I had to close it a while back once my knees stopped putting up with the stairs, but all the paintings are still in there and I think they'd love to have someone visit again.
+I completely forgot to tell you about the Costume Gallery! Over the years, some very famous designers have shown their work in there, and you might even recognize a few gowns worn by celebrities. Go ahead and try something on. I won't tell!
 Wally]],
     trigger = { kind = "letter-complete", letter = 1 },
-    condition = { kind = "view-artwork", count = 3 },
+    condition = { kind = "change-outfit" },
     reward = { kind = "none" },
     next = 3,
-    available = true,
     unlocks = {
       {
-        area = "east-gallery",
+        area = "costume-gallery",
         enforced = false,
-        note = "v1 does not lock the east gallery; this records the intended unlock only.",
+        note = "v1 does not lock the Costume Gallery; this records the intended unlock only.",
       },
     },
   },
   {
     id = 3,
-    title = "The paintings like to play",
+    title = "Find the seasonal items",
+    version = "demo",
     body = [[Dear [Name],
-I'm going to tell you something I never told the tour groups, which is that the paintings like to play. I know that sounds a bit silly, but try standing in front of one for a while and see what happens, and if nothing does then we'll just pretend I never said anything.
+Winter was always my favourite time at the museum, and every year I'd hide little decorations around the galleries for the kids to find. I was never very good at remembering where I put them, so there are probably still a few lying around. See how many you can find!
 Wally]],
     trigger = { kind = "letter-complete", letter = 2 },
-    condition = { kind = "finish-minigame" },
+    condition = { kind = "seasonal-item", count = 3 },
     reward = { kind = "none" },
     next = 4,
-    available = true,
   },
   {
     id = 4,
-    title = "The wardrobe",
+    title = "Your room is waiting",
+    version = "demo",
     body = [[Dear [Name],
-I completely forgot to tell you about the wardrobe in the hallway! It's full of costumes from the dress-up nights we used to throw at the museum, so help yourself to anything you like. Fair warning though, the hat with the feather is a lot.
+You've been busy! The paintings already seem happier. I saved the best part for last: there's an empty gallery upstairs that's all yours now. It's a bit of a mess, I'm sorry to say. Make yourself an account so I know where to send the key, and it'll be waiting for you.
 Wally]],
     trigger = { kind = "letter-complete", letter = 3 },
-    condition = { kind = "change-outfit" },
+    condition = { kind = "account-created" },
     reward = { kind = "none" },
     next = 5,
-    available = true,
-    unlocks = {
-      {
-        area = "wardrobe",
-        enforced = false,
-        note = "v1 does not lock the hallway wardrobe; this records the intended unlock only.",
-      },
-    },
+    shows = "account-creation",
   },
   {
     id = 5,
-    title = "Winter decorations",
+    title = "Clean up your room",
+    version = "account",
     body = [[Dear [Name],
-Winter was always my favourite time at the museum, and every year I'd hide little decorations around the galleries for the kids to find. I was never very good at remembering where I put them, so there are probably still a few lying around. See how many you can find and keep any you like!
+You made it upstairs! I'm sorry the room is such a mess. I kept meaning to clear out those boxes and just never got around to it. Give it a good clean and I promise it'll start feeling like home.
 Wally]],
     trigger = { kind = "letter-complete", letter = 4 },
-    condition = { kind = "seasonal-items", count = 3 },
+    condition = { kind = "room-clean" },
     reward = { kind = "none" },
     next = 6,
-    available = false,
+    unlocks = {
+      {
+        area = "player-room",
+        enforced = false,
+        note = "The account owns the room and personal mailbox; this records the intended unlock only.",
+      },
+    },
   },
   {
     id = 6,
-    title = "A gift each day",
+    title = "Place your first decoration",
+    version = "account",
     body = [[Dear [Name],
-There's one more tradition I was hoping you'd keep going. Every December I'd leave out a small gift each day, so I put a calendar up on your wall for you. Check it whenever you're around, and don't worry if you miss a few days, I always did too.
+Now that the room's cleaned up you should put a few of your own things out, because a room doesn't really feel like yours until you do. I lived with bare walls for three years when I first moved in and my sister still teases me about it! I left you a little something to get you started, and Gus can build you anything else you need.
 Wally]],
     trigger = { kind = "letter-complete", letter = 5 },
-    condition = { kind = "calendar-claim" },
-    reward = { kind = "none" },
+    condition = { kind = "place-decoration" },
+    reward = { kind = "starter-decoration", itemId = "prop:plant", label = "a potted plant" },
     next = 7,
-    available = false,
-    unlocks = {
-      {
-        area = "calendar",
-        enforced = false,
-        note = "The calendar object does not exist yet; this records the intended unlock only.",
-      },
-    },
   },
   {
     id = 7,
-    title = "The door in the west hall",
+    title = "Catch the fish of the day",
+    version = "account",
     body = [[Dear [Name],
-You've done more with this place in a few weeks than I managed in ten years, and I'm honestly a little jealous! There's one thing I haven't told you about yet, which is the door at the very end of the west hall. I never opened it myself because I don't think I was ever brave enough. I'll write to you again once I've figured out how to explain it, so leave me somewhere to send the next letter?
+Have you met Wade down at Monet's Pond? He told me there's a {fish of the day} in there that nobody has caught in years. I'd love to know if it's still around. Grab a rod and see if you can find it, and while you're there, Wade will happily trade you stamps for anything else you catch.
 Wally]],
-    trigger = { kind = "letter-opened", letter = 6 },
-    condition = { kind = "email-signup" },
+    trigger = { kind = "letter-complete", letter = 6 },
+    condition = { kind = "fish-caught", fish = M.VALUES.fish_of_the_day },
+    reward = { kind = "none" },
+    next = 8,
+  },
+  {
+    id = 8,
+    title = "More doors",
+    version = "account",
+    body = [[Dear [Name],
+You've done more with this place in a few weeks than I managed in ten years, and I'm honestly a little jealous! I haven't told you everything yet, though. There are a few doors in this museum that even I haven't opened in a long time. Keep doing what you're doing, and I'll write to you about them soon.
+Wally]],
+    trigger = { kind = "letter-complete", letter = 7 },
+    condition = { kind = "none" },
     reward = { kind = "none" },
     next = nil,
-    available = false,
-    unlocks = {
-      {
-        area = "west-hall-door",
-        enforced = false,
-        note = "The west hall door stays locked in v1, as the hook for the next chapter.",
-      },
-    },
+    sets_up = "next-chapter",
   },
 }
 
 local BY_ID = {}
 for _, letter in ipairs(M.LETTERS) do BY_ID[letter.id] = letter end
-
-local COUNTED = { ["view-artwork"] = true, ["seasonal-items"] = true }
 
 function M.letter_by_id(id)
   if type(id) ~= "number" or id ~= id then return nil end
@@ -161,8 +193,19 @@ function M.is_letter_id(value)
   return type(value) == "number" and value == value and BY_ID[value] ~= nil
 end
 
+-- Fills {score}, {fish of the day} (or any named value) without touching the stored copy.
+function M.fill_values(text, values)
+  values = values or M.VALUES
+  return (text:gsub("{(%w[%w ]*)}", function(key)
+    local value = values[key]
+    if type(value) == "string" or type(value) == "number" then return tostring(value) end
+    return "{" .. key .. "}"
+  end))
+end
+
+-- [Name] is the player's name at runtime; Wally's numbers come from M.VALUES.
 function M.fill_name(body, name)
-  return (body:gsub("%[Name%]", function() return name end))
+  return M.fill_values((body:gsub("%[Name%]", function() return name end)))
 end
 
 local function contains(list, value)
@@ -196,50 +239,65 @@ local function unique_append(list, value)
   return out
 end
 
-local function is_complete(progress, id) return contains(progress.completed, id) end
-local function condition_count(letter) return letter.condition.count or 1 end
-
-local function condition_met(progress, letter)
-  return (progress.counters[letter.condition.kind] or 0) >= condition_count(letter)
-end
-
-local function trigger_met(progress, letter)
-  local trigger = letter.trigger
-  if trigger.kind == "game-start" then return true end
-  if trigger.kind == "letter-complete" then return is_complete(progress, trigger.letter) end
-  return contains(progress.opened, trigger.letter)
-end
-
-local function try_deliver(progress, letter)
-  if not letter.available or contains(progress.delivered, letter.id) or not trigger_met(progress, letter) then
-    return progress
-  end
-  return {
+-- account is in memory only: it marks a member's progress, whose slot may deliver letters 5-8.
+local function copy_progress(progress, changes)
+  local out = {
     version = 1,
-    delivered = append(progress.delivered, letter.id),
+    account = progress.account == true,
+    delivered = progress.delivered,
     opened = progress.opened,
     completed = progress.completed,
     counters = progress.counters,
     seen = progress.seen,
   }
+  for k, v in pairs(changes or {}) do out[k] = v end
+  return out
+end
+
+local function is_complete(progress, id) return contains(progress.completed, id) end
+local function condition_count(letter) return letter.condition.count or 1 end
+
+local function condition_met(progress, letter)
+  local condition = letter.condition or {}
+  if condition.kind == nil or condition.kind == "none" then return false end
+  return (progress.counters[condition.kind] or 0) >= condition_count(letter)
+end
+
+local function trigger_met(progress, letter)
+  local trigger = letter.trigger
+  if trigger.kind == "welcome" then return (progress.counters.welcome or 0) > 0 end
+  if trigger.kind == "letter-complete" then return is_complete(progress, trigger.letter) end
+  return contains(progress.opened, trigger.letter)
+end
+
+local function unlocked(progress, letter)
+  return letter.version ~= "account" or progress.account == true
+end
+
+local function try_deliver(progress, letter)
+  if not unlocked(progress, letter) or contains(progress.delivered, letter.id) or not trigger_met(progress, letter) then
+    return progress
+  end
+  return copy_progress(progress, { delivered = append(progress.delivered, letter.id) })
 end
 
 local function settle(progress)
   local changed = true
   while changed do
     changed = false
+    -- A trigger on its own can make a letter due (welcome, or a letter completed before this build).
+    for i = 1, #M.LETTERS do
+      local delivered = try_deliver(progress, M.LETTERS[i])
+      if delivered ~= progress then
+        progress = delivered
+        changed = true
+      end
+    end
     for i = 1, #M.LETTERS do
       local letter = M.LETTERS[i]
       if contains(progress.delivered, letter.id) and not is_complete(progress, letter.id)
         and condition_met(progress, letter) then
-        progress = {
-          version = 1,
-          delivered = progress.delivered,
-          opened = progress.opened,
-          completed = append(progress.completed, letter.id),
-          counters = progress.counters,
-          seen = progress.seen,
-        }
+        progress = copy_progress(progress, { completed = append(progress.completed, letter.id) })
         changed = true
         if letter.next ~= nil then
           local following = M.letter_by_id(letter.next)
@@ -259,29 +317,45 @@ end
 
 M.settle = settle
 
-function M.empty_progress()
-  return { version = 1, delivered = {}, opened = {}, completed = {}, counters = {}, seen = {} }
+function M.empty_progress(account)
+  return { version = 1, account = account == true, delivered = {}, opened = {}, completed = {}, counters = {}, seen = {} }
 end
 
-function M.start_progress()
-  local progress = M.empty_progress()
-  local first = M.letter_by_id(0)
-  if first then progress = try_deliver(progress, first) end
+function M.start_progress(account)
+  return settle(M.empty_progress(account))
+end
+
+-- Kept for the quests recorder's `start` message: letter 0 now waits for the welcome event, so a
+-- first visit to the room only settles whatever was already recorded.
+function M.ensure_started(progress)
   return settle(progress)
 end
 
--- progress.ts ensureLettersStarted: letter 0 arrives on the first visit to the personal room. The
--- caller merges the result into the slot, so counters kept there survive a fresh start.
-function M.ensure_started(progress)
-  if contains(progress.delivered, 0) then return settle(progress) end
-  return M.start_progress()
+local function event_detail(kind, detail)
+  if kind == "color-recall" then
+    local score = tonumber(detail)
+    if score == nil or score < M.VALUES.score then return nil end
+    return true
+  elseif kind == "fish-caught" then
+    if detail ~= M.VALUES.fish_of_the_day then return nil end
+    return true
+  elseif M.EVENTS[kind].counted then
+    if type(detail) ~= "string" or detail == "" then return nil end
+    return detail
+  end
+  return true
 end
 
 function M.record_event(progress, kind, detail)
-  local counted = COUNTED[kind] == true
+  local event = M.EVENTS[kind]
+  if not event then return progress end
+  local seen_detail = event_detail(kind, detail)
+  if seen_detail == nil then return progress end
+
+  local counted = event.counted == true
   local already
-  if counted and detail ~= nil then
-    already = contains(progress.seen[kind] or {}, detail)
+  if counted then
+    already = contains(progress.seen[kind] or {}, seen_detail)
   else
     already = (progress.counters[kind] or 0) > 0
   end
@@ -290,29 +364,13 @@ function M.record_event(progress, kind, detail)
   local counters = copy_map(progress.counters)
   counters[kind] = (counters[kind] or 0) + 1
   local seen = copy_map(progress.seen)
-  if counted and detail ~= nil then
-    seen[kind] = unique_append(seen[kind] or {}, detail)
-  end
-  return settle({
-    version = 1,
-    delivered = progress.delivered,
-    opened = progress.opened,
-    completed = progress.completed,
-    counters = counters,
-    seen = seen,
-  })
+  if counted then seen[kind] = unique_append(seen[kind] or {}, seen_detail) end
+  return settle(copy_progress(progress, { counters = counters, seen = seen }))
 end
 
 function M.open_letter_progress(progress, id)
   if not contains(progress.delivered, id) or contains(progress.opened, id) then return progress end
-  local next_progress = {
-    version = 1,
-    delivered = progress.delivered,
-    opened = append(progress.opened, id),
-    completed = progress.completed,
-    counters = progress.counters,
-    seen = progress.seen,
-  }
+  local next_progress = copy_progress(progress, { opened = append(progress.opened, id) })
   local letter = M.letter_by_id(id)
   if letter and letter.next ~= nil then
     local following = M.letter_by_id(letter.next)
@@ -348,12 +406,31 @@ function M.current_letter(progress)
   return M.letter_by_id(latest)
 end
 
+-- True once letter 4 has arrived: the demo is over, so an account may be offered. Before that the
+-- guest screens keep their locks quiet and never ask for a sign-up.
+function M.account_invite_ready(progress)
+  return type(progress) == "table" and contains(progress.delivered or {}, 4)
+end
+M.account_ask_ready = M.account_invite_ready
+
+-- True while letter 5 is the active quest: cleaning is free then, and paid otherwise.
+function M.room_cleaning_free(progress)
+  local letter = M.current_letter(progress)
+  return letter ~= nil and letter.id == 5 and not is_complete(progress, 5)
+end
+M.is_room_cleaning_free = M.room_cleaning_free
+
 function M.quest_view(progress, letter)
-  local count = letter.condition.count
-  local raw = progress.counters[letter.condition.kind] or 0
+  local condition = letter.condition or {}
+  local kind = condition.kind
+  if kind == nil or kind == "none" then
+    return { text = kind, count = nil, done = 0, completed = is_complete(progress, letter.id) }
+  end
+  local count = condition.count
+  local raw = progress.counters[kind] or 0
   local done = count == nil and math.min(1, raw) or math.min(count, raw)
   return {
-    text = letter.condition.kind,
+    text = kind,
     count = count,
     done = done,
     completed = is_complete(progress, letter.id),
@@ -491,27 +568,27 @@ end
 
 M.SAMPLES = {
   M.empty_slot(),
-  { delivered = { 0 }, opened = {}, completed = {}, counters = { ["room-clean"] = 1 }, seen = {} },
+  { delivered = { 0 }, opened = {}, completed = {}, counters = { ["view-artwork"] = 1 }, seen = { ["view-artwork"] = { "piece-a" } } },
   {
     delivered = { 0, 1 },
     opened = { 0 },
     completed = { 0 },
-    counters = { ["room-clean"] = 2, ["view-artwork"] = 2 },
-    seen = { ["view-artwork"] = { "a1", "b2" } },
-  },
-  {
-    delivered = { 0, 1, 2 },
-    opened = { 0, 1 },
-    completed = { 0, 1 },
-    counters = { ["view-artwork"] = 3, ["change-outfit"] = 1 },
-    seen = { ["view-artwork"] = { "a1", "c3", "d4" } },
+    counters = { ["view-artwork"] = 3, ["color-recall"] = 1 },
+    seen = { ["view-artwork"] = { "a1", "b2", "c3" } },
   },
   {
     delivered = { 0, 1, 2, 3 },
-    opened = { 0, 1, 2, 3 },
+    opened = { 0, 1, 2 },
     completed = { 0, 1, 2 },
-    counters = { ["seasonal-items"] = 1 },
-    seen = { ["seasonal-items"] = { "tree" } },
+    counters = { ["seasonal-item"] = 2, ["account-created"] = 1 },
+    seen = { ["seasonal-item"] = { "tree", "wreath" } },
+  },
+  {
+    delivered = { 0, 1, 2, 3, 4, 5, 6 },
+    opened = { 0, 1, 2, 3, 4, 5, 6 },
+    completed = { 0, 1, 2, 3, 4, 5 },
+    counters = { ["room-clean"] = 1, ["place-decoration"] = 1 },
+    seen = {},
   },
 }
 
@@ -566,6 +643,7 @@ function M.from_slot(doc)
   end
   return {
     version = 1,
+    account = true, -- only a member has a saved letters slot
     delivered = known(doc.delivered),
     opened = known(doc.opened),
     completed = known(doc.completed),

@@ -330,7 +330,8 @@ local function choose(self, index)
     self.pending_after, self.pending_npc, self.pending_ctx = next_node, talk.npc, ctx
     close(self, true)
     if ctx.letter_id ~= nil then
-      msg.post("controls#decor", "letter", { id = ctx.letter_id })
+      -- The bootstrap letter sheet serves every room; the personal room's mailbox keeps its own copy.
+      msg.post("bootstrap:/letters#letters", "open", { id = ctx.letter_id, from_talk = true })
     else
       probe("TM_TALK open_letter no letter")
     end

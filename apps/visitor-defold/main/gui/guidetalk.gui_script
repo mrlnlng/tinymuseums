@@ -63,6 +63,12 @@ end
 -- row into a runtime GUI texture; now opening the card only swaps in an archived image. A missing image
 -- leaves the card's face node disabled, as the old fetch failure did.
 local function apply_face(self, npc)
+  if npc == "peanut" then -- not in the walking cast's faces: the help-desk cat stands for them
+    gui.set_texture(self.face, "helpdesk")
+    gui.play_flipbook(self.face, "help-cat-1")
+    gui.set_enabled(self.face, true)
+    return true
+  end
   local image = NpcPortrait.guide_image(npc)
   if not image then gui.set_enabled(self.face, false); return false end
   gui.set_texture(self.face, NpcPortrait.ATLAS)
@@ -74,6 +80,12 @@ end
 
 local function close(self, sound)
   if not self.talk then return end
+  if self.talk.welcome and not self.talk.reported then
+    self.talk.reported = true
+    probe("TM_WELCOME done")
+    msg.post("bootstrap:/quests#quests", "quest", { kind = "welcome" })
+    msg.post("hall#hall", "welcome_done")
+  end
   if sound then msg.post(AUDIO, "play", { name = "close" }) end
   self.talk = nil
   gui.set_enabled(self.root, false)
@@ -85,7 +97,9 @@ end
 local function show_line(self)
   local talk = self.talk
   local last = talk.at == #talk.lines
-  local labels = last and { "Maybe later", G.offer(talk.to) } or { "Next" }
+  local labels
+  if talk.welcome then labels = last and { "Done" } or { "Next" }
+  else labels = last and { "Maybe later", G.offer(talk.to) } or { "Next" } end
   -- The web lays the card out in CSS px; GUI coordinates are design units, so measure in CSS px and
   -- multiply every box by Screen's css (design units per CSS px). Without that the card was 26 px narrow
   -- and its 15/16 px body drew at 12 design px on a phone (H2-8).
@@ -110,6 +124,10 @@ local function show_line(self)
   put(self.card, c.x - margin, c.y - margin, c.w + 2 * margin, c.h + 2 * margin, true, S)
   put(self.card_hit, c.x, c.y, c.w, c.h, false, S)
   put(self.face, L.face.x, L.face.y, L.face.w, L.face.h, false, S)
+  if talk.npc == "peanut" then -- keep the cat's own 419 x 460 shape inside the face box
+    local w = math.min(L.face.w, L.face.h * 419 / 460)
+    put(self.face, L.face.x + (L.face.w - w) / 2, L.face.y + L.face.h - w * 460 / 419, w, w * 460 / 419, false, S)
+  end
   if Session.hooks then
     local sz = gui.get_size(self.face)
     local ww, wh = window.get_size()
@@ -117,7 +135,9 @@ local function show_line(self)
     local fit = math.min(ww / 390, wh / 844)
     probe(("TM_FACE size guidetalk %s node %.2f %.2f win %d %d dpr %.2f px %.2f %.2f"):format(talk.npc, sz.x, sz.y, ww, wh, d, sz.x * fit, sz.y * fit))
   end
-  local member = Cast.member(talk.npc) or { name = talk.npc, role = "" }
+  -- Peanut keeps the help desk and is not one of the walking cast, so Cast.member raises for them.
+  local known, member = pcall(Cast.member, talk.npc)
+  if not known then member = { name = "Peanut", role = "Visitor guide" } end
   gui.set_text(self.name, member.name)
   gui.set_text(self.role, member.role)
   gui.set_scale(self.name, vmath.vector3(18 * css / FONT_PX, 18 * css / FONT_PX, 1))
@@ -143,23 +163,39 @@ local function show_line(self)
       gui.set_text(b.label, spec.label:upper())
       -- The label sits inside the 9-slice node, which is drawn at a third of its size.
       gui.set_scale(b.label, vmath.vector3(3 * 14 * css / FONT_PX, 3 * 14 * css / FONT_PX, 1))
-      self.hits[#self.hits + 1] = { node = b.node, act = #labels == 1 and "next" or (i == 1 and "later" or "go") }
+      local act
+      if talk.welcome then act = last and "welcome_done" or "next"
+      else act = #labels == 1 and "next" or (i == 1 and "later" or "go") end
+      self.hits[#self.hits + 1] = { node = b.node, act = act }
     end
   end
-  probe(("TM_GUIDE line %d/%d %s"):format(talk.at, #talk.lines, talk.lines[talk.at]))
+  if talk.welcome then probe(("TM_WELCOME line %d/%d"):format(talk.at, #talk.lines))
+  else probe(("TM_GUIDE line %d/%d %s"):format(talk.at, #talk.lines, talk.lines[talk.at])) end
   -- GuideTalk.tsx: the line sits in an aria-live="polite" paragraph, so a reader hears each one.
   msg.post(AUDIO, "announce", { text = talk.lines[talk.at] })
 end
 
-local function open_talk(self, npc, lines, to)
-  self.talk = { npc = npc, lines = lines, to = to, at = 1 }
+local function open_card(self, npc, lines, to, welcome)
+  self.talk = { npc = npc, lines = lines, to = to, at = 1, welcome = welcome, reported = false }
   gui.set_enabled(self.root, true)
   gui.set_alpha(self.root, 1)
   Overlays.set("guidetalk", true)
   msg.post(".", "acquire_input_focus")
   apply_face(self, npc)
+  if welcome then probe("TM_WELCOME show") end
   show_line(self)
 end
+
+local function open_talk(self, npc, lines, to) open_card(self, npc, lines, to, false) end
+
+-- Peanut's first-visit welcome (docs/storyline/03 Staff Storyline.md): three lines with Next, then
+-- the card closes and reports the welcome event. The wording is the source copy, unchanged.
+local WELCOME_LINES = {
+  "Hi! Welcome to Tiny Museum! I'm Peanut, the visitor guide.",
+  "Tiny Museum is a place full of paintings with stories behind them. You can explore the galleries, find hidden games and surprises, and even curate your own gallery room.",
+  "Go ahead and visit the museum at your own pace. If you ever get lost, we have a map on hand for you.",
+}
+local function open_welcome(self) open_card(self, "peanut", WELCOME_LINES, nil, true) end
 
 function init(self)
   self.root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
@@ -322,6 +358,8 @@ function on_message(self, message_id, message)
     self.spots = message.spots
   elseif message_id == hash("open") then
     open_talk(self, message.npc, message.lines, message.to)
+  elseif message_id == hash("welcome") then
+    open_welcome(self)
   end
 end
 
@@ -348,6 +386,8 @@ function on_input(self, action_id, action)
           msg.post(AUDIO, "play", { name = "blip" })
           self.talk.at = self.talk.at + 1
           show_line(self)
+        elseif h.act == "welcome_done" then
+          close(self, true)
         elseif h.act == "later" then
           close(self, true)
         else

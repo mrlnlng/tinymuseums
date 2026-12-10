@@ -51,7 +51,7 @@ test("account flow: a code is verified once even when auto-submit and Enter both
   eq(Flow.act(s, "submit").kind, "verify")
 end)
 
-test("account flow: a verify that fails offline is not retried by the same six digits", function()
+test("account flow: a verify that fails offline is resent only by the button, never automatically", function()
   local s = code_screen()
   s.fields.code.text = "123456"
   eq(Flow.act(s, "submit").kind, "verify")
@@ -59,16 +59,9 @@ test("account flow: a verify that fails offline is not retried by the same six d
   -- The field still holds the code after a network failure, so the page must not auto-submit it.
   eq(s.fields.code.text, "123456")
   eq(Flow.code_ready(s), false)
-  eq(Flow.act(s, "submit"), nil)
+  -- The Verify button may resend them (the sixth-digit auto-submit stays off).
+  eq(Flow.act(s, "submit").kind, "verify")
+  eq(Flow.answer(s, "verify", 0, nil), "error")
   s.fields.code.text = "654321"
   eq(Flow.act(s, "submit").kind, "verify")
 end)
-
--- BLOCKED (A2a conflict): the Delete button still uses the "submit" action, and Enter reaches the
--- same Flow.act(s, "submit"). The desired case is:
---   s.fields.delete.text = "123456"
---   eq(Flow.act(s, "submit"), nil)          -- Enter/Done builds nothing
---   eq(Flow.act(s, "delete").kind, "delete") -- only the Delete button sends
--- It needs the button action and the act branch below moved to "delete", plus
--- test/account_email_test.lua's delete cases (lines 263-272, 286) updated to call "delete" too.
--- That file is outside this worker's allowed files; see the A2a report instead of choosing.

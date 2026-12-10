@@ -6,6 +6,8 @@ local M = {}
 
 M.claimed = false
 M.KEY = "tiny-museum:swipe-hint"
+M.WELCOME_KEY = "tiny-museum:peanut-welcome"
+M.welcome_claimed = false
 
 local function browser(js)
   if not html5 then return nil end
@@ -14,12 +16,14 @@ local function browser(js)
 end
 
 -- Stored independently of the module flag so a test can stand in for the browser's session.
-function M.seen()
-  return browser(("(function(){try{return sessionStorage.getItem(%q)||''}catch(e){return ''}})()"):format(M.KEY)) == "1"
+function M.seen(key)
+  key = key or M.KEY
+  return browser(("(function(){try{return sessionStorage.getItem(%q)||''}catch(e){return ''}})()"):format(key)) == "1"
 end
 
-function M.remember()
-  browser(("(function(){try{sessionStorage.setItem(%q,'1')}catch(e){}})()"):format(M.KEY))
+function M.remember(key)
+  key = key or M.KEY
+  browser(("(function(){try{sessionStorage.setItem(%q,'1')}catch(e){}})()"):format(key))
 end
 
 function M.claim_swipe_hint()
@@ -29,9 +33,19 @@ function M.claim_swipe_hint()
   return true
 end
 
+-- Peanut's three-line welcome shows on the first hall entry of a browser session (a reload keeps the
+-- claim). The demo saves nothing else.
+function M.claim_welcome()
+  if M.welcome_claimed or M.seen(M.WELCOME_KEY) then M.welcome_claimed = true; return false end
+  M.welcome_claimed = true
+  M.remember(M.WELCOME_KEY)
+  return true
+end
+
 function M.reset()
   M.claimed = false
-  browser(("(function(){try{sessionStorage.removeItem(%q)}catch(e){}})()"):format(M.KEY))
+  M.welcome_claimed = false
+  browser(("(function(){try{sessionStorage.removeItem(%q);sessionStorage.removeItem(%q)}catch(e){}})()"):format(M.KEY, M.WELCOME_KEY))
 end
 
 -- SwipeHint.tsx's motion: in over 0.35 s (opacity 0 -> 1, 8 px down -> 0), shown 4.5 s, out over 0.35 s

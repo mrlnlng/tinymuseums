@@ -18,23 +18,25 @@ end
 test("staff dialogue: Percy delivers every letter, then offers the route or the mailbox", function()
   local LETTERS = {
     [0] = { "Special delivery! You must be the new owner. I'm Percy, the museum's mail pigeon.",
-      "Every letter comes through me. Check your mailbox anytime!" },
-    [1] = { "Special delivery! This envelope's a little lumpy. Something's tucked inside.",
-      "Looks like you've got something new to do. Off you go!" },
-    [2] = { "Special delivery! Fresh from Wally's desk.",
-      "I'll be around if you need me. Happy exploring!" },
-    [3] = { "Special delivery! Hmm, this one's sealed extra tight.",
+      "Every letter comes through me. Come find me anytime!" },
+    [1] = { "Special delivery! Hmm, this one's sealed extra tight.",
       "I never read the mail, but you look curious. Go find out!" },
-    [4] = { "Special delivery! Is that… glitter on the envelope?",
+    [2] = { "Special delivery! Is that… glitter on the envelope?",
       "Have fun! I'd join you, but nothing ever fits a pigeon." },
-    [5] = { "Special delivery! Brr, this one came in with the snow.",
+    [3] = { "Special delivery! Brr, this one came in with the snow.",
       "Good luck out there! Bundle up." },
-    [6] = { "Special delivery! A December letter, right on time.",
-      "See you tomorrow. And the day after. I never miss a delivery!" },
-    [7] = { "Special delivery! This one feels… important.",
-      "Don't forget to tell me where to bring the next one!" },
+    [4] = { "Special delivery! Something jingles inside this one.",
+      "Sounds like something exciting is waiting for you!" },
+    [5] = { "Special delivery! Your very first letter upstairs.",
+      "From now on, I'll keep your letters safe in your mailbox." },
+    [6] = { "Special delivery! This envelope's a little lumpy. Something's tucked inside.",
+      "Looks like you've got something new to do. Off you go!" },
+    [7] = { "Special delivery! This one smells a little like pond water.",
+      "Good luck out there! Mind the lily pads." },
+    [8] = { "Special delivery! This one feels… important.",
+      "I can't wait to see what comes next!" },
   }
-  for letter_id = 0, 7 do
+  for letter_id = 0, 8 do
     local ctx = { letter_id = letter_id }
     local first = D.start("percy", ctx)
     eq(first.speaker, "Percy")
@@ -47,9 +49,25 @@ test("staff dialogue: Percy delivers every letter, then offers the route or the 
     eq(after.text, LETTERS[letter_id][2], "letter " .. letter_id .. " after-reading")
     eq(labels(after), "Let's go!|Later")
     eq(after.choices[1].action, "route_quest")
-    eq(after.choices[2].action, "close")
-    eq(D.choose(after, 1, ctx), nil, "Let's go ends the talk")
-    eq(D.choose(after, 2, ctx), nil, "Later ends the talk")
+    eq(after.choices[2].action, nil)
+
+    local lets_go = D.choose(after, 1, ctx)
+    eq(lets_go.text, "Wonderful! I'll fly ahead and show you the way.")
+    eq(#lets_go.choices, 0, "Let's go shows the line, then routes")
+
+    local member_later = D.choose(after, 2, { letter_id = letter_id, guest = false })
+    eq(member_later.text, "No problem. It'll be waiting in your mailbox.")
+    eq(#member_later.choices, 0, "Later ends the talk")
+
+    local guest_later = D.choose(after, 2, { letter_id = letter_id, guest = true })
+    eq(guest_later.text, "No problem. Come find me when you're ready.")
+    local default_later = D.choose(after, 2, { letter_id = letter_id })
+    if letter_id <= 4 then
+      eq(default_later.text, "No problem. Come find me when you're ready.",
+        "a demo letter with no account never mentions a mailbox")
+    else
+      eq(default_later.text, "No problem. It'll be waiting in your mailbox.")
+    end
   end
   eq(D.start("percy", {}).text, LETTERS[0][1], "an unspecified letter is the first one")
 end)

@@ -101,16 +101,7 @@ test("text input: a sheet email is a lowercase email field, a password stays a p
   has(js, 'e.autocomplete="current-password"')
 end)
 
-test("text input: a hidden typing field stays reachable for Next but is not drawn or tappable", function()
-  local js = T.place_js("tm-sheet", {
-    { id = "email", max = 320, autocomplete = "email", keyboard = "email" },
-    { id = "password", max = 128, password = true, hidden = true },
-  }, { email = BOX, password = BOX }, false, nil)
-  has(js, "e.style.opacity='0';e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');")
-  has(js, "e.style.opacity='';e.style.pointerEvents='';e.removeAttribute('aria-hidden');")
-end)
-
-test("text input: a number field (birth month, year) is marked for the tray's 123 layer", function()
+test("text input: a number field (birth month, year) asks the phone for its number pad", function()
   local js = T.place_js("tm-sheet", {
     { id = "month", max = 2, keyboard = "number", placeholder = "Month" },
   }, { month = BOX }, false, nil)

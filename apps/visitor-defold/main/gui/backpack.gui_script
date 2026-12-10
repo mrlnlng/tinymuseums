@@ -6,6 +6,7 @@ local B = require "lua.backpack"
 local Ops = require "main.gui.backpack_ops"
 local Session = require "main.session"
 local Account = require "main.account"
+local Letters = require "lua.letters"
 local Site = require "main.site"
 local Net = require "lua.net"
 local Screen = require "lua.screen"
@@ -44,6 +45,7 @@ local function draw(self)
     self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
   end
   self.m = B.model(self.wallet, self.tab, current_kind())
+  self.m.account_ask = Letters.account_invite_ready(Session.letters)
   self.L = B.layout(self.m, self.W, self.H, Ops.measure, S.safe)
   self.scroll = B.clamp_scroll(self.scroll, self.L)
   Ops.paint(self.cv, self.L)

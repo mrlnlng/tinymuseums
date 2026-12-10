@@ -9,6 +9,7 @@
 -- boop, returned,
 -- pack_applied.
 local Decorate = require "lua.decorate"
+local Letters = require "lua.letters"
 local Draft = require "lua.decor_draft"
 local Room = require "lua.room"
 local Layout = require "lua.room_layout"
@@ -197,7 +198,10 @@ local function apply(self, next, landed)
   for _, p in ipairs(next) do
     if p.kind == "prop" and not before[p.id] then
       msg.post("bootstrap:/quests#quests", "quest", { kind = "place-decoration" })
-      msg.post("bootstrap:/sheets#sheets", "guest_nudge", { after = 0.2 })
+      -- Before letter 4 the demo never asks for an account: the decoration nudge waits for it.
+      if Letters.account_invite_ready(Session.letters) then
+        msg.post("bootstrap:/sheets#sheets", "guest_nudge", { after = 0.2 })
+      end
       break
     end
   end
@@ -557,6 +561,11 @@ local function clean_now(self, id, ref, at, celebrate)
   self.decor.notice = nil
   local item = Decorate.cleanItemId(id)
   local c = { id = id, ref = ref, at = at, celebrate = celebrate, item = item }
+  -- Letter 5's quest: the room is free to clean while it is the active letter (lua/letters.lua).
+  if Letters.room_cleaning_free(Session.letters) then
+    probe("TM_DECOR clean free " .. tostring(c.id))
+    return start_clean(self, c)
+  end
   for _, owned in ipairs(owned_items()) do
     if owned == item then return start_clean(self, c) end
   end
@@ -616,6 +625,18 @@ local function update_fx(self)
   local fx = { dirty = 0, first_clean = first_clean_done(self), rings = {}, sparkles = {}, badges = {} }
   local placements = self.decor and self.decor.draft or self.arrangement or {}
   for _, p in ipairs(placements) do if p.kind == "mess" then fx.dirty = fx.dirty + 1 end end
+  -- Test builds: every mess's drawn box in CSS px while tidying, for scripts/lab-quest.mjs.
+  if Session.hooks and self.decor then
+    local parts = {}
+    for _, p in ipairs(self.decor.draft) do
+      if p.kind == "mess" then
+        local b = box_of(self, p.id)
+        if b then parts[#parts + 1] = ("%s@%.1f,%.1f,%.1f,%.1f"):format(p.id, b.left, b.top, b.width, b.bottom - b.top) end
+      end
+    end
+    local sig = table.concat(parts, " ")
+    if sig ~= self.mess_probe then self.mess_probe = sig; probe("TM_MESS " .. sig) end
+  end
   if not self.decor then
     for _, p in ipairs(placements) do
       local b = p.kind == "mess" and box_of(self, p.id)

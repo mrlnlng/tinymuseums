@@ -33,6 +33,8 @@ local Input = require "lua.hall_input"
 local Wheel = require "lua.wheel"
 local Visit = require "lua.visit"
 local GuideTalk = require "lua.guide_talk"
+local Letters = require "lua.letters"
+Seasonal = require "lua.seasonal"
 local Signs = require "lua.signs"
 local Sitting = require "lua.hall_sitting"
 local Helm = require "lua.hall_helm"
@@ -265,6 +267,12 @@ local function rebuild(self)
   msg.post("npcs#npcs", "guides", { spots = spots })
   msg.post("npcs#npcs", "layout", { layout = { centerX = L.centerX, pedestalX = L.pedestalX, totalLength = L.totalLength,
     cafeX = L.cafeX, giftShopX = L.giftShopX, guestBoardX = L.guestBoardX }, doors = doors })
+  -- Wally's hidden winter things in the Permanent Collection: a wreath over the first painting and a
+  -- paper star on the first plinth. lua/seasonal.lua places and picks them.
+  local first_painting = L.centerX[1] or 2.0
+  local plinth = L.pedestalX[1] or (first_painting + 1.2)
+  self.seasonal_items = Seasonal.hall_items(first_painting, plinth)
+  msg.post("bootstrap:/seasonal#seasonal", "items", { room = "hall", items = self.seasonal_items })
 end
 
 local function request_page(self)
@@ -1279,7 +1287,8 @@ local function guide_tap(self, item)
     return leave_door_to(self, item.to)
   end
   play("chat")
-  msg.post("guidetalk#guidetalk", "open", { npc = item.guide.npc, lines = GuideTalk.lines(item.guide, self.member_id ~= nil), to = item.to })
+  local ask = Letters.account_invite_ready(Session.letters)
+  msg.post("guidetalk#guidetalk", "open", { npc = item.guide.npc, lines = GuideTalk.lines(item.guide, self.member_id ~= nil, ask), to = item.to })
   return probe("TM_GUIDE talk " .. item.guide.npc .. " " .. item.to)
 end
 
@@ -1459,7 +1468,13 @@ function update(self, dt)
     if not self.intro.done and not t:is_intro() then
       self.intro.done, self.intro.rest_x = true, t.camera_x
       probe("TM_INTRO done")
-      if FirstVisit.claim_swipe_hint() then msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show") end
+      -- The first hall entry in a session starts with Peanut's welcome; the swipe hint waits for it.
+      if FirstVisit.claim_welcome() then
+        msg.post("guidetalk#guidetalk", "welcome")
+        probe("TM_WELCOME open")
+      elseif FirstVisit.claim_swipe_hint() then
+        msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show")
+      end
     elseif self.intro.done and not self.intro.moved and math.abs(t.camera_x - self.intro.rest_x) > 0.05 then
       self.intro.moved = true
       msg.post("bootstrap:/swipehint#swipehint", "hide")
@@ -1474,6 +1489,15 @@ function update(self, dt)
   passage_step(self, dt)
   self.camera_y = Camera.center_y(fh)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
+  -- The hidden winter things follow the camera; the bootstrap sheet only places the nodes.
+  self.seasonal_rects = Seasonal.rects(self.seasonal_items or {}, Screen.live(), { x = cx, y = self.camera_y }, fh)
+  msg.post("bootstrap:/seasonal#seasonal", "frame", { items = self.seasonal_rects })
+  if self.hooks and socket.gettime() - (self.seasonal_probe or 0) >= 0.5 then
+    self.seasonal_probe = socket.gettime()
+    for _, r in ipairs(self.seasonal_rects) do
+      probe(("TM_SEASONAL box %s %.1f %.1f %.1f %.1f world %.2f %.2f"):format(r.id, r.x, r.y, r.w, r.h, r.world.x, r.world.y))
+    end
+  end
   -- The focus stops and the cursor read this frame's camera (camera_y is first set just above).
   focus_stops(self, ww, wh, fh, cx)
   -- Enter on the focused stop, or a press anywhere that dropped the focus (lua/cursor.lua poll: the page
@@ -1618,9 +1642,18 @@ function update(self, dt)
               local px, py = it.x + (i - 5) / 10 * it.w, it.y + (j - 5) / 10 * it.h
               if hit.pick(self.items or {}, px, py) == it then x, y = px, py end
             end end
+          elseif it.key == "b3" then -- the guest board's computer is a sub-box of the sit area
+            for i = 1, 1 do for j = 1, 1 do -- keep the hook's upvalue count below the 60 limit
+              local u, v = 0.7, 0.5
+              x, y = it.x - it.w / 2 + u * it.w, it.y - it.h / 2 + v * it.h
+            end end
           end
-          local name = it.coin and "coin" or first_voice and "statue" or first_piece and "piece" or first_helm and "helm-stand" or it.guide and ("guide-" .. it.to) or it.to and ("door-" .. it.to) or it.key
+          local name = it.coin and "coin" or first_voice and "statue" or first_piece and "piece" or first_helm and "helm-stand"
+            or it.guide and ("guide-" .. it.to) or it.to and ("door-" .. it.to) or (it.key == "b3" and "computer") or it.key
           probe(("TM_WHERE %s %.4f %.4f %.4f %.4f"):format(name, x, y, it.w, it.h))
+        end
+        if it.piece_id then
+          probe(("TM_ART_BOX %s %.4f %.4f %.4f %.4f"):format(it.piece_id, it.x, it.y, it.w, it.h))
         end
       end
       local f = figure_now(self)
@@ -1755,6 +1788,19 @@ function on_input(self, action_id, action)
       if what then t:release() end
       if what == "tap" then
         local ww, wh = window.get_size()
+        -- A hidden winter thing first: it is a small, deliberate tap, not a walk or a door.
+        local S = Screen.live()
+        local css_w, css_h = S.visible_w or S.css_w, S.visible_h or S.css_h
+        local css_x = action.screen_x * css_w / ww
+        local css_y = css_h - action.screen_y * css_h / wh
+        local found = Seasonal.pick(self.seasonal_rects or {}, css_x, css_y)
+        if found and Seasonal.take(found.id) then
+          msg.post("bootstrap:/seasonal#seasonal", "found", { id = found.id })
+          msg.post("bootstrap:/quests#quests", "quest", { kind = "seasonal-item", detail = found.id })
+          play("harp")
+          probe("TM_SEASONAL found " .. found.id)
+          return true
+        end
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
         -- A face first: clicking an NPC talks, even when its sprite covers a door or a painting behind it.
         local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())
@@ -1840,5 +1886,8 @@ end
 
 function on_message(self, message_id, message)
   if self.failed then return end
-  if message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 } end
+  if message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 }
+  elseif message_id == hash("welcome_done") then
+    if FirstVisit.claim_swipe_hint() then msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show") end
+  end
 end

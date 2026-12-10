@@ -1,44 +1,54 @@
--- The new staff storyline's dialogue (docs/staff-storyline.md): plain data nodes and a tiny state
--- machine. A node is { speaker, text, choices }; a choice is { label, action } and actions are the
--- strings the GUI performs. Context supplies the letter, furniture, junk, tire and quest values.
--- No Defold calls.
+-- The new staff storyline's dialogue (docs/storyline/03 Staff Storyline.md): plain data nodes and a
+-- tiny state machine. A node is { speaker, text, choices }; a choice is { label, action } and actions
+-- are the strings the GUI performs. Context supplies the letter, guest/member state, furniture, junk,
+-- tire and quest values. No Defold calls.
 local M = {}
 
--- Percy keeps Wally's letters. The delivery and after-reading lines are indexed by letter id.
+-- Percy keeps Wally's letters. The delivery and after-reading lines are indexed by letter id
+-- (docs/storyline/03 Staff Storyline.md).
 local PERCY = {
   [0] = {
     delivery = "Special delivery! You must be the new owner. I'm Percy, the museum's mail pigeon.",
-    after = "Every letter comes through me. Check your mailbox anytime!",
+    after = "Every letter comes through me. Come find me anytime!",
   },
   [1] = {
-    delivery = "Special delivery! This envelope's a little lumpy. Something's tucked inside.",
-    after = "Looks like you've got something new to do. Off you go!",
-  },
-  [2] = {
-    delivery = "Special delivery! Fresh from Wally's desk.",
-    after = "I'll be around if you need me. Happy exploring!",
-  },
-  [3] = {
     delivery = "Special delivery! Hmm, this one's sealed extra tight.",
     after = "I never read the mail, but you look curious. Go find out!",
   },
-  [4] = {
+  [2] = {
     delivery = "Special delivery! Is that… glitter on the envelope?",
     after = "Have fun! I'd join you, but nothing ever fits a pigeon.",
   },
-  [5] = {
+  [3] = {
     delivery = "Special delivery! Brr, this one came in with the snow.",
     after = "Good luck out there! Bundle up.",
   },
+  [4] = {
+    delivery = "Special delivery! Something jingles inside this one.",
+    after = "Sounds like something exciting is waiting for you!",
+  },
+  [5] = {
+    delivery = "Special delivery! Your very first letter upstairs.",
+    after = "From now on, I'll keep your letters safe in your mailbox.",
+  },
   [6] = {
-    delivery = "Special delivery! A December letter, right on time.",
-    after = "See you tomorrow. And the day after. I never miss a delivery!",
+    delivery = "Special delivery! This envelope's a little lumpy. Something's tucked inside.",
+    after = "Looks like you've got something new to do. Off you go!",
   },
   [7] = {
+    delivery = "Special delivery! This one smells a little like pond water.",
+    after = "Good luck out there! Mind the lily pads.",
+  },
+  [8] = {
     delivery = "Special delivery! This one feels… important.",
-    after = "Don't forget to tell me where to bring the next one!",
+    after = "I can't wait to see what comes next!",
   },
 }
+
+-- The two answers to [Let's go!] and [Later]. A guest has no mailbox, so Later must not mention one.
+M.PERCY_LETS_GO = "Wonderful! I'll fly ahead and show you the way."
+M.PERCY_LATER = "No problem. It'll be waiting in your mailbox."
+M.PERCY_LATER_GUEST = "No problem. Come find me when you're ready."
 
 local GUS_WELCOME = "Welcome back! (bows politely) How may I help you today?"
 local GUS_BUILT = "Ned! Juno! We have a {furniture} order! (tiny hammering) Ta-da! Built with five-star care. I do hope it's just what you wanted."
@@ -139,13 +149,13 @@ local NODES = {
   },
 }
 
-for id = 0, 7 do
+for id = 0, 8 do
   NODES["percy_after_" .. id] = {
     speaker = "Percy",
     text = PERCY[id].after,
     choices = {
-      { label = "Let's go!", action = "route_quest" },
-      { label = "Later", action = "close" },
+      { label = "Let's go!", action = "route_quest", next = "percy_lets_go" },
+      { label = "Later", next = "percy_later" },
     },
   }
 end
@@ -161,6 +171,18 @@ local BUILDERS = {
         { label = "Tap the envelope to open", action = "open_letter", next = "percy_after_" .. id },
       },
     }
+  end,
+
+  percy_lets_go = function()
+    return { speaker = "Percy", text = M.PERCY_LETS_GO, choices = {} }
+  end,
+
+  percy_later = function(ctx)
+    -- Callers pass guest = true / false (or member = true). With no account information, letters 0-4
+    -- are the demo (no mailbox yet) and letters 5-8 can only arrive for an account holder.
+    local explicit = ctx and (ctx.guest == false or ctx.member == true or ctx.signed_in == true or ctx.account == true)
+    local member = explicit or (not (ctx and ctx.guest == true) and M.letter_id(ctx) >= 5)
+    return { speaker = "Percy", text = member and M.PERCY_LATER or M.PERCY_LATER_GUEST, choices = {} }
   end,
 
   wade_trade = function(ctx)

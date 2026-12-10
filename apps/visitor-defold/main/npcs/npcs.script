@@ -316,22 +316,35 @@ function update(self, dt)
   local now = socket.gettime() * 1000
   local player_x = Here.self and Here.self.x or 0
   local S = Screen.live()
-  -- The personal room's staff (docs/staff-storyline.md): Gus, Ned and Juno always; Percy only while
-  -- one of Wally's letters is still waiting in the mailbox. They are the owner's staff, not a guest's.
+  -- The personal room's staff (docs/staff-storyline.md): Gus, Ned and Juno. Percy walks the
+  -- galleries, so he is drawn by the shared schedule there, never in the owner's room.
   local staff = self.staff_draw
   if self.staff_base and (not staff or Session.letters ~= self.staff_progress) then
     self.staff_progress = Session.letters
-    local waiting = Session.letters and Letters.unopened_letters(Session.letters) or {}
     staff = {}
-    for _, s in ipairs(self.staff_base) do
-      if s.id ~= "percy" or #waiting > 0 then staff[#staff + 1] = s end
-    end
+    for _, s in ipairs(self.staff_base) do staff[#staff + 1] = s end
     self.staff_draw = staff
   end
   local out = self.layer:update({ dt = dt, now = now, clock = now, info = self.info, player_x = player_x,
     staff = staff,
     player_d = Here.self and Here.self.d or 0, guides = self.guides, talk = self.talking,
     still = Motion.still(self.motion) })
+  -- Percy carries the mail: an envelope sits over him while a letter waits. If the shared schedule
+  -- has walked him elsewhere, bring him to the gallery entrance so the waiting letter is reachable.
+  local waiting = Session.letters and Letters.unopened_letters(Session.letters) or {}
+  local mail, has_percy = #waiting > 0, false
+  for _, d in ipairs(out) do
+    if d.id == "percy" then
+      has_percy = true
+      if mail and not self.talking then d.emote = "✉️" end
+    end
+  end
+  if mail and not has_percy and (self.room == "hall" or self.room == "atelier") and self.info then
+    local x = math.min(self.info.maxX - 0.9, self.info.minX + 2.0)
+    out[#out + 1] = { id = "percy", x = x, sheet = "idle",
+      cel = Motion.still(self.motion) and 0 or Cast.idle_cel(now - self.age_start),
+      facing = player_x < x and -1 or 1, emote = "✉️" }
+  end
   for _, v in pairs(self.views) do v.drawn = false end
   for _, d in ipairs(out) do draw(self, d, cam_x, cam_y, vw, ppu, S) end
   for _, s in ipairs(self.guide_spots or {}) do

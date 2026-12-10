@@ -236,3 +236,40 @@ test('password sign-in and other password routes refuse a null hash without cras
   )
   assert.ok(await memberForSession(created.started.token))
 })
+
+test('the twentieth wrong code in a day locks the address: no new codes, a right code refused, the owner warned once', async () => {
+  const address = email()
+  await memberFromCode(address)
+
+  let wrongs = 0
+  while (wrongs < 19) {
+    await requestEmailCode(address, 'sign_in')
+    const real = codeFrom(await latestMail(address))
+    const wrong = real === '000000' ? '111111' : '000000'
+    for (let i = 0; i < 5 && wrongs < 19; i += 1, wrongs += 1) {
+      const result = await verifyEmailCode(address, wrong)
+      assert.equal('error' in result && result.error, 'wrong_code')
+    }
+  }
+
+  await requestEmailCode(address, 'sign_in')
+  const live = codeFrom(await latestMail(address))
+  const tripped = await verifyEmailCode(address, live === '000000' ? '111111' : '000000')
+  assert.equal('error' in tripped && tripped.error, 'limited')
+  assert.match((await latestMail(address)).subject, /trying to sign in/)
+  assert.equal(await codeCount(address), 0)
+
+  const refused = await requestEmailCode(address, 'sign_in')
+  assert.ok(typeof refused === 'object' && refused.limited > 0)
+  const still = await verifyEmailCode(address, live)
+  assert.equal('error' in still && still.error, 'limited')
+})
+
+test('a stored code is an HMAC bound to the address, not a plain hash of the digits', async () => {
+  const address = email()
+  await requestEmailCode(address, 'sign_up', { adult: true })
+  const code = codeFrom(await latestMail(address))
+  const row = await queryOne<{ code_hash: string }>(`select code_hash from member_email_codes where email = $1`, [address])
+  const { createHash } = await import('node:crypto')
+  assert.notEqual(row?.code_hash, createHash('sha256').update(code).digest('hex'))
+})

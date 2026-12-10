@@ -1,7 +1,8 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { hashPassword, hashToken, newToken, verifyPassword } from './auth.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
-import { hit } from '../infra/rate-limit.ts'
+import { blockedFor, hit } from '../infra/rate-limit.ts'
+import { env } from '../infra/env.ts'
 import {
   accountDeletedMessage,
   emailChangeConfirmation,
@@ -9,6 +10,7 @@ import {
   emailCodeMessage,
   getMailer,
   noAccountEmailMessage,
+  codeLockedMessage,
   passwordChangedMessage,
   passwordResetMessage,
   verifyEmailMessage,
@@ -487,7 +489,7 @@ export async function confirmEmailChange(token: unknown): Promise<'ok' | MemberT
 
 export type SignInCodePurpose = Extract<EmailCodePurpose, 'sign_in' | 'sign_up'>
 
-export type RequestEmailCodeResult = 'sent' | 'age'
+export type RequestEmailCodeResult = 'sent' | 'age' | { limited: number }
 
 async function sendEmailCode(
   email: string,
@@ -503,6 +505,13 @@ async function sendEmailCode(
  * A code request always answers the same way: a member gets a code, a new adult making an account
  * gets one, and nobody else gets a short note. Callers must not reveal which path ran.
  */
+// Wrong sign-in codes per address per day; past this the address takes no codes until the day is up.
+const CODE_FAILS = { limit: 20, windowSeconds: 24 * 60 * 60 }
+
+function codeFailBucket(email: string): string {
+  return `member-code-fail:${createHmac('sha256', env.sessionSecret).update(email).digest('base64url').slice(0, 22)}`
+}
+
 export async function requestEmailCode(
   email: string,
   purpose: SignInCodePurpose,
@@ -511,6 +520,8 @@ export async function requestEmailCode(
   if (purpose === 'sign_up' && options.adult !== true) return 'age'
 
   const canonical = canonicalEmail(email)
+  const locked = await blockedFor(codeFailBucket(canonical), CODE_FAILS)
+  if (locked) return { limited: locked }
   const member = await queryOne<{ email: string }>(`select email from members where email = $1`, [canonical])
   if (member) {
     await sendEmailCode(canonical, purpose)
@@ -619,11 +630,26 @@ export type VerifyEmailCodeResult =
   | { started: Started; created: boolean }
   | { error: 'wrong_code'; attemptsLeft: number }
   | { error: 'expired' }
+  | { error: 'limited'; retryAfterSeconds: number }
 
 /** Spends a sign-in/sign-up code, making the member if this is their first one, then starts a session. */
 export async function verifyEmailCode(email: string, code: string): Promise<VerifyEmailCodeResult> {
   const canonical = canonicalEmail(email)
+  const bucket = codeFailBucket(canonical)
+  const locked = await blockedFor(bucket, CODE_FAILS)
+  if (locked) return { error: 'limited', retryAfterSeconds: locked }
   const consumed = await consumeEmailCode(canonical, code, ['sign_in', 'sign_up'])
+  if (!consumed.ok && consumed.error === 'wrong_code') {
+    await hit(bucket, CODE_FAILS)
+    const lockedNow = await blockedFor(bucket, CODE_FAILS)
+    if (lockedNow) {
+      // The guess that trips the lock: kill the live code and tell the owner, once per lock.
+      await query(`delete from member_email_codes where email = $1 and purpose in ('sign_in', 'sign_up')`, [canonical])
+      const member = await queryOne(`select id from members where email = $1`, [canonical])
+      if (member) await getMailer().send({ to: canonical, ...codeLockedMessage() })
+      return { error: 'limited', retryAfterSeconds: lockedNow }
+    }
+  }
   if (!consumed.ok) {
     return consumed.error === 'wrong_code'
       ? { error: 'wrong_code', attemptsLeft: consumed.attemptsLeft }

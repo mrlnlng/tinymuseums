@@ -253,6 +253,23 @@ export function emailCodeMessage(code: string): Omit<Message, 'to'> {
   }
 }
 
+/** Sent once when too many wrong sign-in codes lock an address for the day. */
+export function codeLockedMessage(): Omit<Message, 'to'> {
+  return {
+    kind: 'transactional',
+    subject: 'Someone is trying to sign in to your Tiny Museums account',
+    body: [
+      'Someone typed too many wrong sign-in codes for this address today, so we have paused sign-in codes for it for a day.',
+      '',
+      "If that was you, wait a day and ask for a new code. If it wasn't, you don't need to do anything: your account is safe and nobody got in.",
+    ].join('\n'),
+    html: htmlEmail([
+      'Someone typed too many wrong sign-in codes for this address today, so we have paused sign-in codes for it for a day.',
+      "If that was you, wait a day and ask for a new code. If it wasn't, you don't need to do anything: your account is safe and nobody got in.",
+    ]),
+  }
+}
+
 /** Sent when a sign-in code is asked for an address that has no account (no code is included). */
 export function noAccountEmailMessage(): Omit<Message, 'to'> {
   return {

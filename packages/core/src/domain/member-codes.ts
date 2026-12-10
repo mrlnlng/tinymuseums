@@ -1,5 +1,5 @@
-import { randomInt, timingSafeEqual } from 'node:crypto'
-import { hashToken } from './auth.ts'
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
+import { env } from '../infra/env.ts'
 import { query, transaction } from '../infra/db.ts'
 
 /** Passwordless sign-in codes: six random digits, hashed at rest, ten minutes, five wrong tries. */
@@ -23,6 +23,11 @@ export function normalizeEmailCode(raw: string): string {
 
 export function isEmailCode(code: string): boolean {
   return new RegExp(`^\\d{${EMAIL_CODE_LENGTH}}$`).test(code)
+}
+
+// Keyed with the server secret, so a copy of the table alone cannot be searched for the code.
+function codeHash(email: string, code: string): string {
+  return createHmac('sha256', env.sessionSecret).update(`email-code\n${email}\n${code}`).digest('hex')
 }
 
 function sameHash(stored: string, supplied: string): boolean {
@@ -52,7 +57,7 @@ export async function issueEmailCode(input: IssueEmailCodeInput): Promise<string
        attempts   = 0,
        expires_at = excluded.expires_at,
        created_at = now()`,
-    [input.email, input.purpose, hashToken(code), input.adult === true, input.news === true, EMAIL_CODE_SECONDS],
+    [input.email, input.purpose, codeHash(input.email, code), input.adult === true, input.news === true, EMAIL_CODE_SECONDS],
   )
   return code
 }
@@ -71,7 +76,7 @@ export async function consumeEmailCode(
   rawCode: string,
   purposes: readonly EmailCodePurpose[],
 ): Promise<ConsumedEmailCode> {
-  const supplied = hashToken(normalizeEmailCode(rawCode))
+  const supplied = codeHash(email, normalizeEmailCode(rawCode))
 
   return transaction<ConsumedEmailCode>(async (client) => {
     const { rows } = await client.query<{

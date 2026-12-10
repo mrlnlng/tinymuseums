@@ -67,6 +67,7 @@ export async function POST(request: Request) {
     news: input.news === true,
   })
   if (result === 'age') return json({ error: 'age' }, 400)
+  if (typeof result === 'object') return codeLimited({ retryAfterSeconds: result.limited })
   return json({ sent: true, resendAfterSeconds: RESEND_AFTER_SECONDS })
 }
 

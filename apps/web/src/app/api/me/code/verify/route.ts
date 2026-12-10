@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   const code = typeof input.code === 'string' ? input.code : ''
 
   const result = await verifyEmailCode(email, code)
-  if ('error' in result) return json(result, 400)
+  if ('error' in result) return result.error === 'limited' ? codeLimited(result) : json(result, 400)
 
   if (result.created) {
     try {

@@ -169,6 +169,7 @@ end
 function M.code_ready(s)
   return s.view == "code" and M.code_digits(s.fields.code.text) == s.fields.code.text
     and #s.fields.code.text == 6 and s.verify_code ~= s.fields.code.text
+    and s.verify_retry ~= s.fields.code.text
 end
 
 local function field_item(f, name, label, opts)
@@ -775,7 +776,10 @@ function M.answer(s, kind, status, body)
   if status == 0 or status >= 500 then
     local message = retry_message()
     if kind == "send_code" then s.errors.email = message
-    elseif kind == "verify" or kind == "resend_code" then s.errors.code = message
+    elseif kind == "verify" or kind == "resend_code" then
+      s.errors.code = message
+      -- The Verify button may resend these digits; the sixth-digit auto-submit may not (offline loop).
+      if kind == "verify" then s.verify_retry, s.verify_code = s.verify_code, nil end
     elseif kind == "delete" then s.errors.delete = message
     else s.error = message end
     return "error"

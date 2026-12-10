@@ -2089,6 +2089,11 @@ function init(self)
 end
 
 local read_page_fields
+-- Deleting an account is never sent by Enter: only the Delete button sends the code.
+local function delete_step(self)
+  return self.sheet == "account" and self.account ~= nil and self.account.view == "delete"
+end
+
 local copy_page_fields
 
 -- The nudge (screen 1 with its first sentence) shows once per device, after the stamp toast has had its
@@ -2369,7 +2374,7 @@ read_page_fields = function(self)
     end
   end
   if key == "escape" then close(self)
-  elseif key == "submit" then act(self, "submit")
+  elseif key == "submit" and not delete_step(self) then act(self, "submit")
   elseif key == "code-complete" then act(self, "submit") end
 end
 
@@ -2493,7 +2498,7 @@ function on_input(self, action_id, action)
     if f and f.multiline then
       f.text, f.cursor = TextInput.insert(f.text, f.cursor, "\n", f.max)
       render(self)
-    else act(self, "submit") end
+    elseif not delete_step(self) then act(self, "submit") end
   elseif action_id == H.PRESS and action.pressed then
     local x, y = sheet_point(self, action)
     local c = self.card_rect

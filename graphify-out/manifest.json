@@ -9494,9 +9494,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/text_input.lua": {
-    "mtime": 1796881825.6415246,
-    "seen": 1796882234.1868658,
-    "ast_hash": "342e78f33d931db3674d132335c155f6",
+    "mtime": 1796885676.6066208,
+    "seen": 1796885889.984478,
+    "ast_hash": "a42c225f665532f4e4c7dbd68364c7e6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/quests/quests.go": {
@@ -9512,9 +9512,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/text_input_test.lua": {
-    "mtime": 1796881825.6715255,
-    "seen": 1796882234.1873827,
-    "ast_hash": "994fcabd25300e3e426ebce0c86bc25b",
+    "mtime": 1796885676.6076598,
+    "seen": 1796885889.984802,
+    "ast_hash": "0f0f3cb45f5a9126ed7dd56dab4ede5f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/pondrisk.lua": {
@@ -17072,9 +17072,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-account-stress.mjs": {
-    "mtime": 1796881981.810404,
-    "seen": 1796882234.1870582,
-    "ast_hash": "31053af2532ae11cbe8b3781500cf4d1",
+    "mtime": 1796885676.6076598,
+    "seen": 1796885889.9845927,
+    "ast_hash": "91aa45d76f0ec790db7b2e5bc269d535",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/pondtutorial.lua": {

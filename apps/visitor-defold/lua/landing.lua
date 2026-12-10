@@ -21,6 +21,12 @@ end
 -- 1557x876). globals.css's container query (max-aspect-ratio 1/1) otherwise chooses the tall mock.
 M.WIDE = { w = 1557, h = 876 }
 
+-- The short phone picture (scene-short.png, 750x1334: the mock at 375x667) is this much taller than
+-- wide. Below SHORT_UP_TO, the shape halfway (geometric mean) between it and the tall 390x844 one, a
+-- portrait screen takes the short picture, and above it the tall one.
+M.SHORT_ASPECT = 1334 / 750
+M.SHORT_UP_TO = math.sqrt(M.SHORT_ASPECT * M.H / M.W)
+
 -- The phone mock at u = 3.9 with the tall layout's --slack (149.8 px, --lift 59.92) baked into the
 -- 390x844 capture. These are the same rects in mock units, for a short phone (--slack = 0).
 local U0, LIFT0 = 3.9, 0.4 * (844 - 178 * 3.9)
@@ -34,7 +40,10 @@ M.PHONE = {
 -- Short phone (--slack = 0, e.g. 375x667): the mock's own u layout, filling the width (S5).
 -- Tall: the phone mock, 100 units wide and at least 178 tall, --u = min(1cqw, 0.5618cqh), the spare
 -- height (--slack) 40 % above the body and 60 % below it; the exported 390x844 scene is that mock at
--- u = 3.9, so it is scaled by k = min(w/390, h/844) and centred (its own design column).
+-- u = 3.9.
+-- Only those two pictures are baked, so a phone between them (Safari with its bars, about 390x700)
+-- takes whichever is closer in shape and covers the screen with it, centred, cropping a little off
+-- two edges (at most about 9 %) instead of leaving bars of the page colour beside the art.
 -- Wide: --u = min(1cqw, 1.7778cqh), the body 17.4u above centre, the buttons 17.2u x 4.64u.
 function M.boxes(w, h)
   if w > h then
@@ -67,21 +76,27 @@ function M.boxes(w, h)
   end
   local u = math.min(w / 100, h * 0.005618)
   local slack = math.max(0, h - 178 * u)
-  if slack < 1 then
+  if slack < 1 or h / w < M.SHORT_UP_TO then
     -- Short phone: the web's mock fills the width; the scene is exported at 375x667 (u = 3.747).
-    local lift = 0
-    local function b(r) return { x = r.x * u, y = r.y * u + lift, w = r.w * u, h = r.h * u } end
+    -- A little taller than that, the same picture covers the screen: as tall as the screen and a
+    -- little wider, centred, so the mock's u follows the height.
+    local ox, sw = 0, w
+    if slack >= 1 then u = h / M.SHORT_ASPECT / 100; sw = 100 * u; ox = (w - sw) / 2 end
+    local function b(r) return { x = ox + r.x * u, y = r.y * u, w = r.w * u, h = r.h * u } end
     local walker = { x = -3 * u, y = h - 41.82 * u, w = 44.41 * u, h = 49.82 * u }
     return { wide = false, short = true, u = u, start = b(M.PHONE.start), create = b(M.PHONE.create),
-      login = b(M.PHONE.login), walker = walker, scene = { x = 0, y = 0, w = w, h = h },
+      login = b(M.PHONE.login), walker = walker, scene = { x = ox, y = 0, w = sw, h = h },
       button_px = 3.42 * u, login_px = 3.3 * u }
   end
-  local k = math.min(w / M.W, h / M.H)
-  local ox = (w - M.W * k) / 2
-  local function t(b) return { x = ox + b.x * k, y = b.y * k, w = b.w * k, h = b.h * k } end
-  return { wide = false, short = false, u = k, k = k, ox = ox, start = t(M.START), create = t(M.CREATE),
-    login = t(M.LOGIN), walker = t(M.WALKER), scene = { x = ox, y = 0, w = M.W * k, h = M.H * k },
-    button_px = 13.338 * k, login_px = 12.87 * k }
+  -- The tall picture covers the screen, centred; the live boxes move and scale with it. The otter
+  -- keeps its place at the screen's left edge and stands on the picture's floor.
+  local k, ox, oy = M.cover(w, h)
+  local function t(b) return { x = ox + b.x * k, y = oy + b.y * k, w = b.w * k, h = b.h * k } end
+  local walker = t(M.WALKER)
+  walker.x = M.WALKER.x * k
+  return { wide = false, short = false, u = k, k = k, ox = ox, oy = oy, start = t(M.START),
+    create = t(M.CREATE), login = t(M.LOGIN), walker = walker,
+    scene = { x = ox, y = oy, w = M.W * k, h = M.H * k }, button_px = 13.338 * k, login_px = 12.87 * k }
 end
 
 -- The wide scene's cover box in CSS px (the stage and the capture are both 16:9 at 1920x1080).

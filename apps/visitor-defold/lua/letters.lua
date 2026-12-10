@@ -13,8 +13,7 @@
 --   color-recall      lua/colorgame.lua's run result, with the run's score
 --   seasonal-item     main/gui/seasonal.gui_script, with the item's id
 --   fish-caught       main/pond/fishing.gui_script, with the fish species
--- Not emitted by any screen yet: account-created (a completed sign-up; the account card is an
--- excluded file for this task).
+--   account-created   lua/quests.lua, when a member's letters slot is read
 local M = {}
 
 M.VERSION = 1

@@ -83,6 +83,23 @@ test("quests: a guest's demo progress merges into the account, and only then doe
   eq(q:room_cleaning_free(), false)
 end)
 
+test("quests: signing in alone completes letter 4, with no screen reporting it", function()
+  local q, _, answer_get, puts = recorder(nil)
+  q:set_member(nil)
+  finish_demo(q)
+  eq(q.progress.delivered[#q.progress.delivered], 4)
+  eq(#q.progress.completed, 4, "letter 4 waits for the account")
+
+  q:set_member("m1")
+  answer_get()
+  eq(#q.progress.delivered, 6)
+  eq(q.progress.delivered[6], 5)
+  eq(q:room_cleaning_free(), true)
+  ok(#puts() >= 1, "the merged demo progress was uploaded")
+  q:report("room-clean")
+  eq(q:room_cleaning_free(), false)
+end)
+
 test("quests: signing out starts a fresh guest demo; unknown kinds are refused", function()
   local q, _, answer_get = recorder(nil)
   q:set_member(nil)
@@ -114,7 +131,7 @@ end)
 test("quests: the server's merge comes back and is adopted", function()
   local q, _, answer_get, puts = recorder({
     delivered = { 0, 1 }, opened = {}, completed = { 0 },
-    counters = { ["view-artwork"] = 3 }, seen = { ["view-artwork"] = { "a", "b", "c" } },
+    counters = { ["view-artwork"] = 3, ["account-created"] = 1 }, seen = { ["view-artwork"] = { "a", "b", "c" } },
   })
   q:set_member("m1"); answer_get()
   eq(q.progress.completed[1], 0)

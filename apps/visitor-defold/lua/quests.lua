@@ -86,6 +86,8 @@ function M:set_member(id)
     local waiting_fns = self.pending
     self.pending = {}
     for _, fn in ipairs(waiting_fns) do progress = fn(progress) end
+    -- Being signed in is the account: letter 4 completes here, whichever screen made it (recorded once).
+    progress = Letters.record_event(progress, "account-created")
     self.progress = Letters.settle(progress)
     changed(self)
     local merged = Letters.merge_slot(self.doc, Letters.to_slot(self.progress))

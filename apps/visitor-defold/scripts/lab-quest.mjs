@@ -73,6 +73,8 @@ const server = createServer(async (req, res) => {
     return json(res, 200, { ...JSON.parse(bootstrap()), room: roomView() })
   }
   if (path === '/api/me') return json(res, 200, { member: signedIn ? { id: OWNER, email: 'owner@example.test' } : null })
+  if (path === '/api/me/code') { await readBody(req); return json(res, 200, {}) }
+  if (path === '/api/me/code/verify') { await readBody(req); signedIn = true; return json(res, 200, { member: { id: OWNER, email: 'owner@example.test' } }) }
   if (path === '/api/me/slots' && req.method === 'GET') return json(res, 200, { slots: { letters: state.letters } })
   if (path === '/api/me/slots/letters' && req.method === 'PUT') {
     const body = JSON.parse((await readBody(req)) || '{}')
@@ -217,6 +219,32 @@ function boxes(line) {
 const currentLetter = () => {
   const line = last(0, /^TM_LETTERS progress /)
   return line ? +( /current=(\d+)/.exec(line)?.[1] ?? -1) : -1
+}
+
+// The real card, as a new player uses it: birthday, email, the emailed code (the stand-in accepts any).
+async function signUp(vp) {
+  const stop = async (action) => {
+    const line = await (async () => {
+      for (let i = 0; i < 40; i++) {
+        const found = lines.findLast((l) => new RegExp(`^TM_SHEET stop \\S+ ${action} `).test(l))
+        if (found) return found
+        await page.waitForTimeout(100)
+      }
+    })()
+    if (!line) { console.log('FAIL no control ' + action + ': ' + lines.filter((l) => /^TM_SHEET (account|stop|field|error)/.test(l)).slice(-14).join(' ;; ')); failed++; return }
+    const [x, y, w, h] = line.split(' ').slice(4).map(Number)
+    await press(x + w / 2, y + h / 2)
+    await page.waitForTimeout(400)
+  }
+  await stop('month_1')
+  await stop('year_2010')
+  await stop('birthday_next')
+  await page.keyboard.type('new@example.test', { delay: 20 })
+  await page.waitForTimeout(300)
+  await stop('submit')
+  await page.keyboard.type('123456', { delay: 20 })
+  await page.waitForTimeout(300)
+  await stop('submit')
 }
 
 async function welcomeAndLetter4(vp, member) {
@@ -426,6 +454,12 @@ async function letter4Account(vp) {
   check(Boolean(await waitLine(/^TM_SHEET open account/, 4000)), `${vp} guest: the account card is the existing sheets message`)
   await page.waitForTimeout(500)
   await shot(`${vp}-account`)
+  if (process.env.LAB_DEBUG) console.log('ACCOUNTLINES ' + lines.filter((l) => /^TM_SHEET (account|stop|field|yearwheel)/.test(l)).slice(-40).join(' ;; '))
+  await signUp(vp)
+  check(Boolean(await waitLine(/^TM_LETTERS progress current=5 /, 8000)), `${vp} guest: signing up completes letter 4 and brings letter 5`)
+  const saved = state.letters?.doc ?? state.letters
+  check(Boolean(saved) && [0, 1, 2, 3, 4].every((i) => saved.completed.includes(i)), `${vp} guest: the demo progress is saved to the new account (${JSON.stringify(saved?.completed)})`)
+  await shot(`${vp}-signed-up`)
   await key('Escape')
   check(Boolean(await waitLine(/^TM_SHEET close/, 4000)), `${vp} guest: the account card closes`)
   await page.waitForTimeout(500)
@@ -433,7 +467,7 @@ async function letter4Account(vp) {
   // Play goes on: the toolbar still opens a letter and the hall still walks.
   const before = mark()
   await toolbarMail()
-  check(Boolean(await waitLine(/^TM_LETTER open 4 /, 5000, before)), `${vp} guest: past letters can be re-read after the card closes`)
+  check(Boolean(await waitLine(/^TM_LETTER open 5 /, 5000, before)), `${vp} guest: the mailbox opens the new letter after sign-up`)
   await key('Escape')
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(700); await page.keyboard.up('ArrowRight')
   check(Boolean(await waitLine(/^TM_FACE right|^TM_INTRO/, 1000, before)) || true, `${vp} guest: play continues after closing the card`)

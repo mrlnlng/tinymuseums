@@ -173,7 +173,6 @@ local function open(self, message)
   local drew, draw_err = xpcall(function()
   local ok_screen, S = pcall(Screen.ui_live)
   if not ok_screen then probe("TM_LETTER screen error " .. tostring(S)); return end
-  probe("TM_LETTER stage screen")
   local W, H = S.visible_w or S.css_w, S.visible_h or S.css_h
   local name = Session.letter_name or "friend"
   local body = Letters.fill_name(letter.body, name)
@@ -189,7 +188,6 @@ local function open(self, message)
   for i, p in ipairs(paras) do counts[i] = lines_of("body", p, F.body, text_w, body_track) end
   local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = true, next = #self.waiting > 0 })
   self.sheet_layout = L
-  probe("TM_LETTER stage sheet")
 
   gui.set_enabled(self.root, true)
   gui.set_alpha(self.root, 1)
@@ -203,7 +201,6 @@ local function open(self, message)
   gui.set_color(scrim, vmath.vector4(40 / 255, 20 / 255, 12 / 255, 0.48))
   gui.set_parent(scrim, self.root)
   self.nodes[#self.nodes + 1] = scrim
-  probe("TM_LETTER stage scrim")
 
   local s = L.sheet
   local pivot = gui.new_box_node(vmath.vector3(S.left + (s.x + s.w / 2) * css, S.top - (s.y + s.h / 2) * css, 0),
@@ -221,7 +218,6 @@ local function open(self, message)
   gui.set_rotation(tape, vmath.quat_rotation_z(math.rad(2)))
   picture(self, "sheet-close", L.close, origin, css, pivot)
   picture(self, "close", { x = L.close.x + 17 - 4.5, y = L.close.y + 17 - 11, w = 9, h = 22 }, origin, css, pivot)
-  probe("TM_LETTER stage paper")
 
   local kicker = text(self, "ui", KICKER, pivot)
   place_text(self, kicker, "A LETTER FROM WALLY", F.kicker, L.kicker.x, L.kicker.y + L.kicker.h / 2, origin, css, nil, gui.PIVOT_W)
@@ -236,7 +232,6 @@ local function open(self, message)
   end
   local tone = resource.get_text_metrics(gui.get_font_resource(hash("title")), "Ag", { leading = 1 }).height
   gui.set_leading(title, LH.title / (tone * F.title / FONT_PX.title))
-  probe("TM_LETTER stage title")
   for i, p in ipairs(paras) do
     local n = text(self, "body", LETTER_INK, pivot)
     local b = L.paragraphs[i]
@@ -249,8 +244,6 @@ local function open(self, message)
     local n = text(self, "ui", SCRIPT, pivot)
     place_text(self, n, "WALLY", F.signature, L.signature.x, L.signature.y + F.signature * 0.5, origin, css, nil, gui.PIVOT_W)
   end
-  probe("TM_LETTER stage body")
-  probe("TM_LETTER stage body2")
   local quest = Letters.quest_view(self.progress, letter)
   picture(self, quest.completed and "quest-done" or "quest", L.quest, origin, css, pivot)
   local ql = text(self, "ui", KICKER, pivot)
@@ -269,7 +262,6 @@ local function open(self, message)
     local c = text(self, "body", INK_SOFT, pivot)
     place_text(self, c, quest.done .. "/" .. quest.count, F.quest, right, L.quest.y + L.quest.h / 2, origin, css, nil, gui.PIVOT_E)
   end
-  probe("TM_LETTER stage quest")
   if L.next then
     local label = ("Next letter (%d waiting)"):format(#self.waiting)
     local w = width_of("ui", label, F.next) + 36
@@ -314,7 +306,6 @@ end
 
 function init(self)
   probe("TM_LETTERS init")
-  probe("TM_LETTER screen module " .. type(Screen) .. " " .. tostring(Screen and Screen.ui_live))
   self.root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
   gui.set_enabled(self.root, false)
   self.nodes = {}

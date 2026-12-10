@@ -168,6 +168,18 @@ test("letters: an account made earlier makes letter 4 complete as soon as it is 
   same(progress.delivered, { 0, 1, 2, 3, 4, 5 })
 end)
 
+test("letters: the account is offered only once letter 4 has arrived", function()
+  local progress = welcome()
+  eq(L.account_invite_ready(progress), false)
+  for _, piece in ipairs({ "a", "b", "c" }) do progress = L.record_event(progress, "view-artwork", piece) end
+  progress = L.record_event(progress, "color-recall", L.VALUES.score)
+  progress = L.record_event(progress, "change-outfit")
+  for _, item in ipairs({ "tree", "wreath" }) do progress = L.record_event(progress, "seasonal-item", item) end
+  eq(L.account_invite_ready(progress), false, "still before the third seasonal item")
+  progress = L.record_event(progress, "seasonal-item", "star")
+  eq(L.account_invite_ready(progress), true, "letter 4 has arrived")
+end)
+
 test("letters: room cleaning is free only while letter 5 is the active quest", function()
   local progress = through_letter_3(true)
   progress = L.record_event(progress, "account-created")

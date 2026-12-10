@@ -366,7 +366,9 @@ local function open_letter(self, letter)
   if L.title.h <= LH.title + 0.5 then
     set_text(self, title, letter.title, F.title, L.title.x, L.title.y + L.title.h / 2, gui.PIVOT_W, origin)
   else
-    set_text(self, title, letter.title, F.title, L.title.x, L.title.y, gui.PIVOT_NW, origin, L.title.w)
+    local face = resource.get_text_metrics(gui.get_font_resource(hash("title")), "Ag", { leading = 1 }).height
+    local lift = (face * F.title / PX.title - LH.title) / 2
+    set_text(self, title, letter.title, F.title, L.title.x, L.title.y - math.max(0, lift), gui.PIVOT_NW, origin, L.title.w)
   end
   local tone = resource.get_text_metrics(gui.get_font_resource(hash("title")), "Ag", { leading = 1 }).height
   gui.set_leading(title, LH.title / (tone * F.title / PX.title))

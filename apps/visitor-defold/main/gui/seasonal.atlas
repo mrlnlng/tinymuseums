@@ -1,0 +1,9 @@
+images {
+  image: "/assets/seasonal/star.png"
+}
+images {
+  image: "/assets/seasonal/tree.png"
+}
+images {
+  image: "/assets/seasonal/wreath.png"
+}

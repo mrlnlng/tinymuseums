@@ -13,6 +13,8 @@ test("guide talk: the guide by the door, the invite a guest hears, the offer (do
   eq(#lines, 2); eq(lines[2], G.ACCOUNT_INVITE)
   eq(#G.lines({ lines = { "Hi." } }, true), 1)
   eq(#G.lines({ lines = { "Hi.", G.ACCOUNT_INVITE } }, false), 2)
+  eq(#G.lines({ lines = { "Hi." } }, false, false), 1, "the demo asks for no account before letter 4")
+  eq(#G.lines({ lines = { "Hi." } }, true, false), 1)
   eq(G.offer("pond"), "Take me to the pond"); eq(G.offer("atelier"), "Take me to the fashion area")
 end)
 

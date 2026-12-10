@@ -156,7 +156,8 @@ function M.make_round(streak, rng)
 end
 
 -- The game (ColorRecall.tsx). Phases: intro, show, mask, pick, over. Actions return a list of events
--- for the GUI: { sound = name }, { earn = { game, score } }, { quest = "finish-minigame" }, { best = n }.
+-- for the GUI: { sound = name }, { earn = { game, score } }, { quest = "color-recall", score = run },
+-- { best = n }. A run's score is its final streak.
 M.MASK_S, M.FEEDBACK_S = 0.35, 0.5
 local Game = {}
 Game.__index = Game
@@ -195,7 +196,7 @@ function Game:choose(i)
     return ev
   end
   self.phase = "over"
-  local ev = { { quest = "finish-minigame" }, { sound = "failure" } }
+  local ev = { { quest = "color-recall", score = self.streak }, { sound = "failure" } }
   if self.streak > 0 then ev[#ev + 1] = { earn = { game = "colorrecall", score = self.streak } } end
   if self.streak > self.best then self.best = self.streak; ev[#ev + 1] = { best = self.best } end
   return ev

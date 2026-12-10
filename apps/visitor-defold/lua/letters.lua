@@ -9,12 +9,12 @@
 --   change-outfit     main/atelier/atelier.script:684, :689
 --   room-clean        main/room/decor.lua:527, main/room/room.script:674
 --   place-decoration  main/room/decor.lua:199
--- Not emitted by any screen yet (the next task wires them):
---   welcome           after Peanut's first-visit welcome
---   color-recall      the Color Recall result, with the run's score
---   seasonal-item     picking up a hidden seasonal item, with its id
---   account-created   a completed sign-up
---   fish-caught       a pond catch, with the fish species
+--   welcome           main/gui/guidetalk.gui_script, after Peanut's first-visit welcome
+--   color-recall      lua/colorgame.lua's run result, with the run's score
+--   seasonal-item     main/gui/seasonal.gui_script, with the item's id
+--   fish-caught       main/pond/fishing.gui_script, with the fish species
+-- Not emitted by any screen yet: account-created (a completed sign-up; the account card is an
+-- excluded file for this task).
 local M = {}
 
 M.VERSION = 1
@@ -406,6 +406,13 @@ function M.current_letter(progress)
   if latest == nil then return nil end
   return M.letter_by_id(latest)
 end
+
+-- True once letter 4 has arrived: the demo is over, so an account may be offered. Before that the
+-- guest screens keep their locks quiet and never ask for a sign-up.
+function M.account_invite_ready(progress)
+  return type(progress) == "table" and contains(progress.delivered or {}, 4)
+end
+M.account_ask_ready = M.account_invite_ready
 
 -- True while letter 5 is the active quest: cleaning is free then, and paid otherwise.
 function M.room_cleaning_free(progress)

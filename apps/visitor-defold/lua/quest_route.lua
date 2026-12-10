@@ -13,11 +13,14 @@ M.ROOM = {
   ["calendar-claim"] = "personal",
   ["view-artwork"] = "hall",
   ["finish-minigame"] = "hall",
+  ["color-recall"] = "hall",
+  ["seasonal-item"] = "hall",
   ["seasonal-items"] = "hall",
   ["change-outfit"] = "atelier",
+  ["fish-caught"] = "pond",
 }
--- A kind that needs the visitor to be somewhere the player has no address for (Wally's email sign-up
--- is outside the museum) is deliberately absent: M.room returns nil and the talk box says the label.
+-- account-created has no room: the account card is the way on, so M.room returns nil and the talk box
+-- says the letter's label instead.
 
 function M.room(kind)
   return M.ROOM[kind]

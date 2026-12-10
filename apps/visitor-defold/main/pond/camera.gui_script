@@ -7,6 +7,7 @@
 local P = require "lua.pondphoto"
 local PLACE = (require "lua.pondpanels").POND_NAME -- the pond page's document.title
 local PondNet = require "main.pond.pondnet"
+local Letters = require "lua.letters"
 local Panels = require "lua.pondpanels"
 local Session = require "main.session"
 local Screen = require "lua.screen"
@@ -558,7 +559,9 @@ local function layout(self)
     local o = { b.x - 10 + (b.w + 20) / 2, b.y + b.h / 2 }
     local function at(n, r) place(self, n, r, o) end
     if self.album_state ~= "ready" then
-      put(self, self.album_note, self.album_state == "guest" and "Sign in to keep a photo album."
+      local album_guest = Letters.account_invite_ready(Session.letters) and "Sign in to keep a photo album."
+        or "Guests can take photos; the album is kept for members."
+      put(self, self.album_note, self.album_state == "guest" and album_guest
         or self.album_state == "error" and "The album could not be fetched just now." or "Opening the album…", b.x + b.w / 2, b.y + 30, 15, o)
       return
     end

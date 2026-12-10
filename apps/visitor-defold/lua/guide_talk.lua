@@ -58,10 +58,12 @@ end
 function M.near(spot, player_x) return math.abs(player_x - spot.x) < M.NEAR end
 function M.facing(spot, player_x) return player_x < spot.x and -1 or 1 end
 
-function M.lines(guide, signed_in)
+-- ask is false while the visitor is still playing the demo before letter 4: the guide keeps its own
+-- lines and the locked door, but does not invite a sign-up yet.
+function M.lines(guide, signed_in, ask)
   local out = {}
   for i, l in ipairs(guide.lines or {}) do out[i] = l end
-  if signed_in then return out end
+  if signed_in or ask == false then return out end
   for _, l in ipairs(out) do if l == M.ACCOUNT_INVITE then return out end end
   out[#out + 1] = M.ACCOUNT_INVITE
   return out

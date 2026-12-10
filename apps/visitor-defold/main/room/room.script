@@ -646,6 +646,9 @@ local function build(self, view)
   self.can_edit = view.canEdit == true
   self.open = view.open == true
   Session.in_own_room = self.can_edit -- the house hides in your own room
+  if self.can_edit and type(view.ownerName) == "string" and view.ownerName ~= "" then
+    Session.letter_name = view.ownerName -- Wally's [Name], filled in by the global letter sheet
+  end
   self.arrangement = Room.kept(type(view.placements) == "table" and view.placements or {})
   -- The arched window follows the player's own clock (19:00-06:00 is night); checked again while
   -- the room is open, so it changes across the boundary without a reload.

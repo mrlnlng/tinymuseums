@@ -8,11 +8,10 @@ test("quest route: every letter has Wally's label, and a room when one is mapped
     local kind = letter.condition.kind
     eq(label, Letters.QUEST_LABEL[kind] or letter.title)
     if room then
-      ok(room == "personal" or room == "hall" or room == "atelier", kind .. " routes to " .. tostring(room))
+      ok(room == "personal" or room == "hall" or room == "atelier" or room == "pond", kind .. " routes to " .. tostring(room))
     end
   end
-  -- lua/quest_route.lua still maps the old kinds; the screen wiring task adds color-recall,
-  -- seasonal-item and fish-caught. Until then those letters say their quest label.
+  -- The gallery and pond quests route to the rooms that answer them; account creation has no room.
 end)
 
 test("quest route: furniture, cleaning and the calendar are personal; art and games are the hall", function()
@@ -21,8 +20,12 @@ test("quest route: furniture, cleaning and the calendar are personal; art and ga
   eq(Route.room("calendar-claim"), "personal")
   eq(Route.room("view-artwork"), "hall")
   eq(Route.room("finish-minigame"), "hall")
+  eq(Route.room("color-recall"), "hall")
+  eq(Route.room("seasonal-item"), "hall")
   eq(Route.room("seasonal-items"), "hall")
   eq(Route.room("change-outfit"), "atelier")
+  eq(Route.room("fish-caught"), "pond")
+  eq(Route.room("account-created"), nil)
   eq(Route.room("email-signup"), nil)
   eq(Route.room("nonsense"), nil)
 end)

@@ -8,6 +8,7 @@
 --   refresh                  -- GET /api/wallet again (after a pond purchase, say)
 --   coin_found               -- the hall's hidden coin was tapped: CoinFound's card until a tap or Escape
 local Economy = require "lua.economy"
+local Letters = require "lua.letters"
 local CoinFound = require "lua.coin_found"
 local Net = require "lua.net"
 local Site = require "main.site"
@@ -47,6 +48,11 @@ end
 
 local function show_toast(self, t)
   local invite = t.kind == "invite"
+  -- Before letter 4 the demo never asks for an account: the guest stamp invite stays quiet.
+  if invite and not Letters.account_invite_ready(Session.letters) then
+    probe("TM_TOAST invite quiet")
+    return
+  end
   if invite then msg.post("bootstrap:/sheets#sheets", "guest_nudge", { after = 2.0 }) end
   gui.set_enabled(self.coin, t.kind == "earned")
   gui.set_text(self.label, invite and Economy.INVITE_TEXT .. " " or t.text)
@@ -320,6 +326,7 @@ local function update_visit(self, dt)
 end
 
 function init(self)
+  probe("TM_ECONOMY init")
   self.watchers = {}
   self.base = Site.base("tiny.api_base")
   local function transport(method, url, headers, body, done)

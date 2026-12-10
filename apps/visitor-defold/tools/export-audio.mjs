@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { writeVoices } from './voice-synth.mjs'
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..')
 const repo = join(app, '../..')
@@ -143,6 +144,8 @@ for (const sfx of POND) {
   rows.push({ name, seconds: samples.length / RATE, held: null })
 }
 await browser.close()
+// The NPCs' syllables (lua/voice.lua).
+for (const row of writeVoices(app)) { EFFECTS[row.name] = null; rows.push(row) }
 mkdirSync(join(app, 'assets/audio/music'), { recursive: true })
 const ffmpeg = execFileSync('ffmpeg', ['-version'], { encoding: 'utf8' }).split('\n')[0]
 if (!ffmpeg.includes(FFMPEG_PIN)) throw new Error(`ffmpeg ${FFMPEG_PIN} is pinned for bit-exact Ogg; found: ${ffmpeg}`)

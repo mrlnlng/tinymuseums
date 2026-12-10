@@ -299,6 +299,7 @@ end
 local function close(self, sound)
   if not self.talk then return end
   if sound then msg.post(AUDIO, "play", { name = "close" }) end
+  msg.post(AUDIO, "hush")
   self.talk = nil
   self.route_pending = nil
   self.pending_fishing = nil
@@ -488,6 +489,7 @@ local function show_line(self)
   local talk = self.talk
   local L = self.layout
   local S = self.screen
+  msg.post(AUDIO, "speak", { who = talk.npc, text = talk.dialogue and talk.dialogue.text or talk.lines[talk.at] })
   if talk.dialogue then return show_dialogue(self) end
   set_text(self.line, talk.lines[talk.at], L.line.px, S, L.line.w)
   local m = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")

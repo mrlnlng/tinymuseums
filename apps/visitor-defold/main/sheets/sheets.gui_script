@@ -1467,6 +1467,7 @@ end
 
 local function help_complete(self)
   local page = help_current(self)
+  msg.post(AUDIO, "hush")
   self.help_elapsed = Help.duration(page.paragraphs)
   self.help_streaming = false
   for i, node in ipairs(self.help_text_nodes or {}) do gui.set_text(node, page.paragraphs[i]) end
@@ -1754,6 +1755,7 @@ end
 local function close(self, quiet)
   if not self.sheet then return end
   if not quiet then play("close") end
+  if self.sheet == "help" then msg.post(AUDIO, "hush") end
   if self.sheet == "account" then msg.post(ECONOMY, "unsubscribe") end
   if self.sheet == "home" then msg.post(HUD, "top", { on = false }) end
   -- The portrait turn card may come back once the desk is closed.
@@ -1771,6 +1773,12 @@ local function close(self, quiet)
   probe("TM_SHEET close")
 end
 
+-- Peanut talks while the page streams (lua/voice.lua).
+local function help_speak(self)
+  local page = help_current(self)
+  msg.post(AUDIO, "speak", { who = "peanut", text = table.concat(page.paragraphs, " "), limit = Help.duration(page.paragraphs) })
+end
+
 -- NEXT: while a page streams it completes it; once complete it turns the page, and on the last page
 -- (whose pill says DONE) it closes the desk.
 local function help_next(self)
@@ -1784,6 +1792,7 @@ local function help_next(self)
     self.help_elapsed = self.help_still and 1e9 or 0
     self.help_streaming = not self.help_still
     play("blip")
+    help_speak(self)
     probe(("TM_SHEET help next page=%d/%d"):format(self.help_page, #pages))
     return render(self)
   end
@@ -2030,6 +2039,7 @@ local function open(self, m)
     self.help_streaming = not self.help_still
     self.help_elapsed = self.help_still and 1e9 or 0
     self.help_text_nodes = {}
+    help_speak(self)
     -- The portrait phone's "turn sideways" card is over every sheet. The owner asked for a portrait
     -- help desk, so the desk suppresses it while open; close brings it back.
   elseif sheet == "bug" then

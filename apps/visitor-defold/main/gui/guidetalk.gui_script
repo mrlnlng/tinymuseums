@@ -92,6 +92,7 @@ local function close(self, sound)
     msg.post("hall#hall", "welcome_done")
   end
   if sound then msg.post(AUDIO, "play", { name = "close" }) end
+  msg.post(AUDIO, "hush")
   self.talk = nil
   gui.set_enabled(self.root, false)
   Overlays.set("guidetalk", false)
@@ -101,6 +102,10 @@ end
 
 local function show_line(self)
   local talk = self.talk
+  if talk.spoken ~= talk.at then
+    talk.spoken = talk.at
+    msg.post(AUDIO, "speak", { who = talk.npc, text = talk.lines[talk.at] })
+  end
   local last = talk.at == #talk.lines
   local labels
   if talk.welcome then labels = last and { "Done" } or { "Next" }

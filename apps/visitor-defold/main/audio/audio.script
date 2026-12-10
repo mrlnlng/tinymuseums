@@ -1,12 +1,14 @@
 -- Sound for the whole session (plan 3.5): it lives in the bootstrap collection, so a room change never
 -- cuts it. Rooms post to "bootstrap:/audio#audio": play { name }, music { track } (nil for none), hold
 -- { on } (holdMusic), song { on } (the pond Ipod), announce { text }, toggle, set_volume { volume },
+-- speak { who, text, limit } and hush (an NPC's babble, lua/voice.lua),
 -- get_state (answered, like toggle, with sound_state { enabled } to the sender).
 -- The rules (first gesture, muted, hidden page, levels) are lua/audio.lua's. The hall track comes from a
 -- sound component in this archive; the rooms' tracks are page audio on html5, fetched when a room asks
 -- for them, so the first download does not grow.
 local Audio = require "lua.audio"
 local Announce = require "lua.announce"
+local Voice = require "lua.voice"
 local effects = require "main.audio.effects"
 local music = require "main.audio.music"
 local music_web = require "main.audio.music_web"
@@ -156,8 +158,21 @@ local function step_audio(self)
   probe("TM_AUDIO walking " .. (on and "on" or "off"))
 end
 
+-- An NPC talking: one voice at a time, a new line replacing the old. A frame that arrives late plays
+-- only its newest syllable, never a pile of them.
+local function step_voice(self, dt)
+  local say = self.say
+  if not say then return end
+  say.t = say.t + dt
+  local due
+  while say.plan[say.at] and say.plan[say.at].at <= say.t do due, say.at = say.plan[say.at], say.at + 1 end
+  if not say.plan[say.at] then self.say = nil end
+  if due and Audio.effects_gain(self.audio) > 0 then sound.play("#" .. due.name, { speed = due.speed }) end
+end
+
 function update(self, dt)
   step_audio(self)
+  step_voice(self, dt)
   step_music(self, dt)
   if not html5 then return end
   -- A hidden tab or a phone in the background goes quiet, as the web player's visibility handling does.
@@ -180,6 +195,12 @@ function on_message(self, message_id, message, sender)
       sound.play("#" .. name)
       probe("TM_AUDIO play " .. name)
     end
+  elseif message_id == hash("speak") then
+    local plan = Voice.plan(message.who, message.text, message.limit)
+    self.say = { plan = plan, at = 1, t = 0 }
+    probe(("TM_AUDIO speak %s %d"):format(tostring(message.who), #plan))
+  elseif message_id == hash("hush") then
+    self.say = nil
   elseif message_id == hash("music") then
     local track = message.track
     -- Every room posts its track on init: a new room starts standing (stage.ts dispose setWalking(false)).

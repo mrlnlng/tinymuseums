@@ -256,12 +256,20 @@ local function fresh_model(kind)
     card = { page = 1, elapsed = 0 }, shop = { tab = "bait" }, trade = {} }
 end
 
+-- Marlow talks while their page streams (lua/voice.lua).
+local function speak_page(self)
+  local page = P.marlow_pages()[self.m.card.page or 1]
+  if page then
+    msg.post(AUDIO, "speak", { who = "marlow", text = table.concat(page.paragraphs, " "), limit = Talk.duration(page.paragraphs) })
+  end
+end
+
 local function enter_kind(self, kind)
   self.m.kind = kind
   self.scroll = 0
   self.probed_rects = nil
-  if kind == "marlow" then self.m.card = { page = 1, elapsed = 0 }; self.card_sig = nil
-  else self.card_sig = nil end
+  if kind == "marlow" then self.m.card = { page = 1, elapsed = 0 }; self.card_sig = nil; speak_page(self)
+  else self.card_sig = nil; msg.post(AUDIO, "hush") end
   if kind == "bounties" and not self.m.bounties.status then load_bounties(self)
   elseif kind == "leaderboard" and not self.m.board.status then load_board(self)
   elseif kind == "fishdex" and not self.m.dex.status then load_dex(self) end
@@ -295,6 +303,7 @@ local function close(self, quiet, then_msg)
   Ops.clear(self.cv)
   self.L = nil
   if not quiet then play("close") end
+  msg.post(AUDIO, "hush")
   set_cursor(self, nil)
   Cursor.stops("pond-panels", nil, nil)
   blur(self, nil)
@@ -391,12 +400,14 @@ local function marlow_next(self)
   local full = Talk.duration(page.paragraphs)
   if not card_still(self) and (card.elapsed or 0) < full then
     card.elapsed = full
+    msg.post(AUDIO, "hush")
     probe(("TM_PANEL marlow complete page=%d/%d tap"):format(card.page, #pages))
     return dirty(self)
   end
   if (card.page or 1) < #pages then
     card.page, card.elapsed = (card.page or 1) + 1, 0
     play("blip")
+    speak_page(self)
     probe(("TM_PANEL marlow page=%d/%d"):format(card.page, #pages))
     return dirty(self)
   end

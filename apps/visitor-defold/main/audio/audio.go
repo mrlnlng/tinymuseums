@@ -163,6 +163,18 @@ components {
   component: "/main/audio/pond-coin.sound"
 }
 components {
+  id: "voice-a"
+  component: "/main/audio/voice-a.sound"
+}
+components {
+  id: "voice-e"
+  component: "/main/audio/voice-e.sound"
+}
+components {
+  id: "voice-o"
+  component: "/main/audio/voice-o.sound"
+}
+components {
   id: "music-hall"
   component: "/main/audio/music-hall.sound"
 }

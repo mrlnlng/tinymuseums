@@ -1069,6 +1069,9 @@ local function theme_picture(self, t, r, group)
     local a = Spec.aspect[ref] or 1
     local h = inner.h * (i == 1 and 0.48 or 0.30)
     local w = h * a
+    -- A wide thing (a rug, the sofa) shrinks to its share of the picture instead of spilling off the card.
+    local slot = inner.w / #t.props
+    if w > slot then w, h = slot, slot / a end
     local x = inner.x + inner.w * ((i - 0.5) / #t.props) - w / 2
     local y = inner.y + inner.h - h - (i == 1 and 2 or 0)
     local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
@@ -1256,7 +1259,7 @@ local function draw_fx(self)
     local t = text(self, "ui", INK, "fx")
     set_text(self, t, ring.left .. "s", 11, ring.x, ring.y - 19, gui.PIVOT_CENTER)
   end
-  if self.mode == "edit" and fx.edges then
+  if self.mode == "edit" and fx.edges and not self.theme_open then
     local area_right = (self.L and self.L.mode == "side") and (self.L.panel.x - 10) or (self.W - 10 - (self.safe.right or 0))
     for _, side in ipairs({ "left", "right" }) do
       local n = fx.edges[side]
@@ -1863,12 +1866,14 @@ end
 local function open_themes(self)
   self.theme_open, self.theme_choice = true, nil
   play("click")
+  draw_fx(self)
   show_themes(self)
 end
 
 local function close_themes(self)
   self.theme_open, self.theme_choice = nil, nil
   clear_group(self, "themes")
+  draw_fx(self)
 end
 
 local function choose_theme(self, id)
@@ -2262,6 +2267,12 @@ function on_input(self, action_id, action)
     else Cursor.release(OWNER) end
   end
   if self.theme_open then
+    if action_id == hash("back") and action.pressed then
+      self.theme_open, self.theme_choice = nil, nil
+      clear_group(self, "themes")
+      draw_fx(self)
+      play("close")
+    end
     if action_id == PRESS then
       if action.released then
         if self.theme_choice then

@@ -8990,9 +8990,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/account_flow.lua": {
-    "mtime": 1796799055.594905,
-    "seen": 1796843485.6814575,
-    "ast_hash": "b8b42750165705a7b325b6975698d979",
+    "mtime": 1796870652.1492949,
+    "seen": 1796870896.412809,
+    "ast_hash": "bb8372e2321bb31926bfb1e8a84cff28",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/bug_report.lua": {
@@ -9140,9 +9140,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/sheet_test.lua": {
-    "mtime": 1796797990.4125557,
-    "seen": 1796843485.6818304,
-    "ast_hash": "fa8cd7725a9c65780f52b3e608a9321b",
+    "mtime": 1796870652.1507754,
+    "seen": 1796870896.4132073,
+    "ast_hash": "65a3144a88a3ff128f4a4ed4ee83d21f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/signs_test.lua": {
@@ -9494,9 +9494,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/text_input.lua": {
-    "mtime": 1796834904.9590316,
-    "seen": 1796843485.681557,
-    "ast_hash": "94cbedc880901817bffc649aeff13389",
+    "mtime": 1796870652.1494713,
+    "seen": 1796870896.4129126,
+    "ast_hash": "b968dfd394e9f15f65e74242011fd1f3",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/quests/quests.go": {
@@ -9512,9 +9512,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/text_input_test.lua": {
-    "mtime": 1796834917.649162,
-    "seen": 1796843485.6818452,
-    "ast_hash": "99525a41ca51c09a904caa0fecb589c9",
+    "mtime": 1796870652.1512158,
+    "seen": 1796870896.4132237,
+    "ast_hash": "663147c7d480c52eca1640821635e0c0",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/pondrisk.lua": {
@@ -12566,9 +12566,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/web/engine_template.html": {
-    "mtime": 1796850814.7987833,
-    "seen": 1796851056.6744452,
-    "ast_hash": "7c480776db128f234776e97891f2a95b",
+    "mtime": 1796870652.1514957,
+    "seen": 1796870896.4137604,
+    "ast_hash": "bdbfcdcceb2beb7739b09abfe7cf11fc",
     "semantic_hash": ""
   },
   "apps/web/src/app/api/studio/README.md": {
@@ -13442,9 +13442,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-keyboard.mjs": {
-    "mtime": 1796834917.6568792,
-    "seen": 1796843485.6816895,
-    "ast_hash": "e886d256c5a4cf4958bd7a559f2ef46a",
+    "mtime": 1796870652.1501803,
+    "seen": 1796870896.413064,
+    "ast_hash": "fa816f38a686c89a7ea2967a0274168b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-npc-face.mjs": {
@@ -14756,9 +14756,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-toolbar.mjs": {
-    "mtime": 1796850814.7979033,
-    "seen": 1796851056.673779,
-    "ast_hash": "fbe92fd7b5d3b24c223424e0d5363d57",
+    "mtime": 1796870652.1507754,
+    "seen": 1796870896.4131007,
+    "ast_hash": "4c8706c418a68c4acf67dc96bd4ea00c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/backpack_test.lua": {
@@ -14834,9 +14834,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/account_email_test.lua": {
-    "mtime": 1796799055.5950124,
-    "seen": 1796843485.6817613,
-    "ast_hash": "6a574ac9a1ce95b9d47db92b4f0a1fd1",
+    "mtime": 1796870652.1507754,
+    "seen": 1796870896.4131315,
+    "ast_hash": "0f632270e38e06c973ecb320bd257b84",
     "semantic_hash": ""
   },
   "apps/web/src/app/account/email/page.tsx": {
@@ -15164,9 +15164,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-account-ui.mjs": {
-    "mtime": 1796796596.810668,
-    "seen": 1796843485.681655,
-    "ast_hash": "52dad9425ed1900b0057156c42586be6",
+    "mtime": 1796870652.1501803,
+    "seen": 1796870896.413027,
+    "ast_hash": "42c2007d70a3cf979a4770e059367a58",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/sheets/pill-quiet-danger.png": {
@@ -25919,6 +25919,12 @@
     "mtime": 1796849725.1551962,
     "seen": 1796850063.1035573,
     "ast_hash": "a0bd9e0c0ffa7bf7e7bd5921f5e45b7f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/lab-account-stress.mjs": {
+    "mtime": 1796870652.1501803,
+    "seen": 1796870896.4130259,
+    "ast_hash": "b1730e95fb61172358b2e86ebe107e39",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

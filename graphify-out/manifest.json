@@ -8990,9 +8990,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/account_flow.lua": {
-    "mtime": 1796881825.6361969,
-    "seen": 1796882234.186676,
-    "ast_hash": "5572898cd67b87980d418298029adb9f",
+    "mtime": 1796887139.9525845,
+    "seen": 1796887351.9554274,
+    "ast_hash": "d440e50d6033e1dda9e6c017b6b38b89",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/bug_report.lua": {
@@ -9494,9 +9494,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/text_input.lua": {
-    "mtime": 1796885676.6066208,
-    "seen": 1796885889.984478,
-    "ast_hash": "a42c225f665532f4e4c7dbd68364c7e6",
+    "mtime": 1796887139.952708,
+    "seen": 1796887351.9555497,
+    "ast_hash": "d35588912b84f748488099e2ada7c259",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/quests/quests.go": {
@@ -9512,9 +9512,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/text_input_test.lua": {
-    "mtime": 1796885676.6076598,
-    "seen": 1796885889.984802,
-    "ast_hash": "0f0f3cb45f5a9126ed7dd56dab4ede5f",
+    "mtime": 1796887139.9528465,
+    "seen": 1796887351.955875,
+    "ast_hash": "2698cad8ea4483a829a921ac206f06f2",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/pondrisk.lua": {
@@ -17183,6 +17183,12 @@
     "mtime": 1796881826.2954953,
     "seen": 1796882234.188053,
     "ast_hash": "85111d2ab4b58d266a5326547b44678c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/account_flow_test.lua": {
+    "mtime": 1796887139.9527705,
+    "seen": 1796887351.95578,
+    "ast_hash": "60ab1e41c711f5a436c0c513ef781369",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

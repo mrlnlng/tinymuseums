@@ -65,3 +65,49 @@ test("account flow: a verify that fails offline is resent only by the button, ne
   s.fields.code.text = "654321"
   eq(Flow.act(s, "submit").kind, "verify")
 end)
+
+test("year wheel: slow drags add up, the same both ways, and stay in range", function()
+  local pitch = 34
+  -- Eight touch moves of 8.5 px down: two rows, where each move on its own is under a row.
+  local anchor, total = 100, 0
+  for i = 1, 8 do
+    local rows
+    rows, anchor = Flow.wheel_rows(anchor, 100 + i * 8.5, pitch)
+    total = total + rows
+  end
+  eq(total, 2)
+  -- The same moves up turn it two rows the other way, not one row per move.
+  anchor, total = 100, 0
+  for i = 1, 8 do
+    local rows
+    rows, anchor = Flow.wheel_rows(anchor, 100 - i * 8.5, pitch)
+    total = total + rows
+  end
+  eq(total, -2)
+  -- Down shows earlier years; the top row never leaves the list.
+  local years = Flow.birth_years({ year = 2026 })
+  local top = Flow.year_top(years)
+  eq(years[Flow.wheel_top(top, 3, #years)], years[top] - 3)
+  eq(Flow.wheel_top(top, 500, #years), 1)
+  eq(Flow.wheel_top(top, -500, #years), #years - Flow.WHEEL_ROWS + 1)
+end)
+
+test("year wheel: a flick turns it on, slows down and stops", function()
+  local samples = { { t = 0, y = 300 }, { t = 0.016, y = 280 }, { t = 0.033, y = 255 }, { t = 0.05, y = 230 } }
+  local v = Flow.fling_speed(samples, 0.06)
+  ok(v and v < -1000, "an upward flick gives a fast upward speed")
+  -- A finger that stopped before letting go, a slow drag, or moves all in one frame: no flick.
+  eq(Flow.fling_speed(samples, 0.3), nil)
+  eq(Flow.fling_speed({ { t = 0, y = 300 }, { t = 0.1, y = 295 } }, 0.1), nil)
+  eq(Flow.fling_speed({ { t = 0.2, y = 300 }, { t = 0.2, y = 200 } }, 0.2), nil)
+  -- 1500 px/s turns the wheel about 1500 / DECAY px (~11 rows) and then stops.
+  local f, total, frames, going = Flow.fling_new(1500), 0, 0, true
+  while going and frames < 600 do
+    local rows
+    rows, going = Flow.fling_step(f, 1 / 60, 34)
+    total, frames = total + rows, frames + 1
+  end
+  ok(not going, "the flick ends")
+  ok(total >= 9 and total <= 12, "a 1500 px/s flick turns about 11 rows, got " .. total)
+  ok(frames < 120, "and settles within two seconds, took " .. frames .. " frames")
+end)

@@ -450,14 +450,14 @@ async function runEngine(engine) {
           add(`viewer ${size.label}`, 'painting large, plaque right', !!hits && frameH >= (s.layout?.h ?? 0) * 0.7 && px > (hits ? num(hits, 1) : 0) + frameW,
             { frame: hits && [frameW, frameH], plaqueX: px, plaqueW: pw })
           const more = last(V.lines, /TM_VIEWER hits .* more=([\d.-]+),([\d.-]+),([\d.-]+),([\d.-]+)/)
-          // The framed stage often fits the whole plaque, so MORE is only tried when the body overflows.
+          // The framed stage often fits the whole plaque, so the more-arrow is only tried when the body overflows.
           add(`viewer ${size.label}`, 'hit line logged', !!more, { more: more && { x: num(more, 1), y: num(more, 2), w: num(more, 3), h: num(more, 4) } })
           if (more && num(more, 3) > 0) {
             const u = s.canvas.w / (s.layout?.w || s.canvas.w)
             const mx = s.canvas.x + (num(more, 1) + num(more, 3) / 2) * u, my = s.canvas.y + (num(more, 2) + num(more, 4) / 2) * u
             const mark = V.lines.length
             await tapTouch(V, vcdp, mx, my)
-            add(`viewer ${size.label}`, 'MORE scrolls the plaque', !!(await waitWalk(V, mark, /TM_VIEWER more scroll=/, 4000)))
+            add(`viewer ${size.label}`, 'the more-arrow scrolls the plaque', !!(await waitWalk(V, mark, /TM_VIEWER more scroll=/, 4000)))
             await sleep(400)
           }
           const file = join(app, `out/phone-controls/viewer-${size.label}.png`)

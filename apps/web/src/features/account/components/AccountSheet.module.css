@@ -266,6 +266,20 @@
 
 .inputError { border-color: #c0533a; }
 
+.codeInput {
+  padding-left: calc(16px + 0.35em);
+  text-align: center;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.35em;
+  font-variant-numeric: tabular-nums;
+}
+
+.codeInput::placeholder {
+  font-weight: 400;
+  letter-spacing: 0.35em;
+}
+
 .inputWrap { position: relative; }
 .inputWrap .input { padding-right: 48px; }
 

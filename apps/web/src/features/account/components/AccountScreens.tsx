@@ -6,14 +6,14 @@ import { useMember, type MemberInfo } from '@/shared/lib/slots'
 import { stampLabel, useWallet } from '@/features/economy'
 import { useVisitorName, type NameError } from '@/features/presence/lib/useVisitorName'
 import { memberSinceLabel } from '@/features/account/lib/format'
+import type { CodeError } from '@/features/account/lib/code'
 import styles from './AccountSheet.module.css'
+import { CodeInput, ResendCode, codeErrorText } from './CodeScreen'
 import {
   Button,
   CheckIcon,
-  Envelope,
   Field,
   Notice,
-  PasswordInput,
   PencilIcon,
   Row,
   SheetFrame,
@@ -24,8 +24,6 @@ import {
 } from './ui'
 
 const FAILED = "Couldn't do that — try again in a moment."
-const PASSWORD_FAILED =
-  "That didn't work — check the current password, and try a new one of 8–72 characters that isn't easy to guess."
 const NAME_ERRORS: Record<NameError, string> = {
   length: 'Use 2–20 characters.',
   characters: "Use letters, numbers, spaces and ' - . _ only.",
@@ -50,24 +48,12 @@ export function AccountHomeScreen({
   onOpenData: () => void
   onSignOut: () => void
 }) {
-  const { refreshMember } = useMember()
   const visitorName = useVisitorName()
   const { balance } = useWallet()
   const [renaming, setRenaming] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [nameError, setNameError] = useState<string | null>(null)
   const [nameBusy, setNameBusy] = useState(false)
-  const [resendBusy, setResendBusy] = useState(false)
-  const [resendNotice, setResendNotice] = useState<string | null>(null)
-  const [resendError, setResendError] = useState<string | null>(null)
-  const [resendDisabledUntil, setResendDisabledUntil] = useState(0)
-  const [now, setNow] = useState(() => Date.now())
-
-  useEffect(() => {
-    if (resendDisabledUntil <= Date.now()) return
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [resendDisabledUntil])
 
   const since = memberSinceLabel(member.memberSince)
   const stamps = balance === null ? null : stampLabel(balance)
@@ -99,36 +85,6 @@ export function AccountHomeScreen({
       setNameBusy(false)
     }
   }
-
-  async function resend() {
-    setResendBusy(true)
-    setResendNotice(null)
-    setResendError(null)
-    try {
-      const response = await fetch('/api/me/verify/resend', {
-        method: 'POST',
-        headers: { 'X-TM-Member': member.id },
-      })
-      if (response.status === 204) {
-        setResendNotice('Sent! Give it a minute.')
-        setResendDisabledUntil(Date.now() + 30_000)
-      } else if (response.status === 429) {
-        setResendError('Try again in a bit.')
-        setResendDisabledUntil(Date.now() + 30_000)
-      } else if (response.status === 409) {
-        await refreshMember()
-        setResendNotice('Your email is confirmed.')
-      } else {
-        setResendError(FAILED)
-      }
-    } catch {
-      setResendError(FAILED)
-    } finally {
-      setResendBusy(false)
-    }
-  }
-
-  const resendDisabled = resendBusy || now < resendDisabledUntil
 
   return (
     <SheetFrame title="Your account" titleSize="long" onDismiss={onDismiss}>
@@ -206,27 +162,8 @@ export function AccountHomeScreen({
         </form>
       ) : null}
 
-      {!member.emailVerified ? (
-        <div className={styles.nudge}>
-          <Envelope />
-          <span className={styles.nudgeText}>
-            <span className={styles.nudgeTitle}>Confirm your email</span>
-            <span className={styles.nudgeDesc}>So you can reset your password.</span>
-          </span>
-          <TextLink
-            className={styles.nudgeLink}
-            onClick={() => void resend()}
-            disabled={resendDisabled}
-          >
-            Send again
-          </TextLink>
-        </div>
-      ) : null}
-      {resendNotice ? <Notice tone="ok">{resendNotice}</Notice> : null}
-      {resendError ? <Notice tone="error">{resendError}</Notice> : null}
-
       <div className={styles.rows}>
-        <Row title="Email & password" desc={member.email} onClick={onOpenEmail} />
+        <Row title="Email" desc={member.email} onClick={onOpenEmail} />
         <Row title="Emails from us" desc={member.news ? 'Museum news is on' : 'Museum news is off'} onClick={onOpenEmails} />
         <Row title="Your data" desc="Download or delete" onClick={onOpenData} />
       </div>
@@ -238,105 +175,17 @@ export function AccountHomeScreen({
   )
 }
 
-type EmailFieldError = { field: 'email' | 'password' | 'form'; message: string } | null
-
-export function EmailPasswordScreen({
+export function EmailScreen({
   member,
-  initialEmailOpen = false,
   onDismiss,
   onBack,
 }: {
   member: MemberInfo
-  initialEmailOpen?: boolean
   onDismiss: () => void
   onBack: () => void
 }) {
-  const { changePassword } = useMember()
-  const [emailOpen, setEmailOpen] = useState(initialEmailOpen)
-  const [newEmail, setNewEmail] = useState('')
-  const [emailPassword, setEmailPassword] = useState('')
-  const [emailError, setEmailError] = useState<EmailFieldError>(null)
-  const [emailNotice, setEmailNotice] = useState<string | null>(null)
-  const [emailBusy, setEmailBusy] = useState(false)
-  const [passwordOpen, setPasswordOpen] = useState(false)
-  const [current, setCurrent] = useState('')
-  const [next, setNext] = useState('')
-  const [passwordError, setPasswordError] = useState<string | null>(null)
-  const [passwordNotice, setPasswordNotice] = useState<string | null>(null)
-  const [passwordBusy, setPasswordBusy] = useState(false)
-
-  async function submitEmail(event: React.FormEvent) {
-    event.preventDefault()
-    setEmailBusy(true)
-    setEmailError(null)
-    setEmailNotice(null)
-    try {
-      const response = await fetch('/api/me/email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-TM-Member': member.id },
-        body: JSON.stringify({ email: newEmail, password: emailPassword }),
-      })
-      if (response.status === 202) {
-        setEmailOpen(false)
-        setNewEmail('')
-        setEmailPassword('')
-        setEmailNotice('Check your new inbox')
-        return
-      }
-      if (response.status === 409) {
-        setEmailError({ field: 'email', message: 'That email already has an account.' })
-        return
-      }
-      if (response.status === 429) {
-        setEmailError({ field: 'email', message: 'Try again in a bit.' })
-        return
-      }
-      if (response.status === 400) {
-        const body = (await response.json().catch(() => null)) as { error?: unknown } | null
-        setEmailError(
-          body?.error === 'bad_credentials'
-            ? { field: 'password', message: "That password doesn't match." }
-            : { field: 'email', message: 'Use a real email.' },
-        )
-        return
-      }
-      setEmailError({ field: 'form', message: FAILED })
-    } catch {
-      setEmailError({ field: 'form', message: FAILED })
-    } finally {
-      setEmailBusy(false)
-    }
-  }
-
-  async function submitPassword(event: React.FormEvent) {
-    event.preventDefault()
-    setPasswordBusy(true)
-    setPasswordError(null)
-    setPasswordNotice(null)
-    try {
-      const ok = await changePassword(current, next)
-      if (ok) {
-        setPasswordOpen(false)
-        setCurrent('')
-        setNext('')
-        setPasswordNotice('Password changed.')
-        return
-      }
-      setPasswordError(PASSWORD_FAILED)
-    } catch {
-      setPasswordError(FAILED)
-    } finally {
-      setPasswordBusy(false)
-    }
-  }
-
   return (
-    <SheetFrame
-      title="Email & password"
-      titleSize="short"
-      onDismiss={onDismiss}
-      onBack={onBack}
-    >
+    <SheetFrame title="Your email" titleSize="short" onDismiss={onDismiss} onBack={onBack}>
       <div className={styles.infoBox}>
         <span className={styles.infoLabel}>Email</span>
         <span className={styles.infoValue}>{member.email}</span>
@@ -345,100 +194,15 @@ export function EmailPasswordScreen({
             <CheckIcon />
             Confirmed
           </span>
-        ) : (
-          <span className={styles.infoLabel}>Not confirmed yet</span>
-        )}
+        ) : null}
       </div>
-      <Button variant="quiet" onClick={() => setEmailOpen((value) => !value)} disabled={emailBusy}>
-        Change email
-      </Button>
-      {emailNotice ? <Notice tone="ok">{emailNotice}</Notice> : null}
-      {emailOpen ? (
-        <form className={styles.form} onSubmit={submitEmail} noValidate>
-          <Field
-            id="change-email"
-            label="New email"
-            error={emailError?.field === 'email' ? emailError.message : null}
-          >
-            <TextInput
-              id="change-email"
-              type="email"
-              value={newEmail}
-              onChange={(event) => setNewEmail(event.target.value)}
-              placeholder="you@example.com"
-              autoComplete="email"
-              invalid={emailError?.field === 'email'}
-            />
-          </Field>
-          <Field
-            id="change-email-password"
-            label="Current password"
-            error={emailError?.field === 'password' ? emailError.message : null}
-          >
-            <PasswordInput
-              id="change-email-password"
-              value={emailPassword}
-              onChange={(event) => setEmailPassword(event.target.value)}
-              placeholder="Your password"
-              autoComplete="current-password"
-              invalid={emailError?.field === 'password'}
-            />
-          </Field>
-          {emailError?.field === 'form' ? <Notice tone="error">{emailError.message}</Notice> : null}
-          <div className={styles.inlineButtons}>
-            <Button variant="quiet" disabled={emailBusy} onClick={() => setEmailOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={emailBusy}>
-              Send confirmation
-            </Button>
-          </div>
-        </form>
-      ) : null}
-
-      <div className={styles.infoBox}>
-        <span className={styles.infoLabel}>Password</span>
-        <span className={`${styles.infoValue} ${styles.dots}`}>••••••••</span>
-      </div>
-      <Button
-        variant="quiet"
-        onClick={() => setPasswordOpen((value) => !value)}
-        disabled={passwordBusy}
-      >
-        Change password
-      </Button>
-      {passwordNotice ? <Notice tone="ok">{passwordNotice}</Notice> : null}
-      {passwordOpen ? (
-        <form className={styles.form} onSubmit={submitPassword} noValidate>
-          <Field id="current-password" label="Current password">
-            <PasswordInput
-              id="current-password"
-              value={current}
-              onChange={(event) => setCurrent(event.target.value)}
-              placeholder="Your password"
-              autoComplete="current-password"
-            />
-          </Field>
-          <Field id="new-password" label="New password">
-            <PasswordInput
-              id="new-password"
-              value={next}
-              onChange={(event) => setNext(event.target.value)}
-              placeholder="8 or more characters"
-              autoComplete="new-password"
-            />
-          </Field>
-          {passwordError ? <Notice tone="error">{passwordError}</Notice> : null}
-          <div className={styles.inlineButtons}>
-            <Button variant="quiet" disabled={passwordBusy} onClick={() => setPasswordOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={passwordBusy}>
-              Save password
-            </Button>
-          </div>
-        </form>
-      ) : null}
+      <p className={`${styles.bodySmall} ${styles.center}`}>
+        Sign-in codes go here. There&apos;s no password to remember or change.
+      </p>
+      <p className={`${styles.small} ${styles.center}`}>
+        Need to move your account to another address? Write to{' '}
+        <a href="mailto:hello@tinymuseums.com">hello@tinymuseums.com</a>.
+      </p>
     </SheetFrame>
   )
 }
@@ -479,7 +243,7 @@ export function EmailsScreen({
         return
       }
       setOn(member.news)
-      if (response.status === 409) setError('Confirm your email first.')
+      if (response.status === 409) setError('Sign in again with an email code, then try.')
       else if (response.status === 404) setNotice("Museum news emails aren't available yet.")
       else setError(FAILED)
     } catch {
@@ -504,7 +268,7 @@ export function EmailsScreen({
       {notice ? <Notice tone="ok">{notice}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <p className={`${styles.small} ${styles.center}`}>
-        Important letters, like password resets, always come. They aren&apos;t news, so they don&apos;t
+        Important letters, like sign-in codes, always come. They aren&apos;t news, so they don&apos;t
         need a switch.
       </p>
     </SheetFrame>
@@ -579,19 +343,27 @@ export function YourDataScreen({
 
 export function DeleteScreen({
   email,
-  password,
+  code,
   error,
+  notice,
   busy,
-  onPassword,
+  resendBusy,
+  resendUntil,
+  onCode,
+  onResend,
   onDismiss,
   onBack,
   onSubmit,
 }: {
   email: string
-  password: string
-  error: string | null
+  code: string
+  error: CodeError | null
+  notice: string | null
   busy: boolean
-  onPassword: (value: string) => void
+  resendBusy: boolean
+  resendUntil: number
+  onCode: (value: string) => void
+  onResend: () => void
   onDismiss: () => void
   onBack: () => void
   onSubmit: (event: React.FormEvent) => void
@@ -613,22 +385,22 @@ export function DeleteScreen({
       <p className={styles.small}>
         It can&apos;t be undone. We&apos;ll send a goodbye note to {email}.
       </p>
+      {notice ? <Notice tone="ok">{notice}</Notice> : null}
       <form className={styles.form} onSubmit={onSubmit} noValidate>
-        <Field id="delete-password" label="Type your password to confirm" error={error}>
-          <PasswordInput
-            id="delete-password"
-            value={password}
-            onChange={(event) => onPassword(event.target.value)}
-            placeholder="Your password"
-            autoComplete="current-password"
-            invalid={error !== null}
-          />
+        <Field id="delete-code" label="6-digit delete code" error={codeErrorText(error)}>
+          <CodeInput id="delete-code" value={code} onChange={onCode} invalid={error !== null} autoFocus />
         </Field>
+        <ResendCode
+          className={styles.alignCenter}
+          busy={busy || resendBusy}
+          until={resendUntil}
+          onResend={onResend}
+        />
         <div className={styles.inlineButtons}>
           <Button variant="quiet" disabled={busy} onClick={onBack}>
             Keep it
           </Button>
-          <Button type="submit" variant="danger" disabled={busy}>
+          <Button type="submit" variant="danger" disabled={busy || code.length !== 6}>
             Delete
           </Button>
         </div>

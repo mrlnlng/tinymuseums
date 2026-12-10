@@ -17,6 +17,32 @@ test("landing: the picture covers the screen and the boxes are the web's", funct
   ok(Landing.inside(Landing.LOGIN, 195, 537))
 end)
 
+test("landing: the home picture fills a portrait screen with no bars at the sides", function()
+  local function covers(B, w, h)
+    local s = B.scene
+    return s.x <= 1e-9 and s.y <= 1e-9 and s.x + s.w >= w - 1e-9 and s.y + s.h >= h - 1e-9
+  end
+  -- Safari on a 390 px phone (about 390x700): the short picture, a hair wider than the screen.
+  local B = Landing.boxes(390, 700)
+  ok(B.short and covers(B, 390, 700))
+  ok(math.abs(B.scene.w / B.scene.h - 750 / 1334) < 1e-9)
+  ok(math.abs((B.start.x + B.start.w / 2) - 195) < 0.5) -- Start visit stays centred
+  -- Between the two pictures' shapes, then the full-screen tall phone and a taller one.
+  for _, size in ipairs({ { 390, 760 }, { 390, 800 }, { 390, 844 }, { 430, 932 }, { 360, 800 }, { 412, 915 } }) do
+    local w, h = size[1], size[2]
+    B = Landing.boxes(w, h)
+    ok(not B.wide and covers(B, w, h))
+    ok(math.abs(B.scene.w / B.scene.h - 390 / 844) < 1e-9 or math.abs(B.scene.w / B.scene.h - 750 / 1334) < 1e-9)
+    ok(math.abs((B.start.x + B.start.w / 2) - w / 2) < 0.5)
+  end
+  -- The short phone the short picture was made for is unchanged.
+  B = Landing.boxes(375, 667)
+  ok(B.short); eq(B.scene.x, 0); eq(B.scene.w, 375); eq(B.scene.h, 667)
+  -- The 390x844 mock itself keeps the web's boxes exactly.
+  B = Landing.boxes(390, 844)
+  ok(not B.short); eq(B.scene.x, 0); eq(B.scene.y, 0); eq(B.start.x, Landing.START.x); eq(B.start.y, Landing.START.y)
+end)
+
 test("landing: the otter walks off to the right at its pace", function()
   ok(math.abs(Landing.walk_seconds() - 401.7 / (173.2 * 0.58)) < 1e-9)
   local x, frame = Landing.walk_at(0)

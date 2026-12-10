@@ -5318,9 +5318,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall.lua": {
-    "mtime": 1796368048.5956762,
-    "seen": 1796843485.6814842,
-    "ast_hash": "326a4285e9d2c1fb749e03499a5fcbe6",
+    "mtime": 1796874472.105329,
+    "seen": 1796874716.664335,
+    "ast_hash": "e02457546b2250819a41f241226cc984",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/layout.lua": {
@@ -8288,9 +8288,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/pondwalk.lua": {
-    "mtime": 1796714058.1795726,
-    "seen": 1796843485.6815238,
-    "ast_hash": "62a4424a707511b9d64e7b48f2f0e51b",
+    "mtime": 1796874472.1058233,
+    "seen": 1796874716.6643775,
+    "ast_hash": "e70da43f5b959cfd98b7c4465ec78df0",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/pond/gui.go": {
@@ -9002,9 +9002,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/help_guide.lua": {
-    "mtime": 1796715777.3576357,
-    "seen": 1796843485.681495,
-    "ast_hash": "5c1165deb002264d297ba5daeb1c08d1",
+    "mtime": 1796874472.1054125,
+    "seen": 1796874716.6643474,
+    "ast_hash": "746aae692c463735e24153fa05a9d554",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/npc_cast.lua": {
@@ -10220,15 +10220,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/pondpanels.lua": {
-    "mtime": 1796849725.1543763,
-    "seen": 1796850063.1033256,
-    "ast_hash": "dfad288a728e4f2f3a96c26d657704dc",
+    "mtime": 1796874472.1054125,
+    "seen": 1796874716.664371,
+    "ast_hash": "6521af3e19f65bce38c71816dfdb2901",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/pond/ops.lua": {
-    "mtime": 1796410453.9205842,
-    "seen": 1796843485.6816173,
-    "ast_hash": "3d4fd12430e6bf2c34147ebaadbb03c0",
+    "mtime": 1796874472.1064768,
+    "seen": 1796874716.6644711,
+    "ast_hash": "efddff9089eab77ec83e8e61a9be2787",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/pond-fixture.mjs": {
@@ -10244,9 +10244,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/pondpanels_test.lua": {
-    "mtime": 1796846105.787498,
-    "seen": 1796846365.2778957,
-    "ast_hash": "f47bc24cef8369ea1c6f848de1ce7346",
+    "mtime": 1796874472.1070516,
+    "seen": 1796874716.6646647,
+    "ast_hash": "52cbd483e92549a1485102fa66c57547",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/pond-room-web-shots.mjs": {
@@ -10334,9 +10334,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/guide_talk.lua": {
-    "mtime": 1796354304.1232095,
-    "seen": 1796843485.6814837,
-    "ast_hash": "0fbcee3c8d20d0ed3c0de1d9a0207b0d",
+    "mtime": 1796874472.1052377,
+    "seen": 1796874716.6643338,
+    "ast_hash": "7728c9df302559e97d4899e166221775",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall_carried.lua": {
@@ -10544,9 +10544,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/guide_talk_test.lua": {
-    "mtime": 1796626377.3229482,
-    "seen": 1796843485.6817806,
-    "ast_hash": "78fefeada3f9ca0714c4a23103eda5a5",
+    "mtime": 1796874472.1069527,
+    "seen": 1796874716.6646366,
+    "ast_hash": "13eb088e74b137a8df45385e89cf8f20",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/hall_carried_test.lua": {
@@ -25943,6 +25943,30 @@
     "mtime": 1796872310.7712908,
     "seen": 1796872558.7288399,
     "ast_hash": "eaa459c6f95a8983f8a45271985c5d3d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/talk_card.lua": {
+    "mtime": 1796874472.1058888,
+    "seen": 1796874716.6644092,
+    "ast_hash": "2db3f490ac0f2e2a82714d846fad2138",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/lab-pondtalk.mjs": {
+    "mtime": 1796874472.1068838,
+    "seen": 1796874716.664565,
+    "ast_hash": "91d91dd09586ed6da605eca88fd296ad",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/talk_card_test.lua": {
+    "mtime": 1796874472.1071324,
+    "seen": 1796874716.6647065,
+    "ast_hash": "1e3e3873fca4cc6c94e740dda183d5db",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/notice-sign-catch.png": {
+    "mtime": 1796874472.1045961,
+    "seen": 1796874716.6665647,
+    "ast_hash": "a4ccfad9dbd3bea8054d9595269487b3",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

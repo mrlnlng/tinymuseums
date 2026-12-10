@@ -1948,6 +1948,14 @@ end
 local function open(self, m)
   local sheet = m.sheet
   if self.sheet == sheet then return end
+  -- The turn card covers the page: a sheet queued by a press at the turn, a browser sign-in return or
+  -- the account nudge must not open underneath it. A sheet already on screen when the phone turns is
+  -- kept (poll_turn): rotating mid sign-up must not throw away the step or what was typed. The help
+  -- desk is the one portrait sheet and suppresses the turn card itself.
+  if self.turn_blocked and sheet ~= "help" then
+    probe("TM_SHEET refuse turn " .. tostring(sheet))
+    return
+  end
   if self.sheet == "home" and sheet ~= "home" then msg.post(HUD, "top", { on = false }) end
   if self.sheet == "help" and sheet ~= "help" then FirstVisit.suppress = false end
   if self.sheet then clear(self) end
@@ -2042,6 +2050,7 @@ local function schedule_nudge(self, after)
 end
 
 local function show_nudge(self)
+  if self.turn_blocked then return end
   if self.sheet then return end
   if not Session.guest(Account.version) then self.nudge_pending = false; return end
   self.nudge_pending = false
@@ -2082,10 +2091,30 @@ local function poll_turn(self, dt)
   if on ~= self.turn_blocked then
     self.turn_blocked = on
     pcall(html5.run, "document.documentElement.classList.toggle('tm-turn-block'," .. (on and "true" or "false") .. ")")
+    if on then
+      -- A card already on screen stays behind the turn card. Keep its flow and its page fields, but let
+      -- go of the focus and the keyboard: the page hides every input while upright, and turning back
+      -- must not pop the tray open again. open() refuses any sheet that tries to open from here on.
+      self.turn_kept = self.sheet
+      if self.sheet and self.sheet ~= "help" then
+        read_page_fields(self)
+        self.focus = nil
+        self.skip_focus = true
+        if html5 then pcall(html5.run, TextInput.blur_js()) end
+        gui.hide_keyboard()
+      end
+    else
+      local kept = self.turn_kept
+      self.turn_kept = nil
+      -- Turning back restores the same screen at the sideways size. The turn card has handed the input
+      -- stack back; redraw now so the card and its page fields are placed before the next tap arrives.
+      if kept then render(self) end
+    end
+  elseif on and self.sheet and not self.turn_kept then
+    -- A sheet that opened after the turn began (a queued press slipping through before open() saw
+    -- turn_blocked) is not allowed to draw under the turn card.
+    close(self, true)
   end
-  -- Any sheet that opened while the phone is upright (a queued press, a browser sign-in return) is
-  -- closed: it waits for sideways, or reappears there when its own button is pressed.
-  if self.turn_blocked and self.sheet then close(self, true) end
 end
 
 function update(self, dt)
@@ -2141,7 +2170,7 @@ function update(self, dt)
       if html5.run("new URLSearchParams(location.search).get('help')||''") ~= "" then open(self, { sheet = "help" }) end
     end
   end
-  if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" then read_page_fields(self) end
+  if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" and not self.turn_blocked then read_page_fields(self) end
   if self.sheet == "help" then
     local S = Screen.ui_live()
     if screen_key(S) ~= self.screen_key then render(self) end
@@ -2377,6 +2406,9 @@ function on_input(self, action_id, action)
   -- The Escape that closed this sheet ends here: its release must not also close the viewer under it.
   if action_id == H.BACK and action.released and self.back_down then self.back_down = nil; return true end
   if not self.sheet then return false end
+  -- The turn card covers everything: no key or tap may reach the card behind it, even in the frame
+  -- between the rotate and the turn card taking the input stack.
+  if self.turn_blocked then return true end
   if action_id == nil then hover(self, action) end
   local f = self.focus
   local page = html5 and self.sheet ~= "help" and self.sheet ~= "home"

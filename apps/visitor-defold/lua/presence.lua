@@ -23,6 +23,7 @@ M.HIDDEN_LIMIT = 60    -- a tab hidden this long lets go of its place in the roo
 local RETRY = { 1, 2, 4, 8, 15, 30 }
 local TICKET_MARGIN_MS = 60000
 local MOVING = 0.05
+local DENIED_PATIENCE, DENIED_WAIT = 3, 120
 
 local function same_look(a, b) return a.kind == b.kind and a.costume == b.costume and a.bow == b.bow end
 local function same_pose(a, b) return a.sit == b.sit and a.helm == b.helm and a.cup == b.cup and a.top == b.top end
@@ -49,7 +50,11 @@ end
 
 function M:retry_later()
   self.status = "waiting"
-  self.retry_at = self.o.now() + RETRY[math.min(self.attempts + 1, #RETRY)]
+  local wait = RETRY[math.min(self.attempts + 1, #RETRY)]
+  -- A server that keeps turning fresh tickets away will not change its mind soon, and each try spends
+  -- one of the address's tickets (the site allows 120 an hour).
+  if (self.denials or 0) >= DENIED_PATIENCE then wait = DENIED_WAIT end
+  self.retry_at = self.o.now() + wait
   self.attempts = self.attempts + 1
 end
 
@@ -80,7 +85,7 @@ function M:open(grant)
       local m = Wire.parse(decoded)
       if not m then return end
       if m.t == "full" then moving = true; self.instance = self.instance < Wire.MAX_INSTANCE and self.instance + 1 or 0 end
-      if m.t == "denied" then self.grant = nil end
+      if m.t == "denied" then self.grant, self.denials = nil, (self.denials or 0) + 1 end
       self:receive(m)
     end,
     close = function()
@@ -97,7 +102,7 @@ end
 function M:receive(m)
   local at = self.o.now()
   if m.t == "welcome" then
-    self.status, self.pid, self.attempts = "open", m.pid, 0
+    self.status, self.pid, self.attempts, self.denials = "open", m.pid, 0, 0
     for _, peer in ipairs(m.peers) do self.peers:heard(peer, at) end
     for item, holder in pairs(m.holds) do self.holds[item] = holder end
     for item in pairs(self.wants) do if self.holds[item] ~= self.pid then self:send(Wire.claim(item)) end end

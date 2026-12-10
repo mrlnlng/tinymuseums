@@ -201,6 +201,18 @@ test("presence: a full room moves to the next instance; a lost socket retries wi
   eq(#h.tickets, 2, "a denied ticket is not reused")
 end)
 
+test("presence: turned away three times, it waits two minutes before another ticket", function()
+  local h = rig()
+  h.step(); h.grant()
+  for i = 1, 3 do
+    h.sock().h.message({ t = "denied" }); h.sock().h.close()
+    if i < 3 then h.step(10); h.grant() end
+  end
+  eq(#h.tickets, 3)
+  h.step(119); eq(#h.tickets, 3)
+  h.step(2); eq(#h.tickets, 4)
+end)
+
 test("presence: presence off stays quiet; a failed ticket retries", function()
   local h = rig()
   h.step(); h.tickets[1].done(nil)

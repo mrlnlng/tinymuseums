@@ -1,0 +1,106 @@
+-- Wally's three hidden winter things in the galleries (letters 3 and the event it teaches). The
+-- rooms own the camera and the taps, so this bootstrap sheet is message-driven:
+--   items  { room, items } -- the room's world points; make one node per still-hidden thing
+--   frame  { items }      -- screen CSS boxes from lua/seasonal.lua, every frame
+--   found  { id }         -- the room collected one: hide it, play the little feedback line
+-- Found things stay gone for this visit in lua/seasonal.lua's shared table.
+local LABEL = { wreath = "winter wreath", star = "paper star", tree = "little tree" }
+local Session = require "main.session"
+local Screen = require "lua.screen"
+local Overlays = require "lua.overlays"
+
+local AUDIO = "bootstrap:/audio#audio"
+local FONT_PX = 32
+
+local function probe(line)
+  if html5 then pcall(html5.run, "console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function rgb(hex, a)
+  return vmath.vector4(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255,
+    tonumber(hex:sub(5, 6), 16) / 255, a or 1)
+end
+local INK = rgb("4a2e22")
+local CREAM = rgb("fff8e8")
+
+local function text_node(self, s)
+  local n = gui.new_text_node(vmath.vector3(), s)
+  gui.set_font(n, "body")
+  gui.set_color(n, INK)
+  gui.set_outline(n, vmath.vector4(CREAM.x, CREAM.y, CREAM.z, 1))
+  gui.set_shadow(n, vmath.vector4(0, 0, 0, 0.25))
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+local function hide_nodes(self)
+  for _, n in ipairs(self.item_nodes) do gui.set_enabled(n, false) end
+end
+
+function init(self)
+  probe("TM_SEASONAL init")
+  self.root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  self.item_nodes, self.nodes = {}, {}
+  self.feedback = text_node(self, "")
+  gui.set_enabled(self.feedback, false)
+  gui.set_render_order(1)
+end
+
+function final(self)
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("items") then
+    for _, n in ipairs(self.item_nodes) do gui.delete_node(n) end
+    self.item_nodes, self.by_id = {}, {}
+    for _, item in ipairs(message.items or {}) do
+      if true then
+        local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+        gui.set_texture(n, "seasonal")
+        local ok = pcall(gui.play_flipbook, n, item.id)
+        if not ok then gui.set_enabled(n, false) end
+        gui.set_pivot(n, gui.PIVOT_CENTER)
+        gui.set_parent(n, self.root)
+        self.item_nodes[#self.item_nodes + 1] = n
+        self.by_id[item.id] = n
+      end
+    end
+    local parts = {}
+    for _, it in ipairs(message.items or {}) do parts[#parts + 1] = ("%s@%.2f,%.2f"):format(it.id, it.x, it.y) end
+    probe(("TM_SEASONAL items %s %d %s"):format(tostring(message.room), #self.item_nodes, table.concat(parts, " ")))
+  elseif message_id == hash("frame") then
+    local S = Screen.live()
+    if Overlays.any() then hide_nodes(self); return end
+    local seen = {}
+    for _, r in ipairs(message.items or {}) do
+      local n = self.by_id and self.by_id[r.id]
+      if n then
+        seen[r.id] = true
+        gui.set_enabled(n, true)
+        gui.set_scale(n, vmath.vector3(S.css, S.css, 1))
+        gui.set_size(n, vmath.vector3(r.w / S.css, r.h / S.css, 0))
+        gui.set_position(n, vmath.vector3(S.left + (r.x + r.w / 2) * S.css, S.top - (r.y + r.h / 2) * S.css, 0))
+      end
+    end
+    for id, n in pairs(self.by_id or {}) do if not seen[id] then gui.set_enabled(n, false) end end
+  elseif message_id == hash("found") then
+    local n = self.by_id and self.by_id[message.id]
+    if n then gui.set_enabled(n, false) end
+    local name = LABEL[message.id] or "winter thing"
+    self.feedback_text = "Found the " .. name .. "!"
+    gui.set_text(self.feedback, self.feedback_text)
+    local S = Screen.live()
+    gui.set_position(self.feedback, vmath.vector3(S.left + ((S.visible_w or S.css_w) / 2) * S.css,
+      S.top - ((S.visible_h or S.css_h) * 0.72) * S.css, 0))
+    gui.set_scale(self.feedback, vmath.vector3(14 * S.css / FONT_PX, 14 * S.css / FONT_PX, 1))
+    gui.set_enabled(self.feedback, true)
+    gui.set_alpha(self.feedback, 1)
+    gui.animate(self.feedback, "color.w", 0, gui.EASING_INOUTQUAD, 1.2, 0.4, function()
+      gui.set_enabled(self.feedback, false)
+    end)
+    msg.post(AUDIO, "play", { name = "harp" })
+    msg.post(AUDIO, "announce", { text = self.feedback_text })
+    probe("TM_SEASONAL feedback " .. message.id .. " " .. self.feedback_text)
+  end
+end

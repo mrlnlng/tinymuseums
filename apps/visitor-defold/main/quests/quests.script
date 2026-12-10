@@ -51,6 +51,15 @@ function init(self)
     end,
     on_change = function(progress)
       Session.letters = progress
+      if Session.hooks and progress then -- nil while a member's slot is still loading
+        local current, delivered = nil, {}
+        for _, id in ipairs(progress.delivered) do
+          delivered[#delivered + 1] = tostring(id)
+          if current == nil or id > current then current = id end
+        end
+        probe(("TM_LETTERS progress current=%s delivered=%s account=%s"):format(
+          tostring(current or "-"), table.concat(delivered, ","), tostring(progress.account == true)))
+      end
       for i = #self.watchers, 1, -1 do
         if not pcall(msg.post, self.watchers[i], "letters") then table.remove(self.watchers, i) end
       end

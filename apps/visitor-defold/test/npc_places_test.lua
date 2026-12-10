@@ -119,17 +119,15 @@ test("npc places: the personal room's staff stand inside it, apart, and off the 
   for _, width in ipairs({ 12, 15, 17.5, 20 }) do
     local info = Places.personal_info({ doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = width - 0.6 })
     local staff = Places.personal_staff(info)
-    eq(#staff, 4)
+    eq(#staff, 3, "the room holds only Gus, Ned and Juno")
     local ids, xs_ = {}, {}
     for i, s in ipairs(staff) do
       ids[i] = s.id; xs_[i] = s.x
       ok(s.x > info.minX and s.x < info.maxX, s.id .. " inside " .. width)
-      if s.id ~= "percy" then ok(math.abs(s.x - 1.0) > 1.0, s.id .. " clear of the door") end
+      ok(math.abs(s.x - 1.0) > 1.0, s.id .. " clear of the door")
       if i > 1 then ok(s.x < xs_[i - 1], s.id .. " stands left of the face before it") end
     end
-    eq(table.concat(ids, ","), "bram,bun,button,percy")
+    eq(table.concat(ids, ","), "bram,bun,button")
     near(xs_[1] - xs_[2], 1.1, 1e-9); near(xs_[2] - xs_[3], 1.1, 1e-9)
-    near(xs_[4], 3.2, 1e-9, "Percy by the mailbox side of the door")
-    ok(math.abs(xs_[4] - 2.25) > 0.9, "Percy stays clear of the broom at 2.25")
   end
 end)

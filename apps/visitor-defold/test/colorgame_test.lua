@@ -60,7 +60,7 @@ test("colorgame: a run shows, masks, takes picks and ends on the first miss", fu
   local wrong = g.round.answer % 4 + 1
   ev = g:choose(wrong)
   eq(g.phase, "over"); eq(g.picked, wrong)
-  eq(ev[1].quest, "finish-minigame"); eq(ev[2].sound, "failure")
+  eq(ev[1].quest, "color-recall"); eq(ev[1].score, 1); eq(ev[2].sound, "failure")
   eq(ev[3].earn.game, "colorrecall"); eq(ev[3].earn.score, 1); eq(ev[4], nil)
   g:start(); eq(g.streak, 0); eq(g.phase, "show")
 end)

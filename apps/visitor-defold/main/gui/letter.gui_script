@@ -1,0 +1,374 @@
+-- Wally's letter sheet, in the bootstrap collection so a letter opens in any room: the sender is
+-- Percy in the two galleries, or the toolbar's mailbox. The personal room keeps its own mailbox
+-- (main/room/decor.gui_script) for re-reading past letters.
+--
+-- Messages: open { id?, from_talk = bool } -> the letter sheet; open marks the letter read through
+-- bootstrap:/quests#quests and shows the first unopened letter (or the latest delivered one when only
+-- past letters are left). Closing posts letter_closed back to the talk box that opened it, and letter
+-- 4 then opens the account card with the existing sheets message.
+local Letters = require "lua.letters"
+local Session = require "main.session"
+local Screen = require "lua.screen"
+local Overlays = require "lua.overlays"
+local Cursor = require "lua.cursor"
+local UI = require "lua.decor_ui"
+
+local AUDIO = "bootstrap:/audio#audio"
+local QUESTS = "bootstrap:/quests#quests"
+local SHEETS = "bootstrap:/sheets#sheets"
+local FONT_PX = { ui = 32, body = 32, title = 48 }
+local BODY_TRACK = 0.016
+local function rgba(hex, a)
+  return vmath.vector4(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255,
+    tonumber(hex:sub(5, 6), 16) / 255, a or 1)
+end
+local INK, INK_SOFT, SCRIPT = rgba("6d402e"), rgba("9a7361"), rgba("c22252")
+local LETTER_INK, KICKER = rgba("4a2e22"), rgba("a52b50")
+
+-- The decor atlas pieces the sheet uses: their 3x shadow padding and their CSS corner radius.
+local META = {
+  sheet = { pad = { 0, 0, 0, 0 } },
+  tape = { pad = { 6, 6, 6, 6 } },
+  ["sheet-close"] = { pad = { 0, 0, 0, 0 } },
+  close = { pad = { 1, 1, 1, 1 } },
+  quest = { pad = { 0, 0, 0, 0 } },
+  ["quest-done"] = { pad = { 0, 0, 0, 0 } },
+  next = { pad = { 0, 0, 0, 0 } },
+}
+local RADIUS = { sheet = 24, ["sheet-close"] = 17, close = 0, quest = 14, ["quest-done"] = 14, next = 17 }
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function box(self, name, parent)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  if name then
+    gui.set_texture(n, "decor")
+    gui.play_flipbook(n, name)
+    local r = RADIUS[name] or 0
+    if r > 0 then
+      local p = META[name].pad
+      gui.set_slice9(n, vmath.vector4((p[4] + r) * 3, (p[1] + r) * 3, (p[2] + r) * 3, (p[3] + r) * 3))
+    end
+    gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
+  end
+  if parent then gui.set_parent(n, parent) end
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+local function text(self, font, color, parent, pivot)
+  local n = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(n, font)
+  gui.set_color(n, color)
+  gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
+  gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
+  gui.set_pivot(n, pivot or gui.PIVOT_NW)
+  if parent then gui.set_parent(n, parent) end
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+-- A picture at a CSS box, relative to the sheet's centre (the turned group's origin).
+local function picture(self, name, r, origin, css, parent)
+  local a = META[name] or { pad = { 0, 0, 0, 0 } }
+  local t, rt, b, l = a.pad[1], a.pad[2], a.pad[3], a.pad[4]
+  local n = box(self, name, parent)
+  gui.set_position(n, vmath.vector3((r.x - l - origin.x) * css, (origin.y - (r.y - t)) * css, 0))
+  gui.set_size(n, vmath.vector3((r.w + l + rt) * 3, (r.h + t + b) * 3, 0))
+  gui.set_scale(n, vmath.vector3(css / 3, css / 3, 1))
+  return n
+end
+
+local function font_name(n)
+  local f = gui.get_font(n)
+  if f == hash("title") then return "title" elseif f == hash("body") then return "body" end
+  return "ui"
+end
+
+local function place_text(self, n, s, px, x, y, origin, css, wrap, pivot)
+  local fp = FONT_PX[font_name(n)]
+  gui.set_text(n, s)
+  gui.set_pivot(n, pivot or gui.PIVOT_NW)
+  local k = px * css / fp
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_line_break(n, wrap ~= nil)
+  if wrap then gui.set_size(n, vmath.vector3(wrap * fp / px, 0, 0)) end
+  gui.set_position(n, vmath.vector3((x - origin.x) * css, (origin.y - y) * css, 0))
+end
+
+local function width_of(font, s, px)
+  local fp = FONT_PX[font]
+  local m = resource.get_text_metrics(gui.get_font_resource(font), s)
+  return m.width * px / fp
+end
+
+local function lines_of(font, s, px, w, tracking)
+  local fp = FONT_PX[font]
+  local k = px / fp
+  local res = gui.get_font_resource(font)
+  local one = resource.get_text_metrics(res, "Ag")
+  local m = resource.get_text_metrics(res, s, { width = w / k, line_break = true, tracking = tracking })
+  return math.max(1, math.floor(m.height / math.max(1, one.height) + 0.5))
+end
+
+local function clear(self)
+  for _, n in ipairs(self.nodes) do gui.delete_node(n) end
+  self.nodes = {}
+  self.paper_hit, self.close_hit, self.next_hit = nil, nil, nil
+  self.pivot, self.drag, self.scroll, self.scroll_max = nil, nil, 0, 0
+end
+
+local function latest(progress)
+  local best
+  for _, id in ipairs(progress.delivered or {}) do if not best or id > best then best = id end end
+  return best and Letters.letter_by_id(best)
+end
+
+local function pick(progress, id)
+  if id ~= nil then return Letters.letter_by_id(id) end
+  local waiting = Letters.unopened_letters(progress)
+  return waiting[1] or latest(progress)
+end
+
+local function finish(self, quiet)
+  local letter = self.letter
+  if not letter then return end
+  local from_talk = self.from_talk
+  self.letter, self.progress = nil, nil
+  clear(self)
+  gui.set_enabled(self.root, false)
+  Overlays.set("letters", false)
+  Cursor.release("letters")
+  msg.post(".", "release_input_focus")
+  if quiet ~= true then msg.post(AUDIO, "play", { name = "close" }) end
+  probe("TM_LETTER closed " .. tostring(letter.id))
+  -- The talk box's after-reading line waits for the envelope, as before.
+  if from_talk then msg.post("npctalk#npctalk", "letter_closed", { id = letter.id }) end
+  -- Letter 4 closes into the account card, with the existing sheets message (closable, never blocking).
+  if letter.shows == "account-creation" then
+    timer.delay(0.15, false, function()
+      msg.post(SHEETS, "open", { sheet = "account", mode = "create" })
+      probe("TM_LETTER account_create")
+    end)
+  end
+end
+
+local function open(self, message)
+  local progress = Session.letters
+  if not progress then probe("TM_LETTER no progress") return end
+  local letter = pick(progress, message.id)
+  if not letter then probe("TM_LETTER none") return end
+  if self.letter then finish(self, true) end
+  local before = progress
+  progress = Letters.open_letter_progress(progress, letter.id)
+  self.progress, self.letter, self.from_talk = progress, letter, message.from_talk == true
+  self.waiting = Letters.unopened_letters(progress)
+  msg.post(QUESTS, "open", { id = letter.id })
+  msg.post(AUDIO, "play", { name = "open" })
+  probe("TM_LETTER open " .. letter.id .. " " .. letter.title)
+
+  local drew, draw_err = xpcall(function()
+  local ok_screen, S = pcall(Screen.ui_live)
+  if not ok_screen then probe("TM_LETTER screen error " .. tostring(S)); return end
+  local W, H = S.visible_w or S.css_w, S.visible_h or S.css_h
+  local name = Session.letter_name or "friend"
+  local body = Letters.fill_name(letter.body, name)
+  local paras, sig = {}, false
+  for line in (body .. "\n"):gmatch("([^\n]*)\n") do
+    if line == "Wally" then sig = true elseif line ~= "" then paras[#paras + 1] = line end
+  end
+  local F, LH = UI.fonts(W), UI.lines(W)
+  local text_w = UI.sheet(W, H, { title_lines = 1, paragraphs = {}, quest = true }).text_w
+  local tl = lines_of("title", letter.title, F.title, text_w)
+  local body_track = W < 560 and BODY_TRACK or 0
+  local counts = {}
+  for i, p in ipairs(paras) do counts[i] = lines_of("body", p, F.body, text_w, body_track) end
+  local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = true, next = #self.waiting > 0 })
+  self.sheet_layout = L
+
+  gui.set_enabled(self.root, true)
+  gui.set_alpha(self.root, 1)
+  Overlays.set("letters", true)
+  msg.post(".", "acquire_input_focus")
+  Cursor.stops("letters", Cursor.P.sheet, nil)
+  local css = S.css
+  -- The scrim covers the whole visible window.
+  local scrim = gui.new_box_node(vmath.vector3((S.left + S.right) / 2, (S.bottom + S.top) / 2, 0),
+    vmath.vector3((S.right - S.left), (S.top - S.bottom), 0))
+  gui.set_color(scrim, vmath.vector4(40 / 255, 20 / 255, 12 / 255, 0.48))
+  gui.set_parent(scrim, self.root)
+  self.nodes[#self.nodes + 1] = scrim
+
+  local s = L.sheet
+  local pivot = gui.new_box_node(vmath.vector3(S.left + (s.x + s.w / 2) * css, S.top - (s.y + s.h / 2) * css, 0),
+    vmath.vector3(0, 0, 0))
+  gui.set_color(pivot, vmath.vector4(1, 1, 1, 0))
+  gui.set_rotation(pivot, vmath.quat_rotation_z(math.rad(0.6)))
+  gui.set_parent(pivot, self.root)
+  self.nodes[#self.nodes + 1] = pivot
+  -- A sheet taller than the window (a sideways phone) is dragged or wheeled up to its end.
+  self.pivot, self.pivot_at, self.css, self.scroll = pivot, gui.get_position(pivot), css, 0
+  self.scroll_max = math.max(0, s.y + s.h + 12 - H)
+  local origin = { x = s.x + s.w / 2, y = s.y + s.h / 2 }
+  picture(self, "sheet", s, origin, css, pivot)
+  local tape = picture(self, "tape", { x = s.x + s.w / 2 - 46, y = s.y + 2, w = 92, h = 10 }, origin, css, pivot)
+  gui.set_rotation(tape, vmath.quat_rotation_z(math.rad(2)))
+  picture(self, "sheet-close", L.close, origin, css, pivot)
+  picture(self, "close", { x = L.close.x + 17 - 4.5, y = L.close.y + 17 - 11, w = 9, h = 22 }, origin, css, pivot)
+
+  local kicker = text(self, "ui", KICKER, pivot)
+  place_text(self, kicker, "A LETTER FROM WALLY", F.kicker, L.kicker.x, L.kicker.y + L.kicker.h / 2, origin, css, nil, gui.PIVOT_W)
+  gui.set_tracking(kicker, 0.08)
+  local title = text(self, "title", SCRIPT, pivot)
+  if L.title.h <= LH.title + 0.5 then
+    place_text(self, title, letter.title, F.title, L.title.x, L.title.y + L.title.h / 2, origin, css, nil, gui.PIVOT_W)
+  else
+    local face = resource.get_text_metrics(gui.get_font_resource(hash("title")), "Ag", { leading = 1 }).height
+    local lift = (face * F.title / FONT_PX.title - LH.title) / 2
+    place_text(self, title, letter.title, F.title, L.title.x, L.title.y - math.max(0, lift), origin, css, L.title.w)
+  end
+  local tone = resource.get_text_metrics(gui.get_font_resource(hash("title")), "Ag", { leading = 1 }).height
+  gui.set_leading(title, LH.title / (tone * F.title / FONT_PX.title))
+  for i, p in ipairs(paras) do
+    local n = text(self, "body", LETTER_INK, pivot)
+    local b = L.paragraphs[i]
+    place_text(self, n, p, F.body, b.x, b.y, origin, css, b.w)
+    if body_track > 0 then gui.set_tracking(n, body_track) end
+    local one = resource.get_text_metrics(gui.get_font_resource(hash("body")), "Ag", { leading = 1 }).height
+    gui.set_leading(n, LH.body / (one * F.body / FONT_PX.body))
+  end
+  if sig then
+    local n = text(self, "ui", SCRIPT, pivot)
+    place_text(self, n, "WALLY", F.signature, L.signature.x, L.signature.y + F.signature * 0.5, origin, css, nil, gui.PIVOT_W)
+  end
+  local quest = Letters.quest_view(self.progress, letter)
+  picture(self, quest.completed and "quest-done" or "quest", L.quest, origin, css, pivot)
+  local ql = text(self, "ui", KICKER, pivot)
+  place_text(self, ql, "QUEST", F.quest_label, L.quest.x + 12, L.quest.y + L.quest.h / 2 + 1, origin, css, nil, gui.PIVOT_W)
+  gui.set_tracking(ql, 0.08)
+  local qt = text(self, "body", LETTER_INK, pivot)
+  local qx = L.quest.x + 12 + width_of("ui", "QUEST", F.quest_label) + 6
+  place_text(self, qt, Letters.QUEST_LABEL[letter.condition.kind] or "", F.quest, qx, L.quest.y + L.quest.h / 2, origin, css, nil, gui.PIVOT_W)
+  local right = L.quest.x + L.quest.w - 12
+  if quest.completed then
+    local d = text(self, "ui", rgba("4c7b37"), pivot)
+    place_text(self, d, "Done!", F.quest, right, L.quest.y + L.quest.h / 2, origin, css, nil, gui.PIVOT_E)
+    right = right - width_of("ui", "Done!", F.quest) - 6
+  end
+  if quest.count then
+    local c = text(self, "body", INK_SOFT, pivot)
+    place_text(self, c, quest.done .. "/" .. quest.count, F.quest, right, L.quest.y + L.quest.h / 2, origin, css, nil, gui.PIVOT_E)
+  end
+  if L.next then
+    local label = ("Next letter (%d waiting)"):format(#self.waiting)
+    local w = width_of("ui", label, F.next) + 36
+    local r = { x = s.x + s.w / 2 - w / 2, y = L.next.y, w = w, h = 34 }
+    picture(self, "next", r, origin, css, pivot)
+    local nt = text(self, "ui", rgba("6b4500"), pivot)
+    place_text(self, nt, label, F.next, r.x + r.w / 2, r.y + 17, origin, css, nil, gui.PIVOT_CENTER)
+    self.next_rect = r
+    if Session.hooks then probe(("TM_LETTER next %.0f,%.0f %s"):format(r.x + r.w / 2, r.y + 17, label)) end
+  else
+    self.next_rect = nil
+  end
+  self.close_rect = L.close
+  self.paper_rect = s
+  self.screen = S
+  if Session.hooks then probe(("TM_LETTER close %.1f %.1f %.1f %.1f"):format(L.close.x, L.close.y, L.close.w, L.close.h)) end
+  if Session.hooks then
+    probe(("TM_LETTER sheet %.1f %.1f %.1f %.1f scroll %.0f"):format(s.x, s.y, s.w, s.h, self.scroll_max))
+  end
+  end, debug.traceback)
+  if not drew then probe("TM_LETTER draw error " .. tostring(draw_err)) end
+end
+
+-- A CSS point from an action, for the close/next/scrim boxes (drawn in CSS px from the visible top left).
+local function css_point(self, action)
+  local S = self.screen or Screen.ui_live()
+  local ww, wh = window.get_size()
+  return action.screen_x * (S.visible_w or S.css_w) / ww,
+    (S.visible_h or S.css_h) - action.screen_y * (S.visible_h or S.css_h) / wh
+end
+
+local function scroll_to(self, y)
+  y = math.max(0, math.min(self.scroll_max or 0, y))
+  if not self.pivot or y == self.scroll then return end
+  self.scroll = y
+  gui.set_position(self.pivot, self.pivot_at + vmath.vector3(0, y * self.css, 0))
+  if Session.hooks then probe(("TM_LETTER scrolled %.0f/%.0f"):format(y, self.scroll_max)) end
+end
+
+local function inside(r, x, y)
+  return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+end
+
+function init(self)
+  probe("TM_LETTERS init")
+  self.root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  gui.set_enabled(self.root, false)
+  self.nodes = {}
+  gui.set_render_order(4)
+end
+
+function final(self)
+  Overlays.set("letters", false)
+  Cursor.release("letters")
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("open") then open(self, message)
+  elseif message_id == hash("close") then finish(self, true)
+  end
+end
+
+function on_input(self, action_id, action)
+  if not self.letter then return false end
+  if Session.hooks and action_id ~= nil then probe(("TM_LETTER input %s pressed=%s released=%s"):format(tostring(action_id), tostring(action.pressed), tostring(action.released))) end
+  if action_id == hash("back") and action.pressed then finish(self, true) return true end
+  if action_id == hash("wheel_up") or action_id == hash("wheel_down") then
+    if action.pressed then scroll_to(self, self.scroll + (action_id == hash("wheel_up") and -60 or 60)) end
+    return true
+  end
+  if action_id == hash("press") and action.pressed then
+    local _, y = css_point(self, action)
+    self.drag = { from = y, scroll = self.scroll, moved = false }
+    return true
+  end
+  if self.drag and (action_id == nil or (action_id == hash("press") and not action.released)) then
+    local _, y = css_point(self, action)
+    if math.abs(y - self.drag.from) > 8 then self.drag.moved = true end
+    if self.drag.moved then scroll_to(self, self.drag.scroll + self.drag.from - y) end
+    return true
+  end
+  if action_id == hash("press") and action.released then
+    local drag = self.drag
+    self.drag = nil
+    if drag and drag.moved then return true end -- the end of a scroll is not a tap
+    local x, y = css_point(self, action)
+    y = y + self.scroll -- the boxes are where the unscrolled sheet put them
+    if inside(self.close_rect, x, y) then finish(self, false) return true end
+    if self.next_rect and inside(self.next_rect, x, y) then
+      local id = self.waiting[1] and self.waiting[1].id or nil
+      finish(self, false)
+      if id ~= nil then open(self, { id = id }) end
+      return true
+    end
+    -- A tap on the dimmed surround closes the sheet; a tap on the paper does not.
+    if not inside(self.paper_rect, x, y) then finish(self, false); return true end
+    return true
+  end
+  if action_id == hash("enter") and action.pressed then
+    if #self.waiting > 0 and self.waiting[1] then
+      local id = self.waiting[1].id
+      finish(self, false)
+      open(self, { id = id })
+    else
+      finish(self, false)
+    end
+    return true
+  end
+  return true
+end

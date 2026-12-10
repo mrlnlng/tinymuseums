@@ -12,6 +12,7 @@ local Castbar = require "lua.castbar"
 local T = require "lua.pondtables"
 local R = require "lua.pondrisk"
 local PondNet = require "main.pond.pondnet"
+local Letters = require "lua.letters"
 local Session = require "main.session"
 local Panels = require "lua.pondpanels"
 local Motion = require "lua.motion"
@@ -775,6 +776,7 @@ end
 -- Pond state -------------------------------------------------------------------------------------------
 
 local function member(self) return PondNet.member ~= nil end
+local function account_ask() return Letters.account_invite_ready(Session.letters) end
 local function pond(self) return member(self) and PondNet.state or nil end
 local function owns_net(self) local st = pond(self) return st ~= nil and st.ownsNet == true end
 local function net_mode(self) return owns_net(self) and self.tool == "net" end
@@ -3059,7 +3061,9 @@ local function reveal(self, view, found)
     if self.reveal_serial ~= serial then return end
     if view.treasure then play("pond-treasure") elseif view.variant ~= "normal" then play("pond-coin") end
   end)
-  msg.post("bootstrap:/quests#quests", "quest", { kind = "finish-minigame" }) -- FishingView: a fish revealed
+  -- FishingView: a fish revealed. Letter 7 counts only Wally's fish of the day, which the letters
+  -- rule checks against this species.
+  msg.post("bootstrap:/quests#quests", "quest", { kind = "fish-caught", detail = view.species })
   probe(("TM_FISH reveal %s %s %.1f %d%s"):format(view.species, view.variant, view.size_cm, view.stamps, view.guest and " guest" or ""))
 end
 
@@ -3269,7 +3273,11 @@ local function release_charge(self)
 end
 
 local function buy_bait(self, id)
-  if not member(self) then play("error"); notify(self, "Sign in to buy bait packs."); return end
+  if not member(self) then
+    play("error")
+    notify(self, account_ask() and "Sign in to buy bait packs." or "Bait packs are kept for members.")
+    return
+  end
   if id == "worm" or self.buying then return end
   self.buying = id
   probe("TM_FISH buy " .. id)
@@ -3324,7 +3332,8 @@ local function scoop(self)
       local err = error_of(r)
       if r.status == 429 or err == "too_soon" then notify(self, "The water is still settling.", "Give the shadows another moment.")
       elseif r.status == 409 or err == "no_net" then notify(self, "You need the fishing net for that."); refresh_state(self)
-      elseif r.status == 401 or err == "signed_out" then notify(self, "Sign in again to scoop.")
+      elseif r.status == 401 or err == "signed_out" then
+        notify(self, account_ask() and "Sign in again to scoop." or "Scooping is kept for members.")
       else notify(self, "The scoop slipped away.", nil, 2.6) end
       return
     end
@@ -3544,7 +3553,10 @@ local function select_tool(self, tool)
 end
 
 local function open_picker(self)
-  if not member(self) then notify(self, "Sign in to call your shot."); return end
+  if not member(self) then
+    notify(self, account_ask() and "Sign in to call your shot." or "Calling your shot is kept for members.")
+    return
+  end
   local st = pond(self) or {}
   self.settings_open, self.pouch_open = false, false
   self.picker_open = true

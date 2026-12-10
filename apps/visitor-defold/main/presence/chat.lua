@@ -715,6 +715,7 @@ local function toolbar_hidden()
   -- The computer card leaves the bottom clear on a tall frame; on a short one its controls reach the
   -- bar. The viewer's plaque and actions reach the bottom edge at every shape, so it always stands down.
   if o.viewer then return true end
+  if o.letters and h < 620 then return true end -- the letter scrolls to the bottom edge
   if o.minigames and h < 620 then return true end
   if o.hud_panel and h < 620 then return true end
   return false
@@ -776,12 +777,11 @@ function M.update_strip(c)
         msg.post(HUD, "toolbar_settings")
       elseif id == "mail" then
         if Session.in_own_room == true then
+          -- The owner's mailbox re-reads past letters in the room's own sheet.
           msg.post("controls#decor", "letter", {})
         else
-          -- The letters view lives in the owner's room; the bar's Percy takes the visitor there and
-          -- the room opens its mailbox on arrival (Session.mail_pending, read by decor.gui_script).
-          Session.mail_pending = true
-          msg.post(HOME, "go_home")
+          -- The bootstrap letter sheet works in any gallery: the toolbar's Percy opens it at once.
+          msg.post("bootstrap:/letters#letters", "open", {})
         end
       elseif id == "backpack" then
         msg.post("bootstrap:/backpack#backpack", "toolbar_backpack")

@@ -89,8 +89,9 @@ alter table member_tokens drop constraint if exists member_tokens_purpose;
 alter table member_tokens add constraint member_tokens_purpose
   check (purpose in ('verify', 'reset', 'email_change'));
 
--- Passwordless sign-in: one outstanding 6-digit code per address and purpose. Only sha256(code) is
--- stored; a new request replaces the old row. adult/news travel with a sign-up code until it is used.
+-- Passwordless sign-in: one outstanding 6-digit code per address and purpose. Only an HMAC of the code
+-- (server secret, bound to the address) is stored; a new request replaces the old row. adult/news travel
+-- with a sign-up code until it is used.
 create table if not exists member_email_codes (
   email      citext not null,
   purpose    text not null,

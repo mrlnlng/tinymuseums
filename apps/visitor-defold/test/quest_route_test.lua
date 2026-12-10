@@ -2,18 +2,16 @@
 local Route = require "lua.quest_route"
 local Letters = require "lua.letters"
 
-test("quest route: every routed quest names a room the player has, and its label is Wally's", function()
+test("quest route: every letter has Wally's label, and a room when one is mapped", function()
   for _, letter in ipairs(Letters.LETTERS) do
     local room, label = Route.route(letter)
     local kind = letter.condition.kind
     eq(label, Letters.QUEST_LABEL[kind] or letter.title)
     if room then
-      ok(room == "personal" or room == "hall" or room == "atelier", kind .. " routes to " .. tostring(room))
-    else
-      -- No clean way is a real answer only for the kinds the museum has no address for.
-      ok(kind == "email-signup", kind .. " should have a room")
+      ok(room == "personal" or room == "hall" or room == "atelier" or room == "pond", kind .. " routes to " .. tostring(room))
     end
   end
+  -- The gallery and pond quests route to the rooms that answer them; account creation has no room.
 end)
 
 test("quest route: furniture, cleaning and the calendar are personal; art and games are the hall", function()
@@ -22,8 +20,12 @@ test("quest route: furniture, cleaning and the calendar are personal; art and ga
   eq(Route.room("calendar-claim"), "personal")
   eq(Route.room("view-artwork"), "hall")
   eq(Route.room("finish-minigame"), "hall")
+  eq(Route.room("color-recall"), "hall")
+  eq(Route.room("seasonal-item"), "hall")
   eq(Route.room("seasonal-items"), "hall")
   eq(Route.room("change-outfit"), "atelier")
+  eq(Route.room("fish-caught"), "pond")
+  eq(Route.room("account-created"), nil)
   eq(Route.room("email-signup"), nil)
   eq(Route.room("nonsense"), nil)
 end)

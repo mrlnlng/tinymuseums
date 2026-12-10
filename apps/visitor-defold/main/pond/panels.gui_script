@@ -7,6 +7,7 @@ local Talk = require "lua.talk_card"
 local Motion = require "lua.motion"
 local Ops = require "main.pond.ops"
 local PondNet = require "main.pond.pondnet"
+local Letters = require "lua.letters"
 local Session = require "main.session"
 local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
@@ -339,7 +340,8 @@ local function trade_one(self, id, done)
           t.notice, t.tone = P.TRADE_EMPTY, "warn"
           PondNet.refresh()
         elseif r.status == 401 or err == "signed_out" then
-          t.notice, t.tone = "Sign in to trade with Wade.", "warn"
+          t.notice, t.tone = Letters.account_invite_ready(Session.letters) and "Sign in to trade with Wade."
+            or "Wade trades with members.", "warn"
         else
           t.notice, t.tone = "The trade could not be made just now.", "warn"
         end
@@ -464,6 +466,7 @@ local function sync(self)
   local m = self.m
   local st = PondNet.state
   m.member, m.ready, m.pond = PondNet.member ~= nil, PondNet.ready, st
+  m.account_ask = Letters.account_invite_ready(Session.letters)
   m.tire_owned = false
   for _, id in ipairs(type(PondNet.wallet) == "table" and PondNet.wallet.items or {}) do
     if id == "prop:tire-swing" then m.tire_owned = true end

@@ -59,6 +59,7 @@ end
 
 local function start_load(self, want)
   self.pack_failed = nil
+  msg.post("bootstrap:/seasonal#seasonal", "room", { room = want.room })
   if want.room == "personal" then Session.room_slug = want.slug end
   if want.from then Session.from = Route.from_room(want.room, want.from) else Session.from = want.via end
   self.loading = want

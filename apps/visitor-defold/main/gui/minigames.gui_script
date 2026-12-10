@@ -292,7 +292,12 @@ local function events(self, list)
     if e.save then remember(e.save, e.value) end
     if e.best then remember(BEST_KEY, e.best) end
     if e.earn then claim(e.earn) end
-    if e.quest then msg.post(QUESTS, "quest", { kind = e.quest }) end
+    if e.quest then
+      -- Color Recall carries the run's score; the letter only counts a run that reaches Wally's best.
+      local detail = e.detail
+      if detail == nil and e.quest == "color-recall" then detail = e.score end
+      msg.post(QUESTS, "quest", { kind = e.quest, detail = detail })
+    end
     if e.track then Visit.track(e.track) end
   end
 end
@@ -317,6 +322,10 @@ local function draw_color(self)
   t.streak_w = sw + 20
   if phase == "intro" then t.buttons = { button_w(self, "Start") }
   elseif phase == "over" then t.buttons = { button_w(self, "Play again"), button_w(self, "Back") } end
+  if Session.hooks and g.round and (phase == "show" or phase == "pick" or phase == "over") then
+    probe(("TM_COLOR %s answer %d target %s options %s"):format(phase, g.round.answer, g.round.target,
+      table.concat(g.round.options, ",")))
+  end
   local L = Book.color(self.W, self.H, phase, t)
   local back = function() open_view(self, "desktop") end
   frame(self, L, SCRIPT, hex("fffaf0"), back)

@@ -254,7 +254,7 @@ end
 
 -- The sign-in line, laid out like the fish journal's notice (lua/pondpanels.lua M.journal): the link
 -- comes first and the wrapped copy continues from the left edge on the next line.
-local function guest_notice(p, x, y, w, status)
+local function guest_notice(p, x, y, w, status, ask)
   local px, pad, line_h = 13, 12, 0
   if status == "loading" then
     local text = "Opening your backpack…"
@@ -264,13 +264,19 @@ local function guest_notice(p, x, y, w, status)
     p:text(text, x + pad, y + 8, px, { pivot = "nw", wrap = w - 2 * pad, color = C.ink })
     return h
   end
-  local link = "Sign in"
-  local rest = " to keep a backpack. Guests can look, but the shelves stay empty."
+  local quiet = ask == false
+  local link = quiet and "" or "Sign in"
+  local rest = quiet and "Guests can look, but the shelves stay empty."
+    or " to keep a backpack. Guests can look, but the shelves stay empty."
   line_h = p:height("Ag", px, "body")
   local full_w = w - 2 * pad
   local h = p:height(link .. rest, px, "body", full_w) + 16
   p:box({ x = x, y = y, w = w, h = h }, C.pink_pale, 8)
   p:box({ x = x, y = y, w = 3, h = h }, C.crimson, 0)
+  if quiet then
+    p:text(rest, x + pad, y + 8, px, { pivot = "nw", wrap = full_w, color = C.ink })
+    return h
+  end
   local link_w, space_w = p:width(link, px), p:width(" ", px)
   local first_w = full_w - link_w - space_w
   local words, first, from = {}, "", 1
@@ -280,15 +286,17 @@ local function guest_notice(p, x, y, w, status)
     if first ~= "" and p:width(cand, px) > first_w then break end
     first, from = cand, from + 1
   end
-  p:text(link, x + pad, y + 8, px, { pivot = "nw", color = C.crimson, underline = true })
+  if ask ~= false then p:text(link, x + pad, y + 8, px, { pivot = "nw", color = C.crimson, underline = true }) end
   p:text(first, x + pad + link_w + space_w, y + 8, px, { pivot = "nw", color = C.ink })
   if from <= #words then
     p:text(table.concat(words, " ", from), x + pad, y + 8 + line_h, px, { pivot = "nw", wrap = full_w, color = C.ink })
   end
-  p:hit("signin", { x = x, y = y, w = w, h = math.max(44, h) })
-  p.meta = p.meta or {}
-  p.meta.signin = { x = x, y = y, w = w, h = math.max(44, h) }
-  p.meta.signin_link = { x = x + pad, y = y + 8, w = link_w, px = px }
+  if ask ~= false then
+    p:hit("signin", { x = x, y = y, w = w, h = math.max(44, h) })
+    p.meta = p.meta or {}
+    p.meta.signin = { x = x, y = y, w = w, h = math.max(44, h) }
+    p.meta.signin_link = { x = x + pad, y = y + 8, w = link_w, px = px }
+  end
   return h
 end
 
@@ -335,7 +343,7 @@ function M.layout(m, W, H, measure, safe)
 
   local clip = { x = page.x + 12, y = page.y + 12, w = page.w - 24, h = page.h - 24 }
   if m.status ~= "ready" then
-    local h = guest_notice(p, clip.x, clip.y, clip.w, m.status)
+    local h = guest_notice(p, clip.x, clip.y, clip.w, m.status, m.account_ask)
     clip = { x = clip.x, y = clip.y + h + 10, w = clip.w, h = math.max(60, clip.h - h - 10) }
   end
 

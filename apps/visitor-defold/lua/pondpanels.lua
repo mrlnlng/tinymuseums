@@ -830,7 +830,7 @@ local function frame(p, m, c)
   p:image("fish", "white", { x = bx + 12, y = by + 23.4, w = 5.5, h = 1.5 }, { color = C.ink, rotation = -40 })
   p:text("Keep exploring", bx + 30, by + 22, 12, { font = "ui", color = C.ink })
   p:hit("close", br)
-  if m.ready and not m.member then
+  if m.ready and not m.member and m.account_ask ~= false then
     local label = "Sign in to save catches"
     local sw = p:width(label, 12)
     local sr = { x = c.x + c.w - 24 - sw - 4, y = by, w = sw + 4, h = 44 }
@@ -859,7 +859,11 @@ function M.bounties(p, m, x, y, w)
   end
   y = y + 30
   if b.status == "loading" then p:text("Reading today's notices…", x + w / 2, y + 20, 13, { pivot = "c", color = C.soft2 }); return y + 40 end
-  if b.status == "guest" then return note(p, "Sign in to take on today's bounties. Guests can still fish with the free worm.", x, y, w) end
+  if b.status == "guest" then
+    local line = m.account_ask == false and "Guests can still fish the pond with the free worm."
+      or "Sign in to take on today's bounties. Guests can still fish with the free worm."
+    return note(p, line, x, y, w)
+  end
   if b.status == "error" then
     p:text("The bounty board could not be fetched just now.", x + w / 2, y + 16, 13, { pivot = "c", color = C.soft2 })
     button(p, "retry", "Try again", { x = x + w / 2 - 50, y = y + 34, w = 100, h = phone and 44 or 40 }, nil, hex(0xb98a5e), C.ink)
@@ -980,7 +984,8 @@ function M.leaderboard(p, m, x, y, w, body)
 
   local data = L.data
   local above = data and data.me and type(data.me.above) == "table" and data.me.above or {}
-  local guest = "Sign in to join the leaderboard. Guests can fish the pond, but the boards keep stamps for members."
+  local guest = m.account_ask == false and "Guests can fish the pond. The boards keep stamps for members."
+    or "Sign in to join the leaderboard. Guests can fish the pond, but the boards keep stamps for members."
   -- .pond-room-board-scroll owns only the rows; .pond-room-board-you is its pinned sibling.
   local guest_h = p:height(guest, 11.5, "body", w - 23) + 18
   -- .pond-room-board-you is margin-top 4 + a 2 px dashed rule + 10 px padding above the box, and the
@@ -1313,7 +1318,9 @@ function M.shop_bait(p, m, x, y, w, bottom)
     y = y + 36
   end
   if not m.member then
-    y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w, p.H > 600)
+    local line = m.account_ask == false and "Bait and the fishing net are kept for members. Guests fish with the free worm."
+      or "Sign in to buy bait and the fishing net, and keep your stamps between visits."
+    y = note(p, line, x, y, w, p.H > 600)
   end
   y = notice_box(p, s.notice, x, y, w)
   return shop_tail(p, bottom, shop_cards(p, m, x, y, w, bottom, "bait", m.phone))
@@ -1328,7 +1335,9 @@ function M.shop_tools(p, m, x, y, w, bottom)
     y = y + 36
   end
   if not m.member then
-    y = note(p, "Sign in to buy bait and the fishing net, and keep your stamps between visits.", x, y, w, p.H > 600)
+    local line = m.account_ask == false and "Bait and the fishing net are kept for members. Guests fish with the free worm."
+      or "Sign in to buy bait and the fishing net, and keep your stamps between visits."
+    y = note(p, line, x, y, w, p.H > 600)
   end
   y = notice_box(p, s.notice, x, y, w)
   -- The single Tools card scrolls to the same foot as a bait card: its card frame, bottom padding
@@ -1403,9 +1412,11 @@ function M.journal(p, m, c)
   if d.status == "guest" or d.status == "error" then
     -- .pond-journal-notice: 14 px body text, 8px 12px padding. The link is inline, so the first line
     -- starts after it while the wrapped lines return to the left edge (P2-15).
-    local rest = d.status == "guest" and "to keep a fish journal. Guests can fish the pond, but the book stays empty."
+    local quiet = m.account_ask == false
+    local rest = d.status == "guest" and (quiet and "Guests can fish the pond. The journal keeps catches for members."
+      or "to keep a fish journal. Guests can fish the pond, but the book stays empty.")
       or "The journal could not be fetched just now. Try again"
-    local link = d.status == "guest" and "Sign in" or nil
+    local link = d.status == "guest" and not quiet and "Sign in" or nil
     local px, pad = 14, 12
     local full_w = bw - 2 * pad
     local line_h = p:height("Ag", px, "body")

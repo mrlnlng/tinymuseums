@@ -166,9 +166,15 @@ local function layout(self)
   local safe_right_css = (S.safe and S.safe.right) or 0
   local visible_w, visible_h = S.visible_w or S.css_w, S.visible_h or S.css_h
   local panel_top_css = MARGIN + size_css + 14 + safe_top_css
-  -- A sideways phone keeps the bottom toolbar clear: the web lets the panel scroll, the one-piece
-  -- GUI panel fits into the height above the bar instead.
+  -- The panel keeps the bottom toolbar clear: the web lets it scroll, the one-piece GUI panel fits
+  -- into the height above the bar instead.
+  -- shortcut: a sideways phone keeps the fixed 58 (toolbar_top is not in visible_h's units there) and
+  -- its panel still reaches under the bar; measure the bar in HUD units when that is fixed.
   local reserve = visible_h < 560 and 58 or 0
+  if not S.sideways then
+    local bar = Screen.toolbar_top(S)
+    if bar > 0 then reserve = math.max(0, visible_h - bar) end
+  end
   local fit = ScreenScale.fit(PANEL_W, panel_h(self), visible_w, visible_h - reserve, ScreenScale.PANEL_MARGIN)
   local panel_h_css = panel_h(self) * fit
   if panel_top_css + panel_h_css > visible_h - reserve - ScreenScale.PANEL_MARGIN then

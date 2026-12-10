@@ -46,6 +46,8 @@ const ctx = await browser.newContext({
 })
 await ctx.addInitScript(() => {
   try { sessionStorage.setItem('tiny-museum:swipe-hint', '1') } catch {}
+  // Phones play upright now; a sideways phone gets the dismissible "turn upright" card unless kept.
+  try { sessionStorage.setItem('tiny-museum:keep-sideways', '1') } catch {}
   try { localStorage.setItem('tm.account.nudge', '1') } catch {}
 })
 const page = await ctx.newPage()
@@ -180,12 +182,12 @@ await setValue('email', EMAIL)
 const typed = await values()
 check(typed.email === EMAIL, 'the real form carries the typed email', JSON.stringify(typed))
 await page.screenshot({ path: `${out}/02-details.png` })
-// The bug this lab exists for: turn the phone upright mid sign-up. The card, step and typed values
-// must stay; nothing under the turn card is interactive; turning back restores it.
+// Turn the phone upright mid sign-up: phones play upright now (no turn card on the account card), so
+// the step, the typed email and a usable field must all survive, and again after turning back.
 const turnMark = lines.length
 await page.setViewportSize({ width: 390, height: 844 })
-check(Boolean(await waitFor(() => /^TM_TURN on/.test(lines[lines.length - 1] || '') || lines.slice(turnMark).some((l) => /^TM_TURN on/.test(l)), 6000)), 'the real page shows the turn card upright')
-check(Boolean(await waitFor(() => page.evaluate(() => document.documentElement.classList.contains('tm-turn-block')), 4000)), 'the real page sets the turn guard')
+await sleep(900)
+check(!lines.slice(turnMark).some((l) => /^TM_TURN on/.test(l)) && !(await page.evaluate(() => document.documentElement.classList.contains('tm-turn-block'))), 'the real page shows no turn card upright')
 check(view() === 'details', 'the details step survives the real turn', `view=${view()}`)
 const uprightValues = await values()
 check(uprightValues.email === EMAIL, 'the typed email survives the real turn', JSON.stringify(uprightValues))
@@ -193,11 +195,10 @@ const uprightInputs = await page.evaluate(() => [...document.querySelectorAll('[
   const c = getComputedStyle(e)
   return (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') && c.display !== 'none' && c.visibility !== 'hidden' && c.pointerEvents !== 'none'
 }).length)
-check(uprightInputs === 0, 'no page input is interactive under the real turn card', String(uprightInputs))
+check(uprightInputs >= 1, 'the email field stays usable upright', String(uprightInputs))
 await page.screenshot({ path: `${out}/02b-upright.png` })
 await page.setViewportSize({ width: 844, height: 390 })
-await waitFor(() => page.evaluate(() => !document.documentElement.classList.contains('tm-turn-block')), 5000)
-await sleep(600)
+await sleep(900)
 check(view() === 'details', 'turning back restores the details step', `view=${view()}`)
 const backValues = await values()
 check(backValues.email === EMAIL, 'turning back restores the typed email', JSON.stringify(backValues))

@@ -2,9 +2,9 @@
 //
 // The bug: main/sheets/sheets.gui_script's poll_turn closed ANY open sheet as soon as the phone turned
 // upright, so rotating mid sign-up threw away the step and everything typed. This lab rotates on every
-// account step and checks the sheet keeps its view and values, that the turn card covers and blocks it
-// while upright, and that turning back restores the same card with the phone keyboard closed and the
-// focused field released. The phone's own keyboard is faked by shrinking the visual viewport (as the
+// account step and checks the sheet keeps its view and values upright and after turning back. Phones
+// play upright (B1-B3): only a landscape-only screen (fishing) shows the turn card, never the account
+// card. The phone's own keyboard is faked by shrinking the visual viewport (as the
 // other labs do) so the card is also checked against the strip left above it. It also
 // covers resize/Safari-bar changes, tab hidden/shown, reload, double taps, close/reopen, offline/500/
 // taken/401, very long input, paste and a monkey with random rotations.
@@ -46,7 +46,8 @@ const SIZES = [
   { label: '1024x768', w: 1024, h: 768, dpr: 2, touch: true, mobile: true, tablet: true, twin: { w: 768, h: 1024 } },
   { label: '1366x768', w: 1366, h: 768, dpr: 1, touch: false, desktop: true, twin: { w: 768, h: 1366 } },
 ].filter((s) => !ONLY || ONLY.includes(s.label))
-const TURN = (size) => size.phone === true
+// No turn card on the account card any more: phones rotate like a tablet resize.
+const TURN = (_size) => false
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json',
@@ -855,6 +856,8 @@ async function newSession(size) {
   })
   await ctx.addInitScript(() => {
     try { sessionStorage.setItem('tiny-museum:swipe-hint', '1') } catch {}
+    // Phones play upright now; a sideways phone gets the dismissible "turn upright" card unless kept.
+    try { sessionStorage.setItem('tiny-museum:keep-sideways', '1') } catch {}
     try { localStorage.setItem('tm.account.nudge', '1') } catch {}
   })
   const page = await ctx.newPage()
@@ -1249,7 +1252,20 @@ async function runSize(size) {
       await page.setViewportSize({ width: size.w, height: size.h })
       await waitFor(() => evalSafe(page, () => !document.documentElement.classList.contains('tm-turn-block')), 5000)
     } else {
-      // Tablet/desktop: there is no turn card, so an account sheet still opens normally.
+      if (size.phone && size.twin) {
+        // Upright play: the phone turned upright shows no turn card and opens the card normally.
+        await page.setViewportSize({ width: size.twin.w, height: size.twin.h })
+        await sleep(700)
+        const blocked = await evalSafe(page, () => document.documentElement.classList.contains('tm-turn-block'))
+        check(!blocked && !s.any(/TM_TURN on/), 'guard: an upright phone shows no turn card over the museum', s.last(/TM_TURN /)?.text || '')
+        const um = s.mark()
+        await page.evaluate(() => { window.__tmHud = 'account' })
+        check(Boolean(await s.waitAccount(8000, um)), 'guard: an upright phone opens the account sheet', `sheet=${s.sheetOpen()} view=${s.view()}`, await shot(page, 'guard-upright'))
+        await s.closeSheet()
+        await page.setViewportSize({ width: size.w, height: size.h })
+        await sleep(700)
+      }
+      // Tablet/desktop (and the phone again sideways): an account sheet opens normally.
       const mark = s.mark()
       await page.evaluate(() => { window.__tmHud = 'account' })
       check(Boolean(await s.waitAccount(8000, mark)), 'guard: a tablet/desktop still opens the account sheet', `sheet=${s.sheetOpen()} view=${s.view()}`)

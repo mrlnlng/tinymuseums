@@ -8840,9 +8840,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/guestboard.lua": {
-    "mtime": 1796891572.324152,
-    "seen": 1796891837.1759229,
-    "ast_hash": "4058d7b8402b06658fc048557cb34910",
+    "mtime": 1796896159.5066726,
+    "seen": 1796896417.7949753,
+    "ast_hash": "d61346af775a4e390febada35861bc0e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall_taps.lua": {
@@ -11636,9 +11636,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/studio.lua": {
-    "mtime": 1796509148.1178234,
-    "seen": 1796891837.1759949,
-    "ast_hash": "813f08fd4accaaf8183b98be0db24a54",
+    "mtime": 1796896159.506787,
+    "seen": 1796896417.7950497,
+    "ast_hash": "7b7565c607d8779f913a4f0cbb27da81",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/studio_bugs.lua": {
@@ -17054,9 +17054,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-account-stress.mjs": {
-    "mtime": 1796891572.3263955,
-    "seen": 1796891837.1761143,
-    "ast_hash": "3d1d3bd7e91e7fad05d6da5b718072b8",
+    "mtime": 1796896159.507769,
+    "seen": 1796896417.795184,
+    "ast_hash": "18c6a1ecde717ff57234205518d78f57",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/pondtutorial.lua": {
@@ -17102,15 +17102,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-account-real.mjs": {
-    "mtime": 1796891572.3244805,
-    "seen": 1796891837.1761131,
-    "ast_hash": "2c457df10d087f1f35fd3c9e2b63b635",
+    "mtime": 1796896159.5069346,
+    "seen": 1796896417.7951818,
+    "ast_hash": "5c8dce85043058af040fa7d3cd029f24",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-account-rotate.mjs": {
-    "mtime": 1796891572.3256698,
-    "seen": 1796891837.1761138,
-    "ast_hash": "b8fbcd4f31808ca46dad1c62739f6da2",
+    "mtime": 1796896159.5069346,
+    "seen": 1796896417.795183,
+    "ast_hash": "8f455120d461c1c44f7ac2334e79dedd",
     "semantic_hash": ""
   },
   "apps/web/src/app/api/me/code/route.ts": {
@@ -26111,6 +26111,12 @@
     "mtime": 1796895583.1630049,
     "seen": 1796895872.1264994,
     "ast_hash": "faafa1d2f999a49bbf57965785111ad9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/lab-upright-audit.mjs": {
+    "mtime": 1796896159.5083122,
+    "seen": 1796896417.7952874,
+    "ast_hash": "f0abedfdc97e8c487f5996aafd1edb54",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

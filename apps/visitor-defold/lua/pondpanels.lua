@@ -791,7 +791,9 @@ local function frame(p, m, c)
     -- speech gap back to the cards instead of squeezing them: their whole stack must fit or scroll.
     local body_room = (page.y + page.h) - (sp_y + sp_h)
     local top = inline and (sp_y + sp_h + (body_room >= 360 and 14 or 6)) or (ty + th + 10)
-    local clip = { x = c.x + inset, y = top, w = c.w - 2 * inset, h = page.y + page.h - top }
+    -- The scroll body ends inside the page's 3 px bottom rule, so scrolled cards go behind the
+    -- border instead of running over it to the brown frame.
+    local clip = { x = c.x + inset, y = top, w = c.w - 2 * inset, h = page.y + page.h - 3 - top }
     return clip, c.x + (wide and 52 or 32), top, c.w - 2 * (wide and 52 or 32)
   end
   chrome(p, c, "notice")
@@ -1363,7 +1365,7 @@ function M.journal(p, m, c)
   p:box({ x = c.x + 10, y = c.y + 10, w = c.w - 20, h = c.h - 20 }, hex(0xfff6e5), 16, { border = 3, edge = hex(0x4a2e22) })
   -- The page scrolls: on a 309/283 px tall phone the five grades and four families are taller than
   -- the card. The frame stays fixed; the header and grid scroll under a stencil clip (Ops.paint),
-  -- and the close button is drawn again on the fixed layer at the end so it never scrolls away.
+  -- and the close button is drawn on the fixed layer at the end so it never scrolls away.
   local clip = { x = c.x + 10, y = c.y + 10, w = c.w - 20, h = c.h - 20 }
   p:scroll(clip)
   -- 374 (phone design) to 1040 (the web's 1100 card less its paper): the web's type stops growing at
@@ -1380,10 +1382,9 @@ function M.journal(p, m, c)
   local x = c.x + 17 + pad
   local close_size = phone and 44 or math.min(56, math.max(40, 0.05 * p.W))
   local close_y = phone and (c.y + 12) or (c.y + (wide and 37 or 29))
+  -- The close is drawn once, on the fixed layer at the end: a second copy here scrolled up with the
+  -- header and showed as an extra x peeking out from behind the fixed one.
   local close = { x = c.x + c.w - 17 - pad - close_size, y = close_y, w = close_size, h = close_size }
-  p:box(close, hex(0xfff6e5), close_size / 2, { border = 3, edge = hex(0x432d20) })
-  cross(p, close.x + close_size / 2, close.y + close_size / 2, 13, hex(0x432d20))
-  p:hit("close", close)
   if phone then
     p:text(M.SIGN_NAME, x, c.y + 22, 11, { font = "title", color = hex(0x8a2048) })
     p:text("Fish journal", x, c.y + 46, 27, { font = "ui", color = C.ink2 })
@@ -1524,7 +1525,7 @@ function M.journal(p, m, c)
     p:hit("close", back)
     content = back.y + back.h + 18 - c.y
   end
-  -- The close is fixed over the scrolling page (the first copy scrolled with the content above).
+  -- The close is fixed over the scrolling page.
   p:fixed()
   p:box(close, hex(0xfff6e5), close_size / 2, { border = 3, edge = hex(0x432d20) })
   cross(p, close.x + close_size / 2, close.y + close_size / 2, 13, hex(0x432d20))

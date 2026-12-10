@@ -5,6 +5,8 @@
 -- the ops into GUI nodes; nothing here touches the engine, so test/pondpanels_test.lua runs it under LuaJIT.
 local M = {}
 
+local Talk = require "lua.talk_card"
+
 M.POND_NAME = "Monets Lily Pond"
 M.SIGN_NAME = "Monet’s Lily Pond"
 M.SHOPKEEPER = "Marlow"
@@ -25,6 +27,41 @@ M.RULES = {
   { "Every fish has 5 varieties, from Basic to Sashimi.", "Can you catch them all?" },
 }
 M.RULE_TOPS = { 95.9, 128.6, 161.2, 193.9 } -- the step numbers' tops on the 366 px sign
+
+-- Marlow's paged card: the pond rules, in his voice. The last page carries his two ways on (the bait
+-- shop and closing the card); lua/talk_card.lua does the pages, the typing and the card's boxes.
+M.MARLOW_LABEL = "MARLOW · POND KEEPER"
+function M.marlow_pages()
+  return {
+    { id = "hello", paragraphs = {
+      "Evening! I'm Marlow. I keep the bait shop and watch these waters.",
+      table.concat(M.RULES[1], " "),
+    } },
+    { id = "cast", paragraphs = {
+      table.concat(M.RULES[2], " "),
+      table.concat(M.RULES[3], " "),
+    } },
+    { id = "catches", paragraphs = {
+      table.concat(M.RULES[4], " "),
+      "That's all there is to it. The bait shop is right here when you need it.",
+    }, last = true },
+  }
+end
+
+-- The noticeboard's one line: today's special fish. A nil special is the quiet state before the
+-- /api/pond/special answer lands.
+function M.special_line(special)
+  if type(special) ~= "table" then return "The day's special is still being picked." end
+  local c = M.catch(special.species, special.variant)
+  return ("%s · %s %s"):format(c.name, M.grade_label(special.variant), M.family(special.species).label:lower())
+end
+
+function M.special_prize(special)
+  local stamps = type(special) == "table" and tonumber(special.stamps)
+  if stamps and stamps > 0 then return ("Catch it today for %s stamps."):format(M.int(stamps)) end
+  return "Catch it today to win a prize!"
+end
+
 M.BOARDS = { { id = "biggest", label = "Biggest catch" }, { id = "haul", label = "Stamp haul" }, { id = "rarest", label = "Rarest catch" } }
 M.PERIODS = { { id = "week", label = "This week" }, { id = "all", label = "All time" } }
 M.SHOP_TABS = { { id = "bait", label = "Bait" }, { id = "tools", label = "Tools" } }
@@ -1484,52 +1521,94 @@ function M.journal(p, m, c)
   return { clip = clip, content = content }
 end
 
--- The pond rules sign (PondRules.tsx): the board art over the bottom of the screen, its words, buttons and
--- the noticeboard link under it; the place name plate up top.
+-- The pond noticeboard (PondRules.tsx): the board art by the gate now carries today's catch, with
+-- the way through to the bounties and pond records underneath. The rules live in Marlow's card.
+local function notice_catch(p, r, special, s)
+  p:box(r, hex(0xfff8ea, 0.96), 12 * s, { border = 2, edge = hex(0xd9bc96) })
+  p:text("CATCH OF THE DAY", r.x + r.w / 2, r.y + 9 * s, 13.5 * s, { font = "ui", pivot = "c", color = hex(0x8a6249) })
+  p:box({ x = r.x + 16 * s, y = r.y + 18 * s, w = r.w - 32 * s, h = 1.5 }, hex(0xd9bc96), 0)
+  local inner_top, inner_h = r.y + 22 * s, r.h - 22 * s
+  if type(special) ~= "table" then
+    local line = M.special_line(nil)
+    local hgt = p:height(line, 14 * s, "body", r.w - 32 * s)
+    p:text(line, r.x + r.w / 2, inner_top + math.max(0, (inner_h - hgt) / 2), 14 * s,
+      { pivot = "n", color = C.soft })
+    return
+  end
+  local c = M.catch(special.species, special.variant)
+  local grade = M.grade_label(special.variant) .. " · " .. M.family(special.species).label:lower()
+  local name_px, line_px = 18 * s, 12.5 * s
+  if r.w >= 600 then
+    -- A sideways phone's framed page is wide: the fish and the words sit side by side, both large,
+    -- as one centred group.
+    local gap = 8 * s
+    local art_h = math.min(inner_h, 70 * s)
+    local art_w = art_h * 1.3
+    local text_x = r.x + 16 * s + art_w + gap
+    local text_w = r.w - 32 * s - art_w - gap
+    local name_h = p:height(c.name, name_px, "ui", text_w)
+    local grade_h = p:height(grade, line_px, "body", text_w)
+    local prize_h = p:height(M.special_prize(special), line_px, "body", text_w)
+    local text_h = name_h + 3 * s + grade_h + 3 * s + prize_h
+    local ty = inner_top + math.max(0, (inner_h - text_h) / 2)
+    p:image("fish", M.catch_art(special.species, special.variant),
+      { x = r.x + 16 * s, y = inner_top + math.max(0, (inner_h - art_h) / 2), w = art_w, h = art_h }, { fit = true })
+    p:text(c.name, text_x, ty, name_px, { font = "ui", pivot = "nw", color = hex(0x3f2c1e) })
+    p:text(grade, text_x, ty + name_h + 3 * s, line_px, { pivot = "nw", color = hex(0x8a6249) })
+    p:text(M.special_prize(special), text_x, ty + name_h + 3 * s + grade_h + 3 * s, line_px,
+      { pivot = "nw", color = hex(0x72202c) })
+    return
+  end
+  local text_w = r.w - 32 * s
+  local name_h = p:height(c.name, name_px, "ui", text_w)
+  local grade_h = p:height(grade, line_px, "body", text_w)
+  local prize_h = p:height(M.special_prize(special), line_px, "body", text_w)
+  local gaps = 6 * s + 3 * s + 3 * s
+  local art_h = math.min(96 * s, math.max(18 * s, inner_h - (name_h + grade_h + prize_h + gaps)))
+  local group_h = art_h + gaps + name_h + grade_h + prize_h
+  local top = inner_top + math.max(0, (inner_h - group_h) / 2)
+  local art_w = math.min(r.w - 32 * s, art_h * 1.4)
+  p:image("fish", M.catch_art(special.species, special.variant),
+    { x = r.x + (r.w - art_w) / 2, y = top, w = art_w, h = art_h }, { fit = true })
+  p:text(c.name, r.x + r.w / 2, top + art_h + 6 * s, name_px,
+    { font = "ui", pivot = "n", color = hex(0x3f2c1e) })
+  p:text(grade, r.x + r.w / 2, top + art_h + 6 * s + name_h + 3 * s, line_px,
+    { pivot = "n", color = hex(0x8a6249) })
+  p:text(M.special_prize(special), r.x + r.w / 2,
+    top + art_h + 6 * s + name_h + 3 * s + grade_h + 3 * s, line_px,
+    { pivot = "n", color = hex(0x72202c) })
+end
+
 function M.rules(p, m)
   local W, H = p.W, p.H
-  if m.phone then
-    -- Physical-phone rules card: the sign art does not fit 390 px with 44 px buttons, so the same words
-    -- sit on a plain cream page that does.
-    local w = math.min(W - 24, 640)
+  -- A sideways phone draws the pond's 1024x576 stage shrunk into the page, so a panel laid out at
+  -- that stage size needs its type and controls scaled up to stay legible. m.phone and a short
+  -- stage both take the framed-page layout, which has room for the larger scale.
+  if m.phone or H < 600 then
+    local k = (H >= 500 and H < 600) and 1.9 or 1.0
+    local s = 1.15 * k
+    local px = math.max(13, 13 * k)
+    local w = math.min(W - 16, 900)
     local x, y = (W - w) / 2, 8
     local h = H - 16
-    p:box({ x = x, y = y, w = w, h = h }, hex(0xf7ead1), 18, { border = 3, edge = hex(0x6b4530), shadow = hex(0x2b1a0f, 0.3), dy = 4 })
-    -- A 309/283 px phone leaves a 293/267 px card; the 25 px title and 37 px rule steps then ran the
-    -- fourth rule and the special line under the 44 px buttons. Tighten the type and the step on short
-    -- cards (the panel is physical CSS px here), keeping every line and 44 px control inside.
-    local short = h < 360
-    p:text(M.SIGN_NAME, x + 20, y + (short and 14 or 22), short and 11 or 12, { font = "title", color = hex(0x8a2048) })
-    p:text("Pond rules", x + 20, y + (short and 34 or 46), short and 21 or 25, { font = "ui", color = hex(0x6b4530) })
-    local ry = y + (short and 50 or 70)
-    local step = short and math.min(37, math.max(24, (h - 172) / #M.RULES)) or 37
-    local num = short and 22 or 24
-    for i, rule in ipairs(M.RULES) do
-      p:box({ x = x + 20, y = ry + (short and 1 or 0), w = num, h = num }, hex(0xf3bec8), num / 2, { border = 1, edge = hex(0x4b271b) })
-      p:text(tostring(i), x + 20 + num / 2, ry + num / 2, short and 11 or 12, { font = "ui", pivot = "c", color = hex(0x4b271b) })
-      p:text(table.concat(rule, " "), x + 54, ry - 3, short and 12 or 14, { pivot = "nw", wrap = w - 78, color = hex(0x3f2c1e) })
-      ry = ry + step
-    end
-    -- Today's special fish with its grade, where the tall card only had the invitation (P2 pond special).
-    local special = m.special
-    local line = "Catch today’s special fish to win a prize!"
-    if special then
-      local c = M.catch(special.species, special.variant)
-      line = ("Today: %s · %s %s"):format(c.name, M.grade_label(special.variant), M.family(special.species).label:lower())
-    end
-    p:text(line, x + w / 2, ry + (short and 4 or 4), 13, { font = "ui", pivot = "c", color = hex(0x72202c) })
-    local by = y + h - (short and 100 or 112)
-    local bw = (w - 60) / 3
-    button(p, "journal", "Fish journal", { x = x + 18, y = by, w = bw, h = 44 }, hex(0xfff3e9), hex(0x3f2c1e), hex(0x3f2c1e), { px = 13 })
-    button(p, "start", "Start fishing", { x = x + 30 + bw, y = by, w = bw, h = 44 }, hex(0xf7b7cf), hex(0x4b221e), hex(0x4b221e), { px = 13 })
-    local nw = math.min(w - 36, p:width("Bounties & pond records", 13, "ui") + 36)
-    local nr = { x = x + (w - nw) / 2, y = by + 52, w = nw, h = 44 }
+    p:box({ x = x, y = y, w = w, h = h }, hex(0x8a5a3b), 18, { border = 3, edge = hex(0x4a2e22), shadow = hex(0x2b1a0f, 0.3), dy = 4 })
+    p:box({ x = x + 10, y = y + 10, w = w - 20, h = h - 20 }, hex(0xfff6e6), 12, { border = 2, edge = hex(0x4a2e22) })
+    local ix, iy, iw, ih = x + 10, y + 10, w - 20, h - 20
+    p:text("POND NOTICE", ix + iw / 2, iy + 38 * k, 22 * k, { font = "ui", pivot = "c", color = hex(0x6b4530) })
+    local by = iy + ih - 100 * k
+    local top = iy + 58 * k
+    notice_catch(p, { x = ix + 16, y = top, w = iw - 32, h = math.max(60, by - 8 - top) }, m.special, s)
+    local bw = (iw - 32 - 8) / 2
+    button(p, "journal", "Fish journal", { x = ix + 16, y = by, w = bw, h = 44 }, hex(0xfff3e9), hex(0x3f2c1e), hex(0x3f2c1e), { px = px })
+    button(p, "start", "Start fishing", { x = ix + 24 + bw, y = by, w = bw, h = 44 }, hex(0xf7b7cf), hex(0x4b221e), hex(0x4b221e), { px = px })
+    local nw = math.min(iw - 32, p:width("Bounties & pond records", px, "ui") + 36)
+    local nr = { x = ix + (iw - nw) / 2, y = by + 52 * k, w = nw, h = 44 }
     p:box(nr, hex(0xfff3e9, 0.92), 22, { border = 2, edge = hex(0x8a5a42) })
-    p:text("Bounties & pond records", nr.x + nw / 2, nr.y + 22, 13, { font = "ui", pivot = "c", color = hex(0x4b221e), underline = true })
+    p:text("Bounties & pond records", nr.x + nw / 2, nr.y + 22, px, { font = "ui", pivot = "c", color = hex(0x4b221e), underline = true })
     p:hit("notice", nr)
     return
   end
-  local aw = math.min(W - 24, 440)
+  local aw = math.min(W - 24, 470)
   local s = aw / 366
   local ah = aw * 1266 / 1304
   local ax = (W - aw) / 2
@@ -1541,40 +1620,77 @@ function M.rules(p, m)
   p:image("panels", "rules-board", { x = ax, y = ay, w = aw, h = ah })
   p:hit("sign", { x = ax, y = ay, w = aw, h = ah })
   local bx, bw = ax + 28.9 * s, 304.5 * s
-  p:text("Pond rules", bx + bw / 2, ay + 59.8 * s + 11 * s, 22.1 * s, { font = "ui", pivot = "c", color = hex(0x6b4530) })
-  for i, rule in ipairs(M.RULES) do
-    local ty = ay + M.RULE_TOPS[i] * s
-    local nr = { x = ax + 39.9 * s, y = ty, w = 20 * s, h = 20 * s }
-    p:box(nr, hex(0xf3bec8), 10 * s, { border = 1, edge = hex(0x4b271b) })
-    p:text(tostring(i), nr.x + nr.w / 2, nr.y + nr.h / 2, 9.5 * s, { font = "ui", pivot = "c", color = hex(0x4b271b) })
-    p:text(table.concat(rule, " "), ax + 69 * s, ty + 3.6 * s, 10.39 * s, { pivot = "nw", wrap = 258 * s, color = hex(0x3f2c1e) })
-  end
-  local sy = ay + 240.9 * s
-  local sw = p:width("Catch today’s special fish to win a prize!", 10 * s, "ui") + 14 * s
-  p:image("fish", "emoji-star", { x = bx + bw / 2 - sw / 2, y = sy - 4 * s, w = 9 * s, h = 9 * s }, { color = hex(0x72202c) })
-  p:text("Catch today’s special fish to win a prize!", bx + bw / 2 + 7 * s, sy, 10 * s, { font = "ui", pivot = "c", color = hex(0x72202c) })
-  if m.special then
-    local c = M.catch(m.special.species, m.special.variant)
-    local tail = (" · %s %s"):format(M.grade_label(m.special.variant), M.family(m.special.species).label:lower())
-    local px = 7.28 * s
-    local w1 = p:width("Today: ", px)
-    local w2 = p:width(c.name, px * 1.05, "ui")
-    local w3 = p:width(tail, px)
-    local tx = bx + bw / 2 - (w1 + 22 * s + w2 + w3) / 2
-    local ty = ay + 262.8 * s
-    p:text("Today: ", tx, ty, px, { color = hex(0x3f2c1e) })
-    p:image("fish", "catch-" .. c.id, { x = tx + w1, y = ty - 6 * s, w = 18 * s, h = 12 * s }, { fit = true })
-    p:text(c.name, tx + w1 + 22 * s, ty, px * 1.05, { font = "ui", color = hex(0x3f2c1e) })
-    p:text(tail, tx + w1 + 22 * s + w2, ty, px, { color = hex(0x3f2c1e) })
-  end
+  p:text("POND NOTICE", bx + bw / 2, ay + 62 * s, 22.1 * s, { font = "ui", pivot = "c", color = hex(0x6b4530) })
+  -- One centred, large Catch of the day card between the title and the buttons.
+  local content_h = 200 * s
+  local content_top = ay + 90 * s
+  notice_catch(p, { x = bx, y = content_top, w = bw, h = content_h }, m.special, s)
   local by = ay + 313.2 * s
-  button(p, "journal", "Fish journal", { x = ax + 49.4 * s, y = by, w = 109.3 * s, h = 30 * s }, hex(0xfff3e9), hex(0x3f2c1e), hex(0x3f2c1e), { px = 9.85 * s })
-  button(p, "start", "Start fishing", { x = ax + 170.3 * s, y = by, w = 125.1 * s, h = 30 * s }, hex(0xf7b7cf), hex(0x4b221e), hex(0x4b221e), { px = 9.85 * s })
+  button(p, "journal", "Fish journal", { x = ax + 49.4 * s, y = by, w = 109.3 * s, h = 30 * s }, hex(0xfff3e9), hex(0x3f2c1e), hex(0x3f2c1e), { px = math.max(10, 9.85 * s) })
+  button(p, "start", "Start fishing", { x = ax + 170.3 * s, y = by, w = 125.1 * s, h = 30 * s }, hex(0xf7b7cf), hex(0x4b221e), hex(0x4b221e), { px = math.max(10, 9.85 * s) })
   local nw = p:width("Bounties & pond records", 12, "ui") + 28
   local nr = { x = W / 2 - nw / 2, y = ay + ah + 4, w = nw, h = 40 }
   p:box(nr, hex(0xfff3e9, 0.88), 20)
   p:text("Bounties & pond records", W / 2, nr.y + 20, 12, { font = "ui", pivot = "c", color = hex(0x4b221e), underline = true })
   p:hit("notice", nr)
+end
+
+function M.marlow_card(p, m, safe)
+  local W, H = p.W, p.H
+  local pages = M.marlow_pages()
+  local card_state = m.card or {}
+  local at = math.max(1, math.min(tonumber(card_state.page) or 1, #pages))
+  local page = pages[at]
+  local L = Talk.card_layout(W, H, page, function(text, px, width)
+    local h = p:height(text, px, "body", width)
+    return math.max(1, math.ceil(h / (px * 1.3)))
+  end, {
+    safe_top = safe and safe.top or 0,
+    label_text = M.MARLOW_LABEL,
+    exit_label = "EXIT CHAT",
+    next_label = "NEXT >",
+    done_label = "DONE",
+  })
+  local c = L.card
+  card_shadow(p, c, 22)
+  p:box(c, hex(0x8a5a3b), 26, { border = 3, edge = hex(0x4a2e22) })
+  p:box({ x = c.x + 3, y = c.y + 3, w = c.w - 6, h = c.h - 6 }, hex(0xfff8ea), 24, { border = 3, edge = hex(0x4a2e22) })
+  -- The portrait panel: the same cream disc as the shop header, big enough to read as Marlow.
+  p:box(L.panel, hex(0xf2dfc2), 18, { border = 2, edge = hex(0xc9a27b) })
+  local face = math.min(L.panel.w, L.panel.h) * (L.mode == "portrait" and 0.34 or 0.56)
+  local fx, fy = L.panel.x + L.panel.w / 2, L.panel.y + L.panel.h * (L.mode == "portrait" and 0.38 or 0.46)
+  p:image("fish", "disc", { x = fx - face / 2 - 3, y = fy - face / 2 - 3, w = face + 6, h = face + 6 }, { color = hex(0x4a2e22) })
+  p:image("fish", "disc", { x = fx - face / 2, y = fy - face / 2, w = face, h = face }, { color = hex(0xfff6e6) })
+  p:image("panels", "marlow-face", { x = fx - face / 2, y = fy - face / 2, w = face, h = face })
+  p:text("MARLOW", fx, L.panel.y + L.panel.h - (L.mode == "portrait" and 34 or 46), L.label_font,
+    { font = "ui", pivot = "c", color = hex(0x5f9e98) })
+  p:text("Pond keeper", fx, L.panel.y + L.panel.h - (L.mode == "portrait" and 18 or 28), 11,
+    { pivot = "c", color = hex(0x8a6249) })
+  if L.mode == "landscape" then
+    p:text(("PAGE %d OF %d"):format(at, #pages), L.text.x, c.y + 24, 10, { color = hex(0x8a6249) })
+  end
+  p.meta = p.meta or {}
+  p.meta.card_paragraphs = {}
+  for i, box in ipairs(L.paragraphs) do
+    p:text(box.text, box.x, box.y, L.font_px, { pivot = "nw", wrap = box.w, color = hex(0x4a2e22),
+      leading = L.line_px / L.font_px })
+    p.meta.card_paragraphs[i] = p.ops[#p.ops]
+  end
+  -- The card swallows taps on itself (to finish the typing) before the buttons are registered, so a
+  -- tap on a button still reaches that button: hit_at reads the list back to front.
+  p:hit("card", c)
+  local button_px = math.min(18, math.max(12, L.button_font * 0.9))
+  button(p, "marlow_close", L.exit.label, L.exit, hex(0xf7b7cf), hex(0x4a2e22), hex(0x4a2e22), { px = button_px })
+  if page.last then
+    local close = { x = L.next.x, y = L.next.y, w = L.next.w, h = L.next.h }
+    local shop = { x = L.next.x - L.next.w - 8, y = L.next.y, w = L.next.w, h = L.next.h }
+    button(p, "marlow_shop", "BAIT SHOP", shop, hex(0x4f8f8c), hex(0x4a2e22), C.cream, { px = button_px })
+    button(p, "marlow_close", "CLOSE", close, hex(0xf7b7cf), hex(0x4a2e22), hex(0x4a2e22), { px = button_px })
+  else
+    button(p, "marlow_next", L.next.label, L.next, hex(0xf7b7cf), hex(0x4a2e22), hex(0x4a2e22), { px = button_px })
+  end
+  p:text(("%d / %d"):format(at, #pages), L.text.x, L.next.y + L.next.h / 2, 10, { color = hex(0x8a6249) })
+  return L
 end
 
 -- Wade's rows: art, name, count and the server's stamps per item; one Trade per row, then Trade all.
@@ -1613,6 +1729,10 @@ function M.layout(m, W, H, measure, safe)
   p:box({ x = 0, y = 0, w = W, h = H }, m.kind == "rules" and hex(0x182216, 0.22) or C.scrim, 0)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
   if m.kind == "rules" then M.rules(p, m); return { ops = p.ops, hits = p.hits, meta = p.meta } end
+  if m.kind == "marlow" then
+    local L = M.marlow_card(p, m, safe)
+    return { ops = p.ops, hits = p.hits, meta = p.meta, card = L.card, content = L.card.h }
+  end
   local st = safe and safe.top or 0
   local sb = safe and safe.bottom or 0
   local avail_h = H - st - sb

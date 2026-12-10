@@ -10,7 +10,9 @@ M.PASSWORD_FAILED = "That didn't work \226\128\148 check the current password, a
 M.WEAK_PASSWORD = "That password is too common. Try a longer one."
 M.DELETE_FAILED = "That password doesn't match."
 M.SIGN_IN_FAILED = "That email and password don't match."
-M.EMAIL_TAKEN = "That email already has an account. Sign in instead?"
+M.EMAIL_TAKEN = "That email already has an account."
+M.SERVER_FAILED = "Something went wrong, try again."
+M.OFFLINE = "You seem to be offline."
 M.SIGN_UP_INVALID = "Use a real email and a password of 8 to 72 characters."
 M.AGE = "Accounts are for visitors 13 and up, so we can't make one for you today."
 M.AGE_CHOOSE = "Choose your birth month and year."
@@ -21,6 +23,9 @@ M.NEWS_UNVERIFIED = "Confirm your email first."
 M.EMAIL_CHANGED = "Check your new inbox."
 M.EMAIL_PASSWORD_FAILED = "That password doesn't match."
 M.EMAIL_INVALID = "Use a real email address."
+M.PASSWORD_SHORT = "Use at least 8 characters."
+M.PASSWORD_LONG = "Use 72 characters or fewer."
+M.PASSWORD_REQUIRED = "Enter your password."
 M.SPAM = "Not there? Look in spam for a letter from hello@tinymuseums.com."
 M.NAME_ERRORS = {
   length = "Use 2\226\128\14720 characters.",
@@ -80,6 +85,7 @@ function M.new(native, mode, seed, alone, home, opts)
     walk_alone = alone == true, home = home == true, from_home = home == true, nudge = opts.nudge == true,
     name = nil, busy = false, error = nil, notice = nil, errors = {}, balance = nil, pending = nil, pending_writes = 0,
     news_opt_in = false, resend_until = 0, deleted = false,
+    name_loading = false, name_failed = false, name_dirty = false, year_top = nil,
     fields = {
       email = field("you@example.com", { keyboard = "email", autocomplete = "email", max = 320 }),
       password = field("8 or more characters", { secret = true, autocomplete = "current-password", max = 128 }),
@@ -111,6 +117,62 @@ end
 local function progress(text, step, fixed) return { kind = "progress", text = text, step = step, fixed = fixed } end
 local function push(list, item) if item then list[#list + 1] = item end end
 
+local ELLIPSIS = "\226\128\166"
+-- The submit button's label while its request is in flight: the card says what it is doing instead of
+-- only fading the button (the UX review's "Loading" item).
+local function action_label(s, action, normal)
+  if not s.busy then return normal end
+  if s.view == "signin" and action == "submit" then return "Signing in" .. ELLIPSIS end
+  if s.view == "details" and action == "submit" then return "Creating your account" .. ELLIPSIS end
+  if s.view == "forgot" and action == "submit" then return "Sending" .. ELLIPSIS end
+  if s.view == "name" and action == "submit" then return "Saving" .. ELLIPSIS end
+  if s.view == "delete" and action == "submit" then return "Deleting" .. ELLIPSIS end
+  if s.view == "account_details" and action == "submit" then
+    return (s.form == "email" and "Sending" or "Saving") .. ELLIPSIS
+  end
+  if action == "sign_out" then return "Signing out" .. ELLIPSIS end
+  if action == "export" then return "Preparing" .. ELLIPSIS end
+  if action == "recheck" then return "Checking" .. ELLIPSIS end
+  return normal
+end
+
+-- The wheel's years: every year this rule can allow (the server checks the birthday itself).
+function M.birth_years(today)
+  today = today or os.date("*t")
+  local out = {}
+  for y = 1900, today.year do out[#out + 1] = y end
+  return out
+end
+
+-- Where the year wheel starts: ~2010 in the middle, so a new player scrolls only a little.
+M.WHEEL_ROWS = 5
+function M.year_top(years, year)
+  years = years or M.birth_years()
+  if year then
+    for i, y in ipairs(years) do
+      if y == year then return math.max(1, math.min(#years - M.WHEEL_ROWS + 1, i - math.floor(M.WHEEL_ROWS / 2))) end
+    end
+  end
+  local at = 1
+  for i, y in ipairs(years) do if y == 2010 then at = i end end
+  return math.max(1, math.min(#years - M.WHEEL_ROWS + 1, at - math.floor(M.WHEEL_ROWS / 2)))
+end
+
+function M.resend_left(s)
+  return math.max(0, (s.resend_until or 0) - os.time())
+end
+
+-- The card checks the fields it can before asking the server, so the line says what is wrong with the
+-- field the player is editing (the server keeps its own check).
+function M.email_ok(email)
+  return type(email) == "string" and email:match("^[^@%s]+@[^@%s]+%.[^@%s]+$") ~= nil
+end
+
+function M.password_ok(password)
+  local n = #password
+  return n >= 8 and n <= 72
+end
+
 local function field_item(f, name, label, opts)
   opts = opts or {}
   return { kind = "field", field = f, name = name, label = label, placeholder = opts.placeholder or f.placeholder,
@@ -138,8 +200,10 @@ local function pass(s)
 end
 
 local function nudge(s)
+  local left = M.resend_left(s)
   return { kind = "nudge", title = "Confirm your email", body = "So you can reset your password.",
-    link = "Send again", action = "resend", disabled = s.busy or not M.resend_ready(s) }
+    link = left > 0 and ("Resend in %d s"):format(left) or "Send again", action = "resend",
+    disabled = s.busy or left > 0 }
 end
 
 local function row(title_text, desc, action)
@@ -195,17 +259,20 @@ local function welcome_items(s)
 end
 
 local function birthday_items(s)
+  local month = tonumber(Sheet.trim(s.fields.month.text))
+  local year = tonumber(Sheet.trim(s.fields.year.text))
+  local years = M.birth_years()
+  s.year_top = s.year_top or M.year_top(years, year)
+  s.year_top = math.max(1, math.min(#years - M.WHEEL_ROWS + 1, s.year_top))
   local items = {
     progress("Step 1 of 2", 1, true),
     title("When's your birthday?", 26, true),
     note("Just the month and year.", 16),
-    { kind = "columns", gap = 10, ratio = { 0.5, 0.5 }, items = {
-      field_item(s.fields.month, "month", "Month", { picker = true }),
-      field_item(s.fields.year, "year", "Year", { picker = true }),
-    } },
+    { kind = "month_chips", month = month, h = 112 },
+    { kind = "year_wheel", years = years, top = s.year_top, year = year, rows = M.WHEEL_ROWS, row_h = 32, gap = 2, h = 168 },
   }
   if s.errors.pickers then items[#items + 1] = error(s.errors.pickers) end
-  items[#items + 1] = button("Next", "birthday_next", "pink", s.busy)
+  items[#items + 1] = button("Next", "birthday_next", "pink", s.busy or not (month and year))
   return items
 end
 
@@ -231,20 +298,23 @@ local function details_items(s)
   })
   items[#items + 1] = field_item(s.fields.password, "password", "Password", { eye = true, error = s.errors.password })
   items[#items + 1] = { kind = "check", text = "Email me museum news now and then", checked = s.news_opt_in, action = "toggle_news_opt_in" }
-  items[#items + 1] = button("Make my account", "submit", "pink", s.busy)
+  items[#items + 1] = button(action_label(s, "submit", "Create my account"), "submit", "pink", s.busy)
   items[#items + 1] = legal()
   return items
 end
 
 local function check_mail_items(s)
+  local left = M.resend_left(s)
+  local resend_text = s.busy and ("Sending" .. ELLIPSIS) or (left > 0 and ("Resend in %d s"):format(left) or "Send it again")
   local items = {
     title("Check your mail", 30, true),
     note("Percy is flying a letter to", 16),
     { kind = "email_pill", text = email_text(s) },
     note("Tap the link inside to confirm it's you. You can keep playing while you wait.", 15),
-    button("Keep playing", "close", "pink"),
+    button(action_label(s, "recheck", "I've confirmed it"), "recheck", "pink", s.busy),
+    button("Keep playing", "close", "quiet"),
     { kind = "linkrow", links = {
-      link("Send it again", "resend", { disabled = s.busy or not M.resend_ready(s) }),
+      link(resend_text, "resend", { disabled = s.busy or left > 0 }),
       link("Wrong address?", "view_email"),
     } },
   }
@@ -263,7 +333,7 @@ local function signin_items(s)
     items[#items + 1] = field_item(s.fields.email, "email", "Email")
     items[#items + 1] = field_item(s.fields.password, "password", "Password", { eye = true, error = s.errors.password })
     items[#items + 1] = link("Forgot password?", "view_forgot", { align = "right" })
-    items[#items + 1] = button("Sign in", "submit", "pink", s.busy)
+    items[#items + 1] = button(action_label(s, "submit", "Sign in"), "submit", "pink", s.busy)
   end
   items[#items + 1] = note_runs({
     { text = "New here? ", font = "body" },
@@ -277,7 +347,7 @@ local function forgot_items(s)
     title("Forgot your password?", 26, true),
     note("Type your email and Percy will bring you a link to make a new one.", 16),
     field_item(s.fields.email, "email", "Email"),
-    button("Send me a link", "submit", "pink", s.busy),
+    button(action_label(s, "submit", "Send me a link"), "submit", "pink", s.busy),
   }
 end
 
@@ -299,17 +369,19 @@ end
 local function menu_items(s)
   local items = {
     title("Your account", 28, true),
-    pass(s),
   }
+  -- A success note lives just under the title, where it is visible without scrolling (the UX review:
+  -- "success note can be below the fold").
+  if s.notice then items[#items + 1] = note(s.notice, 14) end
+  items[#items + 1] = pass(s)
   if s.member.emailVerified ~= true then items[#items + 1] = nudge(s) end
   items[#items + 1] = { kind = "stack", gap = 10, items = {
     row("Email & password", s.member.email, "open_details"),
     row("Emails from us", "Museum news is " .. (s.member.news and "on" or "off"), "open_emails"),
     row("Your data", "Download or delete", "open_data"),
   } }
-  if s.notice then items[#items + 1] = note(s.notice, 14) end
   if s.error then items[#items + 1] = error(s.error) end
-  items[#items + 1] = button("Sign out", "sign_out", "quiet", s.busy)
+  items[#items + 1] = button(action_label(s, "sign_out", "Sign out"), "sign_out", "quiet", s.busy)
   return items
 end
 
@@ -321,7 +393,7 @@ local function account_details_items(s)
     items[#items + 1] = field_item(s.fields.new_email, "new_email", "New email", { error = s.errors.new_email })
     items[#items + 1] = field_item(s.fields.email_password, "email_password", "Current password", { error = s.errors.email_password })
     items[#items + 1] = { kind = "stack", gap = 10, items = {
-      button("Send confirmation", "submit", "pink", s.busy),
+      button(action_label(s, "submit", "Send confirmation"), "submit", "pink", s.busy),
       button("Cancel", "cancel_form", "quiet", s.busy),
     } }
   end
@@ -332,7 +404,7 @@ local function account_details_items(s)
     items[#items + 1] = field_item(s.fields.current, "current", "Current password", { error = s.errors.current })
     items[#items + 1] = field_item(s.fields.next, "next", "New password", { eye = true, error = s.errors.next })
     items[#items + 1] = { kind = "stack", gap = 10, items = {
-      button("Save password", "submit", "pink", s.busy),
+      button(action_label(s, "submit", "Save password"), "submit", "pink", s.busy),
       button("Cancel", "cancel_form", "quiet", s.busy),
     } }
   end
@@ -375,7 +447,7 @@ local function delete_items(s)
     field_item(s.fields.delete, "delete", "Type your password to confirm", { eye = true, error = s.errors.delete }),
     { kind = "actions", gap = 10, buttons = {
       button("Keep it", "back_data", "quiet", s.busy),
-      button("Delete", "submit", "danger", s.busy),
+      button(action_label(s, "submit", "Delete"), "submit", "danger", s.busy),
     } },
   }
   return items
@@ -390,21 +462,33 @@ local function deleted_items()
 end
 
 local function name_items(s)
-  return {
+  -- Until the name read answers, do not show the generated default under the saved name: a neutral
+  -- waiting card is better than a value a fast player can type over (bug 7 / UX 11).
+  if s.name_loading then
+    return {
+      title("Your name", 28, true),
+      note("Loading your name" .. ELLIPSIS, 16),
+    }
+  end
+  local items = {
     title("Your name", 28, true),
     field_item(s.fields.name, "name", "Your name", { error = s.errors.name }),
-    small("The name other visitors will see."),
+    small(s.name_failed and "We couldn't check your saved name. You can type one." or "The name other visitors will see."),
     link("Pick a name for me", "reroll", { disabled = s.busy }),
     { kind = "actions", gap = 10, buttons = {
       button("Cancel", "menu", "quiet", s.busy),
-      button("Save", "submit", "pink", s.busy),
+      button(action_label(s, "submit", "Save"), "submit", "pink", s.busy),
     } },
   }
+  if s.notice then items[#items + 1] = note(s.notice, 13) end
+  return items
 end
 
 -- The card's blocks for sheet.layout_account, top to bottom. Buttons carry the action they send to M.act.
 function M.items(s)
-  if s.loading then return { title("Your account", 28, true) } end
+  if s.loading then
+    return { title("Your account", 28, true), { kind = "spinner", text = "Checking who you are" .. ELLIPSIS, h = 34 } }
+  end
   if s.pending then
     return {
       title("Not saved yet", 28, true),
@@ -440,7 +524,7 @@ end
 function M.chrome(s)
   if s.loading or s.pending then return { close = true } end
   if s.view == "deleted" then return { peek = "bunny" } end
-  if s.view == "check_mail" then return { peek = "percy" } end
+  if s.view == "check_mail" then return { peek = "percy", close = true } end
   if s.member then
     if s.view == "delete" then return { back = "back_data" } end
     if s.view == "account_details" or s.view == "emails" or s.view == "data" or s.view == "name" then
@@ -521,6 +605,8 @@ end
 
 local function set_view(s, view)
   s.view = view
+  if view == "signin" then s.fields.password.placeholder = "Your password"
+  elseif view == "details" then s.fields.password.placeholder = "8 or more characters" end
   clear_message(s)
 end
 
@@ -533,6 +619,19 @@ function M.act(s, action, random_seed)
   if action == "privacy" then return { link = "/privacy" } end
   if action == "terms" then return { link = "/terms" } end
   if s.busy then return nil end
+
+  local picked_month = tonumber(action:match("^month_(%d+)$"))
+  if picked_month and picked_month >= 1 and picked_month <= 12 then
+    F.month.text = tostring(picked_month)
+    s.errors.pickers = nil
+    return nil
+  end
+  local picked_year = tonumber(action:match("^year_(%d+)$"))
+  if picked_year then
+    F.year.text = tostring(picked_year)
+    s.errors.pickers = nil
+    return nil
+  end
 
   if action == "begin_create" then
     s.mode = "create"; F.password.placeholder = "8 or more characters"; set_view(s, "birthday")
@@ -578,7 +677,13 @@ function M.act(s, action, random_seed)
   elseif action == "view_delete" then
     s.form = nil; F.delete.text = ""; set_view(s, "delete")
   elseif action == "view_name" then
-    s.form = nil; F.name.text = s.name or ""; set_view(s, "name")
+    s.form = nil; s.name_dirty = false
+    if not s.name_loading then F.name.text = s.name or "" end
+    set_view(s, "name")
+  elseif action == "recheck" then
+    clear_message(s)
+    s.busy = true
+    return { kind = "recheck", request = { method = "GET", path = "api/me" } }
   elseif action == "toggle_news_opt_in" then
     s.news_opt_in = not s.news_opt_in
   elseif action == "resend" then
@@ -616,35 +721,47 @@ function M.act(s, action, random_seed)
     clear_errors(s)
     if not s.member then
       if s.native then return { browser = s.view == "details" and "create" or "sign-in" } end
+      local email = Sheet.trim(F.email.text)
       if s.view == "forgot" then
+        if not M.email_ok(email) then s.errors.email = M.EMAIL_INVALID; return nil end
         s.busy = true
         return { kind = "forgot", request = { method = "POST", path = "api/me/password/forgot",
-          body = ('{"email":%s}'):format(json_string(Sheet.trim(F.email.text))) } }
+          body = ('{"email":%s}'):format(json_string(email)) } }
       end
       if s.view == "details" then
+        local bad = false
+        if not M.email_ok(email) then s.errors.email = M.EMAIL_INVALID; bad = true end
+        local n = #F.password.text
+        if n < 8 then s.errors.password = M.PASSWORD_SHORT; bad = true
+        elseif n > 72 then s.errors.password = M.PASSWORD_LONG; bad = true end
+        if bad then return nil end
         s.busy = true
         local body = ('{"email":%s,"password":%s,"adult":true,"news":%s}'):format(
-          json_string(Sheet.trim(F.email.text)), json_string(F.password.text), s.news_opt_in and "true" or "false")
+          json_string(email), json_string(F.password.text), s.news_opt_in and "true" or "false")
         return { kind = "sign_up", request = { method = "POST", path = "api/me/sign-up", body = body } }
       end
       if s.view == "signin" then
+        if not M.email_ok(email) then s.errors.email = M.EMAIL_INVALID; return nil end
+        if F.password.text == "" then s.errors.password = M.PASSWORD_REQUIRED; return nil end
         s.busy = true
-        local body = ('{"email":%s,"password":%s}'):format(json_string(Sheet.trim(F.email.text)), json_string(F.password.text))
+        local body = ('{"email":%s,"password":%s}'):format(json_string(email), json_string(F.password.text))
         return { kind = "sign_in", request = { method = "POST", path = "api/me/sign-in", body = body } }
       end
       return nil
     end
     if s.view == "name" then
       s.busy = true
-      return { kind = "name", request = { method = "PUT", path = "api/me/name", body = ('{"name":%s}'):format(json_string(F.name.text)) } }
+      return { kind = "name", request = { method = "PUT", path = "api/me/name", body = ('{"name":%s}'):format(json_string(Sheet.trim(F.name.text))) } }
     elseif s.view == "account_details" and s.form == "password" then
       s.busy = true
       return { kind = "password", request = { method = "POST", path = "api/me/password",
         body = ('{"current":%s,"next":%s}'):format(json_string(F.current.text), json_string(F.next.text)) } }
     elseif s.view == "account_details" and s.form == "email" then
+      local email = Sheet.trim(F.new_email.text)
+      if not M.email_ok(email) then s.errors.new_email = M.EMAIL_INVALID; return nil end
       s.busy = true
       return { kind = "email", request = { method = "POST", path = "api/me/email",
-        body = ('{"email":%s,"password":%s}'):format(json_string(Sheet.trim(F.new_email.text)), json_string(F.email_password.text)) } }
+        body = ('{"email":%s,"password":%s}'):format(json_string(email), json_string(F.email_password.text)) } }
     elseif s.view == "delete" then
       if (s.pending_writes or 0) > 0 then s.pending = { kind = "delete" }; s.busy = false; return nil end
       s.busy = true
@@ -670,9 +787,12 @@ function M.set_member(s, me)
   if was and not s.member then
     -- Signed out (here or elsewhere), or deleted: the guest sign-in, or the goodbye card.
     s.mode, s.form, s.error, s.notice, s.errors, s.name, s.busy, s.just_signed_up = "sign-in", nil, nil, nil, {}, nil, false, nil
+    s.name_loading, s.name_failed, s.name_dirty = false, false, false
+    s.fields.password.placeholder = "Your password"
     s.view = s.deleted and "deleted" or "signin"
   elseif not was and s.member then
     s.busy, s.error, s.errors, s.form = false, nil, {}, nil
+    s.name, s.name_dirty, s.name_failed = nil, false, false
     if s.just_signed_up then s.view, s.just_signed_up = "check_mail", nil
     else s.mode, s.view = "sign-in", "menu" end
   end
@@ -692,24 +812,62 @@ function M.answer(s, kind, status, body)
   local F = s.fields
   local err = type(body) == "table" and body.error or nil
   if kind == "name_read" then
-    if status == 200 and type(body) == "table" and type(body.name) == "string" then s.name = body.name end
+    s.name_loading = false
+    if status == 200 and type(body) == "table" and type(body.name) == "string" then
+      s.name = body.name
+      -- A late read must not overwrite what the player has already typed.
+      if not s.name_dirty then F.name.text = body.name end
+    else
+      s.name_failed = true
+      if s.name == nil then s.name = M.name_from_seed(s.seed or 0); if not s.name_dirty then F.name.text = s.name end end
+    end
     return nil
   end
-  if status == 0 or status >= 500 then s.error = M.FAILED; return "error" end
+  local function retry_message()
+    return status == 0 and M.OFFLINE or M.SERVER_FAILED
+  end
+  if status == 0 or status >= 500 then
+    local message = retry_message()
+    if kind == "sign_in" then s.errors.password = message
+    elseif kind == "sign_up" then s.errors.email = message
+    else s.error = message end
+    return "error"
+  end
   if kind == "sign_in" then
-    if status == 200 then F.password.text = ""; return "member_changed" end
+    if status == 200 then
+      F.password.text = ""
+      -- The route answers the member itself; use it so a slow answer does not need a second /api/me.
+      local me = type(body) == "table" and (type(body.member) == "table" and body or type(body.id) == "string" and { member = body } or nil)
+      if me then M.set_member(s, me); s.member_from_answer = true end
+      return "member_changed"
+    end
     s.errors.password = M.SIGN_IN_FAILED
     return "error"
   elseif kind == "sign_up" then
     if status == 200 then
       F.password.text, F.month.text, F.year.text = "", "", ""
+      s.year_top = nil
       s.just_signed_up = true
+      local me = type(body) == "table" and (type(body.member) == "table" and body or type(body.id) == "string" and { member = body } or nil)
+      if me then M.set_member(s, me); s.member_from_answer = true end
       return "member_changed"
     end
-    if err == "email_taken" then s.errors.email, s.errors.email_link = M.EMAIL_TAKEN_BASE, "Sign in instead?"
+    if err == "email_taken" then s.errors.email, s.errors.email_link = M.EMAIL_TAKEN, "signin"
     elseif err == "weak_password" then s.errors.password = M.WEAK_PASSWORD
     elseif err == "age" then s.error = M.AGE
     else s.errors.email = M.SIGN_UP_INVALID end
+    return "error"
+  elseif kind == "recheck" then
+    if status == 200 and type(body) == "table" then
+      M.set_member(s, body)
+      if s.member and s.member.emailVerified then
+        s.view, s.notice = "menu", "Email confirmed."
+      elseif s.member then
+        s.notice = "Not confirmed yet. Check your inbox."
+      end
+      return "confirm"
+    end
+    s.error = retry_message()
     return "error"
   elseif kind == "forgot" then
     s.notice = M.FORGOT_SENT
@@ -741,7 +899,7 @@ function M.answer(s, kind, status, body)
     return "error"
   elseif kind == "name" then
     if status == 200 and type(body) == "table" and type(body.name) == "string" then
-      s.name, s.view, s.notice = body.name, "menu", "Name saved."
+      s.name, s.view, s.notice, s.name_dirty = body.name, "menu", "Name saved.", false
       return "confirm"
     end
     s.errors.name = M.NAME_ERRORS[err] or M.FAILED
@@ -772,4 +930,5 @@ function M.answer(s, kind, status, body)
 end
 
 M.trim = Sheet.trim
+M.ELLIPSIS = ELLIPSIS
 return M

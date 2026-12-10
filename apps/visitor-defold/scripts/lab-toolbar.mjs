@@ -802,6 +802,41 @@ async function runSize(size) {
   return results
 }
 
+// An upright phone shows the Defold turn-sideways card, which must own every page control: the
+// toolbar is hidden and a page guard sits above it (the stress report's bug 2 / this task's fix).
+async function runUpright(size) {
+  const P = await open(size, '?tm=1')
+  try {
+    const on = await P.wait(/TM_TURN on/, 15000)
+    check(!!on, `${size.id} upright: the turn-sideways card is up`)
+    await sleep(400)
+    const state = await P.page.evaluate(() => {
+      const g = document.getElementById('tm-turn-guard')
+      const bar = document.getElementById('tm-toolbar')
+      const gear = document.getElementById('tm-toolbar-settings')
+      const r = gear ? gear.getBoundingClientRect() : null
+      const at = r ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) : null
+      return {
+        blocked: document.documentElement.classList.contains('tm-turn-block'),
+        guard: g ? getComputedStyle(g).display : 'missing',
+        bar: bar ? getComputedStyle(bar).visibility : 'missing',
+        hit: at ? (at.id || at.className) : 'none',
+      }
+    })
+    check(state.blocked && state.guard === 'block', `${size.id} upright: a page guard covers the toolbar`, JSON.stringify(state))
+    check(state.bar === 'hidden', `${size.id} upright: the toolbar is hidden behind the turn card`, JSON.stringify(state))
+    check(String(state.hit).includes('tm-turn-guard'), `${size.id} upright: a tap on the gear reaches the guard, not the toolbar`, String(state.hit))
+    const file = await P.shot('upright-guard')
+    check(P.errors.length === 0, `${size.id} upright: no page errors${P.errors.length ? ' (' + P.errors.slice(0, 2).join(' | ') + ')' : ''}`)
+    return [{ size: size.id, scene: 'upright-guard', file }]
+  } catch (err) {
+    check(false, `${size.id} upright: lab failed (${err && err.stack ? err.stack.split('\n')[0] : err})`)
+    return []
+  } finally {
+    await P.ctx.close().catch(() => {})
+  }
+}
+
 // A guest still reads the room, but the input is a sign-in pill (wide) or the folded chat button
 // (narrow) that opens the existing account sheet.
 async function runGuest(size) {
@@ -820,13 +855,27 @@ async function runGuest(size) {
     }
     return null
   }
-  const stage = async () => ({ rect: await P.canvas(), scale: await P.page.evaluate(() => window.__tmScreen?.shrink || 1) })
+  // The account card's own coordinates are the stage's CSS px (see lab-account-stress's toPage): on a
+  // sideways phone the canvas is that stage scaled into the beige page.
+  const accountPoint = async (r) => {
+    const canvas = await P.canvas()
+    const st = await P.page.evaluate(() => (window.__tmScreen ? { ...window.__tmScreen } : null)) || {}
+    let W = canvas.w, H = canvas.h
+    if (st.sideways) {
+      const s = Math.max(0.45, (st.windowH || size.h) / 600)
+      const pw = (st.windowW || size.w) / s, ph = (st.windowH || size.h) / s
+      const baseMin = Math.min(430, pw - 24, (ph - 24) * 9 / 16)
+      W = Math.max(baseMin, Math.min(pw - 24, (ph - 24) * 16 / 9))
+      H = ph - 24
+    }
+    return { x: canvas.x + r.x * canvas.w / W, y: canvas.y + r.y * canvas.h / H, fy: canvas.h / H }
+  }
   async function dragCard(dy) {
     const c = card()
     if (!c) return
-    const { rect, scale } = await stage()
-    const x = rect.x + (c.x + c.w / 2) * scale, y = rect.y + (c.y + c.h / 2) * scale
-    const d = dy * scale
+    const p = await accountPoint({ x: c.x + c.w / 2, y: c.y + c.h / 2 })
+    const x = p.x, y = p.y
+    const d = dy * p.fy
     if (size.touch) {
       const cdp = await P.ctx.newCDPSession(P.page)
       const at = (yy) => ({ x: Math.round(x), y: Math.round(yy), radiusX: 1, radiusY: 1, force: 1, id: 1 })
@@ -854,8 +903,8 @@ async function runGuest(size) {
   // The account card is the same card on every shape; its own lab drives it with the mouse even on a
   // touch viewport, because the card's fields are page inputs, not the toolbar's touch controls.
   async function tapCard(r) {
-    const { rect, scale } = await stage()
-    const x = rect.x + (r.x + r.w / 2) * scale, y = rect.y + (r.y + r.h / 2) * scale
+    const p = await accountPoint({ x: r.x + r.w / 2, y: r.y + r.h / 2 })
+    const x = p.x, y = p.y
     if (size.touch) return P.tap(x, y)
     await P.page.mouse.move(x, y)
     await P.page.mouse.down()
@@ -920,7 +969,13 @@ async function runGuest(size) {
     // Both fills focus a page field, which raises the tray on this touch build; drop focus so the
     // tray closes and the card's submit hit is not covered by it.
     await P.page.evaluate(() => { const a = document.activeElement; if (a && a.blur) a.blur() })
-    await sleep(250)
+    // Wait for the tray to close and the card to drop back (the sheet clears its focus and redraws).
+    await P.page.waitForFunction(() => {
+      const e = document.getElementById('tm-sheet-email')
+      const kb = document.getElementById('tm-kb')
+      return (!e || getComputedStyle(e).display === 'none') && !(kb && kb.classList.contains('tm-on'))
+    }, null, { timeout: 5000 }).catch(() => {})
+    await sleep(300)
     const submit = await ensure('submit')
     check(!!submit, `${size.id} guest: the sign-in button is on the card`)
     const signed = P.mark()
@@ -959,8 +1014,14 @@ async function runGuest(size) {
 }
 
 const all = []
-for (const size of SIZES) all.push(...await runSize(size))
+// The guest checks run first, from a clean server (the scene pages' own ?tm=1 loads change the
+// stand-in's guest/member globals; interleaving them made the guest sign-in flaky).
 for (const size of SIZES.filter((s) => s.id === 'desktop-1366x768' || s.id === 'phone-844x390')) all.push(...await runGuest(size))
+const isUpright = (s) => s.touch && s.w < s.h && s.w <= 500
+for (const size of SIZES) {
+  if (isUpright(size)) { all.push(...await runUpright(size)); continue }
+  all.push(...await runSize(size))
+}
 
 // The tablet/iPad overlay joystick is not one of the four screenshot shapes; check its collision rule
 // separately so the bar is proven to lift it rather than cover it.

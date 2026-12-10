@@ -738,6 +738,10 @@ function update(self, dt)
         local marlow_h = 0.42 * (1904 / 1640) * p.width
         self.marlow:pose({ dt = dt, x = mx, base = p.bottom, height = marlow_h, z = 0.35, moving = false,
           facing = self.marlow_facing or "right", speed = 0 })
+        -- His body's tap box in world units: a little narrower than the drawn figure so the bait
+        -- counter beside him keeps its own taps.
+        self.marlow_touch = { x0 = mx - marlow_h * 0.38, x1 = mx + marlow_h * 0.38,
+          y0 = p.bottom, y1 = p.bottom + marlow_h }
         -- The greeting bubble: its anchor in CSS px, as the HUD draws it.
         local S = Screen.live()
         local mh = marlow_h / fh * S.css_h
@@ -861,6 +865,7 @@ function update(self, dt)
       elseif a == "panel" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then approach(self, lm) end end
       -- Open a panel where the visitor already stands (M2's lab opens Marlow's shop beside him).
       elseif a == "open" then for _, lm in ipairs(W.LANDMARKS) do if lm.kind == b2 then open_panel(self, lm) end end
+      elseif cmd == "marlow" then open_panel(self, { kind = "marlow" })
       elseif cmd == "portrait" then portrait(self)
       elseif cmd == "fail" then msg.post(HUD, "failed")
       elseif a == "steal" then self.stolen = tonumber(b2)
@@ -1016,6 +1021,15 @@ function on_input(self, action_id, action)
         local bd = self.body
         if bd and math.abs(wx - bd.x) < bd.w / 2 and wy > bd.foot and wy < bd.foot + bd.h and self.t:jump() then
           probe("TM_POND jump")
+          return
+        end
+        -- Marlow himself opens his paged card (the pond rules, then the bait shop); the counter
+        -- behind him still opens the shop directly.
+        local mt = self.marlow_touch
+        if mt and wx >= mt.x0 and wx <= mt.x1 and wy >= mt.y0 and wy <= mt.y1 then
+          play("click")
+          probe("TM_POND marlow tap")
+          walk_to(self, self.marlow_x + 0.35, W.STAND_DEPTH, function() open_panel(self, { kind = "marlow" }) end)
           return
         end
         local picked = W.pick(wx, wy)

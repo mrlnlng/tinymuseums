@@ -118,8 +118,15 @@ local function text(cv, op, parent, py)
     gui.set_line_break(n, true)
     gui.set_size(n, vmath.vector3(op.wrap / k, 400, 0))
   end
+  -- A card that measures its own line boxes (the paged NPC cards) forces the same leading the box was
+  -- laid out with, as the sheets' help card does.
+  if op.leading then
+    local metrics = resource.get_text_metrics(gui.get_font_resource(hash(op.font)), "Ag")
+    gui.set_leading(n, op.leading * FONT_PX[op.font] / (metrics.max_ascent + metrics.max_descent))
+  end
   if parent then gui.set_parent(n, parent) end
   track(cv, n)
+  op.node = n
   if op.underline then
     local w = M.measure(op.font, op.s, op.px)
     local x0 = op.pivot == "c" and op.x - w / 2 or op.pivot == "e" and op.x - w or op.x

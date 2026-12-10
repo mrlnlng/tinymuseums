@@ -24,10 +24,12 @@ local ECONOMY = "bootstrap:/economy#economy"
 local FONT_PX = 32 -- the fonts' own sizes
 local FONT_SIZE = { body = 32, bold = 32, ui = 32, note = 32, title = 48 } -- .font size
 local INK = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1)
-local INK_SOFT = vmath.vector4(154 / 255, 115 / 255, 97 / 255, 1)
+-- WCAG AA on the cream card: 5.95:1 (the review measured #9a7361 at 4.01:1).
+local INK_SOFT = vmath.vector4(122 / 255, 90 / 255, 75 / 255, 1)
 local SCRIPT = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local BAD = vmath.vector4(192 / 255, 83 / 255, 58 / 255, 1)
-local PLACEHOLDER = vmath.vector4(117 / 255, 117 / 255, 117 / 255, 1)
+-- 5.1:1 on #fffaf0 (the browser's old #757575 was 4.39:1).
+local PLACEHOLDER = vmath.vector4(107 / 255, 107 / 255, 107 / 255, 1)
 local SCRIM = vmath.vector4(70 / 255, 45 / 255, 25 / 255, 0.35)
 local ACCOUNT_SCRIM = vmath.vector4(46 / 255, 8 / 255, 22 / 255, 0.5)
 -- The help desk (helpdesk mock): the cream card and darker panel are the sheets' home-card tinted,
@@ -46,8 +48,13 @@ local H = {
   PRESS = hash("press"), TEXT = hash("text"), MARKED = hash("marked_text"), BACKSPACE = hash("backspace"),
   SUBMIT = hash("submit"), TAB = hash("tab"), BACK = hash("back"),
   LEFT = hash("caret_left"), RIGHT = hash("caret_right"), HOME = hash("caret_home"), END = hash("caret_end"),
+  UP = hash("up"), DOWN = hash("down"), WHEEL_UP = hash("wheel_up"), WHEEL_DOWN = hash("wheel_down"),
 }
 local GROUP = "tm-sheet"
+local MONTH_ABBR = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+-- The birthday picker: 4 columns of pill chips, and a 5-row year wheel (drag, wheel, arrows).
+local CHIP_COLS, CHIP_ROWS, CHIP_GAP = 4, 3, 8
+local WHEEL_ROWS, WHEEL_ROW, WHEEL_GAP = 5, 32, 2
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -172,6 +179,7 @@ local function clear(self)
   if self.clip_node then gui.delete_node(self.clip_node) end
   self.nodes, self.hits, self.field_nodes, self.caret = {}, {}, {}, nil
   self.clip, self.clip_node = nil, nil
+  self.page_items = nil
 end
 
 -- Every sheet node is a child of one root that is moved and scaled to the visible window: the
@@ -396,6 +404,9 @@ local function measure_account(self, items, w)
         it.h = it.h + #it.lines[i] * 15 * 1.7
       end
     elseif it.kind == "email_pill" then it.h = 40
+    elseif it.kind == "spinner" then it.h = 34
+    elseif it.kind == "month_chips" then it.h = it.h or 112
+    elseif it.kind == "year_wheel" then it.h = it.h or 168
     elseif it.kind == "check" then it.h = 22
     elseif it.kind == "link" or it.kind == "linkrow" then it.h = 22
     elseif it.kind == "divider" then it.h = 2
@@ -470,8 +481,13 @@ local function circle(self, cx, cy, d, color) return ellipse(self, cx, cy, d, d,
 local function draw_peek(self, card, name)
   local P = PEEKS[name]
   if not P then return end
-  local w = P.h * (name == "bunny" and 320 / 359 or name == "cat" and 419 / 460 or 139 / 188)
-  picture(self, { x = card.x + (card.w - w) / 2, y = card.y - P.h + 18, w = w, h = P.h }, "sheets", P.anim)
+  -- A full-height sideways-phone card sits against the top of the stage. Its peek is drawn over the
+  -- card's blank crown (as in the owner's mock), at the smaller size that crown can hold; the old
+  -- peek-above-the-card position would put it off the top of the screen.
+  local h = self.sideways_phone and Sheet.ACCOUNT.full_peek or P.h
+  local w = h * (name == "bunny" and 320 / 359 or name == "cat" and 419 / 460 or 139 / 188)
+  local y = self.sideways_phone and math.max(safe_top() - 2, card.y + 18 - h) or card.y - P.h + 18
+  picture(self, { x = card.x + (card.w - w) / 2, y = y, w = w, h = h }, "sheets", P.anim)
 end
 
 local function round_button(self, cx, cy, action, glyph, px)
@@ -505,7 +521,10 @@ local function draw_field_account(self, it)
   else
     input = sliced(self, box, self.focus == f and "input-focus" or "input", 14)
   end
-  if self.focus == f then self.focus_box = box end
+  if self.focus == f then
+    self.focus_box = box
+    if it.error then self.focus_error_bottom = box.y + box.h + 8 + (it.error_h or 0) end
+  end
   gui.set_clipping_mode(input, gui.CLIPPING_MODE_STENCIL)
   it.inner = box.w - 28 - (it.eye and 40 or 0)
   local text, placeholder = Sheet.shown(f)
@@ -558,6 +577,9 @@ local function draw_button_account(self, r, b)
   local color = style == "danger" and DANGER_INK or style == "quiet_danger" and DANGER_DARK or style == "quiet" and INK or BUTTON_INK
   local t = label(self, b.label, "ui", 18, color, r.x + r.w / 2, r.y + h / 2, gui.PIVOT_CENTER)
   gui.set_tracking(t, 0.03)
+  if Session.hooks then
+    probe(("TM_SHEET buttonlabel %s %s%s"):format(tostring(b.action), b.label, b.disabled and " disabled" or ""))
+  end
   if b.disabled then
     gui.set_color(t, vmath.vector4(color.x, color.y, color.z, 0.5))
   else
@@ -674,6 +696,7 @@ local function draw_link_account(self, it, x, w)
   local tw = text_width(self, "body", it.text, 15)
   local tx = it.align == "right" and (x + w - tw) or (x + (w - tw) / 2)
   label(self, it.text, "body", 15, color, tx, it.box.y, gui.PIVOT_NW)
+  if Session.hooks then probe(("TM_SHEET link %s %s%s"):format(tostring(it.action), it.text, it.disabled and " disabled" or "")) end
   if not it.disabled then
     rect(self, { x = tx, y = it.box.y + 20, w = tw, h = 1 }, "dot", color)
     hit(self, { x = tx - 4, y = it.box.y, w = tw + 8, h = 44 }, it.action)
@@ -728,6 +751,65 @@ local function draw_email_pill(self, it)
   label(self, it.text, "body", 16, INK, x + w / 2, y + 20, gui.PIVOT_CENTER)
 end
 
+local function draw_account_spinner(self, it)
+  local r = it.box
+  local cy = r.y + 14
+  local cx = r.x + r.w / 2 - 26
+  local phase = (self.spin or 0) * 5
+  for i = 0, 2 do
+    local a = 0.35 + 0.65 * ((math.sin(phase + i * 2.1) + 1) / 2)
+    rect(self, { x = cx + i * 16, y = cy - 4, w = 8, h = 8 }, "dot", vmath.vector4(SCRIPT.x, SCRIPT.y, SCRIPT.z, a))
+  end
+  label(self, it.text, "body", 13, INK_SOFT, r.x + r.w / 2 + 22, cy, gui.PIVOT_CENTER)
+  self.fields_bottom = math.max(self.fields_bottom or 0, r.y + r.h)
+  if Session.hooks then probe("TM_SHEET spinner") end
+end
+
+-- 12 named month pills; the chosen one is the card's berry fill. No field and no keyboard.
+local function draw_month_chips(self, it)
+  local r = it.box
+  local gap = CHIP_GAP
+  local cw = (r.w - gap * (CHIP_COLS - 1)) / CHIP_COLS
+  local ch = (r.h - gap * (CHIP_ROWS - 1)) / CHIP_ROWS
+  for i = 1, 12 do
+    local col = (i - 1) % CHIP_COLS
+    local row = math.floor((i - 1) / CHIP_COLS)
+    local box = { x = r.x + col * (cw + gap), y = r.y + row * (ch + gap), w = cw, h = ch }
+    local on = it.month == i
+    sliced(self, box, on and "pill-pink" or "pill-quiet", 14)
+    label(self, MONTH_ABBR[i], "body", 13, on and BUTTON_INK or INK, box.x + box.w / 2, box.y + box.h / 2, gui.PIVOT_CENTER)
+    hit(self, box, "month_" .. i)
+    if Session.hooks then probe(("TM_SHEET month %d %s %.1f,%.1f"):format(i, on and "on" or "off", box.x + box.w / 2, box.y + box.h / 2)) end
+  end
+end
+
+-- The scrollable year wheel: five rows, the middle ones nearest full strength. The selected year is
+-- berry-filled. Dragging it and the mouse wheel move it; arrows move the choice (see on_input).
+local function draw_year_wheel(self, it)
+  local r = it.box
+  local top = it.top or 1
+  local selected = it.year
+  self.year_wheel = { x = r.x, y = r.y, w = r.w, h = r.h, top = top, row_h = WHEEL_ROW, gap = WHEEL_GAP }
+  for j = 1, WHEEL_ROWS do
+    local y = it.years[top + j - 1]
+    if not y then break end
+    local box = { x = r.x, y = r.y + (j - 1) * (WHEEL_ROW + WHEEL_GAP), w = r.w, h = WHEEL_ROW }
+    local on = selected == y
+    local middle = 1 - math.abs(j - (WHEEL_ROWS + 1) / 2) / WHEEL_ROWS
+    if on then sliced(self, box, "pill-pink", 16) end
+    label(self, tostring(y), "ui", 16,
+      on and BUTTON_INK or vmath.vector4(INK.x, INK.y, INK.z, 0.45 + 0.55 * middle),
+      box.x + box.w / 2, box.y + box.h / 2, gui.PIVOT_CENTER)
+    hit(self, box, "year_" .. y)
+  end
+  if Session.hooks then
+    local first, last = it.years[top], it.years[math.min(#it.years, top + WHEEL_ROWS - 1)]
+    probe(("TM_SHEET yearwheel %s %s %s %s %.1f %.1f %.1f %.1f"):format(tostring(first), tostring(last),
+      tostring(selected or 0), tostring(top), r.x, r.y, r.w, r.h))
+  end
+end
+
+
 local function draw_account_item(self, it)
   local r = it.box
   if it.kind == "title" then
@@ -772,6 +854,12 @@ local function draw_account_item(self, it)
     draw_nudge(self, it)
   elseif it.kind == "email_pill" then
     draw_email_pill(self, it)
+  elseif it.kind == "spinner" then
+    draw_account_spinner(self, it)
+  elseif it.kind == "month_chips" then
+    draw_month_chips(self, it)
+  elseif it.kind == "year_wheel" then
+    draw_year_wheel(self, it)
   elseif it.kind == "check" then
     draw_check_account(self, it)
   elseif it.kind == "button" then
@@ -990,6 +1078,25 @@ local function card_items(self)
   return Bug.items(self.bug)
 end
 
+-- While the tray keyboard is up on a sideways phone only the fixed header (progress and title) and
+-- the field being typed in stay on the card; the other body blocks return when the tray closes. A
+-- field carrying an error stays too, so its message is never hidden behind the tray (mock A, typing).
+-- The hidden fields keep their page inputs alive (invisible, not tappable) so the tray's Next still
+-- walks to them, which then reveals the next field.
+local function typing_card_items(items, focus, focus_only)
+  local out, kept = {}, {}
+  for _, it in ipairs(items) do it.typing_hidden = nil end
+  for _, it in ipairs(items) do
+    if it.fixed or it.kind == "title" or it.kind == "error"
+      or (it.kind == "field" and (it.field == focus or (not focus_only and it.error))) then
+      out[#out + 1] = it
+      kept[it] = true
+    end
+  end
+  for _, it in ipairs(items) do if not kept[it] then it.typing_hidden = true end end
+  return out
+end
+
 local function card_fields(self)
   if self.sheet == "account" then return Flow.fields(self.account) end
   return Bug.fields(self.bug)
@@ -1002,16 +1109,23 @@ local function page_fields(self)
     for _, it in ipairs(items) do
       if (it.kind == "input" or it.kind == "textarea" or it.kind == "field") and it.name then
         local f = it.field
-        local r = it.kind == "field" and it.input_box or it.box
+        local hidden = it.typing_hidden == true
+        local r
+        if it.kind == "field" then
+          -- A hidden typing field is not drawn, so it has no input_box from draw_field_account; its
+          -- input still needs a real rect for the tray's Next chain (it stays invisible).
+          r = it.input_box or (it.box and { x = it.box.x, y = it.box.y + (it.label_h or 0) + 6, w = it.box.w, h = it.input_h or 0 })
+        else r = it.box end
         -- The page's <input> cannot be clipped by the card's body stencil: hide it while it is
         -- scrolled under the fixed header or past the visible body, so it never draws over the title.
+        -- A hidden typing field keeps its (invisible) box so Next can still reach it.
         local body = self.sheet == "account" and self.account_body
-        if body and r and (r.y < body.top - 0.5 or r.y + r.h > body.bottom + 0.5) then r = nil end
+        if body and r and not hidden and (r.y < body.top - 0.5 or r.y + r.h > body.bottom + 0.5) then r = nil end
         if r then
         local textarea = it.kind == "textarea"
         local eye = it.kind == "field" and it.eye and 40 or 0
         local tag = textarea and "textarea" or "input"
-        list[#list + 1] = { id = it.name, field = f, tag = tag,
+        list[#list + 1] = { id = it.name, field = f, tag = tag, hidden = hidden,
           -- Only text the card itself changed is pushed: a redraw must not undo typing it has not read yet.
           value = f.text ~= f.page_text and f.text or nil,
           max = f.max, placeholder = f.placeholder, label = it.label or f.placeholder,
@@ -1032,7 +1146,7 @@ local function page_fields(self)
       if it.items then walk(it.items) end
     end
   end
-  walk(self.card_items or card_items(self))
+  walk(self.page_items or self.card_items or card_items(self))
   return list, boxes, by_field
 end
 
@@ -1040,8 +1154,9 @@ local function place_page_fields(self)
   local list, boxes, by_field = page_fields(self)
   self.page_ids = by_field
   html5.run(TextInput.hide_group_js(GROUP))
-  if #list == 0 then return end
   local focus = self.focus and by_field[self.focus] or nil
+  if self.skip_focus then focus = nil; self.skip_focus = false end
+  if #list == 0 then return end
   html5.run(TextInput.place_js(GROUP, list, boxes, false, focus))
   for _, fd in ipairs(list) do fd.field.page_text = fd.field.text end
   self.refocus_n, self.refocus_id = 30, focus
@@ -1099,28 +1214,104 @@ local function shift_body_account(items, dy)
   end
 end
 
+-- How much of the stage is really on screen, in stage px: the visual viewport (or, when the tray is
+-- up, the tray's top edge) measured through the canvas. The old code compared stage px with the page's
+-- CSS height, so a sideways phone always looked "covered" and the whole card was lifted off screen.
+local function stage_visible_bottom(self)
+  if not html5 then return self.H end
+  local ok, v = pcall(html5.run, "(function(){var c=document.getElementById('canvas');if(!c)return '';"
+    .. "var r=c.getBoundingClientRect();if(!r.height)return '';var t=document.getElementById('tm-kb');"
+    .. "var kb=t&&t.classList.contains('tm-on');var b=kb?t.getBoundingClientRect().top:"
+    .. "((window.visualViewport&&window.visualViewport.height)||window.innerHeight);"
+    .. "return r.top+' '+r.height+' '+b})()")
+  if not ok or type(v) ~= "string" then return self.H end
+  local top, h, bottom = v:match("^(%-?[%d.]+) ([%d.]+) (%-?[%d.]+)$")
+  top, h, bottom = tonumber(top), tonumber(h), tonumber(bottom)
+  if not top or not h or h <= 0 then return self.H end
+  return math.max(0, math.min(self.H, (bottom - top) / h * self.H))
+end
+
+-- The first field with an error, so its (inline) message can be scrolled above the tray even when the
+-- player is not focused in it (UX: errors are never hidden behind the tray).
+local function error_box(items)
+  for _, it in ipairs(items) do
+    if it.kind == "field" and it.error and it.box then return it.box end
+    if it.items then local b = error_box(it.items); if b then return b end end
+  end
+  return nil
+end
+
+-- On a sideways phone the tray card keeps the field being typed in; after a rejection the field with
+-- the error has to be that one, or its line would be the field dropped to make the card fit. Focus the
+-- first field error so the player is looking at the thing that needs fixing.
+local function focus_error_field(self)
+  local s = self.account
+  if not s then return false end
+  local found
+  local function walk(list)
+    for _, it in ipairs(list) do
+      if it.kind == "field" and it.error then found = it.field; return true end
+      if it.items and walk(it.items) then return true end
+    end
+  end
+  walk(Flow.items(s))
+  if not found then return false end
+  self.focus, self.blink = found, 0
+  return true
+end
+
 local function render_account_card(self)
-  local items = card_items(self)
-  self.card_items = items
   local W = self.W
   self.short = self.H < 560
-  self.caret, self.fields_bottom, self.actions_bottom, self.focus_box = nil, nil, nil, nil
+  -- The shell draws a sideways phone as its exact desktop copy (mode "desktop") on a 16:9 stage;
+  -- the owner's full-height sheet is that stage's phone layout, so it keys off the shell's sideways
+  -- flag and touch, not the stage height (which is the desktop 576 on every one of these phones).
+  self.sideways_phone = (html5 and self.screen and self.screen.sideways and self.touch) or false
+  local typing = self.sideways_phone and self.focus ~= nil
+  local all_items = card_items(self)
+  local items = all_items
+  if typing then items = typing_card_items(all_items, self.focus) end
+  self.card_items = items
+  self.page_items = typing and all_items or items
+  self.caret, self.fields_bottom, self.actions_bottom, self.focus_box, self.focus_error_bottom = nil, nil, nil, nil, nil
   self.field_probes = {}
-  measure_account(self, items, Sheet.account_inner(W))
+  measure_account(self, all_items, Sheet.account_inner(W))
   local chrome = Flow.chrome(self.account)
-  if self.short then chrome.peek = nil end
-  local card = Sheet.layout_account(items, W, safe_top(), self.H,
-    { peek = chrome.peek ~= nil, peek_h = chrome.peek and PEEKS[chrome.peek].h or nil,
-      buttons = (chrome.back or chrome.close) ~= nil })
+  if self.short or typing then chrome.peek = nil end
+  -- The visible stage bottom: the tray's top edge while it is up, else the visual viewport. A sideways
+  -- phone's stage is taller than the page, so this must be measured through the canvas, not compared
+  -- with the page height (bug 3). The typing card is laid out against it, so measure it first.
+  local visible = stage_visible_bottom(self)
+  local layout_opts = { peek = chrome.peek ~= nil, peek_h = chrome.peek and PEEKS[chrome.peek].h or nil,
+    buttons = (chrome.back or chrome.close) ~= nil, full_height = self.sideways_phone }
+  if typing then
+    -- The hidden fields keep their page inputs for the tray's Next chain: lay the whole card out once
+    -- so each has a rect, then replace the drawn blocks with the typing-only ones.
+    Sheet.layout_account(all_items, W, safe_top(), self.H, layout_opts)
+  end
+  layout_opts.typing, layout_opts.visible_bottom = typing, visible
+  local card = Sheet.layout_account(items, W, safe_top(), self.H, layout_opts)
+  if typing and card.scroll_max > 0 then
+    -- The fields that carry errors plus the focused field can be taller than the card above the tray
+    -- (two invalid fields at once). Keep the focused field and its own error, so the field being
+    -- typed in is never clipped; the other error comes back with its field when the tray closes.
+    items = typing_card_items(all_items, self.focus, true)
+    self.card_items = items
+    card = Sheet.layout_account(items, W, safe_top(), self.H, layout_opts)
+  end
   local label = self.account.loading and "loading" or self.account.pending and "dirty" or self.account.view
   if self.card_label ~= label then self.card_label, self.scroll = label, 0 end
   self.scroll = math.max(0, math.min(self.scroll or 0, card.scroll_max))
-  -- Keep the focused field inside the scrolling body (the page keyboard lifts the whole card too).
-  local box = self.focus and find_focus_box(items, self.focus) or nil
+  -- Keep the focused field (or the first error) inside the scrolling body. When the card can still be
+  -- lifted by up to its own top, the body may use that much room below the tray.
+  local eb = error_box(items)
+  local box = (self.focus and find_focus_box(items, self.focus)) or eb
+  if box and eb and eb.y + eb.h > box.y + box.h then box = { y = box.y, h = eb.y + eb.h - box.y } end
+  local body_low = self.focus and math.min(card.body_bottom, visible + card.y) or card.body_bottom
   if box and card.scroll_max > 0 then
     local top, bottom = box.y - self.scroll, box.y + box.h - self.scroll
     if top < card.body_top + 4 then self.scroll = math.max(0, self.scroll - (card.body_top + 4 - top)) end
-    if bottom > card.body_bottom - 4 then self.scroll = math.min(card.scroll_max, self.scroll + bottom - (card.body_bottom - 4)) end
+    if bottom > body_low - 4 then self.scroll = math.min(card.scroll_max, self.scroll + bottom - (body_low - 4)) end
   end
   self.scroll_max = card.scroll_max
   if self.scroll > 0 then shift_body_account(items, -self.scroll) end
@@ -1128,10 +1319,13 @@ local function render_account_card(self)
 
   rect(self, { x = 0, y = 0, w = W, h = self.H }, "dot", ACCOUNT_SCRIM)
   hit(self, { x = 0, y = 0, w = W, h = self.H }, "close")
-  if chrome.peek then draw_peek(self, card, chrome.peek) end
+  -- Everywhere but a sideways phone the peek keeps its old place behind the card (unchanged). On a
+  -- full-height sideways card it moves over the card crown, as in the mock, so it stays on screen.
+  if chrome.peek and not self.sideways_phone then draw_peek(self, card, chrome.peek) end
   sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
   sliced(self, { x = card.x - 3, y = card.y - 3, w = card.w + 6, h = card.h + 6 }, "card-account", 28, CARD_RING)
   sliced(self, card, "card-account", 28)
+  if chrome.peek and self.sideways_phone then draw_peek(self, card, chrome.peek) end
   hit(self, card, nil) -- taps on the card itself do nothing
 
   for _, it in ipairs(items) do if it.fixed then draw_account_item(self, it) end end
@@ -1151,17 +1345,31 @@ local function render_account_card(self)
   if chrome.back then round_button(self, card.x + 34, card.y + 34, chrome.back, "<", 22) end
   if chrome.close then round_button(self, card.x + card.w - 34, card.y + 34, "close", "\195\151", 26) end
 
+  -- More content below: a cream fade and a downward chevron over the body's bottom edge, so Sign out
+  -- and Your data on a short menu look reachable (UX: menu scroll affordance).
+  if self.scroll_max and self.scroll_max > 0 and self.scroll < self.scroll_max - 1 then
+    local by = card.body_bottom
+    for i = 1, 3 do
+      rect(self, { x = card.x, y = by - 24 + (i - 1) * 6, w = card.w, h = 6 }, "dot",
+        vmath.vector4(1, 250 / 255, 240 / 255, i * 0.3))
+    end
+    local cx = card.x + card.w / 2
+    local a = rect(self, { x = cx - 10, y = by - 9, w = 3, h = 10 }, "dot", vmath.vector4(INK_SOFT.x, INK_SOFT.y, INK_SOFT.z, 0.95))
+    gui.set_rotation(a, vmath.quat_rotation_z(math.rad(-45)))
+    local c = rect(self, { x = cx + 6, y = by - 9, w = 3, h = 10 }, "dot", vmath.vector4(INK_SOFT.x, INK_SOFT.y, INK_SOFT.z, 0.95))
+    gui.set_rotation(c, vmath.quat_rotation_z(math.rad(45)))
+    if Session.hooks then probe(("TM_SHEET scrollcue %.1f"):format(self.scroll)) end
+  end
+
   self.card_y = card.y
   local shift = 0
   local b = self.focus_box
   if b then
-    local vh = self.H
-    if html5 then
-      local v = tonumber(html5.run("(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0")) or 0
-      if v > 0 then vh = math.min(vh, v) end
-    end
-    shift = math.max(0, math.max(self.fields_bottom or 0, self.actions_bottom or 0, b.y + b.h) + 12 - vh)
-    shift = math.min(shift, math.max(0, b.y - 8))
+    -- One unit system: compare the focused field's stage-px bottom with the visible stage bottom
+    -- (page CSS converted once), and never lift the card's fixed header above the canvas.
+    local bottom = math.max(b.y + b.h, self.focus_error_bottom or 0)
+    shift = math.max(0, bottom + 12 - visible)
+    shift = math.min(shift, card.y)
   end
   self.kb_shift = shift
   place_root(self)
@@ -1521,7 +1729,10 @@ local focus, act -- defined below
 function focus_stops(self)
   local list = {}
   for i, h in ipairs(self.hits) do
-    if h.action and h.action ~= "help_tap" then
+    -- The full-card scrim is a click-away, not a control: Tab starts at the first control in the card
+    -- (the UX review's first-Tab-stop item).
+    local scrim = h.action == "close" and h.x == 0 and h.y == 0 and h.w >= self.W and h.h >= self.H
+    if h.action and h.action ~= "help_tap" and not scrim then
       list[#list + 1] = { id = ("%d-%s"):format(i, tostring(h.action)), kind = h.action == "focus" and "input" or "button",
         action = h.action, field = h.field, x = h.x, y = h.y, w = h.w, h = h.h, ring = RING }
     end
@@ -1588,6 +1799,7 @@ local function close(self, quiet)
   if self.sheet == "help" then FirstVisit.suppress = false end
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus, self.drag = nil, nil, nil
+  self.tray_on = nil
   self.room_gen = nil
   Cursor.release("sheets")
   Cursor.stops("sheets", nil, nil)
@@ -1635,6 +1847,20 @@ local function seed()
   return type(saved.seed) == "number" and saved.seed or nil
 end
 
+-- The saved name lives on its own PUT; the menu can draw before it answers.
+local function read_name(self)
+  local n = net(self)
+  local s = self.account
+  if not (n and s and s.member) then if s then s.name_loading = false end; return end
+  n:set_member(s.member.id, Account.token)
+  s.name_loading = true
+  n:request({ method = "PUT", path = "api/me/name", body = Flow.name_read_body(s), done = function(a)
+    if self.account ~= s then return end
+    Flow.answer(s, "name_read", a.status, decode(a.body))
+    render(self)
+  end })
+end
+
 local function load_member(self)
   local n = net(self)
   local s = self.account
@@ -1649,24 +1875,33 @@ local function load_member(self)
       msg.post("bootstrap:/home#home", "go_home")
       return close(self, true)
     end
-    if s.member then
-      n:set_member(s.member.id, Account.token)
-      n:request({ method = "PUT", path = "api/me/name", body = Flow.name_read_body(s), done = function(a)
-        if self.account ~= s then return end
-        Flow.answer(s, "name_read", a.status, decode(a.body))
-        render(self)
-      end })
-    end
-    self.focus = Flow.fields(s)[1]
+    if s.member then read_name(self) else s.name_loading = false end
+    -- Touch opens the tray only from a field tap, never on entering a view with fields.
+    self.focus = (not self.touch) and Flow.fields(s)[1] or nil
     render(self)
   end })
 end
 
 local function member_changed(self)
+  local s = self.account
   -- The rooms reload who this is (main/hall.script watches Account.version).
-  self.account.just_signed_in = true
+  s.just_signed_in = true
   if html5 then msg.post(ACCOUNT, "web_changed") end
-  self.account.loading = true
+  if s.from_home and s.member then
+    s.just_signed_in = nil
+    msg.post("bootstrap:/home#home", "go_home")
+    return close(self, true)
+  end
+  -- The sign-in/sign-up answer named the member itself: no second /api/me round trip is needed, so a
+  -- reopened card shows the right view as soon as the request lands (bug 5).
+  if s.member_from_answer and s.member then
+    s.member_from_answer = nil
+    read_name(self)
+    self.focus = (not self.touch) and Flow.fields(s)[1] or nil
+    return render(self)
+  end
+  s.member_from_answer = nil
+  s.loading = true
   load_member(self)
 end
 
@@ -1693,7 +1928,10 @@ local function account_act(self, action)
   local s = self.account
   Flow.set_pending(s, Net.pending_writes(self.net))
   local out = Flow.act(s, action, math.random(0, 2147483646))
-  if not out then return end
+  if not out then
+    if self.sideways_phone then focus_error_field(self) end
+    return
+  end
   if out.close then return close(self) end
   if out.link then
     local base = Site.base("tiny.api_base")
@@ -1743,6 +1981,7 @@ local function account_act(self, action)
       if not html5 and out.kind == "delete" then msg.post(ACCOUNT, "expired") return end
       return member_changed(self)
     end
+    if self.sideways_phone then focus_error_field(self) end
     render(self)
   end })
 end
@@ -1796,17 +2035,27 @@ local function open(self, m)
   if html5 then html5.run(TextInput.hide_group_js(GROUP)); html5.run(TextInput.escape_js(GROUP, false)) end
   self.sheet = sheet
   self.focus = nil
+  self.tray_on = nil
   if sheet == "account" then
     local alone = Here.alone
     if alone == nil then alone = sys.load(SAVE).alone == true end
-    self.account = Flow.new(not html5, m.mode, seed(), alone, m.home == true or m.from_home == true,
-      { nudge = m.nudge == true })
-    -- Home's Open account shows the ordinary sign-in form, but signing in there asks the house for the
-    -- room (HomeSignIn.tsx's router.refresh on /museum/home): from_home, not the notice card.
-    if m.from_home then self.account.home = false end
+    local from_home = m.home == true or m.from_home == true
+    -- A request still in flight keeps its flow object: closing and reopening the card must show the
+    -- answer it brings instead of dropping it into a flow that has already loaded (bug 5).
+    local reuse = self.account and self.account.busy and self.account.from_home == from_home
+    if reuse then
+      if m.from_home then Flow.act(self.account, "open_account") end
+    else
+      -- Home's Open account shows the ordinary sign-in form, not the guest notice card: the card that
+      -- opened the flow asked for an account already. Signing in there still asks the house for the
+      -- room (HomeSignIn.tsx's router.refresh on /museum/home): from_home, not the notice card.
+      self.account = Flow.new(not html5, m.from_home and "sign-in" or m.mode, seed(), alone,
+        from_home and not m.from_home, { nudge = m.nudge == true })
+      if m.from_home then Flow.act(self.account, "open_account") end
+      load_member(self)
+    end
     -- The purse follows the wallet the economy keeps (Purse.tsx useWallet).
     msg.post(ECONOMY, "subscribe")
-    load_member(self)
   elseif sheet == "help" then
     -- The desk's first page is the mock's welcome; a reduced-motion visitor sees it complete at once.
     self.help_page = 1
@@ -1849,6 +2098,9 @@ function init(self)
   end
   self.touch = html5 and html5.run("matchMedia('(pointer: coarse)').matches") == "true"
     or sys.get_sys_info().system_name == "iPhone OS" or sys.get_sys_info().system_name == "Android"
+  if html5 then
+    pcall(html5.run, "window.__tmMeFocus=false;window.addEventListener('focus',function(){window.__tmMeFocus=true})")
+  end
   -- Over the viewer (1), the settings panel (2) and the wallet's toast and CoinFound (4): the web's
   -- .bug-report is z-index 60, over the toast's 55, so the join invite opens the card on top.
   gui.set_render_order(5)
@@ -1880,16 +2132,78 @@ local function show_nudge(self)
   open(self, { sheet = "account", mode = "welcome", nudge = true })
 end
 
+-- The "Check your mail" card reads /api/me again on a timer and when the tab regains focus, and moves
+-- on to the menu once the address is confirmed (UX: check-mail polling).
+local function recheck_member(self)
+  local s = self.account
+  local n = net(self)
+  if not s or not n or s.busy then return end
+  s.busy = true
+  n:request({ method = "GET", path = "api/me", done = function(r)
+    if self.account ~= s then return end
+    s.busy = false
+    Flow.set_member(s, r.status == 200 and decode(r.body) or nil)
+    if s.member and s.member.emailVerified then
+      s.view, s.notice = "menu", "Email confirmed."
+    end
+    render(self)
+  end })
+end
+
+-- The upright phone's turn card is a Defold overlay; this page-level class hides the DOM chrome and
+-- puts a transparent guard above every page control while it is up. A sheet opened upright is closed.
+local function poll_turn(self, dt)
+  if not html5 then return end
+  self.turn_wait = (self.turn_wait or 0) - dt
+  if self.turn_wait > 0 then return end
+  self.turn_wait = 0.2
+  local ww, wh = window.get_size()
+  local scale = window.get_display_scale()
+  local coarse = html5.run("matchMedia('(pointer: coarse)').matches") == "true"
+  local on = FirstVisit.upright(ww / scale, wh / scale, coarse)
+  if on ~= self.turn_blocked then
+    self.turn_blocked = on
+    pcall(html5.run, "document.documentElement.classList.toggle('tm-turn-block'," .. (on and "true" or "false") .. ")")
+  end
+  -- Any sheet that opened while the phone is upright (a queued press, a browser sign-in return) is
+  -- closed: it waits for sideways, or reappears there when its own button is pressed.
+  if self.turn_blocked and self.sheet then close(self, true) end
+end
+
 function update(self, dt)
+  poll_turn(self, dt)
   -- The guest home is the web's /museum/home page, not an overlay on this room: a room change takes
   -- the page with it, including a change already under way when the sheet was opened. Without this a
   -- sheet opened during the door fade stayed in front of the room that arrived (the pond).
   if self.sheet == "home" and self.room_gen and Session.gen ~= self.room_gen then close(self, true) end
-  -- The resend link's 30 s cooldown ends on its own; redraw once so it becomes tappable again.
-  if self.sheet == "account" and self.account and self.account.resend_until and self.account.resend_until > 0
-    and os.time() >= self.account.resend_until then
-    self.account.resend_until = 0
-    render(self)
+  -- The resend link counts down each second and becomes tappable again when it reaches zero.
+  if self.sheet == "account" and self.account and self.account.resend_until and self.account.resend_until > 0 then
+    local left = self.account.resend_until - os.time()
+    if left <= 0 then
+      self.account.resend_until, self.resend_shown = 0, nil
+      render(self)
+    elseif left ~= self.resend_shown then
+      self.resend_shown = left
+      render(self)
+    end
+  end
+  if self.sheet == "account" and self.account then
+    self.spin = (self.spin or 0) + dt
+    if self.account.loading then
+      self.spin_t = (self.spin_t or 0) - dt
+      if self.spin_t <= 0 then self.spin_t = 0.16; render(self) end
+    end
+    if self.account.view == "check_mail" and self.account.member and not self.account.member.emailVerified then
+      self.me_poll = (self.me_poll or 0) + dt
+      local focused = false
+      if html5 then
+        local ok, v = pcall(html5.run, "(function(){var f=window.__tmMeFocus;window.__tmMeFocus=false;return f})()")
+        focused = ok and v == "true"
+      end
+      if focused or self.me_poll >= 10 then self.me_poll = 0; recheck_member(self) end
+    else
+      self.me_poll = 0
+    end
   end
   if self.nudge_wait then
     self.nudge_wait = self.nudge_wait - dt
@@ -1926,7 +2240,20 @@ function update(self, dt)
     -- its focused field stays visible, and put it back when the keyboard goes away.
     if html5 and self.focus then
       local v = tonumber(html5.run("(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0")) or 0
-      if v > 0 and v ~= (self.kb_view or 0) then self.kb_view = v; render(self) end
+      local tray_on = html5.run("window.__tmKbOpen?'1':''") == "1"
+      local tray_changed = tray_on ~= (self.tray_on == true)
+      self.tray_on = tray_on
+      if self.touch and not tray_on then
+        -- The tray was dismissed (a scrim tap or a blur): let the card drop back to its place.
+        self.focus = nil
+        pcall(html5.run, TextInput.blur_js())
+        render(self)
+      elseif v > 0 and v ~= (self.kb_view or 0) then self.kb_view = v; render(self)
+      elseif tray_changed and self.sideways_phone then
+        -- The tray opens without changing the visual viewport: redraw so the card stops above it and
+        -- the other fields step aside for the field being typed in.
+        render(self)
+      end
     end
   end
   if self.caret then
@@ -1947,8 +2274,16 @@ function on_message(self, message_id, message)
     -- Signed in through the browser, or out: the open account sheet follows. A broadcast that says
     -- what the card already shows (the guest card, usually) must not blank it into the loading card:
     -- the Walk-alone switch would disappear under a tap that was already aimed at it.
-    if self.sheet == "account" and (message.signed_in == true) ~= (self.account.member ~= nil) then
-      self.account.loading = true; load_member(self); render(self)
+    if self.sheet == "account" then
+      -- On the web the account script has no token (the session is the page's cookie), so its
+      -- web_changed broadcast says signed_in=false even after a sign-in the card just saw. A
+      -- broadcast right after a member changed is that echo: let it pass instead of blanking the
+      -- card into another /api/me round trip (the reopened-card race in bug 5).
+      local echo = self.account.just_signed_in and message.signed_in ~= true
+      self.account.just_signed_in = nil
+      if not echo and (message.signed_in == true) ~= (self.account.member ~= nil) then
+        self.account.loading = true; load_member(self); render(self)
+      end
     end
   elseif message_id == hash("wallet") then
     self.wallet = message
@@ -1969,6 +2304,12 @@ end
 
 function act(self, action)
   if action == "close" then return close(self) end
+  -- On touch the pointerdown that reaches this control also dismissed the tray; do not let the
+  -- redraw re-focus the old page input and pop the keyboard straight back up.
+  if html5 and self.touch and self.focus and self.sheet == "account" then
+    local ok, v = pcall(html5.run, "window.__tmKbOpen?'1':''")
+    if ok and v ~= "1" then self.skip_focus = true end
+  end
   if action == "help_next" then return help_next(self) end
   if action == "help_tap" then
     if self.help_streaming then help_complete(self) end
@@ -1983,7 +2324,9 @@ function act(self, action)
   -- A field that went away (another card) loses the focus.
   local still = false
   for _, f in ipairs(card_fields(self)) do if f == self.focus then still = true end end
-  if not still then self.focus = card_fields(self)[1] end
+  -- A field that went away (another card) loses the focus. On touch the next view does not focus its
+  -- first field by itself: the tray opens only when the player taps a field.
+  if not still then self.focus = (not self.touch) and card_fields(self)[1] or nil end
   render(self)
 end
 
@@ -1991,8 +2334,18 @@ read_page_fields = function(self)
   local list = page_fields(self) -- also with no fields, for Escape
   -- TAB moves the browser's focus; keep the card's field in step so a rerender refocuses it.
   local active, ours = html5.run("(document.activeElement||{}).id||''"), false
+  local focus_changed = false
   for _, fd in ipairs(list) do
-    if active == GROUP .. "-" .. fd.id then self.focus, self.refocus_id, ours = fd.field, fd.id, true end
+    if active == GROUP .. "-" .. fd.id then
+      if self.focus ~= fd.field then focus_changed = true end
+      self.focus, self.refocus_id, ours = fd.field, fd.id, true
+    end
+  end
+  -- A tap on the page's own <input> (it sits over the canvas) focuses it without a canvas press:
+  -- redraw once so the card lifts the field clear of the tray it just opened.
+  if focus_changed then
+    render(self)
+    return
   end
   -- The press that changed the card hands focus back to the canvas when it ends: refocus until that is over.
   if self.refocus_n and self.refocus_n > 0 then
@@ -2004,14 +2357,23 @@ read_page_fields = function(self)
   local ok, v = pcall(json.decode, html5.run(TextInput.read_js(GROUP, list)) or "")
   local values, key = TextInput.parse_read(list, ok and v or nil)
   if not values then return end
+  local cleared = false
   for _, fd in ipairs(list) do
     local f = fd.field
     if f and f.text ~= values[fd.id] then
       f.text = values[fd.id]
       f.cursor = #TextInput.chars(f.text) + 1
+      -- Editing a field clears its error at once, and a card-level failure message with it (UX).
+      if self.sheet == "account" and self.account then
+        local s = self.account
+        if s.errors and s.errors[fd.id] then s.errors[fd.id] = nil; s.errors.email_link = nil; cleared = true end
+        if s.error then s.error = nil; cleared = true end
+        if fd.id == "name" then s.name_dirty = true end
+      end
     end
     if f then f.page_text = f.text end
   end
+  if cleared then render(self); return end
   -- The bug report's Send button is enabled by the message text (Bug.items). Typing is read here,
   -- without a redraw, so the drawn Send stayed faded and its hit was never registered (H2-6).
   if self.sheet == "bug" then
@@ -2063,6 +2425,43 @@ local function press_hit(self, x, y)
   end
 end
 
+-- Arrows on the birthday step: left/right move between month chips, up/down change the wheel's year.
+local function birthday_key(self, action_id)
+  local s = self.account
+  if not s or s.view ~= "birthday" or s.busy then return false end
+  local focused = Cursor.focused()
+  if not focused then return false end
+  local list = self.focus_list or {}
+  if action_id == H.LEFT or action_id == H.RIGHT then
+    local months = {}
+    for _, st in ipairs(list) do
+      local n = tonumber(st.action and st.action:match("^month_(%d+)$") or "")
+      if n then months[#months + 1] = { n = n, id = st.id } end
+    end
+    if #months == 0 then return false end
+    local at
+    for i, m in ipairs(months) do if m.id == focused.id then at = i end end
+    if not at then return false end
+    local target = months[math.max(1, math.min(#months, at + (action_id == H.LEFT and -1 or 1)))]
+    Cursor.focus("sheets", target.id)
+    return true
+  elseif action_id == H.UP or action_id == H.DOWN then
+    local n = tonumber(focused.action and focused.action:match("^year_(%d+)$") or "")
+    if not n then return false end
+    local years = Flow.birth_years()
+    local target = n + (action_id == H.UP and 1 or -1)
+    if target < years[1] or target > years[#years] then return true end
+    local top = s.year_top or Flow.year_top(years, n)
+    if target < years[top] then s.year_top = math.max(1, top - 1) end
+    if target > years[top + Flow.WHEEL_ROWS - 1] then
+      s.year_top = math.min(#years - Flow.WHEEL_ROWS + 1, top + 1)
+    end
+    Flow.act(s, "year_" .. target)
+    return true
+  end
+  return false
+end
+
 function on_input(self, action_id, action)
   -- The Escape that closed this sheet ends here: its release must not also close the viewer under it.
   if action_id == H.BACK and action.released and self.back_down then self.back_down = nil; return true end
@@ -2075,6 +2474,15 @@ function on_input(self, action_id, action)
   if action_id == H.BACK and action.pressed then
     self.back_down = true
     if not page then close(self) end
+  elseif (action_id == H.LEFT or action_id == H.RIGHT or action_id == H.UP or action_id == H.DOWN)
+    and action.pressed and birthday_key(self, action_id) then
+    render(self)
+  elseif (action_id == H.WHEEL_UP or action_id == H.WHEEL_DOWN) and action.pressed and self.year_wheel
+    and self.account and self.account.view == "birthday" then
+    local step = action_id == H.WHEEL_UP and -1 or 1
+    local years = Flow.birth_years()
+    self.account.year_top = math.max(1, math.min(#years - Flow.WHEEL_ROWS + 1, (self.account.year_top or 1) + step))
+    render(self)
   elseif not page and dir and f and (action.pressed or action.repeated) then
     f.cursor = TextInput.move(f.text, f.cursor, dir)
     self.blink = 0
@@ -2101,11 +2509,27 @@ function on_input(self, action_id, action)
   elseif action_id == H.PRESS and action.pressed then
     local x, y = sheet_point(self, action)
     local c = self.card_rect
-    if self.scroll_max and self.scroll_max > 0 and c and x >= c.x and x <= c.x + c.w and y >= c.y and y <= c.y + c.h then
+    local w = self.year_wheel
+    if self.account and self.account.view == "birthday" and w and x >= w.x and x <= w.x + w.w and y >= w.y and y <= w.y + w.h then
+      self.wheel_drag = { x = x, y = y, last = y, moved = false }
+    elseif self.scroll_max and self.scroll_max > 0 and c and x >= c.x and x <= c.x + c.w and y >= c.y and y <= c.y + c.h then
       self.drag = { x = x, y = y, last = y, moved = false }
     else
       press_hit(self, x, y)
     end
+  elseif action_id == nil and self.wheel_drag then
+    local _, y = sheet_point(self, action)
+    local d = self.wheel_drag
+    if not d.moved and math.abs(y - d.y) > 6 then d.moved = true end
+    if d.moved then
+      local years = Flow.birth_years()
+      local step = math.floor((y - d.last) / (WHEEL_ROW + WHEEL_GAP))
+      if step ~= 0 then
+        self.account.year_top = math.max(1, math.min(#years - Flow.WHEEL_ROWS + 1, (self.account.year_top or 1) - step))
+        render(self)
+      end
+    end
+    d.last = y
   elseif action_id == nil and self.drag then
     local _, y = sheet_point(self, action)
     local d = self.drag
@@ -2115,6 +2539,10 @@ function on_input(self, action_id, action)
       render(self)
     end
     d.last = y
+  elseif action_id == H.PRESS and action.released and self.wheel_drag then
+    local d = self.wheel_drag
+    self.wheel_drag = nil
+    if not d.moved then press_hit(self, d.x, d.y) end
   elseif action_id == H.PRESS and action.released and self.drag then
     local d = self.drag
     self.drag = nil

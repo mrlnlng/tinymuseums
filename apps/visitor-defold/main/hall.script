@@ -352,8 +352,9 @@ local function merge_web_doors(self, full)
         door.label, door.label_fallback = d.label, nil
         labels = labels + 1
       end
-      if door.guide == nil and type(d.guide) == "table" and real(d.guide.npc) then
-        door.guide = d.guide
+      -- The owner's published guide wins over the pond-door fallback the bundled data carries.
+      if (door.guide == nil or door.guide_fallback == true) and type(d.guide) == "table" and real(d.guide.npc) then
+        door.guide, door.guide_fallback = d.guide, nil
         guides = guides + 1
       end
     end
@@ -1270,6 +1271,18 @@ local function a11y_step(self, cx, vw)
   self.a11y_dirty = false
 end
 
+-- A door's guide: a guide with `bubble = true` (Wade at the pond door) takes a tap straight through;
+-- every other guide opens its full talk card.
+local function guide_tap(self, item)
+  if type(item.guide) == "table" and item.guide.bubble then
+    probe("TM_GUIDE bubble go " .. tostring(item.to))
+    return leave_door_to(self, item.to)
+  end
+  play("chat")
+  msg.post("guidetalk#guidetalk", "open", { npc = item.guide.npc, lines = GuideTalk.lines(item.guide, self.member_id ~= nil), to = item.to })
+  return probe("TM_GUIDE talk " .. item.guide.npc .. " " .. item.to)
+end
+
 -- Enter on a focused link or button, Space on a focused button: what a tap on it does.
 local function activate(self, item, door)
   if door then
@@ -1286,9 +1299,7 @@ local function activate(self, item, door)
     return probe("TM_FOCUS activate " .. tostring(item.key))
   end
   if item.guide then
-    play("chat")
-    msg.post("guidetalk#guidetalk", "open", { npc = item.guide.npc, lines = GuideTalk.lines(item.guide, self.member_id ~= nil), to = item.to })
-    return probe("TM_GUIDE talk " .. item.guide.npc .. " " .. item.to)
+    return guide_tap(self, item)
   end
   local react = Taps.react(item)
   if react.sound then play(react.sound) end
@@ -1798,9 +1809,7 @@ function on_input(self, action_id, action)
           probe("TM_PICK computer")
         end
         if item and item.guide then
-          play("chat")
-          msg.post("guidetalk#guidetalk", "open", { npc = item.guide.npc, lines = GuideTalk.lines(item.guide, self.member_id ~= nil), to = item.to })
-          probe("TM_GUIDE talk " .. item.guide.npc .. " " .. item.to)
+          guide_tap(self, item)
         elseif item and item.to then
           leave_door(self, item.to, item.x)
         end

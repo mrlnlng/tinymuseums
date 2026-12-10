@@ -298,6 +298,26 @@
 	}
 
 	/* ============================================================================
+	   TM TURN GUARD: while an upright phone shows Defold's "Turn your phone
+	   sideways" card, no page DOM control may draw over it or take a tap. The
+	   class is set by main/sheets from lua/first_visit.upright (the same rule
+	   the turn card itself uses). The guard is transparent and above everything,
+	   so it blocks the toolbar, chat and page inputs without hiding the card.
+	   ============================================================================ */
+	#tm-turn-guard { display: none; position: fixed; inset: 0; z-index: 3000; background: transparent; touch-action: none; }
+	html.tm-turn-block #tm-turn-guard { display: block; }
+	html.tm-turn-block #tm-toolbar,
+	html.tm-turn-block #tm-chat,
+	html.tm-turn-block #tm-kb,
+	html.tm-turn-block #tm-kb-pill,
+	html.tm-turn-block #tm-kb-scrim,
+	html.tm-turn-block input,
+	html.tm-turn-block textarea {
+		visibility: hidden !important;
+		pointer-events: none !important;
+	}
+
+	/* ============================================================================
 	   TM KEYBOARD (owner mock A, "Tray"): a wine-red key tray across the bottom of the
 	   game, the field's cream pill docked just above it, on a sideways touch phone only.
 	   The tray is page DOM above the canvas, so no key can reach Defold; the page sets
@@ -310,6 +330,9 @@
 		display: none;
 		background: rgba(37, 17, 13, 0.15);
 		touch-action: none;
+		/* Visual only: a tap on it must reach the card under it (the tray then closes and the tap
+		   still performs its action). The document's pointerdown listener dismisses the tray. */
+		pointer-events: none;
 	}
 	#tm-kb-scrim.tm-on { display: block; }
 	/* Mock A: a wine-red tray across the bottom of the game, keys only. */
@@ -2881,6 +2904,9 @@
 				if (!el) return;
 				var switched = activeField !== el;
 				activeField = el;
+				// The pill mirrors the field above the tray. A sheet field already sits above the tray
+				// (the card lifts it), so the pill would only cover it: hide that duplicate.
+				var sheetField = groupOf(el) === 'tm-sheet';
 				// Every new field starts in lowercase letters: an email must never open shifted, and
 				// a password's dots should not come from a caps-locked tray the last field left on.
 				// Re-tapping an email field also returns it to lowercase.
@@ -2903,11 +2929,12 @@
 					window.__tmKbOpen = true;
 					scrim.classList.add('tm-on');
 					tray.classList.add('tm-on');
-					pill.classList.add('tm-on');
+					if (sheetField) pill.classList.remove('tm-on'); else pill.classList.add('tm-on');
 					if (window.__tmChatRefresh) window.__tmChatRefresh();
 					if (window.__tmSidebarsRefresh) window.__tmSidebarsRefresh();
 				} else {
 					updateMirror();
+					if (sheetField) pill.classList.remove('tm-on'); else pill.classList.add('tm-on');
 				}
 			}
 			function hideCard() {
@@ -2987,6 +3014,15 @@
 				pill.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
 				scrim.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
 			});
+			// A tap outside the tray only puts the keyboard away; the same tap continues to the card
+			// underneath (the scrim is visual only), so Next/Submit works on the first press.
+			document.addEventListener('pointerdown', function (e) {
+				if (!window.__tmKbOpen) return;
+				var el = e.target;
+				if (tray.contains(el) || pill.contains(el)) return;
+				if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.__tmKbGroup) return;
+				dismissKeyboard();
+			}, true);
 			scrim.addEventListener('pointerdown', function (e) {
 				e.preventDefault();
 				e.stopPropagation();
@@ -4083,5 +4119,6 @@
 			runningFromFileWarning.parentNode.removeChild(runningFromFileWarning);
 		}
 	</script>
+	<div id="tm-turn-guard" aria-hidden="true"></div>
 </body>
 </html>

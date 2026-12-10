@@ -34,7 +34,7 @@ test("text input: the page's fields are made once per group and id, laid over th
   local focus = js:find("e.focus();", 1, true)
   ok(prepare and focus and prepare < focus, "prepare runs before the field is focused")
   has(js, "e.value='';"); has(js, "e.focus();")
-  has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:#757575;opacity:1}')
+  has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:#6b6b6b;opacity:1}')
   -- The boxes (and the font size and a px line-height) are GUI design units; the page converts
   -- them through the frame's window and adds the canvas's own page offset. A unitless line-height
   -- and "normal" scale with the font and are left alone.
@@ -86,6 +86,15 @@ test("text input: a sheet email is a lowercase email field, a password stays a p
   has(js, 'e.autocomplete="email"')
   has(js, "e.type='password';")
   has(js, 'e.autocomplete="current-password"')
+end)
+
+test("text input: a hidden typing field stays reachable for Next but is not drawn or tappable", function()
+  local js = T.place_js("tm-sheet", {
+    { id = "email", max = 320, autocomplete = "email", keyboard = "email" },
+    { id = "password", max = 128, password = true, hidden = true },
+  }, { email = BOX, password = BOX }, false, nil)
+  has(js, "e.style.opacity='0';e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');")
+  has(js, "e.style.opacity='';e.style.pointerEvents='';e.removeAttribute('aria-hidden');")
 end)
 
 test("text input: a number field (birth month, year) is marked for the tray's 123 layer", function()

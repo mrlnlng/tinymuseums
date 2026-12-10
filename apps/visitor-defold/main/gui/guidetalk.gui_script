@@ -21,6 +21,7 @@ local function probe(line)
 end
 
 local function rgb(hex, a) return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1) end
+local function clamp(lo, v, hi) return math.max(lo, math.min(hi, v)) end
 
 local function box(parent, anim, slice)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
@@ -199,11 +200,22 @@ function init(self)
   gui.set_scale(self.dots, vmath.vector3(15 / FONT_PX * css, 15 / FONT_PX * css, 1))
   gui.set_parent(self.dots, self.hint)
   gui.set_enabled(self.hint, false)
+  -- Marlow's greeting bubble, for a guide that asks to be greeted that way: a cream card with the
+  -- guide's name and one short rotating line. Tapping it goes through the guide's door.
+  -- Not under self.root: the root holds the full talk card and is disabled until one opens, and the
+  -- greeting has to draw over the hall without the card's scrim.
+  self.bubble = box(nil, "talk-card", CARD_SLICE)
+  self.bubble_name = text(nil, "ui", G.INK, 15, gui.PIVOT_NW)
+  self.bubble_line = text(nil, "body", G.INK, 13, gui.PIVOT_NW)
+  gui.set_line_break(self.bubble_line, true)
+  gui.set_enabled(self.bubble, false)
+  self.bubble_n = 0
   gui.set_render_order(3)
   self.hook_at = 0
 end
 
 function final(self)
+  if self.bubble_focus then msg.post(".", "release_input_focus"); self.bubble_focus = false end
   Overlays.set("guidetalk", false)
 end
 
@@ -221,12 +233,15 @@ function update(self, dt)
       end
     end
   end
-  -- The "…" over a guide the visitor has come near, while nothing covers the hall.
+  -- The "…" over a guide the visitor has come near, while nothing covers the hall. A guide with
+  -- `bubble = true` (the pond door's Wade) gets Marlow's short speech bubble instead and a tap that
+  -- goes straight through; the "…" stays for every guide that opens the full card.
   local cam, near = View.camera, nil
   if cam and self.spots and View.player_x and not Overlays.any() then
     for _, s in ipairs(self.spots) do if G.near(s, View.player_x) then near = s end end
   end
-  if near then
+  local bubble = near and G.bubble_guide(near) and near or nil
+  if near and not bubble then
     local W, H = gui.get_width(), gui.get_height()
     local ppu = H / cam.h
     local b = G.box(near)
@@ -237,7 +252,62 @@ function update(self, dt)
   elseif self.hint_for then
     self.hint_for = nil
   end
-  gui.set_enabled(self.hint, near ~= nil)
+  gui.set_enabled(self.hint, near ~= nil and bubble == nil)
+  if bubble then
+    -- Lay the bubble out in real CSS px (one layout px = one screen px) and place it above the
+    -- guide's head, as the pond HUD places Marlow's.
+    local S = Screen.ui_live()
+    local W, H = S.visible_w or S.css_w, S.visible_h or S.css_h
+    local css = S.css
+    local ppu = H / cam.h
+    local b = G.box(bubble)
+    local cx = W / 2 + (b.hint_x - cam.x) * ppu
+    local cy = H / 2 - ((b.y + b.h / 2) - cam.y) * ppu
+    if self.bubble_for ~= bubble then
+      self.bubble_for = bubble
+      self.bubble_n = (self.bubble_n or 0) + 1
+      self.bubble_text = G.bubble_line(bubble, self.bubble_n)
+      probe(("TM_GUIDE bubble %s %s"):format(bubble.npc, self.bubble_text))
+    end
+    local line = self.bubble_text or G.bubble_line(bubble, 1)
+    local member = Cast.member(bubble.npc) or { name = bubble.npc }
+    local maxw = math.min(240, W * 0.68)
+    local lw = measure("body", 13, line)
+    local nw = measure("ui", 15, member.name)
+    local w = math.max(90, math.min(maxw, math.max(nw, math.min(maxw - 24, lw)) + 24))
+    local _, lh = measure("body", 13, line, w - 24)
+    local h = 8 + 18 + 2 + lh + 9
+    local x = clamp(8, cx - w / 2, W - 8 - w)
+    local y = clamp(8, cy - h - 8, H - 8 - h)
+    -- talk-card.png carries its shadow in a margin measured in the drawing's own units, as the
+    -- full card above compensates for; without it the visible card was inset and the words ran out
+    -- of its left edge.
+    local margin = CARD_MARGIN / css
+    put(self.bubble, x - margin, y - margin, w + 2 * margin, h + 2 * margin, true, S)
+    if Session.hooks and self.bubble_probe ~= bubble then
+      self.bubble_probe = bubble
+      local centre = gui.get_position(self.bubble)
+      probe(("TM_GUIDE bubblebox %.1f %.1f %.1f %.1f gui %.1f %.1f"):format(x, y, w, h, centre.x, centre.y))
+    end
+    gui.set_text(self.bubble_name, member.name)
+    gui.set_text(self.bubble_line, line)
+    gui.set_scale(self.bubble_name, vmath.vector3(15 * css / FONT_PX, 15 * css / FONT_PX, 1))
+    gui.set_scale(self.bubble_line, vmath.vector3(13 * css / FONT_PX, 13 * css / FONT_PX, 1))
+    gui.set_position(self.bubble_name, vmath.vector3(S.left + (x + 12) * css, S.top - (y + 8) * css, 0))
+    gui.set_position(self.bubble_line, vmath.vector3(S.left + (x + 12) * css, S.top - (y + 26) * css, 0))
+    gui.set_size(self.bubble_line, vmath.vector3((w - 24) * FONT_PX / 13, 0, 0))
+    local metrics = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")
+    gui.set_leading(self.bubble_line, 1.35 * FONT_PX / (metrics.max_ascent + metrics.max_descent))
+    gui.set_enabled(self.bubble, true)
+    self.bubble_to = bubble.to
+    if not self.bubble_focus then msg.post(".", "acquire_input_focus"); self.bubble_focus = true end
+  else
+    self.bubble_for = nil
+    self.bubble_probe = nil
+    self.bubble_to = nil
+    gui.set_enabled(self.bubble, false)
+    if self.bubble_focus and not self.talk then msg.post(".", "release_input_focus"); self.bubble_focus = false end
+  end
   if self.talk then
     -- .guide-talk-scrim is inset: 0, the whole window. gui.get_width/height are the 390x844 design box,
     -- which on a phone narrower than that box leaves undimmed strips at the sides (H2-8's vertical band).
@@ -256,7 +326,20 @@ function on_message(self, message_id, message)
 end
 
 function on_input(self, action_id, action)
-  if not self.talk then return false end
+  if not self.talk then
+    -- The bubble is a button over the canvas: a tap on it takes the visitor through the guide's door.
+    if action_id == hash("press") and action.released and self.bubble_to then
+      local hit = gui.pick_node(self.bubble, action.x, action.y)
+      if Session.hooks then probe(("TM_GUIDE bubble press %.1f %.1f hit=%s"):format(action.x or -1, action.y or -1, tostring(hit))) end
+      if hit then
+        local to = self.bubble_to
+        probe("TM_GUIDE bubble go " .. tostring(to))
+        msg.post("hall#hall", "guide_go", { to = to })
+        return true
+      end
+    end
+    return false
+  end
   if action_id == hash("back") and action.pressed then close(self, true) return true end
   if action_id == hash("press") and action.released then
     for _, h in ipairs(self.hits or {}) do

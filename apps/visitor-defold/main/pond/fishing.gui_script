@@ -18,6 +18,7 @@ local Motion = require "lua.motion"
 local Art = require "lua.pondart"
 local Amb = require "lua.pondambience"
 local Screen = require "lua.screen"
+local Tutorial = require "lua.pondtutorial"
 local Overlays = require "lua.overlays"
 local Cursor = require "lua.cursor"
 local OTTER = require "main.characters.otter_rig"
@@ -41,7 +42,7 @@ local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
 local activate_focus, focus_stops
 local AUDIO = "bootstrap:/audio#audio"
 local HUD = "bootstrap:/hud#hud"
-local FONT_PX = { title = 48, body = 32, ui = 32 }
+local FONT_PX = { title = 48, body = 32, ui = 32, count = 48 }
 -- Angler.tsx per-kind rig frames (rig.ts SPECS): frame aspect, spriteScale, feet and the GRIP/hat
 -- attachments, all as fractions of the frame. The GUI draws the baked standing rig at this size.
 local ANGLER = {
@@ -91,14 +92,14 @@ end
 local function save_path() return sys.get_save_file("TinyMuseums", "pond") end
 -- On html5 the preferences live in the page's localStorage under the web player's keys (tm:pond:reel,
 -- tm:pond:hook-tip, and the older tm:pond:easy-reel), so both players share them; native keeps a save file.
-local WEB_KEYS = { reel = "tm:pond:reel", hook_tip = "tm:pond:hook-tip" }
+local WEB_KEYS = { reel = "tm:pond:reel", hook_tip = "tm:pond:hook-tip", tutorial = "tm:pond:tutorial" }
 local function web_get(key)
   local ok, v = pcall(html5.run, ("(function(){try{return localStorage.getItem(%q)||''}catch(e){return ''}})()"):format(key))
   return ok and v ~= "" and v or nil
 end
 local function load_prefs()
   if html5 then
-    local t = { reel = web_get(WEB_KEYS.reel), hook_tip = web_get(WEB_KEYS.hook_tip) }
+    local t = { reel = web_get(WEB_KEYS.reel), hook_tip = web_get(WEB_KEYS.hook_tip), tutorial = web_get(WEB_KEYS.tutorial) }
     if not t.reel and web_get("tm:pond:easy-reel") == "1" then t.reel = "easy" end
     return t
   end
@@ -272,10 +273,13 @@ end
 
 -- Use the same cmap-aware fallback as the room panels. The fonts now carry curly quotes, dashes,
 -- ellipses, multiplication signs and middle dots; icons that are still sprites stay out of the text.
-local function ascii(s, font) return Panels.ascii(s, font or "body") end
+local function ascii(s, font)
+  if font == "count" then return s end -- the count font carries the sign's heading and the digits
+  return Panels.ascii(s, font or "body")
+end
 local function face_of(n)
   local font = gui.get_font(n)
-  return font == hash("title") and "title" or font == hash("ui") and "ui" or "body"
+  return font == hash("title") and "title" or font == hash("ui") and "ui" or font == hash("count") and "count" or "body"
 end
 
 -- Text at a CSS position: x, y is the pivot point; px the font size; wrap_w wraps it.
@@ -391,7 +395,10 @@ local function build(self)
   self.sign = node(self, "fish", "fish-pond-sign")
   gui.set_pivot(self.sign, gui.PIVOT_N)
   self.score = node(self, "fish", "fish-count-sign")
-  self.score_count = text(self, "ui", rgb(0x6b3a22))
+  -- The owner's Lazy Dog face is Inspiratiq (assets/fonts/inspiratiq.otf). The UI face's digits render
+  -- identically, but a dedicated font keeps the count on the true file if the UI fallback ever changes.
+  self.score_title = text(self, "count", rgb(0x6b3a22))
+  self.score_count = text(self, "count", rgb(0x6b3a22))
   self.sparkles = node(self, "props", "sparkles")
   -- The water (Water.tsx .pond-water): drifting shadows, the hooked fish's shadow, the net's shadows.
   -- Light streaking across the water (.pond-glint), under the fish.
@@ -508,6 +515,11 @@ local function build(self)
   self.tip_arrow_fill = node(self); gui.set_color(self.tip_arrow_fill, rgb(0xfff8e6))
   self.tip_strong = text(self, "ui", CRIMSON)
   self.tip_text = text(self, "body", INK2)
+  -- The first-time fisher's step bubble at the top centre (lua/pondtutorial.lua).
+  self.tut = plate(self, WOOD_DARK, rgb(0xfff8e6), PLATE)
+  self.tut_dot = disc(self, rgb(0xc8234f))
+  self.tut_title = text(self, "ui", CRIMSON, gui.PIVOT_W)
+  self.tut_note = text(self, "body", INK2, gui.PIVOT_W)
 
   -- The bottom panel: the hint bar, the bait pouch, the rod/net switch and the action button.
   self.panel_shadow = rounded(self, rgb(0x2b1a0f, 0.3))
@@ -880,8 +892,11 @@ local function layout_world(self)
   local score = V.box(w, V.SCORE)
   place(self, self.score, score)
   probe_image(self, "count.sign", "fish-count-sign", score)
-  put_text(self, self.score_count, tostring(#self.kept), score.x + score.w * 0.52, score.y + score.h * 0.31, score.w * 0.34)
-  gui.set_rotation(self.score_count, vmath.vector3(0, 0, -5.9))
+  -- The board in the art leans 6 degrees; the heading and the count are live text that lean with it.
+  put_text(self, self.score_title, "FISH COUNT", score.x + score.w * 0.514, score.y + score.h * 0.123, score.w * 0.137)
+  put_text(self, self.score_count, tostring(#self.kept), score.x + score.w * 0.489, score.y + score.h * 0.328, score.w * 0.34)
+  gui.set_rotation(self.score_title, vmath.vector3(0, 0, -6))
+  gui.set_rotation(self.score_count, vmath.vector3(0, 0, -6))
   place(self, self.sparkles, V.box(w, V.SPARKLES))
   place(self, self.lily, V.box(w, V.LILY))
   -- The visitor's own character in the web rig's standing pose (P2-9), with the pond hat over its head.
@@ -963,7 +978,7 @@ local function layout_water(self)
   end
   if self.score_at and self.clock - self.score_at < 0.6 then
     local score = V.box(w, V.SCORE)
-    put_text(self, self.score_count, tostring(#self.kept), score.x + score.w * 0.52, score.y + score.h * 0.31,
+    put_text(self, self.score_count, tostring(#self.kept), score.x + score.w * 0.489, score.y + score.h * 0.328,
       score.w * 0.34 * V.score_pop(self.clock - self.score_at, still(self)))
   end
   for i, n in ipairs(self.ambient) do
@@ -1413,7 +1428,7 @@ local function layout_controls(self)
     value = reel.tension
     -- The first hook's tip (copy.ts HOOK_TUTORIAL_COPY), held back while a pop is up.
     local pop = self.pop_msg and self.clock - self.pop_at < 1.1
-    if self.hook_tip and s.phase == "reeling" and not pop then
+    if self.tutorial and s.phase == "reeling" and not pop then
       local tw = math.min(self.W * 0.92, 360)
       local r = { x = self.W / 2 - tw / 2, y = mt.y - 12 - 63.1, w = tw, h = 63.1 }
       place_plate(self, self.tip, r, 14, 2.5)
@@ -1465,9 +1480,10 @@ local function layout_controls2(self)
       self.d_bait_name, self.d_bait_name_shadow, self.d_toggle, self.d_toggle_shadow, self.d_tool_active[1],
       self.d_tool_active[2], self.d_tool_icons[1], self.d_tool_icons[2], self.d_reel_track, self.d_reel_fill,
       self.d_reel_marker_edge, self.d_reel_marker, self.d_reel_art, self.d_reel_title, self.d_reel_title_shadow,
-      self.d_reel_pct, self.d_reel_pct_shadow, self.d_tip.fill, self.d_tip_dot, self.d_tip_text })
+      self.d_reel_pct, self.d_reel_pct_shadow, self.d_tip.fill, self.d_tip_dot, self.d_tip_text,
+      self.tut.fill, self.tut.edge, self.tut.shadow, self.tut_dot, self.tut_title, self.tut_note })
     hide(self.gauge_pivots); hide(self.gauge_arcs); hide(self.landing_dashes)
-    self.boxes.action, self.boxes.bar = nil, nil
+    self.boxes.action, self.boxes.bar, self.boxes.tutorial = nil, nil, nil
     return
   end
 
@@ -1480,7 +1496,53 @@ local function layout_controls2(self)
       net = net and { cooling = cooling(self) } or nil, unavailable = self.unavailable,
       must_buy = must_buy(self) })
   end
-  local show_tip = not (self.reveal or self.picker_open or self.pouch_open or self.found[1])
+  local modal = self.reveal or self.picker_open or self.pouch_open or self.found[1] or self.settings_open
+  -- The first-time tutorial's step bubble, at the top left beside the pond's signs and well above the
+  -- bobber, reel bar and buttons. It stands in for the tip pill while it is up, so only one bubble shows.
+  for _, n in ipairs(plate_nodes(self.tut)) do show(n, false) end
+  show(self.tut_dot, false); show(self.tut_title, false); show(self.tut_note, false)
+  local step = self.tutorial and not self.unavailable and not net and Tutorial.step(s.phase) or nil
+  local copy = step and Tutorial.copy(step, self.touch) or nil
+  -- A real notice (out of bait, a lost fish) wins over the lesson.
+  local notice = self.notice and self.clock < self.notice_until
+  local show_tut = copy ~= nil and not modal and not notice
+  self.boxes.tutorial = nil
+  if show_tut then
+    put_text(self, self.tut_title, copy.title, 0, 0, 14 * u)
+    local tw1 = width_of(self, self.tut_title)
+    local tw2 = 0
+    if copy.note then
+      put_text(self, self.tut_note, copy.note, 0, 0, 12 * u)
+      tw2 = width_of(self, self.tut_note)
+    end
+    local pad_l, pad_r, dot, gap = 12 * u, 14 * u, 10 * u, 8 * u
+    local w = math.min(340 * u, pad_l + dot + gap + math.max(tw1, tw2) + pad_r)
+    local h = (copy.note and 42 or 30) * u
+    local sign = V.box(self.world, V.SIGN)
+    local r = Tutorial.box(self.W, self.H, self.safe_layout, u, w, h, sign)
+    place_plate(self, self.tut, r, h / 2, 2.5)
+    place(self, self.tut_dot, { x = r.x + pad_l, y = r.y + (h - dot) / 2, w = dot, h = dot })
+    local tx, cy = r.x + pad_l + dot + gap, r.y + h / 2
+    if copy.note then
+      put_text(self, self.tut_title, copy.title, tx, cy - 8 * u, 14 * u)
+      put_text(self, self.tut_note, copy.note, tx, cy + 9 * u, 12 * u)
+    else
+      put_text(self, self.tut_title, copy.title, tx, cy, 14 * u)
+    end
+    show(self.tut_dot, true); show(self.tut_title, true); show(self.tut_note, copy.note ~= nil)
+    self.boxes.tutorial = r
+    if Session.hooks then
+      local key = ("%s %s %.1f %.1f %.1f %.1f"):format(step, copy.title, r.x, r.y, r.w, r.h)
+      if self.tut_key ~= key then
+        self.tut_key = key
+        probe(("TM_FISH tutorial %s %s | %s"):format(step, copy.title, copy.note or ""))
+        probe(("TM_FISH tutorial rect %.1f %.1f %.1f %.1f"):format(r.x, r.y, r.w, r.h))
+      end
+    end
+  else
+    self.tut_key = nil
+  end
+  local show_tip = not modal and not show_tut
   for _, n in ipairs(plate_nodes(self.d_tip)) do show(n, false) end
   show(self.d_tip_dot, false); show(self.d_tip_text, false)
   self.boxes.bar = nil
@@ -2959,7 +3021,7 @@ local function reset_idle(self)
   self.s = G.new(self.bait)
   self.serial = self.serial + 1
   self.ticket, self.guest_roll, self.member_cast = nil, nil, false
-  self.holding, self.tap_cast, self.hook_tip = false, false, false
+  self.holding, self.tap_cast = false, false
   self.active_wager, self.server_wager, self.chain_at_cast = nil, nil, 0
 end
 
@@ -2971,6 +3033,13 @@ local function bump_streak(self)
 end
 
 local function reveal(self, view, found)
+  -- The first fish is landed (revealed): this device never needs the first-time tips again.
+  if self.tutorial then
+    self.tutorial = false
+    Tutorial.finish(self.prefs)
+    save_prefs(self.prefs)
+    probe("TM_FISH tutorial done")
+  end
   self.s = { phase = "reveal", bait = self.s.bait, power = 0, elapsed = 0, landing = self.s.landing }
   self.reveal, self.reveal_at, self.breakdown_open, self.settled, self.chaining = view, self.clock, false, false, false
   self.settled_probed = false
@@ -3108,14 +3177,11 @@ local function phase_changed(self, before, s)
     vibrate("30")
     probe("TM_FISH hooked" .. (s.perfect_hook and " perfect" or ""))
     if s.perfect_hook then self.pop_msg, self.pop_at = "Perfect hook!", self.clock end
-    if self.prefs.hook_tip ~= "1" then
-      self.prefs.hook_tip = "1"; save_prefs(self.prefs)
-      self.hook_tip = true
-    end
+    -- Keep the old web key in step for parity; the tutorial itself is finished by the first catch.
+    if self.prefs.hook_tip ~= "1" then self.prefs.hook_tip = "1"; save_prefs(self.prefs) end
   end
-  if s.phase == "landing" and before.phase == "reeling" then self.hook_tip = false; splash(self, "bite", rest()); finish_reel(self, s, true) end
+  if s.phase == "landing" and before.phase == "reeling" then splash(self, "bite", rest()); finish_reel(self, s, true) end
   if s.phase == "lost" and before.phase ~= "lost" then
-    self.hook_tip = false
     self.stage = "again"
     self.lost_at = self.clock
     finish_reel(self, s, false)
@@ -3447,7 +3513,7 @@ local function set_open(self, on)
   if on then self.dom_cast, self.dom_cast_down_seq, self.dom_cast_up_seq, self.dom_cast_poll, self.dom_cast_off = false, 0, 0, 0, 0 end
   msg.post(HUD, "cover", { on = on })
   if not on then return end
-  for _, n in ipairs({ self.backdrop, self.scene, self.right, self.grass, self.bridge, self.sign, self.score, self.score_count,
+  for _, n in ipairs({ self.backdrop, self.scene, self.right, self.grass, self.bridge, self.sign, self.score, self.score_title, self.score_count,
     self.sparkles, self.lily, self.bucket, self.angler_shadow, self.angler, self.angler_paw, self.paw_clip, self.hat, self.panel_shadow, self.panel_edge,
     self.panel, self.action_ring, self.action_low, self.action, self.action_label, self.action_sub }) do gui.set_enabled(n, true) end
   for _, n in ipairs(self.lefts) do gui.set_enabled(n, true) end
@@ -3834,6 +3900,8 @@ function on_message(self, message_id, message)
     -- reels easy unless chosen otherwise (initialEasyReel). Native: a portrait screen stands in for touch.
     self.touch = touch_screen(self)
     self.prefs = load_prefs()
+    if Tutorial.normalise(self.prefs) then save_prefs(self.prefs) end
+    self.tutorial = Tutorial.enabled(self.prefs)
     if self.prefs.reel then self.easy = self.prefs.reel == "easy" else self.easy = (coarse_pointer() or (not html5 and self.H > self.W)) end
     self.stage = "first"
     self.notice_until, self.pop_msg, self.unavailable = 0, nil, false
@@ -4003,6 +4071,16 @@ function force_state(self, cmd)
     reset_idle(self)
     self.tool = "rod"
     self.frozen = true
+  elseif phase == "tutorial-on" then
+    reset_idle(self)
+    self.tutorial = true
+    self.prefs.tutorial = "0"
+    self.frozen = false
+  elseif phase == "tutorial-off" then
+    reset_idle(self)
+    self.tutorial = false
+    Tutorial.finish(self.prefs)
+    self.frozen = false
   end
   probe("TM_FISH force " .. cmd)
 end

@@ -1,7 +1,7 @@
 // The visitor chat on every shape. Large frames use the light strip: the input pill in the
 // toolbar, recent lines fading bottom-left, and the full history while the pill has the focus.
 // A sideways phone also uses the strip whenever the toolbar has room for the pill; only a bar
-// too narrow for it keeps the P5 right-bar card (open, tray keyboard, Send).
+// too narrow for it keeps the P5 right-bar card (open, the phone's keyboard, Send).
 //
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-chat.mjs \
 //     dist/html5-hooks/TinyMuseums out/chat-ui
@@ -83,7 +83,7 @@ const NARROW = [
   { id: '700x800', w: 700, h: 800, dpr: 1, touch: false, fallback: false },
   { id: '240x600', w: 240, h: 600, dpr: 1, touch: false, fallback: true },
   // The owner's short sideways phones: the pill and the stamp count must all be there, and the
-  // tray must open from the pill.
+  // field must be typable from the pill.
   { id: '667x221', w: 667, h: 221, dpr: 3, touch: true, fallback: false, insets: '47,47,0,21' },
   { id: '667x308', w: 667, h: 308, dpr: 3, touch: true, fallback: false, insets: '47,47,0,21' },
   { id: '667x375', w: 667, h: 375, dpr: 3, touch: true, fallback: false, insets: '47,47,0,21' },
@@ -169,7 +169,6 @@ const snap = (P) => P.page.evaluate(() => {
     fallback: !!barEl && barEl.classList.contains('tm-strip-fallback'),
     stageTop: window.__tmToolbarStageTop || 0,
     events: (window.__tmToolbarEventLog || []).slice(-40),
-    kb: document.getElementById('tm-kb').classList.contains('tm-on'),
     joy: document.getElementById('tm-joy-base').classList.contains('tm-on'),
     vw: innerWidth, vh: innerHeight,
     view: window.__tmView ? { ...window.__tmView } : null,
@@ -317,24 +316,18 @@ async function runSide(engine, size) {
     await shot(P, 'open')
 
     await page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus({ preventScroll: true }) })
-    await page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
     await sleep(220)
-    for (const ch of ['s', 'e', 'e', 'space', 'y', 'o', 'u', 'space', 't', 'h', 'e', 'r', 'e']) {
-      const loc = page.locator(`#tm-kb-letters [data-k="${ch}"]`)
-      if (!await loc.count()) throw new Error('missing tray key ' + ch)
-      await loc.tap()
-      await sleep(25)
-    }
+    check(await page.$eval('#tm-toolbar-text', (e) => document.activeElement === e && !e.readOnly && e.getAttribute('inputmode') !== 'none'),
+      `${tag}: the card input takes the phone's keyboard`)
+    await page.keyboard.type('see you there')
     const t = await snap(P)
-    check(t.kb, `${tag}: tapping the card input opens the tray keyboard`)
     check(inside(t.card, { x: 0, y: 0, right: t.vw, bottom: t.vh }), `${tag}: the chat card stays on screen while typing`)
-    check(!t.joy, `${tag}: joystick stays hidden while typing`)
-    check(await page.$eval('#tm-toolbar-text', (e) => e.value) === 'see you there', `${tag}: tray keys edit the real field`)
+    check(!!t.input && inside(t.input, t.card), `${tag}: the input is shown in the card while typing`)
+    check(await page.$eval('#tm-toolbar-text', (e) => e.value) === 'see you there', `${tag}: typing edits the real field`)
     await shot(P, 'typing')
-    await page.locator('#tm-kb-letters [data-k="send"]').tap()
+    await page.keyboard.press('Enter')
     await sleep(500)
-    check(await page.$eval('#tm-kb', (e) => !e.classList.contains('tm-on')), `${tag}: Send closes the tray`)
-    check(await page.$eval('#tm-chat', (e) => e.classList.contains('tm-on')), `${tag}: Send leaves the card open`)
+    check(await page.$eval('#tm-chat', (e) => e.classList.contains('tm-on')), `${tag}: Enter leaves the card open`)
     check(P.errors.length === 0, `${tag}: no page errors${P.errors.length ? ' (' + P.errors.slice(0, 2).join(' | ') + ')' : ''}`)
   } catch (e) {
     check(false, `${tag}: lab failed (${e && e.message ? e.message : e})`)
@@ -373,19 +366,13 @@ async function runNarrow(engine, size) {
     await shot(P, 'pill-stamps')
     if (size.touch && !size.fallback) {
       await page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus({ preventScroll: true }) })
-      await page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
       await page.waitForFunction(() => document.getElementById('tm-chat-history').classList.contains('tm-on'), null, { timeout: 5000 })
-      for (const ch of ['h', 'i']) {
-        const loc = page.locator(`#tm-kb-letters [data-k="${ch}"]`)
-        if (!await loc.count()) throw new Error('missing tray key ' + ch)
-        await loc.tap()
-        await sleep(25)
-      }
+      await page.keyboard.type('hi')
       const typed = await page.$eval('#tm-toolbar-text', (e) => e.value)
-      check(typed === 'hi', `${tag}: the tray types in the pill`, JSON.stringify(typed))
-      check(await page.$eval('#tm-toolbar-text', (e) => e.getAttribute('inputmode')) === 'none',
-        `${tag}: the pill uses inputmode=none on a phone`)
-      await shot(P, 'chat-tray')
+      check(typed === 'hi', `${tag}: the phone's keyboard types in the pill`, JSON.stringify(typed))
+      check(await page.$eval('#tm-toolbar-text', (e) => e.getAttribute('inputmode') !== 'none' && !e.readOnly),
+        `${tag}: the pill lets the phone raise its keyboard`)
+      await shot(P, 'chat-typing')
       await page.keyboard.press('Escape')
       await sleep(200)
     }

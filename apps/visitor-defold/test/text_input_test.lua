@@ -38,7 +38,7 @@ test("text input: the page's fields are made once per group and id, laid over th
   has(js, 'b[2]/s,b[3]/s,b[4]/s,lh,b[6],b[7]')
   has(js, "if(typeof lh==='number')lh=lh/s")
   has(js, "/px$/.test(lh)")
-  has(js, "e.style.fontSize=Math.max(16,q[4])+'px'")
+  has(js, "e.style.fontSize=q[4]+'px'")
   has(js, "e.style.lineHeight=(typeof q[5]==='number'?q[5]+'px':q[5])")
   has(js, "var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect()")
   has(js, 'window.__tmFields["tm-gb"]={els:{"message":document.getElementById("tm-gb-message")')
@@ -129,10 +129,11 @@ test("text input: a one-time code is numeric, autocompleted and normalised to si
   has(js, "e.addEventListener('input',n);e.addEventListener('change',n);")
 end)
 
-test("text input: every field draws at 16 CSS px or more, so iOS does not zoom the page", function()
+test("text input: a field draws at the card's own scale (the page's maximum-scale=1 stops iOS focus zoom)", function()
   local small = { x = 1, y = 2, w = 3, h = 4, px = 13, line_height = "1.2", color = "#000", weight = "400" }
   local js = T.place_js("tm-sheet", {
     { id = "month", max = 2, keyboard = "number", placeholder = "Month" },
   }, { month = small }, false, nil)
-  has(js, "e.style.fontSize=Math.max(16,q[4])+'px'")
+  has(js, "e.style.fontSize=q[4]+'px'")
+  assert(not js:find("Math.max(16", 1, true), "no 16 px floor: it doubles field text on a half-scale sideways card")
 end)

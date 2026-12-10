@@ -35,7 +35,7 @@ function M.place_js(group, fields, boxes, reset, focus)
     "return [p[0],p[1],b[2]/s,b[3]/s,b[4]/s,lh,b[6],b[7]]}",
     "function at(e,b){var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect();",
     "e.style.left=(c.left+q[0])+'px';e.style.top=(c.top+q[1])+'px';e.style.width=q[2]+'px';",
-    "e.style.height=q[3]+'px';e.style.fontSize=Math.max(16,q[4])+'px';e.style.lineHeight=(typeof q[5]==='number'?q[5]+'px':q[5]);",
+    "e.style.height=q[3]+'px';e.style.fontSize=q[4]+'px';e.style.lineHeight=(typeof q[5]==='number'?q[5]+'px':q[5]);",
     "e.style.color=q[6];e.style.fontWeight=q[7];e.style.display='block'}",
   }
   local css = {}

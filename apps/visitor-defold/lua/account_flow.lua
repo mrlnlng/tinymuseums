@@ -351,7 +351,7 @@ end
 
 local function account_details_items(s)
   local items = { title("Your email", 26, true), email_card(s) }
-  items[#items + 1] = note("Your sign-in code confirms this address. To use a different one, sign out and sign in with it.", 14)
+  items[#items + 1] = note("Your sign-in codes come to this address.", 14)
   if s.notice then items[#items + 1] = note(s.notice, 14) end
   if s.error then items[#items + 1] = error(s.error) end
   return items

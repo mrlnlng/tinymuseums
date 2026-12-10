@@ -1,6 +1,6 @@
 // The redesigned in-game account flow (docs/account-ui-redesign.md) in the hooks build, against a
-// stand-in API: every game screen at 390x844, 360x640, 844x390, 768x1024 and 1366x768, with
-// screenshots and the API calls the form still makes.
+// stand-in email-code API: every game screen at 390x844, 360x640, 844x390, 768x1024 and 1366x768, with
+// screenshots and the API calls the card makes. Journeys in depth live in lab-account-stress.mjs.
 // Usage: node scripts/lab-account-ui.mjs [dist/html5-hooks-account-ui/TinyMuseums] [out/lab-account-ui]
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -14,13 +14,12 @@ const root = process.argv[2] ?? join(app, 'dist/html5-hooks-account-ui/TinyMuseu
 const out = process.argv[3] ?? join(app, 'out/lab-account-ui')
 mkdirSync(out, { recursive: true })
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css', '.ogg': 'audio/ogg' }
-const PASSWORD = 'good-password-1'
+const CODE = '123456'
 const EMAIL = 'grown@example.test'
 let member = null
 let signedOut = false
-let resendCalls = 0
+let codes = new Map() // `${purpose}|${email}` -> code entry
 const seen = []
-const forgot = []
 
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
@@ -31,47 +30,42 @@ const server = createServer(async (req, res) => {
   if (path.startsWith('/api/')) {
     seen.push({ method: req.method, path, body, member: req.headers['x-tm-member'] ?? null })
     const input = body ? JSON.parse(body) : {}
+    const email = typeof input.email === 'string' ? input.email.trim() : ''
     if (path === '/api/me') return send(200, { member: signedOut ? null : member })
-    if (path === '/api/me/sign-up') {
-      if (input.adult !== true) return send(400, { error: 'age' })
-      if (input.password === 'password') return send(400, { error: 'weak_password' })
-      if (input.email === 'taken@example.test') return send(400, { error: 'email_taken' })
-      member = { id: '11111111-2222-4333-8444-555555555555', email: input.email, emailVerified: false, news: input.news === true, memberSince: '2026-12-08' }
+    if (path === '/api/me/code') {
+      if (input.purpose === 'sign_up' && input.adult !== true) return send(400, { error: 'age' })
+      if (input.purpose === 'delete' && (!member || signedOut)) return send(401, { error: 'unauthorized' })
+      const target = input.purpose === 'delete' ? member.email : email
+      codes.set(`${input.purpose}|${target}`, { adult: input.adult === true, news: input.news === true, tries: 5 })
+      return send(200, { sent: true, resendAfterSeconds: 30 })
+    }
+    if (path === '/api/me/code/verify') {
+      const key = codes.has(`sign_up|${email}`) ? `sign_up|${email}` : `sign_in|${email}`
+      const entry = codes.get(key)
+      if (!entry) return send(400, { error: 'expired' })
+      if (input.code !== CODE) { entry.tries -= 1; return send(400, { error: 'wrong_code', attemptsLeft: entry.tries }) }
+      codes.delete(key)
+      let created = false
+      if (!member || member.email !== email) {
+        member = { id: '11111111-2222-4333-8444-555555555555', email, emailVerified: true, news: entry.news, memberSince: '2026-12-08' }
+        created = true
+      }
       signedOut = false
-      return send(200, { member })
-    }
-    if (path === '/api/me/sign-in') {
-      if (!member || input.email !== member.email || input.password !== PASSWORD) return send(400, { error: 'bad_credentials' })
-      signedOut = false
-      return send(200, { member })
-    }
-    if (path === '/api/me/sign-out') { signedOut = true; return send(204) }
-    if (path === '/api/me/password/forgot') { forgot.push(input.email); return send(202) }
-    if (path === '/api/me/verify/resend') {
-      if (member?.emailVerified) return send(409, { error: 'verified' })
-      resendCalls += 1
-      if (resendCalls === 1) return send(429, { error: 'rate_limited' })
-      return send(204)
-    }
-    if (path === '/api/me/news') {
-      if (!member || (input.on === true && !member.emailVerified)) return send(409, { error: 'unverified' })
-      member.news = input.on === true
-      return send(200, { news: member.news })
-    }
-    if (path === '/api/me/email') {
-      if (!member || input.password !== PASSWORD) return send(400, { error: 'bad_credentials' })
-      if (input.email === 'taken@example.test') return send(409, { error: 'email_taken' })
-      return send(202)
-    }
-    if (path === '/api/me/password') {
-      if (!member || input.current !== PASSWORD) return send(400, { error: 'bad_credentials' })
-      if (input.next === 'password') return send(400, { error: 'weak_password' })
-      return send(204)
+      return send(200, { member, created })
     }
     if (path === '/api/me/delete') {
-      if (!member || input.password !== PASSWORD) return send(400, { error: 'bad_credentials' })
+      if (!member || !codes.has(`delete|${member.email}`)) return send(400, { error: 'expired' })
+      if (input.code !== CODE) return send(400, { error: 'wrong_code', attemptsLeft: 4 })
+      codes.delete(`delete|${member.email}`)
       member = null
+      signedOut = true
       return send(204)
+    }
+    if (path === '/api/me/sign-out') { signedOut = true; return send(204) }
+    if (path === '/api/me/news') {
+      if (!member) return send(401, { error: 'unauthorized' })
+      member.news = input.on === true
+      return send(200, { news: member.news })
     }
     if (path === '/api/me/export') return send(200, { member: { id: 'm', email: EMAIL } })
     if (path === '/api/me/name') {
@@ -103,7 +97,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 async function run(name, width, height, dpr) {
   member = null
   signedOut = false
-  resendCalls = 0
+  codes = new Map()
+  seen.length = 0
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr })
   const sheets = []
   const screens = []
@@ -302,36 +297,9 @@ async function run(name, width, height, dpr) {
     await shot('01b-nudge')
     await close()
 
-    // 7. Welcome back, and its wrong-password state.
+    // 2. Birthday, then 2b. Explore as a guest for an under-13 year.
     await open('account')
     await waitScreen('welcome')
-    await tapAction('sign_in')
-    check(Boolean(await waitScreen('signin')), `${name}: I already have one opens Welcome back`)
-    checkCard('signin')
-    await shot('07-signin')
-    await fill('email', 'returning@example.test')
-    await fill('password', 'wrong-password')
-    tapMark = sheets.length
-    await tapAction('submit')
-    check(Boolean(await waitSince(tapMark, /^TM_SHEET error That email and password don't match\./)), `${name}: wrong details mark the password`)
-    await shot('07-signin-error')
-
-    // 8. Forgot your password, then 9. Check your mail (reset).
-    await tapAction('view_forgot')
-    check(Boolean(await waitScreen('forgot')), `${name}: Forgot password opens its card`)
-    await shot('08-forgot')
-    await fill('email', 'returning@example.test')
-    tapMark = sheets.length
-    await tapAction('submit')
-    check(Boolean(await waitScreen('forgot_sent')), `${name}: the reset request opens Check your mail`)
-    check(forgot.at(-1) === 'returning@example.test', `${name}: POST /api/me/password/forgot carries the email`)
-    await shot('09-forgot-sent')
-    await tapAction('sign_in')
-    check(Boolean(await waitScreen('signin')), `${name}: Back to sign in returns to Welcome back`)
-
-    // 2. Birthday, then 2b. Explore as a guest for an under-13 year.
-    await tapAction('switch_mode')
-    check(Boolean(await waitScreen('welcome')), `${name}: New here? returns to Keep your museum`)
     await tapAction('begin_create')
     check(Boolean(await waitScreen('birthday')), `${name}: Make an account opens Step 1`)
     checkCard('birthday')
@@ -340,11 +308,10 @@ async function run(name, width, height, dpr) {
     await pickYear(new Date().getFullYear() - 5)
     await tapAction('birthday_next')
     check(Boolean(await waitScreen('too_young')), `${name}: an under-13 birthday shows Explore as a guest`)
-    check(!sheets.includes('TM_SHEET error Choose your birth month and year.'), `${name}: a filled birthday needs no error`)
     await shot('02b-too-young')
     await close()
 
-    // 3. Your email & password, then 4. Check your mail after signing up.
+    // 3. Your email (Step 2), then 4. the code it sends.
     await open('account')
     await waitScreen('welcome')
     await tapAction('begin_create')
@@ -354,118 +321,64 @@ async function run(name, width, height, dpr) {
     await tapAction('birthday_next')
     check(Boolean(await waitScreen('details')), `${name}: an adult birthday opens Step 2`)
     checkFonts('details')
+    checkCard('details')
     check(Boolean(await waitFor(() => sheets.some((l) => l === 'TM_SHEET check off'))), `${name}: museum news starts unticked`)
+    tapMark = sheets.length
     await tapAction('toggle_news_opt_in')
     check(Boolean(await waitSince(tapMark, /^TM_SHEET check on/)), `${name}: the news box ticks`)
     await fill('email', EMAIL)
-    await fill('password', PASSWORD)
     await shot('03-details-filled')
     await tapAction('terms')
     await tapAction('privacy')
     const links = await page.evaluate(() => window.__tmLinks)
     check(links.length >= 2 && links.every(([href, target]) => target === '_blank' && /\/(privacy|terms)$/.test(href)),
       `${name}: Terms and Privacy Policy open in a new tab: ${JSON.stringify(links)}`)
-    tapMark = sheets.length
     await tapAction('submit')
-    check(Boolean(await waitScreen('check_mail')), `${name}: an adult account is made and Check your mail opens`)
-    const signUp = seen.findLast((r) => r.path === '/api/me/sign-up')
-    const sent = signUp && JSON.parse(signUp.body)
-    check(sent && sent.adult === true && sent.news === true && !('month' in sent) && !('year' in sent) && !('birth' in sent),
-      `${name}: sign-up sends adult: true and news, never the birth date: ${signUp?.body}`)
-    await shot('04-check-mail')
-
-    // Send it again: 429, then 204 and the link disabled for 30 s.
-    tapMark = sheets.length
-    await tapAction('resend')
-    check(Boolean(await waitSince(tapMark, /^TM_SHEET error Try again in a bit\./)), `${name}: a 429 says to try again in a bit`)
-    await shot('04-check-mail-429')
-    tapMark = sheets.length
-    await tapAction('resend')
-    check(Boolean(await waitSince(tapMark, /^TM_SHEET note Sent! Give it a minute\./)), `${name}: a 204 says the mail is on its way`)
-    check(!stop('resend'), `${name}: the resend link is disabled for 30 s`)
-    await shot('04-check-mail-sent')
-    await close()
-
-    // 12. Your account, unverified.
-    await open('account')
-    check(Boolean(await waitScreen('menu')), `${name}: an unverified member opens Your account`)
-    check(Boolean(await waitFor(() => sheets.some((l) => /^TM_SHEET pass .* unconfirmed/.test(l)))), `${name}: the pass shows an unconfirmed email`)
+    check(Boolean(await waitScreen('code')), `${name}: Step 2 sends a code and opens the code card`)
+    const ask = seen.findLast((r) => r.path === '/api/me/code')
+    const sent = ask && JSON.parse(ask.body)
+    check(sent && sent.purpose === 'sign_up' && sent.adult === true && sent.news === true && !('month' in sent) && !('year' in sent),
+      `${name}: the sign-up code request sends adult and news, never the birth date: ${ask?.body}`)
+    checkCard('code')
+    await shot('04-code')
+    await fill('code', '000000')
+    check(Boolean(await waitFor(() => sheets.some((l) => /^TM_SHEET error That code doesn't match\./.test(l)))), `${name}: a wrong code is refused`)
+    await shot('04-code-wrong')
+    await fill('code', CODE)
+    check(Boolean(await waitScreen('menu')), `${name}: the right code makes the account and opens Your account`)
+    check(Boolean(member && member.email === EMAIL && member.news === true), `${name}: the stand-in made the member with news on`)
     checkCard('menu')
-    await shot('12-menu-unverified')
+    await shot('12-menu')
 
-    // 14. Emails from us, switching on unverified.
+    // 13. Your email (read only: an address is never changed).
+    await tapAction('open_details')
+    check(Boolean(await waitScreen('account_details')), `${name}: Email opens Your email`)
+    await shot('13-email')
+    await tapAction('menu')
+    await waitScreen('menu')
+
+    // 14. Emails from us: the switch writes PUT /api/me/news.
     await tapAction('open_emails')
     check(Boolean(await waitScreen('emails')), `${name}: Emails from us opens`)
-    await shot('14-emails')
-    if (/ on$/.test(lastSince(0, /^TM_SHEET row toggle_news/) ?? '')) {
-      tapMark = sheets.length
-      await tapAction('toggle_news')
-      await waitSince(tapMark, /^TM_SHEET row toggle_news off/)
-    }
     tapMark = sheets.length
     await tapAction('toggle_news')
-    check(Boolean(await waitSince(tapMark, /^TM_SHEET error Confirm your email first\./)), `${name}: switching news on unverified asks to confirm first`)
-    await shot('14-emails-unverified')
+    check(Boolean(await waitFor(() => /^TM_SHEET row toggle_news off/.test(lastSince(tapMark, /^TM_SHEET row toggle_news/) ?? ''))), `${name}: news turns off`)
+    check(seen.some((r) => r.path === '/api/me/news' && JSON.parse(r.body).on === false), `${name}: PUT /api/me/news carries {on:false}`)
+    await shot('14-emails')
     await tapAction('menu')
     await waitScreen('menu')
 
-    // 13. Email & password, its inline forms and their errors.
-    await tapAction('open_details')
-    check(Boolean(await waitScreen('account_details')), `${name}: Email & password opens`)
-    await shot('13-account-details')
-    await tapAction('change_email')
-    check(Boolean(await waitFor(() => stop('submit'))), `${name}: Change email opens its inline form`)
-    await shot('13-email-form')
-    await fill('new_email', 'taken@example.test')
-    await fill('email_password', PASSWORD)
-    tapMark = sheets.length
-    await tapAction('submit')
-    check(Boolean(await waitSince(tapMark, /^TM_SHEET error That email already has an account\./)), `${name}: a taken new email gets its inline line`)
-    await shot('13-email-taken')
-    await fill('new_email', 'changed@example.test')
-    tapMark = sheets.length
-    await tapAction('submit')
-    check(Boolean(await waitSince(tapMark, /^TM_SHEET note Check your new inbox\./)), `${name}: change email says check the new inbox`)
-    check(seen.some((r) => r.path === '/api/me/email' && JSON.parse(r.body).email === 'changed@example.test'), `${name}: POST /api/me/email carries the new address`)
-    await shot('13-email-sent')
-    await tapAction('change_password')
-    check(Boolean(await waitFor(() => stop('submit'))), `${name}: Change password opens its inline form`)
-    await fill('current', PASSWORD)
-    await fill('next', 'password')
-    tapMark = sheets.length
-    await tapAction('submit')
-    check(Boolean(await waitSince(tapMark, /^TM_SHEET error That password is too common\./)), `${name}: weak_password has its own line`)
-    await shot('13-password-weak')
-    await tapAction('cancel_form')
-    await tapAction('menu')
-    await waitScreen('menu')
-
-    // 409 resend after the server confirms the address refreshes the pass.
-    member.emailVerified = true
-    tapMark = sheets.length
-    await tapAction('resend')
-    check(Boolean(await waitFor(() => /^TM_SHEET account menu/.test(last()) && /confirmed/.test(sheets.findLast((l) => l.startsWith('TM_SHEET pass ')) ?? ''), 6000)), `${name}: a 409 resend refreshes the pass`)
-    await shot('12-menu-verified')
-
-    // Sign out and back in again.
+    // Sign out, then 7. Welcome back and its code.
     await tapAction('sign_out')
     check(Boolean(await waitScreen('signin')), `${name}: Sign out returns to Welcome back`)
+    checkCard('signin')
+    await shot('07-signin')
     await fill('email', EMAIL)
-    await fill('password', PASSWORD)
-    tapMark = sheets.length
     await tapAction('submit')
-    check(Boolean(await waitScreen('menu')), `${name}: signing in opens Your account`)
-
-    // 14 again, now on: the switch writes PUT /api/me/news.
-    await tapAction('open_emails')
-    await waitScreen('emails')
-    tapMark = sheets.length
-    await tapAction('toggle_news')
-    check(Boolean(await waitFor(() => /^TM_SHEET row toggle_news on/.test(lastSince(tapMark, /^TM_SHEET row toggle_news/) ?? ''))), `${name}: news turns on once the email is confirmed`)
-    check(seen.some((r) => r.path === '/api/me/news' && JSON.parse(r.body).on === true), `${name}: PUT /api/me/news carries {on:true}`)
-    await shot('14-emails-on')
-    await tapAction('menu')
-    await waitScreen('menu')
+    check(Boolean(await waitScreen('code')), `${name}: Welcome back sends a sign-in code`)
+    check(JSON.parse(seen.findLast((r) => r.path === '/api/me/code').body).purpose === 'sign_in', `${name}: the code request is for sign-in`)
+    await fill('code', CODE)
+    check(Boolean(await waitScreen('menu')), `${name}: the sign-in code opens Your account`)
 
     // 15. Your data, then 16. Delete your account? and 17. Your account is deleted.
     await tapAction('open_data')
@@ -477,16 +390,19 @@ async function run(name, width, height, dpr) {
     check(Boolean(await waitSince(tapMark, /^TM_EXPORT saved/)), `${name}: Download my data reads GET /api/me/export`)
     await tapAction('view_delete')
     check(Boolean(await waitScreen('delete')), `${name}: Delete my account opens the confirmation`)
+    check(JSON.parse(seen.findLast((r) => r.path === '/api/me/code').body).purpose === 'delete', `${name}: the delete card asks for a delete code`)
+    checkCard('delete')
     await shot('16-delete')
-    await fill('delete', 'not-my-password')
+    await fill('delete', '000000')
     tapMark = sheets.length
     await tapAction('submit')
-    check(Boolean(await waitSince(tapMark, /^TM_SHEET error That password doesn't match\./)), `${name}: a wrong delete password is refused`)
+    check(Boolean(await waitSince(tapMark, /^TM_SHEET error That code doesn't match\./)), `${name}: a wrong delete code is refused`)
     await shot('16-delete-error')
-    await fill('delete', PASSWORD)
+    await fill('delete', CODE)
+    check(member !== null && !seen.some((r) => r.path === '/api/me/delete' && JSON.parse(r.body).code === CODE), `${name}: six digits alone never send the delete: member=${member !== null} sent=${JSON.stringify(seen.filter((r) => r.path === '/api/me/delete').map((r) => r.body))}`)
     tapMark = sheets.length
     await tapAction('submit')
-    check(Boolean(await waitScreen('deleted', 8000)), `${name}: the right password deletes the account`)
+    check(Boolean(await waitScreen('deleted', 8000)), `${name}: the Delete button with the right code deletes the account`)
     check(member === null, `${name}: the fixture account was deleted`)
     await shot('17-deleted')
     await close()

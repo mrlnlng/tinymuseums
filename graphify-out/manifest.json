@@ -1256,9 +1256,9 @@
     "semantic_hash": "8e6840c241478beac6c09f4589d98ade"
   },
   "packages/core/schema/members.sql": {
-    "mtime": 1796879289.325566,
-    "seen": 1796880185.851837,
-    "ast_hash": "74bcf2c1707c9eff3fce09e3a6151473",
+    "mtime": 1796886229.655089,
+    "seen": 1796887618.482139,
+    "ast_hash": "448aa3b1fa093b43ddb58aef30e01344",
     "semantic_hash": ""
   },
   "packages/core/schema/pieces_wallpaper.sql": {
@@ -12566,9 +12566,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/web/engine_template.html": {
-    "mtime": 1796879289.5313237,
-    "seen": 1796880185.8520267,
-    "ast_hash": "c9bf23ef0adbea46614c06b373f15beb",
+    "mtime": 1796887362.2554865,
+    "seen": 1796887618.4823153,
+    "ast_hash": "e264dd1c200f4cf73c2611a32fdfd84a",
     "semantic_hash": ""
   },
   "apps/web/src/app/api/studio/README.md": {
@@ -26060,9 +26060,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-quest.mjs": {
-    "mtime": 1796885149.2616606,
-    "seen": 1796885414.627242,
-    "ast_hash": "aee0390a203b8eacc3ff72f9de8f3365",
+    "mtime": 1796887362.2547457,
+    "seen": 1796887618.481564,
+    "ast_hash": "234c864f9feba2b719514e5d913ee418",
     "semantic_hash": ""
   },
   "docs/storyline/00 Handoff for Agents.md": {

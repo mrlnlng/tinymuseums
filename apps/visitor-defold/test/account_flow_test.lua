@@ -66,48 +66,31 @@ test("account flow: a verify that fails offline is resent only by the button, ne
   eq(Flow.act(s, "submit").kind, "verify")
 end)
 
-test("year wheel: slow drags add up, the same both ways, and stay in range", function()
-  local pitch = 34
-  -- Eight touch moves of 8.5 px down: two rows, where each move on its own is under a row.
-  local anchor, total = 100, 0
-  for i = 1, 8 do
-    local rows
-    rows, anchor = Flow.wheel_rows(anchor, 100 + i * 8.5, pitch)
-    total = total + rows
-  end
-  eq(total, 2)
-  -- The same moves up turn it two rows the other way, not one row per move.
-  anchor, total = 100, 0
-  for i = 1, 8 do
-    local rows
-    rows, anchor = Flow.wheel_rows(anchor, 100 - i * 8.5, pitch)
-    total = total + rows
-  end
-  eq(total, -2)
-  -- Down shows earlier years; the top row never leaves the list.
-  local years = Flow.birth_years({ year = 2026 })
-  local top = Flow.year_top(years)
-  eq(years[Flow.wheel_top(top, 3, #years)], years[top] - 3)
-  eq(Flow.wheel_top(top, 500, #years), 1)
-  eq(Flow.wheel_top(top, -500, #years), #years - Flow.WHEEL_ROWS + 1)
-end)
+test("year picker: the arrows turn one decade at a time and stop at 1900 and this decade", function()
+  local today = { year = 2026, month = 12, day = 10 }
+  eq(Flow.year_decade(nil, today), 2000)
+  eq(Flow.year_decade(1995, today), 1990)
+  eq(Flow.year_decade(1850, today), 1900)
+  eq(Flow.year_decade(2040, today), 2020)
+  local years = Flow.decade_years(2020, today)
+  eq(years[1], 2020); eq(years[#years], 2026); eq(#years, 7)
+  eq(#Flow.decade_years(1990, today), 10)
 
-test("year wheel: a flick turns it on, slows down and stops", function()
-  local samples = { { t = 0, y = 300 }, { t = 0.016, y = 280 }, { t = 0.033, y = 255 }, { t = 0.05, y = 230 } }
-  local v = Flow.fling_speed(samples, 0.06)
-  ok(v and v < -1000, "an upward flick gives a fast upward speed")
-  -- A finger that stopped before letting go, a slow drag, or moves all in one frame: no flick.
-  eq(Flow.fling_speed(samples, 0.3), nil)
-  eq(Flow.fling_speed({ { t = 0, y = 300 }, { t = 0.1, y = 295 } }, 0.1), nil)
-  eq(Flow.fling_speed({ { t = 0.2, y = 300 }, { t = 0.2, y = 200 } }, 0.2), nil)
-  -- 1500 px/s turns the wheel about 1500 / DECAY px (~11 rows) and then stops.
-  local f, total, frames, going = Flow.fling_new(1500), 0, 0, true
-  while going and frames < 600 do
-    local rows
-    rows, going = Flow.fling_step(f, 1 / 60, 34)
-    total, frames = total + rows, frames + 1
+  local s = Flow.new(false, "create", 7)
+  Flow.set_member(s, { member = nil })
+  local function grid()
+    for _, it in ipairs(Flow.items(s)) do if it.kind == "year_grid" then return it end end
   end
-  ok(not going, "the flick ends")
-  ok(total >= 9 and total <= 12, "a 1500 px/s flick turns about 11 rows, got " .. total)
-  ok(frames < 120, "and settles within two seconds, took " .. frames .. " frames")
+  eq(grid().decade, 2000)
+  Flow.act(s, "decade_prev")
+  eq(grid().decade, 1990); eq(grid().years[1], 1990); eq(grid().years[10], 1999)
+  -- 1995 is three taps from the start: back a decade, then the year.
+  Flow.act(s, "year_1995")
+  eq(grid().year, 1995); eq(grid().decade, 1990)
+  for _ = 1, 20 do Flow.act(s, "decade_prev") end
+  eq(grid().decade, 1900)
+  for _ = 1, 20 do Flow.act(s, "decade_next") end
+  eq(grid().decade, math.floor(os.date("*t").year / 10) * 10)
+  -- The pick stays while browsing other decades.
+  eq(grid().year, 1995)
 end)

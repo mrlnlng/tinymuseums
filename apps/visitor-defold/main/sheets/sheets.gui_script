@@ -51,9 +51,12 @@ local H = {
 }
 local GROUP = "tm-sheet"
 local MONTH_ABBR = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
--- The birthday picker: 4 columns of pill chips, and a 5-row year wheel (drag, flick, wheel, arrows).
+-- The birthday picker: 4 columns of month pill chips, then a decade's years as chips under a
+-- "< 1990s >" row (tap an arrow or swipe the years to change decade).
 local CHIP_COLS, CHIP_ROWS, CHIP_GAP = 4, 3, 8
-local WHEEL_ROWS, WHEEL_ROW, WHEEL_GAP = 5, 32, 2
+local YEAR_COLS, YEAR_ROW, YEAR_HEAD_GAP, YEAR_ARROW_W = 5, 32, 12, 56
+-- How far a finger swipes over the years (CSS px) to turn the decade.
+local YEAR_SWIPE = 28
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -405,7 +408,7 @@ local function measure_account(self, items, w)
     elseif it.kind == "email_pill" then it.h = 40
     elseif it.kind == "spinner" then it.h = 34
     elseif it.kind == "month_chips" then it.h = it.h or 112
-    elseif it.kind == "year_wheel" then it.h = it.h or 168
+    elseif it.kind == "year_grid" then it.h = it.h or 116
     elseif it.kind == "check" then it.h = 22
     elseif it.kind == "link" or it.kind == "linkrow" then it.h = 22
     elseif it.kind == "divider" then it.h = 2
@@ -783,31 +786,40 @@ local function draw_month_chips(self, it)
   end
 end
 
--- The scrollable year wheel: five rows, the middle ones nearest full strength. The selected year is
--- berry-filled. Dragging, flicking (see update) and the mouse wheel move it; arrows move the choice.
-local function draw_year_wheel(self, it)
+-- The year picker: "< 1990s >" over that decade's years as pill chips, the picked one berry-filled.
+-- An arrow with no decade beyond it is drawn faded and takes no tap. Swiping the years also turns
+-- the decade (see on_input), and arrow keys move the picked year.
+local function draw_year_grid(self, it)
   local r = it.box
-  local top = it.top or 1
-  local selected = it.year
-  self.year_wheel = { x = r.x, y = r.y, w = r.w, h = r.h, top = top, row_h = WHEEL_ROW, gap = WHEEL_GAP }
-  for j = 1, WHEEL_ROWS do
-    local y = it.years[top + j - 1]
-    if not y then break end
-    local box = { x = r.x, y = r.y + (j - 1) * (WHEEL_ROW + WHEEL_GAP), w = r.w, h = WHEEL_ROW }
-    local on = selected == y
-    local middle = 1 - math.abs(j - (WHEEL_ROWS + 1) / 2) / WHEEL_ROWS
-    -- Before a year is picked no row may look chosen: the centre fade only starts once one is.
-    if selected == nil then middle = 0.6 end
-    if on then sliced(self, box, "pill-pink", 16) end
-    label(self, tostring(y), "ui", 16,
-      on and BUTTON_INK or vmath.vector4(INK.x, INK.y, INK.z, 0.45 + 0.55 * middle),
-      box.x + box.w / 2, box.y + box.h / 2, gui.PIVOT_CENTER)
+  self.year_area = { x = r.x, y = r.y, w = r.w, h = r.h }
+  local head = { x = r.x, y = r.y, w = r.w, h = YEAR_ROW }
+  local arrows = {
+    { box = { x = head.x, y = head.y, w = YEAR_ARROW_W, h = YEAR_ROW }, glyph = "<", action = "decade_prev", on = it.decade > it.first },
+    { box = { x = head.x + head.w - YEAR_ARROW_W, y = head.y, w = YEAR_ARROW_W, h = YEAR_ROW }, glyph = ">", action = "decade_next", on = it.decade < it.last },
+  }
+  for _, a in ipairs(arrows) do
+    sliced(self, a.box, "pill-quiet", 14, (not a.on) and vmath.vector4(1, 1, 1, 0.4) or nil)
+    label(self, a.glyph, "body", 18, a.on and INK or vmath.vector4(INK.x, INK.y, INK.z, 0.3),
+      a.box.x + a.box.w / 2, a.box.y + a.box.h / 2, gui.PIVOT_CENTER)
+    if a.on then hit(self, a.box, a.action) end
+  end
+  label(self, it.decade .. "s", "ui", 18, INK, head.x + head.w / 2, head.y + head.h / 2, gui.PIVOT_CENTER)
+  local gap = CHIP_GAP
+  local cw = (r.w - gap * (YEAR_COLS - 1)) / YEAR_COLS
+  local y0 = r.y + YEAR_ROW + YEAR_HEAD_GAP
+  for i, y in ipairs(it.years) do
+    local col = (i - 1) % YEAR_COLS
+    local row = math.floor((i - 1) / YEAR_COLS)
+    local box = { x = r.x + col * (cw + gap), y = y0 + row * (YEAR_ROW + gap), w = cw, h = YEAR_ROW }
+    local on = it.year == y
+    sliced(self, box, on and "pill-pink" or "pill-quiet", 14)
+    label(self, tostring(y), "body", 13, on and BUTTON_INK or INK, box.x + box.w / 2, box.y + box.h / 2, gui.PIVOT_CENTER)
     hit(self, box, "year_" .. y)
   end
   if Session.hooks then
-    local first, last = it.years[top], it.years[math.min(#it.years, top + WHEEL_ROWS - 1)]
-    probe(("TM_SHEET yearwheel %s %s %s %s %.1f %.1f %.1f %.1f"):format(tostring(first), tostring(last),
-      tostring(selected or 0), tostring(top), r.x, r.y, r.w, r.h))
+    -- The labs' "yearwheel" line: the years on show, the pick, the decade, and the picker's box.
+    probe(("TM_SHEET yearwheel %s %s %s %s %.1f %.1f %.1f %.1f"):format(tostring(it.years[1]), tostring(it.years[#it.years]),
+      tostring(it.year or 0), tostring(it.decade), r.x, r.y, r.w, r.h))
   end
 end
 
@@ -865,8 +877,8 @@ local function draw_account_item(self, it)
     draw_account_spinner(self, it)
   elseif it.kind == "month_chips" then
     draw_month_chips(self, it)
-  elseif it.kind == "year_wheel" then
-    draw_year_wheel(self, it)
+  elseif it.kind == "year_grid" then
+    draw_year_grid(self, it)
   elseif it.kind == "check" then
     draw_check_account(self, it)
   elseif it.kind == "button" then
@@ -1761,7 +1773,7 @@ local function close(self, quiet)
   -- The portrait turn card may come back once the desk is closed.
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus, self.drag = nil, nil, nil
-  self.wheel_drag, self.wheel_fling = nil, nil
+  self.year_swipe = nil
   self.room_gen = nil
   Cursor.release("sheets")
   Cursor.stops("sheets", nil, nil)
@@ -2128,24 +2140,6 @@ function update(self, dt)
       render(self)
     end
   end
-  -- The frame clock the year wheel's flick speed is measured on (input events carry no time).
-  self.clock = (self.clock or 0) + dt
-  if self.wheel_fling then
-    local s = self.account
-    if self.sheet ~= "account" or not s or s.view ~= "birthday" or self.wheel_drag then
-      self.wheel_fling = nil
-    else
-      local rows, going = Flow.fling_step(self.wheel_fling, dt, WHEEL_ROW + WHEEL_GAP)
-      if rows ~= 0 then
-        local top = Flow.wheel_top(s.year_top, rows, #Flow.birth_years())
-        -- At either end of the years the flick stops there rather than pushing on.
-        if top == s.year_top then going = false end
-        s.year_top = top
-        render(self)
-      end
-      if not going then self.wheel_fling = nil end
-    end
-  end
   if self.sheet == "account" and self.account then
     self.spin = (self.spin or 0) + dt
     if self.account.loading then
@@ -2414,11 +2408,7 @@ local function birthday_key(self, action_id)
     local years = Flow.birth_years()
     local target = n + (action_id == H.UP and 1 or -1)
     if target < years[1] or target > years[#years] then return true end
-    local top = s.year_top or Flow.year_top(years, n)
-    if target < years[top] then s.year_top = math.max(1, top - 1) end
-    if target > years[top + Flow.WHEEL_ROWS - 1] then
-      s.year_top = math.min(#years - Flow.WHEEL_ROWS + 1, top + 1)
-    end
+    -- Picking it also turns the picker to its decade.
     Flow.act(s, "year_" .. target)
     return true
   end
@@ -2442,12 +2432,9 @@ function on_input(self, action_id, action)
   elseif (action_id == H.LEFT or action_id == H.RIGHT or action_id == H.UP or action_id == H.DOWN)
     and action.pressed and birthday_key(self, action_id) then
     render(self)
-  elseif (action_id == H.WHEEL_UP or action_id == H.WHEEL_DOWN) and action.pressed and self.year_wheel
+  elseif (action_id == H.WHEEL_UP or action_id == H.WHEEL_DOWN) and action.pressed and self.year_area
     and self.account and self.account.view == "birthday" then
-    local step = action_id == H.WHEEL_UP and -1 or 1
-    local years = Flow.birth_years()
-    self.wheel_fling = nil
-    self.account.year_top = math.max(1, math.min(#years - Flow.WHEEL_ROWS + 1, (self.account.year_top or 1) + step))
+    Flow.act(self.account, action_id == H.WHEEL_UP and "decade_prev" or "decade_next")
     render(self)
   elseif not page and dir and f and (action.pressed or action.repeated) then
     f.cursor = TextInput.move(f.text, f.cursor, dir)
@@ -2475,31 +2462,27 @@ function on_input(self, action_id, action)
   elseif action_id == H.PRESS and action.pressed then
     local x, y = sheet_point(self, action)
     local c = self.card_rect
-    local w = self.year_wheel
+    local w = self.year_area
     if Session.hooks then probe(("TM_SHEET press %.1f %.1f max=%.1f card=%s"):format(x, y, self.scroll_max or 0, tostring(c ~= nil))) end
     if self.account and self.account.view == "birthday" and w and x >= w.x and x <= w.x + w.w and y >= w.y and y <= w.y + w.h then
-      -- A touch on a turning wheel only stops it, as a phone's lists do: its release picks nothing.
-      local caught = self.wheel_fling ~= nil
-      self.wheel_fling = nil
-      self.wheel_drag = { x = x, y = y, anchor = y, moved = false, caught = caught,
-        samples = { { t = self.clock or 0, y = y } } }
+      self.year_swipe = { x = x, y = y, moved = false, turned = false }
     elseif self.scroll_max and self.scroll_max > 0 and c and x >= c.x and x <= c.x + c.w and y >= c.y and y <= c.y + c.h then
       self.drag = { x = x, y = y, last = y, moved = false }
     else
       press_hit(self, x, y)
     end
-  elseif action_id == nil and self.wheel_drag then
-    local _, y = sheet_point(self, action)
-    local d = self.wheel_drag
-    if not d.moved and math.abs(y - d.y) > 6 then d.moved = true end
-    local samples = d.samples
-    samples[#samples + 1] = { t = self.clock or 0, y = y }
-    if #samples > 12 then table.remove(samples, 1) end
-    if d.moved then
-      local rows
-      rows, d.anchor = Flow.wheel_rows(d.anchor, y, WHEEL_ROW + WHEEL_GAP)
-      if rows ~= 0 then
-        self.account.year_top = Flow.wheel_top(self.account.year_top, rows, #Flow.birth_years())
+  elseif action_id == nil and self.year_swipe then
+    -- A swipe over the years turns the decade once: down or right shows the decade before, up or
+    -- left the one after. A press that never moves stays a tap on its chip.
+    local x, y = sheet_point(self, action)
+    local d = self.year_swipe
+    if not d.moved and math.max(math.abs(x - d.x), math.abs(y - d.y)) > 8 then d.moved = true end
+    if d.moved and not d.turned and self.account and self.account.view == "birthday" then
+      local dx, dy = x - d.x, y - d.y
+      local along = math.abs(dx) > math.abs(dy) and dx or dy
+      if math.abs(along) >= YEAR_SWIPE then
+        d.turned = true
+        Flow.act(self.account, along > 0 and "decade_prev" or "decade_next")
         render(self)
       end
     end
@@ -2513,15 +2496,10 @@ function on_input(self, action_id, action)
       if Session.hooks then probe(("TM_SHEET dragmove %.1f %.1f"):format(self.scroll, y)) end
     end
     d.last = y
-  elseif action_id == H.PRESS and action.released and self.wheel_drag then
-    local d = self.wheel_drag
-    self.wheel_drag = nil
-    if d.moved then
-      local v = Flow.fling_speed(d.samples, self.clock or 0)
-      if v then self.wheel_fling = Flow.fling_new(v) end
-    elseif not d.caught then
-      press_hit(self, d.x, d.y)
-    end
+  elseif action_id == H.PRESS and action.released and self.year_swipe then
+    local d = self.year_swipe
+    self.year_swipe = nil
+    if not d.moved then press_hit(self, d.x, d.y) end
   elseif action_id == H.PRESS and action.released and self.drag then
     local d = self.drag
     self.drag = nil

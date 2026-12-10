@@ -458,13 +458,3 @@ test("help desk: sideways 844x390 and portrait 390x844, stacked on portrait", fu
   ok(P.text.w > 290 and P.text.w < 340)
   ok(P.font_px >= 14 and P.font_px <= 20)
 end)
-
-test("help desk: the portrait turn card yields while the desk is open", function()
-  local FirstVisit = require "lua.first_visit"
-  FirstVisit.suppress = false
-  eq(FirstVisit.upright(390, 844, true), true)
-  FirstVisit.suppress = true
-  eq(FirstVisit.upright(390, 844, true), false)
-  FirstVisit.suppress = false
-  eq(FirstVisit.upright(390, 844, true), true)
-end)

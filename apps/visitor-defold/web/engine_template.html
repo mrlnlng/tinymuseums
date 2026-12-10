@@ -3494,6 +3494,9 @@
 					window.__tmToolbarStageTop = 0;
 					window.__tmToolbarMailBox = '';
 					chatEl.classList.remove('tm-on');
+					stripEl.classList.remove('tm-on'); // the fading notices go with the bar, not over the card
+					stripEl.setAttribute('aria-hidden', 'true');
+					lastLayout = ''; // so the next shown frame lays them out again
 					window.__tmChatSide = false;
 					if (window.__tmSidebarsRefresh) window.__tmSidebarsRefresh();
 					return;

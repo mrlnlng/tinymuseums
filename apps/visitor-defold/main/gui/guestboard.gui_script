@@ -124,12 +124,15 @@ local function render(self)
   for _, n in ipairs(self.slides) do hide_note(n) end
   gui.set_enabled(self.add.node, false)
   gui.set_enabled(self.foot.node, false)
+  gui.set_enabled(self.close_btn.node, false)
   gui.set_enabled(self.prev, false)
   gui.set_enabled(self.next, false)
   gui.set_enabled(self.error_pill, false)
   hide_note(self.held)
   if s == "board" then
     show_button(self, self.add, L.add)
+    show_button(self, self.close_btn, L.close)
+    if Session.hooks then probe(("TM_GB xbtn %.1f %.1f %.1f %.1f"):format(L.close.x, L.close.y, L.close.w, L.close.h)) end
   elseif s == "compose" then
     local fields = html5 ~= nil
     show_note(self, self.held, L.held_compose, self.draft, { fields = true, hide_text = fields, caret = not fields and self.focus or nil })
@@ -309,6 +312,7 @@ local function open(self)
 end
 
 local function close(self)
+  probe("TM_GB close")
   play("close")
   self.open = false
   Overlays.set("guestboard", false)
@@ -399,6 +403,7 @@ function init(self)
   self.held = new_note(self.root)
   self.add = new_button(self.root, "Add a note")
   self.foot = new_button(self.root, "Publish")
+  self.close_btn = new_button(self.root, "X")
   self.prev = box(self.root, "economy", "board-arrow")
   self.next = box(self.root, "economy", "board-arrow")
   gui.set_scale(self.next, vmath.vector3(-1, 1, 1))
@@ -521,7 +526,8 @@ function on_input(self, action_id, action)
       for i = 1, #self.pins do
         if self.L.pins[i] and in_rect(self, self.L.pins[i], action) then to_read(self, i) return true end
       end
-      if in_rect(self, self.L.add, action) then to_compose(self)
+      if in_rect(self, self.L.close, action) then close(self)
+      elseif in_rect(self, self.L.add, action) then to_compose(self)
       elseif not in_rect(self, self.L.board_whole, action) then close(self) end
     elseif s == "compose" then
       local note = G.note(self.L.held_compose, self.L.stage.w, "short")

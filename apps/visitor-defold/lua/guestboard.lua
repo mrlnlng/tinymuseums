@@ -109,6 +109,9 @@ function M.layout(W, H, o)
     L.prev.x = math.max(sx + 6, L.prev.x)
     L.next.x = math.min(sx + sw - 6 - L.next.w, L.next.x)
   end
+  -- The board's close: on a phone the board fills the screen, so "tap outside" has nowhere to land.
+  local ct = math.max(44, o.tap or 0)
+  L.close = { x = sx + sw - 12 - ct, y = sy + 0.05 * sh, w = ct, h = ct }
   L.pins = M.pins(L.board_whole)
   return L
 end

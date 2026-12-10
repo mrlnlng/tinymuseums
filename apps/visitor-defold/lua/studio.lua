@@ -253,8 +253,9 @@ local function nav_layout(view, W, H, measure)
   local close_w, close_h = 72, 44
   button(measure, ops, hits, W - close_w - 12, 0, close_w, close_h, "Close", "dark", "close", nil, true)
   if not signed_in then return { ops = ops, hits = hits, clip = nil, content = 0 } end
-  local clip = { x = 12, y = 44, w = W - 24, h = 44 }
-  local x = clip.x
+  -- The scroller runs edge to edge, so a cut-off pill reads as "more this way", not a clipped box.
+  local clip = { x = 0, y = 44, w = W, h = 44 }
+  local x = 12
   local total = x
   for _, s in ipairs(M.SECTIONS) do
     local count = s.badge and badges[s.badge] or 0
@@ -266,7 +267,7 @@ local function nav_layout(view, W, H, measure)
     ops[#ops].layer = "scroll" -- the pill and its label must travel together in the phone scroller
     hit(hits, { id = "section", data = s.id, r = { x = x, y = clip.y, w = w, h = 44 }, scroll = "nav" })
     x = x + w + 8
-    total = x
+    total = x + 4
   end
   return { ops = ops, hits = hits, clip = clip, content = total, top_h = 88 }
 end
@@ -298,7 +299,8 @@ local function overview_layout(view, W, H, measure, clip)
   local actions_w = 0
 
   heading(ops, x0, y, "Your museum", heading_px, "scroll")
-  local heading_h = heading_px * 1.8
+  -- The script face's tails reach well below its size: 2.1x keeps them off the subtitle.
+  local heading_h = heading_px * 2.1
   local sub = wrapped(measure, "body", M.subtitle(o), wide and 16 or 14, wide and math.min(content_w, 640) or content_w)
   local sub_y = y + heading_h + 4
   text_op(ops, x0, sub_y, sub, "body", wide and 16 or 14, M.C.soft, "nw")
@@ -408,13 +410,13 @@ local function overview_layout(view, W, H, measure, clip)
     for _, item in ipairs(items) do
       lines_h = lines_h + math.max(30, #M.wrap(measure, "body", item.text, 14, math.max(40, w - 110)) * 20 + 12)
     end
-    local h = 68 + ( #items == 0 and 30 or lines_h ) + 14
+    local h = 88 + ( #items == 0 and 30 or lines_h ) + 14
     card(ops, { x = cx, y = y, w = w, h = h }, "scroll")
     heading(ops, cx + 18, y + 12, title, 24, "scroll")
     if #items == 0 then
-      text_op(ops, cx + 18, y + 48, empty, "body", 14, M.C.soft, "nw")
+      text_op(ops, cx + 18, y + 68, empty, "body", 14, M.C.soft, "nw")
     else
-      local iy = y + 68
+      local iy = y + 88
       for _, item in ipairs(items) do
         iy = iy + push_list_item(measure, ops, hits, cx + 18, iy, w - 36, item, "scroll")
       end

@@ -666,6 +666,8 @@ async function newSession(size) {
   })
   await ctx.addInitScript(() => {
     try { sessionStorage.setItem('tiny-museum:swipe-hint', '1') } catch {}
+    // Phones play upright now; a sideways phone gets the dismissible "turn upright" card unless kept.
+    try { sessionStorage.setItem('tiny-museum:keep-sideways', '1') } catch {}
     try { localStorage.setItem('tm.account.nudge', '1') } catch {}
   })
   const page = await ctx.newPage()

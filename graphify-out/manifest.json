@@ -5762,15 +5762,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/audio/audio.go": {
-    "mtime": 1796018797.5106866,
-    "seen": 1796891837.1760216,
-    "ast_hash": "d0980da6d993308b67dd46be6f2829f9",
+    "mtime": 1796925543.6969404,
+    "seen": 1796925947.957001,
+    "ast_hash": "04bec4728a6bc1d07fc7109fc2074123",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/audio/effects.lua": {
-    "mtime": 1796018797.5108159,
-    "seen": 1796891837.1760223,
-    "ast_hash": "498dafb627f19abefb2969c3488ca398",
+    "mtime": 1796925543.6968722,
+    "seen": 1796925947.957002,
+    "ast_hash": "865d2c000f05ab7ea754dc03a22b16b2",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/bruce_rig.lua": {
@@ -5816,9 +5816,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-audio.mjs": {
-    "mtime": 1796018797.5134964,
-    "seen": 1796891837.1763213,
-    "ast_hash": "d1352fe0b1dc627e9a507ac9b7f4dfc3",
+    "mtime": 1796925543.6968055,
+    "seen": 1796925947.9573088,
+    "ast_hash": "f12beb3d86777ad1cee1b85f7b3ec9c8",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-ui.mjs": {
@@ -18194,15 +18194,15 @@
     "semantic_hash": ""
   },
   ".scratch/backpack-app/main/audio/audio.go": {
-    "mtime": 1796018797.5106866,
-    "seen": 1796891837.1756694,
-    "ast_hash": "d0980da6d993308b67dd46be6f2829f9",
+    "mtime": 1796925543.6969404,
+    "seen": 1796925947.9565976,
+    "ast_hash": "04bec4728a6bc1d07fc7109fc2074123",
     "semantic_hash": ""
   },
   ".scratch/backpack-app/main/audio/effects.lua": {
-    "mtime": 1796018797.5108159,
-    "seen": 1796891837.17567,
-    "ast_hash": "498dafb627f19abefb2969c3488ca398",
+    "mtime": 1796925543.6968722,
+    "seen": 1796925947.9565985,
+    "ast_hash": "865d2c000f05ab7ea754dc03a22b16b2",
     "semantic_hash": ""
   },
   ".scratch/backpack-app/main/audio/music.lua": {
@@ -19646,9 +19646,9 @@
     "semantic_hash": ""
   },
   ".scratch/backpack-app/tools/export-audio.mjs": {
-    "mtime": 1796018797.5134964,
-    "seen": 1796891837.1758275,
-    "ast_hash": "d1352fe0b1dc627e9a507ac9b7f4dfc3",
+    "mtime": 1796925543.6968055,
+    "seen": 1796925947.9567962,
+    "ast_hash": "f12beb3d86777ad1cee1b85f7b3ec9c8",
     "semantic_hash": ""
   },
   ".scratch/backpack-app/tools/export-catalog.mjs": {
@@ -26117,6 +26117,42 @@
     "mtime": 1796896159.5083122,
     "seen": 1796896417.7952874,
     "ast_hash": "f0abedfdc97e8c487f5996aafd1edb54",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/voice.lua": {
+    "mtime": 1796925543.656873,
+    "seen": 1796925947.9569888,
+    "ast_hash": "bb29c8db7716440e86c1b115350dcfb1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/voice_test.lua": {
+    "mtime": 1796925543.657873,
+    "seen": 1796925947.9572961,
+    "ast_hash": "69b41f9aba9557bb98d2c26b3fbf2df0",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/voice-synth.mjs": {
+    "mtime": 1796925543.661873,
+    "seen": 1796925947.9573414,
+    "ast_hash": "282ce16d7f2b3225dfbe3cafe41a838b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/voice-a.wav": {
+    "mtime": 1796925543.6808736,
+    "seen": 1796925947.959899,
+    "ast_hash": "8a97ee75a8825597c7ddfd076daf4407",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/voice-e.wav": {
+    "mtime": 1796925543.6828737,
+    "seen": 1796925947.9599,
+    "ast_hash": "55a5676f8a2ed6a407da33769fdc862b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/audio/voice-o.wav": {
+    "mtime": 1796925543.6848738,
+    "seen": 1796925947.9599004,
+    "ast_hash": "c416dd42ba325f947204b1052a82bc22",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

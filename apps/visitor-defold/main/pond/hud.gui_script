@@ -84,17 +84,21 @@ local function paint(self)
   local alpha = mb and (mb.on and math.min(1, age / 0.2) or math.max(0, 1 - age / 0.2)) or 0
   if mb and alpha > 0 then
     local function A(c) return { c[1], c[2], c[3], (c[4] or 1) * alpha } end
+    -- Room inside (the name and words clear of the 2.5 px border) and outside (clear of the screen's
+    -- edges, shadow included), as the owner asked.
     local name, line = "Marlow", mb.line or ""
-    local maxw = math.min(220, W * 0.6)
+    local PAD_X, PAD_TOP, PAD_BOTTOM, NAME_H, GAP, EDGE = 16, 11, 13, 18, 4, 24
+    local maxw = math.min(220, W * 0.6, W - 2 * EDGE)
     local lw = p:width(line, 13, "body")
-    local w = math.min(maxw, math.max(p:width(name, 15, "ui"), lw) + 24)
-    local lh = p:height(line, 13, "body", w - 24)
-    local h = 8 + 18 + 2 + lh + 9
-    local x = math.max(10, math.min(W - 10 - w, mb.x - w / 2))
-    local y = mb.y - h - 8
+    local w = math.min(maxw, math.max(p:width(name, 15, "ui"), lw) + 2 * PAD_X)
+    local lh = p:height(line, 13, "body", w - 2 * PAD_X)
+    local h = PAD_TOP + NAME_H + GAP + lh + PAD_BOTTOM
+    local x = math.max(EDGE, math.min(W - EDGE - w, mb.x - w / 2))
+    local y = math.max(EDGE, mb.y - h - 8)
     p:box({ x = x, y = y, w = w, h = h }, A(hex(0xfff8ea)), 16, { border = 2.5, edge = A(hex(0x50291d)), shadow = A(hex(0x50291d, 0.2)), dy = 3 })
-    p:text(name, x + 12, y + 8, 15, { font = "ui", color = A(hex(0x3f7d78)) })
-    p:text(line, x + 12, y + 8 + 18, 13, { pivot = "nw", wrap = w - 24, color = A(hex(0x5a3524)) })
+    -- The name's pivot is its left-middle, so it is set at the middle of its own row.
+    p:text(name, x + PAD_X, y + PAD_TOP + NAME_H / 2, 15, { font = "ui", color = A(hex(0x3f7d78)) })
+    p:text(line, x + PAD_X, y + PAD_TOP + NAME_H + GAP, 13, { pivot = "nw", wrap = w - 2 * PAD_X, color = A(hex(0x5a3524)) })
   end
   -- The toast.
   local t = self.toast

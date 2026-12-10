@@ -84,6 +84,7 @@ function M.new(native, mode, seed, alone, home, opts)
     walk_alone = alone == true, home = home == true, from_home = home == true, nudge = opts.nudge == true,
     name = nil, busy = false, busy_kind = nil, error = nil, notice = nil, errors = {}, balance = nil, pending = nil,
     pending_writes = 0, news_opt_in = false, resend_until = 0, deleted = false, purpose = nil, email = nil,
+    verify_code = nil,
     name_loading = false, name_failed = false, name_dirty = false, year_top = nil,
     fields = {
       email = field("you@example.com", { keyboard = "email", autocomplete = "email", max = 320 }),
@@ -163,9 +164,12 @@ function M.code_digits(text)
   return (text:gsub("%D", ""):sub(1, 6))
 end
 
+-- A code is verified at most once: an answered or in-flight code stays in verify_code, so a redraw
+-- that still sees six digits cannot auto-submit it again (the answer clears it when the field clears).
 function M.code_ready(s)
   return s.view == "code" and M.code_digits(s.fields.code.text) == s.fields.code.text
-    and #s.fields.code.text == 6
+    and #s.fields.code.text == 6 and s.verify_code ~= s.fields.code.text
+    and s.verify_retry ~= s.fields.code.text
 end
 
 local function field_item(f, name, label, opts)
@@ -347,7 +351,7 @@ end
 
 local function account_details_items(s)
   local items = { title("Your email", 26, true), email_card(s) }
-  items[#items + 1] = note("Your sign-in code confirms this address. To use a different one, sign out and sign in with it.", 14)
+  items[#items + 1] = note("Your sign-in codes come to this address.", 14)
   if s.notice then items[#items + 1] = note(s.notice, 14) end
   if s.error then items[#items + 1] = error(s.error) end
   return items
@@ -610,7 +614,7 @@ function M.act(s, action, random_seed)
     set_view(s, "details")
   elseif action == "change_email_step" then
     clear_message(s)
-    F.code.text = ""
+    F.code.text, s.verify_code = "", nil
     F.email.text = email_text(s)
     s.view = s.purpose == "sign_up" and "details" or "signin"
   elseif action == "menu" or action == "back_menu" then
@@ -637,7 +641,7 @@ function M.act(s, action, random_seed)
   elseif action == "resend" then
     if not M.resend_ready(s) then return nil end
     clear_message(s)
-    F.code.text = ""
+    F.code.text, s.verify_code = "", nil
     s.busy, s.busy_kind = true, "send"
     return { kind = "resend_code", request = code_request(s) }
   elseif action == "resend_delete" then
@@ -680,12 +684,17 @@ function M.act(s, action, random_seed)
         if not M.email_ok(email) then s.errors.email = M.EMAIL_INVALID; return nil end
         s.email = email
         s.purpose = s.view == "details" and "sign_up" or "sign_in"
+        s.verify_code = nil
         s.busy, s.busy_kind = true, "send"
         return { kind = "send_code", request = code_request(s) }
       end
       if s.view == "code" then
         local code = M.code_digits(F.code.text)
         if #code ~= 6 then s.errors.code = M.CODE_REQUIRED; return nil end
+        -- One verify per code: the sixth digit's auto-submit and Enter can arrive close together, and
+        -- a failed network retry keeps the same six digits in the field.
+        if s.verify_code == code then return nil end
+        s.verify_code = code
         s.busy, s.busy_kind = true, "verify"
         local body = ('{"email":%s,"code":%s}'):format(json_string(email_text(s)), json_string(code))
         return { kind = "verify", request = { method = "POST", path = "api/me/code/verify", body = body } }
@@ -767,7 +776,10 @@ function M.answer(s, kind, status, body)
   if status == 0 or status >= 500 then
     local message = retry_message()
     if kind == "send_code" then s.errors.email = message
-    elseif kind == "verify" or kind == "resend_code" then s.errors.code = message
+    elseif kind == "verify" or kind == "resend_code" then
+      s.errors.code = message
+      -- The Verify button may resend these digits; the sixth-digit auto-submit may not (offline loop).
+      if kind == "verify" then s.verify_retry, s.verify_code = s.verify_code, nil end
     elseif kind == "delete" then s.errors.delete = message
     else s.error = message end
     return "error"
@@ -775,7 +787,7 @@ function M.answer(s, kind, status, body)
   if kind == "send_code" then
     if status == 200 then
       s.resend_until = os.time() + (tonumber(type(body) == "table" and body.resendAfterSeconds) or 30)
-      F.code.text = ""
+      F.code.text, s.verify_code = "", nil
       s.view, s.notice = "code", nil
       return "confirm"
     end
@@ -788,7 +800,7 @@ function M.answer(s, kind, status, body)
     return "error"
   elseif kind == "verify" then
     if status == 200 then
-      F.code.text = ""
+      F.code.text, s.verify_code = "", nil
       s.just_signed_up = type(body) == "table" and body.created == true
       -- The route answers the member itself; use it so a slow answer does not need a second /api/me.
       local me = type(body) == "table" and (type(body.member) == "table" and body or type(body.id) == "string" and { member = body } or nil)
@@ -805,12 +817,12 @@ function M.answer(s, kind, status, body)
     elseif status == 429 or err == "limited" then
       s.errors.code, s.resend_until = M.limited(wait or 30), os.time() + (wait or 30)
     else s.errors.code = M.FAILED end
-    F.code.text = ""
+    F.code.text, s.verify_code = "", nil
     return "error"
   elseif kind == "resend_code" then
     if status == 200 then
       s.resend_until = os.time() + (tonumber(type(body) == "table" and body.resendAfterSeconds) or 30)
-      F.code.text = ""
+      F.code.text, s.verify_code = "", nil
       s.notice = M.RESEND_SENT
       return "confirm"
     end

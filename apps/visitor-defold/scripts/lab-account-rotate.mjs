@@ -3,7 +3,9 @@
 // The bug: main/sheets/sheets.gui_script's poll_turn closed ANY open sheet as soon as the phone turned
 // upright, so rotating mid sign-up threw away the step and everything typed. This lab rotates on every
 // account step and checks the sheet keeps its view and values, that the turn card covers and blocks it
-// while upright, and that turning back restores the same card with the keyboard tray closed. It also
+// while upright, and that turning back restores the same card with the phone keyboard closed and the
+// focused field released. The phone's own keyboard is faked by shrinking the visual viewport (as the
+// other labs do) so the card is also checked against the strip left above it. It also
 // covers resize/Safari-bar changes, tab hidden/shown, reload, double taps, close/reopen, offline/500/
 // taken/401, very long input, paste and a monkey with random rotations.
 //
@@ -30,10 +32,11 @@ const SCENARIOS = process.env.LAB_SCENARIOS ? process.env.LAB_SCENARIOS.split(',
 const MONKEY_STEPS = Number(process.env.LAB_MONKEY ?? 60)
 const SHOT = process.env.SHOT !== '0'
 
-const PASSWORD = 'good-password-1'
+const CODE = '123456'
 const EMAIL = 'grown@example.test'
-const TAKEN = 'taken@example.test'
 const MEMBER_ID = '11111111-2222-4333-8444-555555555555'
+const RESEND_SECONDS = 0 // no resend throttle in this lab: it only rotates, it never asks for a resend
+const FAKE_KB = 0.45 // a phone keyboard leaves roughly 45% of the window visible
 
 // The owner's sizes plus their upright twins. `turn` marks a coarse phone the turn card applies to.
 const SIZES = [
@@ -56,13 +59,17 @@ const TYPES = {
 // ---------------------------------------------------------------------------------------------------
 let member = null
 let signedOut = false
-let resendCalls = 0
-let currentPassword = PASSWORD
+let codes = new Map() // `${purpose}|${email}` -> { code, attemptsLeft, expiresAt, adult, news, purpose }
+let resendAt = new Map()
+let lastCode = null
 const seen = []
 const NET = { latency: 0, latencyRoute: '', failRoute: '', failStatus: 500, failLeft: 0, netFailRoute: '', me401: false }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const routeOf = (path) => path.replace(/^\//, '')
+const keyOf = (email, purpose) => `${purpose}|${email}`
+const validEmail = (email) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
+const now = () => Date.now()
 
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
@@ -92,48 +99,73 @@ const server = createServer(async (req, res) => {
       rec.status = NET.me401 ? 401 : 200
       return send(rec.status, NET.me401 ? { error: 'unauthorized' } : { member: signedOut ? null : member })
     }
-    if (route === 'api/me/sign-up') {
-      if (input.adult !== true) { rec.status = 400; return send(400, { error: 'age' }) }
-      if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { rec.status = 400; return send(400, { error: 'invalid' }) }
-      if (!input.password || input.password.length < 8 || input.password.length > 72) { rec.status = 400; return send(400, { error: 'weak_password' }) }
-      if (input.password === 'password') { rec.status = 400; return send(400, { error: 'weak_password' }) }
-      if (email === TAKEN) { rec.status = 400; return send(400, { error: 'email_taken' }) }
-      member = { id: MEMBER_ID, email, emailVerified: false, news: input.news === true, memberSince: '2026-12-08' }
-      signedOut = false
+    if (route === 'api/me/code' && req.method === 'POST') {
+      const purpose = input.purpose
+      if (purpose !== 'sign_in' && purpose !== 'sign_up' && purpose !== 'delete') {
+        rec.status = 400; return send(400, { error: 'invalid' })
+      }
+      if (purpose === 'delete') {
+        if (!member || signedOut) { rec.status = 401; return send(401, { error: 'unauthorized' }) }
+      } else if (!validEmail(email)) {
+        rec.status = 400; return send(400, { error: 'invalid' })
+      }
+      if (purpose === 'sign_up' && input.adult !== true) { rec.status = 400; return send(400, { error: 'age' }) }
+      const target = purpose === 'delete' ? member.email : email
+      const key = keyOf(target, purpose)
+      const until = resendAt.get(key) ?? 0
+      if (now() < until) {
+        rec.status = 429
+        return send(429, { error: 'limited', retryAfterSeconds: Math.ceil((until - now()) / 1000) })
+      }
+      resendAt.set(key, now() + RESEND_SECONDS * 1000)
+      const hasMember = Boolean(member && member.email === target)
+      // sign_in for an address with no member gets no code (no account enumeration) but the same 200.
+      if (hasMember || (purpose === 'sign_up' && input.adult === true) || purpose === 'delete') {
+        codes.set(key, { code: CODE, attemptsLeft: 5, expiresAt: now() + 10 * 60 * 1000,
+          adult: input.adult === true, news: input.news === true, purpose })
+        lastCode = { email: target, purpose, code: CODE }
+      }
       rec.status = 200
-      return send(200, { member })
+      return send(200, { sent: true, resendAfterSeconds: RESEND_SECONDS })
     }
-    if (route === 'api/me/sign-in') {
-      if (!member || email !== member.email || input.password !== currentPassword) { rec.status = 400; return send(400, { error: 'bad_credentials' }) }
+    if (route === 'api/me/code/verify' && req.method === 'POST') {
+      if (!validEmail(email) || typeof input.code !== 'string') { rec.status = 400; return send(400, { error: 'invalid' }) }
+      const upKey = keyOf(email, 'sign_up')
+      const inKey = keyOf(email, 'sign_in')
+      const entry = codes.get(upKey) ?? codes.get(inKey)
+      const entryKey = codes.has(upKey) ? upKey : inKey
+      const purpose = codes.has(upKey) ? 'sign_up' : 'sign_in'
+      if (!entry || entry.expiresAt <= now()) {
+        if (entry) codes.delete(entryKey)
+        rec.status = 400; return send(400, { error: 'expired' })
+      }
+      if (input.code !== entry.code) {
+        entry.attemptsLeft -= 1
+        if (entry.attemptsLeft <= 0) {
+          codes.delete(entryKey)
+          rec.status = 400; return send(400, { error: 'expired' })
+        }
+        rec.status = 400
+        return send(400, { error: 'wrong_code', attemptsLeft: entry.attemptsLeft })
+      }
+      codes.delete(entryKey)
+      let created = false
+      if (!member || member.email !== email) {
+        if (purpose !== 'sign_up' || entry.adult !== true) { rec.status = 400; return send(400, { error: 'expired' }) }
+        member = { id: MEMBER_ID, email, emailVerified: true, news: entry.news === true, memberSince: '2026-12-08', name: 'Mossy Duckling' }
+        created = true
+      }
+      member.emailVerified = true
       signedOut = false
       rec.status = 200
-      return send(200, { member })
+      return send(200, { member, created })
     }
     if (route === 'api/me/sign-out') { signedOut = true; rec.status = 204; return send(204) }
-    if (route === 'api/me/password/forgot') { rec.status = 202; return send(202) }
-    if (route === 'api/me/verify/resend') {
-      resendCalls += 1
-      if (resendCalls === 1) { rec.status = 429; return send(429, { error: 'rate_limited' }) }
-      rec.status = 204
-      return send(204)
-    }
     if (route === 'api/me/news') {
-      if (!member) { rec.status = 401; return send(401, { error: 'unauthorized' }) }
+      if (!member || signedOut) { rec.status = 401; return send(401, { error: 'unauthorized' }) }
       member.news = input.on === true
       rec.status = 200
       return send(200, { news: member.news })
-    }
-    if (route === 'api/me/email') {
-      if (!member || input.password !== currentPassword) { rec.status = 400; return send(400, { error: 'bad_credentials' }) }
-      member.email = email
-      rec.status = 202
-      return send(202)
-    }
-    if (route === 'api/me/password') {
-      if (!member || input.current !== currentPassword) { rec.status = 400; return send(400, { error: 'bad_credentials' }) }
-      currentPassword = input.next
-      rec.status = 204
-      return send(204)
     }
     if (route === 'api/me/delete') { member = null; signedOut = true; rec.status = 204; return send(204) }
     if (route === 'api/me/export') { rec.status = 200; return send(200, { member: { id: 'm', email: EMAIL } }) }
@@ -243,6 +275,39 @@ const waitFor = async (fn, ms = 6000, every = 50) => {
   return null
 }
 
+// The phone's own keyboard shrinks only the visual viewport (iOS); the stable stage does not move. The
+// sheet polls visualViewport.height and re-places the card, and reads the visible strip from
+// window.__tmView, so fake both and keep the fake through the page's own view() writes.
+async function setKeyboardView(page, frac = FAKE_KB) {
+  await page.evaluate((frac) => {
+    const real = window.__tmViewUpdate ? window.__tmViewUpdate() : (window.__tmView || {})
+    const h = window.innerHeight || document.documentElement.clientHeight || 1
+    const visBottom = h * frac
+    const fake = { ...real, visBottom, keyboard: Math.max(0, (real.stageH || h) - visBottom) }
+    Object.defineProperty(window, '__tmView', {
+      configurable: true,
+      get() { return fake },
+      set() {}, // the page's view() writes here; the fake is what the sheet reads
+    })
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: { width: innerWidth, height: visBottom, offsetTop: 0, pageTop: 0, scale: 1 },
+    })
+    window.dispatchEvent(new Event('resize'))
+  }, frac)
+  await sleep(600)
+}
+
+async function clearKeyboardView(page) {
+  await page.evaluate(() => {
+    delete window.visualViewport
+    delete window.__tmView
+    if (window.__tmViewUpdate) window.__tmViewUpdate()
+    window.dispatchEvent(new Event('resize'))
+  })
+  await sleep(400)
+}
+
 function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0
@@ -255,12 +320,14 @@ function mulberry32(a) {
 function resetServer() {
   member = null
   signedOut = false
-  resendCalls = 0
-  currentPassword = PASSWORD
+  codes = new Map()
+  resendAt = new Map()
+  lastCode = null
+  seen.length = 0
   NET.latency = 0; NET.latencyRoute = ''; NET.failRoute = ''; NET.failLeft = 0; NET.netFailRoute = ''; NET.me401 = false
 }
 function fixtureMember(extra = {}) {
-  member = { id: MEMBER_ID, email: EMAIL, emailVerified: true, news: false, memberSince: '2026-12-08', ...extra }
+  member = { id: MEMBER_ID, email: EMAIL, emailVerified: true, news: false, memberSince: '2026-12-08', name: 'Mossy Duckling', ...extra }
   signedOut = false
   return member
 }
@@ -355,18 +422,18 @@ class Session {
     for (const i of await this.visibleInputs()) if (i.display !== 'none') out[i.name] = i.value
     return out
   }
-  async tray() {
+  async pageView() {
     return evalSafe(this.page, () => {
-      const t = document.getElementById('tm-kb'), p = document.getElementById('tm-kb-pill')
-      const on = Boolean(t && t.classList.contains('tm-on'))
-      const vis = t ? getComputedStyle(t).visibility : 'missing'
-      const r = t ? t.getBoundingClientRect() : null
-      const pr = p ? p.getBoundingClientRect() : null
-      const send = t && [...t.querySelectorAll('[data-k="send"]')].map((k) => k.textContent)
-      return { on, visible: vis, x: r?.x ?? 0, y: r?.y ?? 0, w: r?.width ?? 0, h: r?.height ?? 0,
-        pill: pr ? { x: pr.x, y: pr.y, w: pr.width, h: pr.height } : null, send: send && send[0] || '',
-        kbOpen: Boolean(window.__tmKbOpen), active: (document.activeElement || {}).id || '' }
+      const v = window.__tmView || {}
+      const a = document.activeElement
+      return { stageW: v.stageW, stageH: v.stageH, landscape: v.landscape,
+        visTop: Number(v.visTop) || 0, visBottom: Number(v.visBottom) || 0,
+        keyboard: Number(v.keyboard) || 0, active: a && a.id ? a.id : '' }
     }) || {}
+  }
+  async activeInput() {
+    const active = (await this.pageView()).active || ''
+    return active.startsWith('tm-sheet-') ? active : ''
   }
   async info() { return screenInfo(this.page) }
   async shiftCss(info = null) {
@@ -392,27 +459,11 @@ class Session {
     }
     await sleepFrames(this.page, 2)
   }
-  async dismissTray() {
-    if (!(await this.tray()).on) return true
-    await this.page.evaluate(() => { try { document.activeElement && document.activeElement.blur() } catch {} })
-    await sleep(300)
-    return !(await this.tray()).on
-  }
   async tapStage(r, info = null) {
     info = info || await this.info()
-    let shift = await this.shiftCss(info)
-    let p = toPage(info, r)
-    let tx = p.x + p.w / 2, ty = p.y + p.h / 2 - shift
-    const tray = await this.tray()
-    if (this.size.touch && tray.on) {
-      await this.dismissTray()
-      info = await this.info()
-      shift = await this.shiftCss(info)
-      p = toPage(info, r)
-      tx = p.x + p.w / 2
-      ty = p.y + p.h / 2 - shift
-    }
-    await this.tapPage(tx, ty)
+    const shift = await this.shiftCss(info)
+    const p = toPage(info, r)
+    await this.tapPage(p.x + p.w / 2, p.y + p.h / 2 - shift)
   }
   async waitView(view, ms = 8000) {
     return waitFor(() => this.view() === view, ms)
@@ -481,44 +532,19 @@ class Session {
     return r
   }
   async tapAction(action) {
-    // A tap on a card control while the tray is up is a tap on the tray (the page's scrim only
-    // dismisses the keyboard on the first press), so put the tray away first: lab setup, not a player tap.
-    if (this.size.touch && (await this.tray()).on) {
-      await this.dismissTray()
-      await sleep(150)
-      if ((await this.tray()).on) {
-        // The sheet re-focuses the field after a blur: fall back to its own tray-away path.
-        await this.page.evaluate(() => {
-          for (const id of ['tm-kb-scrim', 'tm-kb', 'tm-kb-pill']) {
-            const e = document.getElementById(id)
-            if (e) e.classList.remove('tm-on')
-          }
-          window.__tmKbOpen = false
-        })
-        await sleep(120)
-      }
-    }
     const r = await this.ensure(action)
     if (!r) throw new Error(`${currentSize}: no stop for ${action}`)
     const mark = this.mark()
     await this.tapStage(r)
     return mark
   }
-  // Submit the way a player does: the tray's Go key when it is up (the card's button sits under it),
-  // otherwise the card's own Submit stop.
+  // Submit the way a phone player does: the keyboard's Go key is Enter in the focused page <input>.
+  // With no field focused (e.g. after a turn released it), use the card's own Submit stop.
   async submit() {
     const mark = this.mark()
-    if (this.size.touch && (await this.tray()).on) {
-      const send = this.page.locator('#tm-kb [data-k="send"]:visible').first()
-      let guard = 0
-      while (guard++ < 6) {
-        const t = await this.tray()
-        if (!t.on) break
-        if (await send.count().catch(() => 0)) await send.click({ force: true, timeout: 2000 }).catch(() => {})
-        await sleep(120)
-        if (t.send !== 'Next') break
-      }
-      await sleep(120)
+    if (this.size.touch && (await this.activeInput())) {
+      await this.page.keyboard.press('Enter')
+      await sleep(150)
       return mark
     }
     await this.tapAction('submit')
@@ -620,11 +646,57 @@ class Session {
     }
     return { inputs: inputs.length, shift }
   }
+  // The phone's own keyboard leaves only the visual viewport. With a field focused, the card must cap
+  // itself above that strip and its body must scroll the focused <input> (and any error line) into it.
+  async checkKeyboardLift(label, action = 'submit') {
+    await setKeyboardView(this.page)
+    const vis = await this.pageView()
+    const info = await this.info()
+    const focused = (await this.interactiveInputs()).find((i) => i.focused) || null
+    const c = this.card()
+    const pc = c && toPage(info, c)
+    const r = this.stop(action)
+    const pr = r && toPage(info, r)
+    if (process.env.LAB_VERBOSE) {
+      console.log(`     keyboard ${label}: input=${focused && focused.name} ` +
+        `${focused ? `${focused.y.toFixed(1)}..${(focused.y + focused.h).toFixed(1)}` : 'none'} ` +
+        `button=${pr ? `${pr.y.toFixed(1)}..${(pr.y + pr.h).toFixed(1)}` : 'none'} ` +
+        `vis=${vis.visTop}..${vis.visBottom} card=${pc ? `${pc.y.toFixed(1)}..${(pc.y + pc.h).toFixed(1)}` : 'none'}`)
+    }
+    check(vis.keyboard > 0, 'bug', `${label}: the phone keyboard shrinks the visible strip`, JSON.stringify(vis))
+    check(Boolean(focused), 'bug', `${label}: the focused field stays the focused page input`, focused ? focused.name : vis.active || 'none')
+    check(Boolean(focused) && focused.y >= vis.visTop - 0.75 && focused.y + focused.h <= vis.visBottom + 0.75,
+      'bug', `${label}: the focused field is above the phone keyboard`,
+      `input=${focused ? `${focused.y.toFixed(1)}..${(focused.y + focused.h).toFixed(1)}` : 'none'} vis=${vis.visTop}..${vis.visBottom}`)
+    check(Boolean(pc) && pc.y >= vis.visTop - 0.75, 'bug', `${label}: the card top stays inside the visible strip`,
+      `card=${pc ? `${pc.y.toFixed(1)}..${(pc.y + pc.h).toFixed(1)}` : 'none'} vis=${vis.visTop}..${vis.visBottom}`)
+    await shot(this.page, `${label}-keyboard`)
+    return vis
+  }
   async checkErrors(label) {
     check(this.errors.length === 0, 'bug', `${label}: no Lua/script error in the console`, this.errors.slice(0, 3).join(' | '))
   }
+  // Turn upright and back, changing nothing but the window; the request-count checks use this so a
+  // lab tap or key press cannot be blamed for a submit.
+  async rotateOnly() {
+    const t = this.size.twin
+    if (!t) return false
+    const mark = this.mark()
+    await this.page.setViewportSize({ width: t.w, height: t.h })
+    if (TURN(this.size)) {
+      await waitFor(() => this.any(/TM_TURN on/, mark), 5000)
+      await waitFor(() => evalSafe(this.page, () => document.documentElement.classList.contains('tm-turn-block')), 3000)
+    }
+    await sleep(350)
+    await this.page.setViewportSize({ width: this.size.w, height: this.size.h })
+    if (TURN(this.size)) {
+      await waitFor(() => evalSafe(this.page, () => !document.documentElement.classList.contains('tm-turn-block')), 5000)
+    }
+    await sleep(350)
+    return true
+  }
   // Rotate to the upright twin (if any), then back; assert the card state survives.
-  async rotateStep(label, { values = null, allowBusy = false } = {}) {
+  async rotateStep(label, { values = null, allowBusy = false, keyboard = false } = {}) {
     const beforeView = this.view()
     const beforeValues = values || await this.values()
     await shot(this.page, `${label}-before`)
@@ -634,6 +706,9 @@ class Session {
     if (!this.size.twin) return
     const t = this.size.twin
     const mark = this.mark()
+    // Drop the lab's fake keyboard before rotating: the browser restores the visual viewport, while
+    // the focused field stays focused until the product's turn handling releases it (checked below).
+    if (keyboard) await clearKeyboardView(this.page)
     await this.page.setViewportSize({ width: t.w, height: t.h })
     await sleep(350)
     if (TURN(this.size)) {
@@ -650,20 +725,22 @@ class Session {
       if (!allowBusy) check(!this.lastMatch(/^TM_SHEET account \S+ card=.*loading/), 'jank', `${label}: the step is not blanked to loading by the turn`, this.view() || '')
       const live = await this.interactiveInputs()
       check(live.length === 0, 'bug', `${label}: no page input is interactive under the turn card`, live.map((i) => i.name).join(', '))
-      const tray = await this.tray()
-      check(tray.visible === 'hidden' || tray.visible === 'missing', 'bug', `${label}: the keyboard tray is hidden under the turn card`, JSON.stringify(tray))
+      const active = await this.activeInput()
+      check(!active, 'bug', `${label}: the turn card releases the focused page field (the phone keyboard closes)`, active || 'none')
       const vals = await this.values()
       check(JSON.stringify(vals) === JSON.stringify(beforeValues), 'bug', `${label}: values stay under the turn card`, `${JSON.stringify(beforeValues)} -> ${JSON.stringify(vals)}`)
-      // Tapping and typing at the card while upright must change nothing.
+      // Tapping and typing at the card while upright must change nothing. Presence traffic
+      // (POST /api/visit) is the page's own heartbeat, not the card, so only account routes count.
       const openMark = this.mark()
-      const requests = seen.length
+      const accountRequests = () => seen.filter((r) => r.path.startsWith('/api/me')).length
+      const requests = accountRequests()
       const info = await this.info()
       await this.tapPage(info.canvas.x + info.canvas.w / 2, info.canvas.y + info.canvas.h / 2)
       await this.page.keyboard.press('Tab')
       await this.page.keyboard.type('xyz')
       await sleep(300)
       check(this.view() === beforeView && this.sheetOpen() === 'account', 'bug', `${label}: taps/typing/Tab under the turn card do nothing`, `view=${this.view()} sheet=${this.sheetOpen()}`)
-      check(seen.length === requests, 'bug', `${label}: taps under the turn card send no request`, `${requests} -> ${seen.length}`)
+      check(accountRequests() === requests, 'bug', `${label}: taps under the turn card send no account request`, `${requests} -> ${accountRequests()}${accountRequests() > requests ? ' ' + seen.filter((r) => r.path.startsWith('/api/me')).slice(requests).map((r) => `${r.method} ${r.path}`).join(', ') : ''}`)
       check(!this.any(/^TM_SHEET close$/, openMark), 'bug', `${label}: the turn card does not close the sheet`, 'close probe')
       await shot(this.page, `${label}-upright`)
     } else {
@@ -686,11 +763,13 @@ class Session {
     check(this.view() === beforeView, 'bug', `${label}: the same step is restored after turning back`, `${beforeView} -> ${this.view()}`, await shot(this.page, `${label}-after`))
     const vals = await this.values()
     check(JSON.stringify(vals) === JSON.stringify(beforeValues), 'bug', `${label}: typed values are restored after turning back`, `${JSON.stringify(beforeValues)} -> ${JSON.stringify(vals)}`)
-    const tray = await this.tray()
-    // The phone turn card closes the tray. A tablet/desktop resize has no turn card and no reason to
-    // drop a field the visitor is editing; the tray staying up there is the existing behaviour.
+    const restored = await this.pageView()
+    // The phone turn card released the field, so its keyboard stays closed after turning back. A
+    // tablet/desktop resize has no turn card and no reason to drop a field the visitor is editing.
     if (TURN(this.size)) {
-      check(!tray.on && !tray.kbOpen, 'bug', `${label}: the keyboard tray is closed cleanly after turning back`, JSON.stringify(tray), await shot(this.page, `${label}-after`))
+      const active = await this.activeInput()
+      check(restored.keyboard === 0 && !active, 'bug', `${label}: the phone keyboard is closed cleanly after turning back`,
+        `keyboard=${restored.keyboard} active=${restored.active || 'none'}`, await shot(this.page, `${label}-after`))
     }
     await this.checkInputs(`${label} after`)
     await shot(this.page, `${label}-after`)
@@ -798,12 +877,14 @@ async function newSession(size) {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Core: rotate on welcome, birthday, details (tray + focus), a slow request, completion upright and
-// check mail, then sign-in and forgot.
+// Core: rotate on welcome, birthday, the email step (native keyboard + focus), a slow code send, the code step,
+// then sign-in and the rotation-never-submits checks.
 // ---------------------------------------------------------------------------------------------------
 async function coreSuite(s, size) {
   const page = s.page
   currentScenario = 'core'
+  const codePosts = () => seen.filter((r) => r.path === '/api/me/code' && r.method === 'POST').length
+  const verifyPosts = () => seen.filter((r) => r.path === '/api/me/code/verify' && r.method === 'POST').length
   resetServer()
   if (!(await s.openCard('welcome'))) return check(false, 'bug', 'account card opens on Keep your museum', `view=${s.view()}`)
   check(s.view() === 'welcome', 'bug', 'welcome: Keep your museum opens', `view=${s.view()}`)
@@ -816,20 +897,22 @@ async function coreSuite(s, size) {
   await s.rotateStep('birthday')
 
   await s.tapAction('birthday_next')
-  check(await s.waitView('details'), 'bug', 'birthday: Next opens Email & password', `view=${s.view()}`)
+  check(await s.waitView('details'), 'bug', 'birthday: Next opens the email step', `view=${s.view()}`)
   await s.setValue('email', EMAIL)
-  await s.setValue('password', PASSWORD)
-  await s.focusField('password')
-  const tray = await s.tray()
-  if (s.size.touch) check(tray.on, 'jank', 'details: focusing a field opens the tray before the turn', JSON.stringify(tray), await shot(page, 'details-tray'))
-  await s.rotateStep('details', { values: { email: EMAIL, password: PASSWORD } })
+  await s.focusField('email')
+  if (s.size.touch) {
+    await s.checkKeyboardLift('details')
+    await s.rotateStep('details', { values: { email: EMAIL }, keyboard: true })
+  } else {
+    await s.rotateStep('details', { values: { email: EMAIL } })
+  }
 
   // A slow request: rotate while it is in flight, and let it finish while upright.
   NET.latency = 2500
-  NET.latencyRoute = 'api/me/sign-up'
+  NET.latencyRoute = 'api/me/code'
   await s.submit()
-  check(Boolean(await waitFor(() => (s.buttonLabel('submit') || '').includes('Creating'), 3000)), 'jank', 'submit: the busy label says what it is doing', s.buttonLabel('submit'))
-  await s.rotateStep('details-busy', { values: { email: EMAIL, password: PASSWORD }, allowBusy: true })
+  check(Boolean(await waitFor(() => (s.buttonLabel('submit') || '').includes('Sending'), 3000)), 'jank', 'submit: the busy label says what it is doing', s.buttonLabel('submit'))
+  await s.rotateStep('details-busy', { values: { email: EMAIL }, allowBusy: true })
   // rotateStep returned to landscape, but the request is still in flight; go upright again and let it land.
   const t = size.twin
   const mark = s.mark()
@@ -837,44 +920,67 @@ async function coreSuite(s, size) {
     await page.setViewportSize({ width: t.w, height: t.h })
     if (TURN(size)) await waitFor(() => s.any(/TM_TURN on/, mark), 5000)
   }
-  const done = await waitFor(() => s.view() === 'check_mail' && s.sheetOpen() === 'account', 8000)
-  check(Boolean(done), 'bug', 'submit: the answer lands while upright and moves to Check your mail', `sheet=${s.sheetOpen()} view=${s.view()}`, await shot(page, 'submit-finished-upright'))
+  const done = await waitFor(() => s.view() === 'code' && s.sheetOpen() === 'account', 8000)
+  check(Boolean(done), 'bug', 'submit: the answer lands while upright and moves to Enter your code', `sheet=${s.sheetOpen()} view=${s.view()}`, await shot(page, 'submit-finished-upright'))
   check(s.sheetOpen() === 'account', 'bug', 'submit: finishing upright does not close the card', `sheet=${s.sheetOpen()}`)
   NET.latency = 0; NET.latencyRoute = ''
-  // Back to landscape: the check-mail view must be the same screen, with the address intact.
+  // Back to landscape: the code view must be the same screen, with the resend line intact.
   await page.setViewportSize({ width: size.w, height: size.h })
   await sleep(400)
-  check(s.sheetOpen() === 'account' && s.view() === 'check_mail', 'bug', 'check mail: turning back keeps the Check your mail view', `sheet=${s.sheetOpen()} view=${s.view()}`, await shot(page, 'check-mail-after'))
-  await s.checkInputs('check mail after turning back')
-  await s.rotateStep('check_mail')
-  check(s.view() === 'check_mail', 'bug', 'check mail: still on Check your mail after rotating', `view=${s.view()}`)
+  check(s.sheetOpen() === 'account' && s.view() === 'code', 'bug', 'code: turning back keeps the Enter your code view', `sheet=${s.sheetOpen()} view=${s.view()}`, await shot(page, 'code-after'))
+  await s.checkInputs('code after turning back')
+  await s.rotateStep('code')
+  check(s.view() === 'code', 'bug', 'code: still on Enter your code after rotating', `view=${s.view()}`)
 
-  // Sign-in: a fresh card, typed credentials, rotate.
+  // Sign-in: a fresh card, a typed email, rotate.
   await s.closeSheet()
   resetServer()
   guestMember({ emailVerified: true })
   if (!(await s.openCard('welcome'))) return check(false, 'bug', 'sign-in: card reopens after closing', `view=${s.view()}`)
   await s.tapAction('sign_in')
   check(await s.waitView('signin'), 'bug', 'sign-in: I already have one opens Welcome back', `view=${s.view()}`)
+  const emailPosts = codePosts()
   await s.setValue('email', EMAIL)
-  await s.setValue('password', PASSWORD)
-  await s.focusField('password')
-  await s.rotateStep('signin', { values: { email: EMAIL, password: PASSWORD } })
+  await s.focusField('email')
+  await s.rotateStep('signin', { values: { email: EMAIL } })
+  // Turning the email step upright must not act like a submit.
+  check(codePosts() === emailPosts, 'bug', 'never submit: rotating the email step sends no code', `${emailPosts} -> ${codePosts()} POST /api/me/code`)
+  check((await s.values()).email === EMAIL, 'bug', 'never submit: the typed email is still in the field after turning back', JSON.stringify(await s.values()))
+  check(s.sheetOpen() === 'account' && s.view() === 'signin', 'bug', 'never submit: the email step is still open after turning back', `sheet=${s.sheetOpen()} view=${s.view()}`)
 
-  // Forgot: typed email, rotate, submit, rotate the sent screen.
-  await s.tapAction('view_forgot')
-  check(await s.waitView('forgot'), 'bug', 'forgot: Forgot password opens the reset ask', `view=${s.view()}`)
-  await s.setValue('email', EMAIL)
-  await s.rotateStep('forgot', { values: { email: EMAIL } })
+  // The code step: five typed digits survive a turn without a verify; the sixth sends one.
   await s.submit()
-  check(await s.waitView('forgot_sent'), 'bug', 'forgot: Send me a link says the letter is on its way', `view=${s.view()}`)
-  await s.rotateStep('forgot-sent')
+  check(await s.waitView('code'), 'bug', 'sign-in: Email me a code opens Enter your code', `view=${s.view()}`)
+  const beforeFive = verifyPosts()
+  await s.setValue('code', '12345')
+  await s.rotateOnly()
+  check(verifyPosts() === beforeFive, 'bug', 'never verify: five typed digits are not sent by turning', `${beforeFive} -> ${verifyPosts()} POST /api/me/code/verify`)
+  check((await s.values()).code === '12345', 'bug', 'never verify: the five typed digits are still in the field after turning back', JSON.stringify(await s.values()))
+  check(s.sheetOpen() === 'account' && s.view() === 'code', 'bug', 'never verify: the code step is still open after turning back', `sheet=${s.sheetOpen()} view=${s.view()}`)
+  await s.setValue('code', '123456')
+  check(await s.waitView('menu', 8000), 'bug', 'never verify: the sixth digit after turning back signs in', `view=${s.view()}`)
+  check(verifyPosts() === beforeFive + 1, 'bug', 'never verify: five digits then the sixth sends exactly one verify', `${verifyPosts() - beforeFive} POST(s)`)
+
+  // A verify already in flight: turning must not send a second one.
+  await s.tapAction('sign_out')
+  check(await s.waitView('signin'), 'bug', 'never verify: signing out returns to Welcome back', `view=${s.view()}`)
+  await s.setValue('email', EMAIL)
+  await s.submit()
+  check(await s.waitView('code'), 'bug', 'never verify: a fresh code screen opens', `view=${s.view()}`)
+  const beforeHang = verifyPosts()
+  NET.latency = 4000; NET.latencyRoute = 'api/me/code/verify'
+  await s.setValue('code', '123456')
+  check(Boolean(await waitFor(() => verifyPosts() === beforeHang + 1, 3000)), 'bug', 'never verify: the sixth digit sends the code while the answer is pending', `${verifyPosts() - beforeHang} POST(s)`)
+  await s.rotateOnly()
+  check(verifyPosts() === beforeHang + 1, 'bug', 'never verify: turning with a verify in flight sends no second verify', `${verifyPosts() - beforeHang} POST(s)`)
+  NET.latency = 0; NET.latencyRoute = ''
+  check(await s.waitView('menu', 8000), 'bug', 'never verify: the pending verify still lands after turning', `view=${s.view()}`)
   await s.checkErrors('core rotations')
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Edges: resize/Safari bar, tab hidden/shown, reload, double taps, close/reopen, offline/500/taken/
-// 401, long input + paste, rapid rotations and a monkey with random rotations.
+// Edges: resize/Safari bar, tab hidden/shown, reload, double taps, close/reopen, offline/500/wrong
+// code/401, long input + paste, rapid rotations and a monkey with random rotations.
 // ---------------------------------------------------------------------------------------------------
 async function edgeSuite(s, size) {
   const page = s.page
@@ -890,9 +996,8 @@ async function edgeSuite(s, size) {
   await s.tapAction('birthday_next')
   await s.waitView('details')
   await s.setValue('email', EMAIL)
-  await s.setValue('password', PASSWORD)
-  await s.focusField('password')
-  const values = { email: EMAIL, password: PASSWORD }
+  await s.focusField('email')
+  const values = { email: EMAIL }
   for (const dh of [-70, -34, 0]) {
     const h = Math.max(240, size.h + dh)
     const mark = s.mark()
@@ -904,21 +1009,21 @@ async function edgeSuite(s, size) {
   check(s.view() === 'details', 'bug', 'resize: the details step is still showing', `view=${s.view()}`)
   check(JSON.stringify(await s.values()) === JSON.stringify(values), 'bug', 'resize: typed values survive the Safari bar change', JSON.stringify(await s.values()))
 
-  // Tab hidden/shown: freeze/background the page and bring it back while Check your mail polls.
+  // Tab hidden/shown: freeze/background the page and bring it back on the code step.
   resetServer()
   await page.setViewportSize({ width: size.w, height: size.h })
   await s.closeSheet()
   resetServer(); guestMember({ emailVerified: false })
   if (await s.openCard('welcome')) {
-    // Reach check mail through a real sign-up (member is unverified on the stand-in).
+    // Reach the code step through a real sign-up (member is unverified on the stand-in).
     await s.tapAction('begin_create'); await s.waitView('birthday')
     await s.pickMonth(5); await s.pickYear(2010)
     await s.tapAction('birthday_next'); await s.waitView('details')
-    await s.setValue('email', EMAIL); await s.setValue('password', PASSWORD)
+    await s.setValue('email', EMAIL)
     await s.submit()
-    const atMail = await s.waitView('check_mail', 8000)
-    check(Boolean(atMail), 'bug', 'tab: Check your mail is showing before hiding the tab', `view=${s.view()}`)
-    if (atMail) {
+    const atCode = await s.waitView('code', 8000)
+    check(Boolean(atCode), 'bug', 'tab: Enter your code is showing before hiding the tab', `view=${s.view()}`)
+    if (atCode) {
       const cdp = await s.ctx.newCDPSession(page)
       const before = s.view()
       let hiddenOk = true
@@ -933,17 +1038,17 @@ async function edgeSuite(s, size) {
         try { document.dispatchEvent(new Event('visibilitychange')) } catch {}
       })
       await sleep(700)
-      check(s.sheetOpen() === 'account' && s.view() === before, 'bug', 'tab hidden/shown: Check your mail survives', `sheet=${s.sheetOpen()} view=${s.view()} frozen=${hiddenOk}`, await shot(page, 'tab-hidden-shown'))
+      check(s.sheetOpen() === 'account' && s.view() === before, 'bug', 'tab hidden/shown: Enter your code survives', `sheet=${s.sheetOpen()} view=${s.view()} frozen=${hiddenOk}`, await shot(page, 'tab-hidden-shown'))
     }
   }
 
-  // Reload mid-flow: no stale card, input or tray after the page comes back.
+  // Reload mid-flow: no stale card, input or phone keyboard after the page comes back.
   resetServer(); guestMember({ emailVerified: true })
   await s.closeSheet()
   if (await s.openCard('welcome')) {
     await s.tapAction('sign_in'); await s.waitView('signin')
-    await s.setValue('email', EMAIL); await s.setValue('password', PASSWORD)
-    await s.focusField('password')
+    await s.setValue('email', EMAIL)
+    await s.focusField('email')
     const reloadMark = s.mark()
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 })
     // The page's probes start over: the old card's open must not count against the fresh page.
@@ -954,28 +1059,30 @@ async function edgeSuite(s, size) {
     await sleep(1500)
     check(s.sheetOpen() === null, 'bug', 'reload mid-flow: no old card is left open', `sheet=${s.sheetOpen()}`)
     check((await s.interactiveInputs()).length === 0, 'bug', 'reload mid-flow: no stale page input is left', `${(await s.interactiveInputs()).length} visible`)
-    check(!(await s.tray()).on, 'bug', 'reload mid-flow: no keyboard tray is left up', JSON.stringify(await s.tray()))
+    const fresh = await s.pageView()
+    check((await s.interactiveInputs()).length === 0 && fresh.keyboard === 0 && !(await s.activeInput()),
+      'bug', 'reload mid-flow: no stale page input or phone keyboard is left', JSON.stringify(fresh))
     check(await s.openCard('welcome'), 'bug', 'reload mid-flow: the account card opens cleanly afterwards', `view=${s.view()}`)
   }
 
-  // Double taps: one sign-up request, even when Submit is hit twice before the answer.
+  // Double taps: one code request, even when Submit is hit twice before the answer.
   resetServer()
   await s.closeSheet()
   if (await s.openCard('welcome')) {
     await s.tapAction('begin_create'); await s.waitView('birthday')
     await s.pickMonth(2); await s.pickYear(2010)
     await s.tapAction('birthday_next'); await s.waitView('details')
-    await s.setValue('email', EMAIL); await s.setValue('password', PASSWORD)
-    NET.latency = 700; NET.latencyRoute = 'api/me/sign-up'
-    const posts = () => seen.filter((r) => r.path === '/api/me/sign-up').length
+    await s.setValue('email', EMAIL)
+    NET.latency = 700; NET.latencyRoute = 'api/me/code'
+    const posts = () => seen.filter((r) => r.path === '/api/me/code').length
     const before = posts()
     await s.submit()
     await sleep(80)
     await s.submit().catch(() => {})
-    await waitFor(() => s.view() === 'check_mail', 8000)
+    await waitFor(() => s.view() === 'code', 8000)
     NET.latency = 0; NET.latencyRoute = ''
-    check(posts() - before === 1, 'bug', 'double tap: Create my account sends one sign-up request', `${posts() - before} POSTs`, await shot(page, 'double-tap'))
-    check(s.view() === 'check_mail', 'bug', 'double tap: the flow lands on Check your mail once', `view=${s.view()}`)
+    check(posts() - before === 1, 'bug', 'double tap: Email me a code sends one code request', `${posts() - before} POSTs`, await shot(page, 'double-tap'))
+    check(s.view() === 'code', 'bug', 'double tap: the flow lands on Enter your code once', `view=${s.view()}`)
   }
 
   // Close then reopen: a fresh card, not the discarded step.
@@ -983,60 +1090,63 @@ async function edgeSuite(s, size) {
   await s.closeSheet()
   if (await s.openCard('welcome')) {
     await s.tapAction('sign_in'); await s.waitView('signin')
-    await s.setValue('email', EMAIL); await s.setValue('password', PASSWORD)
+    await s.setValue('email', EMAIL)
     check(await s.closeSheet(), 'bug', 'close/reopen: the card closes from sign-in', `sheet=${s.sheetOpen()}`)
-    check((await s.interactiveInputs()).length === 0 && !(await s.tray()).on, 'bug', 'close/reopen: closing puts the inputs and tray away', JSON.stringify(await s.tray()))
+    const closed = await s.pageView()
+    check((await s.interactiveInputs()).length === 0 && closed.keyboard === 0 && !(await s.activeInput()),
+      'bug', 'close/reopen: closing puts the inputs and phone keyboard away', JSON.stringify(closed))
     check(await s.openCard('welcome'), 'bug', 'close/reopen: the card opens again on Keep your museum', `view=${s.view()}`)
     await s.tapAction('sign_in'); await s.waitView('signin')
     check((await s.values()).email === '', 'bug', 'close/reopen: the discarded sign-in email is not kept', JSON.stringify(await s.values()))
   }
 
-  // Network errors: offline, 500, taken email, and 401 on /api/me.
+  // Network errors: offline, 500, wrong code, and 401 on /api/me.
   // offline (destroyed socket)
   resetServer()
   await s.closeSheet()
   if (await s.openCard('welcome')) {
     await s.tapAction('begin_create'); await s.waitView('birthday')
     await s.pickMonth(9); await s.pickYear(2010); await s.tapAction('birthday_next'); await s.waitView('details')
-    await s.setValue('email', 'offline@example.test'); await s.setValue('password', PASSWORD)
-    NET.netFailRoute = 'api/me/sign-up'
+    await s.setValue('email', 'offline@example.test')
+    NET.netFailRoute = 'api/me/code'
     await s.submit()
     await shot(page, 'offline-submit')
     const offline = await waitFor(() => s.any(/You seem to be offline|Couldn't do that/), 4000)
-    check(Boolean(offline), 'bug', 'offline: sign-up says the visitor is offline', s.last(/You seem to be offline|Couldn't do that/)?.text || '')
-    check(s.sheetOpen() === 'account' && s.view() === 'details', 'bug', 'offline: the card stays on Email & password', `view=${s.view()}`)
-    await s.rotateStep('offline', { values: { email: 'offline@example.test', password: PASSWORD }, allowBusy: true })
+    check(Boolean(offline), 'bug', 'offline: sending a code says the visitor is offline', s.last(/You seem to be offline|Couldn't do that/)?.text || '')
+    check(s.sheetOpen() === 'account' && s.view() === 'details', 'bug', 'offline: the card stays on the email step', `view=${s.view()}`)
+    await s.rotateStep('offline', { values: { email: 'offline@example.test' }, allowBusy: true })
     NET.netFailRoute = ''
     await s.submit()
-    check(await s.waitView('check_mail', 8000), 'bug', 'offline: retrying after coming back reaches Check your mail', `view=${s.view()}`)
+    check(await s.waitView('code', 8000), 'bug', 'offline: retrying after coming back reaches Enter your code', `view=${s.view()}`)
   }
   // 500
   resetServer(); guestMember({ emailVerified: true })
   await s.closeSheet()
   if (await s.openCard('welcome')) {
     await s.tapAction('sign_in'); await s.waitView('signin')
-    await s.setValue('email', EMAIL); await s.setValue('password', PASSWORD)
-    NET.failRoute = 'api/me/sign-in'; NET.failLeft = 1; NET.failStatus = 500
+    await s.setValue('email', EMAIL)
+    NET.failRoute = 'api/me/code'; NET.failLeft = 1; NET.failStatus = 500
     await s.submit()
     const failed = await waitFor(() => s.any(/Something went wrong/), 4000)
-    check(Boolean(failed), 'bug', '500: sign-in says something went wrong', s.last(/Something went wrong/)?.text || '')
+    check(Boolean(failed), 'bug', '500: sending a code says something went wrong', s.last(/Something went wrong/)?.text || '')
     check(s.sheetOpen() === 'account' && s.view() === 'signin', 'bug', '500: the card stays on Welcome back', `view=${s.view()}`)
-    await s.rotateStep('500', { values: { email: EMAIL, password: PASSWORD } })
+    await s.rotateStep('500', { values: { email: EMAIL } })
     await s.submit()
-    check(await s.waitView('menu', 8000), 'bug', '500: retrying signs in', `view=${s.view()}`)
+    check(await s.waitView('code', 8000), 'bug', '500: retrying sends the code', `view=${s.view()}`)
   }
-  // taken email
-  resetServer()
+  // wrong code: the server's 400 is shown next to the code field and the step stays put.
+  resetServer(); guestMember({ emailVerified: true })
   await s.closeSheet()
   if (await s.openCard('welcome')) {
-    await s.tapAction('begin_create'); await s.waitView('birthday')
-    await s.pickMonth(11); await s.pickYear(2010); await s.tapAction('birthday_next'); await s.waitView('details')
-    await s.setValue('email', TAKEN); await s.setValue('password', PASSWORD)
+    await s.tapAction('sign_in'); await s.waitView('signin')
+    await s.setValue('email', EMAIL)
     await s.submit()
-    const taken = await waitFor(() => s.any(/already has an account/), 4000)
-    check(Boolean(taken), 'bug', 'taken email: the card says the email already has an account', s.last(/already has an account/)?.text || '')
-    check(s.sheetOpen() === 'account' && s.view() === 'details', 'bug', 'taken email: the card stays on Email & password', `view=${s.view()}`)
-    await s.rotateStep('taken', { values: { email: TAKEN, password: PASSWORD } })
+    check(await s.waitView('code', 8000), 'bug', 'wrong code: the code step opens', `view=${s.view()}`)
+    await s.setValue('code', '000000')
+    const wrong = await waitFor(() => s.any(/That code doesn't match\. 4 tries left\./), 5000)
+    check(Boolean(wrong), 'bug', 'wrong code: the card says four tries are left', s.last(/^TM_SHEET error /)?.text || '')
+    check(s.sheetOpen() === 'account' && s.view() === 'code', 'bug', 'wrong code: the card stays on Enter your code', `view=${s.view()}`)
+    await s.rotateStep('wrong-code')
   }
   // 401 on /api/me when opening
   resetServer()
@@ -1060,11 +1170,9 @@ async function edgeSuite(s, size) {
   if (await s.openCard('welcome')) {
     await s.tapAction('begin_create'); await s.waitView('birthday')
     await s.pickMonth(1); await s.pickYear(2010); await s.tapAction('birthday_next'); await s.waitView('details')
-    const longEmail = 'a'.repeat(300) + '@example.test'
-    const longPass = 'p'.repeat(72)
+    const longEmail = 'a'.repeat(400) + '@example.test'
     await s.setValue('email', longEmail, { paste: true })
-    await s.setValue('password', longPass, { paste: true })
-    const inputs = await s.visibleInputs()
+    const inputs = (await s.visibleInputs()).filter((i) => i.display !== 'none')
     check(inputs.every((i) => i.value.length <= i.maxLength), 'bug', 'long input: the page fields respect their max length', inputs.map((i) => `${i.name}=${i.value.length}/${i.maxLength}`).join(' '))
     await s.rotateStep('long-paste', { values: Object.fromEntries(inputs.map((i) => [i.name, i.value])) })
   }
@@ -1074,9 +1182,9 @@ async function edgeSuite(s, size) {
   await s.closeSheet()
   if (await s.openCard('welcome')) {
     await s.tapAction('sign_in'); await s.waitView('signin')
-    await s.setValue('email', EMAIL); await s.setValue('password', PASSWORD)
-    await s.focusField('password')
-    const values = { email: EMAIL, password: PASSWORD }
+    await s.setValue('email', EMAIL)
+    await s.focusField('email')
+    const values = { email: EMAIL }
     for (let i = 0; i < 20; i++) {
       const t = i % 2 === 0 ? s.size.twin : { w: size.w, h: size.h }
       await page.setViewportSize({ width: t.w, height: t.h })
@@ -1086,9 +1194,13 @@ async function edgeSuite(s, size) {
     await sleep(700)
     check(s.sheetOpen() === 'account' && s.view() === 'signin', 'bug', 'rapid rotate x20: the sign-in step survives', `sheet=${s.sheetOpen()} view=${s.view()}`, await shot(page, 'rapid-rotate'))
     const vals = await s.values()
-    check(vals.email === values.email && vals.password === values.password, 'bug', 'rapid rotate x20: typed values survive', JSON.stringify(vals))
+    check(vals.email === values.email, 'bug', 'rapid rotate x20: typed values survive', JSON.stringify(vals))
     await s.checkInputs('rapid rotate x20')
-    if (TURN(size)) check(!(await s.tray()).on, 'bug', 'rapid rotate x20: the tray ends closed', JSON.stringify(await s.tray()))
+    if (TURN(size)) {
+      const v = await s.pageView()
+      check(v.keyboard === 0 && !(await s.activeInput()), 'bug', 'rapid rotate x20: the phone keyboard ends closed',
+        `keyboard=${v.keyboard} active=${v.active || 'none'}`)
+    }
     await s.checkErrors('rapid rotate x20')
   }
 
@@ -1125,6 +1237,9 @@ async function runSize(size) {
       await page.setViewportSize({ width: t.w, height: t.h })
       const on = await waitFor(() => s.any(/TM_TURN on/), 6000)
       check(Boolean(on), 'guard: an upright phone shows the turn card', s.last(/TM_TURN /)?.text || '')
+      // The sheets learn of the turn on their own 0.2 s poll (poll_turn), a beat after the turn card;
+      // ask for a sheet once their guard is up. (B1 replaces this poll with one orientation owner.)
+      await waitFor(() => evalSafe(page, () => document.documentElement.classList.contains('tm-turn-block')), 5000)
       const mark = s.mark()
       await page.evaluate(() => { window.__tmHud = 'account' })
       await sleep(900)

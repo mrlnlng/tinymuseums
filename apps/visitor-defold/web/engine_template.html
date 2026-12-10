@@ -308,181 +308,11 @@
 	html.tm-turn-block #tm-turn-guard { display: block; }
 	html.tm-turn-block #tm-toolbar,
 	html.tm-turn-block #tm-chat,
-	html.tm-turn-block #tm-kb,
-	html.tm-turn-block #tm-kb-pill,
-	html.tm-turn-block #tm-kb-scrim,
 	html.tm-turn-block input,
 	html.tm-turn-block textarea {
 		visibility: hidden !important;
 		pointer-events: none !important;
 	}
-
-	/* ============================================================================
-	   TM KEYBOARD (owner mock A, "Tray"): a wine-red key tray across the bottom of the
-	   game, the field's cream pill docked just above it, on a sideways touch phone only.
-	   The tray is page DOM above the canvas, so no key can reach Defold; the page sets
-	   inputmode="none" on fields it serves so the system keyboard stays down.
-	   ============================================================================ */
-	#tm-kb-scrim {
-		position: fixed;
-		inset: 0;
-		z-index: 800;
-		display: none;
-		background: rgba(37, 17, 13, 0.15);
-		touch-action: none;
-		/* Visual only: a tap on it must reach the card under it (the tray then closes and the tap
-		   still performs its action). The document's pointerdown listener dismisses the tray. */
-		pointer-events: none;
-	}
-	#tm-kb-scrim.tm-on { display: block; }
-	/* Mock A: a wine-red tray across the bottom of the game, keys only. */
-	#tm-kb {
-		position: fixed;
-		z-index: 801;
-		display: none;
-		flex-direction: column;
-		box-sizing: border-box;
-		padding: calc(4px * var(--kbs, 1));
-		overflow: hidden;
-		background: rgba(92, 16, 40, 0.93);
-		border: 2px solid #c4964a;
-		border-radius: calc(12px * var(--kbs, 1));
-		box-shadow: 0 calc(5px * var(--kbs, 1)) calc(16px * var(--kbs, 1)) rgba(42, 19, 12, 0.35),
-			inset 0 0 0 1px rgba(255, 241, 210, 0.18);
-		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, sans-serif;
-		touch-action: none;
-		-webkit-user-select: none;
-		user-select: none;
-	}
-	#tm-kb.tm-on { display: flex; }
-	/* The field's mirror, docked just above the tray. */
-	#tm-kb-pill {
-		position: fixed;
-		z-index: 802;
-		display: none;
-		align-items: center;
-		gap: calc(5px * var(--kbs, 1));
-		box-sizing: border-box;
-		padding: 0 calc(4px * var(--kbs, 1)) 0 calc(11px * var(--kbs, 1));
-		background: #fff1d2;
-		border: 1.5px solid #4a2a1e;
-		border-radius: 999px;
-		box-shadow: 0 calc(2px * var(--kbs, 1)) calc(5px * var(--kbs, 1)) rgba(42, 19, 12, 0.28);
-		font-family: "Sniglet", "Inspiratiq", ui-rounded, system-ui, sans-serif;
-		color: #4a2a1e;
-		touch-action: none;
-		-webkit-user-select: none;
-		user-select: none;
-	}
-	#tm-kb-pill.tm-on { display: flex; }
-	#tm-kb-value {
-		flex: 1 1 auto;
-		min-width: 0;
-		overflow: hidden;
-		white-space: pre;
-		font-size: calc(13px * var(--kbs, 1));
-		line-height: 1;
-	}
-	#tm-kb-value-inner { display: inline-block; white-space: pre; }
-	/* The field's name ("Month", "Email") at the pill's left, so the docked field says what it is. */
-	#tm-kb-name {
-		flex: 0 0 auto;
-		margin-right: calc(8px * var(--kbs, 1));
-		padding: calc(3px * var(--kbs, 1)) calc(8px * var(--kbs, 1));
-		border-radius: 999px;
-		background: #f3d9c2;
-		color: #8f1f43;
-		font-size: calc(11px * var(--kbs, 1));
-		font-weight: 700;
-		line-height: 1;
-		white-space: nowrap;
-	}
-	#tm-kb-name[hidden] { display: none; }
-	.tm-kb-hint { color: rgba(109, 64, 46, 0.45); }
-	.tm-kb-caret {
-		display: inline-block;
-		width: 1.5px;
-		height: 1.15em;
-		margin-left: 1px;
-		vertical-align: -0.18em;
-		background: #c22252;
-		animation: tm-kb-blink 1s steps(1, end) infinite;
-	}
-	@keyframes tm-kb-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
-	#tm-kb-send {
-		flex: 0 0 auto;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: calc(24px * var(--kbs, 1));
-		height: calc(24px * var(--kbs, 1));
-		box-sizing: border-box;
-		padding: 0;
-		border: 2px solid #a51744;
-		border-radius: 50%;
-		background: #c22252;
-		color: #fff1d2;
-		font: inherit;
-		font-size: calc(13px * var(--kbs, 1));
-		line-height: 1;
-		box-shadow: 0 calc(2px * var(--kbs, 1)) 0 #8d1239, inset 0 1px 0 rgba(255, 255, 255, 0.4);
-		touch-action: none;
-	}
-	#tm-kb-keys { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-	.tm-kb-layer { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: calc(4px * var(--kbs, 1)); }
-	.tm-kb-layer[hidden] { display: none; }
-	.tm-kb-row {
-		flex: 1 1 0;
-		min-height: 26px;
-		display: flex;
-		align-items: stretch;
-		gap: calc(4px * var(--kbs, 1));
-	}
-	.tm-kb-key {
-		flex: 1 1 0;
-		min-width: 0;
-		min-height: 26px;
-		box-sizing: border-box;
-		padding: 0 2px;
-		border: 1.5px solid #4a2a1e;
-		border-radius: calc(7px * var(--kbs, 1));
-		background: #fff2d6;
-		color: #4a2a1e;
-		font-family: inherit;
-		font-size: calc(15px * var(--kbs, 1));
-		line-height: 1;
-		box-shadow: 0 calc(3px * var(--kbs, 1)) 0 #8f5b2b, inset 0 1px 0 #fff;
-		touch-action: none;
-		-webkit-appearance: none;
-		appearance: none;
-	}
-	.tm-kb-key.tm-fn { background: #eccdaa; }
-	.tm-kb-key.tm-down,
-	.tm-kb-key:active {
-		background: #f5d9b0;
-		box-shadow: 0 1px 0 #6b421c, inset 0 1px 2px rgba(74, 42, 30, 0.25);
-		transform: translateY(calc(2px * var(--kbs, 1)));
-	}
-	.tm-kb-key.tm-on { background: #f2cfa4; box-shadow: 0 1px 0 #6b421c, inset 0 1px 0 #fff; }
-	#tm-kb-row-asdf { padding: 0 5%; }
-	#tm-kb-row-zxc .tm-kb-wide { flex: 1.45 1 0; }
-	#tm-kb .tm-kb-space { flex: 4.2 1 0; }
-	#tm-kb .tm-kb-layer-key { flex: 1.35 1 0; }
-	#tm-kb .tm-kb-emoji-key { flex: 1.05 1 0; }
-	#tm-kb .tm-kb-period { flex: 1.05 1 0; }
-	#tm-kb .tm-kb-send-key { flex: 1.4 1 0; }
-	/* The digits-only layout for a code or a birth number: no letters or symbols to mis-tap. */
-	#tm-kb-numeric .tm-kb-key { font-size: calc(19px * var(--kbs, 1)); }
-	#tm-kb-emoji-grid {
-		flex: 3 1 0;
-		min-height: 0;
-		display: grid;
-		grid-template-columns: repeat(8, 1fr);
-		grid-template-rows: repeat(3, 1fr);
-		gap: calc(4px * var(--kbs, 1));
-	}
-	#tm-kb-emoji-grid .tm-kb-key { font-size: calc(19px * var(--kbs, 1)); }
-	#tm-kb-emoji-row { flex: 1 1 0; }
 
 	/* --- the big cast button (right bar, fishing view) ---------------------------------- */
 	/* Two times the in-scene ring's on-screen size, centred in the bar's usable width and low enough for
@@ -1035,22 +865,6 @@
 		font-size: calc(10px * var(--tmc, 1));
 		line-height: calc(18px * var(--tmc, 1));
 	}
-	/* While the tray keyboard is up on a sideways phone the tray's own pill is the field; keep the
-	   real input focusable but out of the way so the card is all history (owner mock P5). */
-	#tm-chat.tm-typing #tm-toolbar-form {
-		position: absolute;
-		left: -9999px;
-		top: 0;
-		width: 1px;
-		height: 1px;
-		min-height: 0;
-		margin: 0;
-		padding: 0;
-		border: 0;
-		overflow: hidden;
-		opacity: 0;
-		pointer-events: none;
-	}
 	/* --- the light bottom-left chat strip (every frame but a sideways phone) --------------- */
 	/* The toolbar carries the cream input pill between home and the backpack. Recent lines sit
 	   just above the bar, bottom-left, and fade; focusing the pill opens the room history behind
@@ -1378,137 +1192,6 @@
 		</div>
 		<div id="tm-chat-history-body"></div>
 	</div>
-	<!-- TM KEYBOARD: the owner's mock A (tray), page DOM over the canvas. Hidden unless a field
-	     with inputmode="none" (a sideways touch phone) has the focus. The pill sits just above
-	     the wine-red tray; the scrim over the scene is what closes it. -->
-	<div id="tm-kb-scrim" aria-hidden="true"></div>
-	<div id="tm-kb-pill">
-		<span id="tm-kb-name" hidden></span><div id="tm-kb-value"><span id="tm-kb-value-inner"></span></div>
-		<button id="tm-kb-send" type="button" tabindex="-1" aria-label="Send">➤</button>
-	</div>
-	<div id="tm-kb" role="dialog" aria-modal="true" aria-label="Keyboard">
-		<div id="tm-kb-keys">
-			<div id="tm-kb-letters" class="tm-kb-layer">
-				<div class="tm-kb-row" id="tm-kb-row-qwerty">
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="q" data-letter="q">Q</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="w" data-letter="w">W</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="e" data-letter="e">E</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="r" data-letter="r">R</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="t" data-letter="t">T</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="y" data-letter="y">Y</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="u" data-letter="u">U</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="i" data-letter="i">I</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="o" data-letter="o">O</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="p" data-letter="p">P</button>
-				</div>
-				<div class="tm-kb-row" id="tm-kb-row-asdf">
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="a" data-letter="a">A</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="s" data-letter="s">S</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="d" data-letter="d">D</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="f" data-letter="f">F</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="g" data-letter="g">G</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="h" data-letter="h">H</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="j" data-letter="j">J</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="k" data-letter="k">K</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="l" data-letter="l">L</button>
-				</div>
-				<div class="tm-kb-row" id="tm-kb-row-zxc">
-					<button class="tm-kb-key tm-fn tm-kb-wide" type="button" tabindex="-1" data-k="shift" aria-label="Shift" aria-pressed="false">⇧</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="z" data-letter="z">Z</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="x" data-letter="x">X</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="c" data-letter="c">C</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="v" data-letter="v">V</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="b" data-letter="b">B</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="n" data-letter="n">N</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="m" data-letter="m">M</button>
-					<button class="tm-kb-key tm-fn tm-kb-wide" type="button" tabindex="-1" data-k="backspace" aria-label="Backspace">⌫</button>
-				</div>
-				<div class="tm-kb-row" id="tm-kb-row-letters-bottom">
-					<button class="tm-kb-key tm-fn tm-kb-layer-key" type="button" tabindex="-1" data-k="layer">123</button>
-					<button class="tm-kb-key tm-fn tm-kb-emoji-key" type="button" tabindex="-1" data-k="emoji" aria-label="Emoji">☺</button>
-					<button class="tm-kb-key tm-fn tm-kb-space" type="button" tabindex="-1" data-k="space">space</button>
-					<button class="tm-kb-key tm-fn tm-kb-period" type="button" tabindex="-1" data-k=".">.</button>
-					<button class="tm-kb-key tm-fn tm-kb-send-key" type="button" tabindex="-1" data-k="send">Send</button>
-				</div>
-			</div>
-			<!-- 123/symbols: every character a sheet email, password, name, code or chat line needs. -->
-			<div id="tm-kb-symbols" class="tm-kb-layer" hidden>
-				<div class="tm-kb-row">
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="1">1</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="2">2</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="3">3</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="4">4</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="5">5</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="6">6</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="7">7</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="8">8</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="9">9</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="0">0</button>
-				</div>
-				<div class="tm-kb-row">
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="@">@</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k=".">.</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="_">_</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="-">-</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="+">+</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="!">!</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="?">?</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="'">'</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="&quot;">"</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="#">#</button>
-				</div>
-				<div class="tm-kb-row">
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="$">$</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="%">%</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="&amp;">&amp;</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="*">*</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="(">(</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k=")">)</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="/">/</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k=":">:</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k=";">;</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k=",">,</button>
-				</div>
-				<div class="tm-kb-row">
-					<button class="tm-kb-key tm-fn tm-kb-layer-key" type="button" tabindex="-1" data-k="layer">ABC</button>
-					<button class="tm-kb-key tm-fn tm-kb-emoji-key" type="button" tabindex="-1" data-k="emoji" aria-label="Emoji">☺</button>
-					<button class="tm-kb-key tm-fn tm-kb-space" type="button" tabindex="-1" data-k="space">space</button>
-					<button class="tm-kb-key tm-fn tm-kb-wide" style="flex:1.4 1 0" type="button" tabindex="-1" data-k="backspace" aria-label="Backspace">⌫</button>
-					<button class="tm-kb-key tm-fn tm-kb-send-key" type="button" tabindex="-1" data-k="send">Send</button>
-				</div>
-			</div>
-			<!-- Digits only: the code and the birthday's number fields never offer a letter. -->
-			<div id="tm-kb-numeric" class="tm-kb-layer" hidden>
-				<div class="tm-kb-row">
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="1">1</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="2">2</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="3">3</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="4">4</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="5">5</button>
-				</div>
-				<div class="tm-kb-row">
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="6">6</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="7">7</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="8">8</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="9">9</button>
-					<button class="tm-kb-key" type="button" tabindex="-1" data-k="0">0</button>
-				</div>
-				<div class="tm-kb-row">
-					<button class="tm-kb-key tm-fn tm-kb-wide" style="flex:1.4 1 0" type="button" tabindex="-1" data-k="backspace" aria-label="Backspace">⌫</button>
-					<button class="tm-kb-key tm-fn tm-kb-send-key" type="button" tabindex="-1" data-k="send">Send</button>
-				</div>
-			</div>
-			<div id="tm-kb-emoji" class="tm-kb-layer" hidden>
-				<div id="tm-kb-emoji-grid"></div>
-				<div class="tm-kb-row" id="tm-kb-emoji-row">
-					<button class="tm-kb-key tm-fn tm-kb-layer-key" type="button" tabindex="-1" data-k="layer">ABC</button>
-					<button class="tm-kb-key tm-fn tm-kb-wide" style="flex:1.4 1 0" type="button" tabindex="-1" data-k="backspace" aria-label="Backspace">⌫</button>
-					<button class="tm-kb-key tm-fn tm-kb-space" type="button" tabindex="-1" data-k="space">space</button>
-					<button class="tm-kb-key tm-fn tm-kb-send-key" type="button" tabindex="-1" data-k="send">Send</button>
-				</div>
-			</div>
-		</div>
-	</div>
 	<!-- -->
 	<script>
 		// Fallback to make sure globalThis is available when running in an old
@@ -1533,17 +1216,21 @@
 			var MARGIN = 12, RADIUS = 20, BASE_W = 430, MAX_RATIO = 16 / 9;
 
 			function phone() {
+				var v = window.__tmView || view();
 				var coarse = window.matchMedia('(pointer: coarse)').matches;
-				return window.matchMedia('(max-width: 460px)').matches ||
-					(coarse && window.matchMedia('(max-width: 900px)').matches) ||
-					(coarse && window.matchMedia('(max-height: 500px)').matches);
+				return v.stageW <= 460 ||
+					(coarse && v.stageW <= 900) ||
+					(coarse && v.stageH <= 500);
 			}
 
 			// A sideways phone (lua/screen_scale.lua phone_landscape) fills the window edge to edge and
 			// draws under the notch: the scene is one picture, and only the tappable chrome has to stay
-			// inside the safe area (lua/screen.lua reads the insets publish() passes it).
+			// inside the safe area (lua/screen.lua reads the insets publish() passes it). The bucket is
+			// the stable one published by view(): a keyboard that shrinks only the visual viewport must
+			// not rotate the layout.
 			function sideways() {
-				return window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 599.98px)').matches;
+				var v = window.__tmView || view();
+				return window.matchMedia('(pointer: coarse)').matches && v.landscape && v.stageH <= 599.98;
 			}
 
 			var insetProbe;
@@ -1576,16 +1263,45 @@
 			// sheets/economy HUD's existing window.get_safe_area calls.
 			window.get_safe_area = function () { return insets(); };
 
-			// The space the game may use. Safari's bars change innerHeight; while they animate
-			// innerHeight can lag the visual viewport by a frame, so take the smaller current view.
-			function viewport() {
-				var w = window.innerWidth, h = window.innerHeight;
-				var vv = window.visualViewport;
-				if (vv && vv.width > 0 && vv.height > 0) {
-					w = Math.min(w, vv.width);
-					h = Math.min(h, vv.height);
-				}
+			// The stable page geometry: the layout viewport, never a visual viewport that an on-screen
+			// keyboard has shrunk. Safari's bars still change innerHeight, so the stage refits when they
+			// move; focusing an input does not.
+			function stableViewport() {
+				var de = document.documentElement;
+				var w = window.innerWidth || (de && de.clientWidth) || 0;
+				var h = window.innerHeight || (de && de.clientHeight) || 0;
 				return { w: w, h: h };
+			}
+			// The page's view contract (CSS px), published for the toolbar/sidebar and labs.
+			// stageW/stageH/landscape ignore the on-screen keyboard. visTop/visBottom are the visible
+			// strip of the layout viewport (visualViewport offsetTop, minus the safe-area insets); the
+			// keyboard is how much of the stable height that strip has lost.
+			function view() {
+				var s = stableViewport();
+				var vv = window.visualViewport;
+				var safe = insets();
+				var vh = vv && vv.height > 0 ? vv.height : s.h;
+				var vt = vv ? (+vv.offsetTop || 0) : 0;
+				var visTop = vt + safe.top;
+				var visBottom = vt + vh - safe.bottom;
+				if (visBottom < visTop) visBottom = visTop;
+				window.__tmView = {
+					stageW: s.w,
+					stageH: s.h,
+					landscape: s.w > s.h,
+					visTop: visTop,
+					visBottom: visBottom,
+					keyboard: Math.max(0, s.h - vh),
+				};
+				return window.__tmView;
+			}
+			window.__tmViewUpdate = view;
+			window.__tmView = view();
+
+			// The space the game may use, from the stable contract above.
+			function viewport() {
+				var v = window.__tmView || view();
+				return { w: v.stageW, h: v.stageH };
 			}
 
 			// The desktop page's stage in a pw x ph CSS window: the same maths as the web player and
@@ -1786,17 +1502,17 @@
 			})();
 			window.__tmStage = stage;
 			window.__tmApply = apply;
-			// The page-layer keyboard and the inputmode decision use the same bucket as the stage.
-			window.__tmSideways = sideways;
 			// Safari fires resize for its bars, but innerHeight can trail visualViewport by a frame.
 			// Queue one apply per frame from either source; apply() reads the smaller of the two.
 			var tmApplyQueued = false;
 			function queueApply() {
+				view();
 				if (tmApplyQueued) return;
 				tmApplyQueued = true;
-				requestAnimationFrame(function () { tmApplyQueued = false; apply(); });
+				requestAnimationFrame(function () { tmApplyQueued = false; view(); apply(); });
 			}
 			window.addEventListener('resize', queueApply, { passive: true });
+			window.addEventListener('orientationchange', queueApply, { passive: true });
 			if (window.visualViewport) {
 				window.visualViewport.addEventListener('resize', queueApply, { passive: true });
 				window.visualViewport.addEventListener('scroll', queueApply, { passive: true });
@@ -1870,9 +1586,6 @@
 			var app = document.getElementById('app-container');
 			if (!card || !base || !knob || !zone || !cast || !app) return;
 
-			// The same phone bucket the stage uses (web/engine_template.html stage(), lua/screen_scale.lua):
-			// a coarse pointer held sideways with less than 600 CSS px of height.
-			var sideQuery = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 599.98px)');
 			// Everything else that is touch-primary: a tablet/iPad (short side >= 600 CSS px) or a native
 			// shell. A mouse, or a touch laptop whose primary pointer is fine, never matches. Phones in
 			// portrait have a short side < 600 and keep their current behaviour (no overlay).
@@ -1948,14 +1661,21 @@
 			}, 6000);
 
 			// --- geometry ---------------------------------------------------------------------------
+			// The stable stage, not the visual viewport: the on-screen keyboard must not move or
+			// rotate the sidebar. The composer reads visTop/visBottom separately.
 			function viewport() {
-				var w = window.innerWidth, h = window.innerHeight;
-				var vv = window.visualViewport;
-				if (vv && vv.width > 0 && vv.height > 0) {
-					w = Math.min(w, vv.width);
-					h = Math.min(h, vv.height);
+				var v = window.__tmViewUpdate ? window.__tmViewUpdate() : window.__tmView;
+				if (v && v.stageW > 0 && v.stageH > 0) {
+					return { w: v.stageW, h: v.stageH, landscape: v.landscape };
 				}
-				return { w: w, h: h };
+				var w = window.innerWidth, h = window.innerHeight;
+				return { w: w, h: h, landscape: w > h };
+			}
+			// The same phone bucket the stage uses (stage(), lua/screen_scale.lua): a coarse pointer
+			// held sideways with less than 600 CSS px of stable height.
+			function sidewaysPhone(vp) {
+				vp = vp || viewport();
+				return coarseQuery.matches && vp.landscape && vp.h <= 599.98;
 			}
 			function safeArea() {
 				var s = window.get_safe_area ? window.get_safe_area() : null;
@@ -1977,7 +1697,7 @@
 			// portrait). It is evaluated against the live viewport, not a fixed breakpoint, so a native
 			// shell that resizes into full screen is covered too.
 			function overlayEligible(vp) {
-				if (!coarseQuery.matches || sideQuery.matches) return false;
+				if (!coarseQuery.matches || sidewaysPhone(vp)) return false;
 				vp = vp || viewport();
 				return Math.min(vp.w, vp.h) >= OVERLAY_MIN_SIDE;
 			}
@@ -2294,7 +2014,7 @@
 				return false;
 			}
 			function jumpTap(e) {
-				if (window.__tmKbOpen || pointerId === null || !joyOn || window.__tmViewerFull || !walkable()) return;
+				if (pointerId === null || !joyOn || window.__tmViewerFull || !walkable()) return;
 				var t = (e.changedTouches && e.changedTouches.length) ? e.changedTouches[0] : e;
 				if (!t || t.clientX == null) return;
 				if (inJoystick(e.target) || domButton(e.target)) return;
@@ -2326,16 +2046,17 @@
 			function render() {
 				var vp = viewport();
 				var overlay = overlayEligible(vp);
-				if ((!sideQuery.matches && !overlay) || window.__tmViewerFull) { hideAll(); return; }
+				var side = sidewaysPhone(vp);
+				if ((!side && !overlay) || window.__tmViewerFull) { hideAll(); return; }
 				// The sidebar layout is landscape-only; the overlay also works on a portrait tablet.
-				if (sideQuery.matches && vp.w <= vp.h) { hideAll(); return; }
+				if (side && !vp.landscape) { hideAll(); return; }
 				var r = app.getBoundingClientRect();
 				if (!r.width || !r.height) { hideAll(); return; }
 				var safe = safeArea();
 				var leftBar = Math.max(0, r.left - safe.left);
 				var rightBar = Math.max(0, vp.w - r.right - safe.right);
 
-				if (sideQuery.matches) {
+				if (side) {
 					// The cast button owns the right bar in the fishing view; it is placed before the
 					// joystick's early return because the joystick hides itself there.
 					renderCast(vp, r, safe, rightBar);
@@ -2387,10 +2108,9 @@
 					card.classList.remove('tm-on');
 				}
 
-				// While the key tray is up the joystick would sit on top of it, and while the chat owns
-				// the right bar it would sit under the card: hide only the joystick, and leave the
-				// owner's app card exactly as it is.
-				if (window.__tmKbOpen || window.__tmChatSide) { hideJoy(); return; }
+				// While the chat owns the right bar the joystick would sit under the card: hide only the
+				// joystick, and leave the owner's app card exactly as it is.
+				if (window.__tmChatSide) { hideJoy(); return; }
 
 				// The joystick: shown only while the room says the character can walk.
 				if (!walkable()) { hideJoy(); return; }
@@ -2514,574 +2234,10 @@
 			if (window.ResizeObserver) {
 				try { new ResizeObserver(queueRender).observe(app); } catch (e) {}
 			}
-			// The keyboard card hides the bars the moment it opens/closes instead of waiting a poll.
+			// The toolbar asks for a redraw the moment it moves instead of waiting a poll.
 			window.__tmSidebarsRefresh = queueRender;
-			setInterval(function () { if (sideQuery.matches || overlayEligible() || window.__tmKbOpen) render(); }, 120);
+			setInterval(function () { if (sidewaysPhone() || overlayEligible()) render(); }, 120);
 			render();
-		})();
-	</script>
-
-	<!-- ============================================================================
-	     TM KEYBOARD (owner mock A): the page's own key tray for a sideways touch phone.
-	     lua/text_input.lua calls __tmKbPrepare when it creates a page field; a field
-	     that is not a password and not one a password manager owns gets
-	     inputmode="none", so iOS/Android keep the system keyboard down. Focusing such
-	     a field opens the tray and its pill, which edit the real element (selection,
-	     maxLength, an input event) and leave the game alone. Off the sideways bucket
-	     nothing is touched.
-	     ============================================================================ -->
-	<script id='tm-keyboard' type='text/javascript'>
-		(function () {
-			var coarseQuery = window.matchMedia('(pointer: coarse)');
-			var EMOJI = ['😀', '😄', '😂', '🥰', '😊', '😉', '😎', '😭', '😡', '🤔', '😴', '🎉',
-				'❤️', '✨', '🌟', '🌸', '🍄', '🐰', '🐱', '🦊', '🦋', '🌈', '☕', '🎨'];
-			var tray = document.getElementById('tm-kb');
-			var pill = document.getElementById('tm-kb-pill');
-			var scrim = document.getElementById('tm-kb-scrim');
-			var nameEl = document.getElementById('tm-kb-name');
-			var valueEl = document.getElementById('tm-kb-value');
-			var valueInner = document.getElementById('tm-kb-value-inner');
-			var sendEl = document.getElementById('tm-kb-send');
-			var lettersLayer = document.getElementById('tm-kb-letters');
-			var symbolsLayer = document.getElementById('tm-kb-symbols');
-			var numericLayer = document.getElementById('tm-kb-numeric');
-			var emojiLayer = document.getElementById('tm-kb-emoji');
-			var emojiGrid = document.getElementById('tm-kb-emoji-grid');
-			if (!tray || !pill || !scrim || !valueEl || !valueInner || !sendEl ||
-				!lettersLayer || !symbolsLayer || !numericLayer || !emojiLayer || !emojiGrid) return;
-
-			window.__tmKbOpen = false;
-			var activeField = null;
-			var layer = 'letters';
-			var shift = false, caps = false, lastShiftTap = 0;
-			var repeatTimer = 0, repeatInterval = 0;
-
-			// The tray serves every touch device, not only the sideways phone bucket: a phone in
-			// portrait must not raise its system keyboard either. Mouse/keyboard desktops are left
-			// exactly as they were.
-			function touchDevice() {
-				return coarseQuery.matches || (navigator.maxTouchPoints || 0) > 0;
-			}
-			function isPassword(el) { return el.type === 'password'; }
-			function isNumber(el) { return el.getAttribute('data-kb') === 'number'; }
-			// The name shown on the docked field: the sheet field's label; the chat field has its own
-			// placeholder ("Say hi…") instead.
-			function fieldName(el) {
-				if (el.id === 'tm-toolbar-text') return '';
-				var n = el.getAttribute('data-kb-name') || el.getAttribute('aria-label') || '';
-				return n.length <= 24 ? n : '';
-			}
-			function isEmail(el) {
-				if (el.type === 'email') return true;
-				var ac = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/);
-				for (var i = 0; i < ac.length; i++) if (ac[i] === 'email' || ac[i] === 'username') return true;
-				return false;
-			}
-			// Called by lua/text_input.lua as each field is made, and for the toolbar's own field.
-			// On a touch device every field is served by the tray, including passwords and the
-			// autocomplete kinds iOS otherwise insists on opening its keyboard for.
-			function prepare(el, group) {
-				if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
-				if (group) el.__tmKbGroup = group;
-				if (!el.__tmKbGroup) {
-					var g = groupOf(el);
-					if (g) el.__tmKbGroup = g;
-				}
-				if (touchDevice()) {
-					if (!el.hasAttribute('inputmode')) {
-						el.setAttribute('inputmode', 'none');
-						el.__tmKbOwnInputmode = true;
-					}
-					// Keep iOS's autocapitalise/autocorrect out of the way: the tray owns every
-					// character, and an email must start lowercase.
-					if (!el.hasAttribute('autocapitalize')) el.setAttribute('autocapitalize', isEmail(el) || isPassword(el) ? 'none' : 'sentences');
-					if (!el.hasAttribute('autocorrect')) el.setAttribute('autocorrect', 'off');
-					if (!el.hasAttribute('spellcheck')) el.setAttribute('spellcheck', 'false');
-				} else if (el.__tmKbOwnInputmode) {
-					el.removeAttribute('inputmode');
-					el.__tmKbOwnInputmode = false;
-				}
-			}
-			window.__tmKbPrepare = prepare;
-
-			function refreshInputmodes() {
-				var nodes = document.querySelectorAll('input,textarea');
-				for (var i = 0; i < nodes.length; i++) prepare(nodes[i]);
-			}
-			function onCoarseChange() {
-				refreshInputmodes();
-				if (!touchDevice() && window.__tmKbOpen) hideCard();
-			}
-			if (coarseQuery.addEventListener) coarseQuery.addEventListener('change', onCoarseChange);
-			else if (coarseQuery.addListener) coarseQuery.addListener(onCoarseChange);
-
-			function groupOf(el) {
-				if (el.__tmKbGroup) return el.__tmKbGroup;
-				var all = window.__tmFields || {};
-				for (var g in all) {
-					if (!all[g] || !all[g].els) continue;
-					for (var k in all[g].els) if (all[g].els[k] === el) return g;
-				}
-				return el.id ? el.id.slice(0, el.id.lastIndexOf('-')) : '';
-			}
-
-			// The fields of one group that are actually on screen, in the order lua/text_input.lua
-			// placed them (object insertion order). Used for the sheet's Next chain.
-			function visibleFields(group) {
-				var t = (window.__tmFields || {})[group];
-				var list = [];
-				if (t && t.els) {
-					for (var k in t.els) list.push(t.els[k]);
-				} else {
-					// place_js focuses a field before it publishes __tmFields; read the DOM order
-					// instead so the very first focus still gets the right Next/Go label.
-					var nodes = document.querySelectorAll('input,textarea');
-					for (var i = 0; i < nodes.length; i++) {
-						if (groupOf(nodes[i]) === group) list.push(nodes[i]);
-					}
-				}
-				var out = [];
-				for (var j = 0; j < list.length; j++) {
-					var e = list[j];
-					if (!e || e.style.display === 'none' || e.disabled) continue;
-					var r = e.getBoundingClientRect();
-					if (r.width > 0 && r.height > 0) out.push(e);
-				}
-				return out;
-			}
-			// Send for the two chat surfaces; Next while a sheet has another visible field; Go on
-			// the sheet's last field (Enter submits the card, as the browser's Go does).
-			function returnInfo(el) {
-				var group = groupOf(el);
-				if (group === 'tm-toolbar' || group === 'tm-chat') return { label: 'Send', action: 'send' };
-				if (group === 'tm-sheet') {
-					var fields = visibleFields(group), at = fields.indexOf(el);
-					if (at >= 0 && at < fields.length - 1) return { label: 'Next', action: 'next', next: fields[at + 1] };
-					return { label: 'Go', action: 'submit' };
-				}
-				return { label: 'Send', action: 'send' };
-			}
-			function setReturnKey() {
-				var info = activeField ? returnInfo(activeField) : { label: 'Send' };
-				var keys = tray.querySelectorAll('[data-k="send"]');
-				for (var i = 0; i < keys.length; i++) keys[i].textContent = info.label;
-				sendEl.setAttribute('aria-label', info.label);
-			}
-
-			function selection(el) {
-				try {
-					var start = el.selectionStart, end = el.selectionEnd;
-					if (typeof start === 'number' && typeof end === 'number') return [start, end];
-				} catch (e) {}
-				return [el.value.length, el.value.length];
-			}
-			function isHigh(c) { return c >= 0xd800 && c <= 0xdbff; }
-			function isLow(c) { return c >= 0xdc00 && c <= 0xdfff; }
-			// Keep whole code points when fitting text into maxLength (which counts UTF-16 units).
-			function fitCodePoints(text, room) {
-				if (!(room >= 0) || text.length <= room) return text;
-				var out = '', used = 0;
-				for (var i = 0; i < text.length; i++) {
-					var size = 1;
-					if (isHigh(text.charCodeAt(i)) && i + 1 < text.length && isLow(text.charCodeAt(i + 1))) size = 2;
-					if (used + size > room) break;
-					out += text.slice(i, i + size);
-					i += size - 1;
-					used += size;
-				}
-				return out;
-			}
-			function changed(el) {
-				try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
-				updateMirror();
-			}
-			function insert(text) {
-				var el = activeField;
-				if (!el || !text) return;
-				var range = selection(el), start = range[0], end = range[1];
-				var max = el.maxLength;
-				var room = max >= 0 ? max - (el.value.length - (end - start)) : Infinity;
-				if (room <= 0) return;
-				var add = fitCodePoints(text, room);
-				if (!add) return;
-				var next = el.value.slice(0, start) + add + el.value.slice(end);
-				if (max >= 0 && next.length > max) next = next.slice(0, max);
-				try {
-					el.value = next;
-					var at = start + add.length;
-					el.setSelectionRange(at, at);
-				} catch (e) { el.value = next; }
-				if (shift && !caps) { shift = false; renderShift(); }
-				changed(el);
-			}
-			function backspace() {
-				var el = activeField;
-				if (!el) return;
-				var range = selection(el), start = range[0], end = range[1];
-				if (start === end) {
-					if (start <= 0) return;
-					start--;
-					if (start > 0 && isLow(el.value.charCodeAt(start)) && isHigh(el.value.charCodeAt(start - 1))) start--;
-				}
-				var next = el.value.slice(0, start) + el.value.slice(end);
-				try {
-					el.value = next;
-					el.setSelectionRange(start, start);
-				} catch (e) { el.value = next; }
-				changed(el);
-			}
-			function send() {
-				var el = activeField;
-				if (!el) return;
-				var info = returnInfo(el);
-				if (info.action === 'next' && info.next) {
-					// A sheet's Next moves the caret to the next field and keeps the same tray open.
-					try { info.next.focus({ preventScroll: true }); } catch (e) { info.next.focus(); }
-					showCard(info.next);
-					return;
-				}
-				if (el.tagName === 'TEXTAREA') { insert('\n'); return; }
-				// The field's own keydown handler (written by lua/text_input.lua) turns Enter into
-				// __tmKey[group]="submit"; a synthetic keydown goes through that same path.
-				try {
-					el.dispatchEvent(new KeyboardEvent('keydown', {
-						key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true,
-					}));
-				} catch (e) {
-					if (window.__tmKey) window.__tmKey[groupOf(el)] = 'submit';
-				}
-			}
-
-			// The tap position as a caret index, for an <input> whose text is drawn by our font.
-			// A textarea's line wrap is not worth guessing, so its tap keeps the caret at the end.
-			var measureCanvas = null;
-			function prefixWidth(el, text) {
-				if (!measureCanvas) measureCanvas = document.createElement('canvas');
-				var cs = getComputedStyle(el);
-				var ctx = measureCanvas.getContext('2d');
-				if (!ctx) return text.length * 8;
-				ctx.font = (cs.fontStyle || 'normal') + ' ' + (cs.fontWeight || '400') + ' ' +
-					(cs.fontSize || '16px') + ' ' + (cs.fontFamily || 'sans-serif');
-				return ctx.measureText(text).width;
-			}
-			function caretAtPoint(el, clientX) {
-				if (el.tagName !== 'INPUT') return null;
-				var r = el.getBoundingClientRect();
-				if (!r.width) return null;
-				var cs = getComputedStyle(el);
-				var pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0);
-				var x = clientX - r.left + (el.scrollLeft || 0) - pad;
-				var v = isPassword(el) ? el.value.replace(/[^]/g, '•') : el.value;
-				var best = 0, bestD = Infinity;
-				for (var i = 0; i <= v.length; i++) {
-					var d = Math.abs(prefixWidth(el, v.slice(0, i)) - x);
-					if (d < bestD) { bestD = d; best = i; }
-				}
-				return best;
-			}
-			function moveCaretToTap(el, clientX) {
-				var at = caretAtPoint(el, clientX);
-				if (at == null) at = el.value.length;
-				try {
-					el.setSelectionRange(at, at);
-					// A page field with a scroll offset must bring the new caret into view.
-					if (el.scrollWidth > el.clientWidth) el.scrollLeft = Math.max(0, prefixWidth(el, el.value.slice(0, at)) - el.clientWidth / 2);
-				} catch (e) {}
-				updateMirror();
-			}
-			// A tap beside the tray only puts the keyboard away: no Escape, so the sheet or card
-			// the field belongs to stays open (Escape closes a sheet).
-			function dismissKeyboard() {
-				var el = activeField;
-				hideCard();
-				if (el) { try { el.blur(); } catch (e) {} }
-			}
-
-			function updateMirror() {
-				var el = activeField;
-				if (!el) return;
-				var v = el.value || '', range = selection(el), at = range[0];
-				var shown = isPassword(el) ? v.replace(/[^]/g, '•') : v;
-				valueInner.textContent = '';
-				if (at > 0) valueInner.appendChild(document.createTextNode(shown.slice(0, at)));
-				var caret = document.createElement('span');
-				caret.className = 'tm-kb-caret';
-				valueInner.appendChild(caret);
-				if (at < shown.length) valueInner.appendChild(document.createTextNode(shown.slice(at)));
-				if (!v && el.placeholder && el.placeholder !== fieldName(el)) {
-					var hint = document.createElement('span');
-					hint.className = 'tm-kb-hint';
-					hint.textContent = el.placeholder;
-					valueInner.appendChild(hint);
-				}
-				// Keep the caret in view when the message is longer than the pill.
-				requestAnimationFrame(function () {
-					if (valueEl.scrollWidth > valueEl.clientWidth) valueEl.scrollLeft = Math.max(0, caret.offsetLeft - valueEl.clientWidth + 14);
-					else valueEl.scrollLeft = 0;
-				});
-			}
-			function renderShift() {
-				var up = shift || caps;
-				var letters = lettersLayer.querySelectorAll('[data-letter]');
-				for (var i = 0; i < letters.length; i++) {
-					letters[i].textContent = letters[i].getAttribute('data-letter').toUpperCase();
-				}
-				var keys = tray.querySelectorAll('[data-k="shift"]');
-				for (var j = 0; j < keys.length; j++) {
-					keys[j].classList.toggle('tm-on', up);
-					keys[j].setAttribute('aria-pressed', up ? 'true' : 'false');
-				}
-			}
-			function layerLabel() {
-				var keys = tray.querySelectorAll('[data-k="layer"]');
-				var text = layer === 'letters' ? '123' : 'ABC';
-				for (var i = 0; i < keys.length; i++) keys[i].textContent = text;
-			}
-			function setLayer(next) {
-				layer = next;
-				lettersLayer.hidden = next !== 'letters';
-				symbolsLayer.hidden = next !== 'symbols';
-				numericLayer.hidden = next !== 'numeric';
-				emojiLayer.hidden = next !== 'emoji';
-				if (next !== 'letters') { shift = false; caps = false; }
-				renderShift();
-				layerLabel();
-			}
-			function tapShift() {
-				var now = Date.now();
-				if (caps) {
-					caps = false; shift = false; lastShiftTap = 0;
-				} else if (shift && now - lastShiftTap < 360) {
-					caps = true; shift = false; lastShiftTap = 0;
-				} else {
-					shift = true; lastShiftTap = now;
-				}
-				renderShift();
-			}
-			function act(key) {
-				if (key === 'shift') { tapShift(); return; }
-				if (key === 'layer') { setLayer(layer === 'letters' ? 'symbols' : 'letters'); return; }
-				if (key === 'emoji') { setLayer('emoji'); return; }
-				if (key === 'backspace') { backspace(); return; }
-				if (key === 'space') { insert(' '); return; }
-				if (key === 'send') { send(); return; }
-				if (key === '.') { insert('.'); return; }
-				if (!key || key.length !== 1) return;
-				if (key >= 'a' && key <= 'z') insert((shift || caps) ? key.toUpperCase() : key);
-				else insert(key);
-			}
-			function stopRepeat() {
-				if (repeatTimer) { clearTimeout(repeatTimer); repeatTimer = 0; }
-				if (repeatInterval) { clearInterval(repeatInterval); repeatInterval = 0; }
-			}
-			function startBackspaceRepeat() {
-				stopRepeat();
-				backspace();
-				repeatTimer = setTimeout(function () {
-					repeatInterval = setInterval(backspace, 65);
-				}, 360);
-			}
-
-			function setScale(v) {
-				tray.style.setProperty('--kbs', v);
-				pill.style.setProperty('--kbs', v);
-			}
-			function layoutKeyboard() {
-				var canvas = document.getElementById('canvas');
-				if (!canvas) return;
-				var r = canvas.getBoundingClientRect();
-				if (!r.width || !r.height) return;
-				var inset = Math.max(3, Math.min(7, Math.round(r.height * 0.018)));
-				var scale = Math.max(0.85, Math.min(1.25, r.height / 280));
-				// 4 x 26 px keys + 3 gaps + 2 x padding + 2 x border: the least a 26 px tray needs.
-				// On a 221 css phone the canvas is only ~210 px tall: 40-48% cannot hold four rows,
-				// so allow the tray up to 62% there rather than clipping the bottom row.
-				var needed = 4 * 26 + 3 * 4 * scale + 2 * 4 * scale + 2 * 2 + 0.8;
-				var trayH = Math.max(r.height * 0.40, Math.min(r.height * 0.62, needed));
-				trayH = Math.min(trayH, r.height - 4);
-				var trayW = Math.max(260, r.width - inset * 2);
-				var trayLeft = r.left + (r.width - trayW) / 2;
-				var trayTop = r.bottom - inset - trayH;
-				var pillW = Math.max(220, r.width * 0.60);
-				var pillH = Math.max(28, Math.min(36, Math.round(r.height * 0.11)));
-				var gap = Math.max(4, Math.min(8, Math.round(r.height * 0.022)));
-				var pillLeft = r.left + (r.width - pillW) / 2;
-				var pillTop = trayTop - gap - pillH;
-				trayLeft = Math.max(2, Math.min(trayLeft, window.innerWidth - trayW - 2));
-				trayTop = Math.max(2, Math.min(trayTop, window.innerHeight - trayH - 2));
-				pillLeft = Math.max(2, Math.min(pillLeft, window.innerWidth - pillW - 2));
-				pillTop = Math.max(2, Math.min(pillTop, window.innerHeight - pillH - 2));
-				scrim.style.left = r.left + 'px';
-				scrim.style.top = r.top + 'px';
-				scrim.style.width = r.width + 'px';
-				scrim.style.height = r.height + 'px';
-				tray.style.left = trayLeft + 'px';
-				tray.style.top = trayTop + 'px';
-				tray.style.width = trayW + 'px';
-				tray.style.height = trayH + 'px';
-				pill.style.left = pillLeft + 'px';
-				pill.style.top = pillTop + 'px';
-				pill.style.width = pillW + 'px';
-				pill.style.height = pillH + 'px';
-				setScale(scale.toFixed(3));
-			}
-			function showCard(el) {
-				if (!el) return;
-				var switched = activeField !== el;
-				activeField = el;
-				// The pill mirrors the field above the tray. A sheet field already sits above the tray
-				// (the card lifts it), so the pill would only cover it: hide that duplicate.
-				var sheetField = groupOf(el) === 'tm-sheet';
-				// Every new field starts in lowercase letters: an email must never open shifted, and
-				// a password's dots should not come from a caps-locked tray the last field left on.
-				// Re-tapping an email field also returns it to lowercase.
-				if (switched || isEmail(el)) {
-					shift = false; caps = false; lastShiftTap = 0;
-					// A number field (birth month and year, codes) opens the digits-only layout.
-					setLayer(isNumber(el) ? 'numeric' : 'letters');
-				}
-				var name = fieldName(el);
-				nameEl.textContent = name;
-				nameEl.hidden = !name;
-				setReturnKey();
-				// place_js focuses the first field before it has created the rest of the card, so the
-				// Next chain can be one field short on this first tick. Re-label once it has finished.
-				setTimeout(function () { if (activeField === el) setReturnKey(); }, 0);
-				tray.setAttribute('aria-label', (el.getAttribute('aria-label') || el.placeholder || 'Keyboard') + ' keyboard');
-				if (!window.__tmKbOpen) {
-					layoutKeyboard();
-					updateMirror();
-					window.__tmKbOpen = true;
-					scrim.classList.add('tm-on');
-					tray.classList.add('tm-on');
-					if (sheetField) pill.classList.remove('tm-on'); else pill.classList.add('tm-on');
-					if (window.__tmChatRefresh) window.__tmChatRefresh();
-					if (window.__tmSidebarsRefresh) window.__tmSidebarsRefresh();
-				} else {
-					updateMirror();
-					if (sheetField) pill.classList.remove('tm-on'); else pill.classList.add('tm-on');
-				}
-			}
-			function hideCard() {
-				stopRepeat();
-				var down = tray.querySelectorAll('.tm-down');
-				for (var i = 0; i < down.length; i++) down[i].classList.remove('tm-down');
-				activeField = null;
-				window.__tmKbOpen = false;
-				scrim.classList.remove('tm-on');
-				tray.classList.remove('tm-on');
-				pill.classList.remove('tm-on');
-				if (window.__tmChatRefresh) window.__tmChatRefresh();
-				if (window.__tmSidebarsRefresh) window.__tmSidebarsRefresh();
-			}
-
-			document.addEventListener('focusin', function (e) {
-				var el = e.target;
-				if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
-				prepare(el);
-				if (touchDevice() && el.__tmKbGroup) showCard(el);
-				else if (window.__tmKbOpen && activeField !== el) hideCard();
-			}, true);
-			document.addEventListener('focusout', function (e) {
-				if (!activeField || e.target !== activeField) return;
-				setTimeout(function () {
-					if (!activeField) return;
-					var nextEl = document.activeElement;
-					// The sheet's Next, or a tap on another field, hands the tray straight over.
-					if (nextEl && nextEl !== activeField && nextEl.__tmKbGroup) return;
-					if (nextEl !== activeField && !tray.contains(nextEl) && !pill.contains(nextEl)) hideCard();
-				}, 0);
-			}, true);
-
-			// A tap on a field puts the caret where the finger is. iOS keeps the caret put while
-			// inputmode="none" is on, so the tray does the hit-testing itself.
-			document.addEventListener('pointerdown', function (e) {
-				var el = e.target;
-				if (!el || el.tagName !== 'INPUT' || !touchDevice() || !el.__tmKbGroup) return;
-				var x = e.clientX;
-				setTimeout(function () {
-					if (document.activeElement === el) moveCaretToTap(el, x);
-				}, 0);
-			}, true);
-
-			tray.addEventListener('pointerdown', function (e) {
-				var key = e.target.closest && e.target.closest('.tm-kb-key');
-				if (!key) return;
-				e.preventDefault();
-				e.stopPropagation();
-				if (activeField) { try { activeField.focus({ preventScroll: true }); } catch (err) { activeField.focus(); } }
-				key.classList.add('tm-down');
-				try { key.setPointerCapture(e.pointerId); } catch (err) {}
-				if (key.dataset.emoji) { insert(key.dataset.emoji); return; }
-				var k = key.getAttribute('data-k');
-				if (k === 'backspace') startBackspaceRepeat();
-				else act(k);
-			});
-			window.addEventListener('pointerup', function () {
-				stopRepeat();
-				var down = tray.querySelectorAll('.tm-down');
-				for (var i = 0; i < down.length; i++) down[i].classList.remove('tm-down');
-			}, true);
-			window.addEventListener('pointercancel', function () {
-				stopRepeat();
-				var down = tray.querySelectorAll('.tm-down');
-				for (var i = 0; i < down.length; i++) down[i].classList.remove('tm-down');
-			}, true);
-			tray.addEventListener('mousedown', function (e) {
-				if (e.target.closest && e.target.closest('.tm-kb-key, #tm-kb-close, #tm-kb-send')) e.preventDefault();
-			});
-			tray.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-			pill.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-			sendEl.addEventListener('mousedown', function (e) { e.preventDefault(); });
-			// A key or the scrim must not scroll/select the page under the tray.
-			['touchstart', 'touchmove', 'touchend'].forEach(function (type) {
-				tray.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
-				pill.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
-				scrim.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
-			});
-			// A tap outside the tray only puts the keyboard away; the same tap continues to the card
-			// underneath (the scrim is visual only), so Next/Submit works on the first press.
-			document.addEventListener('pointerdown', function (e) {
-				if (!window.__tmKbOpen) return;
-				var el = e.target;
-				if (tray.contains(el) || pill.contains(el)) return;
-				if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.__tmKbGroup) return;
-				dismissKeyboard();
-			}, true);
-			scrim.addEventListener('pointerdown', function (e) {
-				e.preventDefault();
-				e.stopPropagation();
-				dismissKeyboard();
-			});
-			pill.addEventListener('pointerdown', function (e) {
-				if (e.target === sendEl) return;
-				e.preventDefault();
-				e.stopPropagation();
-				if (activeField) { try { activeField.focus({ preventScroll: true }); } catch (err) { activeField.focus(); } }
-			});
-						sendEl.addEventListener('pointerdown', function (e) {
-				e.preventDefault();
-				e.stopPropagation();
-				send();
-			});
-
-			EMOJI.forEach(function (ch) {
-				var b = document.createElement('button');
-				b.type = 'button';
-				b.tabIndex = -1;
-				b.className = 'tm-kb-key';
-				b.setAttribute('data-emoji', ch);
-				b.setAttribute('aria-label', 'Emoji ' + ch);
-				b.textContent = ch;
-				emojiGrid.appendChild(b);
-			});
-			renderShift();
-			layerLabel();
-			window.addEventListener('resize', function () { if (window.__tmKbOpen) layoutKeyboard(); }, { passive: true });
-			if (window.visualViewport) {
-				window.visualViewport.addEventListener('resize', function () { if (window.__tmKbOpen) layoutKeyboard(); }, { passive: true });
-				window.visualViewport.addEventListener('scroll', function () { if (window.__tmKbOpen) layoutKeyboard(); }, { passive: true });
-			}
 		})();
 	</script>
 
@@ -3128,7 +2284,7 @@
 
 			var GROUP = 'tm-toolbar';
 			var LAB = window.location.search.indexOf('tm=1') >= 0;
-			var sideQuery = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 599.98px)');
+			var coarseQuery = window.matchMedia('(pointer: coarse)');
 			window.__tmToolbarCovered = window.__tmToolbarCovered === true;
 			window.__tmToolbarOn = window.__tmToolbarOn === true;
 			window.__tmToolbarInput = { seq: 0, events: [] };
@@ -3300,7 +2456,7 @@
 			function placeChatNodes(m) {
 				var strip = m !== 'side';
 				// A fallback bar has no room for the pill, so the chat button opens the history and
-				// the same form docks under it (still the toolbar's field, still the tray's field).
+				// the same form docks under it (still the toolbar's field).
 				var formSlot = strip ? (fallback ? historyBody : chatDiv) : logEl;
 				if (form.parentNode !== formSlot) formSlot.appendChild(form);
 				var signinSlot = strip ? chatDiv : logEl;
@@ -3329,8 +2485,20 @@
 				historyEl.setAttribute('aria-hidden', (expanded && mode === 'strip') ? 'false' : 'true');
 			}
 
+			// The stable stage plus the visible strip of the page. stageW/stageH and landscape ignore
+			// the on-screen keyboard; visTop/visBottom are what the composer may actually use.
 			function viewport() {
-				return { w: window.innerWidth, h: window.innerHeight };
+				var v = window.__tmViewUpdate ? window.__tmViewUpdate() : window.__tmView;
+				if (v && v.stageW > 0 && v.stageH > 0) {
+					return { w: v.stageW, h: v.stageH, landscape: v.landscape,
+						visTop: v.visTop, visBottom: v.visBottom, keyboard: v.keyboard };
+				}
+				var w = window.innerWidth, h = window.innerHeight;
+				return { w: w, h: h, landscape: w > h, visTop: 0, visBottom: h, keyboard: 0 };
+			}
+			function sidewaysPhone(vp) {
+				vp = vp || viewport();
+				return coarseQuery.matches && vp.landscape && vp.h <= 599.98;
 			}
 			function safeArea() {
 				var s = window.get_safe_area ? window.get_safe_area() : null;
@@ -3347,6 +2515,7 @@
 				var r = app.getBoundingClientRect();
 				if (!r.width || !r.height) return;
 				var w = r.width;
+				var sideways = sidewaysPhone(vp);
 				var isNarrow = w < 780;
 				var isShort = r.height < 520;
 				narrow = isNarrow;
@@ -3359,9 +2528,10 @@
 				var margin = 12 * sc;
 				var left = r.left + margin;
 				var width = Math.max(240 * sc, r.width - 2 * margin);
-				var bottom = Math.max(0, vp.h - r.bottom + 9 * sc);
+				// Sit on the game's bottom edge normally; when the phone keyboard has cut the visible
+				// strip, the bar rides above it instead of hiding behind it.
+				var bottom = Math.max(0, vp.h - Math.min(r.bottom, vp.visBottom) + 9 * sc);
 				var rightMargin = Math.max(0, vp.w - r.right);
-				var sidewaysPhone = sideQuery.matches && vp.w > vp.h;
 				// Measure the on-screen room between the left group (stamps/map/home) and the right
 				// group (backpack/camera/settings) before choosing a chat mode. The chat slot is
 				// skipped: the pill replaces the folded icon in that slot. Child offsetWidth is in
@@ -3390,7 +2560,7 @@
 				// narrow bar hands the chat over to the P5 right-bar card and its folded icon; the
 				// old rule sent every page >=750 px wide to P5, which is why the owner saw the icon.
 				// (P5 is now the no-room fallback; see the comment above.)
-				mode = (sidewaysPhone && rightMargin >= 80 && vp.w >= 750
+				mode = (sideways && rightMargin >= 80 && vp.w >= 750
 					&& freeOnScreen !== null && freeOnScreen < 110) ? 'side' : 'strip';
 				fallback = mode === 'strip' && freeOnScreen !== null && freeOnScreen < 110;
 				bar.classList.toggle('tm-mode-side', mode === 'side');
@@ -3398,7 +2568,8 @@
 				bar.classList.toggle('tm-strip-fallback', mode === 'strip' && fallback);
 				var key = [r.left.toFixed(1), r.top.toFixed(1), r.width.toFixed(1), r.height.toFixed(1),
 					left.toFixed(1), width.toFixed(1), bottom.toFixed(1), sc.toFixed(3), narrow, mode, fallback,
-					expanded, window.__tmKbOpen === true, window.__tmToolbarOn === true,
+					expanded, window.__tmToolbarOn === true,
+					vp.visTop.toFixed(1), vp.visBottom.toFixed(1), vp.keyboard.toFixed(1),
 					safe.top.toFixed(1), safe.right.toFixed(1), safe.bottom.toFixed(1), safe.left.toFixed(1)].join('|');
 				if (!force && key === lastLayout) return;
 				lastLayout = key;
@@ -3425,8 +2596,10 @@
 				if (mode === 'side') {
 					cardW = Math.max(64, rightMargin - 12);
 					cardL = r.right + 6;
-					cardT = Math.max(0, safe.top) + 6;
-					cardH = Math.max(80, vp.h - cardT - Math.max(0, safe.bottom) - 6);
+					// visTop/visBottom already carry the safe-area insets and the visual viewport's pan;
+					// the card and its composer stay inside that strip as the keyboard opens and closes.
+					cardT = Math.max(0, vp.visTop) + 6;
+					cardH = Math.max(80, vp.visBottom - cardT - 6);
 					if (cardL + cardW > vp.w - 6) cardW = Math.max(64, vp.w - 6 - cardL);
 					tmc = Math.max(0.62, Math.min(1, cardW / 220));
 				}
@@ -3436,7 +2609,6 @@
 				chatEl.style.width = cardW.toFixed(1) + 'px';
 				chatEl.style.height = cardH.toFixed(1) + 'px';
 				chatEl.style.setProperty('--tmc', tmc.toFixed(3));
-				chatEl.classList.toggle('tm-typing', window.__tmKbOpen === true);
 				chatEl.classList.toggle('tm-on', mode === 'side' && expanded && window.__tmToolbarOn === true);
 				// The strip sits 6 px above the bar, aligned with its left edge, and no wider than 440.
 				var lift = vp.h - br.top + 6 * sc;
@@ -3586,7 +2758,7 @@
 				var chat = window.__tmToolbar && window.__tmToolbar.chat;
 				var guest = window.__tmChatGuest === true || (!window.__tmChatDemo && chat && chat.guest === true);
 				// In the strip this button only exists on a frame too narrow for the pill. It opens
-				// the history backdrop, whose docked form is then focused (and the tray opens on a
+				// the history backdrop, whose docked form is then focused (and the phone's keyboard opens on a
 				// touch phone). A guest gets the account sheet instead: there is no input to open.
 				if (mode === 'strip') {
 					if (guest) { queue('b', 'signin'); return; }
@@ -3608,7 +2780,6 @@
 			});
 			input.addEventListener('focus', function () {
 				focused = true;
-				if (window.__tmKbPrepare) window.__tmKbPrepare(input, GROUP);
 				queue('f', true);
 				// Focusing never folds the surface again (the owner asked for a stable chat surface); it
 				// only makes sure the history is open when the field somehow got focus while closed.
@@ -3619,14 +2790,9 @@
 				focused = false;
 				queue('f', false);
 				// In the strip, blur (Escape, the game, or anything outside) folds the history away.
-				// A deferred check lets the settings buttons keep focus. Focus that moves into the
-				// in-game keyboard or its field mirror is not leaving the chat: on a real tap the
-				// tray opens under the finger and the touchend lands on a key, so folding here
-				// would hide the history the tap just opened.
+				// A deferred check lets the settings buttons keep focus.
 				if (mode === 'strip') setTimeout(function () {
-					var a = document.activeElement;
-					var inKeyboard = !!(a && a.closest && a.closest('#tm-kb, #tm-kb-pill'));
-					if (!focused && expanded && !inKeyboard) setExpanded(false, false, false);
+					if (!focused && expanded) setExpanded(false, false, false);
 				}, 0);
 			});
 			input.addEventListener('input', function () {
@@ -3636,20 +2802,11 @@
 				e.stopPropagation();
 				if (e.key === 'Escape') {
 					e.preventDefault();
-					// The tray's scrim dispatches Escape: that should dismiss the keyboard and leave
-					// the P5 card open (the card's own close button folds it away).
-					if (window.__tmKbOpen) {
-						try { input.blur(); } catch (err) {}
-					} else {
-						setExpanded(false, false, false);
-						try { input.blur(); } catch (err) {}
-					}
+					setExpanded(false, false, false);
+					try { input.blur(); } catch (err) {}
 				} else if (e.key === 'Enter') {
 					e.preventDefault();
 					send();
-					// The tray's Send arrives as this same Enter. Let the message queue, then drop
-					// focus so the tray closes and the right-bar card is all history again.
-					if (window.__tmKbOpen) setTimeout(function () { try { input.blur(); } catch (err) {} }, 0);
 				}
 			});
 			input.addEventListener('keyup', function (e) { e.stopPropagation(); });
@@ -3719,9 +2876,6 @@
 			chatEl.addEventListener('wheel', function (e) { e.stopPropagation(); }, { passive: true });
 			historyEl.addEventListener('wheel', function (e) { e.stopPropagation(); }, { passive: true });
 
-			// The tray keyboard tells the card when it opens/closes so P5 hides its own input row
-			// immediately rather than at the next room frame.
-			window.__tmChatRefresh = function () { lastLayout = ''; layout(true); };
 			// Lab-only (?tm=1): paint a sample room history in the card/strip (the live room is empty
 			// in the screenshots) and show its last four lines as fresh bottom-left strips. Passing
 			// null restores the real lines on the next toolbar draw.
@@ -3749,10 +2903,11 @@
 			function removeAllIdle() { clearIdle(); }
 
 			window.addEventListener('resize', function () { lastLayout = ''; layout(true); }, { passive: true });
+			window.addEventListener('orientationchange', function () { lastLayout = ''; layout(true); }, { passive: true });
 			if (window.visualViewport) {
 				window.visualViewport.addEventListener('resize', function () { lastLayout = ''; layout(true); }, { passive: true });
+				window.visualViewport.addEventListener('scroll', function () { lastLayout = ''; layout(true); }, { passive: true });
 			}
-			if (window.__tmKbPrepare) window.__tmKbPrepare(input, GROUP);
 			bar.classList.toggle('tm-narrow', narrow);
 		})();
 	</script>
@@ -3772,10 +2927,10 @@
 			function isField(t) {
 				return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 			}
-			// The page-layer keyboard's own controls: a touch there must not become a game press or
+			// The page's own controls over the canvas: a touch there must not become a game press or
 			// hold the canvas while the card is up.
-			function inKeyboard(t) {
-				return !!(t && t.closest && t.closest('#tm-kb, #tm-kb-pill, #tm-kb-scrim, #tm-toolbar, #tm-toolbar-mail, #tm-chat, #tm-chat-idle, #tm-chat-history'));
+			function inPageUi(t) {
+				return !!(t && t.closest && t.closest('#tm-toolbar, #tm-toolbar-mail, #tm-chat, #tm-chat-idle, #tm-chat-history'));
 			}
 			function onCanvas(t) {
 				return t === document.body || t === document.documentElement || (t && t.id === 'canvas');
@@ -3788,7 +2943,7 @@
 			// press lands ~25 CSS px off. Screen.press reads these numbers in that one-frame window.
 			// Recorded in the capture phase, before the engine's own listener.
 			function noteInput(e, down) {
-				if (inKeyboard(e && e.target)) return;
+				if (inPageUi(e && e.target)) return;
 				// A move is the only proof that a held pointer is still alive; it also reveals a release
 				// the page never got (a lost mouseup leaves e.buttons 0 on the next move).
 				if (window.__tmPointerDown) {
@@ -3837,7 +2992,7 @@
 			function pointerDown(e) {
 				// A right/middle press is not a game tap; it must not hold the canvas either.
 				if (e && e.type === 'mousedown' && e.button !== 0) return;
-				if (inKeyboard(e && e.target)) return;
+				if (inPageUi(e && e.target)) return;
 				window.__tmPointerDown = true
 				window.__tmPointerAt = performance.now()
 				noteInput(e, true)

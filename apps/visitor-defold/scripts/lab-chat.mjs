@@ -1,7 +1,7 @@
 // The visitor chat on every shape. Large frames use the light strip: the input pill in the
 // toolbar, recent lines fading bottom-left, and the full history while the pill has the focus.
 // A sideways phone also uses the strip whenever the toolbar has room for the pill; only a bar
-// too narrow for it keeps the P5 right-bar card (open, tray keyboard, Send).
+// too narrow for it keeps the P5 right-bar card (open, the phone's keyboard, Send).
 //
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-chat.mjs \
 //     dist/html5-hooks/TinyMuseums out/chat-ui
@@ -83,7 +83,7 @@ const NARROW = [
   { id: '700x800', w: 700, h: 800, dpr: 1, touch: false, fallback: false },
   { id: '240x600', w: 240, h: 600, dpr: 1, touch: false, fallback: true },
   // The owner's short sideways phones: the pill and the stamp count must all be there, and the
-  // tray must open from the pill.
+  // field must be typable from the pill.
   { id: '667x221', w: 667, h: 221, dpr: 3, touch: true, fallback: false, insets: '47,47,0,21' },
   { id: '667x308', w: 667, h: 308, dpr: 3, touch: true, fallback: false, insets: '47,47,0,21' },
   { id: '667x375', w: 667, h: 375, dpr: 3, touch: true, fallback: false, insets: '47,47,0,21' },
@@ -169,9 +169,9 @@ const snap = (P) => P.page.evaluate(() => {
     fallback: !!barEl && barEl.classList.contains('tm-strip-fallback'),
     stageTop: window.__tmToolbarStageTop || 0,
     events: (window.__tmToolbarEventLog || []).slice(-40),
-    kb: document.getElementById('tm-kb').classList.contains('tm-on'),
     joy: document.getElementById('tm-joy-base').classList.contains('tm-on'),
     vw: innerWidth, vh: innerHeight,
+    view: window.__tmView ? { ...window.__tmView } : null,
   }
 })
 const inside = (a, b, tol = 1) => !!a && !!b && a.x >= b.x - tol && a.y >= b.y - tol && a.right <= b.right + tol && a.bottom <= b.bottom + tol
@@ -316,24 +316,18 @@ async function runSide(engine, size) {
     await shot(P, 'open')
 
     await page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus({ preventScroll: true }) })
-    await page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
     await sleep(220)
-    for (const ch of ['s', 'e', 'e', 'space', 'y', 'o', 'u', 'space', 't', 'h', 'e', 'r', 'e']) {
-      const loc = page.locator(`#tm-kb-letters [data-k="${ch}"]`)
-      if (!await loc.count()) throw new Error('missing tray key ' + ch)
-      await loc.tap()
-      await sleep(25)
-    }
+    check(await page.$eval('#tm-toolbar-text', (e) => document.activeElement === e && !e.readOnly && e.getAttribute('inputmode') !== 'none'),
+      `${tag}: the card input takes the phone's keyboard`)
+    await page.keyboard.type('see you there')
     const t = await snap(P)
-    check(t.kb, `${tag}: tapping the card input opens the tray keyboard`)
     check(inside(t.card, { x: 0, y: 0, right: t.vw, bottom: t.vh }), `${tag}: the chat card stays on screen while typing`)
-    check(!t.joy, `${tag}: joystick stays hidden while typing`)
-    check(await page.$eval('#tm-toolbar-text', (e) => e.value) === 'see you there', `${tag}: tray keys edit the real field`)
+    check(!!t.input && inside(t.input, t.card), `${tag}: the input is shown in the card while typing`)
+    check(await page.$eval('#tm-toolbar-text', (e) => e.value) === 'see you there', `${tag}: typing edits the real field`)
     await shot(P, 'typing')
-    await page.locator('#tm-kb-letters [data-k="send"]').tap()
+    await page.keyboard.press('Enter')
     await sleep(500)
-    check(await page.$eval('#tm-kb', (e) => !e.classList.contains('tm-on')), `${tag}: Send closes the tray`)
-    check(await page.$eval('#tm-chat', (e) => e.classList.contains('tm-on')), `${tag}: Send leaves the card open`)
+    check(await page.$eval('#tm-chat', (e) => e.classList.contains('tm-on')), `${tag}: Enter leaves the card open`)
     check(P.errors.length === 0, `${tag}: no page errors${P.errors.length ? ' (' + P.errors.slice(0, 2).join(' | ') + ')' : ''}`)
   } catch (e) {
     check(false, `${tag}: lab failed (${e && e.message ? e.message : e})`)
@@ -372,19 +366,13 @@ async function runNarrow(engine, size) {
     await shot(P, 'pill-stamps')
     if (size.touch && !size.fallback) {
       await page.evaluate(() => { const e = document.getElementById('tm-toolbar-text'); if (e) e.focus({ preventScroll: true }) })
-      await page.waitForSelector('#tm-kb.tm-on', { timeout: 5000 })
       await page.waitForFunction(() => document.getElementById('tm-chat-history').classList.contains('tm-on'), null, { timeout: 5000 })
-      for (const ch of ['h', 'i']) {
-        const loc = page.locator(`#tm-kb-letters [data-k="${ch}"]`)
-        if (!await loc.count()) throw new Error('missing tray key ' + ch)
-        await loc.tap()
-        await sleep(25)
-      }
+      await page.keyboard.type('hi')
       const typed = await page.$eval('#tm-toolbar-text', (e) => e.value)
-      check(typed === 'hi', `${tag}: the tray types in the pill`, JSON.stringify(typed))
-      check(await page.$eval('#tm-toolbar-text', (e) => e.getAttribute('inputmode')) === 'none',
-        `${tag}: the pill uses inputmode=none on a phone`)
-      await shot(P, 'chat-tray')
+      check(typed === 'hi', `${tag}: the phone's keyboard types in the pill`, JSON.stringify(typed))
+      check(await page.$eval('#tm-toolbar-text', (e) => e.getAttribute('inputmode') !== 'none' && !e.readOnly),
+        `${tag}: the pill lets the phone raise its keyboard`)
+      await shot(P, 'chat-typing')
       await page.keyboard.press('Escape')
       await sleep(200)
     }
@@ -396,6 +384,88 @@ async function runNarrow(engine, size) {
   }
 }
 
+// A phone keyboard shrinks only the visual viewport (iOS). The page contract must keep the stage
+// and its orientation, while the HTML composer (bar pill or P5 card) moves into the visible strip.
+async function setVisualViewport(page, height, offsetTop) {
+  await page.evaluate(({ height, offsetTop }) => {
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: { width: innerWidth, height, offsetTop, pageTop: offsetTop, scale: 1 },
+    })
+    if (window.__tmViewUpdate) window.__tmViewUpdate()
+    window.dispatchEvent(new Event('resize'))
+  }, { height, offsetTop })
+  await sleep(250)
+}
+async function clearVisualViewport(page) {
+  await page.evaluate(() => {
+    delete window.visualViewport
+    if (window.__tmViewUpdate) window.__tmViewUpdate()
+    window.dispatchEvent(new Event('resize'))
+  })
+  await sleep(250)
+}
+async function runKeyboard(engine, size) {
+  const P = await open(size)
+  P.size = size
+  const { page } = P
+  const tag = `${engine} ${size.id} keyboard`
+  try {
+    await page.evaluate(() => window.__tmChatPreview && window.__tmChatPreview([], 3))
+    const before = await snap(P)
+    check(!!before.view, `${tag}: window.__tmView is published`)
+    const stage0 = before.view && { w: before.view.stageW, h: before.view.stageH, land: before.view.landscape }
+    const app0 = before.app
+    const kbHeight = Math.max(120, Math.round(size.h * 0.38))
+    await setVisualViewport(page, kbHeight, 0)
+    const k = await snap(P)
+    check(k.view && k.view.keyboard > 0, `${tag}: keyboard is the visible-height cut (${k.view ? k.view.keyboard : 'none'})`)
+    check(k.view && k.view.stageW === stage0.w && k.view.stageH === stage0.h && k.view.landscape === stage0.land,
+      `${tag}: stage and orientation ignore the keyboard (${k.view && `${k.view.stageW}x${k.view.stageH} ${k.view.landscape}`})`)
+    check(k.view && k.view.visBottom < before.view.visBottom,
+      `${tag}: visBottom follows the shrunken visual viewport (${k.view && k.view.visBottom})`)
+    check(!!k.app && Math.abs(k.app.w - app0.w) <= 0.5 && Math.abs(k.app.h - app0.h) <= 0.5,
+      `${tag}: the stage does not resize (${k.app && `${k.app.w.toFixed(1)}x${k.app.h.toFixed(1)}`})`)
+    check(k.mode === before.mode, `${tag}: opening the keyboard does not flip the chat layout (${k.mode})`)
+    check(k.bar && k.bar.bottom <= k.view.visBottom + 1.5,
+      `${tag}: the bar stays above the keyboard (${k.bar && k.bar.bottom.toFixed(1)} <= ${k.view.visBottom.toFixed(1)})`)
+    check(k.form && k.form.bottom <= k.view.visBottom + 1.5 && k.form.y >= k.view.visTop - 1.5,
+      `${tag}: the composer is in the visible strip`)
+    check(k.input && k.input.bottom <= k.view.visBottom + 1.5 && k.input.y >= k.view.visTop - 1.5,
+      `${tag}: the input stays visible and tappable above the keyboard`)
+    check(k.send && k.send.bottom <= k.view.visBottom + 1.5 && k.send.y >= k.view.visTop - 1.5,
+      `${tag}: Send stays visible and tappable above the keyboard`)
+    await shot(P, 'keyboard-open')
+
+    // A visual-viewport pan moves the visible strip down; the composer follows it.
+    await setVisualViewport(page, kbHeight, 40)
+    const panned = await snap(P)
+    check(panned.view && panned.view.visTop > k.view.visTop + 1 && panned.view.visBottom > k.view.visBottom + 1,
+      `${tag}: visTop/visBottom include the visual viewport offsetTop`)
+    check(panned.input && panned.input.y > k.input.y + 1 && panned.input.bottom <= panned.view.visBottom + 1.5,
+      `${tag}: the composer follows a panned visible strip`)
+    await shot(P, 'keyboard-pan')
+
+    await clearVisualViewport(page)
+    const after = await snap(P)
+    check(after.view && after.view.keyboard === 0, `${tag}: keyboard dismisses back to zero`)
+    check(after.view && after.view.stageW === stage0.w && after.view.stageH === stage0.h,
+      `${tag}: the stage is unchanged after dismiss`)
+    check(after.form && Math.abs(after.form.y - before.form.y) <= 2 && Math.abs(after.form.bottom - before.form.bottom) <= 2,
+      `${tag}: the composer settles back after dismiss`)
+    check(P.errors.length === 0, `${tag}: no page errors${P.errors.length ? ' (' + P.errors.slice(0, 2).join(' | ') + ')' : ''}`)
+  } catch (e) {
+    check(false, `${tag}: lab failed (${e && e.message ? e.message : e})`)
+  } finally {
+    await P.ctx.close().catch(() => {})
+  }
+}
+
+const KEYBOARD = [
+  { id: '390x844', w: 390, h: 844, dpr: 3, touch: true, mode: 'strip', insets: '0,0,47,21' },
+  { id: '844x390', w: 844, h: 390, dpr: 3, touch: true, mode: 'strip', insets: '47,47,0,21' },
+].filter((s) => !ONLY || ONLY.split(',').includes(s.id))
+
 const engines = (process.env.ENGINES || 'chromium').split(',')
 for (const engine of engines) {
   for (const size of SIZES) {
@@ -403,6 +473,7 @@ for (const engine of engines) {
     else await runStrip(engine, size)
   }
   for (const size of NARROW) await runNarrow(engine, size)
+  for (const size of KEYBOARD) await runKeyboard(engine, size)
 }
 await writeFile(join(out, 'report.json'), JSON.stringify({ sizes: SIZES, narrow: NARROW, failures }, null, 2))
 console.log(`screenshots: ${out}`)

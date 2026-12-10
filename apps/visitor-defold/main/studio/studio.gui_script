@@ -61,7 +61,7 @@ end
 
 local function clamp_scrolls(self)
   if not self.L then return end
-  self.content_scroll = math.max(0, math.min(Studio.max_scroll(self.L, self.W, self.H), self.content_scroll or 0))
+  self.content_scroll = math.max(0, math.min(Studio.max_scroll(self.L, self.W, self.H) + (self.kb_room or 0), self.content_scroll or 0))
   self.nav_scroll = math.max(0, math.min(Studio.max_nav_scroll(self.L, self.W), self.nav_scroll or 0))
 end
 
@@ -1144,7 +1144,34 @@ function final(self)
   if html5 then html5.run(TextInput.tab_js(false)) end
 end
 
+-- The phone's keyboard (window.__tmView): while a Studio field has focus, the content may scroll as far
+-- as the keyboard covers, and scrolls until the focused field sits above it.
+-- shortcut: page px per css unit is taken as canvas height / self.H, and the per-frame re-measure absorbs
+-- any letterbox error; measure through Screen's frame if fields ever overshoot visibly.
+local KB_JS = "(function(){var e=document.activeElement,c=document.getElementById('canvas'),w=window.__tmView;"
+  .. "if(!c||!w||!(w.keyboard>0)||!e||!/^(INPUT|TEXTAREA)$/.test(e.tagName))return '';"
+  .. "var r=c.getBoundingClientRect(),b=e.getBoundingClientRect();"
+  .. "return (r.bottom-w.visBottom)+' '+(b.bottom+12-w.visBottom)+' '+r.height})()"
+
+local function keyboard_scroll(self)
+  if not html5 or not self.L then return end
+  local cover, over, ch = (html5.run(KB_JS) or ""):match("^(%-?[%d.]+) (%-?[%d.]+) ([%d.]+)$")
+  cover, over, ch = tonumber(cover), tonumber(over), tonumber(ch)
+  if not cover or not ch or ch <= 0 then
+    if (self.kb_room or 0) > 0 then self.kb_room = 0; apply_scroll(self) end
+    return
+  end
+  local k = ch / self.H
+  local room, scroll = math.max(0, cover / k), self.content_scroll or 0
+  local target = math.min(Studio.max_scroll(self.L, self.W, self.H) + room, scroll + math.max(0, over / k))
+  if math.abs(room - (self.kb_room or 0)) > 1 or target - scroll > 1 then
+    self.kb_room, self.content_scroll = room, math.max(scroll, target)
+    apply_scroll(self)
+  end
+end
+
 function update(self, dt)
+  keyboard_scroll(self)
   local inbox = self.inbox
   self.inbox = {}
   for _, fn in ipairs(inbox) do fn() end

@@ -96,4 +96,6 @@ test("guest board: the compose stage rises over a phone keyboard, not over a bro
   eq(G.keyboard_lift(844, 760, 0, 330, 700), 0)
   eq(G.keyboard_lift(844, 500, 0, 330, 700), 265)
   eq(G.keyboard_lift(844, 500, 0, 100, 200), 0)
+  -- A short sideways phone: centring would push the note's top off screen, so its top stays 8 px in.
+  eq(G.keyboard_lift(309, 139, 0, 60, 280), 52)
 end)

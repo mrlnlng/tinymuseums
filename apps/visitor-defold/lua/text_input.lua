@@ -19,7 +19,7 @@ local function q(s) return (string.format("%q", tostring(s)):gsub("\\\n", "\\n")
 -- fields from their design rects. reset empties them; focus names the one to focus.
 function M.place_js(group, fields, boxes, reset, focus)
   local out = { "(function(){window.__tmKey=window.__tmKey||{};window.__tmFields=window.__tmFields||{};",
-    "function f(id,tag,group){var e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;e.__tmKbGroup=group;",
+    "function f(id,tag,group){var e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;",
     "e.style.cssText='position:fixed;margin:0;padding:0;border:0;background:transparent;outline:none;resize:none;z-index:10;'+",
     "'font-family:\"Sniglet\",ui-rounded,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;';",
     "e.addEventListener('keydown',function(ev){ev.stopPropagation();if(ev.key==='Escape'){window.__tmKey[", q(group), "]='escape'}",
@@ -53,22 +53,25 @@ function M.place_js(group, fields, boxes, reset, focus)
     out[#out + 1] = ("(function(){var e=f(%s,%s,%s);e.maxLength=%d;e.placeholder=%s;e.setAttribute('aria-label',%s);"):format(
       q(id), q(fd.tag or "input"), q(group), fd.max or 524288, q(fd.placeholder or ""), q(fd.label or fd.placeholder or fd.id))
     if fd.password then out[#out + 1] = "e.type='password';"
-    elseif fd.keyboard == "email" then out[#out + 1] = "e.type='email';e.spellcheck=false;"
-    elseif fd.keyboard == "number" then out[#out + 1] = "e.setAttribute('data-kb','number');e.pattern='[0-9]*';" end
-    if fd.autocomplete then out[#out + 1] = ("e.autocomplete=%s;"):format(q(fd.autocomplete)) end
-    out[#out + 1] = ("at(e,%s);"):format(box)
-    -- A field the card has hidden while the tray keyboard is up stays in the page (display block, so
-    -- the tray's Next still finds it) but is invisible and cannot take a tap. Focusing it through
-    -- Next lets the card reveal it in the next draw.
-    if fd.hidden then
-      out[#out + 1] = "e.style.opacity='0';e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');"
-    else
-      out[#out + 1] = "e.style.opacity='';e.style.pointerEvents='';e.removeAttribute('aria-hidden');"
+    elseif fd.keyboard == "email" then
+      out[#out + 1] = "e.type='email';e.setAttribute('inputmode','email');e.setAttribute('autocapitalize','none');"
+        .. "e.setAttribute('autocorrect','off');e.spellcheck=false;"
+    elseif fd.keyboard == "number" then
+      out[#out + 1] = "e.setAttribute('data-kb','number');e.pattern='[0-9]*';e.setAttribute('inputmode','numeric');"
     end
-    out[#out + 1] = "if(window.__tmKbPrepare)window.__tmKbPrepare(e);"
-    if reset then out[#out + 1] = "e.value='';" end
-    if fd.value ~= nil then out[#out + 1] = ("e.value=%s;"):format(q(fd.value)) end
-    if focus == fd.id then out[#out + 1] = "e.focus();" end
+    if fd.autocomplete then out[#out + 1] = ("e.autocomplete=%s;"):format(q(fd.autocomplete)) end
+    -- A one-time code may arrive by paste or autofill with spaces or dashes ("123 456", "123-456"):
+    -- keep the digits and never more than six, while the element still accepts a 12-char paste.
+    if fd.digits or fd.autocomplete == "one-time-code" then
+      out[#out + 1] = "function n(){var v=e.value.replace(/\\D/g,'').slice(0,6);if(v!==e.value)e.value=v}"
+      out[#out + 1] = "e.addEventListener('input',n);e.addEventListener('change',n);"
+    end
+    out[#out + 1] = ("at(e,%s);"):format(box)
+    -- A redraw must not disturb the field being typed in: assigning an equal value moves the caret
+    -- to the end on some browsers, and re-focusing can drop a phone keyboard.
+    if reset then out[#out + 1] = "if(e.value!=='')e.value='';" end
+    if fd.value ~= nil then out[#out + 1] = ("var v=%s;if(e.value!==v)e.value=v;"):format(q(fd.value)) end
+    if focus == fd.id then out[#out + 1] = "if(document.activeElement!==e)e.focus();" end
     out[#out + 1] = "})();"
     css[#css + 1] = "#" .. id .. "::placeholder"
     els[#els + 1] = ("%s:document.getElementById(%s)"):format(q(fd.id), q(id))
@@ -100,6 +103,16 @@ end
 -- Hides every field of a group without moving the page's focus (the cards change field by field).
 function M.hide_group_js(group)
   return ("[].forEach.call(document.querySelectorAll('[id^=%s]'),function(e){e.style.display='none'})"):format(q(group .. "-"))
+end
+
+-- Hides only the group's fields that are not in keep_ids (the field ids still drawn), without
+-- blurring anything: a field leaving the view is put away, a field being typed in stays mounted.
+function M.hide_others_js(group, keep_ids)
+  local keep = {}
+  for _, id in ipairs(keep_ids) do keep[#keep + 1] = q(id) end
+  return ("[].forEach.call(document.querySelectorAll('[id^=%s]'),function(e){"
+    .. "if((e.tagName==='INPUT'||e.tagName==='TEXTAREA')&&[%s].indexOf(e.id)<0)e.style.display='none'})"):format(
+    q(group .. "-"), table.concat(keep, ","))
 end
 
 -- The fields' values and the last key ("escape" | "submit" | ""), as JSON [v1, v2, ..., key]; the key is

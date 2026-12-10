@@ -71,22 +71,6 @@ test("sheet: a sideways phone's account card fills the stage and spare height be
   eq(card.pad_top, Sheet.ACCOUNT.full_peek)
 end)
 
-test("sheet: typing stops the sideways card just above the tray and pins the focused field there", function()
-  local items = {
-    { kind = "progress", h = 30, fixed = true },
-    { kind = "title", h = 33, fixed = true },
-    { kind = "field", h = 74 },
-  }
-  local card = Sheet.layout_account(items, 1024, 0, 576,
-    { buttons = true, full_height = true, typing = true, visible_bottom = 314 })
-  eq(card.y, Sheet.ACCOUNT.typing_top)
-  eq(card.h, 304)
-  eq(card.pad_top, Sheet.ACCOUNT.typing_top_buttons)
-  eq(card.body_top, items[3].box.y)
-  eq(math.floor(items[3].box.y + items[3].box.h + 0.5), math.floor(card.body_bottom + 0.5))
-  eq(card.scroll_max, 0)
-end)
-
 test("sheet: a short screen keeps the title fixed and scrolls the body inside the card", function()
   local items = {
     { kind = "progress", h = 30, fixed = true },

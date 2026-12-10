@@ -28,11 +28,6 @@ test("text input: the page's fields are made once per group and id, laid over th
   has(js, 'f("tm-gb-message","textarea","tm-gb")'); has(js, 'f("tm-gb-name","input","tm-gb")')
   has(js, "e.maxLength=280;"); has(js, 'e.placeholder="Write your note…"'); has(js, 'e.autocomplete="name"')
   has(js, "at(e,[1.00,2.00,3.00,4.00,16.00,\"1.2\",\"#000\",\"400\"])")
-  -- The page-layer keyboard gets each field after its type/autocomplete are known, before focus.
-  has(js, "if(window.__tmKbPrepare)window.__tmKbPrepare(e);")
-  local prepare = js:find("window.__tmKbPrepare(e);", 1, true)
-  local focus = js:find("e.focus();", 1, true)
-  ok(prepare and focus and prepare < focus, "prepare runs before the field is focused")
   has(js, "e.value='';"); has(js, "e.focus();")
   has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:#6b6b6b;opacity:1}')
   -- The boxes (and the font size and a px line-height) are GUI design units; the page converts
@@ -51,6 +46,23 @@ test("text input: the page's fields are made once per group and id, laid over th
   has(js, "window.addEventListener('resize'")
   local again = T.place_js("tm-gb", FIELDS, { message = BOX, name = BOX }, false, nil)
   ok(not again:find("e.value=''", 1, true) and not again:find("e.focus()", 1, true))
+end)
+
+test("text input: hiding the fields that left keeps the listed ones and never blurs", function()
+  local js = T.hide_others_js("tm-sheet", { "tm-sheet-code" })
+  has(js, "document.querySelectorAll('[id^=\"tm-sheet-\"]')")
+  has(js, '["tm-sheet-code"].indexOf(e.id)<0')
+  has(js, "e.style.display='none'")
+  ok(not js:find("blur", 1, true), "hide_others_js never blurs")
+  has(T.hide_others_js("tm-sheet", {}), "[]")
+end)
+
+test("text input: a redraw only sets a differing value and never refocuses the active field", function()
+  local js = T.place_js("tm-sheet", { { id = "code", max = 6, value = "123" } }, { code = BOX }, false, "code")
+  has(js, 'var v="123";if(e.value!==v)e.value=v;')
+  has(js, "if(document.activeElement!==e)e.focus();")
+  local reset = T.place_js("tm-sheet", { { id = "code", max = 6 } }, { code = BOX }, true, nil)
+  has(reset, "if(e.value!=='')e.value='';")
 end)
 
 test("text input: reading takes the values and the last key; a bad answer is nothing", function()
@@ -82,24 +94,46 @@ test("text input: a sheet email is a lowercase email field, a password stays a p
     { id = "email", max = 320, autocomplete = "email", keyboard = "email" },
     { id = "password", max = 128, password = true, autocomplete = "current-password" },
   }, { email = BOX, password = BOX }, false, nil)
-  has(js, "e.type='email';e.spellcheck=false;")
+  has(js, "e.type='email';e.setAttribute('inputmode','email');")
+  has(js, "e.setAttribute('autocapitalize','none');e.setAttribute('autocorrect','off');e.spellcheck=false;")
   has(js, 'e.autocomplete="email"')
   has(js, "e.type='password';")
   has(js, 'e.autocomplete="current-password"')
 end)
 
-test("text input: a hidden typing field stays reachable for Next but is not drawn or tappable", function()
-  local js = T.place_js("tm-sheet", {
-    { id = "email", max = 320, autocomplete = "email", keyboard = "email" },
-    { id = "password", max = 128, password = true, hidden = true },
-  }, { email = BOX, password = BOX }, false, nil)
-  has(js, "e.style.opacity='0';e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');")
-  has(js, "e.style.opacity='';e.style.pointerEvents='';e.removeAttribute('aria-hidden');")
-end)
-
-test("text input: a number field (birth month, year) is marked for the tray's 123 layer", function()
+test("text input: a number field (birth month, year) asks the phone for its number pad", function()
   local js = T.place_js("tm-sheet", {
     { id = "month", max = 2, keyboard = "number", placeholder = "Month" },
   }, { month = BOX }, false, nil)
-  has(js, "e.setAttribute('data-kb','number');e.pattern='[0-9]*';")
+  has(js, "e.setAttribute('data-kb','number');e.pattern='[0-9]*';e.setAttribute('inputmode','numeric');")
+end)
+
+test("text input: an email field asks for the email keyboard and never capitalises or corrects", function()
+  local js = T.place_js("tm-sheet", {
+    { id = "email", max = 320, autocomplete = "email", keyboard = "email" },
+  }, { email = BOX }, false, nil)
+  has(js, "e.type='email';e.setAttribute('inputmode','email');")
+  has(js, "e.setAttribute('autocapitalize','none');e.setAttribute('autocorrect','off');e.spellcheck=false;")
+  has(js, 'e.autocomplete="email"')
+end)
+
+test("text input: a one-time code is numeric, autocompleted and normalised to six digits on paste", function()
+  local js = T.place_js("tm-sheet", {
+    { id = "code", max = 12, keyboard = "number", autocomplete = "one-time-code" },
+  }, { code = BOX }, false, nil)
+  -- Raw paste may be up to 12 characters ("123 456", "123-456"); the field strips the rest.
+  has(js, "e.maxLength=12;")
+  has(js, "e.setAttribute('data-kb','number');e.pattern='[0-9]*';e.setAttribute('inputmode','numeric');")
+  has(js, 'e.autocomplete="one-time-code"')
+  has(js, "e.value.replace(/\\D/g,'').slice(0,6)")
+  has(js, "e.addEventListener('input',n);e.addEventListener('change',n);")
+end)
+
+test("text input: a field draws at the card's own scale (the page's maximum-scale=1 stops iOS focus zoom)", function()
+  local small = { x = 1, y = 2, w = 3, h = 4, px = 13, line_height = "1.2", color = "#000", weight = "400" }
+  local js = T.place_js("tm-sheet", {
+    { id = "month", max = 2, keyboard = "number", placeholder = "Month" },
+  }, { month = small }, false, nil)
+  has(js, "e.style.fontSize=q[4]+'px'")
+  assert(not js:find("Math.max(16", 1, true), "no 16 px floor: it doubles field text on a half-scale sideways card")
 end)

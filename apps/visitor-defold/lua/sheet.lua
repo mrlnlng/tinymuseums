@@ -152,12 +152,11 @@ M.ACCOUNT = {
   side = 24, phone_w = 342, wide_w = 400, wide_at = 600, pad_x = 24, pad_bottom = 26,
   gap = 16, short_gap = 12, small_h = 560, bottom_reserve = 90, min_margin = 12,
   top_buttons = 64, top_peek = 44, top_plain = 30, button = 52, short_button = 46,
-  -- A sideways phone's full-height sheet: the card runs from margin to margin, and while the tray
-  -- keyboard is up it stops just above the tray. The gap is the A mock's tighter one, so the current
-  -- type and the month/wheel sizes still reach the bottom (spare height then widens it again). 56 px
-  -- is the peek cat's full height on that card (it sits over the card's blank crown, as in the mock).
+  -- A sideways phone's full-height sheet: the card runs from margin to margin. The gap is the A
+  -- mock's tighter one, so the current type and the month/wheel sizes still reach the bottom (spare
+  -- height then widens it again). 56 px is the peek cat's full height on that card (it sits over the
+  -- card's blank crown, as in the mock).
   full_peek = 56, full_top = 56, full_gap = 10, full_pad_bottom = 18,
-  typing_top = 6, typing_gap = 4, typing_top_buttons = 56, typing_top_plain = 14,
 }
 
 function M.account_width(screen_w)
@@ -218,8 +217,7 @@ local function place_account(item, x, y, w, short)
 end
 
 -- items: the account card's blocks, top to bottom. opts.peek / opts.buttons read the card's top edge.
--- opts.full_height: a sideways phone's card runs the stage's full height (margin to margin), and
--- opts.typing (with opts.visible_bottom, the tray's top edge) stops it just above the tray keyboard.
+-- opts.full_height: a sideways phone's card runs the stage's full height (margin to margin).
 -- Spare height becomes gap between the top-level blocks, never bigger type.
 -- Returns the card and where its fixed header stops and its scrollable body begins.
 function M.layout_account(items, screen_w, safe_top, screen_h, opts)
@@ -232,20 +230,15 @@ function M.layout_account(items, screen_w, safe_top, screen_h, opts)
   local x = (screen_w - w) / 2
   local pad_top = opts.buttons and A.top_buttons or opts.peek and A.top_peek or A.top_plain
   if short and not opts.buttons and not opts.peek then pad_top = 24 end
-  if opts.full_height and (opts.buttons or opts.peek) and not opts.typing then pad_top = A.full_top end
-  if opts.typing then
-    -- The round back/close buttons stay at the top corners; the title starts just below them.
-    pad_top = opts.buttons and A.typing_top_buttons or A.typing_top_plain
-  end
+  if opts.full_height and (opts.buttons or opts.peek) then pad_top = A.full_top end
   local content_h = 0
   for i, item in ipairs(items) do content_h = content_h + account_height(item, short) + (i > 1 and gap or 0) end
   local full_h = pad_top + content_h + pad_bottom
   local avail_h = short and ((screen_h or 0) - 2 * A.min_margin) or ((screen_h or 0) - A.bottom_reserve)
   local card_h, y
   if opts.full_height then
-    local top = (safe_top or 0) + (opts.typing and A.typing_top or A.min_margin)
-    local bottom = (screen_h or 0) - (opts.typing and A.typing_gap or A.min_margin)
-    if opts.typing and opts.visible_bottom then bottom = math.min(bottom, opts.visible_bottom - A.typing_gap) end
+    local top = (safe_top or 0) + A.min_margin
+    local bottom = (screen_h or 0) - A.min_margin
     y, card_h = top, math.max(0, bottom - top)
   else
     card_h = math.min(full_h, avail_h)

@@ -20,16 +20,16 @@ export default function DeleteAccount() {
       <div className={styles.infoBox}>
         <span className={styles.rowTitle}>In the game</span>
         <span className={styles.rowDesc}>
-          Open the settings panel, choose Account, then Delete account. Enter your password to
-          confirm. This works in the web game and the installed app.
+          Open the settings panel, choose Account, then Delete account. Enter the 6-digit code we
+          email you to confirm. This works in the web game and the installed app.
         </span>
       </div>
 
       <div className={styles.infoBox}>
         <span className={styles.rowTitle}>On this website</span>
         <span className={styles.rowDesc}>
-          <a href="/">Sign in</a>, open Your account, choose Your data, then Delete my account. You
-          will need your password.
+          <a href="/">Sign in</a> with a 6-digit email code, open Your account, choose Your data, then
+          Delete my account. We will email a delete code to confirm.
         </span>
       </div>
 

@@ -1,8 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { assetUrl } from '@/shared/lib/assets'
 import { MONTHS, birthYears, isAtLeast13 } from '@/features/account/lib/age'
+import {
+  looksLikeEmail,
+  normalizeCode,
+  requestEmailCode,
+  verifyEmailCode,
+  type CodeError,
+  type EmailCodePurpose,
+} from '@/features/account/lib/code'
+import { CodeInput, ResendCode, codeErrorText } from '@/features/account/components/CodeScreen'
 import page from '@/app/account/account-page.module.css'
 import ui from '@/features/account/components/AccountSheet.module.css'
 import {
@@ -10,7 +19,6 @@ import {
   CheckRow,
   Field,
   Notice,
-  PasswordInput,
   Progress,
   Select,
   TextInput,
@@ -27,63 +35,64 @@ interface Props {
 }
 
 const FAILED = "Couldn't do that — try again in a moment."
-const WEAK = 'That password is too common. Try a longer one.'
-const INVALID = 'Use a real email and a password of 8 to 72 characters.'
 const UNDER_13 =
   "Accounts are for visitors 13 and up, so we can't make one for you today."
 const GUEST_BODY =
   'You can still wander the halls, look at the art and sit by the pond. Your character stays on this device.'
 
-function looksLikeEmail(value: string): boolean {
-  return value.length > 0 && value.length <= 254 && value.includes('@')
-}
-
-function passwordOk(value: string): boolean {
-  return value.length >= 8 && value.length <= 72
+function requestErrorMessage(error: 'invalid' | 'limited' | 'failed'): string {
+  if (error === 'invalid') return 'Use a real email address.'
+  if (error === 'limited') return 'Too many tries. Wait a little, then try again.'
+  return FAILED
 }
 
 export function NativeSignIn({ challenge, state, appReturn, memberId, initialMode = 'sign-in' }: Props) {
   const [member, setMember] = useState(memberId)
   const [mode, setMode] = useState<'sign-in' | 'create'>(initialMode)
-  const [createStep, setCreateStep] = useState<'birthday' | 'details'>(
-    initialMode === 'create' ? 'birthday' : 'details',
+  const [step, setStep] = useState<'birthday' | 'email' | 'code'>(
+    initialMode === 'create' ? 'birthday' : 'email',
   )
-  const [authView, setAuthView] = useState<'credentials' | 'forgot' | 'forgot-sent'>('credentials')
+  const [codePurpose, setCodePurpose] = useState<EmailCodePurpose>(
+    initialMode === 'create' ? 'sign_up' : 'sign_in',
+  )
   const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [birthMonth, setBirthMonth] = useState('')
   const [birthYear, setBirthYear] = useState('')
   const [news, setNews] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [verifying, setVerifying] = useState(false)
   const [emailError, setEmailError] = useState<string | null>(null)
-  const [passwordError, setPasswordError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
-  const [taken, setTaken] = useState(false)
+  const [code, setCode] = useState('')
+  const [codeError, setCodeError] = useState<CodeError | null>(null)
+  const [resendUntil, setResendUntil] = useState(0)
+  const [resendNotice, setResendNotice] = useState<string | null>(null)
   const [under13, setUnder13] = useState(false)
   const [justSignedUp, setJustSignedUp] = useState(false)
+  const verifyingRef = useRef(false)
 
   function resetErrors() {
     setEmailError(null)
-    setPasswordError(null)
     setFormError(null)
-    setTaken(false)
+    setCodeError(null)
+    setResendNotice(null)
   }
 
   function showSignIn() {
     resetErrors()
     setMode('sign-in')
-    setAuthView('credentials')
-    setCreateStep('details')
-    setPassword('')
+    setCodePurpose('sign_in')
+    setStep('email')
+    setCode('')
     setUnder13(false)
   }
 
   function showCreate() {
     resetErrors()
     setMode('create')
-    setAuthView('credentials')
-    setCreateStep('birthday')
-    setPassword('')
+    setCodePurpose('sign_up')
+    setStep('birthday')
+    setCode('')
     setUnder13(false)
   }
 
@@ -97,99 +106,101 @@ export function NativeSignIn({ challenge, state, appReturn, memberId, initialMod
       setUnder13(true)
       return
     }
-    setCreateStep('details')
+    setStep('email')
   }
 
-  async function submitSignIn(event: React.FormEvent) {
-    event.preventDefault()
-    resetErrors()
-    setBusy(true)
-    try {
-      const response = await fetch('/api/me/sign-in', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      })
-      const body = (await response.json().catch(() => null)) as { id?: unknown } | null
-      if (response.ok && typeof body?.id === 'string') {
-        setMember(body.id)
-        setPassword('')
-      } else if (response.status === 429) {
-        setFormError('Too many tries. Wait a little and try again.')
-      } else {
-        setPasswordError("That email and password don't match.")
-      }
-    } catch {
-      setFormError(FAILED)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function submitSignUp(event: React.FormEvent) {
+  async function submitEmail(event: React.FormEvent) {
     event.preventDefault()
     resetErrors()
     const address = email.trim()
     if (!looksLikeEmail(address)) {
-      setEmailError(INVALID)
+      setEmailError('Use a real email address.')
       return
     }
-    if (!passwordOk(password)) {
-      setPasswordError(INVALID)
-      return
-    }
+
+    const purpose: EmailCodePurpose = mode === 'create' ? 'sign_up' : 'sign_in'
     setBusy(true)
     try {
-      const response = await fetch('/api/me/sign-up', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: address, password, adult: true, news }),
+      const result = await requestEmailCode({
+        email: address,
+        purpose,
+        ...(purpose === 'sign_up' ? { adult: true, news } : {}),
       })
-      const body = (await response.json().catch(() => null)) as { id?: unknown; error?: unknown } | null
-      if (response.ok && typeof body?.id === 'string') {
-        setMember(body.id)
-        setJustSignedUp(true)
-        setPassword('')
+      if (result.ok) {
+        setEmail(address.toLowerCase())
+        setCodePurpose(purpose)
+        setCode('')
+        setResendNotice(null)
+        setResendUntil(Date.now() + result.resendAfterSeconds * 1000)
+        setStep('code')
         return
       }
-      if (response.status === 429) {
-        setFormError('Too many tries. Wait a little and try again.')
-        return
-      }
-      const code = body?.error
-      if (code === 'email_taken') {
-        setEmailError('That email already has an account.')
-        setTaken(true)
-      } else if (code === 'weak_password') {
-        setPasswordError(WEAK)
-      } else if (code === 'age') {
-        setUnder13(true)
-      } else {
-        setFormError(INVALID)
-      }
-    } catch {
-      setFormError(FAILED)
+      if (result.error === 'age') setUnder13(true)
+      else setEmailError(requestErrorMessage(result.error))
     } finally {
       setBusy(false)
     }
   }
 
-  async function submitForgot(event: React.FormEvent) {
-    event.preventDefault()
+  async function resendCode() {
+    setResendNotice(null)
+    setCodeError(null)
     setBusy(true)
-    setFormError(null)
     try {
-      await fetch('/api/me/password/forgot', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+      const result = await requestEmailCode({
+        email,
+        purpose: codePurpose,
+        ...(codePurpose === 'sign_up' ? { adult: true, news } : {}),
       })
-    } catch {
-      // The answer is the same whether the address exists or the network hiccups.
+      if (result.ok) {
+        setCode('')
+        setResendUntil(Date.now() + result.resendAfterSeconds * 1000)
+        setResendNotice('Sent! Give it a minute.')
+      } else if (result.error === 'limited') {
+        setCodeError({ kind: 'limited', retryAfterSeconds: result.retryAfterSeconds })
+        setResendUntil(Date.now() + result.retryAfterSeconds * 1000)
+      } else {
+        setCodeError({ kind: 'failed' })
+      }
     } finally {
       setBusy(false)
-      setAuthView('forgot-sent')
     }
+  }
+
+  async function runVerify(value: string) {
+    if (verifyingRef.current) return
+    const digits = normalizeCode(value)
+    if (digits.length !== 6) return
+
+    verifyingRef.current = true
+    setVerifying(true)
+    setCodeError(null)
+    setResendNotice(null)
+    try {
+      const result = await verifyEmailCode(email, digits)
+      if (result.ok) {
+        setMember(result.member.id)
+        setJustSignedUp(result.created)
+        setCode('')
+      } else {
+        setCodeError(result.error)
+      }
+    } finally {
+      verifyingRef.current = false
+      setVerifying(false)
+    }
+  }
+
+  function changeCode(raw: string) {
+    const next = normalizeCode(raw)
+    setCode(next)
+    setCodeError(null)
+    if (next.length === 6) void runVerify(next)
+  }
+
+  function submitCode(event: React.FormEvent) {
+    event.preventDefault()
+    void runVerify(code)
   }
 
   async function handOver() {
@@ -213,9 +224,9 @@ export function NativeSignIn({ challenge, state, appReturn, memberId, initialMod
 
   const peek: 'cat' | 'percy' | null = member
     ? null
-    : authView === 'credentials'
-      ? 'cat'
-      : 'percy'
+    : step === 'code'
+      ? 'percy'
+      : 'cat'
   const peekCard = peek === 'cat' ? ui.cardPeekCat : peek === 'percy' ? ui.cardPeekPercy : ''
 
   let title = 'Welcome back'
@@ -224,16 +235,12 @@ export function NativeSignIn({ challenge, state, appReturn, memberId, initialMod
     title = justSignedUp ? "You're all set!" : "You're signed in"
   } else if (under13) {
     title = 'Explore as a guest'
-  } else if (authView === 'forgot') {
-    title = 'Forgot your password?'
-    titleSize = ui.titleLong
-  } else if (authView === 'forgot-sent') {
-    title = 'Check your mail'
-  } else if (mode === 'create' && createStep === 'birthday') {
+  } else if (mode === 'create' && step === 'birthday') {
     title = "When's your birthday?"
+  } else if (step === 'code') {
+    title = 'Enter your code'
   } else if (mode === 'create') {
-    title = 'Your email & password'
-    titleSize = ui.titleLong
+    title = 'Your email'
   }
 
   return (
@@ -285,41 +292,42 @@ export function NativeSignIn({ challenge, state, appReturn, memberId, initialMod
                 Back to sign in
               </TextLink>
             </>
-          ) : authView === 'forgot' ? (
-            <form className={ui.form} onSubmit={submitForgot} noValidate>
-              <p className={`${ui.body} ${ui.center}`}>
-                Type your email and Percy will bring you a link to make a new one.
-              </p>
-              <Field id="native-forgot-email" label="Email">
-                <TextInput
-                  id="native-forgot-email"
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                />
-              </Field>
-              <Button type="submit" disabled={busy}>
-                Send me a link
-              </Button>
-              <TextLink className={ui.alignCenter} onClick={showSignIn}>
-                Back to sign in
-              </TextLink>
-            </form>
-          ) : authView === 'forgot-sent' ? (
+          ) : step === 'code' ? (
             <>
-              <p className={`${ui.body} ${ui.center}`}>
-                If {email} has an account, a link is on its way. It works for one hour.
+              <p className={`${ui.bodySmall} ${ui.center}`}>We sent a 6-digit code to</p>
+              <p className={ui.addressPill}>{email}</p>
+              <p className={`${ui.bodySmall} ${ui.center}`}>
+                Wrong address?{' '}
+                <TextLink onClick={() => { resetErrors(); setCode(''); setStep('email') }}>
+                  Change it
+                </TextLink>
               </p>
-              <Button variant="quiet" onClick={showSignIn}>
-                Back to sign in
-              </Button>
+              <form className={ui.form} onSubmit={submitCode} noValidate>
+                <Field id="native-email-code" label="6-digit code" error={codeErrorText(codeError)}>
+                  <CodeInput
+                    id="native-email-code"
+                    value={code}
+                    onChange={changeCode}
+                    invalid={codeError !== null}
+                    autoFocus
+                  />
+                </Field>
+                {resendNotice ? <Notice tone="ok">{resendNotice}</Notice> : null}
+                <Button type="submit" disabled={verifying || code.length !== 6}>
+                  {verifying ? 'Checking…' : 'Sign in'}
+                </Button>
+                <ResendCode
+                  className={ui.alignCenter}
+                  busy={busy || verifying}
+                  until={resendUntil}
+                  onResend={() => void resendCode()}
+                />
+              </form>
               <p className={`${ui.small} ${ui.center}`}>
-                Not there? Look in spam for a letter from hello@tinymuseums.com.
+                It works for 10 minutes. Not there? Look in spam for a letter from hello@tinymuseums.com.
               </p>
             </>
-          ) : mode === 'create' && createStep === 'birthday' ? (
+          ) : mode === 'create' && step === 'birthday' ? (
             <form
               className={ui.form}
               onSubmit={(event) => {
@@ -366,113 +374,60 @@ export function NativeSignIn({ challenge, state, appReturn, memberId, initialMod
                 I already have an account
               </TextLink>
             </form>
-          ) : mode === 'create' ? (
-            <form className={ui.form} onSubmit={submitSignUp} noValidate>
-              <Progress filled={2} label="Step 2 of 2" />
-              <Field
-                id="native-signup-email"
-                label="Email"
-                error={emailError}
-              >
+          ) : (
+            <form className={ui.form} onSubmit={submitEmail} noValidate>
+              {mode === 'create' ? <Progress filled={2} label="Step 2 of 2" /> : null}
+              <p className={`${ui.body} ${ui.center}`}>
+                {mode === 'create'
+                  ? "We'll send a 6-digit code to confirm it's you."
+                  : "Type your email and we'll send you a 6-digit code. No password to remember."}
+              </p>
+              <Field id="native-email" label="Email" error={emailError}>
                 <TextInput
-                  id="native-signup-email"
+                  id="native-email"
                   type="email"
                   value={email}
                   onChange={(event) => {
                     setEmail(event.target.value)
                     setEmailError(null)
-                    setTaken(false)
                   }}
                   placeholder="you@example.com"
                   autoComplete="email"
                   invalid={emailError !== null}
+                  autoFocus
                 />
               </Field>
-              {taken ? (
-                <TextLink className={ui.alignEnd} onClick={showSignIn}>
-                  Sign in instead?
-                </TextLink>
+              {mode === 'create' ? (
+                <CheckRow checked={news} onChange={setNews}>
+                  Email me museum news now and then
+                </CheckRow>
               ) : null}
-              <Field
-                id="native-signup-password"
-                label="Password"
-                error={passwordError}
-              >
-                <PasswordInput
-                  id="native-signup-password"
-                  value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value)
-                    setPasswordError(null)
-                  }}
-                  placeholder="8 or more characters"
-                  autoComplete="new-password"
-                  invalid={passwordError !== null}
-                />
-              </Field>
-              <CheckRow checked={news} onChange={setNews}>
-                Email me museum news now and then
-              </CheckRow>
               {formError ? <Notice tone="error">{formError}</Notice> : null}
               <Button type="submit" disabled={busy}>
-                Make my account
+                {busy ? 'Sending…' : 'Email me a code'}
               </Button>
-              <p className={ui.legal}>
-                By making an account you agree to our{' '}
-                <a href="/terms" target="_blank" rel="noreferrer">
-                  Terms
-                </a>{' '}
-                and{' '}
-                <a href="/privacy" target="_blank" rel="noreferrer">
-                  Privacy Policy
-                </a>
-                .
-              </p>
-              <TextLink className={ui.alignCenter} onClick={showSignIn}>
-                I already have an account
-              </TextLink>
-            </form>
-          ) : (
-            <form className={ui.form} onSubmit={submitSignIn} noValidate>
-              <Field id="native-signin-email" label="Email">
-                <TextInput
-                  id="native-signin-email"
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                />
-              </Field>
-              <Field id="native-signin-password" label="Password" error={passwordError}>
-                <PasswordInput
-                  id="native-signin-password"
-                  value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value)
-                    setPasswordError(null)
-                  }}
-                  placeholder="Your password"
-                  autoComplete="current-password"
-                  invalid={passwordError !== null}
-                />
-              </Field>
-              <TextLink
-                className={ui.alignEnd}
-                onClick={() => {
-                  setFormError(null)
-                  setAuthView('forgot')
-                }}
-              >
-                Forgot password?
-              </TextLink>
-              {formError ? <Notice tone="error">{formError}</Notice> : null}
-              <Button type="submit" disabled={busy}>
-                Sign in
-              </Button>
-              <p className={`${ui.bodySmall} ${ui.center}`}>
-                New here? <TextLink onClick={showCreate}>Make an account</TextLink>
-              </p>
+              {mode === 'create' ? (
+                <p className={ui.legal}>
+                  By making an account you agree to our{' '}
+                  <a href="/terms" target="_blank" rel="noreferrer">
+                    Terms
+                  </a>{' '}
+                  and{' '}
+                  <a href="/privacy" target="_blank" rel="noreferrer">
+                    Privacy Policy
+                  </a>
+                  .
+                </p>
+              ) : null}
+              {mode === 'create' ? (
+                <TextLink className={ui.alignCenter} onClick={showSignIn}>
+                  I already have an account
+                </TextLink>
+              ) : (
+                <p className={`${ui.bodySmall} ${ui.center}`}>
+                  New here? <TextLink onClick={showCreate}>Make an account</TextLink>
+                </p>
+              )}
             </form>
           )}
           </div>

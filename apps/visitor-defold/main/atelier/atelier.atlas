@@ -29,6 +29,9 @@ images {
   image: "/assets/atelier/mirror.png"
 }
 images {
+  image: "/assets/atelier/mirror-rug.png"
+}
+images {
   image: "/assets/atelier/wardrobe-closed.png"
 }
 images {

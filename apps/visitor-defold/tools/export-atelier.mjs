@@ -65,6 +65,7 @@ await picture('cabinet', 740)
 await picture('jewelry-box', 275)
 await picture('perfume', 206)
 names.push('mirror')                   // the owner's oval mirror (2026-12-10) is kept as drawn: see assets/SOURCES.md
+names.push('mirror-rug')               // the owner's rug under it (2026-12-10), kept as drawn too
 await picture('wardrobe-closed', 743) // 619 x1.2
 await picture('wardrobe-open', 743)
 await picture('spotlight', 717)

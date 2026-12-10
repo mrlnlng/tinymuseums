@@ -34,7 +34,7 @@ test("text input: the page's fields are made once per group and id, laid over th
   local focus = js:find("e.focus();", 1, true)
   ok(prepare and focus and prepare < focus, "prepare runs before the field is focused")
   has(js, "e.value='';"); has(js, "e.focus();")
-  has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:#757575;opacity:1}')
+  has(js, '#tm-gb-message::placeholder,#tm-gb-name::placeholder{color:#6b6b6b;opacity:1}')
   -- The boxes (and the font size and a px line-height) are GUI design units; the page converts
   -- them through the frame's window and adds the canvas's own page offset. A unitless line-height
   -- and "normal" scale with the font and are left alone.

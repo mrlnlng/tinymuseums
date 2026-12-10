@@ -8,6 +8,7 @@ local Route = require "lua.route"
 local Account = require "main.account"
 local Net = require "lua.net"
 local Cursor = require "lua.cursor"
+local socket = require "socket"
 
 local AUDIO = "bootstrap:/audio#audio"
 
@@ -18,6 +19,13 @@ end
 
 local function go_home(self)
   if not self.net then probe("TM_HOME offline") return end
+  -- A rapid second press is a debounce, not another POST: the room button can be tapped faster
+  -- than a 401 comes back (bug 8). The in-flight guard already prevents concurrency; this keeps the
+  -- answer's 401 from re-arming the button immediately.
+  if self.home_until and socket.gettime() < self.home_until then
+    if self.asking then self.again = true end
+    return
+  end
   -- A press while the house is already asking (the guest page is up, the POST still out) is remembered:
   -- signing in from that page moves Account.version, and the first answer then asks again for the room.
   if self.asking then self.again = true; return end
@@ -40,7 +48,9 @@ local function go_home(self)
     local again = self.again
     self.again = nil
     local ok, body = pcall(json.decode, r.body or "")
-    if r.outcome == "ok" and ok and type(body) == "table" and type(body.slug) == "string" then
+    local ok_room = r.outcome == "ok" and ok and type(body) == "table" and type(body.slug) == "string"
+    if not ok_room then self.home_until = socket.gettime() + 0.5 end
+    if ok_room then
       self.guest_open = nil
       msg.post(AUDIO, "play", { name = "click" })
       return Session.visit(body.slug)

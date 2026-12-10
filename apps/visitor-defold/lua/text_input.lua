@@ -73,9 +73,10 @@ function M.place_js(group, fields, boxes, reset, focus)
   out[#out + 1] = "window.__tmFieldLay();"
   local style = group .. "-style"
   -- The web leaves ::placeholder alone, so the browser's own grey (rgb(117, 117, 117)) applies; inherit
-  -- plus .4 made the cream card show a much paler brown than the web (H2-38).
+  -- plus .4 made the cream card show a much paler brown than the web (H2-38). 6b6b6b is 5.1:1 on the
+  -- card (the UX review measured #757575 at 4.39:1).
   out[#out + 1] = ("if(!document.getElementById(%s)){var s=document.createElement('style');s.id=%s;s.textContent=%s;document.head.appendChild(s)}"):format(
-    q(style), q(style), q(table.concat(css, ",") .. "{color:#757575;opacity:1}"))
+    q(style), q(style), q(table.concat(css, ",") .. "{color:#6b6b6b;opacity:1}"))
   out[#out + 1] = "})()"
   return table.concat(out)
 end

@@ -137,7 +137,7 @@ async function run(name, width, height, dpr) {
   await page.waitForTimeout(5000)
   const canvas = await page.evaluate(() => {
     const r = document.getElementById('canvas').getBoundingClientRect()
-    return { x: r.x, y: r.y }
+    return { x: r.x, y: r.y, w: r.width, h: r.height }
   })
   const last = () => sheets.findLast((l) => /^TM_SHEET account .* card=/.test(l)) ?? ''
   const bodyBox = () => {
@@ -207,6 +207,34 @@ async function run(name, width, height, dpr) {
       r = stop(action)
     }
     return r
+  }
+  const yearWheel = () => {
+    let w = null
+    for (const line of sheets) {
+      const m = /^TM_SHEET yearwheel (\S+) (\S+) (\S+) (\S+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(line)
+      if (m) w = { first: +m[1], last: +m[2], selected: +m[3], top: +m[4], x: +m[5], y: +m[6], w: +m[7], h: +m[8] }
+    }
+    return w
+  }
+  async function pickMonth(n) { await tapAction('month_' + n) }
+  async function pickYear(year) {
+    // On a short phone the wheel starts below the card's visible body: scroll the card down to it
+    // first, or the drag would start on the scrim (and close the card).
+    const w0 = yearWheel()
+    if (w0) await ensure('year_' + w0.first)
+    for (let i = 0; i < 20; i++) {
+      const w = yearWheel()
+      if (!w) throw new Error(`${name}: no year wheel probe`)
+      if (year >= w.first && year <= w.last) return tapAction('year_' + year)
+      // Start the drag on the wheel's first visible row: its centre can sit below the card on a short
+      // phone, where the drag would land on the scrim and close the card.
+      const x = w.x + w.w / 2 + canvas.x, y = w.y + 10 + canvas.y
+      const dy = year < w.first ? 34 : -34
+      await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(60)
+      await page.mouse.move(x, y + dy, { steps: 4 }); await frames(2, page)
+      await page.mouse.up(); await page.waitForTimeout(200)
+    }
+    throw new Error(`${name}: the year wheel never reached ${year}`)
   }
   async function tapAction(action) {
     const r = await ensure(action)
@@ -308,8 +336,8 @@ async function run(name, width, height, dpr) {
     check(Boolean(await waitScreen('birthday')), `${name}: Make an account opens Step 1`)
     checkCard('birthday')
     await shot('02-birthday')
-    await fill('month', '1')
-    await fill('year', String(new Date().getFullYear() - 5))
+    await pickMonth(1)
+    await pickYear(new Date().getFullYear() - 5)
     await tapAction('birthday_next')
     check(Boolean(await waitScreen('too_young')), `${name}: an under-13 birthday shows Explore as a guest`)
     check(!sheets.includes('TM_SHEET error Choose your birth month and year.'), `${name}: a filled birthday needs no error`)
@@ -321,8 +349,8 @@ async function run(name, width, height, dpr) {
     await waitScreen('welcome')
     await tapAction('begin_create')
     await waitScreen('birthday')
-    await fill('month', '3')
-    await fill('year', String(new Date().getFullYear() - 30))
+    await pickMonth(3)
+    await pickYear(2010)
     await tapAction('birthday_next')
     check(Boolean(await waitScreen('details')), `${name}: an adult birthday opens Step 2`)
     checkFonts('details')

@@ -11,7 +11,7 @@ local M = {}
 -- A JS string literal (%q's escaped newline as \n).
 local function q(s) return (string.format("%q", tostring(s)):gsub("\\\n", "\\n")) end
 
--- Creates the fields (once) and lays them over the canvas: boxes[id] = { x, y, w, h, px, line_height,
+-- Creates the fields (once) in the game's frame and lays them over the canvas: boxes[id] = { x, y, w, h, px, line_height,
 -- color, weight } in the 390x844 design card's units, x from its left and y down from its top (the
 -- direction every layout in the game uses). The page's window is the frame canvas, so every length
 -- goes through window.__tmScreen (published by web/engine_template.html: the same fit/css_scale as
@@ -19,22 +19,31 @@ local function q(s) return (string.format("%q", tostring(s)):gsub("\\\n", "\\n")
 -- fields from their design rects. reset empties them; focus names the one to focus.
 function M.place_js(group, fields, boxes, reset, focus)
   local out = { "(function(){window.__tmKey=window.__tmKey||{};window.__tmFields=window.__tmFields||{};",
-    "function f(id,tag,group){var e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;",
-    "e.style.cssText='position:fixed;margin:0;padding:0;border:0;background:transparent;outline:none;resize:none;z-index:10;'+",
+    -- The fields live in the game's own frame (#app-container), placed from the canvas's offset in it.
+    -- iPhone Safari pans the page when its keyboard opens and then does not move position:fixed fields
+    -- and the canvas's page rect by the same amount (the email showed ~100 px above its box): inside the
+    -- frame the field and the canvas always move together. A page without the frame keeps the old
+    -- page-fixed fields.
+    "function host(){return document.getElementById('app-container')||document.body}",
+    "function f(id,tag,group){var h=host(),e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;",
+    "e.style.cssText='margin:0;padding:0;border:0;background:transparent;outline:none;resize:none;z-index:10;'+",
     "'font-family:\"Sniglet\",ui-rounded,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;';",
     "e.addEventListener('keydown',function(ev){ev.stopPropagation();if(ev.key==='Escape'){window.__tmKey[", q(group), "]='escape'}",
     "else if(ev.key==='Tab'&&window.__tmFieldTabOn){ev.preventDefault();window.__tmFieldTab=(ev.shiftKey?'-':'+')+e.id}",
     "else if(ev.key==='Enter'&&e.tagName==='INPUT'){ev.preventDefault();window.__tmKey[", q(group), "]='submit'}});",
     "e.addEventListener('keyup',function(ev){ev.stopPropagation()});e.addEventListener('keypress',function(ev){ev.stopPropagation()});",
-    "document.body.appendChild(e)}return e}",
+    "}if(e.parentNode!==h)h.appendChild(e);e.style.position=h===document.body?'fixed':'absolute';return e}",
     -- Every length in a box is a GUI design unit, and __tmScreen.scale is design units per CSS px:
     -- divide each by it. A px line-height is one too; a unitless line-height (1.2) or "normal" is a
     -- multiple of the font size and scales with it already.
     "function tmCss(b){var f=window.__tmScreen;if(!f)return b;var p=f.toCss(b[0],844-b[1]),s=f.scale,lh=b[5];",
     "if(typeof lh==='number')lh=lh/s;else if(typeof lh==='string'&&/px$/.test(lh))lh=(parseFloat(lh)/s)+'px';",
     "return [p[0],p[1],b[2]/s,b[3]/s,b[4]/s,lh,b[6],b[7]]}",
-    "function at(e,b){var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect();",
-    "e.style.left=(c.left+q[0])+'px';e.style.top=(c.top+q[1])+'px';e.style.width=q[2]+'px';",
+    -- Inside the frame the offset is the canvas's rect less the frame's (both read now, in the same
+    -- coordinates, so any page pan cancels out).
+    "function at(e,b){var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect(),h=e.parentNode,ox=0,oy=0;",
+    "if(h&&h!==document.body&&h.getBoundingClientRect){var r=h.getBoundingClientRect();ox=r.left+h.clientLeft;oy=r.top+h.clientTop}",
+    "e.style.left=(c.left-ox+q[0])+'px';e.style.top=(c.top-oy+q[1])+'px';e.style.width=q[2]+'px';",
     "e.style.height=q[3]+'px';e.style.fontSize=q[4]+'px';e.style.lineHeight=(typeof q[5]==='number'?q[5]+'px':q[5]);",
     "e.style.color=q[6];e.style.fontWeight=q[7];e.style.display='block'}",
   }

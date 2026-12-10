@@ -41,6 +41,13 @@ test("text input: the page's fields are made once per group and id, laid over th
   has(js, "e.style.fontSize=q[4]+'px'")
   has(js, "e.style.lineHeight=(typeof q[5]==='number'?q[5]+'px':q[5])")
   has(js, "var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect()")
+  -- The fields sit in the game's frame, offset from it by the canvas's place in it, so a phone's
+  -- keyboard panning the page moves them with the canvas (they were page-fixed and lagged behind).
+  has(js, "function host(){return document.getElementById('app-container')||document.body}")
+  has(js, "if(e.parentNode!==h)h.appendChild(e);e.style.position=h===document.body?'fixed':'absolute'")
+  has(js, "var r=h.getBoundingClientRect();ox=r.left+h.clientLeft;oy=r.top+h.clientTop")
+  has(js, "e.style.left=(c.left-ox+q[0])+'px';e.style.top=(c.top-oy+q[1])+'px'")
+  ok(not js:find("document.body.appendChild", 1, true), "fields are not appended to the page body")
   has(js, 'window.__tmFields["tm-gb"]={els:{"message":document.getElementById("tm-gb-message")')
   has(js, 'window.__tmFieldLay=function(){')
   has(js, "window.addEventListener('resize'")

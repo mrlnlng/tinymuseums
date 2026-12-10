@@ -1,8 +1,9 @@
 local G = require "lua.guide_talk"
 
 test("guide talk: the guide by the door, the invite a guest hears, the offer (door-guide.ts, room.ts, GuideTalk.tsx)", function()
-  local s = G.spot({ x = 10, under = true, guide = { npc = "percy", lines = { "a" } } }, 1.2)
+  local s = G.spot({ x = 10, under = true, to = "atelier", guide = { npc = "percy", lines = { "a" } } }, 1.2)
   near(s.x, 10.82); eq(s.floor_y, -0.08); eq(s.npc, "percy")
+  eq(s.to, "atelier"); eq(s.guide.npc, "percy")
   eq(G.spot({ x = 0, guide = { npc = "moss" } }, 2).floor_y, -0.26)
   local b = G.box(s)
   near(b.w, 256 * 0.68 / 192); ok(b.hint_y < b.y + b.h / 2 and b.hint_y > b.y)
@@ -13,6 +14,25 @@ test("guide talk: the guide by the door, the invite a guest hears, the offer (do
   eq(#G.lines({ lines = { "Hi." } }, true), 1)
   eq(#G.lines({ lines = { "Hi.", G.ACCOUNT_INVITE } }, false), 2)
   eq(G.offer("pond"), "Take me to the pond"); eq(G.offer("atelier"), "Take me to the fashion area")
+end)
+
+test("guide talk: Wade's pond-door guide greets in a bubble with a fresh short line each approach", function()
+  local guide = G.pond_guide()
+  eq(guide.npc, "moss"); eq(guide.bubble, true); eq(#guide.lines, 3)
+  local spot = G.spot({ x = 17.3, under = true, to = "pond", guide = guide }, 0.643)
+  eq(G.bubble_guide(spot), true)
+  eq(G.bubble_guide(G.spot({ x = 0, guide = { npc = "pip", lines = { "a" } } }, 1)), false)
+  eq(G.bubble_line(spot, 1), guide.lines[1])
+  eq(G.bubble_line(spot, 3), guide.lines[3])
+  eq(G.bubble_line(spot, 4), guide.lines[1], "the lines rotate")
+  eq(G.bubble_line({ guide = { lines = {} } }, 2), "Come on in, friend!", "a guide with no lines still invites")
+  -- The hall gives a published pond door its greeter even when the door data has no guide yet.
+  local Hall = require "lua.hall"
+  local hall = Hall.new({ { id = "hall-pond-1", to = "pond", x = 17.3, style = "forest", scale = 0.3,
+    width = 0.643, height = 0.84, under = true } })
+  eq(hall.door_defs[1].guide.npc, "moss")
+  eq(hall.door_defs[1].guide.bubble, true)
+  eq(hall.door_defs[1].guide_fallback, true, 'the published door may still name its own guide')
 end)
 
 test("guide talk: the card sits on the bottom of a phone, the buttons wrap when they do not fit", function()

@@ -17,9 +17,35 @@ local WPP = Cast.WORLD_PER_PX
 local F = Cast.FRAME
 
 -- door: { x, under, guide = { npc, lines } }, width: the door's width. Feet just past the right-hand post.
+-- The spot keeps the guide and its room so the hall's bubble can use the owner's lines and the pond's
+-- own door. A guide with `bubble = true` greets in a Marlow-style bubble and takes a tap straight
+-- through, instead of opening the full talk card.
 function M.spot(door, width)
-  return { npc = door.guide.npc, x = door.x + width / 2 + 0.22, floor_y = door.under and M.GUIDE_AT_WALL or Layout.HALL_DOOR_FOOT }
+  return { npc = door.guide.npc, x = door.x + width / 2 + 0.22,
+    floor_y = door.under and M.GUIDE_AT_WALL or Layout.HALL_DOOR_FOOT,
+    guide = door.guide, to = door.to }
 end
+
+-- The pond's door guide: Wade waits beside the hall door that leads to the water. The hall adds him
+-- to a pond door even when the published door data predates guides, so the passage always has its
+-- greeter.
+function M.pond_guide()
+  return { npc = "moss", bubble = true, lines = {
+    "Come on in, friend!",
+    "Fish are biting. In you come!",
+    "I've got a big fish story. Step inside!",
+  } }
+end
+
+function M.bubble_guide(spot) return type(spot) == "table" and type(spot.guide) == "table" and spot.guide.bubble == true end
+
+-- The bubble's rotating line: one short line each time the visitor walks up.
+function M.bubble_line(spot, n)
+  local lines = type(spot) == "table" and type(spot.guide) == "table" and spot.guide.lines or nil
+  if type(lines) ~= "table" or #lines == 0 then return "Come on in, friend!" end
+  return lines[(math.max(1, tonumber(n) or 1) - 1) % #lines + 1]
+end
+
 
 -- The guide's button: the whole cel, its anchor (feet) at the spot.
 function M.box(spot)

@@ -17,6 +17,9 @@ images {
   image: "/assets/pond/notice-sign.png"
 }
 images {
+  image: "/assets/pond/notice-sign-catch.png"
+}
+images {
   image: "/assets/pond/bait-shop.png"
 }
 images {

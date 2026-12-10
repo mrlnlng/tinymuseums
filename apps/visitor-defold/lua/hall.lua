@@ -83,12 +83,16 @@ local function spans_of(doors)
 end
 
 -- GET /api/bootstrap sends a door's geometry only; its sign and guide live on the web page. Fill the
--- sign from the museum as built when it is missing, and keep a guide the caller supplied.
+-- sign from the museum as built when it is missing, keep a guide the caller supplied, and give the
+-- hall's pond door its greeter when the published data predates guides (Wade, the pond keeper).
 local function normalize_doors(doors)
   for _, d in ipairs(doors or {}) do
     if type(d.label) ~= "string" or d.label == "" then
       d.label = M.DOOR_LABELS[d.to]
       d.label_fallback = d.label ~= nil
+    end
+    if d.to == "pond" and not (type(d.guide) == "table" and type(d.guide.npc) == "string") then
+      d.guide, d.guide_fallback = GuideTalk.pond_guide(), true
     end
   end
   return doors or {}

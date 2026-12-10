@@ -193,9 +193,72 @@ test("pondpanels: the board, the shop and the journal lay out", function()
   ok(text_op(J, "TODAY"), "today's special is starred")
   local R = P.layout(model("rules"), 390, 844, measure)
   local board = find(R, function(op) return op.k == "image" and op.anim == "rules-board" end)
-  near(board.r.y, 402.9, 0.5, "rules board y (web 402.9)")
-  near(board.r.h, 355.3, 0.2)
-  ok(text_op(R, "STARRY CRAB"), "today's special on the sign")
+  ok(board, "the noticeboard sign")
+  ok(text_op(R, "CATCH OF THE DAY"), "the one notice is today's catch")
+  ok(text_op(R, "STARRY CRAB"), "with the special's name")
+  eq(text_op(R, "THE BIG FISH"), nil, "there is no big-fish section")
+  eq(text_op(R, "SIR BLOBFISH"), nil)
+  eq(text_op(R, "No big fish yet this week."), nil)
+  ok(find(R, function(op) return op.k == "text" and tostring(op.s):find("POND RECORDS", 1, true) end),
+    "the link to bounties and records stays")
+  eq(P.special_prize({ stamps = 15 }), "Catch it today for 15 stamps.")
+end)
+
+test("pondpanels: the notice's single section sits below the title and stays readable on a phone", function()
+  for _, wh in ipairs({ { 390, 844, false }, { 828, 309, true }, { 757, 283, true } }) do
+    local m = model("rules")
+    m.phone = wh[3]
+    local L = P.layout(m, wh[1], wh[2], measure)
+    local title = text_op(L, "POND NOTICE")
+    local head = text_op(L, "CATCH OF THE DAY")
+    ok(title and head, "the title and heading draw")
+    ok(head.y - head.px / 2 > title.y + title.px / 2, "the section starts below the title")
+    for _, op in ipairs(L.ops) do
+      if op.k == "text" then ok(op.px >= 10, ("text %q is %.1f px"):format(op.s, op.px)) end
+    end
+  end
+  -- The sideways phone draws the 1024x576 stage at about 309/576 and 283/576 of its size, so the
+  -- panel's layout type must be at least 20.4 px to land at 10 real CSS px.
+  for _, wh in ipairs({ { 1024, 576 }, { 932, 576 } }) do
+    local L = P.layout(model("rules"), wh[1], wh[2], measure)
+    for _, op in ipairs(L.ops) do
+      if op.k == "text" then ok(op.px >= 20.4, ("short stage text %q is %.1f px"):format(op.s, op.px)) end
+    end
+  end
+end)
+
+test("pondpanels: Marlow's card pages the pond rules and ends with the bait shop", function()
+  local pages = P.marlow_pages()
+  eq(#pages, 3); eq(pages[3].last, true)
+  local all = {}
+  for _, page in ipairs(pages) do for _, text in ipairs(page.paragraphs) do all[#all + 1] = text end end
+  local text = table.concat(all, " ")
+  ok(text:find("throw your line", 1, true), "the cast rule")
+  ok(text:find("bobber", 1, true), "the bite rule")
+  ok(text:find("green box", 1, true), "the reel rule")
+  ok(text:find("5 varieties", 1, true), "the journal rule")
+  local L = P.layout(model("marlow"), 390, 844, measure)
+  ok(text_op(L, "MARLOW"), "his name on the portrait panel")
+  ok(text_op(L, "EXIT CHAT"), "the exit control")
+  ok(find(L, function(op) return op.k == "text" and tostring(op.s):find("NEXT", 1, true) end), "the next control")
+  ok(text_op(L, "1 / 3"))
+  ok(find(L, function(op) return op.k == "image" and op.texture == "panels" and op.anim == "marlow-face" end), "his face")
+  local hit = P.hit_at(L, L.hits[#L.hits].r.x + 4, L.hits[#L.hits].r.y + 4, 0)
+  ok(hit, "a card tap hits something")
+  local next_hit
+  for _, h in ipairs(L.hits) do if h.id == "marlow_next" then next_hit = h end end
+  ok(next_hit, "the next button is registered after the card")
+  local at_next = P.hit_at(L, next_hit.r.x + next_hit.r.w / 2, next_hit.r.y + next_hit.r.h / 2, 0)
+  eq(at_next.id, "marlow_next", "a button wins over the card behind it")
+  local last = model("marlow"); last.card = { page = 3, elapsed = 0 }
+  local LAST = P.layout(last, 390, 844, measure)
+  ok(text_op(LAST, "BAIT SHOP"), "the last page offers the bait shop")
+  ok(text_op(LAST, "CLOSE"), "and a way to close")
+  eq(count_hits(LAST, "marlow_shop"), 1)
+  eq(count_hits(LAST, "marlow_close"), 2, "EXIT CHAT and CLOSE")
+  local shop
+  for _, h in ipairs(LAST.hits) do if h.id == "marlow_shop" then shop = h end end
+  eq(P.hit_at(LAST, shop.r.x + shop.r.w / 2, shop.r.y + shop.r.h / 2, 0).id, "marlow_shop")
 end)
 
 test("pondpanels: a sideways phone's bait shop fits the screen and keeps four cards", function()

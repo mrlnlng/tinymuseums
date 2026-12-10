@@ -76,7 +76,7 @@ M.GATE_ART = { width = 611, height = 798, sign_x = 296 / 611, sign_top = 213 / 7
 M.LANDMARKS = {
   { kind = "exit", x = M.FOREST_GATE.x, depth = 0, width = 2.35, aspect = 611 / 798, image = "forest-door",
     title = "Back to the museum", description = "The forest gate" },
-  { kind = "bounties", x = -2.7, depth = M.PROP_DEPTH, width = 2.05, aspect = 1304 / 1266, image = "notice-sign",
+  { kind = "bounties", x = -2.7, depth = M.PROP_DEPTH, width = 2.05, aspect = 1304 / 1266, image = "notice-sign-catch",
     path = { foot = -1.55, end_x = -2.7, sway = 0.28, width = 0.95 }, stand_x = -1.8,
     title = "Noticeboard", description = "Today's bounties & pond records" },
   { kind = "fishmonger", x = 0.6, depth = M.PROP_DEPTH, width = 3.7, aspect = 805 / 641, image = "bait-shop",

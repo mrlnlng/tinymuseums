@@ -1605,6 +1605,8 @@
 			(function () {
 				var root = document.documentElement;
 				if (!window.matchMedia('(pointer: coarse)').matches || /iPhone|iPod/.test(navigator.userAgent)) return;
+				// Phones play either way up now: only a tablet's first tap asks for full screen and sideways.
+				if (Math.min(window.screen.width, window.screen.height) < 600) return;
 				if (typeof root.requestFullscreen !== 'function' || !document.fullscreenEnabled) return;
 				var asked = false;
 				window.addEventListener('pointerup', function () {

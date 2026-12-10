@@ -12,7 +12,6 @@ local Cursor = require "lua.cursor"
 local AUDIO = "bootstrap:/audio#audio"
 local CREAM = vmath.vector4(0xfd / 255, 0xeb / 255, 0xc8 / 255, 1) -- --hall-ink
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)   -- --plaque-ink
-local PINK = vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 1)  -- --script
 local ORANGE = vmath.vector4(0xff / 255, 0xc4 / 255, 0x83 / 255, 1) -- --orange (.button.secondary)
 local LIGHT_PINK = vmath.vector4(0xff / 255, 0xa1 / 255, 0xbd / 255, 1) -- --pink (.button)
 local TITLE_PX, BODY_PX, UI_PX = 48, 32, 32 -- title.font, body.font, ui.font sizes
@@ -445,8 +444,9 @@ local function layout(self)
     place(self, self.rope, { x = rr.x + (rr.w - rw) / 2, y = rr.y, w = rw, h = rw / 1.2427 })
   end
   -- The plaque's text scrolls inside a clipping box (.wt-plaque p overflow-y: auto). When it does
-  -- not fit, a berry MORE pill says so and scrolls one card-page per tap. The clip ends on a whole
-  -- line above the pill, so a long description is never sliced through a line of letters.
+  -- not fit, the berry more-arrow in the plaque's bottom corner says so (drag the text, or tap the
+  -- arrow for the next card-page). The clip ends on a whole line above the arrow, so a long
+  -- description is never sliced through a line of letters.
   local b = L.body_font / BODY_PX
   gui.set_scale(self.body, vmath.vector3(b, b, 1))
   gui.set_size(self.body, vmath.vector3(L.text.w / b, 0, 0))
@@ -456,10 +456,11 @@ local function layout(self)
   self.body_h = body_lines * 1.4 * L.body_font
   local line_h = 1.4 * L.body_font
   local overflow = self.body_h > L.text.h + 2
-  local pill_w, pill_h = clamp(48, 0.24 * L.plaque.w, 68), 16
+  local mw = clamp(16, 0.054 * self.W, 27)
+  local mh = mw * 55 / 81 -- assets/ui/more.png
   local vis_h = L.text.h
   if overflow then
-    local fit_lines = math.max(1, math.floor((L.text.h - pill_h - 4) / line_h))
+    local fit_lines = math.max(1, math.floor((L.text.h - mh - 4) / line_h))
     vis_h = math.min(L.text.h, fit_lines * line_h)
   end
   self.max_scroll = math.max(0, self.body_h - vis_h)
@@ -470,14 +471,12 @@ local function layout(self)
   place(self, self.clip, { x = L.text.x, y = L.text.y, w = L.text.w, h = vis_h })
   local more_on = self.body_h - vis_h - self.scroll > 2
   gui.set_enabled(self.more, shown and more_on)
-  gui.set_enabled(self.more_text, shown and more_on)
-  local pill_x = L.plaque.x + L.plaque.w - 12 - pill_w
-  local pill_y = L.text.y + vis_h + math.max(0, (L.text.h - vis_h - pill_h) / 2)
-  self.more_rect = more_on and { x = pill_x, y = pill_y, w = pill_w, h = pill_h } or nil
-  place(self, self.more, { x = pill_x, y = pill_y, w = pill_w, h = pill_h })
-  local ms = 9.5 / UI_PX
-  gui.set_scale(self.more_text, vmath.vector3(ms, ms, 1))
-  gui.set_position(self.more_text, vmath.vector3(pill_x + pill_w / 2, -(pill_y + pill_h / 2), 0))
+  local arrow = { x = L.plaque.x + L.plaque.w * (1 - 0.095) - mw, y = L.plaque.y + L.plaque.h * 0.95 - mh, w = mw, h = mh }
+  place(self, self.more, arrow)
+  -- A finger-sized target around the small arrow, kept inside the plaque.
+  local tw, th = math.max(36, mw + 16), math.max(30, mh + 16)
+  self.more_rect = more_on and { x = math.min(arrow.x + mw / 2 - tw / 2, L.plaque.x + L.plaque.w - tw),
+    y = math.min(arrow.y + mh / 2 - th / 2, L.plaque.y + L.plaque.h - th), w = tw, h = th } or nil
   -- .wt-actions: centred in the content box, 10 px apart; each button pulses to 103.5% (button-pulse).
   local bx = self.col_x + (C - total) / 2
   local hits = { ("close:%.1f,%.1f,%.1f,%.1f"):format(L.close.x, L.close.y, L.close.w, L.close.h),
@@ -1214,13 +1213,8 @@ function init(self)
   self.body = text(self, "viewer-body", INK, self.clip)
   gui.set_pivot(self.body, gui.PIVOT_N)
   gui.set_alpha(self.body, 1)
-  -- The overflow affordance: a berry pill labelled MORE, over the plaque's free bottom corner.
-  self.more = box(self)
-  gui.set_color(self.more, PINK)
-  self.more_text = text(self, "ui", CREAM)
-  gui.set_pivot(self.more_text, gui.PIVOT_CENTER)
-  gui.set_line_break(self.more_text, false)
-  gui.set_text(self.more_text, "MORE")
+  -- The overflow affordance: the berry more-arrow in the plaque's free bottom corner.
+  self.more = box(self, "ui", "more")
   self.title = text(self, "title", CREAM)
   -- Line spacing as the web sets it (line-height 1.2 on the title, 1.4 on the plaque), measured from
   -- one line of each font as the engine lays it out.
@@ -1249,7 +1243,7 @@ function init(self)
   self.prev = box(self, "ui", "arrow-left")
   self.next = box(self, "ui", "arrow")
   self.close = box(self, "ui", "close")
-  self.content = { self.title, self.no_photos, self.plaque, self.clip, self.body, self.more, self.more_text,
+  self.content = { self.title, self.no_photos, self.plaque, self.clip, self.body, self.more,
     self.prev, self.next, self.column, self.rope }
   -- .wt-actions buttons: an invisible pulse group, the pill ground (sliced 20 px corners), the basket
   -- and the label, as the web's .button.secondary / .button.
@@ -1387,7 +1381,7 @@ function on_input(self, action_id, action)
       elseif in_rect(self.L.prev, x, y) then self.press_on = "prev"; step(self, -1)
       elseif in_rect(self.L.next, x, y) then self.press_on = "next"; step(self, 1)
       elseif self.more_rect and in_rect(self.more_rect, x, y) then
-        -- The MORE pill scrolls one card-page; dragging still scrolls smoothly.
+        -- The more-arrow scrolls one card-page; dragging still scrolls smoothly.
         self.press_on, self.drag_y = "more", nil
         local page = math.max(1, (self.L.text.h or 0) - 6)
         self.scroll = math.min(self.max_scroll or 0, (self.scroll or 0) + page)

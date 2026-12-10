@@ -451,7 +451,7 @@ for (const size of SIZES) {
     report.viewerPortrait = !!(await waitFor(P, /TM_VIEWER show/, 12000))
     await sleep(2200)
     await take(P, '12-viewer-portrait')
-    // The info card's MORE pill: the description clamps with a clear affordance and the pill scrolls
+    // The info card's more-arrow: the description clamps with a clear affordance and the arrow scrolls
     // a page of text per tap, so the whole description is reachable on a short screen.
     const more = last(P, /TM_VIEWER hits .* more=([\d.-]+),([\d.-]+),([\d.-]+),([\d.-]+)/)
     report.viewerMore = more ? { x: num(more, 1), y: num(more, 2), w: num(more, 3), h: num(more, 4) } : null

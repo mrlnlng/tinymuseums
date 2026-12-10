@@ -21,6 +21,7 @@ for (const f of readdirSync(out)) {
   if (f.endsWith('.png') || f === 'summary.json') { try { unlinkSync(join(out, f)) } catch {} }
 }
 const ONLY = process.env.LAB_SIZE ? process.env.LAB_SIZE.split(',') : null
+const SCENARIOS = process.env.LAB_SCENARIOS ? process.env.LAB_SCENARIOS.split(',') : null
 const SHOT = process.env.SHOT !== '0'
 
 const CODE = '123456'
@@ -29,9 +30,9 @@ const MEMBER_ID = '11111111-2222-4333-8444-555555555555'
 const RESEND_SECONDS = 5 // the game reads the server's resendAfterSeconds; 5 leaves three countdown redraws inside the typing check
 
 const SIZES = [
-  { label: '828x309', w: 828, h: 309, dpr: 3, touch: true, mobile: true, phone: true },
+  { label: '828x309', w: 828, h: 309, dpr: 3, touch: true, mobile: true, phone: true, keyboard: true },
   { label: '757x283', w: 757, h: 283, dpr: 3, touch: true, mobile: true, phone: true },
-  { label: '844x390', w: 844, h: 390, dpr: 3, touch: true, mobile: true, phone: true },
+  { label: '844x390', w: 844, h: 390, dpr: 3, touch: true, mobile: true, phone: true, keyboard: true },
   { label: '1366x768', w: 1366, h: 768, dpr: 1, touch: false, desktop: true },
 ].filter((s) => !ONLY || ONLY.includes(s.label))
 
@@ -729,6 +730,278 @@ async function sendCodeFrom(s, email) {
   await s.tapAction('submit')
 }
 
+// ---------------------------------------------------------------------------------------------------
+// The phone keyboard: the page contract's visible strip shrinks to 45% of the window, while the
+// stable stage (innerHeight) does not move. The sheet poll sees the visual-viewport height change and
+// redraws; window.__tmView keeps the fake visBottom through the page's own __tmViewUpdate writes.
+// ---------------------------------------------------------------------------------------------------
+const FAKE_KB = 0.45
+
+async function setKeyboardView(page, frac = FAKE_KB) {
+  await page.evaluate((frac) => {
+    const real = window.__tmViewUpdate ? window.__tmViewUpdate() : (window.__tmView || {})
+    const h = window.innerHeight || document.documentElement.clientHeight || 1
+    const visBottom = h * frac
+    const fake = { ...real, visBottom, keyboard: Math.max(0, (real.stageH || h) - visBottom) }
+    Object.defineProperty(window, '__tmView', {
+      configurable: true,
+      get() { return fake },
+      set() {}, // the page's view() writes here; the fake is what Lua reads
+    })
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: { width: innerWidth, height: visBottom, offsetTop: 0, pageTop: 0, scale: 1 },
+    })
+    window.dispatchEvent(new Event('resize'))
+  }, frac)
+  await sleep(500)
+}
+
+async function clearKeyboardView(page) {
+  await page.evaluate(() => {
+    delete window.visualViewport
+    delete window.__tmView
+    if (window.__tmViewUpdate) window.__tmViewUpdate()
+    for (const e of document.querySelectorAll('[id^="tm-sheet-"]')) {
+      if (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') e.disabled = false
+    }
+    window.dispatchEvent(new Event('resize'))
+  })
+  await sleep(350)
+}
+
+// The page's own <input> opens the tray on focus; this branch still has the tray. Put the tray away
+// as the phone's own keyboard would be (the tray is deleted by the next task) and make the sheet's
+// place_js unable to focus the input again: a disabled element gets no focusin, so the tray cannot
+// come back during the body drags. The rect and the drawn card geometry are unchanged.
+async function quietKeyboard(s) {
+  await s.dismissTray()
+  await s.page.evaluate(() => {
+    for (const e of document.querySelectorAll('[id^="tm-sheet-"]')) {
+      if (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') e.disabled = true
+    }
+    for (const id of ['tm-kb-scrim', 'tm-kb', 'tm-kb-pill']) {
+      const el = document.getElementById(id)
+      if (el) el.classList.remove('tm-on')
+    }
+    window.__tmKbOpen = false
+  })
+  await sleep(250)
+}
+
+function tmView(page) {
+  return page.evaluate(() => {
+    const v = window.__tmView || {}
+    return { visTop: Number(v.visTop) || 0, visBottom: Number(v.visBottom) || 0,
+      stageW: v.stageW, stageH: v.stageH, keyboard: v.keyboard }
+  })
+}
+
+const insideView = (r, vis, pad = 0.75) =>
+  Boolean(r) && r.y >= vis.visTop - pad && r.y + r.h <= vis.visBottom + pad
+
+// The account card draws a field's error line 8 px under its input, one 14 px line (Sheet.measure).
+const errorBottom = (f) => ({ x: f.x, y: f.y + f.h + 8, w: f.w, h: 14 * 1.45 })
+
+function bugCard(s) {
+  const m = s.lastMatch(/^TM_SHEET bug \S+ card=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/)
+  return m && { x: +m[1], y: +m[2], w: +m[3], h: +m[4] }
+}
+
+async function inputRect(s, name) {
+  const inputs = (await s.visibleInputs()).filter((i) => i.display !== 'none' && i.w > 0)
+  return inputs.find((i) => i.name === name) || null
+}
+
+// s.drag() is bound to the last account card; the bug report's card is its own probe. Drag the same
+// way from a given card (a press inside it, then a vertical move) so both bodies scroll. The touch
+// sizes need a real touch drag: Playwright's mouse does not move the sheet's drag state on a touch
+// page (the lab's body-drag helper has the same limitation, so it is only used where the body fits).
+const CDP = new WeakMap()
+async function cdp(s) {
+  let c = CDP.get(s)
+  if (!c) { c = await s.page.context().newCDPSession(s.page); CDP.set(s, c) }
+  return c
+}
+async function dragCard(s, card, dy) {
+  if (!card) return
+  const info = await s.info()
+  const shift = await s.shiftCss(info)
+  const p = toPage(info, { x: card.x + 8, y: card.y + card.h / 2, w: 1, h: 1 })
+  const x = p.x, y = p.y - shift
+  if (s.size.touch) {
+    const c = await cdp(s)
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] })
+    for (let i = 1; i <= 8; i++) {
+      await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy * i / 8, id: 1 }] })
+      await sleep(16)
+    }
+    await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } else {
+    await s.page.mouse.move(x, y)
+    await s.page.mouse.down()
+    await sleep(40)
+    await s.page.mouse.move(x, y + dy, { steps: 8 })
+    await sleepFrames(s.page, 2)
+    await s.page.mouse.up()
+  }
+  await sleep(200)
+  if (process.env.LAB_DEBUG_DRAG) console.log('AFTER', s.lines.slice(-10).map((l) => l.text)
+    .filter((t) => /TM_SHEET (press|dragmove|scrollcue)/.test(t)).join(' | '))
+}
+
+async function dragUntilStageInside(s, cardOf, rectOf) {
+  for (let i = 0; i < 18; i++) {
+    const vis = await tmView(s.page)
+    const info = await s.info()
+    const r = rectOf()
+    if (!r) return null
+    const p = toPage(info, r)
+    if (insideView(p, vis)) return r
+    const card = cardOf()
+    if (!card) return r
+    await dragCard(s, card, p.y + p.h > vis.visBottom ? -35 : 35)
+  }
+  return rectOf()
+}
+
+async function dragActionInto(s, action, cardOf, topOf, bottomOf) {
+  for (let i = 0; i < 18; i++) {
+    const r = s.stop(action)
+    if (!r) return null
+    const card = cardOf()
+    if (!card) return r
+    const top = topOf ? topOf(card) : card.y + 4
+    const bottom = bottomOf ? bottomOf(card) : card.y + card.h - 4
+    if (r.y >= top + 2 && r.y + r.h <= bottom - 2) return r
+    await dragCard(s, card, r.y + r.h > bottom - 2 ? -35 : 35)
+  }
+  return s.stop(action)
+}
+
+function cardTopCheck(s, card, vis, info, label) {
+  check(Boolean(card) && card.y >= -0.5, 'bug', `${label}: the card's top stays at or below the stage top`,
+    `card=${JSON.stringify(card)}`)
+  if (!card) return
+  const p = toPage(info, card)
+  check(p.y >= vis.visTop - 0.75, 'bug', `${label}: the card's top is inside the visible strip`,
+    `top=${p.y.toFixed(1)} visTop=${vis.visTop}`)
+}
+
+async function keyboardAccountStep(s, o) {
+  const vis = await tmView(s.page)
+  const info = await s.info()
+  const card = s.card()
+  cardTopCheck(s, card, vis, info, o.label)
+  // The render already scrolls the focused field into the body; if the fake strip still cuts it, drag.
+  await dragUntilStageInside(s, () => s.card(),
+    () => { const f = s.field(o.name); return f && { x: f.x, y: f.y, w: f.w, h: f.h + 8 + 14 * 1.45 } })
+  const field = s.field(o.name)
+  const input = await inputRect(s, o.name)
+  check(input && insideView(input, vis), 'bug', `${o.label}: the focused ${o.name} input is above the keyboard`,
+    `input=${JSON.stringify(input)} vis=${vis.visTop}..${vis.visBottom}`)
+  check(Boolean(s.last(new RegExp('^TM_SHEET error ' + o.errorText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))), 'bug',
+    `${o.label}: the error line is on the card`, s.last(/^TM_SHEET error /)?.text || 'no error probe')
+  const err = field && errorBottom(field)
+  const errPage = err && toPage(info, err)
+  check(errPage && insideView(errPage, vis), 'bug', `${o.label}: the error line is above the keyboard`,
+    `error=${errPage && `${errPage.y.toFixed(1)}..${(errPage.y + errPage.h).toFixed(1)}`} vis=${vis.visTop}..${vis.visBottom}`)
+  await shot(s.page, `${o.shot}-field`)
+  const body = s.body()
+  const action = await dragActionInto(s, o.action, () => s.card(),
+    body ? () => body.top : null, body ? () => body.bottom : null)
+  const actionPage = action && toPage(await s.info(), action)
+  const cardLine = s.last(/^TM_SHEET account \S+ card=/)?.text || ''
+  const cue = s.last(/^TM_SHEET scrollcue/)?.text || ''
+  check(action && insideView(actionPage, vis), 'bug', `${o.label}: the main button is above the keyboard`,
+    `button=${JSON.stringify(action)} vis=${vis.visTop}..${vis.visBottom} ${cardLine} cue="${cue}"`)
+  check(!body || (action && action.y >= body.top - 0.75 && action.y + action.h <= body.bottom + 0.75), 'bug',
+    `${o.label}: the main button is inside the scrollable body`,
+    `button=${JSON.stringify(action)} body=${JSON.stringify(body)}`)
+  await shot(s.page, `${o.shot}-action`)
+}
+
+async function openBugReport(s) {
+  if (s.sheetOpen()) await s.closeSheet()
+  const mark = s.mark()
+  await s.page.evaluate(() => { window.__tmHud = 'settings' })
+  if (!(await waitFor(() => s.since(mark, /^TM_HUD panel opened/), 4000))) return false
+  await sleep(250)
+  const row = s.lastMatch(/^TM_HUD rows account [\d.]+ [\d.]+ [\d.]+ [\d.]+ bug ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
+  if (!row) return false
+  const info = await s.info()
+  const p = toPage(info, { x: +row[1], y: +row[2], w: +row[3], h: +row[4] })
+  await s.tapPage(p.x + p.w / 2, p.y + p.h / 2)
+  return Boolean(await waitFor(() => s.any(/^TM_SHEET open bug/), 5000))
+}
+
+async function keyboardSuite(s) {
+  resetServer(); fixtureMember()
+  check(await openCard(s), 'bug', 'keyboard: the account card opens', `sheet=${s.sheetOpen()}`)
+  await s.waitView('menu')
+  await s.tapAction('sign_out'); await s.waitView('signin')
+  await s.focusField('email')
+  await s.setValue('email', 'not-an-email')
+  await s.tapAction('submit')
+  check(Boolean(await waitFor(() => s.any(/^TM_SHEET error Use a real email address\./), 4000)), 'bug',
+    'keyboard: an invalid email shows its error line', s.last(/^TM_SHEET error /)?.text || 'no error probe')
+  await s.focusField('email')
+  await quietKeyboard(s)
+  await setKeyboardView(s.page)
+  await keyboardAccountStep(s, { label: 'keyboard email', name: 'email', errorText: 'Use a real email address.',
+    action: 'submit', shot: 'keyboard-01-email' })
+  await clearKeyboardView(s.page)
+  await s.closeSheet()
+
+  // The code step, with a wrong code's inline message and the Continue button.
+  resetServer(); fixtureMember()
+  check(await openCard(s), 'bug', 'keyboard: the account card opens for the code step', `sheet=${s.sheetOpen()}`)
+  await s.waitView('menu')
+  await s.tapAction('sign_out'); await s.waitView('signin')
+  await sendCodeFrom(s, EMAIL)
+  check(await s.waitView('code'), 'bug', 'keyboard: the code step opens', `view=${s.view()}`)
+  await s.setValue('code', '000000')
+  check(Boolean(await waitFor(() => s.any(/That code doesn't match\. 4 tries left\./), 5000)), 'bug',
+    'keyboard: a wrong code shows its inline error', s.last(/^TM_SHEET error /)?.text || 'no error probe')
+  await s.focusField('code')
+  await quietKeyboard(s)
+  await setKeyboardView(s.page)
+  await keyboardAccountStep(s, { label: 'keyboard code', name: 'code',
+    errorText: "That code doesn't match. 4 tries left.", action: 'submit', shot: 'keyboard-02-code' })
+  await clearKeyboardView(s.page)
+  await s.closeSheet()
+
+  // The bug report: the message textarea and Send above the keyboard.
+  resetServer()
+  check(await openBugReport(s), 'bug', 'keyboard: the bug report opens', `sheet=${s.sheetOpen()}`)
+  await sleep(350)
+  await s.setValue('message', 'keyboard lab message')
+  await quietKeyboard(s)
+  await setKeyboardView(s.page)
+  await sleep(350)
+  const vis = await tmView(s.page)
+  const info = await s.info()
+  const card = bugCard(s)
+  cardTopCheck(s, card, vis, info, 'keyboard bug')
+  let message = await inputRect(s, 'message')
+  for (let i = 0; message && !insideView(message, vis) && i < 18; i++) {
+    await dragCard(s, card, message.y + message.h > vis.visBottom ? -35 : 35)
+    message = await inputRect(s, 'message')
+  }
+  check(message && insideView(message, vis), 'bug', 'keyboard bug: the focused message input is above the keyboard',
+    `input=${JSON.stringify(message)} vis=${vis.visTop}..${vis.visBottom}`)
+  await shot(s.page, 'keyboard-03-bug-field')
+  const send = await dragActionInto(s, 'submit', () => bugCard(s),
+    (c) => c.y + 4, (c) => c.y + c.h - 4)
+  const sendPage = send && toPage(await s.info(), send)
+  check(send && insideView(sendPage, vis), 'bug', 'keyboard bug: Send is above the keyboard',
+    `button=${JSON.stringify(send)} vis=${vis.visTop}..${vis.visBottom}`)
+  await shot(s.page, 'keyboard-03-bug-send')
+  await clearKeyboardView(s.page)
+  await s.page.keyboard.press('Escape')
+  await waitFor(() => !s.sheetOpen(), 3000)
+}
+
 // The code card's resend link counts down once a second, redrawing the card under the field being
 // typed in. The exact <input> must stay mounted, visible and focused, with its value and caret.
 async function codeFieldRedrawCheck(s) {
@@ -973,8 +1246,10 @@ async function uxSuite(s) {
   await shot(s.page, 'ux-04-details-typing')
   if (s.size.touch) {
     const c = s.card()
-    check(Boolean(c && cardIdle && c.x === cardIdle.x && c.y === cardIdle.y && c.w === cardIdle.w && c.h === cardIdle.h),
-      'jank', 'ux: opening the tray does not change the account card layout', `idle=${JSON.stringify(cardIdle)} typing=${JSON.stringify(c)}`)
+    // The card is now capped above the tray (the keyboard rule), so its height shrinks; its top,
+    // width and x stay put, and it never grows to push its fixed header off screen.
+    check(Boolean(c && cardIdle && c.x === cardIdle.x && c.y === cardIdle.y && c.w === cardIdle.w && c.h <= cardIdle.h + 0.5),
+      'jank', 'ux: opening the tray caps the account card above it without moving its top', `idle=${JSON.stringify(cardIdle)} typing=${JSON.stringify(c)}`)
   }
   await s.dismissTray()
   await s.setValue('email', EMAIL)
@@ -1043,16 +1318,26 @@ async function runSize(size) {
   }
   console.log(`--- ${size.label} ${size.w}x${size.h}@${size.dpr} touch=${size.touch}`)
 
-  currentScenario = 'flow'
-  try { await signUpFlow(s) } catch (e) { bad('bug', 'create-account flow completes', String(e && e.message || e), await shot(page, 'flow-create-failed')) }
-  try { await signInFlow(s) } catch (e) { bad('bug', 'sign-in flow completes', String(e && e.message || e), await shot(page, 'flow-signin-failed')) }
-  try { await codeErrorFlow(s) } catch (e) { bad('bug', 'code-error flow completes', String(e && e.message || e), await shot(page, 'flow-code-errors-failed')) }
-  try { await deleteFlow(s) } catch (e) { bad('bug', 'delete-by-code flow completes', String(e && e.message || e), await shot(page, 'flow-delete-failed')) }
-  await s.checkErrors('flow')
+  if (!SCENARIOS || SCENARIOS.includes('flow')) {
+    currentScenario = 'flow'
+    try { await signUpFlow(s) } catch (e) { bad('bug', 'create-account flow completes', String(e && e.message || e), await shot(page, 'flow-create-failed')) }
+    try { await signInFlow(s) } catch (e) { bad('bug', 'sign-in flow completes', String(e && e.message || e), await shot(page, 'flow-signin-failed')) }
+    try { await codeErrorFlow(s) } catch (e) { bad('bug', 'code-error flow completes', String(e && e.message || e), await shot(page, 'flow-code-errors-failed')) }
+    try { await deleteFlow(s) } catch (e) { bad('bug', 'delete-by-code flow completes', String(e && e.message || e), await shot(page, 'flow-delete-failed')) }
+    await s.checkErrors('flow')
+  }
 
-  currentScenario = 'ux'
-  try { await uxSuite(s) } catch (e) { bad('bug', 'ux capture completes', String(e && e.message || e), await shot(page, 'ux-failed')) }
-  await s.checkErrors('ux')
+  if (!SCENARIOS || SCENARIOS.includes('ux')) {
+    currentScenario = 'ux'
+    try { await uxSuite(s) } catch (e) { bad('bug', 'ux capture completes', String(e && e.message || e), await shot(page, 'ux-failed')) }
+    await s.checkErrors('ux')
+  }
+
+  if ((!SCENARIOS || SCENARIOS.includes('keyboard')) && size.keyboard) {
+    currentScenario = 'keyboard'
+    try { await keyboardSuite(s) } catch (e) { bad('bug', 'keyboard scenario completes', String(e && e.message || e), await shot(page, 'keyboard-failed')) }
+    await s.checkErrors('keyboard')
+  }
 
   await shot(page, 'end')
   await ctx.close()

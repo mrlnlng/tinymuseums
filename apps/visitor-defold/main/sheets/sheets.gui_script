@@ -1176,8 +1176,8 @@ end
 
 -- A short screen (a sideways phone) shows the card's top; the rest is scrolled by dragging, as the
 -- store lists are. The card's rows stay in one column, so the content keeps its web shape.
-local function card_scroll(self, items, card)
-  local visible = math.min(card.h, self.H - card.y - 8)
+local function card_scroll(self, items, card, visible_bottom)
+  local visible = math.max(0, math.min(card.h, visible_bottom - card.y - 8))
   self.scroll_max = math.max(0, card.h - visible)
   self.scroll = math.max(0, math.min(self.scroll or 0, self.scroll_max))
   local box = self.focus and find_focus_box(items, self.focus) or nil
@@ -1203,15 +1203,17 @@ local function shift_body_account(items, dy)
   end
 end
 
--- How much of the stage is really on screen, in stage px: the visual viewport (or, when the tray is
--- up, the tray's top edge) measured through the canvas. The old code compared stage px with the page's
--- CSS height, so a sideways phone always looked "covered" and the whole card was lifted off screen.
+-- How much of the stage is really on screen, in stage px: the tray's top edge while the tray is up,
+-- else the page contract's visible rectangle (window.__tmView.visBottom), measured through the canvas.
+-- The old code compared stage px with the page's CSS height, so a sideways phone always looked
+-- "covered" and the whole card was lifted off screen.
 local function stage_visible_bottom(self)
   if not html5 then return self.H end
   local ok, v = pcall(html5.run, "(function(){var c=document.getElementById('canvas');if(!c)return '';"
     .. "var r=c.getBoundingClientRect();if(!r.height)return '';var t=document.getElementById('tm-kb');"
-    .. "var kb=t&&t.classList.contains('tm-on');var b=kb?t.getBoundingClientRect().top:"
-    .. "((window.visualViewport&&window.visualViewport.height)||window.innerHeight);"
+    .. "var kb=t&&t.classList.contains('tm-on');var b;"
+    .. "if(kb){b=t.getBoundingClientRect().top}"
+    .. "else{var view=window.__tmView;if(view&&typeof view.visBottom==='number')b=view.visBottom;else return '';}"
     .. "return r.top+' '+r.height+' '+b})()")
   if not ok or type(v) ~= "string" then return self.H end
   local top, h, bottom = v:match("^(%-?[%d.]+) ([%d.]+) (%-?[%d.]+)$")
@@ -1263,22 +1265,24 @@ local function render_account_card(self)
   measure_account(self, items, Sheet.account_inner(W))
   local chrome = Flow.chrome(self.account)
   if self.short then chrome.peek = nil end
-  -- The visible stage bottom: the tray's top edge while it is up, else the visual viewport. A sideways
-  -- phone's stage is taller than the page, so this must be measured through the canvas, not compared
-  -- with the page height (bug 3).
+  -- The visible stage bottom: the tray's top edge while it is up, else the page contract's visible
+  -- rectangle. A sideways phone's stage is taller than the page, so this must be measured through the
+  -- canvas, not compared with the page height (bug 3). Laying the card out against it caps the card
+  -- above the keyboard and makes its body scroll, instead of lifting the fixed header off screen.
   local visible = stage_visible_bottom(self)
+  local screen_h = math.min(self.H, visible)
   local layout_opts = { peek = chrome.peek ~= nil, peek_h = chrome.peek and PEEKS[chrome.peek].h or nil,
     buttons = (chrome.back or chrome.close) ~= nil, full_height = self.sideways_phone }
-  local card = Sheet.layout_account(items, W, safe_top(), self.H, layout_opts)
+  local card = Sheet.layout_account(items, W, safe_top(), screen_h, layout_opts)
   local label = self.account.loading and "loading" or self.account.pending and "dirty" or self.account.view
   if self.card_label ~= label then self.card_label, self.scroll = label, 0 end
   self.scroll = math.max(0, math.min(self.scroll or 0, card.scroll_max))
-  -- Keep the focused field (or the first error) inside the scrolling body. When the card can still be
-  -- lifted by up to its own top, the body may use that much room below the tray.
+  -- Keep the focused field (or the first error) inside the scrolling body; the card is capped at the
+  -- visible bottom, so the body's own bottom is the edge to scroll against.
   local eb = error_box(items)
   local box = (self.focus and find_focus_box(items, self.focus)) or eb
   if box and eb and eb.y + eb.h > box.y + box.h then box = { y = box.y, h = eb.y + eb.h - box.y } end
-  local body_low = self.focus and math.min(card.body_bottom, visible + card.y) or card.body_bottom
+  local body_low = card.body_bottom
   if box and card.scroll_max > 0 then
     local top, bottom = box.y - self.scroll, box.y + box.h - self.scroll
     if top < card.body_top + 4 then self.scroll = math.max(0, self.scroll - (card.body_top + 4 - top)) end
@@ -1333,16 +1337,9 @@ local function render_account_card(self)
   end
 
   self.card_y = card.y
-  local shift = 0
-  local b = self.focus_box
-  if b then
-    -- One unit system: compare the focused field's stage-px bottom with the visible stage bottom
-    -- (page CSS converted once), and never lift the card's fixed header above the canvas.
-    local bottom = math.max(b.y + b.h, self.focus_error_bottom or 0)
-    shift = math.max(0, bottom + 12 - visible)
-    shift = math.min(shift, card.y)
-  end
-  self.kb_shift = shift
+  -- The card is already laid out against the visible bottom, so it never needs lifting: the fixed
+  -- header stays on screen and the body scroll above brings the focused field and its error into view.
+  self.kb_shift = 0
   place_root(self)
   self.card_rect = card
   probe(("TM_SHEET account %s card=%.1f,%.1f,%.1f,%.1f scroll=%.1f"):format(label, card.x, card.y, card.w, card.h, self.scroll_max))
@@ -1390,7 +1387,7 @@ local function render_card(self)
   elseif self.account.member then label = self.account.view
   else label = self.account.mode end
   if self.card_label ~= label then self.card_label, self.scroll = label, 0 end
-  card_scroll(self, items, card)
+  card_scroll(self, items, card, stage_visible_bottom(self))
   rect(self, { x = 0, y = 0, w = W, h = self.H }, "dot", SCRIM)
   hit(self, { x = 0, y = 0, w = W, h = self.H }, "close")
   sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
@@ -1406,23 +1403,10 @@ local function render_card(self)
   self.clip, self.clip_x, self.clip_y = self.clip_node, card.x, -card.y
   for _, it in ipairs(items) do draw_item(self, it) end
   self.clip = nil
-  -- The on-screen keyboard shrinks the visual viewport without moving the canvas. Lift the card just
-  -- enough for the focused field and its frame to stay above it (the sign-in form's fields both fit
-  -- at 844x390); the page's input boxes follow through kb_shift in page_fields().
+  -- The card above is already capped at the visible bottom and its body scrolls to the focused field,
+  -- so no lift is needed: the fixed chrome and the page's input boxes stay where the card was laid out.
   self.card_y = card.y
-  local shift = 0
-  local b = self.focus_box
-  if b then
-    local vh = self.H
-    if html5 then
-      local v = tonumber(html5.run("(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0")) or 0
-      if v > 0 then vh = math.min(vh, v) end
-    end
-    shift = math.max(0, math.max(self.fields_bottom or 0, self.actions_bottom or 0, b.y + b.h) + 12 - vh)
-    -- The focused field itself never goes above the card's top edge.
-    shift = math.min(shift, math.max(0, b.y - 8))
-  end
-  self.kb_shift = shift
+  self.kb_shift = 0
   place_root(self)
   self.card_rect = card
   probe(("TM_SHEET %s %s card=%.1f,%.1f,%.1f,%.1f"):format(self.sheet, label, card.x, card.y, card.w, card.h))
@@ -2505,6 +2489,7 @@ function on_input(self, action_id, action)
     local x, y = sheet_point(self, action)
     local c = self.card_rect
     local w = self.year_wheel
+    if Session.hooks then probe(("TM_SHEET press %.1f %.1f max=%.1f card=%s"):format(x, y, self.scroll_max or 0, tostring(c ~= nil))) end
     if self.account and self.account.view == "birthday" and w and x >= w.x and x <= w.x + w.w and y >= w.y and y <= w.y + w.h then
       self.wheel_drag = { x = x, y = y, last = y, moved = false }
     elseif self.scroll_max and self.scroll_max > 0 and c and x >= c.x and x <= c.x + c.w and y >= c.y and y <= c.y + c.h then
@@ -2532,6 +2517,7 @@ function on_input(self, action_id, action)
     if d.moved then
       self.scroll = math.max(0, math.min(self.scroll_max or 0, (self.scroll or 0) - (y - d.last)))
       render(self)
+      if Session.hooks then probe(("TM_SHEET dragmove %.1f %.1f"):format(self.scroll, y)) end
     end
     d.last = y
   elseif action_id == H.PRESS and action.released and self.wheel_drag then

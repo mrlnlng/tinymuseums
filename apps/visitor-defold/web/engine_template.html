@@ -1533,17 +1533,21 @@
 			var MARGIN = 12, RADIUS = 20, BASE_W = 430, MAX_RATIO = 16 / 9;
 
 			function phone() {
+				var v = window.__tmView || view();
 				var coarse = window.matchMedia('(pointer: coarse)').matches;
-				return window.matchMedia('(max-width: 460px)').matches ||
-					(coarse && window.matchMedia('(max-width: 900px)').matches) ||
-					(coarse && window.matchMedia('(max-height: 500px)').matches);
+				return v.stageW <= 460 ||
+					(coarse && v.stageW <= 900) ||
+					(coarse && v.stageH <= 500);
 			}
 
 			// A sideways phone (lua/screen_scale.lua phone_landscape) fills the window edge to edge and
 			// draws under the notch: the scene is one picture, and only the tappable chrome has to stay
-			// inside the safe area (lua/screen.lua reads the insets publish() passes it).
+			// inside the safe area (lua/screen.lua reads the insets publish() passes it). The bucket is
+			// the stable one published by view(): a keyboard that shrinks only the visual viewport must
+			// not rotate the layout.
 			function sideways() {
-				return window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 599.98px)').matches;
+				var v = window.__tmView || view();
+				return window.matchMedia('(pointer: coarse)').matches && v.landscape && v.stageH <= 599.98;
 			}
 
 			var insetProbe;
@@ -1576,16 +1580,45 @@
 			// sheets/economy HUD's existing window.get_safe_area calls.
 			window.get_safe_area = function () { return insets(); };
 
-			// The space the game may use. Safari's bars change innerHeight; while they animate
-			// innerHeight can lag the visual viewport by a frame, so take the smaller current view.
-			function viewport() {
-				var w = window.innerWidth, h = window.innerHeight;
-				var vv = window.visualViewport;
-				if (vv && vv.width > 0 && vv.height > 0) {
-					w = Math.min(w, vv.width);
-					h = Math.min(h, vv.height);
-				}
+			// The stable page geometry: the layout viewport, never a visual viewport that an on-screen
+			// keyboard has shrunk. Safari's bars still change innerHeight, so the stage refits when they
+			// move; focusing an input does not.
+			function stableViewport() {
+				var de = document.documentElement;
+				var w = window.innerWidth || (de && de.clientWidth) || 0;
+				var h = window.innerHeight || (de && de.clientHeight) || 0;
 				return { w: w, h: h };
+			}
+			// The page's view contract (CSS px), published for the toolbar/sidebar and labs.
+			// stageW/stageH/landscape ignore the on-screen keyboard. visTop/visBottom are the visible
+			// strip of the layout viewport (visualViewport offsetTop, minus the safe-area insets); the
+			// keyboard is how much of the stable height that strip has lost.
+			function view() {
+				var s = stableViewport();
+				var vv = window.visualViewport;
+				var safe = insets();
+				var vh = vv && vv.height > 0 ? vv.height : s.h;
+				var vt = vv ? (+vv.offsetTop || 0) : 0;
+				var visTop = vt + safe.top;
+				var visBottom = vt + vh - safe.bottom;
+				if (visBottom < visTop) visBottom = visTop;
+				window.__tmView = {
+					stageW: s.w,
+					stageH: s.h,
+					landscape: s.w > s.h,
+					visTop: visTop,
+					visBottom: visBottom,
+					keyboard: Math.max(0, s.h - vh),
+				};
+				return window.__tmView;
+			}
+			window.__tmViewUpdate = view;
+			window.__tmView = view();
+
+			// The space the game may use, from the stable contract above.
+			function viewport() {
+				var v = window.__tmView || view();
+				return { w: v.stageW, h: v.stageH };
 			}
 
 			// The desktop page's stage in a pw x ph CSS window: the same maths as the web player and
@@ -1792,11 +1825,13 @@
 			// Queue one apply per frame from either source; apply() reads the smaller of the two.
 			var tmApplyQueued = false;
 			function queueApply() {
+				view();
 				if (tmApplyQueued) return;
 				tmApplyQueued = true;
-				requestAnimationFrame(function () { tmApplyQueued = false; apply(); });
+				requestAnimationFrame(function () { tmApplyQueued = false; view(); apply(); });
 			}
 			window.addEventListener('resize', queueApply, { passive: true });
+			window.addEventListener('orientationchange', queueApply, { passive: true });
 			if (window.visualViewport) {
 				window.visualViewport.addEventListener('resize', queueApply, { passive: true });
 				window.visualViewport.addEventListener('scroll', queueApply, { passive: true });
@@ -1870,9 +1905,6 @@
 			var app = document.getElementById('app-container');
 			if (!card || !base || !knob || !zone || !cast || !app) return;
 
-			// The same phone bucket the stage uses (web/engine_template.html stage(), lua/screen_scale.lua):
-			// a coarse pointer held sideways with less than 600 CSS px of height.
-			var sideQuery = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 599.98px)');
 			// Everything else that is touch-primary: a tablet/iPad (short side >= 600 CSS px) or a native
 			// shell. A mouse, or a touch laptop whose primary pointer is fine, never matches. Phones in
 			// portrait have a short side < 600 and keep their current behaviour (no overlay).
@@ -1948,14 +1980,21 @@
 			}, 6000);
 
 			// --- geometry ---------------------------------------------------------------------------
+			// The stable stage, not the visual viewport: the on-screen keyboard must not move or
+			// rotate the sidebar. The composer reads visTop/visBottom separately.
 			function viewport() {
-				var w = window.innerWidth, h = window.innerHeight;
-				var vv = window.visualViewport;
-				if (vv && vv.width > 0 && vv.height > 0) {
-					w = Math.min(w, vv.width);
-					h = Math.min(h, vv.height);
+				var v = window.__tmViewUpdate ? window.__tmViewUpdate() : window.__tmView;
+				if (v && v.stageW > 0 && v.stageH > 0) {
+					return { w: v.stageW, h: v.stageH, landscape: v.landscape };
 				}
-				return { w: w, h: h };
+				var w = window.innerWidth, h = window.innerHeight;
+				return { w: w, h: h, landscape: w > h };
+			}
+			// The same phone bucket the stage uses (stage(), lua/screen_scale.lua): a coarse pointer
+			// held sideways with less than 600 CSS px of stable height.
+			function sidewaysPhone(vp) {
+				vp = vp || viewport();
+				return coarseQuery.matches && vp.landscape && vp.h <= 599.98;
 			}
 			function safeArea() {
 				var s = window.get_safe_area ? window.get_safe_area() : null;
@@ -1977,7 +2016,7 @@
 			// portrait). It is evaluated against the live viewport, not a fixed breakpoint, so a native
 			// shell that resizes into full screen is covered too.
 			function overlayEligible(vp) {
-				if (!coarseQuery.matches || sideQuery.matches) return false;
+				if (!coarseQuery.matches || sidewaysPhone(vp)) return false;
 				vp = vp || viewport();
 				return Math.min(vp.w, vp.h) >= OVERLAY_MIN_SIDE;
 			}
@@ -2326,16 +2365,17 @@
 			function render() {
 				var vp = viewport();
 				var overlay = overlayEligible(vp);
-				if ((!sideQuery.matches && !overlay) || window.__tmViewerFull) { hideAll(); return; }
+				var side = sidewaysPhone(vp);
+				if ((!side && !overlay) || window.__tmViewerFull) { hideAll(); return; }
 				// The sidebar layout is landscape-only; the overlay also works on a portrait tablet.
-				if (sideQuery.matches && vp.w <= vp.h) { hideAll(); return; }
+				if (side && !vp.landscape) { hideAll(); return; }
 				var r = app.getBoundingClientRect();
 				if (!r.width || !r.height) { hideAll(); return; }
 				var safe = safeArea();
 				var leftBar = Math.max(0, r.left - safe.left);
 				var rightBar = Math.max(0, vp.w - r.right - safe.right);
 
-				if (sideQuery.matches) {
+				if (side) {
 					// The cast button owns the right bar in the fishing view; it is placed before the
 					// joystick's early return because the joystick hides itself there.
 					renderCast(vp, r, safe, rightBar);
@@ -2516,7 +2556,7 @@
 			}
 			// The keyboard card hides the bars the moment it opens/closes instead of waiting a poll.
 			window.__tmSidebarsRefresh = queueRender;
-			setInterval(function () { if (sideQuery.matches || overlayEligible() || window.__tmKbOpen) render(); }, 120);
+			setInterval(function () { if (sidewaysPhone() || overlayEligible() || window.__tmKbOpen) render(); }, 120);
 			render();
 		})();
 	</script>
@@ -3128,7 +3168,7 @@
 
 			var GROUP = 'tm-toolbar';
 			var LAB = window.location.search.indexOf('tm=1') >= 0;
-			var sideQuery = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 599.98px)');
+			var coarseQuery = window.matchMedia('(pointer: coarse)');
 			window.__tmToolbarCovered = window.__tmToolbarCovered === true;
 			window.__tmToolbarOn = window.__tmToolbarOn === true;
 			window.__tmToolbarInput = { seq: 0, events: [] };
@@ -3329,8 +3369,20 @@
 				historyEl.setAttribute('aria-hidden', (expanded && mode === 'strip') ? 'false' : 'true');
 			}
 
+			// The stable stage plus the visible strip of the page. stageW/stageH and landscape ignore
+			// the on-screen keyboard; visTop/visBottom are what the composer may actually use.
 			function viewport() {
-				return { w: window.innerWidth, h: window.innerHeight };
+				var v = window.__tmViewUpdate ? window.__tmViewUpdate() : window.__tmView;
+				if (v && v.stageW > 0 && v.stageH > 0) {
+					return { w: v.stageW, h: v.stageH, landscape: v.landscape,
+						visTop: v.visTop, visBottom: v.visBottom, keyboard: v.keyboard };
+				}
+				var w = window.innerWidth, h = window.innerHeight;
+				return { w: w, h: h, landscape: w > h, visTop: 0, visBottom: h, keyboard: 0 };
+			}
+			function sidewaysPhone(vp) {
+				vp = vp || viewport();
+				return coarseQuery.matches && vp.landscape && vp.h <= 599.98;
 			}
 			function safeArea() {
 				var s = window.get_safe_area ? window.get_safe_area() : null;
@@ -3347,6 +3399,7 @@
 				var r = app.getBoundingClientRect();
 				if (!r.width || !r.height) return;
 				var w = r.width;
+				var sideways = sidewaysPhone(vp);
 				var isNarrow = w < 780;
 				var isShort = r.height < 520;
 				narrow = isNarrow;
@@ -3359,9 +3412,10 @@
 				var margin = 12 * sc;
 				var left = r.left + margin;
 				var width = Math.max(240 * sc, r.width - 2 * margin);
-				var bottom = Math.max(0, vp.h - r.bottom + 9 * sc);
+				// Sit on the game's bottom edge normally; when the phone keyboard has cut the visible
+				// strip, the bar rides above it instead of hiding behind it.
+				var bottom = Math.max(0, vp.h - Math.min(r.bottom, vp.visBottom) + 9 * sc);
 				var rightMargin = Math.max(0, vp.w - r.right);
-				var sidewaysPhone = sideQuery.matches && vp.w > vp.h;
 				// Measure the on-screen room between the left group (stamps/map/home) and the right
 				// group (backpack/camera/settings) before choosing a chat mode. The chat slot is
 				// skipped: the pill replaces the folded icon in that slot. Child offsetWidth is in
@@ -3390,7 +3444,7 @@
 				// narrow bar hands the chat over to the P5 right-bar card and its folded icon; the
 				// old rule sent every page >=750 px wide to P5, which is why the owner saw the icon.
 				// (P5 is now the no-room fallback; see the comment above.)
-				mode = (sidewaysPhone && rightMargin >= 80 && vp.w >= 750
+				mode = (sideways && rightMargin >= 80 && vp.w >= 750
 					&& freeOnScreen !== null && freeOnScreen < 110) ? 'side' : 'strip';
 				fallback = mode === 'strip' && freeOnScreen !== null && freeOnScreen < 110;
 				bar.classList.toggle('tm-mode-side', mode === 'side');
@@ -3399,6 +3453,7 @@
 				var key = [r.left.toFixed(1), r.top.toFixed(1), r.width.toFixed(1), r.height.toFixed(1),
 					left.toFixed(1), width.toFixed(1), bottom.toFixed(1), sc.toFixed(3), narrow, mode, fallback,
 					expanded, window.__tmKbOpen === true, window.__tmToolbarOn === true,
+					vp.visTop.toFixed(1), vp.visBottom.toFixed(1), vp.keyboard.toFixed(1),
 					safe.top.toFixed(1), safe.right.toFixed(1), safe.bottom.toFixed(1), safe.left.toFixed(1)].join('|');
 				if (!force && key === lastLayout) return;
 				lastLayout = key;
@@ -3425,8 +3480,10 @@
 				if (mode === 'side') {
 					cardW = Math.max(64, rightMargin - 12);
 					cardL = r.right + 6;
-					cardT = Math.max(0, safe.top) + 6;
-					cardH = Math.max(80, vp.h - cardT - Math.max(0, safe.bottom) - 6);
+					// visTop/visBottom already carry the safe-area insets and the visual viewport's pan;
+					// the card and its composer stay inside that strip as the keyboard opens and closes.
+					cardT = Math.max(0, vp.visTop) + 6;
+					cardH = Math.max(80, vp.visBottom - cardT - 6);
 					if (cardL + cardW > vp.w - 6) cardW = Math.max(64, vp.w - 6 - cardL);
 					tmc = Math.max(0.62, Math.min(1, cardW / 220));
 				}
@@ -3746,8 +3803,10 @@
 			function removeAllIdle() { clearIdle(); }
 
 			window.addEventListener('resize', function () { lastLayout = ''; layout(true); }, { passive: true });
+			window.addEventListener('orientationchange', function () { lastLayout = ''; layout(true); }, { passive: true });
 			if (window.visualViewport) {
 				window.visualViewport.addEventListener('resize', function () { lastLayout = ''; layout(true); }, { passive: true });
+				window.visualViewport.addEventListener('scroll', function () { lastLayout = ''; layout(true); }, { passive: true });
 			}
 			if (window.__tmKbPrepare) window.__tmKbPrepare(input, GROUP);
 			bar.classList.toggle('tm-narrow', narrow);

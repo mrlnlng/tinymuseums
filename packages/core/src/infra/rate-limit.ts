@@ -32,6 +32,17 @@ export async function hit(bucket: string, { limit, windowSeconds }: RateLimit): 
   return { allowed: hits <= limit, retryAfterSeconds: row?.retry_after ?? windowSeconds }
 }
 
+/** Seconds until a bucket that is over its limit reopens, or 0 when it is open. Does not count a hit. */
+export async function blockedFor(bucket: string, { limit, windowSeconds }: RateLimit): Promise<number> {
+  const row = await queryOne<{ retry_after: number }>(
+    `select greatest(1, ceil(extract(epoch from window_start + make_interval(secs => $2) - now())))::int as retry_after
+       from rate_limits
+      where bucket = $1 and hits >= $3 and window_start > now() - make_interval(secs => $2)`,
+    [bucket, windowSeconds, limit],
+  )
+  return row?.retry_after ?? 0
+}
+
 // The longest window is one day (the daily mail cap), so no live bucket is removed.
 export async function purgeRateLimits(): Promise<void> {
   await queryOne(`delete from rate_limits where window_start < now() - interval '1 day'`)

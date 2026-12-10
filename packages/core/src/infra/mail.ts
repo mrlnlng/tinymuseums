@@ -121,6 +121,31 @@ export function getMailer(): Mailer {
   return queued
 }
 
+const DIRECT_SEND_MS = 4000
+
+/**
+ * Mail a player is waiting for (sign-in codes): on SES, send it during the request instead of waiting up to
+ * a minute for the worker; if that fails or is slow, queue it as usual. A send that finishes after the
+ * timeout can arrive twice, which is harmless for a code. Other transports always queue (dev and tests).
+ */
+export async function sendNow(message: Message): Promise<void> {
+  if (env.mailTransport !== 'ses') return queued.send(message)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      deliverMail(message),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('direct send timed out')), DIRECT_SEND_MS)
+      }),
+    ])
+  } catch (error) {
+    console.warn('[mail] direct send failed, queued instead:', error instanceof Error ? error.message : error)
+    await queued.send(message)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function accountLink(path: string, token: string): string {
   return `${env.publicBaseUrl}${path}?token=${encodeURIComponent(token)}`
 }
@@ -231,6 +256,59 @@ export function verifyEmailMessage(token: string): Omit<Message, 'to'> {
       ],
       { href: url, label: 'Confirm my email' },
     ),
+  }
+}
+
+/** The passwordless sign-in code. The code itself is the only action, so it is set large in the HTML. */
+export function emailCodeMessage(code: string): Omit<Message, 'to'> {
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#fff1d2;color:#6d402e;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5"><div style="max-width:520px;margin:0 auto"><p style="margin:0 0 14px">Your Tiny Museums code is:</p><p style="margin:0 0 14px;font-size:36px;font-weight:bold;letter-spacing:0.18em">${code}</p><p style="margin:0 0 14px">It works for 10 minutes.</p><p style="margin:0 0 14px">If you didn't ask for this, ignore this email.</p></div></body></html>`
+  return {
+    kind: 'transactional',
+    subject: `Your Tiny Museums code: ${code}`,
+    body: [
+      'Your Tiny Museums code is:',
+      '',
+      code,
+      '',
+      'It works for 10 minutes.',
+      '',
+      "If you didn't ask for this, ignore this email.",
+    ].join('\n'),
+    html,
+  }
+}
+
+/** Sent once when too many wrong sign-in codes lock an address for the day. */
+export function codeLockedMessage(): Omit<Message, 'to'> {
+  return {
+    kind: 'transactional',
+    subject: 'Someone is trying to sign in to your Tiny Museums account',
+    body: [
+      'Someone typed too many wrong sign-in codes for this address today, so we have paused sign-in codes for it for a day.',
+      '',
+      "If that was you, wait a day and ask for a new code. If it wasn't, you don't need to do anything: your account is safe and nobody got in.",
+    ].join('\n'),
+    html: htmlEmail([
+      'Someone typed too many wrong sign-in codes for this address today, so we have paused sign-in codes for it for a day.',
+      "If that was you, wait a day and ask for a new code. If it wasn't, you don't need to do anything: your account is safe and nobody got in.",
+    ]),
+  }
+}
+
+/** Sent when a sign-in code is asked for an address that has no account (no code is included). */
+export function noAccountEmailMessage(): Omit<Message, 'to'> {
+  return {
+    kind: 'transactional',
+    subject: 'No Tiny Museums account for this address yet',
+    body: [
+      "There's no Tiny Museums account for this address yet.",
+      '',
+      'Open the game and choose Make an account to make one.',
+    ].join('\n'),
+    html: htmlEmail([
+      "There's no Tiny Museums account for this address yet.",
+      'Open the game and choose Make an account to make one.',
+    ]),
   }
 }
 

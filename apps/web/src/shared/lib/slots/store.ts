@@ -546,6 +546,11 @@ export class SyncStore {
     throw new Error(`sign-up failed: ${res.status}`)
   }
 
+  /** A member signed in some other way (an email code): move this store to them. */
+  readonly adoptMember = (member: MemberInfo): void => {
+    this.claim(member)
+  }
+
   readonly signIn = async (email: string, password: string): Promise<boolean> => {
     const res = await this.fetchFn('/api/me/sign-in', {
       method: 'POST',

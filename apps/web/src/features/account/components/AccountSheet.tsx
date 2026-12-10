@@ -8,54 +8,52 @@ import { useSound } from '@/features/sound/components/SoundProvider'
 import type { AccountMode as Mode } from '@/features/account/lib/account'
 import { isAtLeast13 } from '@/features/account/lib/age'
 import {
+  deleteAccountWithCode,
+  looksLikeEmail,
+  normalizeCode,
+  requestEmailCode,
+  verifyEmailCode,
+  type CodeError,
+  type EmailCodePurpose,
+} from '@/features/account/lib/code'
+import { rememberSignedInMember } from '@/features/account/lib/remember'
+import {
   AccountHomeScreen,
   DeleteScreen,
   DirtyScreen,
-  EmailPasswordScreen,
+  EmailScreen,
   EmailsScreen,
   GoodbyeScreen,
   YourDataScreen,
 } from './AccountScreens'
 import {
   BirthdayScreen,
-  CheckMailScreen,
   GuestScreen,
   KeepMuseumScreen,
   SignUpScreen,
   type SignUpEmailError,
-  type SignUpPasswordError,
 } from './JoinScreens'
-import { ForgotScreen, ForgotSentScreen, SignInScreen } from './ReturnScreens'
+import { SignInScreen, type SignInEmailError } from './ReturnScreens'
+import { CodeScreen } from './CodeScreen'
 
 type Screen =
   | 'keep'
   | 'birthday'
   | 'guest'
   | 'signup'
-  | 'check-mail'
   | 'signin'
-  | 'forgot'
-  | 'forgot-sent'
+  | 'code'
   | 'account'
-  | 'email-password'
+  | 'email'
   | 'emails'
   | 'data'
   | 'delete'
   | 'goodbye'
   | 'dirty'
 
-type Pending = { action: 'sign-out' } | { action: 'delete'; password: string }
+type Pending = { action: 'sign-out' } | { action: 'delete'; code: string }
 
 const FAILED = "Couldn't do that — try again in a moment."
-const DELETE_FAILED = "That password doesn't match."
-
-function looksLikeEmail(value: string): boolean {
-  return value.length > 0 && value.length <= 254 && value.includes('@')
-}
-
-function passwordLengthOk(value: string): boolean {
-  return value.length >= 8 && value.length <= 72
-}
 
 export default function AccountSheet({
   onClose,
@@ -66,14 +64,7 @@ export default function AccountSheet({
 }) {
   const dialogRef = useModalFocus()
   const { play } = useSound()
-  const {
-    member,
-    refreshMember,
-    signUp,
-    signIn,
-    signOut,
-    deleteAccount,
-  } = useMember()
+  const { member, refreshMember, signOut, hasDirty } = useMember()
 
   const [screen, setScreen] = useState<Screen>(() => {
     if (member !== null) return 'account'
@@ -81,31 +72,32 @@ export default function AccountSheet({
   })
   const [keepNudge, setKeepNudge] = useState(initialMode === 'create')
   const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [birthMonth, setBirthMonth] = useState('')
   const [birthYear, setBirthYear] = useState('')
   const [news, setNews] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [emailError, setEmailError] = useState<SignUpEmailError>(null)
-  const [passwordError, setPasswordError] = useState<SignUpPasswordError>(null)
+  const [sending, setSending] = useState(false)
+  const [signUpEmailError, setSignUpEmailError] = useState<SignUpEmailError>(null)
+  const [signInEmailError, setSignInEmailError] = useState<SignInEmailError>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [birthdayError, setBirthdayError] = useState<string | null>(null)
-  const [signInPasswordError, setSignInPasswordError] = useState<string | null>(null)
-  const [signInFormError, setSignInFormError] = useState<string | null>(null)
-  const [forgotEmail, setForgotEmail] = useState('')
-  const [checkNotice, setCheckNotice] = useState<string | null>(null)
-  const [checkError, setCheckError] = useState<string | null>(null)
-  const [checkBusy, setCheckBusy] = useState(false)
-  const [checkDisabledUntil, setCheckDisabledUntil] = useState(0)
-  const [emailChangeRequest, setEmailChangeRequest] = useState(false)
-  const [deletePassword, setDeletePassword] = useState('')
-  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [codePurpose, setCodePurpose] = useState<EmailCodePurpose>('sign_in')
+  const [code, setCode] = useState('')
+  const [codeError, setCodeError] = useState<CodeError | null>(null)
+  const [resendUntil, setResendUntil] = useState(0)
+  const [resendNotice, setResendNotice] = useState<string | null>(null)
+  const [verifying, setVerifying] = useState(false)
+  const [deleteCode, setDeleteCode] = useState('')
+  const [deleteError, setDeleteError] = useState<CodeError | null>(null)
+  const [deleteNotice, setDeleteNotice] = useState<string | null>(null)
+  const [deleteResendUntil, setDeleteResendUntil] = useState(0)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteRequesting, setDeleteRequesting] = useState(false)
   const [pending, setPending] = useState<Pending | null>(null)
   const [pendingBusy, setPendingBusy] = useState(false)
 
   const hadMember = useRef(member !== null)
   const justDeleted = useRef(false)
+  const verifyingRef = useRef(false)
 
   useEffect(() => {
     if (member !== null) void refreshMember()
@@ -117,9 +109,9 @@ export default function AccountSheet({
     const signedOut = hadMember.current && member === null
     hadMember.current = member !== null
     if (!signedOut) return
-    setPassword('')
     setPending(null)
-    setEmailChangeRequest(false)
+    setCode('')
+    setCodeError(null)
     if (justDeleted.current) {
       justDeleted.current = false
       setScreen('goodbye')
@@ -131,17 +123,16 @@ export default function AccountSheet({
   useEscapeKey(onClose)
 
   function resetAuthErrors() {
-    setEmailError(null)
-    setPasswordError(null)
+    setSignUpEmailError(null)
+    setSignInEmailError(null)
     setFormError(null)
-    setSignInPasswordError(null)
-    setSignInFormError(null)
   }
 
   function showSignIn(prefill?: string) {
     resetAuthErrors()
     if (prefill !== undefined) setEmail(prefill)
-    setPassword('')
+    setCode('')
+    setCodeError(null)
     setScreen('signin')
   }
 
@@ -151,122 +142,145 @@ export default function AccountSheet({
     setScreen('keep')
   }
 
+  function openCode(purpose: EmailCodePurpose, resendAfterSeconds: number) {
+    setCodePurpose(purpose)
+    setCode('')
+    setCodeError(null)
+    setResendNotice(null)
+    setResendUntil(Date.now() + resendAfterSeconds * 1000)
+    setScreen('code')
+  }
+
+  function changeAddress() {
+    resetAuthErrors()
+    setCode('')
+    setCodeError(null)
+    setScreen(codePurpose === 'sign_up' ? 'signup' : 'signin')
+  }
+
   async function submitSignUp(event: React.FormEvent) {
     event.preventDefault()
     resetAuthErrors()
     const address = email.trim()
-    const emailBad = !looksLikeEmail(address)
-    const passwordBad = !passwordLengthOk(password)
-    if (emailBad || passwordBad) {
+    if (!looksLikeEmail(address)) {
       play('error')
-      if (emailBad) setEmailError('invalid')
-      if (passwordBad) setPasswordError('length')
+      setSignUpEmailError('invalid')
       return
     }
 
-    setBusy(true)
+    setSending(true)
     try {
-      const result = await signUp(address, password, { adult: true, news })
-      if (result === null) {
+      const result = await requestEmailCode({
+        email: address,
+        purpose: 'sign_up',
+        adult: true,
+        news,
+      })
+      if (result.ok) {
         setEmail(address.toLowerCase())
-        setPassword('')
-        setCheckNotice(null)
-        setCheckError(null)
-        setCheckDisabledUntil(0)
-        setScreen('check-mail')
+        openCode('sign_up', result.resendAfterSeconds)
         play('confirm')
-      } else {
-        play('error')
-        if (result === 'email_taken') setEmailError('taken')
-        else if (result === 'weak_password') setPasswordError('weak')
-        else if (result === 'age') setScreen('guest')
-        else setPasswordError('invalid')
+        return
       }
-    } catch {
       play('error')
-      setFormError(FAILED)
+      if (result.error === 'age') setScreen('guest')
+      else setSignUpEmailError(result.error)
     } finally {
-      setBusy(false)
+      setSending(false)
     }
   }
 
   async function submitSignIn(event: React.FormEvent) {
     event.preventDefault()
-    setSignInPasswordError(null)
-    setSignInFormError(null)
-    setBusy(true)
+    resetAuthErrors()
+    const address = email.trim()
+    if (!looksLikeEmail(address)) {
+      play('error')
+      setSignInEmailError('invalid')
+      return
+    }
+
+    setSending(true)
     try {
-      const ok = await signIn(email, password)
-      if (ok) {
-        setPassword('')
+      const result = await requestEmailCode({ email: address, purpose: 'sign_in' })
+      if (result.ok) {
+        setEmail(address.toLowerCase())
+        openCode('sign_in', result.resendAfterSeconds)
         play('confirm')
+        return
+      }
+      play('error')
+      setSignInEmailError(result.error === 'age' ? 'invalid' : result.error)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  async function resendSignInCode() {
+    setResendNotice(null)
+    setCodeError(null)
+    setSending(true)
+    try {
+      const result = await requestEmailCode({
+        email,
+        purpose: codePurpose,
+        ...(codePurpose === 'sign_up' ? { adult: true, news } : {}),
+      })
+      if (result.ok) {
+        setCode('')
+        setResendUntil(Date.now() + result.resendAfterSeconds * 1000)
+        setResendNotice('Sent! Give it a minute.')
+      } else if (result.error === 'limited') {
+        setCodeError({ kind: 'limited', retryAfterSeconds: result.retryAfterSeconds })
+        setResendUntil(Date.now() + result.retryAfterSeconds * 1000)
+      } else {
+        setCodeError({ kind: 'failed' })
+      }
+    } finally {
+      setSending(false)
+    }
+  }
+
+  async function runVerify(value: string) {
+    if (verifyingRef.current) return
+    const digits = normalizeCode(value)
+    if (digits.length !== 6) return
+
+    verifyingRef.current = true
+    setVerifying(true)
+    setCodeError(null)
+    setResendNotice(null)
+    try {
+      const result = await verifyEmailCode(email, digits)
+      if (result.ok) {
+        play('confirm')
+        rememberSignedInMember(result.member)
+        setCode('')
         setScreen('account')
       } else {
         play('error')
-        setSignInPasswordError("That email and password don't match.")
+        setCodeError(result.error)
       }
-    } catch {
-      play('error')
-      setSignInFormError(FAILED)
     } finally {
-      setBusy(false)
+      verifyingRef.current = false
+      setVerifying(false)
     }
   }
 
-  async function submitForgot(event: React.FormEvent) {
+  function changeCode(raw: string) {
+    const next = normalizeCode(raw)
+    setCode(next)
+    setCodeError(null)
+    if (next.length === 6) void runVerify(next)
+  }
+
+  function submitCode(event: React.FormEvent) {
     event.preventDefault()
-    setBusy(true)
-    try {
-      await fetch('/api/me/password/forgot', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      })
-    } catch {
-      // The answer is the same whether the address exists or the network hiccups.
-    } finally {
-      setBusy(false)
-      setForgotEmail(email)
-      setScreen('forgot-sent')
-    }
-  }
-
-  async function resendVerification() {
-    if (!member) return
-    setCheckBusy(true)
-    setCheckNotice(null)
-    setCheckError(null)
-    try {
-      const response = await fetch('/api/me/verify/resend', {
-        method: 'POST',
-        headers: { 'X-TM-Member': member.id },
-      })
-      if (response.status === 204) {
-        setCheckNotice('Sent! Give it a minute.')
-        setCheckDisabledUntil(Date.now() + 30_000)
-        play('confirm')
-      } else if (response.status === 429) {
-        setCheckError('Try again in a bit.')
-        setCheckDisabledUntil(Date.now() + 30_000)
-        play('error')
-      } else if (response.status === 409) {
-        await refreshMember()
-        setCheckNotice('Your email is confirmed.')
-        play('confirm')
-      } else {
-        setCheckError(FAILED)
-        play('error')
-      }
-    } catch {
-      setCheckError(FAILED)
-      play('error')
-    } finally {
-      setCheckBusy(false)
-    }
+    void runVerify(code)
   }
 
   async function doSignOut(force: boolean) {
-    setBusy(true)
+    setSending(true)
     try {
       const result = await signOut({ force })
       if (result === 'dirty') {
@@ -279,30 +293,71 @@ export default function AccountSheet({
       play('error')
       setFormError(FAILED)
     } finally {
-      setBusy(false)
+      setSending(false)
     }
   }
 
+  async function sendDeleteCode() {
+    if (member === null) return
+    setDeleteRequesting(true)
+    setDeleteError(null)
+    setDeleteNotice(null)
+    try {
+      const result = await requestEmailCode({ email: member.email, purpose: 'delete' })
+      if (result.ok) {
+        setDeleteResendUntil(Date.now() + result.resendAfterSeconds * 1000)
+        setDeleteNotice('We sent a 6-digit code to your email.')
+      } else if (result.error === 'limited') {
+        setDeleteError({ kind: 'limited', retryAfterSeconds: result.retryAfterSeconds })
+        setDeleteResendUntil(Date.now() + result.retryAfterSeconds * 1000)
+      } else {
+        setDeleteError({ kind: 'failed' })
+      }
+    } finally {
+      setDeleteRequesting(false)
+    }
+  }
+
+  async function beginDelete() {
+    setDeleteCode('')
+    setDeleteError(null)
+    setDeleteNotice(null)
+    setDeleteResendUntil(0)
+    setScreen('delete')
+    await sendDeleteCode()
+  }
+
   async function runDelete(value: string, force: boolean) {
+    if (member === null) return
+    const digits = normalizeCode(value)
+    if (digits.length !== 6) return
+
     setDeleteBusy(true)
     setDeleteError(null)
     try {
-      const result = await deleteAccount(value, { force })
-      if (result === 'dirty') {
-        setPending({ action: 'delete', password: value })
+      if (!force && hasDirty()) {
+        setPending({ action: 'delete', code: digits })
         setScreen('dirty')
-      } else if (result === true) {
+        return
+      }
+      const result = await deleteAccountWithCode(member.id, digits)
+      if (result.ok) {
         justDeleted.current = true
-        setDeletePassword('')
+        setDeleteCode('')
         setScreen('goodbye')
         play('confirm')
+        try {
+          await signOut({ force: true })
+        } catch {
+          // The account and its cookie are already gone; the next 401 clears this tab.
+        }
       } else {
         play('error')
-        setDeleteError(DELETE_FAILED)
+        setDeleteError(result.error)
       }
     } catch {
       play('error')
-      setDeleteError(FAILED)
+      setDeleteError({ kind: 'failed' })
     } finally {
       setDeleteBusy(false)
     }
@@ -310,7 +365,7 @@ export default function AccountSheet({
 
   function submitDelete(event: React.FormEvent) {
     event.preventDefault()
-    void runDelete(deletePassword, false)
+    void runDelete(deleteCode, false)
   }
 
   async function continueAnyway() {
@@ -323,7 +378,7 @@ export default function AccountSheet({
         await doSignOut(true)
       } else {
         setScreen('delete')
-        await runDelete(current.password, true)
+        await runDelete(current.code, true)
       }
     } finally {
       setPending(null)
@@ -335,15 +390,6 @@ export default function AccountSheet({
     const current = pending
     setPending(null)
     setScreen(current?.action === 'delete' ? 'delete' : 'account')
-  }
-
-  function changeAddress() {
-    if (member !== null) {
-      setEmailChangeRequest(true)
-      setScreen('email-password')
-    } else {
-      setScreen('signup')
-    }
   }
 
   if (screen === 'keep') {
@@ -366,7 +412,7 @@ export default function AccountSheet({
         month={birthMonth}
         year={birthYear}
         error={birthdayError}
-        busy={busy}
+        busy={sending}
         onMonth={(value) => {
           setBirthMonth(value)
           setBirthdayError(null)
@@ -401,40 +447,18 @@ export default function AccountSheet({
     return (
       <SignUpScreen
         email={email}
-        password={password}
         news={news}
-        emailError={emailError}
-        passwordError={passwordError}
+        emailError={signUpEmailError}
         formError={formError}
-        busy={busy}
+        busy={sending}
         onEmail={(value) => {
           setEmail(value)
-          setEmailError(null)
-        }}
-        onPassword={(value) => {
-          setPassword(value)
-          setPasswordError(null)
+          setSignUpEmailError(null)
         }}
         onNews={setNews}
         onDismiss={onClose}
         onBack={() => setScreen('birthday')}
         onSubmit={submitSignUp}
-        onSignIn={() => showSignIn(email)}
-      />
-    )
-  }
-
-  if (screen === 'check-mail') {
-    return (
-      <CheckMailScreen
-        address={email}
-        busy={checkBusy}
-        disabledUntil={checkDisabledUntil}
-        notice={checkNotice}
-        error={checkError}
-        onResend={() => void resendVerification()}
-        onChangeAddress={changeAddress}
-        onClose={onClose}
       />
     )
   }
@@ -443,49 +467,38 @@ export default function AccountSheet({
     return (
       <SignInScreen
         email={email}
-        password={password}
-        passwordError={signInPasswordError}
-        formError={signInFormError}
-        busy={busy}
+        error={signInEmailError}
+        formError={formError}
+        busy={sending}
         onEmail={(value) => {
           setEmail(value)
-          setSignInPasswordError(null)
-          setSignInFormError(null)
-        }}
-        onPassword={(value) => {
-          setPassword(value)
-          setSignInPasswordError(null)
+          setSignInEmailError(null)
+          setFormError(null)
         }}
         onDismiss={onClose}
-        onForgot={() => {
-          setForgotEmail(email)
-          setScreen('forgot')
-        }}
         onCreate={() => showKeepMuseum(false)}
         onSubmit={submitSignIn}
       />
     )
   }
 
-  if (screen === 'forgot') {
+  if (screen === 'code') {
     return (
-      <ForgotScreen
+      <CodeScreen
         email={email}
-        busy={busy}
-        onEmail={setEmail}
+        code={code}
+        error={codeError}
+        busy={verifying}
+        resendUntil={resendUntil}
+        resendBusy={sending}
+        notice={resendNotice}
+        submitLabel={codePurpose === 'sign_up' ? 'Make my account' : 'Sign in'}
+        onChangeEmail={changeAddress}
+        onCode={changeCode}
+        onSubmit={submitCode}
+        onResend={() => void resendSignInCode()}
         onDismiss={onClose}
-        onBack={() => showSignIn()}
-        onSubmit={submitForgot}
-      />
-    )
-  }
-
-  if (screen === 'forgot-sent') {
-    return (
-      <ForgotSentScreen
-        email={forgotEmail}
-        onDismiss={onClose}
-        onBackToSignIn={() => showSignIn(forgotEmail)}
+        onBack={changeAddress}
       />
     )
   }
@@ -498,14 +511,11 @@ export default function AccountSheet({
     return (
       <SignInScreen
         email={email}
-        password={password}
-        passwordError={null}
+        error={null}
         formError={null}
-        busy={busy}
+        busy={sending}
         onEmail={setEmail}
-        onPassword={setPassword}
         onDismiss={onClose}
-        onForgot={() => setScreen('forgot')}
         onCreate={() => showKeepMuseum(false)}
         onSubmit={submitSignIn}
       />
@@ -518,24 +528,12 @@ export default function AccountSheet({
     )
   }
 
-  if (screen === 'email-password') {
-    return (
-      <EmailPasswordScreen
-        member={member}
-        initialEmailOpen={emailChangeRequest}
-        onDismiss={onClose}
-        onBack={() => {
-          setEmailChangeRequest(false)
-          setScreen('account')
-        }}
-      />
-    )
+  if (screen === 'email') {
+    return <EmailScreen member={member} onDismiss={onClose} onBack={() => setScreen('account')} />
   }
 
   if (screen === 'emails') {
-    return (
-      <EmailsScreen member={member} onDismiss={onClose} onBack={() => setScreen('account')} />
-    )
+    return <EmailsScreen member={member} onDismiss={onClose} onBack={() => setScreen('account')} />
   }
 
   if (screen === 'data') {
@@ -543,11 +541,7 @@ export default function AccountSheet({
       <YourDataScreen
         onDismiss={onClose}
         onBack={() => setScreen('account')}
-        onDelete={() => {
-          setDeleteError(null)
-          setDeletePassword('')
-          setScreen('delete')
-        }}
+        onDelete={() => void beginDelete()}
       />
     )
   }
@@ -556,13 +550,17 @@ export default function AccountSheet({
     return (
       <DeleteScreen
         email={member.email}
-        password={deletePassword}
+        code={deleteCode}
         error={deleteError}
+        notice={deleteNotice}
         busy={deleteBusy}
-        onPassword={(value) => {
-          setDeletePassword(value)
+        resendBusy={deleteRequesting}
+        resendUntil={deleteResendUntil}
+        onCode={(value) => {
+          setDeleteCode(normalizeCode(value))
           setDeleteError(null)
         }}
+        onResend={() => void sendDeleteCode()}
         onDismiss={onClose}
         onBack={() => setScreen('data')}
         onSubmit={submitDelete}
@@ -574,10 +572,7 @@ export default function AccountSheet({
     <AccountHomeScreen
       member={member}
       onDismiss={onClose}
-      onOpenEmail={() => {
-        setEmailChangeRequest(false)
-        setScreen('email-password')
-      }}
+      onOpenEmail={() => setScreen('email')}
       onOpenEmails={() => setScreen('emails')}
       onOpenData={() => setScreen('data')}
       onSignOut={() => void doSignOut(false)}

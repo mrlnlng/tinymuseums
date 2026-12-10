@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { env } from './env.ts'
-import { listUnsubscribeHeaders, museumNewsMessage } from './mail.ts'
+import {
+  emailCodeMessage,
+  listUnsubscribeHeaders,
+  museumNewsMessage,
+  noAccountEmailMessage,
+} from './mail.ts'
 
 const previous = process.env.MAIL_POSTAL_ADDRESS
 
@@ -25,6 +30,27 @@ test('a news email carries one-click headers, the why-line and the postal addres
   assert.match(message.body, /Unsubscribe: .*token-123/)
   assert.match(message.html ?? '', /1 Test Street, Testville/)
   assert.match(message.html ?? '', /Unsubscribe/)
+})
+
+test('a sign-in code email is transactional, names the code in the subject and sets it large', () => {
+  const message = emailCodeMessage('123456')
+  assert.equal(message.kind, 'transactional')
+  assert.equal(message.subject, 'Your Tiny Museums code: 123456')
+  assert.match(message.body, /\n123456\n/)
+  assert.match(message.body, /It works for 10 minutes\./)
+  assert.match(message.body, /If you didn't ask for this, ignore this email\./)
+  assert.match(message.html ?? '', /font-size:36px/)
+  assert.match(message.html ?? '', /123456/)
+  assert.equal(message.headers, undefined)
+})
+
+test('the no-account note carries no code and points at Make an account', () => {
+  const message = noAccountEmailMessage()
+  assert.equal(message.kind, 'transactional')
+  assert.match(message.body, /no Tiny Museums account for this address yet/i)
+  assert.match(message.body, /Make an account/)
+  assert.doesNotMatch(message.body, /\b\d{6}\b/)
+  assert.doesNotMatch(message.html ?? '', /\b\d{6}\b/)
 })
 
 test('the List-Unsubscribe helper always pairs the URL with the one-click marker', () => {

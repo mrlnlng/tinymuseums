@@ -471,6 +471,8 @@
 	#tm-kb .tm-kb-emoji-key { flex: 1.05 1 0; }
 	#tm-kb .tm-kb-period { flex: 1.05 1 0; }
 	#tm-kb .tm-kb-send-key { flex: 1.4 1 0; }
+	/* The digits-only layout for a code or a birth number: no letters or symbols to mis-tap. */
+	#tm-kb-numeric .tm-kb-key { font-size: calc(19px * var(--kbs, 1)); }
 	#tm-kb-emoji-grid {
 		flex: 3 1 0;
 		min-height: 0;
@@ -1471,6 +1473,27 @@
 					<button class="tm-kb-key tm-fn tm-kb-layer-key" type="button" tabindex="-1" data-k="layer">ABC</button>
 					<button class="tm-kb-key tm-fn tm-kb-emoji-key" type="button" tabindex="-1" data-k="emoji" aria-label="Emoji">☺</button>
 					<button class="tm-kb-key tm-fn tm-kb-space" type="button" tabindex="-1" data-k="space">space</button>
+					<button class="tm-kb-key tm-fn tm-kb-wide" style="flex:1.4 1 0" type="button" tabindex="-1" data-k="backspace" aria-label="Backspace">⌫</button>
+					<button class="tm-kb-key tm-fn tm-kb-send-key" type="button" tabindex="-1" data-k="send">Send</button>
+				</div>
+			</div>
+			<!-- Digits only: the code and the birthday's number fields never offer a letter. -->
+			<div id="tm-kb-numeric" class="tm-kb-layer" hidden>
+				<div class="tm-kb-row">
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="1">1</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="2">2</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="3">3</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="4">4</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="5">5</button>
+				</div>
+				<div class="tm-kb-row">
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="6">6</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="7">7</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="8">8</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="9">9</button>
+					<button class="tm-kb-key" type="button" tabindex="-1" data-k="0">0</button>
+				</div>
+				<div class="tm-kb-row">
 					<button class="tm-kb-key tm-fn tm-kb-wide" style="flex:1.4 1 0" type="button" tabindex="-1" data-k="backspace" aria-label="Backspace">⌫</button>
 					<button class="tm-kb-key tm-fn tm-kb-send-key" type="button" tabindex="-1" data-k="send">Send</button>
 				</div>
@@ -2521,10 +2544,11 @@
 			var sendEl = document.getElementById('tm-kb-send');
 			var lettersLayer = document.getElementById('tm-kb-letters');
 			var symbolsLayer = document.getElementById('tm-kb-symbols');
+			var numericLayer = document.getElementById('tm-kb-numeric');
 			var emojiLayer = document.getElementById('tm-kb-emoji');
 			var emojiGrid = document.getElementById('tm-kb-emoji-grid');
 			if (!tray || !pill || !scrim || !valueEl || !valueInner || !sendEl ||
-				!lettersLayer || !symbolsLayer || !emojiLayer || !emojiGrid) return;
+				!lettersLayer || !symbolsLayer || !numericLayer || !emojiLayer || !emojiGrid) return;
 
 			window.__tmKbOpen = false;
 			var activeField = null;
@@ -2817,6 +2841,7 @@
 				layer = next;
 				lettersLayer.hidden = next !== 'letters';
 				symbolsLayer.hidden = next !== 'symbols';
+				numericLayer.hidden = next !== 'numeric';
 				emojiLayer.hidden = next !== 'emoji';
 				if (next !== 'letters') { shift = false; caps = false; }
 				renderShift();
@@ -2912,8 +2937,8 @@
 				// Re-tapping an email field also returns it to lowercase.
 				if (switched || isEmail(el)) {
 					shift = false; caps = false; lastShiftTap = 0;
-					// A number field (birth month and year, codes) opens on the 123 layer.
-					setLayer(isNumber(el) ? 'symbols' : 'letters');
+					// A number field (birth month and year, codes) opens the digits-only layout.
+					setLayer(isNumber(el) ? 'numeric' : 'letters');
 				}
 				var name = fieldName(el);
 				nameEl.textContent = name;

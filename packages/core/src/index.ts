@@ -81,15 +81,19 @@ export {
   confirmEmailChange,
   createNativeCode,
   deleteMember,
+  deleteMemberByCode,
   exchangeNativeCode,
   exportMember,
   hashToken,
+  isValidEmail,
   memberForSession,
   memberJson,
   memberName,
   mergeSlot,
   readSlots,
+  requestDeleteCode,
   requestEmailChange,
+  requestEmailCode,
   requestPasswordReset,
   rerollName,
   resendVerification,
@@ -99,16 +103,31 @@ export {
   signUp,
   validCredentials,
   verifyEmail,
+  verifyEmailCode,
   type ChangePasswordResult,
   type Member,
   type MemberJson,
   type MemberName,
   type MergeResult,
+  type RequestEmailCodeResult,
   type ResendVerificationResult,
   type SessionKind,
+  type SignInCodePurpose,
   type SignUpOptions,
   type Started,
+  type VerifyEmailCodeResult,
 } from './domain/members.ts'
+export {
+  EMAIL_CODE_LENGTH,
+  EMAIL_CODE_MAX_ATTEMPTS,
+  EMAIL_CODE_SECONDS,
+  isEmailCode,
+  newEmailCode,
+  normalizeEmailCode,
+  type ConsumedEmailCode,
+  type EmailCodePurpose,
+  type IssueEmailCodeInput,
+} from './domain/member-codes.ts'
 export {
   NewsMailRefused,
   sendMuseumNews,
@@ -129,7 +148,13 @@ export {
   type SnsEnvelope,
   type SnsMessageType,
 } from './domain/ses-events.ts'
-export { listUnsubscribeHeaders, museumNewsMessage, type MuseumNews } from './infra/mail.ts'
+export {
+  emailCodeMessage,
+  listUnsubscribeHeaders,
+  museumNewsMessage,
+  noAccountEmailMessage,
+  type MuseumNews,
+} from './infra/mail.ts'
 export { APP_RETURN, nativeReturn, nativeSignInMode } from './domain/native-return.ts'
 export {
   buy,

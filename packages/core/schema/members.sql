@@ -5,11 +5,14 @@ create extension if not exists citext;
 create table if not exists members (
   id           uuid primary key default gen_random_uuid(),
   email        citext not null unique,
-  password_hash     text not null,                 -- bcrypt, cost 11
-  email_verified_at timestamptz,                   -- set by the confirm-email link
+  password_hash     text,                          -- bcrypt, cost 11; null for email-code accounts
+  email_verified_at timestamptz,                   -- set by the confirm-email link or by a code
   created_at   timestamptz not null default now(),
   last_seen_at timestamptz not null default now()   -- updated only when a session slides
 );
+
+-- Passwordless accounts have no password. Existing databases still carry the old not-null rule.
+alter table members alter column password_hash drop not null;
 
 -- The name other visitors see: chosen, else generated from the seed (presence/names.ts).
 alter table members add column if not exists display_name text;
@@ -85,3 +88,20 @@ create index if not exists member_tokens_member on member_tokens (member_id);
 alter table member_tokens drop constraint if exists member_tokens_purpose;
 alter table member_tokens add constraint member_tokens_purpose
   check (purpose in ('verify', 'reset', 'email_change'));
+
+-- Passwordless sign-in: one outstanding 6-digit code per address and purpose. Only sha256(code) is
+-- stored; a new request replaces the old row. adult/news travel with a sign-up code until it is used.
+create table if not exists member_email_codes (
+  email      citext not null,
+  purpose    text not null,
+  code_hash  text not null,
+  adult      boolean not null default false,
+  news       boolean not null default false,
+  attempts   integer not null default 0,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  primary key (email, purpose)
+);
+alter table member_email_codes drop constraint if exists member_email_codes_purpose;
+alter table member_email_codes add constraint member_email_codes_purpose
+  check (purpose in ('sign_in', 'sign_up', 'delete'));

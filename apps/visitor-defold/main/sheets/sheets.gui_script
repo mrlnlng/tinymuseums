@@ -366,7 +366,7 @@ local function measure_account(self, items, w)
         if it.error_link then
           it.error_wrapped = runs_wrap(self, {
             { text = it.error, font = "body" },
-            { text = " " .. it.error_link, font = "body", action = "sign_in" },
+            { text = " " .. it.error_link, font = "body", action = it.error_action or "sign_in" },
           }, 14, w - 8)
           it.error_h = #it.error_wrapped * 14 * 1.45
         else
@@ -448,6 +448,7 @@ local function draw_runs(self, wrapped, px, align, r, line_h, color, link_color)
         local w = text_width(self, seg.font or "body", seg.text, px)
         rect(self, { x = x0 + seg.x, y = y + line_h - 4, w = w, h = 1 }, "dot", link_color)
         hit(self, { x = x0 + seg.x - 2, y = y, w = w + 4, h = line_h }, seg.action)
+        if Session.hooks then probe(("TM_SHEET link %s %s"):format(tostring(seg.action), seg.text)) end
       end
     end
   end
@@ -840,6 +841,11 @@ local function draw_account_item(self, it)
     end
   elseif it.kind == "note_runs" then
     draw_runs(self, it.wrapped, it.px, it.align, r, it.px * 1.45, it.px <= 13 and SOFT or INK, SCRIPT)
+    if Session.hooks then
+      local text = {}
+      for _, run in ipairs(it.runs) do text[#text + 1] = run.text end
+      probe("TM_SHEET note_runs " .. table.concat(text))
+    end
   elseif it.kind == "progress" then
     draw_progress(self, it)
   elseif it.kind == "field" then
@@ -1415,7 +1421,7 @@ local function render_card(self)
   if self.sheet ~= "account" then label = self.bug.status
   elseif self.account.loading then label = "loading"
   elseif self.account.pending then label = "dirty"
-  elseif not self.account.member and (self.account.view == "forgot" or self.account.view == "too_young") then label = self.account.view
+  elseif not self.account.member and self.account.view == "too_young" then label = self.account.view
   elseif self.account.member then label = self.account.view
   else label = self.account.mode end
   if self.card_label ~= label then self.card_label, self.scroll = label, 0 end
@@ -1924,6 +1930,15 @@ local function export_save(body)
   return path
 end
 
+-- A card that changed view (details -> code, code -> menu) must not keep the old field's focus:
+-- touch then drops the tray, and a computer focuses the new view's first field.
+local function sync_focus(self)
+  if self.sheet ~= "account" then return end
+  local list = card_fields(self)
+  for _, f in ipairs(list) do if f == self.focus then return end end
+  self.focus = (not self.touch) and list[1] or nil
+end
+
 local function account_act(self, action)
   local s = self.account
   Flow.set_pending(s, Net.pending_writes(self.net))
@@ -1981,6 +1996,7 @@ local function account_act(self, action)
       if not html5 and out.kind == "delete" then msg.post(ACCOUNT, "expired") return end
       return member_changed(self)
     end
+    sync_focus(self)
     if self.sideways_phone then focus_error_field(self) end
     render(self)
   end })
@@ -2029,6 +2045,14 @@ end
 local function open(self, m)
   local sheet = m.sheet
   if self.sheet == sheet then return end
+  -- The turn card covers the page: a sheet queued by a press at the turn, a browser sign-in return or
+  -- the account nudge must not open underneath it. A sheet already on screen when the phone turns is
+  -- kept (poll_turn): rotating mid sign-up must not throw away the step or what was typed. The help
+  -- desk is the one portrait sheet and suppresses the turn card itself.
+  if self.turn_blocked and sheet ~= "help" then
+    probe("TM_SHEET refuse turn " .. tostring(sheet))
+    return
+  end
   if self.sheet == "home" and sheet ~= "home" then msg.post(HUD, "top", { on = false }) end
   if self.sheet == "help" and sheet ~= "help" then FirstVisit.suppress = false end
   if self.sheet then clear(self) end
@@ -2098,9 +2122,6 @@ function init(self)
   end
   self.touch = html5 and html5.run("matchMedia('(pointer: coarse)').matches") == "true"
     or sys.get_sys_info().system_name == "iPhone OS" or sys.get_sys_info().system_name == "Android"
-  if html5 then
-    pcall(html5.run, "window.__tmMeFocus=false;window.addEventListener('focus',function(){window.__tmMeFocus=true})")
-  end
   -- Over the viewer (1), the settings panel (2) and the wallet's toast and CoinFound (4): the web's
   -- .bug-report is z-index 60, over the toast's 55, so the join invite opens the card on top.
   gui.set_render_order(5)
@@ -2124,30 +2145,13 @@ local function schedule_nudge(self, after)
 end
 
 local function show_nudge(self)
+  if self.turn_blocked then return end
   if self.sheet then return end
   if not Session.guest(Account.version) then self.nudge_pending = false; return end
   self.nudge_pending = false
   OutfitStore.set_flag(NUDGE_KEY)
   probe("TM_NUDGE show")
   open(self, { sheet = "account", mode = "welcome", nudge = true })
-end
-
--- The "Check your mail" card reads /api/me again on a timer and when the tab regains focus, and moves
--- on to the menu once the address is confirmed (UX: check-mail polling).
-local function recheck_member(self)
-  local s = self.account
-  local n = net(self)
-  if not s or not n or s.busy then return end
-  s.busy = true
-  n:request({ method = "GET", path = "api/me", done = function(r)
-    if self.account ~= s then return end
-    s.busy = false
-    Flow.set_member(s, r.status == 200 and decode(r.body) or nil)
-    if s.member and s.member.emailVerified then
-      s.view, s.notice = "menu", "Email confirmed."
-    end
-    render(self)
-  end })
 end
 
 -- The upright phone's turn card is a Defold overlay; this page-level class hides the DOM chrome and
@@ -2164,10 +2168,30 @@ local function poll_turn(self, dt)
   if on ~= self.turn_blocked then
     self.turn_blocked = on
     pcall(html5.run, "document.documentElement.classList.toggle('tm-turn-block'," .. (on and "true" or "false") .. ")")
+    if on then
+      -- A card already on screen stays behind the turn card. Keep its flow and its page fields, but let
+      -- go of the focus and the keyboard: the page hides every input while upright, and turning back
+      -- must not pop the tray open again. open() refuses any sheet that tries to open from here on.
+      self.turn_kept = self.sheet
+      if self.sheet and self.sheet ~= "help" then
+        read_page_fields(self)
+        self.focus = nil
+        self.skip_focus = true
+        if html5 then pcall(html5.run, TextInput.blur_js()) end
+        gui.hide_keyboard()
+      end
+    else
+      local kept = self.turn_kept
+      self.turn_kept = nil
+      -- Turning back restores the same screen at the sideways size. The turn card has handed the input
+      -- stack back; redraw now so the card and its page fields are placed before the next tap arrives.
+      if kept then render(self) end
+    end
+  elseif on and self.sheet and not self.turn_kept then
+    -- A sheet that opened after the turn began (a queued press slipping through before open() saw
+    -- turn_blocked) is not allowed to draw under the turn card.
+    close(self, true)
   end
-  -- Any sheet that opened while the phone is upright (a queued press, a browser sign-in return) is
-  -- closed: it waits for sideways, or reappears there when its own button is pressed.
-  if self.turn_blocked and self.sheet then close(self, true) end
 end
 
 function update(self, dt)
@@ -2193,17 +2217,6 @@ function update(self, dt)
       self.spin_t = (self.spin_t or 0) - dt
       if self.spin_t <= 0 then self.spin_t = 0.16; render(self) end
     end
-    if self.account.view == "check_mail" and self.account.member and not self.account.member.emailVerified then
-      self.me_poll = (self.me_poll or 0) + dt
-      local focused = false
-      if html5 then
-        local ok, v = pcall(html5.run, "(function(){var f=window.__tmMeFocus;window.__tmMeFocus=false;return f})()")
-        focused = ok and v == "true"
-      end
-      if focused or self.me_poll >= 10 then self.me_poll = 0; recheck_member(self) end
-    else
-      self.me_poll = 0
-    end
   end
   if self.nudge_wait then
     self.nudge_wait = self.nudge_wait - dt
@@ -2223,7 +2236,7 @@ function update(self, dt)
       if html5.run("new URLSearchParams(location.search).get('help')||''") ~= "" then open(self, { sheet = "help" }) end
     end
   end
-  if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" then read_page_fields(self) end
+  if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" and not self.turn_blocked then read_page_fields(self) end
   if self.sheet == "help" then
     local S = Screen.ui_live()
     if screen_key(S) ~= self.screen_key then render(self) end
@@ -2321,12 +2334,9 @@ function act(self, action)
   end
   if action == "open_account" then return open(self, { sheet = "account", from_home = true }) end
   if self.sheet == "account" then account_act(self, action) else bug_act(self, action) end
-  -- A field that went away (another card) loses the focus.
-  local still = false
-  for _, f in ipairs(card_fields(self)) do if f == self.focus then still = true end end
   -- A field that went away (another card) loses the focus. On touch the next view does not focus its
   -- first field by itself: the tray opens only when the player taps a field.
-  if not still then self.focus = (not self.touch) and card_fields(self)[1] or nil end
+  sync_focus(self)
   render(self)
 end
 
@@ -2360,8 +2370,13 @@ read_page_fields = function(self)
   local cleared = false
   for _, fd in ipairs(list) do
     local f = fd.field
-    if f and f.text ~= values[fd.id] then
-      f.text = values[fd.id]
+    local raw = values[fd.id]
+    -- Codes are six digits: a paste of "123 456" keeps the digits, and the field never holds more
+    -- than the code it is for. The page input is rewritten so a space never stays on screen.
+    local value = raw
+    if fd.id == "code" or fd.id == "delete" then value = Flow.code_digits(raw) end
+    if f and f.text ~= value then
+      f.text = value
       f.cursor = #TextInput.chars(f.text) + 1
       -- Editing a field clears its error at once, and a card-level failure message with it (UX).
       if self.sheet == "account" and self.account then
@@ -2372,6 +2387,10 @@ read_page_fields = function(self)
       end
     end
     if f then f.page_text = f.text end
+    if f and value ~= raw and html5 then
+      html5.run(("(function(){var e=document.getElementById(%q);if(e)e.value=%s})()"):format(
+        GROUP .. "-" .. fd.id, Flow.json_string(value)))
+    end
   end
   if cleared then render(self); return end
   -- The bug report's Send button is enabled by the message text (Bug.items). Typing is read here,
@@ -2384,8 +2403,14 @@ read_page_fields = function(self)
       return
     end
   end
+  -- The sixth digit is the submit: typed, tapped on the tray or pasted, the card checks it without
+  -- asking for another tap (the code view's auto-submit).
+  local s = self.account
+  local code_ready = self.sheet == "account" and s and not s.busy and s.view == "code"
+    and #s.fields.code.text == 6 and Flow.code_digits(s.fields.code.text) == s.fields.code.text
   if key == "escape" then close(self)
-  elseif key == "submit" then act(self, "submit") end
+  elseif key == "submit" then act(self, "submit")
+  elseif code_ready then act(self, "submit") end
 end
 
 local function sheet_point(self, action)
@@ -2466,6 +2491,9 @@ function on_input(self, action_id, action)
   -- The Escape that closed this sheet ends here: its release must not also close the viewer under it.
   if action_id == H.BACK and action.released and self.back_down then self.back_down = nil; return true end
   if not self.sheet then return false end
+  -- The turn card covers everything: no key or tap may reach the card behind it, even in the frame
+  -- between the rotate and the turn card taking the input stack.
+  if self.turn_blocked then return true end
   if action_id == nil then hover(self, action) end
   local f = self.focus
   local page = html5 and self.sheet ~= "help" and self.sheet ~= "home"

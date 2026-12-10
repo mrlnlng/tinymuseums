@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { MONTHS, birthYears } from '@/features/account/lib/age'
 import styles from './AccountSheet.module.css'
 import {
@@ -8,15 +7,21 @@ import {
   CheckRow,
   Field,
   Notice,
-  PasswordInput,
   Select,
   SheetFrame,
   TextInput,
   TextLink,
 } from './ui'
 
-export type SignUpEmailError = 'taken' | 'invalid' | null
-export type SignUpPasswordError = 'weak' | 'length' | 'invalid' | null
+export type SignUpEmailError = 'invalid' | 'age' | 'limited' | 'failed' | null
+
+export function signUpEmailMessage(error: SignUpEmailError): string | null {
+  if (error === 'invalid') return 'Use a real email address.'
+  if (error === 'age') return 'Accounts are for visitors 13 and up.'
+  if (error === 'limited') return 'Too many tries. Wait a little, then try again.'
+  if (error === 'failed') return "Couldn't do that — try again in a moment."
+  return null
+}
 
 export function KeepMuseumScreen({
   nudge,
@@ -144,64 +149,40 @@ export function GuestScreen({ onClose }: { onClose: () => void }) {
 
 export function SignUpScreen({
   email,
-  password,
   news,
   emailError,
-  passwordError,
   formError,
   busy,
   onEmail,
-  onPassword,
   onNews,
   onDismiss,
   onBack,
   onSubmit,
-  onSignIn,
 }: {
   email: string
-  password: string
   news: boolean
   emailError: SignUpEmailError
-  passwordError: SignUpPasswordError
   formError: string | null
   busy: boolean
   onEmail: (value: string) => void
-  onPassword: (value: string) => void
   onNews: (value: boolean) => void
   onDismiss: () => void
   onBack: () => void
   onSubmit: (event: React.FormEvent) => void
-  onSignIn: () => void
 }) {
-  const emailMessage =
-    emailError === 'taken' ? (
-      <>
-        That email already has an account.{' '}
-        <TextLink onClick={onSignIn}>Sign in instead?</TextLink>
-      </>
-    ) : emailError === 'invalid' ? (
-      'Use a real email and a password of 8 to 72 characters.'
-    ) : null
-  const passwordMessage =
-    passwordError === 'weak'
-      ? 'That password is too common. Try a longer one.'
-      : passwordError === 'length'
-        ? 'Use a real email and a password of 8 to 72 characters.'
-        : passwordError === 'invalid'
-          ? 'Use a real email and a password of 8 to 72 characters.'
-          : null
-
   return (
     <SheetFrame
       peek="cat"
-      title="Your email & password"
-      titleSize="long"
+      title="Your email"
       step={{ filled: 2, label: 'Step 2 of 2' }}
       onDismiss={onDismiss}
       onBack={onBack}
     >
+      <p className={`${styles.body} ${styles.center}`}>
+        We&apos;ll send a 6-digit code to confirm it&apos;s you.
+      </p>
       <form className={styles.form} onSubmit={onSubmit} noValidate>
-        <Field id="signup-email" label="Email" error={emailMessage}>
+        <Field id="signup-email" label="Email" error={signUpEmailMessage(emailError)}>
           <TextInput
             id="signup-email"
             type="email"
@@ -213,23 +194,12 @@ export function SignUpScreen({
             aria-describedby={emailError !== null ? 'signup-email-error' : undefined}
           />
         </Field>
-        <Field id="signup-password" label="Password" error={passwordMessage}>
-          <PasswordInput
-            id="signup-password"
-            value={password}
-            onChange={(event) => onPassword(event.target.value)}
-            placeholder="8 or more characters"
-            autoComplete="new-password"
-            invalid={passwordError !== null}
-            aria-describedby={passwordError !== null ? 'signup-password-error' : undefined}
-          />
-        </Field>
         <CheckRow checked={news} onChange={onNews}>
           Email me museum news now and then
         </CheckRow>
         {formError ? <Notice tone="error">{formError}</Notice> : null}
         <Button type="submit" disabled={busy}>
-          Make my account
+          {busy ? 'Sending…' : 'Email me a code'}
         </Button>
         <p className={styles.legal}>
           By making an account you agree to our{' '}
@@ -243,56 +213,6 @@ export function SignUpScreen({
           .
         </p>
       </form>
-    </SheetFrame>
-  )
-}
-
-export function CheckMailScreen({
-  address,
-  busy,
-  disabledUntil,
-  notice,
-  error,
-  onResend,
-  onChangeAddress,
-  onClose,
-}: {
-  address: string
-  busy: boolean
-  disabledUntil: number
-  notice: string | null
-  error: string | null
-  onResend: () => void
-  onChangeAddress: () => void
-  onClose: () => void
-}) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (disabledUntil <= Date.now()) return
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [disabledUntil])
-  const resendDisabled = busy || now < disabledUntil
-
-  return (
-    <SheetFrame peek="percy" title="Check your mail" onDismiss={onClose} showClose={false}>
-      <p className={`${styles.body} ${styles.center}`}>Percy is flying a letter to</p>
-      <p className={styles.addressPill}>{address}</p>
-      <p className={`${styles.bodySmall} ${styles.center}`}>
-        Tap the link inside to confirm it&apos;s you. You can keep playing while you wait.
-      </p>
-      <Button onClick={onClose}>Keep playing</Button>
-      {notice ? <Notice tone="ok">{notice}</Notice> : null}
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className={styles.inlineButtons}>
-        <TextLink onClick={onResend} disabled={resendDisabled}>
-          Send it again
-        </TextLink>
-        <TextLink onClick={onChangeAddress}>Wrong address?</TextLink>
-      </div>
-      <p className={`${styles.small} ${styles.center}`}>
-        Not there? Look in spam for a letter from hello@tinymuseums.com.
-      </p>
     </SheetFrame>
   )
 }

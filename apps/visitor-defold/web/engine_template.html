@@ -1260,7 +1260,9 @@
 			}
 			window.__tmOrient = {
 				need: function (on) { needs = on === true; if (!needs) backed = false; render(); },
-				takeBack: function () { var b = backed; backed = false; return b; }
+				takeBack: function () { var b = backed; backed = false; return b; },
+				// The blocking card is up: the phone is upright and the screen needs landscape.
+				blocked: function () { return shown === 'sideways'; }
 			};
 			// The card stays up until the game has closed the view and says it no longer needs landscape.
 			back.addEventListener('click', function () { backed = true; });

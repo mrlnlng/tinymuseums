@@ -9,6 +9,13 @@ function M.need_landscape(on)
   pcall(html5.run, "window.__tmOrient&&window.__tmOrient.need(" .. (on and "true" or "false") .. ")")
 end
 
+-- True while the blocking card is up (a phone held upright on a landscape-only screen).
+function M.blocked()
+  if not html5 then return false end
+  local ok, v = pcall(html5.run, "window.__tmOrient&&window.__tmOrient.blocked()?'1':''")
+  return ok and v == "1"
+end
+
 -- True once after the player pressed Back on the blocking card.
 function M.take_back()
   if not html5 then return false end

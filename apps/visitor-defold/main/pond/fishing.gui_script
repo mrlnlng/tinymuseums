@@ -3772,6 +3772,8 @@ function update(self, dt)
   if self.back_wait <= 0 then
     self.back_wait = 0.2
     if Orientation.take_back() then close(self) return end
+    -- The turn card swallows the finger lifting: let go now. The line and its timers carry on.
+    if Orientation.blocked() then self.holding = false end
   end
   -- A modal card (the wager picker, the catch card, a keepsake) owns the whole stage: the shared bar
   -- stands down under it rather than clipping its buttons. The open fishing view itself keeps the bar

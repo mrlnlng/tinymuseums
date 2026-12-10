@@ -66,9 +66,11 @@ function M.place_js(group, fields, boxes, reset, focus)
       out[#out + 1] = "e.style.opacity='';e.style.pointerEvents='';e.removeAttribute('aria-hidden');"
     end
     out[#out + 1] = "if(window.__tmKbPrepare)window.__tmKbPrepare(e);"
-    if reset then out[#out + 1] = "e.value='';" end
-    if fd.value ~= nil then out[#out + 1] = ("e.value=%s;"):format(q(fd.value)) end
-    if focus == fd.id then out[#out + 1] = "e.focus();" end
+    -- A redraw must not disturb the field being typed in: assigning an equal value moves the caret
+    -- to the end on some browsers, and re-focusing can drop a phone keyboard.
+    if reset then out[#out + 1] = "if(e.value!=='')e.value='';" end
+    if fd.value ~= nil then out[#out + 1] = ("var v=%s;if(e.value!==v)e.value=v;"):format(q(fd.value)) end
+    if focus == fd.id then out[#out + 1] = "if(document.activeElement!==e)e.focus();" end
     out[#out + 1] = "})();"
     css[#css + 1] = "#" .. id .. "::placeholder"
     els[#els + 1] = ("%s:document.getElementById(%s)"):format(q(fd.id), q(id))
@@ -100,6 +102,16 @@ end
 -- Hides every field of a group without moving the page's focus (the cards change field by field).
 function M.hide_group_js(group)
   return ("[].forEach.call(document.querySelectorAll('[id^=%s]'),function(e){e.style.display='none'})"):format(q(group .. "-"))
+end
+
+-- Hides only the group's fields that are not in keep_ids (the field ids still drawn), without
+-- blurring anything: a field leaving the view is put away, a field being typed in stays mounted.
+function M.hide_others_js(group, keep_ids)
+  local keep = {}
+  for _, id in ipairs(keep_ids) do keep[#keep + 1] = q(id) end
+  return ("[].forEach.call(document.querySelectorAll('[id^=%s]'),function(e){"
+    .. "if((e.tagName==='INPUT'||e.tagName==='TEXTAREA')&&[%s].indexOf(e.id)<0)e.style.display='none'})"):format(
+    q(group .. "-"), table.concat(keep, ","))
 end
 
 -- The fields' values and the last key ("escape" | "submit" | ""), as JSON [v1, v2, ..., key]; the key is

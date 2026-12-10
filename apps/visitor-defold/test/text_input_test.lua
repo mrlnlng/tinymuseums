@@ -53,6 +53,23 @@ test("text input: the page's fields are made once per group and id, laid over th
   ok(not again:find("e.value=''", 1, true) and not again:find("e.focus()", 1, true))
 end)
 
+test("text input: hiding the fields that left keeps the listed ones and never blurs", function()
+  local js = T.hide_others_js("tm-sheet", { "tm-sheet-code" })
+  has(js, "document.querySelectorAll('[id^=\"tm-sheet-\"]')")
+  has(js, '["tm-sheet-code"].indexOf(e.id)<0')
+  has(js, "e.style.display='none'")
+  ok(not js:find("blur", 1, true), "hide_others_js never blurs")
+  has(T.hide_others_js("tm-sheet", {}), "[]")
+end)
+
+test("text input: a redraw only sets a differing value and never refocuses the active field", function()
+  local js = T.place_js("tm-sheet", { { id = "code", max = 6, value = "123" } }, { code = BOX }, false, "code")
+  has(js, 'var v="123";if(e.value!==v)e.value=v;')
+  has(js, "if(document.activeElement!==e)e.focus();")
+  local reset = T.place_js("tm-sheet", { { id = "code", max = 6 } }, { code = BOX }, true, nil)
+  has(reset, "if(e.value!=='')e.value='';")
+end)
+
 test("text input: reading takes the values and the last key; a bad answer is nothing", function()
   has(T.read_js("tm-chat", { { id = "line" } }), '(document.getElementById("tm-chat-line")||{}).value')
   -- A card with no fields still has to report Escape/Enter (bug card after sending).

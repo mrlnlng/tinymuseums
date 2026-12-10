@@ -38,13 +38,14 @@ M.ASPECT = { wallpaper = 721 / 718, carpet = 978 / 201, curtains = 874 / 1512, [
   ["ribbon-blue"] = 63 / 35, ["portrait-bruce"] = 74 / 69 }
 
 -- The oval mirror (the owner's own art, 2026-12-10), hung on the wall between the cabinet and the
--- wardrobe at mock x, y (its centre), width wide. glass: the oval glass's box, as fractions of the art
+-- wardrobe at mock x, y (its centre), width wide: 1.4 times its first size, nearer the owner's mock,
+-- which is why the wardrobe stands at M.WARDROBE_X. glass: the oval glass's box, as fractions of the art
 -- in from each side; the reflection is clipped to the ellipse in that box. gems: the four character
 -- gems set round the frame's top arc, at angles (degrees from straight up) on an ellipse of radii rx, ry
 -- (fractions of the art) about the glass's centre; room: a room gem's 192 px cell as a fraction of the
 -- art's width (the gem is the middle 55% of it), closeup: the close-up's gem.
 M.MIRROR = {
-  x = 676, y = 354, width = 224,
+  x = 716, y = 362, width = 314,
   glass = { left = 0.105, right = 0.900, top = 0.141, bottom = 0.922 },
   gems = { angles = { -38, -13, 13, 38 }, rx = 0.4295, ry = 0.4155, room = 0.13, closeup = 0.08 },
 }
@@ -53,7 +54,11 @@ M.MIRROR = {
 -- at mock x, y (its centre), width wide, a little in front of the cabinet's and wardrobe's feet with its
 -- front edge at the visitor's feet. z: over the carpet (0.15) and under the cabinet, the wardrobe and
 -- everyone who walks over it.
-M.RUG = { x = 687, y = 700, width = 208, z = 0.16 }
+M.RUG = { x = 732, y = 690, width = 291, z = 0.16 }
+
+-- The wardrobe's mock x (its centre; the web's 1100), moved right to make room for the larger mirror.
+-- Its right edge stays short of the entrance's end (M.END) and Bruce's booth.
+M.WARDROBE_X = 1185
 
 -- The gems' centres as fractions of the art, y down from its top.
 function M.gem_spots()
@@ -95,8 +100,8 @@ function M.entrance(half)
     y = mirror.y + mirror.h / 2 - (g.top + g.bottom) / 2 * mirror.h, h = (g.bottom - g.top) * mirror.h })
   local ww = units(619)
   local wh = ww / A.wardrobe
-  add({ name = "wardrobe-closed", x = wx(1100), y = wy(667) + wh / 2, w = ww, h = wh, z = 0.3 })
-  add({ name = false, tap = "wardrobe", x = wx(1100), y = wy(667) + wh / 2, w = ww * 0.92, h = wh, z = 0.3 })
+  add({ name = "wardrobe-closed", x = wx(M.WARDROBE_X), y = wy(667) + wh / 2, w = ww, h = wh, z = 0.3 })
+  add({ name = false, tap = "wardrobe", x = wx(M.WARDROBE_X), y = wy(667) + wh / 2, w = ww * 0.92, h = wh, z = 0.3 })
   local cw = units(455)
   local ch = cw / A.curtains
   add({ name = "curtains", x = wx(-40) + cw / 2, y = M.CEILING - ch / 2, w = cw, h = ch, z = 0.5 })
@@ -199,11 +204,11 @@ function M.glints()
   local function box(x, y, w, aspect, key, seed) return { x = x, y = y, w = w, h = w / aspect, key = key, seed = seed } end
   return {
     glints = {
-      box(wx(1100), wy0, units(150), 1.4, "closet", 1100),
+      box(wx(M.WARDROBE_X), wy0, units(150), 1.4, "closet", 1100),
       box(wx(M.MIRROR.x), glass_y, 0.7 * (g.right - g.left) * mw, 0.8, "mirror", M.MIRROR.x),
       box(M.GLINT.x, M.GLINT.y, M.GLINT.w, 0.95, "piece", 1497 + M.ROOM_W / 2),
     },
-    beacons = { box(wx(1100), wy0, units(619) * 1.16, 0.9, "closet"), box(wx(M.MIRROR.x), my, mw * 1.18, M.ASPECT.mirror, "mirror") },
+    beacons = { box(wx(M.WARDROBE_X), wy0, units(619) * 1.16, 0.9, "closet"), box(wx(M.MIRROR.x), my, mw * 1.18, M.ASPECT.mirror, "mirror") },
   }
 end
 

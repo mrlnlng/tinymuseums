@@ -81,6 +81,21 @@ test("atelier: the owner's rug lies on the carpet in front of the mirror, under 
   eq(rug.tap, nil, "takes no taps")
 end)
 
+test("atelier: the larger mirror and its rug fit between the cabinet and the wardrobe", function()
+  local cabinet, mirror, wardrobe, rug
+  for _, it in ipairs(A.entrance(1.8)) do
+    if it.name == "cabinet" then cabinet = it elseif it.name == "mirror" then mirror = it
+    elseif it.name == "wardrobe-closed" then wardrobe = it elseif it.name == "mirror-rug" then rug = it end
+  end
+  local cabinet_right = cabinet.x - cabinet.w / 2 + 549 / 557 * cabinet.w -- the art's painted right edge
+  ok(mirror.x - mirror.w / 2 >= cabinet_right, "clear of the cabinet")
+  ok(mirror.x + mirror.w / 2 <= wardrobe.x - wardrobe.w / 2, "clear of the wardrobe")
+  near(mirror.w, 1.4 * 224 / 198, 0.01, "1.4 times the first size")
+  ok(wardrobe.x + wardrobe.w / 2 <= A.END, "the wardrobe stays in the entrance")
+  ok(mirror.y - mirror.h / 2 > 0, "the mirror hangs on the wall, above the floor")
+  near(rug.w / mirror.w, 208 / 224, 0.01, "the rug keeps its size against the mirror")
+end)
+
 test("atelier: the door glow breathes, brightens near and holds still", function()
   local b, o = A.door_glow(0, false, false)
   near(b, 1, 1e-9, "breath starts at brightness 1"); near(o, 0.35, 1e-9, "far opacity")
@@ -99,6 +114,7 @@ test("atelier: the door, the mirror's glass and the wardrobe answer taps", funct
   eq(A.tap(items, 1.914, 1.2), "mirror")
   eq(A.tap(items, 1.914, 2.55), nil) -- the frame's crown, above the glass
   eq(A.tap(items, 4.056, 1.4), "wardrobe")
+  near(A.WARDROBE_X, 1185, 1e-9, "moved right for the larger mirror")
   local lo, hi = A.camera_bounds()
   ok(lo < A.FLOOR.min and hi > A.FLOOR.max)
   ok(#A.backdrop(-6, 8, 6) > 10)

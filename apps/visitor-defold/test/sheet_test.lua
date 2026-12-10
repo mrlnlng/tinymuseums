@@ -54,6 +54,39 @@ test("sheet: account cards take the spec's widths and centre on every screen", f
   eq(Sheet.layout_account(plain, 390, 0, 844, {}).body_top, Sheet.layout_account(plain, 390, 0, 844, {}).y + 30 + 33 + 16)
 end)
 
+test("sheet: a sideways phone's account card fills the stage and spare height becomes group spacing", function()
+  local items = {
+    { kind = "title", h = 33, fixed = true },
+    { kind = "note", h = 40 },
+    { kind = "field", h = 74 },
+    { kind = "button" },
+  }
+  local card = Sheet.layout_account(items, 1024, 0, 576, { peek = true, full_height = true })
+  eq(card.x, 312); eq(card.w, 400)
+  eq(card.y, 12); eq(card.h, 552)
+  local g1 = items[2].box.y - (items[1].box.y + items[1].box.h)
+  ok(g1 > Sheet.ACCOUNT.gap, "the spare height widens the gap between blocks")
+  ok(math.abs(items[4].box.y + items[4].box.h - card.body_bottom) < 0.01, "the last block meets the bottom padding")
+  eq(card.scroll_max, 0)
+  eq(card.pad_top, Sheet.ACCOUNT.full_peek)
+end)
+
+test("sheet: typing stops the sideways card just above the tray and pins the focused field there", function()
+  local items = {
+    { kind = "progress", h = 30, fixed = true },
+    { kind = "title", h = 33, fixed = true },
+    { kind = "field", h = 74 },
+  }
+  local card = Sheet.layout_account(items, 1024, 0, 576,
+    { buttons = true, full_height = true, typing = true, visible_bottom = 314 })
+  eq(card.y, Sheet.ACCOUNT.typing_top)
+  eq(card.h, 304)
+  eq(card.pad_top, Sheet.ACCOUNT.typing_top_buttons)
+  eq(card.body_top, items[3].box.y)
+  eq(math.floor(items[3].box.y + items[3].box.h + 0.5), math.floor(card.body_bottom + 0.5))
+  eq(card.scroll_max, 0)
+end)
+
 test("sheet: a short screen keeps the title fixed and scrolls the body inside the card", function()
   local items = {
     { kind = "progress", h = 30, fixed = true },

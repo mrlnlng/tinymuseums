@@ -179,6 +179,7 @@ local function clear(self)
   if self.clip_node then gui.delete_node(self.clip_node) end
   self.nodes, self.hits, self.field_nodes, self.caret = {}, {}, {}, nil
   self.clip, self.clip_node = nil, nil
+  self.page_items = nil
 end
 
 -- Every sheet node is a child of one root that is moved and scaled to the visible window: the
@@ -480,8 +481,13 @@ local function circle(self, cx, cy, d, color) return ellipse(self, cx, cy, d, d,
 local function draw_peek(self, card, name)
   local P = PEEKS[name]
   if not P then return end
-  local w = P.h * (name == "bunny" and 320 / 359 or name == "cat" and 419 / 460 or 139 / 188)
-  picture(self, { x = card.x + (card.w - w) / 2, y = card.y - P.h + 18, w = w, h = P.h }, "sheets", P.anim)
+  -- A full-height sideways-phone card sits against the top of the stage. Its peek is drawn over the
+  -- card's blank crown (as in the owner's mock), at the smaller size that crown can hold; the old
+  -- peek-above-the-card position would put it off the top of the screen.
+  local h = self.sideways_phone and Sheet.ACCOUNT.full_peek or P.h
+  local w = h * (name == "bunny" and 320 / 359 or name == "cat" and 419 / 460 or 139 / 188)
+  local y = self.sideways_phone and math.max(safe_top() - 2, card.y + 18 - h) or card.y - P.h + 18
+  picture(self, { x = card.x + (card.w - w) / 2, y = y, w = w, h = h }, "sheets", P.anim)
 end
 
 local function round_button(self, cx, cy, action, glyph, px)
@@ -1072,6 +1078,25 @@ local function card_items(self)
   return Bug.items(self.bug)
 end
 
+-- While the tray keyboard is up on a sideways phone only the fixed header (progress and title) and
+-- the field being typed in stay on the card; the other body blocks return when the tray closes. A
+-- field carrying an error stays too, so its message is never hidden behind the tray (mock A, typing).
+-- The hidden fields keep their page inputs alive (invisible, not tappable) so the tray's Next still
+-- walks to them, which then reveals the next field.
+local function typing_card_items(items, focus, focus_only)
+  local out, kept = {}, {}
+  for _, it in ipairs(items) do it.typing_hidden = nil end
+  for _, it in ipairs(items) do
+    if it.fixed or it.kind == "title" or it.kind == "error"
+      or (it.kind == "field" and (it.field == focus or (not focus_only and it.error))) then
+      out[#out + 1] = it
+      kept[it] = true
+    end
+  end
+  for _, it in ipairs(items) do if not kept[it] then it.typing_hidden = true end end
+  return out
+end
+
 local function card_fields(self)
   if self.sheet == "account" then return Flow.fields(self.account) end
   return Bug.fields(self.bug)
@@ -1084,16 +1109,23 @@ local function page_fields(self)
     for _, it in ipairs(items) do
       if (it.kind == "input" or it.kind == "textarea" or it.kind == "field") and it.name then
         local f = it.field
-        local r = it.kind == "field" and it.input_box or it.box
+        local hidden = it.typing_hidden == true
+        local r
+        if it.kind == "field" then
+          -- A hidden typing field is not drawn, so it has no input_box from draw_field_account; its
+          -- input still needs a real rect for the tray's Next chain (it stays invisible).
+          r = it.input_box or (it.box and { x = it.box.x, y = it.box.y + (it.label_h or 0) + 6, w = it.box.w, h = it.input_h or 0 })
+        else r = it.box end
         -- The page's <input> cannot be clipped by the card's body stencil: hide it while it is
         -- scrolled under the fixed header or past the visible body, so it never draws over the title.
+        -- A hidden typing field keeps its (invisible) box so Next can still reach it.
         local body = self.sheet == "account" and self.account_body
-        if body and r and (r.y < body.top - 0.5 or r.y + r.h > body.bottom + 0.5) then r = nil end
+        if body and r and not hidden and (r.y < body.top - 0.5 or r.y + r.h > body.bottom + 0.5) then r = nil end
         if r then
         local textarea = it.kind == "textarea"
         local eye = it.kind == "field" and it.eye and 40 or 0
         local tag = textarea and "textarea" or "input"
-        list[#list + 1] = { id = it.name, field = f, tag = tag,
+        list[#list + 1] = { id = it.name, field = f, tag = tag, hidden = hidden,
           -- Only text the card itself changed is pushed: a redraw must not undo typing it has not read yet.
           value = f.text ~= f.page_text and f.text or nil,
           max = f.max, placeholder = f.placeholder, label = it.label or f.placeholder,
@@ -1114,7 +1146,7 @@ local function page_fields(self)
       if it.items then walk(it.items) end
     end
   end
-  walk(self.card_items or card_items(self))
+  walk(self.page_items or self.card_items or card_items(self))
   return list, boxes, by_field
 end
 
@@ -1209,26 +1241,67 @@ local function error_box(items)
   return nil
 end
 
+-- On a sideways phone the tray card keeps the field being typed in; after a rejection the field with
+-- the error has to be that one, or its line would be the field dropped to make the card fit. Focus the
+-- first field error so the player is looking at the thing that needs fixing.
+local function focus_error_field(self)
+  local s = self.account
+  if not s then return false end
+  local found
+  local function walk(list)
+    for _, it in ipairs(list) do
+      if it.kind == "field" and it.error then found = it.field; return true end
+      if it.items and walk(it.items) then return true end
+    end
+  end
+  walk(Flow.items(s))
+  if not found then return false end
+  self.focus, self.blink = found, 0
+  return true
+end
+
 local function render_account_card(self)
-  local items = card_items(self)
-  self.card_items = items
   local W = self.W
   self.short = self.H < 560
+  -- The shell draws a sideways phone as its exact desktop copy (mode "desktop") on a 16:9 stage;
+  -- the owner's full-height sheet is that stage's phone layout, so it keys off the shell's sideways
+  -- flag and touch, not the stage height (which is the desktop 576 on every one of these phones).
+  self.sideways_phone = (html5 and self.screen and self.screen.sideways and self.touch) or false
+  local typing = self.sideways_phone and self.focus ~= nil
+  local all_items = card_items(self)
+  local items = all_items
+  if typing then items = typing_card_items(all_items, self.focus) end
+  self.card_items = items
+  self.page_items = typing and all_items or items
   self.caret, self.fields_bottom, self.actions_bottom, self.focus_box, self.focus_error_bottom = nil, nil, nil, nil, nil
   self.field_probes = {}
-  measure_account(self, items, Sheet.account_inner(W))
+  measure_account(self, all_items, Sheet.account_inner(W))
   local chrome = Flow.chrome(self.account)
-  if self.short then chrome.peek = nil end
-  local card = Sheet.layout_account(items, W, safe_top(), self.H,
-    { peek = chrome.peek ~= nil, peek_h = chrome.peek and PEEKS[chrome.peek].h or nil,
-      buttons = (chrome.back or chrome.close) ~= nil })
+  if self.short or typing then chrome.peek = nil end
+  -- The visible stage bottom: the tray's top edge while it is up, else the visual viewport. A sideways
+  -- phone's stage is taller than the page, so this must be measured through the canvas, not compared
+  -- with the page height (bug 3). The typing card is laid out against it, so measure it first.
+  local visible = stage_visible_bottom(self)
+  local layout_opts = { peek = chrome.peek ~= nil, peek_h = chrome.peek and PEEKS[chrome.peek].h or nil,
+    buttons = (chrome.back or chrome.close) ~= nil, full_height = self.sideways_phone }
+  if typing then
+    -- The hidden fields keep their page inputs for the tray's Next chain: lay the whole card out once
+    -- so each has a rect, then replace the drawn blocks with the typing-only ones.
+    Sheet.layout_account(all_items, W, safe_top(), self.H, layout_opts)
+  end
+  layout_opts.typing, layout_opts.visible_bottom = typing, visible
+  local card = Sheet.layout_account(items, W, safe_top(), self.H, layout_opts)
+  if typing and card.scroll_max > 0 then
+    -- The fields that carry errors plus the focused field can be taller than the card above the tray
+    -- (two invalid fields at once). Keep the focused field and its own error, so the field being
+    -- typed in is never clipped; the other error comes back with its field when the tray closes.
+    items = typing_card_items(all_items, self.focus, true)
+    self.card_items = items
+    card = Sheet.layout_account(items, W, safe_top(), self.H, layout_opts)
+  end
   local label = self.account.loading and "loading" or self.account.pending and "dirty" or self.account.view
   if self.card_label ~= label then self.card_label, self.scroll = label, 0 end
   self.scroll = math.max(0, math.min(self.scroll or 0, card.scroll_max))
-  -- The visible stage bottom: the tray's top edge while it is up, else the visual viewport. A sideways
-  -- phone's stage is taller than the page, so this must be measured through the canvas, not compared
-  -- with the page height (bug 3).
-  local visible = stage_visible_bottom(self)
   -- Keep the focused field (or the first error) inside the scrolling body. When the card can still be
   -- lifted by up to its own top, the body may use that much room below the tray.
   local eb = error_box(items)
@@ -1246,10 +1319,13 @@ local function render_account_card(self)
 
   rect(self, { x = 0, y = 0, w = W, h = self.H }, "dot", ACCOUNT_SCRIM)
   hit(self, { x = 0, y = 0, w = W, h = self.H }, "close")
-  if chrome.peek then draw_peek(self, card, chrome.peek) end
+  -- Everywhere but a sideways phone the peek keeps its old place behind the card (unchanged). On a
+  -- full-height sideways card it moves over the card crown, as in the mock, so it stays on screen.
+  if chrome.peek and not self.sideways_phone then draw_peek(self, card, chrome.peek) end
   sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
   sliced(self, { x = card.x - 3, y = card.y - 3, w = card.w + 6, h = card.h + 6 }, "card-account", 28, CARD_RING)
   sliced(self, card, "card-account", 28)
+  if chrome.peek and self.sideways_phone then draw_peek(self, card, chrome.peek) end
   hit(self, card, nil) -- taps on the card itself do nothing
 
   for _, it in ipairs(items) do if it.fixed then draw_account_item(self, it) end end
@@ -1723,6 +1799,7 @@ local function close(self, quiet)
   if self.sheet == "help" then FirstVisit.suppress = false end
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus, self.drag = nil, nil, nil
+  self.tray_on = nil
   self.room_gen = nil
   Cursor.release("sheets")
   Cursor.stops("sheets", nil, nil)
@@ -1851,7 +1928,10 @@ local function account_act(self, action)
   local s = self.account
   Flow.set_pending(s, Net.pending_writes(self.net))
   local out = Flow.act(s, action, math.random(0, 2147483646))
-  if not out then return end
+  if not out then
+    if self.sideways_phone then focus_error_field(self) end
+    return
+  end
   if out.close then return close(self) end
   if out.link then
     local base = Site.base("tiny.api_base")
@@ -1901,6 +1981,7 @@ local function account_act(self, action)
       if not html5 and out.kind == "delete" then msg.post(ACCOUNT, "expired") return end
       return member_changed(self)
     end
+    if self.sideways_phone then focus_error_field(self) end
     render(self)
   end })
 end
@@ -1954,6 +2035,7 @@ local function open(self, m)
   if html5 then html5.run(TextInput.hide_group_js(GROUP)); html5.run(TextInput.escape_js(GROUP, false)) end
   self.sheet = sheet
   self.focus = nil
+  self.tray_on = nil
   if sheet == "account" then
     local alone = Here.alone
     if alone == nil then alone = sys.load(SAVE).alone == true end
@@ -2159,12 +2241,19 @@ function update(self, dt)
     if html5 and self.focus then
       local v = tonumber(html5.run("(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0")) or 0
       local tray_on = html5.run("window.__tmKbOpen?'1':''") == "1"
+      local tray_changed = tray_on ~= (self.tray_on == true)
+      self.tray_on = tray_on
       if self.touch and not tray_on then
         -- The tray was dismissed (a scrim tap or a blur): let the card drop back to its place.
         self.focus = nil
         pcall(html5.run, TextInput.blur_js())
         render(self)
-      elseif v > 0 and v ~= (self.kb_view or 0) then self.kb_view = v; render(self) end
+      elseif v > 0 and v ~= (self.kb_view or 0) then self.kb_view = v; render(self)
+      elseif tray_changed and self.sideways_phone then
+        -- The tray opens without changing the visual viewport: redraw so the card stops above it and
+        -- the other fields step aside for the field being typed in.
+        render(self)
+      end
     end
   end
   if self.caret then

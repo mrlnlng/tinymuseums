@@ -152,6 +152,12 @@ M.ACCOUNT = {
   side = 24, phone_w = 342, wide_w = 400, wide_at = 600, pad_x = 24, pad_bottom = 26,
   gap = 16, short_gap = 12, small_h = 560, bottom_reserve = 90, min_margin = 12,
   top_buttons = 64, top_peek = 44, top_plain = 30, button = 52, short_button = 46,
+  -- A sideways phone's full-height sheet: the card runs from margin to margin, and while the tray
+  -- keyboard is up it stops just above the tray. The gap is the A mock's tighter one, so the current
+  -- type and the month/wheel sizes still reach the bottom (spare height then widens it again). 56 px
+  -- is the peek cat's full height on that card (it sits over the card's blank crown, as in the mock).
+  full_peek = 56, full_top = 56, full_gap = 10, full_pad_bottom = 18,
+  typing_top = 6, typing_gap = 4, typing_top_buttons = 56, typing_top_plain = 14,
 }
 
 function M.account_width(screen_w)
@@ -212,34 +218,54 @@ local function place_account(item, x, y, w, short)
 end
 
 -- items: the account card's blocks, top to bottom. opts.peek / opts.buttons read the card's top edge.
+-- opts.full_height: a sideways phone's card runs the stage's full height (margin to margin), and
+-- opts.typing (with opts.visible_bottom, the tray's top edge) stops it just above the tray keyboard.
+-- Spare height becomes gap between the top-level blocks, never bigger type.
 -- Returns the card and where its fixed header stops and its scrollable body begins.
 function M.layout_account(items, screen_w, safe_top, screen_h, opts)
   opts = opts or {}
   local A = M.ACCOUNT
   local short = (screen_h or 0) < A.small_h
-  local gap = short and A.short_gap or A.gap
+  local gap = short and A.short_gap or (opts.full_height and A.full_gap or A.gap)
+  local pad_bottom = opts.full_height and A.full_pad_bottom or A.pad_bottom
   local w = M.account_width(screen_w)
   local x = (screen_w - w) / 2
   local pad_top = opts.buttons and A.top_buttons or opts.peek and A.top_peek or A.top_plain
   if short and not opts.buttons and not opts.peek then pad_top = 24 end
+  if opts.full_height and (opts.buttons or opts.peek) and not opts.typing then pad_top = A.full_top end
+  if opts.typing then
+    -- The round back/close buttons stay at the top corners; the title starts just below them.
+    pad_top = opts.buttons and A.typing_top_buttons or A.typing_top_plain
+  end
   local content_h = 0
   for i, item in ipairs(items) do content_h = content_h + account_height(item, short) + (i > 1 and gap or 0) end
-  local full_h = pad_top + content_h + A.pad_bottom
+  local full_h = pad_top + content_h + pad_bottom
   local avail_h = short and ((screen_h or 0) - 2 * A.min_margin) or ((screen_h or 0) - A.bottom_reserve)
-  local card_h = math.min(full_h, avail_h)
-  local y = (safe_top or 0) + math.max(A.min_margin, (avail_h - card_h) / 2)
-  -- A peek sits above the card: keep its ears on a short phone's screen.
-  if opts.peek_h then y = math.max(y, (safe_top or 0) + opts.peek_h - 18 + 8) end
-  y = math.min(y, (screen_h or 0) - card_h - A.min_margin)
+  local card_h, y
+  if opts.full_height then
+    local top = (safe_top or 0) + (opts.typing and A.typing_top or A.min_margin)
+    local bottom = (screen_h or 0) - (opts.typing and A.typing_gap or A.min_margin)
+    if opts.typing and opts.visible_bottom then bottom = math.min(bottom, opts.visible_bottom - A.typing_gap) end
+    y, card_h = top, math.max(0, bottom - top)
+  else
+    card_h = math.min(full_h, avail_h)
+    y = (safe_top or 0) + math.max(A.min_margin, (avail_h - card_h) / 2)
+    -- A peek sits above the card: keep its ears on a short phone's screen.
+    if opts.peek_h then y = math.max(y, (safe_top or 0) + opts.peek_h - 18 + 8) end
+    y = math.min(y, (screen_h or 0) - card_h - A.min_margin)
+  end
+  -- Only a card with room to spare shares it out: content that is too tall keeps the old scroll.
+  local extra = math.max(0, card_h - full_h)
+  local add = #items > 1 and extra / (#items - 1) or 0
   local cy, body_top = y + pad_top, nil
   for i, item in ipairs(items) do
     place_account(item, x + A.pad_x, cy, w - 2 * A.pad_x, short)
     if not item.fixed and not body_top then body_top = cy end
-    cy = cy + item.box.h + (i < #items and gap or 0)
+    cy = cy + item.box.h + (i < #items and (gap + add) or 0)
   end
   body_top = body_top or (y + pad_top)
   local content_bottom = #items > 0 and cy or body_top
-  local body_bottom = y + card_h - A.pad_bottom
+  local body_bottom = y + card_h - pad_bottom
   return { x = x, y = y, w = w, h = card_h, full_h = full_h, pad_top = pad_top, body_top = body_top,
     body_bottom = body_bottom, content_bottom = content_bottom,
     scroll_max = math.max(0, content_bottom - body_bottom) }

@@ -57,6 +57,14 @@ function M.place_js(group, fields, boxes, reset, focus)
     elseif fd.keyboard == "number" then out[#out + 1] = "e.setAttribute('data-kb','number');e.pattern='[0-9]*';" end
     if fd.autocomplete then out[#out + 1] = ("e.autocomplete=%s;"):format(q(fd.autocomplete)) end
     out[#out + 1] = ("at(e,%s);"):format(box)
+    -- A field the card has hidden while the tray keyboard is up stays in the page (display block, so
+    -- the tray's Next still finds it) but is invisible and cannot take a tap. Focusing it through
+    -- Next lets the card reveal it in the next draw.
+    if fd.hidden then
+      out[#out + 1] = "e.style.opacity='0';e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');"
+    else
+      out[#out + 1] = "e.style.opacity='';e.style.pointerEvents='';e.removeAttribute('aria-hidden');"
+    end
     out[#out + 1] = "if(window.__tmKbPrepare)window.__tmKbPrepare(e);"
     if reset then out[#out + 1] = "e.value='';" end
     if fd.value ~= nil then out[#out + 1] = ("e.value=%s;"):format(q(fd.value)) end

@@ -382,14 +382,18 @@ class Session {
       .map((e) => {
         const cs = getComputedStyle(e), r = e.getBoundingClientRect()
         return {
-          id: e.id, name: e.id.replace(/^tm-sheet-/, ''), display: cs.display,
+          id: e.id, name: e.id.replace(/^tm-sheet-/, ''), display: cs.display, visibility: cs.visibility, opacity: cs.opacity,
           x: r.x, y: r.y, w: r.width, h: r.height, inputmode: e.getAttribute('inputmode'),
           type: e.type, value: e.value, maxLength: e.maxLength,
           scrollWidth: e.scrollWidth, clientWidth: e.clientWidth,
           focused: document.activeElement === e,
           selection: (() => { try { return [e.selectionStart, e.selectionEnd] } catch { return null } })(),
         }
-      }))
+      })
+      // The sideways typing card keeps the other fields in the page (so Next reaches them) but makes
+      // them transparent and untappable. They are not visible inputs and must not be measured.
+      .filter((i) => i.visibility !== 'hidden' && i.opacity !== '0')
+      .map((i) => { delete i.visibility; delete i.opacity; return i }))
   }
   async tray() {
     return this.page.evaluate(() => {
@@ -593,13 +597,23 @@ class Session {
     return mark
   }
   async tapAction(action) {
-    const r = await this.ensure(action)
+    let r = await this.ensure(action)
+    if (!r && this.size.touch && (await this.tray()).on) {
+      // A sideways typing card hides the other controls. A player closes the tray first to reach
+      // them; close it and look again.
+      await this.dismissTray()
+      r = await this.ensure(action)
+    }
     if (!r) throw new Error(`${currentSize}: no stop for ${action}`)
     const mark = this.mark()
     await this.tapStage(r)
     return mark
   }
   async setValue(name, text, { paste = false } = {}) {
+    // The sideways card hides the fields that are not being typed in while the tray is up. A player
+    // moves to another field by closing the tray first; so does the lab (the field then comes back).
+    const tray = await this.tray()
+    if (this.size.touch && tray.on && !(tray.active || '').endsWith('-' + name)) await this.dismissTray()
     await this.ensureField(name)
     const sel = `#tm-sheet-${name}`
     const loc = this.page.locator(sel).first()
@@ -626,6 +640,8 @@ class Session {
     return sel
   }
   async focusField(name) {
+    const tray = await this.tray()
+    if (this.size.touch && tray.on && !(tray.active || '').endsWith('-' + name)) await this.dismissTray()
     await this.ensureField(name)
     await this.page.evaluate((sel) => { const e = document.querySelector(sel); if (e) { e.focus(); } }, `#tm-sheet-${name}`)
     await sleep(100)
@@ -1812,6 +1828,25 @@ uxSuite = async function (s) {
   await s.tapAction('birthday_next'); await s.waitView('details')
   await shot(page, 'ux-03-details')
   await s.auditTargets('ux details')
+  // The owner's option A: on a sideways phone the idle card is a full-height sheet; typing in a
+  // field stops it above the tray and hides the other fields (which come back when the tray closes).
+  if (s.size.phone && !s.size.upright) {
+    const stage = stageOf(await s.info())
+    const c = s.card()
+    check(Boolean(c) && Math.abs(c.y - 12) < 1 && Math.abs(c.h - (stage.H - 24)) < 1, 'jank',
+      'sideways details: the card fills the stage height', `card=${JSON.stringify(c)} stageH=${stage.H}`)
+  }
+  await s.focusField('email'); await sleep(250)
+  await shot(page, 'ux-03b-details-typing')
+  if (s.size.phone && !s.size.upright) {
+    const stage = stageOf(await s.info())
+    const c = s.card()
+    check(Boolean(c) && c.h < stage.H - 24, 'jank', 'sideways details typing: the card stops above the tray', `card=${JSON.stringify(c)}`)
+    check(s.field('password') === null, 'jank', 'sideways details typing: the other field is hidden')
+    check((await s.tray()).pillOn === false, 'jank', 'sideways details typing: the tray pill does not duplicate the visible field')
+    await s.dismissTray(); await sleep(250)
+    check(s.field('password') !== null, 'jank', 'sideways details: the other field returns when the tray closes')
+  }
   console.log(`UXMETRIC ${s.size.label} details tray=${(await s.tray()).send} submitH=${((s.stop('submit')?.h || 0) * (await s.info()).canvas.h / stageOf(await s.info()).H).toFixed(1)}`)
   await s.setValue('email', EMAIL); await s.setValue('password', PASSWORD)
   await shot(page, 'ux-04-details-filled')
@@ -1837,6 +1872,14 @@ uxSuite = async function (s) {
   await s.openHud('account'); await s.waitView('menu')
   await s.tapAction('sign_out'); await s.waitView('signin')
   await shot(page, 'ux-12-signin')
+  await s.focusField('email'); await sleep(250)
+  await shot(page, 'ux-12b-signin-typing')
+  if (s.size.phone && !s.size.upright) {
+    check(s.field('password') === null, 'jank', 'sideways sign-in typing: the other field is hidden')
+    check((await s.tray()).pillOn === false, 'jank', 'sideways sign-in typing: the tray pill does not duplicate the visible field')
+    await s.dismissTray(); await sleep(250)
+    check(s.field('password') !== null, 'jank', 'sideways sign-in: the other field returns when the tray closes')
+  }
   await s.tapAction('view_forgot'); await s.waitView('forgot')
   await shot(page, 'ux-13-forgot')
   await s.setValue('email', EMAIL); await s.submit(); await s.waitView('forgot_sent')
@@ -1926,14 +1969,22 @@ fixSuite = async function (s, size) {
   await s.submit()
   const wrong = await waitFor(() => s.any(/That email and password don't match\./), 5000)
   check(Boolean(wrong), 'bug', 'errors: a wrong password gets its specific line next to the field', s.last(/^TM_SHEET error /)?.text || '')
+  if (s.size.phone && s.size.touch && !s.size.upright) {
+    // The focused field's error line lives inside the same field block the typing card keeps.
+    await shot(page, 'fix-typing-error')
+    await s.checkInputs('fix: the error field stays above the tray')
+  }
   await s.setValue('password', PASSWORD)
   await sleep(150)
   check(!s.block().some((l) => l.startsWith('TM_SHEET error ')), 'bug', 'errors: editing the field clears its error at once')
   // A submitting button says so and cannot be pressed twice.
-  NET.latency = 700; NET.latencyRoute = 'api/me/sign-in'
+  NET.latency = 1500; NET.latencyRoute = 'api/me/sign-in'
   const beforeSign = seen.filter((r) => r.path === '/api/me/sign-in').length
   await s.submit()
   await sleep(200)
+  // A sideways typing card hides the submit button with the other blocks, so bring the idle card back
+  // (the request keeps running) before reading the busy label; the longer latency leaves it in flight.
+  if (s.size.touch && (await s.tray()).on) { await s.dismissTray(); await sleep(180) }
   const busy = s.buttonLabel('submit') || ''
   check(busy.includes('Signing in'), 'quick', 'loading: the submit button says Signing in while it waits', busy)
   const menu = await s.waitView('menu', 7000)
@@ -1973,6 +2024,26 @@ fixSuite = async function (s, size) {
   const homes = seen.filter((r) => r.method === 'POST' && r.path === '/api/rooms/home').length - beforeHome
   check(homes <= 1, 'bug', 'room button: four rapid taps send one POST /api/rooms/home (debounce)', `sent ${homes}`, homes > 1 ? await shot(page, 'fix-home-storm') : null)
   if (s.sheetOpen()) await s.closeSheet()
+
+  if (s.size.phone && !s.size.upright) {
+    // Two invalid fields at once are taller than the card above the tray; the focused field and its
+    // own error must stay whole (the other field comes back when the tray closes).
+    resetServer()
+    await s.openHud('account'); await s.waitView('welcome')
+    await s.tapAction('begin_create'); await s.waitView('birthday')
+    await s.pickMonth(3); await s.pickYear(2010)
+    await s.tapAction('birthday_next'); await s.waitView('details')
+    await s.setValue('email', 'bad'); await s.setValue('password', 'short')
+    await s.submit()
+    await sleep(350)
+    check(s.field('password') === null, 'jank', 'typing: two invalid fields keep only the focused field on the tray card')
+    check(Boolean(s.field('email')), 'jank', 'typing: two invalid fields focus the first error')
+    await s.checkInputs('fix: two invalid fields keep the focused field above the tray')
+    await shot(page, 'fix-two-field-errors')
+    await s.dismissTray(); await sleep(250)
+    check(Boolean(s.field('email')) && Boolean(s.field('password')), 'jank', 'typing: closing the tray brings both error fields back')
+    await s.closeSheet()
+  }
 
   // The create-account entry and final submit use the agreed labels.
   resetServer()

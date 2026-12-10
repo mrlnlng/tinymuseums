@@ -147,6 +147,52 @@ function M.year_top(years, year)
   return math.max(1, math.min(#years - M.WHEEL_ROWS + 1, at - math.floor(M.WHEEL_ROWS / 2)))
 end
 
+-- Dragging the wheel: the whole rows the finger has moved since `anchor` (toward zero, so short
+-- touch moves add up instead of being dropped each event), and where the next count starts.
+-- A finger moving down gives positive rows. Before this a drag counted each event on its own and
+-- floored it: moves down of under a row never turned the wheel, and every move up turned it a row.
+function M.wheel_rows(anchor, y, pitch)
+  local d = (y - anchor) / pitch
+  local rows = d >= 0 and math.floor(d) or -math.floor(-d)
+  return rows, anchor + rows * pitch
+end
+
+-- The wheel's top row after the finger moved `rows` (down shows earlier years), kept in range.
+function M.wheel_top(top, rows, count)
+  return math.max(1, math.min(count - M.WHEEL_ROWS + 1, (top or 1) - rows))
+end
+
+-- A flick keeps the wheel turning and slowing, as a phone's own lists do, so far-off years are one
+-- or two flicks away. Speeds in sheet px per second; DECAY is per second (distance ~ speed / DECAY).
+M.FLING_MIN, M.FLING_MAX, M.FLING_DECAY, M.FLING_STOP = 250, 3000, 4, 40
+M.FLING_WINDOW, M.FLING_STALE = 0.1, 0.08
+
+-- The release speed from a drag's samples ({ t = seconds, y = px }, oldest first), or nil when the
+-- finger had stopped before letting go, moved too slowly, or all its moves fell in one frame.
+function M.fling_speed(samples, now)
+  local last = samples[#samples]
+  if not last or now - last.t > M.FLING_STALE then return nil end
+  local first
+  for _, p in ipairs(samples) do
+    if p.t >= now - M.FLING_WINDOW then first = p; break end
+  end
+  if not first or last.t <= first.t then return nil end
+  local v = (last.y - first.y) / (last.t - first.t)
+  if math.abs(v) < M.FLING_MIN then return nil end
+  return math.max(-M.FLING_MAX, math.min(M.FLING_MAX, v))
+end
+
+function M.fling_new(v) return { v = v, pos = 0, anchor = 0 } end
+
+-- One frame of a flick: the rows it turns this frame, and whether it is still going.
+function M.fling_step(f, dt, pitch)
+  f.pos = f.pos + f.v * dt
+  f.v = f.v * math.exp(-M.FLING_DECAY * dt)
+  local rows
+  rows, f.anchor = M.wheel_rows(f.anchor, f.pos, pitch)
+  return rows, math.abs(f.v) >= M.FLING_STOP
+end
+
 function M.resend_left(s)
   return math.max(0, (s.resend_until or 0) - os.time())
 end

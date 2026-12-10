@@ -51,7 +51,7 @@ local H = {
 }
 local GROUP = "tm-sheet"
 local MONTH_ABBR = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
--- The birthday picker: 4 columns of pill chips, and a 5-row year wheel (drag, wheel, arrows).
+-- The birthday picker: 4 columns of pill chips, and a 5-row year wheel (drag, flick, wheel, arrows).
 local CHIP_COLS, CHIP_ROWS, CHIP_GAP = 4, 3, 8
 local WHEEL_ROWS, WHEEL_ROW, WHEEL_GAP = 5, 32, 2
 
@@ -784,7 +784,7 @@ local function draw_month_chips(self, it)
 end
 
 -- The scrollable year wheel: five rows, the middle ones nearest full strength. The selected year is
--- berry-filled. Dragging it and the mouse wheel move it; arrows move the choice (see on_input).
+-- berry-filled. Dragging, flicking (see update) and the mouse wheel move it; arrows move the choice.
 local function draw_year_wheel(self, it)
   local r = it.box
   local top = it.top or 1
@@ -1761,6 +1761,7 @@ local function close(self, quiet)
   -- The portrait turn card may come back once the desk is closed.
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus, self.drag = nil, nil, nil
+  self.wheel_drag, self.wheel_fling = nil, nil
   self.room_gen = nil
   Cursor.release("sheets")
   Cursor.stops("sheets", nil, nil)
@@ -2127,6 +2128,24 @@ function update(self, dt)
       render(self)
     end
   end
+  -- The frame clock the year wheel's flick speed is measured on (input events carry no time).
+  self.clock = (self.clock or 0) + dt
+  if self.wheel_fling then
+    local s = self.account
+    if self.sheet ~= "account" or not s or s.view ~= "birthday" or self.wheel_drag then
+      self.wheel_fling = nil
+    else
+      local rows, going = Flow.fling_step(self.wheel_fling, dt, WHEEL_ROW + WHEEL_GAP)
+      if rows ~= 0 then
+        local top = Flow.wheel_top(s.year_top, rows, #Flow.birth_years())
+        -- At either end of the years the flick stops there rather than pushing on.
+        if top == s.year_top then going = false end
+        s.year_top = top
+        render(self)
+      end
+      if not going then self.wheel_fling = nil end
+    end
+  end
   if self.sheet == "account" and self.account then
     self.spin = (self.spin or 0) + dt
     if self.account.loading then
@@ -2427,6 +2446,7 @@ function on_input(self, action_id, action)
     and self.account and self.account.view == "birthday" then
     local step = action_id == H.WHEEL_UP and -1 or 1
     local years = Flow.birth_years()
+    self.wheel_fling = nil
     self.account.year_top = math.max(1, math.min(#years - Flow.WHEEL_ROWS + 1, (self.account.year_top or 1) + step))
     render(self)
   elseif not page and dir and f and (action.pressed or action.repeated) then
@@ -2458,7 +2478,11 @@ function on_input(self, action_id, action)
     local w = self.year_wheel
     if Session.hooks then probe(("TM_SHEET press %.1f %.1f max=%.1f card=%s"):format(x, y, self.scroll_max or 0, tostring(c ~= nil))) end
     if self.account and self.account.view == "birthday" and w and x >= w.x and x <= w.x + w.w and y >= w.y and y <= w.y + w.h then
-      self.wheel_drag = { x = x, y = y, last = y, moved = false }
+      -- A touch on a turning wheel only stops it, as a phone's lists do: its release picks nothing.
+      local caught = self.wheel_fling ~= nil
+      self.wheel_fling = nil
+      self.wheel_drag = { x = x, y = y, anchor = y, moved = false, caught = caught,
+        samples = { { t = self.clock or 0, y = y } } }
     elseif self.scroll_max and self.scroll_max > 0 and c and x >= c.x and x <= c.x + c.w and y >= c.y and y <= c.y + c.h then
       self.drag = { x = x, y = y, last = y, moved = false }
     else
@@ -2468,15 +2492,17 @@ function on_input(self, action_id, action)
     local _, y = sheet_point(self, action)
     local d = self.wheel_drag
     if not d.moved and math.abs(y - d.y) > 6 then d.moved = true end
+    local samples = d.samples
+    samples[#samples + 1] = { t = self.clock or 0, y = y }
+    if #samples > 12 then table.remove(samples, 1) end
     if d.moved then
-      local years = Flow.birth_years()
-      local step = math.floor((y - d.last) / (WHEEL_ROW + WHEEL_GAP))
-      if step ~= 0 then
-        self.account.year_top = math.max(1, math.min(#years - Flow.WHEEL_ROWS + 1, (self.account.year_top or 1) - step))
+      local rows
+      rows, d.anchor = Flow.wheel_rows(d.anchor, y, WHEEL_ROW + WHEEL_GAP)
+      if rows ~= 0 then
+        self.account.year_top = Flow.wheel_top(self.account.year_top, rows, #Flow.birth_years())
         render(self)
       end
     end
-    d.last = y
   elseif action_id == nil and self.drag then
     local _, y = sheet_point(self, action)
     local d = self.drag
@@ -2490,7 +2516,12 @@ function on_input(self, action_id, action)
   elseif action_id == H.PRESS and action.released and self.wheel_drag then
     local d = self.wheel_drag
     self.wheel_drag = nil
-    if not d.moved then press_hit(self, d.x, d.y) end
+    if d.moved then
+      local v = Flow.fling_speed(d.samples, self.clock or 0)
+      if v then self.wheel_fling = Flow.fling_new(v) end
+    elseif not d.caught then
+      press_hit(self, d.x, d.y)
+    end
   elseif action_id == H.PRESS and action.released and self.drag then
     local d = self.drag
     self.drag = nil

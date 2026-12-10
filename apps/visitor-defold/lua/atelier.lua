@@ -30,12 +30,36 @@ end
 -- Image aspects (the art's width / height).
 M.ASPECT = { wallpaper = 721 / 718, carpet = 978 / 201, curtains = 874 / 1512, ["curtain-swag"] = 1160 / 426,
   ["curtain-drape"] = 428 / 756, shelf = 422 / 61, cabinet = 557 / 388, ["jewelry-box"] = 1651 / 1036,
-  perfume = 1043 / 1036, mirror = 190 / 474, wardrobe = 1493 / 1528, spotlight = 717 / 692, ["platform-blue"] = 219 / 55,
+  perfume = 1043 / 1036, mirror = 420 / 540, wardrobe = 1493 / 1528, spotlight = 717 / 692, ["platform-blue"] = 219 / 55,
   ["bruce-tag"] = 815 / 706, ["bruce-frame-blue"] = 709 / 946, ["bruce-frame-cream"] = 409 / 531,
   ["bruce-painting-garden"] = 508 / 728, ["bruce-painting-pond"] = 281 / 401, ["mannequin-bare"] = 891 / 1710,
   ["mannequin-tutu"] = 891 / 1710, ["flower-bush"] = 548 / 198, column = 549 / 629, ["pillow-red"] = 225 / 118,
   ["head-hibiscus-blue"] = 286 / 298, ["head-hibiscus-yellow"] = 286 / 298, ["head-hibiscus-pink"] = 286 / 298,
   ["ribbon-blue"] = 63 / 35, ["portrait-bruce"] = 74 / 69 }
+
+-- The oval mirror (the owner's own art, 2026-12-10), hung on the wall between the cabinet and the
+-- wardrobe at mock x, y (its centre), width wide. glass: the oval glass's box, as fractions of the art
+-- in from each side; the reflection is clipped to the ellipse in that box. gems: the four character
+-- gems set round the frame's top arc, at angles (degrees from straight up) on an ellipse of radii rx, ry
+-- (fractions of the art) about the glass's centre; room: a room gem's 192 px cell as a fraction of the
+-- art's width (the gem is the middle 55% of it), closeup: the close-up's gem.
+M.MIRROR = {
+  x = 676, y = 354, width = 224,
+  glass = { left = 0.105, right = 0.900, top = 0.141, bottom = 0.922 },
+  gems = { angles = { -38, -13, 13, 38 }, rx = 0.4295, ry = 0.4155, room = 0.13, closeup = 0.08 },
+}
+
+-- The gems' centres as fractions of the art, y down from its top.
+function M.gem_spots()
+  local G, g = M.MIRROR.gems, M.MIRROR.glass
+  local cx, cy = (g.left + g.right) / 2, (g.top + g.bottom) / 2
+  local out = {}
+  for i, a in ipairs(G.angles) do
+    local t = math.rad(a)
+    out[i] = { u = cx + G.rx * math.sin(t), v = cy - G.ry * math.cos(t) }
+  end
+  return out
+end
 
 -- The entrance's pictures and taps: { name, x, y (centre), w, h, z, tap?, flip? }. half: half the view's
 -- width, which places the drape closing the far end (atelier.ts sync).
@@ -56,9 +80,9 @@ function M.entrance(half)
   picture("cabinet", 330, 566, 463, 0.25)
   picture("jewelry-box", 285, 403, 172, 0.27)
   picture("perfume", 430, 398, 129, 0.27)
-  local mirror = standing("mirror", 676, 655, 500, 0.3)
-  -- The glass only (config.ts mirror.glass): a tap there looks in.
-  local g = { left = 0.142, right = 0.874, top = 0.186, bottom = 0.897 }
+  local mirror = picture("mirror", M.MIRROR.x, M.MIRROR.y, M.MIRROR.width, 0.3)
+  -- The glass only: a tap there looks in.
+  local g = M.MIRROR.glass
   add({ name = false, tap = "mirror", z = 0.3,
     x = mirror.x - mirror.w / 2 + (g.left + g.right) / 2 * mirror.w, w = (g.right - g.left) * mirror.w,
     y = mirror.y + mirror.h / 2 - (g.top + g.bottom) / 2 * mirror.h, h = (g.bottom - g.top) * mirror.h })
@@ -103,14 +127,12 @@ function M.entrance(half)
   return items
 end
 
--- The room mirror's canvas gem strip (config.ts atelier.mirror.gems, atelier.ts buildMirror): half the
--- mirror art's width, a quarter of that high, centred 0.158 of the art down; four 64 px cells of 256.
+-- The room mirror's four gems round the frame's top arc (M.MIRROR.gems), over the art.
 function M.room_gems(mirror)
-  local strip = mirror.w * 0.5
-  local d = strip / 4
+  local d = mirror.w * M.MIRROR.gems.room
   local out = {}
-  for i = 1, 4 do
-    out[i] = { x = mirror.x + (i - 2.5) * d, y = mirror.y + (0.5 - 0.158) * mirror.h, w = d, h = d, z = mirror.z + 0.003 }
+  for i, s in ipairs(M.gem_spots()) do
+    out[i] = { x = mirror.x + (s.u - 0.5) * mirror.w, y = mirror.y + (0.5 - s.v) * mirror.h, w = d, h = d, z = mirror.z + 0.003 }
   end
   return out
 end
@@ -162,17 +184,19 @@ end
 function M.glints()
   local wh = units(619) / M.ASPECT.wardrobe
   local wy0 = wy(667) + wh / 2
-  local mh = units(500)
-  local mw = mh * M.ASPECT.mirror
-  local mtop = wy(655) + mh
+  local mw = units(M.MIRROR.width)
+  local mh = mw / M.ASPECT.mirror
+  local my = wy(M.MIRROR.y)
+  local g = M.MIRROR.glass
+  local glass_y = my + (0.5 - (g.top + g.bottom) / 2) * mh
   local function box(x, y, w, aspect, key, seed) return { x = x, y = y, w = w, h = w / aspect, key = key, seed = seed } end
   return {
     glints = {
       box(wx(1100), wy0, units(150), 1.4, "closet", 1100),
-      box(wx(676), mtop - 0.3 * mh, 0.8 * mw, 0.8, "mirror", 676),
+      box(wx(M.MIRROR.x), glass_y, 0.7 * (g.right - g.left) * mw, 0.8, "mirror", M.MIRROR.x),
       box(M.GLINT.x, M.GLINT.y, M.GLINT.w, 0.95, "piece", 1497 + M.ROOM_W / 2),
     },
-    beacons = { box(wx(1100), wy0, units(619) * 1.16, 0.9, "closet"), box(wx(676), mtop - mh / 2, mw * 1.18, 0.4, "mirror") },
+    beacons = { box(wx(1100), wy0, units(619) * 1.16, 0.9, "closet"), box(wx(M.MIRROR.x), my, mw * 1.18, M.ASPECT.mirror, "mirror") },
   }
 end
 
@@ -292,26 +316,28 @@ function M.mirror(W, H, safe, o)
   local tap = o.tap
   local arrow = tap and math.max(44, tap) or 44
   local gap = clamp(6, 0.02 * W, 24)
-  local fh = math.min(0.86 * H, 680, (W - 116) * 474 / 190)
-  local fw = fh * 190 / 474
+  local aspect = M.ASPECT.mirror
+  local fh = math.min(0.86 * H, 680, (W - 116) / aspect)
+  local fw = fh * aspect
   local top = 12 + (safe.top or 0)
   local avail = H - top - 12 - (safe.bottom or 0)
   L.frame = { x = (W - fw) / 2, y = top + (avail - fh) / 2, w = fw, h = fh }
   local f = L.frame
   L.prev = { x = f.x - gap - arrow, y = f.y + fh / 2 - arrow / 2, w = arrow, h = arrow }
   L.next = { x = f.x + fw + gap, y = L.prev.y, w = arrow, h = arrow }
-  L.glass = { x = f.x + 0.142 * fw, y = f.y + 0.186 * fh, w = 0.732 * fw, h = 0.711 * fh }
+  local G = M.MIRROR.glass
+  -- The oval glass's box: the reflections are clipped to the ellipse in it.
+  L.glass = { x = f.x + G.left * fw, y = f.y + G.top * fh, w = (G.right - G.left) * fw, h = (G.bottom - G.top) * fh }
   local g = L.glass
-  L.reflection = { x = g.x + 0.15 * g.w, y = g.y + 0.08 * g.h, w = 0.7 * g.w, h = 0.87 * g.h }
+  L.reflection = { x = g.x + 0.15 * g.w, y = g.y + 0.1 * g.h, w = 0.7 * g.w, h = 0.78 * g.h }
   L.step = 0.66 * g.w -- how far apart the reflections stand
-  -- The figure stands on the reflection's foot, as tall as the web's snapshot draws it.
+  -- The figure stands on the reflection's foot, clear of the oval's narrowing bottom, most of the glass tall.
   L.feet_y = L.reflection.y + L.reflection.h
-  L.figure_h = L.reflection.w * 1.446
-  local gw = 0.5 * fw
-  local d = 0.17 * gw
+  L.figure_h = 0.74 * g.h
+  local d = M.MIRROR.gems.closeup * fw
   L.gems = {}
-  for i = 0, 3 do
-    L.gems[i + 1] = { x = f.x + (fw - gw) / 2 + i * (gw - d) / 3, y = f.y + 0.158 * fh - d / 2, w = d, h = d }
+  for i, s in ipairs(M.gem_spots()) do
+    L.gems[i] = { x = f.x + s.u * fw - d / 2, y = f.y + s.v * fh - d / 2, w = d, h = d }
   end
   L.close = { x = W - 12 - (safe.right or 0) - arrow, y = 12 + (safe.top or 0), w = arrow, h = arrow }
   return L

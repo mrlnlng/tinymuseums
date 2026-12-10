@@ -191,3 +191,12 @@ door as `broom-stand`; its floor shadow is part of the drawing. The held broom r
 | broom-stand | `/home/shan/Downloads/mocks/2026-12-3/broom.png`, cropped to 1273,780-1567,1415 | 2420x1668 | `cfa9a47c0517790505ce4da50006f9a282ea1daa6bfa32eb583da3015856a521` | `apps/visitor-defold/assets/room/broom-stand.png` 294x635 | `150e3d4969b37d916cd1f17b9604917a6d6b4d0bb7c412e0b1b8b089bda6a25a` |
 | broom-arrow | drawn for the off-screen sweep arrow (cream disc, house brown outline and chevron) | 96x96 | - | `apps/visitor-defold/assets/room/broom-arrow.png` 96x96 | `ae9f8821096c647cc69b6b46d4b13ff969291410b34ada0088fa125450509cdc` |
 - `room/spot-oval.png`: drawn in code (2026-12-09), a white oval with a soft fill and rim, tinted gold or rose for where a carried floor thing will stand.
+
+## Atelier oval mirror (2026-12-10)
+
+- `atelier/mirror.png` (420x540): the owner's own drawing of an oval gilt mirror (1668x2420, on a flat
+  grey ground), cut from the grey, cropped to the frame and scaled down. It is no longer exported from
+  `apps/web/public/assets/atelier/mirror.png`; `tools/export-atelier.mjs` leaves it as it is.
+- `atelier/glass-sheen.png` (237x300): the oval glass's sheen, drawn from the SVG in `tools/export-atelier.mjs`.
+- The glass box and gem places are in `lua/atelier.lua` `M.MIRROR`; the reflection is clipped to the
+  ellipse in that box (`clip_oval` in `main/materials/painted.fp` and `clip_sprite.fp`).

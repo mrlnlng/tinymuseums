@@ -15,6 +15,7 @@ local M = {}
 M.__index = M
 local LOADING = {}
 local NO_CLIP = vmath.vector4(-1e5, -1e5, 1e5, 1e5)
+local RECT, OVAL = vmath.vector4(0, 0, 0, 0), vmath.vector4(1, 0, 0, 0) -- clip_oval: the window, or its ellipse
 
 -- look: { kind, costume, bow, top }; ready(figure) once the rig stands, failed() if it cannot load.
 function M.new(look, ready, failed)
@@ -156,12 +157,15 @@ function M:pose(o)
   local r, spec, m = self.rig, self.spec, self.model
   local w = Rig.walk_weight(r)
   self.anim = M.play(self.anim, m, r, o.dt, RIGS[self.kind].clips)
-  -- o.clip: a window in framebuffer px { x0, y0, x1, y1 } (a mirror's glass); o.alpha: its opacity.
+  -- o.clip: a window in framebuffer px { x0, y0, x1, y1 } (a mirror's glass); o.oval: only the ellipse
+  -- inside it (the atelier's oval glass); o.alpha: its opacity.
   local clip = o.clip and vmath.vector4(o.clip[1], o.clip[2], o.clip[3], o.clip[4]) or NO_CLIP
+  local shape = o.clip and o.oval and OVAL or RECT
   local a = o.alpha or 1
   go.set(m, "clip", clip)
+  go.set(m, "clip_oval", shape)
   go.set(m, "tint", vmath.vector4(a, a, a, a))
-  for _, p in ipairs(self.pins) do go.set(p.url, "clip", clip); go.set(p.url, "tint.w", a) end
+  for _, p in ipairs(self.pins) do go.set(p.url, "clip", clip); go.set(p.url, "clip_oval", shape); go.set(p.url, "tint.w", a) end
   local sx, sy, lift = Rig.pose(r, spec)
   local k, feet, center = Rig.place(spec, o.height)
   local rise = o.rise or 0
@@ -173,6 +177,7 @@ function M:pose(o)
   go.set_position(vmath.vector3(o.x + sdx, o.base + sdy, o.z - 0.02), self.shadow_go)
   go.set(self.shadow_url, "size", vmath.vector3(sw, shh, 0))
   go.set(self.shadow_url, "clip", clip)
+  go.set(self.shadow_url, "clip_oval", shape)
   go.set(self.shadow_url, "tint.w", o.shadow == false and 0 or sa * a)
   for _, p in ipairs(self.pins) do
     local chain = {}

@@ -582,6 +582,8 @@ async function screenshotPass() {
     check(Boolean(welcome), `${v.name} shot: the welcome opens`)
     await page.waitForTimeout(500)
     await shot(`${v.name}-welcome`)
+    const over = await page.evaluate(() => { const s = document.getElementById('tm-chat-idle'); return Boolean(s) && s.classList.contains('tm-on') })
+    check(!over, `${v.name} shot: no notice strip over the welcome card`)
     check(lines.some((l) => /^TM_WELCOME line 1\/3/.test(l)), `${v.name} shot: the welcome draws its words`)
     if (process.env.LAB_DEBUG) console.log('SHOTLINES ' + v.name + ' ' + lines.filter((l) => /TM_(WELCOME|GUIDE|FACE|INTRO|LETTER)|ERROR/.test(l)).join(' ;; '))
     // Click the three Next/Done buttons at the card's bottom right.

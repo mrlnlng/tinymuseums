@@ -2088,6 +2088,7 @@ function init(self)
 end
 
 local read_page_fields
+local copy_page_fields
 
 -- The nudge (screen 1 with its first sentence) shows once per device, after the stamp toast has had its
 -- 1.6 s, the first time a guest earns a stamp or places a decoration. OutfitStore keeps the flag where
@@ -2129,7 +2130,9 @@ local function poll_turn(self, dt)
       -- must not pop the tray open again. open() refuses any sheet that tries to open from here on.
       self.turn_kept = self.sheet
       if self.sheet and self.sheet ~= "help" then
-        read_page_fields(self)
+        -- Rotation only copies the draft; any key it read is dropped here so a turn can never submit,
+        -- close or redraw the card.
+        copy_page_fields(self)
         self.focus = nil
         self.skip_focus = true
         if html5 then pcall(html5.run, TextInput.blur_js()) end
@@ -2282,7 +2285,11 @@ function act(self, action)
   render(self)
 end
 
-read_page_fields = function(self)
+-- Copies the page's input values into the card and nothing else: no render, no close, no submit. The
+-- rotation path calls this so a turn keeps the draft without acting on it. Returns the key the page
+-- read ("" | "escape" | "submit", or "code-complete" once the code has its six digits), plus whether
+-- the page's own input took the focus and whether editing cleared an error; the caller redraws/acts.
+copy_page_fields = function(self)
   local list = page_fields(self) -- also with no fields, for Escape
   -- TAB moves the browser's focus; keep the card's field in step so a rerender refocuses it.
   local active, ours = html5.run("(document.activeElement||{}).id||''"), false
@@ -2294,11 +2301,8 @@ read_page_fields = function(self)
     end
   end
   -- A tap on the page's own <input> (it sits over the canvas) focuses it without a canvas press:
-  -- redraw once so the card lifts the field clear of the tray it just opened.
-  if focus_changed then
-    render(self)
-    return
-  end
+  -- the caller redraws once so the card lifts the field clear of the tray it just opened.
+  if focus_changed then return nil, true end
   -- The press that changed the card hands focus back to the canvas when it ends: refocus until that is over.
   if self.refocus_n and self.refocus_n > 0 then
     self.refocus_n = self.refocus_n - 1
@@ -2308,7 +2312,7 @@ read_page_fields = function(self)
   end
   local ok, v = pcall(json.decode, html5.run(TextInput.read_js(GROUP, list)) or "")
   local values, key = TextInput.parse_read(list, ok and v or nil)
-  if not values then return end
+  if not values then return nil end
   local cleared = false
   for _, fd in ipairs(list) do
     local f = fd.field
@@ -2334,6 +2338,24 @@ read_page_fields = function(self)
         GROUP .. "-" .. fd.id, Flow.json_string(value)))
     end
   end
+  -- The sixth digit is the submit event: typed, tapped on the tray or pasted, the card checks the code
+  -- without asking for another tap (the code view's auto-submit).
+  local s = self.account
+  local code_ready = self.sheet == "account" and s and not s.busy and s.view == "code"
+    and #s.fields.code.text == 6 and Flow.code_digits(s.fields.code.text) == s.fields.code.text
+  if key == "" and code_ready then key = "code-complete" end
+  return key or "", false, cleared
+end
+
+read_page_fields = function(self)
+  local key, focus_changed, cleared = copy_page_fields(self)
+  -- A tap on the page's own <input> (it sits over the canvas) focuses it without a canvas press:
+  -- redraw once so the card lifts the field clear of the tray it just opened.
+  if focus_changed then
+    render(self)
+    return
+  end
+  if key == nil then return end
   if cleared then render(self); return end
   -- The bug report's Send button is enabled by the message text (Bug.items). Typing is read here,
   -- without a redraw, so the drawn Send stayed faded and its hit was never registered (H2-6).
@@ -2345,14 +2367,9 @@ read_page_fields = function(self)
       return
     end
   end
-  -- The sixth digit is the submit: typed, tapped on the tray or pasted, the card checks it without
-  -- asking for another tap (the code view's auto-submit).
-  local s = self.account
-  local code_ready = self.sheet == "account" and s and not s.busy and s.view == "code"
-    and #s.fields.code.text == 6 and Flow.code_digits(s.fields.code.text) == s.fields.code.text
   if key == "escape" then close(self)
   elseif key == "submit" then act(self, "submit")
-  elseif code_ready then act(self, "submit") end
+  elseif key == "code-complete" then act(self, "submit") end
 end
 
 local function sheet_point(self, action)

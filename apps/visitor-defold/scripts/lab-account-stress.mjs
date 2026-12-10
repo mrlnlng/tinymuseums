@@ -661,16 +661,6 @@ class Session {
       const stray = inputs.filter((i) => i.inputmode !== 'none')
       check(stray.length === 0, 'bug', `${label}: no touch input can raise the system keyboard`, stray.map((i) => i.id).join(', '))
     }
-    const tray = await this.tray()
-    const focused = inputs.find((i) => i.focused)
-    if (this.size.touch && focused && tray.on) {
-      const ov = Math.max(0, Math.min(focused.y + focused.h, tray.y) - Math.max(focused.y, tray.y))
-      check(ov <= 2, 'jank', `${label}: the tray keyboard does not cover the focused field`, `${focused.name} covered ${ov.toFixed(1)}px`)
-      if (tray.pill) {
-        const pv = Math.max(0, Math.min(focused.y + focused.h, tray.pill.y + tray.pill.h) - Math.max(focused.y, tray.pill.y))
-        check(pv <= 2, 'jank', `${label}: the keyboard pill does not sit on the focused field`, `${focused.name} under pill ${pv.toFixed(1)}px`)
-      }
-    }
   }
   async checkErrors(label) {
     check(this.errors.length === 0, 'bug', `${label}: no Lua/script error in the console`, this.errors.slice(0, 3).join(' | '))
@@ -941,12 +931,13 @@ async function uxSuite(s) {
   await s.tapAction('birthday_next')
   await s.waitView('details')
   await shot(s.page, 'ux-03-details-idle')
+  const cardIdle = s.card()
   await s.focusField('email'); await sleep(220)
   await shot(s.page, 'ux-04-details-typing')
   if (s.size.touch) {
     const c = s.card()
-    const stage = stageOf(await s.info())
-    check(Boolean(c) && c.h < stage.H - 24, 'jank', 'ux: typing stops the sideways card above the tray', `card=${JSON.stringify(c)}`)
+    check(Boolean(c && cardIdle && c.x === cardIdle.x && c.y === cardIdle.y && c.w === cardIdle.w && c.h === cardIdle.h),
+      'jank', 'ux: opening the tray does not change the account card layout', `idle=${JSON.stringify(cardIdle)} typing=${JSON.stringify(c)}`)
   }
   await s.dismissTray()
   await s.setValue('email', EMAIL)

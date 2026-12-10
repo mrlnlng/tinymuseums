@@ -18,6 +18,13 @@ export function limited(result: { retryAfterSeconds: number }): Response {
   return json({ error: 'rate_limited' }, 429, { 'retry-after': String(result.retryAfterSeconds) })
 }
 
+/** The email-code routes promise the wait in the body; the older routes keep their `rate_limited` body. */
+export function codeLimited(result: { retryAfterSeconds: number }): Response {
+  return json({ error: 'limited', retryAfterSeconds: result.retryAfterSeconds }, 429, {
+    'retry-after': String(result.retryAfterSeconds),
+  })
+}
+
 export function emailRateKey(email: string): string {
   return createHmac('sha256', env.sessionSecret).update(email).digest('base64url').slice(0, 22)
 }

@@ -234,6 +234,42 @@ export function verifyEmailMessage(token: string): Omit<Message, 'to'> {
   }
 }
 
+/** The passwordless sign-in code. The code itself is the only action, so it is set large in the HTML. */
+export function emailCodeMessage(code: string): Omit<Message, 'to'> {
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#fff1d2;color:#6d402e;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5"><div style="max-width:520px;margin:0 auto"><p style="margin:0 0 14px">Your Tiny Museums code is:</p><p style="margin:0 0 14px;font-size:36px;font-weight:bold;letter-spacing:0.18em">${code}</p><p style="margin:0 0 14px">It works for 10 minutes.</p><p style="margin:0 0 14px">If you didn't ask for this, ignore this email.</p></div></body></html>`
+  return {
+    kind: 'transactional',
+    subject: `Your Tiny Museums code: ${code}`,
+    body: [
+      'Your Tiny Museums code is:',
+      '',
+      code,
+      '',
+      'It works for 10 minutes.',
+      '',
+      "If you didn't ask for this, ignore this email.",
+    ].join('\n'),
+    html,
+  }
+}
+
+/** Sent when a sign-in code is asked for an address that has no account (no code is included). */
+export function noAccountEmailMessage(): Omit<Message, 'to'> {
+  return {
+    kind: 'transactional',
+    subject: 'No Tiny Museums account for this address yet',
+    body: [
+      "There's no Tiny Museums account for this address yet.",
+      '',
+      'Open the game and choose Make an account to make one.',
+    ].join('\n'),
+    html: htmlEmail([
+      "There's no Tiny Museums account for this address yet.",
+      'Open the game and choose Make an account to make one.',
+    ]),
+  }
+}
+
 export function passwordResetMessage(token: string): Omit<Message, 'to'> {
   const url = accountLink('/account/reset', token)
   return {

@@ -9,6 +9,30 @@ This file is for orchestrators only. DSH workers load `AGENTS.md` instead: the
 worker profile deliberately excludes `CLAUDE.md`, so a worker never reads these
 instructions and there is no delegation below you.
 
+## Lean workers — hard requirements
+
+The owner requires these for **every** DSH worker, in every session. They
+override anything below that reads differently. Cost is mostly the worker
+re-reading its own history on each step, so keep that history short.
+
+Before launching, check the brief against all of these. If one fails, shrink or
+rewrite the brief; do not launch it. Breaking one needs the owner's yes first.
+
+1. **One narrow task per worker.** One bug or one feature slice. A request with
+   several parts becomes several workers.
+2. **Exact scope.** Name the files, and the lines or functions where known, and
+   say what to change. If you cannot, run a separate small read-only
+   investigation first and brief from its answer.
+3. **Fresh session per task**, including fixes after review: name the prior
+   commit or diff in the new brief. Do not reuse `--session-id` unless the owner
+   asks.
+4. **Step budget** in every brief: "Stop and report after about 80 steps."
+5. **Quiet output.** Pipe tests, builds and labs to a log file and print only a
+   PASS/FAIL summary and the failing lines.
+6. **One targeted lab per worker.** Run the full lab suite once, at the end,
+   after everything is merged.
+7. **Small edits are yours.** A few lines with no investigation: do it yourself.
+
 ## The worker
 
 Every worker is a **fresh DSH agent on DeepSeek** with file, search, bash, and
@@ -17,7 +41,7 @@ job tools rooted at the directory you invoke it from.
 ```bash
 dsh headless "<task>"                                # one task; final answer on stdout; exit 0/1
 dsh headless --json "<task>"                         # same run as NDJSON events on stdout
-dsh headless --session-id <id> "<follow-up task>"    # continue an existing worker session
+dsh headless --session-id <id> "<follow-up task>"    # only if the owner asks (see Lean workers)
 ```
 
 If `dsh` is not on PATH, substitute `npx -y @deepseek-ai/dsh@0.2.0-rc.2`
@@ -62,8 +86,7 @@ Rules that keep this honest:
   concurrently — serialize those, or partition the work by directory.
 - **No open-ended briefs.** "Investigate and fix what looks broken" is not a
   task. Either name the outcome or do the exploration yourself first.
-- **Keep a workstream on one session.** Reuse `--session-id` for follow-ups in
-  the same area so the worker keeps its context; start fresh for a new area.
+- **Fresh session for each task** (see Lean workers above).
 - **Workers execute, they do not decide.** If the spec is ambiguous, the brief
   should tell them to stop and report the ambiguity rather than guess.
 - **You verify.** Read `git diff`, and run the acceptance command yourself when
@@ -108,14 +131,11 @@ repo's AGENTS.md and preserve the tests and review each task needs.
 
 ### During the task
 
-- Keep the same session while its history helps the worker resolve the
-  current problem. Start a fresh session for an unrelated task. If a long
-  session has accumulated substantial logs or resolved threads, continue
-  from a short handoff when the current state can be captured reliably.
+- Start a fresh session for each task and give it a short handoff.
 - In a handoff, include the objective, decisions and constraints, changed
   files, checks already run and their results, and remaining questions.
   Point to evidence the next worker can open if needed.
-- If a worker stalls or repeats an approach, send a focused follow-up with
+- If a worker stalls or repeats an approach, stop it and start a fresh one with
   the new evidence or a narrower question. If the evidence is insufficient,
   let the worker inspect more context or run the checks it needs.
 

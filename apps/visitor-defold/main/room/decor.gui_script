@@ -2355,6 +2355,10 @@ function on_input(self, action_id, action)
   -- to the drawer.
   local drawer_top = L.mode == "side" and L.panel.x or (L.tab_line and L.tab_line.y or L.panel.y)
   local in_drawer = L.mode == "side" and px >= drawer_top or L.mode ~= "side" and py >= drawer_top
+  -- Upright, undo/redo/Done have their own row above the tab line.
+  for _, node in ipairs({ self.done_hit, self.undo_hit, self.redo_hit }) do
+    if not in_drawer and hit(node, action) then in_drawer = true end
+  end
   -- A press that began in the room stays the room's, even let go over the drawer (put away).
   if self.room_press then
     if action_id == nil then

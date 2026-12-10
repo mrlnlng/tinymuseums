@@ -129,7 +129,9 @@ end
 M.KEYBOARD_MIN_PX = 120
 function M.keyboard_lift(inner_h, view_h, view_top, note_top, foot_bottom)
   if inner_h - view_h < M.KEYBOARD_MIN_PX then return 0 end
-  return math.max(0, math.floor((note_top + foot_bottom) / 2 - (view_top + view_h / 2) + 0.5))
+  local centred = math.floor((note_top + foot_bottom) / 2 - (view_top + view_h / 2) + 0.5)
+  -- A short sideways phone cannot show the note and its button together: keep the note's top in view.
+  return math.max(0, math.min(centred, math.floor(note_top - view_top - 8)))
 end
 
 -- hall/scene/guestboard.ts mark, overlay.ts GuestBoardNotes, museum.css .hall-guestboard-notes: the notes'

@@ -60,7 +60,7 @@ test("npc places: the atelier has its gallery door, wardrobe rail and Bruce's th
   local max_x = (2497 - 297) / 198 - 0.45
   local info = Places.atelier_info(-3.1, max_x)
   eq(info.minX, -3.1); near(info.maxX, max_x, 1e-9)
-  eq(xs(info, "door"), "-3.1"); eq(xs(info, "rail"), tostring((1100 - 297) / 198))
+  eq(xs(info, "door"), "-3.1"); eq(xs(info, "rail"), tostring((1185 - 297) / 198))
   local px = {}
   for _, p in ipairs(info.places) do if p.kind == "painting" then px[#px + 1] = p.x end end
   eq(#px, 3)

@@ -59,7 +59,8 @@ end
 -- atelier-layout.ts in the mock's pixels (CONFIG.atelier.mock): ENTRANCE.endX 1497, one collection room
 -- two swags wide; ROOM_TEMPLATE's walls and portrait. atelierX(px) = (px - 297) / 198.
 local function atelier_x(px) return (px - 297) / 198 end
-local WARDROBE_X, ROOM_CENTER = atelier_x(1100), 1497 + 560
+-- The wardrobe stands at lua/atelier.lua WARDROBE_X (moved right of the web's 1100 for the larger mirror).
+local WARDROBE_X, ROOM_CENTER = atelier_x(1185), 1497 + 560
 local ATELIER_PAINTINGS = { ROOM_CENTER - 371, ROOM_CENTER + 148, ROOM_CENTER + 336 }
 
 -- Each collection's wall paintings, its wardrobe rail and the door back to the hall (atelierRoomInfo).

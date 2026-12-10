@@ -66,10 +66,11 @@ local function build(self, it, plaque, sizes)
   -- overlay.ts .placard is text-wrap: balance; Defold's label wraps greedily, so break it ourselves.
   local balanced = P.balance(text, width, measure_body)
   if (select(2, balanced:gsub("\n", "")) + 1) <= P.LINES then text = balanced end
-  -- CSS line boxes: five lines of line-height 1.25 at the web's 7 px floor fit the 0.424 plaque.
+  -- CSS line boxes of line-height 1.25; P.LINES (sizes) keeps them on the plaque's face.
   local body_lines = select(2, text:gsub("\n", "")) + 1
   local body_h = body_lines * P.LEADING.plaque * sizes.plaque.em
-  c.text = make("text", plaque.x, plaque.y, plaque.z + 0.01, ts)
+  -- Centred on the board's cream face, which sits a little above the sprite's middle (its shadow below).
+  c.text = make("text", plaque.x, plaque.y + P.FACE_LIFT * plaque.h, plaque.z + 0.01, ts)
   go.set(c.text.url, "size", vmath.vector3(width, plaque.h / ts, 0))
   go.set(c.text.url, "leading", body_lead)
   label.set_text(c.text.url, text)

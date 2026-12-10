@@ -1099,9 +1099,10 @@ local function page_fields(self)
         local f = it.field
         local r
         if it.kind == "field" then r = it.input_box else r = it.box end
-        -- The page's <input> cannot be clipped by the card's body stencil: hide it while it is
-        -- scrolled under the fixed header or past the visible body, so it never draws over the title.
-        local body = self.sheet == "account" and self.account_body
+        -- The page's <input> cannot be clipped by the card's stencil: hide it while it is scrolled
+        -- under the account card's fixed header or out of any card's visible body.
+        local c = self.card_rect
+        local body = self.sheet == "account" and self.account_body or (c and { top = c.y, bottom = c.y + c.h })
         if body and r and (r.y < body.top - 0.5 or r.y + r.h > body.bottom + 0.5) then r = nil end
         if r then
         local textarea = it.kind == "textarea"
@@ -2140,6 +2141,11 @@ function update(self, dt)
       self.help_hook = true
       if html5.run("new URLSearchParams(location.search).get('help')||''") ~= "" then open(self, { sheet = "help" }) end
     end
+  end
+  -- Test builds: window.__tmSheet = "bug" opens a sheet directly, as window.__tmHud does for the HUD.
+  if Session.hooks and html5 then
+    local want = html5.run("var r=window.__tmSheet||'';window.__tmSheet='';r")
+    if want ~= "" then open(self, { sheet = want }) end
   end
   if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" then read_page_fields(self) end
   if self.sheet == "help" then

@@ -3,7 +3,9 @@
 // The bug: main/sheets/sheets.gui_script's poll_turn closed ANY open sheet as soon as the phone turned
 // upright, so rotating mid sign-up threw away the step and everything typed. This lab rotates on every
 // account step and checks the sheet keeps its view and values, that the turn card covers and blocks it
-// while upright, and that turning back restores the same card with the keyboard tray closed. It also
+// while upright, and that turning back restores the same card with the phone keyboard closed and the
+// focused field released. The phone's own keyboard is faked by shrinking the visual viewport (as the
+// other labs do) so the card is also checked against the strip left above it. It also
 // covers resize/Safari-bar changes, tab hidden/shown, reload, double taps, close/reopen, offline/500/
 // taken/401, very long input, paste and a monkey with random rotations.
 //
@@ -34,6 +36,7 @@ const CODE = '123456'
 const EMAIL = 'grown@example.test'
 const MEMBER_ID = '11111111-2222-4333-8444-555555555555'
 const RESEND_SECONDS = 0 // no resend throttle in this lab: it only rotates, it never asks for a resend
+const FAKE_KB = 0.45 // a phone keyboard leaves roughly 45% of the window visible
 
 // The owner's sizes plus their upright twins. `turn` marks a coarse phone the turn card applies to.
 const SIZES = [
@@ -272,6 +275,39 @@ const waitFor = async (fn, ms = 6000, every = 50) => {
   return null
 }
 
+// The phone's own keyboard shrinks only the visual viewport (iOS); the stable stage does not move. The
+// sheet polls visualViewport.height and re-places the card, and reads the visible strip from
+// window.__tmView, so fake both and keep the fake through the page's own view() writes.
+async function setKeyboardView(page, frac = FAKE_KB) {
+  await page.evaluate((frac) => {
+    const real = window.__tmViewUpdate ? window.__tmViewUpdate() : (window.__tmView || {})
+    const h = window.innerHeight || document.documentElement.clientHeight || 1
+    const visBottom = h * frac
+    const fake = { ...real, visBottom, keyboard: Math.max(0, (real.stageH || h) - visBottom) }
+    Object.defineProperty(window, '__tmView', {
+      configurable: true,
+      get() { return fake },
+      set() {}, // the page's view() writes here; the fake is what the sheet reads
+    })
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: { width: innerWidth, height: visBottom, offsetTop: 0, pageTop: 0, scale: 1 },
+    })
+    window.dispatchEvent(new Event('resize'))
+  }, frac)
+  await sleep(600)
+}
+
+async function clearKeyboardView(page) {
+  await page.evaluate(() => {
+    delete window.visualViewport
+    delete window.__tmView
+    if (window.__tmViewUpdate) window.__tmViewUpdate()
+    window.dispatchEvent(new Event('resize'))
+  })
+  await sleep(400)
+}
+
 function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0
@@ -386,18 +422,18 @@ class Session {
     for (const i of await this.visibleInputs()) if (i.display !== 'none') out[i.name] = i.value
     return out
   }
-  async tray() {
+  async pageView() {
     return evalSafe(this.page, () => {
-      const t = document.getElementById('tm-kb'), p = document.getElementById('tm-kb-pill')
-      const on = Boolean(t && t.classList.contains('tm-on'))
-      const vis = t ? getComputedStyle(t).visibility : 'missing'
-      const r = t ? t.getBoundingClientRect() : null
-      const pr = p ? p.getBoundingClientRect() : null
-      const send = t && [...t.querySelectorAll('[data-k="send"]')].map((k) => k.textContent)
-      return { on, visible: vis, x: r?.x ?? 0, y: r?.y ?? 0, w: r?.width ?? 0, h: r?.height ?? 0,
-        pill: pr ? { x: pr.x, y: pr.y, w: pr.width, h: pr.height } : null, send: send && send[0] || '',
-        kbOpen: Boolean(window.__tmKbOpen), active: (document.activeElement || {}).id || '' }
+      const v = window.__tmView || {}
+      const a = document.activeElement
+      return { stageW: v.stageW, stageH: v.stageH, landscape: v.landscape,
+        visTop: Number(v.visTop) || 0, visBottom: Number(v.visBottom) || 0,
+        keyboard: Number(v.keyboard) || 0, active: a && a.id ? a.id : '' }
     }) || {}
+  }
+  async activeInput() {
+    const active = (await this.pageView()).active || ''
+    return active.startsWith('tm-sheet-') ? active : ''
   }
   async info() { return screenInfo(this.page) }
   async shiftCss(info = null) {
@@ -423,27 +459,11 @@ class Session {
     }
     await sleepFrames(this.page, 2)
   }
-  async dismissTray() {
-    if (!(await this.tray()).on) return true
-    await this.page.evaluate(() => { try { document.activeElement && document.activeElement.blur() } catch {} })
-    await sleep(300)
-    return !(await this.tray()).on
-  }
   async tapStage(r, info = null) {
     info = info || await this.info()
-    let shift = await this.shiftCss(info)
-    let p = toPage(info, r)
-    let tx = p.x + p.w / 2, ty = p.y + p.h / 2 - shift
-    const tray = await this.tray()
-    if (this.size.touch && tray.on) {
-      await this.dismissTray()
-      info = await this.info()
-      shift = await this.shiftCss(info)
-      p = toPage(info, r)
-      tx = p.x + p.w / 2
-      ty = p.y + p.h / 2 - shift
-    }
-    await this.tapPage(tx, ty)
+    const shift = await this.shiftCss(info)
+    const p = toPage(info, r)
+    await this.tapPage(p.x + p.w / 2, p.y + p.h / 2 - shift)
   }
   async waitView(view, ms = 8000) {
     return waitFor(() => this.view() === view, ms)
@@ -512,44 +532,19 @@ class Session {
     return r
   }
   async tapAction(action) {
-    // A tap on a card control while the tray is up is a tap on the tray (the page's scrim only
-    // dismisses the keyboard on the first press), so put the tray away first: lab setup, not a player tap.
-    if (this.size.touch && (await this.tray()).on) {
-      await this.dismissTray()
-      await sleep(150)
-      if ((await this.tray()).on) {
-        // The sheet re-focuses the field after a blur: fall back to its own tray-away path.
-        await this.page.evaluate(() => {
-          for (const id of ['tm-kb-scrim', 'tm-kb', 'tm-kb-pill']) {
-            const e = document.getElementById(id)
-            if (e) e.classList.remove('tm-on')
-          }
-          window.__tmKbOpen = false
-        })
-        await sleep(120)
-      }
-    }
     const r = await this.ensure(action)
     if (!r) throw new Error(`${currentSize}: no stop for ${action}`)
     const mark = this.mark()
     await this.tapStage(r)
     return mark
   }
-  // Submit the way a player does: the tray's Go key when it is up (the card's button sits under it),
-  // otherwise the card's own Submit stop.
+  // Submit the way a phone player does: the keyboard's Go key is Enter in the focused page <input>.
+  // With no field focused (e.g. after a turn released it), use the card's own Submit stop.
   async submit() {
     const mark = this.mark()
-    if (this.size.touch && (await this.tray()).on) {
-      const send = this.page.locator('#tm-kb [data-k="send"]:visible').first()
-      let guard = 0
-      while (guard++ < 6) {
-        const t = await this.tray()
-        if (!t.on) break
-        if (await send.count().catch(() => 0)) await send.click({ force: true, timeout: 2000 }).catch(() => {})
-        await sleep(120)
-        if (t.send !== 'Next') break
-      }
-      await sleep(120)
+    if (this.size.touch && (await this.activeInput())) {
+      await this.page.keyboard.press('Enter')
+      await sleep(150)
       return mark
     }
     await this.tapAction('submit')
@@ -651,6 +646,33 @@ class Session {
     }
     return { inputs: inputs.length, shift }
   }
+  // The phone's own keyboard leaves only the visual viewport. With a field focused, the card must cap
+  // itself above that strip and its body must scroll the focused <input> (and any error line) into it.
+  async checkKeyboardLift(label, action = 'submit') {
+    await setKeyboardView(this.page)
+    const vis = await this.pageView()
+    const info = await this.info()
+    const focused = (await this.interactiveInputs()).find((i) => i.focused) || null
+    const c = this.card()
+    const pc = c && toPage(info, c)
+    const r = this.stop(action)
+    const pr = r && toPage(info, r)
+    if (process.env.LAB_VERBOSE) {
+      console.log(`     keyboard ${label}: input=${focused && focused.name} ` +
+        `${focused ? `${focused.y.toFixed(1)}..${(focused.y + focused.h).toFixed(1)}` : 'none'} ` +
+        `button=${pr ? `${pr.y.toFixed(1)}..${(pr.y + pr.h).toFixed(1)}` : 'none'} ` +
+        `vis=${vis.visTop}..${vis.visBottom} card=${pc ? `${pc.y.toFixed(1)}..${(pc.y + pc.h).toFixed(1)}` : 'none'}`)
+    }
+    check(vis.keyboard > 0, 'bug', `${label}: the phone keyboard shrinks the visible strip`, JSON.stringify(vis))
+    check(Boolean(focused), 'bug', `${label}: the focused field stays the focused page input`, focused ? focused.name : vis.active || 'none')
+    check(Boolean(focused) && focused.y >= vis.visTop - 0.75 && focused.y + focused.h <= vis.visBottom + 0.75,
+      'bug', `${label}: the focused field is above the phone keyboard`,
+      `input=${focused ? `${focused.y.toFixed(1)}..${(focused.y + focused.h).toFixed(1)}` : 'none'} vis=${vis.visTop}..${vis.visBottom}`)
+    check(Boolean(pc) && pc.y >= vis.visTop - 0.75, 'bug', `${label}: the card top stays inside the visible strip`,
+      `card=${pc ? `${pc.y.toFixed(1)}..${(pc.y + pc.h).toFixed(1)}` : 'none'} vis=${vis.visTop}..${vis.visBottom}`)
+    await shot(this.page, `${label}-keyboard`)
+    return vis
+  }
   async checkErrors(label) {
     check(this.errors.length === 0, 'bug', `${label}: no Lua/script error in the console`, this.errors.slice(0, 3).join(' | '))
   }
@@ -674,7 +696,7 @@ class Session {
     return true
   }
   // Rotate to the upright twin (if any), then back; assert the card state survives.
-  async rotateStep(label, { values = null, allowBusy = false } = {}) {
+  async rotateStep(label, { values = null, allowBusy = false, keyboard = false } = {}) {
     const beforeView = this.view()
     const beforeValues = values || await this.values()
     await shot(this.page, `${label}-before`)
@@ -684,6 +706,9 @@ class Session {
     if (!this.size.twin) return
     const t = this.size.twin
     const mark = this.mark()
+    // Drop the lab's fake keyboard before rotating: the browser restores the visual viewport, while
+    // the focused field stays focused until the product's turn handling releases it (checked below).
+    if (keyboard) await clearKeyboardView(this.page)
     await this.page.setViewportSize({ width: t.w, height: t.h })
     await sleep(350)
     if (TURN(this.size)) {
@@ -700,8 +725,8 @@ class Session {
       if (!allowBusy) check(!this.lastMatch(/^TM_SHEET account \S+ card=.*loading/), 'jank', `${label}: the step is not blanked to loading by the turn`, this.view() || '')
       const live = await this.interactiveInputs()
       check(live.length === 0, 'bug', `${label}: no page input is interactive under the turn card`, live.map((i) => i.name).join(', '))
-      const tray = await this.tray()
-      check(tray.visible === 'hidden' || tray.visible === 'missing', 'bug', `${label}: the keyboard tray is hidden under the turn card`, JSON.stringify(tray))
+      const active = await this.activeInput()
+      check(!active, 'bug', `${label}: the turn card releases the focused page field (the phone keyboard closes)`, active || 'none')
       const vals = await this.values()
       check(JSON.stringify(vals) === JSON.stringify(beforeValues), 'bug', `${label}: values stay under the turn card`, `${JSON.stringify(beforeValues)} -> ${JSON.stringify(vals)}`)
       // Tapping and typing at the card while upright must change nothing. Presence traffic
@@ -738,11 +763,13 @@ class Session {
     check(this.view() === beforeView, 'bug', `${label}: the same step is restored after turning back`, `${beforeView} -> ${this.view()}`, await shot(this.page, `${label}-after`))
     const vals = await this.values()
     check(JSON.stringify(vals) === JSON.stringify(beforeValues), 'bug', `${label}: typed values are restored after turning back`, `${JSON.stringify(beforeValues)} -> ${JSON.stringify(vals)}`)
-    const tray = await this.tray()
-    // The phone turn card closes the tray. A tablet/desktop resize has no turn card and no reason to
-    // drop a field the visitor is editing; the tray staying up there is the existing behaviour.
+    const restored = await this.pageView()
+    // The phone turn card released the field, so its keyboard stays closed after turning back. A
+    // tablet/desktop resize has no turn card and no reason to drop a field the visitor is editing.
     if (TURN(this.size)) {
-      check(!tray.on && !tray.kbOpen, 'bug', `${label}: the keyboard tray is closed cleanly after turning back`, JSON.stringify(tray), await shot(this.page, `${label}-after`))
+      const active = await this.activeInput()
+      check(restored.keyboard === 0 && !active, 'bug', `${label}: the phone keyboard is closed cleanly after turning back`,
+        `keyboard=${restored.keyboard} active=${restored.active || 'none'}`, await shot(this.page, `${label}-after`))
     }
     await this.checkInputs(`${label} after`)
     await shot(this.page, `${label}-after`)
@@ -850,7 +877,7 @@ async function newSession(size) {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Core: rotate on welcome, birthday, the email step (tray + focus), a slow code send, the code step,
+// Core: rotate on welcome, birthday, the email step (native keyboard + focus), a slow code send, the code step,
 // then sign-in and the rotation-never-submits checks.
 // ---------------------------------------------------------------------------------------------------
 async function coreSuite(s, size) {
@@ -873,9 +900,12 @@ async function coreSuite(s, size) {
   check(await s.waitView('details'), 'bug', 'birthday: Next opens the email step', `view=${s.view()}`)
   await s.setValue('email', EMAIL)
   await s.focusField('email')
-  const tray = await s.tray()
-  if (s.size.touch) check(tray.on, 'jank', 'details: focusing a field opens the tray before the turn', JSON.stringify(tray), await shot(page, 'details-tray'))
-  await s.rotateStep('details', { values: { email: EMAIL } })
+  if (s.size.touch) {
+    await s.checkKeyboardLift('details')
+    await s.rotateStep('details', { values: { email: EMAIL }, keyboard: true })
+  } else {
+    await s.rotateStep('details', { values: { email: EMAIL } })
+  }
 
   // A slow request: rotate while it is in flight, and let it finish while upright.
   NET.latency = 2500
@@ -1012,7 +1042,7 @@ async function edgeSuite(s, size) {
     }
   }
 
-  // Reload mid-flow: no stale card, input or tray after the page comes back.
+  // Reload mid-flow: no stale card, input or phone keyboard after the page comes back.
   resetServer(); guestMember({ emailVerified: true })
   await s.closeSheet()
   if (await s.openCard('welcome')) {
@@ -1029,7 +1059,9 @@ async function edgeSuite(s, size) {
     await sleep(1500)
     check(s.sheetOpen() === null, 'bug', 'reload mid-flow: no old card is left open', `sheet=${s.sheetOpen()}`)
     check((await s.interactiveInputs()).length === 0, 'bug', 'reload mid-flow: no stale page input is left', `${(await s.interactiveInputs()).length} visible`)
-    check(!(await s.tray()).on, 'bug', 'reload mid-flow: no keyboard tray is left up', JSON.stringify(await s.tray()))
+    const fresh = await s.pageView()
+    check((await s.interactiveInputs()).length === 0 && fresh.keyboard === 0 && !(await s.activeInput()),
+      'bug', 'reload mid-flow: no stale page input or phone keyboard is left', JSON.stringify(fresh))
     check(await s.openCard('welcome'), 'bug', 'reload mid-flow: the account card opens cleanly afterwards', `view=${s.view()}`)
   }
 
@@ -1060,7 +1092,9 @@ async function edgeSuite(s, size) {
     await s.tapAction('sign_in'); await s.waitView('signin')
     await s.setValue('email', EMAIL)
     check(await s.closeSheet(), 'bug', 'close/reopen: the card closes from sign-in', `sheet=${s.sheetOpen()}`)
-    check((await s.interactiveInputs()).length === 0 && !(await s.tray()).on, 'bug', 'close/reopen: closing puts the inputs and tray away', JSON.stringify(await s.tray()))
+    const closed = await s.pageView()
+    check((await s.interactiveInputs()).length === 0 && closed.keyboard === 0 && !(await s.activeInput()),
+      'bug', 'close/reopen: closing puts the inputs and phone keyboard away', JSON.stringify(closed))
     check(await s.openCard('welcome'), 'bug', 'close/reopen: the card opens again on Keep your museum', `view=${s.view()}`)
     await s.tapAction('sign_in'); await s.waitView('signin')
     check((await s.values()).email === '', 'bug', 'close/reopen: the discarded sign-in email is not kept', JSON.stringify(await s.values()))
@@ -1162,7 +1196,11 @@ async function edgeSuite(s, size) {
     const vals = await s.values()
     check(vals.email === values.email, 'bug', 'rapid rotate x20: typed values survive', JSON.stringify(vals))
     await s.checkInputs('rapid rotate x20')
-    if (TURN(size)) check(!(await s.tray()).on, 'bug', 'rapid rotate x20: the tray ends closed', JSON.stringify(await s.tray()))
+    if (TURN(size)) {
+      const v = await s.pageView()
+      check(v.keyboard === 0 && !(await s.activeInput()), 'bug', 'rapid rotate x20: the phone keyboard ends closed',
+        `keyboard=${v.keyboard} active=${v.active || 'none'}`)
+    }
     await s.checkErrors('rapid rotate x20')
   }
 
@@ -1199,6 +1237,9 @@ async function runSize(size) {
       await page.setViewportSize({ width: t.w, height: t.h })
       const on = await waitFor(() => s.any(/TM_TURN on/), 6000)
       check(Boolean(on), 'guard: an upright phone shows the turn card', s.last(/TM_TURN /)?.text || '')
+      // The sheets learn of the turn on their own 0.2 s poll (poll_turn), a beat after the turn card;
+      // ask for a sheet once their guard is up. (B1 replaces this poll with one orientation owner.)
+      await waitFor(() => evalSafe(page, () => document.documentElement.classList.contains('tm-turn-block')), 5000)
       const mark = s.mark()
       await page.evaluate(() => { window.__tmHud = 'account' })
       await sleep(900)

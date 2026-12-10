@@ -404,24 +404,43 @@ class Session {
       .filter((i) => i.visibility !== 'hidden' && i.opacity !== '0')
       .map((i) => { delete i.visibility; delete i.opacity; return i }))
   }
-  async tray() {
+  // Phones type with their own keyboard: the focused page <input> is what raises it. These probes
+  // replace the deleted tray's on/key-layer/Go checks without touching the fields' values.
+  async focusedField() {
     return this.page.evaluate(() => {
-      const t = document.getElementById('tm-kb'), p = document.getElementById('tm-kb-pill')
-      const on = Boolean(t && t.classList.contains('tm-on'))
-      const pillOn = Boolean(p && p.classList.contains('tm-on'))
-      const r = t ? t.getBoundingClientRect() : null
-      const pr = p ? p.getBoundingClientRect() : null
-      const numeric = document.getElementById('tm-kb-numeric')
-      const letters = document.getElementById('tm-kb-letters')
-      const send = t && [...t.querySelectorAll('[data-k="send"]')].map((k) => k.textContent)
-      return {
-        on, pillOn, x: r?.x ?? 0, y: r?.y ?? 0, w: r?.width ?? 0, h: r?.height ?? 0,
-        pill: pr ? { x: pr.x, y: pr.y, w: pr.width, h: pr.height } : null,
-        send: send && send[0] || '', active: (document.activeElement || {}).id || '',
-        numericShown: Boolean(numeric && !numeric.hidden),
-        lettersShown: Boolean(letters && !letters.hidden),
-      }
+      const a = document.activeElement
+      return a && typeof a.id === 'string' && a.id.startsWith('tm-sheet-') ? a.id.slice('tm-sheet-'.length) : ''
     })
+  }
+  async inputMode(name) {
+    return this.page.evaluate((id) => {
+      const e = document.getElementById(id)
+      return e ? e.getAttribute('inputmode') : null
+    }, `tm-sheet-${name}`)
+  }
+  async tapField(name) {
+    await this.ensureField(name)
+    const input = (await this.visibleInputs()).find((i) => i.name === name && i.display !== 'none' && i.w > 0)
+    if (!input) return ''
+    await this.tapPage(input.x + input.w / 2, input.y + input.h / 2)
+    await sleep(220)
+    return this.focusedField()
+  }
+  async typeDigits(name, digits) {
+    await this.focusField(name)
+    await this.page.keyboard.type(digits, { delay: 35 })
+    await sleep(220)
+  }
+  async pressEnter() {
+    await this.page.keyboard.press('Enter')
+    await sleep(180)
+  }
+  async blurField() {
+    await this.page.evaluate(() => {
+      const a = document.activeElement
+      if (a && typeof a.blur === 'function') a.blur()
+    })
+    await sleep(120)
   }
   async info() { return screenInfo(this.page) }
   async shiftCss(info = null) {
@@ -447,36 +466,11 @@ class Session {
     }
     await sleepFrames(this.page, 2)
   }
-  async dismissTray() {
-    if (!(await this.tray()).on) return true
-    await this.page.evaluate(() => { try { document.activeElement && document.activeElement.blur() } catch {} })
-    await sleep(300)
-    if (!(await this.tray()).on) return true
-    await this.page.evaluate(() => {
-      for (const id of ['tm-kb-scrim', 'tm-kb', 'tm-kb-pill']) {
-        const e = document.getElementById(id)
-        if (e) e.classList.remove('tm-on')
-      }
-      window.__tmKbOpen = false
-    })
-    await sleep(300)
-    return !(await this.tray()).on
-  }
   async tapStage(r, info = null) {
     info = info || await this.info()
-    let shift = await this.shiftCss(info)
-    let p = toPage(info, r)
-    let tx = p.x + p.w / 2, ty = p.y + p.h / 2 - shift
-    const tray = await this.tray()
-    if (this.size.touch && tray.on) {
-      await this.dismissTray()
-      info = await this.info()
-      shift = await this.shiftCss(info)
-      p = toPage(info, r)
-      tx = p.x + p.w / 2
-      ty = p.y + p.h / 2 - shift
-    }
-    await this.tapPage(tx, ty)
+    const shift = await this.shiftCss(info)
+    const p = toPage(info, r)
+    await this.tapPage(p.x + p.w / 2, p.y + p.h / 2 - shift)
   }
   async waitView(view, ms = 6000) { return waitFor(() => this.view() === view, ms) }
   async waitAccount(ms = 6000, from = null) {
@@ -550,19 +544,14 @@ class Session {
     return r
   }
   async tapAction(action) {
-    let r = await this.ensure(action)
-    if (!r && this.size.touch && (await this.tray()).on) {
-      await this.dismissTray()
-      r = await this.ensure(action)
-    }
+    const r = await this.ensure(action)
     if (!r) throw new Error(`${currentSize}: no stop for ${action}`)
     const mark = this.mark()
     await this.tapStage(r)
     return mark
   }
   async setValue(name, text, { paste = false } = {}) {
-    const tray = await this.tray()
-    if (this.size.touch && tray.on && !(tray.active || '').endsWith('-' + name)) await this.dismissTray()
+    await this.ensureField(name)
     await this.ensureField(name)
     const sel = `#tm-sheet-${name}`
     const loc = this.page.locator(sel).first()
@@ -589,8 +578,6 @@ class Session {
     return sel
   }
   async focusField(name) {
-    const tray = await this.tray()
-    if (this.size.touch && tray.on && !(tray.active || '').endsWith('-' + name)) await this.dismissTray()
     await this.ensureField(name)
     await this.page.evaluate((sel) => { const e = document.querySelector(sel); if (e) e.focus() }, `#tm-sheet-${name}`)
     await sleep(180)
@@ -616,18 +603,6 @@ class Session {
       await sleep(150)
     }
     return false
-  }
-  async typeOnTray(digits) {
-    const shown = await this.tray()
-    if (!shown.numericShown) return false
-    for (const d of digits) {
-      const key = this.page.locator(`#tm-kb-numeric [data-k="${d}"]`).first()
-      const box = await key.boundingBox().catch(() => null)
-      if (!box) return false
-      await this.tapPage(box.x + box.width / 2, box.y + box.height / 2)
-      await sleep(140)
-    }
-    return true
   }
   async checkInputs(label) {
     this.inputChecks++
@@ -658,10 +633,6 @@ class Session {
     check(contained, 'bug', `${label}: page inputs lie inside the drawn field boxes`, `inputs=${inputs.length}`)
     check(worstDx <= 3 && worstDw <= 3, 'bug', `${label}: page input x/width matches the field box within 3 px`, `dx=${worstDx.toFixed(1)} dw=${worstDw.toFixed(1)}`)
     check(worstDy <= 1.5, 'bug', `${label}: page inputs share one card offset`, `spread=${worstDy.toFixed(1)}px`)
-    if (this.size.touch) {
-      const stray = inputs.filter((i) => i.inputmode !== 'none')
-      check(stray.length === 0, 'bug', `${label}: no touch input can raise the system keyboard`, stray.map((i) => i.id).join(', '))
-    }
   }
   async checkErrors(label) {
     check(this.errors.length === 0, 'bug', `${label}: no Lua/script error in the console`, this.errors.slice(0, 3).join(' | '))
@@ -733,25 +704,19 @@ async function sendCodeFrom(s, email) {
 // ---------------------------------------------------------------------------------------------------
 // The phone keyboard: the page contract's visible strip shrinks to 45% of the window, while the
 // stable stage (innerHeight) does not move. The sheet poll sees the visual-viewport height change and
-// redraws; window.__tmView keeps the fake visBottom through the page's own __tmViewUpdate writes.
+// redraws; this is the same shrink the other labs use for a phone keyboard.
 // ---------------------------------------------------------------------------------------------------
 const FAKE_KB = 0.45
 
 async function setKeyboardView(page, frac = FAKE_KB) {
   await page.evaluate((frac) => {
-    const real = window.__tmViewUpdate ? window.__tmViewUpdate() : (window.__tmView || {})
     const h = window.innerHeight || document.documentElement.clientHeight || 1
     const visBottom = h * frac
-    const fake = { ...real, visBottom, keyboard: Math.max(0, (real.stageH || h) - visBottom) }
-    Object.defineProperty(window, '__tmView', {
-      configurable: true,
-      get() { return fake },
-      set() {}, // the page's view() writes here; the fake is what Lua reads
-    })
     Object.defineProperty(window, 'visualViewport', {
       configurable: true,
       value: { width: innerWidth, height: visBottom, offsetTop: 0, pageTop: 0, scale: 1 },
     })
+    if (window.__tmViewUpdate) window.__tmViewUpdate()
     window.dispatchEvent(new Event('resize'))
   }, frac)
   await sleep(500)
@@ -760,33 +725,10 @@ async function setKeyboardView(page, frac = FAKE_KB) {
 async function clearKeyboardView(page) {
   await page.evaluate(() => {
     delete window.visualViewport
-    delete window.__tmView
     if (window.__tmViewUpdate) window.__tmViewUpdate()
-    for (const e of document.querySelectorAll('[id^="tm-sheet-"]')) {
-      if (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') e.disabled = false
-    }
     window.dispatchEvent(new Event('resize'))
   })
   await sleep(350)
-}
-
-// The page's own <input> opens the tray on focus; this branch still has the tray. Put the tray away
-// as the phone's own keyboard would be (the tray is deleted by the next task) and make the sheet's
-// place_js unable to focus the input again: a disabled element gets no focusin, so the tray cannot
-// come back during the body drags. The rect and the drawn card geometry are unchanged.
-async function quietKeyboard(s) {
-  await s.dismissTray()
-  await s.page.evaluate(() => {
-    for (const e of document.querySelectorAll('[id^="tm-sheet-"]')) {
-      if (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') e.disabled = true
-    }
-    for (const id of ['tm-kb-scrim', 'tm-kb', 'tm-kb-pill']) {
-      const el = document.getElementById(id)
-      if (el) el.classList.remove('tm-on')
-    }
-    window.__tmKbOpen = false
-  })
-  await sleep(250)
 }
 
 function tmView(page) {
@@ -922,16 +864,9 @@ async function keyboardAccountStep(s, o) {
 }
 
 async function openBugReport(s) {
+  // The settings row's tap is lab-chrome's; this suite needs the bug card itself above the keyboard.
   if (s.sheetOpen()) await s.closeSheet()
-  const mark = s.mark()
-  await s.page.evaluate(() => { window.__tmHud = 'settings' })
-  if (!(await waitFor(() => s.since(mark, /^TM_HUD panel opened/), 4000))) return false
-  await sleep(250)
-  const row = s.lastMatch(/^TM_HUD rows account [\d.]+ [\d.]+ [\d.]+ [\d.]+ bug ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
-  if (!row) return false
-  const info = await s.info()
-  const p = toPage(info, { x: +row[1], y: +row[2], w: +row[3], h: +row[4] })
-  await s.tapPage(p.x + p.w / 2, p.y + p.h / 2)
+  await s.page.evaluate(() => { window.__tmSheet = 'bug' })
   return Boolean(await waitFor(() => s.any(/^TM_SHEET open bug/), 5000))
 }
 
@@ -942,11 +877,11 @@ async function keyboardSuite(s) {
   await s.tapAction('sign_out'); await s.waitView('signin')
   await s.focusField('email')
   await s.setValue('email', 'not-an-email')
-  await s.tapAction('submit')
+  await s.focusField('email')
+  await s.pressEnter()
   check(Boolean(await waitFor(() => s.any(/^TM_SHEET error Use a real email address\./), 4000)), 'bug',
     'keyboard: an invalid email shows its error line', s.last(/^TM_SHEET error /)?.text || 'no error probe')
   await s.focusField('email')
-  await quietKeyboard(s)
   await setKeyboardView(s.page)
   await keyboardAccountStep(s, { label: 'keyboard email', name: 'email', errorText: 'Use a real email address.',
     action: 'submit', shot: 'keyboard-01-email' })
@@ -964,7 +899,6 @@ async function keyboardSuite(s) {
   check(Boolean(await waitFor(() => s.any(/That code doesn't match\. 4 tries left\./), 5000)), 'bug',
     'keyboard: a wrong code shows its inline error', s.last(/^TM_SHEET error /)?.text || 'no error probe')
   await s.focusField('code')
-  await quietKeyboard(s)
   await setKeyboardView(s.page)
   await keyboardAccountStep(s, { label: 'keyboard code', name: 'code',
     errorText: "That code doesn't match. 4 tries left.", action: 'submit', shot: 'keyboard-02-code' })
@@ -976,7 +910,6 @@ async function keyboardSuite(s) {
   check(await openBugReport(s), 'bug', 'keyboard: the bug report opens', `sheet=${s.sheetOpen()}`)
   await sleep(350)
   await s.setValue('message', 'keyboard lab message')
-  await quietKeyboard(s)
   await setKeyboardView(s.page)
   await sleep(350)
   const vis = await tmView(s.page)
@@ -1048,19 +981,21 @@ async function signUpFlow(s) {
   check(await pickAdultBirthday(s), 'bug', 'create: an adult birthday opens the email step', `view=${s.view()}`)
   await shot(s.page, 'flow-02-signup-email-idle')
   if (s.size.touch) {
-    check(!(await s.tray()).on, 'bug', 'create: the email step does not open the tray by itself', JSON.stringify(await s.tray()))
+    const focused = await s.focusedField()
+    check(focused === '', 'bug', 'create: the email step does not raise the keyboard by itself', `focus=${focused}`)
   }
-  await s.focusField('email')
+  if (s.size.touch) {
+    check((await s.tapField('email')) === 'email', 'bug', 'create: tapping the email field focuses its page input',
+      `focus=${await s.focusedField()}`)
+    check((await s.inputMode('email')) === 'email', 'jank', 'create: the email field asks for the email keyboard',
+      `inputmode=${await s.inputMode('email')}`)
+  } else {
+    await s.focusField('email')
+  }
   await sleep(220)
   await shot(s.page, 'flow-03-signup-email-typing')
-  if (s.size.touch) {
-    const tray = await s.tray()
-    check(tray.on, 'bug', 'create: tapping the email field opens the tray', JSON.stringify(tray))
-    check(tray.send === 'Go', 'jank', 'create: the one-field email step says Go', `send=${tray.send}`)
-  }
   await s.checkInputs('create: email typing')
   await s.setValue('email', EMAIL)
-  await s.dismissTray()
   await s.tapAction('toggle_news_opt_in')
   check(Boolean(s.last(/^TM_SHEET check on/)), 'quick', 'create: the news checkbox turns on', s.last(/^TM_SHEET check /)?.text || '')
   await s.tapAction('submit')
@@ -1079,8 +1014,10 @@ async function signUpFlow(s) {
   await sleep(220)
   await shot(s.page, 'flow-05-code-typing')
   if (s.size.touch) {
-    const tray = await s.tray()
-    check(tray.on && tray.numericShown && !tray.lettersShown, 'bug', 'create: the code field opens the digits-only tray', JSON.stringify(tray))
+    const active = await s.focusedField()
+    const mode = await s.inputMode('code')
+    check(active === 'code' && mode === 'numeric', 'bug', 'create: the code field focuses and asks for the digits keyboard',
+      `focus=${active} inputmode=${mode}`)
   }
   await s.checkInputs('create: code typing')
   await codeFieldRedrawCheck(s)
@@ -1091,11 +1028,11 @@ async function signUpFlow(s) {
   await shot(s.page, 'flow-06-code-wrong')
   check(requests('api/me/code/verify', 'POST').length === 1, 'bug', 'create: the sixth digit auto-submits without a button',
     `${requests('api/me/code/verify', 'POST').length} verify request(s)`)
-  // The right code: paste on a computer (with a space), digits on the tray on touch.
+  // The right code: paste on a computer (with a space), six native key presses on touch.
   if (s.size.desktop) {
     await s.setValue('code', '123 456', { paste: true })
   } else {
-    check(await s.typeOnTray('123456'), 'bug', 'create: the tray digits can be tapped')
+    await s.typeDigits('code', '123456')
   }
   check(await s.waitView('menu', 7000), 'bug', 'create: the right code opens Your account', `view=${s.view()}`)
   check(Boolean(s.last(/^TM_SHEET note Your account is ready\./)), 'quick', 'create: created=true takes the sign-up path', s.last(/^TM_SHEET note /)?.text || '')
@@ -1112,7 +1049,10 @@ async function signInFlow(s) {
   await s.tapAction('sign_out')
   check(await s.waitView('signin'), 'bug', 'sign in: Sign out returns to Welcome back', `view=${s.view()}`)
   await shot(s.page, 'flow-08-signin-idle')
-  if (s.size.touch) check(!(await s.tray()).on, 'bug', 'sign in: the email step does not open the tray by itself', JSON.stringify(await s.tray()))
+  if (s.size.touch) {
+    const focused = await s.focusedField()
+    check(focused === '', 'bug', 'sign in: the email step does not raise the keyboard by itself', `focus=${focused}`)
+  }
   await s.focusField('email')
   await sleep(220)
   await shot(s.page, 'flow-09-signin-typing')
@@ -1129,7 +1069,7 @@ async function signInFlow(s) {
   await sleep(220)
   await shot(s.page, 'flow-11-signin-code-typing')
   if (s.size.touch) {
-    await s.typeOnTray('123456')
+    await s.typeDigits('code', '123456')
   } else {
     await s.setValue('code', '123 456', { paste: true })
   }
@@ -1165,7 +1105,6 @@ async function codeErrorFlow(s) {
   // The countdown is over in two seconds; resend sends a fresh code and clears the field.
   await sleep(RESEND_SECONDS * 1000 + 300)
   const before = requests('api/me/code', 'POST').length
-  await s.dismissTray()
   await sleep(350)
   await s.tapAction('resend')
   check(Boolean(await waitFor(() => s.any(/^TM_SHEET note Sent again\./), 5000)), 'jank', 'codes: expired offers a resend that says Sent again',
@@ -1205,19 +1144,34 @@ async function deleteFlow(s) {
   try { body = codeReq && JSON.parse(codeReq.body) } catch {}
   check(Boolean(body && body.purpose === 'delete'), 'bug', 'delete: opening the card asks for a delete code', codeReq?.body || 'no request')
   await shot(s.page, 'flow-15-delete-idle')
-  if (s.size.touch) check(!(await s.tray()).on, 'bug', 'delete: the card does not open the tray by itself', JSON.stringify(await s.tray()))
+  if (s.size.touch) {
+    const focused = await s.focusedField()
+    check(focused === '', 'bug', 'delete: the card does not raise the keyboard by itself', `focus=${focused}`)
+  }
   await s.focusField('delete')
   await sleep(220)
   await shot(s.page, 'flow-16-delete-typing')
-  if (s.size.touch) check((await s.tray()).numericShown, 'bug', 'delete: the delete code uses the digits-only tray', JSON.stringify(await s.tray()))
+  if (s.size.touch) {
+    const active = await s.focusedField()
+    const mode = await s.inputMode('delete')
+    check(active === 'delete' && mode === 'numeric', 'bug', 'delete: the delete field focuses and asks for the digits keyboard',
+      `focus=${active} inputmode=${mode}`)
+  }
   await s.checkInputs('delete: code typing')
-  await s.dismissTray()
   await s.setValue('delete', '000000')
   await s.tapAction('submit')
   check(Boolean(await waitFor(() => s.any(/That code doesn't match\./), 5000)), 'bug',
     'delete: a wrong delete code is refused next to the field', s.last(/^TM_SHEET error /)?.text || '')
   await shot(s.page, 'flow-17-delete-wrong')
   await s.setValue('delete', '123456')
+  // The task's rule: Enter submits every account form except the delete code, which only the
+  // Delete button sends. Pressing Enter here must not send POST /api/me/delete.
+  const beforeDelete = requests('api/me/delete', 'POST').length
+  await s.focusField('delete')
+  await s.pressEnter()
+  await sleep(300)
+  check(requests('api/me/delete', 'POST').length === beforeDelete && s.view() === 'delete', 'bug',
+    'delete: Enter alone never sends the delete code', `requests=${requests('api/me/delete', 'POST').length} view=${s.view()}`)
   await s.tapAction('submit')
   check(await s.waitView('deleted', 7000), 'bug', 'delete: the right code deletes the account', `view=${s.view()}`)
   const del = requests('api/me/delete', 'POST').at(-1)
@@ -1246,22 +1200,22 @@ async function uxSuite(s) {
   await shot(s.page, 'ux-04-details-typing')
   if (s.size.touch) {
     const c = s.card()
-    // The card is now capped above the tray (the keyboard rule), so its height shrinks; its top,
+    // The card is capped above the keyboard, so its height shrinks; its top,
     // width and x stay put, and it never grows to push its fixed header off screen.
     check(Boolean(c && cardIdle && c.x === cardIdle.x && c.y === cardIdle.y && c.w === cardIdle.w && c.h <= cardIdle.h + 0.5),
-      'jank', 'ux: opening the tray caps the account card above it without moving its top', `idle=${JSON.stringify(cardIdle)} typing=${JSON.stringify(c)}`)
+      'jank', 'ux: focusing a field keeps the account card top, width and place', `idle=${JSON.stringify(cardIdle)} typing=${JSON.stringify(c)}`)
   }
-  await s.dismissTray()
+  await s.blurField()
   await s.setValue('email', EMAIL)
   await s.tapAction('submit'); await s.waitView('code')
   await shot(s.page, 'ux-05-code-idle')
   await s.focusField('code'); await sleep(220)
   await shot(s.page, 'ux-06-code-typing')
   if (s.size.desktop) {
-    await s.dismissTray()
+    await s.blurField()
     await s.setValue('code', '123 456', { paste: true })
   } else {
-    await s.typeOnTray('123456')
+    await s.typeDigits('code', '123456')
   }
   await s.waitView('menu', 7000)
   await shot(s.page, 'ux-07-menu-idle')
@@ -1280,7 +1234,7 @@ async function uxSuite(s) {
   await shot(s.page, 'ux-12-delete-idle')
   await s.focusField('delete'); await sleep(220)
   await shot(s.page, 'ux-13-delete-typing')
-  await s.dismissTray()
+  await s.blurField()
   await s.closeSheet()
 
   // The returning player's email view, then the under-13 guest card.
@@ -1291,7 +1245,7 @@ async function uxSuite(s) {
   await shot(s.page, 'ux-14-signin-idle')
   await s.focusField('email'); await sleep(220)
   await shot(s.page, 'ux-15-signin-typing')
-  await s.dismissTray()
+  await s.blurField()
   await s.closeSheet()
   resetServer()
   await openWelcome(s)

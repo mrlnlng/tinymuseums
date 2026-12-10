@@ -270,6 +270,7 @@ local function open(self, message)
     local nt = text(self, "ui", rgba("6b4500"), pivot)
     place_text(self, nt, label, F.next, r.x + r.w / 2, r.y + 17, origin, css, nil, gui.PIVOT_CENTER)
     self.next_rect = r
+    if Session.hooks then probe(("TM_LETTER next %.0f,%.0f %s"):format(r.x + r.w / 2, r.y + 17, label)) end
   else
     self.next_rect = nil
   end

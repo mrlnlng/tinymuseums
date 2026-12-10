@@ -35,7 +35,7 @@ function M.place_js(group, fields, boxes, reset, focus)
     "return [p[0],p[1],b[2]/s,b[3]/s,b[4]/s,lh,b[6],b[7]]}",
     "function at(e,b){var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect();",
     "e.style.left=(c.left+q[0])+'px';e.style.top=(c.top+q[1])+'px';e.style.width=q[2]+'px';",
-    "e.style.height=q[3]+'px';e.style.fontSize=q[4]+'px';e.style.lineHeight=(typeof q[5]==='number'?q[5]+'px':q[5]);",
+    "e.style.height=q[3]+'px';e.style.fontSize=Math.max(16,q[4])+'px';e.style.lineHeight=(typeof q[5]==='number'?q[5]+'px':q[5]);",
     "e.style.color=q[6];e.style.fontWeight=q[7];e.style.display='block'}",
   }
   local css = {}
@@ -53,9 +53,19 @@ function M.place_js(group, fields, boxes, reset, focus)
     out[#out + 1] = ("(function(){var e=f(%s,%s,%s);e.maxLength=%d;e.placeholder=%s;e.setAttribute('aria-label',%s);"):format(
       q(id), q(fd.tag or "input"), q(group), fd.max or 524288, q(fd.placeholder or ""), q(fd.label or fd.placeholder or fd.id))
     if fd.password then out[#out + 1] = "e.type='password';"
-    elseif fd.keyboard == "email" then out[#out + 1] = "e.type='email';e.spellcheck=false;"
-    elseif fd.keyboard == "number" then out[#out + 1] = "e.setAttribute('data-kb','number');e.pattern='[0-9]*';" end
+    elseif fd.keyboard == "email" then
+      out[#out + 1] = "e.type='email';e.setAttribute('inputmode','email');e.setAttribute('autocapitalize','none');"
+        .. "e.setAttribute('autocorrect','off');e.spellcheck=false;"
+    elseif fd.keyboard == "number" then
+      out[#out + 1] = "e.setAttribute('data-kb','number');e.pattern='[0-9]*';e.setAttribute('inputmode','numeric');"
+    end
     if fd.autocomplete then out[#out + 1] = ("e.autocomplete=%s;"):format(q(fd.autocomplete)) end
+    -- A one-time code may arrive by paste or autofill with spaces or dashes ("123 456", "123-456"):
+    -- keep the digits and never more than six, while the element still accepts a 12-char paste.
+    if fd.digits or fd.autocomplete == "one-time-code" then
+      out[#out + 1] = "function n(){var v=e.value.replace(/\\D/g,'').slice(0,6);if(v!==e.value)e.value=v}"
+      out[#out + 1] = "e.addEventListener('input',n);e.addEventListener('change',n);"
+    end
     out[#out + 1] = ("at(e,%s);"):format(box)
     -- A field the card has hidden while the tray keyboard is up stays in the page (display block, so
     -- the tray's Next still finds it) but is invisible and cannot take a tap. Focusing it through

@@ -43,7 +43,7 @@ test("text input: the page's fields are made once per group and id, laid over th
   has(js, 'b[2]/s,b[3]/s,b[4]/s,lh,b[6],b[7]')
   has(js, "if(typeof lh==='number')lh=lh/s")
   has(js, "/px$/.test(lh)")
-  has(js, "e.style.fontSize=q[4]+'px'")
+  has(js, "e.style.fontSize=Math.max(16,q[4])+'px'")
   has(js, "e.style.lineHeight=(typeof q[5]==='number'?q[5]+'px':q[5])")
   has(js, "var q=tmCss(b),c=document.getElementById('canvas').getBoundingClientRect()")
   has(js, 'window.__tmFields["tm-gb"]={els:{"message":document.getElementById("tm-gb-message")')
@@ -99,7 +99,8 @@ test("text input: a sheet email is a lowercase email field, a password stays a p
     { id = "email", max = 320, autocomplete = "email", keyboard = "email" },
     { id = "password", max = 128, password = true, autocomplete = "current-password" },
   }, { email = BOX, password = BOX }, false, nil)
-  has(js, "e.type='email';e.spellcheck=false;")
+  has(js, "e.type='email';e.setAttribute('inputmode','email');")
+  has(js, "e.setAttribute('autocapitalize','none');e.setAttribute('autocorrect','off');e.spellcheck=false;")
   has(js, 'e.autocomplete="email"')
   has(js, "e.type='password';")
   has(js, 'e.autocomplete="current-password"')
@@ -118,5 +119,34 @@ test("text input: a number field (birth month, year) is marked for the tray's 12
   local js = T.place_js("tm-sheet", {
     { id = "month", max = 2, keyboard = "number", placeholder = "Month" },
   }, { month = BOX }, false, nil)
-  has(js, "e.setAttribute('data-kb','number');e.pattern='[0-9]*';")
+  has(js, "e.setAttribute('data-kb','number');e.pattern='[0-9]*';e.setAttribute('inputmode','numeric');")
+end)
+
+test("text input: an email field asks for the email keyboard and never capitalises or corrects", function()
+  local js = T.place_js("tm-sheet", {
+    { id = "email", max = 320, autocomplete = "email", keyboard = "email" },
+  }, { email = BOX }, false, nil)
+  has(js, "e.type='email';e.setAttribute('inputmode','email');")
+  has(js, "e.setAttribute('autocapitalize','none');e.setAttribute('autocorrect','off');e.spellcheck=false;")
+  has(js, 'e.autocomplete="email"')
+end)
+
+test("text input: a one-time code is numeric, autocompleted and normalised to six digits on paste", function()
+  local js = T.place_js("tm-sheet", {
+    { id = "code", max = 12, keyboard = "number", autocomplete = "one-time-code" },
+  }, { code = BOX }, false, nil)
+  -- Raw paste may be up to 12 characters ("123 456", "123-456"); the field strips the rest.
+  has(js, "e.maxLength=12;")
+  has(js, "e.setAttribute('data-kb','number');e.pattern='[0-9]*';e.setAttribute('inputmode','numeric');")
+  has(js, 'e.autocomplete="one-time-code"')
+  has(js, "e.value.replace(/\\D/g,'').slice(0,6)")
+  has(js, "e.addEventListener('input',n);e.addEventListener('change',n);")
+end)
+
+test("text input: every field draws at 16 CSS px or more, so iOS does not zoom the page", function()
+  local small = { x = 1, y = 2, w = 3, h = 4, px = 13, line_height = "1.2", color = "#000", weight = "400" }
+  local js = T.place_js("tm-sheet", {
+    { id = "month", max = 2, keyboard = "number", placeholder = "Month" },
+  }, { month = small }, false, nil)
+  has(js, "e.style.fontSize=Math.max(16,q[4])+'px'")
 end)

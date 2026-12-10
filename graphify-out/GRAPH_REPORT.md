@@ -1,17 +1,17 @@
 # Graph Report - tiny-museum  (2026-12-10)
 
 ## Corpus Check
-- 1685 files · ~1,941,507 words
+- 1686 files · ~1,941,555 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 1049 file(s) not represented in the graph (top: (none) 296, .gui 83, .sound 82)
 
 ## Summary
-- 16437 nodes · 33534 edges · 869 communities (589 shown, 280 thin omitted)
+- 16438 nodes · 33534 edges · 870 communities (589 shown, 281 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 923 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1e431526`
+- Built from commit: `22089d6f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -713,7 +713,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (869 total, 280 thin omitted)
+## Communities (870 total, 281 thin omitted)
 
 ### Community 0 - "atelier.ts"
 Cohesion: 0.04
@@ -3073,23 +3073,23 @@ Nodes (3): decodeOf(), measure(), mediaFor()
 
 ## Knowledge Gaps
 - **11 isolated node(s):** `env`, `../../web/src/features/hall/scene/layout.ts`, `../../web/src/features/hall/scene/config.ts`, `../tsconfig.base.json`, `../../tsconfig.base.json` (+6 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 6381 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **280 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 6382 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **281 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `error()` connect `visitor-defold/lua/staff_dialogue.lua` to `presence_wire.lua`, `earn`, `ok`, `backpack-app/lua/hall_window.lua`, `lab-room-broom.mjs`, `npc-sheet.cjs`, `visitor-defold/lua/npc_places.lua`, `visitor-defold/lua/account_flow.lua`, `backpack-app/main/presence/card.lua`?**
-  _High betweenness centrality (0.212) - this node is a cross-community bridge._
+  _High betweenness centrality (0.211) - this node is a cross-community bridge._
 - **What connects `env`, `../../web/src/features/hall/scene/layout.ts`, `../../web/src/features/hall/scene/config.ts` to the rest of the system?**
   _11 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `atelier.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.03700097370983447 - nodes in this community are weakly interconnected._
 - **Why does `Part B: Rooms, letters, economy, guest board, account, help, bugs, mini-games` connect `earn` to `Part C: Pond`?**
-  _High betweenness centrality (0.109) - this node is a cross-community bridge._
+  _High betweenness centrality (0.110) - this node is a cross-community bridge._
 - **Should `arranger-lab.mjs` be split into smaller, more focused modules?**
   _Cohesion score 0.1368421052631579 - nodes in this community are weakly interconnected._
 - **Why does `Personal rooms` connect `earn` to `visitor-defold/lua/staff_dialogue.lua`?**
-  _High betweenness centrality (0.108) - this node is a cross-community bridge._
+  _High betweenness centrality (0.110) - this node is a cross-community bridge._
 - **Should `wallet.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.047082494969818915 - nodes in this community are weakly interconnected._

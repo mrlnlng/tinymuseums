@@ -6758,9 +6758,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/presence.lua": {
-    "mtime": 1796894199.6877153,
-    "seen": 1796894512.0462487,
-    "ast_hash": "63950b38090d31e1747e716831500eb3",
+    "mtime": 1796895583.1630049,
+    "seen": 1796895872.1263676,
+    "ast_hash": "2a0899174224c63f299d12c01cfcdbea",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/presence_peers.lua": {
@@ -8306,9 +8306,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/pond/pond.go": {
-    "mtime": 1796057248.5131972,
-    "seen": 1796891837.1760716,
-    "ast_hash": "37a09e2f9b5cb35506f25dc4f1fbaa84",
+    "mtime": 1796895583.1633341,
+    "seen": 1796895872.1265063,
+    "ast_hash": "9ac32dff50832209e3b87837316eff29",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/pond/pondnet.lua": {
@@ -17096,9 +17096,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pond/notice-sign-catch.png": {
-    "mtime": 1796874472.1045961,
-    "seen": 1796891837.1780367,
-    "ast_hash": "a4ccfad9dbd3bea8054d9595269487b3",
+    "mtime": 1796895583.1625683,
+    "seen": 1796895872.1288292,
+    "ast_hash": "4b628df73f410837648a7991152ddb1e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-account-real.mjs": {
@@ -18536,9 +18536,9 @@
     "semantic_hash": ""
   },
   ".scratch/backpack-app/main/pond/pond.go": {
-    "mtime": 1796057248.5131972,
-    "seen": 1796891837.1757085,
-    "ast_hash": "37a09e2f9b5cb35506f25dc4f1fbaa84",
+    "mtime": 1796894704.8602571,
+    "seen": 1796895872.125997,
+    "ast_hash": "9ac32dff50832209e3b87837316eff29",
     "semantic_hash": ""
   },
   ".scratch/backpack-app/main/pond/pondnet.lua": {
@@ -26105,6 +26105,12 @@
     "mtime": 1796891842.3636649,
     "seen": 1796892159.3744059,
     "ast_hash": "8e6fddb22b2429df3b011926a1b7e7ac",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/pond/fish.go": {
+    "mtime": 1796895583.1630049,
+    "seen": 1796895872.1264994,
+    "ast_hash": "faafa1d2f999a49bbf57965785111ad9",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

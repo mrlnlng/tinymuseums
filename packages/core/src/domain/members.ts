@@ -9,6 +9,7 @@ import {
   emailChangedMessage,
   emailCodeMessage,
   getMailer,
+  sendNow,
   noAccountEmailMessage,
   codeLockedMessage,
   passwordChangedMessage,
@@ -498,7 +499,7 @@ async function sendEmailCode(
   news = false,
 ): Promise<void> {
   const code = await issueEmailCode({ email, purpose, adult, news })
-  await getMailer().send({ to: email, ...emailCodeMessage(code) })
+  await sendNow({ to: email, ...emailCodeMessage(code) })
 }
 
 /**
@@ -532,7 +533,7 @@ export async function requestEmailCode(
     return 'sent'
   }
 
-  await getMailer().send({ to: canonical, ...noAccountEmailMessage() })
+  await sendNow({ to: canonical, ...noAccountEmailMessage() })
   return 'sent'
 }
 

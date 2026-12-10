@@ -121,6 +121,31 @@ export function getMailer(): Mailer {
   return queued
 }
 
+const DIRECT_SEND_MS = 4000
+
+/**
+ * Mail a player is waiting for (sign-in codes): on SES, send it during the request instead of waiting up to
+ * a minute for the worker; if that fails or is slow, queue it as usual. A send that finishes after the
+ * timeout can arrive twice, which is harmless for a code. Other transports always queue (dev and tests).
+ */
+export async function sendNow(message: Message): Promise<void> {
+  if (env.mailTransport !== 'ses') return queued.send(message)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      deliverMail(message),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('direct send timed out')), DIRECT_SEND_MS)
+      }),
+    ])
+  } catch (error) {
+    console.warn('[mail] direct send failed, queued instead:', error instanceof Error ? error.message : error)
+    await queued.send(message)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function accountLink(path: string, token: string): string {
   return `${env.publicBaseUrl}${path}?token=${encodeURIComponent(token)}`
 }

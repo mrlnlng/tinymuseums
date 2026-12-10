@@ -11,6 +11,10 @@ fonts {
   name: "ui"
   font: "/main/gui/ui.font"
 }
+fonts {
+  name: "count"
+  font: "/main/pond/count.font"
+}
 textures {
   name: "scene"
   texture: "/assets/pond/pond_scene.atlas"

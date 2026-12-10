@@ -41,6 +41,11 @@ local function text(parent, font, color, px, pivot)
   return n
 end
 
+-- The name and the line are not the card's children (the card is scaled by a third): hide all three.
+local function show_bubble(self, on)
+  for _, n in ipairs({ self.bubble, self.bubble_name, self.bubble_line }) do gui.set_enabled(n, on) end
+end
+
 local function measure(font, px, s, width)
   local res = gui.get_font_resource(font)
   local m = width and resource.get_text_metrics(res, s, { width = width * FONT_PX / px, line_break = true, leading = 1 })
@@ -244,7 +249,7 @@ function init(self)
   self.bubble_name = text(nil, "ui", G.INK, 15, gui.PIVOT_NW)
   self.bubble_line = text(nil, "body", G.INK, 13, gui.PIVOT_NW)
   gui.set_line_break(self.bubble_line, true)
-  gui.set_enabled(self.bubble, false)
+  show_bubble(self, false)
   self.bubble_n = 0
   gui.set_render_order(3)
   self.hook_at = 0
@@ -334,14 +339,14 @@ function update(self, dt)
     gui.set_size(self.bubble_line, vmath.vector3((w - 24) * FONT_PX / 13, 0, 0))
     local metrics = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")
     gui.set_leading(self.bubble_line, 1.35 * FONT_PX / (metrics.max_ascent + metrics.max_descent))
-    gui.set_enabled(self.bubble, true)
+    show_bubble(self, true)
     self.bubble_to = bubble.to
     if not self.bubble_focus then msg.post(".", "acquire_input_focus"); self.bubble_focus = true end
   else
     self.bubble_for = nil
     self.bubble_probe = nil
     self.bubble_to = nil
-    gui.set_enabled(self.bubble, false)
+    show_bubble(self, false)
     if self.bubble_focus and not self.talk then msg.post(".", "release_input_focus"); self.bubble_focus = false end
   end
   if self.talk then

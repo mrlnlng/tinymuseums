@@ -9,7 +9,7 @@ local Account = require "main.account"
 local Net = require "lua.net"
 local Site = require "main.site"
 
-local HUD, AUDIO, TURN = "bootstrap:/hud#hud", "bootstrap:/audio#audio", "bootstrap:/turn#turn"
+local HUD, AUDIO = "bootstrap:/hud#hud", "bootstrap:/audio#audio"
 local FLASH = 0.24
 local INK, CREAM = 0x4a2e22, 0xfff6e5
 
@@ -24,15 +24,6 @@ end
 
 local function guest()
   return Session.guest(Account.version) == true
-end
-
--- In portrait the upright-phone notice draws its dark card over the whole canvas. Keep it covered from
--- the shutter through the flash and any note, so both are seen; the map card does the same while open.
-local function set_turn(self, on)
-  if not html5 then return end
-  if self.turn_covered == on then return end
-  self.turn_covered = on
-  msg.post(TURN, "cover", { on = on })
 end
 
 local function place(self, n, x, y, w, h)
@@ -114,7 +105,6 @@ local function layout(self)
 end
 
 local function toast(self, text, seconds)
-  set_turn(self, true)
   self.toast, self.toast_until = text, self.clock + (seconds or 2.8)
   layout(self)
 end
@@ -131,7 +121,6 @@ local function snap(self)
   self.toast, self.flash_alpha = nil, 0
   -- The card is a modal of its own; a camera press from under it must not photograph the map.
   msg.post("bootstrap:/museum_map#museum_map", "toolbar_camera")
-  set_turn(self, true)
   set_hidden(self, true)
   msg.post(AUDIO, "play", { name = "click" })
   probe("TM_CAMTOOL snap")
@@ -268,12 +257,10 @@ function update(self, dt)
     if t < FLASH then self.flash_alpha = 1 - t / FLASH else self.flash_at, self.flash_alpha = nil, 0 end
   end
   if self.toast and self.clock > (self.toast_until or 0) then self.toast = nil end
-  if not self.capturing and not self.flash_at and not self.toast then set_turn(self, false) end
   layout(self)
 end
 
 function final(self)
-  set_turn(self, false)
 end
 
 function on_message(self, message_id, message)

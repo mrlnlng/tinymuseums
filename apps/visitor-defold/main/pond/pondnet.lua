@@ -69,7 +69,7 @@ function M.start()
   M.net = Net.new(function(method, url, headers, body, done)
     http.request(url, method, function(_, _, r)
       if room_gen == Session.gen then done(r.status, r.response, r.headers) end
-    end, headers, body)
+    end, headers, body, { timeout = 10 }) -- a pond call that never answers must end
   end, base)
   M.account_version = Account.version
   M.net:set_member(nil, Account.token)

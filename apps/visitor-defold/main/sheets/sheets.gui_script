@@ -16,7 +16,6 @@ local TextInput = require "lua.text_input"
 local Here = require "main.presence.here"
 local Cursor = require "lua.cursor"
 local Motion = require "lua.motion"
-local FirstVisit = require "lua.first_visit"
 local OutfitStore = require "main.outfit_store"
 
 local AUDIO, ACCOUNT, HUD = "bootstrap:/audio#audio", "bootstrap:/account#account", "bootstrap:/hud#hud"
@@ -1758,7 +1757,6 @@ local function close(self, quiet)
   if self.sheet == "account" then msg.post(ECONOMY, "unsubscribe") end
   if self.sheet == "home" then msg.post(HUD, "top", { on = false }) end
   -- The portrait turn card may come back once the desk is closed.
-  if self.sheet == "help" then FirstVisit.suppress = false end
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus, self.drag = nil, nil, nil
   self.room_gen = nil
@@ -2000,16 +1998,7 @@ end
 local function open(self, m)
   local sheet = m.sheet
   if self.sheet == sheet then return end
-  -- The turn card covers the page: a sheet queued by a press at the turn, a browser sign-in return or
-  -- the account nudge must not open underneath it. A sheet already on screen when the phone turns is
-  -- kept (poll_turn): rotating mid sign-up must not throw away the step or what was typed. The help
-  -- desk is the one portrait sheet and suppresses the turn card itself.
-  if self.turn_blocked and sheet ~= "help" then
-    probe("TM_SHEET refuse turn " .. tostring(sheet))
-    return
-  end
   if self.sheet == "home" and sheet ~= "home" then msg.post(HUD, "top", { on = false }) end
-  if self.sheet == "help" and sheet ~= "help" then FirstVisit.suppress = false end
   if self.sheet then clear(self) end
   if html5 then html5.run(TextInput.hide_group_js(GROUP)); html5.run(TextInput.escape_js(GROUP, false)) end
   self.sheet = sheet
@@ -2043,7 +2032,6 @@ local function open(self, m)
     self.help_text_nodes = {}
     -- The portrait phone's "turn sideways" card is over every sheet. The owner asked for a portrait
     -- help desk, so the desk suppresses it while open; close brings it back.
-    FirstVisit.suppress = true
   elseif sheet == "bug" then
     self.bug = Bug.new()
     self.focus = self.bug.fields.message
@@ -2105,7 +2093,6 @@ local function schedule_nudge(self, after)
 end
 
 local function show_nudge(self)
-  if self.turn_blocked then return end
   if self.sheet then return end
   if not Session.guest(Account.version) then self.nudge_pending = false; return end
   self.nudge_pending = false
@@ -2114,50 +2101,7 @@ local function show_nudge(self)
   open(self, { sheet = "account", mode = "welcome", nudge = true })
 end
 
--- The upright phone's turn card is a Defold overlay; this page-level class hides the DOM chrome and
--- puts a transparent guard above every page control while it is up. A sheet opened upright is closed.
-local function poll_turn(self, dt)
-  if not html5 then return end
-  self.turn_wait = (self.turn_wait or 0) - dt
-  if self.turn_wait > 0 then return end
-  self.turn_wait = 0.2
-  local ww, wh = window.get_size()
-  local scale = window.get_display_scale()
-  local coarse = html5.run("matchMedia('(pointer: coarse)').matches") == "true"
-  local on = FirstVisit.upright(ww / scale, wh / scale, coarse)
-  if on ~= self.turn_blocked then
-    self.turn_blocked = on
-    pcall(html5.run, "document.documentElement.classList.toggle('tm-turn-block'," .. (on and "true" or "false") .. ")")
-    if on then
-      -- A card already on screen stays behind the turn card. Keep its flow and its page fields, but let
-      -- go of the focus and the keyboard: the page hides every input while upright, and turning back
-      -- must not pop the keyboard open again. open() refuses any sheet that tries to open from here on.
-      self.turn_kept = self.sheet
-      if self.sheet and self.sheet ~= "help" then
-        -- Rotation only copies the draft; any key it read is dropped here so a turn can never submit,
-        -- close or redraw the card.
-        copy_page_fields(self)
-        self.focus = nil
-        self.skip_focus = true
-        if html5 then pcall(html5.run, TextInput.blur_js()) end
-        gui.hide_keyboard()
-      end
-    else
-      local kept = self.turn_kept
-      self.turn_kept = nil
-      -- Turning back restores the same screen at the sideways size. The turn card has handed the input
-      -- stack back; redraw now so the card and its page fields are placed before the next tap arrives.
-      if kept then render(self) end
-    end
-  elseif on and self.sheet and not self.turn_kept then
-    -- A sheet that opened after the turn began (a queued press slipping through before open() saw
-    -- turn_blocked) is not allowed to draw under the turn card.
-    close(self, true)
-  end
-end
-
 function update(self, dt)
-  poll_turn(self, dt)
   -- The guest home is the web's /museum/home page, not an overlay on this room: a room change takes
   -- the page with it, including a change already under way when the sheet was opened. Without this a
   -- sheet opened during the door fade stayed in front of the room that arrived (the pond).
@@ -2203,7 +2147,7 @@ function update(self, dt)
     local want = html5.run("var r=window.__tmSheet||'';window.__tmSheet='';r")
     if want ~= "" then open(self, { sheet = want }) end
   end
-  if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" and not self.turn_blocked then read_page_fields(self) end
+  if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" then read_page_fields(self) end
   if self.sheet == "help" then
     local S = Screen.ui_live()
     if screen_key(S) ~= self.screen_key then render(self) end
@@ -2458,7 +2402,6 @@ function on_input(self, action_id, action)
   if not self.sheet then return false end
   -- The turn card covers everything: no key or tap may reach the card behind it, even in the frame
   -- between the rotate and the turn card taking the input stack.
-  if self.turn_blocked then return true end
   if action_id == nil then hover(self, action) end
   local f = self.focus
   local page = html5 and self.sheet ~= "help" and self.sheet ~= "home"

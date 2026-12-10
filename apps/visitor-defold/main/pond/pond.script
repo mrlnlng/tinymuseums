@@ -2,6 +2,7 @@
 -- walking the grass in depth (lua/pondwalk.lua). A tap walks to the ground, to a ripple (then the
 -- fishing view opens, main/pond/fishing.gui_script), to a prop up its path (then its panel opens,
 -- main/pond/panels.gui_script), or to the forest gate and back to the hall.
+local Orientation = require "lua.orientation"
 local W = require "lua.pondwalk"
 local Camera = require "lua.camera"
 local Pointer = require "lua.pointer"
@@ -253,8 +254,17 @@ local function release_spot(self)
   self.active_spot, self.claiming = nil, nil
 end
 
+-- Fishing needs landscape from the moment it is asked for: intent is the spot being walked to or waited
+-- at, until the view opens (which then holds the need itself) or the attempt ends.
+local function drop_intent(self)
+  if not self.intent then return end
+  self.intent, self.waiting_turn = nil, nil
+  Orientation.need_landscape(false)
+end
+
 local function walk_to(self, x, depth, then_fn, heading, via)
   if busy(self) then return end
+  drop_intent(self) -- walking anywhere else drops a fishing request still pending
   if self.claiming then want(self.claiming, false); self.claiming = nil end
   self.walker:walk_to(x, depth, via)
   self.arrival, self.heading, self.following = then_fn, heading, true
@@ -339,13 +349,36 @@ end
 
 local function fish(self, index)
   if busy(self) or not spot_free(self, index) then return end
-  -- Step onto the spot, then claim it; the view opens once the room grants it (update).
-  walk_to(self, W.SPOTS[index].x, 0, function()
-    if busy(self) or not spot_free(self, index) then return end
-    want(index, true)
-    self.claiming = index
-    probe("TM_POND claim " .. index)
-  end)
+  -- Step onto the spot, then claim it; the view opens once the room grants it (update). A phone held
+  -- upright is asked to turn first and claims nothing until it has.
+  walk_to(self, W.SPOTS[index].x, 0, function() self.waiting_turn = index end)
+  self.intent = index -- after walk_to, which drops the previous request
+  Orientation.need_landscape(true)
+end
+
+local function claim(self, index)
+  want(index, true)
+  self.claiming = index
+  probe("TM_POND claim " .. index)
+end
+
+-- Called every frame while fishing is asked for but not yet open: Back on the turn card cancels the walk
+-- or the wait; once the phone is sideways the spot is claimed.
+local function settle_intent(self)
+  if not self.intent then return end
+  if Orientation.take_back() then
+    probe("TM_POND fish cancelled")
+    self.arrival, self.heading = nil, nil
+    self.walker:walk_to(self.walker:x(), self.walker:depth())
+    release_spot(self)
+    drop_intent(self)
+    return
+  end
+  local index = self.waiting_turn
+  if not index or Orientation.blocked() then return end
+  self.waiting_turn = nil
+  if busy(self) or not spot_free(self, index) then return drop_intent(self) end
+  claim(self, index)
 end
 
 -- room.ts update(): a claim the room granted opens the view, one another visitor won is let go, and a spot
@@ -357,8 +390,9 @@ local function settle_claims(self)
       want(i, false)
       self.claiming = nil
       probe("TM_POND claim_lost " .. i)
+      drop_intent(self)
     elseif not Here.owns or Here.owns(item(i)) then
-      self.claiming = nil
+      self.claiming, self.intent = nil, nil
       open_fishing(self, i)
     end
   end
@@ -570,6 +604,7 @@ function update(self, dt)
   if self.jump_press and not self.up_press then t:jump() end
   self.jump_press, self.up_press = false, false
   move(self, dt)
+  settle_intent(self)
   settle_claims(self)
   -- The outfit follows a change (another tab, the wallet arriving or a piece no longer kept).
   self.outfit_check = (self.outfit_check or 0) - dt
@@ -904,6 +939,7 @@ function on_message(self, message_id, message)
 end
 
 function final(self)
+  drop_intent(self)
   Cursor.release("pond")
   Cursor.stops("pond", nil, nil)
   release_spot(self)

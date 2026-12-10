@@ -8,6 +8,7 @@
 local G = require "lua.pondgame"
 local V = require "lua.pondview"
 local P = require "lua.pondthumb"
+local Orientation = require "lua.orientation"
 local Castbar = require "lua.castbar"
 local T = require "lua.pondtables"
 local R = require "lua.pondrisk"
@@ -3513,6 +3514,7 @@ end
 local function set_open(self, on)
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
   self.open = on
+  Orientation.need_landscape(on) -- fishing is the one screen a phone must hold sideways
   -- The page's big cast button lives only while this view is up. Hiding it here also covers closing
   -- before the first frame of the next visit had a chance to publish a state.
   if not on and html5 and self.cast_published then
@@ -3661,7 +3663,7 @@ function final(self)
   Cursor.stops(OWNER, nil, nil)
   if html5 and self.cast_published then pcall(html5.run, Castbar.close_script()) end
   self.cast_published, self.dom_cast = false, false
-  if self.open then msg.post(HUD, "cover", { on = false }) end
+  if self.open then msg.post(HUD, "cover", { on = false }); Orientation.need_landscape(false) end
   Overlays.set_pond_fish_modal(false)
 end
 
@@ -3776,6 +3778,14 @@ function update(self, dt)
   if Session.hooks and html5 then
     local cmd = html5.run("var r=window.__tmFishForce||'';window.__tmFishForce='';r")
     if cmd ~= "" then force_state(self, cmd) end
+  end
+  -- Back on the turn card (polled a few times a second; the card waits for the close).
+  self.back_wait = (self.back_wait or 0) - dt
+  if self.back_wait <= 0 then
+    self.back_wait = 0.2
+    if Orientation.take_back() then close(self) return end
+    -- The turn card swallows the finger lifting: let go now. The line and its timers carry on.
+    if Orientation.blocked() then self.holding = false end
   end
   -- A modal card (the wager picker, the catch card, a keepsake) owns the whole stage: the shared bar
   -- stands down under it rather than clipping its buttons. The open fishing view itself keeps the bar

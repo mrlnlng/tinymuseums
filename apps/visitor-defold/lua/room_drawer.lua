@@ -288,7 +288,14 @@ function M.layout(W, H, o)
   L.done = { x = right - M.DONE, y = line_top, w = M.DONE, h = M.TAB_ROW }
   L.redo = { x = L.done.x - 6 - M.BUTTON, y = line_top, w = M.BUTTON, h = M.TAB_ROW }
   L.undo = { x = L.redo.x - 6 - M.BUTTON, y = line_top, w = M.BUTTON, h = M.TAB_ROW }
-  local line_avail = math.max(0, L.undo.x - 6 - pad)
+  -- An upright phone is too narrow for the tabs and the three buttons on one line: the buttons (and
+  -- the save status) get a row of their own above, and the tabs the whole width.
+  local upright = W < H
+  if upright then
+    local row = line_top - M.TAB_ROW - 6
+    L.done.y, L.redo.y, L.undo.y = row, row, row
+  end
+  local line_avail = math.max(0, (upright and right or L.undo.x - 6) - pad)
   local hint = 28
   local shown = line_avail >= #M.TABS * L.tab_w and #M.TABS or math.max(1, math.floor((line_avail - hint) / (L.tab_w + L.tab_gap)))
   L.tab_area.w = math.max(L.tab_w, shown * L.tab_w + (shown - 1) * L.tab_gap)
@@ -305,6 +312,7 @@ function M.layout(W, H, o)
   L.themes_label = { x = L.themes.x + basket_w / 2, y = L.themes.y + L.themes.h - 12 }
   L.dot = { x = pad + 2, y = line_top + 6, w = 10, h = 10 }
   L.status = { x = pad + 16, y = line_top + 4, w = L.undo.x - pad - 24 }
+  if upright then L.dot.y, L.status.y = L.done.y + 6, L.done.y + 4 end
   L.stars = nil
   return L
 end

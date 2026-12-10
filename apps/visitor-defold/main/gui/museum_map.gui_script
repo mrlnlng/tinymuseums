@@ -185,8 +185,6 @@ local function open(self)
   self.open, self.age, self.hover_room = true, 0, nil
   self.current = Map.place(Session.room)
   gui.set_render_order(20)
-  -- The upright-phone notice is a full-screen card above the room; a map must come over it.
-  msg.post("bootstrap:/turn#turn", "cover", { on = true })
   layout(self)
   Overlays.set("museum_map", true)
   msg.post(".", "acquire_input_focus")
@@ -199,8 +197,6 @@ local function close(self)
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
   gui.set_render_order(0)
   Overlays.set("museum_map", false)
-  -- A camera press closes this card to photograph the room: leave the phone notice covered for it.
-  msg.post("bootstrap:/turn#turn", "cover", { on = self.keep_turn == true })
   probe("TM_MAPCARD close")
 end
 
@@ -290,9 +286,7 @@ function on_message(self, message_id, message)
     probe("TM_MAPCARD message toolbar_map")
     if self.open then close(self) else open(self) end
   elseif message_id == hash("toolbar_camera") then
-    self.keep_turn = true
     if self.open then close(self) end
-    self.keep_turn = false
   end
 end
 

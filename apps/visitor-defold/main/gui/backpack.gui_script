@@ -15,7 +15,6 @@ local Overlays = require "lua.overlays"
 local Outfit = require "lua.outfit"
 local Wardrobe = require "lua.wardrobe"
 local OutfitStore = require "main.outfit_store"
-local FirstVisit = require "lua.first_visit"
 
 local AUDIO, HUD, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/economy#economy"
 local PRESS, BACK = hash("press"), hash("back")
@@ -102,8 +101,6 @@ local function open(self, tab)
   msg.post(HUD, "cover", { on = true })
   msg.post(ECONOMY, "subscribe")
   Overlays.set("backpack", true)
-  -- Test builds: the portrait lab has to see the card, not the upright-phone turn card over it.
-  if Session.hooks then FirstVisit.suppress = true end
   play("open")
   probe("TM_BACKPACK open " .. self.tab)
   draw(self)

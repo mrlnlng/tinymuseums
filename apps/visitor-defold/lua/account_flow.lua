@@ -85,7 +85,7 @@ function M.new(native, mode, seed, alone, home, opts)
     name = nil, busy = false, busy_kind = nil, error = nil, notice = nil, errors = {}, balance = nil, pending = nil,
     pending_writes = 0, news_opt_in = false, resend_until = 0, deleted = false, purpose = nil, email = nil,
     verify_code = nil,
-    name_loading = false, name_failed = false, name_dirty = false, year_top = nil,
+    name_loading = false, name_failed = false, name_dirty = false, year_decade = nil,
     fields = {
       email = field("you@example.com", { keyboard = "email", autocomplete = "email", max = 320 }),
       code = field("6-digit code", { keyboard = "number", autocomplete = "one-time-code", max = 12 }),
@@ -125,7 +125,7 @@ local function action_label(s, action, normal)
   return normal
 end
 
--- The wheel's years: every year this rule can allow (the server checks the birthday itself).
+-- The picker's years: every year this rule can allow (the server checks the birthday itself).
 function M.birth_years(today)
   today = today or os.date("*t")
   local out = {}
@@ -133,64 +133,27 @@ function M.birth_years(today)
   return out
 end
 
--- Where the year wheel starts: ~2010 in the middle, so a new player scrolls only a little.
-M.WHEEL_ROWS = 5
-function M.year_top(years, year)
-  years = years or M.birth_years()
-  if year then
-    for i, y in ipairs(years) do
-      if y == year then return math.max(1, math.min(#years - M.WHEEL_ROWS + 1, i - math.floor(M.WHEEL_ROWS / 2))) end
-    end
-  end
-  local at = 1
-  for i, y in ipairs(years) do if y == 2010 then at = i end end
-  return math.max(1, math.min(#years - M.WHEEL_ROWS + 1, at - math.floor(M.WHEEL_ROWS / 2)))
+-- The year picker shows one decade at a time as chips, with arrows to the decades before and after:
+-- two or three taps reach any year, with nothing to scroll. It opens on the 2000s, the newest decade
+-- whose years are all old enough for an account, or on the decade of a year already picked.
+M.DECADE_START = 2000
+function M.decade_range(today)
+  today = today or os.date("*t")
+  return 1900, math.floor(today.year / 10) * 10
 end
 
--- Dragging the wheel: the whole rows the finger has moved since `anchor` (toward zero, so short
--- touch moves add up instead of being dropped each event), and where the next count starts.
--- A finger moving down gives positive rows. Before this a drag counted each event on its own and
--- floored it: moves down of under a row never turned the wheel, and every move up turned it a row.
-function M.wheel_rows(anchor, y, pitch)
-  local d = (y - anchor) / pitch
-  local rows = d >= 0 and math.floor(d) or -math.floor(-d)
-  return rows, anchor + rows * pitch
+function M.year_decade(year, today)
+  local first, last = M.decade_range(today)
+  local d = year and math.floor(year / 10) * 10 or M.DECADE_START
+  return math.max(first, math.min(last, d))
 end
 
--- The wheel's top row after the finger moved `rows` (down shows earlier years), kept in range.
-function M.wheel_top(top, rows, count)
-  return math.max(1, math.min(count - M.WHEEL_ROWS + 1, (top or 1) - rows))
-end
-
--- A flick keeps the wheel turning and slowing, as a phone's own lists do, so far-off years are one
--- or two flicks away. Speeds in sheet px per second; DECAY is per second (distance ~ speed / DECAY).
-M.FLING_MIN, M.FLING_MAX, M.FLING_DECAY, M.FLING_STOP = 250, 3000, 4, 40
-M.FLING_WINDOW, M.FLING_STALE = 0.1, 0.08
-
--- The release speed from a drag's samples ({ t = seconds, y = px }, oldest first), or nil when the
--- finger had stopped before letting go, moved too slowly, or all its moves fell in one frame.
-function M.fling_speed(samples, now)
-  local last = samples[#samples]
-  if not last or now - last.t > M.FLING_STALE then return nil end
-  local first
-  for _, p in ipairs(samples) do
-    if p.t >= now - M.FLING_WINDOW then first = p; break end
-  end
-  if not first or last.t <= first.t then return nil end
-  local v = (last.y - first.y) / (last.t - first.t)
-  if math.abs(v) < M.FLING_MIN then return nil end
-  return math.max(-M.FLING_MAX, math.min(M.FLING_MAX, v))
-end
-
-function M.fling_new(v) return { v = v, pos = 0, anchor = 0 } end
-
--- One frame of a flick: the rows it turns this frame, and whether it is still going.
-function M.fling_step(f, dt, pitch)
-  f.pos = f.pos + f.v * dt
-  f.v = f.v * math.exp(-M.FLING_DECAY * dt)
-  local rows
-  rows, f.anchor = M.wheel_rows(f.anchor, f.pos, pitch)
-  return rows, math.abs(f.v) >= M.FLING_STOP
+-- A decade's years that the picker offers (none after this year).
+function M.decade_years(decade, today)
+  today = today or os.date("*t")
+  local out = {}
+  for y = math.max(1900, decade), math.min(today.year, decade + 9) do out[#out + 1] = y end
+  return out
 end
 
 function M.resend_left(s)
@@ -297,15 +260,15 @@ end
 local function birthday_items(s)
   local month = tonumber(Sheet.trim(s.fields.month.text))
   local year = tonumber(Sheet.trim(s.fields.year.text))
-  local years = M.birth_years()
-  s.year_top = s.year_top or M.year_top(years, year)
-  s.year_top = math.max(1, math.min(#years - M.WHEEL_ROWS + 1, s.year_top))
+  local first, last = M.decade_range()
+  s.year_decade = M.year_decade(s.year_decade or year)
   local items = {
     progress("Step 1 of 2", 1, true),
     title("When's your birthday?", 26, true),
     note("Just the month and year.", 16),
     { kind = "month_chips", month = month, h = 112 },
-    { kind = "year_wheel", years = years, top = s.year_top, year = year, rows = M.WHEEL_ROWS, row_h = 32, gap = 2, h = 168 },
+    { kind = "year_grid", decade = s.year_decade, years = M.decade_years(s.year_decade), year = year,
+      first = first, last = last, h = 116 },
   }
   if s.errors.pickers then items[#items + 1] = error(s.errors.pickers) end
   items[#items + 1] = button("Next", "birthday_next", "pink", s.busy or not (month and year))
@@ -632,7 +595,12 @@ function M.act(s, action, random_seed)
   local picked_year = tonumber(action:match("^year_(%d+)$"))
   if picked_year then
     F.year.text = tostring(picked_year)
+    s.year_decade = M.year_decade(picked_year)
     s.errors.pickers = nil
+    return nil
+  end
+  if action == "decade_prev" or action == "decade_next" then
+    s.year_decade = M.year_decade((s.year_decade or M.DECADE_START) + (action == "decade_prev" and -10 or 10))
     return nil
   end
 

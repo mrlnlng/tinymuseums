@@ -14540,9 +14540,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pond/fish-count-sign.png": {
-    "mtime": 1796719250.105439,
-    "seen": 1796843485.6834831,
-    "ast_hash": "904653f8061aa8cf332c65ad1f3cccbf",
+    "mtime": 1796872310.7691102,
+    "seen": 1796872558.7311535,
+    "ast_hash": "ed00009b2c2ee2fa674cd934044ac41a",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/pond/marlow-face.png": {
@@ -25925,6 +25925,24 @@
     "mtime": 1796870652.1501803,
     "seen": 1796870896.4130259,
     "ast_hash": "b1730e95fb61172358b2e86ebe107e39",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/pondtutorial.lua": {
+    "mtime": 1796872310.770313,
+    "seen": 1796872558.7285078,
+    "ast_hash": "61d491b94d2ab97fb0d960c9e79e5827",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/lab-pond-tutorial.mjs": {
+    "mtime": 1796872310.7712207,
+    "seen": 1796872558.728725,
+    "ast_hash": "5dc4e2d80db132186ac17246344a6ae5",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/pondtutorial_test.lua": {
+    "mtime": 1796872310.7712908,
+    "seen": 1796872558.7288399,
+    "ast_hash": "eaa459c6f95a8983f8a45271985c5d3d",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

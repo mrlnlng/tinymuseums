@@ -6,12 +6,28 @@ local M = {}
 M.PLAQUE_W = 0.86        -- config.ts plaque.width
 M.TITLE_W = 2.02         -- config.ts plaque.titleWidth
 M.TITLE_GAP = 0.07       -- config.ts displayTitleGap
-M.LINES = 5              -- .placard line-clamp; sizes() lowers it on a screen where five do not fit
+M.LINES = 5              -- .placard line-clamp; sizes() lowers it where five do not fit the plaque
 M.LEADING = { plaque = 1.25, title = 1.15 }
 M.REVEAL = 0.9           -- seconds (.placard-title-ink transition)
 M.INSET = 0.12           -- share of the view's width a title must be inside before it is written
 M.PLAQUE_INK = { 0x6d / 255, 0x40 / 255, 0x2e / 255 } -- --plaque-ink
 M.HALL_INK = { 0xfd / 255, 0xeb / 255, 0xc8 / 255 }   -- --hall-ink
+
+-- The plaque's cream face (assets/hall/plaque.png): rows 5 to 367 of 400, so it stands 0.035 of the
+-- plaque's height above the sprite's middle (the rest is the board's shadow). The words keep inside
+-- FACE of the plaque's height (the face is 0.905 of it).
+M.FACE = 0.9
+M.FACE_LIFT = 0.035
+
+-- How many plaque lines fit on the face at `em` (world units): n lines of 1.25em hold (1.25n - 0.25)em
+-- of ink (no half-leading above the first or below the last). Five at most, as the web's line clamp.
+-- Computers fit all five; on a phone the 8 px text floor makes five lines taller than the plaque (they
+-- spilled over its top and bottom), so the words are clamped, with an ellipsis, to the lines that fit.
+-- The whole description is in the viewer, which opens when the painting is tapped.
+function M.lines_fit(plaque_h, em)
+  local n = math.floor((M.FACE * plaque_h / em + 0.25) / M.LEADING.plaque + 1e-6)
+  return math.max(1, math.min(5, n))
+end
 
 -- Sizes for a view `view_w` world units across, shown `css_w` CSS pixels wide. shrink: the sideways
 -- phone's scene shrink (1 elsewhere), so the web's 8/12 px floors stay real CSS px on the phone
@@ -23,14 +39,7 @@ function M.sizes(view_w, css_w, shrink)
   local title_px = M.TITLE_W / per_px
   local plaque_em = math.max(8 * fit, plaque_px * 0.058) * per_px
   local plaque_h = M.PLAQUE_W / (811 / 400) -- PLAQUE.aspect, lua/hall.lua
-  -- A sideways phone draws the 0.86-unit plaque only ~20-26 CSS px tall, while the 8 px text floor is
-  -- a real CSS px; five 1.25em lines then stand far below the board and spill over the floor. Fit the
-  -- words to the plaque instead: clamp/ellipsise to the lines that fit. Desktops already fit five, so
-  -- their line clamp is unchanged.
-  -- Only the sideways phone's 600-tall scene shrinks the plaque this far; tablets and computers keep
-  -- the web's five-line clamp exactly as they were.
-  M.LINES = (shrink and shrink < 1)
-    and math.max(1, math.min(5, math.floor(plaque_h / (M.LEADING.plaque * plaque_em) + 1e-6))) or 5
+  M.LINES = M.lines_fit(plaque_h, plaque_em)
   return {
     plaque = { width = M.PLAQUE_W * 0.78, em = plaque_em },
     title = { width = M.TITLE_W, em = math.max(12 * fit, title_px * 0.069) * per_px },

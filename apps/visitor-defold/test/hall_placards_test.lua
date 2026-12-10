@@ -26,6 +26,30 @@ test("placards: the artist's line is clamped to five lines with an ellipsis", fu
   ok(lines_of(fitted) <= P.LINES and fitted:sub(-3) == "…", fitted)
 end)
 
+test("placards: the artist's lines stay on the plaque's face on every screen", function()
+  local plaque_h = 0.86 / (811 / 400)
+  local face = P.FACE * plaque_h
+  -- The tall phone (390 px, a 3.6-unit view): five 8 px lines were 0.44 units of ink on a 0.42-unit
+  -- plaque and ran off its top and bottom; four fit.
+  local s = P.sizes(7.7907 * 390 / 844, 390)
+  eq(P.LINES, 4)
+  ok((1.25 * P.LINES - 0.25) * s.plaque.em <= face, "four lines fit the face")
+  ok((1.25 * 5 - 0.25) * s.plaque.em > face, "five did not")
+  -- A 1440 x 900 computer (a 10.24-unit view) keeps the web's five lines.
+  P.sizes(10.24, 1440)
+  eq(P.LINES, 5)
+  -- Every phone, tablet and computer width, upright and sideways: the clamped lines fit the face.
+  -- (view width: 6.4 units tall, at least 3.6 across, lua/camera.lua)
+  for _, case in ipairs({ { 3.6, 320 }, { 3.6, 375 }, { 3.6, 390 }, { 3.6, 430 }, { 4.8, 768 },
+      { 8.53, 1024 }, { 11.38, 1280 }, { 10.24, 1440 }, { 11.38, 1920 }, { 17.15, 1608, 0.515 } }) do
+    local z = P.sizes(case[1], case[2], case[3])
+    ok(P.LINES >= 1 and P.LINES <= 5, "lines " .. P.LINES)
+    ok(P.LINES == 1 or (1.25 * P.LINES - 0.25) * z.plaque.em <= face + 1e-9,
+      ("%d lines at %.4f em overflow the face (%s px)"):format(P.LINES, z.plaque.em, case[2]))
+  end
+  P.sizes(10.24, 1440)
+end)
+
 test("placards: titles break as the web's text-wrap: balance does", function()
   local measure = function(s) return #s end
   -- The two long titles the audit names: greedy would leave "...Falling / Star" and "...Cherry / Blossoms".

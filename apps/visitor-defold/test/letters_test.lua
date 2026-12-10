@@ -1,5 +1,5 @@
--- Vectors from apps/web/src/features/rooms/personal/letters.test.ts,
--- apps/web/src/features/letters/sync.test.ts and packages/core/src/slots/letters.test.ts.
+-- Vectors from docs/storyline/01 Quest Flow.md and 03 Staff Storyline.md, plus the slot rules the
+-- member sync still shares with packages/core/src/slots/letters.test.ts.
 local L = require "lua.letters"
 local S = L
 
@@ -29,128 +29,208 @@ local function ids_of(letters)
   return out
 end
 
-local function has_value(list, value)
-  for i = 1, #list do if list[i] == value then return true end end
-  return false
+local function welcome(account)
+  return L.record_event(L.start_progress(account), "welcome")
 end
 
-test("letters: all eight letters are data, available flags and chain are explicit", function()
-  eq(#L.LETTERS, 8)
-  same(ids_of(L.LETTERS), { 0, 1, 2, 3, 4, 5, 6, 7 })
-  same(seq(8, function(i) return L.LETTERS[i + 1].available end),
-    { true, true, true, true, true, false, false, false })
+local function through_letter_3(account)
+  local p = welcome(account)
+  for _, piece in ipairs({ "a", "b", "c" }) do p = L.record_event(p, "view-artwork", piece) end
+  p = L.record_event(p, "color-recall", L.VALUES.score)
+  p = L.record_event(p, "change-outfit")
+  for _, item in ipairs({ "tree", "wreath", "star" }) do p = L.record_event(p, "seasonal-item", item) end
+  return p
+end
+
+test("letters: all nine letters are data, with the demo/account split and the chain explicit", function()
+  eq(#L.LETTERS, 9)
+  same(ids_of(L.LETTERS), { 0, 1, 2, 3, 4, 5, 6, 7, 8 })
+  same(seq(9, function(i) return L.LETTERS[i + 1].version end),
+    { "demo", "demo", "demo", "demo", "demo", "account", "account", "account", "account" })
+  same(seq(9, function(i) return L.LETTERS[i + 1].title end), {
+    "Visit the Permanent Collection", "Play a mini-game", "Try on an outfit or character",
+    "Find the seasonal items", "Your room is waiting", "Clean up your room",
+    "Place your first decoration", "Catch the fish of the day", "More doors",
+  })
   for i = 1, #L.LETTERS do
     local letter = L.LETTERS[i]
     ok(letter.body:find("[Name]", 1, true), letter.id .. " body names the visitor")
     eq(letter.body:sub(-6), "\nWally")
     ok(#letter.title > 0)
+    eq(letter.trigger.kind == "welcome" or letter.trigger.kind == "letter-complete", true)
   end
-  eq(L.letter_by_id(0).next, 1)
-  eq(L.letter_by_id(4).next, 5)
-  eq(L.letter_by_id(7).next, nil)
+  for id = 1, 8 do eq(L.letter_by_id(id).trigger.letter, id - 1) end
+  eq(L.letter_by_id(8).next, nil)
+  eq(L.letter_by_id(8).condition.kind, "none")
   eq(L.letter_by_id(99), nil)
-  local one = L.letter_by_id(1)
-  eq(L.fill_name(one.body, "Ada"), (one.body:gsub("%[Name%]", "Ada", 1)))
-  eq(L.fill_name("[Name] and [Name]", "Ada"), "Ada and Ada")
 end)
 
-test("letters: letter 0 arrives at the start, before any quest event", function()
+test("letters: values are named config, not baked into the final copy", function()
+  eq(L.VALUES.score, 5)
+  eq(L.VALUES["fish of the day"], "crab")
+  local one = L.letter_by_id(1).body
+  local seven = L.letter_by_id(7).body
+  ok(one:find("{score}", 1, true) ~= nil)
+  ok(seven:find("{fish of the day}", 1, true) ~= nil)
+  eq(L.fill_values("{score} and {fish of the day}"), "5 and crab")
+  eq(L.fill_name("{score}, [Name]!", "Ada"), "5, Ada!")
+  for _, letter in ipairs(L.LETTERS) do
+    local filled = L.fill_name(letter.body, "Ada")
+    ok(filled:find("[Name]", 1, true) == nil, "name left in letter " .. letter.id)
+    ok(filled:find("{score}", 1, true) == nil, "score left in letter " .. letter.id)
+    ok(filled:find("{fish of the day}", 1, true) == nil, "fish left in letter " .. letter.id)
+  end
+end)
+
+test("letters: letter 0 waits for Peanut's welcome event", function()
   local progress = L.start_progress()
+  same(progress.delivered, {})
+  eq(L.current_letter(progress), nil)
+  progress = L.record_event(progress, "welcome")
   same(progress.delivered, { 0 })
   same(progress.completed, {})
-  same(ids_of(L.unopened_letters(progress)), { 0 })
   eq(L.current_letter(progress).id, 0)
 end)
 
-test("letters: cleaning the room completes letter 0 and hands over letter 1", function()
-  local progress = L.record_event(L.start_progress(), "room-clean")
-  same(progress.completed, { 0 })
-  same(progress.delivered, { 0, 1 })
-  eq(L.current_letter(progress).id, 1)
-  same(ids_of(L.unopened_letters(progress)), { 0, 1 })
-end)
-
-test("letters: placing a decoration completes letter 1 and hands over letter 2", function()
-  local cleaned = L.record_event(L.start_progress(), "room-clean")
-  local decorated = L.record_event(cleaned, "place-decoration")
-  same(decorated.completed, { 0, 1 })
-  same(decorated.delivered, { 0, 1, 2 })
-end)
-
-test("letters: viewing artwork counts distinct pieces and needs three", function()
-  local progress = L.record_event(L.start_progress(), "room-clean")
-  progress = L.record_event(progress, "place-decoration")
+test("letters: three distinct artwork info cards complete letter 0 and deliver letter 1", function()
+  local progress = welcome()
   progress = L.record_event(progress, "view-artwork", "piece-a")
   progress = L.record_event(progress, "view-artwork", "piece-b")
-  same(progress.completed, { 0, 1 })
+  progress = L.record_event(progress, "view-artwork", "piece-a") -- same card again
+  same(progress.completed, {})
   eq(progress.counters["view-artwork"], 2)
-  local view = L.quest_view(progress, L.letter_by_id(2))
+  local view = L.quest_view(progress, L.letter_by_id(0))
   eq(view.done, 2)
   eq(view.count, 3)
   eq(view.text, "view-artwork")
   eq(view.completed, false)
 
   progress = L.record_event(progress, "view-artwork", "piece-c")
+  same(progress.completed, { 0 })
+  same(progress.delivered, { 0, 1 })
+  eq(L.quest_view(progress, L.letter_by_id(0)).done, 3)
+  eq(L.quest_view(progress, L.letter_by_id(0)).completed, true)
+end)
+
+test("letters: Color Recall completes letter 1 only at Wally's score", function()
+  local progress = welcome()
+  for _, piece in ipairs({ "a", "b", "c" }) do progress = L.record_event(progress, "view-artwork", piece) end
+  local before = L.record_event(progress, "color-recall", L.VALUES.score - 1)
+  ok(before == progress, "a lower score changes nothing")
+  local wrong_game = L.record_event(progress, "finish-minigame")
+  ok(wrong_game == progress, "Painting Recall/finish-minigame does not count yet")
+  progress = L.record_event(progress, "color-recall", L.VALUES.score)
+  same(progress.completed, { 0, 1 })
+  same(progress.delivered, { 0, 1, 2 })
+  ok(L.record_event(progress, "color-recall", L.VALUES.score) == progress)
+end)
+
+test("letters: an outfit change completes letter 2 and three distinct seasonal items complete 3", function()
+  local progress = welcome()
+  for _, piece in ipairs({ "a", "b", "c" }) do progress = L.record_event(progress, "view-artwork", piece) end
+  progress = L.record_event(progress, "color-recall", L.VALUES.score)
+  progress = L.record_event(progress, "change-outfit")
   same(progress.completed, { 0, 1, 2 })
   same(progress.delivered, { 0, 1, 2, 3 })
-  eq(L.quest_view(progress, L.letter_by_id(2)).done, 3)
-  eq(L.quest_view(progress, L.letter_by_id(2)).completed, true)
+
+  progress = L.record_event(progress, "seasonal-item", "tree")
+  progress = L.record_event(progress, "seasonal-item", "tree")
+  same(progress.completed, { 0, 1, 2 })
+  eq(progress.counters["seasonal-item"], 1)
+  progress = L.record_event(progress, "seasonal-item", "wreath")
+  progress = L.record_event(progress, "seasonal-item", "star")
+  same(progress.completed, { 0, 1, 2, 3 })
+  same(progress.delivered, { 0, 1, 2, 3, 4 })
 end)
 
-test("letters: a plain quest view caps at one", function()
-  local progress = L.start_progress()
-  eq(L.quest_view(progress, L.letter_by_id(0)).done, 0)
-  eq(L.quest_view(progress, L.letter_by_id(0)).count, nil)
+test("letters: a guest finishing the demo keeps letter 4, and letter 5 never arrives before an account", function()
+  local guest = through_letter_3(false)
+  same(guest.delivered, { 0, 1, 2, 3, 4 })
+  guest = L.record_event(guest, "account-created")
+  same(guest.completed, { 0, 1, 2, 3, 4 })
+  same(guest.delivered, { 0, 1, 2, 3, 4 }, "letters 5-8 are not delivered to guests")
+
+  local member = L.settle(L.from_slot(L.merge_slot(L.empty_slot(), L.to_slot(guest))))
+  same(member.delivered, { 0, 1, 2, 3, 4, 5 })
+  same(member.completed, { 0, 1, 2, 3, 4 })
+  eq(L.current_letter(member).id, 5)
+end)
+
+test("letters: an account made earlier makes letter 4 complete as soon as it is delivered", function()
+  local progress = welcome(true)
+  for _, piece in ipairs({ "a", "b", "c" }) do progress = L.record_event(progress, "view-artwork", piece) end
+  progress = L.record_event(progress, "account-created")
+  same(progress.completed, { 0 })
+  progress = L.record_event(progress, "color-recall", L.VALUES.score)
+  progress = L.record_event(progress, "change-outfit")
+  for _, item in ipairs({ "tree", "wreath", "star" }) do progress = L.record_event(progress, "seasonal-item", item) end
+  same(progress.completed, { 0, 1, 2, 3, 4 })
+  same(progress.delivered, { 0, 1, 2, 3, 4, 5 })
+end)
+
+test("letters: room cleaning is free only while letter 5 is the active quest", function()
+  local progress = through_letter_3(true)
+  progress = L.record_event(progress, "account-created")
+  eq(L.current_letter(progress).id, 5)
+  eq(L.room_cleaning_free(progress), true)
   progress = L.record_event(progress, "room-clean")
-  eq(L.quest_view(progress, L.letter_by_id(0)).done, 1)
+  same(progress.completed, { 0, 1, 2, 3, 4, 5 })
+  same(progress.delivered, { 0, 1, 2, 3, 4, 5, 6 })
+  eq(L.room_cleaning_free(progress), false)
+  eq(L.room_cleaning_free(welcome()), false)
 end)
 
-test("letters: the chain stops at the first unavailable letter", function()
-  local progress = L.start_progress()
+test("letters: placing a decoration then only the configured fish completes 6 and 7", function()
+  local progress = through_letter_3(true)
+  progress = L.record_event(progress, "account-created")
   progress = L.record_event(progress, "room-clean")
   progress = L.record_event(progress, "place-decoration")
-  for _, piece in ipairs({ "a", "b", "c" }) do
-    progress = L.record_event(progress, "view-artwork", piece)
-  end
-  progress = L.record_event(progress, "finish-minigame")
-  progress = L.record_event(progress, "change-outfit")
-  same(progress.completed, { 0, 1, 2, 3, 4 })
-  same(progress.delivered, { 0, 1, 2, 3, 4 })
-  eq(has_value(progress.delivered, 5), false)
+  same(progress.completed, { 0, 1, 2, 3, 4, 5, 6 })
+  same(progress.delivered, { 0, 1, 2, 3, 4, 5, 6, 7 })
+
+  local wrong = L.record_event(progress, "fish-caught", "golden fish")
+  ok(wrong == progress, "Wade's golden fish is not the fish of the day")
+  progress = L.record_event(progress, "fish-caught", L.VALUES["fish of the day"])
+  same(progress.completed, { 0, 1, 2, 3, 4, 5, 6, 7 })
+  same(progress.delivered, { 0, 1, 2, 3, 4, 5, 6, 7, 8 })
+  eq(L.current_letter(progress).id, 8)
+  eq(L.quest_view(progress, L.letter_by_id(8)).done, 0)
 end)
 
 test("letters: a repeated event is idempotent, counted and plain alike", function()
-  local cleaned = L.record_event(L.start_progress(), "room-clean")
-  local again = L.record_event(cleaned, "room-clean")
-  ok(again == cleaned)
+  local cleaned = L.record_event(welcome(), "welcome")
+  ok(L.record_event(cleaned, "welcome") == cleaned)
 
-  local progress = L.record_event(L.start_progress(), "room-clean")
-  progress = L.record_event(progress, "place-decoration")
-  progress = L.record_event(progress, "view-artwork", "piece-a")
-  local duplicate = L.record_event(progress, "view-artwork", "piece-a")
-  ok(duplicate == progress)
-  eq(duplicate.counters["view-artwork"], 1)
+  local progress = welcome()
+  for _, piece in ipairs({ "a", "b", "c" }) do progress = L.record_event(progress, "view-artwork", piece) end
+  progress = L.record_event(progress, "color-recall", L.VALUES.score)
+  progress = L.record_event(progress, "change-outfit")
+  local before = progress
+  ok(L.record_event(progress, "change-outfit") == before)
+  ok(L.record_event(progress, "view-artwork", "a") == before)
 end)
 
-test("letters: an early event is kept and completes as soon as its letter arrives", function()
-  local progress = L.record_event(L.start_progress(), "place-decoration")
-  same(progress.delivered, { 0 })
-  progress = L.record_event(progress, "room-clean")
-  same(progress.completed, { 0, 1 })
-  same(progress.delivered, { 0, 1, 2 })
+test("letters: unknown kinds and malformed details change nothing", function()
+  local progress = welcome()
+  ok(L.record_event(progress, "not-a-kind") == progress)
+  ok(L.record_event(progress, "view-artwork") == progress)
+  ok(L.record_event(progress, "color-recall", "nope") == progress)
+  ok(L.record_event(progress, "fish-caught", "bass") == progress)
 end)
 
-test("letters: opening a letter is recorded once and does not invent an unavailable next letter", function()
-  local progress = L.start_progress()
+test("letters: opening a letter is recorded once and does not invent a next letter", function()
+  local progress = welcome()
   progress = L.open_letter_progress(progress, 0)
   same(progress.opened, { 0 })
   ok(L.open_letter_progress(progress, 0) == progress)
   ok(L.open_letter_progress(progress, 3) == progress)
-  same(ids_of(L.unopened_letters(progress)), { 1 })
+  same(ids_of(L.unopened_letters(progress)), {})
+  same(progress.delivered, { 0 })
 end)
 
 test("letters: empty progress has no delivered letters", function()
   same(L.empty_progress().delivered, {})
+  eq(L.empty_progress().account, false)
   eq(L.current_letter(L.empty_progress()), nil)
   same(L.unopened_letters(L.empty_progress()), {})
 end)
@@ -158,10 +238,11 @@ end)
 test("letters: a member's local letters become a slot doc the server accepts, and come back the same", function()
   local local_progress = {
     version = 1,
+    account = true,
     delivered = { 1, 0 },
     opened = { 0 },
     completed = { 0 },
-    counters = { ["room-clean"] = 1, ["view-artwork"] = 2 },
+    counters = { ["view-artwork"] = 3, ["color-recall"] = 1 },
     seen = { ["view-artwork"] = { "b2", "a1", "a1" } },
   }
   local slot = S.to_slot(local_progress)
@@ -170,15 +251,16 @@ test("letters: a member's local letters become a slot doc the server accepts, an
   same(slot.seen["view-artwork"], { "b2", "a1" })
   local back = S.from_slot(S.merge_slot(S.empty_slot(), slot))
   same(back.delivered, { 0, 1 })
-  same(back.counters, { ["room-clean"] = 1, ["view-artwork"] = 2 })
+  same(back.counters, { ["view-artwork"] = 3, ["color-recall"] = 1 })
   same(back.seen, { ["view-artwork"] = { "a1", "b2" } })
+  eq(back.account, true)
 end)
 
 test("letters: to_slot drops invalid kinds and counts, sorts ids and de-duplicates seen", function()
   local progress = S.empty_progress()
   progress.delivered = { 2, 0, 2 }
   progress.counters = { ["room-clean"] = 1, ["Bad Kind"] = 2, ["view-artwork"] = "x" }
-  progress.seen = { ["view-artwork"] = { "b", "a", "b" }, ["Bad Kind"] = { "x" }, ["seasonal-items"] = "no" }
+  progress.seen = { ["view-artwork"] = { "b", "a", "b" }, ["Bad Kind"] = { "x" }, ["seasonal-item"] = "no" }
   local slot = S.to_slot(progress)
   same(slot.delivered, { 0, 2 })
   same(slot.counters, { ["room-clean"] = 1 })
@@ -189,11 +271,12 @@ end)
 test("letters: the upload is idempotent: merging the same local progress twice changes nothing", function()
   local local_progress = {
     version = 1,
+    account = true,
     delivered = { 0, 1 },
     opened = { 0, 1 },
     completed = { 0 },
-    counters = { ["room-clean"] = 1 },
-    seen = {},
+    counters = { ["view-artwork"] = 3 },
+    seen = { ["view-artwork"] = { "a", "b", "c" } },
   }
   local once = S.merge_slot(S.empty_slot(), S.to_slot(local_progress))
   same(S.merge_slot(once, S.to_slot(local_progress)), once)
@@ -210,7 +293,7 @@ test("letters: a letter opened or completed on any device stays so, and counters
     delivered = { 0, 1 },
     opened = { 0, 1 },
     completed = { 0 },
-    counters = { ["room-clean"] = 1, ["view-artwork"] = 3 },
+    counters = { ["view-artwork"] = 3, ["color-recall"] = 1 },
   })
   local laptop = doc({
     delivered = { 0, 2, 1 },
@@ -222,7 +305,7 @@ test("letters: a letter opened or completed on any device stays so, and counters
     delivered = { 0, 1, 2 },
     opened = { 0, 1 },
     completed = { 0, 1 },
-    counters = { ["change-outfit"] = 1, ["room-clean"] = 1, ["view-artwork"] = 3 },
+    counters = { ["change-outfit"] = 1, ["color-recall"] = 1, ["view-artwork"] = 3 },
     seen = {},
   })
 end)
@@ -343,17 +426,23 @@ test("letters: encode_slot writes empty maps as objects and escapes JSON strings
   ok(encoded:find('"seen":{"view-artwork":["a\\"b\\\\c\\nd\\te\\u0001"]}', 1, true))
 end)
 
-test("letters: the first visit delivers letter 0 once", function()
-  local Letters = require "lua.letters"
-  local p = Letters.ensure_started(Letters.empty_progress())
+test("letters: the room's start message no longer delivers letter 0 by itself", function()
+  local p = L.ensure_started(L.empty_progress())
+  same(p.delivered, {})
+  p = L.record_event(p, "welcome")
+  p = L.ensure_started(p)
   eq(p.delivered[1], 0)
-  local again = Letters.ensure_started(p)
-  eq(#again.delivered, #p.delivered)
 end)
 
 test("letters: a slot read back is settled, as memberProgress does", function()
-  local doc = { delivered = { 0 }, opened = {}, completed = {}, counters = { ["room-clean"] = 1 }, seen = {} }
+  local doc = {
+    delivered = { 0 },
+    opened = {},
+    completed = {},
+    counters = { ["view-artwork"] = 3 },
+    seen = { ["view-artwork"] = { "a", "b", "c" } },
+  }
   local p = L.settle(L.from_slot(doc))
-  eq(#p.completed, 1)
+  same(p.completed, { 0 })
   eq(p.delivered[2], 1)
 end)

@@ -19,7 +19,7 @@ local function q(s) return (string.format("%q", tostring(s)):gsub("\\\n", "\\n")
 -- fields from their design rects. reset empties them; focus names the one to focus.
 function M.place_js(group, fields, boxes, reset, focus)
   local out = { "(function(){window.__tmKey=window.__tmKey||{};window.__tmFields=window.__tmFields||{};",
-    "function f(id,tag,group){var e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;e.__tmKbGroup=group;",
+    "function f(id,tag,group){var e=document.getElementById(id);if(!e){e=document.createElement(tag);e.id=id;",
     "e.style.cssText='position:fixed;margin:0;padding:0;border:0;background:transparent;outline:none;resize:none;z-index:10;'+",
     "'font-family:\"Sniglet\",ui-rounded,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;';",
     "e.addEventListener('keydown',function(ev){ev.stopPropagation();if(ev.key==='Escape'){window.__tmKey[", q(group), "]='escape'}",
@@ -67,15 +67,6 @@ function M.place_js(group, fields, boxes, reset, focus)
       out[#out + 1] = "e.addEventListener('input',n);e.addEventListener('change',n);"
     end
     out[#out + 1] = ("at(e,%s);"):format(box)
-    -- A field the card has hidden while the tray keyboard is up stays in the page (display block, so
-    -- the tray's Next still finds it) but is invisible and cannot take a tap. Focusing it through
-    -- Next lets the card reveal it in the next draw.
-    if fd.hidden then
-      out[#out + 1] = "e.style.opacity='0';e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');"
-    else
-      out[#out + 1] = "e.style.opacity='';e.style.pointerEvents='';e.removeAttribute('aria-hidden');"
-    end
-    out[#out + 1] = "if(window.__tmKbPrepare)window.__tmKbPrepare(e);"
     -- A redraw must not disturb the field being typed in: assigning an equal value moves the caret
     -- to the end on some browsers, and re-focusing can drop a phone keyboard.
     if reset then out[#out + 1] = "if(e.value!=='')e.value='';" end

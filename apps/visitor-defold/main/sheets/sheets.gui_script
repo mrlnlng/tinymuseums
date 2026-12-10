@@ -1134,13 +1134,19 @@ end
 local function place_page_fields(self)
   local list, boxes, by_field = page_fields(self)
   self.page_ids = by_field
-  html5.run(TextInput.hide_group_js(GROUP))
   local focus = self.focus and by_field[self.focus] or nil
   if self.skip_focus then focus = nil; self.skip_focus = false end
-  if #list == 0 then return end
+  -- Only fields that left the view are hidden; the ones still drawn stay mounted (a redraw while the
+  -- countdown ticks must not hide, re-value or re-focus the <input> being typed in).
+  if #list == 0 then html5.run(TextInput.hide_group_js(GROUP)); return end
+  local ids = {}
+  for _, fd in ipairs(list) do ids[#ids + 1] = GROUP .. "-" .. fd.id end
+  html5.run(TextInput.hide_others_js(GROUP, ids))
   html5.run(TextInput.place_js(GROUP, list, boxes, false, focus))
   for _, fd in ipairs(list) do fd.field.page_text = fd.field.text end
-  self.refocus_n, self.refocus_id = 30, focus
+  -- A canvas press hands focus back when it ends, so a desktop redraw refocuses for a few frames. On
+  -- touch the tap lands on the real <input>: a script focus loop would fight the phone's keyboard.
+  if not self.touch then self.refocus_n, self.refocus_id = 30, focus end
 end
 
 local function place_root(self)

@@ -26,7 +26,7 @@ const SHOT = process.env.SHOT !== '0'
 const CODE = '123456'
 const EMAIL = 'grown@example.test'
 const MEMBER_ID = '11111111-2222-4333-8444-555555555555'
-const RESEND_SECONDS = 2 // the game reads the server's resendAfterSeconds; 2 keeps the lab quick
+const RESEND_SECONDS = 5 // the game reads the server's resendAfterSeconds; 5 leaves three countdown redraws inside the typing check
 
 const SIZES = [
   { label: '828x309', w: 828, h: 309, dpr: 3, touch: true, mobile: true, phone: true },
@@ -729,6 +729,42 @@ async function sendCodeFrom(s, email) {
   await s.tapAction('submit')
 }
 
+// The code card's resend link counts down once a second, redrawing the card under the field being
+// typed in. The exact <input> must stay mounted, visible and focused, with its value and caret.
+async function codeFieldRedrawCheck(s) {
+  if (s.size.label !== '828x309' && s.size.label !== '1366x768') return
+  await s.focusField('code')
+  const seeded = await s.page.evaluate(() => {
+    const e = document.getElementById('tm-sheet-code')
+    if (!e) return false
+    e.focus()
+    try { e.setSelectionRange(e.value.length, e.value.length) } catch {}
+    window.__labCodeEl = e
+    return document.activeElement === e
+  })
+  const mark = s.mark()
+  await s.page.keyboard.type('123')
+  const started = Date.now()
+  let same = true, hidden = false, value = '', caret = -1
+  while (Date.now() - started < 3500) {
+    const st = await evalSafe(s.page, () => {
+      const e = window.__labCodeEl
+      if (!e || !document.body.contains(e)) return { gone: true }
+      return { same: document.activeElement === e, display: getComputedStyle(e).display,
+        value: e.value, caret: e.selectionStart }
+    })
+    if (!st || st.gone || st.display === 'none') hidden = true
+    if (!st || !st.same) same = false
+    if (st && typeof st.value === 'string') value = st.value
+    if (st && typeof st.caret === 'number') caret = st.caret
+    await sleep(100)
+  }
+  const redraws = s.lines.slice(mark).filter((l) => /^TM_SHEET account code card=/.test(l.text)).length
+  check(seeded && same && !hidden && value === '123' && caret === 3 && redraws >= 3, 'bug',
+    'redraw: the focused code input keeps its node, focus, value and caret through the countdown',
+    `seeded=${seeded} same=${same} hidden=${hidden} value=${JSON.stringify(value)} caret=${caret} redraws=${redraws}`)
+}
+
 // ---------------------------------------------------------------------------------------------------
 // The flows
 // ---------------------------------------------------------------------------------------------------
@@ -774,6 +810,7 @@ async function signUpFlow(s) {
     check(tray.on && tray.numericShown && !tray.lettersShown, 'bug', 'create: the code field opens the digits-only tray', JSON.stringify(tray))
   }
   await s.checkInputs('create: code typing')
+  await codeFieldRedrawCheck(s)
   // Wrong code: the sixth digit submits by itself, and the line says how many tries are left.
   await s.setValue('code', '000000')
   check(Boolean(await waitFor(() => s.any(/That code doesn't match\. 4 tries left\./), 5000)), 'bug',

@@ -23,27 +23,42 @@ test("atelier: the closet lays out as the web's at 390x844", function()
   box(A.bubble(L.wheel, 3), 359.6, 636.8, 37.8, 37.8, "third bubble on")
 end)
 
-test("atelier: the mirror lays out as the web's at 390x844", function()
+-- The oval mirror (2026-12-10) has its own art, so its close-up no longer follows the web's tall mirror.
+test("atelier: the oval mirror's close-up lays out at 390x844", function()
   local L = A.mirror(390, 844)
-  box(L.frame, 58.7, 82, 272.6, 680, "frame")
-  box(L.glass, 97.4, 208.5, 199.5, 483.5, "glass")
-  box(L.prev, 6.9, 400, 44, 44, "previous")
-  box(L.next, 339.1, 400, 44, 44, "next")
-  box(L.reflection, 127.3, 247.1, 139.7, 420.7, "reflection")
-  near(L.gems[1].x, 126.9, 0.6, "first gem")
-  near(L.gems[4].x + L.gems[4].w, 126.9 + 136.3, 0.6, "last gem")
-  near(L.step, 131.7, 0.6, "reflection step")
+  box(L.frame, 58, 245.9, 274, 352.3, "frame")
+  near(L.frame.w / L.frame.h, 420 / 540, 1e-9, "the art's own shape")
+  box(L.glass, 86.8, 295.5, 217.8, 275.1, "glass")
+  box(L.prev, 6.2, 400, 44, 44, "previous")
+  box(L.next, 339.8, 400, 44, 44, "next")
+  box(L.reflection, 119.4, 323, 152.5, 214.6, "reflection")
+  near(L.step, 143.8, 0.6, "reflection step")
+  -- The figure stands inside the oval: its feet where the glass is still wide enough, its head below the top.
+  local g = L.glass
+  local function across(y) local v = (y - g.y - g.h / 2) / (g.h / 2); return g.w * math.sqrt(math.max(0, 1 - v * v)) end
+  ok(L.feet_y < g.y + g.h and across(L.feet_y) > 0.55 * g.w, "feet clear of the oval's bottom")
+  ok(L.feet_y - L.figure_h > g.y + 0.1 * g.h, "head below the top of the glass")
+  -- The gems sit round the frame's top arc, left to right and mirror-symmetric.
+  eq(#L.gems, 4)
+  for i = 2, 4 do ok(L.gems[i].x > L.gems[i - 1].x, "gems run left to right") end
+  local cx = L.frame.x + L.frame.w / 2
+  near(cx - (L.gems[1].x + L.gems[1].w / 2), (L.gems[4].x + L.gems[4].w / 2) - cx, 2, "symmetric about the glass")
+  ok(L.gems[2].y + L.gems[2].h / 2 < g.y + 0.06 * g.h, "on the frame, at the top of the glass")
 end)
 
-test("atelier: the room mirror has the web's four-gem strip", function()
+test("atelier: the room's oval mirror has four gems round its frame", function()
   local mirror
   for _, it in ipairs(A.entrance(1.8)) do if it.name == "mirror" then mirror = it end end
+  near(mirror.w / mirror.h, 420 / 540, 1e-9, "the art's own shape")
   local gems = A.room_gems(mirror)
   eq(#gems, 4)
-  near(gems[1].w, mirror.w / 8, 1e-9, "gem cell")
-  near(gems[1].x, mirror.x - 0.375 * mirror.w * 0.5, 1e-9, "first gem")
-  near(gems[4].x, mirror.x + 0.375 * mirror.w * 0.5, 1e-9, "last gem")
-  near(gems[1].y, mirror.y + (0.5 - 0.158) * mirror.h, 1e-9, "strip y")
+  near(gems[1].w, mirror.w * 0.13, 1e-9, "gem cell")
+  for i, s in ipairs(A.gem_spots()) do
+    near(gems[i].x, mirror.x + (s.u - 0.5) * mirror.w, 1e-9, "gem x")
+    near(gems[i].y, mirror.y + (0.5 - s.v) * mirror.h, 1e-9, "gem y")
+  end
+  ok(gems[2].y > mirror.y + mirror.h * (0.5 - 0.141 - 0.02), "the top gems at the glass's top edge")
+  ok(gems[1].y < gems[2].y, "the outer gems lower on the arc")
   ok(gems[1].z > mirror.z, "over the mirror art")
 end)
 

@@ -327,7 +327,7 @@ local function pose_slides(self, dt, css_w, css_h)
     s.x, s.alpha = s.from + (s.to - s.from) * e, s.from_a + (s.to_a - s.from_a) * p
     s.figure:pose({ dt = dt, x = v.cx + (centre + s.x + st.drag - css_w / 2) * k, base = v.cy + (css_h / 2 - L.feet_y) * k,
       height = L.figure_h * k, z = STAGE_Z + (s.to == 0 and 0.2 or 0.1), moving = false, facing = "left",
-      clip = clip, alpha = s.alpha })
+      clip = clip, oval = true, alpha = s.alpha })
   end
 end
 
@@ -386,7 +386,7 @@ local function pose_reflection(self, dt, t, velocity, jump)
     self.reflection:pose({ dt = dt, x = t.x, base = math.max(0, -(b.centerY - b.height / 2)), rise = t.height * DEPTH_SCALE,
       height = h, z = REFLECTION_Z, moving = math.abs(velocity) > 0.05, facing = self.facing < 0 and "left" or "right",
       speed = math.abs(velocity) / C.move.maxSpeed, jump = jump, shadow = false, alpha = REFLECTION_ALPHA,
-      clip = { fx(g.x - g.w / 2), fy(g.y - g.h / 2), fx(g.x + g.w / 2), fy(g.y + g.h / 2) } })
+      clip = { fx(g.x - g.w / 2), fy(g.y - g.h / 2), fx(g.x + g.w / 2), fy(g.y + g.h / 2) }, oval = true })
   end
   if on ~= self.reflection.visible then
     self.reflection:show(on)

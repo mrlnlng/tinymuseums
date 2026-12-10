@@ -64,7 +64,7 @@ await picture('shelf', 678)
 await picture('cabinet', 740)
 await picture('jewelry-box', 275)
 await picture('perfume', 206)
-await picture('mirror', 400)          // the source is 190 wide; the web scales it up too
+names.push('mirror')                   // the owner's oval mirror (2026-12-10) is kept as drawn: see assets/SOURCES.md
 await picture('wardrobe-closed', 743) // 619 x1.2
 await picture('wardrobe-open', 743)
 await picture('spotlight', 717)
@@ -161,11 +161,9 @@ const CONTROLS = {
   beacon: svg(64, 64, `<defs><radialGradient id="b" cx="0.5" cy="0.52" r="0.5"><stop offset="0" stop-color="rgb(255,240,190)" stop-opacity="0.42"/>` +
     `<stop offset="0.52" stop-color="rgb(255,228,160)" stop-opacity="0.12"/><stop offset="0.76" stop-color="rgb(255,228,160)" stop-opacity="0"/></radialGradient></defs>` +
     `<ellipse cx="32" cy="33.3" rx="34.6" ry="29.4" fill="url(#b)"/>`),
-  // .mirror-reflection::after over the entrance mirror's glass (0.4127 wide per high): the 130deg sheen and the blue wash.
-  'glass-sheen': svg(41.27, 100, `<defs><linearGradient id="m" gradientUnits="userSpaceOnUse" x1="-16.09" y1="19.18" x2="57.36" y2="80.82">` +
-    `<stop offset="0.18" stop-color="#fff" stop-opacity="0"/><stop offset="0.24" stop-color="#fff" stop-opacity="0.28"/><stop offset="0.31" stop-color="#fff" stop-opacity="0"/>` +
-    `<stop offset="0.58" stop-color="#fff" stop-opacity="0"/><stop offset="0.62" stop-color="#fff" stop-opacity="0.18"/><stop offset="0.67" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>` +
-    `<rect width="41.27" height="100" fill="rgb(190,220,245)" fill-opacity="0.18"/><rect width="41.27" height="100" fill="url(#m)"/>`),
+  // The oval mirror's glass (0.7911 wide per high, lua/atelier.lua M.MIRROR.glass): the blue wash and two soft
+  // streaks along the art's own stripes, inside the ellipse.
+  'glass-sheen': svg(79.11, 100, `<defs><linearGradient id="m" gradientUnits="userSpaceOnUse" x1="91.21" y1="24.81" x2="-12.10" y2="75.19"><stop offset="0.18" stop-color="#fff" stop-opacity="0"/><stop offset="0.24" stop-color="#fff" stop-opacity="0.28"/><stop offset="0.31" stop-color="#fff" stop-opacity="0"/><stop offset="0.58" stop-color="#fff" stop-opacity="0"/><stop offset="0.62" stop-color="#fff" stop-opacity="0.18"/><stop offset="0.67" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><ellipse cx="39.555" cy="50" rx="39.555" ry="50" fill="rgb(190,220,245)" fill-opacity="0.18"/><ellipse cx="39.555" cy="50" rx="39.555" ry="50" fill="url(#m)"/>`),
   // .atelier-door-glow: an ellipse 50% x 42% at 50% 34% fading out by 72%, in the door's arched box.
   'door-glow': svg(70, 100, `<defs><radialGradient id="d" gradientUnits="userSpaceOnUse" cx="35" cy="34" r="35" gradientTransform="translate(35 34) scale(1 1.2) translate(-35 -34)">` +
     `<stop offset="0" stop-color="rgb(255,236,170)" stop-opacity="0.55"/><stop offset="0.72" stop-color="rgb(255,236,170)" stop-opacity="0"/></radialGradient></defs>` +

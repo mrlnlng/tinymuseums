@@ -62,6 +62,25 @@ test("atelier: the room's oval mirror has four gems round its frame", function()
   ok(gems[1].z > mirror.z, "over the mirror art")
 end)
 
+test("atelier: the owner's rug lies on the carpet in front of the mirror, under whoever walks over it", function()
+  local L = require "lua.layers"
+  local rug, mirror
+  for _, it in ipairs(A.entrance(1.8)) do
+    if it.name == "mirror-rug" then rug = it elseif it.name == "mirror" then mirror = it end
+  end
+  ok(rug, "the rug is laid")
+  near(rug.w / rug.h, 572 / 192, 1e-9, "the art's own shape")
+  ok(math.abs(rug.x - mirror.x) < 0.1 * mirror.w, "under the mirror")
+  ok(rug.w > 0.85 * mirror.w and rug.w < mirror.w, "a little narrower than the frame, as in the mock")
+  local feet = require("main.fixture").bunny.centerY - require("main.fixture").bunny.height / 2
+  ok(rug.y + rug.h / 2 < 0, "on the carpet, below the wall")
+  ok(math.abs(rug.y - rug.h / 2 - feet) < 0.1, "its front edge at the visitor's feet")
+  ok(rug.y + rug.h / 2 < mirror.y - mirror.h / 2, "below the mirror")
+  ok(rug.z > 0.15 and rug.z < 0.25, "over the carpet, under the cabinet and wardrobe")
+  ok(rug.z < L.PLAYER and rug.z < L.NPC.shadow, "under the visitor and the NPCs")
+  eq(rug.tap, nil, "takes no taps")
+end)
+
 test("atelier: the door glow breathes, brightens near and holds still", function()
   local b, o = A.door_glow(0, false, false)
   near(b, 1, 1e-9, "breath starts at brightness 1"); near(o, 0.35, 1e-9, "far opacity")

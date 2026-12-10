@@ -30,7 +30,7 @@ end
 -- Image aspects (the art's width / height).
 M.ASPECT = { wallpaper = 721 / 718, carpet = 978 / 201, curtains = 874 / 1512, ["curtain-swag"] = 1160 / 426,
   ["curtain-drape"] = 428 / 756, shelf = 422 / 61, cabinet = 557 / 388, ["jewelry-box"] = 1651 / 1036,
-  perfume = 1043 / 1036, mirror = 420 / 540, wardrobe = 1493 / 1528, spotlight = 717 / 692, ["platform-blue"] = 219 / 55,
+  perfume = 1043 / 1036, mirror = 420 / 540, ["mirror-rug"] = 572 / 192, wardrobe = 1493 / 1528, spotlight = 717 / 692, ["platform-blue"] = 219 / 55,
   ["bruce-tag"] = 815 / 706, ["bruce-frame-blue"] = 709 / 946, ["bruce-frame-cream"] = 409 / 531,
   ["bruce-painting-garden"] = 508 / 728, ["bruce-painting-pond"] = 281 / 401, ["mannequin-bare"] = 891 / 1710,
   ["mannequin-tutu"] = 891 / 1710, ["flower-bush"] = 548 / 198, column = 549 / 629, ["pillow-red"] = 225 / 118,
@@ -48,6 +48,12 @@ M.MIRROR = {
   glass = { left = 0.105, right = 0.900, top = 0.141, bottom = 0.922 },
   gems = { angles = { -38, -13, 13, 38 }, rx = 0.4295, ry = 0.4155, room = 0.13, closeup = 0.08 },
 }
+
+-- The owner's scalloped pink rug (2026-12-10), laid on the carpet in front of the mirror as in their mock:
+-- at mock x, y (its centre), width wide, a little in front of the cabinet's and wardrobe's feet with its
+-- front edge at the visitor's feet. z: over the carpet (0.15) and under the cabinet, the wardrobe and
+-- everyone who walks over it.
+M.RUG = { x = 687, y = 700, width = 208, z = 0.16 }
 
 -- The gems' centres as fractions of the art, y down from its top.
 function M.gem_spots()
@@ -80,6 +86,7 @@ function M.entrance(half)
   picture("cabinet", 330, 566, 463, 0.25)
   picture("jewelry-box", 285, 403, 172, 0.27)
   picture("perfume", 430, 398, 129, 0.27)
+  picture("mirror-rug", M.RUG.x, M.RUG.y, M.RUG.width, M.RUG.z)
   local mirror = picture("mirror", M.MIRROR.x, M.MIRROR.y, M.MIRROR.width, 0.3)
   -- The glass only: a tap there looks in.
   local g = M.MIRROR.glass

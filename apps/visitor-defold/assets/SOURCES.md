@@ -200,3 +200,6 @@ door as `broom-stand`; its floor shadow is part of the drawing. The held broom r
 - `atelier/glass-sheen.png` (237x300): the oval glass's sheen, drawn from the SVG in `tools/export-atelier.mjs`.
 - The glass box and gem places are in `lua/atelier.lua` `M.MIRROR`; the reflection is clipped to the
   ellipse in that box (`clip_oval` in `main/materials/painted.fp` and `clip_sprite.fp`).
+- `atelier/mirror-rug.png` (416x140): the owner's own drawing of a scalloped pink rug (572x192, already on a
+  transparent ground), scaled down. Laid in front of the mirror from the owner's mock (`lua/atelier.lua` `M.RUG`);
+  `tools/export-atelier.mjs` leaves it as it is.

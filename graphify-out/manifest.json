@@ -6758,9 +6758,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/presence.lua": {
-    "mtime": 1795997105.3114295,
-    "seen": 1796891837.1759732,
-    "ast_hash": "a140222693cc159d583f4924b08e5a3b",
+    "mtime": 1796894199.6877153,
+    "seen": 1796894512.0462487,
+    "ast_hash": "63950b38090d31e1747e716831500eb3",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/presence_peers.lua": {
@@ -6824,9 +6824,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/presence_test.lua": {
-    "mtime": 1795997105.3139708,
-    "seen": 1796891837.1762729,
-    "ast_hash": "b4266cc4a37d3bca6179054968f7ce5a",
+    "mtime": 1796894199.6902976,
+    "seen": 1796894512.0465705,
+    "ast_hash": "47413786f9fe705e94a42cf69226d2a3",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/viewer_test.lua": {

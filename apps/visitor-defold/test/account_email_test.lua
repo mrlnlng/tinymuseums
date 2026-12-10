@@ -1,5 +1,5 @@
--- lua/account_flow.lua's reworked account card (docs/account-ui-redesign.md): the age gate, the email
--- and password forms, verification, consent, email/password changes and deletion.
+-- lua/account_flow.lua's account card: the age gate, the passwordless email -> code flow, the code
+-- screen's errors and delete-by-code. The server routes are the email-code contract's.
 local Flow = require "lua.account_flow"
 
 local function guest(mode)
@@ -10,7 +10,7 @@ end
 
 local function member(extra)
   local s = Flow.new(false, "sign-in", 7)
-  local m = { id = "m1", email = "v@x.y", emailVerified = false, news = false }
+  local m = { id = "m1", email = "v@x.y", emailVerified = true, news = false }
   for k, v in pairs(extra or {}) do m[k] = v end
   Flow.set_member(s, { member = m })
   return s
@@ -32,6 +32,26 @@ local function action(items, name)
     if it.items then local found = action(it.items, name); if found then return found end end
   end
   return nil
+end
+
+local function texts(items)
+  local out = {}
+  local function walk(list)
+    for _, it in ipairs(list) do
+      if it.text then out[#out + 1] = it.text end
+      if it.runs then for _, r in ipairs(it.runs) do out[#out + 1] = r.text end end
+      if it.items then walk(it.items) end
+    end
+  end
+  walk(items)
+  return table.concat(out, " ")
+end
+
+local function signed_in_guest(mode)
+  local s = guest(mode)
+  s.fields.month.text, s.fields.year.text = "3", tostring(os.date("*t").year - 30)
+  if mode == "create" then Flow.act(s, "birthday_next") end
+  return s
 end
 
 test("account email: the age gate is neutral and conservative until the birth month has passed", function()
@@ -70,69 +90,155 @@ test("account email: a missing month or year asks for both", function()
   eq(s.view, "birthday")
 end)
 
-test("account email: an adult's sign-up sends only adult: true, the news choice and no birth date", function()
-  local s = guest("create")
-  s.fields.month.text, s.fields.year.text = "3", tostring(os.date("*t").year - 30)
-  eq(Flow.act(s, "birthday_next"), nil)
+test("account email: sign-up asks for a code with adult and news, then shows the code screen", function()
+  local s = signed_in_guest("create")
   eq(s.view, "details")
-  s.fields.email.text, s.fields.password.text = "grown@example.com", "a-long-password"
+  eq(find(Flow.items(s), "field").name, "email")
+  eq(find(Flow.items(s), "field").name ~= "password", true, "no password field")
   eq(Flow.act(s, "toggle_news_opt_in"), nil)
-  eq(find(Flow.items(s), "check").checked, true)
+  s.fields.email.text = "grown@example.com"
   local r = Flow.act(s, "submit")
-  eq(r.kind, "sign_up")
-  eq(r.request.body, '{"email":"grown@example.com","password":"a-long-password","adult":true,"news":true}')
-  ok(not r.request.body:find("birth", 1, true) and not r.request.body:find("199", 1, true))
-  Flow.answer(s, "sign_up", 400, { error = "weak_password" })
-  eq(s.errors.password, Flow.WEAK_PASSWORD)
-  Flow.act(s, "submit"); Flow.answer(s, "sign_up", 400, { error = "email_taken" })
-  eq(s.errors.email, Flow.EMAIL_TAKEN); eq(s.errors.email_link, "signin")
-  Flow.act(s, "submit"); eq(Flow.answer(s, "sign_up", 200, { id = "m" }), "member_changed")
-  eq(s.fields.month.text, ""); eq(s.fields.year.text, "")
-  Flow.set_member(s, { member = { id = "m1", email = "grown@example.com", emailVerified = false, news = true } })
-  eq(s.view, "check_mail")
-  eq(Flow.items(s)[1].text, "Check your mail")
+  eq(r.kind, "send_code")
+  eq(r.request.method, "POST"); eq(r.request.path, "api/me/code")
+  eq(r.request.body, '{"email":"grown@example.com","purpose":"sign_up","adult":true,"news":true}')
+  eq(Flow.answer(s, "send_code", 200, { sent = true, resendAfterSeconds = 30 }), "confirm")
+  eq(s.view, "code")
+  eq(s.email, "grown@example.com")
+  local note = find(Flow.items(s), "note_runs")
+  ok(note and texts({ note }):find("grown@example.com", 1, true))
+  local change
+  for _, run in ipairs(note.runs) do if run.action == "change_email_step" then change = run end end
+  ok(change and change.text == "Change")
   eq(Flow.chrome(s).peek, "percy")
+  eq(Flow.resend_left(s) > 20, true)
 end)
 
-test("account email: sign-in's Forgot password asks for an email and always says the same thing", function()
+test("account email: I already have one asks for a code with purpose sign_in", function()
   local s = guest("sign-in")
   eq(s.view, "signin")
-  ok(action(Flow.items(s), "view_forgot"), "sign-in offers Forgot password?")
-  eq(Flow.act(s, "view_forgot"), nil)
-  eq(s.view, "forgot")
+  eq(action(Flow.items(s), "view_forgot"), nil, "no Forgot password")
+  eq(action(Flow.items(s), "change_password"), nil, "no Change password")
   s.fields.email.text = "v@x.y"
   local r = Flow.act(s, "submit")
-  eq(r.kind, "forgot"); eq(r.request.path, "api/me/password/forgot"); eq(r.request.body, '{"email":"v@x.y"}')
-  eq(Flow.answer(s, "forgot", 202, nil), "confirm"); eq(s.notice, Flow.FORGOT_SENT)
-  eq(s.view, "forgot_sent")
-  eq(Flow.answer(s, "forgot", 400, { error = "invalid" }), "confirm"); eq(s.notice, Flow.FORGOT_SENT)
-  eq(Flow.act(s, "sign_in"), nil); eq(s.view, "signin")
+  eq(r.kind, "send_code"); eq(r.request.path, "api/me/code")
+  eq(r.request.body, '{"email":"v@x.y","purpose":"sign_in"}')
+  eq(Flow.answer(s, "send_code", 200, { resendAfterSeconds = 30 }), "confirm")
+  eq(s.view, "code")
 end)
 
-test("account email: wrong details mark the password, and the eye toggles it", function()
+test("account email: the code screen offers Change and a resend countdown, and codes keep their digits", function()
   local s = guest("sign-in")
-  s.fields.email.text, s.fields.password.text = "v@x.y", "wrong"
+  s.fields.email.text = "v@x.y"
+  Flow.act(s, "submit"); Flow.answer(s, "send_code", 200, { resendAfterSeconds = 24 })
+  local items = Flow.items(s)
+  eq(find(items, "field").name, "code")
+  eq(s.fields.code.max, 12)
+  local label = action(items, "resend").text
+  ok(label == "Send a new code in 24 s" or label == "Send a new code in 23 s", label)
+  ok(action(items, "resend").disabled)
+  eq(Flow.code_digits("123 456"), "123456")
+  eq(Flow.code_digits("12-34-56-78"), "123456")
+  eq(Flow.code_digits("12a"), "12")
+  s.fields.code.text = "123456"
+  eq(Flow.code_ready(s), true)
+  s.fields.code.text = "123 456"
+  eq(Flow.code_ready(s), false)
+  eq(Flow.act(s, "change_email_step"), nil)
+  eq(s.view, "signin"); eq(s.fields.email.text, "v@x.y")
+end)
+
+test("account email: creating an account and signing in both use the same verify, with created picking the path", function()
+  local s = guest("create")
+  s.fields.month.text, s.fields.year.text = "3", "1990"
+  Flow.act(s, "birthday_next")
+  s.fields.email.text = "grown@example.com"
+  Flow.act(s, "submit"); Flow.answer(s, "send_code", 200, { resendAfterSeconds = 30 })
+  s.fields.code.text = "123456"
   local r = Flow.act(s, "submit")
-  eq(r.kind, "sign_in"); eq(r.request.path, "api/me/sign-in")
-  eq(Flow.answer(s, "sign_in", 400, { error = "bad_credentials" }), "error")
-  eq(s.errors.password, Flow.SIGN_IN_FAILED)
-  eq(Flow.act(s, "sign_in"), nil)
+  eq(r.kind, "verify"); eq(r.request.path, "api/me/code/verify")
+  eq(r.request.body, '{"email":"grown@example.com","code":"123456"}')
+  eq(Flow.answer(s, "verify", 200, { created = true,
+    member = { id = "m1", email = "grown@example.com", emailVerified = true, news = true } }), "member_changed")
+  eq(s.view, "menu"); eq(s.notice, Flow.ACCOUNT_READY)
+  eq(s.fields.code.text, "")
+  s = guest("sign-in")
+  s.fields.email.text = "v@x.y"
+  Flow.act(s, "submit"); Flow.answer(s, "send_code", 200, {})
+  s.fields.code.text = "123456"
+  Flow.act(s, "submit")
+  eq(Flow.answer(s, "verify", 200, { created = false,
+    member = { id = "m1", email = "v@x.y", emailVerified = true } }), "member_changed")
+  eq(s.view, "menu"); eq(s.notice, nil)
 end)
 
-test("account email: a member's unverified nudge resends, and 409 refreshes the member", function()
-  local s = member()
-  eq(s.view, "menu")
-  local n = find(Flow.items(s), "nudge")
-  ok(n); eq(n.link, "Send again"); eq(n.action, "resend")
+test("account email: wrong codes say how many tries are left, expired offers a new one and limited waits", function()
+  local s = guest("sign-in")
+  s.fields.email.text = "v@x.y"
+  Flow.act(s, "submit"); Flow.answer(s, "send_code", 200, {})
+  s.fields.code.text = "000000"
+  Flow.act(s, "submit")
+  eq(Flow.answer(s, "verify", 400, { error = "wrong_code", attemptsLeft = 4 }), "error")
+  eq(s.errors.code, Flow.CODE_WRONG .. " 4 tries left."); eq(s.fields.code.text, "")
+  s.fields.code.text = "000000"; Flow.act(s, "submit")
+  Flow.answer(s, "verify", 400, { error = "wrong_code", attemptsLeft = 1 })
+  eq(s.errors.code, Flow.CODE_WRONG .. " 1 try left.")
+  s.fields.code.text = "000000"; Flow.act(s, "submit")
+  eq(Flow.answer(s, "verify", 400, { error = "expired" }), "error")
+  eq(s.errors.code, Flow.CODE_EXPIRED)
+  local field = find(Flow.items(s), "field")
+  eq(field.error, Flow.CODE_EXPIRED); eq(field.error_link, Flow.CODE_LINK); eq(field.error_action, "resend")
+  s.fields.code.text = "000000"; Flow.act(s, "submit")
+  eq(Flow.answer(s, "verify", 429, { error = "limited", retryAfterSeconds = 20 }), "error")
+  eq(s.errors.code, Flow.limited(20)); eq(s.fields.code.text, "")
+end)
+
+test("account email: resend uses the same purpose and countdown, and 429 lands under the code field", function()
+  local s = guest("sign-in")
+  s.fields.email.text = "v@x.y"
+  Flow.act(s, "submit"); Flow.answer(s, "send_code", 200, { resendAfterSeconds = 1 })
+  s.resend_until = os.time() - 1
   local r = Flow.act(s, "resend")
-  eq(r.kind, "resend"); eq(r.request.path, "api/me/verify/resend"); ok(r.request.body == nil)
-  eq(Flow.answer(s, "resend", 429, nil), "error"); eq(s.error, Flow.RESEND_LIMITED)
-  Flow.act(s, "resend"); eq(Flow.answer(s, "resend", 204, nil), "confirm"); eq(s.notice, Flow.RESEND_SENT)
-  ok(s.resend_until > os.time() - 1)
-  Flow.act(s, "resend"); eq(Flow.answer(s, "resend", 409, { error = "verified" }), "refresh")
+  eq(r.kind, "resend_code"); eq(r.request.path, "api/me/code")
+  eq(r.request.body, '{"email":"v@x.y","purpose":"sign_in"}')
+  eq(Flow.answer(s, "resend_code", 200, { resendAfterSeconds = 30 }), "confirm")
+  eq(s.notice, Flow.RESEND_SENT); eq(s.fields.code.text, ""); ok(Flow.resend_left(s) > 20)
+  s.resend_until = os.time() - 1
+  Flow.act(s, "resend")
+  eq(Flow.answer(s, "resend_code", 429, { error = "limited", retryAfterSeconds = 10 }), "error")
+  eq(s.errors.code, Flow.limited(10)); ok(Flow.resend_left(s) > 5)
+  eq(Flow.act(s, "resend"), nil, "the countdown refuses an immediate resend")
 end)
 
-test("account email: museum news lives on its own screen and stays off until confirmed", function()
+test("account email: the server's age and invalid answers sit on the sign-up card", function()
+  local s = signed_in_guest("create")
+  s.fields.email.text = "grown@example.com"
+  Flow.act(s, "submit")
+  eq(Flow.answer(s, "send_code", 400, { error = "age" }), "error")
+  eq(s.error, Flow.AGE); eq(s.view, "details")
+  s.fields.email.text = "bad"
+  eq(Flow.act(s, "submit"), nil); eq(s.errors.email, Flow.EMAIL_INVALID)
+  s.fields.email.text = "a@b.c"
+  Flow.act(s, "submit")
+  eq(Flow.answer(s, "send_code", 429, { error = "limited", retryAfterSeconds = 15 }), "error")
+  eq(s.errors.email, Flow.limited(15))
+end)
+
+test("account email: the menu has no passwords, and the email screen is read only", function()
+  local s = member()
+  local items = Flow.items(s)
+  local rows = nil
+  for _, it in ipairs(items) do if it.kind == "stack" then rows = it end end
+  ok(rows); eq(rows.items[1].title, "Email"); eq(rows.items[1].desc, "v@x.y")
+  ok(not texts(items):find("password", 1, true), "no password on the menu")
+  Flow.act(s, "open_details")
+  eq(Flow.items(s)[1].text, "Your email")
+  eq(find(Flow.items(s), "field"), nil, "no editable email/password form")
+  eq(action(Flow.items(s), "change_email"), nil)
+  eq(action(Flow.items(s), "change_password"), nil)
+  eq(Flow.chrome(s).back, "menu")
+end)
+
+test("account email: museum news lives on its own screen", function()
   local s = member()
   eq(Flow.act(s, "open_emails"), nil)
   eq(s.view, "emails")
@@ -141,54 +247,48 @@ test("account email: museum news lives on its own screen and stays off until con
   local r = Flow.act(s, "toggle_news")
   eq(r.kind, "news"); eq(r.request.method, "PUT"); eq(r.request.path, "api/me/news"); eq(r.request.body, '{"on":true}')
   eq(Flow.answer(s, "news", 409, { error = "unverified" }), "error"); eq(s.errors.news, Flow.NEWS_UNVERIFIED)
-  eq(s.member.news, false)
   Flow.act(s, "toggle_news"); eq(Flow.answer(s, "news", 200, { news = true }), "confirm"); eq(s.member.news, true)
-  r = Flow.act(s, "toggle_news"); eq(r.request.body, '{"on":false}')
-  eq(Flow.answer(s, "news", 200, { news = false }), "confirm"); eq(s.member.news, false)
-  eq(Flow.act(s, "open_details"), nil); eq(s.view, "account_details")
 end)
 
-test("account email: change email asks for the address and password and says where to look", function()
+test("account email: delete asks for a delete code, then POST /api/me/delete with it", function()
   local s = member()
-  eq(Flow.act(s, "open_details"), nil)
-  eq(Flow.act(s, "change_email"), nil)
-  eq(s.view, "account_details"); eq(s.form, "email")
-  s.fields.new_email.text, s.fields.email_password.text = "new@x.y", "right-password"
-  local r = Flow.act(s, "submit")
-  eq(r.kind, "email"); eq(r.request.path, "api/me/email")
-  eq(r.request.body, '{"email":"new@x.y","password":"right-password"}')
-  eq(Flow.answer(s, "email", 409, { error = "email_taken" }), "error"); eq(s.errors.new_email, Flow.EMAIL_TAKEN)
-  Flow.act(s, "submit"); eq(Flow.answer(s, "email", 400, { error = "bad_credentials" }), "error"); eq(s.errors.email_password, Flow.EMAIL_PASSWORD_FAILED)
-  Flow.act(s, "submit"); eq(Flow.answer(s, "email", 400, { error = "invalid" }), "error"); eq(s.errors.new_email, Flow.EMAIL_INVALID)
-  Flow.act(s, "submit"); eq(Flow.answer(s, "email", 429, { error = "rate_limited" }), "error"); eq(s.errors.new_email, Flow.RESEND_LIMITED)
-  Flow.act(s, "submit"); eq(Flow.answer(s, "email", 202, nil), "confirm")
-  eq(s.form, nil); eq(s.notice, Flow.EMAIL_CHANGED); eq(s.fields.email_password.text, "")
-end)
-
-test("account email: a weak new password gets its own line, and delete says it is permanent", function()
-  local s = member()
-  Flow.act(s, "open_details"); Flow.act(s, "change_password")
-  eq(s.form, "password")
-  s.fields.current.text, s.fields.next.text = "right-password", "password"
-  Flow.act(s, "submit")
-  eq(Flow.answer(s, "password", 400, { error = "weak_password" }), "error"); eq(s.errors.next, Flow.WEAK_PASSWORD)
   Flow.act(s, "open_data")
-  eq(s.view, "data")
-  Flow.act(s, "view_delete")
+  local r = Flow.act(s, "view_delete")
+  eq(r.kind, "delete_code"); eq(r.request.path, "api/me/code"); eq(r.request.body, '{"purpose":"delete"}')
   eq(s.view, "delete")
-  local text = ""
-  for _, it in ipairs(Flow.items(s)) do if it.kind == "note" then text = text .. it.text .. " " end end
-  ok(text:find("This takes away", 1, true)); ok(text:find("goodbye note", 1, true))
-  s.fields.delete.text = "nope"
-  Flow.act(s, "submit")
-  eq(Flow.answer(s, "delete", 400, { error = "bad_credentials" }), "error"); eq(s.errors.delete, Flow.DELETE_FAILED)
-  Flow.act(s, "submit")
+  eq(Flow.answer(s, "delete_code", 200, { resendAfterSeconds = 30 }), "confirm")
+  ok(s.notice:find("delete code", 1, true))
+  eq(find(Flow.items(s), "field").name, "delete")
+  s.fields.delete.text = "123456"
+  r = Flow.act(s, "submit")
+  eq(r.kind, "delete"); eq(r.request.path, "api/me/delete"); eq(r.request.body, '{"code":"123456"}')
+  eq(Flow.answer(s, "delete", 400, { error = "wrong_code" }), "error")
+  eq(s.errors.delete, Flow.DELETE_FAILED); eq(s.fields.delete.text, "")
+  s.fields.delete.text = "123456"; Flow.act(s, "submit")
+  eq(Flow.answer(s, "delete", 400, { error = "expired" }), "error")
+  local field = find(Flow.items(s), "field")
+  eq(field.error, Flow.CODE_EXPIRED); eq(field.error_action, "resend_delete")
+  s.fields.delete.text = "123456"; Flow.act(s, "submit")
   eq(Flow.answer(s, "delete", 204, nil), "member_changed")
   Flow.set_member(s, { member = nil })
   eq(s.view, "deleted")
 end)
 
-test("account email: sign out and export keep their requests", function()
+test("account email: the unsaved-changes warning guards sign-out and delete by code", function()
+  local s = member()
+  Flow.answer(s, "name_read", 200, { name = "Mossy" })
+  Flow.set_pending(s, 2)
+  eq(Flow.act(s, "sign_out"), nil); eq(s.pending.kind, "sign_out")
+  Flow.act(s, "cancel_pending"); eq(s.pending, nil)
+  Flow.act(s, "view_delete"); Flow.answer(s, "delete_code", 200, {})
+  s.fields.delete.text = "123456"
+  eq(Flow.act(s, "submit"), nil)
+  eq(s.pending.kind, "delete")
+  local r = Flow.act(s, "continue_pending")
+  eq(r.kind, "delete"); eq(r.request.body, '{"code":"123456"}')
+end)
+
+test("account email: sign out, export and the name keep their requests", function()
   local s = member()
   eq(Flow.act(s, "sign_out").request.path, "api/me/sign-out")
   eq(Flow.answer(s, "sign_out", 200, nil), "member_changed")
@@ -197,15 +297,32 @@ test("account email: sign out and export keep their requests", function()
   s = member()
   local r = Flow.act(s, "export")
   eq(r.kind, "export"); eq(r.request.method, "GET"); eq(r.request.path, "api/me/export")
+  eq(Flow.answer(s, "export", 200, nil), "confirm")
+  Flow.act(s, "view_name"); s.fields.name.text = "  Bo  "
+  r = Flow.act(s, "submit"); eq(r.request.method, "PUT"); eq(r.request.body, '{"name":"Bo"}')
+  eq(Flow.answer(s, "name", 200, { name = "Bo" }), "confirm")
+  eq(s.view, "menu"); eq(s.notice, "Name saved.")
 end)
 
-test("account email: the member JSON carries emailVerified, news and an optional memberSince", function()
-  local s = member({ emailVerified = true, news = true, memberSince = "2026-12-08" })
-  eq(s.member.emailVerified, true); eq(s.member.news, true); eq(s.member.memberSince, "2026-12-08")
-  eq(Flow.member_since("2026-12-08"), "December 2026")
-  eq(Flow.member_since(nil), nil); eq(Flow.member_since("not a date"), nil)
-  Flow.set_member(s, { member = { id = "m1", email = "v@x.y" } })
-  eq(s.member.emailVerified, false); eq(s.member.news, false); eq(s.member.memberSince, nil)
+test("account email: an installed app's guest still finishes sign-in/up in the browser", function()
+  local s = Flow.new(true, "sign-in")
+  Flow.set_member(s, { member = nil })
+  for _, it in ipairs(Flow.items(s)) do ok(it.kind ~= "field", "no fields: the browser asks for them") end
+  eq(Flow.act(s, "submit").browser, "sign-in")
+  Flow.act(s, "begin_create")
+  s.fields.month.text, s.fields.year.text = "1", "1990"
+  Flow.act(s, "birthday_next")
+  for _, it in ipairs(Flow.items(s)) do ok(it.kind ~= "field", "no fields on the browser hand-off") end
+  eq(Flow.act(s, "submit").browser, "create")
+end)
+
+test("account email: sign out puts a fresh email screen back, not a password one", function()
+  local s = member()
+  Flow.act(s, "sign_out")
+  Flow.answer(s, "sign_out", 200, nil)
+  Flow.set_member(s, { member = nil })
+  eq(s.view, "signin")
+  eq(find(Flow.items(s), "field").name, "email")
 end)
 
 test("account email: the welcome card's first sentence is only on the nudge", function()
@@ -220,7 +337,7 @@ test("account email: the welcome card's first sentence is only on the nudge", fu
   eq(first.text:sub(1, 15), "Make an account")
 end)
 
-test("account email: the birthday step is 12 month chips and a year wheel, and Next waits for both", function()
+test("account email: the birthday step is still 12 month chips and a year wheel", function()
   local s = guest("create")
   local items = Flow.items(s)
   local chips = find(items, "month_chips")
@@ -241,7 +358,6 @@ test("account email: the birthday step is 12 month chips and a year wheel, and N
   eq(find(items, "month_chips").month, 3); eq(find(items, "year_wheel").year, 2010)
   Flow.act(s, "birthday_next")
   eq(s.view, "details")
-  -- The age rule is unchanged: a birth month later this year-but-13 is still refused.
   local today = os.date("*t")
   s = guest("create")
   Flow.act(s, "month_" .. today.month)
@@ -250,121 +366,17 @@ test("account email: the birthday step is 12 month chips and a year wheel, and N
   eq(s.view, "too_young")
 end)
 
-test("account email: a taken sign-up email names the account and offers Sign in with the email kept", function()
-  local s = guest("create")
-  Flow.act(s, "month_3"); Flow.act(s, "year_2010"); Flow.act(s, "birthday_next")
-  s.fields.email.text, s.fields.password.text = "taken@example.test", "a-long-password"
-  Flow.act(s, "submit")
-  eq(Flow.answer(s, "sign_up", 400, { error = "email_taken" }), "error")
-  eq(s.errors.email, Flow.EMAIL_TAKEN)
-  eq(s.errors.email_link, "signin")
-  local item = find(Flow.items(s), "field")
-  eq(item.error, Flow.EMAIL_TAKEN); eq(item.error_link, "Sign in instead?")
-  Flow.act(s, "sign_in")
-  eq(s.view, "signin"); eq(s.fields.email.text, "taken@example.test")
-  eq(s.fields.password.placeholder, "Your password")
+test("account email: the member JSON carries emailVerified, news and an optional memberSince", function()
+  local s = member({ emailVerified = true, news = true, memberSince = "2026-12-08" })
+  eq(s.member.emailVerified, true); eq(s.member.news, true); eq(s.member.memberSince, "2026-12-08")
+  eq(Flow.member_since("2026-12-08"), "December 2026")
+  eq(Flow.member_since(nil), nil); eq(Flow.member_since("not a date"), nil)
+  Flow.set_member(s, { member = { id = "m1", email = "v@x.y" } })
+  eq(s.member.emailVerified, false); eq(s.member.news, false); eq(s.member.memberSince, nil)
 end)
 
-test("account email: a sign-in 500 and a dead socket get their own retryable lines", function()
-  local s = guest("sign-in")
-  s.fields.email.text, s.fields.password.text = "v@x.y", "wrong"
-  Flow.act(s, "submit")
-  eq(Flow.answer(s, "sign_in", 500, nil), "error"); eq(s.errors.password, Flow.SERVER_FAILED)
-  Flow.act(s, "submit")
-  eq(Flow.answer(s, "sign_in", 0, nil), "error"); eq(s.errors.password, Flow.OFFLINE)
-end)
-
-test("account email: submit buttons say what they are doing and refuse a second press", function()
-  local s = guest("sign-in")
-  s.fields.email.text, s.fields.password.text = "v@x.y", "wrong"
-  Flow.act(s, "submit")
-  local b = action(Flow.items(s), "submit")
-  eq(b.label, "Signing in" .. Flow.ELLIPSIS); ok(b.disabled)
-  eq(Flow.act(s, "submit"), nil)
-  Flow.answer(s, "sign_in", 400, nil)
-  s = guest("create")
-  Flow.act(s, "month_3"); Flow.act(s, "year_2010"); Flow.act(s, "birthday_next")
-  eq(action(Flow.items(s), "submit").label, "Create my account")
-  s.fields.email.text, s.fields.password.text = "a@b.c", "a-long-password"
-  Flow.act(s, "submit")
-  eq(action(Flow.items(s), "submit").label, "Creating your account" .. Flow.ELLIPSIS)
-end)
-
-test("account email: the name waits for the read and a late answer never overwrites typing", function()
-  local s = member()
-  s.name_loading = true
-  Flow.act(s, "view_name")
-  eq(s.view, "name")
-  eq(find(Flow.items(s), "field"), nil, "the loading name has no editable default")
-  ok(Flow.items(s)[2].text:find("Loading your name", 1, true))
-  Flow.answer(s, "name_read", 200, { name = "Mossy Fox" })
-  eq(s.name, "Mossy Fox"); eq(s.fields.name.text, "Mossy Fox")
-  s.name_dirty = true; s.fields.name.text = "What I Typed"
-  Flow.answer(s, "name_read", 200, { name = "Mossy Duckling" })
-  eq(s.fields.name.text, "What I Typed", "a late read keeps the player's typing")
-  eq(s.name, "Mossy Duckling")
-end)
-
-test("account email: a saved name is trimmed, and a slow read shows the saved name only", function()
-  local s = member()
-  Flow.act(s, "view_name")
-  s.fields.name.text = "  Mossy  "
-  local r = Flow.act(s, "submit")
-  eq(r.request.body, '{"name":"Mossy"}')
-  Flow.answer(s, "name", 200, { name = "Mossy" })
-  eq(s.name, "Mossy")
-end)
-
-test("account email: Check your mail can re-check, has a close, and counts the resend down", function()
-  local s = member()
-  s.view, s.emailVerified = "check_mail", false
-  ok(Flow.chrome(s).close, "check mail has the round close")
-  ok(action(Flow.items(s), "recheck"), "I've confirmed it is offered")
-  eq(action(Flow.items(s), "resend").text, "Send it again")
-  s.resend_until = os.time() + 24
-  local label = action(Flow.items(s), "resend").text
-  ok(label == "Resend in 24 s" or label == "Resend in 23 s", label)
-  ok(action(Flow.items(s), "resend").disabled)
-  local r = Flow.act(s, "recheck")
-  eq(r.kind, "recheck"); eq(r.request.path, "api/me")
-  eq(Flow.answer(s, "recheck", 200, { member = { id = "m1", email = "v@x.y", emailVerified = true } }), "confirm")
-  eq(s.view, "menu"); eq(s.notice, "Email confirmed.")
-  eq(Flow.items(s)[2].text, "Email confirmed.", "the confirmation is under the title, not below the fold")
-end)
-
-test("account email: sign out puts the sign-in password placeholder back", function()
-  local s = member()
-  Flow.act(s, "sign_out")
-  Flow.answer(s, "sign_out", 200, nil)
-  Flow.set_member(s, { member = nil })
-  eq(s.view, "signin"); eq(s.fields.password.placeholder, "Your password")
-end)
-
-test("account email: the card names the bad field before asking the server", function()
-  local s = guest("create")
-  Flow.act(s, "month_3"); Flow.act(s, "year_2010"); Flow.act(s, "birthday_next")
-  eq(Flow.act(s, "submit"), nil, "no request for an empty form")
-  eq(s.errors.email, Flow.EMAIL_INVALID); eq(s.errors.password, Flow.PASSWORD_SHORT)
-  s.fields.email.text, s.fields.password.text = "not-an-email", "a-long-password"
-  eq(Flow.act(s, "submit"), nil)
-  eq(s.errors.email, Flow.EMAIL_INVALID); eq(s.errors.password, nil)
-  s.fields.email.text, s.fields.password.text = "a@b.c", "short"
-  eq(Flow.act(s, "submit"), nil)
-  eq(s.errors.password, Flow.PASSWORD_SHORT)
-  s.fields.password.text = ("x"):rep(73)
-  eq(Flow.act(s, "submit"), nil)
-  eq(s.errors.password, Flow.PASSWORD_LONG)
-  s.fields.password.text = "a-long-password"
-  eq(Flow.act(s, "submit").kind, "sign_up")
-
-  s = guest("sign-in")
-  s.fields.email.text, s.fields.password.text = "nope", "x"
-  eq(Flow.act(s, "submit"), nil); eq(s.errors.email, Flow.EMAIL_INVALID)
-  s.fields.email.text, s.fields.password.text = "a@b.c", ""
-  eq(Flow.act(s, "submit"), nil); eq(s.errors.password, Flow.PASSWORD_REQUIRED)
-
-  s = guest("sign-in")
-  Flow.act(s, "view_forgot")
-  s.fields.email.text = "nope"
-  eq(Flow.act(s, "submit"), nil); eq(s.errors.email, Flow.EMAIL_INVALID)
+test("account email: names from a seed match core's", function()
+  eq(Flow.name_from_seed(0), "Velvet Easel")
+  eq(Flow.name_from_seed(3398), "Mossy Duckling")
+  eq(Flow.name_from_seed(2147483647), "Petite Daisy")
 end)

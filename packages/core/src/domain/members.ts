@@ -6,12 +6,20 @@ import {
   accountDeletedMessage,
   emailChangeConfirmation,
   emailChangedMessage,
+  emailCodeMessage,
   getMailer,
+  noAccountEmailMessage,
   passwordChangedMessage,
   passwordResetMessage,
   verifyEmailMessage,
 } from '../infra/mail.ts'
 import { consumeMemberToken, issueMemberToken, type MemberTokenError } from './member-tokens.ts'
+import {
+  consumeEmailCode,
+  issueEmailCode,
+  type ConsumedEmailCode,
+  type EmailCodePurpose,
+} from './member-codes.ts'
 import { isWeakPassword } from './passwords.ts'
 import { checkDisplayName, nameFromSeed, type NameCheck } from '../presence/names.ts'
 import { SLOTS, docBytes, slotDef, upgrade, type SlotDef } from '../slots/index.ts'
@@ -69,13 +77,18 @@ function validPassword(password: string): boolean {
   )
 }
 
-function validEmail(email: string): boolean {
-  return email.length <= 254 && email.includes('@')
+export function isValidEmail(email: string): boolean {
+  return email.length > 0 && email.length <= 254 && email.includes('@')
 }
 
 export function validCredentials(email: string, password: string): boolean {
   const canonical = canonicalEmail(email)
-  return validEmail(canonical) && validPassword(password)
+  return isValidEmail(canonical) && validPassword(password)
+}
+
+/** A member made by email code has no hash; still run a bcrypt compare so the answer costs the same. */
+async function passwordMatches(password: string, hash: string | null | undefined): Promise<boolean> {
+  return verifyPassword(password, hash ?? DUMMY_HASH)
 }
 
 async function purgeExpiredSessions(): Promise<void> {
@@ -220,7 +233,7 @@ export async function signIn(email: string, password: string): Promise<Started |
   const member = await queryOne<{
     id: string
     email: string
-    password_hash: string
+    password_hash: string | null
     emailVerified: boolean
     news: boolean
     createdAt: Date
@@ -233,8 +246,8 @@ export async function signIn(email: string, password: string): Promise<Started |
     [canonical],
   )
   await purgeExpiredSessions()
-  const ok = await verifyPassword(password, member ? member.password_hash : DUMMY_HASH)
-  if (!member || !ok) return null
+  const ok = await passwordMatches(password, member?.password_hash)
+  if (!member || !member.password_hash || !ok) return null
   return startSession({
     id: member.id,
     email: member.email,
@@ -313,11 +326,13 @@ export async function changePassword(
   current: string,
   next: string,
 ): Promise<ChangePasswordResult> {
-  const member = await queryOne<{ email: string; password_hash: string }>(
+  const member = await queryOne<{ email: string; password_hash: string | null }>(
     `select email, password_hash from members where id = $1`,
     [memberId],
   )
-  if (!member || !(await verifyPassword(current, member.password_hash))) return 'bad_credentials'
+  if (!member || !member.password_hash || !(await passwordMatches(current, member.password_hash))) {
+    return 'bad_credentials'
+  }
   if (!validPassword(next) || (await isWeakPassword(next))) return 'weak_password'
 
   await transaction(async (client) => {
@@ -426,13 +441,15 @@ export async function requestEmailChange(
   password: string,
 ): Promise<'ok' | 'bad_credentials' | 'invalid' | 'email_taken' | 'limited'> {
   const canonical = canonicalEmail(email)
-  if (!validEmail(canonical)) return 'invalid'
+  if (!isValidEmail(canonical)) return 'invalid'
 
-  const member = await queryOne<{ email: string; password_hash: string }>(
+  const member = await queryOne<{ email: string; password_hash: string | null }>(
     `select email, password_hash from members where id = $1`,
     [memberId],
   )
-  if (!member || !(await verifyPassword(password, member.password_hash))) return 'bad_credentials'
+  if (!member || !member.password_hash || !(await passwordMatches(password, member.password_hash))) {
+    return 'bad_credentials'
+  }
   if (canonical === member.email) return 'invalid'
 
   const taken = await queryOne(`select 1 from members where email = $1 and id <> $2`, [canonical, memberId])
@@ -468,23 +485,188 @@ export async function confirmEmailChange(token: unknown): Promise<'ok' | MemberT
   return 'ok'
 }
 
-export async function deleteMember(memberId: string, password: string): Promise<boolean> {
-  const member = await queryOne<{ email: string; password_hash: string }>(
-    `select email, password_hash from members where id = $1`,
-    [memberId],
-  )
-  if (!member || !(await verifyPassword(password, member.password_hash))) return false
+export type SignInCodePurpose = Extract<EmailCodePurpose, 'sign_in' | 'sign_up'>
 
+export type RequestEmailCodeResult = 'sent' | 'age'
+
+async function sendEmailCode(
+  email: string,
+  purpose: EmailCodePurpose,
+  adult = false,
+  news = false,
+): Promise<void> {
+  const code = await issueEmailCode({ email, purpose, adult, news })
+  await getMailer().send({ to: email, ...emailCodeMessage(code) })
+}
+
+/**
+ * A code request always answers the same way: a member gets a code, a new adult making an account
+ * gets one, and nobody else gets a short note. Callers must not reveal which path ran.
+ */
+export async function requestEmailCode(
+  email: string,
+  purpose: SignInCodePurpose,
+  options: { adult?: boolean; news?: boolean } = {},
+): Promise<RequestEmailCodeResult> {
+  if (purpose === 'sign_up' && options.adult !== true) return 'age'
+
+  const canonical = canonicalEmail(email)
+  const member = await queryOne<{ email: string }>(`select email from members where email = $1`, [canonical])
+  if (member) {
+    await sendEmailCode(canonical, purpose)
+    return 'sent'
+  }
+  if (purpose === 'sign_up') {
+    await sendEmailCode(canonical, purpose, true, options.news === true)
+    return 'sent'
+  }
+
+  await getMailer().send({ to: canonical, ...noAccountEmailMessage() })
+  return 'sent'
+}
+
+/** A delete code always goes to the signed-in member's own address; the route never supplies one. */
+export async function requestDeleteCode(memberId: string): Promise<boolean> {
+  const member = await queryOne<{ email: string }>(`select email from members where id = $1`, [memberId])
+  if (!member) return false
+  await sendEmailCode(member.email, 'delete')
+  return true
+}
+
+interface MemberRow {
+  id: string
+  email: string
+  emailVerified: boolean
+  news: boolean
+  createdAt: Date
+}
+
+function toMember(row: MemberRow): Member {
+  return {
+    id: row.id,
+    email: row.email,
+    emailVerified: row.emailVerified,
+    news: row.news,
+    memberSince: row.createdAt.toISOString(),
+  }
+}
+
+async function findOrCreateCodeMember(
+  email: string,
+  code: Extract<ConsumedEmailCode, { ok: true }>,
+): Promise<{ member: Member; created: boolean }> {
+  return transaction(async (client) => {
+    const existing = await client.query<MemberRow>(
+      `select id, email,
+              email_verified_at is not null as "emailVerified",
+              news_opt_in as news,
+              created_at as "createdAt"
+         from members where email = $1
+         for update`,
+      [email],
+    )
+    const found = existing.rows[0]
+    if (found) {
+      if (!found.emailVerified) {
+        await client.query(`update members set email_verified_at = now() where id = $1`, [found.id])
+      }
+      return { member: toMember({ ...found, emailVerified: true }), created: false }
+    }
+
+    const inserted = await client.query<{ id: string; email: string; createdAt: Date }>(
+      `insert into members (email, password_hash, news_opt_in, unsubscribe_token, adult_confirmed_at, email_verified_at)
+       values ($1, null, $2, $3, now(), now())
+       on conflict (email) do nothing
+       returning id, email, created_at as "createdAt"`,
+      [email, code.news, newToken(24)],
+    )
+    const added = inserted.rows[0]
+    if (added) {
+      if (code.news) {
+        await client.query(
+          `insert into member_consents (member_id, topic, opted_in, source)
+           values ($1, 'news', true, 'signup_checkbox')`,
+          [added.id],
+        )
+      }
+      return {
+        member: {
+          id: added.id,
+          email: added.email,
+          emailVerified: true,
+          news: code.news,
+          memberSince: added.createdAt.toISOString(),
+        },
+        created: true,
+      }
+    }
+
+    // Another request made the member while this one was between select and insert.
+    const raced = await client.query<MemberRow>(
+      `update members set email_verified_at = coalesce(email_verified_at, now())
+        where email = $1
+        returning id, email, email_verified_at is not null as "emailVerified",
+                  news_opt_in as news, created_at as "createdAt"`,
+      [email],
+    )
+    const row = raced.rows[0]
+    if (!row) throw new Error(`member ${email} vanished during sign-in`)
+    return { member: toMember(row), created: false }
+  })
+}
+
+export type VerifyEmailCodeResult =
+  | { started: Started; created: boolean }
+  | { error: 'wrong_code'; attemptsLeft: number }
+  | { error: 'expired' }
+
+/** Spends a sign-in/sign-up code, making the member if this is their first one, then starts a session. */
+export async function verifyEmailCode(email: string, code: string): Promise<VerifyEmailCodeResult> {
+  const canonical = canonicalEmail(email)
+  const consumed = await consumeEmailCode(canonical, code, ['sign_in', 'sign_up'])
+  if (!consumed.ok) {
+    return consumed.error === 'wrong_code'
+      ? { error: 'wrong_code', attemptsLeft: consumed.attemptsLeft }
+      : { error: 'expired' }
+  }
+
+  const { member, created } = await findOrCreateCodeMember(canonical, consumed)
+  await purgeExpiredSessions()
+  return { started: await startSession(member), created }
+}
+
+async function removeMember(memberId: string, email: string): Promise<void> {
   // Queue before the row goes: the address is the only place the confirmation can be sent.
-  await getMailer().send({ to: member.email, ...accountDeletedMessage() })
+  await getMailer().send({ to: email, ...accountDeletedMessage() })
   await removePondPhotoFiles(memberId)
 
   await transaction(async (client) => {
     // Artist follows are keyed by email rather than member id.
-    await client.query(`delete from follows where email = $1`, [member.email])
+    await client.query(`delete from follows where email = $1`, [email])
     // Sessions, slots, consents and photo records go with the member via on delete cascade.
     await client.query(`delete from members where id = $1`, [memberId])
   })
+}
+
+export async function deleteMember(memberId: string, password: string): Promise<boolean> {
+  const member = await queryOne<{ email: string; password_hash: string | null }>(
+    `select email, password_hash from members where id = $1`,
+    [memberId],
+  )
+  if (!member || !member.password_hash || !(await passwordMatches(password, member.password_hash))) {
+    return false
+  }
+  await removeMember(memberId, member.email)
+  return true
+}
+
+/** A member with no password deletes with a `delete` code sent to their own address. */
+export async function deleteMemberByCode(memberId: string, code: string): Promise<boolean> {
+  const member = await queryOne<{ email: string }>(`select email from members where id = $1`, [memberId])
+  if (!member) return false
+  const consumed = await consumeEmailCode(member.email, code, ['delete'])
+  if (!consumed.ok) return false
+  await removeMember(memberId, member.email)
   return true
 }
 

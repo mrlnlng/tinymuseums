@@ -797,6 +797,8 @@ local function draw_year_wheel(self, it)
     local box = { x = r.x, y = r.y + (j - 1) * (WHEEL_ROW + WHEEL_GAP), w = r.w, h = WHEEL_ROW }
     local on = selected == y
     local middle = 1 - math.abs(j - (WHEEL_ROWS + 1) / 2) / WHEEL_ROWS
+    -- Before a year is picked no row may look chosen: the centre fade only starts once one is.
+    if selected == nil then middle = 0.6 end
     if on then sliced(self, box, "pill-pink", 16) end
     label(self, tostring(y), "ui", 16,
       on and BUTTON_INK or vmath.vector4(INK.x, INK.y, INK.z, 0.45 + 0.55 * middle),

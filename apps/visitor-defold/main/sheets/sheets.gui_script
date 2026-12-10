@@ -1181,11 +1181,15 @@ local function card_scroll(self, items, card, visible_bottom)
   self.scroll_max = math.max(0, card.h - visible)
   self.scroll = math.max(0, math.min(self.scroll or 0, self.scroll_max))
   local box = self.focus and find_focus_box(items, self.focus) or nil
-  if box and self.scroll_max > 0 then
+  -- Aim at the focused field only when the focus or the visible area changes: on a short screen the
+  -- field and the send button do not fit together, and a redraw must not undo the visitor's drag.
+  local aim = ("%s|%d"):format(tostring(self.focus), math.floor(visible))
+  if box and self.scroll_max > 0 and self.card_aim ~= aim then
     local top, bottom = box.y - self.scroll, box.y + box.h - self.scroll
     if top < card.y + 4 then self.scroll = math.max(0, box.y - card.y - 4) end
     if bottom > card.y + visible - 4 then self.scroll = math.min(self.scroll_max, self.scroll + bottom - (card.y + visible - 4)) end
   end
+  self.card_aim = aim
   if self.scroll > 0 then shift_items(items, -self.scroll) end
   card.h = visible
 end
@@ -1283,11 +1287,16 @@ local function render_account_card(self)
   local box = (self.focus and find_focus_box(items, self.focus)) or eb
   if box and eb and eb.y + eb.h > box.y + box.h then box = { y = box.y, h = eb.y + eb.h - box.y } end
   local body_low = card.body_bottom
-  if box and card.scroll_max > 0 then
+  -- Aim at the focused field (or error) only when the view, focus, error or visible area changes: above
+  -- a keyboard the field and the step's button may not fit together, and a redraw (the resend countdown)
+  -- must not undo the visitor's drag down to the button.
+  local aim = ("%s|%s|%s|%d"):format(label, tostring(self.focus), eb and ("%d"):format(eb.y) or "-", math.floor(visible))
+  if box and card.scroll_max > 0 and self.account_aim ~= aim then
     local top, bottom = box.y - self.scroll, box.y + box.h - self.scroll
     if top < card.body_top + 4 then self.scroll = math.max(0, self.scroll - (card.body_top + 4 - top)) end
     if bottom > body_low - 4 then self.scroll = math.min(card.scroll_max, self.scroll + bottom - (body_low - 4)) end
   end
+  self.account_aim = aim
   self.scroll_max = card.scroll_max
   if self.scroll > 0 then shift_body_account(items, -self.scroll) end
   self.account_body = { top = card.body_top, bottom = card.body_bottom }

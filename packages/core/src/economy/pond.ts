@@ -50,12 +50,16 @@ export interface PondSpecies {
   fight: number
 }
 
+/**
+ * Worm weights sum to 100, so each is a percentage. The commonest fish stays under half the catches,
+ * so two of a kind in a row is about one cast in three (it was about one in two at 63/28/6/3).
+ */
 export const POND_SPECIES = [
-  { id: 'star-snapper', tier: 'common', weight: 63, base: 2, medianCm: 22, minCm: 14, maxCm: 40, fight: 0 },
-  { id: 'crab', tier: 'uncommon', weight: 28, base: 4, medianCm: 18, minCm: 10, maxCm: 34, fight: 1 },
+  { id: 'star-snapper', tier: 'common', weight: 45, base: 2, medianCm: 22, minCm: 14, maxCm: 40, fight: 0 },
+  { id: 'crab', tier: 'uncommon', weight: 33, base: 4, medianCm: 18, minCm: 10, maxCm: 34, fight: 1 },
   // Sunken treasures hold the gadgets, so they turn up less often than the fish around them.
-  { id: 'puffer', tier: 'rare', weight: 6, base: 8, medianCm: 26, minCm: 15, maxCm: 45, fight: 2 },
-  { id: 'blobfish', tier: 'legendary', weight: 3, base: 40, medianCm: 35, minCm: 22, maxCm: 60, fight: 3 },
+  { id: 'puffer', tier: 'rare', weight: 16, base: 8, medianCm: 26, minCm: 15, maxCm: 45, fight: 2 },
+  { id: 'blobfish', tier: 'legendary', weight: 6, base: 40, medianCm: 35, minCm: 22, maxCm: 60, fight: 3 },
 ] as const satisfies readonly PondSpecies[]
 
 /** A net is bought once and then replaces the cast-and-reel loop with a short scoop. */

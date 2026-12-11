@@ -8,10 +8,10 @@ M.POND_SIGMA = 0.18
 M.POND_TROPHY_Z = 2.326
 
 M.SPECIES = {
-  { id = "star-snapper", name = "Star snapper", art = "pond/fish-star-snapper", tier = "common", weight = 63, base = 2, median_cm = 22, min_cm = 14, max_cm = 40, fight = 0 },
-  { id = "crab", name = "Crab", art = "pond/fish-crab", tier = "uncommon", weight = 28, base = 4, median_cm = 18, min_cm = 10, max_cm = 34, fight = 1 },
-  { id = "puffer", name = "Pufferfish", art = "pond/fish-puffer", tier = "rare", weight = 6, base = 8, median_cm = 26, min_cm = 15, max_cm = 45, fight = 2 },
-  { id = "blobfish", name = "Sir Blobfish", art = "pond/fish-blobfish", tier = "legendary", weight = 3, base = 40, median_cm = 35, min_cm = 22, max_cm = 60, fight = 3 },
+  { id = "star-snapper", name = "Star snapper", art = "pond/fish-star-snapper", tier = "common", weight = 45, base = 2, median_cm = 22, min_cm = 14, max_cm = 40, fight = 0 },
+  { id = "crab", name = "Crab", art = "pond/fish-crab", tier = "uncommon", weight = 33, base = 4, median_cm = 18, min_cm = 10, max_cm = 34, fight = 1 },
+  { id = "puffer", name = "Pufferfish", art = "pond/fish-puffer", tier = "rare", weight = 16, base = 8, median_cm = 26, min_cm = 15, max_cm = 45, fight = 2 },
+  { id = "blobfish", name = "Sir Blobfish", art = "pond/fish-blobfish", tier = "legendary", weight = 6, base = 40, median_cm = 35, min_cm = 22, max_cm = 60, fight = 3 },
 }
 M.SPECIES_BY_ID = {}
 for _, row in ipairs(M.SPECIES) do M.SPECIES_BY_ID[row.id] = row end

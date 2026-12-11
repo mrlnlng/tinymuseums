@@ -372,3 +372,67 @@ test("room_drawer: tabs and tiles move the same way as the finger that drags the
     check(side, "y", function(s) return D.tab_rect(side, 1, s) end, side.tab_scroll_max, "side tabs")
   end
 end)
+
+-- Dec 11 phone screenshot: upright, undo and redo floated over the floor on the bunny, and the
+-- "5 more this way" pill sat on Done. Upright screens now put the three buttons at the top right.
+local function overlap(a, b)
+  return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+end
+
+-- Safari's visible viewport on common phones held upright (CSS px), the toolbar band at the bottom
+-- (~42 px) and Percy's narrow mail corner top-left.
+local PHONES = {
+  { "SE 1st gen", 320, 454 }, { "SE 2/3", 375, 548 }, { "13 mini", 375, 629 },
+  { "14", 390, 664 }, { "14 Plus", 428, 746 }, { "15 Pro Max", 430, 740 },
+}
+local MAIL = { right = 88, bottom = 62 }
+
+test("room_drawer: upright phones put undo, redo and Done at the top, clear of everything", function()
+  for _, p in ipairs(PHONES) do
+    local name, W, H = p[1], p[2], p[3]
+    local L = D.layout(W, H, { phone = true, safe = SAFE, count = 20, bar = 42, mail = MAIL })
+    eq(L.mode, "bottom", name)
+    ok(L.actions_row, name .. ": the button row")
+    local floor_top = L.actions_row.y + L.actions_row.h
+    ok(floor_top <= 72, name .. ": the row sits at the top (" .. floor_top .. ")")
+    -- The 454-tall first SE leaves little room above its drawer whatever the row does.
+    ok(L.tab_line.y - floor_top >= (H >= 540 and 100 or 40), name .. ": room shows between the row and the tabs")
+    for key, r in pairs({ undo = L.undo, redo = L.redo, done = L.done }) do
+      ok(r.x >= MAIL.right, ("%s: %s clears Percy (x %.0f)"):format(name, key, r.x))
+      ok(r.x + r.w <= W - D.PAD + 0.01, ("%s: %s on screen"):format(name, key))
+      ok(r.w >= 44 and r.h >= 44, ("%s: %s is a thumb target"):format(name, key))
+      ok(r.y + r.h <= L.tab_line.y, ("%s: %s is above the tabs"):format(name, key))
+    end
+    ok(not overlap(L.undo, L.redo) and not overlap(L.redo, L.done) and not overlap(L.undo, L.done), name .. ": no two buttons overlap")
+    ok(L.done.w >= D.UP_DONE_MIN, name .. ": Done keeps room for its word and tick")
+    ok(L.tab_area.w >= L.tab_line.w - L.tab_w - 28, name .. ": the tabs keep the whole width")
+    -- The edge pill (44 tall) and the item toolbar (72 tall) keep between the row and the tabs.
+    local DUI = require "lua.decor_ui"
+    local e = { x = W - 10 - 60, y = DUI.edge_y(H, 44, L), w = 60, h = 44 }
+    ok(not overlap(e, L.done) and not overlap(e, L.actions_row), name .. ": the edge pill clears Done")
+    ok(e.y + e.h <= L.tab_line.y, name .. ": the edge pill stays above the tabs")
+    local lo, hi = DUI.toolbar_band(H, L, SAFE)
+    ok(lo >= floor_top and hi <= L.tab_line.y, name .. ": the item toolbar keeps off the row and the tabs")
+  end
+end)
+
+test("room_drawer: without Percy the row still sits top right; too narrow beside him it drops below", function()
+  local L = D.layout(390, 664, { phone = true, safe = SAFE, count = 20, bar = 42 })
+  eq(L.done.x + L.done.w, 390 - D.PAD)
+  eq(L.done.w, D.DONE)
+  eq(L.done.y, D.UP_TOP)
+  local tight = D.upright_buttons(300, SAFE, { right = 120, bottom = 60 })
+  ok(tight.done.y >= 66, "the row drops under Percy's corner when it cannot fit beside him")
+  ok(tight.undo.x >= D.PAD, "and stays on screen")
+  local notch = D.layout(390, 664, { phone = true, safe = { left = 0, right = 0, top = 47, bottom = 0 }, count = 20, mail = MAIL })
+  eq(notch.done.y, 47 + D.UP_TOP)
+end)
+
+test("room_drawer: sideways and computer drawers keep undo, redo and Done on the tab line", function()
+  for _, s in ipairs({ { 1024, 576 }, { 1280, 720 }, { 1366, 768 } }) do
+    local L = D.layout(s[1], s[2], { safe = SAFE, count = 20, mail = MAIL })
+    ok(not L.actions_row, "no top row at " .. s[1])
+    eq(L.undo.y, L.tab_line.y); eq(L.done.y, L.tab_line.y)
+    eq(L.undo.w, D.BUTTON); eq(L.done.w, D.DONE)
+  end
+end)

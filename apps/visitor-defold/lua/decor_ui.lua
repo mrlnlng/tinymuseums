@@ -165,6 +165,36 @@ function M.toolbar(left, top)
   return t
 end
 
+-- The "more things this way" edge pills ride at 38 % of the height. On a short upright phone that put
+-- them on the tab line (and, before the buttons moved, on Done); keep them between the top button row
+-- and the tab line. L is the drawer layout (lua/room_drawer.lua), or nil.
+function M.edge_y(H, h, L)
+  local y = H * 0.38
+  if L and L.tab_line then y = math.min(y, L.tab_line.y - 8 - h) end
+  local row = L and L.actions_row
+  if row then y = math.max(y, row.y + row.h + 8) end
+  return y
+end
+
+-- Where the floating item toolbar may sit: its top no higher than lo, its bottom no lower than hi.
+-- Over the room only: below the upright button row and above the tab line, both the drawer's.
+function M.toolbar_band(H, L, safe)
+  safe = safe or {}
+  local lo = 6 + (safe.top or 0)
+  local row = L and L.actions_row
+  if row then lo = math.max(lo, row.y + row.h + 8) end
+  local bottom = H
+  if L and L.mode ~= "side" then bottom = L.tab_line and L.tab_line.y or L.panel.y end
+  return lo, bottom - 8 - (safe.bottom or 0)
+end
+
+-- A toast keeps clear of the upright button row when that row has had to drop under Percy.
+function M.toast_clear(r, L)
+  local row = L and L.actions_row
+  if row and r.x + r.w > row.x and r.y < row.y + row.h + 6 and r.y + r.h > row.y then r.y = row.y + row.h + 6 end
+  return r
+end
+
 function M.toast(W, text_w)
   local w = text_w + 36 + 4
   return { x = (W - w) / 2, y = 70, w = w, h = 34 }

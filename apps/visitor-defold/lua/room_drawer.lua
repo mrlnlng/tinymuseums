@@ -288,12 +288,13 @@ function M.layout(W, H, o)
   L.done = { x = right - M.DONE, y = line_top, w = M.DONE, h = M.TAB_ROW }
   L.redo = { x = L.done.x - 6 - M.BUTTON, y = line_top, w = M.BUTTON, h = M.TAB_ROW }
   L.undo = { x = L.redo.x - 6 - M.BUTTON, y = line_top, w = M.BUTTON, h = M.TAB_ROW }
-  -- An upright phone is too narrow for the tabs and the three buttons on one line: the buttons (and
-  -- the save status) get a row of their own above, and the tabs the whole width.
+  -- An upright phone is too narrow for the tabs and the three buttons on one line: the tabs take the
+  -- whole width and the buttons go to the top of the screen, right-aligned, over the wall. A row just
+  -- above the tabs sat on the floor, over the player's character (Dec 11 phone screenshot).
   local upright = W < H
   if upright then
-    local row = line_top - M.TAB_ROW - 6
-    L.done.y, L.redo.y, L.undo.y = row, row, row
+    local up = M.upright_buttons(W, safe, o.mail, right)
+    L.undo, L.redo, L.done, L.actions_row = up.undo, up.redo, up.done, up.row
   end
   local line_avail = math.max(0, (upright and right or L.undo.x - 6) - pad)
   local hint = 28
@@ -315,6 +316,35 @@ function M.layout(W, H, o)
   if upright then L.dot.y, L.status.y = L.done.y + 6, L.done.y + 4 end
   L.stars = nil
   return L
+end
+
+-- Upright screens: undo, redo and Done in a row at the top right, clear of Percy's mail corner (the
+-- page toolbar's top-left button; mail = { right, bottom } in layout px, or nil while it is hidden).
+-- Upright, one layout px is one CSS px, so the 56 px buttons are thumb targets as they stand. Done
+-- narrows (never below UP_DONE_MIN) before the row gives way; only when even that does not fit beside
+-- Percy does the row drop below his corner.
+M.UP_BUTTON = 56
+M.UP_DONE_MIN = 96
+M.UP_TOP = 8
+M.UP_GAP, M.UP_DONE_GAP = 6, 8
+M.UP_MAIL_GAP = 6
+function M.upright_buttons(W, safe, mail, right)
+  safe = safe or {}
+  right = right or (W - M.PAD - (safe.right or 0))
+  local b = M.UP_BUTTON
+  local top = (safe.top or 0) + M.UP_TOP
+  local left = math.max(M.PAD + (safe.left or 0), mail and (mail.right + M.UP_MAIL_GAP) or 0)
+  local fixed = b + M.UP_GAP + b + M.UP_DONE_GAP
+  local done_w = math.min(M.DONE, math.max(M.UP_DONE_MIN, right - left - fixed))
+  if mail and right - left < fixed + M.UP_DONE_MIN then
+    -- Too narrow beside Percy: the row goes under his corner instead of over him.
+    top = math.max(top, mail.bottom + M.UP_MAIL_GAP)
+    done_w = math.min(M.DONE, math.max(M.UP_DONE_MIN, right - M.PAD - (safe.left or 0) - fixed))
+  end
+  local done = { x = right - done_w, y = top, w = done_w, h = b }
+  local redo = { x = done.x - M.UP_DONE_GAP - b, y = top, w = b, h = b }
+  local undo = { x = redo.x - M.UP_GAP - b, y = top, w = b, h = b }
+  return { undo = undo, redo = redo, done = done, row = { x = undo.x, y = top, w = right - undo.x, h = b } }
 end
 
 -- A tab's rect. Bottom drawers scroll sideways; side drawers scroll the vertical rail.

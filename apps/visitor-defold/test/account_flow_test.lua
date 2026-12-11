@@ -2,6 +2,7 @@
 -- The delete-never-on-Enter case is not here yet: it conflicts with test/account_email_test.lua's
 -- delete tests, which still call Flow.act(s, "submit") for the Delete button (reported in A2a).
 local Flow = require "lua.account_flow"
+local YearWheel = require "lua.year_wheel"
 
 local function guest()
   local s = Flow.new(false, "sign-in", 7)
@@ -66,31 +67,84 @@ test("account flow: a verify that fails offline is resent only by the button, ne
   eq(Flow.act(s, "submit").kind, "verify")
 end)
 
-test("year picker: the arrows turn one decade at a time and stop at 1900 and this decade", function()
-  local today = { year = 2026, month = 12, day = 10 }
-  eq(Flow.year_decade(nil, today), 2000)
-  eq(Flow.year_decade(1995, today), 1990)
-  eq(Flow.year_decade(1850, today), 1900)
-  eq(Flow.year_decade(2040, today), 2020)
-  local years = Flow.decade_years(2020, today)
-  eq(years[1], 2020); eq(years[#years], 2026); eq(#years, 7)
-  eq(#Flow.decade_years(1990, today), 10)
-
+test("year wheel: it opens on 2005 (or the pick) and tapping a year moves the wheel to it", function()
   local s = Flow.new(false, "create", 7)
   Flow.set_member(s, { member = nil })
-  local function grid()
-    for _, it in ipairs(Flow.items(s)) do if it.kind == "year_grid" then return it end end
+  local function wheel()
+    for _, it in ipairs(Flow.items(s)) do if it.kind == "year_wheel" then return it end end
   end
-  eq(grid().decade, 2000)
-  Flow.act(s, "decade_prev")
-  eq(grid().decade, 1990); eq(grid().years[1], 1990); eq(grid().years[10], 1999)
-  -- 1995 is three taps from the start: back a decade, then the year.
+  local w = wheel()
+  eq(w.years[1], 1900); eq(w.years[#w.years], os.date("*t").year)
+  eq(w.year, nil)
+  eq(w.years[s.wheel_pos], 2005)
   Flow.act(s, "year_1995")
-  eq(grid().year, 1995); eq(grid().decade, 1990)
-  for _ = 1, 20 do Flow.act(s, "decade_prev") end
-  eq(grid().decade, 1900)
-  for _ = 1, 20 do Flow.act(s, "decade_next") end
-  eq(grid().decade, math.floor(os.date("*t").year / 10) * 10)
-  -- The pick stays while browsing other decades.
-  eq(grid().year, 1995)
+  eq(wheel().year, 1995); eq(wheel().years[s.wheel_pos], 1995)
+  -- A redraw mid-glide keeps the wheel where it is.
+  s.wheel_pos = 50.4
+  eq(wheel().year, 1995); eq(s.wheel_pos, 50.4)
+end)
+
+test("year wheel: a drag follows the finger 1:1 and stretches past the ends", function()
+  local R = YearWheel.ROW
+  near(YearWheel.drag_pos(10, 300, 300 - R, 100), 11, 1e-9)     -- finger up one row: one year later
+  near(YearWheel.drag_pos(10, 300, 300 + 2 * R, 100), 8, 1e-9)  -- finger down two rows: two earlier
+  near(YearWheel.drag_pos(10, 300, 300 + 3.5 * R, 100), 6.5, 1e-9) -- no rounding while dragging
+  -- 3 rows past the first year moves only a fraction of that.
+  local past = YearWheel.drag_pos(1, 300, 300 + 3 * R, 100)
+  ok(past < 1 and past > -2, "stretches above the first year, less than the finger moved")
+  near(past, 1 - 3 * YearWheel.STRETCH, 1e-9)
+  ok(YearWheel.drag_pos(100, 300, 300 - 3 * R, 100) > 100, "stretches below the last year")
+end)
+
+test("year wheel: release speed comes from the last tenth of a second and is 0 once the finger stops", function()
+  local R = YearWheel.ROW
+  -- Finger moving up 10 rows per second: the list moves toward later years at 10 rows/s.
+  local samples = {}
+  for k = 0, 10 do samples[#samples + 1] = { t = k * 0.02, y = 500 - k * 0.02 * 10 * R } end
+  near(YearWheel.speed(samples, 0.2), 10, 1e-6)
+  -- Held still before letting go: no glide.
+  eq(YearWheel.speed(samples, 0.2 + YearWheel.STALE + 0.01), 0)
+  -- Every sample in one frame: no speed to read.
+  eq(YearWheel.speed({ { t = 1, y = 0 }, { t = 1, y = 80 } }, 1), 0)
+  -- A huge flick is capped.
+  eq(YearWheel.speed({ { t = 0, y = 0 }, { t = 0.01, y = 4000 } }, 0.01), -YearWheel.MAX_SPEED)
+end)
+
+test("year wheel: a slow release snaps to the nearest row, a flick glides on and lands on a row", function()
+  local t, rate = YearWheel.release(10.4, 1, 127)
+  eq(t, 10); eq(rate, YearWheel.SNAP_RATE)
+  t = YearWheel.release(10.6, 0, 127)
+  eq(t, 11)
+  -- 20 rows/s glides 7 rows on, starting at the release speed.
+  t, rate = YearWheel.release(10, 20, 127)
+  eq(t, 10 + math.floor(20 * YearWheel.PROJECT + 0.5))
+  near((t - 10) * rate, 20, 1.5)
+  t = YearWheel.release(10, -20, 127)
+  eq(t, 10 - math.floor(20 * YearWheel.PROJECT + 0.5))
+  -- A hard flick stops at the first and last years, and a stretched end springs back.
+  eq(YearWheel.release(10, -YearWheel.MAX_SPEED, 127), 1)
+  eq(YearWheel.release(120, YearWheel.MAX_SPEED, 127), 127)
+  eq(YearWheel.release(0.3, 0, 127), 1)
+  -- The glide eases in and arrives exactly on its row.
+  local pos, done = 10, false
+  for _ = 1, 600 do
+    pos, done = YearWheel.step(pos, 17, YearWheel.SNAP_RATE, 1 / 60)
+    ok(pos <= 17)
+    if done then break end
+  end
+  ok(done); eq(pos, 17)
+end)
+
+test("year wheel: a tap picks the row under the finger, and the edge rows fade", function()
+  local R = YearWheel.ROW
+  eq(YearWheel.tapped(50, 0, 127), 50)
+  eq(YearWheel.tapped(50, R, 127), 51)
+  eq(YearWheel.tapped(50, -2 * R, 127), 48)
+  eq(YearWheel.tapped(1, -2 * R, 127), 1)
+  local rows = YearWheel.visible(50, 127)
+  eq(#rows, 5); eq(rows[1].i, 48); eq(rows[5].i, 52)
+  eq(#YearWheel.visible(50.5, 127), 6)
+  eq(#YearWheel.visible(1, 127), 3)
+  eq(YearWheel.alpha(0), 1)
+  ok(YearWheel.alpha(1) > YearWheel.alpha(2) and YearWheel.alpha(2) > 0)
 end)

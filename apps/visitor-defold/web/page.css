@@ -132,3 +132,23 @@ body { position: fixed; }
 @media (prefers-reduced-motion: reduce) {
   #tm-boot .tm-boot-note { animation: none; opacity: 0.6; }
 }
+
+/* No WebGL (engine_template.html tmHasWebGL, or the engine's own check showing #webgl-not-supported):
+   the message sits on the museum wall, above where the curtain would be, never under it. */
+#webgl-not-supported {
+  position: absolute;
+  inset: 0;
+  z-index: 1001;
+  margin: 0 !important;
+  padding: 32px 24px;
+  box-sizing: border-box;
+  background: #741633;
+  color: #fdebc8;
+  font-family: "Inspiratiq", "Sniglet", ui-rounded, system-ui, sans-serif;
+  text-align: center;
+  align-content: center;
+}
+#webgl-not-supported h1 { font-size: 24px; margin: 0 0 12px; }
+#webgl-not-supported p { font-size: 16px; line-height: 1.4; margin: 0 auto; max-width: 340px; }
+#webgl-not-supported a { color: #ffd6e4; }
+#webgl-not-supported[style*="block"] ~ #tm-boot { display: none; }

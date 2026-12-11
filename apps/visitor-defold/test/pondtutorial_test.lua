@@ -49,6 +49,14 @@ test("pondtutorial: touch says tap, a pointer says hold/click and names Space", 
   eq(Tutorial.copy("nope", true), nil)
 end)
 
+test("pondtutorial: after a quick click the release step asks for a second click, not to let go", function()
+  eq(Tutorial.copy("release", false).title, "Now let go", "a held press still lets go")
+  local clicked = Tutorial.copy("release", false, true)
+  eq(clicked.title, "Now click again")
+  ok(not clicked.note:find("Let go"), "the player already let go of the quick click")
+  eq(Tutorial.copy("release", true, true).title, "Now tap again", "a phone keeps its tap copy")
+end)
+
 test("pondtutorial: the bubble stays at the top left inside the safe area", function()
   local r = Tutorial.box(1024, 600, { left = 20, right = 30, top = 12, bottom = 10 }, 1, 320, 44)
   near(r.x, 32, 1e-9, "left of the safe area plus the margin")

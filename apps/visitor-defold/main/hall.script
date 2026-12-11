@@ -1486,6 +1486,7 @@ function update(self, dt)
   local cx = Camera.bounded_x(t.camera_x, vw, self.camera_min_x, self.camera_max_x or self.max_x)
   if cx ~= t.camera_x then t.velocity = 0 end
   t.camera_x = cx
+  t:keep_in_view(cx, vw / 2)
   passage_step(self, dt)
   self.camera_y = Camera.center_y(fh)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
@@ -1516,7 +1517,8 @@ function update(self, dt)
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(self.css_h, fh))
   sync_garland(self, cx, vw, fh)
   if self.arrival and self.arrival.started and self.t:is_held() then
-    self.t:hold(nil)
+    -- Stay clear of the door where the step ended, even when the view cannot centre on it.
+    self.t:stand()
     self.arrival = nil
     hprobe(self, "TM_PASSAGE arrive done")
   end

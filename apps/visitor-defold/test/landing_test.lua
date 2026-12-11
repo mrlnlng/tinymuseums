@@ -43,6 +43,52 @@ test("landing: the home picture fills a portrait screen with no bars at the side
   ok(not B.short); eq(B.scene.x, 0); eq(B.scene.y, 0); eq(B.start.x, Landing.START.x); eq(B.start.y, Landing.START.y)
 end)
 
+test("landing: a tablet or a squat window gets the picture unstretched with the buttons on it", function()
+  -- iPad portrait, iPad Air, a computer window about 4:5, a small tablet: before, the picture was
+  -- stretched to the screen and the buttons sat on a 100u mock at the left, over the cat's portrait.
+  for _, size in ipairs({ { 768, 1024 }, { 820, 1180 }, { 776, 976 }, { 600, 800 }, { 700, 900 }, { 300, 500 } }) do
+    local w, h = size[1], size[2]
+    local B = Landing.boxes(w, h)
+    ok(B.short and not B.wide, w .. "x" .. h)
+    near(B.scene.w / B.scene.h, 750 / 1334, 1e-9, "never stretched")
+    near(B.start.x + B.start.w / 2, w / 2, 0.5, "Start visit centred")
+    near(B.scene.x + B.scene.w / 2, w / 2, 0.5, "picture centred")
+    -- On the picture where the 375x667 layout puts it, at the picture's own scale.
+    near((B.start.x - B.scene.x) / B.scene.w, Landing.PHONE.start.x / 100, 1e-9)
+    near((B.start.y - B.scene.y) / B.scene.w, Landing.PHONE.start.y / 100, 1e-9)
+    near(B.start.w / B.scene.w, Landing.PHONE.start.w / 100, 1e-9)
+    -- Cropped no more than the welcome sign and the floor allow; the buttons and Log in on screen.
+    ok(B.scene.y <= 0 and B.scene.y + B.scene.h >= h - 1e-9, "fills the height")
+    ok(-B.scene.y <= 370 / 1334 * B.scene.h + 1e-6, "the welcome sign stays")
+    ok(B.scene.y + B.scene.h - h <= 40 / 1334 * B.scene.h + 1e-6, "the floor stays")
+    ok(B.login.y + B.login.h <= h and B.start.y >= 0)
+    -- The otter stands on the picture's floor.
+    near(B.walker.y + 41.82 * B.u, B.scene.y + B.scene.h, 1e-6)
+  end
+  -- Squatter still (a square window): as tall as the screen at the most, page colour beside it.
+  local B = Landing.boxes(800, 800)
+  ok(B.short and B.scene.x > 0 and B.scene.w < 800)
+  near(B.scene.w / B.scene.h, 750 / 1334, 1e-9)
+  near(B.start.x + B.start.w / 2, 400, 0.5)
+end)
+
+test("landing: Log in takes a finger-sized press without moving the words", function()
+  for _, size in ipairs({ { 320, 568 }, { 375, 667 }, { 390, 844 }, { 430, 932 }, { 768, 1024 }, { 1280, 720 } }) do
+    local B = Landing.boxes(size[1], size[2])
+    local hit = Landing.tap_box(B.login)
+    ok(hit.w >= 44 and hit.h >= 44)
+    near(hit.x + hit.w / 2, B.login.x + B.login.w / 2, 1e-9)
+    near(hit.y + hit.h / 2, B.login.y + B.login.h / 2, 1e-9)
+    -- A press just under the words, which the 17 px box missed, now opens sign-in.
+    ok(Landing.inside(hit, B.login.x + B.login.w / 2, B.login.y + B.login.h + 4))
+    ok(not Landing.inside(B.login, B.login.x + B.login.w / 2, B.login.y + B.login.h + 4))
+    -- Start visit is still its own: the grown box never reaches it.
+    ok(hit.y > B.start.y + B.start.h)
+  end
+  local B = Landing.boxes(390, 844)
+  ok(B.login.h < 44) -- drawn small: only the press box grows
+end)
+
 test("landing: the otter walks off to the right at its pace", function()
   ok(math.abs(Landing.walk_seconds() - 401.7 / (173.2 * 0.58)) < 1e-9)
   local x, frame = Landing.walk_at(0)

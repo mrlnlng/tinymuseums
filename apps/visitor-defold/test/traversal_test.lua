@@ -229,3 +229,65 @@ test("the opening intro starts the bunny at the door and walks it to the entranc
   eq(t:is_intro(), false)
   eq(t.x, 4)
 end)
+
+test("after stepping clear of a door the bunny stays there, even when the camera cannot centre on it", function()
+  -- The hall's view is wider than the room's left end allows: the camera stays at 1.0 while the
+  -- visitor comes in through the atelier door at -3.6 and steps clear of it to -2.75.
+  local function arrive(let_go)
+    local t = Traversal.new()
+    t:reset(-3.6)
+    t:hold(-2.75, true)
+    for _ = 1, 600 do
+      t:update(DT, -4.5, 40)
+      t.camera_x = math.max(1.0, t.camera_x) -- Camera.bounded_x, as main/hall.script applies it
+      if t:is_held() then break end
+    end
+    ok(t:is_held(), "reached the spot clear of the door")
+    let_go(t)
+    for _ = 1, 600 do
+      t:update(DT, -4.5, 40)
+      t.camera_x = math.max(1.0, t.camera_x)
+    end
+    return t
+  end
+  local drifted = arrive(function(t) t:hold(nil) end)
+  ok(drifted.x > 0, "a bare let-go walks to the middle of the view: " .. drifted.x)
+  local t = arrive(function(t) t:stand() end)
+  ok(math.abs(t.x + 2.75) < 1e-9, "stays clear of the door: " .. t.x)
+  eq(t.held_at, nil)
+  eq(t.following, false)
+  -- A press hands the bunny back to the camera, which it follows again.
+  t:press(100)
+  t:release()
+  for _ = 1, 600 do
+    t:update(DT, -4.5, 40)
+    t.camera_x = math.max(1.0, t.camera_x)
+  end
+  ok(t.x > 0, "follows the camera after a press: " .. t.x)
+  -- Keys still walk it from where it stands.
+  local k = arrive(function(t) t:stand() end)
+  k:key("right", true)
+  for _ = 1, 60 do k:update(DT, -4.5, 40) end
+  k:key("right", false)
+  ok(k.x > -2.75, "keys walk it on: " .. k.x)
+end)
+
+test("a bunny left standing out of a narrowed view walks back into it", function()
+  local t = Traversal.new()
+  t:reset(-2.75)
+  t:stand()
+  t.camera_x = 1.0
+  t:keep_in_view(1.0, 5) -- a wide view still shows it: it stays
+  for _ = 1, 240 do t:update(DT, -4.5, 40) end
+  eq(t.x, -2.75)
+  t:keep_in_view(1.0, 2) -- the window narrowed: the camera pulls it back
+  for _ = 1, 600 do t:update(DT, -4.5, 40) end
+  ok(math.abs(t.x - 1.0) < 0.05, "back in view: " .. t.x)
+  -- A held key is never taken over.
+  local k = Traversal.new()
+  k:reset(0)
+  k:key("left", true)
+  for _ = 1, 30 do k:update(DT, -4.5, 40) end
+  k:keep_in_view(5, 1)
+  eq(k.steering, true)
+end)

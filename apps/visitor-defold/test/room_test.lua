@@ -301,7 +301,7 @@ end)
 test("v2 riders take their x/y from s/o and draw just over the parent", function()
   local table = { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 5, d = 0.3 }
   local surface = Layout.surfaces(SPEC, { table })[1]
-  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.25 }
+  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 0, o = 0.25 }
   local pos = Layout.riderPos(surface, mug, SPEC)
   mug.x, mug.y = pos.x, pos.y
   local items = Room.items({ table, mug }, 12)

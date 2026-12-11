@@ -232,4 +232,14 @@ function M.sheet(W, H, o)
   return L
 end
 
+-- While decorating, a notice from the room (no space, a refused save, still working) shows as the
+-- error toast, as the tidy notice does in tidy mode; it goes when the room clears it, unless another
+-- toast has taken its place since. `shown` is the notice last acted on. Returns "show", "hide" or nil.
+function M.notice_step(shown, notice, toast_text)
+  if notice == shown then return nil end
+  if notice ~= nil and notice ~= "" then return "show" end
+  if shown ~= nil and toast_text == shown then return "hide" end
+  return nil
+end
+
 return M

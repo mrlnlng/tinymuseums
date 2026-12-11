@@ -144,7 +144,9 @@ function M.surfaces(theme, placements, exclude)
         local w, h, k, ds = M.dimensions(theme, placement, placements)
         local left = placement.x - w / 2
         local base = M.baseOf(theme, placement, placements)
-        for s, surface in ipairs(spec.surfaces) do
+        -- s counts from 0, as the server (layout.ts surfacesOf) and the web save it.
+        for i, surface in ipairs(spec.surfaces) do
+          local s = i - 1
           local from = placement.flip and (1 - surface.to) or surface.from
           local to = placement.flip and (1 - surface.from) or surface.to
           local entry = {

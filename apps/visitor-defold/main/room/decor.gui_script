@@ -1417,6 +1417,7 @@ local function set_mode(self, mode)
   end
   if mode == "edit" or mode == "tidy" then layout_action(self) end
   if mode ~= "tidy" then clear_group(self, "notice") end
+  if mode ~= "edit" then self.edit_notice = nil end
 end
 
 -- .room-tidy-notice: what went wrong while tidying, just above the DONE button.
@@ -2157,6 +2158,9 @@ function on_message(self, message_id, message)
       layout_drawer(self)
       if self.toolbar_css then show_toolbar(self, self.toolbar_css[1], self.toolbar_css[2]) end
       if self.returned_ref then pulse_tile(self, self.returned_ref); self.returned_ref = nil end
+      local step = UI.notice_step(self.edit_notice, self.view.notice, self.toast_text)
+      self.edit_notice = self.view.notice
+      if step == "show" then show_toast(self, self.view.notice, true) elseif step == "hide" then show_toast(self, nil) end
     end
     if self.mode == "tidy" then show_tidy_notice(self, self.view.notice) end
   elseif message_id == hash("toolbar") then

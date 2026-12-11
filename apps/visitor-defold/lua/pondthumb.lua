@@ -197,7 +197,8 @@ function M.ellipse_dashes(cx, cy, rx, ry, n, cover)
 end
 
 -- The short tip-pill line for a phase (the longer copy stays in lua/pondview.lua for other places).
--- o: touch, nibble, net {cooling}, unavailable, lost (the room's notice text), stage.
+-- o: touch, nibble, net {cooling}, unavailable, lost (the room's notice text), stage, tapped (the charge
+-- began with a quick tap or click and waits for a second one, not a release).
 function M.hint(s, o)
   o = o or {}
   if o.unavailable then return "Another visitor is fishing here", "ink" end
@@ -207,7 +208,10 @@ function M.hint(s, o)
     return "Tap Scoop when a shadow crosses the ring", "teal"
   end
   local p = s and s.phase or "idle"
-  if p == "charging" then return "Let go in the gold!", "gold" end
+  if p == "charging" then
+    if o.tapped then return (o.touch and "Tap" or "Click") .. " again in the gold!", "gold" end
+    return "Let go in the gold!", "gold"
+  end
   if p == "bite" then return "Bite! Tap now", "danger" end
   if p == "reeling" then return "Hold to reel · let go when it turns red", "gold" end
   if p == "flying" then return "Casting…", "gold" end

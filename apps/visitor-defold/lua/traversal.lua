@@ -170,6 +170,24 @@ function M:hold(x, follow)
   if x then self.steering, self.walking = false, true end
 end
 
+-- Lets go of a hold and stays where the bunny stands, the way a released arrow key leaves it: the
+-- camera stops pulling it back to the middle until the visitor moves the camera or walks again. On a
+-- window wider than the room's end allows, the camera cannot centre on a spot near that end, and a bare
+-- hold(nil) would walk the bunny away from it to the middle of the view.
+function M:stand()
+  self.held_at, self.following = nil, false
+  self.walking, self.stride = false, 0
+  self.steering = true
+end
+
+-- A bunny left standing (a released key, stand()) that the view no longer shows, after a resize or a
+-- turn of the phone narrowed it, walks back into the view: the camera pulls it again.
+function M:keep_in_view(camera_x, half_width)
+  if self.steering and self.stride == 0 and not self:key_input_down() and math.abs(self.x - camera_x) > half_width then
+    self.steering = false
+  end
+end
+
 function M:is_held() return self.held_at ~= nil and self.x == self.held_at and not self.walking end
 function M:is_steered() return self:key_input() ~= 0 end
 function M:is_intro() return self.introducing end
@@ -324,6 +342,8 @@ function M:update_jump(dt, velocity)
     self.flip_jump = false
   end
 end
+
+function M:key_input_down() return self.keys.left or self.keys.right or self.analog_x ~= 0 end
 
 function M:key_input()
   local held = (self.keys.right and 1 or 0) - (self.keys.left and 1 or 0)

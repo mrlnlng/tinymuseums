@@ -45,12 +45,15 @@ end
 
 -- Short words for the bubble. touch: a coarse pointer (tap); otherwise mouse and keyboard (Space).
 -- The reel line folds in the old first-hook tip ("keep holding ... green zone").
-function M.copy(id, touch)
+-- tapped: the charge began with a quick tap or click (the game's tap_cast), so it waits for a second one
+-- and "let go" would ask for what the player already did.
+function M.copy(id, touch, tapped)
   if id == "cast" then
     if touch then return { title = "First cast", note = "Tap the water. Tap again in the gold." } end
     return { title = "First cast", note = "Hold the water or Space. Let go in the gold." }
   elseif id == "release" then
     if touch then return { title = "Now tap again", note = "Tap while the power is in the gold." } end
+    if tapped then return { title = "Now click again", note = "Click again while the power is in the gold." } end
     return { title = "Now let go", note = "Let go while the power is in the gold." }
   elseif id == "wait" then
     return { title = "Wait for a bite", note = "Watch the bobber." }

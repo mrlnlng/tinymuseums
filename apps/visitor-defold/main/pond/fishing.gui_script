@@ -1495,7 +1495,7 @@ local function layout_controls2(self)
   if self.notice and self.clock < self.notice_until then
     tip_text, tone = V.notice_text(self.notice[1], self.notice[2]), "danger"
   else
-    tip_text, tone = P.hint(s, { touch = self.touch, nibble = s.nibble_active,
+    tip_text, tone = P.hint(s, { touch = self.touch, tapped = self.tap_cast, nibble = s.nibble_active,
       net = net and { cooling = cooling(self) } or nil, unavailable = self.unavailable,
       must_buy = must_buy(self) })
   end
@@ -1505,7 +1505,7 @@ local function layout_controls2(self)
   for _, n in ipairs(plate_nodes(self.tut)) do show(n, false) end
   show(self.tut_dot, false); show(self.tut_title, false); show(self.tut_note, false)
   local step = self.tutorial and not self.unavailable and not net and Tutorial.step(s.phase) or nil
-  local copy = step and Tutorial.copy(step, self.touch) or nil
+  local copy = step and Tutorial.copy(step, self.touch, self.tap_cast) or nil
   -- A real notice (out of bait, a lost fish) wins over the lesson.
   local notice = self.notice and self.clock < self.notice_until
   local show_tut = copy ~= nil and not modal and not notice

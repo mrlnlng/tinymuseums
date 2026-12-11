@@ -2329,7 +2329,12 @@ read_page_fields = function(self)
     return
   end
   if key == nil then return end
-  if cleared then render(self); return end
+  -- An edit that cleared an error redraws; an Enter read in the same pass still submits (a paste or a fast
+  -- correction followed at once by Enter used to need a second Enter).
+  if cleared then
+    render(self)
+    if key == "" then return end
+  end
   -- The bug report's Send button is enabled by the message text (Bug.items). Typing is read here,
   -- without a redraw, so the drawn Send stayed faded and its hit was never registered (H2-6).
   if self.sheet == "bug" then

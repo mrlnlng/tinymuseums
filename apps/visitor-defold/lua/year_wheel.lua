@@ -1,4 +1,4 @@
--- The birthday step's year wheel, as a phone's own picker moves: the list follows the finger 1:1
+-- The birthday step's month and year wheels, as a phone's own picker moves: the list follows the finger 1:1
 -- both ways, a flick glides on and slows down, and it always comes to rest with one year in the
 -- middle band. Positions are float indexes into the years list (1 = the first year), so a row
 -- half-way past the band is x.5. No Defold calls: main/sheets/sheets.gui_script draws and feeds it.

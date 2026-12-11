@@ -67,21 +67,25 @@ test("account flow: a verify that fails offline is resent only by the button, ne
   eq(Flow.act(s, "submit").kind, "verify")
 end)
 
-test("year wheel: it opens on 2005 (or the pick) and tapping a year moves the wheel to it", function()
+test("date wheel: it opens on January 2005 (or the picks) and a pick moves its column to it", function()
   local s = Flow.new(false, "create", 7)
   Flow.set_member(s, { member = nil })
   local function wheel()
-    for _, it in ipairs(Flow.items(s)) do if it.kind == "year_wheel" then return it end end
+    for _, it in ipairs(Flow.items(s)) do if it.kind == "date_wheel" then return it end end
   end
   local w = wheel()
   eq(w.years[1], 1900); eq(w.years[#w.years], os.date("*t").year)
-  eq(w.year, nil)
-  eq(w.years[s.wheel_pos], 2005)
+  eq(w.year, nil); eq(w.month, nil)
+  eq(w.years[s.year_pos], 2005); eq(s.month_pos, 1)
   Flow.act(s, "year_1995")
-  eq(wheel().year, 1995); eq(wheel().years[s.wheel_pos], 1995)
-  -- A redraw mid-glide keeps the wheel where it is.
-  s.wheel_pos = 50.4
-  eq(wheel().year, 1995); eq(s.wheel_pos, 50.4)
+  eq(wheel().year, 1995); eq(wheel().years[s.year_pos], 1995)
+  Flow.act(s, "month_9")
+  eq(wheel().month, 9); eq(s.month_pos, 9)
+  Flow.act(s, "month_13")
+  eq(wheel().month, 9, "no 13th month")
+  -- A redraw mid-glide keeps the wheels where they are.
+  s.year_pos, s.month_pos = 50.4, 3.7
+  eq(wheel().year, 1995); eq(s.year_pos, 50.4); eq(s.month_pos, 3.7)
 end)
 
 test("year wheel: a drag follows the finger 1:1 and stretches past the ends", function()

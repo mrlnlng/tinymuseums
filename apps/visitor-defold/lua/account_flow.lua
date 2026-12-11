@@ -86,7 +86,7 @@ function M.new(native, mode, seed, alone, home, opts)
     name = nil, busy = false, busy_kind = nil, error = nil, notice = nil, errors = {}, balance = nil, pending = nil,
     pending_writes = 0, news_opt_in = false, resend_until = 0, deleted = false, purpose = nil, email = nil,
     verify_code = nil,
-    name_loading = false, name_failed = false, name_dirty = false, wheel_pos = nil,
+    name_loading = false, name_failed = false, name_dirty = false, month_pos = nil, year_pos = nil,
     fields = {
       email = field("you@example.com", { keyboard = "email", autocomplete = "email", max = 320 }),
       code = field("6-digit code", { keyboard = "number", autocomplete = "one-time-code", max = 12 }),
@@ -239,14 +239,16 @@ local function birthday_items(s)
   local month = tonumber(Sheet.trim(s.fields.month.text))
   local year = tonumber(Sheet.trim(s.fields.year.text))
   local years = M.birth_years()
-  -- The wheel's float position lives here so a redraw mid-glide keeps it (sheets.gui_script moves it).
-  s.wheel_pos = s.wheel_pos or YearWheel.start_pos(years, year)
+  -- The wheels' float positions live here so a redraw mid-glide keeps them (sheets.gui_script
+  -- moves them). The months open on the pick or January, the years on the pick or 2005.
+  s.month_pos = s.month_pos or month or 1
+  s.year_pos = s.year_pos or YearWheel.start_pos(years, year)
   local items = {
     progress("Step 1 of 2", 1, true),
     title("When's your birthday?", 26, true),
     note("Just the month and year.", 16),
-    { kind = "month_chips", month = month, h = 112 },
-    { kind = "year_wheel", years = years, year = year, h = YearWheel.ROW * YearWheel.ROWS },
+    { kind = "date_wheel", months = M.MONTHS, years = years, month = month, year = year,
+      h = YearWheel.ROW * YearWheel.ROWS },
   }
   if s.errors.pickers then items[#items + 1] = error(s.errors.pickers) end
   items[#items + 1] = button("Next", "birthday_next", "pink", s.busy or not (month and year))
@@ -567,6 +569,7 @@ function M.act(s, action, random_seed)
   local picked_month = tonumber(action:match("^month_(%d+)$"))
   if picked_month and picked_month >= 1 and picked_month <= 12 then
     F.month.text = tostring(picked_month)
+    s.month_pos = picked_month
     s.errors.pickers = nil
     return nil
   end
@@ -574,7 +577,7 @@ function M.act(s, action, random_seed)
   if picked_year then
     F.year.text = tostring(picked_year)
     -- The wheel comes to rest on the pick (a key press or a tap may pick without a glide).
-    s.wheel_pos = YearWheel.start_pos(M.birth_years(), picked_year)
+    s.year_pos = YearWheel.start_pos(M.birth_years(), picked_year)
     s.errors.pickers = nil
     return nil
   end

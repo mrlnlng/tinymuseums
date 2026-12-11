@@ -5,6 +5,7 @@
 local Sheet = require "lua.sheet"
 local Flow = require "lua.account_flow"
 local YearWheel = require "lua.year_wheel"
+local Wheel = require "lua.wheel"
 local Bug = require "lua.bug_report"
 local Help = require "lua.help_guide"
 local Screen = require "lua.screen"
@@ -2137,6 +2138,26 @@ local function show_nudge(self)
 end
 
 function update(self, dt)
+  -- The birthday wheels turn with the mouse wheel or trackpad. On html5 Defold's wheel_up/down
+  -- actions never reached this script (BUG A, Dec 11), so the page's own deltaY drives them, one row
+  -- per notch, on the column under the pointer. Read every frame, even closed, so a turn made
+  -- elsewhere cannot jump the wheels when the step opens.
+  local wheel_dy = Wheel.read_sheet()
+  if self.sheet == "account" and self.account and self.account.view == "birthday" and self.wheels then
+    local rows
+    rows, self.wheel_carry = Wheel.notches(self.wheel_carry, wheel_dy)
+    if rows ~= 0 then
+      local ws, s = self.wheels, self.account
+      local c = (self.pointer_x and self.pointer_x < ws.year.x) and ws.month or ws.year
+      if not (self.wheel_drag and self.wheel_drag.key == c.key) then
+        local cur = self.wheel_anim and self.wheel_anim[c.key]
+        local from = cur and cur.target or math.floor((s[c.key .. "_pos"] or 1) + 0.5)
+        wheel_to(self, c.key, math.max(1, math.min(#c.values, from + rows)))
+      end
+    end
+  else
+    self.wheel_carry = 0
+  end
   -- The guest home is the web's /museum/home page, not an overlay on this room: a room change takes
   -- the page with it, including a change already under way when the sheet was opened. Without this a
   -- sheet opened during the door fade stayed in front of the room that arrived (the pond).
@@ -2471,7 +2492,11 @@ function on_input(self, action_id, action)
   if not self.sheet then return false end
   -- The turn card covers everything: no key or tap may reach the card behind it, even in the frame
   -- between the rotate and the turn card taking the input stack.
-  if action_id == nil then hover(self, action) end
+  if action_id == nil then
+    hover(self, action)
+    -- Where the pointer is, for the birthday wheels' mouse wheel (update): month or year column.
+    if self.wheels and action.screen_x then self.pointer_x = sheet_point(self, action) end
+  end
   local f = self.focus
   local page = html5 and self.sheet ~= "help" and self.sheet ~= "home"
   local dir = action_id == H.LEFT and "left" or action_id == H.RIGHT and "right"
@@ -2482,9 +2507,10 @@ function on_input(self, action_id, action)
   elseif (action_id == H.LEFT or action_id == H.RIGHT or action_id == H.UP or action_id == H.DOWN)
     and action.pressed and birthday_key(self, action_id) then
     render(self)
-  elseif (action_id == H.WHEEL_UP or action_id == H.WHEEL_DOWN) and action.pressed and self.wheels
+  elseif not html5 and (action_id == H.WHEEL_UP or action_id == H.WHEEL_DOWN) and action.pressed and self.wheels
     and self.account and self.account.view == "birthday" then
-    -- One notch, one row, on the column under the pointer, from wherever it is heading.
+    -- Native only (html5 reads the page's deltas in update, so nothing counts twice). One notch,
+    -- one row, on the column under the pointer, from wherever it is heading.
     local ws, s = self.wheels, self.account
     local c = ws.year
     if action.x then

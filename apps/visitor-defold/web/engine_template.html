@@ -2453,6 +2453,7 @@
 				item.timers.push(setTimeout(function () { el.classList.add('tm-fading'); }, 8000));
 				item.timers.push(setTimeout(function () { removeIdle(item); }, 10000));
 				idleItems.push(item);
+				return item;
 			}
 
 			function idleLine(l) {
@@ -2468,10 +2469,16 @@
 			}
 
 			function idleNoticeLine(text) {
+				text = text || '';
+				// Walking into another room raises the same notice again ("Finding the other visitors…")
+				// while the first strip is still up: replace that strip instead of stacking a copy.
+				for (var i = idleItems.length - 1; i >= 0; i--) {
+					if (idleItems[i].notice === text) removeIdle(idleItems[i]);
+				}
 				var el = document.createElement('div');
 				el.className = 'tm-tb-idle-line tm-tb-notice';
-				el.textContent = text || '';
-				addIdleEl(el);
+				el.textContent = text;
+				addIdleEl(el).notice = text;
 			}
 
 			function lineKey(l) {
@@ -3271,6 +3278,7 @@
 		(function () {
 			window.__tmWheel = 0;   // the larger axis per event, CSS px
 			window.__tmWheelY = 0;  // deltaY, CSS px
+			window.__tmWheelSheet = 0; // deltaY again, for the account sheet's birthday wheels only
 			var canvas = document.getElementById('canvas');
 			if (!canvas) return;
 			window.__tmWheelLive = false; // lua/wheel.lua live(): the hall's walk is unlocked (M2)
@@ -3279,6 +3287,7 @@
 				var dx = e.deltaX || 0, dy = e.deltaY || 0;
 				window.__tmWheel += Math.abs(dx) > Math.abs(dy) ? dx : dy;
 				window.__tmWheelY += dy;
+				window.__tmWheelSheet += dy;
 			}, { passive: false });
 		})();
 	</script>

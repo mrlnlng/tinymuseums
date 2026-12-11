@@ -114,3 +114,14 @@ test("decor_ui: offline, the status words follow the dot and the meter narrows t
   ok(off.status.x + 90 <= off.undo.x - 6 + 0.01, "the words end before the undo button")
   ok(off.caption.x + off.meter_w <= off.dot.x, "the caption wraps before the status")
 end)
+
+test("a decorating notice shows as a toast and goes when the room clears it", function()
+  eq(UI.notice_step(nil, "There is no space for that right now. Move something or put it away.", nil), "show")
+  eq(UI.notice_step("A", "A", "A"), nil)
+  eq(UI.notice_step("A", "B", "A"), "show")
+  eq(UI.notice_step("A", nil, "A"), "hide")
+  -- Another toast (Saved!, a purchase) has replaced it: leave that one alone.
+  eq(UI.notice_step("A", nil, "Saved! Visitors will see your room like this."), nil)
+  eq(UI.notice_step(nil, nil, nil), nil)
+  eq(UI.notice_step(nil, "", nil), nil)
+end)

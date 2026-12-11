@@ -319,7 +319,7 @@ test("a wall shelf lifts what rests on it", function()
   local vase = { id = "vase-1", kind = "prop", ref = "tulip-vase", zone = "top", x = 6, y = 1.58, on = "shelf-1" }
   local moved = M.moveWithRiders({ shelf, vase }, { id = "shelf-1", kind = "prop", ref = "wall-shelf", zone = "wall", x = 6, y = 2 })
   eq(moved[2].y, M.surfacesIn({ { id = "shelf-1", kind = "prop", ref = "wall-shelf", zone = "wall", x = 6, y = 2 } })[1].y)
-  eq(moved[2].s, 1)
+  eq(moved[2].s, 0)
   near(moved[2].o, 0.5, 1e-9)
 end)
 
@@ -538,13 +538,13 @@ end)
 test("a rider's s/o follow a moved, resized and flipped parent", function()
   local parent = { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 5, d = 0.3, size = 1.25 }
   local surface = M.surfacesIn({ parent })[1]
-  local rider = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.25 }
+  local rider = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 0, o = 0.25 }
   local pos = L.riderPos(surface, rider, COZY)
   rider.x, rider.y = pos.x, pos.y
   local moved = M.moveWithRiders({ parent, rider },
     { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 7, d = 0.3, size = 1.25 })
   local movedSurface = M.surfacesIn({ moved[1] })[1]
-  eq(moved[2].s, 1)
+  eq(moved[2].s, 0)
   near(moved[2].o, 0.25, 1e-9)
   near(moved[2].x, L.riderPos(movedSurface, moved[2], COZY).x, 1e-9)
   local flipped = M.moveWithRiders({ parent, rider },
@@ -556,13 +556,13 @@ end)
 test("withSize steps 75/100/125, keeps a wall thing's centre, and carries riders", function()
   local table = { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 5, d = 0.3 }
   local surface = M.surfacesIn({ table })[1]
-  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.3 }
+  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 0, o = 0.3 }
   local pos = L.riderPos(surface, mug, COZY)
   mug.x, mug.y = pos.x, pos.y
   local grown = M.withSize({ table, mug }, "t", 1)
   ok(grown)
   eq(grown[1].size, 1.25)
-  eq(grown[2].s, 1)
+  eq(grown[2].s, 0)
   near(grown[2].o, 0.3, 1e-9)
   near(grown[2].x, L.riderPos(M.surfacesIn({ grown[1] })[1], grown[2], COZY).x, 1e-9)
   eq(M.withSize(grown, "t", 1), nil)
@@ -646,10 +646,10 @@ test("landing: floor and wall drops stay exactly where they are, surfaces still 
   -- A surface thing keeps F9: the edge finds the nearest free gap.
   local table = { id = "t", kind = "prop", ref = "round-table", zone = "floor", x = 5 }
   local surface = M.surfacesIn({ table })[1]
-  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.5 }
+  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "t", s = 0, o = 0.5 }
   local pos = L.riderPos(surface, mug, COZY)
   mug.x, mug.y = pos.x, pos.y
-  local topGhost = { id = "g2", kind = "prop", ref = "mug", zone = "top", on = "t", s = 1, o = 0.5, x = mug.x, y = mug.y }
+  local topGhost = { id = "g2", kind = "prop", ref = "mug", zone = "top", on = "t", s = 0, o = 0.5, x = mug.x, y = mug.y }
   local top = M.landing(COZY, { table, mug }, topGhost)
   eq(top.valid, true)
   eq(#top.blocked, 1)
@@ -661,7 +661,7 @@ end)
 
 test("putAwayWithRiders drops a rider at the new floor depth without its s/o", function()
   local surface = M.surfacesIn({ table })[1]
-  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "table-1", s = 1, o = 0.4, y = surface.y }
+  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "table-1", s = 0, o = 0.4, y = surface.y }
   local pos = L.riderPos(surface, mug, COZY)
   mug.x = pos.x
   local away = M.putAwayWithRiders({ table, mug }, "table-1")
@@ -682,11 +682,11 @@ test("nudged keeps a scaled thing in bounds and updates a rider's o", function()
   local wall = { id = "w", kind = "prop", ref = "mirror", zone = "wall", x = 5, y = 1.2, size = 1.25 }
   near(M.nudged(COZY, { wall }, wall, "y", 0.05).y, M.clampY("mirror", 1.25, 1.25), 1e-9)
   local surface = M.surfacesIn({ table })[1]
-  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "table-1", s = 1, o = 0.5 }
+  local mug = { id = "u", kind = "prop", ref = "mug", zone = "top", on = "table-1", s = 0, o = 0.5 }
   local pos = L.riderPos(surface, mug, COZY)
   mug.x, mug.y = pos.x, pos.y
   local nudged = M.nudged(COZY, { table, mug }, mug, "x", 0.05)
-  eq(nudged.s, 1)
+  eq(nudged.s, 0)
   ok(nudged.o > mug.o)
   near(nudged.x, L.riderPos(surface, nudged, COZY).x, 1e-9)
 end)
@@ -756,7 +756,7 @@ end)
 test("restInView says which surface a rider landed on", function()
   local spot = M.restInView("tulip-vase", 2, 8, 5, { table })
   ok(spot)
-  eq(spot.s, 1)
+  eq(spot.s, 0)
   ok(spot.o >= 0 and spot.o <= 1)
   eq(spot.on, "table-1")
 end)

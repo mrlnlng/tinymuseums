@@ -251,7 +251,9 @@ local function birthday_items(s)
       h = YearWheel.ROW * YearWheel.ROWS },
   }
   if s.errors.pickers then items[#items + 1] = error(s.errors.pickers) end
-  items[#items + 1] = button("Next", "birthday_next", "pink", s.busy or not (month and year))
+  -- Next stays live: the band already shows January and 2005, so a dead button with no word reads as
+  -- broken. Pressing it before both wheels are turned says what is missing (birthday_next).
+  items[#items + 1] = button("Next", "birthday_next", "pink", s.busy)
   return items
 end
 

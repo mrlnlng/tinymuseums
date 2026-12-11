@@ -1069,6 +1069,18 @@ function M.update(self, dt, fh, center_y)
       end
       return self.rise
     end
+    if not f.ok and f.why == "conflict" and not f.stay then
+      -- Another tab (or account) moved the draft on. Done would only fail the same way again and the
+      -- notice says to reopen Decorate, which needs a way out: close it, keeping the room visitors see.
+      -- Nothing is lost: Done publishes only once every change here has been saved.
+      local notice = s.notice
+      leave(self)
+      self.redraw()
+      cover_floor(self)
+      play("error")
+      msg.post(GUI, "toast", { text = notice, error = true })
+      return self.rise
+    end
   end
   -- Replies land between frames, so compare with what the drawer was last told.
   if self.decor then

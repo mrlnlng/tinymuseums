@@ -34,6 +34,7 @@ import {
   pondPayoutMultiplier,
   pondSizeFor,
   pondSpeciesFor,
+  pondSpeciesProbability,
   pondSpeciesWeights,
   pondStreakMultiplier,
   pondVariantFor,
@@ -123,11 +124,11 @@ test('the net only scoops net fish at their base weights', () => {
   assert.deepEqual(POND_NET_SPECIES, ['star-snapper', 'crab'])
   assert.equal(POND_SCOOP_GAP_MS, 2500)
   assert.equal(pondNetSpeciesFor(0), 'star-snapper')
-  assert.equal(pondNetSpeciesFor(0.69), 'star-snapper')
-  assert.equal(pondNetSpeciesFor(0.7), 'crab')
+  assert.equal(pondNetSpeciesFor(0.57), 'star-snapper')
+  assert.equal(pondNetSpeciesFor(0.58), 'crab')
   assert.equal(pondNetSpeciesFor(1), 'crab')
-  assert.equal(pondNetSpeciesProbability('star-snapper'), 63 / 91)
-  assert.equal(pondNetSpeciesProbability('crab'), 28 / 91)
+  assert.equal(pondNetSpeciesProbability('star-snapper'), 45 / 78)
+  assert.equal(pondNetSpeciesProbability('crab'), 33 / 78)
 })
 
 test('bait multiplies its species weight', () => {
@@ -166,10 +167,10 @@ test('the build-contract species table carries tiers, base values and sizes', ()
   assert.deepEqual(
     POND_SPECIES.map((fish) => [fish.id, fish.tier, fish.weight, fish.base, fish.medianCm, fish.minCm, fish.maxCm, fish.fight]),
     [
-      ['star-snapper', 'common', 63, 2, 22, 14, 40, 0],
-      ['crab', 'uncommon', 28, 4, 18, 10, 34, 1],
-      ['puffer', 'rare', 6, 8, 26, 15, 45, 2],
-      ['blobfish', 'legendary', 3, 40, 35, 22, 60, 3],
+      ['star-snapper', 'common', 45, 2, 22, 14, 40, 0],
+      ['crab', 'uncommon', 33, 4, 18, 10, 34, 1],
+      ['puffer', 'rare', 16, 8, 26, 15, 45, 2],
+      ['blobfish', 'legendary', 6, 40, 35, 22, 60, 3],
     ],
   )
   assert.deepEqual(POND_BAIT_COST, {
@@ -182,33 +183,45 @@ test('the build-contract species table carries tiers, base values and sizes', ()
 
 test('tier odds and payouts follow the weights and the 10% cut', () => {
   const odds = pondOdds({ bait: 'worm', chainLevel: 0, pity: 0 })
-  assert.deepEqual(odds.tiers, { common: 0.63, uncommon: 0.28, rare: 0.06, legendary: 0.03 })
-  assert.deepEqual(odds.payouts, { common: 1.4, uncommon: 3.2, rare: 15, legendary: 30 })
+  assert.deepEqual(odds.tiers, { common: 0.45, uncommon: 0.33, rare: 0.16, legendary: 0.06 })
+  assert.deepEqual(odds.payouts, { common: 2, uncommon: 2.7, rare: 5.6, legendary: 15 })
   assert.equal(pondPayoutMultiplier(0.5), 1.8)
   assert.equal(pondPayoutMultiplier(0), 0)
   assert.equal(pondPayoutMultiplier(1), 0.9)
 
   const shrimp = pondOdds({ bait: 'shrimp', chainLevel: 0, pity: 0 })
   assert.deepEqual(shrimp.tiers, {
-    common: 63 / 156,
-    uncommon: 84 / 156,
-    rare: 6 / 156,
-    legendary: 3 / 156,
+    common: 45 / 166,
+    uncommon: 99 / 166,
+    rare: 16 / 166,
+    legendary: 6 / 166,
   })
+})
+
+test('worm catches stay varied while each tier is rarer than the one below', () => {
+  const odds = pondOdds({ bait: 'worm', chainLevel: 0, pity: 0 })
+  const shares = POND_SPECIES.map((fish) => pondSpeciesProbability({ bait: 'worm', chainLevel: 0, pity: 0 }, fish.id))
+  // No fish is half the catches, and two of a kind in a row stays near one cast in three.
+  assert.ok(Math.max(...shares) < 0.5)
+  assert.ok(shares.reduce((sum, share) => sum + share * share, 0) < 0.36)
+  assert.ok(odds.tiers.common > odds.tiers.uncommon)
+  assert.ok(odds.tiers.uncommon > odds.tiers.rare)
+  assert.ok(odds.tiers.rare > odds.tiers.legendary)
+  assert.ok(odds.tiers.legendary <= 0.06)
 })
 
 test('live bait doubles then triples rare and legendary weights', () => {
   const one = pondSpeciesWeights({ bait: 'worm', chainLevel: 1, pity: 0 })
   const two = pondSpeciesWeights({ bait: 'worm', chainLevel: 2, pity: 0 })
-  assert.deepEqual(one.map((fish) => fish.weight), [63, 28, 12, 6])
-  assert.deepEqual(two.map((fish) => fish.weight), [63, 28, 18, 9])
+  assert.deepEqual(one.map((fish) => fish.weight), [45, 33, 32, 12])
+  assert.deepEqual(two.map((fish) => fish.weight), [45, 33, 48, 18])
 })
 
 test('pity lifts the legendary from cast 60 and guarantees it at 120', () => {
   const soft = pondSpeciesWeights({ bait: 'worm', chainLevel: 0, pity: 60 })
-  assert.equal(soft.find((fish) => fish.tier === 'legendary')?.weight, 6)
+  assert.equal(soft.find((fish) => fish.tier === 'legendary')?.weight, 9)
   const later = pondSpeciesWeights({ bait: 'worm', chainLevel: 0, pity: 119 })
-  assert.equal(later.find((fish) => fish.tier === 'legendary')?.weight, 183)
+  assert.equal(later.find((fish) => fish.tier === 'legendary')?.weight, 186)
   const certain = pondOdds({ bait: 'worm', chainLevel: 0, pity: 120 })
   assert.equal(certain.tiers.legendary, 1)
   assert.equal(certain.tiers.common, 0)

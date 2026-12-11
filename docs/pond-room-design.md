@@ -73,14 +73,15 @@ event the whole room sees.
 
 ## What a catch is made of (four independent rolls, all server side)
 
-**Species (tier)** — base weights with a worm:
+**Species (tier)** — base weights with a worm (they sum to 100, so each is a percentage; the
+commonest fish stays under half the catches so a run of the same fish is rare):
 
 | Species | Tier | Weight | Base pearls | Fight |
 | --- | --- | --- | --- | --- |
-| Star snapper | Common | 55 | 2 | none |
-| Crab | Uncommon | 28 | 4 | 1–2 sideways runs |
-| Pufferfish | Rare | 14 | 8 | 2–3 runs, puffs (tension jumps) |
-| Sir Blobfish | Legendary | 3 | 40 | 4–6 erratic runs |
+| Star snapper | Common | 45 | 2 | none |
+| Crab | Uncommon | 33 | 4 | 1–2 sideways runs |
+| Pufferfish | Rare | 16 | 8 | 2–3 runs, puffs (tension jumps) |
+| Sir Blobfish | Legendary | 6 | 40 | 4–6 erratic runs |
 
 Legendary pity: from the 60th cast without one its weight climbs each cast; the
 120th is guaranteed. The counter lives in the database.
@@ -205,10 +206,10 @@ Species (worm weights; sizes are log-normal, sigma 0.18, clamped):
 
 | id | tier | weight | pearls | median cm | min–max cm | fight |
 | --- | --- | --- | --- | --- | --- | --- |
-| star-snapper | common | 55 | 2 | 22 | 14–40 | 0 |
-| crab | uncommon | 28 | 4 | 18 | 10–34 | 1 |
-| puffer | rare | 14 | 8 | 26 | 15–45 | 2 |
-| blobfish | legendary | 3 | 40 | 35 | 22–60 | 3 |
+| star-snapper | common | 45 | 2 | 22 | 14–40 | 0 |
+| crab | uncommon | 33 | 4 | 18 | 10–34 | 1 |
+| puffer | rare | 16 | 8 | 26 | 15–45 | 2 |
+| blobfish | legendary | 6 | 40 | 35 | 22–60 | 3 |
 
 Variants: normal; shiny 1/40 ×2; golden 1/200 ×5; moonlit 1/600 ×10 (1/150 on
 full-moon days, ±1 day of full by a synodic-month approximation); prismatic

@@ -97,19 +97,19 @@ test('the client variant table matches core odds, full-moon odds and multipliers
 test('species weights and rolls follow the bait boosts', () => {
   assert.deepEqual(
     speciesWeights('worm').map((entry) => entry.weight),
-    [63, 28, 6, 3],
+    [45, 33, 16, 6],
   )
   assert.deepEqual(
     speciesWeights('shrimp').map((entry) => entry.weight),
-    [63, 84, 6, 3],
+    [45, 99, 16, 6],
   )
   assert.deepEqual(
     speciesWeights('berry').map((entry) => entry.weight),
-    [63, 28, 18, 3],
+    [45, 33, 48, 6],
   )
   assert.deepEqual(
     speciesWeights('cupcake').map((entry) => entry.weight),
-    [63, 28, 6, 12],
+    [45, 33, 16, 24],
   )
   assert.equal(pickSpecies('worm', () => 0), 'star-snapper')
   assert.equal(pickSpecies('worm', () => 0.999999), 'blobfish')

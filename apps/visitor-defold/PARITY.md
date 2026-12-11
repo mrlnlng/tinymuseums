@@ -728,7 +728,7 @@ Paths: web `pg/` = `apps/web/src/features/pondgame/`, `pr/` = `features/pondroom
 ### pondtables check
 
 `d/lua/pondtables.lua` vs `pg/lib/tables.ts` (+ `rollGuest`/`guestTreasure` from `pg/lib/guest.ts`): **matches**. Compared every table and function, not just a sample:
-- SPECIES: all four rows identical (weight 63/28/6/3, pearls 2/4/8/40, median 22/18/26/35, min 14/10/15/22, max 40/34/45/60, fight 0-3, names, art).
+- SPECIES: all four rows identical (weight 45/33/16/6, pearls 2/4/8/40, median 22/18/26/35, min 14/10/15/22, max 40/34/45/60, fight 0-3, names, art).
 - VARIANTS: odds 1, 1/40, 1/200, 1/600 (full moon 1/150), 1/2500; multipliers 1/2/5/10/25; labels identical. RARE_ROLL_ORDER identical. Lucky ×3 scale identical.
 - BAIT: packs 0/5/5/3, costs 0/20/20/40, boosts crab×3, puffer×3, blobfish×4. POND_NET_COST 100, SIGMA 0.18, TROPHY_Z 2.326.
 - streakMultiplier thresholds, catchPearls (size², max(1, round)), SHADOWS bands, nibbles 0-3, treasure 20%, loot 80/15/5 with 10-40 pearls, labels: identical.

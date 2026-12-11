@@ -40,10 +40,10 @@ end
 
 test("pondtables: the client species table matches core POND_SPECIES exactly", function()
   local expected = {
-    { "star-snapper", "common", 63, 2, 22, 14, 40, 0 },
-    { "crab", "uncommon", 28, 4, 18, 10, 34, 1 },
-    { "puffer", "rare", 6, 8, 26, 15, 45, 2 },
-    { "blobfish", "legendary", 3, 40, 35, 22, 60, 3 },
+    { "star-snapper", "common", 45, 2, 22, 14, 40, 0 },
+    { "crab", "uncommon", 33, 4, 18, 10, 34, 1 },
+    { "puffer", "rare", 16, 8, 26, 15, 45, 2 },
+    { "blobfish", "legendary", 6, 40, 35, 22, 60, 3 },
   }
   eq(#T.SPECIES, #expected)
   for i, row in ipairs(expected) do
@@ -103,10 +103,10 @@ test("pondtables: species weights and rolls follow the bait boosts", function()
     return out
   end
   local expected = {
-    { "worm", { 63, 28, 6, 3 } },
-    { "shrimp", { 63, 84, 6, 3 } },
-    { "berry", { 63, 28, 18, 3 } },
-    { "cupcake", { 63, 28, 6, 12 } },
+    { "worm", { 45, 33, 16, 6 } },
+    { "shrimp", { 45, 99, 16, 6 } },
+    { "berry", { 45, 33, 48, 6 } },
+    { "cupcake", { 45, 33, 16, 24 } },
   }
   for _, row in ipairs(expected) do
     local actual = weights(row[1])
@@ -114,6 +114,22 @@ test("pondtables: species weights and rolls follow the bait boosts", function()
   end
   eq(T.pick_species("worm", function() return 0 end), "star-snapper")
   eq(T.pick_species("worm", function() return 0.999999 end), "blobfish")
+end)
+
+test("pondtables: guest worm casts stay varied and each tier is rarer than the one below", function()
+  local random, counts, same, last = seeded(11), {}, 0, nil
+  local casts = 20000
+  for _ = 1, casts do
+    local id = T.pick_species("worm", random)
+    counts[id] = (counts[id] or 0) + 1
+    if id == last then same = same + 1 end
+    last = id
+  end
+  local share = function(id) return (counts[id] or 0) / casts end
+  ok(share("star-snapper") < 0.5, "no fish is half the catches")
+  ok(same / casts < 0.37, "two of a kind in a row stays near one cast in three")
+  ok(share("star-snapper") > share("crab") and share("crab") > share("puffer") and share("puffer") > share("blobfish"))
+  ok(share("blobfish") > 0.04 and share("blobfish") < 0.08, "the legendary stays rare")
 end)
 
 test("pondtables: sizes stay inside the species clamp and perfect casts raise them", function()

@@ -1358,12 +1358,26 @@
 			// stageW/stageH/landscape ignore the on-screen keyboard. visTop/visBottom are the visible
 			// strip of the layout viewport (visualViewport offsetTop, minus the safe-area insets); the
 			// keyboard is how much of the stable height that strip has lost.
+			// The on-screen keyboard is only up while a text field has the focus. iOS Safari can leave
+			// visualViewport shorter than the page after the phone turns with the keyboard open (or
+			// after a field is removed while focused); without this check the toolbar kept riding above
+			// a keyboard that was already gone and stayed stuck mid-screen.
+			function typing() {
+				var a = document.activeElement;
+				if (!a || a === document.body || a === document.documentElement) return false;
+				var t = a.tagName;
+				if (t === 'TEXTAREA' || a.isContentEditable) return true;
+				if (t !== 'INPUT') return false;
+				return !/^(button|checkbox|radio|range|color|file|image|reset|submit|hidden)$/i.test(a.type || '');
+			}
+			window.__tmTyping = typing;
 			function view() {
 				var s = stableViewport();
 				var vv = window.visualViewport;
 				var safe = insets();
-				var vh = vv && vv.height > 0 ? vv.height : s.h;
-				var vt = vv ? (+vv.offsetTop || 0) : 0;
+				var kb = vv && typing();
+				var vh = kb && vv.height > 0 ? Math.min(vv.height, s.h) : s.h;
+				var vt = kb ? (+vv.offsetTop || 0) : 0;
 				var visTop = vt + safe.top;
 				var visBottom = vt + vh - safe.bottom;
 				if (visBottom < visTop) visBottom = visTop;
@@ -2987,7 +3001,21 @@
 			function removeAllIdle() { clearIdle(); }
 
 			window.addEventListener('resize', function () { lastLayout = ''; layout(true); }, { passive: true });
-			window.addEventListener('orientationchange', function () { lastLayout = ''; layout(true); }, { passive: true });
+			// A turn of the phone: Safari settles innerHeight and visualViewport over several frames and
+			// does not always fire a last resize, so lay the bar out again once they have settled.
+			var settleTimers = [];
+			function relayoutSoon() {
+				lastLayout = '';
+				layout(true);
+				for (var ti = 0; ti < settleTimers.length; ti++) clearTimeout(settleTimers[ti]);
+				settleTimers = [150, 400, 800].map(function (ms) {
+					return setTimeout(function () { lastLayout = ''; layout(true); }, ms);
+				});
+			}
+			window.addEventListener('orientationchange', relayoutSoon, { passive: true });
+			// The keyboard opens and closes with a field's focus, sometimes with no viewport event at all.
+			document.addEventListener('focusin', relayoutSoon, true);
+			document.addEventListener('focusout', relayoutSoon, true);
 			if (window.visualViewport) {
 				window.visualViewport.addEventListener('resize', function () { lastLayout = ''; layout(true); }, { passive: true });
 				window.visualViewport.addEventListener('scroll', function () { lastLayout = ''; layout(true); }, { passive: true });

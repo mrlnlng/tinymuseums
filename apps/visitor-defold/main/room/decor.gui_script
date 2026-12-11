@@ -992,15 +992,17 @@ drawer_scroll = function(self)
   end
 end
 
+-- The tab row and the tile rows follow the finger (RoomUI.drag_scroll): a drag left, or up on a side
+-- drawer, shows the tabs and tiles further along. They used to move against the finger.
 local function scroll_drawer(self, dx, dy)
   local L = self.L
   if not L then return end
   if self.press and self.press.row == "tabs" then
     local d = (L.tab_axis or "y") == "x" and dx or dy
-    self.tabs_scroll = RoomUI.scroll(self.tabs_scroll or 0, d, L.tab_scroll_max or 0)
+    self.tabs_scroll = RoomUI.drag_scroll(self.tabs_scroll or 0, d, L.tab_scroll_max or 0)
   elseif self.press and self.press.row == "cards" then
     local d = L.mode == "side" and dy or dx
-    self.cards_scroll = RoomUI.scroll(self.cards_scroll or 0, d, self.cards_max or 0)
+    self.cards_scroll = RoomUI.drag_scroll(self.cards_scroll or 0, d, self.cards_max or 0)
   end
   drawer_scroll(self)
 end

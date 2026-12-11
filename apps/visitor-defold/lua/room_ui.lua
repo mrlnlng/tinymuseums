@@ -39,6 +39,13 @@ function M.scroll(current, delta, max)
   return M.clamp((current or 0) + delta, 0, math.max(0, max))
 end
 
+-- A finger or mouse drag of `moved` px along a row that scrolls (x for a sideways row, y for a
+-- column, CSS px with y down). The row follows the finger, as a phone's lists do: moving it left or
+-- up brings the next things in (the scroll grows), right or down brings back the earlier ones.
+function M.drag_scroll(current, moved, max)
+  return M.scroll(current, -(moved or 0), max)
+end
+
 -- Where a tile's picture sits inside its tile: centred, with a little more room for badges.
 function M.tile_art(tile, inset)
   inset = inset or 10

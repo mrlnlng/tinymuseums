@@ -185,3 +185,12 @@ test("viewer: the 2x backdrop request waits for the painting and its neighbours"
   eq(Viewer.art_ready(true, true, false), false, "the neighbours come before the backdrop")
   eq(Viewer.art_ready(true, true, true), true)
 end)
+
+test("viewer: the plaque text follows the finger", function()
+  -- Dragging up reads on (the scroll grows), dragging down goes back; it used to run the other way.
+  eq(Viewer.drag_scroll(0, 200, 300, 260), 40)
+  eq(Viewer.drag_scroll(100, 200, 260, 300), 60)
+  eq(Viewer.drag_scroll(10, 200, 100, 180), 0, "clamped at the top")
+  eq(Viewer.drag_scroll(190, 200, 300, 200), 200, "clamped at the end")
+  eq(Viewer.drag_scroll(nil, nil, 300, 280), 0, "no overflow, no scroll")
+end)

@@ -24,6 +24,16 @@ test("room_ui: scroll clamps to the row's ends", function()
   eq(UI.scroll(10, 5, 0), 0)
 end)
 
+test("room_ui: a drag scrolls with the finger, not against it", function()
+  -- Dragging left (or up) shows what comes next; right (or down) goes back. Clamped at both ends.
+  eq(UI.drag_scroll(0, -30, 100), 30)
+  eq(UI.drag_scroll(50, 20, 100), 30)
+  eq(UI.drag_scroll(10, 40, 100), 0)
+  eq(UI.drag_scroll(90, -40, 100), 100)
+  eq(UI.drag_scroll(nil, -5, 100), 5)
+  eq(UI.drag_scroll(0, -20, 0), 0)
+end)
+
 test("room_ui: three size steps, growing from the feet", function()
   eq(UI.size_index(1), 2)
   eq(UI.size_step(1, 1), 1.25)

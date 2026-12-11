@@ -1421,8 +1421,9 @@ function on_input(self, action_id, action)
     -- compared the engine's stretched 390x844 action.x with the clip's CSS-pixel node, so on a
     -- sideways phone (a 828 px-wide page) the drag never hit the card and the clipped text could
     -- not be reached by finger at all.
+    -- The text follows the finger (Viewer.drag_scroll); it used to move against it.
     local _, cy = css_point(self, action)
-    self.scroll = math.max(0, math.min(self.max_scroll or 0, (self.scroll or 0) + (cy - self.drag_y)))
+    self.scroll = Viewer.drag_scroll(self.scroll, self.max_scroll, self.drag_y, cy)
     self.drag_y = cy
     layout(self)
   end

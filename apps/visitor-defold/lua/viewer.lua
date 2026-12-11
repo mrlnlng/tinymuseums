@@ -257,6 +257,13 @@ function M.swipe(dx, dy, width, velocity)
   return -sign(dx)
 end
 
+-- The plaque's text under a finger drag from from_y to to_y (CSS px, y down): the text follows the
+-- finger, so dragging up reads on and dragging down goes back, clamped to 0..max.
+function M.drag_scroll(scroll, max, from_y, to_y)
+  local s = (scroll or 0) - ((to_y or 0) - (from_y or 0))
+  return math.max(0, math.min(math.max(0, max or 0), s))
+end
+
 -- Walkthrough.tsx:26-30: the incoming piece starts 50 px to the side it comes from and the outgoing
 -- one leaves the other way; both fade. 0.7 s spring, bounce 0 (Walkthrough.tsx:263).
 M.SLIDE_SECONDS, M.SLIDE_PX = 0.7, 50

@@ -346,3 +346,29 @@ test("room drawer: with the toolbar up, the drawer sits on the bar instead of un
   local N = D.layout(1024, 576, { safe = { bottom = 10 } })
   assert(math.abs(N.panel.y + N.panel.h - 576) < 1e-6, "no bar: the drawer still runs to the bottom")
 end)
+
+test("room_drawer: tabs and tiles move the same way as the finger that drags them", function()
+  -- decor.gui_script scrolls each row with RoomUI.drag_scroll; the rows must land where the finger
+  -- went, in every layout (they used to slide the other way).
+  local function check(L, axis_of, rect_of, max, label)
+    local before = rect_of(0)[axis_of]
+    local moved = -40
+    local after = rect_of(UI.drag_scroll(0, moved, max))[axis_of]
+    near(after - before, moved, 1e-9, label .. " follows the finger")
+    local back = rect_of(UI.drag_scroll(40, 25, max))[axis_of] - rect_of(40)[axis_of]
+    near(back, 25, 1e-9, label .. " comes back with the finger")
+  end
+  local bottom = D.layout(1024, 576, { safe = SAFE, count = 40 })
+  ok(D.scroll_max(bottom, 40) > 40, "bottom rows scroll")
+  check(bottom, "x", function(s) return D.tile_rect(bottom, 1, s) end, D.scroll_max(bottom, 40), "bottom tiles")
+  if bottom.tab_scroll_max > 40 then
+    local x = (bottom.tab_axis or "y") == "x" and "x" or "y"
+    check(bottom, x, function(s) return D.tab_rect(bottom, 1, s) end, bottom.tab_scroll_max, "bottom tabs")
+  end
+  local side = D.layout(844, 390, { phone = true, side = true, safe = SAFE })
+  ok(D.scroll_max(side, 40) > 40, "side tiles scroll")
+  check(side, "y", function(s) return D.tile_rect(side, 1, s) end, D.scroll_max(side, 40), "side tiles")
+  if side.tab_scroll_max > 40 then
+    check(side, "y", function(s) return D.tab_rect(side, 1, s) end, side.tab_scroll_max, "side tabs")
+  end
+end)

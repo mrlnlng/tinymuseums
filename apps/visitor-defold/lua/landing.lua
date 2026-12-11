@@ -26,6 +26,10 @@ M.WIDE = { w = 1557, h = 876 }
 -- portrait screen takes the short picture, and above it the tall one.
 M.SHORT_ASPECT = 1334 / 750
 M.SHORT_UP_TO = math.sqrt(M.SHORT_ASPECT * M.H / M.W)
+-- How much of the short picture a squat portrait screen must keep (its welcome sign down to the floor:
+-- 924 of its 1334 px), and the most of its bottom that may be cropped (40 px: the floor and the otter stay).
+M.SHORT_KEEP = 924 / 1334
+M.SHORT_CROP_BOTTOM = 40 / 1334
 
 -- The phone mock at u = 3.9 with the tall layout's --slack (149.8 px, --lift 59.92) baked into the
 -- 390x844 capture. These are the same rects in mock units, for a short phone (--slack = 0).
@@ -80,12 +84,25 @@ function M.boxes(w, h)
     -- Short phone: the web's mock fills the width; the scene is exported at 375x667 (u = 3.747).
     -- A little taller than that, the same picture covers the screen: as tall as the screen and a
     -- little wider, centred, so the mock's u follows the height.
-    local ox, sw = 0, w
-    if slack >= 1 then u = h / M.SHORT_ASPECT / 100; sw = 100 * u; ox = (w - sw) / 2 end
-    local function b(r) return { x = ox + r.x * u, y = r.y * u, w = r.w * u, h = r.h * u } end
-    local walker = { x = -3 * u, y = h - 41.82 * u, w = 44.41 * u, h = 49.82 * u }
+    -- Squatter than the picture (a tablet held upright, a computer window about 4:5), the picture is
+    -- as wide as the screen and taller, so a little of its top and bottom are cropped: the chandelier's
+    -- top first, then up to SHORT_CROP_BOTTOM of the floor. Squatter than SHORT_KEEP allows, it stays
+    -- as tall as the screen with the page colour beside it, never stretched.
+    local ox, oy, sw = 0, 0, w
+    if slack >= 1 then
+      u = h / M.SHORT_ASPECT / 100; sw = 100 * u; ox = (w - sw) / 2
+    else
+      sw = math.min(w, h / (M.SHORT_ASPECT * M.SHORT_KEEP))
+      u = sw / 100
+      ox = (w - sw) / 2
+      local crop = math.max(0, M.SHORT_ASPECT * sw - h)
+      oy = -(crop - math.min(crop, M.SHORT_CROP_BOTTOM * M.SHORT_ASPECT * sw))
+    end
+    local sh = M.SHORT_ASPECT * sw
+    local function b(r) return { x = ox + r.x * u, y = oy + r.y * u, w = r.w * u, h = r.h * u } end
+    local walker = { x = math.max(0, ox) - 3 * u, y = oy + sh - 41.82 * u, w = 44.41 * u, h = 49.82 * u }
     return { wide = false, short = true, u = u, start = b(M.PHONE.start), create = b(M.PHONE.create),
-      login = b(M.PHONE.login), walker = walker, scene = { x = ox, y = 0, w = sw, h = h },
+      login = b(M.PHONE.login), walker = walker, scene = { x = ox, y = oy, w = sw, h = sh },
       button_px = 3.42 * u, login_px = 3.3 * u }
   end
   -- The tall picture covers the screen, centred; the live boxes move and scale with it. The otter
@@ -106,6 +123,14 @@ function M.wide_scene(w, h)
 end
 
 function M.inside(b, x, y) return x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h end
+
+-- Where a press counts for a box: the box itself, grown about its centre to at least 44 x 44 CSS px, a
+-- finger's size. "Log in" is drawn about 35 x 17 px on a phone; the words stay that size.
+M.MIN_TAP = 44
+function M.tap_box(b)
+  local w, h = math.max(b.w, M.MIN_TAP), math.max(b.h, M.MIN_TAP)
+  return { x = b.x + b.w / 2 - w / 2, y = b.y + b.h / 2 - h / 2, w = w, h = h }
+end
 
 -- cat.ts CAT: rest, then walk off to the right at 0.58 of its width a second, then peek now and then.
 M.CAT = { rest = 1.3, pace = 0.58, first_peek = { 5, 9 }, between = { 6, 15 }, peek = 1.5, depth = 0.52 }

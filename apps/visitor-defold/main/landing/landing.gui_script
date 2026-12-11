@@ -241,7 +241,7 @@ function on_input(self, action_id, action)
   local B = self.B or Landing.boxes(S.css_w, S.css_h)
   if Landing.inside(B.start, x, y) then enter_hall(self)
   elseif Landing.inside(B.create, x, y) then open_account(self, self.signed_in and "sign-in" or "create")
-  elseif not self.signed_in and Landing.inside(B.login, x, y) then open_account(self, "sign-in") end
+  elseif not self.signed_in and Landing.inside(Landing.tap_box(B.login), x, y) then open_account(self, "sign-in") end
   return true
 end
 

@@ -309,6 +309,14 @@ local function toolbar_band(self)
 end
 
 
+-- Percy's mail corner (the page toolbar's top-left button) in this GUI's layout px, or nil while the
+-- bar is hidden. The upright decorate buttons keep to its right.
+local function mail_corner(self)
+  local r, b = Screen.toolbar_mail()
+  if not r or not b or r <= 0 or b <= 0 then return nil end
+  return { right = r * self.W, bottom = b * self.H }
+end
+
 local function layout_idle(self)
   local L = UI.idle(self.W, self.H, self.safe, 0, { phone = self.screen and self.screen.mode == "phone_landscape" })
   -- The toolbar's Percy is the mailbox now; the room's own mailbox would be a second, covered control.
@@ -837,7 +845,7 @@ layout_drawer = function(self)
   if not v then return end
   self.card_list = drawer_cards(self)
   local L = Drawer.layout(self.W, self.H, { phone = self.phone, side = self.side, duck = self.duck, safe = self.safe,
-    top_inset = self.side_top, count = #self.card_list, bar = toolbar_band(self) })
+    top_inset = self.side_top, count = #self.card_list, bar = toolbar_band(self), mail = mail_corner(self) })
   self.L = L
   if Session.hooks then probe(("TM_DECOR band %.1f H=%.1f panel=%.1f+%.1f side=%s"):format(toolbar_band(self), self.H, L.panel.y, L.panel.h, tostring(self.side))) end
   clear_group(self, "drawer"); clear_group(self, "tabs"); clear_group(self, "cards")
@@ -1271,7 +1279,7 @@ local function draw_fx(self)
         -- A 44-tall pill: 44 * 0.7 = 30.8 CSS px is the icon's visual box, while the whole strip is a
         -- generous target. The right one moves left of the side drawer instead of under it.
         local w, h = math.max(52, 24 + tw), 44
-        local r = { x = side == "left" and (10 + (self.safe.left or 0)) or (area_right - w), y = self.H * 0.38, w = w, h = h }
+        local r = { x = side == "left" and (10 + (self.safe.left or 0)) or (area_right - w), y = UI.edge_y(self.H, h, self.L), w = w, h = h }
         local pill = picture(self, "edge", "fx")
         place_picture(self, pill, "edge", r)
         local gx = side == "left" and r.x + 12 or r.x + w - 12 - 5.5
@@ -1323,8 +1331,8 @@ local function show_toolbar(self, x, y)
   -- In the side layout the drawer owns the right edge; the toolbar floats over the room only.
   local right = (self.L and self.L.mode == "side") and (self.L.panel.x - 6) or (self.W - 6 - (self.safe.right or 0))
   local tx = RoomUI.clamp(x - w / 2, left, math.max(left, right - w))
-  local bottom = (self.L and self.L.mode ~= "side") and self.L.panel.y or self.H
-  local ty = RoomUI.clamp(y - h - 14, 6 + (self.safe.top or 0), bottom - h - 8 - (self.safe.bottom or 0))
+  local lo, hi = UI.toolbar_band(self.H, self.L, self.safe)
+  local ty = RoomUI.clamp(y - h - 14, lo, math.max(lo, hi - h))
   -- DONE sits in the side layout's bottom-right corner of the room; slide the toolbar off it rather
   -- than covering the only way out of the editor.
   if self.L and self.L.mode == "side" then
@@ -1390,7 +1398,7 @@ local function show_toast(self, s, error_)
     return
   end
   local tw = width_of(hash("ui"), s, UI.FONT.toast)
-  local r = UI.toast(self.W, tw)
+  local r = UI.toast_clear(UI.toast(self.W, tw), self.mode == "edit" and self.L or nil)
   local pill = picture(self, "toast", "toast")
   place_picture(self, pill, "toast", r)
   local t = text(self, "ui", error_ and rgb("a33a3a") or SCRIPT, "toast")
@@ -2372,7 +2380,7 @@ function on_input(self, action_id, action)
   -- to the drawer.
   local drawer_top = L.mode == "side" and L.panel.x or (L.tab_line and L.tab_line.y or L.panel.y)
   local in_drawer = L.mode == "side" and px >= drawer_top or L.mode ~= "side" and py >= drawer_top
-  -- Upright, undo/redo/Done have their own row above the tab line.
+  -- Upright, undo/redo/Done sit in their own row at the top of the screen (lua/room_drawer.lua).
   for _, node in ipairs({ self.done_hit, self.undo_hit, self.redo_hit }) do
     if not in_drawer and hit(node, action) then in_drawer = true end
   end

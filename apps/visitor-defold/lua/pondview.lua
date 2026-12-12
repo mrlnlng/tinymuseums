@@ -357,15 +357,15 @@ function M.notice_text(message, note)
 end
 
 -- A lost fish's notice once the server has answered (FishingView finishReel): live bait, a wager or a grabbed
--- chest change the words.
-function M.lost_notice(reason, chain_at_cast, wager_stake, treasure_grabbed)
+-- chest change the words. shadow and progress, when given, keep got_away's words for a plain escape.
+function M.lost_notice(reason, chain_at_cast, wager_stake, treasure_grabbed, shadow, progress)
   local lost = M.LOST[reason or "escaped"] or M.LOST.escaped
   if chain_at_cast and chain_at_cast > 0 then
     return "The big one got away — and your bait with it.", treasure_grabbed and "The chest sank with it." or "Your live bait is gone."
   end
   if wager_stake then return ("Missed the call (−%d)"):format(wager_stake), treasure_grabbed and "The chest sank with it." or lost[1] end
   if treasure_grabbed then return "The chest sank with it", lost[1] end
-  return lost[1], lost[2]
+  return M.got_away(reason, shadow, progress)
 end
 
 -- The action button's colour and its darker bottom edge, per phase (pond-only.css .pond-action.is-*).
@@ -382,6 +382,26 @@ M.LOST = {
   snap = { "Snap! The line broke", "Let go when it pulls." },
   escaped = { "It got away", "Hold on, but let go when it pulls." },
 }
+
+-- The words for a fish that got away (Dec 12). They name the size of the shadow the player already saw on the
+-- water, and when the reel was nearly done (NEAR of the way in or more) they say how close it was: an honest
+-- near miss that tells the player their next try was nearly a catch, never a made-up one. reason is the reel's
+-- lost_reason; shadow the cast's shadow ("tiny".."huge", nil for none); progress the reel's 0..1 when it ended.
+M.NEAR = 0.7
+local ONE = { tiny = "A tiny one", small = "A small one", big = "A big one", huge = "A huge one" }
+function M.got_away(reason, shadow, progress)
+  local base = M.LOST[reason or "escaped"] or M.LOST.escaped
+  local one = ONE[shadow]
+  local near = type(progress) == "number" and progress >= M.NEAR
+  if reason == "spooked" then return base[1], base[2] end
+  if reason == "snap" then
+    if near then return "So close! The line snapped", "Let go when it pulls." end
+    return base[1], base[2]
+  end
+  if near then return "So close! " .. (one or "It") .. " got away", "Hold on a moment longer." end
+  if one then return one .. " got away", base[2] end
+  return base[1], base[2]
+end
 
 M.CAST_ERRORS = {
   no_bait = "You’re out of that bait.", insufficient = "Not enough stamps for that.", wager_cap = "That wager is over today’s cap.",

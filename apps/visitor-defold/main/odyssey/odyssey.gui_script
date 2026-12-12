@@ -98,6 +98,15 @@ local function rrect(parent, x, y, w, h, r, color)
   return n
 end
 
+-- Moves and resizes a rounded box made by rrect (its slice scale depends on its size).
+local function set_rrect(n, x, y, w, h, r)
+  r = math.max(0.5, math.min(r, w / 2, h / 2))
+  local k = r / 71
+  gui.set_position(n, vmath.vector3(x, -y, 0))
+  gui.set_size(n, vmath.vector3(w / k, h / k, 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+end
+
 local function layer(parent)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_visible(n, false)
@@ -196,8 +205,9 @@ end
 
 ---------------------------------------------------------------- building
 
--- The HUD: the timer pill top-left, "N x" and the life ring top-right, and the way out beside the timer. It
--- keeps a floor size on small phones (lua/odyssey_ui.lua hud_scale).
+-- The HUD: the timer pill top-left, "N x" and the life ring top-right, the points with the stamp meter under
+-- them, and the round button beside the timer: pause during a run, the way out otherwise (lua/odyssey_ui.lua
+-- hud_button). It keeps a floor size on small phones (lua/odyssey_ui.lua hud_scale).
 local function build_hud(self)
   local m = UI.hud_scale(mock_fit(self), self.W)
   self.hud_m = m
@@ -218,6 +228,15 @@ local function build_hud(self)
   box(stats, "star_01", sx + 10 * m, py + 11 * m, 55 * m, 31 * m)
   self.points_text = text(stats, "0", sx + 132 * m, py + ph / 2, 23 * m, "ui", BROWN)
   self.points_shown = nil
+  -- The stamp meter: how far the points are toward the next stamp (lua/odyssey.lua next_stamp).
+  local my, mh = py + ph + 6 * m, 28 * m
+  rrect(stats, sx, my, sw, mh, mh / 2, BROWN)
+  local inner = { x = sx + 3 * m, y = my + 3 * m, w = sw - 6 * m, h = mh - 6 * m }
+  rrect(stats, inner.x, inner.y, inner.w, inner.h, inner.h / 2, CREAM)
+  self.meter_fill = rrect(stats, inner.x, inner.y, inner.w, inner.h, inner.h / 2, GOLD)
+  self.meter_box = inner
+  self.meter_text = text(stats, "", sx + sw / 2, my + mh / 2, 16 * m, "ui", BROWN)
+  self.meter_shown, self.meter_frac = nil, nil
   local bw, bx = 66 * m, sx + sw + 8 * m
   rrect(stats, bx, py + 5 * m, bw, ph - 10 * m, (ph - 10 * m) / 2, BROWN)
   self.mult_pill = rrect(stats, bx + 3 * m, py + 8 * m, bw - 6 * m, ph - 16 * m, (ph - 16 * m) / 2, GOLD)
@@ -230,16 +249,32 @@ local function build_hud(self)
   box(stats, "ui_life_ring", rx, 18 * m, rw, rh)
   self.rings_text = text(stats, ("%d x"):format(self.game.rings), rx - 50 * m, 18 * m + rh / 2, 34 * m, "ui", NAVY)
   self.rings_shown = nil
-  local cx, cy, r = px + pw + 34 * m, py + ph / 2, 21 * m
+  -- The round button: bigger than the old close button (a finger-sized target on a phone held sideways).
+  local r = 27 * m
+  local cx, cy = px + pw + 12 * m + r, py + ph / 2
   rrect(hud, cx - r, cy - r, 2 * r, 2 * r, r, BROWN)
   rrect(hud, cx - r + 3 * m, cy - r + 3 * m, 2 * r - 6 * m, 2 * r - 6 * m, r, CREAM)
+  self.hud_x = layer(hud)
   for _, a in ipairs({ 45, -45 }) do
-    local bar = rrect(hud, cx - 9 * m, cy - 1.8 * m, 18 * m, 3.6 * m, 1.8 * m, BROWN)
+    local bar = rrect(self.hud_x, cx - 11 * m, cy - 2.2 * m, 22 * m, 4.4 * m, 2.2 * m, BROWN)
     gui.set_pivot(bar, gui.PIVOT_CENTER)
     gui.set_position(bar, vmath.vector3(cx, -cy, 0))
     gui.set_euler(bar, vmath.vector3(0, 0, a))
   end
-  self.hud_hits = { { label = "close", r = { x = cx - r - 8, y = cy - r - 8, w = 2 * r + 16, h = 2 * r + 16 }, fn = function() self.leave(self) end } }
+  self.hud_pause = layer(hud)
+  for _, dx in ipairs({ -6, 6 }) do rrect(self.hud_pause, cx + dx * m - 2.6 * m, cy - 10 * m, 5.2 * m, 20 * m, 2.6 * m, BROWN) end
+  self.hud_button_r = { x = cx - r - 10, y = cy - r - 10, w = 2 * r + 20, h = 2 * r + 20 }
+  self.hud_hits = {}
+end
+
+-- The round button's look and what a tap on it does, for the phase (lua/odyssey_ui.lua hud_button).
+local function sync_hud_button(self)
+  local kind = UI.hud_button(self.game.phase, self.game.paused)
+  if not self.hud_x then return end
+  gui.set_enabled(self.hud_x, kind == "leave")
+  gui.set_enabled(self.hud_pause, kind == "pause")
+  self.hud_hits = { { label = kind == "pause" and "pause" or "close", r = self.hud_button_r,
+    fn = function() if kind == "pause" then self.pause_run(self) else self.leave(self) end end } }
 end
 
 -- The beach is drawn for a 16:9 window. On a wider or squarer one the sand's edges would show the sky, so flat
@@ -332,18 +367,31 @@ local function build_ui(self)
     text(ui, "Sail as far as you can, catch the treasure,\ndodge the rocks! Points become stamps.", ox + 650 * m, oy + 285 * m, 22 * m, "body", NAVY)
     local r = button(ui, "START SAILING", ox + (515 + 247 / 2) * m, oy + 405 * m, 247 * m, 70 * m, m)
     self.ui_hits[1] = { label = "start", r = r, fn = function() self:start() end }
+    -- The way back, as plain as the way in (the round button top-left does the same).
+    local back = button(ui, "Back to museum", ox + (515 + 247 / 2) * m, oy + 488 * m, 247 * m, 58 * m, m)
+    self.ui_hits[2] = { label = "museum", r = back, fn = function() self.leave(self) end }
     return
   end
-  if g.phase ~= "game_over" then return end
+  local per = Tuning.stamps.points_per_stamp
+  local paused = g.phase == "playing" and g.paused
+  if g.phase ~= "game_over" and not paused then return end
   local r = g.result or { points = g.points, seconds = math.floor(g.elapsed), stamps = 0 }
   local title, label, fn, name = r.best and r.points > 0 and "New best!" or "Good run!", "Try again!", self.retry, "retry"
-  local per = Tuning.stamps.points_per_stamp
-  local lines = {
-    ("%s at sea   ·   %s points"):format(Odyssey.clock(r.seconds), thousands(r.points)),
-    r.stamps > 0 and ("+%d stamp%s for your points"):format(r.stamps, r.stamps == 1 and "" or "s")
-      or ("Every %s points is a stamp."):format(thousands(per)),
-    ("Best  %s"):format(thousands(g.best)),
-  }
+  local lines
+  if paused then
+    title, label, fn, name = "Paused", "Keep sailing", self.resume_run, "resume"
+    lines = {
+      ("%s at sea   ·   %s points"):format(Odyssey.clock(g.elapsed), thousands(g.points)),
+      UI.pause_line(Odyssey.stamps_for(g.points), per),
+      ("Best  %s"):format(thousands(g.best)),
+    }
+  else
+    lines = {
+      ("%s at sea   ·   %s points"):format(Odyssey.clock(r.seconds), thousands(r.points)),
+      UI.result_stamp_line(r.stamps, Odyssey.next_stamp(r.points), per),
+      ("Best  %s"):format(thousands(g.best)),
+    }
+  end
   local cw = 640 * m
   local ch = cw * 366 / 763
   local cx, cy = self.W / 2, oy + 210 * m
@@ -352,8 +400,12 @@ local function build_ui(self)
   local top = cy - (46 * m + (#lines - 1) * 27 * m) / 2 - 6 * m
   text(ui, title, cx, top, 42 * m, "title", NAVY)
   for i, ln in ipairs(lines) do text(ui, ln, cx, top + 46 * m + (i - 1) * 27 * m, 21 * m, "body", NAVY) end
-  local r = button(ui, label, cx, cy + ch / 2 + 50 * m, 300 * m, 78 * m, m, true)
-  self.ui_hits[1] = { label = name, r = r, fn = function() fn(self) end }
+  -- The main button and "Back to museum" side by side under the scroll.
+  local a, b = UI.button_pair(cx, cy + ch / 2 + 50 * m, m)
+  local ra = button(ui, label, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, m, true)
+  local rb = button(ui, "Back to museum", b.x + b.w / 2, b.y + b.h / 2, b.w, b.h, m)
+  self.ui_hits[1] = { label = name, r = ra, fn = function() fn(self) end }
+  self.ui_hits[2] = { label = "museum", r = rb, fn = function() self.leave(self) end }
 end
 
 -- What can be tapped, for tools/lab-odyssey.mjs: label:x,y,w,h in CSS px.
@@ -378,9 +430,11 @@ local function enter_scene(self)
   local ph = self.game.phase
   gui.set_enabled(self.land, ph == "home" or ph == "intro")
   gui.set_enabled(self.sea, ph ~= "home")
-  gui.set_enabled(self.ui, ph == "home" or ph == "game_over")
+  gui.set_enabled(self.ui, ph == "home" or ph == "game_over" or (ph == "playing" and self.game.paused))
   gui.set_alpha(self.ui, 1)
   if self.hud_stats then gui.set_enabled(self.hud_stats, ph ~= "home" and ph ~= "intro") end
+  sync_hud_button(self)
+  probe_hits(self)
   gui.set_position(self.land, vmath.vector3(0, 0, 0))
 end
 
@@ -653,7 +707,8 @@ end
 local function toast(self, words, hold)
   local m = mock_fit(self)
   if self.toast_node then gui.delete_node(self.toast_node) end
-  local n = text(self.sheet, words, self.W / 2, math.max(128 * m, 100 * (self.hud_m or m)), 30 * m, "title", PLUS)
+  -- Under the points and the stamp meter.
+  local n = text(self.sheet, words, self.W / 2, math.max(150 * m, 140 * (self.hud_m or m)), 30 * m, "title", PLUS)
   gui.set_outline(n, BROWN)
   self.toast_node = n
   gui.set_scale(n, gui.get_scale(n) * 0.6)
@@ -725,6 +780,25 @@ local function on_events(self, events)
       self.shake_t = e.kind == "bump" and 0.35 or 0.5
       local s = sea_scale(self)
       float_points(self, e.points or 0, (BOAT.screen_x + 560) * s, (self.game:lane_y(e.lane) - 260) * s)
+    elseif e.kind == "close_call" then
+      -- A dodge at the last moment (lua/odyssey.lua close_calls): a small reward for steering well.
+      play("tick"); toast(self, "Close call!", 0.6)
+      local s = sea_scale(self)
+      float_points(self, e.points, (BOAT.screen_x + 560) * s, (self.game:lane_y(self.game:draw_lane()) - 260) * s)
+    elseif e.kind == "chain" then
+      play("success"); toast(self, ("%d in a row!"):format(e.count), 0.8)
+      local s = sea_scale(self)
+      float_points(self, e.points, (BOAT.screen_x + 760) * s, (self.game:lane_y(e.lane) - 300) * s)
+    elseif e.kind == "stamp" then
+      -- The meter under the points fills up and empties for the next stamp; it pops when one is earned.
+      play("coin")
+      if self.meter_text then
+        local k = gui.get_scale(self.meter_text)
+        gui.animate(self.meter_text, "scale", k * 1.3, gui.EASING_OUTQUAD, 0.16, 0, nil, gui.PLAYBACK_ONCE_PINGPONG)
+      end
+      if e.maxed then toast(self, ("%d stamps, the most for one run!"):format(e.stamps), 1.6) end
+    elseif e.kind == "best" then
+      play("success"); toast(self, "New best!", 1.2)
     elseif e.kind == "faster" then
       play("select"); toast(self, "Faster!")
     elseif e.kind == "multiplier" then
@@ -765,6 +839,20 @@ function init(self)
     enter_scene(s)
     gui.set_enabled(s.ui, true)
   end
+  -- The pause button and the pause card's "Keep sailing" (lua/odyssey.lua pause, resume).
+  self.pause_run = function(s)
+    if not s.game:pause() then return end
+    play("click")
+    probe("TM_ODYSSEY paused")
+    new_ui_layer(s); enter_scene(s)
+  end
+  self.resume_run = function(s)
+    if not s.game:resume() then return end
+    play("select")
+    probe("TM_ODYSSEY resumed")
+    new_ui_layer(s); enter_scene(s)
+    toast(s, "Get ready!", 0.4)
+  end
   self.retry = function(s)
     s.game:retry()
     s.over_at = nil
@@ -798,6 +886,8 @@ function on_message(self, message_id, message)
     g.objects[#g.objects + 1] = { id = 9000, kind = "big_obstacle", lane = g:draw_lane(), w = 588, h = 603, x = g.distance + 300 }
   elseif message.kind == "ahead" then
     g.elapsed = tonumber(message.seconds) or 60
+  elseif message.kind == "pause" then
+    self.pause_run(self)
   end
 end
 
@@ -815,8 +905,13 @@ function update(self, dt)
   self.dt = dt
   if Orientation.take_back() then leave(self); return end
   local g = self.game
-  -- A phone held upright sees the page's turn card: the run waits.
-  if not Orientation.blocked() then on_events(self, g:tick(math.min(dt, 0.1))) end
+  -- A phone held upright sees the page's turn card: the run pauses, so turning back shows the pause card rather
+  -- than dropping the player straight back into the sea.
+  if Orientation.blocked() then
+    if g.phase == "playing" and not g.paused then self.pause_run(self) end
+  else
+    on_events(self, g:tick(math.min(dt, 0.1)))
+  end
   if self.closing then return end
   if self.shake_t then self.shake_t = self.shake_t - dt; if self.shake_t <= 0 then self.shake_t = nil end end
   if g.phase == "home" then
@@ -850,6 +945,22 @@ function update(self, dt)
     end
   end
   if g.rings ~= self.rings_shown then self.rings_shown = g.rings; gui.set_text(self.rings_text, ("%d x"):format(g.rings)) end
+  if self.meter_text then
+    local nx = Odyssey.next_stamp(g.points)
+    local words = UI.meter_label(nx)
+    if words ~= self.meter_shown then self.meter_shown = words; gui.set_text(self.meter_text, words) end
+    -- The gold fill eases toward the points' share of the next stamp (full once the run's cap is reached).
+    local want = nx.frac
+    local f = self.meter_frac or want
+    f = (want < f) and want or f + (want - f) * math.min(1, dt * 10)
+    if f ~= self.meter_frac then
+      self.meter_frac = f
+      local b = self.meter_box
+      local w = b.w * f
+      gui.set_enabled(self.meter_fill, w >= 1)
+      if w >= 1 then set_rrect(self.meter_fill, b.x, b.y, w, b.h, b.h / 2) end
+    end
+  end
 end
 
 ---------------------------------------------------------------- input
@@ -879,9 +990,12 @@ local function lane_change(self, dir)
   if self.game:lane_change(dir) then play("tick") end
 end
 
-local function primary(self)
+-- Enter or Space/Up (jump). A paused run goes on only with Enter or the card's button: Up is also the steering
+-- key, and a run should not restart under a key pressed out of habit.
+local function primary(self, action_id)
   local ph = self.game.phase
-  if ph == "home" then self:start()
+  if ph == "playing" and self.game.paused then if action_id == ENTER then self.resume_run(self) end
+  elseif ph == "home" then self:start()
   elseif ph == "game_over" then if card_ready(self) then self:retry() end
   elseif ph == "intro" then self.game:skip_intro() end
 end
@@ -894,7 +1008,7 @@ function on_input(self, action_id, action)
     lane_change(self, action_id == UP and -1 or 1)
     return true
   end
-  if (action_id == ENTER or action_id == JUMP) and action.pressed then primary(self); return true end
+  if (action_id == ENTER or action_id == JUMP) and action.pressed then primary(self, action_id); return true end
   if action_id == nil then
     -- A swipe fires as soon as the finger has moved far enough, so the boat answers while it is still down.
     if self.drag and action.x ~= nil and g.phase == "playing" and not self.drag.used then

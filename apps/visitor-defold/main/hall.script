@@ -242,11 +242,12 @@ local function rebuild(self)
   self.max_x = self.layout.totalLength
   self.camera_max_x = Hall.camera_max_x(self.layout)
   -- The NPCs walk to the same paintings, plinths and counters (main/npcs/npcs.script).
-  local L, doors, signed = self.layout, {}, {}
+  local L, doors = self.layout, {}
   for _, d in ipairs(self.hall.door_defs) do
     doors[#doors + 1] = { x = d.x, to = d.to, guide = type(d.guide) == "table" and type(d.guide.npc) == "string" and d.guide.npc or nil }
-    signed[#signed + 1] = { x = d.x, scale = d.scale, label = type(d.label) == "string" and d.label or nil }
   end
+  -- Each labelled door's plaque, The Odyssey Dash's door among them while it stands in the hall.
+  local signed = Hall.door_signs(self.hall.door_defs, L)
   msg.post("signs#signs", "doors", { doors = signed })
   if self.hooks then
     local labels = {}
@@ -831,8 +832,75 @@ local function leave_door_to(self, to)
   return false
 end
 
+-- The museum map's spots in the hall (lua/museum_map.lua SPOTS: the entrance, the gallery, The Odyssey Dash's
+-- door, the cafe, the gift shop). The card leaves the tapped spot in Session.map_spot, for this hall or the
+-- one it is entering, and the trip starts once the hall is shown and nothing is over it. Near: the visitor
+-- walks there with the camera following, as to a door (the fish door opens its game at the end, as a tap
+-- on it does). Far: the floor dips dark (the room change's cover), the visitor is set down there and the
+-- floor lifts. A part of the hall not loaded yet asks for the next pages while dark; if it never comes the
+-- visitor is set down at the far end of what has loaded.
+local TRIP_DARK, TRIP_WAIT, TRIP_STALE = 0.5, 4.0, 30
+local function fresh_map_spot()
+  local want = Session.map_spot
+  if type(want) ~= "table" or type(want.spot) ~= "string" then return nil end
+  if socket.gettime() - (tonumber(want.at) or 0) > TRIP_STALE then Session.map_spot = nil return nil end
+  return want.spot
+end
+
+local function set_down(self, x)
+  self.t:reset(x)
+  self.t.camera_x, self.last_x = x, x
+end
+
+local function map_walk(self, spot, x)
+  if spot == "odyssey" then return odyssey_door(self, x) end
+  self.passage = { phase = "approach", to = "spot", x = x, spot = spot }
+  invalidate(self, "overlay")
+  self.t:hold(x, true)
+  hprobe(self, ("TM_MAPTRIP walk %s %.2f %.2f"):format(spot, x, self.t.x))
+  return true
+end
+
+local function map_trip_step(self, dt)
+  local trip = self.trip
+  if not trip then
+    if Session.room ~= "hall" or self.passage or Overlays.any() or self.t:locked() or self.arrival then return end
+    if self.opening and not self.opening.done then return end
+    local spot = fresh_map_spot()
+    if not spot then return end
+    Session.map_spot = nil
+    local x = Hall.spot_x(self.layout, spot, fixture.world.start_x)
+    if x and Hall.spot_move(self.t.x, x) == "walk" then return map_walk(self, spot, x) end
+    self.trip = { spot = spot, t = 0 }
+    Overlays.set("map_trip", true) -- no walking, joystick or focus stops in the dark
+    msg.post("bootstrap:/hud#hud", "passage", { on = true })
+    return hprobe(self, "TM_MAPTRIP dip " .. spot)
+  end
+  trip.t = trip.t + dt
+  if trip.t < TRIP_DARK then return end
+  local x = Hall.spot_x(self.layout, trip.spot, fixture.world.start_x)
+  if not x then
+    if trip.t < TRIP_DARK + TRIP_WAIT and not self.hall:complete() then
+      if not self.hall.loading and self.api_base and self.first_page == "live" then request_page(self) end
+      return
+    end
+    hprobe(self, "TM_MAPTRIP unloaded " .. trip.spot)
+  end
+  local land = x or self.layout.totalLength
+  if x and trip.spot == "odyssey" then land = x - Hall.ODYSSEY_LAND end
+  set_down(self, land)
+  self.trip = nil
+  Overlays.set("map_trip", false)
+  msg.post("bootstrap:/hud#hud", "passage", { on = false })
+  hprobe(self, ("TM_MAPTRIP set %s %.2f"):format(trip.spot, land))
+  -- The last steps to the fish door are a walk, so it opens as a tap on it does.
+  if x and trip.spot == "odyssey" then odyssey_door(self, x) end
+end
+
 -- room-passage.ts update: reached the door, or the visitor took the camera back (a press cancels).
 local function passage_step(self, dt)
+  -- A museum map trip first (called from here: update is at LuaJIT's 60-upvalue limit).
+  map_trip_step(self, dt)
   local p = self.passage
   if not p then return end
   local t = self.t
@@ -842,6 +910,13 @@ local function passage_step(self, dt)
       t:hold(nil)
       invalidate(self, "overlay")
       return hprobe(self, "TM_PASSAGE cancel")
+    end
+    if t:is_held() and p.spot then
+      -- A museum map spot (map_trip below): the visitor stays where the walk ended.
+      self.passage = nil
+      t:stand()
+      invalidate(self, "overlay")
+      return hprobe(self, "TM_MAPTRIP reach " .. p.spot)
     end
     if t:is_held() and p.game then
       -- At the game's door: the bunny stays where it stopped and the game opens over the hall.
@@ -1137,6 +1212,17 @@ local function start(self)
       end
     end
   end
+  -- Here by the museum map from another room: the curtain covers the trip, so set the visitor down at the
+  -- spot instead of the door they came through. The fish door's last steps wait for the hall to show
+  -- (map_trip_step), and a spot not loaded yet is left to it too.
+  local spot = from and fresh_map_spot()
+  local spot_x = spot and Hall.spot_x(self.layout, spot, fixture.world.start_x)
+  if spot_x then
+    if spot ~= "odyssey" then Session.map_spot = nil end
+    set_down(self, spot == "odyssey" and spot_x - Hall.ODYSSEY_LAND or spot_x)
+    self.arrival = nil
+    if Session.hooks then probe("TM_MAPTRIP arrive " .. spot) end
+  end
   self.spawned, self.tiles, self.shown = {}, {}, {}
   self.art = Art.queue(Art.CONFIG)
   self.hooks = html5 and Session.hooks
@@ -1413,6 +1499,7 @@ function init(self)
 end
 
 function final(self)
+  Overlays.set("map_trip", false) -- a map trip's dark never outlives the hall
   Wheel.live("hall", false)
   Cursor.release("hall")
   Cursor.stops("hall", nil, nil)

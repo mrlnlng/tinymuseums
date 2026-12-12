@@ -3,6 +3,7 @@
 local Layout = require "lua.layout"
 local C = require "lua.config"
 local GuideTalk = require "lua.guide_talk"
+local Signs = require "lua.signs"
 
 local M = {}
 
@@ -197,7 +198,7 @@ end
 -- The door into The Odyssey Dash: the owner's drawing (assets/pieces/scenery-odyssey-door@*.png, trimmed
 -- 1668x2130), standing on the floor a door's clearance right of the painting it belongs beside.
 M.ODYSSEY_DOOR = { piece_id = "af5e9007-78f3-401e-bc52-78dc3e339f50", title = "Jiji Learns to Fish",
-  height = 2.4, aspect = 1668 / 2130, gap = 0.05 }
+  height = 2.4, aspect = 1668 / 2130, gap = 0.05, label = "The Odyssey Dash" }
 
 -- Where that door goes in this layout, or nil while its painting is not on the wall (not loaded yet,
 -- or no longer on view): { x, w, h }.
@@ -212,6 +213,42 @@ function M.odyssey_door(known, widths, layout)
       return { x = right + 0.45 + spec.gap + w / 2, w = w, h = h }
     end
   end
+end
+
+-- The doors that main/signs/signs.script hangs a plaque over (lua/signs.lua doors): each room door with its
+-- sign, then The Odyssey Dash's door with its name, sized to its own height, while it stands in the hall.
+function M.door_signs(door_defs, layout)
+  local signed = {}
+  for _, d in ipairs(door_defs or {}) do
+    signed[#signed + 1] = { x = d.x, scale = d.scale, label = type(d.label) == "string" and d.label or nil }
+  end
+  if layout and layout.odysseyX then
+    signed[#signed + 1] = { x = layout.odysseyX, scale = M.ODYSSEY_DOOR.height / Signs.DOOR_HEIGHT, label = M.ODYSSEY_DOOR.label }
+  end
+  return signed
+end
+
+-- The museum map's spots in the hall (lua/museum_map.lua SPOTS): where each stands in this layout, or nil
+-- while that part of the hall has not loaded (the cafe and the gift shop come with later pages, the fish
+-- door with its painting). entrance_x: the lobby's own spot, where the opening walk ends.
+function M.spot_x(layout, spot, entrance_x)
+  if spot == "entrance" then return entrance_x end
+  if not layout then return nil end
+  if spot == "gallery" then return layout.centerX and layout.centerX[1] end
+  if spot == "odyssey" then return layout.odysseyX end
+  if spot == "cafe" then return layout.cafeX end
+  if spot == "giftShop" then return layout.giftShopX end
+  return nil
+end
+
+-- A map trip within this distance walks there with the camera following, as to a door; farther, the floor
+-- dips dark and the visitor is set down there (main/hall.script map_trip_step). At the walk's 3.4 units a
+-- second, 12 units is about 3.5 s; the cafe is ~45 units in and the gift shop past 120.
+M.SPOT_WALK = 12
+-- Set down this far left of The Odyssey Dash's door, so the last steps to it are a walk and it opens.
+M.ODYSSEY_LAND = 1.2
+function M.spot_move(from_x, to_x)
+  return math.abs(to_x - from_x) <= M.SPOT_WALK and "walk" or "dip"
 end
 
 -- Rebuilds the layout and every gallery sprite. Keys are stable, so the caller can diff by key.

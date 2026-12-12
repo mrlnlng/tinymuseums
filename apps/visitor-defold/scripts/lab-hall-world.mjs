@@ -221,7 +221,7 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   await waitFor(p, /^TM_DOORS web labels=/, 0, 8000)
   const labels = await waitFor(p, /^TM_SIGNS_DOORS /, 0, 8000)
   check(!!labels && /Costume Atelier/.test(labels.t), `${name}: the Costume Atelier sign is labelled (${labels?.t ?? 'none'})`)
-  check(!!has(p, /^TM_SIGNS doors=1/), `${name}: the sign plaque is drawn (TM_SIGNS doors=1)`)
+  check(!!has(p, /^TM_SIGNS doors=[1-9]/), `${name}: the sign plaques are drawn (TM_SIGNS doors=N)`)
   const sign = v.signlabel.find((t) => /COSTUME ATELIER/.test(t))
   check(!!sign, `${name}: the sign text reads COSTUME ATELIER`)
   if (sign) {
@@ -370,7 +370,7 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
     const boot = await waitFor(p, /^TM_BOOT doors=/, 0, 15000)
     check(!!boot, `${name}: the bootstrap doors are kept when /api/me answers first (${boot?.t ?? 'no TM_BOOT'})`)
     check(!!member && !/TM_MEMBER none/.test(member.t), `${name}: a member answered before the doors (${member?.t ?? 'none'})`)
-    const live = await waitFor(p, /^TM_SIGNS doors=1|^TM_DOORS web labels=/, 0, 12000)
+    const live = await waitFor(p, /^TM_SIGNS doors=[1-9]|^TM_DOORS web labels=/, 0, 12000)
     check(!!live, `${name}: the live doors still apply (${live?.t ?? 'none'})`)
     await p.page.close()
   }

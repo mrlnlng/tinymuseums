@@ -1422,6 +1422,26 @@ function final(self)
   probe(("TM_STATS final texture_bytes=%d"):format(self.stats.texture_bytes))
 end
 
+-- After the opening walk: ask the account whether Peanut's welcome is due (lua/first_visit.lua), each
+-- frame until it decides. Kept out of update, which is at LuaJIT's 60-upvalue limit.
+local function welcome_step(self, dt)
+  self.welcome_wait = self.welcome_wait + dt
+  local member = nil
+  if self.me_known then member = self.member_id ~= nil end
+  local decision = FirstVisit.decide_welcome(member, Session.letters, self.welcome_wait)
+  if decision == "wait" then return end
+  self.welcome_wait = nil
+  if decision == "show" then
+    msg.post("guidetalk#guidetalk", "welcome")
+    probe("TM_WELCOME open")
+  else
+    probe("TM_WELCOME skip")
+    if not (self.intro and self.intro.moved) and FirstVisit.claim_swipe_hint() then
+      msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show")
+    end
+  end
+end
+
 function update(self, dt)
   if self.failed then return end
   local now = self.clock.now()
@@ -1505,24 +1525,7 @@ function update(self, dt)
       probe("TM_SWIPE hide")
     end
   end
-  if self.welcome_wait then
-    self.welcome_wait = self.welcome_wait + dt
-    local member = nil
-    if self.me_known then member = self.member_id ~= nil end
-    local decision = FirstVisit.decide_welcome(member, Session.letters, self.welcome_wait)
-    if decision ~= "wait" then
-      self.welcome_wait = nil
-      if decision == "show" then
-        msg.post("guidetalk#guidetalk", "welcome")
-        probe("TM_WELCOME open")
-      else
-        probe("TM_WELCOME skip")
-        if not (self.intro and self.intro.moved) and FirstVisit.claim_swipe_hint() then
-          msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show")
-        end
-      end
-    end
-  end
+  if self.welcome_wait then welcome_step(self, dt) end
   if t:take_jump() then play("jump") end -- stage.ts: once per jump that leaves the floor
   if self.sit and self.sit:update(dt, t, t.camera_x, vw / 2, can_sit(self)) == "hop" then play("jump") end
   local cx = Camera.bounded_x(t.camera_x, vw, self.camera_min_x, self.camera_max_x or self.max_x)

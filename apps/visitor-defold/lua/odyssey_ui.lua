@@ -28,6 +28,48 @@ function M.card_ready(shown_at, now)
   return shown_at == nil or now - shown_at >= M.CARD_LOCK_S
 end
 
+-- The round HUD button beside the timer: a pause button while a run is going, the way out otherwise (the beach,
+-- the intro, the game-over card, and the pause card, which has its own buttons too).
+function M.hud_button(phase, paused)
+  if phase == "playing" and not paused then return "pause" end
+  return "leave"
+end
+
+-- Two buttons side by side under a card, centred on cx: the main one (left) and "Back to museum" (right).
+-- Sizes in mock px times m.
+M.PAIR = { w = 270, h = 74, gap = 22 }
+function M.button_pair(cx, cy, m)
+  local w, h, gap = M.PAIR.w * m, M.PAIR.h * m, M.PAIR.gap * m
+  local left = { x = cx - gap / 2 - w, y = cy - h / 2, w = w, h = h }
+  local right = { x = cx + gap / 2, y = cy - h / 2, w = w, h = h }
+  return left, right
+end
+
+-- The stamp meter's words under the points (next: lua/odyssey.lua next_stamp).
+function M.meter_label(next)
+  if next.maxed then return ("Stamps %d · run max"):format(next.stamps) end
+  return ("Stamps %d · next in %d"):format(next.stamps, next.to_next)
+end
+
+-- The card's stamp line after a run. When the points ended close to one more stamp it says how close, which is
+-- true and tells the player what one more try is worth; it never claims a stamp the run did not earn.
+function M.result_stamp_line(stamps, next, per)
+  local near = next and not next.maxed and next.to_next <= per / 4
+  if stamps <= 0 then
+    if near then return ("Just %d points short of your first stamp!"):format(next.to_next) end
+    return ("Every %d points is a stamp."):format(per)
+  end
+  local line = ("+%d stamp%s for your points"):format(stamps, stamps == 1 and "" or "s")
+  if near then line = line .. ("  ·  %d more for the next"):format(next.to_next) end
+  return line
+end
+
+-- The pause card's second line: what leaving now pays, so the way out never feels like losing the run.
+function M.pause_line(stamps, per)
+  if stamps <= 0 then return ("Every %d points is a stamp."):format(per) end
+  return ("Leaving now still pays %d stamp%s."):format(stamps, stamps == 1 and "" or "s")
+end
+
 -- What the first run of a visit says about steering, for a finger or for keys.
 function M.steer_hint(touch)
   return touch and "Swipe up or down to steer!" or "Steer with the up and down keys!"

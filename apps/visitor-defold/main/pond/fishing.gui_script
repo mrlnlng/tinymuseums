@@ -3125,7 +3125,7 @@ local function report(self, landed, final, attempt, ctx, ticket, serial)
     if type(reply) ~= "table" then return end
     PondNet.set_state(reply.state)
     if reply.lost or type(reply.catch) ~= "table" then
-      local m, n = V.lost_notice(ctx.reason, ctx.chain, ctx.wager and ctx.wager.stake, ctx.treasure)
+      local m, n = V.lost_notice(ctx.reason, ctx.chain, ctx.wager and ctx.wager.stake, ctx.treasure, ctx.shadow, ctx.progress)
       notify(self, m, n, 2.9)
       if ctx.streak >= 2 then self.streak_lost_until = self.clock + 2.7 end
       self.server_wager, self.active_wager, self.chain_at_cast = nil, nil, 0
@@ -3153,7 +3153,8 @@ local function finish_reel(self, final, landed)
     end
     local st = pond(self)
     local ctx = { reason = final.lost_reason or "escaped", chain = self.chain_at_cast or 0, wager = self.active_wager,
-      treasure = final.reel and final.reel.treasure_grabbed == true or false, streak = st and st.streak or 0 }
+      treasure = final.reel and final.reel.treasure_grabbed == true or false, streak = st and st.streak or 0,
+      shadow = final.shadow, progress = not landed and self.lost_progress or nil }
     local ticket, serial = self.ticket, self.serial
     local wait = V.report_delay(self.reply_at or self.clock, self.clock)
     if wait > 0 then after(self, wait, function() report(self, landed, final, 0, ctx, ticket, serial) end)
@@ -3189,9 +3190,10 @@ local function phase_changed(self, before, s)
   if s.phase == "lost" and before.phase ~= "lost" then
     self.stage = "again"
     self.lost_at = self.clock
+    -- How close it was, from the reel as it stood a moment before (lua/pondview.lua got_away).
+    self.lost_progress = type(before.reel) == "table" and before.reel.progress or nil
     finish_reel(self, s, false)
-    local lost = V.LOST[s.lost_reason or "escaped"] or V.LOST.escaped
-    notify(self, lost[1], lost[2])
+    notify(self, V.got_away(s.lost_reason, s.shadow, self.lost_progress))
     if s.lost_reason == "snap" then vibrate("[40,30,60]") end
     play(s.lost_reason == "snap" and "pond-snap" or "pond-lost")
     probe("TM_FISH lost " .. tostring(s.lost_reason))

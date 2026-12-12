@@ -18,6 +18,10 @@
 --     pause in which the clock does not run.
 --   * The run has no finish line and no countdown (the owner's call, Dec 12): config.timer and course are not
 --     used. It ends only when the last ring is lost.
+--   * Pause (Dec 12) stops the clock, the spawner and the sea; resuming gives the get-ready pause again so the
+--     boat is never hit the instant play goes on.
+--   * Small wins inside a run (Dec 12): a close call (dodging an obstacle at the last moment) and a chain of
+--     pickups without a hit each score a bonus, and the run says when a new stamp or a new best is reached.
 local Data = require "lua.odyssey_data"
 local Tuning = require "lua.odyssey_tuning"
 
@@ -105,6 +109,10 @@ function G:reset()
   self.grace = 0
   self.intro_t = 0
   self.result = nil
+  self.paused = false
+  self.chain = 0                         -- pickups in a row since the last hit
+  self.stamp_peak = 0                    -- the most stamps the points have been worth this run
+  self.passed_best = false               -- the "New best!" moment has been told this run
 end
 
 ---------------------------------------------------------------- lanes and the boat
@@ -114,7 +122,7 @@ function G:lane_count() return #self.cfg.lanes.list end
 -- Swipe up goes to the back lane (index 0, farther away), down to the front (index 2). One asked for in the
 -- get-ready pause or mid-tween is kept and played as soon as the boat can move.
 function G:lane_change(dir)
-  if self.phase ~= "playing" then return false end
+  if self.phase ~= "playing" or self.paused then return false end
   if self.grace > 0 or self.lane_t < 1 then self.queued = dir; return false end
   local to = clamp(self.lane_to + (dir < 0 and -1 or 1), 0, self:lane_count() - 1)
   if to == self.lane_to then return false end
@@ -156,6 +164,17 @@ function G:multiplier() return stepped(self.tuning.multiplier, self.elapsed) end
 function M.stamps_for(points, tuning)
   local st = (tuning or Tuning).stamps
   return min(st.max_per_run, floor(max(0, points) / st.points_per_stamp))
+end
+
+-- How far the points are toward the next stamp, for the HUD's meter and the game-over card:
+-- { stamps, frac (0..1 into the next one), to_next (points still needed), maxed (the run's cap is reached) }.
+function M.next_stamp(points, tuning)
+  local st = (tuning or Tuning).stamps
+  local p = max(0, floor(points))
+  local stamps = M.stamps_for(p, tuning)
+  if stamps >= st.max_per_run then return { stamps = stamps, frac = 1, to_next = 0, maxed = true } end
+  local into = p - stamps * st.points_per_stamp
+  return { stamps = stamps, frac = into / st.points_per_stamp, to_next = st.points_per_stamp - into, maxed = false }
 end
 
 local function lose_points(self, n)
@@ -380,7 +399,55 @@ function G:home()
   self.best, self.phase = best, "home"
 end
 
+-- The pause button: the clock, the spawner and the sea stop. Returns true when the run is now paused.
+function G:pause()
+  if self.phase ~= "playing" or self.paused then return false end
+  self.paused = true
+  return true
+end
+
+-- "Keep sailing": play goes on after the get-ready pause; a steer pressed while paused is not kept.
+function G:resume()
+  if not self.paused then return false end
+  self.paused, self.queued = false, nil
+  self.grace = max(self.grace, M.GET_READY_S)
+  return true
+end
+
 ---------------------------------------------------------------- the frame
+
+-- The boat has just left `from` (its draw lane changed): an obstacle in that lane that would have hit within
+-- the close-call window is a close call, scored once.
+local function close_calls(self, from, events)
+  local rule = self.tuning.close_call
+  if not rule then return end
+  local hull_w, shrink, speed = self.geo.hull_w, self.cfg.boat.hitbox_shrink, self:speed()
+  for _, o in ipairs(self.objects) do
+    if o.lane == from and is_obstacle(o) and not o.dodged then
+      local offset = (o.x - self.distance) + o.w / 2 - hull_w / 2
+      local reach = shrink * (hull_w + o.w) / 2
+      if offset >= reach and speed > 0 and (offset - reach) / speed <= rule.window_s then
+        o.dodged = true
+        local got = floor((rule.points[o.kind] or 0) * self:multiplier() + 0.5)
+        self.points = self.points + got
+        events[#events + 1] = { kind = "close_call", id = o.id, lane = from, obstacle = o.kind, points = got }
+      end
+    end
+  end
+end
+
+-- After the points change: a stamp more than the run has been worth so far, and passing the best run.
+local function milestones(self, events)
+  local n = M.stamps_for(self.points, self.tuning)
+  if n > self.stamp_peak then
+    self.stamp_peak = n
+    events[#events + 1] = { kind = "stamp", stamps = n, maxed = n >= self.tuning.stamps.max_per_run }
+  end
+  if not self.passed_best and self.best > 0 and self.points > self.best then
+    self.passed_best = true
+    events[#events + 1] = { kind = "best", points = self.points }
+  end
+end
 
 local function collide(self, events)
   local hull_w = self.geo.hull_w
@@ -397,17 +464,26 @@ local function collide(self, events)
           self.points, gone = self.points + got, true
           self.caught[o.loot] = (self.caught[o.loot] or 0) + 1
           events[#events + 1] = { kind = "loot", id = o.id, lane = o.lane, loot = o.loot, points = got }
+          self.chain = self.chain + 1
+          local ch = self.tuning.chain
+          if ch and self.chain % ch.every == 0 then
+            local bonus = floor(min(ch.max_points, ch.points_per * self.chain / ch.every) * self:multiplier() + 0.5)
+            self.points = self.points + bonus
+            events[#events + 1] = { kind = "chain", count = self.chain, lane = o.lane, points = bonus }
+          end
         elseif o.kind == "minor_obstacle" then
           local hz = self.cfg.hazards.minor_obstacle
           apply_slow(self, hz.speed_multiplier, hz.duration_s)
           gone = true
           self.hits = self.hits + 1
+          self.chain = 0
           local lost = lose_points(self, self.tuning.penalty.minor_obstacle)
           events[#events + 1] = { kind = "bump", id = o.id, lane = o.lane, points = -lost }
         elseif o.kind == "big_obstacle" then
           gone = true
           if self.invincible <= 0 then
             self.hits = self.hits + 1
+            self.chain = 0
             local lost = lose_points(self, self.tuning.penalty.big_obstacle)
             events[#events + 1] = { kind = "bonk", id = o.id, lane = o.lane, points = -lost }
             lose_ring(self, "hit", events)
@@ -431,7 +507,9 @@ local function collide(self, events)
 end
 
 -- One frame of play. Returns the events of this step:
--- loot, bump, bonk, life_lost, game_over, faster (a speed-up), go (the run starts after the intro).
+-- loot, bump, bonk, life_lost, game_over, faster (a speed-up), multiplier, go (the run starts after the intro),
+-- close_call, chain (a bonus for pickups in a row), stamp (the points are worth a stamp more than before),
+-- best (the points have just passed the best run).
 function G:tick(dt)
   local events = {}
   if self.phase == "intro" then
@@ -442,7 +520,7 @@ function G:tick(dt)
     end
     return events
   end
-  if self.phase ~= "playing" then return events end
+  if self.phase ~= "playing" or self.paused then return events end
   if self.grace > 0 then
     self.grace = max(0, self.grace - dt)
     if self.grace == 0 and self.queued then local q = self.queued; self.queued = nil; self:lane_change(q) end
@@ -461,7 +539,9 @@ function G:tick(dt)
   if self.invincible > 0 then self.invincible = max(0, self.invincible - dt) end
 
   if self.lane_t < 1 then
+    local drawn = self:draw_lane()
     self.lane_t = min(1, self.lane_t + dt / self.cfg.boat.lane_switch_seconds)
+    if self:draw_lane() ~= drawn then close_calls(self, drawn, events) end
     if self.lane_t >= 1 then
       self.lane = self.lane_to
       if self.queued then local q = self.queued; self.queued = nil; self:lane_change(q) end
@@ -472,6 +552,7 @@ function G:tick(dt)
   update_spawner(self, dt, self.distance + self.view_w + M.SPAWN_MARGIN)
   collide(self, events)
   if self.phase ~= "playing" then return events end
+  milestones(self, events)
 
   -- Things the boat has left far behind.
   local keep = {}

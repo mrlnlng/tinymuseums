@@ -29,6 +29,7 @@ local floor, min, max = math.floor, math.min, math.max
 M.INTRO = { hop = 0.7, slide = 1.0, rise = 1.0 }
 M.INTRO.total = M.INTRO.hop + M.INTRO.slide + M.INTRO.rise
 M.GET_READY_S = 0.8        -- the pause before a retried run
+M.START_CLEAR_S = 2        -- seconds of sailing before the first obstacle of a run can be reached
 M.SPAWN_MARGIN = 600       -- design px past the right edge where things appear
 M.WIND = { w = 1400, h = 420 } -- placeholder gust, lane wide
 M.BIG_SCALE_FALLBACK = 0.45
@@ -97,7 +98,9 @@ function G:reset()
   self.queued = nil
   self.slow = nil                        -- { mult, left }
   self.invincible = 0
-  self.objects, self.next_id = {}, 1
+  -- Ids keep counting across runs: the GUI keeps an object's nodes by id, so a new run must not reuse the
+  -- ids of the last run's objects that are still drawn.
+  self.objects, self.next_id = {}, self.next_id or 1
   self.timers = { loot = 0, minor_obstacle = 0, big_obstacle = 0, wind = 0 }
   self.grace = 0
   self.intro_t = 0
@@ -108,10 +111,11 @@ end
 
 function G:lane_count() return #self.cfg.lanes.list end
 
--- Swipe up goes to the back lane (index 0, farther away), down to the front (index 2).
+-- Swipe up goes to the back lane (index 0, farther away), down to the front (index 2). One asked for in the
+-- get-ready pause or mid-tween is kept and played as soon as the boat can move.
 function G:lane_change(dir)
-  if self.phase ~= "playing" or self.grace > 0 then return false end
-  if self.lane_t < 1 then self.queued = dir; return false end
+  if self.phase ~= "playing" then return false end
+  if self.grace > 0 or self.lane_t < 1 then self.queued = dir; return false end
   local to = clamp(self.lane_to + (dir < 0 and -1 or 1), 0, self:lane_count() - 1)
   if to == self.lane_to then return false end
   self.lane, self.lane_to, self.lane_t = self.lane_to, to, 0
@@ -300,7 +304,9 @@ local function update_spawner(self, dt, at_x)
   end
 end
 
--- Fill the first screenful as if the run had been going on, so the sea is not empty for five seconds.
+-- Fill the first screenful as if the run had been going on, so the sea is not empty for five seconds. The
+-- stretch the boat sails in its first M.START_CLEAR_S keeps only pickups, so no rock is in the way the moment
+-- the run starts.
 local function preroll(self)
   local base = self.cfg.boat.base_speed_px_per_s
   local ahead = self.view_w + M.SPAWN_MARGIN
@@ -312,6 +318,12 @@ local function preroll(self)
     update_spawner(self, step, self.distance + ahead - (seconds - t) * base)
   end
   for _, kind in ipairs(ORDER) do self.timers[kind] = 0 end
+  local clear_to = self.distance + self.geo.hull_w + M.START_CLEAR_S * base
+  local keep = {}
+  for _, o in ipairs(self.objects) do
+    if not (is_obstacle(o) and o.x < clear_to) then keep[#keep + 1] = o end
+  end
+  self.objects = keep
 end
 
 ---------------------------------------------------------------- phases
@@ -349,6 +361,15 @@ end
 function G:retry()
   if self.phase ~= "game_over" then return end
   begin_run(self, M.GET_READY_S)
+end
+
+-- Leaving mid-run (the close button, Back): the run ends where it is and its points still become stamps, so a
+-- slip of the finger never throws a good run away. Returns the result, or nil when no run was going.
+function G:end_run()
+  if self.phase ~= "playing" then return nil end
+  local events = {}
+  game_over(self, "left", events)
+  return self.result
 end
 
 -- The game-over card's way back to the beach.
@@ -422,7 +443,11 @@ function G:tick(dt)
     return events
   end
   if self.phase ~= "playing" then return events end
-  if self.grace > 0 then self.grace = max(0, self.grace - dt); return events end
+  if self.grace > 0 then
+    self.grace = max(0, self.grace - dt)
+    if self.grace == 0 and self.queued then local q = self.queued; self.queued = nil; self:lane_change(q) end
+    return events
+  end
 
   local level, mult = self:speed_level(), self:multiplier()
   self.elapsed = self.elapsed + dt

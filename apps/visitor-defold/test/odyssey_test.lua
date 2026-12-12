@@ -313,3 +313,48 @@ test("odyssey: the timer's text", function()
   eq(O.clock(42), "0:42"); eq(O.clock(60), "1:00"); eq(O.clock(0.2), "0:00"); eq(O.clock(59.9), "0:59")
   eq(O.clock(-3), "0:00"); eq(O.clock(605), "10:05")
 end)
+
+-- Play-test fixes (Dec 12).
+
+test("odyssey: a new run never reuses the last run's object ids (the GUI keeps nodes by id)", function()
+  local g = running(3)
+  local seen = {}
+  for _, o in ipairs(g.objects) do seen[o.id] = true end
+  g.phase = "game_over"; g.result = { points = 0 }
+  g:retry()
+  ok(#g.objects > 0, "the retried run has a sea")
+  for _, o in ipairs(g.objects) do ok(not seen[o.id], "id " .. o.id .. " reused") end
+end)
+
+test("odyssey: the first stretch of a run has no obstacle, only pickups", function()
+  for seed = 1, 25 do
+    local g = running(seed)
+    local clear_to = g.distance + g.geo.hull_w + O.START_CLEAR_S * g.cfg.boat.base_speed_px_per_s
+    for _, o in ipairs(g.objects) do
+      if o.kind == "minor_obstacle" or o.kind == "big_obstacle" then
+        ok(o.x >= clear_to, ("seed %d: %s at %.0f, before %.0f"):format(seed, o.kind, o.x, clear_to))
+      end
+    end
+  end
+end)
+
+test("odyssey: a lane change asked for in the get-ready pause is played when the pause ends", function()
+  local g = running()
+  g.phase = "game_over"; g.result = { points = 0 }
+  g:retry()
+  ok(g.grace > 0)
+  eq(g:lane_change(-1), false, "the boat waits")
+  eq(g.lane_to, 1)
+  g:tick(O.GET_READY_S + 0.01)
+  eq(g.lane_to, 0, "then goes up a lane")
+end)
+
+test("odyssey: leaving mid-run ends the run and still pays its stamps", function()
+  local g = running(); clear(g)
+  g.points = 1250
+  local r = g:end_run()
+  eq(g.phase, "game_over"); eq(r.points, 1250); eq(r.stamps, 3); eq(r.reason, "left")
+  ok(r.best); eq(g.best, 1250)
+  eq(g:end_run(), nil, "only once")
+  local h = new(); eq(h:end_run(), nil, "not from the beach")
+end)

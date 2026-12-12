@@ -132,9 +132,9 @@
     "semantic_hash": ""
   },
   "lua/account_flow.lua": {
-    "mtime": 1796891572.3238919,
-    "seen": 1797106586.3680513,
-    "ast_hash": "bdd94af9b32dbc5f0c40dee2fdd2b01c",
+    "mtime": 1797109329.3271363,
+    "seen": 1797109436.7244823,
+    "ast_hash": "087123772a05de0179e175cc7b5dce94",
     "semantic_hash": ""
   },
   "lua/announce.lua": {
@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "lua/atelier.lua": {
-    "mtime": 1796509148.116669,
-    "seen": 1796631268.364585,
-    "ast_hash": "b41f67b98a7d177a3f728e57df758a6c",
+    "mtime": 1797109329.3288054,
+    "seen": 1797109436.7244887,
+    "ast_hash": "4aeb2aec1a71f3be31604f4c407f8f14",
     "semantic_hash": ""
   },
   "lua/audio.lua": {
@@ -246,27 +246,27 @@
     "semantic_hash": ""
   },
   "lua/decor_ui.lua": {
-    "mtime": 1796509148.117601,
-    "seen": 1796631268.3645988,
-    "ast_hash": "eae7c2a47deee04fdf00335073cfac04",
+    "mtime": 1797109329.32888,
+    "seen": 1797109436.7245045,
+    "ast_hash": "e8eb9c38ccac2e286f21e1a57d77b85c",
     "semantic_hash": ""
   },
   "lua/decorate.lua": {
-    "mtime": 1797107290.5627503,
-    "seen": 1797108029.8830285,
+    "mtime": 1797109336.4708552,
+    "seen": 1797109436.724506,
     "ast_hash": "b5019274d55563c39eba301d898fce1b",
     "semantic_hash": ""
   },
   "lua/economy.lua": {
-    "mtime": 1795966396.3132927,
-    "seen": 1796631268.3646004,
-    "ast_hash": "c12c60aeeccfb5bb2b8a988a4f18208b",
+    "mtime": 1797109329.3290706,
+    "seen": 1797109436.7245066,
+    "ast_hash": "352a98f8ba521b38d6a207bd26e6fcb2",
     "semantic_hash": ""
   },
   "lua/first_visit.lua": {
-    "mtime": 1796891842.363519,
-    "seen": 1797106586.3680787,
-    "ast_hash": "a67f84bdecfb15af2ba26748f103dbad",
+    "mtime": 1797109329.3291295,
+    "seen": 1797109436.7245073,
+    "ast_hash": "199e45127e54f506f40678d3db404254",
     "semantic_hash": ""
   },
   "lua/floor.lua": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "lua/hall.lua": {
-    "mtime": 1796874472.105329,
-    "seen": 1797106586.3680818,
-    "ast_hash": "e02457546b2250819a41f241226cc984",
+    "mtime": 1797109329.3296142,
+    "seen": 1797109436.724511,
+    "ast_hash": "3ea6070b069923813f1555ecf8db597e",
     "semantic_hash": ""
   },
   "lua/hall_carried.lua": {
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "lua/hall_placards.lua": {
-    "mtime": 1796509304.6295724,
-    "seen": 1796631268.3646095,
-    "ast_hash": "11bb773a890702741fd1f608492dcf29",
+    "mtime": 1797109329.329677,
+    "seen": 1797109436.7245166,
+    "ast_hash": "9e597cd4a28c43ea7fc82efc5b4b020e",
     "semantic_hash": ""
   },
   "lua/hall_sitting.lua": {
@@ -384,9 +384,9 @@
     "semantic_hash": ""
   },
   "lua/landing.lua": {
-    "mtime": 1796409758.9487367,
-    "seen": 1796631268.3646183,
-    "ast_hash": "b35615d8f597682765689e7e02c32d2e",
+    "mtime": 1797109329.3303583,
+    "seen": 1797109436.7245255,
+    "ast_hash": "4de8400e0aedb7714adee715f1fe8179",
     "semantic_hash": ""
   },
   "lua/layout.lua": {
@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "lua/npc_places.lua": {
-    "mtime": 1797107347.3392072,
-    "seen": 1797108029.8830574,
-    "ast_hash": "1b518162d96a56f6afbf1b7432204a92",
+    "mtime": 1797109336.4710271,
+    "seen": 1797109436.7245345,
+    "ast_hash": "f4876f3378d23f33188a5ff9072d2fa7",
     "semantic_hash": ""
   },
   "lua/npc_schedule.lua": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "lua/pondpanels.lua": {
-    "mtime": 1796885149.2551324,
-    "seen": 1797106586.368123,
-    "ast_hash": "50dbd0d44f40cf6855d880ac989e327c",
+    "mtime": 1797109329.3303583,
+    "seen": 1797109436.7245529,
+    "ast_hash": "6e5b524700604cf2317b8f02105b0f6c",
     "semantic_hash": ""
   },
   "lua/pondphoto.lua": {
@@ -504,15 +504,15 @@
     "semantic_hash": ""
   },
   "lua/pondtables.lua": {
-    "mtime": 1796723872.5144277,
-    "seen": 1797106586.3681257,
-    "ast_hash": "173be4228ec921d0654d16e4f652b101",
+    "mtime": 1797109329.331507,
+    "seen": 1797109436.7245553,
+    "ast_hash": "e554591a255195e0e05407dbdb00fa37",
     "semantic_hash": ""
   },
   "lua/pondview.lua": {
-    "mtime": 1796723872.5146108,
-    "seen": 1797106586.3681288,
-    "ast_hash": "8314dba60e3a3b5283f6648b65f93253",
+    "mtime": 1797109329.3317544,
+    "seen": 1797109436.724558,
+    "ast_hash": "e02304191ae9b236331584c44a328f44",
     "semantic_hash": ""
   },
   "lua/pondwalk.lua": {
@@ -618,21 +618,21 @@
     "semantic_hash": ""
   },
   "lua/text_input.lua": {
-    "mtime": 1796891572.3244805,
-    "seen": 1797106586.368163,
-    "ast_hash": "69c1db1c4c9130f8859908f01e6ab2a6",
+    "mtime": 1797109329.332225,
+    "seen": 1797109436.7245924,
+    "ast_hash": "2d8da2fca0f1372efb3e2e930126a78b",
     "semantic_hash": ""
   },
   "lua/traversal.lua": {
-    "mtime": 1796540505.675708,
-    "seen": 1796631268.364668,
-    "ast_hash": "6961b38b70e70121e46d4da1492cf44e",
+    "mtime": 1797109329.332299,
+    "seen": 1797109436.7245939,
+    "ast_hash": "8cab490ecf3ec5572ae25865856b3581",
     "semantic_hash": ""
   },
   "lua/viewer.lua": {
-    "mtime": 1796511517.6988046,
-    "seen": 1796631268.3646686,
-    "ast_hash": "28ab60732f04e3f4f844573f5e7d37c0",
+    "mtime": 1797109329.33238,
+    "seen": 1797109436.7245946,
+    "ast_hash": "90948cd287cc27601d3077f91378969d",
     "semantic_hash": ""
   },
   "lua/visit.lua": {
@@ -648,9 +648,9 @@
     "semantic_hash": ""
   },
   "lua/wheel.lua": {
-    "mtime": 1796354304.1254263,
-    "seen": 1796631268.3646708,
-    "ast_hash": "d62c35fc08fe20fe515da003de0595c6",
+    "mtime": 1797109329.3324306,
+    "seen": 1797109436.7245982,
+    "ast_hash": "61d9f8c110da73ad9f9b16a5c6986e18",
     "semantic_hash": ""
   },
   "main/a11y/a11y.go": {
@@ -708,14 +708,14 @@
     "semantic_hash": ""
   },
   "main/audio/audio.go": {
-    "mtime": 1797107311.2114086,
-    "seen": 1797108029.8831277,
+    "mtime": 1797109336.471524,
+    "seen": 1797109436.7246084,
     "ast_hash": "60a0bc3b6aa0ad938b5e6803793d5049",
     "semantic_hash": ""
   },
   "main/audio/effects.lua": {
-    "mtime": 1797107311.2113595,
-    "seen": 1797108029.8831284,
+    "mtime": 1797109336.471678,
+    "seen": 1797109436.7246094,
     "ast_hash": "74da500fdf70130cbb37b00780d642fa",
     "semantic_hash": ""
   },
@@ -726,8 +726,8 @@
     "semantic_hash": ""
   },
   "main/audio/music_web.lua": {
-    "mtime": 1797108725.1644135,
-    "seen": 1797108806.6000063,
+    "mtime": 1797109336.4718068,
+    "seen": 1797109436.7246108,
     "ast_hash": "db0ea8a3e386f92aa1b6ee010165da12",
     "semantic_hash": ""
   },
@@ -774,9 +774,9 @@
     "semantic_hash": ""
   },
   "main/figure.lua": {
-    "mtime": 1796628031.4130185,
-    "seen": 1796631268.364686,
-    "ast_hash": "f7e4504ef7f5ca270ab610d1ff27a250",
+    "mtime": 1797109329.3329566,
+    "seen": 1797109436.7246163,
+    "ast_hash": "7262e186ec585f119788f1467453ed8d",
     "semantic_hash": ""
   },
   "main/fixture.lua": {
@@ -1020,9 +1020,9 @@
     "semantic_hash": ""
   },
   "main/presence/chat.lua": {
-    "mtime": 1797038141.5910962,
-    "seen": 1797106586.3682327,
-    "ast_hash": "6883bb94c5a2fee8847cef1cdff896a8",
+    "mtime": 1797109329.33431,
+    "seen": 1797109436.7246592,
+    "ast_hash": "8fdfbfa7b138ec4f33dff0af39c40d63",
     "semantic_hash": ""
   },
   "main/presence/figure.lua": {
@@ -1068,9 +1068,9 @@
     "semantic_hash": ""
   },
   "main/room/decor.lua": {
-    "mtime": 1797107754.2066982,
-    "seen": 1797108029.8831866,
-    "ast_hash": "23ba440e98b3eab518e7a29c0431a751",
+    "mtime": 1797109336.4730523,
+    "seen": 1797109436.7246666,
+    "ast_hash": "89db42ba57b1d538f4f4e426d9e30802",
     "semantic_hash": ""
   },
   "main/room/glow.go": {
@@ -1170,8 +1170,8 @@
     "semantic_hash": ""
   },
   "scripts/build.sh": {
-    "mtime": 1797108743.4485188,
-    "seen": 1797108806.600085,
+    "mtime": 1797109336.4738514,
+    "seen": 1797109436.7246866,
     "ast_hash": "7e9a74d0c200ad08c64b28b1d1a3a43e",
     "semantic_hash": ""
   },
@@ -1536,9 +1536,9 @@
     "semantic_hash": ""
   },
   "scripts/test.sh": {
-    "mtime": 1795976468.8739145,
-    "seen": 1796631268.3648195,
-    "ast_hash": "b0b2826e51769597eac03e23db18b2e5",
+    "mtime": 1797109329.3376353,
+    "seen": 1797109436.724803,
+    "ast_hash": "c34543a8fc965c4a25067a2869081c6a",
     "semantic_hash": ""
   },
   "scripts/verify-lib.mjs": {
@@ -1590,9 +1590,9 @@
     "semantic_hash": ""
   },
   "test/atelier_test.lua": {
-    "mtime": 1796509148.1201136,
-    "seen": 1796631268.3648262,
-    "ast_hash": "eceb31caa396697cac7224860b3de569",
+    "mtime": 1797109329.3379617,
+    "seen": 1797109436.7248123,
+    "ast_hash": "397b3cbf5b6e961c793660ec0b2d1c36",
     "semantic_hash": ""
   },
   "test/audio_test.lua": {
@@ -1638,15 +1638,15 @@
     "semantic_hash": ""
   },
   "test/decor_ui_test.lua": {
-    "mtime": 1796509148.1201837,
-    "seen": 1796631268.3648329,
-    "ast_hash": "e2add32fcaba8735fad9c944b2c4ad96",
+    "mtime": 1797109329.3380115,
+    "seen": 1797109436.7248213,
+    "ast_hash": "750f15f9e5348501d3b1bcd6b723d98c",
     "semantic_hash": ""
   },
   "test/decorate_test.lua": {
-    "mtime": 1797107299.9768424,
-    "seen": 1797108029.8833385,
-    "ast_hash": "3e5b27d541e10f0212d090a6d16c528f",
+    "mtime": 1797109336.4738514,
+    "seen": 1797109436.7248218,
+    "ast_hash": "fe8b271d939f7c3fdb0cb7b052b8fe4a",
     "semantic_hash": ""
   },
   "test/economy_test.lua": {
@@ -1656,9 +1656,9 @@
     "semantic_hash": ""
   },
   "test/first_visit_test.lua": {
-    "mtime": 1796891842.368891,
-    "seen": 1797106586.3683965,
-    "ast_hash": "eba9e44cc2e3803e60176a5c1708327a",
+    "mtime": 1797109329.338185,
+    "seen": 1797109436.7248232,
+    "ast_hash": "0551e3b2d5f9b5e2c831dca537ca6a4c",
     "semantic_hash": ""
   },
   "test/font_test.lua": {
@@ -1710,9 +1710,9 @@
     "semantic_hash": ""
   },
   "test/hall_placards_test.lua": {
-    "mtime": 1796509304.6317403,
-    "seen": 1796631268.364841,
-    "ast_hash": "974714f9192929ede069eb0a08e7c114",
+    "mtime": 1797109329.3382258,
+    "seen": 1797109436.7248309,
+    "ast_hash": "9625b1bb9a06935906232d3c17ea56d9",
     "semantic_hash": ""
   },
   "test/hall_sitting_test.lua": {
@@ -1728,9 +1728,9 @@
     "semantic_hash": ""
   },
   "test/hall_test.lua": {
-    "mtime": 1796719964.9666042,
-    "seen": 1797106586.368407,
-    "ast_hash": "1fe9d3337582e13e75e7e9e3512100d4",
+    "mtime": 1797109329.338285,
+    "seen": 1797109436.7248333,
+    "ast_hash": "663ab4e4ada3257fbf679e903ab0ea1f",
     "semantic_hash": ""
   },
   "test/hud_settings_test.lua": {
@@ -1752,9 +1752,9 @@
     "semantic_hash": ""
   },
   "test/landing_test.lua": {
-    "mtime": 1796018775.465236,
-    "seen": 1796631268.3648458,
-    "ast_hash": "3841efd19a5d1ee730b25fe813bebfb9",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248378,
+    "ast_hash": "b78746fcbe68c37387aadebb4f0a62a0",
     "semantic_hash": ""
   },
   "test/layout_test.lua": {
@@ -1794,15 +1794,15 @@
     "semantic_hash": ""
   },
   "test/npc_layer_test.lua": {
-    "mtime": 1797107353.4767575,
-    "seen": 1797108029.88336,
+    "mtime": 1797109336.4738514,
+    "seen": 1797109436.7248447,
     "ast_hash": "dd8615154dd917034eca1f02298ebe71",
     "semantic_hash": ""
   },
   "test/npc_places_test.lua": {
-    "mtime": 1797107353.4829364,
-    "seen": 1797108029.8833606,
-    "ast_hash": "b7e28b8dd67ac5343feb38985b5669e3",
+    "mtime": 1797109336.4738514,
+    "seen": 1797109436.7248454,
+    "ast_hash": "09abfccd42a178edcd61519a245260aa",
     "semantic_hash": ""
   },
   "test/npc_schedule_test.lua": {
@@ -1842,9 +1842,9 @@
     "semantic_hash": ""
   },
   "test/pondpanels_test.lua": {
-    "mtime": 1796874472.1070516,
-    "seen": 1797106586.368428,
-    "ast_hash": "52cbd483e92549a1485102fa66c57547",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.724856,
+    "ast_hash": "b1f3557fdc3545eda56279d60ec8bfe5",
     "semantic_hash": ""
   },
   "test/pondphoto_test.lua": {
@@ -1860,15 +1860,15 @@
     "semantic_hash": ""
   },
   "test/pondtables_test.lua": {
-    "mtime": 1796723867.754823,
-    "seen": 1797106586.3684306,
-    "ast_hash": "3a528636b7a3d9d4851f2d8cfc2320b4",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.724858,
+    "ast_hash": "281745fd35020c1b954bf455c8a65aa5",
     "semantic_hash": ""
   },
   "test/pondview_test.lua": {
-    "mtime": 1796719302.237118,
-    "seen": 1797106586.368433,
-    "ast_hash": "294db6c44cad1d07b044df6aa82629ca",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248604,
+    "ast_hash": "7c94aeb2f2dde44f909b1a5b0e1350c8",
     "semantic_hash": ""
   },
   "test/pondwalk_test.lua": {
@@ -1926,9 +1926,9 @@
     "semantic_hash": ""
   },
   "test/room_test.lua": {
-    "mtime": 1796832594.7936413,
-    "seen": 1797106586.3684478,
-    "ast_hash": "0d0d80e8173b2e503715b85b01ee0fb2",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248752,
+    "ast_hash": "04df29f674b4a2b4ba3b76db6661b794",
     "semantic_hash": ""
   },
   "test/rooms_test.lua": {
@@ -1992,21 +1992,21 @@
     "semantic_hash": ""
   },
   "test/text_input_test.lua": {
-    "mtime": 1796891572.3274753,
-    "seen": 1797106586.3684711,
-    "ast_hash": "20251e074fa8b021dfb22f25bc6fcfbf",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248986,
+    "ast_hash": "92c05b44cbb626799fd4887cba02fb39",
     "semantic_hash": ""
   },
   "test/traversal_test.lua": {
-    "mtime": 1796018775.465405,
-    "seen": 1796631268.3648925,
-    "ast_hash": "5c6342dee74af03d8e31996d30cb33a9",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7249002,
+    "ast_hash": "ca1a23149d282f0b5a63ab7ea652df05",
     "semantic_hash": ""
   },
   "test/viewer_test.lua": {
-    "mtime": 1796427553.8741322,
-    "seen": 1796631268.364893,
-    "ast_hash": "8635134051f203abcd5efe685b6d6468",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7249012,
+    "ast_hash": "f51c8fa61b58147543569c3ccff96dc5",
     "semantic_hash": ""
   },
   "test/visit_test.lua": {
@@ -2022,9 +2022,9 @@
     "semantic_hash": ""
   },
   "test/wheel_test.lua": {
-    "mtime": 1796354304.1471734,
-    "seen": 1796631268.3648953,
-    "ast_hash": "191c15c0e12bd8f3ffba72c38a5fe18d",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7249048,
+    "ast_hash": "cb6d46cbc972e55df04bddf1e5605dcc",
     "semantic_hash": ""
   },
   "tmsecure/src/java/com/inspiratiq/tmsecure/SecureStore.java": {
@@ -2094,14 +2094,14 @@
     "semantic_hash": ""
   },
   "tools/export-atelier.mjs": {
-    "mtime": 1796584475.9996758,
-    "seen": 1796631268.3649027,
-    "ast_hash": "b22754c0a0f7fc3af33dae74f67a8be9",
+    "mtime": 1797109329.3391366,
+    "seen": 1797109436.7249157,
+    "ast_hash": "bab08c48adebf4f3958d3722b57d1324",
     "semantic_hash": ""
   },
   "tools/export-audio.mjs": {
-    "mtime": 1797105993.421301,
-    "seen": 1797106586.3684862,
+    "mtime": 1797109336.474355,
+    "seen": 1797109436.7249165,
     "ast_hash": "c6012c4e9748732a8fd35dbf201d1b9a",
     "semantic_hash": ""
   },
@@ -2328,9 +2328,9 @@
     "semantic_hash": ""
   },
   "PARITY.md": {
-    "mtime": 1796057248.501175,
-    "seen": 1796631268.3649385,
-    "ast_hash": "9157b2ca0a9937820f881f7e76a14be3",
+    "mtime": 1797109329.2941353,
+    "seen": 1797109436.7249622,
+    "ast_hash": "dc947ccf03457a63a375e3d761375960",
     "semantic_hash": ""
   },
   "README.md": {
@@ -2352,9 +2352,9 @@
     "semantic_hash": ""
   },
   "assets/SOURCES.md": {
-    "mtime": 1796836119.478919,
-    "seen": 1797106586.3685262,
-    "ast_hash": "81791fddfbf08d0a29f8b118cd4fa1c0",
+    "mtime": 1797109329.2941353,
+    "seen": 1797109436.724965,
+    "ast_hash": "7e28cbb88bcd51b48f5e7ccc023082ef",
     "semantic_hash": ""
   },
   "assets/fonts/BethEllen-OFL.txt": {
@@ -2430,9 +2430,9 @@
     "semantic_hash": ""
   },
   "web/engine_template.html": {
-    "mtime": 1797109225.5866737,
-    "seen": 1797109280.6338313,
-    "ast_hash": "f90de8d267c3e150619db819e2769ec7",
+    "mtime": 1797109336.4754512,
+    "seen": 1797109436.7249773,
+    "ast_hash": "049cd22729eeb24574a28df727d5e7a8",
     "semantic_hash": ""
   },
   "assets/atelier/beacon.png": {
@@ -2562,9 +2562,9 @@
     "semantic_hash": ""
   },
   "assets/atelier/glass-sheen.png": {
-    "mtime": 1796057248.5024772,
-    "seen": 1796631268.3649678,
-    "ast_hash": "6d446b132c4eb82a9848ed10d8940b00",
+    "mtime": 1797109329.295861,
+    "seen": 1797109436.724995,
+    "ast_hash": "80a680f2b27b5cf69a4552c9c880c289",
     "semantic_hash": ""
   },
   "assets/atelier/hanger-blue-floral.png": {
@@ -2808,9 +2808,9 @@
     "semantic_hash": ""
   },
   "assets/atelier/mirror.png": {
-    "mtime": 1795947407.2065291,
-    "seen": 1796631268.3649955,
-    "ast_hash": "5733e54d1dc449eee99bca72dc242a3e",
+    "mtime": 1797109329.296072,
+    "seen": 1797109436.7250276,
+    "ast_hash": "7432e46fe2e2fd8b32c5e451aef217c7",
     "semantic_hash": ""
   },
   "assets/atelier/none.png": {
@@ -4614,21 +4614,21 @@
     "semantic_hash": ""
   },
   "assets/landing/scene-short.png": {
-    "mtime": 1796354304.0865345,
-    "seen": 1796631268.3652136,
-    "ast_hash": "9ac64e201c8109bb71536051c869d1d8",
+    "mtime": 1797109329.2961352,
+    "seen": 1797109436.7253103,
+    "ast_hash": "e7dcfed0d9518f8f5d09b5aacc3820c9",
     "semantic_hash": ""
   },
   "assets/landing/scene-wide.png": {
-    "mtime": 1796354304.0876577,
-    "seen": 1796631268.3652143,
-    "ast_hash": "aa7697d6879b933b7b73712f1bfc7665",
+    "mtime": 1797109329.2981353,
+    "seen": 1797109436.7253108,
+    "ast_hash": "858a3dce11e8db0b5016bce01a8d5d73",
     "semantic_hash": ""
   },
   "assets/landing/scene.png": {
-    "mtime": 1796018775.4595082,
-    "seen": 1796631268.365215,
-    "ast_hash": "ef7944e7c41fd3e5cd703607ec14cfb5",
+    "mtime": 1797109329.2991354,
+    "seen": 1797109436.7253115,
+    "ast_hash": "374472a6b4df24683e6966b56ee24a9e",
     "semantic_hash": ""
   },
   "assets/minigames/bunny-cheer.png": {
@@ -7290,27 +7290,27 @@
     "semantic_hash": ""
   },
   "lua/pondthumb.lua": {
-    "mtime": 1796791256.0276122,
-    "seen": 1797106586.3681266,
-    "ast_hash": "599cac563ae76a99c1d3cf2ff5ee6ea2",
+    "mtime": 1797109329.331507,
+    "seen": 1797109436.7245562,
+    "ast_hash": "f7ab3234b40bb99df961a4629e105149",
     "semantic_hash": ""
   },
   "lua/room_broom.lua": {
-    "mtime": 1797106119.7026446,
-    "seen": 1797106586.3681386,
+    "mtime": 1797109336.4712803,
+    "seen": 1797109436.7245684,
     "ast_hash": "ba0e3dd69e653de64bf8fbb7626c3f04",
     "semantic_hash": ""
   },
   "lua/room_drawer.lua": {
-    "mtime": 1797107442.03234,
-    "seen": 1797108029.8830886,
-    "ast_hash": "d4afc22b6581e9b8be84035fa4926c3d",
+    "mtime": 1797109336.4714062,
+    "seen": 1797109436.724569,
+    "ast_hash": "164c740c652d22b3a08966f9e2db19af",
     "semantic_hash": ""
   },
   "lua/room_layout.lua": {
-    "mtime": 1796380749.6538272,
-    "seen": 1796631268.3646505,
-    "ast_hash": "7cf30c9114d203796f5417badadcc525",
+    "mtime": 1797109329.3320353,
+    "seen": 1797109436.7245696,
+    "ast_hash": "2c4ddc8b98d75221fbb75a1ca3a6f8fd",
     "semantic_hash": ""
   },
   "lua/room_packs.lua": {
@@ -7320,9 +7320,9 @@
     "semantic_hash": ""
   },
   "lua/room_ui.lua": {
-    "mtime": 1796382108.7587752,
-    "seen": 1796631268.3646517,
-    "ast_hash": "85ff1cfb97683d55cc8fe5b01b13e53d",
+    "mtime": 1797109329.3320894,
+    "seen": 1797109436.7245715,
+    "ast_hash": "c24d57c4e47fbcb790c60f62b18aab38",
     "semantic_hash": ""
   },
   "lua/screen_scale.lua": {
@@ -7446,8 +7446,8 @@
     "semantic_hash": ""
   },
   "main/room/broom.lua": {
-    "mtime": 1797107311.2118127,
-    "seen": 1797108029.8831851,
+    "mtime": 1797109336.472777,
+    "seen": 1797109436.7246652,
     "ast_hash": "f19cf3180bb5c70c4858b6de03269a02",
     "semantic_hash": ""
   },
@@ -7578,9 +7578,9 @@
     "semantic_hash": ""
   },
   "scripts/lab-phone-controls.mjs": {
-    "mtime": 1796624676.8563254,
-    "seen": 1796631268.364781,
-    "ast_hash": "33f493923bfdfc9eff26bfe2fd9ea2d0",
+    "mtime": 1797109329.3375406,
+    "seen": 1797109436.724739,
+    "ast_hash": "6e7e4ead3203cc2e8375d876bd4f9c61",
     "semantic_hash": ""
   },
   "scripts/lab-phone-desktop.mjs": {
@@ -7638,9 +7638,9 @@
     "semantic_hash": ""
   },
   "scripts/lab-scale-hall.mjs": {
-    "mtime": 1796511517.6995173,
-    "seen": 1796631268.3647962,
-    "ast_hash": "3aebd43bf9c0d00eddbd317e100a3f33",
+    "mtime": 1797109329.3376353,
+    "seen": 1797109436.7247646,
+    "ast_hash": "b48f54894810b5dbd4891dc1c922d690",
     "semantic_hash": ""
   },
   "scripts/lab-scale-pond.mjs": {
@@ -7752,27 +7752,27 @@
     "semantic_hash": ""
   },
   "test/pondthumb_test.lua": {
-    "mtime": 1796510713.215767,
-    "seen": 1796631268.3648622,
-    "ast_hash": "e37b37942351bbdb1d52d92c495f4da9",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248588,
+    "ast_hash": "85445c3776dbb3ab8ea70b3a7c2479f7",
     "semantic_hash": ""
   },
   "test/room_broom_test.lua": {
-    "mtime": 1797106119.7027335,
-    "seen": 1797106586.368444,
+    "mtime": 1797109336.4738514,
+    "seen": 1797109436.7248719,
     "ast_hash": "66fca3ad6e0ade3d2e06acfc739ee4ec",
     "semantic_hash": ""
   },
   "test/room_drawer_test.lua": {
-    "mtime": 1796792521.926471,
-    "seen": 1797106586.3684452,
-    "ast_hash": "083345493a8a2db5590cdae7051a786e",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248726,
+    "ast_hash": "9bc0a957fbcf7357ecdfca7d2bcdebad",
     "semantic_hash": ""
   },
   "test/room_layout_test.lua": {
-    "mtime": 1796832594.7934437,
-    "seen": 1797106586.3684459,
-    "ast_hash": "a389c2fcc185901ad791d765176794de",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248738,
+    "ast_hash": "30ac79c320ffc0775d6d885bd6305f3f",
     "semantic_hash": ""
   },
   "test/room_packs_test.lua": {
@@ -7782,9 +7782,9 @@
     "semantic_hash": ""
   },
   "test/room_ui_test.lua": {
-    "mtime": 1796382108.7595792,
-    "seen": 1796631268.3648746,
-    "ast_hash": "4c2680582cf91d93c52ee31d2d2ae32a",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.724876,
+    "ast_hash": "eea6697886c7b6581e694b89f52398aa",
     "semantic_hash": ""
   },
   "test/screen_scale_test.lua": {
@@ -8700,9 +8700,9 @@
     "semantic_hash": ""
   },
   "lua/odyssey.lua": {
-    "mtime": 1797106012.1584437,
-    "seen": 1797106586.3681135,
-    "ast_hash": "72af021b56b7587ed77d02616710f403",
+    "mtime": 1797109353.7667232,
+    "seen": 1797109436.7245405,
+    "ast_hash": "b2f44a51e07a49ca6b4779b27c4f8690",
     "semantic_hash": ""
   },
   "lua/odyssey_data.lua": {
@@ -8718,9 +8718,9 @@
     "semantic_hash": ""
   },
   "lua/pondtutorial.lua": {
-    "mtime": 1796872310.770313,
-    "seen": 1797106586.368128,
-    "ast_hash": "61d491b94d2ab97fb0d960c9e79e5827",
+    "mtime": 1797109329.331507,
+    "seen": 1797109436.7245576,
+    "ast_hash": "66a103757a61bc5e313bea964dcb430c",
     "semantic_hash": ""
   },
   "lua/quest_route.lua": {
@@ -8730,9 +8730,9 @@
     "semantic_hash": ""
   },
   "lua/seasonal.lua": {
-    "mtime": 1796885149.2557023,
-    "seen": 1797106586.368145,
-    "ast_hash": "d2febd43d190a627fdf3aaff1158ed83",
+    "mtime": 1797109329.3320894,
+    "seen": 1797109436.724574,
+    "ast_hash": "a265a8075f276666173052263fc261db",
     "semantic_hash": ""
   },
   "lua/staff_dialogue.lua": {
@@ -8982,15 +8982,15 @@
     "semantic_hash": ""
   },
   "test/account_email_test.lua": {
-    "mtime": 1796879289.5312016,
-    "seen": 1797106586.36838,
-    "ast_hash": "ab87de5213e89f6def0d46a5da6f26a3",
+    "mtime": 1797109329.3376353,
+    "seen": 1797109436.7248077,
+    "ast_hash": "ae60c70f9f348fb66d814cad644e83c4",
     "semantic_hash": ""
   },
   "test/account_flow_test.lua": {
-    "mtime": 1796891572.3270314,
-    "seen": 1797106586.368381,
-    "ast_hash": "b1105d9b69e6fde849ed05bb05da5c98",
+    "mtime": 1797109329.3376353,
+    "seen": 1797109436.7248085,
+    "ast_hash": "9b0024d0960e552fb332b77e6b1d6609",
     "semantic_hash": ""
   },
   "test/backpack_test.lua": {
@@ -9012,21 +9012,21 @@
     "semantic_hash": ""
   },
   "test/npc_staff_test.lua": {
-    "mtime": 1797107353.4766324,
-    "seen": 1797108029.8833628,
+    "mtime": 1797109336.4738514,
+    "seen": 1797109436.7248478,
     "ast_hash": "213b84ca24f34009191b414dc3b9e478",
     "semantic_hash": ""
   },
   "test/odyssey_test.lua": {
-    "mtime": 1797106015.9442153,
-    "seen": 1797106586.3684237,
-    "ast_hash": "8f124e1bc09cc7e02afe56f5f9c48f13",
+    "mtime": 1797109358.5911677,
+    "seen": 1797109436.7248507,
+    "ast_hash": "8cfdeb7d95864ca7f545e7d243864220",
     "semantic_hash": ""
   },
   "test/pondtutorial_test.lua": {
-    "mtime": 1796872310.7712908,
-    "seen": 1797106586.3684318,
-    "ast_hash": "eaa459c6f95a8983f8a45271985c5d3d",
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248597,
+    "ast_hash": "a2047ee6da8f96033cde180b3e736a72",
     "semantic_hash": ""
   },
   "test/presence_chat_panel_test.lua": {
@@ -9072,26 +9072,26 @@
     "semantic_hash": ""
   },
   "tools/export-odyssey-audio.mjs": {
-    "mtime": 1797108725.1643143,
-    "seen": 1797108806.6003149,
+    "mtime": 1797109336.474355,
+    "seen": 1797109436.724938,
     "ast_hash": "1ea5ced81f257d5630f2336d477edd7f",
     "semantic_hash": ""
   },
   "tools/export-odyssey.mjs": {
-    "mtime": 1797038333.9505723,
-    "seen": 1797106586.3685007,
-    "ast_hash": "991e0502c0d18bb594e317e8fe467a26",
+    "mtime": 1797109329.3401146,
+    "seen": 1797109436.7249389,
+    "ast_hash": "eb3d26cb52ee7589aacb03433c70dcc0",
     "semantic_hash": ""
   },
   "tools/lab-odyssey.mjs": {
-    "mtime": 1797106523.8854954,
-    "seen": 1797106586.3685114,
-    "ast_hash": "f8e2caef3b0769c6dce9e61ed679ba97",
+    "mtime": 1797109336.474355,
+    "seen": 1797109436.7249494,
+    "ast_hash": "025e772f94108d59fe532ba9301673a1",
     "semantic_hash": ""
   },
   "tools/odyssey-audio.mjs": {
-    "mtime": 1797108725.1643634,
-    "seen": 1797108806.6003308,
+    "mtime": 1797109336.474355,
+    "seen": 1797109436.7249541,
     "ast_hash": "2bed19fd2fdbdb14a8c21a8b95416c05",
     "semantic_hash": ""
   },
@@ -9606,9 +9606,9 @@
     "semantic_hash": ""
   },
   "assets/pond/notice-sign-catch.png": {
-    "mtime": 1796895583.1625683,
-    "seen": 1797106586.3690953,
-    "ast_hash": "4b628df73f410837648a7991152ddb1e",
+    "mtime": 1797109329.3015237,
+    "seen": 1797109436.7255235,
+    "ast_hash": "46ef94fe62e76e51a6168ae131c1f4e6",
     "semantic_hash": ""
   },
   "assets/room/broom-arrow.png": {
@@ -9858,38 +9858,38 @@
     "semantic_hash": ""
   },
   "assets/audio/music/odyssey-beach.ogg": {
-    "mtime": 1797108728.8027475,
-    "seen": 1797108806.6010892,
+    "mtime": 1797109336.4373538,
+    "seen": 1797109436.7257223,
     "ast_hash": "0282d92b87583ca11f93918bcb160594",
     "semantic_hash": ""
   },
   "assets/audio/odyssey-coin-1.wav": {
-    "mtime": 1797108728.8027475,
-    "seen": 1797108806.601093,
+    "mtime": 1797109336.4475486,
+    "seen": 1797109436.725726,
     "ast_hash": "c12b53d10377c7e166349392c3dff1e6",
     "semantic_hash": ""
   },
   "assets/audio/odyssey-coin-2.wav": {
-    "mtime": 1797108728.8027475,
-    "seen": 1797108806.6010938,
+    "mtime": 1797109336.4476874,
+    "seen": 1797109436.7257266,
     "ast_hash": "30e6ef9c06132b4401d155e9b222f906",
     "semantic_hash": ""
   },
   "assets/audio/odyssey-coin-3.wav": {
-    "mtime": 1797108728.8034108,
-    "seen": 1797108806.6010945,
+    "mtime": 1797109336.4478912,
+    "seen": 1797109436.7257276,
     "ast_hash": "7470c04e83afd86cb3f6924027807fe0",
     "semantic_hash": ""
   },
   "assets/audio/odyssey-ocean.ogg": {
-    "mtime": 1797108728.8034108,
-    "seen": 1797108806.6010952,
+    "mtime": 1797109336.4480424,
+    "seen": 1797109436.725728,
     "ast_hash": "8f5608adca72e26115c52401f276eefc",
     "semantic_hash": ""
   },
   "assets/audio/odyssey-splash.wav": {
-    "mtime": 1797108728.8037474,
-    "seen": 1797108806.601096,
+    "mtime": 1797109336.4485083,
+    "seen": 1797109436.7257288,
     "ast_hash": "eede285e70da58c178b4eda8e697b3a9",
     "semantic_hash": ""
   },
@@ -9912,33 +9912,147 @@
     "semantic_hash": ""
   },
   "assets/decor/nav-arrow-left.png": {
-    "mtime": 1797107400.8284802,
-    "seen": 1797108029.883713,
+    "mtime": 1797109336.4491026,
+    "seen": 1797109436.7252223,
     "ast_hash": "cfa2aa220a742ba03307bdca45e9cf48",
     "semantic_hash": ""
   },
   "assets/decor/nav-arrow.png": {
-    "mtime": 1797107400.8274822,
-    "seen": 1797108029.8837142,
+    "mtime": 1797109336.4491026,
+    "seen": 1797109436.7252235,
     "ast_hash": "495177fc69f75f08b0854dc511f303f5",
     "semantic_hash": ""
   },
   "assets/decor/storage-box.png": {
-    "mtime": 1797107417.2945826,
-    "seen": 1797108029.8837314,
+    "mtime": 1797109336.4492064,
+    "seen": 1797109436.725241,
     "ast_hash": "fb12aa2d2e5a740fa813a79f3199ca76",
     "semantic_hash": ""
   },
   "assets/audio/confirm-03.wav": {
-    "mtime": 1797108728.7977474,
-    "seen": 1797108806.6010811,
+    "mtime": 1797109336.4323537,
+    "seen": 1797109436.7257142,
     "ast_hash": "1ce5abdd84d1581e3c8e2c6fb933aa06",
     "semantic_hash": ""
   },
   "assets/audio/music/odyssey-sea.ogg": {
-    "mtime": 1797108728.787747,
-    "seen": 1797108806.60109,
+    "mtime": 1797109336.4463542,
+    "seen": 1797109436.725723,
     "ast_hash": "60bec8bff5d77617cbd1e241b50f1130",
+    "semantic_hash": ""
+  },
+  "lua/odyssey_crew.lua": {
+    "mtime": 1797109329.3303583,
+    "seen": 1797109436.7245414,
+    "ast_hash": "32c66b95655353a1e8bfa50ff0eb8fb0",
+    "semantic_hash": ""
+  },
+  "lua/odyssey_tuning.lua": {
+    "mtime": 1797109329.3303583,
+    "seen": 1797109436.7245436,
+    "ast_hash": "8d86b67a827873f197a256c41234ba03",
+    "semantic_hash": ""
+  },
+  "lua/odyssey_ui.lua": {
+    "mtime": 1797109329.3303583,
+    "seen": 1797109436.724544,
+    "ast_hash": "1f8b29cc62dd5082de3bbfa1966e3180",
+    "semantic_hash": ""
+  },
+  "lua/year_wheel.lua": {
+    "mtime": 1797109329.3324306,
+    "seen": 1797109436.724599,
+    "ast_hash": "b893f9ea8febd93d5b8859433908ba3e",
+    "semantic_hash": ""
+  },
+  "test/keyboard_viewport_test.mjs": {
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.724837,
+    "ast_hash": "5d11b53034ad735d861b684e4b76c62e",
+    "semantic_hash": ""
+  },
+  "test/odyssey_script_test.lua": {
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248502,
+    "ast_hash": "7994368a59bc5265dd531522fbe09317",
+    "semantic_hash": ""
+  },
+  "test/odyssey_ui_test.lua": {
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248514,
+    "ast_hash": "bae7ab540affd8f7b3b7f20f94dc6335",
+    "semantic_hash": ""
+  },
+  "test/seasonal_test.lua": {
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7248807,
+    "ast_hash": "d842607cc2e81e43e1c93baeb67d2d24",
+    "semantic_hash": ""
+  },
+  "test/zoom_guard_test.mjs": {
+    "mtime": 1797109329.3383403,
+    "seen": 1797109436.7249053,
+    "ast_hash": "956b9ab85f2e5193b7eaad7dbe86ddc1",
+    "semantic_hash": ""
+  },
+  "tools/odyssey-placeholders.py": {
+    "mtime": 1797109329.3401146,
+    "seen": 1797109436.7249548,
+    "ast_hash": "5399d274edd2dfd129b0a85c57992c74",
+    "semantic_hash": ""
+  },
+  "assets/atelier/mirror-rug.png": {
+    "mtime": 1797109329.2959049,
+    "seen": 1797109436.7250268,
+    "ast_hash": "99301f0bc56636a3b544ad80501c04a6",
+    "semantic_hash": ""
+  },
+  "assets/odyssey/loot_chest.png": {
+    "mtime": 1797109329.3003364,
+    "seen": 1797109436.725371,
+    "ast_hash": "a2d4f3b01c45e5b25c44dc9758d73173",
+    "semantic_hash": ""
+  },
+  "assets/odyssey/loot_gem.png": {
+    "mtime": 1797109329.3003898,
+    "seen": 1797109436.7253716,
+    "ast_hash": "3592da48c2ea39820bac34e1ae3d5092",
+    "semantic_hash": ""
+  },
+  "assets/odyssey/loot_pearl.png": {
+    "mtime": 1797109329.3003898,
+    "seen": 1797109436.725372,
+    "ast_hash": "e3c3caa067c100ca5cba99bbfd13415f",
+    "semantic_hash": ""
+  },
+  "assets/odyssey/loot_shell.png": {
+    "mtime": 1797109329.3004832,
+    "seen": 1797109436.7253726,
+    "ast_hash": "73f7f4d0535348e592d37ded919f1d5a",
+    "semantic_hash": ""
+  },
+  "assets/odyssey/warn_big.png": {
+    "mtime": 1797109329.3004832,
+    "seen": 1797109436.7253823,
+    "ast_hash": "653ccaac6fcfbe5ba26f2cbf23fdd4a2",
+    "semantic_hash": ""
+  },
+  "assets/odyssey/warn_minor.png": {
+    "mtime": 1797109329.3004832,
+    "seen": 1797109436.7253828,
+    "ast_hash": "ca2f21c0df933beaf7fd2ff9fa2de37a",
+    "semantic_hash": ""
+  },
+  "assets/pieces/scenery-odyssey-door@1024.png": {
+    "mtime": 1797109329.30121,
+    "seen": 1797109436.7254257,
+    "ast_hash": "5a9e3baea69706bb7811c64584921b0b",
+    "semantic_hash": ""
+  },
+  "assets/pieces/scenery-odyssey-door@640.png": {
+    "mtime": 1797109329.3015237,
+    "seen": 1797109436.7254264,
+    "ast_hash": "8d350b4e2c121e61f73a6255d92ab97c",
     "semantic_hash": ""
   }
 }

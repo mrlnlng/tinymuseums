@@ -17,7 +17,7 @@ M.SOURCES = {
 }
 M.SECRET_FEATURES = { statue = true, cafe_cat = true, matcha = true, helm = true, beanbag = true, help = true,
   atelier = true, guest_note_posted = true }
-M.GAMES = { colorrecall = true, sketch = true, pond = true }
+M.GAMES = { colorrecall = true, sketch = true, pond = true, odyssey = true }
 M.FREE_CHARACTERS = { bunny = true, cat = true }
 M.CARRY_CAP, M.OUTBOX_CAP, M.BATCH = 200, 200, 64
 M.RETRY_BASE_MS, M.RETRY_MAX_MS = 1000, 60000

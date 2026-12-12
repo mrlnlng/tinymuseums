@@ -10,7 +10,8 @@ function init(self)
   self.again = false
 end
 
--- Test builds only: window.__tmOdyssey = 1 opens the game, 2 the computer's desktop, 3 and 4 jump to the game-over and finish cards, so a lab does not have to
+-- Test builds only: window.__tmOdyssey = 1 opens the game, 2 the computer's desktop, 3 jumps to the game-over card and 4 two minutes
+-- into the run (the speed-ups and the multiplier), so a lab does not have to
 -- walk the hall to the computer (scripts/lab-odyssey).
 function update(self, dt)
   if not (Session.hooks and html5) then return end
@@ -21,7 +22,7 @@ function update(self, dt)
   if hook == 1 then msg.post("#", "open")
   elseif hook == 2 then msg.post("bootstrap:/minigames#minigames", "open", {})
   elseif hook == 3 then msg.post("odyssey:/game#odyssey", "debug", { kind = "game_over" })
-  elseif hook == 4 then msg.post("odyssey:/game#odyssey", "debug", { kind = "finish" }) end
+  elseif hook == 4 then msg.post("odyssey:/game#odyssey", "debug", { kind = "ahead", seconds = 120 }) end
 end
 
 local function unload(self)

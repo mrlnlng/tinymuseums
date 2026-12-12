@@ -1,7 +1,7 @@
 // Plays The Odyssey Dash in an HTML5 bundle and screenshots each screen. It reaches the computer exactly as
 // tools/lab-minigames.mjs does (the fixture hall, upright 390x844), opens the app from the desktop, then turns
 // the viewport sideways (the game is landscape-only) and plays: the beach, the intro, the run, a lane swipe,
-// game over and the finish, at each size in ODYSSEY_SIZES (default: the sideways phones, a tablet, a desktop). Usage: node tools/lab-odyssey.mjs [bundle-dir] [out-dir]
+// game over and two minutes into a run, at each size in ODYSSEY_SIZES (default: the sideways phones, a tablet, a desktop). Usage: node tools/lab-odyssey.mjs [bundle-dir] [out-dir]
 //
 // (Header of the lab it was made from:) Plays the Defold mini-games in an HTML5 bundle at 390x844 (DPR 3) and screenshots each screen, for
 // comparing with tools/measure-web-games.mjs. The hall is the bundled fixture (scripts/fixture-hall.mjs);
@@ -146,10 +146,7 @@ for (const size of SIZES) {
   await tapOdy('retry')
   await wait(2200); await shot(`${tag}-8-retry`)
   await page.evaluate(() => { window.__tmOdyssey = 4 })
-  await until(() => seen('TM_ODYSSEY finish'), 'the finish', 8000)
-  await wait(900); await shot(`${tag}-9-finish`)
-  await tapOdy('home')
-  await wait(900); await shot(`${tag}-10-home-again`)
+  await wait(1600); await shot(`${tag}-9-two-minutes-in`)
 }
 await page.keyboard.press('Escape')
 await wait(900)

@@ -112,6 +112,9 @@ writeFileSync(join(app, 'lua/odyssey_data.lua'),
 // ---- atlases: every big texture alone, everything else together.
 const writeAtlas = (name, files) => writeFileSync(join(atlasDir, `${name}.atlas`), files.map((n) => `images {\n  image: "/assets/odyssey/${n}.png"\n}\n`).join(''))
 for (const n of sea) writeAtlas(n.replace(/^\d+_/, ''), [n])
-writeAtlas('sprites', [...props.slice(0), 'star_01', 'star_02', 'star_03', 'star_04', 'star_05', 'ui_life_ring', 'round', ...placeholders])
+// The endless run's loot and warning signs are drawn by tools/odyssey-placeholders.py (not from the hand-off),
+// and kept in the same atlas.
+const endless = ['loot_shell', 'loot_pearl', 'loot_gem', 'loot_chest', 'warn_big', 'warn_minor']
+writeAtlas('sprites', [...props.slice(0), 'star_01', 'star_02', 'star_03', 'star_04', 'star_05', 'ui_life_ring', 'round', ...placeholders, ...endless])
 writeAtlas('landing', [...landing, 'ui_title_scroll'])
 console.log(`wrote assets/odyssey/*.png, lua/odyssey_data.lua and main/odyssey/*.atlas from ${src}`)

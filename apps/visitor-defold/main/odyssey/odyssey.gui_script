@@ -1,6 +1,8 @@
--- The Odyssey Dash (odyssey_scene/HANDOFF.md): the beach landing screen, the intro into the sea, the three-lane
--- run, and the game-over and finish cards. The rules are lua/odyssey.lua; the art's layout and every tunable
--- number are lua/odyssey_data.lua (tools/export-odyssey.mjs). This script only draws and reads the pointer.
+-- The Odyssey Dash (odyssey_scene/HANDOFF.md): the beach landing screen, the intro into the sea, the endless
+-- three-lane run and the game-over card, which pays the run's stamps. The rules are lua/odyssey.lua; the art's
+-- layout and the artist's numbers are lua/odyssey_data.lua (tools/export-odyssey.mjs), the endless run's numbers
+-- lua/odyssey_tuning.lua, and who sits in the boat lua/odyssey_crew.lua. This script only draws and reads the
+-- pointer.
 --
 -- This GUI lives in its own collection (main/odyssey/odyssey.collection), loaded by loader.script when the
 -- computer's "The Odyssey Dash" app is opened; it opens itself in init and tells the loader to unload it.
@@ -12,12 +14,17 @@
 -- the card. The boat and the lane's objects sit in a lane's layer, so the wave row in front covers them.
 local Odyssey = require "lua.odyssey"
 local Data = require "lua.odyssey_data"
+local Tuning = require "lua.odyssey_tuning"
+local Crew = require "lua.odyssey_crew"
+local Wardrobe = require "lua.wardrobe"
+local Owned = require "lua.owned"
 local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local Orientation = require "lua.orientation"
 local Session = require "main.session"
 
 local AUDIO, HUD, LOADER = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/odyssey#loader"
+local ECONOMY = "bootstrap:/economy#economy"
 local PRESS, BACK, ENTER, JUMP, UP, DOWN = hash("press"), hash("back"), hash("enter"), hash("jump"), hash("up"), hash("down")
 local SIZE = { ui = 32, body = 32, title = 48 } -- the fonts' design sizes (main/gui/*.font)
 
@@ -28,9 +35,26 @@ end
 -- The mock's colours (landing_scene.json styles): navy ink, cream fills, yellow and dark-brown outlines.
 local NAVY, CREAM, YELLOW, BROWN, GOLD = hex("1b2a7a"), hex("fff4dc"), hex("f7b92b"), hex("4a3a35"), hex("ffd45e")
 local PALE = hex("fff1c9")
+local RED, PLUS = hex("d8342c"), hex("fff6c2")
 local CFG, MOCK, BOAT = Data.config, Data.landing.screen, Data.config.boat
 local PARTS = BOAT.parts
 local SAVE = sys.get_save_file("TinyMuseums", "odyssey")
+
+-- The visitor's character as worn now (pond.script's current_look): only what the wallet keeps.
+local function current_look()
+  local ok, look = pcall(function()
+    local mine = Session.outfit
+    return Owned.owned_look(mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }, Session.wallet)
+  end)
+  return ok and look or { kind = "bunny" }
+end
+
+-- 1234567 -> "1,234,567".
+local function thousands(n)
+  local s = tostring(math.floor(n))
+  local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+  return (out:gsub("^,", ""))
+end
 
 local function probe(line)
   if not Session.hooks then return end
@@ -48,6 +72,7 @@ local function ease(t) t = math.max(0, math.min(1, t)); return t * t * (3 - 2 * 
 local WAVES = { { "wave_back", "04_wave_back", "wb" }, { "wave_mid", "05_wave_mid", "wm" }, { "wave_front", "10_wave_front", "wf" } }
 local TEXTURE = { ["01_bg_sky"] = "sky", ["04_wave_back"] = "wb", ["05_wave_mid"] = "wm", ["10_wave_front"] = "wf" }
 local function texture_of(file)
+  if file:find("^angler%-") then return "crew" end -- the fishing angler's standing frames (lua/odyssey_crew.lua)
   return TEXTURE[file] or ((file:find("^landing_") or file == "ui_title_scroll") and "lnd" or "spr")
 end
 
@@ -140,13 +165,24 @@ local HULL = Data.layers.boat_hull
 -- The point the boat scales about when it changes lanes: the bottom of the hull, in group-local design px.
 local PIVOT = { x = HULL.w / 2, y = HULL.y + HULL.h - BOAT.group_origin.y }
 
+-- A part's offset and size in design px: the character is the visitor's own (lua/odyssey_crew.lua).
+local function part_geom(self, part)
+  if part.name == "character" then local c = self.crew; return c.dx, c.dy, c.w, c.h end
+  local L = Data.layers[PART_LAYER[part.name]]
+  return part.dx, part.dy, L.w, L.h
+end
+
+local function part_art(self, name)
+  return name == "character" and self.crew.art or PART_ART[name]
+end
+
 -- A boat part's rect in CSS px sailing in the sea, at a lane pose (dy design px down, scale k) and bob.
 local function play_rect(self, part, dy, k, bob)
   local s = sea_scale(self)
-  local L = Data.layers[PART_LAYER[part.name]]
-  local px = BOAT.group_origin.x + PIVOT.x + (part.dx - PIVOT.x) * k
-  local py = BOAT.group_origin.y + dy + bob + PIVOT.y + (part.dy - PIVOT.y) * k
-  return { px * s, py * s, L.w * k * s, L.h * k * s }
+  local dx, ddy, w, h = part_geom(self, part)
+  local px = BOAT.group_origin.x + PIVOT.x + (dx - PIVOT.x) * k
+  local py = BOAT.group_origin.y + dy + bob + PIVOT.y + (ddy - PIVOT.y) * k
+  return { px * s, py * s, w * k * s, h * k * s }
 end
 
 -- The sail and hull on the beach (landing_scene.json: the sail and hull are scaled apart, no one inside).
@@ -167,8 +203,20 @@ local function build_hud(self)
   rrect(hud, px, py, pw, ph, 12 * m, BROWN)
   rrect(hud, px + 3 * m, py + 3 * m, pw - 6 * m, ph - 6 * m, 10 * m, CREAM)
   box(hud, "ph_clock", px + 11 * m, py + 8 * m, 37 * m, 37 * m)
-  self.timer_text = text(hud, Odyssey.clock(self.game.time_left), px + 98 * m, py + ph / 2, 21 * m, "ui", BROWN)
+  self.timer_text = text(hud, Odyssey.clock(self.game.elapsed), px + 98 * m, py + ph / 2, 21 * m, "ui", BROWN)
   self.timer_shown = nil
+  -- The points, top middle, with the multiplier beside them.
+  local sw, sx = 210 * m, self.W / 2 - 105 * m - 36 * m
+  rrect(hud, sx, py, sw, ph, 12 * m, BROWN)
+  rrect(hud, sx + 3 * m, py + 3 * m, sw - 6 * m, ph - 6 * m, 10 * m, CREAM)
+  box(hud, "star_01", sx + 10 * m, py + 11 * m, 55 * m, 31 * m)
+  self.points_text = text(hud, "0", sx + 132 * m, py + ph / 2, 23 * m, "ui", BROWN)
+  self.points_shown = nil
+  local bw, bx = 66 * m, sx + sw + 8 * m
+  rrect(hud, bx, py + 5 * m, bw, ph - 10 * m, (ph - 10 * m) / 2, BROWN)
+  self.mult_pill = rrect(hud, bx + 3 * m, py + 8 * m, bw - 6 * m, ph - 16 * m, (ph - 16 * m) / 2, GOLD)
+  self.mult_text = text(hud, "x1", bx + bw / 2, py + ph / 2, 19 * m, "ui", BROWN)
+  self.mult_shown = nil
   local ring = Data.sizes.ui_life_ring
   local rh = 66 * m
   local rw = rh * ring.w / ring.h
@@ -216,11 +264,9 @@ local function build_landing(self)
       elseif e.name == "hermit_crab" then
         self.crab = box(self.land, "ph_crab", ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
       elseif e.name == "player_character" then
-        local L = Data.layers.char_bunny
-        local h = e.h * m
-        local w = h * L.w / L.h
-        self.stand = { ox + e.x * m + (e.w * m - w) / 2, oy + e.y * m, w, h }
-        self.parts.hero = box(self.land, "07_char_bunny", self.stand[1], self.stand[2], w, h)
+        local x, y, w, h = Crew.stand_rect(self.crew, ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
+        self.stand = { x, y, w, h }
+        self.parts.hero = box(self.land, self.crew.art, x, y, w, h)
       elseif e.file and e.file:find("^star_") then
         local st
         for _, s in ipairs(Data.stars) do if s.id == e.file then st = s end end
@@ -250,7 +296,7 @@ local function build_sea(self)
   -- The character and helmet wait (hidden) beside the beach; reparent_boat moves all four parts into a lane layer
   -- together, in drawing order (set_parent leaves a node that is already a child where it is, so none may start there).
   for _, part in ipairs(PARTS) do
-    if not self.parts[part.name] then self.parts[part.name] = box(self.land, PART_ART[part.name], 0, 0, 1, 1) end
+    if not self.parts[part.name] then self.parts[part.name] = box(self.land, part_art(self, part.name), 0, 0, 1, 1) end
   end
 end
 
@@ -277,25 +323,21 @@ local function build_ui(self)
     local e = landing_element("ui_title_scroll")
     box(ui, "ui_title_scroll", ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
     text(ui, "The Odyssey Dash", ox + 650 * m, oy + 203 * m, 40 * m, "title", NAVY)
-    text(ui, "Surf the waves, catch the stars,\ndodge the obstacles!", ox + 650 * m, oy + 285 * m, 22 * m, "body", NAVY)
+    text(ui, "Sail as far as you can, catch the treasure,\ndodge the rocks! Points become stamps.", ox + 650 * m, oy + 285 * m, 22 * m, "body", NAVY)
     local r = button(ui, "START SAILING", ox + (515 + 247 / 2) * m, oy + 405 * m, 247 * m, 70 * m, m)
     self.ui_hits[1] = { label = "start", r = r, fn = function() self:start() end }
     return
   end
-  if g.phase ~= "game_over" and g.phase ~= "finish" then return end
-  local title, lines, label, fn, name
-  if g.phase == "game_over" then
-    title, label, fn, name = "Good try!", "Try again!", self.retry, "retry"
-    lines = { ("You caught %d stars."):format(g.stars), "The sea is calling again." }
-  else
-    local sc = g.score
-    title, label, fn, name = "You made it!", "Back to the beach", self.home, "home"
-    lines = {
-      ("%d stars  x %d  =  %d"):format(sc.stars, CFG.score.points_per_star, sc.star_points),
-      ("%d seconds left  x %d  =  %d"):format(sc.seconds_left, CFG.score.points_per_second_left, sc.time_bonus),
-      ("Total  %d%s"):format(sc.total, sc.best and "   New best!" or ""),
-    }
-  end
+  if g.phase ~= "game_over" then return end
+  local r = g.result or { points = g.points, seconds = math.floor(g.elapsed), stamps = 0 }
+  local title, label, fn, name = r.best and r.points > 0 and "New best!" or "Good run!", "Try again!", self.retry, "retry"
+  local per = Tuning.stamps.points_per_stamp
+  local lines = {
+    ("%s at sea   ·   %s points"):format(Odyssey.clock(r.seconds), thousands(r.points)),
+    r.stamps > 0 and ("+%d stamp%s for your points"):format(r.stamps, r.stamps == 1 and "" or "s")
+      or ("Every %s points is a stamp."):format(thousands(per)),
+    ("Best  %s"):format(thousands(g.best)),
+  }
   local cw = 640 * m
   local ch = cw * 366 / 763
   local cx, cy = self.W / 2, oy + 210 * m
@@ -330,7 +372,7 @@ local function enter_scene(self)
   local ph = self.game.phase
   gui.set_enabled(self.land, ph == "home" or ph == "intro")
   gui.set_enabled(self.sea, ph ~= "home")
-  gui.set_enabled(self.ui, ph == "home" or ph == "game_over" or ph == "finish")
+  gui.set_enabled(self.ui, ph == "home" or ph == "game_over")
   gui.set_alpha(self.ui, 1)
   gui.set_position(self.land, vmath.vector3(0, 0, 0))
 end
@@ -348,14 +390,14 @@ local function build_all(self)
   self.sea = layer(self.root)
   self.hud = layer(self.root)
   self.ui = nil
-  self.parts, self.objs, self.flag, self.crab = {}, {}, nil, nil
+  self.parts, self.objs, self.crab = {}, {}, nil
   build_landing(self)
   build_sea(self)
   self.boat_lane = 2
   gui.set_enabled(self.parts.character, false)
   gui.set_enabled(self.parts.outfit_helmet_greek, false)
   -- Resized mid-run: the boat is already in the water.
-  if self.splashed or g.phase == "playing" or g.phase == "game_over" or g.phase == "finish" then
+  if self.splashed or g.phase == "playing" or g.phase == "game_over" then
     reparent_boat(self, 2)
     local seated = self.landed or g.phase ~= "intro"
     gui.set_enabled(self.parts.character, seated)
@@ -413,45 +455,74 @@ local function layout_waves(self, rise)
   end
 end
 
--- Where an object sits against its lane's boat-centre line, in design px (a star floats, a rock is half under
--- the wave in front).
-local DROP = { star = 60, wind = -40, minor_obstacle = 150, big_obstacle = 200 }
+-- Where an object sits against its lane's boat-centre line, in design px (a pickup floats centred this far
+-- below it; an obstacle's bottom is this far below it, so the wave in front only hides its foot).
+local DROP = { loot = 60, wind = -40, minor_obstacle = 60, big_obstacle = 90 }
 
 local ART_OF = { minor_obstacle = "02_island_small_far", big_obstacle = "03_island_large_flower", wind = "ph_gust" }
+
+-- How an obstacle is marked so it cannot be mistaken for scenery: a dark rim around its shape (its own art,
+-- tinted, a little bigger, behind it), a glow on the water under it that pulses, and a warning sign bobbing over
+-- it, red for the rock that costs a ring and amber for the one that slows the boat. Sizes in design px.
+local MARK = {
+  big_obstacle = { rim = hex("3a0d14", 0.92), glow = hex("ff3b30", 0.42), sign = "warn_big", rim_px = 16 },
+  minor_obstacle = { rim = hex("4a2a12", 0.85), glow = hex("ffb020", 0.38), sign = "warn_minor", rim_px = 13 },
+}
+local SIGN = { w = 240, h = 216, gap = 30, bob = 14 }
+
+-- The nodes of one object: n (the art) and, for an obstacle, glow, rim and sign. Created in drawing order.
+local function new_object(self, o)
+  local layer = self.obj_layers[o.lane + 1]
+  local art = o.variant or ART_OF[o.kind]
+  local mark = MARK[o.kind]
+  local v = {}
+  if mark then
+    v.glow = box(layer, "round", 0, 0, 1, 1, mark.glow)
+    v.rim = box(layer, art, 0, 0, 1, 1, mark.rim)
+  end
+  v.n = box(layer, art, 0, 0, 1, 1, o.kind == "wind" and vmath.vector4(1, 1, 1, 0.65) or nil)
+  if mark then v.sign = box(layer, mark.sign, 0, 0, 1, 1) end
+  return v
+end
+
+local function delete_object(v)
+  for _, key in ipairs({ "glow", "rim", "n", "sign" }) do if v[key] then gui.delete_node(v[key]) end end
+end
 
 local function layout_objects(self)
   local g = self.game
   local s = sea_scale(self)
+  local now = socket.gettime()
   local seen = {}
   for _, o in ipairs(g.objects) do
     local x = (BOAT.screen_x + (o.x - g.distance)) * s
     if x + o.w * s > -50 and x < self.W + 50 then
-      local n = self.objs[o.id]
-      if not n then
-        n = box(self.obj_layers[o.lane + 1], o.variant or ART_OF[o.kind], 0, 0, 1, 1, o.kind == "wind" and vmath.vector4(1, 1, 1, 0.65) or nil)
-        self.objs[o.id] = n
-      end
+      local v = self.objs[o.id]
+      if not v then v = new_object(self, o); self.objs[o.id] = v end
       seen[o.id] = true
       local k = CFG.lanes.list[o.lane + 1].boat_scale
       local w, h = o.w * k * s, o.h * k * s
       local drop = DROP[o.kind]
-      if o.kind == "star" then drop = drop + math.sin(socket.gettime() * 2.4 + o.id) * 8 + o.h * k / 2 end
+      if o.kind == "loot" then drop = drop + math.sin(now * 2.4 + o.id) * 8 + o.h * k / 2 end
       if o.kind == "wind" then drop = drop + o.h / 2 end
-      place(n, x, (g:lane_y(o.lane) + drop) * s - h, w, h)
+      local y = (g:lane_y(o.lane) + drop) * s - h
+      place(v.n, x, y, w, h)
+      local mark = MARK[o.kind]
+      if mark then
+        local r = mark.rim_px * k * s
+        place(v.rim, x - r, y - r, w + 2 * r, h + 2 * r)
+        local pulse = 0.5 + 0.5 * math.sin(now * 6 + o.id)
+        local gw, gh = w * 1.3, h * 0.32
+        place(v.glow, x + w / 2 - gw / 2, y + h - gh * 0.7, gw, gh)
+        gui.set_alpha(v.glow, mark.glow.w * (0.6 + 0.4 * pulse))
+        local sw, sh = SIGN.w * k * s, SIGN.h * k * s
+        local bob = math.sin(now * 4 + o.id) * SIGN.bob * k * s
+        place(v.sign, x + w / 2 - sw / 2, y - (SIGN.gap * k) * s - sh + bob, sw, sh)
+      end
     end
   end
-  for id, n in pairs(self.objs) do
-    if not seen[id] then gui.delete_node(n); self.objs[id] = nil end
-  end
-  -- The finish marker, a flag at the end of the course (art still to come).
-  local fx = (BOAT.screen_x + (g:finish_x() - g.distance)) * s
-  if fx > -300 and fx < self.W + 300 then
-    if not self.flag then self.flag = box(self.obj_layers[1], "ph_flag", 0, 0, 1, 1) end
-    local fh = 900 * s
-    place(self.flag, fx, (g:lane_y(1) + 200) * s - fh, fh / 2, fh)
-  elseif self.flag then
-    gui.delete_node(self.flag)
-    self.flag = nil
+  for id, v in pairs(self.objs) do
+    if not seen[id] then delete_object(v); self.objs[id] = nil end
   end
 end
 
@@ -557,7 +628,43 @@ end
 
 ---------------------------------------------------------------- the run
 
-local function save_best(self) sys.save(SAVE, { best = self.game.best }) end
+-- The best run's points. (The 60-second runs saved theirs under "best", in other points, so it starts over.)
+local function save_best(self) sys.save(SAVE, { best_points = self.game.best }) end
+
+-- A number that floats up from where it was earned or lost and fades: "+20" in gold, "-25" in red.
+local function float_points(self, points, x, y)
+  if points == 0 then return end
+  local m = mock_fit(self)
+  local n = text(self.sheet, (points > 0 and "+%d" or "%d"):format(points), x, y, (points >= 100 and 30 or 24) * m, "ui",
+    points > 0 and PLUS or RED)
+  gui.set_outline(n, points > 0 and BROWN or hex("ffffff"))
+  gui.animate(n, "position.y", -y + 70 * m, gui.EASING_OUTQUAD, 0.8)
+  gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.8, 0, function() gui.delete_node(n) end)
+end
+
+-- A short word across the top of the sea ("Faster!", "x1.5 points!").
+local function toast(self, words)
+  local m = mock_fit(self)
+  if self.toast_node then gui.delete_node(self.toast_node) end
+  local n = text(self.sheet, words, self.W / 2, 128 * m, 30 * m, "title", PLUS)
+  gui.set_outline(n, BROWN)
+  self.toast_node = n
+  gui.set_scale(n, gui.get_scale(n) * 0.6)
+  gui.animate(n, "scale", gui.get_scale(n) / 0.6, gui.EASING_OUTBACK, 0.3)
+  gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.5, 1.2, function()
+    gui.delete_node(n)
+    if self.toast_node == n then self.toast_node = nil end
+  end)
+end
+
+-- The run's stamps, claimed like the other computer games' ("game" in core economy/rules.ts): the economy
+-- service shows the toast and keeps a guest's stamps for when they join.
+local function claim_stamps(self, result)
+  local stamps = result and result.stamps or 0
+  if stamps <= 0 then return end
+  msg.post(ECONOMY, "earn", { source = "game", game = "odyssey", score = math.min(stamps, 100) })
+  probe(("TM_CLAIM odyssey %d"):format(stamps))
+end
 
 local function leave(self)
   if self.closing then return end
@@ -578,18 +685,28 @@ local function on_events(self, events)
       new_ui_layer(self)
       enter_scene(self)
       probe("TM_ODYSSEY run")
-    elseif e.kind == "star" then
+    elseif e.kind == "loot" then
       play("coin")
       local s = sea_scale(self)
-      burst(self, (BOAT.screen_x + 560) * s, (self.game:lane_y(e.lane) - 60) * s, 5, GOLD)
-    elseif e.kind == "bump" then play("blip"); self.shake_t = 0.35
-    elseif e.kind == "bonk" then play("warning"); self.shake_t = 0.5
-    elseif e.kind == "game_over" or e.kind == "finish" then
-      play(e.kind == "finish" and "success" or "failure")
+      local x, y = (BOAT.screen_x + 560) * s, (self.game:lane_y(e.lane) - 60) * s
+      burst(self, x, y, e.points >= 50 and 9 or 5, GOLD)
+      float_points(self, e.points, x, y - 140 * s)
+    elseif e.kind == "bump" or e.kind == "bonk" then
+      play(e.kind == "bump" and "blip" or "warning")
+      self.shake_t = e.kind == "bump" and 0.35 or 0.5
+      local s = sea_scale(self)
+      float_points(self, e.points or 0, (BOAT.screen_x + 560) * s, (self.game:lane_y(e.lane) - 260) * s)
+    elseif e.kind == "faster" then
+      play("select"); toast(self, "Faster!")
+    elseif e.kind == "multiplier" then
+      play("success"); toast(self, ("x%s points!"):format(tostring(e.multiplier):gsub("%.0$", "")))
+    elseif e.kind == "game_over" then
+      play("failure")
       save_best(self)
+      claim_stamps(self, e.result)
       new_ui_layer(self)
       enter_scene(self)
-      probe("TM_ODYSSEY " .. e.kind)
+      probe(("TM_ODYSSEY game_over points=%d stamps=%d seconds=%d"):format(e.result.points, e.result.stamps, e.result.seconds))
     end
   end
 end
@@ -602,7 +719,9 @@ function init(self)
   gui.set_inherit_alpha(self.sheet, true)
   sync(self)
   local saved = sys.load(SAVE) or {}
-  self.game = Odyssey.new({ view_w = self.W / sea_scale(self), best = tonumber(saved.best) or 0 })
+  self.game = Odyssey.new({ view_w = self.W / sea_scale(self), best = tonumber(saved.best_points) or 0 })
+  self.crew = Crew.of(current_look())
+  probe("TM_ODYSSEY crew " .. Crew.kind_of(current_look()))
   self.leave = leave
   self.start = function(s)
     s.game:start()
@@ -634,15 +753,16 @@ function init(self)
   probe("TM_ODYSSEY open")
 end
 
--- Test builds only (main/odyssey/loader.script's hook): jump to the game-over and finish cards.
+-- Test builds only (main/odyssey/loader.script's hook): jump to the game-over card, or ahead in the run.
 function on_message(self, message_id, message)
   if not Session.hooks or message_id ~= hash("debug") or self.game.phase ~= "playing" then return end
   local g = self.game
   if message.kind == "game_over" then
     g.rings, g.invincible = 1, 0
+    g.points = math.max(g.points, 1940) -- enough for a few stamps on the card
     g.objects[#g.objects + 1] = { id = 9000, kind = "big_obstacle", lane = g:draw_lane(), w = 588, h = 603, x = g.distance + 300 }
-  elseif message.kind == "finish" then
-    g.distance, g.time_left = g.cfg.course.length_px - 40, 33
+  elseif message.kind == "ahead" then
+    g.elapsed = tonumber(message.seconds) or 60
   end
 end
 
@@ -681,8 +801,19 @@ function update(self, dt)
     layout_boat(self, shake)
     layout_objects(self)
   end
-  local label = Odyssey.clock(g.time_left)
+  local label = Odyssey.clock(g.elapsed)
   if label ~= self.timer_shown then self.timer_shown = label; gui.set_text(self.timer_text, label) end
+  if g.points ~= self.points_shown then self.points_shown = g.points; gui.set_text(self.points_text, thousands(g.points)) end
+  local mult = g:multiplier()
+  if mult ~= self.mult_shown then
+    local first = self.mult_shown == nil
+    self.mult_shown = mult
+    gui.set_text(self.mult_text, ("x%s"):format(tostring(mult):gsub("%.0$", "")))
+    if not first then
+      local k = gui.get_scale(self.mult_text)
+      gui.animate(self.mult_text, "scale", k * 1.35, gui.EASING_OUTQUAD, 0.18, 0, nil, gui.PLAYBACK_ONCE_PINGPONG)
+    end
+  end
   if g.rings ~= self.rings_shown then self.rings_shown = g.rings; gui.set_text(self.rings_text, ("%d x"):format(g.rings)) end
 end
 
@@ -713,7 +844,6 @@ local function primary(self)
   local ph = self.game.phase
   if ph == "home" then self:start()
   elseif ph == "game_over" then self:retry()
-  elseif ph == "finish" then self:home()
   elseif ph == "intro" then self.game:skip_intro() end
 end
 

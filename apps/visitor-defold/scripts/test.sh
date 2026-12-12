@@ -8,4 +8,6 @@ if grep -nE '(^|[^.[:alnum:]_])goto[[:space:]]|::[A-Za-z_]+::' lua/*.lua main/*.
   echo "goto and labels are not Lua 5.1 (HTML5)" >&2; exit 1
 fi
 node --no-warnings tools/export-pondtables.mjs --check
+# The page's keyboard handling (web/engine_template.html) on a simulated upright iPhone.
+node --no-warnings test/keyboard_viewport_test.mjs
 exec toolchain/luajit/bin/luajit test/run.lua test/*_test.lua

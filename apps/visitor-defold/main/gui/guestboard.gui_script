@@ -440,7 +440,10 @@ function update(self, dt)
   -- useKeyboardLift.ts on the compose screen: the stage rises over a phone keyboard.
   local lift = 0
   if html5 and self.screen == "compose" then
-    local v = html5.run("(function(){var v=window.visualViewport;return innerHeight+','+(v?v.height:innerHeight)+','+(v?v.offsetTop:0)})()")
+    -- The page's stable height (window.__tmView.stageH), not innerHeight: iOS 26 shrinks innerHeight
+    -- itself with the keyboard, which hid the keyboard from this check.
+    local v = html5.run("(function(){var v=window.visualViewport,t=window.__tmView,ih=(t&&t.stageH)||innerHeight;"
+      .. "return ih+','+(v?Math.min(v.height,ih):ih)+','+(v?v.offsetTop:0)})()")
     local ih, vh, vt = v:match("([%d.]+),([%d.]+),([%d.]+)")
     local foot = self.L.foot
     if ih then lift = G.keyboard_lift(tonumber(ih), tonumber(vh), tonumber(vt), self.L.held_compose.y, foot.y + foot.h) end

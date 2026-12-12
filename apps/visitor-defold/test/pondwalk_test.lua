@@ -5,10 +5,9 @@ local Floor = require "lua.floor"
 local area = W.FLOOR
 local function inside(x, d) return Floor.contains(area, W.to_floor(x, d)) end
 
-test("pond: the bank ends at the gate and the sea door while every landmark stays reachable", function()
+test("pond: the bank ends at the gate and journal while every landmark stays reachable", function()
   ok(not inside(W.FOREST_GATE.x - 0.1, 0))
-  ok(not inside(W.MAX_X + 0.1, 0))
-  ok(inside(W.ODYSSEY_DOOR.x, 0), "the sea door's step")
+  ok(not inside(13.1, 0))
   ok(inside(W.FOREST_GATE.x, 0))
   for _, lm in ipairs(W.LANDMARKS) do
     if lm.stand_x then ok(inside(lm.stand_x, W.PROP_DEPTH * 0.86), lm.title) end
@@ -72,7 +71,7 @@ end)
 
 test("pond depth: every path leads into its prop and stands the visitor clear beside it", function()
   for _, lm in ipairs(W.LANDMARKS) do
-    if lm.path then
+    if lm.kind ~= "exit" then
       near(W.path_x(lm.path, lm.depth), lm.x, 1e-6)
       ok(math.abs(lm.stand_x - lm.x) > lm.width * W.scale_at(lm.depth) / 2)
     end
@@ -139,25 +138,4 @@ test("pond: a dragged camera pulls an idle visitor along its leash (traversal.ts
   ok(w:follow(x0 + 0.5, 1 / 60), "the walker moves")
   near(w:x(), x0 + 0.5, 1e-6); eq(w.facing, 1)
   eq(w:depth(), 0, "keeps to the bank")
-end)
-
-test("pond: the sea door stands past the journal, picks, and is what the bank beside it reaches", function()
-  local door
-  for _, lm in ipairs(W.LANDMARKS) do if lm.kind == "odyssey" then door = lm end end
-  ok(door, "the sea door is a landmark")
-  eq(door.image, "odyssey-door"); eq(door.depth, 0); eq(door.path, nil)
-  local p = W.placement(door)
-  eq(W.pick(door.x, p.bottom + p.height / 2).landmark, door)
-  eq(W.nearest(W.ODYSSEY_DOOR.x + 0.2, 0).kind, "odyssey")
-  eq(W.nearby_landmark(W.ODYSSEY_DOOR.x, 0), door)
-  local journal
-  for _, lm in ipairs(W.LANDMARKS) do if lm.kind == "fishdex" then journal = lm end end
-  local jl, jr = W.extent(journal)
-  ok(door.x - door.width / 2 > journal.x, "stands right of the journal")
-  eq(W.nearby_landmark(journal.path.foot, 0), journal, "the journal's path foot still reaches the journal")
-  -- The camera stops at the door's glow, inside the woodland edge painted past the garden (edge-right.json units 5.57).
-  local _, right = W.extent(door)
-  near(W.VIEW_RIGHT, right + 0.15, 1e-9)
-  ok(W.VIEW_RIGHT <= W.SCENE_WIDTH - W.EDGE_REACH + 5.568 + 0.05, "view stays on painted woodland: " .. W.VIEW_RIGHT)
-  ok(jr < W.VIEW_RIGHT)
 end)

@@ -232,3 +232,33 @@ test("hall: a live first page with no slots trims the bundled hall instead of ab
   eq(#h.slots, 0)
   eq(#h:known(), 0)
 end)
+
+test("hall: the Odyssey Dash door stands just right of Jiji Learns to Fish, and the paintings after it make room", function()
+  local p = page(33, 0, 12, nil)
+  local plain = Hall.new(DOORS); plain:add_page(p)
+  local before = plain:build()
+  local _, plain_items = plain:build()
+  for _, it in ipairs(plain_items) do ok(not it.odyssey) end -- no Jiji on the wall, no door
+  p = page(33, 0, 12, nil)
+  p.slots[1].display.pieceId = Hall.ODYSSEY_DOOR.piece_id
+  local h = Hall.new(DOORS); h:add_page(p)
+  local l, items = h:build()
+  local door
+  for _, it in ipairs(items) do if it.odyssey then door = it end end
+  ok(door ~= nil); eq(door.remote, "pieces/scenery-odyssey-door"); ok(door.interactive); eq(door.to, nil)
+  eq(l.odysseyX, door.x)
+  eq(l.centerX[1], before.centerX[1]) -- Jiji keeps its place
+  local w1 = 2.0525 * 1.28
+  local gap = door.x - door.w / 2 - (l.centerX[1] + w1 / 2)
+  ok(gap > 0.45 and gap < 0.6) -- beside it, a door's clearance away
+  ok(math.abs(door.y - door.h / 2 - Layout.HALL_DOOR_FOOT) < 1e-9) -- standing on the floor
+  -- The next painting starts clear of the door, and none overlaps it.
+  for k = 2, #l.centerX do ok(l.centerX[k] > before.centerX[k]) end
+  for _, it in ipairs(items) do
+    if it.piece_id then ok(it.x + it.w / 2 <= door.x - door.w / 2 or it.x - it.w / 2 >= door.x + door.w / 2) end
+  end
+  -- The same door by its title, for a re-uploaded copy of the painting.
+  p = page(33, 0, 12, nil); p.slots[1].display.title = "Jiji Learns to Fish"
+  local t = Hall.new(DOORS); t:add_page(p)
+  eq(t:build().odysseyX, door.x)
+end)

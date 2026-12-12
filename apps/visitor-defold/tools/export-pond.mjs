@@ -52,9 +52,6 @@ function SCE_W() { return SCENE_W }
 // 585x764, then 611x798 (2.35 units at PX_PER_UNIT) so its opening is as tall as the old gate's. The web
 // manifest still holds the old painted door, so a re-export must leave this PNG alone (like the owner's
 // flower tufts in export-pond-ambience.mjs).
-// The sea door (odyssey-door) is the owner's art too: the same frame painted blue with a fish, alpha-trimmed
-// from its 1668x2420 drawing and scaled by 442/1162 so its frame is the gate's width (634x810). It has no web
-// counterpart, so nothing here cuts it either.
 const OWNER_ART = new Set(['forest-door'])
 for (const [name, units] of props) {
   if (OWNER_ART.has(name)) { console.log(`${name}.png (owner art, kept)`); continue }
@@ -317,9 +314,6 @@ writeFileSync(join(out, 'edge-right.json'), JSON.stringify({ units: (keep / cw) 
 const atlas = (file, ids) => writeFileSync(join(out, file), ids.map((id) => `images {\n  image: "/assets/pond/${id}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
 atlas('pond_scene.atlas', ['scene'])
 atlas('pond_left.atlas', ['scene-left'])
-// The sea door on its own page, so the props page (already past 2048x2048) does not grow; pond.script swaps
-// its sprite onto this atlas.
-atlas('pond_odyssey_door.atlas', ['odyssey-door'])
 atlas('pond_props.atlas', ['edge-right', 'edge-left', 'ground-fill', 'forest-door', 'forest-door-sign', 'notice-sign', 'bait-shop', 'forest-journal-stump', 'bridge', 'lily',
   'sparkles', 'stone-path-baked', 'ripple-a', 'ripple-b', 'ripple-c', 'ripple-bobber', 'step-mark', 'white',
   // Placed-door art, copied in by hand (commit 5bb353c), not cut by this script.

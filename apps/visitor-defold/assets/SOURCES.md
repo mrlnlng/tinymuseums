@@ -93,6 +93,8 @@ The cafe, gift shop, guest board and door art, cut from the scenery sheets at @2
 | scenery-pond-forest-door | `apps/web/public/immutable/pond-forest-door@2x.404d21d202.webp` | 1024 | 688x1024 | 308217 | `apps/visitor-defold/assets/pieces/scenery-pond-forest-door@1024.png` | `1f8b63585130132a059f77695654842247c4575063d30acfac0391e30c01c60f` |
 | scenery-gallery-door | `apps/web/public/immutable/atelier-door.dbe7c2dc1d.webp` | 640 | 448x640 | 137406 | `apps/visitor-defold/assets/pieces/scenery-gallery-door@640.png` | `2d970ab6ce6dfede350504e286584c8024752008ed747bf60408d2ea8224ea8f` |
 | scenery-gallery-door | `apps/web/public/immutable/atelier-door.dbe7c2dc1d.webp` | 1024 | 716x1024 | 241687 | `apps/visitor-defold/assets/pieces/scenery-gallery-door@1024.png` | `a2462a8a3b90958616440a9acb46d54e91e003483991d0cfaab03268b8ca10e4` |
+| scenery-odyssey-door | the owner's drawing (2026-12-12, 1668x2420 PNG, trimmed to 1668x2130) | 640 | 501x640 | 223112 | `apps/visitor-defold/assets/pieces/scenery-odyssey-door@640.png` | `af2a86baf52115ad5670ba7209e50497381aeb3beb7bf3e7b5ec2a363308f730` |
+| scenery-odyssey-door | the owner's drawing (2026-12-12, 1668x2420 PNG, trimmed to 1668x2130) | 1024 | 802x1024 | 434439 | `apps/visitor-defold/assets/pieces/scenery-odyssey-door@1024.png` | `16cec2f66405904e01d5183069e8439816dfa5c2f3c2eef7d02cbddbdfc5c7f7` |
 
 ## Hit masks
 

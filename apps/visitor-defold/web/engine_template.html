@@ -1025,8 +1025,8 @@
 		overflow-wrap: anywhere;
 		word-break: break-word;
 	}
-	/* New mail, top-left inside the frame: the owner's new_mail_icon.svg with the unopened count. There is no
-	   pigeon, and nothing at all while no letter waits; a letter arriving makes the envelope jiggle. */
+	/* Mail, top-left inside the frame: the owner's new_mail_icon.svg, always there to reopen letters. There is no
+	   pigeon; the count badge shows only while a letter waits, and a letter arriving makes the envelope jiggle. */
 	#tm-toolbar-mail {
 		position: fixed;
 		z-index: 621;
@@ -2760,8 +2760,8 @@
 				}
 				bar.classList.toggle('tm-on', st.on === true);
 				var waiting = st.mail && st.mail.count ? st.mail.count : 0;
-				// Only while a letter waits; a new one jiggles the envelope (not under reduced motion's CSS).
-				mail.classList.toggle('tm-on', st.on === true && waiting > 0);
+				// Always shown with the bar (old letters are re-read from it); a new letter jiggles the envelope.
+				mail.classList.toggle('tm-on', st.on === true);
 				if (st.on === true && waiting > mailSeen) {
 					mail.classList.remove('tm-jiggle');
 					void mail.offsetWidth; // restart the animation

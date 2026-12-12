@@ -721,6 +721,7 @@ local function load_member(self)
     local id = type(member) == "table" and type(member.member) == "table" and member.member.id or nil
     -- The house reads this to know the signed-out web visitor at once (main/gui/home.gui_script).
     Session.set_member(version, type(id) == "string" and id or nil)
+    self.me_known = true
     if type(id) ~= "string" then
       -- A token the server no longer knows (expired, or signed out elsewhere): the app is signed out.
       if token and me.outcome == "ok" then msg.post("bootstrap:/account#account", "expired") end -- answered { member: null }
@@ -1421,6 +1422,26 @@ function final(self)
   probe(("TM_STATS final texture_bytes=%d"):format(self.stats.texture_bytes))
 end
 
+-- After the opening walk: ask the account whether Peanut's welcome is due (lua/first_visit.lua), each
+-- frame until it decides. Kept out of update, which is at LuaJIT's 60-upvalue limit.
+local function welcome_step(self, dt)
+  self.welcome_wait = self.welcome_wait + dt
+  local member = nil
+  if self.me_known then member = self.member_id ~= nil end
+  local decision = FirstVisit.decide_welcome(member, Session.letters, self.welcome_wait)
+  if decision == "wait" then return end
+  self.welcome_wait = nil
+  if decision == "show" then
+    msg.post("guidetalk#guidetalk", "welcome")
+    probe("TM_WELCOME open")
+  else
+    probe("TM_WELCOME skip")
+    if not (self.intro and self.intro.moved) and FirstVisit.claim_swipe_hint() then
+      msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show")
+    end
+  end
+end
+
 function update(self, dt)
   if self.failed then return end
   local now = self.clock.now()
@@ -1495,19 +1516,16 @@ function update(self, dt)
     if not self.intro.done and not t:is_intro() then
       self.intro.done, self.intro.rest_x = true, t.camera_x
       probe("TM_INTRO done")
-      -- The first hall entry in a session starts with Peanut's welcome; the swipe hint waits for it.
-      if FirstVisit.claim_welcome() then
-        msg.post("guidetalk#guidetalk", "welcome")
-        probe("TM_WELCOME open")
-      elseif FirstVisit.claim_swipe_hint() then
-        msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show")
-      end
+      -- Peanut's welcome starts a player's first hall visit; the swipe hint waits for it. Whether it is
+      -- the first is the account's to say (lua/first_visit.lua decide_welcome), so it may wait a moment.
+      self.welcome_wait = 0
     elseif self.intro.done and not self.intro.moved and math.abs(t.camera_x - self.intro.rest_x) > 0.05 then
       self.intro.moved = true
       msg.post("bootstrap:/swipehint#swipehint", "hide")
       probe("TM_SWIPE hide")
     end
   end
+  if self.welcome_wait then welcome_step(self, dt) end
   if t:take_jump() then play("jump") end -- stage.ts: once per jump that leaves the floor
   if self.sit and self.sit:update(dt, t, t.camera_x, vw / 2, can_sit(self)) == "hop" then play("jump") end
   local cx = Camera.bounded_x(t.camera_x, vw, self.camera_min_x, self.camera_max_x or self.max_x)

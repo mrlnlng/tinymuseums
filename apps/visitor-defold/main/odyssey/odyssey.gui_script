@@ -16,6 +16,7 @@ local Odyssey = require "lua.odyssey"
 local Data = require "lua.odyssey_data"
 local Tuning = require "lua.odyssey_tuning"
 local Crew = require "lua.odyssey_crew"
+local UI = require "lua.odyssey_ui"
 local Wardrobe = require "lua.wardrobe"
 local Owned = require "lua.owned"
 local Screen = require "lua.screen"
@@ -195,34 +196,39 @@ end
 
 ---------------------------------------------------------------- building
 
--- The HUD: the timer pill top-left, "N x" and the life ring top-right, and the way out beside the timer.
+-- The HUD: the timer pill top-left, "N x" and the life ring top-right, and the way out beside the timer. It
+-- keeps a floor size on small phones (lua/odyssey_ui.lua hud_scale).
 local function build_hud(self)
-  local m = mock_fit(self)
+  local m = UI.hud_scale(mock_fit(self), self.W)
+  self.hud_m = m
   local hud = self.hud
+  -- The run's numbers have their own layer: the beach shows only the way out.
+  local stats = layer(hud)
+  self.hud_stats = stats
   local px, py, pw, ph = 43 * m, 30 * m, 149 * m, 53 * m
-  rrect(hud, px, py, pw, ph, 12 * m, BROWN)
-  rrect(hud, px + 3 * m, py + 3 * m, pw - 6 * m, ph - 6 * m, 10 * m, CREAM)
-  box(hud, "ph_clock", px + 11 * m, py + 8 * m, 37 * m, 37 * m)
-  self.timer_text = text(hud, Odyssey.clock(self.game.elapsed), px + 98 * m, py + ph / 2, 21 * m, "ui", BROWN)
+  rrect(stats, px, py, pw, ph, 12 * m, BROWN)
+  rrect(stats, px + 3 * m, py + 3 * m, pw - 6 * m, ph - 6 * m, 10 * m, CREAM)
+  box(stats, "ph_clock", px + 11 * m, py + 8 * m, 37 * m, 37 * m)
+  self.timer_text = text(stats, Odyssey.clock(self.game.elapsed), px + 98 * m, py + ph / 2, 21 * m, "ui", BROWN)
   self.timer_shown = nil
   -- The points, top middle, with the multiplier beside them.
   local sw, sx = 210 * m, self.W / 2 - 105 * m - 36 * m
-  rrect(hud, sx, py, sw, ph, 12 * m, BROWN)
-  rrect(hud, sx + 3 * m, py + 3 * m, sw - 6 * m, ph - 6 * m, 10 * m, CREAM)
-  box(hud, "star_01", sx + 10 * m, py + 11 * m, 55 * m, 31 * m)
-  self.points_text = text(hud, "0", sx + 132 * m, py + ph / 2, 23 * m, "ui", BROWN)
+  rrect(stats, sx, py, sw, ph, 12 * m, BROWN)
+  rrect(stats, sx + 3 * m, py + 3 * m, sw - 6 * m, ph - 6 * m, 10 * m, CREAM)
+  box(stats, "star_01", sx + 10 * m, py + 11 * m, 55 * m, 31 * m)
+  self.points_text = text(stats, "0", sx + 132 * m, py + ph / 2, 23 * m, "ui", BROWN)
   self.points_shown = nil
   local bw, bx = 66 * m, sx + sw + 8 * m
-  rrect(hud, bx, py + 5 * m, bw, ph - 10 * m, (ph - 10 * m) / 2, BROWN)
-  self.mult_pill = rrect(hud, bx + 3 * m, py + 8 * m, bw - 6 * m, ph - 16 * m, (ph - 16 * m) / 2, GOLD)
-  self.mult_text = text(hud, "x1", bx + bw / 2, py + ph / 2, 19 * m, "ui", BROWN)
+  rrect(stats, bx, py + 5 * m, bw, ph - 10 * m, (ph - 10 * m) / 2, BROWN)
+  self.mult_pill = rrect(stats, bx + 3 * m, py + 8 * m, bw - 6 * m, ph - 16 * m, (ph - 16 * m) / 2, GOLD)
+  self.mult_text = text(stats, "x1", bx + bw / 2, py + ph / 2, 19 * m, "ui", BROWN)
   self.mult_shown = nil
   local ring = Data.sizes.ui_life_ring
   local rh = 66 * m
   local rw = rh * ring.w / ring.h
   local rx = self.W - 31 * m - rw
-  box(hud, "ui_life_ring", rx, 18 * m, rw, rh)
-  self.rings_text = text(hud, ("%d x"):format(self.game.rings), rx - 50 * m, 18 * m + rh / 2, 34 * m, "ui", NAVY)
+  box(stats, "ui_life_ring", rx, 18 * m, rw, rh)
+  self.rings_text = text(stats, ("%d x"):format(self.game.rings), rx - 50 * m, 18 * m + rh / 2, 34 * m, "ui", NAVY)
   self.rings_shown = nil
   local cx, cy, r = px + pw + 34 * m, py + ph / 2, 21 * m
   rrect(hud, cx - r, cy - r, 2 * r, 2 * r, r, BROWN)
@@ -374,6 +380,7 @@ local function enter_scene(self)
   gui.set_enabled(self.sea, ph ~= "home")
   gui.set_enabled(self.ui, ph == "home" or ph == "game_over")
   gui.set_alpha(self.ui, 1)
+  if self.hud_stats then gui.set_enabled(self.hud_stats, ph ~= "home" and ph ~= "intro") end
   gui.set_position(self.land, vmath.vector3(0, 0, 0))
 end
 
@@ -587,8 +594,8 @@ local function layout_intro(self)
     return { lerp(bx, c[1], rise), lerp(by, c[2], rise), lerp(a[3], c[3], rise), lerp(a[4], c[4], rise) }
   end
   local hull = boat_rect("boat_hull")
-  local dx, dy = hull[1] - C.boat_hull[1], hull[2] - C.boat_hull[2]
-  local function crew_rect(name) local c = C[name]; return { c[1] + dx, c[2] + dy, c[3], c[4] } end
+  -- The character and the helmet ride the hull where it is drawn now, at its size (lua/odyssey_ui.lua).
+  local function crew_rect(name) return UI.seat_on_hull(C[name], C.boat_hull, hull) end
 
   if p.hop < 1 then
     local t = ease(p.hop)
@@ -642,19 +649,26 @@ local function float_points(self, points, x, y)
   gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.8, 0, function() gui.delete_node(n) end)
 end
 
--- A short word across the top of the sea ("Faster!", "x1.5 points!").
-local function toast(self, words)
+-- A short word across the top of the sea ("Faster!", "x1.5 points!"), under the HUD, for `hold` seconds.
+local function toast(self, words, hold)
   local m = mock_fit(self)
   if self.toast_node then gui.delete_node(self.toast_node) end
-  local n = text(self.sheet, words, self.W / 2, 128 * m, 30 * m, "title", PLUS)
+  local n = text(self.sheet, words, self.W / 2, math.max(128 * m, 100 * (self.hud_m or m)), 30 * m, "title", PLUS)
   gui.set_outline(n, BROWN)
   self.toast_node = n
   gui.set_scale(n, gui.get_scale(n) * 0.6)
   gui.animate(n, "scale", gui.get_scale(n) / 0.6, gui.EASING_OUTBACK, 0.3)
-  gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.5, 1.2, function()
+  gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.5, hold or 1.2, function()
     gui.delete_node(n)
     if self.toast_node == n then self.toast_node = nil end
   end)
+end
+
+-- A finger rather than a mouse (the steering hint's wording).
+local function touch_screen()
+  if not html5 then return false end
+  local ok, v = pcall(html5.run, "(window.matchMedia&&matchMedia('(pointer: coarse)').matches)?'1':''")
+  return ok and v == "1"
 end
 
 -- The run's stamps, claimed like the other computer games' ("game" in core economy/rules.ts): the economy
@@ -669,6 +683,13 @@ end
 local function leave(self)
   if self.closing then return end
   self.closing = true
+  -- Leaving mid-run ends it: the points so far still become stamps (lua/odyssey.lua end_run).
+  local r = self.game:end_run()
+  if r then
+    save_best(self)
+    claim_stamps(self, r)
+    probe(("TM_ODYSSEY left points=%d stamps=%d"):format(r.points, r.stamps))
+  end
   Overlays.set("odyssey", false)
   Orientation.need_landscape(false)
   msg.post(HUD, "cover", { on = false })
@@ -682,6 +703,14 @@ local function on_events(self, events)
   for _, e in ipairs(events) do
     if e.kind == "go" then
       self.helmet_t = nil
+      -- An intro cut short by a second tap or key can end before the hop or the splash: the boat and its
+      -- crew go into the sea now, so the run never starts with them left behind on the (hidden) beach.
+      self.hopped, self.landed, self.splashed = true, true, true
+      reparent_boat(self, self.game:draw_lane() + 1)
+      if self.parts.hero then gui.set_enabled(self.parts.hero, false) end
+      gui.set_enabled(self.parts.character, true)
+      gui.set_enabled(self.parts.outfit_helmet_greek, true)
+      if not self.hinted then self.hinted = true; toast(self, UI.steer_hint(touch_screen()), 2.4) end
       new_ui_layer(self)
       enter_scene(self)
       probe("TM_ODYSSEY run")
@@ -706,6 +735,10 @@ local function on_events(self, events)
       claim_stamps(self, e.result)
       new_ui_layer(self)
       enter_scene(self)
+      -- The card fades in and waits a moment before it takes a tap or a key (lua/odyssey_ui.lua card_ready).
+      self.over_at = socket.gettime()
+      gui.set_alpha(self.ui, 0)
+      gui.animate(self.ui, "color.w", 1, gui.EASING_OUTQUAD, 0.45)
       probe(("TM_ODYSSEY game_over points=%d stamps=%d seconds=%d"):format(e.result.points, e.result.stamps, e.result.seconds))
     end
   end
@@ -734,8 +767,10 @@ function init(self)
   end
   self.retry = function(s)
     s.game:retry()
+    s.over_at = nil
     play("select")
     new_ui_layer(s); enter_scene(s)
+    toast(s, "Get ready!", 0.4)
   end
   self.home = function(s)
     s.game:home()
@@ -827,8 +862,12 @@ end
 
 local function inside(r, x, y) return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h end
 
+local function card_ready(self)
+  return self.game.phase ~= "game_over" or UI.card_ready(self.over_at, socket.gettime())
+end
+
 local function press_button(self, x, y)
-  for _, list in ipairs({ self.ui_hits, self.hud_hits }) do
+  for _, list in ipairs({ card_ready(self) and self.ui_hits or {}, self.hud_hits }) do
     for i = #list, 1, -1 do
       if inside(list[i].r, x, y) then list[i].fn(); return true end
     end
@@ -843,7 +882,7 @@ end
 local function primary(self)
   local ph = self.game.phase
   if ph == "home" then self:start()
-  elseif ph == "game_over" then self:retry()
+  elseif ph == "game_over" then if card_ready(self) then self:retry() end
   elseif ph == "intro" then self.game:skip_intro() end
 end
 

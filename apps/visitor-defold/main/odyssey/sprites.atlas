@@ -49,3 +49,21 @@ images {
 images {
   image: "/assets/odyssey/ph_gust.png"
 }
+images {
+  image: "/assets/odyssey/loot_shell.png"
+}
+images {
+  image: "/assets/odyssey/loot_pearl.png"
+}
+images {
+  image: "/assets/odyssey/loot_gem.png"
+}
+images {
+  image: "/assets/odyssey/loot_chest.png"
+}
+images {
+  image: "/assets/odyssey/warn_big.png"
+}
+images {
+  image: "/assets/odyssey/warn_minor.png"
+}

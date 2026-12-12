@@ -45,6 +45,102 @@
 			});
 		})();
 	</script>
+	<script id='tm-zoom-guard' type='text/javascript'>
+		// TM ZOOM GUARD: the page itself never zooms or pans; the game is one fixed stage. iOS Safari
+		// ignores user-scalable=no and maximum-scale for the user's own gestures, so mid-game it zoomed
+		// the whole page: two thumbs (the joystick and a jump tap, or anywhere on the stage) read as a
+		// pinch, and two quick taps on the beige margins read as a double-tap zoom. Stopped here:
+		//   - Safari's pinch: its gesturestart/gesturechange/gestureend events are cancelled;
+		//   - any other browser's pinch: a touchmove with two or more fingers is cancelled (the event
+		//     still reaches the game, only the browser's own zoom is stopped);
+		//   - a double-tap zoom off the canvas (CSS touch-action does the rest), with buttons, links
+		//     and text fields left alone so their taps and clicks still work.
+		// If the page still ends up zoomed (an older Safari, a turn of the phone), it is put back to
+		// scale 1 by re-applying the viewport meta once the fingers are off; engine-setup keeps the
+		// stage at its pre-zoom size meanwhile. The system's own zoom (iOS Zoom, Android magnification)
+		// is not a page zoom and still works.
+		(function () {
+			var meta = document.querySelector('meta[name="viewport"]');
+			var BASE = meta ? meta.getAttribute('content') : '';
+			// The same meaning in other words: Safari re-reads a changed viewport and goes back to scale 1.
+			var ALT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
+			var fingers = 0;
+			var lastEnd = 0, lastX = 0, lastY = 0;
+			var snapTimer = 0, restoreTimer = 0;
+
+			function zoomed() {
+				var vv = window.visualViewport;
+				return !!(vv && vv.scale && Math.abs(vv.scale - 1) > 0.01);
+			}
+			function keepsTap(t) {
+				return !!(t && t.closest && t.closest('button,a,input,textarea,select,label,[role="button"],[contenteditable="true"],canvas'));
+			}
+			function cancel(e) { if (e.cancelable !== false && e.preventDefault) e.preventDefault(); }
+			var active = { capture: true, passive: false };
+
+			['gesturestart', 'gesturechange', 'gestureend'].forEach(function (type) {
+				document.addEventListener(type, cancel, active);
+			});
+			document.addEventListener('gestureend', function () { snapSoon(60); }, true);
+
+			function count(e) { fingers = e && e.touches ? e.touches.length : 0; }
+			window.addEventListener('touchstart', function (e) { count(e); tries = 0; }, { capture: true, passive: true });
+			window.addEventListener('touchmove', function (e) {
+				count(e);
+				if ((e.touches && e.touches.length > 1) || (typeof e.scale === 'number' && e.scale !== 1)) cancel(e);
+			}, active);
+			window.addEventListener('touchcancel', function (e) { count(e); if (!fingers && zoomed()) snapSoon(150); }, true);
+			window.addEventListener('touchend', function (e) {
+				count(e);
+				if (!fingers && zoomed()) snapSoon(150);
+				if (fingers) return;
+				var t = e.changedTouches && e.changedTouches[0];
+				var now = Date.now();
+				var quick = t && now - lastEnd < 350 && Math.abs(t.clientX - lastX) < 40 && Math.abs(t.clientY - lastY) < 40;
+				lastEnd = now;
+				if (t) { lastX = t.clientX; lastY = t.clientY; }
+				if (quick && !keepsTap(e.target)) cancel(e);
+			}, active);
+			window.addEventListener('dblclick', function (e) { if (!keepsTap(e.target) || (e.target && e.target.tagName === 'CANVAS')) cancel(e); }, active);
+
+			function settled() {
+				if (window.__tmPinScroll) window.__tmPinScroll();
+				try { window.dispatchEvent(new Event('resize')); } catch (err) {}
+			}
+			// A browser that does not go back on the rewrite must not be rewritten forever: a few tries,
+			// then wait for the next touch (or the page back at scale 1) before trying again.
+			var tries = 0;
+			function snap() {
+				snapTimer = 0;
+				if (!meta || !zoomed()) { tries = 0; return; }
+				// Never mid-gesture: a pinch still in progress would fight the reset.
+				if (fingers > 0) { snapSoon(250); return; }
+				if (tries >= 3) return;
+				tries++;
+				meta.setAttribute('content', ALT);
+				if (restoreTimer) clearTimeout(restoreTimer);
+				restoreTimer = setTimeout(function () {
+					restoreTimer = 0;
+					meta.setAttribute('content', BASE);
+					settled();
+				}, 120);
+			}
+			function snapSoon(ms) {
+				if (snapTimer) clearTimeout(snapTimer);
+				snapTimer = setTimeout(snap, ms == null ? 250 : ms);
+			}
+			if (window.visualViewport) {
+				window.visualViewport.addEventListener('resize', function () { if (zoomed()) snapSoon(); }, { passive: true });
+			}
+			window.addEventListener('orientationchange', function () { snapSoon(400); setTimeout(function () { snapSoon(0); }, 900); }, { passive: true });
+			// The keyboard closing (a field losing focus) is when Safari leaves a focus zoom behind.
+			document.addEventListener('focusout', function () { snapSoon(350); }, true);
+			window.addEventListener('pageshow', function () { snapSoon(0); }, { passive: true });
+
+			window.__tmZoomed = zoomed;
+			window.__tmZoomReset = snap;
+		})();
+	</script>
 
 {{#DEFOLD_HAS_ARCHIVE_ORIGIN}}
 {{!
@@ -129,6 +225,21 @@
 		ie-dummy: expression(this.hideFocus=true);
 		-moz-outline-style: none;
 	}
+
+	/* The page never zooms (see TM ZOOM GUARD): no double-tap zoom anywhere, no browser gesture at
+	   all on the game's canvas (the engine handles every touch there), no rubber-band bounce, and no
+	   landscape text inflation on iOS (it grew the toolbar and chat text when the phone turned). */
+	html {
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
+		touch-action: manipulation;
+		overscroll-behavior: none;
+	}
+	body {
+		touch-action: manipulation;
+		overscroll-behavior: none;
+	}
+	#canvas { touch-action: none; }
 
 	body, div {
 		-webkit-tap-highlight-color: rgba(0,0,0,0);
@@ -1360,6 +1471,13 @@
 			// Turned while typing, the full height of a width already seen without the keyboard is used.
 			var lastStable = null, fullByWidth = {};
 			function stableViewport() {
+				// Safari reports the zoomed (visual) size as innerWidth/innerHeight while the page is
+				// pinch-zoomed: keep the stage at its size from before the zoom until the zoom guard
+				// puts the page back at scale 1, instead of shrinking the game into the zoomed box.
+				var zv = window.visualViewport;
+				if (lastStable && zv && zv.scale && Math.abs(zv.scale - 1) > 0.01) {
+					return { w: lastStable.w, h: lastStable.h };
+				}
 				var de = document.documentElement;
 				var w = window.innerWidth || (de && de.clientWidth) || 0;
 				var h = window.innerHeight || (de && de.clientHeight) || 0;

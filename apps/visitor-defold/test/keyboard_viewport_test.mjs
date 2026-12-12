@@ -195,6 +195,21 @@ for (const ios26 of [true, false]) {
   check(`${tag}: closing the keyboard after the turn puts the toolbar back`, near(p.barBottomOnScreen(), 750 - 34 - gap, 1), p.barBottomOnScreen())
 }
 
+// A pinch zoom (Safari reports the zoomed box as innerWidth/innerHeight): the stage must not shrink
+// into the zoomed box; it keeps its size until the page is back at scale 1.
+{
+  const p = page({ ios26: true })
+  const vv = p.win.visualViewport
+  vv.scale = 2
+  p.s.w = 195; p.s.h = 375; p.s.vvH = 375
+  p.win.dispatchEvent = () => {}
+  p.turn(195, 375, 0)
+  check('pinch zoom: stage keeps its size while zoomed', near(p.stageW(), 390) && near(p.stageH(), 750), `${p.stageW()}x${p.stageH()}`)
+  vv.scale = 1
+  p.turn(390, 750, 0)
+  check('pinch zoom: stage still right after the zoom is undone', near(p.stageW(), 390) && near(p.stageH(), 750), `${p.stageW()}x${p.stageH()}`)
+}
+
 // A computer: no keyboard, no scroll, nothing changes on focus.
 {
   const p = page({ w: 1440, h: 900, coarse: false, ios26: false })

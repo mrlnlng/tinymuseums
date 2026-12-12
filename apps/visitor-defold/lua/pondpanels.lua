@@ -1537,7 +1537,8 @@ end
 -- the way through to the bounties and pond records underneath. The rules live in Marlow's card.
 local function notice_catch(p, r, special, s)
   p:box(r, hex(0xfff8ea, 0.96), 12 * s, { border = 2, edge = hex(0xd9bc96) })
-  p:text("CATCH OF THE DAY", r.x + r.w / 2, r.y + 9 * s, 13.5 * s, { font = "ui", pivot = "c", color = hex(0x8a6249) })
+  -- The board's own type: the title is Inspiratiq ("ui"), this heading Sniglet ("body"), as painted on the sign.
+  p:text("CATCH OF THE DAY", r.x + r.w / 2, r.y + 9 * s, 13.5 * s, { font = "body", pivot = "c", color = hex(0x8a6249) })
   p:box({ x = r.x + 16 * s, y = r.y + 18 * s, w = r.w - 32 * s, h = 1.5 }, hex(0xd9bc96), 0)
   local inner_top, inner_h = r.y + 22 * s, r.h - 22 * s
   if type(special) ~= "table" then

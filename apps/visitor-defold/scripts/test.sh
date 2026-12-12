@@ -10,4 +10,6 @@ fi
 node --no-warnings tools/export-pondtables.mjs --check
 # The page's keyboard handling (web/engine_template.html) on a simulated upright iPhone.
 node --no-warnings test/keyboard_viewport_test.mjs
+# The page never zooms (tm-zoom-guard) on a simulated iOS Safari.
+node --no-warnings test/zoom_guard_test.mjs
 exec toolchain/luajit/bin/luajit test/run.lua test/*_test.lua

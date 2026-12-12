@@ -559,7 +559,7 @@ function update(self, dt)
   local cy = Camera.center_y(fh)
   go.set_position(vmath.vector3(cx, cy, fixture.world.camera_z), "camera")
   self.seasonal_rects = Seasonal.rects(self.seasonal_items or {}, Screen.live(), { x = cx, y = cy }, fh)
-  msg.post("bootstrap:/seasonal#seasonal", "frame", { items = self.seasonal_rects })
+  msg.post("bootstrap:/seasonal#seasonal", "frame", { room = "atelier", items = self.seasonal_rects })
   if Session.hooks and socket.gettime() - (self.seasonal_probe or 0) >= 0.5 then
     self.seasonal_probe = socket.gettime()
     for _, r in ipairs(self.seasonal_rects) do

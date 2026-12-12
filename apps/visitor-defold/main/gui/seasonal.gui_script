@@ -1,13 +1,18 @@
 -- Wally's three hidden winter things in the galleries (letters 3 and the event it teaches). The
 -- rooms own the camera and the taps, so this bootstrap sheet is message-driven:
+--   room   { room }        -- main/rooms.script is loading another room: drop the old room's things
 --   items  { room, items } -- the room's world points; make one node per still-hidden thing
---   frame  { items }      -- screen CSS boxes from lua/seasonal.lua, every frame
+--   frame  { room, items } -- screen CSS boxes from lua/seasonal.lua, every frame
 --   found  { id }         -- the room collected one: hide it, play the little feedback line
+-- The nodes are screen nodes that only the room's frames move. Without the room drop, the hall's last
+-- frame left the paper star standing at one spot on screen in the next room, where the camera follows
+-- the visitor, so it looked like it followed them around.
 -- Found things stay gone for this visit in lua/seasonal.lua's shared table.
 local LABEL = { wreath = "winter wreath", star = "paper star", tree = "little tree" }
 local Session = require "main.session"
 local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
+local Seasonal = require "lua.seasonal"
 
 local AUDIO = "bootstrap:/audio#audio"
 local FONT_PX = 32
@@ -38,6 +43,11 @@ local function hide_nodes(self)
   for _, n in ipairs(self.item_nodes) do gui.set_enabled(n, false) end
 end
 
+local function drop_nodes(self)
+  for _, n in ipairs(self.item_nodes) do gui.delete_node(n) end
+  self.item_nodes, self.by_id = {}, {}
+end
+
 function init(self)
   probe("TM_SEASONAL init")
   self.root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
@@ -51,15 +61,20 @@ function final(self)
 end
 
 function on_message(self, message_id, message)
-  if message_id == hash("items") then
-    for _, n in ipairs(self.item_nodes) do gui.delete_node(n) end
-    self.item_nodes, self.by_id = {}, {}
+  if message_id == hash("room") then
+    drop_nodes(self)
+    self.items_room = nil
+    probe("TM_SEASONAL room " .. tostring(message.room))
+  elseif message_id == hash("items") then
+    drop_nodes(self)
+    self.items_room = message.room
     for _, item in ipairs(message.items or {}) do
       if true then
         local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
         gui.set_texture(n, "seasonal")
-        local ok = pcall(gui.play_flipbook, n, item.id)
-        if not ok then gui.set_enabled(n, false) end
+        pcall(gui.play_flipbook, n, item.id)
+        -- Hidden until the room's first frame places it.
+        gui.set_enabled(n, false)
         gui.set_pivot(n, gui.PIVOT_CENTER)
         gui.set_parent(n, self.root)
         self.item_nodes[#self.item_nodes + 1] = n
@@ -70,6 +85,8 @@ function on_message(self, message_id, message)
     for _, it in ipairs(message.items or {}) do parts[#parts + 1] = ("%s@%.2f,%.2f"):format(it.id, it.x, it.y) end
     probe(("TM_SEASONAL items %s %d %s"):format(tostring(message.room), #self.item_nodes, table.concat(parts, " ")))
   elseif message_id == hash("frame") then
+    -- A frame from a room that is going away (or from before its items) places nothing.
+    if not Seasonal.frame_counts(self.items_room, message.room) then return end
     local S = Screen.live()
     if Overlays.any() then hide_nodes(self); return end
     local seen = {}

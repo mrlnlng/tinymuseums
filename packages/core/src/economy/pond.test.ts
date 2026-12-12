@@ -39,6 +39,13 @@ import {
   pondStreakMultiplier,
   pondVariantFor,
   pondVariantOdds,
+  pondGradeDry,
+  pondRepeatFamily,
+  POND_GRADE_DRY_SPELL,
+  POND_LUCKY_SCALE,
+  POND_NEW_GRADE_BOOST,
+  POND_REPEAT_FAMILY_FACTOR,
+  POND_VARIANT_MULTIPLIER,
   pondWeights,
   readPondTicket,
   pondTreasureLoot,
@@ -240,22 +247,80 @@ test('size is log-normal around the median, clamped, and top 1% is trophy', () =
   assert.equal(pondSizeFor(0.98, 'blobfish').trophy, false)
 })
 
-test('variant odds include full moon and a lucky charm tripling every chance', () => {
+test('variant odds include full moon and a lucky charm doubling every chance', () => {
   const normal = pondVariantOdds()
-  assert.equal(normal.reduce((sum, row) => sum + row.probability, 0), 1)
+  assert.ok(Math.abs(normal.reduce((sum, row) => sum + row.probability, 0) - 1) < 1e-12)
   const byId = Object.fromEntries(normal.map((row) => [row.variant, row.probability]))
-  assert.ok(Math.abs(byId.shiny - 1 / 40) < 1e-12)
-  assert.ok(Math.abs(byId.golden - 1 / 200) < 1e-12)
-  assert.ok(Math.abs(byId.moonlit - 1 / 600) < 1e-12)
-  assert.ok(Math.abs(byId.prismatic - 1 / 2500) < 1e-12)
+  assert.ok(Math.abs(byId.shiny - 1 / 4) < 1e-12)
+  assert.ok(Math.abs(byId.golden - 1 / 10) < 1e-12)
+  assert.ok(Math.abs(byId.moonlit - 1 / 25) < 1e-12)
+  assert.ok(Math.abs(byId.prismatic - 1 / 60) < 1e-12)
+  // About six catches in ten are Basic, so most casts show a different picture from the last.
+  assert.ok(byId.normal > 0.55 && byId.normal < 0.62)
 
   const full = pondVariantOdds(false, true)
-  assert.ok(Math.abs((full.find((row) => row.variant === 'moonlit')?.probability ?? 0) - 1 / 150) < 1e-12)
+  assert.ok(Math.abs((full.find((row) => row.variant === 'moonlit')?.probability ?? 0) - 2 / 25) < 1e-12)
 
   const lucky = pondVariantOdds(true, false)
-  assert.ok(Math.abs((lucky.find((row) => row.variant === 'shiny')?.probability ?? 0) - 3 / 40) < 1e-12)
+  assert.equal(POND_LUCKY_SCALE, 2)
+  assert.ok(Math.abs((lucky.find((row) => row.variant === 'shiny')?.probability ?? 0) - 1 / 2) < 1e-12)
+  assert.ok((lucky.find((row) => row.variant === 'normal')?.probability ?? 0) > 0.15)
   assert.equal(pondVariantFor(0), 'prismatic')
   assert.equal(pondVariantFor(0.999999), 'normal')
+})
+
+test('grades not yet in the journal are twice as likely', () => {
+  const missing = pondVariantOdds(false, false, { missing: ['golden', 'prismatic'] })
+  const byId = Object.fromEntries(missing.map((row) => [row.variant, row.probability]))
+  assert.equal(POND_NEW_GRADE_BOOST, 2)
+  assert.ok(Math.abs(byId.golden - 2 / 10) < 1e-12)
+  assert.ok(Math.abs(byId.prismatic - 2 / 60) < 1e-12)
+  assert.ok(Math.abs(byId.shiny - 1 / 4) < 1e-12)
+  assert.ok(Math.abs(missing.reduce((sum, row) => sum + row.probability, 0) - 1) < 1e-12)
+  // A charm and a new grade together still sum to one and never go negative.
+  const both = pondVariantOdds(true, true, { missing: ['normal', 'shiny', 'golden', 'moonlit', 'prismatic'] })
+  assert.ok(both.every((row) => row.probability >= 0))
+  assert.ok(Math.abs(both.reduce((sum, row) => sum + row.probability, 0) - 1) < 1e-12)
+})
+
+test('after four Basic catches in a row the next is Fine or better', () => {
+  const basic = { species: 'star-snapper', variant: 'normal' }
+  const fine = { species: 'crab', variant: 'shiny' }
+  assert.equal(POND_GRADE_DRY_SPELL, 4)
+  assert.equal(pondGradeDry([basic, basic, basic]), false)
+  assert.equal(pondGradeDry([basic, basic, basic, fine]), false)
+  assert.equal(pondGradeDry([basic, basic, basic, basic]), true)
+  assert.equal(pondGradeDry([fine, basic, basic, basic, basic]), false)
+
+  const dry = pondVariantOdds(false, false, { dry: true })
+  const byId = Object.fromEntries(dry.map((row) => [row.variant, row.probability]))
+  assert.equal(byId.normal, 0)
+  assert.ok(Math.abs(dry.reduce((sum, row) => sum + row.probability, 0) - 1) < 1e-12)
+  // The other grades keep their proportions: Fine stays 2.5 times as likely as Premium.
+  assert.ok(Math.abs(byId.shiny / byId.golden - 2.5) < 1e-9)
+  for (let step = 0; step < 1000; step++) assert.notEqual(pondVariantFor(step / 1000, false, false, { dry: true }), 'normal')
+  assert.equal(pondVariantFor(1, false, false, { dry: true }), 'shiny')
+})
+
+test('the family landed twice running is half as likely next, unless the bait asks for it', () => {
+  const snapper = { species: 'star-snapper', variant: 'normal' }
+  const crab = { species: 'crab', variant: 'normal' }
+  assert.equal(pondRepeatFamily([snapper, snapper, crab]), 'star-snapper')
+  assert.equal(pondRepeatFamily([snapper, crab, crab]), null)
+  assert.equal(pondRepeatFamily([snapper]), null)
+  assert.equal(pondRepeatFamily([{ species: 'boot', variant: 'normal' }, { species: 'boot', variant: 'normal' }]), null)
+
+  const worm = pondSpeciesWeights({ bait: 'worm', chainLevel: 0, pity: 0, repeat: 'star-snapper' })
+  assert.equal(POND_REPEAT_FAMILY_FACTOR, 0.5)
+  assert.deepEqual(worm.map((fish) => fish.weight), [22.5, 33, 16, 6])
+  const shrimp = pondSpeciesWeights({ bait: 'shrimp', chainLevel: 0, pity: 0, repeat: 'crab' })
+  assert.deepEqual(shrimp.map((fish) => fish.weight), [45, 99, 16, 6])
+  // Wager payouts follow the odds of this cast, so they stay fair less the 10% cut.
+  const odds = pondOdds({ bait: 'worm', chainLevel: 0, pity: 0, repeat: 'star-snapper' })
+  assert.equal(odds.payouts.common, pondPayoutMultiplier(22.5 / 77.5))
+  // A certain legendary stays certain.
+  const certain = pondOdds({ bait: 'worm', chainLevel: 0, pity: 120, repeat: 'blobfish' })
+  assert.equal(certain.tiers.legendary, 1)
 })
 
 test('streak multipliers rise to a x3 cap', () => {
@@ -267,7 +332,8 @@ test('catch stamps convert base, size, variant and streak at 10 pearls to 1, flo
   assert.equal(catchResult.stamps, 1)
   assert.deepEqual(catchResult.breakdown, { base: 2, size: 1, variant: 1, streak: 1 })
   const big = pondCatchStamps('blobfish', 60, 'prismatic', 5)
-  assert.ok(big.stamps > 800)
+  assert.ok(big.stamps > 150)
+  assert.deepEqual(POND_VARIANT_MULTIPLIER, { normal: 1, shiny: 1.5, golden: 2, moonlit: 3, prismatic: 5 })
   assert.equal(pondCatchStamps('blobfish', 1, 'normal', 1).stamps, 1)
 })
 
@@ -344,7 +410,7 @@ test('daily bounties are deterministic, distinct and valid', () => {
 test('bounty progress follows the catches of the day', () => {
   const catches = [
     { species: 'star-snapper', tier: 'common', variant: 'normal', sizeCm: 30, trophy: false, stamps: 3 },
-    { species: 'crab', tier: 'uncommon', variant: 'shiny', sizeCm: 27, trophy: false, stamps: 9 },
+    { species: 'crab', tier: 'uncommon', variant: 'golden', sizeCm: 27, trophy: false, stamps: 9 },
     { species: 'puffer', tier: 'rare', variant: 'normal', sizeCm: 40, trophy: true, stamps: 12 },
   ] as const
   assert.equal(pondBountyProgress({ kind: 'fish', target: 5 }, catches), 3)
@@ -356,6 +422,9 @@ test('bounty progress follows the catches of the day', () => {
   assert.equal(pondBountyProgress({ kind: 'stamps', target: 20 }, catches), 20)
   assert.equal(pondBountyProgress({ kind: 'stamps', target: 60 }, catches), 24)
   assert.equal(pondBountyProgress({ kind: 'species', target: 3 }, []), 0)
+  // The grade goal asks for Premium or better now that Fine is common.
+  const fineOnly = [{ species: 'crab', tier: 'uncommon', variant: 'shiny', sizeCm: 20, trophy: false, stamps: 1 }] as const
+  assert.equal(pondBountyProgress({ kind: 'variant', target: 1 }, fineOnly), 0)
 })
 
 test('the Basic and Fine sunken treasures are the gadgets', () => {

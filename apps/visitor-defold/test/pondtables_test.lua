@@ -71,29 +71,73 @@ test("pondtables: the client bait table matches POND_BAIT_COST and POND_BAIT boo
 end)
 
 test("pondtables: the client variant table matches core odds, full-moon odds and multipliers", function()
-  local multipliers = { normal = 1, shiny = 2, golden = 5, moonlit = 10, prismatic = 25 }
+  local multipliers = { normal = 1, shiny = 1.5, golden = 2, moonlit = 3, prismatic = 5 }
   for _, variant in ipairs(T.VARIANTS) do eq(variant.multiplier, multipliers[variant.id], variant.id) end
   local normal = {
-    { "prismatic", 25, 0.0004 },
-    { "moonlit", 10, 0.0016666666666666668 },
-    { "golden", 5, 0.005 },
-    { "shiny", 2, 0.025 },
-    { "normal", 1, 0.9679333333333333 },
+    { "prismatic", 5, 1 / 60 },
+    { "moonlit", 3, 0.04 },
+    { "golden", 2, 0.1 },
+    { "shiny", 1.5, 0.25 },
+    { "normal", 1, 1 - 1 / 60 - 0.04 - 0.1 - 0.25 },
   }
   local full = {
-    { "prismatic", 25, 0.0004 },
-    { "moonlit", 10, 0.006666666666666667 },
-    { "golden", 5, 0.005 },
-    { "shiny", 2, 0.025 },
-    { "normal", 1, 0.9629333333333333 },
+    { "prismatic", 5, 1 / 60 },
+    { "moonlit", 3, 0.08 },
+    { "golden", 2, 0.1 },
+    { "shiny", 1.5, 0.25 },
+    { "normal", 1, 1 - 1 / 60 - 0.08 - 0.1 - 0.25 },
   }
   for _, pair in ipairs({ { normal, T.variant_odds(false, false) }, { full, T.variant_odds(false, true) } }) do
     eq(#pair[2], #pair[1])
     for i, row in ipairs(pair[1]) do
       eq(pair[2][i].variant, row[1]); eq(pair[2][i].multiplier, row[2])
-      near(pair[2][i].probability, row[3], 1e-15)
+      near(pair[2][i].probability, row[3], 1e-12)
     end
   end
+  near(T.variant_odds(true, false)[4].probability, 0.5, 1e-12)
+end)
+
+test("pondtables: new grades are twice as likely and a dry spell ends in a Fine or better", function()
+  local helped = T.variant_odds(false, false, { missing = { golden = true, normal = true } })
+  near(helped[3].probability, 0.2, 1e-12)
+  near(helped[4].probability, 0.25, 1e-12)
+  local dry = T.variant_odds(false, false, { dry = true })
+  eq(dry[5].probability, 0)
+  local total = 0
+  for _, row in ipairs(dry) do total = total + row.probability end
+  near(total, 1, 1e-12)
+  near(dry[4].probability / dry[3].probability, 2.5, 1e-9)
+  for step = 0, 999 do ok(T.pick_variant(function() return step / 1000 end, false, false, { dry = true }) ~= "normal") end
+  eq(T.pick_variant(function() return 1 end, false, false, { dry = true }), "shiny")
+
+  local basic = { species = "crab", variant = "normal" }
+  ok(not T.grade_dry({ basic, basic, basic }))
+  ok(T.grade_dry({ basic, basic, basic, basic }))
+  ok(not T.grade_dry({ { species = "crab", variant = "shiny" }, basic, basic, basic, basic }))
+  local recent = {}
+  for _ = 1, 6 do recent = T.remember_catch(recent, "crab", "normal") end
+  eq(#recent, T.GRADE_DRY_SPELL)
+  ok(T.grade_dry(recent))
+  recent = T.remember_catch(recent, "puffer", "golden")
+  eq(recent[1].species, "puffer"); ok(not T.grade_dry(recent))
+end)
+
+test("pondtables: the family landed twice running is half as likely, unless the bait asks for it", function()
+  local snapper = { species = "star-snapper", variant = "normal" }
+  eq(T.repeat_family({ snapper, snapper }), "star-snapper")
+  eq(T.repeat_family({ snapper, { species = "crab", variant = "normal" } }), nil)
+  eq(T.repeat_family({ snapper }), nil)
+  local worm = T.species_weights("worm", "star-snapper")
+  eq(worm[1].weight, 22.5); eq(worm[2].weight, 33)
+  local shrimp = T.species_weights("shrimp", "crab")
+  eq(shrimp[2].weight, 99)
+  -- A guest who just landed two snappers sees fewer snappers over many casts.
+  local random, plain, helped = seeded(9), 0, 0
+  for _ = 1, 4000 do
+    if T.pick_species("worm", random) == "star-snapper" then plain = plain + 1 end
+    if T.pick_species("worm", random, "star-snapper") == "star-snapper" then helped = helped + 1 end
+  end
+  ok(helped < plain * 0.8, helped .. " vs " .. plain)
 end)
 
 test("pondtables: species weights and rolls follow the bait boosts", function()
@@ -149,31 +193,31 @@ test("pondtables: catch stamps match core for the four rolls", function()
   local expected = {
     ["star-snapper"] = {
       normal = { 3, 3, 3, 4, 5, 8, 8 },
-      shiny = { 5, 5, 6, 8, 10, 15, 15 },
-      golden = { 13, 13, 16, 19, 25, 38, 38 },
-      moonlit = { 25, 25, 31, 38, 50, 75, 75 },
-      prismatic = { 63, 63, 78, 94, 125, 188, 188 },
+      shiny = { 4, 4, 5, 6, 8, 11, 11 },
+      golden = { 5, 5, 6, 8, 10, 15, 15 },
+      moonlit = { 8, 8, 9, 11, 15, 23, 23 },
+      prismatic = { 13, 13, 16, 19, 25, 38, 38 },
     },
     ["crab"] = {
       normal = { 5, 5, 6, 8, 10, 15, 15 },
-      shiny = { 10, 10, 13, 15, 20, 30, 30 },
-      golden = { 25, 25, 31, 38, 50, 75, 75 },
-      moonlit = { 50, 50, 63, 75, 100, 151, 151 },
-      prismatic = { 125, 125, 157, 188, 251, 376, 376 },
+      shiny = { 8, 8, 9, 11, 15, 23, 23 },
+      golden = { 10, 10, 13, 15, 20, 30, 30 },
+      moonlit = { 15, 15, 19, 23, 30, 45, 45 },
+      prismatic = { 25, 25, 31, 38, 50, 75, 75 },
     },
     ["puffer"] = {
       normal = { 10, 10, 13, 15, 20, 30, 30 },
-      shiny = { 20, 20, 25, 30, 40, 60, 60 },
-      golden = { 50, 50, 63, 75, 100, 151, 151 },
-      moonlit = { 100, 100, 125, 151, 201, 301, 301 },
-      prismatic = { 251, 251, 314, 376, 502, 753, 753 },
+      shiny = { 15, 15, 19, 23, 30, 45, 45 },
+      golden = { 20, 20, 25, 30, 40, 60, 60 },
+      moonlit = { 30, 30, 38, 45, 60, 90, 90 },
+      prismatic = { 50, 50, 63, 75, 100, 151, 151 },
     },
     ["blobfish"] = {
       normal = { 50, 50, 63, 75, 100, 151, 151 },
-      shiny = { 100, 100, 125, 151, 201, 301, 301 },
-      golden = { 251, 251, 314, 376, 502, 753, 753 },
-      moonlit = { 502, 502, 627, 753, 1004, 1505, 1505 },
-      prismatic = { 1254, 1254, 1568, 1882, 2509, 3763, 3763 },
+      shiny = { 75, 75, 94, 113, 151, 226, 226 },
+      golden = { 100, 100, 125, 151, 201, 301, 301 },
+      moonlit = { 151, 151, 188, 226, 301, 452, 452 },
+      prismatic = { 251, 251, 314, 376, 502, 753, 753 },
     },
   }
   local streaks = { 0, 1, 2, 3, 4, 5, 8 }
@@ -219,7 +263,7 @@ test("pondtables: shadows, nibbles and treasure follow the contract distribution
   eq(T.treasure_loot(function() return 0.05 end, function() return 0.7 end).junk, "tin-can")
   eq(T.SPECIES_BY_ID.puffer.fight, 2)
   eq(T.BAIT_BY_ID.cupcake.cost, 40)
-  eq(T.VARIANT_BY_ID.prismatic.multiplier, 25)
+  eq(T.VARIANT_BY_ID.prismatic.multiplier, 5)
 end)
 
 test("pondtables: labels and id guards cover the rest of the table exports", function()
@@ -242,7 +286,7 @@ test("pondtables: guest debug tokens pick the species, variant and trophy", func
   eq(roll.species, "blobfish"); eq(roll.tier, "legendary"); eq(roll.variant, "prismatic")
   eq(roll.trophy, true); eq(roll.size_cm, math.floor(35 * 1.7 * 10 + 0.5) / 10)
   eq(roll.fight, 3); eq(roll.shadow, "huge")
-  eq(roll.breakdown.base, 40); eq(roll.breakdown.variant, 25); eq(roll.breakdown.streak, 1)
+  eq(roll.breakdown.base, 40); eq(roll.breakdown.variant, 5); eq(roll.breakdown.streak, 1)
   ok(roll.nibbles >= 0 and roll.nibbles <= 3)
   ok(type(roll.treasure) == "boolean")
 end)
@@ -257,4 +301,25 @@ test("pondtables: a guest roll uses bait, the streak, and the returned fields", 
   ok(roll.nibbles >= 0 and roll.nibbles <= 3)
   local bait = T.guest_treasure(function() return 0.9 end, function() return 0.9 end)
   eq(bait.kind, "bait"); eq(bait.bait, "berry"); eq(bait.count, 5)
+end)
+
+test("pondtables: a guest's visit keeps catches varied", function()
+  local random, recent, journal = seeded(5), {}, {}
+  local same, basics_run, longest_basics, cells = 0, 0, 0, 0
+  local last
+  for _ = 1, 2000 do
+    local roll = T.roll_guest({ bait = "worm", streak = 0, recent = recent, journal = journal, random = random })
+    local key = roll.species .. ":" .. roll.variant
+    if key == last then same = same + 1 end
+    last = key
+    basics_run = roll.variant == "normal" and basics_run + 1 or 0
+    if basics_run > longest_basics then longest_basics = basics_run end
+    journal[roll.species] = journal[roll.species] or {}
+    if not journal[roll.species][roll.variant] then cells = cells + 1 end
+    journal[roll.species][roll.variant] = true
+    recent = T.remember_catch(recent, roll.species, roll.variant)
+  end
+  ok(same < 2000 * 0.16, "same picture " .. same)
+  ok(longest_basics <= T.GRADE_DRY_SPELL, "basic run " .. longest_basics)
+  eq(cells, 20)
 end)

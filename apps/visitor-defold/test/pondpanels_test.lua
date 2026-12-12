@@ -66,7 +66,7 @@ test("pondpanels: bounty, shop and exchange notices", function()
   eq(P.bait_notice(true, nil, 200, bait("shrimp"), 0).text, "Bought 5 shrimps for 20 stamps.")
   eq(P.bait_notice(false, "insufficient", 402, bait("cupcake"), 12).text, "Not enough stamps — that pack costs 40 and you have 12.")
   eq(P.net_notice(false, "owned", 409, 0).owned, true)
-  eq(P.moon_line("other", 1), "The moon is not full today. A lucky charm triples every grade chance for 1 more cast.")
+  eq(P.moon_line("other", 1), "The moon is not full today. A lucky charm doubles every grade chance for 1 more cast.")
 end)
 
 test("pondpanels: the ticker toasts golden catches, three at most", function()

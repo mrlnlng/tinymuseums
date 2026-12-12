@@ -21,10 +21,10 @@ M.TIER_RANK = { common = 0, uncommon = 1, rare = 2, legendary = 3 }
 
 M.VARIANTS = {
   { id = "normal", label = "Basic", odds = 1, full_moon_odds = 1, multiplier = 1 },
-  { id = "shiny", label = "Fine", odds = 0.025, full_moon_odds = 0.025, multiplier = 2 },
-  { id = "golden", label = "Premium", odds = 0.005, full_moon_odds = 0.005, multiplier = 5 },
-  { id = "moonlit", label = "Masterpiece", odds = 0.0016666666666666668, full_moon_odds = 0.006666666666666667, multiplier = 10 },
-  { id = "prismatic", label = "Sashimi grade", odds = 0.0004, full_moon_odds = 0.0004, multiplier = 25 },
+  { id = "shiny", label = "Fine", odds = 0.25, full_moon_odds = 0.25, multiplier = 1.5 },
+  { id = "golden", label = "Premium", odds = 0.1, full_moon_odds = 0.1, multiplier = 2 },
+  { id = "moonlit", label = "Masterpiece", odds = 0.04, full_moon_odds = 0.08, multiplier = 3 },
+  { id = "prismatic", label = "Sashimi grade", odds = 0.016666666666666666, full_moon_odds = 0.016666666666666666, multiplier = 5 },
 }
 M.VARIANT_BY_ID = {}
 for _, row in ipairs(M.VARIANTS) do M.VARIANT_BY_ID[row.id] = row end
@@ -44,41 +44,83 @@ local function round(v) return math.floor(v + 0.5) end
 
 local RARE_ROLL_ORDER = { "prismatic", "moonlit", "golden", "shiny" }
 
-function M.variant_odds(lucky, full_moon)
-  local scale = lucky and 3 or 1
+-- core POND_LUCKY_SCALE, POND_NEW_GRADE_BOOST, POND_GRADE_DRY_SPELL and POND_REPEAT_FAMILY_FACTOR.
+M.LUCKY_SCALE = 2
+M.NEW_GRADE_BOOST = 2
+M.GRADE_DRY_SPELL = 4
+M.REPEAT_FAMILY_FACTOR = 0.5
+
+-- boost.missing: set of grades (id -> true) not yet landed for this family, twice as likely.
+-- boost.dry: the last GRADE_DRY_SPELL catches were Basic, so this one is Fine or better.
+function M.variant_odds(lucky, full_moon, boost)
+  local b = boost or {}
+  local missing = b.missing or {}
+  local scale = lucky and M.LUCKY_SCALE or 1
   local remaining = 1
   local rows = {}
   for _, id in ipairs(RARE_ROLL_ORDER) do
     local variant = M.VARIANT_BY_ID[id]
     local odds = full_moon and id == "moonlit" and variant.full_moon_odds or variant.odds
-    local probability = math.min(remaining, odds * scale)
+    local helper = missing[id] and M.NEW_GRADE_BOOST or 1
+    local probability = math.min(remaining, odds * scale * helper)
     rows[#rows + 1] = { variant = id, multiplier = variant.multiplier, probability = probability }
     remaining = remaining - probability
   end
   rows[#rows + 1] = { variant = "normal", multiplier = 1, probability = remaining }
+  if not b.dry or remaining >= 1 then return rows end
+  local graded = 1 - remaining
+  for _, row in ipairs(rows) do
+    row.probability = row.variant == "normal" and 0 or row.probability / graded
+  end
   return rows
 end
 
-function M.pick_variant(random, lucky, full_moon)
+function M.pick_variant(random, lucky, full_moon, boost)
   local at = clamp01((random or math.random)())
-  for _, row in ipairs(M.variant_odds(lucky, full_moon)) do
+  local rows = M.variant_odds(lucky, full_moon, boost)
+  for _, row in ipairs(rows) do
     if at < row.probability then return row.variant end
     at = at - row.probability
+  end
+  if boost and boost.dry then
+    for i = #rows, 1, -1 do if rows[i].probability > 0 then return rows[i].variant end end
   end
   return "normal"
 end
 
-function M.species_weights(bait)
+-- recent: landed catches newest first ({ species, variant }). The family of the last two, if they match.
+function M.repeat_family(recent)
+  if type(recent) ~= "table" or #recent < 2 or recent[1].species ~= recent[2].species then return nil end
+  return M.SPECIES_BY_ID[recent[1].species] and recent[1].species or nil
+end
+
+function M.grade_dry(recent)
+  if type(recent) ~= "table" or #recent < M.GRADE_DRY_SPELL then return false end
+  for i = 1, M.GRADE_DRY_SPELL do
+    if recent[i].variant ~= "normal" then return false end
+  end
+  return true
+end
+
+-- Keeps the newest catch first and only as many as the rules read.
+function M.remember_catch(recent, species, variant)
+  local out = { { species = species, variant = variant } }
+  for i = 1, math.min(#(recent or {}), M.GRADE_DRY_SPELL - 1) do out[#out + 1] = recent[i] end
+  return out
+end
+
+function M.species_weights(bait, repeat_family)
   local boost = M.BAIT_BY_ID[bait or "worm"].boost
   local weights = {}
   for _, species in ipairs(M.SPECIES) do
-    weights[#weights + 1] = { id = species.id, weight = species.weight * (boost[species.id] or 1) }
+    local repeat_factor = (repeat_family == species.id and boost[species.id] == nil) and M.REPEAT_FAMILY_FACTOR or 1
+    weights[#weights + 1] = { id = species.id, weight = species.weight * (boost[species.id] or 1) * repeat_factor }
   end
   return weights
 end
 
-function M.pick_species(bait, random)
-  local weights = M.species_weights(bait)
+function M.pick_species(bait, random, repeat_family)
+  local weights = M.species_weights(bait, repeat_family)
   local total = 0
   for _, entry in ipairs(weights) do total = total + entry.weight end
   local at = clamp01((random or math.random)()) * total
@@ -220,12 +262,17 @@ local function debug_variant(debug)
   return nil
 end
 
+-- o.recent: this visit's landed catches, newest first; o.journal: species -> { variant -> true } landed this visit.
 function M.roll_guest(opts)
   local o = opts or {}
   local random = o.random or math.random
-  local species_id = debug_species(o.debug) or M.pick_species(o.bait, random)
+  local species_id = debug_species(o.debug) or M.pick_species(o.bait, random, M.repeat_family(o.recent))
   local species = M.SPECIES_BY_ID[species_id]
-  local variant = debug_variant(o.debug) or M.pick_variant(random, false, false)
+  local seen = (o.journal or {})[species_id] or {}
+  local missing = {}
+  for _, row in ipairs(M.VARIANTS) do if not seen[row.id] then missing[row.id] = true end end
+  local variant = debug_variant(o.debug)
+    or M.pick_variant(random, false, false, { missing = missing, dry = M.grade_dry(o.recent) })
   local size = M.roll_size(species_id, o.perfect_cast, random)
   if debug_has(o.debug, "trophy") then
     size = { size_cm = round(species.median_cm * 1.7 * 10) / 10, z = size.z, trophy = true }

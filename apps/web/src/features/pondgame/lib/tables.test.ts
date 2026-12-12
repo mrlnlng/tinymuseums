@@ -3,6 +3,9 @@ import { test } from 'node:test'
 import {
   BAIT,
   BAIT_BY_ID,
+  GRADE_DRY_SPELL,
+  LUCKY_SCALE,
+  NEW_GRADE_BOOST,
   POND_NET_COST,
   SPECIES,
   SPECIES_BY_ID,
@@ -92,6 +95,22 @@ test('the client variant table matches core odds, full-moon odds and multipliers
     variantOdds(false, true).map(({ variant, probability }) => ({ variant, probability })),
     full.map(({ variant, probability }) => ({ variant, probability })),
   )
+  assert.equal(LUCKY_SCALE, core.POND_LUCKY_SCALE)
+  assert.equal(NEW_GRADE_BOOST, core.POND_NEW_GRADE_BOOST)
+  assert.equal(GRADE_DRY_SPELL, core.POND_GRADE_DRY_SPELL)
+  const boosts = [
+    { missing: ['golden', 'prismatic'] as const },
+    { dry: true },
+    { missing: ['shiny', 'golden', 'moonlit', 'prismatic'] as const, dry: true },
+  ]
+  for (const lucky of [false, true]) {
+    for (const boost of boosts) {
+      assert.deepEqual(
+        variantOdds(lucky, true, boost).map(({ variant, probability }) => ({ variant, probability })),
+        core.pondVariantOdds(lucky, true, boost).map(({ variant, probability }) => ({ variant, probability })),
+      )
+    }
+  }
 })
 
 test('species weights and rolls follow the bait boosts', () => {
@@ -165,5 +184,5 @@ test('shadows, nibbles and treasure follow the contract distributions', async ()
   assert.deepEqual(treasureLoot(() => 0.05, () => 0.7), { kind: 'junk', junk: 'tin-can' })
   assert.equal(SPECIES_BY_ID.puffer.fight, 2)
   assert.equal(BAIT_BY_ID.cupcake.cost, 40)
-  assert.equal(VARIANT_BY_ID.prismatic.multiplier, 25)
+  assert.equal(VARIANT_BY_ID.prismatic.multiplier, 5)
 })

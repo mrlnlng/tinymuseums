@@ -1519,7 +1519,7 @@ function update(self, dt)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   -- The hidden winter things follow the camera; the bootstrap sheet only places the nodes.
   self.seasonal_rects = Seasonal.rects(self.seasonal_items or {}, Screen.live(), { x = cx, y = self.camera_y }, fh)
-  msg.post("bootstrap:/seasonal#seasonal", "frame", { items = self.seasonal_rects })
+  msg.post("bootstrap:/seasonal#seasonal", "frame", { room = "hall", items = self.seasonal_rects })
   if self.hooks and socket.gettime() - (self.seasonal_probe or 0) >= 0.5 then
     self.seasonal_probe = socket.gettime()
     for _, r in ipairs(self.seasonal_rects) do

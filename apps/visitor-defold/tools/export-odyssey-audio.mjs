@@ -29,10 +29,11 @@ wav(join(vids, '7uQRaEi2otM.wav'), 'odyssey-splash.wav', 'atrim=0:3,afade=t=out:
 // The ocean loops: its ends crossfade into each other so the seam is not heard.
 const ocean = join(vids, 'SR9QY0ZkQBo.wav')
 ff('-i', ocean, '-ac', '2', '-ar', '32000', '-af', 'afade=t=in:d=0.5,afade=t=out:st=22.7:d=1', '-c:a', 'libvorbis', '-q:a', '3', join(app, 'assets/audio/odyssey-ocean.ogg'))
-for (const [track, id, af] of [['odyssey-beach', 'RqIN7K9UkkA', 'afade=t=in:d=1,afade=t=out:st=175:d=5'], ['odyssey-sea', 'eZ_r1H9vHkI', 'afade=t=in:d=1,afade=t=out:st=210:d=5']]) {
+// The tracks stream as page audio, so they are kept small: the run's 3.5 min song is Vorbis at about 70 kbps.
+for (const [track, id, af, q] of [['odyssey-beach', 'RqIN7K9UkkA', 'afade=t=in:d=1,afade=t=out:st=175:d=5', 2], ['odyssey-sea', 'eZ_r1H9vHkI', 'afade=t=in:d=1,afade=t=out:st=210:d=5', 1]]) {
   const src = join(vids, `${id}.wav`)
   if (!existsSync(src)) { console.log(`skip ${track}: ${src} not found`); continue }
-  ff('-i', src, '-ac', '2', '-ar', '44100', '-af', af, '-c:a', 'libvorbis', '-q:a', '2', join(app, `assets/audio/music/${track}.ogg`))
+  ff('-i', src, '-ac', '2', '-ar', '44100', '-af', af, '-c:a', 'libvorbis', '-q:a', String(q), join(app, `assets/audio/music/${track}.ogg`))
   console.log(`music ${track}: ${(readFileSync(join(app, `assets/audio/music/${track}.ogg`)).length / 1024).toFixed(0)} KB`)
 }
 for (const [name, o] of Object.entries(ODYSSEY_EFFECTS)) {

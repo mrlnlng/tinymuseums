@@ -7,4 +7,4 @@ export const ODYSSEY_EFFECTS = {
   'confirm-03': { ext: 'wav' }, 'odyssey-ocean': { ext: 'ogg', loop: true },
 }
 // Page audio on html5, like the rooms' tracks (assets/audio/music/<track>.ogg).
-export const ODYSSEY_TRACKS = ['odyssey-beach'] // 'odyssey-sea' joins when eZ_r1H9vHkI.wav is exported
+export const ODYSSEY_TRACKS = ['odyssey-beach', 'odyssey-sea']

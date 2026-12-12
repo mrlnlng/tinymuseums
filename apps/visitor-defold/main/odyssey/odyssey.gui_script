@@ -61,7 +61,16 @@ local function probe(line)
   if not Session.hooks then return end
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
-local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local function play(name, gain) msg.post(AUDIO, "play", { name = name, gain = gain }) end
+
+-- Music: the beach's track on the landing, the sea's track on the run (borrowed from the room under the
+-- game, handed back on leaving). The ocean sits under both, quietly.
+local OCEAN_GAIN = 0.22
+local function music(track) msg.post(AUDIO, "music_push", { track = track }) end
+local function audio_off()
+  msg.post(AUDIO, "music_pop")
+  msg.post(AUDIO, "ambient", {})
+end
 
 local function lerp(a, b, t) return a + (b - a) * t end
 local function ease(t) t = math.max(0, math.min(1, t)); return t * t * (3 - 2 * t) end
@@ -673,7 +682,7 @@ local function layout_intro(self)
     self.splashed = true
     local h = A.boat_hull
     burst(self, h[1] + h[3] * 0.7, h[2] + h[4] * 0.8, 8, hex("ffffff", 0.9))
-    play("pond-splash")
+    play("odyssey-splash")
     reparent_boat(self, 2) -- into the sea's middle lane, so the wave row in front covers the keel
   end
   for _, part in ipairs(PARTS) do
@@ -748,6 +757,7 @@ local function leave(self)
   Overlays.set("odyssey", false)
   Orientation.need_landscape(false)
   msg.post(HUD, "cover", { on = false })
+  audio_off()
   play("close")
   msg.post(".", "release_input_focus")
   probe("TM_ODYSSEY close")
@@ -768,9 +778,11 @@ local function on_events(self, events)
       if not self.hinted then self.hinted = true; toast(self, UI.steer_hint(touch_screen()), 2.4) end
       new_ui_layer(self)
       enter_scene(self)
+      music("odyssey-sea")
       probe("TM_ODYSSEY run")
     elseif e.kind == "loot" then
-      play("coin")
+      -- Pickups in a row climb the three coin sounds: the 1st, the 2nd, then the 3rd and on (a hit resets the chain).
+      play("odyssey-coin-" .. math.min(e.chain or 1, 3))
       local s = sea_scale(self)
       local x, y = (BOAT.screen_x + 560) * s, (self.game:lane_y(e.lane) - 60) * s
       burst(self, x, y, e.points >= 50 and 9 or 5, GOLD)
@@ -864,6 +876,7 @@ function init(self)
     s.game:home()
     s.hopped, s.landed, s.splashed, s.helmet_t = nil, nil, nil, nil
     play("select")
+    music("odyssey-beach")
     build_all(s)
   end
   gui.set_render_order(4)
@@ -873,6 +886,8 @@ function init(self)
   msg.post(HUD, "cover", { on = true })
   msg.post(".", "acquire_input_focus")
   play("open")
+  music("odyssey-beach")
+  msg.post(AUDIO, "ambient", { name = "odyssey-ocean", gain = OCEAN_GAIN })
   probe("TM_ODYSSEY open")
 end
 
@@ -893,6 +908,7 @@ end
 
 function final(self)
   if self.closing then return end
+  audio_off()
   Overlays.set("odyssey", false)
   Orientation.need_landscape(false)
   msg.post(HUD, "cover", { on = false })

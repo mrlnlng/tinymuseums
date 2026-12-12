@@ -266,6 +266,14 @@ function on_message(self, message_id, message)
     self.staff_base = self.room == "personal" and self.staff_enabled and Places.personal_staff(self.info) or nil
     self.staff_draw, self.staff_progress = nil, nil
     probe("TM_NPC room " .. tostring(self.room))
+  elseif message_id == hash("builders") then
+    -- The owner bought furniture: Ned and Juno come in to build it, then leave (Places.BUILDERS_SECONDS).
+    if self.room == "personal" and self.staff_enabled then
+      self.builders_t = message.on and Places.BUILDERS_SECONDS or nil
+      self.staff_base = Places.personal_staff(self.info, message.on)
+      self.staff_draw, self.staff_progress = nil, nil
+      probe("TM_NPC builders " .. tostring(message.on == true))
+    end
   elseif message_id == hash("talk") then
     -- The talk box opened or closed: hold that face still, turned to the visitor, until it closes.
     self.talking = message.npc
@@ -318,6 +326,15 @@ function update(self, dt)
   local S = Screen.live()
   -- The personal room's staff (docs/staff-storyline.md): Gus, Ned and Juno. Percy walks the
   -- galleries, so he is drawn by the shared schedule there, never in the owner's room.
+  if self.builders_t then
+    self.builders_t = self.builders_t - dt
+    if self.builders_t <= 0 then
+      self.builders_t = nil
+      self.staff_base = Places.personal_staff(self.info, false)
+      self.staff_draw, self.staff_progress = nil, nil
+      probe("TM_NPC builders false")
+    end
+  end
   local staff = self.staff_draw
   if self.staff_base and (not staff or Session.letters ~= self.staff_progress) then
     self.staff_progress = Session.letters

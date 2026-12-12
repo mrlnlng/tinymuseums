@@ -98,9 +98,9 @@ local PERSONAL_FURNITURE = {
   mirror = "board", shelf = "board", ["wall-shelf"] = "board", ["wall-hooks"] = "board",
 }
 
--- The staff who wander the owner's personal room (docs/staff-storyline.md): Gus, Ned and Juno pick a
--- seat, desk or board to work at, or stroll into the open. The three start one cel apart so each has
--- its own tap, and keep that spacing as they walk. Percy stays in the galleries: the room's mailbox
+-- The staff who wander the owner's personal room (docs/staff-storyline.md): Gus, and Ned and Juno while they
+-- build, pick a seat, desk or board to work at, or stroll into the open. They start one cel apart so each
+-- has its own tap, and keep that spacing as they walk. Percy stays in the galleries: the room's mailbox
 -- re-reads the letters he has already delivered.
 local STAFF_GAP = 1.1
 local function staff_job(id, visits, stroll)
@@ -115,15 +115,18 @@ local STAFF_JOBS = {
   bun = staff_job("bun", { "seat", "desk" }, 0.4),
   button = staff_job("button", { "board", "seat" }, 0.4),
 }
-function M.personal_staff(info)
-  local min_x, max_x = info.minX, info.maxX
-  local right = info.staffMaxX or (max_x - 1.6)
-  return {
-    { id = "bram", x = right, job = STAFF_JOBS.bram, wanders = true },
-    { id = "bun", x = right - STAFF_GAP, job = STAFF_JOBS.bun, wanders = true },
-    { id = "button", x = right - 2 * STAFF_GAP, job = STAFF_JOBS.button, wanders = true },
-  }
+-- Gus lives in the room. Ned and Juno only come in (`builders`) while they build the furniture the owner
+-- has just bought, then leave again.
+function M.personal_staff(info, builders)
+  local right = info.staffMaxX or (info.maxX - 1.6)
+  local out = { { id = "bram", x = right, job = STAFF_JOBS.bram, wanders = true } }
+  if builders then
+    out[#out + 1] = { id = "bun", x = right - STAFF_GAP, job = STAFF_JOBS.bun, wanders = true }
+    out[#out + 1] = { id = "button", x = right - 2 * STAFF_GAP, job = STAFF_JOBS.button, wanders = true }
+  end
+  return out
 end
+M.BUILDERS_SECONDS = 14
 
 -- The broom leans just inside the owner's door (lua/room_broom.lua M.BROOM.x), where staff must not
 -- park: its tap belongs to the broom. Kept here so a personal room's NPC info carries its own

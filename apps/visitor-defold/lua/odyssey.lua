@@ -465,6 +465,7 @@ local function collide(self, events)
           self.caught[o.loot] = (self.caught[o.loot] or 0) + 1
           events[#events + 1] = { kind = "loot", id = o.id, lane = o.lane, loot = o.loot, points = got }
           self.chain = self.chain + 1
+          events[#events].chain = self.chain -- the coin sound climbs with it (main/odyssey/odyssey.gui_script)
           local ch = self.tuning.chain
           if ch and self.chain % ch.every == 0 then
             local bonus = floor(min(ch.max_points, ch.points_per * self.chain / ch.every) * self:multiplier() + 0.5)

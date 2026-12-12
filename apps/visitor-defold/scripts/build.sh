@@ -99,7 +99,7 @@ if [ "$1" != android ]; then
     # Beside index.html (bob writes the bundle into $out/TinyMuseums), as the page asks for audio/music/<name>.ogg.
     music="$out/TinyMuseums/audio/music"
     mkdir -p "$music"
-    for name in atelier pond room pond-song; do cp -f "assets/audio/music/$name.ogg" "$music/"; done
+    for name in atelier pond room pond-song odyssey-beach odyssey-sea; do cp -f "assets/audio/music/$name.ogg" "$music/"; done
     # The hall streams its NPC sheets and scenery art by page-relative URL (main/npcs/npcs.script,
     # lua/hall.lua): /pieces/npc-<id>-<walk|idle>.png and /pieces/scenery-<name>@<tier>.png. bob only
     # bundles referenced resources, so these unreferenced PNGs never reached the release bundle and

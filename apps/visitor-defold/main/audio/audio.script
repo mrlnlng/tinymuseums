@@ -1,7 +1,8 @@
 -- Sound for the whole session (plan 3.5): it lives in the bootstrap collection, so a room change never
 -- cuts it. Rooms post to "bootstrap:/audio#audio": play { name }, music { track } (nil for none), hold
 -- { on } (holdMusic), song { on } (the pond Ipod), announce { text }, toggle, set_volume { volume },
--- speak { who, text, limit } and hush (an NPC's babble, lua/voice.lua),
+-- ambient { name, gain } (a looping ambience; none to stop), music_push { track } / music_pop (a game borrowing
+-- the room's music), speak { who, text, limit } and hush (an NPC's babble, lua/voice.lua),
 -- get_state (answered, like toggle, with sound_state { enabled } to the sender).
 -- The rules (first gesture, muted, hidden page, levels) are lua/audio.lua's. The hall track comes from a
 -- sound component in this archive; the rooms' tracks are page audio on html5, fetched when a room asks
@@ -158,6 +159,20 @@ local function step_audio(self)
   probe("TM_AUDIO walking " .. (on and "on" or "off"))
 end
 
+-- A looping ambience under a game (the Odyssey Dash's ocean): one at a time, at its own gain, in the effects
+-- group so the setting and mute apply. ambient { name, gain } starts it, ambient { } ends it.
+local function step_ambient(self)
+  local want = self.amb
+  local on = want and Audio.effects_gain(self.audio) > 0
+  local name = on and want.name or nil
+  if name ~= self.amb_on then
+    if self.amb_on then sound.stop("#" .. self.amb_on) end
+    if name then sound.play("#" .. name, { gain = want.gain }) end
+    self.amb_on = name
+    probe("TM_AUDIO ambient " .. tostring(name))
+  end
+end
+
 -- An NPC talking: one voice at a time, a new line replacing the old. A frame that arrives late plays
 -- only its newest syllable, never a pile of them.
 local function step_voice(self, dt)
@@ -172,6 +187,7 @@ end
 
 function update(self, dt)
   step_audio(self)
+  step_ambient(self)
   step_voice(self, dt)
   step_music(self, dt)
   if not html5 then return end
@@ -192,7 +208,7 @@ function on_message(self, message_id, message, sender)
   if message_id == hash("play") then
     local name = self.known[hash(message.name or "")]
     if name and Audio.effects_gain(self.audio) > 0 then
-      sound.play("#" .. name)
+      sound.play("#" .. name, message.gain and { gain = message.gain } or nil)
       probe("TM_AUDIO play " .. name)
     end
   elseif message_id == hash("speak") then
@@ -204,11 +220,24 @@ function on_message(self, message_id, message, sender)
   elseif message_id == hash("music") then
     local track = message.track
     -- Every room posts its track on init: a new room starts standing (stage.ts dispose setWalking(false)).
-    self.walking = false
+    self.walking, self.music_prev = false, nil
     if not html5 and self.web[track] then track = nil end
     -- Leaving the pond while its Ipod plays puts the song away with the room.
     if self.song_on and track ~= "pond" then set_song(self, false) end
     Audio.set_track(self.audio, self.tracks[track] and track or nil)
+  elseif message_id == hash("music_push") then
+    -- A game over a room (the Odyssey Dash) borrows the music; music_pop gives the room's track back.
+    if self.music_prev == nil then self.music_prev = self.audio.music.track or false end
+    local track = message.track
+    if not html5 and self.web[track] then track = nil end
+    Audio.set_track(self.audio, self.tracks[track] and track or nil)
+  elseif message_id == hash("music_pop") then
+    if self.music_prev ~= nil then
+      Audio.set_track(self.audio, self.music_prev or nil)
+      self.music_prev = nil
+    end
+  elseif message_id == hash("ambient") then
+    self.amb = message.name and self.known[hash(message.name)] and { name = message.name, gain = message.gain or 1 } or nil
   elseif message_id == hash("hold") then
     Audio.set_held(self.audio, message.on == true)
   elseif message_id == hash("walking") then

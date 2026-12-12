@@ -18,8 +18,9 @@ M.TAB_ROW = 96
 M.TAB = 96
 M.TILE_MIN = 96
 M.TILE_MAX = 120
-M.BASKET_MIN = 96
+M.BASKET_MIN = 96 -- a 44 real CSS px target on a sideways phone (x 280/600), so the box itself is drawn small
 M.BUTTON = 96
+M.STORAGE_H = 96
 M.DONE = 134
 M.TEXT = 26 -- 12.1 real CSS px on the owner's 844x280 phone.
 M.GAP = 4
@@ -308,7 +309,8 @@ function M.layout(W, H, o)
   -- The right rail: a small Themes button above the main put-away basket. Both keep the drawer's
   -- right end, where a carried thing is dragged to put it away.
   L.themes = { x = right - basket_w, y = L.grid.y, w = basket_w, h = M.BUTTON }
-  L.basket = { x = right - basket_w, y = L.grid.y + M.BUTTON + gap, w = basket_w, h = grid_h - M.BUTTON - gap }
+  -- Storage is a small drop target under Themes, not the rest of the rail.
+  L.basket = { x = right - basket_w, y = L.grid.y + M.BUTTON + gap, w = basket_w, h = math.min(M.STORAGE_H, grid_h - M.BUTTON - gap) }
   L.basket_label = { x = L.basket.x + basket_w / 2, y = L.basket.y + L.basket.h - 16 }
   L.themes_label = { x = L.themes.x + basket_w / 2, y = L.themes.y + L.themes.h - 12 }
   L.dot = { x = pad + 2, y = line_top + 6, w = 10, h = 10 }
@@ -418,12 +420,12 @@ function M.action(W, H, L, safe, edit)
     end
     return { x = W - 16 - d - (safe.right or 0), y = L.panel.y - 12 - d, w = d, h = d }
   end
-  -- Idle: the owner's mock A, a berry disc in the toolbar's button language with a cream tag under it.
+  -- Idle: a berry disc in the toolbar's button language; the word "Decorate" under it is gone (the roller says it).
   local pw, ph = M.DECORATE_W, M.DECORATE_H
   return { x = W - 16 - pw - (safe.right or 0), y = H - M.CHAT_CLEAR - ph - (safe.bottom or 0), w = pw, h = ph }
 end
-M.DECORATE_DISC, M.DECORATE_TAG = 62, 22
-M.DECORATE_W, M.DECORATE_H = 92, 62 + 5 + 22
+M.DECORATE_DISC = 62
+M.DECORATE_W, M.DECORATE_H = 62, 62
 -- The chat button (main/presence/chat.lua: up to 56 px, 18 px off the bottom) owns the corner and is
 -- drawn over this GUI, so the idle button sits 12 px above it.
 M.CHAT_CLEAR = 18 + 56 + 12

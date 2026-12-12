@@ -91,15 +91,16 @@ end)
 
 test("trayPropIds shows owned props that are not placed, once, without removed fish", function()
   local items = {
-    "prop:shelf", "prop:carpet", "prop:cat", "costume:kiki", "prop:cat", "prop:fish-koi",
+    "prop:shelf", "prop:carpet", "prop:cat", "costume:kiki", "prop:cat", "prop:fish-koi", "prop:broom", "prop:bare-bulb",
   }
   local placements = {
     { id = "pl-1", kind = "prop", ref = "shelf", zone = "wall", x = 4 },
     { id = "pl-2", kind = "prop", ref = "fish-koi", zone = "floor", x = 4 },
   }
   local tray = M.trayPropIds(items, placements)
-  eq(#tray, 1)
-  eq(tray[1], "carpet")
+  -- The carpet (a flat floor covering), the broom and the bare bulb are retired from the tray.
+  eq(#tray, 0)
+  eq(#M.trayPropIds({ "prop:shelf", "prop:plant" }, {}), 2)
   for ref in pairs(M.REMOVED_PROCEDURAL_FISH) do
     eq(#M.trayPropIds({ "prop:" .. ref }, {}), 0)
   end
@@ -110,7 +111,10 @@ test("shopPropIds lists buyable props the member does not own", function()
   ok(not has(shop, "shelf"))
   ok(not has(shop, "cat"))
   ok(has(shop, "mirror"))
-  ok(has(shop, "bare-bulb"))
+  ok(not has(shop, "bare-bulb"))
+  ok(not has(shop, "broom"))
+  ok(not has(shop, "rug"))
+  ok(not has(shop, "carpet"))
   ok(not has(shop, "fish-koi"))
   ok(not has(shop, "prop:mirror"))
 end)

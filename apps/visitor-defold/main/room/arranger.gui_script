@@ -254,8 +254,8 @@ local function draw(self)
     gui.set_size(n, vmath.vector3((L.error.w - 20) / (12 / SIZE.ui), 0, 0))
     gui.set_position(n, vmath.vector3(self.ox + (L.error.x + 10) * self.u, self.oy - (L.error.y + 7) * self.u, 0))
   end
-  text(self, "In the hall", L.heading1, { font = "title", px = 15, color = SCRIPT })
-  text(self, "Add", L.heading2, { font = "title", px = 15, color = SCRIPT })
+  text(self, "In the hall", L.heading1, { font = "ui", px = 15, color = SCRIPT })
+  text(self, "Add", L.heading2, { font = "ui", px = 15, color = SCRIPT })
   if L.list1.empty then text(self, A.EMPTY_HALL, L.list1, { px = 12, color = SOFT }) end
   if not unplaced then text(self, A.LOADING, L.list2, { px = 12, color = SOFT })
   elseif L.list2.empty then text(self, A.ALL_PLACED, L.list2, { px = 12, color = SOFT }) end

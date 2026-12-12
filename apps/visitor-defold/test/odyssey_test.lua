@@ -432,6 +432,21 @@ test("odyssey: a lane change long before the rock is not a close call", function
   eq(has(events, "close_call"), nil)
 end)
 
+test("odyssey: each pickup event carries its place in the chain (the coin sound climbs with it)", function()
+  local g = running(); clear(g)
+  local function grab()
+    local o = { id = g.next_id, kind = "loot", loot = "star", points = 10, lane = g:draw_lane(), w = 200, h = 200, variant = "star_01" }
+    g.next_id = g.next_id + 1
+    at_boat(g, o); g.objects = { o }
+    return has(step(g, 0.001), "loot")
+  end
+  eq(grab().chain, 1); eq(grab().chain, 2); eq(grab().chain, 3); eq(grab().chain, 4)
+  local rock = { id = 970, kind = "minor_obstacle", lane = g:draw_lane(), w = 267, h = 205 }
+  at_boat(g, rock); g.objects = { rock }
+  step(g, 0.001)
+  eq(grab().chain, 1)
+end)
+
 test("odyssey: every fifth pickup in a row pays a growing chain bonus, and a hit breaks the chain", function()
   local g = running(); clear(g)
   local C = Tuning.chain

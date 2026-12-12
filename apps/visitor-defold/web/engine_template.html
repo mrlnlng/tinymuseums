@@ -1136,15 +1136,15 @@
 		overflow-wrap: anywhere;
 		word-break: break-word;
 	}
-	/* Percy's mail, top-left inside the frame. The idle sprite is the existing NPC art; the envelope
-	   is the owner's new_mail_icon.svg; the badge is the unopened count (hidden at zero). */
+	/* Mail, top-left inside the frame: the owner's new_mail_icon.svg, always there to reopen letters. There is no
+	   pigeon; the count badge shows only while a letter waits, and a letter arriving makes the envelope jiggle. */
 	#tm-toolbar-mail {
 		position: fixed;
 		z-index: 621;
 		display: none;
 		box-sizing: border-box;
-		width: 108px;
-		height: 72px;
+		width: 76px;
+		height: 62px;
 		margin: 0;
 		padding: 0;
 		border: 0;
@@ -1155,11 +1155,21 @@
 		transform-origin: 50% 100%;
 	}
 	#tm-toolbar-mail.tm-on { display: block; }
-	#tm-toolbar-mail.tm-narrow { width: 78px; height: 52px; }
+	#tm-toolbar-mail.tm-narrow { width: 58px; height: 48px; }
 	#tm-toolbar-mail:active { transform: translateY(1px) scale(0.97); }
 	#tm-toolbar-mail:focus-visible { outline: 3px solid #fdebc8; outline-offset: 3px; border-radius: 16px; }
-	#tm-toolbar-mail .tm-mail-percy { position: absolute; left: 0; bottom: 0; z-index: 1; width: 78px; height: 68px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(42, 19, 12, 0.3)); }
-	#tm-toolbar-mail .tm-mail-envelope { position: absolute; left: 46px; top: 0; z-index: 0; width: 62px; height: 52px; object-fit: contain; pointer-events: none; transform: rotate(7deg); filter: drop-shadow(0 2px 2px rgba(42, 19, 12, 0.3)); }
+	#tm-toolbar-mail .tm-mail-envelope { position: absolute; left: 4px; top: 8px; z-index: 0; width: 66px; height: 54px; object-fit: contain; pointer-events: none; transform: rotate(-6deg); transform-origin: 50% 100%; filter: drop-shadow(0 2px 2px rgba(42, 19, 12, 0.3)); }
+	#tm-toolbar-mail.tm-jiggle .tm-mail-envelope { animation: tm-mail-jiggle 0.9s ease-in-out 1; }
+	@keyframes tm-mail-jiggle {
+		0%, 100% { transform: rotate(-6deg) scale(1); }
+		12% { transform: rotate(-20deg) scale(1.12); }
+		26% { transform: rotate(10deg) scale(1.12); }
+		40% { transform: rotate(-16deg) scale(1.08); }
+		54% { transform: rotate(8deg) scale(1.05); }
+		70% { transform: rotate(-10deg) scale(1.02); }
+		85% { transform: rotate(3deg) scale(1); }
+	}
+	@media (prefers-reduced-motion: reduce) { #tm-toolbar-mail.tm-jiggle .tm-mail-envelope { animation: none; } }
 	#tm-toolbar-mail .tm-mail-badge {
 		position: absolute;
 		z-index: 2;
@@ -1181,8 +1191,7 @@
 		box-shadow: 0 2px 3px rgba(42, 19, 12, 0.3);
 	}
 	#tm-toolbar-mail .tm-mail-badge[hidden] { display: none; }
-	#tm-toolbar-mail.tm-narrow .tm-mail-percy { width: 56px; height: 49px; }
-	#tm-toolbar-mail.tm-narrow .tm-mail-envelope { left: 32px; width: 47px; height: 40px; }
+	#tm-toolbar-mail.tm-narrow .tm-mail-envelope { left: 3px; top: 6px; width: 50px; height: 42px; }
 	#tm-toolbar-mail.tm-narrow .tm-mail-badge { min-width: 18px; height: 18px; font-size: 10px; line-height: 14px; }
 
 	{{{DEFOLD_CUSTOM_CSS_INLINE}}}
@@ -1252,7 +1261,6 @@
 	     Percy's mail at the top-left. lua/toolbar.lua writes the state and the page queues presses,
 	     sends and chat settings back in the same html5.run. The old chat strip is retired. -->
 	<button id="tm-toolbar-mail" type="button" aria-label="Letters" title="Letters">
-		<img class="tm-mail-percy" src="toolbar/percy.png" alt="" aria-hidden="true">
 		<img class="tm-mail-envelope" src="toolbar/mail.svg" alt="" aria-hidden="true">
 		<span class="tm-mail-badge" id="tm-toolbar-mail-badge" hidden>0</span>
 	</button>
@@ -2538,6 +2546,7 @@
 			var bar = document.getElementById('tm-toolbar');
 			var mail = document.getElementById('tm-toolbar-mail');
 			var mailBadge = document.getElementById('tm-toolbar-mail-badge');
+			var mailSeen = 0;
 			var stampCount = document.getElementById('tm-toolbar-stamp-count');
 			var chatEl = document.getElementById('tm-chat');
 			var stripEl = document.getElementById('tm-chat-idle');
@@ -2947,6 +2956,7 @@
 				if (!st) {
 					bar.classList.remove('tm-on');
 					mail.classList.remove('tm-on');
+					mailSeen = 0;
 					chatEl.classList.remove('tm-on');
 					window.__tmToolbarOn = false;
 					window.__tmChatSide = false;
@@ -2955,7 +2965,15 @@
 					return;
 				}
 				bar.classList.toggle('tm-on', st.on === true);
+				var waiting = st.mail && st.mail.count ? st.mail.count : 0;
+				// Always shown with the bar (old letters are re-read from it); a new letter jiggles the envelope.
 				mail.classList.toggle('tm-on', st.on === true);
+				if (st.on === true && waiting > mailSeen) {
+					mail.classList.remove('tm-jiggle');
+					void mail.offsetWidth; // restart the animation
+					mail.classList.add('tm-jiggle');
+				}
+				mailSeen = st.on === true ? waiting : 0;
 				window.__tmToolbarOn = st.on === true;
 				if (st.on !== true) {
 					window.__tmToolbarStageTop = 0;

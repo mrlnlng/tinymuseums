@@ -37,6 +37,12 @@ function M.rects(items, S, cam, fh)
   return out
 end
 
+-- Whether main/gui/seasonal.gui_script places a frame's boxes: only a frame from the room whose items
+-- it holds. A room change clears that room, so a room being left can't put its things back on screen.
+function M.frame_counts(items_room, frame_room)
+  return items_room ~= nil and frame_room == items_room
+end
+
 -- The first still-hidden thing under a CSS point, or nil.
 function M.pick(rects, x, y)
   for _, r in ipairs(rects or {}) do

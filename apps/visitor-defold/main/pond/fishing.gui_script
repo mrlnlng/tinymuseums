@@ -3169,6 +3169,9 @@ local function finish_reel(self, final, landed)
     is_new_variant = not self.guest_variants[key], personal_best = roll.size_cm > best,
     treasure = final.reel and final.reel.treasure_grabbed and roll.treasure and T.guest_treasure() or nil, guest = true }
   self.guest_species[roll.species], self.guest_variants[key] = true, true
+  self.guest_journal[roll.species] = self.guest_journal[roll.species] or {}
+  self.guest_journal[roll.species][roll.variant] = true
+  self.guest_recent = T.remember_catch(self.guest_recent, roll.species, roll.variant)
   if roll.size_cm > best then self.guest_best[roll.species] = roll.size_cm end
   reveal(self, view)
 end
@@ -3267,7 +3270,8 @@ local function release_charge(self)
     end })
     return
   end
-  local roll = T.roll_guest({ bait = s.bait, perfect_cast = s.perfect_cast, streak = 0 })
+  local roll = T.roll_guest({ bait = s.bait, perfect_cast = s.perfect_cast, streak = 0, recent = self.guest_recent,
+    journal = self.guest_journal })
   self.guest_roll = roll
   probe("TM_FISH armed guest " .. roll.species)
   apply(self, G.arm(self.s, { shadow = roll.shadow, nibbles = roll.nibbles, fight = roll.fight, treasure = roll.treasure }))
@@ -3699,6 +3703,8 @@ function init(self)
   self.clock, self.serial, self.reveal_serial = 0, 0, 0
   self.timers, self.kept, self.splashes, self.found, self.boxes = {}, {}, {}, {}, {}
   self.guest_species, self.guest_variants, self.guest_best = {}, {}, {}
+  -- This visit's catches, so a guest gets the same anti-repeat and new-grade help as a member.
+  self.guest_recent, self.guest_journal = {}, {}
   self.prefs = load_prefs()
   -- useReducedMotion: the page's media query on html5, tiny.reduced_motion on native (as pond.script reads it).
   self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,

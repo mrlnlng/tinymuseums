@@ -310,8 +310,8 @@ function M.net_notice(ok, err, status, stamps)
 end
 
 function M.moon_line(moon, lucky)
-  local s = moon == "full" and "The moon is full — Masterpieces are four times likelier today." or "The moon is not full today."
-  if (lucky or 0) > 0 then s = s .. (" A lucky charm triples every grade chance for %d more cast%s."):format(lucky, lucky == 1 and "" or "s") end
+  local s = moon == "full" and "The moon is full — Masterpieces are twice as likely today." or "The moon is not full today."
+  if (lucky or 0) > 0 then s = s .. (" A lucky charm doubles every grade chance for %d more cast%s."):format(lucky, lucky == 1 and "" or "s") end
   return s
 end
 

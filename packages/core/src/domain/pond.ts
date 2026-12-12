@@ -45,8 +45,13 @@ import {
   type PondBucketItemId,
   pondSpecialFor,
   POND_SPECIAL_STAMPS,
+  pondGradeDry,
+  pondRepeatFamily,
   pondVariantFor,
   pondVariantOdds,
+  POND_GRADE_DRY_SPELL,
+  POND_VARIANTS,
+  type PondRecentCatch,
   readPondTicket,
   type PondBaitId,
   type PondBountyCatch,
@@ -259,6 +264,25 @@ async function savePondState(client: PoolClient, memberId: string, state: PondSt
   )
 }
 
+/** The member's latest landed catches, newest first: enough for the repeat and dry-spell rules. */
+async function recentCatches(client: PoolClient, memberId: string): Promise<PondRecentCatch[]> {
+  const { rows } = await client.query<PondRecentCatch>(
+    `select species, variant from pond_catches where member_id = $1 order by at desc limit $2`,
+    [memberId, Math.max(2, POND_GRADE_DRY_SPELL)],
+  )
+  return rows
+}
+
+/** Grades of this family the member hasn't landed yet. */
+async function missingGrades(client: PoolClient, memberId: string, species: string): Promise<PondVariant[]> {
+  const { rows } = await client.query<{ variant: string }>(
+    `select distinct variant from pond_catches where member_id = $1 and species = $2`,
+    [memberId, species],
+  )
+  const caught = new Set(rows.map((row) => row.variant))
+  return POND_VARIANTS.filter((variant) => !caught.has(variant))
+}
+
 export async function baitOf(client: PoolClient, memberId: string): Promise<Record<string, number>> {
   const { rows } = await client.query<{ bait_id: string; count: number }>(
     `select bait_id, count from wallet_bait
@@ -312,7 +336,12 @@ async function stateView(
     wageredToday,
     ownsNet: state.ownsNet,
     moon: pondMoon(now),
-    odds: pondOdds({ bait, chainLevel, pity: state.pity }),
+    odds: pondOdds({
+      bait,
+      chainLevel,
+      pity: state.pity,
+      repeat: pondRepeatFamily(await recentCatches(client, memberId)),
+    }),
   }
 }
 
@@ -425,7 +454,12 @@ export async function castPond(
       if (balance < wanted.stake) return { error: 'insufficient' as const }
     }
 
-    const config = { bait, chainLevel: chain ? state.chainLevel : 0, pity: state.pity }
+    const config = {
+      bait,
+      chainLevel: chain ? state.chainLevel : 0,
+      pity: state.pity,
+      repeat: pondRepeatFamily(await recentCatches(client, memberId)),
+    }
     const odds = pondOdds(config)
     if (wanted && !(odds.payouts[wanted.tier] > 0)) return { error: 'invalid_wager' as const }
 
@@ -694,7 +728,12 @@ export async function reelPond(
 
     const moon = pondMoon(now)
     const size = pondSizeFor(pondRoll(secret, 'size', check.nonce), species.id, perfectCast)
-    const variant = pondVariantFor(pondRoll(secret, 'variant', check.nonce), check.lucky, moon === 'full')
+    const recent = await recentCatches(client, memberId)
+    const grade = {
+      missing: await missingGrades(client, memberId, species.id),
+      dry: pondGradeDry(recent),
+    }
+    const variant = pondVariantFor(pondRoll(secret, 'variant', check.nonce), check.lucky, moon === 'full', grade)
     const streak = state.streak + 1
     const { stamps: catchStamps, breakdown } = pondCatchStamps(species.id, size.sizeCm, variant, streak)
     const { stamps: score } = pondCatchStamps(species.id, size.sizeCm, variant, 1)
@@ -702,11 +741,11 @@ export async function reelPond(
     const castPity =
       species.tier === 'legendary' ? state.pity : Math.max(0, state.pity - 1)
     const speciesOdds = pondSpeciesProbability(
-      { bait: check.bait, chainLevel: check.chainLevel, pity: castPity },
+      { bait: check.bait, chainLevel: check.chainLevel, pity: castPity, repeat: pondRepeatFamily(recent) },
       species.id,
     )
     const variantOdds =
-      pondVariantOdds(check.lucky, moon === 'full').find((row) => row.variant === variant)?.probability ?? 1
+      pondVariantOdds(check.lucky, moon === 'full', grade).find((row) => row.variant === variant)?.probability ?? 1
 
     const wagerWon = check.wager
       ? species.tier === check.wager.tier

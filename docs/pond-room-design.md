@@ -93,13 +93,23 @@ crown). Value scales with (size ÷ median)².
 
 | Variant | Odds | Look | Value |
 | --- | --- | --- | --- |
-| Normal | — | as drawn | ×1 |
-| Shiny | 1 in 40 | sparkles, slight hue shift | ×2 |
-| Golden | 1 in 200 | gold sheen | ×5 |
-| Moonlit | 1 in 600 (1 in 150 on full-moon days) | pale glow, translucent edges | ×10 |
-| Prismatic | 1 in 2,500 | slowly cycling rainbow | ×25 |
+| Normal | about 6 in 10 | as drawn | ×1 |
+| Shiny | 1 in 4 | sparkles, slight hue shift | ×1.5 |
+| Golden | 1 in 10 | gold sheen | ×2 |
+| Moonlit | 1 in 25 (2 in 25 on full-moon days) | pale glow, translucent edges | ×3 |
+| Prismatic | 1 in 60 | slowly cycling rainbow | ×5 |
 
-A Prismatic Sir Blobfish is roughly 1 in 80,000 casts: the brag item.
+Each family's grades are a different picture in the journal, so grades are common enough that most casts
+show something other than the last catch (Dec 2026: at 1 in 40 and rarer, 97% of catches were one of four
+Basic pictures). Three honest helpers keep catches varied, the same for members and guests:
+
+- **Dry spell:** after 4 Basic catches in a row, the next catch is Fine or better.
+- **New grades:** a grade not yet in the member's journal for that family is twice as likely.
+- **No long runs:** when the last two catches were the same family, that family is half as likely on the
+  next cast, unless the bait on the line asks for it. Wager payouts use this cast's odds, so they stay fair.
+
+A Prismatic Sir Blobfish is roughly 1 in 1,000 catches: still the brag item, and the journal fills in a few
+hundred catches.
 
 **Treasure** — a chest from a grabbed bubble: pearls (most), bait, or a rare
 **Lucky charm** (next 5 casts: variant odds ×3).
@@ -211,9 +221,12 @@ Species (worm weights; sizes are log-normal, sigma 0.18, clamped):
 | puffer | rare | 16 | 8 | 26 | 15–45 | 2 |
 | blobfish | legendary | 6 | 40 | 35 | 22–60 | 3 |
 
-Variants: normal; shiny 1/40 ×2; golden 1/200 ×5; moonlit 1/600 ×10 (1/150 on
+Variants: normal; shiny 1/4 ×1.5; golden 1/10 ×2; moonlit 1/25 ×3 (2/25 on
 full-moon days, ±1 day of full by a synodic-month approximation); prismatic
-1/2500 ×25. A lucky charm triples every variant chance for its remaining casts.
+1/60 ×5. A lucky charm doubles every variant chance for its remaining casts.
+Grades missing from the journal for this family are doubled too; after 4 Basic
+catches in a row the Basic share goes to the other grades. The family landed on
+the last two catches has half its weight, unless the bait boosts it.
 
 Catch pearls = round(base × (size ÷ median)² × variant × streak), at least 1.
 Trophy size = top 1% (z > 2.326). Perfect cast: size ×1.1 before clamping.

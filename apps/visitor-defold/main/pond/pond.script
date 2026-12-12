@@ -45,12 +45,15 @@ local USE = hash("use")
 -- Up and W are also "jump" in the bindings; here they walk into the scene, so only Space jumps (room.ts moveKeys).
 local JUMP = hash("jump")
 local AUDIO = "bootstrap:/audio#audio"
+local ODYSSEY = "bootstrap:/odyssey#loader" -- main/odyssey/loader.script: loads the game's collection on demand
 local FISHING, PANELS, CAMERA, HUD = "gui#fishing", "gui#panels", "gui#camera", "gui#hud"
 -- The fishing GUI draws a baked standing angler from assets/pond/pond_angler.atlas. An otter also wears
 -- costume/bow/top layers (P2-9); they are in the otter's atlas, so the GUI's "angler" texture is swapped
 -- to it while an otter fishes and back afterwards.
 go.property("pond_angler_atlas", resource.atlas("/assets/pond/pond_angler.atlas"))
 go.property("otter_angler_atlas", resource.atlas("/main/characters/otter.atlas"))
+-- The sea door that opens The Odyssey Dash (W.ODYSSEY_DOOR) is on its own atlas page; its prop is swapped onto it.
+go.property("odyssey_door_atlas", resource.atlas("/assets/pond/pond_odyssey_door.atlas"))
 local TAP_PX = 12
 local CAMERA_Z = 24
 local probe = PondNet.probe
@@ -66,10 +69,12 @@ local function spot_free(self, i) return self.stolen ~= i and not (Here.blocked 
 local function want(i, on) if Here.want then Here.want(item(i), on) end end
 
 -- Sprites are SIZE_MODE_MANUAL: sized in world units. bottom: the y of the sprite's foot.
-local function prop(image, x, y, z, w, h)
+-- atlas: another atlas than pond_props to draw from (the sea door's).
+local function prop(image, x, y, z, w, h, atlas)
   local id = factory.create("#props", vmath.vector3(x, y, z))
   if Session.hooks then PROPS[#PROPS + 1] = id end
   local url = msg.url(nil, id, "sprite")
+  if atlas then go.set(url, "image", atlas) end
   go.set(url, "size", vmath.vector3(w, h, 0))
   sprite.play_flipbook(url, image)
   return id, url
@@ -121,7 +126,8 @@ local function build(self)
   self.landmarks = {}
   for _, lm in ipairs(W.LANDMARKS) do
     local p = W.placement(lm)
-    local _, url = prop(lm.image, lm.x, p.bottom + p.height / 2, -0.2, p.width, p.height)
+    local _, url = prop(lm.image, lm.x, p.bottom + p.height / 2, -0.2, p.width, p.height,
+      lm.kind == "odyssey" and self.odyssey_door_atlas or nil)
     self.landmarks[#self.landmarks + 1] = { lm = lm, url = url }
   end
   -- The gate's "Museum" sign hangs from its arch and swings a little (ambience.ts signSwing).
@@ -246,7 +252,8 @@ end
 
 -- Walking ----------------------------------------------------------------------------------------
 
-local function busy(self) return self.active_spot ~= nil or self.panel_open or self.camera_busy end
+-- The Odyssey Dash, once opened from the sea door, covers the pond: nothing behind it walks or takes focus.
+local function busy(self) return self.active_spot ~= nil or self.panel_open or self.camera_busy or Overlays.open.odyssey == true end
 
 
 local function release_spot(self)
@@ -302,6 +309,27 @@ local function leave(self, door)
   end
   if self.walker:depth() > W.BANK_DEPTH or math.abs(self.walker:x() - at) > 2.5 then walk_to(self, door and at or W.ARRIVE_X, 0, go_out)
   else go_out() end
+end
+
+-- Through the sea door at the far right of the bank: walk up to it, then open The Odyssey Dash over the pond
+-- (the computer's app opens the same loader). The pond stays loaded underneath and is there again on Back.
+local function odyssey(self)
+  local at = W.ODYSSEY_DOOR.x
+  local function go_in()
+    if busy(self) then return end
+    probe("TM_POND odyssey")
+    play("click")
+    msg.post(ODYSSEY, "open")
+  end
+  if self.walker:depth() > W.BANK_DEPTH or math.abs(self.walker:x() - at) > W.ODYSSEY_DOOR.reach then walk_to(self, at, 0, go_in)
+  else go_in() end
+end
+
+-- What a tap, Enter or a focused landmark does: a door leads out, the sea door opens the game, a prop's panel opens.
+local function use_landmark(self, lm)
+  if lm.kind == "exit" then leave(self, lm.door)
+  elseif lm.kind == "odyssey" then odyssey(self)
+  else play("click"); approach(self, lm) end
 end
 
 -- The doors placed on the bank (GET /api/bootstrap?pond=1); one leading back where the visitor came from is
@@ -407,7 +435,7 @@ end
 local function activate(self, picked)
   if not picked or busy(self) then return end
   if picked.kind == "landmark" then
-    if picked.landmark.kind == "exit" then leave(self, picked.landmark.door) else play("click"); approach(self, picked.landmark) end
+    use_landmark(self, picked.landmark)
   elseif picked.kind == "spot" then
     play("click")
     fish(self, picked.index)
@@ -886,11 +914,12 @@ function update(self, dt)
         end
       end
     end
-    -- window.__tmPond = "<x> <depth>": walk there (test builds), or "spot <n>" / "panel <kind>" / "leave".
+    -- window.__tmPond = "<x> <depth>": walk there (test builds), or "spot <n>" / "panel <kind>" / "leave" / "odyssey".
     local cmd = html5.run("var r=window.__tmPond||'';window.__tmPond='';r")
     if cmd ~= "" then
       local a, b2 = cmd:match("^(%S+)%s+(%S+)$")
       if cmd == "leave" then leave(self)
+      elseif cmd == "odyssey" then odyssey(self)
       elseif a == "from" then
         self.from = b2
         local through = W.arrival_door(b2)
@@ -980,7 +1009,7 @@ function activate_focus(self, id)
   end
   for _, lm in ipairs(W.LANDMARKS) do
     if lm.kind == arg then
-      if lm.kind == "exit" then leave(self, lm.door) else approach(self, lm) end
+      if lm.kind == "exit" or lm.kind == "odyssey" then use_landmark(self, lm) else approach(self, lm) end
       return
     end
   end
@@ -1025,10 +1054,10 @@ function on_input(self, action_id, action)
     local w = self.walker
     local lm = W.nearby_landmark(w:x(), w:depth())
     if lm then
-      if lm.kind == "exit" then leave(self, lm.door) else approach(self, lm) end
+      if lm.kind == "exit" or lm.kind == "odyssey" then use_landmark(self, lm) else approach(self, lm) end
     else
       local n = W.nearest(w:x(), w:depth())
-      if n and n.kind == "spot" then fish(self, n.index) elseif n then leave(self, n.door) end
+      if n and n.kind == "spot" then fish(self, n.index) elseif n and n.kind == "odyssey" then odyssey(self) elseif n then leave(self, n.door) end
     end
   elseif action_id == PRESS then
     local slop = TAP_PX * Screen.display_scale()

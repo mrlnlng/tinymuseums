@@ -59,7 +59,13 @@ M.LEFT_X = -(L.left.w - L.left.overlap) * M.SCENE_WIDTH
 
 -- landmarks.ts
 M.FOREST_GATE = { x = -5.6, arrival_x = -4.85, reach = 0.6 }
-M.MIN_X, M.MAX_X = M.FOREST_GATE.x, 13
+-- The owner's sea door (assets/pond/odyssey-door.png, the forest door's frame painted blue with a fish on it)
+-- stands at the far right of the bank, past the fish journal, mirroring the forest gate at the far left. It
+-- opens The Odyssey Dash (main/odyssey/loader.script) the way the computer's app does. Cut at the gate's
+-- density (its frame 442 px wide, like the gate's), so 634x810 is 634/260 units; its right edge keeps the
+-- camera inside the woodland edge art (edge-right ends ~15.5).
+M.ODYSSEY_DOOR = { x = 14.15, width = 634 / 260, aspect = 634 / 810, reach = 0.6 }
+M.MIN_X, M.MAX_X = M.FOREST_GATE.x, M.ODYSSEY_DOOR.x + 0.45
 M.ROOM_MAX_X = 12.6 -- packages/core rooms/doors.ts DOOR_ROOMS pond maxX
 M.EXIT_X, M.ARRIVE_X = M.FOREST_GATE.x, M.FOREST_GATE.arrival_x
 M.SPOT_REACH, M.PATH_REACH, M.PATH_NEAR = 0.65, 0.6, 0.35
@@ -85,6 +91,8 @@ M.LANDMARKS = {
   { kind = "fishdex", x = 12.6, depth = M.PROP_DEPTH, width = 2.8, aspect = 708 / 581, image = "forest-journal-stump",
     path = { foot = 11.4, end_x = 12.6, sway = -0.28, width = 0.95 }, stand_x = 11.3,
     title = "Fish journal", description = "Your catches & discoveries" },
+  { kind = "odyssey", x = M.ODYSSEY_DOOR.x, depth = 0, width = M.ODYSSEY_DOOR.width, aspect = M.ODYSSEY_DOOR.aspect,
+    image = "odyssey-door", title = "The Odyssey Dash", description = "A door out to the sea" },
 }
 
 -- Doors placed from the studio (GET /api/bootstrap?pond=1 pond.doors) stand on the bank like the gate
@@ -262,6 +270,7 @@ end
 function M.nearest(x, depth, free)
   if depth > M.BANK_DEPTH then return nil end
   if math.abs(x - M.EXIT_X) < M.FOREST_GATE.reach then return { kind = "exit" } end
+  if math.abs(x - M.ODYSSEY_DOOR.x) < M.ODYSSEY_DOOR.reach then return { kind = "odyssey" } end
   for _, lm in ipairs(M.LANDMARKS) do
     if lm.door and math.abs(x - lm.x) < M.FOREST_GATE.reach then return { kind = "exit", door = lm.door } end
   end

@@ -34,12 +34,41 @@ function M.claim_swipe_hint()
 end
 
 -- Peanut's three-line welcome shows on the first hall entry of a browser session (a reload keeps the
--- claim). The demo saves nothing else.
+-- claim). The demo saves nothing else. A signed-in member is asked through M.decide_welcome instead.
 function M.claim_welcome()
   if M.welcome_claimed or M.seen(M.WELCOME_KEY) then M.welcome_claimed = true; return false end
   M.welcome_claimed = true
   M.remember(M.WELCOME_KEY)
   return true
+end
+
+-- Seconds the hall waits for the account's letters before it decides without them (no API, or a reply
+-- that never comes): a new player then still gets the welcome.
+M.WELCOME_WAIT = 5
+
+-- Whether a member's saved letters show they have had Peanut's welcome: the welcome event is counted
+-- in the account's letters slot (main/gui/guidetalk.gui_script reports it, lua/quests.lua saves it),
+-- and any delivered letter follows it. A guest's demo progress is not the account's, so it never counts.
+function M.account_welcomed(letters)
+  if type(letters) ~= "table" or letters.account ~= true then return false end
+  local counters = type(letters.counters) == "table" and letters.counters or {}
+  local delivered = type(letters.delivered) == "table" and letters.delivered or {}
+  return (tonumber(counters.welcome) or 0) > 0 or #delivered > 0
+end
+
+-- The hall's question when its opening walk ends: "show" the welcome, "skip" it, or "wait" for the
+-- account. Returning players skip it on every later visit, on any device: the account remembers it,
+-- not the browser tab (a new tab or a fresh sign-in used to start a new session and show it again).
+-- member: true signed in, false a guest, nil not known yet. letters: Session.letters (nil while loading).
+-- waited: seconds since the walk ended. A guest keeps the once-per-session claim.
+function M.decide_welcome(member, letters, waited)
+  if M.welcome_claimed or M.seen(M.WELCOME_KEY) then M.welcome_claimed = true; return "skip" end
+  local loaded = type(letters) == "table" and letters.account == true
+  if (member == nil or (member and not loaded)) and (waited or 0) < M.WELCOME_WAIT then return "wait" end
+  M.welcome_claimed = true
+  M.remember(M.WELCOME_KEY)
+  if member and M.account_welcomed(letters) then return "skip" end
+  return "show"
 end
 
 function M.reset()

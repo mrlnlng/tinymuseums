@@ -90,25 +90,74 @@ interface RareVariant {
   multiplier: number
 }
 
+/**
+ * Grade odds, drawn rarest first. A catch's picture is its family by its grade (20 journal cells), so these
+ * decide how often the same picture comes back: about 6 catches in 10 are Basic, so a kid sees a new
+ * picture most casts and fills the journal in a few hundred catches rather than tens of thousands.
+ */
 const RARE_VARIANTS = [
-  { id: 'prismatic', odds: 1 / 2500, fullMoonOdds: 1 / 2500, multiplier: 25 },
-  { id: 'moonlit', odds: 1 / 600, fullMoonOdds: 1 / 150, multiplier: 10 },
-  { id: 'golden', odds: 1 / 200, fullMoonOdds: 1 / 200, multiplier: 5 },
-  { id: 'shiny', odds: 1 / 40, fullMoonOdds: 1 / 40, multiplier: 2 },
+  { id: 'prismatic', odds: 1 / 60, fullMoonOdds: 1 / 60, multiplier: 5 },
+  { id: 'moonlit', odds: 1 / 25, fullMoonOdds: 2 / 25, multiplier: 3 },
+  { id: 'golden', odds: 1 / 10, fullMoonOdds: 1 / 10, multiplier: 2 },
+  { id: 'shiny', odds: 1 / 4, fullMoonOdds: 1 / 4, multiplier: 1.5 },
 ] as const satisfies readonly RareVariant[]
 
+/** Grades now come often, so their value multipliers stay small: an average catch is worth about what it was. */
 export const POND_VARIANT_MULTIPLIER: Record<PondVariant, number> = {
   normal: 1,
-  shiny: 2,
-  golden: 5,
-  moonlit: 10,
-  prismatic: 25,
+  shiny: 1.5,
+  golden: 2,
+  moonlit: 3,
+  prismatic: 5,
+}
+
+/** A lucky charm doubles every grade chance (it tripled them when grades were rare). */
+export const POND_LUCKY_SCALE = 2
+
+/** After this many Basic catches in a row, the next catch is Fine or better. */
+export const POND_GRADE_DRY_SPELL = 4
+
+/** A grade the member hasn't caught yet for this family is this much likelier. */
+export const POND_NEW_GRADE_BOOST = 2
+
+/**
+ * When the last two catches were the same family, that family is this much likelier on the next cast,
+ * unless the bait on the line asks for it.
+ */
+export const POND_REPEAT_FAMILY_FACTOR = 0.5
+
+/** What the member's own journal does to a grade roll. */
+export interface PondGradeBoost {
+  /** Grades of this family not yet in the member's journal. */
+  missing?: readonly PondVariant[]
+  /** The last POND_GRADE_DRY_SPELL catches were all Basic. */
+  dry?: boolean
+}
+
+/** A landed catch, newest first, as the anti-repeat rules read them. */
+export interface PondRecentCatch {
+  species: string
+  variant: string
+}
+
+/** The family landed on each of the last two catches, if they match; that family is less likely next. */
+export function pondRepeatFamily(recent: readonly PondRecentCatch[]): PondFishId | null {
+  if (recent.length < 2 || recent[0].species !== recent[1].species) return null
+  return isPondFish(recent[0].species) ? recent[0].species : null
+}
+
+/** True when the last POND_GRADE_DRY_SPELL catches were all Basic. */
+export function pondGradeDry(recent: readonly PondRecentCatch[]): boolean {
+  if (recent.length < POND_GRADE_DRY_SPELL) return false
+  return recent.slice(0, POND_GRADE_DRY_SPELL).every((row) => row.variant === 'normal')
 }
 
 export interface PondOddsConfig {
   bait: PondBaitId
   chainLevel: number
   pity: number
+  /** The family landed on each of the last two catches (pondRepeatFamily), if any. */
+  repeat?: PondFishId | null
 }
 
 export interface PondOdds {
@@ -153,10 +202,12 @@ export function pondSpeciesWeights(
         ? (config.pity - POND_PITY_SOFT + 1) * POND_PITY_STEP
         : 0
     const chainBoost = species.tier === 'rare' || species.tier === 'legendary' ? chain : 1
+    const repeat =
+      config.repeat === species.id && boost[species.id] === undefined ? POND_REPEAT_FAMILY_FACTOR : 1
     return {
       id: species.id,
       tier: species.tier,
-      weight: (species.weight + pity) * (boost[species.id] ?? 1) * chainBoost,
+      weight: (species.weight + pity) * (boost[species.id] ?? 1) * chainBoost * repeat,
     }
   })
 }
@@ -241,27 +292,43 @@ export function pondStreakMultiplier(streak: number): number {
 export function pondVariantOdds(
   lucky = false,
   fullMoon = false,
+  boost: PondGradeBoost = {},
 ): { variant: PondVariant; multiplier: number; probability: number }[] {
-  const scale = lucky ? 3 : 1
+  const scale = lucky ? POND_LUCKY_SCALE : 1
+  const missing = new Set(boost.missing ?? [])
   let remaining = 1
   const rows: { variant: PondVariant; multiplier: number; probability: number }[] = []
   for (const variant of RARE_VARIANTS) {
     const odds = fullMoon && variant.id === 'moonlit' ? variant.fullMoonOdds : variant.odds
-    const probability = Math.min(remaining, odds * scale)
+    const helper = missing.has(variant.id) ? POND_NEW_GRADE_BOOST : 1
+    const probability = Math.min(remaining, odds * scale * helper)
     rows.push({ variant: variant.id, multiplier: variant.multiplier, probability })
     remaining -= probability
   }
   rows.push({ variant: 'normal', multiplier: 1, probability: remaining })
-  return rows
+  if (!boost.dry || remaining >= 1) return rows
+  // After a dry spell the Basic share is shared out among the other grades in their own proportions.
+  const graded = 1 - remaining
+  return rows.map((row) => ({
+    ...row,
+    probability: row.variant === 'normal' ? 0 : row.probability / graded,
+  }))
 }
 
-export function pondVariantFor(roll: number, lucky = false, fullMoon = false): PondVariant {
+export function pondVariantFor(
+  roll: number,
+  lucky = false,
+  fullMoon = false,
+  boost: PondGradeBoost = {},
+): PondVariant {
   let at = Math.max(0, Math.min(0.999999, roll))
-  for (const row of pondVariantOdds(lucky, fullMoon)) {
+  const rows = pondVariantOdds(lucky, fullMoon, boost)
+  for (const row of rows) {
     if (at < row.probability) return row.variant
     at -= row.probability
   }
-  return 'normal'
+  // Rounding can leave a sliver past the last row: that is a Basic, or the commonest grade after a dry spell.
+  return boost.dry ? ([...rows].reverse().find((row) => row.probability > 0)?.variant ?? 'normal') : 'normal'
 }
 
 function inverseNormal(input: number): number {
@@ -464,7 +531,8 @@ const BOUNTY_POOL: readonly BountyTemplate[] = [
   },
   { kind: 'crab', target: 1, reward: 2, text: () => 'Land a shellfish at least 25 cm', id: () => 'crab-25' },
   { kind: 'puffer', target: 1, reward: 3, text: () => 'Land a sunken treasure', id: () => 'puffer' },
-  { kind: 'variant', target: 1, reward: 4, text: () => 'Land a Fine grade or better', id: () => 'variant-shiny' },
+  // Fine is now about one catch in four, so the goal asks for Premium; the id stays so a goal claimed today stays claimed.
+  { kind: 'variant', target: 1, reward: 4, text: () => 'Land a Premium grade or better', id: () => 'variant-shiny' },
   { kind: 'trophy', target: 1, reward: 4, text: () => 'Land a trophy-size fish', id: () => 'trophy' },
   { kind: 'species', target: 3, reward: 3, text: () => 'Land catches from 3 families', id: () => 'species-3' },
   { kind: 'stamps', target: 6, reward: 5, text: () => 'Earn 6 stamps from catches', id: () => 'stamps-6' },
@@ -542,7 +610,7 @@ export function pondBountyProgress(
       progress = catches.some((fish) => fish.species === 'puffer') ? 1 : 0
       break
     case 'variant':
-      progress = catches.some((fish) => fish.variant !== 'normal') ? 1 : 0
+      progress = catches.some((fish) => fish.variant !== 'normal' && fish.variant !== 'shiny') ? 1 : 0
       break
     case 'trophy':
       progress = catches.some((fish) => fish.trophy) ? 1 : 0

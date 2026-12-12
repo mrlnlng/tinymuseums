@@ -116,10 +116,10 @@ export interface Variant {
 /** Display order; the roll order below matches core's rare-first draw. */
 export const VARIANTS: readonly Variant[] = [
   { id: 'normal', label: 'Basic', odds: 1, fullMoonOdds: 1, multiplier: 1 },
-  { id: 'shiny', label: 'Fine', odds: 1 / 40, fullMoonOdds: 1 / 40, multiplier: 2 },
-  { id: 'golden', label: 'Premium', odds: 1 / 200, fullMoonOdds: 1 / 200, multiplier: 5 },
-  { id: 'moonlit', label: 'Masterpiece', odds: 1 / 600, fullMoonOdds: 1 / 150, multiplier: 10 },
-  { id: 'prismatic', label: 'Sashimi grade', odds: 1 / 2500, fullMoonOdds: 1 / 2500, multiplier: 25 },
+  { id: 'shiny', label: 'Fine', odds: 1 / 4, fullMoonOdds: 1 / 4, multiplier: 1.5 },
+  { id: 'golden', label: 'Premium', odds: 1 / 10, fullMoonOdds: 1 / 10, multiplier: 2 },
+  { id: 'moonlit', label: 'Masterpiece', odds: 1 / 25, fullMoonOdds: 2 / 25, multiplier: 3 },
+  { id: 'prismatic', label: 'Sashimi grade', odds: 1 / 60, fullMoonOdds: 1 / 60, multiplier: 5 },
 ]
 
 export const VARIANT_BY_ID: Record<FishVariant, Variant> = Object.fromEntries(
@@ -162,33 +162,50 @@ export interface VariantOddsRow {
   probability: number
 }
 
-/** Mirrors core's rare-first draw and its normal remainder. */
-export function variantOdds(lucky = false, fullMoon = false): VariantOddsRow[] {
-  const scale = lucky ? 3 : 1
+/** Core's POND_LUCKY_SCALE, POND_NEW_GRADE_BOOST and POND_GRADE_DRY_SPELL (tables.test.ts checks). */
+export const LUCKY_SCALE = 2
+export const NEW_GRADE_BOOST = 2
+export const GRADE_DRY_SPELL = 4
+
+/** Grades missing from this family's journal, and whether the last catches were all Basic. */
+export interface GradeBoost {
+  missing?: readonly FishVariant[]
+  dry?: boolean
+}
+
+/** Mirrors core's rare-first draw, its new-grade helper, its normal remainder and the dry-spell guarantee. */
+export function variantOdds(lucky = false, fullMoon = false, boost: GradeBoost = {}): VariantOddsRow[] {
+  const scale = lucky ? LUCKY_SCALE : 1
+  const missing = new Set(boost.missing ?? [])
   let remaining = 1
   const rows: VariantOddsRow[] = []
   for (const id of RARE_ROLL_ORDER) {
     const variant = VARIANT_BY_ID[id]
     const odds = fullMoon && id === 'moonlit' ? variant.fullMoonOdds : variant.odds
-    const probability = Math.min(remaining, odds * scale)
+    const helper = missing.has(id) ? NEW_GRADE_BOOST : 1
+    const probability = Math.min(remaining, odds * scale * helper)
     rows.push({ variant: id, multiplier: variant.multiplier, probability })
     remaining -= probability
   }
   rows.push({ variant: 'normal', multiplier: 1, probability: remaining })
-  return rows
+  if (!boost.dry || remaining >= 1) return rows
+  const graded = 1 - remaining
+  return rows.map((row) => ({ ...row, probability: row.variant === 'normal' ? 0 : row.probability / graded }))
 }
 
 export function pickVariant(
   random: () => number = Math.random,
   lucky = false,
   fullMoon = false,
+  boost: GradeBoost = {},
 ): FishVariant {
   let at = Math.max(0, Math.min(0.999999, random()))
-  for (const row of variantOdds(lucky, fullMoon)) {
+  const rows = variantOdds(lucky, fullMoon, boost)
+  for (const row of rows) {
     if (at < row.probability) return row.variant
     at -= row.probability
   }
-  return 'normal'
+  return boost.dry ? ([...rows].reverse().find((row) => row.probability > 0)?.variant ?? 'normal') : 'normal'
 }
 
 export function speciesWeights(bait: BaitId = 'worm'): { id: FishId; weight: number }[] {

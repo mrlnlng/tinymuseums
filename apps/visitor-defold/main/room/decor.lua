@@ -211,7 +211,7 @@ local function apply(self, next, landed)
   end
   if hearts > self.best_hearts then
     self.best_hearts = hearts
-    play("harp")
+    play("confirm-03")
     msg.post(GUI, "toast", { text = ("Your room is a %d-star room now!"):format(Decorate.roomStars(Decorate.cozyLevel(next)).stars) })
     if landed then M.puff_at(self, landed, true) end
   end
@@ -526,7 +526,7 @@ finish_job = function(self, job, completed)
   if box then Shared.puffs[#Shared.puffs + 1] = { x = box.left, y = (box.top + box.bottom) / 2, big = last or job.celebrate == true } end
   probe(("TM_DECOR cleaned %s last=%s"):format(job.id, tostring(last)))
   if last then
-    play(job.celebrate and "success" or "harp")
+    play(job.celebrate and "success" or "confirm-03")
     msg.post(GUI, "toast", { text = job.celebrate and "Your first tidy-up! It already feels more like home." or "All clean! The place looks brighter already." })
     msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" })
     -- Nothing left to tidy: save the clean room for visitors and put the broom away.
@@ -713,16 +713,18 @@ local function pan_toward(self, side)
   if x then self.glide = x end
 end
 
--- controller.setCharacterOpacity: only the floor shadow fades while decorating.
+-- controller.setCharacterOpacity: the character and its shadow are hidden while decorating or tidying.
 local function dim(self, a)
-  -- The web applies opacity to the character's whole composited layer, so the bunny stays solid in
-  -- the judge's tidy/Decorate frames (R2-3/NEW 1). A per-mesh alpha here made the rig's overlapping
-  -- parts show through each other. Keep the silhouette opaque; walker.lua still fades the shadow.
-  if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(1, 1, 1, 1)) end
-  local tint = vmath.vector4(1, 1, 1, 1)
+  -- The character is hidden while the owner sets the room up (the web only faded it, and a per-mesh
+  -- alpha made the rig's overlapping parts show through each other, so it is all or nothing): room.script
+  -- tints the rig, its pins and the sprite clear each frame while self.dimmed is set, and walker.lua
+  -- hides the floor shadow with it.
+  -- (The sprites blend premultiplied, so "gone" is all four channels zero, not just alpha.)
+  local tint = a < 1 and vmath.vector4(0, 0, 0, 0) or vmath.vector4(1, 1, 1, 1)
+  if self.rig_model then pcall(go.set, self.rig_model, "tint", tint) end
   for _, pin in ipairs(self.pins or {}) do pcall(go.set, pin.url, "tint", tint) end
   pcall(go.set, "bunny#sprite", "tint", tint)
-  self.dimmed = a < 1 and a or nil
+  self.dimmed = a < 1 and 0 or nil
 end
 M.dim = dim
 
@@ -858,7 +860,7 @@ local function wallet_changed(self)
   self.max_x = self.width - Room.WALK_GAP
   self.redraw()
   if size.width < before then return end
-  play("harp")
+  play("confirm-03")
   msg.post(GUI, "toast", { text = ("You knocked through! Welcome to your %s."):format(size.label:lower()) })
   self.glide = before + 1
   probe(("TM_DECOR knock %s width=%s"):format(size.id, tostring(size.width)))
@@ -1064,7 +1066,7 @@ function M.update(self, dt, fh, center_y)
       self.redraw()
       cover_floor(self)
       if not quiet then
-        play("harp")
+        play("confirm-03")
         msg.post(GUI, "toast", { text = "Saved! Visitors will see your room like this." })
       end
       return self.rise

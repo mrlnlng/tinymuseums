@@ -1002,12 +1002,11 @@ function update(self, dt)
   -- NEW a: the visitor was the brightest thing in a dirty room. personal/room.ts dims it with
   -- character.setShade(1 - dark*0.72, sepia) at the feet; apply that (R2-9/R2-12/R2-15/R2-19).
   local cr, cg, cb, dark = Room.character_shade(self.light or Room.light({}), self.width or 20, t.x)
-  -- R2-3/NEW 1: the web's character.setOpacity(0.3) owns one composited character layer, so its idle,
-  -- tidy and Decorate frames all draw the bunny solid. Tinting every mesh of the rig to 0.3 here makes
-  -- its overlapping parts (body under dress/cape) show through each other: the bright, hard-edged
-  -- "copy" of the bunny. Keep the character solid; only the floor shadow follows the fade (walker.lua
-  -- reads self.dimmed).
+  -- While the owner decorates or tidies the character is hidden altogether (decor.lua dim sets
+  -- self.dimmed): all or nothing, because a partial alpha on the rig's meshes shows its overlapping parts
+  -- through each other. The floor shadow goes with it (walker.lua reads self.dimmed).
   local mr, mg, mb, ma = cr, cg, cb, 1
+  if self.dimmed then mr, mg, mb, ma = 0, 0, 0, 0 end -- premultiplied blending: clear needs every channel at 0
   if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(mr, mg, mb, ma)) end
   local part_tint = vmath.vector4(mr, mg, mb, ma)
   for _, pin in ipairs(self.pins or {}) do pcall(go.set, pin.url, "tint", part_tint) end
@@ -1040,6 +1039,7 @@ function on_message(self, message_id, message)
     return
   end
   -- A prop bought while the staff shop is open names the furniture in Gus's build line.
+  if self.can_edit and message_id == hash("bought") and message.ref then msg.post("npcs#npcs", "builders", { on = true }) end
   if self.staff_shop and message_id == hash("bought") and message.ref then
     self.staff_shop.bought = Decorate.propLabel(message.ref)
   end

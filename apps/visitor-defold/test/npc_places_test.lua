@@ -115,10 +115,19 @@ test("npc places: a personal room lists its hall door and only the seats, desks 
   eq(#info.places, 5)
 end)
 
+test("npc places: Gus alone lives in the personal room; Ned and Juno come only to build", function()
+  local info = Places.personal_info({ doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = 12 - 0.6 })
+  local alone = Places.personal_staff(info)
+  eq(#alone, 1); eq(alone[1].id, "bram")
+  eq(#Places.personal_staff(info, false), 1)
+  local crew = Places.personal_staff(info, true)
+  eq(#crew, 3); eq(crew[2].id, "bun"); eq(crew[3].id, "button")
+end)
+
 test("npc places: the personal room's staff stand inside it, apart, and off the door", function()
   for _, width in ipairs({ 12, 15, 17.5, 20 }) do
     local info = Places.personal_info({ doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = width - 0.6 })
-    local staff = Places.personal_staff(info)
+    local staff = Places.personal_staff(info, true)
     eq(#staff, 3, "the room holds only Gus, Ned and Juno")
     local ids, xs_ = {}, {}
     for i, s in ipairs(staff) do

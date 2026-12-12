@@ -32,7 +32,7 @@ test("npc staff: the personal room keeps staff off its door and broom", function
   local door, broom = info.keepOut[1], info.keepOut[2]
   eq(door.what, "hall"); near(door.x, 1.0); ok(door.r > 0.5)
   eq(broom.what, "broom"); near(broom.x, 2.25); ok(broom.r > 0.5)
-  local staff = Places.personal_staff(info)
+  local staff = Places.personal_staff(info, true)
   local wanderers = 0
   for _, s in ipairs(staff) do
     if s.wanders then
@@ -54,7 +54,7 @@ test("npc staff: each walks, works furniture, stays inside, and never parks on a
     { kind = "prop", ref = "chair", x = 4 }, { kind = "prop", ref = "round-table", x = 8 },
     { kind = "prop", ref = "mirror", x = 11 }, { kind = "prop", ref = "cubby", x = 12 },
   })
-  for _, s in ipairs(Places.personal_staff(info)) do
+  for _, s in ipairs(Places.personal_staff(info, true)) do
     if s.wanders then
       local rand = lcg(100 + #s.id * 7)
       local w = W.create(s.id, s.x, rand, s.job)

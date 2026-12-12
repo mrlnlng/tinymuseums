@@ -195,6 +195,10 @@ components {
   component: "/main/audio/odyssey-ocean.sound"
 }
 components {
+  id: "confirm-03"
+  component: "/main/audio/confirm-03.sound"
+}
+components {
   id: "music-hall"
   component: "/main/audio/music-hall.sound"
 }

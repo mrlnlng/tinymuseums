@@ -54,6 +54,7 @@ local RADIUS = { drawer = 21, chip = 15, ["chip-on"] = 15, count = 5.5, ["count-
 -- They are not in lua/decor_art.lua (that file belongs to the web exporter), so their element boxes
 -- and shadow padding live here. Fixed-size pieces have pad 3 for the 3 px outline's overflow.
 local A1A_ART = {
+  ["storage-box"] = { w = 64, h = 64, pad = { 0, 0, 0, 0 } },
   ["drawer-page-fill"] = { w = 96, h = 96, pad = { 0, 0, 0, 0 } },
   ["drawer-page-shadow"] = { w = 64, h = 64, pad = { 24, 24, 40, 24 } },
   ["drawer-tab-fill-active"] = { w = 106, h = 54, pad = { 3, 3, 3, 3 } },
@@ -370,6 +371,18 @@ local function art_node(self, name, r, origin, parent, texture)
   return n
 end
 
+-- One look for the drawer's own buttons (Themes, Storage, Decorate): a rounded rectangle with a cream
+-- ring and padding inside, like the cream undo and redo keys. `fill` is the inside colour.
+local function rbutton(self, r, fill, ring, group)
+  local outer = picture(self, "chip", group)
+  gui.set_color(outer, ring)
+  place_picture(self, outer, "chip", r)
+  local inner = picture(self, "chip", group)
+  gui.set_color(inner, fill)
+  place_picture(self, inner, "chip", { x = r.x + 3, y = r.y + 3, w = r.w - 6, h = r.h - 6 })
+  return inner
+end
+
 -- The big round Decorate button that becomes Done (F2-A/B).
 layout_action = function(self)
   clear_group(self, "action")
@@ -402,14 +415,12 @@ layout_action = function(self)
     set_text(self, t, "DONE", 13, r.x + r.w / 2, r.y + r.h - 12, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.04)
   else
-    -- A berry disc with a cream ring (the toolbar's buttons) and the roller on it; no word under it.
+    -- A berry rounded rectangle with a cream ring and the roller on it, like the rest of the buttons.
     local d = Drawer.DECORATE_DISC
     local cx = r.x + r.w / 2
     local dr = { x = cx - d / 2, y = r.y, w = d, h = d }
-    disc({ x = dr.x, y = dr.y + 3, w = d, h = d }, rgb("6d2135"))
-    disc(dr, rgb("ffecc6"))
-    disc({ x = dr.x + 3, y = dr.y + 3, w = d - 6, h = d - 6 }, rgb("982247"))
-    disc({ x = dr.x + 9, y = dr.y + 6, w = d - 26, h = d - 26 }, rgb("b5304f", 0.55))
+    rbutton(self, { x = dr.x, y = dr.y + 3, w = d, h = d }, rgb("6d2135"), rgb("6d2135"), "action")
+    rbutton(self, dr, rgb("982247"), rgb("ffecc6"), "action")
     local roll = picture(self, "roller-cream", "action")
     place_picture(self, roll, "roller-cream", { x = cx - 17, y = dr.y + d / 2 - 17, w = 34, h = 34 })
   end
@@ -696,7 +707,7 @@ local function build_paper_tabs(self)
   place_picture(self, al, "drawer-tab-line-active", { x = ax - 9, y = ay, w = tw + 18, h = 54 }, origin)
 
   tab_icon(self, active, { x = ax + (tw - 34) / 2, y = ay + 4, w = 34, h = 28 }, holder, origin)
-  local label = text(self, "title", TAB_INK, "tabs", holder)
+  local label = text(self, "body", TAB_INK, "tabs", holder)
   set_text(self, label, active.label, 13, ax + tw / 2, ay + 42, gui.PIVOT_CENTER, origin)
   self.tab_nodes[ai] = { node = hit_area(self, ar, "tabs", holder, origin), id = active.id, r = ar }
 
@@ -851,7 +862,7 @@ layout_drawer = function(self)
   local on = self.view
   if L.header then
     local tab = Drawer.tab(self.tab)
-    local title = text(self, "title", SCRIPT, "drawer")
+    local title = text(self, "ui", SCRIPT, "drawer")
     set_text(self, title, tab and tab.label or "All", self.phone and 17 or (L.mode == "side" and 19 or 17), L.header.x, L.header.y + 8, gui.PIVOT_W)
     local state = RoomUI.save_state(on)
     local dot = plain(self, DOTS[state] or DOTS.saved, "drawer")
@@ -900,7 +911,8 @@ layout_drawer = function(self)
       local tl = text(self, "ui", INK, "drawer")
       set_text(self, tl, "Themes", 13, L.themes_label.x, L.themes_label.y + 5, gui.PIVOT_CENTER)
     else
-      -- A smaller picture-only theme button: the basket stays the main thing at the right end.
+      -- A smaller picture-only theme button, a rounded rectangle like Storage under it.
+      rbutton(self, { x = L.themes.x + 4, y = L.themes.y + 2, w = L.themes.w - 8, h = L.themes.h - 4 }, rgb("fff3d6"), rgb("ead9bf"), "drawer")
       local iw = math.min(L.themes.w - 60, 36)
       local ih = iw * 52 / 64
       local th = picture(self, "themes", "drawer")
@@ -912,24 +924,19 @@ layout_drawer = function(self)
     end
   end
   if L.basket then
-    local b = self.catch == "over" and "basket-pink" or "basket"
-    local art = b == "basket-pink" and "basket" or b
-    local bn = picture(self, art, "drawer")
-    if L.mode == "side" then
-      place_picture(self, bn, "basket", L.basket)
-      local bl = text(self, "ui", INK, "drawer")
-      set_text(self, bl, "put away", 13, L.basket_label.x, L.basket_label.y + 5, gui.PIVOT_CENTER)
-    else
-      local iw = math.min(L.basket.w - 22, 64)
-      local ih = iw
-      -- Centre the basket and its words in the rail under the Themes button.
-      local label_y = L.basket.y + L.basket.h - 13
-      local top = L.basket.y + math.max(4, (L.basket.h - 26 - ih) / 2 - 2)
-      place_picture(self, bn, "basket", { x = L.basket.x + (L.basket.w - iw) / 2, y = top, w = iw, h = ih })
-      local bl = text(self, "ui", INK, "drawer")
-      set_text(self, bl, "put away", drawer_text(self), L.basket.x + L.basket.w / 2, label_y, gui.PIVOT_CENTER)
+    -- Storage: a small box (not a basket) with its name under it; a carried thing dropped on it is put away.
+    local over = self.catch == "over"
+    if L.mode ~= "side" then
+      rbutton(self, { x = L.basket.x + 4, y = L.basket.y + 2, w = L.basket.w - 8, h = L.basket.h - 4 }, over and rgb("ffd3e0") or rgb("fff3d6"), rgb("ead9bf"), "drawer")
     end
-    if b == "basket-pink" then gui.set_color(bn, vmath.vector4(1, 0.78, 0.86, 1)) end
+    local bn = picture(self, "storage-box", "drawer")
+    local bl = text(self, "ui", INK, "drawer")
+    local iw = math.min(L.basket.w - 24, 40)
+    local label_px = L.mode == "side" and 13 or drawer_text(self)
+    local top = L.basket.y + math.max(4, (L.basket.h - 18 - iw) / 2)
+    place_picture(self, bn, "storage-box", { x = L.basket.x + (L.basket.w - iw) / 2, y = top, w = iw, h = iw })
+    set_text(self, bl, "Storage", label_px, L.basket.x + L.basket.w / 2, L.basket.y + L.basket.h - 12, gui.PIVOT_CENTER)
+    if over then gui.set_color(bn, vmath.vector4(1, 0.78, 0.86, 1)) end
     self.basket_btn = bn
     self.basket_rect = L.basket
   end
@@ -1076,7 +1083,7 @@ local function theme_picture(self, t, r, group)
     gui.set_position(n, at(self, x, y, origin))
     gui.set_size(n, vmath.vector3(w * self.u, h * self.u, 0))
   end
-  local label = text(self, "title", INK, group, holder)
+  local label = text(self, "ui", INK, group, holder)
   set_text(self, label, t.label, 19, r.x + r.w / 2, r.y + r.h - 18, gui.PIVOT_CENTER, origin)
   return hit_area(self, r, group, holder, origin)
 end
@@ -1119,7 +1126,7 @@ show_themes = function(self)
     for _, v in ipairs(Drawer.THEMES) do if v.id == self.theme_choice then t = v end end
     t = t or Drawer.THEMES[1]
     theme_picture(self, t, card, "themes")
-    local q = text(self, "title", SCRIPT, "themes")
+    local q = text(self, "ui", SCRIPT, "themes")
     set_text(self, q, "Use " .. t.label .. "?", 22, W / 2, py + 30, gui.PIVOT_CENTER)
     local note = text(self, "ui", INK_SOFT, "themes")
     set_text(self, note, "Your things go back in the drawer. Nothing is lost.", 12, W / 2, card.y + card.h + 12, gui.PIVOT_CENTER)
@@ -1139,7 +1146,7 @@ show_themes = function(self)
     if Session.hooks then probe(("TM_THEME_BUTTONS yes=%.0f,%.0f %.0fx%.0f no=%.0f,%.0f"):format(yes.x, yes.y, yes.w, yes.h, no.x, no.y)) end
     if Session.hooks then probe("TM_THEME_CONFIRM " .. t.id) end
   else
-    local title = text(self, "title", SCRIPT, "themes")
+    local title = text(self, "ui", SCRIPT, "themes")
     set_text(self, title, "Start from a theme", 22, W / 2, py + 32, gui.PIVOT_CENTER)
     for i, t in ipairs(Drawer.THEMES) do
       local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
@@ -1257,21 +1264,16 @@ local function draw_fx(self)
     for _, side in ipairs({ "left", "right" }) do
       local n = fx.edges[side]
       if n > 0 then
-        local num = (side == "left" and " " or "") .. n .. (side == "right" and " " or "")
-        local tw = 5.5 + width_of(hash("body"), num:gsub(" ", ""), 14) + 3.5
-        -- A 44-tall pill: 44 * 0.7 = 30.8 CSS px is the icon's visual box, while the whole strip is a
-        -- generous target. The right one moves left of the side drawer instead of under it.
-        local w, h = math.max(52, 24 + tw), 44
-        local r = { x = side == "left" and (10 + (self.safe.left or 0)) or (area_right - w), y = self.H * 0.38, w = w, h = h }
-        local pill = picture(self, "edge", "fx")
-        place_picture(self, pill, "edge", r)
-        local gx = side == "left" and r.x + 12 or r.x + w - 12 - 5.5
-        local g = picture(self, "edge-" .. side, "fx")
-        place_picture(self, g, "edge-" .. side, { x = gx, y = r.y + h / 2 - 5, w = ART["edge-" .. side].w, h = 10 })
-        local t = text(self, "body", INK, "fx")
-        local digits = tostring(n)
-        if side == "left" then set_text(self, t, digits, 14, r.x + 12 + 5.5 + 4, r.y + h / 2, gui.PIVOT_W)
-        else set_text(self, t, digits, 14, r.x + w - 12 - 5.5 - 4, r.y + h / 2, gui.PIVOT_E) end
+        -- A plain arrow, the one the painting viewer turns pages with: no pill, no count. The tap area
+        -- is a generous 56 x 72 around the 28 x 41 drawing.
+        local w, h = 56, 72
+        local r = { x = side == "left" and (6 + (self.safe.left or 0)) or (area_right - w + 4), y = self.H * 0.26 - 36, w = w, h = h }
+        local a = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+        gui.set_pivot(a, gui.PIVOT_NW)
+        gui.set_texture(a, "decor")
+        gui.play_flipbook(a, side == "left" and "nav-arrow-left" or "nav-arrow")
+        place_box(self, a, { x = r.x + (w - 28) / 2, y = r.y + (h - 41) / 2, w = 28, h = 41 })
+        track(self, a, "fx")
         self.edge_btns[side] = hit_area(self, r, "fx")
         self.edge_rects = self.edge_rects or {}
         self.edge_rects[side] = r
@@ -1348,8 +1350,8 @@ local function show_toolbar(self, x, y)
   if not can_grow then gui.set_color(plus, vmath.vector4(1, 1, 1, 0.45)) end
   local step = RoomUI.size_index((self.view and self.view.size) or 1)
   -- Put away: the basket.
-  local away = picture(self, "basket", "toolbar")
-  place_picture(self, away, "basket", { x = t.away.x + (btn - 40) / 2, y = t.away.y + (btn - 40) / 2, w = 40, h = 40 })
+  local away = picture(self, "storage-box", "toolbar")
+  place_picture(self, away, "storage-box", { x = t.away.x + (btn - 40) / 2, y = t.away.y + (btn - 40) / 2, w = 40, h = 40 })
   -- The size dots.
   local dm = t.x + t.w / 2
   for i = 1, #RoomUI.SIZE_STEPS do
@@ -1464,10 +1466,10 @@ local function arrive(self, name)
   gui.set_texture(self.arrival.hole, "iris")
   for i = 1, 4 do self.arrival.bands[i] = plain(self, dark, "arrival") end
   local label = name .. "'s room"
-  local w = width_of(hash("title"), label, 22) + 52
+  local w = width_of(hash("ui"), label, 22) + 52
   local top = 56 + self.safe.top
   local plaque = picture(self, "plaque", "arrival")
-  local words = text(self, "title", rgb("4a2b1f"), "arrival")
+  local words = text(self, "ui", rgb("4a2b1f"), "arrival")
   self.arrival.plaque, self.arrival.words = plaque, words
   self.arrival.box = { x = self.W / 2 - w / 2, y = top, w = w, h = 71 }
   self.arrival.label = label
@@ -1578,16 +1580,16 @@ local function fail_layout(self, kind)
   local title = copy.title
   -- The title node wraps at this width; measure the line directly rather than inferring a count from
   -- the font's line gap (the bundled faces' metrics are not the browser's).
-  local title_w = width_of(hash("title"), title, title_px)
+  local title_w = width_of(hash("ui"), title, title_px)
   local fits_one = title_w <= inner + 4 or (inner >= 285 and title_px < 30 and title_w <= inner * 1.10)
-  local title_lines = fits_one and 1 or math.max(1, lines_of(hash("title"), title, title_px, inner))
-  if title_lines > 1 then title = balanced(title, hash("title"), title_px, inner); title_lines = 2 end
+  local title_lines = fits_one and 1 or math.max(1, lines_of(hash("ui"), title, title_px, inner))
+  if title_lines > 1 then title = balanced(title, hash("ui"), title_px, inner); title_lines = 2 end
   -- The bundled face is a pixel or two wider than the browser's; a title the web fits on one line
   -- gets that width back so it does not wrap here (ph: "This room" / "is private" against one line).
   local title_wrap = title_lines == 1 and math.max(inner, title_w) or inner
   -- .personal-home-copy is max-width 34ch (340 px at 15 px), inside the card's content box.
   local copy_w = math.min(inner, 340)
-  local one_t = resource.get_text_metrics(gui.get_font_resource(hash("title")), "Ag", { leading = 1 }).height
+  local one_t = resource.get_text_metrics(gui.get_font_resource(hash("ui")), "Ag", { leading = 1 }).height
   local one_b = resource.get_text_metrics(gui.get_font_resource(hash("body")), "Ag", { leading = 1 }).height
   local title_lead = (title_px * 1.08) / (one_t * title_px / PX.title)
   local copy_lead = (15 * 1.55) / (one_b * 15 / PX.body)
@@ -1633,7 +1635,7 @@ local function show_failed(self, kind)
   gui.set_tracking(kicker, 0.16)
   y = y + 11 + 8
   local title_top = y
-  local title = text(self, "title", INK, "failed")
+  local title = text(self, "ui", INK, "failed")
   set_text(self, title, f.copy.title, f.title_px, cx, y - f.title_shift, gui.PIVOT_N, nil, f.title_wrap)
   gui.set_leading(title, f.title_lead)
   y = y + f.title_h + 12

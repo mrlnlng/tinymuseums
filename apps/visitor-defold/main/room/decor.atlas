@@ -274,6 +274,15 @@ images {
 images {
   image: "/assets/decor/teal-ring.png"
 }
+images {
+  image: "/assets/decor/nav-arrow.png"
+}
+images {
+  image: "/assets/decor/nav-arrow-left.png"
+}
+images {
+  image: "/assets/decor/storage-box.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

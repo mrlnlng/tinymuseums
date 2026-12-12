@@ -131,6 +131,16 @@ function M.freeX(theme, ref, zone, placements, preferred, size, d)
   return start
 end
 
+-- Furniture the room no longer offers, in the tray or the shop: the broom is a cleaning action now (not a
+-- thing to place), the bare bulb is gone, and every flat floor covering (rugs and carpets) is retired.
+-- A room that already has one placed keeps drawing it; the owner can still put it away.
+local RETIRED = { broom = true, ["bare-bulb"] = true }
+function M.isRetired(ref)
+  if RETIRED[ref] then return true end
+  local spec = M.COZY.props[ref]
+  return spec ~= nil and spec.floorCovering == true
+end
+
 local function propIds(items)
   local out = {}
   for _, item in ipairs(items) do
@@ -147,7 +157,7 @@ function M.trayPropIds(items, placements)
   local seen = {}
   local out = {}
   for _, ref in ipairs(propIds(items)) do
-    if not placed[ref] and not seen[ref] and not M.isRemovedProceduralFish(ref) then
+    if not placed[ref] and not seen[ref] and not M.isRemovedProceduralFish(ref) and not M.isRetired(ref) then
       seen[ref] = true
       out[#out + 1] = ref
     end
@@ -160,7 +170,7 @@ function M.shopPropIds(items)
   for _, item in ipairs(items) do owned[item] = true end
   local out = {}
   for _, itemId in ipairs(Catalog.ORDER) do
-    if startsWith(itemId, "prop:") and Catalog.is_buyable(itemId) and not owned[itemId] then
+    if startsWith(itemId, "prop:") and Catalog.is_buyable(itemId) and not owned[itemId] and not M.isRetired(itemId:sub(6)) then
       out[#out + 1] = itemId:sub(6)
     end
   end

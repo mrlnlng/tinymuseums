@@ -19,7 +19,7 @@ local function personal_staff()
     placements = { { kind = "prop", ref = "chair", x = 4 }, { kind = "prop", ref = "round-table", x = 8 },
       { kind = "prop", ref = "mirror", x = 11 } } })
   local staff = {}
-  for _, s in ipairs(Places.personal_staff(info)) do if s.id ~= "percy" then staff[#staff + 1] = s end end
+  for _, s in ipairs(Places.personal_staff(info, true)) do if s.id ~= "percy" then staff[#staff + 1] = s end end
   return info, staff
 end
 

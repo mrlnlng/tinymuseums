@@ -124,7 +124,7 @@ local function finish(self)
   local origin
   for _, art in pairs(self.broom_dust_art or {}) do origin = { x = art.layout.x, y = art.layout.y } end
   self.broom_wave = { clock = 0, origin = origin or { x = self.width / 2, y = 1 } }
-  play("harp")
+  play("confirm-03")
   local ids = {}
   for _, spot in ipairs(brush.all) do ids[#ids + 1] = spot.id end
   self.broom_dust = {}

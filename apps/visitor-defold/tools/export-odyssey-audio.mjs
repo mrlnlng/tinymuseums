@@ -1,6 +1,7 @@
 // Encodes the Odyssey Dash's sounds into assets/audio (run from anywhere):
-//   node apps/visitor-defold/tools/export-odyssey-audio.mjs <coins dir> <extracted audio dir>
+//   node apps/visitor-defold/tools/export-odyssey-audio.mjs <coins dir> <extracted audio dir> [Confirm_03.ogg]
 // <coins dir> holds Currency_05/06/07.wav (the star pick-up sounds: 1st, 2nd and 3rd+ star in a streak).
+// [confirm] is the pack's Confirm_03.ogg, the personal room's finish chime (encoded as confirm-03.wav).
 // <extracted audio dir> holds the wavs pulled from the videos the owner named, by video id:
 //   RqIN7K9UkkA.wav beach (landing) music, SR9QY0ZkQBo.wav ocean loop, 7uQRaEi2otM.wav splash,
 //   eZ_r1H9vHkI.wav the run's music (optional: when it is missing the run has no music, only the ocean).
@@ -13,12 +14,13 @@ import { fileURLToPath } from 'node:url'
 import { ODYSSEY_EFFECTS, ODYSSEY_TRACKS } from './odyssey-audio.mjs'
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..')
-const [coins, vids] = process.argv.slice(2)
+const [coins, vids, confirm] = process.argv.slice(2)
 if (!coins || !vids) throw new Error('usage: export-odyssey-audio.mjs <coins dir> <extracted audio dir>')
 mkdirSync(join(app, 'assets/audio/music'), { recursive: true })
 const ff = (...args) => { const out = args.pop(); execFileSync('ffmpeg', ['-v', 'error', '-y', ...args, '-map_metadata', '-1', out]) }
 const wav = (src, out, af = 'anull') => ff('-i', src, '-ac', '1', '-ar', '22050', '-af', af, '-c:a', 'pcm_s16le', join(app, 'assets/audio', out))
 
+if (confirm) wav(confirm, 'confirm-03.wav')
 wav(join(coins, 'Currency_05.wav'), 'odyssey-coin-1.wav')
 wav(join(coins, 'Currency_06.wav'), 'odyssey-coin-2.wav')
 wav(join(coins, 'Currency_07.wav'), 'odyssey-coin-3.wav')

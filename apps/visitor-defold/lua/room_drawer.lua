@@ -18,8 +18,9 @@ M.TAB_ROW = 96
 M.TAB = 96
 M.TILE_MIN = 96
 M.TILE_MAX = 120
-M.BASKET_MIN = 96
+M.BASKET_MIN = 96 -- a 44 real CSS px target on a sideways phone (x 280/600), so the box itself is drawn small
 M.BUTTON = 96
+M.STORAGE_H = 96
 M.DONE = 134
 M.TEXT = 26 -- 12.1 real CSS px on the owner's 844x280 phone.
 M.GAP = 4
@@ -307,7 +308,8 @@ function M.layout(W, H, o)
   -- The right rail: a small Themes button above the main put-away basket. Both keep the drawer's
   -- right end, where a carried thing is dragged to put it away.
   L.themes = { x = right - basket_w, y = L.grid.y, w = basket_w, h = M.BUTTON }
-  L.basket = { x = right - basket_w, y = L.grid.y + M.BUTTON + gap, w = basket_w, h = grid_h - M.BUTTON - gap }
+  -- Storage is a small drop target under Themes, not the rest of the rail.
+  L.basket = { x = right - basket_w, y = L.grid.y + M.BUTTON + gap, w = basket_w, h = math.min(M.STORAGE_H, grid_h - M.BUTTON - gap) }
   L.basket_label = { x = L.basket.x + basket_w / 2, y = L.basket.y + L.basket.h - 16 }
   L.themes_label = { x = L.themes.x + basket_w / 2, y = L.themes.y + L.themes.h - 12 }
   L.dot = { x = pad + 2, y = line_top + 6, w = 10, h = 10 }

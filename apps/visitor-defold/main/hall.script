@@ -808,6 +808,20 @@ local function leave_door(self, to, door_x)
   return true
 end
 
+-- The door beside "Jiji Learns to Fish" (lua/hall.lua odyssey_door): the bunny walks to it with the camera
+-- following, the way it does to a room's door, and once there The Odyssey Dash opens over the hall, the
+-- same game the computer's desktop opens (main/gui/minigames.gui_script).
+local ODYSSEY = "bootstrap:/odyssey#loader"
+local function odyssey_door(self, door_x)
+  if self.passage or type(door_x) ~= "number" then return false end
+  play("click")
+  self.passage = { phase = "approach", to = "odyssey", x = door_x, game = true }
+  invalidate(self, "overlay")
+  self.t:hold(door_x, true)
+  hprobe(self, ("TM_PASSAGE approach odyssey %.2f %.2f"):format(door_x, self.t.x))
+  return true
+end
+
 -- Leaves through a door already known only by its destination (a guide's offer): find its foot.
 local function leave_door_to(self, to)
   for _, d in ipairs(self.hall.door_defs) do if d.to == to then return leave_door(self, to, d.x) end end
@@ -827,6 +841,15 @@ local function passage_step(self, dt)
       t:hold(nil)
       invalidate(self, "overlay")
       return hprobe(self, "TM_PASSAGE cancel")
+    end
+    if t:is_held() and p.game then
+      -- At the game's door: the bunny stays where it stopped and the game opens over the hall.
+      self.passage = nil
+      t:stand()
+      invalidate(self, "overlay")
+      probe("TM_DOOR odyssey enter")
+      msg.post(ODYSSEY, "open")
+      return hprobe(self, "TM_PASSAGE reach odyssey")
     end
     if t:is_held() then
       t:hold(p.x, false)
@@ -1190,7 +1213,7 @@ local function focus_spec(self, ww, wh, fh, cx)
       end
     end
     for _, it in ipairs(self.items or {}) do
-      local kind = it.url and "link" or (it.name == "door-guide" and it.guide) and "guide" or nil
+      local kind = it.url and "link" or (it.name == "door-guide" and it.guide) and "guide" or it.odyssey and "cue" or nil
       if kind then
         local _, y, _, h = rect(it.x, it.y, it.w, it.h) -- y is camera-x independent
         if y + h > 0 and y < S.css_h then
@@ -1297,6 +1320,10 @@ local function activate(self, item, door)
   if door then
     probe("TM_FOCUS activate door " .. tostring(door.to))
     return leave_door(self, door.to, door.x)
+  end
+  if item.odyssey then
+    probe("TM_FOCUS activate odyssey")
+    return odyssey_door(self, item.x)
   end
   if item.href then
     -- nav.hall-index's links are ordinary <a>s: the browser navigates the current tab.
@@ -1858,6 +1885,8 @@ function on_input(self, action_id, action)
         end
         if item and item.guide then
           guide_tap(self, item)
+        elseif item and item.odyssey then
+          if odyssey_door(self, item.x) then probe("TM_PICK odyssey-door") end
         elseif item and item.to then
           leave_door(self, item.to, item.x)
         end

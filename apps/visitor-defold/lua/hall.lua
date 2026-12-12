@@ -194,6 +194,26 @@ function M:known()
   return out
 end
 
+-- The door into The Odyssey Dash: the owner's drawing (assets/pieces/scenery-odyssey-door@*.png, trimmed
+-- 1668x2130), standing on the floor a door's clearance right of the painting it belongs beside.
+M.ODYSSEY_DOOR = { piece_id = "af5e9007-78f3-401e-bc52-78dc3e339f50", title = "Jiji Learns to Fish",
+  height = 2.4, aspect = 1668 / 2130, gap = 0.05 }
+
+-- Where that door goes in this layout, or nil while its painting is not on the wall (not loaded yet,
+-- or no longer on view): { x, w, h }.
+function M.odyssey_door(known, widths, layout)
+  local spec = M.ODYSSEY_DOOR
+  for k, s in ipairs(known) do
+    local d = s.display
+    if d and (d.pieceId == spec.piece_id or d.title == spec.title) then
+      local h = spec.height
+      local w = h * spec.aspect
+      local right = layout.centerX[k] + widths[k] / 2
+      return { x = right + 0.45 + spec.gap + w / 2, w = w, h = h }
+    end
+  end
+end
+
 -- Rebuilds the layout and every gallery sprite. Keys are stable, so the caller can diff by key.
 function M:build()
   local known = self:known()
@@ -204,6 +224,16 @@ function M:build()
     heights[i] = canvas.h * C.piece.scale
   end
   local layout = Layout.compute(widths, self:complete(), self.doors)
+  -- The Odyssey Dash's door stands on the wall just right of "Jiji Learns to Fish": the paintings after
+  -- it make room the way they do for any door, and Jiji itself keeps its place.
+  local odyssey = M.odyssey_door(known, widths, layout)
+  if odyssey then
+    local spans = {}
+    for k, d in ipairs(self.doors) do spans[k] = d end
+    spans[#spans + 1] = { x = odyssey.x, width = odyssey.w }
+    layout = Layout.compute(widths, self:complete(), spans)
+    layout.odysseyX = odyssey.x
+  end
   local items = {}
   local plaque_h = PLAQUE.w / PLAQUE.aspect
   local plaque_y = math.max(C.displayBottomY - PLAQUE.gap - plaque_h / 2, BASEBOARD_H + PLAQUE.clearance + plaque_h / 2) -- scene.ts:323-327
@@ -303,6 +333,11 @@ function M:build()
       items[#items + 1] = { key = "gd" .. i, name = "door-guide", x = b.x, y = b.y, w = b.w, h = b.h, z = 0.6, interactive = true,
         guide = d.guide, to = d.to, spot = spot, pick_only = true }
     end
+  end
+  if odyssey then -- a tap walks the bunny to it and opens The Odyssey Dash (main/hall.script)
+    items[#items + 1] = { key = "od", name = "odyssey-door", x = odyssey.x, y = Layout.HALL_DOOR_FOOT + odyssey.h / 2,
+      w = odyssey.w, h = odyssey.h, z = 0.2, interactive = true, mask = false, odyssey = true, title = "The Odyssey Dash",
+      remote = "pieces/scenery-odyssey-door" }
   end
   -- The lobby pillar and its red cushion (lobby-gallery-door.ts createLobbyPillar): local hall art, so
   -- they stand with the lobby and never stream.

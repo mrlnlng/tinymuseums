@@ -353,8 +353,127 @@ test("odyssey: leaving mid-run ends the run and still pays its stamps", function
   local g = running(); clear(g)
   g.points = 1250
   local r = g:end_run()
-  eq(g.phase, "game_over"); eq(r.points, 1250); eq(r.stamps, 3); eq(r.reason, "left")
+  eq(g.phase, "game_over"); eq(r.points, 1250); eq(r.stamps, O.stamps_for(1250)); eq(r.reason, "left")
   ok(r.best); eq(g.best, 1250)
   eq(g:end_run(), nil, "only once")
   local h = new(); eq(h:end_run(), nil, "not from the beach")
+end)
+
+---------------------------------------------------------------- Dec 12: stamps, pause, small wins
+
+-- Steps the clock with the spawner held off, so a test sees only the objects it placed.
+local function step(g, dt)
+  g.timers = { loot = -1e9, minor_obstacle = -1e9, big_obstacle = -1e9, wind = -1e9 }
+  return g:tick(dt)
+end
+
+test("odyssey: a stamp is 150 points now, up to 20 a run", function()
+  eq(Tuning.stamps.points_per_stamp, 150); eq(Tuning.stamps.max_per_run, 20)
+  eq(O.stamps_for(149), 0); eq(O.stamps_for(150), 1); eq(O.stamps_for(800), 5); eq(O.stamps_for(3000), 20); eq(O.stamps_for(9000), 20)
+end)
+
+test("odyssey: the next-stamp meter says how far the points are and when the run's cap is reached", function()
+  local per = Tuning.stamps.points_per_stamp
+  local n = O.next_stamp(0); eq(n.stamps, 0); near(n.frac, 0, 1e-9); eq(n.to_next, per); eq(n.maxed, false)
+  n = O.next_stamp(per * 2 + per / 2); eq(n.stamps, 2); near(n.frac, 0.5, 1e-9); eq(n.to_next, per / 2)
+  n = O.next_stamp(-40); eq(n.stamps, 0); eq(n.to_next, per)
+  n = O.next_stamp(per * Tuning.stamps.max_per_run); eq(n.stamps, Tuning.stamps.max_per_run); eq(n.maxed, true); eq(n.to_next, 0)
+  n = O.next_stamp(9999); ok(n.maxed)
+end)
+
+test("odyssey: pause stops the clock, the sea and steering; resume gives the get-ready pause", function()
+  local g = running(); clear(g)
+  step(g, 1)
+  local t, d = g.elapsed, g.distance
+  ok(g:pause()); ok(g.paused); eq(g:pause(), false, "once")
+  eq(#step(g, 5), 0); eq(g.elapsed, t); eq(g.distance, d)
+  eq(g:lane_change(-1), false, "no steering while paused"); eq(g.queued, nil)
+  ok(g:resume()); eq(g.paused, false); ok(g.grace >= O.GET_READY_S); eq(g:resume(), false)
+  step(g, O.GET_READY_S + 0.01)
+  step(g, 0.5); ok(g.elapsed > t, "the clock runs again")
+end)
+
+test("odyssey: pause is only for a run, and leaving while paused still pays", function()
+  local h = new(); eq(h:pause(), false, "not on the beach")
+  local g = running(); clear(g)
+  g.points = 340
+  ok(g:pause())
+  local r = g:end_run()
+  eq(r.points, 340); eq(r.stamps, O.stamps_for(340)); ok(r.stamps > 0); eq(g.phase, "game_over")
+  eq(g:pause(), false, "not on the card")
+  g:retry(); eq(g.paused, false, "a new run is not paused")
+end)
+
+test("odyssey: dodging an obstacle at the last moment is a close call and pays a bonus", function()
+  local g = running(); clear(g)
+  local hull = g.geo.hull_w
+  local reach = g.cfg.boat.hitbox_shrink * (hull + 588) / 2
+  -- A big rock in the boat's lane that would hit in 0.3 s at the boat's speed.
+  local rock = { id = 950, kind = "big_obstacle", lane = 1, w = 588, h = 603 }
+  rock.x = g.distance + hull / 2 + reach + g:speed() * 0.3 - 588 / 2
+  g.objects = { rock }
+  ok(g:lane_change(-1))
+  local events = {}
+  for _ = 1, 20 do for _, e in ipairs(step(g, 0.02)) do events[#events + 1] = e end end
+  local cc = has(events, "close_call")
+  ok(cc, "a close call"); eq(cc.obstacle, "big_obstacle"); eq(cc.points, Tuning.close_call.points.big_obstacle)
+  eq(has(events, "bonk"), nil, "and no hit"); eq(g.points, cc.points); eq(g.rings, 3)
+  ok(rock.dodged, "marked, so the same rock never pays twice")
+end)
+
+test("odyssey: a lane change long before the rock is not a close call", function()
+  local g = running(); clear(g)
+  local hull = g.geo.hull_w
+  local reach = g.cfg.boat.hitbox_shrink * (hull + 588) / 2
+  g.objects = { { id = 951, kind = "big_obstacle", lane = 1, w = 588, h = 603, x = g.distance + hull / 2 + reach + g:speed() * 2 } }
+  ok(g:lane_change(1))
+  local events = {}
+  for _ = 1, 20 do for _, e in ipairs(step(g, 0.02)) do events[#events + 1] = e end end
+  eq(has(events, "close_call"), nil)
+end)
+
+test("odyssey: every fifth pickup in a row pays a growing chain bonus, and a hit breaks the chain", function()
+  local g = running(); clear(g)
+  local C = Tuning.chain
+  local function grab()
+    local o = { id = g.next_id, kind = "loot", loot = "star", points = 10, lane = g:draw_lane(), w = 200, h = 200, variant = "star_01" }
+    g.next_id = g.next_id + 1
+    at_boat(g, o); g.objects = { o }
+    return step(g, 0.001)
+  end
+  for i = 1, C.every - 1 do eq(has(grab(), "chain"), nil, "not yet " .. i) end
+  local ch = has(grab(), "chain")
+  ok(ch); eq(ch.count, C.every); eq(ch.points, C.points_per)
+  for _ = 1, C.every - 1 do grab() end
+  eq(has(grab(), "chain").points, C.points_per * 2, "the second link pays more")
+  local rock = { id = 960, kind = "minor_obstacle", lane = g:draw_lane(), w = 267, h = 205 }
+  at_boat(g, rock); g.objects = { rock }
+  step(g, 0.001); eq(g.chain, 0)
+end)
+
+test("odyssey: the chain bonus stops growing at its cap", function()
+  local g = running(); clear(g)
+  g.chain = Tuning.chain.every * 40 - 1
+  local o = { id = 970, kind = "loot", loot = "star", points = 10, lane = g:draw_lane(), w = 200, h = 200, variant = "star_01" }
+  at_boat(g, o); g.objects = { o }
+  eq(has(step(g, 0.001), "chain").points, Tuning.chain.max_points)
+end)
+
+test("odyssey: the run says when its points are worth a new stamp, and when they pass the best run", function()
+  local g = running(); clear(g)
+  local per = Tuning.stamps.points_per_stamp
+  g.best = per + 50
+  local function grab(points)
+    local o = { id = g.next_id, kind = "loot", loot = "chest", points = points, lane = g:draw_lane(), w = 200, h = 200, variant = "x" }
+    g.next_id = g.next_id + 1
+    at_boat(g, o); g.objects = { o }
+    return step(g, 0.001)
+  end
+  eq(has(grab(per - 10), "stamp"), nil)
+  local st = has(grab(20), "stamp"); ok(st); eq(st.stamps, 1)
+  eq(has(grab(5), "stamp"), nil, "only when a new one is reached")
+  ok(has(grab(40), "best"), "past the best")
+  eq(has(grab(40), "best"), nil, "told once a run")
+  g.points = per - 20 -- a hit can take the points down; the next stamp is told only past the run's peak
+  eq(has(grab(5), "stamp"), nil)
 end)

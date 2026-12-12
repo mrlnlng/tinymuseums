@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  GAME_DAILY_CAP,
   GAMES,
   SECRET_FEATURES,
   stampCostForPearls,
@@ -65,17 +64,16 @@ test('a painting pays 5 once per piece id', () => {
   }
 })
 
-test('games pay one per score point, keyed by day and run', () => {
+test('games pay one per score point, keyed by day and run, with no daily cap', () => {
   for (const game of GAMES) {
     assert.deepEqual(at({ source: 'game', game, runId: 'run-12345678', score: 17, tzOffsetMinutes: 0 }), {
       source: 'game',
       claimKey: 'game:2026-11-01:run-12345678',
       day: '2026-11-01',
       requested: 17,
-      dailyCap: GAME_DAILY_CAP,
+      dailyCap: null,
     })
   }
-  assert.equal(GAME_DAILY_CAP, 25)
   assert.equal(at({ source: 'game', game: 'colorrecall', runId: 'run-12345678', score: 0 })?.requested, 0)
 })
 

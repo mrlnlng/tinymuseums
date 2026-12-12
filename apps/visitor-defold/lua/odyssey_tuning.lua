@@ -37,10 +37,10 @@ return {
   chain = { every = 5, points_per = 25, max_points = 100 },
 
   -- At game over the run's points become stamps: one per `points_per_stamp`, at most `max_per_run`. They are
-  -- claimed like the other computer games' stars ("game" in core economy/rules.ts), which caps all games
-  -- together at 25 stamps a day. Dec 12: was 400 and 15, which paid one or two stamps for a typical run of under
-  -- a minute (the owner found it too low). With 150, and the close-call and chain bonuses above, the same run
-  -- pays about five (a simulated player: 2 to 8 for the middle half of runs, against 0 to 2 before), so the
-  -- daily cap is reached after about five runs rather than in one long one.
+  -- claimed like the other computer games' stars ("game" in core economy/rules.ts), which has no daily cap
+  -- (the owner chose unlimited, Dec 12), so `max_per_run` is the only ceiling. Dec 12: was 400 and 15, which
+  -- paid one or two stamps for a typical run of under a minute (the owner found it too low). With 150, and the
+  -- close-call and chain bonuses above, the same run pays about five (a simulated player: 2 to 8 for the
+  -- middle half of runs, against 0 to 2 before).
   stamps = { points_per_stamp = 150, max_per_run = 20 },
 }

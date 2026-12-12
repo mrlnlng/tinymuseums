@@ -1228,11 +1228,11 @@
 			var keep = document.getElementById('tm-turn-keep');
 			var coarse = window.matchMedia('(pointer: coarse)');
 			var KEPT = 'tiny-museum:keep-sideways';
-			var needs = false, backed = false, shown = '';
+			var needs = false, backed = false, shown = '', verb = 'fish';
 			var kept = false;
 			try { kept = sessionStorage.getItem(KEPT) === '1'; } catch (e) {}
 
-			// 'sideways' blocks (fishing, with Back); 'upright' can be dismissed (everywhere else).
+			// 'sideways' blocks (fishing and the Odyssey Dash, with Back; the verb is theirs to name); 'upright' can be dismissed (everywhere else).
 			function wanted() {
 				if (!coarse.matches || Math.min(window.innerWidth, window.innerHeight) > 500) return '';
 				var v = window.__tmView;
@@ -1250,7 +1250,7 @@
 					if (cv) { try { cv.focus({ preventScroll: true }); } catch (e) {} }
 				} else {
 					card.setAttribute('data-want', want);
-					line.textContent = want === 'sideways' ? 'Turn your phone sideways to fish' : 'Turn your phone upright';
+					line.textContent = want === 'sideways' ? 'Turn your phone sideways to ' + verb : 'Turn your phone upright';
 					back.hidden = want !== 'sideways';
 					keep.hidden = want !== 'upright';
 					if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -1259,7 +1259,12 @@
 				console.log('TM_TURN ' + (want || 'off'));
 			}
 			window.__tmOrient = {
-				need: function (on) { needs = on === true; if (!needs) backed = false; render(); },
+				need: function (on, what) {
+					needs = on === true; if (!needs) backed = false;
+					if (what) verb = String(what);
+					if (shown === 'sideways') line.textContent = 'Turn your phone sideways to ' + verb;
+					render();
+				},
 				takeBack: function () { var b = backed; backed = false; return b; },
 				// The blocking card is up: the phone is upright and the screen needs landscape.
 				blocked: function () { return shown === 'sideways'; }

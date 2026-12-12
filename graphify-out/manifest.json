@@ -5000,9 +5000,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/README.md": {
-    "mtime": 1795911299.8554769,
-    "seen": 1796891837.1768103,
-    "ast_hash": "dd348a1dfd796c3aa772d84628d317c3",
+    "mtime": 1797038827.4199543,
+    "seen": 1797039208.1256564,
+    "ast_hash": "75e150d77d0634dab5f1a00705270ce1",
     "semantic_hash": ""
   },
   ".github/workflows/defold-ios.yml": {
@@ -6788,9 +6788,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/presence/chat.lua": {
-    "mtime": 1796885149.2597022,
-    "seen": 1796891837.1760755,
-    "ast_hash": "9b91cf8f3f6a0e39933ffeae40379879",
+    "mtime": 1797038141.5910962,
+    "seen": 1797039208.1247544,
+    "ast_hash": "6883bb94c5a2fee8847cef1cdff896a8",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/presence/figure.lua": {
@@ -8732,9 +8732,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-minigames.mjs": {
-    "mtime": 1795966110.2945895,
-    "seen": 1796891837.1763315,
-    "ast_hash": "d4b68666ebe753d2d8729bbb340f33c3",
+    "mtime": 1797038145.1894772,
+    "seen": 1797039208.1250522,
+    "ast_hash": "192614ff62f9e3e3469093ee38b2d313",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/lab-minigames.mjs": {
@@ -12560,9 +12560,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/web/engine_template.html": {
-    "mtime": 1796891842.3708909,
-    "seen": 1796892159.3754423,
-    "ast_hash": "a82fc3b83715e8d6806588d8a4094937",
+    "mtime": 1797038572.310536,
+    "seen": 1797039208.125676,
+    "ast_hash": "7cb5f01375ff138545952d5dda75553c",
     "semantic_hash": ""
   },
   "apps/web/src/app/api/studio/README.md": {
@@ -19730,9 +19730,9 @@
     "semantic_hash": ""
   },
   ".scratch/backpack-app/tools/export-minigames.mjs": {
-    "mtime": 1795966110.2945895,
-    "seen": 1796891837.175836,
-    "ast_hash": "d4b68666ebe753d2d8729bbb340f33c3",
+    "mtime": 1797038145.1894772,
+    "seen": 1797039208.1244934,
+    "ast_hash": "192614ff62f9e3e3469093ee38b2d313",
     "semantic_hash": ""
   },
   ".scratch/backpack-app/tools/export-npc-talk.mjs": {
@@ -26102,9 +26102,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/orientation.lua": {
-    "mtime": 1796891842.3636649,
-    "seen": 1796892159.3744059,
-    "ast_hash": "8e6fddb22b2429df3b011926a1b7e7ac",
+    "mtime": 1797038572.3107953,
+    "seen": 1797039208.1246226,
+    "ast_hash": "784a659a1c01a3f2d545cdfe8aa16191",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/pond/fish.go": {
@@ -26153,6 +26153,222 @@
     "mtime": 1796925543.6848738,
     "seen": 1796925947.9599004,
     "ast_hash": "c416dd42ba325f947204b1052a82bc22",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/odyssey.lua": {
+    "mtime": 1797037755.807616,
+    "seen": 1797039208.1246197,
+    "ast_hash": "ba139d1cad5e1f96b0587d634f3e9742",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/odyssey_data.lua": {
+    "mtime": 1797038334.8383424,
+    "seen": 1797039208.1246212,
+    "ast_hash": "7a88bd3650ec37cc1f9ecbe90eed0de1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/odyssey/game.go": {
+    "mtime": 1797037925.796807,
+    "seen": 1797039208.1247344,
+    "ast_hash": "f08d57eafed78d5afacaac961f26fb1e",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/main/odyssey/odyssey.go": {
+    "mtime": 1797037925.799807,
+    "seen": 1797039208.1247356,
+    "ast_hash": "99876da89fdc9ba2b066f16305854482",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/test/odyssey_test.lua": {
+    "mtime": 1797037755.807729,
+    "seen": 1797039208.1249683,
+    "ast_hash": "a99bedad4200f976b3c9081679d1a1da",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/export-odyssey.mjs": {
+    "mtime": 1797038333.9505723,
+    "seen": 1797039208.125055,
+    "ast_hash": "991e0502c0d18bb594e317e8fe467a26",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/lab-odyssey.mjs": {
+    "mtime": 1797038580.7168436,
+    "seen": 1797039208.1250677,
+    "ast_hash": "81300f80536b7f2eab2a0689b383fa6d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/minigames/icon-odyssey.png": {
+    "mtime": 1797038334.8353424,
+    "seen": 1797039208.127025,
+    "ast_hash": "d36e69c9e6d18c1fe1206c31b4a8fc3f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/01_bg_sky.png": {
+    "mtime": 1797038334.2593248,
+    "seen": 1797039208.1270719,
+    "ast_hash": "0b0a117063d5f0962ec3d5bda347fcb6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/02_island_small_far.png": {
+    "mtime": 1797038334.6063354,
+    "seen": 1797039208.1270728,
+    "ast_hash": "dcba6dfa3c2501a184e2cca78715f4a9",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/03_island_large_flower.png": {
+    "mtime": 1797038334.6563368,
+    "seen": 1797039208.1270735,
+    "ast_hash": "2f1c68d11a732b6f100b4a4bdd5b7b14",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/04_wave_back.png": {
+    "mtime": 1797038334.3943288,
+    "seen": 1797039208.127074,
+    "ast_hash": "c09ba9659ee843767ad4e5dc28b7171d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/05_wave_mid.png": {
+    "mtime": 1797038334.5033321,
+    "seen": 1797039208.1270747,
+    "ast_hash": "93f7fcd861e17ebbf24d367f795dfd8a",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/06_boat_sail.png": {
+    "mtime": 1797038334.6863377,
+    "seen": 1797039208.1270754,
+    "ast_hash": "b95d3f9254dcb196e5ed0fc393fbb2a7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/07_char_bunny.png": {
+    "mtime": 1797038334.6963382,
+    "seen": 1797039208.1270761,
+    "ast_hash": "d9c105f786d92f6d2b55f5d5d95a0822",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/08_outfit_helmet_greek.png": {
+    "mtime": 1797038334.7043383,
+    "seen": 1797039208.1270766,
+    "ast_hash": "2794a25ec21223e15f44e54742c0c5b3",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/09_boat_hull.png": {
+    "mtime": 1797038334.7233388,
+    "seen": 1797039208.127077,
+    "ast_hash": "51a5122515fbff1e03f2392b56100429",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/10_wave_front.png": {
+    "mtime": 1797038334.5913348,
+    "seen": 1797039208.1270778,
+    "ast_hash": "f1f546ac8ec212d0ba4e1457aa1896e4",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/landing_bg_beach_sand.png": {
+    "mtime": 1797038334.7423396,
+    "seen": 1797039208.1270783,
+    "ast_hash": "e6a3eba4bdf881647c83e8a99011131b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/landing_prop_fishing_net.png": {
+    "mtime": 1797038334.7833407,
+    "seen": 1797039208.127079,
+    "ast_hash": "f593dfe85e466a24d2f32012d1eb3472",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/landing_prop_message_bottle.png": {
+    "mtime": 1797038334.7673402,
+    "seen": 1797039208.1270795,
+    "ast_hash": "9b7b5d115d138d77c38c3f90c2034b60",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/landing_prop_sand_mound_starfish.png": {
+    "mtime": 1797038334.7703404,
+    "seen": 1797039208.12708,
+    "ast_hash": "37ff7b2998e2c5ec1b113b6a65b0aee2",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/landing_prop_sandcastle_bucket.png": {
+    "mtime": 1797038334.7653403,
+    "seen": 1797039208.1270807,
+    "ast_hash": "c27a1c80e81e61d3691417c1aed494d3",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/landing_wave_crest_right.png": {
+    "mtime": 1797038334.75734,
+    "seen": 1797039208.1270812,
+    "ast_hash": "1fe0ae98df77699eccab1ecc0f7a0bcf",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/ph_clock.png": {
+    "mtime": 1797038334.8073416,
+    "seen": 1797039208.1270819,
+    "ast_hash": "657c80106ca3af5206f6c8ded96a96ac",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/ph_crab.png": {
+    "mtime": 1797038334.8053415,
+    "seen": 1797039208.1270826,
+    "ast_hash": "cf711e64e9f632197a737347d841e46d",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/ph_flag.png": {
+    "mtime": 1797038334.8073416,
+    "seen": 1797039208.1270833,
+    "ast_hash": "b47d63a3d11965868314b62bd54e0c02",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/ph_gust.png": {
+    "mtime": 1797038334.8083415,
+    "seen": 1797039208.127084,
+    "ast_hash": "6cc368b2ed20afa09b5ef0ecae4664bc",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/round.png": {
+    "mtime": 1797038334.8043413,
+    "seen": 1797039208.1270847,
+    "ast_hash": "e361a3349cf39b0a8afe6fa67fc5b5cb",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/star_01.png": {
+    "mtime": 1797038334.726339,
+    "seen": 1797039208.1270852,
+    "ast_hash": "420a4f15f866d7803f7d63a1d6a287df",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/star_02.png": {
+    "mtime": 1797038334.7293391,
+    "seen": 1797039208.1270862,
+    "ast_hash": "fc8d8ea81a80019e430ce22102df154f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/star_03.png": {
+    "mtime": 1797038334.7323391,
+    "seen": 1797039208.1270869,
+    "ast_hash": "068b83bd7e993d98a13e1e1ae82e122f",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/star_04.png": {
+    "mtime": 1797038334.7343392,
+    "seen": 1797039208.1270876,
+    "ast_hash": "c344f4f5639f39656ac75a00516d6ba7",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/star_05.png": {
+    "mtime": 1797038334.7363393,
+    "seen": 1797039208.127088,
+    "ast_hash": "6626bd5b22e122b42365ea88fcb54301",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/ui_life_ring.png": {
+    "mtime": 1797038334.8023415,
+    "seen": 1797039208.1270888,
+    "ast_hash": "5fc6afabed58e925ff6bd8330d66b4c6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/odyssey/ui_title_scroll.png": {
+    "mtime": 1797038334.797341,
+    "seen": 1797039208.1270895,
+    "ast_hash": "70e8854d4b6e48bee704292a6bdb464a",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

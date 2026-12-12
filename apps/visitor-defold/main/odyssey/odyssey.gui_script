@@ -1,0 +1,758 @@
+-- The Odyssey Dash (odyssey_scene/HANDOFF.md): the beach landing screen, the intro into the sea, the three-lane
+-- run, and the game-over and finish cards. The rules are lua/odyssey.lua; the art's layout and every tunable
+-- number are lua/odyssey_data.lua (tools/export-odyssey.mjs). This script only draws and reads the pointer.
+--
+-- This GUI lives in its own collection (main/odyssey/odyssey.collection), loaded by loader.script when the
+-- computer's "The Odyssey Dash" app is opened; it opens itself in init and tells the loader to unload it.
+-- Like the other mini-games it draws into a sheet of CSS px (the 390x844 design is fit-scaled, so the sheet is
+-- scaled by Screen.css and pinned to the frame's corner) and reads taps through the stretched action point.
+-- It is landscape-only like the fishing view: lua/orientation.lua asks the page for its turn-sideways card.
+--
+-- Node order is the draw order: sky, the beach, the sea (wave row, then that lane's layer, three times), the HUD,
+-- the card. The boat and the lane's objects sit in a lane's layer, so the wave row in front covers them.
+local Odyssey = require "lua.odyssey"
+local Data = require "lua.odyssey_data"
+local Screen = require "lua.screen"
+local Overlays = require "lua.overlays"
+local Orientation = require "lua.orientation"
+local Session = require "main.session"
+
+local AUDIO, HUD, LOADER = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/odyssey#loader"
+local PRESS, BACK, ENTER, JUMP, UP, DOWN = hash("press"), hash("back"), hash("enter"), hash("jump"), hash("up"), hash("down")
+local SIZE = { ui = 32, body = 32, title = 48 } -- the fonts' design sizes (main/gui/*.font)
+
+local function hex(s, a)
+  s = s:gsub("#", "")
+  return vmath.vector4(tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, a or 1)
+end
+-- The mock's colours (landing_scene.json styles): navy ink, cream fills, yellow and dark-brown outlines.
+local NAVY, CREAM, YELLOW, BROWN, GOLD = hex("1b2a7a"), hex("fff4dc"), hex("f7b92b"), hex("4a3a35"), hex("ffd45e")
+local PALE = hex("fff1c9")
+local CFG, MOCK, BOAT = Data.config, Data.landing.screen, Data.config.boat
+local PARTS = BOAT.parts
+local SAVE = sys.get_save_file("TinyMuseums", "odyssey")
+
+local function probe(line)
+  if not Session.hooks then return end
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+
+local function lerp(a, b, t) return a + (b - a) * t end
+local function ease(t) t = math.max(0, math.min(1, t)); return t * t * (3 - 2 * t) end
+
+---------------------------------------------------------------- nodes
+-- Every node hangs from the sheet (directly or through a layer), placed in CSS px from the sheet's top-left (y
+-- down; GUI y is up, so y is negated) with its pivot at its top-left. Deleting a layer deletes what hangs from it.
+
+local WAVES = { { "wave_back", "04_wave_back", "wb" }, { "wave_mid", "05_wave_mid", "wm" }, { "wave_front", "10_wave_front", "wf" } }
+local TEXTURE = { ["01_bg_sky"] = "sky", ["04_wave_back"] = "wb", ["05_wave_mid"] = "wm", ["10_wave_front"] = "wf" }
+local function texture_of(file)
+  return TEXTURE[file] or ((file:find("^landing_") or file == "ui_title_scroll") and "lnd" or "spr")
+end
+
+local function box(parent, file, x, y, w, h, color)
+  local n = gui.new_box_node(vmath.vector3(x, -y, 0), vmath.vector3(w, h, 0))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+  gui.set_inherit_alpha(n, true)
+  if file then gui.set_texture(n, texture_of(file)); gui.play_flipbook(n, file) end
+  if color then gui.set_color(n, color) end
+  gui.set_parent(n, parent)
+  return n
+end
+
+-- A rounded box sliced from the 144 px disc, its corners given radius r.
+local function rrect(parent, x, y, w, h, r, color)
+  r = math.max(0.5, math.min(r, w / 2, h / 2))
+  local k = r / 71
+  local n = box(parent, "round", x, y, w / k, h / k, color)
+  gui.set_slice9(n, vmath.vector4(71, 71, 71, 71))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  return n
+end
+
+local function layer(parent)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_visible(n, false)
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_inherit_alpha(n, true)
+  gui.set_parent(n, parent)
+  return n
+end
+
+-- Text centred on (cx, cy); px is the CSS font size.
+local function text(parent, s, cx, cy, px, font, color)
+  font = font or "ui"
+  local n = gui.new_text_node(vmath.vector3(cx, -cy, 0), s)
+  gui.set_font(n, font)
+  gui.set_color(n, color or NAVY)
+  local k = px / SIZE[font]
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
+  gui.set_inherit_alpha(n, true)
+  gui.set_parent(n, parent)
+  return n
+end
+
+local function place(n, x, y, w, h)
+  gui.set_position(n, vmath.vector3(x, -y, 0))
+  gui.set_size(n, vmath.vector3(w, h, 0))
+end
+
+---------------------------------------------------------------- the window
+
+local function apply_sheet(self)
+  local S = self.S
+  gui.set_scale(self.sheet, vmath.vector3(S.css, S.css, 1))
+  gui.set_position(self.sheet, vmath.vector3(S.left, S.top, 0))
+  gui.set_alpha(self.sheet, self.alpha)
+end
+
+local function sync(self)
+  local S = Screen.live()
+  local sig = ("%.2f %.2f %.4f"):format(S.css_w, S.css_h, S.css)
+  if sig == self.screen_sig then return false end
+  self.screen_sig, self.S, self.W, self.H = sig, S, S.css_w, S.css_h
+  apply_sheet(self)
+  return true
+end
+
+-- Design px (the sea scene's 4804x2023 canvas) to CSS px: by height.
+local function sea_scale(self) return self.H / CFG.canvas.height end
+
+-- The landing composition: the 1366x768 mock, fitted and centred; m is CSS px per mock px.
+local function mock_fit(self)
+  local m = math.min(self.W / MOCK.width, self.H / MOCK.height)
+  return m, (self.W - MOCK.width * m) / 2, (self.H - MOCK.height * m) / 2
+end
+
+local function landing_element(name)
+  for _, e in ipairs(Data.landing.elements) do if e.name == name then return e end end
+end
+
+---------------------------------------------------------------- boat geometry
+
+local PART_ART = { boat_sail = "06_boat_sail", character = "07_char_bunny", outfit_helmet_greek = "08_outfit_helmet_greek", boat_hull = "09_boat_hull" }
+local PART_LAYER = { boat_sail = "boat_sail", character = "char_bunny", outfit_helmet_greek = "outfit_helmet_greek", boat_hull = "boat_hull" }
+local HULL = Data.layers.boat_hull
+-- The point the boat scales about when it changes lanes: the bottom of the hull, in group-local design px.
+local PIVOT = { x = HULL.w / 2, y = HULL.y + HULL.h - BOAT.group_origin.y }
+
+-- A boat part's rect in CSS px sailing in the sea, at a lane pose (dy design px down, scale k) and bob.
+local function play_rect(self, part, dy, k, bob)
+  local s = sea_scale(self)
+  local L = Data.layers[PART_LAYER[part.name]]
+  local px = BOAT.group_origin.x + PIVOT.x + (part.dx - PIVOT.x) * k
+  local py = BOAT.group_origin.y + dy + bob + PIVOT.y + (part.dy - PIVOT.y) * k
+  return { px * s, py * s, L.w * k * s, L.h * k * s }
+end
+
+-- The sail and hull on the beach (landing_scene.json: the sail and hull are scaled apart, no one inside).
+local function home_rect(self, name)
+  local m, ox, oy = mock_fit(self)
+  local e = landing_element(name)
+  local L = Data.layers[PART_LAYER[name]]
+  return { ox + e.x * m, oy + e.y * m, L.w * e.scale * m, L.h * e.scale * m }
+end
+
+---------------------------------------------------------------- building
+
+-- The HUD: the timer pill top-left, "N x" and the life ring top-right, and the way out beside the timer.
+local function build_hud(self)
+  local m = mock_fit(self)
+  local hud = self.hud
+  local px, py, pw, ph = 43 * m, 30 * m, 149 * m, 53 * m
+  rrect(hud, px, py, pw, ph, 12 * m, BROWN)
+  rrect(hud, px + 3 * m, py + 3 * m, pw - 6 * m, ph - 6 * m, 10 * m, CREAM)
+  box(hud, "ph_clock", px + 11 * m, py + 8 * m, 37 * m, 37 * m)
+  self.timer_text = text(hud, Odyssey.clock(self.game.time_left), px + 98 * m, py + ph / 2, 21 * m, "ui", BROWN)
+  self.timer_shown = nil
+  local ring = Data.sizes.ui_life_ring
+  local rh = 66 * m
+  local rw = rh * ring.w / ring.h
+  local rx = self.W - 31 * m - rw
+  box(hud, "ui_life_ring", rx, 18 * m, rw, rh)
+  self.rings_text = text(hud, ("%d x"):format(self.game.rings), rx - 50 * m, 18 * m + rh / 2, 34 * m, "ui", NAVY)
+  self.rings_shown = nil
+  local cx, cy, r = px + pw + 34 * m, py + ph / 2, 21 * m
+  rrect(hud, cx - r, cy - r, 2 * r, 2 * r, r, BROWN)
+  rrect(hud, cx - r + 3 * m, cy - r + 3 * m, 2 * r - 6 * m, 2 * r - 6 * m, r, CREAM)
+  for _, a in ipairs({ 45, -45 }) do
+    local bar = rrect(hud, cx - 9 * m, cy - 1.8 * m, 18 * m, 3.6 * m, 1.8 * m, BROWN)
+    gui.set_pivot(bar, gui.PIVOT_CENTER)
+    gui.set_position(bar, vmath.vector3(cx, -cy, 0))
+    gui.set_euler(bar, vmath.vector3(0, 0, a))
+  end
+  self.hud_hits = { { label = "close", r = { x = cx - r - 8, y = cy - r - 8, w = 2 * r + 16, h = 2 * r + 16 }, fn = function() self.leave(self) end } }
+end
+
+-- The beach is drawn for a 16:9 window. On a wider or squarer one the sand's edges would show the sky, so flat
+-- fills in the sand's and the sea's own colours (sampled from the mock) carry them out to the window's edges.
+local SAND, WET, SEA = hex("f1d392"), hex("f4dfae"), hex("3fc0f0")
+local function edge_fills(self, m, ox, oy, sand)
+  local horizon = oy + 470 * m
+  local bottom = oy + (sand.y + Data.sizes.landing_bg_beach_sand.h * sand.scale) * m
+  if bottom < self.H then box(self.land, nil, 0, bottom - 1, self.W, self.H - bottom + 1, SAND) end
+  if ox > 0 then
+    box(self.land, nil, 0, horizon, ox + 1, self.H - horizon, SAND)
+    local shore = oy + 700 * m
+    box(self.land, nil, ox + MOCK.width * m - 1, horizon, ox + 1, shore - horizon, SEA)
+    box(self.land, nil, ox + MOCK.width * m - 1, shore, ox + 1, self.H - shore, WET)
+  end
+end
+
+-- The beach (landing_scene.json), in its own order; the sky is the sheet's first node.
+local function build_landing(self)
+  local m, ox, oy = mock_fit(self)
+  self.home_parts, self.twinkle = {}, {}
+  for _, e in ipairs(Data.landing.elements) do
+    if e.z < 20 and e.name ~= "bg_sky" then
+      if e.name == "boat_sail" or e.name == "boat_hull" then
+        local r = home_rect(self, e.name)
+        self.home_parts[e.name] = r
+        self.parts[e.name] = box(self.land, PART_ART[e.name], r[1], r[2], r[3], r[4])
+      elseif e.name == "hermit_crab" then
+        self.crab = box(self.land, "ph_crab", ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
+      elseif e.name == "player_character" then
+        local L = Data.layers.char_bunny
+        local h = e.h * m
+        local w = h * L.w / L.h
+        self.stand = { ox + e.x * m + (e.w * m - w) / 2, oy + e.y * m, w, h }
+        self.parts.hero = box(self.land, "07_char_bunny", self.stand[1], self.stand[2], w, h)
+      elseif e.file and e.file:find("^star_") then
+        local st
+        for _, s in ipairs(Data.stars) do if s.id == e.file then st = s end end
+        self.twinkle[#self.twinkle + 1] = box(self.land, e.file, ox + e.x * m, oy + e.y * m, st.w * e.scale * m, st.h * e.scale * m)
+      elseif e.file and Data.sizes[e.file] then
+        local size = Data.sizes[e.file]
+        if e.name == "beach_sand" then edge_fills(self, m, ox, oy, e) end
+        box(self.land, e.file, ox + e.x * m, oy + e.y * m, size.w * e.scale * m, size.h * e.scale * m)
+      end
+    end
+  end
+end
+
+local function build_sea(self)
+  local s = sea_scale(self)
+  self.tiles, self.lane_layers, self.obj_layers, self.boat_layers = {}, {}, {}, {}
+  for i, w in ipairs(WAVES) do
+    local L = Data.layers[w[1]]
+    local set = {}
+    for k = 1, 3 do set[k] = box(self.sea, w[2], 0, L.y * s, L.w * s, L.h * s) end
+    self.tiles[w[1]] = set
+    -- A lane's layer holds its objects, then the boat on top of them.
+    self.lane_layers[i] = layer(self.sea)
+    self.obj_layers[i] = layer(self.lane_layers[i])
+    self.boat_layers[i] = layer(self.lane_layers[i])
+  end
+  -- The character and helmet wait (hidden) beside the beach; reparent_boat moves all four parts into a lane layer
+  -- together, in drawing order (set_parent leaves a node that is already a child where it is, so none may start there).
+  for _, part in ipairs(PARTS) do
+    if not self.parts[part.name] then self.parts[part.name] = box(self.land, PART_ART[part.name], 0, 0, 1, 1) end
+  end
+end
+
+local function reparent_boat(self, lane)
+  for _, part in ipairs(PARTS) do gui.set_parent(self.parts[part.name], self.boat_layers[lane], false) end
+  self.boat_lane = lane
+end
+
+local function button(parent, label, cx, cy, w, h, m, big)
+  rrect(parent, cx - w / 2, cy - h / 2, w, h, h / 2, YELLOW)
+  rrect(parent, cx - w / 2 + 6 * m, cy - h / 2 + 6 * m, w - 12 * m, h - 12 * m, h / 2 - 6 * m, PALE)
+  text(parent, label, cx, cy, (big and 26 or 22) * m, "ui", NAVY)
+  return { x = cx - w / 2, y = cy - h / 2, w = w, h = h }
+end
+
+-- The card for this phase: the title scroll with START SAILING at home; a scroll with a result and one big
+-- button after a run. Its hits go in ui_hits, which a rebuild replaces.
+local function build_ui(self)
+  local g = self.game
+  local m, ox, oy = mock_fit(self)
+  local ui = self.ui
+  self.ui_hits = {}
+  if g.phase == "home" then
+    local e = landing_element("ui_title_scroll")
+    box(ui, "ui_title_scroll", ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
+    text(ui, "The Odyssey Dash", ox + 650 * m, oy + 203 * m, 40 * m, "title", NAVY)
+    text(ui, "Surf the waves, catch the stars,\ndodge the obstacles!", ox + 650 * m, oy + 285 * m, 22 * m, "body", NAVY)
+    local r = button(ui, "START SAILING", ox + (515 + 247 / 2) * m, oy + 405 * m, 247 * m, 70 * m, m)
+    self.ui_hits[1] = { label = "start", r = r, fn = function() self:start() end }
+    return
+  end
+  if g.phase ~= "game_over" and g.phase ~= "finish" then return end
+  local title, lines, label, fn, name
+  if g.phase == "game_over" then
+    title, label, fn, name = "Good try!", "Try again!", self.retry, "retry"
+    lines = { ("You caught %d stars."):format(g.stars), "The sea is calling again." }
+  else
+    local sc = g.score
+    title, label, fn, name = "You made it!", "Back to the beach", self.home, "home"
+    lines = {
+      ("%d stars  x %d  =  %d"):format(sc.stars, CFG.score.points_per_star, sc.star_points),
+      ("%d seconds left  x %d  =  %d"):format(sc.seconds_left, CFG.score.points_per_second_left, sc.time_bonus),
+      ("Total  %d%s"):format(sc.total, sc.best and "   New best!" or ""),
+    }
+  end
+  local cw = 640 * m
+  local ch = cw * 366 / 763
+  local cx, cy = self.W / 2, oy + 210 * m
+  box(ui, "ui_title_scroll", cx - cw / 2, cy - ch / 2, cw, ch)
+  -- The block (a title and up to three lines) is centred on the parchment, not the scroll's rolled ends.
+  local top = cy - (46 * m + (#lines - 1) * 27 * m) / 2 - 6 * m
+  text(ui, title, cx, top, 42 * m, "title", NAVY)
+  for i, ln in ipairs(lines) do text(ui, ln, cx, top + 46 * m + (i - 1) * 27 * m, 21 * m, "body", NAVY) end
+  local r = button(ui, label, cx, cy + ch / 2 + 50 * m, 300 * m, 78 * m, m, true)
+  self.ui_hits[1] = { label = name, r = r, fn = function() fn(self) end }
+end
+
+-- What can be tapped, for tools/lab-odyssey.mjs: label:x,y,w,h in CSS px.
+local function probe_hits(self)
+  if not Session.hooks then return end
+  local parts = {}
+  for _, list in ipairs({ self.hud_hits, self.ui_hits }) do
+    for _, h in ipairs(list) do parts[#parts + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(h.label, h.r.x, h.r.y, h.r.w, h.r.h) end
+  end
+  probe(("TM_ODYSSEY_HITS %s %s"):format(self.game.phase, table.concat(parts, " ")))
+end
+
+local function new_ui_layer(self)
+  if self.ui then gui.delete_node(self.ui) end
+  self.ui = layer(self.sheet)
+  build_ui(self)
+  probe_hits(self)
+end
+
+-- Which layers show for the phase.
+local function enter_scene(self)
+  local ph = self.game.phase
+  gui.set_enabled(self.land, ph == "home" or ph == "intro")
+  gui.set_enabled(self.sea, ph ~= "home")
+  gui.set_enabled(self.ui, ph == "home" or ph == "game_over" or ph == "finish")
+  gui.set_alpha(self.ui, 1)
+  gui.set_position(self.land, vmath.vector3(0, 0, 0))
+end
+
+local function build_all(self)
+  if self.root then gui.delete_node(self.root) end
+  local g = self.game
+  g.view_w = self.W / sea_scale(self)
+  self.root = layer(self.sheet)
+  -- The sky covers the whole window, anchored to the top; it pans very slowly with the run.
+  local SK = Data.layers.bg_sky
+  self.sky_k = math.max(self.H / SK.h, self.W / SK.w)
+  self.sky = box(self.root, "01_bg_sky", 0, 0, SK.w * self.sky_k, SK.h * self.sky_k)
+  self.land = layer(self.root)
+  self.sea = layer(self.root)
+  self.hud = layer(self.root)
+  self.ui = nil
+  self.parts, self.objs, self.flag, self.crab = {}, {}, nil, nil
+  build_landing(self)
+  build_sea(self)
+  self.boat_lane = 2
+  gui.set_enabled(self.parts.character, false)
+  gui.set_enabled(self.parts.outfit_helmet_greek, false)
+  -- Resized mid-run: the boat is already in the water.
+  if self.splashed or g.phase == "playing" or g.phase == "game_over" or g.phase == "finish" then
+    reparent_boat(self, 2)
+    local seated = self.landed or g.phase ~= "intro"
+    gui.set_enabled(self.parts.character, seated)
+    gui.set_enabled(self.parts.outfit_helmet_greek, seated)
+    gui.set_enabled(self.parts.hero, false)
+  end
+  build_hud(self)
+  new_ui_layer(self)
+  local m = mock_fit(self)
+  -- Idle life on the beach: the crab scuttles, the stars twinkle.
+  if self.crab then
+    local p = gui.get_position(self.crab)
+    gui.animate(self.crab, "position.x", p.x - 40 * m, gui.EASING_INOUTSINE, 2.4, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+  end
+  for i, n in ipairs(self.twinkle) do
+    gui.animate(n, "color.w", 0.55, gui.EASING_INOUTSINE, 0.9 + i * 0.25, i * 0.2, nil, gui.PLAYBACK_LOOP_PINGPONG)
+  end
+  enter_scene(self)
+end
+
+---------------------------------------------------------------- per-frame layout
+
+local function layout_sky(self)
+  local SK = Data.layers.bg_sky
+  local slack = math.max(0, SK.w * self.sky_k - self.W)
+  local off = 0
+  if slack > 0 then
+    off = (self.game.distance * CFG.parallax.bg_sky * sea_scale(self)) % (slack * 2)
+    if off > slack then off = slack * 2 - off end -- ping-pongs instead of jumping
+  end
+  gui.set_position(self.sky, vmath.vector3(-off, 0, 0))
+end
+
+-- Wave rows: three copies each, every other one mirrored so the edges meet (the art does not tile). rise is
+-- 1 once the rows are up; during the intro each row comes up a little after the one behind it.
+local function layout_waves(self, rise)
+  local s = sea_scale(self)
+  for i, w in ipairs(WAVES) do
+    local name = w[1]
+    local L = Data.layers[name]
+    local tw = L.w * s
+    local scroll = self.game.distance * CFG.parallax[name] * s
+    local first = math.floor(scroll / tw)
+    local up = 1 - ease(rise * 1.4 - 0.2 * (i - 1))
+    local drop = up * (self.H - L.y * s + 40)
+    for k = 1, 3 do
+      local idx = first + k - 1
+      local x = idx * tw - scroll
+      local n = self.tiles[name][k]
+      local mirrored = idx % 2 == 1
+      gui.set_enabled(n, rise > 0)
+      gui.set_position(n, vmath.vector3(mirrored and x + tw or x, -(L.y * s + drop), 0))
+      gui.set_scale(n, vmath.vector3(mirrored and -1 or 1, 1, 1))
+    end
+  end
+end
+
+-- Where an object sits against its lane's boat-centre line, in design px (a star floats, a rock is half under
+-- the wave in front).
+local DROP = { star = 60, wind = -40, minor_obstacle = 150, big_obstacle = 200 }
+
+local ART_OF = { minor_obstacle = "02_island_small_far", big_obstacle = "03_island_large_flower", wind = "ph_gust" }
+
+local function layout_objects(self)
+  local g = self.game
+  local s = sea_scale(self)
+  local seen = {}
+  for _, o in ipairs(g.objects) do
+    local x = (BOAT.screen_x + (o.x - g.distance)) * s
+    if x + o.w * s > -50 and x < self.W + 50 then
+      local n = self.objs[o.id]
+      if not n then
+        n = box(self.obj_layers[o.lane + 1], o.variant or ART_OF[o.kind], 0, 0, 1, 1, o.kind == "wind" and vmath.vector4(1, 1, 1, 0.65) or nil)
+        self.objs[o.id] = n
+      end
+      seen[o.id] = true
+      local k = CFG.lanes.list[o.lane + 1].boat_scale
+      local w, h = o.w * k * s, o.h * k * s
+      local drop = DROP[o.kind]
+      if o.kind == "star" then drop = drop + math.sin(socket.gettime() * 2.4 + o.id) * 8 + o.h * k / 2 end
+      if o.kind == "wind" then drop = drop + o.h / 2 end
+      place(n, x, (g:lane_y(o.lane) + drop) * s - h, w, h)
+    end
+  end
+  for id, n in pairs(self.objs) do
+    if not seen[id] then gui.delete_node(n); self.objs[id] = nil end
+  end
+  -- The finish marker, a flag at the end of the course (art still to come).
+  local fx = (BOAT.screen_x + (g:finish_x() - g.distance)) * s
+  if fx > -300 and fx < self.W + 300 then
+    if not self.flag then self.flag = box(self.obj_layers[1], "ph_flag", 0, 0, 1, 1) end
+    local fh = 900 * s
+    place(self.flag, fx, (g:lane_y(1) + 200) * s - fh, fh / 2, fh)
+  elseif self.flag then
+    gui.delete_node(self.flag)
+    self.flag = nil
+  end
+end
+
+-- The boat in the sea: the lane pose, the idle bob, the bonk's shake, the blink, the helmet's drop-in and, after
+-- the last ring, the character shaking its head.
+local function layout_boat(self, shake)
+  local g = self.game
+  local s = sea_scale(self)
+  local dy, k = g:boat_pose()
+  local bob = math.sin(socket.gettime() * 2 * math.pi / BOAT.bob_period_s) * BOAT.bob_amplitude_px
+  local alpha = g:blink_visible() and 1 or 0.3
+  for _, part in ipairs(PARTS) do
+    local n = self.parts[part.name]
+    local r = play_rect(self, part, dy, k, bob)
+    r[1] = r[1] + shake
+    if part.name == "outfit_helmet_greek" and self.helmet_t then r[2] = r[2] - (1 - ease(self.helmet_t / 0.3)) * 60 * s end
+    if part.name == "character" and g.phase == "game_over" then
+      gui.set_pivot(n, gui.PIVOT_S)
+      place(n, r[1] + r[3] / 2, r[2] + r[4], r[3], r[4])
+      gui.set_euler(n, vmath.vector3(0, 0, math.sin(socket.gettime() * 11) * 9))
+    else
+      if part.name == "character" then gui.set_pivot(n, gui.PIVOT_NW); gui.set_euler(n, vmath.vector3(0, 0, 0)) end
+      place(n, r[1], r[2], r[3], r[4])
+    end
+    gui.set_alpha(n, alpha)
+  end
+end
+
+local function burst(self, x, y, n, color)
+  local d = self.H * 0.07
+  for i = 1, n do
+    local a = (i / n) * math.pi * 2
+    local node = box(self.sheet, "round", x, y, 10, 10, color)
+    gui.set_pivot(node, gui.PIVOT_CENTER)
+    gui.set_position(node, vmath.vector3(x, -y, 0))
+    gui.animate(node, "position", vmath.vector3(x + math.cos(a) * d, -(y - math.abs(math.sin(a)) * d - d * 0.3), 0), gui.EASING_OUTQUAD, 0.45)
+    gui.animate(node, "color.w", 0, gui.EASING_INQUAD, 0.45, 0, function() gui.delete_node(node) end)
+    gui.animate(node, "scale", vmath.vector3(0.2, 0.2, 1), gui.EASING_INQUAD, 0.45)
+  end
+end
+
+-- The intro after START SAILING: the card fades; the character hops from the sand into the hull and the helmet
+-- goes on; the boat slides off the sand into the water with a splash; the beach scrolls away as the waves rise
+-- and the boat settles into its lane. Rects are CSS px; the boat keeps its beach scale (the mock's 0.377 and
+-- the sea's 768/2023 agree) and only its position, and the sail's size, change.
+local function layout_intro(self)
+  local g = self.game
+  local p = g:intro_progress()
+  local m = mock_fit(self)
+  local wx, wy = 120 * m, 36 * m -- the water just off the beach, from the sand
+  gui.set_alpha(self.ui, 1 - ease(p.hop * 3))
+  if p.hop * 3 >= 1 then gui.set_enabled(self.ui, false) end
+
+  local _, k0 = g:boat_pose()
+  local C = {}
+  for _, part in ipairs(PARTS) do C[part.name] = play_rect(self, part, 0, k0, 0) end
+  local A = self.home_parts
+  local slide, rise = ease(p.slide), ease(p.rise)
+  local function boat_rect(name)
+    local a, c = A[name], C[name]
+    local bx, by = a[1] + wx * slide, a[2] + wy * slide
+    return { lerp(bx, c[1], rise), lerp(by, c[2], rise), lerp(a[3], c[3], rise), lerp(a[4], c[4], rise) }
+  end
+  local hull = boat_rect("boat_hull")
+  local dx, dy = hull[1] - C.boat_hull[1], hull[2] - C.boat_hull[2]
+  local function crew_rect(name) local c = C[name]; return { c[1] + dx, c[2] + dy, c[3], c[4] } end
+
+  if p.hop < 1 then
+    local t = ease(p.hop)
+    local seat = crew_rect("character")
+    local st = self.stand
+    if not self.hopped then self.hopped = true; play("jump") end
+    place(self.parts.hero, lerp(st[1], seat[1], t), lerp(st[2], seat[2], t) - math.sin(t * math.pi) * 90 * m, lerp(st[3], seat[3], t), lerp(st[4], seat[4], t))
+  elseif not self.landed then
+    self.landed = true
+    gui.set_enabled(self.parts.hero, false)
+    gui.set_enabled(self.parts.character, true)
+    gui.set_enabled(self.parts.outfit_helmet_greek, true)
+    self.helmet_t = 0
+    local c = crew_rect("character")
+    burst(self, c[1] + c[3] / 2, c[2], 6, GOLD)
+    play("select")
+  end
+  if self.helmet_t then self.helmet_t = self.helmet_t + self.dt; if self.helmet_t >= 0.3 then self.helmet_t = nil end end
+
+  if p.slide > 0 and not self.splashed then
+    self.splashed = true
+    local h = A.boat_hull
+    burst(self, h[1] + h[3] * 0.7, h[2] + h[4] * 0.8, 8, hex("ffffff", 0.9))
+    play("pond-splash")
+    reparent_boat(self, 2) -- into the sea's middle lane, so the wave row in front covers the keel
+  end
+  for _, part in ipairs(PARTS) do
+    local n = self.parts[part.name]
+    local r = (part.name == "boat_sail" or part.name == "boat_hull") and boat_rect(part.name) or crew_rect(part.name)
+    if part.name == "outfit_helmet_greek" and self.helmet_t then r[2] = r[2] - (1 - ease(self.helmet_t / 0.3)) * 60 * m end
+    place(n, r[1], r[2], r[3], r[4])
+  end
+  gui.set_position(self.land, vmath.vector3(-rise * (self.W + 300 * m), 0, 0))
+  layout_waves(self, p.rise)
+  layout_sky(self)
+end
+
+---------------------------------------------------------------- the run
+
+local function save_best(self) sys.save(SAVE, { best = self.game.best }) end
+
+local function leave(self)
+  if self.closing then return end
+  self.closing = true
+  Overlays.set("odyssey", false)
+  Orientation.need_landscape(false)
+  msg.post(HUD, "cover", { on = false })
+  play("close")
+  msg.post(".", "release_input_focus")
+  probe("TM_ODYSSEY close")
+  msg.post(LOADER, "close")
+end
+
+local function on_events(self, events)
+  for _, e in ipairs(events) do
+    if e.kind == "go" then
+      self.helmet_t = nil
+      new_ui_layer(self)
+      enter_scene(self)
+      probe("TM_ODYSSEY run")
+    elseif e.kind == "star" then
+      play("coin")
+      local s = sea_scale(self)
+      burst(self, (BOAT.screen_x + 560) * s, (self.game:lane_y(e.lane) - 60) * s, 5, GOLD)
+    elseif e.kind == "bump" then play("blip"); self.shake_t = 0.35
+    elseif e.kind == "bonk" then play("warning"); self.shake_t = 0.5
+    elseif e.kind == "game_over" or e.kind == "finish" then
+      play(e.kind == "finish" and "success" or "failure")
+      save_best(self)
+      new_ui_layer(self)
+      enter_scene(self)
+      probe("TM_ODYSSEY " .. e.kind)
+    end
+  end
+end
+
+function init(self)
+  self.alpha = 0
+  self.hud_hits, self.ui_hits = {}, {}
+  self.sheet = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  gui.set_pivot(self.sheet, gui.PIVOT_NW)
+  gui.set_inherit_alpha(self.sheet, true)
+  sync(self)
+  local saved = sys.load(SAVE) or {}
+  self.game = Odyssey.new({ view_w = self.W / sea_scale(self), best = tonumber(saved.best) or 0 })
+  self.leave = leave
+  self.start = function(s)
+    s.game:start()
+    s.hopped, s.landed, s.splashed = nil, nil, nil
+    s.ui_hits = {}
+    play("click")
+    probe("TM_ODYSSEY intro")
+    enter_scene(s)
+    gui.set_enabled(s.ui, true)
+  end
+  self.retry = function(s)
+    s.game:retry()
+    play("select")
+    new_ui_layer(s); enter_scene(s)
+  end
+  self.home = function(s)
+    s.game:home()
+    s.hopped, s.landed, s.splashed, s.helmet_t = nil, nil, nil, nil
+    play("select")
+    build_all(s)
+  end
+  gui.set_render_order(4)
+  build_all(self)
+  Overlays.set("odyssey", true)
+  Orientation.need_landscape(true, "sail")
+  msg.post(HUD, "cover", { on = true })
+  msg.post(".", "acquire_input_focus")
+  play("open")
+  probe("TM_ODYSSEY open")
+end
+
+-- Test builds only (main/odyssey/loader.script's hook): jump to the game-over and finish cards.
+function on_message(self, message_id, message)
+  if not Session.hooks or message_id ~= hash("debug") or self.game.phase ~= "playing" then return end
+  local g = self.game
+  if message.kind == "game_over" then
+    g.rings, g.invincible = 1, 0
+    g.objects[#g.objects + 1] = { id = 9000, kind = "big_obstacle", lane = g:draw_lane(), w = 588, h = 603, x = g.distance + 300 }
+  elseif message.kind == "finish" then
+    g.distance, g.time_left = g.cfg.course.length_px - 40, 33
+  end
+end
+
+function final(self)
+  if self.closing then return end
+  Overlays.set("odyssey", false)
+  Orientation.need_landscape(false)
+  msg.post(HUD, "cover", { on = false })
+end
+
+function update(self, dt)
+  if self.closing then return end
+  if sync(self) then build_all(self) end
+  if self.alpha < 1 then self.alpha = math.min(1, self.alpha + dt / 0.25); gui.set_alpha(self.sheet, self.alpha) end
+  self.dt = dt
+  if Orientation.take_back() then leave(self); return end
+  local g = self.game
+  -- A phone held upright sees the page's turn card: the run waits.
+  if not Orientation.blocked() then on_events(self, g:tick(math.min(dt, 0.1))) end
+  if self.closing then return end
+  if self.shake_t then self.shake_t = self.shake_t - dt; if self.shake_t <= 0 then self.shake_t = nil end end
+  if g.phase == "home" then
+    local bob = math.sin(socket.gettime() * 1.7) * 2.5 -- the boat rocks a little on the sand
+    for _, name in ipairs({ "boat_sail", "boat_hull" }) do
+      local r = self.home_parts[name]
+      gui.set_position(self.parts[name], vmath.vector3(r[1], -(r[2] + bob), 0))
+    end
+    layout_sky(self)
+  elseif g.phase == "intro" then
+    layout_intro(self)
+  else
+    layout_sky(self)
+    layout_waves(self, 1)
+    if g:draw_lane() + 1 ~= self.boat_lane then reparent_boat(self, g:draw_lane() + 1) end
+    local shake = self.shake_t and math.sin(self.shake_t * 45) * 8 * sea_scale(self) * math.min(1, self.shake_t / 0.35) or 0
+    layout_boat(self, shake)
+    layout_objects(self)
+  end
+  local label = Odyssey.clock(g.time_left)
+  if label ~= self.timer_shown then self.timer_shown = label; gui.set_text(self.timer_text, label) end
+  if g.rings ~= self.rings_shown then self.rings_shown = g.rings; gui.set_text(self.rings_text, ("%d x"):format(g.rings)) end
+end
+
+---------------------------------------------------------------- input
+
+local SWIPE = 22 -- CSS px a drag has to travel to be a swipe
+
+local function point(self, action)
+  return (action.x or 0) * self.S.css_w / 390, self.S.css_h - (action.y or 0) * self.S.css_h / 844
+end
+
+local function inside(r, x, y) return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h end
+
+local function press_button(self, x, y)
+  for _, list in ipairs({ self.ui_hits, self.hud_hits }) do
+    for i = #list, 1, -1 do
+      if inside(list[i].r, x, y) then list[i].fn(); return true end
+    end
+  end
+  return false
+end
+
+local function lane_change(self, dir)
+  if self.game:lane_change(dir) then play("tick") end
+end
+
+local function primary(self)
+  local ph = self.game.phase
+  if ph == "home" then self:start()
+  elseif ph == "game_over" then self:retry()
+  elseif ph == "finish" then self:home()
+  elseif ph == "intro" then self.game:skip_intro() end
+end
+
+function on_input(self, action_id, action)
+  if self.closing or Orientation.blocked() then return true end
+  local g = self.game
+  if action_id == BACK and action.pressed then leave(self); return true end
+  if action.pressed and g.phase == "playing" and (action_id == UP or action_id == DOWN) then
+    lane_change(self, action_id == UP and -1 or 1)
+    return true
+  end
+  if (action_id == ENTER or action_id == JUMP) and action.pressed then primary(self); return true end
+  if action_id == nil then
+    -- A swipe fires as soon as the finger has moved far enough, so the boat answers while it is still down.
+    if self.drag and action.x ~= nil and g.phase == "playing" and not self.drag.used then
+      local x, y = point(self, action)
+      local dx, dy = x - self.drag.x, y - self.drag.y
+      if math.abs(dy) >= SWIPE and math.abs(dy) > math.abs(dx) then
+        self.drag.used = true
+        lane_change(self, dy < 0 and -1 or 1)
+      end
+    end
+    return true
+  end
+  if action_id == PRESS then
+    local x, y = point(self, action)
+    if action.pressed then
+      self.drag = { x = x, y = y, used = false }
+      if press_button(self, x, y) then self.drag.used = true
+      elseif g.phase == "intro" then g:skip_intro(); self.drag.used = true end
+    elseif action.released then
+      local d = self.drag
+      self.drag = nil
+      -- A tap in the sea: above the boat is up one lane, below it is down one.
+      if d and not d.used and g.phase == "playing" and math.abs(x - d.x) < SWIPE and math.abs(y - d.y) < SWIPE then
+        local dy = g:boat_pose()
+        lane_change(self, y < (BOAT.group_origin.y + dy + 810) * sea_scale(self) and -1 or 1)
+      end
+    end
+  end
+  return true
+end

@@ -1,12 +1,14 @@
 -- Which way a phone has to be held. One owner: the page (web/engine_template.html, tm-orient), which
 -- draws the turn cards and blocks input. The game only says when the screen it shows needs landscape
--- (today: the fishing view) and reads the card's Back. No Defold calls; html5 only, since the installed
+-- (today: the fishing view and the Odyssey Dash) and reads the card's Back. No Defold calls; html5 only, since the installed
 -- app is locked to landscape.
 local M = {}
 
-function M.need_landscape(on)
+-- verb finishes the card's line, "Turn your phone sideways to <verb>" (default: fish).
+function M.need_landscape(on, verb)
   if not html5 then return end
-  pcall(html5.run, "window.__tmOrient&&window.__tmOrient.need(" .. (on and "true" or "false") .. ")")
+  local arg = (on and verb) and (", " .. string.format("%q", verb)) or ""
+  pcall(html5.run, "window.__tmOrient&&window.__tmOrient.need(" .. (on and "true" or "false") .. arg .. ")")
 end
 
 -- True while the blocking card is up (a phone held upright on a landscape-only screen).

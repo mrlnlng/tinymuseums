@@ -34,3 +34,6 @@ images {
 images {
   image: "/assets/minigames/icon-pond.png"
 }
+images {
+  image: "/assets/minigames/icon-odyssey.png"
+}

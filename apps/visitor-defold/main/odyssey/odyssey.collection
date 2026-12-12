@@ -1,0 +1,6 @@
+name: "odyssey"
+instances {
+  id: "game"
+  prototype: "/main/odyssey/game.go"
+}
+scale_along_z: 0

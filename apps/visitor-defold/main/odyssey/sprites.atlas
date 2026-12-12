@@ -1,0 +1,51 @@
+images {
+  image: "/assets/odyssey/02_island_small_far.png"
+}
+images {
+  image: "/assets/odyssey/03_island_large_flower.png"
+}
+images {
+  image: "/assets/odyssey/06_boat_sail.png"
+}
+images {
+  image: "/assets/odyssey/07_char_bunny.png"
+}
+images {
+  image: "/assets/odyssey/08_outfit_helmet_greek.png"
+}
+images {
+  image: "/assets/odyssey/09_boat_hull.png"
+}
+images {
+  image: "/assets/odyssey/star_01.png"
+}
+images {
+  image: "/assets/odyssey/star_02.png"
+}
+images {
+  image: "/assets/odyssey/star_03.png"
+}
+images {
+  image: "/assets/odyssey/star_04.png"
+}
+images {
+  image: "/assets/odyssey/star_05.png"
+}
+images {
+  image: "/assets/odyssey/ui_life_ring.png"
+}
+images {
+  image: "/assets/odyssey/round.png"
+}
+images {
+  image: "/assets/odyssey/ph_crab.png"
+}
+images {
+  image: "/assets/odyssey/ph_flag.png"
+}
+images {
+  image: "/assets/odyssey/ph_clock.png"
+}
+images {
+  image: "/assets/odyssey/ph_gust.png"
+}

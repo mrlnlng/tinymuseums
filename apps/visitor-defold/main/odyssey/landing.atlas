@@ -1,0 +1,21 @@
+images {
+  image: "/assets/odyssey/landing_bg_beach_sand.png"
+}
+images {
+  image: "/assets/odyssey/landing_wave_crest_right.png"
+}
+images {
+  image: "/assets/odyssey/landing_prop_sandcastle_bucket.png"
+}
+images {
+  image: "/assets/odyssey/landing_prop_message_bottle.png"
+}
+images {
+  image: "/assets/odyssey/landing_prop_sand_mound_starfish.png"
+}
+images {
+  image: "/assets/odyssey/landing_prop_fishing_net.png"
+}
+images {
+  image: "/assets/odyssey/ui_title_scroll.png"
+}

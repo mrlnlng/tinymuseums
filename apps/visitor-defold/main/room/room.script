@@ -29,6 +29,8 @@ local Walker = require "main.room.walker"
 local Decor = require "main.room.decor"
 local Decorate = require "lua.decorate"
 local Broom = require "main.room.broom"
+local DemoRoom = require "main.room.demo"
+local Demo = require "lua.demo_room"
 
 local TAP_PX = 12
 local RADIUS = 9 -- backdrop tiles exist this far either side of the camera
@@ -672,12 +674,13 @@ local function build(self, view)
   if self.can_edit then
     msg.post(ECONOMY, "subscribe") -- the owner's wallet: the shop, and the room's size (decor.lua)
     msg.post("controls#decor", "show", { mode = "idle", name = view.ownerName })
+    if Session.in_demo then msg.post("controls#decor", "demo", { on = true }) end
     -- PersonalRoom.tsx: a room cleaned before the letters existed still counts as clean
     if Room.is_clean(type(view.placements) == "table" and view.placements or {}) then
       msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" })
     end
   end
-  msg.post("presence#presence", "join", { room = view.slug }) -- personal/room.ts presence.key
+  if not Session.in_demo then msg.post("presence#presence", "join", { room = view.slug }) end -- personal/room.ts presence.key
   probe(("TM_PERSONAL %s things=%d width=%d edit=%s open=%s"):format(view.slug, #self.items, self.width, tostring(self.can_edit), tostring(self.open)))
 end
 
@@ -688,9 +691,19 @@ local function load_room(self)
       if room_gen == Session.gen then done(r.status, r.response, r.headers) end
     end, headers, body)
   end
-  self.net = Net.new(transport, self.api_base)
-  self.net:set_member(nil, Account.token)
   local slug = Session.room_slug or ""
+  -- A guest's demo room lives on this device (main/room/demo.lua); its routes never reach the server.
+  Session.in_demo = slug == Demo.SLUG
+  if Session.in_demo then
+    DemoRoom.load()
+    self.demo_account = Account.version
+    self.net = Net.new(DemoRoom.transport(transport, self.api_base), self.api_base)
+    self.net:set_member(nil, Account.token)
+    self.net.member = "demo" -- so the broom and the saves count; the header is dropped before the wire
+  else
+    self.net = Net.new(transport, self.api_base)
+    self.net:set_member(nil, Account.token)
+  end
   self.net:request({ path = "api/bootstrap?room=" .. slug, done = function(r)
     local boot = r.outcome == "ok" and decode(r.body) or nil
     if type(boot) ~= "table" or type(boot.room) ~= "table" then
@@ -839,6 +852,7 @@ function final(self)
     sys.get_config_number("render.clear_color_alpha", 1)) })
   if self.can_edit then msg.post(ECONOMY, "unsubscribe") end
   Session.in_own_room = false
+  Session.in_demo = false
   if self.shade_res then resource.release(self.shade_res.atlas); resource.release(self.shade_res.path) end
 end
 
@@ -886,8 +900,35 @@ local function finish_staff_shop(self)
   probe("TM_TALK shop_done " .. tostring(label))
 end
 
+-- The guest made an account while in the demo room: carry the room into it and open the real one.
+local function demo_signed_up(self)
+  if not Session.in_demo or self.demo_account == Account.version or self.demo_carrying then return end
+  self.demo_account = Account.version
+  self.demo_carrying = true
+  local gen = Session.gen
+  local net = Net.new(function(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+  end, self.api_base)
+  net:set_member(nil, Account.token)
+  net:request({ path = "api/me", done = function(me)
+    local m = me.outcome == "ok" and decode(me.body) or nil
+    local id = type(m) == "table" and type(m.member) == "table" and m.member.id or nil
+    if type(id) ~= "string" then self.demo_carrying = false return end
+    net.member = id
+    DemoRoom.carry(net, function(saved, slug)
+      self.demo_carrying = false
+      if Session.gen ~= gen then return end
+      if slug then
+        msg.post("controls#decor", "toast", { text = saved and "Your room is saved to your account." or "Your room could not be saved." })
+        Session.visit(slug)
+      end
+    end)
+  end })
+end
+
 function update(self, dt)
   if self.net then self.net:update(dt) end
+  if Session.in_demo then demo_signed_up(self) end
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)
   local vw = fh * ww / wh

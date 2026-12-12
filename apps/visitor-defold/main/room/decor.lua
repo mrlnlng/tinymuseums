@@ -18,6 +18,8 @@ local RoomUI = require "lua.room_ui"
 local Camera = require "lua.camera"
 local Shared = require "main.room.shared"
 local Session = require "main.session"
+local Demo = require "lua.demo_room"
+local Catalog = require "lua.catalog"
 local Screen = require "lua.screen"
 
 local M = {}
@@ -71,7 +73,11 @@ local function view_range(self)
 end
 
 -- What the economy service last said the member owns (Session.wallet), read fresh each time.
-local function owned_items() return Session.wallet and Session.wallet.items or {} end
+-- A guest in the demo room owns the starter items and nothing else (lua/demo_room.lua).
+local function owned_items()
+  if Session.in_demo then return Demo.owned(Catalog.STARTER_PROPS) end
+  return Session.wallet and Session.wallet.items or {}
+end
 
 -- PersonalRoom.tsx newRefs: things owned that the drawer has not shown placed yet (tm:room:seen).
 local function seen_path() return sys.get_save_file("TinyMuseums", "room-seen") end
@@ -739,7 +745,7 @@ local function keep_flush(self)
   local key = dirty and tostring(s.draft) .. tostring(s.version) .. tostring(s.inflight) or nil
   if key == self.flush_key then return end
   self.flush_key = key
-  if not html5 then return end
+  if not html5 or Session.in_demo then return end -- the demo room is saved on the device, not the server
   if not dirty then return html5.run("window.__tmRoomFlush=null") end
   html5.run(FLUSH_JS)
   local headers = { '"Content-Type":"application/json"' }

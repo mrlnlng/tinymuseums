@@ -5,7 +5,9 @@ export const SOURCES = {
   coin: { amount: 10, limit: 'daily' },
   secret: { amount: 10, limit: 'once' },
   art: { amount: 5, limit: 'once' },
-  game: { perScore: true, limit: 'daily', cap: 25 },
+  // Games pay one stamp per score point (at most 100 a run) with no daily ceiling: the owner chose
+  // unlimited play-to-earn. The day still keys each run's claim and the wallet's per-day tally.
+  game: { perScore: true, limit: 'daily' },
   note: { amount: 5, limit: 'daily' },
   // The broom's finishing reward: five stamps, once per local day, however many times the room is swept.
   sweep: { amount: 5, limit: 'daily' },
@@ -38,8 +40,6 @@ export type SecretFeature = (typeof SECRET_FEATURES)[number]
 export const GAMES = ['colorrecall', 'sketch', 'pond', 'odyssey'] as const
 
 export type GameId = (typeof GAMES)[number]
-
-export const GAME_DAILY_CAP = SOURCES.game.cap
 
 /** The owner's one-off rate: ten pond pearls were worth one museum stamp. */
 export const PEARLS_PER_STAMP = 10
@@ -123,7 +123,7 @@ export function validateClaim(request: unknown, now: Date): ParsedClaim | null {
       claimKey: `game:${day}:${runId}`,
       day,
       requested: score as number,
-      dailyCap: GAME_DAILY_CAP,
+      dailyCap: null,
     }
   }
 

@@ -199,7 +199,7 @@ test('the account export includes the wallet ledger', async () => {
   await assertInvariant(id)
 })
 
-test('colorrecall and sketch share one 25-coin daily cap', async () => {
+test('games have no daily cap: every run pays its full score', async () => {
   const id = await member()
   assert.deepEqual(await claim(id, gameRequest('colorrecall', 20), now), {
     granted: 20,
@@ -207,16 +207,24 @@ test('colorrecall and sketch share one 25-coin daily cap', async () => {
     capped: false,
   })
   assert.deepEqual(await claim(id, gameRequest('sketch', 20), now), {
-    granted: 5,
-    balance: 25,
+    granted: 20,
+    balance: 40,
     capped: false,
   })
-  assert.deepEqual(await claim(id, gameRequest('colorrecall', 1), now), {
-    granted: 0,
-    balance: 25,
-    capped: true,
+  assert.deepEqual(await claim(id, gameRequest('colorrecall', 100), now), {
+    granted: 100,
+    balance: 140,
+    capped: false,
   })
-  assert.equal((await getWallet(id, today)).today.games, 25)
+  assert.equal((await getWallet(id, today)).today.games, 140)
+  await assertInvariant(id)
+})
+
+test('a repeated game run pays once, with no cap', async () => {
+  const id = await member()
+  const request = gameRequest('colorrecall', 30)
+  assert.equal((await claim(id, request, now) as ClaimResult).granted, 30)
+  assert.deepEqual(await claim(id, request, now), { granted: 0, balance: 30, capped: false, already: true })
   await assertInvariant(id)
 })
 
@@ -230,24 +238,21 @@ test('a new local day resets the daily caps', async () => {
 
   assert.equal((await claim(id, gameRequest('colorrecall', 25), now) as ClaimResult).granted, 25)
   assert.equal((await claim(id, gameRequest('sketch', 25), nextDay) as ClaimResult).granted, 25)
-  assert.equal((await claim(id, gameRequest('colorrecall', 1), now) as ClaimResult).granted, 0)
-  assert.equal((await claim(id, gameRequest('sketch', 1), nextDay) as ClaimResult).granted, 0)
 
   assert.equal((await getWallet(id, today)).today.coin, 10)
   assert.equal((await getWallet(id, '2026-11-02')).today.coin, 10)
+  assert.equal((await getWallet(id, today)).today.games, 25)
   assert.equal((await getWallet(id, '2026-11-02')).today.games, 25)
   await assertInvariant(id)
 })
 
-test('concurrent game claims never exceed the shared daily cap', async () => {
+test('concurrent game claims each pay in full', async () => {
   const id = await member()
   const requests = Array.from({ length: 10 }, () => gameRequest('colorrecall', 5))
   const results = await Promise.all(requests.map((request) => claim(id, request, now)))
   const paid = results.reduce((sum, result) => sum + ('granted' in result ? result.granted : 0), 0)
-  assert.equal(paid, 25)
-  const wallet = await getWallet(id, today)
-  assert.equal(wallet.balance, 25)
-  assert.ok(wallet.balance <= 25)
+  assert.equal(paid, 50)
+  assert.equal((await getWallet(id, today)).balance, 50)
   await assertInvariant(id)
 })
 

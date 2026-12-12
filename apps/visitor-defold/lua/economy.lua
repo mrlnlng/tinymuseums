@@ -12,7 +12,7 @@ M.SOURCES = {
   coin = { amount = 10, limit = "daily" },
   secret = { amount = 10, limit = "once" },
   art = { amount = 5, limit = "once" },
-  game = { per_score = true, limit = "daily", cap = 25 },
+  game = { per_score = true, limit = "daily" }, -- no daily cap
   note = { amount = 5, limit = "daily" },
 }
 M.SECRET_FEATURES = { statue = true, cafe_cat = true, matcha = true, helm = true, beanbag = true, help = true,

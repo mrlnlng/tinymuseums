@@ -709,7 +709,7 @@ local function toolbar_hidden()
   if Here.covered == true then return true end
   if Overlays.decor or Overlays.pond_fish_modal or Overlays.pond_panel then return true end
   local o = Overlays.open
-  if o.sheet or o.npctalk or o.guidetalk or o.arranger or o.coin or o.guestboard or o.backpack or o.museum_map then return true end
+  if o.sheet or o.npctalk or o.guidetalk or o.arranger or o.coin or o.guestboard or o.backpack or o.museum_map or o.odyssey then return true end
   local S = Screen.ui_live()
   local h = S.visible_h or S.css_h or 0
   -- The computer card leaves the bottom clear on a tall frame; on a short one its controls reach the

@@ -53,6 +53,8 @@ for (const id of ['sketch', 'color', 'pond']) {
 }
 await browser.close()
 
-const names = ['round', 'bunny', 'bunny-cheer', 'pencil', 'computer', 'dice', 'star', 'tick', 'cross', 'icon-sketch', 'icon-color', 'icon-pond']
+// icon-odyssey.png is drawn by tools/export-odyssey.mjs (it needs the artist's sail art), but listed here so the
+// atlas keeps it when this script rewrites the file.
+const names = ['round', 'bunny', 'bunny-cheer', 'pencil', 'computer', 'dice', 'star', 'tick', 'cross', 'icon-sketch', 'icon-color', 'icon-pond', 'icon-odyssey']
 writeFileSync(join(app, 'main/gui/minigames.atlas'), names.map((n) => `images {\n  image: "/assets/minigames/${n}.png"\n}\n`).join(''))
 console.log(`wrote assets/minigames/{${names.join(',')}}.png and main/gui/minigames.atlas`)

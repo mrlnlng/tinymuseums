@@ -81,6 +81,13 @@ iOS but plain Lua 5.1 on HTML5: keep `lua/` to the Lua 5.1 language (no `goto`, 
   controller) with one collection proxy per room. It loads, enables, disables and unloads rooms in
   order, holds the input focus and moves `main/session.lua`'s `gen` on every change, so a callback
   from a room that was left drops its result.
+- `main/odyssey/` — The Odyssey Dash, the boat mini-game from the artist's hand-off (`odyssey_scene/`),
+  the fourth app on the computer's desktop (`main/gui/minigames.gui_script`). `loader.script` (in
+  bootstrap) loads its own collection proxy on demand, so its ~7 MB of painted layers are not held all
+  session; `odyssey.gui_script` draws the beach, the intro, the three lanes and the result cards;
+  `lua/odyssey.lua` holds the rules and `lua/odyssey_data.lua` the artist's numbers (both generated
+  or fed by `tools/export-odyssey.mjs`). Landscape-only, like fishing (`lua/orientation.lua`).
+  `tools/lab-odyssey.mjs` screenshots every screen at the phone, tablet and desktop sizes.
 - `main/hall.collection` — the hall room: `hall` (controller script + `items` factory), `camera`
   (orthographic), `bunny`.
 - `main/hall.script` — Defold input through `lua/pointer.lua` to `lua/traversal.lua`, camera from

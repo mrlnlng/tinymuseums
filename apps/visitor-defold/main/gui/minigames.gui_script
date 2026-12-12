@@ -14,6 +14,7 @@ local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
 
 local AUDIO = "bootstrap:/audio#audio"
+local ODYSSEY = "bootstrap:/odyssey#loader"
 local ECONOMY, QUESTS = "bootstrap:/economy#economy", "bootstrap:/quests#quests"
 local BEST_KEY = "tm:colorrecall:best" -- ColorRecall.tsx BEST_KEY
 local BACK, PRESS = hash("back"), hash("press")
@@ -37,6 +38,8 @@ local MINIGAMES = { -- minigames/registry.ts
   { id = "sketch", title = "Sketch Guess", blurb = "Draw, guess, and earn stars." },
   { id = "color", title = "Color Recall", blurb = "Hold a color in your mind and pick its match." },
   { id = "pond", title = "Monets Lily Pond", blurb = "Follow the garden path to the lily pond." },
+  -- Not on the web yet: the boat game from the artist's hand-off (main/odyssey/, lua/odyssey.lua).
+  { id = "odyssey", title = "The Odyssey Dash", blurb = "Surf the waves, catch the stars!" },
 }
 
 local function probe(line)
@@ -268,6 +271,12 @@ local function draw_desktop(self)
       if g.id == "pond" then
         if Session.rooms and Session.rooms.pond then open_view(self, nil); Session.enter("pond") end
         probe("TM_MINIGAME pond " .. ((Session.rooms and Session.rooms.pond) and "enter" or "shut"))
+        return
+      end
+      if g.id == "odyssey" then
+        open_view(self, nil)
+        msg.post(ODYSSEY, "open")
+        probe("TM_MINIGAME odyssey")
         return
       end
       open_view(self, g.id)

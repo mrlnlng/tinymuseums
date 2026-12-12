@@ -1,0 +1,40 @@
+script: "/main/odyssey/odyssey.gui_script"
+fonts {
+  name: "title"
+  font: "/main/gui/title.font"
+}
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+textures {
+  name: "sky"
+  texture: "/main/odyssey/bg_sky.atlas"
+}
+textures {
+  name: "wb"
+  texture: "/main/odyssey/wave_back.atlas"
+}
+textures {
+  name: "wm"
+  texture: "/main/odyssey/wave_mid.atlas"
+}
+textures {
+  name: "wf"
+  texture: "/main/odyssey/wave_front.atlas"
+}
+textures {
+  name: "spr"
+  texture: "/main/odyssey/sprites.atlas"
+}
+textures {
+  name: "lnd"
+  texture: "/main/odyssey/landing.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 512

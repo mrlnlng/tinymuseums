@@ -1348,12 +1348,60 @@
 			// The stable page geometry: the layout viewport, never a visual viewport that an on-screen
 			// keyboard has shrunk. Safari's bars still change innerHeight, so the stage refits when they
 			// move; focusing an input does not.
+			// iOS Safari can shrink innerHeight itself while the keyboard is up (iOS 26 shrinks the layout
+			// viewport with it), so while a text field has the focus the height from before the keyboard
+			// is kept: the stage must not refit to the strip above the keyboard. A new width is a real
+			// turn of the phone and still counts.
+			// Turned while typing, the full height of a width already seen without the keyboard is used.
+			var lastStable = null, fullByWidth = {};
 			function stableViewport() {
 				var de = document.documentElement;
 				var w = window.innerWidth || (de && de.clientWidth) || 0;
 				var h = window.innerHeight || (de && de.clientHeight) || 0;
+				if (typing()) {
+					if (lastStable && Math.abs(w - lastStable.w) < 1 && h < lastStable.h) {
+						return { w: lastStable.w, h: lastStable.h };
+					}
+					var seen = fullByWidth[Math.round(w)];
+					if (seen > h) h = seen;
+				} else {
+					fullByWidth[Math.round(w)] = h;
+				}
+				lastStable = { w: w, h: h };
 				return { w: w, h: h };
 			}
+			// The height of the box that position: fixed is measured in (the layout viewport), in CSS px.
+			// It is the stable height, except where a keyboard shrinks the layout viewport (iOS 26): a
+			// toolbar placed with `bottom` must count from this edge, not from the stable stage's.
+			var icbProbe;
+			function icbHeight(fallback) {
+				if (!icbProbe && document.body) {
+					icbProbe = document.createElement('div');
+					icbProbe.style.cssText = 'position:fixed;left:0;top:0;bottom:0;width:0;visibility:hidden;pointer-events:none';
+					document.body.appendChild(icbProbe);
+				}
+				var r = icbProbe ? icbProbe.getBoundingClientRect() : null;
+				return r && r.height > 0 ? r.height : fallback;
+			}
+			// The page never scrolls: html and body are fixed and the game is one stage. iOS Safari still
+			// scrolls the page to reveal a focused field, by up to the keyboard's height, which shoved the
+			// whole game off the top and left the toolbar alone over the empty page (an upright iPhone
+			// typing in chat). Put it back at the top; the toolbar and the game's own cards already lift
+			// themselves above the keyboard from visualViewport.
+			function pinScroll() {
+				var vv = window.visualViewport;
+				if (vv && vv.scale > 1.01) return; // a pinch zoom (accessibility) may pan
+				var se = document.scrollingElement || document.documentElement;
+				var b = document.body;
+				var off = (window.scrollX || window.pageXOffset || 0) || (window.scrollY || window.pageYOffset || 0)
+					|| (se && (se.scrollTop || se.scrollLeft)) || (b && (b.scrollTop || b.scrollLeft))
+					|| (vv && (Math.abs(vv.offsetTop || 0) > 0.5 || Math.abs(vv.offsetLeft || 0) > 0.5));
+				if (!off) return;
+				try { window.scrollTo(0, 0); } catch (e) {}
+				if (se) { se.scrollTop = 0; se.scrollLeft = 0; }
+				if (b) { b.scrollTop = 0; b.scrollLeft = 0; }
+			}
+			window.__tmPinScroll = pinScroll;
 			// The page's view contract (CSS px), published for the toolbar/sidebar and labs.
 			// stageW/stageH/landscape ignore the on-screen keyboard. visTop/visBottom are the visible
 			// strip of the layout viewport (visualViewport offsetTop, minus the safe-area insets); the
@@ -1378,8 +1426,10 @@
 				var kb = vv && typing();
 				var vh = kb && vv.height > 0 ? Math.min(vv.height, s.h) : s.h;
 				var vt = kb ? (+vv.offsetTop || 0) : 0;
+				// With the keyboard up the home bar is under it: the visible strip ends at the keyboard.
+				var kbUp = s.h - vh > 1;
 				var visTop = vt + safe.top;
-				var visBottom = vt + vh - safe.bottom;
+				var visBottom = vt + vh - (kbUp ? 0 : safe.bottom);
 				if (visBottom < visTop) visBottom = visTop;
 				window.__tmView = {
 					stageW: s.w,
@@ -1388,6 +1438,8 @@
 					visTop: visTop,
 					visBottom: visBottom,
 					keyboard: Math.max(0, s.h - vh),
+					// The fixed-position box's height (see icbHeight), for anything placed with `bottom`.
+					icbH: icbHeight(s.h),
 				};
 				return window.__tmView;
 			}
@@ -1602,17 +1654,30 @@
 			// Queue one apply per frame from either source; apply() reads the smaller of the two.
 			var tmApplyQueued = false;
 			function queueApply() {
+				pinScroll();
 				view();
 				if (tmApplyQueued) return;
 				tmApplyQueued = true;
-				requestAnimationFrame(function () { tmApplyQueued = false; view(); apply(); });
+				requestAnimationFrame(function () { tmApplyQueued = false; pinScroll(); view(); apply(); });
 			}
 			window.addEventListener('resize', queueApply, { passive: true });
 			window.addEventListener('orientationchange', queueApply, { passive: true });
+			window.addEventListener('scroll', queueApply, { passive: true });
 			if (window.visualViewport) {
 				window.visualViewport.addEventListener('resize', queueApply, { passive: true });
 				window.visualViewport.addEventListener('scroll', queueApply, { passive: true });
 			}
+			// A field's focus opens or closes the keyboard, and Safari scrolls to the field once the
+			// keyboard has slid up (about a quarter of a second), sometimes with no viewport event: pin the
+			// page and refit again while that settles. Blur refits the stage to the full height.
+			var focusTimers = [];
+			function focusSettle() {
+				queueApply();
+				for (var fi = 0; fi < focusTimers.length; fi++) clearTimeout(focusTimers[fi]);
+				focusTimers = [60, 160, 320, 600].map(function (ms) { return setTimeout(queueApply, ms); });
+			}
+			document.addEventListener('focusin', focusSettle, true);
+			document.addEventListener('focusout', focusSettle, true);
 			// apps/web shared/lib/fullscreen.ts: where a page may go full screen (Android, iPad), the first
 			// tap does and holds the screen sideways, so the landscape game gets the browser bars' height.
 			// shortcut: no iPhone fold-the-bar swipe (the page is position: fixed); port it if iPhones need the height.
@@ -2596,10 +2661,11 @@
 				var v = window.__tmViewUpdate ? window.__tmViewUpdate() : window.__tmView;
 				if (v && v.stageW > 0 && v.stageH > 0) {
 					return { w: v.stageW, h: v.stageH, landscape: v.landscape,
-						visTop: v.visTop, visBottom: v.visBottom, keyboard: v.keyboard };
+						visTop: v.visTop, visBottom: v.visBottom, keyboard: v.keyboard,
+						icbH: v.icbH > 0 ? v.icbH : v.stageH };
 				}
 				var w = window.innerWidth, h = window.innerHeight;
-				return { w: w, h: h, landscape: w > h, visTop: 0, visBottom: h, keyboard: 0 };
+				return { w: w, h: h, landscape: w > h, visTop: 0, visBottom: h, keyboard: 0, icbH: h };
 			}
 			function sidewaysPhone(vp) {
 				vp = vp || viewport();
@@ -2634,8 +2700,9 @@
 				var left = r.left + margin;
 				var width = Math.max(240 * sc, r.width - 2 * margin);
 				// Sit on the game's bottom edge normally; when the phone keyboard has cut the visible
-				// strip, the bar rides above it instead of hiding behind it.
-				var bottom = Math.max(0, vp.h - Math.min(r.bottom, vp.visBottom) + 9 * sc);
+				// strip, the bar rides above it instead of hiding behind it. `bottom` counts from the
+				// fixed-position box's lower edge, which iOS 26 raises to the keyboard while it is up.
+				var bottom = Math.max(0, vp.icbH - Math.min(r.bottom, vp.visBottom) + 9 * sc);
 				var rightMargin = Math.max(0, vp.w - r.right);
 				// Measure the on-screen room between the left group (stamps/map/home) and the right
 				// group (backpack/camera/settings) before choosing a chat mode. The chat slot is
@@ -2674,7 +2741,7 @@
 				var key = [r.left.toFixed(1), r.top.toFixed(1), r.width.toFixed(1), r.height.toFixed(1),
 					left.toFixed(1), width.toFixed(1), bottom.toFixed(1), sc.toFixed(3), narrow, mode, fallback,
 					expanded, window.__tmToolbarOn === true,
-					vp.visTop.toFixed(1), vp.visBottom.toFixed(1), vp.keyboard.toFixed(1),
+					vp.visTop.toFixed(1), vp.visBottom.toFixed(1), vp.keyboard.toFixed(1), vp.icbH.toFixed(1),
 					safe.top.toFixed(1), safe.right.toFixed(1), safe.bottom.toFixed(1), safe.left.toFixed(1)].join('|');
 				if (!force && key === lastLayout) return;
 				lastLayout = key;
@@ -2716,7 +2783,7 @@
 				chatEl.style.setProperty('--tmc', tmc.toFixed(3));
 				chatEl.classList.toggle('tm-on', mode === 'side' && expanded && window.__tmToolbarOn === true);
 				// The strip sits 6 px above the bar, aligned with its left edge, and no wider than 440.
-				var lift = vp.h - br.top + 6 * sc;
+				var lift = vp.icbH - br.top + 6 * sc;
 				var stripW = Math.min(440 * sc, br.width);
 				historyEl.style.left = br.left.toFixed(1) + 'px';
 				historyEl.style.width = stripW.toFixed(1) + 'px';

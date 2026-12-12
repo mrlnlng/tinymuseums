@@ -7,6 +7,7 @@ local Site = require "main.site"
 local Route = require "lua.route"
 local Account = require "main.account"
 local Net = require "lua.net"
+local Demo = require "lua.demo_room"
 local Cursor = require "lua.cursor"
 local socket = require "socket"
 
@@ -39,9 +40,12 @@ local function go_home(self)
   -- the guest page (HomeSignIn) and the web's press shows it at once, whatever the server takes to build
   -- the redirect. Open it now; the POST still runs (a signed-in visitor's home is created and entered) and
   -- its 401 must not open the same card twice. On the first visit /api/me has not answered yet, so wait.
-  if html5 and Session.guest(Account.version) then
-    self.guest_open = true
-    msg.post("bootstrap:/sheets#sheets", "open", { sheet = "home" })
+  -- A guest gets the demo room: a starter room that lives on this device, with a nudge to make an account
+  -- to keep it (lua/demo_room.lua). No request is made; the visit is the answer.
+  if Session.guest(Account.version) then
+    self.asking = false
+    msg.post(AUDIO, "play", { name = "click" })
+    return Session.visit(Demo.SLUG)
   end
   self.net:request({ method = "POST", path = "api/rooms/home", done = function(r)
     self.asking = false
@@ -56,11 +60,9 @@ local function go_home(self)
       return Session.visit(body.slug)
     end
     probe("TM_HOME " .. tostring(r.status))
-    -- Signed out: the house's sign-in notice on the web build, the browser's sign-in in an installed app.
+    -- Signed out (the first press, before /api/me has answered): the demo room, as for any guest.
     if r.status ~= 401 then msg.post(AUDIO, "play", { name = "error" })
-    elseif html5 then
-      if not self.guest_open and Session.gen == gen then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "home" }) end
-    else msg.post("bootstrap:/account#account", "sign_in") end
+    elseif Session.gen == gen then Session.visit(Demo.SLUG) end
     self.guest_open = nil
     if again then go_home(self) end
   end })

@@ -1729,7 +1729,26 @@ local function set_screen(self)
   return true
 end
 
+-- The guest's demo room: a pill that says so and takes them to make an account (lua/demo_room.lua).
+local function show_demo(self)
+  clear_group(self, "demo")
+  self.demo_rect, self.demo_hit = nil, nil
+  if not self.demo then return end
+  local label = "Demo room \194\183 Save my room"
+  local px = 14
+  local w = width_of(hash("ui"), label, px) + 28
+  local h = 30
+  local r = { x = (self.W - w) / 2, y = (self.safe.top or 0) + 8, w = w, h = h }
+  rbutton(self, { x = r.x, y = r.y + 2, w = r.w, h = r.h }, rgb("6d2135"), rgb("6d2135"), "demo")
+  rbutton(self, r, rgb("982247"), rgb("ffecc6"), "demo")
+  local t = text(self, "ui", vmath.vector4(1, 1, 1, 1), "demo")
+  set_text(self, t, label, px, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER)
+  self.demo_rect = r
+  self.demo_hit = hit_area(self, r, "demo")
+end
+
 local function relayout(self)
+  show_demo(self)
   if self.failed then return show_failed(self, self.failed) end
   if self.mode == "idle" then layout_idle(self); letters_changed(self); return end
   if self.mode == "edit" and self.view then
@@ -1749,7 +1768,7 @@ function init(self)
   self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   self.motion_poll = 0
-  self.groups = { cover = {}, idle = {}, drawer = {}, tabs = {}, cards = {}, toolbar = {}, toast = {}, fx = {}, notice = {}, arrival = {}, failed = {}, catch = {}, action = {}, keep = {}, themes = {}, hold = {}, wipe = {} }
+  self.groups = { cover = {}, idle = {}, drawer = {}, tabs = {}, cards = {}, toolbar = {}, toast = {}, fx = {}, notice = {}, arrival = {}, failed = {}, catch = {}, action = {}, keep = {}, themes = {}, hold = {}, wipe = {}, demo = {} }
   self.safe = { top = 0, right = 0, bottom = 0, left = 0 }
   set_screen(self)
   self.tab = "all"
@@ -2141,7 +2160,14 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("arrive") then uncover(self); return arrive(self, message.name) end
   if message_id == hash("failed") then return show_failed(self, message.kind) end
+  if message_id == hash("demo") then
+    self.demo = message.on == true
+    show_demo(self)
+    if self.demo then show_toast(self, "This is a demo room. Create an account to save your work.") end
+    return
+  end
   if message_id == hash("show") then
+    local from_edit = self.mode == "edit"
     uncover(self)
     self.name = message.name or self.name
     if message.mode == "idle" and not self.letters_started then
@@ -2151,6 +2177,8 @@ function on_message(self, message_id, message)
       msg.post(QUESTS, "start")
     end
     set_mode(self, message.mode)
+    show_demo(self)
+    if self.demo and from_edit and message.mode == "idle" then show_toast(self, "Nice! Create an account to keep this room.") end
     if message.mode == "idle" then open_pending_mail(self) end
     -- Gus's [Build furniture] opens the drawer straight on the furniture shop.
     if message.tab and self.mode == "edit" then switch_tab(self, message.tab) end
@@ -2303,6 +2331,13 @@ function on_input(self, action_id, action)
   end
   -- Keys are the room's (decor.lua on_key); the controls only take the pointer.
   if action_id ~= nil and action_id ~= PRESS then return false end
+  if action_id == PRESS and self.demo_hit and hit(self.demo_hit, action) then
+    if action.released then
+      play("click")
+      msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "create" })
+    end
+    return true
+  end
   if action_id == PRESS and (self.mode == "idle" or self.mode == "edit" or self.mode == "tidy") and hit(self.action_hit, action) then
     if action.released then
       if self.mode == "idle" then play("click"); msg.post(ROOM, "decorate")

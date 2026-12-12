@@ -175,6 +175,26 @@ components {
   component: "/main/audio/voice-o.sound"
 }
 components {
+  id: "odyssey-coin-1"
+  component: "/main/audio/odyssey-coin-1.sound"
+}
+components {
+  id: "odyssey-coin-2"
+  component: "/main/audio/odyssey-coin-2.sound"
+}
+components {
+  id: "odyssey-coin-3"
+  component: "/main/audio/odyssey-coin-3.sound"
+}
+components {
+  id: "odyssey-splash"
+  component: "/main/audio/odyssey-splash.sound"
+}
+components {
+  id: "odyssey-ocean"
+  component: "/main/audio/odyssey-ocean.sound"
+}
+components {
   id: "music-hall"
   component: "/main/audio/music-hall.sound"
 }

@@ -104,6 +104,9 @@ await wait(1500)
 
 // The loader's test hook opens the computer's desktop (2), then the game (1), without walking the hall.
 await wait(1500)
+// A first press on the hall, as a visitor makes long before the desktop: the sound only starts after one.
+await page.mouse.click(20, 20)
+await wait(300)
 await page.evaluate(() => { window.__tmOdyssey = 2 })
 await until(() => last?.view === 'desktop', 'the desktop')
 await wait(700)

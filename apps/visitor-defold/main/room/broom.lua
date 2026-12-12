@@ -1,11 +1,10 @@
--- The broom by the door: draws the owner's broom in every personal room, the dust and
--- cobwebs the server grows while the owner is away, and the play-mode sweep (the owner taps the broom,
--- the character carries it, and every spot the feet pass over is swept). Visitors see the dust and the
--- broom but cannot sweep. The pure rules are lua/room_broom.lua; this file is the Defold half.
+-- The dust: draws the dust and cobwebs the server grows in a personal room while the owner is away, and
+-- the play-mode sweep (the owner taps a spot to sweep it; there is no broom to pick up). Visitors see
+-- the dust but cannot sweep. Wear that needs the repair bench opens it on a tap too. The pure rules are
+-- lua/room_broom.lua; this file is the Defold half.
 local Broom = require "lua.room_broom"
 local Camera = require "lua.camera"
 local Overlays = require "lua.overlays"
-local Room = require "lua.room"
 local Layout = require "lua.room_layout"
 local Screen = require "lua.screen"
 
@@ -14,15 +13,14 @@ local GUI = "broom#broom"
 local AUDIO = "bootstrap:/audio#audio"
 local ECONOMY = "bootstrap:/economy#economy"
 local WHITE = vmath.vector4(1, 1, 1, 1)
-local GOLD = { 0xff / 255, 0xd6 / 255, 0x6e / 255 }
 local INK = { 0x4a / 255, 0x2e / 255, 0x22 / 255 }
 local REPAIRS = { stain = true, ["peeling-paper"] = true, boards = true, ["wall-wear"] = true, ["floor-wear"] = true }
 
--- The held broom: the single brush picture, about shoulder high, tilted with its bristles by the feet.
-local HELD = { h = 1.25, tilt = math.rad(22), forward = 0.30, z = Room.CHARACTER_Z + 0.03 }
 -- The off-screen arrows: a 52 px cream disc at either edge, at knee height over the floor.
 -- Above the character (z 3.2) and the held broom: a screen-edge arrow, not a thing in the room.
-local ARROW = { margin = 34, lift = 0.45, bottom_clear = 140, decorate_clear = 240, radius = 26, z = 3.45 }
+local ARROW = { margin = 34, lift = 0.45, bottom_clear = 140, decorate_clear = 160, radius = 26, z = 3.45 }
+-- A tap this far (world units) outside a spot's picture still sweeps it: a 2-3 cm spot is small for a finger.
+local TAP_PAD = 0.14
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local function probe(line)
@@ -49,17 +47,7 @@ local function tz()
   return 0
 end
 
-local function release_art(art)
-  if not art then return end
-  if art.go then pcall(go.delete, art.go) end
-  if art.shadow then pcall(go.delete, art.shadow) end
-  if art.glint then pcall(go.delete, art.glint) end
-  if art.spark then pcall(go.delete, art.spark) end
-end
-
 local function clear_art(self)
-  release_art(self.broom_art)
-  self.broom_art = nil
   for _, art in pairs(self.broom_dust_art or {}) do
     if art.go then pcall(go.delete, art.go) end
     if art.shadow then pcall(go.delete, art.shadow) end
@@ -71,17 +59,6 @@ end
 function M.spots(self)
   if self.broom_brush then return self.broom_brush.spots end
   return self.broom_dust or {}
-end
-
-local function broom_box(self)
-  return Broom.broom_layout(self.broom_brush ~= nil)
-end
-
-local function has_repairs(self)
-  for _, placement in ipairs(self.arrangement or {}) do
-    if placement.kind == "mess" and REPAIRS[placement.ref] then return true end
-  end
-  return false
 end
 
 local function report_dust(self)
@@ -101,32 +78,6 @@ local function report_dust(self)
   end
 end
 
-local function report_box(self)
-  local box = broom_box(self)
-  local x, y = css_of(self, box.x, box.y)
-  local S = Screen.live()
-  local fh = Camera.frustum_height(S.w, S.h)
-  local per = S.css_h / fh
-  local w, h = box.w * per, box.h * per
-  local line = ("TM_BROOM box %.1f %.1f %.1f %.1f glint=%s held=%s"):format(
-    x - w / 2, y - h / 2, w, h, tostring(#M.spots(self) > 0), tostring(box.hidden))
-  if line ~= self.broom_box_probe then
-    self.broom_box_probe = line
-    probe(line)
-  end
-end
-
-local function draw_stand(self)
-  local box = broom_box(self)
-  local id = self.spawn(box.image, box.x, box.y, 0.19, box.w, box.h, false, box.hidden and vmath.vector4(1, 1, 1, 0) or WHITE)
-  local gx = box.x - box.w * 0.08
-  local glint = self.spawn("soft", gx, box.y - box.h * 0.3, 0.195, 0.52, 0.52, false,
-    vmath.vector4(GOLD[1], GOLD[2], GOLD[3], 0))
-  local spark = self.spawn("broom-spark", gx + box.w * 0.06, box.y - box.h * 0.05, 0.2, 0.26, 0.26, false,
-    vmath.vector4(1, 1, 1, 0))
-  self.broom_art = { go = id, glint = glint, spark = spark, box = box }
-end
-
 local function draw_spots(self)
   for _, spot in ipairs(M.spots(self)) do
     local layout = Broom.layout(spot, self.width or 12)
@@ -144,12 +95,10 @@ local function draw_spots(self)
   end
 end
 
--- Draw the stand, then the dust. Any arrangement redraw calls this after the room's own props, so the
--- dust sits over the rug and the broom leans in front of the wall by the door.
+-- Draw the dust. Any arrangement redraw calls this after the room's own props, so it sits over the rug.
 function M.redraw(self)
   clear_art(self)
-  report_box(self)
-  draw_stand(self)
+  self.broom_art = true
   draw_spots(self)
   report_dust(self)
 end
@@ -165,36 +114,6 @@ local function puff(self, x, y)
       t = 0, life = 0.55, size = size,
     }
   end
-end
-
--- The held broom follows the character: in front of the body, tilted so the bristles brush the floor,
--- and hflipped with the character. The picture is the single brush (prop-broom), not the stand.
-local function place_held(self)
-  local hold = self.broom_hold
-  if not hold then return end
-  local b = self.bunny
-  local t = self.t
-  if not (b and t) then return end
-  local sx = (self.facing or 1) < 0 and -1 or 1
-  local feet = b.centerY + (t.height or 0) - b.height / 2
-  local angle = HELD.tilt * sx
-  local x = t.x + sx * HELD.forward + math.sin(angle) * HELD.h / 2
-  local y = feet + 0.02 + math.cos(angle) * HELD.h / 2
-  go.set_position(vmath.vector3(x, y, HELD.z), hold.go)
-  go.set_rotation(vmath.quat_rotation_z(angle), hold.go)
-  sprite.set_hflip(hold.url, sx < 0)
-end
-
-local function make_held(self)
-  local go, url = self.spawn("prop-broom", 0, -100, HELD.z, HELD.h * 286 / 612, HELD.h, false, WHITE)
-  self.broom_hold = { go = go, url = url }
-  place_held(self)
-end
-
-local function release_held(self)
-  if not self.broom_hold then return end
-  pcall(go.delete, self.broom_hold.go)
-  self.broom_hold = nil
 end
 
 local function finish(self)
@@ -244,26 +163,11 @@ local function finish(self)
   })
 end
 
-function M.start(self)
+-- The first tap on dust starts a sweep of every spot the server grew: the sweep is rewarded once, when the
+-- last one is gone, so the chip counts them down.
+local function begin(self)
   if self.broom_brush then return end
   local spots = self.broom_dust or {}
-  if not self.broom_can then
-    play("click")
-    probe("TM_BROOM click")
-    return
-  end
-  if #spots == 0 then
-    -- No dust to sweep: the same broom opens the repair bench for the big starting damage. The old
-    -- drawer broom button still does this too until the GUI lane drops it.
-    if has_repairs(self) then
-      probe("TM_BROOM tidy")
-      msg.post(".", "tidy")
-    else
-      play("click")
-      probe("TM_BROOM no_dust")
-    end
-    return
-  end
   local brush = { spots = {}, all = {}, left = #spots }
   for index, spot in ipairs(spots) do
     brush.spots[index] = spot
@@ -271,13 +175,8 @@ function M.start(self)
   end
   self.broom_brush = brush
   self.broom_walk_to = nil
-  make_held(self)
-  local box = broom_box(self)
-  puff(self, box.x, box.y - box.h * 0.4)
   msg.post(GUI, "chip", { left = brush.left, total = brush.left })
-  play("select")
   probe("TM_BROOM start spots=" .. tostring(brush.left))
-  M.redraw(self)
 end
 
 -- The arrow walk is ours, so let it go when the broom is put back. A press or the joystick also
@@ -308,17 +207,14 @@ function M.stop(self)
   self.broom_brush = nil
   self.broom_wave = nil
   stop_walk(self)
-  release_held(self)
   release_arrows(self)
   msg.post(GUI, "stop")
-  play("click")
   probe("TM_BROOM stop")
   M.redraw(self)
 end
 M.release = function(self)
   self.broom_brush = nil
   stop_walk(self)
-  release_held(self)
   release_arrows(self)
   msg.post(GUI, "stop")
   for _, p in ipairs(self.broom_puffs or {}) do pcall(go.delete, p.go) end
@@ -384,7 +280,8 @@ local function place_arrow(self, side, art)
 end
 
 local function update_arrows(self)
-  if not self.cam or not self.broom_brush or self.broom_brush.finished then
+  local spots = M.spots(self)
+  if not self.cam or not self.broom_can or #spots == 0 or (self.broom_brush and self.broom_brush.finished) then
     if self.broom_arrow_art or self.broom_targets then release_arrows(self) end
     return
   end
@@ -428,7 +325,6 @@ function M.load(self, view)
   self.broom_clock = 0
   self.broom_puffs, self.broom_sparkles = {}, {}
   self.broom_brush, self.broom_wave = nil, nil
-  self.broom_hold = nil
   self.broom_walk_to = nil
   self.broom_arrow_art, self.broom_arrow_hits, self.broom_targets = {}, nil, nil
   self.broom_dust_probe, self.broom_box_probe, self.broom_arrow_probe = nil, nil, nil
@@ -437,42 +333,14 @@ end
 function M.update(self, dt)
   if not self.broom_art then return end
   self.broom_clock = (self.broom_clock or 0) + dt
-  report_box(self)
   report_dust(self)
   local brush = self.broom_brush
-  -- Decorate, any sheet or the chat panel covers the room: the broom goes back on its stand.
-  if brush and (self.decor or Overlays.any() or Overlays.chat) then
-    M.stop(self)
-    return
-  end
   -- The player takes over from an arrow walk without cancelling the sweep.
   if self.broom_walk_to and self.t then
     local t = self.t
     if t.held_at and (t:key_input() ~= 0 or t.dragging) then
       t:hold(nil)
       self.broom_walk_to = nil
-    end
-  end
-  if brush and not brush.finished then
-    local swept = {}
-    for _, spot in ipairs(brush.spots) do
-      if Broom.underfoot(spot, self.t.x, self.width or 12) then swept[#swept + 1] = spot end
-    end
-    for _, spot in ipairs(swept) do
-      remove_spot(self, spot)
-      if brush.finished then break end
-    end
-  end
-  if self.broom_hold then place_held(self) end
-  local glint = self.broom_art and self.broom_art.glint
-  if glint then
-    local alpha = Broom.glint(self.broom_clock, self.broom_brush ~= nil, #M.spots(self) > 0)
-    go.set(msg.url(nil, glint, "sprite"), "tint.w", alpha)
-    if self.broom_art.spark then
-      local url = msg.url(nil, self.broom_art.spark, "sprite")
-      go.set(url, "tint.w", alpha * 1.1)
-      local size = 0.2 + 0.1 * alpha
-      go.set(url, "size", vmath.vector3(size, size, 0))
     end
   end
   -- Swept spots fade out in place instead of blinking away.
@@ -533,28 +401,47 @@ function M.update(self, dt)
   end
 end
 
+-- A repair the owner can tap: a worn thing in the room (stain, peeling paper, boards).
+local function repair_hit(self, wx, wy)
+  for _, it in ipairs(self.items or {}) do
+    local p = it.placement
+    if p and p.kind == "mess" and REPAIRS[p.ref] and not it.cover and it.x and Broom.hit(it, wx, wy, 0.1) then return true end
+  end
+  return false
+end
+
 function M.on_input(self, action_id, action)
   if self.decor or not self.broom_art then return false end
   if Overlays.any() then return false end
   if action_id ~= nil and action_id ~= hash("press") then return false end
   local kind = action_id == nil and "drag" or action.pressed and "press" or action.released and "release" or "hold"
-  if kind ~= "press" then return false end
+  if kind ~= "press" or not self.broom_can then return false end
   local wx, wy
   if action.screen_x then wx, wy = world_at(self, action) end
-  local on_broom = wx ~= nil and Broom.hit(self.broom_art.box, wx, wy, 0.08)
+  if not wx then return false end
+  local dust
+  for _, spot in ipairs(M.spots(self)) do
+    local layout = Broom.layout(spot, self.width or 12)
+    if layout and Broom.hit(layout, wx, wy, TAP_PAD) then dust = spot end
+  end
   local side
   for s, hit in pairs(self.broom_arrow_hits or {}) do
-    if wx and Broom.disc_hit(hit.x, hit.y, hit.r, wx, wy) then side = s end
+    if Broom.disc_hit(hit.x, hit.y, hit.r, wx, wy) then side = s end
   end
-  local what = Broom.pointer(kind, self.broom_brush ~= nil, self.broom_can, on_broom, side)
+  local repair = #M.spots(self) == 0 and repair_hit(self, wx, wy)
+  local what = Broom.pointer(kind, self.broom_can, dust ~= nil, side, repair)
   if what == "pass" then return false end
-  -- Every visitor may tap the stand, but only the owner's tap does anything: it never falls through
-  -- to the door's own hit area behind it.
-  if what == "click" then
-    play("click")
-    probe("TM_BROOM click")
-  elseif what == "toggle" then
-    if self.broom_brush then M.stop(self) else M.start(self) end
+  if what == "dust" then
+    begin(self)
+    local brush = self.broom_brush
+    if brush and not brush.finished then
+      for _, spot in ipairs(brush.spots) do
+        if spot.id == dust.id then remove_spot(self, spot); break end
+      end
+    end
+  elseif what == "repair" then
+    probe("TM_BROOM tidy")
+    msg.post(".", "tidy")
   elseif what == "arrow" and side then
     local hit = self.broom_arrow_hits and self.broom_arrow_hits[side]
     local layout = hit and Broom.layout(hit.spot, self.width or 12)

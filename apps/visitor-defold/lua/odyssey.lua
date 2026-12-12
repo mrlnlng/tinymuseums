@@ -74,6 +74,7 @@ function G:reset()
   self.time_left = cfg.timer.start_seconds
   self.rings = cfg.lives.start_life_rings
   self.stars = 0
+  self.streak, self.streak_t = 0, 0      -- stars in a row (a hit or a gap longer than STREAK_WINDOW ends it)
   self.distance = 0
   self.lane = cfg.lanes.start_lane       -- 0-based lane the boat is in (or leaving)
   self.lane_to = self.lane
@@ -137,6 +138,7 @@ function G:speed()
 end
 
 local function lose_ring(self, reason, events)
+  self.streak = 0
   self.rings = self.rings - 1
   if self.rings <= 0 then
     self.rings = 0
@@ -329,14 +331,15 @@ local function collide(self, events)
       if math.abs(hull_w / 2 - centre) < shrink * (hull_w + o.w) / 2 then
         if o.kind == "star" then
           self.stars, gone = self.stars + 1, true
-          events[#events + 1] = { kind = "star", id = o.id, lane = o.lane }
+          self.streak, self.streak_t = (self.streak_t > 0 and self.streak or 0) + 1, M.STREAK_WINDOW
+          events[#events + 1] = { kind = "star", id = o.id, lane = o.lane, streak = self.streak }
         elseif o.kind == "minor_obstacle" then
           local hz = self.cfg.hazards.minor_obstacle
           apply_slow(self, hz.speed_multiplier, hz.duration_s)
-          gone = true
+          gone, self.streak = true, 0
           events[#events + 1] = { kind = "bump", id = o.id, lane = o.lane }
         elseif o.kind == "big_obstacle" then
-          gone = true
+          gone, self.streak = true, 0
           if self.invincible <= 0 then
             events[#events + 1] = { kind = "bonk", id = o.id, lane = o.lane }
             lose_ring(self, "hit", events)
@@ -359,8 +362,10 @@ local function collide(self, events)
   end
 end
 
+M.STREAK_WINDOW = 2.5 -- seconds a star keeps the streak alive for the next one
+
 -- One frame of play. Returns the events of this step:
--- star, bump, bonk, life_lost, time_up, game_over, finish, go (the run starts after the intro).
+-- star (with its streak count), bump, bonk, life_lost, time_up, game_over, finish, go (the run starts after the intro).
 function G:tick(dt)
   local events = {}
   if self.phase == "intro" then
@@ -386,6 +391,7 @@ function G:tick(dt)
     if self.slow.left <= 0 then self.slow = nil end
   end
   if self.invincible > 0 then self.invincible = max(0, self.invincible - dt) end
+  if self.streak_t > 0 then self.streak_t = max(0, self.streak_t - dt) end
 
   if self.lane_t < 1 then
     self.lane_t = min(1, self.lane_t + dt / self.cfg.boat.lane_switch_seconds)

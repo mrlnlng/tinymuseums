@@ -402,7 +402,7 @@ layout_action = function(self)
     set_text(self, t, "DONE", 13, r.x + r.w / 2, r.y + r.h - 12, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.04)
   else
-    -- Mock A: a berry disc with a cream ring (the toolbar's buttons) and a cream "Decorate" tag under it.
+    -- A berry disc with a cream ring (the toolbar's buttons) and the roller on it; no word under it.
     local d = Drawer.DECORATE_DISC
     local cx = r.x + r.w / 2
     local dr = { x = cx - d / 2, y = r.y, w = d, h = d }
@@ -412,13 +412,6 @@ layout_action = function(self)
     disc({ x = dr.x + 9, y = dr.y + 6, w = d - 26, h = d - 26 }, rgb("b5304f", 0.55))
     local roll = picture(self, "roller-cream", "action")
     place_picture(self, roll, "roller-cream", { x = cx - 17, y = dr.y + d / 2 - 17, w = 34, h = 34 })
-    local th = Drawer.DECORATE_TAG
-    local tag = picture(self, "chip", "action")
-    gui.set_color(tag, rgb("fff8e6"))
-    place_picture(self, tag, "chip", { x = r.x, y = r.y + d + 5, w = r.w, h = th })
-    local t = text(self, "ui", rgb("8f1f43"), "action")
-    set_text(self, t, "Decorate", 15, cx, r.y + d + 5 + th / 2, gui.PIVOT_CENTER)
-    gui.set_tracking(t, 0.03)
   end
   self.action_hit = hit_area(self, r, "action")
   if Session.hooks then

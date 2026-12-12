@@ -1,5 +1,5 @@
--- The broom's pure half: where a dust spot is drawn, which spots the character's feet sweep, which
--- off-screen arrows point at the nearest dust on each side, and the chip's words. No Defold calls, so
+-- The dust's pure half: where a dust spot is drawn, which off-screen arrows point at the nearest dust on
+-- each side, what a tap does (the owner taps a spot to sweep it; there is no broom), and the chip's words. No Defold calls, so
 -- test/room_broom_test.lua can hold it to the server's dust model
 -- (packages/core/src/rooms/work.ts) and the room's own geometry (lua/room.lua).
 local COZY = require "lua.cozy_spec"
@@ -8,9 +8,6 @@ local Room = require "lua.room"
 local M = {}
 
 M.MAX_SPOTS = 6
--- Half the character's feet, so passing just beside a spot still counts as over it.
-M.FEET = 0.08
-
 -- Where the server's spot is drawn: center x, center y, width, height, picture, flip.
 -- The server sends floor x and (for wall junk) the bottom edge; the room's own rules pin cobwebs to
 -- a corner and sink floor dust, exactly as they do for saved messes.
@@ -36,14 +33,6 @@ function M.layout(spot, room_width)
   return { image = "prop-" .. spot.ref, x = x, y = base + h / 2, w = w, h = h, flip = flip }
 end
 
--- The owner's broom stands just inside the door (294x635 drawing). While it is carried the spot stays
--- empty but still takes the tap that puts it back.
-M.STAND = { x = 2.25, h = 1.116, aspect = 294 / 635 }
-function M.broom_layout(holding)
-  local h = M.STAND.h
-  return { image = "broom-stand", x = M.STAND.x, y = COZY.floorY + h / 2 - 0.02, w = h * M.STAND.aspect, h = h, hidden = holding }
-end
-
 -- A pointer hit with a generous pad, so a small child's tap reaches a 2–3 cm spot.
 function M.hit(box, x, y, pad)
   pad = pad or 0
@@ -54,14 +43,6 @@ end
 function M.disc_hit(cx, cy, radius, x, y)
   local dx, dy = x - cx, y - cy
   return dx * dx + dy * dy <= radius * radius
-end
-
--- Does a spot's floor footprint reach the character's feet at `feet_x`? Wall dust is judged by the
--- same x extent, so a cobweb in the corner is swept by walking under it.
-function M.underfoot(spot, feet_x, room_width)
-  local layout = M.layout(spot, room_width)
-  if not layout then return false end
-  return math.abs(feet_x - layout.x) <= layout.w / 2 + M.FEET
 end
 
 -- The nearest dust wholly off the left and the right of the camera's window. A spot whose center is
@@ -93,22 +74,16 @@ function M.count(spots)
   return n
 end
 
--- What one pointer event does in play mode. `kind` is "press", "drag", "release" or "hold";
--- `holding` is true from the broom tap until it is put back. Returns "toggle" (pick up or put back),
--- "click" (a visitor's tap on the stand), "arrow" (walk to that side's dust) or "pass" (the room
--- keeps the pointer and walks as usual).
-function M.pointer(kind, holding, can, on_broom, on_arrow)
-  if kind ~= "press" then return "pass" end
-  if on_broom then return can and "toggle" or "click" end
-  if on_arrow and holding and can then return "arrow" end
+-- What one pointer event does in play mode. `can` is true for the room's owner. Returns "dust" (the owner
+-- sweeps the spot under the tap), "arrow" (walk to that side's dust), "repair" (the owner taps wear that
+-- needs the repair bench) or "pass" (the room keeps the pointer and walks as usual). A visitor's tap
+-- on dust walks the room like any other tap.
+function M.pointer(kind, can, on_dust, on_arrow, on_repair)
+  if kind ~= "press" or not can then return "pass" end
+  if on_dust then return "dust" end
+  if on_arrow then return "arrow" end
+  if on_repair then return "repair" end
   return "pass"
-end
-
--- The broom's glint: a slow gold breath, brighter while it is being carried.
-function M.glint(clock, holding, dust)
-  if not dust or holding then return 0 end
-  local wave = 0.5 - 0.5 * math.cos((clock or 0) / 1.8 * 2 * math.pi)
-  return 0.25 + 0.55 * wave
 end
 
 -- The sparkle wave: a ring of stars that spreads out from the last spot and fades.

@@ -388,12 +388,12 @@ function M.action(W, H, L, safe, edit)
     end
     return { x = W - 16 - d - (safe.right or 0), y = L.panel.y - 12 - d, w = d, h = d }
   end
-  -- Idle: the owner's mock A, a berry disc in the toolbar's button language with a cream tag under it.
+  -- Idle: a berry disc in the toolbar's button language; the word "Decorate" under it is gone (the roller says it).
   local pw, ph = M.DECORATE_W, M.DECORATE_H
   return { x = W - 16 - pw - (safe.right or 0), y = H - M.CHAT_CLEAR - ph - (safe.bottom or 0), w = pw, h = ph }
 end
-M.DECORATE_DISC, M.DECORATE_TAG = 62, 22
-M.DECORATE_W, M.DECORATE_H = 92, 62 + 5 + 22
+M.DECORATE_DISC = 62
+M.DECORATE_W, M.DECORATE_H = 62, 62
 -- The chat button (main/presence/chat.lua: up to 56 px, 18 px off the bottom) owns the corner and is
 -- drawn over this GUI, so the idle button sits 12 px above it.
 M.CHAT_CLEAR = 18 + 56 + 12

@@ -115,6 +115,24 @@ test("odyssey: a star in the boat's lane is caught, one in another lane is not",
   ok(has(e, "star")); eq(g.stars, 1); eq(#g.objects, 1); eq(g.objects[1].id, 901)
 end)
 
+test("odyssey: stars in a row build a streak that a hit or a long gap ends", function()
+  local g = running(); clear(g)
+  local function catch(id)
+    local star = { id = id, kind = "star", lane = 1, w = 300, h = 200 }
+    at_boat(g, star); g.objects = { star }
+    for _, e in ipairs(g:tick(0.01)) do if e.kind == "star" then return e.streak end end
+  end
+  eq(catch(900), 1); eq(catch(901), 2); eq(catch(902), 3); eq(catch(903), 4)
+  local rock = { id = 904, kind = "minor_obstacle", lane = 1, w = 267, h = 205 }
+  at_boat(g, rock); g.objects = { rock }
+  g:tick(0.01)
+  eq(catch(905), 1)
+  g.objects = {}
+  for _ = 1, 30 do g:tick(0.1) end
+  g.objects = {}
+  eq(catch(906), 1)
+end)
+
 test("odyssey: a minor obstacle slows the boat (stronger slowdown wins, no stacking) and costs no ring", function()
   local g = running(); clear(g)
   local rock = { id = 900, kind = "minor_obstacle", lane = 1, w = 267, h = 205 }

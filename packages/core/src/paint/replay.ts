@@ -1,0 +1,76 @@
+import { BRUSH_WIDTHS } from './canvas.ts'
+import { mixColor, type Rgb8 } from './mix.ts'
+import type { Recipe } from './pots.ts'
+import type { Stroke } from './strokes.ts'
+
+/**
+ * Replays strokes into an RGBA buffer at canvas resolution (spec 4): white paper, round opaque dabs with a one-pixel
+ * soft edge, stamped along each stroke every 0.35 * width. Deterministic: only + - * / sqrt in doubles, strokes in
+ * order, pixels in raster order, every blend rounded to a byte.
+ */
+export const DAB_SPACING = 0.35
+
+export interface ColouredStroke {
+  stroke: Stroke
+  rgb: Rgb8
+}
+
+function dab(buf: Uint8Array, w: number, h: number, cx: number, cy: number, width: number, rgb: Rgb8): void {
+  const r = width / 2
+  const x0 = Math.max(0, Math.floor(cx - r - 1))
+  const x1 = Math.min(w - 1, Math.ceil(cx + r + 1))
+  const y0 = Math.max(0, Math.floor(cy - r - 1))
+  const y1 = Math.min(h - 1, Math.ceil(cy + r + 1))
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dx = x + 0.5 - cx
+      const dy = y + 0.5 - cy
+      const a = Math.min(1, Math.max(0, r + 0.5 - Math.sqrt(dx * dx + dy * dy)))
+      if (a === 0) continue
+      const i = (y * w + x) * 4
+      for (let c = 0; c < 3; c++) buf[i + c] = Math.round(buf[i + c]! + (rgb[c]! - buf[i + c]!) * a)
+    }
+  }
+}
+
+export function replayStrokes(w: number, h: number, items: readonly ColouredStroke[]): Uint8Array {
+  const buf = new Uint8Array(w * h * 4).fill(255)
+  for (const { stroke, rgb } of items) {
+    const width = BRUSH_WIDTHS[stroke.brush]!
+    const step = DAB_SPACING * width
+    const pts = stroke.points
+    let [px, py] = pts[0]!
+    dab(buf, w, h, px, py, width, rgb)
+    let carry = 0
+    for (let i = 1; i < pts.length; i++) {
+      const [qx, qy] = pts[i]!
+      const len = Math.sqrt((qx - px) * (qx - px) + (qy - py) * (qy - py))
+      let d = step - carry
+      while (d <= len) {
+        const f = d / len
+        dab(buf, w, h, px + (qx - px) * f, py + (qy - py) * f, width, rgb)
+        d += step
+      }
+      carry = len - (d - step)
+      px = qx
+      py = qy
+    }
+  }
+  return buf
+}
+
+/** Strokes of one or more batches in order, each coloured from its batch's recipe snapshot for its well. */
+export function replayBatches(
+  w: number,
+  h: number,
+  batches: readonly { strokes: readonly Stroke[]; recipes: Record<string, Recipe> }[],
+): Uint8Array {
+  const items: ColouredStroke[] = []
+  for (const b of batches) {
+    for (const stroke of b.strokes) {
+      const recipe = b.recipes[String(stroke.well)]
+      if (recipe && recipe.length > 0) items.push({ stroke, rgb: mixColor(recipe) })
+    }
+  }
+  return replayStrokes(w, h, items)
+}

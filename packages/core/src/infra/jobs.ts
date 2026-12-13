@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg'
 import { query, transaction } from './db.ts'
 
 export type JobKind =
@@ -7,6 +8,7 @@ export type JobKind =
   | 'notify_followers'
   | 'send_mail'
   | 'retention'
+  | 'render_painting'
 
 export interface Job {
   id: number
@@ -17,11 +19,17 @@ export interface Job {
 
 const MAX_ATTEMPTS = 5
 
-export async function enqueue(kind: JobKind, payload: Record<string, unknown> = {}): Promise<void> {
-  await query(`insert into jobs (kind, payload) values ($1, $2::jsonb)`, [
-    kind,
-    JSON.stringify(payload),
-  ])
+/** `runAfter` defaults to now. Pass `client` to enqueue inside the caller's transaction. */
+export async function enqueue(
+  kind: JobKind,
+  payload: Record<string, unknown> = {},
+  runAfter?: Date,
+  client?: Pick<PoolClient, 'query'>,
+): Promise<void> {
+  const sql = `insert into jobs (kind, payload, run_after) values ($1, $2::jsonb, coalesce($3::timestamptz, now()))`
+  const params = [kind, JSON.stringify(payload), runAfter ? runAfter.toISOString() : null]
+  if (client) await client.query(sql, params)
+  else await query(sql, params)
 }
 
 export async function claim(): Promise<Job | null> {

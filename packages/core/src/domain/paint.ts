@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg'
 import { transaction } from '../infra/db.ts'
+import { enqueue } from '../infra/jobs.ts'
 import { BRUSH_WIDTHS, CANVASES, WELL_COUNT, strokeCu } from '../paint/canvas.ts'
 import { PIGMENTS, tubeCu } from '../paint/pigments.ts'
 import { POT_CAP_CU, draw, mixSplit, recipeKey, reduceRecipe, refund, topUp, validRecipe, type Pot, type Recipe } from '../paint/pots.ts'
@@ -441,7 +442,7 @@ export async function scrapePainting(memberId: string, paintingId: string): Prom
   })
 }
 
-/** Signs an active painting: status 'active' -> 'signed' only (render and appraisal come later). Strokes lock. */
+/** Signs an active painting: status 'active' -> 'signed' only (appraisal comes later); enqueues the render job. Strokes lock. */
 export async function signPainting(memberId: string, paintingId: string, title?: string): Promise<FinishResult> {
   if (!uuidOk(paintingId)) return { error: 'not_found' }
   const t = typeof title === 'string' ? title.trim() : ''
@@ -455,6 +456,7 @@ export async function signPainting(memberId: string, paintingId: string, title?:
       `update paintings set status = 'signed', signed_at = now(), title = coalesce($2, title) where id = $1`,
       [paintingId, t === '' ? null : t],
     )
+    await enqueue('render_painting', { paintingId }, undefined, client)
     return { ok: true }
   })
 }

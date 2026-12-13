@@ -4,6 +4,7 @@ import { cookies } from 'next/headers'
 import { clientIp } from '@/shared/lib/client-ip'
 import { currentMember } from '@/shared/lib/member-session'
 import { checkMemberMutation, json, limited } from '@/shared/lib/member-route'
+import { isNativeGuest } from '@/shared/lib/mutation-guard'
 import { currentArtist, mayUseStudio } from '@/shared/lib/session'
 
 const DEVICE_COOKIE = 'tm_art_report_device'
@@ -13,7 +14,7 @@ const fingerprint = (value: string) => createHmac('sha256', env.sessionSecret).u
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const member = await currentMember()
-  const denied = checkMemberMutation(request, false, member?.native ?? false)
+  const denied = checkMemberMutation(request, true, member?.native ?? isNativeGuest(request))
   if (denied) return denied
   const { id } = await context.params
   if (!idPattern.test(id)) return json({ error: 'not_found' }, 404)

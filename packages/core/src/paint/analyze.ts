@@ -1,28 +1,28 @@
 import { BRUSH_WIDTHS, CANVASES, strokeCu, type CanvasSize } from './canvas.ts'
+import { mixColor } from './mix.ts'
 import { recipeKey, stampsPerCuE6, type Recipe } from './pots.ts'
 import type { Stroke } from './strokes.ts'
 
 /**
- * DRAFT painting analysis (spec 6.1 features, 6.2 Q and A0). Not final: price.ts, replay.ts and the real colour
- * mixing do not exist yet, so this file rasterises on its own and takes colour through the `colourOf` parameter.
+ * Painting analysis (spec 6.1 features, 6.2 Q). price.ts turns the result into the appraisal A0. This file rasterises
+ * on its own (replay.ts does not exist yet) and takes colour through the `colourOf` parameter.
  *
- * Colour seam: `colourOf(recipe)` returns a bin id (the OKLab 8x8x8 bin once mixing exists) and an OKLab triple
- * (used for the edge, coherence and speckle delta-E tests). The default, `recipeKeyColour`, treats every distinct
- * reduced recipe key as one bin and gives it a deterministic pseudo OKLab so delta-E between different recipes is
- * usually large. Replace it with the real mixed colour and nothing else in this file changes.
+ * Colour seam: `colourOf(recipe)` returns a bin id and an OKLab triple (used for the edge, coherence and speckle
+ * delta-E tests). The default, `mixedColour`, is the real mixed colour: mixColor(recipe) -> sRGB -> OKLab, binned 8x8x8.
+ * Tests may pass their own seam.
  *
- * Choices where the spec is silent (all marked DRAFT, retune against the fixture corpus):
+ * Choices where the spec is silent (tuned against the fixture corpus):
  *  - Cells are square (canvases are 4:3). A stroke covers every cell whose centre is within
  *    max(brush/2, 0.6 * cell) of its polyline, so any stroke or dot covers at least one cell.
  *  - Unpainted cells are paper: bin 'paper', OKLab (1,0,0). Edge, coherence and speckle tests include paper.
  *  - Vb counts painted bins with >= 8 cells; Dm counts bins with >= 8 visible cells whose recipe is a mix.
  *  - Interesting tile (Cp): >= 2 distinct bins (paper counts) and tile edge density >= 0.05 over its 112 pairs.
- *  - coh = clamp(1 - mean dE adjacent tiles / mean dE all tile pairs, 0, 1) over tile means in OKLab; 1 if all alike.
+ *  - coh = clamp(1 - mean dE adjacent tiles / max(mean dE all tile pairs, COH_FLOOR), 0, 1) over tile means in OKLab. The
+ *    floor (0.08) stops tonally compressed art (night scenes) reading as incoherent; random scribble stays below 0.55.
  *  - Speckle: a painted cell is unlike a neighbour when dE > 0.08; unlike ALL in-grid neighbours counts.
  *  - Sd buckets: width index (4) x length class (4: path < 5%, < 15%, < 40%, >= 40% of canvas width) x direction
  *    (4: start-to-end angle mod 180 deg in 45 deg buckets, 0 when start = end). Weight = stroke cu.
  *  - Ms counts strokes that changed the bin of >= 4 cells at the moment they were drawn (paper -> paint counts).
- *  - Cap = the canvas priceCap; CanvasPrice = canvas price; ArtMax = canvas artMax.
  */
 export const GRID_W = 64
 export const GRID_H = 48
@@ -30,7 +30,9 @@ export const TILE_COLS = 8
 export const TILE_ROWS = 6
 export const EDGE_DE = 0.08
 export const BIN_MIN_CELLS = 8
-/** Minimum stroke footprint radius in cells (DRAFT): a dot or hairline covers about one cell, rarely four. */
+/** Minimum stroke footprint radius in cells: a dot or hairline covers about one cell, rarely four. */
+/** Tile-mean spread below which a picture is tonally compressed (night scenes): the coherence denominator never drops under it. */
+export const COH_FLOOR = 0.10
 export const REACH = 0.6
 
 export type Lab = readonly [number, number, number]
@@ -43,21 +45,37 @@ export type ColourOf = (recipe: Recipe) => ColourInfo
 
 const PAPER: ColourInfo = { bin: 'paper', lab: [1, 0, 0] }
 
-function fnv(s: string): number {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0
-  return h
+const toLin = (v: number): number => {
+  const c = v / 255
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
 }
 
-/** Default colour: one bin per reduced recipe key, pseudo OKLab from a hash of the key. */
-export const recipeKeyColour: ColourOf = (recipe) => {
-  const key = recipeKey(recipe)
-  let h = fnv(key)
-  const next = () => {
-    h = (Math.imul(h, 1664525) + 1013904223) >>> 0
-    return h / 4294967296
-  }
-  return { bin: key, lab: [0.25 + 0.65 * next(), (next() - 0.5) * 0.5, (next() - 0.5) * 0.5] }
+/** sRGB (0..255) to OKLab. */
+export function rgbToOklab(r: number, g: number, b: number): Lab {
+  const lr = toLin(r)
+  const lg = toLin(g)
+  const lb = toLin(b)
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ]
+}
+
+/** OKLab 8x8x8 bin: L in 0..1, a and b in -0.3..0.3 (the sRGB gamut sits inside), each clamped. */
+export function oklabBin(lab: Lab): string {
+  const q = (v: number, lo: number, hi: number): number => clamp(Math.floor(((v - lo) / (hi - lo)) * 8), 0, 7)
+  return `${q(lab[0], 0, 1)}.${q(lab[1], -0.3, 0.3)}.${q(lab[2], -0.3, 0.3)}`
+}
+
+/** Default colour: the real mixed colour (mixColor), binned in OKLab 8x8x8. */
+export const mixedColour: ColourOf = (recipe) => {
+  const [r, g, b] = mixColor(recipe)
+  const lab = rgbToOklab(r, g, b)
+  return { bin: oklabBin(lab), lab }
 }
 
 export interface Painting {
@@ -96,9 +114,6 @@ export interface Analysis {
   mCons: number
   mVis: number
   mEff: number
-  a0: number
-  costBasis: number
-  listable: boolean
 }
 
 const dE = (a: Lab, b: Lab): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -124,10 +139,10 @@ function segDist2(px: number, py: number, ax: number, ay: number, bx: number, by
 
 /**
  * Q per spec 6.1. `literal` follows the spec text exactly (Nf only scales the structure term S). The default is a
- * DRAFT deviation found by the fixture corpus: with the literal formula, uniform random scribble keeps Q ~ 0.6
- * because Vn, Xn, Sd, Mn and Cn all stay high and Nf can only remove 30% of the weight. The draft applies Nf to
+ * deviation found by the fixture corpus: with the literal formula, uniform random scribble keeps Q ~ 0.6
+ * because Vn, Xn, Sd, Mn and Cn all stay high and Nf can only remove 30% of the weight. This applies Nf to
  * those terms as well: Q_raw = 0.30*S + Nf*(0.15 Vn + 0.15 Xn + 0.15 Sd + 0.15 Mn + 0.10 Cn).
- * Second DRAFT deviation: a busyness factor Bz = clamp(1 - (e - 0.30)/0.20, 0.3, 1) multiplies Q_raw. Art in the spec
+ * Second deviation: a busyness factor Bz = clamp(1 - (e - 0.30)/0.20, 0.3, 1) multiplies Q_raw. Art in the spec
  * examples and in the hand corpus stays at e <= 0.27; random scribble sits at e = 0.4 to 0.6. Both are off with `literal`.
  */
 export function qOf(f: Features, sim = 1, literal = false): { qRaw: number; q: number; norm: Analysis['norm'] } {
@@ -146,7 +161,7 @@ export function qOf(f: Features, sim = 1, literal = false): { qRaw: number; q: n
 }
 
 export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
-  const colourOf = opts.colourOf ?? recipeKeyColour
+  const colourOf = opts.colourOf ?? mixedColour
   const sim = opts.sim ?? 1
   const canvas: CanvasSize = CANVASES[p.canvas]
   const cw = canvas.w / GRID_W
@@ -337,8 +352,8 @@ export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
       }
     }
   }
-  const allMean = allSum / allN
-  const coh = allMean < 1e-9 ? 1 : clamp(1 - adjSum / adjN / allMean, 0, 1)
+  const allMean = Math.max(allSum / allN, COH_FLOOR)
+  const coh = clamp(1 - adjSum / adjN / allMean, 0, 1)
 
   let H = 0
   for (const v of buckets) if (v > 0) H -= (v / bucketTotal) * Math.log(v / bucketTotal)
@@ -359,9 +374,5 @@ export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
   const qSpec = qOf(features, sim, true).q
 
   const mEff = Math.min(mCons, 1.5 * mVis)
-  const m = 0.3 + 1.2 * q
-  const qc = 0.4 + 2.6 * Math.pow(q, 1.2)
-  const a0 = Math.min(canvas.priceCap, Math.round(mEff * m + canvas.price * qc + canvas.artMax * q * q))
-  const costBasis = canvas.price + mCons
-  return { features, norm, qRaw, q, qSpec, mCons, mVis, mEff, a0, costBasis, listable: q >= 0.12 }
+  return { features, norm, qRaw, q, qSpec, mCons, mVis, mEff }
 }

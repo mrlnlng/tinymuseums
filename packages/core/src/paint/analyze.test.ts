@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { analyze, qOf, type ColourOf } from './analyze.ts'
 import { CANVASES } from './canvas.ts'
-import { adversarialSet, dotSpam, noiseScribble, replayOf } from './fixtures/generators.ts'
+import { adversarialSet, dotSpam, noiseScribble } from './fixtures/generators.ts'
 import { loadHand } from './fixtures/q-table.ts'
 import { decodeStrokes, encodeStrokes } from './strokes.ts'
 
@@ -27,16 +27,6 @@ test('generators are deterministic from their seed', () => {
   assert.notDeepEqual(noiseScribble(5).painting, noiseScribble(6).painting)
 })
 
-test('S0c acceptance: every adversarial fixture has Q < 0.15 or A0 < cost basis', () => {
-  const set = adversarialSet()
-  set.push(replayOf(good[0]!.p, good[0]!.name, 0), replayOf(good[0]!.p, good[0]!.name, 0.5), replayOf(good[0]!.p, good[0]!.name, 0.25))
-  assert.ok(set.length >= 10)
-  for (const a of set) {
-    const r = analyze(a.painting, { sim: a.sim })
-    assert.ok(r.q < 0.15 || r.a0 < r.costBasis, `${a.name}: q=${r.q.toFixed(3)} a0=${r.a0} cost=${r.costBasis.toFixed(0)}`)
-  }
-})
-
 test('hand-made good paintings score clearly higher than the adversarial ones', () => {
   const goodQ = good.map((h) => analyze(h.p).q)
   const advQ = adversarialSet().map((a) => analyze(a.painting, { sim: a.sim }).q)
@@ -44,11 +34,6 @@ test('hand-made good paintings score clearly higher than the adversarial ones', 
   assert.ok(mean(goodQ) - mean(advQ) >= 0.3, `mean gap ${(mean(goodQ) - mean(advQ)).toFixed(3)}`)
   const modestQ = modest.map((h) => analyze(h.p).q)
   assert.ok(Math.max(...modestQ) < Math.min(...goodQ), 'modest works rank below good works')
-  const profitable = good.filter((h) => {
-    const r = analyze(h.p)
-    return r.a0 > r.costBasis
-  })
-  assert.ok(profitable.length >= good.length * 0.8, `${profitable.length}/${good.length} good paintings profit`)
 })
 
 test('dots and hairline strokes do not count as meaningful strokes', () => {
@@ -69,7 +54,14 @@ test('layering expensive paint is capped by M_vis', () => {
   const ten = analyze(adv.find((a) => a.name === 'expensive-dump x10 gallery')!.painting)
   assert.ok(ten.mCons > 5 * once.mCons)
   assert.ok(ten.mEff <= 1.5 * ten.mVis + 1e-9)
-  assert.ok(ten.a0 <= CANVASES.gallery.priceCap)
+})
+
+test('default colour is the real mixed colour: heritage and basic paint land in different bins', () => {
+  const p = good[0]!.p
+  const real = analyze(p).features.Vb
+  assert.ok(real >= 3)
+  const paper = analyze({ ...p, strokes: p.strokes.slice(0, 1) })
+  assert.equal(paper.features.Vb, 1)
 })
 
 test('colourOf seam: collapsing every recipe to one colour leaves a single colour bin', () => {

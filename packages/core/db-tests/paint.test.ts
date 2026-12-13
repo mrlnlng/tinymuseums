@@ -279,7 +279,8 @@ test('a full portfolio can start a canvas, which needs a wall spot to sign', asy
   const id = await member(100)
   const room = await personalRoomFor(id)
   const draftOnly = { id: 'draft-only', kind: 'prop', ref: 'shelf', zone: 'wall', x: 7, y: 1.3 }
-  await query('update rooms set draft = draft || $2::jsonb where slug = $1', [room.slug, JSON.stringify([draftOnly])])
+  const cabinet = { id: 'cabinet', kind: 'prop', ref: 'cabinet', zone: 'floor', x: 3 }
+  await query('update rooms set draft = draft || $2::jsonb where slug = $1', [room.slug, JSON.stringify([draftOnly, cabinet])])
   await buyPaint(id, 'canvas:postcard', 3)
   for (const status of ['listed', 'sold', 'scraped']) {
     await query(`insert into paintings (painter_id, owner_id, canvas_id, status) values ($1, $1, 'postcard', $2)`, [id, status])
@@ -297,6 +298,8 @@ test('a full portfolio can start a canvas, which needs a wall spot to sign', asy
   assert.ok('paintingId' in next)
   assert.deepEqual(await signPainting(id, next.paintingId), { error: 'choose_wall_spot' })
   assert.deepEqual(await signPainting(id, next.paintingId, undefined, { x: 0, y: 2 }), { error: 'bad_wall_spot' })
+  assert.deepEqual(await signPainting(id, next.paintingId, undefined, { x: 7, y: 1.3 }), { error: 'wall_busy' }) // on the shelf
+  assert.deepEqual(await signPainting(id, next.paintingId, undefined, { x: 3, y: 0.4 }), { error: 'wall_busy' }) // behind the cabinet
   assert.deepEqual(await signPainting(id, next.paintingId, 'Direct to the wall', { x: 5, y: 2 }), { ok: true })
   assert.deepEqual(await placeSignedPainting(id, next.paintingId, null), { error: 'portfolio_full' })
   assert.ok('paintingId' in (await createPainting(id, 'postcard'))) // 1 hung, 1 active

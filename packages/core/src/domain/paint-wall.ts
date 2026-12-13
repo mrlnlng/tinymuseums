@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg'
 import { isArtRef, parsePlacements, type Placement } from '../rooms/placements.ts'
+import { classOf, rectOf } from '../rooms/layout.ts'
 import { roomSizeFor, sizedTheme } from '../rooms/sizes.ts'
 import { THEMES } from '../rooms/themes.ts'
 
@@ -45,7 +46,8 @@ export async function hangOnWall(client: PoolClient, memberId: string, room: Pai
     "select item_id from wallet_items where member_id = $1 and item_id like 'room:%'", [memberId],
   )
   const width = roomSizeFor(rows.map((r) => r.item_id)).width
-  const wall = sizedTheme(THEMES.cozy, width).zones.wall!
+  const theme = sizedTheme(THEMES.cozy, width)
+  const wall = theme.zones.wall!
   const { x, y } = spot
   if (!Number.isFinite(x) || !Number.isFinite(y) || x - PAINTING_WIDTH / 2 < wall.minX
     || x + PAINTING_WIDTH / 2 > wall.maxX || y < wall.minY! || y + PAINTING_HEIGHT > wall.maxY!) {
@@ -54,7 +56,15 @@ export async function hangOnWall(client: PoolClient, memberId: string, room: Pai
   const ref = `art:${paintingId}`
   const overlaps = (p: Placement) => p.kind === 'painting' && p.ref !== ref && isArtRef(p.ref)
     && Math.abs(p.x - x) < PAINTING_WIDTH && Math.abs((p.y ?? 2) - y) < PAINTING_HEIGHT
-  if (room.draft.some(overlaps) || room.published.some(overlaps)) return 'wall_busy' as const
+  // Anything drawn over the spot blocks it: wall pieces, and tall floor pieces like a dresser that would hide the painting.
+  const covers = (list: Placement[]) => (p: Placement) => {
+    if (p.kind === 'painting' || classOf(theme, p, list) === 'rug') return false
+    const r = rectOf(theme, list, p)
+    return !!r && r.minX < x + PAINTING_WIDTH / 2 && r.maxX > x - PAINTING_WIDTH / 2
+      && r.minY < y + PAINTING_HEIGHT && r.maxY > y
+  }
+  if (room.draft.some(overlaps) || room.published.some(overlaps)
+    || room.draft.some(covers(room.draft)) || room.published.some(covers(room.published))) return 'wall_busy' as const
   const placement: Placement = { id: `art-${paintingId}`, kind: 'painting', ref, zone: 'wall', x, y }
   const add = (list: Placement[]) => [...list.filter((p) => p.ref !== ref), placement]
   await client.query(

@@ -16,7 +16,7 @@ local SAVE_FILE = sys.get_save_file("TinyMuseums", "paint-outbox")
 local NOTICE = {
   offline = "Waiting for a connection", no_canvas = "You’re out of that canvas.",
   no_slot = "Your easels are full.", portfolio_full = "Make room in your portfolio before taking it down.",
-  wall_busy = "Another painting is there. Try a different spot.", bad_wall_spot = "Choose a spot farther from the edge.",
+  wall_busy = "Something is already there. Try a different spot.", bad_wall_spot = "Choose a spot farther from the edge.",
   no_paint = "This well needs more paint.", bad_strokes = "That stroke could not be saved.",
   seq_conflict = "This canvas changed on another device.", paint_changed = "The palette changed. Check your wells.",
   below_undo_floor = "Those strokes dried before the well was scraped.", not_active = "This canvas has been finished.",

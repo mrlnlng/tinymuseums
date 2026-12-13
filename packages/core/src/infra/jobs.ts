@@ -9,6 +9,7 @@ export type JobKind =
   | 'send_mail'
   | 'retention'
   | 'render_painting'
+  | 'close_auction'
 
 export interface Job {
   id: number

@@ -374,6 +374,29 @@ export * from './domain/paint.ts'
 export * from './domain/paint-read.ts'
 export * from './domain/art-reports.ts'
 export {
+  MAX_LOTS_PER_WEEK,
+  MAX_OPEN_LOTS,
+  RELIST_REST_HOURS,
+  STORED_FEATURES_VERSION,
+  appraisalFromRow,
+  closeLot,
+  createLot,
+  ensureAuctionCloses,
+  listNotes,
+  markNotesSeen,
+  reservePresetFor,
+  strongestFeature,
+  toStoredFeatures,
+  withdrawLot,
+  type AppraisalRow,
+  type ArtNote,
+  type CloseOutcome,
+  type ListError,
+  type ListResult,
+  type StoredFeatures,
+  type WithdrawResult,
+} from './domain/auction.ts'
+export {
   POND_PHOTO_LIMIT,
   POND_PHOTO_MAX_BYTES,
   POND_PHOTO_PLACES,

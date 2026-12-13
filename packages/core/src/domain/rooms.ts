@@ -2,10 +2,18 @@ import { STARTER_PROPS } from '../economy/catalog.ts'
 import { env } from '../infra/env.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
 import { mulberry32 } from '../infra/random.ts'
-import { parsePlacements, validatePlacements, type Placement, type PlacementOwnership } from '../rooms/placements.ts'
+import {
+  SHOW_ART_TO_VISITORS,
+  isArtRef,
+  parsePlacements,
+  validatePlacements,
+  type Placement,
+  type PlacementOwnership,
+} from '../rooms/placements.ts'
 import { FULL_ROOM_WIDTH, roomSizeFor, sizedTheme } from '../rooms/sizes.ts'
 import { THEMES, type ThemeId } from '../rooms/themes.ts'
 import { CLOSET_MESSES, cleanItemId, dustSpotsFor, isRepair, isSweepId, sweptPlacements, withoutFreeMesses, type DustSpot } from '../rooms/work.ts'
+import { getPaintState } from './paint.ts'
 import { nameOf } from './members.ts'
 import { sealEpoch } from './epoch.ts'
 
@@ -249,8 +257,18 @@ async function ownershipFor(room: RoomRow): Promise<PlacementOwnership & { width
     for (const row of rows) owned.add(row.item_id)
   }
 
+  const art = new Set<string>()
+  if (room.kind === 'personal' && room.ownerMemberId) {
+    const rows = await query<{ id: string }>(
+      `select id from paintings where owner_id = $1 and status = 'signed' and hidden_at is null`,
+      [room.ownerMemberId],
+    )
+    for (const row of rows) art.add(row.id)
+  }
+
   const pieces = await hangablePaintings()
   return {
+    ownsArtwork: (paintingId) => art.has(paintingId),
     ownsProp: (propId) => owned.has(`prop:${propId}`),
     hasPainting: (pieceId) => pieces.has(pieceId),
     ownsFinish: (finishId) => owned.has(`finish:${finishId}`),
@@ -284,6 +302,22 @@ export async function saveDraft(
   if (!result.ok) return result
   // Big damage only goes once it has been paid for; everyday junk and the broom's dust are free.
   const kept = new Set(parsed.map((placement) => placement.id))
+  // Hung paintings keep holding their easel slot: active canvases plus hung ones may not exceed the slots.
+  // Only a save that hangs something new is held to it, so an old room never gets stuck.
+  if (room.kind === 'personal' && room.ownerMemberId) {
+    const hung = (list: readonly Placement[]) =>
+      new Set(list.filter((p) => p.kind === 'painting' && isArtRef(p.ref)).map((p) => p.ref))
+    const before = hung(room.draft)
+    const after = hung(parsed)
+    if ([...after].some((ref) => !before.has(ref))) {
+      const state = await getPaintState(room.ownerMemberId)
+      const active = await queryOne<{ n: number }>(
+        `select count(*)::int as n from paintings where painter_id = $1 and status = 'active'`,
+        [room.ownerMemberId],
+      )
+      if ((active?.n ?? 0) + after.size > state.easelSlots) return { ok: false, reason: 'easels_full' }
+    }
+  }
   const unpaid = room.draft.find(
     (placement) =>
       placement.kind === 'mess' &&
@@ -398,7 +432,9 @@ export async function roomPageView(
     theme: row.theme as ThemeId,
     canView: row.canView,
     canEdit: row.canEdit,
-    published: row.canView ? withoutFreeMesses(saved) : [],
+    published: row.canView
+      ? withoutFreeMesses(saved).filter((p) => SHOW_ART_TO_VISITORS || row.canEdit || !(p.kind === 'painting' && isArtRef(p.ref)))
+      : [],
     ownerName: row.canView && (row.display_name !== null || row.name_seed !== null) ? nameOf(row).name : null,
     open: row.open,
     width,

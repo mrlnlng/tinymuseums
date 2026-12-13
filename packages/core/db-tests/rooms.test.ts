@@ -13,6 +13,7 @@ import {
   setOpen,
   sweepRoom,
 } from '../src/domain/rooms.ts'
+import { getPaintState } from '../src/domain/paint.ts'
 import { signUp } from '../src/domain/members.ts'
 import { STARTER_PROPS } from '../src/economy/catalog.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
@@ -363,4 +364,83 @@ test('publishing the hall seals an epoch in the published painting order', async
     if (previous === undefined) delete process.env.HALL_OWNER_EMAIL
     else process.env.HALL_OWNER_EMAIL = previous
   }
+})
+
+async function painting(painter: string, status: string, owner: string | null = painter, hidden = false): Promise<string> {
+  const row = await queryOne<{ id: string }>(
+    `insert into paintings (painter_id, owner_id, canvas_id, status, hidden_at)
+     values ($1, $2, 'test', $3, ${hidden ? 'now()' : 'null'}) returning id`,
+    [painter, owner, status],
+  )
+  assert.ok(row)
+  return row.id
+}
+
+const art = (id: string, ref: string, x = 5): Placement => ({ id, kind: 'painting', ref: `art:${ref}`, zone: 'wall', x, y: 2 })
+
+test('a member hangs their own signed painting; others, unsigned and hidden ones are refused', async () => {
+  const owner = await member()
+  const other = await member()
+  const room = await personalRoomFor(owner)
+  const actor = { memberId: owner, isOwnerArtist: false }
+  const mine = await painting(owner, 'signed')
+  const theirs = await painting(other, 'signed')
+  const active = await painting(owner, 'active')
+  const listed = await painting(owner, 'listed')
+  const hiddenOne = await painting(owner, 'signed', owner, true)
+  const draft = (ref: string) => [...junkOf(room.draft), art('hang-1', ref)]
+
+  for (const ref of [theirs, active, listed, hiddenOne]) {
+    assert.deepEqual(await saveDraft(room.slug, draft(ref), actor), { ok: false, reason: 'unknown_painting', id: 'hang-1' })
+  }
+  assert.equal((await saveDraft(room.slug, draft(mine), actor)).ok, true)
+})
+
+test('one painting hangs in one place only', async () => {
+  const owner = await member()
+  const room = await personalRoomFor(owner)
+  const mine = await painting(owner, 'signed')
+  const result = await saveDraft(room.slug, [...junkOf(room.draft), art('hang-1', mine), art('hang-2', mine, 7)], { memberId: owner, isOwnerArtist: false })
+  assert.deepEqual(result, { ok: false, reason: 'duplicate_painting', id: 'hang-2' })
+})
+
+test('hung paintings hold easel slots; overflow is easels_full', async () => {
+  const owner = await member()
+  const room = await personalRoomFor(owner)
+  const actor = { memberId: owner, isOwnerArtist: false }
+  const slots = (await getPaintState(owner)).easelSlots
+  const ids: string[] = []
+  for (let i = 0; i < slots + 1; i++) ids.push(await painting(owner, 'signed'))
+  const hang = (n: number) => [...junkOf(room.draft), ...ids.slice(0, n).map((id, i) => art(`hang-${i}`, id, 3 + i))]
+
+  assert.equal((await saveDraft(room.slug, hang(slots), actor)).ok, true)
+  assert.deepEqual(await saveDraft(room.slug, hang(slots + 1), actor), { ok: false, reason: 'easels_full' })
+
+  // An active canvas takes a slot too.
+  await painting(owner, 'active')
+  const other = await member()
+  const room2 = await personalRoomFor(other)
+  await painting(other, 'active')
+  const full: string[] = []
+  for (let i = 0; i < slots; i++) full.push(await painting(other, 'signed'))
+  assert.deepEqual(
+    await saveDraft(room2.slug, [...junkOf(room2.draft), ...full.map((id, i) => art(`hang-${i}`, id, 3 + i))], { memberId: other, isOwnerArtist: false }),
+    { ok: false, reason: 'easels_full' },
+  )
+})
+
+test('visitors do not see art placements; the owner does', async () => {
+  const owner = await member()
+  const visitor = await member()
+  const room = await personalRoomFor(owner)
+  const mine = await painting(owner, 'signed')
+  assert.equal((await saveDraft(room.slug, [...junkOf(room.draft), art('hang-1', mine)], { memberId: owner, isOwnerArtist: false })).ok, true)
+  await publish(room.slug)
+  await setOpen(room.slug, true)
+
+  const isArt = (p: Placement) => p.kind === 'painting' && p.ref.startsWith('art:')
+  assert.equal((await roomPageView(room.slug, { memberId: owner }))?.published.some(isArt), true)
+  const seen = await roomPageView(room.slug, { memberId: visitor })
+  assert.equal(seen?.canView, true)
+  assert.equal(seen?.published.some(isArt), false)
 })

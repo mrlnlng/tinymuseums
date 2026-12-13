@@ -39,6 +39,11 @@ local function recorder(slot, store)
   return q, calls, answer_get, puts, function() return changes end, storage, saved
 end
 
+local function contains_id(list, id)
+  for _, v in ipairs(list) do if v == id then return true end end
+  return false
+end
+
 local function finish_demo(q)
   q:report("welcome")
   for _, piece in ipairs({ "a", "b", "c" }) do q:report("view-artwork", piece) end
@@ -90,9 +95,12 @@ test("quests: a guest's demo progress merges into the account, and only then doe
   q:set_member("m1")
   answer_get()
   eq(#q.progress.delivered, 6)
-  eq(q.progress.delivered[6], 5)
-  eq(q:room_cleaning_free(), true)
+  eq(q.progress.delivered[6], 9)
   ok(#puts() >= 1, "the merged demo progress was uploaded")
+  q:report("paint-signed")
+  eq(#q.progress.delivered, 7)
+  eq(q.progress.delivered[7], 5)
+  eq(q:room_cleaning_free(), true)
   q:report("room-clean")
   eq(q:room_cleaning_free(), false)
 end)
@@ -107,9 +115,12 @@ test("quests: signing in alone completes letter 4, with no screen reporting it",
   q:set_member("m1")
   answer_get()
   eq(#q.progress.delivered, 6)
-  eq(q.progress.delivered[6], 5)
-  eq(q:room_cleaning_free(), true)
+  eq(q.progress.delivered[6], 9)
   ok(#puts() >= 1, "the merged demo progress was uploaded")
+  q:report("paint-signed")
+  eq(#q.progress.delivered, 7)
+  eq(q.progress.delivered[7], 5)
+  eq(q:room_cleaning_free(), true)
   q:report("room-clean")
   eq(q:room_cleaning_free(), false)
 end)
@@ -129,17 +140,34 @@ end)
 
 test("quests: cleaning the room completes letter 5 and delivers letter 6 in a member slot", function()
   local q, _, answer_get = recorder({
-    delivered = { 0, 1, 2, 3, 4, 5 }, opened = { 0, 1, 2, 3, 4 },
-    completed = { 0, 1, 2, 3, 4 }, counters = { ["account-created"] = 1 }, seen = {},
+    delivered = { 0, 1, 2, 3, 4, 9, 5 }, opened = { 0, 1, 2, 3, 4, 9 },
+    completed = { 0, 1, 2, 3, 4, 9 }, counters = { ["account-created"] = 1, ["paint-signed"] = 1 }, seen = {},
   })
   q:set_member("m1")
   answer_get()
   eq(L.current_letter(q.progress).id, 5)
   eq(q:room_cleaning_free(), true)
   q:report("room-clean")
-  ok(q.progress.completed[6] == 5, "letter 5 completed")
-  ok(q.progress.delivered[7] == 6, "letter 6 delivered")
+  ok(q.progress.completed[7] == 5, "letter 5 completed")
+  ok(q.progress.delivered[8] == 6, "letter 6 delivered")
   eq(q:room_cleaning_free(), false)
+end)
+
+test("quests: a player saved before letter 9 (5 and 6 delivered) gets 9 appended and keeps 6 as current", function()
+  local q, _, answer_get = recorder({
+    delivered = { 0, 1, 2, 3, 4, 5, 6 }, opened = { 0, 1, 2, 3, 4, 5 },
+    completed = { 0, 1, 2, 3, 4 }, counters = { ["account-created"] = 1 }, seen = {},
+  })
+  q:set_member("m1")
+  answer_get()
+  eq(#q.progress.delivered, 8, "letter 9 is appended after the delivered letters")
+  eq(q.progress.delivered[8], 9)
+  eq(L.current_letter(q.progress).id, 6, "reading order keeps 6 current, not 9")
+  ok(not contains_id(q.progress.completed, 9), "letter 9 is not completed on its own")
+  local waiting = {}
+  for _, l in ipairs(L.unopened_letters(q.progress)) do waiting[#waiting + 1] = l.id end
+  ok(contains_id(waiting, 9), "letter 9 is waiting unread")
+  eq(q.progress.delivered[6], 5, "letter 5 stays delivered")
 end)
 
 test("quests: the server's merge comes back and is adopted", function()

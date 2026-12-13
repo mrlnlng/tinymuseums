@@ -145,6 +145,14 @@ local function finish(self, action)
   end)
 end
 
+local function open_palette(self, well)
+  if not State.palette_ready then return end
+  self.well = well
+  self.state:flush(function()
+    if self.open then msg.post("bootstrap:/palette#palette", "open", { well = well }) end
+  end)
+end
+
 local function controls(self, width, height)
   local s, r, root = self.screen, self.art, self.controls
   local function button(...) return UI.button(self, root, ...) end
@@ -167,7 +175,8 @@ local function controls(self, width, height)
     UI.circle(s, root, cx + 3, y + 3, chip - 6, selected and UI.PINK or 0xfff6e6)
     local dot = ({ 4, 7, 12, 19 })[i]
     UI.circle(s, root, cx + (chip - dot) / 2, y + (chip - dot) / 2, dot, UI.WINE)
-    self.buttons[#self.buttons + 1] = { node = ring, action = function() self.brush = brush; self.dirty = true end }
+    self.buttons[#self.buttons + 1] = { node = ring, x = cx, y = y, w = chip, h = chip,
+      action = function() self.brush = brush; self.dirty = true end }
   end
   local wells_y = y + 53
   local cols = horizontal and 6 or (width < 535 and 6 or 12)
@@ -191,16 +200,18 @@ local function controls(self, width, height)
       UI.label(s, root, tostring(math.floor(cu / 100)), cx, cy + 8, size, 12,
         { center = true, color = col < 0x777777 and 0xffffff or UI.INK })
     end
-    self.buttons[#self.buttons + 1] = { node = ring, action = function() self.well = well; self.dirty = true end }
+    self.buttons[#self.buttons + 1] = { node = ring, x = cx, y = cy, w = size, h = size, well = well,
+      action = function() self.well = well; self.dirty = true end }
   end
   local actions_y = wells_y + math.ceil(12 / cols) * 44
   local half = (rail - 8) / 2
   button("Undo", x, actions_y, half, 42, function() undo(self) end)
   button("Palette", x + half + 8, actions_y, half, 42, State.palette_ready and function()
-    self.state:flush(function()
-      msg.post("bootstrap:/palette#palette", "open", { well = self.well })
-    end)
+    open_palette(self, self.well)
   end or nil)
+  if Session.hooks and html5 then
+    html5.run(("window.__tmPaintPaletteButton={x:%f,y:%f}"):format(x + half * 1.5 + 8, actions_y + 21))
+  end
   button("Scrape", x, actions_y + 50, half, 42, function() self.confirm = "scrape"; self.dirty = true end)
   button("Sign", x + half + 8, actions_y + 50, half, 42, function() self.confirm = "sign"; self.title = ""; self.dirty = true end,
     { primary = true })
@@ -263,7 +274,15 @@ draw = function(self)
     local max_h = horizontal and height - 85 or height - 334
     local w = math.min(available, math.max(112, max_h * 4 / 3), self.state.canvas.w * 3)
     local x = horizontal and math.max(16, (available - w) / 2 + 12) or (width - w) / 2
-    local r = { x = x, y = 69, w = w, h = w * 3 / 4 }
+    local y = 69
+    if self.palette_canvas then
+      local region = self.palette_canvas
+      y = math.max(65, region.y + 50)
+      local view_h = math.max(60, region.y + region.h - y - 14)
+      w = math.min(region.w - 24, view_h * 4 / 3, self.state.canvas.w * 3)
+      x = region.x + (region.w - w) / 2
+    end
+    local r = { x = x, y = y, w = w, h = w * 3 / 4 }
     self.art = r
     if Session.hooks and html5 then
       html5.run(("window.__tmPaintCanvas={x:%.2f,y:%.2f,w:%.2f,h:%.2f}"):format(r.x, r.y, r.w, r.h))
@@ -279,7 +298,7 @@ draw = function(self)
     UI.box(s, root, r.x - 4, r.y, 4, r.h, 0xc18e55)
     UI.box(s, root, r.x + r.w, r.y, 4, r.h, 0xae763e)
     UI.box(s, root, r.x - 7, r.y + r.h + 6, r.w + 14, 7, 0xa86d3d)
-    controls(self, width, height)
+    if not self.palette_visible then controls(self, width, height) end
     if self.confirm then modal(self, width, height) end
   else
     local w = math.min(480, width - 28)
@@ -399,6 +418,11 @@ function update(self, dt)
   end
   if not self.open then return end
   if self.canvas then self.canvas:step() end
+  local pressed = self.pressed
+  if pressed and pressed.well ~= nil and socket.gettime() - self.pressed_at > 0.5 then
+    self.pressed = nil
+    open_palette(self, pressed.well)
+  end
   local s = Screen.ui_live()
   if self.dirty or not self.screen or s.css_w ~= self.screen.css_w or s.css_h ~= self.screen.css_h then draw(self) end
 end
@@ -406,6 +430,10 @@ end
 function on_message(self, id, message)
   if id == hash("open") then load(self, message)
   elseif id == hash("close") and self.open then close(self)
+  elseif id == hash("palette_visible") then
+    self.palette_visible = message.open == true
+    self.palette_canvas = self.palette_visible and message.canvas or nil
+    self.dirty = true
   elseif id == hash("palette_changed") then
     if message.well ~= nil then self.well = message.well end
     self.dirty = true
@@ -511,13 +539,16 @@ end
 function on_input(self, id, action)
   if not self.open or not self.screen then return false end
   if id == TOUCH then touch(self, action); return true end
-  local gx, gy, x, y = point(self.screen, action)
+  local _, _, x, y = point(self.screen, action)
   if id == PRESS then
     if action.pressed then
       self.focus = 0
       self.pressed = nil
       for _, b in ipairs(self.buttons) do
-        if gui.pick_node(b.node, gx, gy) then self.pressed = b; break end
+        if hit(x, y, b) then
+          self.pressed, self.pressed_at = b, socket.gettime()
+          break
+        end
       end
       if not self.pressed and not self.confirm and not self.touch_blocked and not self.busy and hit(x, y, self.art) then
         begin_stroke(self, x, y)
@@ -526,7 +557,7 @@ function on_input(self, id, action)
       if self.live then extend(self, x, y); end_stroke(self, false) end
       local pressed = self.pressed
       self.pressed = nil
-      if pressed and gui.pick_node(pressed.node, gx, gy) then pressed.action() end
+      if pressed and hit(x, y, pressed) then pressed.action() end
       if not self.gesture then self.touch_blocked = false end
     end
   elseif id == PAN then

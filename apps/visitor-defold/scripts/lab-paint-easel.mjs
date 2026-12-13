@@ -17,7 +17,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
 const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 
-let seq = 0, writes = 0
+let seq = 0, writes = 0, mixes = 0
 const pots = [{ recipe: [[0, 1], [2, 2]], cu: 14000 }, null, { recipe: [[3, 1]], cu: 8000 }]
 const visits = []
 const events = []
@@ -37,6 +37,12 @@ const server = createServer(async (req, res) => {
     slots: { total: 2, used: 1 }, active: [{ id: "canvas", canvasId: "postcard" }],
     portfolio: [], pigmentsVersion: 1,
   })
+  if (path === "/api/paint/pots/mix") {
+    const body = await read()
+    if (body.well !== 1 || body.recipe.length !== 2 || body.units !== 20) return json(400, { error: "bad_recipe" })
+    mixes++
+    return json(200, { tubes: { 0: 7200, 2: 6800 }, pots: [pots[0], { recipe: body.recipe, cu: 2000 }, pots[2]] })
+  }
   if (path === "/api/paint/paintings/canvas") return json(200, {
     painting: { id: "canvas", canvasId: "postcard", status: "active", bytes: 0, undoFloor: 0 },
     batches: [],
@@ -78,6 +84,7 @@ for (const [width, height] of SIZES) {
   page.on("pageerror", (e) => errors.push(String(e)))
   page.on("console", (m) => {
     const line = m.text()
+    if (process.env.LAB_DEBUG && /TM_EASEL_INPUT|TM_PALETTE_INPUT/.test(line)) console.log(line)
     if (/ERROR:SCRIPT|ERROR:RESOURCE:.*easel|stack traceback/.test(line)) errors.push(line)
   })
   await page.addInitScript(() => {
@@ -88,9 +95,9 @@ for (const [width, height] of SIZES) {
   try {
     const insets = touch && width > height ? "&insets=47,47,0,21" : ""
     await page.goto(`http://127.0.0.1:${server.address().port}/?tm=1&nodebug=1${insets}`)
-    await page.waitForFunction(() => window.__tmLayout?.w > 0, { timeout: 25000 })
+    await page.waitForFunction(() => window.__tmLayout?.w > 0, undefined, { timeout: 25000 })
     await page.evaluate(() => { window.__tmPaintOpen = "fixture-painter" })
-    await page.waitForFunction(() => window.__tmPaintCanvas?.w > 0, { timeout: 10000 })
+    await page.waitForFunction(() => window.__tmPaintCanvas?.w > 0, undefined, { timeout: 10000 })
     const canvas = await page.evaluate(() => {
       const r = document.querySelector("canvas").getBoundingClientRect()
       const { x, y, w, h } = window.__tmPaintCanvas
@@ -98,7 +105,53 @@ for (const [width, height] of SIZES) {
       const scaleY = r.height / window.__tmLayout.h
       return { x: r.x + x * scaleX, y: r.y + y * scaleY, w: w * scaleX, h: h * scaleY }
     })
-    const tap = (x, y) => touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)
+    const touchInput = touch ? await page.context().newCDPSession(page) : null
+    const tap = async (x, y) => {
+      if (touchInput) {
+        await touchInput.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
+        await page.waitForTimeout(90)
+        await touchInput.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      } else {
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await page.waitForTimeout(90)
+        await page.mouse.up()
+      }
+    }
+    if (process.env.PALETTE) {
+      const button = await page.evaluate(() => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        const p = window.__tmPaintPaletteButton
+        return { x: r.x + p.x * r.width / window.__tmLayout.w, y: r.y + p.y * r.height / window.__tmLayout.h }
+      })
+      if (process.env.LAB_DEBUG) console.log("palette button page coords", button,
+        await page.evaluate(() => ({ layout: window.__tmLayout, probe: window.__tmPaintPaletteButton })))
+      await tap(button.x, button.y)
+      await page.waitForFunction(() => window.__tmPalette?.w > 0, undefined, { timeout: 10000 })
+      await page.waitForTimeout(350)
+      const palettePoint = (xKey, yKey, half) => page.evaluate(({ xKey, yKey, half }) => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        const p = window.__tmPalette
+        return {
+          x: r.x + (p[xKey] + (half ? p.w / 2 : 0)) * r.width / p.layoutW,
+          y: r.y + (p[yKey] + (half ? p.h / 2 : 0)) * r.height / p.layoutH,
+        }
+      }, { xKey, yKey, half })
+      const well = await palettePoint("wellX", "wellY", false)
+      await tap(well.x, well.y)
+      await page.waitForTimeout(350)
+      const tube = await palettePoint("x", "y", true)
+      await tap(tube.x, tube.y)
+      await page.waitForTimeout(350)
+      const primary = await palettePoint("mixX", "mixY", false)
+      const before = mixes
+      await tap(primary.x, primary.y)
+      await page.waitForTimeout(1000)
+      if (mixes <= before || errors.length) throw new Error("the palette mix did not save")
+      await page.screenshot({ path: join(out, label + ".png") })
+      console.log("PASS", label)
+      continue
+    }
     await tap(canvas.x + canvas.w * 0.3, canvas.y + canvas.h * 0.5)
     await page.mouse.move(canvas.x + canvas.w * 0.37, canvas.y + canvas.h * 0.64)
     await page.mouse.down()

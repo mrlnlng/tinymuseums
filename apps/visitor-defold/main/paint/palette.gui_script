@@ -1,0 +1,384 @@
+local PaletteLayout = require "lua.paint_palette_layout"
+local Pots = require "lua.paint_pots"
+local Mix = require "lua.paint_mix"
+local Data = require "lua.paint_pigments"
+local State = require "lua.paint_state"
+local Screen = require "lua.screen"
+local UI = require "main.paint.ui"
+local Session = require "main.session"
+local Motion = require "lua.motion"
+local EASEL = "bootstrap:/easel#easel"
+local PRESS = hash("press")
+local WORDS = {
+  no_paint = "One of these tubes needs more paint.",
+  well_busy = "Choose an empty well or scrape this pot.",
+  pot_full = "There’s no room in this pot.",
+  stale = "The pot changed. Check how much is left.",
+}
+local redraw
+
+local function hit(x, y, r)
+  return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
+end
+
+local function display_cu(cu)
+  if cu % 100 == 0 then return (cu / 100) .. " u" end
+  return string.format("%.2f u", cu / 100):gsub("0 u$", " u")
+end
+
+local function pigment_name(id)
+  local p = Data.PIGMENTS[id + 1]
+  return p.label or p.name or p.id
+end
+
+local function color(recipe)
+  local rgb = Mix.mix_color(recipe)
+  return rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
+end
+
+local function screen()
+  local s = Screen.ui_live()
+  if s.sideways then return Screen.boosted(s, s.page_dpr / s.dpr) end
+  return s
+end
+
+local function close(self)
+  self.open, self.confirm, self.drag = false, nil, nil
+  gui.set_enabled(self.root, false)
+  msg.post(".", "release_input_focus")
+  msg.post(EASEL, "palette_visible", { open = false })
+  msg.post(EASEL, "palette_changed", { well = self.well })
+end
+
+local function current(self)
+  local pot = State.current and State.current.pots[self.well + 1]
+  return type(pot) == "table" and pot or nil
+end
+
+local function tubes()
+  return (State.current and State.current.view.tubes) or {}
+end
+
+local function tube_cu(id)
+  return tubes()[tostring(id)] or tubes()[id] or 0
+end
+
+local function pot_mode(self)
+  local pot = current(self)
+  if not pot then return "new" end
+  if #self.recipe > 0 and Pots.recipe_key(pot.recipe) == Pots.recipe_key(self.recipe) then return "topup" end
+  return "replace"
+end
+
+local function split(recipe, units)
+  if #recipe == 0 then return {} end
+  return Pots.mix_split(recipe, units) or {}
+end
+
+local function max_amount(self, mode)
+  if #self.recipe == 0 then return 0 end
+  local headroom = mode == "topup" and 50000 - current(self).cu or 50000
+  local hi = math.min(200, math.floor(headroom / 100))
+  local lo = 0
+  while lo < hi do
+    local mid = math.floor((lo + hi + 1) / 2)
+    local fits = true
+    local amounts = split(self.recipe, mid)
+    for i, part in ipairs(self.recipe) do
+      if (amounts[i] or 0) > tube_cu(part[1]) then fits = false; break end
+    end
+    if fits then lo = mid else hi = mid - 1 end
+  end
+  return lo
+end
+
+local function well(self, index, load_recipe)
+  self.well, self.status = index, nil
+  local pot = current(self)
+  if pot and load_recipe then
+    self.recipe = {}
+    for _, part in ipairs(pot.recipe) do self.recipe[#self.recipe + 1] = { part[1], part[2] } end
+  end
+  redraw(self)
+end
+
+local function change_part(self, id, n)
+  for i, part in ipairs(self.recipe) do
+    if part[1] == id then
+      part[2] = math.min(10, part[2] + n)
+      if part[2] <= 0 then table.remove(self.recipe, i) end
+      redraw(self)
+      return
+    end
+  end
+  if #self.recipe < 4 and n > 0 then self.recipe[#self.recipe + 1] = { id, n }; redraw(self) end
+end
+
+local function change_units(self, amount)
+  local max = max_amount(self, pot_mode(self))
+  self.units = math.max(1, math.min(max > 0 and max or 200, amount))
+  redraw(self)
+end
+
+local function palette_reply(self, payload, status)
+  self.waiting = false
+  local scraped = self.confirm ~= nil
+  if status == 200 then
+    local state = State.current
+    state.pots = payload.pots or state.pots
+    state.view.pots = state.pots
+    if payload.tubes then state.view.tubes = payload.tubes end
+    if scraped then state.undo_floor = #state.entries end
+    self.status, self.confirm = nil, nil
+    msg.post(EASEL, "palette_changed", { well = self.well })
+    local reduced = Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))
+    if not scraped and not Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil, reduced) then
+      self.pour = true
+    end
+  else
+    self.status = WORDS[payload.error] or "The palette couldn’t be saved. Try again."
+    if payload.error == "stale" or payload.error == "no_paint" or payload.error == "well_busy" then
+      State.current:load(function() if self.open then redraw(self) end end)
+    end
+  end
+  if self.open then redraw(self) end
+end
+
+local function mix(self)
+  local mode = pot_mode(self)
+  if mode == "replace" then
+    for i = 1, 12 do
+      if type(State.current.pots[i]) ~= "table" then well(self, i - 1, false); return end
+    end
+    self.status = "All wells are mixed. You can scrape a pot to make room."
+    redraw(self)
+    return
+  end
+  if self.waiting or #self.recipe == 0 or self.units > max_amount(self, mode) then return end
+  self.waiting = true
+  State.current:request("POST", "/api/paint/pots/mix",
+    { well = self.well, recipe = self.recipe, units = self.units },
+    function(body, status) palette_reply(self, body, status) end)
+  redraw(self)
+end
+
+local function scrape(self)
+  if self.waiting then return end
+  self.waiting = true
+  State.current:request("POST", "/api/paint/pots/" .. self.well .. "/scrape", { lostCu = self.confirm },
+    function(body, status) palette_reply(self, body, status) end)
+  redraw(self)
+end
+
+local function button(self, words, r, action, style)
+  return UI.button(self, self.content, words, r.x, r.y, r.w, r.h, action, style)
+end
+
+local function label(self, words, r, size, opts)
+  return UI.label(self.screen, self.content, words, r.x, r.y, r.w, size, opts)
+end
+
+local function rack(self, l)
+  local ids = {}
+  for id in pairs(tubes()) do if tonumber(id) then ids[#ids + 1] = tonumber(id) end end
+  table.sort(ids)
+  local pages = math.max(1, math.ceil(#ids / l.rack.per_page))
+  self.page = math.max(1, math.min(pages, self.page))
+  for i, r in ipairs(l.rack.cells) do
+    local id = ids[(self.page - 1) * l.rack.per_page + i]
+    if id then
+      local cu = tube_cu(id)
+      local n = button(self, "", r, function()
+        if cu > 0 then change_part(self, id, 1)
+        elseif State.shop_ready then
+          close(self)
+          msg.post("bootstrap:/paintshop#paintshop", "open", { page = "paints" })
+        end
+      end, { color = cu > 0 and 0xfff8e9 or 0xe2d5c3 })
+      UI.circle(self.screen, self.content, r.x + 6, r.y + 6, 10, color({ { id, 1 } }))
+      local name = pigment_name(id)
+      label(self, name, { x = r.x + 19, y = r.y + 2, w = r.w - 22 }, 11, { wrap = true })
+      label(self, cu > 0 and display_cu(cu) or "Buy more", { x = r.x + 4, y = r.y + 26, w = r.w - 8 }, 12, { center = true })
+      if cu == 0 then gui.set_alpha(n, 0.8) end
+    end
+  end
+  if pages > 1 then
+    label(self, self.page .. " / " .. pages, { x = l.rack.dots.x, y = l.rack.dots.y - 4, w = l.rack.dots.w }, 11, { center = true })
+  end
+  self.pages = pages
+end
+
+local function draw_confirm(self)
+  local s, root = self.screen, self.content
+  self.buttons = {}
+  local w = math.min(340, s.css_w - 24)
+  local x, y = (s.css_w - w) / 2, (s.css_h - 163) / 2
+  local shade = UI.box(s, root, 0, 0, s.css_w, s.css_h, UI.INK)
+  gui.set_alpha(shade, 0.65)
+  UI.box(s, root, x, y, w, 168, UI.CREAM)
+  label(self, "Scrape this pot?", { x = x, y = y + 15, w = w }, 25, { heading = true, center = true })
+  label(self, "Scraping this pot throws away " .. display_cu(self.confirm) .. " of paint.",
+    { x = x + 15, y = y + 58, w = w - 30 }, 15, { wrap = true, center = true })
+  button(self, "Keep", { x = x + 12, y = y + 108, w = w / 2 - 17, h = 45 },
+    function() self.confirm = nil; redraw(self) end)
+  button(self, "Scrape", { x = x + w / 2 + 5, y = y + 108, w = w / 2 - 17, h = 45 },
+    function() scrape(self) end, { primary = true })
+end
+
+redraw = function(self)
+  if not self.open then return end
+  self.screen = screen()
+  local s = self.screen
+  if self.content then gui.delete_node(self.content) end
+  self.content = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_parent(self.content, self.root)
+  self.buttons, self.pressed = {}, nil
+  local safe = s.safe or {}
+  local l = PaletteLayout.compute(s.css_w, s.css_h, { toolbar_h = 0,
+    safe = { l = safe.left, r = safe.right, t = safe.top, b = safe.bottom },
+  })
+  self.layout = l
+  local c = l.canvas
+  local engine = Screen.ui_live()
+  local scale = engine.css_w / s.css_w
+  local key = table.concat({c.x, c.y, c.w, c.h, scale}, "/")
+  if key ~= self.canvas_region then
+    self.canvas_region = key
+    msg.post(EASEL, "palette_visible", { open = true,
+      canvas = { x = c.x * scale, y = c.y * scale, w = c.w * scale, h = c.h * scale } })
+  end
+  local panel, mode = l.panel, pot_mode(self)
+  UI.box(s, self.content, panel.x, panel.y, panel.w, panel.h, UI.CREAM)
+  local close_y = l.mode == "sheet" and math.max(8, panel.y - 47) or 10
+  local close_x = l.mode == "dock" and panel.x + panel.w + 14 or math.max(12, panel.x - (l.mode == "rail" and 82 or 0))
+  button(self, "Done", { x = close_x, y = close_y, w = 67, h = 40 }, function() close(self) end, { primary = true })
+  for i, r in ipairs(l.wells) do
+    local index = i - 1
+    local pot = State.current.pots[i]
+    local occupied = type(pot) == "table"
+    local size = math.min(r.w, r.h)
+    local ring = UI.circle(s, self.content, r.x, r.y, size, self.well == index and UI.WINE or 0xe0c59c)
+    local swatch = occupied and pot.cu >= 100 and color(pot.recipe) or 0xfff8ea
+    UI.circle(s, self.content, r.x + 4, r.y + 4, size - 8, swatch)
+    if occupied and pot.cu > 0 then
+      local progress = UI.circle(s, self.content, r.x, r.y, size, self.well == index and 0xe66289 or 0x9e794d)
+      gui.set_inner_radius(progress, (size - 6) * s.css / 2)
+      gui.set_fill_angle(progress, math.max(3, pot.cu / 50000 * 360))
+    end
+    local words = occupied and (pot.cu < 100 and "empty" or display_cu(pot.cu)) or "·"
+    label(self, words, l.well_labels[i], 12, { center = true,
+      color = l.well_label_inside and swatch < 0x777777 and 0xffffff or UI.INK })
+    self.buttons[#self.buttons + 1] = { node = ring, x = r.x, y = r.y, w = size, h = size, action = function() well(self, index, true) end }
+  end
+  rack(self, l)
+  local sw = l.swatch
+  UI.circle(s, self.content, sw.x, sw.y, sw.w, #self.recipe > 0 and color(self.recipe) or 0xe5d0a9)
+  if self.pour then
+    self.pour = false
+    local pour = UI.circle(s, self.content, sw.x + sw.w / 3, sw.y + sw.h / 3, sw.w / 3, UI.GOLD)
+    local target = l.wells[self.well + 1]
+    gui.animate(pour, gui.PROP_POSITION, vmath.vector3(s.left + (target.x + target.w / 2) * s.css,
+      s.top - (target.y + target.h / 2) * s.css, 0), gui.EASING_INOUTQUAD, 0.25)
+    gui.animate(pour, gui.PROP_COLOR, UI.rgb(UI.GOLD, 0), gui.EASING_INQUAD, 0.26)
+  end
+  if #self.recipe == 0 then
+    label(self, "Tap a tube to add a part", l.parts_bar, 15, { center = true })
+  else
+    local bar = l.parts_bar
+    local total, x = 0, bar.x
+    for _, part in ipairs(self.recipe) do total = total + part[2] end
+    for _, part in ipairs(self.recipe) do
+      local id, parts = part[1], part[2]
+      local w = bar.w * parts / total
+      button(self, tostring(parts), { x = x, y = bar.y, w = w, h = bar.h },
+        function() change_part(self, id, -1) end, { color = color({ { id, 1 } }), size = 13 })
+      x = x + w
+    end
+  end
+  button(self, "−", l.stepper.minus, function() change_units(self, self.units - 5) end)
+  label(self, self.units .. " u", { x = l.stepper.value.x, y = l.stepper.value.y + 11, w = l.stepper.value.w }, 18, { center = true })
+  button(self, "+", l.stepper.plus, function() change_units(self, self.units + 5) end)
+  for i, size in ipairs({ 10, 25, 50 }) do
+    button(self, tostring(size), l.chips[i], function() change_units(self, size) end, { color = UI.GOLD })
+  end
+  local amounts, lines, short = split(self.recipe, self.units), {}, false
+  for i, part in ipairs(self.recipe) do
+    local cu = amounts[i] or 0
+    local available = tube_cu(part[1])
+    local words = pigment_name(part[1]) .. " " .. display_cu(cu)
+    if available < cu then short = true; words = words .. " (short " .. display_cu(cu - available) .. ")" end
+    lines[#lines + 1] = words
+  end
+  local use = self.status or (#lines > 0 and ("Uses: " .. table.concat(lines, ", ")) or "Choose up to four tubes.")
+  label(self, use, l.uses, 13, { wrap = true, color = short and UI.WINE or UI.INK })
+  local words = mode == "topup" and ("Top up (+" .. self.units .. " u)")
+    or (mode == "replace" and "Choose an empty well" or "Mix into this well")
+  button(self, self.waiting and "Mixing…" or words, l.primary,
+    not self.waiting and (mode == "replace" or (not short and #self.recipe > 0)) and function() mix(self) end or nil,
+    { primary = true, size = l.primary.w < 220 and 14 or 16 })
+  local pot = current(self)
+  button(self, "Scrape pot", l.scrape, pot and not self.waiting and function() self.confirm = pot.cu; redraw(self) end or nil)
+  if self.confirm ~= nil then draw_confirm(self) end
+  if Session.hooks and html5 then
+    local r = l.rack.cells[1]
+    local target, action = l.wells[2], l.primary
+    html5.run(("window.__tmPalette={x:%f,y:%f,w:%f,h:%f,layoutW:%f,layoutH:%f,wellX:%f,wellY:%f,mixX:%f,mixY:%f}")
+      :format(r.x, r.y, r.w, r.h, s.css_w, s.css_h, target.x + target.w / 2, target.y + target.h / 2,
+        action.x + action.w / 2, action.y + action.h / 2))
+  end
+end
+
+function init(self)
+  self.root = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_enabled(self.root, false)
+  gui.set_render_order(6)
+  State.palette_ready = true
+end
+
+function final(self) State.palette_ready = nil end
+
+function on_message(self, id, message)
+  if id ~= hash("open") or self.open or not State.current then return end
+  self.open, self.waiting = true, false
+  self.well, self.recipe, self.units, self.page = message.well or 0, {}, 20, 1
+  gui.set_enabled(self.root, true)
+  msg.post(".", "acquire_input_focus")
+  self.canvas_region = nil
+  well(self, self.well, true)
+end
+
+function update(self)
+  if not self.open then return end
+  if not State.current.id then close(self); return end
+  local s = screen()
+  if s.css_w ~= self.screen.css_w or s.css_h ~= self.screen.css_h then redraw(self) end
+end
+
+function on_input(self, id, action)
+  if not self.open then return false end
+  if id == hash("back") and action.pressed and not self.waiting then
+    if self.confirm ~= nil then self.confirm = nil; redraw(self) else close(self) end
+    return true
+  end
+  local gx, gy = Screen.press(action, self.screen)
+  local x, y = UI.point(self.screen, gx, gy)
+  local r = self.layout.rack.rect
+  local over = x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
+  if id == PRESS and action.pressed then
+    self.pressed = nil
+    self.drag = over and x or nil
+    for _, b in ipairs(self.buttons) do if hit(x, y, b) then self.pressed = b; break end end
+  elseif id == PRESS and action.released then
+    local delta = self.drag and x - self.drag or 0
+    local pressed = self.pressed
+    self.drag, self.pressed = nil, nil
+    if self.pages > 1 and math.abs(delta) > 24 then
+      self.page = self.page + (delta < 0 and 1 or -1)
+      redraw(self)
+    elseif pressed and hit(x, y, pressed) then pressed.action() end
+  elseif over and action.pressed and (id == hash("wheel_up") or id == hash("wheel_down")) then
+    self.page = self.page + (id == hash("wheel_down") and 1 or -1)
+    redraw(self)
+  end
+  return true
+end

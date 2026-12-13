@@ -47,7 +47,7 @@ function M.button(owner, root, value, x, y, w, h, action, options)
   M.label(s, root, value, x, y + (h - size) / 2 - 3, w, size, {
     center = true, color = options.primary and 0xfff6e8 or M.INK,
   })
-  if action then owner.buttons[#owner.buttons + 1] = { node = n, action = action, label = value } end
+  if action then owner.buttons[#owner.buttons + 1] = { node = n, action = action, label = value, x = x, y = y, w = w, h = h } end
   return n
 end
 

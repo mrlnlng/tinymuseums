@@ -27,7 +27,15 @@ function htmlEmail(paragraphs: string[], action?: { href: string; label: string 
   const link = action
     ? `<p style="margin:20px 0"><a href="${escapeHtml(action.href)}" style="color:#c22252;font-weight:bold">${escapeHtml(action.label)}</a></p>`
     : ''
-  return `<!doctype html><html><body style="margin:0;padding:24px;background:#fff1d2;color:#6d402e;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5"><div style="max-width:520px;margin:0 auto">${text}${link}</div></body></html>`
+  return htmlDocument(`${text}${link}`)
+}
+
+/**
+ * A complete HTML document, with its language, character set and title in a head. Spam filters, Outlook's
+ * among them, count HTML without a head or a declared character set against a sender.
+ */
+function htmlDocument(content: string): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(BRAND)}</title></head><body style="margin:0;padding:24px;background:#fff1d2;color:#6d402e;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5"><div style="max-width:520px;margin:0 auto">${content}</div></body></html>`
 }
 
 function escapeHtml(value: string): string {
@@ -261,7 +269,9 @@ export function verifyEmailMessage(token: string): Omit<Message, 'to'> {
 
 /** The passwordless sign-in code. The code itself is the only action, so it is set large in the HTML. */
 export function emailCodeMessage(code: string): Omit<Message, 'to'> {
-  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#fff1d2;color:#6d402e;font-family:system-ui,sans-serif;font-size:16px;line-height:1.5"><div style="max-width:520px;margin:0 auto"><p style="margin:0 0 14px">Your Tiny Museums code is:</p><p style="margin:0 0 14px;font-size:36px;font-weight:bold;letter-spacing:0.18em">${code}</p><p style="margin:0 0 14px">It works for 10 minutes.</p><p style="margin:0 0 14px">If you didn't ask for this, ignore this email.</p></div></body></html>`
+  const html = htmlDocument(
+    `<p style="margin:0 0 14px">Your Tiny Museums code is:</p><p style="margin:0 0 14px;font-size:36px;font-weight:bold;letter-spacing:0.18em">${escapeHtml(code)}</p><p style="margin:0 0 14px">It works for 10 minutes.</p><p style="margin:0 0 14px">If you didn't ask for this, ignore this email.</p>`,
+  )
   return {
     kind: 'transactional',
     subject: `Your Tiny Museums code: ${code}`,

@@ -147,7 +147,7 @@ export function CodeScreen({
         />
       </form>
       <p className={`${styles.small} ${styles.center}`}>
-        It works for 10 minutes. Not there? Look in spam for a letter from hello@tinymuseums.com.
+        It works for 10 minutes. Not there? Look in your spam or junk folder for an email from hello@tinymuseums.com.
       </p>
     </SheetFrame>
   )

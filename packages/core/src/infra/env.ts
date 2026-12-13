@@ -130,7 +130,7 @@ export const env = {
   },
 
   get mailFrom(): string {
-    return setting('MAIL_FROM', 'Tiny Museum <hello@tinymuseums.com>')
+    return setting('MAIL_FROM', 'Tiny Museums <hello@tinymuseums.com>')
   },
 
   get sesRegion(): string {

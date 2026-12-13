@@ -324,7 +324,7 @@ export function NativeSignIn({ challenge, state, appReturn, memberId, initialMod
                 />
               </form>
               <p className={`${ui.small} ${ui.center}`}>
-                It works for 10 minutes. Not there? Look in spam for a letter from hello@tinymuseums.com.
+                It works for 10 minutes. Not there? Look in your spam or junk folder for an email from hello@tinymuseums.com.
               </p>
             </>
           ) : mode === 'create' && step === 'birthday' ? (

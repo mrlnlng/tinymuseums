@@ -87,5 +87,6 @@ export const letters = defineSlot<LetterSlot>({
     { delivered: [0, 1], opened: [0], completed: [0], counters: { 'room-clean': 2, 'view-artwork': 2 }, seen: { 'view-artwork': ['a1', 'b2'] } },
     { delivered: [0, 1, 2], opened: [0, 1], completed: [0, 1], counters: { 'view-artwork': 3, 'change-outfit': 1 }, seen: { 'view-artwork': ['a1', 'c3', 'd4'] } },
     { delivered: [0, 1, 2, 3], opened: [0, 1, 2, 3], completed: [0, 1, 2], counters: { 'seasonal-items': 1 }, seen: { 'seasonal-items': ['tree'] } },
+    { delivered: [0, 1, 2, 3, 4, 5, 9], opened: [0, 1, 2, 3, 4, 9], completed: [0, 1, 2, 3, 4, 9], counters: { 'paint-signed': 1 }, seen: {} },
   ],
 })

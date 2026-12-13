@@ -14,6 +14,7 @@
 --   seasonal-item     main/gui/seasonal.gui_script, with the item's id
 --   fish-caught       main/pond/fishing.gui_script, with the fish species
 --   account-created   lua/quests.lua, when a member's letters slot is read
+--   paint-signed      the easel, when a painting is signed (not wired yet)
 local M = {}
 
 M.VERSION = 1
@@ -39,6 +40,7 @@ M.QUEST_LABEL = {
   ["seasonal-item"] = "Find the seasonal things",
   ["account-created"] = "Make an account",
   ["fish-caught"] = "Catch the fish of the day",
+  ["paint-signed"] = "Paint something",
 }
 
 -- Every kind record_event accepts. `welcome` is a trigger, never a completion.
@@ -52,6 +54,7 @@ M.EVENTS = {
   ["room-clean"] = {},
   ["place-decoration"] = {},
   ["fish-caught"] = { fish = true },
+  ["paint-signed"] = {},
 }
 
 M.LETTERS = {
@@ -120,8 +123,21 @@ Wally]],
     trigger = { kind = "letter-complete", letter = 3 },
     condition = { kind = "account-created" },
     reward = { kind = "none" },
-    next = 5,
+    next = 9,
     shows = "account-creation",
+  },
+  {
+    id = 9,
+    title = "Paint something",
+    version = "account",
+    body = [[Dear [Name],
+Gus tells me you've got a room worth filling, and I have an idea. I've left an easel and a little paint kit for you.
+The paint seller by the gift shop has more colours, and if you mix two together you may be surprised. Paint something small and sign it, and I'll hang it myself if you like.
+Wally]],
+    trigger = { kind = "letter-complete", letter = 4 },
+    condition = { kind = "paint-signed" },
+    reward = { kind = "none" },
+    next = 5,
   },
   {
     id = 5,
@@ -130,7 +146,7 @@ Wally]],
     body = [[Dear [Name],
 You made it upstairs! I'm sorry the room is such a mess. There's dust everywhere and the walls and floor are all torn up, and I never got around to fixing any of it. Sweep up the dust and mend the damaged spots and I promise it'll start feeling like home.
 Wally]],
-    trigger = { kind = "letter-complete", letter = 4 },
+    trigger = { kind = "letter-complete", letter = 9 },
     condition = { kind = "room-clean" },
     reward = { kind = "none" },
     next = 6,
@@ -182,7 +198,11 @@ Wally]],
 }
 
 local BY_ID = {}
-for _, letter in ipairs(M.LETTERS) do BY_ID[letter.id] = letter end
+local POSITION = {}
+for i, letter in ipairs(M.LETTERS) do
+  BY_ID[letter.id] = letter
+  POSITION[letter.id] = i
+end
 
 function M.letter_by_id(id)
   if type(id) ~= "number" or id ~= id then return nil end
@@ -405,10 +425,14 @@ function M.unopened_letters(progress)
 end
 
 function M.current_letter(progress)
-  local latest = nil
+  -- Reading order, not id order: letter 9 is read before letter 5 even though its id is higher.
+  local latest, latest_position = nil, nil
   for i = 1, #progress.delivered do
     local id = progress.delivered[i]
-    if latest == nil or id > latest then latest = id end
+    local position = POSITION[id]
+    if position ~= nil and (latest_position == nil or position > latest_position) then
+      latest, latest_position = id, position
+    end
   end
   if latest == nil then return nil end
   return M.letter_by_id(latest)

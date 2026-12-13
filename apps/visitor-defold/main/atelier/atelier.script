@@ -694,7 +694,8 @@ function on_message(self, message_id, message)
     if message.outcome == "ok" then msg.post(AUDIO, "announce", { text = Announce.kept() }) end
   elseif message_id == hash("wallet") then
     msg.post(KEEPS, "wallet")
-    probe("TM_ATELIER wallet " .. (message.balance and #message.items or "none"))
+    local w = Session.wallet
+    probe("TM_ATELIER wallet " .. (message.balance and w and w.items and #w.items or "none"))
   elseif message_id == hash("become") then
     msg.post(QUESTS, "quest", { kind = "change-outfit" }) -- MirrorView: any tap on the reflection
     if message.kind ~= self.look.kind then

@@ -46,6 +46,13 @@ local function snapshot_message(s)
   return { is_member = s.is_member, balance = s.balance, items = s.items, bait = s.bait, today = s.today }
 end
 
+-- What a "wallet" message carries: a Defold message holds at most 2 KB, and a member who owns most of the shop
+-- (102 item ids after the gamma unlock) is past that, so msg.post failed and the room was dropped as a watcher.
+-- Watchers read the items, bait and today from Session.wallet (shared Lua state), set just before every post.
+local function wallet_note(s)
+  return { is_member = s.is_member, balance = s.balance }
+end
+
 local function show_toast(self, t)
   local invite = t.kind == "invite"
   -- Before letter 4 the demo never asks for an account: the guest stamp invite stays quiet.
@@ -227,7 +234,7 @@ local function announce(self, s)
   probe("TM_WALLET balance " .. tostring(s.balance))
   for i = #self.watchers, 1, -1 do
     -- a room's proxy can unload before its unsubscribe arrives
-    if not pcall(msg.post, self.watchers[i], "wallet", snapshot_message(s)) then table.remove(self.watchers, i) end
+    if not pcall(msg.post, self.watchers[i], "wallet", wallet_note(s)) then table.remove(self.watchers, i) end
   end
 end
 
@@ -431,7 +438,9 @@ function on_message(self, message_id, message, sender)
     for i = #self.watchers, 1, -1 do if self.watchers[i] == sender then table.remove(self.watchers, i) end end
     if message_id == hash("subscribe") then
       self.watchers[#self.watchers + 1] = sender
-      msg.post(sender, "wallet", snapshot_message(self.economy:snapshot()))
+      local s = self.economy:snapshot()
+      Session.wallet = snapshot_message(s)
+      msg.post(sender, "wallet", wallet_note(s))
     end
   elseif message_id == hash("coin_found") then
     open_coin(self)

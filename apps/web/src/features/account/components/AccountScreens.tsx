@@ -136,7 +136,7 @@ export function AccountHomeScreen({
               onChange={(event) => setNameDraft(event.target.value)}
               placeholder="Your name in the museum"
               autoComplete="nickname"
-              maxLength={40}
+              maxLength={20}
               invalid={nameError !== null}
               autoFocus
             />

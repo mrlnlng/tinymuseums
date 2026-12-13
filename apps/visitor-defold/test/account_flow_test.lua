@@ -152,3 +152,9 @@ test("year wheel: a tap picks the row under the finger, and the edge rows fade",
   eq(YearWheel.alpha(0), 1)
   ok(YearWheel.alpha(1) > YearWheel.alpha(2) and YearWheel.alpha(2) > 0)
 end)
+
+test("account flow: the name field stops at the server's 20 characters and says so before Save", function()
+  local s = guest()
+  eq(s.fields.name.max, 20)
+  for seed = 0, 64 * 64 - 1 do ok(#Flow.name_from_seed(seed) <= s.fields.name.max, Flow.name_from_seed(seed)) end
+end)

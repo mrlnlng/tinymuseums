@@ -59,3 +59,17 @@ test("odyssey ui: the pause card says leaving still pays", function()
   eq(U.pause_line(1, 150), "Leaving now still pays 1 stamp.")
   eq(U.pause_line(6, 150), "Leaving now still pays 6 stamps.")
 end)
+
+test("odyssey ui: the sea fits by height on 16:9 and wider, and by width sat on the bottom when narrower", function()
+  local H = 2023
+  -- 16:9 and wider: by height, no gap at the top (unchanged).
+  local s, top = U.sea_fit(1920, 1080, H); near(s, 1080 / H, 1e-9); near(top, 0, 1e-9)
+  s, top = U.sea_fit(2560, 1080, H); near(s, 1080 / H, 1e-9); near(top, 0, 1e-9)
+  -- 4:3 and square: the view keeps a 16:9 window's width of sea ahead of the boat.
+  for _, wh in ipairs({ { 1024, 768 }, { 900, 900 } }) do
+    local w, h = wh[1], wh[2]
+    s, top = U.sea_fit(w, h, H)
+    near(w / s, H * 16 / 9, 1e-6, "a 16:9 window's width of sea")
+    ok(top > 0); near(top + H * s, h, 1e-6, "the scene's bottom is the window's bottom")
+  end
+end)

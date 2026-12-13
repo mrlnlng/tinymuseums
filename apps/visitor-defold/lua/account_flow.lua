@@ -90,7 +90,7 @@ function M.new(native, mode, seed, alone, home, opts)
     fields = {
       email = field("you@example.com", { keyboard = "email", autocomplete = "email", max = 320 }),
       code = field("6-digit code", { keyboard = "number", autocomplete = "one-time-code", max = 12 }),
-      name = field("Your name in the museum", { max = 40 }),
+      name = field("Your name in the museum", { max = 20 }), -- the server's NAME_LIMITS.max (packages/core presence/names.ts)
       delete = field("6-digit code", { keyboard = "number", autocomplete = "one-time-code", max = 12 }),
       month = field("Month", { keyboard = "number", max = 2 }),
       year = field("Year", { keyboard = "number", max = 4 }),
@@ -416,7 +416,7 @@ local function name_items(s)
   local items = {
     title("Your name", 28, true),
     field_item(s.fields.name, "name", "Your name", { error = s.errors.name }),
-    small(s.name_failed and "We couldn't check your saved name. You can type one." or "The name other visitors will see."),
+    small(s.name_failed and "We couldn't check your saved name. You can type one." or "The name other visitors will see, 2 to 20 characters."),
     link("Pick a name for me", "reroll", { disabled = s.busy }),
     { kind = "actions", gap = 10, buttons = {
       button("Cancel", "menu", "quiet", s.busy),

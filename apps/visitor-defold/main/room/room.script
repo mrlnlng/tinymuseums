@@ -75,6 +75,14 @@ local function decode(body)
   return ok and value or nil
 end
 
+-- JSON null as lua/outfit.lua's NULL, which Outfit.upgrade needs (hall.script denull): without it an
+-- outfit with any empty piece did not parse, and the room showed the bunny whatever the visitor wore.
+local function denull(v)
+  if v == json.null then return Outfit.NULL end
+  if type(v) == "table" then for k, x in pairs(v) do v[k] = denull(x) end end
+  return v
+end
+
 -- The pictures' sizes (tools/export-room.mjs), for the wallpaper's tile height and the door's width.
 local function image_size(name)
   local size = Spec.sizes[name]
@@ -723,7 +731,7 @@ local function load_room(self)
     if type(id) ~= "string" then return end
     self.net.member = id
     self.net:request({ path = "api/me/slots", done = function(r)
-      local slots = r.outcome == "ok" and decode(r.body) or nil
+      local slots = r.outcome == "ok" and denull(decode(r.body)) or nil
       local stored = type(slots) == "table" and type(slots.slots) == "table" and slots.slots.outfit or nil
       local ok, doc = pcall(function() return type(stored) == "table" and Outfit.upgrade(stored.version, stored.doc) or nil end)
       if not ok or not doc then return end

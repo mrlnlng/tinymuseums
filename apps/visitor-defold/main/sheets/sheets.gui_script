@@ -2283,7 +2283,7 @@ function on_message(self, message_id, message)
       end
     end
   elseif message_id == hash("wallet") then
-    self.wallet = message
+    self.wallet = Session.wallet or message -- the message is a note; the items are on Session.wallet
     if self.sheet == "account" then
       self.account.balance = message.is_member and type(message.balance) == "number" and message.balance or nil
       probe("TM_PURSE " .. tostring(self.account.balance))

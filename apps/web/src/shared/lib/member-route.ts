@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { env, hit, type Member } from '@tiny/core'
 import { currentMember, setMemberCookie } from './member-session'
-import { isMemberMutation, isSameOriginMutation } from './mutation-guard'
+import { isMemberMutation, isNativeGuest, isSameOriginMutation } from './mutation-guard'
 import { readJsonBody } from './read-json-body'
 
 const NO_STORE = 'private, no-store'
@@ -46,6 +46,11 @@ export async function readMemberBody(request: Request, maxBytes: number, invalid
 
 export function checkMutation(request: Request, requireJson: boolean): Response | null {
   return isSameOriginMutation(request, requireJson) ? null : json({ error: 'forbidden' }, 403)
+}
+
+/** Sign-in routes: our own origin from a browser, or no Origin at all from the installed app (a browser always sends one). */
+export function checkSignInMutation(request: Request): Response | null {
+  return isNativeGuest(request) && isMemberMutation(request, true, true) ? null : checkMutation(request, true)
 }
 
 export type MemberRequest = { ok: true; member: Member; token: string; native: boolean } | { ok: false; response: Response }

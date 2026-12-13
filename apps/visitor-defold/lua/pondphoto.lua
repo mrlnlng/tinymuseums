@@ -1,10 +1,21 @@
 -- The pond camera's and photo album's pure parts (pondroom/keepsakes/PondCamera.tsx, AlbumPanel.tsx,
 -- Gadgets.tsx): who has the camera, the upload's Idempotency-Key, base64 for the JPEG the web canvas hands
 -- over, the copy, and the album's layout in CSS pixels (y down). No Defold calls.
+local C = require "lua.config"
 local M = {}
 
 M.ALBUM_SIZE = 24
 M.MAX_BYTES = 1500000 -- POND_PHOTO_MAX_BYTES
+
+-- The 4:3 photo (museum.css .pond-keepsake-photo img, object-fit: cover) keeps the live view's
+-- composition: the floor line C.world.floorTopRatio down the frame, where the visitor stands. The web
+-- centred the crop, which on a portrait screen took the visitor's feet out of the preview and album.
+M.CROP_FLOOR = C.world.floorTopRatio
+function M.crop(W, H)
+  local sw, sh = W, W * 3 / 4
+  if sh > H then sw, sh = H * 4 / 3, H end
+  return (W - sw) / 2, (H - sh) * M.CROP_FLOOR, sw, sh
+end
 
 -- Gadgets.tsx ownedKeepsakes: the camera is the Fine sunken treasure, kept as a wallet item.
 function M.owns(wallet, id)

@@ -42,26 +42,27 @@ window.__tmCam = window.__tmCam || { shot: '', thumbs: {},
     for (var q = 0.88; q > 0.3; q -= 0.12) { var u = c.toDataURL('image/jpeg', q); if (u.length * 0.75 < cap) return u }
     return ''
   },
-  cover: function (src, W, H, w) {
+  cover: function (src, W, H, w, ratio) {
     var sw = W, sh = W * 3 / 4; if (sh > H) { sh = H; sw = H * 4 / 3 }
-    return this.jpeg(src, (W - sw) / 2, (H - sh) / 2, sw, sh, w, w * 3 / 4, 4e6)
+    return this.jpeg(src, (W - sw) / 2, (H - sh) * ratio, sw, sh, w, w * 3 / 4, 4e6)
   },
-  capture: function (previewW) {
+  capture: function (previewW, W, H, sx, sy, sw, sh) {
     var self = this; self.shot = ''
     Promise.resolve().then(function () {
       try {
         var cv = document.getElementById('canvas'); var k = Math.min(1, 1600 / cv.width)
+        var kx = cv.width / W, ky = cv.height / H
         var photo = self.jpeg(cv, 0, 0, cv.width, cv.height, cv.width * k, cv.height * k, 1450000)
-        var preview = self.cover(cv, cv.width, cv.height, previewW)
+        var preview = self.jpeg(cv, sx * kx, sy * ky, sw * kx, sh * ky, previewW, previewW * 3 / 4, 4e6)
         self.shot = photo && preview ? photo + '|' + preview : 'error'
       } catch (e) { self.shot = 'error' }
     })
   },
-  thumb: function (id, url, w) {
+  thumb: function (id, url, w, ratio) {
     var self = this; self.thumbs[id] = 'loading'
     fetch(url, { credentials: 'include' }).then(function (r) { if (!r.ok) throw 0; return r.blob() })
       .then(function (b) { return createImageBitmap(b) })
-      .then(function (bm) { self.thumbs[id] = self.cover(bm, bm.width, bm.height, w) || 'error' })
+      .then(function (bm) { self.thumbs[id] = self.cover(bm, bm.width, bm.height, w, ratio) || 'error' })
       .catch(function () { self.thumbs[id] = 'error' })
   },
   take: function (id) { var t = this.thumbs[id] || ''; if (t !== 'loading' && t !== '') delete this.thumbs[id]; return t }
@@ -327,7 +328,7 @@ local function keep(self)
       probe("TM_CAM kept " .. tostring(result.photo.id) .. " " .. r.status)
       release_photo(self)
       self.photos = nil
-      note(self, "Kept in your album ✓")
+      note(self, "Kept in your album — open Gadgets ✓")
     else
       play("error")
       self.photo_error_text = P.error_text(result.error, result.status)
@@ -377,7 +378,7 @@ local function open_album(self)
         -- hall and the viewer do (Site.media_url).
         local url = Site.media_url(p.url, self.base)
         if html5 and type(url) == "string" and type(p.id) == "string" then
-          html5.run(("window.__tmCam.thumb(%q,%q,%d)"):format(p.id, url, w))
+          html5.run(("window.__tmCam.thumb(%q,%q,%d,%.4f)"):format(p.id, url, w, P.CROP_FLOOR))
         end
       end
     else
@@ -634,7 +635,10 @@ end
 local function step_capture(self)
   self.capture_step = self.capture_step + 1
   if self.capture_step == 2 then
-    html5.run(("window.__tmCam.capture(%d)"):format(math.floor(P.polaroid(self.W, self.H, self.phone and 63 or 44, self.polaroid_compact).pic.w * 3)))
+    local sx, sy, sw, sh = P.crop(self.W, self.H)
+    html5.run(("window.__tmCam.capture(%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f)"):format(
+      math.floor(P.polaroid(self.W, self.H, self.phone and 63 or 44, self.polaroid_compact).pic.w * 3),
+      self.W, self.H, sx, sy, sw, sh))
   elseif self.capture_step >= 3 then
     local got = html5.run("window.__tmCam.shot")
     if got == "" then return end

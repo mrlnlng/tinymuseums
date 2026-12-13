@@ -107,6 +107,23 @@ test("pondphoto: the viewfinder and polaroid fit the screen", function()
   ok(p.paper.y > 0 and p.buttons_y + 44 < 844)
 end)
 
+test("pondphoto: the 4:3 crop keeps the visitor the live view framed", function()
+  -- A portrait screen's centred cover crop ended at 568 px, above the 656 px floor line: the visitor's
+  -- feet (and so the subject) were outside it. The crop now keeps the floor line where the view has it.
+  local x, y, w, h = P.crop(390, 844)
+  eq(x, 0); eq(w, 390); eq(h, 292.5)
+  near(y, (844 - 292.5) * P.CROP_FLOOR)
+  near(y + h * P.CROP_FLOOR, 844 * P.CROP_FLOOR)
+  ok(y + h > 844 * P.CROP_FLOOR, "the crop reaches past the floor line and includes the visitor")
+  -- Wider than 4:3 keeps the whole height (and the same crop as before); narrower is not centred.
+  local dx, dy, dw, dh = P.crop(1366, 768)
+  eq(dx, 171); eq(dy, 0); eq(dw, 1024); eq(dh, 768)
+  local sx, sy, sw, sh = P.crop(820, 1180)
+  eq(sx, 0); eq(sw, 820); eq(sh, 615)
+  ok(sy > (1180 - 615) / 2, "a portrait screen's crop sits lower than the centre")
+  near(sw / sh, 4 / 3, 1e-9, "the picture stays 4:3")
+end)
+
 test("pondphoto: the gadget menu lists what the member found, and the dock sits above the phone's bottom", function()
   local function ids(rows) local o = {} for i, r in ipairs(rows) do o[i] = r.id end return table.concat(o, ",") end
   eq(ids(P.gadget_rows({ items = { "keepsake:camera" } })), "camera,album")

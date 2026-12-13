@@ -821,6 +821,7 @@ local function on_events(self, events)
       play("failure")
       save_best(self)
       claim_stamps(self, e.result)
+      msg.post("bootstrap:/quests#quests", "quest", { kind = "finish-minigame" }) -- Wally's "play a mini-game"
       new_ui_layer(self)
       enter_scene(self)
       -- The card fades in and waits a moment before it takes a tap or a key (lua/odyssey_ui.lua card_ready).

@@ -112,17 +112,15 @@ test("letters: three distinct artwork info cards complete letter 0 and deliver l
   eq(L.quest_view(progress, L.letter_by_id(0)).completed, true)
 end)
 
-test("letters: Color Recall completes letter 1 only at Wally's score", function()
-  local progress = welcome()
-  for _, piece in ipairs({ "a", "b", "c" }) do progress = L.record_event(progress, "view-artwork", piece) end
-  local before = L.record_event(progress, "color-recall", L.VALUES.score - 1)
-  ok(before == progress, "a lower score changes nothing")
-  local wrong_game = L.record_event(progress, "finish-minigame")
-  ok(wrong_game == progress, "Painting Recall/finish-minigame does not count yet")
-  progress = L.record_event(progress, "color-recall", L.VALUES.score)
-  same(progress.completed, { 0, 1 })
-  same(progress.delivered, { 0, 1, 2 })
-  ok(L.record_event(progress, "color-recall", L.VALUES.score) == progress)
+test("letters: any finished mini-game completes letter 1", function()
+  for _, kind in ipairs({ "color-recall", "finish-minigame" }) do
+    local progress = welcome()
+    for _, piece in ipairs({ "a", "b", "c" }) do progress = L.record_event(progress, "view-artwork", piece) end
+    progress = L.record_event(progress, kind, 0)
+    same(progress.completed, { 0, 1 })
+    same(progress.delivered, { 0, 1, 2 })
+    ok(L.record_event(progress, kind, 9) == progress)
+  end
 end)
 
 test("letters: an outfit change completes letter 2 and three distinct seasonal items complete 3", function()
@@ -226,7 +224,6 @@ test("letters: unknown kinds and malformed details change nothing", function()
   local progress = welcome()
   ok(L.record_event(progress, "not-a-kind") == progress)
   ok(L.record_event(progress, "view-artwork") == progress)
-  ok(L.record_event(progress, "color-recall", "nope") == progress)
   ok(L.record_event(progress, "fish-caught", "bass") == progress)
 end)
 

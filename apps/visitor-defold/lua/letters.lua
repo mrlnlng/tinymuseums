@@ -2,15 +2,15 @@
 -- conversion/merge and JSON encoding. No Defold calls.
 --
 -- Event kinds a feature reports through lua/quests.lua. Counted kinds need a detail (a distinct
--- artwork or seasonal-item id). `color-recall` carries the run's score and only counts once the
--- configured {score} is reached; `fish-caught` carries the species and only counts the configured
+-- artwork or seasonal-item id). `color-recall` (and `finish-minigame`, its alias) means a mini-game
+-- was finished, at any score; `fish-caught` carries the species and only counts the configured
 -- {fish of the day}. Emitted today:
 --   view-artwork      main/gui/viewer.gui_script:807
 --   change-outfit     main/atelier/atelier.script:684, :689
 --   room-clean        main/room/decor.lua:527, main/room/room.script:674
 --   place-decoration  main/room/decor.lua:199
 --   welcome           main/gui/guidetalk.gui_script, after Peanut's first-visit welcome
---   color-recall      lua/colorgame.lua's run result, with the run's score
+--   color-recall      lua/colorgame.lua's run result; also finish-minigame from Sketch Guess, Odyssey Dash and fishing
 --   seasonal-item     main/gui/seasonal.gui_script, with the item's id
 --   fish-caught       main/pond/fishing.gui_script, with the fish species
 --   account-created   lua/quests.lua, when a member's letters slot is read
@@ -333,9 +333,7 @@ end
 
 local function event_detail(kind, detail)
   if kind == "color-recall" then
-    local score = tonumber(detail)
-    if score == nil or score < M.VALUES.score then return nil end
-    return true
+    return true -- owner's call (QA #9): any finished mini-game counts, whatever its score
   elseif kind == "fish-caught" then
     if detail ~= M.VALUES.fish_of_the_day then return nil end
     return true
@@ -347,6 +345,7 @@ local function event_detail(kind, detail)
 end
 
 function M.record_event(progress, kind, detail)
+  if kind == "finish-minigame" then kind = "color-recall" end -- every mini-game reports the one "played a mini-game" event
   local event = M.EVENTS[kind]
   if not event then return progress end
   local seen_detail = event_detail(kind, detail)

@@ -3068,6 +3068,7 @@ local function reveal(self, view, found)
   -- FishingView: a fish revealed. Letter 7 counts only Wally's fish of the day, which the letters
   -- rule checks against this species.
   msg.post("bootstrap:/quests#quests", "quest", { kind = "fish-caught", detail = view.species })
+  msg.post("bootstrap:/quests#quests", "quest", { kind = "finish-minigame" }) -- fishing is a mini-game too
   probe(("TM_FISH reveal %s %s %.1f %d%s"):format(view.species, view.variant, view.size_cm, view.stamps, view.guest and " guest" or ""))
 end
 

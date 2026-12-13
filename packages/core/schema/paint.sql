@@ -55,6 +55,8 @@ create table if not exists paintings (
   created_at   timestamptz not null default now(),
   signed_at    timestamptz
 );
+alter table paintings add column if not exists art_reviewed_at timestamptz;
+
 create index if not exists paintings_owner_status on paintings (owner_id, status);
 create index if not exists paintings_painter_status on paintings (painter_id, status);
 

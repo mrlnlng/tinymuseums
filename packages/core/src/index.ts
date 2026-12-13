@@ -370,6 +370,9 @@ export {
 export { discardDoors, doorsState, publishDoors, publishedDoors, saveDoorsDraft, type DoorsState } from './domain/doors.ts'
 export type * from './types.ts'
 export { mulberry32 } from './infra/random.ts'
+export * from './domain/paint.ts'
+export * from './domain/paint-read.ts'
+export * from './domain/art-reports.ts'
 export {
   POND_PHOTO_LIMIT,
   POND_PHOTO_MAX_BYTES,

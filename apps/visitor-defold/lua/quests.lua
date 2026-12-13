@@ -1,12 +1,24 @@
 -- The one quest recorder (features/letters events.ts + progress.ts over the member's `letters` slot):
 -- every feature reports `quest {kind, detail}` here, anywhere in the museum. A member's progress is
 -- read from GET /api/me/slots, changed by lua/letters.lua and written back merged (PUT
--- /api/me/slots/letters); the server's merge is adopted. A guest's demo progress (letters 0-4) stays in
--- memory, is merged into the account slot on sign-in/sign-up, and is never saved on its own.
--- deps: request(method, path, body_string, done(status, decoded)), on_change(progress), probe(line).
+-- /api/me/slots/letters); the server's merge is adopted. A guest's demo progress (letters 0-4) is kept
+-- on the device through deps.storage, is merged into the account slot on sign-in/sign-up, and is never
+-- sent to the server on its own.
+-- deps: request(method, path, body_string, done(status, decoded)), on_change(progress), probe(line),
+--       storage { load() -> slot table|nil, save(slot), clear() } for the guest's device record.
 local Letters = require "lua.letters"
 
 local M = {}
+
+-- The device's guest record, if the engine supplies a store. A reload starts the recorder again, so
+-- this is where a guest's letter and counters come back without the member's server slot.
+local function load_guest(deps)
+  local storage = deps and deps.storage
+  if not (storage and storage.load) then return Letters.empty_progress() end
+  local ok, doc = pcall(storage.load)
+  local progress = ok and Letters.parse_guest(doc) or nil
+  return progress and Letters.settle(progress) or Letters.empty_progress()
+end
 
 function M.new(deps)
   return setmetatable({
@@ -15,13 +27,25 @@ function M.new(deps)
     member = nil,
     doc = nil,
     progress = nil,
-    guest = Letters.empty_progress(),
+    guest = load_guest(deps),
     pending = {},
   }, { __index = M })
 end
 
 local function probe(self, line) if self.deps.probe then self.deps.probe(line) end end
 local function changed(self) if self.deps.on_change then self.deps.on_change(self.progress) end end
+
+local function store_guest(self)
+  local storage = self.deps.storage
+  if not (storage and storage.save and self.guest) then return end
+  local ok, err = pcall(storage.save, Letters.to_guest_slot(self.guest))
+  if not ok then probe(self, "TM_LETTERS guest save " .. tostring(err)) end
+end
+
+local function forget_guest(self)
+  local storage = self.deps.storage
+  if storage and storage.clear then pcall(storage.clear) end
+end
 
 function M:save()
   if not (self.member and self.progress) then return end
@@ -45,11 +69,14 @@ end
 -- state (and, for a member, their slot) is known.
 local function apply(self, fn)
   if self.known and not self.member then
-    -- A guest: letters 0-4 live only in this recorder for this visit.
+    -- A guest: letters 0-4 live in this recorder and on this device, never on the server.
     local before = Letters.encode_slot(Letters.to_slot(self.progress or self.guest))
     self.progress = fn(self.progress or self.guest)
     self.guest = self.progress
-    if Letters.encode_slot(Letters.to_slot(self.progress)) ~= before then changed(self) end
+    if Letters.encode_slot(Letters.to_slot(self.progress)) ~= before then
+      store_guest(self)
+      changed(self)
+    end
     return
   end
   if not self.progress then self.pending[#self.pending + 1] = fn; return end
@@ -67,8 +94,10 @@ function M:set_member(id)
   self.pending = id and waiting or {}
   if not id then
     local guest = self.guest or Letters.empty_progress()
+    local before = Letters.encode_slot(Letters.to_slot(guest))
     for _, fn in ipairs(waiting) do guest = fn(guest) end
     self.guest, self.progress = guest, guest
+    if Letters.encode_slot(Letters.to_slot(guest)) ~= before then store_guest(self) end
     changed(self)
     return
   end
@@ -82,6 +111,8 @@ function M:set_member(id)
       -- What the guest did in the demo joins the account, so nothing they finished is lost.
       progress = Letters.from_slot(Letters.merge_slot(Letters.to_slot(progress), Letters.to_slot(self.guest)))
       self.guest = Letters.empty_progress()
+      -- The account now has it; a later signed-out reload starts a fresh guest demo.
+      forget_guest(self)
     end
     local waiting_fns = self.pending
     self.pending = {}

@@ -1,13 +1,27 @@
 local Q = require "lua.quests"
 local L = require "lua.letters"
 
+local function same(a, b)
+  if a == b then return true end
+  if type(a) ~= "table" or type(b) ~= "table" then return false end
+  for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+
 -- A recorder over a fake server: GETs answer `slot` (a letters slot doc or nil); PUTs are kept and
--- answered later by reply().
-local function recorder(slot)
+-- answered later by reply(). `store` stands in for the device's guest record (main/quests/quests.script).
+local function recorder(slot, store)
   local calls, changes = {}, 0
+  local saved = store or {}
+  local storage = { saves = 0, clears = 0 }
+  storage.load = function() return saved.doc end
+  storage.save = function(doc) saved.doc = doc; storage.saves = storage.saves + 1 end
+  storage.clear = function() saved.doc = nil; storage.clears = storage.clears + 1 end
   local q = Q.new({
     request = function(method, path, body, done) calls[#calls + 1] = { method = method, path = path, body = body, done = done } end,
     on_change = function() changes = changes + 1 end,
+    storage = storage,
   })
   local function answer_get()
     for _, c in ipairs(calls) do
@@ -22,7 +36,7 @@ local function recorder(slot)
     for _, c in ipairs(calls) do if c.method == "PUT" then out[#out + 1] = c end end
     return out
   end
-  return q, calls, answer_get, puts, function() return changes end
+  return q, calls, answer_get, puts, function() return changes end, storage, saved
 end
 
 local function finish_demo(q)
@@ -146,4 +160,56 @@ test("quests: the server's merge comes back and is adopted", function()
   eq(q.progress.counters["color-recall"], 1)
   q:report("not-a-kind")
   eq(#puts(), 1)
+end)
+
+test("quests: a guest's active letter and counters come back from the device after a reload", function()
+  local saved = {}
+  local q, _, _, _, _, storage = recorder(nil, saved)
+  q:set_member(nil)
+  q:report("welcome")
+  q:report("view-artwork", "a")
+  q:report("view-artwork", "b")
+  ok(storage.saves > 0, "the guest record was written")
+  ok(saved.doc ~= nil)
+
+  -- A page reload: the recorder starts again over the same device record.
+  local again, _, _, _, _, storage2 = recorder(nil, saved)
+  again:set_member(nil)
+  eq(again.progress.delivered[1], 0, "letter 0 is still delivered")
+  eq(again.progress.counters["view-artwork"], 2, "the counter is restored")
+  eq(#L.unopened_letters(again.progress), 1, "letter 0 is still waiting")
+  again:open(0)
+  eq(again.progress.opened[1], 0)
+  ok(storage2.saves > 0)
+
+  local third = recorder(nil, saved)
+  third:set_member(nil)
+  eq(third.progress.opened[1], 0, "the opened state is restored too")
+  eq(L.current_letter(third.progress).id, 0)
+end)
+
+test("quests: an invalid guest record is ignored, not half-applied", function()
+  local saved = { doc = { version = 1, delivered = "nope" } }
+  local q = recorder(nil, saved)
+  q:set_member(nil)
+  same(q.progress.delivered, {})
+  eq(q.progress.counters["view-artwork"], nil)
+end)
+
+test("quests: signing in merges the guest record and clears it from the device", function()
+  local saved = {}
+  local q, _, answer_get, _, _, storage = recorder(nil, saved)
+  q:set_member(nil)
+  q:report("welcome")
+  q:report("view-artwork", "a")
+  ok(saved.doc ~= nil)
+
+  q:set_member("m1")
+  answer_get()
+  eq(saved.doc, nil, "the account now owns the demo progress")
+  ok(storage.clears > 0)
+  eq(q.progress.delivered[1], 0, "the merged account keeps letter 0")
+
+  q:set_member(nil)
+  same(q.progress.delivered, {}, "signing out starts a fresh guest demo")
 end)

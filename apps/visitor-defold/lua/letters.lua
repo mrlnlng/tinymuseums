@@ -629,7 +629,9 @@ function M.to_slot(progress)
   }
 end
 
-function M.from_slot(doc)
+-- account defaults to true: a member's server slot is the usual caller. The guest's device record
+-- passes false, so signing in later still merges it into the account instead of being treated as one.
+function M.from_slot(doc, account)
   local function known(list)
     local out = {}
     for i = 1, #list do if M.is_letter_id(list[i]) then out[#out + 1] = list[i] end end
@@ -643,13 +645,36 @@ function M.from_slot(doc)
   end
   return {
     version = 1,
-    account = true, -- only a member has a saved letters slot
+    account = account ~= false,
     delivered = known(doc.delivered),
     opened = known(doc.opened),
     completed = known(doc.completed),
     counters = copy_map(doc.counters),
     seen = seen,
   }
+end
+
+-- The web's guest record (apps/web/src/features/letters/progress.ts, key tm:letters:guest) carries
+-- `version` as well; the slot doc does not. Accept both, but only the five slot fields.
+function M.parse_guest(doc)
+  if type(doc) ~= "table" then return nil end
+  local raw = doc
+  if doc.version ~= nil then
+    if doc.version ~= 1 then return nil end
+    raw = {
+      delivered = doc.delivered, opened = doc.opened, completed = doc.completed,
+      counters = doc.counters, seen = doc.seen,
+    }
+  end
+  if not M.parse_slot(raw) then return nil end
+  return M.from_slot(raw, false)
+end
+
+-- What a guest keeps on this device: the same five fields the slot uses, plus the web's version.
+function M.to_guest_slot(progress)
+  local slot = M.to_slot(progress)
+  slot.version = 1
+  return slot
 end
 
 local ESCAPES = {

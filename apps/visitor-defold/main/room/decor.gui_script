@@ -272,8 +272,16 @@ local function letters_changed(self)
   end
 end
 
+local show_toast -- declared here so the letter path can explain an empty mailbox
+
 local function open_letter(self, letter)
-  if not letter then return end
+  if not letter then
+    -- A guest whose earlier visit was in another page session may have no saved progress yet. Say so
+    -- and point back to the hall instead of swallowing the tap.
+    if Session.hooks then probe("TM_LETTER none") end
+    show_toast(self, "No letter is waiting yet. Head back to the hall to keep exploring.", true)
+    return
+  end
   -- The shared sheet in the bootstrap collection draws, scrolls, marks the letter read and closes;
   -- the room only hands it the letter. from_talk keeps Percy's after-reading line: the room's own
   -- sheet posted letter_closed for every envelope it opened.
@@ -286,12 +294,18 @@ local function latest_letter(self)
   return best and Letters.letter_by_id(best)
 end
 
+-- The first still-unopened letter, else the newest one; nil until the recorder has answered.
+local function waiting_letter(self)
+  if not self.progress then return nil end
+  return (self.waiting and self.waiting[1]) or latest_letter(self)
+end
+
 -- The toolbar's Percy asks for the mailbox from another room: main/presence/chat.lua sets this flag
 -- and sends the visitor home, and the room opens the first waiting letter (or the latest) on arrival.
 local function open_pending_mail(self)
   if not Session.mail_pending or not self.progress then return end
   Session.mail_pending = nil
-  open_letter(self, self.waiting[1] or latest_letter(self))
+  open_letter(self, waiting_letter(self))
 end
 
 -- Idle: Decorate and the mailbox -----------------------------------------------------------------
@@ -1382,7 +1396,7 @@ local function show_toolbar(self, x, y)
   end
 end
 
-local function show_toast(self, s, error_)
+function show_toast(self, s, error_)
   local had = self.toast_text
   clear_group(self, "toast")
   self.toast_text, self.toast_error = s, error_
@@ -1991,7 +2005,7 @@ function activate_focus(self, id)
   elseif id == "decorate" then
     play("click"); msg.post(ROOM, "decorate")
   elseif id == "letters" then
-    if self.progress then open_letter(self, self.waiting[1] or latest_letter(self)) end
+    open_letter(self, waiting_letter(self))
   elseif id == "done" then
     if self.view and not self.view.saving then play("click"); msg.post(ROOM, "done") end
   elseif id == "undo" then
@@ -2186,7 +2200,7 @@ function on_message(self, message_id, message)
     if message.tab and self.mode == "edit" then switch_tab(self, message.tab) end
   elseif message_id == hash("letter") then
     -- Percy's [Tap the envelope to open] opens the same sheet the mailbox does.
-    if self.progress then open_letter(self, Letters.letter_by_id(message.id) or self.waiting[1] or latest_letter(self)) end
+    open_letter(self, Letters.letter_by_id(message.id) or waiting_letter(self))
   elseif message_id == hash("draft") then
     self.view = Shared.view
     if self.mode == "edit" then
@@ -2363,7 +2377,7 @@ function on_input(self, action_id, action)
       return true
     end
     if hit(self.mailbox_hit, action) then
-      if action.released and self.progress then open_letter(self, self.waiting[1] or latest_letter(self)) end
+      if action.released then open_letter(self, waiting_letter(self)) end
       return true
     end
     return false

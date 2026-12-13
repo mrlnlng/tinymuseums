@@ -458,3 +458,31 @@ test("letters: a slot read back is settled, as memberProgress does", function()
   same(p.completed, { 0 })
   eq(p.delivered[2], 1)
 end)
+
+test("letters: a guest's device record keeps the active letter and counters, and is not an account", function()
+  local p = welcome()
+  p = L.record_event(p, "view-artwork", "piece-a")
+  p = L.record_event(p, "view-artwork", "piece-b")
+  p = L.open_letter_progress(p, 0)
+  local doc = L.to_guest_slot(p)
+  eq(doc.version, 1)
+  eq(doc.account, nil)
+
+  local back = L.parse_guest(doc)
+  ok(back ~= nil)
+  eq(back.account, false)
+  same(back.delivered, p.delivered)
+  same(back.opened, p.opened)
+  same(back.counters, p.counters)
+  same(back.seen, p.seen)
+  eq(L.current_letter(back).id, 0)
+  eq(L.quest_view(back, L.letter_by_id(0)).done, 2)
+
+  -- The web's guest record carries a version too; an unknown version or a malformed slot is refused.
+  local web = { version = 1, delivered = p.delivered, opened = p.opened, completed = p.completed,
+    counters = p.counters, seen = p.seen }
+  ok(L.parse_guest(web) ~= nil)
+  eq(L.parse_guest({ version = 2, delivered = {}, opened = {}, completed = {}, counters = {}, seen = {} }), nil)
+  eq(L.parse_guest({ delivered = {} }), nil)
+  eq(L.parse_guest(nil), nil)
+end)

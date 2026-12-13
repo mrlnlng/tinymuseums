@@ -1,7 +1,7 @@
 export type ItemSlot = 'bow' | 'costume' | 'character'
 import { CLEANABLE_MESSES, cleanItemId, cleanupFor } from '../rooms/work.ts'
 
-export type CatalogKind = 'piece' | 'character' | 'prop' | 'finish' | 'room' | 'clean' | 'keepsake'
+export type CatalogKind = 'piece' | 'character' | 'prop' | 'finish' | 'room' | 'clean' | 'keepsake' | 'easel'
 
 export interface CatalogItem {
   price: number
@@ -133,6 +133,12 @@ export const ITEMS: Record<string, CatalogItem> = {
 
   // Repairing each piece of the closet's big starting damage (see rooms/work.ts). Everyday dust is
   // free to sweep, so it has no catalog item.
+  // Extra easel slots (paint spec 5): bought in order, two are free for everyone.
+  'easel:3': { price: 150, kind: 'easel', collection: 'easel' },
+  'easel:4': { price: 300, kind: 'easel', collection: 'easel' },
+  'easel:5': { price: 500, kind: 'easel', collection: 'easel' },
+  'easel:6': { price: 800, kind: 'easel', collection: 'easel' },
+
   ...Object.fromEntries(
     CLEANABLE_MESSES.map((mess) => [cleanItemId(mess.id), { price: cleanupFor(mess.ref).price, kind: 'clean', collection: 'clean' } as const]),
   ),

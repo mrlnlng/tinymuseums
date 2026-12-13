@@ -1,17 +1,17 @@
 # Graph Report - tiny-museum  (2026-12-12)
 
 ## Corpus Check
-- 1712 files · ~1,985,071 words
+- 1712 files · ~1,985,435 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 1068 file(s) not represented in the graph (top: (none) 296, .sound 91, .atlas 84)
 
 ## Summary
-- 16748 nodes · 34148 edges · 877 communities (594 shown, 283 thin omitted)
+- 16749 nodes · 34151 edges · 865 communities (579 shown, 286 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 966 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `177e0a6b`
+- Built from commit: `b5e8d53b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -48,7 +48,7 @@
 - core/src/index.ts
 - Web Package Dependencies
 - Gamifying Tiny Museum — genre direction & engagement research
-- lab-chrome.mjs
+- features/economy/index.ts
 - pond/room.ts
 - decorate.lua
 - amplify/tsconfig.json
@@ -119,7 +119,7 @@
 - floor.ts
 - epoch.ts
 - json
-- player-card.ts
+- Open rooms and the tip jar (design, 2026-11-21)
 - Placement
 - worker/tsconfig.json
 - core/tsconfig.json
@@ -139,7 +139,7 @@
 - economy/store.ts
 - lab-hall-art.mjs
 - presence/tsconfig.json
-- backpack-app/lua/decorate.lua
+- app/layout.tsx
 - tsconfig.test.json
 - room.lua
 - pond-lab-fishing.mjs
@@ -161,11 +161,11 @@
 - Tiny Museum v1 · Curator Letters
 - export-characters.mjs
 - presence.lua
-- schedule.test.ts
-- visitor-defold/main/pack_driver.lua
-- handlers.ts
+- lab-atelier-2.mjs
+- lab-room-npcs.mjs
+- ref_sharp
 - hall_carried.lua
-- backpack-app/main/pack_driver.lua
+- locations.ts
 - backpack-app/lua/letters.lua
 - visitor-defold/lua/config.lua
 - visitor-defold/tools/export-atelier.mjs
@@ -177,7 +177,7 @@
 - visitor-defold/tools/export-atelier.mjs
 - lab-scale-hall.mjs
 - assetUrl
-- domain/sketch.ts
+- xdog.ts
 - The Moonlit Pond — design
 - lab-room-4-ui.mjs
 - lab-views.mjs
@@ -195,15 +195,15 @@
 - Storyline (draft, saved 2026-11-17)
 - HallScene
 - Defold migration: progress and evidence
-- gen-marlow-face.mjs
+- wire.ts
 - pond/room.ts
 - lab-staff.mjs
-- Routes
+- studio/layout.tsx
 - lab-room-4-world.mjs
 - npc_wander.lua
 - backpack-app/tools/export-pond.mjs
 - Monets Lily Pond: exploration, UX and multiplayer QA
-- lab-atelier-2.mjs
+- defoldChecks
 - build.sh
 - hallPage
 - lab-qa-load.mjs
@@ -247,20 +247,20 @@
 - visitor-defold/lua/screen.lua
 - Why swiping and walking were slow in the Defold HTML5 build
 - lab-app-ad.mjs
-- visitor-defold/tools/export-audio.mjs
+- ref_node_child_process
 - visitor-defold/lua/cursor.lua
 - viewer.lua
-- currentArtist
+- lab-pond-bait.mjs
 - visitor-defold/tools/export-pond.mjs
 - visitor-defold/lua/letters.lua
 - hall.lua
 - wander.test.ts
 - art.lua
-- AuthedArtist
-- keyboard_viewport_test.mjs
+- paintings-service-instance.ts
+- rules.ts
 - placeLabel
 - createPresence
-- ref_sharp
+- compose-atelier.mjs
 - visitor-defold/main/room/broom.lua
 - pondphoto.lua
 - hall_minimap.lua
@@ -283,15 +283,15 @@
 - lab-decor-panel.mjs
 - lab-sheets.mjs
 - visitor-defold/lua/decor_draft.lua
-- bug_report.lua
+- react
 - presence_peers.lua
 - backpack-app/lua/studio_doors_model.lua
 - lab-chat.mjs
-- epoch.ts
+- lab-odyssey.mjs
 - import-hall-assets.mjs
 - npc_schedule.lua
 - scale-checks.mjs
-- Conn
+- catalog.ts
 - visitor-defold
 - toolbar.lua
 - pond-lab.mjs
@@ -301,7 +301,7 @@
 - room-places.ts
 - studio_paintings.lua
 - pond-photos.ts
-- AtelierRoom
+- Handoff: the Defold migration, from first slices to 1:1 parity
 - npc_layer.lua
 - backpack-app/lua/room_layout.lua
 - run.mjs
@@ -310,7 +310,7 @@
 - net.lua
 - export-closet-pieces.mjs
 - backpack-app/lua/studio_doors.lua
-- backpack-app/lua/route.lua
+- lab-blur.mjs
 - lab-viewer-2.mjs
 - signs.lua
 - lab-cursor-ui.mjs
@@ -325,9 +325,9 @@
 - guestboard_note.lua
 - AccountSheet
 - frame-clock.test.ts
-- lab-wade-trade.mjs
+- lab-media.mjs
 - lab-qa-atelier.mjs
-- lab-cursor-ui.mjs
+- exports
 - ok
 - lab-hall-minimap.mjs
 - lab-scale-rooms.mjs
@@ -357,7 +357,7 @@
 - backpack-app/lua/studio_visits.lua
 - lab-joy-overlay.mjs
 - studio_codes.lua
-- visitor-defold/lua/room_ui.lua
+- .webSocketMessage
 - lab-backpack.mjs
 - backpack-app/lua/pondwalk.lua
 - members.ts
@@ -365,7 +365,7 @@
 - backpack-app/bench/defold/compare2.mjs
 - lab-pond-4.mjs
 - lab-focus.mjs
-- lab-wheel.mjs
+- visit.ts
 - visitor-defold/tools/export-firstvisit.mjs
 - backpack-app/lua/presence_wire.lua
 - lab-fish-ux.mjs
@@ -373,10 +373,10 @@
 - backpack-app/lua/hall_window.lua
 - draw.py
 - .x
-- lab-qa-depth.mjs
+- P
 - lab-room-broom.mjs
 - room_broom.lua
-- createCozyBackdrop
+- run.ts
 - defold-bundle.ts
 - visitor-defold/lua/npc_places.lua
 - Handoff: the Defold migration, from first slices to 1:1 parity
@@ -398,7 +398,7 @@
 - chatstrip.lua
 - backpack-app/lua/atelier.lua
 - backpack-app/bench/legacy/bench.mjs
-- service.ts
+- codes-service.ts
 - split-liveupdate-pack.mjs
 - pondthumb.lua
 - Dialogue
@@ -426,9 +426,9 @@
 - backpack-app/lua/landing.lua
 - form_card
 - visitor-defold/lua/joystick.lua
-- infra/jobs.ts
+- npc-sheet.cjs
 - visitor-defold/lua/staff_dialogue.lua
-- mayUseStudio
+- bugs-service.ts
 - visitor-defold/tools/export-hall-fx.mjs
 - backpack-app/main/room/broom.lua
 - backpack-app/lua/floor.lua
@@ -436,9 +436,9 @@
 - signin.lua
 - card.lua
 - backpack-app/lua/hall_window.lua
-- lab-qa-pond.mjs
+- native/sign-in/page.tsx
 - lab-room-3.mjs
-- stone-path-bake.ts
+- art.ts
 - Account flow redesign (owner approved 2026-12-08)
 - backpack-app/lua/text_input.lua
 - Handoff: move the Tiny Museum bunny from sprite frames to a rig
@@ -448,7 +448,7 @@
 - visitor-defold/lua/npc_hit.lua
 - backpack-app/lua/cursor.lua
 - visitor-defold/main/session.lua
-- slots/letters.ts
+- bake-shopkeeper.mjs
 - ok
 - npc_wander_test.lua
 - visitor-defold/tools/export-pondtables.mjs
@@ -460,9 +460,9 @@
 - backpack-app/lua/audio.lua
 - npc-sheet.cjs
 - backpack-app/lua/hall_carried.lua
-- ticket/route.ts
+- visitor-defold/lua/npc_talk.lua
 - backpack-app/lua/rig.lua
-- Conn
+- opening.ts
 - backpack-app/lua/room_drawer.lua
 - backpack-app/lua/owned.lua
 - backpack-app/lua/keeps.lua
@@ -479,7 +479,7 @@
 - createWasm
 - backpack-app/lua/decor_draft.lua
 - visitor-defold/lua/pondambience.lua
-- FakeServer
+- backpack-app/test/pondtables_test.lua
 - backpack-app/lua/pondphoto.lua
 - backpack-app/lua/pondthumb.lua
 - dis_mips.lua
@@ -487,7 +487,7 @@
 - backpack-app/lua/chatstrip.lua
 - backpack-app/lua/room_ui.lua
 - backpack-app/lua/visit.lua
-- chat-history.ts
+- Clock
 - visitor-defold/tmsecure/src/tmsecure_null.cpp
 - backpack-app/lua/arranger.lua
 - backpack-app/lua/hall_minimap.lua
@@ -504,7 +504,7 @@
 - backpack-app/tmsecure/src/tmsecure_android.cpp
 - ticket.ts
 - backpack-app/bench/legacy/bench.mjs
-- events/route.ts
+- domain/audience.ts
 - visitor-defold/main/pond/pondnet.lua
 - backpack-app/lua/room_broom.lua
 - Curating the paintings (2026-11-07)
@@ -515,11 +515,11 @@
 - backpack-app/bench/defold/analyze-trace.mjs
 - Installed apps (added in Phase 3, plan 4.2)
 - visitor-defold/lua/config.lua
-- lab-boot-requests.mjs
-- gallery.ts
+- PlayerCard
+- cameraX
 - backpack-app/tools/export-hall-fx.mjs
 - backpack-app/tools/outfit-parity.mjs
-- visitor-defold/lua/hall_opening.lua
+- devDependencies
 - Legacy visitor baseline (Next.js + three.js hall), mobile portrait, 20x CPU throttle
 - backpack-app/lua/npc_layer.lua
 - backpack-app/lua/pondambience.lua
@@ -528,11 +528,11 @@
 - backpack-app/main/pond/ops.lua
 - backpack-app/tmsecure/src/tmsecure.cpp
 - bcsave.lua
-- visitor-defold/test/traversal_test.lua
+- M.paw
 - bit
 - visitor-defold/lua/hud_settings.lua
 - Low
-- uploads.ts
+- playwright
 - settle
 - Defold migration: progress and evidence
 - backpack-app/lua/signin.lua
@@ -547,7 +547,6 @@
 - Server contract inventory, v1
 - byte
 - backpack-app/lua/signs.lua
-- confirm/page.tsx
 - backpack-app/lua/room_packs.lua
 - backpack-app/lua/hall_window.lua
 - lab-hall-38.mjs
@@ -573,26 +572,22 @@
 - backpack-app/lua/motion.lua
 - backpack-app/main/outfit_store.lua
 - string_match
-- at
+- measure
 - M.parse_slot
 - graftCostume
 - backpack-app/lua/hud_settings.lua
-- Cafe
 - backpack-app/lua/npc_hit.lua
 - backpack-app/lua/quality.lua
 - createPlacementLayer
 - backpack-app/main/room/walker.lua
 - visitor-defold/test/studio_upload_test.lua
-- backpack-app/main/figure.lua
 - visitor-defold/main/room/walker.lua
 - messages.ts
 - Your Room: a room you can freely furnish
 - backpack-app/test/studio_upload_test.lua
-- visitor-defold/test/studio_bugs_test.lua
+- ref_ws
 - backpack-app/lua/screen_scale.lua
 - backpack-app/main/presence/page.lua
-- visitor-defold/bench/defold/summarize.mjs
-- visitor-defold/lua/bug_report.lua
 - backpack-app/test/rig_depth.mjs
 - backpack-app/test/studio_bugs_test.lua
 - backpack-app/test/studio_codes_test.lua
@@ -600,11 +595,10 @@
 - account_email_test.lua
 - Licenses
 - visitor-defold/lua/quality.lua
-- lab-npc-face.mjs
 - backpack-app/bench/defold/analysis2.md
 - backpack-app/bench/defold/summarize.mjs
 - init
-- eq
+- backpack-app/lua/quality.lua
 - backpack-app/main/session.lua
 - backpack-app/tools/pond-web-shots.mjs
 - backpack-app/test/studio_paintings_test.lua
@@ -618,7 +612,6 @@
 - Little Color Management System (LCMS) v2.19.1
 - visitor-defold/main/session.lua
 - PC/SC Lite v2.3.0
-- [slug]/page.tsx
 - p.lua
 - FilesystemStorage
 - Apache Xalan v2.7.3
@@ -626,7 +619,6 @@
 - syncfs
 - backpack-app/lua/coin_found.lua
 - Other visitors
-- backpack-app/test/probe_gating_test.lua
 - International Components for Unicode (ICU4J) v76.1
 - The Unicode Standard, Unicode Character Database, Version 16.0.0
 - zlib v1.3.2
@@ -680,15 +672,9 @@
 - visitor-defold/test/letters_test.lua
 - Tiny Museum — New Staff Storyline
 - backpack-app/lua/camera.lua
-- backpack-app/main/room/walker.lua
-- M.file_ready
-- lab-perch.mjs
-- make.mjs
 - visitor-defold/lua/quest_route.lua
 - rig
-- StudioNav.tsx
 - visitor-defold/test/quests_test.lua
-- EventTargetLike
 - year_wheel.lua
 - file
 
@@ -719,19 +705,19 @@
 ## Import Cycles
 - None detected.
 
-## Communities (877 total, 283 thin omitted)
+## Communities (865 total, 286 thin omitted)
 
 ### Community 0 - "atelier.ts"
 Cohesion: 0.04
-Nodes (58): Work, AtelierActions, AtelierArt, AtelierDoor, AtelierImage, BuiltRoom, Cardigan, CARDIGAN_NAMES (+50 more)
+Nodes (56): Work, AtelierActions, AtelierArt, AtelierDoor, AtelierImage, BuiltRoom, Cardigan, CARDIGAN_NAMES (+48 more)
 
 ### Community 1 - "arranger-lab.mjs"
 Cohesion: 0.14
 Nodes (16): app, at(), fixture, frames(), ids, json(), order(), press() (+8 more)
 
 ### Community 2 - "wallet.ts"
-Cohesion: 0.05
-Nodes (67): baitIdOf(), integerOffset(), isRecord(), itemIdOf(), MAX_CLAIM_BATCH, ParsedWalletClaim, parseWalletClaim(), routeBanned() (+59 more)
+Cohesion: 0.10
+Nodes (30): grantPearls(), member(), now, piece(), randomId(), today, applyClaim(), baitCounts() (+22 more)
 
 ### Community 3 - "traversal.lua"
 Cohesion: 0.09
@@ -743,11 +729,11 @@ Nodes (24): clothing(), contact(), finite(), flag(), is_item(), is_name(), is_pi
 
 ### Community 5 - "studio.ts"
 Cohesion: 0.04
-Nodes (21): Context, dynamic, Context, dynamic, Context, dynamic, dynamic, studioHttp (+13 more)
+Nodes (36): Context, dynamic, dynamic, GET(), NO_STORE, dynamic, GET(), NO_STORE (+28 more)
 
 ### Community 6 - "ref_node_http"
 Cohesion: 0.03
-Nodes (56): init(), pct(), [root, runs = 3], server, types, visit(), done, [root, outFile] (+48 more)
+Nodes (63): init(), pct(), [root, runs = 3], server, types, visit(), done, [root, outFile] (+55 more)
 
 ### Community 7 - "Core Asset Manifest"
 Cohesion: 0.05
@@ -766,28 +752,28 @@ Cohesion: 0.09
 Nodes (43): all, allPageErrors, app, cards(), check(), chip(), chipX(), doneRect() (+35 more)
 
 ### Community 12 - "src/slots/index.ts"
-Cohesion: 0.10
-Nodes (34): restampChanged(), Props, WalkAlone(), defineSlot(), docBytes(), SLOTS, byAtThenKey(), encoded() (+26 more)
+Cohesion: 0.06
+Nodes (54): restampChanged(), Props, WalkAlone(), API, GAME_WRITES, mergeSlot(), fixtureRegistry, valid (+46 more)
 
 ### Community 13 - "verify-lib.mjs"
 Cohesion: 0.05
 Nodes (66): button(), card_shadow(), chars(), chrome(), code(), cross(), days_from_civil(), frame() (+58 more)
 
 ### Community 14 - "cozy.ts"
-Cohesion: 0.06
-Nodes (49): ATELIER_PROPS, AtelierImage, atticWindowCanvas(), bareBulbCanvas(), boardsCanvas(), canvasTexture(), ceilingTexture(), cobwebCanvas() (+41 more)
+Cohesion: 0.04
+Nodes (70): alphaCanvas(), ATELIER_PROPS, AtelierImage, atticWindowCanvas(), bareBulbCanvas(), boardsCanvas(), canvasTexture(), ceilingGeometry() (+62 more)
 
 ### Community 15 - "wardrobe.ts"
-Cohesion: 0.07
-Nodes (38): allowedCharacter(), OwnedSnapshot, owns(), walletReady(), ClothingItem, isWorn(), Layer, layerOf() (+30 more)
+Cohesion: 0.05
+Nodes (39): allowedCharacter(), OwnedSnapshot, owns(), walletReady(), AtelierRoom, ClothingItem, Look, isWorn() (+31 more)
 
 ### Community 16 - "Traversal"
 Cohesion: 0.07
-Nodes (14): coverFloorTransition(), JumpPose, createRoomPassage(), fixture(), clamp(), fixture(), jump(), Traversal (+6 more)
+Nodes (17): coverFloorTransition(), centerYFor(), CONFIG, JumpPose, createRoomPassage(), fixture(), clamp(), JUMP_KEYS (+9 more)
 
 ### Community 17 - "schedule.ts"
-Cohesion: 0.07
-Nodes (55): addDwellEmotes(), addEmote(), addGap(), addStand(), addWalk(), along(), buildRoomTable(), buildStayPlan() (+47 more)
+Cohesion: 0.04
+Nodes (82): NPC_WALK_SPEED, RESIDENT_IDS, FloorSpot, JOBS, NpcRoomInfo, PlaceKind, ROOM_KINDS, ROOMS (+74 more)
 
 ### Community 18 - "visitor-defold/lua/pondpanels.lua"
 Cohesion: 0.05
@@ -819,15 +805,15 @@ Nodes (70): acceptance, all, app, before, cameraOf(), captureAcceptance(), captu
 
 ### Community 25 - "lab-viewer.mjs"
 Cohesion: 0.04
-Nodes (41): app, bare, cameraX(), clickBefore, closeHit, decodeOf(), errors, fh (+33 more)
+Nodes (33): app, bare, clickBefore, closeHit, errors, fh, FRAME_WINDOW, hitsLine (+25 more)
 
 ### Community 26 - "visitor-defold/tmsecure/src/tmsecure_win32.cpp"
 Cohesion: 0.13
 Nodes (8): Get(), Remove(), Set(), Target(), Get(), Remove(), Set(), Target()
 
 ### Community 27 - "useSoundEffects.ts"
-Cohesion: 0.07
-Nodes (39): RoomSound, hasSound(), SoundContext, SoundProvider(), SoundState, trackFor(), BackgroundMusic, clampVolume() (+31 more)
+Cohesion: 0.08
+Nodes (36): RoomSound, hasSound(), SoundContext, SoundProvider(), SoundState, trackFor(), BackgroundMusic, clampVolume() (+28 more)
 
 ### Community 28 - "app/layout.tsx"
 Cohesion: 0.21
@@ -835,7 +821,7 @@ Nodes (21): box(), card(), count(), error_layout(), heading(), hit(), loading_la
 
 ### Community 29 - "core/src/index.ts"
 Cohesion: 0.03
-Nodes (204): GET(), CatchExtra, COLUMNS, insertCatch(), member(), namedMember(), randomId(), StatePatch (+196 more)
+Nodes (203): GET(), CatchExtra, COLUMNS, insertCatch(), member(), namedMember(), randomId(), StatePatch (+195 more)
 
 ### Community 30 - "Web Package Dependencies"
 Cohesion: 0.07
@@ -845,17 +831,17 @@ Nodes (36): dependencies, embla-carousel-react@^8.6.0, motion@^13.1.1, next@^15.
 Cohesion: 0.10
 Nodes (19): 0.1 The core experience, 0.2 Systems that make gamification cheap to build, 0.3 Constraints that shape any recommendation, 0. What the game is today (the deep dive), 1.1 The landscape (seven candidates, with verdicts), 1.2 Recommendation: a **cozy gallery life-sim** — "the gallery you live in", 1.3 The five design pillars the genre implies, 1. Genre direction (+11 more)
 
-### Community 32 - "lab-chrome.mjs"
-Cohesion: 0.15
-Nodes (30): ensure_visible(), index_of(), M.act(), M.add(), M.commit_fields(), M.commit_slide(), M.discard(), M.edit() (+22 more)
+### Community 32 - "features/economy/index.ts"
+Cohesion: 0.09
+Nodes (34): app, images, immutable, manifest, out, web, CoinToast(), Toast (+26 more)
 
 ### Community 33 - "pond/room.ts"
-Cohesion: 0.07
-Nodes (33): colorAt(), decoded(), EDGE_BAND, EDGE_BANDS, EDGE_OVERLAP, edgeTexture(), imageOf(), loadPondArt() (+25 more)
+Cohesion: 0.08
+Nodes (34): water, depthAtLift(), FAR_LIFT, FAR_SCALE, liftAt(), pathHalfWidth(), pathX(), PondPath (+26 more)
 
 ### Community 34 - "decorate.lua"
 Cohesion: 0.06
-Nodes (49): area_of(), contains(), copy(), copyRecord(), intoSpan(), M.baseOf(), M.buildSecondsFor(), M.canPlaceNew() (+41 more)
+Nodes (51): fits(), area_of(), contains(), copy(), copyRecord(), intoSpan(), M.baseOf(), M.buildSecondsFor() (+43 more)
 
 ### Community 35 - "amplify/tsconfig.json"
 Cohesion: 0.20
@@ -870,8 +856,8 @@ Cohesion: 0.11
 Nodes (29): base36(), is_list_of_strings(), is_wallet(), M.allowed_character(), M.build_claim(), M:buy(), M.carry_add(), M.carry_prune() (+21 more)
 
 ### Community 38 - "hang-service.test.ts"
-Cohesion: 0.08
-Nodes (28): dynamic, PlacePickerProps, createHangHttp(), HangHttp, HangHttpDeps, HangRouteHandler, json(), Core (+20 more)
+Cohesion: 0.05
+Nodes (52): dynamic, Paintings, PlacePickerProps, createHangHttp(), HangHttp, HangHttpDeps, HangRouteHandler, json() (+44 more)
 
 ### Community 39 - "Web TSConfig"
 Cohesion: 0.10
@@ -902,8 +888,8 @@ Cohesion: 0.12
 Nodes (16): applications, appRoot, backend, frontend, baseDirectory, files, phases, commands (+8 more)
 
 ### Community 46 - "sketchguess.lua"
-Cohesion: 0.11
-Nodes (20): Game:earned(), Game:failed(), Game:load(), Game:loaded(), Game:mood(), Game:next(), Game:play_again(), Game:retry() (+12 more)
+Cohesion: 0.09
+Nodes (21): Game:earned(), Game:failed(), Game:load(), Game:loaded(), Game:mood(), Game:next(), Game:play_again(), Game:retry() (+13 more)
 
 ### Community 47 - "colorgame.lua"
 Cohesion: 0.14
@@ -914,12 +900,12 @@ Cohesion: 0.10
 Nodes (40): armCast(), BITE_WINDOW, biteGap(), CastArm, CHARGE_PERIOD, chargePower(), createFishingState(), createReelState() (+32 more)
 
 ### Community 49 - "chat.lua"
-Cohesion: 0.13
-Nodes (35): act_control(), art(), chat(), control_at(), focus_field(), hide_field(), hide_from(), inside() (+27 more)
+Cohesion: 0.10
+Nodes (47): bezier(), bezier(), M.wrap_runs(), M.bezier(), act_control(), art(), at(), chat() (+39 more)
 
 ### Community 50 - "service.ts"
-Cohesion: 0.08
-Nodes (24): dynamic, dynamic, dynamic, handOver(), Body, createDoorsHttp(), actor(), denied() (+16 more)
+Cohesion: 0.13
+Nodes (18): Body, createDoorsHttp(), actor(), denied(), DoorsHttp, DoorsHttpDeps, DoorsRouteHandler, failed() (+10 more)
 
 ### Community 51 - "Worker Package Manifest"
 Cohesion: 0.14
@@ -947,35 +933,35 @@ Nodes (53): append(), condition_count(), condition_met(), contains(), copy_map()
 
 ### Community 57 - "DecorDrawer.tsx"
 Cohesion: 0.06
-Nodes (50): baseOf(), categoryOf(), clampX(), clampY(), currentHallOrder(), DrawerCategory, FINISH_NAMES, FINISH_SLOTS (+42 more)
+Nodes (50): baseOf(), categoryOf(), clampX(), clampY(), cozyWorth(), currentHallOrder(), DrawerCategory, FINISH_NAMES (+42 more)
 
 ### Community 58 - "upload-service.test.ts"
 Cohesion: 0.07
-Nodes (41): dynamic, dynamic, Body, createUploadHttp(), actor(), denied(), failed(), json() (+33 more)
+Nodes (40): dynamic, dynamic, Body, createUploadHttp(), actor(), denied(), failed(), json() (+32 more)
 
 ### Community 59 - "visitor-defold/lua/pack.lua"
-Cohesion: 0.19
-Nodes (23): entry(), fail(), finish(), hide(), label(), lower(), M.any_pending(), M.can_prefetch() (+15 more)
+Cohesion: 0.08
+Nodes (39): entry(), fail(), finish(), hide(), label(), lower(), M.any_pending(), M.can_prefetch() (+31 more)
 
 ### Community 60 - "lab-hall.mjs"
 Cohesion: 0.09
 Nodes (25): app, c, doors, errors, events, fh, frames(), g (+17 more)
 
 ### Community 61 - "room.ts"
-Cohesion: 0.10
-Nodes (36): attachmentOf(), socket(), admitted(), Attachment, farewell(), GHOST_MS, HELLO_TIMEOUT_MS, holdsOf() (+28 more)
+Cohesion: 0.12
+Nodes (30): socket(), admitted(), Attachment, farewell(), GHOST_MS, HELLO_TIMEOUT_MS, holdsOf(), homeOf() (+22 more)
 
 ### Community 62 - "odyssey.lua"
-Cohesion: 0.08
-Nodes (41): add(), apply_slow(), begin_run(), blocked_lanes(), clamp(), close_calls(), collide(), ease() (+33 more)
+Cohesion: 0.09
+Nodes (39): add(), apply_slow(), begin_run(), blocked_lanes(), clamp(), close_calls(), collide(), ease() (+31 more)
 
 ### Community 63 - "lab-atelier-viewer.mjs"
 Cohesion: 0.09
 Nodes (27): allLines(), app, asks, defoldCam(), defoldTapWorld(), defoldWalkTo(), enterAtelier(), failures (+19 more)
 
 ### Community 64 - "visitor-defold/tools/export-fixture.mjs"
-Cohesion: 0.07
-Nodes (23): app, BAY, CUTS, EXTRA, HALF, ids, immutable, manifest (+15 more)
+Cohesion: 0.06
+Nodes (36): app, base, check(), fullRound(), openPage(), openRules(), RULES_SIGN, shot() (+28 more)
 
 ### Community 65 - "Sound Effect Assets"
 Cohesion: 0.22
@@ -994,12 +980,12 @@ Cohesion: 0.33
 Nodes (6): dependencies, sharp@^0.33.5, description, sharp, name, private
 
 ### Community 69 - "slots/store.ts"
-Cohesion: 0.11
-Nodes (21): ANON_PREFIX, anonKey(), deviceKey(), encodeStored(), isMemberSlotKey(), listKeys(), MEMBER_KEY, memberKey() (+13 more)
+Cohesion: 0.08
+Nodes (28): ANON_PREFIX, anonKey(), deviceKey(), encodeStored(), isMemberSlotKey(), listKeys(), MEMBER_KEY, memberKey() (+20 more)
 
 ### Community 70 - "DoorEditor.tsx"
-Cohesion: 0.05
-Nodes (78): Doors, hallDoorSpan(), hallDoorSpans(), bootstrapDoors(), DoorArt, doorArtUrl(), loadDoorArt(), loadRoomDoorArt() (+70 more)
+Cohesion: 0.04
+Nodes (80): Doors, DoorsPage(), dynamic, BY_ID, CAST, castMember(), FRAME, IDLE (+72 more)
 
 ### Community 71 - "lab-phone-controls.mjs"
 Cohesion: 0.11
@@ -1030,16 +1016,16 @@ Cohesion: 0.70
 Nodes (4): cacheable(), cacheFirst(), staleWhileRevalidate(), trim()
 
 ### Community 78 - "lab-atelier.mjs"
-Cohesion: 0.05
-Nodes (49): app, at, booth(), buys, cameraX(), check(), claims, enter() (+41 more)
+Cohesion: 0.18
+Nodes (22): app, at, booth(), buys, cameraX(), check(), claims, enter() (+14 more)
 
 ### Community 79 - "visitor-defold/lua/studio_doors.lua"
-Cohesion: 0.12
-Nodes (30): fresh_id(), M.add_passage(), M.changed(), M.check(), M.clamp_x(), M.clone(), M.compute_hall(), M.door_name() (+22 more)
+Cohesion: 0.06
+Nodes (88): box_op(), button(), button_width(), card(), crop(), ensure_visible(), field_box(), form_card() (+80 more)
 
 ### Community 80 - "scene.ts"
-Cohesion: 0.04
-Nodes (54): Assets, HELM_PEDESTAL_FILE, Scenery, CUTS, disposeBoards(), Mark, ROPE_CUTS, ropeSlices() (+46 more)
+Cohesion: 0.05
+Nodes (39): Scenery, CUTS, disposeBoards(), Mark, ROPE_CUTS, ropeSlices(), sliceOf(), stretchedBoard() (+31 more)
 
 ### Community 81 - "members"
 Cohesion: 0.09
@@ -1050,16 +1036,16 @@ Cohesion: 0.50
 Nodes (4): frame, size, window, windowAspect
 
 ### Community 83 - "wander.ts"
-Cohesion: 0.17
-Nodes (28): along(), beginNext(), beginWork(), between(), blockedAt(), chooseStop(), clamp(), createWanderer() (+20 more)
+Cohesion: 0.10
+Nodes (41): Job, Place, WalkState, along(), beginNext(), beginWork(), between(), blockedAt() (+33 more)
 
 ### Community 84 - "presence/package.json"
 Cohesion: 0.14
 Nodes (16): dependencies, @tiny/core@*, devDependencies, @cloudflare/workers-types@5.20261016.1, wrangler@4.151.1, @tiny/core, name, private (+8 more)
 
 ### Community 85 - "parity.mjs"
-Cohesion: 0.04
-Nodes (48): 4. Hit-test parity (requirement: zero differences), app, at(), code, firstPage, flatLayout(), hallDoors, hallDoorsJson (+40 more)
+Cohesion: 0.05
+Nodes (49): 4. Hit-test parity (requirement: zero differences), app, at(), code, firstPage, flatLayout(), hallDoors, hallDoorsJson (+41 more)
 
 ### Community 86 - "Asset pipeline: fast loading without losing sharpness"
 Cohesion: 0.22
@@ -1079,23 +1065,23 @@ Nodes (27): absent, app, artDelay, boots, cameraX(), check(), enterHall(), faile
 
 ### Community 93 - "backpack-app/lua/pondpanels.lua"
 Cohesion: 0.06
-Nodes (48): fits(), area_of(), contains(), copy(), copyRecord(), intoSpan(), M.baseOf(), M.buildSecondsFor() (+40 more)
+Nodes (46): area_of(), contains(), copy(), copyRecord(), intoSpan(), M.baseOf(), M.buildSecondsFor(), M.canPlaceNew() (+38 more)
 
 ### Community 94 - "lab-probes.mjs"
-Cohesion: 0.04
-Nodes (36): fixtureLua(), toLua(), app, BOARD, cameraX(), COMPUTER, computerProbe, errors (+28 more)
+Cohesion: 0.08
+Nodes (20): app, BOARD, cameraX(), COMPUTER, computerProbe, errors, fh, lines (+12 more)
 
 ### Community 95 - "rooms/types.ts"
-Cohesion: 0.02
-Nodes (43): personal(), AtelierRoom, CameraRig, Carried, Character, Look, Viewport, Options (+35 more)
+Cohesion: 0.03
+Nodes (37): personal(), CameraRig, Carried, Character, Viewport, Options, Pose, VisitorScenery (+29 more)
 
 ### Community 96 - "actions.ts"
 Cohesion: 0.06
-Nodes (66): Auth and transport, BugReportsPage(), dateFormat, dynamic, summary(), DoorsPage(), dynamic, dateFormat (+58 more)
+Nodes (64): config, SECURITY_HEADERS, TOKEN_PAGE_HEADERS, BugReportsPage(), dateFormat, dynamic, summary(), dateFormat (+56 more)
 
 ### Community 104 - "helpers.ts"
-Cohesion: 0.12
-Nodes (27): deferredFetch(), deviceSlot, FakeEvents, FakeStorage, fixture, fixtureB, fixtureRegistry, fixtureRegistryBoth (+19 more)
+Cohesion: 0.09
+Nodes (27): deferredFetch(), deviceSlot, FakeEvents, FakeServer, FakeStorage, fixture, fixtureB, fixtureRegistry (+19 more)
 
 ### Community 105 - "guestboard.lua"
 Cohesion: 0.10
@@ -1106,24 +1092,24 @@ Cohesion: 0.08
 Nodes (24): run, defaults, runs-on, steps, jobs, html5, name, on (+16 more)
 
 ### Community 107 - "floor.ts"
-Cohesion: 0.13
-Nodes (34): clone(), closestOnSegment(), contains(), cross(), crossVec(), depthAtY(), depthBounds(), depthT() (+26 more)
+Cohesion: 0.08
+Nodes (39): NpcGround, PondPlaceData, clone(), closestOnSegment(), contains(), cross(), crossVec(), depthAtY() (+31 more)
 
 ### Community 108 - "epoch.ts"
-Cohesion: 0.07
-Nodes (41): POST(), GET(), POST(), rateLimitedResponse(), rejectedResponse(), BugContext, BugReportRateLimited, BugReportRejected (+33 more)
+Cohesion: 0.08
+Nodes (39): POST(), GET(), POST(), rateLimitedResponse(), rejectedResponse(), BugContext, BugReportRateLimited, BugReportRejected (+31 more)
 
 ### Community 109 - "json"
-Cohesion: 0.04
-Nodes (150): Identity and the write guard, everywhere, 2. Where things stand (2026-11-29), P1. Cross-cutting foundations (one stream, or yourself; before the feature waves), limitCode(), PER_EMAIL, PER_IP, POST(), RESEND (+142 more)
+Cohesion: 0.03
+Nodes (165): Identity and the write guard, everywhere, 2. Where things stand (2026-11-29), P1. Cross-cutting foundations (one stream, or yourself; before the feature waves), GET(), POST(), limitCode(), PER_EMAIL, PER_IP (+157 more)
 
-### Community 110 - "player-card.ts"
-Cohesion: 0.11
-Nodes (13): Door, doorOf(), PlayerCard, wallpaperOf(), cozyLevel, cozyWorth(), Built (2026-11-21), Decisions (+5 more)
+### Community 110 - "Open rooms and the tip jar (design, 2026-11-21)"
+Cohesion: 0.29
+Nodes (6): Built (2026-11-21), Decisions, Numbers (first pass, to tune), Open questions, Open rooms and the tip jar (design, 2026-11-21), Story hooks
 
 ### Community 111 - "Placement"
-Cohesion: 0.08
-Nodes (5): CozyBackdrop, GhostOptions, PlacementLayer, PlacementTheme, Placement
+Cohesion: 0.11
+Nodes (4): GhostOptions, PlacementLayer, PlacementTheme, Placement
 
 ### Community 112 - "worker/tsconfig.json"
 Cohesion: 0.33
@@ -1178,24 +1164,24 @@ Cohesion: 0.08
 Nodes (45): app, CANDIDATE_LIST, canvasInfo(), captureAll(), cardErr(), closePanel(), creamBounds(), DEFAULT_OWNER (+37 more)
 
 ### Community 126 - "pond-lab.mjs"
-Cohesion: 0.07
-Nodes (36): GuestNotesLister, guestNotesQuery(), STUDIO_GUEST_NOTES_PAGE_SIZE, studioGuestNotes(), StudioGuestNotesOptions, PAGE, Core, createStudioService() (+28 more)
+Cohesion: 0.06
+Nodes (40): createDoorsService(), Core, Deps, DOOR, GuestNotesLister, guestNotesQuery(), STUDIO_GUEST_NOTES_PAGE_SIZE, studioGuestNotes() (+32 more)
 
 ### Community 127 - "economy/store.ts"
-Cohesion: 0.06
-Nodes (88): serverSnapshot, useEarnEvents(), useWallet(), CARRY_CAP, carryAdd(), CarryEntry, carryPrune(), carryRemove() (+80 more)
+Cohesion: 0.07
+Nodes (69): CARRY_CAP, carryAdd(), CarryEntry, carryPrune(), carryRemove(), chunk(), ClaimRequest, tzOffsetNow() (+61 more)
 
 ### Community 128 - "lab-hall-art.mjs"
-Cohesion: 0.16
-Nodes (30): app, at(), CAM_Y(), camOf(), check(), colorCheck(), computer, corr() (+22 more)
+Cohesion: 0.08
+Nodes (59): app, boot(), bugReport(), canvasBox(), check(), controls(), count(), deferral() (+51 more)
 
 ### Community 129 - "presence/tsconfig.json"
 Cohesion: 0.29
 Nodes (6): compilerOptions, types, exclude, extends, include, ../../tsconfig.base.json
 
-### Community 130 - "backpack-app/lua/decorate.lua"
-Cohesion: 0.22
-Nodes (24): box_op(), button(), button_width(), card(), crop(), field_box(), form_card(), heading() (+16 more)
+### Community 130 - "app/layout.tsx"
+Cohesion: 0.09
+Nodes (25): bethEllen, inspiratiq, metadata, notoSans, RootLayout(), sniglet, viewport, ScreenChrome() (+17 more)
 
 ### Community 131 - "tsconfig.test.json"
 Cohesion: 0.33
@@ -1203,7 +1189,7 @@ Nodes (5): compilerOptions, types, extends, include, ../../tsconfig.base.json
 
 ### Community 132 - "room.lua"
 Cohesion: 0.09
-Nodes (19): clamp(), floor_depth(), is_v2(), M.backdrop(), M.base_y(), M.bezier(), M.character_shade(), M.darkness() (+11 more)
+Nodes (21): clamp(), floor_depth(), is_v2(), M.backdrop(), M.base_y(), M.bezier(), M.character_shade(), M.darkness() (+13 more)
 
 ### Community 133 - "pond-lab-fishing.mjs"
 Cohesion: 0.12
@@ -1242,8 +1228,8 @@ Cohesion: 0.10
 Nodes (64): apply(), box_of(), carried_to(), carry_end(), carry_move(), clamp(), clean_now(), clear_blinks() (+56 more)
 
 ### Community 142 - "lab-joy-overlay.mjs"
-Cohesion: 0.12
-Nodes (22): POST(), sign(), applySesEvent(), asEnvelope(), certificateCache, confirmSubscription(), EmailStatus, fetchSnsCertificate() (+14 more)
+Cohesion: 0.07
+Nodes (37): consentRows(), email(), mailTo(), sign(), started(), verifyAddress(), NewsMailRefused, sendMuseumNews() (+29 more)
 
 ### Community 143 - "arranger.lua"
 Cohesion: 0.16
@@ -1254,8 +1240,8 @@ Cohesion: 0.05
 Nodes (44): again, all, app, back, backOnline, cards(), chip(), chipX() (+36 more)
 
 ### Community 145 - "studio_upload.lua"
-Cohesion: 0.10
-Nodes (31): box_js(), box_op(), button(), button_width(), card(), drop_card(), field(), fit() (+23 more)
+Cohesion: 0.09
+Nodes (37): box_js(), box_op(), button(), button_width(), card(), drop_card(), field(), fit() (+29 more)
 
 ### Community 147 - "outfit-parity.mjs"
 Cohesion: 0.26
@@ -1277,25 +1263,25 @@ Nodes (32): addBlinkJoints(), addIdleClip(), addUnderTopParts(), addWalkClips(),
 Cohesion: 0.20
 Nodes (15): M:dispose(), M:drop(), M:maybe_send(), M:open(), M:receive(), M:reconnect(), M:retry_later(), M:say() (+7 more)
 
-### Community 152 - "schedule.test.ts"
-Cohesion: 0.04
-Nodes (47): BY_ID, CAST, castMember(), FRAME, IDLE, NPC_WALK_SPEED, NpcCharacter, RESIDENT_IDS (+39 more)
+### Community 152 - "lab-atelier-2.mjs"
+Cohesion: 0.11
+Nodes (23): app, atelierHits, chromePixels(), curtainOpaque(), ink(), luma(), openPage(), puts (+15 more)
 
-### Community 153 - "visitor-defold/main/pack_driver.lua"
+### Community 153 - "lab-room-npcs.mjs"
 Cohesion: 0.12
-Nodes (16): js(), M.activity(), M.download(), M.log(), M.mount(), M.mounted(), M.poll_back(), M.poll_retry() (+8 more)
+Nodes (16): app, check(), json(), last(), mark(), pieceDirs, placements, readBody() (+8 more)
 
-### Community 154 - "handlers.ts"
-Cohesion: 0.09
-Nodes (37): exists(), confirmedFollowers(), handleDerivatives(), handleNotifyFollowers(), handleRenderDisplay(), handleRetention(), handleSealEpoch(), MAIL_PER_DAY (+29 more)
+### Community 154 - "ref_sharp"
+Cohesion: 0.02
+Nodes (185): GET(), intParam(), CONTENT_TYPES, GET(), isOwner(), GET(), sketchPool, unavailable() (+177 more)
 
 ### Community 155 - "hall_carried.lua"
 Cohesion: 0.12
 Nodes (5): ease(), M.between(), M.update(), M.home(), M.update()
 
-### Community 156 - "backpack-app/main/pack_driver.lua"
-Cohesion: 0.12
-Nodes (16): js(), M.activity(), M.download(), M.log(), M.mount(), M.mounted(), M.poll_back(), M.poll_retry() (+8 more)
+### Community 156 - "locations.ts"
+Cohesion: 0.24
+Nodes (23): discardLocation(), hangableOnly(), hasUnpublished(), inUse(), locationStates(), nudgeInRow(), OWNER, placePainting() (+15 more)
 
 ### Community 157 - "backpack-app/lua/letters.lua"
 Cohesion: 0.11
@@ -1306,8 +1292,8 @@ Cohesion: 0.09
 Nodes (37): box_js(), box_op(), button(), button_width(), card(), drop_card(), field(), fit() (+29 more)
 
 ### Community 159 - "visitor-defold/tools/export-atelier.mjs"
-Cohesion: 0.07
-Nodes (27): app, CONTROLS, FRAME_PNG, framedPicture(), loading, loadingNames, manifest, names (+19 more)
+Cohesion: 0.12
+Nodes (15): app, CONTROLS, FRAME_PNG, framedPicture(), loading, loadingNames, manifest, names (+7 more)
 
 ### Community 160 - "room_layout.lua"
 Cohesion: 0.17
@@ -1322,36 +1308,36 @@ Cohesion: 0.21
 Nodes (25): box_op(), button(), button_width(), card(), centered_card(), forbidden_layout(), heading(), hit() (+17 more)
 
 ### Community 163 - "placements.ts"
-Cohesion: 0.12
-Nodes (31): Catalogue, Data model (core), canGrow(), classOf(), collides(), depthOf(), depthScale(), footDepthOf() (+23 more)
+Cohesion: 0.11
+Nodes (32): Catalogue, Data model (core), canGrow(), classOf(), collides(), depthOf(), depthScale(), footDepthOf() (+24 more)
 
 ### Community 164 - "owned.lua"
 Cohesion: 0.13
 Nodes (24): app, base, block(), card(), client, drag(), ensure(), errors (+16 more)
 
 ### Community 165 - "visitor-defold/tools/export-atelier.mjs"
-Cohesion: 0.21
-Nodes (21): adminOf(), api(), app, centre(), check(), hooks, IDS, lastSince() (+13 more)
+Cohesion: 0.11
+Nodes (42): adminOf(), api(), app, centre(), check(), hooks, IDS, lastSince() (+34 more)
 
 ### Community 166 - "lab-scale-hall.mjs"
 Cohesion: 0.05
-Nodes (15): bezier(), bottom_box(), ease_out(), idle(), M.angler_frame(), M.bobber(), M.bunny_box(), M.controls() (+7 more)
+Nodes (10): bezier(), bottom_box(), ease_out(), idle(), M.bobber(), M.controls(), M.landed_retry_delay(), M.report_delay() (+2 more)
 
 ### Community 167 - "assetUrl"
-Cohesion: 0.12
-Nodes (17): AccountPage(), PagePeek, DeleteAccount(), metadata, ConfirmEmailChange(), dynamic, metadata, dynamic (+9 more)
+Cohesion: 0.10
+Nodes (23): AccountPage(), PagePeek, DeleteAccount(), metadata, ConfirmEmailChange(), dynamic, metadata, dynamic (+15 more)
 
-### Community 168 - "domain/sketch.ts"
-Cohesion: 0.08
-Nodes (37): listPieces(), pieceImageUrl(), pieceImageVariants(), PieceRow, toPieceDto(), GalleryRow, getSketchRound(), pickSketchImages() (+29 more)
+### Community 168 - "xdog.ts"
+Cohesion: 0.39
+Nodes (5): blur(), kernel(), XDOG_DEFAULTS, xdogInk(), XdogOptions
 
 ### Community 169 - "The Moonlit Pond — design"
 Cohesion: 0.09
 Nodes (22): Art the pond needs from the artist, Build contract (decided 2026-11-07), Build phases, Collection and goals, Done, Done, Guardrails, Leaderboards (+14 more)
 
 ### Community 170 - "lab-room-4-ui.mjs"
-Cohesion: 0.10
-Nodes (18): app, check(), down(), frames(), json(), last(), LETTERS, placements (+10 more)
+Cohesion: 0.04
+Nodes (44): app, check(), down(), frames(), json(), last(), LETTERS, mean() (+36 more)
 
 ### Community 171 - "lab-views.mjs"
 Cohesion: 0.10
@@ -1359,7 +1345,7 @@ Nodes (34): APP, BOARD, burst(), camera(), check(), COMPUTER, failed, GLYPH (+26
 
 ### Community 172 - "backpack-app/lua/pack.lua"
 Cohesion: 0.09
-Nodes (32): Reports, PER_VISITOR, POST(), PER_VISITOR, POST(), VisitState, count(), currentSalts() (+24 more)
+Nodes (31): Reports, PER_VISITOR, POST(), PER_VISITOR, POST(), VisitState, count(), currentSalts() (+23 more)
 
 ### Community 173 - "visitor-defold/lua/pondtables.lua"
 Cohesion: 0.14
@@ -1370,8 +1356,8 @@ Cohesion: 0.10
 Nodes (9): analyze_B(), bytes_to(), load(), mad(), main(), analyze_B(), bytes_to(), load() (+1 more)
 
 ### Community 175 - "lib/assets.ts"
-Cohesion: 0.07
-Nodes (39): BACKDROP_STYLE, MoreArrow(), NavArrow(), Props, SLIDE, Walkthrough(), XIcon(), decodedFrames (+31 more)
+Cohesion: 0.08
+Nodes (37): BACKDROP_STYLE, MoreArrow(), NavArrow(), Props, SLIDE, Walkthrough(), XIcon(), decodedFrames (+29 more)
 
 ### Community 176 - "backpack-app/tools/export-fixture.mjs"
 Cohesion: 0.17
@@ -1379,19 +1365,19 @@ Nodes (35): app, boxes(), check(), colorRecall(), currentLetter(), EMPTY(), fram
 
 ### Community 177 - "performance-service.ts"
 Cohesion: 0.12
-Nodes (26): dynamic, dynamic, PerformancePage(), createPerformanceHttp(), json(), PerformanceHttp, PerformanceHttpDeps, PerformanceRouteHandler (+18 more)
+Nodes (25): dynamic, dynamic, PerformancePage(), createPerformanceHttp(), json(), PerformanceHttp, PerformanceHttpDeps, PerformanceRouteHandler (+17 more)
 
 ### Community 178 - "visitor-defold/lua/rig.lua"
 Cohesion: 0.13
 Nodes (9): approach(), M.canvas_x(), M.canvas_y(), M.clip(), M.place(), M.pose(), M.step(), M.walk_weight() (+1 more)
 
 ### Community 179 - "export-odyssey.mjs"
-Cohesion: 0.07
-Nodes (27): app, atlasDir, cfg, data, elements, endless, half(), keep() (+19 more)
+Cohesion: 0.08
+Nodes (23): app, atlasDir, cfg, data, elements, endless, half(), keep() (+15 more)
 
 ### Community 180 - "themes.ts"
 Cohesion: 0.07
-Nodes (24): ownsAll, ownsNone, ownsAll, ownsNone, FULL_ROOM_WIDTH, nextRoomSize(), ROOM_SIZES, RoomSize (+16 more)
+Nodes (28): Door, doorOf(), wallpaperOf(), cozyLevel, ownsAll, ownsNone, parsePlacements(), ownsAll (+20 more)
 
 ### Community 181 - "lab-hall-art.mjs"
 Cohesion: 0.18
@@ -1406,28 +1392,28 @@ Cohesion: 0.15
 Nodes (12): Arc (soft, no fail state), Built so far, How it ties to what exists, Locked (2026-11-21, the owner), Next tasks (when picked up), Open questions, Premise, Revision (2026-11-21, the owner) (+4 more)
 
 ### Community 184 - "HallScene"
-Cohesion: 0.05
-Nodes (27): disposeDisplayTexture(), prefersAvif(), HiddenCoin, PedestalVoice, placeholderTexture(), HallScene, markFirstPainting(), MountedDisplay (+19 more)
+Cohesion: 0.04
+Nodes (35): Assets, disposeDisplayTexture(), HELM_PEDESTAL_FILE, prefersAvif(), CoinWall, createHiddenCoin(), HiddenCoin, Spot (+27 more)
 
 ### Community 185 - "Defold migration: progress and evidence"
 Cohesion: 0.14
 Nodes (16): app, cameraOf(), drag(), esc(), frames(), last(), num(), pieceDirs (+8 more)
 
-### Community 186 - "gen-marlow-face.mjs"
-Cohesion: 0.07
-Nodes (29): answer(), app, asset, b, blobs, box, contentBox(), CREAM (+21 more)
+### Community 186 - "wire.ts"
+Cohesion: 0.15
+Nodes (7): INTERPOLATION_DELAY_MS, PEER_TIMEOUT_MS, PeerTable, positionAt(), Sample, look, Peer
 
 ### Community 187 - "pond/room.ts"
-Cohesion: 0.10
-Nodes (36): blade(), bloom(), BLOOMS, createPondAmbience(), update(), fishTexture(), frond(), FRONT_ROWS (+28 more)
+Cohesion: 0.12
+Nodes (29): blade(), bloom(), BLOOMS, createPondAmbience(), update(), fishTexture(), frond(), FRONT_ROWS (+21 more)
 
 ### Community 188 - "lab-staff.mjs"
 Cohesion: 0.14
 Nodes (25): app, check(), EMPTY(), fixture, grownFlow(), json(), last(), mark() (+17 more)
 
-### Community 189 - "Routes"
-Cohesion: 0.17
-Nodes (11): Artist wall, Code map, Hang board (locations / room drafts), Moderation, Overview, QR codes, Routes, Session (+3 more)
+### Community 189 - "studio/layout.tsx"
+Cohesion: 0.11
+Nodes (20): Artist wall, Auth and transport, Code map, Hang board (locations / room drafts), Moderation, Overview, QR codes, Routes (+12 more)
 
 ### Community 190 - "lab-room-4-world.mjs"
 Cohesion: 0.09
@@ -1445,25 +1431,25 @@ Nodes (7): fields_of(), M.audit(), M.find(), M.focusable(), M.key(), M.next(), M
 Cohesion: 0.29
 Nodes (6): Browser and interaction coverage, Changes made from the walkthrough, Monets Lily Pond: exploration, UX and multiplayer QA, Multiplayer and load, Practical limits, Regression checks and cleanup
 
-### Community 194 - "lab-atelier-2.mjs"
-Cohesion: 0.09
-Nodes (53): allLines(), app, atelierHits, check(), chromePixels(), closetOpen(), controlRects(), curtainOpaque() (+45 more)
+### Community 194 - "defoldChecks"
+Cohesion: 0.15
+Nodes (29): allLines(), check(), closetOpen(), controlRects(), defoldCam(), defoldChecks(), defoldTapWorld(), defoldWalkTo() (+21 more)
 
 ### Community 196 - "hallPage"
 Cohesion: 0.02
-Nodes (156): server, server, app, artistPieces(), baseSlots, bootstrap(), dir, guestNotes() (+148 more)
+Nodes (157): server, server, app, artistPieces(), baseSlots, bootstrap(), dir, fixtureLua() (+149 more)
 
 ### Community 197 - "lab-qa-load.mjs"
 Cohesion: 0.08
 Nodes (20): app, badAssets, BASE, boot, defoldFirstFrame, dLt, doorArt, doorReqs (+12 more)
 
 ### Community 198 - "Multiplayer ("other visitors") — plan v2 (Cloudflare)"
-Cohesion: 0.10
-Nodes (20): 0. Summary, 10. Decisions, 1. Product contract changes (approved 2026-10-31), 2. What already exists that this builds on, 3.1 Generated names (everyone has one), 3. Names, 4. Transport: Cloudflare Durable Objects, 5.1 Emotes (v1) (+12 more)
+Cohesion: 0.11
+Nodes (17): 0. Summary, 10. Decisions, 1. Product contract changes (approved 2026-10-31), 2. What already exists that this builds on, 4. Transport: Cloudflare Durable Objects, 5.1 Emotes (v1), 5. Protocol (`packages/core/src/presence/protocol.ts`), 7. Client module layout (+9 more)
 
 ### Community 199 - "lib/presence.ts"
-Cohesion: 0.07
-Nodes (25): Entry, INTERPOLATION_DELAY_MS, PEER_TIMEOUT_MS, PeerTable, positionAt(), RemoteVisitor, Sample, look (+17 more)
+Cohesion: 0.09
+Nodes (25): Outcome, Entry, Connect, connectWebSocket(), fetchTicket, HEARTBEAT_MS, HIDDEN_LIMIT_MS, RETRY_MS (+17 more)
 
 ### Community 200 - "backpack-app/lua/pondview.lua"
 Cohesion: 0.12
@@ -1478,8 +1464,8 @@ Cohesion: 0.15
 Nodes (12): Before calling the task complete, Before launching a worker, Briefing a worker, Browser labs under DSH use the GPU, Budget hygiene, During the task, graphify, Invoking DeepSeek workers in Tiny Museum (+4 more)
 
 ### Community 206 - "rooms.ts"
-Cohesion: 0.07
-Nodes (74): The closet: where every room starts (2026-11-17), artist(), member(), piece(), randomId(), sealEpoch(), discardLocation(), hangableOnly() (+66 more)
+Cohesion: 0.09
+Nodes (45): The closet: where every room starts (2026-11-17), artist(), member(), piece(), randomId(), ownershipFor(), personalRoomFor(), restartInCloset() (+37 more)
 
 ### Community 207 - "art-cases.mjs"
 Cohesion: 0.24
@@ -1494,16 +1480,16 @@ Cohesion: 0.22
 Nodes (20): bite_gap(), clamp(), lost(), M.arm(), M.charge_power(), M.is_perfect_power(), M.landing_for_power(), M.new() (+12 more)
 
 ### Community 213 - "backpack-app/lua/pondtables.lua"
-Cohesion: 0.07
-Nodes (30): M.clamp_stake(), M.format_multiplier(), M.net_shadow_hits(), M.net_shadow_point(), M.scoop_hit(), M.step_stake(), M.streak_chip(), M.wager_limits() (+22 more)
+Cohesion: 0.08
+Nodes (27): M.clamp_stake(), M.format_multiplier(), M.net_shadow_hits(), M.net_shadow_point(), M.scoop_hit(), M.step_stake(), M.streak_chip(), M.wager_limits() (+19 more)
 
 ### Community 214 - "lab-route.mjs"
-Cohesion: 0.08
-Nodes (34): app, canvasNow(), failures, server, settled(), TYPES, app, camp0() (+26 more)
+Cohesion: 0.21
+Nodes (16): app, check(), failures, fixture, frameAvg(), frameVisible(), json(), one() (+8 more)
 
 ### Community 215 - "Tiny Museums · Defold migration: Milestone A experiment results"
-Cohesion: 0.07
-Nodes (28): 10.1 Trace and fix (`bench/defold/TRACE.md`), 10.2 First gallery bay with local paintings, 10.3 Fair rerun (`2c44438`; `bench/defold/analysis2.md`, raw in `bench/defold/results-2/`), 10.4 Later work (another session; see `MIGRATION.md`, uncommitted at the time of writing), 10.5 Recommended next steps, 10. Status and open items, 1. What was built (`apps/visitor-defold/`), 2. Toolchain and versions (+20 more)
+Cohesion: 0.06
+Nodes (31): 10.1 Trace and fix (`bench/defold/TRACE.md`), 10.2 First gallery bay with local paintings, 10.3 Fair rerun (`2c44438`; `bench/defold/analysis2.md`, raw in `bench/defold/results-2/`), 10.4 Later work (another session; see `MIGRATION.md`, uncommitted at the time of writing), 10.5 Recommended next steps, 10. Status and open items, 1. What was built (`apps/visitor-defold/`), 2. Toolchain and versions (+23 more)
 
 ### Community 216 - "route.lua"
 Cohesion: 0.16
@@ -1511,7 +1497,7 @@ Nodes (25): decode(), door_of(), encode(), entrance(), here(), legacy_room(), M.
 
 ### Community 217 - "scene/assets.ts"
 Cohesion: 0.08
-Nodes (44): sameOriginUrl(), AssetManifest, assetUrl(), bitmapTexture(), blankImage(), CAFE_CAT_FRAMES, CharacterSprites, CompressedLoader (+36 more)
+Nodes (45): sameOriginUrl(), AssetManifest, assetUrl(), bitmapTexture(), blankImage(), CAFE_CAT_FRAMES, CharacterSprites, CompressedLoader (+37 more)
 
 ### Community 218 - "Defold HTML5 prototype vs legacy Next.js visitor"
 Cohesion: 0.22
@@ -1526,28 +1512,28 @@ Cohesion: 0.40
 Nodes (4): defold cold (n=5), defold warm (n=5), legacy cold (n=5), legacy warm (n=5)
 
 ### Community 222 - "text_input.lua"
-Cohesion: 0.17
-Nodes (15): chars(), clamp_cursor(), M.backspace_at(), M.cursor_at(), M.escape_js(), M.focus_js(), M.hide_group_js(), M.hide_js() (+7 more)
+Cohesion: 0.15
+Nodes (16): chars(), clamp_cursor(), M.backspace_at(), M.cursor_at(), M.escape_js(), M.focus_js(), M.hide_group_js(), M.hide_js() (+8 more)
 
 ### Community 223 - "versions.sh"
 Cohesion: 0.33
 Nodes (4): build-luajit.sh script, fetch-bob.sh script, sha256(), versions.sh script
 
 ### Community 224 - "atelier"
-Cohesion: 0.09
-Nodes (24): Presence from the game (presence stream), Presence, part 2, from the game, 6. Decisions waiting on the owner (ask; don't guess), P1 foundations (2026-11-29), P2 wave 1 (2026-11-29), P2 wave 2 (2026-11-29), P2 wave 3 (2026-11-29), Phase 4 and 5: the journey and the features (+16 more)
+Cohesion: 0.08
+Nodes (29): Account and support from the game (account stream), Presence from the game (presence stream), Presence, part 2, from the game, 6. Decisions waiting on the owner (ask; don't guess), P1 foundations (2026-11-29), P2 wave 1 (2026-11-29), P2 wave 2 (2026-11-29), P2 wave 3 (2026-11-29) (+21 more)
 
 ### Community 225 - "painting-open"
 Cohesion: 0.50
 Nodes (4): file, kilobytes, seconds, painting-open
 
 ### Community 226 - "Item"
-Cohesion: 0.12
+Cohesion: 0.14
 Nodes (4): Room, Presence, Item, Refusal
 
 ### Community 228 - "compare.mjs"
 Cohesion: 0.04
-Nodes (58): APP, BUNDLE, CASES, grey(), held, HERE, mad(), MIME (+50 more)
+Nodes (57): APP, BUNDLE, CASES, grey(), held, HERE, mad(), MIME (+49 more)
 
 ### Community 229 - "rig.ts"
 Cohesion: 0.05
@@ -1559,7 +1545,7 @@ Nodes (3): icon-basket, file, vector
 
 ### Community 231 - "remote-visitors.ts"
 Cohesion: 0.04
-Nodes (63): Attachment, createCarried(), createCharacter(), contextLost(), loadFallbackWalk(), loseRig(), Perch, Pose (+55 more)
+Nodes (64): Attachment, CarriedState, createCharacter(), contextLost(), loadFallbackWalk(), loadKind(), loseRig(), Perch (+56 more)
 
 ### Community 237 - "atelier.lua"
 Cohesion: 0.14
@@ -1585,21 +1571,21 @@ Nodes (7): After: per engine frame during the 3 s drag (`after-release.json`), B
 Cohesion: 0.04
 Nodes (54): app, capture(), check(), failures, FAKE, fakeLinks(), fixtureMedia, GUEST_DEX (+46 more)
 
-### Community 244 - "visitor-defold/tools/export-audio.mjs"
-Cohesion: 0.08
-Nodes (24): names, out, q(), stats(), app, BUNDLED, bytes, EFFECTS (+16 more)
+### Community 244 - "ref_node_child_process"
+Cohesion: 0.03
+Nodes (52): app, DIP, names, out, q(), stats(), app, failures (+44 more)
 
 ### Community 245 - "visitor-defold/lua/cursor.lua"
-Cohesion: 0.14
+Cohesion: 0.16
 Nodes (16): all_stops(), apply(), M.clear(), M.describe(), M.focus(), M.focused(), M.over(), M.owner() (+8 more)
 
 ### Community 246 - "viewer.lua"
-Cohesion: 0.15
-Nodes (10): clamp(), M.button_style(), M.image_choice(), M.image_device_size(), M.layout(), M.loading_point(), M.sideways_metrics(), M.swipe() (+2 more)
+Cohesion: 0.14
+Nodes (11): clamp(), M.balanced(), M.button_style(), M.image_choice(), M.image_device_size(), M.layout(), M.loading_point(), M.sideways_metrics() (+3 more)
 
-### Community 248 - "currentArtist"
-Cohesion: 0.09
-Nodes (19): GET(), CONTENT_TYPES, GET(), isOwner(), GET(), PaintingRow, metadata, StudioLayout() (+11 more)
+### Community 248 - "lab-pond-bait.mjs"
+Cohesion: 0.13
+Nodes (15): answer(), app, bounties, checkCards(), DESKTOP_BEFORE_GAP, json(), MEDIA, ONLY (+7 more)
 
 ### Community 250 - "visitor-defold/tools/export-pond.mjs"
 Cohesion: 0.05
@@ -1618,28 +1604,28 @@ Cohesion: 0.10
 Nodes (27): clamp(), M:analog(), M:clear_jump_chain(), M:enforce_leash(), M.face(), M:hold(), M:hop(), M:is_airborne() (+19 more)
 
 ### Community 254 - "art.lua"
-Cohesion: 0.13
-Nodes (21): current(), estimate(), fail(), fits(), in_flight(), live(), M.tier(), nearest() (+13 more)
+Cohesion: 0.15
+Nodes (19): current(), estimate(), fail(), in_flight(), live(), M.tier(), nearest(), nearest_upgrade() (+11 more)
 
-### Community 255 - "AuthedArtist"
-Cohesion: 0.06
-Nodes (38): Context, dynamic, dynamic, Paintings, createPaintingsHttp(), actor(), json(), PaintingsHttp (+30 more)
+### Community 255 - "paintings-service-instance.ts"
+Cohesion: 0.24
+Nodes (5): Context, dynamic, dynamic, paintingsHttp, paintingsService
 
-### Community 256 - "keyboard_viewport_test.mjs"
-Cohesion: 0.13
-Nodes (6): html, page(), script(), html, m, page()
+### Community 256 - "rules.ts"
+Cohesion: 0.18
+Nodes (15): GameId, GAMES, includes(), isRecord(), offsetOf(), ParsedClaim, PEARLS_PER_STAMP, SECRET_FEATURES (+7 more)
 
 ### Community 257 - "placeLabel"
 Cohesion: 0.14
 Nodes (35): act_control(), art(), at(), control_at(), focus_field(), hide_field(), hide_from(), inside() (+27 more)
 
 ### Community 260 - "createPresence"
-Cohesion: 0.15
-Nodes (16): createPresence(), drop(), heartbeat(), maybeSend(), onPageHide(), receive(), scheduleRetry(), send() (+8 more)
+Cohesion: 0.19
+Nodes (13): createPresence(), drop(), heartbeat(), maybeSend(), onPageHide(), receive(), scheduleRetry(), send() (+5 more)
 
-### Community 261 - "ref_sharp"
-Cohesion: 0.06
-Nodes (23): bodyTextures, COATS, { json, bin }, manifest, maps, body, dressLayer, dressWidth (+15 more)
+### Community 261 - "compose-atelier.mjs"
+Cohesion: 0.12
+Nodes (10): body, dressLayer, dressWidth, floralWidth, hanger, MANNEQUIN_CANVAS, mask, root (+2 more)
 
 ### Community 262 - "visitor-defold/main/room/broom.lua"
 Cohesion: 0.20
@@ -1686,23 +1672,23 @@ Cohesion: 0.08
 Nodes (32): app, bakeAll(), bounds(), boundsCache, circleAlpha(), crop(), cropBox(), DRAW (+24 more)
 
 ### Community 278 - "lab-presence.mjs"
-Cohesion: 0.10
-Nodes (12): app, failures, randomPid(), repo, ROOM_PORT, ROOMS, server, ticketFor() (+4 more)
+Cohesion: 0.07
+Nodes (25): app, failures, randomPid(), repo, ROOM_PORT, ROOMS, server, ticketFor() (+17 more)
 
 ### Community 280 - "AuthedArtist"
-Cohesion: 0.07
-Nodes (23): Body, createStudioHttp(), actor(), denied(), failed(), json(), StudioHttp, StudioHttpDeps (+15 more)
+Cohesion: 0.05
+Nodes (32): Body, createStudioHttp(), actor(), denied(), failed(), json(), StudioHttp, StudioHttpDeps (+24 more)
 
 ### Community 281 - "sheet.lua"
 Cohesion: 0.24
 Nodes (11): account_height(), chars(), height(), M.account_inner(), M.account_width(), M.layout(), M.layout_account(), M.shown() (+3 more)
 
 ### Community 282 - "hall_sitting.lua"
-Cohesion: 0.31
-Nodes (5): M:approach(), M:hop(), M:stand_up(), M:tap(), M:update()
+Cohesion: 0.15
+Nodes (9): M:approach(), M:hop(), M:stand_up(), M:tap(), M:update(), run(), arrive(), distance() (+1 more)
 
 ### Community 283 - "NativeSignIn.tsx"
-Cohesion: 0.17
+Cohesion: 0.20
 Nodes (32): clamp(), copy(), depthCandidates(), findById(), floorYOf(), layoutOf(), M.baseOf(), M.blockersAt() (+24 more)
 
 ### Community 284 - "upload.lua"
@@ -1710,8 +1696,8 @@ Cohesion: 0.08
 Nodes (31): all, app, apply(), ART, CARDIGAN, center(), COSTUME, fit() (+23 more)
 
 ### Community 285 - "defaultStore"
-Cohesion: 0.13
-Nodes (10): rememberSignedInMember(), Probe(), StoredSlot, defaultEnv(), defaultStore(), MemberInfo, useMember, serverSnapshot() (+2 more)
+Cohesion: 0.11
+Nodes (11): announceNameChange(), NameError, useVisitorName(), VisitorName, Probe(), useMember, serverSnapshot(), serverSnapshots (+3 more)
 
 ### Community 286 - "lab-decor-panel.mjs"
 Cohesion: 0.10
@@ -1725,9 +1711,9 @@ Nodes (22): app, bug, c, card(), downloads, errors, frames(), hm (+14 more)
 Cohesion: 0.19
 Nodes (16): M.apply(), M.dirty(), M.encode(), M.finish(), M.online(), M.record(), M.redo(), M.replace() (+8 more)
 
-### Community 291 - "bug_report.lua"
-Cohesion: 0.05
-Nodes (55): bethEllen, inspiratiq, metadata, notoSans, RootLayout(), sniglet, viewport, AccountHost() (+47 more)
+### Community 291 - "react"
+Cohesion: 0.10
+Nodes (28): AccountHost(), AccountSheet, AccountMode, onOpenAccount(), openAccount(), BugReportHost(), BugReportSheet, BugReportSheet() (+20 more)
 
 ### Community 292 - "presence_peers.lua"
 Cohesion: 0.18
@@ -1741,9 +1727,9 @@ Nodes (29): base36(), is_list_of_strings(), is_wallet(), M.allowed_character(), 
 Cohesion: 0.17
 Nodes (23): app, check(), clearVisualViewport(), engines, inside(), json(), KEYBOARD, LINES (+15 more)
 
-### Community 300 - "epoch.ts"
-Cohesion: 0.13
-Nodes (26): GET(), intParam(), GET(), sketchPool, unavailable(), currentEpoch(), ensureEpoch(), epochById() (+18 more)
+### Community 300 - "lab-odyssey.mjs"
+Cohesion: 0.19
+Nodes (13): app, audienceEvents, frames(), lines, press(), readBody(), shot(), tapHit() (+5 more)
 
 ### Community 301 - "import-hall-assets.mjs"
 Cohesion: 0.11
@@ -1757,9 +1743,9 @@ Nodes (40): add_dwell_emotes(), add_emote(), add_gap(), add_stand(), add_walk(),
 Cohesion: 0.13
 Nodes (33): anglerFrame(), box(), BUCKET, bucketBox(), checkClipped(), checkFraming(), checkMinText(), checkPanelInView() (+25 more)
 
-### Community 309 - "Conn"
-Cohesion: 0.31
-Nodes (4): connectWebSocket(), SocketHandlers, Conn, message()
+### Community 309 - "catalog.ts"
+Cohesion: 0.22
+Nodes (13): shopFinishIds(), shopPropIds(), CatalogItem, CatalogKind, FREE_CHARACTERS, isBuyable(), isCatalogItem(), ITEMS (+5 more)
 
 ### Community 311 - "visitor-defold"
 Cohesion: 0.12
@@ -1774,32 +1760,32 @@ Cohesion: 0.10
 Nodes (29): app, camera(), check(), errors, everLines, fh, fishRun(), fixPond() (+21 more)
 
 ### Community 321 - "room-events.ts"
-Cohesion: 0.08
-Nodes (42): joinRoom(), STANDING, announceNameChange(), emit(), history, isChatMuted(), isMuted(), leaveRoom() (+34 more)
+Cohesion: 0.06
+Nodes (55): createCarried(), writeHidden(), appendChatMessage(), CHAT_HISTORY_LIMIT, CHAT_HISTORY_WINDOW_MS, chatHistoryKey(), ChatMessage, ChatStorage (+47 more)
 
 ### Community 322 - "room_drawer.lua"
-Cohesion: 0.12
+Cohesion: 0.09
 Nodes (4): M.cards(), M.layout(), M.tab_of(), M.upright_buttons()
 
 ### Community 323 - "at"
-Cohesion: 0.15
-Nodes (7): ease_out(), M.boxes(), M.cover(), M.dark_at(), M.rise_at(), M.walk_at(), M.walk_seconds()
+Cohesion: 0.10
+Nodes (10): M.bezier(), M.note_alpha(), M.open_at(), ease_out(), M.boxes(), M.cover(), M.dark_at(), M.rise_at() (+2 more)
 
 ### Community 324 - "room-places.ts"
-Cohesion: 0.09
-Nodes (28): HallLayout, PlaceKind, atelierRoomInfo(), atelierX(), copy(), FurniturePlacement, hallCache, hallRoomInfo() (+20 more)
+Cohesion: 0.22
+Nodes (16): HallLayout, atelierRoomInfo(), atelierX(), copy(), FurniturePlacement, hallCache, hallRoomInfo(), onGround() (+8 more)
 
 ### Community 325 - "studio_paintings.lua"
 Cohesion: 0.12
 Nodes (30): fresh_id(), M.add_passage(), M.changed(), M.check(), M.clamp_x(), M.clone(), M.compute_hall(), M.door_name() (+22 more)
 
 ### Community 326 - "pond-photos.ts"
-Cohesion: 0.20
-Nodes (13): addPondPhoto(), AddPondPhotoResult, isJpeg(), isPondPhotoPlace(), listPondPhotos(), PhotoRow, POND_PHOTO_LIMIT, POND_PHOTO_MAX_BYTES (+5 more)
+Cohesion: 0.10
+Nodes (20): Phase 1: the SES mailer, addPondPhoto(), AddPondPhotoResult, deletePondPhoto(), isJpeg(), isPondPhotoPlace(), listPondPhotos(), PhotoRow (+12 more)
 
-### Community 327 - "AtelierRoom"
-Cohesion: 0.16
-Nodes (29): app, boot(), bugReport(), canvasBox(), check(), controls(), count(), deferral() (+21 more)
+### Community 327 - "Handoff: the Defold migration, from first slices to 1:1 parity"
+Cohesion: 0.18
+Nodes (12): 10. Stream log, 1. Owner's standing rules (follow exactly), 3. What "1:1 parity" means here, and how you prove it, 4. The plan, 7. Testing locally against the dev server, 8. After parity (not reachable by Claude alone), 9. Housekeeping, Handoff: the Defold migration, from first slices to 1:1 parity (+4 more)
 
 ### Community 328 - "npc_layer.lua"
 Cohesion: 0.31
@@ -1833,9 +1819,9 @@ Nodes (31): all, app, apply(), ART, CARDIGAN, center(), COSTUME, fit() (+23 more
 Cohesion: 0.09
 Nodes (19): clamp(), floor_depth(), is_v2(), M.backdrop(), M.base_y(), M.bezier(), M.character_shade(), M.darkness() (+11 more)
 
-### Community 336 - "backpack-app/lua/route.lua"
-Cohesion: 0.12
-Nodes (17): app, at(), frameDiff(), frameStats(), frameTimes(), HALL, linesFor(), neighbourMad() (+9 more)
+### Community 336 - "lab-blur.mjs"
+Cohesion: 0.03
+Nodes (67): app, at(), frameDiff(), frameStats(), frameTimes(), HALL, linesFor(), neighbourMad() (+59 more)
 
 ### Community 337 - "lab-viewer-2.mjs"
 Cohesion: 0.16
@@ -1862,8 +1848,8 @@ Cohesion: 0.06
 Nodes (54): app, canvasRect(), captureStates(), check(), domRect(), force(), fullCast(), GUEST (+46 more)
 
 ### Community 343 - "wallet/body.ts"
-Cohesion: 0.07
-Nodes (28): Account and support from the game (account stream), Fish bucket and Wade's trade (server-authoritative), Hall and art, Letters (added in Phase 3, plan 4.4), Member, Pond, Rooms, Server contract inventory, v1 (+20 more)
+Cohesion: 0.08
+Nodes (29): Fish bucket and Wade's trade (server-authoritative), Hall and art, Letters (added in Phase 3, plan 4.4), Member, Pond, Rooms, Server contract inventory, v1, Social (+21 more)
 
 ### Community 355 - "backpack-app/lua/studio.lua"
 Cohesion: 0.13
@@ -1885,21 +1871,21 @@ Nodes (21): Game:earned(), Game:failed(), Game:load(), Game:loaded(), Game:mood(
 Cohesion: 0.47
 Nodes (8): characters(), cmap_of(), codepoints(), copy_chars(), drawn_as_text(), read(), u16(), u32()
 
-### Community 361 - "lab-wade-trade.mjs"
-Cohesion: 0.20
-Nodes (12): api(), app, bucket, fixture, json(), junkOf(), pondState(), prices (+4 more)
+### Community 361 - "lab-media.mjs"
+Cohesion: 0.17
+Nodes (10): app, bad, failed, loaded, media, offsite, proxy(), requests (+2 more)
 
 ### Community 362 - "lab-qa-atelier.mjs"
 Cohesion: 0.11
 Nodes (13): BOX, defold(), defoldMirror(), look(), page(), rawFile(), waitFor(), webMirror() (+5 more)
 
-### Community 363 - "lab-cursor-ui.mjs"
-Cohesion: 0.25
-Nodes (21): app, boxOf(), centre(), check(), chrome(), ctlSize(), defoldCursor(), defoldReady() (+13 more)
+### Community 363 - "exports"
+Cohesion: 0.15
+Nodes (13): exports, ./brand, ./bugs, ./economy, ./guestboard, ./presence, ./presence/messages, ./presence/wire (+5 more)
 
 ### Community 364 - "ok"
-Cohesion: 0.10
-Nodes (11): material_tags(), read(), bad(), fake(), ok(), box(), button(), near() (+3 more)
+Cohesion: 0.13
+Nodes (17): actions(), card(), column(), M.color(), M.desktop(), M.screen_height(), M.sketch(), place_actions() (+9 more)
 
 ### Community 365 - "lab-hall-minimap.mjs"
 Cohesion: 0.09
@@ -1927,11 +1913,11 @@ Nodes (25): box_op(), button(), button_width(), card(), centered_card(), forbidd
 
 ### Community 372 - "import-fishing-assets.mjs"
 Cohesion: 0.01
-Nodes (263): d, M, v, app, boxes, fixture, app, corner() (+255 more)
+Nodes (188): d, med(), row(), d, M, v, app, boxes (+180 more)
 
 ### Community 373 - "studio_bugs.lua"
-Cohesion: 0.21
-Nodes (23): base(), box_op(), button(), button_width(), card(), decode(), hit(), lines_of() (+15 more)
+Cohesion: 0.19
+Nodes (25): base(), box_op(), button(), button_width(), card(), decode(), hit(), lines_of() (+17 more)
 
 ### Community 374 - "createPondRoom"
 Cohesion: 0.32
@@ -1974,8 +1960,8 @@ Cohesion: 0.14
 Nodes (13): app, esc(), fixtureMedia, frames(), last(), pieceMap, pieces, press() (+5 more)
 
 ### Community 401 - "import-fishing-assets.mjs"
-Cohesion: 0.09
-Nodes (14): loadKind(), CANVAS, clear, FONT, FRAME, heights, layer(), layout (+6 more)
+Cohesion: 0.10
+Nodes (12): CANVAS, clear, FONT, FRAME, heights, layout, lossless, manifest (+4 more)
 
 ### Community 402 - "lab-hall-world.mjs"
 Cohesion: 0.10
@@ -1986,24 +1972,24 @@ Cohesion: 0.19
 Nodes (12): app, check(), checkCursor(), cursorAt(), defTab(), enterRoom(), hoverPoint(), lines() (+4 more)
 
 ### Community 404 - "verify-lib.mjs"
-Cohesion: 0.14
-Nodes (16): app, ink(), inkBottom(), last(), lines(), openBug(), rectOf(), SIZES (+8 more)
+Cohesion: 0.21
+Nodes (11): app, ink(), inkBottom(), last(), lines(), openBug(), rectOf(), SIZES (+3 more)
 
 ### Community 405 - "backpack-app/lua/studio_visits.lua"
 Cohesion: 0.16
 Nodes (5): createTabTurn(), TabTurn, tab(), TurnEnv, TurnMessage
 
 ### Community 406 - "lab-joy-overlay.mjs"
-Cohesion: 0.04
-Nodes (50): answer(), app, json(), server, SIZES, state, types, answer() (+42 more)
+Cohesion: 0.03
+Nodes (64): answer(), app, asset, b, blobs, box, contentBox(), CREAM (+56 more)
 
 ### Community 407 - "studio_codes.lua"
 Cohesion: 0.15
 Nodes (16): box_op(), button(), button_width(), card(), hit(), joined(), line_count(), M.layout() (+8 more)
 
-### Community 409 - "visitor-defold/lua/room_ui.lua"
-Cohesion: 0.27
-Nodes (4): copy(), M.apply(), ownedSet(), packFinishAllowed()
+### Community 409 - ".webSocketMessage"
+Cohesion: 0.44
+Nodes (3): attachmentOf(), Room, sendTo()
 
 ### Community 410 - "lab-backpack.mjs"
 Cohesion: 0.09
@@ -2015,15 +2001,15 @@ Nodes (24): between(), cbrt(), direction(), distractor(), fallback(), Game:next_
 
 ### Community 413 - "members.ts"
 Cohesion: 0.03
-Nodes (163): RFC-8058, Phase 1: the SES mailer, mailTo(), mailToken(), started(), verifyAddress(), codeFrom(), latestMail() (+155 more)
+Nodes (122): RFC-8058, Code, 3.1 Generated names (everyone has one), 3.2 Chosen names (members), 3. Names, started(), codeFrom(), latestMail() (+114 more)
 
 ### Community 414 - "backpack-app/lua/npc_wander.lua"
 Cohesion: 0.12
 Nodes (19): M.approach_via(), M.depth_at_lift(), M.depth_of(), M.extent(), M.lift_at(), M.path_x(), M.pick(), M.placement() (+11 more)
 
 ### Community 419 - "backpack-app/bench/defold/compare2.mjs"
-Cohesion: 0.11
-Nodes (14): all, ART_DELAY_MS, cat(), DEFOLD_DIR, HERE, MIME, OUT, pct() (+6 more)
+Cohesion: 0.10
+Nodes (15): INIT(), all, ART_DELAY_MS, cat(), DEFOLD_DIR, HERE, MIME, OUT (+7 more)
 
 ### Community 420 - "lab-pond-4.mjs"
 Cohesion: 0.15
@@ -2033,9 +2019,9 @@ Nodes (13): app, clampRect(), json(), lookDoc(), ODDS, pond, reel, route() (+5 m
 Cohesion: 0.19
 Nodes (13): app, boxOf(), defSequence(), lastLine(), lines(), ring, settle(), shape() (+5 more)
 
-### Community 422 - "lab-wheel.mjs"
-Cohesion: 0.19
-Nodes (14): app, camAfter(), canvasRect(), CASES, check(), extras(), failures, line() (+6 more)
+### Community 422 - "visit.ts"
+Cohesion: 0.26
+Nodes (6): handOver(), VisitTracker(), isPublicPage(), flush(), startVisit(), visibleMs()
 
 ### Community 423 - "visitor-defold/tools/export-firstvisit.mjs"
 Cohesion: 0.14
@@ -2058,24 +2044,24 @@ Cohesion: 0.08
 Nodes (13): M.knob_x(), M.volume_at(), material_tags(), read(), box(), bad(), fake(), ok() (+5 more)
 
 ### Community 431 - ".x"
-Cohesion: 0.19
-Nodes (23): entry(), fail(), finish(), hide(), label(), lower(), M.any_pending(), M.can_prefetch() (+15 more)
-
-### Community 432 - "lab-qa-depth.mjs"
-Cohesion: 0.09
-Nodes (20): app, box(), center(), check(), fixture, FRONT, nums(), only (+12 more)
+Cohesion: 0.08
+Nodes (39): entry(), fail(), finish(), hide(), label(), lower(), M.any_pending(), M.can_prefetch() (+31 more)
 
 ### Community 433 - "lab-room-broom.mjs"
 Cohesion: 0.14
 Nodes (24): clothing(), contact(), finite(), flag(), is_item(), is_name(), is_pid(), is_seq() (+16 more)
 
-### Community 435 - "createCozyBackdrop"
-Cohesion: 0.15
-Nodes (19): alphaCanvas(), ceilingGeometry(), createCozyBackdrop(), clearGlows(), glow(), paintShade(), placeGlows(), placeSides() (+11 more)
+### Community 434 - "room_broom.lua"
+Cohesion: 0.10
+Nodes (6): M.arrow_targets(), M.layout(), copy(), M.apply(), ownedSet(), packFinishAllowed()
+
+### Community 435 - "run.ts"
+Cohesion: 0.18
+Nodes (9): admin, childEnv, client, database, fresh, migrations, target, pg@^8.13.1 (+1 more)
 
 ### Community 436 - "defold-bundle.ts"
-Cohesion: 0.13
-Nodes (21): dynamic, GET(), dynamic, GET, dynamic, GET, defoldFile(), defoldPage() (+13 more)
+Cohesion: 0.11
+Nodes (23): dynamic, GET(), dynamic, GET, dynamic, GET, defoldFile(), defoldPage() (+15 more)
 
 ### Community 437 - "visitor-defold/lua/npc_places.lua"
 Cohesion: 0.08
@@ -2083,7 +2069,7 @@ Nodes (9): M.emotes(), M.member(), atelier_x(), M.atelier_info(), M.hall_info(),
 
 ### Community 438 - "Handoff: the Defold migration, from first slices to 1:1 parity"
 Cohesion: 0.08
-Nodes (26): 10. Stream log, 1. Owner's standing rules (follow exactly), 3. What "1:1 parity" means here, and how you prove it, 4. The plan, 7. Testing locally against the dev server, 8. After parity (not reachable by Claude alone), 9. Housekeeping, Handoff: the Defold migration, from first slices to 1:1 parity (+18 more)
+Nodes (25): Accessibility, Audio, Characters & costumes, Errors & offline, Hall, NPCs, Onboarding / first visit, Owner decisions (+17 more)
 
 ### Community 439 - "backpack-app/lua/screen.lua"
 Cohesion: 0.15
@@ -2111,7 +2097,7 @@ Nodes (3): M.wallet_reply(), number_map(), string_array()
 
 ### Community 445 - "Confirmed issues"
 Cohesion: 0.07
-Nodes (29): createPlayerCard(), hide(), onPointerDown(), 9. Decorating can't be done with the keyboard, Confirmed issues, E2E-002 — Valid edge placement rejected through floating-point precision, E2E-003 — One owned prop can be placed multiple times, E2E-004 — Reload before autosave silently loses the latest placement (+21 more)
+Nodes (29): createPlayerCard(), hide(), onPointerDown(), 10. Long names run off the name sign, 11. The rooms API skips the stale-tab member check, 12. The bunny is dragged along while you pan in Decorate, 6. Failed saves are nearly invisible, and nothing retries, 7. Two tabs editing the same room overwrite each other (+21 more)
 
 ### Community 446 - "lab-pack.mjs"
 Cohesion: 0.08
@@ -2130,8 +2116,8 @@ Cohesion: 0.19
 Nodes (4): M.parse(), M.read(), M.read_y(), take()
 
 ### Community 450 - ".webSocketMessage"
-Cohesion: 0.12
-Nodes (15): app, CONTROLS, FRAME_PNG, framedPicture(), loading, loadingNames, manifest, names (+7 more)
+Cohesion: 0.08
+Nodes (21): app, CONTROLS, FRAME_PNG, framedPicture(), loading, loadingNames, manifest, names (+13 more)
 
 ### Community 451 - "lab-toolbar.mjs"
 Cohesion: 0.06
@@ -2157,9 +2143,9 @@ Nodes (14): arc_table(), clamp(), ease(), M.closet(), M.collection(), M.entrance
 Cohesion: 0.19
 Nodes (12): all, cat(), HERE, mkInit(), OUT, pct(), RUNS, THROTTLE (+4 more)
 
-### Community 457 - "service.ts"
-Cohesion: 0.70
-Nodes (4): base(), door(), loose(), state()
+### Community 457 - "codes-service.ts"
+Cohesion: 0.28
+Nodes (7): CodesDeps, codesService, createCodesService(), StoredCode, StudioCodeRow, StudioCodes, service()
 
 ### Community 458 - "split-liveupdate-pack.mjs"
 Cohesion: 0.09
@@ -2190,8 +2176,8 @@ Cohesion: 0.15
 Nodes (13): Economy and the guest board from the game (economy stream), Hall arranger from the game (rooms part 2), Hall from the game (part 2), Installed apps (added in Phase 3, plan 4.2), Native write coverage (P1.4), P1 foundations from the game, Personal rooms from the game (rooms stream), Pond fishing view from the game (P2a) (+5 more)
 
 ### Community 466 - "backpack-app/lua/wardrobe.lua"
-Cohesion: 0.13
-Nodes (22): changeCode(), runVerify(), submitCode(), changeCode(), continueAnyway(), doSignOut(), runDelete(), runVerify() (+14 more)
+Cohesion: 0.09
+Nodes (46): NativeSignIn(), changeCode(), nextBirthday(), resendCode(), resetErrors(), runVerify(), showCreate(), showSignIn() (+38 more)
 
 ### Community 467 - "dump.lua"
 Cohesion: 0.10
@@ -2206,12 +2192,12 @@ Cohesion: 0.41
 Nodes (9): canvas(), chest(), gem(), P(), pearl(), save(), shadow(), shell() (+1 more)
 
 ### Community 470 - "backpack-app/lua/hall.lua"
-Cohesion: 0.19
-Nodes (8): M.choice_at(), M.is_worn(), M.kind_at(), M.layer_of(), M.put_on(), M.take_off(), M.toggle(), wrap()
+Cohesion: 0.14
+Nodes (10): M.choice_at(), M.is_worn(), M.kind_at(), M.layer_of(), M.put_on(), M.take_off(), M.toggle(), wrap() (+2 more)
 
 ### Community 471 - "lab-blur.mjs"
-Cohesion: 0.15
-Nodes (19): current(), estimate(), fail(), in_flight(), live(), M.tier(), nearest(), nearest_upgrade() (+11 more)
+Cohesion: 0.12
+Nodes (22): current(), estimate(), fail(), fits(), in_flight(), live(), M.tier(), nearest() (+14 more)
 
 ### Community 472 - "backpack-app/lua/studio_performance.lua"
 Cohesion: 0.14
@@ -2230,8 +2216,8 @@ Cohesion: 0.17
 Nodes (21): box_op(), button(), button_width(), card(), draw_frame(), error_text(), heading(), M.from() (+13 more)
 
 ### Community 476 - "backpack-app/tools/export-firstvisit.mjs"
-Cohesion: 0.10
-Nodes (33): fetch(), Env, isHome(), isItem(), isName(), isPid(), isSeq(), MAX_MESSAGE_BYTES (+25 more)
+Cohesion: 0.17
+Nodes (20): fetch(), Env, isHome(), isItem(), isName(), isPid(), isSeq(), MAX_HOLDS (+12 more)
 
 ### Community 477 - "backpack-app/lua/cursor.lua"
 Cohesion: 0.14
@@ -2257,17 +2243,17 @@ Nodes (13): label(), M:add_page(), M:build(), M:choose_coin(), M:coin_items(), M
 Cohesion: 0.20
 Nodes (21): box(), card(), error_layout(), grade_color(), heading(), hit(), loading_layout(), M.format() (+13 more)
 
-### Community 490 - "infra/jobs.ts"
-Cohesion: 0.21
-Nodes (18): loop(), scheduleRetention(), shutdown(), sleep(), sweepStale(), DrainResult, handler(), repairFrames() (+10 more)
+### Community 490 - "npc-sheet.cjs"
+Cohesion: 0.31
+Nodes (8): CFG, closeEye(), eraseMouth(), inpaint(), sample(), sharp, [src, out, cfgPath], warp()
 
 ### Community 491 - "visitor-defold/lua/staff_dialogue.lua"
-Cohesion: 0.07
-Nodes (21): error(), M.card(), M.pick(), fill(), M.choose(), M.gus_built(), M.gus_held(), M.letter_id() (+13 more)
+Cohesion: 0.05
+Nodes (30): error(), fill(), M.choose(), M.gus_built(), M.gus_held(), M.letter_id(), M.start(), M.wade_empty() (+22 more)
 
-### Community 492 - "mayUseStudio"
-Cohesion: 0.08
-Nodes (24): dynamic, GET(), NO_STORE, dynamic, GET(), NO_STORE, BugReportsView, bugsService (+16 more)
+### Community 492 - "bugs-service.ts"
+Cohesion: 0.21
+Nodes (9): BugReportsView, bugsService, BugsServiceDeps, Core, createBugsService(), FIXED, OPEN, BugReport (+1 more)
 
 ### Community 493 - "visitor-defold/tools/export-hall-fx.mjs"
 Cohesion: 0.21
@@ -2290,24 +2276,24 @@ Cohesion: 0.24
 Nodes (5): decode(), encode(), M.base64url(), M.returned(), M.start()
 
 ### Community 499 - "card.lua"
-Cohesion: 0.21
+Cohesion: 0.33
 Nodes (8): art(), M.hide(), M.new(), M.press(), M.toggle(), M.update(), name_size(), probe()
 
 ### Community 500 - "backpack-app/lua/hall_window.lua"
 Cohesion: 0.14
 Nodes (15): chars(), clamp_cursor(), M.backspace_at(), M.cursor_at(), M.escape_js(), M.focus_js(), M.hide_group_js(), M.hide_js() (+7 more)
 
-### Community 501 - "lab-qa-pond.mjs"
-Cohesion: 0.27
-Nodes (13): app, base, check(), fullRound(), openPage(), openRules(), RULES_SIGN, shot() (+5 more)
+### Community 501 - "native/sign-in/page.tsx"
+Cohesion: 0.36
+Nodes (5): dynamic, Page(), RFC-8252, APP_RETURN, nativeReturn()
 
 ### Community 502 - "lab-room-3.mjs"
 Cohesion: 0.12
 Nodes (15): app, down(), frames(), hook(), json(), pieceDirs, placements, press() (+7 more)
 
-### Community 503 - "stone-path-bake.ts"
-Cohesion: 0.36
-Nodes (7): bakeStonePath(), blank(), softened(), STONE_LIGHT, STONE_SHADE, TUFT, yieldToMain()
+### Community 503 - "art.ts"
+Cohesion: 0.15
+Nodes (19): colorAt(), decoded(), EDGE_BAND, EDGE_BANDS, EDGE_OVERLAP, edgeTexture(), imageOf(), loadPondArt() (+11 more)
 
 ### Community 504 - "Account flow redesign (owner approved 2026-12-08)"
 Cohesion: 0.25
@@ -2341,9 +2327,9 @@ Nodes (16): all_stops(), apply(), M.clear(), M.describe(), M.focus(), M.focused(
 Cohesion: 0.33
 Nodes (8): M.carry(), M.clear(), M.load(), M.transport(), save(), web_clear(), web_save(), web_saved()
 
-### Community 513 - "slots/letters.ts"
+### Community 513 - "bake-shopkeeper.mjs"
 Cohesion: 0.25
-Nodes (12): distinct(), idList(), ids(), isCount(), isDetail(), isLetterId(), isRecord(), letters (+4 more)
+Nodes (5): bodyTextures, COATS, { json, bin }, manifest, maps
 
 ### Community 514 - "ok"
 Cohesion: 0.20
@@ -2385,17 +2371,13 @@ Nodes (4): M.emotes(), M.member(), infos(), P()
 Cohesion: 0.20
 Nodes (15): M:dispose(), M:drop(), M:maybe_send(), M:open(), M:receive(), M:reconnect(), M:retry_later(), M:say() (+7 more)
 
-### Community 534 - "ticket/route.ts"
-Cohesion: 0.12
-Nodes (25): PER_IP, POST(), presenceUrl(), allowedOrigin(), isMemberMutation(), isSameOriginMutation(), LOOPBACK, Code (+17 more)
-
 ### Community 535 - "backpack-app/lua/rig.lua"
 Cohesion: 0.16
 Nodes (10): box_op(), button(), button_width(), card(), hit(), M.date_label(), M.layout(), M.new() (+2 more)
 
-### Community 536 - "Conn"
-Cohesion: 0.15
-Nodes (13): Economy and the guest board from the game (economy stream), Hall arranger from the game (rooms part 2), Hall from the game (part 2), Installed apps (added in Phase 3, plan 4.2), Native write coverage (P1.4), P1 foundations from the game, Personal rooms from the game (rooms stream), Pond fishing view from the game (P2a) (+5 more)
+### Community 536 - "opening.ts"
+Cohesion: 0.43
+Nodes (5): COLD_DOOR_HOLD_MS, hallIsReady(), Opening, OPENING_MAX_WAIT_MS, at()
 
 ### Community 537 - "backpack-app/lua/room_drawer.lua"
 Cohesion: 0.14
@@ -2418,8 +2400,8 @@ Cohesion: 0.15
 Nodes (12): count(), encoded(), id_or_null(), is_id(), is_latest(), is_null(), is_stamp(), M.latest() (+4 more)
 
 ### Community 542 - "backpack-app/lua/rig.lua"
-Cohesion: 0.13
-Nodes (9): approach(), M.canvas_x(), M.canvas_y(), M.clip(), M.place(), M.pose(), M.step(), M.walk_weight() (+1 more)
+Cohesion: 0.06
+Nodes (24): approach(), M.canvas_x(), M.canvas_y(), M.clip(), M.place(), M.pose(), M.step(), M.walk_weight() (+16 more)
 
 ### Community 543 - "Tiny Museum"
 Cohesion: 0.33
@@ -2434,8 +2416,8 @@ Cohesion: 0.15
 Nodes (11): clamp(), M.balanced(), M.button_style(), M.image_choice(), M.image_device_size(), M.layout(), M.loading_point(), M.sideways_metrics() (+3 more)
 
 ### Community 549 - "backpack-app/lua/studio_focus.lua"
-Cohesion: 0.21
-Nodes (8): dump_record(), dump_trace(), fmterr(), dump_trace(), dumpoff(), dumpon(), fmterr(), fmtfunc()
+Cohesion: 0.20
+Nodes (9): ctlsub(), dump_record(), dump_trace(), fmterr(), dump_trace(), dumpoff(), dumpon(), fmterr() (+1 more)
 
 ### Community 550 - "backpack-app/tools/export-decor.mjs"
 Cohesion: 0.15
@@ -2453,9 +2435,9 @@ Nodes (16): M.apply(), M.dirty(), M.encode(), M.finish(), M.online(), M.record()
 Cohesion: 0.23
 Nodes (6): clamp(), M.new(), M.update(), ripple(), smoothstep(), static_landmarks()
 
-### Community 554 - "FakeServer"
-Cohesion: 0.18
-Nodes (3): FakeServer, SlotState, SlotDef
+### Community 554 - "backpack-app/test/pondtables_test.lua"
+Cohesion: 0.38
+Nodes (3): imul(), seeded(), u32()
 
 ### Community 557 - "backpack-app/lua/pondphoto.lua"
 Cohesion: 0.15
@@ -2482,12 +2464,8 @@ Cohesion: 0.16
 Nodes (7): M.clamp(), M.drag_scroll(), M.hold(), M.scroll(), M.size_index(), M.size_step(), M.wipe()
 
 ### Community 563 - "backpack-app/lua/visit.lua"
-Cohesion: 0.18
+Cohesion: 0.15
 Nodes (7): M.price_of(), M.allowed_character(), M.item_id(), M.owned_look(), M.owns(), M.price_tag(), M.ready()
-
-### Community 564 - "chat-history.ts"
-Cohesion: 0.18
-Nodes (14): appendChatMessage(), CHAT_HISTORY_LIMIT, CHAT_HISTORY_WINDOW_MS, chatHistoryKey(), ChatMessage, ChatStorage, isMessage(), memory (+6 more)
 
 ### Community 565 - "visitor-defold/tmsecure/src/tmsecure_null.cpp"
 Cohesion: 0.19
@@ -2542,12 +2520,12 @@ Cohesion: 0.26
 Nodes (8): Clear(), Env, env, Get(), Random(), Remove(), Set(), Store()
 
 ### Community 580 - "backpack-app/bench/legacy/bench.mjs"
-Cohesion: 0.33
-Nodes (13): decode(), dirty(), drop_preview(), load_preview(), M.act(), M.hide(), M.open(), M.place() (+5 more)
+Cohesion: 0.32
+Nodes (14): decode(), dirty(), drop_preview(), later(), load_preview(), M.act(), M.hide(), M.open() (+6 more)
 
-### Community 581 - "events/route.ts"
-Cohesion: 0.20
-Nodes (13): ALLOWED, PER_VISITOR, POST(), POST(), POST(), GET(), isEmail(), isUuid() (+5 more)
+### Community 581 - "domain/audience.ts"
+Cohesion: 0.06
+Nodes (34): ArtistPage(), dynamic, generateMetadata(), GET(), ALLOWED, PER_VISITOR, POST(), POST() (+26 more)
 
 ### Community 582 - "visitor-defold/main/pond/pondnet.lua"
 Cohesion: 0.53
@@ -2586,16 +2564,12 @@ Cohesion: 0.62
 Nodes (6): M.apply_outfit(), M.load(), M.pose(), play_idle(), probe(), rig_loaded()
 
 ### Community 591 - "visitor-defold/lua/config.lua"
-Cohesion: 0.18
+Cohesion: 0.31
 Nodes (3): has_pedestal(), M.compute(), M.cut_rooms()
 
-### Community 592 - "lab-boot-requests.mjs"
-Cohesion: 0.25
-Nodes (5): app, BOOT_MS, key(), NAMED, record()
-
-### Community 593 - "gallery.ts"
-Cohesion: 0.21
-Nodes (14): deletePiece(), GalleryPiece, hangPiece(), MAX_STANDS, movePiece(), piecesById(), toPiece(), unhangPiece() (+6 more)
+### Community 593 - "cameraX"
+Cohesion: 0.40
+Nodes (5): cameraX(), frames(), key(), press(), walkTo()
 
 ### Community 594 - "backpack-app/tools/export-hall-fx.mjs"
 Cohesion: 0.28
@@ -2605,9 +2579,9 @@ Nodes (8): Finalize(), Get(), Initialize(), Key(), Random(), Remove(), Set(), Su
 Cohesion: 0.29
 Nodes (8): Clear(), Env, env, Get(), Random(), Remove(), Set(), Store()
 
-### Community 596 - "visitor-defold/lua/hall_opening.lua"
-Cohesion: 0.32
-Nodes (3): M.bezier(), M.note_alpha(), M.open_at()
+### Community 596 - "devDependencies"
+Cohesion: 0.40
+Nodes (5): devDependencies, @types/bcryptjs@^2.4.6, @types/pg@^8.11.10, @types/bcryptjs, @types/pg
 
 ### Community 598 - "backpack-app/lua/npc_layer.lua"
 Cohesion: 0.27
@@ -2634,12 +2608,12 @@ Cohesion: 0.26
 Nodes (12): app, cases, diffs, doc(), got, IDS, pick(), reg() (+4 more)
 
 ### Community 604 - "bcsave.lua"
-Cohesion: 0.21
-Nodes (6): clamp(), M.booth(), M.fit_width(), M.layout(), box(), widths()
+Cohesion: 0.10
+Nodes (8): M.body(), value(), clamp(), M.booth(), M.fit_width(), M.layout(), box(), widths()
 
-### Community 605 - "visitor-defold/test/traversal_test.lua"
-Cohesion: 0.25
-Nodes (5): run(), arrive(), distance(), jump(), walker()
+### Community 605 - "M.paw"
+Cohesion: 0.40
+Nodes (5): M.angler_frame(), M.bunny_box(), M.net(), M.paw(), M.rod()
 
 ### Community 606 - "bit"
 Cohesion: 0.26
@@ -2651,11 +2625,11 @@ Nodes (3): M.knob_x(), M.volume_at(), box()
 
 ### Community 608 - "Low"
 Cohesion: 0.07
-Nodes (25): 10. Long names run off the name sign, 11. The rooms API skips the stale-tab member check, 12. The bunny is dragged along while you pan in Decorate, 13. Pages that redirect or don't exist answer 200, 14. Error codes reveal which room slugs exist, 15. The name sign slides under the top-right buttons in Decorate, 16. Level-up celebrations can be farmed, 17. No hint of where things are after panning away (+17 more)
+Nodes (25): 13. Pages that redirect or don't exist answer 200, 14. Error codes reveal which room slugs exist, 15. The name sign slides under the top-right buttons in Decorate, 16. Level-up celebrations can be farmed, 17. No hint of where things are after panning away, 18. Too many items is only discovered by the server, 19. Development-only: page payloads include the full room row, 2. One owned item can be placed many times (+17 more)
 
-### Community 609 - "uploads.ts"
-Cohesion: 0.11
-Nodes (16): PUT(), [, width, height], ACCEPTED, createAssetFromUpload(), MAX_UPLOAD_BYTES, presignUpload(), registerUpload(), UploadRejected (+8 more)
+### Community 609 - "playwright"
+Cohesion: 0.02
+Nodes (57): walks, app, curtain, icons, landing, manifest, phone, repo (+49 more)
 
 ### Community 610 - "settle"
 Cohesion: 0.26
@@ -2713,10 +2687,6 @@ Nodes (8): Finalize(), Get(), Initialize(), Key(), Random(), Remove(), Set(), Su
 Cohesion: 0.36
 Nodes (10): bclist(), bcsave(), bcsave_obj(), check(), checkarg(), docmd(), readfile(), savefile() (+2 more)
 
-### Community 624 - "confirm/page.tsx"
-Cohesion: 0.33
-Nodes (7): ConfirmFollow(), dynamic, dynamic, Unsubscribe(), FollowNotice(), confirmFollow(), unsubscribe()
-
 ### Community 625 - "backpack-app/lua/room_packs.lua"
 Cohesion: 0.18
 Nodes (10): Account card peeks (2026-12-08), Atelier sweaters (2026-12-07), First gallery bay paintings (epoch 33, slots 0-3): the additive PNG derivative, served at runtime, Hall bay sprites (@2x), Hit masks, Painting tiers, Scenery past the entrance: streamed like the paintings, Sources (+2 more)
@@ -2750,8 +2720,8 @@ Cohesion: 0.33
 Nodes (9): create(), disass(), disass_block(), disass_ins(), fmtload(), fmtvload(), fmtvr(), putop() (+1 more)
 
 ### Community 634 - "Defold HTML5 prototype vs legacy Next.js visitor"
-Cohesion: 0.06
-Nodes (42): dependencies, @aws-sdk/client-s3@^3.1121.0, @aws-sdk/client-sesv2@3.1121.0, @aws-sdk/s3-request-presigner@^3.1121.0, bcryptjs@^2.4.3, obscenity@^0.4.6, pg@^8.13.1, sharp@^0.33.5 (+34 more)
+Cohesion: 0.10
+Nodes (24): dependencies, @aws-sdk/client-s3@^3.1121.0, @aws-sdk/client-sesv2@3.1121.0, @aws-sdk/s3-request-presigner@^3.1121.0, bcryptjs@^2.4.3, obscenity@^0.4.6, sharp@^0.33.5, thumbhash@^0.1.1 (+16 more)
 
 ### Community 635 - "import-home-assets.mjs"
 Cohesion: 0.14
@@ -2766,12 +2736,12 @@ Cohesion: 0.13
 Nodes (3): has_pedestal(), M.compute(), M.cut_rooms()
 
 ### Community 638 - "backpack-app/tools/pond-room-web-shots.mjs"
-Cohesion: 0.29
-Nodes (10): byte(), to_srgb(), ctlsub(), get_be(), get_le(), clearprefixes(), getimm(), incomplete() (+2 more)
+Cohesion: 0.33
+Nodes (9): byte(), to_srgb(), get_be(), get_le(), clearprefixes(), getimm(), incomplete(), putop() (+1 more)
 
 ### Community 639 - "Open rooms and the tip jar (design, 2026-11-21)"
-Cohesion: 0.24
-Nodes (6): M:approach(), M:hop(), M:stand_up(), M:tap(), M:update(), run()
+Cohesion: 0.16
+Nodes (8): M:approach(), M:hop(), M:stand_up(), M:tap(), M:update(), run(), distance(), walker()
 
 ### Community 640 - "backpack-app/test/font_test.lua"
 Cohesion: 0.33
@@ -2813,9 +2783,9 @@ Nodes (7): app, art, frame(), mask, out, outline(), shape()
 Cohesion: 0.22
 Nodes (3): M.clamp(), M.lines_fit(), M.sizes()
 
-### Community 650 - "at"
-Cohesion: 0.23
-Nodes (13): bezier(), bezier(), M.wrap_runs(), M.bezier(), M.balanced(), at(), layout_form(), layout_signin() (+5 more)
+### Community 650 - "measure"
+Cohesion: 0.67
+Nodes (3): decodeOf(), measure(), mediaFor()
 
 ### Community 652 - "M.parse_slot"
 Cohesion: 0.22
@@ -2841,10 +2811,6 @@ Nodes (19): contact(), app, art, frame(), mask, out, outline(), shape() (+11 mor
 Cohesion: 0.53
 Nodes (8): M.decode(), M.refresh(), M.request(), M.set_state(), M.start(), M.trade(), M.update(), probe()
 
-### Community 661 - "backpack-app/main/figure.lua"
-Cohesion: 0.26
-Nodes (9): dress(), loaded(), M:delete(), M.foot_lift(), M.play(), M:pose(), M:wear(), play_idle() (+1 more)
-
 ### Community 662 - "visitor-defold/main/room/walker.lua"
 Cohesion: 0.47
 Nodes (8): characters(), cmap_of(), codepoints(), copy_chars(), drawn_as_text(), read(), u16(), u32()
@@ -2857,21 +2823,13 @@ Nodes (3): M.frustum_height(), M.view_width(), M.world_point()
 Cohesion: 0.22
 Nodes (8): Admin mode (gamma), Decisions (2026-11-17, with the user), Room look (web, `features/rooms/themes/cozy.ts`, `features/rooms/personal/room.ts`), Scale, Testing locally, What other games do (research, 2026-11-17), Work plan, Your Room: a room you can freely furnish
 
-### Community 667 - "visitor-defold/test/studio_bugs_test.lua"
-Cohesion: 0.61
-Nodes (8): actions(), card(), column(), M.color(), M.desktop(), M.screen_height(), M.sketch(), place_actions()
-
 ### Community 668 - "backpack-app/lua/screen_scale.lua"
 Cohesion: 0.25
 Nodes (7): After: per engine frame during the 3 s drag (`after-release.json`), Before (c2a7ec5): per engine frame during the 3 s drag, Fixes, kept only where the trace pointed, Look, Second cause, found while testing the fix: game time ran at half speed, Why swiping and walking were slow in the Defold HTML5 build, Why the swipe looked like 850 ms
 
-### Community 670 - "visitor-defold/bench/defold/summarize.mjs"
-Cohesion: 0.50
-Nodes (3): d, med(), row()
-
 ### Community 672 - "backpack-app/test/rig_depth.mjs"
-Cohesion: 0.46
-Nodes (6): decode(), lost(), M.act(), M.hide(), M.open(), later()
+Cohesion: 0.52
+Nodes (5): decode(), lost(), M.act(), M.hide(), M.open()
 
 ### Community 674 - "backpack-app/test/studio_codes_test.lua"
 Cohesion: 0.46
@@ -2893,10 +2851,6 @@ Nodes (8): Backstory, Cast, Glossary, Open questions, Places, Premise, Tiny Muse
 Cohesion: 0.33
 Nodes (3): M.governor(), M.steps(), same()
 
-### Community 680 - "lab-npc-face.mjs"
-Cohesion: 0.20
-Nodes (9): side(), app, out, rows, run(), serve(), SIZES, types (+1 more)
-
 ### Community 681 - "backpack-app/bench/defold/analysis2.md"
 Cohesion: 0.33
 Nodes (7): callMain(), initRuntime(), postRun(), preMain(), preRun(), run(), doRun()
@@ -2905,9 +2859,9 @@ Nodes (7): callMain(), initRuntime(), postRun(), preMain(), preRun(), run(), doR
 Cohesion: 0.29
 Nodes (6): constructor(), _defineProperty(), ExitStatus, _proc_exit(), _toPrimitive(), _toPropertyKey()
 
-### Community 685 - "eq"
-Cohesion: 0.09
-Nodes (11): M.governor(), M.steps(), walk_round(), look_eq(), same(), eq(), near(), distance() (+3 more)
+### Community 685 - "backpack-app/lua/quality.lua"
+Cohesion: 0.33
+Nodes (3): M.governor(), M.steps(), same()
 
 ### Community 686 - "backpack-app/main/session.lua"
 Cohesion: 0.52
@@ -2957,10 +2911,6 @@ Nodes (5): CC0 1.0 Universal, Licenses, MIT License, Notice, SipHash v1.0-68c8a7
 Cohesion: 0.40
 Nodes (4): defold cold (n=5), defold warm (n=5), legacy cold (n=5), legacy warm (n=5)
 
-### Community 701 - "[slug]/page.tsx"
-Cohesion: 0.31
-Nodes (6): ArtistPage(), dynamic, generateMetadata(), GET(), FollowForm(), getArtistPage()
-
 ### Community 702 - "p.lua"
 Cohesion: 0.36
 Nodes (5): prof_annotate(), prof_finish(), prof_start(), prof_top(), start()
@@ -2980,10 +2930,6 @@ Nodes (4): LICENSE Boost v1.0, LICENSE Creative Commons Attribution 4.0 Internat
 ### Community 709 - "Other visitors"
 Cohesion: 0.29
 Nodes (6): How it plays, Other visitors, Privacy, Running it in production, Running it locally, Staying consistent
-
-### Community 710 - "backpack-app/test/probe_gating_test.lua"
-Cohesion: 0.50
-Nodes (3): config, SECURITY_HEADERS, TOKEN_PAGE_HEADERS
 
 ### Community 714 - "International Components for Unicode (ICU4J) v76.1"
 Cohesion: 0.50
@@ -3046,8 +2992,8 @@ Cohesion: 0.32
 Nodes (7): app, backdrop(), curtainFile, dataUri(), immutable(), manifest, repo
 
 ### Community 832 - "AccountSheet.tsx"
-Cohesion: 0.06
-Nodes (87): AccountTokenAction(), ENDPOINT, TokenAction, NativeSignIn(), nextBirthday(), resendCode(), resetErrors(), showCreate() (+79 more)
+Cohesion: 0.09
+Nodes (57): Props, AccountHomeScreen(), DeleteScreen(), DirtyScreen(), EmailScreen(), EmailsScreen(), GoodbyeScreen(), NAME_ERRORS (+49 more)
 
 ### Community 844 - "visitor-defold/test/letters_test.lua"
 Cohesion: 0.29
@@ -3061,22 +3007,6 @@ Nodes (6): Gus — head bellhop mouse, Ned and Juno — Gus's crew, Peanut — v
 Cohesion: 0.32
 Nodes (3): M.frustum_height(), M.view_width(), M.world_point()
 
-### Community 854 - "backpack-app/main/room/walker.lua"
-Cohesion: 0.62
-Nodes (6): M.apply_outfit(), M.load(), M.pose(), play_idle(), probe(), rig_loaded()
-
-### Community 857 - "M.file_ready"
-Cohesion: 0.33
-Nodes (6): M.check_file(), M.fail(), M.file_ready(), M.is_image_type(), M.receive(), M.valid_digest()
-
-### Community 858 - "lab-perch.mjs"
-Cohesion: 0.40
-Nodes (3): app, lines(), waitLine()
-
-### Community 859 - "make.mjs"
-Cohesion: 0.33
-Nodes (5): b, bin, j, len, skinned
-
 ### Community 862 - "visitor-defold/lua/quest_route.lua"
 Cohesion: 0.60
 Nodes (3): M.label(), M.room(), M.route()
@@ -3085,13 +3015,9 @@ Nodes (3): M.label(), M.room(), M.route()
 Cohesion: 0.40
 Nodes (5): image(), rig(), slimGlb(), write(), The bunny rig
 
-### Community 865 - "StudioNav.tsx"
-Cohesion: 0.60
-Nodes (4): Badge(), Icon(), ICONS, StudioNav()
-
 ### Community 872 - "year_wheel.lua"
-Cohesion: 0.10
-Nodes (15): clamp(), M.alpha(), M.release(), M.speed(), M.start_pos(), M.tapped(), code_screen(), guest() (+7 more)
+Cohesion: 0.19
+Nodes (8): clamp(), M.alpha(), M.release(), M.speed(), M.start_pos(), M.tapped(), code_screen(), guest()
 
 ### Community 873 - "file"
 Cohesion: 0.67
@@ -3099,23 +3025,23 @@ Nodes (3): file(), Order and size, What exists today
 
 ## Knowledge Gaps
 - **11 isolated node(s):** `env`, `../../web/src/features/hall/scene/layout.ts`, `../../web/src/features/hall/scene/config.ts`, `../tsconfig.base.json`, `../../tsconfig.base.json` (+6 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 6482 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **283 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 6481 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **286 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `error()` connect `visitor-defold/lua/staff_dialogue.lua` to `presence_wire.lua`, `demo_room.lua`, `earn`, `year_wheel.lua`, `ok`, `backpack-app/lua/hall_window.lua`, `eq`, `lab-room-broom.mjs`, `npc-sheet.cjs`, `visitor-defold/lua/npc_places.lua`, `visitor-defold/lua/account_flow.lua`, `backpack-app/lua/staff_dialogue.lua`, `visitor-defold/test/traversal_test.lua`?**
-  _High betweenness centrality (0.189) - this node is a cross-community bridge._
+- **Why does `error()` connect `visitor-defold/lua/staff_dialogue.lua` to `presence_wire.lua`, `earn`, `demo_room.lua`, `ok`, `backpack-app/lua/hall_window.lua`, `lab-room-broom.mjs`, `npc-sheet.cjs`, `visitor-defold/lua/npc_places.lua`, `visitor-defold/lua/npc_talk.lua`, `visitor-defold/lua/account_flow.lua`, `backpack-app/lua/staff_dialogue.lua`?**
+  _High betweenness centrality (0.187) - this node is a cross-community bridge._
 - **What connects `env`, `../../web/src/features/hall/scene/layout.ts`, `../../web/src/features/hall/scene/config.ts` to the rest of the system?**
   _11 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `atelier.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.038299253489126904 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.039614957423176604 - nodes in this community are weakly interconnected._
 - **Why does `Part B: Rooms, letters, economy, guest board, account, help, bugs, mini-games` connect `earn` to `Handoff: the Defold migration, from first slices to 1:1 parity`?**
-  _High betweenness centrality (0.107) - this node is a cross-community bridge._
+  _High betweenness centrality (0.106) - this node is a cross-community bridge._
 - **Should `arranger-lab.mjs` be split into smaller, more focused modules?**
   _Cohesion score 0.1368421052631579 - nodes in this community are weakly interconnected._
 - **Why does `Personal rooms` connect `earn` to `visitor-defold/lua/staff_dialogue.lua`?**
-  _High betweenness centrality (0.106) - this node is a cross-community bridge._
+  _High betweenness centrality (0.105) - this node is a cross-community bridge._
 - **Should `wallet.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.04731355252606255 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.09759759759759759 - nodes in this community are weakly interconnected._

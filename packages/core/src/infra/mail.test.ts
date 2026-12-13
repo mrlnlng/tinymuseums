@@ -44,6 +44,22 @@ test('a sign-in code email is transactional, names the code in the subject and s
   assert.equal(message.headers, undefined)
 })
 
+test('every email is a whole HTML document with a language, a character set and a title', () => {
+  process.env.MAIL_POSTAL_ADDRESS = '1 Test Street, Testville'
+  const messages = [
+    emailCodeMessage('123456'),
+    noAccountEmailMessage(),
+    museumNewsMessage({ subject: 'Winter news', body: 'A new artist.' }, 'token-123'),
+  ]
+  for (const message of messages) {
+    const html = message.html ?? ''
+    assert.match(html, /^<!doctype html><html lang="en"><head>/)
+    assert.match(html, /<meta charset="utf-8">/)
+    assert.match(html, /<title>[^<]+<\/title><\/head><body /)
+    assert.match(html, /<\/body><\/html>$/)
+  }
+})
+
 test('the no-account note carries no code and points at Make an account', () => {
   const message = noAccountEmailMessage()
   assert.equal(message.kind, 'transactional')

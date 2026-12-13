@@ -99,7 +99,7 @@ const worker = new NodejsFunction(stack, 'Worker', {
     MEDIA_BASE_URL: setting('MEDIA_BASE_URL', ''),
     PUBLIC_BASE_URL: setting('PUBLIC_BASE_URL', ''),
     MAIL_TRANSPORT: setting('MAIL_TRANSPORT', 'ses'),
-    MAIL_FROM: setting('MAIL_FROM', 'Tiny Museum <hello@tinymuseums.com>'),
+    MAIL_FROM: setting('MAIL_FROM', 'Tiny Museums <hello@tinymuseums.com>'),
     SES_REGION: setting('SES_REGION', 'us-east-2'),
     SES_CONFIGURATION_SET: setting('SES_CONFIGURATION_SET', ''),
     MAIL_POSTAL_ADDRESS: setting('MAIL_POSTAL_ADDRESS', ''),

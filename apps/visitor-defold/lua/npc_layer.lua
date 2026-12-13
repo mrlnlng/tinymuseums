@@ -93,7 +93,7 @@ local function spawn(self, id, x, job, staff)
     wave_until = -math.huge, wave_ready = -math.huge }
 end
 
--- The personal room's staff are local wanderers, like the hall's: Gus, Ned and Juno keep walking and
+-- The personal room's staff are local wanderers, like the hall's: Gus and Juno keep walking and
 -- working, while Percy stays the fixed mailbox face. Rebuild them only when the room sends a new set
 -- (a redraw), not every frame, so their walk carries on through ordinary updates. A local face that
 -- already has a staff id is dropped rather than drawn twice.
@@ -162,7 +162,7 @@ function M:update(f)
   local now, info, player_x, guides = f.now, f.info, f.player_x, f.guides or {}
   local talk = f.talk
   local hall = self.room == "hall"
-  -- The owner's room sends its staff: Gus, Ned and Juno join the local wanderers, while Percy (when a
+  -- The owner's room sends its staff: Gus and Juno join the local wanderers, while Percy (when a
   -- letter waits) stays the fixed mailbox face. A visitor's room sends none and is unchanged.
   sync_staff(self, self.room == "personal" and f.staff or nil)
   local shown = {}
@@ -170,11 +170,11 @@ function M:update(f)
     -- The pond has one face, Wade; every other scheduled resident is a hall/atelier one.
     if s.room == self.room and s.x and not guides[s.id] and (self.room ~= "pond" or s.id == "moss") then shown[#shown + 1] = s end
   end
-  -- Fixed staff faces (Percy) stay where lua/npc_places.personal_staff puts them; the other three are
-  -- wanderers above and are drawn with the room's other local faces.
+  -- Fixed faces stay at their posts. Wandering staff join the room's other local faces.
   for _, s in ipairs(f.staff or {}) do
     if not s.wanders and not guides[s.id] then
-      shown[#shown + 1] = { id = s.id, room = self.room, x = s.x, facing = s.facing or 1, staff = true }
+      shown[#shown + 1] = { id = s.id, room = self.room, x = s.x, facing = s.facing or 1, staff = true,
+        floor_y = s.floor_y, counter_top = s.counter_top }
     end
   end
   -- A local wanderer never doubles a fixed staff face; the room already has that character.
@@ -195,6 +195,7 @@ function M:update(f)
       end
     end
     table.sort(shown, function(a, b)
+      if (a.staff or false) ~= (b.staff or false) then return a.staff == true end
       local da, db = math.abs(a.x - HALL_ENTRANCE_X), math.abs(b.x - HALL_ENTRANCE_X)
       if da ~= db then return da < db end
       return a.id < b.id
@@ -217,6 +218,10 @@ function M:update(f)
   end
 
   local limit = hall and HALL_MAX_DRAWN or MAX_DRAWN
+  -- A fixed keeper is always drawn: it does not take one of the hall's few resident places.
+  if hall then
+    for _, s in ipairs(shown) do if s.staff then limit = limit + 1 end end
+  end
   local resident_limit = math.min(#shown, limit)
   for i = 1, resident_limit do
     local s = shown[i]
@@ -243,7 +248,7 @@ function M:update(f)
     local scale = place.scale or 1
     local sheet, cel = M.cel(v, (not s.fade) and s.walk or nil, now, s.fade and true or f.still, scale)
     out[#out + 1] = { id = s.id, x = s.x, facing = facing, sheet = sheet, cel = cel, emote = s.emote or (waving and "👋" or nil),
-      d = d, scale = scale, lift = place.lift or 0, front = info.ground and d < (f.player_d or 0) or nil,
+      d = d, scale = scale, lift = place.lift or 0, floor_y = s.floor_y, counter_top = s.counter_top, front = info.ground and d < (f.player_d or 0) or nil,
       opacity = s.fade and v.opacity or fade_in(v, now, hall) }
     neighbours[#neighbours + 1] = { id = s.id, x = s.x, canMeet = false, stopX = s.walk and s.walk.to.x or s.x }
   end

@@ -32,7 +32,7 @@ end)
 
 test("npc talk: the new staff keep their names and the spec's idle lines", function()
   eq(Cast.member("bram").name, "Gus"); eq(Cast.member("bram").role, "Head bellhop")
-  eq(Cast.member("bun").name, "Ned"); eq(Cast.member("bun").role, "Bellhop crew")
+  eq(Cast.member("bun").name, "Ochre"); eq(Cast.member("bun").role, "Paint seller")
   eq(Cast.member("button").name, "Juno"); eq(Cast.member("button").role, "Bellhop crew")
   eq(Cast.member("moss").name, "Wade"); eq(Cast.member("moss").role, "Pond keeper")
   local function has(id, line)
@@ -41,7 +41,7 @@ test("npc talk: the new staff keep their names and the spec's idle lines", funct
   end
   ok(has("bram", "Welcome to Tiny Museum! Please, make yourself at home."))
   ok(has("bram", "Five-star service, coming right up!"))
-  ok(has("bun", "I carried a whole button today. By myself. Small but mighty!"))
+  ok(has("bun", "Try mixing a few swatches! Two colours go in, one brand new colour comes out."))
   ok(has("button", "Tricky knot? Tiny screw? Leave it to Juno!"))
   ok(has("moss", "Step right up! Today's special: a boot. Slightly used. Very rare."))
   ok(has("moss", "Got fish? I've got stamps. Let's make a trade!"))

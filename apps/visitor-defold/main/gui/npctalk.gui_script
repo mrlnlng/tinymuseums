@@ -30,8 +30,8 @@ local GOLD = 0xd6a448
 local PANEL_MARGIN, PANEL_SLICE = 12, 34
 local CARD_SLICE, HEAD_SLICE, PILL_SLICE, FRAME_SLICE = 11, 8, 9, 6
 
--- The cast ids whose story the tree tells: Bram is Gus, Bun Ned, Button Juno, Moss Wade.
-local STAFF = { percy = "percy", bram = "gus", bun = "ned", button = "juno", moss = "wade" }
+-- The cast ids whose story the tree tells: Bram is Gus, Button Juno, Moss Wade. Ochre uses her counter lines.
+local STAFF = { percy = "percy", bram = "gus", button = "juno", moss = "wade" }
 
 local function probe(line)
   if not Session.hooks then return end

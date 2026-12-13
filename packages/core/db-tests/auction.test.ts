@@ -6,6 +6,7 @@ import { signUp } from '../src/domain/members.ts'
 import {
   MAX_LOTS_PER_WEEK,
   appraisalFromRow,
+  auctionStateFor,
   closeLot,
   createLot,
   ensureAuctionCloses,
@@ -18,7 +19,7 @@ import {
 import { closePool, query, queryOne } from '../src/infra/db.ts'
 import type { Painting } from '../src/paint/analyze.ts'
 import { appraise, type Appraisal } from '../src/paint/price.ts'
-import { RESERVE_FACTOR } from '../src/paint/resolve.ts'
+import { RESERVE_FACTOR, WEEKLY_ALLOWANCE, appraisalRange } from '../src/paint/resolve.ts'
 
 after(() => closePool())
 
@@ -394,4 +395,47 @@ test('notes are listed newest first and marked seen per member', async () => {
   assert.equal(await markNotesSeen(a, ids), 0)
   assert.deepEqual(await listNotes(a), [])
   assert.equal((await listNotes(b)).length, 1)
+})
+
+test('auction state shows the seller only their lots, open first, without the buyer or the close time', async () => {
+  const seller = await member()
+  const other = await member()
+  assert.deepEqual(await auctionStateFor(seller), { lots: [], allowanceLeft: WEEKLY_ALLOWANCE })
+
+  const sold = await listed(seller, 'none')
+  await makeDue(sold.lotId)
+  assert.equal(await closeLot(sold.lotId), 'sold')
+  const open = await listed(seller, 'firm')
+  await listed(other)
+
+  const state = await auctionStateFor(seller)
+  assert.deepEqual(
+    state.lots.map((l) => [l.id, l.status]),
+    [
+      [open.lotId, 'open'],
+      [sold.lotId, 'sold'],
+    ],
+  )
+  const soldRow = await lotRow(sold.lotId)
+  assert.equal(state.allowanceLeft, Math.max(0, WEEKLY_ALLOWANCE - soldRow.payout!))
+  assert.deepEqual(state.lots[0], {
+    id: open.lotId,
+    paintingId: open.paintingId,
+    title: 'Autumn Tree',
+    thumbKey: null,
+    reserve: Math.round(RESERVE_FACTOR.firm * APPRAISAL.a0),
+    appraisal: appraisalRange(APPRAISAL.a0),
+    status: 'open',
+    price: null,
+    payout: null,
+    closedAt: null,
+  })
+  const s = state.lots[1]!
+  assert.equal(s.price, soldRow.price)
+  assert.equal(s.payout, soldRow.payout)
+  assert.equal(s.closedAt, soldRow.closed_at!.toISOString())
+  for (const lot of state.lots) {
+    assert.ok(!('buyerProfile' in lot) && !('buyer_profile' in lot) && !('closesAt' in lot))
+    assert.ok(!JSON.stringify(lot).includes(soldRow.buyer_profile!))
+  }
 })

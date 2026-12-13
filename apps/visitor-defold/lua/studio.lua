@@ -201,7 +201,7 @@ local function nav_layout(view, W, H, measure)
   text_op(ops, wide and 24 or 16, label_y, wide and "Tiny Museum\nStudio" or "Tiny Museum Studio", "title", wide and (compact and 20 or 24) or 20, M.C.hall_ink, "nw")
   local signed_in = view.view == "overview" or view.view == "soon" or view.view == "codes"
     or view.view == "guestboard" or view.view == "visits" or view.view == "analytics"
-    or view.view == "paintings" or view.view == "bugs" or view.view == "doors" or view.view == "hang"
+    or view.view == "paintings" or view.view == "bugs" or view.view == "artrep" or view.view == "doors" or view.view == "hang"
     or view.view == "performance" or view.view == "upload"
   if wide and not signed_in then
     -- The web's signed-out Studio shows only the brand and a way back; there are no sections to open.
@@ -548,6 +548,7 @@ function M.layout(view, W, H, measure)
   elseif view.view == "forbidden" then body = forbidden_layout(view, W, H, measure, content_clip)
   elseif view.view == "soon" then body = soon_layout(view, W, H, measure, content_clip)
   elseif view.view == "bugs" then body = Bugs.layout(view, W, H, measure, content_clip, M)
+  elseif view.view == "artrep" then body = require("lua.studio_art_reports").layout(view, W, H, measure, content_clip, M)
   elseif view.view == "doors" then body = Doors.layout(view, W, H, measure, content_clip, M.C)
   elseif view.view == "visits" or view.view == "analytics" then
     body = require("lua.studio_visits").layout(view, W, H, measure, content_clip, M)

@@ -408,7 +408,12 @@ function M.layout(view, W, H, measure, clip, studio)
   local open_label = "Open" .. (tonumber(state.open) and tonumber(state.open) > 0 and (" " .. tostring(state.open)) or "")
   local tx = x0
   tx = tx + tab(measure, ops, hits, tx, y, open_label, not state.resolved, "open") + 8
-  tab(measure, ops, hits, tx, y, "Fixed", state.resolved, "fixed")
+  tx = tx + tab(measure, ops, hits, tx, y, "Fixed", state.resolved, "fixed") + 8
+  local art_w = text_width(measure, "ui", "Reported art", 14) + 36
+  box_op(ops, { x = tx - 2, y = y - 2, w = art_w + 4, h = 48 }, C.border, 24)
+  box_op(ops, { x = tx, y = y, w = art_w, h = 44 }, C.card, 22)
+  text_op(ops, tx + art_w / 2, y + 22, "Reported art", "ui", 14, C.ink, "c")
+  hit(hits, { id = "artrep_open", r = { x = tx, y = y, w = art_w, h = 44 } })
   y = y + 58
 
   if state.error then

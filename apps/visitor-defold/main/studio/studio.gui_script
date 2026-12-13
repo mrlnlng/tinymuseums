@@ -11,6 +11,7 @@ local Upload = require "main.studio.upload"
 local Visits = require "lua.studio_visits"
 local Performance = require "lua.studio_performance"
 local Bugs = require "lua.studio_bugs"
+local ArtReports = require "lua.studio_art_reports"
 local Doors = require "lua.studio_doors"
 local Ops = require "main.pond.ops"
 local Net = require "lua.net"
@@ -876,6 +877,7 @@ local function act(self, h)
     dirty(self)
   elseif id == "hang_place" or id == "hang_nudge" or id == "hang_publish" or id == "hang_discard" then
     send_hang(self, h)
+  elseif ArtReports.act(self, h, later, decode) then
   elseif Bugs.act(self, h, later, decode) then
     -- A bug-report tab, Details toggle or resolve/reopen. Its own module owns the state and request.
   elseif id == "close" or id == "open_museum" then
@@ -1023,6 +1025,7 @@ local function rebuild(self)
     notice_bad = self.notice_bad,
     busy = self.busy,
     bugs = self.bugs,
+    artrep = self.artrep,
     days = self.days,
     report = self.report,
     report_days = self.report_days,
@@ -1089,6 +1092,7 @@ function init(self)
   self.busy, self.dirty = false, true
   self.signin_reset = true
   self.bugs = Bugs.new()
+  self.artrep = ArtReports.new()
   self.thumbs, self.thumb_nodes = {}, {}
   self.painting_reset, self.painting_fields_shown = true, false
   self.paintings, self.selected, self.detail, self.form = nil, nil, nil, nil

@@ -230,6 +230,17 @@ async function painter(): Promise<{ id: string; pid: string }> {
   return { id, pid: r.paintingId }
 }
 
+test('a dry well keeps its recipe until scraped, and can be scraped with zero loss', async () => {
+  const { id } = await painter()
+  await query('update paint_pots set cu = 0 where member_id = $1 and well = 0', [id])
+  assert.deepEqual((await getPaintState(id)).pots[0], { cu: 0, recipe: [[0, 1]] })
+  assert.deepEqual(await mixPot(id, 0, [[1, 1]], 5), { error: 'well_busy' })
+  const scraped = await scrapePot(id, 0, 0)
+  assert.ok('state' in scraped)
+  assert.equal(scraped.state.pots[0], null)
+  assert.ok('state' in (await mixPot(id, 0, [[1, 1]], 5)))
+})
+
 const potCu = async (id: string, well: number) => (await getPaintState(id)).pots[well]?.cu ?? 0
 
 test('create consumes a canvas, needs one, and respects easel slots', async () => {

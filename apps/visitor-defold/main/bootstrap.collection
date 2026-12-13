@@ -92,3 +92,7 @@ instances {
   id: "easel"
   prototype: "/main/paint/easel.go"
 }
+instances {
+  id: "palette"
+  prototype: "/main/paint/palette.go"
+}

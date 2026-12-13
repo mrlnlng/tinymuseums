@@ -63,7 +63,7 @@ async function paintState(client: PoolClient, memberId: string): Promise<PaintSt
     client.query<{ pigment_id: number; cu: number }>(`select pigment_id, cu from paint_tubes where member_id = $1`, [memberId]),
     client.query<{ canvas_id: string; count: number }>(`select canvas_id, count from paint_canvases where member_id = $1`, [memberId]),
     client.query<{ well: number; recipe: Recipe; cu: number }>(
-      `select well, recipe, cu from paint_pots where member_id = $1 and cu > 0`,
+      `select well, recipe, cu from paint_pots where member_id = $1 and recipe <> '[]'::jsonb`,
       [memberId],
     ),
     client.query(`select 1 from paint_starter_kits where member_id = $1`, [memberId]),
@@ -155,7 +155,7 @@ export async function mixPot(memberId: string, well: number, recipe: Recipe, uni
       [memberId, well],
     )
     const row = potRow.rows[0]!
-    const pot: Pot | null = row.cu > 0 ? { recipe: row.recipe, cu: row.cu } : null
+    const pot: Pot | null = row.recipe.length > 0 ? { recipe: row.recipe, cu: row.cu } : null
     const res = topUp(pot, recipe, units)
     if ('error' in res) {
       if (res.error === 'bad_units') return { error: 'bad_units' }
@@ -187,11 +187,11 @@ export async function mixPot(memberId: string, well: number, recipe: Recipe, uni
 export async function scrapePot(memberId: string, well: number, lostCu: number): Promise<ScrapePotResult> {
   if (!isWell(well)) return { error: 'bad_well' }
   return transaction(async (client) => {
-    const { rows } = await client.query<{ cu: number }>(
-      `select cu from paint_pots where member_id = $1 and well = $2 for update`,
+    const { rows } = await client.query<{ cu: number; recipe: Recipe }>(
+      `select cu, recipe from paint_pots where member_id = $1 and well = $2 for update`,
       [memberId, well],
     )
-    if (!rows[0] || rows[0].cu === 0) return { error: 'empty' }
+    if (!rows[0]?.recipe.length) return { error: 'empty' }
     if (rows[0].cu !== lostCu) return { error: 'stale' }
     await client.query(
       `update paint_pots set recipe = '[]'::jsonb, cu = 0, updated_at = now() where member_id = $1 and well = $2`,

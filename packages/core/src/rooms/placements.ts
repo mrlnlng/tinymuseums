@@ -40,10 +40,10 @@ export function isArtRef(ref: string): boolean {
 }
 
 /**
- * THE SWITCH: whether visitors see `art:` placements in someone else's room. Off for now; the room page
+ * THE SWITCH: whether visitors see `art:` placements in someone else's room. On since T14b + T15 (report and review) shipped; the room page
  * view is the only reader. Flip this one line to turn it on.
  */
-export const SHOW_ART_TO_VISITORS = false
+export const SHOW_ART_TO_VISITORS = true
 
 const ID = /^[A-Za-z0-9_-]{4,40}$/
 /** Room for floating-point noise when a prop sits flush against a zone's edge. */

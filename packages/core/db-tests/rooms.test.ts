@@ -429,7 +429,7 @@ test('hung paintings hold easel slots; overflow is easels_full', async () => {
   )
 })
 
-test('visitors do not see art placements; the owner does', async () => {
+test('visitors see art placements in an open room (switch on); the owner does too', async () => {
   const owner = await member()
   const visitor = await member()
   const room = await personalRoomFor(owner)
@@ -442,5 +442,5 @@ test('visitors do not see art placements; the owner does', async () => {
   assert.equal((await roomPageView(room.slug, { memberId: owner }))?.published.some(isArt), true)
   const seen = await roomPageView(room.slug, { memberId: visitor })
   assert.equal(seen?.canView, true)
-  assert.equal(seen?.published.some(isArt), false)
+  assert.equal(seen?.published.some(isArt), true)
 })

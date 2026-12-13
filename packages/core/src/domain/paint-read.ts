@@ -1,3 +1,4 @@
+import { SHOW_ART_TO_VISITORS } from '../rooms/placements.ts'
 import { query, queryOne } from '../infra/db.ts'
 import type { Recipe } from '../paint/pots.ts'
 
@@ -83,4 +84,18 @@ export async function getPaintingStrokes(memberId: string, paintingId: string): 
     painting: { ...summary(row), undoFloor: row.undo_floor!, bytes: row.bytes! },
     batches: batches.map((b) => ({ seq: b.seq, data: new Uint8Array(b.data), recipes: b.recipes })),
   }
+}
+
+export async function artworkImageKey(id: string, memberId: string | null, thumb: boolean): Promise<string | null> {
+  if (!UUID.test(id)) return null
+  const row = await queryOne<{ key: string | null }>(
+    `select case when $3::boolean then p.thumb_key else p.render_key end as key
+       from paintings p
+      where p.id = $1 and p.status in ('signed', 'appraising')
+        and (p.owner_id = $2 or ($4::boolean and p.status = 'signed' and p.hidden_at is null
+          and exists (select 1 from rooms r where r.owner_member_id = p.owner_id and r.visibility = 'open'
+            and r.published @> jsonb_build_array(jsonb_build_object('kind', 'painting', 'ref', 'art:' || p.id)))))`,
+    [id, memberId, thumb, SHOW_ART_TO_VISITORS],
+  )
+  return row?.key ?? null
 }

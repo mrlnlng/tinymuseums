@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg'
 import { STARTER_PROPS } from '../economy/catalog.ts'
 import { env } from '../infra/env.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
@@ -13,7 +14,8 @@ import {
 import { FULL_ROOM_WIDTH, roomSizeFor, sizedTheme } from '../rooms/sizes.ts'
 import { THEMES, type ThemeId } from '../rooms/themes.ts'
 import { CLOSET_MESSES, cleanItemId, dustSpotsFor, isRepair, isSweepId, sweptPlacements, withoutFreeMesses, type DustSpot } from '../rooms/work.ts'
-import { getPaintState } from './paint.ts'
+import { getPaintState, PORTFOLIO_CAP } from './paint.ts'
+import { countEaselUse, hungPaintings } from './paint-wall.ts'
 import { nameOf } from './members.ts'
 import { sealEpoch } from './epoch.ts'
 
@@ -235,22 +237,21 @@ export function canEdit(room: RoomRow, access: RoomAccess): boolean {
 }
 
 /** The paintings a museum room may hold: the hall owner's, once framed. */
-export async function hangablePaintings(): Promise<Set<string>> {
-  const paintings = await query<{ id: string }>(
-    `select p.id
-       from pieces p
+export async function hangablePaintings(client?: PoolClient): Promise<Set<string>> {
+  const sql = `select p.id from pieces p
        join artists a on a.id = p.artist_id
       where p.flattened_key is not null
-        ${env.hallOwnerEmail ? 'and a.email = $1' : ''}`,
-    env.hallOwnerEmail ? [env.hallOwnerEmail] : [],
-  )
+        ${env.hallOwnerEmail ? 'and a.email = $1' : ''}`
+  const params = env.hallOwnerEmail ? [env.hallOwnerEmail] : []
+  const paintings = client ? (await client.query<{ id: string }>(sql, params)).rows
+    : await query<{ id: string }>(sql, params)
   return new Set(paintings.map((row) => row.id))
 }
 
-async function ownershipFor(room: RoomRow): Promise<PlacementOwnership & { width: number; cleaned(placementId: string): boolean }> {
+async function ownershipFor(client: PoolClient, room: RoomRow): Promise<PlacementOwnership & { width: number; cleaned(placementId: string): boolean }> {
   const owned = new Set<string>()
   if (room.kind === 'personal' && room.ownerMemberId) {
-    const rows = await query<{ item_id: string }>(
+    const { rows } = await client.query<{ item_id: string }>(
       `select item_id from wallet_items where member_id = $1`,
       [room.ownerMemberId],
     )
@@ -259,14 +260,17 @@ async function ownershipFor(room: RoomRow): Promise<PlacementOwnership & { width
 
   const art = new Set<string>()
   if (room.kind === 'personal' && room.ownerMemberId) {
-    const rows = await query<{ id: string }>(
-      `select id from paintings where owner_id = $1 and status = 'signed' and hidden_at is null`,
-      [room.ownerMemberId],
+    const { rows } = await client.query<{ id: string }>(
+      `select id from paintings where owner_id = $1
+        and ((status = 'signed' and hidden_at is null)
+          or (status in ('appraising', 'signed') and id::text = any($2::text[])))
+        for share`,
+      [room.ownerMemberId, [...hungPaintings(room.draft)]],
     )
     for (const row of rows) art.add(row.id)
   }
 
-  const pieces = await hangablePaintings()
+  const pieces = await hangablePaintings(client)
   return {
     ownsArtwork: (paintingId) => art.has(paintingId),
     ownsProp: (propId) => owned.has(`prop:${propId}`),
@@ -284,60 +288,53 @@ export async function saveDraft(
   can: RoomAccess = {},
   expectedVersion?: number,
 ): Promise<SaveDraftResult> {
-  const room = await getRoom(slug)
-  if (!room) return { ok: false, reason: 'not_found' }
-
-  if ('memberId' in can || 'isOwnerArtist' in can) {
-    if (!canEdit(room, can)) return { ok: false, reason: 'forbidden' }
-  }
-
-  const parsed = parsePlacements(placements)
-  if (!parsed) return { ok: false, reason: 'invalid' }
-
-  const theme = THEMES[room.theme]
-  if (!theme) return { ok: false, reason: 'unknown_theme' }
-
-  const ownership = await ownershipFor(room)
-  const result = validatePlacements(sizedTheme(theme, ownership.width), parsed, ownership, room.draft)
-  if (!result.ok) return result
-  // Big damage only goes once it has been paid for; everyday junk and the broom's dust are free.
-  const kept = new Set(parsed.map((placement) => placement.id))
-  // Hung paintings keep holding their easel slot: active canvases plus hung ones may not exceed the slots.
-  // Only a save that hangs something new is held to it, so an old room never gets stuck.
-  if (room.kind === 'personal' && room.ownerMemberId) {
-    const hung = (list: readonly Placement[]) =>
-      new Set(list.filter((p) => p.kind === 'painting' && isArtRef(p.ref)).map((p) => p.ref))
-    const before = hung(room.draft)
-    const after = hung(parsed)
-    if ([...after].some((ref) => !before.has(ref))) {
-      const state = await getPaintState(room.ownerMemberId)
-      const active = await queryOne<{ n: number }>(
-        `select count(*)::int as n from paintings where painter_id = $1 and status = 'active'`,
-        [room.ownerMemberId],
-      )
-      if ((active?.n ?? 0) + after.size > state.easelSlots) return { ok: false, reason: 'easels_full' }
+  return transaction(async (client) => {
+    const { rows: [saved] } = await client.query<RoomDbRow>(
+      `select ${ROOM_COLUMNS} from rooms where slug = $1 for update`, [slug],
+    )
+    if (!saved) return { ok: false, reason: 'not_found' }
+    const room = toRoom(saved)
+    if (('memberId' in can || 'isOwnerArtist' in can) && !canEdit(room, can)) {
+      return { ok: false, reason: 'forbidden' }
     }
-  }
-  const unpaid = room.draft.find(
-    (placement) =>
-      placement.kind === 'mess' &&
-      isRepair(placement.ref) &&
-      !kept.has(placement.id) &&
-      !ownership.cleaned(placement.id),
-  )
-  if (unpaid) return { ok: false, reason: 'not_cleaned', id: unpaid.id }
+    if (expectedVersion !== undefined && expectedVersion !== room.draftVersion) {
+      return { ok: false, reason: 'conflict', version: room.draftVersion, draft: room.draft }
+    }
 
-  const row = await queryOne<{ draftVersion: number }>(
-    `update rooms
-        set draft = $2::jsonb, draft_version = draft_version + 1, updated_at = now()
-      where slug = $1 and ($3::integer is null or draft_version = $3)
-      returning draft_version as "draftVersion"`,
-    [slug, JSON.stringify(parsed), expectedVersion ?? null],
-  )
-  if (row) return { ok: true, version: row.draftVersion }
-  const latest = await getRoom(slug)
-  if (!latest) return { ok: false, reason: 'not_found' }
-  return { ok: false, reason: 'conflict', version: latest.draftVersion, draft: latest.draft }
+    const parsed = parsePlacements(placements)
+    if (!parsed) return { ok: false, reason: 'invalid' }
+    const theme = THEMES[room.theme]
+    if (!theme) return { ok: false, reason: 'unknown_theme' }
+
+    const ownership = await ownershipFor(client, room)
+    const result = validatePlacements(sizedTheme(theme, ownership.width), parsed, ownership, room.draft)
+    if (!result.ok) return result
+    if (room.kind === 'personal' && room.ownerMemberId) {
+      const before = hungPaintings(room.draft)
+      const after = hungPaintings(parsed)
+      if (before.size !== after.size || [...after].some((id) => !before.has(id))) {
+        const use = await countEaselUse(client, room.ownerMemberId, room)
+        if (after.size > before.size && use.active + after.size > (await getPaintState(room.ownerMemberId, client)).easelSlots) {
+          return { ok: false, reason: 'easels_full' }
+        }
+        if (after.size < before.size && use.portfolio + before.size - after.size > PORTFOLIO_CAP) {
+          return { ok: false, reason: 'portfolio_full' }
+        }
+      }
+    }
+    // Big damage only goes once it has been paid for. Everyday junk and dust are free.
+    const kept = new Set(parsed.map((p) => p.id))
+    const unpaid = room.draft.find((p) =>
+      p.kind === 'mess' && isRepair(p.ref) && !kept.has(p.id) && !ownership.cleaned(p.id),
+    )
+    if (unpaid) return { ok: false, reason: 'not_cleaned', id: unpaid.id }
+    const { rows: [updated] } = await client.query<{ draftVersion: number }>(
+      `update rooms set draft = $2::jsonb, draft_version = draft_version + 1, updated_at = now()
+        where slug = $1 returning draft_version as "draftVersion"`,
+      [slug, JSON.stringify(parsed)],
+    )
+    return { ok: true, version: updated!.draftVersion }
+  })
 }
 
 /** With `expectedVersion`, publishes only if the draft is still the one the editor saw. */

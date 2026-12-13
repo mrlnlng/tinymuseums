@@ -31,6 +31,7 @@ local Decorate = require "lua.decorate"
 local Broom = require "main.room.broom"
 local DemoRoom = require "main.room.demo"
 local Demo = require "lua.demo_room"
+local PaintRoom = require "main.room.paint"
 
 local TAP_PX = 12
 local RADIUS = 9 -- backdrop tiles exist this far either side of the camera
@@ -270,6 +271,7 @@ local function show_arrangement(self)
   self.light = Room.light(self.arrangement)
   if Session.hooks then probe(("TM_ROOM light gloom=%.2f suns=%d lamps=%d"):format(self.light.gloom, #self.light.suns, #self.light.lamps)) end
   self.items = Room.items(self.arrangement, self.width)
+  PaintRoom.sync(self)
   self.covers = {}
   local slot = 0
   local function take(...)
@@ -843,6 +845,7 @@ function init(self)
   if Session.hooks then
     local mode = html5 and html5.run("new URLSearchParams(location.search).get('tilefail')||''") or ""
     self.tile_fail_mode = mode ~= "" and mode or nil
+    self.paint_hook = html5 and html5.run("new URLSearchParams(location.search).get('paint_room')||''") == "1"
     self.tile_created, self.tile_deleted, self.tile_reused = 0, 0, 0
   end
   self.api_base = Site.base("tiny.api_base")
@@ -855,6 +858,7 @@ function final(self)
   Cursor.release("room")
   Cursor.stops("room", nil, nil)
   Broom.release(self)
+  PaintRoom.release(self)
   msg.post("@render:", "clear_color", { color = vmath.vector4(sys.get_config_number("render.clear_color_red", 0),
     sys.get_config_number("render.clear_color_green", 0), sys.get_config_number("render.clear_color_blue", 0),
     sys.get_config_number("render.clear_color_alpha", 1)) })
@@ -985,6 +989,7 @@ function update(self, dt)
     end
   end
   Broom.update(self, dt)
+  PaintRoom.update(self, dt)
   if self.hold then
     if not self.pointer.down or self.decor then
       hold_cancel(self)
@@ -1073,7 +1078,17 @@ end
 local function inside(box, x, y) return math.abs(x - box.x) <= box.w / 2 and math.abs(y - box.y) <= box.h / 2 end
 
 function on_message(self, message_id, message)
-  if message_id == hash("shop") then
+  if message_id == hash("paint_wall") and self.can_edit then
+    self.choose_paint_wall = true
+    msg.post("bootstrap:/a11y#a11y", "announce", { text = "Choose a spot on the wall" })
+    return
+  elseif message_id == hash("paint_refresh") then
+    PaintRoom.refresh(self)
+    return
+  elseif message_id == hash("paint_easel") then
+    PaintRoom.open(self)
+    return
+  elseif message_id == hash("shop") then
     -- Gus's [Build furniture]: the same Decorate drawer, opened on the furniture shop. The talk box
     -- has closed; the shop's close reopens it with the build or hold line.
     if self.can_edit and self.ready and not self.decor then
@@ -1118,7 +1133,12 @@ function on_input(self, action_id, action)
   local t = self.t
   -- Play-mode sweeping: only the stand tap and an off-screen arrow are the broom's; everything
   -- else walks the character as usual (Broom.on_input).
-  if Broom.on_input(self, action_id, action) then return true end
+  if self.choose_paint_wall and action_id == hash("back") and action.pressed then
+    self.choose_paint_wall = nil
+    msg.post("bootstrap:/easel#easel", "wall_cancelled")
+    return true
+  end
+  if not self.choose_paint_wall and Broom.on_input(self, action_id, action) then return true end
   if Decor.on_input(self, action_id, action) then return true end
   if action_id == TAB and action.pressed then
     local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
@@ -1150,13 +1170,14 @@ function on_input(self, action_id, action)
       if what then t:release() end
       if what == "tap" and self.ready then
         local ww, wh = window.get_size()
+        local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
+        if PaintRoom.tap(self, wx, wy) then return true end
         local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())
         if npc then
           play("chat")
           msg.post("npctalk#npctalk", "open", { npc = npc })
           return probe("TM_TALK npc " .. npc)
         end
-        local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
         local S = Room.SIGNS.open
         if self.can_edit and inside({ x = S.x, y = S.y, w = S.width, h = S.height }, wx, wy) then
           turn_sign(self)

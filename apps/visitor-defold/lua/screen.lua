@@ -198,6 +198,22 @@ local function published_safe(w, h)
   return shell_safe
 end
 
+-- The installed app's safe-area insets in real CSS px (points). Defold's Lua API gives no insets, so this
+-- is an estimate by shape: a notched or Dynamic Island iPhone is longer than 2:1, and its sideways
+-- sides, home bar and top edge need these margins (rounded corners cut anything closer).
+-- shortcut: a fixed estimate, not the device's own numbers; replace with a native extension call
+-- (tmsecure) if an iPad or a different notch ever needs exact values.
+local function native_safe(w, h, dpr)
+  local zero = { top = 0, right = 0, bottom = 0, left = 0 }
+  if html5 or not M.coarse() or not (dpr and dpr > 0) then return zero end
+  if w >= h then
+    if w / h > 2 then return { top = 0, right = 59, bottom = 21, left = 59 } end
+  elseif h / w > 2 then
+    return { top = 59, right = 0, bottom = 34, left = 0 }
+  end
+  return zero
+end
+
 -- The layout window size last published for the page's tap-to-jump button test (lua/joystick.lua
 -- rects are in these units). Only changes are written.
 local published_layout_w, published_layout_h
@@ -215,6 +231,7 @@ function M.live()
       if okd and d and d > 0 then dpr = d end
     end
   end
+  local native_dpr = dpr
   local k, ox, oy = M.fit(w, h)
   local left, right, bottom, top = M.edges(w, h)
   -- The canvas's real CSS box when the page can be asked; the engine's w/dpr race then cannot move
@@ -260,12 +277,24 @@ function M.live()
     -- the exact copy; see the report's note on the home-bar sliver.
     safe = { top = 0, right = 0, bottom = 0, left = 0 }
   end
+  -- A thumb-sized phone app draws its panels (settings, backpack, letters, sheets) larger than the web's
+  -- shrunk desktop copy does (owner: too small on the iPhone).
+  local native_panel_boost = (not html5 and coarse) and M.NATIVE_UI_SCALE or nil
+  if not html5 then
+    -- Points to layout px. The layout may be device pixels (this app's phone) or a scaled stage, so
+    -- measure it: layout px per point = the layout's long side over the screen's long side in points
+    -- (3 device px per point on every phone this long, 2 on the older notched ones).
+    local n = native_safe(w, h, native_dpr)
+    local long_px = math.max(w, h)
+    local per_pt = (w >= h and css_w or css_h) / (long_px / (long_px >= 2300 and 3 or 2))
+    safe = { top = n.top * per_pt, right = n.right * per_pt, bottom = n.bottom * per_pt, left = n.left * per_pt }
+  end
   if html5 and (css_w ~= published_layout_w or css_h ~= published_layout_h) then
     pcall(html5.run, ("window.__tmLayout={w:%.4f,h:%.4f};''"):format(css_w, css_h))
     published_layout_w, published_layout_h = css_w, css_h
   end
   return {
-    mode = mode, shrink = shrink, boost = ss.boost, panel_boost = ss.panel_boost,
+    mode = mode, shrink = shrink, boost = ss.boost, panel_boost = native_panel_boost or ss.panel_boost,
     page_dpr = page_dpr, -- window pixels per page CSS px, for DOM overlays (gui_to_css)
     w = w, h = h, dpr = dpr, k = k, ox = ox, oy = oy,
     css_w = css_w, css_h = css_h,
@@ -297,7 +326,27 @@ function M.boosted(S, factor)
   for key, v in pairs(S) do b[key] = v end
   b.css, b.scale = S.css * factor, S.scale * factor
   b.css_w, b.css_h = S.css_w / factor, S.css_h / factor
+  if not html5 and S.safe and factor ~= 1 then
+    -- Native insets are layout px; a boosted layout has fewer of them across the same screen.
+    b.safe = { top = S.safe.top / factor, right = S.safe.right / factor,
+      bottom = S.safe.bottom / factor, left = S.safe.left / factor }
+  end
+  if not html5 and factor ~= 1 and S.visible_w and S.visible_h then
+    -- The visible window is in the same layout px as css_w/css_h here (no beige page around the canvas),
+    -- so it shrinks with them; left alone, a sheet centred on it lands off the screen.
+    b.visible_w, b.visible_h = S.visible_w / factor, S.visible_h / factor
+  end
   return b
+end
+
+-- How much larger the installed phone app draws its panels than the web's layout (owner: too small on
+-- the iPhone). The ONE knob: the toolbar, settings panel, sheets, letters and backpack all scale from it.
+M.NATIVE_UI_SCALE = 2.0
+
+-- The one place that applies it. ui_live, panel_live and panel_fit_live all go through here, so a
+-- panel cannot end up on a different scale than the rest. On the web S.panel_boost is the web's own.
+local function ui_scaled(S)
+  return M.boosted(S, S.panel_boost)
 end
 
 -- A corner button's size in an S's layout px: with ui_live (S.ui) that is the phone's finger size in
@@ -332,7 +381,7 @@ end
 
 -- live() for corner controls and the HUD (boost), and for panels and drawers (panel_boost).
 function M.tap_live() local S = M.live(); return M.boosted(S, S.boost) end
-function M.panel_live() local S = M.live(); return M.boosted(S, S.panel_boost) end
+function M.panel_live() return ui_scaled(M.live()) end
 
 -- A panel that lays itself out from css_w/css_h and scrolls its own content (the pond's shop and
 -- journal, the decor drawer): on a sideways phone draw it at the real CSS size, one layout px = one
@@ -345,7 +394,7 @@ function M.panel_fit_live()
     S = M.boosted(S, 1 / S.shrink)
     S.ui = true
   else
-    S = M.boosted(S, S.panel_boost)
+    S = ui_scaled(S)
   end
   return S
 end
@@ -377,6 +426,10 @@ function M.ui_live()
     S = M.boosted(S, 1 / S.shrink)
     -- One ui_live CSS px is one real CSS px: the shared size helpers must not boost it again.
     S.ui = true
+  elseif not html5 then
+    -- The installed app: settings, sheets, letters and the toolbar share the native scale (html5 is
+    -- untouched: the web keeps its own).
+    S = ui_scaled(S)
   end
   return S
 end

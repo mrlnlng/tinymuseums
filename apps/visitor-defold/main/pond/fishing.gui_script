@@ -40,6 +40,7 @@ local function set_cursor(self, over)
 end
 
 local PRESS, BACK = hash("press"), hash("back")
+local TOUCH = hash("paint_touch")
 local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
 local activate_focus, focus_stops
 local AUDIO = "bootstrap:/audio#audio"
@@ -771,6 +772,32 @@ local function build(self)
   gui.move_above(self.card_journal_plate.fill, self.card_journal_plate.edge)
   gui.move_above(self.card_chain_label, self.card_chain.fill)
   gui.move_above(self.card_journal_label, self.card_journal_plate.fill)
+
+  -- The installed app's big cast button (web #tm-cast, lua/castbar.lua): the page's canvas drawn with
+  -- GUI nodes in Screen.ui_live layout px. Web builds never enable it; native hides the in-scene action
+  -- button and draws this one instead, with the page's ring, disc, words and marker.
+  -- No ring round the button (the thumb hides it): the zones are a flat bar above the reel bar instead.
+  self.n_bar_back = rounded(self, rgb(0x2b1c16, 0.55))
+  self.n_bar_segs = {}
+  for i = 1, 12 do self.n_bar_segs[i] = node(self, nil) end
+  -- Rounded end caps for the zones that touch a pill end (see Castbar.native_seg_pieces): at most one at
+  -- each end. The track's own pill (n_bar_back) is the same shape, so the zone ends line up with it.
+  self.n_bar_caps = { rounded(self, rgb(0xffffff)), rounded(self, rgb(0xffffff)) }
+  self.n_marker_edge = disc(self, rgb(0x4a1622))
+  self.n_marker = disc(self, rgb(0xfff8ee))
+  self.n_shadow = disc(self, rgb(0x4a1622))
+  self.n_edge = disc(self, rgb(0x4a1622))
+  self.n_face = disc(self, rgb(0xc8234f))
+  self.n_icon = node(self, "fish", "icon-rod")
+  self.n_label = text(self, "ui", rgb(0xfff8ee))
+  self.n_sub = text(self, "body", rgb(0xfff8ee))
+  self.native_cast_nodes = {}
+  for _, n in ipairs(self.n_bar_segs) do self.native_cast_nodes[#self.native_cast_nodes + 1] = n end
+  for _, n in ipairs(self.n_bar_caps) do self.native_cast_nodes[#self.native_cast_nodes + 1] = n end
+  for _, n in ipairs({ self.n_bar_back, self.n_marker_edge, self.n_marker, self.n_shadow, self.n_edge, self.n_face,
+    self.n_icon, self.n_label, self.n_sub }) do
+    self.native_cast_nodes[#self.native_cast_nodes + 1] = n
+  end
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
 end
 
@@ -1466,7 +1493,16 @@ local function layout_controls2(self)
   local c = P.layout(self.W, self.H, { u = u, safe = self.safe_layout, phase = s.phase, owns_net = owns_net(self),
     member = m, reel = s.reel, easy = self.easy, power = s.power,
     bar_top = Screen.toolbar_top(self.base) })
+  if not html5 then
+    -- Installed app: the tray stays put, the reel bar and the zone bar stack above it with clear gaps.
+    local col = Castbar.native_column(c, u, Screen.ui_live())
+    local dy = col.reel_dy
+    c.reel.y, c.reel.label_y = c.reel.y + dy, c.reel.label_y + dy
+    c.reel.track.y, c.reel.marker_y = c.reel.track.y + dy, c.reel.marker_y + dy
+  end
   self.layout = c
+  -- The native zone bar sits above this reel bar (layout_native_cast), in this same layout space.
+  self.native_reel = (not html5) and { rect = c.reel, u = u } or nil
 
   -- The old tray, meter and picker-of-the-tray never draw in the thumb dock.
   hide({ self.panel_shadow, self.panel_edge, self.panel, self.bar, self.bar_square, self.hint,
@@ -1834,9 +1870,10 @@ local function layout_controls2(self)
     end
   end
 
-  -- The page owns the cast button on a sideways phone: hide the in-scene one (and its ring gauge) so
-  -- there is exactly one button, and drop its hit box so a touch where it used to be cannot target it.
-  if self.dom_cast then
+  -- The page owns the cast button on a sideways phone; the installed app draws the big native one
+  -- (layout_native_cast). Either way hide the in-scene action button and its ring so there is exactly
+  -- one button, and drop its hit box so a touch where it used to be cannot target it.
+  if self.dom_cast or not html5 then
     hide(self.gauge_pivots); hide(self.gauge_arcs)
     show(self.gauge_knob_edge, false); show(self.gauge_knob, false)
     hide({ self.d_button_shadow, self.d_button_edge, self.d_button, self.d_button_icon,
@@ -3409,6 +3446,105 @@ local function cast_draw_state(self)
   })
 end
 
+-- The installed app's copy of #tm-cast: the same state M.action() builds, drawn with Defold GUI nodes in
+-- Screen.ui_live layout px at the bottom-right, inside the safe area and above the native toolbar. The
+-- web keeps the page's canvas; this only runs natively.
+local function native_place(S, n, x, y, w, h)
+  gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * S.css, S.top - (y + h / 2) * S.css, 0))
+  gui.set_size(n, vmath.vector3(w * S.css, h * S.css, 0))
+end
+local function native_disc(S, n, x, y, r, colour, alpha)
+  native_place(S, n, x - r, y - r, r * 2, r * 2)
+  gui.set_color(n, rgb(colour, alpha))
+  show(n, true)
+end
+local function native_art(self, S, n, image, x, y, h, max_w, colour, alpha)
+  gui.play_flipbook(n, image)
+  gui.set_size_mode(n, gui.SIZE_MODE_AUTO)
+  local nat = gui.get_size(n)
+  gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+  local k = h / math.max(1, nat.y)
+  if max_w and nat.x * k > max_w then k = max_w / math.max(1, nat.x) end
+  local w, fh = nat.x * k, nat.y * k
+  native_place(S, n, x - w / 2, y - fh / 2, w, fh)
+  gui.set_color(n, rgb(colour, alpha))
+  show(n, true)
+end
+local function native_label(S, n, t, x, y, px, colour, alpha, face)
+  t = t or ""
+  gui.set_text(n, ascii(t, face or "ui"))
+  local k = px * S.css / FONT_PX[face or "ui"]
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_position(n, vmath.vector3(S.left + x * S.css, S.top - y * S.css, 0))
+  gui.set_color(n, rgb(colour, alpha))
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_line_break(n, false)
+  show(n, t ~= "")
+end
+
+local function layout_native_cast(self)
+  if html5 then return end
+  local S = Screen.ui_live()
+  local st = cast_draw_state(self)
+  local shown = self.open and Castbar.native_shown(st, S) and true or false
+  local box = shown and Castbar.native_box(S) or nil
+  self.native_cast_box, self.native_cast_on = box, shown
+  if not shown then hide(self.native_cast_nodes); return end
+  local p = Castbar.native_parts(st, box)
+  -- The zones, flat: a bar the reel bar's width directly above it, in the view's own layout space.
+  local nb = self.native_reel and Castbar.native_bar(st, self.native_reel.rect, self.native_reel.u) or nil
+  local cap_i = 0
+  for _, c in ipairs(self.n_bar_caps) do show(c, false) end
+  for i, n in ipairs(self.n_bar_segs) do
+    local seg = nb and nb.segs[i]
+    local pieces = seg and Castbar.native_seg_pieces(seg, nb.bar)
+    if pieces and pieces.body then
+      place(self, n, pieces.body)
+      gui.set_color(n, rgb(seg.colour, seg.alpha))
+    end
+    show(n, pieces ~= nil and pieces.body ~= nil)
+    for _, r in ipairs(pieces and pieces.caps or {}) do
+      cap_i = cap_i + 1
+      local c = self.n_bar_caps[cap_i]
+      if c then
+        place_round(self, c, r, r.h / 2)
+        gui.set_color(c, rgb(seg.colour, seg.alpha))
+        show(c, true)
+      end
+    end
+  end
+  if nb then
+    local pad = 2 * nb.u
+    place_round(self, self.n_bar_back, { x = nb.bar.x - pad, y = nb.bar.y - pad, w = nb.bar.w + 2 * pad, h = nb.bar.h + 2 * pad }, nb.bar.h / 2 + pad)
+    show(self.n_bar_back, true)
+  else
+    show(self.n_bar_back, false)
+  end
+  if nb and nb.marker then
+    local m = nb.marker
+    place(self, self.n_marker_edge, { x = m.x - m.r_edge, y = m.y - m.r_edge, w = m.r_edge * 2, h = m.r_edge * 2 })
+    place(self, self.n_marker, { x = m.x - m.r, y = m.y - m.r, w = m.r * 2, h = m.r * 2 })
+    gui.set_color(self.n_marker_edge, rgb(0x4a1622)); gui.set_color(self.n_marker, rgb(0xfff8ee))
+    show(self.n_marker_edge, true); show(self.n_marker, true)
+  else
+    show(self.n_marker_edge, false); show(self.n_marker, false)
+  end
+  native_disc(S, self.n_shadow, p.shadow.x, p.shadow.y, p.shadow.r, p.shadow.colour, p.shadow.alpha)
+  native_disc(S, self.n_edge, p.edge.x, p.edge.y, p.edge.r, p.edge.colour, p.edge.alpha)
+  native_disc(S, self.n_face, p.face.x, p.face.y, p.face.r, p.face.colour, p.face.alpha)
+  if p.icon then
+    native_art(self, S, self.n_icon, p.icon.image, p.icon.x, p.icon.y, p.icon.h, p.icon.w, p.icon.colour, p.icon.alpha)
+  else
+    show(self.n_icon, false)
+  end
+  native_label(S, self.n_label, p.label.text, p.label.x, p.label.y, p.label.px, p.label.colour, p.label.alpha, "ui")
+  if p.sub then
+    native_label(S, self.n_sub, p.sub.text, p.sub.x, p.sub.y, p.sub.px, p.sub.colour, p.sub.alpha, "body")
+  else
+    show(self.n_sub, false)
+  end
+end
+
 local function publish_dom_cast(self)
   -- A close earlier in this update must not re-show the page's cast button over the joystick.
   if not self.open or not (html5 and self.base and self.base.sideways) then
@@ -3440,13 +3576,11 @@ local function publish_dom_cast(self)
   self.dom_cast_off = 0
   self.dom_cast = true
   if not was and Session.hooks then probe("TM_FISH dom on") end
-  local down_new = down_seq ~= (self.dom_cast_down_seq or 0)
-  local up_new = up_seq ~= (self.dom_cast_up_seq or 0)
-  if down_new then self.dom_cast_down_seq = down_seq end
-  if up_new then self.dom_cast_up_seq = up_seq end
+  local ev = Castbar.events(down_seq, up_seq, down, up, self.dom_cast_down_seq, self.dom_cast_up_seq)
+  self.dom_cast_down_seq, self.dom_cast_up_seq = ev.down_seq, ev.up_seq
+  local held = ev.held
   -- A down/up pair from the page is an explicit hold: unlike a touchscreen tap-to-start press (which
   -- leaves tap_cast set), a release after TAP_CAST_SECONDS must be the cast the hint promises.
-  local held = down > 0 and up > 0 and (up - down) >= G.TAP_CAST_SECONDS * 1000
   local function dom_down()
     press(self)
     if held and self.s.phase == "charging" then self.tap_cast = false end
@@ -3456,12 +3590,71 @@ local function publish_dom_cast(self)
     if held and self.s.phase == "charging" then self.tap_cast = false end
     release_press(self)
   end
-  if down_new and up_new then
-    -- Both events landed between frames. Preserve their real order: an up stamped before this down
-    -- ends the previous press; an up stamped after it belongs to this one.
-    if up >= down then dom_down(); dom_up() else dom_up(); dom_down() end
-  elseif down_new then dom_down()
-  elseif up_new then dom_up() end
+  -- Both events can land between two frames. Castbar.events keeps their real order: an up stamped
+  -- before this down ends the previous press; an up stamped after it belongs to this one.
+  for _, e in ipairs(ev.events) do
+    if e == "down" then dom_down() else dom_up() end
+  end
+end
+
+-- The installed app's touch queue, consumed by the same rule as the page's reply. A native press marks
+-- the view as touch (a quick tap starts a charge and waits for the second tap, as the page's touch path
+-- does); a held press clears tap_cast so the release is the cast.
+local function native_cast_ms(self) return math.floor(self.clock * 1000) + 1 end
+
+-- Apply one hold event from Castbar.finger_track / finger_end to the queue the consumer below reads.
+local function native_cast_event(self, e)
+  if e[1] == "down" then
+    Castbar.queue_down(self.native_cast_input, native_cast_ms(self))
+  else
+    probe(("TM_CASTBTN end why=%s held_ms=%d"):format(tostring(e.why), math.floor(e.held_ms or 0)))
+    Castbar.queue_up(self.native_cast_input, native_cast_ms(self))
+  end
+end
+
+local function native_cast_end(self, why)
+  local e = self.native_cast_state and Castbar.finger_end(self.native_cast_state, why, native_cast_ms(self))
+  if e then native_cast_event(self, e) end
+  self.native_cast_swallow, self.native_cast_fallback = false, nil
+end
+
+local function publish_native_cast(self)
+  if html5 then return end
+  local q = self.native_cast_input
+  if not q then return end
+  -- A room acquires input focus when it loads, after this view did: re-claim it, as toolbar.gui_script does.
+  if self.open and (self.native_cast_focus_at or 0) <= self.clock then
+    self.native_cast_focus_at = self.clock + 0.25
+    msg.post(".", "acquire_input_focus")
+  end
+  -- The button went away (a modal, the view closed) with a finger down: that hold is over.
+  if self.native_cast_state.id ~= nil and not (self.open and self.native_cast_on) then native_cast_end(self, "blur") end
+  -- Fallback when no multi-touch stream names the finger: the single-touch press stays down this long.
+  if self.native_cast_fallback and self.clock >= self.native_cast_fallback then
+    self.native_cast_fallback = nil
+    if self.native_cast_swallow and self.native_cast_state.id == nil then
+      self.native_cast_state.id, self.native_cast_state.at = "primary", native_cast_ms(self)
+      native_cast_event(self, { "down" })
+    end
+  end
+  local ev = Castbar.events(q.downSeq, q.upSeq, q.downAt, q.upAt,
+    self.native_cast_seen_down, self.native_cast_seen_up)
+  self.native_cast_seen_down, self.native_cast_seen_up = ev.down_seq, ev.up_seq
+  local held = ev.held
+  local function native_down()
+    press(self)
+    probe("TM_CASTBTN down phase=" .. tostring(self.s.phase) .. " holding=" .. tostring(self.holding))
+    if self.s.phase == "charging" then self.tap_cast = true end
+    if held and self.s.phase == "charging" then self.tap_cast = false end
+  end
+  local function native_up()
+    if not self.open then return end
+    if held and self.s.phase == "charging" then self.tap_cast = false end
+    release_press(self)
+  end
+  for _, e in ipairs(ev.events) do
+    if e == "down" then native_down() else native_up() end
+  end
 end
 
 local function dismiss_reveal(self)
@@ -3531,7 +3724,15 @@ local function set_open(self, on)
     pcall(html5.run, Castbar.close_script())
     self.cast_published, self.dom_cast, self.dom_cast_poll, self.dom_cast_off = false, false, 0, 0
   end
-  if on then self.dom_cast, self.dom_cast_down_seq, self.dom_cast_up_seq, self.dom_cast_poll, self.dom_cast_off = false, 0, 0, 0, 0 end
+  if on then
+    self.dom_cast, self.dom_cast_down_seq, self.dom_cast_up_seq, self.dom_cast_poll, self.dom_cast_off = false, 0, 0, 0, 0
+    self.native_cast_input, self.native_cast_seen_down, self.native_cast_seen_up = Castbar.queue_new(), 0, 0
+    self.native_cast_state, self.native_cast_swallow, self.native_cast_fallback = {}, false, nil
+    self.native_cast_box, self.native_cast_on = nil, false
+  else
+    self.native_cast_state, self.native_cast_swallow, self.native_cast_fallback = {}, false, nil
+    self.native_cast_box, self.native_cast_on = nil, false
+  end
   msg.post(HUD, "cover", { on = on })
   if not on then return end
   for _, n in ipairs({ self.backdrop, self.scene, self.right, self.grass, self.bridge, self.sign, self.score, self.score_title, self.score_count,
@@ -3717,6 +3918,10 @@ function init(self)
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   self.bait, self.tool, self.net_started = "worm", "rod", 0
   self.dom_cast, self.dom_cast_down_seq, self.dom_cast_up_seq, self.dom_cast_poll, self.dom_cast_off, self.cast_published = false, 0, 0, 0, 0, false
+  -- The installed app's big cast button: its queue mirrors the page's, and the same consumer reads it.
+  self.native_cast_input, self.native_cast_seen_down, self.native_cast_seen_up = Castbar.queue_new(), 0, 0
+  self.native_cast_state, self.native_cast_swallow, self.native_cast_fallback = {}, false, nil
+  self.native_cast_box, self.native_cast_on = nil, false
   self.s = G.new("worm")
   self.close_view = function() close(self) end
   -- FishingView spotUnavailable: drop any reply in flight, and the next press goes back to the bank.
@@ -3815,8 +4020,10 @@ function update(self, dt)
     layout_world(self)
   end
   -- Read the page's press/release queue before the clock advances, then publish this frame's draw state
-  -- in the same one html5.run. A held DOM press is an explicit hold, so it casts on release.
+  -- in the same one html5.run. A held DOM press is an explicit hold, so it casts on release. The
+  -- installed app's touch queue goes through the same consumer.
   publish_dom_cast(self)
+  publish_native_cast(self)
   -- Losing the net (a sign-out, a stale state) puts the rod back in the paw.
   if self.tool == "net" and not owns_net(self) then self.tool = "rod" end
   local s = self.s
@@ -3857,7 +4064,7 @@ function update(self, dt)
   if Session.hooks then
     local steps = { { "water", layout_water }, { "tackle", layout_tackle }, { "controls", layout_controls2 },
       { "hud", layout_hud }, { "options", layout_options2 }, { "picker", layout_picker2 }, { "card", layout_card2 },
-      { "found", layout_found } }
+      { "found", layout_found }, { "native_cast", layout_native_cast } }
     for _, step in ipairs(steps) do
       local ok, err = pcall(step[2], self)
       if not ok then probe("TM_FISH err " .. step[1] .. " " .. tostring(err)) end
@@ -3871,6 +4078,7 @@ function update(self, dt)
     layout_picker2(self)
     layout_card2(self)
     layout_found(self)
+    layout_native_cast(self)
   end
   flush_text_probe(self)
   focus_stops(self)
@@ -3925,6 +4133,10 @@ function update(self, dt)
 end
 
 function on_message(self, message_id, message)
+  if message_id == hash("input_focus_lost") or message_id == hash("lost_input_focus") then
+    if self.native_cast_state then native_cast_end(self, "blur") end
+    return
+  end
   if message_id == hash("open") then
     -- The room sends the visitor's look so the angler is their own character (P2-9).
     self.look = message.look
@@ -4174,6 +4386,52 @@ function on_input(self, action_id, action)
       elseif action.released then release_press(self) end
     end
     return true
+  end
+  -- The installed app's big cast button (layout_native_cast). Its hold follows the finger that landed on
+  -- it through the multi-touch action, as the joystick does (Castbar.finger_track), so a move off the
+  -- button, a second finger or the single-touch press stream never ends it. The single-touch press that
+  -- starts on the button is swallowed here so tap_ui/press() do not also fire for it.
+  if action_id == TOUCH and not html5 then
+    if not (self.native_cast_on and self.native_cast_box) then
+      native_cast_end(self, "blur")
+      return false
+    end
+    local S, box = Screen.ui_live(), self.native_cast_box
+    local pts = {}
+    for _, f in ipairs(action.touch or {}) do
+      local gx, gy = Screen.press(f, S)
+      local x, y = Castbar.to_layout(S, gx, gy)
+      pts[#pts + 1] = { id = f.id, pressed = f.pressed, released = f.released, x = x, y = y }
+    end
+    local was = self.native_cast_state.id
+    local r = Castbar.finger_track(self.native_cast_state, pts,
+      function(x, y) return Castbar.native_hit_xy(box, x, y) end, native_cast_ms(self))
+    for _, e in ipairs(r) do
+      if e[1] == "down" then probe(("TM_CASTBTN touch down id=%s phase=%s"):format(tostring(self.native_cast_state.id), self.s.phase)) end
+      native_cast_event(self, e)
+    end
+    if r.claimed then self.native_cast_fallback = nil end
+    return r.claimed or (was ~= nil and self.native_cast_state.id ~= nil)
+  end
+  if action_id == PRESS and not html5 then
+    if action.pressed then
+      if self.native_cast_on and self.native_cast_box then
+        local S = Screen.ui_live()
+        local gx, gy = Screen.press(action, S)
+        local hit = Castbar.native_hit_test(S, self.native_cast_box, gx, gy)
+        probe(("TM_CASTBTN press hit=%s phase=%s"):format(tostring(hit), self.s.phase))
+        if hit then
+          self.native_cast_swallow = true
+          self.native_cast_fallback = self.clock + 0.12
+          return true
+        end
+      end
+    elseif self.native_cast_swallow then
+      self.native_cast_swallow, self.native_cast_fallback = false, nil
+      -- Only a hold the single-touch fallback started ends with the single-touch release.
+      if self.native_cast_state.id == "primary" then native_cast_end(self, "release") end
+      return true
+    end
   end
   if action_id ~= PRESS then
     if action_id == nil and action.screen_x then

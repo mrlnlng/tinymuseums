@@ -3,10 +3,10 @@ name: TmSecure
 platforms:
     arm64-ios:
         context:
-            frameworks: ['Foundation', 'Security']
+            frameworks: ['Foundation', 'Security', 'UIKit', 'AVFoundation']
     x86_64-ios:
         context:
-            frameworks: ['Foundation', 'Security']
+            frameworks: ['Foundation', 'Security', 'UIKit', 'AVFoundation']
     arm64-osx:
         context:
             frameworks: ['Foundation', 'Security']

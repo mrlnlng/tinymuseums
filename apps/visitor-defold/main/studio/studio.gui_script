@@ -25,6 +25,7 @@ local Cursor = require "lua.cursor"
 local Focus = require "lua.studio_focus"
 
 local PRESS, BACK, TAB, ENTER, JUMP = hash("press"), hash("back"), hash("tab"), hash("enter"), hash("jump")
+local TEXT, MARKED, BACKSPACE, SUBMIT = hash("text"), hash("marked_text"), hash("backspace"), hash("submit")
 local FIELDS = Focus.SIGNIN_FIELDS
 local PAINTING_FIELDS = Focus.PAINTING_FIELDS
 local GROUP = "tm-studio"
@@ -88,19 +89,151 @@ local function apply_scroll(self)
   if self.view == "upload" and self.upload_fields_shown then Upload.place(self) end
 end
 
+-- Installed-app text fields -------------------------------------------------------------------------
+-- No page <input>s here: each group keeps its values in self.nat, the layout's field boxes are tapped to
+-- focus (gui.show_keyboard), Defold's text/backspace/submit actions edit the value (lua/text_input.lua),
+-- and the value is drawn as text ops over the box. The read_* functions answer the web's table shape.
+
+local INK = { 109 / 255, 64 / 255, 46 / 255, 1 }
+local HINT = { 107 / 255, 107 / 255, 107 / 255, 1 }
+
+local function nat(self)
+  if not self.nat then self.nat = { vals = {}, specs = {}, boxes = {} } end
+  return self.nat
+end
+
+local function native_blur(self, quiet)
+  local n = self.nat
+  if not (n and n.focus) then return end
+  n.focus = nil
+  self.kb_room = 0
+  gui.hide_keyboard()
+  if not quiet then dirty(self) end
+end
+
+local function native_hide(self, group)
+  local n = self.nat
+  if not n then return end
+  if n.active == group then n.active = nil end
+  if n.focus and n.focus.group == group then native_blur(self, true) end
+end
+
+-- Registers a group's fields for this rebuild. boxes[id] is the layout's rect (layout px, content
+-- coords); only fields that have one are kept. seed gives starting text on reset (or for a field not
+-- seen before), as the web's value= does.
+local function native_place(self, group, specs, boxes, reset, seed)
+  local n = nat(self)
+  local kept = {}
+  for _, fd in ipairs(specs) do
+    if boxes[fd.id] then kept[#kept + 1] = fd end
+  end
+  local fresh = TextInput.native_seed(kept, seed)
+  local vals = n.vals[group]
+  if reset or not vals then vals = fresh else
+    for _, fd in ipairs(kept) do if vals[fd.id] == nil then vals[fd.id] = fresh[fd.id] end end
+  end
+  n.vals[group], n.specs[group], n.boxes[group], n.active = vals, kept, boxes, group
+end
+
+-- The web read's answer for a group: { [id] = text }, key.
+local function native_values(self, group, specs)
+  local n = self.nat
+  if not (n and n.vals[group]) then return nil end
+  return TextInput.native_read(specs, n.vals[group], "")
+end
+
+local function native_spec(self, focus)
+  local n = self.nat
+  if not (n and focus and n.active == focus.group) then return nil end
+  for _, fd in ipairs(n.specs[focus.group] or {}) do
+    if fd.id == focus.id then return fd end
+  end
+end
+
+-- Draws each field's value (or placeholder) over its box; the ops join the content scroller.
+local function native_paint_ops(self)
+  local n = self.nat
+  if not (n and n.active and self.L) then return end
+  local group = n.active
+  local ops = self.L.content.ops
+  for _, fd in ipairs(n.specs[group]) do
+    local b = n.boxes[group][fd.id]
+    local px = b.px or 16
+    local focused = n.focus and n.focus.group == group and n.focus.id == fd.id
+    local inner = b.w - 24
+    local multi = fd.tag == "textarea"
+    local s, hint = TextInput.native_shown(fd, n.vals[group][fd.id], focused, inner,
+      function(t) return Ops.measure("body", t, px) end)
+    if multi and not hint then
+      s = TextInput.tail_fit(s, b.h - 20, function(t) local _, h = Ops.measure("body", t, px, inner); return h end)
+    end
+    if s ~= "" then
+      ops[#ops + 1] = { k = "text", x = b.x + 12, y = multi and b.y + 10 or b.y + (b.h - px * 1.2) / 2, s = s,
+        font = "body", px = px, color = hint and HINT or INK, pivot = "nw", layer = "scroll", wrap = multi and inner or nil }
+    end
+  end
+end
+
+-- The field under a tap (layout px), or nil. Boxes shorter than 44 px take a 44 px target.
+local function native_field_at(self, x, y)
+  local n = self.nat
+  if not (n and n.active and self.L) then return nil end
+  local cc = self.L.content.clip
+  if cc and (x < cc.x or x > cc.x + cc.w or y < cc.y or y > cc.y + cc.h) then return nil end
+  local sy = y + (self.content_scroll or 0)
+  for _, fd in ipairs(n.specs[n.active]) do
+    local b = n.boxes[n.active][fd.id]
+    local pad = math.max(0, (44 - b.h) / 2)
+    if x >= b.x and x <= b.x + b.w and sy >= b.y - pad and sy <= b.y + b.h + pad then return n.active, fd, b end
+  end
+end
+
+local function native_focus(self, group, fd, b)
+  local n = nat(self)
+  n.focus = { group = group, id = fd.id }
+  gui.show_keyboard(TextInput.keyboard_type(fd, gui), false)
+  -- The keyboard's height is not known here: allow scrolling half the screen further and bring a field in
+  -- the lower half up, so it is not under the keys.
+  self.kb_room = self.H * 0.5
+  local clip_y = self.L and self.L.content.clip and self.L.content.clip.y or 0
+  if b.y - (self.content_scroll or 0) + b.h > self.H * 0.45 then
+    self.content_scroll = math.max(self.content_scroll or 0, b.y - clip_y - 24)
+    apply_scroll(self)
+  end
+  dirty(self)
+end
+
+-- A typed change reaches the rest of the Studio as the web's per-frame read does.
+local function native_changed(self, group)
+  local n = self.nat
+  local values
+  if group == GROUP then
+    self.signin_values = native_values(self, group, FIELDS)
+  elseif group == CODE_GROUP then
+    values = native_values(self, group, Codes.FIELDS)
+    self.codes.placement = values and values.placement or ""
+  elseif group == DOOR_GROUP and self.doors then
+    Doors.fields(self.doors, (native_values(self, group, Doors.field_specs(self.doors))))
+  elseif group == PAINTING_GROUP then
+    values = native_values(self, group, PAINTING_FIELDS)
+    if values then self.form = values end
+  end
+  dirty(self)
+end
+
 -- HTML5 text fields ---------------------------------------------------------------------------------
 
 local function hide_fields(self)
-  if not html5 then return end
+  if not html5 then return native_hide(self, GROUP) end
   html5.run(TextInput.hide_js(GROUP, FIELDS))
   html5.run(TextInput.escape_js(GROUP, false))
   self.fields_shown = false
 end
 
 place_fields = function(self, reset)
-  if not html5 then return end
   local boxes = self.L and self.L.content.fields
   if not boxes then return end
+  if not html5 then return native_place(self, GROUP, FIELDS, boxes, reset) end
   local S = self.S
   local function box(css, px)
     -- lua/text_input.lua maps (x, 844 - y) through the frame: x is the design x, y is down from the
@@ -118,23 +251,23 @@ place_fields = function(self, reset)
 end
 
 local function read_fields(self)
-  if not html5 then return nil end
+  if not html5 then return native_values(self, GROUP, FIELDS) end
   local ok, v = pcall(json.decode, html5.run(TextInput.read_js(GROUP, FIELDS)) or "")
   return TextInput.parse_read(FIELDS, ok and v or nil)
 end
 
 -- The QR codes placement field (SA-08), the same HTML5 overlay as the sign-in and painting fields.
 local function hide_code_field(self)
-  if not html5 then return end
+  if not html5 then return native_hide(self, CODE_GROUP) end
   html5.run(TextInput.hide_js(CODE_GROUP, Codes.FIELDS))
   html5.run(TextInput.escape_js(CODE_GROUP, false))
   self.code_fields_shown = false
 end
 
 place_code_field = function(self, reset)
-  if not html5 then return end
   local box = self.L and self.L.content.fields and self.L.content.fields.placement
   if not box then return end
+  if not html5 then return native_place(self, CODE_GROUP, Codes.FIELDS, { placement = box }, reset) end
   local S = self.S
   local css = {
     x = S.left + box.x * S.css,
@@ -152,7 +285,7 @@ place_code_field = function(self, reset)
 end
 
 local function read_code_field(self)
-  if not html5 then return nil end
+  if not html5 then return native_values(self, CODE_GROUP, Codes.FIELDS) end
   local ok, v = pcall(json.decode, html5.run(TextInput.read_js(CODE_GROUP, Codes.FIELDS)) or "")
   return TextInput.parse_read(Codes.FIELDS, ok and v or nil)
 end
@@ -160,16 +293,16 @@ end
 -- The painting editor's four fields, over the scrolling content canvas. --------------------------------
 
 local function hide_painting_fields(self)
-  if not html5 then return end
+  if not html5 then return native_hide(self, PAINTING_GROUP) end
   html5.run(TextInput.hide_js(PAINTING_GROUP, PAINTING_FIELDS))
   html5.run(TextInput.escape_js(PAINTING_GROUP, false))
   self.painting_fields_shown = false
 end
 
 place_painting_fields = function(self, reset)
-  if not html5 then return end
   local boxes = self.L and self.L.content.fields
   if not boxes then return end
+  if not html5 then return native_place(self, PAINTING_GROUP, PAINTING_FIELDS, boxes, reset, self.form) end
   local S = self.S
   local function box(css, px)
     return { x = S.left + css.x * S.css, y = (css.y - (self.content_scroll or 0)) * S.css - S.oy / S.k,
@@ -189,7 +322,7 @@ place_painting_fields = function(self, reset)
 end
 
 local function read_painting_fields(self)
-  if not html5 then return nil end
+  if not html5 then return native_values(self, PAINTING_GROUP, PAINTING_FIELDS) end
   local ok, v = pcall(json.decode, html5.run(TextInput.read_js(PAINTING_GROUP, PAINTING_FIELDS)) or "")
   return TextInput.parse_read(PAINTING_FIELDS, ok and v or nil)
 end
@@ -197,18 +330,21 @@ end
 -- The Doors editor's sign and guide-lines fields, over the scrolling content canvas. ---------------
 
 local function hide_door_fields(self)
-  if not html5 then return end
+  if not html5 then return native_hide(self, DOOR_GROUP) end
   html5.run(TextInput.hide_js(DOOR_GROUP, Doors.FIELDS))
   html5.run(TextInput.escape_js(DOOR_GROUP, false))
   self.door_fields_shown = false
 end
 
 place_door_fields = function(self, reset)
-  if not html5 then return end
   local boxes = self.L and self.L.content.fields
   if not boxes or not self.doors then return end
   local S = self.S
   local door = self.doors.selected and Doors.find(self.doors, self.doors.selected) or nil
+  if not html5 then
+    local seed = door and { label = door.label or "", lines = door.guide and table.concat(door.guide.lines or {}, "\n") or nil } or nil
+    return native_place(self, DOOR_GROUP, Doors.field_specs(self.doors), boxes, reset, seed)
+  end
   local function box(css, px)
     return { x = S.left + css.x * S.css, y = (css.y - (self.content_scroll or 0)) * S.css - S.oy / S.k,
       w = css.w * S.css, h = css.h * S.css, px = px * S.css, line_height = "1.2", color = "#6d402e", weight = "400" }
@@ -233,8 +369,9 @@ place_door_fields = function(self, reset)
 end
 
 local function read_door_fields(self)
-  if not html5 or not self.doors then return nil end
+  if not self.doors then return nil end
   local specs = Doors.field_specs(self.doors)
+  if not html5 then return native_values(self, DOOR_GROUP, specs) end
   local ok, v = pcall(json.decode, html5.run(TextInput.read_js(DOOR_GROUP, specs)) or "")
   return TextInput.parse_read(specs, ok and v or nil)
 end
@@ -1039,6 +1176,17 @@ local function rebuild(self)
   }
   hide_inactive_fields(self)
   self.L = Studio.layout(state, self.W, self.H, measure)
+  if not html5 then
+    -- Installed app: register this view's fields now so their typed text is painted with the card.
+    local n = nat(self)
+    n.active = nil
+    if self.view == "signin" then place_fields(self, self.signin_reset)
+    elseif self.view == "paintings" then place_painting_fields(self, self.painting_reset)
+    elseif self.view == "codes" then place_code_field(self, self.code_reset)
+    elseif self.view == "doors" then place_door_fields(self, self.door_reset) end
+    if n.focus and not native_spec(self, n.focus) then native_blur(self, true) end
+    native_paint_ops(self)
+  end
   Ops.paint(self.nav_cv, self.L.nav)
   Ops.paint(self.content_cv, self.L.content)
   paint_thumbs(self)
@@ -1176,6 +1324,11 @@ end
 
 function update(self, dt)
   keyboard_scroll(self)
+  -- A room loads after the Studio and takes input focus; typing needs it back while a field has the keyboard.
+  if self.nat and self.nat.focus then
+    self.focus_t = (self.focus_t or 0) - dt
+    if self.focus_t <= 0 then self.focus_t = 0.25; msg.post(".", "acquire_input_focus") end
+  end
   local inbox = self.inbox
   self.inbox = {}
   for _, fn in ipairs(inbox) do fn() end
@@ -1303,8 +1456,44 @@ function update(self, dt)
   if self.L then draw_ring(self) end
 end
 
+-- Return in a one-line native field does what the web's Enter does for that group, then drops the keyboard.
+local function native_submit(self, group)
+  if group == GROUP then sign_in(self)
+  elseif group == CODE_GROUP then create_code(self)
+  elseif group == DOOR_GROUP then act(self, { id = "door_field_commit", enabled = true }) end
+  native_blur(self)
+end
+
+-- Keys for the focused native field: text, Backspace (also while held), Return; Back drops the keyboard.
+-- Returns true when the key was this field's.
+local function native_key(self, action_id, action)
+  local n = self.nat
+  local fd = n and native_spec(self, n.focus)
+  if not fd then return false end
+  local group = n.focus.group
+  if action_id == TEXT and action.text then
+    TextInput.native_edit(n.vals[group], fd, "text", action.text)
+    native_changed(self, group)
+  elseif action_id == MARKED then
+    -- composition in progress: nothing to commit yet
+  elseif action_id == BACKSPACE and (action.pressed or action.repeated) then
+    TextInput.native_edit(n.vals[group], fd, "backspace")
+    native_changed(self, group)
+  elseif action_id == SUBMIT and action.pressed then
+    if TextInput.native_edit(n.vals[group], fd, "enter") then native_submit(self, group)
+    elseif fd.tag == "textarea" then native_changed(self, group)
+    else native_changed(self, group); native_blur(self) end
+  elseif action_id == BACK and action.pressed then
+    native_blur(self)
+  else
+    return false
+  end
+  return true
+end
+
 function on_input(self, action_id, action)
   if not self.L then return false end
+  if not html5 and native_key(self, action_id, action) then return true end
   if action_id == BACK and action.pressed then
     escape(self)
     return true
@@ -1396,7 +1585,14 @@ function on_input(self, action_id, action)
     elseif press and press.dragged and press.drag_id then
       hang_drop(self, press.drag_id, hit and hit.drop or nil)
     elseif press and not press.dragged then
-      if hit then act(self, hit) end
+      -- Installed app: a tap on a field box focuses it and opens the keyboard; any other tap drops it.
+      local group, fd, b
+      if not html5 and press.region == "content" then group, fd, b = native_field_at(self, x, y) end
+      if group then native_focus(self, group, fd, b)
+      else
+        if not html5 then native_blur(self) end
+        if hit then act(self, hit) end
+      end
     end
     if self.hang_state.dragging or self.hang_state.over then
       self.hang_state.dragging, self.hang_state.over = nil, nil

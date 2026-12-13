@@ -37,11 +37,24 @@ wasm_streaming = 1
 bundle_identifier = com.inspiratiq.tinymuseums
 infoplist = /manifests/ios/Info.plist
 url_schemes = com.inspiratiq.tinymuseums
+app_icon_1024x1024 = /assets/icon/ios-1024.png
+app_icon_180x180 = /assets/icon/ios-180.png
+app_icon_167x167 = /assets/icon/ios-167.png
+app_icon_152x152 = /assets/icon/ios-152.png
+app_icon_120x120 = /assets/icon/ios-120.png
+app_icon_76x76 = /assets/icon/ios-76.png
+app_icon_87x87 = /assets/icon/ios-87.png
+app_icon_80x80 = /assets/icon/ios-80.png
+app_icon_60x60 = /assets/icon/ios-60.png
+app_icon_58x58 = /assets/icon/ios-58.png
+app_icon_40x40 = /assets/icon/ios-40.png
 
 [android]
 package = com.inspiratiq.tinymuseums
 manifest = /manifests/android/AndroidManifest.xml
 minimum_sdk_version = 23
+immersive_mode = 1
+display_cutout = 1
 
 [osx]
 bundle_identifier = com.inspiratiq.tinymuseums

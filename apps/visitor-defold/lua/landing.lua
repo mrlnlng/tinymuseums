@@ -57,7 +57,7 @@ function M.boxes(w, h)
     local start = { x = cx - 8.6 * u, y = top + 17.673 * u, w = 17.2 * u, h = 4.64 * u }
     local create = { x = start.x, y = start.y + 5.77 * u, w = start.w, h = start.h }
     local login = { x = cx - 1.662 * u, y = create.y + 5.49 * u, w = 3.324 * u, h = 1.69 * u }
-    local walker = { x = 0, y = h - 1.96 * u - 17.95 * u, w = 16 * u, h = 17.95 * u }
+    local walker = { x = 0, y = h - 0.7 * u - 17.95 * u, w = 16 * u, h = 17.95 * u }
     local button_px, login_px = 1.38 * u, 1.3 * u
     -- A sideways phone's composition is only 390 px tall, which leaves the web's buttons 32 px and
     -- "Log in" 12 px: grow the pill art about its centre and re-stack, and give Log in a 44 px tap box.

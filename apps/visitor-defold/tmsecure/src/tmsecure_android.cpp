@@ -40,6 +40,8 @@ namespace
 namespace tmsecure
 {
     bool Supported() { return true; }
+    bool Paste(std::string&) { return false; }
+    void PlaybackSession() {}
 
     bool Set(const char* key, const char* value, uint32_t len)
     {

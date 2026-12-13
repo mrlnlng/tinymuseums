@@ -1,0 +1,12 @@
+script: "/main/gui/toolbar.gui_script"
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+textures {
+  name: "toolbar"
+  texture: "/main/gui/toolbar.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 64

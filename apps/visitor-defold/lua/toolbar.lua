@@ -7,11 +7,35 @@ local ChatStrip = require "lua.chatstrip"
 
 local M = {}
 
+-- The pill's resting text, the web toolbar's own placeholder. Shared by the page's field and the
+-- installed app's GUI so the two surfaces read the same.
+M.CHAT_PLACEHOLDER = "Say hi…"
+
 -- The dock's fixed controls, in the owner's left-to-right order. Chat sits between home and backpack
 -- in the markup; it is not a probe button: the page owns its input/expansion.
 M.ICONS = { "map", "home", "backpack", "camera", "settings" }
 M.PROBES = { map = true, home = true, backpack = true, camera = true, settings = true, mail = true }
 M.CHAT_EVENTS = { e = true, c = true, f = true, m = true, a = true, p = true }
+
+-- The bar's controls in the owner's left-to-right order. Chat is the pill the installed app's GUI
+-- makes interactive (the page's pill owns its own input); Percy's mail is a corner control outside it.
+M.BAR_ORDER = { "map", "home", "chat", "backpack", "camera", "settings" }
+
+-- The state-to-controls mapping the native GUI paints: each control says whether the state shows it,
+-- where it sits and (for mail) the unread badge. Pure, so the GUI and its test share one answer.
+function M.buttons(st)
+  st = st or {}
+  local on = st.on == true
+  local out = {
+    { id = "mail", kind = "mail", slot = "corner", on = on,
+      badge = on and st.mail ~= nil and st.mail.show == true,
+      count = st.mail and st.mail.count or 0 },
+  }
+  for _, id in ipairs(M.BAR_ORDER) do
+    out[#out + 1] = { id = id, kind = id == "chat" and "placeholder" or "button", slot = "bar", on = on }
+  end
+  return out
+end
 
 local function clamp_int(v, lo, hi)
   v = math.floor(tonumber(v) or 0)
@@ -19,7 +43,8 @@ local function clamp_int(v, lo, hi)
 end
 
 -- `hidden` is the room/page saying a panel or viewer owns the whole bottom (or the screen); the bar is
--- absent then. Native builds have no page DOM, so they get nothing.
+-- absent then. `web = false` is the retired page strip; native builds pass web = true because the
+-- state now drives the native GUI too, and `on` is that GUI's visibility.
 function M.visible(o)
   o = o or {}
   if o.web == false then return false end
@@ -59,7 +84,60 @@ function M.chat(o)
   st.unread = clamp_int(o.unread, 0, 99)
   st.expanded = o.expanded == true
   st.focused = o.focused == true
+  -- The installed app's live draft; the page's own input owns its text instead.
+  st.draft = tostring(o.draft or "")
   return st
+end
+
+-- What the cream chat pill says, in one place so the installed app and the page cannot drift:
+-- a guest's sign-in pill, the live draft, the strip's notice ("Finding the other visitors…",
+-- "Chat is muted", "Visiting alone"), else the resting placeholder.
+function M.chat_pill(chat)
+  chat = chat or {}
+  if chat.guest == true or chat.state == "guest" then
+    return { text = "Sign in to chat", signin = true, disabled = true }
+  end
+  local draft = tostring(chat.draft or "")
+  if draft ~= "" then
+    return { text = draft, draft = true, disabled = chat.ready ~= true }
+  end
+  local notice = tostring(chat.notice or "")
+  if notice ~= "" then
+    return { text = notice, notice = true, disabled = chat.ready ~= true }
+  end
+  if chat.ready ~= true then
+    local state = tostring(chat.state or "")
+    local text = state == "muted" and "Chat is muted"
+      or state == "alone" and "Visiting alone"
+      or "Chat is unavailable"
+    return { text = text, notice = true, disabled = true }
+  end
+  return { text = M.CHAT_PLACEHOLDER, placeholder = true }
+end
+
+local function line_text(l)
+  local name = l.me == true and "You" or tostring(l.name or "")
+  if name == "" then name = "Visitor" end
+  return name .. ": " .. tostring(l.text or "")
+end
+
+-- The newest `max` room lines as "name: text", oldest first, for the installed app's list above the
+-- bar. The page renders the same lines in its history card.
+function M.chat_lines(chat, max)
+  chat = chat or {}
+  local list = chat.lines or {}
+  local out = {}
+  local first = math.max(1, #list - (max or 4) + 1)
+  for i = first, #list do
+    local l = list[i] or {}
+    out[#out + 1] = { text = line_text(l), me = l.me == true, pid = l.pid, name = l.name }
+  end
+  return out
+end
+
+-- The unread badge's number, 0 (hidden) to 99.
+function M.chat_unread(chat)
+  return clamp_int(chat and chat.unread, 0, 99)
 end
 
 function M.build(o)
@@ -89,7 +167,7 @@ function M.signature(st)
   h = mix(h, st.mail and st.mail.count or 0)
   local c = st.chat or {}
   h = mix(h, c.sig); h = mix(h, c.unread or 0); h = mix(h, c.expanded and "1" or "0")
-  h = mix(h, c.focused and "1" or "0")
+  h = mix(h, c.focused and "1" or "0"); h = mix(h, c.draft or "")
   return ("%08x"):format(h)
 end
 
@@ -109,7 +187,7 @@ function M.json(st)
     here = c.here or 1, unread = c.unread or 0, lines = c.lines or {}, people = c.people or {},
     chat_muted = c.chat_muted == true, alone = c.alone == true, sig = c.sig or "",
     ack = c.ack or 0, refused = c.refused or 0, note = c.note or "",
-    expanded = c.expanded == true, focused = c.focused == true,
+    expanded = c.expanded == true, focused = c.focused == true, draft = c.draft or "",
   }
   local lines = {}
   for i, l in ipairs(chat.lines) do
@@ -124,11 +202,11 @@ function M.json(st)
   end
   local chat_json = ('{"on":%s,"ready":%s,"guest":%s,"state":%s,"notice":%s,"here":%d,"unread":%d,'
     .. '"chat_muted":%s,"alone":%s,"sig":%s,"ack":%d,"refused":%d,"note":%s,'
-    .. '"expanded":%s,"focused":%s,"people":[%s],"lines":[%s]}'):format(
+    .. '"expanded":%s,"focused":%s,"draft":%s,"people":[%s],"lines":[%s]}'):format(
     chat.on and "true" or "false", chat.ready and "true" or "false", chat.guest and "true" or "false",
     jstr(chat.state), jstr(chat.notice), chat.here, chat.unread, chat.chat_muted and "true" or "false",
     chat.alone and "true" or "false", jstr(chat.sig), chat.ack, chat.refused, jstr(chat.note),
-    chat.expanded and "true" or "false", chat.focused and "true" or "false",
+    chat.expanded and "true" or "false", chat.focused and "true" or "false", jstr(chat.draft),
     table.concat(people, ","), table.concat(lines, ","))
   return ('{"on":%s,"stamps":%s,"mail":{"count":%d,"show":%s},"sig":%s,'
     .. '"room":%s,"scene":%s,"narrow":%s,"chat":%s}'):format(

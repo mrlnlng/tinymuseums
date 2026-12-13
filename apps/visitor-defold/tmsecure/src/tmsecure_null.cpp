@@ -10,6 +10,8 @@ namespace tmsecure
     bool Set(const char*, const char*, uint32_t) { return false; }
     bool Get(const char*, std::string&) { return false; }
     bool Remove(const char*) { return true; }
+    bool Paste(std::string&) { return false; }
+    void PlaybackSession() {}
 
     bool Random(uint8_t* out, uint32_t len)
     {

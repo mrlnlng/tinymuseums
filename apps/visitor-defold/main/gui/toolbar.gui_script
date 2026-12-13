@@ -1,0 +1,631 @@
+-- The native bottom toolbar (web/engine_template.html #tm-toolbar): the berry bar with the stamp
+-- chip, map/home, the cream chat pill, backpack/camera/settings, and Percy's mail button at the
+-- top-left of the frame. main/presence/chat.lua builds the same lua/toolbar.lua state the page paints
+-- and posts it here as "state"; presses go back through Chat.press_button, and the chat pill's typing,
+-- send, expand/collapse and focus are queued as the same s/t/e/c/f events the page's queue feeds
+-- (Chat.queue_strip_event). The system keyboard types into the pill (gui.show_keyboard), the draft
+-- comes back in state.chat.draft, and the last four room lines show above the bar while open.
+--
+-- Laid out from the visible window's CSS edges (lua/screen.lua), with the safe-area insets kept clear
+-- (the iPhone home bar). Art is the toolbar@3x set drawn at a third, as every other GUI here does.
+local Toolbar = require "lua.toolbar"
+local Screen = require "lua.screen"
+local Chat = require "main.presence.chat"
+local TextInput = require "lua.text_input"
+local Wire = require "lua.presence_wire"
+
+local PRESS = hash("press")
+local TEXT, MARKED, BACKSPACE, ENTER, BACK = hash("text"), hash("marked_text"), hash("backspace"), hash("enter"), hash("back")
+local FONT_PX = 32
+local BERRY_DISC = vmath.vector4(168 / 255, 47 / 255, 84 / 255, 1)
+local RING = vmath.vector4(1, 236 / 255, 198 / 255, 1) -- #ffecc6
+local CREAM = vmath.vector4(1, 1, 1, 1) -- panel.png's cream fill, the web's #fff8e6
+local STAMP_INK = vmath.vector4(143 / 255, 31 / 255, 67 / 255, 1) -- #8f1f43
+local BADGE = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1) -- #c22252
+local BADGE_EDGE = vmath.vector4(1, 241 / 255, 210 / 255, 1) -- #fff1d2
+local CHAT_INK = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1) -- #6d402e
+local CHAT_SOFT = vmath.vector4(179 / 255, 139 / 255, 119 / 255, 1) -- #b38b77, the field's placeholder
+local HISTORY_TINT = vmath.vector4(58 / 255, 14 / 255, 32 / 255, 0.9) -- the web strip's smoked berry
+local WHITE = vmath.vector4(1, 1, 1, 1)
+
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+
+-- panel.png is a cream rounded card; a colour that multiplies it to the wanted fill (the same trick
+-- the web's tinted art would use). Channels are clamped so the cream stays cream.
+local function cream(r, g, b)
+  return vmath.vector4(math.min(1, r / 255), math.min(1, g / 241), math.min(1, b / 210), 1)
+end
+
+local BAR_TINT = cream(168, 47, 84)
+local BAR_EDGE_TINT = cream(227, 154, 180)
+local CHIP_TINT = CREAM
+local CHIP_EDGE_TINT = cream(243, 217, 194)
+
+local function node(self, n)
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+local function image(self, anim)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_texture(n, "toolbar")
+  gui.play_flipbook(n, anim)
+  return node(self, n)
+end
+
+local function label(self, text, color, pivot)
+  local n = gui.new_text_node(vmath.vector3(), text or "")
+  gui.set_font(n, "ui")
+  gui.set_color(n, color)
+  gui.set_pivot(n, pivot or gui.PIVOT_CENTER)
+  return node(self, n)
+end
+
+local function at(S, n, x, y)
+  gui.set_position(n, vmath.vector3(S.left + x * S.css, S.top - y * S.css, 0))
+end
+
+-- An art node from the 3x atlas at w x h CSS px, its centre at (x + w/2, y + h/2).
+local function put(S, n, x, y, w, h)
+  gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * S.css, S.top - (y + h / 2) * S.css, 0))
+  gui.set_size(n, vmath.vector3(w * 3, h * 3, 0))
+  gui.set_scale(n, vmath.vector3(S.css / 3, S.css / 3, 1))
+end
+
+local function text_scale(S, n, px)
+  local s = px * S.css / FONT_PX
+  gui.set_scale(n, vmath.vector3(s, s, 1))
+end
+
+local function text_width(n, s, px)
+  return resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), s).width * px / FONT_PX
+end
+
+-- The longest prefix of s whose line still fits max_w CSS px, with an ellipsis. Keeps one long room
+-- line inside the pill/list instead of letting it run over the bar.
+local function fit_text(n, s, max_w, px)
+  s = tostring(s or "")
+  if text_width(n, s, px) <= max_w then return s end
+  local chars = {}
+  for ch in s:gmatch("[^\128-\191][\128-\191]*") do chars[#chars + 1] = ch end
+  local out = ""
+  for i = 1, #chars do
+    local next_out = out .. chars[i]
+    if text_width(n, next_out .. "…", px) > max_w then break end
+    out = next_out
+  end
+  return out == "" and "…" or out .. "…"
+end
+
+-- The web's `sc`: the bar shrinks on short/sideways frames and grows to a finger size on an upright
+-- phone (engine_template.html, the toolbar layout: 380/640/420 divisors).
+local function metrics(S)
+  local W, H = S.css_w or S.visible_w or 390, S.css_h or S.visible_h or 844
+  local narrow = W < 780 and html5 ~= nil -- the installed app's bar is one fixed size, never the compact one
+  local upright = H > W and narrow
+  local sc
+  if upright then sc = clamp(W / 380, 0.8, 1)
+  else sc = clamp(math.min(H / 420, W / 640), 0.6, 1) end
+  -- A thumb needs more than the web's mouse-sized bar (owner: too small on the iPhone).
+  -- The installed app: one fixed size (times the 2.0x native panel boost: net 1.7x, a little over the size the owner liked), whatever the
+  -- boosted window's height says, so enlarging the panels cannot shrink the bar again.
+  if not html5 then sc = 0.85 end
+  local mail_k = html5 and 1 or 1.4 -- Percy's envelope is a thumb target too
+  return {
+    narrow = narrow, upright = upright, sc = sc,
+    button = (upright and 44 or (narrow and 31 or 36)) * sc,
+    art = (upright and 46 or (narrow and 33 or 38)) * sc,
+    glyph = (upright and 24 or (narrow and 18 or 21)) * sc,
+    stamp_h = (narrow and 30 or 34) * sc,
+    stamp_font = (narrow and 12 or 14) * sc,
+    stamp_icon_w = (narrow and 15 or 18) * sc,
+    stamp_icon_h = (narrow and 18 or 21) * sc,
+    stamp_pad_l = (narrow and 4 or 6) * sc,
+    stamp_pad_r = (narrow and 7 or 9) * sc,
+    stamp_gap = (narrow and 3 or 5) * sc,
+    form_h = (narrow and 32 or 36) * sc,
+    chat_font = (narrow and 12 or 14) * sc,
+    chat_send_font = (narrow and 9 or 10) * sc,
+    chat_badge = (narrow and 15 or 17) * sc,
+    chat_badge_font = (narrow and 9 or 10) * sc,
+    chat_line_font = (narrow and 10 or 11) * sc,
+    chat_line_h = (narrow and 13 or 15) * sc,
+    mail_w = (narrow and 58 or 76) * sc * mail_k,
+    mail_h = (narrow and 48 or 62) * sc * mail_k,
+    mail_icon = (narrow and 42 or 54) * sc * mail_k,
+    badge = (narrow and 18 or 22) * sc * mail_k,
+    badge_font = (narrow and 10 or 12) * sc * mail_k,
+  }
+end
+
+-- The safe-area insets in web CSS px. The page publishes S.safe; an installed app reads the native
+-- safe area (iPhone notch/home bar) and converts its pixels to CSS px.
+local function safe_css(S)
+  if S.safe then return S.safe end
+  local safe = { left = 0, right = 0, top = 0, bottom = 0 }
+  if html5 then return safe end
+  if not (sys and sys.get_safe_area and window and window.get_size) then return safe end
+  local ok, x, y, w, h = pcall(sys.get_safe_area)
+  local okw, ww, wh = pcall(window.get_size)
+  local dpr = S.dpr and S.dpr > 0 and S.dpr or 1
+  if ok and okw and x and y and w and h and ww and wh then
+    safe.left = math.max(0, x / dpr)
+    safe.top = math.max(0, y / dpr)
+    safe.right = math.max(0, (ww - (x + w)) / dpr)
+    safe.bottom = math.max(0, (wh - (y + h)) / dpr)
+  end
+  return safe
+end
+
+local function hit(self, id, kind, cx, cy, w, h)
+  self.hits[#self.hits + 1] = { id = id, kind = kind, x = cx - w / 2, y = cy - h / 2, w = w, h = h }
+end
+
+local function inside(r, x, y)
+  return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+end
+
+local function hit_at(self, x, y)
+  for _, h in ipairs(self.hits) do
+    if inside(h, x, y) then return h end
+  end
+end
+
+-- The posted state's `on`, plus the one live rule main/presence/chat.lua already uses. The state stops
+-- arriving when a room's presence leaves (the landing/home page has none), so the native bar polls
+-- that rule rather than staying on over a screen that owns the stage.
+local function shown(self)
+  local on = self.state and self.state.on == true
+  if on and Chat.toolbar_hidden then on = not Chat.toolbar_hidden() end
+  return on
+end
+
+-- The pill's text, lines, send control, unread badge and the list above the bar. The chat state is the
+-- one main/presence/chat.lua builds; this function only paints it (no page DOM on the installed app).
+local function layout_chat(self, S, st, U, x, cy, w, sc, border, bar_h, row_h)
+  local chat = st.chat or {}
+  local focused = html5 == nil and self.focus == true
+  local draft = self.draft
+  if draft == nil then draft = chat.draft or "" end
+  if focused then draft = draft .. (self.marked or "") end
+  local pill = Toolbar.chat_pill({ ready = chat.ready, notice = chat.notice, state = chat.state,
+    guest = chat.guest, draft = draft })
+  for _, n in ipairs({ self.chat_send_ring, self.chat_send, self.chat_send_text }) do gui.set_enabled(n, false) end
+  put(S, self.chat_edge, x, cy - U.form_h / 2, w, U.form_h)
+  put(S, self.chat, x + border, cy - U.form_h / 2 + border, w - 2 * border, U.form_h - 2 * border)
+  gui.set_color(self.chat_edge, focused and BADGE or CHIP_EDGE_TINT)
+
+  local text_x = x + border + 9 * sc
+  local text_w = w - 2 * (border + 9 * sc)
+  local send_w = 0
+  if focused and chat.ready == true and pill.signin ~= true and w >= 120 * sc then
+    send_w = U.form_h - 2 * border
+    text_w = text_w - send_w - 6 * sc
+    local sx = x + w - border - 2 * sc - send_w
+    local b = 2 * sc
+    for _, n in ipairs({ self.chat_send_ring, self.chat_send, self.chat_send_text }) do gui.set_enabled(n, true) end
+    put(S, self.chat_send_ring, sx, cy - send_w / 2, send_w, send_w)
+    put(S, self.chat_send, sx + b, cy - send_w / 2 + b, send_w - 2 * b, send_w - 2 * b)
+    gui.set_color(self.chat_send_ring, BADGE_EDGE)
+    gui.set_color(self.chat_send, BADGE)
+    text_scale(S, self.chat_send_text, U.chat_send_font)
+    at(S, self.chat_send_text, sx + send_w / 2, cy)
+    hit(self, "chat_send", "chat_send", sx + send_w / 2, cy, math.max(send_w, 44 * sc),
+      math.min(bar_h, math.max(row_h, 44 * sc)))
+  end
+  local color = pill.signin and BADGE or ((pill.placeholder or pill.notice) and CHAT_SOFT or CHAT_INK)
+  gui.set_color(self.chat_text, color)
+  text_scale(S, self.chat_text, U.chat_font)
+  gui.set_text(self.chat_text, fit_text(self.chat_text, pill.text, math.max(1, text_w), U.chat_font))
+  at(S, self.chat_text, text_x, cy)
+  hit(self, "chat", "chat", x + w / 2, cy, w, math.min(bar_h, math.max(row_h, 44 * sc)))
+  self.chat_rect = { x = x, y = cy - U.form_h / 2, w = w, h = U.form_h }
+
+  local unread = Toolbar.chat_unread(chat)
+  local show_badge = unread > 0 and not focused and pill.signin ~= true
+  local b = U.chat_badge
+  local bcx, bcy = x + w - b / 2 - 2 * sc, cy - U.form_h / 2 + 2 * sc
+  put(S, self.chat_badge_edge, bcx - b / 2 - sc, bcy - b / 2 - sc, b + 2 * sc, b + 2 * sc)
+  put(S, self.chat_badge, bcx - b / 2, bcy - b / 2, b, b)
+  text_scale(S, self.chat_badge_text, U.chat_badge_font)
+  gui.set_text(self.chat_badge_text, tostring(unread))
+  at(S, self.chat_badge_text, bcx, bcy)
+  for _, n in ipairs({ self.chat_badge_edge, self.chat_badge, self.chat_badge_text }) do
+    gui.set_enabled(n, self.on and show_badge)
+  end
+end
+
+-- The last four room lines above the bar, oldest first, as the web's history card shows them; the
+-- notice takes the first line when the room has no history yet.
+local function layout_chat_history(self, S, st, U, bar_x, bar_y, bar_w, sc, safe)
+  local chat = st.chat or {}
+  local lines = Toolbar.chat_lines(chat, 4)
+  local entries = lines
+  if #entries == 0 and tostring(chat.notice or "") ~= "" then entries = { { text = chat.notice } } end
+  local show = self.expanded == true and #entries > 0
+  for _, n in ipairs(self.chat_line) do gui.set_enabled(n, false) end
+  gui.set_enabled(self.chat_history_panel, false)
+  self.chat_history_rect = nil
+  if not show then return end
+  local pad = 8 * sc
+  local h = #entries * U.chat_line_h + 2 * pad
+  local w = math.max(120 * sc, math.min(bar_w, 360 * sc))
+  local top = bar_y - h - 6 * sc
+  local top_safe = ((safe and safe.top) or 0) + 4 * sc
+  if top < top_safe then top = top_safe end
+  gui.set_enabled(self.chat_history_panel, true)
+  put(S, self.chat_history_panel, bar_x, top, w, h)
+  gui.set_color(self.chat_history_panel, HISTORY_TINT)
+  for i, e in ipairs(entries) do
+    local n = self.chat_line[i]
+    gui.set_enabled(n, true)
+    text_scale(S, n, U.chat_line_font)
+    gui.set_text(n, fit_text(n, e.text, w - 2 * pad, U.chat_line_font))
+    gui.set_color(n, e.me and BADGE_EDGE or WHITE)
+    at(S, n, bar_x + pad, top + pad + (i - 1) * U.chat_line_h + U.chat_line_h / 2)
+  end
+  self.chat_history_rect = { x = bar_x, y = top, w = w, h = h }
+end
+
+-- Focus/collapse/send are the installed app's version of the page's input focus, Escape and Send:
+-- every press becomes the same f/e/c/s event main/presence/chat.lua drains for the page's queue.
+local function collapse_chat(self)
+  if html5 then return end
+  if self.focus then
+    self.focus = false
+    gui.hide_keyboard()
+    Chat.queue_strip_event({ kind = "f", focus = false })
+  end
+  if self.expanded then
+    self.expanded = false
+    Chat.queue_strip_event({ kind = "c" })
+  end
+  self.marked = ""
+end
+
+-- The keyboard goes away and typing focus drops, but an expanded history stays up.
+local function blur_chat(self)
+  if html5 or not self.focus then return end
+  self.focus, self.marked = false, ""
+  gui.hide_keyboard()
+  Chat.queue_strip_event({ kind = "f", focus = false })
+end
+
+local function focus_chat(self)
+  if html5 then return end
+  local chat = self.state and self.state.chat or {}
+  if chat.guest == true or chat.state == "guest" then Chat.press_button("signin") return end
+  if chat.ready ~= true then
+    if self.expanded then collapse_chat(self) else
+      self.expanded = true
+      Chat.queue_strip_event({ kind = "e" })
+    end
+    return
+  end
+  self.draft = chat.draft or self.draft or ""
+  self.marked = ""
+  if not self.expanded then
+    self.expanded = true
+    Chat.queue_strip_event({ kind = "e" })
+  end
+  if not self.focus then
+    self.focus = true
+    gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false)
+    Chat.queue_strip_event({ kind = "f", focus = true })
+  end
+end
+
+local function send_chat(self)
+  if html5 or not self.focus then return end
+  Chat.queue_strip_event({ kind = "s", text = self.draft or "" })
+  self.draft = ""
+  blur_chat(self)
+end
+
+local function edit_chat(self, kind, text)
+  if html5 or not self.focus then return end
+  self.draft = TextInput.edit(self.draft or "", kind, text, Wire.MESSAGE_MAX, false)
+  Chat.queue_strip_event({ kind = "t", edit = kind, text = text })
+end
+
+local function layout(self)
+  local S = Screen.ui_live()
+  if not self.logged_screen then
+    self.logged_screen = true
+    print(("TM_SCREEN mode=%s css=%.0fx%.0f win=%dx%d dpr=%.2f boost=%.2f safe=%.0f/%.0f/%.0f/%.0f"):format(
+      tostring(S.mode), S.css_w, S.css_h, S.w, S.h, S.dpr, S.panel_boost or 1,
+      (S.safe or {}).left or 0, (S.safe or {}).right or 0, (S.safe or {}).top or 0, (S.safe or {}).bottom or 0))
+  end
+  local U = metrics(S)
+  local safe = safe_css(S)
+  local W, H = S.css_w, S.css_h
+  local on = shown(self)
+  for _, n in ipairs(self.nodes) do gui.set_enabled(n, on) end
+  self.hits, self.on = {}, on
+  if not on then self.bar_rect, self.mail_rect, self.chat_history_rect = nil, nil, nil return end
+
+  local st = self.state
+  local show = {}
+  for _, b in ipairs(Toolbar.buttons(st)) do show[b.id] = b.on end
+
+  local sc = U.sc
+  local margin, gap = 12 * sc, (U.narrow and 5 or 7) * sc
+  local border, pad_x, pad_y = 2 * sc, 9 * sc, 7 * sc
+  local row_h = math.max(U.button, U.art, U.stamp_h, U.form_h)
+  local bar_h = row_h + 2 * (pad_y + border)
+  local avail = W - safe.left - safe.right - 2 * margin
+  -- The phone's bar is a compact centred dock (the chat pill takes what is left), not edge to edge.
+  local bar_w = math.max(240 * sc, html5 and avail or avail * 0.68)
+  local bar_x = safe.left + margin + (avail - bar_w) / 2
+  local bar_y = H - safe.bottom - 9 * sc - bar_h
+  self.bar_rect = { x = bar_x, y = bar_y, w = bar_w, h = bar_h }
+  put(S, self.bar_edge, bar_x, bar_y, bar_w, bar_h)
+  put(S, self.bar, bar_x + border, bar_y + border, bar_w - 2 * border, bar_h - 2 * border)
+
+  local inner_x, inner_w = bar_x + border + pad_x, bar_w - 2 * (border + pad_x)
+  local cy = bar_y + bar_h / 2
+
+  -- The stamp purse, before map: icon + balance in a cream pill.
+  local stamp_text = tostring(st.stamps or "...")
+  gui.set_text(self.stamp_text, stamp_text)
+  text_scale(S, self.stamp_text, U.stamp_font)
+  local stamp_w = 2 * border + U.stamp_pad_l + U.stamp_icon_w + U.stamp_gap
+    + text_width(self.stamp_text, stamp_text, U.stamp_font) + U.stamp_pad_r
+  local sx = inner_x
+  put(S, self.stamp_edge, sx, cy - U.stamp_h / 2, stamp_w, U.stamp_h)
+  put(S, self.stamp_bg, sx + border, cy - U.stamp_h / 2 + border, stamp_w - 2 * border, U.stamp_h - 2 * border)
+  put(S, self.stamp_icon, sx + border + U.stamp_pad_l,
+    cy - U.stamp_icon_h / 2, U.stamp_icon_w, U.stamp_icon_h)
+  local text_x = sx + border + U.stamp_pad_l + U.stamp_icon_w + U.stamp_gap
+  at(S, self.stamp_text, text_x, cy)
+  hit(self, "stamp", "none", sx + stamp_w / 2, cy, stamp_w, U.stamp_h)
+
+  -- Seven slots on a wide frame, six on an upright phone (the web moves the chat pill to its own
+  -- row; the native placeholder is left out instead of faking the typing UI).
+  local fixed = stamp_w + U.button + U.art + U.button + U.button + U.art
+  local chat_w = 0
+  local have_chat = false
+  if not U.upright then
+    local leftover = inner_w - fixed - 6 * gap
+    if leftover >= 24 * sc then have_chat, chat_w = true, leftover end
+  end
+  local spacer = 0
+  if not have_chat then spacer = math.max(0, inner_w - fixed - 5 * gap) end
+
+  local x = sx + stamp_w + gap
+  local function round_button(id, node_tbl, w)
+    put(S, node_tbl.ring, x, cy - w / 2, w, w)
+    local b = 2 * sc
+    put(S, node_tbl.disc, x + b, cy - w / 2 + b, w - 2 * b, w - 2 * b)
+    put(S, node_tbl.glyph, x + (w - U.glyph) / 2, cy - U.glyph / 2, U.glyph, U.glyph)
+    local hw = math.max(w, math.min(44 * sc, w + 2 * gap))
+    local hh = math.min(bar_h, math.max(row_h, 44 * sc))
+    hit(self, id, "button", x + w / 2, cy, hw, hh)
+    x = x + w + gap
+  end
+  local function art_button(id, n, w)
+    put(S, n, x, cy - w / 2, w, w)
+    local hw = math.max(w, math.min(44 * sc, w + 2 * gap))
+    local hh = math.min(bar_h, math.max(row_h, 44 * sc))
+    hit(self, id, "button", x + w / 2, cy, hw, hh)
+    x = x + w + gap
+  end
+
+  if show.map then round_button("map", self.btn.map, U.button) end
+  if show.home then art_button("home", self.btn.home, U.art) end
+  if show.chat and have_chat then
+    layout_chat(self, S, st, U, x, cy, chat_w, sc, border, bar_h, row_h)
+    x = x + chat_w + gap
+  end
+  if show.chat and not have_chat then x = x + spacer end
+  if show.backpack then round_button("backpack", self.btn.backpack, U.button) end
+  if show.camera then round_button("camera", self.btn.camera, U.button) end
+  if show.settings then art_button("settings", self.btn.settings, U.art) end
+
+  -- Percy's mail, top-left inside the frame, with the unread badge.
+  local mail_x, mail_y = safe.left + 8 * sc, safe.top + 8 * sc
+  self.mail_rect = { x = mail_x, y = mail_y, w = U.mail_w, h = U.mail_h }
+  put(S, self.mail_icon, mail_x + (U.mail_w - U.mail_icon) / 2,
+    mail_y + (U.mail_h - U.mail_icon) / 2, U.mail_icon, U.mail_icon)
+  local mail = st.mail or {}
+  local badge_on = mail.show == true and show.mail == true
+  local bcx, bcy = mail_x + U.mail_w - U.badge / 2 - sc, mail_y + U.badge / 2 + sc
+  put(S, self.badge_edge, bcx - U.badge / 2 - sc, bcy - U.badge / 2 - sc, U.badge + 2 * sc, U.badge + 2 * sc)
+  put(S, self.badge, bcx - U.badge / 2, bcy - U.badge / 2, U.badge, U.badge)
+  gui.set_text(self.badge_text, tostring(mail.count or 0))
+  text_scale(S, self.badge_text, U.badge_font)
+  at(S, self.badge_text, bcx, bcy)
+  for _, n in ipairs({ self.badge_edge, self.badge, self.badge_text }) do gui.set_enabled(n, on and badge_on) end
+  hit(self, "mail", "mail", mail_x + U.mail_w / 2, mail_y + U.mail_h / 2, U.mail_w, U.mail_h)
+
+  layout_chat_history(self, S, st, U, bar_x, bar_y, bar_w, sc, safe)
+  gui.set_rotation(self.mail_icon, vmath.vector3(0, 0, -6))
+end
+
+function init(self)
+  self.nodes, self.hits, self.btn = {}, {}, {}
+  self.state = { on = false, stamps = "...", mail = { count = 0, show = false } }
+  self.draft, self.marked, self.focus, self.expanded = "", "", false, false
+  self.bar_edge = image(self, "panel")
+  self.bar = image(self, "panel")
+  gui.set_slice9(self.bar_edge, vmath.vector4(48, 48, 48, 48))
+  gui.set_slice9(self.bar, vmath.vector4(48, 48, 48, 48))
+  gui.set_color(self.bar_edge, BAR_EDGE_TINT)
+  gui.set_color(self.bar, BAR_TINT)
+
+  self.stamp_edge = image(self, "panel")
+  self.stamp_bg = image(self, "panel")
+  gui.set_slice9(self.stamp_edge, vmath.vector4(40, 40, 40, 40))
+  gui.set_slice9(self.stamp_bg, vmath.vector4(40, 40, 40, 40))
+  gui.set_color(self.stamp_edge, CHIP_EDGE_TINT)
+  gui.set_color(self.stamp_bg, CHIP_TINT)
+  self.stamp_icon = image(self, "stamp")
+  self.stamp_text = label(self, "...", STAMP_INK, gui.PIVOT_W)
+
+  local function round(id)
+    local b = { ring = image(self, "round"), disc = image(self, "round"), glyph = image(self, id) }
+    gui.set_color(b.ring, RING)
+    gui.set_color(b.disc, BERRY_DISC)
+    gui.set_color(b.glyph, WHITE)
+    self.btn[id] = b
+  end
+  round("map")
+  self.btn.home = image(self, "home")
+  self.btn.backpack = { ring = image(self, "round"), disc = image(self, "round"), glyph = image(self, "backpack") }
+  gui.set_color(self.btn.backpack.ring, RING)
+  gui.set_color(self.btn.backpack.disc, BERRY_DISC)
+  self.btn.camera = { ring = image(self, "round"), disc = image(self, "round"), glyph = image(self, "camera") }
+  gui.set_color(self.btn.camera.ring, RING)
+  gui.set_color(self.btn.camera.disc, BERRY_DISC)
+  self.btn.settings = image(self, "settings")
+
+  self.chat_edge = image(self, "panel")
+  self.chat = image(self, "panel")
+  gui.set_slice9(self.chat_edge, vmath.vector4(40, 40, 40, 40))
+  gui.set_slice9(self.chat, vmath.vector4(40, 40, 40, 40))
+  gui.set_color(self.chat_edge, CHIP_EDGE_TINT)
+  gui.set_color(self.chat, CHIP_TINT)
+  self.chat_text = label(self, "", CHAT_INK, gui.PIVOT_W)
+  self.chat_send_ring = image(self, "round")
+  self.chat_send = image(self, "round")
+  gui.set_color(self.chat_send_ring, BADGE_EDGE)
+  gui.set_color(self.chat_send, BADGE)
+  self.chat_send_text = label(self, "Send", WHITE)
+  self.chat_badge_edge = image(self, "round")
+  self.chat_badge = image(self, "round")
+  gui.set_color(self.chat_badge_edge, BADGE_EDGE)
+  gui.set_color(self.chat_badge, BADGE)
+  self.chat_badge_text = label(self, "0", WHITE)
+  self.chat_history_panel = image(self, "panel")
+  gui.set_slice9(self.chat_history_panel, vmath.vector4(40, 40, 40, 40))
+  gui.set_color(self.chat_history_panel, HISTORY_TINT)
+  self.chat_line = {}
+  for i = 1, 4 do
+    self.chat_line[i] = label(self, "", WHITE, gui.PIVOT_W)
+  end
+
+  self.mail_icon = image(self, "mail")
+  self.badge_edge = image(self, "round")
+  self.badge = image(self, "round")
+  gui.set_color(self.badge_edge, BADGE_EDGE)
+  gui.set_color(self.badge, BADGE)
+  self.badge_text = label(self, "0", WHITE)
+
+  gui.set_render_order(3) -- over the HUD chrome (2), under backpack (4) and the sheets (5)
+  layout(self)
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("state") then
+    self.state = message
+    local chat = message.chat or {}
+    if not html5 then
+      -- The state is chat.lua's answer after it drained the same f/e/c events; follow it, but a keystroke
+      -- made since the last state post keeps the local draft until that one is posted too.
+      if chat.expanded ~= nil then self.expanded = chat.expanded == true end
+      if not self.focus then self.draft = chat.draft or "" end
+      if self.focus and chat.ready ~= true then
+        self.focus, self.marked = false, ""
+        gui.hide_keyboard()
+        Chat.queue_strip_event({ kind = "f", focus = false })
+      end
+    end
+    layout(self)
+  end
+end
+
+function update(self, dt)
+  -- The page paints its own DOM bar; this GUI is the installed app's copy, so it takes no input there.
+  -- Re-claim the top of the input stack: a room acquires focus when it loads, after this bar did. on_input
+  -- passes on every press that is not on the bar, so staying on top costs the rooms nothing.
+  self.focus_in = (self.focus_in or 0) - dt
+  if not html5 and self.focus_in <= 0 then
+    self.focus_in = 0.25
+    msg.post(".", "acquire_input_focus")
+  end
+  -- A panel, the landing page or a lost room stands the bar down: put the keyboard away with it.
+  if not shown(self) and (self.focus or self.expanded) then collapse_chat(self) end
+  local S = Screen.ui_live()
+  local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  if sig ~= self.screen_sig then
+    self.screen_sig = sig
+    layout(self)
+  elseif shown(self) ~= self.on then
+    -- A screen with no presence (the landing page) posts no state; stand down on the live rule.
+    layout(self)
+  end
+end
+
+function on_input(self, action_id, action)
+  if not self.on then return false end
+  -- The installed app's keyboard types into the one draft chat.lua sends (main/presence/chat.lua's
+  -- native_typing does the same for the old panel); every key is queued as the page's t event.
+  if not html5 and self.focus then
+    if action_id == TEXT then
+      self.marked = ""
+      if (action.text or "") ~= "" then edit_chat(self, "text", action.text) end
+      return true
+    elseif action_id == MARKED then
+      self.marked = action.text or ""
+      return true
+    elseif action_id == BACKSPACE and (action.pressed or action.repeated) then
+      self.marked = ""
+      edit_chat(self, "backspace")
+      return true
+    elseif action_id == ENTER and action.pressed then
+      self.marked = ""
+      send_chat(self)
+      return true
+    elseif action_id == BACK and action.pressed then
+      collapse_chat(self)
+      return true
+    end
+  end
+  if action_id ~= PRESS then
+    -- A drag that started on the bar stays the bar's, so the room never pans under it (D2-7).
+    if self.press and action_id == nil then return true end
+    return false
+  end
+  local S = Screen.ui_live()
+  local gx, gy = Screen.press(action, S)
+  -- Screen.press answers in GUI design units; the hit rects are CSS px from the visible top-left.
+  gx, gy = (gx - S.left) / S.css, (S.top - gy) / S.css
+  if action.pressed then
+    local h = hit_at(self, gx, gy)
+    -- Any press that is not on the pill itself puts the keyboard away, then acts as usual.
+    if not (h and (h.id == "chat" or h.id == "chat_send")) then blur_chat(self) end
+    if h then
+      self.press = { id = h.id, kind = h.kind, x = gx, y = gy }
+      return true
+    end
+    if inside(self.chat_history_rect, gx, gy) then
+      -- Tapping the open history keeps it up, as the page's history card does.
+      self.press = { history = true, x = gx, y = gy }
+      return true
+    end
+    if inside(self.bar_rect, gx, gy) or inside(self.mail_rect, gx, gy) then
+      self.press = { background = true, x = gx, y = gy }
+      return true
+    end
+    -- A tap anywhere outside the chat folds it away and goes on to the room.
+    if self.focus or self.expanded then collapse_chat(self) end
+    return false
+  end
+  if not action.released then return self.press ~= nil end
+  local p = self.press
+  self.press = nil
+  if not p then return false end
+  if p.id then
+    local h = hit_at(self, gx, gy)
+    if h and h.id == p.id then
+      if h.id == "chat" then
+        focus_chat(self)
+      elseif h.id == "chat_send" then
+        send_chat(self)
+      elseif h.kind == "button" or h.kind == "mail" then
+        Chat.press_button(h.id)
+      end
+    end
+  end
+  return true
+end

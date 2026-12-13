@@ -48,6 +48,14 @@ instances {
   prototype: "/main/gui/hud.go"
 }
 instances {
+  id: "toolbar"
+  prototype: "/main/gui/toolbar.go"
+}
+instances {
+  id: "joystick"
+  prototype: "/main/gui/joystick.go"
+}
+instances {
   id: "home"
   prototype: "/main/gui/home.go"
 }

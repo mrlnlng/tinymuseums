@@ -71,7 +71,8 @@ function init(self)
   msg.post(".", "acquire_input_focus")
   self.tracks, self.web = {}, {}
   for _, track in ipairs(music) do self.tracks[track] = true end
-  for _, track in ipairs(music_web) do self.tracks[track], self.web[track] = true, true end
+  -- Page audio is html5 only: native bundles every track (main/audio/music.lua), so none is web there.
+  if html5 then for _, track in ipairs(music_web) do self.tracks[track], self.web[track] = true, true end end
   self.songs = {}
   for _, name in ipairs(song_web) do self.songs[name] = true end
   sound.set_group_gain(MUSIC, 0)

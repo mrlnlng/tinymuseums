@@ -304,18 +304,6 @@ test("account email: sign out, export and the name keep their requests", functio
   eq(s.view, "menu"); eq(s.notice, "Name saved.")
 end)
 
-test("account email: an installed app's guest still finishes sign-in/up in the browser", function()
-  local s = Flow.new(true, "sign-in")
-  Flow.set_member(s, { member = nil })
-  for _, it in ipairs(Flow.items(s)) do ok(it.kind ~= "field", "no fields: the browser asks for them") end
-  eq(Flow.act(s, "submit").browser, "sign-in")
-  Flow.act(s, "begin_create")
-  s.fields.month.text, s.fields.year.text = "1", "1990"
-  Flow.act(s, "birthday_next")
-  for _, it in ipairs(Flow.items(s)) do ok(it.kind ~= "field", "no fields on the browser hand-off") end
-  eq(Flow.act(s, "submit").browser, "create")
-end)
-
 test("account email: sign out puts a fresh email screen back, not a password one", function()
   local s = member()
   Flow.act(s, "sign_out")

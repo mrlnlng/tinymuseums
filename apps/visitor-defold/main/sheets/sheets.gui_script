@@ -1199,6 +1199,41 @@ local function find_focus_box(items, focus)
   return nil
 end
 
+-- Native paste source: Defold's clipboard.paste when it exists (not on iOS), else the tmsecure
+-- extension's paste(). Both pcall'd; nil when neither is there or the read fails.
+local function clip_source()
+  if clipboard and clipboard.paste then return "defold", clipboard.paste end
+  if tmsecure and tmsecure.paste then return "tmsecure", tmsecure.paste end
+  return "none", nil
+end
+
+-- Logs the source and the clipboard's length (never the text), once per sheet instance.
+local function clip_probe(self, text)
+  if self.clip_probed then return end
+  self.clip_probed = true
+  probe("TM_CLIP src=" .. (clip_source()) .. " len=" .. #(text or ""))
+end
+
+local function clip_text()
+  local _, fn = clip_source()
+  if not fn then return nil end
+  local ok, text = pcall(fn)
+  if not ok or type(text) ~= "string" then return nil end
+  return text
+end
+
+-- Native only: lift the whole card (never resize it) so the focused field clears the estimated keyboard.
+-- `box` is the focused field's drawn rect (scroll already applied); 0 with the keyboard down, on the web
+-- (the page's own keyboard handling) or when no field has focus.
+local KB_LIFT_MARGIN = 16
+local function native_kb_lift(self, items, card)
+  if html5 or not self.kb_up or not self.focus then return 0 end
+  local box = find_focus_box(items, self.focus)
+  if not box then return 0 end
+  local keyboard_top = TextInput.visible_bottom(self.W, self.H, true)
+  return TextInput.kb_lift(box.y + box.h, keyboard_top, KB_LIFT_MARGIN, card.y, safe_top())
+end
+
 -- A short screen (a sideways phone) shows the card's top; the rest is scrolled by dragging, as the
 -- store lists are. The card's rows stay in one column, so the content keeps its web shape.
 local function card_scroll(self, items, card, visible_bottom)
@@ -1237,7 +1272,8 @@ end
 -- The old code compared stage px with the page's CSS height, so a sideways phone always looked
 -- "covered" and the whole card was lifted off screen.
 local function stage_visible_bottom(self)
-  if not html5 then return self.H end
+  -- Native: no page viewport. The card keeps its full size under the keyboard (tap off to dismiss it).
+  if not html5 then return TextInput.visible_bottom(self.W, self.H, false) end
   local ok, v = pcall(html5.run, "(function(){var c=document.getElementById('canvas');if(!c)return '';"
     .. "var r=c.getBoundingClientRect();if(!r.height)return '';"
     .. "var view=window.__tmView;if(!view||typeof view.visBottom!=='number')return '';"
@@ -1368,9 +1404,11 @@ local function render_account_card(self)
   end
 
   self.card_y = card.y
-  -- The card is already laid out against the visible bottom, so it never needs lifting: the fixed
-  -- header stays on screen and the body scroll above brings the focused field and its error into view.
-  self.kb_shift = 0
+  -- Native: log the paste source once when the code view first shows, so an empty clipboard is seen too.
+  if not html5 and self.account.view == "code" and not self.clip_probed then clip_probe(self, clip_text()) end
+  -- Web: the card is laid out against the visible bottom, so it never needs lifting. Native: the card
+  -- keeps its size and is translated up just enough to clear the keyboard (sheet_point adds the shift).
+  self.kb_shift = native_kb_lift(self, items, card)
   place_root(self)
   self.card_rect = card
   probe(("TM_SHEET account %s card=%.1f,%.1f,%.1f,%.1f scroll=%.1f"):format(label, card.x, card.y, card.w, card.h, self.scroll_max))
@@ -1435,9 +1473,9 @@ local function render_card(self)
   for _, it in ipairs(items) do draw_item(self, it) end
   self.clip = nil
   -- The card above is already capped at the visible bottom and its body scrolls to the focused field,
-  -- so no lift is needed: the fixed chrome and the page's input boxes stay where the card was laid out.
+  -- so on the web no lift is needed. Native: the card is translated up to clear the keyboard.
   self.card_y = card.y
-  self.kb_shift = 0
+  self.kb_shift = native_kb_lift(self, items, card)
   place_root(self)
   self.card_rect = card
   probe(("TM_SHEET %s %s card=%.1f,%.1f,%.1f,%.1f"):format(self.sheet, label, card.x, card.y, card.w, card.h))
@@ -1765,10 +1803,21 @@ end
 
 local function show_keyboard(self, f)
   if html5 then return end -- the page's own <input> holds the keyboard, IME and paste
-  if not f then return gui.hide_keyboard() end
+  if not f then self.kb_up = false; return gui.hide_keyboard() end
   local kind = f.secret and gui.KEYBOARD_TYPE_PASSWORD or f.keyboard == "email" and gui.KEYBOARD_TYPE_EMAIL
     or f.keyboard == "number" and gui.KEYBOARD_TYPE_NUMBER or gui.KEYBOARD_TYPE_DEFAULT
   gui.show_keyboard(kind, false)
+  self.kb_up = true
+end
+
+-- Native only: hide the keyboard and drop the focus, so the card lays out against the full height again.
+-- Returns whether there was anything to dismiss (the caller re-renders).
+local function dismiss_keyboard(self)
+  if html5 then return false end
+  local was = self.kb_up or self.focus ~= nil
+  self.kb_up, self.focus = false, nil
+  gui.hide_keyboard()
+  return was
 end
 
 function focus(self, f)
@@ -1777,15 +1826,21 @@ function focus(self, f)
   if f then show_keyboard(self, f) elseif not html5 then gui.hide_keyboard() end
 end
 
+local KEPT = nil -- the native account flow held across a close (Flow.keep decides on the next open)
+
 local function close(self, quiet)
   if not self.sheet then return end
   if not quiet then play("close") end
   if self.sheet == "help" then msg.post(AUDIO, "hush") end
-  if self.sheet == "account" then msg.post(ECONOMY, "unsubscribe") end
+  if self.sheet == "account" then
+    msg.post(ECONOMY, "unsubscribe")
+    -- Native: keep the half-done sign-in (the code is in the mail app) for the next open.
+    if not html5 then KEPT = Flow.snapshot(self.account, os.time(), Account.version) end
+  end
   if self.sheet == "home" then msg.post(HUD, "top", { on = false }) end
   -- The portrait turn card may come back once the desk is closed.
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
-  self.sheet, self.focus, self.drag = nil, nil, nil
+  self.sheet, self.focus, self.drag, self.kb_up = nil, nil, nil, false
   self.wheel_drag, self.wheel_anim, self.wheels = nil, nil, nil
   self.room_gen = nil
   Cursor.release("sheets")
@@ -1944,10 +1999,6 @@ local function account_act(self, action)
     probe("TM_LINK " .. out.link)
     return
   end
-  if out.browser then
-    msg.post(ACCOUNT, out.browser == "create" and "sign_up" or "sign_in")
-    return
-  end
   if out.sign_out then
     play("confirm")
     msg.post(ACCOUNT, "sign_out")
@@ -1976,7 +2027,17 @@ local function account_act(self, action)
   end
   n:request({ method = req.method, path = req.path, body = req.body, done = function(r)
     if self.account ~= s then return end
-    local result = Flow.answer(s, out.kind, r.status, decode(r.body))
+    local answer = decode(r.body)
+    -- The installed app has no cookie: the sign-in answer carries the session token. Set it where the
+    -- rooms read it now (the follow-up requests below use it), then let the account script keep it.
+    if out.kind == "verify" and r.status == 200 and not html5 then
+      local token, id = Flow.native_session(answer)
+      if token then
+        Account.token, Account.member = token, id
+        msg.post(ACCOUNT, "native_signed_in", { token = token, member = id })
+      end
+    end
+    local result = Flow.answer(s, out.kind, r.status, answer)
     if result == "confirm" or result == "error" then play(result) end
     if result == "refresh" then s.loading = true; return load_member(self) end
     if result == "member_changed" then
@@ -2045,8 +2106,15 @@ local function open(self, m)
     -- A request still in flight keeps its flow object: closing and reopening the card must show the
     -- answer it brings instead of dropping it into a flow that has already loaded (bug 5).
     local reuse = self.account and self.account.busy and self.account.from_home == from_home
+    local held = KEPT
+    KEPT = nil
+    local kept = not reuse and not html5 and Flow.keep(held, os.time(), Account.version, m.mode, from_home and not m.from_home)
     if reuse then
       if m.from_home then Flow.act(self.account, "open_account") end
+    elseif kept then
+      -- Back from the mail app: the same card, idle, with no keyboard.
+      self.account = Flow.revive(held.state)
+      load_member(self)
     else
       -- Home's Open account shows the ordinary sign-in form, not the guest notice card: the card that
       -- opened the flow asked for an account already. Signing in there still asks the house for the
@@ -2253,6 +2321,12 @@ function update(self, dt)
       if v > 0 and v ~= (self.kb_view or 0) then self.kb_view = v; render(self) end
     end
   end
+  -- Native: a code copied from the mail app fills the empty code field (about once a second).
+  if not html5 and self.sheet == "account" and self.account and self.account.view == "code"
+    and not self.account.busy and self.account.fields.code.text == "" then
+    self.clip_t = (self.clip_t or 0) + dt
+    if self.clip_t >= 1 then self.clip_t = 0; clip_apply_code(self) end
+  end
   if self.caret then
     self.blink = (self.blink or 0) + dt
     gui.set_enabled(self.caret, self.blink % 1.06 < 0.53)
@@ -2423,14 +2497,63 @@ local function sheet_point(self, action)
   return (gx - S.left) / S.css, (S.top - gy) / S.css + (self.kb_shift or 0)
 end
 
+-- Native paste (Defold clipboard.paste, which may not exist on iOS: every use is guarded and pcall'd).
+-- Reads the clipboard at most once per text: a text already read is not applied again, so a code the
+-- player cleared stays cleared. Probes once (length only, never the text).
+local function clip_read(self)
+  local text = clip_text()
+  clip_probe(self, text)
+  if not text or text == "" or text == self.clip_last then return nil end
+  self.clip_last = text
+  return text
+end
+
+-- Puts a copied sign-in code into the empty code field and checks it like the sixth typed digit.
+local function clip_apply_code(self)
+  local s = self.account
+  if html5 or self.sheet ~= "account" or not s or s.busy or s.view ~= "code" or s.fields.code.text ~= "" then return end
+  local code = Flow.clipboard_code(clip_read(self))
+  if not code then return end
+  local f = s.fields.code
+  f.text, f.cursor = code, #code + 1
+  if s.errors then s.errors.code = nil end
+  s.error = nil
+  if Flow.code_ready(s) then
+    act(self, "submit")
+    if dismiss_keyboard(self) and self.sheet then render(self) end
+  else
+    render(self)
+  end
+end
+
+-- Tapping the empty email field fills a copied address.
+local function clip_apply_email(self, field)
+  local s = self.account
+  if html5 or self.sheet ~= "account" or not s or s.member or field ~= s.fields.email then return end
+  if Flow.trim(field.text) ~= "" then return end
+  local email = Flow.clipboard_email(clip_read(self))
+  if not email then return end
+  field.text, field.cursor = email, #email + 1
+  if s.errors then s.errors.email = nil; s.errors.email_link = nil end
+  s.error = nil
+end
+
 local function press_hit(self, x, y)
   if Cursor.focused() then Cursor.clear() end
   local page = html5 and self.sheet ~= "help" and self.sheet ~= "home"
   for i = #self.hits, 1, -1 do
     local h = self.hits[i]
     if x >= h.x and x <= h.x + h.w and y >= h.y and y <= h.y + h.h then
+      -- Native: a tap on anything that is not a text field puts the keyboard away (then does its own
+      -- action, below). Tapping a field again reopens it.
+      if h.action ~= "focus" then dismiss_keyboard(self) end
       if h.action == "focus" then
         focus(self, h.field)
+        if not html5 and self.account then
+          clip_apply_email(self, h.field)
+          -- the code is applied after this tap's own redraw below
+          self.clip_tap_code = self.sheet == "account" and h.field == self.account.fields.code
+        end
         if h.box and not page then
           local tw = text_width(self, "body", h.field.text, Sheet.FONT.input)
           local shift = math.min(0, (h.inner or h.box.w) - 2 - tw)
@@ -2439,15 +2562,20 @@ local function press_hit(self, x, y)
             function(prefix) return text_width(self, "body", prefix, Sheet.FONT.input) end)
         end
         self.blink = 0; render(self)
+        if self.clip_tap_code then self.clip_tap_code = nil; clip_apply_code(self) end
       elseif h.action == "toggle_secret" then
         h.field.secret = not h.field.secret
         render(self)
       elseif h.action then
         act(self, h.action)
+      elseif not html5 then
+        render(self) -- a hit with no action (card body): the card relays out against the full height
       end
-      break
+      return
     end
   end
+  -- Nothing under the finger at all: still dismiss.
+  if dismiss_keyboard(self) then render(self) end
 end
 
 -- Arrows on the birthday step: left/right move between the month and year wheels, up/down turn the
@@ -2542,7 +2670,11 @@ function on_input(self, action_id, action)
     if f and f.multiline then
       f.text, f.cursor = TextInput.insert(f.text, f.cursor, "\n", f.max)
       render(self)
-    elseif not delete_step(self) then act(self, "submit") end
+    elseif not delete_step(self) then
+      act(self, "submit")
+      -- Native: Return submits, then puts the keyboard away.
+      if dismiss_keyboard(self) and self.sheet then render(self) end
+    end
   elseif action_id == H.PRESS and action.pressed then
     local x, y = sheet_point(self, action)
     local c = self.card_rect

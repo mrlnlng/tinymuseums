@@ -18,6 +18,10 @@
     type: function
     parameters: [{ name: n, type: number }]
     returns: [{ name: bytes, type: string|nil }]
+  - name: paste
+    type: function
+    desc: The clipboard text (at most 4096 bytes, cut on a character boundary). iOS only; nil when the clipboard is empty or unavailable, and on every other platform.
+    returns: [{ name: text, type: string|nil }]
   - name: supported
     type: function
     returns: [{ name: supported, type: boolean }]

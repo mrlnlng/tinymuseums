@@ -18,6 +18,7 @@ local Overlays = require "lua.overlays"
 local M = {}
 
 local AUDIO, HUD, HOME = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/home#home"
+local TOOLBAR = "bootstrap:/toolbar#toolbar"
 local SAVE = sys.get_save_file("TinyMuseums", "presence")
 local FONT_PX = 32
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
@@ -178,6 +179,13 @@ local function hide_field(c)
     gui.hide_keyboard()
   end
   c.focus, c.field_box = false, nil
+end
+
+-- An installed app's keyboard goes away and typing focus drops; the panel stays as it is.
+local function blur_native(c)
+  if html5 or not c.focus then return end
+  c.focus, c.typing = false, false
+  gui.hide_keyboard()
 end
 
 function M.dispose(c)
@@ -596,7 +604,9 @@ function M.update(c, W, H)
     c.rect_sig = rect_sig
     probe(("TM_CHAT rect button %.1f %.1f %.1f %.1f"):format(W - RIGHT - safe_right - B, H - BOTTOM - safe_bottom - B, B, B))
   end
-  gui.set_enabled(c.button, true)
+  -- The installed app's chat lives in the toolbar pill (main/gui/toolbar.gui_script): no round button
+  -- or badge there. The panel itself still opens from the toolbar and keeps its input below.
+  gui.set_enabled(c.button, html5 ~= nil)
   local canvas = 92 * visual / 56 -- the art's disc is 56 of its 92 px
   gui.set_size(c.button, vmath.vector3(canvas * 3, canvas * 3, 0))
   gui.set_scale(c.button, vmath.vector3(k * c.cs / 3, k * c.cs / 3, 1))
@@ -607,9 +617,9 @@ function M.update(c, W, H)
     c.visual_state = state
     probe(("TM_CHAT visual %.2f state=%s"):format(visual * k, state))
   end
-  gui.set_enabled(c.count, in_room)
-  gui.set_enabled(c.count_text, in_room)
-  if in_room then
+  gui.set_enabled(c.count, in_room and html5 ~= nil)
+  gui.set_enabled(c.count_text, in_room and html5 ~= nil)
+  if in_room and html5 ~= nil then
     local n = tostring(Here.here or 1)
     gui.set_text(c.count_text, n)
     local w = math.max(21, width(c, c.count_text, n) + 14)
@@ -700,7 +710,9 @@ end
 -- Send: the tidied message goes out and the panel closes, or it stays open saying why not.
 function M.submit(c)
   if is_guest() then return end
-  if say(c, c.value) then M.set_open(c, false, true) end
+  local sent = say(c, c.value)
+  if sent then M.set_open(c, false, true) end
+  blur_native(c) -- Return/send put the keyboard away even when the room refused the text
 end
 
 -- A panel or full-screen view owns the stage: the bar stands down rather than covering its controls.
@@ -726,10 +738,8 @@ local function toolbar_hidden()
   return false
 end
 
--- The toolbar's one html5.run per frame: write the room lines, stamps, mail and chat state, then read
--- the page's queue. Sends and chat settings go through the same paths as the old strip/panel.
-function M.update_strip(c)
-  if not html5 then return end
+-- The one bar state both the page and the native GUI paint: the room lines, stamps, mail and chat.
+local function strip_state(c)
   local history = {}
   local last_at = 0
   if Here.joined == true and Here.room then
@@ -744,6 +754,8 @@ function M.update_strip(c)
   end
   local waiting = Session.letters and Letters.unopened_letters(Session.letters) or {}
   local st = Toolbar.build({
+    -- Native builds paint this same state in main/gui/toolbar.gui_script; `on` is the bar's visibility
+    -- there too, so both paths ask for the same picture.
     web = true, joined = Here.joined, status = Here.status, alone = Here.alone,
     guest = Session.guest(Account.version) == true,
     chat_muted = c.chat_muted, room = Here.room, scene = Session.room_slug,
@@ -754,74 +766,135 @@ function M.update_strip(c)
     unopened = #waiting,
     hidden = toolbar_hidden(),
     expanded = c.chat_expanded == true, focused = c.chat_focused == true,
-    unread = unread,
+    unread = unread, draft = c.value or "",
   })
-  local q = Toolbar.parse_reply(html5.run(Toolbar.script(st)))
-  c.strip_page_on = q.shown == true
-  for _, ev in ipairs(q.events) do
-    if ev.kind == "s" then
-      if st.on and st.chat.ready then
-        local ok = say(c, ev.arg)
-        if ok then
-          c.strip_ack, c.strip_note_id = ev.id, 0
-          c.chat_seen_at = last_at
-        else
-          c.strip_note_id = ev.id
-        end
-        probe(("TM_TOOLBAR send %d %s"):format(ev.id, ok and "ok" or "refused"))
+  return st, last_at
+end
+
+-- The ONE button dispatch: the page's queued press and the native toolbar both come through here.
+-- A press the bar had queued before it stood down must not reach the room's controls (a Map press on
+-- the welcome screen opened the map over the next visit), so the check lives here, not in a caller.
+local function press_button(id)
+  if toolbar_hidden() then id = "" end
+  probe("TM_TOOLBAR press " .. id)
+  if id == "signin" then
+    msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "sign-in" })
+  elseif id == "home" then
+    -- The old house did nothing in the visitor's own room; the bar keeps that rule.
+    if Session.in_own_room ~= true then msg.post(HOME, "go_home") end
+  elseif id == "settings" then
+    msg.post(HUD, "toolbar_settings")
+  elseif id == "mail" then
+    if Session.in_own_room == true then
+      -- The owner's mailbox re-reads past letters in the room's own sheet.
+      msg.post("controls#decor", "letter", {})
+    else
+      -- The bootstrap letter sheet works in any gallery: the toolbar's Percy opens it at once.
+      msg.post("bootstrap:/letters#letters", "open", {})
+    end
+  elseif id == "backpack" then
+    msg.post("bootstrap:/backpack#backpack", "toolbar_backpack")
+  elseif id == "map" or id == "camera" then
+    msg.post("bootstrap:/museum_" .. id .. "#museum_" .. id, "toolbar_" .. id)
+  end
+end
+M.press_button = press_button
+-- main/gui/toolbar.gui_script polls this too: the state stops arriving when a room's presence leaves
+-- (the landing/home page has none), and the native bar must stand down there like the page's.
+M.toolbar_hidden = toolbar_hidden
+
+-- One queued event, whichever surface sent it: the page's reply queue, the installed app's toolbar
+-- GUI, or a test. Keeping this branch shared is what makes typing, send, expand/collapse, focus and
+-- the settings' mute events behave exactly the same on both.
+local function apply_strip_event(c, ev, st, last_at)
+  if not ev or not ev.kind then return end
+  if ev.kind == "s" then
+    if st.on and st.chat.ready then
+      local text = ev.text
+      if text == nil then text = ev.arg end
+      if text == nil then text = c.value end
+      local ok = say(c, text)
+      if ok then
+        c.strip_ack, c.strip_note_id = ev.id or 0, 0
+        c.chat_seen_at = last_at
+      else
+        c.strip_note_id = ev.id or 0
       end
-    elseif ev.kind == "b" then
-      local id = ev.arg or ""
-      -- A press the bar had queued before it stood down must not reach the room's controls (a Map press on
-      -- the welcome screen opened the map over the next visit).
-      if toolbar_hidden() then id = "" end
-      probe("TM_TOOLBAR press " .. id)
-      if id == "signin" then
-        msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "sign-in" })
-      elseif id == "home" then
-        -- The old house did nothing in the visitor's own room; the bar keeps that rule.
-        if Session.in_own_room ~= true then msg.post(HOME, "go_home") end
-      elseif id == "settings" then
-        msg.post(HUD, "toolbar_settings")
-      elseif id == "mail" then
-        if Session.in_own_room == true then
-          -- The owner's mailbox re-reads past letters in the room's own sheet.
-          msg.post("controls#decor", "letter", {})
-        else
-          -- The bootstrap letter sheet works in any gallery: the toolbar's Percy opens it at once.
-          msg.post("bootstrap:/letters#letters", "open", {})
-        end
-      elseif id == "backpack" then
-        msg.post("bootstrap:/backpack#backpack", "toolbar_backpack")
-      elseif id == "map" or id == "camera" then
-        msg.post("bootstrap:/museum_" .. id .. "#museum_" .. id, "toolbar_" .. id)
-      end
-    elseif ev.kind == "e" then
-      c.chat_expanded = true
-      probe("TM_TOOLBAR chat expand")
-    elseif ev.kind == "c" then
-      c.chat_expanded = false
-      probe("TM_TOOLBAR chat collapse")
-    elseif ev.kind == "f" then
-      c.chat_focused = ev.focus == true
-      Overlays.set_chat(c.chat_focused or c.chat_expanded)
-      probe("TM_TOOLBAR chat focus " .. (ev.focus and "on" or "off"))
-    elseif ev.kind == "m" then
-      c.chat_muted = not c.chat_muted
-      save(c)
-      probe("TM_TOOLBAR chat mute " .. (c.chat_muted and "on" or "off"))
-    elseif ev.kind == "a" then
-      Here.alone = not Here.alone
-      save(c)
-      probe("TM_TOOLBAR chat alone " .. (Here.alone and "on" or "off"))
-    elseif ev.kind == "p" then
-      local pid = ev.arg
-      if pid and pid ~= "" then
-        c.muted[pid] = not c.muted[pid] or nil
-        probe("TM_TOOLBAR chat person " .. pid .. (c.muted[pid] and " muted" or " unmuted"))
-      end
+      probe(("TM_TOOLBAR send %d %s"):format(ev.id or 0, ok and "ok" or "refused"))
+    end
+  elseif ev.kind == "t" then
+    -- The installed app's keyboard edits the one draft the send path reads (lua/text_input.edit).
+    c.value = TextInput.edit(c.value or "", ev.edit or "text", ev.text, Wire.MESSAGE_MAX, false)
+    c.said_note = nil
+  elseif ev.kind == "b" then
+    press_button(ev.arg or "")
+  elseif ev.kind == "e" then
+    c.chat_expanded = true
+    Overlays.set_chat(c.chat_focused or c.chat_expanded)
+    probe("TM_TOOLBAR chat expand")
+  elseif ev.kind == "c" then
+    c.chat_expanded = false
+    Overlays.set_chat(c.chat_focused or c.chat_expanded) -- else the flag stays set and the joystick never returns
+    probe("TM_TOOLBAR chat collapse")
+  elseif ev.kind == "f" then
+    c.chat_focused = ev.focus == true
+    Overlays.set_chat(c.chat_focused or c.chat_expanded)
+    probe("TM_TOOLBAR chat focus " .. (ev.focus and "on" or "off"))
+  elseif ev.kind == "m" then
+    c.chat_muted = not c.chat_muted
+    save(c)
+    probe("TM_TOOLBAR chat mute " .. (c.chat_muted and "on" or "off"))
+  elseif ev.kind == "a" then
+    Here.alone = not Here.alone
+    save(c)
+    probe("TM_TOOLBAR chat alone " .. (Here.alone and "on" or "off"))
+  elseif ev.kind == "p" then
+    local pid = ev.arg
+    if pid and pid ~= "" then
+      c.muted[pid] = not c.muted[pid] or nil
+      probe("TM_TOOLBAR chat person " .. pid .. (c.muted[pid] and " muted" or " unmuted"))
     end
   end
+end
+
+-- The installed app's toolbar GUI calls this for every tap, keystroke and send. The queue is drained
+-- by update_strip in the same frame beat as the page's, so both surfaces feed the one handler above.
+function M.queue_strip_event(ev)
+  local c = Here.strip_chat
+  if not c or type(ev) ~= "table" then return false end
+  c.strip_events = c.strip_events or {}
+  c.strip_event_seq = (c.strip_event_seq or 0) + 1
+  ev.id = ev.id or c.strip_event_seq
+  c.strip_events[#c.strip_events + 1] = ev
+  return true
+end
+
+-- Drain the installed app's queue into the shared branches; returns how many events were queued.
+function M.drain_strip_events(c, st, last_at)
+  local q = c.strip_events
+  c.strip_events = {}
+  if not q then return 0 end
+  for _, ev in ipairs(q) do apply_strip_event(c, ev, st, last_at) end
+  return #q
+end
+
+-- The page's one html5.run per frame; native builds drain the GUI's queue and post the same state to
+-- the native GUI instead. Sends and chat settings go through the same paths as the old strip/panel.
+function M.update_strip(c)
+  local st, last_at = strip_state(c)
+  if not html5 then
+    -- Typing and presses happened since the last beat: apply them, then paint the resulting state.
+    -- Only a changed picture needs a message (the GUI lays out on its own).
+    if M.drain_strip_events(c, st, last_at) > 0 then st, last_at = strip_state(c) end
+    if c.strip_native_sig ~= st.sig then
+      c.strip_native_sig = st.sig
+      msg.post(TOOLBAR, "state", st)
+    end
+    return
+  end
+  local q = Toolbar.parse_reply(html5.run(Toolbar.script(st)))
+  c.strip_page_on = q.shown == true
+  for _, ev in ipairs(q.events) do apply_strip_event(c, ev, st, last_at) end
 end
 
 local TEXT, MARKED, BACKSPACE, ENTER, BACK = hash("text"), hash("marked_text"), hash("backspace"), hash("enter"), hash("back")
@@ -899,7 +972,9 @@ function M.input(c, action_id, action)
     end
     return false
   end
-  if not gui.is_enabled(c.button) then return false end
+  -- With the native button gone, an open panel still takes its own presses.
+  if not gui.is_enabled(c.button) and html5 ~= nil then return false end
+  if not gui.is_enabled(c.button) and not c.open then return false end
   -- The button's art is wider than its disc: only the disc (and the ring) counts.
   local hit = on_button(c, action)
   local on_panel = c.open and gui.pick_node(c.panel, action.x, action.y)
@@ -908,7 +983,9 @@ function M.input(c, action_id, action)
     -- cancel on release, so the room never gets a release with no press behind it (D2-11).
     if c.press then
       if action.released then
+        local was = c.press
         c.press = nil
+        if was.control and was.control.kind ~= "field" then blur_native(c) end
         if Session.hooks then probe("TM_CHAT cancel") end
       end
       return true
@@ -933,14 +1010,13 @@ function M.input(c, action_id, action)
     end
     return true
   end
+  -- Any tap that did not start on the text field puts an installed app's keyboard away, even one
+  -- dragged off the panel; the tap's own action still follows.
+  if was.control and was.control.kind ~= "field" then blur_native(c) end
   if not on_panel then return true end -- dragged off the panel: cancel
   local now = control_at(c, action)
   if now.kind == was.control.kind and (now.kind ~= "person" or now.pid == was.control.pid) then
     act_control(c, now)
-  elseif was.control.kind == "panel" and not html5 and c.focus then
-    -- A press elsewhere on the panel puts an installed app's keyboard away.
-    c.focus, c.typing = false, false
-    gui.hide_keyboard()
   end
   return true
 end

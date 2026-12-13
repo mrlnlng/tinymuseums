@@ -634,7 +634,7 @@ export type VerifyEmailCodeResult =
   | { error: 'limited'; retryAfterSeconds: number }
 
 /** Spends a sign-in/sign-up code, making the member if this is their first one, then starts a session. */
-export async function verifyEmailCode(email: string, code: string): Promise<VerifyEmailCodeResult> {
+export async function verifyEmailCode(email: string, code: string, kind: SessionKind = 'web'): Promise<VerifyEmailCodeResult> {
   const canonical = canonicalEmail(email)
   const bucket = codeFailBucket(canonical)
   const locked = await blockedFor(bucket, CODE_FAILS)
@@ -659,7 +659,7 @@ export async function verifyEmailCode(email: string, code: string): Promise<Veri
 
   const { member, created } = await findOrCreateCodeMember(canonical, consumed)
   await purgeExpiredSessions()
-  return { started: await startSession(member), created }
+  return { started: await startSession(member, kind), created }
 }
 
 async function removeMember(memberId: string, email: string): Promise<void> {

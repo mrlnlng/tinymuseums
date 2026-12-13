@@ -1,0 +1,93 @@
+images {
+  image: "/assets/toolbar/map@3x.png"
+}
+images {
+  image: "/assets/toolbar/home@3x.png"
+}
+images {
+  image: "/assets/toolbar/backpack@3x.png"
+}
+images {
+  image: "/assets/toolbar/camera@3x.png"
+}
+images {
+  image: "/assets/toolbar/settings@3x.png"
+}
+images {
+  image: "/assets/toolbar/mail@3x.png"
+}
+images {
+  image: "/assets/toolbar/stamp@3x.png"
+}
+images {
+  image: "/assets/toolbar/percy@3x.png"
+}
+images {
+  image: "/assets/ui/panel.png"
+}
+images {
+  image: "/assets/minigames/round.png"
+}
+animations {
+  id: "map"
+  images {
+    image: "/assets/toolbar/map@3x.png"
+  }
+}
+animations {
+  id: "home"
+  images {
+    image: "/assets/toolbar/home@3x.png"
+  }
+}
+animations {
+  id: "backpack"
+  images {
+    image: "/assets/toolbar/backpack@3x.png"
+  }
+}
+animations {
+  id: "camera"
+  images {
+    image: "/assets/toolbar/camera@3x.png"
+  }
+}
+animations {
+  id: "settings"
+  images {
+    image: "/assets/toolbar/settings@3x.png"
+  }
+}
+animations {
+  id: "mail"
+  images {
+    image: "/assets/toolbar/mail@3x.png"
+  }
+}
+animations {
+  id: "stamp"
+  images {
+    image: "/assets/toolbar/stamp@3x.png"
+  }
+}
+animations {
+  id: "percy"
+  images {
+    image: "/assets/toolbar/percy@3x.png"
+  }
+}
+animations {
+  id: "panel"
+  images {
+    image: "/assets/ui/panel.png"
+  }
+}
+animations {
+  id: "round"
+  images {
+    image: "/assets/minigames/round.png"
+  }
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

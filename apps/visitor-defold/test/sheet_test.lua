@@ -191,16 +191,11 @@ test("account: a web guest asks for a code to sign in and up, then verifies it",
   eq(s.view, "menu"); eq(s.notice, Flow.ACCOUNT_READY)
 end)
 
-test("account: an installed app's guest goes to the browser for both, and its member signs out through the app", function()
+test("account: an installed app's guest signs in in the app, and its member signs out through the app", function()
   local s = Flow.new(true, "sign-in")
   Flow.set_member(s, { member = nil })
-  for _, it in ipairs(Flow.items(s)) do ok(it.kind ~= "field", "no fields: the browser asks for them") end
-  eq(Flow.act(s, "submit").browser, "sign-in")
-  Flow.act(s, "begin_create")
-  s.fields.month.text, s.fields.year.text = "1", "1990"
-  Flow.act(s, "birthday_next")
-  for _, it in ipairs(Flow.items(s)) do ok(it.kind ~= "field", "no fields on the browser hand-off") end
-  eq(Flow.act(s, "submit").browser, "create")
+  s.fields.email.text = "v@x.y"
+  eq(Flow.act(s, "submit").kind, "send_code")
   Flow.set_member(s, { member = { id = "m1", email = "" } })
   eq(Flow.act(s, "sign_out").sign_out, true)
 end)

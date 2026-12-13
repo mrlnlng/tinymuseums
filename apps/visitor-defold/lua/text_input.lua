@@ -245,4 +245,104 @@ function M.edit(value, kind, typed, max, multiline)
   return value, false
 end
 
+-- Installed-app fields over a panel that keeps its own value per field (the Studio). ---------------------
+-- values is { [field id] = text }; fd is a field spec (the same ones place_js takes). No Defold calls.
+
+-- The phone keyboard a field asks for: "password" | "email" | "number" | "default".
+function M.native_kind(fd)
+  if fd.password or fd.secret then return "password" end
+  if fd.keyboard == "email" or fd.autocomplete == "email" then return "email" end
+  if fd.keyboard == "number" then return "number" end
+  return "default"
+end
+
+-- One keyboard event into fd's value (kind "text" with typed, "backspace" or "enter"; the length limit and
+-- control-character stripping are M.edit's). Returns true when Enter submits a one-line field.
+function M.native_edit(values, fd, kind, typed)
+  local v, submit = M.edit(values[fd.id] or "", kind, typed, fd.max, fd.tag == "textarea")
+  values[fd.id] = v
+  return submit
+end
+
+-- The same answer parse_read gives the web path: { [id] = text } (every field, "" when empty) and the key.
+function M.native_read(fields, values, key)
+  local list = {}
+  for i, fd in ipairs(fields) do list[i] = values and values[fd.id] or "" end
+  list[#fields + 1] = key or ""
+  return M.parse_read(fields, list)
+end
+
+-- A fresh values table for fields, taking seed[id] where it is a string, cut to the field's limit.
+function M.native_seed(fields, seed)
+  local values = {}
+  for _, fd in ipairs(fields) do
+    local v = seed and seed[fd.id]
+    if type(v) ~= "string" then v = "" end
+    local list = chars(v)
+    while fd.max and #list > fd.max do list[#list] = nil end
+    values[fd.id] = table.concat(list)
+  end
+  return values
+end
+
+-- The longest ending of text that is at most w wide (width_of measures a string): a one-line field shows
+-- the end of what was typed, where the caret is.
+function M.tail_fit(text, w, width_of)
+  local list = chars(text)
+  -- Binary search the first start that fits (a shorter ending is never wider).
+  local lo, hi = 1, #list + 1
+  while lo < hi do
+    local mid = math.floor((lo + hi) / 2)
+    if width_of(table.concat(list, "", mid)) > w then lo = mid + 1 else hi = mid end
+  end
+  return table.concat(list, "", lo)
+end
+
+-- The gui keyboard type for a field; g is Defold's gui table (kept out of this module's requires).
+function M.keyboard_type(fd, g)
+  local kind = M.native_kind(fd)
+  return kind == "password" and g.KEYBOARD_TYPE_PASSWORD or kind == "email" and g.KEYBOARD_TYPE_EMAIL
+    or kind == "number" and g.KEYBOARD_TYPE_NUMBER or g.KEYBOARD_TYPE_DEFAULT
+end
+
+-- shortcut: Defold has no keyboard-height API, so the native on-screen keyboard's top is an ESTIMATE
+-- (iPhone: landscape ~57% of the screen height, portrait ~42%). Replace with the real value if Defold
+-- ever sends a keyboard-height event. Returns the y (same unit as w/h, down from the top) of the
+-- visible stage's bottom edge: h when the keyboard is down.
+M.KEYBOARD_LANDSCAPE, M.KEYBOARD_PORTRAIT = 0.57, 0.42
+function M.visible_bottom(w, h, keyboard_up)
+  if not keyboard_up then return h end
+  return h - h * ((w > h) and M.KEYBOARD_LANDSCAPE or M.KEYBOARD_PORTRAIT)
+end
+
+-- How far (layout px, >= 0) to translate the whole card UP so the focused field's bottom sits `margin`
+-- above the keyboard top. 0 when the field already clears it. The card's top is kept at or below the
+-- safe top when that is possible; when it is not, the field stays visible (its bottom reaches the
+-- keyboard top) and the card top gives way.
+function M.kb_lift(field_bottom, keyboard_top, margin, card_top, safe_top)
+  if not (field_bottom and keyboard_top) then return 0 end
+  margin, card_top, safe_top = margin or 0, card_top or 0, safe_top or 0
+  local want = field_bottom + margin - keyboard_top
+  if want <= 0 then return 0 end
+  local shift = math.min(want, math.max(0, card_top - safe_top))
+  local must = field_bottom - keyboard_top
+  if shift < must then shift = must end
+  return shift
+end
+
+-- What a native field draws: text (dots for a password, the end of a long line, a "|" caret while focused)
+-- and whether it is the grey placeholder.
+function M.native_shown(fd, text, focused, w, width_of)
+  text = text or ""
+  if text == "" and not focused then return fd.placeholder or "", true end
+  local s = text
+  if M.native_kind(fd) == "password" then s = ("\226\128\162"):rep(#chars(text)) end
+  if fd.tag ~= "textarea" then
+    local caret = focused and "|" or ""
+    s = M.tail_fit(s .. caret, w, width_of)
+    return s, false
+  end
+  return s .. (focused and "|" or ""), false
+end
+
 return M

@@ -214,7 +214,7 @@ local function layout(self)
     gui.set_size(self.admin_panel, vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
     gui.set_position(self.admin_panel, vmath.vector3(-(PANEL_W + 8) * 3, 0, 0))
   end
-  if changed_side then draw_admin(self) end
+  if changed_side and ADMIN then draw_admin(self) end
   -- Mute someone hangs to the left of the settings panel where there is room (the same place Admin
   -- tools' sideways panel takes); on a narrow portrait phone it lies over the panel instead.
   if self.chat_panel then

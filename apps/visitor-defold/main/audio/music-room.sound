@@ -1,0 +1,3 @@
+sound: "/assets/audio/music/room.ogg"
+looping: 1
+group: "music"

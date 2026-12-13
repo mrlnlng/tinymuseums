@@ -46,7 +46,7 @@ local function draw(self)
   end
   self.m = B.model(self.wallet, self.tab, current_kind())
   self.m.account_ask = Letters.account_invite_ready(Session.letters)
-  self.L = B.layout(self.m, self.W, self.H, Ops.measure, S.safe)
+  self.L = B.layout(self.m, self.W, self.H, Ops.measure, S.safe, not html5)
   self.scroll = B.clamp_scroll(self.scroll, self.L)
   Ops.paint(self.cv, self.L)
   Ops.set_scroll(self.cv, self.scroll)

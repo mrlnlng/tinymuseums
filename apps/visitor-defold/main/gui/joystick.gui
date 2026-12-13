@@ -1,0 +1,8 @@
+script: "/main/gui/joystick.gui_script"
+textures {
+  name: "joystick"
+  texture: "/main/gui/joystick.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 8

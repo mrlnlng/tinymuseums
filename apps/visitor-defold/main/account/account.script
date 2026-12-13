@@ -122,8 +122,15 @@ function final(self)
 end
 
 function on_message(self, message_id, message, sender)
-  if message_id == hash("sign_in") then sign_in(self)
-  elseif message_id == hash("sign_up") then sign_in(self, true)
+  if message_id == hash("sign_in") then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "sign-in" })
+  elseif message_id == hash("sign_up") then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "create" })
+  elseif message_id == hash("native_signed_in") then
+    -- The in-app code sign-in (main/sheets/): POST /api/me/code/verify answered with a token.
+    if type(message.token) == "string" and message.token ~= "" then
+      if persist() and not tmsecure.set(KEY, message.token) then probe("TM_ACCOUNT not saved") end
+      changed(self, message.token, message.member)
+      probe("TM_ACCOUNT signed-in " .. tostring(message.member))
+    end
   elseif message_id == hash("web_changed") then
     -- The web build's cookie session changed (main/sheets/): rooms reload who this is.
     if html5 then changed(self, nil, nil) end

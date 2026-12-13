@@ -202,3 +202,23 @@ components {
   id: "music-hall"
   component: "/main/audio/music-hall.sound"
 }
+components {
+  id: "music-atelier"
+  component: "/main/audio/music-atelier.sound"
+}
+components {
+  id: "music-pond"
+  component: "/main/audio/music-pond.sound"
+}
+components {
+  id: "music-room"
+  component: "/main/audio/music-room.sound"
+}
+components {
+  id: "music-odyssey-beach"
+  component: "/main/audio/music-odyssey-beach.sound"
+}
+components {
+  id: "music-odyssey-sea"
+  component: "/main/audio/music-odyssey-sea.sound"
+}

@@ -229,7 +229,7 @@ local function cross(p, cx, cy, size, color)
   p:box({ x = cx - size / 2, y = cy - 1.5, w = size, h = 3 }, color, 1.5, { rotation = -45 })
 end
 
-local function card_rect(W, H, safe, count, extra)
+local function card_rect(W, H, safe, count, extra, center)
   local s = safe or {}
   local sl, sr, st = s.left or 0, s.right or 0, s.top or 0
   local avail_w = W - sl - sr
@@ -248,7 +248,12 @@ local function card_rect(W, H, safe, count, extra)
   if h < 220 then h = math.max(120, max_h) end
   local x = W - sr - margin - w
   if x < sl + margin then x = sl + margin end
-  return { x = x, y = st + margin, w = w, h = h, gap = gap, pad = pad, slot_w = slot_w, slot_h = slot_h,
+  local y = st + margin
+  if center then -- the installed app opens it in the middle of the screen
+    x = sl + (avail_w - w) / 2
+    y = st + (H - st - (s.bottom or 0) - h) / 2
+  end
+  return { x = x, y = y, w = w, h = h, gap = gap, pad = pad, slot_w = slot_w, slot_h = slot_h,
     rows = rows, content = content, margin = margin }
 end
 
@@ -309,10 +314,10 @@ local function slot_image(p, item, r)
 end
 
 -- The panel for model m at W x H. Returns { ops, hits, card, clip, content, meta } as CSS px, y down.
-function M.layout(m, W, H, measure, safe)
+function M.layout(m, W, H, measure, safe, center)
   local count = M.count(m, m.tab)
   -- A guest/loading notice sits above the grid: give it room so three rows still fit on a tall card.
-  local c = card_rect(W, H, safe, count, m.status ~= "ready" and 80 or 0)
+  local c = card_rect(W, H, safe, count, m.status ~= "ready" and 80 or 0, center)
   local p = M.painter(W, H, measure)
   p:box({ x = 0, y = 0, w = W, h = H }, C.scrim, 0)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })

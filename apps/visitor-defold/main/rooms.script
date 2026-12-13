@@ -4,6 +4,7 @@
 -- trip under way is dropped (ScreenChrome.tsx: one trip at a time). The input focus
 -- sits here, so input reaches only the enabled room. Session.gen moves on every change, so a late
 -- callback from a room that was left can tell it is stale.
+require "lua.http_ua"
 local Session = require "main.session"
 local Route = require "lua.route"
 local Wheel = require "lua.wheel"

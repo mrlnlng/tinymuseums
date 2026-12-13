@@ -10,5 +10,7 @@ namespace tmsecure
     bool Get(const char* key, std::string& out); // false when absent or unreadable
     bool Remove(const char* key);
     bool Random(uint8_t* out, uint32_t len);     // the platform's cryptographic random source
+    bool Paste(std::string& out);                // clipboard text; false when empty or unavailable
+    void PlaybackSession();                      // iOS: sound plays with the silent switch on; elsewhere nothing
     bool Supported();
 }

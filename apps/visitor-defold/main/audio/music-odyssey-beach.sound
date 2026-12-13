@@ -1,0 +1,3 @@
+sound: "/assets/audio/music/odyssey-beach.ogg"
+looping: 1
+group: "music"

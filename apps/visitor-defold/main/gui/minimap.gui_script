@@ -339,9 +339,10 @@ function init(self)
   gui.set_euler(self.fold, vmath.vector3(0, 0, self.collapsed and 90 or 0))
   layout(self)
   self.layout_sig = ("%.1f %.1f %.4f"):format(self.S.css_w, self.S.css_h, self.S.css)
-  -- On the web the toolbar's map button and Percy's mail own this corner (the owner's toolbar mock).
-  self.retired = html5 ~= nil
-  if self.retired then msg.post("#", "cover", { on = true }) end
+  -- The toolbar's map button and Percy's mail own this corner on the web AND in the native app
+  -- (the owner retired the minimap); on a native build the GUI must not draw or take taps either.
+  self.retired = true
+  msg.post("#", "cover", { on = true })
 end
 
 function update(self, dt)

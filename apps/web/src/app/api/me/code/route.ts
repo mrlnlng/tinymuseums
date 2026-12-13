@@ -8,7 +8,7 @@ import {
 } from '@tiny/core'
 import { clientIp } from '@/shared/lib/client-ip'
 import {
-  checkMutation,
+  checkSignInMutation,
   codeLimited,
   emailRateKey,
   json,
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     return json({ sent: true, resendAfterSeconds: RESEND_AFTER_SECONDS })
   }
 
-  const denied = checkMutation(request, true)
+  const denied = checkSignInMutation(request)
   if (denied) return denied
 
   const email = canonicalEmail(typeof input.email === 'string' ? input.email : '')

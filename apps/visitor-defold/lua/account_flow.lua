@@ -21,7 +21,6 @@ M.RESEND_SENT = "Sent again."
 M.SPAM = "Not there? Look in your spam or junk folder for an email from hello@tinymuseums.com."
 M.ACCOUNT_READY = "Your account is ready."
 M.NEWS_UNVERIFIED = "Confirm your email first."
-M.IN_BROWSER = "You'll finish in your browser, then come back here."
 M.WARNING = "Some of your saved things haven't reached the server yet \226\128\148 continuing would lose them."
 M.MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }
 M.NAME_ERRORS = {
@@ -98,6 +97,35 @@ function M.new(native, mode, seed, alone, home, opts)
   }
 end
 
+-- Keeping the native flow across a close (a stray backdrop tap, the X, or a trip to the mail app for the
+-- sign-in code). The sheet holds { state, at, version } at close and asks M.keep at the next open.
+M.KEEP_SECONDS = 15 * 60
+
+-- What to hold when the sheet closes: nil when the flow is finished or signed in (the success views).
+function M.snapshot(s, now, version)
+  if type(s) ~= "table" or s.member or s.deleted or s.view == "menu" or s.view == "deleted" then return nil end
+  return { state = s, at = now, version = version }
+end
+
+-- Whether to reuse a held flow. Fresh when: nothing held, older than KEEP_SECONDS (or a clock that went
+-- back), the member/session moved (version), or the open asks for a mode the held flow is not in.
+function M.keep(saved, now, version, req_mode, from_home)
+  if type(saved) ~= "table" or type(saved.state) ~= "table" then return false end
+  local s = saved.state
+  if s.member or s.deleted then return false end
+  if now - (saved.at or 0) > M.KEEP_SECONDS or now < (saved.at or 0) then return false end
+  if saved.version ~= version then return false end
+  if req_mode ~= nil and req_mode ~= s.mode then return false end
+  if (from_home == true) ~= (s.from_home == true) then return false end
+  return true
+end
+
+-- A held flow comes back idle: nothing in flight, no keyboard, the dirty-writes prompt gone.
+function M.revive(s)
+  s.busy, s.busy_kind, s.pending = false, nil, nil
+  return s
+end
+
 local function title(text, size, fixed) return { kind = "title", text = text, size = size, fixed = fixed } end
 local function note(text, size, align) return { kind = "note", text = text, size = size or 16, align = align or "center" } end
 local function note_runs(runs, size, align) return { kind = "note_runs", runs = runs, size = size or 16, align = align or "center" } end
@@ -149,6 +177,36 @@ end
 function M.code_digits(text)
   if type(text) ~= "string" then return "" end
   return (text:gsub("%D", ""):sub(1, 6))
+end
+
+-- The sign-in code inside text copied from a mail ("Your code is 123 456"): the first run of exactly six
+-- digits, or the spaced/dashed 3+3 form. Longer or shorter digit runs (an order number) are skipped.
+function M.clipboard_code(text)
+  if type(text) ~= "string" or #text > 4000 then return nil end
+  local i, n = 1, #text
+  while i <= n do
+    local a, b = text:find("%d+", i)
+    if not a then return nil end
+    local run = text:sub(a, b)
+    if #run == 6 then return run end
+    if #run == 3 then
+      local sep = text:sub(b + 1, b + 1)
+      if sep == " " or sep == "-" then
+        local second = text:match("^(%d+)", b + 2)
+        if second and #second == 3 then return run .. second end
+      end
+    end
+    i = b + 1
+  end
+  return nil
+end
+
+-- A single email address copied on its own (surrounding whitespace trimmed), else nil.
+function M.clipboard_email(text)
+  if type(text) ~= "string" or #text > 320 then return nil end
+  local e = text:match("^%s*(.-)%s*$")
+  if e ~= "" and M.email_ok(e) then return e end
+  return nil
 end
 
 -- A code is verified at most once: an answered or in-flight code stays in verify_code, so a redraw
@@ -268,11 +326,6 @@ end
 
 local function details_items(s)
   local items = { progress("Step 2 of 2", 2, true), title("Your email", 26, true) }
-  if s.native then
-    items[#items + 1] = note(M.IN_BROWSER, 16)
-    items[#items + 1] = button("Continue in browser", "submit", "pink")
-    return items
-  end
   items[#items + 1] = field_item(s.fields.email, "email", "Email", { error = s.errors.email })
   items[#items + 1] = { kind = "check", text = "Email me museum news now and then", checked = s.news_opt_in, action = "toggle_news_opt_in" }
   items[#items + 1] = button(action_label(s, "submit", "Email me a code"), "submit", "pink", s.busy)
@@ -283,14 +336,9 @@ end
 
 local function signin_items(s)
   local items = { title("Welcome back", 30, true) }
-  if s.native then
-    items[#items + 1] = note(M.IN_BROWSER, 16)
-    items[#items + 1] = button("Continue in browser", "submit", "pink", s.busy)
-  else
-    items[#items + 1] = field_item(s.fields.email, "email", "Email", { error = s.errors.email })
-    items[#items + 1] = button(action_label(s, "submit", "Email me a code"), "submit", "pink", s.busy)
-    if s.error then items[#items + 1] = error(s.error) end
-  end
+  items[#items + 1] = field_item(s.fields.email, "email", "Email", { error = s.errors.email })
+  items[#items + 1] = button(action_label(s, "submit", "Email me a code"), "submit", "pink", s.busy)
+  if s.error then items[#items + 1] = error(s.error) end
   items[#items + 1] = note_runs({
     { text = "New here? ", font = "body" },
     { text = "Make an account", font = "body", action = "switch_mode" },
@@ -559,7 +607,7 @@ local function set_view(s, view)
 end
 
 -- A button's action. Returns what the sheet must do: nil (redrawn), { close = true }, { link = "/privacy" },
--- { browser = "sign-in" | "create" } for a native guest, { sign_out = true } for a native member
+-- { sign_out = true } for a native member
 -- (main/account/account.script), or { request = { method, path, body }, kind } to send and hand back to M.answer.
 function M.act(s, action, random_seed)
   local F = s.fields
@@ -672,7 +720,6 @@ function M.act(s, action, random_seed)
   elseif action == "submit" then
     clear_errors(s)
     if not s.member then
-      if s.native then return { browser = s.view == "details" and "create" or "sign-in" } end
       if s.view == "details" or s.view == "signin" then
         local email = Sheet.trim(F.email.text)
         if not M.email_ok(email) then s.errors.email = M.EMAIL_INVALID; return nil end
@@ -707,6 +754,15 @@ function M.act(s, action, random_seed)
     s.busy = false
   end
   return nil
+end
+
+-- A sign-in answer (POST /api/me/code/verify, 200) from the installed app, which has no cookie: the
+-- server adds { token, expiresAt }. Returns token, member id, or nil when the answer carries none.
+function M.native_session(body)
+  if type(body) ~= "table" or type(body.token) ~= "string" or body.token == "" then return nil end
+  local id = type(body.member) == "table" and body.member.id or body.id
+  if type(id) ~= "string" or id == "" then return nil end
+  return body.token, id
 end
 
 -- The member as GET /api/me answers it ({ member: { id, email, emailVerified, news, memberSince } | null }).

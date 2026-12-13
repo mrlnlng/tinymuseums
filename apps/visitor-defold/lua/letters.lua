@@ -278,6 +278,15 @@ local function try_deliver(progress, letter)
   if not unlocked(progress, letter) or contains(progress.delivered, letter.id) or not trigger_met(progress, letter) then
     return progress
   end
+  if progress.account == true and letter.shows == "account-creation" then
+    -- Owner's call (QA #10): a member already has the account letter 4 asks for, so it is skipped:
+    -- delivered, read and complete at once, and letter 5 follows.
+    return copy_progress(progress, {
+      delivered = append(progress.delivered, letter.id),
+      opened = contains(progress.opened, letter.id) and progress.opened or append(progress.opened, letter.id),
+      completed = contains(progress.completed, letter.id) and progress.completed or append(progress.completed, letter.id),
+    })
+  end
   return copy_progress(progress, { delivered = append(progress.delivered, letter.id) })
 end
 

@@ -483,3 +483,12 @@ test("letters: a guest's device record keeps the active letter and counters, and
   eq(L.parse_guest({ delivered = {} }), nil)
   eq(L.parse_guest(nil), nil)
 end)
+
+test("letters: a member skips letter 4 (the account letter) and gets letter 5", function()
+  local p = through_letter_3(true)
+  local waiting = L.unopened_letters(p)
+  for _, l in ipairs(waiting) do ok(l.id ~= 4, "letter 4 must not wait for a member") end
+  local has5 = false
+  for _, id in ipairs(p.delivered) do if id == 5 then has5 = true end end
+  ok(has5, "letter 5 delivered")
+end)

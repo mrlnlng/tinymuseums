@@ -28,7 +28,22 @@ export interface PlacementOwnership {
   hasPainting(pieceId: string): boolean
   /** Optional for older callers; a finish is not owned without it. */
   ownsFinish?(finishId: string): boolean
+  /** The member's own signed painting, by painting id. Optional for older callers; not owned without it. */
+  ownsArtwork?(paintingId: string): boolean
 }
+
+/** A member-painted work on the wall: `art:<painting uuid>`. */
+export const ART_REF_PREFIX = 'art:'
+
+export function isArtRef(ref: string): boolean {
+  return ref.startsWith(ART_REF_PREFIX)
+}
+
+/**
+ * THE SWITCH: whether visitors see `art:` placements in someone else's room. Off for now; the room page
+ * view is the only reader. Flip this one line to turn it on.
+ */
+export const SHOW_ART_TO_VISITORS = false
 
 const ID = /^[A-Za-z0-9_-]{4,40}$/
 /** Room for floating-point noise when a prop sits flush against a zone's edge. */
@@ -125,7 +140,10 @@ export function validatePlacements(
     const fail = (reason: string) => ({ ok: false as const, reason, id: placement.id })
     const zone = theme.zones[placement.zone]
     if (!zone) return fail('unknown_zone')
-    if (!zone.accepts.includes(placement.kind)) return fail('zone_rejects_kind')
+    // Art hangs on the wall of a room that takes props; the theme need not list 'painting' there.
+    const artOnWall =
+      placement.kind === 'painting' && isArtRef(placement.ref) && placement.zone === 'wall' && zone.accepts.includes('prop')
+    if (!zone.accepts.includes(placement.kind) && !artOnWall) return fail('zone_rejects_kind')
     const count = (filled.get(placement.zone) ?? 0) + 1
     if (zone.capacity !== undefined && count > zone.capacity) return fail('zone_full')
     filled.set(placement.zone, count)
@@ -236,7 +254,10 @@ export function validatePlacements(
       if (props.has(placement.ref)) return fail('duplicate_prop')
       props.add(placement.ref)
     } else if (placement.kind === 'painting') {
-      if (!can.hasPainting(placement.ref)) return fail('unknown_painting')
+      if (isArtRef(placement.ref)) {
+        if (!can.ownsArtwork?.(placement.ref.slice(ART_REF_PREFIX.length))) return fail('unknown_painting')
+        if (placement.x < zone.minX - EDGE_SLACK || placement.x > zone.maxX + EDGE_SLACK) return fail('out_of_bounds')
+      } else if (!can.hasPainting(placement.ref)) return fail('unknown_painting')
       if (paintings.has(placement.ref)) return fail('duplicate_painting')
       paintings.add(placement.ref)
     } else if (placement.kind === 'mess') {

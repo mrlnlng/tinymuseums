@@ -195,6 +195,7 @@ function M:update(f)
       end
     end
     table.sort(shown, function(a, b)
+      if (a.staff or false) ~= (b.staff or false) then return a.staff == true end
       local da, db = math.abs(a.x - HALL_ENTRANCE_X), math.abs(b.x - HALL_ENTRANCE_X)
       if da ~= db then return da < db end
       return a.id < b.id
@@ -217,6 +218,10 @@ function M:update(f)
   end
 
   local limit = hall and HALL_MAX_DRAWN or MAX_DRAWN
+  -- A fixed keeper is always drawn: it does not take one of the hall's few resident places.
+  if hall then
+    for _, s in ipairs(shown) do if s.staff then limit = limit + 1 end end
+  end
   local resident_limit = math.min(#shown, limit)
   for i = 1, resident_limit do
     local s = shown[i]

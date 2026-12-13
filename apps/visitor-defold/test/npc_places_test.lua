@@ -115,20 +115,20 @@ test("npc places: a personal room lists its hall door and only the seats, desks 
   eq(#info.places, 5)
 end)
 
-test("npc places: Gus alone lives in the personal room; Ned and Juno come only to build", function()
+test("npc places: Gus alone lives in the personal room; Juno comes only to build", function()
   local info = Places.personal_info({ doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = 12 - 0.6 })
   local alone = Places.personal_staff(info)
   eq(#alone, 1); eq(alone[1].id, "bram")
   eq(#Places.personal_staff(info, false), 1)
   local crew = Places.personal_staff(info, true)
-  eq(#crew, 3); eq(crew[2].id, "bun"); eq(crew[3].id, "button")
+  eq(#crew, 2); eq(crew[2].id, "button")
 end)
 
 test("npc places: the personal room's staff stand inside it, apart, and off the door", function()
   for _, width in ipairs({ 12, 15, 17.5, 20 }) do
     local info = Places.personal_info({ doors = { hall = { x = 1.0 } }, min_x = 0.6, max_x = width - 0.6 })
     local staff = Places.personal_staff(info, true)
-    eq(#staff, 3, "the room holds only Gus, Ned and Juno")
+    eq(#staff, 2, "the room holds only Gus and Juno")
     local ids, xs_ = {}, {}
     for i, s in ipairs(staff) do
       ids[i] = s.id; xs_[i] = s.x
@@ -136,7 +136,7 @@ test("npc places: the personal room's staff stand inside it, apart, and off the 
       ok(math.abs(s.x - 1.0) > 1.0, s.id .. " clear of the door")
       if i > 1 then ok(s.x < xs_[i - 1], s.id .. " stands left of the face before it") end
     end
-    eq(table.concat(ids, ","), "bram,bun,button")
-    near(xs_[1] - xs_[2], 1.1, 1e-9); near(xs_[2] - xs_[3], 1.1, 1e-9)
+    eq(table.concat(ids, ","), "bram,button")
+    near(xs_[1] - xs_[2], 1.1, 1e-9)
   end
 end)

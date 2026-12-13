@@ -105,13 +105,13 @@ test("npc layer: personal staff start in their row and a talked-to face stops", 
   local out = layer:update({ dt = 0.1, now = 0, clock = clock, info = info, player_x = 1.85, staff = staff })
   local ids = {}
   for _, d in ipairs(out) do ids[d.id] = { x = d.x, sheet = d.sheet } end
-  near(ids.bram.x, 11.8); near(ids.bun.x, 10.7); near(ids.button.x, 9.6)
+  near(ids.bram.x, 11.8); near(ids.button.x, 10.7)
   eq(ids.bram.sheet, "idle")
-  local held = layer:update({ dt = 0.1, now = 100, clock = clock + 100, info = info, player_x = 2.0, staff = staff, talk = "bun" })
-  local bun
-  for _, d in ipairs(held) do if d.id == "bun" then bun = d end end
-  ok(bun, "Ned kept drawing while talking")
-  eq(bun.facing, -1, "Ned turns to the visitor on his left")
+  local held = layer:update({ dt = 0.1, now = 100, clock = clock + 100, info = info, player_x = 2.0, staff = staff, talk = "button" })
+  local juno
+  for _, d in ipairs(held) do if d.id == "button" then juno = d end end
+  ok(juno, "Juno kept drawing while talking")
+  eq(juno.facing, -1, "Juno turns to the visitor on her left")
 end)
 
 test("npc layer: the owner's staff wander inside, and reduced motion holds their spots", function()
@@ -140,7 +140,7 @@ test("npc layer: the owner's staff wander inside, and reduced motion holds their
       end
     end
   end
-  for _, id in ipairs({ "bram", "bun", "button" }) do
+  for _, id in ipairs({ "bram", "button" }) do
     ok(seen[id], id .. " was drawn")
     ok(high[id] - low[id] > 0.4, id .. " stayed put for 40 s")
   end
@@ -159,4 +159,22 @@ test("npc layer: the pond draws only Wade", function()
     end
   end
   ok(seen.moss, "Wade walks the pond")
+end)
+
+test("npc layer: Ochre keeps the Gift shop desk in the hall and never wanders, even past the four-face limit", function()
+  local layout = { centerX = { 8, 11, 14, 17, 20, 23 }, pedestalX = { 9.5, 15.5 }, totalLength = 26, cafeX = 25, giftShopX = 27 }
+  local info = Places.hall_info(layout, -3.6)
+  local keepers = Places.hall_keepers(layout)
+  eq(#keepers, 1); eq(keepers[1].id, "bun"); near(keepers[1].x, 26.3)
+  eq(#Places.hall_keepers({ totalLength = 26 }), 0, "no Gift shop, no keeper")
+  local layer = Layer.new("hall", function() return 0.5 end)
+  local clock = 1795000000000
+  for i = 0, 400 do
+    local out = layer:update({ dt = 0.25, now = i * 250, clock = clock + i * 250, info = info, player_x = 1, staff = keepers })
+    local found
+    for _, d in ipairs(out) do if d.id == "bun" then found = d end end
+    ok(found, "Ochre is drawn at step " .. i)
+    near(found.x, 26.3, 1e-9)
+    ok(not WANDERERS.bun, "Ochre is not a wanderer")
+  end
 end)

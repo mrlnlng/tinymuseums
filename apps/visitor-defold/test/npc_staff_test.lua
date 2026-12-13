@@ -46,7 +46,7 @@ test("npc staff: the personal room keeps staff off its door and broom", function
       ok(s.job.staff and info.staffMaxX, s.id .. " has a staff-only right edge")
     end
   end
-  eq(wanderers, 3, "Gus, Ned and Juno; Percy stays in the galleries")
+  eq(wanderers, 2, "Gus and Juno; Percy stays in the galleries")
 end)
 
 test("npc staff: each walks, works furniture, stays inside, and never parks on a keep-out", function()

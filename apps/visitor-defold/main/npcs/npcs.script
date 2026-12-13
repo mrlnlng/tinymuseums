@@ -249,7 +249,8 @@ function on_message(self, message_id, message)
     self.z_layers = Z
     self.info = Places.hall_info(message.layout, atelier_x)
     self.guides = guides
-    self.staff_base, self.staff_draw = nil, nil
+    -- The hall's fixed keepers (Ochre at the Gift shop desk) are its only staff faces.
+    self.staff_base, self.staff_draw = Places.hall_keepers(message.layout), nil
   elseif message_id == hash("npc_room") then
     -- A side room says which room it is; atelier and pond build their places here, a personal room
     -- passes the furniture it actually stands (rooms/*/room.ts npc info).

@@ -112,21 +112,35 @@ local function staff_job(id, visits, stroll)
 end
 local STAFF_JOBS = {
   bram = staff_job("bram", { "desk", "board", "seat" }, 0.35),
-  bun = staff_job("bun", { "seat", "desk" }, 0.4),
   button = staff_job("button", { "board", "seat" }, 0.4),
 }
--- Gus lives in the room. Ned and Juno only come in (`builders`) while they build the furniture the owner
--- has just bought, then leave again.
+-- Gus lives in the room. Juno only comes in (`builders`) while she builds the furniture the owner
+-- has just bought, then leaves again. Ned is now Ochre, the paint seller, and keeps the hall's shop.
 function M.personal_staff(info, builders)
   local right = info.staffMaxX or (info.maxX - 1.6)
   local out = { { id = "bram", x = right, job = STAFF_JOBS.bram, wanders = true } }
   if builders then
-    out[#out + 1] = { id = "bun", x = right - STAFF_GAP, job = STAFF_JOBS.bun, wanders = true }
-    out[#out + 1] = { id = "button", x = right - 2 * STAFF_GAP, job = STAFF_JOBS.button, wanders = true }
+    out[#out + 1] = { id = "button", x = right - STAFF_GAP, job = STAFF_JOBS.button, wanders = true }
   end
   return out
 end
 M.BUILDERS_SECONDS = 14
+
+-- Hall keepers stand at a fixed post and never wander: `at` is the hall layout field of the desk they
+-- keep, dx their offset from it, facing the way they face until a visitor talks to them. A later keeper
+-- (the auctioneer at the gallery plinth) is one more row here.
+M.HALL_KEEPERS = {
+  { id = "bun", at = "giftShopX", dx = -0.7, facing = -1 },
+}
+-- The keepers whose desk the layout has built, in the shape the NPC layer's fixed staff faces take.
+function M.hall_keepers(layout)
+  local out = {}
+  for _, k in ipairs(M.HALL_KEEPERS) do
+    local x = layout[k.at]
+    if x then out[#out + 1] = { id = k.id, x = x + k.dx, facing = k.facing, wanders = false } end
+  end
+  return out
+end
 
 -- The broom leans just inside the owner's door (lua/room_broom.lua M.BROOM.x), where staff must not
 -- park: its tap belongs to the broom. Kept here so a personal room's NPC info carries its own

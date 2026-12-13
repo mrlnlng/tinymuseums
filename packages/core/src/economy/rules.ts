@@ -20,6 +20,8 @@ export const SOURCES = {
   // Wade's trade is a conversion of held bucket items, not new earnings: the ceiling is high enough
   // that the server's listed price is always paid, even for a full batch.
   pondJunk: { limit: 'daily', cap: 100_000 },
+  // The free paint starter kit: one claim per member, recorded in paint_starter_kits (server-internal, no stamps).
+  paintkit: { limit: 'once' },
 } as const
 
 export type SourceId = keyof typeof SOURCES

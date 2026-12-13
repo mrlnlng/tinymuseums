@@ -13,6 +13,10 @@ import {
 import { THEMES } from '../rooms/themes.ts'
 
 const expected: Record<string, number> = {
+  'easel:3': 150,
+  'easel:4': 300,
+  'easel:5': 500,
+  'easel:6': 800,
   'bow:kiki': 60,
   'bow:flower-crown': 60,
   'bow:hibiscus-blue': 60,
@@ -125,7 +129,7 @@ const expected: Record<string, number> = {
   'clean:mess-floor-wear': 30,
 }
 
-const slots: readonly string[] = ['bow', 'costume', 'character', 'prop', 'finish', 'room', 'clean', 'keepsake']
+const slots: readonly string[] = ['bow', 'costume', 'character', 'prop', 'finish', 'room', 'clean', 'keepsake', 'easel']
 
 test('the catalog is exactly the wardrobe and prop list, keyed by slot:id', () => {
   assert.deepEqual(Object.keys(ITEMS).sort(), Object.keys(expected).sort())

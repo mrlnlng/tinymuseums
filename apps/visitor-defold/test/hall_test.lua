@@ -262,3 +262,48 @@ test("hall: the Odyssey Dash door stands just right of Jiji Learns to Fish, and 
   local t = Hall.new(DOORS); t:add_page(p)
   eq(t:build().odysseyX, door.x)
 end)
+
+test("hall: The Odyssey Dash's door carries its name on a plaque, like a labelled room door", function()
+  local Signs = require "lua.signs"
+  local plain = Hall.new(DOORS); plain:add_page(page(33, 0, 12, nil))
+  local l0 = plain:build()
+  local without = Hall.door_signs(plain.door_defs, l0)
+  eq(#without, 2) -- the two room doors only, while Jiji is not on the wall
+  local p = page(33, 0, 12, nil)
+  p.slots[1].display.pieceId = Hall.ODYSSEY_DOOR.piece_id
+  local h = Hall.new(DOORS); h:add_page(p)
+  local l = h:build()
+  local signed = Hall.door_signs(h.door_defs, l)
+  eq(#signed, 3)
+  local fish = signed[3]
+  eq(fish.label, "The Odyssey Dash"); eq(fish.x, l.odysseyX)
+  local set = Signs.doors(signed)
+  local label
+  for _, lab in ipairs(set.labels) do if lab.text == "THE ODYSSEY DASH" then label = lab end end
+  ok(label ~= nil, "the sign reads THE ODYSSEY DASH")
+  -- Over the 2.4-unit door, as high above its top as the lobby plaque is above the entrance.
+  local top = Layout.HALL_DOOR_FOOT + Hall.ODYSSEY_DOOR.height
+  ok(math.abs(label.y - (top + Signs.SIGN.centerY - (Signs.DOOR_FOOT + Signs.DOOR_HEIGHT))) < 1e-9)
+  eq(label.x, l.odysseyX)
+end)
+
+test("hall: the museum map's spots stand where their parts of the hall are, once loaded", function()
+  local p = page(33, 0, 12, 12)
+  p.slots[1].display.pieceId = Hall.ODYSSEY_DOOR.piece_id
+  local h = Hall.new(DOORS); h:add_page(p)
+  local l = h:build()
+  eq(Hall.spot_x(l, "entrance", 0.3), 0.3)
+  eq(Hall.spot_x(l, "gallery", 0.3), l.centerX[1])
+  eq(Hall.spot_x(l, "odyssey", 0.3), l.odysseyX)
+  eq(Hall.spot_x(l, "cafe", 0.3), l.cafeX); ok(l.cafeX ~= nil) -- 12 paintings: the cafe follows the tenth
+  eq(Hall.spot_x(l, "giftShop", 0.3), nil) -- the gift shop comes with the last page
+  eq(Hall.spot_x(l, "nowhere", 0.3), nil)
+  h:add_page(page(33, 12, 12, 24)); h:add_page(page(33, 24, 2, nil))
+  l = h:build()
+  eq(Hall.spot_x(l, "giftShop", 0.3), l.giftShopX); ok(l.giftShopX ~= nil)
+  -- Near spots are a walk, far ones a dip to dark.
+  eq(Hall.spot_move(0.3, l.centerX[1]), "walk")
+  eq(Hall.spot_move(0.3, l.odysseyX), "walk")
+  eq(Hall.spot_move(0.3, l.cafeX), "dip")
+  eq(Hall.spot_move(l.cafeX, l.giftShopX), "dip")
+end)

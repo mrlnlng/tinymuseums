@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
-import { REPORTS_PER_DEVICE_PER_DAY, REPORT_THRESHOLD, reportArt } from '../src/domain/art-reports.ts'
+import { REPORTS_PER_DEVICE_PER_DAY, REPORT_THRESHOLD, listArtReports, moderateArt, reportArt } from '../src/domain/art-reports.ts'
+import { closeLot, createLot } from '../src/domain/auction.ts'
 import { signUp } from '../src/domain/members.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
 
@@ -105,4 +106,32 @@ test('reports before since are not counted', async () => {
   const since = new Date(Date.now() - 60 * 60 * 1000)
   const c = await report(p, `${tag}c`, { since })
   assert.deepEqual(c, { status: 'accepted', distinct: 1, thresholdReached: false })
+})
+
+test('hide withdraws an open lot and restore starts a new review', async () => {
+  const owner = await painter()
+  const id = await painting()
+  await query("update paintings set owner_id = $2, status = 'listed' where id = $1", [id, owner])
+  const lot = await queryOne<{ id: string }>(
+    `insert into auction_lots (painting_id, seller_id, reserve, appraisal, closes_at)
+     values ($1, $2, 0, 100, now() - interval '1 hour') returning id`,
+    [id, owner],
+  )
+  const tag = randomUUID()
+  for (const n of ['a', 'b', 'c']) await report(id, `${tag}${n}`)
+  assert.equal(await closeLot(lot!.id), 'skipped')
+  assert.equal((await queryOne<{ status: string }>(
+    'select status from auction_lots where id = $1', [lot!.id],
+  ))?.status, 'withdrawn')
+  const hidden = await queryOne<{ status: string; hidden_at: Date }>(
+    'select status, hidden_at from paintings where id = $1', [id],
+  )
+  assert.equal(hidden?.status, 'signed')
+  assert.ok(hidden.hidden_at)
+  assert.deepEqual(await createLot(owner, id, 'none'), { ok: false, reason: 'not_signed' })
+  assert.ok((await listArtReports()).some((item) => item.id === id && item.distinct === 3))
+
+  assert.equal(await moderateArt(id, 'restore'), true)
+  assert.ok(!(await listArtReports()).some((item) => item.id === id))
+  assert.deepEqual(await report(id, `${tag}a`), { status: 'accepted', distinct: 1, thresholdReached: false })
 })

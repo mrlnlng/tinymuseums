@@ -401,6 +401,7 @@ export async function roomPageView(
     slug: string
     theme: string
     published: unknown
+    visibleArt: string[]
     canView: boolean
     canEdit: boolean
     open: boolean
@@ -417,6 +418,9 @@ export async function roomPageView(
             ((r.kind = 'shared' and $3::boolean)
               or (r.kind = 'personal' and $2::uuid is not null and r.owner_member_id = $2::uuid)) as "canEdit",
             m.display_name, m.name_seed,
+            array(select 'art:' || p.id from paintings p
+                   where p.owner_id = r.owner_member_id and p.hidden_at is null
+                     and p.status = 'signed') as "visibleArt",
             (select array_agg(w.item_id) from wallet_items w
               where w.member_id = r.owner_member_id and w.item_id like 'room:%') as sizes
        from rooms r
@@ -433,7 +437,8 @@ export async function roomPageView(
     canView: row.canView,
     canEdit: row.canEdit,
     published: row.canView
-      ? withoutFreeMesses(saved).filter((p) => SHOW_ART_TO_VISITORS || row.canEdit || !(p.kind === 'painting' && isArtRef(p.ref)))
+      ? withoutFreeMesses(saved).filter((p) => row.canEdit || !(p.kind === 'painting' && isArtRef(p.ref))
+          || (SHOW_ART_TO_VISITORS && row.visibleArt.includes(p.ref)))
       : [],
     ownerName: row.canView && (row.display_name !== null || row.name_seed !== null) ? nameOf(row).name : null,
     open: row.open,

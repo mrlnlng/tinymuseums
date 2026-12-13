@@ -165,11 +165,12 @@ interface PaintingRow extends AppraisalRow {
   owner_id: string | null
   status: string
   title: string | null
+  hidden_at: Date | null
 }
 
 async function lockPainting(client: PoolClient, id: string): Promise<PaintingRow | null> {
   const { rows } = await client.query<PaintingRow>(
-    `select id, owner_id, status, title, features, quality, appraisal, algo_version, canvas_id
+    `select id, owner_id, status, title, features, quality, appraisal, algo_version, canvas_id, hidden_at
        from paintings where id = $1 for update`,
     [id],
   )
@@ -189,7 +190,7 @@ export async function createLot(memberId: string, paintingId: string, reserve: R
     await client.query(`select pg_advisory_xact_lock(hashtext('auction-seller:' || $1))`, [memberId])
     const p = await lockPainting(client, paintingId)
     if (!p || p.owner_id !== memberId) return { ok: false, reason: 'not_found' }
-    if (p.status !== 'signed') return { ok: false, reason: 'not_signed' }
+    if (p.status !== 'signed' || p.hidden_at) return { ok: false, reason: 'not_signed' }
     const a = appraisalFromRow(p)
     if (!a) return { ok: false, reason: 'not_appraised' }
     if (!a.listable) return { ok: false, reason: 'not_listable' }
@@ -239,18 +240,23 @@ interface LotRow {
   due: boolean
 }
 
-async function lockLot(client: PoolClient, lotId: string): Promise<LotRow | null> {
+async function lockLot(client: PoolClient, lotId: string): Promise<(LotRow & { painting: PaintingRow }) | null> {
+  // All auction writes lock the painting before its lots, including moderation and listing.
+  const { rows: paintings } = await client.query<{ painting_id: string }>(
+    'select painting_id from auction_lots where id = $1', [lotId],
+  )
+  const painting = paintings[0] ? await lockPainting(client, paintings[0].painting_id) : null
+  if (!painting) return null
   const { rows } = await client.query<LotRow>(
     `select id, painting_id, seller_id, reserve, appraisal, status, closes_at <= now() as due
        from auction_lots where id = $1 for update`,
     [lotId],
   )
-  return rows[0] ?? null
+  return rows[0] ? { ...rows[0], painting } : null
 }
 
 /**
- * Takes an open lot off the block; the painting goes back to `signed`. The lot row is locked first, exactly as the
- * close does, so a withdraw racing a close has one winner: whichever locks second sees a lot that is no longer open.
+ * Takes an open lot off the block and returns the painting to signed. A racing close observes the same locks.
  */
 export async function withdrawLot(memberId: string, lotId: string): Promise<WithdrawResult> {
   if (!uuidOk(lotId)) return { ok: false, reason: 'not_found' }
@@ -276,8 +282,8 @@ export async function closeLot(lotId: string): Promise<CloseOutcome> {
   return transaction(async (client) => {
     const lot = await lockLot(client, lotId)
     if (!lot || lot.status !== 'open' || !lot.due) return 'skipped'
-    const p = await lockPainting(client, lot.painting_id)
-    const decoded = p && p.status === 'listed' ? appraisalFromRow(p) : null
+    const p = lot.painting
+    const decoded = p.status === 'listed' && !p.hidden_at ? appraisalFromRow(p) : null
     // The lot's own A0 is the one the seller saw when listing: retuning never changes a lot in flight.
     const a = decoded ? { ...decoded, a0: lot.appraisal } : null
 

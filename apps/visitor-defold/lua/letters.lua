@@ -128,7 +128,7 @@ Wally]],
     title = "Clean up your room",
     version = "account",
     body = [[Dear [Name],
-You made it upstairs! I'm sorry the room is such a mess. I kept meaning to clear out those boxes and just never got around to it. Give it a good clean and I promise it'll start feeling like home.
+You made it upstairs! I'm sorry the room is such a mess. There's dust everywhere and the walls and floor are all torn up, and I never got around to fixing any of it. Sweep up the dust and mend the damaged spots and I promise it'll start feeling like home.
 Wally]],
     trigger = { kind = "letter-complete", letter = 4 },
     condition = { kind = "room-clean" },

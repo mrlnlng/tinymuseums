@@ -6,6 +6,7 @@ local Broom = require "lua.room_broom"
 local Camera = require "lua.camera"
 local Overlays = require "lua.overlays"
 local Layout = require "lua.room_layout"
+local Room = require "lua.room"
 local Screen = require "lua.screen"
 
 local M = {}
@@ -133,6 +134,10 @@ local function finish(self)
     if art.shadow then pcall(go.delete, art.shadow) end
   end
   self.broom_dust_art = {}
+  -- The dust was the last thing left to clear: letter 5's "clean up your room" is done.
+  if Room.is_spotless(self.arrangement, self.broom_dust) then
+    msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" })
+  end
   msg.post(GUI, "chip", { left = 0, total = #brush.all })
   probe("TM_BROOM finish spots=" .. tostring(#ids))
   if not self.net or not self.net.member then

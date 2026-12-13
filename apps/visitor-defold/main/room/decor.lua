@@ -534,7 +534,7 @@ finish_job = function(self, job, completed)
   if last then
     play(job.celebrate and "success" or "confirm-03")
     msg.post(GUI, "toast", { text = job.celebrate and "Your first tidy-up! It already feels more like home." or "All clean! The place looks brighter already." })
-    msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" })
+    if Room.is_spotless(next, self.broom_dust) then msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" }) end
     -- Nothing left to tidy: save the clean room for visitors and put the broom away.
     if self.mode == "tidy" then self.close_after = 0.9 end
   elseif job.celebrate then

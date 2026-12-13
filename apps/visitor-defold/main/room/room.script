@@ -684,7 +684,7 @@ local function build(self, view)
     msg.post("controls#decor", "show", { mode = "idle", name = view.ownerName })
     if Session.in_demo then msg.post("controls#decor", "demo", { on = true }) end
     -- PersonalRoom.tsx: a room cleaned before the letters existed still counts as clean
-    if Room.is_clean(type(view.placements) == "table" and view.placements or {}) then
+    if Room.is_spotless(type(view.placements) == "table" and view.placements or {}, view.dust) then
       msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" })
     end
   end

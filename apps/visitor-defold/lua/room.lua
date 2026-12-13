@@ -297,6 +297,12 @@ function M.is_clean(placements)
   return true
 end
 
+-- Letter 5's rule (owner's call, QA #11): the dust swept away and everything torn up fixed, however the
+-- visitor got there. `dust` is the room's dust spots (a list, or nil for none).
+function M.is_spotless(placements, dust)
+  return M.is_clean(placements or {}) and #(dust or {}) == 0
+end
+
 -- personal/room.ts lightOf: the attic windows' sun and the bare bulbs.
 -- Every window lets the room's light in. The owner's cloud window and arched window join the attic
 -- window here, so the shade plane does not leave their new art in the dark.

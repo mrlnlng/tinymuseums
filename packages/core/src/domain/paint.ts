@@ -1,8 +1,9 @@
 import type { PoolClient } from 'pg'
 import { transaction } from '../infra/db.ts'
-import { CANVASES, WELL_COUNT } from '../paint/canvas.ts'
+import { BRUSH_WIDTHS, CANVASES, WELL_COUNT, strokeCu } from '../paint/canvas.ts'
 import { PIGMENTS, tubeCu } from '../paint/pigments.ts'
-import { mixSplit, reduceRecipe, topUp, validRecipe, type Pot, type Recipe } from '../paint/pots.ts'
+import { POT_CAP_CU, draw, mixSplit, recipeKey, reduceRecipe, refund, topUp, validRecipe, type Pot, type Recipe } from '../paint/pots.ts'
+import { MAX_BYTES, MAX_STROKES, decodeStrokes, encodeStrokes, type Stroke } from '../paint/strokes.ts'
 
 /** Paint inventory: tubes, canvases, the starter kit, easel slots and the member-wide pots (spec 3.3, 9.1). */
 
@@ -200,5 +201,260 @@ export async function scrapePot(memberId: string, well: number, lostCu: number):
       [memberId],
     )
     return { state: await paintState(client, memberId) }
+  })
+}
+
+/** Painting: create, stroke batches (pot debit), undo (pot refund), scrape canvas, sign (spec 3.3, 4, 5, 9). */
+
+/** Kept paintings: in progress, appraising or signed (spec 5: portfolio cap 24). Listed and sold paintings do not count. */
+export const PORTFOLIO_CAP = 24
+export const MAX_BATCH_STROKES = 200
+export const MAX_BATCH_BYTES = 32 * 1024
+export const MAX_UNDO_STROKES = 30
+export const MAX_TITLE = 40
+
+export type CreateError = 'bad_canvas' | 'no_slot' | 'portfolio_full' | 'no_canvas'
+export type StrokesError =
+  | 'not_found' | 'not_active' | 'seq_conflict' | 'bad_strokes' | 'batch_too_big' | 'too_many_strokes' | 'too_large'
+export type PaintingStrokesResult =
+  | { seq: number; strokeCount: number; pots: (Pot | null)[] }
+  | { error: StrokesError }
+  | { error: 'no_paint'; well: number }
+export type UndoResult =
+  | { seq: number; strokeCount: number; pots: (Pot | null)[] }
+  | { error: 'not_found' | 'not_active' | 'bad_truncate' | 'below_undo_floor' }
+export type CreateResult = { paintingId: string; canvasId: string; state: PaintState } | { error: CreateError }
+export type FinishResult = { ok: true } | { error: 'not_found' | 'not_active' | 'bad_title' }
+
+interface PaintingRow {
+  canvas_id: string
+  status: string
+  stroke_count: number
+  bytes: number
+  undo_floor: number
+}
+
+/** Locks the member's pot rows (well order) and returns them; always taken before the painting row. */
+async function lockPots(client: PoolClient, memberId: string): Promise<Map<number, Pot>> {
+  const { rows } = await client.query<{ well: number; recipe: Recipe; cu: number }>(
+    `select well, recipe, cu from paint_pots where member_id = $1 order by well for update`,
+    [memberId],
+  )
+  return new Map(rows.map((r) => [r.well, { recipe: r.recipe, cu: r.cu }]))
+}
+
+async function lockPainting(client: PoolClient, memberId: string, id: string): Promise<PaintingRow | null> {
+  const { rows } = await client.query<PaintingRow>(
+    `select canvas_id, status, stroke_count, bytes, undo_floor from paintings
+      where id = $1 and painter_id = $2 for update`,
+    [id, memberId],
+  )
+  return rows[0] ?? null
+}
+
+async function nextSeq(client: PoolClient, id: string): Promise<number> {
+  const { rows } = await client.query<{ n: number }>(
+    `select coalesce(max(seq) + 1, 0)::int as n from painting_strokes where painting_id = $1`,
+    [id],
+  )
+  return rows[0]!.n
+}
+
+const uuidOk = (id: unknown): id is string =>
+  typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+
+/**
+ * Starts a painting on one owned canvas. Refused when active paintings fill the easel slots, or when kept paintings
+ * (active + appraising + signed) are at the portfolio cap. The member's wallet row is locked so two tabs cannot race.
+ */
+export async function createPainting(memberId: string, canvasId: string): Promise<CreateResult> {
+  if (typeof canvasId !== 'string' || !isCanvasId(canvasId)) return { error: 'bad_canvas' }
+  return transaction(async (client) => {
+    await lockWallet(client, memberId)
+    const state = await paintState(client, memberId)
+    const { rows } = await client.query<{ active: number; kept: number }>(
+      `select count(*) filter (where status = 'active')::int as active, count(*)::int as kept
+         from paintings
+        where (status = 'active' and painter_id = $1) or (status in ('appraising', 'signed') and owner_id = $1)`,
+      [memberId],
+    )
+    if (rows[0]!.active >= state.easelSlots) return { error: 'no_slot' }
+    if (rows[0]!.kept >= PORTFOLIO_CAP) return { error: 'portfolio_full' }
+    const took = await client.query(
+      `update paint_canvases set count = count - 1 where member_id = $1 and canvas_id = $2 and count > 0 returning count`,
+      [memberId, canvasId],
+    )
+    if (took.rows.length === 0) return { error: 'no_canvas' }
+    const made = await client.query<{ id: string }>(
+      `insert into paintings (painter_id, owner_id, canvas_id) values ($1, $1, $2) returning id`,
+      [memberId, canvasId],
+    )
+    return { paintingId: made.rows[0]!.id, canvasId, state: await paintState(client, memberId) }
+  })
+}
+
+/**
+ * Appends one stroke batch. `fromSeq` must be exactly the next batch number, else seq_conflict. The batch is decoded with
+ * the canvas bounds, each stroke's cu is recomputed server-side and debited from its well's pot, and the batch stores a
+ * snapshot of the recipe of every well it used. All pots lock first (well order), then the painting row; any failure
+ * leaves everything unchanged. Wells used come from the decoded strokes, not from the client.
+ */
+export async function appendStrokes(
+  memberId: string,
+  paintingId: string,
+  fromSeq: number,
+  data: Uint8Array,
+): Promise<PaintingStrokesResult> {
+  if (!uuidOk(paintingId)) return { error: 'not_found' }
+  if (!Number.isInteger(fromSeq) || fromSeq < 0) return { error: 'seq_conflict' }
+  if (!(data instanceof Uint8Array) || data.length === 0) return { error: 'bad_strokes' }
+  if (data.length > MAX_BATCH_BYTES) return { error: 'batch_too_big' }
+  return transaction(async (client) => {
+    const pots = await lockPots(client, memberId)
+    const p = await lockPainting(client, memberId, paintingId)
+    if (!p) return { error: 'not_found' }
+    if (p.status !== 'active') return { error: 'not_active' }
+    const seq = await nextSeq(client, paintingId)
+    if (fromSeq !== seq) return { error: 'seq_conflict' }
+    let strokes: Stroke[]
+    try {
+      const canvas = CANVASES[p.canvas_id as keyof typeof CANVASES]
+      strokes = decodeStrokes(data, { w: canvas.w, h: canvas.h })
+    } catch (e) {
+      const code = e instanceof Error ? e.message : ''
+      if (code === 'too_many_strokes' || code === 'too_large') return { error: code }
+      return { error: 'bad_strokes' }
+    }
+    if (strokes.length === 0) return { error: 'bad_strokes' }
+    if (strokes.length > MAX_BATCH_STROKES) return { error: 'batch_too_big' }
+    if (p.stroke_count + strokes.length > MAX_STROKES) return { error: 'too_many_strokes' }
+    if (p.bytes + data.length > MAX_BYTES) return { error: 'too_large' }
+
+    const left = new Map<number, Pot | null>()
+    const recipes: Record<number, Recipe> = {}
+    const spent = new Map<number, number>()
+    for (const s of strokes) {
+      const cu = strokeCu(s.points, BRUSH_WIDTHS[s.brush]!)
+      const row = pots.get(s.well)
+      const pot = left.has(s.well) ? left.get(s.well)! : row && row.cu > 0 ? row : null
+      const res = draw(pot, cu)
+      if ('error' in res) return { error: 'no_paint', well: s.well }
+      left.set(s.well, res.pot)
+      recipes[s.well] = res.pot.recipe
+      spent.set(s.well, (spent.get(s.well) ?? 0) + cu)
+    }
+    for (const [well, cu] of spent) {
+      await client.query(
+        `update paint_pots set cu = cu - $3, updated_at = now() where member_id = $1 and well = $2`,
+        [memberId, well, cu],
+      )
+    }
+    await client.query(
+      `insert into painting_strokes (painting_id, seq, data, recipes) values ($1, $2, $3, $4::jsonb)`,
+      [paintingId, seq, Buffer.from(data), JSON.stringify(recipes)],
+    )
+    const strokeCount = p.stroke_count + strokes.length
+    await client.query(`update paintings set stroke_count = $2, bytes = bytes + $3 where id = $1`, [
+      paintingId,
+      strokeCount,
+      data.length,
+    ])
+    return { seq: seq + 1, strokeCount, pots: (await paintState(client, memberId)).pots }
+  })
+}
+
+/**
+ * Truncates the painting to `truncateTo` strokes (at least max(stroke_count - 30, undo_floor)) and puts each removed
+ * stroke's cu back into its pot, but only when the pot's current recipe equals the batch's recipe snapshot; a refund
+ * past the 500 u cap is clamped to the cap. A batch cut in the middle is rewritten with its remaining strokes.
+ */
+export async function undoStrokes(memberId: string, paintingId: string, truncateTo: number): Promise<UndoResult> {
+  if (!uuidOk(paintingId)) return { error: 'not_found' }
+  if (!Number.isInteger(truncateTo) || truncateTo < 0) return { error: 'bad_truncate' }
+  return transaction(async (client) => {
+    const pots = await lockPots(client, memberId)
+    const p = await lockPainting(client, memberId, paintingId)
+    if (!p) return { error: 'not_found' }
+    if (p.status !== 'active') return { error: 'not_active' }
+    if (truncateTo > p.stroke_count) return { error: 'bad_truncate' }
+    if (truncateTo < Math.max(p.stroke_count - MAX_UNDO_STROKES, p.undo_floor)) return { error: 'below_undo_floor' }
+    if (truncateTo < p.stroke_count) {
+      const canvas = CANVASES[p.canvas_id as keyof typeof CANVASES]
+      const bounds = { w: canvas.w, h: canvas.h }
+      const { rows } = await client.query<{ seq: number; data: Buffer; recipes: Record<string, Recipe> }>(
+        `select seq, data, recipes from painting_strokes where painting_id = $1 order by seq desc`,
+        [paintingId],
+      )
+      const back = new Map<number, number>()
+      let end = p.stroke_count
+      let bytes = p.bytes
+      for (const b of rows) {
+        if (end <= truncateTo) break
+        const strokes = decodeStrokes(b.data, bounds)
+        const start = end - strokes.length
+        const cut = Math.max(start, truncateTo)
+        for (const s of strokes.slice(cut - start)) {
+          const snap = b.recipes[String(s.well)]
+          const pot = pots.get(s.well)
+          if (snap && pot && recipeKey(pot.recipe) === recipeKey(snap)) {
+            back.set(s.well, (back.get(s.well) ?? 0) + strokeCu(s.points, BRUSH_WIDTHS[s.brush]!))
+          }
+        }
+        if (cut === start) {
+          await client.query(`delete from painting_strokes where painting_id = $1 and seq = $2`, [paintingId, b.seq])
+          bytes -= b.data.length
+        } else {
+          const kept = Buffer.from(encodeStrokes(strokes.slice(0, cut - start), bounds))
+          await client.query(`update painting_strokes set data = $3 where painting_id = $1 and seq = $2`, [
+            paintingId,
+            b.seq,
+            kept,
+          ])
+          bytes += kept.length - b.data.length
+        }
+        end = start
+      }
+      for (const [well, cu] of back) {
+        const pot = pots.get(well)!
+        const res = refund(pot, cu)
+        const cuAfter = 'error' in res ? POT_CAP_CU : res.pot.cu
+        await client.query(
+          `update paint_pots set cu = $3, updated_at = now() where member_id = $1 and well = $2`,
+          [memberId, well, cuAfter],
+        )
+      }
+      await client.query(`update paintings set stroke_count = $2, bytes = $3 where id = $1`, [paintingId, truncateTo, bytes])
+    }
+    return { seq: await nextSeq(client, paintingId), strokeCount: truncateTo, pots: (await paintState(client, memberId)).pots }
+  })
+}
+
+/** Scraps an active canvas. The pot paint already spent is not refunded. */
+export async function scrapePainting(memberId: string, paintingId: string): Promise<FinishResult> {
+  if (!uuidOk(paintingId)) return { error: 'not_found' }
+  return transaction(async (client) => {
+    const p = await lockPainting(client, memberId, paintingId)
+    if (!p) return { error: 'not_found' }
+    if (p.status !== 'active') return { error: 'not_active' }
+    await client.query(`update paintings set status = 'scraped' where id = $1`, [paintingId])
+    return { ok: true }
+  })
+}
+
+/** Signs an active painting: status 'active' -> 'signed' only (render and appraisal come later). Strokes lock. */
+export async function signPainting(memberId: string, paintingId: string, title?: string): Promise<FinishResult> {
+  if (!uuidOk(paintingId)) return { error: 'not_found' }
+  const t = typeof title === 'string' ? title.trim() : ''
+  if (title !== undefined && typeof title !== 'string') return { error: 'bad_title' }
+  if ([...t].length > MAX_TITLE) return { error: 'bad_title' }
+  return transaction(async (client) => {
+    const p = await lockPainting(client, memberId, paintingId)
+    if (!p) return { error: 'not_found' }
+    if (p.status !== 'active') return { error: 'not_active' }
+    await client.query(
+      `update paintings set status = 'signed', signed_at = now(), title = coalesce($2, title) where id = $1`,
+      [paintingId, t === '' ? null : t],
+    )
+    return { ok: true }
   })
 }

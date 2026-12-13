@@ -531,6 +531,8 @@
 		-webkit-tap-highlight-color: transparent;
 	}
 	#tm-toolbar.tm-narrow .tm-tb-btn { width: 31px; height: 31px; border-width: 2px; }
+	/* QA B7: an invisible ring around each round button widens the tap area without moving anything. */
+	#tm-toolbar.tm-narrow .tm-tb-btn::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
 	.tm-tb-btn:hover { filter: brightness(1.08); }
 	.tm-tb-btn:active { transform: translateY(1px) scale(0.95); box-shadow: 0 1px 0 #6d2135; }
 	.tm-tb-btn:focus-visible { outline: 3px solid #fdebc8; outline-offset: 2px; }
@@ -2828,6 +2830,9 @@
 				// Small frames (a sideways phone in Safari is about 480x270) shrink the bar and Percy with
 				// the frame, so they keep about the share of the screen they have on a laptop.
 				var sc = Math.max(0.6, Math.min(1, r.height / 420, r.width / 640));
+				// QA B7: an upright phone is wide enough for a bar at 80-100% of its size; the 640 px divisor above
+				// is for a sideways phone and squeezed the buttons to 19 CSS px at 390 wide.
+				if (r.height > r.width) sc = Math.max(0.8, Math.min(1, r.width / 460));
 				var margin = 12 * sc;
 				var left = r.left + margin;
 				var width = Math.max(240 * sc, r.width - 2 * margin);

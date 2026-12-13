@@ -8,6 +8,7 @@
 -- 4 then opens the account card with the existing sheets message.
 local Letters = require "lua.letters"
 local Session = require "main.session"
+local Account = require "main.account"
 local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local Cursor = require "lua.cursor"
@@ -148,7 +149,8 @@ local function finish(self, quiet)
   -- The talk box's after-reading line waits for the envelope, as before.
   if from_talk then msg.post("npctalk#npctalk", "letter_closed", { id = letter.id }) end
   -- Letter 4 closes into the account card, with the existing sheets message (closable, never blocking).
-  if letter.shows == "account-creation" then
+  -- QA C10: a signed-in member already has the account this letter asks for; only a guest is sent to the card.
+  if letter.shows == "account-creation" and not Account.member then
     timer.delay(0.15, false, function()
       msg.post(SHEETS, "open", { sheet = "account", mode = "create" })
       probe("TM_LETTER account_create")

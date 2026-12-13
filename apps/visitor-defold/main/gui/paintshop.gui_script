@@ -210,11 +210,11 @@ draw = function(self)
     UI.label(s, root, (self.offset + 1) .. "–" .. (self.offset + per_page) .. " of " .. #list, x + 11, footer + 10, w - 22, 13, { center = true })
   end
   if max > 0 and not self.loading then
-    UI.button(self, root, "‹", x + w - 91, footer + 4, 34, 34, function()
+    UI.button(self, root, "<", x + w - 91, footer + 4, 34, 34, function()
       self.offset = self.offset - per_page
       draw(self)
     end, { size = 17 })
-    UI.button(self, root, "›", x + w - 51, footer + 4, 34, 34, function()
+    UI.button(self, root, ">", x + w - 51, footer + 4, 34, 34, function()
       self.offset = self.offset + per_page
       draw(self)
     end, { size = 17 })

@@ -1,4 +1,4 @@
-import { canEdit, canView, getRoom, withoutFreeMesses } from '@tiny/core'
+import { canEdit, canView, getRoom, roomPageView, withoutFreeMesses } from '@tiny/core'
 import { currentMember, setMemberCookie } from '@/shared/lib/member-session'
 import { json } from '@/shared/lib/member-route'
 import { currentArtist, isHallOwner } from '@/shared/lib/session'
@@ -22,13 +22,15 @@ export async function GET(
   }
 
   const edit = canEdit(room, actor)
+  const page = edit ? null : await roomPageView(slug, actor)
+  if (!edit && !page?.canView) return json({ error: 'not_found' }, 404)
   const owner = room.kind === 'personal' && room.ownerMemberId === actor.memberId
   return json({
     slug: room.slug,
     theme: room.theme,
     kind: room.kind,
     // Dust and cobwebs are drawn from the broom's own derived spots, not saved among the placements.
-    published: withoutFreeMesses(room.published),
+    published: page?.published ?? withoutFreeMesses(room.published),
     canEdit: edit,
     ...(edit ? { draft: withoutFreeMesses(room.draft), draftVersion: room.draftVersion } : {}),
     open: room.visibility === 'open',

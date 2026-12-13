@@ -896,7 +896,10 @@ local function layout_world(self)
   place(self, self.score, score)
   probe_image(self, "count.sign", "fish-count-sign", score)
   -- The board in the art leans 6 degrees; the heading and the count are live text that lean with it.
-  put_text(self, self.score_title, "FISH COUNT", score.x + score.w * 0.514, score.y + score.h * 0.123, score.w * 0.137)
+  -- The count is this fishing visit's catches: self.kept is emptied whenever the view opens (see the
+  -- "open" handler), as the web's FishingView remounts. The heading says so, so a journal round trip
+  -- back to a fresh ripple does not read as lost catches. The smaller size fits the longer line.
+  put_text(self, self.score_title, "CAUGHT THIS VISIT", score.x + score.w * 0.514, score.y + score.h * 0.123, score.w * 0.10)
   put_text(self, self.score_count, tostring(#self.kept), score.x + score.w * 0.489, score.y + score.h * 0.328, score.w * 0.34)
   gui.set_rotation(self.score_title, vmath.vector3(0, 0, -6))
   gui.set_rotation(self.score_count, vmath.vector3(0, 0, -6))

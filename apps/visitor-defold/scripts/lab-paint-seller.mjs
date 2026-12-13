@@ -1,5 +1,5 @@
-// Ochre, the paint seller, at the hall's Gift shop desk: he stands at his fixed post, the name label
-// and his talk lines show, and nothing of the UI covers him, on upright and sideways phones, a tablet
+// Ochre, the paint seller, at the hall's Gift shop desk: she stands at her fixed post, her name
+// and talk lines show, and the UI leaves her visible, on upright and sideways phones, a tablet
 // and a desktop. Test-hooks build (SETTINGS=bench/defold/test-hooks.settings).
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-paint-seller.mjs [bundle-dir] [out-dir]
 import { createServer } from 'node:http'
@@ -15,7 +15,7 @@ const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-paint-seller')
 await mkdir(out, { recursive: true })
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' }
 const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
 const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 
@@ -123,13 +123,23 @@ for (const size of SIZES) {
   await shot(size, 'desk')
   const m = faceRe.exec(last(faceRe) ?? '')
   if (m) {
-    const [x, y, w, h] = m.slice(1).map(Number)
+    const [x, y, , h] = m.slice(1).map(Number)
     const from = lines.length
-    const r = await page.evaluate(() => { const b = document.querySelector('canvas').getBoundingClientRect(); return { x: b.x, y: b.y } })
-    const px = r.x + x + w / 2, py = r.y + y + 3
+    const pt = await page.evaluate(({ x, y, h }) => {
+      const canvas = document.querySelector('canvas')
+      const rect = canvas.getBoundingClientRect()
+      const layout = window.__tmLayout ?? { w: rect.width, h: rect.height }
+      const px = rect.left + x * rect.width / layout.w
+      const py = rect.top + (y - h * 0.2) * rect.height / layout.h
+      const toolbarTop = window.__tmToolbarRect?.top ?? rect.bottom
+      return { px, py, toolbarTop, clear: document.elementFromPoint(px, py) === canvas }
+    }, { x, y, h })
+    const { px, py } = pt
+    check(pt.clear && py < pt.toolbarTop, `${size.id}: Ochre's face is clear at ${px.toFixed(1)}, ${py.toFixed(1)} (toolbar ${pt.toolbarTop.toFixed(1)})`)
     if (size.touch) await page.touchscreen.tap(px, py)
     else { await page.mouse.move(px, py); await page.mouse.down(); await page.waitForTimeout(90); await page.mouse.up() }
-    check(await waitFor(() => has(/^TM_TALK face bun/, from), 4000), `${size.id}: a tap on Ochre opens his talk`)
+    check(await waitFor(() => has(/^TM_TALK face bun/, from), 4000), `${size.id}: a tap on Ochre opens her talk`)
+    check(await waitFor(() => has(/^TM_TALK box .* line 1\/3 Welcome to the paint counter!/, from), 4000), `${size.id}: Ochre speaks her paint-counter dialogue`)
     await page.waitForTimeout(900)
     await shot(size, 'talk')
     await page.keyboard.press('Escape')

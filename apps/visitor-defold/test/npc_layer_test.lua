@@ -165,7 +165,7 @@ test("npc layer: Ochre keeps the Gift shop desk in the hall and never wanders, e
   local layout = { centerX = { 8, 11, 14, 17, 20, 23 }, pedestalX = { 9.5, 15.5 }, totalLength = 26, cafeX = 25, giftShopX = 27 }
   local info = Places.hall_info(layout, -3.6)
   local keepers = Places.hall_keepers(layout)
-  eq(#keepers, 1); eq(keepers[1].id, "bun"); near(keepers[1].x, 26.3)
+  eq(#keepers, 1); eq(keepers[1].id, "bun"); near(keepers[1].x, 27.09)
   eq(#Places.hall_keepers({ totalLength = 26 }), 0, "no Gift shop, no keeper")
   local layer = Layer.new("hall", function() return 0.5 end)
   local clock = 1795000000000
@@ -174,7 +174,9 @@ test("npc layer: Ochre keeps the Gift shop desk in the hall and never wanders, e
     local found
     for _, d in ipairs(out) do if d.id == "bun" then found = d end end
     ok(found, "Ochre is drawn at step " .. i)
-    near(found.x, 26.3, 1e-9)
+    near(found.x, 27.09, 1e-9)
+    near(found.floor_y, keepers[1].floor_y)
+    near(found.counter_top, keepers[1].counter_top)
     ok(not WANDERERS.bun, "Ochre is not a wanderer")
   end
 end)

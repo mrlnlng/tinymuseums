@@ -139,18 +139,22 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   -- NPC layer does (playerD): one nearer the front draws over the visitor, one further back under them.
   -- Flat rooms have no front and keep the visitor above every NPC.
   local z_body, z_shadow = d.front and Layers.NPC_FRONT.body or z.body, d.front and Layers.NPC_FRONT.shadow or z.shadow
+  -- A counter keeper stands behind the desk. Only the part above its front takes taps.
+  if d.counter_top then z_body = Layers.COUNTER_KEEPER end
   local body_y = floor + (Cast.FRAME.height / 2 - (Cast.FRAME.height - Cast.FRAME.anchorY)) * WPP * scale
   go.set_position(vmath.vector3(d.x + d.facing * anchor_dx, body_y, z_body), v.body.id)
   -- The face's clickable box in CSS px, for the room's press handler (lua/npc_hit.lua).
   local ppu_css = ppu * S.css_w / (S.w / S.dpr)
+  local tap_top = body_y + cel_h / 2
+  local tap_bottom = math.max(body_y - cel_h / 2, d.counter_top or -math.huge)
   NpcHit.add(d.id, S.css_w / 2 + (d.x + d.facing * anchor_dx - cam_x) * ppu_css,
-    S.css_h / 2 - (body_y - cam_y) * ppu_css, cel_w * ppu_css, cel_h * ppu_css, d.guide)
+    S.css_h / 2 - ((tap_top + tap_bottom) / 2 - cam_y) * ppu_css, cel_w * ppu_css, (tap_top - tap_bottom) * ppu_css, d.guide)
   go.set_position(vmath.vector3(d.x, floor, z_shadow), v.shadow.id)
   go.set(v.shadow.url, "size", vmath.vector3(cel_w * 0.6, cel_w * 0.18, 0))
   go.set(v.body.url, "tint.w", d.opacity or 1)
   go.set(v.shadow.url, "tint.w", d.opacity or 1)
   if not v.body.on then probe(("TM_NPC shown %s %.2f"):format(d.id, d.x)) end
-  show(v.body, true); show(v.shadow, true)
+  show(v.body, true); show(v.shadow, not d.counter_top)
 
   local e = d.emote and emotes[d.emote]
   if not e then
@@ -268,7 +272,7 @@ function on_message(self, message_id, message)
     self.staff_draw, self.staff_progress = nil, nil
     probe("TM_NPC room " .. tostring(self.room))
   elseif message_id == hash("builders") then
-    -- The owner bought furniture: Ned and Juno come in to build it, then leave (Places.BUILDERS_SECONDS).
+    -- The owner bought furniture: Juno comes in to build it, then leaves (Places.BUILDERS_SECONDS).
     if self.room == "personal" and self.staff_enabled then
       self.builders_t = message.on and Places.BUILDERS_SECONDS or nil
       self.staff_base = Places.personal_staff(self.info, message.on)
@@ -325,7 +329,7 @@ function update(self, dt)
   local now = socket.gettime() * 1000
   local player_x = Here.self and Here.self.x or 0
   local S = Screen.live()
-  -- The personal room's staff (docs/staff-storyline.md): Gus, Ned and Juno. Percy walks the
+  -- The personal room's staff (docs/staff-storyline.md): Gus and Juno. Percy walks the
   -- galleries, so he is drawn by the shared schedule there, never in the owner's room.
   if self.builders_t then
     self.builders_t = self.builders_t - dt

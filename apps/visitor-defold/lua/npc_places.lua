@@ -130,14 +130,17 @@ M.BUILDERS_SECONDS = 14
 -- keep, dx their offset from it, facing the way they face until a visitor talks to them. A later keeper
 -- (the auctioneer at the gallery plinth) is one more row here.
 M.HALL_KEEPERS = {
-  { id = "bun", at = "giftShopX", dx = -0.7, facing = -1 },
+  { id = "bun", at = "giftShopX", dx = 0.09, facing = -1, floor_y = 0.85, counter_top = 1.1 },
 }
 -- The keepers whose desk the layout has built, in the shape the NPC layer's fixed staff faces take.
 function M.hall_keepers(layout)
   local out = {}
   for _, k in ipairs(M.HALL_KEEPERS) do
     local x = layout[k.at]
-    if x then out[#out + 1] = { id = k.id, x = x + k.dx, facing = k.facing, wanders = false } end
+    if x then
+      out[#out + 1] = { id = k.id, x = x + k.dx, facing = k.facing, wanders = false,
+        floor_y = k.floor_y, counter_top = k.counter_top }
+    end
   end
   return out
 end

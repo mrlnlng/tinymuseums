@@ -1733,7 +1733,9 @@ end
 local function show_demo(self)
   clear_group(self, "demo")
   self.demo_rect, self.demo_hit = nil, nil
-  if not self.demo then return end
+  -- QA A1: while editing, the pill sat behind Undo/Redo on a phone and took their taps. The editor has
+  -- its own Done and the demo toast, so the pill is hidden (and has no hit area) until the editor closes.
+  if not self.demo or self.mode == "edit" then return end
   local label = "Demo room \194\183 Save my room"
   local px = 14
   local w = width_of(hash("ui"), label, px) + 28
@@ -2331,7 +2333,7 @@ function on_input(self, action_id, action)
   end
   -- Keys are the room's (decor.lua on_key); the controls only take the pointer.
   if action_id ~= nil and action_id ~= PRESS then return false end
-  if action_id == PRESS and self.demo_hit and hit(self.demo_hit, action) then
+  if action_id == PRESS and self.demo_hit and self.mode ~= "edit" and hit(self.demo_hit, action) then
     if action.released then
       play("click")
       msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "create" })

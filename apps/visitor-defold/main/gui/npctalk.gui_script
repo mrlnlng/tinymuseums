@@ -430,8 +430,14 @@ local function open_paint_shop(self)
   msg.post("bootstrap:/paintshop#paintshop", "open", { page = "paints" })
 end
 
+local function open_auction_desk(self)
+  close(self, true)
+  msg.post("bootstrap:/auction#auction", "open", {})
+end
+
 local function activate_focus(self, id)
   if id == "paint-shop" then open_paint_shop(self); return end
+  if id == "auction-desk" then open_auction_desk(self); return end
   local index = tonumber(tostring(id):match("^choice:(%d+)$") or "")
   if index then choose(self, index) end
 end
@@ -520,7 +526,8 @@ local function show_line(self)
   gui.set_enabled(self.tap, true)
   gui.set_enabled(self.triangle, true)
   for _, b in ipairs(self.choices) do gui.set_enabled(b.node, false); gui.set_enabled(b.label, false) end
-  if talk.npc == "bun" and Paint.shop_ready then
+  if (talk.npc == "bun" and Paint.shop_ready) or (talk.npc == "sprig" and Session.auction_ready) then
+    local auction = talk.npc == "sprig"
     local b = self.choices[1]
     local r = { x = math.max(L.line.x, L.tap.x - 172), y = L.tap.y - 19, w = 117, h = 38 }
     self.paint_shop_rect = r
@@ -529,13 +536,13 @@ local function show_line(self)
     gui.set_enabled(b.label, true)
     put(b.node, r.x, r.y, r.w, r.h, true, S)
     gui.set_color(b.node, rgb(PINK))
-    set_text(b.label, "Paint supplies", 15, S)
+    set_text(b.label, auction and "Auction desk" or "Paint supplies", 15, S)
     gui.set_color(b.label, rgb(CREAM))
     gui.set_pivot(b.label, gui.PIVOT_CENTER)
     gui.set_position(b.label, vmath.vector3(S.left + (r.x + r.w / 2) * S.css, S.top - (r.y + r.h / 2) * S.css, 0))
-    Cursor.stops("npctalk", 3, { { id = "paint-shop", kind = "button", x = r.x, y = r.y, w = r.w, h = r.h } })
+    Cursor.stops("npctalk", 3, { { id = auction and "auction-desk" or "paint-shop", kind = "button", x = r.x, y = r.y, w = r.w, h = r.h } })
     if Session.hooks and html5 then
-      html5.run(("window.__tmOchreShop={x:%f,y:%f}"):format(r.x + r.w / 2, r.y + r.h / 2))
+      html5.run(("window.__tm%s={x:%f,y:%f}"):format(auction and "Hammond" or "OchreShop", r.x + r.w / 2, r.y + r.h / 2))
     end
   else Cursor.stops("npctalk", 3, nil) end
   if Session.hooks then
@@ -874,7 +881,7 @@ function on_input(self, action_id, action)
     local talk = self.talk
     local shop = self.paint_shop_rect
     if shop and x >= shop.x and x <= shop.x + shop.w and y >= shop.y and y <= shop.y + shop.h then
-      open_paint_shop(self)
+      if talk.npc == "sprig" then open_auction_desk(self) else open_paint_shop(self) end
       return true
     end
     if talk.dialogue then

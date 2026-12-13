@@ -131,7 +131,13 @@ M.BUILDERS_SECONDS = 14
 -- (the auctioneer at the gallery plinth) is one more row here.
 M.HALL_KEEPERS = {
   { id = "bun", at = "giftShopX", dx = 0.09, facing = -1, floor_y = 0.85, counter_top = 1.1 },
+  -- Hammond (cast id sprig, the old coat check) calls the auction just past the guest board. shortcut: no podium
+  -- prop yet; add one beside him when there is art for it.
+  { id = "sprig", at = "guestBoardX", dx = 1.3, facing = -1 },
 }
+-- Keepers are never also drawn from the shared schedule.
+M.KEEPER_IDS = {}
+for _, k in ipairs(M.HALL_KEEPERS) do M.KEEPER_IDS[k.id] = true end
 -- The keepers whose desk the layout has built, in the shape the NPC layer's fixed staff faces take.
 function M.hall_keepers(layout)
   local out = {}

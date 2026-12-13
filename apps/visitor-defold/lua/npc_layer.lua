@@ -5,6 +5,7 @@
 local Cast = require "lua.npc_cast"
 local Schedule = require "lua.npc_schedule"
 local Wander = require "lua.npc_wander"
+local Places = require "lua.npc_places"
 local M = {}
 
 local MAX_DRAWN = 5
@@ -168,7 +169,7 @@ function M:update(f)
   local shown = {}
   for _, s in ipairs(Schedule.residents_at(f.clock, { room = self.room, info = info })) do
     -- The pond has one face, Wade; every other scheduled resident is a hall/atelier one.
-    if s.room == self.room and s.x and not guides[s.id] and (self.room ~= "pond" or s.id == "moss") then shown[#shown + 1] = s end
+    if s.room == self.room and s.x and not guides[s.id] and not Places.KEEPER_IDS[s.id] and (self.room ~= "pond" or s.id == "moss") then shown[#shown + 1] = s end
   end
   -- Fixed faces stay at their posts. Wandering staff join the room's other local faces.
   for _, s in ipairs(f.staff or {}) do

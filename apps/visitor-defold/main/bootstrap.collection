@@ -104,3 +104,7 @@ instances {
   id: "artcard"
   prototype: "/main/gui/artcard.go"
 }
+instances {
+  id: "auction"
+  prototype: "/main/gui/auction.go"
+}

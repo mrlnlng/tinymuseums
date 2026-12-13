@@ -400,7 +400,7 @@ test('notes are listed newest first and marked seen per member', async () => {
 test('auction state shows the seller only their lots, open first, without the buyer or the close time', async () => {
   const seller = await member()
   const other = await member()
-  assert.deepEqual(await auctionStateFor(seller), { lots: [], allowanceLeft: WEEKLY_ALLOWANCE })
+  assert.deepEqual(await auctionStateFor(seller), { lots: [], paintings: [], allowanceLeft: WEEKLY_ALLOWANCE })
 
   const sold = await listed(seller, 'none')
   await makeDue(sold.lotId)
@@ -438,4 +438,15 @@ test('auction state shows the seller only their lots, open first, without the bu
     assert.ok(!('buyerProfile' in lot) && !('buyer_profile' in lot) && !('closesAt' in lot))
     assert.ok(!JSON.stringify(lot).includes(soldRow.buyer_profile!))
   }
+})
+
+test('auction state offers signed, listable paintings with a range, and leaves out low-quality and listed ones', async () => {
+  const seller = await member()
+  const ready = await painting(seller)
+  const weak = await painting(seller, { quality: 0 })
+  await listed(seller)
+  const state = await auctionStateFor(seller)
+  assert.deepEqual(state.paintings.map((p) => p.id), [ready])
+  assert.ok(state.paintings[0]!.appraisal.low > 0 && state.paintings[0]!.appraisal.high > state.paintings[0]!.appraisal.low)
+  assert.ok(!state.paintings.some((p) => p.id === weak))
 })

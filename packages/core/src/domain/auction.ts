@@ -385,8 +385,17 @@ export interface AuctionLotView {
   closedAt: string | null
 }
 
+export interface ListablePainting {
+  id: string
+  title: string | null
+  canvasId: string
+  appraisal: { low: number; high: number }
+}
+
 export interface AuctionState {
   lots: AuctionLotView[]
+  /** The member's signed paintings that can be offered now, with the range Percy may quote (never a promise). */
+  paintings: ListablePainting[]
   /** Payout stamps left before the weekly allowance throttles: max(0, WEEKLY_ALLOWANCE - auction payouts in 7 days). */
   allowanceLeft: number
 }
@@ -417,7 +426,19 @@ export async function auctionStateFor(memberId: string): Promise<AuctionState> {
       where member_id = $1 and source = 'auction' and at > now() - interval '7 days'`,
     [memberId],
   )
+  const own = await query<AppraisalRow & { id: string; title: string | null }>(
+    `select id, title, canvas_id, features, quality, appraisal, algo_version from paintings
+      where owner_id = $1 and status = 'signed' and origin = 'member' and hidden_at is null
+      order by signed_at desc nulls last, id desc`,
+    [memberId],
+  )
+  const paintings: ListablePainting[] = []
+  for (const r of own) {
+    const a = appraisalFromRow(r)
+    if (a?.listable) paintings.push({ id: r.id, title: r.title, canvasId: r.canvas_id, appraisal: appraisalRange(a.a0) })
+  }
   return {
+    paintings,
     lots: rows.map((r) => ({
       id: r.id,
       paintingId: r.painting_id,

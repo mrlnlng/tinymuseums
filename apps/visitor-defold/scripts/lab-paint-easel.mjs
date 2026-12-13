@@ -17,7 +17,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
 const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 
-let seq = 0, writes = 0, mixes = 0
+let seq = 0, writes = 0, mixes = 0, kit = false
 const pots = [{ recipe: [[0, 1], [2, 2]], cu: 14000 }, null, { recipe: [[3, 1]], cu: 8000 }]
 const visits = []
 const events = []
@@ -35,7 +35,7 @@ const server = createServer(async (req, res) => {
   if (path === "/api/paint") return json(200, {
     tubes: { 0: 8000, 2: 8000 }, pots, canvases: { postcard: 2, study: 1, gallery: 1 },
     slots: { total: 2, used: 1 }, active: [{ id: "canvas", canvasId: "postcard" }],
-    portfolio: [], pigmentsVersion: 1,
+    portfolio: [], pigmentsVersion: 1, starterKitClaimed: kit,
   })
   if (path === "/api/paint/pots/mix") {
     const body = await read()
@@ -53,7 +53,12 @@ const server = createServer(async (req, res) => {
     writes++
     return json(200, { seq: ++seq, pots, strokeCount: writes })
   }
-  if (path === '/api/me') return json(200, { member: null })
+  if (path === "/api/paint/starter-kit") {
+    kit = true
+    return json(200, { tubes: { 0: 10000, 2: 10000 }, pots, canvases: { postcard: 1 }, starterKitClaimed: true, easelSlots: 2 })
+  }
+  if (path === "/api/wallet") return json(200, { balance: 1000, items: [], bait: {}, today: {} })
+  if (path === '/api/me') return json(200, { member: process.env.SHOP ? { id: "fixture-painter" } : null })
   if (path === '/api/guestboard') return json(200, guestNotes())
   if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
   if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
@@ -94,17 +99,9 @@ for (const [width, height] of SIZES) {
   })
   try {
     const insets = touch && width > height ? "&insets=47,47,0,21" : ""
-    await page.goto(`http://127.0.0.1:${server.address().port}/?tm=1&nodebug=1${insets}`)
+    kit = false
+    await page.goto(`http://127.0.0.1:${server.address().port}/?tm=1&nodebug=1${insets}${process.env.SHOP ? "&talk=bun" : ""}`)
     await page.waitForFunction(() => window.__tmLayout?.w > 0, undefined, { timeout: 25000 })
-    await page.evaluate(() => { window.__tmPaintOpen = "fixture-painter" })
-    await page.waitForFunction(() => window.__tmPaintCanvas?.w > 0, undefined, { timeout: 10000 })
-    const canvas = await page.evaluate(() => {
-      const r = document.querySelector("canvas").getBoundingClientRect()
-      const { x, y, w, h } = window.__tmPaintCanvas
-      const scaleX = r.width / window.__tmLayout.w
-      const scaleY = r.height / window.__tmLayout.h
-      return { x: r.x + x * scaleX, y: r.y + y * scaleY, w: w * scaleX, h: h * scaleY }
-    })
     const touchInput = touch ? await page.context().newCDPSession(page) : null
     const tap = async (x, y) => {
       if (touchInput) {
@@ -118,6 +115,46 @@ for (const [width, height] of SIZES) {
         await page.mouse.up()
       }
     }
+    if (process.env.SHOP) {
+      await page.waitForFunction(() => window.__tmOchreShop?.x > 0, undefined, { timeout: 10000 })
+      const ochre = await page.evaluate(() => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        return { x: r.x + window.__tmOchreShop.x * r.width / window.__tmLayout.w,
+          y: r.y + window.__tmOchreShop.y * r.height / window.__tmLayout.h }
+      })
+      await tap(ochre.x, ochre.y)
+      await page.waitForFunction(() => window.__tmShop?.w > 0, undefined, { timeout: 10000 })
+      const shopPoint = (kind) => page.evaluate((kind) => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        const p = window.__tmShop
+        const x = kind === "collect" ? p.collectX : p.tabX + (kind + 0.45) * p.tabW
+        const y = kind === "collect" ? p.collectY : p.tabY
+        return { x: r.x + x * r.width / p.layoutW, y: r.y + y * r.height / p.layoutH }
+      }, kind)
+      await page.waitForTimeout(450)
+      await page.screenshot({ path: join(out, label + "-paints.png") })
+      const collect = await shopPoint("collect")
+      await tap(collect.x, collect.y)
+      await page.waitForFunction(() => window.__tmShop?.owned, undefined, { timeout: 10000 })
+      for (const [index, name] of [[1, "canvases"], [2, "easels"]]) {
+        const tab = await shopPoint(index)
+        await tap(tab.x, tab.y)
+        await page.waitForFunction((n) => window.__tmShop?.tab === n, index + 1, { timeout: 7000 })
+        await page.screenshot({ path: join(out, label + "-" + name + ".png") })
+      }
+      if (errors.length) throw new Error(errors.join(" | "))
+      console.log("PASS", label)
+      continue
+    }
+    await page.evaluate(() => { window.__tmPaintOpen = "fixture-painter" })
+    await page.waitForFunction(() => window.__tmPaintCanvas?.w > 0, undefined, { timeout: 10000 })
+    const canvas = await page.evaluate(() => {
+      const r = document.querySelector("canvas").getBoundingClientRect()
+      const { x, y, w, h } = window.__tmPaintCanvas
+      const scaleX = r.width / window.__tmLayout.w
+      const scaleY = r.height / window.__tmLayout.h
+      return { x: r.x + x * scaleX, y: r.y + y * scaleY, w: w * scaleX, h: h * scaleY }
+    })
     if (process.env.PALETTE) {
       const button = await page.evaluate(() => {
         const r = document.querySelector("canvas").getBoundingClientRect()

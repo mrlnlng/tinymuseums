@@ -15,6 +15,7 @@ local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 local NpcPortrait = require "lua.npc_portrait"
+local Paint = require "lua.paint_state"
 local PondNet = require "main.pond.pondnet"
 
 local AUDIO = "bootstrap:/audio#audio"
@@ -415,7 +416,13 @@ local function choose(self, index)
   end
 end
 
+local function open_paint_shop(self)
+  close(self, true)
+  msg.post("bootstrap:/paintshop#paintshop", "open", { page = "paints" })
+end
+
 local function activate_focus(self, id)
+  if id == "paint-shop" then open_paint_shop(self); return end
   local index = tonumber(tostring(id):match("^choice:(%d+)$") or "")
   if index then choose(self, index) end
 end
@@ -490,6 +497,7 @@ local function show_line(self)
   local L = self.layout
   local S = self.screen
   msg.post(AUDIO, "speak", { who = talk.npc, text = talk.dialogue and talk.dialogue.text or talk.lines[talk.at] })
+  self.paint_shop_rect = nil
   if talk.dialogue then return show_dialogue(self) end
   set_text(self.line, talk.lines[talk.at], L.line.px, S, L.line.w)
   local m = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")
@@ -503,7 +511,24 @@ local function show_line(self)
   gui.set_enabled(self.tap, true)
   gui.set_enabled(self.triangle, true)
   for _, b in ipairs(self.choices) do gui.set_enabled(b.node, false); gui.set_enabled(b.label, false) end
-  Cursor.stops("npctalk", 3, nil)
+  if talk.npc == "bun" and Paint.shop_ready then
+    local b = self.choices[1]
+    local r = { x = math.max(L.line.x, L.tap.x - 172), y = L.tap.y - 19, w = 117, h = 38 }
+    self.paint_shop_rect = r
+    for _, d in ipairs(self.dots) do gui.set_enabled(d, false) end
+    gui.set_enabled(b.node, true)
+    gui.set_enabled(b.label, true)
+    put(b.node, r.x, r.y, r.w, r.h, true, S)
+    gui.set_color(b.node, rgb(PINK))
+    set_text(b.label, "Paint supplies", 15, S)
+    gui.set_color(b.label, rgb(CREAM))
+    gui.set_pivot(b.label, gui.PIVOT_CENTER)
+    gui.set_position(b.label, vmath.vector3(S.left + (r.x + r.w / 2) * S.css, S.top - (r.y + r.h / 2) * S.css, 0))
+    Cursor.stops("npctalk", 3, { { id = "paint-shop", kind = "button", x = r.x, y = r.y, w = r.w, h = r.h } })
+    if Session.hooks and html5 then
+      html5.run(("window.__tmOchreShop={x:%f,y:%f}"):format(r.x + r.w / 2, r.y + r.h / 2))
+    end
+  else Cursor.stops("npctalk", 3, nil) end
   if Session.hooks then
     local c = L.box
     probe(("TM_TALK box %.1f %.1f %.1f %.1f line %d/%d %s"):format(c.x, c.y, c.w, c.h, talk.at, #talk.lines, talk.lines[talk.at]))
@@ -838,6 +863,11 @@ function on_input(self, action_id, action)
     local x, y = action.screen_x * (S.visible_w or S.css_w) / ww, (S.visible_h or S.css_h) - action.screen_y * (S.visible_h or S.css_h) / wh
     local b = self.layout.box
     local talk = self.talk
+    local shop = self.paint_shop_rect
+    if shop and x >= shop.x and x <= shop.x + shop.w and y >= shop.y and y <= shop.y + shop.h then
+      open_paint_shop(self)
+      return true
+    end
     if talk.dialogue then
       for i, spec in ipairs(self.layout.choices or {}) do
         if x >= spec.x and x <= spec.x + spec.w and y >= spec.y and y <= spec.y + spec.h then

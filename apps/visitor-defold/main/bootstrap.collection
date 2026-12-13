@@ -96,3 +96,7 @@ instances {
   id: "palette"
   prototype: "/main/paint/palette.go"
 }
+instances {
+  id: "paintshop"
+  prototype: "/main/gui/paintshop.go"
+}

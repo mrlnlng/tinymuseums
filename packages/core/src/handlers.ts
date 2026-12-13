@@ -11,6 +11,7 @@ import { SKETCH_VERSION, renderSketch } from './media/sketch.ts'
 import { frameAvifKey, framePngKey, pieceFrameKey, pieceSketchKey, getStorage, type Storage } from './media/storage.ts'
 import { confirmedFollowers } from './domain/audience.ts'
 import { runRetention } from './domain/retention.ts'
+import { closeLot } from './domain/auction.ts'
 import type { Derivative } from './types.ts'
 import { CANVASES } from './paint/canvas.ts'
 import { replayBatches } from './paint/replay.ts'
@@ -218,7 +219,7 @@ export async function handleRetention(): Promise<void> {
 }
 
 export async function runJob(job: Job): Promise<void> {
-  const payload = job.payload as { assetId?: string; artistId?: string; paintingId?: string }
+  const payload = job.payload as { assetId?: string; artistId?: string; paintingId?: string; lotId?: string }
 
   switch (job.kind) {
     case 'derivatives':
@@ -241,6 +242,9 @@ export async function runJob(job: Job): Promise<void> {
       return
     case 'retention':
       await handleRetention()
+      return
+    case 'close_auction':
+      if (payload.lotId) await closeLot(payload.lotId)
       return
     default:
       throw new Error(`Unknown job kind: ${job.kind}`)

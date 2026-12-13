@@ -1,5 +1,5 @@
 -- Applied on every deploy: every statement must be safe to re-run.
--- Paint: tubes, canvases, member-wide pots, paintings and their stroke batches. auction_lots and art_notes arrive later.
+-- Paint: tubes, canvases, member-wide pots, paintings and their stroke batches, auction lots and art notes.
 
 create table if not exists paint_tubes (
   member_id  uuid not null references members(id) on delete cascade,
@@ -74,3 +74,40 @@ begin
       foreign key (painting_id) references paintings(id) on delete cascade;
   end if;
 end $$;
+
+-- Auction lots (spec 8.1, 9.1). reserve is the integer floor price round(RESERVE_FACTOR x appraisal); appraisal is the
+-- A0 the seller saw when listing. The price, buyer profile (internal only), commission, payout and demand are written at close.
+create table if not exists auction_lots (
+  id            uuid primary key default gen_random_uuid(),
+  painting_id   uuid not null references paintings(id) on delete cascade,
+  seller_id     uuid not null references members(id) on delete cascade,
+  reserve       integer not null check (reserve >= 0),
+  appraisal     integer not null check (appraisal >= 0),
+  status        text not null default 'open' check (status in ('open', 'sold', 'unsold', 'withdrawn')),
+  opens_at      timestamptz not null default now(),
+  closes_at     timestamptz not null,
+  price         integer check (price is null or price >= 0),
+  buyer_profile text,
+  commission    integer check (commission is null or commission >= 0),
+  payout        integer check (payout is null or payout >= 0),
+  demand        real,
+  closed_at     timestamptz
+);
+create index if not exists auction_lots_status_closes on auction_lots (status, closes_at);
+create index if not exists auction_lots_seller_opens on auction_lots (seller_id, opens_at);
+create index if not exists auction_lots_painting on auction_lots (painting_id, closed_at);
+-- A painting is on the block at most once at a time.
+create unique index if not exists auction_lots_one_open on auction_lots (painting_id) where status = 'open';
+
+-- Percy's art notes (spec 8.3): shown in the letter GUI, marked seen by the member. Never names a buyer.
+create table if not exists art_notes (
+  id          uuid primary key default gen_random_uuid(),
+  member_id   uuid not null references members(id) on delete cascade,
+  kind        text not null check (kind in ('sold', 'unsold', 'appraised', 'allowance')),
+  lot_id      uuid references auction_lots(id) on delete set null,
+  painting_id uuid references paintings(id) on delete cascade,
+  body        jsonb not null default '{}'::jsonb,
+  seen_at     timestamptz,
+  at          timestamptz not null default now()
+);
+create index if not exists art_notes_unseen on art_notes (member_id) where seen_at is null;

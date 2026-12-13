@@ -22,6 +22,8 @@ export const SOURCES = {
   pondJunk: { limit: 'daily', cap: 100_000 },
   // The free paint starter kit: one claim per member, recorded in paint_starter_kits (server-internal, no stamps).
   paintkit: { limit: 'once' },
+  // Auction payouts: one claim per lot (`auction:<lotId>`), written by the close job, so a retried close pays nothing.
+  auction: { limit: 'once' },
 } as const
 
 export type SourceId = keyof typeof SOURCES

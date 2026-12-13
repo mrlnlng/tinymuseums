@@ -1,4 +1,4 @@
-import { claim, complete, closePool, ensureRetentionScheduled, fail, purgeRateLimits, requeueStale } from '@tiny/core'
+import { claim, complete, closePool, ensureAuctionCloses, ensureRetentionScheduled, fail, purgeRateLimits, requeueStale } from '@tiny/core'
 import { purgeRetiredMedia, repairUnframed, runJob } from '@tiny/core/worker'
 
 const IDLE_DELAY_MS = 750
@@ -23,6 +23,16 @@ async function scheduleRetention(): Promise<void> {
     if (await ensureRetentionScheduled()) console.log('[worker] queued the daily retention job')
   } catch (error) {
     console.error('[worker] retention scheduling failed', error)
+  }
+}
+
+// Re-enqueues closes for open lots past their time whose job was lost (spec 8.2); runs with the stale sweep.
+async function sweepAuctions(): Promise<void> {
+  try {
+    const queued = await ensureAuctionCloses()
+    if (queued > 0) console.log(`[worker] queued ${queued} missed auction close(s)`)
+  } catch (error) {
+    console.error('[worker] auction close sweep failed', error)
   }
 }
 
@@ -80,5 +90,7 @@ setInterval(() => void purgeRetiredMedia().catch((error) => console.error('[work
 
 await scheduleRetention()
 setInterval(() => void scheduleRetention(), RETENTION_CHECK_MS)
+await sweepAuctions()
+setInterval(() => void sweepAuctions(), STALE_SWEEP_MS)
 
 await loop()

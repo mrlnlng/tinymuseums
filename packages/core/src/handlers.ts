@@ -12,6 +12,10 @@ import { frameAvifKey, framePngKey, pieceFrameKey, pieceSketchKey, getStorage, t
 import { confirmedFollowers } from './domain/audience.ts'
 import { runRetention } from './domain/retention.ts'
 import type { Derivative } from './types.ts'
+import { CANVASES } from './paint/canvas.ts'
+import { replayBatches } from './paint/replay.ts'
+import { decodeStrokes } from './paint/strokes.ts'
+import type { Recipe } from './paint/pots.ts'
 
 export async function handleDerivatives(assetId: string): Promise<void> {
   const asset = await queryOne<{ id: string; artist_id: string; storage_key: string }>(
@@ -134,6 +138,40 @@ async function renderPieceSketch(row: DisplayPieceRow, storage: Storage): Promis
   if (row.sketch_key && row.sketch_key !== key) await retireMedia([row.sketch_key])
 }
 
+/** Renders a signed painting: full image at 2x and a 256 px thumb, stored under fixed keys. Idempotent. */
+export async function handleRenderPainting(paintingId: string): Promise<void> {
+  const p = await queryOne<{ canvas_id: string; status: string; render_key: string | null; thumb_key: string | null }>(
+    `select canvas_id, status, render_key, thumb_key from paintings where id = $1`,
+    [paintingId],
+  )
+  if (!p || p.status === 'active' || p.status === 'scraped' || (p.render_key && p.thumb_key)) return
+  const canvas = CANVASES[p.canvas_id as keyof typeof CANVASES]
+  if (!canvas) return
+
+  const rows = await query<{ data: Buffer; recipes: Record<string, Recipe> }>(
+    `select data, recipes from painting_strokes where painting_id = $1 order by seq`,
+    [paintingId],
+  )
+  const bounds = { w: canvas.w, h: canvas.h }
+  const rgba = replayBatches(
+    canvas.w,
+    canvas.h,
+    rows.map((r) => ({ strokes: decodeStrokes(r.data, bounds), recipes: r.recipes })),
+  )
+  const full = await sharp(Buffer.from(rgba), { raw: { width: canvas.w, height: canvas.h, channels: 4 } })
+    .resize({ width: canvas.w * 2, height: canvas.h * 2, kernel: 'lanczos3' })
+    .png({ compressionLevel: 9 })
+    .toBuffer()
+  const thumb = await sharp(full).resize({ width: 256, withoutEnlargement: true }).png({ compressionLevel: 9 }).toBuffer()
+
+  const storage = getStorage()
+  const renderKey = `paintings/${paintingId}/render.png`
+  const thumbKey = `paintings/${paintingId}/thumb.png`
+  await storage.put(renderKey, full, 'image/png')
+  await storage.put(thumbKey, thumb, 'image/png')
+  await query(`update paintings set render_key = $2, thumb_key = $3 where id = $1`, [paintingId, renderKey, thumbKey])
+}
+
 export async function handleSealEpoch(): Promise<void> {
   const epoch = await sealEpoch()
   if (epoch) {
@@ -180,7 +218,7 @@ export async function handleRetention(): Promise<void> {
 }
 
 export async function runJob(job: Job): Promise<void> {
-  const payload = job.payload as { assetId?: string; artistId?: string }
+  const payload = job.payload as { assetId?: string; artistId?: string; paintingId?: string }
 
   switch (job.kind) {
     case 'derivatives':
@@ -197,6 +235,9 @@ export async function runJob(job: Job): Promise<void> {
       return
     case 'send_mail':
       await handleSendMail(job.payload as unknown as Message)
+      return
+    case 'render_painting':
+      if (payload.paintingId) await handleRenderPainting(payload.paintingId)
       return
     case 'retention':
       await handleRetention()

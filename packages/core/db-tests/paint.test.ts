@@ -19,6 +19,10 @@ import { strokeCu } from '../src/paint/canvas.ts'
 import { encodeStrokes, type Stroke } from '../src/paint/strokes.ts'
 import { mixSplit } from '../src/paint/pots.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
+import { enqueue } from '../src/infra/jobs.ts'
+import { handleRenderPainting } from '../src/handlers.ts'
+import { getStorage } from '../src/media/storage.ts'
+import sharp from 'sharp'
 
 after(() => closePool())
 
@@ -411,4 +415,39 @@ test('scraping a canvas: status scraped, no refund, further strokes refused', as
   assert.equal((await queryOne<{ status: string }>(`select status from paintings where id = $1`, [pid]))!.status, 'scraped')
   assert.equal(await potCu(id, 0), spent)
   assert.deepEqual(await appendStrokes(id, pid, 1, batch([stroke(0)])), { error: 'not_active' })
+})
+
+// ---- render job ----
+
+test('signing enqueues render_painting; the handler renders once and is idempotent', async () => {
+  const { id, pid } = await painter()
+  assert.ok('seq' in (await appendStrokes(id, pid, 0, batch([stroke(0), stroke(0, 40)]))))
+  assert.deepEqual(await signPainting(id, pid), { ok: true })
+  const jobs = await query<{ id: number; run_after: Date }>(
+    `select id, run_after from jobs where kind = 'render_painting' and payload->>'paintingId' = $1`,
+    [pid],
+  )
+  assert.equal(jobs.length, 1)
+  assert.ok(jobs[0]!.run_after.getTime() <= Date.now() + 1000)
+  await handleRenderPainting(pid)
+  const row = await queryOne<{ render_key: string; thumb_key: string }>(`select render_key, thumb_key from paintings where id = $1`, [pid])
+  assert.equal(row!.render_key, `paintings/${pid}/render.png`)
+  assert.equal(row!.thumb_key, `paintings/${pid}/thumb.png`)
+  const png = await getStorage().get(row!.render_key)
+  const meta = await sharp(png).metadata()
+  assert.deepEqual([meta.width, meta.height], [320, 240])
+  await handleRenderPainting(pid)
+  assert.deepEqual(await queryOne(`select render_key, thumb_key from paintings where id = $1`, [pid]), row)
+})
+
+test('enqueue runAfter holds a job back; the default is now', async () => {
+  const marker = randomBytes(6).toString('hex')
+  await enqueue('seal_epoch', { marker, later: true }, new Date(Date.now() + 3_600_000))
+  await enqueue('seal_epoch', { marker })
+  const rows = await query<{ later: boolean; due: boolean }>(
+    `select (payload ? 'later') as later, run_after <= now() as due from jobs where payload->>'marker' = $1`,
+    [marker],
+  )
+  assert.equal(rows.length, 2)
+  for (const r of rows) assert.equal(r.due, !r.later)
 })

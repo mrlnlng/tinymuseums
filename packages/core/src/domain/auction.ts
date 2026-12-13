@@ -5,7 +5,7 @@ import type { Analysis } from '../paint/analyze.ts'
 import type { Tone } from '../paint/buyers.ts'
 import { CANVASES } from '../paint/canvas.ts'
 import { LISTING_FLOOR_Q, type Appraisal } from '../paint/price.ts'
-import { RESERVE_FACTOR, resolve, rngForLot, type Reserve } from '../paint/resolve.ts'
+import { RESERVE_FACTOR, WEEKLY_ALLOWANCE, appraisalRange, resolve, rngForLot, type Reserve } from '../paint/resolve.ts'
 
 /**
  * The auction house (spec 8.1-8.4): list a signed painting, withdraw it, close a lot (the close_auction job body), Percy's
@@ -357,6 +357,75 @@ async function creditPayout(client: PoolClient, memberId: string, lotId: string,
      on conflict (member_id) do update set balance = wallets.balance + excluded.balance`,
     [memberId, amount],
   )
+}
+
+/** Lots the auctioneer's sheet shows at most (open first, then the newest closes). */
+const MAX_LOTS_SHOWN = 100
+
+/**
+ * One of the member's lots as the client sees it. Never the buyer, and never `closes_at` (owner: no countdown); the
+ * appraisal is shown only as its range.
+ */
+export interface AuctionLotView {
+  id: string
+  paintingId: string
+  title: string | null
+  thumbKey: string | null
+  reserve: number
+  appraisal: { low: number; high: number }
+  status: 'open' | 'sold' | 'unsold' | 'withdrawn'
+  price: number | null
+  payout: number | null
+  closedAt: string | null
+}
+
+export interface AuctionState {
+  lots: AuctionLotView[]
+  /** Payout stamps left before the weekly allowance throttles: max(0, WEEKLY_ALLOWANCE - auction payouts in 7 days). */
+  allowanceLeft: number
+}
+
+/** The member's own lots (open first, then by close, newest first) and what is left of their weekly allowance. */
+export async function auctionStateFor(memberId: string): Promise<AuctionState> {
+  const rows = await query<{
+    id: string
+    painting_id: string
+    title: string | null
+    thumb_key: string | null
+    reserve: number
+    appraisal: number
+    status: AuctionLotView['status']
+    price: number | null
+    payout: number | null
+    closed_at: Date | null
+  }>(
+    `select l.id, l.painting_id, p.title, p.thumb_key, l.reserve, l.appraisal, l.status, l.price, l.payout, l.closed_at
+       from auction_lots l join paintings p on p.id = l.painting_id
+      where l.seller_id = $1
+      order by (l.status = 'open') desc, l.closed_at desc nulls first, l.opens_at desc, l.id desc
+      limit $2`,
+    [memberId, MAX_LOTS_SHOWN],
+  )
+  const earned = await query<{ earned: number }>(
+    `select coalesce(sum(amount), 0)::int as earned from coin_claims
+      where member_id = $1 and source = 'auction' and at > now() - interval '7 days'`,
+    [memberId],
+  )
+  return {
+    lots: rows.map((r) => ({
+      id: r.id,
+      paintingId: r.painting_id,
+      title: r.title,
+      thumbKey: r.thumb_key,
+      reserve: r.reserve,
+      appraisal: appraisalRange(r.appraisal),
+      status: r.status,
+      price: r.price,
+      payout: r.payout,
+      closedAt: r.closed_at ? r.closed_at.toISOString() : null,
+    })),
+    allowanceLeft: Math.max(0, WEEKLY_ALLOWANCE - (earned[0]?.earned ?? 0)),
+  }
 }
 
 export interface ArtNote {

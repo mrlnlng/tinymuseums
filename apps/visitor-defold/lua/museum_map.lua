@@ -20,6 +20,18 @@ M.ALIASES = {
   atelier = "atelier", pond = "pond", personal = "personal",
 }
 
+-- The hall's tile in its parts, as the art labels them (x, y, w, h in art px, each the floor above its
+-- label): a tap on one goes to the hall and on to that spot in it (main/hall.script map_trip). The fish
+-- door is The Odyssey Dash's door beside "Jiji Learns to Fish" (lua/hall.lua odyssey_door).
+M.SPOTS = {
+  entrance = { id = "entrance", label = "Entrance", room = "hall", rect = { 236, 526, 280, 244 } },
+  gallery = { id = "gallery", label = "Gallery", room = "hall", rect = { 516, 526, 260, 244 } },
+  odyssey = { id = "odyssey", label = "The Odyssey Dash", room = "hall", rect = { 776, 526, 140, 244 } },
+  cafe = { id = "cafe", label = "Cafe", room = "hall", rect = { 916, 526, 150, 244 } },
+  giftShop = { id = "giftShop", label = "Gift shop", room = "hall", rect = { 1066, 526, 158, 244 } },
+}
+M.SPOT_ORDER = { "entrance", "gallery", "odyssey", "cafe", "giftShop" }
+
 -- The room a session room names, or nil when the screen has no pin on this map (the landing page, the
 -- Studio).
 function M.place(room)
@@ -44,9 +56,9 @@ function M.point(card, x, y)
   return card.x + x / M.ART_W * card.w, card.y + y / M.ART_H * card.h
 end
 
--- A room's tap area in card px.
+-- A room's (or a hall spot's) tap area in card px.
 function M.rect(room, card)
-  local r = (type(room) == "table" and room or M.ROOMS[room]).rect
+  local r = (type(room) == "table" and room or M.ROOMS[room] or M.SPOTS[room]).rect
   local x, y = M.point(card, r[1], r[2])
   return x, y, r[3] / M.ART_W * card.w, r[4] / M.ART_H * card.h
 end
@@ -64,6 +76,17 @@ function M.room_at(card, x, y)
   if ax < 0 or ay < 0 or ax > M.ART_W or ay > M.ART_H then return nil end
   for _, id in ipairs(M.ORDER) do
     local r = M.ROOMS[id].rect
+    if ax >= r[1] and ax <= r[1] + r[3] and ay >= r[2] and ay <= r[2] + r[4] then return id end
+  end
+  return nil
+end
+
+-- The hall spot at a card px point, or nil (outside the hall's tile).
+function M.spot_at(card, x, y)
+  local ax = (x - card.x) / card.w * M.ART_W
+  local ay = (y - card.y) / card.h * M.ART_H
+  for _, id in ipairs(M.SPOT_ORDER) do
+    local r = M.SPOTS[id].rect
     if ax >= r[1] and ax <= r[1] + r[3] and ay >= r[2] and ay <= r[2] + r[4] then return id end
   end
   return nil

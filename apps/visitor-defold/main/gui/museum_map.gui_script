@@ -2,7 +2,10 @@
 -- 16:10 card at every size), the rooms' tap areas and pin anchors from lua/museum_map.lua, the hall
 -- minimap's pink bob pin, and a warm highlight on the room under the pointer. A tap travels by
 -- Session.enter, the door path; Your Room asks the house (bootstrap:/home) and, for a guest, says the
--- sign-in line instead. X, the scrim and Escape close it.
+-- sign-in line instead. The hall's tile is in parts (the entrance, the gallery, The Odyssey Dash's door,
+-- the cafe, the gift shop): a tap on one also leaves the spot in Session.map_spot, and the hall, this one
+-- or the one being entered, takes the visitor there (main/hall.script map_trip_step). X, the scrim and
+-- Escape close it.
 local Map = require "lua.museum_map"
 local Screen = require "lua.screen"
 local Session = require "main.session"
@@ -83,7 +86,7 @@ end
 -- PNG, so a warm wash over the room's tile stands in for the per-room brightness()/saturate().
 local function highlight(self)
   local room = self.hover_room or self.current
-  local r = room and Map.ROOMS[room]
+  local r = room and (Map.ROOMS[room] or Map.SPOTS[room])
   if not r or not self.open then
     gui.set_enabled(self.hl_edge, false)
     gui.set_enabled(self.hl_fill, false)
@@ -177,6 +180,10 @@ local function layout(self)
       local ax, ay = Map.anchor(id, card)
       probe(("TM_MAPCARD anchor %s %.1f %.1f"):format(id, ax, ay))
     end
+    for _, id in ipairs(Map.SPOT_ORDER) do
+      local x, y, w, h = Map.rect(id, card)
+      probe(("TM_MAPCARD spot %s %.1f %.1f %.1f %.1f"):format(id, x, y, w, h))
+    end
   end
 end
 
@@ -200,18 +207,25 @@ local function close(self)
   probe("TM_MAPCARD close")
 end
 
-local function travel(self, room)
+-- spot: the part of the hall's tile tapped (lua/museum_map.lua SPOTS), or nil.
+local function travel(self, room, spot)
   if not room then return end
   probe("TM_MAPCARD tap " .. room)
+  if spot then probe("TM_MAPCARD tap_spot " .. spot) end
   if Map.locked(room, is_guest()) then
     probe("TM_MAPCARD signin")
     msg.post(AUDIO, "play", { name = "warning" })
     return
   end
   close(self)
+  -- The hall takes the visitor to the spot: at once when it is the room shown (Session.enter("hall")
+  -- there is no trip, which is why a tap on Gallery used to close the card and do nothing), else on arrival.
+  Session.map_spot = room == "hall" and spot and { spot = spot, at = socket.gettime() } or nil
   if room == "personal" then
     probe("TM_MAPCARD travel personal")
     msg.post(HOME, "go_home")
+  elseif room == "hall" and spot and Session.room == "hall" then
+    probe("TM_MAPCARD travel hall " .. spot)
   elseif Session.rooms and Session.rooms[room] and Session.enter then
     probe("TM_MAPCARD travel " .. room)
     Session.enter(room)
@@ -223,7 +237,8 @@ end
 local function tap_at(self, x, y)
   if inside(self.close_hit, x, y) then close(self); return end
   if not inside(self.card, x, y) then close(self); return end
-  travel(self, Map.room_at(self.card, x, y))
+  local room = Map.room_at(self.card, x, y)
+  travel(self, room, room == "hall" and Map.spot_at(self.card, x, y) or nil)
 end
 
 function init(self)
@@ -264,6 +279,8 @@ function update(self, dt)
     tap_at(self, x + w / 2, y + h / 2)
   elseif cmd ~= "" and Map.ROOMS[cmd] then
     travel(self, cmd)
+  elseif cmd ~= "" and Map.SPOTS[cmd] then
+    travel(self, "hall", cmd)
   end
   if not self.open then return end
   self.age = self.age + dt
@@ -300,6 +317,8 @@ function on_input(self, action_id, action)
     if action.screen_x then
       local x, y = press_css(self, action)
       local room = Map.room_at(self.card, x, y)
+      -- In the hall's tile, the part under the pointer lights up, since a tap goes there.
+      if room == "hall" then room = Map.spot_at(self.card, x, y) or room end
       if room ~= self.hover_room then
         self.hover_room = room
         highlight(self)

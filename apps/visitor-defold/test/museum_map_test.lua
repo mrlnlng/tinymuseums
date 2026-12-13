@@ -99,3 +99,37 @@ test("museum map: Your Room is locked for a guest only", function()
   ok(not Map.locked("hall", true))
   ok(not Map.locked("personal", nil))
 end)
+
+test("museum map: the hall's tile is in five spots, side by side, each going to the hall", function()
+  local hall = Map.ROOMS.hall.rect
+  local x = hall[1]
+  for _, id in ipairs(Map.SPOT_ORDER) do
+    local r = Map.SPOTS[id].rect
+    eq(r[1], x, id .. " starts where the last spot ended")
+    eq(r[2], hall[2], id); eq(r[4], hall[4], id)
+    eq(Map.SPOTS[id].room, "hall", id)
+    x = r[1] + r[3]
+  end
+  eq(x, hall[1] + hall[3], "the spots fill the hall's tile")
+  for _, s in ipairs(SIZES) do
+    local card = { x = 0, y = 0, w = s.w, h = s.h }
+    for _, id in ipairs(Map.SPOT_ORDER) do
+      local rx, ry, rw, rh = Map.rect(id, card)
+      local cx, cy = rx + rw / 2, ry + rh / 2
+      eq(Map.spot_at(card, cx, cy), id, s.name .. " spot " .. id)
+      eq(Map.room_at(card, cx, cy), "hall", s.name .. " spot " .. id .. " is the hall")
+    end
+  end
+end)
+
+test("museum map: Gallery and The Odyssey Dash's door are where the art draws them", function()
+  local card = { x = 0, y = 0, w = 1600, h = 1000 }
+  eq(Map.spot_at(card, 646, 612), "gallery") -- the gallery's picture icon
+  eq(Map.spot_at(card, 646, 732), "gallery") -- its label
+  eq(Map.spot_at(card, 846, 612), "odyssey") -- the fish door icon
+  eq(Map.spot_at(card, 846, 758), "odyssey") -- "DASH", its label's second line
+  eq(Map.spot_at(card, 991, 612), "cafe")
+  eq(Map.spot_at(card, 1143, 612), "giftShop")
+  eq(Map.spot_at(card, 378, 760), "entrance")
+  eq(Map.spot_at(card, 490, 357), nil) -- the atelier is not a hall spot
+end)

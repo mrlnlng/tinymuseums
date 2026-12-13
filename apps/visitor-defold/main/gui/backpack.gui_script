@@ -319,7 +319,7 @@ function on_message(self, message_id, message)
     close(self)
   elseif message_id == hash("wallet") then
     if self.open then
-      self.wallet = message
+      self.wallet = Session.wallet -- the message is a note; the items are on Session.wallet (economy.gui_script)
       draw(self)
     end
   end

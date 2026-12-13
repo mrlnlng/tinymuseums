@@ -163,8 +163,9 @@ local function sync(self)
   return true
 end
 
--- Design px (the sea scene's 4804x2023 canvas) to CSS px: by height.
-local function sea_scale(self) return self.H / CFG.canvas.height end
+-- Design px (the sea scene's 4804x2023 canvas) to CSS px, and the CSS px from the window's top to the scene's
+-- top: by height on a 16:9 or wider window, by width on a narrower one, sat on the bottom (lua/odyssey_ui.lua).
+local function sea_scale(self) return UI.sea_fit(self.W, self.H, CFG.canvas.height) end
 
 -- The landing composition: the 1366x768 mock, fitted and centred; m is CSS px per mock px.
 local function mock_fit(self)
@@ -197,11 +198,11 @@ end
 
 -- A boat part's rect in CSS px sailing in the sea, at a lane pose (dy design px down, scale k) and bob.
 local function play_rect(self, part, dy, k, bob)
-  local s = sea_scale(self)
+  local s, top = sea_scale(self)
   local dx, ddy, w, h = part_geom(self, part)
   local px = BOAT.group_origin.x + PIVOT.x + (dx - PIVOT.x) * k
   local py = BOAT.group_origin.y + dy + bob + PIVOT.y + (ddy - PIVOT.y) * k
-  return { px * s, py * s, w * k * s, h * k * s }
+  return { px * s, top + py * s, w * k * s, h * k * s }
 end
 
 -- The sail and hull on the beach (landing_scene.json: the sail and hull are scaled apart, no one inside).
@@ -331,12 +332,12 @@ local function build_landing(self)
 end
 
 local function build_sea(self)
-  local s = sea_scale(self)
+  local s, top = sea_scale(self)
   self.tiles, self.lane_layers, self.obj_layers, self.boat_layers = {}, {}, {}, {}
   for i, w in ipairs(WAVES) do
     local L = Data.layers[w[1]]
     local set = {}
-    for k = 1, 3 do set[k] = box(self.sea, w[2], 0, L.y * s, L.w * s, L.h * s) end
+    for k = 1, 3 do set[k] = box(self.sea, w[2], 0, top + L.y * s, L.w * s, L.h * s) end
     self.tiles[w[1]] = set
     -- A lane's layer holds its objects, then the boat on top of them.
     self.lane_layers[i] = layer(self.sea)
@@ -504,7 +505,7 @@ end
 -- Wave rows: three copies each, every other one mirrored so the edges meet (the art does not tile). rise is
 -- 1 once the rows are up; during the intro each row comes up a little after the one behind it.
 local function layout_waves(self, rise)
-  local s = sea_scale(self)
+  local s, top = sea_scale(self)
   for i, w in ipairs(WAVES) do
     local name = w[1]
     local L = Data.layers[name]
@@ -512,14 +513,15 @@ local function layout_waves(self, rise)
     local scroll = self.game.distance * CFG.parallax[name] * s
     local first = math.floor(scroll / tw)
     local up = 1 - ease(rise * 1.4 - 0.2 * (i - 1))
-    local drop = up * (self.H - L.y * s + 40)
+    local y = top + L.y * s
+    local drop = up * (self.H - y + 40)
     for k = 1, 3 do
       local idx = first + k - 1
       local x = idx * tw - scroll
       local n = self.tiles[name][k]
       local mirrored = idx % 2 == 1
       gui.set_enabled(n, rise > 0)
-      gui.set_position(n, vmath.vector3(mirrored and x + tw or x, -(L.y * s + drop), 0))
+      gui.set_position(n, vmath.vector3(mirrored and x + tw or x, -(y + drop), 0))
       gui.set_scale(n, vmath.vector3(mirrored and -1 or 1, 1, 1))
     end
   end
@@ -561,7 +563,7 @@ end
 
 local function layout_objects(self)
   local g = self.game
-  local s = sea_scale(self)
+  local s, top = sea_scale(self)
   local now = socket.gettime()
   local seen = {}
   for _, o in ipairs(g.objects) do
@@ -575,7 +577,7 @@ local function layout_objects(self)
       local drop = DROP[o.kind]
       if o.kind == "loot" then drop = drop + math.sin(now * 2.4 + o.id) * 8 + o.h * k / 2 end
       if o.kind == "wind" then drop = drop + o.h / 2 end
-      local y = (g:lane_y(o.lane) + drop) * s - h
+      local y = top + (g:lane_y(o.lane) + drop) * s - h
       place(v.n, x, y, w, h)
       local mark = MARK[o.kind]
       if mark then
@@ -783,24 +785,24 @@ local function on_events(self, events)
     elseif e.kind == "loot" then
       -- Pickups in a row climb the three coin sounds: the 1st, the 2nd, then the 3rd and on (a hit resets the chain).
       play("odyssey-coin-" .. math.min(e.chain or 1, 3))
-      local s = sea_scale(self)
-      local x, y = (BOAT.screen_x + 560) * s, (self.game:lane_y(e.lane) - 60) * s
+      local s, top = sea_scale(self)
+      local x, y = (BOAT.screen_x + 560) * s, top + (self.game:lane_y(e.lane) - 60) * s
       burst(self, x, y, e.points >= 50 and 9 or 5, GOLD)
       float_points(self, e.points, x, y - 140 * s)
     elseif e.kind == "bump" or e.kind == "bonk" then
       play(e.kind == "bump" and "blip" or "warning")
       self.shake_t = e.kind == "bump" and 0.35 or 0.5
-      local s = sea_scale(self)
-      float_points(self, e.points or 0, (BOAT.screen_x + 560) * s, (self.game:lane_y(e.lane) - 260) * s)
+      local s, top = sea_scale(self)
+      float_points(self, e.points or 0, (BOAT.screen_x + 560) * s, top + (self.game:lane_y(e.lane) - 260) * s)
     elseif e.kind == "close_call" then
       -- A dodge at the last moment (lua/odyssey.lua close_calls): a small reward for steering well.
       play("tick"); toast(self, "Close call!", 0.6)
-      local s = sea_scale(self)
-      float_points(self, e.points, (BOAT.screen_x + 560) * s, (self.game:lane_y(self.game:draw_lane()) - 260) * s)
+      local s, top = sea_scale(self)
+      float_points(self, e.points, (BOAT.screen_x + 560) * s, top + (self.game:lane_y(self.game:draw_lane()) - 260) * s)
     elseif e.kind == "chain" then
       play("success"); toast(self, ("%d in a row!"):format(e.count), 0.8)
-      local s = sea_scale(self)
-      float_points(self, e.points, (BOAT.screen_x + 760) * s, (self.game:lane_y(e.lane) - 300) * s)
+      local s, top = sea_scale(self)
+      float_points(self, e.points, (BOAT.screen_x + 760) * s, top + (self.game:lane_y(e.lane) - 300) * s)
     elseif e.kind == "stamp" then
       -- The meter under the points fills up and empties for the next stamp; it pops when one is earned.
       play("coin")
@@ -1049,7 +1051,8 @@ function on_input(self, action_id, action)
       -- A tap in the sea: above the boat is up one lane, below it is down one.
       if d and not d.used and g.phase == "playing" and math.abs(x - d.x) < SWIPE and math.abs(y - d.y) < SWIPE then
         local dy = g:boat_pose()
-        lane_change(self, y < (BOAT.group_origin.y + dy + 810) * sea_scale(self) and -1 or 1)
+        local s, top = sea_scale(self)
+        lane_change(self, y < top + (BOAT.group_origin.y + dy + 810) * s and -1 or 1)
       end
     end
   end

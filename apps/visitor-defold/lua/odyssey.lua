@@ -485,7 +485,8 @@ local function collide(self, events)
           if self.invincible <= 0 then
             self.hits = self.hits + 1
             self.chain = 0
-            local lost = lose_points(self, self.tuning.penalty.big_obstacle)
+            -- The crash that takes the last ring ends the run: it costs that ring, not the run's points too.
+            local lost = self.rings > 1 and lose_points(self, self.tuning.penalty.big_obstacle) or 0
             events[#events + 1] = { kind = "bonk", id = o.id, lane = o.lane, points = -lost }
             lose_ring(self, "hit", events)
           end

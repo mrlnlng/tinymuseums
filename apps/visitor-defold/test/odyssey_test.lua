@@ -183,10 +183,12 @@ test("odyssey: game over turns the points into stamps", function()
   g.points, g.elapsed, g.rings, g.invincible = S.points_per_stamp * 4 + 30, 95.6, 1, 0
   local big = { id = 900, kind = "big_obstacle", lane = 1, w = 588, h = 603 }
   at_boat(g, big); g.objects = { big }
-  local over = has(g:tick(0.01), "game_over")
+  local events = g:tick(0.01)
+  local over = has(events, "game_over")
   ok(over); eq(g.phase, "game_over")
+  eq(has(events, "bonk").points, 0, "the crash that ends the run costs the ring, not the points")
   local r = g.result
-  eq(r.points, S.points_per_stamp * 4 + 30 - Tuning.penalty.big_obstacle); eq(r.stamps, O.stamps_for(r.points)); eq(r.seconds, 95)
+  eq(r.points, S.points_per_stamp * 4 + 30); eq(r.stamps, O.stamps_for(r.points)); eq(r.seconds, 95)
   ok(r.best, "a first run is the best"); eq(g.best, r.points); eq(over.result, r)
 end)
 
@@ -252,11 +254,11 @@ test("odyssey: there is no finish line; the best run's points are kept across ru
     return g.result
   end
   local first = lose(600)
-  ok(first.best); eq(g.best, 500)
+  ok(first.best); eq(g.best, 600)
   g:retry(); g:tick(1); clear(g)
   local second = lose(400)
-  ok(not second.best); eq(g.best, 500)
-  g:home(); eq(g.phase, "home"); eq(g.best, 500)
+  ok(not second.best); eq(g.best, 600)
+  g:home(); eq(g.phase, "home"); eq(g.best, 600)
 end)
 
 test("odyssey: the spawner never blocks all three lanes and keeps obstacles apart", function()

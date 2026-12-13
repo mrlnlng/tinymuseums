@@ -23,6 +23,17 @@ end
 
 -- The game-over card waits this long before its button or a key starts a new run, so a tap or an arrow key
 -- that was meant to steer the boat away from the last rock does not throw the result away unread.
+-- The sea scene's fit: by height on a 16:9 or wider window. On a narrower one (4:3, a tablet, a square desktop
+-- window) the height fit left the boat over half the width and little sea to see coming, so the scene is fit by
+-- width as on a 16:9 window and sat on the bottom edge; the sky fills the window above it. This is also the
+-- landing mock's fit (1366x768 is 16:9), so the boat keeps its beach size into the sea. Returns CSS px per design
+-- px and the CSS px from the window's top to the scene's top.
+M.SEA_MIN_ASPECT = 16 / 9
+function M.sea_fit(w, h, canvas_h)
+  local s = math.min(h, w / M.SEA_MIN_ASPECT) / canvas_h
+  return s, h - canvas_h * s
+end
+
 M.CARD_LOCK_S = 0.9
 function M.card_ready(shown_at, now)
   return shown_at == nil or now - shown_at >= M.CARD_LOCK_S

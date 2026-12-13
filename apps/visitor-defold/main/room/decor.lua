@@ -1073,7 +1073,8 @@ function M.update(self, dt, fh, center_y)
       cover_floor(self)
       if not quiet then
         play("confirm-03")
-        msg.post(GUI, "toast", { text = "Saved! Visitors will see your room like this." })
+        msg.post(GUI, "toast", { text = Session.in_demo and "Saved on this device. Create an account to keep it for good."
+          or "Saved! Visitors will see your room like this." })
       end
       return self.rise
     end

@@ -49,6 +49,82 @@ test("the state survives a save and load, and bad saves start fresh", function()
   eq(Demo.restore({ draft = 3 }), nil)
 end)
 
+-- main/room/demo.lua needs Defold's sys/json/html5; the saved shape is real lua/demo_room.lua. The fake
+-- sys is the engine's file store and the fake localStorage is the page's synchronous mirror.
+local function with_demo_module(fn)
+  local literal
+  literal = function(v)
+    local t = type(v)
+    if t == "table" then
+      local parts = {}
+      for k, x in pairs(v) do parts[#parts + 1] = "[" .. literal(k) .. "]=" .. literal(x) end
+      return "{" .. table.concat(parts, ",") .. "}"
+    elseif t == "string" then return string.format("%q", v)
+    elseif t == "number" or t == "boolean" then return tostring(v)
+    else error("cannot save a " .. t) end
+  end
+  local web = { raw = nil }
+  local files = {}
+  local session = { in_demo = true }
+  local had = package.loaded["main.session"]
+  package.loaded["main.session"] = session
+  local env = setmetatable({}, { __index = _G })
+  env.sys = {
+    get_save_file = function(app, name) return app .. "/" .. name end,
+    load = function(path) return files[path] end,
+    save = function(path, saved) files[path] = saved end,
+  }
+  env.json = {
+    encode = literal,
+    decode = function(s)
+      if type(s) ~= "string" or s == "" then return nil end
+      local chunk = loadstring("return " .. s)
+      local ok, value = pcall(chunk)
+      return ok and value or nil
+    end,
+  }
+  env.html5 = { run = function(js)
+    if js:find("getItem", 1, true) then return web.raw or "" end
+    if js:find("setItem", 1, true) then
+      local quoted = js:match("setItem%(.-,%s*(\".*\")%s*%)%s*}%s*catch")
+      local chunk = quoted and loadstring("return " .. quoted)
+      local ok, value = pcall(chunk)
+      if ok then web.raw = value end
+    elseif js:find("removeItem", 1, true) then
+      web.raw = nil
+    end
+    return ""
+  end }
+  local chunk = assert(loadfile("main/room/demo.lua"))
+  setfenv(chunk, env)
+  local ok, err = pcall(function() return fn(chunk(), session, files, web, env.json) end)
+  package.loaded["main.session"] = had
+  if not ok then error(err, 0) end
+end
+
+test("a demo room saved just before a reload survives the engine's delayed web flush", function()
+  with_demo_module(function(room, session, files, web, json)
+    local state = room.load()
+    eq(#state.published, 11)
+    local transport = room.transport(function() error("the demo's routes must not reach the wire") end,
+      "https://api.example/")
+    transport("PUT", "https://api.example/api/rooms/demo-room/draft", nil,
+      json.encode({ placements = { { id = "lamp", kind = "prop", ref = "cubby", zone = "floor", x = 1 } }, version = 1 }),
+      function(status) eq(status, 200) end)
+    transport("POST", "https://api.example/api/rooms/demo-room/publish", nil, json.encode({ version = 2 }),
+      function(status) eq(status, 200) end)
+    ok(files["TinyMuseums/demo-room"].published[1].id == "lamp")
+    ok(web.raw ~= nil)
+    -- The browser's IndexedDB sync may not have landed before the page reloads: the file still has the
+    -- starter room, while the page's localStorage has the published one.
+    files["TinyMuseums/demo-room"] = nil
+    session.demo_state = nil
+    local back = room.load()
+    eq(#back.published, 1)
+    eq(back.published[1].id, "lamp")
+  end)
+end)
+
 test("owns() claims only the demo's routes; the guest owns the starter items and repairs", function()
   ok(Demo.owns("api/rooms/demo-room/draft"))
   ok(Demo.owns("api/rooms/demo-room"))

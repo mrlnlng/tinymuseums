@@ -7,22 +7,57 @@ local Session = require "main.session"
 local M = {}
 local FILE = sys.get_save_file("TinyMuseums", "demo-room")
 
+-- The engine's save reaches the browser's persistent store asynchronously: on html5 FS.close starts an
+-- IndexedDB sync (dmloader.js persistentSync), and a reload right after Done can get there before the
+-- sync does, reading the old file. localStorage is written synchronously on this device, so keep the
+-- same state there as well and read it first. Native builds have no html5 and use the save file alone.
+local WEB_KEY = "tm:demo-room"
+
+local function web_saved()
+  if not html5 then return nil end
+  local ok, raw = pcall(html5.run, ("(function(){try{return localStorage.getItem(%q)||''}catch(e){return ''}})()"):format(WEB_KEY))
+  if not ok or type(raw) ~= "string" or raw == "" then return nil end
+  local decoded, saved = pcall(json.decode, raw)
+  return decoded and type(saved) == "table" and saved or nil
+end
+
+local function web_save(dump)
+  if not html5 then return end
+  local ok, raw = pcall(json.encode, dump)
+  if not ok or type(raw) ~= "string" then return end
+  pcall(html5.run, ("(function(){try{localStorage.setItem(%q,%q)}catch(e){}})()"):format(WEB_KEY, raw))
+end
+
+local function web_clear()
+  if not html5 then return end
+  pcall(html5.run, ("(function(){try{localStorage.removeItem(%q)}catch(e){}})()"):format(WEB_KEY))
+end
+
 function M.active() return Session.in_demo == true end
 
 -- The saved room, or a fresh starter room.
 function M.load()
-  local ok, saved = pcall(sys.load, FILE)
-  Session.demo_state = Demo.restore(ok and saved or nil) or Demo.new()
+  local state = Demo.restore(web_saved())
+  if not state then
+    local ok, saved = pcall(sys.load, FILE)
+    state = Demo.restore(ok and saved or nil)
+  end
+  Session.demo_state = state or Demo.new()
   return Session.demo_state
 end
 
 local function save()
-  if Session.demo_state then pcall(sys.save, FILE, Demo.dump(Session.demo_state)) end
+  local state = Session.demo_state
+  if not state then return end
+  local dump = Demo.dump(state)
+  pcall(sys.save, FILE, dump)
+  web_save(dump)
 end
 
 function M.clear()
   Session.demo_state = nil
   pcall(sys.save, FILE, {})
+  web_clear()
 end
 
 -- A transport that answers the demo's URLs here and hands every other URL to the real one (api/me, the

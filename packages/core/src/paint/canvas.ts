@@ -1,0 +1,55 @@
+/**
+ * Canvas sizes, brush widths and the paint cost of a stroke (spec 4 and 3.3). Integer-only so the Lua mirror matches.
+ *
+ * Spec: L = sum sqrt(dx^2 + dy^2) over consecutive points, A = L*w + 0.785*w^2, cu = max(100, ceil(A/2)).
+ * Exact integer formula used here (everything in 1/1000 px):
+ *   seg_k   = isqrt(1000000 * (dx^2 + dy^2))              floor of 1000 * the segment length
+ *   L1000   = sum seg_k
+ *   A1000   = L1000 * w + 785 * w * w                      A * 1000
+ *   cu      = max(100, floor((A1000 + 1999) / 2000))       ceil(A1000 / 2000) = ceil(A / 2)
+ * isqrt(n) is the largest r with r*r <= n (Math.sqrt then corrected; n stays below 2^53 on any canvas).
+ */
+export type Point = readonly [number, number]
+
+/** Brush widths in px; a stroke stores the index into this list. */
+export const BRUSH_WIDTHS = [3, 6, 12, 24] as const
+export const WELL_COUNT = 12
+export const MIN_STROKE_CU = 100
+
+export interface CanvasSize {
+  w: number
+  h: number
+  price: number
+  artMax: number
+  priceCap: number
+}
+
+export const CANVASES = {
+  postcard: { w: 160, h: 120, price: 12, artMax: 40, priceCap: 150 },
+  study: { w: 240, h: 180, price: 30, artMax: 120, priceCap: 350 },
+  gallery: { w: 320, h: 240, price: 60, artMax: 300, priceCap: 700 },
+} as const satisfies Record<string, CanvasSize>
+
+export function isqrt(n: number): number {
+  let r = Math.floor(Math.sqrt(n))
+  while (r * r > n) r--
+  while ((r + 1) * (r + 1) <= n) r++
+  return r
+}
+
+/** Stroke length in 1/1000 px. */
+export function strokeLength1000(points: readonly Point[]): number {
+  let total = 0
+  for (let i = 1; i < points.length; i++) {
+    const dx = points[i]![0] - points[i - 1]![0]
+    const dy = points[i]![1] - points[i - 1]![1]
+    total += isqrt(1_000_000 * (dx * dx + dy * dy))
+  }
+  return total
+}
+
+/** Paint cost of a stroke in centi-units, for brush width `w` px. */
+export function strokeCu(points: readonly Point[], w: number): number {
+  const a1000 = strokeLength1000(points) * w + 785 * w * w
+  return Math.max(MIN_STROKE_CU, Math.floor((a1000 + 1999) / 2000))
+}

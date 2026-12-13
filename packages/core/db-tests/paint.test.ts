@@ -9,6 +9,7 @@ import {
   claimStarterKit,
   createPainting,
   getPaintState,
+  importPracticePainting,
   mixPot,
   placeSignedPainting,
   scrapePainting,
@@ -523,4 +524,19 @@ test('enqueue runAfter holds a job back; the default is now', async () => {
   )
   assert.equal(rows.length, 2)
   for (const r of rows) assert.equal(r.due, !r.later)
+})
+
+test('practice import: once per member, signed, display-only and never listable', async () => {
+  const id = await member()
+  const recipe = [[0, 1]] as [number, number][]
+  const strokes: Stroke[] = [{ brush: 0, well: 0, t: 0, points: [[10, 10], [40, 12]] }]
+  const data = encodeStrokes(strokes, { w: 160, h: 120 })
+  const made = await importPracticePainting(id, 'postcard', [{ data, recipes: { '0': recipe } }])
+  assert.ok('paintingId' in made, JSON.stringify(made))
+  const row = await queryOne<{ origin: string; status: string; stroke_count: number; appraisal: number | null }>(
+    `select origin, status, stroke_count, appraisal from paintings where id = $1`, [made.paintingId])
+  assert.deepEqual(row, { origin: 'practice', status: 'signed', stroke_count: 1, appraisal: null })
+  assert.deepEqual(await importPracticePainting(id, 'postcard', [{ data, recipes: { '0': recipe } }]), { error: 'already_imported' })
+  assert.deepEqual(await importPracticePainting(await member(), 'postcard', [{ data, recipes: {} }]), { error: 'bad_strokes' })
+  assert.deepEqual(await importPracticePainting(await member(), 'nope', [{ data, recipes: { '0': recipe } }]), { error: 'bad_canvas' })
 })

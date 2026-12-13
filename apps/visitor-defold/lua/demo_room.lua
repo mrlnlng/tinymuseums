@@ -3,8 +3,10 @@
 -- the same routes the server answers (GET api/bootstrap, GET api/rooms/<slug>, PUT draft, POST publish /
 -- open / sweep), so nothing in the room has a special case: main/room/room.script routes the demo slug's
 -- URLs here and everything else to the real transport. Pure: tables in, tables out, no Defold calls.
+local DemoPaint = require "lua.demo_paint"
 local M = {}
 
+M.paint_ready = true -- the demo room shows the practice easel (lua/demo_paint.lua)
 M.SLUG = "demo-room"
 local PAT = (M.SLUG:gsub("%-", "%%-")) -- the slug as a Lua pattern
 M.WIDTH = 12 -- the closet, as a new account starts
@@ -37,7 +39,7 @@ local function dust()
 end
 
 function M.new()
-  return { version = 1, open = false, draft = starter(), published = starter(), dust = dust(), touched = false }
+  return { version = 1, open = false, draft = starter(), published = starter(), dust = dust(), touched = false, paint = DemoPaint.new() }
 end
 
 -- A state read back from sys.save: a table of the right shape, or nil (the caller starts fresh).
@@ -49,12 +51,13 @@ function M.restore(saved)
   state.draft, state.published = saved.draft, saved.published
   if type(saved.dust) == "table" then state.dust = saved.dust end
   state.touched = saved.touched == true
+  state.paint = DemoPaint.restore(saved.paint) or state.paint
   return state
 end
 
 function M.dump(state)
   return { version = state.version, open = state.open, draft = state.draft, published = state.published,
-    dust = state.dust, touched = state.touched }
+    dust = state.dust, touched = state.touched, paint = state.paint }
 end
 
 -- True when the visitor changed anything, so there is something worth carrying into a new account.

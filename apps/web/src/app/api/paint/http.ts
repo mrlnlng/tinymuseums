@@ -14,6 +14,7 @@ export const PAINT_RATES = {
   hang: { limit: 20, windowSeconds: MINUTE },
   sign: { limit: 10, windowSeconds: 24 * 60 * MINUTE },
   'scrape-canvas': { limit: 20, windowSeconds: MINUTE },
+  import: { limit: 5, windowSeconds: 24 * 60 * MINUTE },
 } as const
 
 export async function readPaintMember() {

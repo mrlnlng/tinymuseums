@@ -136,6 +136,24 @@ for (const [width, height] of SIZES) {
         await page.mouse.up()
       }
     }
+    if (process.env.PRACTICE) {
+      // A guest's practice easel: local store, no /api/paint calls. Menu, then a created Postcard.
+      await page.evaluate(() => { window.__tmPaintOpen = "practice" })
+      await page.waitForFunction(() => window.__tmPaintCreate?.x > 0, undefined, { timeout: 10000 })
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: join(out, label + "-practice-menu.png") })
+      const create = await page.evaluate(() => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        return { x: r.x + window.__tmPaintCreate.x * r.width / window.__tmLayout.w, y: r.y + window.__tmPaintCreate.y * r.height / window.__tmLayout.h }
+      })
+      await tap(create.x, create.y)
+      await page.waitForFunction(() => window.__tmPaintCanvas?.w > 0, undefined, { timeout: 10000 })
+      await page.waitForTimeout(500)
+      await page.screenshot({ path: join(out, label + "-practice-canvas.png") })
+      if (errors.length) throw new Error(errors.join(" | "))
+      console.log("PASS", label)
+      continue
+    }
     if (process.env.ROOMPAINT) {
       await page.waitForFunction(() => window.__tmRoomEasel?.x, undefined, { timeout: 25000 })
       const visible = () => page.evaluate(() => {

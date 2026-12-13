@@ -146,8 +146,8 @@ local function inside(v, x, y)
 end
 
 function M.open(self)
-  if not self.paint_easel or not self.can_edit or not self.net.member then return end
-  msg.post(EASEL, "open", { memberId = self.net.member, portfolio = false, practice = Session.in_demo })
+  if not self.paint_easel or not self.can_edit or not (self.net.member or Session.in_demo) then return end
+  msg.post(EASEL, "open", { memberId = self.net.member or "practice", portfolio = false, practice = Session.in_demo })
 end
 
 function M.tap(self, x, y)

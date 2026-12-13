@@ -498,3 +498,61 @@ export async function placeSignedPainting(memberId: string, paintingId: string, 
     return placed === 'ok' ? { ok: true } as const : { error: placed }
   })
 }
+
+export type ImportPracticeError = 'bad_canvas' | 'bad_strokes' | 'batch_too_big' | 'too_many_strokes' | 'too_large' | 'already_imported'
+export type PracticeBatch = { data: Uint8Array; recipes: Record<string, Recipe> }
+
+/**
+ * Sign-up carry-over: a guest's practice painting becomes one signed, display-only painting (origin 'practice').
+ * Once per member. It stores no appraisal, so it can never be listed. No pots or tubes are touched.
+ */
+export async function importPracticePainting(
+  memberId: string,
+  canvasId: string,
+  batches: PracticeBatch[],
+): Promise<{ paintingId: string } | { error: ImportPracticeError }> {
+  if (typeof canvasId !== 'string' || !isCanvasId(canvasId)) return { error: 'bad_canvas' }
+  if (!Array.isArray(batches) || batches.length === 0 || batches.length > MAX_STROKES) return { error: 'bad_strokes' }
+  const canvas = CANVASES[canvasId]
+  let strokeCount = 0
+  let bytes = 0
+  for (const batch of batches) {
+    if (!(batch.data instanceof Uint8Array) || batch.data.length === 0) return { error: 'bad_strokes' }
+    if (batch.data.length > MAX_BATCH_BYTES) return { error: 'batch_too_big' }
+    let strokes: Stroke[]
+    try {
+      strokes = decodeStrokes(batch.data, { w: canvas.w, h: canvas.h })
+    } catch (e) {
+      const code = e instanceof Error ? e.message : ''
+      return { error: code === 'too_many_strokes' || code === 'too_large' ? code : 'bad_strokes' }
+    }
+    if (strokes.length === 0 || strokes.length > MAX_BATCH_STROKES) return { error: 'bad_strokes' }
+    for (const s of strokes) {
+      const recipe = batch.recipes?.[String(s.well)]
+      if (!recipe || !validRecipe(recipe)) return { error: 'bad_strokes' }
+    }
+    strokeCount += strokes.length
+    bytes += batch.data.length
+  }
+  if (strokeCount > MAX_STROKES) return { error: 'too_many_strokes' }
+  if (bytes > MAX_BYTES) return { error: 'too_large' }
+  return transaction(async (client) => {
+    await lockPaintingSlots(client, memberId)
+    const had = await client.query(`select 1 from paintings where painter_id = $1 and origin = 'practice'`, [memberId])
+    if (had.rows.length > 0) return { error: 'already_imported' } as const
+    const made = await client.query<{ id: string }>(
+      `insert into paintings (painter_id, owner_id, canvas_id, origin, status, stroke_count, bytes, signed_at)
+       values ($1, $1, $2, 'practice', 'signed', $3, $4, now()) returning id`,
+      [memberId, canvasId, strokeCount, bytes],
+    )
+    const id = made.rows[0]!.id
+    for (let seq = 0; seq < batches.length; seq++) {
+      await client.query(
+        `insert into painting_strokes (painting_id, seq, data, recipes) values ($1, $2, $3, $4::jsonb)`,
+        [id, seq, Buffer.from(batches[seq]!.data), JSON.stringify(batches[seq]!.recipes)],
+      )
+    }
+    await enqueue('render_painting', { paintingId: id }, undefined, client)
+    return { paintingId: id }
+  })
+}

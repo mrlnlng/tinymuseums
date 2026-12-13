@@ -2,6 +2,7 @@
 -- requests on this device, keeps the room in the browser's storage between visits, and carries it into
 -- an account when the guest makes one.
 local Demo = require "lua.demo_room"
+local DemoPaint = require "lua.demo_paint"
 local Session = require "main.session"
 
 local M = {}
@@ -54,6 +55,8 @@ local function save()
   web_save(dump)
 end
 
+M.persist = function() save() end
+
 function M.clear()
   Session.demo_state = nil
   pcall(sys.save, FILE, {})
@@ -78,7 +81,18 @@ end
 
 -- The guest made an account: PUT the demo room's draft into the new account's own room and publish it,
 -- then forget the local copy. net: a client for the signed-in member. done(ok).
+local carry_room
 function M.carry(net, done)
+  local body = Session.demo_state and DemoPaint.import_body(Session.demo_state.paint)
+  if not body then return carry_room(net, done) end
+  -- 201 imported, 409 already there; anything else keeps the painting on the device for another try.
+  net:request({ method = "POST", path = "api/paint/import-practice", body = json.encode(body), done = function(r)
+    if r.status == 201 or r.status == 409 then return carry_room(net, done) end
+    done(false)
+  end })
+end
+
+carry_room = function(net, done)
   local state = Session.demo_state
   if not (state and Demo.has_work(state)) then M.clear(); return done(true) end
   local Draft = require "lua.decor_draft"

@@ -7,6 +7,7 @@ local Overlays = require "lua.overlays"
 local State = require "lua.paint_state"
 local Stroke = require "lua.paint_strokes"
 local Mix = require "lua.paint_mix"
+local DemoPaint = require "lua.demo_paint"
 local Canvas = require "main.paint.canvas"
 local UI = require "main.paint.ui"
 
@@ -429,7 +430,7 @@ draw = function(self)
     local visible = self.state.view
     UI.box(s, root, x, y, w, math.max(235, math.min(height - y - 15, 460)), UI.CREAM)
     local slots = visible.slots
-    local title = slots and ("Easels " .. slots.used .. "/" .. slots.total) or "Your canvases"
+    local title = self.practice and "Practice easel" or slots and ("Easels " .. slots.used .. "/" .. slots.total) or "Your canvases"
     UI.label(s, root, title, x, y + 14, w, 24, { heading = true, center = true })
     y = y + 58
     for _, item in ipairs(visible.active or {}) do
@@ -445,11 +446,15 @@ draw = function(self)
     for _, id in ipairs(State.ORDER) do
       local n = (visible.canvases or {})[id] or 0
       local label = State.CANVASES[id].label .. " · " .. n
+      if n > 0 and Session.hooks and html5 then
+        html5.run(("window.__tmPaintCreate={x:%f,y:%f}"):format(x + w / 2, y + 19))
+      end
       UI.button(self, root, label, x + 12, y, w - 24, 38,
         n > 0 and function() create(self, id) end or nil, { color = n > 0 and UI.PINK or 0xe8ddca })
       y = y + 44
     end
     local status = self.loading and "Loading…" or NOTICE[self.state.notice] or self.status
+      or (self.practice and "Saved on this device. Make an account to keep your painting.")
     if status then UI.label(s, root, status, x + 12, y + 5, w - 24, 15, { center = true, wrap = true }) end
   end
   self.focus = math.min(self.focus or 0, #self.buttons)
@@ -466,6 +471,7 @@ local function load(self, message, sender)
   self.source, self.portfolio, self.portfolio_offset = message.memberId and sender or nil, message.portfolio == true, 0
   self.wall = nil
   self.brush, self.well = 1, 0
+  self.practice = message.practice == true
   self.member = message.memberId or Account.member
   self.net:set_member(self.member, Account.token)
   self.state:set_member(self.member)
@@ -512,6 +518,15 @@ function init(self)
   self.account = Account.version
   self.state = State.new({
     request = function(method, path, body, done)
+      if self.practice then
+        local Room = require "main.room.demo"
+        local state = Session.demo_state or Room.load()
+        local status, answer = DemoPaint.handle(state.paint, method, path, body)
+        if method ~= "GET" and status and status < 300 then Room.persist() end
+        done(status or 404, answer or {})
+        self.dirty = true
+        return
+      end
       if not self.net then done(0); return end
       self.net:request({ method = method, path = path, body = body and json.encode(body), done = function(r)
         local ok, decoded = pcall(json.decode, r.body or "")
@@ -548,7 +563,7 @@ function update(self, dt)
   end
   if Session.hooks and html5 then
     local command = html5.run("(function(){var v=window.__tmPaintOpen||'';window.__tmPaintOpen='';return v})()")
-    if command ~= "" then load(self, { memberId = command, resume = true }) end
+    if command ~= "" then load(self, { memberId = command, resume = true, practice = command == "practice" }) end
   end
   if not self.open then
     if self.wall_mode then

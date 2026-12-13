@@ -10,11 +10,14 @@ import {
   createPainting,
   getPaintState,
   mixPot,
+  placeSignedPainting,
   scrapePainting,
   scrapePot,
   signPainting,
   undoStrokes,
 } from '../src/domain/paint.ts'
+import { getRoom, personalRoomFor } from '../src/domain/rooms.ts'
+import { artworkImageKey } from '../src/domain/paint-read.ts'
 import { strokeCu } from '../src/paint/canvas.ts'
 import { encodeStrokes, type Stroke } from '../src/paint/strokes.ts'
 import { mixSplit } from '../src/paint/pots.ts'
@@ -271,24 +274,40 @@ test('two concurrent creates with one slot left: one wins', async () => {
   assert.equal(rs.filter((r) => 'error' in r && r.error === 'no_slot').length, 1)
 })
 
-test('portfolio cap 24 counts signed and appraising, not scraped, listed or sold', async () => {
+test('a full portfolio can start a canvas, which needs a wall spot to sign', async () => {
   const id = await member(100)
+  const room = await personalRoomFor(id)
+  const draftOnly = { id: 'draft-only', kind: 'prop', ref: 'shelf', zone: 'wall', x: 7, y: 1.3 }
+  await query('update rooms set draft = draft || $2::jsonb where slug = $1', [room.slug, JSON.stringify([draftOnly])])
   await buyPaint(id, 'canvas:postcard', 3)
   for (const status of ['listed', 'sold', 'scraped']) {
     await query(`insert into paintings (painter_id, owner_id, canvas_id, status) values ($1, $1, 'postcard', $2)`, [id, status])
   }
   for (let i = 0; i < 23; i++) {
     await query(`insert into paintings (painter_id, owner_id, canvas_id, status) values ($1, $1, 'postcard', $2)`, [
-      id,
-      i % 2 ? 'signed' : 'appraising',
+      id, i % 2 ? 'signed' : 'appraising',
     ])
   }
-  const last = await createPainting(id, 'postcard') // 23 kept -> 24th
+  const last = await createPainting(id, 'postcard')
   assert.ok('paintingId' in last)
-  assert.deepEqual(await createPainting(id, 'postcard'), { error: 'portfolio_full' })
-  assert.equal((await getPaintState(id)).canvases.postcard, 2)
-  assert.deepEqual(await scrapePainting(id, last.paintingId), { ok: true })
-  assert.ok('paintingId' in (await createPainting(id, 'postcard')))
+  assert.deepEqual(await signPainting(id, last.paintingId), { ok: true }) // the 24th portfolio painting
+
+  const next = await createPainting(id, 'postcard')
+  assert.ok('paintingId' in next)
+  assert.deepEqual(await signPainting(id, next.paintingId), { error: 'choose_wall_spot' })
+  assert.deepEqual(await signPainting(id, next.paintingId, undefined, { x: 0, y: 2 }), { error: 'bad_wall_spot' })
+  assert.deepEqual(await signPainting(id, next.paintingId, 'Direct to the wall', { x: 5, y: 2 }), { ok: true })
+  assert.deepEqual(await placeSignedPainting(id, next.paintingId, null), { error: 'portfolio_full' })
+  assert.ok('paintingId' in (await createPainting(id, 'postcard'))) // 1 hung, 1 active
+  assert.deepEqual(await createPainting(id, 'postcard'), { error: 'no_slot' })
+  const saved = (await getRoom(room.slug))!
+  assert.ok(saved.draft.some((p) => p.id === 'draft-only'))
+  assert.ok(!saved.published.some((p) => p.id === 'draft-only'))
+  assert.ok(saved.published.some((p) => p.ref === `art:${next.paintingId}`))
+
+  await query("update paintings set render_key = 'test-art.png' where id = $1", [next.paintingId])
+  assert.equal(await artworkImageKey(next.paintingId, id, false), 'test-art.png')
+  assert.equal(await artworkImageKey(next.paintingId, null, false), null)
 })
 
 test('strokes debit the pot, snapshot the recipe and advance seq', async () => {

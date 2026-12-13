@@ -4,6 +4,7 @@ import { enqueue } from '../infra/jobs.ts'
 import { BRUSH_WIDTHS, CANVASES, WELL_COUNT, strokeCu } from '../paint/canvas.ts'
 import { PIGMENTS, tubeCu } from '../paint/pigments.ts'
 import { POT_CAP_CU, draw, mixSplit, recipeKey, reduceRecipe, refund, topUp, validRecipe, type Pot, type Recipe } from '../paint/pots.ts'
+import { countEaselUse, hangOnWall, hungPaintings, lockPaintRoom, takeOffWall, type WallSpot } from './paint-wall.ts'
 import { MAX_BYTES, MAX_STROKES, decodeStrokes, encodeStrokes, type Stroke } from '../paint/strokes.ts'
 
 /** Paint inventory: tubes, canvases, the starter kit, easel slots and the member-wide pots (spec 3.3, 9.1). */
@@ -33,6 +34,10 @@ export type ScrapePotResult = { state: PaintState } | { error: 'bad_well' | 'emp
 
 const isCanvasId = (id: string): id is keyof typeof CANVASES => Object.hasOwn(CANVASES, id)
 const isWell = (w: unknown): w is number => typeof w === 'number' && Number.isInteger(w) && w >= 0 && w < WELL_COUNT
+
+async function lockPaintingSlots(client: PoolClient, memberId: string): Promise<void> {
+  await client.query("select pg_advisory_xact_lock(hashtext('painting-slots:' || $1))", [memberId])
+}
 
 async function lockWallet(client: PoolClient, memberId: string): Promise<void> {
   await client.query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
@@ -84,8 +89,8 @@ async function paintState(client: PoolClient, memberId: string): Promise<PaintSt
   }
 }
 
-export async function getPaintState(memberId: string): Promise<PaintState> {
-  return transaction((client) => paintState(client, memberId))
+export async function getPaintState(memberId: string, client?: PoolClient): Promise<PaintState> {
+  return client ? paintState(client, memberId) : transaction((db) => paintState(db, memberId))
 }
 
 /** Free, once per member. A second claim changes nothing. */
@@ -207,14 +212,14 @@ export async function scrapePot(memberId: string, well: number, lostCu: number):
 
 /** Painting: create, stroke batches (pot debit), undo (pot refund), scrape canvas, sign (spec 3.3, 4, 5, 9). */
 
-/** Kept paintings: in progress, appraising or signed (spec 5: portfolio cap 24). Listed and sold paintings do not count. */
+/** The portfolio holds up to 24 appraising or signed paintings that are off the wall. */
 export const PORTFOLIO_CAP = 24
 export const MAX_BATCH_STROKES = 200
 export const MAX_BATCH_BYTES = 32 * 1024
 export const MAX_UNDO_STROKES = 30
 export const MAX_TITLE = 40
 
-export type CreateError = 'bad_canvas' | 'no_slot' | 'portfolio_full' | 'no_canvas'
+export type CreateError = 'bad_canvas' | 'no_slot' | 'no_canvas'
 export type StrokesError =
   | 'not_found' | 'not_active' | 'seq_conflict' | 'bad_strokes' | 'batch_too_big' | 'too_many_strokes' | 'too_large'
 export type PaintingStrokesResult =
@@ -225,7 +230,9 @@ export type UndoResult =
   | { seq: number; strokeCount: number; pots: (Pot | null)[] }
   | { error: 'not_found' | 'not_active' | 'bad_truncate' | 'below_undo_floor' }
 export type CreateResult = { paintingId: string; canvasId: string; state: PaintState } | { error: CreateError }
-export type FinishResult = { ok: true } | { error: 'not_found' | 'not_active' | 'bad_title' }
+export type FinishResult = { ok: true } | {
+  error: 'not_found' | 'not_active' | 'bad_title' | 'choose_wall_spot' | 'bad_wall_spot' | 'wall_busy'
+}
 
 interface PaintingRow {
   canvas_id: string
@@ -265,22 +272,17 @@ const uuidOk = (id: unknown): id is string =>
   typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
 
 /**
- * Starts a painting on one owned canvas. Refused when active paintings fill the easel slots, or when kept paintings
- * (active + appraising + signed) are at the portfolio cap. The member's wallet row is locked so two tabs cannot race.
+ * Starts a canvas when there is an easel slot. A full portfolio is checked when signing.
+ * The slot and room locks serialize starts, wall updates and signatures.
  */
 export async function createPainting(memberId: string, canvasId: string): Promise<CreateResult> {
   if (typeof canvasId !== 'string' || !isCanvasId(canvasId)) return { error: 'bad_canvas' }
   return transaction(async (client) => {
-    await lockWallet(client, memberId)
+    await lockPaintingSlots(client, memberId)
     const state = await paintState(client, memberId)
-    const { rows } = await client.query<{ active: number; kept: number }>(
-      `select count(*) filter (where status = 'active')::int as active, count(*)::int as kept
-         from paintings
-        where (status = 'active' and painter_id = $1) or (status in ('appraising', 'signed') and owner_id = $1)`,
-      [memberId],
-    )
-    if (rows[0]!.active >= state.easelSlots) return { error: 'no_slot' }
-    if (rows[0]!.kept >= PORTFOLIO_CAP) return { error: 'portfolio_full' }
+    const room = await lockPaintRoom(client, memberId)
+    const use = await countEaselUse(client, memberId, room)
+    if (use.active + use.hung >= state.easelSlots) return { error: 'no_slot' }
     const took = await client.query(
       `update paint_canvases set count = count - 1 where member_id = $1 and canvas_id = $2 and count > 0 returning count`,
       [memberId, canvasId],
@@ -443,20 +445,56 @@ export async function scrapePainting(memberId: string, paintingId: string): Prom
 }
 
 /** Signs an active painting: status 'active' -> 'appraising'; enqueues appraisal and rendering. Strokes lock. */
-export async function signPainting(memberId: string, paintingId: string, title?: string): Promise<FinishResult> {
+export async function signPainting(memberId: string, paintingId: string, title?: string, wall?: WallSpot): Promise<FinishResult> {
   if (!uuidOk(paintingId)) return { error: 'not_found' }
   const t = typeof title === 'string' ? title.trim() : ''
   if (title !== undefined && typeof title !== 'string') return { error: 'bad_title' }
   if ([...t].length > MAX_TITLE) return { error: 'bad_title' }
   return transaction(async (client) => {
+    await lockPaintingSlots(client, memberId)
+    const room = await lockPaintRoom(client, memberId)
     const p = await lockPainting(client, memberId, paintingId)
     if (!p) return { error: 'not_found' }
     if (p.status !== 'active') return { error: 'not_active' }
+    const counts = await countEaselUse(client, memberId, room)
+    if (counts.portfolio >= PORTFOLIO_CAP && !wall) return { error: 'choose_wall_spot' }
+    if (wall) {
+      if (!room) return { error: 'bad_wall_spot' }
+      const placed = await hangOnWall(client, memberId, room, paintingId, wall)
+      if (placed !== 'ok') return { error: placed }
+    }
     await client.query(
       `update paintings set status = 'appraising', signed_at = now(), title = coalesce($2, title) where id = $1`,
       [paintingId, t === '' ? null : t],
     )
     await enqueue('appraise_painting', { paintingId }, undefined, client)
     return { ok: true }
+  })
+}
+
+export async function placeSignedPainting(memberId: string, paintingId: string, wall: WallSpot | null) {
+  if (!uuidOk(paintingId)) return { error: 'not_found' } as const
+  return transaction(async (client) => {
+    await lockPaintingSlots(client, memberId)
+    const room = await lockPaintRoom(client, memberId)
+    if (!room) return { error: 'not_found' } as const
+    const { rows: [painting] } = await client.query<{ status: string; hidden_at: Date | null }>(
+      'select status, hidden_at from paintings where id = $1 and owner_id = $2 for update',
+      [paintingId, memberId],
+    )
+    if (!painting || !['appraising', 'signed'].includes(painting.status)) return { error: 'not_found' } as const
+    const hung = hungPaintings(room.draft).has(paintingId)
+    const use = await countEaselUse(client, memberId, room)
+    if (!wall) {
+      if (hung && use.portfolio >= PORTFOLIO_CAP) return { error: 'portfolio_full' } as const
+      await takeOffWall(client, room, paintingId)
+      return { ok: true } as const
+    }
+    if (painting.hidden_at) return { error: 'hidden' } as const
+    if (!hung && use.active + use.hung >= (await paintState(client, memberId)).easelSlots) {
+      return { error: 'no_slot' } as const
+    }
+    const placed = await hangOnWall(client, memberId, room, paintingId, wall)
+    return placed === 'ok' ? { ok: true } as const : { error: placed }
   })
 }

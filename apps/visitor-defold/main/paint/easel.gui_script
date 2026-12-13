@@ -14,7 +14,8 @@ local PRESS, PAN, TOUCH, BACK = hash("press"), hash("paint_pan"), hash("paint_to
 local SAVE_FILE = sys.get_save_file("TinyMuseums", "paint-outbox")
 local NOTICE = {
   offline = "Waiting for a connection", no_canvas = "You’re out of that canvas.",
-  no_slot = "Your easels are full.", portfolio_full = "Make room in your portfolio to sign.",
+  no_slot = "Your easels are full.", portfolio_full = "Make room in your portfolio before taking it down.",
+  wall_busy = "Another painting is there. Try a different spot.", bad_wall_spot = "Choose a spot farther from the edge.",
   no_paint = "This well needs more paint.", bad_strokes = "That stroke could not be saved.",
   seq_conflict = "This canvas changed on another device.", paint_changed = "The palette changed. Check your wells.",
   below_undo_floor = "Those strokes dried before the well was scraped.", not_active = "This canvas has been finished.",
@@ -129,14 +130,73 @@ local function undo(self)
   end)
 end
 
+local function show_wall_hint(self, show)
+  gui.set_enabled(self.wall_hint, show)
+  gui.set_enabled(self.wall_label, show)
+  if not show then return end
+  local s = Screen.ui_live()
+  local w = math.min(355, s.css_w - 24)
+  local x = (s.css_w - w) / 2
+  UI.place(self.wall_hint, s, x, 12, w, 44)
+  local k = s.css * 16 / 32
+  gui.set_scale(self.wall_label, vmath.vector3(k, k, 1))
+  gui.set_position(self.wall_label, vmath.vector3(s.left + s.css * s.css_w / 2, s.top - s.css * 34, 0))
+end
+
+local function choose_wall(self, mode, painting)
+  if not self.source then return end
+  self.wall_mode, self.wall_id, self.wall_room_gen = mode, painting, Session.gen
+  self.open = false
+  gui.set_enabled(self.root, false)
+  gui.hide_keyboard()
+  Overlays.set("paint", false)
+  msg.post(".", "release_input_focus")
+  show_wall_hint(self, true)
+  msg.post(self.source, "paint_wall")
+end
+
+local function resume_from_wall(self)
+  self.open, self.dirty = true, true
+  show_wall_hint(self, false)
+  gui.set_enabled(self.root, true)
+  Overlays.set("paint", true)
+  msg.post(".", "acquire_input_focus")
+end
+
+local function place(self, id, data)
+  if self.busy then return end
+  self.busy = true
+  self.state:request("POST", "/api/paint/paintings/" .. id .. "/hang", data, function(body, status)
+    self.busy = false
+    if status == 200 then
+      self.status = data.takeDown and "Painting moved to your portfolio." or "Painting hung."
+      self.state.notice = nil
+      self.state:load(function() self.dirty = true end)
+      if self.source then msg.post(self.source, "paint_refresh") end
+    else
+      self.state.notice = body.error or "offline"
+    end
+    self.dirty = true
+  end)
+end
+
 local function finish(self, action)
   if self.busy or not self.state.id then return end
+  if action == "sign" and not self.wall and #(self.state.view.portfolio or {}) >= 24 then
+    choose_wall(self, "sign", self.state.id)
+    return
+  end
   self.busy = true
-  local body = action == "sign" and { title = self.title } or nil
-  self.state:finish(action, body, function(ok)
+  local body = action == "sign" and { title = self.title, wall = self.wall } or nil
+  self.state:finish(action, body, function(ok, result)
     self.busy = false
+    if not ok and action == "sign" and result.error == "choose_wall_spot" then
+      choose_wall(self, "sign", self.state.id)
+      return
+    end
     if ok then
-      self.confirm = nil
+      if self.wall and self.source then msg.post(self.source, "paint_refresh") end
+      self.confirm, self.wall = nil, nil
       self.status = action == "sign" and "The appraiser is looking over your painting." or "Canvas scraped."
       if action == "sign" then msg.post("bootstrap:/quests#quests", "quest", { kind = "paint-signed" }) end
       self.state:load(function() self.dirty = true end)
@@ -210,7 +270,8 @@ local function controls(self, width, height)
     open_palette(self, self.well)
   end or nil)
   if Session.hooks and html5 then
-    html5.run(("window.__tmPaintPaletteButton={x:%f,y:%f}"):format(x + half * 1.5 + 8, actions_y + 21))
+    html5.run(("window.__tmPaintPaletteButton={x:%f,y:%f};window.__tmPaintSign={x:%f,y:%f}"):format(
+      x + half * 1.5 + 8, actions_y + 21, x + half * 1.5 + 8, actions_y + 71))
   end
   button("Scrape", x, actions_y + 50, half, 42, function() self.confirm = "scrape"; self.dirty = true end)
   button("Sign", x + half + 8, actions_y + 50, half, 42, function() self.confirm = "sign"; self.title = ""; self.dirty = true end,
@@ -234,15 +295,23 @@ local function modal(self, width, height)
     and "Signing ends painting and undo. The appraiser will take a look."
     or "This uses up the canvas. You can keep painting if you change your mind.", x + 19, y + 53, w - 38, 16, { wrap = true })
   if action == "sign" then
+    if self.wall then
+      UI.label(s, root, "Wall spot selected", x + 16, y + 147, w - 32, 12, { center = true })
+    end
     UI.button(self, root, self.title ~= "" and self.title or "Give it a name (optional)", x + 16, y + 103, w - 32, 42,
       function() self.edit_title = true; gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false) end, { color = 0xfffaf1 })
   end
   UI.button(self, root, "Keep painting", x + 16, y + h - 58, (w - 42) / 2, 44, function()
-    self.confirm, self.edit_title = nil, nil
+    self.confirm, self.edit_title, self.wall = nil, nil, nil
     gui.hide_keyboard()
     self.dirty = true
   end)
-  UI.button(self, root, action == "sign" and "Sign it" or "Scrape", x + w / 2 + 5, y + h - 58, (w - 42) / 2, 44,
+  local sign_label = not self.wall and #(self.state.view.portfolio or {}) >= 24 and "Choose wall spot" or "Sign it"
+  if action == "sign" and Session.hooks and html5 then
+    html5.run(("window.__tmPaintConfirm={x:%f,y:%f,wall:%s}"):format(
+      x + w * 0.75, y + h - 36, tostring(self.wall ~= nil)))
+  end
+  UI.button(self, root, action == "sign" and sign_label or "Scrape", x + w / 2 + 5, y + h - 58, (w - 42) / 2, 44,
     function()
       self.edit_title = nil
       gui.hide_keyboard()
@@ -250,9 +319,55 @@ local function modal(self, width, height)
     end, { primary = true })
 end
 
+local function draw_portfolio(self, width, height)
+  local s, root = self.screen, self.controls
+  local w, h = math.min(490, width - 24), math.min(650, height - 80)
+  local x, y = (width - w) / 2, 68
+  UI.box(s, root, x, y, w, h, UI.CREAM)
+  local all = {}
+  local view = self.state.view
+  for _, item in ipairs(view.portfolio or {}) do all[#all + 1] = { painting = item } end
+  for _, item in ipairs(view.hung or {}) do all[#all + 1] = { painting = item, hung = true } end
+  UI.label(s, root, "Portfolio " .. #(view.portfolio or {}) .. "/24", x, y + 13, w, 25,
+    { heading = true, center = true })
+  local per = math.max(1, math.floor((h - 112) / 51))
+  local max = math.max(0, #all - per)
+  self.portfolio_offset = math.max(0, math.min(self.portfolio_offset or 0, max))
+  for i = 1, per do
+    local item = all[self.portfolio_offset + i]
+    if not item then break end
+    local painting = item.painting
+    local top = y + 54 + (i - 1) * 51
+    local name = painting.title or (State.CANVASES[painting.canvasId] or {}).label or "Untitled"
+    UI.box(s, root, x + 10, top, w - 20, 46, 0xfff8ea)
+    UI.label(s, root, name, x + 20, top + 7, w - 151, 15)
+    local status = painting.status == "appraising" and "Appraising" or (item.hung and "On your wall" or "Signed")
+    UI.label(s, root, status, x + 20, top + 24, w - 151, 12)
+    local id = painting.id
+    UI.button(self, root, item.hung and "Take down" or "Hang", x + w - 118, top + 5, 101, 36, function()
+      if item.hung then place(self, id, { takeDown = true }) else choose_wall(self, "hang", id) end
+    end, { size = 14, color = UI.GOLD })
+  end
+  if #all == 0 then
+    UI.label(s, root, "Your signed paintings will wait here.", x + 15, y + 59, w - 30, 16, { center = true, wrap = true })
+  elseif #all > per then
+    UI.button(self, root, "Previous", x + 12, y + h - 45, 84, 34, function()
+      self.portfolio_offset = self.portfolio_offset - per
+      self.dirty = true
+    end, { size = 14 })
+    UI.button(self, root, "Next", x + w - 96, y + h - 45, 84, 34, function()
+      self.portfolio_offset = self.portfolio_offset + per
+      self.dirty = true
+    end, { size = 14 })
+  end
+  local notice = NOTICE[self.state.notice] or self.status
+  if notice then UI.label(s, root, notice, x + 102, y + h - 40, w - 204, 13, { center = true, wrap = true }) end
+end
+
 draw = function(self)
   if not self.open then return end
   self.dirty = false
+  if Session.hooks and html5 then html5.run("window.__tmPaintEaselShown=true") end
   if self.controls then gui.delete_node(self.controls) end
   self.pressed = nil
   self.screen = Screen.ui_live()
@@ -263,11 +378,19 @@ draw = function(self)
   self.controls, self.buttons = root, {}
   UI.place(self.background, s, 0, 0, width, height)
   self.art = nil
-  gui.set_enabled(self.clip, self.state.canvas ~= nil)
+  gui.set_enabled(self.clip, self.state.canvas ~= nil and not self.portfolio)
   local name = self.state.canvas and self.state.canvas.label or "Easel"
   UI.label(s, root, name, 0, 18, width, 27, { center = true, heading = true, color = UI.CREAM })
   UI.button(self, root, "Close", 13, 13, 66, 40, function() close(self) end, { color = UI.GOLD, size = 14 })
-  if self.state.canvas then
+  UI.button(self, root, self.portfolio and "Easel" or "Portfolio", width - 99, 13, 86, 40, function()
+    self.portfolio = not self.portfolio
+    self.status, self.state.notice = nil, nil
+    self.dirty = true
+    if self.portfolio then self.state:load(function() self.dirty = true end) end
+  end, { color = UI.GOLD, size = 14 })
+  if self.portfolio then
+    draw_portfolio(self, width, height)
+  elseif self.state.canvas then
     local horizontal = width > height * 1.15
     self.horizontal = horizontal
     local available = horizontal and width - math.min(258, width * 0.28) - 72 or width - 24
@@ -312,6 +435,9 @@ draw = function(self)
     for _, item in ipairs(visible.active or {}) do
       if y + 45 > height - 75 then break end
       local id = item.id
+      if Session.hooks and html5 then
+        html5.run(("window.__tmPaintResume={x:%f,y:%f}"):format(x + w / 2, y + 19))
+      end
       UI.button(self, root, "Resume " .. (item.title or State.CANVASES[item.canvasId].label),
         x + 12, y, w - 24, 39, function() open_canvas(self, id) end, { primary = true })
       y = y + 45
@@ -333,10 +459,12 @@ draw = function(self)
   end
 end
 
-local function load(self, message)
+local function load(self, message, sender)
   if not self.net then return end
   if self.open then return end
   self.open, self.loading, self.status = true, true, nil
+  self.source, self.portfolio, self.portfolio_offset = message.memberId and sender or nil, message.portfolio == true, 0
+  self.wall = nil
   self.brush, self.well = 1, 0
   self.member = message.memberId or Account.member
   self.net:set_member(self.member, Account.token)
@@ -364,6 +492,12 @@ function init(self)
   self.background = gui.new_box_node(vmath.vector3(), vmath.vector3())
   self.clip = gui.new_box_node(vmath.vector3(), vmath.vector3())
   self.paper = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  self.wall_hint = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_color(self.wall_hint, UI.rgb(UI.CREAM))
+  self.wall_label = gui.new_text_node(vmath.vector3(), "Choose a spot on the wall")
+  gui.set_font(self.wall_label, "body")
+  gui.set_color(self.wall_label, UI.rgb(UI.INK))
+  show_wall_hint(self, false)
   gui.set_parent(self.background, self.root)
   gui.set_texture(self.background, "easel")
   gui.play_flipbook(self.background, "hall-wallpaper")
@@ -416,7 +550,16 @@ function update(self, dt)
     local command = html5.run("(function(){var v=window.__tmPaintOpen||'';window.__tmPaintOpen='';return v})()")
     if command ~= "" then load(self, { memberId = command, resume = true }) end
   end
-  if not self.open then return end
+  if not self.open then
+    if self.wall_mode then
+      if self.wall_room_gen == Session.gen then show_wall_hint(self, true)
+      else
+        self.wall_mode, self.wall_id, self.source = nil, nil, nil
+        show_wall_hint(self, false)
+      end
+    end
+    return
+  end
   if self.canvas then self.canvas:step() end
   local pressed = self.pressed
   if pressed and pressed.well ~= nil and socket.gettime() - self.pressed_at > 0.5 then
@@ -427,8 +570,17 @@ function update(self, dt)
   if self.dirty or not self.screen or s.css_w ~= self.screen.css_w or s.css_h ~= self.screen.css_h then draw(self) end
 end
 
-function on_message(self, id, message)
-  if id == hash("open") then load(self, message)
+function on_message(self, id, message, sender)
+  if id == hash("open") then load(self, message, sender)
+  elseif id == hash("wall_chosen") and self.wall_mode then
+    local mode, painting = self.wall_mode, self.wall_id
+    self.wall_mode, self.wall_id = nil, nil
+    resume_from_wall(self)
+    local spot = { x = message.x, y = message.y }
+    if mode == "sign" then self.wall = spot else place(self, painting, spot) end
+  elseif id == hash("wall_cancelled") and self.wall_mode then
+    self.wall_mode, self.wall_id = nil, nil
+    resume_from_wall(self)
   elseif id == hash("close") and self.open then close(self)
   elseif id == hash("palette_visible") then
     self.palette_visible = message.open == true

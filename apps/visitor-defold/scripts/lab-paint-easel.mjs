@@ -17,7 +17,10 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
 const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 
-let seq = 0, writes = 0, mixes = 0, kit = false
+let seq = 0, writes = 0, mixes = 0, kit = false, signedWall = null
+const roomArt = await sharp({
+  create: { width: 160, height: 120, channels: 3, background: "#87a8ad" },
+}).png().toBuffer()
 const pots = [{ recipe: [[0, 1], [2, 2]], cu: 14000 }, null, { recipe: [[3, 1]], cu: 8000 }]
 const visits = []
 const events = []
@@ -31,11 +34,23 @@ const server = createServer(async (req, res) => {
   if (path.endsWith('/')) path += 'index.html'
   const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
   const read = async () => { let b = ''; for await (const c of req) b += c; try { return JSON.parse(b) } catch { return null } }
-  if (path === '/api/bootstrap') return json(200, { v: 1, doors })
+  if (path === '/api/bootstrap') {
+    if (u.searchParams.get("room") === "r-paintlab") return json(200, {
+      v: 1, doors,
+      room: {
+        slug: "r-paintlab", theme: "cozy", ownerName: "Rose", open: false, canEdit: true, width: 12, dust: [],
+        placements: [{ id: "fixture-art", kind: "painting", ref: "art:fixture-art", zone: "wall", x: 6, y: 1.9 }],
+      },
+    })
+    return json(200, { v: 1, doors })
+  }
+  if (path === "/api/art/fixture-art/image") return res.writeHead(200, { "content-type": "image/png" }).end(roomArt)
   if (path === "/api/paint") return json(200, {
     tubes: { 0: 8000, 2: 8000 }, pots, canvases: { postcard: 2, study: 1, gallery: 1 },
     slots: { total: 2, used: 1 }, active: [{ id: "canvas", canvasId: "postcard" }],
-    portfolio: [], pigmentsVersion: 1, starterKitClaimed: kit,
+    portfolio: process.env.ROOMCAP ? Array.from({ length: 24 }, (_, n) => ({
+      id: "kept-" + n, canvasId: "postcard", status: "signed",
+    })) : [], pigmentsVersion: 1, starterKitClaimed: kit,
   })
   if (path === "/api/paint/pots/mix") {
     const body = await read()
@@ -47,6 +62,12 @@ const server = createServer(async (req, res) => {
     painting: { id: "canvas", canvasId: "postcard", status: "active", bytes: 0, undoFloor: 0 },
     batches: [],
   })
+  if (path === "/api/paint/paintings/canvas/sign") {
+    const body = await read()
+    if (!body.wall) return json(409, { error: "choose_wall_spot" })
+    signedWall = body.wall
+    return json(200, { ok: true, status: "appraising" })
+  }
   if (path === "/api/paint/paintings/canvas/strokes") {
     const body = await read()
     if (body.truncateTo !== undefined) return json(200, { seq: --seq, pots, strokeCount: 0 })
@@ -58,7 +79,7 @@ const server = createServer(async (req, res) => {
     return json(200, { tubes: { 0: 10000, 2: 10000 }, pots, canvases: { postcard: 1 }, starterKitClaimed: true, easelSlots: 2 })
   }
   if (path === "/api/wallet") return json(200, { balance: 1000, items: [], bait: {}, today: {} })
-  if (path === '/api/me') return json(200, { member: process.env.SHOP ? { id: "fixture-painter" } : null })
+  if (path === '/api/me') return json(200, { member: (process.env.SHOP || process.env.ROOMPAINT) ? { id: "fixture-painter" } : null })
   if (path === '/api/guestboard') return json(200, guestNotes())
   if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
   if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
@@ -100,7 +121,7 @@ for (const [width, height] of SIZES) {
   try {
     const insets = touch && width > height ? "&insets=47,47,0,21" : ""
     kit = false
-    await page.goto(`http://127.0.0.1:${server.address().port}/?tm=1&nodebug=1${insets}${process.env.SHOP ? "&talk=bun" : ""}`)
+    await page.goto(`http://127.0.0.1:${server.address().port}/?tm=1&nodebug=1${insets}${process.env.SHOP ? "&talk=bun" : ""}${process.env.ROOMPAINT ? "&room=r-paintlab&paint_room=1" : ""}`)
     await page.waitForFunction(() => window.__tmLayout?.w > 0, undefined, { timeout: 25000 })
     const touchInput = touch ? await page.context().newCDPSession(page) : null
     const tap = async (x, y) => {
@@ -114,6 +135,59 @@ for (const [width, height] of SIZES) {
         await page.waitForTimeout(90)
         await page.mouse.up()
       }
+    }
+    if (process.env.ROOMPAINT) {
+      await page.waitForFunction(() => window.__tmRoomEasel?.x, undefined, { timeout: 25000 })
+      const visible = () => page.evaluate(() => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        const p = window.__tmRoomEasel
+        const l = window.__tmLayout
+        return {
+          x: r.x + p.x * r.width / l.w, y: r.y + p.y * r.height / l.h,
+          visible: p.x > 15 && p.x < l.w - 30,
+        }
+      })
+      let easel = await visible()
+      if (!easel.visible) {
+        await page.keyboard.down("ArrowRight")
+        await page.waitForTimeout(1200)
+        await page.keyboard.up("ArrowRight")
+        await page.waitForTimeout(600)
+        easel = await visible()
+      }
+      if (!easel.visible) throw new Error("could not reach the room easel")
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: join(out, label + "-room.png") })
+      await tap(easel.x, easel.y)
+      await page.waitForFunction(() => window.__tmPaintEaselShown === true, undefined, { timeout: 8000 })
+      await page.screenshot({ path: join(out, label + "-room-easel.png") })
+      if (process.env.ROOMCAP) {
+        const probe = (name) => page.evaluate((name) => {
+          const r = document.querySelector("canvas").getBoundingClientRect()
+          const p = window[name]
+          const l = window.__tmLayout
+          return { x: r.x + p.x * r.width / l.w, y: r.y + p.y * r.height / l.h }
+        }, name)
+        let p = await probe("__tmPaintResume")
+        await tap(p.x, p.y)
+        await page.waitForFunction(() => !!window.__tmPaintSign, undefined, { timeout: 8000 })
+        p = await probe("__tmPaintSign")
+        await tap(p.x, p.y)
+        await page.waitForFunction(() => window.__tmPaintConfirm?.wall === false, undefined, { timeout: 8000 })
+        p = await probe("__tmPaintConfirm")
+        await tap(p.x, p.y)
+        await page.waitForTimeout(500)
+        await page.screenshot({ path: join(out, label + "-choose-wall.png") })
+        await tap(easel.x, easel.y - 80)
+        await page.waitForFunction(() => window.__tmPaintConfirm?.wall === true, undefined, { timeout: 8000 })
+        p = await probe("__tmPaintConfirm")
+        await tap(p.x, p.y)
+        await page.waitForTimeout(650)
+        if (!signedWall || signedWall.x < 0.9 || signedWall.y < 0.25) throw new Error("wall spot was not sent when signing")
+      }
+      if (errors.length) throw new Error(errors.join(" | "))
+      console.log("PASS", label)
+      continue
     }
     if (process.env.SHOP) {
       await page.waitForFunction(() => window.__tmOchreShop?.x > 0, undefined, { timeout: 10000 })

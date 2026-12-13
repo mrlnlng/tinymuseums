@@ -11,6 +11,7 @@ export const PAINT_RATES = {
   mix: { limit: 60, windowSeconds: MINUTE },
   'scrape-pot': { limit: 30, windowSeconds: MINUTE },
   strokes: { limit: 30, windowSeconds: MINUTE },
+  hang: { limit: 20, windowSeconds: MINUTE },
   sign: { limit: 10, windowSeconds: 24 * 60 * MINUTE },
   'scrape-canvas': { limit: 20, windowSeconds: MINUTE },
 } as const

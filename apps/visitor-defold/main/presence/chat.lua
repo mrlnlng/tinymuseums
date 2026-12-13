@@ -709,7 +709,9 @@ local function toolbar_hidden()
   if Here.covered == true then return true end
   -- The home page has its own buttons and no bar on a fresh load; coming back to it from the hall
   -- (presence still running) used to leave the bar on it, over the desk.
-  if Session.room == "landing" then return true end
+  -- QA B6: settings' Entrance returns to the landing page while Session.room still names the room being
+  -- left, so the bar stayed on the welcome screen. The landing page sets Session.landing for as long as it shows.
+  if Session.room == "landing" or Session.landing == true then return true end
   if Overlays.decor or Overlays.pond_fish_modal or Overlays.pond_panel then return true end
   local o = Overlays.open
   if o.sheet or o.npctalk or o.guidetalk or o.arranger or o.coin or o.guestboard or o.backpack or o.museum_map or o.odyssey then return true end
@@ -770,6 +772,9 @@ function M.update_strip(c)
       end
     elseif ev.kind == "b" then
       local id = ev.arg or ""
+      -- A press the bar had queued before it stood down must not reach the room's controls (a Map press on
+      -- the welcome screen opened the map over the next visit).
+      if toolbar_hidden() then id = "" end
       probe("TM_TOOLBAR press " .. id)
       if id == "signin" then
         msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "sign-in" })

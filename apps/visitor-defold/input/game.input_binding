@@ -40,3 +40,19 @@ key_trigger { input: KEY_RSUPER action: "ctrl" }
 key_trigger { input: KEY_Z action: "undo_key" }
 key_trigger { input: KEY_DEL action: "delete" }
 key_trigger { input: KEY_F action: "flip" }
+
+# Easel shortcuts and a separate two-finger gesture stream.
+touch_trigger { input: TOUCH_MULTI action: "paint_touch" }
+key_trigger { input: KEY_LBRACKET action: "paint_smaller" }
+key_trigger { input: KEY_RBRACKET action: "paint_larger" }
+key_trigger { input: KEY_1 action: "paint_well_1" }
+key_trigger { input: KEY_2 action: "paint_well_2" }
+key_trigger { input: KEY_3 action: "paint_well_3" }
+key_trigger { input: KEY_4 action: "paint_well_4" }
+key_trigger { input: KEY_5 action: "paint_well_5" }
+key_trigger { input: KEY_6 action: "paint_well_6" }
+key_trigger { input: KEY_7 action: "paint_well_7" }
+key_trigger { input: KEY_8 action: "paint_well_8" }
+key_trigger { input: KEY_9 action: "paint_well_9" }
+mouse_trigger { input: MOUSE_BUTTON_RIGHT action: "paint_pan" }
+mouse_trigger { input: MOUSE_BUTTON_MIDDLE action: "paint_pan" }

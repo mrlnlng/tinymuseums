@@ -1,0 +1,546 @@
+local Account = require "main.account"
+local Session = require "main.session"
+local Site = require "main.site"
+local Net = require "lua.net"
+local Screen = require "lua.screen"
+local Overlays = require "lua.overlays"
+local State = require "lua.paint_state"
+local Stroke = require "lua.paint_strokes"
+local Mix = require "lua.paint_mix"
+local Canvas = require "main.paint.canvas"
+local UI = require "main.paint.ui"
+
+local PRESS, PAN, TOUCH, BACK = hash("press"), hash("paint_pan"), hash("paint_touch"), hash("back")
+local SAVE_FILE = sys.get_save_file("TinyMuseums", "paint-outbox")
+local NOTICE = {
+  offline = "Waiting for a connection", no_canvas = "You’re out of that canvas.",
+  no_slot = "Your easels are full.", portfolio_full = "Make room in your portfolio to sign.",
+  no_paint = "This well needs more paint.", bad_strokes = "That stroke could not be saved.",
+  seq_conflict = "This canvas changed on another device.", paint_changed = "The palette changed. Check your wells.",
+  below_undo_floor = "Those strokes dried before the well was scraped.", not_active = "This canvas has been finished.",
+}
+local repaint, draw
+
+local function point(s, action)
+  local x, y = Screen.press(action, s)
+  local px, py = UI.point(s, x, y)
+  return x, y, px, py
+end
+
+local function hit(x, y, r)
+  return r and x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
+end
+
+local function reset_canvas(self)
+  local size = self.state.canvas
+  if not size then return end
+  if not self.canvas or self.canvas.w ~= size.w then
+    if self.canvas then
+      gui.set(msg.url(), "textures", nil, { key = "art" })
+      self.canvas:release()
+    end
+    self.canvas = Canvas.new(size.w, size.h)
+    gui.set(msg.url(), "textures", self.canvas.atlas, { key = "art" })
+  end
+  self.canvas:reset(self.state.entries)
+  self.zoom, self.panx, self.pany = 1, 0, 0
+end
+
+local function end_stroke(self, cancel)
+  local live = self.live
+  if not live then return end
+  self.live = nil
+  live.path.finished = true
+  if not cancel and self.state:add(live.stroke) then
+    self.last_stroke = socket.gettime()
+  else
+    if not cancel then self.state.notice = "no_paint" end
+    if self.canvas then self.canvas:reset(self.state.entries) end
+  end
+  self.dirty = true
+end
+
+local function close(self)
+  end_stroke(self, false)
+  self.state:flush()
+  self.open = false
+  self.confirm = nil
+  self.pressed, self.panning, self.gesture, self.touch_blocked = nil, nil, nil, nil
+  gui.hide_keyboard()
+  gui.set_enabled(self.root, false)
+  Overlays.set("paint", false)
+  msg.post(".", "release_input_focus")
+end
+
+local function open_canvas(self, id)
+  if self.loading then return end
+  self.loading = true
+  local function done(ok)
+    self.loading = false
+    if ok then reset_canvas(self) end
+    self.dirty = true
+  end
+  if id then self.state:resume(id, done) end
+end
+
+local function create(self, size)
+  if self.loading then return end
+  self.loading = true
+  self.state:create(size, function(ok)
+    self.loading = false
+    if ok then reset_canvas(self) end
+    self.dirty = true
+  end)
+end
+
+local function art_transform(self)
+  local r = self.art
+  if not r then return end
+  local z = self.zoom or 1
+  self.panx = math.max(-r.w * (z - 1) / 2, math.min(r.w * (z - 1) / 2, self.panx or 0))
+  self.pany = math.max(-r.h * (z - 1) / 2, math.min(r.h * (z - 1) / 2, self.pany or 0))
+  self.sheet = {
+    x = r.x + r.w * (1 - z) / 2 + self.panx,
+    y = r.y + r.h * (1 - z) / 2 + self.pany,
+    w = r.w * z, h = r.h * z,
+  }
+  local v = self.sheet
+  local scale = self.screen.css
+  gui.set_position(self.paper, vmath.vector3(self.panx * scale, -self.pany * scale, 0))
+  gui.set_size(self.paper, vmath.vector3(v.w * scale, v.h * scale, 0))
+end
+
+local function zoom(self, factor, x, y, dx, dy)
+  if not self.art then return end
+  local old = self.zoom or 1
+  self.zoom = math.max(1, math.min(4, old * factor))
+  local ratio = self.zoom / old
+  local cx, cy = self.art.x + self.art.w / 2, self.art.y + self.art.h / 2
+  self.panx = self.panx * ratio + (x - cx) * (1 - ratio) + (dx or 0)
+  self.pany = self.pany * ratio + (y - cy) * (1 - ratio) + (dy or 0)
+  art_transform(self)
+end
+
+local function undo(self)
+  if self.busy then return end
+  self.state:undo(function(ok)
+    if ok and self.canvas then self.canvas:reset(self.state.entries) end
+    self.dirty = true
+  end)
+end
+
+local function finish(self, action)
+  if self.busy or not self.state.id then return end
+  self.busy = true
+  local body = action == "sign" and { title = self.title } or nil
+  self.state:finish(action, body, function(ok)
+    self.busy = false
+    if ok then
+      self.confirm = nil
+      self.status = action == "sign" and "The appraiser is looking over your painting." or "Canvas scraped."
+      if action == "sign" then msg.post("bootstrap:/quests#quests", "quest", { kind = "paint-signed" }) end
+      self.state:load(function() self.dirty = true end)
+    end
+    self.dirty = true
+  end)
+end
+
+local function controls(self, width, height)
+  local s, r, root = self.screen, self.art, self.controls
+  local function button(...) return UI.button(self, root, ...) end
+  local horizontal = self.horizontal
+  local rail = horizontal and math.min(258, width * 0.28) or math.min(630, width - 28)
+  local x = horizontal and (r.x + r.w + 24) or (width - rail) / 2
+  local y = horizontal and r.y or (r.y + r.h + 15)
+  if horizontal then
+    UI.box(s, root, x - 12, y - 10, rail + 24, math.min(height - y + 2, 286), UI.CREAM)
+  else
+    UI.box(s, root, 0, y - 8, width, height - y + 8, UI.CREAM)
+  end
+  local chip = math.min(42, (rail - 30) / 4)
+  local brush_x = x + (rail - 4 * chip - 18) / 2
+  for i = 1, #Stroke.BRUSH_WIDTHS do
+    local brush = i - 1
+    local cx = brush_x + (i - 1) * (chip + 6)
+    local selected = self.brush == brush
+    local ring = UI.circle(s, root, cx, y, chip, selected and UI.WINE or 0xe5c998)
+    UI.circle(s, root, cx + 3, y + 3, chip - 6, selected and UI.PINK or 0xfff6e6)
+    local dot = ({ 4, 7, 12, 19 })[i]
+    UI.circle(s, root, cx + (chip - dot) / 2, y + (chip - dot) / 2, dot, UI.WINE)
+    self.buttons[#self.buttons + 1] = { node = ring, action = function() self.brush = brush; self.dirty = true end }
+  end
+  local wells_y = y + 53
+  local cols = horizontal and 6 or (width < 535 and 6 or 12)
+  local step = rail / cols
+  local well_w = math.min(40, step - 4)
+  for well = 0, 11 do
+    local cu, recipe = self.state:available(well)
+    local cx = x + (well % cols) * step + (step - well_w) / 2
+    local cy = wells_y + math.floor(well / cols) * 44
+    local chosen = well == self.well
+    local col = UI.PINK
+    if recipe and cu > 0 then
+      local rgb = Mix.mix_color(recipe)
+      col = rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
+    end
+    local size = math.min(well_w, 32)
+    cx = cx + (well_w - size) / 2
+    local ring = UI.circle(s, root, cx, cy, size, chosen and UI.WINE or 0xbfa181)
+    UI.circle(s, root, cx + 2, cy + 2, size - 4, recipe and col or 0xfff7e7)
+    if recipe then
+      UI.label(s, root, tostring(math.floor(cu / 100)), cx, cy + 8, size, 12,
+        { center = true, color = col < 0x777777 and 0xffffff or UI.INK })
+    end
+    self.buttons[#self.buttons + 1] = { node = ring, action = function() self.well = well; self.dirty = true end }
+  end
+  local actions_y = wells_y + math.ceil(12 / cols) * 44
+  local half = (rail - 8) / 2
+  button("Undo", x, actions_y, half, 42, function() undo(self) end)
+  button("Palette", x + half + 8, actions_y, half, 42, State.palette_ready and function()
+    self.state:flush(function()
+      msg.post("bootstrap:/palette#palette", "open", { well = self.well })
+    end)
+  end or nil)
+  button("Scrape", x, actions_y + 50, half, 42, function() self.confirm = "scrape"; self.dirty = true end)
+  button("Sign", x + half + 8, actions_y + 50, half, 42, function() self.confirm = "sign"; self.title = ""; self.dirty = true end,
+    { primary = true })
+  local label = NOTICE[self.state.notice] or (self.state.inflight and "Saving…" or (#self.state.pending > 0 and "Unsaved strokes" or "Saved"))
+  UI.label(s, root, label, x, math.min(height - 24, actions_y + 100), rail, 13, { center = true })
+end
+
+local function modal(self, width, height)
+  local s, root, action = self.screen, self.controls, self.confirm
+  self.buttons = {}
+  local w = math.min(430, width - 30)
+  local h = action == "sign" and 224 or 172
+  local x, y = (width - w) / 2, (height - h) / 2
+  local overlay = UI.box(s, root, 0, 0, width, height, UI.INK)
+  gui.set_alpha(overlay, 0.62)
+  UI.box(s, root, x, y, w, h, UI.CREAM)
+  UI.label(s, root, action == "sign" and "Sign this painting?" or "Scrape this canvas?", x, y + 13, w, 25,
+    { center = true, heading = true })
+  UI.label(s, root, action == "sign"
+    and "Signing ends painting and undo. The appraiser will take a look."
+    or "This uses up the canvas. You can keep painting if you change your mind.", x + 19, y + 53, w - 38, 16, { wrap = true })
+  if action == "sign" then
+    UI.button(self, root, self.title ~= "" and self.title or "Give it a name (optional)", x + 16, y + 103, w - 32, 42,
+      function() self.edit_title = true; gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false) end, { color = 0xfffaf1 })
+  end
+  UI.button(self, root, "Keep painting", x + 16, y + h - 58, (w - 42) / 2, 44, function()
+    self.confirm, self.edit_title = nil, nil
+    gui.hide_keyboard()
+    self.dirty = true
+  end)
+  UI.button(self, root, action == "sign" and "Sign it" or "Scrape", x + w / 2 + 5, y + h - 58, (w - 42) / 2, 44,
+    function()
+      self.edit_title = nil
+      gui.hide_keyboard()
+      finish(self, action)
+    end, { primary = true })
+end
+
+draw = function(self)
+  if not self.open then return end
+  self.dirty = false
+  if self.controls then gui.delete_node(self.controls) end
+  self.pressed = nil
+  self.screen = Screen.ui_live()
+  local s = self.screen
+  local width, height = s.css_w, s.css_h
+  local root = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_parent(root, self.root)
+  self.controls, self.buttons = root, {}
+  UI.place(self.background, s, 0, 0, width, height)
+  self.art = nil
+  gui.set_enabled(self.clip, self.state.canvas ~= nil)
+  local name = self.state.canvas and self.state.canvas.label or "Easel"
+  UI.label(s, root, name, 0, 18, width, 27, { center = true, heading = true, color = UI.CREAM })
+  UI.button(self, root, "Close", 13, 13, 66, 40, function() close(self) end, { color = UI.GOLD, size = 14 })
+  if self.state.canvas then
+    local horizontal = width > height * 1.15
+    self.horizontal = horizontal
+    local available = horizontal and width - math.min(258, width * 0.28) - 72 or width - 24
+    local max_h = horizontal and height - 85 or height - 334
+    local w = math.min(available, math.max(112, max_h * 4 / 3), self.state.canvas.w * 3)
+    local x = horizontal and math.max(16, (available - w) / 2 + 12) or (width - w) / 2
+    local r = { x = x, y = 69, w = w, h = w * 3 / 4 }
+    self.art = r
+    if Session.hooks and html5 then
+      html5.run(("window.__tmPaintCanvas={x:%.2f,y:%.2f,w:%.2f,h:%.2f}"):format(r.x, r.y, r.w, r.h))
+    end
+    UI.place(self.clip, s, r.x, r.y, r.w, r.h)
+    art_transform(self)
+    gui.set_texture(self.paper, "art")
+    gui.play_flipbook(self.paper, "canvas")
+    -- Keep the paint and its mask above the background and below the sign confirmation.
+    gui.move_below(self.clip, root)
+    UI.box(s, root, r.x - 4, r.y - 4, r.w + 8, 4, 0xc18e55)
+    UI.box(s, root, r.x - 4, r.y + r.h, r.w + 8, 4, 0xae763e)
+    UI.box(s, root, r.x - 4, r.y, 4, r.h, 0xc18e55)
+    UI.box(s, root, r.x + r.w, r.y, 4, r.h, 0xae763e)
+    UI.box(s, root, r.x - 7, r.y + r.h + 6, r.w + 14, 7, 0xa86d3d)
+    controls(self, width, height)
+    if self.confirm then modal(self, width, height) end
+  else
+    local w = math.min(480, width - 28)
+    local x, y = (width - w) / 2, 69
+    local visible = self.state.view
+    UI.box(s, root, x, y, w, math.max(235, math.min(height - y - 15, 460)), UI.CREAM)
+    local slots = visible.slots
+    local title = slots and ("Easels " .. slots.used .. "/" .. slots.total) or "Your canvases"
+    UI.label(s, root, title, x, y + 14, w, 24, { heading = true, center = true })
+    y = y + 58
+    for _, item in ipairs(visible.active or {}) do
+      if y + 45 > height - 75 then break end
+      local id = item.id
+      UI.button(self, root, "Resume " .. (item.title or State.CANVASES[item.canvasId].label),
+        x + 12, y, w - 24, 39, function() open_canvas(self, id) end, { primary = true })
+      y = y + 45
+    end
+    for _, id in ipairs(State.ORDER) do
+      local n = (visible.canvases or {})[id] or 0
+      local label = State.CANVASES[id].label .. " · " .. n
+      UI.button(self, root, label, x + 12, y, w - 24, 38,
+        n > 0 and function() create(self, id) end or nil, { color = n > 0 and UI.PINK or 0xe8ddca })
+      y = y + 44
+    end
+    local status = self.loading and "Loading…" or NOTICE[self.state.notice] or self.status
+    if status then UI.label(s, root, status, x + 12, y + 5, w - 24, 15, { center = true, wrap = true }) end
+  end
+  self.focus = math.min(self.focus or 0, #self.buttons)
+  if self.focus > 0 then
+    local n = self.buttons[self.focus].node
+    gui.set_color(n, UI.rgb(UI.GOLD))
+  end
+end
+
+local function load(self, message)
+  if not self.net then return end
+  if self.open then return end
+  self.open, self.loading, self.status = true, true, nil
+  self.brush, self.well = 1, 0
+  self.member = message.memberId or Account.member
+  self.net:set_member(self.member, Account.token)
+  self.state:set_member(self.member)
+  gui.set_enabled(self.root, true)
+  msg.post(".", "acquire_input_focus")
+  Overlays.set("paint", true)
+  self.dirty = true
+  self.state:load(function(ok)
+    self.loading = false
+    self.dirty = true
+    local first = self.state.view.active and self.state.view.active[1]
+    if ok and message.resume == true and first then open_canvas(self, first.id) end
+  end)
+end
+
+function init(self)
+  local base = Site.base("tiny.api_base")
+  if base then
+    self.net = Net.new(function(method, url, headers, body, done)
+      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+    end, base:gsub("/+$", ""))
+  end
+  self.root = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  self.background = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  self.clip = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  self.paper = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_parent(self.background, self.root)
+  gui.set_texture(self.background, "easel")
+  gui.play_flipbook(self.background, "hall-wallpaper")
+  gui.set_color(self.background, UI.rgb(0x6f4650))
+  gui.set_parent(self.clip, self.root)
+  gui.set_clipping_mode(self.clip, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(self.clip, false)
+  gui.set_parent(self.paper, self.clip)
+  gui.set_scale(self.paper, vmath.vector3(1, -1, 1))
+  gui.set_enabled(self.root, false)
+  gui.set_render_order(5)
+  self.account = Account.version
+  self.state = State.new({
+    request = function(method, path, body, done)
+      if not self.net then done(0); return end
+      self.net:request({ method = method, path = path, body = body and json.encode(body), done = function(r)
+        local ok, decoded = pcall(json.decode, r.body or "")
+        done(r.status, ok and decoded or nil)
+        self.dirty = true
+      end })
+    end,
+    load = function() return sys.load(SAVE_FILE) end,
+    save = function(doc) sys.save(SAVE_FILE, doc) end,
+    redraw = function()
+      if self.open then reset_canvas(self); self.dirty = true end
+    end,
+  })
+  State.current = self.state
+end
+
+function final(self)
+  Overlays.set("paint", false)
+  if self.canvas then
+    gui.set(msg.url(), "textures", nil, { key = "art" })
+    self.canvas:release()
+  end
+  State.current = nil
+end
+
+function update(self, dt)
+  if self.net then self.net:update(dt) end
+  self.state:update(dt)
+  if self.account ~= Account.version then
+    self.account = Account.version
+    if self.open and self.member ~= Account.member then close(self) end
+    self.state:set_member(Account.member)
+    if self.net then self.net:set_member(Account.member, Account.token) end
+  end
+  if Session.hooks and html5 then
+    local command = html5.run("(function(){var v=window.__tmPaintOpen||'';window.__tmPaintOpen='';return v})()")
+    if command ~= "" then load(self, { memberId = command, resume = true }) end
+  end
+  if not self.open then return end
+  if self.canvas then self.canvas:step() end
+  local s = Screen.ui_live()
+  if self.dirty or not self.screen or s.css_w ~= self.screen.css_w or s.css_h ~= self.screen.css_h then draw(self) end
+end
+
+function on_message(self, id, message)
+  if id == hash("open") then load(self, message)
+  elseif id == hash("close") and self.open then close(self)
+  elseif id == hash("palette_changed") then
+    if message.well ~= nil then self.well = message.well end
+    self.dirty = true
+  end
+end
+
+local function paint_point(self, x, y)
+  local r = self.sheet
+  local c = self.state.canvas
+  return {
+    math.max(0, math.min(c.w - 1, math.floor((x - r.x) / r.w * c.w))),
+    math.max(0, math.min(c.h - 1, math.floor((y - r.y) / r.h * c.h))),
+  }
+end
+
+local function begin_stroke(self, x, y)
+  local rem, recipe = self.state:available(self.well)
+  local width = Stroke.BRUSH_WIDTHS[self.brush + 1]
+  local points = { paint_point(self, x, y) }
+  if not recipe or rem < Stroke.stroke_cu(points, width) then
+    self.state.notice, self.dirty = "no_paint", true
+    return
+  end
+  self.state.notice = nil
+  local now = socket.gettime()
+  local t = math.min(Stroke.T_MAX, math.floor(math.max(0, now - (self.last_stroke or now)) * 10))
+  local stroke = { points = points, brush = self.brush, well = self.well, t = t }
+  local path = { points = points, width = width, rgb = Mix.mix_color(recipe) }
+  self.canvas.raster:push(path)
+  self.live = { stroke = stroke, path = path, remaining = rem, length = 0 }
+end
+
+local function extend(self, x, y)
+  local live = self.live
+  if not live then return end
+  local points = live.stroke.points
+  local p, last = paint_point(self, x, y), points[#points]
+  local dx, dy = p[1] - last[1], p[2] - last[2]
+  local d2 = dx * dx + dy * dy
+  if d2 < 4 then return end
+  local width = live.path.width
+  local length = live.length + Stroke.isqrt(d2 * 1000000)
+  local cu = math.max(100, math.floor((length * width + 785 * width * width + 1999) / 2000))
+  if cu > live.remaining or #points >= Stroke.MAX_POINTS then end_stroke(self, false); return end
+  live.length = length
+  points[#points + 1] = p
+end
+
+local function touch(self, action)
+  local active = {}
+  for _, finger in ipairs(action.touch or {}) do
+    if not finger.released then active[#active + 1] = finger end
+  end
+  if #active < 2 then
+    self.gesture = nil
+    if #active == 0 then self.touch_blocked = false end
+    return
+  end
+  end_stroke(self, true)
+  self.touch_blocked = true
+  if #active > 2 or not self.art then self.gesture = nil; return end
+  local _, _, ax, ay = point(self.screen, active[1])
+  local _, _, bx, by = point(self.screen, active[2])
+  local x, y = (ax + bx) / 2, (ay + by) / 2
+  local dist = math.sqrt((ax - bx)^2 + (ay - by)^2)
+  if self.gesture and self.gesture.d > 0 then
+    zoom(self, dist / self.gesture.d, self.gesture.x, self.gesture.y, x - self.gesture.x, y - self.gesture.y)
+  end
+  self.gesture = { x = x, y = y, d = dist }
+end
+
+local function key(self, id, action)
+  if id == BACK and action.pressed then
+    if self.confirm then
+      self.confirm, self.edit_title, self.dirty = nil, nil, true
+      gui.hide_keyboard()
+    else close(self) end
+  elseif id == hash("ctrl") then
+    if action.pressed then self.ctrl = true elseif action.released then self.ctrl = false end
+  elseif id == hash("text") and self.edit_title then
+    if #self.title + #(action.text or "") <= 40 then self.title = self.title .. (action.text or ""); self.dirty = true end
+  elseif id == hash("backspace") and self.edit_title and (action.pressed or action.repeated) then
+    self.title = self.title:gsub("[\000-\127\194-\244][\128-\191]*$", "")
+    self.dirty = true
+  elseif id == hash("tab") and action.pressed and #self.buttons > 0 then
+    self.focus = (self.focus or 0) % #self.buttons + 1
+    self.dirty = true
+  elseif id == hash("submit") and action.pressed then
+    if self.edit_title then self.edit_title = nil; gui.hide_keyboard()
+    elseif self.focus and self.buttons[self.focus] then self.buttons[self.focus].action() end
+  elseif not self.edit_title and action.pressed then
+    if id == hash("undo_key") and self.ctrl then undo(self)
+    elseif id == hash("paint_smaller") then self.brush = math.max(0, self.brush - 1); self.dirty = true
+    elseif id == hash("paint_larger") then self.brush = math.min(3, self.brush + 1); self.dirty = true
+    else
+      for i = 1, 9 do
+        if id == hash("paint_well_" .. i) then self.well = i - 1; self.dirty = true; break end
+      end
+    end
+  end
+end
+
+function on_input(self, id, action)
+  if not self.open or not self.screen then return false end
+  if id == TOUCH then touch(self, action); return true end
+  local gx, gy, x, y = point(self.screen, action)
+  if id == PRESS then
+    if action.pressed then
+      self.focus = 0
+      self.pressed = nil
+      for _, b in ipairs(self.buttons) do
+        if gui.pick_node(b.node, gx, gy) then self.pressed = b; break end
+      end
+      if not self.pressed and not self.confirm and not self.touch_blocked and not self.busy and hit(x, y, self.art) then
+        begin_stroke(self, x, y)
+      end
+    elseif action.released then
+      if self.live then extend(self, x, y); end_stroke(self, false) end
+      local pressed = self.pressed
+      self.pressed = nil
+      if pressed and gui.pick_node(pressed.node, gx, gy) then pressed.action() end
+      if not self.gesture then self.touch_blocked = false end
+    end
+  elseif id == PAN then
+    if action.pressed and hit(x, y, self.art) then self.panning = { x, y } end
+    if action.released then self.panning = nil end
+  elseif id == nil then
+    if self.panning then
+      zoom(self, 1, x, y, x - self.panning[1], y - self.panning[2])
+      self.panning = { x, y }
+    elseif self.live then extend(self, x, y) end
+  elseif (id == hash("wheel_up") or id == hash("wheel_down")) and hit(x, y, self.art) then
+    zoom(self, id == hash("wheel_up") and 1.12 or 1 / 1.12, x, y)
+  else
+    key(self, id, action)
+  end
+  return true
+end

@@ -1,0 +1,4 @@
+images {
+  image: "/assets/hall/hall-wallpaper.png"
+}
+extrude_borders: 2

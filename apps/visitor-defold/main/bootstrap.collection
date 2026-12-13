@@ -88,3 +88,7 @@ instances {
   prototype: "/main/gui/museum_camera.go"
 }
 scale_along_z: 0
+instances {
+  id: "easel"
+  prototype: "/main/paint/easel.go"
+}

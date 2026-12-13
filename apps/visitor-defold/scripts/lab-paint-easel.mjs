@@ -1,0 +1,134 @@
+// Focused paint easel lab for a test-hooks bundle. Runs on the shared browser gate.
+import { createServer } from 'node:http'
+import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { existsSync, readdirSync } from 'node:fs'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import sharp from "sharp"
+import { chromium } from 'playwright'
+import { bootstrap, hallPage, artistPieces, guestNotes } from './fixture-hall.mjs'
+
+const app = fileURLToPath(new URL('..', import.meta.url))
+const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
+const out = process.argv[3] ?? join(app, 'out/lab-paint-easel')
+await mkdir(out, { recursive: true })
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' }
+const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
+const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
+
+let seq = 0, writes = 0
+const pots = [{ recipe: [[0, 1], [2, 2]], cu: 14000 }, null, { recipe: [[3, 1]], cu: 8000 }]
+const visits = []
+const events = []
+// The fixture's doors, the pond door kept by a guide and named, so the guide and the plaque show.
+const doors = JSON.parse(bootstrap()).doors.map((d) => (d.to === 'pond'
+  ? { ...d, label: 'The pond', guide: { npc: 'percy', lines: ['The pond is just through here.', 'Mind the frogs!'] } }
+  : d))
+const server = createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x')
+  let path = normalize(decodeURIComponent(u.pathname)).replace(/^(\.\.[/\\])+/, '')
+  if (path.endsWith('/')) path += 'index.html'
+  const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  const read = async () => { let b = ''; for await (const c of req) b += c; try { return JSON.parse(b) } catch { return null } }
+  if (path === '/api/bootstrap') return json(200, { v: 1, doors })
+  if (path === "/api/paint") return json(200, {
+    tubes: { 0: 8000, 2: 8000 }, pots, canvases: { postcard: 2, study: 1, gallery: 1 },
+    slots: { total: 2, used: 1 }, active: [{ id: "canvas", canvasId: "postcard" }],
+    portfolio: [], pigmentsVersion: 1,
+  })
+  if (path === "/api/paint/paintings/canvas") return json(200, {
+    painting: { id: "canvas", canvasId: "postcard", status: "active", bytes: 0, undoFloor: 0 },
+    batches: [],
+  })
+  if (path === "/api/paint/paintings/canvas/strokes") {
+    const body = await read()
+    if (body.truncateTo !== undefined) return json(200, { seq: --seq, pots, strokeCount: 0 })
+    writes++
+    return json(200, { seq: ++seq, pots, strokeCount: writes })
+  }
+  if (path === '/api/me') return json(200, { member: null })
+  if (path === '/api/guestboard') return json(200, guestNotes())
+  if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
+  if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
+  if (path === '/api/presence/ticket') return json(404, { error: 'off' })
+  if (path === '/api/wallet/claim') { await read(); return res.writeHead(401).end() }
+  if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
+  const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
+  if (artist) { const body = artistPieces(artist[1]); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(404).end() }
+  try {
+    const file = path.startsWith('/pieces/') ? pieceMap[path] : join(root, path)
+    if (!file) throw new Error('not mapped')
+    const data = await readFile(file)
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(data)
+  } catch { res.writeHead(404).end() }
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
+const SIZES = [
+  [375, 667], [390, 844], [430, 932], [828, 309], [757, 283], [820, 1180], [1440, 900],
+].filter(([w, h]) => !process.env.ONLY || process.env.ONLY === `${w}x${h}`)
+let failed = false
+for (const [width, height] of SIZES) {
+  const label = `${width}x${height}`
+  const touch = width < 1000
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch })
+  const errors = []
+  page.on("pageerror", (e) => errors.push(String(e)))
+  page.on("console", (m) => {
+    const line = m.text()
+    if (/ERROR:SCRIPT|ERROR:RESOURCE:.*easel|stack traceback/.test(line)) errors.push(line)
+  })
+  await page.addInitScript(() => {
+    for (const key of ["swipe-hint", "peanut-welcome", "keep-sideways"]) {
+      sessionStorage.setItem("tiny-museum:" + key, "1")
+    }
+  })
+  try {
+    const insets = touch && width > height ? "&insets=47,47,0,21" : ""
+    await page.goto(`http://127.0.0.1:${server.address().port}/?tm=1&nodebug=1${insets}`)
+    await page.waitForFunction(() => window.__tmLayout?.w > 0, { timeout: 25000 })
+    await page.evaluate(() => { window.__tmPaintOpen = "fixture-painter" })
+    await page.waitForFunction(() => window.__tmPaintCanvas?.w > 0, { timeout: 10000 })
+    const canvas = await page.evaluate(() => {
+      const r = document.querySelector("canvas").getBoundingClientRect()
+      const { x, y, w, h } = window.__tmPaintCanvas
+      const scaleX = r.width / window.__tmLayout.w
+      const scaleY = r.height / window.__tmLayout.h
+      return { x: r.x + x * scaleX, y: r.y + y * scaleY, w: w * scaleX, h: h * scaleY }
+    })
+    const tap = (x, y) => touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)
+    await tap(canvas.x + canvas.w * 0.3, canvas.y + canvas.h * 0.5)
+    await page.mouse.move(canvas.x + canvas.w * 0.37, canvas.y + canvas.h * 0.64)
+    await page.mouse.down()
+    await page.mouse.move(canvas.x + canvas.w * 0.65, canvas.y + canvas.h * 0.36, { steps: 12 })
+    await page.mouse.up()
+    await page.waitForTimeout(700)
+    const screenshot = await page.screenshot({ path: join(out, label + ".png") })
+    const dpr = touch ? 2 : 1
+    const { data, info } = await sharp(screenshot).raw().toBuffer({ resolveWithObject: true })
+    let green = 0
+    for (let y = Math.ceil((canvas.y + canvas.h * 0.15) * dpr); y < (canvas.y + canvas.h * 0.85) * dpr; y++) {
+      for (let x = Math.ceil((canvas.x + canvas.w * 0.15) * dpr); x < (canvas.x + canvas.w * 0.85) * dpr; x++) {
+        const i = (y * info.width + x) * info.channels
+        if (data[i + 1] - data[i] > 35 && data[i + 1] - data[i + 2] > 35) green++
+      }
+    }
+    if (green < 40) throw new Error("the painted stroke is missing from the canvas")
+    const previous = writes
+    await page.keyboard.press("Escape")
+    await page.waitForTimeout(700)
+    if (writes <= previous || errors.length) throw new Error("a stroke did not save or script errors were recorded")
+    console.log("PASS", label)
+  } catch (error) {
+    failed = true
+    await page.screenshot({ path: join(out, label + "-failure.png") })
+    console.error("FAIL", label, String(error), errors)
+  } finally {
+    await page.close()
+  }
+}
+await browser.close()
+server.close()
+process.exitCode = failed ? 1 : 0

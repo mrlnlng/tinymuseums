@@ -1,7 +1,12 @@
--- The screen-reader bridge on the web (plan 3.5), in the bootstrap collection. A room posts
--- items { entries = { { id, label } } } (lua/a11y.lua) to "bootstrap:/a11y#a11y" as what is near the
--- camera changes; the page keeps them in a visually hidden, polite live list. Labels go in as JSON and
--- become textContent, so a title can never inject markup.
+-- The screen-reader and keyboard bridge on the web (plan 3.5), in the bootstrap collection. A room
+-- posts items { entries = { { id, label } } } (lua/a11y.lua) to "bootstrap:/a11y#a11y" as what is near
+-- the camera changes; the page keeps them in a visually hidden, polite live list. Labels go in as JSON
+-- and become textContent, so a title can never inject markup.
+--
+-- It also mirrors canvas controls (landing buttons, a guide's talk buttons) as real, focusable
+-- <button>s over their boxes: the page keeps their accessible names, roles and Tab order, and a press
+-- comes back as an "a11y_activate" message to the caller. The hall toolbar is already page DOM; its
+-- buttons are made tabbable here and the same Tab handler walks over both kinds.
 local SETUP = [[
 (function(){
   if (window.__tmA11y) return;
@@ -19,14 +24,225 @@ local SETUP = [[
     if (!Array.isArray(entries)) entries = [];
     entries.forEach(function(e){ var li = document.createElement('li'); li.textContent = e.label; list.appendChild(li); });
   };
+
+  // The canvas controls' mirror. Transparent (the picture is the game's), pointer-events:none so a
+  // mouse or touch press still reaches the canvas exactly as before; keyboard and assistive tech use
+  // the elements themselves. :focus-visible draws the web's cream ring.
+  var style = document.createElement('style');
+  style.textContent = '.tm-a11y-control{position:fixed;display:block;box-sizing:border-box;margin:0;'
+    + 'padding:0;border:0;background:transparent;color:transparent;font-size:1px;line-height:1;'
+    + 'pointer-events:none;border-radius:10px}'
+    + '.tm-a11y-control:focus-visible{outline:3px solid #fdebc8;outline-offset:2px}';
+  document.head.appendChild(style);
+  var root = document.createElement('div');
+  root.id = 'tm-a11y-controls';
+  root.setAttribute('role', 'group');
+  root.setAttribute('aria-label', 'Game controls');
+  root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:900';
+  document.body.appendChild(root);
+  window.__tmA11yGroups = {};
+  window.__tmA11yActs = [];
+  window.__tmA11yFocus = false;
+
+  var refresh_focus = function(){
+    var a = document.activeElement;
+    window.__tmA11yFocus = !!(a && a.closest && a.closest('#tm-a11y-controls,#tm-toolbar'));
+  };
+  document.addEventListener('focusin', refresh_focus, true);
+  document.addEventListener('focusout', function(){ setTimeout(refresh_focus, 0); }, true);
+
+  var btn_by_id = function(group, id){
+    var all = group.querySelectorAll('[data-a11y-id]');
+    for (var i = 0; i < all.length; i++) if (all[i].getAttribute('data-a11y-id') === id) return all[i];
+    return null;
+  };
+  window.__tmA11yControls = function(owner, controls){
+    owner = String(owner || '');
+    var old = window.__tmA11yGroups[owner];
+    var active = document.activeElement;
+    var focused_id = active && active.getAttribute ? active.getAttribute('data-a11y-id') : null;
+    var focused_owner = active && active.getAttribute ? active.getAttribute('data-a11y-owner') : null;
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    if (!Array.isArray(controls) || controls.length === 0) { delete window.__tmA11yGroups[owner]; return; }
+    var g = document.createElement('div');
+    g.setAttribute('data-a11y-owner', owner);
+    g.style.cssText = 'position:fixed;inset:0;pointer-events:none';
+    // The callers lay these boxes out against the canvas; a sideways phone's canvas sits inside the
+    // page's margins, so add the canvas's viewport offset (zero when it fills the window).
+    var canvas = document.getElementById('canvas');
+    var cr = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0 };
+    controls.forEach(function(c){
+      if (!c || !c.label || !c.id) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tm-a11y-control';
+      b.setAttribute('aria-label', String(c.label));
+      if (c.role === 'link') b.setAttribute('role', 'link');
+      b.setAttribute('tabindex', '0');
+      b.setAttribute('data-a11y-owner', owner);
+      b.setAttribute('data-a11y-id', String(c.id));
+      if (c.advance) b.setAttribute('data-a11y-advance', '1');
+      b.style.left = ((cr.left || 0) + (Number(c.x) || 0)) + 'px';
+      b.style.top = ((cr.top || 0) + (Number(c.y) || 0)) + 'px';
+      b.style.width = Math.max(1, Number(c.w) || 1) + 'px';
+      b.style.height = Math.max(1, Number(c.h) || 1) + 'px';
+      b.addEventListener('click', function(e){
+        e.preventDefault(); e.stopPropagation();
+        window.__tmA11yActs.push(owner + '\t' + String(c.id));
+      });
+      g.appendChild(b);
+    });
+    if (!g.firstChild) return;
+    root.appendChild(g);
+    window.__tmA11yGroups[owner] = g;
+    // A line change rebuilt the card's buttons; keep the keyboard on the one that was focused.
+    if (focused_owner === owner && focused_id) {
+      var again = btn_by_id(g, focused_id);
+      if (again) try { again.focus({ preventScroll: true }); } catch (err) { again.focus(); }
+    }
+  };
+
+  // The hall toolbar's controls are real buttons with names already; they were kept out of the page's
+  // Tab order (tabindex -1) because the canvas had its own stops. Make them reachable.
+  ['tm-toolbar-map','tm-toolbar-home','tm-toolbar-chat-open','tm-toolbar-backpack',
+   'tm-toolbar-camera','tm-toolbar-settings'].forEach(function(id){
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.setAttribute('tabindex', '0');
+    el.setAttribute('role', 'button');
+  });
+
+  // Tab walks the page's own controls even while the engine holds the canvas: the browser's default
+  // is not reliable in the html5 shell, so move the DOM focus ourselves. A canvas stop that already
+  // has the virtual focus (window.__tmFocusStop, lua/cursor.lua) keeps Tab: stop the browser's own
+  // move but let the game's Tab handler cycle its ring. At either end of this list the key is handed
+  // back the same way, so the page controls and the canvas stops form one cycle.
+  window.__tmA11yFocusables = function(){
+    var out = [];
+    var all = document.querySelectorAll('#tm-a11y-controls button, #tm-toolbar button');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.disabled) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (window.getComputedStyle(el).visibility === 'hidden') continue;
+      out.push(el);
+    }
+    return out;
+  };
+  window.__tmA11ySeenVirtual = false;
+  // The html5 shell keeps Space from the page (it is the game's jump key), so a focused page button
+  // would not receive the browser's own Space activation. Press it here instead.
+  window.addEventListener('keydown', function(e){
+    if (e.key !== ' ' && e.key !== 'Spacebar' && e.code !== 'Space') return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var b = t.closest('#tm-a11y-controls button, #tm-toolbar button');
+    if (!b) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat) b.click();
+  }, true);
+  // ArrowRight advances a dialogue on the web. When its mirror has the focus the engine does not see
+  // the arrow, so press the focused advance button here.
+  window.addEventListener('keydown', function(e){
+    if (e.key !== 'ArrowRight') return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var b = t.closest('#tm-a11y-controls button[data-a11y-advance="1"]');
+    if (!b) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat) b.click();
+  }, true);
+  window.addEventListener('keydown', function(e){
+    if (e.key !== 'Tab') return;
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    var list = window.__tmA11yFocusables();
+    if (!list.length) return;
+    var i = list.indexOf(t);
+    if (i >= 0) {
+      // From the page's own controls: move within them, and at either end hand the same Tab to the
+      // canvas's virtual stops (or wrap if it has none).
+      var off_edge = e.shiftKey ? i === 0 : i === list.length - 1;
+      if (off_edge) {
+        window.__tmA11ySeenVirtual = true;
+        // Put the engine's canvas back in charge so the next Tab can start the game's own ring.
+        var cv = document.getElementById('canvas');
+        if (cv && cv.focus) {
+          try { cv.focus({ preventScroll: true }); } catch (err) { try { cv.focus(); } catch (err2) {} }
+        }
+        e.preventDefault();
+        return;
+      }
+      var n = e.shiftKey ? (i - 1 + list.length) % list.length : (i + 1) % list.length;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      list[n].focus();
+      return;
+    }
+    if (window.__tmFocusStop === true) {
+      // A canvas stop owns the keyboard focus: keep the browser from moving to a page control and
+      // let lua/cursor.lua advance its own ring.
+      window.__tmA11ySeenVirtual = true;
+      e.preventDefault();
+      return;
+    }
+    if (window.__tmA11ySeenVirtual) {
+      // The canvas's ring just left its last stop: the page's controls come next.
+      window.__tmA11ySeenVirtual = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      (e.shiftKey ? list[list.length - 1] : list[0]).focus();
+      return;
+    }
+    // No canvas stop has the focus yet: let the game take this Tab for its first stop. If the room has
+    // no virtual stops at all, the same key lands on the page's controls instead.
+    e.preventDefault();
+    setTimeout(function(){
+      if (window.__tmFocusStop) { window.__tmA11ySeenVirtual = true; return; }
+      if (window.__tmA11yFocus) return;
+      var l = window.__tmA11yFocusables();
+      if (!l.length) return;
+      window.__tmA11ySeenVirtual = false;
+      (e.shiftKey ? l[l.length - 1] : l[0]).focus();
+    }, 0);
+  }, true);
 })()
 ]]
 
 function init(self)
+  self.targets, self.acc = {}, 0
   if html5 then html5.run(SETUP) end
 end
 
+-- A press on a mirrored control is handed to the caller as "a11y_activate" { id }. Polled, not written
+-- from the page, so the click handler cannot call into the engine; 20 Hz keeps it off the render path.
+function update(self, dt)
+  if not html5 then return end
+  self.acc = self.acc + dt
+  if self.acc < 0.05 then return end
+  self.acc = 0
+  local raw = html5.run("(function(){var q=window.__tmA11yActs||[];window.__tmA11yActs=[];"
+    .. "return q.join('\\n')})()")
+  if type(raw) ~= "string" or raw == "" then return end
+  for line in raw:gmatch("[^\n]+") do
+    local owner, id = line:match("^(.-)\t(.*)$")
+    local target = owner and self.targets[owner]
+    if target and id and id ~= "" then msg.post(target, "a11y_activate", { id = id }) end
+  end
+end
+
 function on_message(self, message_id, message)
-  if message_id ~= hash("items") or not html5 then return end
+  if not html5 then return end
+  if message_id == hash("controls") then
+    local owner = tostring(message.owner or "")
+    if message.target then self.targets[owner] = message.target end
+    html5.run("window.__tmA11yControls(" .. json.encode(owner) .. ","
+      .. json.encode(message.controls or {}) .. ")")
+    return
+  end
+  if message_id ~= hash("items") then return end
   html5.run("window.__tmA11y(" .. json.encode(message.entries or {}) .. ")")
 end

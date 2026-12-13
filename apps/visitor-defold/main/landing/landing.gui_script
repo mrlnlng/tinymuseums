@@ -7,8 +7,10 @@ local Session = require "main.session"
 local Site = require "main.site"
 local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
+local A11y = require "lua.a11y"
 
 local SHEETS, AUDIO, HOME = "bootstrap:/sheets#sheets", "bootstrap:/audio#audio", "bootstrap:/home#home"
+local A11Y = "bootstrap:/a11y#a11y"
 local WALL = vmath.vector4(116 / 255, 22 / 255, 51 / 255, 1) -- --hall-wall, the buttons' words
 local CREAM = vmath.vector4(1, 236 / 255, 198 / 255, 1) -- #ffecc6, Log in
 local DARK = vmath.vector4(23 / 255, 3 / 255, 12 / 255, 1) -- #17030c
@@ -17,6 +19,14 @@ local PRESS, ENTER = hash("press"), hash("enter")
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+-- The page's focus flag (main/a11y/a11y.script SETUP): a real mirrored button has the focus, so Enter
+-- belongs to it. Without this the landing's Enter-to-start also ran and did two things at once.
+local function dom_button_focused()
+  if not html5 then return false end
+  local ok, v = pcall(html5.run, "window.__tmA11yFocus===true?'1':''")
+  return ok and v == "1"
 end
 
 local FONT_NAMES = { "ui", "body", "note" }
@@ -102,10 +112,35 @@ local function load_member(self)
   end)
 end
 
+-- The page's mirror of Start Visit, Create Your Account / Your Account and Log in: real buttons with
+-- their accessible names over the same CSS boxes, so a reader announces them and Tab reaches them.
+-- The page reuses the old boxes while the layout is unchanged.
+local function a11y_controls(self, on)
+  if not html5 then return end
+  local list = {}
+  local B = self.B
+  if on and B then
+    local specs = {
+      { id = "start", label = "Start Visit", x = B.start.x, y = B.start.y, w = B.start.w, h = B.start.h },
+      { id = "create", label = self.signed_in and "Your Account" or "Create Your Account",
+        x = B.create.x, y = B.create.y, w = B.create.w, h = B.create.h },
+    }
+    if not self.signed_in then
+      specs[#specs + 1] = { id = "login", label = "Log in", x = B.login.x, y = B.login.y, w = B.login.w, h = B.login.h }
+    end
+    list = A11y.controls(specs)
+  end
+  local sig = A11y.control_signature(list)
+  if sig == self.a11y_sig then return end
+  self.a11y_sig = sig
+  msg.post(A11Y, "controls", { owner = "landing", target = self.a11y_target, controls = list })
+end
+
 function init(self)
   msg.post(".", "acquire_input_focus")
   msg.post(HOME, "cover", { on = true }) -- the house is the museum's; the landing shows only the settings
   Session.landing = true -- main/gui/hud.gui_script leaves out its Entrance row here
+  self.a11y_target = msg.url()
   self.scene = box("scene")
   self.walker = box("otter-1")
   self.start = box("button-start")
@@ -134,7 +169,8 @@ function init(self)
   if Session.hooks then probe("TM_FONT landing.login " .. font_name(self.login)) end
 end
 
-function final()
+function final(self)
+  a11y_controls(self, false)
   msg.post(HOME, "cover", { on = false })
   Session.landing = nil
 end
@@ -188,6 +224,7 @@ function update(self, dt)
   end
   self.t = self.t + dt
   layout(self)
+  a11y_controls(self, not self.covered and not self.leaving)
   update_cat(self, dt)
   local B = self.B
   local alpha, drop = Landing.rise_at(self.t, 1.2, 0.7, B.start.h * 0.18)
@@ -231,7 +268,12 @@ end
 
 function on_input(self, action_id, action)
   if self.leaving or self.covered then return true end
-  if action_id == ENTER and action.pressed then enter_hall(self); return true end
+  -- When a mirrored button has the page's focus, Enter and Space are its own (the a11y bridge sends
+  -- the activation); starting the hall here as well would do both.
+  if action_id == ENTER and action.pressed then
+    if not dom_button_focused() then enter_hall(self) end
+    return true
+  end
   if action_id ~= PRESS or not action.pressed then return true end
   -- The boxes are CSS px in the root: convert the press once through lua/screen.lua (H2-1), then into
   -- the root's coordinates (the stage's top-left and CSS scale).
@@ -246,5 +288,10 @@ function on_input(self, action_id, action)
 end
 
 function on_message(self, message_id, message)
-  if message_id == hash("account_state") then show_member(self, message.signed_in == true) end
+  if message_id == hash("a11y_activate") then
+    if self.leaving or self.covered then return end
+    if message.id == "start" then enter_hall(self)
+    elseif message.id == "create" then open_account(self, self.signed_in and "sign-in" or "create")
+    elseif message.id == "login" and not self.signed_in then open_account(self, "sign-in") end
+  elseif message_id == hash("account_state") then show_member(self, message.signed_in == true) end
 end

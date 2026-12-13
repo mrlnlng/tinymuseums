@@ -9,8 +9,11 @@ local Overlays = require "lua.overlays"
 local NpcPortrait = require "lua.npc_portrait"
 local Screen = require "lua.screen"
 local Session = require "main.session"
+local A11y = require "lua.a11y"
+local Cursor = require "lua.cursor"
 
 local AUDIO = "bootstrap:/audio#audio"
+local A11Y = "bootstrap:/a11y#a11y"
 local FONT_PX = 32
 local CARD_MARGIN, CARD_SLICE = 60, 80 -- talk-card.png's shadow margin and its slices, CSS px
 -- .door-guide-hint's pill, and the pill's width in talk-hint.png (126 px at 3x).
@@ -18,6 +21,25 @@ local HINT = { w = 25, h = 24, pill = 62 }
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+-- A mirrored talk button (main/a11y/a11y.script) has the page's focus: Enter and Space are its click,
+-- delivered back as a11y_activate, so the on_input key path must not also advance the line.
+local function dom_button_focused()
+  if not html5 then return false end
+  local ok, v = pcall(html5.run, "window.__tmA11yFocus===true?'1':''")
+  return ok and v == "1"
+end
+
+-- Mirrors the visible talk buttons as real buttons over their CSS boxes, so a reader announces "Next"
+-- and Tab reaches it. Called with an empty list when the card closes.
+local function a11y_controls(self, specs)
+  if not html5 then return end
+  local list = A11y.controls(specs)
+  local sig = A11y.control_signature(list)
+  if sig == self.a11y_sig then return end
+  self.a11y_sig = sig
+  msg.post(A11Y, "controls", { owner = "guidetalk", target = self.a11y_target, controls = list })
 end
 
 local function rgb(hex, a) return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1) end
@@ -96,6 +118,7 @@ local function close(self, sound)
   self.talk = nil
   gui.set_enabled(self.root, false)
   Overlays.set("guidetalk", false)
+  a11y_controls(self, {})
   msg.post(".", "release_input_focus")
   probe("TM_GUIDE closed")
 end
@@ -163,6 +186,7 @@ local function show_line(self)
   gui.set_leading(self.line, 1.45 * FONT_PX / (m.max_ascent + m.max_descent)) -- line-height 1.45
   gui.set_position(self.line, vmath.vector3(S.left + L.line.x * css, S.top - L.line.y * css, 0))
   self.hits = {}
+  local controls = {}
   for i, b in ipairs(self.buttons) do
     local spec = L.buttons[i]
     gui.set_enabled(b.node, spec ~= nil)
@@ -177,8 +201,11 @@ local function show_line(self)
       if talk.welcome then act = last and "welcome_done" or "next"
       else act = #labels == 1 and "next" or (i == 1 and "later" or "go") end
       self.hits[#self.hits + 1] = { node = b.node, act = act }
+      controls[#controls + 1] = { id = act, label = spec.label, x = spec.x, y = spec.y,
+        w = spec.w, h = spec.h, advance = true }
     end
   end
+  a11y_controls(self, controls)
   if talk.welcome then probe(("TM_WELCOME line %d/%d"):format(talk.at, #talk.lines))
   else probe(("TM_GUIDE line %d/%d %s"):format(talk.at, #talk.lines, talk.lines[talk.at])) end
   -- GuideTalk.tsx: the line sits in an aria-live="polite" paragraph, so a reader hears each one.
@@ -187,6 +214,7 @@ end
 
 local function open_card(self, npc, lines, to, welcome)
   self.talk = { npc = npc, lines = lines, to = to, at = 1, welcome = welcome, reported = false }
+  Cursor.clear() -- the modal owns the keyboard; the hall's last Tab stop must not swallow Enter
   gui.set_enabled(self.root, true)
   gui.set_alpha(self.root, 1)
   Overlays.set("guidetalk", true)
@@ -208,6 +236,7 @@ local WELCOME_LINES = {
 local function open_welcome(self) open_card(self, "peanut", WELCOME_LINES, nil, true) end
 
 function init(self)
+  self.a11y_target = msg.url()
   self.root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
   self.scrim = box(self.root)
   gui.set_color(self.scrim, vmath.vector4(G.SCRIM[1], G.SCRIM[2], G.SCRIM[3], G.SCRIM[4]))
@@ -261,6 +290,7 @@ function init(self)
 end
 
 function final(self)
+  a11y_controls(self, {})
   if self.bubble_focus then msg.post(".", "release_input_focus"); self.bubble_focus = false end
   Overlays.set("guidetalk", false)
 end
@@ -363,6 +393,26 @@ function update(self, dt)
   end
 end
 
+-- One place for what a talk button does, shared by a tap, a mirrored button's a11y_activate and the
+-- keyboard's Enter/Space/ArrowRight.
+local function activate(self, act)
+  if not self.talk then return end
+  if act == "next" then
+    if self.talk.at < #self.talk.lines then
+      msg.post(AUDIO, "play", { name = "blip" })
+      self.talk.at = self.talk.at + 1
+      show_line(self)
+    end
+  elseif act == "welcome_done" or act == "later" then
+    close(self, true)
+  else
+    local to = self.talk.to
+    close(self, false)
+    probe("TM_GUIDE go " .. to)
+    msg.post("hall#hall", "guide_go", { to = to })
+  end
+end
+
 function on_message(self, message_id, message)
   if message_id == hash("guides") then
     self.spots = message.spots
@@ -370,6 +420,8 @@ function on_message(self, message_id, message)
     open_talk(self, message.npc, message.lines, message.to)
   elseif message_id == hash("welcome") then
     open_welcome(self)
+  elseif message_id == hash("a11y_activate") then
+    activate(self, message.id)
   end
 end
 
@@ -389,23 +441,23 @@ function on_input(self, action_id, action)
     return false
   end
   if action_id == hash("back") and action.pressed then close(self, true) return true end
+  -- Enter and Space on a focused mirrored button are that button's click (delivered as
+  -- a11y_activate); ArrowRight is not a button press on the web, so it advances here. With no mirrored
+  -- button focused all three advance the line, as the web's dialog does.
+  if action.pressed and not action.repeated then
+    local enter, space = action_id == hash("enter"), action_id == hash("jump")
+    if (enter or space) and dom_button_focused() then return true end
+    if enter or space or action_id == hash("right") then
+      local last = self.talk.at == #self.talk.lines
+      if not last then activate(self, "next")
+      elseif self.talk.welcome then activate(self, "welcome_done") end
+      return true
+    end
+  end
   if action_id == hash("press") and action.released then
     for _, h in ipairs(self.hits or {}) do
       if gui.pick_node(h.node, action.x, action.y) then
-        if h.act == "next" then
-          msg.post(AUDIO, "play", { name = "blip" })
-          self.talk.at = self.talk.at + 1
-          show_line(self)
-        elseif h.act == "welcome_done" then
-          close(self, true)
-        elseif h.act == "later" then
-          close(self, true)
-        else
-          local to = self.talk.to
-          close(self, false)
-          probe("TM_GUIDE go " .. to)
-          msg.post("hall#hall", "guide_go", { to = to })
-        end
+        activate(self, h.act)
         return true
       end
     end

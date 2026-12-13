@@ -24,4 +24,35 @@ function M.signature(entries)
   return table.concat(parts, "\n")
 end
 
+-- The controls a canvas screen draws (buttons, links) are invisible to a screen reader and out of
+-- the page's Tab order. The caller passes their CSS-px boxes (x, y from the page's top-left, y down);
+-- the page mirrors each as a real <button> or <a> with this name, so it has a role and an accessible
+-- name without changing the picture. Entries without an id or a label are not exposed.
+function M.controls(specs)
+  local out = {}
+  for _, s in ipairs(specs or {}) do
+    if type(s) == "table" and type(s.id) == "string" and s.id ~= ""
+      and type(s.label) == "string" and s.label ~= "" then
+      out[#out + 1] = {
+        id = s.id, label = s.label, role = s.role == "link" and "link" or "button",
+        x = tonumber(s.x) or 0, y = tonumber(s.y) or 0,
+        w = tonumber(s.w) or 0, h = tonumber(s.h) or 0,
+        advance = s.advance == true or nil,
+      }
+    end
+  end
+  return out
+end
+
+-- A stable string over what the page paints for the controls: names, roles and boxes. The caller
+-- rewrites only when this changes, not every frame.
+function M.control_signature(controls)
+  local parts = {}
+  for i, c in ipairs(controls or {}) do
+    parts[i] = ("%s=%s:%s@%.2f,%.2f,%.2f,%.2f%s"):format(
+      c.id, c.role, c.label, c.x, c.y, c.w, c.h, c.advance and "!" or "")
+  end
+  return table.concat(parts, "\n")
+end
+
 return M

@@ -1,0 +1,6 @@
+name: "main"
+embedded_instances {
+  id: "canvas"
+  data: "components {\n  id: \"script\"\n  component: \"/main/paint.script\"\n}\nembedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"dummy\\\"\\nmaterial: \\\"/builtins/materials/sprite.material\\\"\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/dummy.atlas\\\"\\n}\\n\"\n}\n"
+  position { x: 195.0 y: 422.0 z: 0.0 }
+}

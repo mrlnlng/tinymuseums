@@ -659,8 +659,11 @@ local function draw_clue(self, L, e)
     gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
     gui.set_clipping_visible(clip, false)
     local value = clue_shown(self, game)
-    local saved_parent = self.parent
-    self.parent = clip
+    -- The clue hangs from the stencil box, so place its rects relative to the box: keep the box's CSS
+    -- origin (fit) as the offset node_at subtracts, as a group does. Without it the clue is drawn a
+    -- second fit down and right of the clip, so the stencil shows only the sliver that still overlaps.
+    local saved_parent, saved_origin = self.parent, self.origin
+    self.parent, self.origin = clip, { x = fit.x, y = -fit.y }
     local im = e.clue
     local name = "sg-clue-" .. game:round() .. game.mode
     if game.mode == "zoom" then
@@ -681,7 +684,7 @@ local function draw_clue(self, L, e)
       end
       gui.set_color(n, WHITE)
     end
-    self.parent = saved_parent
+    self.parent, self.origin = saved_parent, saved_origin
   end
   -- The painting itself fades in over the clue once answered (.sketchbook-color.is-shown).
   if game.phase == "answered" and e.colour then

@@ -9,6 +9,7 @@ export type JobKind =
   | 'send_mail'
   | 'retention'
   | 'render_painting'
+  | 'appraise_painting'
   | 'close_auction'
 
 export interface Job {
@@ -85,12 +86,17 @@ export async function fail(id: number, attempts: number, error: unknown): Promis
   const backoffSeconds = Math.min(300, 2 ** attempts * 5)
 
   await query(
-    `update jobs
-        set status = $2,
-            last_error = $3,
-            locked_at = null,
-            run_after = now() + ($4 || ' seconds')::interval
-      where id = $1`,
+    `with finished as (
+       update jobs
+          set status = $2, last_error = $3, locked_at = null,
+              run_after = now() + ($4 || ' seconds')::interval
+        where id = $1
+        returning kind, payload, status
+     )
+     update paintings set status = 'signed'
+       from finished
+      where finished.kind = 'appraise_painting' and finished.status = 'failed'
+        and paintings.id::text = finished.payload->>'paintingId' and paintings.status = 'appraising'`,
     [id, exhausted ? 'failed' : 'pending', message, String(backoffSeconds)],
   )
 }

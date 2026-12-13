@@ -20,7 +20,8 @@ import { encodeStrokes, type Stroke } from '../src/paint/strokes.ts'
 import { mixSplit } from '../src/paint/pots.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
 import { enqueue } from '../src/infra/jobs.ts'
-import { handleRenderPainting } from '../src/handlers.ts'
+import { runJob } from '../src/handlers.ts'
+import { appraisalFromRow, type AppraisalRow, type StoredFeatures } from '../src/domain/auction.ts'
 import { getStorage } from '../src/media/storage.ts'
 import sharp from 'sharp'
 
@@ -397,7 +398,7 @@ test('scrape canvas keeps the spent paint gone; sign only works on active painti
     `select status, title, signed_at from paintings where id = $1`,
     [pid],
   )
-  assert.equal(row!.status, 'signed')
+  assert.equal(row!.status, 'appraising')
   assert.equal(row!.title, 'Dusk')
   assert.ok(row!.signed_at)
   assert.deepEqual(await signPainting(id, pid), { error: 'not_active' })
@@ -419,25 +420,67 @@ test('scraping a canvas: status scraped, no refund, further strokes refused', as
 
 // ---- render job ----
 
-test('signing enqueues render_painting; the handler renders once and is idempotent', async () => {
+test('signing enqueues appraisal, writes auction-compatible features and renders idempotently', async () => {
   const { id, pid } = await painter()
   assert.ok('seq' in (await appendStrokes(id, pid, 0, batch([stroke(0), stroke(0, 40)]))))
   assert.deepEqual(await signPainting(id, pid), { ok: true })
   const jobs = await query<{ id: number; run_after: Date }>(
-    `select id, run_after from jobs where kind = 'render_painting' and payload->>'paintingId' = $1`,
+    `select id, run_after from jobs where kind = 'appraise_painting' and payload->>'paintingId' = $1`,
     [pid],
   )
   assert.equal(jobs.length, 1)
   assert.ok(jobs[0]!.run_after.getTime() <= Date.now() + 1000)
-  await handleRenderPainting(pid)
-  const row = await queryOne<{ render_key: string; thumb_key: string }>(`select render_key, thumb_key from paintings where id = $1`, [pid])
-  assert.equal(row!.render_key, `paintings/${pid}/render.png`)
-  assert.equal(row!.thumb_key, `paintings/${pid}/thumb.png`)
-  const png = await getStorage().get(row!.render_key)
+  const job = { id: jobs[0]!.id, kind: 'appraise_painting' as const, payload: { paintingId: pid }, attempts: 0 }
+  const read = () => queryOne<AppraisalRow & {
+    status: string; render_key: string; thumb_key: string; stroke_hash: Buffer; dhash: string; features: StoredFeatures
+  }>(
+    `select status, canvas_id, algo_version, features, quality, appraisal, render_key, thumb_key, stroke_hash, dhash::text
+       from paintings where id = $1`,
+    [pid],
+  )
+  await runJob(job)
+  const row = (await read())!
+  assert.equal(row.status, 'signed')
+  assert.equal(row.render_key, `paintings/${pid}/render.png`)
+  assert.equal(row.thumb_key, `paintings/${pid}/thumb.png`)
+  assert.equal(row.stroke_hash.length, 32)
+  assert.match(row.dhash, /^-?\d+$/)
+  assert.equal(row.features.v, 1)
+  assert.ok(row.features.tone?.meanL !== undefined)
+  assert.equal(appraisalFromRow(row)?.a0, row.appraisal)
+  const png = await getStorage().get(row.render_key)
   const meta = await sharp(png).metadata()
   assert.deepEqual([meta.width, meta.height], [320, 240])
-  await handleRenderPainting(pid)
-  assert.deepEqual(await queryOne(`select render_key, thumb_key from paintings where id = $1`, [pid]), row)
+  await runJob(job)
+  assert.deepEqual(await read(), row)
+})
+
+test('an exact replay stays signed with zero quality even when its batch boundaries differ', async () => {
+  const { id, pid } = await painter()
+  const strokes = [stroke(0), stroke(0, 40)]
+  assert.ok('seq' in (await appendStrokes(id, pid, 0, batch(strokes))))
+  await signPainting(id, pid)
+  await runJob({ id: 0, kind: 'appraise_painting', payload: { paintingId: pid }, attempts: 0 })
+
+  await query('update wallets set balance = 20 where member_id = $1', [id])
+  assert.ok('state' in (await buyPaint(id, 'canvas:postcard', 1)))
+  const replay = await createPainting(id, 'postcard')
+  assert.ok('paintingId' in replay)
+  const copyId = replay.paintingId
+  assert.ok('state' in (await mixPot(id, 0, [[0, 1]], 50)))
+  assert.ok('seq' in (await appendStrokes(id, copyId, 0, batch([strokes[0]!]))))
+  assert.ok('seq' in (await appendStrokes(id, copyId, 1, batch([strokes[1]!]))))
+  await signPainting(id, copyId)
+  await runJob({ id: 0, kind: 'appraise_painting', payload: { paintingId: copyId }, attempts: 0 })
+
+  const first = await queryOne<{ stroke_hash: Buffer }>('select stroke_hash from paintings where id = $1', [pid])
+  const copy = await queryOne<{ status: string; quality: number; stroke_hash: Buffer }>(
+    'select status, quality, stroke_hash from paintings where id = $1',
+    [copyId],
+  )
+  assert.equal(copy?.status, 'signed')
+  assert.equal(copy.quality, 0)
+  assert.deepEqual(copy.stroke_hash, first?.stroke_hash)
 })
 
 test('enqueue runAfter holds a job back; the default is now', async () => {

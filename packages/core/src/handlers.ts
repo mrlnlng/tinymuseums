@@ -1,4 +1,5 @@
-import { query, queryOne } from './infra/db.ts'
+import type { PoolClient } from 'pg'
+import { query, queryOne, transaction } from './infra/db.ts'
 import { retireMedia } from './media/retired.ts'
 import sharp from 'sharp'
 import { FRAME_FORMAT, FRAME_PNG_TIERS, FRAME_VERSION, renderSinglePieceFrame } from './media/collage.ts'
@@ -11,8 +12,11 @@ import { SKETCH_VERSION, renderSketch } from './media/sketch.ts'
 import { frameAvifKey, framePngKey, pieceFrameKey, pieceSketchKey, getStorage, type Storage } from './media/storage.ts'
 import { confirmedFollowers } from './domain/audience.ts'
 import { runRetention } from './domain/retention.ts'
-import { closeLot } from './domain/auction.ts'
+import { closeLot, toStoredFeatures } from './domain/auction.ts'
 import type { Derivative } from './types.ts'
+import { ALGO_VERSION, LISTING_FLOOR_Q, appraise, appraisalOf } from './paint/price.ts'
+import { appraisalInput, gridFingerprint, hueDistance } from './paint/fingerprint.ts'
+import { analyze } from './paint/analyze.ts'
 import { CANVASES } from './paint/canvas.ts'
 import { replayBatches } from './paint/replay.ts'
 import { decodeStrokes } from './paint/strokes.ts'
@@ -149,16 +153,15 @@ export async function handleRenderPainting(paintingId: string): Promise<void> {
   const canvas = CANVASES[p.canvas_id as keyof typeof CANVASES]
   if (!canvas) return
 
-  const rows = await query<{ data: Buffer; recipes: Record<string, Recipe> }>(
-    `select data, recipes from painting_strokes where painting_id = $1 order by seq`,
-    [paintingId],
-  )
-  const bounds = { w: canvas.w, h: canvas.h }
-  const rgba = replayBatches(
-    canvas.w,
-    canvas.h,
-    rows.map((r) => ({ strokes: decodeStrokes(r.data, bounds), recipes: r.recipes })),
-  )
+  await renderPainting(paintingId, canvas, await paintingBatches(paintingId, canvas))
+}
+
+async function renderPainting(
+  paintingId: string,
+  canvas: { w: number; h: number },
+  batches: Awaited<ReturnType<typeof paintingBatches>>,
+): Promise<void> {
+  const rgba = replayBatches(canvas.w, canvas.h, batches)
   const full = await sharp(Buffer.from(rgba), { raw: { width: canvas.w, height: canvas.h, channels: 4 } })
     .resize({ width: canvas.w * 2, height: canvas.h * 2, kernel: 'lanczos3' })
     .png({ compressionLevel: 9 })
@@ -171,6 +174,91 @@ export async function handleRenderPainting(paintingId: string): Promise<void> {
   await storage.put(renderKey, full, 'image/png')
   await storage.put(thumbKey, thumb, 'image/png')
   await query(`update paintings set render_key = $2, thumb_key = $3 where id = $1`, [paintingId, renderKey, thumbKey])
+}
+
+interface PaintingBatchRow {
+  data: Buffer
+  recipes: Record<string, Recipe>
+}
+
+async function paintingBatches(
+  paintingId: string,
+  bounds: { w: number; h: number },
+  client?: PoolClient,
+) {
+  const sql = 'select data, recipes from painting_strokes where painting_id = $1 order by seq'
+  const rows = client
+    ? (await client.query<PaintingBatchRow>(sql, [paintingId])).rows
+    : await query<PaintingBatchRow>(sql, [paintingId])
+  return rows.map((row) => ({ strokes: decodeStrokes(row.data, bounds), recipes: row.recipes }))
+}
+
+export async function handleAppraisePainting(paintingId: string): Promise<void> {
+  const row = await queryOne<{ canvas_id: keyof typeof CANVASES; status: string; origin: string; render_key: string | null; thumb_key: string | null }>(
+    'select canvas_id, status, origin, render_key, thumb_key from paintings where id = $1',
+    [paintingId],
+  )
+  if (!row || row.status !== 'appraising' || row.origin !== 'member') return
+
+  const canvas = CANVASES[row.canvas_id]
+  const batches = await paintingBatches(paintingId, canvas)
+  const { painting, strokeHash } = appraisalInput(row.canvas_id, batches)
+  let fingerprint!: ReturnType<typeof gridFingerprint>
+  const appraisal = appraise(painting, { onGrid: (grid) => { fingerprint = gridFingerprint(grid) } })
+  if (!row.render_key || !row.thumb_key) await renderPainting(paintingId, canvas, batches)
+
+  await transaction(async (client) => {
+    // Serialise the comparison and write so two appraisals cannot both miss each other.
+    await client.query("select pg_advisory_xact_lock(hashtext('appraise-painting'))")
+    const { rows } = await client.query<{ id: string; canvas_id: keyof typeof CANVASES; exact: boolean }>(
+      `with own as (
+         select earlier.id from paintings earlier join paintings current on current.id = $1
+          where earlier.painter_id = current.painter_id and earlier.id <> $1
+            and earlier.status in ('signed', 'listed', 'sold')
+          order by earlier.signed_at desc nulls last, earlier.id
+          limit 100
+       ), candidates as (
+         select id from own
+         union
+         select painting_id from auction_lots where opens_at > now() - interval '90 days' and painting_id <> $1
+       )
+       select p.id, p.canvas_id, coalesce(p.stroke_hash = $2, false) as exact
+         from candidates c join paintings p on p.id = c.id
+        where p.stroke_hash = $2 or bit_count(p.dhash::bit(64) # $3::bigint::bit(64)) <= 6`,
+      [paintingId, strokeHash, fingerprint.dhash.toString()],
+    )
+    let sim = 1
+    if (rows.some((candidate) => candidate.exact)) {
+      sim = 0
+    } else {
+      let matches = 0
+      for (const candidate of rows) {
+        const size = CANVASES[candidate.canvas_id]
+        const batches = await paintingBatches(candidate.id, size, client)
+        if (batches.length === 0) continue
+        analyze(appraisalInput(candidate.canvas_id, batches).painting, {
+          onGrid: (grid) => {
+            if (hueDistance(fingerprint.histogram, gridFingerprint(grid).histogram) < 0.15) matches++
+          },
+        })
+        if (matches === 2) break
+      }
+      if (matches > 0) sim = matches === 1 ? 0.5 : 0.25
+    }
+
+    appraisal.q *= sim
+    appraisal.qSpec *= sim
+    appraisal.a0 = appraisalOf(appraisal.q, appraisal.mEff, row.canvas_id)
+    appraisal.listable = appraisal.q >= LISTING_FLOOR_Q
+    await client.query(
+      `update paintings
+          set status = 'signed', algo_version = $2, features = $3::jsonb, quality = $4, appraisal = $5,
+              dhash = $6, stroke_hash = $7
+        where id = $1 and status = 'appraising'`,
+      [paintingId, ALGO_VERSION, JSON.stringify(toStoredFeatures(appraisal, fingerprint.tone)), appraisal.q,
+        appraisal.a0, fingerprint.dhash.toString(), strokeHash],
+    )
+  })
 }
 
 export async function handleSealEpoch(): Promise<void> {
@@ -236,6 +324,9 @@ export async function runJob(job: Job): Promise<void> {
       return
     case 'send_mail':
       await handleSendMail(job.payload as unknown as Message)
+      return
+    case 'appraise_painting':
+      if (payload.paintingId) await handleAppraisePainting(payload.paintingId)
       return
     case 'render_painting':
       if (payload.paintingId) await handleRenderPainting(payload.paintingId)

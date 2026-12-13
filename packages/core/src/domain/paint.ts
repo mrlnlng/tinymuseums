@@ -442,7 +442,7 @@ export async function scrapePainting(memberId: string, paintingId: string): Prom
   })
 }
 
-/** Signs an active painting: status 'active' -> 'signed' only (appraisal comes later); enqueues the render job. Strokes lock. */
+/** Signs an active painting: status 'active' -> 'appraising'; enqueues appraisal and rendering. Strokes lock. */
 export async function signPainting(memberId: string, paintingId: string, title?: string): Promise<FinishResult> {
   if (!uuidOk(paintingId)) return { error: 'not_found' }
   const t = typeof title === 'string' ? title.trim() : ''
@@ -453,10 +453,10 @@ export async function signPainting(memberId: string, paintingId: string, title?:
     if (!p) return { error: 'not_found' }
     if (p.status !== 'active') return { error: 'not_active' }
     await client.query(
-      `update paintings set status = 'signed', signed_at = now(), title = coalesce($2, title) where id = $1`,
+      `update paintings set status = 'appraising', signed_at = now(), title = coalesce($2, title) where id = $1`,
       [paintingId, t === '' ? null : t],
     )
-    await enqueue('render_painting', { paintingId }, undefined, client)
+    await enqueue('appraise_painting', { paintingId }, undefined, client)
     return { ok: true }
   })
 }

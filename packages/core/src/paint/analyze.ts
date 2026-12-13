@@ -87,6 +87,8 @@ export interface Painting {
 
 export interface AnalyzeOptions {
   colourOf?: ColourOf
+  /** Final cells in row-major order, with undefined for bare paper. */
+  onGrid?: (cells: readonly (Lab | undefined)[]) => void
   /** Similarity factor from the duplicate check (1, 0.5, 0.25, or 0 for an exact replay). */
   sim?: number
 }
@@ -251,6 +253,8 @@ export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
     buckets[(s.brush * 4 + lc) * 4 + dir]! += cu
     bucketTotal += cu
   }
+
+  if (opts.onGrid) opts.onGrid(Array.from(grid, (idx) => idx < 0 ? undefined : labOf(idx)))
 
   // Features from the final grid.
   let painted = 0

@@ -163,6 +163,13 @@ end
 -- A node whose text or choices depend on the context: Percy's letter, Gus's quest, Wade's junk.
 local BUILDERS = {
   percy_start = function(ctx)
+    if ctx and ctx.note_id then
+      return {
+        speaker = "Percy",
+        text = require("lua.art_notes").DELIVERY,
+        choices = { { label = "Tap the envelope to open", action = "open_note", next = "percy_later" } },
+      }
+    end
     local id = M.letter_id(ctx)
     return {
       speaker = "Percy",

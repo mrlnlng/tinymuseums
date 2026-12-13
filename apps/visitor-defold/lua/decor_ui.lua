@@ -243,8 +243,10 @@ function M.sheet(W, H, o)
   y = y - last_margin + 18
   L.signature = { y = y, h = LH.signature }
   y = y + LH.signature + 18
-  L.quest = { y = y, h = M.LINE.quest }
-  y = y + M.LINE.quest
+  if o.quest ~= false then -- a note from Percy has no quest row
+    L.quest = { y = y, h = M.LINE.quest }
+    y = y + M.LINE.quest
+  end
   if o.next then
     L.next = { y = y + 16, h = 34 }
     y = y + 16 + 34

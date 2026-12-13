@@ -354,7 +354,7 @@ function update(self, dt)
   -- Percy carries the mail: an envelope sits over him while a letter waits. If the shared schedule
   -- has walked him elsewhere, bring him to the gallery entrance so the waiting letter is reachable.
   local waiting = Session.letters and Letters.unopened_letters(Session.letters) or {}
-  local mail, has_percy = #waiting > 0, false
+  local mail, has_percy = #waiting > 0 or #(Session.art_notes or {}) > 0, false
   for _, d in ipairs(out) do
     if d.id == "percy" then
       has_percy = true

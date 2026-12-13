@@ -13,6 +13,9 @@ local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local Cursor = require "lua.cursor"
 local UI = require "lua.decor_ui"
+local Notes = require "lua.art_notes"
+local Site = require "main.site"
+local Net = require "lua.net"
 
 local AUDIO = "bootstrap:/audio#audio"
 local QUESTS = "bootstrap:/quests#quests"
@@ -138,6 +141,12 @@ local function finish(self, quiet)
   local letter = self.letter
   if not letter then return end
   local from_talk = self.from_talk
+  if letter.note then
+    Session.art_notes = Notes.without(Session.art_notes, letter.note)
+    if self.net then
+      self.net:request({ method = "POST", path = "/api/art/notes/seen", body = json.encode({ ids = { letter.note } }), done = function() end })
+    end
+  end
   self.letter, self.progress = nil, nil
   clear(self)
   gui.set_enabled(self.root, false)
@@ -160,27 +169,42 @@ end
 
 local function open(self, message)
   local progress = Session.letters
-  if not progress then probe("TM_LETTER no progress") return end
+  local note = message.note and Notes.find(Session.art_notes, message.note)
+  if message.note and not note then probe("TM_LETTER no note") return end
+  if not note and not progress then probe("TM_LETTER no progress") return end
   local letter = pick(progress, message.id)
+  if note then
+    local v = Notes.view(note)
+    letter = { id = "note", note = note.id, title = v.title, paragraphs = v.paragraphs }
+  end
   if not letter then probe("TM_LETTER none") return end
   if self.letter then finish(self, true) end
-  local before = progress
+  if note then
+    self.progress, self.letter, self.from_talk, self.waiting = nil, letter, false, {}
+    msg.post(AUDIO, "play", { name = "open" })
+    probe("TM_LETTER open note " .. note.id)
+  else
   progress = Letters.open_letter_progress(progress, letter.id)
   self.progress, self.letter, self.from_talk = progress, letter, message.from_talk == true
   self.waiting = Letters.unopened_letters(progress)
   msg.post(QUESTS, "open", { id = letter.id })
   msg.post(AUDIO, "play", { name = "open" })
   probe("TM_LETTER open " .. letter.id .. " " .. letter.title)
+  end
 
   local drew, draw_err = xpcall(function()
   local ok_screen, S = pcall(Screen.ui_live)
   if not ok_screen then probe("TM_LETTER screen error " .. tostring(S)); return end
   local W, H = S.visible_w or S.css_w, S.visible_h or S.css_h
   local name = Session.letter_name or "friend"
-  local body = Letters.fill_name(letter.body, name)
   local paras, sig = {}, false
-  for line in (body .. "\n"):gmatch("([^\n]*)\n") do
-    if line == "Wally" then sig = true elseif line ~= "" then paras[#paras + 1] = line end
+  if letter.note then
+    paras, sig = letter.paragraphs, true
+  else
+    local body = Letters.fill_name(letter.body, name)
+    for line in (body .. "\n"):gmatch("([^\n]*)\n") do
+      if line == "Wally" then sig = true elseif line ~= "" then paras[#paras + 1] = line end
+    end
   end
   local F, LH = UI.fonts(W), UI.lines(W)
   local text_w = UI.sheet(W, H, { title_lines = 1, paragraphs = {}, quest = true }).text_w
@@ -188,7 +212,7 @@ local function open(self, message)
   local body_track = W < 560 and BODY_TRACK or 0
   local counts = {}
   for i, p in ipairs(paras) do counts[i] = lines_of("body", p, F.body, text_w, body_track) end
-  local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = true, next = #self.waiting > 0 })
+  local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = not letter.note, next = #self.waiting > 0 })
   self.sheet_layout = L
 
   gui.set_enabled(self.root, true)
@@ -222,7 +246,7 @@ local function open(self, message)
   picture(self, "close", { x = L.close.x + 17 - 4.5, y = L.close.y + 17 - 11, w = 9, h = 22 }, origin, css, pivot)
 
   local kicker = text(self, "ui", KICKER, pivot)
-  place_text(self, kicker, "A LETTER FROM WALLY", F.kicker, L.kicker.x, L.kicker.y + L.kicker.h / 2, origin, css, nil, gui.PIVOT_W)
+  place_text(self, kicker, letter.note and Notes.KICKER or "A LETTER FROM WALLY", F.kicker, L.kicker.x, L.kicker.y + L.kicker.h / 2, origin, css, nil, gui.PIVOT_W)
   gui.set_tracking(kicker, 0.08)
   local title = text(self, "title", SCRIPT, pivot)
   if L.title.h <= LH.title + 0.5 then
@@ -244,8 +268,9 @@ local function open(self, message)
   end
   if sig then
     local n = text(self, "ui", SCRIPT, pivot)
-    place_text(self, n, "WALLY", F.signature, L.signature.x, L.signature.y + F.signature * 0.5, origin, css, nil, gui.PIVOT_W)
+    place_text(self, n, letter.note and "PERCY" or "WALLY", F.signature, L.signature.x, L.signature.y + F.signature * 0.5, origin, css, nil, gui.PIVOT_W)
   end
+  if not letter.note then
   local quest = Letters.quest_view(self.progress, letter)
   picture(self, quest.completed and "quest-done" or "quest", L.quest, origin, css, pivot)
   local ql = text(self, "ui", KICKER, pivot)
@@ -263,6 +288,7 @@ local function open(self, message)
   if quest.count then
     local c = text(self, "body", INK_SOFT, pivot)
     place_text(self, c, quest.done .. "/" .. quest.count, F.quest, right, L.quest.y + L.quest.h / 2, origin, css, nil, gui.PIVOT_E)
+  end
   end
   if L.next then
     local label = ("Next letter (%d waiting)"):format(#self.waiting)
@@ -313,6 +339,40 @@ function init(self)
   gui.set_enabled(self.root, false)
   self.nodes = {}
   gui.set_render_order(4)
+  local base = Site.base("tiny.api_base")
+  if base then
+    self.net = Net.new(function(method, url, headers, body, done)
+      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+    end, base:gsub("/+$", ""))
+  end
+  self.account, self.note_wait = Account.version, 0
+end
+
+-- Members' unseen notes from Percy, fetched now and then (and when the account changes) into Session.art_notes.
+local NOTE_POLL = 90
+local function fetch_notes(self)
+  if not self.net or self.signed_out then return end
+  self.net:set_member(Account.member, Account.token) -- on the web the cookie speaks; Account.member is the installed app's
+  self.net:request({ path = "/api/art", done = function(r)
+    if r.status == 401 then self.signed_out, Session.art_notes = true, {} return end -- a guest: ask again after sign-in
+    if r.status ~= 200 then return end
+    local ok, data = pcall(json.decode, r.body or "")
+    if ok then Session.art_notes = Notes.queue(data) end
+  end })
+end
+
+function update(self, dt)
+  if self.net then self.net:update(dt) end
+  if self.account ~= Account.version then self.account, self.note_wait, self.signed_out = Account.version, 0, nil end
+  if Session.hooks and html5 and not self.letter then
+    local id = html5.run("(function(){var v=window.__tmNoteOpen||'';window.__tmNoteOpen='';return v})()")
+    if id ~= "" then open(self, { note = id }) end
+  end
+  self.note_wait = self.note_wait - dt
+  if self.note_wait <= 0 then
+    self.note_wait = NOTE_POLL
+    fetch_notes(self)
+  end
 end
 
 function final(self)

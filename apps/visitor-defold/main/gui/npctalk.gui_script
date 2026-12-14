@@ -1,8 +1,8 @@
--- The NPC talk box (out/npc-talk/mock.png): a cream, gold-rimmed panel across the bottom of the room,
--- with an ID card on the left (staff badge or visitor pass), a thin divider, and the face's name,
--- subtitle and line. Staff with a storyline (docs/staff-storyline.md) drive the box from
--- lua/staff_dialogue.lua: their node's text plus its choices as tappable pills inside the box. Every
--- other face keeps the three rotating lines of lua/npc_talk.lua.
+-- The NPC talk box (out/npc-talk/mock.png): the UI kit's cream panel (main/ui_kit/dobo.lua) across the
+-- bottom of the room, with an ID card on the left (red staff badge or wooden visitor pass), a thin
+-- divider, and the face's name, subtitle and line. Staff with a storyline (docs/staff-storyline.md)
+-- drive the box from lua/staff_dialogue.lua: their node's text plus its choices as tappable pills
+-- inside the box. Every other face keeps the three rotating lines of lua/npc_talk.lua.
 -- main/npcs/npcs.script holds the talked-to face still; this card only shows data. The box is above
 -- the HUD and under the settings menu (gui render order 3; the HUD's settings/help sheets rise to 6).
 local Talk = require "lua.npc_talk"
@@ -17,6 +17,8 @@ local Session = require "main.session"
 local NpcPortrait = require "lua.npc_portrait"
 local Paint = require "lua.paint_state"
 local PondNet = require "main.pond.pondnet"
+local Dobo = require "main.ui_kit.dobo"
+local DoboArt = require "lua.dobo_art"
 
 local AUDIO = "bootstrap:/audio#audio"
 local ECONOMY = "bootstrap:/economy#economy"
@@ -25,11 +27,6 @@ local RASPBERRY, TEAL = 0x7a1c3c, 0x2e6e78
 local INK, TAN, TAN_SOFT = 0x6d402e, 0x8b6351, 0xd9bc96
 local PINK, PINK_CARD, CREAM = 0xc74072, 0xf1bccb, 0xfffaf0
 local GOLD = 0xd6a448
-
--- The panel sheet's visible box starts 12 px in from its edge (its shadow margin); the GUI's 9-slice
--- is 34 px, so the 22 px corners keep their shape at any width.
-local PANEL_MARGIN, PANEL_SLICE = 12, 34
-local CARD_SLICE, HEAD_SLICE, PILL_SLICE, FRAME_SLICE = 11, 8, 9, 6
 
 -- The cast ids whose story the tree tells: Bram is Gus, Button Juno, Moss Wade. Ochre uses her counter lines.
 local STAFF = { percy = "percy", bram = "gus", button = "juno", moss = "wade" }
@@ -43,12 +40,11 @@ local function rgb(hex, a)
   return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
 end
 
-local function box(parent, anim, slice)
+local function box(parent, anim)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   if anim then
     gui.set_texture(n, "talk")
     gui.play_flipbook(n, anim)
-    if slice then gui.set_slice9(n, vmath.vector4(slice * 3, slice * 3, slice * 3, slice * 3)); gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1)) end
   end
   if parent then gui.set_parent(n, parent) end
   return n
@@ -64,12 +60,11 @@ local function text(parent, font, color, px, pivot)
   return n
 end
 
--- A CSS box (y down) as a design-space node. `three` is the 9-slice's third: the node is sized 3x and
--- scaled back down, as guidetalk.gui_script does.
-local function put(n, x, y, w, h, three, S)
+-- A CSS box (y down) as a design-space node.
+local function put(n, x, y, w, h, S)
   S = S or Screen.live()
   gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * S.css, S.top - (y + h / 2) * S.css, 0))
-  gui.set_size(n, vmath.vector3(w * S.css * (three and 3 or 1), h * S.css * (three and 3 or 1), 0))
+  gui.set_size(n, vmath.vector3(w * S.css, h * S.css, 0))
 end
 
 local function put_text(n, x, y, px, S)
@@ -77,6 +72,44 @@ local function put_text(n, x, y, px, S)
   local p = px * S.css
   gui.set_position(n, vmath.vector3(S.left + x * S.css, S.top - y * S.css, 0))
   gui.set_scale(n, vmath.vector3(p / FONT_PX, p / FONT_PX, 1))
+end
+
+-- The UI kit (main/ui_kit/dobo.lua) makes a node each time it draws a piece, but this box builds its
+-- nodes once in make() and moves them whenever a face opens. Apply the same art to those existing nodes
+-- here (the helper has no "draw into this node" call), so a reopened card never leaks nodes.
+local function dobo_art(n, name)
+  local a = DoboArt.art[name]
+  gui.set_texture(n, Dobo.TEXTURE)
+  gui.play_flipbook(n, name)
+  gui.set_color(n, rgb(0xffffff))
+  return a
+end
+
+-- A 9-slice sheet (box_*, card_*): painted corners keep their size at any w x h.
+local function dobo_panel(n, name, x, y, w, h, S)
+  local a = dobo_art(n, name)
+  put(n, x, y, w, h, S)
+  gui.set_slice9(n, vmath.vector4(a.slice[1], a.slice[2], a.slice[3], a.slice[4]))
+  gui.set_size(n, vmath.vector3(w * S.css * DoboArt.SCALE, h * S.css * DoboArt.SCALE, 0))
+  gui.set_scale(n, vmath.vector3(1 / DoboArt.SCALE, 1 / DoboArt.SCALE, 1))
+end
+
+-- A pill stretched to w x h; returns the y of the painted face's centre, where its label belongs.
+local function dobo_pill(n, color, x, y, w, h, S)
+  local a = dobo_art(n, "btn_pill_" .. color)
+  put(n, x, y, w, h, S)
+  local k = h * S.css / a.th
+  gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
+  gui.set_size(n, vmath.vector3(w * S.css / k, a.th, 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  return y + (a.face[1] + (1 - a.face[1] - a.face[2]) / 2) * h
+end
+
+-- An arrow at its natural aspect, `k` times its size, centred on (cx, cy).
+local function dobo_arrow(n, dir, tone, cx, cy, k, S)
+  local a = dobo_art(n, "arrow_" .. dir .. "_" .. tone)
+  gui.set_position(n, vmath.vector3(S.left + cx * S.css, S.top - cy * S.css, 0))
+  gui.set_size(n, vmath.vector3(a.w * k * S.css, a.h * k * S.css, 0))
 end
 
 local function label(n, s, px, S, max_w)
@@ -479,12 +512,11 @@ local function show_dialogue(self)
     gui.set_enabled(b.node, spec ~= nil)
     gui.set_enabled(b.label, spec ~= nil)
     if spec then
-      put(b.node, spec.x, spec.y, spec.w, spec.h, true, S)
-      gui.set_color(b.node, rgb(PINK))
+      local face_y = dobo_pill(b.node, "red", spec.x, spec.y, spec.w, spec.h, S)
       set_text(b.label, spec.label, L.choice_px, S)
-      gui.set_color(b.label, rgb(CREAM))
+      gui.set_color(b.label, rgb(0xffffff))
       gui.set_pivot(b.label, gui.PIVOT_CENTER)
-      gui.set_position(b.label, vmath.vector3(S.left + (spec.x + spec.w / 2) * S.css, S.top - (spec.y + spec.h / 2) * S.css, 0))
+      gui.set_position(b.label, vmath.vector3(S.left + (spec.x + spec.w / 2) * S.css, S.top - face_y * S.css, 0))
       stops[#stops + 1] = { id = "choice:" .. i, kind = "button", x = spec.x, y = spec.y, w = spec.w, h = spec.h,
         ring = { width = 2, offset = 2, color = "c22252" } }
       if Session.hooks then
@@ -534,12 +566,11 @@ local function show_line(self)
     for _, d in ipairs(self.dots) do gui.set_enabled(d, false) end
     gui.set_enabled(b.node, true)
     gui.set_enabled(b.label, true)
-    put(b.node, r.x, r.y, r.w, r.h, true, S)
-    gui.set_color(b.node, rgb(PINK))
+    local face_y = dobo_pill(b.node, "red", r.x, r.y, r.w, r.h, S)
     set_text(b.label, auction and "Auction desk" or "Paint supplies", 15, S)
-    gui.set_color(b.label, rgb(CREAM))
+    gui.set_color(b.label, rgb(0xffffff))
     gui.set_pivot(b.label, gui.PIVOT_CENTER)
-    gui.set_position(b.label, vmath.vector3(S.left + (r.x + r.w / 2) * S.css, S.top - (r.y + r.h / 2) * S.css, 0))
+    gui.set_position(b.label, vmath.vector3(S.left + (r.x + r.w / 2) * S.css, S.top - face_y * S.css, 0))
     Cursor.stops("npctalk", 3, { { id = auction and "auction-desk" or "paint-shop", kind = "button", x = r.x, y = r.y, w = r.w, h = r.h } })
     if Session.hooks and html5 then
       html5.run(("window.__tm%s={x:%f,y:%f}"):format(auction and "Hammond" or "OchreShop", r.x + r.w / 2, r.y + r.h / 2))
@@ -577,9 +608,7 @@ open_card = function(self, npc, node, ctx)
   local phone = L.phone
   local S = self.screen
 
-  -- The card stock, header and portrait well or guest ring.
-  gui.play_flipbook(self.card, kind == "staff" and "card-staff" or "card-visitor")
-  gui.play_flipbook(self.header, kind == "staff" and "head-rasp" or "head-teal")
+  -- The card stock and portrait well or guest ring.
   gui.set_enabled(self.star, kind == "staff")
   gui.set_enabled(self.frame, kind == "staff")
   gui.set_enabled(self.ring, kind == "visitor")
@@ -592,15 +621,14 @@ open_card = function(self, npc, node, ctx)
   gui.set_enabled(self.portrait, true)
   gui.set_color(self.portrait, rgb(0xf4d4da))
 
-  put(self.panel, L.box.x - PANEL_MARGIN, L.box.y - PANEL_MARGIN, L.box.w + 2 * PANEL_MARGIN, L.box.h + 2 * PANEL_MARGIN, true, S)
-  put(self.card, L.card.x, L.card.y, L.card.w, L.card.h, true, S)
-  put(self.header, L.header.x, L.header.y, L.header.w, L.header.h, true, S)
-  put(self.clip, C.clip.x, C.clip.y, C.clip.w, C.clip.h, false, S)
-  put(self.divider, L.divider.x, L.divider.y, L.divider.w, L.divider.h, false, S)
-  put(self.rule, L.rule.x, L.rule.y, L.rule.w, L.rule.h, false, S)
+  dobo_panel(self.panel, "box_cream", L.box.x, L.box.y, L.box.w, L.box.h, S)
+  dobo_panel(self.card, kind == "staff" and "card_red" or "card_wood", L.card.x, L.card.y, L.card.w, L.card.h, S)
+  put(self.clip, C.clip.x, C.clip.y, C.clip.w, C.clip.h, S)
+  put(self.divider, L.divider.x, L.divider.y, L.divider.w, L.divider.h, S)
+  put(self.rule, L.rule.x, L.rule.y, L.rule.w, L.rule.h, S)
   gui.set_color(self.divider, rgb(TAN_SOFT))
   gui.set_color(self.rule, rgb(TAN_SOFT))
-  put(self.star, L.header.x + (phone and 6 or 8), L.header.y + L.header.h / 2 - C.star / 2, C.star, C.star, false, S)
+  put(self.star, L.header.x + (phone and 6 or 8), L.header.y + L.header.h / 2 - C.star / 2, C.star, C.star, S)
   gui.set_color(self.star, rgb(0xf4d27a))
 
   set_text(self.head, kind == "staff" and "TINY MUSEUM" or "VISITOR PASS", phone and 6.5 or 11, S)
@@ -610,24 +638,24 @@ open_card = function(self, npc, node, ctx)
 
   if kind == "staff" then
     local p = C.portrait
-    put(self.frame, p.x, p.y, p.w, p.h, true, S)
+    dobo_panel(self.frame, "box_grey", p.x, p.y, p.w, p.h, S)
     local inset = p.w * 0.025
-    put(self.portrait, p.x + inset, p.y + inset, p.w - 2 * inset, p.h - 2 * inset, false, S)
+    put(self.portrait, p.x + inset, p.y + inset, p.w - 2 * inset, p.h - 2 * inset, S)
     set_text(self.card_name, member.name:upper(), C.name_px, S)
     gui.set_color(self.card_name, rgb(RASPBERRY))
     gui.set_pivot(self.card_name, gui.PIVOT_CENTER)
     gui.set_position(self.card_name, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.name_y + C.name_px * 0.55) * S.css, 0))
-    put(self.pill, C.pill.x, C.pill.y, C.pill.w, C.pill.h, true, S)
+    local pill_y = dobo_pill(self.pill, "cream", C.pill.x, C.pill.y, C.pill.w, C.pill.h, S)
     set_text(self.pill_text, ("STAFF · %s"):format(member.role:upper()), C.pill_px, S)
-    gui.set_color(self.pill_text, rgb(RASPBERRY))
+    gui.set_color(self.pill_text, rgb(Dobo.INK))
     gui.set_pivot(self.pill_text, gui.PIVOT_CENTER)
-    gui.set_position(self.pill_text, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.pill.y + C.pill.h / 2) * S.css, 0))
-    put(self.barcode, C.barcode.x, C.barcode.y, C.barcode.w, C.barcode.h, false, S)
+    gui.set_position(self.pill_text, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - pill_y * S.css, 0))
+    put(self.barcode, C.barcode.x, C.barcode.y, C.barcode.w, C.barcode.h, S)
   else
     local r = C.ring
-    put(self.ring, r.x, r.y, r.w, r.h, false, S)
+    put(self.ring, r.x, r.y, r.w, r.h, S)
     local stroke = math.max(2, r.w * 5 / 120)
-    put(self.portrait, r.x + stroke, r.y + stroke, r.w - 2 * stroke, r.h - 2 * stroke, false, S)
+    put(self.portrait, r.x + stroke, r.y + stroke, r.w - 2 * stroke, r.h - 2 * stroke, S)
     set_text(self.card_name, member.name:upper(), C.name_px, S)
     gui.set_color(self.card_name, rgb(TEAL))
     gui.set_pivot(self.card_name, gui.PIVOT_CENTER)
@@ -641,7 +669,7 @@ open_card = function(self, npc, node, ctx)
     local left, right = L.card.x + (phone and 7 or 9), L.card.x + L.card.w - (phone and 7 or 9)
     local span = (right - left) / count
     for i, d in ipairs(self.dashes) do
-      put(d, left + (i - 1) * span, C.perf_y, span * 0.55, 1, false, S)
+      put(d, left + (i - 1) * span, C.perf_y, span * 0.55, 1, S)
       gui.set_color(d, rgb(TAN))
     end
     local nd = phone and 11 or 14
@@ -674,15 +702,15 @@ open_card = function(self, npc, node, ctx)
   put_text(self.sub, L.sub.x, L.sub.y, L.sub.px, S)
   gui.set_color(self.sub, rgb(TAN))
   for i, d in ipairs(self.dots) do
-    put(d, L.dots.x + (i - 1) * L.dots.gap, L.dots.y - L.dots.size / 2, L.dots.size, L.dots.size, false, S)
+    put(d, L.dots.x + (i - 1) * L.dots.gap, L.dots.y - L.dots.size / 2, L.dots.size, L.dots.size, S)
   end
   set_text(self.tap, "tap", L.tap.px, S)
   gui.set_color(self.tap, rgb(PINK))
   gui.set_pivot(self.tap, gui.PIVOT_E)
   gui.set_position(self.tap, vmath.vector3(S.left + L.tap.x * S.css, S.top - L.tap.y * S.css, 0))
   local tri = L.tap.px * 0.62
-  put(self.triangle, L.tap.x + L.tap.px * 0.22, L.tap.y - tri * 0.5, tri, tri, false, S)
-  gui.set_color(self.triangle, rgb(PINK))
+  dobo_arrow(self.triangle, "right", "wood", L.tap.x + L.tap.px * 0.22 + tri / 2, L.tap.y,
+    tri / DoboArt.art.arrow_right_wood.h, S)
 
   gui.set_enabled(self.root, true)
   gui.set_alpha(self.root, 1)
@@ -732,18 +760,17 @@ end
 local function make(self)
   self.root = box(nil)
   gui.set_enabled(self.root, false)
-  self.panel = box(self.root, "panel", PANEL_SLICE)
+  self.panel = box(self.root)
   self.divider = box(self.root)
   self.rule = box(self.root)
-  self.card = box(self.root, "card-staff", CARD_SLICE)
+  self.card = box(self.root)
   self.clip = box(self.root, "clip")
-  self.header = box(self.root, "head-rasp", HEAD_SLICE)
   self.star = box(self.root, "star")
-  self.frame = box(self.root, "frame", FRAME_SLICE)
+  self.frame = box(self.root)
   self.ring = box(self.root, "ring")
   self.portrait = box(self.root)
   self.barcode = box(self.root, "barcode")
-  self.pill = box(self.root, "pill", PILL_SLICE)
+  self.pill = box(self.root)
   self.pill_text = text(self.root, "ui", RASPBERRY, 6.5, gui.PIVOT_CENTER)
   self.card_name = text(self.root, "ui", RASPBERRY, 18, gui.PIVOT_CENTER)
   self.head = text(self.root, "ui", 0xfffaf0, 7.5, gui.PIVOT_CENTER)
@@ -754,7 +781,7 @@ local function make(self)
   self.line = text(self.root, "body", INK, 21)
   gui.set_line_break(self.line, true)
   self.tap = text(self.root, "body", PINK, 15, gui.PIVOT_E)
-  self.triangle = box(self.root, "triangle")
+  self.triangle = box(self.root)
   self.dots = {}
   for i = 1, 3 do self.dots[i] = box(self.root, "dot") end
   self.dashes = {}
@@ -763,8 +790,7 @@ local function make(self)
   -- Up to eight pills cover Gus's three answers and Wade's junk trades with room to spare.
   self.choices = {}
   for i = 1, 8 do
-    local n = box(self.root, "pill", PILL_SLICE)
-    gui.set_color(n, rgb(PINK))
+    local n = box(self.root)
     gui.set_enabled(n, false)
     local l = text(self.root, "ui", CREAM, 16, gui.PIVOT_CENTER)
     gui.set_enabled(l, false)

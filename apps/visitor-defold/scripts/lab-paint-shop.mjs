@@ -7,9 +7,9 @@ import { existsSync, readdirSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { bootstrap, hallPage, artistPieces, guestNotes } from '/home/shan/tm-paint-d5/apps/visitor-defold/scripts/fixture-hall.mjs'
+import { bootstrap, hallPage, artistPieces, guestNotes } from './fixture-hall.mjs'
 
-const app = '/home/shan/tm-paint-d5/apps/visitor-defold'
+const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-art-note')
 await mkdir(out, { recursive: true })
@@ -80,13 +80,18 @@ for (const size of SIZES) {
   await until(() => lines.some((l) => /^TM_STATS/.test(l)), 40000)
   await until(() => lines.some((l) => /^TM_LETTERS init/.test(l)), 5000)
   await page.waitForTimeout(2500) // the first notes fetch
-  for (const tab of (size.h < 460 ? ['paints', 'canvases', 'easels'] : ['paints'])) {
+  for (const tab of ['paints', 'canvases', 'easels']) {
     await page.evaluate((t) => { window.__tmPaintShopOpen = t }, tab)
     await page.waitForFunction(() => window.__tmShop?.w > 0, undefined, { timeout: 10000 })
     await page.waitForTimeout(1500)
     if (tab !== 'paints') {
       const p = await page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { r: { x: r.x, y: r.y, w: r.width, h: r.height }, s: window.__tmShop, L: window.__tmLayout } })
       void p
+    }
+    if (size.h >= 460 && tab !== 'paints') {
+      await page.mouse.move(size.w / 2, size.h / 2)
+      for (let i = 0; i < (tab === 'canvases' ? 7 : 20); i++) await page.mouse.wheel(0, 60)
+      await page.waitForTimeout(500)
     }
     await page.screenshot({ path: join(out, `${size.id}-shop-${tab}.png`) })
     await page.keyboard.press('Escape')

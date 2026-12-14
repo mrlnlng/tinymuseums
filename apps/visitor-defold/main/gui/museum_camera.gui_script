@@ -8,11 +8,12 @@ local Session = require "main.session"
 local Account = require "main.account"
 local Net = require "lua.net"
 local Art = require "lua.dobo_art"
+local Dobo = require "main.ui_kit.dobo"
 local Site = require "main.site"
 
 local HUD, AUDIO = "bootstrap:/hud#hud", "bootstrap:/audio#audio"
 local FLASH = 0.24
-local INK = 0x4a2e22
+local INK = Dobo.INK
 
 local function rgb(hex, a)
   return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
@@ -97,7 +98,8 @@ local function layout(self)
   local px = 14
   local m = resource.get_text_metrics(gui.get_font_resource("ui"), self.toast, { leading = 1 })
   local w = m.width * px / 32 + 44
-  local h = 38
+  -- The pack's cream panel has 17 px painted corners: a 50 px card keeps the 14 px line clear of them.
+  local h = 50
   local safe = S.safe or {}
   local x = (vw - w) / 2
   -- Above the page's bottom toolbar (a canvas-drawn note cannot be above the DOM bar).

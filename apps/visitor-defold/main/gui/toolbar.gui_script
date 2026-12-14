@@ -8,7 +8,7 @@
 --
 -- Laid out from the visible window's CSS edges (lua/screen.lua), with the safe-area insets kept clear
 -- (the iPhone home bar). The bar, chips, buttons and fields are the UI kit (main/ui_kit/dobo.lua); the glyphs inside
--- them are the toolbar@3x set drawn at a third. The picture is rebuilt from the state on every layout.
+-- them are the pack's outline set, plus the toolbar@3x backpack/camera/stamp art drawn at a third. The picture is rebuilt from the state on every layout.
 local Toolbar = require "lua.toolbar"
 local Screen = require "lua.screen"
 local Chat = require "main.presence.chat"
@@ -27,7 +27,7 @@ local WHITE = vmath.vector4(1, 1, 1, 1)
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
--- A glyph from the toolbar atlas (the pack has none for map, home, backpack, camera, settings, mail, stamp):
+-- A glyph from the toolbar atlas (the pack has none for backpack, camera, stamp):
 -- its centre at (cx, cy) css px, w x h css px, drawn at a third of its 3x size.
 local function glyph(self, S, anim, cx, cy, w, h)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
@@ -161,10 +161,12 @@ local function shown(self)
   return on
 end
 
--- A red count badge (the pack's red round) centred on (cx, cy), d css px wide.
+-- A red count badge (the pack's red pill) centred on (cx, cy), d css px tall; two digits widen it.
 local function badge(self, S, cx, cy, d, count, font)
-  local _, face = Dobo.disc(S, self.content, "round", "red", cx, cy, d)
-  local t = label(self, tostring(count), WHITE)
+  local text = tostring(count)
+  local w = #text > 1 and d * 1.5 or d * 1.15
+  local _, face = Dobo.button(S, self.content, "pill", "red", cx - w / 2, cy - d / 2, w, d)
+  local t = label(self, text, WHITE)
   text_scale(S, t, font)
   at(S, t, cx, face.y + face.h / 2)
 end
@@ -180,7 +182,7 @@ local function layout_chat(self, S, st, U, x, cy, w, sc, border, bar_h, row_h)
   local pill = Toolbar.chat_pill({ ready = chat.ready, notice = chat.notice, state = chat.state,
     guest = chat.guest, draft = draft })
   local field_y = cy - U.form_h / 2
-  local _, face = Dobo.button(S, self.content, "pill", focused and "pink" or "cream", x, field_y, w, U.form_h)
+  local _, face = Dobo.button(S, self.content, "pill", focused and "pink" or "white", x, field_y, w, U.form_h)
   local face_cy = face.y + face.h / 2
 
   local text_x = x + border + 9 * sc
@@ -227,7 +229,7 @@ local function layout_chat_history(self, S, st, U, bar_x, bar_y, bar_w, sc, safe
   local top = bar_y - h - 6 * sc
   local top_safe = ((safe and safe.top) or 0) + 4 * sc
   if top < top_safe then top = top_safe end
-  Dobo.panel(S, self.content, "plank", bar_x, top, w, h)
+  Dobo.panel(S, self.content, "bubble_1", bar_x, top, w, h)
   for i, e in ipairs(entries) do
     local n = label(self, "", e.me and CRIMSON or INK, gui.PIVOT_W)
     text_scale(S, n, U.chat_line_font)
@@ -343,7 +345,7 @@ local function layout(self)
   local stamp_w = 2 * border + U.stamp_pad_l + U.stamp_icon_w + U.stamp_gap
     + UI.text_width(stamp_text, U.stamp_font, true) + U.stamp_pad_r
   local sx = inner_x
-  local _, sface = Dobo.button(S, root, "pill", "cream", sx, cy - U.stamp_h / 2, stamp_w, U.stamp_h)
+  local _, sface = Dobo.button(S, root, "pill", "white", sx, cy - U.stamp_h / 2, stamp_w, U.stamp_h)
   local scy = sface.y + sface.h / 2
   glyph(self, S, "stamp", sx + border + U.stamp_pad_l + U.stamp_icon_w / 2, scy, U.stamp_icon_w, U.stamp_icon_h)
   local stamp_label = label(self, stamp_text, INK, gui.PIVOT_W)
@@ -364,20 +366,20 @@ local function layout(self)
   if not have_chat then spacer = math.max(0, inner_w - fixed - 5 * gap) end
 
   local x = sx + stamp_w + gap
-  -- One round button of diameter w: the pack's red round with the toolbar glyph kept inside it.
-  local function round_button(id, anim, w, k)
-    local _, face = Dobo.disc(S, root, "round", "red", x + w / 2, cy, w)
+  -- One round button of diameter w: the pack's cream round with a pack glyph (`pack`) or the toolbar glyph (`anim`) on its face.
+  local function round_button(id, anim, w, k, pack)
+    local _, face = Dobo.disc(S, root, "round", "cream", x + w / 2, cy, w)
     local g = U.glyph * (k or 1)
-    glyph(self, S, anim, x + w / 2, face.y + face.h / 2, g, g)
+    if pack then Dobo.glyph(S, root, pack, x + w / 2, face.y + face.h / 2, g * 1.1)
+    else gui.set_color(glyph(self, S, anim, x + w / 2, face.y + face.h / 2, g, g), INK) end -- the art is cream: ink it for the cream button
     local hw = math.max(w, math.min(44 * sc, w + 2 * gap))
     local hh = math.min(bar_h, math.max(row_h, 44 * sc))
     hit(self, id, "button", x + w / 2, cy, hw, hh)
     x = x + w + gap
   end
 
-  if show.map then round_button("map", "map", U.button) end
-  -- home and settings are drawn as their own red badge, a little bigger than the plain glyphs
-  if show.home then round_button("home", "home", U.art, 1.25) end
+  if show.map then round_button("map", nil, U.button, 1, "pin_red") end
+  if show.home then round_button("home", nil, U.art, 1.1, "home") end
   if show.chat and have_chat then
     layout_chat(self, S, st, U, x, cy, chat_w, sc, border, bar_h, row_h)
     x = x + chat_w + gap
@@ -385,15 +387,14 @@ local function layout(self)
   if show.chat and not have_chat then x = x + spacer end
   if show.backpack then round_button("backpack", "backpack", U.button) end
   if show.camera then round_button("camera", "camera", U.button) end
-  if show.settings then round_button("settings", "settings", U.art, 1.25) end
+  if show.settings then round_button("settings", nil, U.art, 1.1, "gear") end
 
   -- Percy's mail, top-left inside the frame, with the unread badge.
   local mail_x, mail_y = safe.left + 8 * sc, safe.top + 8 * sc
   self.mail_rect = { x = mail_x, y = mail_y, w = U.mail_w, h = U.mail_h }
   local mcx, mcy = mail_x + U.mail_w / 2, mail_y + U.mail_h / 2
-  local _, mface = Dobo.disc(S, root, "round", "red", mcx, mcy, math.min(U.mail_w, U.mail_h))
-  local mail = glyph(self, S, "mail", mcx, mface.y + mface.h / 2, U.mail_icon * 0.5, U.mail_icon * 0.5)
-  gui.set_rotation(mail, vmath.vector3(0, 0, -6))
+  local _, mface = Dobo.disc(S, root, "round", "cream", mcx, mcy, math.min(U.mail_w, U.mail_h))
+  Dobo.glyph(S, root, "mail", mcx, mface.y + mface.h / 2, U.mail_icon * 0.4)
   local mc = st.mail or {}
   if mc.show == true and show.mail == true then
     badge(self, S, mail_x + U.mail_w - U.badge / 2 - sc, mail_y + U.badge / 2 + sc, U.badge, mc.count or 0, U.badge_font)

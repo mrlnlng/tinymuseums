@@ -1,9 +1,5 @@
 script: "/main/gui/museum_map.gui_script"
 fonts {
-  name: "title"
-  font: "/main/gui/title.font"
-}
-fonts {
   name: "ui"
   font: "/main/gui/ui.font"
 }
@@ -14,6 +10,10 @@ textures {
 textures {
   name: "dobo"
   texture: "/assets/dobo/dobo.atlas"
+}
+textures {
+  name: "doboicons"
+  texture: "/assets/dobo/doboicons.atlas"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT

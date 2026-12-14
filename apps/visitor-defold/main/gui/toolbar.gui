@@ -8,6 +8,10 @@ textures {
   texture: "/assets/dobo/dobo.atlas"
 }
 textures {
+  name: "doboicons"
+  texture: "/assets/dobo/doboicons.atlas"
+}
+textures {
   name: "toolbar"
   texture: "/main/gui/toolbar.atlas"
 }

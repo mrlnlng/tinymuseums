@@ -8,16 +8,12 @@ fonts {
   font: "/main/gui/body.font"
 }
 textures {
-  name: "talk"
-  texture: "/assets/npc-talk/npc-talk.atlas"
-}
-textures {
   name: "dobo"
   texture: "/assets/dobo/dobo.atlas"
 }
 textures {
-  name: "economy"
-  texture: "/main/gui/economy.atlas"
+  name: "doboicons"
+  texture: "/assets/dobo/doboicons.atlas"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT

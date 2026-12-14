@@ -1,5 +1,6 @@
 -- The toolbar's Backpack Inventory (owner mock toolbar-mock.png): Objects, Outfits and Characters in a
--- cream card with a wooden header at the window's top right. Layout and item lists: lua/backpack.lua; ops: main/gui/backpack_ops.lua.
+-- cream sheet with a red title ribbon and folder tabs at the window's top right. Layout and item lists:
+-- lua/backpack.lua; ops: main/gui/backpack_ops.lua.
 -- Opened by the toolbar's "toolbar_backpack" game message; also "open" { tab } for tests. Closes with the X,
 -- a scrim tap or Escape. Taps route to Decorate, the atelier, or the existing character/outfit slot.
 local B = require "lua.backpack"

@@ -20,6 +20,10 @@ textures {
   texture: "/assets/dobo/dobo.atlas"
 }
 textures {
+  name: "doboicons"
+  texture: "/assets/dobo/doboicons.atlas"
+}
+textures {
   name: "paintart"
   texture: "/assets/paint-art/paintart.atlas"
 }

@@ -53,7 +53,8 @@ local function kit(n)
   return n
 end
 
--- Same arithmetic as Dobo.button (the rounded ends stay round at any height), from the art's own size.
+-- A pill of the pack fitted to a CSS-px rect: same arithmetic as Dobo.button (the rounded ends stay
+-- round at any height), from the art's own size. Returns the face rect where the label belongs.
 local function fit_pill(n, name, r)
   local a = DoboArt.art[name]
   local k = r.h / a.th
@@ -64,66 +65,91 @@ local function fit_pill(n, name, r)
   return { x = r.x, y = r.y + top, w = r.w, h = r.h - top - bottom }
 end
 
-local function fit_label(n, cx, y, width, size)
+local function new_pill(parent, color)
+  local n = kit(Dobo.image(KIT, parent, "btn_pill_" .. color, 0, 0, 1, 1))
+  gui.set_slice9(n, vmath.vector4(60, 0, 60, 0))
+  return n
+end
+
+-- Sniglet's capitals start 0.08 em below the text node's top and are 0.70 em tall, so the node's top
+-- that centres them in a face is not the face's middle: the v1 look sat the label high over the pack's
+-- thick-lipped pills. `lines` lets a wrapped message centre as a block.
+local ASCENT, CAP, LINE = 0.08, 0.70, 1.2
+local function label_top(face, size, lines)
+  local block = CAP * size + ((lines or 1) - 1) * LINE * size
+  return face.y + (face.h - block) / 2 - ASCENT * size
+end
+
+local function fit_label(n, cx, top, width, size)
   local k = size / FONT
   gui.set_scale(n, vmath.vector3(k, k, 1))
   gui.set_size(n, vmath.vector3(width / k, 80 / k, 0))
-  gui.set_position(n, vmath.vector3(cx, -y, 0))
+  gui.set_position(n, vmath.vector3(cx, -top, 0))
 end
 
-local function new_button(parent, label, color)
-  local b = { color = color or "red" }
-  b.node = kit(Dobo.image(KIT, parent, "btn_pill_" .. b.color, 0, 0, 1, 1))
-  gui.set_slice9(b.node, vmath.vector4(60, 0, 60, 0))
-  b.label = kit(UI.label(KIT, parent, label:upper(), 0, 0, 1, 16, { center = true, heading = true }))
-  gui.set_line_break(b.label, false)
-  return b
+local function new_label(parent, value, color)
+  local n = kit(UI.label(KIT, parent, value, 0, 0, 1, 16, { center = true, heading = true, color = color or Dobo.INK }))
+  gui.set_line_break(n, false)
+  return n
+end
+
+local function new_button(parent, value, color)
+  color = color or "red"
+  return { color = color, node = new_pill(parent, color), label = new_label(parent, value:upper()) }
 end
 
 local function show_button(self, b, r, enabled, color)
   color = color or b.color
-  local name = "btn_pill_" .. color
+  local name = enabled == false and "btn_pill_gray" or "btn_pill_" .. color
+  local light = enabled ~= false and (color == "red" or color == "green")
   gui.set_enabled(b.node, true)
   gui.set_enabled(b.label, true)
   gui.play_flipbook(b.node, name)
-  -- No disabled art in the pack: the old tint (and the arrow's alpha) is the disabled state.
-  gui.set_color(b.node, rgb(enabled == false and 0xb56586 or 0xffffff))
+  gui.set_color(b.node, UI.rgb(0xffffff))
   local face = fit_pill(b.node, name, r)
   local size = self.L.button_font
-  gui.set_color(b.label, UI.rgb((color == "red" or color == "green") and 0xffffff or Dobo.INK))
-  fit_label(b.label, face.x + face.w / 2, face.y + (face.h - size) / 2 - 3, face.w, size)
+  gui.set_color(b.label, UI.rgb(light and 0xffffff or Dobo.INK))
+  fit_label(b.label, face.x + face.w / 2, label_top(face, size), face.w, size)
   b.enabled = enabled ~= false
 end
 
--- Close: the pack's red round button with its close glyph (artcard's recipe).
-local function new_close(parent)
-  return {
-    node = kit(Dobo.disc(KIT, parent, "round", "red", 0, 0, 44)),
-    icon = kit(Dobo.icon(KIT, parent, "close", 0, 0, 44 * 0.55)),
-  }
-end
-
-local function fit_disc(n, name, cx, cy, d)
-  local a = DoboArt.art[name]
-  local k = d / (a.th / DoboArt.SCALE)
-  gui.set_position(n, vmath.vector3(cx, -cy, 0))
-  gui.set_size(n, vmath.vector3(a.w * k, a.h * k, 0))
-end
-
-local function fit_icon(n, name, cx, cy, size)
-  local a = DoboArt.art[name]
+-- A glyph of the outline set (close, pencil), fitted to a CSS-px box centred on (cx, cy).
+local function fit_glyph(n, name, cx, cy, size)
+  local a = DoboArt.icons[name]
   local k = size / a.h
   gui.set_position(n, vmath.vector3(cx, -cy, 0))
   gui.set_size(n, vmath.vector3(a.w * k, size, 0))
 end
 
-local function show_close(b, r)
-  local d = math.min(r.w, r.h)
-  local cx, cy = r.x + r.w / 2, r.y + r.h / 2
-  gui.set_enabled(b.node, true)
-  gui.set_enabled(b.icon, true)
-  fit_disc(b.node, "btn_round_red", cx, cy, d)
-  fit_icon(b.icon, "icon_close", cx, cy - d * 0.045, d * 0.55)
+local function new_glyph(parent, name) return kit(Dobo.image(KIT, parent, "i_" .. name, 0, 0, 1, 1)) end
+
+-- Add a note: a red pill with a pencil on its face and the label laid out beside it, the group centred
+-- on the face so the pencil clears the rounded end (the pill never grows past its hit rect).
+local function new_add(parent, value)
+  return { text = value:upper(), node = new_pill(parent, "red"), glyph = new_glyph(parent, "pencil"),
+    label = new_label(parent, value:upper()) }
+end
+
+local function show_add(self, a, r)
+  local face = fit_pill(a.node, "btn_pill_red", r)
+  local size = self.L.button_font * 0.92
+  local glyph, gap = self.L.button_font * 0.78, self.L.button_font * 0.22
+  local tw = UI.text_width(a.text, size, true)
+  local x = face.x + (face.w - (glyph + gap + tw)) / 2
+  gui.set_enabled(a.node, true)
+  gui.set_enabled(a.glyph, true)
+  gui.set_enabled(a.label, true)
+  gui.set_color(a.label, UI.rgb(0xffffff))
+  fit_glyph(a.glyph, "i_pencil", x + glyph / 2, face.y + face.h / 2, glyph)
+  fit_label(a.label, x + glyph + gap + tw / 2, label_top(face, size), tw, size)
+end
+
+-- Close: the pack's close glyph (its red disc with the cross) alone, nothing behind it.
+local function new_close(parent) return new_glyph(parent, "close") end
+
+local function show_close(n, r)
+  gui.set_enabled(n, true)
+  fit_glyph(n, "i_close", r.x + r.w / 2, r.y + r.h / 2, math.min(r.w, r.h))
 end
 
 -- The pack's arrows are tall triangles; keep the hit rect's centre and fit them inside it.
@@ -193,18 +219,18 @@ local function render(self)
   end
   for _, n in ipairs(self.slides) do hide_note(n) end
   gui.set_enabled(self.add.node, false)
+  gui.set_enabled(self.add.glyph, false)
   gui.set_enabled(self.add.label, false)
   gui.set_enabled(self.foot.node, false)
   gui.set_enabled(self.foot.label, false)
-  gui.set_enabled(self.close_btn.node, false)
-  gui.set_enabled(self.close_btn.icon, false)
+  gui.set_enabled(self.close_btn, false)
   gui.set_enabled(self.prev, false)
   gui.set_enabled(self.next, false)
   gui.set_enabled(self.error_pill, false)
   gui.set_enabled(self.error_text, false)
   hide_note(self.held)
   if s == "board" then
-    show_button(self, self.add, L.add)
+    show_add(self, self.add, L.add)
     show_close(self.close_btn, L.close)
     if Session.hooks then probe(("TM_GB xbtn %.1f %.1f %.1f %.1f"):format(L.close.x, L.close.y, L.close.w, L.close.h)) end
   elseif s == "compose" then
@@ -216,13 +242,13 @@ local function render(self)
       local px = L.error_font
       local tw = math.min(width_of(self.error_text, self.error, px), L.error_max - 2 * 0.024 * L.stage.w)
       local lines = math.max(1, math.ceil(width_of(self.error_text, self.error, px) / (tw + 1)))
-      local w, h = tw + 2 * 0.024 * L.stage.w, lines * 1.2 * px + 2 * 0.006 * L.stage.w
+      local w, h = tw + 2 * 0.024 * L.stage.w, lines * LINE * px + 2 * 0.006 * L.stage.w
       local r = { x = L.stage.x + L.stage.w / 2 - w / 2, y = L.error_y, w = w, h = h }
       gui.set_enabled(self.error_pill, true)
       gui.set_enabled(self.error_text, true)
-      fit_pill(self.error_pill, "btn_pill_cream", r)
+      local face = fit_pill(self.error_pill, "btn_pill_pink", r)
       gui.set_text(self.error_text, self.error)
-      fit_label(self.error_text, r.x + w / 2, r.y + 0.006 * L.stage.w, tw + 1, px)
+      fit_label(self.error_text, r.x + w / 2, label_top(face, px, lines), tw + 1, px)
     end
     if fields then place_fields(self, L.held_compose, false, false) end
   else
@@ -470,14 +496,13 @@ function init(self)
   for i = 1, #G.PLACES do self.pins[i] = new_note(self.root) end
   self.slides = { new_note(self.root), new_note(self.root), new_note(self.root) }
   self.held = new_note(self.root)
-  self.add = new_button(self.root, "Add a note")
+  self.add = new_add(self.root, "Add a note")
   self.foot = new_button(self.root, "Publish")
   self.close_btn = new_close(self.root)
   self.prev = kit(Dobo.image(KIT, self.root, "arrow_left_wood", 0, 0, 1, 1))
   self.next = kit(Dobo.image(KIT, self.root, "arrow_right_wood", 0, 0, 1, 1))
-  self.error_pill = kit(Dobo.image(KIT, self.root, "btn_pill_cream", 0, 0, 1, 1))
-  gui.set_slice9(self.error_pill, vmath.vector4(60, 0, 60, 0))
-  self.error_text = kit(UI.label(KIT, self.root, "", 0, 0, 1, 16, { center = true, color = 0xa3243f, wrap = true }))
+  self.error_pill = new_pill(self.root, "pink")
+  self.error_text = kit(UI.label(KIT, self.root, "", 0, 0, 1, 16, { center = true, color = Dobo.INK, wrap = true }))
   self.cover = box(self.root)
   gui.set_color(self.cover, rgb(0xffeac7, 0))
   gui.set_enabled(self.root, false)

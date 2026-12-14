@@ -11,13 +11,16 @@ local Screen = require "lua.screen"
 local Session = require "main.session"
 local Account = require "main.account"
 local Overlays = require "lua.overlays"
+local UI = require "main.paint.ui"
 local Dobo = require "main.ui_kit.dobo"
+local DoboArt = require "lua.dobo_art"
 
 local PRESS, BACK = hash("press"), hash("back")
 local HUD, AUDIO, HOME = "bootstrap:/hud#hud", "bootstrap:/audio#audio", "bootstrap:/home#home"
-local CREAM, PINK, INK = 0xfdebc8, 0xf07a9a, 0x4a2e22
+local CREAM, PINK, WHITE = 0xfdebc8, 0xf07a9a, 0xffffff
 local SCRIM = 0x2a0710
 local SIGN_IN = "Sign in to get your own room"
+local TITLE, TITLE_PX, TITLE_H = "The museum map", 22, 40
 
 local function rgb(hex, a)
   return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
@@ -49,24 +52,30 @@ local function place(self, n, x, y, w, h)
   gui.set_size(n, vmath.vector3(w * cs, h * cs, 0))
 end
 
--- The close disc and its cross are one fixed pair of kit nodes; layout() only scales and centres them, so
--- the art keeps its shape (and the screen keeps its own close_hit rect) at every close_px.
-local function place_close(self, d)
-  local S = self.S
-  local hit = self.close_hit
-  local cx, cy = hit.x + hit.w / 2, hit.y + hit.h / 2
-  local k = d * S.css / self.close_base
-  gui.set_position(self.close, vmath.vector3(S.left + cx * S.css, S.top - cy * S.css, 0))
-  gui.set_scale(self.close, vmath.vector3(k, k, 1))
-  -- the icon sits on the painted face (disc face inset 0.08 of the height), like the pack's other round buttons
-  gui.set_position(self.close_icon, vmath.vector3(S.left + cx * S.css, S.top - (cy - 0.08 * d) * S.css, 0))
-  gui.set_scale(self.close_icon, vmath.vector3(k, k, 1))
+-- A kit glyph (glyph close, glyph lock) centred on (cx, cy) at `size` css px, sized by the icon's own
+-- proportions. Icons are not 9-sliced, so the node is simply measured again whenever the layout moves.
+local function place_glyph(self, n, name, cx, cy, size)
+  local a = DoboArt.icons["i_" .. name]
+  local w = size * a.w / a.h
+  gui.set_position(n, vmath.vector3(self.S.left + cx * self.cs, self.S.top - cy * self.cs, 0))
+  gui.set_size(n, vmath.vector3(w * self.cs, size * self.cs, 0))
 end
 
-local function text(font, color, pivot)
+-- A pack ribbon (header_red) stretched to a css rect: the painted ends keep their size, with the same
+-- 9-slice scale trick Dobo.strip uses when it creates the node.
+local function place_ribbon(self, n, name, x, y, w, h)
+  local S = self.S
+  local a = DoboArt.art[name]
+  local k = h * S.css / a.th
+  gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * S.css, S.top - (y + h / 2) * S.css, 0))
+  gui.set_size(n, vmath.vector3(w * S.css / k, a.th, 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+end
+
+local function text(font, color)
   local n = gui.new_text_node(vmath.vector3(), "")
   gui.set_font(n, font)
-  gui.set_pivot(n, pivot or gui.PIVOT_CENTER)
+  gui.set_pivot(n, gui.PIVOT_CENTER)
   gui.set_color(n, rgb(color))
   gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
   gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
@@ -153,21 +162,21 @@ local function layout(self)
   place(self, self.card_img, card.x, card.y, card.w, card.h)
   for _, n in ipairs({ self.scrim, self.shadow, self.card_img }) do gui.set_enabled(n, self.open) end
 
-  local close_px = Screen.corner_px(S, 36, 44)
+  local close_px = Screen.corner_px(S, 40, 44)
   local cm = math.max(8, close_px * 0.16)
   self.close_hit = { x = card.x + card.w - close_px - cm, y = card.y + cm, w = close_px, h = close_px }
-  place_close(self, close_px)
+  place_glyph(self, self.close, "close", self.close_hit.x + close_px / 2, self.close_hit.y + close_px / 2, close_px)
   gui.set_enabled(self.close, self.open)
-  gui.set_enabled(self.close_icon, self.open)
 
   self.pin_px = math.max(18, math.min(30, card.w * 0.035))
   self.pin_sig = nil
   self.pin_room = nil
 
   local guest = is_guest()
-  local lock_px = math.max(18, math.min(26, card.w * 0.028))
+  local lock_px = math.max(20, math.min(28, card.w * 0.03))
   local lx, ly, lw = Map.rect("personal", card)
-  place(self, self.lock, lx + lw - lock_px * 0.7 - 6, ly + lock_px * 0.7 + 6, lock_px, lock_px)
+  place_glyph(self, self.lock, "lock",
+    lx + lw - lock_px * 0.7 - 6 + lock_px / 2, ly + lock_px * 0.7 + 6 + lock_px / 2, lock_px)
   gui.set_enabled(self.lock, self.open and guest)
 
   self.signin_y = card.y + card.h + 22
@@ -175,12 +184,17 @@ local function layout(self)
   load_text_at(self, self.signin, SIGN_IN, vw / 2, self.signin_y, 14, 32)
   gui.set_enabled(self.signin, self.open and guest)
 
-  -- The art already carries the museum name; this is the card's own script heading, where there is room
-  -- for it above the fitted art (a computer's full-height card has none).
-  local show_title = card.y - st >= 34
-  self.title_y = card.y - 18
-  load_text_at(self, self.title, "The museum map", vw / 2, self.title_y, 22, 48)
+  -- The art already carries the museum name; the card's own heading is a pack ribbon, where there is
+  -- room for it above the fitted art (a computer's full-height card has none).
+  local title_w = math.min(vw - 24, UI.text_width(TITLE, TITLE_PX, true) + 100)
+  local show_title = card.y - st >= TITLE_H + 20
+  local title_top = card.y - 14 - TITLE_H
+  gui.set_enabled(self.title_bg, self.open and show_title)
   gui.set_enabled(self.title, self.open and show_title)
+  if show_title then
+    place_ribbon(self, self.title_bg, "header_red", (vw - title_w) / 2, title_top, title_w, TITLE_H)
+    load_text_at(self, self.title, TITLE, vw / 2, title_top + TITLE_H / 2 - 2, TITLE_PX, 32)
+  end
 
   highlight(self)
   place_pin(self)
@@ -267,19 +281,17 @@ function init(self)
   self.hl_edge = box(rgb(PINK, 0.55))
   self.hl_fill = box(rgb(0xfff4dc, 0.17))
   self.pin = image("pin")
-  self.lock = image("lock")
   -- Kit nodes need a root to parent to; the screen's own nodes hang off the scene root.
   self.kit = gui.new_box_node(vmath.vector3(), vmath.vector3())
   local S = Screen.ui_live()
-  local close_px = Screen.corner_px(S, 36, 44)
-  self.close, self.close_face = Dobo.disc(S, self.kit, "round", "red", 0, 0, close_px)
-  self.close_icon = Dobo.icon(S, self.kit, "close",
-    self.close_face.x + self.close_face.w / 2, self.close_face.y + self.close_face.h / 2, close_px * 0.55)
-  self.close_base = close_px * S.css
-  self.title = text("title", CREAM)
+  local close_px = Screen.corner_px(S, 40, 44)
+  self.close = Dobo.glyph(S, self.kit, "close", 0, 0, close_px)
+  self.lock = Dobo.glyph(S, self.kit, "lock", 0, 0, 24)
+  self.title_bg = Dobo.strip(S, self.kit, "header_red", 0, 0, 100, TITLE_H)
+  self.title = text("ui", WHITE)
   self.signin = text("ui", CREAM)
   self.all = { self.scrim, self.shadow, self.card_img, self.hl_edge, self.hl_fill, self.pin, self.lock, self.close,
-    self.close_icon, self.title, self.signin }
+    self.title_bg, self.title, self.signin }
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
   gui.set_render_order(0)
   layout(self)

@@ -25,7 +25,7 @@ end
 M.hex = hex
 local C = {
   scrim = hex(0x0d121e, 0.58),
-  ink = hex(0x502d27), crimson = hex(0x8a2048), white = hex(0xffffff), -- ink is the kit's Dobo.INK
+  ink = hex(0x502d27), white = hex(0xffffff), -- ink is the kit's Dobo.INK
 }
 M.C = C
 
@@ -172,17 +172,24 @@ function Painter:box(r, color, o)
   self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, art = o.art, color = color }
 end
 
--- A Dobo picture (round button or glyph) at its natural aspect, `size` tall and centred on (cx, cy).
+-- A Dobo picture at its natural aspect, `size` tall and centred on (cx, cy): a pack piece or an outline
+-- glyph (i_<name>, from the icon atlas).
 function Painter:art(name, cx, cy, size)
-  local a = Art.art[name]
+  local icon = Art.icons[name]
+  local a = icon or Art.art[name]
   local h = size
   local w = a.w * h / a.h
-  self:image("dobo", name, { x = cx - w / 2, y = cy - h / 2, w = w, h = h })
+  self:image(icon and "doboicons" or "dobo", name, { x = cx - w / 2, y = cy - h / 2, w = w, h = h })
 end
 
--- A pill / rect button from the kit; the caller draws the label on its face (0.42 of the height).
-function Painter:button(r, color, kind)
-  self:box(r, nil, { art = "btn_" .. (kind or "pill") .. "_" .. color })
+-- An inventory cell: a wooden slot, lit yellow when it is the chosen one.
+function Painter:slot(r, selected)
+  self:box(r, nil, { art = selected and "slotsel_yellow" or "slot_wood" })
+end
+
+-- A folder tab on the sheet's page edge; the open one is blue, the rest cream.
+function Painter:tab(r, selected)
+  self:box(r, nil, { art = selected and "tab_long_blue" or "tab_long_cream" })
 end
 
 function Painter:image(texture, anim, r, o)
@@ -225,7 +232,7 @@ local function card_rect(W, H, safe, count, extra, center)
   local margin = 12
   local w = math.min(374, avail_w - 2 * margin)
   local gap, pad = 10, 12
-  -- The 4-column grid sits inside the cream page, which is inset 8 from the card.
+  -- The inner width is the scroll clip's: the card minus its 16 px page inset and the 12 px pad.
   local inner_w = w - 16 - 2 * pad
   local slot_w = (inner_w - (M.COLS - 1) * gap) / M.COLS
   local slot_h = slot_w * 1.2
@@ -249,14 +256,16 @@ end
 -- The sign-in line, laid out like the fish journal's notice (lua/pondpanels.lua M.journal): the link
 -- comes first and the wrapped copy continues from the left edge on the next line.
 local function guest_notice(p, x, y, w, status, ask)
-  local px, pad = 13, 14
-  local full_w = w - 2 * pad
+  local px, pad, icon, gap = 13, 14, 24, 8
+  local text_x = x + pad + icon + gap
+  local full_w = w - 2 * pad - icon - gap
   if status == "loading" then
     local text = "Opening your backpack…"
     local th = p:height(text, px, "body", full_w)
     local h = math.max(48, th + 16)
-    p:box({ x = x, y = y, w = w, h = h }, nil, { art = "box_cream" })
-    p:text(text, x + pad, y + (h - th) / 2, px, { pivot = "nw", wrap = full_w, color = C.ink })
+    p:box({ x = x, y = y, w = w, h = h }, nil, { art = "boxin_wood" })
+    p:art("i_timer", x + pad + icon / 2, y + h / 2, icon)
+    p:text(text, text_x, y + (h - th) / 2, px, { pivot = "nw", wrap = full_w, color = C.white })
     return h
   end
   local quiet = ask == false
@@ -267,9 +276,10 @@ local function guest_notice(p, x, y, w, status, ask)
   local th = p:height(link .. rest, px, "body", full_w)
   local h = math.max(52, th + 16)
   local ty = y + (h - th) / 2
-  p:box({ x = x, y = y, w = w, h = h }, nil, { art = "box_cream" })
+  p:box({ x = x, y = y, w = w, h = h }, nil, { art = "boxin_wood" })
+  p:art("i_info", x + pad + icon / 2, y + h / 2, icon)
   if quiet then
-    p:text(rest, x + pad, ty, px, { pivot = "nw", wrap = full_w, color = C.ink })
+    p:text(rest, text_x, ty, px, { pivot = "nw", wrap = full_w, color = C.white })
     return h
   end
   local link_w, space_w = p:width(link, px), p:width(" ", px)
@@ -281,16 +291,16 @@ local function guest_notice(p, x, y, w, status, ask)
     if first ~= "" and p:width(cand, px) > first_w then break end
     first, from = cand, from + 1
   end
-  if ask ~= false then p:text(link, x + pad, ty, px, { pivot = "nw", color = C.crimson, underline = true }) end
-  p:text(first, x + pad + link_w + space_w, ty, px, { pivot = "nw", color = C.ink })
+  if ask ~= false then p:text(link, text_x, ty, px, { pivot = "nw", color = C.white, underline = true }) end
+  p:text(first, text_x + link_w + space_w, ty, px, { pivot = "nw", color = C.white })
   if from <= #words then
-    p:text(table.concat(words, " ", from), x + pad, ty + line_h, px, { pivot = "nw", wrap = full_w, color = C.ink })
+    p:text(table.concat(words, " ", from), text_x, ty + line_h, px, { pivot = "nw", wrap = full_w, color = C.white })
   end
   if ask ~= false then
     p:hit("signin", { x = x, y = y, w = w, h = math.max(44, h) })
     p.meta = p.meta or {}
     p.meta.signin = { x = x, y = y, w = w, h = math.max(44, h) }
-    p.meta.signin_link = { x = x + pad, y = ty, w = link_w, px = px }
+    p.meta.signin_link = { x = text_x, y = ty, w = link_w, px = px }
   end
   return h
 end
@@ -303,6 +313,42 @@ local function slot_image(p, item, r)
   p:image(item.texture, item.anim, { x = inner.x + (inner.w - iw) / 2, y = inner.y + (inner.h - ih) / 2, w = iw, h = ih })
 end
 
+-- One inventory cell: the pack's wooden slot (lit yellow for the character worn now), the item's own art
+-- inside it, and for an outfit a small eq_* picture naming its category (hair for a bow, shirt for a costume).
+local function item_cell(p, r, item, selected)
+  p:slot(r, selected)
+  if not item then return end
+  slot_image(p, item, r)
+  if item.kind == "outfit" then
+    p:art(item.slot == "bow" and "eq_1" or "eq_6", r.x + r.w - 13, r.y + r.h - 13, 22)
+  end
+  p:hit("item", r, item)
+end
+
+-- The sheet's top: a red ribbon banner with the title on its band (the tails hang below), and the close
+-- glyph alone at the ribbon's right end.
+local function sheet_head(p, c)
+  local ribbon = { x = c.x + 14, y = c.y + 8, w = c.w - 28, h = 34 }
+  p:box(ribbon, nil, { art = "header_red" })
+  p:text("BACKPACK INVENTORY", c.x + c.w / 2, ribbon.y + ribbon.h * 0.36, 18, { font = "ui", color = C.white, pivot = "c" })
+  local cx, cy = c.x + c.w - 30, ribbon.y + ribbon.h / 2
+  p:art("i_close", cx, cy, 40)
+  p:hit("close", { x = cx - 22, y = cy - 22, w = 44, h = 44 })
+end
+
+-- Objects / Outfits / Characters as folder tabs on the page's top edge; the open one is blue.
+local function tab_row(p, c, m)
+  local gap, h = 6, 32
+  local w = (c.w - 20 - 2 * gap) / 3
+  for i, t in ipairs(M.TABS) do
+    local on = t.id == m.tab
+    local r = { x = c.x + 10 + (i - 1) * (w + gap), y = c.y + 66, w = w, h = h }
+    p:tab(r, on)
+    p:text(t.label, r.x + r.w / 2, r.y + r.h / 2, 12, { font = "ui", color = on and C.white or C.ink, pivot = "c" })
+    p:hit("tab", r, t.id)
+  end
+end
+
 -- The panel for model m at W x H. Returns { ops, hits, card, clip, content, meta } as CSS px, y down.
 function M.layout(m, W, H, measure, safe, center)
   local count = M.count(m, m.tab)
@@ -312,31 +358,14 @@ function M.layout(m, W, H, measure, safe, center)
   p:box({ x = 0, y = 0, w = W, h = H }, C.scrim)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
 
-  -- Cream card, wooden header (title, close, tabs), cream page for the grid.
-  p:box({ x = c.x, y = c.y, w = c.w, h = c.h }, nil, { art = "box_cream" })
-  p:box({ x = c.x + 6, y = c.y + 6, w = c.w - 12, h = 88 }, nil, { art = "plank" })
-  local page = { x = c.x + 8, y = c.y + 96, w = c.w - 16, h = c.h - 104 }
-  p:box(page, nil, { art = "box_cream" })
+  -- A cream modal sheet with its red title ribbon and close glyph; the grid sits in a wooden page well.
+  p:box(c, nil, { art = "modal" })
   p:hit("card", c)
-  p:text("BACKPACK INVENTORY", c.x + c.w / 2, c.y + 26, 18, { font = "ui", color = C.ink, pivot = "c" })
+  sheet_head(p, c)
+  local clip = { x = c.x + 20, y = c.y + 108, w = c.w - 40, h = c.h - 128 }
+  p:box({ x = clip.x - 17, y = clip.y - 17, w = clip.w + 34, h = clip.h + 34 }, nil, { art = "boxin_cream" })
+  tab_row(p, c, m)
 
-  -- Close: a 44 px target round a 30 px red pack button and its close glyph, in the wooden header.
-  local close_cx, close_cy = c.x + c.w - 28, c.y + 26
-  p:art("btn_round_red", close_cx, close_cy, 30)
-  p:art("icon_close", close_cx, close_cy - 1, 17)
-  p:hit("close", { x = close_cx - 22, y = close_cy - 22, w = 44, h = 44 })
-
-  local tab_gap, tab_x, tab_y = 6, c.x + 10, c.y + 58
-  local tab_w = (c.w - 20 - 2 * tab_gap) / 3
-  for i, t in ipairs(M.TABS) do
-    local on = t.id == m.tab
-    local r = { x = tab_x + (i - 1) * (tab_w + tab_gap), y = tab_y, w = tab_w, h = 32 }
-    p:button(r, on and "red" or "cream")
-    p:text(t.label, r.x + r.w / 2, r.y + r.h * 0.42, 12, { font = "ui", color = on and C.white or C.ink, pivot = "c" })
-    p:hit("tab", r, t.id)
-  end
-
-  local clip = { x = page.x + 12, y = page.y + 12, w = page.w - 24, h = page.h - 24 }
   if m.status ~= "ready" then
     local h = guest_notice(p, clip.x, clip.y, clip.w, m.status, m.account_ask)
     clip = { x = clip.x, y = clip.y + h + 10, w = clip.w, h = math.max(60, clip.h - h - 10) }
@@ -348,12 +377,9 @@ function M.layout(m, W, H, measure, safe, center)
   for i = 1, slots do
     local col, row = (i - 1) % M.COLS, math.floor((i - 1) / M.COLS)
     local r = { x = clip.x + col * (c.slot_w + c.gap), y = clip.y + row * (c.slot_h + c.gap), w = c.slot_w, h = c.slot_h }
-    p:box(r, nil, { art = "slot" })
     local item = items[i]
-    if item then
-      slot_image(p, item, r)
-      p:hit("item", r, item)
-    end
+    local selected = item and item.kind == "character" and item.character == m.current
+    item_cell(p, r, item, selected)
   end
   p:fixed()
   local content = c.rows * c.slot_h + (c.rows - 1) * c.gap

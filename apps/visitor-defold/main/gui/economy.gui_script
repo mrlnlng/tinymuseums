@@ -19,13 +19,13 @@ local Visit = require "lua.visit"
 local Cursor = require "lua.cursor"
 local Screen = require "lua.screen"
 local Art = require "lua.dobo_art"
+local Dobo = require "main.ui_kit.dobo"
 
 local AUDIO, ACCOUNT = "bootstrap:/audio#audio", "bootstrap:/account#account"
-local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)    -- --ink
-local SCRIPT = vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 1) -- --script
 local BODY_PX, PX = 32, 13 -- body.font size; the toast's 13px
 local SHOW = 1.6           -- SHOW_MS
-local EDGE = 6              -- the cream box is drawn this much wider than the text box, so the painted corners clear the text
+local EDGE = 6              -- the toast surface is drawn this much wider than the text box, so painted corners clear the text
+local UNIT = { left = 0, top = 0, css = 1 } -- the toast's local space: one CSS px per unit
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -63,8 +63,10 @@ local function show_toast(self, t)
   end
   if invite then msg.post("bootstrap:/sheets#sheets", "guest_nudge", { after = 2.0 }) end
   gui.set_enabled(self.coin, t.kind == "earned")
-  gui.set_text(self.label, invite and Economy.INVITE_TEXT .. " " or t.text)
+  gui.set_text(self.label, invite and Economy.INVITE_TEXT or t.text)
   gui.set_text(self.join, invite and Economy.INVITE_JOIN or "")
+  gui.set_enabled(self.join, invite)
+  gui.set_enabled(self.join_pill, invite)
   -- CoinToast.module.css is in CSS px; the economy GUI is the 390x844 design card, so its toast root
   -- is scaled to one CSS px per unit. Without this the card's fit scale shrank the toast (~0.79 at
   -- 375x667) while the web's stays at its 13 px type (H2-32 se).
@@ -72,35 +74,43 @@ local function show_toast(self, t)
   local W = S.css_w
   self.toast_css = S.css
   local safe_top = (S.safe and S.safe.top) or 0
-  local lw, jw = text_width(self.label, gui.get_text(self.label)), invite and text_width(self.join, Economy.INVITE_JOIN) or 0
-  local max_w = math.min(0.86 * W, 340)
-  local coin = t.kind == "earned" and 26 + 8 or 0
-  -- .toast padding: 8px 14px 8px 9px, whatever the kind (the invite has no coin to make room for).
-  local left = 9
-  -- One line when it fits; otherwise the invite's two parts on two lines, as the web wraps it at 390.
-  local two = left + lw + jw + 14 > max_w
-  local inner = two and math.max(lw, jw) or (coin + lw + jw)
-  local w = left + inner + 14
-  local h = two and 8 + 2 * PX * 1.25 + 8 or 8 + math.max(t.kind == "earned" and 26 or 0, PX * 1.25) + 8
+  local lw = text_width(self.label, gui.get_text(self.label))
+  local jw = invite and text_width(self.label, Economy.INVITE_JOIN) or 0
+  -- The short stamp toasts sit in a speech bubble; the invite (message + button) and the long capped
+  -- line are cards, where the 9-slice keeps its corners without stretching the bubble's tail.
+  local bubble = t.kind == "earned"
+  local surface = bubble and "bubble_1" or "box_cream"
+  gui.play_flipbook(self.pill, surface)
+  local sl = Art.art[surface].slice
+  gui.set_slice9(self.pill, vmath.vector4(sl[1], sl[2], sl[3], sl[4]))
+  gui.set_color(self.pill, vmath.vector4(1, 1, 1, 1))
+  local w, h
+  local coin, left = 0, 9
+  if invite then
+    -- .toast padding: 10px 14px; the message on its line, the CTA a pack pill under it.
+    local pw = jw + 36
+    w = math.max(lw, pw) + 28
+    h = 10 + PX * 1.25 + 8 + 40 + 10
+    gui.set_size(self.join_pill, vmath.vector3(pw * 3, 40 * 3, 0))
+    gui.set_scale(self.join_pill, vmath.vector3(1 / 3, 1 / 3, 1))
+    gui.set_position(self.join_pill, vmath.vector3(0, -h / 2 + 10 + 20, 0))
+    gui.set_position(self.label, vmath.vector3(-lw / 2, h / 2 - 10 - PX * 1.25 / 2, 0))
+    gui.set_color(self.join, vmath.vector4(1, 1, 1, 1))
+    gui.set_position(self.join, vmath.vector3(-jw / 2, -h / 2 + 10 + 20, 0))
+  else
+    coin = t.kind == "earned" and 26 + 8 or 0
+    w = left + coin + lw + 14
+    h = 8 + math.max(t.kind == "earned" and 26 or 0, PX * 1.25) + 8
+    local x0 = -w / 2 + left
+    gui.set_position(self.coin, vmath.vector3(x0 + 13, 0, 0))
+    gui.set_position(self.label, vmath.vector3(x0 + coin, 0, 0))
+  end
   self.box = { w = w, h = h }
   local top = 14 + safe_top
   gui.set_scale(self.toast, vmath.vector3(S.css, S.css, 1))
-  gui.set_size(self.pill, vmath.vector3((w + 2 * EDGE) * 3, (math.max(h, 30) + 2 * EDGE) * 3, 0))
+  gui.set_size(self.pill, vmath.vector3((w + 2 * EDGE) * 3, (h + 2 * EDGE) * 3, 0))
+  gui.set_scale(self.pill, vmath.vector3(1 / 3, 1 / 3, 1))
   gui.set_position(self.toast, vmath.vector3(S.left + (W / 2) * S.css, S.top - (top + h / 2) * S.css, 0))
-  local x0 = -w / 2 + left
-  gui.set_position(self.coin, vmath.vector3(x0 + 13, 0, 0))
-  gui.set_enabled(self.join_rule, invite)
-  if two then
-    gui.set_position(self.label, vmath.vector3(-lw / 2, PX * 1.25 / 2, 0))
-    gui.set_position(self.join, vmath.vector3(-jw / 2, -PX * 1.25 / 2, 0))
-    gui.set_size(self.join_rule, vmath.vector3(jw, 1, 0))
-    gui.set_position(self.join_rule, vmath.vector3(-jw / 2, -PX * 1.25 / 2 - PX * 0.62 - 2, 0))
-  else
-    gui.set_position(self.label, vmath.vector3(x0 + coin, 0, 0))
-    gui.set_position(self.join, vmath.vector3(x0 + coin + lw, 0, 0))
-    gui.set_size(self.join_rule, vmath.vector3(jw, 1, 0))
-    gui.set_position(self.join_rule, vmath.vector3(x0 + coin + lw, -PX * 0.62 - 2, 0))
-  end
   self.toast_kind, self.toast_left = t.kind, SHOW
   gui.set_enabled(self.toast, true)
   gui.cancel_animations(self.toast, "color.w")
@@ -119,6 +129,18 @@ local function coin_box(parent, anim)
   return n
 end
 
+-- A strip from the pack (header/label) stretched to w x h: the ends keep their painted size and the
+-- whole art is scaled to the strip's height, like Dobo.strip, but in the card's live GUI pixels.
+local function set_strip(n, name, w, h)
+  local a = Art.art[name]
+  local k = h / a.th
+  gui.set_texture(n, "dobo")
+  gui.play_flipbook(n, name)
+  gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
+  gui.set_size(n, vmath.vector3(w / k, a.th, 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+end
+
 local function coin_text(parent, font, color, size, s)
   local n = gui.new_text_node(vmath.vector3(), s)
   gui.set_material(n, "over_text") -- the font's own material is tagged "gui": drawn under the toast
@@ -134,12 +156,14 @@ local function open_coin(self)
   local L = CoinFound.layout(W, H)
   if not self.found then
     local root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
-    local c = { root = root, bg = coin_box(root), urn = coin_box(root, "coin-urn") }
-    gui.set_color(c.bg, rgb(CoinFound.BACKGROUND))
+    local c = { root = root, bg = Dobo.panel({ left = 0, top = H, css = 1 }, root, "box_cream", 0, 0, W, H),
+      urn = coin_box(root, "coin-urn") }
     gui.set_alpha(c.urn, CoinFound.URN_ALPHA)
-    c.title = coin_text(root, "ui", CoinFound.TITLE_COLOR, L.title_font, CoinFound.TITLE)
-    c.code1 = coin_text(root, "body", CoinFound.CODE_COLOR, L.code_font, CoinFound.CODE[1])
-    c.code2 = coin_text(root, "body", CoinFound.CODE_COLOR, L.code_font, CoinFound.CODE[2])
+    c.ribbon = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+    gui.set_parent(c.ribbon, root)
+    c.title = coin_text(root, "ui", 0xffffff, L.title_font, CoinFound.TITLE)
+    c.code1 = coin_text(root, "body", Dobo.INK, L.code_font, CoinFound.CODE[1])
+    c.code2 = coin_text(root, "body", Dobo.INK, L.code_font, CoinFound.CODE[2])
     c.coin = coin_box(root, "coin-large")
     gui.move_below(root, self.toast)
     self.found = c
@@ -147,8 +171,16 @@ local function open_coin(self)
   local c = self.found
   -- CSS boxes (y down) as centred GUI nodes (y up).
   local function put(n, r) gui.set_position(n, vmath.vector3(r.x + r.w / 2, H - r.y - r.h / 2, 0)) gui.set_size(n, vmath.vector3(r.w, r.h, 0)) end
-  put(c.bg, { x = 0, y = 0, w = W, h = H })
+  local function put3(n, r)
+    gui.set_position(n, vmath.vector3(r.x + r.w / 2, H - r.y - r.h / 2, 0))
+    gui.set_size(n, vmath.vector3(r.w * 3, r.h * 3, 0))
+    gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
+  end
+  put3(c.bg, { x = 0, y = 0, w = W, h = H })
   put(c.urn, L.urn)
+  -- The card's title rides a pack ribbon, the way sheet titles do now.
+  set_strip(c.ribbon, "header_red", W * 0.9, L.title_font * 1.12)
+  gui.set_position(c.ribbon, vmath.vector3(W / 2, H - L.title.y - L.title.h / 2, 0))
   gui.set_position(c.title, vmath.vector3(W / 2, H - L.title.y - L.title.h / 2, 0))
   gui.set_position(c.code1, vmath.vector3(W / 2, H - L.code.y - L.code_line / 2, 0))
   gui.set_position(c.code2, vmath.vector3(W / 2, H - L.code.y - 1.5 * L.code_line, 0))
@@ -361,28 +393,19 @@ function init(self)
     end,
   })
   self.capped = {}
-  -- An empty parent that only carries the fade; the cream box (the UI kit's, drawn at 3x) is scaled to a third so
+  -- An empty parent that only carries the fade; the pack art (drawn at 3x) is scaled to a third so
   -- its 9-slice corners keep their size.
   self.toast = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
-  self.pill = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-  gui.set_texture(self.pill, "dobo")
-  gui.play_flipbook(self.pill, "box_cream")
-  local slice = Art.art.box_cream.slice
-  gui.set_slice9(self.pill, vmath.vector4(slice[1], slice[2], slice[3], slice[4]))
-  gui.set_scale(self.pill, vmath.vector3(1 / 3, 1 / 3, 1))
-  gui.set_parent(self.pill, self.toast)
+  self.pill = Dobo.panel(UNIT, self.toast, "box_cream", -1, -1, 2, 2)
   self.coin = gui.new_box_node(vmath.vector3(), vmath.vector3(26 * 54 / 62, 26, 0))
   gui.set_texture(self.coin, "economy")
   gui.play_flipbook(self.coin, "stamp")
   gui.set_parent(self.coin, self.toast)
-  self.label = text("body", INK, self.toast)
-  self.join = text("body", SCRIPT, self.toast)
-  -- CoinToast.module.css .join: underlined, 2 px under the words (H2-39).
-  self.join_rule = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-  gui.set_pivot(self.join_rule, gui.PIVOT_W)
-  gui.set_color(self.join_rule, SCRIPT)
-  gui.set_parent(self.join_rule, self.toast)
-  gui.set_enabled(self.join_rule, false)
+  self.join_pill = Dobo.button(UNIT, self.toast, "pill", "green", -1, -1, 2, 2)
+  self.label = text("body", rgb(Dobo.INK), self.toast)
+  self.join = text("body", vmath.vector4(1, 1, 1, 1), self.toast)
+  gui.set_enabled(self.join, false)
+  gui.set_enabled(self.join_pill, false)
   gui.set_enabled(self.toast, false)
   gui.set_render_order(4) -- over the settings panel and the guest board, as the web's z-index 55 is
   if self.base then load_member(self) else announce(self, self.economy:snapshot()) end

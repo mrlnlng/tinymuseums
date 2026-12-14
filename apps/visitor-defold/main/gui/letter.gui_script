@@ -156,10 +156,10 @@ end
 -- (built at natural height, scaled to fit), panels are 9-sliced, round buttons and icons keep their shape. Returns the node and
 -- the face rect {x, y, w, h} where a label goes.
 local function dobo(self, name, r, origin, css, parent)
-  local a = DoboArt.art[name]
+  local a = DoboArt.art[name] or DoboArt.icons[name]
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_pivot(n, gui.PIVOT_NW)
-  gui.set_texture(n, Dobo.TEXTURE)
+  gui.set_texture(n, DoboArt.icons[name] and Dobo.ICONS or Dobo.TEXTURE)
   gui.play_flipbook(n, name)
   local k = 1
   if a.slice and a.slice[2] == 0 then -- pill / rect button
@@ -181,35 +181,33 @@ local function dobo(self, name, r, origin, css, parent)
   return n, { x = r.x, y = r.y + top, w = r.w, h = r.h - top - bottom }
 end
 
--- A kit button of `color` with a centred label (white on red/green, the pack's ink on cream) on its face.
-local function dobo_button(self, color, r, label, px, origin, css, parent)
+-- A kit pill of `color` with a centred label (white on red/green, the pack's ink otherwise) on its face.
+local function dobo_pill(self, color, r, label, px, origin, css, parent)
   local _, face = dobo(self, "btn_pill_" .. color, r, origin, css, parent)
   local t = text(self, "ui", (color == "red" or color == "green") and rgba("ffffff") or rgba("502d27"), parent)
   place_text(self, t, label, px, face.x + face.w / 2, face.y + face.h / 2, origin, css, nil, gui.PIVOT_CENTER)
   return t
 end
 
--- The red round close button with its cross, centred on the CSS box r.
+-- The close glyph (a red disc with its cross, nothing behind it), centred on the CSS box r.
 local function dobo_close(self, r, origin, css, parent)
   local d = math.min(r.w, r.h)
-  local a = DoboArt.art.btn_round_red
-  local w, h = a.w * d / (a.th / 3), a.h * d / (a.th / 3)
-  local _, face = dobo(self, "btn_round_red", { x = r.x + r.w / 2 - w / 2, y = r.y + r.h / 2 - h / 2, w = w, h = h }, origin, css, parent)
-  local ic = DoboArt.art.icon_close
-  local ih = d * 0.55
-  dobo(self, "icon_close", { x = face.x + face.w / 2 - ic.w * ih / ic.h / 2, y = face.y + face.h / 2 - ih / 2, w = ic.w * ih / ic.h, h = ih },
-    origin, css, parent)
+  local a = DoboArt.icons.i_close
+  local w = a.w * d / a.h
+  dobo(self, "i_close", { x = r.x + r.w / 2 - w / 2, y = r.y + r.h / 2 - d / 2, w = w, h = d }, origin, css, parent)
 end
 
 -- "Waiting in your room": the easel, five paint tubes and the blank canvas.
 local function waiting_strip(self, r, F, origin, css, pivot)
-  dobo(self, "btn_pill_cream", r, origin, css, pivot)
+  dobo(self, "boxin_cream", r, origin, css, pivot)
   local lab = text(self, "body", INK_SOFT, pivot)
   place_text(self, lab, "Waiting in", 12, r.x + 14, r.y + r.h / 2 - 7, origin, css, nil, gui.PIVOT_W)
   local lab2 = text(self, "body", INK_SOFT, pivot)
   place_text(self, lab2, "your room", 12, r.x + 14, r.y + r.h / 2 + 7, origin, css, nil, gui.PIVOT_W)
-  local x, mid = r.x + r.w - 12 - 44, r.y + r.h / 2
-  dobo(self, "box_grey", { x = x, y = mid - 18, w = 44, h = 36 }, origin, css, pivot)
+  local sl = DoboArt.art.slot_wood
+  local sw = 36 * sl.w / sl.h
+  local x, mid = r.x + r.w - 12 - sw, r.y + r.h / 2
+  dobo(self, "slot_wood", { x = x, y = mid - 18, w = sw, h = 36 }, origin, css, pivot)
   local tubes = { 0xd9452f, 0x4b95d8, 0xf6d94a, 0xfbf6ea, 0x2b2320 }
   x = x - 8
   for i = #tubes, 1, -1 do
@@ -238,7 +236,7 @@ end
 
 -- Percy's breakdown card (art_notes.view's card rows) on the dashed quest paper.
 local function sale_card(self, rows, r, F, origin, css, pivot)
-  dobo(self, "box_cream", r, origin, css, pivot)
+  dobo(self, "boxin_cream", r, origin, css, pivot)
   local y = r.y + 10
   for i, row in ipairs(rows) do
     if i > 1 then y = y + 6 end
@@ -252,8 +250,8 @@ local function sale_card(self, rows, r, F, origin, css, pivot)
     local px = row.kind == "total" and 17 or 14
     if row.kind == "pill" or row.kind == "total" then
       local w = width_of("ui", row.value, px) + 28
-      dobo(self, row.kind == "total" and "btn_pill_green" or "btn_pill_cream", { x = r.x + r.w - 12 - w, y = y, w = w, h = h }, origin, css, pivot)
-      local val = text(self, "ui", row.kind == "total" and rgba("ffffff") or rgba("502d27"), pivot) -- after the pill, so it draws over it
+      dobo(self, "btn_pill_white", { x = r.x + r.w - 12 - w, y = y, w = w, h = h }, origin, css, pivot)
+      local val = text(self, "ui", rgba("502d27"), pivot) -- after the pill, so it draws over it
       place_text(self, val, row.value, px, r.x + r.w - 12 - w / 2, y + h / 2, origin, css, nil, gui.PIVOT_CENTER)
     else
       local val = text(self, "ui", row.kind == "free" and rgba("3f8a52") or INK_SOFT, pivot)
@@ -455,7 +453,7 @@ local function open(self, message)
     else
       btn = bx
     end
-    dobo_button(self, "red", btn, letter.button or "Thanks, Percy", 18, origin, css, pivot)
+    dobo_pill(self, "red", btn, letter.button or "Thanks, Percy", 18, origin, css, pivot)
     L.close = { x = btn.x, y = btn.y, w = btn.w, h = btn.h }
   elseif bx then
     waiting_strip(self, bx, F, origin, css, pivot)
@@ -484,7 +482,7 @@ local function open(self, message)
     local label = ("Next letter (%d waiting)"):format(#self.waiting)
     local w = width_of("ui", label, F.next) + 36
     local r = { x = s.x + s.w / 2 - w / 2, y = L.next.y, w = w, h = 34 }
-    dobo_button(self, "red", r, label, F.next, origin, css, pivot)
+    dobo_pill(self, "red", r, label, F.next, origin, css, pivot)
     self.next_rect = r
     if Session.hooks then probe(("TM_LETTER next %.0f,%.0f %s"):format(r.x + r.w / 2, r.y + 17, label)) end
   else

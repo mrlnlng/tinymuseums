@@ -85,7 +85,7 @@ local function mix(self)
 end
 
 
-local CRIMSON, PINK, INK, FADED, BACKDROP = 0xc22252, 0xffa0be, 0x6b3f2b, 0xdac8a2, 0x2a0a12
+local FADED, BACKDROP = 0xc22252, 0xffa0be, 0x6b3f2b, 0xdac8a2, 0x2a0a12
 local WHITE_PAINT, BLACK_PAINT = 0xfbf6ea, 0x2c2523
 local VARIANTS = { "a", "b", "c", "d" }
 
@@ -130,6 +130,12 @@ local function tube(s, root, x, y, h, rgb, alpha)
   Art.image(s, root, "tube_dot", x, y, w, h, rgb, alpha)
 end
 
+-- A pack slot filling rect r's width (the art is nearly square), centred on r's height unless `top`.
+local function slot(s, root, name, r, top)
+  local h = r.w * 37 / 34.33
+  return Dobo.image(s, root, name, r.x, top and r.y or r.y + (r.h - h) / 2, r.w, h)
+end
+
 local function rack(self, l)
   local s, root, rk = self.screen, self.content, l.rack
   local ids = rack_ids()
@@ -139,6 +145,7 @@ local function rack(self, l)
     local id = ids[(self.page - 1) * rk.per_page + i]
     if id then
       local uses = tube_uses(id)
+      slot(s, root, (id == self.pair.a or id == self.pair.b) and "slotsel_yellow" or "slot_wood", r, true)
       local th = rk.tube_h
       local x, y = r.x + (r.w - th * 44 / 84) / 2, r.y + rk.tube_cy - th / 2
       tube(s, root, x, y, th, color({ { id, 1 } }), uses <= 0 and 0.4 or nil)
@@ -152,7 +159,7 @@ local function rack(self, l)
   if pages > 1 then
     local d = rk.dots
     for k = 1, pages do
-      UI.circle(s, root, d.x + (d.w - (pages * 7 - 3)) / 2 + (k - 1) * 7, d.y, 4, k == self.page and INK or 0xdccbb0)
+      UI.circle(s, root, d.x + (d.w - (pages * 7 - 3)) / 2 + (k - 1) * 7, d.y, 4, k == self.page and Dobo.INK or 0xdccbb0)
     end
   end
   self.pages = pages
@@ -160,10 +167,10 @@ end
 
 local function cradle(self, r, id, l)
   local s, root = self.screen, self.content
-  Art.frame(s, root, "cradle9", r.x, r.y, r.w, r.h)
+  slot(s, root, "slot_cream", r)
   if id then
     local th = l.tube_h
-    tube(s, root, r.x + (r.w - th * 44 / 84) / 2, r.y + (r.h - th) / 2 + 2 * l.k, th, color({ { id, 1 } }))
+    tube(s, root, r.x + (r.w - th * 44 / 84) / 2, r.y + (r.h - th) / 2, th, color({ { id, 1 } }))
   end
 end
 
@@ -175,6 +182,7 @@ local function wells(self, l, mix_rgb)
     local selected = index == self.well
     local rgb = type(pot) == "table" and color(pot.recipe) or nil
     if selected and mix_rgb then rgb = mix_rgb end
+    Dobo.image(s, root, selected and "slotsel_yellow" or "slot_wood", r.x, r.y, r.w, r.h)
     Art.bowl(s, root, r.x + r.w / 2, r.y + r.h / 2, l.well_d, rgb, selected and rgb ~= nil)
     UI.hit_area(self, r.x, r.y, r.w, r.h, function() well(self, index) end)
   end
@@ -240,12 +248,12 @@ redraw = function(self)
   Dobo.panel(s, root, "box_cream", panel.x, panel.y, panel.w, panel.h + (l.mode == "sheet" and 26 * k or 0))
   if l.handle then Art.image(s, root, "handle", l.handle.x, l.handle.y, l.handle.w, l.handle.h) end
   if l.title then
-    UI.label(s, root, "MIXING TABLE", l.title.x, l.title.y, l.title.w, 28 * k, { heading = true, color = CRIMSON })
-    Art.image(s, root, "flower", l.flower.x, l.flower.y, l.flower.w, l.flower.h)
+    local t = l.title
+    Dobo.strip(s, root, "header_red", t.x, t.y, t.w, t.h)
+    UI.label(s, root, "MIXING TABLE", t.x, t.y + (t.h - 22 * k) / 2 - 3, t.w, 22 * k, { center = true, heading = true, color = 0xffffff })
   end
   local cl = l.close
-  Dobo.disc(s, root, "round", "red", cl.x + cl.w / 2, cl.y + cl.h / 2, cl.w)
-  Dobo.icon(s, root, "close", cl.x + cl.w / 2, cl.y + cl.h / 2 - 1, cl.w * 0.5)
+  Dobo.glyph(s, root, "close", cl.x + cl.w / 2, cl.y + cl.h / 2, math.min(cl.w, 44))
   UI.hit_area(self, cl.x, cl.y, cl.w, cl.h, function() close(self) end)
 
   local a, b = self.pair.a, self.pair.b
@@ -257,8 +265,7 @@ redraw = function(self)
   for _, sp in ipairs(l.sparkles) do Art.image(s, root, "sparkle", sp.cx - sp.w / 2, sp.cy - sp.w / 2, sp.w, sp.w) end
 
   local bd = l.board
-  Art.frame(s, root, "board9", bd.x, bd.y, bd.w, bd.h)
-  Art.image(s, root, "hole", l.hole.x, l.hole.y, l.hole.w, l.hole.h)
+  Dobo.image(s, root, "palette", bd.x, bd.y, bd.w, bd.h)
   Art.daub(s, root, l.white.cx, l.white.cy, l.white.d, WHITE_PAINT, "c", { line = true, hl = false })
   Art.daub(s, root, l.black.cx, l.black.cy, l.black.d, BLACK_PAINT, "d", { line = true, hl = false })
   field(self, l)
@@ -277,19 +284,16 @@ redraw = function(self)
 
   local ready = not self.waiting and selected_recipe(self) ~= nil
   local p = l.primary
-  local face, frect = Dobo.button(s, root, "pill", "red", p.x, p.y, p.w, p.h)
+  local _, frect = Dobo.button(s, root, "pill", ready and "red" or "gray", p.x, p.y, p.w, p.h)
   local size = 20 * k
   local words = self.waiting and "Pouring…" or ("Pour into well " .. (self.well + 1))
   local tw = UI.text_width(words, size, true)
   local ck = 16 * k
   local x0 = p.x + (p.w - (ck + 8 * k + tw)) / 2
-  local lab = UI.label(s, root, words, x0 + ck + 8 * k, frect.y + (frect.h - size) / 2 - 3, tw + 4, size, { heading = true, color = 0xffffff })
-  local tick = ready and Dobo.check(s, root, "on", x0, frect.y + (frect.h - ck) / 2, ck) or nil
+  UI.label(s, root, words, x0 + ck + 8 * k, frect.y + (frect.h - size) / 2 - 3, tw + 4, size, { heading = true, color = 0xffffff })
+  if ready then Dobo.check(s, root, "on", x0, frect.y + (frect.h - ck) / 2, ck) end
   if ready then
     UI.hit_area(self, p.x, p.y, p.w, p.h, function() pour(self) end)
-  else
-    gui.set_alpha(face, 0.45)
-    gui.set_alpha(lab, 0.7)
   end
   if Session.hooks and html5 then
     local r = l.rack.cells[1]

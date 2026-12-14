@@ -1,9 +1,5 @@
 script: "/main/gui/backpack.gui_script"
 fonts {
-  name: "title"
-  font: "/main/gui/title.font"
-}
-fonts {
   name: "body"
   font: "/main/gui/body.font"
 }
@@ -14,6 +10,10 @@ fonts {
 textures {
   name: "dobo"
   texture: "/assets/dobo/dobo.atlas"
+}
+textures {
+  name: "doboicons"
+  texture: "/assets/dobo/doboicons.atlas"
 }
 textures {
   name: "room"

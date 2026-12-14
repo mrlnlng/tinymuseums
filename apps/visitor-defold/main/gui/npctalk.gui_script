@@ -24,9 +24,8 @@ local AUDIO = "bootstrap:/audio#audio"
 local ECONOMY = "bootstrap:/economy#economy"
 local FONT_PX = 32
 local RASPBERRY, TEAL = 0x7a1c3c, 0x2e6e78
-local INK, TAN, TAN_SOFT = 0x6d402e, 0x8b6351, 0xd9bc96
-local PINK, PINK_CARD, CREAM = 0xc74072, 0xf1bccb, 0xfffaf0
-local GOLD = 0xd6a448
+local INK, TAN, TAN_SOFT = Dobo.INK, 0x8b6351, 0xd9bc96
+local PINK, CREAM = 0xc74072, 0xfffaf0
 
 -- The cast ids whose story the tree tells: Bram is Gus, Button Juno, Moss Wade. Ochre uses her counter lines.
 local STAFF = { percy = "percy", bram = "gus", button = "juno", moss = "wade" }
@@ -105,11 +104,33 @@ local function dobo_pill(n, color, x, y, w, h, S)
   return y + (a.face[1] + (1 - a.face[1] - a.face[2]) / 2) * h
 end
 
+-- A horizontally stretched strip (label_*, header_*, separator): the ends keep their painted size.
+local function dobo_strip(n, name, x, y, w, h, S)
+  local a = dobo_art(n, name)
+  put(n, x, y, w, h, S)
+  local k = h * S.css / a.th
+  gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
+  gui.set_size(n, vmath.vector3(w * S.css / k, a.th, 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+end
+
 -- An arrow at its natural aspect, `k` times its size, centred on (cx, cy).
 local function dobo_arrow(n, dir, tone, cx, cy, k, S)
   local a = dobo_art(n, "arrow_" .. dir .. "_" .. tone)
   gui.set_position(n, vmath.vector3(S.left + cx * S.css, S.top - cy * S.css, 0))
   gui.set_size(n, vmath.vector3(a.w * k * S.css, a.h * k * S.css, 0))
+end
+
+-- The pack's wooden separator, laid along the same line the flat divider/rule used. `len` is the
+-- length along that line; a vertical one is the same strip turned a quarter turn about its centre.
+local function dobo_separator(n, x, y, len, S, vertical)
+  if vertical then
+    dobo_strip(n, "separator", x - len / 2, y + len / 2 - 1, len, 2, S)
+    gui.set_rotation(n, vmath.vector3(0, 0, 90))
+  else
+    dobo_strip(n, "separator", x, y, len, 2, S)
+    gui.set_rotation(n, vmath.vector3(0, 0, 0))
+  end
 end
 
 local function label(n, s, px, S, max_w)
@@ -129,6 +150,16 @@ local function text_lines(s, px, w)
   local one = resource.get_text_metrics(res, "Ag")
   local m = resource.get_text_metrics(res, s, { width = w * FONT_PX / math.max(px, 1), line_break = true, leading = 1 })
   return math.max(1, math.floor(m.height / math.max(1, one.height) + 0.5))
+end
+
+-- The face's line sits in the pack's white speech bubble (bubble_1), padded around the existing text
+-- rect so the wrapping and every hit rect stay where they were.
+local function line_bubble(self, L, s, S)
+  local line_h = L.line_h or text_lines(s, L.line.px, L.line.w) * L.line.px * 1.38
+  local pad_x = L.phone and 10 or 16
+  local pad_y = L.phone and 7 or 10
+  dobo_panel(self.bubble, "bubble_1", L.line.x - pad_x, L.line.y - pad_y,
+    L.line.w + pad_x * 2, line_h + pad_y * 2, S)
 end
 
 -- The panel, card and right column, in the web's CSS pixels, y down. Phones lose the wide margins and
@@ -159,7 +190,9 @@ local function base_layout(S, phone, h)
     phone = phone, box = { x = x, y = y, w = w, h = h }, card = card,
     divider = { x = div_x, y = y + (phone and 12 or 18), w = 1, h = h - (phone and 24 or 36) },
     clip = { w = phone and 22 or 30, h = phone and 16 or 22 },
-    header = { x = card.x + (phone and 5 or 7), y = card.y + (phone and 7 or 9), w = card.w - (phone and 10 or 14), h = phone and 13 or 20 },
+    -- card_red/card_wood paint the header band at the top of the card, not 9 px down: the label and
+    -- star centre in that painted band (its rows 13..61 of 3x art, i.e. ~12 CSS px from the card top).
+    header = { x = card.x + (phone and 5 or 7), y = card.y + (phone and 7 or 2), w = card.w - (phone and 10 or 14), h = phone and 13 or 20 },
     name = { x = tx, y = top, px = name_px },
     sub = { x = tx, y = sub_y, px = sub_px, w = tw },
     rule = { x = tx, y = rule_y, w = tw, h = 1 },
@@ -183,6 +216,13 @@ local function choice_rows(choices, max_w, px, pill_h, gap, pad)
   end
   if #row > 0 then rows[#rows + 1] = row end
   return rows
+end
+
+-- A dialogue answer: the ones the node does something with are the primary red pills, the ways out
+-- ("Later", "No thanks", "Bye", "Just saying hi") the cream secondary pills.
+local function choice_color(choice)
+  local action = choice and choice.action
+  return (action and action ~= "close") and "red" or "cream"
 end
 
 -- The dialogue variant grows the box upward until the wrapped line and its pills fit. Nodes without
@@ -228,10 +268,14 @@ end
 local function card_layout(S, L, kind)
   local card, hd = L.card, L.header
   local phone = L.phone
-  local clip = { x = card.x + card.w / 2 - L.clip.w / 2, y = card.y - L.clip.h * 0.45, w = L.clip.w, h = L.clip.h }
+  -- The desktop clip is large enough to sit over the label; lift it so it grips only the card's top
+  -- edge and the white "TINY MUSEUM" on the baked red band stays clear.
+  local clip = { x = card.x + card.w / 2 - L.clip.w / 2, y = card.y - L.clip.h * 0.45 - (phone and 0 or 7), w = L.clip.w, h = L.clip.h }
   local star = phone and 11 or 14
   local out = { clip = clip, star = star }
-  local head_bottom = hd.y + hd.h
+  -- card_red/card_wood hold the top 82 texture px (82 / SCALE css px) as a fixed 9-slice border, so
+  -- the portrait starts below that slice, not just below our text header rect.
+  local head_bottom = math.max(hd.y + hd.h, card.y + 82 / DoboArt.SCALE)
   if kind == "staff" then
     local size = math.min(card.w - 34, card.h - 100)
     out.portrait = { x = card.x + (card.w - size) / 2, y = head_bottom + (phone and 4 or 4), w = size, h = size }
@@ -497,6 +541,7 @@ end
 
 local function show_dialogue(self)
   local talk, node, L, S = self.talk, self.talk.dialogue, self.layout, self.screen
+  line_bubble(self, L, node.text, S)
   set_text(self.line, node.text, L.line.px, S, L.line.w)
   local m = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")
   gui.set_leading(self.line, 1.38 * FONT_PX / (m.max_ascent + m.max_descent))
@@ -512,9 +557,10 @@ local function show_dialogue(self)
     gui.set_enabled(b.node, spec ~= nil)
     gui.set_enabled(b.label, spec ~= nil)
     if spec then
-      local face_y = dobo_pill(b.node, "red", spec.x, spec.y, spec.w, spec.h, S)
+      local color = choice_color(node.choices[i])
+      local face_y = dobo_pill(b.node, color, spec.x, spec.y, spec.w, spec.h, S)
       set_text(b.label, spec.label, L.choice_px, S)
-      gui.set_color(b.label, rgb(0xffffff))
+      gui.set_color(b.label, rgb(color == "red" and 0xffffff or Dobo.INK))
       gui.set_pivot(b.label, gui.PIVOT_CENTER)
       gui.set_position(b.label, vmath.vector3(S.left + (spec.x + spec.w / 2) * S.css, S.top - face_y * S.css, 0))
       stops[#stops + 1] = { id = "choice:" .. i, kind = "button", x = spec.x, y = spec.y, w = spec.w, h = spec.h,
@@ -546,6 +592,7 @@ local function show_line(self)
   msg.post(AUDIO, "speak", { who = talk.npc, text = talk.dialogue and talk.dialogue.text or talk.lines[talk.at] })
   self.paint_shop_rect = nil
   if talk.dialogue then return show_dialogue(self) end
+  line_bubble(self, L, talk.lines[talk.at], S)
   set_text(self.line, talk.lines[talk.at], L.line.px, S, L.line.w)
   local m = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")
   gui.set_leading(self.line, 1.38 * FONT_PX / (m.max_ascent + m.max_descent))
@@ -624,10 +671,9 @@ open_card = function(self, npc, node, ctx)
   dobo_panel(self.panel, "box_cream", L.box.x, L.box.y, L.box.w, L.box.h, S)
   dobo_panel(self.card, kind == "staff" and "card_red" or "card_wood", L.card.x, L.card.y, L.card.w, L.card.h, S)
   put(self.clip, C.clip.x, C.clip.y, C.clip.w, C.clip.h, S)
-  put(self.divider, L.divider.x, L.divider.y, L.divider.w, L.divider.h, S)
-  put(self.rule, L.rule.x, L.rule.y, L.rule.w, L.rule.h, S)
-  gui.set_color(self.divider, rgb(TAN_SOFT))
-  gui.set_color(self.rule, rgb(TAN_SOFT))
+  dobo_separator(self.divider, L.divider.x + L.divider.w / 2, L.divider.y, L.divider.h, S, true)
+  -- The wooden rule sits a hair above the speech bubble so its painted line is not half-hidden by it.
+  dobo_separator(self.rule, L.rule.x, L.rule.y - 2, L.rule.w, S, false)
   put(self.star, L.header.x + (phone and 6 or 8), L.header.y + L.header.h / 2 - C.star / 2, C.star, C.star, S)
   gui.set_color(self.star, rgb(0xf4d27a))
 
@@ -778,6 +824,7 @@ local function make(self)
   self.stub = text(self.root, "ui", TEAL, 7.5, gui.PIVOT_CENTER)
   self.name = text(self.root, "ui", RASPBERRY, 30)
   self.sub = text(self.root, "body", TAN, 14)
+  self.bubble = box(self.root)
   self.line = text(self.root, "body", INK, 21)
   gui.set_line_break(self.line, true)
   self.tap = text(self.root, "body", PINK, 15, gui.PIVOT_E)

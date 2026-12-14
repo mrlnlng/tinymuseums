@@ -7,8 +7,8 @@
 --   sideways phone and tablet / desktop       -> "rail" / "dock": one wide card (733 x 259 ref), centred.
 -- opts (all optional): safe = { l, t, r, b } insets in px; toolbar_h = strip kept under the sheet (default 0).
 --
--- Result: mode, k (scale), panel, canvas, handle (sheet only), title, flower, close, cradle_a, cradle_b, result { cx, cy, d },
---   board, hole, field { x0, y0, dx, dy, d, rect } (centre of col 1 / row 1, pitch, daub diameter, drag area),
+-- Result: mode, k (scale), panel, canvas, handle (sheet only), title (the header ribbon), close, cradle_a, cradle_b, result { cx, cy, d },
+--   board, field { x0, y0, dx, dy, d, rect } (centre of col 1 / row 1, pitch, daub diameter, drag area),
 --   white / black { cx, cy, d } markers, rack{ rect, cells, per_row, rows, per_page, cell_w, cell_h, dots, tube_h, pips_y },
 --   wells (12 rects) + well_d, wells_per, primary (Pour into well N), sparkles.
 local M = {}
@@ -31,18 +31,17 @@ local function r(x, y, w, h) return { x = x, y = y, w = w, h = h } end
 local function upright_ref()
   local f = { pw = 382, ph = 774 }
   f.handle = r(159, 12, 64, 12)
-  f.title = r(20, 30, 210, 40)
-  f.flower = r(228, 23, 48, 39)
+  f.title = r(20, 26, 282, 44)
   f.close = r(318, 24, 48, 48)
   f.cradle_a, f.cradle_b = r(26, 88, 76, 98), r(280, 88, 76, 98)
   f.tube_h = 70
   f.result = { cx = 191, cy = 134, d = 96 }
   f.sparkles = { { cx = 146, cy = 90, w = 18 }, { cx = 242, cy = 180, w = 14 } }
   f.board = r(10, 204, 362, 268)
-  f.hole = r(336, 444, 24, 18)
-  f.white, f.black = { cx = 36, cy = 236, d = 20 }, { cx = 36, cy = 438, d = 20 }
-  f.field = { x0 = 68, y0 = 238, dx = 32.4, dy = 33.2, d = 24 }
-  f.rack = { x = 22, y = 487, pitch = 48.3, cell_w = 48, cell_h = 88, n = 7, tube_h = 58, tube_cy = 33, pips_y = 79 }
+  f.white, f.black = { cx = 44, cy = 246, d = 18 }, { cx = 44, cy = 428, d = 18 }
+  -- the field sits inside the palette board's wood: its rounded corners stay clear
+  f.field = { x0 = 71, y0 = 246.5, dx = 30, dy = 30.5, d = 22 }
+  f.rack = { x = 22, y = 487, pitch = 48.3, cell_w = 48, cell_h = 72, n = 7, tube_h = 40, tube_cy = 27, pips_y = 63 }
   f.wells = { x = 59, y = 594, pitch = 46, hit = 45, d = 34, cols = 6 }
   f.primary = r(20, 690, 342, 56)
   return f
@@ -56,10 +55,9 @@ local function wide_ref()
   f.tube_h = 52
   f.result = { cx = 100, cy = 122, d = 68 }
   f.board = r(182, 12, 288, 235)
-  f.hole = r(442, 222, 24, 18)
-  f.white, f.black = { cx = 200, cy = 38, d = 14 }, { cx = 200, cy = 220, d = 14 }
-  f.field = { x0 = 224, y0 = 39, dx = 25.2, dy = 30.2, d = 18.5 }
-  f.rack = { x = 478, y = 14, pitch = 49, cell_w = 48, cell_h = 84, n = 5, tube_h = 52, tube_cy = 30, pips_y = 74 }
+  f.white, f.black = { cx = 212, cy = 60, d = 13 }, { cx = 212, cy = 196, d = 13 }
+  f.field = { x0 = 235.6, y0 = 51.5, dx = 22.6, dy = 26, d = 16.5 }
+  f.rack = { x = 478, y = 14, pitch = 49, cell_w = 48, cell_h = 68, n = 5, tube_h = 38, tube_cy = 26, pips_y = 62 }
   f.wells = { x = 486, y = 112, pitch = 40, hit = 39, d = 32, cols = 6 }
   f.primary = r(486, 194, 232, 46)
   return f
@@ -70,7 +68,7 @@ local function place(f, k, ox, oy)
   local function R(a) return rect(ox + a.x * k, oy + a.y * k, a.w * k, a.h * k) end
   local function C(a) return { cx = ox + a.cx * k, cy = oy + a.cy * k, d = a.d * k } end
   local out = { k = k, panel = rect(ox, oy, f.pw * k, f.ph * k) }
-  for _, key in ipairs({ "handle", "title", "flower", "close", "cradle_a", "cradle_b", "board", "hole", "primary" }) do
+  for _, key in ipairs({ "handle", "title", "close", "cradle_a", "cradle_b", "board", "primary" }) do
     if f[key] then out[key] = R(f[key]) end
   end
   out.result, out.white, out.black = C(f.result), C(f.white), C(f.black)

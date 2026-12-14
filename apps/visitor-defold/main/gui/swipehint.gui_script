@@ -44,11 +44,11 @@ local function layout(self, S, text)
   gui.set_text(self.label, label)
   gui.set_scale(self.label, vmath.vector3(px * 3 / TEXT, px * 3 / TEXT, 1))
   local hand_w, hand_h = 2.9 * px, 3.625 * px
-  -- The kit's arrows keep their drawn 12:25.67 proportions (the old chevron box was 0.8 x 1.2 and
-  -- stretched the art sideways).
-  local arrow = DoboArt.art.arrow_left_wood
+  -- The pack's thin chevrons keep their drawn 15.33:28.67 proportions (the old arrow box was 0.8 x 1.2
+  -- and stretched the art sideways).
+  local chevron = DoboArt.art.chevron_left
   local chev_h = 1.2 * px
-  local chev_w = chev_h * arrow.w / arrow.h
+  local chev_w = chev_h * chevron.w / chevron.h
   local tw = metrics(px, label)
   -- .swipe-hint padding: 0.7em 1.2em 0.6em, so 2.4em across (the old 1.4em left the card a
   -- CSS em narrower than the web's max-content width).
@@ -99,10 +99,10 @@ function init(self)
     gui.set_inherit_alpha(n, true)
     return n
   end
-  -- The web's two Chevrons point away from each other; the kit has a drawn arrow for each direction,
-  -- so the right one is no longer a mirrored left.
-  self.left_chev = piece(self.card, "arrow_left_wood")
-  self.right_chev = piece(self.card, "arrow_right_wood")
+  -- The web's two Chevrons point away from each other; the pack draws each direction, so the right one is
+  -- no longer a mirrored left.
+  self.left_chev = piece(self.card, "chevron_left")
+  self.right_chev = piece(self.card, "chevron_right")
   self.hand = node("swipe-hand")
   self.label = gui.new_text_node(vmath.vector3(), "")
   gui.set_font(self.label, "button") -- .swipe-hint-text is --font-button (Inspiratiq)

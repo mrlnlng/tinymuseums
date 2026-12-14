@@ -54,8 +54,8 @@ local TEXT = {
 }
 local PRIVATE = "Your report is private. The painter is not told who sent it."
 
-local SCRIPT, SOFT, INK, YELLOW = 0xc22252, 0x8a5a3c, 0x6b3f2b, 0xffef83
-local CREAM_INK = 0x6b3f2b
+local SOFT, YELLOW = 0x8a5a3c, 0xffef83
+local CREAM, CREAM_EDGE = 0xfff0cd, 0x98523f
 
 local function fit(value, size, heading, max_w)
   if UI.text_width(value, size, heading) <= max_w then return value end
@@ -63,20 +63,17 @@ local function fit(value, size, heading, max_w)
   return value .. "…"
 end
 
-local function pill(self, root, label, x, y, w, h, kind, action, size)
-  local s = self.screen
-  size = size or 17
-  local primary = kind == "crimson"
-  local _, face = Dobo.button(s, root, "pill", primary and "red" or "cream", x, y, w, h)
-  UI.label(s, root, label, face.x, face.y + (face.h - size) / 2 - 3, face.w, size, { center = true, heading = true, color = primary and 0xffffff or Dobo.INK })
-  if action then self.buttons[#self.buttons + 1] = { action = action, x = x, y = y, w = w, h = h } end
+-- Text centred on a kit strip or button face (the pack art's lip already lifts the face).
+local function text_in(s, root, value, x, y, w, h, size, color, heading)
+  return UI.label(s, root, value, x, y + (h - size) / 2 - 3, w, size, { center = true, heading = heading, color = color })
 end
 
+-- The painting in a cream picture frame: the thumb rect is the frame, the art sits in its white window.
 local function thumb(self, root, x, y, w, h)
   local s = self.screen
-  Dobo.panel(s, root, "box_grey", x, y, w, h)
+  Dobo.panel(s, root, "frame_cream", x, y, w, h)
   if self.thumb_ready then
-    local n = UI.box(s, root, x + 8, y + 8, w - 16, h - 16, 0xffffff)
+    local n = UI.box(s, root, x + 9, y + 9, w - 18, h - 18, 0xffffff)
     gui.set_texture(n, self.thumb_name)
   end
 end
@@ -94,23 +91,23 @@ local function popover(self, root, s, r)
   local title = fit(self.title or "Untitled", 19, true, p.w - 34 - 54)
   -- pointer first, so the body's border hides its inner half
   local ay = p.up and p.y or p.y + p.h
-  UI.spin(UI.box(s, root, p.arrow_x - 9, ay - 9, 18, 18, 0x8a5a35), 45)
+  UI.spin(UI.box(s, root, p.arrow_x - 9, ay - 9, 18, 18, CREAM_EDGE), 45)
   Dobo.panel(s, root, "box_cream", p.x, p.y, p.w, p.h)
-  UI.spin(UI.box(s, root, p.arrow_x - 6, ay - 6, 12, 12, 0xfff8e6), 45)
-  UI.box(s, root, p.arrow_x - 10, p.up and p.y + 1 or p.y + p.h - 11, 20, 10, 0xfff8e6)
-  UI.label(s, root, title, p.x + 17, p.y + 15, p.w - 34 - 54, 19, { heading = true, color = SCRIPT })
+  UI.spin(UI.box(s, root, p.arrow_x - 6, ay - 6, 12, 12, CREAM), 45)
+  UI.box(s, root, p.arrow_x - 10, p.up and p.y + 1 or p.y + p.h - 11, 20, 10, CREAM)
+  UI.label(s, root, title, p.x + 17, p.y + 15, p.w - 34 - 54, 19, { heading = true, color = Dobo.INK })
   if self.painter then
     UI.label(s, root, "painted by " .. fit(self.painter, 13, false, p.w - 34 - 54 - 80), p.x + 17, p.y + 40, p.w - 34 - 54, 13, { color = SOFT })
   end
-  local cx, cy, d = p.x + p.w - 17 - 44, p.y + 15, 44
-  Dobo.disc(s, root, "round", "red", cx + d / 2, cy + d / 2, d)
-  Dobo.icon(s, root, "close", cx + d / 2, cy + d / 2 - 2, d * 0.55)
-  UI.hit_area(self, cx, cy, d, d, function() close(self) end)
+  local d, ccx, ccy = 44, p.x + p.w - 17 - 22, p.y + 15 + 22
+  Dobo.glyph(s, root, "close", ccx, ccy, 40)
+  UI.hit_area(self, ccx - d / 2, ccy - d / 2, d, d, function() close(self) end)
   local by = p.y + p.h - 15 - 44
   UI.label(s, root, "Something not right? Tell the keepers.", p.x + 17, by + 4, p.w - 34 - 108, 12, { wrap = true, color = SOFT })
   local bx, bw = p.x + p.w - 17 - 100, 100
   local on_ask = self.state == "ask"
-  pill(self, root, "Report", bx, by, bw, 44, "soft", on_ask and function() self.state = "confirm"; draw(self) end or nil, 14)
+  Dobo.text_button(self, root, "Report", bx, by, bw, 44, on_ask and function() self.state = "confirm"; draw(self) end or nil,
+    { color = "red", size = 14 })
   self.report_pt = { x = bx + bw / 2, y = by + 22 }
   return p
 end
@@ -119,13 +116,14 @@ local function nametag(self, root, s, r)
   if not self.title then return end
   local cx = r.x + r.w / 2
   local t = fit(self.title:upper(), 11, true, 140)
-  local tw = UI.text_width(t, 11, true) + 22
-  Dobo.button(s, root, "pill", "cream", cx - tw / 2, r.y + r.h + 19, tw, 24)
-  UI.label(s, root, t, cx - tw / 2, r.y + r.h + 25, tw, 11, { center = true, heading = true })
+  local tw = math.max(80, UI.text_width(t, 11, true) + 30)
+  local y = r.y + r.h + 19
+  Dobo.strip(s, root, "label_cream", cx - tw / 2, y, tw, 24)
+  text_in(s, root, t, cx - tw / 2, y, tw, 24, 11, Dobo.INK, true)
   if self.painter then
     local by = "by " .. self.painter
     local bw = UI.text_width(by, 12) + 16
-    UI.label(s, root, by, cx - bw / 2, r.y + r.h + 47, bw, 12, { center = true })
+    UI.label(s, root, by, cx - bw / 2, r.y + r.h + 47, bw, 12, { center = true, color = Dobo.INK })
   end
 end
 
@@ -149,20 +147,23 @@ local function sheet(self, root, s)
     local x, h = (s.css_w - w) / 2, 435
     local y = s.css_h - h
     Dobo.panel(s, root, "box_cream", x, y, w, h + 40)
-    UI.label(s, root, "REPORT THIS PAINTING?", x, y + 36, w, 24, { center = true, heading = true, color = SCRIPT })
+    Dobo.strip(s, root, "header_red", x + 16, y + 6, w - 32, 40)
+    -- header art: the ribbon band fills the top ~68% of its height and the tails hang below
+    text_in(s, root, "REPORT THIS PAINTING?", x + 16, y + 6, w - 32, 27, 18, 0xffffff, true)
     thumb(self, root, x + 22, y + 68, 104, 78)
-    UI.label(s, root, name, x + 22 + 104 + 12, y + 90, w - 160, 19, { heading = true, color = INK })
+    UI.label(s, root, name, x + 138, y + 90, w - 160, 19, { heading = true, color = Dobo.INK })
     if self.painter then UI.label(s, root, "painted by " .. fit(self.painter, 13, false, w - 190), x + 138, y + 116, w - 160, 13, { color = SOFT }) end
-    Dobo.panel(s, root, "box_grey", x + 22, y + 164, w - 44, 122)
-    UI.label(s, root, body, x + 36, y + 176, w - 72, 13, { wrap = true })
+    Dobo.panel(s, root, "boxin_cream", x + 22, y + 164, w - 44, 122)
+    UI.label(s, root, body, x + 42, y + 184, w - 84, 13, { wrap = true })
     if state == "confirm" or state == "sending" or state == "failed" then
-      UI.label(s, root, PRIVATE, x + 36, y + 176 + 52, w - 72, 13, { wrap = true, color = SOFT })
+      UI.label(s, root, PRIVATE, x + 42, y + 236, w - 84, 13, { wrap = true, color = SOFT })
     end
     if done then
-      pill(self, root, "Close", x + 22, y + 295, w - 44, 52, "crimson", function() close(self) end)
+      Dobo.text_button(self, root, "Close", x + 22, y + 295, w - 44, 52, function() close(self) end, { color = "red", size = 17 })
     else
-      pill(self, root, send_label, x + 22, y + 295, w - 44, 52, "crimson", on_send)
-      pill(self, root, "Never mind", x + 22, y + 357, w - 44, 52, "quiet", function() close(self) end)
+      Dobo.text_button(self, root, send_label, x + 22, y + 295, w - 44, 52, on_send, { color = "red", size = 17 })
+      Dobo.text_button(self, root, "Never mind", x + 22, y + 357, w - 44, 52, function() close(self) end,
+        { color = "cream", size = 17 })
     end
     self.send_pt = { x = x + w / 2, y = y + 295 + 26 }
     return x, y, w, h
@@ -170,23 +171,25 @@ local function sheet(self, root, s)
   local w = math.min(s.css_w - 24, 560)
   local x, y, h = (s.css_w - w) / 2, 8, s.css_h - 16
   Dobo.panel(s, root, "box_cream", x, y, w, h)
-  UI.label(s, root, "REPORT THIS PAINTING?", x, y + 12, w, 18, { center = true, heading = true, color = SCRIPT })
-  thumb(self, root, x + 16, y + 44, 96, 72)
-  UI.label(s, root, name, x + 16, y + 124, 160, 16, { heading = true, color = INK })
-  if self.painter then UI.label(s, root, "painted by " .. fit(self.painter, 12, false, 140), x + 16, y + 146, 160, 12, { color = SOFT }) end
+  Dobo.strip(s, root, "header_red", x + 10, y + 4, w - 20, 30)
+  text_in(s, root, "REPORT THIS PAINTING?", x + 10, y + 4, w - 20, 20, 14, 0xffffff, true)
+  thumb(self, root, x + 16, y + 42, 96, 72)
+  UI.label(s, root, name, x + 16, y + 122, 160, 16, { heading = true, color = Dobo.INK })
+  if self.painter then UI.label(s, root, "painted by " .. fit(self.painter, 12, false, 140), x + 16, y + 144, 160, 12, { color = SOFT }) end
   local cx = x + 192
   local cw = w - 192 - 16
-  Dobo.panel(s, root, "box_grey", cx, y + 40, cw, 110)
-  UI.label(s, root, body, cx + 10, y + 46, cw - 20, 12, { wrap = true })
+  Dobo.panel(s, root, "boxin_cream", cx, y + 40, cw, 110)
+  UI.label(s, root, body, cx + 20, y + 58, cw - 40, 12, { wrap = true })
   if state == "confirm" or state == "sending" or state == "failed" then
-    UI.label(s, root, PRIVATE, cx + 10, y + 46 + 54, cw - 20, 12, { wrap = true, color = SOFT })
+    UI.label(s, root, PRIVATE, cx + 20, y + 112, cw - 40, 12, { wrap = true, color = SOFT })
   end
   local bw = (cw - 8) / 2
   if done then
-    pill(self, root, "Close", cx, y + 158, cw, 44, "crimson", function() close(self) end, 15)
+    Dobo.text_button(self, root, "Close", cx, y + 158, cw, 44, function() close(self) end, { color = "red", size = 15 })
   else
-    pill(self, root, send_label, cx, y + 158, bw, 44, "crimson", on_send, 14)
-    pill(self, root, "Never mind", cx + bw + 8, y + 158, bw, 44, "quiet", function() close(self) end, 14)
+    Dobo.text_button(self, root, send_label, cx, y + 158, bw, 44, on_send, { color = "red", size = 14 })
+    Dobo.text_button(self, root, "Never mind", cx + bw + 8, y + 158, bw, 44, function() close(self) end,
+      { color = "cream", size = 14 })
   end
   self.send_pt = { x = cx + bw / 2, y = y + 158 + 22 }
   return x, y, w, h
@@ -231,7 +234,7 @@ local function load_thumb(self)
   self.net:request({ path = "/api/art/" .. self.id .. "/image", retry = false, done = function(r)
     if Session.hooks then print("ARTCARD_THUMB status", r.status, r.body and #r.body) end
     if not self.open or self.generation ~= generation or r.status ~= 200 then return end
-    local img = image.load_buffer(r.body, { premultiply_alpha = true })
+    local img = image.load(r.body, { premultiply_alpha = true })
     if Session.hooks then print("ARTCARD_THUMB image", img and img.width, img and img.type) end
     if not img then return end
     self.tex_count = (self.tex_count or 0) + 1

@@ -5,7 +5,7 @@ local Dobo = require "main.ui_kit.dobo"
 local Art = require "lua.dobo_art"
 local M = {}
 
-local FONT_PX = { title = 48, body = 32, ui = 32 }
+local FONT_PX = { body = 32, ui = 32 }
 local PIVOT = { w = gui.PIVOT_W, e = gui.PIVOT_E, c = gui.PIVOT_CENTER, nw = gui.PIVOT_NW, ne = gui.PIVOT_NE, n = gui.PIVOT_N }
 M.FONT_PX = FONT_PX
 
@@ -52,7 +52,7 @@ local function box(cv, op, parent, py)
       gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
       gui.set_size(n, vmath.vector3(r.w * s / k, a.th, 0))
       gui.set_scale(n, vmath.vector3(k, k, 1))
-    elseif op.art == "slot" or op.art == "slot_sel" then -- no generated slice; keep the painted rim
+    elseif op.art:match("^slot") then -- item slot: no generated slice; keep the painted rim
       gui.set_slice9(n, vmath.vector4(30, 30, 30, 40))
       gui.set_size(n, vmath.vector3(r.w * s * Art.SCALE, r.h * s * Art.SCALE, 0))
       gui.set_scale(n, vmath.vector3(1 / Art.SCALE, 1 / Art.SCALE, 1))

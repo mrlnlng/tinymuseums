@@ -62,8 +62,9 @@ local function text(parent, font, color, px, pivot)
   return n
 end
 
--- The kit's panel (Dobo.panel's art) on a node made once in init(): a fresh node per line would churn the
--- 32-node budget, so this re-dresses the same node, placed at a CSS box like UI.place.
+-- The kit's 9-slice pieces (Dobo.panel's art: box_cream, bubble_1, …) on a node made once in init(): a
+-- fresh node per line would churn the 32-node budget, so this re-dresses the same node, placed at a CSS
+-- box like UI.place.
 local function panel(n, S, name, x, y, w, h)
   local a = DoboArt.art[name]
   gui.set_texture(n, Dobo.TEXTURE)
@@ -195,6 +196,11 @@ local function show_line(self)
   end
   -- The kit's cream sheet, at the layout's card rect (its old texture carried a 60 px shadow margin).
   panel(self.card, S, "box_cream", c.x, c.y, c.w, c.h)
+  -- The guide's line sits in the pack's white speech bubble (bubble_1). The bubble hugs the wrapped text
+  -- (not the layout's taller minimum line box), padded so the words clear its 15 px painted lip while the
+  -- wrap width and text position stay the layout's.
+  local line_h = L.line.lines * L.line.px * 1.45
+  panel(self.line_bubble, S, "bubble_1", L.line.x - 16, L.line.y - 6, L.line.w + 32, line_h + 12)
   put(self.card_hit, c.x, c.y, c.w, c.h, S)
   put(self.face, L.face.x, L.face.y, L.face.w, L.face.h, S)
   if talk.npc == "peanut" then -- keep the cat's own 419 x 460 shape inside the face box
@@ -232,12 +238,14 @@ local function show_line(self)
     gui.set_enabled(b.node, spec ~= nil)
     gui.set_enabled(b.label, spec ~= nil)
     if spec then
-      local quiet = last and i == 1
-      local face = pill(b.node, S, quiet and "cream" or "red", spec.x, spec.y, spec.w, spec.h)
-      face_label(b.label, S, spec.label:upper(), face, 14, not quiet)
       local act
       if talk.welcome then act = last and "welcome_done" or "next"
       else act = #labels == 1 and "next" or (i == 1 and "later" or "go") end
+      -- Primary actions (Next, Done, the offer to go through) are red pills; "Maybe later" is the
+      -- quiet cream one (CONTRACT: primary = btn_pill_red, secondary = btn_pill_cream).
+      local quiet = act == "later"
+      local face = pill(b.node, S, quiet and "cream" or "red", spec.x, spec.y, spec.w, spec.h)
+      face_label(b.label, S, spec.label:upper(), face, 14, not quiet)
       self.hits[#self.hits + 1] = { node = b.node, act = act }
       controls[#controls + 1] = { id = act, label = spec.label, x = spec.x, y = spec.y,
         w = spec.w, h = spec.h, advance = true }
@@ -282,9 +290,11 @@ function init(self)
   self.card_hit = box(self.root)
   gui.set_alpha(self.card_hit, 0)
   self.face = box(self.root)
-  self.name = text(self.root, "ui", G.INK, 18, gui.PIVOT_NW)
+  -- The white speech bubble behind the guide's line (dressed on every line in show_line).
+  self.line_bubble = box(self.root)
+  self.name = text(self.root, "ui", Dobo.INK, 18, gui.PIVOT_NW)
   self.role = text(self.root, "body", G.ROLE, 12, gui.PIVOT_NW)
-  self.line = text(self.root, "body", G.INK, 15, gui.PIVOT_NW)
+  self.line = text(self.root, "body", Dobo.INK, 15, gui.PIVOT_NW)
   gui.set_line_break(self.line, true)
   self.buttons = {}
   for i = 1, 2 do
@@ -310,8 +320,8 @@ function init(self)
   -- Not under self.root: the root holds the full talk card and is disabled until one opens, and the
   -- greeting has to draw over the hall without the card's scrim.
   self.bubble = box(nil)
-  self.bubble_name = text(nil, "ui", G.INK, 15, gui.PIVOT_NW)
-  self.bubble_line = text(nil, "body", G.INK, 13, gui.PIVOT_NW)
+  self.bubble_name = text(nil, "ui", Dobo.INK, 15, gui.PIVOT_NW)
+  self.bubble_line = text(nil, "body", Dobo.INK, 13, gui.PIVOT_NW)
   gui.set_line_break(self.bubble_line, true)
   show_bubble(self, false)
   self.bubble_n = 0
@@ -382,17 +392,18 @@ function update(self, dt)
     end
     local line = self.bubble_text or G.bubble_line(bubble, 1)
     local member = Cast.member(bubble.npc) or { name = bubble.npc }
+    -- The pack's white speech bubble (CONTRACT: a guide's speech sits in bubble_1). Its 15 px lip and
+    -- 12.7 px tail need more room than the old flat card, so the text is padded inside it.
+    local pad, top = 16, 12
     local maxw = math.min(240, W * 0.68)
     local lw = measure("body", 13, line)
     local nw = measure("ui", 15, member.name)
-    local w = math.max(90, math.min(maxw, math.max(nw, math.min(maxw - 24, lw)) + 24))
-    local _, lh = measure("body", 13, line, w - 24)
-    local h = 8 + 18 + 2 + lh + 9
+    local w = math.max(120, math.min(maxw, math.max(nw, math.min(maxw - pad * 2, lw)) + pad * 2))
+    local _, lh = measure("body", 13, line, w - pad * 2)
+    local h = top + 18 + 2 + lh + 14
     local x = clamp(8, cx - w / 2, W - 8 - w)
     local y = clamp(8, cy - h - 8, H - 8 - h)
-    -- The kit's cream bubble, at the layout's CSS box (its old texture carried a 60 px shadow margin
-    -- which, uncompensated, inset the card and ran the words out of its left edge).
-    panel(self.bubble, S, "box_cream", x, y, w, h)
+    panel(self.bubble, S, "bubble_1", x, y, w, h)
     if Session.hooks and self.bubble_probe ~= bubble then
       self.bubble_probe = bubble
       local centre = gui.get_position(self.bubble)
@@ -402,9 +413,9 @@ function update(self, dt)
     gui.set_text(self.bubble_line, line)
     gui.set_scale(self.bubble_name, vmath.vector3(15 * css / FONT_PX, 15 * css / FONT_PX, 1))
     gui.set_scale(self.bubble_line, vmath.vector3(13 * css / FONT_PX, 13 * css / FONT_PX, 1))
-    gui.set_position(self.bubble_name, vmath.vector3(S.left + (x + 12) * css, S.top - (y + 8) * css, 0))
-    gui.set_position(self.bubble_line, vmath.vector3(S.left + (x + 12) * css, S.top - (y + 26) * css, 0))
-    gui.set_size(self.bubble_line, vmath.vector3((w - 24) * FONT_PX / 13, 0, 0))
+    gui.set_position(self.bubble_name, vmath.vector3(S.left + (x + pad) * css, S.top - (y + top) * css, 0))
+    gui.set_position(self.bubble_line, vmath.vector3(S.left + (x + pad) * css, S.top - (y + top + 20) * css, 0))
+    gui.set_size(self.bubble_line, vmath.vector3((w - pad * 2) * FONT_PX / 13, 0, 0))
     local metrics = resource.get_text_metrics(gui.get_font_resource("body"), "Ag")
     gui.set_leading(self.bubble_line, 1.35 * FONT_PX / (metrics.max_ascent + metrics.max_descent))
     show_bubble(self, true)

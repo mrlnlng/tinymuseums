@@ -32,7 +32,7 @@ local function hex(s, a)
 end
 local INK, SOFT, SCRIPT = hex("6d402e"), hex("9a7361"), hex("c22252")
 local HOVER_PINK = 0xffd9e4 -- .gamedesktop-app:hover, kept as a kit panel tint on the cream app tile
-local WHITE, GOLD, OK, BAD = hex("ffffff"), hex("f2b233"), hex("4f8a63"), hex("c0533a")
+local WHITE, OK, BAD = hex("ffffff"), hex("4f8a63"), hex("c0533a")
 local EDGE = function(a) return vmath.vector4(139 / 255, 86 / 255, 65 / 255, a) end
 
 local MINIGAMES = { -- minigames/registry.ts
@@ -166,7 +166,7 @@ local function panel(self, name, r, color)
   return kit_node(self, Dobo.panel(kit(self), self.parent, name, r.x, r.y, r.w, r.h, color))
 end
 
--- A kit pill (red primary, cream secondary, wood selected) with a centred label on its painted face.
+-- A kit pill (red primary, cream secondary, yellow selected, white/pink chips) with a centred label.
 local function pill(self, r, color, label, px, upper)
   local s = kit(self)
   local n, face = Dobo.button(s, self.parent, "pill", color, r.x, r.y, r.w, r.h)
@@ -175,17 +175,24 @@ local function pill(self, r, color, label, px, upper)
     color = (color == "red" or color == "green") and WHITE or KIT_INK })
 end
 
--- A kit tick / cross (check_on | check_off | check_x) with its top-left at a CSS point, `size` high.
-local function check(self, state, x, y, size)
-  return kit_node(self, Dobo.check(kit(self), self.parent, state, x, y, size))
+-- A pack glyph (outline set: star, trophy) centred on a CSS point, `size` css px high; `alpha` fades it.
+local function glyph(self, name, cx, cy, size, alpha)
+  local n = kit_node(self, Dobo.glyph(kit(self), self.parent, name, cx, cy, size))
+  if alpha and alpha < 1 then gui.set_color(n, vmath.vector4(1, 1, 1, alpha)) end
+  return n
 end
 
--- Red round close with the pack's cross; the padded hit rect and its "close" focus id stay as before.
+-- The pack's bare tick / red cross (tick_green | x_red) centred on a CSS point, `size` css px high.
+local function mark(self, state, cx, cy, size)
+  local name = state == "on" and "tick_green" or "x_red"
+  return kit_node(self, Dobo.at(kit(self), self.parent, name, cx, cy, size / 16))
+end
+
+-- The pack's close glyph (a red disc with a cream X): no button behind it, per the kit decisions.
+-- The padded hit rect and its "close" focus id stay as before.
 local function close_box(self, r, fn)
-  local s = kit(self)
-  local cx, cy, d = r.x + r.w / 2, r.y + r.h / 2, 26
-  kit_node(self, Dobo.disc(s, self.parent, "round", "red", cx, cy, d))
-  kit_node(self, Dobo.icon(s, self.parent, "close", cx, cy - 1, d * 0.55))
+  local cx, cy = r.x + r.w / 2, r.y + r.h / 2
+  glyph(self, "close", cx, cy, 40)
   hit(self, { x = r.x - 10, y = r.y - 10, w = r.w + 20, h = r.h + 20 }, fn, "close")
 end
 
@@ -222,10 +229,10 @@ local function keys(n, prop, vals, duration, sign)
   gui.animate(n, prop, base + peak * (sign or 1), vmath.vector(curve), duration)
 end
 
--- The old `.button`: a primary red pill or a secondary cream one. The web's 1.035 pulse is dropped; the
--- hit rect, label and action are unchanged.
-local function button(self, r, label, secondary, fn, name)
-  pill(self, r, secondary and "cream" or "red", label)
+-- The old `.button`: a primary red pill, a positive green one, or a secondary cream one. The web's
+-- 1.035 pulse is dropped; the hit rect, label and action are unchanged.
+local function button(self, r, label, tone, fn, name)
+  pill(self, r, tone or "red", label)
   hit(self, r, fn, name)
 end
 
@@ -244,7 +251,7 @@ end
 
 local function stars(self, x, y, count, of, size, pitch)
   for i = 1, of do
-    img(self, "star", { x = x + (i - 1) * pitch, y = y, w = size, h = size }, i <= count and GOLD or EDGE(0.3))
+    glyph(self, "star", x + (i - 1) * pitch + size / 2, y + size / 2, size, i <= count and 1 or 0.25)
   end
 end
 
@@ -373,7 +380,7 @@ local function draw_color(self)
   frame(self, L, "card_red", back)
   text(self, "Color Recall", L.title_text, { font = "title", px = 18, color = SCRIPT })
   if L.streak then
-    pill(self, L.streak, "cream", streak, 12, false)
+    pill(self, L.streak, "pink", streak, 12, false)
   end
   local function swatches(clickable)
     local r = g.round
@@ -389,8 +396,8 @@ local function draw_color(self)
         rect(self, { x = s.x, y = s.y + 2, w = s.w, h = s.h }, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.12 * a), 14)
       end
       local face = framed(self, s, hex(r.options[i], a), vmath.vector4(1, 1, 1, a), 3, 14)
-      local mark = state == "correct" and "on" or (state == "wrong" and "x" or nil)
-      if mark then check(self, mark, s.x + s.w / 2 - 15, s.y + s.h / 2 - 15, 30) end
+      local badge = state == "correct" and "on" or (state == "wrong" and "x" or nil)
+      if badge then mark(self, badge, s.x + s.w / 2, s.y + s.h / 2, 30) end
       if clickable then hit(self, s, function() events(self, g:choose(i)); self.dirty = true end, "swatch" .. i) end
     end
   end
@@ -405,7 +412,7 @@ local function draw_color(self)
     text(self, "Color Recall", L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
     text(self, "A color flashes. Pick it out of four close matches.", L.note, { px = 16, color = SOFT, align = "center", wrap = true, lh = 15 })
     text(self, "Best streak: " .. g.best, L.best, { px = 13, color = SOFT, align = "center" })
-    button(self, L.start, "Start", false, function() events(self, g:start()); self.dirty = true end, "start")
+    button(self, L.start, "Start", "green", function() events(self, g:start()); self.dirty = true end, "start")
   elseif phase == "show" or phase == "mask" then
     rect(self, L.panel, hex(g:panel()), 12)
     text(self, phase == "show" and "Remember this color…" or "Hold it in your mind…", L.prompt, { px = 15, align = "center" })
@@ -417,8 +424,8 @@ local function draw_color(self)
     text(self, ("The correct match was option %d."):format(g.round.answer), L.verdict, { px = 13, color = SOFT, align = "center" })
     text(self, "Streak " .. g.streak, L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
     text(self, "Best streak: " .. g.best, L.note, { px = 16, color = SOFT, align = "center" })
-    button(self, L.buttons[1], "Play again", false, function() events(self, g:start()); self.dirty = true end, "again")
-    button(self, L.buttons[2], "Back", true, function() play("click"); back() end, "back")
+    button(self, L.buttons[1], "Play again", "red", function() events(self, g:start()); self.dirty = true end, "again")
+    button(self, L.buttons[2], "Back", "cream", function() play("click"); back() end, "back")
   end
 end
 
@@ -794,7 +801,7 @@ draw_sketch = function(self)
   local L = Book.sketch(self.W, self.H, phase, t)
   frame(self, L, "card_red", back)
   local mood = game:mood(self.drawing)
-  text(self, game:heading(), { x = L.round.x, y = L.round.y, w = 200, h = L.round.h }, { px = 14, tracking = 0.03 })
+  text(self, game:heading(), { x = L.round.x, y = L.round.y, w = 200, h = L.round.h }, { px = 14, tracking = 0.03, color = KIT_INK })
   if phase ~= "choosing" then
     local sx = L.stars.x
     if game.bonus > 0 then
@@ -812,7 +819,7 @@ draw_sketch = function(self)
     for i, m in ipairs(SG.MODE_ORDER) do
       local r = L.modes_list[i]
       local selected = m == game.mode
-      pill(self, r, selected and "wood" or "cream", SG.MODES[m].label, 12)
+      pill(self, r, selected and "yellow" or "cream", SG.MODES[m].label, 12)
       hit(self, r, function() sketch_events(self, game:set_mode(m)) end, "mode-" .. m)
     end
     text(self, "The less you need to see, the more stars you earn.", L.note, { px = 16, color = SOFT, align = "center", wrap = true, lh = 15 })
@@ -820,7 +827,8 @@ draw_sketch = function(self)
       local r = L.levels_list[i]
       local current = level == game.difficulty
       panel(self, current and "box_blue" or "box_cream", r)
-      text(self, level, { x = r.x + 18, y = r.y, w = 150, h = r.h }, { px = 15, upper = true, tracking = 0.04, color = current and WHITE or INK })
+      kit_node(self, Dobo.at(kit(self), self.parent, current and "radio_on" or "radio_off", r.x + 22, r.y + r.h / 2, 0.85))
+      text(self, level, { x = r.x + 46, y = r.y, w = 150, h = r.h }, { px = 15, upper = true, tracking = 0.04, color = current and WHITE or INK })
       text(self, SG.LEVEL_HINTS[level], { x = r.x, y = r.y, w = r.w - 18, h = r.h }, { font = "body", px = 12.5, color = current and WHITE or SOFT, align = "right" })
       hit(self, r, function() play("select"); sketch_events(self, game:start(level)) end, "level-" .. level)
     end
@@ -841,12 +849,15 @@ draw_sketch = function(self)
     end, "surprise")
   elseif phase == "done" then
     local earned, total = game:earned(), game:total()
-    text(self, ("%d of %d stars"):format(earned, SG.MAX_STARS), L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
+    local label = ("%d of %d stars"):format(earned, SG.MAX_STARS)
+    local _, tw = measure(self, "title", 30, label)
+    glyph(self, "trophy", L.title.x + (L.title.w - tw) / 2 - 28, L.title.y + L.title.h / 2, 40)
+    text(self, label, L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
     local notes = {}
     if game.bonus > 0 then notes[#notes + 1] = ("+%d streak %s, %d in total"):format(game.bonus, game.bonus == 1 and "bonus" or "bonuses", total) end
     notes[#notes + 1] = ("Best on %s, %s: %d · Best streak: %d"):format(spec.label:lower(), game.difficulty, game.best, game.best_streak)
     for i, s in ipairs(notes) do text(self, s, L["note" .. i], { px = 16, color = SOFT, align = "center" }) end
-    button(self, L.buttons[1], share_label, false, function()
+    button(self, L.buttons[1], share_label, "red", function()
       local s = SG.share_text(BRAND, game.mode, game.difficulty, game.scores, game.bonus, (self.base or "") .. "museum")
       Visit.track("sketch_share")
       if html5 then
@@ -857,12 +868,12 @@ draw_sketch = function(self)
         shared(self, "failed")
       end
     end, "share")
-    button(self, L.buttons[2], "Play again", true, function()
+    button(self, L.buttons[2], "Play again", "cream", function()
       sketch_events(self, game:play_again())
       self.reveal, self.focus = nil, nil
       want_round(self, game:round(), false)
     end, "again")
-    button(self, L.buttons[3], "Back to the hall", true, function() play("close"); release_textures(self); open_view(self, nil) end, "back")
+    button(self, L.buttons[3], "Back to the hall", "cream", function() play("close"); release_textures(self); open_view(self, nil) end, "back")
   else
     -- The page: lined paper (repeating 24 px rules) under the clue.
     local pg = L.page
@@ -874,7 +885,7 @@ draw_sketch = function(self)
     elseif phase == "error" then
       text(self, "This sketch smudged.", { x = pg.x, y = pg.y + pg.h / 2 - 34, w = pg.w, h = 14 }, { px = 14, color = SOFT, align = "center" })
       local bw = button_w(self, "Try again")
-      button(self, { x = pg.x + (pg.w - bw) / 2, y = pg.y + pg.h / 2 - 10, w = bw, h = Book.BUTTON_H }, "Try again", false, function()
+      button(self, { x = pg.x + (pg.w - bw) / 2, y = pg.y + pg.h / 2 - 10, w = bw, h = Book.BUTTON_H }, "Try again", "red", function()
         sketch_events(self, game:retry())
       end, "retry")
     end
@@ -882,7 +893,7 @@ draw_sketch = function(self)
       local label = game.streak .. " in a row"
       local _, w = measure(self, "ui", 12, label)
       local r = { x = L.streak.x - w - 20, y = L.streak.y, w = w + 20, h = L.streak.h }
-      pill(self, r, game.streak % SG.STREAK_FOR_BONUS == 0 and "wood" or "cream", label, 12, false)
+      pill(self, r, game.streak % SG.STREAK_FOR_BONUS == 0 and "pink" or "white", label, 12, false)
     end
     text(self, dto and game:message() or spec.question, L.prompt, { px = 15, align = "center" })
     if phase == "guessing" then
@@ -907,8 +918,8 @@ draw_sketch = function(self)
         local lines = t.choice_lines[i]
         local inner = { x = r.x + 12, y = r.y + (r.h - lines * 15.6) / 2, w = r.w - 24, h = lines * 15.6 }
         text(self, c.title, inner, { font = "body", px = 13, align = "center", wrap = lines > 1, lh = 15.6, color = vmath.vector4(INK.x, INK.y, INK.z, a) })
-        local mark = state == "right" and "on" or (state == "wrong" and "x" or nil)
-        if mark then check(self, mark, r.x + r.w - 10, r.y + (r.h - 16) / 2, 16) end
+        local badge = state == "right" and "on" or (state == "wrong" and "x" or nil)
+        if badge then mark(self, badge, r.x + r.w - 18, r.y + r.h / 2, 16) end
         if phase == "guessing" then
           hit(self, r, function()
             if self.reveal then reveal_finish(self.reveal) end
@@ -922,7 +933,7 @@ draw_sketch = function(self)
       end
     end
     if phase == "answered" then
-      button(self, L.next, game.round_index >= SG.ROUNDS and "See my stars" or "Next sketch", false, function()
+      button(self, L.next, game.round_index >= SG.ROUNDS and "See my stars" or "Next sketch", "red", function()
         self.reveal, self.focus = nil, nil
         sketch_events(self, game:next())
       end, "next")
@@ -943,10 +954,10 @@ local function star_burst(self)
   for i = 0, 7 do
     local a = i / 8 * math.pi * 2
     local function at(k) return vmath.vector3(b.x + math.cos(a) * 90 * k, -(b.y + math.sin(a) * 90 * k), 0) end
-    local n = gui.new_box_node(at(e), vmath.vector3(18, 18, 0))
-    gui.set_texture(n, "mg"); gui.play_flipbook(n, "star"); gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
-    gui.set_size(n, vmath.vector3(18, 18, 0))
-    gui.set_color(n, vmath.vector4(GOLD.x, GOLD.y, GOLD.z, 1 - e))
+    local n = gui.new_box_node(at(e), vmath.vector3(18, 17, 0))
+    gui.set_texture(n, Dobo.ICONS); gui.play_flipbook(n, "i_star"); gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+    gui.set_size(n, vmath.vector3(18, 17, 0))
+    gui.set_color(n, vmath.vector4(1, 1, 1, 1 - e))
     gui.set_scale(n, vmath.vector3(0.4 + 0.8 * e, 0.4 + 0.8 * e, 1))
     gui.animate(n, "position", at(1), gui.EASING_OUTQUAD, left)
     gui.animate(n, "scale", vmath.vector3(1.2, 1.2, 1), gui.EASING_OUTQUAD, left)

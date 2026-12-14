@@ -1,0 +1,343 @@
+// Focused paint easel lab for a test-hooks bundle. Runs on the shared browser gate.
+import { createServer } from 'node:http'
+import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { existsSync, readdirSync } from 'node:fs'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import sharp from "sharp"
+import { chromium } from 'playwright'
+import { bootstrap, hallPage, artistPieces, guestNotes } from './fixture-hall.mjs'
+
+const app = fileURLToPath(new URL('..', import.meta.url))
+const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
+const out = process.argv[3] ?? join(app, 'out/lab-field-mix')
+await mkdir(out, { recursive: true })
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' }
+const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
+const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
+
+let lastMix = null, seq = 0, writes = 0, mixes = 0, kit = false, signedWall = null
+const roomArt = await sharp({
+  create: { width: 160, height: 120, channels: 3, background: "#87a8ad" },
+}).png().toBuffer()
+const pots = { 0: { recipe: [[0, 1], [2, 2]] }, 2: { recipe: [[3, 1]] } }
+const visits = []
+const events = []
+// The fixture's doors, the pond door kept by a guide and named, so the guide and the plaque show.
+const doors = JSON.parse(bootstrap()).doors.map((d) => (d.to === 'pond'
+  ? { ...d, label: 'The pond', guide: { npc: 'percy', lines: ['The pond is just through here.', 'Mind the frogs!'] } }
+  : d))
+const server = createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x')
+  let path = normalize(decodeURIComponent(u.pathname)).replace(/^(\.\.[/\\])+/, '')
+  if (path.endsWith('/')) path += 'index.html'
+  const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  const read = async () => { let b = ''; for await (const c of req) b += c; try { return JSON.parse(b) } catch { return null } }
+  if (path === '/api/bootstrap') {
+    if (u.searchParams.get("room") === "r-paintlab") return json(200, {
+      v: 1, doors,
+      room: {
+        slug: "r-paintlab", theme: "cozy", ownerName: "Rose", open: false, canEdit: true, width: 12, dust: [],
+        placements: [{ id: "fixture-art", kind: "painting", ref: "art:fixture-art", zone: "wall", x: 6, y: 1.9 }],
+      },
+    })
+    return json(200, { v: 1, doors })
+  }
+  if (path === "/api/art/fixture-art/image") return res.writeHead(200, { "content-type": "image/png" }).end(roomArt)
+  if (path === "/api/paint") return json(200, {
+    tubes: { 0: 4, 2: 5, 3: 5, 4: 5, 7: 2 }, pots, canvases: { postcard: 2, study: 1, gallery: 1 },
+    slots: { total: 2, used: 1 }, active: [{ id: "canvas", canvasId: "postcard" }],
+    portfolio: process.env.ROOMCAP ? Array.from({ length: 24 }, (_, n) => ({
+      id: "kept-" + n, canvasId: "postcard", status: "signed",
+    })) : [], pigmentsVersion: 1, starterKitClaimed: kit,
+  })
+  if (path === "/api/paint/pots/mix") {
+    const body = await read()
+    if (body.well !== 1 || body.recipe.length < 1) return json(400, { error: "bad_recipe" })
+    lastMix = body.recipe
+    mixes++
+    return json(200, { tubes: { 0: 4, 2: 5 }, pots: { ...pots, 1: { recipe: body.recipe } } })
+  }
+  if (path === "/api/paint/paintings/canvas") return json(200, {
+    painting: { id: "canvas", canvasId: "postcard", status: "active", bytes: 0, undoFloor: 0 },
+    batches: [],
+  })
+  if (path === "/api/paint/paintings/canvas/sign") {
+    const body = await read()
+    if (!body.wall) return json(409, { error: "choose_wall_spot" })
+    signedWall = body.wall
+    return json(200, { ok: true, status: "appraising" })
+  }
+  if (path === "/api/paint/paintings/canvas/strokes") {
+    const body = await read()
+    if (body.truncateTo !== undefined) return json(200, { seq: --seq, pots, strokeCount: 0 })
+    writes++
+    return json(200, { seq: ++seq, pots, strokeCount: writes })
+  }
+  if (path === "/api/paint/starter-kit") {
+    kit = true
+    return json(200, { tubes: { 0: 5, 1: 5, 2: 5, 3: 5, 4: 5 }, pots, canvases: { postcard: 1 }, starterKitClaimed: true, easelSlots: 2 })
+  }
+  if (path === "/api/wallet") return json(200, { balance: 1000, items: [], bait: {}, today: {} })
+  if (path === '/api/me') return json(200, { member: (process.env.SHOP || process.env.ROOMPAINT) ? { id: "fixture-painter" } : null })
+  if (path === '/api/guestboard') return json(200, guestNotes())
+  if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
+  if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
+  if (path === '/api/presence/ticket') return json(404, { error: 'off' })
+  if (path === '/api/wallet/claim') { await read(); return res.writeHead(401).end() }
+  if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
+  const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
+  if (artist) { const body = artistPieces(artist[1]); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(404).end() }
+  try {
+    const file = path.startsWith('/pieces/') ? pieceMap[path] : join(root, path)
+    if (!file) throw new Error('not mapped')
+    const data = await readFile(file)
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(data)
+  } catch { res.writeHead(404).end() }
+})
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+
+const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
+const SIZES = [
+  [390, 844], [757, 283], [1440, 900],
+].filter(([w, h]) => !process.env.ONLY || process.env.ONLY === `${w}x${h}`)
+let failed = false
+for (const [width, height] of SIZES) {
+  const label = `${width}x${height}`
+  const touch = width < 1000
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch })
+  const errors = []
+  page.on("pageerror", (e) => errors.push(String(e)))
+  page.on("console", (m) => {
+    const line = m.text()
+    if (process.env.LAB_DEBUG && /TM_EASEL_INPUT|TM_PALETTE_INPUT/.test(line)) console.log(line)
+    if (/ERROR:SCRIPT|ERROR:RESOURCE:.*easel|stack traceback/.test(line)) errors.push(line)
+  })
+  await page.addInitScript(() => {
+    for (const key of ["swipe-hint", "peanut-welcome", "keep-sideways"]) {
+      sessionStorage.setItem("tiny-museum:" + key, "1")
+    }
+  })
+  try {
+    const insets = touch && width > height ? "&insets=47,47,0,21" : ""
+    kit = false
+    await page.goto(`http://127.0.0.1:${server.address().port}/?tm=1&nodebug=1${insets}${process.env.SHOP ? "&talk=bun" : ""}${process.env.ROOMPAINT ? "&room=r-paintlab&paint_room=1" : ""}`)
+    await page.waitForFunction(() => window.__tmLayout?.w > 0, undefined, { timeout: 25000 })
+    const touchInput = touch ? await page.context().newCDPSession(page) : null
+    const tap = async (x, y) => {
+      if (touchInput) {
+        await touchInput.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
+        await page.waitForTimeout(90)
+        await touchInput.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      } else {
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await page.waitForTimeout(90)
+        await page.mouse.up()
+      }
+    }
+    if (process.env.PRACTICE) {
+      // A guest's practice easel: local store, no /api/paint calls. Menu, then a created Postcard.
+      await page.evaluate(() => { window.__tmPaintOpen = "practice" })
+      await page.waitForFunction(() => window.__tmPaintCreate?.x > 0, undefined, { timeout: 10000 })
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: join(out, label + "-practice-menu.png") })
+      const create = await page.evaluate(() => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        return { x: r.x + window.__tmPaintCreate.x * r.width / window.__tmLayout.w, y: r.y + window.__tmPaintCreate.y * r.height / window.__tmLayout.h }
+      })
+      await tap(create.x, create.y)
+      await page.waitForFunction(() => window.__tmPaintCanvas?.w > 0, undefined, { timeout: 10000 })
+      await page.waitForTimeout(500)
+      await page.screenshot({ path: join(out, label + "-practice-canvas.png") })
+      if (errors.length) throw new Error(errors.join(" | "))
+      console.log("PASS", label)
+      continue
+    }
+    if (process.env.ROOMPAINT) {
+      await page.waitForFunction(() => window.__tmRoomEasel?.x, undefined, { timeout: 25000 })
+      const visible = () => page.evaluate(() => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        const p = window.__tmRoomEasel
+        const l = window.__tmLayout
+        return {
+          x: r.x + p.x * r.width / l.w, y: r.y + p.y * r.height / l.h,
+          visible: p.x > 15 && p.x < l.w - 30,
+        }
+      })
+      let easel = await visible()
+      if (!easel.visible) {
+        await page.keyboard.down("ArrowRight")
+        await page.waitForTimeout(1200)
+        await page.keyboard.up("ArrowRight")
+        await page.waitForTimeout(600)
+        easel = await visible()
+      }
+      if (!easel.visible) throw new Error("could not reach the room easel")
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: join(out, label + "-room.png") })
+      await tap(easel.x, easel.y)
+      await page.waitForFunction(() => window.__tmPaintEaselShown === true, undefined, { timeout: 8000 })
+      await page.screenshot({ path: join(out, label + "-room-easel.png") })
+      if (process.env.ROOMCAP) {
+        const probe = (name) => page.evaluate((name) => {
+          const r = document.querySelector("canvas").getBoundingClientRect()
+          const p = window[name]
+          const l = window.__tmLayout
+          return { x: r.x + p.x * r.width / l.w, y: r.y + p.y * r.height / l.h }
+        }, name)
+        let p = await probe("__tmPaintResume")
+        await tap(p.x, p.y)
+        await page.waitForFunction(() => !!window.__tmPaintSign, undefined, { timeout: 8000 })
+        p = await probe("__tmPaintSign")
+        await tap(p.x, p.y)
+        await page.waitForFunction(() => window.__tmPaintConfirm?.wall === false, undefined, { timeout: 8000 })
+        p = await probe("__tmPaintConfirm")
+        await tap(p.x, p.y)
+        await page.waitForTimeout(500)
+        await page.screenshot({ path: join(out, label + "-choose-wall.png") })
+        await tap(easel.x, easel.y - 80)
+        await page.waitForFunction(() => window.__tmPaintConfirm?.wall === true, undefined, { timeout: 8000 })
+        p = await probe("__tmPaintConfirm")
+        await tap(p.x, p.y)
+        await page.waitForTimeout(650)
+        if (!signedWall || signedWall.x < 0.9 || signedWall.y < 0.25) throw new Error("wall spot was not sent when signing")
+      }
+      if (errors.length) throw new Error(errors.join(" | "))
+      console.log("PASS", label)
+      continue
+    }
+    if (process.env.SHOP) {
+      await page.waitForFunction(() => window.__tmOchreShop?.x > 0, undefined, { timeout: 10000 })
+      const ochre = await page.evaluate(() => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        return { x: r.x + window.__tmOchreShop.x * r.width / window.__tmLayout.w,
+          y: r.y + window.__tmOchreShop.y * r.height / window.__tmLayout.h }
+      })
+      await tap(ochre.x, ochre.y)
+      await page.waitForFunction(() => window.__tmShop?.w > 0, undefined, { timeout: 10000 })
+      const shopPoint = (kind) => page.evaluate((kind) => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        const p = window.__tmShop
+        const x = kind === "collect" ? p.collectX : p.tabX + (kind + 0.45) * p.tabW
+        const y = kind === "collect" ? p.collectY : p.tabY
+        return { x: r.x + x * r.width / p.layoutW, y: r.y + y * r.height / p.layoutH }
+      }, kind)
+      await page.waitForTimeout(450)
+      await page.screenshot({ path: join(out, label + "-paints.png") })
+      const collect = await shopPoint("collect")
+      await tap(collect.x, collect.y)
+      await page.waitForFunction(() => window.__tmShop?.owned, undefined, { timeout: 10000 })
+      const column = await page.evaluate(() => window.__tmShop?.column === true)
+      for (const [index, name] of [[1, "canvases"], [2, "easels"]]) {
+        if (column) {
+          // The column layout is one scrolling sheet: wheel down over it until the section tab follows.
+          const box = await page.evaluate(() => {
+            const r = document.querySelector("canvas").getBoundingClientRect()
+            const p = window.__tmShop
+            return { x: r.x + (p.x + p.w / 2) * r.width / p.layoutW, y: r.y + (p.y + p.h * 0.6) * r.height / p.layoutH }
+          })
+          await page.mouse.move(box.x, box.y)
+          for (let i = 0; i < 40 && (await page.evaluate(() => window.__tmShop?.tab)) < index + 1; i++) {
+            await page.mouse.wheel(0, 120)
+            await page.waitForTimeout(120)
+          }
+          if (index === 2) for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 200)
+          await page.waitForTimeout(250)
+        } else {
+          const tab = await shopPoint(index)
+          await tap(tab.x, tab.y)
+          await page.waitForFunction((n) => window.__tmShop?.tab === n, index + 1, { timeout: 7000 })
+        }
+        await page.screenshot({ path: join(out, label + "-" + name + ".png") })
+      }
+      if (errors.length) throw new Error(errors.join(" | "))
+      console.log("PASS", label)
+      continue
+    }
+    await page.evaluate(() => { window.__tmPaintOpen = "fixture-painter" })
+    await page.waitForFunction(() => window.__tmPaintCanvas?.w > 0, undefined, { timeout: 10000 })
+    const canvas = await page.evaluate(() => {
+      const r = document.querySelector("canvas").getBoundingClientRect()
+      const { x, y, w, h } = window.__tmPaintCanvas
+      const scaleX = r.width / window.__tmLayout.w
+      const scaleY = r.height / window.__tmLayout.h
+      return { x: r.x + x * scaleX, y: r.y + y * scaleY, w: w * scaleX, h: h * scaleY }
+    })
+    if (process.env.PALETTE) {
+      const button = await page.evaluate(() => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        const p = window.__tmPaintPaletteButton
+        return { x: r.x + p.x * r.width / window.__tmLayout.w, y: r.y + p.y * r.height / window.__tmLayout.h }
+      })
+      if (process.env.LAB_DEBUG) console.log("palette button page coords", button,
+        await page.evaluate(() => ({ layout: window.__tmLayout, probe: window.__tmPaintPaletteButton })))
+      await tap(button.x, button.y)
+      await page.waitForFunction(() => window.__tmPalette?.w > 0, undefined, { timeout: 10000 })
+      await page.waitForTimeout(350)
+      const palettePoint = (xKey, yKey, half) => page.evaluate(({ xKey, yKey, half }) => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        const p = window.__tmPalette
+        return {
+          x: r.x + (p[xKey] + (half ? p.w / 2 : 0)) * r.width / p.layoutW,
+          y: r.y + (p[yKey] + (half ? p.h / 2 : 0)) * r.height / p.layoutH,
+        }
+      }, { xKey, yKey, half })
+      const shot = (name) => page.screenshot({ path: join(out, label + "-" + name + ".png") })
+      const cell = (col, row) => page.evaluate(({ col, row }) => {
+        const r = document.querySelector("canvas").getBoundingClientRect()
+        const p = window.__tmPalette
+        return { x: r.x + (p.fx + (col - 1) * p.fdx) * r.width / p.layoutW, y: r.y + (p.fy + (row - 1) * p.fdy) * r.height / p.layoutH }
+      }, { col, row })
+      await shot("plain")
+      const light = await cell(5, 2)
+      await tap(light.x, light.y)
+      await page.waitForTimeout(350)
+      await shot("light")
+      const well = await palettePoint("wellX", "wellY", false)
+      await tap(well.x, well.y)
+      await page.waitForTimeout(350)
+      const primary = await palettePoint("mixX", "mixY", false)
+      const before = mixes
+      await tap(primary.x, primary.y)
+      await page.waitForTimeout(1000)
+      console.log("MIX", JSON.stringify(lastMix))
+      if (mixes <= before || errors.length) throw new Error("the palette mix did not save " + errors.join("|"))
+      await page.screenshot({ path: join(out, label + ".png") })
+      console.log("PASS", label)
+      continue
+    }
+    await tap(canvas.x + canvas.w * 0.3, canvas.y + canvas.h * 0.5)
+    await page.mouse.move(canvas.x + canvas.w * 0.37, canvas.y + canvas.h * 0.64)
+    await page.mouse.down()
+    await page.mouse.move(canvas.x + canvas.w * 0.65, canvas.y + canvas.h * 0.36, { steps: 12 })
+    await page.mouse.up()
+    await page.waitForTimeout(700)
+    const screenshot = await page.screenshot({ path: join(out, label + ".png") })
+    const dpr = touch ? 2 : 1
+    const { data, info } = await sharp(screenshot).raw().toBuffer({ resolveWithObject: true })
+    let green = 0
+    for (let y = Math.ceil((canvas.y + canvas.h * 0.15) * dpr); y < (canvas.y + canvas.h * 0.85) * dpr; y++) {
+      for (let x = Math.ceil((canvas.x + canvas.w * 0.15) * dpr); x < (canvas.x + canvas.w * 0.85) * dpr; x++) {
+        const i = (y * info.width + x) * info.channels
+        if (data[i + 1] - data[i] > 35 && data[i + 1] - data[i + 2] > 35) green++
+      }
+    }
+    if (green < 40) throw new Error("the painted stroke is missing from the canvas")
+    const previous = writes
+    await page.keyboard.press("Escape")
+    await page.waitForTimeout(700)
+    if (writes <= previous || errors.length) throw new Error("a stroke did not save or script errors were recorded")
+    console.log("PASS", label)
+  } catch (error) {
+    failed = true
+    await page.screenshot({ path: join(out, label + "-failure.png") })
+    console.error("FAIL", label, String(error), errors)
+  } finally {
+    await page.close()
+  }
+}
+await browser.close()
+server.close()
+process.exitCode = failed ? 1 : 0

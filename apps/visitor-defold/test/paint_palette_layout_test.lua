@@ -1,5 +1,5 @@
 -- lua/paint_palette_layout.lua at every target size: containment, no overlap, touch targets,
--- 12 wells + uses readout visible, canvas left usable.
+-- 12 wells, the chip field and pour button visible, canvas sliver kept.
 local P = require "lua.paint_palette_layout"
 
 -- Canvas floor asserted everywhere: short side >= 160 px, long/short <= 3, and it must not be empty.
@@ -64,36 +64,28 @@ for _, case in ipairs(SIZES) do
     end
   end)
 
-  test(name .. ": touch targets >= 44", function()
+  test(name .. ": touch targets (42+ upright and desktop, 34+ sideways: the mock's 40px well pitch)", function()
+    local floor = mode == "rail" and 34 or 42
     for _, e in ipairs(P.interactive(l)) do
-      ok(e.rect.w >= 44 and e.rect.h >= 44, e.name .. " is " .. e.rect.w .. "x" .. e.rect.h)
+      ok(e.rect.w >= floor and e.rect.h >= floor, e.name .. " is " .. e.rect.w .. "x" .. e.rect.h)
     end
   end)
 
-  test(name .. ": wells, four part rows, status area and save button", function()
-    eq(#l.wells, l.wells_per)
-    ok(l.wells_per == (mode == "rail" and 4 or 12))
-    eq(#l.rows, 4)
-    for i = 1, #l.wells do eq(l.wells[i].w, l.wells[i].h, "well " .. i .. " round") end
-    ok(l.uses.h >= 36 and l.uses.w >= 150, "uses area")
+  test(name .. ": 12 wells, a 9 x 7 field inside the board, pour button, tube rack", function()
+    eq(#l.wells, 12)
+    local f, b = l.field, l.board
+    ok(f.rect.x >= b.x and f.rect.y >= b.y and f.rect.x + f.rect.w <= b.x + b.w and f.rect.y + f.rect.h <= b.y + b.h, "field in board")
+    eq(select(1, P.cell_at(l, f.x0, f.y0)), 1)
+    eq(select(2, P.cell_at(l, f.x0 + 8 * f.dx, f.y0 + 6 * f.dy)), 7)
+    eq(P.cell_at(l, b.x - 1, b.y - 1), nil)
     ok(l.primary.w >= 150)
+    ok(l.rack.per_page >= 5)
+    eq(#l.rack.cells, l.rack.per_page)
   end)
 
-  test(name .. ": canvas keeps a usable shape", function()
+  test(name .. ": canvas keeps its sliver and the panel stays in the safe area", function()
     local c = l.canvas
-    if mode ~= "sheet" then -- the upright sheet covers almost the whole screen (mock)
-      ok(math.min(c.w, c.h) >= CANVAS_MIN_SIDE, "canvas short side " .. math.min(c.w, c.h))
-      ok(math.max(c.w, c.h) / math.min(c.w, c.h) <= CANVAS_MAX_RATIO, "canvas ratio")
-    end
-    ok(c.y >= s.t and c.x >= s.l and c.x + c.w <= w - s.r)
-  end)
-
-  test(name .. ": tube rack fits and pages", function()
-    local rk = l.rack
-    ok(rk.per_row >= 4, "at least 4 tubes per row")
-    eq(rk.per_page, rk.per_row * rk.rows)
-    eq(#rk.cells, rk.per_page)
-    ok(rk.cell_w >= 44 and rk.cell_h >= 44)
+    ok(c.h >= 1 and c.y >= s.t and c.x >= s.l and c.x + c.w <= w - s.r)
   end)
 end
 
@@ -104,23 +96,15 @@ test("mode rules at the 500 short-side boundary", function()
   eq(P.compute(900, 500).mode, "dock")
 end)
 
-test("rail sits on the right, dock on the left, sheet at the bottom", function()
-  local r = P.compute(757, 283, { safe = { r = 44 } })
-  eq(r.panel.x + r.panel.w, 757 - 44)
-  eq(r.canvas.x + r.canvas.w, r.panel.x)
-  local d = P.compute(1440, 900)
-  eq(d.panel.x, 0)
-  eq(d.canvas.x, d.panel.w)
+test("sheet sits at the bottom above the toolbar strip, wide card is centred", function()
   local s = P.compute(390, 844, { toolbar_h = 60 })
   eq(s.panel.y + s.panel.h, 844 - 60)
-  eq(s.canvas.y + s.canvas.h, s.panel.y)
   ok(s.canvas.h >= 1)
-end)
-
-test("dock rack is one row that pages", function()
+  eq(s.rack.per_page, 7)
   local d = P.compute(1440, 900)
-  eq(d.rack.rows, 1)
-  ok(d.rack.per_page >= 7)
+  ok(math.abs((d.panel.x + d.panel.w / 2) - 720) <= 1 and math.abs((d.panel.y + d.panel.h / 2) - 450) <= 1)
+  ok(d.k > 1, "desktop card is scaled up")
+  eq(d.rack.per_page, 5)
 end)
 
 test("mix names", function()

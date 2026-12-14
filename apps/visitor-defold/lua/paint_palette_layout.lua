@@ -1,26 +1,23 @@
--- Mixing-table geometry for the Paint feature (mocks: output/paint-mocks/02-mixing-*.png).
+-- Mixing-table geometry for the Paint feature: the "chip field" (mocks: output/paint-mocks/mixing-options/F2-painted-*.png).
 -- Pure numbers, no Defold calls. M.compute(w, h, opts) returns screen-pixel rects { x, y, w, h }
 -- (origin top-left, y grows downward) that palette.gui_script places nodes from.
 --
--- Modes: upright phone (short side < 500, h >= w) -> "sheet" (cream sheet filling the bottom, canvas sliver above);
---        sideways phone (short side < 500, w > h)  -> "rail" (two-column panel on the right, canvas beside it);
---        tablet / desktop (short side >= 500)       -> "dock" (the sheet docked left of the canvas).
+-- Two reference frames, both copied from the mocks and scaled to fit:
+--   upright phone (short side < 500, h >= w) -> "sheet": the cream sheet fills the bottom (382 x 774 ref), canvas = a sliver above;
+--   sideways phone and tablet / desktop       -> "rail" / "dock": one wide card (733 x 259 ref), centred.
+-- opts (all optional): safe = { l, t, r, b } insets in px; toolbar_h = strip kept under the sheet (default 0).
 --
--- opts (all optional): safe = { l, t, r, b } insets in px; toolbar_h = strip kept under the canvas (default 56).
---
--- Result: mode, panel, canvas, title, close, swatch, name, [card, kicker, bar, hint (sheet/dock only)],
---   rows[1..4] = { row, tube, name, pips, minus, count, plus }, uses (status/notice area),
---   tubes_label, rack{ rect, cells, per_row, rows, per_page, cell_w, cell_h, dots },
---   lighter, darker, wells_label, wells (wells_per rects), wells_per (12 sheet/dock, 4 rail: swipe for the rest),
---   primary (Save to well), pip (pip width, gap).
+-- Result: mode, k (scale), panel, canvas, handle (sheet only), title, flower, close, cradle_a, cradle_b, result { cx, cy, d },
+--   board, hole, field { x0, y0, dx, dy, d, rect } (centre of col 1 / row 1, pitch, daub diameter, drag area),
+--   white / black { cx, cy, d } markers, rack{ rect, cells, per_row, rows, per_page, cell_w, cell_h, dots, tube_h, pips_y },
+--   wells (12 rects) + well_d, wells_per, primary (Pour into well N), sparkles.
 local M = {}
 
 M.MIN_TOUCH = 44
-M.LABEL_H = 18
-M.DEFAULT_TOOLBAR_H = 56
+M.DEFAULT_TOOLBAR_H = 0
 M.PHONE_SHORT_SIDE = 500
 M.WELLS = 12
-M.ROWS = 4
+M.COLS, M.ROWS = 9, 7
 
 local function rect(x, y, w, h)
   return { x = math.floor(x + 0.5), y = math.floor(y + 0.5), w = math.floor(w + 0.5), h = math.floor(h + 0.5) }
@@ -28,124 +25,78 @@ end
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
-local function shift(t, dx, dy)
-  if type(t) ~= "table" then return end
-  if t.x and t.w then t.x, t.y = t.x + dx, t.y + dy; return end
-  for _, v in pairs(t) do shift(v, dx, dy) end
+local function r(x, y, w, h) return { x = x, y = y, w = w, h = h } end
+
+-- Reference frames, relative to the panel's top-left. Numbers read off the F2 mocks (see build3.mjs).
+local function upright_ref()
+  local f = { pw = 382, ph = 774 }
+  f.handle = r(159, 12, 64, 12)
+  f.title = r(20, 30, 210, 40)
+  f.flower = r(228, 23, 48, 39)
+  f.close = r(318, 24, 48, 48)
+  f.cradle_a, f.cradle_b = r(26, 88, 76, 98), r(280, 88, 76, 98)
+  f.tube_h = 70
+  f.result = { cx = 191, cy = 134, d = 96 }
+  f.sparkles = { { cx = 146, cy = 90, w = 18 }, { cx = 242, cy = 180, w = 14 } }
+  f.board = r(10, 204, 362, 268)
+  f.hole = r(336, 444, 24, 18)
+  f.white, f.black = { cx = 36, cy = 236, d = 20 }, { cx = 36, cy = 438, d = 20 }
+  f.field = { x0 = 68, y0 = 238, dx = 32.4, dy = 33.2, d = 24 }
+  f.rack = { x = 22, y = 487, pitch = 48.3, cell_w = 48, cell_h = 88, n = 7, tube_h = 58, tube_cy = 33, pips_y = 79 }
+  f.wells = { x = 59, y = 594, pitch = 46, hit = 45, d = 34, cols = 6 }
+  f.primary = r(20, 690, 342, 56)
+  return f
 end
 
--- Tubes in a row of 44+ px cells; more tubes than a page holds are reached by swiping over rack.rect.
-local function rack(x, y, cw, cell_h, min_w)
-  local n = math.max(1, math.floor(cw / min_w))
-  local cell_w = math.floor(cw / n)
-  local cells = {}
-  for c = 0, n - 1 do cells[c + 1] = rect(x + c * cell_w, y, cell_w, cell_h) end
-  return {
-    rect = rect(x, y, cell_w * n, cell_h), cells = cells, cell_w = cell_w, cell_h = cell_h,
-    per_row = n, rows = 1, per_page = n,
-    dots = rect(x, y + cell_h, cw, 4),
-  }
+local function wide_ref()
+  local f = { pw = 733, ph = 259 }
+  f.title = nil
+  f.close = r(18, 14, 44, 44)
+  f.cradle_a, f.cradle_b = r(22, 170, 58, 74), r(108, 170, 58, 74)
+  f.tube_h = 52
+  f.result = { cx = 100, cy = 122, d = 68 }
+  f.board = r(182, 12, 288, 235)
+  f.hole = r(442, 222, 24, 18)
+  f.white, f.black = { cx = 200, cy = 38, d = 14 }, { cx = 200, cy = 220, d = 14 }
+  f.field = { x0 = 224, y0 = 39, dx = 25.2, dy = 30.2, d = 18.5 }
+  f.rack = { x = 478, y = 14, pitch = 49, cell_w = 48, cell_h = 84, n = 5, tube_h = 52, tube_cy = 30, pips_y = 74 }
+  f.wells = { x = 486, y = 112, pitch = 40, hit = 39, d = 32, cols = 6 }
+  f.primary = r(486, 194, 232, 46)
+  return f
 end
 
--- Pips are 10 per row (the part cap); fit them to the room beside the tube picture.
-local function pip_size(room)
-  local w = clamp(math.floor((room - 9 * 3) / 10), 6, 9)
-  return { w = w, gap = clamp(math.floor((room - 10 * w) / 9), 2, 3) }
-end
-
-local function row_parts(x, y, w, pitch, name_x)
-  local pad = 44
-  local plus = rect(x + w - pad, y, pad, pad)
-  local count = rect(plus.x - 36, y, 36, pad)
-  local minus = rect(count.x - pad, y, pad, pad)
-  return {
-    row = rect(x, y, w, pitch - 4), tube = rect(x + 2, y + 2, 16, 40),
-    name = rect(x + name_x, y + 3, minus.x - (x + name_x) - 4, 18),
-    pips = rect(x + name_x, y + 24, minus.x - (x + name_x) - 4, 14),
-    minus = minus, count = count, plus = plus,
-  }
-end
-
--- Vertical metrics, roomiest first; compute() takes the first that fits the room.
-local LEVELS = {
-  { top = 22, card = 92, hint = 54, pitch = 50, gap = 6, save = 52 },
-  { top = 16, card = 86, hint = 50, pitch = 46, gap = 5, save = 48 },
-  { top = 10, card = 76, hint = 44, pitch = 46, gap = 3, save = 44 },
-}
-local TUBE_H, PILL_H, WELL = 34, 20, 44
-
--- One column (sheet / dock): title + close, mix card, hint, rows, tubes, lighter / darker, wells, save.
-local function stack(x, y, cw, m)
-  local out = { wells = {}, wells_per = M.WELLS }
-  local cy = y + m.top
-  out.title = rect(x, cy, cw - 52, 44)
-  out.close = rect(x + cw - 44, cy, 44, 44)
-  cy = cy + 44 + m.gap
-  out.card = rect(x, cy, cw, m.card)
-  local sd = math.min(74, m.card - 12)
-  out.swatch = rect(x + 13, cy + (m.card - sd) / 2, sd, sd)
-  local tx, tw = x + 13 + sd + 9, cw - (13 + sd + 9) - 14
-  out.kicker = rect(tx, cy + math.floor(m.card * 0.13), tw, 16)
-  out.name = rect(tx, cy + math.floor(m.card * 0.13) + 18, tw, 24)
-  out.bar = rect(tx, cy + m.card - math.floor(m.card * 0.3), tw, 10)
-  cy = cy + m.card + m.gap
-  out.hint = rect(x, cy, cw, m.hint)
-  out.uses = out.hint
-  cy = cy + m.hint + m.gap + 2
-  out.rows = {}
-  for i = 1, M.ROWS do out.rows[i] = row_parts(x, cy + (i - 1) * m.pitch, cw, m.pitch, 27) end
-  out.pip = pip_size(out.rows[1].pips.w)
-  cy = cy + M.ROWS * m.pitch + 2
-  out.tubes_label = rect(x, cy, cw, M.LABEL_H)
-  cy = cy + M.LABEL_H + 2
-  out.rack = rack(x, cy, cw, TUBE_H + 4 + PILL_H, 46)
-  cy = cy + TUBE_H + 4 + PILL_H + m.gap
-  local bw = math.floor((cw - 12) / 2)
-  out.lighter = rect(x, cy, bw, 44)
-  out.darker = rect(x + cw - bw, cy, bw, 44)
-  cy = cy + 44 + m.gap + 2
-  out.wells_label = rect(x, cy, cw, M.LABEL_H)
-  cy = cy + M.LABEL_H + 2
-  local gap = (cw - 6 * WELL) / 5
-  for i = 0, M.WELLS - 1 do
-    out.wells[i + 1] = rect(x + (i % 6) * (WELL + gap), cy + math.floor(i / 6) * (WELL + 8), WELL, WELL)
+-- Place a reference frame: scale k, panel top-left at (ox, oy).
+local function place(f, k, ox, oy)
+  local function R(a) return rect(ox + a.x * k, oy + a.y * k, a.w * k, a.h * k) end
+  local function C(a) return { cx = ox + a.cx * k, cy = oy + a.cy * k, d = a.d * k } end
+  local out = { k = k, panel = rect(ox, oy, f.pw * k, f.ph * k) }
+  for _, key in ipairs({ "handle", "title", "flower", "close", "cradle_a", "cradle_b", "board", "hole", "primary" }) do
+    if f[key] then out[key] = R(f[key]) end
   end
-  cy = cy + 2 * WELL + 8 + m.gap + 2
-  out.primary = rect(x, cy, cw, m.save)
-  cy = cy + m.save
-  return out, cy - y
-end
-
--- Sideways phone: left column = swatch + title + the four part rows; right column = close, tubes,
--- lighter / darker, a four-well strip (swipe for the rest) and Save.
-local function rail(x, y, panel_w, panel_h)
-  local out = { wells = {}, wells_per = 4 }
-  local pad, lw = 12, 246
-  local lx, rx = x + pad, x + pad + lw + 10
-  local rw = panel_w - (rx - x) - pad
-  local ty = y + 6
-  out.swatch = rect(lx, ty, 52, 52)
-  out.title = rect(lx + 62, ty + 2, lw - 62, 24)
-  out.name = rect(lx + 62, ty + 28, lw - 62, 22)
-  out.rows = {}
-  for i = 1, M.ROWS do out.rows[i] = row_parts(lx, ty + 60 + (i - 1) * 46, lw, 46, 27) end
-  out.pip = pip_size(out.rows[1].pips.w)
-  local r4 = out.rows[4].row
-  out.uses = rect(r4.x, r4.y, r4.w, r4.h)
-  out.tubes_label = rect(rx, ty + 2, rw - 52, M.LABEL_H)
-  out.close = rect(rx + rw - 44, ty, 44, 44)
-  local cy = ty + 44 + 2
-  out.rack = rack(rx, cy, rw, 58, 44)
-  cy = cy + 58 + 4
-  local bw = math.floor((rw - 8) / 2)
-  out.lighter = rect(rx, cy, bw, 44)
-  out.darker = rect(rx + rw - bw, cy, bw, 44)
-  cy = cy + 44 + 4
-  local gap = (rw - 4 * WELL) / 3
-  for i = 0, 3 do out.wells[i + 1] = rect(rx + i * (WELL + gap), cy, WELL, WELL) end
-  out.wells_label = rect(rx, cy, rw, WELL)
-  cy = cy + WELL + 4
-  out.primary = rect(rx, cy, rw, 44)
+  out.result, out.white, out.black = C(f.result), C(f.white), C(f.black)
+  out.sparkles = {}
+  for i, sp in ipairs(f.sparkles or {}) do out.sparkles[i] = { cx = ox + sp.cx * k, cy = oy + sp.cy * k, w = sp.w * k } end
+  out.tube_h = f.tube_h * k
+  local fd = f.field
+  out.field = { x0 = ox + fd.x0 * k, y0 = oy + fd.y0 * k, dx = fd.dx * k, dy = fd.dy * k, d = fd.d * k }
+  out.field.rect = rect(out.field.x0 - out.field.dx / 2, out.field.y0 - out.field.dy / 2,
+    out.field.dx * M.COLS, out.field.dy * M.ROWS)
+  local rk = f.rack
+  local cells = {}
+  for c = 0, rk.n - 1 do cells[c + 1] = rect(ox + (rk.x + c * rk.pitch) * k, oy + rk.y * k, rk.cell_w * k, rk.cell_h * k) end
+  out.rack = {
+    rect = rect(ox + rk.x * k, oy + rk.y * k, (rk.pitch * (rk.n - 1) + rk.cell_w) * k, rk.cell_h * k),
+    cells = cells, per_row = rk.n, rows = 1, per_page = rk.n, cell_w = cells[1].w, cell_h = cells[1].h,
+    dots = rect(ox + rk.x * k, oy + (rk.y + rk.cell_h) * k, (rk.pitch * (rk.n - 1) + rk.cell_w) * k, 4),
+    tube_h = rk.tube_h * k, tube_cy = rk.tube_cy * k, pips_y = rk.pips_y * k,
+  }
+  local wl = f.wells
+  out.wells, out.wells_per, out.well_d = {}, M.WELLS, wl.d * k
+  for i = 0, M.WELLS - 1 do
+    local cx = wl.x + (i % wl.cols) * wl.pitch + wl.d / 2
+    local cy = wl.y + math.floor(i / wl.cols) * wl.pitch + wl.d / 2
+    out.wells[i + 1] = rect(ox + (cx - wl.hit / 2) * k, oy + (cy - wl.hit / 2) * k, wl.hit * k, wl.hit * k)
+  end
   return out
 end
 
@@ -159,73 +110,59 @@ function M.compute(w, h, opts)
 
   if math.min(w, h) >= M.PHONE_SHORT_SIDE then
     mode = "dock"
-    local pw = clamp(math.floor(uw * 0.3 + 0.5), 360, 440)
-    for i, m in ipairs(LEVELS) do
-      layout = stack(safe.l + 21, safe.t, pw - 42, m)
-      if i == #LEVELS or select(2, stack(0, 0, pw - 42, m)) + 12 <= uh then break end
-    end
-    layout.panel = rect(safe.l, safe.t, pw, uh)
-    layout.canvas = rect(safe.l + pw, safe.t, uw - pw, uh - toolbar_h)
+    local f = wide_ref()
+    local k = math.min(uw * 0.98 / f.pw, uh * 0.92 / f.ph, 1.5)
+    layout = place(f, k, safe.l + (uw - f.pw * k) / 2, safe.t + (uh - f.ph * k) / 2)
   elseif w > h then
     mode = "rail"
-    local rail_w = clamp(uw - 170, 480, 512)
-    layout = rail(0, safe.t, rail_w, uh)
-    local rx = w - safe.r - rail_w
-    shift(layout, rx, 0)
-    layout.panel = rect(rx, safe.t, rail_w, uh)
-    layout.canvas = rect(safe.l, safe.t, rx - safe.l, uh - toolbar_h)
+    local f = wide_ref()
+    local k = math.min(uw / f.pw, (uh - 1) / f.ph)
+    layout = place(f, k, safe.l + (uw - f.pw * k) / 2, safe.t + 1 + (uh - 1 - f.ph * k) / 2)
   else
     mode = "sheet"
-    local cw = uw - 42
-    local m, ch
-    for i, level in ipairs(LEVELS) do
-      m = level
-      local _, hh = stack(0, 0, cw, level)
-      ch = hh + 12
-      if i == #LEVELS or ch <= uh - toolbar_h - 8 then break end
-    end
+    local f = upright_ref()
     local bottom = h - safe.b - toolbar_h
-    local py = math.max(safe.t, bottom - ch)
-    layout = stack(safe.l + 21, py, cw, m)
-    layout.panel = rect(safe.l, py, uw, bottom - py)
-    -- the sheet covers nearly everything (mock); the easel keeps a thin strip of canvas above it
-    layout.canvas = rect(safe.l, safe.t, uw, math.max(1, py - safe.t))
+    local k = math.min((uw - 8) / f.pw, (bottom - safe.t - 1) / f.ph)
+    layout = place(f, k, safe.l + (uw - f.pw * k) / 2, bottom - f.ph * k)
   end
-
+  local p = layout.panel
+  -- the easel keeps a thin strip of canvas above the panel (a sliver; the card covers the rest)
+  layout.canvas = rect(safe.l, safe.t, uw, math.max(1, math.min(p.y - safe.t, 1)))
   layout.mode, layout.w, layout.h, layout.safe, layout.toolbar_h = mode, w, h, safe, toolbar_h
   return layout
 end
 
--- Rects the player taps (each must be >= MIN_TOUCH). Returns { { name, rect }, ... }.
+-- Rects the player taps. Returns { { name, rect }, ... }.
 function M.interactive(l)
   local list = {}
-  local function add(name, r) list[#list + 1] = { name = name, rect = r } end
+  local function add(name, rc) list[#list + 1] = { name = name, rect = rc } end
   add("close", l.close)
-  for i, r in ipairs(l.wells) do add("well" .. i, r) end
-  for i, r in ipairs(l.rack.cells) do add("tube" .. i, r) end
-  for i, r in ipairs(l.rows) do add("minus" .. i, r.minus); add("plus" .. i, r.plus) end
-  add("lighter", l.lighter)
-  add("darker", l.darker)
+  for i, rc in ipairs(l.wells) do add("well" .. i, rc) end
+  for i, rc in ipairs(l.rack.cells) do add("tube" .. i, rc) end
+  add("field", l.field.rect)
   add("primary", l.primary)
   return list
 end
 
--- Every rect that is drawn (interactive plus text, swatch, card, hint, panel, canvas).
+-- Every rect that is drawn (interactive plus the cradles, result, board, title and panel).
 function M.visible(l)
   local list = M.interactive(l)
-  local function add(name, r) if r then list[#list + 1] = { name = name, rect = r } end end
+  local function add(name, rc) if rc then list[#list + 1] = { name = name, rect = rc } end end
   add("title", l.title)
-  add("name", l.name)
-  add("swatch", l.swatch)
-  add("card", l.card)
-  add("hint", l.hint)
-  add("tubes_label", l.tubes_label)
-  add("wells_label", l.mode ~= "rail" and l.wells_label or nil)
+  add("cradle_a", l.cradle_a)
+  add("cradle_b", l.cradle_b)
+  add("board", l.board)
   add("rack", l.rack.rect)
-  for i, r in ipairs(l.rows) do add("row" .. i, r.row) end
   add("panel", l.panel)
   add("canvas", l.canvas)
   return list
+end
+
+-- The field cell (col 1..COLS, row 1..ROWS) nearest a point inside l.field.rect, or nil outside it.
+function M.cell_at(l, x, y)
+  local f, rc = l.field, l.field.rect
+  if x < rc.x or x >= rc.x + rc.w or y < rc.y or y >= rc.y + rc.h then return nil end
+  return clamp(math.floor((x - rc.x) / f.dx) + 1, 1, M.COLS), clamp(math.floor((y - rc.y) / f.dy) + 1, 1, M.ROWS)
 end
 
 -- A name for a mix, worked out here from the mix colour (paint_mix.mix_color) and how many colours went in.

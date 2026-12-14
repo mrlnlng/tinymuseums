@@ -74,7 +74,7 @@ local function close(self)
   end_stroke(self, false)
   self.state:flush()
   self.open = false
-  self.confirm = nil
+  self.confirm, self.overflow = nil, nil
   self.pressed, self.panning, self.gesture, self.touch_blocked = nil, nil, nil, nil
   gui.hide_keyboard()
   gui.set_enabled(self.root, false)
@@ -237,20 +237,6 @@ local function notice_chips(self, root, x, y, w)
 end
 
 local CRIMSON, PILL_BORDER, SHEET = 0xc22252, 0xecd7b2, 0xfffaf0
-local BOARD = { w = 556, h = 306, cols = { 80, 160, 238, 317, 395, 473 }, rows = { 66, 150, 232 }, well = 64 }
-
--- The pack's palette board, cropped to the source region (sx, sy, sw, sh) and drawn in the rect (x, y, w) (height follows).
--- Returns the board's height, and a function mapping a board column/row to screen (cx, cy) plus the scale.
-local function wells_board(s, root, x, y, w, sx, sy, sw, sh)
-  local k = w / sw
-  local clip = UI.box(s, root, x, y, w, sh * k, 0xffffff)
-  gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
-  gui.set_clipping_visible(clip, false)
-  local img = Dobo.image(s, root, "palette_wells", x - sx * k, y - sy * k, BOARD.w * k, BOARD.h * k)
-  gui.set_parent(img, clip, true)
-  return sh * k, function(col, row) return x + (BOARD.cols[col] - sx) * k, y + (BOARD.rows[row] - sy) * k end, k
-end
-
 -- A pack picture frame (frame_cream / frame_wood) drawn with its painted border scaled by `k`; returns the node and the
 -- width of the border in css px, so the picture can sit in the white window.
 local function picture_frame(s, root, name, x, y, w, h, k)
@@ -276,16 +262,6 @@ local function undo_glyph(s, root, cx, cy, size)
   UI.spin(UI.box(s, root, cx - size * 0.3, cy - size * 0.58, size * 0.3, 4, UI.INK), 40)
 end
 
--- Selected-well name from its recipe, e.g. "Sky Blue 2 + Lemon 1".
-local function recipe_name(recipe)
-  local names = {}
-  for _, part in ipairs(recipe or {}) do
-    local p = Pigments.PIGMENTS[part[1] + 1]
-    if p then names[#names + 1] = #recipe > 1 and (p.name .. " " .. part[2]) or p.name end
-  end
-  return table.concat(names, " + ")
-end
-
 local function rgb_of(recipe)
   local rgb = Mix.mix_color(recipe)
   return rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
@@ -298,12 +274,6 @@ local function well_blob(self, root, well, cx, cy, size, hit)
   local n = Art.bowl(s, root, cx, cy, size, recipe and rgb_of(recipe) or nil, recipe and well == self.well)
   self.buttons[#self.buttons + 1] = { node = n, x = cx - hit / 2, y = cy - hit / 2, w = hit, h = hit, well = well,
     action = function() self.well = well; self.dirty = true end }
-end
-
-local function mixed_count(self)
-  local n = 0
-  for well = 0, 11 do if self.state:available(well) then n = n + 1 end end
-  return n
 end
 
 -- A kit pill button (kind = the pack colour: cream | red | green | gray | white | pink) with a `ui` label; taps register
@@ -343,40 +313,12 @@ local function close_button(self, root, x, y, size, action)
   return n
 end
 
--- Brush discs + undo (with its stroke-count badge).
-local function brush_row(self, root, x, y, chip, gap, with_divider)
-  local s = self.screen
-  local cx = x
-  for i = 1, #Stroke.BRUSH_WIDTHS do
-    local brush = i - 1
-    local selected = self.brush == brush
-    disc(self, root, cx, y, chip, function() self.brush = brush; self.dirty = true end, selected and "yellow" or "cream")
-    local dot = ({ 6, 11, 17, 24 })[i] * chip / 44
-    Art.daub(s, root, cx + chip / 2, y + chip / 2, dot, selected and 0x6a1236 or 0x6d402e, ({ "a", "b", "c", "d" })[i], { hl = false })
-    cx = cx + chip + gap
-  end
-  if with_divider then
-    UI.box(s, root, cx + 3, y + 6, 1, chip - 12, PILL_BORDER)
-    cx = cx + 16
-  end
-  disc(self, root, cx, y, chip, function() undo(self) end, "cream")
-  undo_glyph(s, root, cx + chip / 2, y + chip / 2, chip * 0.42)
-  local n = #(self.state.entries or {})
-  if n > 0 then
-    local bw, bh = 28, 20
-    local _, bface = Dobo.button(s, root, "pill", "red", cx + chip - bw + 6, y - 6, bw, bh)
-    UI.label(s, root, tostring(math.min(n, 99)), bface.x, bface.y + (bface.h - 11) / 2 - 3, bface.w, 11,
-      { center = true, heading = true, color = 0xffffff })
-  end
-  return cx + chip
-end
-
 local function sign_up(self)
   msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
 end
 
 local function sign_button(self, root, x, y, w, h, label)
-  return pill(self, root, label, x, y, w, h, function() self.confirm = "sign"; self.title = ""; self.dirty = true end,
+  return pill(self, root, label, x, y, w, h, function() self.confirm = "sign"; self.overflow = nil; self.title = ""; self.dirty = true end,
     "red", h > 48 and 19 or 17, function(s, r, cx, cy, d) Dobo.check(s, r, "on", cx - d * .47, cy - d / 2, d) end)
 end
 
@@ -392,7 +334,15 @@ local function toast(self, root, r)
   end
 end
 
--- Top bar: crimson close disc, canvas-name pill, and the "Easels n/m" pill (opens the portfolio).
+local function toggle_portfolio(self)
+  self.portfolio = not self.portfolio
+  self.overflow = nil
+  self.status, self.state.notice = nil, nil
+  self.dirty = true
+  if self.portfolio then self.state:load(function() self.dirty = true end) end
+end
+
+-- Top bar (canvas menu): crimson close disc, canvas-name pill, and the "Easels n/m" pill (opens the portfolio).
 local function topbar(self, root, x, y, w, h)
   local s = self.screen
   local view = self.state.view or {}
@@ -403,109 +353,176 @@ local function topbar(self, root, x, y, w, h)
   local tw = math.min(150, math.max(96, (w - h) * 0.4))
   local nw = w - h - tw - 16
   pill(self, root, name, x + h + 8, y, nw, h, nil, "white", 15)
-  pill(self, root, tag, x + h + 16 + nw, y, tw, h, not self.practice and function()
-    self.portfolio = not self.portfolio
-    self.status, self.state.notice = nil, nil
-    self.dirty = true
-    if self.portfolio then self.state:load(function() self.dirty = true end) end
-  end or nil, self.practice and "white" or "cream", 15)
+  pill(self, root, tag, x + h + 16 + nw, y, tw, h, not self.practice and function() toggle_portfolio(self) end or nil,
+    self.practice and "white" or "cream", 15)
+end
+
+local FRAME_K, GAP, GROUP_GAP, PAD = 0.55, 4, 4, 12
+local FRAME_BORDER = DArt.art.frame_wood.slice[1] / DArt.SCALE * FRAME_K
+local LANDSCAPE_GROUPS, PORTRAIT_GROUPS = { 2, 4, 2, 12 }, { 6, 12 }
+
+local function grid_rows(sizes, cols)
+  local rows = 0
+  for _, n in ipairs(sizes) do rows = rows + math.ceil(n / cols) end
+  return rows
+end
+
+-- Height of a grid of cell size c; each group starts a new row.
+local function grid_h(sizes, cols, c)
+  local rows, ng = grid_rows(sizes, cols), #sizes
+  return rows * c + (rows - ng) * GAP + (ng - 1) * (GAP + GROUP_GAP)
+end
+
+local function draw_grid(groups, x, y, cols, c)
+  for _, g in ipairs(groups) do
+    for i, cell in ipairs(g) do
+      cell(x + ((i - 1) % cols) * (c + GAP), y + math.floor((i - 1) / cols) * (c + GAP), c)
+    end
+    y = y + math.ceil(#g / cols) * (c + GAP) + GROUP_GAP
+  end
+end
+
+-- Where everything goes: the canvas rect r, its frame border f, and the tool strip (x, y, w, h, cols, c).
+local function plan(width, height, landscape)
+  local f = FRAME_BORDER
+  if landscape then
+    local m = 12
+    local inner_h = height - 2 * m - 2 * PAD
+    local cols, c = 2, 0
+    for n = 2, 4 do
+      cols = n
+      local rows, ng = grid_rows(LANDSCAPE_GROUPS, n), #LANDSCAPE_GROUPS
+      c = math.min(36, (inner_h - (rows - ng) * GAP - (ng - 1) * (GAP + GROUP_GAP)) / rows)
+      if c >= 28 then break end
+    end
+    local sw = 2 * PAD + cols * c + (cols - 1) * GAP
+    local sh = 2 * PAD + grid_h(LANDSCAPE_GROUPS, cols, c)
+    local w = math.max(60, math.min(width - 2 * m - 12 - sw - 2 * f, (height - 2 * m - 2 * f) * 4 / 3))
+    local gx = (width - (w + 2 * f + 12 + sw)) / 2
+    return { x = gx + f, y = (height - w * 0.75) / 2, w = w, h = w * 0.75 }, f,
+      { x = gx + w + 2 * f + 12, y = math.max(m, (height - sh) / 2), w = sw, h = sh, cols = cols, c = c }
+  end
+  local c = math.min(44, (width - 16 - 2 * PAD - 5 * GAP) / 6)
+  local sw, sh = 2 * PAD + 6 * c + 5 * GAP, 2 * PAD + grid_h(PORTRAIT_GROUPS, 6, c)
+  local top = 56
+  local w = math.max(60, math.min(width - 16 - 2 * f, (height - top - sh - 16 - 2 * f) * 4 / 3))
+  local block = w * 0.75 + 2 * f + 8 + sh
+  local r = { x = (width - w) / 2, y = top + f + math.max(0, (height - top - 8 - block) / 2), w = w, h = w * 0.75 }
+  return r, f, { x = (width - sw) / 2, y = r.y + r.h + f + 8, w = sw, h = sh, cols = 6, c = c }
+end
+
+-- Tool cells: each draws itself in the square (x, y, c).
+local function brush_cell(self, root, i)
+  return function(x, y, c)
+    local selected = self.brush == i - 1
+    disc(self, root, x, y, c, function() self.brush = i - 1; self.dirty = true end, selected and "yellow" or "cream")
+    Art.daub(self.screen, root, x + c / 2, y + c / 2, ({ 6, 11, 17, 24 })[i] * c / 44, selected and 0x6a1236 or 0x6d402e,
+      ({ "a", "b", "c", "d" })[i], { hl = false })
+  end
+end
+
+local function undo_cell(self, root)
+  return function(x, y, c)
+    local s = self.screen
+    disc(self, root, x, y, c, function() undo(self) end, "cream")
+    undo_glyph(s, root, x + c / 2, y + c / 2, c * 0.42)
+    local n = #(self.state.entries or {})
+    if n > 0 then
+      local bw, bh = 24, 16
+      local _, face = Dobo.button(s, root, "pill", "red", x + c - bw + 4, y - 4, bw, bh)
+      UI.label(s, root, tostring(math.min(n, 99)), face.x, face.y + (face.h - 10) / 2 - 3, face.w, 10,
+        { center = true, heading = true, color = 0xffffff })
+    end
+  end
+end
+
+local function palette_cell(self, root)
+  return function(x, y, c)
+    self.palette_at = { x = x + c / 2, y = y + c / 2 }
+    disc(self, root, x, y, c, State.palette_ready and function() open_palette(self, self.well) end or nil, "cream")
+    palette_glyph(self.screen, root, x + c / 2, y + c / 2, c * 0.5)
+  end
+end
+
+local function overflow_cell(self, root)
+  return function(x, y, c)
+    self.overflow_at = { x = x, y = y, c = c }
+    disc(self, root, x, y, c, function() self.overflow = not self.overflow or nil; self.dirty = true end, "cream")
+    Dobo.glyph(self.screen, root, "menu", x + c / 2, y + c / 2, c * 0.6)
+  end
+end
+
+local function close_cell(self, root)
+  return function(x, y, c) close_button(self, root, x, y, c, function() close(self) end) end
+end
+
+local function well_cell(self, root, well)
+  return function(x, y, c)
+    local a = DArt.art.slot_wood
+    local sw = c * a.w / a.h
+    Dobo.slot(self.screen, root, x + (c - sw) / 2, y, c)
+    well_blob(self, root, well, x + c / 2, y + c / 2, c * 0.7, c)
+  end
+end
+
+local function tool_groups(self, root, landscape)
+  local brushes, wells = {}, {}
+  for i = 1, #Stroke.BRUSH_WIDTHS do brushes[i] = brush_cell(self, root, i) end
+  for well = 0, 11 do wells[#wells + 1] = well_cell(self, root, well) end
+  if landscape then
+    return { { close_cell(self, root), overflow_cell(self, root) }, brushes, { undo_cell(self, root), palette_cell(self, root) }, wells }
+  end
+  brushes[#brushes + 1] = undo_cell(self, root)
+  brushes[#brushes + 1] = palette_cell(self, root)
+  return { brushes, wells }
+end
+
+-- The overflow panel: the canvas name and the actions that used to fill the card (Sign, Sign up, the easels sheet).
+local function overflow_menu(self, root, width, height, landscape)
+  local s, guest, o = self.screen, self.practice, self.overflow_at
+  local name = guest and "Practice easel" or (self.state.canvas and self.state.canvas.label) or "Easel"
+  local slots = (self.state.view or {}).slots
+  local bw, bh, pad = 176, 40, 14
+  local head = guest and 40 or 24
+  local w, h = bw + 2 * pad, 2 * pad + head + 2 * bh + 8
+  local x, y
+  if landscape then
+    x, y = math.max(4, self.strip.x - 6 - w), math.max(4, math.min(o.y, height - 4 - h))
+  else
+    x, y = width - 8 - w, o.y + o.c + 4
+  end
+  Dobo.panel(s, root, "box_cream", x, y, w, h)
+  UI.label(s, root, name, x + pad, y + pad, bw, 15, { center = true, heading = true })
+  if guest then UI.label(s, root, "This device", x + pad, y + pad + 20, bw, 12, { center = true, color = 0x8a5a3c }) end
+  local by = y + pad + head
+  sign_button(self, root, x + pad, by, bw, bh, "Sign")
+  by = by + bh + 8
+  if guest then
+    pill(self, root, "Sign up", x + pad, by, bw, bh, function() self.overflow = nil; sign_up(self) end, "green", 17)
+  else
+    pill(self, root, slots and ("Easels " .. slots.used .. "/" .. slots.total) or "Easels", x + pad, by, bw, bh,
+      function() toggle_portfolio(self) end, "cream", 15)
+  end
+  return x + pad + bw / 2, y + pad + head + bh / 2
 end
 
 local function controls(self, width, height)
   local s, r, root = self.screen, self.art, self.controls
-  local horizontal = self.horizontal
-  local guest = self.practice
+  local landscape, st = self.landscape, self.strip
   toast(self, root, r)
-  local sign_cx, sign_cy, pal_cx, pal_cy
-  if horizontal then
-    local P = self.panel
-    Dobo.panel(s, root, "box_cream", P.x, P.y, P.w, P.h)
-    local ix, iw = P.x + 16, P.w - 32
-    local y = P.y + 12
-    topbar(self, root, ix, y, iw, 44)
-    y = y + 52
-    local chip = 42
-    local gap = math.max(6, (iw - 5 * chip - 20) / 4)
-    brush_row(self, root, ix + 4, y, chip, gap, false)
-    y = y + chip + 8
-    -- palette strip: 6 columns x 2 rows of bowls in the recessed wells of the pack's palette, palette disc
-    local strip_w = iw - 52
-    local strip_h, at, k = wells_board(s, root, ix, y, strip_w, 36, 104, 484, 178)
-    for well = 0, 11 do
-      local cx, cy = at(well % 6 + 1, math.floor(well / 6) + 2)
-      well_blob(self, root, well, cx, cy, BOARD.well * k * 0.84, BOARD.well * k + 4)
-    end
-    pal_cx, pal_cy = ix + iw - 22, y + strip_h / 2
-    disc(self, root, pal_cx - 22, pal_cy - 22, 44, State.palette_ready and function()
-      open_palette(self, self.well)
-    end or nil, "cream")
-    palette_glyph(s, root, pal_cx, pal_cy, 22)
-    y = y + strip_h + 10
-    local bh = 44
-    if guest then
-      local half = (iw - 8) / 2
-      sign_button(self, root, ix, y, half, bh, "Sign")
-      pill(self, root, "Sign up", ix + half + 8, y, half, bh, function() sign_up(self) end, "green", 17)
-      sign_cx, sign_cy = ix + half / 2, y + bh / 2
-    else
-      sign_button(self, root, ix, y, iw, bh, "Sign")
-      sign_cx, sign_cy = ix + iw / 2, y + bh / 2
-    end
-  else
-    local st = self.sheet_top
-    local sh = height - st + 40
-    -- the selected mix row, under the shelf
-    local my = r.y + r.h + 22
-    local recipe = self.state:available(self.well)
-    if recipe then
-      Art.daub(s, root, 42, my + 28, 46, rgb_of(recipe), "a", { line = true, ring = true })
-      UI.label(s, root, recipe_name(recipe), 84, my + 18, width - 84 - 80, 15, { heading = true, color = 0xfff1da })
-    else
-      Art.bowl(s, root, 42, my + 28, 46, nil)
-    end
-    pal_cx, pal_cy = width - 38, my + 28
-    disc(self, root, pal_cx - 24, pal_cy - 24, 48, State.palette_ready and function()
-      open_palette(self, self.well)
-    end or nil, "cream")
-    palette_glyph(s, root, pal_cx, pal_cy, 24)
-    -- the cream sheet
-    Dobo.panel(s, root, "box_cream", 0, st, width, sh)
-    Art.sprite(s, root, "handle", (width - 64) / 2, st + 9)
-    local chip = 44
-    local total = 5 * chip + 3 * 10 + 33
-    local by = st + 24
-    brush_row(self, root, (width - total) / 2, by, chip, 10, true)
-    local cy = by + chip + 8
-    Dobo.strip(s, root, "label_cream", 22, cy - 3, 104, 20)
-    UI.label(s, root, "Your wells", 22, cy - 3 + 1, 104, 13, { center = true, heading = true })
-    local count = mixed_count(self)
-    local cap = guest and (count .. " basic colours") or (count .. " of 12 mixed")
-    UI.label(s, root, cap, width - 28 - 7 * #cap, cy, 7 * #cap + 4, 13, { color = 0x8a5a3c })
-    local ph = 158
-    local pw = 319 * ph / 290
-    local px, py = (width - pw) / 2, cy + 18
-    local _, at, k = wells_board(s, root, px, py, pw, 118, 8, 319, 290)
-    for well = 0, 11 do
-      local cx, cy2 = at(well % 4 + 2, math.floor(well / 4) + 1)
-      well_blob(self, root, well, cx, cy2, BOARD.well * k * 0.84, BOARD.well * k + 4)
-    end
-    local y = py + ph + 12
-    sign_button(self, root, 28, y, width - 56, 52, "Sign your painting")
-    sign_cx, sign_cy = width / 2, y + 26
-    if guest then
-      y = y + 62
-      Dobo.panel(s, root, "box_gray", 28, y, width - 56, 74)
-      UI.label(s, root, "Sign up to keep your painting", 44, y + 10, width - 56 - 120, 14,
-        { heading = true, color = CRIMSON, wrap = true })
-      UI.label(s, root, "For now it stays on this device.", 44, y + 48, width - 56 - 120, 12)
-      pill(self, root, "Sign up", width - 28 - 108, y + 15, 100, 44, function() sign_up(self) end, "green", 16)
-    else
-      UI.label(s, root, "Signing is final. Nothing can be added after.", 0, y + 58, width, 13, { center = true })
-    end
+  Dobo.panel(s, root, "box_wood", st.x, st.y, st.w, st.h)
+  local groups = tool_groups(self, root, landscape)
+  draw_grid(groups, st.x + PAD, st.y + PAD, st.cols, st.c)
+  if not landscape then
+    close_cell(self, root)(8, 10, 40)
+    overflow_cell(self, root)(width - 48, 10, 40)
   end
-  if Session.hooks and html5 and sign_cx then
-    html5.run(("window.__tmPaintPaletteButton={x:%f,y:%f};window.__tmPaintSign={x:%f,y:%f}"):format(
-      pal_cx, pal_cy, sign_cx, sign_cy))
+  local sign_x, sign_y
+  if self.overflow then sign_x, sign_y = overflow_menu(self, root, width, height, landscape) end
+  if Session.hooks and html5 then
+    html5.run(("window.__tmPaintPaletteButton={x:%f,y:%f};window.__tmPaintOverflow={x:%f,y:%f};window.__tmPaintSign=%s"):format(
+      self.palette_at.x, self.palette_at.y, self.overflow_at.x + self.overflow_at.c / 2, self.overflow_at.y + self.overflow_at.c / 2,
+      sign_x and ("{x:%f,y:%f}"):format(sign_x, sign_y) or "null"))
   end
 end
 
@@ -597,6 +614,17 @@ local EASEL_PRICE = { [3] = 150, [4] = 300, [5] = 500, [6] = 800 }
 local ORDINAL = { [3] = "3rd", [4] = "4th", [5] = "5th", [6] = "6th" }
 local TILE_TINTS = { 0xa9cfe8, 0xf3d9a8, 0xbfe3d0, 0xf6e3bd, 0xe8d3b0, 0xcfe6d2 }
 
+-- Canvas ids a player can still hold: the current ones, then the legacy (smaller) ones.
+local function canvas_ids()
+  local ids = {}
+  for _, id in ipairs(State.ORDER) do ids[#ids + 1] = id end
+  local legacy = {}
+  for id, c in pairs(State.CANVASES) do if c.legacy then legacy[#legacy + 1] = id end end
+  table.sort(legacy, function(a, b) return State.CANVASES[a].w < State.CANVASES[b].w end)
+  for _, id in ipairs(legacy) do ids[#ids + 1] = id end
+  return ids
+end
+
 local function painting_name(painting)
   return painting.title or (State.CANVASES[painting.canvasId] or {}).label or "Untitled"
 end
@@ -671,7 +699,7 @@ local function easel_part(self, root, x, y, w)
   -- The free easel
   if used < total then
     local stock_id, stock
-    for _, cid in ipairs(State.ORDER) do
+    for _, cid in ipairs(canvas_ids()) do
       local n = (view.canvases or {})[cid] or 0
       if n > 0 then stock_id, stock = cid, n; break end
     end
@@ -809,39 +837,21 @@ draw = function(self)
   gui.set_color(self.background, UI.rgb(self.practice and 0x3d2a30 or 0x4a0f22))
   self.art = nil
   gui.set_enabled(self.clip, self.state.canvas ~= nil and not self.portfolio)
-  local horizontal = width > height * 1.15
   local canvas_view = self.state.canvas ~= nil and not self.portfolio
-  if not (canvas_view and horizontal) and not self.portfolio then topbar(self, root, 13, 13, width - 26, 46) end
+  if not canvas_view and not self.portfolio then topbar(self, root, 13, 13, width - 26, 46) end
   if self.portfolio then
     draw_portfolio(self, width, height)
   elseif self.state.canvas then
-    self.horizontal = horizontal
-    local w, x, y
-    if horizontal then
-      local panel_w = math.min(392, math.max(300, width * 0.3))
-      local available = width - panel_w - 16 - 26 - 10
-      local max_h = height - 48
-      w = math.min(available - 28, math.max(112, (max_h - 56) * 4 / 3))
-      x = 16 + (available - w) / 2
-      y = 18 + math.max(0, (max_h - w * 0.75) / 2)
-      local px = math.min(x + w + 26, width - 10 - panel_w)
-      local ph = math.min(height - 20, 262)
-      self.panel = { x = px, y = math.max(10, y - 8 + (w * 0.75 - ph) / 2), w = panel_w, h = ph }
-    else
-      self.sheet_top = height - (self.practice and 420 or 372)
-      local max_h = self.sheet_top - 69 - 95
-      w = math.min(width - 52, math.max(112, max_h * 4 / 3))
-      x = (width - w) / 2
-      y = 69
-    end
+    self.landscape = width >= height
+    local r, f, strip = plan(width, height, self.landscape)
+    self.strip = strip
     if self.palette_canvas then
       local region = self.palette_canvas
-      y = math.max(65, region.y + 50)
+      local y = math.max(65, region.y + 50)
       local view_h = math.max(60, region.y + region.h - y - 14)
-      w = math.min(region.w - 24, view_h * 4 / 3, self.state.canvas.w * 3)
-      x = region.x + (region.w - w) / 2
+      local w = math.min(region.w - 24, view_h * 4 / 3)
+      r = { x = region.x + (region.w - w) / 2, y = y, w = w, h = w * 3 / 4 }
     end
-    local r = { x = x, y = y, w = w, h = w * 3 / 4 }
     self.art = r
     if Session.hooks and html5 then
       html5.run(("window.__tmPaintCanvas={x:%.2f,y:%.2f,w:%.2f,h:%.2f}"):format(r.x, r.y, r.w, r.h))
@@ -853,9 +863,8 @@ draw = function(self)
     -- Keep the paint and its mask above the background and below the sign confirmation.
     gui.move_below(self.clip, root)
     -- The wooden frame sits under the paint (the paint node is drawn under the controls root), so it is a sibling of the clip.
-    self.frame_nodes = { (picture_frame(s, self.root, "frame_wood", r.x - 17, r.y - 17, r.w + 34, r.h + 34, 1)) }
+    self.frame_nodes = { (picture_frame(s, self.root, "frame_wood", r.x - f, r.y - f, r.w + 2 * f, r.h + 2 * f, FRAME_K)) }
     gui.move_below(self.frame_nodes[1], self.clip)
-    Dobo.panel(s, root, "plank", r.x - 6, r.y + r.h + 18, r.w + 12, 30)
     if not self.palette_visible then controls(self, width, height) end
     if self.confirm then modal(self, width, height) end
   else
@@ -877,15 +886,18 @@ draw = function(self)
         x + 12, y, w - 24, 39, function() open_canvas(self, id) end, { primary = true })
       y = y + 45
     end
-    for _, id in ipairs(State.ORDER) do
+    for _, id in ipairs(canvas_ids()) do
       local n = (visible.canvases or {})[id] or 0
-      local label = State.CANVASES[id].label .. " · " .. n
+      local legacy = State.CANVASES[id].legacy
+      if n > 0 or not legacy then
+      local label = State.CANVASES[id].label .. (legacy and " (classic)" or "") .. " · " .. n
       if n > 0 and Session.hooks and html5 then
         html5.run(("window.__tmPaintCreate={x:%f,y:%f}"):format(x + w / 2, y + 19))
       end
       Dobo.text_button(self, root, label, x + 12, y, w - 24, 38,
         n > 0 and function() create(self, id) end or nil, { color = n > 0 and "cream" or "gray" })
       y = y + 44
+      end
     end
     local status = self.loading and "Loading…" or NOTICE[self.state.notice] or self.status
       or (self.practice and "Saved on this device. Make an account to keep your painting.")
@@ -1148,6 +1160,7 @@ function on_input(self, id, action)
           break
         end
       end
+      if not self.pressed and self.overflow then self.overflow, self.dirty = nil, true end
       if not self.pressed and not self.confirm and not self.touch_blocked and not self.busy and hit(x, y, self.art) then
         begin_stroke(self, x, y)
       end

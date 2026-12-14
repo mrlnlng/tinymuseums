@@ -100,7 +100,7 @@ test("trayPropIds shows owned props that are not placed, once, without removed f
   local tray = M.trayPropIds(items, placements)
   -- The carpet (a flat floor covering), the broom and the bare bulb are retired from the tray.
   eq(#tray, 0)
-  eq(#M.trayPropIds({ "prop:shelf", "prop:plant" }, {}), 2)
+  eq(#M.trayPropIds({ "prop:shelf", "prop:plant" }, {}), 1) -- plant is retired (stock-vector look)
   for ref in pairs(M.REMOVED_PROCEDURAL_FISH) do
     eq(#M.trayPropIds({ "prop:" .. ref }, {}), 0)
   end

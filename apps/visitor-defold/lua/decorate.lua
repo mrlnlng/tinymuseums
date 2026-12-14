@@ -132,9 +132,13 @@ function M.freeX(theme, ref, zone, placements, preferred, size, d)
 end
 
 -- Furniture the room no longer offers, in the tray or the shop: the broom is a cleaning action now (not a
--- thing to place), the bare bulb is gone, and every flat floor covering (rugs and carpets) is retired.
+-- thing to place), the bare bulb is gone, five stock-vector pieces that clash with the hand-painted set are
+-- retired (round-table, plant, chair, side-table, cubby), and every flat floor covering (rugs and carpets) is retired.
 -- A room that already has one placed keeps drawing it; the owner can still put it away.
-local RETIRED = { broom = true, ["bare-bulb"] = true }
+local RETIRED = {
+  broom = true, ["bare-bulb"] = true,
+  ["round-table"] = true, plant = true, chair = true, ["side-table"] = true, cubby = true,
+}
 function M.isRetired(ref)
   if RETIRED[ref] then return true end
   local spec = M.COZY.props[ref]

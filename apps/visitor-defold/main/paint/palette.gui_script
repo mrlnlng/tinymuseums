@@ -6,6 +6,7 @@ local State = require "lua.paint_state"
 local Screen = require "lua.screen"
 local UI = require "main.paint.ui"
 local Art = require "main.paint.art"
+local Dobo = require "main.ui_kit.dobo"
 local Session = require "main.session"
 local Motion = require "lua.motion"
 local EASEL = "bootstrap:/easel#easel"
@@ -236,15 +237,15 @@ redraw = function(self)
   local back = UI.box(s, root, 0, 0, s.css_w, s.css_h, BACKDROP)
   gui.set_alpha(back, 0.94)
   -- the upright sheet runs past the bottom edge so only its top corners show as rounded
-  Art.frame(s, root, "sheet9", panel.x, panel.y, panel.w, panel.h + (l.mode == "sheet" and 26 * k or 0))
+  Dobo.panel(s, root, "box_cream", panel.x, panel.y, panel.w, panel.h + (l.mode == "sheet" and 26 * k or 0))
   if l.handle then Art.image(s, root, "handle", l.handle.x, l.handle.y, l.handle.w, l.handle.h) end
   if l.title then
     UI.label(s, root, "MIXING TABLE", l.title.x, l.title.y, l.title.w, 28 * k, { heading = true, color = CRIMSON })
     Art.image(s, root, "flower", l.flower.x, l.flower.y, l.flower.w, l.flower.h)
   end
   local cl = l.close
-  Art.image(s, root, "disc_cream", cl.x, cl.y, cl.w, cl.h)
-  Art.image(s, root, "x_brown", cl.x + cl.w * 0.29, cl.y + cl.h * 0.29, cl.w * 0.42, cl.h * 0.42)
+  Dobo.disc(s, root, "round", "red", cl.x + cl.w / 2, cl.y + cl.h / 2, cl.w)
+  Dobo.icon(s, root, "close", cl.x + cl.w / 2, cl.y + cl.h / 2 - 1, cl.w * 0.5)
   UI.hit_area(self, cl.x, cl.y, cl.w, cl.h, function() close(self) end)
 
   local a, b = self.pair.a, self.pair.b
@@ -276,14 +277,14 @@ redraw = function(self)
 
   local ready = not self.waiting and selected_recipe(self) ~= nil
   local p = l.primary
-  local face = Art.frame(s, root, "pill_crimson", p.x, p.y, p.w, p.h)
+  local face, frect = Dobo.button(s, root, "pill", "red", p.x, p.y, p.w, p.h)
   local size = 20 * k
   local words = self.waiting and "Pouring…" or ("Pour into well " .. (self.well + 1))
   local tw = UI.text_width(words, size, true)
   local ck = 16 * k
   local x0 = p.x + (p.w - (ck + 8 * k + tw)) / 2
-  local lab = UI.label(s, root, words, x0 + ck + 8 * k, p.y + (p.h - size) / 2 - 2 * k, tw + 4, size, { heading = true, color = 0xfff6e8 })
-  local tick = ready and Art.image(s, root, "check_white", x0, p.y + (p.h - ck * 0.86) / 2, ck, ck * 0.86) or nil
+  local lab = UI.label(s, root, words, x0 + ck + 8 * k, frect.y + (frect.h - size) / 2 - 3, tw + 4, size, { heading = true, color = 0xffffff })
+  local tick = ready and Dobo.check(s, root, "on", x0, frect.y + (frect.h - ck) / 2, ck) or nil
   if ready then
     UI.hit_area(self, p.x, p.y, p.w, p.h, function() pour(self) end)
   else

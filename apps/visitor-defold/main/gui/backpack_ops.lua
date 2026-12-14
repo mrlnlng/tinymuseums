@@ -1,5 +1,8 @@
 -- Turns lua/backpack.lua draw ops into GUI nodes (called from main/gui/backpack.gui_script). Ops are
 -- CSS px with y down on a W x H screen; "scroll" ops hang under a stencil clip and a scroll node.
+-- Rects are drawn as the kit's Dobo pieces (main/ui_kit/dobo.lua) or, for the scrim and underlines, as flat boxes.
+local Dobo = require "main.ui_kit.dobo"
+local Art = require "lua.dobo_art"
 local M = {}
 
 local FONT_PX = { title = 48, body = 32, ui = 32 }
@@ -38,20 +41,29 @@ local function pos(cv, r, parent_y)
 end
 
 local function box(cv, op, parent, py)
-  local s, r, radius = cv.scale, op.r, op.radius or 0
-  local n
-  if op.round and radius > 0.5 then
-    local k = math.max(0.02, math.min(radius, r.w / 2, r.h / 2) * s) / 48
-    n = gui.new_box_node(pos(cv, r, py), vmath.vector3(math.max(96, r.w * s / k), math.max(96, r.h * s / k), 0))
-    gui.set_texture(n, "backpack"); gui.play_flipbook(n, "round")
-    gui.set_slice9(n, vmath.vector4(48, 48, 48, 48))
-    gui.set_scale(n, vmath.vector3(k, k, 1))
+  local s, r = cv.scale, op.r
+  local n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
+  if op.art then
+    local a = Art.art[op.art]
+    gui.set_texture(n, Dobo.TEXTURE)
+    gui.play_flipbook(n, op.art)
+    if a.slice and a.slice[2] == 0 then -- pill / rect button: natural height, stretched width
+      local k = r.h * s / a.th
+      gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
+      gui.set_size(n, vmath.vector3(r.w * s / k, a.th, 0))
+      gui.set_scale(n, vmath.vector3(k, k, 1))
+    elseif op.art == "slot" or op.art == "slot_sel" then -- no generated slice; keep the painted rim
+      gui.set_slice9(n, vmath.vector4(30, 30, 30, 40))
+      gui.set_size(n, vmath.vector3(r.w * s * Art.SCALE, r.h * s * Art.SCALE, 0))
+      gui.set_scale(n, vmath.vector3(1 / Art.SCALE, 1 / Art.SCALE, 1))
+    else -- panels (box_*, card_*, plank): the art's own 9-slice
+      gui.set_slice9(n, vmath.vector4(a.slice[1], a.slice[2], a.slice[3], a.slice[4]))
+      gui.set_size(n, vmath.vector3(r.w * s * Art.SCALE, r.h * s * Art.SCALE, 0))
+      gui.set_scale(n, vmath.vector3(1 / Art.SCALE, 1 / Art.SCALE, 1))
+    end
   else
-    n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
-    gui.set_texture(n, "backpack"); gui.play_flipbook(n, "white")
+    gui.set_color(n, v4(op.color))
   end
-  gui.set_color(n, v4(op.color))
-  if op.rotation then gui.set_rotation(n, vmath.vector3(0, 0, op.rotation)) end
   if parent then gui.set_parent(n, parent) end
   return track(cv, n)
 end
@@ -61,7 +73,6 @@ local function image(cv, op, parent, py)
   local n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
   gui.set_texture(n, op.texture)
   gui.play_flipbook(n, op.anim)
-  if op.rotation then gui.set_rotation(n, vmath.vector3(0, 0, op.rotation)) end
   gui.set_color(n, v4(op.color))
   if parent then gui.set_parent(n, parent) end
   return track(cv, n)
@@ -86,7 +97,7 @@ local function text(cv, op, parent, py)
     local w = M.measure(op.font, op.s, op.px)
     local x0 = op.pivot == "c" and op.x - w / 2 or op.pivot == "e" and op.x - w or op.x
     local top = (op.pivot == "nw" or op.pivot == "ne" or op.pivot == "n") and op.y or op.y - op.px * 0.6
-    box(cv, { r = { x = x0, y = top + op.px * 0.95, w = w, h = 1.5 }, color = op.color, radius = 0.75 }, parent, py)
+    box(cv, { r = { x = x0, y = top + op.px * 0.95, w = w, h = 1.5 }, color = op.color }, parent, py)
   end
   return n
 end
@@ -104,7 +115,7 @@ function M.paint(cv, L)
         local clip_node = track(cv, gui.new_box_node(pos(cv, c), vmath.vector3(c.w * s, c.h * s, 0)))
         gui.set_clipping_mode(clip_node, gui.CLIPPING_MODE_STENCIL)
         gui.set_clipping_visible(clip_node, false)
-        gui.set_texture(clip_node, "backpack"); gui.play_flipbook(clip_node, "white")
+        gui.set_texture(clip_node, Dobo.TEXTURE); gui.play_flipbook(clip_node, "box_grey")
         scroll_node = track(cv, gui.new_box_node(vmath.vector3(-(c.x + c.w / 2) * s, -(cv.H - (c.y + c.h / 2)) * s, 0), vmath.vector3(0, 0, 0)))
         gui.set_parent(scroll_node, clip_node)
       end

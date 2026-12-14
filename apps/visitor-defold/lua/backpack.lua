@@ -7,6 +7,7 @@ local Owned = require "lua.owned"
 local Wardrobe = require "lua.wardrobe"
 local Decorate = require "lua.decorate"
 local Spec = require "lua.cozy_spec"
+local Art = require "lua.dobo_art"
 
 local M = {}
 
@@ -24,12 +25,7 @@ end
 M.hex = hex
 local C = {
   scrim = hex(0x0d121e, 0.58),
-  green = hex(0x6f9a3f), green_dark = hex(0x3f5f24), green_deep = hex(0x2d4518),
-  band = hex(0xe9f0cd), cream = hex(0xfff6e5), page = hex(0xfff7e2),
-  pink = hex(0xf3b8d2), pink_edge = hex(0xb56a8a), pink_pale = hex(0xfff3f6),
-  slot = hex(0xf8e5a0), slot_edge = hex(0xd7b05a), slot_light = hex(0xfcefbe),
-  ink = hex(0x4a2e22), crimson = hex(0x8a2048), white = hex(0xffffff),
-  shadow = hex(0x1b1208, 0.22),
+  ink = hex(0x502d27), crimson = hex(0x8a2048), white = hex(0xffffff), -- ink is the kit's Dobo.INK
 }
 M.C = C
 
@@ -170,31 +166,29 @@ function M.painter(W, H, measure)
   return setmetatable({ W = W, H = H, ops = {}, hits = {}, measure = measure, layer = "fixed" }, Painter)
 end
 
-function Painter:box(r, color, radius, o)
+-- A flat rectangle (the scrim, a text underline) or a Dobo panel/button/slot (`o.art`). The kit draws those itself.
+function Painter:box(r, color, o)
   o = o or {}
-  if o.shadow then
-    self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = { x = r.x, y = r.y + (o.dy or 3), w = r.w, h = r.h },
-      color = o.shadow, radius = radius, round = radius > 0.5, rotation = o.rotation }
-  end
-  local b = o.border or 0
-  if b > 0 then
-    self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = o.edge, radius = radius,
-      round = radius > 0.5, rotation = o.rotation }
-    if color then
-      self.ops[#self.ops + 1] = { k = "box", layer = self.layer,
-        r = { x = r.x + b, y = r.y + b, w = r.w - 2 * b, h = r.h - 2 * b }, color = color,
-        radius = math.max(0, radius - b), round = radius > 0.5, rotation = o.rotation }
-    end
-  elseif color then
-    self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = color, radius = radius,
-      round = radius > 0.5, rotation = o.rotation }
-  end
+  self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, art = o.art, color = color }
+end
+
+-- A Dobo picture (round button or glyph) at its natural aspect, `size` tall and centred on (cx, cy).
+function Painter:art(name, cx, cy, size)
+  local a = Art.art[name]
+  local h = size
+  local w = a.w * h / a.h
+  self:image("dobo", name, { x = cx - w / 2, y = cy - h / 2, w = w, h = h })
+end
+
+-- A pill / rect button from the kit; the caller draws the label on its face (0.42 of the height).
+function Painter:button(r, color, kind)
+  self:box(r, nil, { art = "btn_" .. (kind or "pill") .. "_" .. color })
 end
 
 function Painter:image(texture, anim, r, o)
   o = o or {}
   self.ops[#self.ops + 1] = { k = "image", layer = self.layer, texture = texture, anim = anim, r = r,
-    color = o.color, rotation = o.rotation }
+    color = o.color }
 end
 
 function Painter:text(s, x, y, px, o)
@@ -224,11 +218,6 @@ function Painter:hit(id, r, data) self.hits[#self.hits + 1] = { id = id, r = r, 
 function Painter:scroll(clip) self.layer = "scroll"; self.clip = clip end
 function Painter:fixed() self.layer = "fixed" end
 
-local function cross(p, cx, cy, size, color)
-  p:box({ x = cx - size / 2, y = cy - 1.5, w = size, h = 3 }, color, 1.5, { rotation = 45 })
-  p:box({ x = cx - size / 2, y = cy - 1.5, w = size, h = 3 }, color, 1.5, { rotation = -45 })
-end
-
 local function card_rect(W, H, safe, count, extra, center)
   local s = safe or {}
   local sl, sr, st = s.left or 0, s.right or 0, s.top or 0
@@ -236,7 +225,7 @@ local function card_rect(W, H, safe, count, extra, center)
   local margin = 12
   local w = math.min(374, avail_w - 2 * margin)
   local gap, pad = 10, 12
-  -- The 4-column grid sits inside the cream page, which is inset 8 from the green card.
+  -- The 4-column grid sits inside the cream page, which is inset 8 from the card.
   local inner_w = w - 16 - 2 * pad
   local slot_w = (inner_w - (M.COLS - 1) * gap) / M.COLS
   local slot_h = slot_w * 1.2
@@ -260,26 +249,27 @@ end
 -- The sign-in line, laid out like the fish journal's notice (lua/pondpanels.lua M.journal): the link
 -- comes first and the wrapped copy continues from the left edge on the next line.
 local function guest_notice(p, x, y, w, status, ask)
-  local px, pad, line_h = 13, 12, 0
+  local px, pad = 13, 14
+  local full_w = w - 2 * pad
   if status == "loading" then
     local text = "Opening your backpack…"
-    local h = p:height(text, px, "body", w - 2 * pad) + 16
-    p:box({ x = x, y = y, w = w, h = h }, C.pink_pale, 8)
-    p:box({ x = x, y = y, w = 3, h = h }, C.green, 0)
-    p:text(text, x + pad, y + 8, px, { pivot = "nw", wrap = w - 2 * pad, color = C.ink })
+    local th = p:height(text, px, "body", full_w)
+    local h = math.max(48, th + 16)
+    p:box({ x = x, y = y, w = w, h = h }, nil, { art = "box_cream" })
+    p:text(text, x + pad, y + (h - th) / 2, px, { pivot = "nw", wrap = full_w, color = C.ink })
     return h
   end
   local quiet = ask == false
   local link = quiet and "" or "Sign in"
   local rest = quiet and "Guests can look, but the shelves stay empty."
     or " to keep a backpack. Guests can look, but the shelves stay empty."
-  line_h = p:height("Ag", px, "body")
-  local full_w = w - 2 * pad
-  local h = p:height(link .. rest, px, "body", full_w) + 16
-  p:box({ x = x, y = y, w = w, h = h }, C.pink_pale, 8)
-  p:box({ x = x, y = y, w = 3, h = h }, C.crimson, 0)
+  local line_h = p:height("Ag", px, "body")
+  local th = p:height(link .. rest, px, "body", full_w)
+  local h = math.max(52, th + 16)
+  local ty = y + (h - th) / 2
+  p:box({ x = x, y = y, w = w, h = h }, nil, { art = "box_cream" })
   if quiet then
-    p:text(rest, x + pad, y + 8, px, { pivot = "nw", wrap = full_w, color = C.ink })
+    p:text(rest, x + pad, ty, px, { pivot = "nw", wrap = full_w, color = C.ink })
     return h
   end
   local link_w, space_w = p:width(link, px), p:width(" ", px)
@@ -291,22 +281,22 @@ local function guest_notice(p, x, y, w, status, ask)
     if first ~= "" and p:width(cand, px) > first_w then break end
     first, from = cand, from + 1
   end
-  if ask ~= false then p:text(link, x + pad, y + 8, px, { pivot = "nw", color = C.crimson, underline = true }) end
-  p:text(first, x + pad + link_w + space_w, y + 8, px, { pivot = "nw", color = C.ink })
+  if ask ~= false then p:text(link, x + pad, ty, px, { pivot = "nw", color = C.crimson, underline = true }) end
+  p:text(first, x + pad + link_w + space_w, ty, px, { pivot = "nw", color = C.ink })
   if from <= #words then
-    p:text(table.concat(words, " ", from), x + pad, y + 8 + line_h, px, { pivot = "nw", wrap = full_w, color = C.ink })
+    p:text(table.concat(words, " ", from), x + pad, ty + line_h, px, { pivot = "nw", wrap = full_w, color = C.ink })
   end
   if ask ~= false then
     p:hit("signin", { x = x, y = y, w = w, h = math.max(44, h) })
     p.meta = p.meta or {}
     p.meta.signin = { x = x, y = y, w = w, h = math.max(44, h) }
-    p.meta.signin_link = { x = x + pad, y = y + 8, w = link_w, px = px }
+    p.meta.signin_link = { x = x + pad, y = ty, w = link_w, px = px }
   end
   return h
 end
 
 local function slot_image(p, item, r)
-  local inner = { x = r.x + 8, y = r.y + 8, w = r.w - 16, h = r.h - 16 }
+  local inner = { x = r.x + 12, y = r.y + 12, w = r.w - 24, h = r.h - 24 }
   local ar = item.aspect or 1
   local iw = math.min(inner.w, inner.h * ar)
   local ih = iw / ar
@@ -319,21 +309,21 @@ function M.layout(m, W, H, measure, safe, center)
   -- A guest/loading notice sits above the grid: give it room so three rows still fit on a tall card.
   local c = card_rect(W, H, safe, count, m.status ~= "ready" and 80 or 0, center)
   local p = M.painter(W, H, measure)
-  p:box({ x = 0, y = 0, w = W, h = H }, C.scrim, 0)
+  p:box({ x = 0, y = 0, w = W, h = H }, C.scrim)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
 
-  -- Card: green frame, title band, tab band, cream page.
-  p:box({ x = c.x, y = c.y, w = c.w, h = c.h }, C.green, 18, { shadow = C.shadow, dy = 5, border = 3, edge = C.green_deep })
-  p:box({ x = c.x + 6, y = c.y + 50, w = c.w - 12, h = 44 }, C.band, 8)
+  -- Cream card, wooden header (title, close, tabs), cream page for the grid.
+  p:box({ x = c.x, y = c.y, w = c.w, h = c.h }, nil, { art = "box_cream" })
+  p:box({ x = c.x + 6, y = c.y + 6, w = c.w - 12, h = 88 }, nil, { art = "plank" })
   local page = { x = c.x + 8, y = c.y + 96, w = c.w - 16, h = c.h - 104 }
-  p:box(page, C.page, 10, { border = 2, edge = C.green_dark })
+  p:box(page, nil, { art = "box_cream" })
   p:hit("card", c)
-  p:text("BACKPACK INVENTORY", c.x + c.w / 2, c.y + 26, 18, { font = "ui", color = C.cream, pivot = "c" })
+  p:text("BACKPACK INVENTORY", c.x + c.w / 2, c.y + 26, 18, { font = "ui", color = C.ink, pivot = "c" })
 
-  -- Close: a 44 px target round a 28 px cream disc, inside the green title bar.
+  -- Close: a 44 px target round a 30 px red pack button and its close glyph, in the wooden header.
   local close_cx, close_cy = c.x + c.w - 28, c.y + 26
-  p:box({ x = close_cx - 14, y = close_cy - 14, w = 28, h = 28 }, C.cream, 14, { border = 2, edge = C.green_deep })
-  cross(p, close_cx, close_cy, 12, C.green_deep)
+  p:art("btn_round_red", close_cx, close_cy, 30)
+  p:art("icon_close", close_cx, close_cy - 1, 17)
   p:hit("close", { x = close_cx - 22, y = close_cy - 22, w = 44, h = 44 })
 
   local tab_gap, tab_x, tab_y = 6, c.x + 10, c.y + 58
@@ -341,8 +331,8 @@ function M.layout(m, W, H, measure, safe, center)
   for i, t in ipairs(M.TABS) do
     local on = t.id == m.tab
     local r = { x = tab_x + (i - 1) * (tab_w + tab_gap), y = tab_y, w = tab_w, h = 32 }
-    p:box(r, on and C.green or C.pink, 8, { border = 2, edge = on and C.green_dark or C.pink_edge })
-    p:text(t.label, r.x + r.w / 2, r.y + r.h / 2, 12, { font = "ui", color = on and C.cream or C.ink, pivot = "c" })
+    p:button(r, on and "red" or "cream")
+    p:text(t.label, r.x + r.w / 2, r.y + r.h * 0.42, 12, { font = "ui", color = on and C.white or C.ink, pivot = "c" })
     p:hit("tab", r, t.id)
   end
 
@@ -358,8 +348,7 @@ function M.layout(m, W, H, measure, safe, center)
   for i = 1, slots do
     local col, row = (i - 1) % M.COLS, math.floor((i - 1) / M.COLS)
     local r = { x = clip.x + col * (c.slot_w + c.gap), y = clip.y + row * (c.slot_h + c.gap), w = c.slot_w, h = c.slot_h }
-    p:box(r, C.slot, 12, { border = 2, edge = C.slot_edge })
-    p:box({ x = r.x + 5, y = r.y + 5, w = r.w - 10, h = 7 }, C.slot_light, 4)
+    p:box(r, nil, { art = "slot" })
     local item = items[i]
     if item then
       slot_image(p, item, r)

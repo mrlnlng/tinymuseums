@@ -12,8 +12,8 @@ fonts {
   font: "/main/gui/ui.font"
 }
 textures {
-  name: "backpack"
-  texture: "/main/gui/backpack.atlas"
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
 }
 textures {
   name: "room"

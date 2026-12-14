@@ -240,7 +240,7 @@ test("pondpanels: Marlow's card pages the pond rules and ends with the bait shop
   ok(text:find("green box", 1, true), "the reel rule")
   ok(text:find("5 varieties", 1, true), "the journal rule")
   local L = P.layout(model("marlow"), 390, 844, measure)
-  ok(text_op(L, "MARLOW"), "his name on the portrait panel")
+  ok(find(L, function(op) return op.k == "text" and tostring(op.s):find("MARLOW", 1, true) end), "his name on the ribbon beside the portrait")
   ok(text_op(L, "EXIT CHAT"), "the exit control")
   ok(find(L, function(op) return op.k == "text" and tostring(op.s):find("NEXT", 1, true) end), "the next control")
   ok(text_op(L, "1 / 3"))

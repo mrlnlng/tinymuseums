@@ -20,6 +20,7 @@ local Here = require "main.presence.here"
 local Cursor = require "lua.cursor"
 local Motion = require "lua.motion"
 local OutfitStore = require "main.outfit_store"
+local DoboArt = require "lua.dobo_art"
 
 local AUDIO, ACCOUNT, HUD = "bootstrap:/audio#audio", "bootstrap:/account#account", "bootstrap:/hud#hud"
 local ECONOMY = "bootstrap:/economy#economy"
@@ -38,6 +39,10 @@ local ACCOUNT_SCRIM = vmath.vector4(46 / 255, 8 / 255, 22 / 255, 0.5)
 local HELP_PANEL = vmath.vector4(237 / 255, 219 / 249, 190 / 237, 1)
 local HELP_TEXT = vmath.vector4(132 / 255, 13 / 255, 49 / 255, 1)
 local HELP_LABEL_TEXT = vmath.vector4(184 / 255, 51 / 255, 84 / 255, 1)
+-- The help desk (helpdesk mock): the cream card and darker panel are the sheets' home-card tinted,
+-- the crimson pills are pill-pink tinted. No new art is drawn.
+local HELP_INK = vmath.vector4(0x50 / 255, 0x2d / 255, 0x27 / 255, 1) -- the pack's outline brown
+local HELP_WHITE = vmath.vector4(1, 1, 1, 1)
 local SAVE = sys.get_save_file("TinyMuseums", "presence") -- main/presence/presence.script keeps the name seed
 local NUDGE_KEY = "tm.account.nudge" -- the guest nudge is once per device, like the other device settings
 local H = {
@@ -250,6 +255,35 @@ local BUTTON_ART = {
   pink = "btn_rect_pink", orange = "btn_rect_wood", danger = "btn_rect_red",
   quiet_danger = "btn_rect_cream", quiet = "btn_rect_cream",
 }
+-- The Cozy UI Pack's art (atlas "dobo") at a CSS box. A panel keeps its painted corners at any size; a
+-- strip (pills, ribbons) keeps its painted ends and is scaled to the box's height; a still piece is
+-- stretched to the box. Returns the node.
+local function dobo_piece(self, r, name)
+  local n = track(self, gui.new_box_node(vmath.vector3(r.x, -r.y, 0), vmath.vector3(r.w, r.h, 0)))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_texture(n, "dobo")
+  gui.play_flipbook(n, name)
+  return n
+end
+
+local function dobo_panel(self, r, name)
+  local a = DoboArt.art[name]
+  local n = dobo_piece(self, r, name)
+  gui.set_slice9(n, vmath.vector4(a.slice[1], a.slice[2], a.slice[3], a.slice[4]))
+  gui.set_size(n, vmath.vector3(r.w * DoboArt.SCALE, r.h * DoboArt.SCALE, 0))
+  gui.set_scale(n, vmath.vector3(1 / DoboArt.SCALE, 1 / DoboArt.SCALE, 1))
+  return n
+end
+
+local function dobo_strip(self, r, name)
+  local a = DoboArt.art[name]
+  local n = dobo_piece(self, r, name)
+  local k = r.h / a.th
+  gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
+  gui.set_size(n, vmath.vector3(r.w / k, a.th, 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  return n, a
+end
 
 local function label(self, text, font, px, color, x, y, pivot, width, line_px)
   local n = track(self, gui.new_text_node(vmath.vector3(x, -y, 0), text))
@@ -1529,20 +1563,19 @@ local function render_help(self)
   local card = L.card
   -- The landing's theatre curtain, cover-cropped: the wide capture on desktop/sideways, the tall one
   -- on a portrait phone. Both already exist under assets/landing/.
-  local bg = L.mode == "portrait" and "scene" or "helpdesk-stage"
-  local bw, bh = bg == "scene" and 780 or 1557, bg == "scene" and 1688 or 876 -- helpdesk-stage: scene-wide with its props painted out
-  local k = math.max(W / bw, Hh / bh)
-  picture(self, { x = (W - bw * k) / 2, y = (Hh - bh * k) / 2, w = bw * k, h = bh * k }, "helpdesk", bg)
-  -- A brown card behind a cream one: the 3 px edge is the mock's outline.
-  sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
-  cozy(self, card, "box_cream")
+  -- The museum stays visible above the card, only dimmed; a tap on it closes.
+  rect(self, { x = 0, y = 0, w = W, h = Hh }, "dot", vmath.vector4(30 / 255, 10 / 255, 18 / 255, 0.28))
   hit(self, { x = 0, y = 0, w = W, h = Hh }, "close")
+  dobo_panel(self, card, "box_wood")
   hit(self, card, "help_tap")
-  sliced(self, L.panel, "home-card", 30, HELP_PANEL)
-  -- The booth's window is transparent, so the guide is drawn first and the booth over it.
+  dobo_panel(self, L.well, "box_cream")
+  -- The round portrait overlapping the card's top-left, with Peanut in its face.
+  dobo_piece(self, L.panel, "btn_round_cream")
   picture(self, L.guide, "helpdesk", "help-cat-1")
-  picture(self, L.booth, "helpdesk", "help-center")
-  cozy(self, L.label, "header_cream", true)
+  -- The ribbon hugs the name: its painted ends need ~28 px each side of the text.
+  local tag = { x = L.label.x, y = L.label.y, h = L.label.h,
+    w = math.min(L.label.w, text_width(self, "ui", L.label.text, L.label_font, 0.06) + 64) }
+  dobo_strip(self, tag, "header_red")
   -- The display face draws "·" and ">" blank, so those two come from the body face, inline.
   local function mixed(text, px, color, cx, cy, tracking)
     local parts = {}
@@ -1564,28 +1597,29 @@ local function render_help(self)
       x = x + p.w
     end
   end
-  mixed(L.label.text, L.label_font, HELP_LABEL_TEXT, L.label.x + L.label.w / 2, L.label.y + L.label.h * Dobo.RIBBON_CENTER, 0.06)
-  local function pill(r, text, font, action)
-    cozy(self, r, "btn_rect_pink", true)
-    mixed(text, font, INK, r.x + r.w / 2, r.y + r.h * 0.43, 0.08)
+  mixed(L.label.text, L.label_font, HELP_WHITE, tag.x + tag.w / 2, tag.y + tag.h * 0.46, 0.06)
+  -- The primary action is the red pill with a white label, the way out the quiet cream one.
+  local function pill(r, text, font, action, color, ink)
+    local _, a = dobo_strip(self, r, "btn_pill_" .. color)
+    mixed(text, font, ink, r.x + r.w / 2, r.y + r.h * (a.face[1] + (1 - a.face[1] - a.face[2]) / 2), 0.08)
     hit(self, r, action)
   end
-  pill(L.exit, L.exit.label, L.button_font, "close")
-  pill(L.next, L.next.label, L.button_font, "help_next")
+  pill(L.exit, L.exit.label, L.button_font, "close", "cream", HELP_INK)
+  pill(L.next, L.next.label, L.button_font, "help_next", "red", HELP_WHITE)
   probe(("TM_SHEET help buttons exit=%.1f,%.1f,%.1f,%.1f next=%.1f,%.1f,%.1f,%.1f"):format(
     L.exit.x, L.exit.y, L.exit.w, L.exit.h, L.next.x, L.next.y, L.next.w, L.next.h))
   if L.report then
     local r = L.report
-    label(self, r.text, "body", r.font, HELP_TEXT, r.x, r.y, gui.PIVOT_NW)
+    label(self, r.text, "body", r.font, HELP_INK, r.x, r.y, gui.PIVOT_NW)
     local tw = text_width(self, "body", r.text, r.font)
-    rect(self, { x = r.x, y = r.y + r.h + 1, w = tw, h = 1 }, "dot", HELP_TEXT)
+    rect(self, { x = r.x, y = r.y + r.h + 1, w = tw, h = 1 }, "dot", HELP_INK)
     hit(self, { x = r.x - 6, y = r.y - 6, w = tw + 12, h = r.h + 12 }, "report")
   end
   -- The boxes are already the full page's, so a growing paragraph never moves the one below it.
   self.help_text_nodes = {}
   local counts = Help.reveal(page.paragraphs, self.help_elapsed or 0, { instant = self.help_still == true })
   for i, box in ipairs(L.paragraphs) do
-    local n = label(self, Help.visible(box.text, counts[i] or 0), "body", L.font_px, HELP_TEXT, box.x, box.y,
+    local n = label(self, Help.visible(box.text, counts[i] or 0), "body", L.font_px, HELP_INK, box.x, box.y,
       gui.PIVOT_NW, box.w, L.line_px)
     gui.set_line_break(n, true)
     self.help_text_nodes[i] = n

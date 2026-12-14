@@ -2859,7 +2859,7 @@
 				// Sit on the game's bottom edge normally; when the phone keyboard has cut the visible
 				// strip, the bar rides above it instead of hiding behind it. `bottom` counts from the
 				// fixed-position box's lower edge, which iOS 26 raises to the keyboard while it is up.
-				var bottom = Math.max(0, vp.icbH - Math.min(r.bottom, vp.visBottom) + 9 * sc);
+				var bottom = Math.max(0, vp.icbH - Math.min(r.bottom, vp.visBottom) + 4 * sc);
 				var rightMargin = Math.max(0, vp.w - r.right);
 				// Measure the on-screen room between the left group (stamps/map/home) and the right
 				// group (backpack/camera/settings) before choosing a chat mode. The chat slot is

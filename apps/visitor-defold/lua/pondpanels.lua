@@ -1685,20 +1685,16 @@ function M.marlow_card(p, m, safe)
   card_shadow(p, c, 22)
   p:box(c, hex(0x8a5a3b), 26, { border = 3, edge = hex(0x4a2e22) })
   p:box({ x = c.x + 3, y = c.y + 3, w = c.w - 6, h = c.h - 6 }, hex(0xfff8ea), 24, { border = 3, edge = hex(0x4a2e22) })
-  -- The portrait panel: the same cream disc as the shop header, big enough to read as Marlow.
-  p:box(L.panel, hex(0xf2dfc2), 18, { border = 2, edge = hex(0xc9a27b) })
-  local face = math.min(L.panel.w, L.panel.h) * (L.mode == "portrait" and 0.34 or 0.56)
-  local fx, fy = L.panel.x + L.panel.w / 2, L.panel.y + L.panel.h * (L.mode == "portrait" and 0.38 or 0.46)
+  p:box(L.well, hex(0xf2dfc2), 14, { border = 2, edge = hex(0xc9a27b) })
+  -- Marlow's round portrait overlapping the card's top-left, and his name on a ribbon beside it.
+  local face = L.panel.h
+  local fx, fy = L.panel.x + L.panel.w / 2, L.panel.y + L.panel.h / 2
   p:image("fish", "disc", { x = fx - face / 2 - 3, y = fy - face / 2 - 3, w = face + 6, h = face + 6 }, { color = hex(0x4a2e22) })
   p:image("fish", "disc", { x = fx - face / 2, y = fy - face / 2, w = face, h = face }, { color = hex(0xfff6e6) })
   p:image("panels", "marlow-face", { x = fx - face / 2, y = fy - face / 2, w = face, h = face })
-  p:text("MARLOW", fx, L.panel.y + L.panel.h - (L.mode == "portrait" and 34 or 46), L.label_font,
-    { font = "ui", pivot = "c", color = hex(0x5f9e98) })
-  p:text("Pond keeper", fx, L.panel.y + L.panel.h - (L.mode == "portrait" and 18 or 28), 11,
-    { pivot = "c", color = hex(0x8a6249) })
-  if L.mode == "landscape" then
-    p:text(("PAGE %d OF %d"):format(at, #pages), L.text.x, c.y + 24, 10, { color = hex(0x8a6249) })
-  end
+  local tag = { x = L.label.x, y = L.label.y, w = math.min(L.label.w, p:width(L.label.text, L.label_font, "ui") + 36), h = L.label.h }
+  p:box(tag, hex(0x5f9e98), tag.h / 2, { border = 2, edge = hex(0x4a2e22) })
+  p:text(L.label.text, tag.x + tag.w / 2, tag.y + tag.h / 2, L.label_font, { font = "ui", pivot = "c", color = hex(0xffffff) })
   p.meta = p.meta or {}
   p.meta.card_paragraphs = {}
   for i, box in ipairs(L.paragraphs) do

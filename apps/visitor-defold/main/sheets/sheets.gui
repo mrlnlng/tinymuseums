@@ -40,6 +40,10 @@ textures {
   texture: "/main/gui/economy.atlas"
 }
 textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
+textures {
   name: "helpdesk"
   texture: "/main/gui/helpdesk.atlas"
 }

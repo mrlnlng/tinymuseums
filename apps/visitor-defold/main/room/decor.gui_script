@@ -1404,6 +1404,7 @@ end
 
 local function set_mode(self, mode)
   self.mode = mode
+  Overlays.set_decor(mode == "edit") -- the toolbar stands down while the drawer is open (main/presence/chat.lua)
   -- The drawer owns the bottom of the frame while decorating: the toolbar stands down until Done.
   show_group(self, "idle", mode == "idle")
   if mode == "idle" then layout_idle(self); letters_changed(self) end

@@ -333,7 +333,7 @@ local function layout(self)
   -- The phone's bar is a compact centred dock (the chat pill takes what is left), not edge to edge.
   local bar_w = math.min(avail, 548 * sc)
   local bar_x = safe.left + margin + (avail - bar_w) / 2
-  local bar_y = H - safe.bottom - 9 * sc - bar_h
+  local bar_y = H - safe.bottom - 4 * sc - bar_h
   self.bar_rect = { x = bar_x, y = bar_y, w = bar_w, h = bar_h }
   Dobo.panel(S, root, "box_pink", bar_x, bar_y, bar_w, bar_h)
 
@@ -393,8 +393,10 @@ local function layout(self)
   local mail_x, mail_y = safe.left + 8 * sc, safe.top + 8 * sc
   self.mail_rect = { x = mail_x, y = mail_y, w = U.mail_w, h = U.mail_h }
   local mcx, mcy = mail_x + U.mail_w / 2, mail_y + U.mail_h / 2
-  local _, mface = Dobo.disc(S, root, "round", "cream", mcx, mcy, math.min(U.mail_w, U.mail_h))
-  Dobo.glyph(S, root, "mail", mcx, mface.y + mface.h / 2, U.mail_icon * 0.4)
+  -- Just the outline envelope (no disc), ~56 css px wide; a faint soft copy behind keeps it readable on any wall.
+  local mh = 56 * sc * 38.67 / 51
+  Dobo.image(S, root, "i_mail", mcx - 56 * sc / 2, mcy - mh / 2 + 2 * sc, 56 * sc, mh, 0x000000, 0.18)
+  self.mail_glyph = Dobo.glyph(S, root, "mail", mcx, mcy, mh)
   local mc = st.mail or {}
   if mc.show == true and show.mail == true then
     badge(self, S, mail_x + U.mail_w - U.badge / 2 - sc, mail_y + U.badge / 2 + sc, U.badge, mc.count or 0, U.badge_font)
@@ -493,6 +495,7 @@ function on_input(self, action_id, action)
     if not (h and (h.id == "chat" or h.id == "chat_send")) then blur_chat(self) end
     if h then
       self.press = { id = h.id, kind = h.kind, x = gx, y = gy }
+      if h.id == "mail" and self.mail_glyph then gui.set_scale(self.mail_glyph, vmath.vector3(1.12, 1.12, 1)) end
       return true
     end
     if inside(self.chat_history_rect, gx, gy) then
@@ -511,6 +514,7 @@ function on_input(self, action_id, action)
   if not action.released then return self.press ~= nil end
   local p = self.press
   self.press = nil
+  if self.mail_glyph then gui.set_scale(self.mail_glyph, vmath.vector3(1, 1, 1)) end
   if not p then return false end
   if p.id then
     local h = hit_at(self, gx, gy)

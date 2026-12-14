@@ -13,6 +13,9 @@ local Overlays = require "lua.overlays"
 local Note = require "main.gui.guestboard_note"
 local Screen = require "lua.screen"
 local Session = require "main.session"
+local UI = require "main.paint.ui"
+local Dobo = require "main.ui_kit.dobo"
+local DoboArt = require "lua.dobo_art"
 
 local AUDIO, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/economy#economy"
 local PRESS, BACK, LEFT, RIGHT = hash("press"), hash("back"), hash("left"), hash("right")
@@ -41,27 +44,94 @@ local function put(self, n, r, ox, oy) Note.put(0, n, r, ox, oy) end
 local new_note, hide_note = Note.new, Note.hide
 local function show_note(self, n, r, note, opts) Note.show(0, self.L.stage.w, n, r, note, opts) end
 
-local function new_button(parent, label)
-  local b = { node = box(parent, "economy", "pill") }
-  gui.set_slice9(b.node, vmath.vector4(60, 60, 60, 60))
-  b.label = text(b.node, "ui", 0xffffff, gui.PIVOT_CENTER)
+-- The kit's controls are laid out from their rect when they are created; this screen re-lays them when
+-- the window or the keyboard lift changes, so it reuses the helper's art on nodes it keeps. The helpers
+-- take their own screen layout: a unit screen puts a CSS-px rect at (x, -y) under this script's root.
+local KIT = { left = 0, top = 0, css = 1 }
+local function kit(n)
+  gui.set_inherit_alpha(n, true) -- the whole board fades in and out through the root's alpha
+  return n
+end
+
+-- Same arithmetic as Dobo.button (the rounded ends stay round at any height), from the art's own size.
+local function fit_pill(n, name, r)
+  local a = DoboArt.art[name]
+  local k = r.h / a.th
+  gui.set_position(n, vmath.vector3(r.x + r.w / 2, -(r.y + r.h / 2), 0))
+  gui.set_size(n, vmath.vector3(r.w / k, a.th, 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  local top, bottom = a.face[1] * r.h, a.face[2] * r.h
+  return { x = r.x, y = r.y + top, w = r.w, h = r.h - top - bottom }
+end
+
+local function fit_label(n, cx, y, width, size)
+  local k = size / FONT
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  gui.set_size(n, vmath.vector3(width / k, 80 / k, 0))
+  gui.set_position(n, vmath.vector3(cx, -y, 0))
+end
+
+local function new_button(parent, label, color)
+  local b = { color = color or "red" }
+  b.node = kit(Dobo.image(KIT, parent, "btn_pill_" .. b.color, 0, 0, 1, 1))
+  gui.set_slice9(b.node, vmath.vector4(60, 0, 60, 0))
+  b.label = kit(UI.label(KIT, parent, label:upper(), 0, 0, 1, 16, { center = true, heading = true }))
   gui.set_line_break(b.label, false)
-  gui.set_text(b.label, label:upper())
   return b
 end
 
-local function show_button(self, b, r, enabled)
+local function show_button(self, b, r, enabled, color)
+  color = color or b.color
+  local name = "btn_pill_" .. color
   gui.set_enabled(b.node, true)
-  put(self, b.node, r)
-  -- 120 px art at 3x round ends: the slice keeps them round at any height.
-  gui.set_slice9(b.node, vmath.vector4(60, 60, 60, 60))
-  gui.set_size(b.node, vmath.vector3(r.w * 3, r.h * 3, 0))
-  gui.set_scale(b.node, vmath.vector3(1 / 3, 1 / 3, 1))
-  gui.set_color(b.node, rgb(enabled == false and 0xb56586 or 0xd64f87))
-  local k = self.L.button_font / FONT * 3
-  gui.set_scale(b.label, vmath.vector3(k, k, 1))
-  gui.set_position(b.label, vmath.vector3(r.w * 3 / 2, -r.h * 3 / 2, 0))
+  gui.set_enabled(b.label, true)
+  gui.play_flipbook(b.node, name)
+  -- No disabled art in the pack: the old tint (and the arrow's alpha) is the disabled state.
+  gui.set_color(b.node, rgb(enabled == false and 0xb56586 or 0xffffff))
+  local face = fit_pill(b.node, name, r)
+  local size = self.L.button_font
+  gui.set_color(b.label, UI.rgb((color == "red" or color == "green") and 0xffffff or Dobo.INK))
+  fit_label(b.label, face.x + face.w / 2, face.y + (face.h - size) / 2 - 3, face.w, size)
   b.enabled = enabled ~= false
+end
+
+-- Close: the pack's red round button with its close glyph (artcard's recipe).
+local function new_close(parent)
+  return {
+    node = kit(Dobo.disc(KIT, parent, "round", "red", 0, 0, 44)),
+    icon = kit(Dobo.icon(KIT, parent, "close", 0, 0, 44 * 0.55)),
+  }
+end
+
+local function fit_disc(n, name, cx, cy, d)
+  local a = DoboArt.art[name]
+  local k = d / (a.th / DoboArt.SCALE)
+  gui.set_position(n, vmath.vector3(cx, -cy, 0))
+  gui.set_size(n, vmath.vector3(a.w * k, a.h * k, 0))
+end
+
+local function fit_icon(n, name, cx, cy, size)
+  local a = DoboArt.art[name]
+  local k = size / a.h
+  gui.set_position(n, vmath.vector3(cx, -cy, 0))
+  gui.set_size(n, vmath.vector3(a.w * k, size, 0))
+end
+
+local function show_close(b, r)
+  local d = math.min(r.w, r.h)
+  local cx, cy = r.x + r.w / 2, r.y + r.h / 2
+  gui.set_enabled(b.node, true)
+  gui.set_enabled(b.icon, true)
+  fit_disc(b.node, "btn_round_red", cx, cy, d)
+  fit_icon(b.icon, "icon_close", cx, cy - d * 0.045, d * 0.55)
+end
+
+-- The pack's arrows are tall triangles; keep the hit rect's centre and fit them inside it.
+local function fit_arrow(n, name, r)
+  local a = DoboArt.art[name]
+  local k = math.min(r.w / a.w, r.h / a.h)
+  gui.set_position(n, vmath.vector3(r.x + r.w / 2, -(r.y + r.h / 2), 0))
+  gui.set_size(n, vmath.vector3(a.w * k, a.h * k, 0))
 end
 
 -- HTML5 text fields -----------------------------------------------------------------------------------
@@ -123,37 +193,36 @@ local function render(self)
   end
   for _, n in ipairs(self.slides) do hide_note(n) end
   gui.set_enabled(self.add.node, false)
+  gui.set_enabled(self.add.label, false)
   gui.set_enabled(self.foot.node, false)
+  gui.set_enabled(self.foot.label, false)
   gui.set_enabled(self.close_btn.node, false)
+  gui.set_enabled(self.close_btn.icon, false)
   gui.set_enabled(self.prev, false)
   gui.set_enabled(self.next, false)
   gui.set_enabled(self.error_pill, false)
+  gui.set_enabled(self.error_text, false)
   hide_note(self.held)
   if s == "board" then
     show_button(self, self.add, L.add)
-    show_button(self, self.close_btn, L.close)
+    show_close(self.close_btn, L.close)
     if Session.hooks then probe(("TM_GB xbtn %.1f %.1f %.1f %.1f"):format(L.close.x, L.close.y, L.close.w, L.close.h)) end
   elseif s == "compose" then
     local fields = html5 ~= nil
     show_note(self, self.held, L.held_compose, self.draft, { fields = true, hide_text = fields, caret = not fields and self.focus or nil })
-    show_button(self, self.foot, L.foot, G.can_publish(self.draft))
+    show_button(self, self.foot, L.foot, G.can_publish(self.draft), "red")
     gui.set_text(self.foot.label, "PUBLISH")
     if self.error then
       local px = L.error_font
       local tw = math.min(width_of(self.error_text, self.error, px), L.error_max - 2 * 0.024 * L.stage.w)
-      put_text(self.error_text, 0, 0, tw + 1, px, self.error, 1)
       local lines = math.max(1, math.ceil(width_of(self.error_text, self.error, px) / (tw + 1)))
       local w, h = tw + 2 * 0.024 * L.stage.w, lines * 1.2 * px + 2 * 0.006 * L.stage.w
       local r = { x = L.stage.x + L.stage.w / 2 - w / 2, y = L.error_y, w = w, h = h }
       gui.set_enabled(self.error_pill, true)
-      put(self, self.error_pill, r)
-      gui.set_size(self.error_pill, vmath.vector3(w * 3, h * 3, 0))
-      gui.set_scale(self.error_pill, vmath.vector3(1 / 3, 1 / 3, 1))
-      gui.set_slice9(self.error_pill, vmath.vector4(60, 60, 60, 60))
-      local k = px / FONT * 3
-      gui.set_scale(self.error_text, vmath.vector3(k, k, 1))
-      gui.set_size(self.error_text, vmath.vector3((tw + 1) / (px / FONT), 4000, 0))
-      gui.set_position(self.error_text, vmath.vector3(w * 3 / 2, -0.006 * L.stage.w * 3, 0))
+      gui.set_enabled(self.error_text, true)
+      fit_pill(self.error_pill, "btn_pill_cream", r)
+      gui.set_text(self.error_text, self.error)
+      fit_label(self.error_text, r.x + w / 2, r.y + 0.006 * L.stage.w, tw + 1, px)
     end
     if fields then place_fields(self, L.held_compose, false, false) end
   else
@@ -168,12 +237,12 @@ local function render(self)
         show_note(self, n, { x = r.x + dx, y = r.y, w = r.w, h = r.h }, list[i])
       end
     end
-    show_button(self, self.foot, L.foot)
+    show_button(self, self.foot, L.foot, true, "cream")
     gui.set_text(self.foot.label, "BACK")
     gui.set_enabled(self.prev, true)
     gui.set_enabled(self.next, true)
-    put(self, self.prev, L.prev)
-    put(self, self.next, { x = L.next.x + L.next.w, y = L.next.y, w = L.next.w, h = L.next.h })
+    fit_arrow(self.prev, "arrow_left_wood", L.prev)
+    fit_arrow(self.next, "arrow_right_wood", L.next)
     gui.set_alpha(self.prev, self.index > 1 and 1 or 0.3)
     gui.set_alpha(self.next, self.index < count and 1 or 0.3)
   end
@@ -403,13 +472,12 @@ function init(self)
   self.held = new_note(self.root)
   self.add = new_button(self.root, "Add a note")
   self.foot = new_button(self.root, "Publish")
-  self.close_btn = new_button(self.root, "X")
-  self.prev = box(self.root, "economy", "board-arrow")
-  self.next = box(self.root, "economy", "board-arrow")
-  gui.set_scale(self.next, vmath.vector3(-1, 1, 1))
-  self.error_pill = box(self.root, "economy", "pill")
-  gui.set_color(self.error_pill, rgb(0xfff2f2))
-  self.error_text = text(self.error_pill, "body", 0xa3243f, gui.PIVOT_N)
+  self.close_btn = new_close(self.root)
+  self.prev = kit(Dobo.image(KIT, self.root, "arrow_left_wood", 0, 0, 1, 1))
+  self.next = kit(Dobo.image(KIT, self.root, "arrow_right_wood", 0, 0, 1, 1))
+  self.error_pill = kit(Dobo.image(KIT, self.root, "btn_pill_cream", 0, 0, 1, 1))
+  gui.set_slice9(self.error_pill, vmath.vector4(60, 0, 60, 0))
+  self.error_text = kit(UI.label(KIT, self.root, "", 0, 0, 1, 16, { center = true, color = 0xa3243f, wrap = true }))
   self.cover = box(self.root)
   gui.set_color(self.cover, rgb(0xffeac7, 0))
   gui.set_enabled(self.root, false)

@@ -7,12 +7,17 @@ local Photo = require "lua.pondphoto"
 
 local M = {}
 local mt = { __index = M }
+-- Legacy ids keep their old pixel sizes so saved paintings render the same: not sold, not in ORDER, still loadable.
 M.CANVASES = {
-  postcard = { w = 160, h = 120, label = "Postcard", price = 12 },
-  study = { w = 240, h = 180, label = "Study", price = 30 },
-  gallery = { w = 320, h = 240, label = "Gallery", price = 60 },
+  postcard = { w = 160, h = 120, label = "Postcard", price = 12, legacy = true },
+  study = { w = 240, h = 180, label = "Study", price = 30, legacy = true },
+  gallery = { w = 320, h = 240, label = "Gallery", price = 60, legacy = true },
+  postcard2 = { w = 320, h = 240, label = "Postcard", price = 12 },
+  study2 = { w = 480, h = 360, label = "Study", price = 30 },
+  gallery2 = { w = 640, h = 480, label = "Gallery", price = 60 },
 }
-M.ORDER = { "postcard", "study", "gallery" }
+-- New paintings and the shop use only these (never the legacy ids).
+M.ORDER = { "postcard2", "study2", "gallery2" }
 local BATCH = 20
 local IDLE = 10
 local PAINT = "/api/paint"

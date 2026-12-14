@@ -154,14 +154,12 @@ end
 -- A pill button: `kind` primary (pink), normal (yellow), quiet (outline drawn as a paler fill) or
 -- dark. `enabled` false keeps the hit but draws it faded, as the web's disabled button.
 local function button(measure, ops, hits, x, y, w, h, label, kind, action, data, enabled, layer)
-  local bg, fg = M.C.pill, M.C.ink
-  if kind == "primary" then bg, fg = M.C.script, M.C.white end
-  if kind == "dark" then bg, fg = M.C.hall_ink, M.C.hall_wall end
-  if kind == "quiet" then bg, fg = M.C.card, M.C.ink end
-  local colour = { bg[1], bg[2], bg[3], enabled == false and 0.45 or 1 }
-  box_op(ops, { x = x, y = y, w = w, h = h }, colour, h / 2, layer)
-  local ty = y + h / 2 + 1
-  text_op(ops, x + w / 2, ty, label, "ui", math.max(14, h * 0.36), { fg[1], fg[2], fg[3], enabled == false and 0.6 or 1 }, "c")
+  local tone = kind == "primary" and "pink" or kind == "dark" and "wood" or "cream"
+  local alpha = enabled == false and 0.55 or 1
+  ops[#ops + 1] = { k = "image", texture = "dobo", anim = "btn_rect_" .. tone,
+    r = { x = x, y = y, w = w, h = h }, color = { 1, 1, 1, alpha }, layer = layer }
+  local fg = M.C.ink
+  text_op(ops, x + w / 2, y + h * 0.44, label, "ui", math.max(14, h * 0.36), { fg[1], fg[2], fg[3], alpha }, "c")
   hit(hits, { id = action, data = data, enabled = enabled ~= false, r = { x = x, y = y, w = w, h = h }, layer = layer })
 end
 
@@ -170,8 +168,7 @@ local function button_width(measure, label, h)
 end
 
 local function card(ops, r, layer)
-  box_op(ops, { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, M.C.border, 26, layer)
-  box_op(ops, r, M.C.card, 24, layer)
+  ops[#ops + 1] = { k = "image", texture = "dobo", anim = "box_cream", r = r, layer = layer }
 end
 
 local function tag(measure, ops, x, y, label, fg, bg, layer)
@@ -457,8 +454,7 @@ local function signin_layout(view, W, H, measure, clip)
   local function field(id, label, secret)
     text_op(ops, r.x + 24, iy, label, "ui", 14, M.C.ink, "nw")
     local box = { x = r.x + 24, y = iy + 22, w = r.w - 48, h = 46 }
-    box_op(ops, { x = box.x - 2, y = box.y - 2, w = box.w + 4, h = box.h + 4 }, M.C.border, 14)
-    box_op(ops, box, M.C.white, 12)
+    ops[#ops + 1] = { k = "image", texture = "dobo", anim = "box_cream", r = box }
     fields[id] = { x = box.x, y = box.y, w = box.w, h = box.h, px = 16, secret = secret, label = label }
     iy = iy + 84
   end

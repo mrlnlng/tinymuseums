@@ -122,13 +122,13 @@ local function text_in(s, root, value, x, y, w, h, size, color, heading, center)
   return UI.label(s, root, value, x, y + (h - size) / 2 - 3, w, size, { center = center ~= false, heading = heading, color = color })
 end
 
--- A kit pill of `color` (cream | white | yellow | gray | red | green | pink) with a centred label (white on red/green, ink otherwise).
+-- A raised button with a centred label.
 -- Returns the node and the face rect inside the painted lip.
 local function pill(s, root, color, x, y, w, h, value, size)
-  local n, face = Dobo.button(s, root, "pill", color, x, y, w, h)
+  local n, face = Dobo.button(s, root, "rect", color, x, y, w, h)
   if value then
     UI.label(s, root, value, face.x, face.y + (face.h - size) / 2 - 3, face.w, size, {
-      center = true, heading = true, color = (color == "red" or color == "green") and 0xffffff or Dobo.INK,
+      center = true, heading = true, color = Dobo.INK,
     })
   end
   return n, face
@@ -156,7 +156,7 @@ local function price_pill(s, root, x, y, w, h, price, grey)
 end
 
 local function tab_pill(s, root, x, y, w, h, value, state, tick)
-  if state == "active" then pill(s, root, "yellow", x, y, w, h, value, 14)
+  if state == "active" then pill(s, root, "pink", x, y, w, h, value, 14)
   elseif state == "crimson" then
     pill(s, root, tick and "green" or "red", x, y, w, h, value, 14)
     if tick then Dobo.image(s, root, "tick_white", x + 12, y + (h - 18) / 2 - 2, 21, 18) end
@@ -171,12 +171,12 @@ end
 
 -- The tube's cell: a cradle slot holding a painted tube in the pigment colour and, for members, five pips of paintings left.
 local function tube_tile(self, s, root, x, y, cw, ch, item, picked)
-  Dobo.image(s, root, picked and "slotsel_yellow" or "slot_wood", x, y, cw, ch)
+  Dobo.image(s, root, picked and "slotsel_wood" or "slot_cream", x, y, cw, ch)
   local th = self.member and 34 or 38
   local tx = x + (cw - th * 44 / 84) / 2
   ArtG.tube(s, root, tx, y + 4, th, tint({ { item.pigment, 1 } }))
   if item.tier == "heritage" then ArtG.image(s, root, "sparkle", x + cw - 15, y + 2, 13, 13) end
-  if self.member then ArtG.pips(s, root, x + cw / 2, y + ch - 11, 5, math.min(5, math.max(0, item.left)), 4.5) end
+  if self.member then ArtG.pips(s, root, x + cw / 2, y + ch - 11, 5, math.min(5, math.max(0, item.left)), math.min(4.5, cw / 10)) end
 end
 
 -- A tier's name on a wood ribbon.
@@ -199,8 +199,10 @@ local function tier_card(self, s, root, scrolling, x, y, w, tier, title)
 end
 
 local function tubes_row(self, s, root, scrolling, x, y, w, group, ch)
-  local n, cw = #group, 44
-  local gap = n > 1 and math.max(3, (w - n * cw) / (n - 1)) or 0
+  local n = #group
+  if n == 0 then return end
+  local cw = math.min(44, (w - (n - 1) * 4) / n)
+  local gap = n > 1 and (w - n * cw) / (n - 1) or 0
   for i, item in ipairs(group) do
     local picked = false
     for _, part in ipairs(self.sample) do if part[1] == item.pigment then picked = true end end
@@ -225,13 +227,13 @@ local function thumb(s, root, x, top, avail, c, id)
   local y = top + (avail - h) / 2
   Dobo.panel(s, root, "frame_cream", x - w / 2 - 8, y - 8, w + 16, h + 16)
   local inner = { x = x - w / 2, y = y, w = w, h = h }
-  if id == "postcard" then
+  if id == "postcard2" then
     UI.box(s, root, inner.x, inner.y, w, h, 0xf6e7c7)
     UI.box(s, root, inner.x, inner.y + h * 0.78, w, h * 0.22, 0xd9a35f)
     UI.circle(s, root, x - 6, inner.y + h * 0.18, 12, 0xf4c52f)
     UI.circle(s, root, x - 2.5, inner.y + h * 0.18 + 3.5, 5, 0x7a4a24)
     UI.box(s, root, x - 4, inner.y + h * 0.55, 8, h * 0.28, 0x4a8fd1)
-  elseif id == "study" then
+  elseif id == "study2" then
     UI.box(s, root, inner.x, inner.y, w, h, 0xf3d9a3)
     UI.circle(s, root, inner.x + 5, inner.y + 6, 9, 0xf5a85a)
     UI.box(s, root, inner.x, inner.y + h * 0.62, w, h * 0.38, 0x6aa361)
@@ -290,15 +292,15 @@ local function easel_cards(self, s, root, scrolling, x, y, w, h)
     local cx = x + (i - 1) * (cw + gap)
     local mid = cx + cw / 2
     local later = not owned and i ~= nxt
-    Dobo.panel(s, root, i == nxt and "box_blue" or "box_gray", cx, y, cw, h, later and 0xf4ecdc or nil)
+    Dobo.panel(s, root, i == nxt and "box_blue" or "box_cream", cx, y, cw, h, later and 0xe2d5c1 or nil)
     easel_icon(s, root, mid, y + 14, owned and OK or (i == nxt and CRIM or 0xb9aa92))
-    text_in(s, root, ordinal(i + 2), cx, y + 38, cw, 20, 14, i == nxt and 0xffffff or (later and SOFT or TEXT), true)
+    text_in(s, root, ordinal(i + 2), cx, y + 38, cw, 20, 14, later and SOFT or TEXT, true)
     if owned then
-      local _, face = pill(s, root, "green", mid - 41, y + h - 42, 82, 30)
-      Dobo.image(s, root, "tick_white", mid - 33, face.y + (face.h - 14) / 2, 17, 14)
-      UI.label(s, root, "Yours", mid - 12, face.y + (face.h - 15) / 2 - 3, 52, 15, { heading = true, color = 0xffffff })
+      local badge = math.min(cw - 8, 74)
+      pill(s, root, "cream", mid - badge / 2, y + h - 42, badge, 30, "Yours", 13)
     else
-      price_pill(s, root, mid - 34, y + h - 42, 68, 30, price, later or not affordable(self, price))
+      local badge = math.min(cw - 8, 68)
+      price_pill(s, root, mid - badge / 2, y + h - 42, badge, 30, price, later or not affordable(self, price))
     end
     local fn
     if self.member and not owned and self.balance and self.balance >= price and not self.waiting then
@@ -376,7 +378,7 @@ local function kit_banner(self, s, root, scrolling, x, y, w)
   UI.label(s, root, "Starter kit", x + 78, y + 14, w - 190, 14, { heading = true, color = TEXT })
   UI.label(s, root, "5 tubes + a Postcard", x + 78, y + 35, w - 190, 12, { color = SOFT })
   local bx, by, bw, bh = x + w - 109, y + 8, 94, 47
-  pill(s, root, "red", bx, by, bw, bh - 3, "Collect", 17)
+  pill(s, root, "pink", bx, by, bw, bh - 3, "Collect", 17)
   add_hit(self, scrolling, bx, by, bw, bh, function() buy(self, "kit") end)
   return bx + bw / 2, by + bh / 2
 end
@@ -563,13 +565,15 @@ draw = function(self)
       close_button(self, s, root, x + w - 54, y + 14, 40)
     end
     local ay = y + (sheet and 24 or 18)
-    avatar(s, root, x + 14 + 3, ay, 56)
-    local bal_x = balance_pill(self, s, root, x + w - (sheet and 18 or 70), ay + 10, 38)
-    local tw = UI.text_width("OCHRE’S STALL", 19, true)
-    local rw = math.min(tw + 64, bal_x - 6 - (x + 78))
-    Dobo.strip(s, root, "header_red", x + 78, ay + 4, rw, 36)
-    UI.label(s, root, "OCHRE’S STALL", x + 78, ay + 8, rw, 19, { center = true, heading = true, color = 0xffffff })
-    if x + 78 + rw + 34 <= bal_x then ArtG.image(s, root, "flower", x + 78 + rw + 4, ay + 9, 32, 26) end
+    avatar(s, root, x + 17, ay, 56)
+    if sheet then close_button(self, s, root, x + w - 52, ay + 6, 36) end
+    -- On phones the balance sits under the title, leaving the close button its own touch target.
+    local balance_y = sheet and ay + 25 or ay + 8
+    local bal_x = balance_pill(self, s, root, x + w - (sheet and 62 or 70), balance_y, sheet and 30 or 38)
+    local tx = x + 84
+    local right = sheet and x + w - 62 or bal_x - 12
+    UI.label(s, root, "OCHRE’S STALL", tx, ay + (sheet and 3 or 16), right - tx, 19,
+      { heading = true, color = Dobo.INK })
     view_x, view_y = x + 8, ay + 62
     view_w, view_h = w - 16, y + h - view_y - (sheet and 0 or 8)
     local s2, scroller = scroll_view(self, s, root, view_x, view_y, view_w, view_h)

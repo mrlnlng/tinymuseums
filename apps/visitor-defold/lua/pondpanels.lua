@@ -519,11 +519,11 @@ function Painter:hit(id, r, data) self.hits[#self.hits + 1] = { id = id, r = r, 
 function Painter:scroll(clip) self.layer = "scroll"; self.clip = clip end
 function Painter:fixed() self.layer = "fixed" end
 
--- A pill button: label in ui font, centred.
-local function button(p, id, label, r, face, edge, ink, o)
+-- Text actions share the museum's outlined buttons. Compact buttons keep their original tap rectangles.
+local function button(p, id, label, r, tone, o)
   o = o or {}
-  p:box(r, face, o.radius or r.h / 2, { border = o.border or 2, edge = edge, shadow = o.shadow, dy = 3 })
-  p:text(label, r.x + r.w / 2, r.y + r.h / 2, o.px or 12, { font = "ui", color = ink, pivot = "c" })
+  p:image("dobo", "btn_rect_" .. tone, r, { color = o.disabled and { 1, 1, 1, 0.55 } or nil })
+  p:text(label, r.x + r.w / 2, r.y + r.h * 0.43, o.px or 12, { font = "ui", color = C.ink, pivot = "c" })
   if id and not o.disabled then p:hit(id, r, o.data) end
 end
 
@@ -886,7 +886,7 @@ function M.bounties(p, m, x, y, w)
   end
   if b.status == "error" then
     p:text("The bounty board could not be fetched just now.", x + w / 2, y + 16, 13, { pivot = "c", color = C.soft2 })
-    button(p, "retry", "Try again", { x = x + w / 2 - 50, y = y + 34, w = 100, h = phone and 44 or 40 }, nil, hex(0xb98a5e), C.ink)
+    button(p, "retry", "Try again", { x = x + w / 2 - 50, y = y + 34, w = 100, h = phone and 44 or 40 }, "cream")
     return y + 84
   end
   y = notice_box(p, b.notice, x, y, w)
@@ -920,8 +920,8 @@ function M.bounties(p, m, x, y, w)
     elseif done then
       local label = b.claiming == bo.id and "Claiming…" or "Claim"
       local cw = p:width(label, 12, "ui") + 28
-      button(p, "claim", label, { x = r.x + r.w - 17 - cw, y = fy, w = cw, h = 44.6 }, C.teal, C.line, C.cream,
-        { shadow = hex(0x50291d, 0.45), disabled = b.claiming ~= nil, data = bo.id })
+      button(p, "claim", label, { x = r.x + r.w - 17 - cw, y = fy, w = cw, h = 44.6 }, "blue",
+        { disabled = b.claiming ~= nil, data = bo.id })
     else p:text("In progress", r.x + r.w - 17, fy + 8, 10.5 * 1.15, { color = C.soft2, pivot = "e" }) end
     p:end_group()
     y = y + h + 10.3
@@ -1020,7 +1020,7 @@ function M.leaderboard(p, m, x, y, w, body)
     content = 40
   elseif L.status == "error" then
     p:text("The board could not be fetched just now.", x + w / 2, y + 16, 13, { pivot = "c", color = C.soft2 })
-    button(p, "retry", "Try again", { x = x + w / 2 - 50, y = y + 34, w = 100, h = 40 }, nil, hex(0xb98a5e), C.ink)
+    button(p, "retry", "Try again", { x = x + w / 2 - 50, y = y + 34, w = 100, h = 40 }, "cream")
     content = 84
   elseif data then
     local rows = data.rows or {}
@@ -1230,8 +1230,8 @@ local function shop_card_text(p, r, u, name, family, family_color, rarity, rarit
 end
 
 local function shop_buy_button(p, id, label, br, u, disabled, data, compact)
-  button(p, id, label, br, hex(0x4f8f8c), hex(0x4a2e22), C.cream,
-    { px = compact and 14 or math.max(12, 16 * u), shadow = hex(0x4a2e22, 0.18), disabled = disabled, data = data })
+  button(p, id, label, br, "blue",
+    { px = compact and 14 or math.max(12, 16 * u), disabled = disabled, data = data })
 end
 
 local function shop_bait_card(p, s, b, r, u, compact)
@@ -1630,8 +1630,8 @@ function M.rules(p, m)
     local top = iy + 58 * k
     notice_catch(p, { x = ix + 16, y = top, w = iw - 32, h = math.max(60, by - 8 - top) }, m.special, s)
     local bw = (iw - 32 - 8) / 2
-    button(p, "journal", "Fish journal", { x = ix + 16, y = by, w = bw, h = 44 }, hex(0xfff3e9), hex(0x3f2c1e), hex(0x3f2c1e), { px = px })
-    button(p, "start", "Start fishing", { x = ix + 24 + bw, y = by, w = bw, h = 44 }, hex(0xf7b7cf), hex(0x4b221e), hex(0x4b221e), { px = px })
+    button(p, "journal", "Fish journal", { x = ix + 16, y = by, w = bw, h = 44 }, "cream", { px = px })
+    button(p, "start", "Start fishing", { x = ix + 24 + bw, y = by, w = bw, h = 44 }, "pink", { px = px })
     local nw = math.min(iw - 32, p:width("Bounties & pond records", px, "ui") + 36)
     local nr = { x = ix + (iw - nw) / 2, y = by + 52 * k, w = nw, h = 44 }
     p:box(nr, hex(0xfff3e9, 0.92), 22, { border = 2, edge = hex(0x8a5a42) })
@@ -1657,8 +1657,8 @@ function M.rules(p, m)
   local content_top = ay + 90 * s
   notice_catch(p, { x = bx, y = content_top, w = bw, h = content_h }, m.special, s)
   local by = ay + 313.2 * s
-  button(p, "journal", "Fish journal", { x = ax + 49.4 * s, y = by, w = 109.3 * s, h = 30 * s }, hex(0xfff3e9), hex(0x3f2c1e), hex(0x3f2c1e), { px = math.max(10, 9.85 * s) })
-  button(p, "start", "Start fishing", { x = ax + 170.3 * s, y = by, w = 125.1 * s, h = 30 * s }, hex(0xf7b7cf), hex(0x4b221e), hex(0x4b221e), { px = math.max(10, 9.85 * s) })
+  button(p, "journal", "Fish journal", { x = ax + 49.4 * s, y = by, w = 109.3 * s, h = 30 * s }, "cream", { px = math.max(10, 9.85 * s) })
+  button(p, "start", "Start fishing", { x = ax + 170.3 * s, y = by, w = 125.1 * s, h = 30 * s }, "pink", { px = math.max(10, 9.85 * s) })
   local nw = p:width("Bounties & pond records", 12, "ui") + 28
   local nr = { x = W / 2 - nw / 2, y = ay + ah + 4, w = nw, h = 40 }
   p:box(nr, hex(0xfff3e9, 0.88), 20)
@@ -1711,14 +1711,14 @@ function M.marlow_card(p, m, safe)
   -- tap on a button still reaches that button: hit_at reads the list back to front.
   p:hit("card", c)
   local button_px = math.min(18, math.max(12, L.button_font * 0.9))
-  button(p, "marlow_close", L.exit.label, L.exit, hex(0xf7b7cf), hex(0x4a2e22), hex(0x4a2e22), { px = button_px })
+  button(p, "marlow_close", L.exit.label, L.exit, "pink", { px = button_px })
   if page.last then
     local close = { x = L.next.x, y = L.next.y, w = L.next.w, h = L.next.h }
     local shop = { x = L.next.x - L.next.w - 8, y = L.next.y, w = L.next.w, h = L.next.h }
-    button(p, "marlow_shop", "BAIT SHOP", shop, hex(0x4f8f8c), hex(0x4a2e22), C.cream, { px = button_px })
-    button(p, "marlow_close", "CLOSE", close, hex(0xf7b7cf), hex(0x4a2e22), hex(0x4a2e22), { px = button_px })
+    button(p, "marlow_shop", "BAIT SHOP", shop, "blue", { px = button_px })
+    button(p, "marlow_close", "CLOSE", close, "pink", { px = button_px })
   else
-    button(p, "marlow_next", L.next.label, L.next, hex(0xf7b7cf), hex(0x4a2e22), hex(0x4a2e22), { px = button_px })
+    button(p, "marlow_next", L.next.label, L.next, "pink", { px = button_px })
   end
   p:text(("%d / %d"):format(at, #pages), L.text.x, L.next.y + L.next.h / 2, 10, { color = hex(0x8a6249) })
   return L
@@ -1745,11 +1745,11 @@ function M.trade(p, m, x, y, w, bottom)
     p:text(("x%d · %s"):format(it.count, amount), x + 16 + icon, y + h / 2 + 10, phone and 11 or 12, { color = C.soft })
     local bw = phone and 82 or 92
     button(p, "trade_item", "Sell", { x = x + w - bw - 8, y = y + (h - 34) / 2, w = bw, h = 34 },
-      hex(0x4f8f8c), C.line, C.cream, { px = 12, data = it.id .. (it.variant and ("|" .. it.variant) or ""), disabled = trade.busy ~= nil })
+      "blue", { px = 12, data = it.id .. (it.variant and ("|" .. it.variant) or ""), disabled = trade.busy ~= nil })
     y = y + h + 8
   end
   local all = { x = x, y = y + 4, w = w, h = 44 }
-  button(p, "trade_all", trade.busy and "Selling…" or "Sell all", all, hex(0x8a2048), C.line, C.cream,
+  button(p, "trade_all", trade.busy and "Selling…" or "Sell all", all, "pink",
     { px = 13, disabled = trade.busy ~= nil })
   return all.y + all.h + 12
 end

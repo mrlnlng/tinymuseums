@@ -39,7 +39,7 @@ test("easel outbox replays an acknowledged batch once after a lost response", fu
     return state
   end
   local state = open()
-  local painting = { canvasId = "postcard", status = "active", undoFloor = 0 }
+  local painting = { canvasId = "postcard2", status = "active", undoFloor = 0 }
   sent[1].done(200, { painting = painting, batches = {} })
   ok(state:add({ well = 0, brush = 0, t = 0, points = { {8, 9} } }))
   ok(state:available(0), "the well still has its recipe; strokes cost nothing")
@@ -62,7 +62,7 @@ local function open_state(tubes)
   state.pots = { { recipe = { { 0, 1 }, { 4, 2 } } } }
   state.view = { tubes = tubes }
   state:resume("canvas")
-  sent[1].done(200, { painting = { canvasId = "postcard", status = "active", undoFloor = 0 }, batches = {} })
+  sent[1].done(200, { painting = { canvasId = "postcard2", status = "active", undoFloor = 0 }, batches = {} })
   return state, sent
 end
 
@@ -171,10 +171,10 @@ local function sheet_harness(W, H, view)
 end
 
 local sheet_view = {
-  slots = { total = 3, used = 2 }, canvases = { postcard = 1 },
-  active = { { id = "a1", canvasId = "postcard" } },
-  hung = { { id = "h1", canvasId = "postcard", title = "Sunny Pot" } },
-  portfolio = { { id = "p1", canvasId = "postcard", title = "Golden Field" }, { id = "p2", canvasId = "postcard" } },
+  slots = { total = 3, used = 2 }, canvases = { postcard2 = 1 },
+  active = { { id = "a1", canvasId = "postcard2" } },
+  hung = { { id = "h1", canvasId = "postcard2", title = "Sunny Pot" } },
+  portfolio = { { id = "p1", canvasId = "postcard2", title = "Golden Field" }, { id = "p2", canvasId = "postcard2" } },
 }
 
 test("easels sheet shows the strip, the cards, the free easel and the price row", function()
@@ -208,7 +208,7 @@ test("easels sheet keeps every action and every tap target is at least 44px", fu
   eq(h.posts[#h.posts].path, "/api/paint/paintings/h1/hang")
   h = sheet_harness(390, 844, sheet_view)
   h.tap("Start")
-  eq(h.created[1], "postcard")
+  eq(h.created[1], "postcard2")
   h = sheet_harness(390, 844, sheet_view)
   h.tap("At Ochre's")
   eq(h.posts[#h.posts].m.page, "easels")

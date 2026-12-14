@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BRUSH_WIDTHS, CANVASES, isqrt, strokeCu, strokeLength1000 } from './canvas.ts'
+import { decodeStroke, encodeStroke } from './strokes.ts'
+import { STARTER_KIT } from '../domain/paint.ts'
+import { BRUSH_WIDTHS, CANVASES, SHOP_CANVAS_IDS, isqrt, strokeCu, strokeLength1000 } from './canvas.ts'
 
 test('isqrt is the exact floor square root', () => {
   for (const [n, r] of [[0, 0], [1, 1], [2, 1], [3, 1], [4, 2], [999_999, 999], [1_000_000, 1000], [2_000_000, 1414]] as const) {
@@ -48,4 +50,40 @@ test('stroke cu stays within one cu of the float formula', () => {
     assert.ok(Math.abs(strokeCu(pts, w) - ref) <= 1 + pts.length * w * 0.0005)
     assert.ok(strokeCu(pts, w) <= ref)
   }
+})
+
+test('new canvases are double the old pixels; legacy ids keep their old sizes', () => {
+  const dims = (c: { w: number; h: number }) => [c.w, c.h]
+  assert.deepEqual(dims(CANVASES.postcard2), [320, 240])
+  assert.deepEqual(dims(CANVASES.study2), [480, 360])
+  assert.deepEqual(dims(CANVASES.gallery2), [640, 480])
+  assert.deepEqual(dims(CANVASES.postcard), [160, 120])
+  assert.deepEqual(dims(CANVASES.study), [240, 180])
+  assert.deepEqual(dims(CANVASES.gallery), [320, 240])
+  for (const [old, next] of [['postcard', 'postcard2'], ['study', 'study2'], ['gallery', 'gallery2']] as const) {
+    assert.equal(CANVASES[next].price, CANVASES[old].price)
+    assert.equal(CANVASES[next].artMax, CANVASES[old].artMax)
+    assert.equal(CANVASES[next].priceCap, CANVASES[old].priceCap)
+  }
+})
+
+test('legacy canvases are not in the shop list or the starter kit', () => {
+  assert.deepEqual([...SHOP_CANVAS_IDS], ['postcard2', 'study2', 'gallery2'])
+  assert.deepEqual([...STARTER_KIT.canvases], ['postcard2'])
+  for (const id of ['postcard', 'study', 'gallery'] as const) assert.ok('legacy' in CANVASES[id])
+})
+
+test('strokes outside the canvas are rejected for old and new sizes', () => {
+  for (const id of Object.keys(CANVASES) as (keyof typeof CANVASES)[]) {
+    const { w, h } = CANVASES[id]
+    const bounds = { w, h }
+    const s = (x: number, y: number) => ({ well: 0, brush: 0, t: 0, points: [[x, y]] as [number, number][] })
+    for (const bad of [s(w, 0), s(0, h), s(-1, 0)]) {
+      assert.throws(() => encodeStroke(bad, bounds), /out_of_bounds/, id)
+    }
+    const edge = encodeStroke(s(w - 1, h - 1), bounds)
+    assert.deepEqual(decodeStroke(edge, bounds).points, [[w - 1, h - 1]])
+  }
+  // A point valid on a new canvas is out of bounds on the legacy one.
+  assert.throws(() => encodeStroke({ well: 0, brush: 0, t: 0, points: [[200, 0]] }, { w: CANVASES.postcard.w, h: CANVASES.postcard.h }), /out_of_bounds/)
 })

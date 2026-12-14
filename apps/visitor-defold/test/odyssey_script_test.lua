@@ -83,6 +83,11 @@ local function harness(W, H)
   local env = setmetatable({}, { __index = _G })
   env.gui = gui
   env.vmath = { vector3 = function(x, y, z) return vec(x, y, z) end, vector4 = function(x, y, z, w) return vec(x, y, z, w) end }
+  local dobo = setfenv(assert(loadfile("main/ui_kit/dobo.lua")), env)()
+  env.require = function(name)
+    if name == "main.ui_kit.dobo" then return dobo end
+    return require(name)
+  end
   env.msg = { post = function(to, id, m) h.posts[#h.posts + 1] = { to = to, id = id, m = m or {} } end }
   env.hash = function(s) return s end
   env.sys = { get_save_file = function() return "odyssey-save" end, load = function() return {} end, save = function() end }

@@ -22,13 +22,23 @@ export interface CanvasSize {
   price: number
   artMax: number
   priceCap: number
+  /** Old pixel size kept so saved paintings render the same; not sold, not in the starter kit, not offered for new paintings. */
+  legacy?: true
 }
 
 export const CANVASES = {
-  postcard: { w: 160, h: 120, price: 12, artMax: 40, priceCap: 150 },
-  study: { w: 240, h: 180, price: 30, artMax: 120, priceCap: 350 },
-  gallery: { w: 320, h: 240, price: 60, artMax: 300, priceCap: 700 },
+  postcard: { w: 160, h: 120, price: 12, artMax: 40, priceCap: 150, legacy: true },
+  study: { w: 240, h: 180, price: 30, artMax: 120, priceCap: 350, legacy: true },
+  gallery: { w: 320, h: 240, price: 60, artMax: 300, priceCap: 700, legacy: true },
+  postcard2: { w: 320, h: 240, price: 12, artMax: 40, priceCap: 150 },
+  study2: { w: 480, h: 360, price: 30, artMax: 120, priceCap: 350 },
+  gallery2: { w: 640, h: 480, price: 60, artMax: 300, priceCap: 700 },
 } as const satisfies Record<string, CanvasSize>
+
+export type CanvasId = keyof typeof CANVASES
+
+/** Canvases sold in the shop and used for new paintings (legacy ids are excluded). */
+export const SHOP_CANVAS_IDS = (Object.keys(CANVASES) as CanvasId[]).filter((id) => !('legacy' in CANVASES[id]))
 
 export function isqrt(n: number): number {
   let r = Math.floor(Math.sqrt(n))

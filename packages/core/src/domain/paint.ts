@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg'
 import { transaction } from '../infra/db.ts'
 import { enqueue } from '../infra/jobs.ts'
-import { CANVASES, WELL_COUNT } from '../paint/canvas.ts'
+import { CANVASES, SHOP_CANVAS_IDS, WELL_COUNT } from '../paint/canvas.ts'
 import { PAINTINGS_PER_TUBE, PIGMENTS } from '../paint/pigments.ts'
 import { reduceRecipe, validRecipe, type Recipe } from '../paint/pots.ts'
 import { countEaselUse, hangOnWall, hungPaintings, lockPaintRoom, takeOffWall, type WallSpot } from './paint-wall.ts'
@@ -12,8 +12,8 @@ import { MAX_BYTES, MAX_STROKES, decodeStrokes, encodeStrokes, type Stroke } fro
 export const BASE_EASEL_SLOTS = 2
 export const MAX_BUY_QTY = 10
 export const EASEL_ITEMS = ['easel:3', 'easel:4', 'easel:5', 'easel:6'] as const
-/** One tube (5 paintings) each of Lemon Yellow, Warm Red, Sky Blue, Titanium White and Lamp Black, plus a Postcard canvas. */
-export const STARTER_KIT = { tubes: [0, 1, 2, 3, 4], canvases: ['postcard'] } as const
+/** One tube (5 paintings) each of Lemon Yellow, Warm Red, Sky Blue, Titanium White and Lamp Black, plus a Postcard canvas (postcard2). */
+export const STARTER_KIT = { tubes: [0, 1, 2, 3, 4], canvases: ['postcard2'] } as const
 
 export interface Well {
   recipe: Recipe
@@ -120,7 +120,7 @@ export async function buyPaint(memberId: string, item: string, qty: number): Pro
   if (kind === 'tube' && /^\d+$/.test(id) && PIGMENTS[Number(id)]) {
     pigmentId = Number(id)
     price = PIGMENTS[pigmentId]!.price
-  } else if (kind === 'canvas' && isCanvasId(id)) {
+  } else if (kind === 'canvas' && isCanvasId(id) && SHOP_CANVAS_IDS.includes(id)) {
     price = CANVASES[id].price
   } else {
     return { error: 'unknown_item' }

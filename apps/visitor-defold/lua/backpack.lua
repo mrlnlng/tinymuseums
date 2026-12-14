@@ -25,7 +25,7 @@ end
 M.hex = hex
 local C = {
   scrim = hex(0x0d121e, 0.58),
-  ink = hex(0x502d27), white = hex(0xffffff), -- ink is the kit's Dobo.INK
+  ink = hex(0x502d27), link = hex(0x9b2450),
 }
 M.C = C
 
@@ -182,14 +182,14 @@ function Painter:art(name, cx, cy, size)
   self:image(icon and "doboicons" or "dobo", name, { x = cx - w / 2, y = cy - h / 2, w = w, h = h })
 end
 
--- An inventory cell: a wooden slot, lit yellow when it is the chosen one.
-function Painter:slot(r, selected)
-  self:box(r, nil, { art = selected and "slotsel_yellow" or "slot_wood" })
+-- Let the collected items stand out against the empty slots.
+function Painter:slot(r, selected, occupied)
+  self:box(r, { 1, 1, 1, occupied and 1 or 0.42 }, { art = selected and "slotsel_wood" or "slot_cream" })
 end
 
--- A folder tab on the sheet's page edge; the open one is blue, the rest cream.
+-- Full outlines keep each tab distinct from the inventory grid.
 function Painter:tab(r, selected)
-  self:box(r, nil, { art = selected and "tab_long_blue" or "tab_long_cream" })
+  self:box(r, nil, { art = selected and "btn_rect_pink" or "btn_rect_cream" })
 end
 
 function Painter:image(texture, anim, r, o)
@@ -263,9 +263,9 @@ local function guest_notice(p, x, y, w, status, ask)
     local text = "Opening your backpack…"
     local th = p:height(text, px, "body", full_w)
     local h = math.max(48, th + 16)
-    p:box({ x = x, y = y, w = w, h = h }, nil, { art = "boxin_wood" })
+    p:box({ x = x, y = y, w = w, h = h }, nil, { art = "box_cream" })
     p:art("i_timer", x + pad + icon / 2, y + h / 2, icon)
-    p:text(text, text_x, y + (h - th) / 2, px, { pivot = "nw", wrap = full_w, color = C.white })
+    p:text(text, text_x, y + (h - th) / 2, px, { pivot = "nw", wrap = full_w, color = C.ink })
     return h
   end
   local quiet = ask == false
@@ -276,10 +276,10 @@ local function guest_notice(p, x, y, w, status, ask)
   local th = p:height(link .. rest, px, "body", full_w)
   local h = math.max(52, th + 16)
   local ty = y + (h - th) / 2
-  p:box({ x = x, y = y, w = w, h = h }, nil, { art = "boxin_wood" })
+  p:box({ x = x, y = y, w = w, h = h }, nil, { art = "box_cream" })
   p:art("i_info", x + pad + icon / 2, y + h / 2, icon)
   if quiet then
-    p:text(rest, text_x, ty, px, { pivot = "nw", wrap = full_w, color = C.white })
+    p:text(rest, text_x, ty, px, { pivot = "nw", wrap = full_w, color = C.ink })
     return h
   end
   local link_w, space_w = p:width(link, px), p:width(" ", px)
@@ -291,10 +291,10 @@ local function guest_notice(p, x, y, w, status, ask)
     if first ~= "" and p:width(cand, px) > first_w then break end
     first, from = cand, from + 1
   end
-  if ask ~= false then p:text(link, text_x, ty, px, { pivot = "nw", color = C.white, underline = true }) end
-  p:text(first, text_x + link_w + space_w, ty, px, { pivot = "nw", color = C.white })
+  if ask ~= false then p:text(link, text_x, ty, px, { pivot = "nw", color = C.link, underline = true }) end
+  p:text(first, text_x + link_w + space_w, ty, px, { pivot = "nw", color = C.ink })
   if from <= #words then
-    p:text(table.concat(words, " ", from), text_x, ty + line_h, px, { pivot = "nw", wrap = full_w, color = C.white })
+    p:text(table.concat(words, " ", from), text_x, ty + line_h, px, { pivot = "nw", wrap = full_w, color = C.ink })
   end
   if ask ~= false then
     p:hit("signin", { x = x, y = y, w = w, h = math.max(44, h) })
@@ -313,10 +313,9 @@ local function slot_image(p, item, r)
   p:image(item.texture, item.anim, { x = inner.x + (inner.w - iw) / 2, y = inner.y + (inner.h - ih) / 2, w = iw, h = ih })
 end
 
--- One inventory cell: the pack's wooden slot (lit yellow for the character worn now), the item's own art
--- inside it, and for an outfit a small eq_* picture naming its category (hair for a bow, shirt for a costume).
+-- The item keeps its own art, with an equipment glyph marking its outfit category.
 local function item_cell(p, r, item, selected)
-  p:slot(r, selected)
+  p:slot(r, selected, item ~= nil)
   if not item then return end
   slot_image(p, item, r)
   if item.kind == "outfit" then
@@ -325,14 +324,11 @@ local function item_cell(p, r, item, selected)
   p:hit("item", r, item)
 end
 
--- The sheet's top: a red ribbon banner with the title on its band (the tails hang below), and the close
--- glyph alone at the ribbon's right end.
+-- Leave the right side of the title row clear for its close target.
 local function sheet_head(p, c)
-  local ribbon = { x = c.x + 14, y = c.y + 8, w = c.w - 28, h = 34 }
-  p:box(ribbon, nil, { art = "header_red" })
-  p:text("BACKPACK INVENTORY", c.x + c.w / 2, ribbon.y + ribbon.h * 0.36, 18, { font = "ui", color = C.white, pivot = "c" })
-  local cx, cy = c.x + c.w - 30, ribbon.y + ribbon.h / 2
-  p:art("i_close", cx, cy, 40)
+  p:text("Backpack", c.x + 22, c.y + 31, 20, { font = "ui" })
+  local cx, cy = c.x + c.w - 30, c.y + 31
+  p:art("i_close", cx, cy, 34)
   p:hit("close", { x = cx - 22, y = cy - 22, w = 44, h = 44 })
 end
 
@@ -344,7 +340,7 @@ local function tab_row(p, c, m)
     local on = t.id == m.tab
     local r = { x = c.x + 10 + (i - 1) * (w + gap), y = c.y + 66, w = w, h = h }
     p:tab(r, on)
-    p:text(t.label, r.x + r.w / 2, r.y + r.h / 2, 12, { font = "ui", color = on and C.white or C.ink, pivot = "c" })
+    p:text(t.label, r.x + r.w / 2, r.y + r.h * 0.43, 12, { font = "ui", color = C.ink, pivot = "c" })
     p:hit("tab", r, t.id)
   end
 end
@@ -358,12 +354,11 @@ function M.layout(m, W, H, measure, safe, center)
   p:box({ x = 0, y = 0, w = W, h = H }, C.scrim)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
 
-  -- A cream modal sheet with its red title ribbon and close glyph; the grid sits in a wooden page well.
-  p:box(c, nil, { art = "modal" })
+  p:box(c, nil, { art = "box_cream" })
   p:hit("card", c)
   sheet_head(p, c)
   local clip = { x = c.x + 20, y = c.y + 108, w = c.w - 40, h = c.h - 128 }
-  p:box({ x = clip.x - 17, y = clip.y - 17, w = clip.w + 34, h = clip.h + 34 }, nil, { art = "boxin_cream" })
+  p:box({ x = c.x + 10, y = clip.y - 10, w = c.w - 20, h = 1 }, hex(0xbd9477))
   tab_row(p, c, m)
 
   if m.status ~= "ready" then

@@ -10,7 +10,8 @@ local SignIn = require "lua.signin"
 local M = {}
 M.WELLS = 12
 M.BASIC = { 0, 1, 2, 3, 4, 5, 6 }
-local CANVAS = { postcard = { w = 160, h = 120 } }
+-- postcard is the legacy size, kept so a practice painting saved before the size change still loads.
+local CANVAS = { postcard2 = { w = 320, h = 240 }, postcard = { w = 160, h = 120 } }
 local MAX_UNDO = 30
 local MAX_BATCH_BYTES = 32 * 1024
 
@@ -52,7 +53,7 @@ end
 
 local function view(state)
   local active = state.painting and { summary(state.painting) } or {}
-  return { tubes = tubes(), canvases = { postcard = state.postcards }, pots = state.pots, starterKitClaimed = true,
+  return { tubes = tubes(), canvases = { postcard2 = state.postcards }, pots = state.pots, starterKitClaimed = true,
     active = active, portfolio = {}, hung = {}, slots = { total = 1, used = #active }, pigmentsVersion = 1 }
 end
 

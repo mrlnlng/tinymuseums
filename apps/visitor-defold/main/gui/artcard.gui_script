@@ -8,6 +8,7 @@ local Screen = require "lua.screen"
 local Art = require "lua.art"
 local Overlays = require "lua.overlays"
 local UI = require "main.paint.ui"
+local PArt = require "main.paint.art"
 
 local PRESS = hash("press")
 local draw
@@ -53,8 +54,8 @@ local TEXT = {
 }
 local PRIVATE = "Your report is private. The painter is not told who sent it."
 
-local SCRIPT, SCRIPT_EDGE, SOFT, SHEET, LINE, CARD2 = 0xc22252, 0x8e1438, 0x8a604d, 0xfffaf0, 0xf1dfbd, 0xfff4de
-local QUIET_EDGE, YELLOW = 0xd8b98c, 0xffef83
+local SCRIPT, SOFT, INK, YELLOW = 0xc22252, 0x8a5a3c, 0x6b3f2b, 0xffef83
+local CREAM_INK = 0x6b3f2b
 
 local function fit(value, size, heading, max_w)
   if UI.text_width(value, size, heading) <= max_w then return value end
@@ -62,13 +63,7 @@ local function fit(value, size, heading, max_w)
   return value .. "…"
 end
 
-local function shadowed(s, root, x, y, w, h, r, fill, border, bw)
-  local sh = UI.round(s, root, x, y + 6, w, h, r, 0x000000)
-  gui.set_alpha(sh, 0.2)
-  return UI.round(s, root, x, y, w, h, r, fill, border, bw)
-end
-
--- A small flag drawn from boxes (the Report icon).
+-- A small flag drawn from boxes (the Report icon; the art set has no flag glyph).
 local function flag(s, root, x, y, color)
   UI.box(s, root, x + 2, y, 2, 17, color)
   UI.box(s, root, x + 4, y + 1, 11, 2, color)
@@ -76,31 +71,35 @@ local function flag(s, root, x, y, color)
   UI.box(s, root, x + 4, y + 8, 11, 2, color)
 end
 
+-- A painted 9-slice pill of any height: the art is 60 css px tall, so shorter pills scale the whole frame down.
+local function pill_art(s, root, name, x, y, w, h)
+  local n = PArt.frame(s, root, name, x, y, w, h)
+  local k = h / 60
+  gui.set_size(n, vmath.vector3(w / k * s.css * 3, 60 * s.css * 3, 0))
+  gui.set_scale(n, vmath.vector3(k / 3, k / 3, 1))
+  return n
+end
+
 local function pill(self, root, label, x, y, w, h, kind, action, size)
   local s = self.screen
   size = size or 17
-  local ink = 0x6d402e
-  if kind == "crimson" then
-    UI.round(s, root, x, y + 4, w, h, h / 2, SCRIPT_EDGE)
-    UI.round(s, root, x, y, w, h, h / 2, SCRIPT)
-  else
-    UI.round(s, root, x, y, w, h, h / 2, SHEET, QUIET_EDGE, 2)
-  end
-  local color = kind == "crimson" and 0xffffff or (kind == "soft" and SOFT or ink)
-  local shift = (kind == "crimson" or kind == "soft") and 12 or 0
+  pill_art(s, root, kind == "crimson" and "pill_crimson" or "pill_cream", x, y, w, h)
+  local color = kind == "crimson" and 0xffffff or CREAM_INK
+  local icon = kind == "crimson" or kind == "soft"
+  local shift = icon and 12 or 0
   UI.label(s, root, label, x + shift, y + (h - size) / 2 - 3, w, size, { center = true, heading = true, color = color })
-  if shift > 0 then
+  if icon then
     local tw = UI.text_width(label, size, true)
-    flag(s, root, x + w / 2 - tw / 2 - 8, y + h / 2 - 9, color)
+    flag(s, root, x + w / 2 - tw / 2 - 8, y + h / 2 - 11, color)
   end
   if action then self.buttons[#self.buttons + 1] = { action = action, x = x, y = y, w = w, h = h } end
 end
 
 local function thumb(self, root, x, y, w, h)
   local s = self.screen
-  UI.round(s, root, x, y, w, h, 14, 0xf3d9a8, 0x8a5a35, 3)
+  PArt.frame(s, root, "card9_light", x, y, w, h)
   if self.thumb_ready then
-    local n = UI.box(s, root, x + 3, y + 3, w - 6, h - 6, 0xffffff)
+    local n = UI.box(s, root, x + 8, y + 8, w - 16, h - 16, 0xffffff)
     gui.set_texture(n, self.thumb_name)
   end
 end
@@ -118,18 +117,17 @@ local function popover(self, root, s, r)
   local title = fit(self.title or "Untitled", 19, true, p.w - 34 - 54)
   -- pointer first, so the body's border hides its inner half
   local ay = p.up and p.y or p.y + p.h
-  UI.spin(UI.box(s, root, p.arrow_x - 8, ay - 8, 16, 16, LINE), 45)
-  UI.spin(UI.box(s, root, p.arrow_x - 5, ay - 5, 10, 10, SHEET), 45)
-  shadowed(s, root, p.x, p.y, p.w, p.h, 22, SHEET, LINE, 3)
-  UI.box(s, root, p.arrow_x - 9, p.up and p.y - 1 or p.y + p.h - 5, 18, 6, SHEET)
+  UI.spin(UI.box(s, root, p.arrow_x - 9, ay - 9, 18, 18, 0x8a5a35), 45)
+  PArt.frame(s, root, "card9", p.x, p.y, p.w, p.h)
+  UI.spin(UI.box(s, root, p.arrow_x - 6, ay - 6, 12, 12, 0xfff8e6), 45)
+  UI.box(s, root, p.arrow_x - 10, p.up and p.y + 1 or p.y + p.h - 11, 20, 10, 0xfff8e6)
   UI.label(s, root, title, p.x + 17, p.y + 15, p.w - 34 - 54, 19, { heading = true, color = SCRIPT })
   if self.painter then
     UI.label(s, root, "painted by " .. fit(self.painter, 13, false, p.w - 34 - 54 - 80), p.x + 17, p.y + 40, p.w - 34 - 54, 13, { color = SOFT })
   end
   local cx, cy, d = p.x + p.w - 17 - 44, p.y + 15, 44
-  UI.round(s, root, cx, cy, d, d, 22, 0xfff8e6, 0xecd7b2, 2)
-  UI.spin(UI.box(s, root, cx + 12, cy + d / 2 - 1.25, 20, 2.5, 0x6d402e), 45)
-  UI.spin(UI.box(s, root, cx + 12, cy + d / 2 - 1.25, 20, 2.5, 0x6d402e), -45)
+  PArt.image(s, root, "disc_cream", cx, cy, d, d)
+  PArt.image(s, root, "x_brown", cx + d / 2 - 11, cy + d / 2 - 11, 22, 22)
   UI.hit_area(self, cx, cy, d, d, function() close(self) end)
   local by = p.y + p.h - 15 - 44
   UI.label(s, root, "Something not right? Tell the keepers.", p.x + 17, by + 4, p.w - 34 - 108, 12, { wrap = true, color = SOFT })
@@ -145,13 +143,11 @@ local function nametag(self, root, s, r)
   local cx = r.x + r.w / 2
   local t = fit(self.title:upper(), 11, true, 140)
   local tw = UI.text_width(t, 11, true) + 22
-  UI.round(s, root, cx - tw / 2, r.y + r.h + 19, tw, 24, 12, 0xf6e7c8, 0xc9a46b, 2)
+  pill_art(s, root, "pill_cream", cx - tw / 2, r.y + r.h + 19, tw, 24)
   UI.label(s, root, t, cx - tw / 2, r.y + r.h + 25, tw, 11, { center = true, heading = true })
   if self.painter then
     local by = "by " .. self.painter
     local bw = UI.text_width(by, 12) + 16
-    local n = UI.round(s, root, cx - bw / 2, r.y + r.h + 46, bw, 18, 9, 0xfff8e6)
-    gui.set_alpha(n, 0.85)
     UI.label(s, root, by, cx - bw / 2, r.y + r.h + 47, bw, 12, { center = true })
   end
 end
@@ -175,13 +171,15 @@ local function sheet(self, root, s)
     local w = math.min(s.css_w, 480)
     local x, h = (s.css_w - w) / 2, 435
     local y = s.css_h - h
-    UI.round(s, root, x, y, w, h + 40, 30, SHEET, LINE, 3)
-    UI.round(s, root, x + w / 2 - 22, y + 13, 44, 5, 2, 0xdfc9a0)
-    UI.label(s, root, "REPORT THIS PAINTING?", x, y + 29, w, 28, { center = true, heading = true, color = SCRIPT })
+    PArt.frame(s, root, "sheet9", x, y, w, h + 40)
+    PArt.image(s, root, "handle", x + w / 2 - 32, y + 16, 64, 12)
+    UI.label(s, root, "REPORT THIS PAINTING?", x, y + 36, w, 24, { center = true, heading = true, color = SCRIPT })
+    local tw = UI.text_width("REPORT THIS PAINTING?", 24, true)
+    PArt.image(s, root, "flower", x + w / 2 + tw / 2 + 6, y + 30, 32, 26)
     thumb(self, root, x + 22, y + 68, 104, 78)
-    UI.label(s, root, name, x + 22 + 104 + 12, y + 90, w - 160, 19, { heading = true })
+    UI.label(s, root, name, x + 22 + 104 + 12, y + 90, w - 160, 19, { heading = true, color = INK })
     if self.painter then UI.label(s, root, "painted by " .. fit(self.painter, 13, false, w - 190), x + 138, y + 116, w - 160, 13, { color = SOFT }) end
-    UI.round(s, root, x + 22, y + 164, w - 44, 122, 18, CARD2, 0xecd7b2, 2)
+    PArt.frame(s, root, "card9_light", x + 22, y + 164, w - 44, 122)
     UI.label(s, root, body, x + 36, y + 176, w - 72, 13, { wrap = true })
     if state == "confirm" or state == "sending" or state == "failed" then
       UI.label(s, root, PRIVATE, x + 36, y + 176 + 52, w - 72, 13, { wrap = true, color = SOFT })
@@ -197,26 +195,28 @@ local function sheet(self, root, s)
   end
   local w = math.min(s.css_w - 24, 560)
   local x, y, h = (s.css_w - w) / 2, 8, s.css_h - 16
-  UI.round(s, root, x, y, w, h, 24, SHEET, LINE, 3)
-  UI.label(s, root, "REPORT THIS PAINTING?", x, y + 10, w, 20, { center = true, heading = true, color = SCRIPT })
+  PArt.frame(s, root, "sheet9", x, y, w, h)
+  UI.label(s, root, "REPORT THIS PAINTING?", x, y + 12, w, 18, { center = true, heading = true, color = SCRIPT })
+  local ttw = UI.text_width("REPORT THIS PAINTING?", 18, true)
+  PArt.image(s, root, "flower", x + w / 2 + ttw / 2 + 6, y + 8, 28, 23)
   thumb(self, root, x + 16, y + 44, 96, 72)
-  UI.label(s, root, name, x + 16, y + 124, 160, 16, { heading = true })
+  UI.label(s, root, name, x + 16, y + 124, 160, 16, { heading = true, color = INK })
   if self.painter then UI.label(s, root, "painted by " .. fit(self.painter, 12, false, 140), x + 16, y + 146, 160, 12, { color = SOFT }) end
   local cx = x + 192
   local cw = w - 192 - 16
-  UI.round(s, root, cx, y + 40, cw, 94, 16, CARD2, 0xecd7b2, 2)
+  PArt.frame(s, root, "card9_light", cx, y + 40, cw, 110)
   UI.label(s, root, body, cx + 10, y + 46, cw - 20, 12, { wrap = true })
   if state == "confirm" or state == "sending" or state == "failed" then
-    UI.label(s, root, PRIVATE, cx + 10, y + 46 + 40, cw - 20, 12, { wrap = true, color = SOFT })
+    UI.label(s, root, PRIVATE, cx + 10, y + 46 + 54, cw - 20, 12, { wrap = true, color = SOFT })
   end
   local bw = (cw - 8) / 2
   if done then
-    pill(self, root, "Close", cx, y + 142, cw, 44, "crimson", function() close(self) end, 15)
+    pill(self, root, "Close", cx, y + 158, cw, 44, "crimson", function() close(self) end, 15)
   else
-    pill(self, root, send_label, cx, y + 142, bw, 44, "crimson", on_send, 14)
-    pill(self, root, "Never mind", cx + bw + 8, y + 142, bw, 44, "quiet", function() close(self) end, 14)
+    pill(self, root, send_label, cx, y + 158, bw, 44, "crimson", on_send, 14)
+    pill(self, root, "Never mind", cx + bw + 8, y + 158, bw, 44, "quiet", function() close(self) end, 14)
   end
-  self.send_pt = { x = cx + bw / 2, y = y + 142 + 22 }
+  self.send_pt = { x = cx + bw / 2, y = y + 158 + 22 }
   return x, y, w, h
 end
 

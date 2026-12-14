@@ -21,7 +21,7 @@ let seq = 0, writes = 0, mixes = 0, kit = false, signedWall = null
 const roomArt = await sharp({
   create: { width: 160, height: 120, channels: 3, background: "#87a8ad" },
 }).png().toBuffer()
-const pots = [{ recipe: [[0, 1], [2, 2]], cu: 14000 }, null, { recipe: [[3, 1]], cu: 8000 }]
+const pots = { 0: { recipe: [[0, 1], [2, 2]] }, 2: { recipe: [[3, 1]] } }
 const visits = []
 const events = []
 // The fixture's doors, the pond door kept by a guide and named, so the guide and the plaque show.
@@ -46,7 +46,7 @@ const server = createServer(async (req, res) => {
   }
   if (path === "/api/art/fixture-art/image") return res.writeHead(200, { "content-type": "image/png" }).end(roomArt)
   if (path === "/api/paint") return json(200, {
-    tubes: { 0: 8000, 2: 8000 }, pots, canvases: { postcard: 2, study: 1, gallery: 1 },
+    tubes: { 0: 4, 2: 5, 7: 2 }, pots, canvases: { postcard: 2, study: 1, gallery: 1 },
     slots: { total: 2, used: 1 }, active: [{ id: "canvas", canvasId: "postcard" }],
     portfolio: process.env.ROOMCAP ? Array.from({ length: 24 }, (_, n) => ({
       id: "kept-" + n, canvasId: "postcard", status: "signed",
@@ -56,7 +56,7 @@ const server = createServer(async (req, res) => {
     const body = await read()
     if (body.well !== 1 || body.recipe.length !== 2 || body.units !== 20) return json(400, { error: "bad_recipe" })
     mixes++
-    return json(200, { tubes: { 0: 7200, 2: 6800 }, pots: [pots[0], { recipe: body.recipe, cu: 2000 }, pots[2]] })
+    return json(200, { tubes: { 0: 4, 2: 5 }, pots: { ...pots, 1: { recipe: body.recipe } } })
   }
   if (path === "/api/paint/paintings/canvas") return json(200, {
     painting: { id: "canvas", canvasId: "postcard", status: "active", bytes: 0, undoFloor: 0 },
@@ -76,7 +76,7 @@ const server = createServer(async (req, res) => {
   }
   if (path === "/api/paint/starter-kit") {
     kit = true
-    return json(200, { tubes: { 0: 10000, 2: 10000 }, pots, canvases: { postcard: 1 }, starterKitClaimed: true, easelSlots: 2 })
+    return json(200, { tubes: { 0: 5, 1: 5, 2: 5, 3: 5, 4: 5 }, pots, canvases: { postcard: 1 }, starterKitClaimed: true, easelSlots: 2 })
   }
   if (path === "/api/wallet") return json(200, { balance: 1000, items: [], bait: {}, today: {} })
   if (path === '/api/me') return json(200, { member: (process.env.SHOP || process.env.ROOMPAINT) ? { id: "fixture-painter" } : null })

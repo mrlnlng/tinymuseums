@@ -80,7 +80,7 @@ local function palette_reply(self, payload, status)
   self.clearing = nil
   if status == 200 then
     local state = State.current
-    state.pots = payload.pots or state.pots
+    state.pots = payload.pots and State.wells(payload.pots) or state.pots
     state.view.pots = state.pots
     if payload.tubes then state.view.tubes = payload.tubes end
     if cleared then state.undo_floor = #state.entries end

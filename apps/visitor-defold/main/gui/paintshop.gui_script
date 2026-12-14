@@ -249,18 +249,23 @@ draw = function(self)
   UI.box(s, root, x, y, w, h, UI.CREAM)
   UI.label(s, root, "Ochre’s paint shop", x + 13, y + 12, w - 88, 27, { heading = true })
   UI.button(self, root, "Close", x + w - 74, y + 8, 63, 36, function() close(self) end, { size = 13, color = UI.GOLD })
-  if self.balance then UI.coin(s, root, x + 14, y + 46, 20, self.balance)
+  -- A short (sideways phone) card puts the balance beside Close and slims the tab row, so a row of tubes fits.
+  local compact = h < 380
+  if self.balance then
+    if compact then UI.coin(s, root, x + w - 74 - 96, y + 14, 20, self.balance) else UI.coin(s, root, x + 14, y + 46, 20, self.balance) end
   elseif self.loading then UI.label(s, root, "Opening the shop…", x + 15, y + 49, w - 30, 14) end
   local tabw = (w - 44) / 3
+  local tab_y, tab_h = compact and y + 48 or y + 72, compact and 34 or 42
   for i, title in ipairs(TABS) do
     local tab = i
-    UI.button(self, root, title, x + 12 + (tab - 1) * (tabw + 10), y + 72, tabw, 42, function()
+    UI.button(self, root, title, x + 12 + (tab - 1) * (tabw + 10), tab_y, tabw, tab_h, function()
       self.tab, self.offset = tab, 0
       draw(self)
     end, { primary = self.tab == tab })
   end
 
-  local y0 = y + 127
+  local y0 = compact and y + 90 or y + 127
+  local y_top = y0
   if self.member and not self.inventory.starterKitClaimed and not self.loading then
     UI.box(s, root, x + 12, y0, w - 24, 48, 0xffe0a8)
     for i, id in ipairs(KIT) do
@@ -329,7 +334,7 @@ draw = function(self)
   end
   if Session.hooks and html5 then
     html5.run(("window.__tmShop={x:%f,y:%f,w:%f,h:%f,tab:%d,tabX:%f,tabW:%f,tabY:%f,collectX:%f,collectY:%f,owned:%s,layoutW:%f,layoutH:%f}")
-      :format(x, y, w, h, self.tab, x + 12, tabw + 10, y + 92, x + w - 61, y + 149, tostring(self.inventory.starterKitClaimed == true), s.css_w, s.css_h))
+      :format(x, y, w, h, self.tab, x + 12, tabw + 10, tab_y + 20, x + w - 61, y_top + 22, tostring(self.inventory.starterKitClaimed == true), s.css_w, s.css_h))
   end
 end
 

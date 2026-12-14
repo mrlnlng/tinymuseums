@@ -1,0 +1,133 @@
+images {
+  image: "/assets/paint-art/sheet9.png"
+}
+images {
+  image: "/assets/paint-art/board9.png"
+}
+images {
+  image: "/assets/paint-art/cradle9.png"
+}
+images {
+  image: "/assets/paint-art/card9.png"
+}
+images {
+  image: "/assets/paint-art/card9_light.png"
+}
+images {
+  image: "/assets/paint-art/pill_crimson.png"
+}
+images {
+  image: "/assets/paint-art/pill_cream.png"
+}
+images {
+  image: "/assets/paint-art/pill_pink.png"
+}
+images {
+  image: "/assets/paint-art/pill_yellow.png"
+}
+images {
+  image: "/assets/paint-art/pill_green.png"
+}
+images {
+  image: "/assets/paint-art/disc_cream.png"
+}
+images {
+  image: "/assets/paint-art/disc_crimson.png"
+}
+images {
+  image: "/assets/paint-art/x_brown.png"
+}
+images {
+  image: "/assets/paint-art/x_cream.png"
+}
+images {
+  image: "/assets/paint-art/check_white.png"
+}
+images {
+  image: "/assets/paint-art/trash_brown.png"
+}
+images {
+  image: "/assets/paint-art/plus_brown.png"
+}
+images {
+  image: "/assets/paint-art/hole.png"
+}
+images {
+  image: "/assets/paint-art/handle.png"
+}
+images {
+  image: "/assets/paint-art/sparkle.png"
+}
+images {
+  image: "/assets/paint-art/flower.png"
+}
+images {
+  image: "/assets/paint-art/daub_a.png"
+}
+images {
+  image: "/assets/paint-art/daub_line_a.png"
+}
+images {
+  image: "/assets/paint-art/daub_ring_a.png"
+}
+images {
+  image: "/assets/paint-art/daub_b.png"
+}
+images {
+  image: "/assets/paint-art/daub_line_b.png"
+}
+images {
+  image: "/assets/paint-art/daub_ring_b.png"
+}
+images {
+  image: "/assets/paint-art/daub_c.png"
+}
+images {
+  image: "/assets/paint-art/daub_line_c.png"
+}
+images {
+  image: "/assets/paint-art/daub_ring_c.png"
+}
+images {
+  image: "/assets/paint-art/daub_d.png"
+}
+images {
+  image: "/assets/paint-art/daub_line_d.png"
+}
+images {
+  image: "/assets/paint-art/daub_ring_d.png"
+}
+images {
+  image: "/assets/paint-art/daub_hl.png"
+}
+images {
+  image: "/assets/paint-art/bowl_fill.png"
+}
+images {
+  image: "/assets/paint-art/bowl_line.png"
+}
+images {
+  image: "/assets/paint-art/bowl_ring.png"
+}
+images {
+  image: "/assets/paint-art/bowl_hl.png"
+}
+images {
+  image: "/assets/paint-art/bowl_empty.png"
+}
+images {
+  image: "/assets/paint-art/pip_on.png"
+}
+images {
+  image: "/assets/paint-art/pip_off.png"
+}
+images {
+  image: "/assets/paint-art/tube_body.png"
+}
+images {
+  image: "/assets/paint-art/tube_line.png"
+}
+images {
+  image: "/assets/paint-art/tube_dot.png"
+}
+extrude_borders: 2

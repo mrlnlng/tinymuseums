@@ -12,6 +12,7 @@ local DemoPaint = require "lua.demo_paint"
 local Canvas = require "main.paint.canvas"
 local UI = require "main.paint.ui"
 local Art = require "main.paint.art"
+local Dobo = require "main.ui_kit.dobo"
 
 local PRESS, PAN, TOUCH, BACK = hash("press"), hash("paint_pan"), hash("paint_touch"), hash("back")
 local SAVE_FILE = sys.get_save_file("TinyMuseums", "paint-outbox")
@@ -248,26 +249,7 @@ local function rrect(s, root, x, y, w, h, r, color)
   return UI.circle(s, root, x + w - 2 * r, y + h - 2 * r, 2 * r, color)
 end
 
--- Capsule button: shadow, border, fill, label. Registers the tap when `action` is given.
-local function capsule(self, root, label, x, y, w, h, action, o)
-  o = o or {}
-  local s = self.screen
-  local fill = o.fill or SHEET
-  if o.shadow then rrect(s, root, x, y + 4, w, h, h / 2, o.shadow) end
-  if o.border then rrect(s, root, x, y, w, h, h / 2, o.border) end
-  local b = o.border and 2 or 0
-  local n = rrect(s, root, x + b, y + b, w - 2 * b, h - 2 * b, h / 2, fill)
-  local size = o.size or 16
-  if label then
-    UI.label(s, root, label, x, y + (h - size) / 2 - 3, w, size, { center = true, heading = o.heading ~= false,
-      color = o.ink or UI.INK })
-  end
-  if action then self.buttons[#self.buttons + 1] = { node = n, action = action, label = label, x = x, y = y, w = w, h = h } end
-  return n
-end
-
 local function palette_glyph(s, root, cx, cy, size)
-  UI.circle(s, root, cx - size / 2, cy - size / 2, size, 0xfff6e8)
   for _, d in ipairs({ { -0.2, -0.15 }, { 0.12, -0.2 }, { 0.2, 0.1 } }) do
     UI.circle(s, root, cx + d[1] * size - size * 0.08, cy + d[2] * size - size * 0.08, size * 0.16, CRIMSON)
   end
@@ -316,48 +298,53 @@ local function mixed_count(self)
   return n
 end
 
--- A painted pill button (kind: "cream" | "crimson" | "pink" | "yellow") with a `ui` label; taps register when `action` is given.
+-- A kit pill button (kind: "cream" | "crimson" | "pink" | "yellow", mapped to the kit's cream | red | green | green) with a
+-- `ui` label; taps register when `action` is given. `icon(s, root, cx, cy, size)` is drawn left of the label.
 local INK_PILL = 0x6b3f2b
--- Like Art.frame but sliced only left/right, so a pill shorter than its painted 60px height squashes instead of tearing.
-local function hframe(s, root, name, x, y, w, h)
-  local a = require("lua.paint_art").art[name]
-  local n = Art.image(s, root, name, x, y, w, h)
-  gui.set_slice9(n, vmath.vector4(a.slice, 0, a.slice, 0))
-  gui.set_size(n, vmath.vector3(w * s.css * 3, h * s.css * 3, 0))
-  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
-  return n
-end
+local PILL_COLOR = { cream = "cream", crimson = "red", pink = "green", yellow = "green" }
 local function pill(self, root, label, x, y, w, h, action, kind, size, icon)
   local s = self.screen
-  kind = kind or "cream"
-  local n = hframe(s, root, "pill_" .. kind, x, y, w, h)
+  local color = PILL_COLOR[kind or "cream"]
+  local n, face = Dobo.button(s, root, "pill", color, x, y, w, h)
   size = size or 16
-  local ink = kind == "crimson" and 0xfff6e8 or INK_PILL
+  local ink = (color == "red" or color == "green") and 0xffffff or Dobo.INK
   if label then
-    local lx, lw = x, w
+    local lx, lw = face.x, face.w
     if icon then
       local tw = UI.text_width(label, size, true)
       local ia = 18
       local x0 = x + (w - tw - ia - 8) / 2
-      icon(s, root, x0 + ia / 2, y + h / 2 - 1, ia)
+      icon(s, root, x0 + ia / 2, face.y + face.h / 2, ia)
       lx, lw = x0 + ia + 8 - (w - tw) / 2, w
     end
-    UI.label(s, root, label, lx, y + (h - size) / 2 - (kind == "crimson" and 1 or 2), lw, size,
-      { center = true, heading = true, color = ink })
+    UI.label(s, root, label, lx, face.y + (face.h - size) / 2 - 3, lw, size, { center = true, heading = true, color = ink })
   end
   if action then self.buttons[#self.buttons + 1] = { node = n, action = action, label = label, x = x, y = y, w = w, h = h } end
   return n
 end
 
--- A round painted button; `kind` "cream" or "crimson", `glyph` an Art image name drawn on top.
-local function disc(self, root, x, y, size, action, kind, glyph, tint)
-  local s = self.screen
-  local n = Art.image(s, root, "disc_" .. (kind or "cream"), x, y, size, size, tint)
-  if glyph then
-    local g = size * 0.46
-    Art.image(s, root, glyph, x + (size - g) / 2, y + (size - g) / 2, g, g)
-  end
+-- A round kit button ("cream" | "red" | "pink" ...) of diameter `size`, top-left at (x, y); the caller draws any glyph on top.
+local function disc(self, root, x, y, size, action, color)
+  local n = Dobo.disc(self.screen, root, "round", color or "cream", x + size / 2, y + size / 2, size)
   if action then self.buttons[#self.buttons + 1] = { node = n, action = action, x = x, y = y, w = size, h = size } end
+  return n
+end
+
+-- A red round close button with the kit's close icon.
+local function close_disc(self, root, x, y, size, action)
+  local n = disc(self, root, x, y, size, action, "red")
+  Dobo.icon(self.screen, root, "close", x + size / 2, y + size / 2 - 1, size * 0.5)
+  return n
+end
+
+-- The one-tile shelf board under the canvas: like Art.frame but sliced only left/right, so a board shorter than its painted
+-- height squashes instead of tearing.
+local function shelf(s, root, x, y, w, h)
+  local a = require("lua.paint_art").art["board9"]
+  local n = Art.image(s, root, "board9", x, y, w, h)
+  gui.set_slice9(n, vmath.vector4(a.slice, 0, a.slice, 0))
+  gui.set_size(n, vmath.vector3(w * s.css * 3, h * s.css * 3, 0))
+  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
   return n
 end
 
@@ -368,8 +355,7 @@ local function brush_row(self, root, x, y, chip, gap, with_divider)
   for i = 1, #Stroke.BRUSH_WIDTHS do
     local brush = i - 1
     local selected = self.brush == brush
-    disc(self, root, cx, y, chip, function() self.brush = brush; self.dirty = true end, "cream", nil,
-      selected and 0xffa8c8 or nil)
+    disc(self, root, cx, y, chip, function() self.brush = brush; self.dirty = true end, selected and "pink" or "cream")
     local dot = ({ 6, 11, 17, 24 })[i] * chip / 44
     Art.daub(s, root, cx + chip / 2, y + chip / 2, dot, selected and 0x6a1236 or 0x6d402e, ({ "a", "b", "c", "d" })[i], { hl = false })
     cx = cx + chip + gap
@@ -383,9 +369,9 @@ local function brush_row(self, root, x, y, chip, gap, with_divider)
   local n = #(self.state.entries or {})
   if n > 0 then
     local bw, bh = 28, 20
-    hframe(s, root, "pill_yellow", cx + chip - bw + 6, y - 6, bw, bh)
-    UI.label(s, root, tostring(math.min(n, 99)), cx + chip - bw + 6, y - 6 + (bh - 11) / 2 - 3, bw, 11,
-      { center = true, heading = true, color = INK_PILL })
+    local _, bface = Dobo.button(s, root, "pill", "red", cx + chip - bw + 6, y - 6, bw, bh)
+    UI.label(s, root, tostring(math.min(n, 99)), bface.x, bface.y + (bface.h - 11) / 2 - 3, bface.w, 11,
+      { center = true, heading = true, color = 0xffffff })
   end
   return cx + chip
 end
@@ -396,7 +382,7 @@ end
 
 local function sign_button(self, root, x, y, w, h, label)
   return pill(self, root, label, x, y, w, h, function() self.confirm = "sign"; self.title = ""; self.dirty = true end,
-    "crimson", h > 48 and 19 or 17, function(s, r, cx, cy, d) Art.image(s, r, "check_white", cx - d / 2, cy - d * .43, d, d * .86) end)
+    "crimson", h > 48 and 19 or 17, function(s, r, cx, cy, d) Dobo.check(s, r, "on", cx - d * .47, cy - d / 2, d) end)
 end
 
 local function toast(self, root, r)
@@ -405,7 +391,7 @@ local function toast(self, root, r)
   if not text then return end
   local w, h = math.min(r.w - 16, 300), 30
   local x, y = r.x + (r.w - w) / 2, r.y + 8
-  hframe(s, root, "pill_cream", x, y, w, h)
+  Dobo.button(s, root, "pill", "cream", x, y, w, h)
   if not notice_chips(self, root, x, y + 5, w) then
     UI.label(s, root, text, x, y + 8, w, 13, { center = true })
   end
@@ -418,7 +404,7 @@ local function topbar(self, root, x, y, w, h)
   local slots = view.slots
   local name = self.practice and "Practice easel" or (self.state.canvas and self.state.canvas.label) or "Easel"
   local tag = self.practice and "This device" or (self.portfolio and "Easel" or (slots and ("Easels " .. slots.used .. "/" .. slots.total) or "Easels"))
-  disc(self, root, x, y, h, function() close(self) end, "crimson", "x_cream")
+  close_disc(self, root, x, y, h, function() close(self) end)
   local tw = math.min(150, math.max(96, (w - h) * 0.4))
   local nw = w - h - tw - 16
   pill(self, root, name, x + h + 8, y, nw, h, nil, "cream", 15)
@@ -438,7 +424,7 @@ local function controls(self, width, height)
   local sign_cx, sign_cy, pal_cx, pal_cy
   if horizontal then
     local P = self.panel
-    Art.frame(s, root, "sheet9", P.x, P.y, P.w, P.h)
+    Dobo.panel(s, root, "box_cream", P.x, P.y, P.w, P.h)
     local ix, iw = P.x + 16, P.w - 32
     local y = P.y + 12
     topbar(self, root, ix, y, iw, 44)
@@ -459,7 +445,7 @@ local function controls(self, width, height)
     pal_cx, pal_cy = ix + iw - 22, y + strip_h / 2
     disc(self, root, pal_cx - 22, pal_cy - 22, 44, State.palette_ready and function()
       open_palette(self, self.well)
-    end or nil, "crimson")
+    end or nil, "cream")
     palette_glyph(s, root, pal_cx, pal_cy, 22)
     y = y + strip_h + 10
     local bh = 44
@@ -487,10 +473,10 @@ local function controls(self, width, height)
     pal_cx, pal_cy = width - 38, my + 28
     disc(self, root, pal_cx - 24, pal_cy - 24, 48, State.palette_ready and function()
       open_palette(self, self.well)
-    end or nil, "crimson")
+    end or nil, "cream")
     palette_glyph(s, root, pal_cx, pal_cy, 24)
     -- the cream sheet
-    Art.frame(s, root, "sheet9", 0, st, width, sh)
+    Dobo.panel(s, root, "box_cream", 0, st, width, sh)
     Art.sprite(s, root, "handle", (width - 64) / 2, st + 9)
     local chip = 44
     local total = 5 * chip + 3 * 10 + 33
@@ -514,7 +500,7 @@ local function controls(self, width, height)
     sign_cx, sign_cy = width / 2, y + 26
     if guest then
       y = y + 62
-      Art.frame(s, root, "card9_light", 28, y, width - 56, 74)
+      Dobo.panel(s, root, "box_grey", 28, y, width - 56, 74)
       UI.label(s, root, "Sign up to keep your painting", 44, y + 10, width - 56 - 120, 14,
         { heading = true, color = CRIMSON, wrap = true })
       UI.label(s, root, "For now it stays on this device.", 44, y + 48, width - 56 - 120, 12)
@@ -540,7 +526,7 @@ local function modal(self, width, height)
   local h = compact and math.min(height - 16, 262) or math.min(height, action == "sign" and 415 or 250)
   local x = (width - w) / 2
   local y = sheet and height - h or (height - h) / 2
-  Art.frame(s, root, "sheet9", x, y, w, h + (sheet and 40 or 0))
+  Dobo.panel(s, root, "box_cream", x, y, w, h + (sheet and 40 or 0))
   if sheet then Art.sprite(s, root, "handle", (width - 64) / 2, y + 9) end
   local signing = action == "sign"
   local title = signing and "SIGN THIS PAINTING?" or "SCRAPE THIS CANVAS?"
@@ -574,14 +560,14 @@ local function modal(self, width, height)
     local fh = compact and 38 or 46
     local fy = ry + 20
     local field = function() self.edit_title = true; gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false) end
-    local inner = Art.frame(s, root, "card9_light", fx, fy, fw, fh)
+    local inner = Dobo.panel(s, root, "box_grey", fx, fy, fw, fh)
     self.buttons[#self.buttons + 1] = { node = inner, action = field, x = fx, y = fy, w = fw, h = fh }
     UI.label(s, root, self.title ~= "" and self.title or "", fx + 14, fy + (fh - 15) / 2 - 3, fw - 70, 15, { heading = true })
     local cnt = utf8 and utf8.len(self.title) or #self.title
     UI.label(s, root, (cnt or #self.title) .. "/40", fx + fw - 54, fy + (fh - 13) / 2 - 2, 44, 13, { center = true, color = 0x8a5a3c })
     if not compact then
       local ny = ry + th + 14
-      Art.frame(s, root, "card9", x + 16, ny, w - 32, 76)
+      Dobo.panel(s, root, "box_grey", x + 16, ny, w - 32, 76)
       UI.label(s, root, "Once signed, the paint is dry. You can't add, change or undo anything. After that, the appraiser takes a gentle look.",
         x + 36, ny + 10, w - 72, 14, { wrap = true })
     else
@@ -622,7 +608,7 @@ end
 -- A framed painting tile (no image is sent with the list, so the frame holds a tint picked from the id).
 local function tile(self, root, x, y, w, h, painting, ring)
   local s = self.screen
-  if ring then hframe(s, root, "pill_pink", x - 4, y - 4, w + 8, h + 8) end
+  if ring then Dobo.panel(s, root, "box_blue", x - 4, y - 4, w + 8, h + 8) end
   rrect(s, root, x, y, w, h, 10, 0x8a5a33)
   local sum = 0
   for i = 1, #tostring(painting.id or "") do sum = sum + tostring(painting.id):byte(i) end
@@ -653,8 +639,8 @@ end
 
 local function status_chip(self, root, label, x, y, fill)
   local cw = UI.text_width(label, 11, true) + 18
-  rrect(self.screen, root, x, y, cw, 18, 9, fill)
-  UI.label(self.screen, root, label, x, y + 2, cw, 11, { center = true, heading = true })
+  local _, face = Dobo.button(self.screen, root, "pill", fill, x, y - 3, cw, 24)
+  UI.label(self.screen, root, label, face.x, face.y + (face.h - 11) / 2 - 3, face.w, 11, { center = true, heading = true, color = Dobo.INK })
 end
 
 -- Left/top part: the strip, the easel cards, the free easel and the price row. Returns the next y.
@@ -664,7 +650,7 @@ local function easel_part(self, root, x, y, w)
   local slots = view.slots or { total = 0, used = 0 }
   local total, used = slots.total or 0, slots.used or 0
   -- Strip
-  Art.frame(s, root, "card9_light", x, y, w, 52)
+  Dobo.panel(s, root, "box_grey", x, y, w, 52)
   local gs = total <= 3 and 26 or 20
   for i = 1, total do easel_glyph(s, root, x + 12 + (i - 1) * (gs + 6), y + (52 - gs) / 2, gs, i <= used and CRIMSON or 0xc9b490) end
   local gx = x + 12 + total * (gs + 6) + 4
@@ -680,14 +666,14 @@ local function easel_part(self, root, x, y, w)
   for _, entry in ipairs(entries) do
     local p = entry.painting
     local id = p.id
-    Art.frame(s, root, "card9", x, y, w, 80)
+    Dobo.panel(s, root, "box_grey", x, y, w, 80)
     tile(self, root, x + 12, y + 10, 80, 60, p)
     local bw = entry.hung and 118 or 100
     local tx, tw2 = x + 104, w - 104 - bw - 22
     UI.label(s, root, painting_name(p), tx, y + 9, tw2, 14, { heading = true })
     UI.label(s, root, entry.hung and "On your wall" or ((State.CANVASES[p.canvasId] or {}).label or "Canvas") .. " · autosaved",
       tx, y + 29, tw2, 12, { color = 0x8a5a3c })
-    status_chip(self, root, entry.hung and "Uses an easel" or "On the easel", tx, y + 49, entry.hung and 0xffe1ea or 0xffefc2)
+    status_chip(self, root, entry.hung and "Uses an easel" or "On the easel", tx, y + 49, entry.hung and "pink" or "cream")
     if entry.hung then
       pill(self, root, "Take down", x + w - bw - 10, y + 18, bw, 44,
         function() place(self, id, { takeDown = true }) end, "cream", 14)
@@ -721,7 +707,7 @@ local function easel_part(self, root, x, y, w)
   if EASEL_PRICE[nextn] then
     UI.label(s, root, "Want another easel? The " .. ORDINAL[nextn] .. " costs", x, y + 6, w - 230, 12, { wrap = true, color = 0x8a5a3c })
     local px = x + w - 222
-    hframe(s, root, "pill_cream", px, y + 4, 92, 36)
+    Dobo.button(s, root, "pill", "cream", px, y + 4, 92, 36)
     UI.coin(s, root, px + 10, y + 10, 24, "")
     UI.label(s, root, tostring(EASEL_PRICE[nextn]), px + 38, y + 14, 50, 14, { heading = true })
     pill(self, root, "At Ochre's", x + w - 124, y, 124, 44, function()
@@ -741,9 +727,9 @@ local function portfolio_part(self, root, x, y, w, bottom)
   UI.label(s, root, "Signed paintings kept safe, no easel needed", x, y + 24, w - 80, 12, { color = 0x8a5a3c })
   UI.label_right(s, root, #list .. " / 24", x + w, y + 3, 18, { heading = true })
   y = y + 46
-  gui.set_alpha(hframe(s, root, "pill_green", x, y, w, 12), 0.6)
+  gui.set_alpha((Dobo.button(s, root, "pill", "green", x, y, w, 12)), 0.6)
   local frac = math.min(1, #list / 24)
-  if frac > 0 then hframe(s, root, "pill_green", x, y, math.max(12, w * frac), 12) end
+  if frac > 0 then Dobo.button(s, root, "pill", "green", x, y, math.max(12, w * frac), 12) end
   y = y + 24
   local btn_h = 44
   local grid_bottom = bottom - btn_h - 12
@@ -799,7 +785,7 @@ local function draw_portfolio(self, width, height)
   local top = sheet and 30 or 8
   local h = height - top - (sheet and 0 or 8)
   local x = (width - w) / 2
-  Art.frame(s, root, "sheet9", x, top, w, h + (sheet and 40 or 0))
+  Dobo.panel(s, root, "box_cream", x, top, w, h + (sheet and 40 or 0))
   if sheet then Art.sprite(s, root, "handle", (width - 64) / 2, top + 9) end
   local pad = 16
   local ty = top + (sheet and 16 or 10)
@@ -807,7 +793,7 @@ local function draw_portfolio(self, width, height)
   UI.label(s, root, "YOUR EASELS", x + pad + 46, ty, w - 128, 28, { heading = true, color = CRIMSON })
   UI.label(s, root, "Each easel holds one painting at a time", x + pad + 8, ty + 36, w - 90, 12, { color = 0x8a5a3c })
   local close_at = function() self.portfolio = false; self.portfolio_pick = nil; self.dirty = true end
-  disc(self, root, x + w - pad - 44, ty - 2, 44, close_at, "cream", "x_brown")
+  close_disc(self, root, x + w - pad - 44, ty - 2, 44, close_at)
   local cy = ty + 56
   if compact then
     local cw = (w - 3 * pad) / 2
@@ -886,14 +872,14 @@ draw = function(self)
     UI.box(s, root, r.x - 5, r.y + r.h, r.w + 10, 5, 0xa8703f)
     UI.box(s, root, r.x - 5, r.y, 5, r.h, 0xb98a52)
     UI.box(s, root, r.x + r.w, r.y, 5, r.h, 0xa8703f)
-    hframe(s, root, "board9", r.x - 10, r.y + r.h + 9, r.w + 20, 16)
+    shelf(s, root, r.x - 10, r.y + r.h + 9, r.w + 20, 16)
     if not self.palette_visible then controls(self, width, height) end
     if self.confirm then modal(self, width, height) end
   else
     local w = math.min(480, width - 28)
     local x, y = (width - w) / 2, 69
     local visible = self.state.view
-    UI.box(s, root, x, y, w, math.max(235, math.min(height - y - 15, 460)), UI.CREAM)
+    Dobo.panel(s, root, "box_cream", x, y, w, math.max(235, math.min(height - y - 15, 460)))
     local slots = visible.slots
     local title = self.practice and "Practice easel" or slots and ("Easels " .. slots.used .. "/" .. slots.total) or "Your canvases"
     UI.label(s, root, title, x, y + 14, w, 24, { heading = true, center = true })
@@ -904,7 +890,7 @@ draw = function(self)
       if Session.hooks and html5 then
         html5.run(("window.__tmPaintResume={x:%f,y:%f}"):format(x + w / 2, y + 19))
       end
-      UI.button(self, root, "Resume " .. (item.title or State.CANVASES[item.canvasId].label),
+      Dobo.text_button(self, root, "Resume " .. (item.title or State.CANVASES[item.canvasId].label),
         x + 12, y, w - 24, 39, function() open_canvas(self, id) end, { primary = true })
       y = y + 45
     end
@@ -914,8 +900,8 @@ draw = function(self)
       if n > 0 and Session.hooks and html5 then
         html5.run(("window.__tmPaintCreate={x:%f,y:%f}"):format(x + w / 2, y + 19))
       end
-      UI.button(self, root, label, x + 12, y, w - 24, 38,
-        n > 0 and function() create(self, id) end or nil, { color = n > 0 and UI.PINK or 0xe8ddca })
+      Dobo.text_button(self, root, label, x + 12, y, w - 24, 38,
+        n > 0 and function() create(self, id) end or nil, { color = n > 0 and "cream" or "wood" })
       y = y + 44
     end
     local status = self.loading and "Loading…" or NOTICE[self.state.notice] or self.status
